@@ -144,12 +144,22 @@ bool begin_frame() {
     return true;
 }
 
+// The next frame of an animation comes from a one-shot timer, not from InvalidateRect at the end of this one: a
+// window with a paint always pending gets no WM_TIMER at all (Windows makes them only when nothing else is
+// waiting), so the launcher's own timers (the level editor's steps, the waiting room, pads and saves) stopped for
+// as long as anything moved. The timer is due after the others that already are, which then come first.
+static const UINT_PTR kFrameTimer = 0x7F00; // apart from the launcher's TIMER_* ids
+static void CALLBACK next_frame(HWND h, UINT, UINT_PTR id, DWORD) {
+    KillTimer(h, id);
+    InvalidateRect(h, nullptr, FALSE);
+}
+
 void end_frame() {
     HRESULT hr = s_rt->EndDraw();
     bool lost = false;
     if (hr == D2DERR_RECREATE_TARGET && !s_snap) { release(s_brush); release(s_hwnd_rt); s_rt = nullptr; lost = true; }
     const bool again = detail::frame_finish();
-    if (!s_snap && (again || lost)) InvalidateRect(s_hwnd, nullptr, FALSE);
+    if (!s_snap && (again || lost)) SetTimer(s_hwnd, kFrameTimer, USER_TIMER_MINIMUM, next_frame);
 }
 
 bool snapshot(const std::wstring& png, void (*frame)(), int frames) {

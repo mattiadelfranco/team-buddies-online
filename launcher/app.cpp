@@ -374,6 +374,14 @@ static std::wstring game_name() {
     return name;
 }
 
+// what Play and the level editor say when the disc's game is not in the folder
+static std::wstring game_missing() {
+    const std::wstring name = game_name();
+    return s_disc.known && s_disc.known->exe_suffix[0]
+               ? L"This folder has no game for the " + std::wstring(s_disc.known->region) + L" disc (" + name + L" is missing)."
+               : name + L" is missing from this folder.";
+}
+
 #ifdef __linux__
 // A package made by tools/package_linux_kit.sh holds no game, only the port's source (source/ next to the launcher):
 // the game is made here from the player's own disc by source/tools/prepare_game.sh, which installs what the build
@@ -460,9 +468,7 @@ static void start(const std::vector<std::string>& args, bool hide) {
             return;
         }
 #endif
-        snack(s_disc.known && s_disc.known->exe_suffix[0]
-                  ? L"This folder has no game for the " + std::wstring(s_disc.known->region) + L" disc (" + name + L" is missing)."
-                  : name + L" is missing from this folder.");
+        snack(game_missing());
         return;
     }
     save();
@@ -2884,6 +2890,8 @@ static void ed_worker() {
     }
     const std::wstring data = ed_data();
     if (!plat::file_info(data + plat::kSep + L"estratto" + plat::kSep + L"BUDDIES.DAT.orig").exists) {
+        // the game copies them: without it, what Play says (only this step needs it)
+        if (!exists(s_dir + game_name())) return fail(game_missing());
         ed_set_step(L"Copying the disc's levels for the editor");
         s_ed_progress.phase = UPH_REPLACE;
         plat::make_dirs(data + plat::kSep);
