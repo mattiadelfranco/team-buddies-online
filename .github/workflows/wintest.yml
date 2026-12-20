@@ -12,6 +12,7 @@ jobs:
           cl /nologo /EHsc tools\wintest\starve.cpp user32.lib /Fe:starve.exe
           starve.exe 0
           starve.exe 1
+          starve.exe 2
       - name: build launcher
         shell: cmd
         run: build.bat launcher

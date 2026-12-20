@@ -7,7 +7,11 @@ static void CALLBACK next_frame(HWND h, UINT, UINT_PTR id, DWORD) { KillTimer(h,
 static LRESULT CALLBACK wp(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_PAINT) {
         PAINTSTRUCT ps; BeginPaint(h, &ps); Sleep(2); EndPaint(h, &ps); g_frames++;
-        if (g_mode == 0) InvalidateRect(h, nullptr, FALSE); else SetTimer(h, 0x7F00, USER_TIMER_MINIMUM, next_frame);
+        if (g_mode == 1) SetTimer(h, 0x7F00, USER_TIMER_MINIMUM, next_frame);
+        else {
+            if (g_mode == 2) { MSG t; while (PeekMessageW(&t, h, WM_TIMER, WM_TIMER, PM_REMOVE)) DispatchMessageW(&t); }
+            InvalidateRect(h, nullptr, FALSE);
+        }
         return 0;
     }
     if (m == WM_TIMER && w == 7) { g_ticks++; return 0; }
