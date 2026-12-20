@@ -1,7 +1,8 @@
 Team Buddies - native PC port {VERSION} for macOS
 =================================================
 
-A native 64-bit macOS port of Team Buddies (PlayStation, 2000), USA release (SLUS-00869).
+A native 64-bit macOS port of Team Buddies (PlayStation, 2000), USA (SLUS-00869) and European
+(SCES-02986, SCES-01923) releases.
 Bring your own disc: this package contains no game data.
 Needs a Mac with Apple Silicon (M1 or later) and macOS 26 or newer.
 
@@ -15,7 +16,7 @@ START
   2. macOS blocks programs it has not checked. This one is signed only locally (not notarized), so once, in
      Terminal, in that folder:
        xattr -dr com.apple.quarantine .
-  3. Run ./TeamBuddiesLauncher from Terminal in that folder: choose your USA disc image (SLUS-00869, the
+  3. Run ./TeamBuddiesLauncher from Terminal in that folder: choose your disc image (USA or European, the
      .cue), change settings, read the patch notes and press Play. It also checks for updates and installs them.
   4. Or run ./TeamBuddies directly. It finds the .cue next to it, or asks for it, and remembers the path;
      ./TeamBuddies "path/to/game.cue" also works. Settings: teambuddies.ini in the same folder (written at
@@ -28,7 +29,9 @@ START
 
 FILES
   TeamBuddiesLauncher disc, settings, patch notes, updates
-  TeamBuddies         the game
+  TeamBuddies         the game for the USA disc
+  TeamBuddiesEU       the same for the European disc SCES-02986 (En/Es/It)
+  TeamBuddiesEU2      the same for the European disc SCES-01923 (En/Fr/De)
   libSDL3.0.dylib     window, sound, controllers and Vulkan (SDL 3)
   libMoltenVK.dylib   Vulkan on top of Metal (MoltenVK)
   PLAYING.md          settings, controls, hotkeys, online play
@@ -43,9 +46,9 @@ FILES
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or
   publishers, or anyone who holds rights to the game. It contains no game data: no disc image, no
-  files from the disc, no graphics, sound, music or movies. TeamBuddies holds the game's program
-  translated to native code only; at every start it reads the game's data from your disc image.
-  You need your own copy of the USA disc. The project sells nothing.
+  files from the disc, no graphics, sound, music or movies. TeamBuddies, TeamBuddiesEU and TeamBuddiesEU2
+  hold the game's program translated to native code only; at every start it reads the game's data from your disc image.
+  You need your own copy of the disc. The project sells nothing.
 
   This port is free software under the GNU General Public License, version 3 or later (LICENSE).
   Source code: {SOURCE}
