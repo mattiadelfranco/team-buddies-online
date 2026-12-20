@@ -13,6 +13,7 @@ jobs:
           starve.exe 0
           starve.exe 1
           starve.exe 2
+          starve.exe 3
       - name: build launcher
         shell: cmd
         run: build.bat launcher

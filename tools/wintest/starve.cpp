@@ -29,6 +29,7 @@ int main(int argc, char** argv) {
     while (GetTickCount() - t0 < 3000) { // the loop checks the clock after every message; mode 0 always has one
         if (!GetMessageW(&msg, nullptr, 0, 0)) break;
         TranslateMessage(&msg); DispatchMessageW(&msg);
+        if (g_mode == 3 && msg.message == WM_PAINT) { MSG t; while (PeekMessageW(&t, nullptr, WM_TIMER, WM_TIMER, PM_REMOVE)) DispatchMessageW(&t); }
     }
     printf("mode %d: %d frames, %d ticks of a 200 ms timer in 3 s\n", g_mode, g_frames, g_ticks);
     return (g_mode == 1 && g_ticks < 10) ? 1 : 0;
