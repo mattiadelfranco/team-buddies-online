@@ -1,0 +1,17 @@
+name: wintest
+on: { push: { branches: [claude/wintest-ghfdpn] }, workflow_dispatch: {} }
+jobs:
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: starvation repro
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" >nul || for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /EHsc tools\wintest\starve.cpp user32.lib /Fe:starve.exe
+          starve.exe 0
+          starve.exe 1
+      - name: build launcher
+        shell: cmd
+        run: build.bat launcher
