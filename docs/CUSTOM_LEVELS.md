@@ -82,7 +82,7 @@ one of yours. A strip over the list says what the editor is doing.
    cookie and never in an address. The address the launcher opens has a key instead (`?key=`), good once: the
    launcher adds a new one to `leveleditor/keys.txt` (`TB_EDITOR_KEYS_FILE`) each time it opens the page and the
    server swaps it for the cookie, so the address in the browser's history opens nothing. The launcher runs editor
-   v0.1.6 or newer (`kEditorMin`), which checks that the level a request changes is the open map, one of the game's,
+   v0.1.7 or newer (`kEditorMin`), which checks that the level a request changes is the open map, one of the game's,
    and that its edit is its own folder inside the data folder; an older one is replaced before a map opens.
 
 The editor knows the European disc's numbering: the page asks for SCES-02986. `TB_EDITOR_TEST=new:<map>|<file.tbmap>`

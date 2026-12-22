@@ -154,7 +154,7 @@ and they work online and against the computer.
 - The launcher's **Maps** page makes, adds, plays, edits and removes them. A `.tbmap` can be dragged onto the window.
 - To make one, the page downloads the [level editor](https://github.com/mattiadelfranco/teambuddies-level-editor) with
   everything it needs and opens it in the browser. Start from one of the game's maps or from an empty one; saving puts
-  the level in the page's list. It needs the SCES-02986 disc, and the launcher asks for editor v0.1.6 or newer.
+  the level in the page's list. It needs the SCES-02986 disc, and the launcher asks for editor v0.1.7 or newer.
 - A level can bring its own battles, rules, unit stats, crate zones, textures, loading picture and **music** (a
   `music.mp3`, played in place of the game's track).
 - Nothing in a level runs as code.
