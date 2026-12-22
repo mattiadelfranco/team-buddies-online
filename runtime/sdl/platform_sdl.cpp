@@ -130,16 +130,6 @@ double platform_refresh_exact() {
     return s_hz_exact;
 }
 
-// the clipboard's text, for pasting a room code or an address (online_menu.cpp); "" when there is none
-std::string platform_clipboard_text() {
-    std::string out;
-    if (char* t = SDL_GetClipboardText()) {
-        for (const char* p = t; *p && out.size() < 256; p++) out += *p;
-        SDL_free(t);
-    }
-    return out;
-}
-
 // ---------------------------------------------------------------- events
 static void handle_event(const SDL_Event& e) {
     switch (e.type) {
@@ -162,18 +152,7 @@ static void handle_event(const SDL_Event& e) {
         platform_mouse_wheel(n);
         break;
     }
-    case SDL_EVENT_TEXT_INPUT: // the host address (online_menu.cpp); the letters themselves
-        for (const char* p = e.text.text; p && *p; p++)
-            if ((u8)*p >= 32 && (u8)*p < 128) online_menu_char((u8)*p, false);
-        break;
     case SDL_EVENT_KEY_DOWN:
-        if (online_menu_typing()) { // and the keys that edit it
-            if (e.key.key == SDLK_BACKSPACE) online_menu_char(8, e.key.repeat);
-            else if (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) { if (!(e.key.mod & SDL_KMOD_ALT)) online_menu_char(13, e.key.repeat); }
-            else if (e.key.key == SDLK_ESCAPE) online_menu_char(27, e.key.repeat);
-            else if (e.key.key == SDLK_V && (e.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)))
-                online_menu_char(22, e.key.repeat); // paste
-        }
         if (e.key.repeat) break;
         if (e.key.key == SDLK_RETURN && (e.key.mod & SDL_KMOD_ALT)) { platform_toggle_fullscreen(); break; }
         if (e.key.key >= SDLK_F1 && e.key.key <= SDLK_F12) hotkey((int)(e.key.key - SDLK_F1) + 1, (e.key.mod & SDL_KMOD_SHIFT) != 0);
@@ -185,12 +164,6 @@ static void handle_event(const SDL_Event& e) {
 bool platform_pump_messages() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) handle_event(e);
-    static bool text_input = false; // SDL sends typed text only while asked to
-    if (s_window && online_menu_typing() != text_input) {
-        text_input = !text_input;
-        if (text_input) SDL_StartTextInput(s_window);
-        else SDL_StopTextInput(s_window);
-    }
     return !platform_quit_requested();
 }
 

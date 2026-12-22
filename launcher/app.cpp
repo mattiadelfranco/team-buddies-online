@@ -84,7 +84,7 @@ static std::wstring s_dir;         // folder of the launcher (and the game)
 static std::string s_ini;          // teambuddies.ini (TB_INI overrides, like the game)
 static std::wstring s_saves;       // savedata/SLUS-00869 (TB_CARD_DIR overrides the savedata root, like the game)
 static std::wstring s_legacy;      // folder of old cardN.mcd images
-static int s_page = 3;             // 0 story mode, 1 settings, 2 patch notes, 3 online (the first shown), 4 maps, 5 battle vs computer
+static int s_page = 3;             // 0 story mode, 1 settings, 2 patch notes, 3 online (the first shown), 4 maps, 5 offline battle
 static int s_tab = 0;              // settings: graphics, display, game, controls
 static bool s_game;                // the game is running
 static bool s_dlg;                 // the update pop-up is open
@@ -671,12 +671,12 @@ static void cleanup_tick() {
 
 // ---------------------------------------------------------------- drawing: shared pieces
 enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 1000)
-    ID_MIN = 1, ID_CLOSE, ID_SAVES, ID_SEAT, // ID_SEAT + 0..3: the Story Mode page's four players
+    ID_MIN = 1, ID_CLOSE, ID_SAVES, ID_SEAT, // ID_SEAT + 0..3: the Offline Battle page's four players
     ID_NAV = 10, ID_TABS = 20, ID_RESET = 30, ID_CHOOSE, ID_PLAY, ID_DISC_ROW,
     ID_RENDERER = 40, ID_SCALE, ID_TRUECOLOR, ID_TEXFILTER, ID_VSYNC, ID_FRAMERATE, ID_AA, ID_HDTEXT, ID_RECOMMEND,
     ID_AICLEAR = 49,
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE,
-    ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_MULTITAP, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
+    ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_DISCORD_LINK = 86,
@@ -687,7 +687,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ONL_START = 830, ID_ONL_LEAVE, ID_ONL_EMOTE, // ID_ONL_EMOTE + 0..3: quick chat
     ID_ONL_CHAT = 836, ID_ONL_SEND,                   // the room's typed chat
     ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, // the host's battle and rules
-    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_SOLO, ID_SOLO_CPUS, ID_PICK_CLOSE, ID_BT_TILE,
+    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_SOLO, ID_SOLO_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE,
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
     ID_PICK_TILE = 1000, // + map: the map picker's tiles
@@ -766,7 +766,7 @@ static void nav() {
     text(L"Online", {29, 98, 200, 18}, F_BODY_SMALL, col::on_surface_variant);
     // what the launcher is for first and larger, the rest under a line; page: s_page's value for it
     struct Item { const wchar_t* label; wchar_t glyph; int page; bool main; } items[] = {
-        {L"Online", ic::game, 3, true}, {L"Battle vs computer", ic::play, 5, true}, {L"Maps", ic::folder, 4, true},
+        {L"Online", ic::game, 3, true}, {L"Offline Battle", ic::play, 5, true}, {L"Maps", ic::folder, 4, true},
         {L"Story Mode", ic::disc, 0, false}, {L"Settings", ic::settings, 1, false}, {L"Patch notes", ic::notes, 2, false}};
     const float main_h = 44, main_pitch = 46, other_h = 32, other_pitch = 33, main_y = 124; // it ends above update_panel()'s cards
     float y = main_y;
@@ -881,7 +881,7 @@ static u32 darker(u32 c, float k) {
 
 // A buddy, the game's capsule fellow: a pill, two feet, two hands and two eyes looking towards the Play button.
 // x, y: the pill's top left; w: its width. on: somebody plays in this seat; otherwise an outline with its eyes
-// shut (dim: the seat needs the multitap first).
+// shut (dim: no controller for it yet).
 static void buddy(float x, float y, float w, u32 c, bool on, bool dim) {
     using namespace ui;
     const float h = std::floor(w * 1.34f), mid = x + w / 2, ey = y + h * 0.36f, ex = w * 0.19f;
@@ -1034,7 +1034,7 @@ static void page_room();
 static void page_story() {
     using namespace ui;
     const float cx = content_x(), cw = content_w();
-    std::wstring sub = L"The original game: the story, or friends on the same screen. Play opens its menu.";
+    std::wstring sub = L"The original game's story, for one player. Play opens its menu.";
     if (s_room) sub = L"A room is open. Leave it first to play here.";
     else if (s_game) sub = L"Team Buddies is up and running. Have fun!";
     else if (s_disc.state == 0) sub = L"Choose your Team Buddies disc first, down in the corner.";
@@ -1043,41 +1043,15 @@ static void page_story() {
     page_header(L"Story Mode", sub.c_str());
     const bool can_play = !s_game && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING; // the game's files may be mid-swap
 
-    // who can play on this PC right now: the keyboard is player 1 and shares it with the first controller; every
-    // controller after that is the next player, up to two, or four with the multitap
-    const int pads = (int)s_pads.size(), seats = g_settings.multitap ? 4 : 2, ready = std::clamp(pads, 1, seats);
     Rc pc = {cx, 122, cw, 162};
     fill(pc, col::surface_container, 16);
-    static const wchar_t* const kHowMany[] = {L"Just you so far", L"Two players in", L"Three players in",
-                                              L"Full house"};
-    text(kHowMany[ready - 1], {pc.x + 20, pc.y + 16, 200, 26}, F_TITLE, col::on_surface);
-    std::wstring hint;
-    if (g_settings.multitap)
-        hint = ready == 4 ? L"Four controllers, four players. Go easy on each other."
-                          : L"Multitap is on: plug in controllers for up to four.";
-    else if (pads == 0) hint = L"The keyboard's ready. Plug a controller in whenever you like.";
-    else if (pads == 1) hint = s_pads[0] + L" shares player 1 with the keyboard. One more brings in player 2.";
-    else if (pads == 2) hint = L"For three or four, turn on Multitap in Settings.";
-    else
-        hint = std::to_wstring(pads) + L" controllers, two seats. Turn on Multitap in Settings for everyone.";
+    const float bw = 42, x0 = pc.r() - 60 - bw;
+    text(L"Your story, your saves", {pc.x + 20, pc.y + 16, x0 - pc.x - 40, 26}, F_TITLE, col::on_surface);
+    const std::wstring hint = s_pads.empty() ? L"The keyboard's ready. Plug a controller in whenever you like."
+                                             : L"The keyboard's ready, and so is " + s_pads[0] + L".";
     if (button_hero(ID_PLAY, {pc.x + 20, pc.y + 102, 148, 46}, L"Play", ic::play, can_play && (s_disc.state == 1 || s_disc.state == 2))) play();
-    static const u32 kTeam[] = {col::primary, col::tertiary, 0xFFFFB4AB, col::success}; // yellow, blue, red, green
-    const float bw = 42, pitch = 58, x0 = pc.r() - 28 - (3 * pitch + bw);
     text_fit(hint, {pc.x + 20, pc.y + 44, x0 - pc.x - 60, 54}, F_BODY_SMALL, col::on_surface_variant);
-    for (int i = 0; i < 4; i++) {
-        const bool on = i < ready, locked = i >= seats;
-        const float sx = x0 + i * pitch;
-        const float k = anim(ID_SEAT + i, on ? 1.0f : 0.0f, 14); // a new player hops in
-        buddy(sx, pc.y + 26 - (on ? 24 * k * (1 - k) : 0), bw, kTeam[i], on, locked);
-        const u32 ink = on ? col::on_surface : col::alpha(col::on_surface_variant, locked ? 0.38f : 0.7f);
-        text(L"P" + std::to_wstring(i + 1), {sx - 10, pc.y + 94, bw + 20, 18}, F_LABEL_SMALL, ink, A_CENTER);
-        // what plays there: the keyboard and the first controller for player 1, a controller for the others
-        if (i == 0) {
-            const float gx = sx + bw / 2 - (pads ? 20 : 9);
-            icon(ic::keyboard, {gx, pc.y + 112, 18, 18}, col::on_surface_variant);
-            if (pads) icon(ic::game, {gx + 22, pc.y + 112, 18, 18}, col::on_surface_variant);
-        } else if (on) icon(ic::game, {sx + bw / 2 - 9, pc.y + 112, 18, 18}, col::on_surface_variant);
-    }
+    buddy(x0, pc.y + 48, bw, col::primary, true, false);
 
     // saves: the strip opens the savedata folder
     Rc sc = {cx, 296, cw, 52};
@@ -1099,7 +1073,7 @@ static void page_story() {
     controls_legend(cx, cw);
 }
 
-// one battle against the computer: the solo room (no server needed), and before it what it is and the way in
+// a battle on this PC, friends and computer teams: its room (no server needed), and before it what it is and the way in
 static bool can_solo() { return !s_game && s_disc.state == 1 && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING; }
 static void solo_new() {
     s_solo_want.clear();
@@ -1109,27 +1083,34 @@ static void page_solo() {
     using namespace ui;
     plat::text_input(false);
     if (s_room && s_rv.solo) {
-        page_header(L"Battle vs computer", L"A battle of your choice against computer teams.");
+        page_header(L"Offline Battle", L"Friends on this PC, computer teams, or both.");
         page_room();
         return;
     }
-    std::wstring sub = L"A battle of your choice against computer teams. No internet needed.";
+    std::wstring sub = L"Friends on this PC, computer teams, or both. No internet needed.";
     if (s_room) sub = L"An online room is open. Leave it first to play here.";
     else if (s_game) sub = L"Team Buddies is up and running. Have fun!";
     else if (s_disc.state != 1) sub = L"Choose your Team Buddies disc first, down in the corner.";
-    page_header(L"Battle vs computer", sub.c_str());
+    page_header(L"Offline Battle", sub.c_str());
     const Rc c = {content_x(), 122, content_w(), 176};
     fill(c, col::surface_container, 16);
-    static const u32 kTeam[] = {col::primary, col::tertiary, 0xFFFFB4AB, col::success}; // you, then up to three computer teams
-    const float bw = 42, pitch = 58, vs = 40, x0 = c.r() - 28 - (3 * pitch + vs + bw);
+    // who can play on this PC right now: the keyboard and every controller, up to four
+    static const u32 kTeam[] = {col::primary, col::tertiary, 0xFFFFB4AB, col::success};
+    const int ready = std::min(1 + (int)s_pads.size(), 4);
+    const float bw = 42, pitch = 58, x0 = c.r() - 28 - (3 * pitch + bw);
     text(L"One battle, your rules", {c.x + 20, c.y + 16, x0 - c.x - 40, 26}, F_TITLE, col::on_surface);
-    text_fit(L"Pick the map, the weapons and how many computer teams you face. Your own maps work too.",
+    text_fit(ready == 1 ? L"Pick the map, the weapons and the computer teams. Plug in controllers to play with friends on a split screen."
+                        : L"Up to " + std::to_wstring(ready) + L" of you can play right now: one on the keyboard, one on each controller.",
              {c.x + 20, c.y + 46, x0 - c.x - 60, 60}, F_BODY, col::on_surface_variant);
     if (button_hero(ID_SOLO, {c.x + 20, c.y + 112, 210, 48}, L"Set up battle", ic::play, can_solo())) solo_new();
-    for (int i = 0; i < 4; i++) buddy(x0 + i * pitch + (i ? vs : 0), c.y + 46, bw, kTeam[i], true, false);
-    text(L"vs", {x0 + bw, c.y + 46, pitch + vs - bw, 56}, F_TITLE, col::on_surface_variant, A_CENTER);
-    text(L"You", {x0 - 10, c.y + 114, bw + 20, 18}, F_LABEL_SMALL, col::on_surface, A_CENTER);
-    text(L"Computer", {x0 + pitch + vs, c.y + 114, 2 * pitch + bw, 18}, F_LABEL_SMALL, col::on_surface, A_CENTER);
+    for (int i = 0; i < 4; i++) {
+        const bool on = i < ready;
+        const float sx = x0 + i * pitch, k = anim(ID_SEAT + i, on ? 1.0f : 0.0f, 14); // a new player hops in
+        buddy(sx, c.y + 46 - (on ? 24 * k * (1 - k) : 0), bw, kTeam[i], on, !on);
+        text(L"P" + std::to_wstring(i + 1), {sx - 10, c.y + 114, bw + 20, 18}, F_LABEL_SMALL,
+             on ? col::on_surface : col::alpha(col::on_surface_variant, 0.38f), A_CENTER);
+        if (on) icon(i ? ic::game : ic::keyboard, {sx + bw / 2 - 9, c.y + 132, 18, 18}, col::on_surface_variant);
+    }
 }
 
 static const struct { int w, h; } kSizes[] = {{960, 720}, {1280, 960}, {1440, 1080}, {1600, 1200}, {1920, 1440},
@@ -1169,7 +1150,7 @@ static void reset_tab() {
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them
         s.skip_intro = d.skip_intro; s.language = d.language; s.volume = d.volume;
         s.check_updates = d.check_updates; s.discord = d.discord; break;
-    case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.multitap = d.multitap; s.analog_stick = d.analog_stick; break;
+    case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick; break;
     case 4: s.bind = d.bind; break;
     }
     save();
@@ -1672,12 +1653,8 @@ static void page_settings() {
                       icons, s.button_icons))
             save();
         if (toggle(ID_VIBRATION, row(1, L"Vibration", L"Rumble in your controller", 52), s.vibration)) save();
-        if (toggle(ID_MULTITAP,
-                   row(2, L"Multitap", L"Four players on one screen, a controller each (MULTI games)", 52),
-                   s.multitap))
-            save();
         if (toggle(ID_ANALOG,
-                   row(3, L"Analog stick", L"Walk any way you like with the left stick (off: 8 directions)", 52),
+                   row(2, L"Analog stick", L"Walk any way you like with the left stick (off: 8 directions)", 52),
                    s.analog_stick))
             save();
         break;
@@ -1886,20 +1863,37 @@ static void online_go(std::vector<std::string> args) {
     plat::set_timer(TIMER_ROOM, 100);
 }
 
-// The solo room: the game in the background as for a room online, alone with computer teams (--solo,
-// runtime/launcher_link.cpp); the page is the waiting room's, the battle the host's choice; Start plays it, and the
-// room comes back when the battle ends
-static int s_solo_cpus = 0;       // 0: as many as the map holds, else 1-3
-static std::string s_solo_cpus_sent;
+// The Offline Battle's room: the game in the background as for a room online (--solo, runtime/launcher_link.cpp); the
+// page is the waiting room's, the battle the host's choice; Start plays it, and the room comes back when the battle ends
+static int s_solo_humans = 1;     // the players on this PC, 1-4, as picked; solo_humans() of them can sit down now
+static int s_solo_cpus = -1;      // the computer teams: -1 as many as the map holds, else 0-3 (0 with two players or more)
+static std::string s_solo_sent;
+static int solo_humans(const RoomView& v) { return std::clamp(s_solo_humans, 1, std::min(1 + v.pads, 4)); }
+static int solo_cpus(const RoomView& v) {
+    const int h = solo_humans(v);
+    return s_solo_cpus < 0 ? -1 : std::clamp(s_solo_cpus, h > 1 ? 0 : 1, 4 - h);
+}
+// the teams a map must hold
+static int solo_teams(const RoomView& v) {
+    const int h = solo_humans(v), n = solo_cpus(v);
+    return n < 0 ? std::max(2, h) : h + n;
+}
+static void solo_send(const RoomView& v, bool now) {
+    const std::string h = "humans " + std::to_string(solo_humans(v)), n = "cpus " + std::to_string(solo_cpus(v));
+    if (!now && h + n == s_solo_sent) return;
+    room_link_send(h.c_str());
+    room_link_send(n.c_str());
+    s_solo_sent = h + n;
+}
 static void solo_go() {
     if (s_game || s_room) return;
     s_list_on = false;
     const int port = room_link_open();
-    if (!port) { snack(L"The solo room needs a local port, and none could be opened."); return; }
+    if (!port) { snack(L"The battle's room needs a local port, and none could be opened."); return; }
     s_room = true;
     s_rv = RoomView();
     s_rv.solo = true; // no chat box before its first state line
-    s_solo_cpus_sent.clear();
+    s_solo_sent.clear();
     s_page = 5;
     start({"--solo", "--background", "--control", std::to_string(port)}, false);
     if (!s_game) { room_ended(); return; }
@@ -1943,7 +1937,7 @@ static std::wstring map_name(int m) {
     return L"Map " + std::to_wstring(m + 1);
 }
 // The game's menus count at most four players (with 5 or 6 the match takes them all, six.cpp), and Battle Hill's
-// Death Match, a two-player map on the disc, is open for 3 to 6 online (six_menu_maps). The game checks the same at
+// Death Match, a two-player map on the disc, is open for 3 to 6 online (six_menu_maps), not in an Offline Battle. The game checks the same at
 // START (launcher_link.cpp: launcher_battle_fits).
 static bool map_fits(const BattleCatalog& c, int m, int type, int players) {
     if (m < 0 || m >= (int)c.maps.size()) return false;
@@ -1951,7 +1945,7 @@ static bool map_fits(const BattleCatalog& c, int m, int type, int players) {
     const int want = std::min(players, 4);
     for (const auto& r : c.maps[m]) {
         if (r.first != kRecordType[type]) continue;
-        if (m == 0 && r.first == 1 && players <= 6) return true; // Battle Hill's Death Match
+        if (m == 0 && r.first == 1 && players <= 6 && !s_rv.solo) return true; // Battle Hill's Death Match
         if (exact ? r.second == want : r.second >= want) return true;
     }
     return false;
@@ -2234,7 +2228,7 @@ static void page_battle(Rc r, const RoomView& v) {
         text(L"Reading the game's battles...", {r.x, r.y + 26, r.w, 20}, F_BODY_SMALL, col::on_surface_variant);
         return;
     }
-    const int players = v.solo ? (s_solo_cpus ? 1 + s_solo_cpus : 2) : std::max(2, v.between ? v.players : v.count);
+    const int players = v.solo ? solo_teams(v) : std::max(2, v.between ? v.players : v.count);
     // type, map (the widest: its picture and its name), limit, toys
     const float gap = 12, ws[] = {144, r.w - 3 * gap - 144 - 120 - 144, 120, 144};
     Rc at[4];
@@ -2321,19 +2315,18 @@ static void page_room() {
     const float top = v.solo ? 132 : 44; // online: no page header, so the chat fits below the buttons
     Rc rc = {cx, top, cw, H - kFooterH - top - 16};
     fill(rc, col::surface_container, 16);
-    const std::wstring kind = v.solo ? L"SOLO" : v.quick ? L"QUICK MATCH" : v.host ? L"YOUR ROOM" : L"WAITING ROOM";
+    const std::wstring kind = v.solo ? L"ON THIS PC" : v.quick ? L"QUICK MATCH" : v.host ? L"YOUR ROOM" : L"WAITING ROOM";
     text(kind, {rc.x + 24, rc.y + 20, 300, 18}, F_LABEL_SMALL, col::tertiary);
     std::wstring code = v.code.empty() ? L"" : plat::from_utf8(v.code);
     // a new room the server gave no code (off, not found): the game hosts it all the same and says why, but nobody
     // can come in from a launcher
     const bool no_server = v.host && !v.solo && !v.quick && v.stage == 4 && v.count <= 1 && code.empty() && !v.error.empty();
-    if (v.solo) text(L"Solo battle", {rc.x + 24, rc.y + 42, rc.w - 48 - 460, 44}, F_HEADLINE, col::on_surface);
+    if (v.solo) text(L"Your battle", {rc.x + 24, rc.y + 42, 200, 44}, F_HEADLINE, col::on_surface);
     else text(v.quick ? L"Quick Match" : !code.empty() ? L"Room " + code : no_server ? L"Room without a code" : L"No code yet", {rc.x + 24, rc.y + 42, rc.w - 48, 44}, F_HEADLINE, col::on_surface);
     if (v.solo) { // a custom level asked for (the Maps page's Play): picked once the game has told its maps
         for (const auto& c : room_battles().custom)
             if (!s_solo_want.empty() && c.id == s_solo_want) { s_pick.map = c.map; s_solo_want.clear(); }
-        const std::string cl = "cpus " + std::to_string(s_solo_cpus ? s_solo_cpus : -1);
-        if (cl != s_solo_cpus_sent) { room_link_send(cl.c_str()); s_solo_cpus_sent = cl; }
+        if (v.heard) solo_send(v, false);
     }
     std::wstring status;
     switch (v.stage) {
@@ -2341,7 +2334,7 @@ static void page_room() {
     case 2: status = L"Connecting to the host..."; break;
     case 3: status = L"Getting the host's memory cards: " + std::to_wstring(v.percent) + L"%"; break;
     case 8: status = L"Getting the host's map: " + std::to_wstring(v.percent) + L"%"; break;
-    case 4: status = v.solo ? L"Pick the battle and the computer teams, then start." :
+    case 4: status = v.solo ? L"Pick who plays and the battle, then start." :
                      v.host ? (v.can_start ? L"Everyone's ready. Start when you like."
                                : no_server ? L"Nobody can join: " + plat::from_utf8(v.error) + L". Leave, and try again later."
                                : v.quick ? L"Waiting for players to join."
@@ -2356,7 +2349,7 @@ static void page_room() {
     if (v.between) status = v.me == 0 ? L"Battle over. Pick the next one, or leave." : L"Battle over. Waiting for the host's next battle.";
     text(status, {rc.x + 24, rc.y + 90, rc.w - 48, 22}, F_BODY, v.stage == 7 || no_server ? col::error : col::on_surface_variant);
 
-    // the players: a seat each, the room's size (solo: you and the computer teams, as many as chosen; between
+    // the players: a seat each, the room's size (solo: the players on this PC and the computer teams; between
     // battles: the session's players, as they came in)
     if (v.between) {
         text(std::to_wstring(v.players) + L" players in the session" + (v.me == 0 ? L": you are the host." : L"."),
@@ -2364,21 +2357,35 @@ static void page_room() {
     }
     static const u32 kTeam[] = {col::primary, col::tertiary, 0xFFFFB4AB, col::success, 0xFFE0B0FF, 0xFFFFCC80};
     if (v.solo) {
-        static const std::vector<std::wstring> kCpus = {L"As the map holds", L"1", L"2", L"3"};
-        const float sw2 = segmented_width(kCpus);
-        text(L"COMPUTER TEAMS", {rc.r() - 24 - sw2, rc.y + 20, sw2, 18}, F_LABEL_SMALL, col::tertiary);
-        segmented(ID_SOLO_CPUS, {rc.r() - 24 - sw2, rc.y + 44, sw2, 40}, kCpus, s_solo_cpus, v.stage == 4);
-        const int cpus = s_solo_cpus ? s_solo_cpus : 3;
+        const int most = std::min(1 + v.pads, 4), humans = solo_humans(v), cpus = solo_cpus(v);
         const float sw = (rc.w - 48 - 3 * 10) / 4;
+        std::vector<std::wstring> nc = {L"Auto"}; // the computer teams: "Auto", then from none (one, for a player alone) up
+        const int least = humans > 1 ? 0 : 1;
+        for (int n = least; n <= 4 - humans; n++) nc.push_back(n ? std::to_wstring(n) : L"None");
+        const float cw2 = segmented_width(nc), cx2 = rc.r() - 24 - cw2;
+        text(L"COMPUTER TEAMS", {cx2, rc.y + 20, cw2, 18}, F_LABEL_SMALL, col::tertiary);
+        int ci = cpus < 0 ? 0 : cpus - least + 1;
+        if (segmented(ID_SOLO_CPUS, {cx2, rc.y + 44, cw2, 40}, nc, ci, v.stage == 4)) s_solo_cpus = ci ? ci - 1 + least : -1;
+        std::vector<std::wstring> nh;             // the players: as many as the keyboard and the controllers can seat
+        for (int n = 1; n <= most; n++) nh.push_back(std::to_wstring(n));
+        const float hw = most > 1 ? segmented_width(nh) : 170, hx = cx2 - 20 - hw;
+        text(L"PLAYERS", {hx, rc.y + 20, hw, 18}, F_LABEL_SMALL, col::tertiary);
+        int hi = humans - 1;
+        if (most == 1) text(L"Plug in a controller to play with a friend", {hx, rc.y + 44, hw, 40}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
+        else if (segmented(ID_SOLO_HUMANS, {hx, rc.y + 44, hw, 40}, nh, hi, v.stage == 4)) s_solo_humans = hi + 1;
+        // the first controller shares player 1 with the keyboard, unless every one is needed for the others (quick_seats)
+        const int first = humans > 1 && v.pads < humans ? 1 : 0;
         for (int k = 0; k < 4; k++) {
             Rc st = {rc.x + 24 + k * (sw + 10), rc.y + 130, sw, 64}; // as tall as a room's seats: BATTLE starts below
-            const bool on = k <= cpus;
+            const bool human = k < humans, on = human || cpus < 0 || k < humans + cpus;
             fill(st, on ? col::surface_high : col::surface_low, 12);
             if (on) fill({st.x, st.y, 6, st.h}, kTeam[k], 3);
-            text(k == 0 ? L"You" : on ? L"Computer" : L"Empty", {st.x + 16, st.y + 10, st.w - 24, 20}, F_LABEL,
-                 on ? col::on_surface : col::on_surface_variant);
-            text(k == 0 ? L"Player 1" : on && !s_solo_cpus ? L"If the map holds it" : on ? L"Full strength" : L"",
-                 {st.x + 16, st.y + 34, st.w - 24, 20}, F_BODY_SMALL, col::on_surface_variant);
+            text(human ? L"Player " + std::to_wstring(k + 1) : on ? L"Computer" : L"Empty", {st.x + 16, st.y + 10, st.w - 24, 20},
+                 F_LABEL, on ? col::on_surface : col::on_surface_variant);
+            const std::wstring how = !human ? (!on ? L"" : cpus < 0 ? L"If the map holds it" : L"Full strength")
+                                   : k == 0 ? (first || !v.pads ? L"Keyboard" : L"Keyboard, controller 1")
+                                            : L"Controller " + std::to_wstring(k + 1 - first);
+            text(how, {st.x + 16, st.y + 34, st.w - 24, 20}, F_BODY_SMALL, col::on_surface_variant);
         }
     }
     const int seats = std::clamp(v.slots, 2, 6);
@@ -2433,9 +2440,9 @@ static void page_room() {
         }
     } else if (v.host && !v.between &&
                button_filled(ID_ONL_START, {rc.r() - 24 - lw - 12 - 140, by, 140, 40}, v.solo ? L"Start battle" : L"Start match", ic::play, v.can_start && v.stage == 4)) {
-        pick_send(room_battles(), std::max(2, v.count)); // the battle for the room as it is now (someone may just have come)
+        pick_send(room_battles(), v.solo ? solo_teams(v) : std::max(2, v.count)); // the battle for the room as it is now (someone may just have come)
         rules_send(true);
-        if (v.solo) room_link_send(("cpus " + std::to_string(s_solo_cpus ? s_solo_cpus : -1)).c_str());
+        if (v.solo) solo_send(v, true);
         if (!s_pick_sent.empty()) room_link_send(s_pick_sent.c_str()); // the battle first: it goes with START
         room_link_send("start");
     }
@@ -3848,6 +3855,15 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_pics_state = 2; // the pictures earlier runs made (no game is run here)
         pics_tick({});
         ui::snapshot(dir + L"launcher_solo.png", draw, 2);
+        s_rv.pads = 1;
+        s_solo_humans = 2;
+        s_solo_cpus = 0;
+        ui::snapshot(dir + L"launcher_solo_friend.png", draw, 2);
+        s_rv.pads = 4;
+        s_solo_humans = 3;
+        s_solo_cpus = -1;
+        ui::snapshot(dir + L"launcher_solo_three.png", draw, 2);
+        s_solo_humans = 1;
         std::vector<int> all;
         for (int m : {0, 6, 8, 11, 17, 21, 25, 31, 46, 47, 48, 49}) all.push_back(m);
         picker_open(all, &s_pick.map);
@@ -3918,10 +3934,9 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_maps = maps;
         s_disc = disc;
     }
-    { // the Story Mode page's other faces: no disc, another game, the game running, one, three and four controllers
+    { // the Story Mode page's other faces: no disc, another game, the game running, a controller
         const DiscInfo disc = s_disc;
         const std::vector<std::wstring> pads = s_pads;
-        const bool tap = g_settings.multitap;
         s_page = 0;
         s_disc = DiscInfo();
         ui::snapshot(dir + L"launcher_story_nodisc.png", draw, 2);
@@ -3935,12 +3950,10 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_game = false;
         s_pads = {L"Xbox Wireless Controller"};
         ui::snapshot(dir + L"launcher_story_pad1.png", draw, 2);
+        s_page = 5; // and Offline Battle with three
         s_pads = {L"Xbox Wireless Controller", L"DualSense Wireless Controller", L"8BitDo Pro 2"};
-        ui::snapshot(dir + L"launcher_story_pad3.png", draw, 2);
-        g_settings.multitap = true;
-        s_pads.push_back(L"Nintendo Switch Pro Controller");
-        ui::snapshot(dir + L"launcher_story_pad4.png", draw, 2);
-        g_settings.multitap = tap;
+        ui::snapshot(dir + L"launcher_offline_pad3.png", draw, 2);
+        s_page = 0;
         s_pads = pads;
     }
     // the update check's answers (no network here: the states are set directly)

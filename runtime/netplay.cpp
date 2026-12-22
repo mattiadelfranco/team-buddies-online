@@ -26,8 +26,8 @@
 // server in match_server (server/tbmatch, protocol in server/tbmatch_proto.h; --server overrides it) for a room. Its
 // member 0 then hosts as above and the others join it; the server passes on the packets of players who cannot
 // reach each other directly (see "matchmaking server" below).
-// The waiting room: steps 1-3 run on a thread of their own while the game keeps running (the ONLINE screen of the
-// main menu shows s_lobby, see online_menu.cpp); that thread owns the socket until it ends. When the host starts,
+// The waiting room: steps 1-3 run on a thread of their own while the game keeps running (it shows s_lobby over the
+// main menu, see online_menu.cpp); that thread owns the socket until it ends. When the host starts,
 // every machine restarts the emulated console in place (soft reset, main.cpp) and netplay_machine_reset() puts the
 // session's settings, cards and first inputs in, so every game begins at power-on. Leaving restarts it the same
 // way with this machine's own cards and settings.
@@ -108,7 +108,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 27: no START reaches the game in a battle: its pause stopped everyone (online_pause.cpp)
 // 28: a custom level's own crate zone settings ("zones", cdrom.cpp zones_levels) change when and how many crates fall
 // 29: a pick in the build boxes travels in a player's input as all four directions and a command (build_hud.cpp)
-const u16 PROTO = 29; // 4: the frames of a load take no input (netplay_sync);
+// 30: the main menu without MULTI and ONLINE: its code and its boxes differ in every machine's memory (online_menu.cpp)
+const u16 PROTO = 30; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -2212,7 +2213,7 @@ void end_session(const char* why, const char* peer_why, u8 kind = BYE_LEFT) {
     if (peer_why) send_bye(peer_why, kind);
     else if (s_ref.on && s_active) ref_bye();   // no one left to tell but the server: it frees the room at once
     // in the party's screens nothing would go on offline: this machine leaves too, as a player who left (the game
-    // restarts with its own settings and cards, and HOME opens the ONLINE screen)
+    // restarts with its own settings and cards, and HOME says why)
     // so does a client that the host's DISBAND finds a screen behind (it has not run the host's yes yet)
     const bool party = s_active && (online_flow_party() || (s_slot != 0 && !strcmp(why, PARTY_CLOSED)));
     if (s_active) s_ghosts = s_players;
@@ -2226,7 +2227,7 @@ void end_session(const char* why, const char* peer_why, u8 kind = BYE_LEFT) {
     if (party) {
         s_party_over = true;
         online_menu_reopen(msg.c_str());
-        msg += "\nThe party is over: back to the online menu.";
+        msg += "\nThe party is over: back to the main menu.";
     } else {
         msg += s_exit_after ? "\nThe online session ended. Back to the launcher in a moment."
                             : "\nThe online session ended. The game continues offline.";
@@ -2729,141 +2730,6 @@ int netplay_local_slot() { return s_active || s_ghosts ? s_slot : 0; }
 // the player is out of the session: its pad stays neutral (the same answer on every machine, frame by frame)
 bool netplay_player_gone(int slot) { return s_active && slot >= 0 && slot < MAX_PLAYERS && ((s_gone_now >> slot) & 1); }
 
-// ---------------------------------------------------------------- the room list (ONLINE > ROOM LIST)
-// LIST every 2 s (and at once with a new cookie), answered with ROOMS, from a thread of its own with its own socket
-// while the screen is open, so a slow name lookup never holds the game. An older server does not answer LIST: after
-// LIST_QUIET the screen says so and offers no listed room; it keeps asking meanwhile.
-namespace {
-const u32 LIST_EVERY = 2000, LIST_QUIET = 5000, LIST_POLL_US = 100000;
-struct ListJob {
-    std::atomic<bool> stop{false};
-    std::mutex m;
-    RoomListInfo info;
-};
-std::shared_ptr<ListJob> s_list; // the game thread's; a stopped job's thread ends by itself
-
-void list_set(ListJob& job, const std::function<void(RoomListInfo&)>& f) {
-    std::lock_guard<std::mutex> lk(job.m);
-    f(job.info);
-}
-
-void list_ask(ListJob& job, SOCKET sk, const sockaddr_in& to, u64 build, u64 disc) {
-    std::random_device rd;
-    tbm::List q;
-    mm_hdr(q, tbm::T_LIST);
-    q.ticket = ((u64)rd() << 32 | rd()) | 1;
-    q.build = build;
-    q.disc = disc;
-    const u32 t0 = now_ms();
-    u32 last = 0;
-    bool sent = false, again = false, heard = false;
-    u8 buf[512];
-    while (!job.stop) {
-        const u32 now = now_ms();
-        if (!sent || again || now - last >= LIST_EVERY) {
-            sendto(sk, (const char*)&q, sizeof q, 0, (const sockaddr*)&to, sizeof to);
-            last = now;
-            sent = true;
-            again = false;
-        }
-        if (!heard && now - t0 >= LIST_QUIET)
-            list_set(job, [](RoomListInfo& i) { if (i.state == ROOMS_ASKING) i.state = ROOMS_NO_ANSWER; });
-        fd_set rf;
-        FD_ZERO(&rf);
-        FD_SET(sk, &rf);
-        timeval tv = {0, (int)LIST_POLL_US};
-        if (select((int)sk + 1, &rf, nullptr, nullptr, &tv) <= 0) continue;
-        sockaddr_in from = {};
-        socklen_t fl = sizeof from;
-        const int n = (int)recvfrom(sk, (char*)buf, sizeof buf, 0, (sockaddr*)&from, &fl);
-        if (n < (int)(sizeof(tbm::Header) + 8) || !same_addr(from, to)) continue;
-        tbm::Header h;
-        u64 ticket;
-        memcpy(&h, buf, sizeof h);
-        memcpy(&ticket, buf + sizeof h, 8);
-        if (h.magic != tbm::MAGIC || h.version != tbm::VERSION || ticket != q.ticket) continue;
-        if (h.type == tbm::T_COOKIE && n == (int)sizeof(tbm::Cookie)) {
-            tbm::Cookie c;
-            memcpy(&c, buf, sizeof c);
-            q.cookie = c.cookie;
-            again = true;
-        } else if (h.type == tbm::T_ROOMS && n == (int)sizeof(tbm::Rooms)) {
-            tbm::Rooms r;
-            memcpy(&r, buf, sizeof r);
-            q.cookie = r.cookie;
-            if (!heard) plog("netplay: room list: %d listed rooms\n", (int)r.total);
-            heard = true;
-            list_set(job, [&](RoomListInfo& i) {
-                i.state = ROOMS_OK;
-                i.total = r.total;
-                i.rooms.clear();
-                for (int k = 0; k < r.count && k < tbm::LIST_ROOMS; k++) {
-                    ListedRoomInfo room;
-                    for (int j = 0; j < tbm::CODE_LEN; j++) {
-                        const char ch = r.r[k].code[j];
-                        room.code += ch && strchr(tbm::CODE_ALPHABET, ch) ? ch : '?';
-                    }
-                    room.players = r.r[k].players;
-                    if (room.code.find('?') == std::string::npos) i.rooms.push_back(room);
-                }
-            });
-        }
-    }
-}
-
-void list_thread(std::shared_ptr<ListJob> job, std::string server, u64 build, u64 disc) {
-    std::string name = server;
-    int sport = tbm::DEFAULT_PORT;
-    const size_t c = server.rfind(':');
-    if (c != std::string::npos) { name = server.substr(0, c); sport = atoi(server.c_str() + c + 1); }
-#ifdef _WIN32
-    WSADATA wd;
-    const bool wsa = WSAStartup(MAKEWORD(2, 2), &wd) == 0;
-#else
-    const bool wsa = true;
-#endif
-    addrinfo hints = {}, *res = nullptr;
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_DGRAM;
-    sockaddr_in to = {};
-    SOCKET sk = INVALID_SOCKET;
-    if (wsa && !name.empty() && sport > 0 && sport <= 65535 &&
-        getaddrinfo(name.c_str(), std::to_string(sport).c_str(), &hints, &res) == 0 && res) {
-        memcpy(&to, res->ai_addr, sizeof to);
-        freeaddrinfo(res);
-        sk = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    }
-    if (sk == INVALID_SOCKET) {
-        plog("netplay: room list: the matchmaking server \"%s\" was not found\n", server.c_str());
-        list_set(*job, [](RoomListInfo& i) { i.state = ROOMS_NO_SERVER; });
-    } else {
-        list_ask(*job, sk, to, build, disc);
-        closesocket(sk);
-    }
-#ifdef _WIN32
-    if (wsa) WSACleanup();
-#endif
-}
-} // namespace
-
-void netplay_room_list(bool on) {
-    if (on == (s_list != nullptr)) return;
-    if (!on) {
-        s_list->stop = true;
-        s_list.reset();
-        return;
-    }
-    s_list = std::make_shared<ListJob>();
-    if (g_settings.match_server.empty()) { s_list->info.state = ROOMS_NO_SERVER; return; }
-    std::thread(list_thread, s_list, g_settings.match_server, build_id(), s_disc).detach();
-}
-
-RoomListInfo netplay_rooms() {
-    if (!s_list) return RoomListInfo{};
-    std::lock_guard<std::mutex> lk(s_list->m);
-    return s_list->info;
-}
-
 // ---------------------------------------------------------------- the waiting room
 // the socket, the router's port forward and the server's room let go (the session over, or never begun)
 static void end_net() {
@@ -3194,7 +3060,7 @@ void netplay_machine_reset() {
         s_session_pack = 0;
         cd_session_pack(0, {}, true); // every custom level of this machine again
         if (s_exit_after) { plog("netplay: the session is over: back to the launcher\n"); platform_request_quit(); }
-        if (online_menu_reopen_pending()) platform_restart_hide(); // back to the ONLINE screen, unseen
+        if (online_menu_reopen_pending()) platform_restart_hide(); // back to the main menu, unseen
         restore_settings();
         six_session(0);
         if (s_foreign_cards) {

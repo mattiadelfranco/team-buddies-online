@@ -363,10 +363,10 @@ bool platform_loading_hold() {
 }
 
 // ---------------------------------------------------------------- the way to the main menu, unseen
-// Leaving a session restarts the game (its memory, settings and cards were the session's) and HOME then opens the
-// ONLINE screen by itself (online_menu_reopen). The way there (boot and title, about 1400 frames) runs like a
+// Leaving a session restarts the game (its memory, settings and cards were the session's) and HOME then says
+// why (online_menu_reopen). The way there (boot and title, about 1400 frames) runs like a
 // session's first frames: unpaced, silent and unseen. The window keeps its last picture for a moment and then shows
-// the ONLINE screen, so leaving looks like going back a screen. Meanwhile the pads are let go and the intro is
+// the main menu, so leaving looks like going back a screen. Meanwhile the pads are let go and the intro is
 // skipped (taps of Start, whatever the setting). RESTART_MOST frames at most: past them the game shows as it is.
 // With skip_intro the start of the program runs the same way (main.cpp), up to HOME: no logo or movie is seen, the
 // window is black for a moment and then shows the main menu. The European disc asks for the language on the way
@@ -675,7 +675,7 @@ void poll_input() {
     const bool focus = plat_focused();
     wheel_tick();
     mouse_hud_tick();
-    if (focus && !online_menu_typing()) { // typing a host address: the letters are not buttons
+    if (focus) {
         for (int a = 0; a < BA_FAST; a++) if (bind_key_held(a)) g_pads[0].buttons |= bind_bit(a);
     }
     // button prompts follow whichever device was used last (or the ini choice)
@@ -683,8 +683,8 @@ void poll_input() {
     const u16 kb = g_pads[0].buttons; // keyboard only, controllers are added below
     bool kb_used = (kb & ~prev_kb) != 0;
     prev_kb = kb;
-    // controllers (SDL3); the first one shares player 1 with the keyboard
-    int pad_family = gamepad_poll(0);
+    // controllers (SDL3); the first one shares player 1 with the keyboard (or is player 2: g_pad_first)
+    int pad_family = gamepad_poll(g_pad_first);
     switch (g_settings.button_icons) {
     case 1: g_input_device = DEV_PLAYSTATION; break;
     case 2: g_input_device = DEV_XBOX; break;
@@ -774,7 +774,6 @@ void poll_input() {
             }
     }
     for (auto& k : keys) if (k.frame == frame) hotkey(k.f, k.shift);
-    online_menu_test_input(frame); // TB_TEXT
     for (int pad = 0; pad < 4; pad++) {
         if (script[pad].empty()) continue;
         const Step* cur = nullptr;
@@ -805,6 +804,7 @@ void poll_input() {
             intro_phase = 2;
         }
     }
+    launcher_solo_pads(); // the launcher's Offline Battle: its players' pads alone
     online_pause_input(); // online battle: START opens this machine's own menu, the game never pauses
     build_hud_input(); // the build boxes: a pick goes out as this machine's pad input
     launcher_link_input(); // between battles: the host's next battle goes out as this frame's input

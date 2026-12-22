@@ -203,6 +203,13 @@ static Patch k_patches[] = {
     {"GAME", 0x800E09E4u, "+ 64u", "+ 152u"},
     {"GAME", 0x800E09E8u, "+ 60u", "+ 148u"},
     {"GAME", 0x800E09ECu, "+ 56u", "+ 144u"},
+    // HOME, the main menu, without its box 1, MULTI: playing with others starts in the launcher (online_menu.cpp)
+    {"MNU", 0x800C3A48u, "+ 1u", "+ (c->r[4] >> 1)"},   // right: OPTIONS to CONTROL alone
+    {"MNU", 0x800C3ABCu, "(u16)c->r[3]", "0u"},   // up: to SINGLE from both
+    {"MNU", 0x800C3C38u, "+ 4u", "+ (c->r[18] == 0u ? 8u : 4u)"},   // the boxes drawn: 0, 2, 3 (s2 the box, s1 and s0 its y and x)
+    {"MNU", 0x800C3C5Cu, "+ 4u", "+ (c->r[18] == 0u ? 8u : 4u)"},
+    {"MNU", 0x800C3C60u, "+ 1u", "+ (c->r[18] == 0u ? 2u : 1u)"},
+    {"MNU", 0x800C3C6Cu, "+ 4u", "+ (c->r[18] == 2u ? 8u : 4u)"},
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {

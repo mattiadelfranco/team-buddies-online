@@ -64,7 +64,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `true_color` | render without the PS1's 15-bit dithering |
 | `smooth_output` | bilinear filtering of the final image |
 | `cpu_cycles_per_instruction` | 1.0 = default (less slowdown), 2.0 = original speed, lower = faster CPU |
-| `multitap` | emulate a multitap on port 1 (4 players) |
+| `multitap` | emulate a multitap on port 1 (4 players); the launcher's Offline Battle has it whatever this says |
 | `volume` | 0–200 (percent): 100 is the original loudness; above it is louder, with the loudest peaks rounded off instead of crackling |
 | `vibration` | controller rumble |
 | `analog_stick` | `true` / `false`: the controller works as a DualShock in analog mode, so the left stick walks in any direction (default `true`); `false`: 8 directions, the stick works like the d-pad. Online the host's setting counts for every player |
@@ -75,7 +75,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `discord_presence` | `true` / `false`: Discord shows that you're playing and where (menus, story map, battle, a movie); needs the Discord app running on the same PC |
 | `button_icons` | `auto` (prompts follow the device used last), `playstation`, `xbox`, `keyboard` |
 | `key_<button>`, `pad_<button>` | what presses each PlayStation button (`up`, `down`, `left`, `right`, `cross`, `circle`, `square`, `triangle`, `l1`, `r1`, `l2`, `r2`, `start`, `select`, `l3`, `r3`) and `fast_forward`: `key_` takes up to two keys, comma-separated (`Z`, `Space`, `Escape`, `Page Down`, `Num 5`, `Left Shift`, ...; the mouse: `Mouse Left`, `Mouse Right`, `Mouse Middle`, `Mouse 4`, `Mouse 5`, `Wheel`, `Wheel Up`, `Wheel Down`; `none` = no key), `pad_` one controller button (`south`, `east`, `west`, `north`, `back`, `start`, `left_shoulder`, `right_trigger`, `dpad_up`, ...; `none`). A value the game doesn't know keeps the default. The launcher's Buttons tab (Settings) sets all but `fast_forward` |
-| `online_address`, `online_port` | last host joined and UDP port (ONLINE menu, F9 dialog) |
+| `online_address`, `online_port` | last host joined and UDP port (F9 dialog) |
 | `nickname` | the name the other online players see (up to 15 characters; empty = Player N) |
 | `online_radar` | a room you host: `bases` (default: the map, every team's base and your own buddies, not the other players'), `all` (everything the game draws on it) or `off` (no radar for anyone) |
 | `online_stats` | a room you host: `true` shows every player's health and buddies in the player list, `false` (default) only each player's own |
@@ -118,6 +118,14 @@ F7 texture filtering, F8 true color, F9 online play, F10 frame rate (original / 
 Shift+F10 FPS counter, F11 or Alt+Enter fullscreen, F12 screenshot (`screenshots\`), hold Tab (or the key set for fast-forward) to fast-forward.
 Online, Shift+F1 to F4 are quick chat (below).
 
+## Offline Battle (1-4 players on one PC)
+
+The launcher's *Offline Battle* page sets up a battle on this PC, for friends, computer teams or both. *Players*: 1 to
+4, one more than the controllers plugged in at most. With fewer controllers than players, player 1 has the keyboard and
+the controllers go to the others; with one for each, player 1 has both the keyboard and the first controller. *Computer
+teams*: how many (*Auto* fills the map). Then the battle type, map, limit and toys, and *Start battle*: the game opens
+straight in it, the screen split between the players, and the page comes back when the battle ends.
+
 ## Online play (2-6 players)
 
 Online play is still experimental: if a match stops with a connection problem or "the games diverged", please
@@ -126,43 +134,38 @@ image; an older version cannot join a newer one.
 
 ### Getting into a game
 
-On the main menu pick *ONLINE* (right of *MULTI*), then:
+Online play starts from the launcher's *Online* page (the game's own menu has no multiplayer: it is for the story):
 
-- *QUICK MATCH*: puts you in a game with other players looking for one (up to 6) and picks the host.
-- *ROOM LIST*: the open public rooms, the fullest first. Pick one to join it.
-- *CREATE ROOM*: makes your own room and asks which kind. *PUBLIC*: anyone can join, from the room list or
-  Quick Match. *PRIVATE*: only those you give the room code can join. Either way the waiting room shows a
-  5-letter room code you can send to your friends.
-- *JOIN GAME*: type the room code (or the host's address). Keyboard: Enter connects, Esc goes back.
-  Controller: up/down change the last character, right adds one, left deletes.
+- *Quick Match*: puts you in a game with other players looking for one (up to 6) and picks the host.
+- *Open rooms*: the public rooms for your disc, each with a *Join* button.
+- *New public room*: anyone can join it, from the list or Quick Match. *New private room*: only those you give the
+  room code can join. Either way the waiting room shows a 5-letter room code you can send to your friends.
+- *A room code*: type a friend's code to join their room.
 
 No port forwarding is needed for room codes and Quick Match: players find each other through the matchmaking
 server (`match_server`, by default the project's public one; you can run your own `server/tbmatch`). The game
 connects players straight to each other where it can, and passes the moves on for those who can't. If the server
-can't be reached, a *PRIVATE* room opens without a code and says why; friends then join with your address.
+can't be reached, a private room opens without a code and says why; friends then join with your address.
 
-F9 opens the same choice as a window (on Linux the address is asked by `zenity` or `kdialog`). Command line:
-`--quick [port]`, `--room [port]`, `--listed [port]`, `--code <CODE>`, `--host [port]`, `--join <address>[:port]`,
+In the game F9 opens a window to join or make a room too (on Linux the address is asked by `zenity` or `kdialog`).
+Command line: `--quick [port]`, `--room [port]`, `--listed [port]`, `--code <CODE>`, `--host [port]`, `--join <address>[:port]`,
 `--server <host[:port]>` (overrides `match_server`), `--delay N` (input delay, up to 15 frames),
 `--exit-after-session` (leaving the waiting room or the session closes the game instead of restarting it offline).
 
-The launcher's *Online* page does the same with the mouse and keyboard: Quick Match, a new public or private room,
-a room code to type, and the open rooms of the server for your disc, each with a Join button. The game opens in
-that room's waiting room, and the launcher comes back once you leave it or the session ends. The waiting room itself
-shows in the launcher (the game runs it unseen): the room code, the players, quick chat, and for the host the battle
-(type, map, limit and toys, the maps that fit the room's players), the rules (radar, the others' health and buddies)
-and *Start match*. Every player's game then goes
-through BATTLE SELECT and TEAM SELECT by itself and opens in the battle. After the battle (and its results) the game
-window goes away and the launcher shows the room again: the host picks the next battle and presses *Next battle*,
-and every game opens straight in it; *Leave* ends the session.
+The waiting room shows in the launcher (the game runs it unseen): the room code, the players, quick chat, and for
+the host the battle (type, map, limit and toys, the maps that fit the room's players), the rules (radar, the
+others' health and buddies) and *Start match*. Every player's game then goes through BATTLE SELECT and TEAM SELECT
+by itself and opens in the battle. After the battle (and its results) the game window goes away and the launcher
+shows the room again: the host picks the next battle and presses *Next battle*, and every game opens straight in
+it; *Leave* ends the session.
 
 ### Waiting room
 
-Everyone waits in the waiting room on the main menu. It shows the room code, each player's ping and who is
-ready, and the progress while the host's memory cards are sent. The host is player 1; the others become players
-2-6 in the order they join. When everyone is ready the host presses the start button shown on screen; the
-screen says *STARTING* for a moment while every PC gets ready. The leave button shown on screen leaves the
-waiting room.
+A room opened with F9 or the command line has its waiting room in the game, on the main menu. It shows the room
+code, each player's ping and who is ready, and the progress while the host's memory cards are sent. The host is
+player 1; the others become players 2-6 in the order they join. When everyone is ready the host presses the start
+button shown on screen; the screen says *STARTING* for a moment while every PC gets ready. The leave button shown
+on screen leaves the waiting room.
 
 Quick chat: L1 says GG, R1 WAIT, L2 GO and R2 THANKS in the waiting room, Battle Select and Team Select;
 Shift+F1 to F4 say the same at any time, battles included. Everyone sees it at the top of the screen for a few
@@ -177,7 +180,7 @@ seconds.
   plays at full strength. When everyone is ready, player 1 presses *START*; *BACK* returns to Battle Select.
   With 2 or 3 players, player 1's Square fills the empty slots with computer teams (or empties them again).
   A player who leaves turns into a computer team from the next battle.
-- Triangle in Battle Select or Team Select opens the party menu: *LEAVE* takes you back to the online menu while
+- Triangle in Battle Select or Team Select opens the party menu: *LEAVE* takes you back to the main menu while
   the others play on; for player 1 it is *DISBAND*, which ends the party for everyone.
 - The host's analog stick setting counts for everyone.
 - After each Death Match the top of the screen says who won (the last team left) and every player's wins so

@@ -189,7 +189,7 @@ void gpu_vblank() {
     if (g_renderer) {
         static bool held = false;
         // an online session starting: the game runs ahead, the window keeps its picture (so does the restart after
-        // a session, up to the ONLINE screen; a fast load: most frames)
+        // a session, up to the main menu; a fast load: most frames)
         // a frame run to catch up with the input referee: not shown either (a PC too slow to draw every
         // frame shows fewer pictures and stays with the others)
         if (netplay_warping() || netplay_rushing() || platform_restart_hidden() || platform_loading_hold() || launcher_background()) {

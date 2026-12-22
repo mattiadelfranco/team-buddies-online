@@ -1,28 +1,18 @@
-// online_menu.cpp - the ONLINE box on the main menu, and the ONLINE screen behind it (host, join, the waiting room,
-// leave a session).
+// online_menu.cpp - the menus of the port over the game's: the main menu's boxes, the waiting room, and the screens of a
+// session and of the launcher's battles.
 //
-// The main menu (HOME, f_MNU_800C38B4 in the MNU overlay) has four boxes: SINGLE, MULTI, OPTIONS and CONTROL. The
-// port adds a fifth without changing the game's code:
-//   - HOME draws its boxes where a table in the overlay says (u16 x, y each). The port moves them to make room:
-//     SINGLE MULTI ONLINE on top, OPTIONS CONTROL below.
-//   - The selected box is a u16 of the game (0..3). The port uses 4 for ONLINE: HOME draws no gold frame for it and
-//     ignores X on it, so after HOME ran the port moves in and out of it (right from MULTI, left or down from ONLINE)
-//     and opens its screen on X. HOME plays the move sound for every direction itself.
-//   - Everything is drawn into the frame's primitive list like HOME's own. Right before the list goes to the GPU
-//     (DrawOTag of the flip: rt_call with ra 0x8001C204) the port adds primitives to the ordering table, calls the
-//     game's own functions where the game has them (gold frame, text, button icons, sounds) and links the table again.
-//     The box: two monitors showing two of the game's team portraits, dots running from one to the other along an
-//     arc, ONLINE in the game's 16-pixel letters. Unselected it is grey and still, like HOME's other boxes.
-//   - The screen is drawn the same way, alone in the list (the table is emptied first): black, the screen's icon at
-//     the top left, the items and the button hints of the game's other menus. HOME keeps running under it, inert.
-// Online: both machines run the menu in lockstep on the shared pad state. Everything written to emulated memory here
-// follows from emulated memory only, so the machines stay identical. What a session left behind (its settings, the
-// host's cards) the screen offers to drop with RESTART OFFLINE, after asking. Typing an address uses the keyboard of
-// this machine, and is only possible offline; so is the waiting room (the players, their ping, the host's START):
-// when everyone is in, every machine restarts the game into the session. In the session's BATTLE SELECT and TEAM
-// SELECT a player can leave the party, and player 1 can close it, from a dialog (flow_party); whoever leaves restarts
-// offline, and HOME then opens this screen with the reason.
-// Not on HOME, nothing is touched. Emulated time does not move while the port calls the game's functions.
+// Playing with others starts in the launcher (Online, Offline Battle), so the main menu (HOME, f_MNU_800C38B4 in the MNU
+// overlay) offers SINGLE, OPTIONS and CONTROL. The game's fourth box, MULTI, is still the way into a battle: a session
+// and the launcher's battles go through it unseen (flow_pre, quick_pre).
+// The waiting room (the players, their ping, the host's START) takes over HOME while it is open: from the launcher,
+// where the game runs unseen, F9 or the command line. Right before the frame's list goes to the GPU (DrawOTag of the
+// flip: rt_call with ra 0x8001C204) the ordering table is emptied, filled with the room (the game's own functions where
+// it has them: text, button icons, sounds) and linked again. HOME keeps running under it, inert.
+// When everyone is in, every machine restarts the game into the session. Then all run the menu in lockstep on the shared
+// pad state: everything written to emulated memory here follows from emulated memory only, so the machines stay
+// identical. In the session's BATTLE SELECT and TEAM SELECT a player can leave the party, and player 1 can close it, from
+// a dialog (flow_party); whoever leaves restarts offline, and HOME says why.
+// Emulated time does not move while the port calls the game's functions.
 #include "psx.h"
 #include "region.h"
 #include "platform_common.h"
@@ -44,34 +34,32 @@ const u32 HOME_SEL = ra(0x800CD334u);   // u16 selected box
 const u32 HOME_POS = ra(0x800C1E18u);   // u16 x, y per box (only HOME reads it)
 const u32 PAD_EDGE = ra(0x8004A904u);   // buttons that went down this frame (high half)
 const u32 SPRITES = ra(0x800CDBC0u);    // 20 bytes per sprite: u16 clut, tpage, -, u, v, w, h
-const u32 FONT8 = ra(0x800CF3A8u), FONT16 = ra(0x800CF3ACu), FONT12 = ra(0x800CF3B0u); // -> {glyph table, u16 tpage, u16 clut}
+const u32 FONT8 = ra(0x800CF3A8u), FONT12 = ra(0x800CF3B0u); // -> {glyph table, u16 tpage, u16 clut}
 const u32 STRINGS = ra(0x80046B14u);    // -> the game's text, by byte offset
 const u32 DRAW_BUF = ra(0x80042F50u);   // -> frame buffer record: +0 next free primitive, +4 count, +56 draw env packet
 const u32 PRIM_BASE = ra(0x80042F54u), PRIM_SIZE = ra(0x80046B50u); // the two primitive buffers: first one, size of each
 const u32 OT = ra(0x8004B420u), OT_LEN = 2048; // ordering table: head (oldest), tail (newest) per depth; depth 0 last
 const u32 FN_SPRITE = ra(0x800CAB78u);  // (sprite, depth, x, y; rgb, 0, 0, centred)
 const u32 FN_TEXT = ra(0x800CB4B8u);    // (font, x, y, text; flags 2 centred, 8 cursor, 16 selected; rgb)
-const u32 FN_FRAME = ra(0x800C3C98u);   // (u16 pos[2]*): the gold frame of the selected box
 const u32 FN_SOUND = ra(0x800CB1E0u);   // (n)
-const u32 MNU_TICKS = ra(0x800CF3B8u);  // u32 the menus count up every frame (the gold frame's pulse)
+const u32 MNU_TICKS = ra(0x800CF3B8u);  // u32 the menus count up every frame (the signal's step)
 const u32 RA_DRAWOTAG = ra(0x8001C204u);
 // the flip's callers on the stack at DrawOTag: f_SYS_8003BDBC, f_SYS_8003BEFC, then the menu's main loop
 const u32 RA_FLIP1 = ra(0x8003BE60u), RA_FLIP2 = ra(0x8003BF94u), RA_LOOP_A = ra(0x800C3884u), RA_LOOP_B = ra(0x800C3894u);
 
-const u32 B_UP = 0x00100000, B_RIGHT = 0x00200000, B_DOWN = 0x00400000, B_LEFT = 0x00800000;
 const u32 B_TRIANGLE = 0x10000000, B_CROSS = 0x40000000;
-enum { SND_MOVE = 0, SND_BACK = 1, SND_SELECT = 2 };
+enum { SND_BACK = 1, SND_SELECT = 2 };
 const int SPR_CROSS = 246, SPR_TRIANGLE = 249;
 const int SPR_TEAM_BLUE = 266, SPR_TEAM_ORANGE = 270; // team portraits (TEAM SELECT), 56 x 36, 8-bit
 const u32 STR_SELECT = 612, STR_BACK = 616;
 constexpr u32 rgb(int r, int g, int b) { return (u32)b << 16 | (u32)g << 8 | (u32)r; }
 const u32 WHITE = 0x808080;        // unshaded
-const u32 F_CENTRED = 2, F_CURSOR = 8, F_SELECTED = 16;
+const u32 F_CENTRED = 2, F_SELECTED = 16;
 
-// the boxes: SINGLE MULTI ONLINE on top, OPTIONS CONTROL below (the game's own: 112/368 x 24/128)
-const u16 LAYOUT[8] = {16, 56, 224, 56, 120, 148, 328, 148};
-const int ONLINE_X = 432, ONLINE_Y = 56;
-const int SEL_MULTI = 1, SEL_CONTROL = 3, SEL_ONLINE = 4;
+// the boxes: SINGLE on top, OPTIONS and CONTROL below (the game's own corners: 112/368 x 24/128); MULTI is not drawn and
+// not reached (region_*.inc: HOME)
+const u16 LAYOUT[8] = {240, 24, 368, 24, 112, 128, 368, 128};
+const int SEL_SINGLE = 0, SEL_MULTI = 1;
 
 // ---------------------------------------------------------------- emulated memory
 u32 r32(u32 a) { u32 v; memcpy(&v, g_ram + (a & (RAM_MASK & ~3u)), 4); return v; }
@@ -153,28 +141,6 @@ struct Prims {
         w32(a + 24, xy(x, y + h));
         w32(a + 28, br);
         w32(a + 32, xy(x + w, y + h));
-    }
-    // four corners (two triangles: 0 1 2, 1 2 3) added to what is under them
-    void glint(int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3, u32 add) {
-        const u32 a = alloc(6);
-        if (!a) return;
-        w32(a + 4, 0xE1000220); // blending: add
-        w32(a + 8, 0x2A000000 | add);
-        w32(a + 12, xy(x0, y0));
-        w32(a + 16, xy(x1, y1));
-        w32(a + 20, xy(x2, y2));
-        w32(a + 24, xy(x3, y3));
-    }
-    // n (even) 16-bit pixels into one row of VRAM, as the game's LoadImage sends them
-    bool upload(int x, int y, const u16* px, int n) {
-        const u32 a = alloc(4 + n / 2);
-        if (!a) return false;
-        w32(a + 4, 0x01000000); // texture cache off
-        w32(a + 8, 0xA0000000);
-        w32(a + 12, xy(x, y));
-        w32(a + 16, xy(n, 1));
-        for (int i = 0; i < n; i += 2) w32(a + 20 + 2 * i, (u32)px[i + 1] << 16 | px[i]);
-        return true;
     }
     void flush(u32 depth) { // under what the game put at the same depth, over the deeper ones
         const u32 head = OT + 8 * depth, tail_at = head + 4;
@@ -268,13 +234,6 @@ struct Game {
     u32 game_text(u32 off) { const u32 t = r32(STRINGS); return ram_ptr(t) ? r32(t + off) : 0; }
     void sprite(int n, int x, int y) { call(FN_SPRITE, (u32)n, 0, (u32)x, (u32)y, WHITE); }
     void sound(int n) { call(FN_SOUND, (u32)n, 0, 0, 0); }
-    void gold_frame(int x, int y) {
-        const u32 p = scratch;
-        if (scratch + 4 > scratch_end) { ok = false; return; }
-        w16(p, (u16)x); w16(p + 2, (u16)y);
-        scratch += 4;
-        call(FN_FRAME, p, 0, 0, 0);
-    }
 };
 
 // ---------------------------------------------------------------- art
@@ -304,113 +263,27 @@ int text_width(const Font& f, const std::string& s, int gap) { // as the text fu
     return w;
 }
 
-// "ONLINE" across the bottom of a box, like the lettering of the game's boxes: the 16-pixel letters at 1.5 x 1.25,
-// dark, in a white rim (copies around them added up)
-void box_letters(Prims& p, int bx, int by) {
-    const Font f = font(FONT16);
-    if (!f.table) return;
-    const char* t = "ONLINE";
-    Glyph g[6];
-    int x[6], w[6], total = -1;
-    for (int i = 0; i < 6; i++) { g[i] = glyph(f, t[i]); w[i] = g[i].w * 3 / 2; total += w[i] + 1; }
-    for (int i = 0, cx = bx + (192 - total) / 2; i < 6; i++) { x[i] = cx; cx += w[i] + 1; }
-    const int y = by + 80 - 4 - 20;
-    static const signed char rim[12][2] = {{-2, 0}, {2, 0}, {0, -2}, {0, 2}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1},
-                                           {-2, -1}, {2, -1}, {-2, 1}, {2, 1}};
-    for (auto& o : rim)
-        for (int i = 0; i < 6; i++) p.quad(f.tpage, f.clut, g[i].u, g[i].v, g[i].w, g[i].h, x[i] + o[0], y + o[1], w[i], g[i].h * 5 / 4, WHITE, true);
-    for (int i = 0; i < 6; i++) p.quad(f.tpage, f.clut, g[i].u, g[i].v, g[i].w, g[i].h, x[i], y, w[i], g[i].h * 5 / 4, 0x282828);
-}
-
 bool portrait(const Sprite& s) { return s.w == 56 && s.h == 36 && ((s.tpage >> 7) & 3) == 1; }
 
-// The game has grey copies of its box pictures, not of the portraits. A grey copy of a portrait's palette, made as
-// the game's grey pictures are (their grey is 0.35 R + 0.61 G + 0.05 B of the colour ones), goes to the last VRAM row
-// (below the 480 lines a screen can use, left of the textures at x 640: empty in the menus and in a match). It is
-// sent once, while that part of the row is empty, and used while it holds the copy; 0 when it holds anything else.
-// It is decided on the VRAM that follows from emulated memory alone, so it is the same on every machine.
-const int GREY_ROW = 511;
-u16 grey_clut(Prims& p, u16 clut, int slot) {
-    const u16* vram = gpu_vram_shared();
-    const int cx = (clut & 63) * 16, cy = clut >> 6, gx = 256 * slot;
-    if (!vram || cx + 256 > 1024 || gx + 256 > 640) return 0;
-    u16 want[256];
-    for (int i = 0; i < 256; i++) {
-        const u16 c = vram[cy * 1024 + cx + i];
-        const int l = std::min(31, ((c & 31) * 90 + ((c >> 5) & 31) * 156 + ((c >> 10) & 31) * 14 + 128) >> 8);
-        want[i] = c == 0 ? 0 : (u16)((c & 0x8000) | l << 10 | l << 5 | l | (l == 0 ? 0x8000 : 0)); // 0 stays clear
-    }
-    const u16* row = vram + GREY_ROW * 1024 + gx;
-    bool same = true, empty = true;
-    for (int i = 0; i < 256; i++) {
-        same = same && (row[i] & 0x7FFF) == (want[i] & 0x7FFF);
-        empty = empty && row[i] == 0;
-    }
-    if (!same && !(empty && p.upload(gx, GREY_ROW, want, 256))) return 0;
-    return (u16)(GREY_ROW << 6 | gx >> 4);
-}
-
-// a monitor, 62 x 51 with its stand: grey case lit from above, the portrait (inside its white rim) set into it as
-// the picture, a glint on the glass, a power light
-void monitor(Prims& p, int x, int y, const Sprite& s, u16 clut, u32 shade, bool on) {
-    const u32 hi = rgb(168, 168, 168), lo = rgb(64, 64, 64);
-    p.tile(x + 25, y + 45, 12, 3, rgb(56, 56, 56));                    // neck
-    p.shaded(x + 15, y + 48, 32, 3, hi, hi, lo, lo);                    // foot
-    p.shaded(x, y, 62, 45, hi, hi, lo, lo);                             // case
-    p.tile(x + 1, y, 60, 1, rgb(216, 216, 216));                       // its top edge
-    p.tile(x + 4, y + 3, 54, 36, rgb(24, 24, 24));                     // the screen's recess
-    const int sx = x + 5, sy = y + 4;                                   // the picture, 52 x 34
-    if (clut) p.sprite(s.tpage, clut, s.u + 2, s.v + 1, 52, 34, sx, sy, shade);
-    p.glint(sx + 12, sy, sx + 26, sy, sx, sy + 6, sx, sy + 13, rgb(40, 40, 40));
-    p.tile(x + 52, y + 41, 4, 1, on ? rgb(72, 232, 72) : rgb(72, 72, 72));
-}
-
 // The signal: dots along an arc (offsets from its middle, evenly spaced as seen on a 4:3 screen), running from the
-// left monitor to the right one a step a frame when lit, blue turning white at the top and orange at the end, dimmer
-// where they leave and reach a screen. Still and grey when not. Fixed tables: the same on every machine.
-const signed char ARC_BOX[37][2] = {
-    {-18, 0}, {-18, -1}, {-18, -2}, {-18, -3}, {-17, -4}, {-17, -5}, {-16, -5}, {-15, -6}, {-15, -7}, {-14, -8},
-    {-13, -9}, {-11, -9}, {-10, -10}, {-9, -11}, {-7, -11}, {-5, -11}, {-4, -12}, {-2, -12}, {0, -12}, {2, -12},
-    {4, -12}, {5, -11}, {7, -11}, {9, -11}, {10, -10}, {11, -9}, {13, -9}, {14, -8}, {15, -7}, {15, -6}, {16, -5},
-    {17, -5}, {17, -4}, {18, -3}, {18, -2}, {18, -1}, {18, 0}};
+// left face to the right one a step a frame, blue turning white at the top and orange at the end, dimmer where they
+// leave and arrive. Fixed tables: the same on every machine.
 const signed char ARC_ICON[13][2] = {{-5, 0}, {-5, -1}, {-5, -2}, {-4, -3}, {-3, -3}, {-2, -4}, {0, -4}, {2, -4},
                                      {3, -3}, {4, -3}, {5, -2}, {5, -1}, {5, 0}};
 const int DOT_BLUE[3] = {64, 168, 248}, DOT_PEAK[3] = {240, 240, 240}, DOT_ORANGE[3] = {248, 144, 32};
 
-void link_dots(Prims& p, const signed char (*arc)[2], int n, int step, int cx, int cy, int dw, int dh, bool lit) {
-    const int phase = lit ? (int)(r32(MNU_TICKS) % (u32)step) : 0, mid = n / 2;
+void link_dots(Prims& p, const signed char (*arc)[2], int n, int step, int cx, int cy, int dw, int dh) {
+    const int phase = (int)(r32(MNU_TICKS) % (u32)step), mid = n / 2;
     for (int k = phase; k < n; k += step) {
         const bool edge = k < 2 || k > n - 3;
         int c[3];
         for (int i = 0; i < 3; i++) {
-            c[i] = !lit ? 112
-                 : k <= mid ? DOT_BLUE[i] + (DOT_PEAK[i] - DOT_BLUE[i]) * k / mid
+            c[i] = k <= mid ? DOT_BLUE[i] + (DOT_PEAK[i] - DOT_BLUE[i]) * k / mid
                             : DOT_PEAK[i] + (DOT_ORANGE[i] - DOT_PEAK[i]) * (k - mid) / (n - 1 - mid);
             if (edge) c[i] /= 2;
         }
         p.tile(cx + arc[k][0] - dw / 2, cy + arc[k][1] - dh / 2, dw, dh, rgb(c[0], c[1], c[2]));
     }
-}
-
-// The box: white rim (2 pixels left and right, 1 top and bottom, as the game's box pictures), black, a blue team on
-// the left monitor and an orange one on the right, the signal between them, lettered ONLINE
-void draw_box(Prims& p, int x, int y, bool lit) {
-    p.tile(x, y, 192, 80, rgb(248, 248, 248));
-    p.tile(x + 2, y + 1, 188, 78, 0);
-    const Sprite a = sprite(SPR_TEAM_BLUE), b = sprite(SPR_TEAM_ORANGE);
-    const bool art = portrait(a) && portrait(b);
-    u16 ca = 0, cb = 0;
-    u32 shade = WHITE;
-    if (art && lit) { ca = a.clut; cb = b.clut; }
-    else if (art) {
-        ca = grey_clut(p, a.clut, 0);
-        cb = grey_clut(p, b.clut, 1);
-        if (!ca || !cb) { ca = a.clut; cb = b.clut; shade = rgb(64, 64, 64); } // no grey palette: the colour one, dark
-    }
-    monitor(p, x + 10, y + 3, a, ca, shade, lit);
-    monitor(p, x + 120, y + 3, b, cb, shade, lit);
-    link_dots(p, ARC_BOX, 37, 6, x + 96, y + 25, 4, 2, lit);
-    box_letters(p, x, y); // over the stands' feet
 }
 
 // the screen's icon at the top left, 64 x 32 like the other screens': a blue to orange ground, the two teams' faces
@@ -428,53 +301,15 @@ void draw_icon(Prims& p, Game& g) {
         p.tile(62, 18, 24, 17, 0xF0F0F0);
         p.sprite(b.tpage, b.clut, b.u + 17, b.v + 13, 22, 15, 63, 19);
     }
-    link_dots(p, ARC_ICON, 13, 4, 56, 27, 2, 1, true);
+    link_dots(p, ARC_ICON, 13, 4, 56, 27, 2, 1);
     g.text(FONT8, 56, 37, "ONLINE", F_CENTRED);
 }
 
 // ---------------------------------------------------------------- state
-enum Screen { CLOSED, MENU, ADDRESS, ROOM, CONFIRM, LIST, CREATE }; // CONFIRM: RESTART OFFLINE / LEAVE SESSION,
-    // yes or no; LIST: the server's public rooms, to join one; CREATE: CREATE ROOM's PUBLIC or PRIVATE
-enum Action { NONE, QUICK, HOST, JOIN, LEAVE, BACK, ROOMS, LISTED, MAKE }; // MAKE: opens CREATE (HOST or LISTED)
-const int MAX_ITEMS = 5;
-struct State {
-    Screen screen = CLOSED;
-    int item = 0;
-    bool session = false; // in a session when the screen opened: its items stay, even when the other player leaves
-    std::string address;
-    std::string pick;     // LIST: the room under the cursor (the list changes under it)
-    int create = 0;       // CREATE: 0 PUBLIC, 1 PRIVATE (stays as last picked while the game runs)
-    std::string note;     // over the items: why the game restarted into this screen (until X or triangle)
-    int prev_state = -1, prev_sel = -1; // at the last main loop flip (-1 = not known)
-} s;
-bool s_reopen = false;   // left a session: HOME opens the screen after the soft reset (online_menu_reopen)
+bool s_room = false;     // the waiting room is on the screen
+int s_prev_state = -1;   // the menu's screen at the last main loop flip (-1 = not known)
+bool s_reopen = false;   // left a session: HOME says why after the soft reset (online_menu_reopen)
 std::string s_reopen_note;
-std::string s_typed; // keyboard, since the last frame (only while the address is typed)
-RoomListInfo s_rooms; // LIST: this frame's copy, so the keys and the picture see the same rooms
-
-// pad entry: up/down change the last character through these
-const char CHARSET[] = "0123456789abcdefghijklmnopqrstuvwxyz-:[].";
-const size_t MAX_ADDRESS = 63;
-
-// with a match server the room codes' letters come first (no 0/O, 1/I), then the rest an address needs
-const std::string& pad_charset() {
-    static const std::string plain = CHARSET, codes_first = [] {
-        std::string t;
-        for (const char* p = tbm::CODE_ALPHABET; *p; p++) t += (char)tolower((unsigned char)*p);
-        for (const char* p = CHARSET; *p; p++) if (t.find(*p) == std::string::npos) t += *p;
-        return t;
-    }();
-    return g_settings.match_server.empty() ? plain : codes_first;
-}
-
-bool address_char(char ch) { return isalnum((unsigned char)ch) || ch == '.' || ch == '-' || ch == ':' || ch == '[' || ch == ']'; }
-
-std::string shown_address(const Font& f) { // upper case; the font has no brackets; the end if it is too long
-    std::string t;
-    for (char ch : s.address) t += ch == '[' ? '(' : ch == ']' ? ')' : (char)toupper((unsigned char)ch);
-    while (t.size() > 1 && text_width(f, t, 2) > 560) t.erase(0, 1);
-    return t;
-}
 
 // ---------------------------------------------------------------- the waiting room
 // Drawn from netplay_lobby(), this machine's own view of the room: the game runs offline meanwhile (everyone joins
@@ -613,24 +448,6 @@ void draw_room(Prims& p, Game& g, const LobbyInfo& L) {
         g.text(FONT8, 320, 210, printable(f8, "L1 GG   R1 WAIT   L2 GO   R2 THANKS").c_str(), F_CENTRED, GREY);
 }
 
-// the screen's items: in a session LEAVE SESSION / BACK; offline QUICK MATCH and ROOM LIST (with a matchmaking
-// server) / CREATE ROOM / JOIN GAME / BACK
-int menu_items(const char** text, Action* act) {
-    int n = 0;
-    auto add = [&](const char* t, Action a) { text[n] = t; act[n] = a; n++; };
-    if (s.session) add(netplay_active() ? "LEAVE SESSION" : "RESTART OFFLINE", LEAVE);
-    else {
-        if (!g_settings.match_server.empty()) {
-            add("QUICK MATCH", QUICK);
-            add("ROOM LIST", ROOMS);
-        }
-        add("CREATE ROOM", MAKE);
-        add("JOIN GAME", JOIN);
-    }
-    add("BACK", BACK);
-    return n;
-}
-
 bool main_loop_flip(CPU* c) {
     const u32 sp = c->r[29];
     if (r32(sp + 20) != RA_FLIP1) return false;
@@ -638,247 +455,6 @@ bool main_loop_flip(CPU* c) {
     if (r32(sp2 + 24) != RA_FLIP2) return false;
     const u32 ra = r32(sp2 + 32 + 36);
     return ra == RA_LOOP_A || ra == RA_LOOP_B;
-}
-
-// CREATE: PUBLIC needs a server with the room list (an older one drops the request without an answer)
-bool create_public_ok() { return s_rooms.state == ROOMS_ASKING || s_rooms.state == ROOMS_OK; }
-
-Action screen_input(Game& g, u32 edge, const std::string& typed) {
-    if (s.screen == CONFIRM) { // X: the game restarts offline; triangle: back to the items
-        if (edge & B_CROSS) { s.screen = CLOSED; g.sound(SND_SELECT); return LEAVE; }
-        if (edge & B_TRIANGLE) { s.screen = MENU; g.sound(SND_BACK); }
-        return NONE;
-    }
-    if (s.screen == CREATE) { // PUBLIC: a room the room list and Quick Match show; PRIVATE: by its code only
-        s_rooms = netplay_rooms(); // asked here too: a server without the room list has no public rooms
-        const bool pub = create_public_ok();
-        if (!pub) s.create = 1;
-        else if (edge & (B_UP | B_DOWN)) s.create ^= 1;
-        if (edge & B_TRIANGLE) { s.screen = MENU; g.sound(SND_BACK); }
-        else if (edge & B_CROSS) { g.sound(SND_SELECT); return s.create == 0 ? LISTED : HOST; }
-        return NONE;
-    }
-    if (s.screen == LIST) { // the server's public rooms: X joins the one under the cursor
-        s_rooms = netplay_rooms();
-        const int rows = s_rooms.state == ROOMS_OK ? (int)s_rooms.rooms.size() : 0;
-        if (!s.pick.empty()) { // the list changed under the cursor: it stays on its room, or goes up when it is gone
-            s.item = 0;
-            for (size_t i = 0; i < s_rooms.rooms.size(); i++)
-                if (s_rooms.rooms[i].code == s.pick) s.item = (int)i;
-        }
-        s.item = std::max(0, std::min(s.item, rows - 1));
-        if (rows && (edge & B_UP)) s.item = (s.item + rows - 1) % rows;
-        else if (rows && (edge & B_DOWN)) s.item = (s.item + 1) % rows;
-        s.pick = rows ? s_rooms.rooms[s.item].code : std::string();
-        if (edge & B_TRIANGLE) {
-            s.screen = MENU;
-            const char* text[MAX_ITEMS];
-            Action acts[MAX_ITEMS];
-            const int n = menu_items(text, acts);
-            for (int i = 0; i < n; i++) if (acts[i] == ROOMS) s.item = i;
-            g.sound(SND_BACK);
-        } else if ((edge & B_CROSS) && rows) {
-            g.sound(SND_SELECT);
-            s.address = s.pick; // a room code: JOIN GAME's way in
-            return JOIN;
-        }
-        return NONE;
-    }
-    if (s.screen == MENU) {
-        const char* text[MAX_ITEMS];
-        Action acts[MAX_ITEMS];
-        const int n = menu_items(text, acts);
-        if (s.item >= n) s.item = n - 1;
-        if (edge & (B_CROSS | B_TRIANGLE)) s.note.clear();
-        if (edge & B_UP) s.item = (s.item + n - 1) % n;          // HOME plays the move sound
-        else if (edge & B_DOWN) s.item = (s.item + 1) % n;
-        else if (edge & B_TRIANGLE) { s.screen = CLOSED; g.sound(SND_BACK); }
-        else if (edge & B_CROSS) {
-            const Action a = acts[s.item];
-            if (a == BACK) { s.screen = CLOSED; g.sound(SND_BACK); }
-            else if (a == LEAVE) { s.screen = CONFIRM; g.sound(SND_SELECT); } // asks first
-            else if (a == JOIN) { s.screen = ADDRESS; s.address = g_settings.online_address.substr(0, MAX_ADDRESS); g.sound(SND_SELECT); }
-            else if (a == ROOMS) {
-                s.screen = LIST;
-                s.item = 0;
-                s.pick.clear();
-                s_rooms = RoomListInfo{};
-                g.sound(SND_SELECT);
-                plog("online menu: room list\n");
-            }
-            else if (a == MAKE && !g_settings.match_server.empty()) { // which kind (no server: an ordinary host)
-                s.screen = CREATE;
-                s_rooms = RoomListInfo{};
-                g.sound(SND_SELECT);
-                plog("online menu: create room\n");
-            }
-            else { g.sound(SND_SELECT); return a == MAKE ? HOST : a; }
-        }
-        return NONE;
-    }
-    if (s.screen != ADDRESS) return NONE;
-    bool connect = false, back = false;
-    for (char ch : typed) {
-        if (ch == 8) { if (!s.address.empty()) { s.address.pop_back(); g.sound(SND_MOVE); } }
-        else if (ch == 13) connect = true;
-        else if (ch == 27) back = true;
-        else if (address_char(ch) && s.address.size() < MAX_ADDRESS) { s.address += ch; g.sound(SND_MOVE); }
-    }
-    const std::string& set = pad_charset();
-    const int nset = (int)set.size();
-    if (edge & (B_UP | B_DOWN)) {
-        const int step = (edge & B_UP) ? 1 : nset - 1;
-        if (s.address.empty()) s.address += (edge & B_UP) ? set[0] : set[nset - 1];
-        else {
-            const size_t at = set.find((char)tolower((unsigned char)s.address.back()));
-            const int i = at == std::string::npos ? 0 : (int)at;
-            s.address.back() = set[(i + step) % nset];
-        }
-    }
-    if ((edge & B_RIGHT) && !s.address.empty() && s.address.size() < MAX_ADDRESS) s.address += set[0];
-    if ((edge & B_LEFT) && !s.address.empty()) s.address.pop_back();
-    if (edge & B_CROSS) connect = true;
-    if (edge & B_TRIANGLE) back = true;
-    if (back) {
-        s.screen = MENU;
-        const char* text[MAX_ITEMS];
-        Action acts[MAX_ITEMS];
-        const int n = menu_items(text, acts);
-        for (int i = 0; i < n; i++) if (acts[i] == JOIN) s.item = i;
-        g.sound(SND_BACK);
-        return NONE;
-    }
-    if (connect) {
-        if (s.address.empty()) { g.sound(SND_BACK); return NONE; } // nothing to join yet
-        g.sound(SND_SELECT);
-        return JOIN;
-    }
-    return NONE;
-}
-
-void draw_screen(Prims& p, Game& g, const LobbyInfo& L) {
-    draw_icon(p, g);
-    if (s.screen == ROOM) { draw_room(p, g, L); return; }
-    if (s.screen == CONFIRM) {
-        const Font f8 = font(FONT8), f12 = font(FONT12);
-        const bool live = netplay_active();
-        g.text(FONT12, 320, 66, printable(f12, live ? "LEAVE SESSION?" : "RESTART OFFLINE?").c_str(), F_CENTRED | F_SELECTED);
-        g.text(FONT8, 320, 96, printable(f8, "BACK TO YOUR OWN SETTINGS").c_str(), F_CENTRED);
-        g.text(FONT8, 320, 108, printable(f8, "AND MEMORY CARDS").c_str(), F_CENTRED);
-        g.sprite(SPR_CROSS, 64, 160);
-        g.text(FONT8, 80, 176, live ? "LEAVE" : "RESTART", F_CENTRED);
-        g.sprite(SPR_TRIANGLE, 64, 194);
-        g.text(FONT8, 80, 210, g.game_text(STR_BACK), F_CENTRED);
-        return;
-    }
-    if (s.screen == CREATE) {
-        const Font f8 = font(FONT8);
-        const u32 GREY = rgb(72, 72, 72), ORANGE = rgb(224, 112, 24);
-        const bool pub = create_public_ok();
-        g.text(FONT12, 320, 28, "CREATE ROOM", F_CENTRED | F_SELECTED);
-        g.text(FONT12, 320, 66, "PUBLIC", F_CENTRED | (s.create == 0 ? F_SELECTED : 0), pub ? WHITE : GREY);
-        g.text(FONT12, 320, 84, "PRIVATE", F_CENTRED | (s.create == 1 ? F_SELECTED : 0));
-        const char* hint = s.create == 0 ? "ANYONE CAN JOIN: FROM THE ROOM LIST OR QUICK MATCH"
-                                         : "ONLY PLAYERS YOU GIVE THE ROOM CODE CAN JOIN";
-        g.text(FONT8, 320, 112, printable(f8, hint).c_str(), F_CENTRED, GREY);
-        if (!pub) {
-            const char* why = s_rooms.state == ROOMS_NO_SERVER ? "THE MATCHMAKING SERVER WAS NOT FOUND"
-                              : "NO PUBLIC ROOMS ON THIS SERVER: IT MAY NEED AN UPDATE";
-            g.text(FONT8, 320, 126, printable(f8, why).c_str(), F_CENTRED, ORANGE);
-        }
-        g.sprite(SPR_CROSS, 64, 160);
-        g.text(FONT8, 80, 176, g.game_text(STR_SELECT), F_CENTRED);
-        g.sprite(SPR_TRIANGLE, 64, 194);
-        g.text(FONT8, 80, 210, g.game_text(STR_BACK), F_CENTRED);
-        return;
-    }
-    if (s.screen == LIST) {
-        const Font f8 = font(FONT8), f12 = font(FONT12);
-        const u32 GREY = rgb(72, 72, 72), ORANGE = rgb(224, 112, 24);
-        g.text(FONT12, 320, 28, "ROOM LIST", F_CENTRED | F_SELECTED);
-        const RoomListState st = s_rooms.state;
-        const int rows = st == ROOMS_OK ? (int)s_rooms.rooms.size() : 0, shown = 5;
-        if (st == ROOMS_ASKING) g.text(FONT8, 320, 84, printable(f8, "ASKING THE SERVER...").c_str(), F_CENTRED);
-        else if (st != ROOMS_OK) {
-            const char* why = st == ROOMS_NO_SERVER ? "THE MATCHMAKING SERVER WAS NOT FOUND"
-                                                    : "NO ROOM LIST FROM THE SERVER: IT MAY NEED AN UPDATE";
-            g.text(FONT8, 320, 84, printable(f8, why).c_str(), F_CENTRED, ORANGE);
-            g.text(FONT8, 320, 100, printable(f8, "PRIVATE ROOMS AND JOIN GAME STILL WORK").c_str(), F_CENTRED, GREY);
-        }
-        const int first = std::max(0, std::min(s.item - 2, rows - shown));
-        for (int r = first; r < rows && r < first + shown; r++) {
-            const ListedRoomInfo& room = s_rooms.rooms[r];
-            std::string t = "ROOM " + room.code + "   " + std::to_string(room.players);
-            t += room.players == 1 ? " PLAYER" : " PLAYERS";
-            const u32 sel = r == s.item ? F_SELECTED : 0;
-            g.text(FONT12, 320, 66 + 18 * (r - first), printable(f12, t).c_str(), F_CENTRED | sel);
-        }
-        if (st == ROOMS_OK) {
-            const int more = s_rooms.total - (int)s_rooms.rooms.size();
-            const int y = 70 + 18 * std::min(rows - first, shown); // under the last row, clear of the X hint
-            if (s_rooms.rooms.empty()) {
-                g.text(FONT8, 320, 84, printable(f8, "NO OPEN ROOMS YET").c_str(), F_CENTRED);
-                g.text(FONT8, 320, 100, printable(f8, "MAKE A PUBLIC ROOM WITH CREATE ROOM").c_str(), F_CENTRED, GREY);
-            } else if (more > 0) {
-                const std::string t = std::to_string(more) + " MORE, LESS FULL";
-                g.text(FONT8, 320, y, printable(f8, t).c_str(), F_CENTRED, GREY);
-            }
-            if (rows) {
-                g.sprite(SPR_CROSS, 64, 160);
-                g.text(FONT8, 80, 176, g.game_text(STR_SELECT), F_CENTRED);
-            }
-        }
-        g.sprite(SPR_TRIANGLE, 64, 194);
-        g.text(FONT8, 80, 210, g.game_text(STR_BACK), F_CENTRED);
-        return;
-    }
-    if (s.screen == MENU) {
-        const char* items[MAX_ITEMS];
-        Action acts[MAX_ITEMS];
-        const int n = menu_items(items, acts), y0 = 90 - 9 * (n - 1);
-        if (!s.note.empty()) { // a long reason (a bye's: up to 95 letters) on two lines
-            const Font f8 = font(FONT8);
-            const std::vector<std::string> lines = wrap(f8, printable(f8, s.note), 440, 2);
-            for (size_t i = 0; i < lines.size(); i++)
-                g.text(FONT8, 320, y0 - 26 - 12 * (int)(lines.size() - 1 - i), lines[i].c_str(), F_CENTRED, rgb(224, 112, 24));
-        }
-        for (int i = 0; i < n; i++) g.text(FONT12, 320, y0 + 18 * i, items[i], F_CENTRED | (i == s.item ? F_SELECTED : 0));
-        g.sprite(SPR_CROSS, 64, 160);
-        g.text(FONT8, 80, 176, g.game_text(STR_SELECT), F_CENTRED);
-        g.sprite(SPR_TRIANGLE, 64, 194);
-        g.text(FONT8, 80, 210, g.game_text(STR_BACK), F_CENTRED);
-        return;
-    }
-    const bool keyboard = g_input_device == DEV_KEYBOARD;
-    const bool codes = !g_settings.match_server.empty(); // a room code works too
-    g.text(FONT12, 320, 66, codes ? "ROOM CODE OR ADDRESS" : "HOST ADDRESS", F_CENTRED | F_SELECTED);
-    g.text(FONT12, 320, 94, shown_address(font(FONT12)).c_str(), F_CENTRED | F_CURSOR);
-    g.text(FONT8, 320, 124, !keyboard ? "UP/DOWN CHANGE   RIGHT ADD   LEFT DELETE"
-                            : codes ? "TYPE THE ROOM CODE OR THE HOST'S IP" : "TYPE THE HOST'S NAME OR IP", F_CENTRED);
-    if (keyboard) g.text(FONT12, 80, 162, "ENTER", F_CENTRED);
-    else g.sprite(SPR_CROSS, 64, 160);
-    g.text(FONT8, 80, 176, "CONNECT", F_CENTRED);
-    if (keyboard) g.text(FONT12, 80, 196, "ESC", F_CENTRED);
-    else g.sprite(SPR_TRIANGLE, 64, 194);
-    g.text(FONT8, 80, 210, g.game_text(STR_BACK), F_CENTRED);
-}
-
-void act(Action a) { // after the frame's work, the CPU state given back
-    if (a == LEAVE) {
-        plog("online menu: leave session\n");
-        if (netplay_needs_leave() && netplay_leave()) online_menu_reopen(""); // the game restarts offline, into this screen
-        return;
-    }
-    if (a != QUICK && a != HOST && a != JOIN && a != LISTED) return;
-    const std::string addr = a == JOIN ? s.address : std::string();
-    const char* what = a == QUICK ? "quick match" : a == HOST ? "host" : a == LISTED ? "listed room" : "join ";
-    if (hidden_run() && !getenv("TB_NET_MENU")) { // test runs go online from the command line (TB_NET_MENU: from here)
-        plog("online menu: %s%s (not started: hidden run)\n", what, addr.c_str());
-        return;
-    }
-    plog("online menu: %s%s\n", what, addr.c_str());
-    // the waiting room opens on this screen next frame (also with the reason when it cannot)
-    online_start(a == QUICK ? ONLINE_QUICK : a == HOST ? ONLINE_HOST : a == LISTED ? ONLINE_LISTED : ONLINE_JOIN, addr);
 }
 
 // ---------------------------------------------------------------- online: the battle first, then the teams
@@ -1070,7 +646,7 @@ void flow_text(u32 off, const char* text) {
 // Every machine runs this on the shared pads, so all of them know who asks; only the asking player's machine shows
 // the dialog (flow_draw). Yes from player 1: every machine leaves the session (the host tells the others why, in
 // case its word comes first); from another player: that machine leaves, the others mark it LEFT from this frame.
-// Whoever leaves restarts offline, and HOME opens the ONLINE screen. true: this machine leaves (nothing else to do).
+// Whoever leaves restarts offline, and HOME says why. true: this machine leaves (nothing else to do).
 bool flow_party(CPU* c, int n, Keys* in) {
     const int me = netplay_local_slot();
     for (int p = 0; p < n; p++) {
@@ -1110,24 +686,35 @@ void flow_ask(CPU* c, int p) { // opens player p's dialog
     g.sound(SND_SELECT);
 }
 
-// ---------------------------------------------------------------- offline: a quick battle against the computer
-// --battle-now (g_quick): from HOME the menus are driven as a player would, MULTIPLAYER, TEAM SELECT with the player's
-// team and computer teams at full strength, BATTLE SELECT with the battle asked for (every battle open, as online), and
+// ---------------------------------------------------------------- offline: a quick battle
+// --battle-now (g_quick): from HOME the menus are driven as a player would, MULTIPLAYER, TEAM SELECT with the players'
+// teams and computer teams at full strength, BATTLE SELECT with the battle asked for (every battle open, as online), and
 // START, once. Then the players' own buttons again: after the battle the menus are the game's as ever.
 struct Quick {
     bool done = false, resolved = false;
     int map = 0, type = 0, cpus = 1;
     int frame = 0;            // menu frames driven: START goes down every other one
     int stuck = 0;            // menu frames on a screen this does not know
+    int joining = 0;          // menu frames TEAM SELECT waited for a player's pad
 } q;
 const u32 MAP_FILE = ra(0x800CDBB4u);      // -> BATTLE SELECT's maps: +4 per map a u16 count and a u16 first record;
                                            // records of 4 bytes (most players, battle type, u16 level)
 const u32 RECORD_TYPE[4] = {1, 4, 3, 2};   // the record type of BS_TYPE 0..3
 
+// the battle's players, as many as the keyboard and the controllers can seat
+void quick_seats() {
+    gamepad_close_ranks();
+    static const bool scripted = getenv("TB_INPUT2") != nullptr; // test harness: pads 2-4 come from the scripts
+    const int pads = gamepad_count();
+    if (!scripted) g_quick.players = std::clamp(g_quick.players, 1, std::min(pads + 1, 4));
+    g_pad_first = g_quick.players > 1 && pads < g_quick.players ? 1 : 0;
+}
+
 // the map, battle type and computer teams asked for, as the map has them: the first type the map has (or the one
 // asked for, if it has it), as many computer teams as its record holds (at most the 3 the screen has)
 void quick_resolve() {
     q.resolved = true;
+    quick_seats();
     q.map = g_quick.map;
     if (!g_quick.map_id.empty()) {
         const int f = cd_pack_file_by_id(g_quick.map_id);
@@ -1143,37 +730,59 @@ void quick_resolve() {
             for (int k = 0; k < 4; k++) if (type == RECORD_TYPE[k]) most[k] = std::max(most[k], (int)players);
         }
     }
+    // a type fits when the map holds the players' teams; the first map (Battle Hill) holds two, its extra bases are
+    // a session's (six_menu_maps)
+    const int humans = g_quick.players;
     q.type = -1;
-    if (g_quick.type >= 0 && g_quick.type < 4 && most[g_quick.type]) q.type = g_quick.type;
-    for (int k = 0; k < 4 && q.type < 0; k++) if (most[k]) q.type = k;
-    if (q.type < 0) { q.type = 0; most[0] = 2; plog("quick battle: map %d has no battle records: Death Match\n", q.map); }
-    q.cpus = std::clamp(g_quick.cpus >= 0 ? std::min(g_quick.cpus, most[q.type] - 1) : most[q.type] - 1, 1, TS_TEAMS - 1);
-    plog("quick battle: map %d, battle type %d, %d computer teams (the map holds %d)\n", q.map, q.type, q.cpus, most[q.type]);
+    if (g_quick.type >= 0 && g_quick.type < 4 && most[g_quick.type] >= humans) q.type = g_quick.type;
+    for (int k = 0; k < 4 && q.type < 0; k++) if (most[k] >= humans) q.type = k;
+    if (q.type < 0) { q.type = 0; most[0] = std::max(2, humans); plog("quick battle: map %d has no battle for %d players: Death Match\n", q.map, humans); }
+    const int room = most[q.type] - humans;
+    q.cpus = std::clamp(g_quick.cpus >= 0 ? std::min(g_quick.cpus, room) : room, humans > 1 ? 0 : 1, TS_TEAMS - humans);
+    plog("quick battle: map %d, battle type %d, %d players, %d computer teams (the map holds %d)\n", q.map, q.type, humans,
+         q.cpus, most[q.type]);
 }
 
 bool quick_pre(CPU* c) {
     if (q.done || !g_quick.on || netplay_active() || netplay_lobby().stage != LOBBY_OFF) return false;
     if (r32(HOME_FN) != HOME_SIG0 || r32(HOME_FN + 4) != HOME_SIG1 || r32(MNU_RUN) != 1) return false;
     if (!q.resolved) quick_resolve();
+    const int humans = g_quick.players;
     const int state = (int)r32(MNU_STATE);
     Keys out[FLOW_MAX] = {};
     const bool down = (++q.frame & 1) != 0;   // a press every other frame: each one a new button
     if (state == 0) { // HOME: MULTIPLAYER
         w16(HOME_SEL, (u16)SEL_MULTI);
         if (down) out[0] = Keys{PAD_CROSS, PAD_CROSS};
-    } else if (state == 1) { // TEAM SELECT: the player's team and the computer's, then on
+    } else if (state == 1) { // TEAM SELECT: the players' teams and the computer's, then on
+        int join = 0;         // the first player without a team yet: it comes in with its own pad's CIRCLE, one at a time
+        for (int i = 1; i < humans && !join; i++) if (r16(TS_SLOTS + 24 * i + 14) != 2) join = i;
+        u32 taken = 0;        // each team a colour of its own
         for (int i = 0; i < TS_TEAMS; i++) {
             const u32 slot = TS_SLOTS + 24 * i;
             if (i == 0) { w16(slot + 14, 2); }
-            else if (i <= q.cpus) { w16(slot + 14, 1); w16(slot + 16, 1); w16(slot + 12, (u16)i); }
-            else { w16(slot + 14, 0); w16(slot + 16, 0); w16(slot + 12, TS_GREY); }
+            else if (i < humans && r16(slot + 14) != 2) continue; // not in yet
+            else if (i < humans) {}
+            else if (i < humans + q.cpus) { w16(slot + 14, 1); w16(slot + 16, 1); }
+            else { w16(slot + 14, 0); w16(slot + 16, 0); w16(slot + 12, TS_GREY); continue; }
+            const int now = r16(slot + 12), to = six_colour(taken, i < humans && now != TS_GREY ? now : i, 1);
+            if (to >= 0 && to != now) w16(slot + 12, (u16)to);
+            taken |= 1u << (r16(slot + 12) & 15);
             w16(slot + 18, MAX_STRENGTH);
             w16(slot + 4, 1);
         }
-        if (r16(TS_SLOTS + 12) == 1 || r16(TS_SLOTS + 12) == 2 || (q.cpus >= 3 && r16(TS_SLOTS + 12) == 3)) w16(TS_SLOTS + 12, 0);
         w16(TS_CURSOR, 0);
         w32(TS_EDIT, 1);
-        if (down) out[0] = Keys{PAD_START, PAD_START};
+        if (join) {
+            const int pad = flow_player(join, humans); // -1: the menus have not seen its pad yet
+            if (pad > 0 && down) out[pad] = Keys{PAD_CIRCLE, PAD_CIRCLE};
+            if (++q.joining > 600) { // 10 s: its controller is gone; the others play
+                plog("quick battle: player %d has no controller: left out\n", join + 1);
+                g_quick.players = std::max(1, join);
+                q.resolved = false;
+                q.joining = 0;
+            }
+        } else if (down) out[0] = Keys{PAD_START, PAD_START};
     } else if (state == 2) { // BATTLE SELECT: the battle, then START
         flow_open(c, true);
         w16(BS_TYPE, (u16)q.type);
@@ -1185,6 +794,7 @@ bool quick_pre(CPU* c) {
         if ((s16)r16(BS_COUNTDOWN) >= 0) { // started: from here the player's own buttons
             q.done = true;
             plog("quick battle: started\n");
+            platform_restart_shown(); // it left HOME before a frame of it was seen: the unseen way here ends with it
             return false;
         }
         if (down) out[0] = Keys{PAD_START, PAD_START};
@@ -1193,7 +803,7 @@ bool quick_pre(CPU* c) {
         plog("quick battle: menu screen %d is not on the way: left to the player\n", state);
         return false;
     }
-    flow_apply(1, out);
+    flow_apply(humans, out);
     return true;
 }
 
@@ -1548,53 +1158,6 @@ void flow_draw(CPU* c) {
 
 } // namespace
 
-bool online_menu_typing() { return s.screen == ADDRESS; }
-
-void online_menu_char(u32 ch, bool repeat) {
-    if (s.screen != ADDRESS || ch > 127) return;
-    if (repeat && ch != 8) return; // a held key (the one that opened the screen) types nothing
-    if (ch == 22) { // Ctrl+V (Cmd+V on a Mac): the clipboard's first word, what an address can hold of it
-        const std::string clip = platform_clipboard_text();
-        size_t i = 0;
-        while (i < clip.size() && isspace((unsigned char)clip[i])) i++;
-        for (; i < clip.size() && !isspace((unsigned char)clip[i]) && s_typed.size() < 96; i++)
-            if (address_char(clip[i])) s_typed += clip[i];
-    } else if (s_typed.size() < 32) {
-        s_typed += (char)ch;
-    }
-    if (g_settings.button_icons == 0) g_input_device = DEV_KEYBOARD;
-}
-
-// TB_TEXT="1900=192.168.1.5;1950={bs}{enter}": typed at those frames (test harness; {bs} {enter} {esc})
-void online_menu_test_input(int frame) {
-    static std::vector<std::pair<int, std::string>> script;
-    static bool parsed = false;
-    if (!parsed) {
-        parsed = true;
-        if (const char* e = getenv("TB_TEXT")) {
-            std::string all = e;
-            for (size_t p = 0; p < all.size();) {
-                size_t end = all.find(';', p);
-                if (end == std::string::npos) end = all.size();
-                const std::string item = all.substr(p, end - p);
-                p = end + 1;
-                const size_t eq = item.find('=');
-                if (eq == std::string::npos) continue;
-                std::string t;
-                for (size_t i = eq + 1; i < item.size(); i++) {
-                    if (item.compare(i, 4, "{bs}") == 0) { t += '\b'; i += 3; }
-                    else if (item.compare(i, 7, "{enter}") == 0) { t += '\r'; i += 6; }
-                    else if (item.compare(i, 5, "{esc}") == 0) { t += '\x1b'; i += 4; }
-                    else t += item[i];
-                }
-                script.push_back({atoi(item.c_str()), t});
-            }
-        }
-    }
-    for (auto& e : script)
-        if (e.first == frame) for (char ch : e.second) online_menu_char((u8)ch, false);
-}
-
 void online_flow_pre(CPU* c) { flow_pre(c); }
 void online_flow_post(CPU*) { flow_post(); }
 void online_flow_reset() { flow_reset(); }
@@ -1632,106 +1195,57 @@ bool online_menu_reopen_pending() { return s_reopen; }
 void online_menu_frame(CPU* c) {
     view_menu_clear(); // this DrawOTag's list gets only the dialogs flow_draw adds now (online_view.cpp)
     if (r32(HOME_FN) != HOME_SIG0 || r32(HOME_FN + 4) != HOME_SIG1) { // not the menus
-        s.screen = CLOSED;
-        s.prev_state = s.prev_sel = -1;
-        s_typed.clear();
-        netplay_room_list(false);
+        s_room = false;
+        s_prev_state = -1;
         return;
     }
     for (int i = 0; i < 8; i++) if (r16(HOME_POS + 2 * i) != LAYOUT[i]) w16(HOME_POS + 2 * i, LAYOUT[i]);
-    if (!main_loop_flip(c)) { s.prev_state = s.prev_sel = -1; return; }
+    if (!main_loop_flip(c)) { s_prev_state = -1; return; }
 
     const int state = (int)r32(MNU_STATE), sel = r16(HOME_SEL);
     const u32 edge = r32(PAD_EDGE);
     // HOME ran and drew this frame (it returns before drawing when X takes it to another screen, but MULTI's)
-    const bool home = (state == 0 && s.prev_state <= 0) || (s.prev_state == 0 && sel == SEL_MULTI && (edge & B_CROSS));
-    const int prev_sel = s.prev_sel;
-    s.prev_state = state;
-    s.prev_sel = home ? sel : -1;
+    const bool home = (state == 0 && s_prev_state <= 0) || (s_prev_state == 0 && sel == SEL_MULTI && (edge & B_CROSS));
+    s_prev_state = state;
+    // chosen by the port alone (flow_pre, quick_pre: again before each frame that needs it), so never left chosen
+    if (sel == SEL_MULTI) w16(HOME_SEL, (u16)SEL_SINGLE);
     if (!home) {
-        s.screen = CLOSED;
-        s_typed.clear();
-        netplay_room_list(false);
+        s_room = false;
         flow_draw(c);
         return;
     }
+    log_once("onlmenu_found", "online menu: main menu found\n");
+    platform_restart_shown(); // HOME is up: the unseen way here (skip_intro, the restart after a session) ends
 
+    // the waiting room takes over the screen while it is open (from the launcher, unseen, F9 or the command line)
+    const LobbyInfo L = netplay_lobby();
+    const bool lobby = L.stage != LOBBY_OFF && !netplay_active();
+    if (lobby && !s_room) plog("online menu: waiting room\n");
+    s_room = lobby;
+    if (s_reopen && !lobby && !netplay_active()) { // back from a session
+        s_reopen = false;
+        if (!s_reopen_note.empty()) notice_show(s_reopen_note.c_str());
+        plog("online menu: back on the main menu after the restart\n");
+    }
+    if (!s_room) return;
     Prims p;
     if (!p.begin()) return;
     const u32 env = p.rec + 56; // the flip put the draw env packet first: sentinel -> env -> the table
     if ((r32(c->r[5]) & 0xFFFFFF) != (env & 0xFFFFFF)) { log_once("onlmenu_list", "online menu: unknown list %08X\n", c->r[5]); return; }
-    log_once("onlmenu_found", "online menu: main menu found\n");
-
-    Action action = NONE;
-    std::string typed;
-    typed.swap(s_typed);
-    // the waiting room takes over the screen while it is open, wherever it was opened from (F9, the command line)
-    const LobbyInfo L = netplay_lobby();
-    const bool lobby = L.stage != LOBBY_OFF && !netplay_active();
-    if (lobby && s.screen != ROOM) {
-        s.screen = ROOM;
-        typed.clear();
-        plog("online menu: waiting room\n");
-    } else if (!lobby && s.screen == ROOM) { // left: back to the items
-        s.screen = MENU;
-        s.item = 0;
-        s.session = netplay_needs_leave();
-    }
-    bool reopened = false;
-    if (s_reopen && !lobby && s.screen == CLOSED && !netplay_active()) { // back from a session: straight to the screen
-        s_reopen = false;
-        reopened = true;
-        w16(HOME_SEL, (u16)SEL_ONLINE);
-        s.screen = MENU;
-        s.item = 0;
-        s.session = netplay_needs_leave();
-        s.note = s_reopen_note;
-        plog("online menu: opened after the restart\n");
-    }
-    platform_restart_shown(); // HOME is up: the unseen way here (skip_intro, the restart after a session) ends
-    {
-        Game g(c);
-        if (s.screen == ROOM) room_input(g, edge, L);
-        else if (s.screen == CLOSED) {
-            int nsel = sel;
-            if (sel == SEL_ONLINE) {
-                if (edge & B_LEFT) nsel = SEL_MULTI;
-                else if (edge & B_DOWN) nsel = SEL_CONTROL;
-                else if (edge & B_CROSS) {
-                    s.screen = MENU;
-                    s.item = 0;
-                    s.session = netplay_needs_leave();
-                    s.note.clear();
-                    g.sound(SND_SELECT);
-                    plog("online menu: opened\n");
-                }
-            } else if (sel == SEL_MULTI && prev_sel == SEL_MULTI && (edge & B_RIGHT)) nsel = SEL_ONLINE;
-            if (nsel != sel) w16(HOME_SEL, (u16)nsel);
-            s.prev_sel = nsel;
-            if (s.screen == CLOSED) { // as HOME drew the others: selected = the selection it drew with
-                if (sel == SEL_ONLINE) g.gold_frame(ONLINE_X, ONLINE_Y);
-                draw_box(p, ONLINE_X, ONLINE_Y, sel == SEL_ONLINE);
-            }
-        } else {
-            action = screen_input(g, reopened ? 0 : edge, typed);
-            if (s.screen == CLOSED) { g.gold_frame(ONLINE_X, ONLINE_Y); draw_box(p, ONLINE_X, ONLINE_Y, true); }
-        }
-        if (s.screen != CLOSED) {
-            ot_clear(); // the screen alone: what HOME drew this frame is left out
-            p.list.clear();
-            draw_screen(p, g, L);
-        }
-        p.flush(s.screen == CLOSED ? 0 : OT_LEN - 1);
-        if (!relink(env)) log_once("onlmenu_link", "online menu: the frame's list has no end\n");
-    }
-    netplay_room_list(s.screen == LIST || s.screen == CREATE); // asks the server only while these are open
-    act(action);
+    Game g(c);
+    room_input(g, edge, L);
+    ot_clear(); // the room alone: what HOME drew this frame is left out
+    draw_icon(p, g);
+    draw_room(p, g, L);
+    p.flush(OT_LEN - 1);
+    if (!relink(env)) log_once("onlmenu_link", "online menu: the frame's list has no end\n");
 }
 
 QuickBattle g_quick;
+int g_pad_first = 0;
 
-// --battle-now [map=N|id] [type=0-3] [cpus=1-3] [limit=0-4] [toys=0-24]: map N is BATTLE SELECT's (0-47), anything
-// else a custom level's id
+// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24]:
+// map N is BATTLE SELECT's (0-47), anything else a custom level's id
 bool quick_battle_args(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--battle-now") != 0) continue;
@@ -1741,12 +1255,13 @@ bool quick_battle_args(int argc, char** argv) {
             const bool num = !v.empty() && v.find_first_not_of("0123456789") == std::string::npos;
             if (key == "map" && num) g_quick.map = std::clamp(atoi(v.c_str()), 0, 63);
             else if (key == "map") g_quick.map_id = v;
+            else if (key == "players") g_quick.players = std::clamp(atoi(v.c_str()), 1, 4);
             else if (key == "type") g_quick.type = v == "auto" ? -1 : atoi(v.c_str());
             else if (key == "cpus") g_quick.cpus = v == "auto" ? -1 : atoi(v.c_str());
             else if (key == "limit") g_quick.limit = atoi(v.c_str());
             else if (key == "toys") g_quick.toys = atoi(v.c_str());
         }
-        plog("quick battle: asked for (map %s, type %d, computer teams %d)\n",
+        plog("quick battle: asked for (%d players, map %s, type %d, computer teams %d)\n", g_quick.players,
              g_quick.map_id.empty() ? std::to_string(g_quick.map).c_str() : g_quick.map_id.c_str(), g_quick.type, g_quick.cpus);
         return true;
     }
