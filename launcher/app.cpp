@@ -34,6 +34,7 @@
 #endif
 
 static const float kWinW = 1040, kWinH = 680;  // DIPs
+static const wchar_t* const kDiscordUrl = L"https://discord.gg/unfwrabEQ"; // the project's server: help, bugs, news (README.md has it too)
 static const float kNavW = 248, kFooterH = 80;
 enum { TIMER_POLL = 1, TIMER_SNACK, TIMER_PROGRESS, TIMER_DLG_PAD, TIMER_ROOM, TIMER_PICS, TIMER_EDITOR, TIMER_PREP };
 
@@ -691,6 +692,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_MULTITAP, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
+    ID_DISCORD_LINK = 86,
     ID_BIND_DEV = 90, ID_BIND_MODERN, ID_BIND_CLASSIC, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
     ID_HUDSTYLE = 58,
     ID_ONLINE = 800, ID_ONL_QUICK, ID_ONL_PUBLIC, ID_ONL_PRIVATE, ID_ONL_JOIN, ID_ONL_CODE, ID_ONL_NAME,
@@ -753,12 +755,12 @@ static void update_panel() {
     }
     if (s_update == UPD_INSTALL_FAILED) {
         // nothing was changed: try again, or take the release by hand
-        Rc c = {16, bottom - 222, kNavW - 32, 182};
+        Rc c = {16, bottom - 198, kNavW - 32, 158}; // the navigation ends right above
         fill(c, col::surface_high, 16);
-        text(L"Update failed", {c.x + 16, c.y + 14, c.w - 32, 24}, F_LABEL, col::error);
-        text(s_update_error + L". Your files are unchanged.", {c.x + 16, c.y + 38, c.w - 32, 52}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
-        if (button_tonal(ID_UPDATE, {c.x + 16, c.y + 94, c.w - 32, 36}, L"Try again", ic::sync)) install_update();
-        if (button_text(ID_UPDATE_PAGE, {c.x + 16, c.y + 134, c.w - 32, 36}, L"Get it from GitHub", ic::download)) open_release();
+        text(L"Update failed", {c.x + 16, c.y + 8, c.w - 32, 24}, F_LABEL, col::error);
+        text(s_update_error + L". Your files are unchanged.", {c.x + 16, c.y + 30, c.w - 32, 52}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
+        if (button_tonal(ID_UPDATE, {c.x + 16, c.y + 84, c.w - 32, 34}, L"Try again", ic::sync)) install_update();
+        if (button_text(ID_UPDATE_PAGE, {c.x + 16, c.y + 120, c.w - 32, 34}, L"Get it from GitHub", ic::download)) open_release();
         return;
     }
     const bool busy = s_update == UPD_CHECKING;
@@ -782,7 +784,7 @@ static void nav() {
     struct Item { const wchar_t* label; wchar_t glyph; int page; bool main; } items[] = {
         {L"Online", ic::game, 3, true}, {L"Maps", ic::folder, 4, true},
         {L"Story Mode", ic::play, 0, false}, {L"Settings", ic::settings, 1, false}, {L"Patch notes", ic::notes, 2, false}};
-    const float main_h = 52, main_pitch = 56, other_h = 38, other_pitch = 40, main_y = 132;
+    const float main_h = 52, main_pitch = 54, other_h = 36, other_pitch = 38, main_y = 124;
     float y = main_y;
     Rc rects[5], at;
     for (int i = 0; i < 5; i++) {
@@ -813,6 +815,16 @@ static void nav() {
             if (s_page == 4) maps_scan();
             request_frame();
         }
+    }
+    { // the Discord server, in the browser: a speech bubble (neither icon font has one here) and a link
+        const Rc r = {16, y, kNavW - 32, other_h};
+        state_layer(r, ID_DISCORD_LINK, col::on_surface, r.h / 2);
+        const float bx = r.x + 18, by = r.y + 9;
+        fill({bx, by, 20, 14}, col::tertiary, 5);
+        for (int i = 0; i < 4; i++) line(bx + 5 + i, by + 13, bx + 5, by + 18 - i, col::tertiary, 1.5f); // its tail
+        for (float dx : {6.0f, 10.0f, 14.0f}) circle(bx + dx, by + 7, 1.5f, col::surface_low);
+        text(L"Discord: help and news", {r.x + 56, r.y, r.w - 60, r.h}, F_LABEL, col::on_surface_variant);
+        if (clicked(ID_DISCORD_LINK, r)) plat::open_url(kDiscordUrl);
     }
     update_panel();
 }
