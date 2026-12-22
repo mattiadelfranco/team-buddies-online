@@ -130,6 +130,7 @@ static std::vector<u32> s_view;               // the packages BATTLE SELECT offe
                                               // session's one (cd_session_pack): every machine sees the same list
 static u32 s_dat, s_dat_size;                 // BUDDIES.DAT's first sector and size: no entry reaches past its end
 static std::atomic<u32> s_pack_pick;          // 1 + the package that is picked, 0 none
+static bool s_pack_toys = true;               // its own crate recipes are served (map_toys); false: the host chose others
 static u32 s_pack_lba;                        // the first sector past the disc that packages are served at
 static u32 s_music_lba, s_music_sectors;      // TEAMBUDG.XA: the battle music, 8 tracks interleaved (channels 0-7)
 static u8 s_pack_head[24];                    // a data sector's header (Mode 2 Form 1), for the packages' sectors
@@ -279,6 +280,9 @@ u32 extra_last(u32 type) {
 // the same for the type on BATTLE SELECT's type row
 u32 extra_last_menu() { return extra_last(mem_read32(MENU_TYPES + 4 * (mem_read16(MENU_TYPE) & 3u))); }
 
+static u32 s_config_entry;   // the config bundle (TOYS.BIN first, then the crate recipes), 0 not found yet
+static bool pack_serves(const Served& e) { return e.entry && (s_pack_toys || e.entry != s_config_entry); }
+
 static u32 s_loading_entry, s_loading_was[2];   // the picture entry pointing at the package's, 0 none
 static bool s_loading_due;                       // START was pressed: the next picture is the loading screen
 static void loading_restore() {
@@ -296,7 +300,7 @@ static void pack_pick(u32 k) {
         Pack& p = s_packs[was - 1];
         loading_restore();
         for (size_t i = p.served.size(); i-- > 0;) {
-            if (!p.served[i].entry) continue;
+            if (!pack_serves(p.served[i])) continue;
             mem_write32(DAT_INDEX + 8 * p.served[i].entry, p.served[i].was[0]);
             mem_write32(DAT_INDEX + 8 * p.served[i].entry + 4, p.served[i].was[1]);
         }
@@ -306,7 +310,7 @@ static void pack_pick(u32 k) {
     if (k) {
         Pack& p = s_packs[k - 1];
         for (Served& e : p.served) {
-            if (!e.entry) continue;
+            if (!pack_serves(e)) continue;
             e.was[0] = mem_read32(DAT_INDEX + 8 * e.entry);
             e.was[1] = mem_read32(DAT_INDEX + 8 * e.entry + 4);
             mem_write32(DAT_INDEX + 8 * e.entry, p.lba + e.at - s_dat);
@@ -315,6 +319,27 @@ static void pack_pick(u32 k) {
         plog("cd: %s picked (%s, in place of map %d, %zu entries)\n", p.map.name.c_str(), p.map.file.c_str(), p.map.base, p.served.size());
         texpack::set_level(p.map.textures);
     }
+}
+
+// The TOYS row for a battle on BATTLE SELECT's map `file`, with the host's choice of toys. TOYS_MAP: the map's own, a
+// custom level's crate recipes when it has some, else those of the world the map is from: the row's first eight choices
+// are the worlds' (1 to 8). Any other choice is what the crates build on a custom level too.
+u32 map_toys(u32 file, u32 toys) {
+    // the world of each map: LEVELS.BIN's records say it (+0x24) for the story's levels, 0 to 31; the others are from
+    // the world whose ground they have (46 and 47 are made from Quarrelsome Quarry)
+    static const u8 k_world[48] = {1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7,
+                                   7, 7, 7, 1, 8, 8, 8, 8, 1, 1, 3, 7, 3, 6, 4, 5, 1, 2, 3, 5, 8, 1, 2, 2};
+    const bool own = toys >= (u32)TOYS_MAP;
+    if (own != s_pack_toys) { // what the picked package serves changes: put back, then in place again
+        const u32 k = s_pack_pick.load(std::memory_order_relaxed);
+        pack_pick(0);
+        s_pack_toys = own;
+        pack_pick(k);
+    }
+    if (!own) return toys;
+    const Pack* p = pack_of(file);
+    const u32 map = p ? (u32)p->map.base : file;
+    return map < 48 ? k_world[map] - 1u : 0;
 }
 
 // MNU 800C94F0: BATTLE SELECT stores the picked map (c->r[2]) in the game's settings before the battle
@@ -597,7 +622,6 @@ static std::string maps_dir() {
 }
 
 // the BUDDIES.DAT entries a package serves: its level, then (format 2) the config bundle with its crates
-static u32 s_config_entry;   // the config bundle (TOYS.BIN first, then the crate recipes), 0 not found yet
 static bool config_entry() {
     if (s_config_entry) return true;
     const u32 n = s_dat_index.size() >= 8 ? (u32)(s_dat_index.size() / 8 - 2) : 0;
@@ -1126,6 +1150,7 @@ bool cd_pack_file(u64 hash, std::vector<u8>& out) {
 // of this machine's own level of that id, written as <name>.part first and renamed once it is all on disk.
 void cd_session_pack(u64 hash, std::vector<u8>&& got, bool end) {
     s_pack_pick = 0;   // the machine starts again: its RAM (the game's index) is new, nothing to put back
+    s_pack_toys = true;
     texpack::set_level({});
     if (!got.empty() && !pack_by_hash(hash)) {
         Pack p;

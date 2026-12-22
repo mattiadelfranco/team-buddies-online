@@ -788,7 +788,7 @@ bool quick_pre(CPU* c) {
         w16(BS_TYPE, (u16)q.type);
         w16(BS_MAP, (u16)q.map);
         w16(BS_LIMIT, (u16)std::clamp(g_quick.limit, 0, 4));
-        w16(BS_TOYS, (u16)std::clamp(g_quick.toys, 0, 24));
+        w16(BS_TOYS, (u16)map_toys((u32)q.map, (u32)std::clamp(g_quick.toys, 0, TOYS_MAP)));
         w16(BS_GHOSTS, 0);
         w8(BS_HELP + extra_file((u32)q.map), 0);   // no help screen in the way (it waits for its own button)
         if ((s16)r16(BS_COUNTDOWN) >= 0) { // started: from here the player's own buttons
@@ -983,13 +983,13 @@ void flow_pre(CPU* c) {
     }
     flow_open(c, true); // every frame: the game may make its lists again
     const BattleSetup bs = f.next.on ? f.next : f.setup_done ? BattleSetup{} : netplay_battle();
-    if (bs.on && bs.type < 4 && bs.limit < 5 && bs.toys < 25) { // the launcher's battle: in the rows, then NEXT as the host
+    if (bs.on && bs.type < 4 && bs.limit < 5 && bs.toys <= TOYS_MAP) { // the launcher's battle: in the rows, then NEXT as the host
         f.next = BattleSetup{};
         f.launcher = true;
         w16(BS_TYPE, bs.type);
         w16(BS_MAP, bs.map);
         w16(BS_LIMIT, bs.limit);
-        w16(BS_TOYS, bs.toys);
+        w16(BS_TOYS, (u16)map_toys(bs.map, bs.toys));
         w16(BS_GHOSTS, 0);
         f.setup_done = true;
         plog("online menu: the battle from the launcher (type %d, map %d, limit %d, toys %d)\n", bs.type, bs.map, bs.limit, bs.toys);
@@ -1244,7 +1244,7 @@ void online_menu_frame(CPU* c) {
 QuickBattle g_quick;
 int g_pad_first = 0;
 
-// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24]:
+// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map]:
 // map N is BATTLE SELECT's (0-47), anything else a custom level's id
 bool quick_battle_args(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
@@ -1259,7 +1259,7 @@ bool quick_battle_args(int argc, char** argv) {
             else if (key == "type") g_quick.type = v == "auto" ? -1 : atoi(v.c_str());
             else if (key == "cpus") g_quick.cpus = v == "auto" ? -1 : atoi(v.c_str());
             else if (key == "limit") g_quick.limit = atoi(v.c_str());
-            else if (key == "toys") g_quick.toys = atoi(v.c_str());
+            else if (key == "toys") g_quick.toys = num ? atoi(v.c_str()) : TOYS_MAP;
         }
         plog("quick battle: asked for (%d players, map %s, type %d, computer teams %d)\n", g_quick.players,
              g_quick.map_id.empty() ? std::to_string(g_quick.map).c_str() : g_quick.map_id.c_str(), g_quick.type, g_quick.cpus);

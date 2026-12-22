@@ -1937,7 +1937,8 @@ static bool story_level(int m) {
     for (const auto& n : kStoryNames) if (n.map == m) return true;
     return false;
 }
-struct BattlePick { int type = 0, map = 0, limit = 1, toys = 0; };
+static const int kToysMap = 25;   // the map's own toys, past the game's 25 choices (runtime/psx.h TOYS_MAP)
+struct BattlePick { int type = 0, map = 0, limit = 1, toys = kToysMap; };
 static BattlePick s_pick;
 static unsigned long long s_pick_at;
 
@@ -2227,7 +2228,8 @@ static void page_battle(Rc r, const RoomView& v) {
         if (v.pick[0] && v.pick[1] >= 0 && v.pick[1] < 4) {
             what = std::wstring(kBattleTypes[v.pick[1]]) + L"  \u00B7  " + map_name(v.pick[2]);
             if (c.have && v.pick[3] >= 0 && v.pick[3] < 5) what += L"  \u00B7  " + plat::from_utf8(c.limits[v.pick[3]]);
-            if (c.have && v.pick[4] >= 0 && v.pick[4] < 25) what += L"  \u00B7  " + plat::from_utf8(c.toys[v.pick[4]]);
+            if (v.pick[4] == kToysMap) what += L"  \u00B7  Map's default toys";
+            else if (c.have && v.pick[4] >= 0 && v.pick[4] < 25) what += L"  \u00B7  " + plat::from_utf8(c.toys[v.pick[4]]);
             text(what, {r.x, r.y + 26, r.w, 26}, F_TITLE, col::on_surface);
             text(L"The host's choice so far.", {r.x, r.y + 56, r.w, 20}, F_BODY_SMALL, col::on_surface_variant);
             return;
@@ -2270,11 +2272,12 @@ static void page_battle(Rc r, const RoomView& v) {
         for (int m : maps) keys.push_back(map_key(m));
         pics_tick(keys);
     }
-    std::vector<std::wstring> limits, toys;
+    std::vector<std::wstring> limits, toys = {L"Map's default"};   // then the game's choices
     for (const std::string& s : c.limits) limits.push_back(plat::from_utf8(s));
     for (const std::string& s : c.toys) toys.push_back(plat::from_utf8(s));
     dropdown(ID_BT_LIMIT, at[2], limits, s_pick.limit, live);
-    dropdown(ID_BT_TOYS, at[3], toys, s_pick.toys, live);
+    int toy = s_pick.toys == kToysMap ? 0 : s_pick.toys + 1;
+    if (dropdown(ID_BT_TOYS, at[3], toys, toy, live)) s_pick.toys = toy ? toy - 1 : kToysMap;
     pick_send(c, players);
 }
 

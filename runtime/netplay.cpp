@@ -113,7 +113,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     its "starts": "fixed" keeps the teams' bases in order instead of drawing them (six.cpp: bases_online);
 //     a placed tank of a custom level can be the one the battle's toys build (placed_tank.cpp)
 // 32: the mouse's aim travels in a player's right stick and turns the buddy and what he shoots at (battle_mouse.cpp);
-//     a custom level's own toys in its hidden crates ("hidden", hidden_toys.cpp) and any vehicle placed on it (placed_tank.cpp)
+//     a custom level's own toys in its hidden crates ("hidden", hidden_toys.cpp) and any vehicle placed on it (placed_tank.cpp);
+//     the launcher's battle can ask for the map's own toys (BattleSetup.toys = TOYS_MAP), and any other choice replaces a
+//     custom level's own (cdrom.cpp map_toys)
 const u16 PROTO = 32; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)

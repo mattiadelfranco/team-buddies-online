@@ -221,7 +221,7 @@ void command(const std::string& c) {
         g_quick.map = b.on ? b.map : 0;
         g_quick.type = b.on ? b.type : -1;
         g_quick.limit = b.on ? b.limit : 1;
-        g_quick.toys = b.on ? b.toys : 0;
+        g_quick.toys = b.on ? b.toys : TOYS_MAP;
         g_quick.cpus = s_solo_cpus;
         g_quick.players = s_solo_players;
         s_solo_state = 1;
@@ -241,7 +241,7 @@ void command(const std::string& c) {
     else if (c.compare(0, 7, "battle ") == 0) {
         int t = 0, m = 0, l = 1, y = 0;
         if (sscanf(c.c_str() + 7, "%d %d %d %d", &t, &m, &l, &y) == 4 && t >= 0 && t < 4 && m >= 0 && m < 64 &&   // 48 on: custom levels
-            l >= 0 && l < 5 && y >= 0 && y < 25)
+            l >= 0 && l < 5 && y >= 0 && y <= TOYS_MAP)
             netplay_set_battle(BattleSetup{1, (u8)t, (u8)m, (u8)l, (u8)y});
     } else if (c.compare(0, 6, "rules ") == 0) {
         int r = 1, s = 0, f = 1; // f: the server as input referee (an older launcher sends two numbers: on)

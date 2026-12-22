@@ -3,6 +3,7 @@
 // some piles of crates build. The list has 18 places and the loaders of the models (vehicles GAME 800F46B0, weapons
 // GAME 80101958) go through all of them, so the level's toys go to the places no battle fills, and the reader of the
 // hidden crates (ENG 8006F124) takes them from there. A toy the crates build already needs no place of its own.
+#include <algorithm>
 #include <vector>
 #include "psx.h"
 #include "rec.h"
@@ -49,11 +50,29 @@ u32 vehicles() {
     }
     return (u32)list.size();
 }
+
+// The host can choose toys the level's maker did not count on: a placed vehicle of a kind there is no room for becomes
+// one the battle has anyway
+void fit_placed() {
+    std::vector<u32> kinds;
+    for (u32 i = 0; i < TOYS_PLACES; i++) {
+        const u32 toy = mem_read32(TOYS + 4 * i);
+        if (toy && mem_read32(toy + 4) == CLASS_VEHICLE) kinds.push_back(mem_read16(toy + 8));
+    }
+    const u32 n = mem_read16(PLACED_COUNT), list = mem_read32(PLACED_LIST);
+    for (u32 i = 0; i < n; i++) {
+        const u32 at = list + 8 * i + 6, v = mem_read16(at);
+        if (std::find(kinds.begin(), kinds.end(), v) != kinds.end()) continue;
+        if (kinds.size() < MAX_VEHICLES) { kinds.push_back(v); continue; }
+        plog("placed vehicle %u: no room for kind %u with these toys, kind %u instead\n", i + 1, v, kinds.back());
+        mem_write16(at, (u16)kinds.back());
+    }
+}
 } // namespace
 
 void hidden_toys() {
     const std::vector<int>* own = pack_hidden();
-    if (!own) return;
+    if (!own) { fit_placed(); return; }
     const u32 at = block(), n = mem_read32(at);
     // the map's own two take a place each, and a vehicle's when they are one: only when a crate still picks them
     bool map_own = false;
@@ -61,6 +80,7 @@ void hidden_toys() {
         map_own |= (i >= own->size() || (*own)[i] < 0) && mem_read16(at + 4 + 8 * i + 6) < 2;
     if (!map_own)
         for (u32 i = 0; i < 2; i++) mem_write32(TOYS + 4 * (MAP_OWN + i), 0);
+    fit_placed();
     for (u32 i = 0; i < n && i < own->size(); i++) {
         const int id = (*own)[i];
         if (id < 0) continue;

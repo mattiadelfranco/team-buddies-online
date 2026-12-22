@@ -7,9 +7,10 @@
 - Mouse aim: your buddy looks and fires where the mouse points, whatever way he walks (PROTO 32). *Aim assist* off: he looks
   for no target and fires straight. *Move towards aim* on: up walks to the pointer, left and right are side steps. All
   three are in the battle's menu and in the launcher's Settings, Controls tab.
-
 - Custom levels: any vehicle can wait on the map from the start (Microlite, Golf Cart, Bus...), and the items that lie there
   in Bomb Ball can be any weapon, vehicle or power-up, whatever the crates build (PROTO 32).
+- Launcher: *Map's default* in the battle's Toys, chosen from the start: a custom level's own toys, or those of the world the
+  map is from. Any other choice now counts on a custom level with toys of its own too (PROTO 32).
 
 ### Changed
 - European disc: the battle's menu is in the disc's language, Italian and Spanish too.

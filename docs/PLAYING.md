@@ -140,7 +140,8 @@ Online, Shift+F1 to F4 are quick chat (below).
 The launcher's *Offline Battle* page sets up a battle on this PC, for friends, computer teams or both. *Players*: 1 to
 4, one more than the controllers plugged in at most. With fewer controllers than players, player 1 has the keyboard and
 the controllers go to the others; with one for each, player 1 has both the keyboard and the first controller. *Computer
-teams*: how many (*Auto* fills the map). Then the battle type, map, limit and toys, and *Start battle*: the game opens
+teams*: how many (*Auto* fills the map). Then the battle type, map, limit and toys (*Map's default*: the ones made for that map,
+or those of the world it is from), and *Start battle*: the game opens
 straight in it, the screen split between the players, and the page comes back when the battle ends.
 
 ## Online play (2-6 players)
