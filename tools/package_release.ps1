@@ -1,6 +1,6 @@
-# package_release.ps1 - the portable release zip for GitHub. It copies an explicit list of files (the three
-# binaries from build\, the docs and the licences), so settings, logs, saves, debug files and anything from the
-# disc never end up in it, and writes SHA256SUMS.txt next to it, signed for the launcher's updater
+# package_release.ps1 - the portable release zip for GitHub. It copies an explicit list of files (the game of each
+# disc, the launcher and SDL3.dll from build\, the docs and the licences), so settings, logs, saves, debug files
+# and anything from the disc never end up in it, and writes SHA256SUMS.txt next to it, signed for the launcher's updater
 # (SHA256SUMS.txt.sig, tools/sign_release.ps1; the key comes from tools/release_key.ps1).
 # Usage: tools\package_release.ps1 -Version 0.2.0 -SourceUrl https://github.com/<owner>/<repo>
 param(
@@ -14,12 +14,16 @@ $dist = Join-Path $root "dist"
 $name = "TeamBuddies-$Version-win"
 $stage = Join-Path $dist $name
 
-# the binaries must exist and be newer than every runtime and launcher source
-$bins = "TeamBuddies.exe", "TeamBuddiesLauncher.exe", "SDL3.dll" | ForEach-Object { Join-Path $build $_ }
-foreach ($b in $bins) { if (-not (Test-Path $b)) { throw "missing $b - run build.bat first" } }
+# the binaries must exist and be newer than every runtime and launcher source. Every disc's game goes in, so a
+# player only chooses their .cue: TeamBuddiesEU.exe and TeamBuddiesEU2.exe are build.bat with GAME, SEEDS, GEN and
+# DISC set (docs/BUILDING.md), and are built again for every release like the USA game
+$games = "TeamBuddies.exe", "TeamBuddiesEU.exe", "TeamBuddiesEU2.exe"
+$bins = $games + "TeamBuddiesLauncher.exe", "SDL3.dll" | ForEach-Object { Join-Path $build $_ }
+foreach ($b in $bins) { if (-not (Test-Path $b)) { throw "missing $b - run build.bat first (docs/BUILDING.md for the European games)" } }
 $newest = Get-ChildItem (Join-Path $root "runtime"), (Join-Path $root "launcher") -File -Recurse |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
-$oldest = Get-Item $bins[0], $bins[1] | Sort-Object LastWriteTime | Select-Object -First 1
+$oldest = Get-Item ($games + "TeamBuddiesLauncher.exe" | ForEach-Object { Join-Path $build $_ }) |
+    Sort-Object LastWriteTime | Select-Object -First 1
 if ($newest.LastWriteTime -gt $oldest.LastWriteTime) {
     throw "$($newest.Name) is newer than $($oldest.Name) - run build.bat runtime first"
 }
@@ -37,7 +41,7 @@ $readme = (Get-Content (Join-Path $PSScriptRoot "release\README.txt") -Raw).Repl
 [IO.File]::WriteAllText((Join-Path $stage "README.txt"), ($readme -replace "\r?\n", "`r`n"), (New-Object Text.UTF8Encoding $false))
 
 # exactly these files, nothing else
-$expected = @("TeamBuddies.exe", "TeamBuddiesLauncher.exe", "SDL3.dll", "CHANGELOG.md", "LICENSE", "PLAYING.md", "README.txt") +
+$expected = $games + @("TeamBuddiesLauncher.exe", "SDL3.dll", "CHANGELOG.md", "LICENSE", "PLAYING.md", "README.txt") +
     (Get-ChildItem (Join-Path $root "licenses") -File | ForEach-Object { "licenses\" + $_.Name })
 $actual = Get-ChildItem $stage -File -Recurse | ForEach-Object { $_.FullName.Substring($stage.Length + 1) }
 $diff = Compare-Object ($expected | Sort-Object) ($actual | Sort-Object)

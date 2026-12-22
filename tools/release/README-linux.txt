@@ -1,7 +1,8 @@
 Team Buddies - native PC port {VERSION} for Linux
 =================================================
 
-A native 64-bit Linux port of Team Buddies (PlayStation, 2000), USA release (SLUS-00869).
+A native 64-bit Linux port of Team Buddies (PlayStation, 2000), USA (SLUS-00869) and European
+(SCES-02986, SCES-01923) releases.
 Bring your own disc: this package contains no game data.
 
 EXPERIMENTAL: this Linux version has not been tested on Linux hardware yet. If something goes wrong,
@@ -10,7 +11,7 @@ please report it with teambuddies.log.
 START
   1. Unpack this package into a folder you can write to:
        tar xzf TeamBuddies-{VERSION}-linux-x86_64.tar.gz
-  2. Run ./TeamBuddiesLauncher from that folder: choose your USA disc image (SLUS-00869, the .cue), change
+  2. Run ./TeamBuddiesLauncher from that folder: choose your disc image (USA or European, the .cue), change
      settings, read the patch notes and press Play. It also checks for updates and installs them.
   3. Or run ./TeamBuddies directly. It finds the .cue next to it, or asks for it, and remembers the path;
      ./TeamBuddies "path/to/game.cue" also works. Settings: teambuddies.ini in the same folder (written at
@@ -21,7 +22,9 @@ START
 
 FILES
   TeamBuddiesLauncher  disc, settings, patch notes, updates
-  TeamBuddies       the game
+  TeamBuddies       the game for the USA disc
+  TeamBuddiesEU     the same for the European disc SCES-02986 (En/Es/It)
+  TeamBuddiesEU2    the same for the European disc SCES-01923 (En/Fr/De)
   libSDL3.so.0      window, sound, controllers and Vulkan (SDL 3)
   PLAYING.md        settings, controls, hotkeys, online play
   CHANGELOG.md      what changed in each version
@@ -35,9 +38,9 @@ FILES
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or
   publishers, or anyone who holds rights to the game. It contains no game data: no disc image, no
-  files from the disc, no graphics, sound, music or movies. TeamBuddies holds the game's program
-  translated to native code only; at every start it reads the game's data from your disc image.
-  You need your own copy of the USA disc. The project sells nothing.
+  files from the disc, no graphics, sound, music or movies. TeamBuddies, TeamBuddiesEU and TeamBuddiesEU2
+  hold the game's program translated to native code only; at every start it reads the game's data from your disc image.
+  You need your own copy of the disc. The project sells nothing.
 
   This port is free software under the GNU General Public License, version 3 or later (LICENSE).
   Source code: {SOURCE}
