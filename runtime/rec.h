@@ -244,7 +244,7 @@ REC_API void hud_src_text(u32 str);
 REC_API bool six_match_step();
 REC_API u32 six_view();
 // online, every battle: the teams' bases in a drawn order (six.cpp); called from the recompiler's patches only while
-// netplay_active()
+// netplay_active() or pack_fixed_starts()
 REC_API bool netplay_active();
 REC_API u32 netplay_frame();
 // Four Fords, a 47th map in BATTLE SELECT (cdrom.cpp: built at start from the disc); called from the recompiler's
@@ -254,6 +254,7 @@ REC_API extern bool g_extra;
 REC_API bool extra_on();
 REC_API u32 extra_index();   // 0: none, 1: Four Fords, 2: the 48th map
 REC_API bool pack_on();      // a custom level (maps/*.tbmap) is picked
+REC_API bool pack_fixed_starts();   // ... and it says "starts": "fixed": team n starts at base n (six.cpp: bases_online)
 REC_API u64 extra_level_hash();
 REC_API u64 cd_dat_hash();  // BUDDIES.DAT's index and level entries as on the disc (an edited image differs)
 REC_API u32 extra_file(u32 file);

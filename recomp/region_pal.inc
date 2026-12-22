@@ -10,7 +10,7 @@ static const RetHook k_return_hooks[] = {
 
 // More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
 // here: with g_six off every patched statement computes what the game's own code does (offline: also the two
-// bases_online lines, which act only online).
+// bases_online lines, which act only online and on custom levels with fixed starts).
 // A patch changes the C emitted for one instruction: `from` (once in it) becomes `to`; without `from`, `to` runs
 // after the instruction.
 static Patch k_patches[] = {
@@ -39,7 +39,7 @@ static Patch k_patches[] = {
     {"ENG", 0x8007113Cu, nullptr, "if (g_six) six_perm(c);"},
     // online, every battle: the order in which the teams get the bases (six.cpp: bases_online); 8006EC18 is on the way
     // of every battle type, 8006ED48 after the loop over the teams
-    {"ENG", 0x80071144u, nullptr, "if (netplay_active()) bases_online(c);"},
+    {"ENG", 0x80071144u, nullptr, "if (netplay_active() || pack_fixed_starts()) bases_online(c);"},
     {"ENG", 0x80071274u, nullptr, "if (netplay_active()) bases_online_end(c);"},
     // the ground's animation records: room for the pads of 6 added bases (4 records of 16 bytes each)
     {"ENG", 0x800A862Cu, nullptr, "if (g_six || six_hill()) c->r[4] = c->r[4] + 384u;"},

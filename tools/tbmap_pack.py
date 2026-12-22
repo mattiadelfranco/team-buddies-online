@@ -32,6 +32,8 @@ def check_manifest(m):
     for mode in m.get("modes", []):
         if mode not in MODES:
             raise SystemExit("manifest.json: unknown mode %r (one of %s)" % (mode, ", ".join(MODES)))
+    if m.get("starts", "shuffled") not in ("fixed", "shuffled"):
+        raise SystemExit('manifest.json: "starts" must be "fixed" or "shuffled"')
     battles = m.get("battles")
     if battles is not None:   # format 2
         if not isinstance(battles, list) or not 1 <= len(battles) <= 4:

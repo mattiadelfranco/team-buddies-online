@@ -139,6 +139,10 @@ static const u32 PACK_FILE_TYPES[5] = {0, tbmap::DEATHMATCH, tbmap::CAPTURE, tbm
 bool extra_on() { return s_extra_pick.load(std::memory_order_relaxed) != 0; }
 u32 extra_index() { return s_extra_pick.load(std::memory_order_relaxed); }
 bool pack_on() { return s_pack_pick.load(std::memory_order_relaxed) != 0; }
+bool pack_fixed_starts() {
+    const u32 k = s_pack_pick.load(std::memory_order_relaxed);
+    return k && k <= s_packs.size() && s_packs[k - 1].map.fixed_starts;
+}
 u64 extra_level_hash() { return s_extra_hash; }
 
 static bool is_extra(u32 file) { return g_extra && file >= EXTRA_FILE && file < EXTRA_FILE + s_extras; }

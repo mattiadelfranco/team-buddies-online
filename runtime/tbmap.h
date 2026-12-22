@@ -65,6 +65,8 @@ struct Map {
     struct Powerup { u32 once, every, start, end; std::vector<u32> items; };
     std::vector<Powerup> powerups;
     bool has_powerups = false;
+    bool fixed_starts = false; // format 2: "starts": "fixed": team n starts at the level's base n (PLD block 0) in every
+                               // battle; false: the bases are drawn as on the game's maps
     std::vector<std::pair<u32, std::vector<u8>>> rules;          // format 2: rules/<type>.bin, a mission script per Mode
     std::vector<std::pair<std::string, std::vector<u8>>> units;  // format 2: units/ST*.BIN, unit stats by file name
     std::vector<u32> loading;  // format 2: loading.png's pixels (RGBA8), loading_w x loading_h; empty none
