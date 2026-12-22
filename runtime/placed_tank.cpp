@@ -1,0 +1,45 @@
+// placed_tank.cpp - a custom level's tank that follows the toys: a record of the PND's list of placed vehicles and
+// turrets with PLACED_TOYS in its last field (0 in every level of the game) places the vehicle this battle's crates
+// build, not the one its type names. Without the port, or on an older build of it, the type's own vehicle is there.
+// The list's reader (ENG 800A5AC8) puts each vehicle's index in the game's own list and the recompiler's patch there
+// marks the ones to change; once the battle's toys are known, and before the vehicles' models are loaded (GAME
+// 800F46B0 reads the same list), placed_tanks gives them their index. The vehicle is one the crates have already, so it
+// takes none of the 8 places for models a battle has.
+#include "rec.h"
+#include "region.h"
+
+namespace {
+const u32 PLACED_COUNT = ra(0x800BB408u); // u16
+const u32 PLACED_LIST = ra(0x800BB410u);  // 8 bytes each: x, z, rotation, vehicle's index
+const u32 TOYS = ra(0x80117E94u);         // per item a pointer to its record, 0 none: +4 class, +8 index in the class
+const u32 TOY_ITEMS = 18, CLASS_VEHICLE = 1;
+const u32 ITEM_VEHICLE = 10, ITEM_BIG_VEHICLE = 17;         // of the TOYS row's choices, a vehicle in every one
+const u32 ITEM_SPECIAL = 3, ITEM_SPECIAL_END = 5;           // the map's own two, which no crates build
+const u32 FIRST_TURRET = 30, TURRETS_END = 46;
+
+// the vehicle item i builds, -1 when it is none or a turret
+int vehicle_of(u32 i) {
+    const u32 toy = mem_read32(TOYS + 4 * i);
+    if (!toy || mem_read32(toy + 4) != CLASS_VEHICLE) return -1;
+    const u32 v = mem_read32(toy + 8);
+    return v >= PLACED_TOYS_MARK || (v >= FIRST_TURRET && v < TURRETS_END) ? -1 : (int)v;
+}
+
+int toys_vehicle() {
+    int v = vehicle_of(ITEM_VEHICLE);
+    if (v < 0) v = vehicle_of(ITEM_BIG_VEHICLE);
+    for (u32 i = 0; v < 0 && i < TOY_ITEMS; i++) // a level's own recipes can build it at any pile
+        if (i < ITEM_SPECIAL || i >= ITEM_SPECIAL_END) v = vehicle_of(i);
+    return v;
+}
+} // namespace
+
+void placed_tanks() {
+    const u32 n = mem_read16(PLACED_COUNT), list = mem_read32(PLACED_LIST);
+    for (u32 i = 0; i < n; i++) {
+        const u32 at = list + 8 * i + 6, own = mem_read16(at);
+        if (!(own & PLACED_TOYS_MARK)) continue;
+        const int v = toys_vehicle();
+        mem_write16(at, v < 0 ? (u16)(own & ~PLACED_TOYS_MARK) : (u16)v);
+    }
+}
