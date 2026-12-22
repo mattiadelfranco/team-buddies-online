@@ -1,4 +1,4 @@
-# Draws the README's pictures (docs\images\*.svg): the banner, the download buttons and the feature tiles.
+# Draws the README's download buttons and feature tiles (docs\images\*.svg). logo.svg and banner.svg are edited by hand.
 # Everything is this project's own drawing (the crate of tools\make_icon.ps1), nothing comes from the game.
 # Letters are turned into outlines of the launcher's Roboto (launcher\linux\fonts, SIL OFL 1.1), because an SVG shown
 # as a picture cannot load fonts.
@@ -110,23 +110,6 @@ function Save-Svg([string]$name, [string]$svg) {
     Move-Item -Force "$p.partial" $p
     "{0}  {1} bytes" -f $name, (Get-Item $p).Length
 }
-
-# --- banner: the launcher's wordmark, and one crate drawn at 1x, 2x, 4x and 8x -----------------------------------
-$W = 1200; $H = 360
-$svg = "<svg xmlns=`"http://www.w3.org/2000/svg`" viewBox=`"0 0 $W $H`" width=`"$W`" height=`"$H`" role=`"img`" aria-label=`"Team Buddies, native on Windows, Linux and Mac`">`n"
-$svg += "<rect width=`"$W`" height=`"$H`" rx=`"28`" fill=`"#1e1f25`"/>`n"
-$svg += "<path fill=`"#e3e1e9`" d=`"$((Get-TextPath 'TEAM' 'Roboto Black' 124 60 150).d)`"/>`n"
-$svg += "<path fill=`"#ebc248`" d=`"$((Get-TextPath 'BUDDIES' 'Roboto Black' 124 60 256).d)`"/>`n"
-$svg += "<path fill=`"#c5c6d0`" d=`"$((Get-TextPath 'Native on Windows, Linux and Mac' 'Roboto' 34 62 314).d)`"/>`n"
-$size = 112; $gap = 24; $x = $W - 60 - 4 * $size - 3 * $gap; $base = 256
-$detail = 14, 28, 56, 0
-for ($i = 0; $i -lt 4; $i++) {
-    $cx = $x + $i * ($size + $gap)
-    $svg += (Get-Crate $crates[$i] $detail[$i] $cx ($base - $size) $size "c$i") + "`n"
-    $svg += "<path fill=`"#c5c6d0`" d=`"$((Get-TextPath ('1x', '2x', '4x', '8x')[$i] 'Roboto SemiBold' 34 ($cx + $size / 2) 314 'middle').d)`"/>`n"
-}
-$svg += "<path d=`"M$x $($base + 14)h$(4 * $size + 3 * $gap)`" stroke=`"#45464f`" stroke-width=`"2`"/>`n"
-Save-Svg "banner.svg" ($svg + "</svg>")
 
 # --- download buttons, in the colours of the launcher's Play button -----------------------------------------------
 foreach ($b in @(@("windows", "Windows"), @("linux", "Linux"), @("macos", "Mac"))) {
