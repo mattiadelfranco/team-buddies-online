@@ -28,6 +28,9 @@
 // menu too. In the other battles (the story, the game's own BATTLE mode) the game waits while it is open, as with its
 // own pause: no frame runs, the last picture is shown again with the menu over it. Buttons still held when the menu
 // closes reach the game only once they were let go (the CROSS or the click that picked CONTINUE is no jump or shot).
+// Once the battle has ended (battle_over: YOU WIN, YOU LOSE and the kills are on the screen, its state still 1) there is
+// no menu and no MENU button. The game goes on from there by itself or with CROSS, once it shows that prompt; a click
+// is that CROSS then. START still does nothing.
 #include "platform_common.h"
 #include "font5x7.h"
 #include "region.h"
@@ -43,6 +46,11 @@ namespace {
 
 const u32 BATTLE_STATE = ra(0x800BDF8Cu); // the battle's state: 1 running, 2 paused (also CONTROLLER REMOVED), 3 left
 const u32 OPTIONS = ra(0x8004A9C4u);      // the game's options (six.cpp): see the top
+// The end of the battle, the game's own words for it (it takes its radar, timer and pause off by them): the flags at
+// 800BDF7C, 2000 once somebody won or lost or the time ran out (ENG 800A3178, GAME 800EDE38, 800EEB2C, 800EED14), and
+// 80117364, 1 once the level's rules decided it (GAME 800EE79C). Both are cleared when the next battle starts.
+const u32 END_FLAGS = ra(0x800BDF7Cu), END_FRAMES = ra(0x800BDF86u), RULES_DONE = ra(0x80117364u);
+const int END_PROMPT = 176;               // END_FRAMES (u16, since the end) from which CROSS goes on (USA: 211)
 const int LEVEL_MAX = 2048, CAMERA_OVERHEAD = 4, CONTROL_TYPES = 3;
 
 enum Mode { M_NONE = -1, M_ONLINE, M_SOLO, M_WAIT }; // M_WAIT: the game waits while the menu is open
@@ -321,6 +329,7 @@ void draw_menu(const View& v, int ww, int wh) {
 // ---------------------------------------------------------------- input
 int current_mode() {
     if (mem_read32(BATTLE_STATE) != 1 || rec_loaded_overlays().find("GAME") == std::string::npos) return M_NONE;
+    if (battle_over()) return M_NONE;
     if (netplay_active()) return netplay_warping() ? M_NONE : M_ONLINE;
     return launcher_solo_battle() ? M_SOLO : M_WAIT;
 }
@@ -452,6 +461,12 @@ void menu_step(u16 now, u16 edge, bool have_mouse, int mx, int my, bool click, b
 } // namespace
 
 bool online_pause_open() { return s_open; }
+
+bool battle_over() {
+    return rec_loaded_overlays().find("GAME") != std::string::npos &&
+           ((mem_read32(END_FLAGS) & 0x2000) != 0 || mem_read32(RULES_DONE) != 0);
+}
+
 // the MENU button is drawn and the pointer is on it (window pixels)
 bool menu_button_under(int x, int y) {
     const Rect b = button_rect();
@@ -492,6 +507,12 @@ void online_pause_input() {
         s_mode = M_NONE;
         s_held = 0;
         publish();
+        // the battle's last screen: no pause of the game's own, and a click goes on like CROSS
+        static bool next = false;
+        const bool ended = battle_over() && mem_read32(BATTLE_STATE) == 1;
+        next = ended && down && (next || (click && mem_read16(END_FRAMES) >= END_PROMPT));
+        if (ended) for (PadState& p : g_pads) p.buttons &= (u16)~PAD_START;
+        if (next) g_pads[0].buttons |= PAD_CROSS;
         return;
     }
     s_mode = mode;
