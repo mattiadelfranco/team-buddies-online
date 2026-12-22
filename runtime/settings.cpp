@@ -51,7 +51,16 @@ static void parse_keys(const std::string& v, int (&out)[BIND_KEYS]) {
 }
 
 // the ini's format: an older ini gets a changed default once when it is read (2: smooth_sound on)
-static const int INI_VERSION = 5;
+static const int INI_VERSION = 6;
+
+// the actions whose Modern keys changed with ini_version 6, and the keys they had until then
+static const struct { int action; const char* key[BIND_KEYS]; } k_modern_before_6[] = {
+    {BA_CIRCLE, {"E", nullptr}}, {BA_L1, {"R", "Mouse Middle"}}, {BA_R1, {"Left Shift", "Mouse Right"}}, {BA_L2, {"B", "Mouse 4"}},
+    {BA_R2, {"V", "Mouse 5"}}};
+static int key_before_6(int n, int i) {
+    const char* k = k_modern_before_6[n].key[i];
+    return k ? key_by_name(k) : -1;
+}
 
 void settings_load(const std::string& path) {
     std::ifstream f(path);
@@ -166,6 +175,10 @@ void settings_load(const std::string& path) {
         s.online_referee = true;
     }
     I("log_level", s.log_level);
+    const int moved = (int)(sizeof k_modern_before_6 / sizeof k_modern_before_6[0]);
+    if (ini_version < 6) // what a key_* line that is not there meant
+        for (int n = 0; n < moved; n++)
+            for (int i = 0; i < BIND_KEYS; i++) s.bind.key[k_modern_before_6[n].action][i] = key_before_6(n, i);
     for (int a = 0; a < BA_COUNT; a++) {
         const std::string n = bind_action(a).ini;
         if (kv.count("key_" + n)) parse_keys(kv["key_" + n], s.bind.key[a]);
@@ -173,6 +186,18 @@ void settings_load(const std::string& path) {
             const std::string& v = kv["pad_" + n];
             if (v == "none") s.bind.pad[a] = -1;
             for (int p = 0; p < PI_COUNT; p++) if (v == pad_info(p).ini) s.bind.pad[a] = p;
+        }
+    }
+    // 6: the Modern keys put breaking crates on Left Shift and the mouse's back button. Whoever has the old ones on all
+    // the actions that changed gets the new ones once; with any of them changed by the player, all stay
+    if (ini_version < 6) {
+        bool as_before = true;
+        for (int n = 0; n < moved; n++)
+            for (int i = 0; i < BIND_KEYS; i++) as_before &= s.bind.key[k_modern_before_6[n].action][i] == key_before_6(n, i);
+        if (as_before) {
+            int now[BA_COUNT][BIND_KEYS];
+            bind_keys_preset(now, false);
+            for (const auto& m : k_modern_before_6) std::copy(now[m.action], now[m.action] + BIND_KEYS, s.bind.key[m.action]);
         }
     }
     s.window_w = std::clamp(s.window_w, 320, 16384);

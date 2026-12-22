@@ -47,11 +47,14 @@ u32 links() { return g_six ? 0x8000B000u : ra(0x800BB37Cu); } // per view 12 byt
 // player p's view: online its view in the match, offline view p (player 1's is 0)
 u32 view_of_player(int p) { return netplay_active() ? (u32)std::max(0, online_player_view(p)) : (u32)p; }
 
-// the unit player p steers, 0 if none
+} // namespace
+
 u32 unit_of_player(int p) {
     const u32 pl = mem_read32(links() + 12 * view_of_player(p) + 8), u = in_ram(pl) ? mem_read32(pl) : 0;
     return in_ram(u) ? u : 0;
 }
+
+namespace {
 
 // player p's team, 0 if none
 u32 team_of_player(int p) {

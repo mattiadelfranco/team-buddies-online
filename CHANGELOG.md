@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Mouse: a double click of the right button breaks the crate in front of your buddy, also while he walks.
+
+### Changed
+- Modern keys: breaking a crate is on Left Shift and the mouse's back button, lock on is on E and the right button, orders
+  are on R and the forward button. Build and binoculars keep B and V. Settings with the old Modern keys get the new ones
+  once; keys you changed, and the Classic ones, stay as they are.
+- Mouse: pressing the wheel switches buddy as turning it does, and the notches it turns while it is pressed no longer count.
+
 ## 0.15.0 - 2026-12-22
 
 ### Added

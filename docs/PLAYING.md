@@ -90,13 +90,14 @@ Keyboard and mouse (player 1), by default (*Modern* keys):
 |---|---|---|---|
 | Move | D-pad | W A S D, arrows | |
 | Fire, pick up, drop or throw a crate | □ | F | left button |
-| Lock on a target (twice: centre a tank's turret) | R1 | Left Shift | right button |
+| Break a crate | ○ | Left Shift | double click of the right button, back side button |
+| Get in or out of a vehicle, taunt (multiplayer) | ○ | Left Shift | back side button |
+| Lock on a target, walk without turning (hold; twice: centre a tank's turret) | R1 | E | right button |
 | Jump | ✕ | Space | |
-| Switch buddy | △ | Q | wheel |
-| Action, taunt (multiplayer) | ○ | E | |
-| Give orders | L1 | R | middle button |
-| Build: tap = what to build, hold = the team builds by itself | L2 | B | back side button |
-| Binoculars | R2 | V | forward side button |
+| Switch buddy | △ | Q | wheel, turned or pressed |
+| Give orders | L1 | R | forward side button |
+| Build: tap = what to build, hold = the team builds by itself | L2 | B | the build boxes |
+| Binoculars | R2 | V | |
 | Rotate the view | Select | C | |
 | Pause | Start | Esc, Enter | |
 | Fast-forward (held, offline) | | Tab | |
@@ -107,8 +108,13 @@ X = ○, A = □, S = △, Q/W = L1/R1, E/R = L2/R2, Enter = Start, Backspace or
 Settings, Buttons tab switches between the two and moves any PlayStation button, on the keyboard, the mouse and
 controllers (click a key slot, then press the new key or click the slot with the mouse button; Reset tab restores
 the defaults); so do `key_*` / `pad_*` in `teambuddies.ini`, fast-forward only there (`key_fast_forward`,
-`pad_fast_forward`). A `teambuddies.ini` from before keeps its keys until you pick *Modern*. Button prompts show
-the keys you chose. The launcher's Story Mode page lists them too.
+`pad_fast_forward`). A double click of the lock-on button breaks the crate in front of your buddy; away from crates,
+in a vehicle or with something in his hands it only locks on. A `teambuddies.ini` from before the *Modern* keys keeps
+its own until you pick them; one with the *Modern* keys of version 0.15.0 or older (break a crate on E, orders on the
+wheel's click) gets these once, unless you had changed one of the buttons that moved. *Wheel* is the wheel turned
+either way or pressed, unless you put something else on its press (*Mouse Middle*); the notches it turns by itself
+while you press it do not count. Button prompts show the keys you chose. The launcher's Story Mode page lists them
+too.
 Controllers (Xbox, DualShock 4, DualSense, Switch Pro and other SDL-supported pads,
 hot-pluggable) are players 1–4; the first shares player 1 with the keyboard. Button prompts in menus switch
 between PlayStation, Xbox and keyboard glyphs to match the device you last used.

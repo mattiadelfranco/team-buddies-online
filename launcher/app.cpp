@@ -954,7 +954,7 @@ static std::vector<std::wstring> keys_of(std::initializer_list<int> as) {
 // a drawing of the mouse with what its buttons and wheel do pointed at them
 static const struct { int a; const wchar_t* does; } kLegend[] = {
     {-1, L"Move"}, {BA_CROSS, L"Jump"}, {BA_SQUARE, L"Fire, pick up"}, {BA_R1, L"Lock on"},
-    {BA_TRIANGLE, L"Switch buddy"}, {BA_CIRCLE, L"Action"}, {BA_L1, L"Orders"}, {BA_L2, L"Build"},
+    {BA_TRIANGLE, L"Switch buddy"}, {BA_CIRCLE, L"Break crate"}, {BA_L1, L"Orders"}, {BA_L2, L"Build"},
     {BA_R2, L"Binoculars"}, {BA_SELECT, L"Rotate view"}, {BA_START, L"Pause"}};
 
 // what the mouse key m (key_mouse) does, "" if nothing; the wheel's either way counts for up and down too
@@ -963,11 +963,12 @@ static std::wstring mouse_does(int m) {
         for (int k : g_settings.bind.key[a]) {
             const int km = key_mouse(k);
             if (km == m || (km == 6 && (m == 7 || m == 8))) {
+                if (a == BA_R1 && m <= 5) return L"Lock on\ntwice: break crate"; // (runtime/battle_mouse.cpp)
                 for (auto& l : kLegend) if (l.a == a) return l.does;
                 return bind_action(a).does;
             }
         }
-    return L"";
+    return m == 2 ? mouse_does(6) : L""; // the wheel's click is "Wheel" too, unless it has an action of its own
 }
 
 static void controls_legend(float cx, float cw) {
@@ -1015,7 +1016,7 @@ static void controls_legend(float cx, float cw) {
         circle(px, py, 3, c);
         const Rc r = {on_left ? x0 : ex + 4, ly - 20, lw, 20};
         text(part, r, F_LABEL_SMALL, c, on_left ? A_RIGHT : A_LEFT);
-        text(does, {r.x, ly + 2, lw, 40}, F_BODY_SMALL, col::on_surface, on_left ? A_RIGHT : A_LEFT, true);
+        text(does, {r.x, ly + 2, lw, 58}, F_BODY_SMALL, col::on_surface, on_left ? A_RIGHT : A_LEFT, true);
     };
     callout(left, L"LEFT CLICK", c_left, mx - bw / 4 - 2, my + 26, true);
     callout(right, L"RIGHT CLICK", c_right, mx + bw / 4 + 2, my + 26, false);
