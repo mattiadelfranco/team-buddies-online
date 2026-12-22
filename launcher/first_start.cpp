@@ -8,7 +8,7 @@
 
 namespace {
 enum Page { PG_DISC, PG_CONFIRM, PG_MAKING, PG_FAILED, PG_READY };
-enum { ID_FS = 950, ID_FS_CHOOSE, ID_FS_MAKE, ID_FS_OTHER, ID_FS_CANCEL, ID_FS_RETRY, ID_FS_COPY, ID_FS_ONLINE, ID_FS_STORY, ID_FS_LANG, ID_FS_BAR };
+enum { ID_FS = 950, ID_FS_CHOOSE, ID_FS_MAKE, ID_FS_OTHER, ID_FS_CANCEL, ID_FS_RETRY, ID_FS_COPY, ID_FS_HELP, ID_FS_ONLINE, ID_FS_STORY, ID_FS_LANG, ID_FS_BAR };
 
 std::wstring s_dir;
 FirstStartDisc s_disc;
@@ -82,7 +82,7 @@ Words words() {
     if (s_err_kind == L"TOOLS")
         return {L"A part of Team Buddies is missing or blocked", L"An antivirus may have stopped it, or the folder wasn't unpacked whole. Unpack the download again; if it happens again, "
                                                                  L"allow this folder in your antivirus.", false};
-    return {L"The game couldn't be made", L"Try again: it goes on from where it stopped. If it stops again, copy the report and send it to whoever helps you.", false};
+    return {L"The game couldn't be made", L"Try again: it goes on from where it stopped. If it stops again, copy the report and paste it on our Discord.", false};
 }
 
 std::wstring time_left() {
@@ -245,7 +245,8 @@ FirstStartAsk first_start_draw(int& language) {
                                         : button_hero(ID_FS_RETRY, centred(y, 260, 56), L"Try again", ic::reset);
         if (again || enter) { if (w.other_disc) ask = FS_CHOOSE_DISC; else make(); }
         if (button_text(ID_FS_COPY, centred(y + 68, 220, 40), s_copied ? L"Report copied" : L"Copy the report", s_copied ? ic::check : (wchar_t)0)) report();
-        if (!w.other_disc && button_text(ID_FS_OTHER, centred(y + 112, 220, 40), L"Choose another disc")) ask = FS_CHOOSE_DISC;
+        if (button_text(ID_FS_HELP, centred(y + 112, 220, 40), L"Get help on Discord")) ask = FS_HELP;
+        if (!w.other_disc && button_text(ID_FS_OTHER, centred(y + 156, 220, 40), L"Choose another disc")) ask = FS_CHOOSE_DISC;
     } else {
         const float y = heading(top, L"Ready to play!", L"To play another disc later, press Change disc at the bottom.") + 12;
         const Rc a = {W / 2 - 270, y, 260, 56}, b = {W / 2 + 10, y, 260, 56};

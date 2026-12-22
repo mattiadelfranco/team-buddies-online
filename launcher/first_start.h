@@ -13,7 +13,7 @@ struct FirstStartDisc {
     std::wstring game;      // the game's name, without .exe ("TeamBuddiesEU")
     std::wstring cue;       // the disc's .cue
 };
-enum FirstStartAsk { FS_NOTHING, FS_CHOOSE_DISC, FS_ONLINE, FS_STORY };
+enum FirstStartAsk { FS_NOTHING, FS_CHOOSE_DISC, FS_ONLINE, FS_STORY, FS_HELP };
 
 void first_start_init(const std::wstring& launcher_dir);
 bool first_start_ready(const std::wstring& game);     // the game is whole and of this version (or the package has no maker/)

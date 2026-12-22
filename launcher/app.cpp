@@ -3684,6 +3684,7 @@ static bool draw_first_start() {
         s_page = ask == FS_ONLINE ? 3 : 0;
         plat::redraw();
     } else if (ask == FS_CHOOSE_DISC) choose_disc();
+    else if (ask == FS_HELP) plat::open_url(kDiscordUrl);
     return true;
 }
 
