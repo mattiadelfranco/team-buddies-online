@@ -133,12 +133,6 @@ void settings_load(const std::string& path) {
     if (ini_version < 3 && s.ai_disk_cache_mb == 256) s.ai_disk_cache_mb = -1;
     // 4: the CPU is twice as fast by default (less slowdown); the 2 every older version wrote gets it once
     if (ini_version < 4 && s.cpu_cpi == 2.0) s.cpu_cpi = 1.0;
-    // 5: Team Buddies Online's own match server in place of the original project's, and the server as input referee
-    // again by default (this fork's ini had it off, before the server kept players with a high ping in)
-    if (ini_version < 5) {
-        if (kv.count("match_server") && kv["match_server"] == "185.128.227.91") s.match_server = Settings().match_server;
-        s.online_referee = true;
-    }
     B("multitap", s.multitap);
     B("vibration", s.vibration);
     B("analog_stick", s.analog_stick);
@@ -165,6 +159,12 @@ void settings_load(const std::string& path) {
     B("online_stats", s.online_stats);
     B("online_referee", s.online_referee);
     if (kv.count("match_server")) s.match_server = kv["match_server"];
+    // ini_version 5: Team Buddies Online's own match server in place of the original project's, and the server as input
+    // referee again by default (this fork's ini had it off, before the server kept players with a high ping in)
+    if (ini_version < 5) {
+        if (s.match_server == "185.128.227.91") s.match_server = Settings().match_server;
+        s.online_referee = true;
+    }
     I("log_level", s.log_level);
     for (int a = 0; a < BA_COUNT; a++) {
         const std::string n = bind_action(a).ini;
