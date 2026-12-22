@@ -14,7 +14,7 @@ How the build works: `docs/BUILDING.md`.
 - `runtime/sdl/` — the SDL3 platform of Linux and macOS: window, audio, input, Vulkan renderer, online dialogs.
 - `runtime/shaders/` — the renderers' HLSL, the one source of both; the `.inc` files are made from it.
 - `launcher/` — `TeamBuddiesLauncher`: settings, disc choice, patch notes, signed updates. `launcher/linux/` is the
-  SDL3 version (Linux and macOS).
+  SDL3 version (Linux and macOS); `launcher/boot/` the start programs of the one-file Windows and Mac releases.
 - `server/` — `tbmatch`, matchmaking and relay for online play; `tbmatch_proto.h` is its protocol.
 - `tools/` — scripts: checks, shaders, packaging and signing releases, disc tools.
 
@@ -24,7 +24,8 @@ How the build works: `docs/BUILDING.md`.
 - `launcher/` takes from `runtime/` only `settings.*`, `keys.h`, `files.h`, `platform_compat.h`, `sdl/app_icon.*`; from
   `server/` only `tbmatch_proto.h` (its ONLINE page).
 - Windows headers only in the Windows-only files (`runtime/platform.cpp`, `gpu_d3d11.cpp`, `icon_atlas.cpp`,
-  `netplay_ui.cpp`, `platform_d3d.h`; `launcher/main_win.cpp`, `ui_d2d.cpp`, `update.cpp`) or behind `_WIN32`.
+  `netplay_ui.cpp`, `platform_d3d.h`; `launcher/main_win.cpp`, `ui_d2d.cpp`, `update.cpp`,
+  `launcher/boot/boot_win.cpp`) or behind `_WIN32`.
 - Game addresses only through `ra()`: in the policy, active once the European build's region header is merged.
 
 ## Where new code goes
