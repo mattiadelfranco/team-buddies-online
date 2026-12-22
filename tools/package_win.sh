@@ -1,0 +1,62 @@
+#!/bin/sh
+# package_win.sh - the portable Windows release zip for GitHub, made on Linux or macOS from the build folder of
+# tools/build_clangcl.sh, as package_linux.sh makes the Linux archive: an explicit list of files, so settings, logs, saves and
+# anything from the disc never end up in it; dist/SHA256SUMS.txt gets its line.
+#   tools/package_win.sh <version> <source url>     (OUT = the build folder, default build-clangcl; DIST = dist/)
+set -eu
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+OUT=${OUT:-$ROOT/build-clangcl}
+VERSION=${1:?usage: package_win.sh <version> <source url>}
+SOURCE=${2:?usage: package_win.sh <version> <source url>}
+echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.]+)?$' || { echo "bad version: $VERSION"; exit 1; }
+echo "$SOURCE" | grep -Eq '^https://[^[:space:]|&]+$' || { echo "bad source url (GPL: where the source is): $SOURCE"; exit 1; }
+NAME=TeamBuddies-$VERSION-win
+DIST=${DIST:-$ROOT/dist}
+
+# the binaries must exist and be newer than every runtime source. The program of each disc goes in, so a player only
+# chooses their .cue; none holds the game's code (tools/build_clangcl.sh engine, with GAME set): the launcher makes that
+# from the player's disc with maker/ (tools/package_maker.sh, which takes LLVM, LLD and TOOL_LIBS)
+GAMES="TeamBuddies.exe TeamBuddiesEU.exe TeamBuddiesEU2.exe"
+for f in $GAMES TeamBuddiesLauncher.exe SDL3.dll; do
+    [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - GAME=<name> tools/build_clangcl.sh engine makes each game, tools/build_clangcl.sh launcher the launcher"; exit 1; }; done
+for g in $GAMES; do
+    newer=$(find "$ROOT/runtime" -type f -newer "$OUT/$g" | head -n 1)
+    [ -z "$newer" ] || { echo "$newer is newer than $g - build it again"; exit 1; }
+    grep -aq "The game is not ready yet" "$OUT/$g" || { echo "$g holds the game's code - build it with the engine mode"; exit 1; }
+done
+newer=$(find "$ROOT/launcher" "$ROOT/CHANGELOG.md" -type f -newer "$OUT/TeamBuddiesLauncher.exe" | head -n 1)
+[ -z "$newer" ] || { echo "$newer is newer than the launcher - run tools/build_clangcl.sh launcher first"; exit 1; }
+grep -Eq "^## $VERSION( |\$)" "$ROOT/CHANGELOG.md" || echo "warning: CHANGELOG.md has no '## $VERSION' section"
+
+# stage
+STAGE=$(mktemp -d)
+trap 'rm -rf "$STAGE"' EXIT
+D=$STAGE/$NAME
+mkdir -p "$D/licenses"
+for g in $GAMES; do cp "$OUT/$g" "$D/"; done
+cp "$OUT/TeamBuddiesLauncher.exe" "$OUT/SDL3.dll" "$ROOT/CHANGELOG.md" "$ROOT/LICENSE" "$ROOT/docs/PLAYING.md" "$D/"
+cp "$ROOT/licenses/"* "$D/licenses/"
+sed -e "s|{VERSION}|$VERSION|g" -e "s|{SOURCE}|$SOURCE|g" "$ROOT/tools/release/README.txt" | tr -d '\r' | awk '{printf "%s\r\n", $0}' > "$D/README.txt"
+sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
+MAKER=$(cd "$D" && find maker -type f)
+# exactly these files, nothing else
+{ printf '%s\n' $GAMES TeamBuddiesLauncher.exe SDL3.dll CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"
+(cd "$D" && find . -type f | sed 's|^\./||' | sort) > "$STAGE/actual"
+cmp -s "$STAGE/expected" "$STAGE/actual" || { echo "unexpected package contents:"; diff "$STAGE/expected" "$STAGE/actual"; exit 1; }
+
+# archive into a temp file, then swap it in (a failed run never leaves a half-written archive)
+mkdir -p "$DIST"
+rm -f "$DIST/$NAME.partial.zip"
+# no folder of its own inside: README.txt says to unzip it into one, and the launcher's updater expects it so
+(cd "$D" && find . -type f | sed 's|^\./||' | sort | zip -q -X "$DIST/$NAME.partial.zip" -@)
+mv "$DIST/$NAME.partial.zip" "$DIST/$NAME.zip"
+# SHA256SUMS.txt: this archive's line replaced, the other packages' kept
+hash=$( (sha256sum "$DIST/$NAME.zip" 2>/dev/null || shasum -a 256 "$DIST/$NAME.zip") | cut -d' ' -f1)
+{ if [ -f "$DIST/SHA256SUMS.txt" ]; then grep -v "  $NAME.zip\$" "$DIST/SHA256SUMS.txt" || true; fi
+  echo "$hash  $NAME.zip"; } > "$DIST/SHA256SUMS.txt.tmp"
+mv "$DIST/SHA256SUMS.txt.tmp" "$DIST/SHA256SUMS.txt"
+# a signature of the old SHA256SUMS.txt would make the launchers refuse the release: sign it again
+rm -f "$DIST/SHA256SUMS.txt.sig"
+echo "$DIST/$NAME.zip  $(du -h "$DIST/$NAME.zip" | cut -f1)"
+echo "$DIST/SHA256SUMS.txt  $hash"
+echo "SHA256SUMS.txt changed: sign it (tools/sign_release.sh, or tools\\sign_release.ps1 on Windows) before uploading"

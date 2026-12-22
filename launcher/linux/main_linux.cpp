@@ -226,8 +226,9 @@ static void SDLCALL dialog_done(void*, const char* const* files, int) {
     SDL_PushEvent(&e);
 }
 void choose_disc() {
-    // only .cue files can be picked: the game opens the .cue, which lists the disc's track files (.bin)
-    static const SDL_DialogFileFilter filters[] = {{"Team Buddies disc image, the .cue file (*.cue)", "cue"}};
+    // the game opens the .cue, which lists the disc's track files; a .bin picked instead leads to it, and
+    // for the others app_disc_chosen says what to do, which an empty folder would not
+    static const SDL_DialogFileFilter filters[] = {{"Team Buddies disc image (*.cue)", "cue;bin;zip;7z;rar;iso;img;chd"}};
     if (s_dialog_open.exchange(true)) return; // one at a time
     s_dialog_kind = 0;
     static SDL_PropertiesID props;
@@ -354,6 +355,7 @@ void bg_stop(long long h) {
     kill(-pid, SIGTERM); // what it started and left behind
     s_bg_ended.erase(pid);
 }
+bool copy_text(const std::string& utf8) { return SDL_SetClipboardText(utf8.c_str()); }
 void text_input(bool on) {
     if (!s_window || on == SDL_TextInputActive(s_window)) return;
     if (on) SDL_StartTextInput(s_window);

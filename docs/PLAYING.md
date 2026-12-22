@@ -5,7 +5,11 @@
 Run `TeamBuddiesLauncher.exe` (Linux and macOS: `./TeamBuddiesLauncher`) to change settings, choose the disc image
 and play; it hides while the game runs. `TeamBuddies.exe` (`./TeamBuddies`) also runs on its own: it finds
 the `.cue` next to it (or in parent folders) or asks for it, then remembers the path in `teambuddies.ini`. It takes
-the disc it was built for: USA (SLUS-00869), or Europe (SCES-02986, SCES-01923) with that disc's own build (`docs/BUILDING.md`).
+its own disc: USA (SLUS-00869), or Europe with `TeamBuddiesEU` (SCES-02986) and `TeamBuddiesEU2` (SCES-01923).
+
+The first time, the launcher asks for your disc (its `.cue`, or drop it on the window) and makes the game from it. That
+takes from half a minute to a few minutes, once for each disc; nothing is downloaded or installed, and you can close it
+and go on later. After some updates it does it again by itself.
 
 The Linux and macOS versions are experimental. On Linux without Vulkan drivers the game falls back to the software
 renderer. On macOS run `xattr -dr com.apple.quarantine .` once in Terminal in the game's folder after unpacking

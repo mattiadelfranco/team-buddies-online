@@ -10,6 +10,12 @@ extern const wchar_t* const kEditorRepo; // the level editor's releases
 // the editor's zip for this system in release tag (a valid_tag): teambuddies-editor-<version>-<system>.zip
 std::string editor_package(const std::wstring& tag);
 
+// maker/, what makes the game from the player's disc (tools/package_maker.sh): a file a release may hold in it, with '/'
+// between folders; its programs; its folders, each after the one it is in
+bool maker_file(const std::string& rel);
+bool maker_program(const std::string& rel);
+extern const char* const kMakerDirs[5];
+
 // "v0.12.3" -> {0, 12, 3}; whatever follows the numbers ("-rc1") is ignored
 std::vector<int> version_parts(const std::wstring& v);
 // a tag we are willing to show and put in a URL: v1.2.3 style, short, plain characters

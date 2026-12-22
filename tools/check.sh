@@ -127,7 +127,7 @@ check() {
         || fail "$NAME"
 }
 
-check recomp "" recomp/recomp.cpp
+check recomp "" recomp/recomp.cpp recomp/make_game.cpp
 check server "" server/tbmatch.cpp
 
 # the Windows-only parts (Win32, Direct3D 11) are replaced by runtime/sdl, as in build.sh and build_mac.sh
@@ -141,8 +141,15 @@ done
 check "runtime, USA build" "-Ithird_party/SDL3/include -Iruntime -I$TMP/usa" "$@"
 check "runtime, European build" "-Ithird_party/SDL3/include -Iruntime -I$TMP/pal" "$@"
 
+mkdir "$TMP/module"
+printf '#pragma once\n#include "rec.h"\n' > "$TMP/module/rec_funcs.h"
+printf '#pragma once\n#define TB_REGION_PAL 1\n#define TB_REGION_TABLE "region_pal.inc"\n' > "$TMP/module/rec_region.h"
+check "runtime without the game's code" "-DTB_ENGINE -Ithird_party/SDL3/include -Iruntime -I$TMP/module" \
+    runtime/game_module.cpp runtime/cpu.cpp runtime/main.cpp runtime/netplay.cpp
+check "the game's code library" "-ffreestanding -nostdinc -Iruntime/module/include -Iruntime -I$TMP/module" runtime/module/module.cpp
+
 check launcher "-Ithird_party/SDL3/include -Ilauncher -Iruntime -Ithird_party/stb -DTB_FONT_DIR=\"fonts\" -DTB_CHANGELOG=\"CHANGELOG.md\"" \
-    launcher/app.cpp launcher/ui.cpp launcher/update_common.cpp launcher/online.cpp launcher/linux/*.cpp runtime/settings.cpp runtime/tbmap.cpp runtime/sdl/app_icon.cpp
+    launcher/app.cpp launcher/ui.cpp launcher/update_common.cpp launcher/online.cpp launcher/first_start.cpp launcher/linux/*.cpp runtime/settings.cpp runtime/tbmap.cpp runtime/sdl/app_icon.cpp
 
 echo "=== architecture boundaries (tools/arch_policy.json)"
 "$PYTHON" -B -m unittest discover -s tools/tests -q 2>&1 | tail -n 1 | grep -qx OK \

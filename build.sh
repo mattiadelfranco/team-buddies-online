@@ -4,8 +4,9 @@
 #   ./build.sh misses     the same, and also turn the code logged in $OUT/misses.txt into native code (development
 #                         only: such a build may differ from the other platforms' and then cannot play online with them)
 #   ./build.sh runtime    rebuild only the runtime (reuses the recompiled game code), and the launcher
+#   ./build.sh engine     build only the game's program without the recompiled code, which it loads from $GAME.code
+#                         (tools/build_module.sh makes that from the disc); needs no disc
 #   ./build.sh launcher   build only the launcher
-#   ./build.sh game       recompile and build the game only, not the launcher (tools/prepare_game.sh)
 # The disc image is looked up next to this folder ("../Team Buddies.cue") unless DISC is set. SDL3 comes from
 # SDL3_DIR (an install prefix; its libSDL3.so.0 is copied next to the game) or else from pkg-config.
 # GEN (the recompiled code's folder), RECOMP_FLAGS (e.g. --no-patches) and SEEDS (the hand-written seeds file) can
@@ -52,7 +53,14 @@ compile() {
 }
 
 MODE=${1:-all}
-if [ "$MODE" = all ] || [ "$MODE" = misses ] || [ "$MODE" = game ]; then
+ENGINE=""
+if [ "$MODE" = engine ]; then
+    ENGINE=-DTB_ENGINE OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
+    mkdir -p "$OBJ"
+    sh "$ROOT/tools/engine_region.sh" "$GAME" > "$GEN/rec_region.h"
+fi
+
+if [ "$MODE" = all ] || [ "$MODE" = misses ]; then
     echo "=== building recompiler"
     $CXX $CFLAGS -w "$ROOT/recomp/recomp.cpp" -o "$OUT/recomp"
     echo "=== recompiling game code from \"$DISC\""
@@ -80,24 +88,29 @@ for f in "$ROOT/runtime/"*.cpp "$ROOT/runtime/sdl/"*.cpp; do
     *) set -- "$@" "$f" ;;
     esac
 done
-compile "$OBJ" "$SDL_CFLAGS" "$@"
+compile "$OBJ" "$SDL_CFLAGS $ENGINE" "$@"
 
 echo "=== linking"
 # -rdynamic: crash and hang reports name the recompiled functions; $ORIGIN: libSDL3.so.0 next to the game;
 # the C++ runtime linked in, so the binary runs on distributions with an older one
-$CXX -o "$OUT/$GAME" "$OBJ/"*.o "$GENOBJ/"*.o ${SDL3_DIR:+"-L$SDL3_DIR/lib"} ${SDL3_DIR:+-lSDL3} $SDL_LIBS \
+$CXX -o "$OUT/$GAME" "$OBJ/"*.o ${GENOBJ:+"$GENOBJ/"*.o} ${SDL3_DIR:+"-L$SDL3_DIR/lib"} ${SDL3_DIR:+-lSDL3} $SDL_LIBS \
     -rdynamic -Wl,-rpath,'$ORIGIN' -static-libstdc++ -static-libgcc -lpthread -ldl
+if [ "$MODE" = engine ]; then # what makes $GAME.code on the player's PC (tools/package_maker.sh)
+    for f in recomp make_game; do
+        $CXX $CFLAGS -w "$ROOT/recomp/$f.cpp" -o "$OUT/$f" -static-libstdc++ -static-libgcc -lpthread
+    done
+fi
 echo "=== done: $OUT/$GAME"
 fi
 
-[ "$MODE" != game ] || exit 0
+[ "$MODE" != engine ] || exit 0
 echo "=== building launcher"
 # the shared launcher code (launcher/*.cpp but the Windows parts) with the SDL3 window and the software renderer
 # of launcher/linux; the fonts and CHANGELOG.md are built into the binary
 mkdir -p "$OUT/launcher"
 rm -f "$OUT/launcher/"*.o
 PIDS=""
-for f in "$ROOT/launcher/app.cpp" "$ROOT/launcher/ui.cpp" "$ROOT/launcher/update_common.cpp" "$ROOT/launcher/online.cpp" "$ROOT/launcher/linux/"*.cpp \
+for f in "$ROOT/launcher/app.cpp" "$ROOT/launcher/ui.cpp" "$ROOT/launcher/update_common.cpp" "$ROOT/launcher/online.cpp" "$ROOT/launcher/first_start.cpp" "$ROOT/launcher/linux/"*.cpp \
     "$ROOT/runtime/settings.cpp" "$ROOT/runtime/tbmap.cpp" "$ROOT/runtime/sdl/app_icon.cpp"; do
     $CXX $CFLAGS $SDL_CFLAGS ${SDL3_DIR:+"-I$SDL3_DIR/include"} -I"$ROOT/launcher" -I"$ROOT/runtime" -I"$ROOT/third_party/stb" \
         "-DTB_FONT_DIR=\"$ROOT/launcher/linux/fonts\"" "-DTB_CHANGELOG=\"$ROOT/CHANGELOG.md\"" \

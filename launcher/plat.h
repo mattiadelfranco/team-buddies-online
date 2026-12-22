@@ -62,6 +62,7 @@ long long bg_start(const std::wstring& exe, const std::wstring& dir, const std::
                    const std::vector<std::string>& env, const std::wstring& log);
 bool bg_running(long long h, int* code = nullptr); // false once it has ended (code: its exit code, -1 unknown)
 void bg_stop(long long h);                          // ends it and what it started, and forgets it
+bool copy_text(const std::string& utf8); // to the clipboard
 void text_input(bool on);       // typed characters go to app_char while on (the ONLINE page's room code)
 void game_ended();              // shows the launcher again
 bool restart_updated(const std::wstring& dir); // starts the newly installed launcher with --updated; false if it couldn't

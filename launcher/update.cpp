@@ -3,7 +3,7 @@
 // downloads the release's SHA256SUMS.txt, its signature SHA256SUMS.txt.sig and TeamBuddies-<version>-win.zip,
 // and puts the new files in place only when the signature is good for the public key compiled in
 // (release_key.inc; tools/release_key.ps1 and tools/sign_release.ps1), the zip's SHA-256 is the signed one, the
-// zip holds only the files a release has (tools/package_release.ps1), and its CHANGELOG.md is the version the
+// zip holds only the files a release has (tools/package_win.sh), and its CHANGELOG.md is the version the
 // tag names (an old signed release under a newer tag is refused). Files are swapped inside the game folder: the
 // old file is kept as <name>.old (a hard link, or a copy on FAT) and the new one is renamed over it, so no file is
 // missing meanwhile; a step that fails puts every file back. The .old files and the update folder go at the next
@@ -168,13 +168,22 @@ bool remove_tree(const std::wstring& path) {
     return RemoveDirectoryW(path.c_str()) != 0;
 }
 
-// a file a release may hold (tools/package_release.ps1): the programs (the European discs' games too), the docs,
-// licenses\<name>
+// a file a release may hold (tools/package_win.sh): the programs (the European discs' games too), the docs,
+// licenses\<name>, maker\ (upd::maker_file)
+bool in_maker(const std::wstring& rel) {
+    std::string a;
+    for (wchar_t c : rel) {
+        if (c > 126) return false;
+        a += c == L'\\' ? '/' : (char)c;
+    }
+    return maker_file(a);
+}
 bool allowed(const std::wstring& rel) {
     static const wchar_t* top[] = {L"TeamBuddies.exe", L"TeamBuddiesEU.exe", L"TeamBuddiesEU2.exe", L"TeamBuddiesLauncher.exe", L"SDL3.dll",
                                    L"CHANGELOG.md", L"LICENSE", L"PLAYING.md", L"README.txt"};
     for (const wchar_t* t : top)
         if (_wcsicmp(rel.c_str(), t) == 0) return true;
+    if (in_maker(rel)) return true;
     if (rel.size() <= 9 || _wcsnicmp(rel.c_str(), L"licenses\\", 9) != 0 || rel.size() > 9 + 64) return false;
     for (size_t i = 9; i < rel.size(); i++)
         if (!(iswalnum(rel[i]) || rel[i] == L'.' || rel[i] == L'-' || rel[i] == L'_')) return false;
@@ -296,8 +305,8 @@ bool swap_in(const std::wstring& dir, const std::wstring& staging, std::vector<s
     };
     for (const std::wstring& rel : files) {
         const std::wstring target = dir + rel, staged = staging + rel, old = target + L".old";
-        size_t sub = rel.find(L'\\');
-        if (sub != std::wstring::npos) CreateDirectoryW((dir + rel.substr(0, sub)).c_str(), nullptr);
+        for (size_t sub = rel.find(L'\\'); sub != std::wstring::npos; sub = rel.find(L'\\', sub + 1))
+            CreateDirectoryW((dir + rel.substr(0, sub)).c_str(), nullptr);
         const bool had = exists(target);
         if (had && !keep_old(target, old)) {
             const bool full = GetLastError() == ERROR_DISK_FULL;
@@ -407,7 +416,7 @@ bool update_install(const std::wstring& dir, const std::wstring& tag, UpdateProg
     if (!list_files(staging, L"", files)) { err = L"the package holds something other than files"; return false; }
     for (const std::wstring& rel : files)
         if (!allowed(rel)) { err = L"the package holds an unexpected file: " + rel; return false; }
-    for (const wchar_t* need : {L"TeamBuddies.exe", L"TeamBuddiesLauncher.exe", L"CHANGELOG.md"})
+    for (const wchar_t* need : {L"TeamBuddies.exe", L"TeamBuddiesLauncher.exe", L"CHANGELOG.md", L"maker\\make_game.exe", L"maker\\id.txt"})
         if (std::none_of(files.begin(), files.end(), [&](const std::wstring& r) { return _wcsicmp(r.c_str(), need) == 0; })) {
             err = std::wstring(L"the package has no ") + need;
             return false;
@@ -495,7 +504,12 @@ bool editor_download(const std::wstring& tag, const std::wstring& path, UpdatePr
 
 bool update_cleanup(const std::wstring& dir) {
     bool clean = true;
-    for (const wchar_t* sub : {L"", L"licenses\\"}) {
+    std::vector<std::wstring> subs = {L"", L"licenses\\"};
+    for (const char* d : kMakerDirs) {
+        subs.push_back(widen_utf8(d));
+        std::replace(subs.back().begin(), subs.back().end(), L'/', L'\\');
+    }
+    for (const std::wstring& sub : subs) {
         WIN32_FIND_DATAW fd;
         HANDLE f = FindFirstFileW((dir + sub + L"*.old").c_str(), &fd);
         if (f == INVALID_HANDLE_VALUE) continue;

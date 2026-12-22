@@ -12,6 +12,17 @@ typedef int16_t s16;
 typedef int32_t s32;
 typedef int64_t s64;
 
+// What the recompiled code takes from the runtime. On Windows a library must say so (TB_MODULE: the game's code library,
+// runtime/module/) and the program that it is loaded into must offer it (TB_ENGINE); elsewhere, and with both linked
+// into one program, names are enough.
+#if defined _WIN32 && defined TB_MODULE
+#define REC_API __declspec(dllimport)
+#elif defined _WIN32 && defined TB_ENGINE
+#define REC_API __declspec(dllexport)
+#else
+#define REC_API
+#endif
+
 struct CPU {
     u32 r[32];
     u32 hi, lo;
@@ -20,13 +31,13 @@ struct CPU {
     u32 escape;    // pending non-local return target (see recomp: "escapes"), 0 = none
 };
 
-extern CPU g_cpu;
+REC_API extern CPU g_cpu;
 
 // ------------------------------------------------------------------ timing
 // g_cycles counts executed guest instructions; the scheduler converts to CPU cycles.
-extern u64 g_cycles;
-extern u64 g_next_event;
-void rt_events(CPU* c);
+REC_API extern u64 g_cycles;
+REC_API extern u64 g_next_event;
+REC_API void rt_events(CPU* c);
 
 #define CYCLES(n) (g_cycles += (n))
 #define SAFEPOINT() do { if (g_cycles >= g_next_event) rt_events(c); } while (0)
@@ -46,17 +57,17 @@ const u32 MAPS_TABLE = PORT_RAM + 0x10000, MAPS_TABLE_BYTES = 0x4000;
 // LEVELS.BIN (every map's settings, the crate zones' among them) with a custom level's own crate zone rows (cdrom.cpp
 // zones_levels): 64 KB after the map table
 const u32 LEVELS_COPY = PORT_RAM + 0x20000, LEVELS_COPY_BYTES = 0x10000;
-void zones_levels(CPU* c);   // USA ENG 8006DDC8 (a0 the map's record, a1 LEVELS.BIN): a custom level's own crate zones
-bool unit_pools_full();   // ENG 8006D3C8: no place for one more placed unit (it is left out, as when a pool is full)
-extern u8* g_ram;
-extern u8 g_scratch[1024]; // data cache used as scratchpad
+REC_API void zones_levels(CPU* c);   // USA ENG 8006DDC8 (a0 the map's record, a1 LEVELS.BIN): a custom level's own crate zones
+REC_API bool unit_pools_full();   // ENG 8006D3C8: no place for one more placed unit (it is left out, as when a pool is full)
+REC_API extern u8* g_ram;
+REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 
-u8 io_read8(u32 a);
-u16 io_read16(u32 a);
-u32 io_read32(u32 a);
-void io_write8(u32 a, u8 v);
-void io_write16(u32 a, u16 v);
-void io_write32(u32 a, u32 v);
+REC_API u8 io_read8(u32 a);
+REC_API u16 io_read16(u32 a);
+REC_API u32 io_read32(u32 a);
+REC_API void io_write8(u32 a, u8 v);
+REC_API void io_write16(u32 a, u16 v);
+REC_API void io_write32(u32 a, u32 v);
 
 static inline u8 mem_read8(u32 a) {
     u32 p = a & 0x1FFFFFFF;
@@ -79,8 +90,8 @@ static inline u32 mem_read32(u32 a) {
     return io_read32(a);
 }
 // debugging aid: writes to [g_watch_lo, g_watch_lo + g_watch_len) are reported (TB_WATCH)
-extern u32 g_watch_lo, g_watch_len;
-void watch_hit(u32 a, u32 v, int size);
+REC_API extern u32 g_watch_lo, g_watch_len;
+REC_API void watch_hit(u32 a, u32 v, int size);
 
 static inline void mem_write8(u32 a, u8 v) {
     u32 p = a & 0x1FFFFFFF;
@@ -174,106 +185,106 @@ static inline void op_swr(u32 a, u32 r) {
 }
 
 // ------------------------------------------------------------------ coprocessors
-u32 cop0_read(CPU* c, u32 reg);
-void cop0_write(CPU* c, u32 reg, u32 v);
-void cop0_rfe(CPU* c);
+REC_API u32 cop0_read(CPU* c, u32 reg);
+REC_API void cop0_write(CPU* c, u32 reg, u32 v);
+REC_API void cop0_rfe(CPU* c);
 
-u32 gte_read_data(u32 reg);
-void gte_write_data(u32 reg, u32 v);
-u32 gte_read_ctrl(u32 reg);
-void gte_write_ctrl(u32 reg, u32 v);
-void gte_command(u32 op);
-void rt_hook_frustum_planes(CPU* c); // after ENG 800AAA14 (the recompiler's return hooks): widescreen side planes
+REC_API u32 gte_read_data(u32 reg);
+REC_API void gte_write_data(u32 reg, u32 v);
+REC_API u32 gte_read_ctrl(u32 reg);
+REC_API void gte_write_ctrl(u32 reg, u32 v);
+REC_API void gte_command(u32 op);
+REC_API void rt_hook_frustum_planes(CPU* c); // after ENG 800AAA14 (the recompiler's return hooks): widescreen side planes
 
 // more than four players (six.cpp); called from the recompiler's patches (recomp.cpp: k_patches), only with g_six on
-extern bool g_six;
-void six_session(int players);
-bool six_hill_level();   // Battle Hill online with 3 or 4 teams (s_small): the added bases' hooks run with these too
-bool six_hill();
-void six_more_land(CPU* c);
-void six_objects(CPU* c);
-void six_record(CPU* c);
-void six_records_end(CPU* c);
-void six_ground();
-void six_house(CPU* c);
-void six_bases(CPU* c);
-u32 six_zones(u32 list);
-void six_crates(CPU* c);
-void six_before_spawn(CPU* c);
-void six_spawn(CPU* c);
-void six_perm(CPU* c);
-void six_humans(CPU* c);
-void six_pad_index(CPU* c);
-void six_pads();
-void six_kill(CPU* c);
-u32 six_kills(CPU* c);
-void six_kill_reset();
-void six_awards(u32 n);
-u32 six_options(u32 player);
-void six_options_init();
-void six_camera_all(u32 mode);
-void six_motors_off();
-bool six_room(u32 team);
+REC_API extern bool g_six;
+REC_API void six_session(int players);
+REC_API bool six_hill_level();   // Battle Hill online with 3 or 4 teams (s_small): the added bases' hooks run with these too
+REC_API bool six_hill();
+REC_API void six_more_land(CPU* c);
+REC_API void six_objects(CPU* c);
+REC_API void six_record(CPU* c);
+REC_API void six_records_end(CPU* c);
+REC_API void six_ground();
+REC_API void six_house(CPU* c);
+REC_API void six_bases(CPU* c);
+REC_API u32 six_zones(u32 list);
+REC_API void six_crates(CPU* c);
+REC_API void six_before_spawn(CPU* c);
+REC_API void six_spawn(CPU* c);
+REC_API void six_perm(CPU* c);
+REC_API void six_humans(CPU* c);
+REC_API void six_pad_index(CPU* c);
+REC_API void six_pads();
+REC_API void six_kill(CPU* c);
+REC_API u32 six_kills(CPU* c);
+REC_API void six_kill_reset();
+REC_API void six_awards(u32 n);
+REC_API u32 six_options(u32 player);
+REC_API void six_options_init();
+REC_API void six_camera_all(u32 mode);
+REC_API void six_motors_off();
+REC_API bool six_room(u32 team);
 // with g_six the units live at SIX_UNITS, SIX_UNIT_PLACES of them, 932 bytes each (six.cpp; recomp.cpp patches)
 const u32 SIX_UNITS = 0x80004000u, SIX_UNIT_PLACES = 24;
-u32 six_fill(CPU* c);
-bool six_full();
-u32 six_groups(u32 n);
-bool six_dropped(u32 group);
-u32 six_zone_team(u32 t);
-void six_menu_maps();
-void six_unit();
-bool six_not_over(CPU* c);
+REC_API u32 six_fill(CPU* c);
+REC_API bool six_full();
+REC_API u32 six_groups(u32 n);
+REC_API bool six_dropped(u32 group);
+REC_API u32 six_zone_team(u32 t);
+REC_API void six_menu_maps();
+REC_API void six_unit();
+REC_API bool six_not_over(CPU* c);
 // hud_source.cpp: the battle HUD's routines, hooked at entry (a0) and just before they return (recomp/region_*.inc),
 // and the text a number of it was formatted into
 enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER };
-void hud_src_enter(int src, u32 a0);
-void hud_src_leave(int src);
-void hud_src_text(u32 str);
-bool six_match_step();
-u32 six_view();
+REC_API void hud_src_enter(int src, u32 a0);
+REC_API void hud_src_leave(int src);
+REC_API void hud_src_text(u32 str);
+REC_API bool six_match_step();
+REC_API u32 six_view();
 // online, every battle: the teams' bases in a drawn order (six.cpp); called from the recompiler's patches only while
 // netplay_active()
-bool netplay_active();
-u32 netplay_frame();
+REC_API bool netplay_active();
+REC_API u32 netplay_frame();
 // Four Fords, a 47th map in BATTLE SELECT (cdrom.cpp: built at start from the disc); called from the recompiler's
 // patches (recomp.cpp: k_patches), the ones that change something only with g_extra on. extra_on: it is the map
 // picked; extra_level_hash: the built level's hash (0: none)
-extern bool g_extra;
-bool extra_on();
-u32 extra_index();   // 0: none, 1: Four Fords, 2: the 48th map
-bool pack_on();      // a custom level (maps/*.tbmap) is picked
-u64 extra_level_hash();
-u64 cd_dat_hash();  // BUDDIES.DAT's index and level entries as on the disc (an edited image differs)
-u32 extra_file(u32 file);
-u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT reads for file (a custom level's own, in MAPS_TABLE)
-void maps_table();         // MNU 800CC0E4: the map table loaded; the copy with the custom levels' battles
-void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)
-u32 extra_type(u32 file, u32 type);
-u32 extra_last(u32 type);
-u32 extra_last_menu();
-void extra_pick(CPU* c);
-void extra_off();
-void extra_label(CPU* c);
-void bases_online(CPU* c);
-void bases_online_end(CPU* c);
+REC_API extern bool g_extra;
+REC_API bool extra_on();
+REC_API u32 extra_index();   // 0: none, 1: Four Fords, 2: the 48th map
+REC_API bool pack_on();      // a custom level (maps/*.tbmap) is picked
+REC_API u64 extra_level_hash();
+REC_API u64 cd_dat_hash();  // BUDDIES.DAT's index and level entries as on the disc (an edited image differs)
+REC_API u32 extra_file(u32 file);
+REC_API u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT reads for file (a custom level's own, in MAPS_TABLE)
+REC_API void maps_table();         // MNU 800CC0E4: the map table loaded; the copy with the custom levels' battles
+REC_API void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)
+REC_API u32 extra_type(u32 file, u32 type);
+REC_API u32 extra_last(u32 type);
+REC_API u32 extra_last_menu();
+REC_API void extra_pick(CPU* c);
+REC_API void extra_off();
+REC_API void extra_label(CPU* c);
+REC_API void bases_online(CPU* c);
+REC_API void bases_online_end(CPU* c);
 // the European disc's language screen (LNG), from the recompiler's entry hook: the language to take without showing
 // it (its screen's order: 0 English, 1 Italian, 2 Spanish), -1 = show it (platform_common.cpp)
-int rt_language();
+REC_API int rt_language();
 // online TEAM SELECT (online_menu.cpp), from the recompiler's entry hooks: the stars, and what makes way for six panels
-bool online_no_stars();
-bool online_ts_hide(u32 ra);
+REC_API bool online_no_stars();
+REC_API bool online_ts_hide(u32 ra);
 // online, the radar without the other players' units (online_view.cpp), from the recompiler's hooks
-void online_radar_mark(u32 ra, u32 pos);
-void online_radar_mark_end();
+REC_API void online_radar_mark(u32 ra, u32 pos);
+REC_API void online_radar_mark_end();
 
 // ------------------------------------------------------------------ control flow
-void rt_call(CPU* c, u32 addr);                 // indirect / cross-overlay call
-void rt_jump(CPU* c, u32 target, u32 ra_entry); // indirect jump that left the function
-void rt_bios(CPU* c, u32 vector);               // A0/B0/C0 kernel call (function number in t1)
-void rt_syscall(CPU* c, u32 pc);
-void rt_break(CPU* c, u32 pc);
-void rt_invalid(CPU* c, u32 pc);
+REC_API void rt_call(CPU* c, u32 addr);                 // indirect / cross-overlay call
+REC_API void rt_jump(CPU* c, u32 target, u32 ra_entry); // indirect jump that left the function
+REC_API void rt_bios(CPU* c, u32 vector);               // A0/B0/C0 kernel call (function number in t1)
+REC_API void rt_syscall(CPU* c, u32 pc);
+REC_API void rt_break(CPU* c, u32 pc);
+REC_API void rt_invalid(CPU* c, u32 pc);
 
 // ------------------------------------------------------------------ tables emitted by recomp
 typedef void (*RecFn)(CPU*);
@@ -290,13 +301,34 @@ struct RecImage {
     int nchk;
     RecCheck chk[8];
 };
+#ifdef TB_ENGINE
+// the game's program without the recompiled code (build_mac.sh engine, build.sh engine): that code is a library next
+// to it, made from the player's disc (tools/build_module.sh) and loaded at start (game_module.cpp)
+extern const RecFunc* g_rec_funcs;
+extern int g_rec_func_count;
+extern const RecImage* g_rec_images;
+extern int g_rec_image_count;
+void module_load();
+#else
 extern const RecFunc g_rec_funcs[];
 extern const int g_rec_func_count;
 extern const RecImage g_rec_images[];
+extern const int g_rec_image_count;
+#endif
+// what the library gives the program (runtime/module/module.cpp). abi: MODULE_ABI, raised when this header changes in a
+// way that code recompiled before cannot follow; region: TB_REGION_PAL's table ("" = the USA build), which both must share
+const u32 MODULE_ABI = 1;
+struct RecModule {
+    u32 abi;
+    const char* region;
+    const RecFunc* funcs;
+    const int* func_count;
+    const RecImage* images;
+    const int* image_count;
+};
 
 // The game this build was recompiled from (g_rec_images[0] is the boot executable): its file on the disc
 // ("SLUS_008.69"), its code ("SLUS-00869": the save folder) and its region ("USA", "Europe", or "").
 const char* game_exe();
 const char* game_code();
 const char* game_region();
-extern const int g_rec_image_count;

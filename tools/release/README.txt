@@ -8,16 +8,18 @@ Bring your own disc: this package contains no game data.
 START
   1. Unzip this package into a folder you can write to (not Program Files).
   2. Run TeamBuddiesLauncher.exe.
-  3. Choose the .cue of your disc image (USA or European) and press Play.
+  3. Choose the .cue of your disc image (USA or European). The launcher makes the game from it, once: it takes
+     from half a minute to a few minutes. Nothing is downloaded or installed.
   Needs Windows 10/11 64-bit and a Direct3D 11 graphics card.
   The programs aren't code-signed, so Windows may show "Windows protected your PC":
   choose More info, then Run anyway.
 
 FILES
   TeamBuddiesLauncher.exe   settings, disc choice, patch notes and Play
-  TeamBuddies.exe           the game for the USA disc (also runs on its own)
+  TeamBuddies.exe           the game for the USA disc (once it is made from your disc)
   TeamBuddiesEU.exe         the same for the European disc SCES-02986 (En/Es/It)
-  TeamBuddiesEU2.exe        the same for SCES-01923 (En/Fr/De), when included
+  TeamBuddiesEU2.exe        the same for SCES-01923 (En/Fr/De)
+  maker\                    what makes the game from your disc, with a compiler of its own
   SDL3.dll                  controllers
   PLAYING.md                settings, controls, hotkeys, online play
   CHANGELOG.md              what changed in each version
@@ -30,11 +32,12 @@ FILES
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or
   publishers, or anyone who holds rights to the game. It contains no game data: no disc image, no
-  files from the disc, no graphics, sound, music or movies. Each game's .exe holds the
-  game's program translated to native code only; at every start it reads the game's data from your disc
-  image. You need your own copy of the disc. The project sells nothing.
+  files from the disc, no graphics, sound, music or movies. No program here holds
+  the game's code: it is made on your computer from your disc image (TeamBuddies*.code), which the game also
+  reads at every start. You need your own copy of the disc. Don't share the .code files. The project sells nothing.
 
   This port is free software under the GNU General Public License, version 3 or later (LICENSE).
   Source code: {SOURCE}
   SDL3: zlib licence (licenses\SDL3.txt). xBR-lv2 by Hyllian: MIT licence (licenses\xBR-lv2.txt).
+  Clang and LLD (LLVM): Apache License 2.0 with LLVM exceptions (licenses\LLVM.txt).
   Team Buddies and its data, names and trademarks belong to their owners.

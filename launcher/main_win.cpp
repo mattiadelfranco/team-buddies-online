@@ -161,7 +161,7 @@ void choose_disc() {
     wchar_t buf[MAX_PATH] = L"";
     OPENFILENAMEW ofn = {sizeof ofn};
     ofn.hwndOwner = s_hwnd;
-    ofn.lpstrFilter = L"Team Buddies disc image, the .cue file (*.cue)\0*.cue\0"; // the .cue lists the track files (.bin)
+    ofn.lpstrFilter = L"Team Buddies disc image (*.cue)\0*.cue;*.bin;*.zip;*.7z;*.rar;*.iso;*.img;*.chd\0"; // the .cue lists the track files (.bin)
     ofn.lpstrFile = buf;
     ofn.nMaxFile = MAX_PATH;
     ofn.lpstrTitle = L"Choose the .cue file of your Team Buddies disc (USA or Europe)";
@@ -291,6 +291,22 @@ void bg_stop(long long h) {
 }
 static bool s_text_input; // WM_CHAR goes to app_char
 void text_input(bool on) { s_text_input = on; }
+bool copy_text(const std::string& utf8) { // SDL's needs its video part, which this launcher doesn't start
+    std::wstring w;
+    for (wchar_t c : from_utf8(utf8)) { if (c == L'\n') w += L'\r'; w += c; }
+    HGLOBAL m = GlobalAlloc(GMEM_MOVEABLE, (w.size() + 1) * sizeof(wchar_t));
+    void* p = m ? GlobalLock(m) : nullptr;
+    if (!p) { if (m) GlobalFree(m); return false; }
+    memcpy(p, w.c_str(), (w.size() + 1) * sizeof(wchar_t));
+    GlobalUnlock(m);
+    bool ok = false;
+    if (OpenClipboard(s_hwnd)) {
+        ok = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, m); // the clipboard's from here
+        CloseClipboard();
+    }
+    if (!ok) GlobalFree(m);
+    return ok;
+}
 void show_window() {
     ShowWindow(s_hwnd, SW_SHOW);
     SetForegroundWindow(s_hwnd);

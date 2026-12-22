@@ -3,7 +3,7 @@
 # launcher installs a release only with this signature, so upload the .sig with the other assets.
 # It then checks the signature with the public key compiled into the launcher (launcher/release_key.inc): a key
 # that does not match it would make every update fail. Run it after the last package script
-# (package_release.ps1 runs it at its end; package_linux.sh deletes a signature it makes stale).
+# (run it after the last package script: they delete a signature they make stale).
 # Usage: tools\sign_release.ps1 [-Dist <folder>] [-KeyFile <path>] [-Test]   (-Test: any key, no release_key.inc check)
 param(
     [string]$Dist = (Join-Path (Split-Path $PSScriptRoot) "dist"),

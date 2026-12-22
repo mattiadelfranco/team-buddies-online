@@ -7,6 +7,9 @@
 #   tools/build_clangcl.sh misses     the same, and also turn the code logged in $OUT/misses.txt into native code
 #   tools/build_clangcl.sh runtime    rebuild only the runtime (reuses the recompiled game code)
 #   tools/build_clangcl.sh launcher   build only the launcher
+#   tools/build_clangcl.sh engine     build only the game's program without the recompiled code, which it loads from
+#                                     $GAME.code (tools/build_module.sh makes that from the disc, with the $GAME.lib
+#                                     written here); needs no disc
 # LLVM (an official LLVM release: bin/clang-cl, lld-link, llvm-rc), XWIN (xwin's output), OUT (default build-clangcl),
 # GEN (the recompiled code's folder, default generated), DISC, SEEDS, RECOMP_FLAGS, GAME and JOBS work as in build.bat
 # and build.sh. The recompiler itself runs on Linux, built with CXX (default c++).
@@ -21,7 +24,7 @@ SEEDS=${SEEDS:-$ROOT/extra_seeds.txt}
 GAME=${GAME:-TeamBuddies}
 DISC=${DISC:-"$ROOT/../Team Buddies.cue"}
 CXX=${CXX:-c++}
-JOBS=${JOBS:-$(nproc)}
+JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN)}
 OBJ=$OUT/obj GENOBJ=$OUT/gen
 [ "$GAME" = TeamBuddies ] || { OBJ=$OUT/obj-$GAME; GENOBJ=$OUT/gen-$GAME; }
 SDL=$ROOT/third_party/SDL3
@@ -48,12 +51,12 @@ compile() {
     DEST=$1
     shift
     export DEST
-    printf '%s\n' "$@" | xargs -d '\n' -P "$JOBS" -I{} sh -c \
+    printf '%s\0' "$@" | xargs -0 -n 1 -P "$JOBS" sh -c \
         'f="$1"; o="$DEST/$(basename "${f%.cpp}").obj"
          "$LLVM/bin/clang-cl" $CL_FLAGS $CL_QUIET \
              "/imsvc$XWIN/crt/include" "/imsvc$XWIN/sdk/include/ucrt" "/imsvc$XWIN/sdk/include/um" \
              "/imsvc$XWIN/sdk/include/shared" "/imsvc$XWIN/sdk/include/winrt" \
-             -I"$ROOT/runtime" -I"$GEN" -I"$SDL/include" -c "$f" "/Fo$o" || exit 255' _ {}
+             -I"$ROOT/runtime" -I"$GEN" -I"$SDL/include" -c "/Fo$o" -- "$f" || exit 255' _
 }
 
 # link <switches and inputs...>; /ignore:4099: xwin leaves out the CRT's .pdb files, so its code has no debug info
@@ -67,7 +70,7 @@ link() {
 rc() {
     sed 's#\\\\#/#g' "$2" > "${1%.res}.rc"
     (cd "$(dirname "$2")" && "$LLVM/bin/llvm-rc" /nologo /I "$XWIN/sdk/include/um" /I "$XWIN/sdk/include/shared" \
-        /fo "$1" "${1%.res}.rc")
+        /fo "$1" -- "${1%.res}.rc")
 }
 
 # the precompiled Direct3D shaders must be made from the HLSL the game embeds (as build.bat checks)
@@ -89,8 +92,14 @@ shaders() {
 }
 
 MODE=${1:-all}
-case $MODE in all|misses|runtime|launcher) ;; *) echo "usage: build_clangcl.sh [all|misses|runtime|launcher]"; exit 1;;
+case $MODE in all|misses|runtime|launcher|engine) ;; *) echo "usage: build_clangcl.sh [all|misses|runtime|launcher|engine]"; exit 1;;
 esac
+if [ "$MODE" = engine ]; then
+    OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
+    CL_FLAGS="$CL_FLAGS /DTB_ENGINE"
+    mkdir -p "$OBJ"
+    sh "$ROOT/tools/engine_region.sh" "$GAME" > "$GEN/rec_region.h"
+fi
 
 if [ "$MODE" = all ] || [ "$MODE" = misses ]; then
     echo "=== building recompiler (for this machine)"
@@ -117,17 +126,23 @@ if [ "$MODE" != launcher ]; then
     for f in "$ROOT/runtime/"*.cpp; do [ "$(basename "$f")" = recomp.cpp ] || set -- "$@" "$f"; done
     compile "$OBJ" "$@"
     rc "$OUT/game.res" "$ROOT/runtime/game.rc"
-    ls "$GENOBJ/"*.obj > /dev/null 2>&1 || { echo "no recompiled code in $GENOBJ: build everything first"; exit 1; }
+    [ "$MODE" = engine ] || ls "$GENOBJ/"*.obj > /dev/null 2>&1 || { echo "no recompiled code in $GENOBJ: build everything first"; exit 1; }
     echo "=== linking"
     # /PDBALTPATH: the exe names only its .pdb file, not the folder it was built in
     link "/OUT:$OUT/$GAME.exe" /STACK:33554432 /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /MANIFEST:EMBED \
-        "/MANIFESTINPUT:$ROOT/runtime/game.manifest" "$OBJ/"*.obj "$GENOBJ/"*.obj "$OUT/game.res" \
+        "/MANIFESTINPUT:$ROOT/runtime/game.manifest" "$OBJ/"*.obj ${GENOBJ:+"$GENOBJ/"*.obj} "$OUT/game.res" \
         "$SDL/lib/x64/SDL3.lib"
     cp "$SDL/lib/x64/SDL3.dll" "$OUT/"
+    if [ "$MODE" = engine ]; then # what makes $GAME.code on the player's PC (tools/package_maker.sh)
+        mkdir -p "$OUT/maker-obj"
+        compile "$OUT/maker-obj" "$ROOT/recomp/recomp.cpp" "$ROOT/recomp/make_game.cpp"
+        for f in recomp make_game; do link "/OUT:$OUT/$f.exe" /SUBSYSTEM:CONSOLE "$OUT/maker-obj/$f.obj"; done
+    fi
     echo "=== done: $OUT/$GAME.exe"
 fi
 
-# as in build.bat, every mode ends with the launcher
+[ "$MODE" != engine ] || exit 0
+# as in build.bat, every other mode ends with the launcher
 echo "=== building launcher"
 mkdir -p "$OUT/launcher"
 rm -f "$OUT/launcher/"*.obj

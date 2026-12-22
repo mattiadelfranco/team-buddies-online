@@ -4,8 +4,12 @@
 
 ### Added
 - Launcher: a link to the official Discord server (support, bug reports, news) in the menu.
+- Launcher: a guided first start: choose your disc and the launcher makes the game from it, with everything it needs included.
+- Packages hold no game code: `engine` builds, `tools/package_maker.sh`, `tools/package_win.sh` (docs/BUILDING.md).
 
 ### Changed
+- Launcher: a .bin can be chosen instead of its .cue, and a lost .cue is made again for a disc in one .bin.
+- Linux and macOS packages are .tar.xz; the Linux kit that built the game from source is gone.
 - Launcher: it opens on Online; Maps and Editor are one page, and Play and the battle vs computer are in Story Mode.
 - Launcher: the bottom bar is for the disc alone. A .tbmap or .cue can be dragged onto the window on Windows too.
 - The project is now Team Buddies Online: the launcher gets its updates from github.com/mattiadelfranco/team-buddies-online.

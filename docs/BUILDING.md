@@ -177,32 +177,27 @@ so the same input gives the same fingerprints whatever the graphics settings.
 
 ## Release package
 
-`tools\package_release.ps1 -Version 0.2.0` takes a fresh `build\` and writes
-`dist\TeamBuddies-0.2.0-win.zip` (launcher, game, `SDL3.dll`, `README.txt`, `CHANGELOG.md`, `LICENSE`,
-`licenses\`) and `dist\SHA256SUMS.txt`. It copies an explicit list of files, so settings, logs, saves,
-debug files and anything from the disc never end up in it. Upload both to a GitHub release.
+No package holds anything from the game. It has the program of each disc without the game's code (`engine` mode of the
+build scripts, no disc needed), and `maker/`: the recompiler and LLVM's clang and lld, with which the launcher makes
+`<game>.code` from the player's own disc at the first start (`recomp/make_game.cpp`, `launcher/first_start.cpp`), and again
+after an update that changes it (`maker/id.txt`). Players download and install nothing else.
 
-Every package holds the games of the USA and European discs (`TeamBuddies`, `TeamBuddiesEU`), and `TeamBuddiesEU2` when
-it was built, so a player only chooses their `.cue`: build the European games above into the same build folder before
-packaging. The scripts stop when one is missing or older than the runtime, so a release never carries a stale one. The
-updater takes only the files it knows: a package with the European games installs only over a launcher that knows them
-(this one and later), so the first release with them is installed by hand.
+For each system, build into one folder the three programs and the launcher, then package it:
 
-On Linux, `tools/package_linux.sh 0.2.0 <source url>` does the same from `build-linux/` (or `OUT`):
-`dist/TeamBuddies-0.2.0-linux-x86_64.tar.gz` (game, `libSDL3.so.0`, `README.txt`, docs, licences), and its
-line in `dist/SHA256SUMS.txt` next to the Windows zip's.
+| | Programs (`GAME=TeamBuddies`, `TeamBuddiesEU`, `TeamBuddiesEU2`) | Launcher | Package |
+|---|---|---|---|
+| Windows (made on Linux or macOS) | `tools/build_clangcl.sh engine` | `tools/build_clangcl.sh launcher` | `tools/package_win.sh 0.2.0 <source url>` |
+| Linux | `./build.sh engine` | `./build.sh launcher` | `tools/package_linux.sh 0.2.0 <source url>` |
+| macOS | `./build_mac.sh engine` | `./build_mac.sh launcher` | `tools/package_mac.sh 0.2.0 <source url>` |
 
-A Linux package with no game in it, to give to anyone with their own disc: `tools/package_linux_kit.sh <label>` packs
-the launcher, `libSDL3.so.0` and the source of the commit (`source/`) into `dist/TeamBuddies-<label>-linux-kit.tar.gz`.
-Build the launcher first with SDL 3.4 from `SDL3_DIR`, so the library is next to it. When the disc's game is missing,
-the launcher runs `source/tools/prepare_game.sh`: it installs what the build needs (Arch: `pkexec pacman`; elsewhere
-it shows the command), runs `build.sh game` (the game only, not the launcher) and puts the game next to the launcher,
-with its progress at the bottom of the launcher. A `.cue` can be dragged onto the launcher. Such a launcher does not update itself:
-a release would bring another build, and online play needs the same commit on every PC.
+`LLVM` is the folder of the clang to ship **for that system** (an official LLVM release; `LLD` if lld is elsewhere, `TOOL_LIBS`
+the libraries they need beside them, which go in `maker/lib/`). For macOS `tools/fetch_llvm_mac.sh` gets one
+that runs on older versions than the one it is packaged on. Use the same LLVM version for every system: online play
+needs the same float results.
 
-On macOS, `tools/package_mac.sh 0.2.0 <source url>` packs `build-macos/` the same way into
-`dist/TeamBuddies-0.2.0-macos-arm64.tar.gz` (game, both libraries, `README.txt`, docs, licences). It drops the
-old `SHA256SUMS.txt.sig`: sign `SHA256SUMS.txt` again on Windows before uploading.
+The scripts write `dist/TeamBuddies-<version>-<system>` and its line in `dist/SHA256SUMS.txt`. They copy an explicit list of
+files, so settings, logs, saves and anything from the disc never end up in it, and stop when a program is older than its
+source or was built with the game's code. They drop the old `SHA256SUMS.txt.sig`: sign after the last one.
 
 ### Signed updates
 
@@ -213,12 +208,11 @@ SHA-256 must be the signed one, the zip may hold only the release's files and it
 version of the tag; files are swapped by renaming, with every file put back if a step fails.
 
 Team Buddies Online's key was made with openssl (`tools/sign_editor.sh key`) and signs on Linux or macOS:
-`tools/sign_release.sh <private.pem>` after the last package script, on the `dist/` of every system together. On Windows
-`package_release.ps1` then warns that `SHA256SUMS.txt` is not signed yet. A key made on Windows uses these instead:
+`tools/sign_release.sh <private.pem>` after the last package script, on the `dist/` of every system together. A key made on
+Windows uses these instead:
 
 - `tools\release_key.ps1` makes the key once (`%USERPROFILE%\.team-buddies\release-signing.key`, or
   `TB_RELEASE_KEY`; readable by that Windows user only) and writes `launcher\release_key.inc`. Keep an offline
   backup of the key file: without it, launchers cannot install later releases by themselves.
 - `tools\sign_release.ps1` writes `dist\SHA256SUMS.txt.sig` and checks it against `release_key.inc`.
-  `package_release.ps1` runs it at its end; `package_linux.sh` deletes a signature it makes stale, so run
-  `sign_release.ps1` after the last package script. Upload the `.sig` with the other assets.
+  The package scripts delete a signature they make stale, so run it after the last one. Upload the `.sig` with the other assets.

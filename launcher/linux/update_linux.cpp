@@ -1,12 +1,12 @@
 // update_linux.cpp - the launcher's updates from GitHub releases on Linux, as update.cpp does them on Windows:
 // the signed SHA256SUMS.txt first (ECDSA P-256 over its SHA-256, the public key compiled in), then
-// TeamBuddies-<version>-linux-x86_64.tar.gz, hashed as it arrives and installed only when its hash is the signed
+// TeamBuddies-<version>-linux-x86_64.tar.xz, hashed as it arrives and installed only when its hash is the signed
 // one, it holds only the files a release has (tools/package_linux.sh) and its CHANGELOG.md is the version the
 // tag names. HTTPS comes from the system's libcurl and the signature check from its libcrypto (OpenSSL 3 or
 // 1.1), both opened when needed: a system without them still runs the launcher, it just can't update. Files
 // are swapped inside the game folder: the old file is kept as <name>.old (a hard link, or a copy on FAT) and the new one is renamed
 // over it, so no file is ever missing; a step that fails puts every file back. The .old files and the update folder go at the next start.
-// macOS: the same, with TeamBuddies-<version>-macos-arm64.tar.gz (tools/package_mac.sh), the system's libcurl
+// macOS: the same, with TeamBuddies-<version>-macos-arm64.tar.xz (tools/package_mac.sh), the system's libcurl
 // (/usr/lib/libcurl.4.dylib) and, instead of libcrypto, CommonCrypto for SHA-256 and Security.framework for the
 // signature (both always there).
 #include "../update.h"
@@ -43,7 +43,7 @@ using namespace upd;
 using plat::from_utf8;
 using plat::to_utf8;
 
-// the package of this system in a release, TeamBuddies-<version>-<kPackage>.tar.gz
+// the package of this system in a release, TeamBuddies-<version>-<kPackage>.tar.xz
 #ifdef __APPLE__
 const char* const kPackage = "macos-arm64";
 const wchar_t* const kNoPackage = L"the release has no macOS package";
@@ -388,11 +388,11 @@ bool remove_tree(const std::string& path) {
 
 // the programs a release may hold: the game of each disc and the launcher
 static bool program(const std::string& rel) {
-    return rel == "TeamBuddies" || rel == "TeamBuddiesEU" || rel == "TeamBuddiesEU2" || rel == "TeamBuddiesLauncher";
+    return rel == "TeamBuddies" || rel == "TeamBuddiesEU" || rel == "TeamBuddiesEU2" || rel == "TeamBuddiesLauncher" || maker_program(rel);
 }
-// a file a release may hold (tools/package_linux.sh, tools/package_mac.sh): the programs, the docs, licenses/<name>
+// a file a release may hold (tools/package_linux.sh, tools/package_mac.sh): the programs, the docs, licenses/<name>, maker/
 bool allowed(const std::string& rel) {
-    if (program(rel)) return true;
+    if (program(rel) || maker_file(rel)) return true;
 #ifdef __APPLE__
     static const char* top[] = {"libSDL3.0.dylib", "libMoltenVK.dylib", "CHANGELOG.md", "LICENSE", "PLAYING.md", "README.txt"};
 #else
@@ -443,7 +443,7 @@ std::string read_small(const std::string& path, size_t cap) {
 bool untar(const std::string& archive, const std::string& dest, std::wstring& err) {
     const char* tar = access("/usr/bin/tar", X_OK) == 0 ? "/usr/bin/tar" : access("/bin/tar", X_OK) == 0 ? "/bin/tar" : nullptr;
     if (!tar) { err = L"the system has no tar to unpack it"; return false; }
-    const char* argv[] = {tar, "-xzf", archive.c_str(), "-C", dest.c_str(), "--no-same-owner", "--no-same-permissions", nullptr};
+    const char* argv[] = {tar, "-xf", archive.c_str(), "-C", dest.c_str(), "--no-same-owner", "--no-same-permissions", nullptr};
     pid_t pid = 0;
     if (posix_spawn(&pid, tar, nullptr, nullptr, const_cast<char* const*>(argv), environ) != 0) { err = L"couldn't start tar"; return false; }
     int st = 0;
@@ -528,8 +528,8 @@ bool swap_in(const std::string& dir, const std::string& staging, std::vector<std
     };
     for (const std::string& rel : files) {
         const std::string target = dir + rel, staged = staging + rel, old = target + ".old";
-        const size_t sub = rel.find('/');
-        if (sub != std::string::npos) mkdir((dir + rel.substr(0, sub)).c_str(), 0755);
+        for (size_t sub = rel.find('/'); sub != std::string::npos; sub = rel.find('/', sub + 1))
+            mkdir((dir + rel.substr(0, sub)).c_str(), 0755);
         // the launcher (the last one, nothing after it can fail) is renamed straight over the old one: that is atomic,
         // so there is never a moment without a launcher to start
         const bool had = lexists(target) && rel != "TeamBuddiesLauncher";
@@ -596,7 +596,7 @@ bool update_install(const std::wstring& wdir, const std::wstring& wtag, UpdatePr
     if (!libs(err)) return false;
     const std::string dir = to_utf8(wdir), tag = ascii(wtag), ver = ascii(without_v(wtag)); // valid_tag: plain ASCII
     const std::string work = dir + "update/", unpacked = work + "files/";
-    const std::string top = "TeamBuddies-" + ver + "-" + kPackage, name = top + ".tar.gz", archive = work + name;
+    const std::string top = "TeamBuddies-" + ver + "-" + kPackage, name = top + ".tar.xz", archive = work + name;
     remove_tree(dir + "update");
     if (mkdir(work.c_str(), 0755) != 0) { err = L"can't write to the game folder"; return false; }
 
@@ -642,7 +642,7 @@ bool update_install(const std::wstring& wdir, const std::wstring& wtag, UpdatePr
     const std::string staging = unpacked + top + "/";
     for (const std::string& rel : files)
         if (!allowed(rel)) { err = L"the package holds an unexpected file: " + from_utf8(rel); return false; }
-    for (const char* need : {"TeamBuddies", "TeamBuddiesLauncher", "CHANGELOG.md"})
+    for (const char* need : {"TeamBuddies", "TeamBuddiesLauncher", "CHANGELOG.md", "maker/make_game", "maker/id.txt"})
         if (std::find(files.begin(), files.end(), need) == files.end()) {
             err = L"the package has no " + from_utf8(need);
             return false;
@@ -721,7 +721,9 @@ bool editor_download(const std::wstring& wtag, const std::wstring& wpath, Update
 bool update_cleanup(const std::wstring& wdir) {
     const std::string dir = to_utf8(wdir);
     bool clean = true;
-    for (const char* sub : {"", "licenses/"}) {
+    std::vector<std::string> subs = {"", "licenses/"};
+    subs.insert(subs.end(), kMakerDirs, kMakerDirs + 5);
+    for (const std::string& sub : subs) {
         DIR* d = opendir((dir + sub).c_str());
         if (!d) continue;
         std::vector<std::string> old;
