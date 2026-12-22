@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Fixed
+- The MENU button and the build boxes go away when the battle ends (YOU WIN, YOU LOSE, time up) and take no more clicks; they
+  are back in the next battle. Where the game asks for CROSS to go on, a click does it too.
 - The ring on the enemy you lock on to stays on that enemy, wherever it is in the picture, in widescreen and with any HUD
   size and style (USA disc and the English, Spanish and Italian European disc).
 - Widescreen: the words of an award at the end of a battle (CRATE HOG!) are no longer pulled apart.

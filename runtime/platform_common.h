@@ -74,6 +74,7 @@ const FpsOverlay* notice_overlay(int window_w, int window_h); // nullptr while t
 void online_pause_input();                                       // every frame, before netplay_sync: the local pad
 const FpsOverlay* online_pause_overlay(int window_w, int window_h); // the menu, or the menu button; nullptr: neither
 bool online_pause_open();                                        // the menu is open
+bool battle_over();                                              // the battle has ended, its last screen is up
 bool hud_mouse(int& x, int& y, bool& left);                      // plat_mouse, or the test harness's TB_MOUSE
 bool menu_button_under(int x, int y);                            // the MENU button is under window pixel x, y
 
