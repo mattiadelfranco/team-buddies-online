@@ -410,6 +410,15 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_CHAR:
         if (plat::s_text_input && w < 128) { app_char((wchar_t)w); InvalidateRect(h, nullptr, FALSE); }
         return 0;
+    case WM_DROPFILES: { // files dragged onto the window: the first, a custom level (.tbmap) or the disc
+        const HDROP drop = (HDROP)w;
+        std::wstring f(DragQueryFileW(drop, 0, nullptr, 0) + 1, L'\0');
+        f.resize(DragQueryFileW(drop, 0, &f[0], (UINT)f.size()));
+        DragFinish(drop);
+        if (!f.empty()) app_file_dropped(f);
+        InvalidateRect(h, nullptr, FALSE);
+        return 0;
+    }
     case WM_TIMER: app_timer((int)w); return 0;
     case WM_ACTIVATE:
         if (LOWORD(w) != WA_INACTIVE) app_activated();
@@ -466,6 +475,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     int x = mi.rcWork.left + (mi.rcWork.right - mi.rcWork.left - ww) / 2, y = mi.rcWork.top + (mi.rcWork.bottom - mi.rcWork.top - wh) / 2;
     s_hwnd = CreateWindowExW(0, kClass, L"Team Buddies", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, x, y, ww, wh, nullptr, nullptr, inst, nullptr);
     if (!s_hwnd) return 1;
+    DragAcceptFiles(s_hwnd, TRUE);
     BOOL dark = TRUE;
     DwmSetWindowAttribute(s_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
     int corners = 2; // DWMWCP_ROUND (Windows 11)

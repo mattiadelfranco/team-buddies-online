@@ -197,7 +197,7 @@ the launcher, `libSDL3.so.0` and the source of the commit (`source/`) into `dist
 Build the launcher first with SDL 3.4 from `SDL3_DIR`, so the library is next to it. When the disc's game is missing,
 the launcher runs `source/tools/prepare_game.sh`: it installs what the build needs (Arch: `pkexec pacman`; elsewhere
 it shows the command), runs `build.sh game` (the game only, not the launcher) and puts the game next to the launcher,
-with a progress bar on the Play page. A `.cue` can be dragged onto the launcher. Such a launcher does not update itself:
+with its progress at the bottom of the launcher. A `.cue` can be dragged onto the launcher. Such a launcher does not update itself:
 a release would bring another build, and online play needs the same commit on every PC.
 
 On macOS, `tools/package_mac.sh 0.2.0 <source url>` packs `build-macos/` the same way into

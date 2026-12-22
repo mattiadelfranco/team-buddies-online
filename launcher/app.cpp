@@ -82,9 +82,11 @@ static std::wstring s_dir;         // folder of the launcher (and the game)
 static std::string s_ini;          // teambuddies.ini (TB_INI overrides, like the game)
 static std::wstring s_saves;       // savedata/SLUS-00869 (TB_CARD_DIR overrides the savedata root, like the game)
 static std::wstring s_legacy;      // folder of old cardN.mcd images
-static int s_page = 0;             // 0 play, 1 settings, 2 patch notes, 3 online, 4 maps, 5 level editor
+static int s_page = 3;             // 0 story mode, 1 settings, 2 patch notes, 3 online (the first shown), 4 maps
 static int s_tab = 0;              // settings: graphics, display, game, controls
 static bool s_game;                // the game is running
+static bool s_dlg;                 // the update pop-up is open
+static bool s_hud;                 // the first start's HUD pop-up is open
 static std::wstring s_snack;       // M3 snackbar message
 static unsigned long long s_snack_until;
 static float s_notes_scroll;
@@ -92,7 +94,6 @@ static std::wstring s_version;     // this build: the newest released version in
 enum UpdateState { UPD_IDLE, UPD_CHECKING, UPD_LATEST, UPD_AVAILABLE, UPD_FAILED, UPD_INSTALLING, UPD_INSTALL_FAILED, UPD_RESTARTING };
 static int s_update = UPD_IDLE;
 static std::wstring s_update_tag;  // the newer release's version (UPD_AVAILABLE and after)
-static bool s_play_after_choose;   // Play was pressed with no disc: start once one is chosen
 
 // the discs the port knows: the boot executable's name in SYSTEM.CNF, the game's code (its save folder), the region
 // and what the game recompiled from that disc is called after plat::kGameExe's name ("TeamBuddiesEU").
@@ -304,7 +305,6 @@ static void refresh_all() {
     aicache_scan();
 }
 
-static void play();
 #ifdef __linux__
 static void prepare_if_missing(); // the game made from the disc (a package with no game)
 #endif
@@ -349,9 +349,8 @@ void app_disc_chosen(const std::wstring& picked) {
     check_disc();
     if (s_disc.state == 2) snack(L"That disc isn't a Team Buddies disc this port knows. " + s_disc.detail);
     plat::redraw();
-    if (s_play_after_choose && (s_disc.state == 1 || s_disc.state == 2)) { s_play_after_choose = false; play(); }
 #ifdef __linux__
-    else prepare_if_missing();
+    prepare_if_missing();
 #endif
 }
 
@@ -385,7 +384,7 @@ static std::wstring game_missing() {
 #ifdef __linux__
 // A package made by tools/package_linux_kit.sh holds no game, only the port's source (source/ next to the launcher):
 // the game is made here from the player's own disc by source/tools/prepare_game.sh, which installs what the build
-// needs (pkexec pacman on Arch) and builds it. Its log's PROGRESS lines feed the Play page's bar, a NEEDS line is the
+// needs (pkexec pacman on Arch) and builds it. Its log's PROGRESS lines show in the footer, a NEEDS line is the
 // command the player has to run when the packages could not be installed.
 enum { PREP_IDLE, PREP_RUNNING, PREP_FAILED };
 static int s_prep;
@@ -411,7 +410,6 @@ static void prepare_game() {
         return;
     }
     s_prep = PREP_RUNNING;
-    s_page = 0; // the Play page shows the bar
     plat::set_timer(TIMER_PREP, 500);
     plat::redraw();
 }
@@ -457,7 +455,7 @@ static void prep_tick() {
 static void start(const std::vector<std::string>& args, bool hide) {
     if (s_game) return;
     if (s_update == UPD_INSTALLING || s_update == UPD_RESTARTING) return; // the game's files may be mid-swap
-    if (s_disc.state == 3 || s_disc.state == 0) { s_play_after_choose = true; choose_disc(); return; }
+    if (s_disc.state == 3 || s_disc.state == 0) { choose_disc(); return; }
     const std::wstring name = game_name();
     const std::wstring exe = s_dir + name;
     if (!exists(exe)) {
@@ -488,6 +486,7 @@ static void start(const std::vector<std::string>& args, bool hide) {
 
 static bool s_solo_again;   // the solo room's battle ended (not left): its room opens again
 static void solo_go();
+static std::string s_solo_want; // a custom level the solo room opens with (the Maps page's Play), by id
 static void game_exited(int code) {
     s_game = false;
     std::string bye; // an online session from here: why it ended, as the game said
@@ -683,14 +682,14 @@ static void cleanup_tick() {
 
 // ---------------------------------------------------------------- drawing: shared pieces
 enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 1000)
-    ID_MIN = 1, ID_CLOSE, ID_SAVES, ID_NEWS, ID_SEAT, // ID_SEAT + 0..3: the Play page's four players
-    ID_NAV = 10, ID_TABS = 20, ID_RESET = 30, ID_CHOOSE, ID_PLAY, ID_PLAY_BIG, ID_DISC_ROW,
+    ID_MIN = 1, ID_CLOSE, ID_SAVES, ID_SEAT, // ID_SEAT + 0..3: the Story Mode page's four players
+    ID_NAV = 10, ID_TABS = 20, ID_RESET = 30, ID_CHOOSE, ID_PLAY, ID_DISC_ROW,
     ID_RENDERER = 40, ID_SCALE, ID_TRUECOLOR, ID_TEXFILTER, ID_VSYNC, ID_FRAMERATE, ID_AA, ID_HDTEXT, ID_RECOMMEND,
     ID_AICLEAR = 49,
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE,
     ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_MULTITAP, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG,
-    ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR, ID_PREP_BAR,
+    ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_BIND_DEV = 90, ID_BIND_MODERN, ID_BIND_CLASSIC, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
     ID_HUDSTYLE = 58,
     ID_ONLINE = 800, ID_ONL_QUICK, ID_ONL_PUBLIC, ID_ONL_PRIVATE, ID_ONL_JOIN, ID_ONL_CODE, ID_ONL_NAME,
@@ -700,7 +699,6 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, // the host's battle and rules
     ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_SOLO, ID_SOLO_CPUS, ID_PICK_CLOSE, ID_BT_TILE,
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY,
-    ID_ED_ROW = 3000, // + row: the Level editor page's custom maps' Edit
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
     ID_PICK_TILE = 1000, // + map: the map picker's tiles
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
@@ -778,31 +776,40 @@ static void nav() {
     // wordmark: the game's name, BUDDIES in the crate yellow
     text(L"TEAM", {28, 34, 200, 32}, F_WORDMARK, col::on_surface);
     text(L"BUDDIES", {28, 62, 200, 32}, F_WORDMARK, col::primary);
-    text(L"Native PC port", {29, 98, 200, 18}, F_BODY_SMALL, col::on_surface_variant);
-    // top to bottom; page: s_page's value for it (Online came last, so its number is 3)
-    struct Item { const wchar_t* label; wchar_t glyph; int page; } items[] = {
-        {L"Play", ic::play, 0}, {L"Online", ic::game, 3}, {L"Maps", ic::folder, 4}, {L"Editor", ic::edit, 5},
-        {L"Settings", ic::settings, 1},
-        {L"Patch notes", ic::notes, 2}};
-    const int n_items = (int)(sizeof items / sizeof items[0]);
-    float y = 148;
-    int at = 0;
-    for (int i = 0; i < n_items; i++) if (items[i].page == s_page) at = i;
-    float ind = anim(ID_NAV + 9, (float)at, 18); // the active indicator slides between items
-    fill({16, y + ind * 56, kNavW - 32, 52}, col::secondary_container, 26);
-    for (int i = 0; i < n_items; i++) {
-        Rc r = {16, y + i * 56, kNavW - 32, 52};
-        const int pg = items[i].page;
-        bool sel = s_page == pg;
-        state_layer(r, ID_NAV + pg, col::on_surface, 26);
-        u32 fg = sel ? col::on_secondary_container : col::on_surface_variant;
-        icon(items[i].glyph, {r.x + 16, r.y, 24, r.h}, fg, F_ICON_LARGE);
-        text(items[i].label, {r.x + 56, r.y, r.w - 64, r.h}, F_LABEL, sel ? col::on_secondary_container : col::on_surface);
-        if (clicked(ID_NAV + pg, r) && s_page != pg) {
-            s_page = pg;
+    text(L"Online", {29, 98, 200, 18}, F_BODY_SMALL, col::on_surface_variant);
+    // what the launcher is for first and larger, the rest under a line; page: s_page's value for it
+    struct Item { const wchar_t* label; wchar_t glyph; int page; bool main; } items[] = {
+        {L"Online", ic::game, 3, true}, {L"Maps", ic::folder, 4, true},
+        {L"Story Mode", ic::play, 0, false}, {L"Settings", ic::settings, 1, false}, {L"Patch notes", ic::notes, 2, false}};
+    const float main_h = 52, main_pitch = 56, other_h = 38, other_pitch = 40, main_y = 132;
+    float y = main_y;
+    Rc rects[5], at;
+    for (int i = 0; i < 5; i++) {
+        if (i && items[i - 1].main && !items[i].main) {
+            line(32, y + 6.5f, kNavW - 32, y + 6.5f, col::outline_variant);
+            y += 16;
+        }
+        rects[i] = {16, y, kNavW - 32, items[i].main ? main_h : other_h};
+        y += items[i].main ? main_pitch : other_pitch;
+        if (items[i].page == s_page) at = rects[i];
+    }
+    // the active indicator slides between items
+    const float ind_y = anim(ID_NAV + 9, at.y, 18), ind_h = anim(ID_NAV + 8, at.h, 18);
+    fill({at.x, ind_y, at.w, ind_h}, col::secondary_container, ind_h / 2);
+    for (int i = 0; i < 5; i++) {
+        const Item& it = items[i];
+        const Rc r = rects[i];
+        const bool sel = s_page == it.page;
+        state_layer(r, ID_NAV + it.page, col::on_surface, r.h / 2);
+        const u32 other = it.main ? col::on_surface : col::on_surface_variant;
+        icon(it.glyph, {r.x + 16, r.y, 24, r.h}, sel ? col::on_secondary_container : it.main ? col::primary : other,
+             it.main ? F_ICON_LARGE : F_ICON);
+        text(it.label, {r.x + 56, r.y, r.w - 64, r.h}, it.main ? F_TITLE : F_LABEL, sel ? col::on_secondary_container : other);
+        if (clicked(ID_NAV + it.page, r) && !sel) {
+            s_page = it.page;
             s_notes_scroll = 0;
             close_popup();
-            if (pg == 4 || pg == 5) maps_scan();
+            if (s_page == 4) maps_scan();
             request_frame();
         }
     }
@@ -815,6 +822,7 @@ static void title_bar() {
     if (icon_button(ID_CLOSE, {W - 48, 0, 48, 40}, ic::close, 0xFFC42B1C)) plat::close();
 }
 
+// the disc, on every page; what plays it is on the pages
 static void footer() {
     using namespace ui;
     Rc f = {0, H - kFooterH, W, kFooterH};
@@ -824,16 +832,23 @@ static void footer() {
     circle(36, f.y + f.h / 2, 5, dot);
     std::wstring t = s_disc.state == 0 ? L"No disc yet" : s_disc.title;
     std::wstring d = s_disc.state == 0 ? L"Pick your Team Buddies .cue and you're good to go" : s_disc.detail;
-    float bw = 148, cw = text_width(L"Choose disc", F_LABEL) + 18 + 8 + 48;
-    text(t, {52, f.y + 18, W - bw - cw - 120, 22}, F_TITLE, col::on_surface);
-    text(d, {52, f.y + 40, W - bw - cw - 120, 20}, F_BODY_SMALL, col::on_surface_variant);
-    if (button_outlined(ID_CHOOSE, {W - 28 - bw - 12 - cw, f.y + 18, cw, 44}, L"Choose disc", ic::disc)) choose_disc();
-    const bool updating = s_update == UPD_INSTALLING || s_update == UPD_RESTARTING; // the game's files may be mid-swap
-    bool can_play = (s_disc.state == 1 || s_disc.state == 2) && !updating;
 #ifdef __linux__
-    can_play = can_play && s_prep != PREP_RUNNING;
+    if (s_prep == PREP_RUNNING) {
+        t = L"Making the game from your disc (" + std::to_wstring(s_prep_pct) + L"%)";
+        d = s_prep_step + L". It takes a few minutes, once.";
+    } else if (s_prep == PREP_FAILED) {
+        t = s_prep_need.empty() ? L"Couldn't make the game" : L"A few packages are missing";
+        d = s_prep_need.empty() ? (s_prep_err.empty() ? L"The build stopped" : s_prep_err) + L". Press Play in Story Mode to try again."
+                                : L"Run this in a terminal, then press Play in Story Mode: " + s_prep_need;
+    }
 #endif
-    if (button_hero(ID_PLAY, {W - 28 - bw, f.y + 14, bw, 52}, L"Play", ic::play, can_play)) play();
+    const bool have = s_disc.state == 1; // chosen: changing it is no longer the thing to do
+    const std::wstring label = have ? L"Change disc" : L"Choose disc";
+    const float cw = text_width(label, F_LABEL) + 18 + 8 + 48;
+    const Rc b = {W - 28 - cw, f.y + 18, cw, 44};
+    text(t, {52, f.y + 18, b.x - 52 - 20, 22}, F_TITLE, col::on_surface);
+    text(d, {52, f.y + 40, b.x - 52 - 20, 20}, F_BODY_SMALL, col::on_surface_variant);
+    if (have ? button_outlined(ID_CHOOSE, b, label, ic::disc) : button_filled(ID_CHOOSE, b, label, ic::disc)) choose_disc();
 }
 
 static void snackbar() {
@@ -948,7 +963,7 @@ static std::vector<std::wstring> keys_of(std::initializer_list<int> as) {
     return v;
 }
 
-// the Play page's controls, as teambuddies.ini has them (Settings, Buttons): the keyboard's keys in two columns, and
+// the Story Mode page's controls, as teambuddies.ini has them (Settings, Buttons): the keyboard's keys in two columns, and
 // a drawing of the mouse with what its buttons and wheel do pointed at them
 static const struct { int a; const wchar_t* does; } kLegend[] = {
     {-1, L"Move"}, {BA_CROSS, L"Jump"}, {BA_SQUARE, L"Fire, pick up"}, {BA_R1, L"Lock on"},
@@ -1028,68 +1043,46 @@ static void controls_legend(float cx, float cw) {
     if (!side.empty()) text(side, {x0, my + bh + 6, w, side_h}, F_BODY_SMALL, col::on_surface_variant, A_CENTER, true);
 }
 
-static void page_play() {
+static void page_room();
+static void page_story() {
     using namespace ui;
-    float cx = content_x(), cw = content_w();
-    // the headline says where things stand, the line under it what to do next
-    std::wstring head = L"Ready when you are.";
-    std::wstring sub = L"Team Buddies (PlayStation, 2000) by Psygnosis, running natively on ";
-    sub += std::wstring(plat::kSystem) + L".";
-    if (s_game) {
-        head = L"Game on!";
-        sub = L"Team Buddies is up and running. Have fun!";
-    } else if (s_disc.state == 0) {
-        head = L"First, find your disc.";
-        sub = L"Pick your Team Buddies .cue with Choose disc, down in the corner.";
-    } else if (s_disc.state == 2) {
-        head = L"Is that the right disc?"; // not recognised; Play stays on, the check may miss
-        sub = L"It doesn't look like Team Buddies. Pick another disc, or hit Play to try it anyway.";
-    } else if (s_disc.state != 1) {
-        head = L"Can't find your disc.";
-        sub = L"The disc image isn't where it used to be. Choose it again down below.";
+    if (s_room && s_rv.solo) { // the battle against the computer being set up
+        plat::text_input(false);
+        page_header(L"Battle vs computer", L"A battle of your choice against computer teams.");
+        page_room();
+        return;
     }
+    const float cx = content_x(), cw = content_w();
+    std::wstring sub = L"The original game: the story, or friends on the same screen. Play opens its menu.";
+    if (s_game) sub = L"Team Buddies is up and running. Have fun!";
+    else if (s_disc.state == 0) sub = L"Choose your Team Buddies disc first, down in the corner.";
+    else if (s_disc.state == 2) sub = L"That doesn't look like Team Buddies. Pick another disc, or hit Play to try it anyway."; // the check may miss
+    else if (s_disc.state != 1) sub = L"The disc image isn't where it used to be. Choose it again, down in the corner.";
+    page_header(L"Story Mode", sub.c_str());
+    bool can_play = !s_game && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING; // the game's files may be mid-swap
 #ifdef __linux__
-    if (s_prep == PREP_RUNNING) {
-        head = L"Making the game from your disc.";
-        sub = s_prep_step + L" (" + std::to_wstring(s_prep_pct) + L"%). It takes a few minutes, once.";
-    } else if (s_prep == PREP_FAILED && !s_prep_need.empty()) {
-        head = L"A few packages are missing.";
-        sub = L"Run this in a terminal, then press Play: " + s_prep_need;
-    } else if (s_prep == PREP_FAILED) {
-        head = L"Couldn't make the game.";
-        sub = (s_prep_err.empty() ? L"The build stopped" : s_prep_err) + L". Press Play to try again.";
-    }
-#endif
-    text(head, {cx, 30, cw, 56}, F_DISPLAY, col::on_surface);
-    text(sub, {cx, 86, cw, 22}, F_BODY, col::on_surface_variant);
-#ifdef __linux__
-    if (s_prep == PREP_RUNNING) {
-        const Rc bar = {cx, 114, cw, 4};
-        fill(bar, col::alpha(col::primary, 0.24f), 2);
-        fill({bar.x, bar.y, std::max(4.0f, bar.w * anim(ID_PREP_BAR, s_prep_pct / 100.0f, 12)), bar.h}, col::primary, 2);
-    }
+    can_play = can_play && s_prep != PREP_RUNNING;
 #endif
 
     // who can play on this PC right now: the keyboard is player 1 and shares it with the first controller; every
     // controller after that is the next player, up to two, or four with the multitap
     const int pads = (int)s_pads.size(), seats = g_settings.multitap ? 4 : 2, ready = std::clamp(pads, 1, seats);
-    Rc pc = {cx, 128, 464, 152};
+    Rc pc = {cx, 122, 464, 162};
     fill(pc, col::surface_container, 16);
-    text(L"WHO'S PLAYING", {pc.x + 20, pc.y + 18, 200, 18}, F_LABEL_SMALL, col::tertiary);
     static const wchar_t* const kHowMany[] = {L"Just you so far", L"Two players in", L"Three players in",
                                               L"Full house"};
-    text(kHowMany[ready - 1], {pc.x + 20, pc.y + 38, 200, 26}, F_TITLE, col::on_surface);
+    text(kHowMany[ready - 1], {pc.x + 20, pc.y + 16, 200, 26}, F_TITLE, col::on_surface);
     std::wstring hint;
     if (g_settings.multitap)
         hint = ready == 4 ? L"Four controllers, four players. Go easy on each other."
-                          : L"Multitap is on, so up to four can play. Plug in controllers to fill the seats.";
+                          : L"Multitap is on: plug in controllers for up to four.";
     else if (pads == 0) hint = L"The keyboard's ready. Plug a controller in whenever you like.";
     else if (pads == 1) hint = s_pads[0] + L" shares player 1 with the keyboard. One more brings in player 2.";
-    else if (pads == 2) hint = L"Two controllers, two players. For three or four, turn on Multitap in Settings.";
+    else if (pads == 2) hint = L"For three or four, turn on Multitap in Settings.";
     else
-        hint = std::to_wstring(pads) +
-               L" controllers, but only two can play. Turn on Multitap in Settings to seat everyone.";
-    text_fit(hint, {pc.x + 20, pc.y + 68, 184, 72}, F_BODY_SMALL, col::on_surface_variant);
+        hint = std::to_wstring(pads) + L" controllers, two seats. Turn on Multitap in Settings for everyone.";
+    text_fit(hint, {pc.x + 20, pc.y + 44, 184, 54}, F_BODY_SMALL, col::on_surface_variant);
+    if (button_hero(ID_PLAY, {pc.x + 20, pc.y + 102, 148, 46}, L"Play", ic::play, can_play && (s_disc.state == 1 || s_disc.state == 2))) play();
     static const u32 kTeam[] = {col::primary, col::tertiary, 0xFFFFB4AB, col::success}; // yellow, blue, red, green
     const float bw = 42, pitch = 58, x0 = pc.r() - 28 - (3 * pitch + bw);
     for (int i = 0; i < 4; i++) {
@@ -1107,25 +1100,18 @@ static void page_play() {
         } else if (on) icon(ic::game, {sx + bw / 2 - 9, pc.y + 112, 18, 18}, col::on_surface_variant);
     }
 
-    // what's new: the first line of the newest notes; the card opens them all
-    Rc nc = {cx + 480, 128, cw - 480, 152};
-    fill(nc, col::surface_container, 16);
-    state_layer(nc, ID_NEWS, col::on_surface, 16);
-    std::wstring ver, news;
-    for (const NoteLine& n : s_notes) {
-        if (n.kind == 0) ver = n.text.substr(0, n.text.find(L' '));
-        if (n.kind == 2) { news = n.text; break; }
+    // one battle against the computer, set up here (the solo room; no server needed)
+    Rc bc = {cx + 480, pc.y, cw - 480, pc.h};
+    fill(bc, col::surface_container, 16);
+    text(L"Battle vs computer", {bc.x + 20, bc.y + 16, bc.w - 32, 26}, F_TITLE, col::on_surface);
+    text_fit(L"One battle: you pick the map and the teams.", {bc.x + 20, bc.y + 44, bc.w - 40, 54}, F_BODY_SMALL, col::on_surface_variant);
+    if (button_tonal(ID_SOLO, {bc.x + 20, bc.y + 105, bc.w - 40, 40}, L"Set up battle", 0, can_play && s_disc.state == 1)) {
+        s_solo_want.clear();
+        solo_go();
     }
-    const bool numbered = !ver.empty() && ver[0] >= L'0' && ver[0] <= L'9';
-    const std::wstring over = numbered ? L"NEW IN " + ver : L"LATEST CHANGES";
-    text(over, {nc.x + 20, nc.y + 18, nc.w - 40, 18}, F_LABEL_SMALL, col::tertiary);
-    text_fit(news.empty() ? L"Nothing to report yet." : news, {nc.x + 20, nc.y + 40, nc.w - 40, 72}, F_BODY_SMALL,
-             col::on_surface);
-    text(L"All patch notes", {nc.x + 20, nc.y + 118, nc.w - 40, 20}, F_LABEL, col::primary);
-    if (clicked(ID_NEWS, nc)) { s_page = 2; s_notes_scroll = 0; close_popup(); request_frame(); }
 
     // saves: the strip opens the savedata folder
-    Rc sc = {cx, 292, cw, 52};
+    Rc sc = {cx, 296, cw, 52};
     fill(sc, col::surface_container, 16);
     state_layer(sc, ID_SAVES, col::on_surface, 16);
     circle(sc.x + 30, sc.y + 26, 16, col::secondary_container);
@@ -1898,7 +1884,6 @@ static void online_go(std::vector<std::string> args) {
 // The solo room: the game in the background as for a room online, alone with computer teams (--solo,
 // runtime/launcher_link.cpp); the page is the waiting room's, the battle the host's choice; Start plays it, and the
 // room comes back when the battle ends
-static std::string s_solo_want;   // a custom level the room opens with (the Maps page's Play), by id
 static int s_solo_cpus = 0;       // 0: as many as the map holds, else 1-3
 static std::string s_solo_cpus_sent;
 static void solo_go() {
@@ -1910,7 +1895,7 @@ static void solo_go() {
     s_rv = RoomView();
     s_rv.solo = true; // no chat box before its first state line
     s_solo_cpus_sent.clear();
-    s_page = 3;
+    s_page = 0;
     start({"--solo", "--background", "--control", std::to_string(port)}, false);
     if (!s_game) { room_ended(); return; }
     plat::set_timer(TIMER_ROOM, 100);
@@ -2447,6 +2432,7 @@ static void page_room() {
 }
 
 void app_char(wchar_t c) {
+    if (s_dlg || s_hud) return; // a pop-up is over the page
     if (s_page == 3 && s_room && !s_rv.solo) { // the room's chat (the game runs in the background meanwhile)
         if (!s_chat_on) return;
         if (c == L'\b') { if (!s_chat.empty()) s_chat.pop_back(); }
@@ -2474,9 +2460,8 @@ void app_char(wchar_t c) {
 
 static void page_online() {
     using namespace ui;
-    if (s_room) { // the waiting room of the game started from here (online: the chat takes the keys)
-        plat::text_input(!s_rv.solo && s_chat_on);
-        if (s_rv.solo) page_header(L"Solo", L"A battle of your choice against computer teams.");
+    if (s_room && !s_rv.solo) { // the waiting room of the game started from here: the chat takes the keys
+        plat::text_input(s_chat_on);
         page_room();
         return;
     }
@@ -2484,30 +2469,24 @@ static void page_online() {
     const float cx = content_x(), cw = content_w();
     const bool server = !g_settings.match_server.empty();
     const bool ready = s_disc.state == 1 && !s_game;
-    page_header(L"Online", L"Up to six players over the internet. The game opens in the room's waiting room and "
-                           L"comes back here when you leave.");
+    page_header(L"Online", L"Up to six players over the internet, on the game's maps or on yours.");
 
     // ways in: Quick Match and a new room on the first line, a friend's code on the second
-    Rc mc = {cx, 132, cw, 148};
+    Rc mc = {cx, 122, cw, 158};
     fill(mc, col::surface_container, 16);
-    text(L"START OR JOIN", {mc.x + 20, mc.y + 16, 300, 18}, F_LABEL_SMALL, col::tertiary);
-    float bx = mc.x + 20;
-    const auto btn = [&](int id, const std::wstring& label, bool filled) {
+    text(L"PLAY ONLINE", {mc.x + 20, mc.y + 16, 300, 18}, F_LABEL_SMALL, col::tertiary);
+    if (button_hero(ID_ONL_QUICK, {mc.x + 20, mc.y + 42, 190, 50}, L"Quick Match", ic::play, ready && server)) online_go({"--quick"});
+    float bx = mc.x + 20 + 190 + 14;
+    const auto btn = [&](int id, const std::wstring& label) {
         const float w = text_width(label, F_LABEL) + 48;
-        const bool hit = filled ? button_filled(id, {bx, mc.y + 42, w, 40}, label, 0, ready && server)
-                                : button_tonal(id, {bx, mc.y + 42, w, 40}, label, 0, ready && server);
+        const bool hit = button_tonal(id, {bx, mc.y + 47, w, 40}, label, 0, ready && server);
         bx += w + 10;
         return hit;
     };
-    if (btn(ID_ONL_QUICK, L"Quick Match", true)) online_go({"--quick"});
-    if (btn(ID_ONL_PUBLIC, L"New public room", false)) online_go({"--listed"});
-    if (btn(ID_ONL_PRIVATE, L"New private room", false)) online_go({"--room"});
-    { // alone: the same room, with computer teams (no server needed)
-        const float w = text_width(L"Solo vs computer", F_LABEL) + 48;
-        if (button_outlined(ID_SOLO, {mc.r() - 20 - w, mc.y + 42, w, 40}, L"Solo vs computer", 0, ready)) { s_solo_want.clear(); solo_go(); }
-    }
+    if (btn(ID_ONL_PUBLIC, L"New public room")) online_go({"--listed"});
+    if (btn(ID_ONL_PRIVATE, L"New private room")) online_go({"--room"});
     // the code: five boxes, typed on the keyboard
-    const float ky = mc.y + 94, lw = text_width(L"Got a code? Type it:", F_BODY) + 16;
+    const float ky = mc.y + 104, lw = text_width(L"Got a code? Type it:", F_BODY) + 16;
     text(L"Got a code? Type it:", {mc.x + 20, ky, lw, 40}, F_BODY, col::on_surface_variant);
     const float kx = mc.x + 20 + lw;
     if (clicked(ID_ONL_CODE, {kx, ky, 5 * 36, 40})) s_name_on = false;
@@ -2692,11 +2671,6 @@ static void maps_scan() {
     }
 }
 
-static std::wstring kb(long long n) {
-    return n >= 1 << 20 ? std::to_wstring((n * 10 >> 20) / 10) + L"." + std::to_wstring((n * 10 >> 20) % 10) + L" MB"
-                        : std::to_wstring((n + 1023) >> 10) + L" KB";
-}
-
 // Add from file: the package checked, then copied into the maps folder (under its own id when it has one, so the
 // same level added again, or a newer version of it, replaces the one there)
 void app_map_chosen(const std::wstring& path) {
@@ -2716,6 +2690,16 @@ void app_map_chosen(const std::wstring& path) {
     maps_scan();
     snack(ok ? L"Added " + r.name + L": it's in BATTLE SELECT after the game's maps" : L"Couldn't write to the maps folder");
     ui::request_frame();
+}
+
+// a file dragged onto the window: a custom level, or the disc
+void app_file_dropped(const std::wstring& path) {
+    std::wstring low = path;
+    std::transform(low.begin(), low.end(), low.begin(), ::towlower);
+    if (low.size() <= 6 || low.compare(low.size() - 6, 6, L".tbmap") != 0) { app_disc_chosen(path); return; }
+    if (!s_room) s_page = 4;
+    maps_scan(); // the list app_map_chosen looks for the same id in
+    app_map_chosen(path);
 }
 
 // ---------------------------------------------------------------- the level editor
@@ -3168,146 +3152,154 @@ static void ed_latest_worker() {
 }
 
 static int s_ed_new = -1;     // the map picker's choice for New map (-1 none yet)
-static float s_ed_scroll = 0;
 
-static void page_editor() {
+// a way to get a map: a card that is a button
+static bool map_card(int id, Rc r, const wchar_t* title, const wchar_t* sub, wchar_t glyph, bool first, bool enabled) {
     using namespace ui;
-    page_header(L"Level editor", L"Make your own maps from the game's, in your browser. The game's maps stay as they are: what you make is a custom map (.tbmap), in Maps and BATTLE SELECT.");
-    const float x = content_x(), w = content_w();
-    const Rc card = {x, 140, w, 196};
-    fill(card, col::surface_container, 16);
-    const Rc in_card = card.inset(24, 20);
-    const std::wstring ver = s_ed == ED_INSTALLING ? L"" : ed_version();
-    if (!ver.empty() && s_ed_latest_state == 0 && s_ed != ED_INSTALLING) {
+    const bool lead = first && enabled;
+    const u32 ink = lead ? col::on_primary_container : col::on_surface, ink2 = lead ? ink : col::on_surface_variant;
+    const float a = enabled ? 1.0f : 0.38f;
+    fill(r, lead ? col::primary_container : col::surface_container, 16);
+    if (enabled) state_layer(r, id, ink, 16);
+    circle(r.x + 34, r.y + 32, 18, enabled ? col::primary : col::alpha(col::outline, 0.3f));
+    icon(glyph, {r.x + 16, r.y + 14, 36, 36}, enabled ? col::on_primary : col::alpha(col::on_surface, a));
+    text(title, {r.x + 62, r.y + 20, r.w - 70, 24}, F_TITLE, col::alpha(ink, a));
+    text(sub, {r.x + 16, r.y + 58, r.w - 28, 40}, F_BODY_SMALL, col::alpha(ink2, a), A_LEFT, true);
+    return enabled && clicked(id, r);
+}
+
+// what the level editor is doing, in a strip over the list: working (with a way out, should a step hang), open on a
+// map, what went wrong, a newer version; nothing to say: no strip (false)
+static bool editor_strip(Rc r) {
+    using namespace ui;
+    const u32 ink = col::on_tertiary_container, ink2 = col::alpha(ink, 0.8f);
+    const float tx = r.x + 48;
+    float right = r.r() - 12;
+    // the buttons, from the right
+    const auto btn = [&](int id, const wchar_t* label, bool filled) {
+        const float w = text_width(label, F_LABEL) + (filled ? 48 : 32);
+        right -= w;
+        const Rc b = {right, r.y + 10, w, 36};
+        right -= 8;
+        return filled ? button_tertiary(id, b, label) : button_text(id, b, label);
+    };
+    const auto strip = [&](wchar_t glyph, u32 back, u32 fore) {
+        fill(r, back, 12);
+        icon(glyph, {r.x + 16, r.y, 20, r.h}, fore);
+    };
+    if (s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING) {
+        strip(ic::edit, col::tertiary_container, ink);
+        std::wstring step;
+        { std::lock_guard<std::mutex> l(s_ed_mutex); step = s_ed == ED_STARTING ? L"Starting the editor" : s_ed_step; }
+        const long long done = s_ed_progress.done, total = s_ed_progress.total;
+        float share = -1;
+        if (s_ed == ED_INSTALLING && s_ed_progress.phase == UPH_DOWNLOAD && total > 0) {
+            share = (float)std::min(1.0, (double)done / (double)total);
+            wchar_t mb[64];
+            swprintf(mb, 64, L"%.1f of %.1f MB", done / 1048576.0, total / 1048576.0);
+            step += std::wstring(L"  \u00B7  ") + mb;
+        } else if (s_ed == ED_PREPARING && s_ed_share >= 0) {
+            share = s_ed_share;
+            step += L"  \u00B7  the first time takes a minute";
+        }
+        const bool cancel = s_ed != ED_INSTALLING && btn(ID_ED_STOP, L"Cancel", false); // its worker has the files
+        text(step, {tx, r.y + 9, right - tx, 22}, F_LABEL, ink);
+        const Rc bar = {tx, r.y + 38, right - tx, 4};
+        fill(bar, col::alpha(ink, 0.24f), 2);
+        if (share >= 0) fill({bar.x, bar.y, std::max(4.0f, bar.w * anim(ID_ED_BAR, share, 12)), bar.h}, col::tertiary, 2);
+        else {
+            const float t = (float)(plat::ticks_ms() % 1400) / 1400.0f;
+            fill({bar.x + (bar.w - bar.w / 4) * t, bar.y, bar.w / 4, bar.h}, col::tertiary, 2);
+            request_frame();
+        }
+        if (cancel) { ed_stop(); s_ed = ED_IDLE; request_frame(); }
+        return true;
+    }
+    if (s_ed == ED_RUNNING) {
+        strip(ic::edit, col::tertiary_container, ink);
+        const bool stop = btn(ID_ED_STOP, L"Close", false), open = btn(ID_ED_OPEN, L"Back to the editor", true);
+        text(s_ed_map_name + L" is open in the editor", {tx, r.y + 8, right - tx, 22}, F_LABEL, ink);
+        text(L"It works in your browser. What you save there shows up here.", {tx, r.y + 29, right - tx, 20}, F_BODY_SMALL, ink2);
+        if (open) { s_ed_open.clear(); ed_open_browser(); }
+        if (stop) { ed_stop(); request_frame(); }
+        return true;
+    }
+    if (s_ed == ED_FAILED) {
+        strip(ic::warning, col::surface_high, col::error);
+        const bool dismiss = btn(ID_ED_STOP, L"Close", false);
+        text_fit(L"It didn't work: " + s_ed_err, {tx, r.y + 10, right - tx, 40}, F_BODY_SMALL, col::error);
+        if (dismiss) { s_ed = ED_IDLE; request_frame(); }
+        return true;
+    }
+    // idle: a newer version (asked once a launcher run, when the editor is here)
+    const std::wstring ver = ed_version();
+    if (ver.empty() || !ed_disc_ok()) return false;
+    if (s_ed_latest_state == 0) {
         s_ed_latest_state = 1;
         if (!plat::run_thread(ed_latest_worker)) s_ed_latest_state = 2;
     }
     std::wstring latest;
     if (s_ed_latest_state == 2) { std::lock_guard<std::mutex> l(s_ed_mutex); latest = s_ed_latest; }
-    const bool newer = !ver.empty() && !latest.empty() && update_newer(latest, ver);
-    const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING;
+    if (latest.empty() || !update_newer(latest, ver)) return false;
+    strip(ic::download, col::surface_high, col::tertiary);
+    const bool update = !s_game && btn(ID_ED_UPDATE, L"Update", true);
+    text(L"Level editor " + latest + L" is out", {tx, r.y + 8, right - tx, 22}, F_LABEL, col::on_surface);
+    text(L"You have " + ver, {tx, r.y + 29, right - tx, 20}, F_BODY_SMALL, col::on_surface_variant);
+    if (update) ed_update();
+    return true;
+}
+
+// Every custom map in one place: made (the level editor, from one of the game's maps or from an empty one), added from
+// a file, played, changed, removed.
+static void page_maps() {
+    using namespace ui;
+    page_header(L"Maps", L"Make your own maps, add the ones friends send you, and play them alone or online.");
+    const float x = content_x(), w = content_w();
     if (s_ed_new >= 0) { const int m = s_ed_new; s_ed_new = -1; ed_new_map(m); } // picked in the map picker
-    // the card: making a new map (always offered); under it what the editor is doing
-    text(L"Create a new map", {in_card.x, in_card.y, in_card.w, 26}, F_TITLE, col::on_surface);
-    std::wstring sub;
-    if (!ed_disc_ok()) sub = L"The editor works with the European disc (SCES-02986) for now: choose it below.";
-    else if (s_game) sub = L"Close the game to make or change a map.";
-    else if (ver.empty()) sub = L"From one of the game's maps, or from an empty one. The first time the editor is downloaded (about 40 MB, nothing else to install).";
-    else sub = L"From one of the game's maps, or from an empty one; to change one of yours, use Edit next to it below.";
-    text(sub, {in_card.x, in_card.y + 32, in_card.w, 40}, F_BODY, col::on_surface_variant, A_LEFT, true);
-    const bool can = ed_disc_ok() && !s_game && !busy;
-    const float by = in_card.y + 78;
-    const std::wstring o = L"From a game map", e = L"Empty map";
-    const float ow = text_width(o, F_LABEL) + 18 + 8 + 48, ew = text_width(e, F_LABEL) + 18 + 8 + 48;
-    if (button_filled(ID_ED_NEW, {in_card.x, by, ow, 40}, o, ver.empty() ? ic::download : ic::edit, can)) {
+    const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING;
+    const bool can_edit = ed_disc_ok() && !s_game && !busy;
+    const bool can_play = s_disc.state == 1 && s_disc.code != L"SCES-01923" && !s_game; // that disc's game has no custom levels
+    const float cardw = (w - 24) / 3;
+    if (map_card(ID_ED_NEW, {x, 122, cardw, 104}, L"From a game map", L"Start from one of the game's maps and change it.", ic::edit, true, can_edit)) {
         std::vector<int> maps;
         for (const auto& n : kMapNames) if (n.map <= 45) maps.push_back(n.map);
         for (const auto& n : kStoryNames) maps.push_back(n.map);
-        s_ed_new = -1;
         picker_open(maps, &s_ed_new);
     }
-    if (button_tonal(ID_ED_EMPTY, {in_card.x + ow + 12, by, ew, 40}, e, ic::edit, can)) { ed_new_empty(); request_frame(); }
-    if (newer) {
-        const std::wstring u = L"Update to " + latest;
-        const float uw = text_width(u, F_LABEL) + 18 + 8 + 48;
-        if (button_outlined(ID_ED_UPDATE, {in_card.x + ow + ew + 24, by, uw, 40}, u, ic::download, can)) ed_update();
+    if (map_card(ID_ED_EMPTY, {x + cardw + 12, 122, cardw, 104}, L"Empty map", L"Start from flat ground with four bases.", ic::edit, false, can_edit)) ed_new_empty();
+    if (map_card(ID_MAPS_ADD, {x + 2 * (cardw + 12), 122, cardw, 104}, L"Add a .tbmap file", L"Pick one you were sent, or drop it on this window.", ic::download, false, true)) plat::choose_map();
+    float y = 238;
+    if (!ed_disc_ok()) { // why the cards are off
+        const std::wstring why = s_disc.state != 1 ? L"Choose your disc, down in the corner, to make and play maps."
+            : can_play || s_game ? L"Making and changing maps needs the European disc (SCES-02986). With this one you can add and play them."
+                                 : L"Custom maps don't work with this disc (SCES-01923). The other European one (SCES-02986) does everything.";
+        const Rc r = {x, y, w, 44};
+        fill(r, col::surface_high, 12);
+        icon(ic::info, {r.x + 16, r.y, 20, r.h}, col::tertiary);
+        text(why, {r.x + 48, r.y, r.w - 60, r.h}, F_BODY_SMALL, col::on_surface);
+        y += 56;
     }
-    // the editor: working (with a way out, should a step hang), open on a map, or what went wrong
-    const float sy = by + 56;
-    if (busy) {
-        std::wstring step;
-        { std::lock_guard<std::mutex> l(s_ed_mutex); step = s_ed == ED_STARTING ? L"Starting the editor" : s_ed_step; }
-        const long long done = s_ed_progress.done, total = s_ed_progress.total;
-        float share = -1;
-        wchar_t detail[96] = L"";
-        if (s_ed == ED_INSTALLING && s_ed_progress.phase == UPH_DOWNLOAD && total > 0) {
-            share = (float)std::min(1.0, (double)done / (double)total);
-            swprintf(detail, 96, L"  ·  %.1f of %.1f MB", done / 1048576.0, total / 1048576.0);
-        } else if (s_ed == ED_PREPARING && s_ed_share >= 0) {
-            share = s_ed_share;
-            wcscpy(detail, L"  ·  the first time takes a minute");
-        }
-        const std::wstring st = L"Cancel";   // not while it downloads (its worker has the files)
-        const float sw = s_ed == ED_INSTALLING ? 0 : text_width(st, F_LABEL) + 48;
-        text(step + detail, {in_card.x, sy, in_card.w - sw - 16, 22}, F_BODY, col::on_surface);
-        const Rc bar = {in_card.x, sy + 28, in_card.w - sw - 16, 4};
-        fill(bar, col::alpha(col::primary, 0.24f), 2);
-        if (share >= 0) fill({bar.x, bar.y, std::max(4.0f, bar.w * anim(ID_ED_BAR, share, 12)), bar.h}, col::primary, 2);
-        else {
-            const float t = (float)(plat::ticks_ms() % 1400) / 1400.0f;
-            fill({bar.x + (bar.w - bar.w / 4) * t, bar.y, bar.w / 4, bar.h}, col::primary, 2);
-            request_frame();
-        }
-        if (sw > 0 && button_text(ID_ED_STOP, {in_card.r() - sw, sy - 6, sw, 36}, st)) { ed_stop(); s_ed = ED_IDLE; request_frame(); }
-    } else if (s_ed == ED_RUNNING) {
-        const std::wstring op = L"Open in browser", st = L"Stop";
-        const float opw = text_width(op, F_LABEL) + 48, sw = text_width(st, F_LABEL) + 48;
-        text(L"Open: " + s_ed_map_name + L"  ·  127.0.0.1:" + std::to_wstring(s_ed_port), {in_card.x, sy, in_card.w - opw - sw - 32, 22}, F_BODY, col::on_surface);
-        if (button_text(ID_ED_OPEN, {in_card.r() - opw - sw - 8, sy - 6, opw, 36}, op)) { s_ed_open.clear(); ed_open_browser(); }
-        if (button_text(ID_ED_STOP, {in_card.r() - sw, sy - 6, sw, 36}, st)) { ed_stop(); request_frame(); }
-    } else if (s_ed == ED_FAILED) {
-        text(L"It didn't work: " + s_ed_err, {in_card.x, sy, in_card.w, 40}, F_BODY_SMALL, col::error, A_LEFT, true);
-    } else if (!ver.empty()) {
-        text(L"Level editor " + ver + (newer ? L"  ·  version " + latest + L" is out" : L""), {in_card.x, sy, in_card.w, 22}, F_BODY_SMALL, col::on_surface_variant);
-    }
-    // your maps: Edit opens one (the one open before closes)
-    const float ty = card.b() + 28;
-    text(L"Your custom maps", {x, ty, w, 24}, F_TITLE, col::on_surface);
-    const Rc view = {x, ty + 36, w, H - kFooterH - ty - 36 - 16};
-    std::vector<const MapRow*> rows;
-    for (const MapRow& m : s_maps) if (m.ok) rows.push_back(&m);
-    if (rows.empty()) {
-        text(L"None yet. A new map shows here, in Maps and in BATTLE SELECT as soon as it's made.",
-             {x, view.y, w, 48}, F_BODY, col::on_surface_variant, A_LEFT, true);
-        return;
-    }
-    const float row_h = 64, total = row_h * (float)rows.size();
-    if (hovered(view)) s_ed_scroll -= in.wheel * 60;
-    s_ed_scroll = std::clamp(s_ed_scroll, 0.0f, std::max(0.0f, total - view.h));
-    push_clip(view);
-    for (size_t i = 0; i < rows.size(); i++) {
-        const MapRow& m = *rows[i];
-        const Rc r = {x, view.y + row_h * (float)i - s_ed_scroll, w, row_h - 8};
-        if (r.b() < view.y || r.y > view.b()) continue;
-        fill(r, col::surface_container, 12);
-        const bool open = s_ed == ED_RUNNING && m.name == s_ed_map_name;
-        const std::wstring e = open ? L"Open" : L"Edit";
-        const float ew = text_width(e, F_LABEL) + 18 + 8 + 48;
-        text(m.name + (m.author.empty() ? L"" : L"  ·  " + m.author), {r.x + 20, r.y + 6, r.w - ew - 56, 24}, F_TITLE, col::on_surface);
-        text(L"Made from " + m.made_from, {r.x + 20, r.y + 30, r.w - ew - 56, 20}, F_BODY_SMALL, col::on_surface_variant);
-        if (button_tonal(ID_ED_ROW + (int)i, {r.r() - ew - 12, r.y + (r.h - 40) / 2, ew, 40}, e, open ? ic::play : ic::edit, !s_game && !busy)) {
-            if (open) { s_ed_open.clear(); ed_open_browser(); }
-            else ed_edit_map(m);
-            request_frame();
-            break;
-        }
-    }
-    pop_clip();
-}
-
-static void page_maps() {
-    using namespace ui;
-    page_header(L"Maps", L"Custom levels (.tbmap), after the game's maps in BATTLE SELECT. Play: one against the computer.");
-    const float x = content_x(), w = content_w();
-    float bx = x;
-    const std::wstring add = L"Add from file", folder = L"Open folder";
-    const float aw = text_width(add, F_LABEL) + 18 + 8 + 48, fw = text_width(folder, F_LABEL) + 18 + 8 + 48;
-    if (button_filled(ID_MAPS_ADD, {bx, 120, aw, 40}, add, ic::download)) plat::choose_map();
-    bx += aw + 12;
-    if (button_outlined(ID_MAPS_FOLDER, {bx, 120, fw, 40}, folder, ic::folder)) {
+    if (editor_strip({x, y, w, 56})) y += 68;
+    text(s_maps.empty() ? L"Your maps" : L"Your maps  \u00B7  " + std::to_wstring(s_maps.size()), {x, y, 300, 36}, F_TITLE, col::on_surface);
+    const std::wstring folder = L"Open folder";
+    const float fw = text_width(folder, F_LABEL) + 18 + 8 + 32;
+    if (button_text(ID_MAPS_FOLDER, {x + w - fw, y, fw, 36}, folder, ic::folder)) {
         plat::make_dirs(maps_dir());
         plat::open_folder(maps_dir());
     }
-    const Rc view = {x, 180, w, H - kFooterH - 180 - 16};
+    y += 42;
+    const Rc view = {x, y, w, H - kFooterH - y - 12};
     if (s_maps.empty()) {
-        text(L"No custom maps yet. Add a .tbmap file, or make one in the level editor (Export .tbmap).",
-             {x, view.y + 8, w, 48}, F_BODY, col::on_surface_variant, A_LEFT, true);
+        const Rc r = {x, y, w, 110};
+        stroke(r, col::outline_variant, 16, 1.5f);
+        text(L"No maps yet", {r.x, r.y + 26, r.w, 26}, F_TITLE, col::on_surface, A_CENTER);
+        text(L"Make one or add one above: it shows here, ready to play.", {r.x, r.y + 56, r.w, 22}, F_BODY, col::on_surface_variant, A_CENTER);
         return;
     }
     std::vector<std::string> keys;
     for (const MapRow& m : s_maps) if (m.ok) keys.push_back("custom_" + plat::to_utf8(m.id));
     pics_tick(keys);
-    const float row_h = 96;
+    const float row_h = 88;
     const float total = row_h * (float)s_maps.size();
     if (hovered(view)) s_maps_scroll -= in.wheel * 60;
     s_maps_scroll = std::clamp(s_maps_scroll, 0.0f, std::max(0.0f, total - view.h));
@@ -3317,11 +3309,9 @@ static void page_maps() {
         const Rc r = {x, view.y + row_h * (float)i - s_maps_scroll, w, row_h - 8};
         if (r.y + r.h < view.y || r.y > view.y + view.h) continue;
         fill(r, col::surface_container, 12);
-        const std::wstring title = m.name + (m.version.empty() ? L"" : L"  " + m.version) +
-                                   (m.author.empty() ? L"" : L"  \u00B7  " + m.author);
-        const std::wstring detail = m.ok ? L"In place of " + m.base + L"  \u00B7  " + m.modes + L"  \u00B7  level " + kb(m.level) +
-                                               (m.pictures ? L"  \u00B7  " + std::to_wstring(m.pictures) + L" texture pictures" : L"")
-                                         : L"Left out by the game: " + m.err;
+        const std::wstring title = m.name + (m.author.empty() ? L"" : L"  by " + m.author);
+        const std::wstring detail = m.ok ? m.modes + L"  \u00B7  from " + m.made_from : L"Can't be played: " + m.err;
+        const bool open = m.ok && s_ed == ED_RUNNING && m.name == s_ed_map_name;
         const bool confirm = s_maps_confirm == (int)i;
         const std::wstring rm = confirm ? L"Remove for good" : L"Remove";
         const float rw = text_width(rm, F_LABEL) + 48, pw = m.ok ? 104 : 0, ew = m.ok ? 96 : 0;
@@ -3331,16 +3321,16 @@ static void page_maps() {
         const float ph = r.h - 20;
         if (m.ok && map_pictures({r.x + 12, r.y + 10, ph * 4 / 3, ph}, "cover_custom_" + id, "custom_" + id, 8)) tx = r.x + 12 + ph * 4 / 3 + 18;
         const float tw = r.w - rw - pw - ew - 68 - (tx - r.x - 20);
-        text(title, {tx, r.y + 22, tw, 24}, F_TITLE, col::on_surface);
-        text(detail, {tx, r.y + 48, tw, 20}, F_BODY_SMALL, m.ok ? col::on_surface_variant : col::error);
+        text(title, {tx, r.y + 17, tw, 24}, F_TITLE, col::on_surface);
+        text(detail, {tx, r.y + 43, tw, 20}, F_BODY_SMALL, m.ok ? col::on_surface_variant : col::error);
         const Rc b = {r.x + r.w - rw - 16, r.y + (r.h - 40) / 2, rw, 40};
-        if (m.ok && button_text(ID_MAPS_ROW + 4 * (int)i + 3, {b.x - pw - ew - 16, b.y, ew, 40}, L"Edit", ic::edit, !s_game)) {
-            s_page = 5; // in the level editor (the Level editor page shows how far)
-            ed_edit_map(m);
+        if (m.ok && button_text(ID_MAPS_ROW + 4 * (int)i + 3, {b.x - pw - ew - 16, b.y, ew, 40}, open ? L"Open" : L"Edit", ic::edit, can_edit)) {
+            if (open) { s_ed_open.clear(); ed_open_browser(); }
+            else ed_edit_map(m);
             request_frame();
             break;
         }
-        if (m.ok && button_tonal(ID_MAPS_ROW + 4 * (int)i + 2, {b.x - pw - 8, b.y, pw, 40}, L"Play", ic::play, !s_game)) {
+        if (m.ok && button_tonal(ID_MAPS_ROW + 4 * (int)i + 2, {b.x - pw - 8, b.y, pw, 40}, L"Play", ic::play, can_play)) {
             s_solo_want = plat::to_utf8(m.id); // the solo room, on this level
             solo_go();
             break;
@@ -3374,7 +3364,6 @@ static void page_notes() {
 // Update now hands over to the side bar's card, which shows the download; Later asks again the next time the
 // launcher opens; Skip this version keeps its tag in the ini (update_skip): no pop-up until a newer one.
 enum { DLG_SKIP, DLG_LATER, DLG_UPDATE }; // the buttons, left to right
-static bool s_dlg;                  // open
 static bool s_dlg_keys;             // the keyboard or a controller was used: the focus ring shows
 static int s_dlg_focus = DLG_UPDATE;
 static float s_dlg_scroll, s_dlg_page = 160; // the notes' offset, and a page of them (their height less a line)
@@ -3544,7 +3533,6 @@ static void update_dialog() {
 // (hud_preview.inc, from tools/hud_preview.py): its pixel art and digits on a plain backdrop, no picture of the game.
 #include "hud_preview.inc"
 enum { HUD_KEEP, HUD_USE };
-static bool s_hud;                  // open
 static bool s_hud_keys;             // the keyboard was used: the focus ring shows
 static int s_hud_focus = HUD_USE;
 static Uint64 s_hud_since;          // as s_dlg_since: a click in its first half second is not taken
@@ -3669,13 +3657,13 @@ static void draw() {
     if (!ui::begin_frame()) return;
     pics_tick({});   // the maps' pictures, made once a launcher run
     ui::set_modal(s_dlg || s_picker || s_hud);
+    if (s_page != 3 && !s_room) online_tick(); // the ONLINE page was left: its list and its typing stop
     if (s_page != 1 || s_tab != 4) s_cap_action = -1; // the Buttons tab was left while a key slot waited
     nav();
-    if (s_page == 0) page_play();
+    if (s_page == 0) page_story();
     else if (s_page == 1) page_settings();
     else if (s_page == 3) page_online();
     else if (s_page == 4) page_maps();
-    else if (s_page == 5) page_editor();
     else page_notes();
     footer();
     hud_dialog();
@@ -3700,12 +3688,12 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     ui::W = kWinW;
     ui::H = kWinH;
     struct S { int page, tab; const wchar_t* name; } list[] = {
-        {0, 0, L"play"}, {1, 0, L"settings_graphics"}, {1, 1, L"settings_display"}, {1, 2, L"settings_game"}, {1, 3, L"settings_controls"}, {1, 4, L"settings_buttons"},
-        {2, 0, L"patch_notes"}, {3, 0, L"online"}, {4, 0, L"maps"}, {5, 0, L"editor"}};
+        {0, 0, L"story"}, {1, 0, L"settings_graphics"}, {1, 1, L"settings_display"}, {1, 2, L"settings_game"}, {1, 3, L"settings_controls"}, {1, 4, L"settings_buttons"},
+        {2, 0, L"patch_notes"}, {3, 0, L"online"}, {4, 0, L"maps"}};
     for (auto& s : list) {
         s_page = s.page;
         s_tab = s.tab;
-        if (s.page == 4 || s.page == 5) maps_scan();
+        if (s.page == 4) maps_scan();
         ui::snapshot(dir + L"launcher_" + s.name + L".png", draw, 2);
     }
     { // the ONLINE page's waiting room, as a game in the background would send it
@@ -3781,7 +3769,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
                           "WORLD8|FLAME|LIGHTNING|GRENADES1|GRENADES2|HEAVY1|HEAVY2|ROCKETS|HOMING|LASERS|BEAMS|MINES|"
                           "DEATH_RAY|SPECIAL|ALL|NONE|BRAWL|SHOTGUNS");
         room_battles_feed("TBPACKS 1 48=Flat_Quarry/test.big-flat-quarry|49=Red_Quarry/test.red-quarry|");
-        s_page = 3;
+        s_page = 0;
         s_room = true;
         s_rv = RoomView();
         s_rv.heard = true;
@@ -3805,28 +3793,85 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     s_notes_scroll = 400; // the patch notes further down (snapshots step a whole second, so the scroll is there)
     ui::snapshot(dir + L"launcher_patch_notes_scrolled.png", draw, 2);
     s_notes_scroll = 0;
-    { // the Play page's other faces: no disc, another game, the game running, one, three and four controllers
+    { // the Maps page: three maps and one left out, the editor at work, open, failed; the USA disc; no maps
+        const DiscInfo disc = s_disc;
+        const std::vector<MapRow> maps = s_maps;
+        const auto use = [](const KnownDisc& k) {
+            s_disc = DiscInfo();
+            s_disc.state = 1;
+            s_disc.known = &k;
+            s_disc.code = k.code;
+            s_disc.title = L"Team Buddies (" + std::wstring(k.region) + L")";
+            s_disc.detail = L"Team Buddies.cue \u00B7 " + s_disc.code;
+        };
+        s_page = 4;
+        use(k_discs[1]);
+        s_maps.clear();
+        ui::snapshot(dir + L"launcher_maps_none.png", draw, 2);
+        for (const wchar_t* n : {L"Red Quarry", L"Flat Quarry", L"Big Flat Quarry"}) {
+            MapRow m;
+            m.ok = true;
+            m.name = n;
+            m.author = L"Buddy";
+            m.modes = L"Death Match";
+            m.made_from = L"Quarrelsome Quarry";
+            s_maps.push_back(m);
+        }
+        MapRow bad;
+        bad.name = L"broken.tbmap";
+        bad.err = L"not a .tbmap package";
+        s_maps.push_back(bad);
+        ui::snapshot(dir + L"launcher_maps_list.png", draw, 2);
+        s_ed_map_name = L"Red Quarry";
+        s_ed = ED_RUNNING;
+        ui::snapshot(dir + L"launcher_maps_editor_open.png", draw, 2);
+        s_ed = ED_INSTALLING;
+        s_ed_step = L"Getting the level editor";
+        s_ed_progress.phase = UPH_DOWNLOAD;
+        s_ed_progress.done = 19084083;
+        s_ed_progress.total = 42047897;
+        ui::snapshot(dir + L"launcher_maps_editor_download.png", draw, 12);
+        s_ed = ED_PREPARING;
+        s_ed_share = 0.4f;
+        s_ed_step = L"Getting the levels ready";
+        ui::snapshot(dir + L"launcher_maps_editor_prepare.png", draw, 12);
+        s_ed = ED_FAILED;
+        s_ed_err = L"The editor couldn't get the levels ready: No space left on device";
+        ui::snapshot(dir + L"launcher_maps_editor_failed.png", draw, 2);
+        s_ed = ED_IDLE;
+        s_ed_share = -1;
+        use(k_discs[0]);
+        ui::snapshot(dir + L"launcher_maps_usa.png", draw, 2);
+        use(k_discs[1]);
+        s_page = 0;
+        ui::snapshot(dir + L"launcher_story_disc.png", draw, 2);
+        s_page = 3;
+        ui::snapshot(dir + L"launcher_online_disc.png", draw, 2);
+        s_maps = maps;
+        s_disc = disc;
+    }
+    { // the Story Mode page's other faces: no disc, another game, the game running, one, three and four controllers
         const DiscInfo disc = s_disc;
         const std::vector<std::wstring> pads = s_pads;
         const bool tap = g_settings.multitap;
         s_page = 0;
         s_disc = DiscInfo();
-        ui::snapshot(dir + L"launcher_play_nodisc.png", draw, 2);
+        ui::snapshot(dir + L"launcher_story_nodisc.png", draw, 2);
         s_disc.state = 2;
         s_disc.title = L"Not Team Buddies";
         s_disc.detail = L"Other Game.cue \u00B7 the port needs SLUS-00869 or SCES-02986 or SCES-01923";
-        ui::snapshot(dir + L"launcher_play_othergame.png", draw, 2);
+        ui::snapshot(dir + L"launcher_story_othergame.png", draw, 2);
         s_disc = disc;
         s_game = true;
-        ui::snapshot(dir + L"launcher_play_running.png", draw, 2);
+        ui::snapshot(dir + L"launcher_story_running.png", draw, 2);
         s_game = false;
         s_pads = {L"Xbox Wireless Controller"};
-        ui::snapshot(dir + L"launcher_play_pad1.png", draw, 2);
+        ui::snapshot(dir + L"launcher_story_pad1.png", draw, 2);
         s_pads = {L"Xbox Wireless Controller", L"DualSense Wireless Controller", L"8BitDo Pro 2"};
-        ui::snapshot(dir + L"launcher_play_pad3.png", draw, 2);
+        ui::snapshot(dir + L"launcher_story_pad3.png", draw, 2);
         g_settings.multitap = true;
         s_pads.push_back(L"Nintendo Switch Pro Controller");
-        ui::snapshot(dir + L"launcher_play_pad4.png", draw, 2);
+        ui::snapshot(dir + L"launcher_story_pad4.png", draw, 2);
         g_settings.multitap = tap;
         s_pads = pads;
     }
@@ -4002,11 +4047,11 @@ void app_init(const AppStart& st) {
 
 void app_start() {
     plat::set_timer(TIMER_POLL, 1500); // controllers and memory cards (and the files an update left)
-    // test harness: TB_EDITOR_TEST=new:<map> (the Level editor page's New map on one of the game's maps), empty (Empty map) or a .tbmap
+    // test harness: TB_EDITOR_TEST=new:<map> (the Maps page's From a game map on one of the game's maps), empty (Empty map) or a .tbmap
     // (Edit on it)
     if (const char* t = getenv("TB_EDITOR_TEST")) {
         s_ed_test = true;
-        s_page = 5;
+        s_page = 4;
         const std::string a = t;
         if (a.compare(0, 4, "new:") == 0) ed_new_map(atoi(a.c_str() + 4));
         else if (a == "empty") ed_new_empty();
@@ -4047,15 +4092,15 @@ void app_message(int msg, int arg) {
 
 void app_activated() {
     check_disc();
-    if (s_page == 4 || s_page == 5) maps_scan(); // back from the level editor: its saves are there
+    if (s_page == 4) maps_scan(); // back from the level editor: its saves are there
     aicache_scan();
     plat::redraw();
 }
 
 void app_key_enter() {
-    if (s_dlg) { app_key_nav(NK_CHOOSE); return; } // the update pop-up's focused button
-    if (s_page == 3 && s_room) { // the room: Enter says the chat line
-        if (s_chat_on && !s_rv.solo) chat_send();
+    if (s_dlg || s_hud) { app_key_nav(NK_CHOOSE); return; } // the pop-up's focused button
+    if (s_page == 3 && s_room && !s_rv.solo) { // the room: Enter says the chat line
+        if (s_chat_on) chat_send();
         plat::redraw();
         return;
     }
@@ -4063,7 +4108,7 @@ void app_key_enter() {
         if (!s_room && s_code.size() == 5 && s_disc.state == 1 && !g_settings.match_server.empty()) online_go({"--code", s_code});
         return;
     }
-    if (!ui::popup_open() && (s_disc.state == 1 || s_disc.state == 2)) play(); // play() refuses during an update
+    if (s_page == 0 && !ui::popup_open() && (s_disc.state == 1 || s_disc.state == 2)) play(); // play() refuses during an update
 }
 
 // not while files are being swapped (a second or so). Closing claims the gate, so an install that reaches the
