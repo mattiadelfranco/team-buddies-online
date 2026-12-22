@@ -188,6 +188,7 @@ Pictures change only what is drawn, never the game's memory.
 | `music` | The battle music: one of the game's 8 tracks, 0 to 7 (the channels of `TEAMBUDG.XA`; Battle Hill plays 0, Space City 7). |
 | `crates` | The 6 crates' toys: 6 pairs `[normal, mega]`, toy numbers 0 to 179 (`TOYS.BIN`'s order; the level editor's toy list names them). They replace every choice of BATTLE SELECT's TOYS row on this level. |
 | `zones` | The crate zones' own settings: a list of rows, one per crate zone in the order of the level's PLD block 3 (zones past the list run with the game's default: a crate every 61 ticks of each kind, at most 5). A row is 10 integers `[init0, init1, start0, start1, end0, end1, rate0, rate1, max0, max1]`, stream 0 the normal crates, 1 the mega ones, times in game ticks (25 a second on the European disc, 30 on the USA one): `init` crates dropped at the start (both values drop normal crates), `start` the first timed crate, `end` when the stream stops (below 0 never, 0 no timed crates), a crate every `rate` + 1 ticks, `max` the most of that stream lying in the zone (0: none). A `rate` of 0 with an `end` that is not 0 makes the package invalid (the game would divide by zero). Missing: the base map's settings. |
+| `powerups` | The timed power-ups: a list of at most 32, one per point of the level's PLD block 12, in its order (a point past the list drops nothing): `{"once": bool, "every": s, "start": s, "end": s, "items": [toys]}`. `items`: 1 to 15 toy numbers, 0 to 179, one of them at random each time (the game's own maps use 64 to 83). `start` the first drop, `end` when it stops (0 never), a drop every `every` + 16 seconds (European disc); `once` a single drop that stays until taken, with a `start` of at least 1. Seconds 0 to 36000. Missing: the base map's. |
 | `rules/<type>.bin` | A battle type's own mission script (`deathmatch.bin`, `bombball.bin`, `domination.bin`, `capture.bin`; the level editor's `tb_mission.py` reads and writes them), in place of the one `battles` (or the base map) gives that type. 56 bytes to 256 KB. |
 | `units/ST<NAME>.BIN` | Unit stats (`STCOMMANDO.BIN`, `STPIG.BIN` ...): each file replaces the one of the same name in the base map's unit stats; the others stay. A name the game does not have is left out (a line in the log). At most 64 KB each. |
 | `loading.png` | The battle's loading picture, any size: scaled to 640 x 512 and shown in place of the base map's. |
@@ -203,7 +204,8 @@ How the port does it (`runtime/cdrom.cpp`):
 - **zones**: the game reads every map's settings from `LEVELS.BIN` as a resource of its own (SYS `8003C378`,
   resource 454), not through the BUDDIES.DAT index. Where it sets up a battle's crate zones (USA ENG `8006DDC8`,
   European `800702F4`: a0 the map's record, a1 `LEVELS.BIN`) the port hands it a copy (`LEVELS_COPY` in the port's
-  RAM) whose record for the base map points at the package's rows, appended after the game's own (`zones_levels`).
+  RAM) whose record for the base map points at the package's rows, appended after the game's own (`zones_levels`). The same routine reads the
+  timed power-ups, so `powerups` go in that copy too.
 - **rules, units**: served in place of the battle's mission script and of the base map's unit stats BIND (the BIND
   whose first file is `STCOMMANDO.BIN` is map 0's, map n's is n entries after it).
 - **loading.png**: made a 15-bit TIM (640 x 512, as the game's own) and given when the game loads its loading screen
