@@ -242,7 +242,7 @@ REC_API void six_unit();
 REC_API bool six_not_over(CPU* c);
 // hud_source.cpp: the battle HUD's routines, hooked at entry (a0) and just before they return (recomp/region_*.inc),
 // and the text a number of it was formatted into
-enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER };
+enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER, HUD_SRC_MARK };
 REC_API void hud_src_enter(int src, u32 a0);
 REC_API void hud_src_leave(int src);
 REC_API void hud_src_text(u32 str);

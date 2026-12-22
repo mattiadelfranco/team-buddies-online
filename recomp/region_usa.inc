@@ -168,6 +168,8 @@ static Patch k_patches[] = {
     {"ENG", 0x80091BD4u, nullptr, "hud_src_leave(HUD_SRC_STATS);"},
     {"ENG", 0x80092650u, nullptr, "hud_src_leave(HUD_SRC_STATS_ICON);"},
     {"ENG", 0x80092000u, nullptr, "hud_src_leave(HUD_SRC_TIMER);"},
+    {"ENG", 0x8009D7D0u, nullptr, "hud_src_leave(HUD_SRC_MARK);"},
+    {"ENG", 0x8009E500u, nullptr, "hud_src_leave(HUD_SRC_MARK);"},
     {"ENG", 0x80091FD0u, nullptr, "hud_src_text(c->r[29] + 24u);"},
     {"ENG", 0x80091EA8u, nullptr, "hud_src_text(c->r[16] + 40u);"},
     // Placed units (PLD block 6): the pool of buddies, humans and mechs a level places (types 7, 8, 10, 13, 18, 35,
@@ -240,6 +242,9 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80091B3Cu, "hud_src_enter(HUD_SRC_STATS, c->r[4]);"},
     {"ENG", 0x8009200Cu, "hud_src_enter(HUD_SRC_STATS_ICON, c->r[4]);"},
     {"ENG", 0x80091F58u, "hud_src_enter(HUD_SRC_TIMER, c->r[4]);"},
+    // markers over units, drawn as the world's: the target ring, the health bar beside a unit
+    {"ENG", 0x8009D204u, "hud_src_enter(HUD_SRC_MARK, c->r[4]);"},
+    {"ENG", 0x8009E108u, "hud_src_enter(HUD_SRC_MARK, c->r[4]);"},
 };
 static Hook k_call_hooks[] = {
     {"ENG", 0x8006E274u, "if (g_six || six_hill()) six_spawn(c);"},
