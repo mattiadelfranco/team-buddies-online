@@ -322,9 +322,9 @@ struct RecModule {
     u32 abi;
     const char* region;
     const RecFunc* funcs;
-    int func_count;
+    const int* func_count;
     const RecImage* images;
-    int image_count;
+    const int* image_count;
 };
 
 // The game this build was recompiled from (g_rec_images[0] is the boot executable): its file on the disc

@@ -35,8 +35,8 @@ void module_load() {
     if (m->abi != MODULE_ABI || strcmp(m->region, k_region) != 0)
         fatal("The game made from your disc belongs to another version: open the launcher to make it again.\n(%s)", path.c_str());
     g_rec_funcs = m->funcs;
-    g_rec_func_count = m->func_count;
+    g_rec_func_count = *m->func_count;
     g_rec_images = m->images;
-    g_rec_image_count = m->image_count;
+    g_rec_image_count = *m->image_count;
 }
 #endif
