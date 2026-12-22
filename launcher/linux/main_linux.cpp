@@ -21,7 +21,9 @@
 #include <mutex>
 #include <spawn.h>
 #include <sys/file.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
@@ -44,7 +46,7 @@ static SDL_Window* s_window;
 static float s_scale = 1, s_density = 1; // DIPs to pixels; window coordinates to pixels
 static bool s_running = true, s_dirty = true, s_hidden;
 static unsigned long long s_last_frame;
-static Uint32 s_ev_app, s_ev_disc; // posted app messages; a file dialog's answer
+static Uint32 s_ev_app, s_ev_disc, s_ev_show; // posted app messages; a file dialog's answer; opened again
 static std::mutex s_chosen_mutex;
 static std::string s_chosen;       // the file picked (s_ev_disc), "" if the dialog failed (then s_dialog_error)
 static std::string s_dialog_error;
@@ -451,7 +453,8 @@ static void handle(const SDL_Event& e) {
         s_dirty = true;
         break;
     default:
-        if (e.type == s_ev_app) app_message(e.user.code, (int)(intptr_t)e.user.data1);
+        if (e.type == s_ev_show) SDL_RestoreWindow(s_window), SDL_RaiseWindow(s_window);
+        else if (e.type == s_ev_app) app_message(e.user.code, (int)(intptr_t)e.user.data1);
         else if (e.type == s_ev_disc) {
             std::string path, error;
             {
@@ -496,23 +499,64 @@ static void run_timers() {
     }
 }
 
-// one launcher at a time (the updater's test harness has its own, next to one the player may have open)
-static bool lock_instance() {
+// one launcher at a time, whose lock tools/appimage/AppRun looks at too (the updater's test harness has its own, next to one the player may have open)
+static std::string lock_path() {
     const char* rt = getenv("XDG_RUNTIME_DIR");
     std::string path = rt && *rt ? std::string(rt) : std::string("/tmp");
     path += getenv("TB_UPDATE_SERVER") ? "/TeamBuddiesLauncherTest" : "/TeamBuddiesLauncher";
     if (!(rt && *rt)) path += "-" + std::to_string(getuid());
-    const int fd = open((path + ".lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    return path;
+}
+
+static bool lock_instance() {
+    const int fd = open((lock_path() + ".lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0) return true; // can't tell: run
     if (flock(fd, LOCK_EX | LOCK_NB) != 0) { ::close(fd); return false; }
     s_lock = fd;
     return true;
 }
 
+// a launcher started while this one is open sends a byte here, and this one's window comes to the front
+static bool show_address(sockaddr_un& a) {
+    const std::string path = lock_path() + ".show";
+    if (path.size() >= sizeof a.sun_path) return false;
+    a.sun_family = AF_UNIX;
+    memcpy(a.sun_path, path.c_str(), path.size() + 1);
+    return true;
+}
+
+static bool show_other_instance() {
+    sockaddr_un a{};
+    const int fd = show_address(a) ? socket(AF_UNIX, SOCK_DGRAM, 0) : -1;
+    if (fd < 0) return false;
+    const bool ok = sendto(fd, "", 1, 0, (const sockaddr*)&a, sizeof a) == 1;
+    ::close(fd);
+    return ok;
+}
+
+static void listen_for_show() {
+    sockaddr_un a{};
+    const int fd = s_lock >= 0 && show_address(a) ? socket(AF_UNIX, SOCK_DGRAM, 0) : -1;
+    if (fd < 0) return;
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+    unlink(a.sun_path); // left by a launcher that crashed: this one holds the lock
+    if (bind(fd, (const sockaddr*)&a, sizeof a) != 0) { ::close(fd); return; }
+    chmod(a.sun_path, 0600);
+    std::thread([fd] {
+        char c;
+        while (recv(fd, &c, 1, 0) >= 0 || errno == EINTR) {
+            SDL_Event e{};
+            e.type = s_ev_show;
+            SDL_PushEvent(&e);
+        }
+    }).detach();
+}
+
 int main(int argc, char** argv) {
     signal(SIGPIPE, SIG_IGN);
     const char* shot_dir = getenv("TB_LAUNCHER_SHOTS");
     if (!shot_dir && !lock_instance()) {
+        if (show_other_instance()) return 0;
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Team Buddies", "The Team Buddies launcher is already open.", nullptr);
         return 0;
     }
@@ -548,8 +592,9 @@ int main(int argc, char** argv) {
         fprintf(stderr, "TeamBuddiesLauncher: no display (%s)\n", SDL_GetError());
         return 1;
     }
-    s_ev_app = SDL_RegisterEvents(2);
+    s_ev_app = SDL_RegisterEvents(3);
     s_ev_disc = s_ev_app + 1;
+    s_ev_show = s_ev_app + 2;
     app_init(st);
     s_window = SDL_CreateWindow("Team Buddies", (int)kWinW, (int)kWinH, SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!s_window || !ui::init(s_window)) {
@@ -561,6 +606,7 @@ int main(int argc, char** argv) {
     fit_window(true);
     SDL_SetWindowHitTest(s_window, hit_test, nullptr);
     SDL_ShowWindow(s_window);
+    listen_for_show();
     app_start();
     while (s_running) {
         unsigned long long now = SDL_GetTicks();

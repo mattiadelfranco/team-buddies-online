@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- One file to download and open on each system: a Windows program, a Mac app (no Terminal window) and a Linux AppImage. They
+  put the game in the player's data folder, where the updates change it. The archives stay, for the updates.
+
+### Changed
+- Launcher: opened a second time on Linux and macOS, the window already open comes to the front, as on Windows.
+
 ## 0.14.0 - 2026-12-22
 
 ### Added

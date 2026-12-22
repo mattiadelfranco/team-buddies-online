@@ -68,11 +68,14 @@ all. Online, players meet only others with the same disc.
 
 ## Getting started
 
-There are no ready-made downloads of Team Buddies Online yet: for now you build it from this source and your own disc.
+1. **Download** the file for your system from the [releases](https://github.com/mattiadelfranco/team-buddies-online/releases):
+   `Team-Buddies-Online-Windows.exe`, `Team-Buddies-Online-Mac.zip` or `Team-Buddies-Online-Linux.AppImage`.
+2. **Open it.** On Linux allow it to run as a program first (its Properties, or `chmod +x`).
+3. **Choose the `.cue`** of your disc: the launcher makes the game from it, once. Then play **Online** or in **Story Mode**.
 
-1. **Get the tools** for your system (below) and this source.
-2. **Build** with your disc image; the result is a folder with the launcher and the game.
-3. **Run the launcher**, choose the `.cue` of your disc, then play **Online** or press **Play** in **Story Mode**.
+The programs are not signed with a Windows or Apple certificate, so the system may ask you to confirm the first time.
+
+To build it yourself instead:
 
 | System | Build with | To play |
 |---|---|---|

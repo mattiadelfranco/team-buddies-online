@@ -1,0 +1,45 @@
+#!/bin/sh
+# AppRun - what the Linux AppImage starts (tools/package_app_linux.sh). The launcher, the games and the updates work in one
+# folder they can write to, so the files in files/ are put there and the launcher is started from it.
+# They are written when the folder has none, when an earlier copy was cut short, and when these are newer than the ones
+# there: the launcher updates that folder, so an old AppImage must never put its own files back.
+set -u
+HERE=$(dirname "$(readlink -f "$0")")
+FROM=$HERE/files
+TO="${XDG_DATA_HOME:-$HOME/.local/share}/Team Buddies Online"
+
+fail() {
+    echo "Team Buddies: $1" >&2
+    for t in "zenity --error --no-markup --text" "kdialog --error" "xmessage"; do
+        command -v "${t%% *}" >/dev/null 2>&1 && { $t "$1"; break; }
+    done
+    exit 1
+}
+version() { sed -n 's/^## \([0-9][0-9.]*\).*/\1/p' "$1/CHANGELOG.md" 2>/dev/null | head -n 1; }
+wanted() {
+    [ -x "$TO/TeamBuddiesLauncher" ] && [ ! -e "$TO/.copying" ] || return 0
+    [ "$(version "$FROM")" != "$(version "$TO")" ] &&
+        [ "$(printf '%s\n%s\n' "$(version "$FROM")" "$(version "$TO")" | sort -V | tail -n 1)" = "$(version "$FROM")" ]
+}
+# each file under another name first, then moved into place: a program that is running keeps its old file
+copy() {
+    : > "$TO/.copying" || return 1
+    (cd "$FROM" && find . -type d) | while IFS= read -r d; do mkdir -p "$TO/$d" || exit 1; done || return 1
+    (cd "$FROM" && find . -type f) | while IFS= read -r f; do
+        cp "$FROM/$f" "$TO/$f.new" && mv -f "$TO/$f.new" "$TO/$f" || exit 1
+    done || return 1
+    rm -f "$TO/.copying"
+}
+
+mkdir -p "$TO" || fail "The folder $TO can't be written."
+# the launcher's own lock (launcher/linux/main_linux.cpp): while one is open its files are left alone
+LOCK=${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/TeamBuddiesLauncher}
+LOCK=${LOCK:-/tmp/TeamBuddiesLauncher-$(id -u)}.lock
+if wanted; then
+    (
+        flock -n 9 || exit 0
+        copy
+    ) 9>>"$LOCK" || fail "The game's files can't be written to $TO. Check that the disk has 1 GB free."
+fi
+cd "$TO" || fail "The folder $TO can't be opened."
+exec ./TeamBuddiesLauncher "$@"

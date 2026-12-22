@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Team Buddies
+Comment=Team Buddies Online: play from your own disc
+Exec=AppRun
+Icon=TeamBuddies
+Categories=Game;ActionGame;
+Terminal=false

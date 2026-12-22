@@ -195,6 +195,18 @@ the libraries they need beside them, which go in `maker/lib/`). For macOS `tools
 that runs on older versions than the one it is packaged on. Use the same LLVM version for every system: online play
 needs the same float results.
 
+Then the file that players download, one to open on each system, from the archive just made:
+
+| | Package | Holds the archive's files and puts them in |
+|---|---|---|
+| Windows | `tools/package_app_win.sh 0.2.0` (`LLVM` and `XWIN` as for the build) | `%LOCALAPPDATA%\Team Buddies Online` |
+| Linux | `tools/package_app_linux.sh 0.2.0` (needs `mksquashfs` with zstd) | `~/.local/share/Team Buddies Online` |
+| macOS | `tools/package_app_mac.sh 0.2.0` (on a Mac) | `~/Library/Application Support/Team Buddies Online` |
+
+Their start programs (`launcher/boot/`, `tools/appimage/AppRun`) write the files only when that folder has none, when a copy was cut
+short, or when theirs are newer by `CHANGELOG.md`, then start the launcher there. The launcher updates that folder from the
+archives, so a release needs both.
+
 The scripts write `dist/TeamBuddies-<version>-<system>` and its line in `dist/SHA256SUMS.txt`. They copy an explicit list of
 files, so settings, logs, saves and anything from the disc never end up in it, and stop when a program is older than its
 source or was built with the game's code. They drop the old `SHA256SUMS.txt.sig`: sign after the last one.
