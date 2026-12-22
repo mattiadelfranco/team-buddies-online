@@ -126,6 +126,11 @@ order, by their names' endings:
 Exactly one file per ending; any other file in `level/` makes the package invalid. The file formats themselves are
 the game's, described in the level editor's `docs/FORMATS.md`.
 
+One thing in them is the port's: in the PND's list of placed vehicles and turrets (20 bytes each) a last `u16` of 1,
+0 in every level of the game, makes the vehicle **the one this battle's toys build** (`runtime/placed_tank.cpp`):
+the vehicle of the TOYS row's choice, or of the package's `crates`. When those build none, and on versions of the port
+before protocol 31, the record's own type is placed, so give it a vehicle's.
+
 ### BIND layout
 
 ```
