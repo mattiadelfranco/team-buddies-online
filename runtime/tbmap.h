@@ -65,6 +65,9 @@ struct Map {
     struct Powerup { u32 once, every, start, end; std::vector<u32> items; };
     std::vector<Powerup> powerups;
     bool has_powerups = false;
+    // format 2: what is in the hidden crates, one per record of PLD block 8 in its order: a toy (0-179), or -1 what the
+    // record says; empty: every one what its record says
+    std::vector<int> hidden;
     bool fixed_starts = false; // format 2: "starts": "fixed": team n starts at the level's base n (PLD block 0) in every
                                // battle; false: the bases are drawn as on the game's maps
     std::vector<std::pair<u32, std::vector<u8>>> rules;          // format 2: rules/<type>.bin, a mission script per Mode

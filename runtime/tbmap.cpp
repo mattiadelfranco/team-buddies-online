@@ -649,6 +649,15 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
         if (!ok) { err = "manifest.json: \"powerups\" must be a list of at most 32 {once, every, start, end, items}"; return false; }
         out.has_powerups = true;
     }
+    // format 2: the hidden crates' toys (docs/TBMAP_FORMAT.md)
+    if (const Json* hs = m.get("hidden")) {
+        bool ok = hs->kind == Json::ARR && hs->arr.size() <= 255;
+        for (size_t i = 0; ok && i < hs->arr.size(); i++) {
+            ok = whole_in(hs->arr[i], -1, 179);
+            if (ok) out.hidden.push_back((int)hs->arr[i].num);
+        }
+        if (!ok) { err = "manifest.json: \"hidden\" must be a list of at most 255 toys, -1 to 179"; return false; }
+    }
     // format 2: {"type": "capture", "players": 4, "rules": 6}, one per battle type
     if (const Json* battles = m.get("battles")) {
         if (battles->kind != Json::ARR || battles->arr.empty() || battles->arr.size() > 4) {

@@ -264,10 +264,16 @@ REC_API u32 extra_index();   // 0: none, 1: Four Fords, 2: the 48th map
 REC_API bool pack_on();      // a custom level (maps/*.tbmap) is picked
 REC_API bool pack_fixed_starts();   // ... and it says "starts": "fixed": team n starts at base n (six.cpp: bases_online)
 REC_API u64 extra_level_hash();
-// a custom level's placed tank that follows the toys (placed_tank.cpp): the last field of its record in the PND's
-// list, and the bit the reader's patch sets in the vehicle's index until placed_tanks gives it the toys' one
-const u32 PLACED_TOYS = 1, PLACED_TOYS_MARK = 0x4000;
+// a custom level's placed vehicles (placed_tank.cpp), by the last field of their record in the PND's list: PLACED_TOYS
+// follows the toys (the reader sets PLACED_TOYS_MARK in the vehicle's index until placed_tanks gives it the toys' one),
+// PLACED_VEHICLE + n is vehicle n. placed_vehicle: a record is read, its type's vehicle written at `at`
+const u32 PLACED_TOYS = 1, PLACED_TOYS_MARK = 0x4000, PLACED_VEHICLE = 0x100, VEHICLES = 84;
+REC_API void placed_vehicle(u32 field, u32 at, u32 vehicle);
 REC_API void placed_tanks();
+// a custom level's own toys in its hidden crates (hidden_toys.cpp): the battle's list of toys gets them; the place in
+// that list of the crate whose record is at rec (place: the one the game took)
+REC_API void hidden_toys();
+REC_API u32 hidden_toy_place(u32 rec, u32 place);
 REC_API u64 cd_dat_hash();  // BUDDIES.DAT's index and level entries as on the disc (an edited image differs)
 REC_API u32 extra_file(u32 file);
 REC_API u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT reads for file (a custom level's own, in MAPS_TABLE)

@@ -1,4 +1,6 @@
-// placed_tank.cpp - a custom level's tank that follows the toys: a record of the PND's list of placed vehicles and
+// placed_tank.cpp - a custom level's placed vehicles, beyond the few the game's object types name.
+// PLACED_VEHICLE + n in a record's last field: vehicle n, whatever the record's type (placed_vehicle).
+// PLACED_TOYS there: a tank that follows the toys: a record of the PND's list of placed vehicles and
 // turrets with PLACED_TOYS in its last field (0 in every level of the game) places the vehicle this battle's crates
 // build, not the one its type names. Without the port, or on an older build of it, the type's own vehicle is there.
 // The list's reader (ENG 800A5AC8) puts each vehicle's index in the game's own list and the recompiler's patch there
@@ -33,6 +35,11 @@ int toys_vehicle() {
     return v;
 }
 } // namespace
+
+void placed_vehicle(u32 field, u32 at, u32 vehicle) {
+    if (field == PLACED_TOYS) mem_write16(at, (u16)(vehicle | PLACED_TOYS_MARK));
+    else if (field >= PLACED_VEHICLE && field < PLACED_VEHICLE + VEHICLES) mem_write16(at, (u16)(field - PLACED_VEHICLE));
+}
 
 void placed_tanks() {
     const u32 n = mem_read16(PLACED_COUNT), list = mem_read32(PLACED_LIST);
