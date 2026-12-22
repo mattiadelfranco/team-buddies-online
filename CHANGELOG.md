@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The ring on the enemy you lock on to stays on that enemy, wherever it is in the picture, in widescreen and with any HUD
+  size and style (USA disc and the English, Spanish and Italian European disc).
+- Widescreen: the words of an award at the end of a battle (CRATE HOG!) are no longer pulled apart.
+
 ## 0.15.0 - 2026-12-22
 
 ### Added

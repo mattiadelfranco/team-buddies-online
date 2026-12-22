@@ -233,7 +233,7 @@ static void set_texpage(u32 v) {
 // it (pictures drawn into VRAM for later use) stay as they are. Nothing emulated reads any of this; offline, a
 // read-back of the frame would see the 2D where it is drawn.
 struct W2Prim { u8 kind, n; bool fx, fy; int flags; Vertex v[4]; s32 w, h; u32 col; GpuDrawState ds; };
-struct W2Group { size_t first; int x0, y0, x1, y1; }; // its first primitive in s_w2, bounds (VRAM pixels, inclusive)
+struct W2Group { size_t first; int x0, y0, x1, y1, mark; }; // its first primitive in s_w2, bounds (VRAM pixels, inclusive), g_hud_mark
 enum { W2_POLY, W2_RECT, W2_LINE };
 static std::vector<W2Prim> s_w2;           // 2D primitives of a 3D frame not drawn yet, in order
 static std::vector<W2Group> s_w2g;         // their groups
@@ -304,9 +304,10 @@ static void w2_anchor(const W2Group& gr, float left, float w, float top, float h
 }
 
 // In a battle the HUD sits at the edges: every piece of it reaches into the outer fifth of the drawing area (radar,
-// pod, health and ammo, timer, the radar's marks). A group that does not is a marker the game draws over the battle
-// at a unit's place after the world (the target ring of R1, an arrow over a buddy): it is the world's, narrowed about
-// its own middle, and hud_scale and the HUD's margins do not move it off its unit.
+// pod, health and ammo, timer, the radar's marks). A group that does not is something the game draws over the battle
+// after the world: the READY / GO!! banner, dirt, sparks and glows. It is narrowed about its own middle, and hud_scale
+// and the HUD's margins do not move it. The markers at a unit's place (the target ring) are not guessed: hud_source.cpp
+// knows them (W2Group::mark). The disc without those hooks (SCES-01923) has only this.
 static bool w2_marker(const W2Group& gr, float left, float w, float top, float h) {
     if (!hud_battle()) return false;
     return gr.x0 >= left + w / 5 && gr.x1 + 1 <= left + w * 4 / 5 && gr.y0 >= top + h / 5 && gr.y1 + 1 <= top + h * 4 / 5;
@@ -318,7 +319,7 @@ static void w2_corners(float left, float w, float top, float h, float kx, float 
     if (!hud_modern_on() || !hud_battle() || !hud_modern_margin((int)w, (int)h, mx, my)) return;
     for (const W2Group& gr : s_w2g) {
         if ((gr.x1 - gr.x0 + 1) * 5 >= w * 3) continue; // wide: drawn as it is
-        if (w2_marker(gr, left, w, top, h)) continue;   // over a unit: not the HUD
+        if (gr.mark || w2_marker(gr, left, w, top, h)) continue; // over a unit: not the HUD
         float px, py;
         w2_anchor(gr, left, w, top, h, px, py);
         const int area = (gr.x1 - gr.x0 + 1) * (gr.y1 - gr.y0 + 1);
@@ -455,7 +456,7 @@ static void w2_flush(bool in_world) {
     for (size_t g = 0; g < s_w2g.size(); g++) {
         const W2Group& gr = s_w2g[g];
         const size_t end = g + 1 < s_w2g.size() ? s_w2g[g + 1].first : s_w2.size();
-        const bool world = in_world || w2_marker(gr, left, w, top, h); // the world's: drawn on in it, or over a unit
+        const bool world = in_world || gr.mark || w2_marker(gr, left, w, top, h); // the world's: drawn on in it, or over it
         const float mid = (gr.x0 + gr.x1 + 1) * 0.5f, midy = (gr.y0 + gr.y1 + 1) * 0.5f;
         const float pivot = world ? mid : mid - left < w / 3 ? left : mid - left > w * 2 / 3 ? left + w : left + w / 2;
         // hud_scale: the HUD smaller, towards the top or bottom edge it is near (or the middle)
@@ -475,6 +476,7 @@ static void w2_flush(bool in_world) {
             if (!wide) {
                 p.ds.w2k = world ? k : kx;
                 p.ds.w2c = world ? pivot : cx;
+                p.ds.w2m = gr.mark != 0;
                 if (!world) {
                     p.ds.w2ky = hs;
                     p.ds.w2cy = cy;
@@ -513,7 +515,7 @@ static void w2_submit(const W2Prim& p) {
     int marked = 0; // the 3D world's own primitive: two or more vertices from RTPS / RTPT
     if (live && p.kind != W2_RECT && !g_gpu_flat2d)
         for (int k = 0; k < p.n && marked < 2; k++) marked += w2_marked(p.v[k].x - s_offx, p.v[k].y - s_offy);
-    const bool world = marked >= 2;
+    const bool world = marked >= 2 && !g_hud_mark; // a marker's corners may land on marks: it keeps its own middle
     const bool same = !s_w2.empty() && ds.clip_x1 == s_w2[0].ds.clip_x1 && ds.clip_x2 == s_w2[0].ds.clip_x2 &&
                       ds.clip_y1 == s_w2[0].ds.clip_y1 && ds.clip_y2 == s_w2[0].ds.clip_y2;
     if (!live || world || (x1 - x0 + 1) * 5 >= aw * 3) {
@@ -525,14 +527,19 @@ static void w2_submit(const W2Prim& p) {
     if (!s_w2g.empty()) {
         W2Group& g = s_w2g.back();
         const int gap = std::max(4, aw / 40);
-        if (s_w2.size() - g.first < 256 && x0 <= g.x1 + gap && x1 >= g.x0 - gap && y0 <= g.y1 + gap && y1 >= g.y0 - gap) {
+        // letters of one line stay together over the space between two words (CRATE HOG! at the end of a battle)
+        const W2Prim& l = s_w2.back();
+        const bool line = p.kind == W2_RECT && l.kind == W2_RECT && (p.flags & PF_TEXTURED) && p.flags == l.flags && p.h == l.h &&
+                          p.v[0].y == l.v[0].y && ds.texpage == l.ds.texpage && ds.clut == l.ds.clut;
+        const int gapx = line ? std::max(gap, 2 * p.h) : gap;
+        if (g.mark == g_hud_mark && s_w2.size() - g.first < 256 && x0 <= g.x1 + gapx && x1 >= g.x0 - gapx && y0 <= g.y1 + gap && y1 >= g.y0 - gap) {
             g.x0 = std::min(g.x0, x0); g.y0 = std::min(g.y0, y0);
             g.x1 = std::max(g.x1, x1); g.y1 = std::max(g.y1, y1);
             s_w2.push_back(p);
             return;
         }
     }
-    s_w2g.push_back(W2Group{s_w2.size(), x0, y0, x1, y1});
+    s_w2g.push_back(W2Group{s_w2.size(), x0, y0, x1, y1, g_hud_mark});
     s_w2.push_back(p);
 }
 
