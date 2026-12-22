@@ -4,6 +4,7 @@
 
 ### Added
 - Custom levels: the maker can fix where each team starts, so player 1 and the allies get their own base (PROTO 31).
+- Custom levels: a tank placed on the map can be the one the battle's toys build, whatever toys are picked.
 
 ### Changed
 - Launcher: Offline Battle, a page of its own right under Online, takes the place of Battle vs computer: 1 to 4 players on

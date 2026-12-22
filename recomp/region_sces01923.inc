@@ -118,6 +118,8 @@ static Patch k_patches[] = {
     {"MNU", 0x800CE410u, "c->r[4] << 2", "extra_file(c->r[4]) << 2"},
     {"MNU", 0x800CB758u, "(u32)mem_read16((c->r[30] + 5798u))", "extra_file((u32)mem_read16((c->r[30] + 5798u)))"},
     {"MNU", 0x800CB804u, "mem_write16(", "if (g_extra) extra_pick(c); mem_write16("},
+    // the PND's placed vehicles: one that follows the toys (placed_tank.cpp) is marked in the game's list
+    {"ENG", 0x800A81D0u, nullptr, "if (mem_read16(c->r[18] - 2u) == PLACED_TOYS) mem_write16(c->r[5] + 6u, (u16)(c->r[2] | PLACED_TOYS_MARK));"},
     {"MNU", 0x800CC158u, nullptr, "if (g_extra) extra_label(c);"},
     {"EXE", 0x8001A234u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     {"SYS", 0x800432DCu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
@@ -185,6 +187,8 @@ static Hook k_call_hooks[] = {
     // more land (six.cpp, Chocks Wahay! only, g_six or a hidden run's TB_MORE_LAND=1): after the zone map, the cliffs at
     // the map's edge become ground; the heights' bounds and the light are worked out again
     {"ENG", 0x800A7D9Cu, "six_more_land(c);"},
+    // the battle's toys are known, the vehicles' models not loaded yet: the placed tanks that follow the toys
+    {"ENG", 0x800A4678u, "placed_tanks();"},
 };
 // Tables with room for four, moved to free RAM (layout: runtime/six.cpp): in every function that holds one of `at`,
 // "register + imm" (the table's address, its upper half in the register) becomes the new address.
