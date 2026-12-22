@@ -104,7 +104,7 @@ Settings, Buttons tab switches between the two and moves any PlayStation button,
 controllers (click a key slot, then press the new key or click the slot with the mouse button; Reset tab restores
 the defaults); so do `key_*` / `pad_*` in `teambuddies.ini`, fast-forward only there (`key_fast_forward`,
 `pad_fast_forward`). A `teambuddies.ini` from before keeps its keys until you pick *Modern*. Button prompts show
-the keys you chose. The launcher's Play page lists them too.
+the keys you chose. The launcher's Story Mode page lists them too.
 Controllers (Xbox, DualShock 4, DualSense, Switch Pro and other SDL-supported pads,
 hot-pluggable) are players 1–4; the first shares player 1 with the keyboard. Button prompts in menus switch
 between PlayStation, Xbox and keyboard glyphs to match the device you last used.

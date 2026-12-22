@@ -47,17 +47,19 @@ a package over either limit is not used (by the game, the launcher, or a player 
 - `name` is shown in BATTLE SELECT when the letters of the game's map labels have it (A D E F G H I L M N O P R S T U),
   else the base map's name shows.
 
-The launcher's **Maps** page lists them, adds one from a file (a package with the same `id` is replaced: an update)
-and removes them. The level editor (the **Editor** page) makes new ones from the game's maps and changes them.
+The launcher's **Maps** page lists them, adds one picked or dragged onto the window (a package with the same `id` is
+replaced: an update) and removes them. The level editor, on the same page, makes new ones from the game's
+maps and changes them.
 
 ## The level editor in the launcher
 
-The **Editor** page runs the level editor (github.com/mattiadelfranco/teambuddies-level-editor) in the browser,
+The **Maps** page runs the level editor (github.com/mattiadelfranco/teambuddies-level-editor) in the browser,
 nothing to install (`launcher/app.cpp`, `ed_*`):
 
-The page offers two things, and never changes the game's own maps: **New map from a game map** (the map picker, the
+It never changes the game's own maps: **From a game map** (the map picker, the
 game's 20 BATTLE SELECT maps, and the story's levels and the tutorial, which the editor makes Death Match maps
-without the story: `tb_tbmap.py --new`; their pictures are the editor's ground pictures) and **Edit** on one of your custom maps (listed there and on the Maps page).
+without the story: `tb_tbmap.py --new`; their pictures are the editor's ground pictures) and **Empty map** make a new one, **Edit** opens
+one of yours. A strip over the list says what the editor is doing.
 
 1. The first time the editor's latest release for this system is downloaded (`teambuddies-editor-<version>-<system>.zip`,
    checked against its `SHA256SUMS.txt`, which must carry a valid `SHA256SUMS.txt.sig` by the editor's key
@@ -74,7 +76,7 @@ without the story: `tb_tbmap.py --new`; their pictures are the editor's ground p
    `maps` folder), `TB_EDITOR_WORK` and `TB_EDIT_LEVEL` (the map's base entry): the page shows that map alone, **Save
    map** writes it into `maps/` under its id (replacing the package), **Map settings** sets its name, battles, music,
    crates and loading picture. Changes to any other level, or from a page of a map opened before, are refused. Opening
-   another map stops the server and starts again from step 3; it stops with the launcher, or with Stop. It answers
+   another map stops the server and starts again from step 3; it stops with the launcher, or with Close. It answers
    only this machine's page: the `Host` header must be `127.0.0.1` or `localhost` at its port, and each request carries
    a token the launcher makes at every start (`TB_EDITOR_TOKEN`), kept by the browser in an HttpOnly, SameSite=Strict
    cookie and never in an address. The address the launcher opens has a key instead (`?key=`), good once: the
@@ -84,10 +86,10 @@ without the story: `tb_tbmap.py --new`; their pictures are the editor's ground p
    and that its edit is its own folder inside the data folder; an older one is replaced before a map opens.
 
 The editor knows the European disc's numbering: the page asks for SCES-02986. `TB_EDITOR_TEST=new:<map>|<file.tbmap>`
-runs New map on a BATTLE SELECT map (0-45) or Edit on a package at start for tests (the address goes to
+runs From a game map on a BATTLE SELECT map (0-45) or Edit on a package at start for tests (the address goes to
 `TB_UPDATE_LOG` instead of the browser).
 
-**Solo vs computer** (the Online page) and a level's own **Play** (the Maps page) open the waiting room alone, with
+**Battle vs computer** (the Story Mode page) and a level's own **Play** (the Maps page) open the waiting room alone, with
 computer teams (`--solo`, `runtime/launcher_link.cpp`); its Start plays the battle picked there through `--battle-now map=<BATTLE SELECT map, or a custom level's id> type=<0-3|auto> cpus=<1-3|auto>
 limit=<0-4> toys=<0-24>` (`runtime/online_menu.cpp`: the menus are driven from HOME through TEAM SELECT and BATTLE
 SELECT, then the player plays; after the battle the menus are the game's again).

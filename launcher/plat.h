@@ -10,7 +10,7 @@
 namespace plat {
 extern const wchar_t kSep;              // L'\\' or L'/'
 extern const wchar_t* const kGameExe;   // the game, next to the launcher
-extern const wchar_t* const kSystem;    // "Windows" / "Linux", for the Play page
+extern const wchar_t* const kSystem;    // "Windows" / "Linux"
 
 // text: UTF-8, and paths as the game's ini stores them (Windows: the ANSI code page the game opens files with)
 std::wstring from_utf8(const std::string& s);
@@ -95,7 +95,8 @@ bool app_key_capture(int key, bool escape);
 bool app_mouse_capture(int m);
 bool app_can_close();
 void app_disc_chosen(const std::wstring& path);
-void app_map_chosen(const std::wstring& path); // the Maps page's Add from file
+void app_map_chosen(const std::wstring& path); // the Maps page's Add a .tbmap file
+void app_file_dropped(const std::wstring& path); // a file dragged onto the window: a .tbmap or the disc
 void app_char(wchar_t c);  // a typed character while plat::text_input is on; L'\b' = Backspace
 void app_shots(const std::wstring& dir); // test harness: every page to PNGs
 void app_shutdown();
