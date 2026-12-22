@@ -132,6 +132,9 @@ int main(int argc, char** argv) {
     raise_stack_limit();
 #endif
     g_base_dir = exe_dir();
+#ifdef TB_ENGINE
+    module_load();
+#endif
     // the launcher's map pictures may be made while a game runs: not in its log, and the settings are only read
     bool pictures = false;
     for (int i = 1; i < argc; i++)

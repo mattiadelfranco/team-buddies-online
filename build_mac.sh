@@ -4,6 +4,8 @@
 #   ./build_mac.sh misses     the same, and also turn the code logged in $OUT/misses.txt into native code (development
 #                             only: such a build may differ from the other platforms' and then cannot play online with them)
 #   ./build_mac.sh runtime    rebuild only the runtime (reuses the recompiled game code), and the launcher
+#   ./build_mac.sh engine     build only the game's program without the recompiled code, which it loads from $GAME.code
+#                             (tools/build_module.sh makes that from the disc); needs no disc
 #   ./build_mac.sh launcher   build only the launcher (needs the bundled libSDL3.0.dylib of an earlier build)
 # The disc image is looked up next to this folder ("../Team Buddies.cue") unless DISC is set. SDL3 comes from
 # SDL3_DIR (an install prefix, default /opt/homebrew when it has SDL3); it and libMoltenVK.dylib are bundled next to the game.
@@ -49,7 +51,20 @@ compile() {
          $CXX $CFLAGS $EXTRA -I"$SDL3_DIR/include" -I"$ROOT/runtime" -I"$GEN" -c "$f" -o "$o" || exit 255' _
 }
 
-if [ "$MODE" != runtime ] && [ "$MODE" != launcher ]; then
+ENGINE=""
+if [ "$MODE" = engine ]; then
+    # which disc's addresses the runtime uses comes from the recompiler otherwise (rec_region.h)
+    ENGINE=-DTB_ENGINE OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
+    mkdir -p "$OBJ"
+    case "$GAME" in
+    TeamBuddies) printf '#pragma once\n#define TB_REGION_PAL 0\n' ;;
+    TeamBuddiesEU) printf '#pragma once\n#define TB_REGION_PAL 1\n#define TB_REGION_TABLE "region_pal.inc"\n' ;;
+    TeamBuddiesEU2) printf '#pragma once\n#define TB_REGION_PAL 1\n#define TB_REGION_TABLE "region_sces01923.inc"\n' ;;
+    *) echo "unknown game: $GAME"; exit 1 ;;
+    esac > "$GEN/rec_region.h"
+fi
+
+if [ "$MODE" != runtime ] && [ "$MODE" != launcher ] && [ "$MODE" != engine ]; then
     echo "=== building recompiler"
     $CXX $CFLAGS -w "$ROOT/recomp/recomp.cpp" -o "$OUT/recomp"
     echo "=== recompiling game code from \"$DISC\""
@@ -87,12 +102,12 @@ for f in "$ROOT/runtime/"*.cpp "$ROOT/runtime/sdl/"*.cpp; do
     *) set -- "$@" "$f" ;;
     esac
 done
-compile "$OBJ" "" "$@"
+compile "$OBJ" "$ENGINE" "$@"
 
 echo "=== linking"
 # -export_dynamic: crash and hang reports name the recompiled functions; @executable_path: the libraries next to the game;
 # -stack_size: the recompiled code nests calls deeply (the Windows exe reserves 32 MB), the main thread gets 64 MB
-$CXX $MINOS -o "$OUT/$GAME" "$OBJ/"*.o "$GENOBJ/"*.o -L"$SDL3_DIR/lib" -lSDL3 \
+$CXX $MINOS -o "$OUT/$GAME" "$OBJ/"*.o ${GENOBJ:+"$GENOBJ/"*.o} -L"$SDL3_DIR/lib" -lSDL3 \
     -Wl,-export_dynamic -Wl,-stack_size,0x4000000 -Wl,-rpath,@executable_path -lpthread
 
 echo "=== bundling SDL3 and MoltenVK (Vulkan on macOS) next to the game"
@@ -109,6 +124,7 @@ install_name_tool -change "$(otool -L "$OUT/$GAME" | awk '/libSDL3/ {print $1; e
 for f in libSDL3.0.dylib libMoltenVK.dylib "$GAME"; do codesign --force --sign - "$OUT/$f"; done
 echo "=== done: $OUT/$GAME"
 fi
+[ "$MODE" != engine ] || exit 0
 
 echo "=== building launcher"
 # the shared launcher code (launcher/*.cpp but the Windows parts) with the SDL3 window and the software renderer of

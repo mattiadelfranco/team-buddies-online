@@ -4,6 +4,8 @@
 #   ./build.sh misses     the same, and also turn the code logged in $OUT/misses.txt into native code (development
 #                         only: such a build may differ from the other platforms' and then cannot play online with them)
 #   ./build.sh runtime    rebuild only the runtime (reuses the recompiled game code), and the launcher
+#   ./build.sh engine     build only the game's program without the recompiled code, which it loads from $GAME.code
+#                         (tools/build_module.sh makes that from the disc); needs no disc
 #   ./build.sh launcher   build only the launcher
 #   ./build.sh game       recompile and build the game only, not the launcher (tools/prepare_game.sh)
 # The disc image is looked up next to this folder ("../Team Buddies.cue") unless DISC is set. SDL3 comes from
@@ -52,6 +54,19 @@ compile() {
 }
 
 MODE=${1:-all}
+ENGINE=""
+if [ "$MODE" = engine ]; then
+    # which disc's addresses the runtime uses comes from the recompiler otherwise (rec_region.h)
+    ENGINE=-DTB_ENGINE OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
+    mkdir -p "$OBJ"
+    case "$GAME" in
+    TeamBuddies) printf '#pragma once\n#define TB_REGION_PAL 0\n' ;;
+    TeamBuddiesEU) printf '#pragma once\n#define TB_REGION_PAL 1\n#define TB_REGION_TABLE "region_pal.inc"\n' ;;
+    TeamBuddiesEU2) printf '#pragma once\n#define TB_REGION_PAL 1\n#define TB_REGION_TABLE "region_sces01923.inc"\n' ;;
+    *) echo "unknown game: $GAME"; exit 1 ;;
+    esac > "$GEN/rec_region.h"
+fi
+
 if [ "$MODE" = all ] || [ "$MODE" = misses ] || [ "$MODE" = game ]; then
     echo "=== building recompiler"
     $CXX $CFLAGS -w "$ROOT/recomp/recomp.cpp" -o "$OUT/recomp"
@@ -80,17 +95,17 @@ for f in "$ROOT/runtime/"*.cpp "$ROOT/runtime/sdl/"*.cpp; do
     *) set -- "$@" "$f" ;;
     esac
 done
-compile "$OBJ" "$SDL_CFLAGS" "$@"
+compile "$OBJ" "$SDL_CFLAGS $ENGINE" "$@"
 
 echo "=== linking"
 # -rdynamic: crash and hang reports name the recompiled functions; $ORIGIN: libSDL3.so.0 next to the game;
 # the C++ runtime linked in, so the binary runs on distributions with an older one
-$CXX -o "$OUT/$GAME" "$OBJ/"*.o "$GENOBJ/"*.o ${SDL3_DIR:+"-L$SDL3_DIR/lib"} ${SDL3_DIR:+-lSDL3} $SDL_LIBS \
+$CXX -o "$OUT/$GAME" "$OBJ/"*.o ${GENOBJ:+"$GENOBJ/"*.o} ${SDL3_DIR:+"-L$SDL3_DIR/lib"} ${SDL3_DIR:+-lSDL3} $SDL_LIBS \
     -rdynamic -Wl,-rpath,'$ORIGIN' -static-libstdc++ -static-libgcc -lpthread -ldl
 echo "=== done: $OUT/$GAME"
 fi
 
-[ "$MODE" != game ] || exit 0
+[ "$MODE" != game ] && [ "$MODE" != engine ] || exit 0
 echo "=== building launcher"
 # the shared launcher code (launcher/*.cpp but the Windows parts) with the SDL3 window and the software renderer
 # of launcher/linux; the fonts and CHANGELOG.md are built into the binary

@@ -290,13 +290,34 @@ struct RecImage {
     int nchk;
     RecCheck chk[8];
 };
+#ifdef TB_ENGINE
+// the game's program without the recompiled code (build_mac.sh engine, build.sh engine): that code is a library next
+// to it, made from the player's disc (tools/build_module.sh) and loaded at start (game_module.cpp)
+extern const RecFunc* g_rec_funcs;
+extern int g_rec_func_count;
+extern const RecImage* g_rec_images;
+extern int g_rec_image_count;
+void module_load();
+#else
 extern const RecFunc g_rec_funcs[];
 extern const int g_rec_func_count;
 extern const RecImage g_rec_images[];
+extern const int g_rec_image_count;
+#endif
+// what the library gives the program (runtime/module/module.cpp). abi: MODULE_ABI, raised when this header changes in a
+// way that code recompiled before cannot follow; region: TB_REGION_PAL's table ("" = the USA build), which both must share
+const u32 MODULE_ABI = 1;
+struct RecModule {
+    u32 abi;
+    const char* region;
+    const RecFunc* funcs;
+    int func_count;
+    const RecImage* images;
+    int image_count;
+};
 
 // The game this build was recompiled from (g_rec_images[0] is the boot executable): its file on the disc
 // ("SLUS_008.69"), its code ("SLUS-00869": the save folder) and its region ("USA", "Europe", or "").
 const char* game_exe();
 const char* game_code();
 const char* game_region();
-extern const int g_rec_image_count;
