@@ -80,11 +80,15 @@ bool menu_button_under(int x, int y);                            // the MENU but
 
 // --- battle_mouse.cpp: what the mouse does in a battle besides the pad buttons it is bound to ---
 void battle_mouse_input();                                       // every frame, before netplay_sync: the local pad
+void battle_mouse_apply();                                       // every frame, after netplay_sync: the players' aims
+bool platform_pad_used();                                        // a controller was used last, not the keyboard
+bool hud_window(int& w, int& h);                                 // the window's size at the last draw
 
 // --- build_hud.cpp: the build boxes at the top right of the battle's HUD (the L2 build instructions, by mouse) ---
 void build_hud_input();                                          // every frame, after online_pause_input: the local pad
 void build_hud_apply();                                          // every frame, after netplay_sync: the commands in it
 const FpsOverlay* build_hud_overlay(int window_w, int window_h); // nullptr: not shown
+u32 view_link_of_player(int p);                                  // its view's entry in the game's links (view, camera, player)
 u32 unit_of_player(int p);                                       // the unit player p steers (its address), 0 if none
 bool build_hud_under(int x, int y);                              // a build box (or the open row) is under x, y
 // what hud_modern_build_box draws: the item's row (-1 not known; 0 NONE, then the chain's items), free build on, the

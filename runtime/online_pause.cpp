@@ -16,7 +16,9 @@
 //   CAMERA     NORMAL or OVERHEAD         AUTOSWITCH  ON or OFF
 //   EFFECTS, MUSIC, SPEECH                the game's sound levels
 //   CONTROLS   TYPE A, B or C             VIBRATION   ON or OFF
+//   MOUSE AIM, AIM ASSIST, MOVE TOWARDS AIM   player 1's mouse (battle_mouse.cpp); online too
 //   EXIT GAME  asks first, then ends the battle as the game's own EXIT GAME did (the battle's state 3)
+// Its words are in the game's language where the disc has more than one (SCES-02986: English, Italian, Spanish).
 // The game's SCREEN POSITION is not there: it moved the PlayStation's picture on a TV and does nothing in a window.
 // Online the game's options are the match's, the same on every machine, so they stay as they are; the menu holds the
 // sound this machine plays (effects_volume, music_volume: spu.cpp) and LEAVE MATCH, and the battle goes on under it:
@@ -44,16 +46,18 @@ const u32 OPTIONS = ra(0x8004A9C4u);      // the game's options (six.cpp): see t
 const int LEVEL_MAX = 2048, CAMERA_OVERHEAD = 4, CONTROL_TYPES = 3;
 
 enum Mode { M_NONE = -1, M_ONLINE, M_SOLO, M_WAIT }; // M_WAIT: the game waits while the menu is open
-enum Row { R_CONTINUE, R_CAMERA, R_AUTOSWITCH, R_EFFECTS, R_MUSIC, R_SPEECH, R_CONTROLS, R_VIBRATION, R_EXIT, R_LEAVE,
+enum Row { R_CONTINUE, R_CAMERA, R_AUTOSWITCH, R_EFFECTS, R_MUSIC, R_SPEECH, R_CONTROLS, R_VIBRATION, R_AIM, R_ASSIST, R_AIM_MOVE,
+           R_EXIT, R_LEAVE,
            R_NO, R_YES, R_COUNT };
 
 // what the menu shows: the game thread writes it, the presenter draws it
 struct View {
-    bool open = false, ask = false, host = false, button_hot = false;
+    bool open = false, ask = false, host = false, button_hot = false, mouse = true; // mouse: with the mouse's rows
+    int lang = 0;
     int mode = M_NONE, row = 0;
     std::array<int, R_COUNT> value{}; // each row's setting as shown (sliders 0-100)
     bool operator==(const View& o) const {
-        return open == o.open && ask == o.ask && host == o.host && button_hot == o.button_hot && mode == o.mode &&
+        return open == o.open && ask == o.ask && host == o.host && button_hot == o.button_hot && mouse == o.mouse && lang == o.lang && mode == o.mode &&
                row == o.row && value == o.value;
     }
 };
@@ -70,45 +74,62 @@ int s_mouse_x = -1, s_mouse_y = -1;
 u16 s_prev;   // the pads' buttons last time
 u16 s_held;   // buttons down when the menu closed: kept from the game until let go
 
-std::vector<int> rows_of(int mode, bool ask) {
+std::vector<int> rows_of(int mode, bool ask, bool mouse) {
     if (ask) return {R_NO, R_YES};
-    if (mode == M_ONLINE) return {R_CONTINUE, R_EFFECTS, R_MUSIC, R_LEAVE};
-    return {R_CONTINUE, R_CAMERA, R_AUTOSWITCH, R_EFFECTS, R_MUSIC, R_SPEECH, R_CONTROLS, R_VIBRATION, R_EXIT};
+    std::vector<int> r = mode == M_ONLINE ? std::vector<int>{R_CONTINUE, R_EFFECTS, R_MUSIC}
+                         : std::vector<int>{R_CONTINUE, R_CAMERA, R_AUTOSWITCH, R_EFFECTS, R_MUSIC, R_SPEECH, R_CONTROLS, R_VIBRATION};
+    if (mouse) r.insert(r.end(), {R_AIM, R_ASSIST, R_AIM_MOVE});
+    r.push_back(mode == M_ONLINE ? R_LEAVE : R_EXIT);
+    return r;
 }
+bool mouse_rows() { return s_mode == M_ONLINE || s_player == 0; } // the mouse is player 1's
 bool slider(int r) { return r == R_EFFECTS || r == R_MUSIC || r == R_SPEECH; }
-bool choice(int r) { return r == R_CAMERA || r == R_AUTOSWITCH || r == R_CONTROLS || r == R_VIBRATION; }
-const char* row_text(int r, int mode) {
+bool choice(int r) { return r == R_CAMERA || r == R_AUTOSWITCH || r == R_CONTROLS || r == R_VIBRATION || r == R_AIM || r == R_ASSIST || r == R_AIM_MOVE; }
+// the language of the menu's words, by the disc's own order: 0 English, 1 Italian, 2 Spanish (the launcher's setting; in
+// English when the disc's own screen asks, and online, as the game is there)
+int language() { return strcmp(game_code(), "SCES-02986") ? 0 : std::max(0, rt_language()); }
+// (the font has no accents)
+const char* in(int lang, const char* en, const char* it, const char* es) { return lang == 1 ? it : lang == 2 ? es : en; }
+const char* row_text(int r, const View& v) {
+    const int l = v.lang;
     switch (r) {
-    case R_CONTINUE: return "CONTINUE";
-    case R_CAMERA: return "CAMERA";
-    case R_AUTOSWITCH: return "AUTOSWITCH";
-    case R_EFFECTS: return "EFFECTS";
-    case R_MUSIC: return "MUSIC";
-    case R_SPEECH: return "SPEECH";
-    case R_CONTROLS: return "CONTROLS";
-    case R_VIBRATION: return "VIBRATION";
-    case R_EXIT: return "EXIT GAME";
-    case R_LEAVE: return mode == M_ONLINE ? "LEAVE MATCH" : "LEAVE BATTLE";
+    case R_CONTINUE: return in(l, "CONTINUE", "CONTINUA", "CONTINUAR");
+    case R_CAMERA: return in(l, "CAMERA", "VISUALE", "CAMARA");
+    case R_AUTOSWITCH: return in(l, "AUTOSWITCH", "CAMBIO AUTOMATICO", "CAMBIO AUTOMATICO");
+    case R_EFFECTS: return in(l, "EFFECTS", "EFFETTI", "EFECTOS");
+    case R_MUSIC: return in(l, "MUSIC", "MUSICA", "MUSICA");
+    case R_SPEECH: return in(l, "SPEECH", "VOCI", "VOCES");
+    case R_CONTROLS: return in(l, "CONTROLS", "COMANDI", "CONTROLES");
+    case R_VIBRATION: return in(l, "VIBRATION", "VIBRAZIONE", "VIBRACION");
+    case R_AIM: return in(l, "MOUSE AIM", "MIRA COL MOUSE", "APUNTAR CON RATON");
+    case R_ASSIST: return in(l, "AIM ASSIST", "MIRA ASSISTITA", "AYUDA AL APUNTAR");
+    case R_AIM_MOVE: return in(l, "MOVE TOWARDS AIM", "MUOVI VERSO MIRA", "MOVER HACIA LA MIRA");
+    case R_EXIT: return in(l, "EXIT GAME", "ESCI DAL GIOCO", "SALIR DEL JUEGO");
+    case R_LEAVE: return "LEAVE MATCH"; // online only
     case R_NO: return "NO";
-    default: return "YES";
+    default: return in(l, "YES", "SI", "SI");
     }
 }
-const char* value_text(int r, int v) {
-    static const char* const types[] = {"TYPE A", "TYPE B", "TYPE C"};
+const char* value_text(int r, int v, int l) {
+    static const char* const types[3][3] = {{"TYPE A", "TYPE B", "TYPE C"}, {"TIPO A", "TIPO B", "TIPO C"}, {"TIPO A", "TIPO B", "TIPO C"}};
     switch (r) {
-    case R_CAMERA: return v ? "OVERHEAD" : "NORMAL";
-    case R_AUTOSWITCH: case R_VIBRATION: return v ? "ON" : "OFF";
-    case R_CONTROLS: return types[std::clamp(v, 0, CONTROL_TYPES - 1)];
+    case R_CAMERA: return v ? in(l, "OVERHEAD", "DALL'ALTO", "ELEVADA") : in(l, "NORMAL", "NORMALE", "NORMAL");
+    case R_AUTOSWITCH: case R_VIBRATION: case R_AIM: case R_ASSIST: case R_AIM_MOVE: return v ? in(l, "ON", "SI", "SI") : in(l, "OFF", "NO", "NO");
+    case R_CONTROLS: return types[l][std::clamp(v, 0, CONTROL_TYPES - 1)];
     default: return "";
     }
 }
 void titles(const View& v, const char*& title, const char*& sub) {
+    const int l = v.lang;
     if (!v.ask) {
         title = "MENU";
-        sub = v.mode == M_ONLINE ? "THE MATCH GOES ON" : v.mode == M_SOLO ? "THE BATTLE GOES ON" : "THE GAME WAITS";
+        sub = v.mode == M_ONLINE ? "THE MATCH GOES ON"
+              : v.mode == M_SOLO ? in(l, "THE BATTLE GOES ON", "LA BATTAGLIA CONTINUA", "LA BATALLA CONTINUA")
+                                 : in(l, "THE GAME WAITS", "IL GIOCO ASPETTA", "EL JUEGO ESPERA");
     } else if (v.mode != M_ONLINE) {
-        title = "EXIT GAME?";
-        sub = v.mode == M_SOLO ? "BACK TO THE LAUNCHER" : "THE BATTLE ENDS HERE";
+        title = in(l, "EXIT GAME?", "ESCI DAL GIOCO?", "SALIR DEL JUEGO?");
+        sub = v.mode == M_SOLO ? in(l, "BACK TO THE LAUNCHER", "SI TORNA AL LAUNCHER", "VUELVES AL LAUNCHER")
+                               : in(l, "THE BATTLE ENDS HERE", "LA BATTAGLIA FINISCE QUI", "LA BATALLA ACABA AQUI");
     } else {
         title = v.host ? "END THE MATCH?" : "LEAVE THE MATCH?";
         sub = v.host ? "YOU HOST: IT ENDS FOR EVERYONE" : "THE OTHERS PLAY ON";
@@ -118,6 +139,9 @@ void titles(const View& v, const char*& title, const char*& sub) {
 // ---------------------------------------------------------------- the settings
 // a row's setting now: the game's options offline (player s_player), this machine's sound online
 int get_value(int r, int mode) {
+    if (r == R_AIM) return g_settings.mouse_aim;
+    if (r == R_ASSIST) return g_settings.aim_assist;
+    if (r == R_AIM_MOVE) return g_settings.move_to_aim;
     if (mode == M_ONLINE) return r == R_EFFECTS ? g_settings.effects_volume : r == R_MUSIC ? g_settings.music_volume : 0;
     const u32 p = (u32)s_player;
     switch (r) {
@@ -133,6 +157,9 @@ int get_value(int r, int mode) {
     }
 }
 void set_value(int r, int v) {
+    if (r == R_AIM) g_settings.mouse_aim = v != 0;
+    if (r == R_ASSIST) g_settings.aim_assist = v != 0;
+    if (r == R_AIM_MOVE) g_settings.move_to_aim = v != 0;
     if (s_mode == M_ONLINE) {
         if (r == R_EFFECTS) g_settings.effects_volume = std::clamp(v, 0, 100);
         if (r == R_MUSIC) g_settings.music_volume = std::clamp(v, 0, 100);
@@ -178,11 +205,14 @@ struct Layout {
 
 Layout layout(const View& v, int ww, int wh) {
     Layout L;
-    L.rows = rows_of(v.mode, v.ask);
+    L.rows = rows_of(v.mode, v.ask, v.mouse);
     const char *title, *sub;
     titles(v, title, sub);
     int wide = std::max({text_w(title), text_w(sub), LABEL_W + 6 + TRACK_W + 6 + VALUE_W});
-    for (int r : L.rows) wide = std::max(wide, text_w(row_text(r, v.mode)) + 2 * PAD_X);
+    for (int r : L.rows) {
+        wide = std::max(wide, text_w(row_text(r, v)) + 2 * PAD_X);
+        if (choice(r)) wide = std::max(wide, text_w(row_text(r, v)) + 2 * ADV + 8 + std::max(text_w(value_text(r, 0, v.lang)), text_w(value_text(r, 1, v.lang))));
+    }
     L.w = wide + 2 * PAD_X;
     L.h = 2 * PAD_Y + 2 * GLYPH_H + 3 + GAP + (int)L.rows.size() * ROW_H;
     int unit = std::max(2, (wh + 120) / 240); // 3 screen pixels a font pixel at 720 lines, 4 at 1080
@@ -264,14 +294,14 @@ void draw_menu(const View& v, int ww, int wh) {
         const bool sel = v.row == (int)i;
         if (sel) box(bx, by, bar.w, bar.h, 2.0f * unit, premul(255, 210, 60, 230));
         const int c = sel ? 20 : 235;
-        const char* t = row_text(r, v.mode);
+        const char* t = row_text(r, v);
         if (!slider(r) && !choice(r)) {
             draw_text(t, (s_overlay.w - text_w(t) * unit) / 2, ty, unit, premul(c, c, c, 255));
             continue;
         }
         draw_text(t, bx + 4 * unit, ty, unit, premul(c, c, c, 255));
         if (choice(r)) { // its value at the right
-            const char* val = value_text(r, v.value[r]);
+            const char* val = value_text(r, v.value[r], v.lang);
             draw_text(val, bx + bar.w - 4 * unit - text_w(val) * unit, ty, unit, premul(c, c, c, 255));
             continue;
         }
@@ -303,6 +333,8 @@ void publish() {
     v.mode = s_mode;
     v.row = s_sel;
     v.button_hot = s_hot;
+    v.mouse = mouse_rows();
+    v.lang = language();
     if (s_mode != M_NONE)
         for (int r = 0; r < R_COUNT; r++) v.value[r] = get_value(r, s_mode);
     std::lock_guard<std::mutex> g(s_view_mx);
@@ -351,9 +383,9 @@ void close_menu(u16 now) {
 bool pick(int r, u16 now) {
     switch (r) {
     case R_CONTINUE: close_menu(now); break;
-    case R_CAMERA: case R_AUTOSWITCH: case R_CONTROLS: case R_VIBRATION: step_choice(r, 1); break;
+    case R_CAMERA: case R_AUTOSWITCH: case R_CONTROLS: case R_VIBRATION: case R_AIM: case R_ASSIST: case R_AIM_MOVE: step_choice(r, 1); break;
     case R_EXIT: case R_LEAVE: s_ask = true; s_sel = 0; break; // asked first (NO chosen)
-    case R_NO: s_ask = false; s_sel = (int)rows_of(s_mode, false).size() - 1; break;
+    case R_NO: s_ask = false; s_sel = (int)rows_of(s_mode, false, mouse_rows()).size() - 1; break;
     case R_YES:
         s_open = s_ask = false;
         if (s_mode != M_ONLINE) { // as the game's own EXIT GAME (the launcher's battle: back to the launcher)
@@ -372,7 +404,7 @@ bool pick(int r, u16 now) {
 
 // one look at the pads and the pointer while the menu is open
 void menu_step(u16 now, u16 edge, bool have_mouse, int mx, int my, bool click, bool down) {
-    std::vector<int> rows = rows_of(s_mode, s_ask);
+    std::vector<int> rows = rows_of(s_mode, s_ask, mouse_rows());
     s_sel = std::clamp(s_sel, 0, (int)rows.size() - 1);
     if (edge & PAD_UP) s_sel = (s_sel + (int)rows.size() - 1) % (int)rows.size();
     if (edge & PAD_DOWN) s_sel = (s_sel + 1) % (int)rows.size();
@@ -424,6 +456,11 @@ bool online_pause_open() { return s_open; }
 bool menu_button_under(int x, int y) {
     const Rect b = button_rect();
     return current_mode() != M_NONE && !s_open && b.w > 0 && b.in(x, y);
+}
+bool hud_window(int& w, int& h) {
+    w = s_win_w;
+    h = s_win_h;
+    return w > 0 && h > 0;
 }
 bool hud_mouse(int& x, int& y, bool& left) { return scripted_mouse(x, y, left) || plat_mouse(x, y, left); }
 

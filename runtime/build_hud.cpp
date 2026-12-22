@@ -49,8 +49,10 @@ u32 view_of_player(int p) { return netplay_active() ? (u32)std::max(0, online_pl
 
 } // namespace
 
+u32 view_link_of_player(int p) { return links() + 12 * view_of_player(p); }
+
 u32 unit_of_player(int p) {
-    const u32 pl = mem_read32(links() + 12 * view_of_player(p) + 8), u = in_ram(pl) ? mem_read32(pl) : 0;
+    const u32 pl = mem_read32(view_link_of_player(p) + 8), u = in_ram(pl) ? mem_read32(pl) : 0;
     return in_ram(u) ? u : 0;
 }
 

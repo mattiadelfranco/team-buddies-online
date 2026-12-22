@@ -75,6 +75,9 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `discord_presence` | `true` / `false`: Discord shows that you're playing and where (menus, story map, battle, a movie); needs the Discord app running on the same PC |
 | `button_icons` | `auto` (prompts follow the device used last), `playstation`, `xbox`, `keyboard` |
 | `key_<button>`, `pad_<button>` | what presses each PlayStation button (`up`, `down`, `left`, `right`, `cross`, `circle`, `square`, `triangle`, `l1`, `r1`, `l2`, `r2`, `start`, `select`, `l3`, `r3`) and `fast_forward`: `key_` takes up to two keys, comma-separated (`Z`, `Space`, `Escape`, `Page Down`, `Num 5`, `Left Shift`, ...; the mouse: `Mouse Left`, `Mouse Right`, `Mouse Middle`, `Mouse 4`, `Mouse 5`, `Wheel`, `Wheel Up`, `Wheel Down`; `none` = no key), `pad_` one controller button (`south`, `east`, `west`, `north`, `back`, `start`, `left_shoulder`, `right_trigger`, `dpad_up`, ...; `none`). A value the game doesn't know keeps the default. The launcher's Buttons tab (Settings) sets all but `fast_forward` |
+| `mouse_aim` | `true` (default): in a battle your buddy looks where the mouse points, whatever way he walks; `false`: he looks where he walks |
+| `aim_assist` | `true` (default): he turns what he shoots to a target near where he looks, as the game does; `false`: he looks for none and fires straight ahead (the lock-on button still locks on) |
+| `move_to_aim` | `true`: with the mouse aiming, up walks to the pointer, down away from it, left and right are side steps; `false` (default): the directions are the screen's |
 | `online_address`, `online_port` | last host joined and UDP port (F9 dialog) |
 | `nickname` | the name the other online players see (up to 15 characters; empty = Player N) |
 | `online_radar` | a room you host: `bases` (default: the map, every team's base and your own buddies, not the other players'), `all` (everything the game draws on it) or `off` (no radar for anyone) |
@@ -101,6 +104,14 @@ Keyboard and mouse (player 1), by default (*Modern* keys):
 | Rotate the view | Select | C | |
 | Pause | Start | Esc, Enter | |
 | Fast-forward (held, offline) | | Tab | |
+
+In a battle your buddy looks where the mouse points, whatever way he walks: the left button fires there, the right one
+locks on to the target in front of him, the wheel switches buddy. It starts when you move or click the mouse and stops
+when you use a controller. The battle's menu (Esc) and the launcher's Settings, Controls tab have three switches: *Mouse
+aim*, *Aim assist* (off: he looks for no target and fires straight where he looks) and *Move towards aim* (on: up walks to
+the pointer, down backs away, left and right are side steps; off, as they come: the directions are the screen's). In
+vehicles, at the guns of a map and with the binoculars the controls are the game's; in split screen the mouse is player
+1's. On the European disc the battle's menu is in the disc's language.
 
 In menus WASD or the arrows move, and the prompts show the key that chooses. The mouse buttons count only over the game's
 picture; each notch of the wheel is one press. *Classic* keys, the ones the game had first: arrows = D-pad, Z = ✕,

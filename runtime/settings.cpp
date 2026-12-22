@@ -145,6 +145,9 @@ void settings_load(const std::string& path) {
     B("multitap", s.multitap);
     B("vibration", s.vibration);
     B("analog_stick", s.analog_stick);
+    B("mouse_aim", s.mouse_aim);
+    B("aim_assist", s.aim_assist);
+    B("move_to_aim", s.move_to_aim);
     B("skip_intro", s.skip_intro);
     if (kv.count("language")) { // anything else keeps the default
         const std::string& v = kv["language"];
@@ -307,6 +310,11 @@ bool settings_save(const std::string& path) {
         f << "vibration = " << b(s.vibration) << "\n";
         f << "; the controller's left stick steers in any direction (off: like the d-pad, 8 directions)\n";
         f << "analog_stick = " << b(s.analog_stick) << "\n";
+        f << "; battle, keyboard and mouse: the buddy looks where the mouse points; aim_assist = false: he does not look for a\n";
+        f << "; target, he fires where he looks; move_to_aim: up walks to the pointer, left and right are side steps\n";
+        f << "mouse_aim = " << b(s.mouse_aim) << "\n";
+        f << "aim_assist = " << b(s.aim_assist) << "\n";
+        f << "move_to_aim = " << b(s.move_to_aim) << "\n";
         f << "; open at the main menu: the logos and intro movies at start are not shown\n";
         f << "skip_intro = " << b(s.skip_intro) << "\n";
         f << "; the European disc's language: english, italian or spanish (its language screen is not shown), or ask\n";

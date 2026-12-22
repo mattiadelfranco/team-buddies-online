@@ -696,6 +696,9 @@ bool bind_mouse_held(int a) {
 
 int platform_input_frame() { return s_input_frame; }
 
+static bool s_pad_used;
+bool platform_pad_used() { return s_pad_used; }
+
 void poll_input() {
     for (int p = 0; p < 8; p++) { g_pads[p].buttons = 0; g_pads[p].connected = false; g_pads[p].lx = g_pads[p].ly = g_pads[p].rx = g_pads[p].ry = 0x80; }
     g_pads[0].connected = true; // keyboard is always player 1
@@ -712,6 +715,8 @@ void poll_input() {
     prev_kb = kb;
     // controllers (SDL3); the first one shares player 1 with the keyboard (or is player 2: g_pad_first)
     int pad_family = gamepad_poll(g_pad_first);
+    if (kb_used) s_pad_used = false;
+    else if (pad_family >= 0) s_pad_used = true;
     switch (g_settings.button_icons) {
     case 1: g_input_device = DEV_PLAYSTATION; break;
     case 2: g_input_device = DEV_XBOX; break;
@@ -833,10 +838,11 @@ void poll_input() {
     }
     launcher_solo_pads(); // the launcher's Offline Battle: its players' pads alone
     online_pause_input(); // online battle: START opens this machine's own menu, the game never pauses
-    battle_mouse_input(); // a double click on a crate breaks it
+    battle_mouse_input(); // a double click on a crate breaks it; where the mouse aims goes out in the right stick
     build_hud_input(); // the build boxes: a pick goes out as this machine's pad input
     launcher_link_input(); // between battles: the host's next battle goes out as this frame's input
     netplay_sync(); // online: replaces the pads with both players' input for this frame
+    battle_mouse_apply(); // where every player's mouse aims
     build_hud_apply(); // a pick in the build boxes, of any player: done for its team, taken off its pad
     launcher_link_tick();
     discord_tick();

@@ -4,8 +4,12 @@
 
 ### Added
 - Mouse: a double click of the right button breaks the crate in front of your buddy, also while he walks.
+- Mouse aim: your buddy looks and fires where the mouse points, whatever way he walks (PROTO 32). *Aim assist* off: he looks
+  for no target and fires straight. *Move towards aim* on: up walks to the pointer, left and right are side steps. All
+  three are in the battle's menu and in the launcher's Settings, Controls tab.
 
 ### Changed
+- European disc: the battle's menu is in the disc's language, Italian and Spanish too.
 - Modern keys: breaking a crate is on Left Shift and the mouse's back button, lock on is on E and the right button, orders
   are on R and the forward button. Build and binoculars keep B and V. Settings with the old Modern keys get the new ones
   once; keys you changed, and the Classic ones, stay as they are.

@@ -205,6 +205,8 @@ BUILDS = {
             ("ENG", 0x800A5A90): 0x800A7F84,
             # addiu s0, v0, players: its function is 17 instructions shorter in the European build
             ("ENG", 0x800A2CBC): 0x800A5250,
+            # the call in the view builder (800A3480 above) that takes the view's camera (k_call_hooks)
+            ("ENG", 0x800A3528): 0x800A5A60,
             # the units-to-load list's frame (GAME 800E06F4 -> 800E2BB8): the delay slot of its jr ra
             ("GAME", 0x800E09F4): 0x800E2EB8,
         },
@@ -234,6 +236,7 @@ BUILDS = {
             ("ENG", 0x800A3480): 0x800A57D8,   # SCES-02986's 800A59B8 - 0x1E0
             ("ENG", 0x800A5A90): 0x800A7DA4,   # SCES-02986's 800A7F84 - 0x1E0
             ("ENG", 0x800A2CBC): 0x800A5070,   # SCES-02986's 800A5250 - 0x1E0
+            ("ENG", 0x800A3528): 0x800A5880,   # SCES-02986's 800A5A60 - 0x1E0
         },
         "data_overrides": {
             0x801FFFFC: 0x801FFFFC,            # the top of RAM (the stack)

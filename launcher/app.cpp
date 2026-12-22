@@ -677,7 +677,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_AICLEAR = 49,
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE,
     ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
-    ID_ICONS = 70, ID_VIBRATION, ID_ANALOG,
+    ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_DISCORD_LINK = 86,
     ID_BIND_DEV = 90, ID_BIND_MODERN, ID_BIND_CLASSIC, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
@@ -1151,7 +1151,8 @@ static void reset_tab() {
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them
         s.skip_intro = d.skip_intro; s.language = d.language; s.volume = d.volume;
         s.check_updates = d.check_updates; s.discord = d.discord; break;
-    case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick; break;
+    case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick;
+            s.mouse_aim = d.mouse_aim; s.aim_assist = d.aim_assist; s.move_to_aim = d.move_to_aim; break;
     case 4: s.bind = d.bind; break;
     }
     save();
@@ -1657,6 +1658,15 @@ static void page_settings() {
         if (toggle(ID_ANALOG,
                    row(2, L"Analog stick", L"Walk any way you like with the left stick (off: 8 directions)", 52),
                    s.analog_stick))
+            save();
+        if (toggle(ID_MOUSE_AIM, row(3, L"Mouse aim", L"In a battle your buddy looks where the mouse points, whichever way he walks", 52),
+                   s.mouse_aim))
+            save();
+        if (toggle(ID_AIM_ASSIST, row(4, L"Aim assist", L"Your buddy finds a target by himself (off: he fires straight where he looks)", 52),
+                   s.aim_assist))
+            save();
+        if (toggle(ID_MOVE_TO_AIM,
+                   row(5, L"Move towards aim", L"With mouse aim: up walks to the pointer, left and right sidestep", 52), s.move_to_aim))
             save();
         break;
     }
