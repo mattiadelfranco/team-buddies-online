@@ -7,7 +7,7 @@
 #include <cwctype>
 
 namespace upd {
-const wchar_t* const kRepo = L"LostTheCodeInside/team-buddies-revival-pc";
+const wchar_t* const kRepo = L"mattiadelfranco/team-buddies-online";
 const wchar_t* const kEditorRepo = L"mattiadelfranco/teambuddies-level-editor";
 
 std::string editor_package(const std::wstring& tag) {

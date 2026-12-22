@@ -26,7 +26,10 @@
 //   RELAY_DATA c<->s 24 + payload (0..1200): room, from slot, to slot, seq, MAC, payload.
 //   LIST       c->s 38   build + disc: the listed rooms this game could join. Answered with ROOMS.
 //   ROOMS      s->c 97   up to 12 listed rooms (code, players), the fullest first, and how many there are.
+//   OTHERS     s->c 17   right after ROOMS: players in open public rooms of another build and/or disc, which this
+//                        game can't join (so it can say why Quick Match finds nobody). Older games ignore it.
 //   LIST/ROOMS and FIND mode PUBLIC came later at the same VERSION: an older server drops them (no reply).
+//   OTHERS came later still: an older server never sends it.
 //
 // TICKET, COOKIE, MEMBER KEY
 //   ticket: random nonzero u64 the game picks per search. Every server reply echoes it; ignore
@@ -92,6 +95,7 @@ enum Type : uint8_t {
     T_RELAY_DATA,
     T_LIST,
     T_ROOMS,
+    T_OTHERS,
 };
 
 enum Mode : uint8_t { MODE_QUICK = 1, MODE_CREATE, MODE_JOIN, MODE_PUBLIC };
@@ -226,6 +230,13 @@ struct Rooms {
     uint8_t count;     // entries used in r
     ListedRoom r[LIST_ROOMS];
 };
+struct Others {        // players waiting in open public rooms (as ROOMS counts them) this game can't join, 255 at most
+    Header h;
+    uint64_t ticket;
+    uint8_t build;     // another game build, the same disc: another version of the game
+    uint8_t disc;      // the same build, another disc: another disc image or other custom levels
+    uint8_t both;      // build and disc differ: the other region's disc (USA / Europe), or another version
+};
 
 // ---------------------------------------------------------------- input referee
 // A battle may ask the server to be its input referee. The messages below are the payload of RELAY_DATA sent to, or
@@ -239,14 +250,19 @@ const int REF_PLAYERS = 6;
 const int REF_INPUT = 6;         // bytes of one input
 const int REF_IN_MAX = 8;        // inputs in one REF_IN (the newest and the ones before it)
 const int REF_FRAMES_MAX = 12;   // decided frames in one REF_FRAME
+// A game keeps the decided frames [need, need + REF_CLIENT_HOLD) it is sent and drops the rest (all versions so far).
+// Not on the wire: a limit for the server, which sends at most REF_WIN (tbmatch.cpp) frames past a game's need.
+const uint32_t REF_CLIENT_HOLD = 64;
 const int REF_REPEAT = 15;       // ticks a missing input is replaced by the last one before the player is idle
 const uint32_t REF_TICK_US = 16683;
 enum RefType : uint8_t { REF_OPEN = 1, REF_OK, REF_IN, REF_FRAME, REF_BYE };
 enum RefInFlags : uint8_t { REF_LOADING = 1 };            // the game is in a load: hold the clock
-enum RefFrameFlags : uint8_t { REF_RUNNING = 1, REF_HELD = 2, REF_OUT = 4, REF_FREE = 8 }; // OUT: you were dropped
+// OUT: you were dropped. VOTE: on a desync this server drops the players outside a strict majority (servers
+// before it send 0: then a desync ends the match for everyone, as before)
+enum RefFrameFlags : uint8_t { REF_RUNNING = 1, REF_HELD = 2, REF_OUT = 4, REF_FREE = 8, REF_VOTE = 16 };
 enum RefOutWhy : uint8_t { // RefFrame.why with REF_OUT (servers before it send 0)
     REF_WHY_UNKNOWN = 0, REF_WHY_LEFT, REF_WHY_NEVER_CAME, REF_WHY_SILENT, REF_WHY_TOO_FAR, REF_WHY_BEHIND,
-    REF_WHY_LOADING
+    REF_WHY_LOADING, REF_WHY_DESYNC
 };
 struct RefOpen {       // host -> server, before the battle starts; answered by REF_OK
     uint8_t type;
@@ -306,9 +322,10 @@ static_assert(sizeof(RelayOk) == 27, "wire size");
 static_assert(sizeof(RelayData) == 24, "wire size");
 static_assert(sizeof(List) == 38, "wire size");
 static_assert(sizeof(Rooms) == 97, "wire size");
+static_assert(sizeof(Others) == 17, "wire size");
 // ROOM answers HEARTBEAT and goes only to addresses that passed the cookie check
 static_assert(sizeof(Joined) <= 3 * sizeof(Find) && sizeof(Room) <= 3 * sizeof(Heartbeat), "amplification");
-static_assert(sizeof(Rooms) <= 3 * sizeof(List), "amplification");
+static_assert(sizeof(Rooms) + sizeof(Others) <= 3 * sizeof(List), "amplification"); // both answer one LIST
 #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
 #error "tbmatch wire structs assume a little-endian host"
 #endif

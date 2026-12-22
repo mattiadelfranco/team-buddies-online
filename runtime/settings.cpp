@@ -51,7 +51,7 @@ static void parse_keys(const std::string& v, int (&out)[BIND_KEYS]) {
 }
 
 // the ini's format: an older ini gets a changed default once when it is read (2: smooth_sound on)
-static const int INI_VERSION = 4;
+static const int INI_VERSION = 5;
 
 void settings_load(const std::string& path) {
     std::ifstream f(path);
@@ -159,6 +159,12 @@ void settings_load(const std::string& path) {
     B("online_stats", s.online_stats);
     B("online_referee", s.online_referee);
     if (kv.count("match_server")) s.match_server = kv["match_server"];
+    // ini_version 5: Team Buddies Online's own match server in place of the original project's, and the server as input
+    // referee again by default (this fork's ini had it off, before the server kept players with a high ping in)
+    if (ini_version < 5) {
+        if (s.match_server == "185.128.227.91") s.match_server = Settings().match_server;
+        s.online_referee = true;
+    }
     I("log_level", s.log_level);
     for (int a = 0; a < BA_COUNT; a++) {
         const std::string n = bind_action(a).ini;

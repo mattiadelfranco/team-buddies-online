@@ -75,7 +75,11 @@ bool plat_key(int k) {
 bool plat_mouse(int& x, int& y, bool& left) {
     POINT pt;
     RECT r;
-    if (!s_focus || !s_hwnd || !GetCursorPos(&pt) || !ScreenToClient(s_hwnd, &pt) || !GetClientRect(s_hwnd, &r)) return false;
+    // only while the pointer is over this window's picture: a hidden or covered window must not see another
+    // window's clicks (as plat_key's mouse buttons)
+    if (!s_focus || !s_hwnd || !GetCursorPos(&pt) || WindowFromPoint(pt) != s_hwnd || !ScreenToClient(s_hwnd, &pt) ||
+        !GetClientRect(s_hwnd, &r))
+        return false;
     if (pt.x < 0 || pt.y < 0 || pt.x >= r.right || pt.y >= r.bottom) return false; // not over the picture
     x = pt.x;
     y = pt.y;
@@ -924,9 +928,10 @@ static double s_aratio = 1.0; // the voice plays this much faster (platform_audi
 static std::atomic<bool> s_audio_reset{false};
 
 struct AudioEngineCallback : IXAudio2EngineCallback {
-    void STDMETHODCALLTYPE OnProcessingPassStart() override {}
-    void STDMETHODCALLTYPE OnProcessingPassEnd() override {}
-    void STDMETHODCALLTYPE OnCriticalError(HRESULT) override { s_audio_reset = true; } // XAudio2 thread: flag only
+    // declared as the SDK declares them (STDMETHOD_ adds __declspec(nothrow), which clang wants on overrides too)
+    STDMETHOD_(void, OnProcessingPassStart)() override {}
+    STDMETHOD_(void, OnProcessingPassEnd)() override {}
+    STDMETHOD_(void, OnCriticalError)(HRESULT) override { s_audio_reset = true; } // XAudio2 thread: flag only
 };
 static AudioEngineCallback s_audio_cb;
 

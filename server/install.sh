@@ -1,0 +1,53 @@
+#!/bin/sh
+# install.sh - builds tbmatch (the matchmaking and relay server) and runs it as a systemd service on this Linux machine.
+#   sudo sh server/install.sh          run again after an update of the source: it builds and restarts the server
+# PORT (default 7847, UDP) can be set. Needs g++ and systemd. The machine needs a public IPv4 address, and its firewall
+# (the provider's too) must let the UDP port in. Everything it installs: /usr/local/bin/tbmatch,
+# /etc/systemd/system/tbmatch.service and the server's key in /var/lib/tbmatch.
+set -eu
+PORT=${PORT:-7847}
+ROOT=$(cd "$(dirname "$0")" && pwd)
+die() { echo "install.sh: $*" >&2; exit 1; }
+case "$PORT" in "" | *[!0-9]*) die "bad port: $PORT" ;; esac
+[ "$(id -u)" = 0 ] || die "run it as root (sudo)"
+command -v systemctl >/dev/null || die "needs systemd"
+command -v g++ >/dev/null || die "needs g++ (Debian, Ubuntu: apt install g++)"
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+g++ -std=c++17 -O2 -Wall -Wextra -static -o "$TMP/tbmatch" "$ROOT/tbmatch.cpp"
+install -m 755 "$TMP/tbmatch" /usr/local/bin/tbmatch.new
+mv /usr/local/bin/tbmatch.new /usr/local/bin/tbmatch
+
+cat > /etc/systemd/system/tbmatch.service <<EOF
+[Unit]
+Description=Team Buddies Online matchmaking and relay server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/tbmatch --port $PORT
+Environment=TBMATCH_KEY_FILE=/var/lib/tbmatch/tbmatch.key
+StateDirectory=tbmatch
+StateDirectoryMode=0700
+DynamicUser=yes
+Restart=always
+RestartSec=2
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable tbmatch
+systemctl restart tbmatch
+if command -v ufw >/dev/null && ufw status | grep -q "^Status: active"; then ufw allow "$PORT/udp"; fi
+sleep 1
+/usr/local/bin/tbmatch --health --port "$PORT" || die "the server does not answer: journalctl -u tbmatch"
+echo "tbmatch answers on UDP $PORT. Players use it with match_server = <this machine's address>:$PORT"

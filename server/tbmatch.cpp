@@ -488,8 +488,9 @@ void on_find(const uint8_t* buf, const Endpoint& from, uint64_t t) {
     room_changed(*r, t);
 }
 
-// LIST: the open public rooms of this build + disc, the fullest (then the oldest) first, at most LIST_ROOMS of them.
-// Only after the cookie check; ROOMS (97 B) is under 3x the request (38 B).
+// LIST: the open public rooms of this build + disc, the fullest (then the oldest) first, at most LIST_ROOMS of them,
+// then OTHERS: the players waiting in open public rooms of another build and/or disc (why nobody comes).
+// Only after the cookie check; ROOMS + OTHERS (97 + 17 B) are at most 3x the request (38 B).
 void on_list(const uint8_t* buf, const Endpoint& from, uint64_t t) {
     List l;
     memcpy(&l, buf, sizeof l);
@@ -502,12 +503,16 @@ void on_list(const uint8_t* buf, const Endpoint& from, uint64_t t) {
     };
     const RoomS* best[LIST_ROOMS];
     int nb = 0;
-    unsigned total = 0;
+    unsigned total = 0, other_build = 0, other_disc = 0, other_both = 0; // players
     for (const auto& kv : g_rooms) {
         const RoomS& c = kv.second;
         const int n = c.count();
-        if (!c.is_public || c.state != ROOM_LOBBY || c.build != l.build || c.disc != l.disc) continue;
-        if (n < 1 || n >= QUICK_SLOTS) continue;
+        if (!c.is_public || c.state != ROOM_LOBBY || n < 1 || n >= QUICK_SLOTS) continue;
+        const bool same_build = c.build == l.build, same_disc = c.disc == l.disc;
+        if (!same_build || !same_disc) {
+            (same_disc ? other_build : same_build ? other_disc : other_both) += (unsigned)n;
+            continue;
+        }
         total++;
         int i = nb;
         if (nb < LIST_ROOMS) nb++;
@@ -527,6 +532,13 @@ void on_list(const uint8_t* buf, const Endpoint& from, uint64_t t) {
         out.r[i].players = (uint8_t)best[i]->count();
     }
     send_pkt(out, from);
+    Others o; // older games drop it (unknown type)
+    init(o, T_OTHERS);
+    o.ticket = l.ticket;
+    o.build = (uint8_t)std::min(other_build, 255u);
+    o.disc = (uint8_t)std::min(other_disc, 255u);
+    o.both = (uint8_t)std::min(other_both, 255u);
+    send_pkt(o, from);
     g_st.lists++;
 }
 
@@ -618,6 +630,14 @@ const uint64_t REF_HEARD_US = 2 * 1000000ull;   // frames go only to a player he
 const uint64_t REF_START_US = 30 * 1000000ull;  // players that never showed up are out, the clock starts
 const uint64_t REF_LOAD_US = 30 * 1000000ull;   // the clock is held this long for a loading player, then it is out
 const uint64_t REF_REPLY_US = 15000;            // answers to REF_IN while the clock stands: at most one per this
+const int REF_VOTE_KEEP = 8;                    // fingerprints kept per player for the desync vote
+// Delivery (go-back-N): frames go out ahead of a player's last reported need, up to REF_WIN of them, REF_FRAMES_MAX
+// new ones per packet at most; a packet is filled up with the frames before (redundancy against loss). If its need
+// has not moved for max(its round trip, REF_GOBACK_MIN_MS) + REF_GOBACK_PAD_MS, sending starts again at its need.
+// Before this, the window was REF_FRAMES_MAX from need, a cap of 12 frames per round trip: below 60 fps past ~185 ms.
+const uint32_t REF_WIN = 48; // < REF_CLIENT_HOLD (tbmatch_proto.h): the game drops frames past that
+static_assert(REF_WIN < REF_CLIENT_HOLD && REF_WIN >= (uint32_t)REF_FRAMES_MAX, "REF_WIN out of range");
+const uint64_t REF_GOBACK_MIN_MS = 100, REF_GOBACK_PAD_MS = 50, REF_GOBACK_NO_RTT_MS = 300;
 bool g_ref_free = false; // test only: tick as soon as every player has an input (no clock)
 
 struct RefPlayer {
@@ -629,13 +649,20 @@ struct RefPlayer {
     uint8_t last[REF_INPUT] = {};
     uint32_t seq = 0;     // newest input counter queued
     uint32_t need = 0, pkt = 0, echo = 0, hash_frame = 0;
+    uint32_t sent_hi = 0; // delivery: frames before this went out at least once
     uint64_t hash = 0, heard = 0, behind = 0, sent = 0, echo_at = 0;
+    uint64_t moved = 0;   // when need last moved (0: never)
     uint16_t rtt = 0xFFFF;
+    uint32_t vf[REF_VOTE_KEEP] = {}; // its last fingerprints (frame, value), for the desync vote
+    uint64_t vh[REF_VOTE_KEEP] = {};
+    int vn = 0;
 };
 struct Ref {
     int players = 0;
     bool running = false;
     uint32_t frame = 0;   // next frame to decide
+    uint32_t voted = 0;   // newest fingerprint frame the vote looked at
+    bool split_logged = false; // a desync without a majority was logged (once a room)
     uint32_t tx[ROOM_SLOTS] = {}; // sequence of what it sends, per member
     uint64_t opened = 0, next = 0, hold = 0;
     RefPlayer p[REF_PLAYERS];
@@ -673,7 +700,7 @@ void ref_frames(const RoomS& r, Ref& f, int k, uint64_t now) { // the decided fr
     h.type = REF_FRAME;
     h.players = (uint8_t)f.players;
     h.flags = (uint8_t)((f.running ? REF_RUNNING : 0) | (f.hold ? REF_HELD : 0) | (p.gone ? REF_OUT : 0) |
-                        (g_ref_free ? REF_FREE : 0));
+                        (g_ref_free ? REF_FREE : 0) | REF_VOTE);
     h.queue = (uint8_t)p.qn;
     h.why = p.gone ? p.why : (uint8_t)REF_WHY_UNKNOWN;
     const uint64_t held = (now - p.echo_at) / 100;
@@ -682,7 +709,16 @@ void ref_frames(const RoomS& r, Ref& f, int k, uint64_t now) { // the decided fr
     h.echo = p.echo;
     uint32_t first = p.need, count = 0;
     if (p.gone || f.frame - first > REF_RING) first = f.frame; // (also need > frame: a game cannot be ahead)
-    else count = std::min<uint32_t>(f.frame - first, REF_FRAMES_MAX);
+    else { // go-back-N, see REF_WIN
+        uint32_t c = p.sent_hi;
+        if (c - p.need > REF_WIN) c = p.need; // behind need (wraps to large) or stale
+        const uint64_t rtt_ms = p.rtt == 0xFFFF ? REF_GOBACK_NO_RTT_MS : std::max<uint64_t>(p.rtt, REF_GOBACK_MIN_MS);
+        if (c != p.need && now - p.moved > (rtt_ms + REF_GOBACK_PAD_MS) * 1000) c = p.need; // lost: send again
+        const uint32_t end = p.need + std::min<uint32_t>({f.frame - p.need, REF_WIN, c - p.need + REF_FRAMES_MAX});
+        first = end - p.need > (uint32_t)REF_FRAMES_MAX ? end - REF_FRAMES_MAX : p.need;
+        count = end - first;
+        p.sent_hi = end;
+    }
     h.first = first;
     h.count = (uint8_t)count;
     for (int j = 0; j < REF_PLAYERS; j++) {
@@ -700,7 +736,7 @@ void ref_frames(const RoomS& r, Ref& f, int k, uint64_t now) { // the decided fr
 
 void ref_out(const RoomS& r, Ref& f, int k, RefOutWhy why) {
     static const char* const text[] = {"?", "left", "never came", "silent", "too far behind", "behind",
-                                       "loading too long"};
+                                       "loading too long", "desync"};
     if (f.p[k].gone) return;
     f.p[k].gone = true;
     f.p[k].why = why;
@@ -710,6 +746,53 @@ void ref_out(const RoomS& r, Ref& f, int k, RefOutWhy why) {
     // tell it now too: a game that stood still finds it waiting when it goes on, even if the room has closed
     // by then (the last other player left); after this, once a second while it is heard
     if (why != REF_WHY_LEFT) ref_frames(r, f, k, now_us());
+}
+
+// The desync vote: at the newest frame every player still in has a fingerprint for, a strict majority of them
+// with the same value wins and the others are out (REF_WHY_DESYNC). No strict majority (2 players, 2 against 2):
+// nobody is dropped here; the games see the mismatch themselves and end as before.
+void ref_vote(const RoomS& r, Ref& f) {
+    uint32_t at = 0;
+    int live = 0;
+    for (int k = 0; k < f.players; k++) {
+        const RefPlayer& p = f.p[k];
+        if (p.gone || p.member < 0) continue;
+        if (!p.vn) return;
+        const uint32_t newest = p.vf[(p.vn - 1) % REF_VOTE_KEEP];
+        if (!live || newest - at >= 0x80000000u) at = newest; // the smallest of the newest
+        live++;
+    }
+    if (live < 2 || at == 0 || at - f.voted - 1 >= 0x80000000u) return; // nothing new (also at <= voted)
+    uint64_t v[REF_PLAYERS] = {};
+    for (int k = 0; k < f.players; k++) {
+        const RefPlayer& p = f.p[k];
+        if (p.gone || p.member < 0) continue;
+        bool found = false;
+        for (int i = 0; i < REF_VOTE_KEEP && i < p.vn; i++)
+            if (p.vf[i] == at) { v[k] = p.vh[i]; found = true; }
+        if (!found) { // too old for one of them (a game far ahead): the next frame they all have
+            f.voted = at;
+            return;
+        }
+    }
+    f.voted = at;
+    int best = -1, best_n = 0;
+    for (int k = 0; k < f.players; k++) {
+        if (f.p[k].gone || f.p[k].member < 0) continue;
+        int n = 0;
+        for (int j = 0; j < f.players; j++) n += !f.p[j].gone && f.p[j].member >= 0 && v[j] == v[k];
+        if (n > best_n) { best_n = n; best = k; }
+    }
+    if (best_n == live) return; // all the same
+    if (best_n * 2 <= live) {
+        if (f.split_logged) return;
+        f.split_logged = true;
+        log_line("referee room %08x: desync at fingerprint frame %u with no majority: the games end it", r.id, at);
+        return;
+    }
+    log_line("referee room %08x: desync at fingerprint frame %u: %d of %d agree", r.id, at, best_n, live);
+    for (int k = 0; k < f.players; k++)
+        if (!f.p[k].gone && f.p[k].member >= 0 && v[k] != v[best]) ref_out(r, f, k, REF_WHY_DESYNC);
 }
 
 void ref_tick(Ref& f) { // decide one frame
@@ -802,14 +885,24 @@ void on_ref(RoomS& r, int slot, uint32_t pkt, const uint8_t* b, size_t n) {
     if (!p.pkt_init || (pkt - p.pkt != 0 && pkt - p.pkt < 0x80000000u)) { // the newest packet's word counts
         p.pkt_init = true;
         p.pkt = pkt;
-        if (in.need - p.need < 0x80000000u && f.frame - in.need < 0x80000000u) p.need = in.need;
+        if (in.need - p.need < 0x80000000u && f.frame - in.need < 0x80000000u) {
+            if (in.need != p.need || !p.moved) p.moved = now;
+            p.need = in.need;
+        }
         p.loading = (in.flags & REF_LOADING) != 0;
         p.echo = in.clock;
         p.echo_at = now;
         p.rtt = in.rtt;
         if (in.hash_frame - p.hash_frame < 0x80000000u) {
+            const bool fresh = in.hash_frame != p.hash_frame;
             p.hash_frame = in.hash_frame;
             p.hash = in.hash;
+            if (fresh && in.hash_frame && in.hash) {
+                p.vf[p.vn % REF_VOTE_KEEP] = in.hash_frame;
+                p.vh[p.vn % REF_VOTE_KEEP] = in.hash;
+                p.vn++;
+                ref_vote(r, f);
+            }
         }
     }
     // the clock stands (not started, held, or free): answer here, the tick will not

@@ -10,6 +10,7 @@ set -eu
 die() { echo "sign_editor.sh: $*" >&2; exit 1; }
 command -v openssl >/dev/null || die "needs openssl"
 root=$(cd "$(dirname "$0")/.." && pwd)
+inc=${KEY_INC:-launcher/editor_key.inc}   # tools/sign_release.sh signs the game's releases with another key
 hex_of() { od -An -tx1 | tr -d ' \n'; }
 # hex digits on stdin -> those bytes (POSIX printf: octal escapes)
 unhex() { printf "$(sed 's/../& /g' | awk '{ for (i = 1; i <= NF; i++) printf "\\%03o", (index("0123456789abcdef", substr($i, 1, 1)) - 1) * 16 + index("0123456789abcdef", substr($i, 2, 1)) - 1 }')"; }
@@ -48,12 +49,12 @@ sign)
     printf '%s' "$rs" | unhex > "$tmp/raw"
     [ "$(wc -c < "$tmp/raw" | tr -d ' ')" -eq 64 ] || die "unexpected signature size"
     # check it with the key compiled into the launcher
-    pub=$(grep -o '0x[0-9A-Fa-f][0-9A-Fa-f]' "$root/launcher/editor_key.inc" | sed 's/0x//' | tr -d '\n' | tr 'A-F' 'a-f')
-    [ ${#pub} -eq 144 ] || die "launcher/editor_key.inc does not hold a 72-byte public key"
+    pub=$(grep -o '0x[0-9A-Fa-f][0-9A-Fa-f]' "$root/$inc" | sed 's/0x//' | tr -d '\n' | tr 'A-F' 'a-f')
+    [ ${#pub} -eq 144 ] || die "$inc does not hold a 72-byte public key"
     printf '%s' "3059301306072a8648ce3d020106082a8648ce3d03010703420004${pub#4543533120000000}" | unhex > "$tmp/spki.der"
-    openssl pkey -pubin -inform DER -in "$tmp/spki.der" -out "$tmp/pub.pem" 2>/dev/null || die "bad key in launcher/editor_key.inc"
+    openssl pkey -pubin -inform DER -in "$tmp/spki.der" -out "$tmp/pub.pem" 2>/dev/null || die "bad key in $inc"
     openssl dgst -sha256 -verify "$tmp/pub.pem" -signature "$tmp/der" "$sums" >/dev/null ||
-        die "$2 is not the key in launcher/editor_key.inc: launchers would refuse this editor"
+        die "$2 is not the key in $inc: launchers would refuse this release"
     openssl base64 -A < "$tmp/raw" > "$3/SHA256SUMS.txt.sig.tmp"
     echo >> "$3/SHA256SUMS.txt.sig.tmp"
     mv "$3/SHA256SUMS.txt.sig.tmp" "$3/SHA256SUMS.txt.sig"
