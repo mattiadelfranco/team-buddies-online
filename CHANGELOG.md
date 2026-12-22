@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.1 - 2026-12-22
 
 ### Added
 - One file to download and open on each system: a Windows program, a Mac app (no Terminal window) and a Linux AppImage. They

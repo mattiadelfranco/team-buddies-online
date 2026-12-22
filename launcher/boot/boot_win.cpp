@@ -8,7 +8,8 @@
 #include <string>
 
 static int fail(const std::wstring& what) {
-    MessageBoxW(nullptr, (L"Team Buddies couldn't get its files ready.\n\n" + what).c_str(), L"Team Buddies", MB_ICONERROR);
+    MessageBoxW(nullptr, (L"Team Buddies couldn't get its files ready.\n\n" + what).c_str(), L"Team Buddies",
+                MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
     return 1;
 }
 
@@ -88,7 +89,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const std::wstring half = home + L"\\app-copy-unfinished", exe = home + L"\\TeamBuddiesLauncher.exe";
     const int mine[3] = {TB_VERSION};
     int have[3] = {};
-    if (!version(home + L"\\CHANGELOG.md", have) || !exists(exe) || exists(half) || newer(mine, have)) {
+    // while a launcher is open (hidden during a game) its files can't be replaced: it comes to the front, and they wait
+    const bool open = exists(exe) && FindWindowW(L"TeamBuddiesLauncher", nullptr);
+    if (!open && (!version(home + L"\\CHANGELOG.md", have) || !exists(exe) || exists(half) || newer(mine, have))) {
         const std::wstring error = put_files(home, half);
         if (!error.empty()) return fail(error);
     }
