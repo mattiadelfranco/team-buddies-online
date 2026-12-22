@@ -123,7 +123,7 @@ struct Pack {
     tbmap::Map map;
     u32 lba, sectors;     // where its entries are served: past the end of the disc, one after the other
     std::vector<Served> served;   // the base map's level first, then what format 2 replaces (pack_build)
-    std::vector<u8> levels;       // format 2 "zones": the game's LEVELS.BIN with them (zones_levels), empty none
+    std::vector<u8> levels;       // format 2 "zones", "powerups": the game's LEVELS.BIN with them (zones_levels), empty none
 };
 static std::vector<Pack> s_packs;
 static std::vector<u32> s_view;               // the packages BATTLE SELECT offers, by index: all of them, or online the
@@ -681,8 +681,45 @@ static bool levels_with_zones(std::vector<u8>& lv, int m, const std::vector<std:
     return true;
 }
 
-// USA ENG 8006DDC8 / European 800702F4 sets up a battle's crate zones from LEVELS.BIN (a1) for the map's record (a0):
-// while a custom level with its own "zones" is picked, a1 becomes a copy with them (LEVELS_COPY), when the game's own
+// LEVELS.BIN with map m's timed power-ups given their own timers: a record has their count at +0x64 and the first one at
+// +0x68; the two tables after the records are the timers (28 bytes: once, every, start, end, 1, first item, items) and
+// their items (u32 toys). An index past a table reaches what is after it, so the package's go to the end of the file, as
+// the level editor writes them (tb_pld.py set_timers); a map's items follow each other from its first timer's first one
+static bool levels_with_powerups(std::vector<u8>& lv, int m, const std::vector<tbmap::Map::Powerup>& timers) {
+    if (lv.size() < 4) return false;
+    u16 nrec;
+    memcpy(&nrec, lv.data(), 2);
+    const size_t tab = 4 + (size_t)nrec * 0x80;
+    if (m < 0 || m >= nrec || lv.size() < tab + 12) return false;
+    u32 n1;
+    memcpy(&n1, &lv[tab], 4);
+    const size_t timers_at = tab + 8, items_at = timers_at + (size_t)n1 * 28;
+    if (n1 > 4096 || items_at > lv.size()) return false;
+    const u32 count = (u32)timers.size();
+    u32 first = 0;
+    if (count) {
+        first = (u32)((lv.size() - timers_at + 27) / 28);
+        const size_t at = timers_at + (size_t)first * 28, own_items = at + (size_t)count * 28;
+        size_t total = 0;
+        for (const auto& t : timers) total += t.items.size();
+        if (own_items + total * 4 > LEVELS_COPY_BYTES) return false;
+        lv.resize(own_items + total * 4);
+        u32 item = (u32)((own_items - items_at) / 4);   // both are whole words past the tables: every part is
+        for (u32 k = 0; k < count; k++) {
+            const auto& t = timers[k];
+            const u32 row[7] = {t.once, t.every, t.start, t.end, 1, item, (u32)t.items.size()};
+            memcpy(&lv[at + (size_t)k * 28], row, 28);
+            memcpy(&lv[items_at + (size_t)item * 4], t.items.data(), t.items.size() * 4);
+            item += (u32)t.items.size();
+        }
+    }
+    memcpy(&lv[4 + (size_t)m * 0x80 + 0x64], &count, 4);
+    memcpy(&lv[4 + (size_t)m * 0x80 + 0x68], &first, 4);
+    return true;
+}
+
+// USA ENG 8006DDC8 / European 800702F4 sets up a battle's crate zones and timed power-ups from LEVELS.BIN (a1) for the
+// map's record (a0): while a custom level with its own "zones" or "powerups" is picked, a1 becomes a copy with them (LEVELS_COPY), when the game's own
 // copy is the one on the disc (the same bytes for the part the package's was made from)
 void zones_levels(CPU* c) {
     const u32 k = s_pack_pick.load(std::memory_order_relaxed);
@@ -695,15 +732,17 @@ void zones_levels(CPU* c) {
     memcpy(&nrec, p.levels.data(), 2);
     const size_t head = 4 + (size_t)nrec * 0x80;
     if (head > p.levels.size() || p.levels.size() > LEVELS_COPY_BYTES) return;   // levels_with_zones made it fit
-    for (size_t i = 0; i < head; i += 4)   // the game's copy: the records as on the disc, but this map's two zone words
-        if ((i < 4 + (size_t)m * 0x80 + 0x74 || i >= 4 + (size_t)m * 0x80 + 0x7C) &&
+    const size_t rec = 4 + (size_t)m * 0x80;
+    for (size_t i = 0; i < head; i += 4)   // the game's copy: the records as on the disc, but this map's two words of each
+        if (!(i >= rec + 0x74 && i < rec + 0x7C) && !(i >= rec + 0x64 && i < rec + 0x6C) &&
             mem_read32(at + (u32)i) != *(const u32*)&p.levels[i]) {
-            plog("cd: %s: the game's LEVELS.BIN is not the disc's: its crate zones left as they are\n", p.map.name.c_str());
+            plog("cd: %s: the game's LEVELS.BIN is not the disc's: its crate zones and power-ups left as they are\n", p.map.name.c_str());
             return;
         }
     for (size_t i = 0; i < p.levels.size(); i++) mem_write8(LEVELS_COPY + (u32)i, p.levels[i]);
     c->r[5] = LEVELS_COPY;
-    plog("cd: %s: its own crate zone settings (%zu zones)\n", p.map.name.c_str(), p.map.zones.size());
+    if (p.map.has_zones) plog("cd: %s: its own crate zone settings (%zu zones)\n", p.map.name.c_str(), p.map.zones.size());
+    if (p.map.has_powerups) plog("cd: %s: its own timed power-ups (%zu)\n", p.map.name.c_str(), p.map.powerups.size());
 }
 
 static void pack_build(Pack& p) {
@@ -751,13 +790,14 @@ static void pack_build(Pack& p) {
         }
     }
     p.levels.clear();
-    if (p.map.has_zones && levels_entry()) {   // the crate zones' settings, given to the game where it reads them
+    if ((p.map.has_zones || p.map.has_powerups) && levels_entry()) {   // the crate zones' and power-ups' settings, given to the game where it reads them
         std::vector<u8> bind;
         std::vector<std::pair<std::string, std::vector<u8>>> files;
         if (dat_entry(s_levels_entry, bind) && bind_files(bind, files) && !files.empty() && files[0].first == "LEVELS.BIN" &&
-            levels_with_zones(files[0].second, p.map.base, p.map.zones))
+            (!p.map.has_zones || levels_with_zones(files[0].second, p.map.base, p.map.zones)) &&
+            (!p.map.has_powerups || levels_with_powerups(files[0].second, p.map.base, p.map.powerups)))
             p.levels = files[0].second;
-        else plog("cd: %s: its crate zones' settings left out (the game's LEVELS.BIN is not as expected)\n", p.map.name.c_str());
+        else plog("cd: %s: its crate zones' and power-ups' settings left out (the game's LEVELS.BIN is not as expected)\n", p.map.name.c_str());
     }
     for (const auto& r : p.map.rules) {   // entry 0: the battle's mission, once BATTLE SELECT's table is in (maps_table)
         Served e{0, r.second};

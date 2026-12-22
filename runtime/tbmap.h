@@ -60,6 +60,11 @@ struct Map {
     // end1, rate0, rate1, max0, max1] (stream 0 normal crates, 1 mega; game ticks); has_zones false: the base map's
     std::vector<std::array<s32, 10>> zones;
     bool has_zones = false;
+    // format 2: the timed power-ups, one per point of PLD block 12 in its order (seconds as LEVELS.BIN has them; items:
+    // toys, one of them at random each time); has_powerups false: the base map's
+    struct Powerup { u32 once, every, start, end; std::vector<u32> items; };
+    std::vector<Powerup> powerups;
+    bool has_powerups = false;
     std::vector<std::pair<u32, std::vector<u8>>> rules;          // format 2: rules/<type>.bin, a mission script per Mode
     std::vector<std::pair<std::string, std::vector<u8>>> units;  // format 2: units/ST*.BIN, unit stats by file name
     std::vector<u32> loading;  // format 2: loading.png's pixels (RGBA8), loading_w x loading_h; empty none

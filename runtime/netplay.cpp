@@ -109,7 +109,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 28: a custom level's own crate zone settings ("zones", cdrom.cpp zones_levels) change when and how many crates fall
 // 29: a pick in the build boxes travels in a player's input as all four directions and a command (build_hud.cpp)
 // 30: the main menu without MULTI and ONLINE: its code and its boxes differ in every machine's memory (online_menu.cpp)
-const u16 PROTO = 30; // 4: the frames of a load take no input (netplay_sync);
+// 31: a custom level's own timed power-ups ("powerups", cdrom.cpp levels_with_powerups) change what drops and when
+const u16 PROTO = 31; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

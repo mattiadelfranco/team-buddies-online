@@ -624,6 +624,24 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
         if (!ok) { err = "manifest.json: \"zones\" must be a list of at most 255 rows of 10 integers"; return false; }
         out.has_zones = true;
     }
+    // format 2: the timed power-ups (docs/TBMAP_FORMAT.md)
+    if (const Json* ps = m.get("powerups")) {
+        bool ok = ps->kind == Json::ARR && ps->arr.size() <= 32;
+        for (size_t i = 0; ok && i < ps->arr.size(); i++) {
+            const Json& t = ps->arr[i];
+            const Json *once = t.get("once"), *every = t.get("every"), *start = t.get("start"), *end = t.get("end"), *items = t.get("items");
+            ok = once && once->kind == Json::BOOL && every && whole_in(*every, 0, 36000) && start && whole_in(*start, 0, 36000) &&
+                 end && whole_in(*end, 0, 36000) && items && items->kind == Json::ARR && !items->arr.empty() && items->arr.size() <= 15;
+            for (size_t k = 0; ok && k < items->arr.size(); k++) ok = whole_in(items->arr[k], 0, 179);
+            if (!ok) break;
+            Map::Powerup p{once->b, (u32)every->num, (u32)start->num, (u32)end->num, {}};
+            if (p.once && !p.start) p.start = 1;   // at 0 the game takes "ends when it starts" for "never ends": it would repeat
+            for (const Json& v : items->arr) p.items.push_back((u32)v.num);
+            out.powerups.push_back(p);
+        }
+        if (!ok) { err = "manifest.json: \"powerups\" must be a list of at most 32 {once, every, start, end, items}"; return false; }
+        out.has_powerups = true;
+    }
     // format 2: {"type": "capture", "players": 4, "rules": 6}, one per battle type
     if (const Json* battles = m.get("battles")) {
         if (battles->kind != Json::ARR || battles->arr.empty() || battles->arr.size() > 4) {
