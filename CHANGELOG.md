@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Changed
+- Launcher: it opens on Online; Maps and Editor are one page, and Play and the battle vs computer are in Story Mode.
+- Launcher: the bottom bar is for the disc alone. A .tbmap or .cue can be dragged onto the window on Windows too.
 - The project is now Team Buddies Online: the launcher gets its updates from github.com/mattiadelfranco/team-buddies-online.
 - Online: the default match server is server.tbonline.it. Settings that held the original project's change to it once.
 - Online: the server's input referee is turned on once for everyone; the host can still turn it off.

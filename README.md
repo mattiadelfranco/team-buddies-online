@@ -68,7 +68,7 @@ There are no ready-made downloads of Team Buddies Online yet: for now you build 
 
 1. **Get the tools** for your system (below) and this source.
 2. **Build** with your disc image; the result is a folder with the launcher and the game.
-3. **Run the launcher**, choose the `.cue` of your disc and press **Play**, or go to **Online**.
+3. **Run the launcher**, choose the `.cue` of your disc, then play **Online** or press **Play** in **Story Mode**.
 
 | System | Build with | To play |
 |---|---|---|
@@ -145,10 +145,10 @@ Settings, **Buttons** tab changes every key and controller button, or brings bac
 Custom levels are `.tbmap` files in the `maps` folder next to the game. BATTLE SELECT lists them after the game's maps,
 and they work online and against the computer.
 
-- The launcher's **Maps** page adds, plays, edits and removes them.
-- The **Editor** page downloads the [level editor](https://github.com/mattiadelfranco/teambuddies-level-editor) with
+- The launcher's **Maps** page makes, adds, plays, edits and removes them. A `.tbmap` can be dragged onto the window.
+- To make one, the page downloads the [level editor](https://github.com/mattiadelfranco/teambuddies-level-editor) with
   everything it needs and opens it in the browser. Start from one of the game's maps or from an empty one; saving puts
-  the level on the Maps page. It needs the SCES-02986 disc, and the launcher asks for editor v0.1.5 or newer.
+  the level in the page's list. It needs the SCES-02986 disc, and the launcher asks for editor v0.1.5 or newer.
 - A level can bring its own battles, rules, unit stats, crate zones, textures, loading picture and **music** (a
   `music.mp3`, played in place of the game's track).
 - Nothing in a level runs as code.
