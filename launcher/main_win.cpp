@@ -490,6 +490,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     while (GetMessageW(&msg, nullptr, 0, 0)) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
+        // While something animates, each frame asks for the next one (ui_d2d.cpp), so a paint is always waiting and
+        // GetMessage never makes a WM_TIMER: the timers (the level editor's steps, the waiting room, pads and saves)
+        // stopped for as long as anything moved. A WM_TIMER asked for by name still comes, so after each frame the
+        // timers that are due get their turn.
+        if (msg.message == WM_PAINT)
+            while (PeekMessageW(&msg, nullptr, WM_TIMER, WM_TIMER, PM_REMOVE)) DispatchMessageW(&msg);
     }
     ui::shutdown();
     app_shutdown();

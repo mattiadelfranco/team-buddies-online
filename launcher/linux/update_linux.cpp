@@ -386,12 +386,17 @@ bool remove_tree(const std::string& path) {
     return rmdir(path.c_str()) == 0;
 }
 
+// the programs a release may hold: the game of each disc and the launcher
+static bool program(const std::string& rel) {
+    return rel == "TeamBuddies" || rel == "TeamBuddiesEU" || rel == "TeamBuddiesEU2" || rel == "TeamBuddiesLauncher";
+}
 // a file a release may hold (tools/package_linux.sh, tools/package_mac.sh): the programs, the docs, licenses/<name>
 bool allowed(const std::string& rel) {
+    if (program(rel)) return true;
 #ifdef __APPLE__
-    static const char* top[] = {"TeamBuddies", "TeamBuddiesLauncher", "libSDL3.0.dylib", "libMoltenVK.dylib", "CHANGELOG.md", "LICENSE", "PLAYING.md", "README.txt"};
+    static const char* top[] = {"libSDL3.0.dylib", "libMoltenVK.dylib", "CHANGELOG.md", "LICENSE", "PLAYING.md", "README.txt"};
 #else
-    static const char* top[] = {"TeamBuddies", "TeamBuddiesLauncher", "libSDL3.so.0", "CHANGELOG.md", "LICENSE", "PLAYING.md", "README.txt"};
+    static const char* top[] = {"libSDL3.so.0", "CHANGELOG.md", "LICENSE", "PLAYING.md", "README.txt"};
 #endif
     for (const char* t : top)
         if (rel == t) return true;
@@ -645,7 +650,7 @@ bool update_install(const std::wstring& wdir, const std::wstring& wtag, UpdatePr
     const std::string packaged = changelog_version(read_small(staging + "CHANGELOG.md", 1 << 20));
     if (packaged != ver) { err = L"the package is version " + (packaged.empty() ? std::wstring(L"?") : from_utf8(packaged)) + L", not " + from_utf8(ver); return false; }
     for (const std::string& rel : files) {
-        chmod((staging + rel).c_str(), rel == "TeamBuddies" || rel == "TeamBuddiesLauncher" ? 0755 : 0644);
+        chmod((staging + rel).c_str(), program(rel) ? 0755 : 0644);
         sync_file(staging + rel);
     }
 

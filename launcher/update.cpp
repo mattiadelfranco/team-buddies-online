@@ -168,9 +168,11 @@ bool remove_tree(const std::wstring& path) {
     return RemoveDirectoryW(path.c_str()) != 0;
 }
 
-// a file a release may hold (tools/package_release.ps1): the programs, the docs, licenses\<name>
+// a file a release may hold (tools/package_release.ps1): the programs (the European discs' games too), the docs,
+// licenses\<name>
 bool allowed(const std::wstring& rel) {
-    static const wchar_t* top[] = {L"TeamBuddies.exe", L"TeamBuddiesLauncher.exe", L"SDL3.dll", L"CHANGELOG.md", L"LICENSE", L"PLAYING.md", L"README.txt"};
+    static const wchar_t* top[] = {L"TeamBuddies.exe", L"TeamBuddiesEU.exe", L"TeamBuddiesEU2.exe", L"TeamBuddiesLauncher.exe", L"SDL3.dll",
+                                   L"CHANGELOG.md", L"LICENSE", L"PLAYING.md", L"README.txt"};
     for (const wchar_t* t : top)
         if (_wcsicmp(rel.c_str(), t) == 0) return true;
     if (rel.size() <= 9 || _wcsnicmp(rel.c_str(), L"licenses\\", 9) != 0 || rel.size() > 9 + 64) return false;

@@ -1,6 +1,6 @@
 #!/bin/sh
 # package_mac.sh - the portable macOS (Apple silicon) archive, as package_linux.sh makes the Linux one: an explicit list of
-# files (the game, its launcher and their two libraries from the build folder, the docs, the licences), so settings,
+# files (the game of each disc, the launcher and their two libraries from the build folder, the docs, the licences), so settings,
 # logs, saves and anything from the disc never end up in it; dist/SHA256SUMS.txt gets its line.
 #   tools/package_mac.sh <version> <source url>     (OUT = the build folder, default build-macos; DIST = dist/)
 set -eu
@@ -14,16 +14,24 @@ NAME=TeamBuddies-$VERSION-macos-arm64
 DIST=${DIST:-$ROOT/dist}
 
 LIBS="libSDL3.0.dylib libMoltenVK.dylib"
-for f in TeamBuddies TeamBuddiesLauncher $LIBS; do [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - run build_mac.sh first"; exit 1; }; done
-newer=$(find "$ROOT/runtime" -type f -newer "$OUT/TeamBuddies" | head -n 1)
-[ -z "$newer" ] || { echo "$newer is newer than the game - run build_mac.sh runtime first"; exit 1; }
+# the games of the USA and European discs go in, so a player only chooses their .cue: TeamBuddiesEU is build_mac.sh
+# with GAME, SEEDS, GEN and DISC set (docs/BUILDING.md), built again for every release like the USA game;
+# TeamBuddiesEU2 (the other European disc) goes in when it is there, under the same checks
+GAMES="TeamBuddies TeamBuddiesEU"
+[ -f "$OUT/TeamBuddiesEU2" ] && GAMES="$GAMES TeamBuddiesEU2"
+for f in $GAMES TeamBuddiesLauncher $LIBS; do
+    [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - run build_mac.sh first (docs/BUILDING.md for the European games)"; exit 1; }; done
+for g in $GAMES; do
+    newer=$(find "$ROOT/runtime" -type f -newer "$OUT/$g" | head -n 1)
+    [ -z "$newer" ] || { echo "$newer is newer than $g - build it again"; exit 1; }
+done
 newer=$(find "$ROOT/launcher" "$ROOT/CHANGELOG.md" -type f -newer "$OUT/TeamBuddiesLauncher" | head -n 1)
 [ -z "$newer" ] || { echo "$newer is newer than the launcher - run build_mac.sh launcher first"; exit 1; }
 # the programs must be arm64, linked to the bundled libraries only (nothing from /opt/homebrew) and signed
-for f in TeamBuddies TeamBuddiesLauncher; do
+for f in $GAMES TeamBuddiesLauncher; do
     lipo -archs "$OUT/$f" | grep -qx arm64 || { echo "$f is not arm64"; exit 1; }
 done
-for f in TeamBuddies TeamBuddiesLauncher $LIBS; do
+for f in $GAMES TeamBuddiesLauncher $LIBS; do
     if otool -L "$OUT/$f" | tail -n +2 | awk '{print $1}' | grep -Ev '^(/usr/lib/|/System/Library/|@rpath/)' | grep -q .; then
         echo "$f links a library from outside the system and the package:"; otool -L "$OUT/$f"; exit 1; fi
     codesign --verify --strict "$OUT/$f" || { echo "$f is not signed: run build_mac.sh"; exit 1; }
@@ -32,7 +40,7 @@ done
 # for (LC_BUILD_VERSION minos, or LC_VERSION_MIN_MACOSX in older libraries) must not be newer
 MIN=${MACOSX_DEPLOYMENT_TARGET:-26.0}
 num() { echo "$1" | awk -F. '{printf "%d\n", $1 * 10000 + $2 * 100 + $3}'; }
-for f in TeamBuddies TeamBuddiesLauncher $LIBS; do
+for f in $GAMES TeamBuddiesLauncher $LIBS; do
     minos=$(otool -l "$OUT/$f" | awk '$2 == "LC_BUILD_VERSION" {b = 1} $2 == "LC_VERSION_MIN_MACOSX" {v = 1}
         b && $1 == "minos" {print $2; exit} v && $1 == "version" {print $2; exit}')
     [ -n "$minos" ] || { echo "$f names no minimum macOS"; exit 1; }
@@ -46,18 +54,19 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 D=$STAGE/$NAME
 mkdir -p "$D/licenses"
-cp "$OUT/TeamBuddies" "$OUT/TeamBuddiesLauncher" "$OUT/libSDL3.0.dylib" "$OUT/libMoltenVK.dylib" "$ROOT/CHANGELOG.md" "$ROOT/LICENSE" "$ROOT/docs/PLAYING.md" "$D/"
+for g in $GAMES; do cp "$OUT/$g" "$D/"; done
+cp "$OUT/TeamBuddiesLauncher" "$OUT/libSDL3.0.dylib" "$OUT/libMoltenVK.dylib" "$ROOT/CHANGELOG.md" "$ROOT/LICENSE" "$ROOT/docs/PLAYING.md" "$D/"
 cp "$ROOT/licenses/"* "$D/licenses/"
 sed -e "s|{VERSION}|$VERSION|g" -e "s|{SOURCE}|$SOURCE|g" "$ROOT/tools/release/README-mac.txt" | tr -d '\r' > "$D/README.txt"
 find "$D" -type f -exec chmod 644 {} +
-chmod 755 "$D/TeamBuddies" "$D/TeamBuddiesLauncher"
+for f in $GAMES TeamBuddiesLauncher; do chmod 755 "$D/$f"; done
 
 # exactly these files, nothing else
-{ printf '%s\n' TeamBuddies TeamBuddiesLauncher libSDL3.0.dylib libMoltenVK.dylib CHANGELOG.md LICENSE PLAYING.md README.txt; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"
+{ printf '%s\n' $GAMES TeamBuddiesLauncher libSDL3.0.dylib libMoltenVK.dylib CHANGELOG.md LICENSE PLAYING.md README.txt; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"
 (cd "$D" && find . -type f | sed 's|^\./||' | sort) > "$STAGE/actual"
 cmp -s "$STAGE/expected" "$STAGE/actual" || { echo "unexpected package contents:"; diff "$STAGE/expected" "$STAGE/actual"; exit 1; }
 # the copies must still carry their signatures (a copy keeps the bytes, so this also catches a stale build)
-for f in TeamBuddies TeamBuddiesLauncher $LIBS; do codesign --verify --strict "$D/$f"; done
+for f in $GAMES TeamBuddiesLauncher $LIBS; do codesign --verify --strict "$D/$f"; done
 
 # archive into a temp file, then swap it in (a failed run never leaves a half-written archive)
 mkdir -p "$DIST"
