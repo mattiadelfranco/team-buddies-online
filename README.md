@@ -133,15 +133,19 @@ Keyboard and mouse, as they come (*Modern*):
 |---|---|---|
 | Move | W A S D, arrows | |
 | Fire, pick up, throw a crate | F | left button |
-| Lock on a target | Left Shift | right button |
-| Switch buddy | Q | wheel |
-| Give orders | R | middle button |
+| Break a crate | Left Shift | double click of the right button, back button |
+| Get in or out of a vehicle, taunt | Left Shift | back button |
+| Lock on, walk without turning (hold) | E | right button |
+| Switch buddy | Q | wheel, turned or pressed |
+| Give orders | R | forward button |
 | Jump | Space | |
-| Action, taunt | E | |
-| Build | B | back button |
-| Binoculars | V | forward button |
+| Build | B | the boxes at the top right |
+| Binoculars | V | |
 | Rotate the view | C | |
 | Battle menu | Esc, Enter | the MENU button |
+
+Your buddy looks where the mouse points, whatever way he walks. *Mouse aim*, *Aim assist* and *Move towards aim* are in the
+battle's menu and in the launcher's Settings, Controls tab.
 
 Two boxes at the top right choose with the mouse what your team builds, and whether it builds freely. The launcher's
 Settings, **Buttons** tab changes every key and controller button, or brings back the port's first keys (*Classic*).

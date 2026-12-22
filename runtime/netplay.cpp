@@ -112,7 +112,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 31: a custom level's own timed power-ups ("powerups", cdrom.cpp levels_with_powerups) change what drops and when;
 //     its "starts": "fixed" keeps the teams' bases in order instead of drawing them (six.cpp: bases_online);
 //     a placed tank of a custom level can be the one the battle's toys build (placed_tank.cpp)
-const u16 PROTO = 31; // 4: the frames of a load take no input (netplay_sync);
+// 32: the mouse's aim travels in a player's right stick and turns the buddy and what he shoots at (battle_mouse.cpp)
+const u16 PROTO = 32; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

@@ -624,15 +624,33 @@ u16 bind_bit(int a) {
     return a >= 0 && a < BA_FAST ? b[a] : 0;
 }
 // the wheel: each notch holds its key down for a few frames, then lets it go as long, so the game sees one press
-// per notch; a quick spin queues at most WHEEL_QUEUE of them. [0] up, [1] down.
-static const int WHEEL_DOWN_FRAMES = 4, WHEEL_QUEUE = 2;
+// per notch; a quick spin queues at most WHEEL_QUEUE of them. [0] up, [1] down. Pressing the wheel turns it easily: the
+// notches while it is down, and just after, are not presses, and a press that a notch came right before is not one
+// where both do the same (wheel_click).
+static const int WHEEL_DOWN_FRAMES = 4, WHEEL_QUEUE = 2, WHEEL_CLICK_FRAMES = 12;
 static int s_wheel_queued[2], s_wheel_left[2];
+static bool s_wheel_click; // the wheel is held down, for the actions on "Wheel"
 void platform_mouse_wheel(int notches) {
     if (notches == 0 || !plat_focused()) return;
     int& q = s_wheel_queued[notches > 0 ? 0 : 1];
     q = std::min(WHEEL_QUEUE, q + (notches > 0 ? notches : -notches));
 }
+static bool key_bound(int key) {
+    for (const auto& keys : g_settings.bind.key)
+        for (int k : keys) if (k == key) return true;
+    return false;
+}
 static void wheel_tick() {
+    static const int middle = key_by_mouse(2), wheel = key_by_mouse(6);
+    static int click_left = 0;
+    static bool down_prev = false;
+    const bool own = key_bound(middle), down = (own || key_bound(wheel)) && plat_key(middle);
+    if (!down) s_wheel_click = false;
+    else if (!down_prev) s_wheel_click = !own && s_wheel_left[0] <= 0 && s_wheel_left[1] <= 0;
+    down_prev = down;
+    if (down) click_left = WHEEL_CLICK_FRAMES;
+    else if (click_left > 0) click_left--;
+    if (click_left > 0) s_wheel_queued[0] = s_wheel_queued[1] = 0;
     for (int d = 0; d < 2; d++) {
         if (s_wheel_left[d] > 0) s_wheel_left[d]--;
         else if (s_wheel_queued[d] > 0) { s_wheel_queued[d]--; s_wheel_left[d] = 2 * WHEEL_DOWN_FRAMES; }
@@ -657,17 +675,29 @@ static void mouse_hud_tick() {
     }
 }
 
+// ("Wheel" is also the wheel's click, unless that has an action of its own)
 bool bind_key_held(int a) {
     for (int k : g_settings.bind.key[a]) {
         const int m = key_mouse(k);
         if (m >= 1 && m <= 5 && s_mouse_on_hud[m]) continue;
-        if (m == 6 ? wheel_held(0) || wheel_held(1) : m == 7 ? wheel_held(0) : m == 8 ? wheel_held(1) : k >= 0 && plat_key(k))
+        if (m == 6 ? wheel_held(0) || wheel_held(1) || (s_wheel_click && !s_mouse_on_hud[2]) : m == 7 ? wheel_held(0) : m == 8 ? wheel_held(1) : k >= 0 && plat_key(k))
             return true;
     }
     return false;
 }
 
+bool bind_mouse_held(int a) {
+    for (int k : g_settings.bind.key[a]) {
+        const int m = key_mouse(k);
+        if (m >= 1 && m <= 5 && !s_mouse_on_hud[m] && plat_key(k)) return true;
+    }
+    return false;
+}
+
 int platform_input_frame() { return s_input_frame; }
+
+static bool s_pad_used;
+bool platform_pad_used() { return s_pad_used; }
 
 void poll_input() {
     for (int p = 0; p < 8; p++) { g_pads[p].buttons = 0; g_pads[p].connected = false; g_pads[p].lx = g_pads[p].ly = g_pads[p].rx = g_pads[p].ry = 0x80; }
@@ -685,6 +715,8 @@ void poll_input() {
     prev_kb = kb;
     // controllers (SDL3); the first one shares player 1 with the keyboard (or is player 2: g_pad_first)
     int pad_family = gamepad_poll(g_pad_first);
+    if (kb_used) s_pad_used = false;
+    else if (pad_family >= 0) s_pad_used = true;
     switch (g_settings.button_icons) {
     case 1: g_input_device = DEV_PLAYSTATION; break;
     case 2: g_input_device = DEV_XBOX; break;
@@ -806,9 +838,11 @@ void poll_input() {
     }
     launcher_solo_pads(); // the launcher's Offline Battle: its players' pads alone
     online_pause_input(); // online battle: START opens this machine's own menu, the game never pauses
+    battle_mouse_input(); // a double click on a crate breaks it; where the mouse aims goes out in the right stick
     build_hud_input(); // the build boxes: a pick goes out as this machine's pad input
     launcher_link_input(); // between battles: the host's next battle goes out as this frame's input
     netplay_sync(); // online: replaces the pads with both players' input for this frame
+    battle_mouse_apply(); // where every player's mouse aims
     build_hud_apply(); // a pick in the build boxes, of any player: done for its team, taken off its pad
     launcher_link_tick();
     discord_tick();

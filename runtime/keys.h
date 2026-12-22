@@ -17,7 +17,7 @@ struct BindActionInfo {
 inline const BindActionInfo& bind_action(int a) {
     static const BindActionInfo k[BA_COUNT] = {
         {"up", L"Up", L"Move up"}, {"down", L"Down", L"Move down"}, {"left", L"Left", L"Move left"},
-        {"right", L"Right", L"Move right"}, {"cross", L"Cross", L"Jump"}, {"circle", L"Circle", L"Action, taunt"},
+        {"right", L"Right", L"Move right"}, {"cross", L"Cross", L"Jump"}, {"circle", L"Circle", L"Break crate"},
         {"square", L"Square", L"Fire, pick up"}, {"triangle", L"Triangle", L"Next buddy"},
         {"l1", L"L1", L"Give orders"}, {"r1", L"R1", L"Lock on"}, {"l2", L"L2", L"Build"},
         {"r2", L"R2", L"Binoculars"}, {"start", L"Start", L"Pause"}, {"select", L"Select", L"Rotate view"},
@@ -120,12 +120,14 @@ inline const PadInfo& pad_info(int p) {
 }
 
 // the keys of each action: Modern (the defaults: WASD and the mouse, as PC games have them) and Classic (the keys the
-// game had first, close to the pad's layout); the controller's buttons are the same for both
+// game had first, close to the pad's layout); the controller's buttons are the same for both. In Modern, breaking a crate
+// (Circle) is pressed on the move, so it is where no finger leaves W A S D or the mouse; the wheel's click is not on an
+// action of its own, because it turns the wheel too easily (bind_key_held).
 inline void bind_keys_preset(int (&keys)[BA_COUNT][BIND_KEYS], bool classic) {
     static const char* const modern[BA_COUNT][BIND_KEYS] = {
-        {"W", "Up"}, {"S", "Down"}, {"A", "Left"}, {"D", "Right"}, {"Space", nullptr}, {"E", nullptr},
-        {"F", "Mouse Left"}, {"Q", "Wheel"}, {"R", "Mouse Middle"}, {"Left Shift", "Mouse Right"}, {"B", "Mouse 4"},
-        {"V", "Mouse 5"}, {"Escape", "Enter"}, {"C", nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {"Tab", nullptr}};
+        {"W", "Up"}, {"S", "Down"}, {"A", "Left"}, {"D", "Right"}, {"Space", nullptr}, {"Left Shift", "Mouse 4"},
+        {"F", "Mouse Left"}, {"Q", "Wheel"}, {"R", "Mouse 5"}, {"E", "Mouse Right"}, {"B", nullptr},
+        {"V", nullptr}, {"Escape", "Enter"}, {"C", nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {"Tab", nullptr}};
     static const char* const old[BA_COUNT][BIND_KEYS] = {
         {"Up", nullptr}, {"Down", nullptr}, {"Left", nullptr}, {"Right", nullptr}, {"Z", nullptr}, {"X", nullptr},
         {"A", nullptr}, {"S", nullptr}, {"Q", nullptr}, {"W", nullptr}, {"E", nullptr}, {"R", nullptr},
