@@ -104,6 +104,11 @@ void report() {
         if (t.empty()) continue;
         s += "\n== " + plat::to_utf8(l.substr(s_dir.size())) + "\n" + t.substr(t.size() > 1500 ? t.size() - 1500 : 0);
     }
+    // it gets pasted in public: the folders, which often name the player, stay out
+    for (const std::wstring& path : {s_disc.cue, s_dir}) {
+        const std::string dir = plat::to_utf8(path.substr(0, path.find_last_of(L"\\/") + 1));
+        for (size_t at = 0; dir.size() > 1 && (at = s.find(dir, at)) != std::string::npos;) s.erase(at, dir.size());
+    }
     s_copied = SDL_SetClipboardText(s.c_str());
 }
 
