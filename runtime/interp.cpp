@@ -693,6 +693,11 @@ void draw(const Frame& A, const Frame& B, float t) {
         GpuDrawState st = b.st; // the clip rectangle moves along to the buffer on screen
         st.clip_x1 = (s16)(st.clip_x1 + dx); st.clip_x2 = (s16)(st.clip_x2 + dx);
         st.clip_y1 = (s16)(st.clip_y1 + dy); st.clip_y2 = (s16)(st.clip_y2 + dy);
+        if (st.w2m) { // a marker over a unit is narrowed about its own middle: that moves along with it
+            float sum = 0, mx, my;
+            for (int k = 0; k < b.n; k++) { move(b.dx[k], b.dy[k], mx, my); sum += mx; }
+            st.w2c += sum / b.n;
+        }
         switch (b.kind) {
         case K_POLY: {
             VertexF v[4];
