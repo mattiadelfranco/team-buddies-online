@@ -96,6 +96,11 @@ echo "=== linking"
 # the C++ runtime linked in, so the binary runs on distributions with an older one
 $CXX -o "$OUT/$GAME" "$OBJ/"*.o ${GENOBJ:+"$GENOBJ/"*.o} ${SDL3_DIR:+"-L$SDL3_DIR/lib"} ${SDL3_DIR:+-lSDL3} $SDL_LIBS \
     -rdynamic -Wl,-rpath,'$ORIGIN' -static-libstdc++ -static-libgcc -lpthread -ldl
+if [ "$MODE" = engine ]; then # what makes $GAME.code on the player's PC (tools/package_maker.sh)
+    for f in recomp make_game; do
+        $CXX $CFLAGS -w "$ROOT/recomp/$f.cpp" -o "$OUT/$f" -static-libstdc++ -static-libgcc -lpthread
+    done
+fi
 echo "=== done: $OUT/$GAME"
 fi
 

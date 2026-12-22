@@ -409,7 +409,8 @@ void app_disc_chosen(const std::wstring& picked) {
             save();
             tell_first_start(true);
         }
-        disc_problem(bad.state == 2 ? L"That isn't a Team Buddies disc this version knows" : bad.title, bad.detail + L".");
+        disc_problem(bad.state == 2 ? L"That isn't a Team Buddies disc this version knows" : bad.title,
+                     bad.detail + (bad.state == 2 ? L"." : L". Put the .cue and its .bin in the same folder, then choose the .cue again."));
         return;
     }
     save();

@@ -116,6 +116,9 @@ install_name_tool -id @rpath/libMoltenVK.dylib "$OUT/libMoltenVK.dylib"
 install_name_tool -change "$(otool -L "$OUT/$GAME" | awk '/libSDL3/ {print $1; exit}')" @rpath/libSDL3.0.dylib "$OUT/$GAME"
 # arm64 refuses unsigned or modified binaries: an ad-hoc signature (not notarized, see README)
 for f in libSDL3.0.dylib libMoltenVK.dylib "$GAME"; do codesign --force --sign - "$OUT/$f"; done
+if [ "$MODE" = engine ]; then # what makes $GAME.code on the player's Mac (tools/package_maker.sh)
+    for f in recomp make_game; do $CXX $MINOS $CFLAGS -w "$ROOT/recomp/$f.cpp" -o "$OUT/$f"; done
+fi
 echo "=== done: $OUT/$GAME"
 fi
 [ "$MODE" != engine ] || exit 0

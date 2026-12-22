@@ -230,7 +230,7 @@ FirstStartAsk first_start_draw(int& language) {
         }
         if (button_text(ID_FS_OTHER, centred(y + 68, 200, 40), L"Choose another disc")) ask = FS_CHOOSE_DISC;
     } else if (s_page == PG_MAKING) {
-        float y = heading(top, s_again ? L"Updating your game" : L"Making your game", L"You can use the computer meanwhile. If you close the launcher, it goes on from here next time.");
+        float y = heading(top, s_again ? L"Updating your game" : L"Making your game", L"You can use the computer meanwhile. If you close this, it goes on next time.");
         const Rc bar = centred(y + 16, column(), 12);
         fill(bar, col::surface_highest, 6);
         const float share = anim(ID_FS_BAR, (float)s_pct / 100, 6);
@@ -247,7 +247,7 @@ FirstStartAsk first_start_draw(int& language) {
         if (button_text(ID_FS_COPY, centred(y + 68, 220, 40), s_copied ? L"Report copied" : L"Copy the report", s_copied ? ic::check : (wchar_t)0)) report();
         if (!w.other_disc && button_text(ID_FS_OTHER, centred(y + 112, 220, 40), L"Choose another disc")) ask = FS_CHOOSE_DISC;
     } else {
-        const float y = heading(top, L"Ready to play!", L"From now on the launcher opens right away. To play another disc, press Change disc at the bottom.") + 12;
+        const float y = heading(top, L"Ready to play!", L"To play another disc later, press Change disc at the bottom.") + 12;
         const Rc a = {W / 2 - 270, y, 260, 56}, b = {W / 2 + 10, y, 260, 56};
         if (button_hero(ID_FS_ONLINE, a, L"Play online", ic::game) || enter) { s_open = false; ask = FS_ONLINE; }
         if (button_tonal(ID_FS_STORY, b, L"Story Mode", ic::play)) { s_open = false; ask = FS_STORY; }

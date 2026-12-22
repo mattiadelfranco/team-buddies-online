@@ -133,6 +133,11 @@ if [ "$MODE" != launcher ]; then
         "/MANIFESTINPUT:$ROOT/runtime/game.manifest" "$OBJ/"*.obj ${GENOBJ:+"$GENOBJ/"*.obj} "$OUT/game.res" \
         "$SDL/lib/x64/SDL3.lib"
     cp "$SDL/lib/x64/SDL3.dll" "$OUT/"
+    if [ "$MODE" = engine ]; then # what makes $GAME.code on the player's PC (tools/package_maker.sh)
+        mkdir -p "$OUT/maker-obj"
+        compile "$OUT/maker-obj" "$ROOT/recomp/recomp.cpp" "$ROOT/recomp/make_game.cpp"
+        for f in recomp make_game; do link "/OUT:$OUT/$f.exe" /SUBSYSTEM:CONSOLE "$OUT/maker-obj/$f.obj"; done
+    fi
     echo "=== done: $OUT/$GAME.exe"
 fi
 
