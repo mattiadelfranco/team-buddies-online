@@ -13,10 +13,12 @@ echo "$SOURCE" | grep -Eq '^https://[^[:space:]|&]+$' || { echo "bad source url 
 NAME=TeamBuddies-$VERSION-linux-x86_64
 DIST=${DIST:-$ROOT/dist}
 
-# the binaries must exist and be newer than every runtime source. Every disc's game goes in, so a player only
-# chooses their .cue: TeamBuddiesEU and TeamBuddiesEU2 are build.sh with GAME, SEEDS, GEN and DISC set
-# (docs/BUILDING.md), and are built again for every release like the USA game
-GAMES="TeamBuddies TeamBuddiesEU TeamBuddiesEU2"
+# the binaries must exist and be newer than every runtime source. The games of the USA and European discs go in,
+# so a player only chooses their .cue: TeamBuddiesEU is build.sh with GAME, SEEDS, GEN and DISC set
+# (docs/BUILDING.md), built again for every release like the USA game; TeamBuddiesEU2 (the other European disc)
+# goes in when it is there, under the same checks
+GAMES="TeamBuddies TeamBuddiesEU"
+[ -f "$OUT/TeamBuddiesEU2" ] && GAMES="$GAMES TeamBuddiesEU2"
 for f in $GAMES TeamBuddiesLauncher libSDL3.so.0; do
     [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - run build.sh first (docs/BUILDING.md for the European games)"; exit 1; }; done
 for g in $GAMES; do

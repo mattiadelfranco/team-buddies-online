@@ -31,7 +31,7 @@ FILES
   TeamBuddiesLauncher disc, settings, patch notes, updates
   TeamBuddies         the game for the USA disc
   TeamBuddiesEU       the same for the European disc SCES-02986 (En/Es/It)
-  TeamBuddiesEU2      the same for the European disc SCES-01923 (En/Fr/De)
+  TeamBuddiesEU2      the same for SCES-01923 (En/Fr/De), when included
   libSDL3.0.dylib     window, sound, controllers and Vulkan (SDL 3)
   libMoltenVK.dylib   Vulkan on top of Metal (MoltenVK)
   PLAYING.md          settings, controls, hotkeys, online play

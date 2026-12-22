@@ -182,11 +182,11 @@ so the same input gives the same fingerprints whatever the graphics settings.
 `licenses\`) and `dist\SHA256SUMS.txt`. It copies an explicit list of files, so settings, logs, saves,
 debug files and anything from the disc never end up in it. Upload both to a GitHub release.
 
-Every package holds the game of each disc (`TeamBuddies`, `TeamBuddiesEU`, `TeamBuddiesEU2`), so a player only
-chooses their `.cue`: build the two European games above into the same build folder before packaging. The scripts stop
-when one is missing or older than the runtime, so a release never carries a stale one. Launchers of 0.13.0 and older
-refuse a package with the European games (their updater allows only the files they know): the first release
-with them must come after one whose launcher knows them.
+Every package holds the games of the USA and European discs (`TeamBuddies`, `TeamBuddiesEU`), and `TeamBuddiesEU2` when
+it was built, so a player only chooses their `.cue`: build the European games above into the same build folder before
+packaging. The scripts stop when one is missing or older than the runtime, so a release never carries a stale one. The
+updater takes only the files it knows: a package with the European games installs only over a launcher that knows them
+(this one and later), so the first release with them is installed by hand.
 
 On Linux, `tools/package_linux.sh 0.2.0 <source url>` does the same from `build-linux/` (or `OUT`):
 `dist/TeamBuddies-0.2.0-linux-x86_64.tar.gz` (game, `libSDL3.so.0`, `README.txt`, docs, licences), and its

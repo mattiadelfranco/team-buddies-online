@@ -14,10 +14,12 @@ $dist = Join-Path $root "dist"
 $name = "TeamBuddies-$Version-win"
 $stage = Join-Path $dist $name
 
-# the binaries must exist and be newer than every runtime and launcher source. Every disc's game goes in, so a
-# player only chooses their .cue: TeamBuddiesEU.exe and TeamBuddiesEU2.exe are build.bat with GAME, SEEDS, GEN and
-# DISC set (docs/BUILDING.md), and are built again for every release like the USA game
-$games = "TeamBuddies.exe", "TeamBuddiesEU.exe", "TeamBuddiesEU2.exe"
+# the binaries must exist and be newer than every runtime and launcher source. The games of the USA and European
+# discs go in, so a player only chooses their .cue: TeamBuddiesEU.exe is build.bat with GAME, SEEDS, GEN and DISC
+# set (docs/BUILDING.md), built again for every release like the USA game. TeamBuddiesEU2.exe (the other European
+# disc) goes in when it is there, under the same checks
+$games = @("TeamBuddies.exe", "TeamBuddiesEU.exe")
+if (Test-Path (Join-Path $build "TeamBuddiesEU2.exe")) { $games += "TeamBuddiesEU2.exe" }
 $bins = $games + "TeamBuddiesLauncher.exe", "SDL3.dll" | ForEach-Object { Join-Path $build $_ }
 foreach ($b in $bins) { if (-not (Test-Path $b)) { throw "missing $b - run build.bat first (docs/BUILDING.md for the European games)" } }
 $newest = Get-ChildItem (Join-Path $root "runtime"), (Join-Path $root "launcher") -File -Recurse |

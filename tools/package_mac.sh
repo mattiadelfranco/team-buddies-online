@@ -14,9 +14,11 @@ NAME=TeamBuddies-$VERSION-macos-arm64
 DIST=${DIST:-$ROOT/dist}
 
 LIBS="libSDL3.0.dylib libMoltenVK.dylib"
-# every disc's game goes in, so a player only chooses their .cue: TeamBuddiesEU and TeamBuddiesEU2 are build_mac.sh
-# with GAME, SEEDS, GEN and DISC set (docs/BUILDING.md), and are built again for every release like the USA game
-GAMES="TeamBuddies TeamBuddiesEU TeamBuddiesEU2"
+# the games of the USA and European discs go in, so a player only chooses their .cue: TeamBuddiesEU is build_mac.sh
+# with GAME, SEEDS, GEN and DISC set (docs/BUILDING.md), built again for every release like the USA game;
+# TeamBuddiesEU2 (the other European disc) goes in when it is there, under the same checks
+GAMES="TeamBuddies TeamBuddiesEU"
+[ -f "$OUT/TeamBuddiesEU2" ] && GAMES="$GAMES TeamBuddiesEU2"
 for f in $GAMES TeamBuddiesLauncher $LIBS; do
     [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - run build_mac.sh first (docs/BUILDING.md for the European games)"; exit 1; }; done
 for g in $GAMES; do

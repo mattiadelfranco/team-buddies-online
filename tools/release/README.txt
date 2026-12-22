@@ -17,7 +17,7 @@ FILES
   TeamBuddiesLauncher.exe   settings, disc choice, patch notes and Play
   TeamBuddies.exe           the game for the USA disc (also runs on its own)
   TeamBuddiesEU.exe         the same for the European disc SCES-02986 (En/Es/It)
-  TeamBuddiesEU2.exe        the same for the European disc SCES-01923 (En/Fr/De)
+  TeamBuddiesEU2.exe        the same for SCES-01923 (En/Fr/De), when included
   SDL3.dll                  controllers
   PLAYING.md                settings, controls, hotkeys, online play
   CHANGELOG.md              what changed in each version
