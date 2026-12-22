@@ -6,6 +6,8 @@ How the build works: `docs/BUILDING.md`.
 ## Parts and what each owns
 - `recomp/` — the recompiler: reads the executables from the disc image, writes C++ to `generated/` (never committed).
   The port's patches to the game's code are its tables (`k_patches`).
+  `make_game.cpp` runs it and a bundled clang on the player's PC: `<game>.code`, the game's code as a library.
+- `runtime/module/` — what that library is compiled with; `game_module.cpp` loads it (`TB_ENGINE` builds, no game code inside).
 - `runtime/` — the PlayStation's hardware and kernel in native code (`cpu`, `mem`, `gpu`, `gte`, `spu`, `cdrom`,
   `sio`, `sched`, `bios`), the renderers, input, saves, settings, online play (`netplay`, `online_*`, `six`).
   `rec.h` is the interface to the recompiled code; `psx.h` the one between runtime modules.
