@@ -4,6 +4,7 @@
 #include "update_impl.h"
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <cwctype>
 
 namespace upd {
@@ -21,6 +22,22 @@ std::string editor_package(const std::wstring& tag) {
     const char* sys = "linux-x86_64";
 #endif
     return "teambuddies-editor-" + ascii(without_v(tag)) + "-" + sys + ".zip";
+}
+
+const char* const kMakerDirs[5] = {"maker/", "maker/bin/", "maker/lib/", "maker/src/", "maker/src/include/"};
+
+bool maker_file(const std::string& rel) {
+    const size_t s = rel.rfind('/');
+    if (s == std::string::npos || rel.size() - s - 1 > 64 || rel.size() == s + 1 || rel[s + 1] == '.') return false;
+    const std::string dir = rel.substr(0, s + 1);
+    if (std::none_of(kMakerDirs, kMakerDirs + 5, [&](const char* d) { return dir == d; })) return false;
+    for (size_t i = s + 1; i < rel.size(); i++)
+        if (!(isalnum((unsigned char)rel[i]) || strchr("._-+", rel[i]))) return false; // libc++.1.dylib
+    return rel.size() < 4 || rel.compare(rel.size() - 4, 4, ".old") != 0;
+}
+
+bool maker_program(const std::string& rel) {
+    return rel.compare(0, 10, "maker/bin/") == 0 || rel == "maker/make_game" || rel == "maker/recomp";
 }
 
 std::vector<int> version_parts(const std::wstring& v) {

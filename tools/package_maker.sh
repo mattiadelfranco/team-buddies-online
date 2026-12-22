@@ -19,6 +19,7 @@ fi
 cp "$BUILD/make_game$EXE" "$BUILD/recomp$EXE" "$DEST/"
 cp -L "$LLVM/bin/clang$EXE" "$DEST/bin/clang$EXE"
 cp -L "$LLD/bin/$LINKER" "$DEST/bin/$LINKER"
+[ "$LINKER" != ld.lld ] || strip "$DEST/bin/clang" "$DEST/bin/ld.lld" # LLVM's own are a third symbols
 if [ -n "${TOOL_LIBS:-}" ]; then
     mkdir -p "$DEST/lib"
     for f in $TOOL_LIBS; do cp -L "$f" "$DEST/lib/"; done
@@ -27,7 +28,7 @@ cp "$ROOT/runtime/rec.h" "$ROOT/runtime/module/module.cpp" "$ROOT/extra_seeds.tx
 cp "$ROOT/runtime/module/include/"* "$DEST/src/include/"
 cp "$ROOT/runtime/module/libSystem.tbd" "$DEST/src/"
 [ -z "$EXE" ] || cp "$BUILD/"TeamBuddies*.lib "$DEST/src/"
-# what the library depends on, the same on every system for the same source: the launcher makes the game again when it changes
+# what the library depends on: the launcher makes the game again when it changes
 (cd "$ROOT" && cat recomp/recomp.cpp recomp/make_game.cpp recomp/*.inc runtime/rec.h runtime/module/module.cpp extra_seeds.txt \
-    extra_seeds_pal.txt && "$LLVM/bin/clang$EXE" --version 2>/dev/null | head -n 1) | git hash-object --stdin > "$DEST/id.txt"
+    extra_seeds_pal.txt && git hash-object --no-filters "$DEST/bin/clang$EXE") | git hash-object --stdin > "$DEST/id.txt"
 echo "$DEST  $(du -sh "$DEST" | cut -f1)  id $(cat "$DEST/id.txt")"

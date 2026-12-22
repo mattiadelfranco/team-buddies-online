@@ -63,7 +63,7 @@ without Vulkan drivers) draws the original picture.
 | **Europe**, SCES-02986 | English, Spanish, Italian | Experimental. The language is picked in the launcher, and the level editor needs this disc |
 | **Europe**, SCES-01923 | English, French, German | Experimental. No custom levels, no level editor; the game asks for the language itself |
 
-Each disc has its own build of the game (`TeamBuddies`, `TeamBuddiesEU`, `TeamBuddiesEU2`), and one launcher serves them
+The launcher makes the game from your disc the first time (a few minutes at most), and one launcher serves them
 all. Online, players meet only others with the same disc.
 
 ## Getting started

@@ -1,6 +1,6 @@
 #!/bin/sh
-# package_linux.sh - the portable Linux release archive for GitHub, as package_release.ps1 makes the Windows zip:
-# an explicit list of files (the game of each disc, the launcher and libSDL3.so.0 from the build folder, the docs, the licences), so
+# package_linux.sh - the portable Linux release archive for GitHub, as package_win.sh makes the Windows zip:
+# an explicit list of files (the program of each disc, maker/, the launcher and libSDL3.so.0 from the build folder, the docs, the licences), so
 # settings, logs, saves and anything from the disc never end up in it; dist/SHA256SUMS.txt gets its line.
 #   tools/package_linux.sh <version> <source url>     (OUT = the build folder, default build-linux; DIST = dist/)
 set -eu
@@ -13,17 +13,16 @@ echo "$SOURCE" | grep -Eq '^https://[^[:space:]|&]+$' || { echo "bad source url 
 NAME=TeamBuddies-$VERSION-linux-x86_64
 DIST=${DIST:-$ROOT/dist}
 
-# the binaries must exist and be newer than every runtime source. The games of the USA and European discs go in,
-# so a player only chooses their .cue: TeamBuddiesEU is build.sh with GAME, SEEDS, GEN and DISC set
-# (docs/BUILDING.md), built again for every release like the USA game; TeamBuddiesEU2 (the other European disc)
-# goes in when it is there, under the same checks
-GAMES="TeamBuddies TeamBuddiesEU"
-[ -f "$OUT/TeamBuddiesEU2" ] && GAMES="$GAMES TeamBuddiesEU2"
+# the binaries must exist and be newer than every runtime source. The program of each disc goes in, so a player only
+# chooses their .cue; none holds the game's code (build.sh engine, with GAME set): the launcher makes that
+# from the player's disc with maker/ (tools/package_maker.sh, which takes LLVM, LLD and TOOL_LIBS)
+GAMES="TeamBuddies TeamBuddiesEU TeamBuddiesEU2"
 for f in $GAMES TeamBuddiesLauncher libSDL3.so.0; do
-    [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - run build.sh first (docs/BUILDING.md for the European games)"; exit 1; }; done
+    [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - GAME=<name> build.sh engine makes each game, build.sh launcher the launcher"; exit 1; }; done
 for g in $GAMES; do
     newer=$(find "$ROOT/runtime" -type f -newer "$OUT/$g" | head -n 1)
     [ -z "$newer" ] || { echo "$newer is newer than $g - build it again"; exit 1; }
+    grep -aq "The game is not ready yet" "$OUT/$g" || { echo "$g holds the game's code - build it with the engine mode"; exit 1; }
 done
 newer=$(find "$ROOT/launcher" "$ROOT/CHANGELOG.md" -type f -newer "$OUT/TeamBuddiesLauncher" | head -n 1)
 [ -z "$newer" ] || { echo "$newer is newer than the launcher - run build.sh launcher first"; exit 1; }
@@ -38,26 +37,28 @@ for g in $GAMES; do cp "$OUT/$g" "$D/"; done
 cp "$OUT/TeamBuddiesLauncher" "$OUT/libSDL3.so.0" "$ROOT/CHANGELOG.md" "$ROOT/LICENSE" "$ROOT/docs/PLAYING.md" "$D/"
 cp "$ROOT/licenses/"* "$D/licenses/"
 sed -e "s|{VERSION}|$VERSION|g" -e "s|{SOURCE}|$SOURCE|g" "$ROOT/tools/release/README-linux.txt" | tr -d '\r' > "$D/README.txt"
+sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
+MAKER=$(cd "$D" && find maker -type f)
 find "$D" -type f -exec chmod 644 {} +
-for f in $GAMES TeamBuddiesLauncher; do chmod 755 "$D/$f"; done
+for f in $GAMES TeamBuddiesLauncher maker/make_game maker/recomp maker/bin/clang maker/bin/ld.lld; do chmod 755 "$D/$f"; done
 
 # exactly these files, nothing else
-{ printf '%s\n' $GAMES TeamBuddiesLauncher libSDL3.so.0 CHANGELOG.md LICENSE PLAYING.md README.txt; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"
+{ printf '%s\n' $GAMES TeamBuddiesLauncher libSDL3.so.0 CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"
 (cd "$D" && find . -type f | sed 's|^\./||' | sort) > "$STAGE/actual"
 cmp -s "$STAGE/expected" "$STAGE/actual" || { echo "unexpected package contents:"; diff "$STAGE/expected" "$STAGE/actual"; exit 1; }
 
 # archive into a temp file, then swap it in (a failed run never leaves a half-written archive)
 mkdir -p "$DIST"
-tar -C "$STAGE" --sort=name --owner=0 --group=0 --numeric-owner -czf "$DIST/$NAME.tar.gz.partial" "$NAME"
-mv "$DIST/$NAME.tar.gz.partial" "$DIST/$NAME.tar.gz"
+XZ_OPT="-T0 -3" tar -C "$STAGE" --sort=name --owner=0 --group=0 --numeric-owner -cJf "$DIST/$NAME.tar.xz.partial" "$NAME"
+mv "$DIST/$NAME.tar.xz.partial" "$DIST/$NAME.tar.xz"
 
 # SHA256SUMS.txt: this archive's line replaced, the other packages' kept
-hash=$(sha256sum "$DIST/$NAME.tar.gz" | cut -d' ' -f1)
-{ if [ -f "$DIST/SHA256SUMS.txt" ]; then grep -v "  $NAME.tar.gz\$" "$DIST/SHA256SUMS.txt" || true; fi
-  echo "$hash  $NAME.tar.gz"; } > "$DIST/SHA256SUMS.txt.tmp"
+hash=$(sha256sum "$DIST/$NAME.tar.xz" | cut -d' ' -f1)
+{ if [ -f "$DIST/SHA256SUMS.txt" ]; then grep -v "  $NAME.tar.xz\$" "$DIST/SHA256SUMS.txt" || true; fi
+  echo "$hash  $NAME.tar.xz"; } > "$DIST/SHA256SUMS.txt.tmp"
 mv "$DIST/SHA256SUMS.txt.tmp" "$DIST/SHA256SUMS.txt"
 # a signature of the old SHA256SUMS.txt would make the launchers refuse the release: sign it again
 rm -f "$DIST/SHA256SUMS.txt.sig"
-echo "$DIST/$NAME.tar.gz  $(du -h "$DIST/$NAME.tar.gz" | cut -f1)"
+echo "$DIST/$NAME.tar.xz  $(du -h "$DIST/$NAME.tar.xz" | cut -f1)"
 echo "$DIST/SHA256SUMS.txt  $hash"
-echo "SHA256SUMS.txt changed: sign it on Windows (tools\\sign_release.ps1) before uploading"
+echo "SHA256SUMS.txt changed: sign it (tools/sign_release.sh, or tools\\sign_release.ps1 on Windows) before uploading"

@@ -1,6 +1,6 @@
 #!/bin/sh
 # package_mac.sh - the portable macOS (Apple silicon) archive, as package_linux.sh makes the Linux one: an explicit list of
-# files (the game of each disc, the launcher and their two libraries from the build folder, the docs, the licences), so settings,
+# files (the program of each disc, maker/, the launcher and their two libraries from the build folder, the docs, the licences), so settings,
 # logs, saves and anything from the disc never end up in it; dist/SHA256SUMS.txt gets its line.
 #   tools/package_mac.sh <version> <source url>     (OUT = the build folder, default build-macos; DIST = dist/)
 set -eu
@@ -14,16 +14,16 @@ NAME=TeamBuddies-$VERSION-macos-arm64
 DIST=${DIST:-$ROOT/dist}
 
 LIBS="libSDL3.0.dylib libMoltenVK.dylib"
-# the games of the USA and European discs go in, so a player only chooses their .cue: TeamBuddiesEU is build_mac.sh
-# with GAME, SEEDS, GEN and DISC set (docs/BUILDING.md), built again for every release like the USA game;
-# TeamBuddiesEU2 (the other European disc) goes in when it is there, under the same checks
-GAMES="TeamBuddies TeamBuddiesEU"
-[ -f "$OUT/TeamBuddiesEU2" ] && GAMES="$GAMES TeamBuddiesEU2"
+# the binaries must exist and be newer than every runtime source. The program of each disc goes in, so a player only
+# chooses their .cue; none holds the game's code (build_mac.sh engine, with GAME set): the launcher makes that
+# from the player's disc with maker/ (tools/package_maker.sh, which takes LLVM, LLD and TOOL_LIBS)
+GAMES="TeamBuddies TeamBuddiesEU TeamBuddiesEU2"
 for f in $GAMES TeamBuddiesLauncher $LIBS; do
-    [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - run build_mac.sh first (docs/BUILDING.md for the European games)"; exit 1; }; done
+    [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - GAME=<name> build_mac.sh engine makes each game, build_mac.sh launcher the launcher"; exit 1; }; done
 for g in $GAMES; do
     newer=$(find "$ROOT/runtime" -type f -newer "$OUT/$g" | head -n 1)
     [ -z "$newer" ] || { echo "$newer is newer than $g - build it again"; exit 1; }
+    grep -aq "The game is not ready yet" "$OUT/$g" || { echo "$g holds the game's code - build it with the engine mode"; exit 1; }
 done
 newer=$(find "$ROOT/launcher" "$ROOT/CHANGELOG.md" -type f -newer "$OUT/TeamBuddiesLauncher" | head -n 1)
 [ -z "$newer" ] || { echo "$newer is newer than the launcher - run build_mac.sh launcher first"; exit 1; }
@@ -58,33 +58,41 @@ for g in $GAMES; do cp "$OUT/$g" "$D/"; done
 cp "$OUT/TeamBuddiesLauncher" "$OUT/libSDL3.0.dylib" "$OUT/libMoltenVK.dylib" "$ROOT/CHANGELOG.md" "$ROOT/LICENSE" "$ROOT/docs/PLAYING.md" "$D/"
 cp "$ROOT/licenses/"* "$D/licenses/"
 sed -e "s|{VERSION}|$VERSION|g" -e "s|{SOURCE}|$SOURCE|g" "$ROOT/tools/release/README-mac.txt" | tr -d '\r' > "$D/README.txt"
+sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
+MAKER=$(cd "$D" && find maker -type f)
 find "$D" -type f -exec chmod 644 {} +
-for f in $GAMES TeamBuddiesLauncher; do chmod 755 "$D/$f"; done
+for f in $GAMES TeamBuddiesLauncher maker/make_game maker/recomp maker/bin/clang maker/bin/ld64.lld; do chmod 755 "$D/$f"; done
 
 # exactly these files, nothing else
-{ printf '%s\n' $GAMES TeamBuddiesLauncher libSDL3.0.dylib libMoltenVK.dylib CHANGELOG.md LICENSE PLAYING.md README.txt; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"
+{ printf '%s\n' $GAMES TeamBuddiesLauncher libSDL3.0.dylib libMoltenVK.dylib CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"
 (cd "$D" && find . -type f | sed 's|^\./||' | sort) > "$STAGE/actual"
 cmp -s "$STAGE/expected" "$STAGE/actual" || { echo "unexpected package contents:"; diff "$STAGE/expected" "$STAGE/actual"; exit 1; }
 # the copies must still carry their signatures (a copy keeps the bytes, so this also catches a stale build)
 for f in $GAMES TeamBuddiesLauncher $LIBS; do codesign --verify --strict "$D/$f"; done
+# and nothing in maker/ may need a library from outside it and the system
+for f in $(cd "$D" && find maker -maxdepth 1 -perm -100 -type f; cd "$D" && find maker/bin maker/lib -type f); do
+    if otool -L "$D/$f" | tail -n +2 | awk '{print $1}' | grep -Ev '^(/usr/lib/|/System/Library/|@rpath/|@loader_path/)' | grep -q .; then
+        echo "$f links a library from outside the system and the package:"; otool -L "$D/$f"; exit 1; fi
+    codesign --verify --strict "$D/$f"
+done
 
 # archive into a temp file, then swap it in (a failed run never leaves a half-written archive)
 mkdir -p "$DIST"
 # no extended attributes, ACLs or Mac metadata (com.apple.provenance and the like would land in pax headers, which
 # GNU tar warns about on every file); COPYFILE_DISABLE alone only stops the ._ files
-COPYFILE_DISABLE=1 tar -C "$STAGE" --uid 0 --gid 0 --numeric-owner --no-xattrs --no-acls --no-mac-metadata \
-    -czf "$DIST/$NAME.tar.gz.partial" "$NAME"
-if gzip -dc "$DIST/$NAME.tar.gz.partial" | LC_ALL=C grep -aq 'LIBARCHIVE\.xattr\|SCHILY\.xattr\|SCHILY\.acl'; then
-    echo "the archive still carries extended attributes"; rm -f "$DIST/$NAME.tar.gz.partial"; exit 1; fi
-mv "$DIST/$NAME.tar.gz.partial" "$DIST/$NAME.tar.gz"
+COPYFILE_DISABLE=1 tar --options 'xz:compression-level=3,xz:threads=0' -C "$STAGE" --uid 0 --gid 0 --numeric-owner --no-xattrs --no-acls --no-mac-metadata \
+    -cJf "$DIST/$NAME.tar.xz.partial" "$NAME"
+if tar -cf - "@$DIST/$NAME.tar.xz.partial" | LC_ALL=C grep -aq 'LIBARCHIVE\.xattr\|SCHILY\.xattr\|SCHILY\.acl'; then
+    echo "the archive still carries extended attributes"; rm -f "$DIST/$NAME.tar.xz.partial"; exit 1; fi
+mv "$DIST/$NAME.tar.xz.partial" "$DIST/$NAME.tar.xz"
 
 # SHA256SUMS.txt: this archive's line replaced, the other packages' kept
-hash=$(shasum -a 256 "$DIST/$NAME.tar.gz" | cut -d' ' -f1)
-{ if [ -f "$DIST/SHA256SUMS.txt" ]; then grep -v "  $NAME.tar.gz\$" "$DIST/SHA256SUMS.txt" || true; fi
-  echo "$hash  $NAME.tar.gz"; } > "$DIST/SHA256SUMS.txt.tmp"
+hash=$(shasum -a 256 "$DIST/$NAME.tar.xz" | cut -d' ' -f1)
+{ if [ -f "$DIST/SHA256SUMS.txt" ]; then grep -v "  $NAME.tar.xz\$" "$DIST/SHA256SUMS.txt" || true; fi
+  echo "$hash  $NAME.tar.xz"; } > "$DIST/SHA256SUMS.txt.tmp"
 mv "$DIST/SHA256SUMS.txt.tmp" "$DIST/SHA256SUMS.txt"
 # a signature of the old SHA256SUMS.txt would make the launchers refuse the release: sign it again
 rm -f "$DIST/SHA256SUMS.txt.sig"
-echo "$DIST/$NAME.tar.gz  $(du -h "$DIST/$NAME.tar.gz" | cut -f1)"
+echo "$DIST/$NAME.tar.xz  $(du -h "$DIST/$NAME.tar.xz" | cut -f1)"
 echo "$DIST/SHA256SUMS.txt  $hash"
-echo "SHA256SUMS.txt changed: sign it on Windows (tools\\sign_release.ps1) before uploading"
+echo "SHA256SUMS.txt changed: sign it (tools/sign_release.sh, or tools\\sign_release.ps1 on Windows) before uploading"
