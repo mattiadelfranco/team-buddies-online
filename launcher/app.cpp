@@ -8,6 +8,7 @@
 #include "update.h"
 #include "update_impl.h" // release_notes: the snapshots feed it a release as GitHub sends it
 #include "online.h"
+#include "first_start.h"
 #include "tbmap.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -35,7 +36,7 @@
 
 static const float kWinW = 1040, kWinH = 680;  // DIPs
 static const float kNavW = 248, kFooterH = 80;
-enum { TIMER_POLL = 1, TIMER_SNACK, TIMER_PROGRESS, TIMER_DLG_PAD, TIMER_ROOM, TIMER_PICS, TIMER_EDITOR, TIMER_PREP };
+enum { TIMER_POLL = 1, TIMER_SNACK, TIMER_PROGRESS, TIMER_DLG_PAD, TIMER_ROOM, TIMER_PICS, TIMER_EDITOR };
 
 // ---------------------------------------------------------------- text helpers
 static std::wstring file_name(const std::wstring& p) {
@@ -98,9 +99,9 @@ static std::wstring s_update_tag;  // the newer release's version (UPD_AVAILABLE
 // the discs the port knows: the boot executable's name in SYSTEM.CNF, the game's code (its save folder), the region
 // and what the game recompiled from that disc is called after plat::kGameExe's name ("TeamBuddiesEU").
 // A game accepts only the disc it was recompiled from: the launcher starts the one of the disc it sees.
-struct KnownDisc { const char* key; const wchar_t* code; const wchar_t* region; const wchar_t* exe_suffix; };
-static const KnownDisc k_discs[] = {{"SLUS_008.69", L"SLUS-00869", L"USA", L""}, {"SCES_029.86", L"SCES-02986", L"Europe", L"EU"},
-                                     {"SCES_019.23", L"SCES-01923", L"Europe", L"EU2"}};
+struct KnownDisc { const char* key; const wchar_t* code; const wchar_t* region; const wchar_t* exe_suffix; const wchar_t* languages; };
+static const KnownDisc k_discs[] = {{"SLUS_008.69", L"SLUS-00869", L"USA", L"", L"English"}, {"SCES_029.86", L"SCES-02986", L"Europe", L"EU", L"English, Italian and Spanish"},
+                                     {"SCES_019.23", L"SCES-01923", L"Europe", L"EU2", L"English, French and German"}};
 struct DiscInfo { int state = 0; std::wstring title, detail, code; const KnownDisc* known = nullptr; } static s_disc; // 0 none, 1 recognised, 2 other game, 3 missing
 static const wchar_t* const kDefaultCode = L"SLUS-00869";
 static std::wstring s_saves_root;   // savedata/ (or TB_CARD_DIR): s_saves is this + the disc's code
@@ -305,9 +306,21 @@ static void refresh_all() {
     aicache_scan();
 }
 
-#ifdef __linux__
-static void prepare_if_missing(); // the game made from the disc (a package with no game)
-#endif
+static bool s_room;              // the ONLINE page's game in the background (page_room)
+static std::wstring game_name();
+// what the guided first start shows of the disc (first_start.h); chosen: the player picked it just now
+static void tell_first_start(bool chosen) {
+    FirstStartDisc d;
+    d.state = s_disc.state;
+    d.title = s_disc.title;
+    d.detail = s_disc.detail;
+    d.game = game_name();
+    if (d.game.size() > 4 && d.game.substr(d.game.size() - 4) == L".exe") d.game.resize(d.game.size() - 4);
+    d.cue = plat::from_ini_path(g_settings.disc);
+    if (s_disc.known) d.languages = s_disc.known->languages;
+    d.pick_language = s_disc.code == L"SCES-02986";
+    first_start_disc(d, chosen);
+}
 static void choose_disc() { plat::choose_disc(); }
 
 // the .cue that lists this track file, in its folder ("" if none): a .bin was picked instead of its .cue
@@ -335,31 +348,80 @@ static std::wstring cue_of(const std::wstring& track) {
     return L"";
 }
 
+// a disc in one .bin whose .cue got lost: a .cue made next to it. "" unless it is a whole raw data track
+static std::wstring make_cue(const std::wstring& bin) {
+    std::wstring low = file_name(bin);
+    std::transform(low.begin(), low.end(), low.begin(), ::towlower);
+    const plat::FileInfo fi = plat::file_info(bin);
+    if (low.size() < 5 || low.substr(low.size() - 4) != L".bin" || low.find(L"(track") != std::wstring::npos) return L"";
+    if (fi.size < 2 * 2352 || fi.size % 2352) return L"";
+    unsigned char b[2352 + 16];
+    FILE* f = plat::open_file(bin, "rb");
+    const bool whole = f && fread(b, 1, sizeof b, f) == sizeof b;
+    if (f) fclose(f);
+    static const unsigned char sync[12] = {0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0};
+    if (!whole || memcmp(b, sync, 12) || memcmp(b + 2352, sync, 12) || b[15] != 2) return L"";
+    const std::wstring cue = bin.substr(0, bin.size() - 4) + L".cue";
+    std::string name;
+    if (plat::file_info(cue).exists || !plat::to_ini_path(file_name(bin), name)) return L"";
+    f = plat::open_file(cue, "wb");
+    if (!f) return L"";
+    fprintf(f, "FILE \"%s\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n", name.c_str());
+    return fclose(f) == 0 ? cue : L"";
+}
+
+// a file that can't be the disc: said on the first start's page, or in passing
+static void disc_problem(const std::wstring& title, const std::wstring& what) {
+    if (!first_start_problem(title, what)) snack(title + L". " + what);
+    plat::redraw();
+}
+
 void app_disc_chosen(const std::wstring& picked) {
+    if (s_room || s_game) { snack(L"Leave the game first, then change the disc."); return; }
+    const std::wstring name = file_name(picked);
     std::wstring path = picked, low = picked;
     std::transform(low.begin(), low.end(), low.begin(), ::towlower);
-    if (low.size() < 4 || low.substr(low.size() - 4) != L".cue") { // the game opens the .cue (it lists the tracks)
+    const std::wstring ext = low.find_last_of(L'.') == std::wstring::npos ? L"" : low.substr(low.find_last_of(L'.'));
+    if (ext == L".zip" || ext == L".7z" || ext == L".rar") {
+        disc_problem(L"The disc is still packed", L"Unpack " + name + L" first, then choose the .cue file that comes out of it.");
+        return;
+    }
+    if (ext != L".cue") { // the game opens the .cue (it lists the tracks)
         path = cue_of(picked);
-        if (path.empty()) { snack(L"Pick the .cue file of the disc image, not " + file_name(picked) + L"."); return; }
+        if (path.empty()) path = make_cue(picked);
+        if (path.empty()) { disc_problem(L"That isn't a .cue file", L"Choose the .cue of your disc copy, not " + name + L"."); return; }
     }
     std::string a;
-    if (!plat::to_ini_path(path, a)) { snack(L"That folder name has characters the game can't open. Move the disc image to a plain-named folder."); return; }
+    if (!plat::to_ini_path(path, a)) {
+        disc_problem(L"The game can't open that folder", L"Its name has unusual characters. Move the disc's files to a folder with a plain name.");
+        return;
+    }
+    const std::string had = g_settings.disc;
+    const bool had_good = s_disc.state == 1;
     g_settings.disc = a;
-    save();
     check_disc();
-    if (s_disc.state == 2) snack(L"That disc isn't a Team Buddies disc this port knows. " + s_disc.detail);
+    if (s_disc.state != 1) {
+        const DiscInfo bad = s_disc;
+        if (had_good) { // the disc that works stays
+            g_settings.disc = had;
+            check_disc();
+        } else {
+            save();
+            tell_first_start(true);
+        }
+        disc_problem(bad.state == 2 ? L"That isn't a Team Buddies disc this version knows" : bad.title, bad.detail + L".");
+        return;
+    }
+    save();
+    tell_first_start(true);
     plat::redraw();
-#ifdef __linux__
-    prepare_if_missing();
-#endif
 }
 
 // ---------------------------------------------------------------- game process
 static void start(const std::vector<std::string>& args, bool hide = true);
 static void play() { start({}); }
 static void room_ended();
-// the ONLINE page's game in the background (page_room): its waiting room as it sent it last
-static bool s_room;
+// the waiting room of the ONLINE page's game (s_room) as it sent it last
 static RoomView s_rv;
 static std::string s_pick_sent;  // the "battle ..." line the game has, as far as the launcher knows
 
@@ -381,76 +443,6 @@ static std::wstring game_missing() {
                : name + L" is missing from this folder.";
 }
 
-#ifdef __linux__
-// A package made by tools/package_linux_kit.sh holds no game, only the port's source (source/ next to the launcher):
-// the game is made here from the player's own disc by source/tools/prepare_game.sh, which installs what the build
-// needs (pkexec pacman on Arch) and builds it. Its log's PROGRESS lines show in the footer, a NEEDS line is the
-// command the player has to run when the packages could not be installed.
-enum { PREP_IDLE, PREP_RUNNING, PREP_FAILED };
-static int s_prep;
-static long long s_prep_h;
-static int s_prep_pct;
-static std::wstring s_prep_step, s_prep_need, s_prep_err;
-static std::wstring prep_script() { return s_dir + L"source/tools/prepare_game.sh"; }
-static std::wstring prep_log() { return s_dir + L"prepare_game.log"; }
-static bool can_prepare() { return s_disc.state == 1 && s_disc.known && exists(prep_script()); }
-
-static void prepare_game() {
-    if (s_prep == PREP_RUNNING || !can_prepare()) return;
-    s_prep_need.clear();
-    s_prep_err.clear();
-    s_prep_pct = 0;
-    s_prep_step = L"Getting ready";
-    const std::vector<std::string> args = {plat::to_utf8(prep_script()), plat::to_utf8(plat::from_ini_path(g_settings.disc)),
-                                           plat::to_utf8(s_dir), plat::to_utf8(game_name())};
-    s_prep_h = plat::bg_start(L"/bin/sh", s_dir, args, {}, prep_log());
-    if (!s_prep_h) {
-        s_prep = PREP_FAILED;
-        s_prep_err = L"The build couldn't start";
-        return;
-    }
-    s_prep = PREP_RUNNING;
-    plat::set_timer(TIMER_PREP, 500);
-    plat::redraw();
-}
-
-// a recognised disc whose game is not in the folder: make it
-static void prepare_if_missing() {
-    if (can_prepare() && !exists(s_dir + game_name())) prepare_game();
-}
-
-static void prep_tick() {
-    std::string last;
-    if (FILE* f = plat::open_file(prep_log(), "rb")) {
-        char buf[1024];
-        while (fgets(buf, sizeof buf, f)) {
-            std::string l = buf;
-            while (!l.empty() && (l.back() == '\n' || l.back() == '\r')) l.pop_back();
-            if (l.rfind("PROGRESS ", 0) == 0) {
-                s_prep_pct = std::clamp(atoi(l.c_str() + 9), 0, 100);
-                const size_t sp = l.find(' ', 9);
-                s_prep_step = sp == std::string::npos ? L"" : plat::from_utf8(l.substr(sp + 1));
-            } else if (l.rfind("NEEDS ", 0) == 0) s_prep_need = plat::from_utf8(l.substr(6));
-            else if (!l.empty()) last = l;
-        }
-        fclose(f);
-    }
-    int code = -1;
-    if (plat::bg_running(s_prep_h, &code)) { plat::redraw(); return; }
-    plat::kill_timer(TIMER_PREP);
-    plat::bg_stop(s_prep_h);
-    s_prep_h = 0;
-    if (code == 0 && exists(s_dir + game_name())) {
-        s_prep = PREP_IDLE;
-        snack(L"The game is ready. Have fun!");
-    } else {
-        s_prep = PREP_FAILED;
-        s_prep_err = plat::from_utf8(last);
-    }
-    plat::redraw();
-}
-#endif
-
 // args: the ONLINE page's room to go to (none: the game as usual); hide: the launcher hides at once
 static void start(const std::vector<std::string>& args, bool hide) {
     if (s_game) return;
@@ -459,13 +451,6 @@ static void start(const std::vector<std::string>& args, bool hide) {
     const std::wstring name = game_name();
     const std::wstring exe = s_dir + name;
     if (!exists(exe)) {
-#ifdef __linux__
-        if (can_prepare()) { // made from the disc first; the player starts it again once it is ready
-            prepare_game();
-            snack(L"Making the game from your disc first. It takes a few minutes.");
-            return;
-        }
-#endif
         snack(game_missing());
         return;
     }
@@ -604,9 +589,6 @@ static void install_worker() {
 
 static void check_updates(bool quiet = false) {
     if (s_update == UPD_CHECKING || s_update == UPD_INSTALLING || s_update == UPD_RESTARTING) return;
-#ifdef __linux__
-    if (exists(prep_script())) return; // a package that makes its game here: a release would replace it with another build
-#endif
     s_update = UPD_CHECKING;
     s_update_quiet = quiet;
     if (!plat::run_thread(check_worker)) s_update = quiet ? UPD_IDLE : UPD_FAILED;
@@ -636,7 +618,8 @@ static void update_checked(int result) {
         // the check at start asks once (the side bar's check does not), unless this version was skipped: the card
         // still offers it
         if (s_update_quiet && !s_update_auto) {
-            if (plat::to_utf8(s_update_raw_tag) != g_settings.update_skip) update_dialog_open();
+            if (first_start_on()) update_log(L"popup: not over the first start"); // the card offers it after
+            else if (plat::to_utf8(s_update_raw_tag) != g_settings.update_skip) update_dialog_open();
             else update_log(L"popup: %ls was skipped, not shown", s_update_raw_tag.c_str());
         }
     }
@@ -717,9 +700,6 @@ static void update_panel() {
     for (size_t i; (i = date.find(L"  ")) != std::wstring::npos;) date.erase(i, 1);
     std::wstring ver = (s_version.empty() ? L"" : L"v" + s_version + L" · ") + L"built " + date;
     text(ver, {28, bottom - 34, kNavW - 40, 20}, F_BODY_SMALL, col::alpha(col::on_surface_variant, 0.7f));
-#ifdef __linux__
-    if (exists(prep_script())) return; // no updates (check_updates)
-#endif
     const u32 ink = col::on_tertiary_container, ink2 = col::alpha(col::on_tertiary_container, 0.8f);
     if (s_update == UPD_AVAILABLE) {
         Rc c = {16, bottom - 164, kNavW - 32, 124};
@@ -832,16 +812,6 @@ static void footer() {
     circle(36, f.y + f.h / 2, 5, dot);
     std::wstring t = s_disc.state == 0 ? L"No disc yet" : s_disc.title;
     std::wstring d = s_disc.state == 0 ? L"Pick your Team Buddies .cue and you're good to go" : s_disc.detail;
-#ifdef __linux__
-    if (s_prep == PREP_RUNNING) {
-        t = L"Making the game from your disc (" + std::to_wstring(s_prep_pct) + L"%)";
-        d = s_prep_step + L". It takes a few minutes, once.";
-    } else if (s_prep == PREP_FAILED) {
-        t = s_prep_need.empty() ? L"Couldn't make the game" : L"A few packages are missing";
-        d = s_prep_need.empty() ? (s_prep_err.empty() ? L"The build stopped" : s_prep_err) + L". Press Play in Story Mode to try again."
-                                : L"Run this in a terminal, then press Play in Story Mode: " + s_prep_need;
-    }
-#endif
     const bool have = s_disc.state == 1; // chosen: changing it is no longer the thing to do
     const std::wstring label = have ? L"Change disc" : L"Choose disc";
     const float cw = text_width(label, F_LABEL) + 18 + 8 + 48;
@@ -1059,10 +1029,7 @@ static void page_story() {
     else if (s_disc.state == 2) sub = L"That doesn't look like Team Buddies. Pick another disc, or hit Play to try it anyway."; // the check may miss
     else if (s_disc.state != 1) sub = L"The disc image isn't where it used to be. Choose it again, down in the corner.";
     page_header(L"Story Mode", sub.c_str());
-    bool can_play = !s_game && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING; // the game's files may be mid-swap
-#ifdef __linux__
-    can_play = can_play && s_prep != PREP_RUNNING;
-#endif
+    const bool can_play = !s_game && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING; // the game's files may be mid-swap
 
     // who can play on this PC right now: the keyboard is player 1 and shares it with the first controller; every
     // controller after that is the next player, up to two, or four with the multitap
@@ -3431,6 +3398,7 @@ static void dlg_test() {
 static bool hud_key_nav(int key);
 
 bool app_key_nav(int key) {
+    if (first_start_on()) return false;
     if (hud_key_nav(key)) return true;
     if (!s_dlg) return false;
     s_dlg_keys = true;
@@ -3653,8 +3621,33 @@ static void hud_dialog() {
     if (chosen >= 0) hud_choose(chosen);
 }
 
+// the guided first start instead of the pages, until the disc's game is there; the launcher's own questions wait for it
+static bool draw_first_start() {
+    static bool was;
+    if (!first_start_on()) {
+        if (was && !s_shooting && !g_settings.hud_asked) hud_dialog_open();
+        was = false;
+        return false;
+    }
+    was = true;
+    ui::set_modal(false);
+    online_tick(); // the ONLINE page's list and typing stop
+    const int language = g_settings.language;
+    const FirstStartAsk ask = first_start_draw(g_settings.language);
+    if (g_settings.language != language) save();
+    title_bar();
+    snackbar();
+    ui::end_frame();
+    if (ask == FS_ONLINE || ask == FS_STORY) {
+        s_page = ask == FS_ONLINE ? 3 : 0;
+        plat::redraw();
+    } else if (ask == FS_CHOOSE_DISC) choose_disc();
+    return true;
+}
+
 static void draw() {
     if (!ui::begin_frame()) return;
+    if (draw_first_start()) return;
     pics_tick({});   // the maps' pictures, made once a launcher run
     ui::set_modal(s_dlg || s_picker || s_hud);
     if (s_page != 3 && !s_room) online_tick(); // the ONLINE page was left: its list and its typing stop
@@ -4009,6 +4002,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     }, 4);
     ui::close_popup();
     s_bind_dev = 0;
+    first_start_shots(dir, draw);
 }
 
 // ---------------------------------------------------------------- the platform layer's calls
@@ -4042,10 +4036,12 @@ void app_init(const AppStart& st) {
     }
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    first_start_init(s_dir);
     refresh_all();
 }
 
 void app_start() {
+    tell_first_start(false);
     plat::set_timer(TIMER_POLL, 1500); // controllers and memory cards (and the files an update left)
     // test harness: TB_EDITOR_TEST=new:<map> (the Maps page's From a game map on one of the game's maps), empty (Empty map) or a .tbmap
     // (Edit on it)
@@ -4065,7 +4061,7 @@ void app_start() {
         update_cleanup(s_dir); // what an interrupted install left
         if (g_settings.check_updates || s_update_auto) check_updates(true);
     }
-    if (!g_settings.hud_asked) hud_dialog_open();
+    if (!g_settings.hud_asked && !first_start_on()) hud_dialog_open();
 }
 
 void app_draw() { draw(); }
@@ -4077,9 +4073,7 @@ void app_timer(int id) {
     if (id == TIMER_ROOM) { room_tick(); return; }
     if (id == TIMER_PICS) { plat::redraw(); return; } // the map pictures are being made: read them when they are
     if (id == TIMER_EDITOR) { ed_tick(); return; }     // the level editor's next step
-#ifdef __linux__
-    if (id == TIMER_PREP) { prep_tick(); return; }     // the game being made from the disc
-#endif
+    if (id == TIMER_FIRST) { first_start_tick(); return; } // the game being made from the disc
     plat::redraw();
 }
 
@@ -4092,12 +4086,14 @@ void app_message(int msg, int arg) {
 
 void app_activated() {
     check_disc();
+    if (!s_room && !s_game) tell_first_start(false);
     if (s_page == 4) maps_scan(); // back from the level editor: its saves are there
     aicache_scan();
     plat::redraw();
 }
 
 void app_key_enter() {
+    if (first_start_on()) { first_start_enter(); return; }
     if (s_dlg || s_hud) { app_key_nav(NK_CHOOSE); return; } // the pop-up's focused button
     if (s_page == 3 && s_room && !s_rv.solo) { // the room: Enter says the chat line
         if (s_chat_on) chat_send();
@@ -4120,8 +4116,6 @@ bool app_can_close() {
 
 void app_shutdown() {
     ed_stop(); // the editor's server goes with the launcher
-#ifdef __linux__
-    plat::bg_stop(s_prep_h); // and a game being made: the next start begins it again
-#endif
+    first_start_stop(); // and a game being made: the next start goes on with it
     SDL_Quit();
 }

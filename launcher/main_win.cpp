@@ -161,7 +161,7 @@ void choose_disc() {
     wchar_t buf[MAX_PATH] = L"";
     OPENFILENAMEW ofn = {sizeof ofn};
     ofn.hwndOwner = s_hwnd;
-    ofn.lpstrFilter = L"Team Buddies disc image, the .cue file (*.cue)\0*.cue\0"; // the .cue lists the track files (.bin)
+    ofn.lpstrFilter = L"Team Buddies disc image (*.cue, *.bin)\0*.cue;*.bin\0"; // the .cue lists the track files (.bin)
     ofn.lpstrFile = buf;
     ofn.nMaxFile = MAX_PATH;
     ofn.lpstrTitle = L"Choose the .cue file of your Team Buddies disc (USA or Europe)";

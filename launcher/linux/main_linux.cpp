@@ -226,8 +226,8 @@ static void SDLCALL dialog_done(void*, const char* const* files, int) {
     SDL_PushEvent(&e);
 }
 void choose_disc() {
-    // only .cue files can be picked: the game opens the .cue, which lists the disc's track files (.bin)
-    static const SDL_DialogFileFilter filters[] = {{"Team Buddies disc image, the .cue file (*.cue)", "cue"}};
+    // the game opens the .cue, which lists the disc's track files; a .bin picked instead leads to it (app_disc_chosen)
+    static const SDL_DialogFileFilter filters[] = {{"Team Buddies disc image (*.cue, *.bin)", "cue;bin"}};
     if (s_dialog_open.exchange(true)) return; // one at a time
     s_dialog_kind = 0;
     static SDL_PropertiesID props;
