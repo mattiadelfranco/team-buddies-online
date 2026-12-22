@@ -127,7 +127,7 @@ check() {
         || fail "$NAME"
 }
 
-check recomp "" recomp/recomp.cpp
+check recomp "" recomp/recomp.cpp recomp/make_game.cpp
 check server "" server/tbmatch.cpp
 
 # the Windows-only parts (Win32, Direct3D 11) are replaced by runtime/sdl, as in build.sh and build_mac.sh
