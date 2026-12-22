@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The MENU button and the build boxes go away when the battle ends (YOU WIN, YOU LOSE, time up) and take no more clicks; they
+  are back in the next battle. Where the game asks for CROSS to go on, a click does it too.
+
 ## 0.15.0 - 2026-12-22
 
 ### Added

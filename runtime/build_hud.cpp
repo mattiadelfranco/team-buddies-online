@@ -22,7 +22,8 @@
 // name, VRAM x, y in 16-bit words, width in words, height, texture page, CLUT index at +18) places it, and the CLUT
 // table at 8004815C (12 bytes, the CLUT's id at +8) colours it (ENG 8008C9A8, 80040604). The globe is sprite 41
 // (BUILDANY), the crate's face sprite 58 (UNICRATE); every map loads its own pictures for the items.
-// Shown in a running battle when the player has a team, not while the battle's menu is open.
+// Shown in a running battle when the player has a team, not while the battle's menu is open nor once the battle has
+// ended (battle_over, online_pause.cpp).
 #include "platform_common.h"
 #include "rec.h"
 #include "region.h"
@@ -177,7 +178,7 @@ void build_hud_input() {
     // all four directions at once is how a command is written: a real one is no direction
     for (PadState& p : g_pads) if ((p.buttons & DPAD) == DPAD) p.buttons &= (u16)~DPAD;
     const bool battle = mem_read32(BATTLE_STATE) == 1 && rec_loaded_overlays().find("GAME") != std::string::npos &&
-                        !netplay_warping();
+                        !netplay_warping() && !battle_over();
     const u32 team = battle && !online_pause_open() ? my_team() : 0;
     int mx = -1, my = -1;
     bool down = false;
