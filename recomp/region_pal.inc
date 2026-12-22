@@ -165,6 +165,8 @@ static Patch k_patches[] = {
     {"ENG", 0x80094170u, nullptr, "hud_src_leave(HUD_SRC_STATS);"},
     {"ENG", 0x80094BECu, nullptr, "hud_src_leave(HUD_SRC_STATS_ICON);"},
     {"ENG", 0x8009459Cu, nullptr, "hud_src_leave(HUD_SRC_TIMER);"},
+    {"ENG", 0x8009FD64u, nullptr, "hud_src_leave(HUD_SRC_MARK);"},
+    {"ENG", 0x800A0A94u, nullptr, "hud_src_leave(HUD_SRC_MARK);"},
     {"ENG", 0x8009456Cu, nullptr, "hud_src_text(c->r[29] + 24u);"},
     {"ENG", 0x80094444u, nullptr, "hud_src_text(c->r[16] + 40u);"},
     // Placed units (PLD block 6): the pool of buddies, humans and mechs a level places (types 7, 8, 10, 13, 18, 35,
@@ -237,6 +239,9 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800940D8u, "hud_src_enter(HUD_SRC_STATS, c->r[4]);"},
     {"ENG", 0x800945A8u, "hud_src_enter(HUD_SRC_STATS_ICON, c->r[4]);"},
     {"ENG", 0x800944F4u, "hud_src_enter(HUD_SRC_TIMER, c->r[4]);"},
+    // markers over units, drawn as the world's: the target ring, the health bar beside a unit
+    {"ENG", 0x8009F798u, "hud_src_enter(HUD_SRC_MARK, c->r[4]);"},
+    {"ENG", 0x800A069Cu, "hud_src_enter(HUD_SRC_MARK, c->r[4]);"},
     // the language screen (LNG's main, called by the boot): with a language set (rt_language) it is not shown; the
     // choice goes where that screen keeps it (the word its last store writes), and is its answer too
     {"LNG", 0x800C4250u, "if (rt_language() >= 0) { c->r[2] = (u32)rt_language(); mem_write32(0x8004CEF8u, c->r[2]); return; }"},
