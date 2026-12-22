@@ -123,8 +123,9 @@ Online, Shift+F1 to F4 are quick chat (below).
 The launcher's *Offline Battle* page sets up a battle on this PC, for friends, computer teams or both. *Players*: 1 to
 4, one more than the controllers plugged in at most. With fewer controllers than players, player 1 has the keyboard and
 the controllers go to the others; with one for each, player 1 has both the keyboard and the first controller. *Computer
-teams*: how many, up to 6 teams in all with the players (*Auto* fills the map: 2 to 4 teams on the game's own maps, as
-many as its maker placed on a custom level). With 5 or 6 teams a map with fewer bases gets the missing ones, as online. Then the battle type, map, limit and toys, and *Start battle*: the game opens
+teams*: how many (*Auto* fills the map). A map has room for as many teams as it has bases, players and computer teams
+together: 2 to 4 on the game's own maps, up to 6 on a custom level whose maker placed that many. Then the battle type,
+map (the ones with enough bases), limit and toys, and *Start battle*: the game opens
 straight in it, the screen split between the players, and the page comes back when the battle ends.
 
 ## Online play (2-6 players)
@@ -179,7 +180,8 @@ seconds.
   save is not changed).
 - *Team Select*: everyone picks a colour (left/right) and presses *READY*. There are no strength stars: every team
   plays at full strength. When everyone is ready, player 1 presses *START*; *BACK* returns to Battle Select.
-  With 2 or 3 players, player 1's Square fills the empty slots with computer teams (or empties them again).
+  *Computer teams* in the room says how many join the players, as many as the map has bases for. When the battle is
+  picked in the game, player 1's Square on the team screen adds them one by one (after the last one: none again).
   A player who leaves turns into a computer team from the next battle.
 - Triangle in Battle Select or Team Select opens the party menu: *LEAVE* takes you back to the main menu while
   the others play on; for player 1 it is *DISBAND*, which ends the party for everyone.
@@ -191,13 +193,11 @@ seconds.
 
 - Every battle starts with the teams' bases shuffled.
 - With 3 or more players the multitap is turned on for everyone.
+- A map has room for as many players as it has bases, computer teams included: 2 on Battle Hill, 4 at most on the
+  game's other maps, up to 6 on a custom level with that many. A room takes a 5th and a 6th player only when its host has
+  such a level, and starts only on a map with a base for everyone.
 - With 5 or 6 players every battle type can be played (Capture with two neutral teams instead of four). Players
-  5 and 6 have their own colours, every map gets two more bases with a house and flag, and every team can have
-  up to four buddies. Six Death Match maps (Quarrelsome Quarry to Temple Tantrum) get a reshaped version, and
-  Battle Hill gets four more bases around the middle.
-- Battle Hill with 3 or more teams has its bases further apart than the original, which was made for 2.
-  With 2 teams it is the original map.
-- Four Fords and The Great Flood can be played by 2 to 6 players.
+  5 and 6 have their own colours, and every team can have up to four buddies.
 - The two boxes at the top right, left of your team's pods (where the game shows its build icon), give your team its
   build instructions with the mouse, as L2 does on the pad. The right one shows the game's picture of what the team
   builds now (a crate when nothing); a click opens a row of every picture the map has, and a click on one sets it

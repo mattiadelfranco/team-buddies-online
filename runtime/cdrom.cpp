@@ -89,8 +89,7 @@ bool cd_open(const std::string& cue_path) {
 // same bytes (netplay.cpp: the level's hash is part of the disc check). TB_EXTRA_LEVEL=<level file> (for tests; the
 // part after a comma is ignored): that file instead of the built level.
 // The 48th map (file 47: map48.inc's design and name) is made the same way, after Four Fords and only with it. It is
-// in the list with 2 to 6 players (six.cpp MAPS: its own homes for bases 5 and 6, on its north and south islands);
-// its loading picture is its map from above, without a name.
+// in the list with 2 to 4 players; its loading picture is its map from above, without a name.
 #include "map48.inc"
 bool g_extra;
 static const u32 EXTRAS = 2;                  // Four Fords, the 48th map
@@ -187,7 +186,10 @@ void maps_table() {
     for (u32 m = 0; m < maps; m++) end = std::max(end, (u32)(mem_read16(t + 6 + 4 * m) + mem_read16(t + 4 + 4 * m)));
     const u32 files = EXTRA_FILE + s_extras + (u32)s_view.size(), head = 1 + files, shift = head - (1 + maps);
     u32 extra = 0;
-    for (u32 v : s_view) extra += (u32)s_packs[v].map.battles.size();
+    for (u32 v : s_view) {
+        const tbmap::Map& p = s_packs[v].map;
+        extra += !p.battles.empty() ? (u32)p.battles.size() : (u32)p.base < maps ? mem_read16(t + 4 + 4 * (u32)p.base) : 0;
+    }
     if ((head + (end - 1 - maps) + extra) * 4 > MAPS_TABLE_BYTES) { plog("cd: map table: too big for the copy\n"); return; }
     // the mission of a game map's battle of a record type, -1 none
     auto mission = [&](u32 m, u32 type) -> int {
@@ -209,11 +211,18 @@ void maps_table() {
     for (u32 i = 0; i < s_view.size(); i++) {
         const tbmap::Map& p = s_packs[s_view[i]].map;
         const u32 at = c + 4 + 4 * (EXTRA_FILE + s_extras + i);
-        if (p.battles.empty()) {   // the base map's
-            mem_write32(at, mem_read32(c + 4 + 4 * (u32)p.base));
+        const u32 first = next;
+        if (p.battles.empty()) {   // the base map's, for as many teams as the level has bases
+            if ((u32)p.base >= maps) continue;
+            const u32 of = c + 4 + 4 * (u32)p.base, n = mem_read16(of), from = mem_read16(of + 2);
+            for (u32 r = 0; r < n; r++, next++) {
+                mem_write32(c + 4 * next, mem_read32(c + 4 * (from + r)));
+                mem_write8(c + 4 * next, (u8)std::min<int>(mem_read8(c + 4 * next), std::max(p.bases, 2)));
+            }
+            mem_write16(at, (u16)n);
+            mem_write16(at + 2, (u16)first);
             continue;
         }
-        const u32 first = next;
         for (const tbmap::Battle& b : p.battles) {
             const u32 type = record_type(b.mode);
             int ms = mission(b.rules >= 0 ? (u32)b.rules : (u32)p.base, type);
@@ -269,7 +278,7 @@ u32 extra_type(u32 file, u32 type) {
 }
 
 // the last file of BATTLE SELECT's map list for a battle type (a level record's type): for death match 47 (the 48th
-// map; 46, Four Fords, with 5 or 6 players), the game's 45 for the others (their lists, and the time the menu takes
+// map; 46, Four Fords, without it), the game's 45 for the others (their lists, and the time the menu takes
 // over them, as before); after them the packages that offer that type
 u32 extra_last(u32 type) {
     for (u32 i = (u32)s_view.size(); g_extra && i-- > 0;) {
@@ -585,7 +594,7 @@ static void cd_extra_level() {
              (unsigned long long)h, ms);
     }
     if (!s_extras) return;
-    if (s_extras == EXTRAS) plog("cd: the 48th map (5-6 players too) is in BATTLE SELECT\n");
+    if (s_extras == EXTRAS) plog("cd: the 48th map is in BATTLE SELECT\n");
     s_extra_lba = s_dat + start;
     s_extra_sectors = next - start;
     g_extra = true;
@@ -944,6 +953,13 @@ static void cd_packs() {
 
 // ---- online (netplay.cpp): the host's custom level travels to the players, and a session sees that one alone
 u64 cd_pack_hash(u32 file) { const Pack* p = pack_of(file); return p ? p->map.hash : 0; }
+// the most teams any map here holds: four on the game's own, or a custom level's bases (six at most)
+int cd_most_teams() {
+    int most = 4;
+    for (const Pack& p : s_packs)
+        for (const tbmap::Battle& b : p.map.battles) most = std::max(most, b.players);
+    return most;
+}
 u32 cd_session_pack_file() { return EXTRA_FILE + s_extras; }
 // A BATTLE SELECT map's loading picture (its art with its name): the English ones are one block in BUDDIES.DAT, from
 // Battle Hill's (USA 366, European SCES-02986 664; 0: not known), in this order of the maps' files

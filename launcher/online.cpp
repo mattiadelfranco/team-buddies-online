@@ -392,7 +392,7 @@ bool room_link_poll(RoomView& v) {
         else if (k == "players") r.players = i;
         else if (k == "pick") {
             const std::vector<std::string> p = split(val, ',');
-            for (size_t j = 0; j < p.size() && j < 5; j++) r.pick[j] = atoi(p[j].c_str());
+            for (size_t j = 0; j < p.size() && j < 6; j++) r.pick[j] = atoi(p[j].c_str());
         }
         else if (k == "slot") parse_list(val, r.slot);
         else if (k == "ping") parse_list(val, r.ping);

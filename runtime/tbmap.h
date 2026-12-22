@@ -54,6 +54,7 @@ struct Map {
     int base = -1;             // BATTLE SELECT map the level stands in for
     int made_from = -1;        // the game's level it was made from (0-47; a story level, not base), -1 not said
     u32 modes = 0;             // Mode bits asked for (0: all the base map has); with battles, theirs
+    int bases = 0;             // the level's bases (PLD block 0): the most teams of a battle on it
     std::vector<Battle> battles;   // format 2: the battles offered (empty: the base map's)
     std::vector<std::pair<int, int>> crates;   // format 2: the 6 crates' toys (normal, mega), 0-179 (TOYS.BIN); empty: the game's
     // format 2: the crate zones' settings, a row per zone in PLD block 3's order: [init0, init1, start0, start1, end0,

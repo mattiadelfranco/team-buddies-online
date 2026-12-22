@@ -687,7 +687,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ONL_START = 830, ID_ONL_LEAVE, ID_ONL_EMOTE, // ID_ONL_EMOTE + 0..3: quick chat
     ID_ONL_CHAT = 836, ID_ONL_SEND,                   // the room's typed chat
     ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, // the host's battle and rules
-    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_SOLO, ID_SOLO_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE,
+    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_SOLO, ID_SOLO_CPUS, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE,
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
     ID_PICK_TILE = 1000, // + map: the map picker's tiles
@@ -1870,15 +1870,20 @@ static int s_solo_humans = 1;     // the players on this PC, 1-4, as picked; sol
 static int s_solo_cpus = -1;      // the computer teams: -1 as many as the map holds, else 0-5 (0 with two players or more)
 static std::string s_solo_sent;
 static int solo_humans(const RoomView& v) { return std::clamp(s_solo_humans, 1, std::min(1 + v.pads, 4)); }
+static int most_teams();          // of a battle of the type picked, on any map here
 static int solo_cpus(const RoomView& v) {
     const int h = solo_humans(v);
-    return s_solo_cpus < 0 ? -1 : std::clamp(s_solo_cpus, h > 1 ? 0 : 1, SOLO_TEAMS - h);
+    return s_solo_cpus < 0 ? -1 : std::clamp(s_solo_cpus, h > 1 ? 0 : 1, std::max(h > 1 ? 0 : 1, most_teams() - h));
 }
 // the teams a map must hold
 static int solo_teams(const RoomView& v) {
     const int h = solo_humans(v), n = solo_cpus(v);
     return n < 0 ? std::max(2, h) : h + n;
 }
+// a room online: the host's computer teams beside its players (0 at first), as many as the maps here have bases for
+static int s_room_cpus = 0;
+static int room_players(const RoomView& v) { return std::max(2, v.between ? v.players : v.count); }
+static int room_cpus(const RoomView& v) { return std::clamp(s_room_cpus, 0, std::max(0, most_teams() - room_players(v))); }
 static void solo_send(const RoomView& v, bool now) {
     const std::string h = "humans " + std::to_string(solo_humans(v)), n = "cpus " + std::to_string(solo_cpus(v));
     if (!now && h + n == s_solo_sent) return;
@@ -1937,19 +1942,23 @@ static std::wstring map_name(int m) {
     for (const auto& n : kStoryNames) if (n.map == m) return n.name;
     return L"Map " + std::to_wstring(m + 1);
 }
-// The game's menus count at most four teams (with 5 or 6 the match takes them all, six.cpp), and Battle Hill's Death
-// Match, a two-player map on the disc, is open for 3 to 6 (online six_menu_maps, here quick_resolve). The game checks
-// the same at START (launcher_link.cpp: launcher_battle_fits).
+// A map's record says the most teams of a battle of its type, which is the bases it has: no battle has more, players and
+// computer teams together. The game checks the same at START (launcher_link.cpp: launcher_battle_fits).
 static bool map_fits(const BattleCatalog& c, int m, int type, int players) {
     if (m < 0 || m >= (int)c.maps.size()) return false;
     const bool exact = m == 34 || m == 42 || m == 43 || m == 44;
-    const int want = std::min(players, 4);
     for (const auto& r : c.maps[m]) {
         if (r.first != kRecordType[type]) continue;
-        if (m == 0 && r.first == 1 && players <= 6) return true; // Battle Hill's Death Match
-        if (exact ? r.second == want : r.second >= want) return true;
+        if (exact ? r.second == players : r.second >= players) return true;
     }
     return false;
+}
+static int most_teams() {
+    const BattleCatalog& c = room_battles();
+    int most = 0;
+    for (const auto& m : c.maps)
+        for (const auto& r : m) if (r.first == kRecordType[s_pick.type]) most = std::max(most, r.second);
+    return most ? std::min(most, SOLO_TEAMS) : 4;
 }
 // the teams the map picked for an Offline Battle has in its battle of the type picked (a custom level's may be 5 or 6)
 static int solo_map_teams() {
@@ -2147,14 +2156,15 @@ static void picker_draw() {
     pop_clip();
 }
 
-static void pick_send(const BattleCatalog& c, int players) {
+// players: all the battle's teams; cpus: the computer teams among them, for a room online (solo_send has the solo ones)
+static void pick_send(const BattleCatalog& c, int players, int cpus) {
     if (!c.have) return;
     if (!map_fits(c, s_pick.map, s_pick.type, players)) // the room grew or the type changed: the first map that fits
         for (int m = 0; m < (int)c.maps.size(); m++)
             if (map_fits(c, m, s_pick.type, players)) { s_pick.map = m; break; }
     const bool ok = map_fits(c, s_pick.map, s_pick.type, players);
     char line[64];
-    if (ok) snprintf(line, sizeof line, "battle %d %d %d %d", s_pick.type, s_pick.map, s_pick.limit, s_pick.toys);
+    if (ok) snprintf(line, sizeof line, "battle %d %d %d %d %d", s_pick.type, s_pick.map, s_pick.limit, s_pick.toys, cpus);
     else snprintf(line, sizeof line, "battle off"); // no map of that type for this many: the players pick in the game
     if (s_pick_sent != line || plat::ticks_ms() - s_pick_at > 2000) {
         room_link_send(line);
@@ -2226,6 +2236,7 @@ static void page_battle(Rc r, const RoomView& v) {
             what = std::wstring(kBattleTypes[v.pick[1]]) + L"  \u00B7  " + map_name(v.pick[2]);
             if (c.have && v.pick[3] >= 0 && v.pick[3] < 5) what += L"  \u00B7  " + plat::from_utf8(c.limits[v.pick[3]]);
             if (c.have && v.pick[4] >= 0 && v.pick[4] < 25) what += L"  \u00B7  " + plat::from_utf8(c.toys[v.pick[4]]);
+            if (v.pick[5] > 0) what += L"  \u00B7  " + std::to_wstring(v.pick[5]) + (v.pick[5] == 1 ? L" computer team" : L" computer teams");
             text(what, {r.x, r.y + 26, r.w, 26}, F_TITLE, col::on_surface);
             text(L"The host's choice so far.", {r.x, r.y + 56, r.w, 20}, F_BODY_SMALL, col::on_surface_variant);
             return;
@@ -2237,7 +2248,7 @@ static void page_battle(Rc r, const RoomView& v) {
         text(L"Reading the game's battles...", {r.x, r.y + 26, r.w, 20}, F_BODY_SMALL, col::on_surface_variant);
         return;
     }
-    const int players = v.solo ? solo_teams(v) : std::max(2, v.between ? v.players : v.count);
+    const int cpus = v.solo ? 0 : room_cpus(v), players = v.solo ? solo_teams(v) : room_players(v) + cpus;
     // type, map (the widest: its picture and its name), limit, toys
     const float gap = 12, ws[] = {144, r.w - 3 * gap - 144 - 120 - 144, 120, 144};
     Rc at[4];
@@ -2253,7 +2264,7 @@ static void page_battle(Rc r, const RoomView& v) {
     std::vector<int> maps;
     for (int m = 0; m < (int)c.maps.size(); m++) if (map_fits(c, m, s_pick.type, players)) maps.push_back(m);
     if (maps.empty()) {
-        text(L"No map for this many players", at[1], F_BODY_SMALL, col::error);
+        text(players > 4 ? L"No map here has " + std::to_wstring(players) + L" bases" : std::wstring(L"No map for this many teams"), at[1], F_BODY_SMALL, col::error);
     } else {
         if (std::find(maps.begin(), maps.end(), s_pick.map) == maps.end()) s_pick.map = maps[0];
         // the map: its picture and name, a click opens the map picker
@@ -2273,7 +2284,7 @@ static void page_battle(Rc r, const RoomView& v) {
     for (const std::string& s : c.toys) toys.push_back(plat::from_utf8(s));
     dropdown(ID_BT_LIMIT, at[2], limits, s_pick.limit, live);
     dropdown(ID_BT_TOYS, at[3], toys, s_pick.toys, live);
-    pick_send(c, players);
+    pick_send(c, players, cpus);
 }
 
 // The room's chat: the last lines that fit (quick chat too), and a box to type in (focused while the room shows;
@@ -2370,7 +2381,7 @@ static void page_room() {
         const float sw = (rc.w - 48 - (seats - 1) * 10) / seats;
         std::vector<std::wstring> nc = {L"Auto"}; // the computer teams: "Auto", then from 0 (1, for a player alone) up
         const int least = humans > 1 ? 0 : 1;
-        for (int n = least; n <= SOLO_TEAMS - humans; n++) nc.push_back(std::to_wstring(n));
+        for (int n = least; n <= std::max(least, most_teams() - humans); n++) nc.push_back(std::to_wstring(n));
         const float cw2 = segmented_width(nc), cx2 = rc.r() - 24 - cw2;
         text(L"COMPUTER TEAMS", {cx2, rc.y + 20, cw2, 18}, F_LABEL_SMALL, col::tertiary);
         int ci = cpus < 0 ? 0 : cpus - least + 1;
@@ -2396,6 +2407,15 @@ static void page_room() {
                                             : L"Controller " + std::to_wstring(k + 1 - first);
             text(how, {st.x + 16, st.y + 34, st.w - 24, 20}, F_BODY_SMALL, col::on_surface_variant);
         }
+    }
+    // the host's computer teams, beside the players there are now (the battle's choice: page_battle sends it)
+    if (!v.solo && (v.between ? v.me == 0 : v.host) && room_players(v) < most_teams()) {
+        std::vector<std::wstring> nc;
+        for (int n = 0; n <= most_teams() - room_players(v); n++) nc.push_back(std::to_wstring(n));
+        const float cw2 = segmented_width(nc), cx2 = rc.r() - 24 - cw2;
+        text(L"COMPUTER TEAMS", {cx2, rc.y + 20, std::max(cw2, 140.f), 18}, F_LABEL_SMALL, col::tertiary);
+        int ci = room_cpus(v);
+        if (segmented(ID_ROOM_CPUS, {cx2, rc.y + 44, cw2, 40}, nc, ci, (v.stage >= 1 && v.stage <= 4) || v.stage == 8 || v.between)) s_room_cpus = ci;
     }
     const int seats = std::clamp(v.slots, 2, 6);
     const float sw = (rc.w - 48 - (seats - 1) * 10) / seats;
@@ -2449,7 +2469,7 @@ static void page_room() {
         }
     } else if (v.host && !v.between &&
                button_filled(ID_ONL_START, {rc.r() - 24 - lw - 12 - 140, by, 140, 40}, v.solo ? L"Start battle" : L"Start match", ic::play, v.can_start && v.stage == 4)) {
-        pick_send(room_battles(), v.solo ? solo_teams(v) : std::max(2, v.count)); // the battle for the room as it is now (someone may just have come)
+        pick_send(room_battles(), v.solo ? solo_teams(v) : room_players(v) + room_cpus(v), v.solo ? 0 : room_cpus(v)); // the battle for the room as it is now (someone may just have come)
         rules_send(true);
         if (v.solo) solo_send(v, true);
         if (!s_pick_sent.empty()) room_link_send(s_pick_sent.c_str()); // the battle first: it goes with START
@@ -2501,7 +2521,7 @@ static void page_online() {
     const float cx = content_x(), cw = content_w();
     const bool server = !g_settings.match_server.empty();
     const bool ready = s_disc.state == 1 && !s_game;
-    page_header(L"Online", L"Up to six players over the internet, on the game's maps or on yours.");
+    page_header(L"Online", L"Up to four players over the internet, up to six on custom maps with enough bases.");
 
     // ways in: Quick Match and a new room on the first line, a friend's code on the second
     Rc mc = {cx, 122, cw, 158};
@@ -3846,7 +3866,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     }
     { // the solo room and the map picker, with the battles as the game sends them
         room_battles_feed("TBMAPS 1 0:0/2,1/2;6:0/4,1/4;8:0/4,1/4;11:0/4,1/4;17:0/4,1/4;21:0/3,1/3;25:0/4,1/4;31:0/4,1/4;"
-                          "34:4/2;35:3/4;36:3/4;37:3/4;38:2/4;39:2/4;40:2/4;41:2/4;42:4/2;43:4/2;44:4/2;45:3/4;46:1/6;47:1/6;48:1/4;49:1/4;");
+                          "34:4/2;35:3/4;36:3/4;37:3/4;38:2/4;39:2/4;40:2/4;41:2/4;42:4/2;43:4/2;44:4/2;45:3/4;46:1/4;47:1/4;48:1/4;49:1/6;");
         room_battles_feed("TBTEXT 1 limits=INFINITE|SHORT|MEDIUM|LONG|POINTS toys=WORLD1|WORLD2|WORLD3|WORLD4|WORLD5|WORLD6|WORLD7|"
                           "WORLD8|FLAME|LIGHTNING|GRENADES1|GRENADES2|HEAVY1|HEAVY2|ROCKETS|HOMING|LASERS|BEAMS|MINES|"
                           "DEATH_RAY|SPECIAL|ALL|NONE|BRAWL|SHOTGUNS");
@@ -3869,6 +3889,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_solo_cpus = 0;
         ui::snapshot(dir + L"launcher_solo_friend.png", draw, 2);
         s_solo_cpus = 4;
+        s_pick.map = 49;
         s_rv.pads = 4;
         ui::snapshot(dir + L"launcher_solo_six.png", draw, 2);
         s_rv.pads = 4;
@@ -3881,6 +3902,15 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         picker_open(all, &s_pick.map);
         ui::snapshot(dir + L"launcher_map_picker.png", draw, 2);
         s_picker = false;
+        s_page = 3; // a room online with computer teams beside its players, as its host sees it
+        s_rv.solo = false;
+        s_rv.code = "XNBH7";
+        s_rv.count = 3;
+        s_rv.slots = 4;
+        s_rv.slot[0] = s_rv.slot[1] = s_rv.slot[2] = 3;
+        s_room_cpus = 1;
+        ui::snapshot(dir + L"launcher_online_room_cpus.png", draw, 2);
+        s_room_cpus = 0;
         s_room = false;
         s_rv = RoomView();
     }

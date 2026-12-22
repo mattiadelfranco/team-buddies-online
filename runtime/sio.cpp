@@ -66,7 +66,7 @@ static int port() { return (s_ctrl >> 13) & 1; }
 static bool selected() { return (s_ctrl & 2) != 0; }
 // the launcher's Offline Battle takes up to four players whatever the setting
 bool pads_multitap() { return g_settings.multitap || launcher_solo() || (g_quick.on && g_quick.players > 2); }
-static bool tap() { return pads_multitap() && (port() == 0 || g_six); }
+static bool tap() { return pads_multitap() && (port() == 0 || (g_six && !six_mixed_teams())); }
 static int player() { return tap() ? port() * 4 + s_tap_slot : port(); }
 
 static void buttons(int pl, u8* out) {

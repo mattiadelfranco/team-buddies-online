@@ -140,24 +140,23 @@ std::string maps_lines() {
 } // namespace
 
 // netplay.cpp, at the host's START: does the battle from the launcher fit the room's players as they are now (someone
-// may have come in after the launcher last sent it)? The rule of the launcher's map list (app.cpp map_fits): a record
-// of the battle type for at least that many players (exactly that many for the Bomb Ball maps), the menus counting at
-// most four (six.cpp: with 5 or 6 the match takes them all), and Battle Hill's Death Match for 3 to 6 too
-// (six_menu_maps). No maps in memory: nothing to check against, it goes as picked.
+// may have come in after the launcher last sent it) and its computer teams (players: all of them)? The rule of the
+// launcher's map list (app.cpp map_fits): a record of the battle type for at least that many (exactly that many for the
+// Bomb Ball maps). A record's most players are the map's bases. No maps in memory: nothing to check against, it goes as
+// picked.
 bool launcher_battle_fits(const BattleSetup& b, int players) {
     static const int k_record_type[4] = {1, 4, 3, 2};
-    if (!b.on || b.type > 3 || b.map >= MAPS_MOST) return true;
-    if (b.map == 0 && b.type == 0 && players >= 2 && players <= 6) return true; // Battle Hill's Death Match
+    if (!b.on || b.type > 3) return true;
     const u32 a = mem_read32(MAP_FILE) & RAM_MASK;
     if (!a || a >= RAM_BYTES - 0x1000) return true;
-    const u32 t = 0x80000000u | a, n = mem_read16(t + 4 + 4 * b.map), first = mem_read16(t + 6 + 4 * b.map);
+    const u32 t = 0x80000000u | a, file = extra_rec(b.map), n = mem_read16(t + 4 + 4 * file), first = mem_read16(t + 6 + 4 * file);
     if (n == 0 || n > 8 || (a + (first + n) * 4) >= RAM_BYTES - 0x1000) return true; // not the table (yet): as picked
-    const int want = (std::min)(players, 4), type = k_record_type[b.type];
+    const int type = k_record_type[b.type];
     const bool exact = b.map == 34 || b.map == 42 || b.map == 43 || b.map == 44;
     for (u32 r = 0; r < n; r++) {
         const u32 at = t + (first + r) * 4;
-        const int most = mem_read8(at), rt = mem_read8(at + 1);
-        if (rt == type && (exact ? most == want : most >= want)) return true;
+        const int most = mem_read8(at), rt = (int)extra_type(b.map, mem_read8(at + 1));
+        if (rt == type && (exact ? most == players : most >= players)) return true;
     }
     return false;
 }
@@ -190,7 +189,7 @@ std::string state_line() {
     // the battle so far: this machine's choice when it hosts, else what the host's Lobby said
     const BattleSetup b = L.host || (netplay_active() && netplay_local_slot() == 0) ? netplay_battle_pick() : netplay_room_battle();
     char pick[64];
-    snprintf(pick, sizeof pick, " pick=%d,%d,%d,%d,%d", b.on, b.type, b.map, b.limit, b.toys);
+    snprintf(pick, sizeof pick, " pick=%d,%d,%d,%d,%d,%d", b.on, b.type, b.map, b.limit, b.toys, b.cpus);
     s += pick;
     s += " slot=";
     for (int k = 0; k < 6; k++) s += std::to_string(L.slot[k]) + (k < 5 ? "," : "");
@@ -239,10 +238,10 @@ void command(const std::string& c) {
     else if (c == "next") s_next = s_between && netplay_local_slot() == 0; // only the host's counts
     else if (c == "battle off") netplay_set_battle(BattleSetup{});
     else if (c.compare(0, 7, "battle ") == 0) {
-        int t = 0, m = 0, l = 1, y = 0;
-        if (sscanf(c.c_str() + 7, "%d %d %d %d", &t, &m, &l, &y) == 4 && t >= 0 && t < 4 && m >= 0 && m < 64 &&   // 48 on: custom levels
-            l >= 0 && l < 5 && y >= 0 && y < 25)
-            netplay_set_battle(BattleSetup{1, (u8)t, (u8)m, (u8)l, (u8)y});
+        int t = 0, m = 0, l = 1, y = 0, n = 0; // n: computer teams, online (an older launcher sends four numbers: none)
+        if (sscanf(c.c_str() + 7, "%d %d %d %d %d", &t, &m, &l, &y, &n) >= 4 && t >= 0 && t < 4 && m >= 0 && m < 64 &&   // 48 on: custom levels
+            l >= 0 && l < 5 && y >= 0 && y < 25 && n >= 0 && n < 5)
+            netplay_set_battle(BattleSetup{1, (u8)t, (u8)m, (u8)l, (u8)y, (u8)n});
     } else if (c.compare(0, 6, "rules ") == 0) {
         int r = 1, s = 0, f = 1; // f: the server as input referee (an older launcher sends two numbers: on)
         if (sscanf(c.c_str() + 6, "%d %d %d", &r, &s, &f) >= 2 && r >= 0 && r <= 2 && s >= 0 && s <= 1)
@@ -292,12 +291,12 @@ void launcher_link_input() {
     const BattleSetup b = netplay_battle_pick();
     if (!b.on || !netplay_active()) return;
     PadState& p = g_pads[0];
-    p.buttons = 0;
+    p.buttons = b.cpus;
     p.lx = (u8)(b.type << 6 | (b.map & 63));
     p.ly = (u8)(b.limit << 5 | (b.toys & 31));
     p.rx = 0x5A;
     p.ry = 0xA5;
-    plog("launcher: the next battle (type %d, map %d, limit %d, toys %d) goes out with this frame\n", b.type, b.map, b.limit, b.toys);
+    plog("launcher: the next battle (type %d, map %d, limit %d, toys %d, computer teams %d) goes out with this frame\n", b.type, b.map, b.limit, b.toys, b.cpus);
 }
 
 bool launcher_solo() { return s_solo; }

@@ -112,8 +112,11 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 31: a custom level's own timed power-ups ("powerups", cdrom.cpp levels_with_powerups) change what drops and when;
 //     its "starts": "fixed" keeps the teams' bases in order instead of drawing them (six.cpp: bases_online);
 //     a placed tank of a custom level can be the one the battle's toys build (placed_tank.cpp)
-// 32: a custom level's own bases 5 and 6 are the ones a session of 5 or 6 plays on, and an added base keeps clear of
-//     them; one made from a map for two teams has first units for its teams 3 and 4 (six.cpp)
+// 32: a battle has as many teams as its map has bases, and none is added: a custom level's records say its own
+//     (cdrom.cpp maps_table), one made from a map for two teams has first units for its teams 3 and 4, Battle Hill stays
+//     for two (six.cpp). Computer teams make up to six teams with any number of players (six_online_teams), and the
+//     launcher's battle says how many (Lobby.battle, Start.battle; between battles the buttons of the host's frame);
+//     Lobby.slots: the room's size
 const u16 PROTO = 32; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
@@ -173,7 +176,7 @@ struct LobbyEntry { u32 id; NetAddr pub, lan; };
 // battle: the battle the host has picked in the launcher so far (as Start.battle), for the others' launchers
 // pack: the custom level the host starts with (its .tbmap's hash, cdrom.cpp), 0 none; pack_bytes: its file's size
 struct Lobby { Hdr h; u8 you, count; LobbyEntry p[MAX_PLAYERS]; u16 rev; char name[MAX_PLAYERS][NAME_BYTES]; u64 pack; u32 pack_bytes;
-             u8 battle[5]; };
+             u8 battle[6]; u8 slots; };
 // a client asks for the chunks of the host's custom level it lacks: first, and bit i = chunk first + i
 struct PackNeed { Hdr h; u64 pack; u32 first; u8 bits[32]; };
 struct PackChunk { Hdr h; u64 pack; u32 index; u16 len; u8 data[CHUNK]; };
@@ -182,7 +185,7 @@ struct PackChunk { Hdr h; u64 pack; u32 index; u16 len; u8 data[CHUNK]; };
 // battle: the battle the host picked in the launcher (BattleSetup: on, type, map, limit, toys)
 // rules: the host's MatchRules (radar | stats << 2)
 // pack: the custom level the battle is on (every machine has it by then), 0 none
-struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref; u8 battle[5]; u8 rules; u64 pack; };
+struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref; u8 battle[6]; u8 rules; u64 pack; };
 // t: sender's clock (0 in an answer), t_echo: the t this answers; heard: the sender gets the receiver's punches
 struct Punch { Hdr h; u32 id; u8 slot, heard; u32 t, t_echo; };
 // kind: why the sender is gone (the waiting room's byes are a bare Hdr: read as BYE_LEFT)
@@ -1174,6 +1177,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     // TB_NET_START=n: start by itself once n players are ready (test runs, which cannot press Start: 2 by default)
     static int auto_start = getenv("TB_NET_START") ? atoi(getenv("TB_NET_START")) : hidden_run() ? 2 : 0;
     Client cl[MAX_PLAYERS] = {}; // [0] unused: the host
+    const int cap = std::min(cd_most_teams(), MAX_PLAYERS); // more than four only when a custom level here has the bases for them
     u32 host_id = (u32)std::random_device{}() | 1, last_lobby = 0, start_at = 0, last_punch = 0;
     u16 rev = 1; // the room's revision (Ready, Lobby, Start): a change goes out in a LOBBY at once
     u8 buf[2048];
@@ -1208,12 +1212,16 @@ bool host_session(int port, int forced_delay, u64 disc) {
             ready = 1;
             for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used) { count++; ready += cl[k].ready; }
             can_start = count >= 2 && ready == count;
+            if (can_start && count > 4) { // the game's own maps have four bases at most: a custom level with enough, or no start
+                const BattleSetup b = netplay_battle_pick();
+                can_start = b.on && launcher_battle_fits(b, count);
+            }
         };
         tally();
         publish([&](LobbyInfo& L) { // the players are 1..count (the loop's end keeps them so)
             L.stage = start_at ? LOBBY_STARTING : LOBBY_WAITING;
             L.host = true;
-            L.slots = s_mm.on && s_mm.quick ? tbm::QUICK_SLOTS : MAX_PLAYERS;
+            L.slots = cap;
             L.quick = s_mm.on && s_mm.quick;
             L.code = s_mm.on && !s_mm.quick ? s_mm.code : "";
             L.address = L.quick ? "" : lan + ":" + std::to_string(port);
@@ -1231,7 +1239,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
         else if (s_mm.on) snprintf(where, sizeof where, "Room code %s (or join %s:%d)", s_mm.code, lan.c_str(), port);
         else snprintf(where, sizeof where, "Hosting on %s:%d (router: %s)%s%s", lan.c_str(), port, router(),
                       s_host_note.empty() ? "" : " - no room code: ", s_host_note.c_str());
-        const int slots = s_mm.on && s_mm.quick ? tbm::QUICK_SLOTS : MAX_PLAYERS;
+        const int slots = cap;
         if (start_at)
             set_title("Team Buddies - Starting with %d players...", count);
         else if (count < 2)
@@ -1276,7 +1284,6 @@ bool host_session(int port, int forced_delay, u64 disc) {
                                 : hi.disc != disc ? "different disc image"
                                 : start_at ? "the game is starting" : nullptr;
                 if (!why && !k) {
-                    const int cap = s_mm.on && s_mm.quick ? tbm::QUICK_SLOTS : MAX_PLAYERS; // a Quick Match stops at QUICK_SLOTS
                     for (int j = 1; j < cap && !k; j++) if (!cl[j].used) k = j;
                     if (!k) why = "the game is full";
                 }
@@ -1370,6 +1377,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
             lb.p[0].id = host_id;
             memcpy(lb.name[0], my_name, NAME_BYTES);
             lb.pack = pack;
+            lb.slots = (u8)cap;
             lb.pack_bytes = (u32)pack_file.size();
             for (int k = 1; k < count; k++) {
                 lb.p[k].id = cl[k].id;
@@ -1378,7 +1386,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
                 memcpy(lb.name[k], cl[k].name, NAME_BYTES);
             }
             const BattleSetup b = netplay_battle_pick();
-            const u8 bp[5] = {b.on, b.type, b.map, b.limit, b.toys};
+            const u8 bp[6] = {b.on, b.type, b.map, b.limit, b.toys, b.cpus};
             memcpy(lb.battle, bp, sizeof bp);
             for (int k = 1; k < count; k++) { lb.you = (u8)k; send_to(lb, cl[k].addr); }
             names_publish(lb.name, count);
@@ -1465,15 +1473,17 @@ bool host_session(int port, int forced_delay, u64 disc) {
     s_start_pkt.rev = rev;
     s_start_pkt.ref = s_ref_want;
     s_battle = netplay_battle_pick();
-    if (s_battle.on && !launcher_battle_fits(s_battle, s_players)) { // someone came in after the launcher's choice
-        plog("netplay: the battle from the launcher (type %d, map %d) is not for %d players: they pick it in the game\n",
-             s_battle.type, s_battle.map, s_players);
+    s_battle.cpus = (u8)std::clamp<int>(s_battle.cpus, 0, MAX_PLAYERS - s_players);
+    while (s_battle.cpus && !launcher_battle_fits(s_battle, s_players + s_battle.cpus)) s_battle.cpus--;
+    if (s_battle.on && !launcher_battle_fits(s_battle, s_players + s_battle.cpus)) { // someone came in after the launcher's choice
+        plog("netplay: the battle from the launcher (type %d, map %d) is not for %d players and %d computer teams: they pick it in the game\n",
+             s_battle.type, s_battle.map, s_players, s_battle.cpus);
         s_battle = BattleSetup{};
     }
     s_session_pack = pack;
     s_start_pkt.pack = pack;
     if (pack) s_battle.map = (u8)cd_session_pack_file(); // the session's BATTLE SELECT has that level alone, there
-    const u8 bp[5] = {s_battle.on, s_battle.type, s_battle.map, s_battle.limit, s_battle.toys};
+    const u8 bp[6] = {s_battle.on, s_battle.type, s_battle.map, s_battle.limit, s_battle.toys, s_battle.cpus};
     memcpy(s_start_pkt.battle, bp, sizeof bp);
     if (s_battle.on) plog("netplay: the battle from the launcher: type %d, map %d, limit %d, toys %d\n", s_battle.type, s_battle.map, s_battle.limit, s_battle.toys);
     { std::lock_guard<std::mutex> lk(s_pick_mtx); s_rules = s_rules_pick; }
@@ -1555,6 +1565,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     inet_pton(AF_INET, local_ip().c_str(), &my_lan.ip);
     const u32 my_id = (u32)std::random_device{}() | 1;
     Remote rm[MAX_PLAYERS] = {};
+    int slots = MAX_PLAYERS; // the room's size, as the host's Lobby says
     names_publish(nullptr, 0);
     char my_name[NAME_BYTES];
     name_put(my_name, g_settings.nickname);
@@ -1594,12 +1605,12 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
         else if (phase == 0) set_title("Team Buddies - Connecting to %s:%d...", hostname.c_str(), port);
         else if (phase == 1) set_title("Team Buddies - You are player %d. Receiving memory cards (%d%%)...", me + 1, (CHUNKS - missing) * 100 / CHUNKS);
         else set_title("Team Buddies - You are player %d. Waiting for the host to start (%d/%d players)...", me + 1, count ? count : 2,
-                       s_mm.on && s_mm.quick ? tbm::QUICK_SLOTS : MAX_PLAYERS);
+                       slots);
         publish([&](LobbyInfo& L) { // what this client knows: its own ping to the host, who else is in
             const bool getting = phase == 2 && pack && pack_have != pack && !pack_buf.empty();
             L.stage = phase == 0 ? LOBBY_CONNECTING : phase == 1 ? LOBBY_CARDS : getting ? LOBBY_MAP : LOBBY_WAITING;
             L.host = false;
-            L.slots = s_mm.on && s_mm.quick ? tbm::QUICK_SLOTS : MAX_PLAYERS;
+            L.slots = slots;
             L.quick = s_mm.on && s_mm.quick;
             L.code = s_mm.on && !s_mm.quick ? s_mm.code : "";
             L.address = s_mm.on ? "" : hostname + ":" + std::to_string(port);
@@ -1799,11 +1810,12 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                     }
                 }
                 if (lb.count < 1 || lb.count > MAX_PLAYERS || lb.you < 1 || lb.you >= lb.count) continue;
+                slots = std::clamp<int>(lb.slots, lb.count, MAX_PLAYERS);
                 if (lobby_rev && (s16)(u16)(lb.rev - lobby_rev) < 0) continue; // overtaken by a newer one on the way
                 lobby_rev = lb.rev;
                 {
                     std::lock_guard<std::mutex> lk(s_pick_mtx);
-                    s_room_battle = BattleSetup{(u8)(lb.battle[0] != 0), lb.battle[1], lb.battle[2], lb.battle[3], lb.battle[4]};
+                    s_room_battle = BattleSetup{(u8)(lb.battle[0] != 0), lb.battle[1], lb.battle[2], lb.battle[3], lb.battle[4], lb.battle[5]};
                 }
                 if (lb.you != me) plog("netplay: you are player %d now\n", lb.you + 1);
                 me = lb.you;
@@ -1862,7 +1874,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     memcpy(s_relay, st.relay, sizeof s_relay);
     s_delay = st.delay;
     s_ref_want = st.ref != 0;
-    s_battle = BattleSetup{(u8)(st.battle[0] != 0), st.battle[1], st.battle[2], st.battle[3], st.battle[4]};
+    s_battle = BattleSetup{(u8)(st.battle[0] != 0), st.battle[1], st.battle[2], st.battle[3], st.battle[4], st.battle[5]};
     s_session_pack = st.pack;
     if (st.pack) plog("netplay: the battle is on the host's custom level\n");
     if (s_battle.on) plog("netplay: the host's battle: type %d, map %d, limit %d, toys %d\n", s_battle.type, s_battle.map, s_battle.limit, s_battle.toys);
