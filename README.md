@@ -107,7 +107,7 @@ On the SCES-02986 disc a match runs in English, but each player can read the gam
 pixel font).
 
 **The server.** No port forwarding is needed: a matchmaking server connects the players and passes their data along where
-a direct connection fails. The default one is the original project's public server; you can run your own
+a direct connection fails. The default one is this project's, `server.tbonline.it`; you can run your own
 ([server/](server/), the `match_server` setting) or connect by address.
 
 **The referee.** In a room the server decides every frame's inputs, so one late player does not stop the others, a battle

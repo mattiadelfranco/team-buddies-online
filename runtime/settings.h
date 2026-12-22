@@ -93,7 +93,7 @@ struct Settings {
     bool online_referee = true;
     // matchmaking server for Quick Match and room codes (host[:port], port 7847 by default; empty = none):
     // the project's public tbmatch (server/)
-    std::string match_server = "185.128.227.91";
+    std::string match_server = "server.tbonline.it";
     Bindings bind;
 };
 extern Settings g_settings;

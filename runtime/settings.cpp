@@ -51,7 +51,7 @@ static void parse_keys(const std::string& v, int (&out)[BIND_KEYS]) {
 }
 
 // the ini's format: an older ini gets a changed default once when it is read (2: smooth_sound on)
-static const int INI_VERSION = 4;
+static const int INI_VERSION = 5;
 
 void settings_load(const std::string& path) {
     std::ifstream f(path);
@@ -133,6 +133,12 @@ void settings_load(const std::string& path) {
     if (ini_version < 3 && s.ai_disk_cache_mb == 256) s.ai_disk_cache_mb = -1;
     // 4: the CPU is twice as fast by default (less slowdown); the 2 every older version wrote gets it once
     if (ini_version < 4 && s.cpu_cpi == 2.0) s.cpu_cpi = 1.0;
+    // 5: Team Buddies Online's own match server in place of the original project's, and the server as input referee
+    // again by default (this fork's ini had it off, before the server kept players with a high ping in)
+    if (ini_version < 5) {
+        if (kv.count("match_server") && kv["match_server"] == "185.128.227.91") s.match_server = Settings().match_server;
+        s.online_referee = true;
+    }
     B("multitap", s.multitap);
     B("vibration", s.vibration);
     B("analog_stick", s.analog_stick);
