@@ -58,6 +58,12 @@ const u32 MAPS_TABLE = PORT_RAM + 0x10000, MAPS_TABLE_BYTES = 0x4000;
 // zones_levels): 64 KB after the map table
 const u32 LEVELS_COPY = PORT_RAM + 0x20000, LEVELS_COPY_BYTES = 0x10000;
 REC_API void zones_levels(CPU* c);   // USA ENG 8006DDC8 (a0 the map's record, a1 LEVELS.BIN): a custom level's own crate zones
+// a custom level's own crate zones drop as often as they are set to (crate_zones.cpp); on other levels these give back
+// the last argument. zone: the game's record of it; stream: 0 the red crates, 1 the blue ones
+void zones_own(bool own);                                     // this battle's level has them (zones_levels)
+REC_API u32 zone_budget(u32 budget);                          // the most crates a stream drops
+REC_API u32 zone_wait(u32 zone, u32 stream, u32 ticks);       // ticks to its next crate, 0 now
+REC_API u32 zone_cell(u32 zone, u32 cell);                    // the cell the next one falls on
 REC_API bool unit_pools_full();   // ENG 8006D3C8: no place for one more placed unit (it is left out, as when a pool is full)
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad

@@ -726,6 +726,7 @@ static bool levels_with_powerups(std::vector<u8>& lv, int m, const std::vector<t
 // map's record (a0): while a custom level with its own "zones" or "powerups" is picked, a1 becomes a copy with them (LEVELS_COPY), when the game's own
 // copy is the one on the disc (the same bytes for the part the package's was made from)
 void zones_levels(CPU* c) {
+    zones_own(false);
     const u32 k = s_pack_pick.load(std::memory_order_relaxed);
     if (!k || k > s_packs.size()) return;
     const Pack& p = s_packs[k - 1];
@@ -745,6 +746,7 @@ void zones_levels(CPU* c) {
         }
     for (size_t i = 0; i < p.levels.size(); i++) mem_write8(LEVELS_COPY + (u32)i, p.levels[i]);
     c->r[5] = LEVELS_COPY;
+    zones_own(p.map.has_zones);
     if (p.map.has_zones) plog("cd: %s: its own crate zone settings (%zu zones)\n", p.map.name.c_str(), p.map.zones.size());
     if (p.map.has_powerups) plog("cd: %s: its own timed power-ups (%zu)\n", p.map.name.c_str(), p.map.powerups.size());
 }
