@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Launcher: a link to the official Discord server (support, bug reports, news) in the menu.
+
 ### Changed
 - Launcher: it opens on Online; Maps and Editor are one page, and Play and the battle vs computer are in Story Mode.
 - Launcher: the bottom bar is for the disc alone. A .tbmap or .cue can be dragged onto the window on Windows too.

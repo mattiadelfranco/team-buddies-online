@@ -8,6 +8,7 @@
   <a href="docs/PLAYING.md">Players' guide</a> ·
   <a href="docs/BUILDING.md">Building</a> ·
   <a href="CHANGELOG.md">Changes</a> ·
+  <a href="https://discord.gg/unfwrabEQ">Discord</a> ·
   <a href="#credits">Credits</a>
 </p>
 
@@ -20,6 +21,9 @@ own program is statically recompiled to C++, and native code takes the place of 
 It is a fork of
 [LostTheCodeInside/team-buddies-revival-pc](https://github.com/LostTheCodeInside/team-buddies-revival-pc), the port that
 made all of this possible. See [Credits](#credits).
+
+**[Join the official Discord server](https://discord.gg/unfwrabEQ)** for support, bug reports and news. The launcher's
+menu links to it too.
 
 > [!IMPORTANT]
 > Bring your own disc: you need a disc image of the **USA** or the **European** release
