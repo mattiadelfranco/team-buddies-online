@@ -309,14 +309,17 @@ static void refresh_all() {
 
 static bool s_room;              // the ONLINE page's game in the background (page_room)
 static std::wstring game_name();
+static std::wstring game_base() { // the game's name without .exe
+    const std::wstring n = game_name();
+    return n.size() > 4 && n.substr(n.size() - 4) == L".exe" ? n.substr(0, n.size() - 4) : n;
+}
 // what the guided first start shows of the disc (first_start.h); chosen: the player picked it just now
 static void tell_first_start(bool chosen) {
     FirstStartDisc d;
     d.state = s_disc.state;
     d.title = s_disc.title;
     d.detail = s_disc.detail;
-    d.game = game_name();
-    if (d.game.size() > 4 && d.game.substr(d.game.size() - 4) == L".exe") d.game.resize(d.game.size() - 4);
+    d.game = game_base();
     d.cue = plat::from_ini_path(g_settings.disc);
     if (s_disc.known) d.languages = s_disc.known->languages;
     d.pick_language = s_disc.code == L"SCES-02986";
@@ -1729,7 +1732,8 @@ static void online_changed() { plat::post(MSG_ONLINE, 0); }
 static bool online_ids(uint64_t& build, uint64_t& disc) {
     const std::wstring exe = s_dir + game_name();
     const plat::FileInfo fe = plat::file_info(exe);
-    const std::wstring key = exe + L"|" + plat::from_ini_path(g_settings.disc) + L"|" + std::to_wstring(fe.mtime);
+    const std::wstring key = exe + L"|" + plat::from_ini_path(g_settings.disc) + L"|" + std::to_wstring(fe.mtime) + L"|" +
+                             std::to_wstring(plat::file_info(s_dir + game_base() + L".code").mtime);
     std::lock_guard<std::mutex> g(s_ids_mutex);
     if (s_ids.key == key) {
         build = s_ids.build;
@@ -1769,8 +1773,9 @@ static bool online_ids(uint64_t& build, uint64_t& disc) {
 static void online_tick() {
     const RoomView& v = s_rv;
     const bool quick_wait = s_room && v.quick && !v.between && !v.playing && (v.stage == 1 || v.stage == 4);
-    const bool want = s_page == 3 && s_disc.state == 1 && (s_room ? quick_wait : !s_game);
-    if (!s_room) plat::text_input(s_page == 3 && !s_game);
+    const bool page = s_page == 3 && !first_start_on(); // the game may not be made yet
+    const bool want = page && s_disc.state == 1 && (s_room ? quick_wait : !s_game);
+    if (!s_room) plat::text_input(page && !s_game);
     uint64_t build = 0, disc = 0;
     if (want && !s_list_on && online_ids(build, disc)) {
         online_list_start(g_settings.match_server, build, disc, online_changed);

@@ -24,6 +24,18 @@ if [ -n "${TOOL_LIBS:-}" ]; then
     mkdir -p "$DEST/lib"
     for f in $TOOL_LIBS; do cp -L "$f" "$DEST/lib/"; done
 fi
+if [ "$LINKER" = ld64.lld ]; then # Homebrew's names are absolute paths or @rpath: all of them to maker/lib/, then signed again
+    chmod -R u+w "$DEST/bin"
+    [ ! -d "$DEST/lib" ] || chmod -R u+w "$DEST/lib"
+    for f in "$DEST/bin/"* "$DEST/lib/"*; do
+        [ -f "$f" ] || continue
+        for l in $(otool -L "$f" | awk 'NR > 1 && $1 !~ "^/(usr/lib|System)/" {print $1}'); do
+            install_name_tool -change "$l" "@loader_path/../lib/${l##*/}" "$f" 2> /dev/null
+        done
+        case $f in "$DEST/lib/"*) install_name_tool -id "@loader_path/../lib/${f##*/}" "$f" 2> /dev/null;; esac
+        codesign --force --sign - "$f" 2> /dev/null
+    done
+fi
 cp "$ROOT/runtime/rec.h" "$ROOT/runtime/module/module.cpp" "$ROOT/extra_seeds.txt" "$ROOT/extra_seeds_pal.txt" "$DEST/src/"
 cp "$ROOT/runtime/module/include/"* "$DEST/src/include/"
 cp "$ROOT/runtime/module/libSystem.tbd" "$DEST/src/"

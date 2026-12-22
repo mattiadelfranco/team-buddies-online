@@ -9,6 +9,7 @@
 // launcher: "PROGRESS <percent> <step>" and, before it fails (exit 1), "ERROR <DISC, SPACE, WRITE, TOOLS or BUILD> <text>".
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -30,6 +31,7 @@
 #endif
 namespace fs = std::filesystem;
 
+typedef std::chrono::steady_clock Clock;
 typedef std::vector<fs::path> Args; // paths, so that every name survives on Windows (plain words are paths too)
 
 static void progress(int pct, const char* step) {
@@ -172,13 +174,29 @@ static int make(const fs::path& self, const fs::path& cue, const fs::path& dest,
     for (const char* f : {"-DTB_MODULE", "-std=c++17", "-O2", "-w", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-ffreestanding",
                           "-nostdinc", "-fexceptions", "-funwind-tables", "-fno-stack-protector"})
         flags.push_back(f);
+    const unsigned cores = std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
     std::atomic<size_t> next{0};
     std::atomic<uint64_t> done{0};
     std::atomic<int> bad{0};
-    std::mutex say;
+    // the largest files go first, so what is running counts too, by how long its size should take: a guess for this
+    // game's code (35 s of one core) until the first ones are done
+    struct Running { uint64_t size = 0; Clock::time_point since; };
+    std::mutex say; // running, worked_s, worked_size
+    std::vector<Running> running(cores);
+    double worked_s = 0;
+    uint64_t worked_size = 0;
+    int shown = 6;
+    const auto tell = [&] { // with say held
+        const double each = worked_size ? worked_s / worked_size : 35.0 / total;
+        double sum = (double)done;
+        for (const Running& r : running)
+            if (r.size) sum += r.size * std::min(0.9, std::chrono::duration<double>(Clock::now() - r.since).count() / (each * r.size));
+        const int pct = 6 + (int)(90 * std::min(1.0, sum / total));
+        if (pct > shown) progress(shown = pct, "Making the game");
+    };
     const std::string headers = read_all(gen / "rec_funcs.h") + read_all(gen / "rec_region.h") + now;
     progress(6, "Making the game");
-    const auto worker = [&] {
+    const auto worker = [&](unsigned me) {
         for (size_t i; !bad && (i = next++) < jobs.size();) {
             const Job& j = jobs[i];
             std::error_code ec;
@@ -192,19 +210,42 @@ static int make(const fs::path& self, const fs::path& cue, const fs::path& dest,
                 a.insert(a.end(), flags.begin(), flags.end());
                 for (const fs::path& p : {fs::path("-I"), src / "include", fs::path("-I"), src, fs::path("-I"), gen, fs::path("-c"), j.src, fs::path("-o"), j.obj})
                     a.push_back(p);
+                const Clock::time_point since = Clock::now();
+                {
+                    std::lock_guard<std::mutex> lock(say);
+                    running[me] = {j.size, since};
+                }
                 const int r = run(a, work, log);
+                {
+                    std::lock_guard<std::mutex> lock(say);
+                    running[me].size = 0;
+                    worked_s += std::chrono::duration<double>(Clock::now() - since).count();
+                    worked_size += j.size;
+                    if (r == 0) done += j.size;
+                    tell();
+                }
                 if (r != 0) { bad = r < 0 ? 2 : 1; return; }
                 write_all(mark, want);
+            } else {
+                std::lock_guard<std::mutex> lock(say);
+                done += j.size;
+                tell();
             }
-            const int pct = 6 + (int)(90 * (done += j.size) / total);
-            std::lock_guard<std::mutex> lock(say);
-            progress(pct, "Making the game");
         }
     };
     std::vector<std::thread> threads;
-    const unsigned cores = std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
-    for (unsigned i = 0; i < cores; i++) threads.emplace_back(worker);
+    for (unsigned i = 0; i < cores; i++) threads.emplace_back(worker, i);
+    std::atomic<bool> over{false};
+    std::thread clock([&] {
+        for (int n = 0; !over; n++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            std::lock_guard<std::mutex> lock(say);
+            if (n % 10 == 9 && !bad) tell();
+        }
+    });
     for (std::thread& t : threads) t.join();
+    over = true;
+    clock.join();
     if (bad) fail(bad == 2 ? "TOOLS" : "BUILD", bad == 2 ? "the compiler didn't start" : "the compiler stopped");
 
     progress(97, "Putting it together");

@@ -2,7 +2,6 @@
 #include "first_start.h"
 #include "plat.h"
 #include "ui.h"
-#include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
 
@@ -86,7 +85,7 @@ Words words() {
 }
 
 std::wstring time_left() {
-    if (!s_since || s_pct <= s_since_pct + 3) return L"This takes a few minutes, only this once";
+    if (!s_since || s_pct <= s_since_pct + 3) return L"From half a minute to a few minutes, only once";
     const double secs = (double)(plat::ticks_ms() - s_since) / 1000 / (s_pct - s_since_pct) * (100 - s_pct);
     if (secs < 20) return L"Almost there";
     if (secs < 75) return L"About a minute left";
@@ -109,7 +108,7 @@ void report() {
         const std::string dir = plat::to_utf8(path.substr(0, path.find_last_of(L"\\/") + 1));
         for (size_t at = 0; dir.size() > 1 && (at = s.find(dir, at)) != std::string::npos;) s.erase(at, dir.size());
     }
-    s_copied = SDL_SetClipboardText(s.c_str());
+    s_copied = plat::copy_text(s);
 }
 
 float column() { return std::min(620.0f, ui::W - 120); }
