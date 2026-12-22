@@ -158,6 +158,7 @@ struct GpuDrawState {
     s16 glyph = -1;        // >= 0: a letter of the game's fonts, drawn from its HD reconstruction (hd_text.cpp)
     float w2k = 1.f, w2c = 0.f; // widescreen 2D (gpu.cpp): a HUD primitive's x drawn at w2c + (x - w2c) * w2k
     float w2ky = 1.f, w2cy = 0.f; // and its y at w2cy + (y - w2cy) * w2ky (hud_scale: smaller, towards its corner)
+    bool w2m = false;      // w2c is the middle of a marker over a unit and moves with it (in-between frames)
 };
 enum PrimFlags { PF_TEXTURED = 1, PF_SEMI = 2, PF_RAW = 4, PF_GOURAUD = 8 };
 struct VertexF {             // sub-pixel position, for in-between frames
@@ -321,6 +322,7 @@ bool hud_modern_on();
 // hud_style = modern (hud_source.cpp): which of the battle HUD's pieces the packet going to the GPU is (HUD_SRC_*, rec.h),
 // set by sched.cpp around each packet of a list; gpu.cpp leaves such a primitive out (the pods' it passes on)
 extern int g_hud_src, g_hud_src_kind; // g_hud_src_kind: a counter's, 0 health, 1 ammo
+extern int g_hud_mark; // the packet is part of a marker over a unit (the target ring): which one, 0 none. Drawn, as the world's
 void hud_src_list_begin();
 int hud_src_packet(u32 addr);
 void hud_src_list_end();

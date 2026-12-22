@@ -17,6 +17,11 @@
 //   80091F58  a number or the match timer (sprintf into its frame at sp+24, then drawn as text): HUD_SRC_TIMER when
 //             it is not inside a counter; the text is read where it was formatted (80091FD0), as the game will draw it.
 //             A counter mostly draws the text it keeps at +40 (80091E04 at 80091EA8), counting up to its value
+// Markers over units (HUD_SRC_MARK), in every HUD style and in split screen: the game projects the unit's middle with
+// RTPS, as the world, and draws around that point after the world, so they looked like pieces of the HUD. They are drawn
+// as they are, but as the world's (gpu.cpp, g_hud_mark: narrowed about their own middle, never moved with the HUD):
+//   8009D204  the target ring: around the unit aimed at, the one locked on (R1), the one in a weapon's sight
+//   8009E108  the health bar beside a unit in a sight, or beside the one a healer or a mechanic faces
 // The pods are drawn again from their own primitives (their states, as the game draws them); the counters and the
 // timer from the text the game formatted and the icon's texels. In split screen (more than one view: the routines run
 // once per view) nothing is left out and the game's HUD shows as it is.
@@ -28,7 +33,7 @@
 #include <string>
 #include <vector>
 
-int g_hud_src = HUD_SRC_NONE, g_hud_src_kind = 0;
+int g_hud_src = HUD_SRC_NONE, g_hud_src_kind = 0, g_hud_mark = 0;
 
 namespace {
 
@@ -42,7 +47,7 @@ int kind_of(u32 widget) { return mem_read32(widget + STATS_KIND) == 0 ? 0 : 1; }
 Open s_open[8];
 int s_depth;
 
-struct Span { u32 lo, hi; int src, kind; bool sent; int age; };
+struct Span { u32 lo, hi; int src, kind; bool sent; int age; }; // kind: a counter's; a marker's number
 std::vector<Span> s_spans;  // of the lists built and not sent yet
 int s_views;                // the pods routine ran this many times since the last list went out: views
 int s_list_views;           // the same, for the list going out now
@@ -55,7 +60,7 @@ bool s_pods_seen;
 
 void hud_src_enter(int src, u32 a0) {
     if (src == HUD_SRC_ICON) { s_depth = 0; s_views++; } // the outermost: a fresh start, should a return have been missed
-    if (src == HUD_SRC_STATS) s_depth = 0;
+    if (src == HUD_SRC_STATS || src == HUD_SRC_MARK) s_depth = 0;
     if (s_depth >= 8) return;
     s_open[s_depth++] = {src, prim_pos(), a0};
 }
@@ -65,7 +70,9 @@ void hud_src_leave(int src) {
     const Open o = s_open[--s_depth];
     const u32 hi = prim_pos();
     // a counter's icon: the counter's kind (its widget, one level out)
-    const int kind = src == HUD_SRC_STATS_ICON && s_depth > 0 && s_open[s_depth - 1].src == HUD_SRC_STATS ? kind_of(s_open[s_depth - 1].widget) : 0;
+    int kind = src == HUD_SRC_STATS_ICON && s_depth > 0 && s_open[s_depth - 1].src == HUD_SRC_STATS ? kind_of(s_open[s_depth - 1].widget) : 0;
+    static int marks;
+    if (src == HUD_SRC_MARK) kind = marks = marks % 0xFFFF + 1;
     if (hi > o.lo && s_spans.size() < 512) s_spans.push_back({o.lo, hi, src, kind, false, 0});
 }
 
@@ -93,7 +100,6 @@ void hud_src_list_begin() {
 }
 
 int hud_src_packet(u32 addr) {
-    if (s_list_views > 1) return HUD_SRC_NONE; // split screen: the game's HUD as it is
     int src = HUD_SRC_NONE;
     u32 best = ~0u;
     for (Span& s : s_spans)
@@ -101,6 +107,8 @@ int hud_src_packet(u32 addr) {
             s.sent = true;
             if (s.hi - s.lo < best) { best = s.hi - s.lo; src = s.src; g_hud_src_kind = s.kind; } // the innermost
         }
+    g_hud_mark = src == HUD_SRC_MARK ? g_hud_src_kind : 0;
+    if (g_hud_mark || s_list_views > 1) return HUD_SRC_NONE; // drawn; split screen: the game's HUD as it is
     // hud_style = original: the game's HUD stays, but for its build icon while the build boxes stand in for it
     if (!hud_modern_on()) return src == HUD_SRC_ICON && build_hud_boxes_shown() ? HUD_SRC_ICON : HUD_SRC_NONE;
     if (src == HUD_SRC_PODS) s_pods_seen = true;
