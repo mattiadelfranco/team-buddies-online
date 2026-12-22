@@ -131,6 +131,8 @@ static Patch k_patches[] = {
     {"ENG", 0x800A8838u, nullptr, "if (pack_on()) c->r[2] &= 0xFFFu;"},
     {"ENG", 0x800A8848u, nullptr, "if (pack_on()) c->r[13] = 0u;"},
     {"ENG", 0x800A8900u, nullptr, "if (pack_on()) c->r[4] = placed_team(mem_read16(c->r[16] + 4u) >> 12, c->r[4]);"},
+    // a turret that fires by itself looks for the nearest buddy not of its own team (s5): on a custom level not of an ally's either
+    {"GAME", 0x800FEDFCu, nullptr, "if (pack_on() && team_ally(c->r[21], c->r[2])) c->r[2] = c->r[21];"},
     {"MNU", 0x800CC338u, nullptr, "if (g_extra) extra_label(c);"},
     {"EXE", 0x8001A234u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     {"SYS", 0x800432DCu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
