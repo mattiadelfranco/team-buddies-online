@@ -5,7 +5,7 @@ A native 64-bit Linux port of Team Buddies (PlayStation, 2000), USA (SLUS-00869)
 (SCES-02986, SCES-01923) releases.
 Bring your own disc: this package contains no game data.
 
-EXPERIMENTAL: this Linux version has not been tested on Linux hardware yet. If something goes wrong,
+EXPERIMENTAL: this Linux version has not been tested with a real disc yet. If something goes wrong,
 please report it with teambuddies.log.
 
 START
