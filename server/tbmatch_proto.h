@@ -28,8 +28,16 @@
 //   ROOMS      s->c 97   up to 12 listed rooms (code, players), the fullest first, and how many there are.
 //   OTHERS     s->c 17   right after ROOMS: players in open public rooms of another build and/or disc, which this
 //                        game can't join (so it can say why Quick Match finds nobody). Older games ignore it.
+//   ABOUT      c->s 50   the room's host says what it runs (About: version, online protocol, disc). No reply; sent again
+//                        now and then in the lobby.
+//   ROOM_ABOUT s->c 30   right before ERROR INCOMPATIBLE: what that room's host runs (so the game can say what to fix).
+//   LIST_ALL   c->s 110  LIST, for the rooms this game can't join too. Answered with ROOMS_ALL alone.
+//   ROOMS_ALL  s->c 291  up to 12 open public rooms, the ones this game can join first: code, players, what the host
+//                        runs, and whether the build and the disc are this game's.
 //   LIST/ROOMS and FIND mode PUBLIC came later at the same VERSION: an older server drops them (no reply).
 //   OTHERS came later still: an older server never sends it.
+//   ABOUT, ROOM_ABOUT, LIST_ALL and ROOMS_ALL came last, at the same VERSION too: an older server drops them (ask with
+//   LIST as well until ROOMS_ALL comes), and an older game's room has no About (proto 0).
 //
 // TICKET, COOKIE, MEMBER KEY
 //   ticket: random nonzero u64 the game picks per search. Every server reply echoes it; ignore
@@ -64,7 +72,9 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <string>
 
 namespace tbm {
 
@@ -96,6 +106,10 @@ enum Type : uint8_t {
     T_LIST,
     T_ROOMS,
     T_OTHERS,
+    T_ABOUT,
+    T_ROOM_ABOUT,
+    T_LIST_ALL,
+    T_ROOMS_ALL,
 };
 
 enum Mode : uint8_t { MODE_QUICK = 1, MODE_CREATE, MODE_JOIN, MODE_PUBLIC };
@@ -234,8 +248,53 @@ struct Others {        // players waiting in open public rooms (as ROOMS counts 
     Header h;
     uint64_t ticket;
     uint8_t build;     // another game build, the same disc: another version of the game
-    uint8_t disc;      // the same build, another disc: another disc image or other custom levels
+    uint8_t disc;      // the same build, another disc: another disc image (custom levels do not count)
     uint8_t both;      // build and disc differ: the other region's disc (USA / Europe), or another version
+};
+
+struct About {         // what a game runs, for people: the fingerprints alone decide who can play together
+    uint8_t version[3]; // the launcher's version (0.15.0); 0.0.0 = not known (a game started without the launcher)
+    uint16_t proto;    // the game's online protocol (PROTO, runtime/netplay.cpp); 0 = nothing is known (an older game)
+    char disc[10];     // the disc's code ("SLUS-00869"), zero-filled
+};
+struct AboutReq {      // ABOUT: a MemberReq that carries it
+    Header h;
+    uint64_t ticket;
+    uint64_t cookie;
+    uint32_t room;
+    uint8_t slot;
+    About about;
+    uint64_t mac;
+};
+enum SameFlags : uint8_t { SAME_BUILD = 1, SAME_DISC = 2 }; // the room's fingerprints and the asking game's
+struct RoomAbout {
+    Header h;
+    uint64_t ticket;
+    uint8_t same;      // SameFlags
+    About about;
+};
+struct ListAll {
+    Header h;
+    uint64_t ticket;
+    uint64_t cookie;
+    uint64_t build;
+    uint64_t disc;
+    uint8_t pad[72];   // 0: the answer may be at most 3x the request
+};
+struct AnyRoom {
+    char code[CODE_LEN];
+    uint8_t players;
+    uint8_t same;      // SameFlags: both = this game can join
+    About about;
+};
+struct RoomsAll {
+    Header h;
+    uint64_t ticket;
+    uint64_t cookie;
+    uint16_t total;    // open public rooms the game could join (not all may fit)
+    uint16_t others;   // and those it can't
+    uint8_t count;     // entries used in r
+    AnyRoom r[LIST_ROOMS];
 };
 
 // ---------------------------------------------------------------- input referee
@@ -323,6 +382,13 @@ static_assert(sizeof(RelayData) == 24, "wire size");
 static_assert(sizeof(List) == 38, "wire size");
 static_assert(sizeof(Rooms) == 97, "wire size");
 static_assert(sizeof(Others) == 17, "wire size");
+static_assert(sizeof(About) == 15, "wire size");
+static_assert(sizeof(AboutReq) == 50, "wire size");
+static_assert(sizeof(RoomAbout) == 30, "wire size");
+static_assert(sizeof(ListAll) == 110, "wire size");
+static_assert(sizeof(RoomsAll) == 291, "wire size");
+static_assert(sizeof(RoomsAll) <= 3 * sizeof(ListAll), "amplification");
+static_assert(sizeof(RoomAbout) + sizeof(Error) <= 3 * sizeof(Find), "amplification"); // both answer one FIND
 // ROOM answers HEARTBEAT and goes only to addresses that passed the cookie check
 static_assert(sizeof(Joined) <= 3 * sizeof(Find) && sizeof(Room) <= 3 * sizeof(Heartbeat), "amplification");
 static_assert(sizeof(Rooms) + sizeof(Others) <= 3 * sizeof(List), "amplification"); // both answer one LIST
@@ -381,6 +447,67 @@ inline bool mac_equal(uint64_t a, uint64_t b) { // constant time
     d |= d >> 16;
     d |= d >> 8;
     return (d & 0xff) == 0;
+}
+
+// ---------------------------------------------------------------- what a game runs, in words
+// The launcher's room list and the game's refusals (a code, an address) say the same thing, from here.
+inline About about_make(const char* version, uint16_t proto, const char* disc) { // version: "0.15.0" ("" = not known)
+    About a;
+    memset(&a, 0, sizeof a);
+    unsigned v[3] = {};
+    if (sscanf(version, "%u.%u.%u", &v[0], &v[1], &v[2]) == 3 && v[0] < 256 && v[1] < 256 && v[2] < 256)
+        for (int i = 0; i < 3; i++) a.version[i] = (uint8_t)v[i];
+    a.proto = proto;
+    for (size_t i = 0; i < sizeof a.disc && disc[i]; i++) a.disc[i] = disc[i];
+    return a;
+}
+inline About about_clean(About a) { // from the wire: a disc code is capital letters, digits and '-'
+    bool end = false;
+    for (char& c : a.disc) {
+        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-')) end = true;
+        if (end) c = 0;
+    }
+    return a;
+}
+inline std::string about_version(const About& a) { // "0.15.0", "" = not known
+    if (!a.version[0] && !a.version[1] && !a.version[2]) return "";
+    return std::to_string(a.version[0]) + "." + std::to_string(a.version[1]) + "." + std::to_string(a.version[2]);
+}
+inline std::string about_disc(const About& a) { // "USA disc (SLUS-00869)", "" = not known
+    const std::string code(a.disc, strnlen(a.disc, sizeof a.disc));
+    if (code.empty()) return "";
+    const char* region = code.compare(0, 4, "SLUS") == 0 ? "USA " : code.compare(0, 4, "SCES") == 0 ? "European " : "";
+    return region + ("disc (" + code + ")");
+}
+// Why `mine` can't join a room whose host runs `host`, and what to do about it; same: SameFlags
+inline std::string about_mismatch(const About& mine, const About& host, uint8_t same) {
+    if (!host.proto) { // a game from before About: 0.15.0 or older
+        if (same & SAME_BUILD) return "The host's disc image is not the same as yours: you both need the same copy of the game's disc.";
+        return same & SAME_DISC ? "The host has an older version of the game: they need to update."
+                                : "The host has an older version of the game, and maybe another disc: they need to update.";
+    }
+    std::string s;
+    const std::string hd = about_disc(host), md = about_disc(mine), hv = about_version(host), mv = about_version(mine);
+    const bool other_disc = !hd.empty() && !md.empty() && hd != md;
+    if (other_disc) // the code of this one only where the region does not tell them apart
+        s = "This room needs the " + hd + ": you have the " +
+            (hd.substr(0, hd.find('(')) != md.substr(0, md.find('(')) ? md.substr(0, md.find(" (")) : md) + ".";
+    const int c = memcmp(host.version, mine.version, 3);
+    const bool versions = !hv.empty() && !mv.empty() && c != 0;
+    if (host.proto != mine.proto || (versions && !other_disc && !(same & SAME_BUILD))) {
+        const bool newer = host.proto != mine.proto ? host.proto > mine.proto : c > 0;
+        if (!s.empty()) s += " ";
+        if (versions && newer == (c > 0))
+            s += newer ? "The host has version " + hv + ", you have " + mv + ": update to play together."
+                       : "The host has version " + hv + ", older than yours (" + mv + "): they need to update.";
+        else // a build between two releases, or one started without the launcher
+            s += newer ? "The host has a newer build of the game: update to play together."
+                       : "The host has an older build of the game: they need to update.";
+    } else if (s.empty()) {
+        s = same & SAME_BUILD ? "The host's disc image is not the same as yours: you both need the same copy of the game's disc."
+                              : "The host has another build of the same version: you both need the released one.";
+    }
+    return s;
 }
 
 } // namespace tbm

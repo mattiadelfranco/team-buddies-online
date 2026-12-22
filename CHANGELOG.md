@@ -13,6 +13,9 @@
 - Modern keys: breaking a crate is on Left Shift and the mouse's back button, lock on is on E and the right button, orders
   are on R and the forward button. Build and binoculars keep B and V. Settings with the old Modern keys get the new ones
   once; keys you changed, and the Classic ones, stay as they are.
+- Online: every open room says which version and which disc its host has. The rooms you can't join are in the list too, with
+  what to fix: who has to update, or which disc it takes. A room code, Quick Match and an address say the same. The list needs
+  the matchmaking server of this version; with an older one it is as before.
 - Mouse: pressing the wheel switches buddy as turning it does, and the notches it turns while it is pressed no longer count.
 
 ### Fixed

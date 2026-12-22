@@ -1,7 +1,7 @@
 // online.cpp - the listed rooms of the matchmaking server for the launcher's ONLINE page (online.h). The same
 // exchange as the game's room list (runtime/netplay.cpp, list_ask): LIST with the game's build and disc, a COOKIE
 // answer means the same LIST again with it, ROOMS is the answer (a newer server adds OTHERS: the players it can't
-// meet). A server that never answers is said so after 5 s.
+// meet). LIST_ALL goes with it until the server answers that with ROOMS_ALL, which says more; then it goes alone. A server that never answers is said so after 5 s.
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -56,6 +56,14 @@ void set(Job& job, OnlineState st, const OnlineList* rooms = nullptr) {
     if (job.on_change && !job.stop) job.on_change();
 }
 
+bool take_code(const char* from, std::string& code) { // false: not a room code
+    for (int j = 0; j < tbm::CODE_LEN; j++) {
+        if (!from[j] || !strchr(tbm::CODE_ALPHABET, from[j])) return false;
+        code += from[j];
+    }
+    return true;
+}
+
 void ask(Job& job, SOCKET sk, const sockaddr_in& to, uint64_t build, uint64_t disc) {
     std::random_device rd;
     tbm::List q;
@@ -66,14 +74,23 @@ void ask(Job& job, SOCKET sk, const sockaddr_in& to, uint64_t build, uint64_t di
     q.ticket = ((uint64_t)rd() << 32 | rd()) | 1;
     q.build = build;
     q.disc = disc;
+    tbm::ListAll qa;
+    memset(&qa, 0, sizeof qa);
+    qa.h = q.h;
+    qa.h.type = tbm::T_LIST_ALL;
+    qa.ticket = q.ticket;
+    qa.build = build;
+    qa.disc = disc;
     const uint32_t t0 = now_ms();
     uint32_t last = 0;
-    bool sent = false, again = false, heard = false;
+    bool sent = false, again = false, heard = false, heard_all = false;
     unsigned char buf[512];
     while (!job.stop) {
         const uint32_t now = now_ms();
         if (!sent || again || now - last >= LIST_EVERY) {
-            sendto(sk, (const char*)&q, sizeof q, 0, (const sockaddr*)&to, sizeof to);
+            qa.cookie = q.cookie;
+            sendto(sk, (const char*)&qa, sizeof qa, 0, (const sockaddr*)&to, sizeof to);
+            if (!heard_all) sendto(sk, (const char*)&q, sizeof q, 0, (const sockaddr*)&to, sizeof to);
             last = now;
             sent = true;
             again = false;
@@ -104,9 +121,28 @@ void ask(Job& job, SOCKET sk, const sockaddr_in& to, uint64_t build, uint64_t di
         if (h.type == tbm::T_COOKIE && n == (int)sizeof(tbm::Cookie)) {
             tbm::Cookie c;
             memcpy(&c, buf, sizeof c);
+            again = q.cookie != c.cookie; // LIST and LIST_ALL both got one
             q.cookie = c.cookie;
-            again = true;
-        } else if (h.type == tbm::T_ROOMS && n == (int)sizeof(tbm::Rooms)) {
+        } else if (h.type == tbm::T_ROOMS_ALL && n == (int)sizeof(tbm::RoomsAll)) {
+            tbm::RoomsAll r;
+            memcpy(&r, buf, sizeof r);
+            q.cookie = r.cookie;
+            heard = heard_all = true;
+            OnlineList l;
+            l.total = r.total;
+            l.others = r.others;
+            for (int k = 0; k < r.count && k < tbm::LIST_ROOMS; k++) {
+                OnlineRoom room;
+                if (!take_code(r.r[k].code, room.code)) continue;
+                room.players = r.r[k].players;
+                room.told = true;
+                room.same = r.r[k].same;
+                room.can_join = room.same == (tbm::SAME_BUILD | tbm::SAME_DISC);
+                room.about = tbm::about_clean(r.r[k].about);
+                l.rooms.push_back(room);
+            }
+            set(job, ONL_OK, &l);
+        } else if (h.type == tbm::T_ROOMS && n == (int)sizeof(tbm::Rooms) && !heard_all) {
             tbm::Rooms r;
             memcpy(&r, buf, sizeof r);
             q.cookie = r.cookie;
@@ -121,15 +157,12 @@ void ask(Job& job, SOCKET sk, const sockaddr_in& to, uint64_t build, uint64_t di
             l.total = r.total;
             for (int k = 0; k < r.count && k < tbm::LIST_ROOMS; k++) {
                 OnlineRoom room;
-                for (int j = 0; j < tbm::CODE_LEN; j++) {
-                    const char ch = r.r[k].code[j];
-                    room.code += ch && strchr(tbm::CODE_ALPHABET, ch) ? ch : '?';
-                }
+                if (!take_code(r.r[k].code, room.code)) continue;
                 room.players = r.r[k].players;
-                if (room.code.find('?') == std::string::npos) l.rooms.push_back(room);
+                l.rooms.push_back(room);
             }
             set(job, ONL_OK, &l);
-        } else if (h.type == tbm::T_OTHERS && n == (int)sizeof(tbm::Others) && heard) {
+        } else if (h.type == tbm::T_OTHERS && n == (int)sizeof(tbm::Others) && heard && !heard_all) {
             tbm::Others o;
             memcpy(&o, buf, sizeof o);
             bool changed;

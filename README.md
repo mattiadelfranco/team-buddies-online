@@ -97,7 +97,7 @@ Open the launcher's **Online** page and pick a name:
 | **New public room** | make a room that anyone can join |
 | **New private room** | make a room only for those you give its 5-letter code |
 | **A room code** | join a friend's room |
-| **Open rooms** | pick a public room from the list; the page also says when players wait on another version or disc |
+| **Open rooms** | pick a public room from the list, each with its host's version and disc; the ones you can't join say what to fix |
 
 1. **Waiting room**, in the launcher: who is there, their ping, who is ready, and a chat.
 2. **Battle:** the host picks the type, map, limit and toys. Every map, battle type and toy is open, whatever your story

@@ -1,8 +1,10 @@
 // online.h - the launcher's ONLINE page asks the matchmaking server (server/tbmatch, protocol in
 // server/tbmatch_proto.h) for its listed rooms, as the game's ROOM LIST does (runtime/netplay.cpp): LIST every 2 s
-// from a thread of its own while the page is open, answered with ROOMS. Joining, creating and Quick Match are the
+// from a thread of its own while the page is open, answered with ROOMS (LIST_ALL and ROOMS_ALL, with the
+// rooms this game can't join and what their hosts run, where the server knows them). Joining, creating and Quick Match are the
 // game's: the launcher starts it with --code, --listed, --room or --quick.
 #pragma once
+#include "../server/tbmatch_proto.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -11,11 +13,16 @@ enum OnlineState { ONL_OFF, ONL_ASKING, ONL_OK, ONL_NO_ANSWER, ONL_NO_SERVER };
 struct OnlineRoom {
     std::string code; // 5 letters of tbm::CODE_ALPHABET
     int players = 0;
+    bool can_join = true;     // the same game build and disc as this game's
+    bool told = false;        // the server says what the host runs: about and same (tbm::SameFlags)
+    uint8_t same = 0;
+    tbm::About about = {};    // proto 0: a game too old to say
 };
 struct OnlineList {
     OnlineState state = ONL_OFF;
     int total = 0;                 // listed rooms this game could join (more than rooms: not all fit in one answer)
-    std::vector<OnlineRoom> rooms; // the fullest first
+    int others = 0;                // open rooms it can't join, which are in rooms too (told; older servers: 0)
+    std::vector<OnlineRoom> rooms; // the ones it can join first, then the fullest
     // players waiting in open rooms this game can't join (the server's OTHERS; older servers don't say: all 0):
     // another version (same disc), another disc image or custom levels (same version), or both differ
     int other_build = 0, other_disc = 0, other_both = 0;

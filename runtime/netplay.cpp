@@ -112,7 +112,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 31: a custom level's own timed power-ups ("powerups", cdrom.cpp levels_with_powerups) change what drops and when;
 //     its "starts": "fixed" keeps the teams' bases in order instead of drawing them (six.cpp: bases_online);
 //     a placed tank of a custom level can be the one the battle's toys build (placed_tank.cpp)
-// 32: the mouse's aim travels in a player's right stick and turns the buddy and what he shoots at (battle_mouse.cpp)
+// 32: the mouse's aim travels in a player's right stick and turns the buddy and what he shoots at (battle_mouse.cpp);
+//     HELLO and REJECT end with what the machine runs (tbm::About), for the words of a refusal
 const u16 PROTO = 32; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
@@ -156,9 +157,11 @@ struct NetAddr { u32 ip; u16 port; };   // network byte order
 struct Hdr { u32 magic; u8 type; };
 // name: the player's nickname (settings_nickname, zero-filled; empty = none chosen)
 const int NAME_BYTES = NICKNAME_MAX + 1;
-struct Hello { Hdr h; u16 proto; u64 build, disc; u32 t; u32 id; NetAddr lan; char name[NAME_BYTES]; };
+// about (both): what that machine runs, to say what does not match; an older game's is zero-filled (proto 0)
+struct Hello { Hdr h; u16 proto; u64 build, disc; u32 t; u32 id; NetAddr lan; char name[NAME_BYTES]; tbm::About about; };
 struct Welcome { Hdr h; u16 proto; u8 widescreen; double cpi; u32 t_echo; u8 slot; u8 analog; };
-struct Reject { Hdr h; char reason[120]; };
+// same: tbm::SameFlags, with about when the game or the disc differs (else about is 0)
+struct Reject { Hdr h; char reason[120]; u8 same; tbm::About about; };
 struct CardChunk { Hdr h; u16 index; u8 data[CHUNK]; };
 struct Need { Hdr h; u8 bits[CHUNKS / 8]; };
 // delay: the client's --delay (0 = automatic); direct: bit j = player j answered its punches;
@@ -538,8 +541,13 @@ struct Match {
     bool start;            // the host asks the server to close the room
     bool quick;            // Quick Match (else a room with a code)
     u32 start_at, last_start, last_beat, last_bind;
+    u32 last_about;        // the host's ABOUT: when, and how many so far
+    int abouts;
+    tbm::RoomAbout other;  // what the room that refused this game runs (h.type 0: the server did not say)
 };
 Match s_mm;
+std::string s_version; // --version: the launcher's ("" = started without it)
+tbm::About my_about() { return tbm::about_make(s_version.c_str(), PROTO, game_code()); }
 std::string s_host_note; // --room without the server: why there is no code
 
 sockaddr_in virt(int slot) {
@@ -596,6 +604,17 @@ void mm_heartbeat() {
     hb.lan = s_mm.lan;
     mm_sign(hb);
     mm_raw(&hb, sizeof hb);
+}
+void mm_about() { // the host, for the room list and for who can't come in
+    tbm::AboutReq q;
+    mm_hdr(q, tbm::T_ABOUT);
+    q.ticket = s_mm.ticket;
+    q.cookie = s_mm.cookie;
+    q.room = s_mm.room;
+    q.slot = s_mm.slot;
+    q.about = my_about();
+    mm_sign(q);
+    mm_raw(&q, sizeof q);
 }
 void mm_leave() {
     if (s_mm.on && s_mm.joined)
@@ -659,6 +678,9 @@ void mm_packet(const u8* buf, int n) {
         if (!s_mm.joined || ok.room != s_mm.room) return;
         s_mm.cookie = ok.cookie;
         s_mm.bound = true;
+    } else if (h.type == tbm::T_ROOM_ABOUT && n == (int)sizeof(tbm::RoomAbout)) { // the error follows
+        memcpy(&s_mm.other, buf, sizeof s_mm.other);
+        s_mm.other.about = tbm::about_clean(s_mm.other.about);
     } else if (h.type == tbm::T_ERROR && n == (int)sizeof(tbm::Error)) {
         tbm::Error e;
         memcpy(&e, buf, sizeof e);
@@ -886,6 +908,12 @@ void mm_tick(bool lobby) {
     if (!s_mm.on || !s_mm.joined) return;
     const u32 now = now_ms();
     if (lobby && now - s_mm.last_beat >= 1000) { mm_heartbeat(); s_mm.last_beat = now; }
+    // no answer comes (an older server drops it): a few at once in case one is lost, then now and then
+    if (lobby && s_mm.slot == 0 && (!s_mm.abouts || now - s_mm.last_about >= (s_mm.abouts < 4 ? 500u : 10000u))) {
+        mm_about();
+        s_mm.last_about = now;
+        s_mm.abouts++;
+    }
     // everyone binds at once, so any pair can fall back to the relay; then every 15 s as a keep-alive
     if ((lobby || s_mm.relayed) && now - s_mm.last_bind >= (s_mm.bound ? 15000u : 500u)) {
         mm_member(tbm::T_RELAY_BIND);
@@ -906,7 +934,12 @@ const char* mm_fatal() {
     case tbm::ERR_NO_SUCH_ROOM: return "There is no room with that code (wrong, or it expired).";
     case tbm::ERR_ROOM_FULL: return "That room is full.";
     case tbm::ERR_ROOM_STARTED: return "The game in that room has already started.";
-    case tbm::ERR_INCOMPATIBLE: return "That room plays another version of the game or another disc image.";
+    case tbm::ERR_INCOMPATIBLE: {
+        static std::string why;
+        if (!s_mm.other.h.type) return "That room plays another version of the game or another disc image.";
+        why = tbm::about_mismatch(my_about(), s_mm.other.about, s_mm.other.same);
+        return why.c_str();
+    }
     case tbm::ERR_BUSY: return "The matchmaking server is busy. Try again later.";
     case tbm::ERR_LIMIT: return "Too many tries from your connection. Wait a minute and try again.";
     case tbm::ERR_ROOM_CLOSED: return "The room was closed (the host left).";
@@ -1140,9 +1173,10 @@ void welcome(const sockaddr_in& to, u32 t_echo, int slot) {
     w.slot = (u8)slot;
     send_to(w, to);
 }
-void reject(const sockaddr_in& to, const char* why) {
+void reject(const sockaddr_in& to, const char* why, bool mismatch = false, u8 same = 0) {
     Reject r;
     init_hdr(r, P_REJECT);
+    if (mismatch) { r.same = same; r.about = my_about(); }
     snprintf(r.reason, sizeof r.reason, "The host refused: %s.", why);
     send_to(r, to);
     plog("netplay: refused a player from %s: %s\n", addr_str(to).c_str(), why);
@@ -1270,16 +1304,23 @@ bool host_session(int port, int forced_delay, u64 disc) {
                     name_put(cl[k].name, hi.name, sizeof hi.name);
                     continue;
                 }
-                const char* why = hi.proto != PROTO ? "different online protocol version (update both copies)"
-                                : hi.build != build_id() ? "different game build (update both copies)"
-                                : hi.disc != disc ? "different disc image"
+                // a game that does not match says why in its own words (Reject.about); an older one shows these
+                const u8 same = (u8)((hi.build == build_id() ? tbm::SAME_BUILD : 0) | (hi.disc == disc ? tbm::SAME_DISC : 0));
+                const bool mismatch = hi.proto != PROTO || same != (tbm::SAME_BUILD | tbm::SAME_DISC);
+                char other[96] = "";
+                if (mismatch) {
+                    const std::string v = tbm::about_version(my_about());
+                    snprintf(other, sizeof other, "it has %s%s and the %s, both PCs need the same",
+                             v.empty() ? "another version" : "version ", v.c_str(), tbm::about_disc(my_about()).c_str());
+                }
+                const char* why = mismatch ? other
                                 : start_at ? "the game is starting" : nullptr;
                 if (!why && !k) {
                     const int cap = s_mm.on && s_mm.quick ? tbm::QUICK_SLOTS : MAX_PLAYERS; // a Quick Match stops at QUICK_SLOTS
                     for (int j = 1; j < cap && !k; j++) if (!cl[j].used) k = j;
                     if (!k) why = "the game is full";
                 }
-                if (why) { reject(from, why); continue; }
+                if (why) { reject(from, why, mismatch, same); continue; }
                 cl[k] = {};
                 cl[k].used = true;
                 cl[k].id = hi.id;
@@ -1632,6 +1673,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             hi.id = my_id;
             hi.lan = my_lan;
             memcpy(hi.name, my_name, NAME_BYTES);
+            hi.about = my_about();
             sockaddr_in to[5];
             const int n = have_host ? (to[0] = host, 1) : candidates(to);
             for (int i = 0; i < n; i++) send_to(hi, to[i]);
@@ -1738,7 +1780,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             if (type == P_REJECT) {
                 Reject r = read_pkt<Reject>(buf, n);
                 r.reason[sizeof r.reason - 1] = 0;
-                fail(r.reason);
+                fail(r.about.proto ? tbm::about_mismatch(my_about(), tbm::about_clean(r.about), r.same).c_str() : r.reason);
                 return false;
             }
             if (type == P_BYE) { fail("The host closed the game."); return false; }
@@ -2872,6 +2914,7 @@ static Plan parse_args(int argc, char** argv) {
         else if (a == "--server" && i + 1 < argc) server = argv[++i];
         else if (a == "--delay" && i + 1 < argc) delay = std::max<int>(0, std::min<int>(atoi(argv[++i]), MAX_DELAY));
         else if (a == "--exit-after-session") s_exit_after = true;
+        else if (a == "--version" && i + 1 < argc) s_version = argv[++i];
     }
     if (port <= 0 || port > 65535) port = DEFAULT_PORT;
     return pl;
@@ -2926,7 +2969,8 @@ static u64 disc_id(const std::vector<u8>& exe) {
     return fnv(&dat, sizeof dat, d);
 }
 
-void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc) {
+void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto) {
+    proto = PROTO;
     build = build_id();
     disc = disc_id(exe);
 }

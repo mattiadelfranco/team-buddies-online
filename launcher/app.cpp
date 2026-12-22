@@ -466,7 +466,9 @@ static void start(const std::vector<std::string>& args, bool hide) {
     std::wstring err;
     online_list_stop(); // the game asks the server itself
     plat::text_input(false);
-    if (!plat::start_game(exe, s_dir, args, err, hide)) {
+    std::vector<std::string> all = args; // online, the game's room says which version it is
+    if (!s_version.empty()) { all.push_back("--version"); all.push_back(plat::to_utf8(s_version)); }
+    if (!plat::start_game(exe, s_dir, all, err, hide)) {
         snack(L"Couldn't start the game (" + err + L").");
         SDL_InitSubSystem(SDL_INIT_GAMEPAD);
         return;
@@ -1724,7 +1726,7 @@ static float notes_list(const std::vector<NoteLine>& notes, Rc view, float& scro
 // the room's waiting room and, once the room or the session is left, the launcher shows again. The list needs the
 // game's own fingerprints (build and disc, which the server matches): the game writes them (--online-ids) once per
 // game and disc, on a thread of its own.
-struct OnlineIds { int state = 0; std::wstring key; uint64_t build = 0, disc = 0; } static s_ids; // 0 none, 1 asking, 2 known, 3 failed
+struct OnlineIds { int state = 0; std::wstring key; uint64_t build = 0, disc = 0; int proto = 0; } static s_ids; // 0 none, 1 asking, 2 known, 3 failed
 static std::mutex s_ids_mutex;
 static std::string s_code;      // the room code being typed
 static std::string s_name;      // the nickname being typed (its cleaned copy is g_settings.nickname)
@@ -1756,9 +1758,10 @@ static bool online_ids(uint64_t& build, uint64_t& disc) {
         plat::to_ini_path(file, path);
         const int code = plat::run_wait(exe, dir, {"--online-ids", path});
         unsigned long long b = 0, d = 0;
+        int proto = 0;
         bool ok = false;
         if (FILE* f = code == 0 ? plat::open_file(file, "rb") : nullptr) {
-            ok = fscanf(f, "%llx %llx", &b, &d) == 2;
+            ok = fscanf(f, "%llx %llx %d", &b, &d, &proto) >= 2;
             fclose(f);
         }
         std::remove(path.c_str());
@@ -1768,11 +1771,26 @@ static bool online_ids(uint64_t& build, uint64_t& disc) {
                 s_ids.state = ok ? 2 : 3;
                 s_ids.build = b;
                 s_ids.disc = d;
+                s_ids.proto = proto;
             }
         }
         plat::post(MSG_ONLINE, 0);
     }).detach();
     return false;
+}
+
+// what this launcher's games run, as a room says it (the online protocol: once the game has told its fingerprints)
+static tbm::About my_about() {
+    std::lock_guard<std::mutex> g(s_ids_mutex);
+    return tbm::about_make(plat::to_utf8(s_version).c_str(), (uint16_t)s_ids.proto,
+                           s_disc.known ? plat::to_utf8(s_disc.known->code).c_str() : "");
+}
+// "Version 0.15.0  ·  USA disc (SLUS-00869)"
+static std::wstring about_line(const tbm::About& a) {
+    const std::string v = tbm::about_version(a), d = tbm::about_disc(a);
+    if (!a.proto && v.empty()) return L"Older version";
+    return (v.empty() ? std::wstring(L"Unknown version") : L"Version " + plat::from_utf8(v)) +
+           (d.empty() ? L"" : L"  \u00B7  " + plat::from_utf8(d));
 }
 
 // the list runs while the page is up and the game is not, and in a Quick Match waiting room (others_note)
@@ -1793,12 +1811,16 @@ static void online_tick() {
 }
 
 // Why Quick Match and the list find nobody: players wait in open rooms this game can't join (the server's OTHERS
-// counts; an older server sends none). Another version: the update check tells who is behind, when it ran.
+// counts, or the rooms themselves; an older server sends none). Another version: the update check tells who is behind, when it ran.
 static std::wstring others_note(const OnlineList& L) {
     const auto who = [](int n) {
         return n == 1 ? std::wstring(L"1 player here is") : std::to_wstring(n) + L" players here are";
     };
     if (L.state != ONL_OK) return L"";
+    for (const OnlineRoom& r : L.rooms) // a server that says what each room runs: the fullest of those it can't join
+        if (r.told && !r.can_join)
+            return (r.players == 1 ? std::wstring(L"1 player waits") : std::to_wstring(r.players) + L" players wait") +
+                   L" in a room you can't join. " + plat::from_utf8(tbm::about_mismatch(my_about(), r.about, r.same));
     if (L.other_build > 0) {
         if (s_update == UPD_AVAILABLE)
             return who(L.other_build) + L" on another version, and a newer one is out: update to play with them.";
@@ -1808,7 +1830,7 @@ static std::wstring others_note(const OnlineList& L) {
     }
     if (L.other_disc > 0)
         return who(L.other_disc) +
-               L" using another disc image or other custom maps: you need the same ones to play together.";
+               L" using another disc image: you need the same one to play together.";
     if (L.other_both > 0 && s_update == UPD_AVAILABLE)
         return who(L.other_both) +
                L" on another version or the other region's disc (USA / Europe). A newer version is out: update first.";
@@ -2328,6 +2350,9 @@ static void page_room() {
     fill(rc, col::surface_container, 16);
     const std::wstring kind = v.solo ? L"ON THIS PC" : v.quick ? L"QUICK MATCH" : v.host ? L"YOUR ROOM" : L"WAITING ROOM";
     text(kind, {rc.x + 24, rc.y + 20, 300, 18}, F_LABEL_SMALL, col::tertiary);
+    if (!v.solo) // what everyone in here runs: a friend who can't come in compares it with theirs
+        text(about_line(my_about()), {rc.x + 24 + text_width(kind, F_LABEL_SMALL) + 16, rc.y + 20, 360, 18}, F_LABEL_SMALL,
+             col::on_surface_variant);
     std::wstring code = v.code.empty() ? L"" : plat::from_utf8(v.code);
     // a new room the server gave no code (off, not found): the game hosts it all the same and says why, but nobody
     // can come in from a launcher
@@ -2492,6 +2517,44 @@ void app_char(wchar_t c) {
     plat::redraw();
 }
 
+// the listed rooms, a row each: the code, the players, what the host runs, and Join or why this game can't
+static float s_rooms_scroll = 0;
+static void room_rows(const OnlineList& L, Rc view, bool ready) {
+    using namespace ui;
+    const tbm::About mine = my_about();
+    const float gap = 6, tx = 214, tw = view.w - tx - 96; // the text's column, clear of the button
+    std::vector<std::wstring> why;
+    std::vector<float> h;
+    float total = -gap;
+    for (const OnlineRoom& r : L.rooms) {
+        why.push_back(r.can_join ? L"" : plat::from_utf8(tbm::about_mismatch(mine, r.about, r.same)));
+        h.push_back(r.can_join ? 40 : 34 + text_height(why.back(), F_BODY_SMALL, view.w - tx - 14) + 10);
+        total += h.back() + gap;
+    }
+    if (hovered(view)) s_rooms_scroll -= in.wheel * 60;
+    s_rooms_scroll = std::clamp(s_rooms_scroll, 0.0f, std::max(0.0f, total - view.h));
+    push_clip(view);
+    float y = view.y - s_rooms_scroll;
+    for (size_t k = 0; k < L.rooms.size() && k < 12; k++) {
+        const OnlineRoom& r = L.rooms[k];
+        const Rc row = {view.x, y, view.w, h[k]};
+        y += h[k] + gap;
+        if (row.b() < view.y || row.y > view.b()) continue;
+        fill(row, r.can_join ? col::surface_high : col::surface_low, 10);
+        const u32 ink = r.can_join ? col::on_surface : col::on_surface_variant;
+        text(plat::from_utf8(r.code), {row.x + 14, row.y, 90, 40}, F_TITLE, ink);
+        text(std::to_wstring(r.players) + L" of 6 players", {row.x + 104, row.y, 104, 40}, F_BODY_SMALL, col::on_surface_variant);
+        if (r.told) text(about_line(r.about), {row.x + tx, row.y, tw, 40}, F_BODY_SMALL, ink);
+        if (r.can_join) {
+            if (button_tonal(ID_ONL_ROOM + (int)k, {row.r() - 80, row.y + 4, 72, 32}, L"Join", 0, ready)) online_go({"--code", r.code});
+        } else {
+            text(L"Can't join", {row.r() - 94, row.y, 80, 40}, F_LABEL, col::error, A_RIGHT);
+            text(why[k], {row.x + tx, row.y + 32, view.w - tx - 14, h[k] - 38}, F_BODY_SMALL, col::error, A_LEFT, true);
+        }
+    }
+    pop_clip();
+}
+
 static void page_online() {
     using namespace ui;
     if (s_room && !s_rv.solo) { // the waiting room of the game started from here: the chat takes the keys
@@ -2563,30 +2626,19 @@ static void page_online() {
     else if (L.state == ONL_NO_SERVER) status = L"The matchmaking server wasn't found. Are you online?";
     else if (L.state == ONL_NO_ANSWER) status = L"The matchmaking server isn't answering. Try again in a while.";
     else if (L.rooms.empty()) status = L"No open rooms right now. Make one, and others can find it here.";
-    else status = std::to_wstring(L.total) + (L.total == 1 ? L" open room" : L" open rooms") +
-                  L" for your disc. Join one:";
+    else if (!L.total) status = L.others == 1 ? L"The only open room doesn't match your game:"
+                                              : L"None of the " + std::to_wstring(L.others) + L" open rooms matches your game:";
+    else status = std::to_wstring(L.total) + (L.total == 1 ? L" open room" : L" open rooms") + L" you can join" +
+                  (L.others ? L", " + std::to_wstring(L.others) + L" you can't:" : L":");
     text(status, {lc.x + 20, lc.y + 38, lc.w - 40, 20}, F_BODY_SMALL, col::on_surface_variant);
     float top = lc.y + 66;
-    const std::wstring note = server && !s_game ? others_note(L) : L"";
+    // the rooms it can't join are in the list, each with its reason; an older server only counts their players
+    const std::wstring note = server && !s_game && !L.others ? others_note(L) : L"";
     if (!note.empty()) {
         others_banner(note, {lc.x + 20, top, lc.w - 40, 48});
         top += 60;
     }
-    if (L.state == ONL_OK) {
-        const float rh = 44;
-        const int cols = 2, fit = std::max(0, (int)((lc.b() - 12 - top) / rh)) * cols;
-        const float colw = (lc.w - 40 - 12) / cols;
-        for (int k = 0; k < (int)L.rooms.size() && k < fit && k < 12; k++) {
-            const OnlineRoom& r = L.rooms[k];
-            Rc row = {lc.x + 20 + (k % cols) * (colw + 12), top + (k / cols) * rh, colw, rh - 6};
-            fill(row, col::surface_high, 10);
-            text(plat::from_utf8(r.code), {row.x + 14, row.y, 90, row.h}, F_TITLE, col::on_surface);
-            text(std::to_wstring(r.players) + L" of 6 players", {row.x + 100, row.y, 140, row.h}, F_BODY_SMALL,
-                 col::on_surface_variant);
-            if (button_tonal(ID_ONL_ROOM + k, {row.r() - 80, row.y + 4, 72, row.h - 8}, L"Join", 0, ready))
-                online_go({"--code", r.code});
-        }
-    }
+    if (L.state == ONL_OK) room_rows(L, {lc.x + 20, top, lc.w - 40, lc.b() - 12 - top}, ready);
 }
 
 // ---------------------------------------------------------------- the Maps page
@@ -3824,6 +3876,51 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_update = UPD_IDLE;
         online_list_feed(l);
         ui::snapshot(dir + L"launcher_online_others_rooms.png", draw, 2);
+        { // a server that says what each room runs
+            const uint8_t none = 0, build = tbm::SAME_BUILD, disc = tbm::SAME_DISC;
+            const auto room = [&](const char* code, int players, uint8_t same, const char* v, int proto, const char* d) {
+                OnlineRoom r;
+                r.code = code;
+                r.players = players;
+                r.told = true;
+                r.same = same;
+                r.can_join = same == (build | disc);
+                r.about = tbm::about_make(v, (uint16_t)proto, d);
+                (r.can_join ? l.total : l.others)++;
+                l.rooms.push_back(r);
+            };
+            const std::wstring had = s_version;
+            s_version = L"0.16.0";
+            s_ids.proto = 32;
+            const std::string here = s_disc.known ? plat::to_utf8(s_disc.known->code) : "SLUS-00869";
+            const char* const there = here == "SLUS-00869" ? "SCES-02986" : "SLUS-00869";
+            l = OnlineList();
+            l.state = ONL_OK;
+            room("KQ7RM", 3, build | disc, "0.16.0", 32, here.c_str());
+            room("B2XNP", 4, none, "0.16.0", 32, there);
+            room("H8TWC", 2, disc, "0.17.0", 33, here.c_str());
+            room("M4VDJ", 1, none, "0.17.0", 33, there);
+            room("R9ESA", 1, disc, "", 0, "");
+            online_list_feed(l);
+            ui::snapshot(dir + L"launcher_online_rooms_all.png", draw, 2);
+            s_rooms_scroll = 1000;
+            ui::snapshot(dir + L"launcher_online_rooms_all_end.png", draw, 2);
+            s_rooms_scroll = 0;
+            l.rooms.erase(l.rooms.begin(), l.rooms.begin() + 3);
+            l.total = 0;
+            l.others = 2;
+            online_list_feed(l);
+            ui::snapshot(dir + L"launcher_online_rooms_none.png", draw, 2);
+            s_room = true;
+            s_rv = RoomView();
+            s_rv.heard = s_rv.quick = s_rv.host = true;
+            s_rv.stage = 4;
+            s_rv.count = 1;
+            s_rv.slot[0] = 2;
+            ui::snapshot(dir + L"launcher_online_quick_rooms.png", draw, 2);
+            s_room = false;
+            s_version = had;
+        }
         s_room = true;
         s_rv = RoomView();
         s_rv.heard = true;
