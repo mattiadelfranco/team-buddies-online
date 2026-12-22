@@ -112,7 +112,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 31: a custom level's own timed power-ups ("powerups", cdrom.cpp levels_with_powerups) change what drops and when;
 //     its "starts": "fixed" keeps the teams' bases in order instead of drawing them (six.cpp: bases_online);
 //     a placed tank of a custom level can be the one the battle's toys build (placed_tank.cpp)
-// 32: a battle has as many teams as its map has bases, and none is added: a custom level's records say its own
+// 32: the mouse's aim travels in a player's right stick and turns the buddy and what he shoots at (battle_mouse.cpp);
+//     a battle has as many teams as its map has bases, and none is added: a custom level's records say its own
 //     (cdrom.cpp maps_table), one made from a map for two teams has first units for its teams 3 and 4, Battle Hill stays
 //     for two (six.cpp). Computer teams make up to six teams with any number of players (six_online_teams), and the
 //     launcher's battle says how many (Lobby.battle, Start.battle; between battles the buttons of the host's frame);

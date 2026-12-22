@@ -7,13 +7,24 @@
   two-team maps can have more than 2 teams too.
 - Offline Battle: up to 6 teams on such a level, 1 to 4 players and computer teams.
 - Online: the host picks the computer teams in the room, beside any number of players.
+- Mouse: a double click of the right button breaks the crate in front of your buddy, also while he walks.
+- Mouse aim: your buddy looks and fires where the mouse points, whatever way he walks (PROTO 32). *Aim assist* off: he looks
+  for no target and fires straight. *Move towards aim* on: up walks to the pointer, left and right are side steps. All
+  three are in the battle's menu and in the launcher's Settings, Controls tab.
 
 ### Changed
 - A map has room for as many teams as it has bases, and the game adds none any more: the game's own maps are for 4 players
   at most online too (Battle Hill for 2), and 5 or 6 play on custom levels with a base for everyone.
 - Online: everyone needs this version, older ones cannot join it (PROTO 32).
+- European disc: the battle's menu is in the disc's language, Italian and Spanish too.
+- Modern keys: breaking a crate is on Left Shift and the mouse's back button, lock on is on E and the right button, orders
+  are on R and the forward button. Build and binoculars keep B and V. Settings with the old Modern keys get the new ones
+  once; keys you changed, and the Classic ones, stay as they are.
+- Mouse: pressing the wheel switches buddy as turning it does, and the notches it turns while it is pressed no longer count.
 
 ### Fixed
+- The MENU button and the build boxes go away when the battle ends (YOU WIN, YOU LOSE, time up) and take no more clicks; they
+  are back in the next battle. Where the game asks for CROSS to go on, a click does it too.
 - The ring on the enemy you lock on to stays on that enemy, wherever it is in the picture, in widescreen and with any HUD
   size and style (USA disc and the English, Spanish and Italian European disc).
 - Widescreen: the words of an award at the end of a battle (CRATE HOG!) are no longer pulled apart.

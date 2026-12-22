@@ -677,7 +677,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_AICLEAR = 49,
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE,
     ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
-    ID_ICONS = 70, ID_VIBRATION, ID_ANALOG,
+    ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_DISCORD_LINK = 86,
     ID_BIND_DEV = 90, ID_BIND_MODERN, ID_BIND_CLASSIC, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
@@ -954,7 +954,7 @@ static std::vector<std::wstring> keys_of(std::initializer_list<int> as) {
 // a drawing of the mouse with what its buttons and wheel do pointed at them
 static const struct { int a; const wchar_t* does; } kLegend[] = {
     {-1, L"Move"}, {BA_CROSS, L"Jump"}, {BA_SQUARE, L"Fire, pick up"}, {BA_R1, L"Lock on"},
-    {BA_TRIANGLE, L"Switch buddy"}, {BA_CIRCLE, L"Action"}, {BA_L1, L"Orders"}, {BA_L2, L"Build"},
+    {BA_TRIANGLE, L"Switch buddy"}, {BA_CIRCLE, L"Break crate"}, {BA_L1, L"Orders"}, {BA_L2, L"Build"},
     {BA_R2, L"Binoculars"}, {BA_SELECT, L"Rotate view"}, {BA_START, L"Pause"}};
 
 // what the mouse key m (key_mouse) does, "" if nothing; the wheel's either way counts for up and down too
@@ -963,11 +963,12 @@ static std::wstring mouse_does(int m) {
         for (int k : g_settings.bind.key[a]) {
             const int km = key_mouse(k);
             if (km == m || (km == 6 && (m == 7 || m == 8))) {
+                if (a == BA_R1 && m <= 5) return L"Lock on\ntwice: break crate"; // (runtime/battle_mouse.cpp)
                 for (auto& l : kLegend) if (l.a == a) return l.does;
                 return bind_action(a).does;
             }
         }
-    return L"";
+    return m == 2 ? mouse_does(6) : L""; // the wheel's click is "Wheel" too, unless it has an action of its own
 }
 
 static void controls_legend(float cx, float cw) {
@@ -1015,7 +1016,7 @@ static void controls_legend(float cx, float cw) {
         circle(px, py, 3, c);
         const Rc r = {on_left ? x0 : ex + 4, ly - 20, lw, 20};
         text(part, r, F_LABEL_SMALL, c, on_left ? A_RIGHT : A_LEFT);
-        text(does, {r.x, ly + 2, lw, 40}, F_BODY_SMALL, col::on_surface, on_left ? A_RIGHT : A_LEFT, true);
+        text(does, {r.x, ly + 2, lw, 58}, F_BODY_SMALL, col::on_surface, on_left ? A_RIGHT : A_LEFT, true);
     };
     callout(left, L"LEFT CLICK", c_left, mx - bw / 4 - 2, my + 26, true);
     callout(right, L"RIGHT CLICK", c_right, mx + bw / 4 + 2, my + 26, false);
@@ -1150,7 +1151,8 @@ static void reset_tab() {
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them
         s.skip_intro = d.skip_intro; s.language = d.language; s.volume = d.volume;
         s.check_updates = d.check_updates; s.discord = d.discord; break;
-    case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick; break;
+    case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick;
+            s.mouse_aim = d.mouse_aim; s.aim_assist = d.aim_assist; s.move_to_aim = d.move_to_aim; break;
     case 4: s.bind = d.bind; break;
     }
     save();
@@ -1656,6 +1658,15 @@ static void page_settings() {
         if (toggle(ID_ANALOG,
                    row(2, L"Analog stick", L"Walk any way you like with the left stick (off: 8 directions)", 52),
                    s.analog_stick))
+            save();
+        if (toggle(ID_MOUSE_AIM, row(3, L"Mouse aim", L"In a battle your buddy looks where the mouse points, whichever way he walks", 52),
+                   s.mouse_aim))
+            save();
+        if (toggle(ID_AIM_ASSIST, row(4, L"Aim assist", L"Your buddy finds a target by himself (off: he fires straight where he looks)", 52),
+                   s.aim_assist))
+            save();
+        if (toggle(ID_MOVE_TO_AIM,
+                   row(5, L"Move towards aim", L"With mouse aim: up walks to the pointer, left and right sidestep", 52), s.move_to_aim))
             save();
         break;
     }

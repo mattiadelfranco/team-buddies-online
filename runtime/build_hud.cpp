@@ -22,7 +22,8 @@
 // name, VRAM x, y in 16-bit words, width in words, height, texture page, CLUT index at +18) places it, and the CLUT
 // table at 8004815C (12 bytes, the CLUT's id at +8) colours it (ENG 8008C9A8, 80040604). The globe is sprite 41
 // (BUILDANY), the crate's face sprite 58 (UNICRATE); every map loads its own pictures for the items.
-// Shown in a running battle when the player has a team, not while the battle's menu is open.
+// Shown in a running battle when the player has a team, not while the battle's menu is open nor once the battle has
+// ended (battle_over, online_pause.cpp).
 #include "platform_common.h"
 #include "rec.h"
 #include "region.h"
@@ -47,11 +48,16 @@ u32 links() { return g_six ? 0x8000B000u : ra(0x800BB37Cu); } // per view 12 byt
 // player p's view: online its view in the match, offline view p (player 1's is 0)
 u32 view_of_player(int p) { return netplay_active() ? (u32)std::max(0, online_player_view(p)) : (u32)p; }
 
-// the unit player p steers, 0 if none
+} // namespace
+
+u32 view_link_of_player(int p) { return links() + 12 * view_of_player(p); }
+
 u32 unit_of_player(int p) {
-    const u32 pl = mem_read32(links() + 12 * view_of_player(p) + 8), u = in_ram(pl) ? mem_read32(pl) : 0;
+    const u32 pl = mem_read32(view_link_of_player(p) + 8), u = in_ram(pl) ? mem_read32(pl) : 0;
     return in_ram(u) ? u : 0;
 }
+
+namespace {
 
 // player p's team, 0 if none
 u32 team_of_player(int p) {
@@ -177,7 +183,7 @@ void build_hud_input() {
     // all four directions at once is how a command is written: a real one is no direction
     for (PadState& p : g_pads) if ((p.buttons & DPAD) == DPAD) p.buttons &= (u16)~DPAD;
     const bool battle = mem_read32(BATTLE_STATE) == 1 && rec_loaded_overlays().find("GAME") != std::string::npos &&
-                        !netplay_warping();
+                        !netplay_warping() && !battle_over();
     const u32 team = battle && !online_pause_open() ? my_team() : 0;
     int mx = -1, my = -1;
     bool down = false;
