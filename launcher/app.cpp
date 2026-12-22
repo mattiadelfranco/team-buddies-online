@@ -84,7 +84,7 @@ static std::wstring s_dir;         // folder of the launcher (and the game)
 static std::string s_ini;          // teambuddies.ini (TB_INI overrides, like the game)
 static std::wstring s_saves;       // savedata/SLUS-00869 (TB_CARD_DIR overrides the savedata root, like the game)
 static std::wstring s_legacy;      // folder of old cardN.mcd images
-static int s_page = 3;             // 0 story mode, 1 settings, 2 patch notes, 3 online (the first shown), 4 maps
+static int s_page = 3;             // 0 story mode, 1 settings, 2 patch notes, 3 online (the first shown), 4 maps, 5 battle vs computer
 static int s_tab = 0;              // settings: graphics, display, game, controls
 static bool s_game;                // the game is running
 static bool s_dlg;                 // the update pop-up is open
@@ -739,12 +739,12 @@ static void update_panel() {
     }
     if (s_update == UPD_INSTALL_FAILED) {
         // nothing was changed: try again, or take the release by hand
-        Rc c = {16, bottom - 198, kNavW - 32, 158}; // the navigation ends right above
+        Rc c = {16, bottom - 190, kNavW - 32, 150}; // the navigation ends right above
         fill(c, col::surface_high, 16);
         text(L"Update failed", {c.x + 16, c.y + 8, c.w - 32, 24}, F_LABEL, col::error);
         text(s_update_error + L". Your files are unchanged.", {c.x + 16, c.y + 30, c.w - 32, 52}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
-        if (button_tonal(ID_UPDATE, {c.x + 16, c.y + 84, c.w - 32, 34}, L"Try again", ic::sync)) install_update();
-        if (button_text(ID_UPDATE_PAGE, {c.x + 16, c.y + 120, c.w - 32, 34}, L"Get it from GitHub", ic::download)) open_release();
+        if (button_tonal(ID_UPDATE, {c.x + 16, c.y + 83, c.w - 32, 32}, L"Try again", ic::sync)) install_update();
+        if (button_text(ID_UPDATE_PAGE, {c.x + 16, c.y + 116, c.w - 32, 32}, L"Get it from GitHub", ic::download)) open_release();
         return;
     }
     const bool busy = s_update == UPD_CHECKING;
@@ -766,12 +766,12 @@ static void nav() {
     text(L"Online", {29, 98, 200, 18}, F_BODY_SMALL, col::on_surface_variant);
     // what the launcher is for first and larger, the rest under a line; page: s_page's value for it
     struct Item { const wchar_t* label; wchar_t glyph; int page; bool main; } items[] = {
-        {L"Online", ic::game, 3, true}, {L"Maps", ic::folder, 4, true},
-        {L"Story Mode", ic::play, 0, false}, {L"Settings", ic::settings, 1, false}, {L"Patch notes", ic::notes, 2, false}};
-    const float main_h = 52, main_pitch = 54, other_h = 36, other_pitch = 38, main_y = 124;
+        {L"Online", ic::game, 3, true}, {L"Battle vs computer", ic::play, 5, true}, {L"Maps", ic::folder, 4, true},
+        {L"Story Mode", ic::disc, 0, false}, {L"Settings", ic::settings, 1, false}, {L"Patch notes", ic::notes, 2, false}};
+    const float main_h = 44, main_pitch = 46, other_h = 32, other_pitch = 33, main_y = 124; // it ends above update_panel()'s cards
     float y = main_y;
-    Rc rects[5], at;
-    for (int i = 0; i < 5; i++) {
+    Rc rects[6], at;
+    for (int i = 0; i < 6; i++) {
         if (i && items[i - 1].main && !items[i].main) {
             line(32, y + 6.5f, kNavW - 32, y + 6.5f, col::outline_variant);
             y += 16;
@@ -783,7 +783,7 @@ static void nav() {
     // the active indicator slides between items
     const float ind_y = anim(ID_NAV + 9, at.y, 18), ind_h = anim(ID_NAV + 8, at.h, 18);
     fill({at.x, ind_y, at.w, ind_h}, col::secondary_container, ind_h / 2);
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
         const Item& it = items[i];
         const Rc r = rects[i];
         const bool sel = s_page == it.page;
@@ -803,7 +803,7 @@ static void nav() {
     { // the Discord server, in the browser: a speech bubble (neither icon font has one here) and a link
         const Rc r = {16, y, kNavW - 32, other_h};
         state_layer(r, ID_DISCORD_LINK, col::on_surface, r.h / 2);
-        const float bx = r.x + 18, by = r.y + 9;
+        const float bx = r.x + 18, by = r.y + 7;
         fill({bx, by, 20, 14}, col::tertiary, 5);
         for (int i = 0; i < 4; i++) line(bx + 5 + i, by + 13, bx + 5, by + 18 - i, col::tertiary, 1.5f); // its tail
         for (float dx : {6.0f, 10.0f, 14.0f}) circle(bx + dx, by + 7, 1.5f, col::surface_low);
@@ -1033,15 +1033,10 @@ static void controls_legend(float cx, float cw) {
 static void page_room();
 static void page_story() {
     using namespace ui;
-    if (s_room && s_rv.solo) { // the battle against the computer being set up
-        plat::text_input(false);
-        page_header(L"Battle vs computer", L"A battle of your choice against computer teams.");
-        page_room();
-        return;
-    }
     const float cx = content_x(), cw = content_w();
     std::wstring sub = L"The original game: the story, or friends on the same screen. Play opens its menu.";
-    if (s_game) sub = L"Team Buddies is up and running. Have fun!";
+    if (s_room) sub = L"A room is open. Leave it first to play here.";
+    else if (s_game) sub = L"Team Buddies is up and running. Have fun!";
     else if (s_disc.state == 0) sub = L"Choose your Team Buddies disc first, down in the corner.";
     else if (s_disc.state == 2) sub = L"That doesn't look like Team Buddies. Pick another disc, or hit Play to try it anyway."; // the check may miss
     else if (s_disc.state != 1) sub = L"The disc image isn't where it used to be. Choose it again, down in the corner.";
@@ -1051,7 +1046,7 @@ static void page_story() {
     // who can play on this PC right now: the keyboard is player 1 and shares it with the first controller; every
     // controller after that is the next player, up to two, or four with the multitap
     const int pads = (int)s_pads.size(), seats = g_settings.multitap ? 4 : 2, ready = std::clamp(pads, 1, seats);
-    Rc pc = {cx, 122, 464, 162};
+    Rc pc = {cx, 122, cw, 162};
     fill(pc, col::surface_container, 16);
     static const wchar_t* const kHowMany[] = {L"Just you so far", L"Two players in", L"Three players in",
                                               L"Full house"};
@@ -1065,10 +1060,10 @@ static void page_story() {
     else if (pads == 2) hint = L"For three or four, turn on Multitap in Settings.";
     else
         hint = std::to_wstring(pads) + L" controllers, two seats. Turn on Multitap in Settings for everyone.";
-    text_fit(hint, {pc.x + 20, pc.y + 44, 184, 54}, F_BODY_SMALL, col::on_surface_variant);
     if (button_hero(ID_PLAY, {pc.x + 20, pc.y + 102, 148, 46}, L"Play", ic::play, can_play && (s_disc.state == 1 || s_disc.state == 2))) play();
     static const u32 kTeam[] = {col::primary, col::tertiary, 0xFFFFB4AB, col::success}; // yellow, blue, red, green
     const float bw = 42, pitch = 58, x0 = pc.r() - 28 - (3 * pitch + bw);
+    text_fit(hint, {pc.x + 20, pc.y + 44, x0 - pc.x - 60, 54}, F_BODY_SMALL, col::on_surface_variant);
     for (int i = 0; i < 4; i++) {
         const bool on = i < ready, locked = i >= seats;
         const float sx = x0 + i * pitch;
@@ -1082,16 +1077,6 @@ static void page_story() {
             icon(ic::keyboard, {gx, pc.y + 112, 18, 18}, col::on_surface_variant);
             if (pads) icon(ic::game, {gx + 22, pc.y + 112, 18, 18}, col::on_surface_variant);
         } else if (on) icon(ic::game, {sx + bw / 2 - 9, pc.y + 112, 18, 18}, col::on_surface_variant);
-    }
-
-    // one battle against the computer, set up here (the solo room; no server needed)
-    Rc bc = {cx + 480, pc.y, cw - 480, pc.h};
-    fill(bc, col::surface_container, 16);
-    text(L"Battle vs computer", {bc.x + 20, bc.y + 16, bc.w - 32, 26}, F_TITLE, col::on_surface);
-    text_fit(L"One battle: you pick the map and the teams.", {bc.x + 20, bc.y + 44, bc.w - 40, 54}, F_BODY_SMALL, col::on_surface_variant);
-    if (button_tonal(ID_SOLO, {bc.x + 20, bc.y + 105, bc.w - 40, 40}, L"Set up battle", 0, can_play && s_disc.state == 1)) {
-        s_solo_want.clear();
-        solo_go();
     }
 
     // saves: the strip opens the savedata folder
@@ -1112,6 +1097,39 @@ static void page_story() {
     if (clicked(ID_SAVES, sc)) open_saves();
 
     controls_legend(cx, cw);
+}
+
+// one battle against the computer: the solo room (no server needed), and before it what it is and the way in
+static bool can_solo() { return !s_game && s_disc.state == 1 && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING; }
+static void solo_new() {
+    s_solo_want.clear();
+    solo_go();
+}
+static void page_solo() {
+    using namespace ui;
+    plat::text_input(false);
+    if (s_room && s_rv.solo) {
+        page_header(L"Battle vs computer", L"A battle of your choice against computer teams.");
+        page_room();
+        return;
+    }
+    std::wstring sub = L"A battle of your choice against computer teams. No internet needed.";
+    if (s_room) sub = L"An online room is open. Leave it first to play here.";
+    else if (s_game) sub = L"Team Buddies is up and running. Have fun!";
+    else if (s_disc.state != 1) sub = L"Choose your Team Buddies disc first, down in the corner.";
+    page_header(L"Battle vs computer", sub.c_str());
+    const Rc c = {content_x(), 122, content_w(), 176};
+    fill(c, col::surface_container, 16);
+    static const u32 kTeam[] = {col::primary, col::tertiary, 0xFFFFB4AB, col::success}; // you, then up to three computer teams
+    const float bw = 42, pitch = 58, vs = 40, x0 = c.r() - 28 - (3 * pitch + vs + bw);
+    text(L"One battle, your rules", {c.x + 20, c.y + 16, x0 - c.x - 40, 26}, F_TITLE, col::on_surface);
+    text_fit(L"Pick the map, the weapons and how many computer teams you face. Your own maps work too.",
+             {c.x + 20, c.y + 46, x0 - c.x - 60, 60}, F_BODY, col::on_surface_variant);
+    if (button_hero(ID_SOLO, {c.x + 20, c.y + 112, 210, 48}, L"Set up battle", ic::play, can_solo())) solo_new();
+    for (int i = 0; i < 4; i++) buddy(x0 + i * pitch + (i ? vs : 0), c.y + 46, bw, kTeam[i], true, false);
+    text(L"vs", {x0 + bw, c.y + 46, pitch + vs - bw, 56}, F_TITLE, col::on_surface_variant, A_CENTER);
+    text(L"You", {x0 - 10, c.y + 114, bw + 20, 18}, F_LABEL_SMALL, col::on_surface, A_CENTER);
+    text(L"Computer", {x0 + pitch + vs, c.y + 114, 2 * pitch + bw, 18}, F_LABEL_SMALL, col::on_surface, A_CENTER);
 }
 
 static const struct { int w, h; } kSizes[] = {{960, 720}, {1280, 960}, {1440, 1080}, {1600, 1200}, {1920, 1440},
@@ -1882,7 +1900,7 @@ static void solo_go() {
     s_rv = RoomView();
     s_rv.solo = true; // no chat box before its first state line
     s_solo_cpus_sent.clear();
-    s_page = 0;
+    s_page = 5;
     start({"--solo", "--background", "--control", std::to_string(port)}, false);
     if (!s_game) { room_ended(); return; }
     plat::set_timer(TIMER_ROOM, 100);
@@ -3705,6 +3723,7 @@ static void draw() {
     else if (s_page == 1) page_settings();
     else if (s_page == 3) page_online();
     else if (s_page == 4) page_maps();
+    else if (s_page == 5) page_solo();
     else page_notes();
     footer();
     hud_dialog();
@@ -3730,7 +3749,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     ui::H = kWinH;
     struct S { int page, tab; const wchar_t* name; } list[] = {
         {0, 0, L"story"}, {1, 0, L"settings_graphics"}, {1, 1, L"settings_display"}, {1, 2, L"settings_game"}, {1, 3, L"settings_controls"}, {1, 4, L"settings_buttons"},
-        {2, 0, L"patch_notes"}, {3, 0, L"online"}, {4, 0, L"maps"}};
+        {2, 0, L"patch_notes"}, {3, 0, L"online"}, {4, 0, L"maps"}, {5, 0, L"vs_computer"}};
     for (auto& s : list) {
         s_page = s.page;
         s_tab = s.tab;
@@ -3816,7 +3835,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
                           "WORLD8|FLAME|LIGHTNING|GRENADES1|GRENADES2|HEAVY1|HEAVY2|ROCKETS|HOMING|LASERS|BEAMS|MINES|"
                           "DEATH_RAY|SPECIAL|ALL|NONE|BRAWL|SHOTGUNS");
         room_battles_feed("TBPACKS 1 48=Flat_Quarry/test.big-flat-quarry|49=Red_Quarry/test.red-quarry|");
-        s_page = 0;
+        s_page = 5;
         s_room = true;
         s_rv = RoomView();
         s_rv.heard = true;
@@ -3892,6 +3911,8 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         use(k_discs[1]);
         s_page = 0;
         ui::snapshot(dir + L"launcher_story_disc.png", draw, 2);
+        s_page = 5;
+        ui::snapshot(dir + L"launcher_vs_computer_disc.png", draw, 2);
         s_page = 3;
         ui::snapshot(dir + L"launcher_online_disc.png", draw, 2);
         s_maps = maps;
@@ -4159,6 +4180,7 @@ void app_key_enter() {
         return;
     }
     if (s_page == 0 && !ui::popup_open() && (s_disc.state == 1 || s_disc.state == 2)) play(); // play() refuses during an update
+    if (s_page == 5 && !ui::popup_open() && can_solo()) solo_new();
 }
 
 // not while files are being swapped (a second or so). Closing claims the gate, so an install that reaches the

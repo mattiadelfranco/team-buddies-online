@@ -89,7 +89,7 @@ The editor knows the European disc's numbering: the page asks for SCES-02986. `T
 runs From a game map on a BATTLE SELECT map (0-45) or Edit on a package at start for tests (the address goes to
 `TB_UPDATE_LOG` instead of the browser).
 
-**Battle vs computer** (the Story Mode page) and a level's own **Play** (the Maps page) open the waiting room alone, with
+**Battle vs computer** (a page of its own) and a level's own **Play** (the Maps page) open the waiting room alone, with
 computer teams (`--solo`, `runtime/launcher_link.cpp`); its Start plays the battle picked there through `--battle-now map=<BATTLE SELECT map, or a custom level's id> type=<0-3|auto> cpus=<1-3|auto>
 limit=<0-4> toys=<0-24>` (`runtime/online_menu.cpp`: the menus are driven from HOME through TEAM SELECT and BATTLE
 SELECT, then the player plays; after the battle the menus are the game's again).

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Launcher: Battle vs computer is a page of its own in the menu, right under Online, no longer part of Story Mode.
+
 ## 0.14.1 - 2026-12-22
 
 ### Added
