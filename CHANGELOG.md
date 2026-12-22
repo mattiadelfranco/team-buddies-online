@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.15.0 - 2026-12-22
 
 ### Added
 - Custom levels: the maker can fix where each team starts, so player 1 and the allies get their own base (PROTO 31).
 - Custom levels: a tank placed on the map can be the one the battle's toys build, whatever toys are picked.
+- Custom levels: their own timed power-ups work in the battle (what drops, when and how often).
+- Level editor 0.1.7, which the launcher now asks for: teams and alliances, goals and rules in words, crate zones, power-ups,
+  crate recipes with pictures, and pads that always keep their picture.
 
 ### Changed
 - Launcher: Offline Battle, a page of its own right under Online, takes the place of Battle vs computer: 1 to 4 players on
