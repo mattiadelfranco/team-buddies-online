@@ -128,7 +128,7 @@ are committed, so building needs no shader compiler.
 | `runtime/sdl/` | The SDL3 platform (Linux): window, audio, input, Vulkan presenter and renderer, online dialogs, UPnP |
 | `runtime/shaders/` | The renderers' HLSL (`gpu.hlsl`, `present.hlsl`) and what `tools/build_shaders.py` makes of it |
 | `launcher/` | `TeamBuddiesLauncher.exe`: settings, disc choice, patch notes and Play (Direct2D) |
-| `server/` | `tbmatch`, the matchmaking and relay server for online play (Linux: `g++ -std=c++17 -O2 -static -o tbmatch tbmatch.cpp`) |
+| `server/` | `tbmatch`, the matchmaking and relay server for online play (Linux: `g++ -std=c++17 -O2 -static -o tbmatch tbmatch.cpp`; `sudo sh server/install.sh` runs it as a systemd service) |
 | `tools/` | Small helpers (disc file lister/extractor, icon, README pictures, HD text catalogue, release package) |
 | `generated/` | Output of the recompiler: the game's code, never committed or published on its own |
 | `build/` | Build output |
@@ -205,6 +205,10 @@ The Windows launcher installs a newer release by itself (`launcher/update.cpp`) 
 signature, checked against the public key compiled into the launcher (`launcher/release_key.inc`). The zip's
 SHA-256 must be the signed one, the zip may hold only the release's files and its `CHANGELOG.md` must name the
 version of the tag; files are swapped by renaming, with every file put back if a step fails.
+
+Team Buddies Online's key was made with openssl (`tools/sign_editor.sh key`) and signs on Linux or macOS:
+`tools/sign_release.sh <private.pem>` after the last package script, on the `dist/` of every system together. On Windows
+`package_release.ps1` then warns that `SHA256SUMS.txt` is not signed yet. A key made on Windows uses these instead:
 
 - `tools\release_key.ps1` makes the key once (`%USERPROFILE%\.team-buddies\release-signing.key`, or
   `TB_RELEASE_KEY`; readable by that Windows user only) and writes `launcher\release_key.inc`. Keep an offline

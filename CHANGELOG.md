@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The project is now Team Buddies Online: the launcher gets its updates from github.com/mattiadelfranco/team-buddies-online.
+- server/install.sh sets up your own match server on a Linux machine.
+
 ## 0.13.0 - 2026-12-14
 
 ### Added

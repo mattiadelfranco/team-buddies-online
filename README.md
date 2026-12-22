@@ -78,9 +78,7 @@ There are no ready-made downloads of Team Buddies Online yet: for now you build 
 
 Every step, the European discs included, is in [docs/BUILDING.md](docs/BUILDING.md).
 
-> [!WARNING]
-> The launcher's **Check for updates** still looks at the original project's releases. Installing one replaces this
-> version with that one, so turn off *Check for updates* in Settings, Game.
+The launcher looks for new versions in this repository's releases and installs only those signed with this project's key.
 
 ## Online play
 
@@ -92,7 +90,7 @@ Open the launcher's **Online** page and pick a name:
 | **New public room** | make a room that anyone can join |
 | **New private room** | make a room only for those you give its 5-letter code |
 | **A room code** | join a friend's room |
-| **Open rooms** | pick a public room from the list |
+| **Open rooms** | pick a public room from the list; the page also says when players wait on another version or disc |
 
 1. **Waiting room**, in the launcher: who is there, their ping, who is ready, and a chat.
 2. **Battle:** the host picks the type, map, limit and toys. Every map, battle type and toy is open, whatever your story
@@ -102,7 +100,8 @@ Open the launcher's **Online** page and pick a name:
    next one.
 
 In the battle each player's nickname is over the buddy they steer. Opening the pause menu stops only you, not the
-others. If a player leaves, the others play on; if the host leaves, the match ends for everyone.
+others. If a player leaves, the others play on; if the host leaves, the battle is played to its end and then the session
+is over.
 
 On the SCES-02986 disc a match runs in English, but each player can read the game's text in their own language (with the
 pixel font).
@@ -111,8 +110,9 @@ pixel font).
 a direct connection fails. The default one is the original project's public server; you can run your own
 ([server/](server/), the `match_server` setting) or connect by address.
 
-**The referee.** The host can also let the server decide every frame's inputs (*Server referee*). It is off by default,
-because players far from the server (about 300 ms) get dropped.
+**The referee.** In a room the server decides every frame's inputs, so one late player does not stop the others, a battle
+can go on without its host, and with three or more players a game that goes out of step drops out alone. The host can
+turn it off (*Server referee*) for players very far from the server.
 
 > [!NOTE]
 > Online play is still experimental: expect some connection problems or desyncs. Everyone needs the same disc and the same
@@ -148,7 +148,7 @@ and they work online and against the computer.
 - The launcher's **Maps** page adds, plays, edits and removes them.
 - The **Editor** page downloads the [level editor](https://github.com/mattiadelfranco/teambuddies-level-editor) with
   everything it needs and opens it in the browser. Start from one of the game's maps or from an empty one; saving puts
-  the level on the Maps page. It needs the SCES-02986 disc.
+  the level on the Maps page. It needs the SCES-02986 disc, and the launcher asks for editor v0.1.5 or newer.
 - A level can bring its own battles, rules, unit stats, crate zones, textures, loading picture and **music** (a
   `music.mp3`, played in place of the game's track).
 - Nothing in a level runs as code.
@@ -162,7 +162,7 @@ format, for tools).
 [team-buddies-revival-pc](https://github.com/LostTheCodeInside/team-buddies-revival-pc) by
 [LostTheCodeInside](https://github.com/LostTheCodeInside)**, who wrote the recompiler, the native runtime and its
 renderers, the first online play with its matchmaking server, the launcher and the extra maps. This fork starts from its
-version 0.11.0 and keeps its whole history.
+version 0.13.0 and keeps its whole history.
 
 [Mattia Del Franco](https://github.com/mattiadelfranco) maintains this fork and added the support for the SCES-02986
 disc, online play and battles against the computer from the launcher, the modern HUD, the mouse controls and the new
