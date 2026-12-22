@@ -10,6 +10,11 @@
 - Online: the server's input referee is turned on once for everyone; the host can still turn it off.
 - server/install.sh sets up your own match server on a Linux machine.
 
+### Fixed
+- Windows launcher: the maps' pictures show again (Maps page, map picker).
+- Launcher: a new room says when the match server gave it no code, instead of waiting for players who can't come.
+- Launcher: map names and pings are no longer cut in the room; new maps get names of their own and show their battle type.
+
 ## 0.13.0 - 2026-12-14
 
 ### Added
