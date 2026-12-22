@@ -1,15 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 - 2026-12-14
 
 ### Added
-- Modern HUD: health, ammo, timer, the team's pods and the build icon are found by the game's routines that draw them
-  (hooked at their source), not by how they look: no more pieces of the old HUD showing through or jumping.
-- Build boxes: a pick sets the item directly, with no walk through the others; online it travels in the player's
-  input (PROTO 29).
-- Modern HUD: your team's pods at the top right are drawn crisp from the game's own pictures, always inside the picture,
-  and the game's build icon next to the build boxes is gone in every state.
-- Online: every player's nickname over the buddy they steer, for everyone to see (your own in yellow).
+- Online: the launcher says when players are waiting on another version or disc, so Quick Match can't find them.
+
+### Changed
+- Editor page: runs level editor v0.1.5 or newer, opened with a key good once (no token in the address).
+- Maps folder: one copy of a host's level an id; a package whose id another one has shows as left out.
+- Custom levels are listed in the order of their file names on every system (Windows too).
+
+### Fixed
+- Editor page: on Linux and Mac the file with the page's keys is readable by you alone from the start.
+- Custom levels: the crate zones' copy of LEVELS.BIN is checked for room before it is made.
+
+## 0.12.0 - 2026-12-11
+
+### Added
 - Modern HUD (optional): health above ammo bottom left and the timer on top, crisp pixel art; the launcher asks once.
 - HUD size setting: the battle HUD shrinks towards its corners.
 - Pixel font for the game's letters (optional, Pixel Operator, CC0).
@@ -25,11 +32,6 @@
 - Texture packs: PNGs drawn in place of the game's textures, from textures/ or a .tbmap (hardware renderer).
 - Levels can place up to 24 humans and mechs and 64 units.
 - Quick battle against the computer, started from the launcher.
-- Level editor page: a new custom map from one of the game's maps (the story's levels and the tutorial too, made Death Match maps), or Edit on one of yours; the game's maps are never changed.
-- Linux package with no game in it (tools/package_linux_kit.sh): drag your .cue onto the launcher and it installs
-- Custom levels: their own crate zone settings (how many crates at the start, how often, until when, how many at most, mega crates), from the level editor.
-  what the build needs and makes the game from your disc, with a progress bar.
-- Custom levels can bring their own battle music: a music.mp3 in the .tbmap plays in place of the game's track.
 - Solo room against the computer, and a map picker with a picture of every map.
 - Custom levels, format 2: their own battles, rules, unit stats, crates, music and loading picture.
 - Map covers in the launcher.
@@ -37,28 +39,36 @@
 - Online: the other players see the host's battle as it is picked (PROTO 25).
 - Editor page in the launcher: downloads the signed level editor, runs it in the browser, Edit on custom levels.
 - Online on the European disc: each player sees the game's text in their own language (pixel font).
-- Online: chat in the launcher's waiting room, with the quick chat in the same log; typed lines also show in the game (PROTO 26).
-- Build instructions by mouse: two boxes at the top right, in place of the game's build icon left of your team's pods.
-  One shows the game's picture of what your team builds (a crate when nothing); a click opens a row of every
-  picture, and picking one taps L2 for you until the team builds it. The other is the game's free build globe,
-  dimmed under a "no" sign while free build is off; a click turns it on or off. The pictures are the map's own, read
-  from the game while it runs. Your own L2 still works and cancels what is queued. Online it is your own L2 input,
-  like the pad's. The MENU button is smaller. A mouse click on MENU or on the boxes presses no pad button (it is no shot).
+- Online: chat in the waiting room and in battle (PROTO 26).
+- New battle menu (START or MENU), usable with the mouse; online it holds this PC's music and effects volume.
+- Custom levels: their own battle music (music.mp3 in the .tbmap, decoded with dr_mp3).
+- tools/build_clangcl.sh builds the Windows programs on Linux (clang-cl, xwin), for testing; releases stay MSVC.
+- Linux: tools/package_linux_kit.sh makes a package with no game in it; drag your .cue onto its launcher to build the game from your disc (docs/BUILDING.md).
+- Online: each player's nickname over the buddy they steer.
+- Modern HUD: build boxes at the top right pick what your team builds and turn free build on or off.
+- Custom levels: their own crate zone settings (PROTO 28).
 
 ### Changed
-- The battle's menu is new, in every battle, and takes the place of the game's own pause menu: START or the MENU
-  button above health and ammo opens it, and it works with the mouse too (point, click, drag the sliders). Offline it
-  holds everything the game's menu had (camera, autoswitch, effects, music and speech levels, control type,
-  vibration, EXIT GAME) and the game waits while it is open; online it holds this PC's music and effects levels
-  (`music_volume`, `effects_volume`) and LEAVE MATCH, and the match goes on (see below).
-- Online: START in a battle opens a pause menu on your screen only; the battle goes on for the others (it used to pause
-  everyone). The launcher's battle against the computer has the same menu, and goes on under it. Online protocol 27: every player needs this version.
-- Online: the match server is no longer the input referee by default (it dropped players about 300 ms away); the host can turn it on in the waiting room (online_referee).
 - A new install opens in 16:9 with a 1600 × 900 window; existing settings stay as they are.
 - The game opens straight at the main menu, without the logos and intro movies.
 - Online: the disc's levels are part of the disc check, so edited discs don't meet the original.
 - Loads are quicker: the drive reads the game's data 8 times as fast (PROTO 24).
 - build.bat also builds the European disc's game (TeamBuddiesEU).
+- Online: the host can turn the server's input referee off (online_referee); it stays on by default.
+- Online: START pauses only your own screen; the battle goes on for the others (PROTO 27).
+- Keyboard and mouse: Modern controls (WASD + mouse) by default; Classic preset in the launcher.
+- Editor page: a new map from a game map or an empty one, progress with Cancel, Edit on each custom map.
+- Modern HUD: the game's HUD is switched off in the routines that draw it; pods redrawn crisp.
+- Build boxes set the item directly (PROTO 29).
+- Online: when the host leaves during a battle, the others finish the battle instead of losing it at once.
+- Online: when one game of three or more goes out of step, only that one drops out; the others play on.
+
+### Fixed
+- The R1 target ring stays on its unit with a HUD size below 100%.
+- Modern HUD: no more one-frame jumps of the HUD to its 4:3 places.
+- Windows: clicks in a window on top of the game no longer reach the game (they could open the battle menu).
+- Launcher: the mouse's side-button line on Play and the referee hint in the waiting room are no longer cut off.
+- Online: players far from the match server (ping over ~185 ms) are no longer dropped ~20 s into a battle.
 
 ## 0.11.0 - 2026-12-08
 
@@ -67,9 +77,6 @@
 - The other European disc (SCES-01923, English/French/German), experimental, also built from source.
 
 ### Fixed
-- Modern HUD: no more one-frame jumps of the HUD to its 4:3 places and full size when a frame is shown while the game
-  is still drawing its HUD.
-- Markers the game draws over a unit after the world (the R1 target ring) stay on their unit with a HUD size below 100%.
 - Saving no longer stutters the game, and a save finished right before quitting is kept.
 - Reverb no longer reads the wrong spot in sound memory with some room sizes.
 

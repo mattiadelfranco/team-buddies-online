@@ -22,10 +22,13 @@
 #include <map>
 #include <mutex>
 #include <atomic>
+#include <random>
 #include <thread>
 #include <cstring>
+#include <cerrno>
 #include <cstdint>
 #ifndef _WIN32
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -971,12 +974,22 @@ static void controls_legend(float cx, float cw) {
         n++;
     }
     // the mouse: a body with its two buttons and the wheel, each in its own colour with a line to what it does
-    const float x0 = cx + kw + 16, w = cw - kw - 16, mx = x0 + w / 2, my = 462, bw = 76, bh = 118;
+    const float x0 = cx + kw + 16, w = cw - kw - 16, mx = x0 + w / 2, my = 462, bw = 76;
     text(L"Mouse", {x0, 364, w, 22}, F_LABEL, col::tertiary);
     const u32 c_left = 0xFFE7A0DA, c_right = 0xFF8FB8F0, c_wheel = 0xFF7FD4B0;
     const std::wstring left = mouse_does(1), right = mouse_does(3), mid = mouse_does(2);
     const std::wstring up = mouse_does(7), down = mouse_does(8);
     const std::wstring scroll = up == down ? up : up.empty() ? down : down.empty() ? up : up + L" / " + down;
+    // the side buttons, if the ini puts them on something: on one line under the body, or a line each when that is
+    // too wide; the body gives up height for them so they end above the footer
+    const std::wstring back = mouse_does(4), fwd = mouse_does(5);
+    std::wstring side = back.empty() ? L"" : L"Back button: " + back;
+    if (!fwd.empty()) {
+        const std::wstring f = L"Forward: " + fwd, one = side + L"   " + f;
+        side = side.empty() ? f : text_width(one, F_BODY_SMALL) <= w ? one : side + L"\n" + f;
+    }
+    const float side_h = side.empty() ? 0 : text_height(side, F_BODY_SMALL, w) + 6;
+    const float bh = std::floor(std::clamp(H - kFooterH - 6 - side_h - my, 84.f, 118.f));
     fill({mx - bw / 2, my, bw, bh}, col::surface_high, bw / 2);
     stroke({mx - bw / 2, my, bw, bh}, col::outline, bw / 2, 1.5f);
     line(mx - bw / 2 + 3, my + 50, mx + bw / 2 - 3, my + 50, col::outline, 1.5f); // where the buttons end
@@ -1006,10 +1019,7 @@ static void controls_legend(float cx, float cw) {
         if (!scroll.empty()) { text(L"Scroll: " + scroll, {x0, y, w, 18}, F_BODY_SMALL, col::on_surface, A_CENTER); y += 18; }
         if (!mid.empty()) text(L"Press: " + mid, {x0, y, w, 18}, F_BODY_SMALL, col::on_surface, A_CENTER);
     }
-    std::wstring side; // the side buttons, if the ini puts them on something
-    if (!mouse_does(4).empty()) side = L"Back button: " + mouse_does(4);
-    if (!mouse_does(5).empty()) side += (side.empty() ? L"" : L"   ") + std::wstring(L"Forward: ") + mouse_does(5);
-    if (!side.empty()) text(side, {x0, my + bh + 8, w, 20}, F_BODY_SMALL, col::on_surface_variant, A_CENTER);
+    if (!side.empty()) text(side, {x0, my + bh + 6, w, side_h}, F_BODY_SMALL, col::on_surface_variant, A_CENTER, true);
 }
 
 static void page_play() {
@@ -1782,10 +1792,12 @@ static bool online_ids(uint64_t& build, uint64_t& disc) {
     return false;
 }
 
-// the list runs while the page is up and the game is not
+// the list runs while the page is up and the game is not, and in a Quick Match waiting room (others_note)
 static void online_tick() {
-    const bool want = s_page == 3 && !s_game && s_disc.state == 1;
-    plat::text_input(s_page == 3 && !s_game);
+    const RoomView& v = s_rv;
+    const bool quick_wait = s_room && v.quick && !v.between && !v.playing && (v.stage == 1 || v.stage == 4);
+    const bool want = s_page == 3 && s_disc.state == 1 && (s_room ? quick_wait : !s_game);
+    if (!s_room) plat::text_input(s_page == 3 && !s_game);
     uint64_t build = 0, disc = 0;
     if (want && !s_list_on && online_ids(build, disc)) {
         online_list_start(g_settings.match_server, build, disc, online_changed);
@@ -1794,6 +1806,39 @@ static void online_tick() {
         online_list_stop();
         s_list_on = false;
     }
+}
+
+// Why Quick Match and the list find nobody: players wait in open rooms this game can't join (the server's OTHERS
+// counts; an older server sends none). Another version: the update check tells who is behind, when it ran.
+static std::wstring others_note(const OnlineList& L) {
+    const auto who = [](int n) {
+        return n == 1 ? std::wstring(L"1 player here is") : std::to_wstring(n) + L" players here are";
+    };
+    if (L.state != ONL_OK) return L"";
+    if (L.other_build > 0) {
+        if (s_update == UPD_AVAILABLE)
+            return who(L.other_build) + L" on another version, and a newer one is out: update to play with them.";
+        if (s_update == UPD_LATEST)
+            return who(L.other_build) + L" on an older version: they need to update to play with you.";
+        return who(L.other_build) + L" on another version of the game: only the same version can play together.";
+    }
+    if (L.other_disc > 0)
+        return who(L.other_disc) +
+               L" using another disc image or other custom maps: you need the same ones to play together.";
+    if (L.other_both > 0 && s_update == UPD_AVAILABLE)
+        return who(L.other_both) +
+               L" on another version or the other region's disc (USA / Europe). A newer version is out: update first.";
+    if (L.other_both > 0)
+        return who(L.other_both) +
+               L" using the other region's disc (USA / Europe) or another version: you can't play together.";
+    return L"";
+}
+static void others_banner(const std::wstring& note, Rc r) {
+    using namespace ui;
+    fill(r, col::secondary_container, 12);
+    icon(ic::info, {r.x + 12, r.y + (r.h - 24) / 2, 24, 24}, col::on_secondary_container);
+    const float w = r.w - 60, h = std::min(r.h, text_height(note, F_BODY_SMALL, w));
+    text(note, {r.x + 48, r.y + (r.h - h) / 2, w, h + 1}, F_BODY_SMALL, col::on_secondary_container, A_LEFT, true);
 }
 
 // the waiting room of the game started in the background: the game sends its state (launcher_link.cpp), the page
@@ -1817,6 +1862,7 @@ static void room_ended() {
 
 static void room_tick() {
     if (!s_room) return;
+    online_tick();
     if (!room_link_poll(s_rv)) {
         if (room_chat_new()) plat::redraw(); // a chat line came on its own
         return;
@@ -2150,7 +2196,8 @@ static void page_rules(Rc r, const RoomView& v) {
     std::vector<std::wstring> stats = {L"Hidden", L"Shown"};
     int sv = g_settings.online_stats ? 1 : 0;
     if (dropdown(ID_BT_STATS, {r.x + w + gap, r.y + 20, w, 40}, stats, sv, live)) { g_settings.online_stats = sv == 1; save(); }
-    // the match server as input referee: off by default (every frame waits for it; a player ~300 ms away is dropped)
+    // the match server as input referee: on by default; off, the players' games agree among themselves (with it every
+    // frame waits for the server, and a player ~300 ms away is dropped)
     text(L"Server referee", {r.x + 2 * (w + gap), r.y, w, 18}, F_LABEL_SMALL, col::on_surface_variant);
     std::vector<std::wstring> referee = {L"Off", L"On"};
     int fv = g_settings.online_referee ? 1 : 0;
@@ -2160,8 +2207,13 @@ static void page_rules(Rc r, const RoomView& v) {
     }
     static const wchar_t* const k_radar_sub[] = {L"No radar for anyone", L"The map and every base, not the others' buddies",
                                                  L"Everything, the others' buddies too"};
-    text(g_settings.online_referee ? L"Referee on: every frame waits for the server, far players get dropped"
-                                   : k_radar_sub[std::clamp(g_settings.online_radar, 0, 2)], {r.x + 3 * (w + gap), r.y + 14, w, 46}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
+    // the hint beside them starts a little under the labels; a longer one (three lines at this width) starts higher,
+    // so it always ends with the row, above START
+    const std::wstring hint = g_settings.online_referee
+                                  ? L"Referee on: every frame waits for the server, far players get dropped"
+                                  : k_radar_sub[std::clamp(g_settings.online_radar, 0, 2)];
+    const float hy = std::max(r.y, std::min(r.y + 14, r.y + r.h - text_height(hint, F_BODY_SMALL, w)));
+    text(hint, {r.x + 3 * (w + gap), hy, w, r.y + r.h - hy}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
     rules_send();
 }
 
@@ -2326,7 +2378,12 @@ static void page_room() {
     }
     const int seats = std::clamp(v.slots, 2, 6);
     const float sw = (rc.w - 48 - (seats - 1) * 10) / seats;
+    // alone in a Quick Match: why nobody comes, over the empty seats (players on another version or disc)
+    const bool alone = v.quick && !v.between && v.count <= 1 && (v.stage == 1 || v.stage == 4);
+    const std::wstring note = alone ? others_note(online_list()) : L"";
+    if (!note.empty()) others_banner(note, {rc.x + 24 + sw + 10, rc.y + 130, rc.w - 48 - sw - 10, 64});
     for (int k = 0; k < seats && !v.solo && !v.between; k++) {
+        if (k > 0 && !note.empty()) break;
         Rc s = {rc.x + 24 + k * (sw + 10), rc.y + 130, sw, 64};
         const int st = v.slot[k];
         fill(s, st ? col::surface_high : col::surface_low, 12);
@@ -2490,8 +2547,14 @@ static void page_online() {
     else status = std::to_wstring(L.total) + (L.total == 1 ? L" open room" : L" open rooms") +
                   L" for your disc. Join one:";
     text(status, {lc.x + 20, lc.y + 38, lc.w - 40, 20}, F_BODY_SMALL, col::on_surface_variant);
+    float top = lc.y + 66;
+    const std::wstring note = server && !s_game ? others_note(L) : L"";
+    if (!note.empty()) {
+        others_banner(note, {lc.x + 20, top, lc.w - 40, 48});
+        top += 60;
+    }
     if (L.state == ONL_OK) {
-        const float rh = 44, top = lc.y + 66;
+        const float rh = 44;
         const int cols = 2, fit = std::max(0, (int)((lc.b() - 12 - top) / rh)) * cols;
         const float colw = (lc.w - 40 - 12) / cols;
         for (int k = 0; k < (int)L.rooms.size() && k < fit && k < 12; k++) {
@@ -2519,6 +2582,8 @@ struct MapRow {
     std::wstring made_from;   // the game's level it was made from (the base map's when it doesn't say)
     long long bytes = 0, level = 0;
     int pictures = 0;
+    bool host = false;        // a copy from a host: <id>-<16 lower-case hex digits>.tbmap, the digits its bytes' hash
+    std::filesystem::file_time_type time{};
 };
 static std::vector<MapRow> s_maps;
 static int s_maps_confirm = -1;   // the row whose Remove waits for its second click
@@ -2555,6 +2620,26 @@ static MapRow map_row(const std::wstring& path, const std::wstring& file) {
     if (!read_all(path, bytes, tbmap::MAX_PACKAGE_BYTES)) err = "can't be read, or it is over " + std::to_string(tbmap::MAX_PACKAGE_BYTES >> 20) + " MB";
     else tbmap::parse(bytes, plat::to_utf8(file), m, err);
     r.bytes = (long long)bytes.size();
+    const size_t fn = file.size();   // the game's rule (runtime/cdrom.cpp from_host)
+    if (fn >= 23 && !file.compare(fn - 6, 6, L".tbmap") && file[fn - 23] == L'-' && !bytes.empty()) {
+        unsigned long long h = 0;
+        bool hex = true;
+        for (size_t i = fn - 22; i < fn - 6; i++) {
+            const wchar_t c = file[i];
+            hex = hex && ((c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f'));
+            h = h << 4 | (unsigned long long)(c <= L'9' ? c - L'0' : c - L'a' + 10);
+        }
+        r.host = hex && tbmap::fnv(bytes.data(), bytes.size()) == h;
+    }
+    if (r.host) {
+        std::error_code ec;
+#ifdef _WIN32
+        r.time = std::filesystem::last_write_time(std::filesystem::path(path), ec);
+#else
+        r.time = std::filesystem::last_write_time(std::filesystem::path(plat::to_utf8(path)), ec);
+#endif
+        if (ec) r.time = std::filesystem::file_time_type::min();
+    }
     r.ok = err.empty();
     r.err = plat::from_utf8(err);
     r.name = plat::from_utf8(m.name.empty() ? plat::to_utf8(file) : m.name);
@@ -2577,6 +2662,20 @@ static void maps_scan() {
     s_maps.clear();
     s_maps_confirm = -1;
     for (const std::wstring& f : plat::list_files(maps_dir(), L".tbmap")) s_maps.push_back(map_row(maps_dir() + f, f));
+    // of two packages with one id the game keeps the first (runtime/cdrom.cpp cd_packs): this machine's own in the
+    // order of their names' UTF-8 bytes (the game's list_files, the same on every system), then the copies from a
+    // host, the newest first. The other shows as left out
+    std::stable_sort(s_maps.begin(), s_maps.end(), [](const MapRow& a, const MapRow& b) { return plat::to_utf8(a.file) < plat::to_utf8(b.file); });
+    std::stable_sort(s_maps.begin(), s_maps.end(), [](const MapRow& a, const MapRow& b) {
+        if (a.host != b.host) return b.host;
+        return a.host && a.time > b.time;
+    });
+    for (size_t i = 0; i < s_maps.size(); i++)
+        for (size_t j = 0; j < i && s_maps[i].ok; j++)
+            if (s_maps[j].ok && s_maps[j].id == s_maps[i].id) {
+                s_maps[i].ok = false;
+                s_maps[i].err = L"the same id as " + s_maps[j].file + L": the game uses that one";
+            }
     std::sort(s_maps.begin(), s_maps.end(), [](const MapRow& a, const MapRow& b) { return a.name < b.name; });
     static std::wstring s_seen;   // a level new, gone or changed: the pictures are made again (once per change)
     std::wstring seen;
@@ -2632,6 +2731,11 @@ static UpdateProgress s_ed_progress;
 static float s_ed_share = -1;                // prepare.py's share done, -1 none
 static long long s_ed_server, s_ed_job;      // editor_server.py; prepare.py or an import
 static int s_ed_port, s_ed_tries;
+static std::string s_ed_token;               // editor_server.py's token for this start (TB_EDITOR_TOKEN): no other page
+                                             // or program on this machine talks to it without it; never in an address
+// the page's keys (TB_EDITOR_KEYS_FILE): one line added each time the page is opened; the server reads the file at
+// each ?key=, takes a key once and swaps it for the token's cookie. The server and its token stay as they are
+static std::wstring ed_keys_file();
 static unsigned long long s_ed_since;
 static std::string s_ed_open;                // the page to open once the server is up
 static std::vector<std::string> s_ed_map;    // tb_tbmap.py's arguments for the map to open: --import <file> or --new ...
@@ -2641,8 +2745,13 @@ static std::wstring s_ed_map_name;           // the open map's name
 static std::atomic<int> s_ed_latest_state{0}; // the newest release: 0 not asked, 1 asking, 2 known
 static std::wstring s_ed_latest;
 static const int kEdPort = 8790;             // the first port tried
+// The oldest editor this launcher runs: older ones had no token (v0.1.2, anyone could post to it), let a request
+// name a level outside the data folder (v0.1.3) or another level than the open map (v0.1.4, which also has no keys
+// file). An older one installed is replaced before a map opens.
+static const wchar_t* const kEditorMin = L"v0.1.5";
 
 static std::wstring ed_root() { return s_dir + L"leveleditor" + plat::kSep; }
+static std::wstring ed_keys_file() { return ed_root() + L"keys.txt"; }
 static std::wstring ed_work() { return ed_root() + L"work"; }   // the open custom map's edit: made again at each open
 static std::wstring ed_data() { return ed_root() + L"data" + plat::kSep + (s_disc.code.empty() ? L"disc" : s_disc.code); }
 static std::wstring ed_tool(const wchar_t* name) {
@@ -2761,6 +2870,7 @@ static void ed_worker() {
         ed_set_step(L"Asking GitHub for the level editor");
         if (!editor_latest(tag, err)) return fail(err);
         if (tag.empty()) return fail(L"the level editor has no release yet");
+        if (update_newer(kEditorMin, tag)) return fail(L"the level editor's release (" + tag + L") is older than this launcher needs (" + kEditorMin + L")");
         const std::wstring zip = root + L"download.zip";
         ed_set_step(L"Downloading the level editor " + tag);
         if (!editor_download(tag, zip, s_ed_progress, err)) return fail(err);
@@ -2816,19 +2926,60 @@ static std::wstring ed_log_tail(const std::wstring& log, float* share = nullptr)
 }
 static bool s_ed_ready; // prepare.py done in this run of the launcher: opening a map needs only the map
 static bool s_ed_test; // test harness (TB_EDITOR_TEST): the address goes to the update log, not to a browser
+static std::string ed_new_token();
+// the keys file, opened to add a key. fresh: a new, empty file. POSIX: the old one (or a link in its place) is removed
+// and a new one made 0600, so nothing that had the old file open sees a new key; it is set to 0600 again before any
+// key goes in and never opened through a link. Windows: the folder's own rights
+static FILE* ed_keys_open(bool fresh) {
+#ifdef _WIN32
+    return plat::open_file(ed_keys_file(), fresh ? "wb" : "ab");
+#else
+    const std::string path = plat::to_utf8(ed_keys_file());
+    if (fresh && unlink(path.c_str()) != 0 && errno != ENOENT) return nullptr;
+    const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW | (fresh ? O_EXCL : O_APPEND), 0600);
+    if (fd < 0) return nullptr;
+    FILE* f = fchmod(fd, 0600) == 0 ? fdopen(fd, fresh ? "wb" : "ab") : nullptr;
+    if (!f) close(fd);
+    return f;
+#endif
+}
 static void ed_open_browser() {
-    const std::wstring url = L"http://127.0.0.1:" + std::to_wstring(s_ed_port) + L"/" + plat::from_utf8(s_ed_open);
+    // a new key, good once, in the address (not the token): the server swaps it for its cookie, so the address left
+    // in the browser's history opens nothing
+    const std::string key = ed_new_token();
+    FILE* f = ed_keys_open(false);
+    const bool ok = f && fputs((key + "\n").c_str(), f) >= 0;
+    if (f && fclose(f) != 0) { snack(L"Couldn't write the editor's key"); return; }
+    if (!ok) { snack(L"Couldn't write the editor's key"); return; }
+    const std::string q = (s_ed_open.empty() ? "?" : s_ed_open + "&") + "key=" + key;
+    const std::wstring url = L"http://127.0.0.1:" + std::to_wstring(s_ed_port) + L"/" + plat::from_utf8(q);
     if (s_ed_test) update_log(L"editor: open %ls", url.c_str());
     else plat::open_url(url);
     s_ed_open.clear();
+}
+// 128 random bits as hex, new at each start of the server
+static std::string ed_new_token() {
+    std::random_device rd; // the system's random source (/dev/urandom, BCryptGenRandom)
+    std::string t;
+    for (int i = 0; i < 4; i++) {
+        char h[9];
+        snprintf(h, sizeof h, "%08x", (unsigned)rd());
+        t += h;
+    }
+    return t;
 }
 // the server, for the one custom map in the work folder: TB_EDIT_LEVEL is the only level it lets the page change
 static void ed_start_server() {
     s_ed = ED_STARTING;
     s_ed_since = plat::ticks_ms();
+    s_ed_token = ed_new_token();
+    // empty: an earlier server's keys open nothing; no keys file, no page
+    FILE* kf = ed_keys_open(true);
+    if (!kf || fclose(kf) != 0) { ed_fail(L"couldn't write the editor's key file"); return; }
     s_ed_server = plat::bg_start(ed_python(), ed_root(), {plat::to_utf8(ed_tool(L"editor_server.py")), std::to_string(s_ed_port)},
                                  {"TB_EDITOR_DATA=" + plat::to_utf8(ed_data()), "TB_PORT_MAPS=" + plat::to_utf8(maps_dir()),
-                                  "TB_EDITOR_WORK=" + plat::to_utf8(ed_work()), "TB_EDIT_LEVEL=" + s_ed_entry},
+                                  "TB_EDITOR_WORK=" + plat::to_utf8(ed_work()), "TB_EDIT_LEVEL=" + s_ed_entry,
+                                  "TB_EDITOR_TOKEN=" + s_ed_token, "TB_EDITOR_KEYS_FILE=" + plat::to_utf8(ed_keys_file())},
                                  ed_root() + L"server.log");
     if (!s_ed_server) ed_fail(L"couldn't start the editor's Python");
 }
@@ -2966,8 +3117,9 @@ static void ed_open(const std::vector<std::string>& args, const std::wstring& na
         return;
     }
     s_ed = ED_INSTALLING;
-    s_ed_need_install = ed_version().empty();
-    s_ed_step = s_ed_need_install ? L"Getting the level editor" : L"Getting the levels ready";
+    const std::wstring have = ed_version();
+    s_ed_need_install = have.empty() || update_newer(kEditorMin, have); // none, or older than this launcher runs
+    s_ed_step = have.empty() ? L"Getting the level editor" : s_ed_need_install ? L"Updating the level editor" : L"Getting the levels ready";
     s_ed_progress.phase = UPH_DOWNLOAD;
     s_ed_progress.done = s_ed_progress.total = 0;
     s_ed_work = 1;
@@ -3564,6 +3716,55 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::snapshot(dir + L"launcher_online_room.png", draw, 2);
         s_room = false;
         s_rv = RoomView();
+    }
+    { // players the server says this game can't meet (OTHERS): the list's note, then alone in a Quick Match
+        const int update = s_update;
+        const std::wstring tag = s_update_tag;
+        s_update_tag = L"0.13.0";
+        OnlineList l;
+        l.state = ONL_OK;
+        struct N { const wchar_t* name; int build, disc, both, upd; } notes[] = {
+            {L"version", 2, 0, 0, UPD_IDLE}, {L"version_newer", 1, 0, 0, UPD_AVAILABLE},
+            {L"version_older", 3, 0, 0, UPD_LATEST},
+            {L"disc", 0, 1, 0, UPD_IDLE}, {L"region", 0, 0, 2, UPD_IDLE}, {L"region_newer", 0, 0, 2, UPD_AVAILABLE}};
+        s_page = 3;
+        for (const N& n : notes) {
+            l.other_build = n.build;
+            l.other_disc = n.disc;
+            l.other_both = n.both;
+            s_update = n.upd;
+            online_list_feed(l);
+            s_list_on = true; // the page leaves the fed list alone
+            ui::snapshot(dir + L"launcher_online_others_" + n.name + L".png", draw, 2);
+        }
+        l.total = 1;
+        l.rooms.push_back({"KQ7RM", 2});
+        l.other_build = 2;
+        l.other_disc = l.other_both = 0;
+        s_update = UPD_IDLE;
+        online_list_feed(l);
+        ui::snapshot(dir + L"launcher_online_others_rooms.png", draw, 2);
+        s_room = true;
+        s_rv = RoomView();
+        s_rv.heard = true;
+        s_rv.stage = 4;
+        s_rv.host = true;
+        s_rv.quick = true;
+        s_rv.code = "TW4HB";
+        s_rv.count = 1;
+        s_rv.slots = 6;
+        s_rv.slot[0] = 2;
+        ui::snapshot(dir + L"launcher_online_quick_others.png", draw, 2);
+        l = OnlineList();
+        l.state = ONL_OK;
+        online_list_feed(l);
+        ui::snapshot(dir + L"launcher_online_quick_alone.png", draw, 2);
+        online_list_stop();
+        s_list_on = false;
+        s_room = false;
+        s_rv = RoomView();
+        s_update = update;
+        s_update_tag = tag;
     }
     { // the solo room and the map picker, with the battles as the game sends them
         room_battles_feed("TBMAPS 1 0:0/2,1/2;6:0/4,1/4;8:0/4,1/4;11:0/4,1/4;17:0/4,1/4;21:0/3,1/3;25:0/4,1/4;31:0/4,1/4;"
