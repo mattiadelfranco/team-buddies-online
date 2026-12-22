@@ -53,15 +53,9 @@ compile() {
 
 ENGINE=""
 if [ "$MODE" = engine ]; then
-    # which disc's addresses the runtime uses comes from the recompiler otherwise (rec_region.h)
     ENGINE=-DTB_ENGINE OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
     mkdir -p "$OBJ"
-    case "$GAME" in
-    TeamBuddies) printf '#pragma once\n#define TB_REGION_PAL 0\n' ;;
-    TeamBuddiesEU) printf '#pragma once\n#define TB_REGION_PAL 1\n#define TB_REGION_TABLE "region_pal.inc"\n' ;;
-    TeamBuddiesEU2) printf '#pragma once\n#define TB_REGION_PAL 1\n#define TB_REGION_TABLE "region_sces01923.inc"\n' ;;
-    *) echo "unknown game: $GAME"; exit 1 ;;
-    esac > "$GEN/rec_region.h"
+    sh "$ROOT/tools/engine_region.sh" "$GAME" > "$GEN/rec_region.h"
 fi
 
 if [ "$MODE" != runtime ] && [ "$MODE" != launcher ] && [ "$MODE" != engine ]; then
