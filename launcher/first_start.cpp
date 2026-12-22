@@ -87,7 +87,8 @@ Words words() {
 std::wstring time_left() {
     if (!s_since || s_pct <= s_since_pct + 3) return L"From half a minute to a few minutes, only once";
     const double secs = (double)(plat::ticks_ms() - s_since) / 1000 / (s_pct - s_since_pct) * (100 - s_pct);
-    if (secs < 20) return L"Almost there";
+    if (secs < 20 && s_pct >= 70) return L"Almost there";
+    if (secs < 40) return L"Less than a minute left";
     if (secs < 75) return L"About a minute left";
     return L"About " + std::to_wstring((int)std::ceil(secs / 60)) + L" minutes left";
 }

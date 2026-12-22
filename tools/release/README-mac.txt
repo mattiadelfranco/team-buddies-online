@@ -22,8 +22,7 @@ START
   4. After that ./TeamBuddies also runs directly. It finds the .cue next to it, or asks for it, and remembers the path;
      ./TeamBuddies "path/to/game.cue" also works. Settings: teambuddies.ini in the same folder (written at
      the first start) and the hotkeys (PLAYING.md).
-  Needs a Mac with Apple silicon (M1 or later). Built and tested only on macOS 27.2; the binary's minimum
-  version is 27.2 (SDL3 26.0), so older macOS versions are not supported by this build. The hardware renderer
+  Needs a Mac with Apple silicon (M1 or later) and macOS 26 or newer; tested only on macOS 27.2. The hardware renderer
   draws with Vulkan through MoltenVK (included); the original 1x software renderer is the fallback.
   Keys: F11 is taken by macOS (Show Desktop), so toggle fullscreen with Option+Return. On a MacBook keyboard
   hold Fn for the F-key hotkeys (F9 = online play) unless "Use F1, F2, etc. keys as standard function keys" is on.
@@ -55,6 +54,7 @@ LEGAL
   This port is free software under the GNU General Public License, version 3 or later (LICENSE).
   Source code: {SOURCE}
   SDL3: zlib licence (licenses/SDL3.txt). MoltenVK: Apache 2.0 licence (licenses/MoltenVK.txt).
+  The compiler's own libraries: licenses/mac-compiler-libraries.txt.
   xBR-lv2 by Hyllian: MIT licence (licenses/xBR-lv2.txt).
   Clang and LLD (LLVM): Apache License 2.0 with LLVM exceptions (licenses/LLVM.txt).
   Launcher fonts: Roboto (SIL Open Font License, licenses/Roboto-OFL.txt) and Material Symbols

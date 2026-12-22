@@ -40,13 +40,14 @@ done
 # for (LC_BUILD_VERSION minos, or LC_VERSION_MIN_MACOSX in older libraries) must not be newer
 MIN=${MACOSX_DEPLOYMENT_TARGET:-26.0}
 num() { echo "$1" | awk -F. '{printf "%d\n", $1 * 10000 + $2 * 100 + $3}'; }
-for f in $GAMES TeamBuddiesLauncher $LIBS; do
-    minos=$(otool -l "$OUT/$f" | awk '$2 == "LC_BUILD_VERSION" {b = 1} $2 == "LC_VERSION_MIN_MACOSX" {v = 1}
+check_minimum() { # <file> <its name>
+    minos=$(otool -l "$1" | awk '$2 == "LC_BUILD_VERSION" {b = 1} $2 == "LC_VERSION_MIN_MACOSX" {v = 1}
         b && $1 == "minos" {print $2; exit} v && $1 == "version" {print $2; exit}')
-    [ -n "$minos" ] || { echo "$f names no minimum macOS"; exit 1; }
+    [ -n "$minos" ] || { echo "$2 names no minimum macOS"; exit 1; }
     [ "$(num "$minos")" -le "$(num "$MIN")" ] || {
-        echo "$f needs macOS $minos, newer than $MIN: rebuild it for $MIN"; exit 1; }
-done
+        echo "$2 needs macOS $minos, newer than $MIN: rebuild it for $MIN"; exit 1; }
+}
+for f in $GAMES TeamBuddiesLauncher $LIBS; do check_minimum "$OUT/$f" "$f"; done
 grep -Eq "^## $VERSION( |\$)" "$ROOT/CHANGELOG.md" || echo "warning: CHANGELOG.md has no '## $VERSION' section"
 
 # stage
@@ -74,6 +75,7 @@ for f in $(cd "$D" && find maker -maxdepth 1 -perm -100 -type f; cd "$D" && find
     if otool -L "$D/$f" | tail -n +2 | awk '{print $1}' | grep -Ev '^(/usr/lib/|/System/Library/|@rpath/|@loader_path/)' | grep -q .; then
         echo "$f links a library from outside the system and the package:"; otool -L "$D/$f"; exit 1; fi
     codesign --verify --strict "$D/$f"
+    check_minimum "$D/$f" "$f"
 done
 
 # archive into a temp file, then swap it in (a failed run never leaves a half-written archive)

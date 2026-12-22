@@ -191,7 +191,8 @@ For each system, build into one folder the three programs and the launcher, then
 | macOS | `./build_mac.sh engine` | `./build_mac.sh launcher` | `tools/package_mac.sh 0.2.0 <source url>` |
 
 `LLVM` is the folder of the clang to ship **for that system** (an official LLVM release; `LLD` if lld is elsewhere, `TOOL_LIBS`
-the libraries they need beside them, which go in `maker/lib/`). Use the same LLVM version for every system: online play
+the libraries they need beside them, which go in `maker/lib/`). For macOS `tools/fetch_llvm_mac.sh` gets one
+that runs on older versions than the one it is packaged on. Use the same LLVM version for every system: online play
 needs the same float results.
 
 The scripts write `dist/TeamBuddies-<version>-<system>` and its line in `dist/SHA256SUMS.txt`. They copy an explicit list of
