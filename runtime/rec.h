@@ -268,6 +268,10 @@ REC_API u64 extra_level_hash();
 // list, and the bit the reader's patch sets in the vehicle's index until placed_tanks gives it the toys' one
 const u32 PLACED_TOYS = 1, PLACED_TOYS_MARK = 0x4000;
 REC_API void placed_tanks();
+// the base a custom level's placed turret or vehicle names (the field before that one, 1 for the first; 0 none), and the
+// team that starts there, or `nearest` (recomp/region_*.inc: ENG 800A5E90, 800A640C)
+inline u32 placed_base(u32 field) { return field <= 6u ? field : 0u; }
+REC_API u32 placed_team(u32 base, u32 nearest);
 REC_API u64 cd_dat_hash();  // BUDDIES.DAT's index and level entries as on the disc (an edited image differs)
 REC_API u32 extra_file(u32 file);
 REC_API u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT reads for file (a custom level's own, in MAPS_TABLE)

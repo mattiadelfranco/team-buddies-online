@@ -121,6 +121,14 @@ static Patch k_patches[] = {
     {"MNU", 0x800CB804u, "mem_write16(", "if (g_extra) extra_pick(c); mem_write16("},
     // the PND's placed vehicles: one that follows the toys (placed_tank.cpp) is marked in the game's list
     {"ENG", 0x800A81D0u, nullptr, "if (mem_read16(c->r[18] - 2u) == PLACED_TOYS) mem_write16(c->r[5] + 6u, (u16)(c->r[2] | PLACED_TOYS_MARK));"},
+    // a placed turret is of the team of the nearest base, but the game leaves out team 1's (t5: its record): one that fires
+    // by itself beside player 1's base fired at player 1. On a custom level team 1's base counts as the others do, and a
+    // record that names a base (its ninth field: 1 to 6) is of the team that starts there (placed_tank.cpp: placed_team); the
+    // base waits over the rotation's 12 bits
+    {"ENG", 0x800A81A4u, nullptr, "if (pack_on()) mem_write16(c->r[5] + 4u, (u16)(c->r[3] | placed_base(mem_read16(c->r[18] + 16u)) << 12));"},
+    {"ENG", 0x800A8658u, nullptr, "if (pack_on()) c->r[2] &= 0xFFFu;"},
+    {"ENG", 0x800A8668u, nullptr, "if (pack_on()) c->r[13] = 0u;"},
+    {"ENG", 0x800A8720u, nullptr, "if (pack_on()) c->r[4] = placed_team(mem_read16(c->r[16] + 4u) >> 12, c->r[4]);"},
     {"MNU", 0x800CC158u, nullptr, "if (g_extra) extra_label(c);"},
     {"EXE", 0x8001A234u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     {"SYS", 0x800432DCu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},

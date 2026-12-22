@@ -16,6 +16,9 @@
 - Mouse: pressing the wheel switches buddy as turning it does, and the notches it turns while it is pressed no longer count.
 
 ### Fixed
+- Custom levels: a turret that fires by itself next to player 1's base defends it, as beside any other base; it was another
+  team's and fired at player 1. The team picked for a turret in the Level Editor, which did nothing, now counts: it is the
+  one that starts at that base (PROTO 32).
 - The MENU button and the build boxes go away when the battle ends (YOU WIN, YOU LOSE, time up) and take no more clicks; they
   are back in the next battle. Where the game asks for CROSS to go on, a click does it too.
 - The ring on the enemy you lock on to stays on that enemy, wherever it is in the picture, in widescreen and with any HUD

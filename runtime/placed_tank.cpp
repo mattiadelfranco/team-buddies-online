@@ -15,6 +15,8 @@ const u32 TOYS = ra(0x80117E94u);         // per item a pointer to its record, 0
 const u32 TOY_ITEMS = 18, CLASS_VEHICLE = 1;
 const u32 ITEM_VEHICLE = 10, ITEM_BIG_VEHICLE = 17;         // of the TOYS row's choices, a vehicle in every one
 const u32 ITEM_SPECIAL = 3, ITEM_SPECIAL_END = 5;           // the map's own two, which no crates build
+const u32 BASE = ra(0x801166A0u), BASE_SIZE = 328, BASE_TEAM = 324;   // the bases in the level's order, a pointer to the team of each
+const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228, TEAM_NUMBER = 52;
 const u32 FIRST_TURRET = 30, TURRETS_END = 46;
 
 // the vehicle item i builds, -1 when it is none or a turret
@@ -42,4 +44,11 @@ void placed_tanks() {
         const int v = toys_vehicle();
         mem_write16(at, v < 0 ? (u16)(own & ~PLACED_TOYS_MARK) : (u16)v);
     }
+}
+
+u32 placed_team(u32 base, u32 nearest) {
+    if (!base) return nearest;
+    const u32 team = mem_read32(BASE + (base - 1) * BASE_SIZE + BASE_TEAM);
+    if (team < TEAMS || team >= TEAMS + 8 * TEAM_SIZE) return nearest;   // the level has fewer bases
+    return mem_read16(team + TEAM_NUMBER);
 }
