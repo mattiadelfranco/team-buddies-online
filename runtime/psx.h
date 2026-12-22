@@ -256,6 +256,8 @@ extern PadOverride g_pad_override;
 bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (sio.cpp)
 // more than four players (six.cpp): on in an online session of 5 or 6; port 2 then holds a second multitap
 extern bool g_six;
+void six_offline(int teams);     // before the machine reset of a battle on this PC with five or six teams (0: it is over)
+int six_offline_teams();         // the teams of the battle six_offline() was called for, 0 none
 void six_session(int players);   // at the machine reset that starts (its players) or ends (0) an online session
 int six_colour(u32 used, int want, int dir); // the team colour nearest to want, going dir (1, -1), that is not in the
                                  // mask: one TEAM SELECT offers (0 to 8 without 3); -1: none left

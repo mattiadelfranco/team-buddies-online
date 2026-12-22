@@ -468,6 +468,7 @@ const u32 SETTINGS = ra(0x8004B394u);      // s8 +120.. pad of player 1..4 (8 an
 const u32 TS_FN = ra(0x800C76A0u);         // TEAM SELECT (1 = open)
 const u32 TS_SLOTS = ra(0x800CF320u);      // 24 bytes a team: +0 x, +2 y, +4 row (1 colour), +12 colour, +14 0 off 1 CPU 2 player,
                                       // +18 strength
+const int SIX_TEAMS = 6;
 const int TS_TEAMS = 4;               // the teams the screen has; players 5 and 6 (g_six) are the port's own, beside it
 const int TS_GREY = 3;                // the colour of a slot that is off (six_colour never gives it)
 const int FLOW_MAX = 6;
@@ -693,6 +694,8 @@ void flow_ask(CPU* c, int p) { // opens player p's dialog
 struct Quick {
     bool done = false, resolved = false;
     int map = 0, type = 0, cpus = 1;
+    int six = 0;              // the teams of a battle with more than the game has (six_offline), else 0
+    bool left = false;        // the menus were left for it
     int frame = 0;            // menu frames driven: START goes down every other one
     int stuck = 0;            // menu frames on a screen this does not know
     int joining = 0;          // menu frames TEAM SELECT waited for a player's pad
@@ -730,20 +733,40 @@ void quick_resolve() {
             for (int k = 0; k < 4; k++) if (type == RECORD_TYPE[k]) most[k] = std::max(most[k], (int)players);
         }
     }
-    // a type fits when the map holds the players' teams; the first map (Battle Hill) holds two, its extra bases are
-    // a session's (six_menu_maps)
+    // a type fits when the map holds the players' teams; Battle Hill's Death Match holds two on the disc, and more with
+    // bases of the port's, as online, when more are asked for
     const int humans = g_quick.players;
+    if (q.map == 0 && (g_quick.cpus > 0 || humans > 2)) most[0] = TS_TEAMS;
     q.type = -1;
     if (g_quick.type >= 0 && g_quick.type < 4 && most[g_quick.type] >= humans) q.type = g_quick.type;
     for (int k = 0; k < 4 && q.type < 0; k++) if (most[k] >= humans) q.type = k;
     if (q.type < 0) { q.type = 0; most[0] = std::max(2, humans); plog("quick battle: map %d has no battle for %d players: Death Match\n", q.map, humans); }
-    const int room = most[q.type] - humans;
-    q.cpus = std::clamp(g_quick.cpus >= 0 ? std::min(g_quick.cpus, room) : room, humans > 1 ? 0 : 1, TS_TEAMS - humans);
+    // online any map for four takes six (six_bases adds the bases it lacks), so here too when that many are asked for
+    const int room = (g_quick.cpus > 0 && most[q.type] >= TS_TEAMS ? SIX_TEAMS : most[q.type]) - humans;
+    const int cpus = std::clamp(g_quick.cpus >= 0 ? std::min(g_quick.cpus, room) : room, humans > 1 ? 0 : 1, SIX_TEAMS - humans);
+    // more teams than the game has for the map (six.cpp, g_six): the menus know four, the match gets the others. It is
+    // set at a machine reset, unseen as the way through the menus is
+    q.six = humans + cpus > (q.map == 0 && q.type == 0 ? 2 : TS_TEAMS) ? humans + cpus : 0;
+    if (six_offline_teams() != q.six) {
+        six_offline(q.six);
+        machine_request_reset();
+    }
+    q.cpus = std::min(cpus, TS_TEAMS - humans);
     plog("quick battle: map %d, battle type %d, %d players, %d computer teams (the map holds %d)\n", q.map, q.type, humans,
-         q.cpus, most[q.type]);
+         cpus, most[q.type]);
 }
 
 bool quick_pre(CPU* c) {
+    if (q.done && six_offline_teams() && !netplay_active()) {   // back in the menus after it: the game's own four again
+        const bool menus = r32(HOME_FN) == HOME_SIG0 && r32(HOME_FN + 4) == HOME_SIG1 && r32(MNU_RUN) == 1;
+        if (!menus) q.left = true;
+        else if (q.left) {
+            q.left = false;
+            six_offline(0);
+            platform_restart_hide();
+            machine_request_reset();
+        }
+    }
     if (q.done || !g_quick.on || netplay_active() || netplay_lobby().stage != LOBBY_OFF) return false;
     if (r32(HOME_FN) != HOME_SIG0 || r32(HOME_FN + 4) != HOME_SIG1 || r32(MNU_RUN) != 1) return false;
     if (!q.resolved) quick_resolve();

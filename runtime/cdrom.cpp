@@ -139,6 +139,12 @@ static const u32 PACK_FILE_TYPES[5] = {0, tbmap::DEATHMATCH, tbmap::CAPTURE, tbm
 bool extra_on() { return s_extra_pick.load(std::memory_order_relaxed) != 0; }
 u32 extra_index() { return s_extra_pick.load(std::memory_order_relaxed); }
 bool pack_on() { return s_pack_pick.load(std::memory_order_relaxed) != 0; }
+bool pack_two_teams() {
+    const u32 k = s_pack_pick.load(std::memory_order_relaxed);
+    if (!k || k > s_packs.size()) return false;
+    const int base = s_packs[k - 1].map.base;
+    return base == 0 || base == 34 || base == 37 || base == 45;
+}
 bool pack_fixed_starts() {
     const u32 k = s_pack_pick.load(std::memory_order_relaxed);
     return k && k <= s_packs.size() && s_packs[k - 1].map.fixed_starts;

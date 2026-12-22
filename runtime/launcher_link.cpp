@@ -228,7 +228,7 @@ void command(const std::string& c) {
         plog("launcher: offline battle: %d players, map %d, type %d, limit %d, toys %d, computer teams %d\n", g_quick.players,
              g_quick.map, g_quick.type, g_quick.limit, g_quick.toys, g_quick.cpus);
     } else if (c.compare(0, 7, "humans ") == 0) s_solo_players = std::clamp(atoi(c.c_str() + 7), 1, 4);
-    else if (c.compare(0, 5, "cpus ") == 0) s_solo_cpus = std::clamp(atoi(c.c_str() + 5), -1, 3);
+    else if (c.compare(0, 5, "cpus ") == 0) s_solo_cpus = std::clamp(atoi(c.c_str() + 5), -1, 5);
     else if (c == "leave" && s_solo) platform_request_quit();
     else if (c == "start") netplay_lobby_start();
     else if (c == "leave") {

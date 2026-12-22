@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Offline Battle: up to 6 teams on one PC, 1 to 4 players and computer teams, in every battle type.
+- Custom levels: up to 6 bases of the maker's own, used on one PC and online with 5 or 6 players; the game adds only the
+  missing ones and keeps them clear of the maker's. Levels made from the two-team maps can have more than 2 teams too.
+
+### Changed
+- Battle Hill's Death Match can be picked for 3 to 6 teams in Offline Battle, as online.
+- Online: everyone needs this version, older ones cannot join it (PROTO 32).
+
 ## 0.15.0 - 2026-12-22
 
 ### Added

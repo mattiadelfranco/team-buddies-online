@@ -254,6 +254,7 @@ REC_API extern bool g_extra;
 REC_API bool extra_on();
 REC_API u32 extra_index();   // 0: none, 1: Four Fords, 2: the 48th map
 REC_API bool pack_on();      // a custom level (maps/*.tbmap) is picked
+REC_API bool pack_two_teams();      // ... made from a map with first units for two teams (BUDDIES.DAT entry 956)
 REC_API bool pack_fixed_starts();   // ... and it says "starts": "fixed": team n starts at base n (six.cpp: bases_online)
 REC_API u64 extra_level_hash();
 // a custom level's placed tank that follows the toys (placed_tank.cpp): the last field of its record in the PND's

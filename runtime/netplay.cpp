@@ -112,7 +112,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 31: a custom level's own timed power-ups ("powerups", cdrom.cpp levels_with_powerups) change what drops and when;
 //     its "starts": "fixed" keeps the teams' bases in order instead of drawing them (six.cpp: bases_online);
 //     a placed tank of a custom level can be the one the battle's toys build (placed_tank.cpp)
-const u16 PROTO = 31; // 4: the frames of a load take no input (netplay_sync);
+// 32: a custom level's own bases 5 and 6 are the ones a session of 5 or 6 plays on, and an added base keeps clear of
+//     them; one made from a map for two teams has first units for its teams 3 and 4 (six.cpp)
+const u16 PROTO = 32; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -3072,6 +3074,7 @@ void netplay_machine_reset() {
             plog("netplay: this machine's own memory cards again\n");
         }
     }
+    if (!s_active) six_session(0);   // the reset that a battle on this PC with five or six teams comes and goes with
 }
 
 // the RAM fingerprint at fixed frames (the state at this frame boundary is the same on every machine)

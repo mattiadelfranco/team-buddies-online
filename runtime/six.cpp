@@ -1,4 +1,4 @@
-// six.cpp - more than four players in a match (switch g_six).
+// six.cpp - more than four players or teams in a match (switch g_six).
 //
 // The game has room for 8 teams and 8 bases, but only 4 players, cameras and views, and a map brings 2 to 4 bases.
 // With g_six on, the recompiled code (recomp.cpp: k_patches, k_moves) uses larger copies of the short tables in RAM the
@@ -15,8 +15,11 @@
 //   8000C000 the records of the added bases' houses and flag poles, as a level has them: 20 bytes each
 //   8000C400 the level's list of crate drop zones with the added bases' zones at its end
 //   8000CC00 the crate settings of the battle type, with rows for the added zones: 40 bytes each
+// A map's own bases come first: a custom level with five or six is played on those, and only the missing ones are added.
 // g_six must not change while a match runs: it is set at the machine reset that starts or ends an online session
-// (six_session), on with 5 or 6 players. Their pads are in a second multitap in port 2 (sio.cpp), pad slots 4 and 5.
+// (six_session), on with 5 or 6 players, or a battle on this PC with 5 or 6 teams, 1 to 4 players and computer teams
+// (six_offline, online_menu.cpp quick_resolve): there the players, their views and pads stay the game's own.
+// With 5 or 6 players online: their pads are in a second multitap in port 2 (sio.cpp), pad slots 4 and 5.
 // The menus before the match know four players; six_humans makes the match one of all the session's players,
 // a team each.
 // Battle Hill online with 3 or 4 players (s_hill, g_six stays off): its Death Match is in BATTLE SELECT's list, and
@@ -64,6 +67,8 @@ const int PAD_OF[6] = {0, 4, 1, 2, 3, 5};   // test harness: player -> pad slot 
 int s_session;   // the players of the online session (5 or 6), 0 without one
 int s_hill;         // the players of an online session of 3 or 4, 0 without one: Battle Hill's Death Match is open
 int s_hill_teams;   // this level is that Death Match in such a session, with this many teams (3 or 4); else 0
+int s_offline;      // the teams of a battle on this PC with more than the game has (six_offline), 0 without one
+int s_offline_next; // the same from the next machine reset on
 int s_small;        // the players of an online session of 2 to 4, 0 without one (computer teams: 3 or 4 teams with 2)
 
 int env_count(const char* name, int max) {
@@ -71,14 +76,16 @@ int env_count(const char* name, int max) {
     const int n = e ? atoi(e) : 6;
     return n < 2 || n > max ? 6 : n;
 }
-int teams() { static const int n = env_count("TB_SIX_TEAMS", 8); return s_session ? s_session : s_hill_teams ? s_hill_teams : n; }
-int humans() { static const int n = env_count("TB_SIX_HUMANS", 6); return s_session ? s_session : n; }
+int teams() { static const int n = env_count("TB_SIX_TEAMS", 8); return s_session ? s_session : s_offline ? s_offline : s_hill_teams ? s_hill_teams : n; }
+int humans() { static const int n = env_count("TB_SIX_HUMANS", 6); return s_session ? s_session : s_offline ? (int)mem_read16(CFG + 2) : n; }
+// one player and no battle of ours: the story, the attract mode, the menus: as the game has it
+bool one_player() { return mem_read16(CFG + 2) < 2 && !s_offline; }
 
 // the teams the menus did not set up (test harness: 3 and up; a session: 5 and up) get a colour no other team has:
 // in a session the one its player picked on the team screen (online_menu.cpp), if it is still free
 void colours() {
     u32 used = 0;
-    const int own = s_session || s_hill_teams ? 4 : 2;
+    const int own = s_session || s_offline || s_hill_teams ? 4 : 2;
     for (int i = 0; i < own; i++) used |= 1u << (mem_read32(TEAMS + i * TEAM_SIZE) & 15);
     for (int i = own; i < teams(); i++) {
         const int k = six_colour(used, s_session && i - own < 2 ? g_six_pick[i - own] : -1, 1);
@@ -217,10 +224,12 @@ const MapVariant* variant() {
     return nullptr;
 }
 
-// the homes of the added bases of the map whose first base is at x, z: how many have a base (and how many a house),
+const int HOME_ROOM = 3072;   // a pad and the way around it
+
+// the homes of the added bases of the map with this list of bases (its first base says which map): how many have a base (and how many a house),
 // and what their drop zones are like
-int homes(int x, int z, Home* h, int* houses, int* like = nullptr, int* side = nullptr) {
-    int n = 0, k = 0, l = 0, s = 0;
+int homes(u32 list, Home* h, int* houses, int* like = nullptr, int* side = nullptr) {
+    int n = 0, k = 0, l = 0, s = 0, x = (s16)mem_read16(list + 4), z = (s16)mem_read16(list + 6);
     if (extra_on()) { x = 0; z = extra_index() == 2 ? 512 : 0; }
     for (const Map& q : MAPS)
         if (q.x == x && q.z == z) {
@@ -232,6 +241,20 @@ int homes(int x, int z, Home* h, int* houses, int* like = nullptr, int* side = n
             h[i].x = v->base[v->own + i][0]; h[i].z = v->base[v->own + i][1];
             for (int a = 0; a < 3; a++) h[i].house[a] = v->obj[v->own + i][0][a], h[i].pole[a] = v->obj[v->own + i][1][a];
         }
+    // a custom level: its maker may have put a base of its own where the map it was made from has a home for an added one
+    if (pack_on()) {
+        const u32 own = mem_read32(list);
+        int kept = 0;
+        for (int i = 0; i < n; i++) {
+            bool free = true;
+            for (u32 b = 0; b < own && b < 8; b++) {
+                const int dx = h[i].x - (s16)mem_read16(list + 4 + b * 8), dz = h[i].z - (s16)mem_read16(list + 6 + b * 8);
+                if (std::max(std::abs(dx), std::abs(dz)) < HOME_ROOM) free = false;
+            }
+            if (free) h[kept++] = h[i];
+        }
+        n = kept;
+    }
     k = n;
     if (const char* e = getenv("TB_SIX_BASES"); e && *e) {
         int a, b, used;
@@ -332,7 +355,9 @@ int six_colour(u32 used, int want, int dir) {
 void six_session(int players) {
     g_six_pick[0] = g_six_pick[1] = -1;
     s_session = players >= 5 && players <= 6 ? players : 0;
-    g_six = players > 0 ? s_session != 0 : s_env;
+    if (players > 0) s_offline_next = 0;
+    s_offline = s_offline_next;
+    g_six = players > 0 ? s_session != 0 : s_env || s_offline != 0;
     s_hill = players >= 3 && players <= 4 ? players : 0;
     s_small = players >= 2 && players <= 4 ? players : 0;
     s_hill_teams = 0;
@@ -340,12 +365,30 @@ void six_session(int players) {
     if (s_hill) plog("six: a session of %d players: Battle Hill is in the Death Match list\n", s_hill);
 }
 
+// online_menu.cpp, a battle on this PC with more teams than the game has for it: five or six, or three and up on Battle
+// Hill (0: it is over), before the machine reset that comes with it
+void six_offline(int teams) {
+    s_offline_next = teams >= 3 && teams <= 6 ? teams : 0;
+    if (s_offline_next) plog("six: %d teams on this PC\n", s_offline_next);
+}
+
+int six_offline_teams() { return s_offline; }
+
 // ENG 800A5BC0, the level's objects (before six_objects): is this Battle Hill's Death Match in an online session of
 // 2 to 4 (s_small), with 3 or 4 teams? Then its two bases get one for every further team (six_bases: the first homes
 // of the map's row in MAPS), and the hooks of the added bases (recomp.cpp) run with six_hill() until the next level.
 // The same on every machine: the session, the match setup and the level's base list.
 bool six_hill_level() {
     s_hill_teams = 0;
+    // a custom level made from a map with first units for two teams, with more bases than that: the same hooks, for the
+    // first units alone (it has a base and a house for every team)
+    if (pack_two_teams()) {
+        const int bases = (int)mem_read32(base_list(8)), t = std::min((int)mem_read16(CFG + 4), std::min(bases, 4));
+        if (t < 3) return false;
+        s_hill_teams = t;
+        plog("six: a custom level for %d teams on a map with first units for two\n", t);
+        return true;
+    }
     if (!s_small || extra_on() || mem_read16(CFG + 18) != 1) return false;   // CFG +18: the battle type, 1 Death Match
     const int t = mem_read16(CFG + 4);
     const u32 list = base_list(8);
@@ -624,10 +667,10 @@ void six_objects(CPU* c) {
             }
     const u32 list = base_list(8);
     const u32 bases = mem_read32(list);
-    if (!bases || bases > 4 || models > 256 || mem_read16(CFG + 2) < 2) return;
+    if (!bases || bases >= (u32)teams() || bases >= 6 || models > 256 || one_player()) return;
     Home h[HOMES];
     int n = 0;
-    homes((s16)mem_read16(list + 4), (s16)mem_read16(list + 6), h, &n);
+    homes(list, h, &n);
     if (n > teams() - (int)bases) n = teams() - (int)bases;
     for (const auto& t : FORDS_TREES)   // Four Fords: room for the added houses, base 6's pad in view
         if (extra_index() == 1 && t[0] < n)
@@ -729,7 +772,7 @@ void six_bases(CPU* c) {
         for (int k = 0; k < 4; k++) p[i][k] = (s16)mem_read16(a + 4 + i * 8 + k * 2);
     Home h[HOMES];
     int houses = 0;
-    const int known = homes(p[0][0], p[0][1], h, &houses);
+    const int known = homes(a, h, &houses);
     if (const MapVariant* v = variant())   // the map's own bases where the variant has them (their pads moved with the level)
         for (u32 i = 0; i < n && i < v->own && i < 6; i++) { p[i][0] = v->base[i][0]; p[i][1] = v->base[i][1]; }
     // a map without a row: the map's own bases in their order around the middle; an added base goes between two that
@@ -749,11 +792,18 @@ void six_bases(CPU* c) {
         for (u32 i = 1; i < n; i++)
             for (u32 k = i; k > 0 && angle[ring[k]] < angle[ring[k - 1]]; k--) { const u32 v = ring[k]; ring[k] = ring[k - 1]; ring[k - 1] = v; }
     }
+    auto gap = [&](u32 k) {
+        const s16 *q = p[ring[k]], *r = p[ring[(k + 1) % n]];
+        return std::max(std::abs(q[0] - r[0]), std::abs(q[1] - r[1]));
+    };
     for (u32 i = n; n && i < (u32)teams(); i++) {
         int x = 0, y = 0;
         if ((int)(i - n) < known) { x = h[i - n].x; y = h[i - n].z; }
         else {   // between two of the map's own: every other pair around the ring, so that the added ones face each other
-            const u32 k = n >= 4 ? (i - n) * 2 % n : (i - n) % n, q = ring[k], r = ring[(k + 1) % n];
+            u32 k = n >= 4 ? (i - n) * 2 % n : (i - n) % n;
+            if (n > 4)   // a custom level with five: the sixth goes where they leave the most room
+                for (u32 j = k = 0; j < n; j++) if (gap(j) > gap(k)) k = j;
+            const u32 q = ring[k], r = ring[(k + 1) % n];
             x = (((p[q][0] + p[r][0]) / 2 + 512) & ~511) - 256; y = (((p[q][1] + p[r][1]) / 2 + 512) & ~511) - 256;
         }
         p[i][0] = (s16)x; p[i][1] = (s16)y; p[i][2] = p[i][3] = 512;
@@ -789,7 +839,7 @@ u32 six_zones(u32 list) {
         const int count = v->zones[0];
         int like = 0, side = 0, houses = 0;
         Home h[HOMES];
-        homes((s16)mem_read16(bases + 4), (s16)mem_read16(bases + 6), h, &houses, &like, &side);
+        homes(bases, h, &houses, &like, &side);
         u32 to = ZONES + 4;
         bool fits = count >= 1 && count <= MAX_ZONES && like >= 0 && like < (int)own;
         for (int z = 0, at = 1; fits && z < count; z++) {
@@ -811,7 +861,7 @@ u32 six_zones(u32 list) {
         }
         plog("six: map variant: the zones do not fit, the level's stay\n");
     }
-    if (!n || n > 4 || own >= MAX_ZONES) return list;
+    if (!n || n >= (u32)teams() || own >= MAX_ZONES) return list;
     u32 len = 4;
     for (u32 k = 0; k < own; k++) {
         const u32 cells = mem_read32(list + len);
@@ -820,7 +870,7 @@ u32 six_zones(u32 list) {
     }
     Home h[HOMES];
     int houses = 0, like = 0, side = 0;
-    int k = homes((s16)mem_read16(bases + 4), (s16)mem_read16(bases + 6), h, &houses, &like, &side);
+    int k = homes(bases, h, &houses, &like, &side);
     if (k > teams() - (int)n) k = teams() - (int)n;
     const u32 cells = (u32)(side * side);
     if (k <= 0 || side < 1 || side > 16 || like < 0 || like >= (int)own) return list;
@@ -985,7 +1035,12 @@ void bases_online_end(CPU*) {
 
 // ENG 800A1FD4: the match's setup, before anything is built for it
 void six_humans(CPU*) {
-    if (mem_read16(CFG + 2) < 2) return;   // one player: as it is
+    if (one_player()) return;
+    if (s_offline) {   // the players, their views and the split screen as the menus set them
+        mem_write16(CFG + 4, (u16)teams());
+        plog("six: %d players, %d teams\n", humans(), teams());
+        return;
+    }
     mem_write16(CFG, (u16)humans());
     mem_write16(CFG + 2, (u16)humans());
     mem_write16(CFG + 4, (u16)teams());
@@ -995,7 +1050,7 @@ void six_humans(CPU*) {
 
 // ENG 800A2758: which pad a player reads
 void six_pad_index(CPU*) {
-    if (mem_read16(CFG + 2) < 2) return;
+    if (mem_read16(CFG + 2) < 2 || s_offline) return;
     for (int i = s_session ? 0 : 2; i < humans(); i++)   // a session: player n has pad slot n (both multitaps)
         mem_write32(HUMANS + i * HUMAN_SIZE + 12, (mem_read32(HUMANS + i * HUMAN_SIZE + 12) & 0xFFFFu) | (u32)(s_session ? i : PAD_OF[i]) << 16);
 }
@@ -1006,7 +1061,7 @@ void six_pads() {
     static const char* e = getenv("TB_SIX_AUTO");
     static const bool log = getenv("TB_SIX_LOG") != nullptr;
     static u32 was[6];
-    if (s_session || !s_match_at || g_dbg_frames > s_match_at + 10) return;   // a session has real pads
+    if (s_session || s_offline || !s_match_at || g_dbg_frames > s_match_at + 10) return;   // a session has real pads
     const bool autop = e && (*e == '1' || *e == '2');
     const u32 n = (u32)(g_dbg_frames / 2);
     for (int i = e && *e == '2' ? 0 : 2; i < humans(); i++) {
@@ -1243,7 +1298,7 @@ bool six_not_over(CPU* c) {
     const u32 a = c->r[4];
     if (s_buddies) buddies(c);
     if (s_kill) kill();
-    if (mem_read16(CFG + 2) < 2 || mem_read32(a + 4) != 5 || (s16)mem_read16(a + 10) != -1) return false;
+    if (one_player() || mem_read32(a + 4) != 5 || (s16)mem_read16(a + 10) != -1) return false;
     int left = 0;
     u32 state = 0;
     for (int i = 0; i < teams(); i++) {
@@ -1264,7 +1319,7 @@ bool six_not_over(CPU* c) {
 // online_view.cpp, at every step of a match. true: a match of several players without a session (test harness)
 bool six_match_step() {
     s_match_at = g_dbg_frames + 1;
-    return !s_session && mem_read16(CFG) >= 2;
+    return !s_session && !s_offline && mem_read16(CFG) >= 2;
 }
 u32 six_view() {
     static const char* e = getenv("TB_SIX_VIEW");

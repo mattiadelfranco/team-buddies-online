@@ -1865,13 +1865,14 @@ static void online_go(std::vector<std::string> args) {
 
 // The Offline Battle's room: the game in the background as for a room online (--solo, runtime/launcher_link.cpp); the
 // page is the waiting room's, the battle the host's choice; Start plays it, and the room comes back when the battle ends
+static const int SOLO_TEAMS = 6;  // the most in one battle, players and computer teams (runtime/six.cpp)
 static int s_solo_humans = 1;     // the players on this PC, 1-4, as picked; solo_humans() of them can sit down now
-static int s_solo_cpus = -1;      // the computer teams: -1 as many as the map holds, else 0-3 (0 with two players or more)
+static int s_solo_cpus = -1;      // the computer teams: -1 as many as the map holds, else 0-5 (0 with two players or more)
 static std::string s_solo_sent;
 static int solo_humans(const RoomView& v) { return std::clamp(s_solo_humans, 1, std::min(1 + v.pads, 4)); }
 static int solo_cpus(const RoomView& v) {
     const int h = solo_humans(v);
-    return s_solo_cpus < 0 ? -1 : std::clamp(s_solo_cpus, h > 1 ? 0 : 1, 4 - h);
+    return s_solo_cpus < 0 ? -1 : std::clamp(s_solo_cpus, h > 1 ? 0 : 1, SOLO_TEAMS - h);
 }
 // the teams a map must hold
 static int solo_teams(const RoomView& v) {
@@ -1936,19 +1937,27 @@ static std::wstring map_name(int m) {
     for (const auto& n : kStoryNames) if (n.map == m) return n.name;
     return L"Map " + std::to_wstring(m + 1);
 }
-// The game's menus count at most four players (with 5 or 6 the match takes them all, six.cpp), and Battle Hill's
-// Death Match, a two-player map on the disc, is open for 3 to 6 online (six_menu_maps), not in an Offline Battle. The game checks the same at
-// START (launcher_link.cpp: launcher_battle_fits).
+// The game's menus count at most four teams (with 5 or 6 the match takes them all, six.cpp), and Battle Hill's Death
+// Match, a two-player map on the disc, is open for 3 to 6 (online six_menu_maps, here quick_resolve). The game checks
+// the same at START (launcher_link.cpp: launcher_battle_fits).
 static bool map_fits(const BattleCatalog& c, int m, int type, int players) {
     if (m < 0 || m >= (int)c.maps.size()) return false;
     const bool exact = m == 34 || m == 42 || m == 43 || m == 44;
     const int want = std::min(players, 4);
     for (const auto& r : c.maps[m]) {
         if (r.first != kRecordType[type]) continue;
-        if (m == 0 && r.first == 1 && players <= 6 && !s_rv.solo) return true; // Battle Hill's Death Match
+        if (m == 0 && r.first == 1 && players <= 6) return true; // Battle Hill's Death Match
         if (exact ? r.second == want : r.second >= want) return true;
     }
     return false;
+}
+// the teams the map picked for an Offline Battle has in its battle of the type picked (a custom level's may be 5 or 6)
+static int solo_map_teams() {
+    const BattleCatalog& c = room_battles();
+    int most = 0;
+    if (s_pick.map >= 0 && s_pick.map < (int)c.maps.size())
+        for (const auto& r : c.maps[s_pick.map]) if (r.first == kRecordType[s_pick.type]) most = std::max(most, r.second);
+    return most;
 }
 // the host's battle to its game, again every 2 s (the game may have missed one): it goes with START
 // ---------------------------------------------------------------- the maps' pictures and the map picker
@@ -2315,14 +2324,13 @@ static void page_room() {
     const float top = v.solo ? 132 : 44; // online: no page header, so the chat fits below the buttons
     Rc rc = {cx, top, cw, H - kFooterH - top - 16};
     fill(rc, col::surface_container, 16);
-    const std::wstring kind = v.solo ? L"ON THIS PC" : v.quick ? L"QUICK MATCH" : v.host ? L"YOUR ROOM" : L"WAITING ROOM";
-    text(kind, {rc.x + 24, rc.y + 20, 300, 18}, F_LABEL_SMALL, col::tertiary);
+    const std::wstring kind = v.quick ? L"QUICK MATCH" : v.host ? L"YOUR ROOM" : L"WAITING ROOM";
+    if (!v.solo) text(kind, {rc.x + 24, rc.y + 20, 300, 18}, F_LABEL_SMALL, col::tertiary); // solo: the players' choice is there
     std::wstring code = v.code.empty() ? L"" : plat::from_utf8(v.code);
     // a new room the server gave no code (off, not found): the game hosts it all the same and says why, but nobody
     // can come in from a launcher
     const bool no_server = v.host && !v.solo && !v.quick && v.stage == 4 && v.count <= 1 && code.empty() && !v.error.empty();
-    if (v.solo) text(L"Your battle", {rc.x + 24, rc.y + 42, 200, 44}, F_HEADLINE, col::on_surface);
-    else text(v.quick ? L"Quick Match" : !code.empty() ? L"Room " + code : no_server ? L"Room without a code" : L"No code yet", {rc.x + 24, rc.y + 42, rc.w - 48, 44}, F_HEADLINE, col::on_surface);
+    if (!v.solo) text(v.quick ? L"Quick Match" : !code.empty() ? L"Room " + code : no_server ? L"Room without a code" : L"No code yet", {rc.x + 24, rc.y + 42, rc.w - 48, 44}, F_HEADLINE, col::on_surface);
     if (v.solo) { // a custom level asked for (the Maps page's Play): picked once the game has told its maps
         for (const auto& c : room_battles().custom)
             if (!s_solo_want.empty() && c.id == s_solo_want) { s_pick.map = c.map; s_solo_want.clear(); }
@@ -2358,32 +2366,33 @@ static void page_room() {
     static const u32 kTeam[] = {col::primary, col::tertiary, 0xFFFFB4AB, col::success, 0xFFE0B0FF, 0xFFFFCC80};
     if (v.solo) {
         const int most = std::min(1 + v.pads, 4), humans = solo_humans(v), cpus = solo_cpus(v);
-        const float sw = (rc.w - 48 - 3 * 10) / 4;
-        std::vector<std::wstring> nc = {L"Auto"}; // the computer teams: "Auto", then from none (one, for a player alone) up
+        const int seats = std::max(4, cpus < 0 ? std::min(solo_map_teams(), SOLO_TEAMS) : humans + cpus);
+        const float sw = (rc.w - 48 - (seats - 1) * 10) / seats;
+        std::vector<std::wstring> nc = {L"Auto"}; // the computer teams: "Auto", then from 0 (1, for a player alone) up
         const int least = humans > 1 ? 0 : 1;
-        for (int n = least; n <= 4 - humans; n++) nc.push_back(n ? std::to_wstring(n) : L"None");
+        for (int n = least; n <= SOLO_TEAMS - humans; n++) nc.push_back(std::to_wstring(n));
         const float cw2 = segmented_width(nc), cx2 = rc.r() - 24 - cw2;
         text(L"COMPUTER TEAMS", {cx2, rc.y + 20, cw2, 18}, F_LABEL_SMALL, col::tertiary);
         int ci = cpus < 0 ? 0 : cpus - least + 1;
         if (segmented(ID_SOLO_CPUS, {cx2, rc.y + 44, cw2, 40}, nc, ci, v.stage == 4)) s_solo_cpus = ci ? ci - 1 + least : -1;
         std::vector<std::wstring> nh;             // the players: as many as the keyboard and the controllers can seat
         for (int n = 1; n <= most; n++) nh.push_back(std::to_wstring(n));
-        const float hw = most > 1 ? segmented_width(nh) : 170, hx = cx2 - 20 - hw;
+        const float hw = most > 1 ? segmented_width(nh) : 170, hx = rc.x + 24;
         text(L"PLAYERS", {hx, rc.y + 20, hw, 18}, F_LABEL_SMALL, col::tertiary);
         int hi = humans - 1;
         if (most == 1) text(L"Plug in a controller to play with a friend", {hx, rc.y + 44, hw, 40}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
         else if (segmented(ID_SOLO_HUMANS, {hx, rc.y + 44, hw, 40}, nh, hi, v.stage == 4)) s_solo_humans = hi + 1;
         // the first controller shares player 1 with the keyboard, unless every one is needed for the others (quick_seats)
         const int first = humans > 1 && v.pads < humans ? 1 : 0;
-        for (int k = 0; k < 4; k++) {
+        for (int k = 0; k < seats; k++) {
             Rc st = {rc.x + 24 + k * (sw + 10), rc.y + 130, sw, 64}; // as tall as a room's seats: BATTLE starts below
             const bool human = k < humans, on = human || cpus < 0 || k < humans + cpus;
             fill(st, on ? col::surface_high : col::surface_low, 12);
             if (on) fill({st.x, st.y, 6, st.h}, kTeam[k], 3);
             text(human ? L"Player " + std::to_wstring(k + 1) : on ? L"Computer" : L"Empty", {st.x + 16, st.y + 10, st.w - 24, 20},
                  F_LABEL, on ? col::on_surface : col::on_surface_variant);
-            const std::wstring how = !human ? (!on ? L"" : cpus < 0 ? L"If the map holds it" : L"Full strength")
-                                   : k == 0 ? (first || !v.pads ? L"Keyboard" : L"Keyboard, controller 1")
+            const std::wstring how = !human ? (!on ? L"" : cpus < 0 ? (seats > 4 ? L"If it fits" : L"If the map holds it") : L"Full strength")
+                                   : k == 0 ? (first || !v.pads ? L"Keyboard" : seats > 4 ? L"Keys, pad 1" : L"Keyboard, controller 1")
                                             : L"Controller " + std::to_wstring(k + 1 - first);
             text(how, {st.x + 16, st.y + 34, st.w - 24, 20}, F_BODY_SMALL, col::on_surface_variant);
         }
@@ -3859,6 +3868,9 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_solo_humans = 2;
         s_solo_cpus = 0;
         ui::snapshot(dir + L"launcher_solo_friend.png", draw, 2);
+        s_solo_cpus = 4;
+        s_rv.pads = 4;
+        ui::snapshot(dir + L"launcher_solo_six.png", draw, 2);
         s_rv.pads = 4;
         s_solo_humans = 3;
         s_solo_cpus = -1;
