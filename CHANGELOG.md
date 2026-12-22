@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Custom levels with crate zones of their own: crates fall as often as set. One that finds no room waits instead of being
+  lost, blue ones go first when the map is full, and a stop time no longer limits how many fall before it. Online play
+  needs this version on every side (PROTO 32).
+
 ## 0.15.0 - 2026-12-22
 
 ### Added

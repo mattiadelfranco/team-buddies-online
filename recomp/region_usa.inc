@@ -120,10 +120,9 @@ static Patch k_patches[] = {
     {"MNU", 0x800C9444u, "(u32)mem_read16((c->r[30] - 3182u))", "extra_file((u32)mem_read16((c->r[30] - 3182u)))"},
     {"MNU", 0x800C94F0u, "mem_write16(", "if (g_extra) extra_pick(c); mem_write16("},
     {"ENG", 0x8006DDD0u, "c->r[16] = c->r[5] + 0u;", "zones_levels(c); c->r[16] = c->r[5] + 0u;"},   // a custom level's crate zones
-    // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream, the ticks to the next, its cell
+    // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream, the ticks to the next
     {"ENG", 0x8006E13Cu, nullptr, "c->r[2] = zone_budget(c->r[2]);"},
     {"GAME", 0x800E7D14u, nullptr, "c->r[2] = zone_wait(c->r[18], c->r[20], c->r[2]);"},
-    {"GAME", 0x800E7A58u, nullptr, "c->r[16] = zone_cell(c->r[18], c->r[16]);"},
     // the PND's placed vehicles: one that follows the toys (placed_tank.cpp) is marked in the game's list
     {"ENG", 0x800A5EBCu, nullptr, "if (mem_read16(c->r[18] - 2u) == PLACED_TOYS) mem_write16(c->r[5] + 6u, (u16)(c->r[2] | PLACED_TOYS_MARK));"},
     {"MNU", 0x800C9E44u, nullptr, "if (g_extra) extra_label(c);"},
