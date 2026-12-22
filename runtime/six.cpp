@@ -892,6 +892,9 @@ void six_perm(CPU* c) { c->r[21] = 0; }
 // The seed is the lockstep frame, the same on every machine at this point of the game and a new one for every battle;
 // the order comes from an integer hash and a Fisher-Yates shuffle of its own (a library's shuffle is not the same on
 // Windows, Linux and the Mac). Offline nothing here runs: the recompiled code calls it only while netplay_active().
+// A custom level with "starts": "fixed" (docs/TBMAP_FORMAT.md) has no draw, online or off: team n gets base n, so the
+// base its maker gave player 1 is player 1's and allies start where they were put. Offline that is the game's own order
+// (s5 = 0), in place of the one it drew.
 // Test harness, hidden runs only (TB_HIDDEN): TB_BASES=<number> draws with that seed instead, TB_BASES=2,0,1 gives
 // team 1 base 2, team 2 base 0, team 3 base 1 (a different base for every team, else it is drawn as usual).
 namespace {
@@ -935,6 +938,12 @@ bool forced(u32 bases, u32 teams, u8* order, u32* seed) {
 void bases_online(CPU* c) {
     const u32 bases = mem_read32(BASE_COUNT), teams = mem_read32(TEAM_COUNT);
     s_no_house = 0;
+    const bool level_order = pack_fixed_starts();
+    if (!netplay_active()) {   // only for level_order
+        c->r[21] = 0;
+        plog("bases: %u teams, %u bases: the level's order\n", teams, bases);
+        return;
+    }
     if (bases < 2 || bases > 8 || teams < 1 || teams > bases) {
         plog("bases: %u teams, %u bases: the game's own order\n", teams, bases);
         return;
@@ -942,7 +951,7 @@ void bases_online(CPU* c) {
     u8 order[8];
     for (u32 i = 0; i < 8; i++) order[i] = (u8)i;
     u32 seed = mix(netplay_frame() * 0x9E3779B1u + 0x7F4A7C15u);
-    const bool fixed = forced(bases, teams, order, &seed);
+    const bool fixed = level_order || forced(bases, teams, order, &seed);
     if (!fixed) {
         u32 s = seed;
         for (u32 i = bases - 1; i > 0; i--) {   // Fisher-Yates
@@ -961,7 +970,7 @@ void bases_online(CPU* c) {
         for (u32 k = 312; k <= 316; k += 4)
             if (!mem_read32(b + k)) { mem_write32(b + k, NO_HOUSE); s_no_house |= 1u << order[i]; }
     }
-    plog("bases: frame %u, %s %08X, %u of %u bases, team:base@x,z%s%s\n", netplay_frame(), fixed ? "TB_BASES" : "seed", seed,
+    plog("bases: frame %u, %s %08X, %u of %u bases, team:base@x,z%s%s\n", netplay_frame(), level_order ? "the level's order" : fixed ? "TB_BASES" : "seed", seed,
          teams, bases, s, s_no_house ? " (some without a house)" : "");
 }
 

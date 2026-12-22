@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Custom levels: the maker can fix where each team starts, so player 1 and the allies get their own base (PROTO 31).
+
 ### Changed
 - Launcher: Offline Battle, a page of its own right under Online, takes the place of Battle vs computer: 1 to 4 players on
   one PC with the screen split, computer teams or both. Player 1 can use the keyboard, the others their controllers.

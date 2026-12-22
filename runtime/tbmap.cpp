@@ -586,6 +586,13 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
             out.modes |= bit;
         }
     }
+    if (const Json* st = m.get("starts")) {
+        if (st->kind != Json::STR || (st->str != "fixed" && st->str != "shuffled")) {
+            err = "manifest.json: \"starts\" must be \"fixed\" or \"shuffled\"";
+            return false;
+        }
+        out.fixed_starts = st->str == "fixed";
+    }
     if (const Json* mu = m.get("music")) {
         if (!whole_in(*mu, 0, 7)) {
             err = "manifest.json: \"music\" must be one of the game's tracks, 0 to 7";
