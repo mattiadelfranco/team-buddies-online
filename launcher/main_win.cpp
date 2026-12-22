@@ -186,10 +186,15 @@ static DWORD WINAPI wait_game(void* h) {
     post(MSG_GAME_EXITED, (int)code);
     return 0;
 }
-// the command line: the program and each argument in quotes (the launcher's arguments hold no quotes)
+// the command line: the program and each argument in quotes (the launcher's arguments hold no quotes); backslashes at
+// an argument's end (a folder) are doubled, or the last would make the closing quote part of the argument
 static std::wstring command_line(const std::wstring& exe, const std::vector<std::string>& args) {
     std::wstring cmd = L"\"" + exe + L"\"";
-    for (const std::string& a : args) cmd += L" \"" + from_utf8(a) + L"\"";
+    for (const std::string& a : args) {
+        const std::wstring w = from_utf8(a);
+        const size_t last = w.find_last_not_of(L'\\');
+        cmd += L" \"" + w + std::wstring(w.size() - (last == std::wstring::npos ? 0 : last + 1), L'\\') + L"\"";
+    }
     return cmd;
 }
 bool start_game(const std::wstring& exe, const std::wstring& dir, const std::vector<std::string>& args, std::wstring& err,
