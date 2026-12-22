@@ -149,7 +149,6 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_KEYDOWN:
         if (!(l & (1 << 30)) && w >= VK_F1 && w <= VK_F12) hotkey((int)(w - VK_F1) + 1, GetKeyState(VK_SHIFT) < 0);
         return 0;
-    case WM_CHAR: online_menu_char((u32)w, (l & (1 << 30)) != 0); return 0; // the host address (online_menu.cpp)
     case WM_MOUSEWHEEL: { // whole notches; a precise touchpad's small steps add up to them
         static int acc = 0;
         acc += GET_WHEEL_DELTA_WPARAM(w);
@@ -875,20 +874,6 @@ double platform_refresh_exact() {
     if (!s_hwnd || hidden_run()) return 0;
     platform_refresh_hz();
     return s_hz_exact;
-}
-
-// the clipboard's text, for pasting a room code or an address (online_menu.cpp, WM_CHAR 22); "" when there is none
-std::string platform_clipboard_text() {
-    std::string out;
-    if (!OpenClipboard(nullptr)) return out;
-    if (HANDLE h = GetClipboardData(CF_TEXT)) {
-        if (const char* p = (const char*)GlobalLock(h)) {
-            for (; *p && out.size() < 256; p++) out += *p;
-            GlobalUnlock(h);
-        }
-    }
-    CloseClipboard();
-    return out;
 }
 
 bool platform_pump_messages() {

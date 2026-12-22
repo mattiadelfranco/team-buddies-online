@@ -3,7 +3,10 @@
 ## Unreleased
 
 ### Changed
-- Launcher: Battle vs computer is a page of its own in the menu, right under Online, no longer part of Story Mode.
+- Launcher: Offline Battle, a page of its own right under Online, takes the place of Battle vs computer: 1 to 4 players on
+  one PC with the screen split, computer teams or both. Player 1 can use the keyboard, the others their controllers.
+- The game's main menu has no MULTI and no ONLINE any more: battles on one PC and online play start from the launcher.
+- Online: everyone needs this version, older ones cannot join it.
 
 ## 0.14.1 - 2026-12-22
 

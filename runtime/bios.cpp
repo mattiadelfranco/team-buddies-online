@@ -364,7 +364,7 @@ static void pad_update() {
     if (s_pad_started) {
         for (int port = 0; port < 2; port++) {
             if (!s_pad_buf[port]) continue;
-            const bool tap = port == 0 && g_settings.multitap && s_pad_len[port] >= 34;
+            const bool tap = port == 0 && pads_multitap() && s_pad_len[port] >= 34;
             const u32 len = tap ? 34 : 4;
             u8 d[34];
             ram_get(d, s_pad_buf[port], len);

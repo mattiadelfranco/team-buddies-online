@@ -64,7 +64,9 @@ void sio_reset() {
 
 static int port() { return (s_ctrl >> 13) & 1; }
 static bool selected() { return (s_ctrl & 2) != 0; }
-static bool tap() { return g_settings.multitap && (port() == 0 || g_six); }
+// the launcher's Offline Battle takes up to four players whatever the setting
+bool pads_multitap() { return g_settings.multitap || launcher_solo() || (g_quick.on && g_quick.players > 2); }
+static bool tap() { return pads_multitap() && (port() == 0 || g_six); }
 static int player() { return tap() ? port() * 4 + s_tap_slot : port(); }
 
 static void buttons(int pl, u8* out) {
@@ -204,7 +206,7 @@ static void transfer(u8 tx) {
         const bool addr = tx == 0x01 || (tap() && tx >= 0x02 && tx <= 0x04);
         s_tap_slot = tap() && addr ? tx - 1 : 0;
         // with the multitap, player 2's pad is in slot B, not in port 2 (which is empty, or the second multitap)
-        const bool present = (tap() || !g_settings.multitap) && g_pads[player()].connected;
+        const bool present = (tap() || !pads_multitap()) && g_pads[player()].connected;
         s_tap_access = tap() && addr && present;
         s_tap_all = s_tap_access && s_tap_req[port()];
         if (s_tap_access) s_tap_req[port()] = false; // until this access's third byte says otherwise

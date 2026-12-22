@@ -3,8 +3,10 @@
 #include <SDL3/SDL.h>
 #include "psx.h"
 #include "platform_common.h"
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 static bool s_ok = false;
 bool g_pad_fast;
@@ -145,6 +147,13 @@ int gamepad_poll(int first) {
     }
     g_pad_fast = fast;
     return used;
+}
+
+int gamepad_count() {
+    return (int)std::count_if(s_pads.begin(), s_pads.end(), [](const Pad& p) { return p.g != nullptr; });
+}
+void gamepad_close_ranks() {
+    s_pads.erase(std::remove_if(s_pads.begin(), s_pads.end(), [](const Pad& p) { return !p.g; }), s_pads.end());
 }
 
 // family of the first connected controller, -1 = none (initial button prompts)

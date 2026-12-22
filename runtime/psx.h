@@ -253,6 +253,7 @@ extern PadState g_pads[8];   // players 1-4: port 1 (a pad, or the multitap's sl
 // the sticks centred in place of g_pads; frames counts down once an online frame.
 struct PadOverride { int frames; u16 buttons[8]; };
 extern PadOverride g_pad_override;
+bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (sio.cpp)
 // more than four players (six.cpp): on in an online session of 5 or 6; port 2 then holds a second multitap
 extern bool g_six;
 void six_session(int players);   // at the machine reset that starts (its players) or ends (0) an online session
@@ -298,7 +299,9 @@ void platform_hide_window();          // and goes away again (between battles: t
 void launcher_link_start(int argc, char** argv);
 bool launcher_background();
 void launcher_link_tick();            // every frame, game thread
-bool launcher_solo_battle();          // the launcher's battle against the computer is on (--solo)
+bool launcher_solo_battle();          // the launcher's battle of one player against the computer is on (--solo)
+bool launcher_solo();                 // the game runs for the launcher's Offline Battle (--solo)
+void launcher_solo_pads();            // every frame, after the pads were read: only the battle's players have one
 void launcher_link_input();           // every frame, before netplay_sync: the host's next battle in its own input
 void launcher_link_bye(const char* why); // a session ended: why, for the launcher to say when it shows again
 void platform_reshow(bool shot);      // the last picture again with the chips as they are now (a wait: no frame, no
@@ -309,7 +312,7 @@ void platform_loading_reset();        // an online session begins: no load is un
 bool platform_loading_hold();         // fast loading: this frame is not shown (the loading screen is, 30 times a second)
 void platform_restart_hide();         // the soft reset that ends a session, and with skip_intro the start of the
                                       // program, run unseen, unpaced and silent...
-void platform_restart_shown();        // ...up to HOME or its ONLINE screen (online_menu.cpp), then the game shows again
+void platform_restart_shown();        // ...up to HOME (online_menu.cpp), then the game shows again
 bool platform_restart_hidden();       // this frame is on that way (gpu.cpp: the window keeps its last picture)
 u64 gpu_flips();                      // frames the game has shown so far (its display start moved)
 bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3D (shown at 4:3)
@@ -412,6 +415,8 @@ bool gamepad_init();
 void gamepad_shutdown();
 int gamepad_poll(int first_player); // returns the InputDevice family used this frame, or -1
 int gamepad_first_family();
+int gamepad_count();               // the controllers plugged in
+void gamepad_close_ranks();        // the players of the controllers from the first on, none left out for one unplugged
 const std::vector<u8>& card_image(int slot);
 void card_replace(int slot, const u8* data128k);
 bool card_borrowed(); // this run plays on the host's cards (an online client): what it saves is not kept
@@ -422,11 +427,14 @@ void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc); // what the
 // the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it
 // with START): BATTLE SELECT's rows as the game keeps them (online_menu.cpp BS_*); on = 0: picked in BATTLE SELECT
 struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = 0; };
-// --battle-now (online_menu.cpp): from the start straight into a battle against computer teams, as the launcher's
-// Quick battle asks: map = BATTLE SELECT's map, or map_id a custom level's id (cdrom.cpp); type 0-3 (Death Match,
-// Bomb Ball, Domination, Capture), -1 the first the map has; cpus 1-3, -1 as many as the map holds
-struct QuickBattle { bool on = false; int map = 0, type = -1, cpus = -1, limit = 1, toys = 0; std::string map_id; };
+// --battle-now (online_menu.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
+// asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id (cdrom.cpp); type 0-3 (Death Match,
+// Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-3 (0 only with
+// two players or more), -1 as many as the map holds
+struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = 0; std::string map_id; };
 extern QuickBattle g_quick;
+extern int g_pad_first;    // the player of the first controller: 0 (with the keyboard), 1 when the battle has one player
+                           // more than there are controllers, so the keyboard plays alone
 bool quick_battle_args(int argc, char** argv); // true when the command line asks for one (g_quick set)
 int cd_pack_file_by_id(const std::string& id);   // BATTLE SELECT's file of the custom level with this id, -1 none
 std::string cd_pack_id(u32 file);              // the custom level's id at a BATTLE SELECT file, "" none
@@ -549,25 +557,8 @@ enum OnlineMode { ONLINE_QUICK, ONLINE_HOST, ONLINE_JOIN, ONLINE_LISTED }; // LI
 const char* online_start(OnlineMode mode, const std::string& address);
 // the arguments for that session (as on the command line); false: why not
 bool online_args(OnlineMode mode, const std::string& address, std::vector<std::string>& args, std::string& why);
-// ONLINE > ROOM LIST: the matchmaking server's listed rooms this game could join, asked every 2 s while on
-enum RoomListState { ROOMS_ASKING, ROOMS_OK, ROOMS_NO_ANSWER, ROOMS_NO_SERVER };
-struct ListedRoomInfo {
-    std::string code;
-    int players = 0;
-};
-struct RoomListInfo {
-    RoomListState state = ROOMS_ASKING;
-    std::vector<ListedRoomInfo> rooms; // the fullest first
-    int total = 0;                     // listed rooms there are (more than rooms: not all fit)
-};
-void netplay_room_list(bool on); // starts or stops asking (cheap to call every frame)
-RoomListInfo netplay_rooms();    // the last answer, any time
-// the ONLINE box of the main menu and its screen (online_menu.cpp)
+// the waiting room over the main menu (online_menu.cpp)
 void online_menu_frame(CPU* c);             // rt_call: DrawOTag of the flip (ra 0x8001C204), the frame's list linked
-bool online_menu_typing();                  // the host address is being typed: the keyboard does not play the pad
-void online_menu_char(u32 ch, bool repeat); // a typed character (8 backspace, 13 enter, 27 escape, 22 paste)
-std::string platform_clipboard_text();      // the clipboard's text (pasted into the host address); "" if none
-void online_menu_test_input(int frame);     // TB_TEXT (test harness)
 // in a session: BATTLE SELECT (player 1 picks, NEXT), then TEAM SELECT as the waiting room (colours, ready, start)
 void online_flow_pre(CPU* c);               // rt_call: before the menus' frame (f_MNU_800C35B4)
 void online_flow_post(CPU* c);              // and after it
@@ -583,6 +574,6 @@ void online_series_menus();                 // online_view.cpp: the menus run in
 const int FLOW_PLAYERS = 6;                 // players of a session at most
 // the reason in the bye of every machine that leaves because player 1 disbanded the party
 inline constexpr const char* PARTY_CLOSED = "the host disbanded the party";
-void online_menu_reopen(const char* note);  // after the coming soft reset, HOME opens the ONLINE screen with this line
+void online_menu_reopen(const char* note);  // after the coming soft reset, HOME shows this line
                                             // (nullptr: there is no soft reset after all)
 bool online_menu_reopen_pending();          // it will

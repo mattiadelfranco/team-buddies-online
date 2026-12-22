@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
     netplay_start(argc, argv, exe); // --host / --join ...: the waiting room opens while the game boots
     discord_start();
 
-    // --battle-now: straight into a battle against the computer (online_menu.cpp), the intro unseen like skip_intro
+    // --battle-now: straight into a battle on this PC (online_menu.cpp), the intro unseen like skip_intro
     if (quick_battle_args(argc, argv) || g_settings.skip_intro) platform_restart_hide(); // logos and movies run unseen
     power_on(exe);
     { void platform_start_watchdog(); platform_start_watchdog(); }

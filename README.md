@@ -31,7 +31,7 @@ menu links to it too.
 
 <p align="center">
   <img src="docs/images/launcher-online.png" width="49%" alt="The launcher's waiting room: players, rules and chat">
-  <img src="docs/images/launcher-solo.png" width="49%" alt="A battle against the computer, set up in the launcher">
+  <img src="docs/images/launcher-solo.png" width="49%" alt="A battle for two players on one PC, set up in the launcher">
   <img src="docs/images/launcher-buttons.png" width="49%" alt="Keyboard and mouse buttons, with the Modern and Classic presets">
   <img src="docs/images/launcher-settings.png" width="49%" alt="Game settings, with the European disc's language">
 </p>
@@ -41,7 +41,7 @@ menu links to it too.
 | Feature | In this port (and on the PlayStation) |
 |:---:|---|
 | <img src="docs/images/tile-online.svg" width="36" alt=""><br>**Multiplayer** | [Online](#online-play) for 2–6 players with a whole screen each (experimental), or up to 4 on one PC<br><sub>PlayStation: up to 4 on one TV</sub> |
-| <img src="docs/images/tile-launcher.svg" width="36" alt=""><br>**Launcher** | Online rooms and chat, battles against the computer, custom levels, the level editor, settings and saves; it recognises your disc and starts the right game |
+| <img src="docs/images/tile-launcher.svg" width="36" alt=""><br>**Launcher** | Online rooms and chat, battles on one PC with friends and computer teams, custom levels, the level editor, settings and saves; it recognises your disc and starts the right game |
 | <img src="docs/images/tile-controllers.svg" width="36" alt=""><br>**Controls** | [WASD and mouse](#controls), or Xbox, DualSense, DualShock 4, Switch Pro and more, with rumble and analog movement; every key and button can be changed |
 | <img src="docs/images/tile-picture.svg" width="36" alt=""><br>**Picture** | 16:9 from the start, 1x–8x or your screen's resolution, FXAA, MSAA and SSAA, xBR and AI texture filters, HD text; optional modern HUD, HUD size and pixel font<br><sub>PlayStation: 320×240, 4:3</sub> |
 | <img src="docs/images/tile-framerate.svg" width="36" alt=""><br>**Frame&nbsp;rate** | 60 fps or more (up to 500, or your monitor's rate) at the game's own speed<br><sub>PlayStation: 30 fps in battle</sub> |
@@ -71,7 +71,7 @@ all. Online, players meet only others with the same disc.
 1. **Download** the file for your system from the [releases](https://github.com/mattiadelfranco/team-buddies-online/releases):
    `Team-Buddies-Online-Windows.exe`, `Team-Buddies-Online-Mac.zip` or `Team-Buddies-Online-Linux.AppImage`.
 2. **Open it.** On Linux allow it to run as a program first (its Properties, or `chmod +x`).
-3. **Choose the `.cue`** of your disc: the launcher makes the game from it, once. Then play **Online**, a **Battle vs computer** or in **Story Mode**.
+3. **Choose the `.cue`** of your disc: the launcher makes the game from it, once. Then play **Online**, an **Offline Battle** or in **Story Mode**.
 
 The programs are not signed with a Windows or Apple certificate, so the system may ask you to confirm the first time.
 
@@ -123,8 +123,7 @@ turn it off (*Server referee*) for players very far from the server.
 
 > [!NOTE]
 > Online play is still experimental: expect some connection problems or desyncs. Everyone needs the same disc and the same
-> version of the source, so this version does not play with the original project's releases. The main menu's own
-> **ONLINE** works too: see the [players' guide](docs/PLAYING.md#online-play-2-6-players).
+> version of the source, so this version does not play with the original project's releases. More in the [players' guide](docs/PLAYING.md#online-play-2-6-players).
 
 ## Controls
 

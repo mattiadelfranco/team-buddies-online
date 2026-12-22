@@ -53,10 +53,12 @@ static void sock_close(LinkSock s) { close(s); }
 #endif
 
 namespace {
-// --solo: the launcher's solo room, a battle against the computer (online_menu.cpp: g_quick). Its state line is a room
-// of one that can start; "cpus N" sets the computer teams, "start" the battle (the window shows once it has loaded);
-// when the battle is over the game ends, and the launcher's room starts another one.
+// --solo: the launcher's Offline Battle, a battle on this PC (online_menu.cpp: g_quick). Its state line is a room of one
+// that can start, with the controllers plugged in (pads=N); "humans N" sets its players (1-4, as many as the
+// keyboard and the controllers can seat), "cpus N" the computer teams (-1: as many as the map holds), "start" the
+// battle (the window shows once it has loaded); when the battle is over the game ends, and the launcher's room starts another one.
 bool s_solo = false;
+int s_solo_players = 1;
 int s_solo_cpus = -1;          // -1: as many as the map holds
 int s_solo_state = 0;          // 0 waiting, 1 asked to start, 2 the battle is on
 bool s_background = false;   // the window is not shown yet (or hidden again between battles)
@@ -170,8 +172,8 @@ std::string state_line() {
     if (s_solo) {
         char line[200];
         snprintf(line, sizeof line, "TBROOM 1 stage=%d host=1 quick=0 code=- count=1 me=0 slots=4 percent=0 start=%d playing=%d "
-                 "slot=3,0,0,0,0,0 ping=-1,-1,-1,-1,-1,-1 solo=1 error=", s_solo_state ? 5 : 4, s_solo_state ? 0 : 1,
-                 s_solo_state == 2 ? 1 : 0);
+                 "slot=3,0,0,0,0,0 ping=-1,-1,-1,-1,-1,-1 solo=1 pads=%d error=", s_solo_state ? 5 : 4, s_solo_state ? 0 : 1,
+                 s_solo_state == 2 ? 1 : 0, gamepad_count());
         return line;
     }
     const LobbyInfo L = netplay_lobby();
@@ -221,10 +223,12 @@ void command(const std::string& c) {
         g_quick.limit = b.on ? b.limit : 1;
         g_quick.toys = b.on ? b.toys : 0;
         g_quick.cpus = s_solo_cpus;
+        g_quick.players = s_solo_players;
         s_solo_state = 1;
-        plog("launcher: solo battle: map %d, type %d, limit %d, toys %d, computer teams %d\n", g_quick.map, g_quick.type,
-             g_quick.limit, g_quick.toys, g_quick.cpus);
-    } else if (c.compare(0, 5, "cpus ") == 0) s_solo_cpus = std::clamp(atoi(c.c_str() + 5), -1, 3);
+        plog("launcher: offline battle: %d players, map %d, type %d, limit %d, toys %d, computer teams %d\n", g_quick.players,
+             g_quick.map, g_quick.type, g_quick.limit, g_quick.toys, g_quick.cpus);
+    } else if (c.compare(0, 7, "humans ") == 0) s_solo_players = std::clamp(atoi(c.c_str() + 7), 1, 4);
+    else if (c.compare(0, 5, "cpus ") == 0) s_solo_cpus = std::clamp(atoi(c.c_str() + 5), -1, 3);
     else if (c == "leave" && s_solo) platform_request_quit();
     else if (c == "start") netplay_lobby_start();
     else if (c == "leave") {
@@ -296,8 +300,23 @@ void launcher_link_input() {
     plog("launcher: the next battle (type %d, map %d, limit %d, toys %d) goes out with this frame\n", b.type, b.map, b.limit, b.toys);
 }
 
+bool launcher_solo() { return s_solo; }
+// one player: the battle goes on under the menu, as online; more: the game waits for everyone (online_pause.cpp)
+bool launcher_solo_battle() { return s_solo && s_solo_state == 2 && g_quick.players == 1; }
+// Before the battle the game waits unseen on HOME: nobody moves its menus from there, whoever tries a controller
+// meanwhile. From "start" on only the battle's players have a pad.
+void launcher_solo_pads() {
+    if (!s_solo) return;
+    for (int p = 0; p < 8; p++) {
+        PadState& s = g_pads[p];
+        if (p >= (s_solo_state ? g_quick.players : 1)) s.connected = false;
+        else if (s_solo_state || rec_loaded_overlays().find("MNU") == std::string::npos) continue;
+        s.buttons = 0;
+        s.lx = s.ly = s.rx = s.ry = 0x80;
+    }
+}
+
 // every frame, on the game thread: the window once the match begins; the state out, the commands in
-bool launcher_solo_battle() { return s_solo && s_solo_state == 2; }
 
 void launcher_link_tick() {
     // the window: at the match's first frame, or with a battle from the launcher once the battle has loaded
