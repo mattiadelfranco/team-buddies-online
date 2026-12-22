@@ -20,6 +20,7 @@ bool plat_mouse(int& x, int& y, bool& left); // the pointer over the focused win
                                       // the primary button; false when it is elsewhere
 u16 bind_bit(int a);                  // the pad button of BindAction a (0 for fast-forward)
 bool bind_key_held(int a);            // one of BindAction a's keys is held
+bool bind_mouse_held(int a);          // the same, of its mouse buttons alone (not the wheel)
 extern bool g_pad_fast;               // a controller holds the fast-forward button (gamepad_poll)
 
 // ---------------------------------------------------------------- shared (platform_common.cpp)
@@ -78,10 +79,18 @@ bool battle_over();                                              // the battle h
 bool hud_mouse(int& x, int& y, bool& left);                      // plat_mouse, or the test harness's TB_MOUSE
 bool menu_button_under(int x, int y);                            // the MENU button is under window pixel x, y
 
+// --- battle_mouse.cpp: what the mouse does in a battle besides the pad buttons it is bound to ---
+void battle_mouse_input();                                       // every frame, before netplay_sync: the local pad
+void battle_mouse_apply();                                       // every frame, after netplay_sync: the players' aims
+bool platform_pad_used();                                        // a controller was used last, not the keyboard
+bool hud_window(int& w, int& h);                                 // the window's size at the last draw
+
 // --- build_hud.cpp: the build boxes at the top right of the battle's HUD (the L2 build instructions, by mouse) ---
 void build_hud_input();                                          // every frame, after online_pause_input: the local pad
 void build_hud_apply();                                          // every frame, after netplay_sync: the commands in it
 const FpsOverlay* build_hud_overlay(int window_w, int window_h); // nullptr: not shown
+u32 view_link_of_player(int p);                                  // its view's entry in the game's links (view, camera, player)
+u32 unit_of_player(int p);                                       // the unit player p steers (its address), 0 if none
 bool build_hud_under(int x, int y);                              // a build box (or the open row) is under x, y
 // what hud_modern_build_box draws: the item's row (-1 not known; 0 NONE, then the chain's items), free build on, the
 // row of pictures open, the part under the pointer (-1 none, 0 the item box, 1 the globe box, 2 + i the row's item i)

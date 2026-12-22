@@ -75,6 +75,9 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `discord_presence` | `true` / `false`: Discord shows that you're playing and where (menus, story map, battle, a movie); needs the Discord app running on the same PC |
 | `button_icons` | `auto` (prompts follow the device used last), `playstation`, `xbox`, `keyboard` |
 | `key_<button>`, `pad_<button>` | what presses each PlayStation button (`up`, `down`, `left`, `right`, `cross`, `circle`, `square`, `triangle`, `l1`, `r1`, `l2`, `r2`, `start`, `select`, `l3`, `r3`) and `fast_forward`: `key_` takes up to two keys, comma-separated (`Z`, `Space`, `Escape`, `Page Down`, `Num 5`, `Left Shift`, ...; the mouse: `Mouse Left`, `Mouse Right`, `Mouse Middle`, `Mouse 4`, `Mouse 5`, `Wheel`, `Wheel Up`, `Wheel Down`; `none` = no key), `pad_` one controller button (`south`, `east`, `west`, `north`, `back`, `start`, `left_shoulder`, `right_trigger`, `dpad_up`, ...; `none`). A value the game doesn't know keeps the default. The launcher's Buttons tab (Settings) sets all but `fast_forward` |
+| `mouse_aim` | `true` (default): in a battle your buddy looks where the mouse points, whatever way he walks; `false`: he looks where he walks |
+| `aim_assist` | `true` (default): he turns what he shoots to a target near where he looks, as the game does; `false`: he looks for none and fires straight ahead (the lock-on button still locks on) |
+| `move_to_aim` | `true`: with the mouse aiming, up walks to the pointer, down away from it, left and right are side steps; `false` (default): the directions are the screen's |
 | `online_address`, `online_port` | last host joined and UDP port (F9 dialog) |
 | `nickname` | the name the other online players see (up to 15 characters; empty = Player N) |
 | `online_radar` | a room you host: `bases` (default: the map, every team's base and your own buddies, not the other players'), `all` (everything the game draws on it) or `off` (no radar for anyone) |
@@ -90,16 +93,25 @@ Keyboard and mouse (player 1), by default (*Modern* keys):
 |---|---|---|---|
 | Move | D-pad | W A S D, arrows | |
 | Fire, pick up, drop or throw a crate | □ | F | left button |
-| Lock on a target (twice: centre a tank's turret) | R1 | Left Shift | right button |
+| Break a crate | ○ | Left Shift | double click of the right button, back side button |
+| Get in or out of a vehicle, taunt (multiplayer) | ○ | Left Shift | back side button |
+| Lock on a target, walk without turning (hold; twice: centre a tank's turret) | R1 | E | right button |
 | Jump | ✕ | Space | |
-| Switch buddy | △ | Q | wheel |
-| Action, taunt (multiplayer) | ○ | E | |
-| Give orders | L1 | R | middle button |
-| Build: tap = what to build, hold = the team builds by itself | L2 | B | back side button |
-| Binoculars | R2 | V | forward side button |
+| Switch buddy | △ | Q | wheel, turned or pressed |
+| Give orders | L1 | R | forward side button |
+| Build: tap = what to build, hold = the team builds by itself | L2 | B | the build boxes |
+| Binoculars | R2 | V | |
 | Rotate the view | Select | C | |
 | Pause | Start | Esc, Enter | |
 | Fast-forward (held, offline) | | Tab | |
+
+In a battle your buddy looks where the mouse points, whatever way he walks: the left button fires there, the right one
+locks on to the target in front of him, the wheel switches buddy. It starts when you move or click the mouse and stops
+when you use a controller. The battle's menu (Esc) and the launcher's Settings, Controls tab have three switches: *Mouse
+aim*, *Aim assist* (off: he looks for no target and fires straight where he looks) and *Move towards aim* (on: up walks to
+the pointer, down backs away, left and right are side steps; off, as they come: the directions are the screen's). In
+vehicles, at the guns of a map and with the binoculars the controls are the game's; in split screen the mouse is player
+1's. On the European disc the battle's menu is in the disc's language.
 
 In menus WASD or the arrows move, and the prompts show the key that chooses. The mouse buttons count only over the game's
 picture; each notch of the wheel is one press. *Classic* keys, the ones the game had first: arrows = D-pad, Z = ✕,
@@ -107,8 +119,13 @@ X = ○, A = □, S = △, Q/W = L1/R1, E/R = L2/R2, Enter = Start, Backspace or
 Settings, Buttons tab switches between the two and moves any PlayStation button, on the keyboard, the mouse and
 controllers (click a key slot, then press the new key or click the slot with the mouse button; Reset tab restores
 the defaults); so do `key_*` / `pad_*` in `teambuddies.ini`, fast-forward only there (`key_fast_forward`,
-`pad_fast_forward`). A `teambuddies.ini` from before keeps its keys until you pick *Modern*. Button prompts show
-the keys you chose. The launcher's Story Mode page lists them too.
+`pad_fast_forward`). A double click of the lock-on button breaks the crate in front of your buddy; away from crates,
+in a vehicle or with something in his hands it only locks on. A `teambuddies.ini` from before the *Modern* keys keeps
+its own until you pick them; one with the *Modern* keys of version 0.15.0 or older (break a crate on E, orders on the
+wheel's click) gets these once, unless you had changed one of the buttons that moved. *Wheel* is the wheel turned
+either way or pressed, unless you put something else on its press (*Mouse Middle*); the notches it turns by itself
+while you press it do not count. Button prompts show the keys you chose. The launcher's Story Mode page lists them
+too.
 Controllers (Xbox, DualShock 4, DualSense, Switch Pro and other SDL-supported pads,
 hot-pluggable) are players 1–4; the first shares player 1 with the keyboard. Button prompts in menus switch
 between PlayStation, Xbox and keyboard glyphs to match the device you last used.

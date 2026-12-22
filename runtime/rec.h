@@ -246,6 +246,14 @@ enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_IC
 REC_API void hud_src_enter(int src, u32 a0);
 REC_API void hud_src_leave(int src);
 REC_API void hud_src_text(u32 str);
+// battle_mouse.cpp: the mouse aims: a view's camera set; a unit with its pad read, before its pose and at the end of its
+// update; the target the game found for it; the way it walks from where it looks
+REC_API void mouse_aim_view(u32 player);
+REC_API void mouse_aim_unit(u32 u);
+REC_API u32 mouse_aim_pose(u32 u);
+REC_API void mouse_aim_unit_end(CPU* c);
+REC_API u32 mouse_aim_target(u32 u, u32 target);
+REC_API u32 mouse_aim_step(u32 u, u32 turn);
 REC_API bool six_match_step();
 REC_API u32 six_view();
 // online, every battle: the teams' bases in a drawn order (six.cpp); called from the recompiler's patches only while

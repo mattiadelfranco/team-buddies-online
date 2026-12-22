@@ -6,6 +6,7 @@
 // what the game computes. ENG 800AAA14 builds the view frustum's planes; the widescreen hack opens the side ones.
 static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
+    {"ENG", 0x80055600u, "mouse_aim_unit_end"},   // a unit's update (battle_mouse.cpp)
 };
 
 // More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -161,6 +162,8 @@ static Patch k_patches[] = {
     // online: the radar's mark functions (entry hooks below) before they return
     {"ENG", 0x8008B50Cu, nullptr, "online_radar_mark_end();"},
     {"ENG", 0x8008B7D4u, nullptr, "online_radar_mark_end();"},
+    // the mouse aims (battle_mouse.cpp): a buddy that walks almost straight ahead does not look as if he walked backwards
+    {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
     // hud_style = modern: the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
     {"ENG", 0x8007BF9Cu, nullptr, "hud_src_leave(HUD_SRC_ICON);"},
@@ -256,6 +259,12 @@ static Hook k_call_hooks[] = {
     {"ENG", 0x800A7F7Cu, "six_more_land(c);"},
     // the battle's toys are known, the vehicles' models not loaded yet: the placed tanks that follow the toys
     {"ENG", 0x800A4858u, "placed_tanks();"},
+    // the mouse aims (battle_mouse.cpp): a view's camera is set; a player's unit has read its pad; it has
+    // moved and its pose is next; the target found for it
+    {"ENG", 0x800A5A60u, "mouse_aim_view(c->r[19]);"},
+    {"ENG", 0x80055BD8u, "mouse_aim_unit(c->r[17]);"},
+    {"ENG", 0x80056558u, "c->r[19] &= mouse_aim_pose(c->r[17]);"},
+    {"ENG", 0x8005A45Cu, "c->r[2] = mouse_aim_target(c->r[16], c->r[2]);"},
 };
 // Tables with room for four, moved to free RAM (layout: runtime/six.cpp): in every function that holds one of `at`,
 // "register + imm" (the table's address, its upper half in the register) becomes the new address.
