@@ -15,6 +15,7 @@
 
 ### Fixed
 - Windows launcher: the maps' pictures show again (Maps page, map picker).
+- Level editor: its page no longer opens black on Windows (the launcher runs level editor v0.1.6 or newer).
 - Launcher: a new room says when the match server gave it no code, instead of waiting for players who can't come.
 - Launcher: map names and pings are no longer cut in the room; new maps get names of their own and show their battle type.
 
