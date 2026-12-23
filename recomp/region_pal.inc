@@ -189,6 +189,9 @@ static Patch k_patches[] = {
     {"ENG", 0x8008B7D4u, nullptr, "online_radar_mark_end();"},
     // the mouse aims (battle_mouse.cpp): a buddy that walks almost straight ahead does not look as if he walked backwards
     {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
+    // the HD look's menus (hd_front.cpp): their frame begins, and is built, before it is sent
+    {"MNU", 0x800C5C50u, nullptr, "hd_front_begin();"},
+    {"MNU", 0x800C5D54u, nullptr, "hd_front_end();"},
     // hud_style = modern: the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
     {"ENG", 0x8007BF9Cu, nullptr, "hud_src_leave(HUD_SRC_ICON);"},
@@ -331,8 +334,11 @@ static Hook k_entry_hooks[] = {
     // online TEAM SELECT: no strength stars (full strength for all); with 5 or 6 players the screen's panels and
     // arrows make way for the port's six (online_menu.cpp: flow_draw)
     {"MNU", 0x800CB008u, "if (online_no_stars()) return;"},
-    {"MNU", 0x800CD06Cu, "if (online_ts_hide(c->r[31])) return;"},
-    {"MNU", 0x800CD9ACu, "if (online_ts_hide(c->r[31])) return;"},
+    {"MNU", 0x800CD06Cu, "if (online_ts_hide(c->r[31])) return; hd_front_picture(c);"},
+    {"MNU", 0x800CD9ACu, "if (online_ts_hide(c->r[31])) return; hd_front_text(c);"},
+    // the HD look's menus (hd_front.cpp): what a frame of the front end draws (with the two above)
+    {"MNU", 0x800CD160u, "hd_front_wide(c);"},
+    {"MNU", 0x800C9938u, "hd_front_bar(c);"},
     // online: a mark on the radar (2 players, 3 or more); the other players' units are left out (online_view.cpp)
     {"ENG", 0x8008AFC8u, "online_radar_mark(c->r[31], c->r[7]); hud_src_radar_mark(c);"},
     {"ENG", 0x8008B518u, "online_radar_mark(c->r[31], c->r[5]); hud_src_map_mark(c);"},

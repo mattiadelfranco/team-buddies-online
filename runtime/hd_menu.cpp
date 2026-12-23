@@ -217,6 +217,11 @@ void type_icon(Sheet& s, int n, float x, float y, float size) {
 }
 
 void button(Sheet& s, const HdMenuPic& q, float x, float y) { // round (x, y)
+    if (q.key.empty() && q.px) {
+        const float w = q.n == 252 || q.n == 253 ? 96.f : 64.f;
+        vec_image(s.p, q.px, q.pw, q.ph, s.X(x - w / 2), (y - 32) * s.u, w * s.u, 64 * s.u);
+        return;
+    }
     if (!q.key.empty()) {
         const float w = std::max(52.f, vec_text_width(q.key, 28) + 30);
         vec_rect(s.p, s.X(x - w / 2 - 4), (y - 30) * s.u, (w + 8) * s.u, 60 * s.u, 13 * s.u, INK);
@@ -267,8 +272,8 @@ void ground(VecPic& p, int w, int h, const HdMenu& m, float u, float ox) {
 
 void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
     const float x = q.x * SX, y = q.y * SY, w = q.w * SX, h = q.h * SY, mx = x + w / 2, my = y + h / 2;
-    const char* t = word(q.n, m.lang);
-    const std::string key = std::to_string(q.n) + "/" + std::to_string(m.lang) + "/" + std::to_string((int)w) + "x" + std::to_string((int)h);
+    const char* t = q.name.empty() ? word(q.n, m.lang) : q.name.c_str();
+    const std::string key = q.name + std::to_string(q.n) + "/" + std::to_string(m.lang) + "/" + std::to_string((int)w) + "x" + std::to_string((int)h);
     if (q.n >= 0 && q.n < 10) {
         const bool dim = q.n >= 5;
         t = word(q.n % 5, m.lang);

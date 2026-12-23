@@ -68,7 +68,9 @@ struct HdMenuPic {
     int toy = -1;             // a toy's picture (57 to 237): its id, with the sprite's name and CRC (hd_item)
     const char* sprite = nullptr;
     u32 crc = 0;
-    std::string key;          // a button's (246 to 253): the key that stands for it; empty: the pad's button
+    std::string name;         // a map's name plate with a name of its own (the players' maps)
+    std::string key;          // a button's (246 to 253): the key that stands for it; empty: the pad's button,
+                              // drawn from px when that is set (another kind of pad)
     const u32* px = nullptr;  // the game's picture, for one the port has no drawing of
     int pw = 0, ph = 0;
 };

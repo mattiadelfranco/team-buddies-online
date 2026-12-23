@@ -33,6 +33,7 @@
 #include "rec.h"
 #include "hud_hd.h"
 #include "hud_views.h"
+#include "hd_front.h"
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -109,6 +110,7 @@ void hud_src_list_begin() {
 }
 
 int hud_src_packet(u32 addr) {
+    hd_front_packet(addr);
     int src = HUD_SRC_NONE;
     u32 best = ~0u;
     int view = -1;
@@ -133,6 +135,7 @@ int hud_src_packet(u32 addr) {
 
 void hud_src_list_end() {
     hud_view_list_end();
+    hd_front_list_end();
     if (s_pods_seen) hud_modern_pods(s_pods.data(), (int)s_pods.size());
     // spans of this list are done; those of the next one, built meanwhile in the other buffer, wait for it
     std::vector<Span> keep;
