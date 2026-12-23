@@ -74,7 +74,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -86,11 +86,12 @@ struct Fx {
     float high = 0;
     int seed = 0;            // smoke: its own shape, the same as long as it lives
     u32 lo = 0, hi = 0;
-    int obj = 0;             // dust: the crate's number (hd_source.cpp)
+    int obj = 0;             // drawn round that model: its number (hd_source.cpp)
     int age = 0;             // 100: in the list going out
     u32 last = 0;            // its last packet there
     std::vector<int> with;   // smoke: the puffs drawn with this one; the others have `led`
     bool led = false;
+    std::vector<int> inside;  // the units who stand in it, by their models' numbers: drawn after it
 };
 std::vector<Fx> s_built, s_sent; // noted; in the list going out
 bool s_view, s_open;
@@ -100,15 +101,18 @@ Fx s_now;
 void open(Kind k, V3 at) {
     s_now = Fx{};
     s_now.kind = k; s_now.view = view_now(); s_now.views = s_views; s_now.at = at; s_now.lo = prim_pos();
-    s_open = true;
+    s_open = g_pgxp_skip = true;
 }
 void close() {
     if (!s_open) return;
-    s_open = false;
+    s_open = g_pgxp_skip = false;
     s_now.hi = prim_pos();
     if (s_now.hi > s_now.lo && s_built.size() < 1024) s_built.push_back(s_now);
 }
 
+std::unordered_map<u32, int> s_drawn;    // the view's objects, their numbers
+enum State { BURNS = 1, STUNNED = 2, FROZEN = 4 };
+std::map<u32, int> s_states;             // units seen so, by the sprites the game gives them
 struct Landing { u32 crate; u64 since; };
 std::vector<Landing> s_landings;
 const int DUST_TIME = 34; // vblanks
@@ -261,6 +265,39 @@ void band(const View& v, V3 p, float r0, float r1, Rgb c) { // on the ground
     }
 }
 
+// round bodies about a line, straight or bent: flames, balls of fire, beams
+struct Tube { std::vector<V3> c; std::vector<float> r; V3 axis; };
+void tubes(const View& v, const std::vector<Tube>& all, int n, const Paint& colour, Rgb dark, Rgb light, float wd, float wl) {
+    struct Ring { V3 c; float r, lean; }; // lean: of the surface, along the line
+    std::vector<V3> p, q;
+    for (int pass = 0; pass < 3; pass++) for (const Tube& t : all) {
+        const V3 u = unit(cross(t.axis, std::fabs(t.axis.y) < .9f ? V3{0, 1, 0} : V3{1, 0, 0})), w = cross(t.axis, u);
+        const size_t m = t.c.size();
+        const float grow = pass == 2 ? 0 : v.line(t.c[m / 2], (pass ? wl : wd) * PX);
+        for (size_t i = 0; i < m; i++) {
+            const size_t a = i ? i - 1 : 0, b = std::min(m - 1, i + 1);
+            const float along = dot(t.c[b] - t.c[a], t.axis), out = t.r[b] - t.r[a], l = std::max(1e-6f, std::hypot(along, out));
+            q.clear();
+            for (int k = 0; k < n; k++) {
+                const float f = TAU * (float)k / (float)n;
+                const V3 side = u * std::cos(f) + w * std::sin(f), normal = side * (along / l) + t.axis * (-out / l);
+                q.push_back(t.c[i] + side * t.r[i] + normal * grow);
+                q.push_back(normal);
+            }
+            if (i) for (int k = 0; k < n; k++) {
+                const size_t j = (size_t)k * 2, o = (size_t)((k + 1) % n) * 2;
+                const V3 face = p[j + 1] + p[o + 1] + q[j + 1] + q[o + 1];
+                if ((dot(face, v.eye - q[j]) > 0) != (pass == 2)) continue; // of the outline the far side is enough
+                const Rgb e = pass ? light : dark;
+                auto c = [&](const std::vector<V3>& s, size_t at) { return pass == 2 ? colour(s[at], s[at + 1]) : e; };
+                tri(v, p[j], c(p, j), p[o], c(p, o), q[o], c(q, o));
+                tri(v, p[j], c(p, j), q[o], c(q, o), q[j], c(q, j));
+            }
+            p.swap(q);
+        }
+    }
+}
+
 // ---------------------------------------------------------------- the effects
 const float ITEM_K = 122; // the game's icon is 256 high
 float turning() { return (float)(g_dbg_frames % 400) * TAU / 400; }
@@ -333,6 +370,93 @@ void draw_dust(const Fx& f, bool front) { // the half behind the crate, or befor
     }
     part(0);
     balls(f.view, l, .85f, cloud(SAND, 0), hex(0x7a4e24), hex(0xfff0cc), 6.4f, 3.6f);
+}
+
+struct Tongue { float x, back, y, r, h, bend, phase; };
+void draw_flames(const Fx& f, bool front) { // tongues behind the unit, before it, and one on its head
+    static const Tongue BACK[4] = {{-.98f, .35f, 0, .62f, 2.7f, -.30f, 0}, {-.48f, .95f, 0, .72f, 4.0f, .34f, .35f}, {.40f, .95f, 0, .76f, 4.5f, -.36f, .7f}, {1.02f, .35f, 0, .62f, 3.1f, .32f, .15f}},
+                        FRONT[4] = {{-1.16f, -.95f, 0, .44f, 1.25f, -.22f, .5f}, {-.30f, -1.55f, 0, .40f, 1.10f, .20f, .05f}, {.42f, -1.52f, 0, .44f, 1.20f, -.20f, .6f}, {1.18f, -.95f, 0, .45f, 1.25f, .24f, .85f}},
+                        HEAD[1] = {{.04f, 0, 3.02f, .34f, 1.25f, .26f, .4f}};
+    const float k = f.size, t = (float)(g_dbg_frames % 100) / 50;
+    const V3 e = unit(f.view.eye - f.at), away = unit({-e.x, 0, -e.z}), side = unit(cross(e, {0, 1, 0})) * -1;
+    // the drawings look down by 39 degrees, the game's camera by more: they lean back by the rest and are seen as drawn
+    const float lean = std::clamp(std::asin(e.y) - .68f, 0.f, .7f);
+    const V3 up = V3{0, std::cos(lean), 0} + away * std::sin(lean);
+    auto set = [&](const Tongue* l, int n, float tall) { // tall: those behind have to show over the head
+        std::vector<Tube> outer, heart;
+        for (int i = 0; i < n; i++) {
+            const Tongue& q = l[i];
+            const float w = std::sin(TAU * (t * 2 + q.phase)), h = q.h * tall * (1 + .13f * w) * f.heat, r = q.r * std::sqrt(tall * f.heat), al = std::asin(std::min(.95f, r / std::max(r * 1.1f, h - r))), bend = q.bend + .10f * std::sin(TAU * (t * 2 + q.phase + .3f));
+            std::vector<P2> p;
+            for (int s = 0; s <= 6; s++) { const float a = lin(-PI / 2, al, (float)s / 6); p.push_back({r * std::cos(a), r + r * std::sin(a)}); }
+            for (int s = 1; s <= 5; s++) p.push_back({std::max(.012f, r * std::cos(al) * (1 - (float)s / 5)), lin(r + r * std::sin(al), h, (float)s / 5)});
+            const V3 foot = f.at + side * (q.x * std::sqrt(tall) * k) + away * (q.back * k) + V3{0, q.y * k, 0};
+            for (int in = 0; in < 2; in++) {
+                const float z = in ? .60f : 1;
+                const V3 c = in ? foot + e * (r * 1.05f * k) - up * (r * .10f * k) : foot;
+                Tube b;
+                b.axis = up;
+                for (const P2& s : p) {
+                    const float u = std::clamp((s[1] - r) / (h - r), 0.f, 1.f), d = bend * z * std::sin(u * PI * .9f) * u * 1.6f;
+                    b.c.push_back(c + side * (d * k) + up * (s[1] * z * k)); b.r.push_back(s[0] * z * k);
+                }
+                (in ? heart : outer).push_back(b);
+            }
+        }
+        tubes(f.view, outer, 14, [&](V3 p, V3) { return mix(mix(FIRE[1], FIRE[2], .25f), mix(FIRE[0], FIRE[1], .35f), smooth(0, .9f, dot(p - f.at, up) / (k * 4.4f))); }, hex(0x8a1c06), hex(0xffb23e), 7, 4);
+        tubes(f.view, heart, 12, [&](V3 p, V3) { return ramp(HOT, std::clamp(1 - dot(p - f.at, up) / (k * 3.2f), 0.f, 1.f)); }, hex(0xd2500c), hex(0xfff0a0), 5.4f, 3);
+    };
+    part(0);
+    if (!front) { set(BACK, 4, 1.4f); return; }
+    set(FRONT, 4, 1);
+    set(HEAD, 1, 1);
+}
+
+void draw_stars(const Fx& f, bool front) {
+    const float k = f.size, t = turning() * 4;
+    const V3 e = f.view.eye - f.at;
+    const float yaw = std::atan2(e.x, -e.z);
+    part(0);
+    for (int i = 0; i < 5; i++) {
+        const float a = (float)i * TAU / 5 + t, y = yaw + .35f * std::sin(a);
+        const V3 o = {std::cos(a) * 1.02f * k, 0, std::sin(a) * 1.02f * k};
+        if ((o.x * e.x + o.z * e.z >= 0) != front) continue;
+        solid(f.view, power_up(STAR), {f.at + o + V3{0, k * (3.65f + .10f * std::sin(a * 2)), 0}, k * f.heat, std::cos(y), std::sin(y)});
+    }
+}
+
+void draw_ice(const Fx& f) { // a clear block with flat sides
+    static const float R[4][2] = {{1.55f, -.02f}, {1.72f, .5f}, {1.5f, 2.5f}, {.95f, 3.75f}};
+    const float k = f.size;
+    auto at = [&](int r, int i) { const float a = -((float)(i & 7) + .5f) * PI / 4, q = R[r][0] * (i & 1 ? 1.06f : .96f) * k; return f.at + V3{q * std::cos(a), R[r][1] * k, q * std::sin(a)}; };
+    const V3 mid = f.at + V3{0, 1.9f * k, 0};
+    bool seen[4][8];
+    auto face = [&](std::initializer_list<V3> p) {
+        const V3* q = p.begin();
+        V3 n = unit(cross(q[1] - q[0], q[2] - q[0]));
+        if (dot(n, q[0] - mid) < 0) n = n * -1;
+        if (dot(n, f.view.eye - q[0]) <= 0) return false;
+        const float l = .5f + .5f * dot(n, LIGHT);
+        const Rgb c = mix({26, 117, 204}, mix({115, 209, 250}, {237, 252, 255}, smooth(.55f, 1, l)), smooth(.1f, .6f, l));
+        part(3, lin(.62f, .34f, smooth(.2f, .6f, l)) + .22f * smooth(.8f, 1, l));
+        for (size_t i = 2; i < p.size(); i++) tri(f.view, q[0], c, q[i - 1], c, q[i], c);
+        return true;
+    };
+    for (int r = 0; r < 3; r++) for (int i = 0; i < 8; i++) seen[r][i] = face({at(r, i), at(r, i + 1), at(r + 1, i + 1), at(r + 1, i)});
+    const bool top = face({at(3, 0), at(3, 1), at(3, 2), at(3, 3), at(3, 4), at(3, 5), at(3, 6), at(3, 7)});
+    part(0);
+    for (int pass = 0; pass < 2; pass++) {
+        auto edge = [&](V3 a, V3 b) {
+            const V3 s = unit(cross(b - a, f.view.eye - a)) * ((pass ? .034f : .058f) * k), d = unit(b - a) * ((pass ? .02f : .04f) * k);
+            const Rgb c = hex(pass ? 0xeafaff : 0x1a6cae);
+            tri(f.view, a + s - d, c, b + s + d, c, b - s + d, c);
+            tri(f.view, a + s - d, c, b - s + d, c, a - s - d, c);
+        };
+        for (int i = 0; i < 8; i++) {
+            for (int r = 0; r < 3; r++) if (seen[r][i] || seen[r][(i + 7) & 7]) edge(at(r, i), at(r + 1, i));
+            for (int r = 0; r < 4; r++) if ((r < 3 && seen[r][i]) || (r && seen[r - 1][i]) || (r == 3 && top)) edge(at(r, i), at(r, i + 1));
+        }
+    }
 }
 
 // a clear dome: paler and thicker towards its border. Triangles are cut where the border's bands begin; the rest is laid on
@@ -473,6 +597,37 @@ void draw_sight_pointer(const Fx& f) {
     bodies(f.view, {{&drop, [=, &f](V3 p) { return V3{f.at.x + (c * p.x - s * p.z) * k, y + p.y * k, f.at.z + (s * p.x + c * p.z) * k}; }}}, sight_colours(f.what), k);
 }
 
+// a wave: a ring that runs along the ground, a ball in its colours, bolts or splinters that run with it
+const Rgb WAVES[5][3] = {{hex(0x0a3f9c), hex(0x2f8df2), hex(0xa8e4ff)}, {hex(0x4a158a), hex(0xa24cf0), hex(0xeac4ff)}, {hex(0x1b6a12), hex(0x5fd02c), hex(0xd4ff9a)},
+                         {hex(0x1666a4), hex(0x6fd0f4), hex(0xeefcff)}, {hex(0x8a8478), hex(0xe8e2d2), hex(0xffffff)}};
+enum { ELECTRIC, TELEPORT, POISON, COLD, WHITE };
+float wave_ring(const Fx& f) { return f.high > 0 ? f.high : f.size * lin(.25f, 1.35f, ease(f.t)); }
+void draw_wave_ring(const Fx& f) {
+    const float r = wave_ring(f), w = f.size * (.42f * std::pow(1 - f.t, 1.2f) + .004f);
+    const Rgb (&c)[3] = WAVES[f.what];
+    part(0);
+    band(f.view, f.at, std::max(0.f, r - w), r + w * .22f, c[0]);
+    band(f.view, f.at, std::max(0.f, r - w * .80f), r, c[2]);
+    band(f.view, f.at, std::max(0.f, r - w * .58f), std::max(0.f, r - w * .18f), c[1]);
+}
+void draw_wave(const Fx& f) {
+    const Rgb (&c)[3] = WAVES[f.what];
+    const float k = f.size, u = (f.t - .4f) / .45f, q = k * f.heat * lin(.35f, .85f, ease(f.t * 2)) * (f.t < .4f ? 1 : std::clamp(1 - u * u, 0.f, 1.f)), r = wave_ring(f) * 1.02f, h = k * .62f * (1 - f.t * f.t);
+    const V3 e = f.view.eye - f.at;
+    const float yaw = std::atan2(e.x, -e.z);
+    const int n = f.what == ELECTRIC ? 6 : f.what == COLD ? 7 : 0;
+    part(0);
+    for (int front = 0; front < 2; front++) {
+        for (int i = 0; i < n && h > .03f * k; i++) {
+            const float a = (float)i * TAU / (float)n + .4f;
+            const V3 o = {std::cos(a) * r, h * .8f, std::sin(a) * r};
+            if ((o.x * e.x + o.z * e.z >= 0) == (front != 0)) solid(f.view, power_up(f.what == COLD ? SPIKE : BOLT), {f.at + o, h, std::cos(yaw), std::sin(yaw)});
+        }
+        if (!front && q > .03f * k)
+            balls(f.view, {{f.at + V3{0, q * .62f, 0}, q}}, .86f, [&](V3, V3 m) { const float l = .5f + .5f * dot(m, LIGHT); return mix(mix(c[0], c[1], smooth(0, .55f, l)), c[2], smooth(.6f, 1, l) * .8f); }, c[0], c[2], 8, 4.6f);
+    }
+}
+
 // what is drawn after a packet: the effect itself, or what of it lies on the ground
 enum { WHOLE = 0, BEHIND = 1 };
 struct Due { int fx, how; };
@@ -485,10 +640,11 @@ void lay(const Fx& f) { // the part of it on the ground
     case DOME: draw_dome_foot(f); break;
     case SIGHT: draw_sight_ring(f); break;
     case BLAST: if (f.at.y - ground(f.at.x, f.at.z) < f.size) draw_scorch(f); break; // in the air: no mark
+    case WAVE: if (f.at.y - ground(f.at.x, f.at.z) < f.size) draw_wave_ring(f); break;
     default: break;
     }
 }
-void cut_squares(int views, const std::function<u32(int, int)>& square) {
+void cut_squares(int views, bool under, const std::function<u32(int, int)>& square) {
     struct C { V3 p; Rgb c; };
     std::vector<C> p, q;
     for (const Flat& t : s_flat) {
@@ -496,7 +652,7 @@ void cut_squares(int views, const std::function<u32(int, int)>& square) {
         const int x0 = cell(t.p[0].x, t.p[1].x, t.p[2].x, false), x1 = cell(t.p[0].x, t.p[1].x, t.p[2].x, true), z0 = cell(t.p[0].z, t.p[1].z, t.p[2].z, false), z1 = cell(t.p[0].z, t.p[1].z, t.p[2].z, true);
         for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) {
             const u32 at = square(views, z * 64 + x);
-            if (!at) continue;
+            if (!at || (under && !hd_ground_has(z * 64 + x))) continue;
             p.clear();
             for (int k = 0; k < 3; k++) p.push_back({t.p[k], t.c[k]});
             for (int side = 0; side < 4 && p.size() > 2; side++) {
@@ -519,7 +675,39 @@ void cut_squares(int views, const std::function<u32(int, int)>& square) {
 } // namespace
 
 // ---------------------------------------------------------------- the game draws
-void hd_fx_view(bool on) { s_view = on && hd_on(); s_open = false; if (on) s_views++; }
+void hd_fx_view(bool on) {
+    if (s_view && !on)
+        for (Fx& f : s_built) {
+            if (f.views != s_views || (f.kind != BLAST && f.kind != WAVE && f.kind != SMOKE)) continue;
+            const float r = f.kind == SMOKE ? f.size : f.size * 1.3f * (f.kind == WAVE ? f.heat : 1);
+            for (const auto& o : s_drawn) {
+                const u32 kind = mem_read32(o.first + 120);
+                if (kind != 1 && !(kind == 3 && mem_read32(o.first + 184) == 100)) continue; // a buddy or a vehicle
+                const V3 d = at_pos(o.first + 8) - f.at;
+                if (std::hypot(d.x, d.z) < r && std::fabs(d.y) < r + 300) f.inside.push_back(o.second);
+            }
+        }
+    if (s_view && !on) { // its units are all drawn, and so are the sprites that tell how they are
+        for (const auto& u : s_states) {
+            const auto d = s_drawn.find(u.first);
+            if (d == s_drawn.end()) continue;
+            Fx f{};
+            f.view = view_now(); f.views = s_views; f.obj = d->second;
+            f.at = at_pos(u.first + 8);
+            const u32 box = u.first + 104;
+            f.size = 135 * (mem_read32(box + 16) == 1 ? 1.f : std::clamp((float)(s16)mem_read16(box + 52) / 170, 1.f, 4.f)); // a vehicle is larger
+            for (int k = 0; k < 3; k++) {
+                if (!(u.second & 1 << k)) continue;
+                f.kind = k == 0 ? FLAMES : k == 1 ? STARS : ICE;
+                f.heat = k == 0 ? lin(.55f, 1, std::clamp((float)((s32)mem_read32(u.first + 168) - 3200) / 1600, 0.f, 1.f)) : k == 1 ? std::clamp((float)mem_read16(u.first + 852) / 12, .1f, 1.f) : 1;
+                if (s_built.size() < 1024) s_built.push_back(f);
+            }
+        }
+    }
+    s_view = on && hd_on();
+    s_open = g_pgxp_skip = false;
+    if (on) { s_views++; s_drawn.clear(); s_states.clear(); }
+}
 
 void hd_fx_item(u32 object) { // a thing lying on the ground, with an icon (not a weapon)
     if (!s_view) return;
@@ -560,18 +748,34 @@ void hd_fx_sight_end(CPU*) {
     close();
 }
 
-void hd_fx_wave(CPU* c) { // a wave of pressure: kinds 0 and 4 are explosions
+void hd_fx_wave(CPU* c) { // a wave of pressure: kinds 0 and 4 are explosions, the others see WAVES
+    static const s8 WHICH[8] = {-1, ELECTRIC, TELEPORT, WHITE, -1, WHITE, POISON, COLD}, LIFE[8] = {25, 14, 25, 13, 25, 33, 16, 25};
     const u32 r = c->r[4], kind = mem_read16(r + 14);
-    if (!s_view || s_open || (kind != 0 && kind != 4)) return;
-    open(BLAST, at_pos(r));
-    s_now.t = std::min(1.f, (float)(mem_read16(r + 12) + 1) / 26);
-    s_now.size = (float)mem_read16(r + 16) * 0.5f;
+    if (!s_view || s_open || kind > 7) return;
+    open(WHICH[kind] < 0 ? BLAST : WAVE, at_pos(r));
+    // how wide the game draws each, and how much of it is the ball in the middle; a kick's ring (3) runs at one speed
+    static const float WIDE[8] = {.5f, .5f, 1.25f, 0, .5f, 1, .5f, .65f}, BALL[8] = {1, 1, .4f, 0, 1, .6f, 1, 1};
+    const int frame = mem_read16(r + 12);
+    s_now.t = std::min(1.f, (float)((kind == 7 ? std::max(0, LIFE[7] - frame) : frame) + 1) / (float)(LIFE[kind] + 1)); // the ice's frame runs down
+    s_now.size = kind == 3 ? 770 : (float)mem_read16(r + 16) * WIDE[kind];
+    s_now.heat = BALL[kind];
+    if (kind == 3) s_now.high = (float)(frame + 1) * 192 + 200;
+    s_now.what = WHICH[kind];
 }
-void hd_fx_wave_end(CPU*) { if (s_open && s_now.kind == BLAST) close(); }
+void hd_fx_wave_end(CPU*) { if (s_open && (s_now.kind == BLAST || s_now.kind == WAVE)) close(); }
 
 void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictures of smoke
     const u32 r = c->r[4];
-    if (!s_view || s_open || mem_read8(r + 26) > 1) return;
+    if (!s_view || s_open) return;
+    // the flames, stars and sparks a unit has while it burns, is stunned or frozen are told by their class
+    const u32 kind = mem_read32(r + 28), pic = mem_read8(r + 26);
+    const int state = kind == ra(0x80053D64u) && pic >= 33 && pic <= 40 ? BURNS : kind == ra(0x80053CC4u) ? STUNNED : kind == ra(0x80053CECu) ? FROZEN : 0;
+    if (const u32 unit_ = state ? mem_read32(r + (state == BURNS ? 32 : 40)) : 0) {
+        s_states[unit_] |= state;
+        open(LEFT_OUT, {0, 0, 0});
+        return;
+    }
+    if (pic > 1) return;
     open(SMOKE, at_pos(r));
     const u32 col = mem_read32(r + 12);
     s_now.size = (float)(s16)mem_read16(r + 8) * 0.36f;
@@ -580,7 +784,7 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
     s_now.t = 1 - std::min(1.f, (float)std::max({col & 255, col >> 8 & 255, col >> 16 & 255}) / (s_now.what ? 80 : 128));
     s_now.heat = !s_now.what && (col & 255) > 2 * (col >> 16 & 255) ? 1.f : 0.f;
 }
-void hd_fx_puff_end(CPU*) { if (s_open && s_now.kind == SMOKE) close(); }
+void hd_fx_puff_end(CPU*) { if (s_open && (s_now.kind == SMOKE || s_now.kind == LEFT_OUT)) close(); }
 
 void hd_fx_landed(u32 crate) { // a crate comes to rest on the ground
     if (!hd_on()) return;
@@ -589,6 +793,8 @@ void hd_fx_landed(u32 crate) { // a crate comes to rest on the ground
 }
 void hd_fx_object(u32 object, int number) { // that crate drawn, as model `number`
     if (!s_view) return;
+    s_drawn[object] = number;
+    if (mem_read32(object + 120) == 1 && (mem_read32(object + 80) & 0x400) && (s32)mem_read32(object + 168) < 0) s_states[object] |= FROZEN; // before its first spark
     for (const Landing& l : s_landings) {
         if (l.crate != object || g_dbg_frames - l.since >= DUST_TIME) continue;
         Fx f{};
@@ -607,6 +813,9 @@ void hd_fx_list() {
     s_sent.swap(s_built);
     std::sort(s_sent.begin(), s_sent.end(), [](const Fx& a, const Fx& b) { return a.lo < b.lo; });
 }
+void hd_fx_inside(const std::function<void(u32, int)>& wait) { // a unit in an effect waits until that has its place
+    for (const Fx& f : s_sent) if (f.age == 100) for (int o : f.inside) wait(f.last, o);
+}
 bool hd_fx_packet(u32 addr) { // one of an effect's: the port draws it
     auto f = std::upper_bound(s_sent.begin(), s_sent.end(), addr, [](u32 a, const Fx& b) { return a < b.lo; });
     if (f == s_sent.begin() || addr >= (--f)->hi) return false;
@@ -616,17 +825,26 @@ bool hd_fx_packet(u32 addr) { // one of an effect's: the port draws it
 }
 // all packets are known: `first_last` gives those of a model; `square` that of a square of the ground in a view; `after` the
 // packet to draw an effect after that covers a box and has its last packet there: a model behind it may have to wait
-void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after) {
+void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after, const std::function<u32(const std::vector<int>&)>& first_of) {
+    auto due = [&](int i) { // before the first of those who stand in it, or in its place
+        const Fx& f = s_sent[(size_t)i];
+        std::vector<int> in = f.inside;
+        for (int k : f.with) in.insert(in.end(), s_sent[(size_t)k].inside.begin(), s_sent[(size_t)k].inside.end());
+        const u32 at = in.empty() ? 0 : first_of(in);
+        if (at) s_before[at].push_back({i, WHOLE});
+        else s_after[f.last].push_back({i, WHOLE});
+    };
     std::vector<int> smoke;
     for (int i = 0; i < (int)s_sent.size(); i++) {
         Fx& f = s_sent[(size_t)i];
-        if (f.kind == DUST) {
+        if (f.kind == LEFT_OUT) continue;
+        if (f.kind == DUST || f.kind == FLAMES || f.kind == STARS || f.kind == ICE) {
             const auto p = first_last(f.obj);
             if (p.first) { f.age = 100; s_before[p.first].push_back({i, BEHIND}); s_after[p.second].push_back({i, WHOLE}); }
             continue;
         }
         if (f.age != 100) continue;
-        const float r = f.kind == ITEM ? 150 : f.kind == BLAST ? f.size * 1.4f : f.size * 1.1f;
+        const float r = f.kind == ITEM ? 150 : f.kind == WAVE ? f.size * f.heat : f.kind == BLAST ? f.size * 1.4f : f.size * 1.1f;
         const V3 mid = f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
         HdVertex o;
         if (f.view.place(mid, o)) {
@@ -634,12 +852,12 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             f.last = after(f.last, {(int)(o.x - w * f.view.wide), (int)(o.y - w), (int)(o.x + w * f.view.wide), (int)(o.y + w)});
         }
         if (f.kind == SMOKE) { smoke.push_back(i); continue; }
-        if (f.kind != SIGHT || (f.what & 1)) s_after[f.last].push_back({i, WHOLE});
+        if (f.kind != SIGHT || (f.what & 1)) due(i);
         s_flat.clear();
         s_lay = true;
         lay(f);
         s_lay = false;
-        cut_squares(f.views, square);
+        cut_squares(f.views, f.kind == BLAST, square); // a blast's mark is on the ground, a pad lies over it
     }
     // puffs that touch are one cloud
     std::vector<int> lead(s_sent.size(), -1);
@@ -652,7 +870,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
     std::map<int, std::pair<float, int>> nearest;
     for (int i : smoke) { const Fx& p = s_sent[(size_t)i]; const float d = len(p.at - p.view.eye); auto r = nearest.insert({top(i), {d, i}}); if (!r.second && d < r.first->second.first) r.first->second = {d, i}; }
     for (int i : smoke) s_sent[(size_t)nearest[top(i)].second].with.push_back(i);
-    for (const auto& n : nearest) s_after[s_sent[(size_t)n.second.second].last].push_back({n.second.second, WHOLE});
+    for (const auto& n : nearest) due(n.second.second);
     for (Fx& f : s_sent) if (f.age != 100 && ++f.age <= 2) s_built.push_back(f); // of the next list, built meanwhile, or never sent
 }
 
@@ -679,6 +897,11 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case BLAST: draw_blast(f); break;
             case SMOKE: draw_smoke(f); break;
             case DUST: draw_dust(f, k.how != BEHIND); break;
+            case FLAMES: draw_flames(f, k.how != BEHIND); break;
+            case STARS: draw_stars(f, k.how != BEHIND); break;
+            case ICE: if (k.how != BEHIND) draw_ice(f); break;
+            case WAVE: draw_wave(f); break;
+            case LEFT_OUT: break;
             }
         }
     part(0);

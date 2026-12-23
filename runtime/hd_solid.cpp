@@ -332,6 +332,21 @@ Solid make(int which) {
         add(s, lathe(p, 12), O, .5f, {0, .86f, 0}, {PI / 2, 0, 0});
         break;
     }
+    case STAR: add(s, star(5, .42f, .19f, .15f), 0xffcc1c, .5f); break;
+    case SPIKE: add(s, star(2, 1, .34f, .26f), 0xeefcff, .62f); break;
+    case BOLT: add(s, slab_mesh(times({{.12f, .5f}, {-.24f, -.02f}, {-.03f, -.02f}, {-.12f, -.5f}, {.24f, .06f}, {.03f, .06f}}, 1.6f), .22f, .05f), 0xa8e4ff, .62f); break;
+    case ROCKET: // its nose up
+        add(s, lathe({{0, -.6f}, {.32f, -.6f}, {.32f, .3f}, {0, .3f}}, 14), RD, .45f);
+        add(s, lathe({{0, .3f}, {.32f, .3f}, {.24f, .62f}, {0, .92f}}, 14), WH, .55f);
+        add(s, lathe({{0, -.12f}, {.345f, -.12f}, {.345f, .04f}, {0, .04f}}, 14), WH, .55f);
+        for (int i = 0; i < 4; i++) add(s, slab_mesh({{.26f, -.2f}, {.66f, -.62f}, {.66f, -.86f}, {.26f, -.66f}}, .12f, .03f), Y, .5f, {0, 0, 0}, {0, (float)i * PI / 2, 0});
+        break;
+    case GRENADE:
+        add(s, lathe({{0, -.72f}, {.42f, -.72f}, {.74f, -.02f}, {0, -.02f}}, 8), GR, .45f);
+        add(s, lathe({{0, -.02f}, {.74f, -.02f}, {.36f, .6f}, {0, .6f}}, 8), O, .45f);
+        add(s, lathe({{0, .6f}, {.2f, .6f}, {.2f, .86f}, {0, .86f}}, 8), ST, .5f);
+        break;
+    case BULLET: add(s, lathe({{0, -.6f}, {.24f, -.6f}, {.24f, .1f}, {.16f, .42f}, {0, .6f}}, 10), Y, .5f); break;
     default: break;
     }
     std::vector<int> all;
