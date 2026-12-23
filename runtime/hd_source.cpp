@@ -87,6 +87,8 @@ void grow(Box& b, u32 addr) { // by the polygons of a packet
     }
 }
 
+struct Hold { size_t first, until; u32 last; Box box; }; // a model that waits: from and to where, its last packet
+std::vector<Hold> s_holds;
 struct Entry { u32 addr; int obj; }; // the list's ground (obj 0) and models, in order
 void hold_models(const std::vector<Entry>& order) {
     std::unordered_map<int, std::pair<size_t, size_t>> range; // a model's first and last packet
@@ -105,8 +107,10 @@ void hold_models(const std::vector<Entry>& order) {
             if (g.x0 <= b.x1 + 2 && g.x1 >= b.x0 - 2 && g.y0 <= b.y1 + 2 && g.y1 >= b.y0 - 2) last = i;
         }
         if (!last) continue;
+        u32 end = 0;
         for (size_t i = m.second.first; i < last; i++)
-            if (order[i].obj == m.first) { s_held.insert(order[i].addr); s_after[order[last].addr].push_back(order[i].addr); }
+            if (order[i].obj == m.first) { s_held.insert(order[i].addr); s_after[order[last].addr].push_back(order[i].addr); end = order[i].addr; }
+        s_holds.push_back({m.second.first, last, end, b});
     }
 }
 
@@ -211,11 +215,12 @@ float hd_ink() {
 
 void hd_src_view() {
     s_view = hd_on();
+    hd_fx_view(true);
     s_views++;
     s_obj = s_depth = 0;
 }
 
-void hd_src_view_end(CPU*) { s_view = false; }
+void hd_src_view_end(CPU*) { s_view = false; hd_fx_view(false); }
 
 void hd_src_square(u32 entry, u32 packet) {
     if (!s_view) return;
@@ -254,6 +259,7 @@ void hd_src_object(u32 object) {
     if (!s_view) return;
     s_depth = 0;
     s_obj = object ? s_next_obj = s_next_obj % 0x7FFF + 1 : 0;
+    if (object) hd_fx_object(object, s_obj);
     // an object of the scenery has its own address at +116; its kind is at +184: 0 a tree, 1 a tower, 16 a flag's pole
     s_ink = s_obj;
     s_vehicle = s_obj && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 100;
@@ -340,12 +346,16 @@ void hd_src_list(u32 addr) {
     s_after.clear();
     s_backs.clear();
     s_hidden.clear();
+    s_holds.clear();
+    hd_fx_list();
     if (s_built.empty() && s_spans.empty()) return;
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
     hd_model_list();
     std::unordered_map<int, u32> lasts; // a model's last packet
     std::vector<Entry> order;
+    std::unordered_map<int, u32> tiles; // the packet of a square, by view
+    std::unordered_map<u32, size_t> effects; // where in `order` an effect's packets lie
     std::map<int, std::vector<u32>> seen; // the ground's packets by view
     std::sort(s_far.begin(), s_far.end(), [](const Far& a, const Far& b) { return a.lo < b.lo; });
     std::unordered_set<int> begun; // views whose backdrop has its place
@@ -360,8 +370,13 @@ void hd_src_list(u32 addr) {
             if (g != s_built.end()) {
                 begins(g->second.view, addr);
                 if (ground) { HdPacket& h = s_list[addr]; h = {g->second.tile, g->second.order, 0}; h.pad = !hd_ground_has(g->second.tile); seen[g->second.view].push_back(addr); }
+                tiles[g->second.view * 4096 + g->second.tile] = addr;
                 s_built.erase(g);
                 order.push_back({addr, 0});
+            } else if (hd_fx_packet(addr)) {
+                s_list[addr].tile = -1;
+                s_list[addr].fx = true;
+                effects[addr] = order.size();
             } else {
                 auto s = std::upper_bound(s_spans.begin(), s_spans.end(), addr, [](u32 a, const Span& b) { return a < b.lo; });
                 if (s != s_spans.begin() && addr < (--s)->hi) {
@@ -409,6 +424,19 @@ void hd_src_list(u32 addr) {
         backs[at] = b.second;
     }
     s_backs.swap(backs);
+    auto of_model = [&](int obj) { auto m = s_models.find(obj); return m == s_models.end() || m->second.empty() ? std::pair<u32, u32>{0, 0} : std::pair<u32, u32>{m->second.front(), m->second.back()}; };
+    hd_fx_sent(of_model, [&](int view, int tile) { auto q = tiles.find(view * 4096 + tile); return q == tiles.end() ? 0u : q->second; },
+        [&](u32 at, const int (&b)[4]) { // a model held for later than that, and in the way
+            const size_t i = effects[at];
+            size_t until = 0;
+            u32 last = at;
+            for (const Hold& h : s_holds)
+                if (h.first < i && h.until > i && h.until >= until && h.box.x0 <= b[2] && h.box.x1 >= b[0] && h.box.y0 <= b[3] && h.box.y1 >= b[1]) {
+                    last = h.last; // of two that wait for the same packet the later one is drawn last
+                    until = h.until;
+                }
+            return last;
+        });
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     for (auto g = s_built.begin(); g != s_built.end();) g = ++g->second.age > 2 ? s_built.erase(g) : std::next(g);
     s_spans.erase(std::remove_if(s_spans.begin(), s_spans.end(), [](Span& s) { return ++s.age > 2; }), s_spans.end());

@@ -342,7 +342,9 @@ static void dma_run(int n) {
             g_hud_src = cnt ? hud_src_packet(at) : HUD_SRC_NONE;
             if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
             g_gpu_packet = at; // frame interpolation matches primitives by the order the game built them
+            if (hd_fx_due(at, true)) gpu_hd_fx(at, true);    // the HD trial's effects (hd_effect.cpp)
             if (cnt) gpu_dma_write(buf.data(), (int)cnt);
+            if (hd_fx_due(at, false)) gpu_hd_fx(at, false);
             g_gpu_packet = 0;
         };
         while (guard++ < 0x100000) {

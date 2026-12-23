@@ -1,0 +1,688 @@
+// hd_effect.cpp - trial of the HD look (TB_HD): power-ups, shield, sight, explosions, smoke and dust drawn as shapes of the
+// port's own, in the place, size and time the game gives them.
+//
+// As hd_source.cpp does for the models: the game's routines that draw them are hooked (recomp/region_pal.inc), what they
+// draw and where they write it is noted, nothing is written into the game's memory. When the list goes out the game's
+// packets are left out and the port's shapes are drawn at the last of them. What lies on the ground (shadows, the marks of
+// explosions, the sight's ring) is cut into the ground's squares, each piece drawn right after its square, so that hills and models cover it as they do the
+// ground.
+// European build: where things are in memory is in NOTE-EFFETTI.md.
+#include "hd_solid.h"
+#include "hd_world.h"
+#include "region.h"
+#include <algorithm>
+#include <cstdlib>
+#include <functional>
+#include <map>
+#include <unordered_map>
+
+extern u64 g_dbg_frames; // sched.cpp: vblanks
+
+using namespace hd;
+
+namespace {
+
+const float PI = 3.14159265f, TAU = 2 * PI;
+const V3 LIGHT = unit({-0.683f, 0.75f, -0.347f}); // the mock-up's, fixed in the world (hd_model.cpp)
+const float PX = 0.8f / 4.4f;                     // lines of a 240 line picture for a pixel of the drawings, whose ink was 4.4 wide
+
+const u32 DRAW_BUF = ra(0x80042F50u), VERTICES = ra(0x800BB3E4u);
+u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
+
+// the camera as the game's own matrix has it. The world's height runs down: here it is turned over, up is +y
+struct View {
+    double m[3][3], t[3];
+    float ox, oy, h, wide;
+    V3 eye;
+    bool place(V3 p, HdVertex& o) const {
+        double c[3];
+        for (int r = 0; r < 3; r++) c[r] = m[r][0] * p.x - m[r][1] * p.y + m[r][2] * p.z + t[r];
+        if (c[2] < 16) return false;
+        o.x = (float)(ox + c[0] * h / c[2] * wide); o.y = (float)(oy + c[1] * h / c[2]); o.w = (float)(c[2] / 4096);
+        return true;
+    }
+    float line(V3 p, float lines) const { // that many lines (of 240) at p, in the world's units
+        const double z = m[2][0] * p.x - m[2][1] * p.y + m[2][2] * p.z + t[2], up = std::sqrt(m[1][0] * m[1][0] + m[1][1] * m[1][1] + m[1][2] * m[1][2]);
+        return (float)(lines * gpu_display().h / 240.0 * std::max(16.0, z) / (h * up));
+    }
+};
+View view_now() {
+    View v;
+    auto half = [](int k) { return (double)(s16)mem_read16(0x1F800384u + (u32)k * 2) / 4096; };
+    for (int k = 0; k < 9; k++) v.m[k / 3][k % 3] = half(k);
+    for (int k = 0; k < 3; k++) v.t[k] = (s32)mem_read32(0x1F800398u + (u32)k * 4);
+    v.ox = (float)((s32)gte_read_ctrl(24) / 65536.0); v.oy = (float)((s32)gte_read_ctrl(25) / 65536.0);
+    v.h = (float)(gte_read_ctrl(26) & 0xFFFF);
+    v.wide = g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.f : 1.f;
+    const double (&m)[3][3] = v.m;
+    const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    double e[3] = {};
+    if (std::fabs(det) > 1e-9)
+        for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) {
+            const int a = (c + 1) % 3, b = (c + 2) % 3, d = (r + 1) % 3, f = (r + 2) % 3;
+            e[r] -= (m[a][d] * m[b][f] - m[a][f] * m[b][d]) / det * v.t[c];
+        }
+    v.eye = {(float)e[0], (float)-e[1], (float)e[2]};
+    return v;
+}
+V3 at_pos(u32 a) { return {(float)(s16)mem_read16(a), (float)-(s16)mem_read16(a + 2), (float)(s16)mem_read16(a + 4)}; }
+float ground(float x, float z) { // its height there
+    const float u = std::clamp(32 + x / 512, 0.f, 63.99f), w = std::clamp(32 + z / 512, 0.f, 63.99f);
+    const int i = (int)u, j = (int)w;
+    auto y = [](int a, int b) { return (float)-(s16)mem_read16(mem_read32(VERTICES) + (u32)(b * 65 + a) * 8); };
+    const float f = u - (float)i, g = w - (float)j;
+    return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
+}
+
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST };
+struct Fx {
+    Kind kind;
+    View view;
+    int views;               // the view's number
+    V3 at;
+    float size = 0, t = 0;
+    int what = 0;            // which power-up; sight: 1 locked, 2 one's own; smoke: 1 dark
+    float heat = 0;
+    float high = 0;
+    int seed = 0;            // smoke: its own shape, the same as long as it lives
+    u32 lo = 0, hi = 0;
+    int obj = 0;             // dust: the crate's number (hd_source.cpp)
+    int age = 0;             // 100: in the list going out
+    u32 last = 0;            // its last packet there
+    std::vector<int> with;   // smoke: the puffs drawn with this one; the others have `led`
+    bool led = false;
+};
+std::vector<Fx> s_built, s_sent; // noted; in the list going out
+bool s_view, s_open;
+int s_views;
+Fx s_now;
+
+void open(Kind k, V3 at) {
+    s_now = Fx{};
+    s_now.kind = k; s_now.view = view_now(); s_now.views = s_views; s_now.at = at; s_now.lo = prim_pos();
+    s_open = true;
+}
+void close() {
+    if (!s_open) return;
+    s_open = false;
+    s_now.hi = prim_pos();
+    if (s_now.hi > s_now.lo && s_built.size() < 1024) s_built.push_back(s_now);
+}
+
+struct Landing { u32 crate; u64 since; };
+std::vector<Landing> s_landings;
+const int DUST_TIME = 34; // vblanks
+
+// ---------------------------------------------------------------- drawing
+std::vector<HdVertex> s_out;
+std::vector<HdEffectPart> s_parts;
+struct Flat { V3 p[3]; Rgb c[3]; int how; float a; const View* v; }; // on the ground, before it is cut into squares
+std::vector<Flat> s_flat;
+bool s_lay;             // what is drawn goes there
+int s_how; float s_cover;
+void part(int how, float a = 1) { // from here on: 0 plain, 1 added, 2 taken away, 3 see-through (a = how much of it covers)
+    s_how = how; s_cover = a;
+    if (s_lay) return;
+    const int n = (int)s_out.size();
+    if (!s_parts.empty()) { s_parts.back().n = n - s_parts.back().from; if (!s_parts.back().n) s_parts.pop_back(); }
+    s_parts.push_back({n, 0, how, a});
+}
+void paint(HdVertex& o, Rgb c) { auto u = [](float v) { return (u8)std::clamp(v + 0.5f, 0.f, 255.f); }; o.r = u(c.r); o.g = u(c.g); o.b = u(c.b); }
+bool put(const View& v, V3 p, Rgb c) { HdVertex o{}; if (!v.place(p, o)) return false; paint(o, c); s_out.push_back(o); return true; }
+void tri(const View& v, V3 a, Rgb ca, V3 b, Rgb cb, V3 c, Rgb cc) {
+    if (s_lay) { s_flat.push_back({{a, b, c}, {ca, cb, cc}, s_how, s_cover, &v}); return; }
+    const size_t n = s_out.size(); if (!put(v, a, ca) || !put(v, b, cb) || !put(v, c, cc)) s_out.resize(n); }
+float smooth(float a, float b, float x) { const float t = std::clamp((x - a) / (b - a), 0.f, 1.f); return t * t * (3 - 2 * t); }
+float lin(float a, float b, float t) { return a + (b - a) * t; }
+float ease(float t) { const float k = 1 - std::clamp(t, 0.f, 1.f); return 1 - k * k * k; }
+Rgb bright(Rgb c, float k) { return {std::min(255.f, c.r * k), std::min(255.f, c.g * k), std::min(255.f, c.b * k)}; }
+Rgb ramp(const Rgb (&c)[4], float t) { return t < .33f ? mix(c[0], c[1], smooth(0, .33f, t)) : t < .66f ? mix(c[1], c[2], smooth(.33f, .66f, t)) : mix(c[2], c[3], smooth(.66f, 1, t)); }
+struct Rnd { int s; explicit Rnd(int n) : s(n * 9301 + 7) {} float operator()() { s = (s * 9301 + 49297) % 233280; return (float)s / 233280; } }; // the drawings' own
+
+const Rgb FIRE[4] = {hex(0xc22a08), hex(0xf4681a), hex(0xffb01e), hex(0xfff0a2)}, EARTH[4] = {hex(0x8a7564), hex(0xb9a690), hex(0xddcfb8), hex(0xfff5e0)},
+          CLOUD[4] = {hex(0x8f8a86), hex(0xc3bdb6), hex(0xe6e0d6), hex(0xfffaf0)}, SOOT[4] = {hex(0x3a3634), hex(0x5a5552), hex(0x78726e), hex(0x989088)},
+          HOT[4] = {hex(0xffa51c), hex(0xffc22e), hex(0xffdc5c), hex(0xfff3b0)}, SAND[4] = {hex(0xa8743e), hex(0xd2a062), hex(0xecc68c), hex(0xfff0cc)};
+
+// balls that touch, as one body: a dark line and a light band around all of them, then each ball where it is outside the others
+// (two of them meet in a plane). flat: how low they are pressed
+struct Ball { V3 c; float r; };
+using Paint = std::function<Rgb(V3 p, V3 n)>;
+void balls(const View& v, std::vector<Ball> b, float flat, const Paint& colour, Rgb dark, Rgb light, float wd, float wl) {
+    if (b.empty()) return;
+    const V3 eye = {v.eye.x, v.eye.y / flat, v.eye.z};
+    auto back = [&](V3 p) { return V3{p.x, p.y * flat, p.z}; };
+    for (Ball& k : b) k.c.y /= flat;
+    std::sort(b.begin(), b.end(), [&](const Ball& p, const Ball& q) { return len(p.c - eye) > len(q.c - eye); });
+    struct Axes { V3 e, u, w; float away; int n; };
+    std::vector<Axes> axes;
+    for (const Ball& k : b) {
+        const V3 e = unit(eye - k.c), u = unit(cross(e, {0, 1, 0.01f}));
+        const float lines = k.r / v.line(back(k.c), 1);
+        axes.push_back({e, u, cross(u, e), std::acos(std::clamp(k.r / std::max(k.r + 1, len(eye - k.c)), 0.f, 1.f)), std::clamp((int)(lines * 2.2f) + 8, 12, 40)});
+    }
+    auto on = [&](size_t i, float r, float off, float turn) { // off: from the direction of the eye
+        const Axes& a = axes[i];
+        return b[i].c + (a.e * std::cos(off) + (a.u * std::cos(turn) + a.w * std::sin(turn)) * std::sin(off)) * r;
+    };
+    for (int pass = 0; pass < 2; pass++)
+        for (size_t i = 0; i < b.size(); i++) {
+            const float r = b[i].r + v.line(back(b[i].c), (pass ? wl : wd) * PX);
+            const Rgb c = pass ? light : dark;
+            for (int k = 0; k < axes[i].n; k++) tri(v, back(b[i].c), c, back(on(i, r, axes[i].away, TAU * (float)k / (float)axes[i].n)), c, back(on(i, r, axes[i].away, TAU * (float)(k + 1) / (float)axes[i].n)), c);
+        }
+    std::vector<V3> p, q;
+    for (size_t i = 0; i < b.size(); i++) {
+        struct Cut { V3 n; float d; };
+        std::vector<Cut> cuts;
+        for (size_t j = 0; j < b.size(); j++) {
+            const V3 d = b[j].c - b[i].c;
+            const float l = len(d);
+            if (j == i || l >= b[i].r + b[j].r || (l < 1e-3f && j < i)) continue;
+            cuts.push_back({d, (dot(d, d) + b[i].r * b[i].r - b[j].r * b[j].r) / 2});
+        }
+        const int rings = std::max(3, axes[i].n / 4);
+        for (int a = 0; a < rings; a++) for (int k = 0; k < axes[i].n; k++) {
+            const float o0 = axes[i].away * (float)a / (float)rings, o1 = axes[i].away * (float)(a + 1) / (float)rings, t0 = TAU * (float)k / (float)axes[i].n, t1 = TAU * (float)(k + 1) / (float)axes[i].n;
+            p = {on(i, b[i].r, o0, t0), on(i, b[i].r, o1, t0), on(i, b[i].r, o1, t1)};
+            if (a) p.push_back(on(i, b[i].r, o0, t1));
+            for (const Cut& c : cuts) {
+                q.clear();
+                for (size_t s = 0; s < p.size(); s++) {
+                    const V3 f = p[s], g = p[(s + 1) % p.size()];
+                    const float df = dot(f - b[i].c, c.n) - c.d, dg = dot(g - b[i].c, c.n) - c.d;
+                    if (df <= 0) q.push_back(f);
+                    if ((df < 0 && dg > 0) || (df > 0 && dg < 0)) q.push_back(f + (g - f) * (df / (df - dg)));
+                }
+                p.swap(q);
+                if (p.size() < 3) break;
+            }
+            if (p.size() < 3) continue;
+            auto c = [&](V3 s) { V3 n = s - b[i].c; n.y /= flat; return colour(back(s), unit(n)); };
+            const Rgb c0 = c(p[0]);
+            for (size_t s = 2; s < p.size(); s++) tri(v, back(p[0]), c0, back(p[s - 1]), c(p[s - 1]), back(p[s]), c(p[s]));
+        }
+    }
+}
+Paint cloud(const Rgb (&c)[4], float heat) {
+    return [&c, heat](V3, V3 n) {
+        const float t = .5f + .5f * dot(n, LIGHT);
+        const Rgb hot[4] = {FIRE[0], bright(FIRE[0], 1.15f), FIRE[1], bright(FIRE[1], 1.12f)};
+        return mix(ramp(c, t * .92f), ramp(hot, std::clamp(t * .85f + .12f, 0.f, 1.f)), std::clamp(heat, 0.f, 1.f));
+    };
+}
+
+// a solid at p, k units for one of its own, turned
+struct Pose {
+    V3 p; float k, c, s;
+    V3 out(V3 a) const { return {c * a.x + s * a.z, a.y, -(c * a.z - s * a.x)}; } // its front turns with it; the world is seen in a mirror (up for down)
+    V3 to(V3 a) const { return p + out(a) * k; }
+    V3 from(V3 w) const { const V3 a = (w - p) * (1 / k); return {c * a.x + s * a.z, a.y, s * a.x - c * a.z}; }
+};
+void solid(const View& v, const Solid& s, const Pose& at) {
+    const V3 eye = at.from(v.eye);
+    const float w = v.line(at.p, hd_ink()) / at.k;
+    const Rgb ink = {13, 13, 14};
+    for (const Hull& h : s.hulls) // the line around all of it
+        for (size_t i = 0; i < h.t.size(); i++) {
+            const auto& t = h.t[i];
+            const V3 a = h.p[(size_t)t[0]] + h.out[(size_t)t[0]] * w;
+            if (dot(h.face[i], eye - a) >= 0) continue;
+            tri(v, at.to(a), ink, at.to(h.p[(size_t)t[1]] + h.out[(size_t)t[1]] * w), ink, at.to(h.p[(size_t)t[2]] + h.out[(size_t)t[2]] * w), ink);
+        }
+    static std::vector<int> order;
+    order.clear();
+    s.order(eye, order);
+    for (int i : order) {
+        const Tri& t = s.t[(size_t)i];
+        if ((dot(t.face, eye - t.p[0]) > 0) == t.ink) continue;
+        Rgb c[3] = {ink, ink, ink};
+        if (!t.ink) for (int k = 0; k < 3; k++) { const Part& q = s.parts[(size_t)t.part]; c[k] = bright(q.c, q.low + (1.03f - q.low) * smooth(-.35f, .85f, dot(at.out(unit(t.n[k])), LIGHT))); }
+        tri(v, at.to(t.p[0]), c[0], at.to(t.p[1]), c[1], at.to(t.p[2]), c[2]);
+    }
+}
+
+V3 on_ground(float x, float z) { return {x, ground(x, z) + 3, z}; }
+void shade(const View& v, V3 p, float rx, float rz) { // hd_model_shade()'s, round
+    static const float FAR_[4] = {0, 0.16f, 0.62f, 1}, DARK[4] = {1, 1, 0.655f, 0};
+    part(2);
+    for (int r = 0; r < 3; r++) for (int k = 0; k < 24; k++) {
+        auto at = [&](int ring, int a) { const float f = (float)a * TAU / 24; return on_ground(p.x + rx * FAR_[ring] * std::cos(f), p.z + rz * FAR_[ring] * std::sin(f)); };
+        auto c = [&](int ring) { return Rgb{52 * DARK[ring], 58 * DARK[ring], 40 * DARK[ring]}; };
+        tri(v, at(r, k), c(r), at(r + 1, k), c(r + 1), at(r + 1, k + 1), c(r + 1));
+        if (r) tri(v, at(r, k), c(r), at(r + 1, k + 1), c(r + 1), at(r, k + 1), c(r));
+    }
+}
+void band(const View& v, V3 p, float r0, float r1, Rgb c) { // on the ground
+    const int n = 48;
+    for (int k = 0; k < n; k++) {
+        auto at = [&](float r, int a) { const float f = (float)a * TAU / n; return on_ground(p.x + r * std::cos(f), p.z + r * std::sin(f)); };
+        tri(v, at(r0, k), c, at(r1, k), c, at(r1, k + 1), c);
+        if (r0 > 0) tri(v, at(r0, k), c, at(r1, k + 1), c, at(r0, k + 1), c);
+    }
+}
+
+// ---------------------------------------------------------------- the effects
+const float ITEM_K = 122; // the game's icon is 256 high
+float turning() { return (float)(g_dbg_frames % 400) * TAU / 400; }
+
+void draw_item(const Fx& f) {
+    // it turns before the camera, slower while its front is seen (big slap's back is a star like any other)
+    const float t = turning(), a = std::atan2(f.view.eye.x - f.at.x, f.at.z - f.view.eye.z) + t - .7f * std::sin(t);
+    part(0);
+    solid(f.view, power_up(f.what), {f.at, ITEM_K, std::cos(a), std::sin(a)});
+}
+
+void draw_blast(const Fx& f) {
+    const float k = f.size, t = f.t;
+    Rnd q(11);
+    const V3 c = f.at + V3{0, k * lin(.45f, .95f, ease(t)), 0};
+    std::vector<Ball> l;
+    for (int i = 0; i < 8; i++) {
+        const float a = (float)i * TAU / 8 + .3f + (q() - .5f) * .7f, s = .66f + q() * .62f, e = .78f + q() * .22f, g = t < .18f ? t / .18f : 1, u = (t - .5f) / .5f / e;
+        const float r = k * lin(.30f, .56f, ease(t * 2.2f)) * s * (t < .5f ? 1 : std::clamp(1 - u * u, 0.f, 1.f)), d = k * lin(.12f, .78f, ease(t * 1.3f)) * (i % 2 ? 1 : .72f);
+        if (r <= .02f * k) continue;
+        const float up = i % 2 ? -.26f + q() * .24f : .22f + q() * .42f;
+        l.push_back({c + V3{std::cos(a) * d, up * k * ease(t * 2) + t * .25f * k, std::sin(a) * d}, r * g});
+    }
+    const float u = (t - .45f) / .45f, r0 = k * lin(.45f, .72f, ease(t * 2)) * (t < .45f ? 1 : std::clamp(1 - u * u, 0.f, 1.f));
+    if (r0 > .02f * k) l.push_back({c + V3{0, .15f * k, 0}, r0});
+    const float h = std::clamp(1 - (t - .44f) / .10f, 0.f, 1.f);
+    part(0);
+    balls(f.view, l, 1, cloud(EARTH, h), hex(h > .5f ? 0x7a1606 : 0x5a4636), hex(h > .5f ? 0xffb23e : 0xfff3dc), 9, 5.5f);
+    const float z = t < .1f ? .72f : lin(.80f, 0, std::pow(std::clamp((t - .1f) / .55f, 0.f, 1.f), 1.7f)); // the hot heart, before it
+    if (z <= .06f) return;
+    const V3 e = unit(f.view.eye - c), m = c + e * (k * 1.15f);
+    const float R = k * lin(.4f, .95f, ease(t * 2)) * z;
+    for (Ball& b : l) b = {c + (b.c - c) * (.86f * z) + e * (k * 1.15f) + V3{0, -.04f * k, 0}, b.r * z};
+    balls(f.view, l, 1, [&](V3 p, V3) { const V3 r = p - m; return ramp(HOT, std::clamp(1.02f - len(r - e * dot(r, e)) / R * .92f, 0.f, 1.f)); }, hex(0xc23c06), hex(0xfff0a0), 6.6f, 3.6f);
+}
+void draw_scorch(const Fx& f) {
+    static const struct { float r; unsigned c; } S[3] = {{1, 0x3a2413}, {.955f, 0xb98352}, {.89f, 0x6e4526}};
+    const float u = (f.t - .72f) / .28f, k = f.size * 1.15f * ease(f.t * 4) * (f.t < .72f ? 1 : std::max(0.f, 1 - u * u));
+    part(0);
+    for (const auto& s : S) for (int r = 0; r < 3; r++) band(f.view, f.at, s.r * k * (float)r / 3, s.r * k * (float)(r + 1) / 3, hex(s.c)); // rings: it follows the ground
+}
+
+float puff_size(const Fx& f) { const float u = (f.t - .3f) / .7f; return f.size * (f.t < .3f ? 1 : std::clamp(1 - u * u, 0.f, 1.f)); }
+void puff(const Fx& f, std::vector<Ball>& l) { // each is a small cloud; its balls go one after the other
+    Rnd q(f.seed);
+    for (int i = 0; i < 5; i++) {
+        const float a = (float)i * TAU / 5 + q() * 1.2f, e = .72f + q() * .28f, u = (f.t - .3f) / .7f / e, d = f.size * lin(.34f, .56f, ease(f.t)), up = (q() - .4f) * .5f * f.size;
+        const float r = f.size * .58f * (.8f + q() * .4f) * (f.t < .3f ? 1 : std::clamp(1 - u * u, 0.f, 1.f));
+        if (r > 3) l.push_back({f.at + V3{std::cos(a) * d, up, std::sin(a) * d}, r});
+    }
+}
+void draw_smoke(const Fx& f) {
+    std::vector<Ball> l;
+    float heat = 0;
+    for (int i : f.with) { const Fx& p = s_sent[(size_t)i]; const float r = puff_size(p); if (r > 4) { puff(p, l); heat = std::max(heat, p.heat); } }
+    const Rgb line = mix(hex(f.what ? 0x1e1b1a : 0x66605c), hex(0x7a1606), heat), light = mix(hex(f.what ? 0xa8a098 : 0xffffff), hex(0xffb23e), heat);
+    part(0);
+    balls(f.view, l, 1, cloud(f.what ? SOOT : CLOUD, heat), line, light, 7, 4);
+}
+
+void draw_dust(const Fx& f, bool front) { // the half behind the crate, or before it
+    Rnd q(6);
+    const float k = f.size, t = f.t;
+    std::vector<Ball> l;
+    for (int i = 0; i < 10; i++) {
+        const float a = (float)i * TAU / 10, e = .7f + q() * .3f, u = (t - .25f) / .75f / e;
+        const float r = k * lin(.12f, .26f, ease(t * 2)) * (.8f + q() * .4f) * (t < .25f ? 1 : std::clamp(1 - u * u, 0.f, 1.f)), d = k * lin(.45f, 1.05f, ease(t));
+        const V3 o = {std::cos(a) * d, 0, std::sin(a) * d}, e2 = f.view.eye - f.at;
+        if (r > .015f * k && (o.x * e2.x + o.z * e2.z >= 0) == front) l.push_back({f.at + o + V3{0, r * .7f, 0}, r});
+    }
+    part(0);
+    balls(f.view, l, .85f, cloud(SAND, 0), hex(0x7a4e24), hex(0xfff0cc), 6.4f, 3.6f);
+}
+
+// a clear dome: paler and thicker towards its border. Triangles are cut where the border's bands begin; the rest is laid on
+// in steps of thickness
+void draw_dome(const Fx& f) {
+    const float k = f.size, Yk = k * .30f, R = k * .88f, top = k * 1.10f, hit = f.heat;
+    std::vector<P2> prof;
+    for (int i = 0; i <= 8; i++) { const float a = -.34f * (1 - (float)i / 8); prof.push_back({R * std::cos(a), Yk + Yk / std::sin(.34f) * std::sin(a)}); }
+    for (int i = 1; i <= 26; i++) { const float a = (float)i / 26 * PI / 2; prof.push_back({R * std::cos(a), Yk + top * std::sin(a)}); }
+    struct C { V3 p; float f; };
+    const int N = 72, STEPS = 24;
+    std::vector<std::array<C, 3>> level[STEPS + 1], rim[2];
+    std::vector<std::vector<C>> g(prof.size());
+    for (size_t i = 0; i < prof.size(); i++) {
+        const P2 a = prof[i ? i - 1 : 0], b = prof[std::min(prof.size() - 1, i + 1)];
+        for (int j = 0; j < N; j++) {
+            const float t = TAU * (float)j / N;
+            const V3 p = f.at + V3{prof[i][0] * std::cos(t), prof[i][1], prof[i][0] * std::sin(t)}, n = unit({(b[1] - a[1]) * std::cos(t), a[0] - b[0] + (i + 1 == prof.size() ? 1.f : 0.f), (b[1] - a[1]) * std::sin(t)});
+            g[i].push_back({p, dot(n, unit(f.view.eye - p))});
+        }
+    }
+    const float F1 = std::sqrt(1 - .95f * .95f), F2 = std::sqrt(1 - .986f * .986f);
+    auto thick = [&](const C& c) {
+        const float s = smooth(.50f, 1, std::sqrt(std::max(0.f, 1 - c.f * c.f)));
+        return std::clamp(std::max(lin(.16f, .62f, s) + hit * .35f, lin(.62f, .16f, smooth(.10f, .62f, (c.p.y - f.at.y) / k))), 0.f, 1.f);
+    };
+    auto cut = [](const std::vector<C>& p, float at, bool above) {
+        std::vector<C> o;
+        for (size_t i = 0; i < p.size(); i++) {
+            const C a = p[i], b = p[(i + 1) % p.size()];
+            const float x = (a.f - at) * (above ? 1.f : -1.f), y = (b.f - at) * (above ? 1.f : -1.f);
+            if (x >= 0) o.push_back(a);
+            if ((x < 0) != (y < 0)) { const float t = x / (x - y); o.push_back({a.p + (b.p - a.p) * t, a.f + (b.f - a.f) * t}); }
+        }
+        return o;
+    };
+    auto fan = [](std::vector<std::array<C, 3>>& to, const std::vector<C>& p) { for (size_t i = 2; i < p.size(); i++) to.push_back({p[0], p[i - 1], p[i]}); };
+    for (size_t i = 0; i + 1 < prof.size(); i++) for (int j = 0; j < N; j++) for (int h = 0; h < 2; h++) {
+        const C &a = g[i][(size_t)j], &b = g[i][(size_t)((j + 1) % N)], &c = g[i + 1][(size_t)((j + 1) % N)], &d = g[i + 1][(size_t)j];
+        const std::vector<C> t = h ? std::vector<C>{a, c, d} : std::vector<C>{a, b, c}, in = cut(t, 0, true);
+        if (in.size() < 3) continue;
+        for (const std::vector<C>& m = cut(in, F1, true); m.size() >= 3;) { float s = 0; for (const C& e : m) s += thick(e); fan(level[(int)(s / (float)m.size() * STEPS + .5f)], m); break; }
+        const std::vector<C> r = cut(in, F1, false);
+        if (r.size() >= 3) { fan(rim[0], cut(r, F2, true)); fan(rim[1], cut(r, F2, false)); }
+    }
+    auto colour = [&](const C& c) { const float s = smooth(.50f, 1, std::sqrt(std::max(0.f, 1 - c.f * c.f))); return mix(mix({76, 189, 247}, {13, 107, 219}, s), {191, 242, 255}, hit * .6f); };
+    for (int i = 1; i <= STEPS; i++) if (!level[i].empty()) { part(3, (float)i / STEPS); for (const auto& t : level[i]) tri(f.view, t[0].p, colour(t[0]), t[1].p, colour(t[1]), t[2].p, colour(t[2])); }
+    part(3, .95f);
+    const Rgb pale = {158, 230, 255}, deep = {8, 56, 143};
+    for (const auto& t : rim[0]) tri(f.view, t[0].p, pale, t[1].p, pale, t[2].p, pale);
+    part(0);
+    for (const auto& t : rim[1]) tri(f.view, t[0].p, deep, t[1].p, deep, t[2].p, deep);
+}
+void draw_dome_foot(const Fx& f) {
+    part(3, .22f); band(f.view, f.at, .30f * f.size, .83f * f.size, hex(0x2f9df0));
+    part(0); band(f.view, f.at, .83f * f.size, .90f * f.size, hex(0xa6e6ff)); band(f.view, f.at, .90f * f.size, .94f * f.size, hex(0x083a8c));
+}
+
+// the sight: four pieces and four arrows on the ground round the target, a pointer over a locked one
+const Rgb (&sight_colours(int what))[4] {
+    static const Rgb C[3][4] = {{hex(0xa05c04), hex(0xf5b01c), hex(0xffd22e), hex(0xfff3ae)}, {hex(0x9a4204), hex(0xf58a14), hex(0xffb01e), hex(0xffeaa0)},
+                                {hex(0x0a4a94), hex(0x1f97e6), hex(0x62c6f6), hex(0xd8f6ff)}};
+    return C[what & 2 ? 2 : what & 1];
+}
+void bodies(const View& v, const std::vector<std::pair<const Solid*, std::function<V3(V3)>>>& all, const Rgb (&c)[4], float unit_size) { // one line around all, then each
+    for (int pass = 0; pass < 2; pass++) for (const auto& [s, to] : all) for (const Hull& h : s->hulls) {
+        const V3 mid = to({0, 0, 0});
+        const float w = v.line(mid, (pass ? 3.4f : 6.5f) * PX) / unit_size;
+        for (size_t i = 0; i < h.t.size(); i++) {
+            const auto& t = h.t[i];
+            V3 p[3];
+            for (int k = 0; k < 3; k++) p[k] = to(h.p[(size_t)t[(size_t)k]] + h.out[(size_t)t[(size_t)k]] * w);
+            if (dot(to(h.face[i]) - mid, v.eye - p[0]) >= 0) continue;
+            const Rgb q = c[pass ? 3 : 0];
+            tri(v, p[0], q, p[1], q, p[2], q);
+        }
+    }
+    std::vector<int> order;
+    for (const auto& [s, to] : all) {
+        const V3 mid = to({0, 0, 0});
+        std::vector<std::pair<float, int>> far_;
+        for (int i = 0; i < (int)s->t.size(); i++) {
+            const Tri& t = s->t[(size_t)i];
+            const V3 p = to(t.p[0]);
+            if (!t.ink && dot(to(t.face) - mid, v.eye - p) > 0) far_.push_back({-len(v.eye - to((t.p[0] + t.p[1] + t.p[2]) * (1 / 3.f))), i});
+        }
+        std::sort(far_.begin(), far_.end());
+        for (const auto& k : far_) {
+            const Tri& t = s->t[(size_t)k.second];
+            const float l = .5f + .5f * dot(unit(to(t.face) - mid), LIGHT);
+            const Rgb q = bright(mix(c[1], c[2], smooth(.45f, .95f, l)), lin(.72f, 1, smooth(.2f, .7f, l)));
+            tri(v, to(t.p[0]), q, to(t.p[1]), q, to(t.p[2]), q);
+        }
+    }
+}
+void draw_sight_ring(const Fx& f) {
+    static const Solid arc_ = [] {
+        std::vector<P2> q;
+        const float A = .52f;
+        for (int i = 0; i <= 16; i++) { const float a = PI / 2 - A + 2 * A * (float)i / 16; q.push_back({std::cos(a), std::sin(a)}); }
+        for (int i = 0; i <= 16; i++) { const float a = PI / 2 + A - 2 * A * (float)i / 16; q.push_back({.8f * std::cos(a), .8f * std::sin(a)}); }
+        return slab(q, .12f, .03f);
+    }(), tip = slab({{0, .60f}, {.19f, .92f}, {-.19f, .92f}}, .12f, .03f);
+    std::vector<std::pair<const Solid*, std::function<V3(V3)>>> all;
+    const float y = ground(f.at.x, f.at.z), turn = f.what & 1 ? turning() : 0;
+    for (int i = 0; i < 8; i++) {
+        const float a = (float)i * PI / 4 + turn, c = std::cos(a), s = std::sin(a);
+        all.push_back({i % 2 ? &tip : &arc_, [=, &f](V3 p) { return V3{f.at.x + (c * p.x - s * p.y) * f.size, y + 6 + (p.z + .08f) * f.size, f.at.z + (s * p.x + c * p.y) * f.size}; }});
+    }
+    part(0);
+    bodies(f.view, all, sight_colours(f.what), f.size);
+}
+void draw_sight_pointer(const Fx& f) {
+    static const Solid drop = [] { // four sides, a point below: two pyramids' worth of a turned profile
+        Solid s;
+        Hull h;
+        const float P[2] = {.06f, .20f};
+        h.p = {{0, -.40f, 0}};
+        for (float y : P) for (int i = 0; i < 4; i++) { const float a = (float)i * PI / 2; h.p.push_back({.30f * std::sin(a), y, .30f * std::cos(a)}); }
+        for (int i = 0; i < 4; i++) { const int a = 1 + i, b = 1 + (i + 1) % 4; h.t.push_back({0, b, a}); h.t.push_back({a, b, b + 4}); h.t.push_back({a, b + 4, a + 4}); }
+        h.t.push_back({5, 6, 7}); h.t.push_back({5, 7, 8});
+        for (auto& t : h.t) {
+            V3 n = unit(cross(h.p[(size_t)t[1]] - h.p[(size_t)t[0]], h.p[(size_t)t[2]] - h.p[(size_t)t[0]]));
+            if (dot(n, h.p[(size_t)t[0]] + h.p[(size_t)t[1]] + h.p[(size_t)t[2]]) < 0) n = n * -1;
+            h.face.push_back(n);
+            Tri q{};
+            for (int k = 0; k < 3; k++) { q.p[k] = h.p[(size_t)t[(size_t)k]]; q.n[k] = n; }
+            q.face = n;
+            s.t.push_back(q);
+        }
+        for (V3 p : h.p) h.out.push_back(unit(p));
+        s.parts.push_back({{255, 255, 255}, 1});
+        s.hulls.push_back(h);
+        return s;
+    }();
+    const float t = turning(), c = std::cos(t + .6f), s = std::sin(t + .6f), k = f.size, y = f.high + k * (.52f + .09f * std::sin((float)(g_dbg_frames % 50) * TAU / 50));
+    part(0);
+    bodies(f.view, {{&drop, [=, &f](V3 p) { return V3{f.at.x + (c * p.x - s * p.z) * k, y + p.y * k, f.at.z + (s * p.x + c * p.z) * k}; }}}, sight_colours(f.what), k);
+}
+
+// what is drawn after a packet: the effect itself, or what of it lies on the ground
+enum { WHOLE = 0, BEHIND = 1 };
+struct Due { int fx, how; };
+std::unordered_map<u32, std::vector<Due>> s_before, s_after;
+std::unordered_map<u32, std::vector<Flat>> s_pieces; // by the packet of their square
+
+void lay(const Fx& f) { // the part of it on the ground
+    switch (f.kind) {
+    case ITEM: shade(f.view, f.at + V3{30, 0, -6}, 158, 140); break;
+    case DOME: draw_dome_foot(f); break;
+    case SIGHT: draw_sight_ring(f); break;
+    case BLAST: if (f.at.y - ground(f.at.x, f.at.z) < f.size) draw_scorch(f); break; // in the air: no mark
+    default: break;
+    }
+}
+void cut_squares(int views, const std::function<u32(int, int)>& square) {
+    struct C { V3 p; Rgb c; };
+    std::vector<C> p, q;
+    for (const Flat& t : s_flat) {
+        auto cell = [](float a, float b, float c, bool top) { return std::clamp((int)std::floor((top ? std::max({a, b, c}) : std::min({a, b, c})) / 512) + 32, 0, 63); };
+        const int x0 = cell(t.p[0].x, t.p[1].x, t.p[2].x, false), x1 = cell(t.p[0].x, t.p[1].x, t.p[2].x, true), z0 = cell(t.p[0].z, t.p[1].z, t.p[2].z, false), z1 = cell(t.p[0].z, t.p[1].z, t.p[2].z, true);
+        for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) {
+            const u32 at = square(views, z * 64 + x);
+            if (!at) continue;
+            p.clear();
+            for (int k = 0; k < 3; k++) p.push_back({t.p[k], t.c[k]});
+            for (int side = 0; side < 4 && p.size() > 2; side++) {
+                const float edge = (float)((side < 2 ? x : z) + side % 2 - 32) * 512, way = side % 2 ? -1.f : 1.f;
+                auto in = [&](const C& c) { return ((side < 2 ? c.p.x : c.p.z) - edge) * way; };
+                q.clear();
+                for (size_t i = 0; i < p.size(); i++) {
+                    const C &a = p[i], &b = p[(i + 1) % p.size()];
+                    const float da = in(a), db = in(b);
+                    if (da >= 0) q.push_back(a);
+                    if ((da < 0) != (db < 0)) q.push_back({a.p + (b.p - a.p) * (da / (da - db)), mix(a.c, b.c, da / (da - db))});
+                }
+                p.swap(q);
+            }
+            for (size_t i = 2; i < p.size(); i++) s_pieces[at].push_back({{p[0].p, p[i - 1].p, p[i].p}, {p[0].c, p[i - 1].c, p[i].c}, t.how, t.a, t.v});
+        }
+    }
+}
+
+} // namespace
+
+// ---------------------------------------------------------------- the game draws
+void hd_fx_view(bool on) { s_view = on && hd_on(); s_open = false; if (on) s_views++; }
+
+void hd_fx_item(u32 object) { // a thing lying on the ground, with an icon (not a weapon)
+    if (!s_view) return;
+    close();
+    const u32 what = mem_read32(object + 184);
+    if (mem_read32(what + 4) != 0) return;
+    static const s8 WHICH[23] = {HEART, AMMO, SPEED_UP, GUN_FRENZY, PUMPED_UP, AMMO_CACHE, SHIELD, JET_PACK, ROCKET_BOOTS, ROUND, BASE_REPAIR, TELEPORTER, GUN_FRENZY, SUPER_VISION, -1, -1, -1, BIG_SLAP, -1, -1, -1, RANDOM, BELL};
+    const u32 item = mem_read32(what) - 62;
+    if (item >= 23 || WHICH[item] < 0) return;
+    open(ITEM, at_pos(object + 8) + V3{0, 128, 0});
+    s_now.what = WHICH[item];
+}
+void hd_fx_item_end() { if (s_view) close(); }
+
+void hd_fx_sprite(CPU* c) { // a sprite at a place: the shield is one, told by the picture, the way it is laid on and its size
+    if (!s_view || s_open || c->r[6] != 3 || c->r[7] != 1 || (s32)c->r[5] < 600) return;
+    const u32 col = mem_read32(c->r[29] + 16);
+    open(DOME, at_pos(c->r[4]) + V3{0, -300, 0});
+    s_now.size = 385 + (float)(c->r[5] - 600) * 0.06f;
+    s_now.heat = (col & 0xFFFFFF) == 0x707070 ? 1.f : 0.f; // hit
+}
+void hd_fx_sprite_end(CPU*) { if (s_open && s_now.kind == DOME) close(); }
+
+void hd_fx_sight(CPU* c) { // round the target a1; a2: 0 it can be locked, 1 it is, 2 no target
+    if (!s_view || s_open || !c->r[5] || (c->r[6] & 0xFFFF) > 1) return;
+    const u32 box = c->r[5] + 104, kind = mem_read32(box + 16);
+    auto half = [&](u32 o) { return (float)(s16)mem_read16(box + o); };
+    const V3 mid = {half(4), -half(6), half(8)};
+    const float up = kind == 0 ? half(52) : kind == 1 ? half(54) / 2 : kind == 3 ? half(50) / 2 : 128, wide = kind <= 1 ? half(52) : std::max(half(48), half(52)) * .6f;
+    open(SIGHT, mid);
+    s_now.size = std::clamp(wide * 1.55f + 90, 200.f, 900.f);
+    s_now.high = mid.y + up;
+    s_now.what = (int)(c->r[6] & 1);
+}
+void hd_fx_sight_end(CPU*) {
+    if (!s_open || s_now.kind != SIGHT) return;
+    if (prim_pos() > s_now.lo && (mem_read32(0x80000000u | (s_now.lo + 4)) & 0xFF0000) > (mem_read32(0x80000000u | (s_now.lo + 4)) & 0xFF) << 16) s_now.what |= 2; // blue: one's own side
+    close();
+}
+
+void hd_fx_wave(CPU* c) { // a wave of pressure: kinds 0 and 4 are explosions
+    const u32 r = c->r[4], kind = mem_read16(r + 14);
+    if (!s_view || s_open || (kind != 0 && kind != 4)) return;
+    open(BLAST, at_pos(r));
+    s_now.t = std::min(1.f, (float)(mem_read16(r + 12) + 1) / 26);
+    s_now.size = (float)mem_read16(r + 16) * 0.5f;
+}
+void hd_fx_wave_end(CPU*) { if (s_open && s_now.kind == BLAST) close(); }
+
+void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictures of smoke
+    const u32 r = c->r[4];
+    if (!s_view || s_open || mem_read8(r + 26) > 1) return;
+    open(SMOKE, at_pos(r));
+    const u32 col = mem_read32(r + 12);
+    s_now.size = (float)(s16)mem_read16(r + 8) * 0.36f;
+    s_now.seed = (int)(r >> 2 & 255) + 3;
+    s_now.what = mem_read8(r + 19) == 2;
+    s_now.t = 1 - std::min(1.f, (float)std::max({col & 255, col >> 8 & 255, col >> 16 & 255}) / (s_now.what ? 80 : 128));
+    s_now.heat = !s_now.what && (col & 255) > 2 * (col >> 16 & 255) ? 1.f : 0.f;
+}
+void hd_fx_puff_end(CPU*) { if (s_open && s_now.kind == SMOKE) close(); }
+
+void hd_fx_landed(u32 crate) { // a crate comes to rest on the ground
+    if (!hd_on()) return;
+    s_landings.erase(std::remove_if(s_landings.begin(), s_landings.end(), [&](const Landing& l) { return l.crate == crate || g_dbg_frames - l.since > DUST_TIME; }), s_landings.end());
+    s_landings.push_back({crate, g_dbg_frames});
+}
+void hd_fx_object(u32 object, int number) { // that crate drawn, as model `number`
+    if (!s_view) return;
+    for (const Landing& l : s_landings) {
+        if (l.crate != object || g_dbg_frames - l.since >= DUST_TIME) continue;
+        Fx f{};
+        f.kind = DUST; f.view = view_now(); f.views = s_views; f.obj = number;
+        f.at = at_pos(object + 8);
+        f.at.y = ground(f.at.x, f.at.z);
+        f.t = (float)(g_dbg_frames - l.since) / DUST_TIME;
+        f.size = 330;
+        if (s_built.size() < 1024) s_built.push_back(f);
+    }
+}
+
+// ---------------------------------------------------------------- the list goes out
+void hd_fx_list() {
+    s_sent.clear(); s_before.clear(); s_after.clear(); s_pieces.clear();
+    s_sent.swap(s_built);
+    std::sort(s_sent.begin(), s_sent.end(), [](const Fx& a, const Fx& b) { return a.lo < b.lo; });
+}
+bool hd_fx_packet(u32 addr) { // one of an effect's: the port draws it
+    auto f = std::upper_bound(s_sent.begin(), s_sent.end(), addr, [](u32 a, const Fx& b) { return a < b.lo; });
+    if (f == s_sent.begin() || addr >= (--f)->hi) return false;
+    f->age = 100;
+    f->last = addr;
+    return true;
+}
+// all packets are known: `first_last` gives those of a model; `square` that of a square of the ground in a view; `after` the
+// packet to draw an effect after that covers a box and has its last packet there: a model behind it may have to wait
+void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after) {
+    std::vector<int> smoke;
+    for (int i = 0; i < (int)s_sent.size(); i++) {
+        Fx& f = s_sent[(size_t)i];
+        if (f.kind == DUST) {
+            const auto p = first_last(f.obj);
+            if (p.first) { f.age = 100; s_before[p.first].push_back({i, BEHIND}); s_after[p.second].push_back({i, WHOLE}); }
+            continue;
+        }
+        if (f.age != 100) continue;
+        const float r = f.kind == ITEM ? 150 : f.kind == BLAST ? f.size * 1.4f : f.size * 1.1f;
+        const V3 mid = f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
+        HdVertex o;
+        if (f.view.place(mid, o)) {
+            const float w = r / f.view.line(mid, 1) * (float)gpu_display().h / 240;
+            f.last = after(f.last, {(int)(o.x - w * f.view.wide), (int)(o.y - w), (int)(o.x + w * f.view.wide), (int)(o.y + w)});
+        }
+        if (f.kind == SMOKE) { smoke.push_back(i); continue; }
+        if (f.kind != SIGHT || (f.what & 1)) s_after[f.last].push_back({i, WHOLE});
+        s_flat.clear();
+        s_lay = true;
+        lay(f);
+        s_lay = false;
+        cut_squares(f.views, square);
+    }
+    // puffs that touch are one cloud
+    std::vector<int> lead(s_sent.size(), -1);
+    std::function<int(int)> top = [&](int i) { while (lead[(size_t)i] != i) i = lead[(size_t)i]; return i; };
+    for (int i : smoke) lead[(size_t)i] = i;
+    for (size_t a = 0; a < smoke.size(); a++) for (size_t b = 0; b < a; b++) {
+        const Fx &p = s_sent[(size_t)smoke[a]], &q = s_sent[(size_t)smoke[b]];
+        if (p.views == q.views && p.what == q.what && p.heat == q.heat && len(p.at - q.at) < puff_size(p) + puff_size(q)) lead[(size_t)top(smoke[a])] = top(smoke[b]);
+    }
+    std::map<int, std::pair<float, int>> nearest;
+    for (int i : smoke) { const Fx& p = s_sent[(size_t)i]; const float d = len(p.at - p.view.eye); auto r = nearest.insert({top(i), {d, i}}); if (!r.second && d < r.first->second.first) r.first->second = {d, i}; }
+    for (int i : smoke) s_sent[(size_t)nearest[top(i)].second].with.push_back(i);
+    for (const auto& n : nearest) s_after[s_sent[(size_t)n.second.second].last].push_back({n.second.second, WHOLE});
+    for (Fx& f : s_sent) if (f.age != 100 && ++f.age <= 2) s_built.push_back(f); // of the next list, built meanwhile, or never sent
+}
+
+bool hd_fx_due(u32 addr, bool before) {
+    if (before) return !s_before.empty() && s_before.count(addr);
+    return (!s_after.empty() && s_after.count(addr)) || (!s_pieces.empty() && s_pieces.count(addr));
+}
+
+const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVertex*& v) {
+    s_out.clear(); s_parts.clear();
+    if (auto p = s_pieces.find(addr); !before && p != s_pieces.end())
+        for (const Flat& t : p->second) {
+            if (s_parts.empty() || s_how != t.how || s_cover != t.a) part(t.how, t.a);
+            tri(*t.v, t.p[0], t.c[0], t.p[1], t.c[1], t.p[2], t.c[2]);
+        }
+    auto& m = before ? s_before : s_after;
+    if (auto d = m.find(addr); d != m.end())
+        for (const Due& k : d->second) {
+            const Fx& f = s_sent[(size_t)k.fx];
+            switch (f.kind) {
+            case ITEM: draw_item(f); break;
+            case DOME: draw_dome(f); break;
+            case SIGHT: draw_sight_pointer(f); break;
+            case BLAST: draw_blast(f); break;
+            case SMOKE: draw_smoke(f); break;
+            case DUST: draw_dust(f, k.how != BEHIND); break;
+            }
+        }
+    part(0);
+    s_parts.pop_back();
+    v = s_out.data();
+    return s_parts;
+}

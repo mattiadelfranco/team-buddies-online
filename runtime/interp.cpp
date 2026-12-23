@@ -51,6 +51,7 @@ struct Extra {
     HdView cam;               // back
     std::vector<HdVertex> v;  // else
     int match;                // the same in the previous frame, -1 = none
+    float over = 0;           // as in Renderer::hd_model
 };
 
 struct Frame {
@@ -675,7 +676,7 @@ void match_extras(const Frame& A, Frame& B) {
         float best = MAX_MOVE;
         for (int i = 0; i < (int)A.extras.size(); i++) {
             const Extra& a = A.extras[i];
-            if (taken[i] || a.back != b.back || a.semi != b.semi || a.v.size() != b.v.size() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
+            if (taken[i] || a.back != b.back || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
             if (b.back) { b.match = i; break; }
             float most = 0;
             for (size_t k = 0; k < b.v.size() && most < best; k += 7) most = std::max(most, std::hypot(a.v[k].x - b.v[k].x, a.v[k].y - b.v[k].y));
@@ -703,7 +704,7 @@ void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx,
         const HdVertex& p = a->v[k];
         v[k].x = p.x + (v[k].x - p.x) * t; v[k].y = p.y + (v[k].y - p.y) * t; v[k].w = p.w + (v[k].w - p.w) * std::min(t, 1.f);
     }
-    g_renderer->hd_model(v.data(), (int)v.size(), b.ox + dx, b.oy + dy, st, b.semi);
+    g_renderer->hd_model(v.data(), (int)v.size(), b.ox + dx, b.oy + dy, st, b.semi, b.over);
 }
 
 bool too_big(const Vertex& a, const Vertex& b, const Vertex& c) { // the GPU drops these (gpu.cpp does the same)
@@ -854,8 +855,8 @@ void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& 
     if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), true, false, ox, oy, st, cam, {}, -1});
 }
 
-void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi) {
-    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), false, semi, ox, oy, st, {}, v, -1});
+void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over) {
+    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), false, semi, ox, oy, st, {}, v, -1, over});
 }
 
 void interp_flip(const DisplayInfo& d) {

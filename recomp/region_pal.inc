@@ -15,6 +15,11 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x800AA5D0u, "hd_src_far_end"},
     {"ENG", 0x80097458u, "hd_src_far_end"},
     {"ENG", 0x8009725Cu, "hd_src_far_end"},
+    // and the effects (hd_effect.cpp): sprite, sight, wave, puff
+    {"ENG", 0x8008F188u, "hd_fx_sprite_end"},
+    {"ENG", 0x8009F798u, "hd_fx_sight_end"},
+    {"ENG", 0x800889C4u, "hd_fx_wave_end"},
+    {"ENG", 0x8008E858u, "hd_fx_puff_end"},
 };
 
 // More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -27,7 +32,8 @@ static Patch k_patches[] = {
     {"ENG", 0x800B1F30u, nullptr, "hd_src_square(c->r[6], c->r[7]);"},
     {"ENG", 0x800991B8u, nullptr, "hd_src_object(c->r[17]);"},
     {"ENG", 0x800997D0u, nullptr, "hd_src_object(c->r[17]);"},
-    {"ENG", 0x80099B74u, nullptr, "hd_src_object(c->r[16]);"},
+    {"ENG", 0x80099B74u, nullptr, "hd_src_object(c->r[16]); hd_fx_item(c->r[16]);"},
+    {"ENG", 0x80099ED4u, nullptr, "hd_fx_item_end();"},
     {"ENG", 0x80099F48u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x8009A654u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
@@ -318,6 +324,11 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800AA5D0u, "hd_src_far();"},
     {"ENG", 0x80097458u, "hd_src_far();"},
     {"ENG", 0x8009725Cu, "hd_src_far();"},
+    {"ENG", 0x8008F188u, "hd_fx_sprite(c);"},
+    {"ENG", 0x8009F798u, "hd_fx_sight(c);"},
+    {"ENG", 0x800889C4u, "hd_fx_wave(c);"},
+    {"ENG", 0x8008E858u, "hd_fx_puff(c);"},
+    {"GAME", 0x800E75A4u, "hd_fx_landed(c->r[4]);"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): an order's sides, is its pile complete, where to
     // put a crate
     {"GAME", 0x800E4C50u, "if (big_pad_shape(c)) return;"},
