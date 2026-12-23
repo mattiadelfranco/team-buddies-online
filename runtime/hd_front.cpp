@@ -395,10 +395,12 @@ void hd_load_begin(int map) {
     m.title = 1100;
     m.lang = lang_now();
     if (map >= 0) {
-        const int cover = cd_map_cover((u32)map);
-        const char* t = cover < 0 ? nullptr : hd_menu_word(15 + cover, m.lang);
-        if (!t) return; // a level of the players' own, or one the port adds: they have their picture
-        m.name = t;
+        const int cover = cd_map_cover((u32)map, m.name);
+        if (const char* t = cover < 0 ? nullptr : hd_menu_word(15 + cover, m.lang)) m.name = t;
+        if (m.name.empty()) return; // a picture its author drew: the game shows it
+        // words split for the narrow cards of BATTLE SELECT: here is room for them
+        static const char* const WHOLE[][2] = {{"QUARREL\nSOME QUARRY", "QUARRELSOME\nQUARRY"}, {"CHEESE\nBURGER HILL", "CHEESEBURGER\nHILL"}};
+        for (const auto& w : WHOLE) if (m.name == w[0]) m.name = w[1];
     }
     m.bars.push_back({160, 230, 320, 10, 0});
     s_loading = true;
@@ -492,6 +494,10 @@ void lift(HdMenu& m) { // the park's row of buttons ends at the picture's last l
     for (HdMenuText& t : m.texts) if (t.y > 236) t.y -= 7;
 }
 
+std::string page_of(const HdMenu& m, int w, int h) { // the same screen, whatever moves on it
+    return std::to_string(w) + "x" + std::to_string(h) + "/" + std::to_string(m.state) + "/" + std::to_string(m.title) + "/" + std::to_string(m.lang) + "/" + m.name;
+}
+
 std::string key_of(const HdMenu& m, int w, int h) {
     std::string k;
     auto put = [&](const auto& v) { k.append((const char*)&v, sizeof v); };
@@ -517,7 +523,7 @@ struct Painter {
     bool ground_due = false;
     std::shared_ptr<const VecPic> ground;
     Frame job;
-    std::string job_key, done_key;
+    std::string job_key, done_key, done_page;
     bool done_park = false;
     VecPic out;
 };
@@ -580,6 +586,7 @@ void paint() {
         lock.lock();
         std::swap(t.out, p);
         t.done_key = key;
+        t.done_page = page_of(f.m, w, h);
         t.done_park = f.m.state == HD_PARK;
         t.done = true;
     }
@@ -618,7 +625,9 @@ const FpsOverlay* hd_front_overlay(int ww, int wh) {
     const int pw = (int)std::lround(vw), ph = (int)std::lround(vh);
     ask(f, pw, ph);
     std::unique_lock<std::mutex> g(t.mx);
-    if (t.done && (t.done_key == s_asked || (ready && t.done_park == park))) { // one of a moment ago too, while the next is painted
+    // one of a moment ago too, while the next is painted: also the first of a screen where something moves at every frame
+    // (the loading bar), or none would ever be in time
+    if (t.done && (t.done_key == s_asked || (ready && t.done_park == park) || t.done_page == page_of(f.m, pw, ph))) {
         std::swap(p, t.out);
         t.done = false;
         ready = true;
