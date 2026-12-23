@@ -57,10 +57,6 @@ bool flat_around(V2 c) { // the squares a cross covers are level in the game too
 }
 V3 at(int x, int z) { return {(float)x, hgt(x, z), (float)z}; }
 
-float top_near(int x, int z) { // the highest corner of a square
-    return std::max(std::max(hgt(x, z), hgt(x + 1, z)), std::max(hgt(x, z + 1), hgt(x + 1, z + 1)));
-}
-
 Rgb top_of(char c) { return c == 'b' ? Rgb{6, 140, 208} : c == 'o' ? Rgb{222, 150, 24} : c == 'p' ? DARK : Rgb{4, 166, 100}; }
 Rgb side_of(char c) { return c == 's' ? Rgb{200, 106, 36} : c == 'c' ? Rgb{152, 94, 54} : Rgb{4, 166, 100}; }
 
@@ -130,6 +126,20 @@ float cast(float x, float z, float h) {
     for (float s = 0.125f; s < 4; s += 0.125f) most = std::max(most, bilinear(x + dx * s, z + dz * s, hgt) - h - s * 0.98f);
     const float t = std::clamp(most / 3.0f, 0.f, 1.f); // a wide soft edge: no steps along a hill that runs across the squares
     return t * t * (3 - 2 * t);
+}
+
+float real_h(int x, int z) { return s_plan.height[std::clamp(z, 0, N)][std::clamp(x, 0, N)] / 8.f; }
+
+// how the land lies against what is around it: below 0 in a hollow or at the foot of a slope, above on a rim or a
+// top. Shade from it follows the shape: a slope is dark at its bottom and light at its top
+float relief(float x, float z) {
+    const float y = bilinear(x, z, real_h);
+    float sum = 0;
+    for (int k = 0; k < 8; k++) {
+        const float a = 0.7853982f * k;
+        sum += bilinear(x + 1.3f * std::cos(a), z + 1.3f * std::sin(a), real_h) + 0.5f * bilinear(x + 0.6f * std::cos(a), z + 0.6f * std::sin(a), real_h);
+    }
+    return std::clamp(y - sum / 12, -1.f, 0.4f);
 }
 
 float dark_mean(int x, int z) { // the share of dark corners around one
@@ -202,7 +212,7 @@ void paint_grass(Painter& p, int x, int z) {
     auto ground = [&](V2 q) {
         const float wx = x + q.x, wz = z + q.z;
         const float foot = std::max(0.f, 1 - distance(s_foot[z][x], wx, wz) / 1.9f);
-        return (0.96f + 0.06f * sky(wx, wz)) * (1 - 0.20f * foot * foot) * (1 - 0.18f * cast(wx, wz, 0));
+        return (0.96f + 0.06f * sky(wx, wz)) * (1 - 0.10f * foot * foot) * (1 + 0.45f * relief(wx, wz)) * (1 - 0.18f * cast(wx, wz, 0));
     };
     auto light = [&](V2 q) {
         const Rgb c = {l0.r + (l1.r - l0.r) * q.z, l0.g + (l1.g - l0.g) * q.z, l0.b + (l1.b - l0.b) * q.z};
@@ -344,8 +354,7 @@ void paint(int x, int z, int out) {
                     // the sky's light, the face's own, lighter towards the top; flat tops lighter at their rim
                     auto shade = [&](V2 q) {
                         const float wx = x + q.x, wz = z + q.z, y = plane(h, q);
-                        float l = plane(c, q) * (0.98f + 0.04f * sky(wx, wz)) * (1 - 0.10f * cast(wx, wz, y + 0.15f));
-                        if (!t.level) l *= 0.90f + 0.12f * std::min(1.f, y / std::max(0.5f, std::min(top_near(x, z), 3.f)));
+                        float l = plane(c, q) * (0.98f + 0.04f * sky(wx, wz)) * (1 - 0.10f * cast(wx, wz, y + 0.15f)) * (1 + 0.45f * relief(wx, wz));
                         return l;
                     };
                     p.add({p.t[0], p.t[1], p.t[2]}, [&](V2 q) { return lit(t.col, shade(q)); });
