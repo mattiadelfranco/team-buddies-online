@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><canvas id=c width=1820 height=1500></canvas><script src=fx.js></script><script>
+const g=c.getContext('2d');g.fillStyle='#5f9f33';g.fillRect(0,0,1820,1500);const D=(x,y,s,f)=>{g.save();g.translate(x,y);g.scale(s/256,s/256);f(g);g.restore()};
+Object.values(PU).forEach((f,i)=>D(i%6*200+10,(i/6|0)*200+10,180,f));
+Object.values(SH).forEach((f,i)=>D(1220+i%3*200,(i/3|0)*200,180,f));
+for(let i=0;i<9;i++){D(i*200,600,190,g=>FX.explosion(g,i/9));}
+['smoke','dust','splash'].forEach((n,r)=>{for(let i=0;i<5;i++)D(r*600+i*120,810,118,g=>FX[n](g,i/5+.05))});
+['fire','shield','ice','lock','lockon','spark','heal','shock','muzzle'].forEach((n,i)=>D(i*200,960,190,g=>FX[n](g,.4)));
+[0,.25,.5,.75].forEach((t,i)=>D(i*200,1200,190,g=>FX.fire(g,t)));D(820,1200,190,g=>FX.shield(g,.2,1));window.done=1</script>
