@@ -303,12 +303,12 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos) {
     if (len(2) > 0) s_eye = {s.ox, s.oy, s.h * s.wide * len(0) / len(2), s.h * len(1) / len(2)};
     if (!kind || !buddies) return;
     s_open = s;
-    s_on = true;
+    s_on = g_pgxp_skip = true;
 }
 
 void hd_model_close(u32 pos) {
     if (!s_on) return;
-    s_on = false;
+    s_on = g_pgxp_skip = false;
     s_open.hi = pos;
     if (pos > s_open.lo && s_built.size() < 2048) s_built.push_back(s_open);
 }
