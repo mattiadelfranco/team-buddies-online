@@ -66,6 +66,18 @@ export const E3={
  fire(S,p,k,t,ph=0,list){const L=[],top=k*1.75;(list||DEF).forEach(([x,z,r,h,f])=>{const s=1+.16*Math.sin(TAU*(t+f+ph)),H=h*s,al=Math.asin(r/H),pt=[];for(let i=0;i<=14;i++){const a=mix(-PI/2,al,i/14);pt.push([r*Math.cos(a),r+r*Math.sin(a)])}pt.push([r*.42*Math.cos(al),mix(r+r*Math.sin(al),r+H,.58)],[.012,r+H]);const ge=lathe(pt,28);L.push([ge,[p.x+x*k,p.y,p.z+z*k],[k,k,k]])});
   const m=soft({...V4(FIREC),y0:{value:p.y},H:{value:top}},`uniform vec3 a,b,c,d;uniform float y0,H;void main(){float u=(w.y-y0)/H;gl_FragColor=vec4(mix(b*1.05,a,smoothstep(.15,1.05,u)),1.);}`);bodies(S,L,m,'#8a1c06','#ffb23e',8,4.6);
   const EY=V(6.3,11.2,12.3).normalize();L.forEach(([ge,q,s],i)=>{const r=(list||DEF)[i][2]*k;inner(S,[[ge,[q[0]+EY.x*r*.9,q[1]+EY.y*r*.9-r*.12,q[2]+EY.z*r*.9],s.map(v=>v*.60)]],V(q[0]+EY.x*r*.9,q[1]+EY.y*r*.9+r*.35,q[2]+EY.z*r*.9),r*1.1)})},
+ // a buddy on fire: one fire that wraps him, its tongues bent, low in front so that he stays in sight, one tongue on his head, smoke above.
+ // k = the buddy's scale
+ burning(S,p,k,t){const EY=V(6.3,11.2,12.3).normalize(),RT=V(12.3,0,-6.3).normalize(),BK=V(-6.3,0,-12.3).normalize();
+  // across, back, foot height, radius, height, bend, phase
+  const tongues=(LL,ro)=>{const L=[],I=[],s=k;LL.forEach(([x,b,y0,r,h,bend,f])=>{const w=Math.sin(TAU*(t*2+f)),H=h*(1+.13*w),al=Math.asin(Math.min(.95,r/(H-r))),pt=[];for(let i=0;i<=14;i++){const a=mix(-PI/2,al,i/14);pt.push([r*Math.cos(a),r+r*Math.sin(a)])}const x0=r*Math.cos(al),y1=r+r*Math.sin(al);for(let i=1;i<=10;i++)pt.push([Math.max(.012,x0*(1-i/10)),mix(y1,H,i/10)]);
+    const mk=q=>{const g=lathe(pt.map(v=>[v[0]*q,v[1]*q]),24),P=g.attributes.position,bd=(bend+.10*Math.sin(TAU*(t*2+f+.3)))*q;for(let i=0;i<P.count;i++){const u=cl((P.getY(i)/q-r)/(H-r)),d=bd*Math.sin(u*PI*.9)*u*1.6;P.setX(i,P.getX(i)+RT.x*d);P.setZ(i,P.getZ(i)+RT.z*d)}g.computeVertexNormals();return g};
+    const c=p.clone().addScaledVector(RT,x*s).addScaledVector(BK,b*s);c.y+=y0*s;L.push([mk(1),[c.x,c.y,c.z],[s,s,s]]);const e=c.clone().addScaledVector(EY,r*s*1.05);e.y-=r*s*.10;I.push([mk(.60),[e.x,e.y,e.z],[s,s,s],r])});
+   const m=soft({...V4(FIREC),y0:{value:p.y},H:{value:k*4.4}},`uniform vec3 a,b,c,d;uniform float y0,H;void main(){float u=(w.y-y0)/H;gl_FragColor=vec4(mix(mix(b,c,.25),mix(a,b,.35),smoothstep(.0,.9,u)),1.);}`);bodies(S,L,m,'#8a1c06','#ffb23e',7,4,ro);
+   const n=soft({...V4(HOT),y0:{value:p.y},H:{value:k*3.2}},`uniform vec3 a,b,c,d;uniform float y0,H;void main(){gl_FragColor=vec4(ramp(a,b,c,d,clamp(1.-(w.y-y0)/H,0.,1.)),1.);}`);bodies(S,I,n,'#d2500c','#fff0a0',5.4,3,ro+4)};
+  tongues([[-.98,.35,0,.62,2.7,-.30,0],[-.48,.95,0,.72,4.0,.34,.35],[.40,.95,0,.76,4.5,-.36,.7],[1.02,.35,0,.62,3.1,.32,.15]],0);
+  tongues([[-1.16,-.95,0,.44,1.25,-.22,.5],[-.30,-1.55,0,.40,1.10,.20,.05],[.42,-1.52,0,.44,1.20,-.20,.6],[1.18,-.95,0,.45,1.25,.24,.85]],8);
+  tongues([[.04,.0,3.02,.34,1.25,.26,.4]],8)},
  // a dome resting on the ground, with the borders of the ground's patches all round and where it touches
  shield(S,p,k,t,hit=0){const g=new T.Group,prof=[],Y=k*.30,R=k*.88,top=k*1.10;for(let i=0;i<=14;i++){const a=-.34*(1-i/14);prof.push([R*Math.cos(a),Y+Y/Math.sin(.34)*Math.sin(a)])}for(let i=1;i<=40;i++){const a=i/40*PI/2;prof.push([R*Math.cos(a),Y+top*Math.sin(a)])}
   const m=soft({h:{value:hit},y0:{value:p.y},k:{value:k},t:{value:t}},`uniform float h,y0,k,t;void main(){float f=max(dot(normalize(n),e),0.),r=sqrt(1.-f*f),g=(w.y-y0)/k;vec3 deep=vec3(.05,.42,.86),lt=vec3(.62,.90,1.);float px=fwidth(r),s=smoothstep(.50,1.,r);vec3 q=mix(vec3(.30,.74,.97),deep,s);float A=mix(.16,.62,s)+h*.35;A=max(A,mix(.62,.16,smoothstep(.10,.62,g)));q=mix(q,vec3(.75,.95,1.),h*.6);
