@@ -51,7 +51,7 @@ static void parse_keys(const std::string& v, int (&out)[BIND_KEYS]) {
 }
 
 // the ini's format: an older ini gets a changed default once when it is read (2: smooth_sound on)
-static const int INI_VERSION = 6;
+static const int INI_VERSION = 7;
 
 // the actions whose Modern keys changed with ini_version 6, and the keys they had until then
 static const struct { int action; const char* key[BIND_KEYS]; } k_modern_before_6[] = {
@@ -146,6 +146,7 @@ void settings_load(const std::string& path) {
     B("vibration", s.vibration);
     B("analog_stick", s.analog_stick);
     B("mouse_aim", s.mouse_aim);
+    if (ini_version < 7) s.mouse_aim = false; // 7: off by default; only builds before a release had written it, as on
     B("aim_assist", s.aim_assist);
     B("move_to_aim", s.move_to_aim);
     B("skip_intro", s.skip_intro);

@@ -144,8 +144,8 @@ Keyboard and mouse, as they come (*Modern*):
 | Rotate the view | C | |
 | Battle menu | Esc, Enter | the MENU button |
 
-Your buddy looks where the mouse points, whatever way he walks. *Mouse aim*, *Aim assist* and *Move towards aim* are in the
-battle's menu and in the launcher's Settings, Controls tab.
+With *Mouse aim* on (it is off by default) your buddy looks where the mouse points, whatever way he walks. *Mouse aim*,
+*Aim assist* and *Move towards aim* are in the battle's menu and in the launcher's Settings, Controls tab.
 
 Two boxes at the top right choose with the mouse what your team builds, and whether it builds freely. The launcher's
 Settings, **Buttons** tab changes every key and controller button, or brings back the port's first keys (*Classic*).

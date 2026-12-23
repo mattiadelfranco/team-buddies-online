@@ -4,8 +4,8 @@
 
 ### Added
 - Mouse: a double click of the right button breaks the crate in front of your buddy, also while he walks.
-- Mouse aim: your buddy looks and fires where the mouse points, whatever way he walks (PROTO 32). *Aim assist* off: he looks
-  for no target and fires straight. *Move towards aim* on: up walks to the pointer, left and right are side steps. All
+- Mouse aim, off by default: your buddy looks and fires where the mouse points, whatever way he walks (PROTO 32). *Aim
+  assist* off: he looks for no target and fires straight. *Move towards aim* on: up walks to the pointer, left and right are side steps. All
   three are in the battle's menu and in the launcher's Settings, Controls tab.
 
 ### Changed
