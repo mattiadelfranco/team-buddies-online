@@ -15,11 +15,13 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x800AA5D0u, "hd_src_far_end"},
     {"ENG", 0x80097458u, "hd_src_far_end"},
     {"ENG", 0x8009725Cu, "hd_src_far_end"},
-    // and the effects (hd_effect.cpp): sprite, sight, wave, puff
+    // and the effects (hd_effect.cpp): sprite, sight, wave, puff, beam, what flies
     {"ENG", 0x8008F188u, "hd_fx_sprite_end"},
     {"ENG", 0x8009F798u, "hd_fx_sight_end"},
     {"ENG", 0x800889C4u, "hd_fx_wave_end"},
     {"ENG", 0x8008E858u, "hd_fx_puff_end"},
+    {"ENG", 0x800892E0u, "hd_fx_beam_end"},
+    {"ENG", 0x8009A620u, "hd_fx_shots_end"},
 };
 
 // More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -328,6 +330,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8009F798u, "hd_fx_sight(c);"},
     {"ENG", 0x800889C4u, "hd_fx_wave(c);"},
     {"ENG", 0x8008E858u, "hd_fx_puff(c);"},
+    {"ENG", 0x800892E0u, "hd_fx_beam(c);"},
     {"GAME", 0x800E75A4u, "hd_fx_landed(c->r[4]);"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): an order's sides, is its pile complete, where to
     // put a crate
