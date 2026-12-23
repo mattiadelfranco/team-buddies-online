@@ -126,6 +126,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     (recomp/region_*.inc: ENG 800A6354); those that fire by themselves spare the allies (GAME 800FC968);
 //     HELLO and REJECT end with what the machine runs (tbm::About), for the words of a refusal
 // 33: a custom level with toys of its own keeps the map's own two when a rule of its battle drops a crate with one (hidden_toys.cpp)
+//     a turret built from crates comes packed in a crate and fights for who opens it (turret_kit.cpp);
+//     a custom level's pads can be 3 x 3 crates, with toys of their own for the bigger piles (big_pad.cpp)
 const u16 PROTO = 33; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)

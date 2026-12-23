@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.17.0 - 2026-12-23
+
+### Added
+- Custom levels, European disc (SCES-02986): a turret can be built from crates and placed. It comes out small, in your
+  buddy's hands: put it down where you want it and break it, and the turret stands there and fights for your team. The
+  computer's teams set theirs around their pad, three at most (PROTO 33).
+- Custom levels, European disc (SCES-02986): a level can have pads of 3 x 3 crates (`pad_size`), with six new piles and up
+  to twelve more things to build. The computer's teams build them too (PROTO 33).
+- Level editor 0.3.0, which the launcher now asks for: 3 x 3 pads, the black crates and the switches that drop them shown on
+  the map, a copy that turns before you paste it, lava, ice and mud to paint, areas that hurt, heal or freeze drawn in
+  Ground, and special events made a step at a time.
+
+### Changed
+- Online: everyone needs this version, older ones cannot join it (PROTO 33). The matchmaking server stays as it is.
+
+### Fixed
+- Custom levels with items at the start of their own: a black crate that a rule of the battle drops gives the toy it should
+  again. On Sphinx Jinx it gave a small tank instead of the Plane (PROTO 33).
+
 ## 0.16.0 - 2026-12-23
 
 ### Added

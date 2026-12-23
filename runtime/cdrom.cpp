@@ -149,6 +149,10 @@ bool pack_fixed_starts() {
     const u32 k = s_pack_pick.load(std::memory_order_relaxed);
     return k && k <= s_packs.size() && s_packs[k - 1].map.fixed_starts;
 }
+const std::vector<std::pair<int, int>>* pack_big_pad() {
+    const u32 k = s_pack_pick.load(std::memory_order_relaxed);
+    return k && k <= s_packs.size() && s_packs[k - 1].map.big_pads ? &s_packs[k - 1].map.crates : nullptr;
+}
 const std::vector<int>* pack_hidden() {
     const u32 k = s_pack_pick.load(std::memory_order_relaxed);
     return k && k <= s_packs.size() && !s_packs[k - 1].map.hidden.empty() ? &s_packs[k - 1].map.hidden : nullptr;
