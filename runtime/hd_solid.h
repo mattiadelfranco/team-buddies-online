@@ -32,7 +32,8 @@ struct Solid {
 };
 
 Solid slab(const std::vector<P2>& outline, float depth, float bevel);
-enum Power { SPEED_UP, GUN_FRENZY, PUMPED_UP, AMMO_CACHE, SHIELD, JET_PACK, ROCKET_BOOTS, BIG_SLAP, BASE_REPAIR, TELEPORTER, SUPER_VISION, RANDOM, HEART, AMMO, ROUND, BELL, POWERS };
+enum Power { SPEED_UP, GUN_FRENZY, PUMPED_UP, AMMO_CACHE, SHIELD, JET_PACK, ROCKET_BOOTS, BIG_SLAP, BASE_REPAIR, TELEPORTER, SUPER_VISION, RANDOM, HEART, AMMO, ROUND, BELL,
+    STAR, SPIKE, BOLT, ROCKET, GRENADE, BULLET, POWERS }; // and what effects have: 1 high the first ones
 const Solid& power_up(int which); // about 2 units high, its middle at 0, its front to +z, up +y
 
 } // namespace hd

@@ -24,10 +24,9 @@ All their solid texels carry the see-through bit.
 |---|---|---|---|
 | Shield | one PUFF disc, add, colour runs cyan - blue - green, size pulses | 80097B58 -> 8008F188, when unit+820 = 68; +822 time left; centre 300 above the feet | 39-56 lines; while it lasts (disc is 2 x wider in texels than high on screen: round to the eye) |
 | Shield / unit hit | unit's colours tinted | 80076790(unit, kind, timer) -> unit+77 kind (1 white, 2 red, 3 green, 4 yellow, 5 black), +76 timer | few frames |
-| Healing, sparkle | 3 SPARK, add, 0x808080, every 7 game frames, rising | unit+80 bit 0x400; 80055600 -> 8008D4AC | small |
-| Frozen | the model's palettes change to ice (717E / 50FE); SPARKs round it | freeze ray (item 56), ice grenade (129); wave kind 7 | until it thaws |
-| On fire | FLAME01-08 at points of the body, add 0x808080 and 0x505050; dark smoke above | unit+200 bit 0x10000; 80076214 -> 8008E3D8, frame = +26 (33..40) | 6-30 lines each |
-| Stunned | 6 STAR_2 circling over the head, add, 0x408080 | unit+264 bit 0x4000000, timer +852; 8005D1EC -> 8008DAC0 | while stunned |
+| Frozen | the model's palettes change to ice (717E / 50FE); 3 SPARK, add, 0x808080, every 7 game frames, rising (class 80053CEC, the unit at +40) | unit+80 bit 0x400, temperature s32 +168 below 0; freeze ray (item 56), ice grenade (129); wave kind 7 | until it thaws |
+| On fire | FLAME01-08 at points of the body, add 0x808080 and 0x505050; dark smoke above | temperature s32 unit+168 above 3200; 80076214 -> 8008E3D8, frame = +26 (33..40), class 80053D64, the unit at +32 | 6-30 lines each |
+| Stunned | 6 STAR_2 circling over the head, add, 0x408080 | unit+264 bit 0x4000000, timer +852; 8005D1EC -> 8008DAC0 (class 80053CC4, the unit at +40) | while stunned |
 | Nearly dead | 4 drops TEAR_LEF every 16 game frames | health left < 50; 80056978 -> 8008D1DC | small |
 | Gun Frenzy | PUFF 0x605040 on both hands, add; ring at the muzzle | unit+820 = 65; 80097B58 | 15 lines |
 | Jet Pack | yellow model on the back, orange PUFF jet (0x004080 fading) | unit+820 = 69 | jet 8-18 lines |
