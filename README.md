@@ -9,6 +9,7 @@
   <a href="docs/BUILDING.md">Building</a> ·
   <a href="CHANGELOG.md">Changes</a> ·
   <a href="https://discord.gg/unfwrabEQ">Discord</a> ·
+  <a href="https://www.facebook.com/teambuddiesonline">Facebook</a> ·
   <a href="#credits">Credits</a>
 </p>
 
@@ -24,6 +25,8 @@ made all of this possible. See [Credits](#credits).
 
 **[Join the official Discord server](https://discord.gg/unfwrabEQ)** for support, bug reports and news. The launcher's
 menu links to it too.
+
+**[Follow the Facebook page](https://www.facebook.com/teambuddiesonline)** for news about the game and its level editor.
 
 > [!IMPORTANT]
 > Bring your own disc: you need a disc image of the **USA** or the **European** release
