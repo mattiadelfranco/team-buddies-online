@@ -11,6 +11,7 @@
 //   800947F4  draws one part of a model; 80098B58 and 800993F0 the crates
 //   80096C1C, 80097234, 800975DC, 800979B0, 800980BC, 800985B4  the heads of the loops over each kind of object: the
 //             object whose parts come next
+#include "hd_buddy.h"
 #include "hd_world.h"
 #include "region.h"
 #include <algorithm>
@@ -204,6 +205,7 @@ void hd_src_view() {
     s_view = hd_on();
     s_views++;
     s_obj = s_depth = 0;
+    hd_buddy_unit(0);
 }
 
 void hd_src_view_end(CPU*) { s_view = false; }
@@ -228,6 +230,7 @@ void hd_src_object(u32 object) {
     s_obj = object ? s_next_obj = s_next_obj % 0x7FFF + 1 : 0;
     // an object of the scenery has its own address at +116; its kind is at +184: 0 a tree, 1 a tower, 16 a flag's pole
     s_ink = s_obj;
+    hd_buddy_unit(object);
     s_vehicle = s_obj && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 100;
     s_tree = s_obj && !((mem_read32(object + 116) ^ object) & 0x1FFFFFFF) && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 0;
     if (s_tree) s_trees[object] = {32 + (s16)mem_read16(object + 8) / 512.f, 32 + (s16)mem_read16(object + 12) / 512.f, true};

@@ -5,6 +5,7 @@
 // primitive halfway between its two positions. Presentation only: emulated state is never touched, so it is
 // also safe online. Cost: the newest frame reaches the screen one vblank (16.7 ms) later.
 #include "psx.h"
+#include "hd_buddy.h"
 #include "hd_world.h"
 #include <algorithm>
 #include <chrono>
@@ -16,7 +17,7 @@ u32 g_gpu_packet = 0;
 extern u64 g_dbg_frames; // sched.cpp
 
 namespace {
-enum Kind : u8 { K_POLY, K_RECT, K_LINE, K_FILL };
+enum Kind : u8 { K_POLY, K_RECT, K_LINE, K_FILL, K_BUDDY }; // K_BUDDY: w, h = the drawing offset, color = which of the frame's
 
 struct Prim {
     Kind kind;
@@ -39,11 +40,15 @@ struct Prim {
     float dx[4], dy[4];   // per vertex: where it was in the previous frame, relative (in-between frames move it back
                           // by that times 1 - t)
     bool on_screen;       // draws into the displayed buffer
+    bool shade;           // the HD trial's shade under something, for the game's (K_POLY): w, h = the drawing offset, color = which look
     bool still;           // the port's own 2D drawing (g_gpu_flat2d): never matched, drawn where it is
 };
 
 struct Frame {
     std::vector<Prim> prims;
+    std::vector<HdBuddy> buddies;
+    std::vector<HdLook> looks;
+    void clear() { prims.clear(); buddies.clear(); looks.clear(); }
     int ox = 0, oy = 0, dw = 640, dh = 240; // display rectangle this frame was shown in
     long long c = 0;                        // vblank from which the original game shows it
     float matched = 0;                      // share of its on-screen primitives found in the frame before it
@@ -71,11 +76,11 @@ u64 fnv(u64 h, u64 v) {
 }
 
 void reset() {
-    s_rec.prims.clear();
-    s_done.prims.clear();
-    s_cur.prims.clear();
-    s_prev.prims.clear();
-    s_prev2.prims.clear();
+    s_rec.clear();
+    s_done.clear();
+    s_cur.clear();
+    s_prev.clear();
+    s_prev2.clear();
     s_flip_pending = s_have_cur = s_have_prev = s_have_prev2 = false;
     s_vcount = 0;
     s_period = 1;
@@ -94,6 +99,7 @@ Prim* push(Kind k) {
     p.color = 0;
     p.match = -1;
     p.inherit = false;
+    p.shade = false;
     p.still = g_gpu_flat2d;
     p.how = 0;
     for (int k = 0; k < 4; k++) p.dx[k] = p.dy[k] = 0;
@@ -105,7 +111,7 @@ Prim* push(Kind k) {
 void finalize(Frame& f) {
     for (Prim& p : f.prims) {
         float x0, y0, x1, y1;
-        if (p.kind == K_RECT || p.kind == K_FILL) {
+        if (p.kind == K_RECT || p.kind == K_FILL || p.kind == K_BUDDY) {
             x0 = (float)p.v[0].x; y0 = (float)p.v[0].y; x1 = x0 + p.w; y1 = y0 + p.h;
         } else {
             x0 = y0 = 1e9f; x1 = y1 = -1e9f;
@@ -134,6 +140,7 @@ void finalize(Frame& f) {
         if (!(p.flags & PF_TEXTURED) && p.kind != K_POLY) h = fnv(h, p.color);
         h = fnv(h, (u64)(u16)(c1x - f.ox) | (u64)(u16)(c1y - f.oy) << 16 | (u64)(u16)(c2x - f.ox) << 32 | (u64)(u16)(c2y - f.oy) << 48);
         h = fnv(h, (u8)p.st.icon);
+        if (p.shade) h = fnv(h, 1);
         if (p.st.hd_tile >= 0) h = fnv(h, (u64)p.st.hd_tile); // a square of the ground, known by its place
         p.key = h;
     }
@@ -260,7 +267,7 @@ static void rigid_parts(std::vector<Prim>& B, const std::vector<int>& ob) {
 void match() {
     std::vector<Prim>& A = s_prev.prims;
     std::vector<Prim>& B = s_cur.prims;
-    auto matchable = [](const Prim& p) { return p.on_screen && p.kind != K_FILL && !p.still; };
+    auto matchable = [](const Prim& p) { return p.on_screen && p.kind != K_FILL && p.kind != K_BUDDY && !p.still; };
     static std::vector<int> oa, ob, rank_a;
     oa.clear();
     ob.clear();
@@ -725,9 +732,32 @@ void draw(const Frame& A, const Frame& B, float t) {
             }
         }
         switch (b.kind) {
+        case K_BUDDY: { // the same part of the same one, in the same view, then
+            const HdBuddy& now = B.buddies[b.color];
+            const HdBuddy* then = nullptr;
+            for (const Prim& q : A.prims) {
+                if (q.kind != K_BUDDY || q.w - A.ox != b.w - B.ox || q.h - A.oy != b.h - B.oy) continue;
+                const HdBuddy& o = A.buddies[q.color];
+                if (o.unit == now.unit && o.part == now.part) { then = &o; break; }
+            }
+            const HdBuddy mid = then ? hd_buddy_between(*then, now, t) : now;
+            const std::vector<HdVertex>& m = hd_model_draw(&mid);
+            if (!m.empty()) g_renderer->hd_model(m.data(), (int)m.size(), (float)(b.w + dx), (float)(b.h + dy), st);
+            break;
+        }
         case K_POLY: {
             VertexF v[4];
             for (int k = 0; k < b.n; k++) v[k] = vert(k);
+            if (b.shade) {
+                HdVertex q[4];
+                for (int k = 0; k < 4; k++) q[k] = {v[k].x - (float)(b.w + dx), v[k].y - (float)(b.h + dy), v[k].w > 0 ? v[k].w : 1.f, 0, 0, 0};
+                const HdLook was = hd_model_look();
+                hd_model_look(B.looks[b.color]);
+                const std::vector<HdVertex>& m = hd_model_shade(q);
+                hd_model_look(was);
+                if (!m.empty()) g_renderer->hd_model(m.data(), (int)m.size(), (float)(b.w + dx), (float)(b.h + dy), st, true);
+                break;
+            }
             if (!too_big(b.v[0], b.v[1], b.v[2])) g_renderer->interp_tri(v, b.flags, st);
             if (b.n == 4 && !too_big(b.v[1], b.v[2], b.v[3])) {
                 VertexF q[3] = {v[1], v[2], v[3]};
@@ -761,6 +791,31 @@ void interp_rec_poly(const Vertex* v, int n, int flags, const GpuDrawState& st) 
     p->flags = flags;
     p->st = st;
     for (int k = 0; k < n; k++) p->v[k] = v[k];
+}
+
+void interp_rec_buddy(const HdBuddy& b, int offx, int offy, const GpuDrawState& st) {
+    Prim* p = push(K_BUDDY);
+    if (!p) return;
+    p->st = st;
+    p->v[0] = Vertex{offx, offy, 0, 0, 0, 0, 0};
+    p->w = offx;
+    p->h = offy;
+    p->color = (u32)s_rec.buddies.size();
+    s_rec.buddies.push_back(b);
+}
+
+void interp_rec_shade(const Vertex* v, int offx, int offy, const GpuDrawState& st) {
+    Prim* p = push(K_POLY);
+    if (!p) return;
+    p->n = 4;
+    p->flags = PF_SEMI;
+    p->st = st;
+    for (int k = 0; k < 4; k++) p->v[k] = v[k];
+    p->shade = true;
+    p->w = offx;
+    p->h = offy;
+    p->color = (u32)s_rec.looks.size();
+    s_rec.looks.push_back(hd_model_look());
 }
 
 void interp_rec_rect(s32 x, s32 y, s32 w, s32 h, u32 color, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy) {
@@ -804,7 +859,7 @@ void interp_flip(const DisplayInfo& d) {
     s_rec.c = s_vcount + 1; // the original shows it from the next vblank on
     finalize(s_rec);
     std::swap(s_rec, s_done); // a second flip before the next vblank just replaces the finished frame
-    s_rec.prims.clear();
+    s_rec.clear();
     s_flip_pending = true;
 }
 
@@ -880,7 +935,7 @@ bool interp_present(const DisplayInfo& d) {
         std::swap(s_prev2, s_prev); // prev2 <- prev <- cur <- done (keeps each frame's matches to the one before)
         std::swap(s_prev, s_cur);
         std::swap(s_cur, s_done);
-        s_done.prims.clear();
+        s_done.clear();
         s_have_prev2 = s_have_prev;
         s_have_prev = s_have_cur;
         s_have_cur = true;

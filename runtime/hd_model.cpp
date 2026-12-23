@@ -1,10 +1,9 @@
-// hd_model.cpp - trial of the HD look (TB_HD): the units drawn as round shapes of the port's own, in place of the game's
-// few flat faces.
+// hd_model.cpp - trial of the HD look (TB_HD): the models drawn as shapes of the port's own, in place of the game's few
+// flat faces, and flat faces with pictures of the port's own.
 //
 // The routines that write a model's faces are hooked (hd_source.cpp): which model it is (by a hash of its data), the
-// matrix it is seen with, the light, the palette. A unit's body is a pill, painted by areas with exact borders; hands and
-// feet are the game's own shapes made round. Colours come from the palette in use, so a team keeps its colour and a unit
-// that flashes or burns still shows it.
+// matrix it is seen with, the light, the palette. The buddies are hd_buddy.cpp's.
+#include "hd_buddy.h"
 #include "hd_world.h"
 #include <algorithm>
 #include <array>
@@ -30,186 +29,10 @@ const Rgb K_INK = {13, 13, 14}, K_WHITE = {255, 255, 255};
 Rgb by(Rgb c, float k) { return {std::min(255.f, c.r * k), std::min(255.f, c.g * k), std::min(255.f, c.b * k)}; }
 Rgb deep(Rgb c, float k = 1) { auto f = [k](float v) { v /= 255; return 255 * k * (0.52f * v * v + 0.10f * v); }; return {f(c.r), f(c.g), f(c.b)}; } // its own shade: darker and fuller
 
-// what a point is painted with: the team's colour or one of these
-enum Ink : u8 { TEAM, BAND, INK, WHITE, YELLOW, GLOVE, BOOT, INKS };
-struct Point { V3 p, n; Ink ink; };
-struct Shape { std::vector<Point> v; std::vector<std::array<int, 3>> t; bool pill = false; std::vector<V3> hull; std::vector<int> corner; };
-
-// ---------------------------------------------------------------- the pill
-// along x from the feet (2) to the top of the hat (419), around it; the face looks along +y
-// (the mock-up's measures: 2.56 tall, 0.72 round, a half sphere on top and a shallower bowl below)
-const float FOOT = 2, TOP = 419, TALL = TOP - FOOT, UNIT = TALL / 2.56f, R = 0.72f * UNIT, LOW = FOOT + 0.72f * R, HIGH = TOP - R;
-float radius(float x) {
-    if (x < LOW) { const float t = std::clamp((LOW - x) / (LOW - FOOT), 0.f, 1.f); return R * std::sqrt(1 - t * t); }
-    if (x > HIGH) { const float t = std::clamp((x - HIGH) / (TOP - HIGH), 0.f, 1.f); return R * std::sqrt(1 - t * t); }
-    return R;
-}
-Point on_pill(float a, float x, Ink ink) { // a: along the round, in units of the straight side
-    const float th = a / R, r = radius(x), d = 0.25f;
-    const float x0 = std::max(FOOT, x - d), x1 = std::min(TOP, x + d), slope = (radius(x1) - radius(x0)) / (x1 - x0);
-    V3 n = unit({-slope, std::cos(th), std::sin(th)});
-    if (x <= FOOT + 0.01f) n = {-1, 0, 0};
-    if (x >= TOP - 0.01f) n = {1, 0, 0};
-    return {{x, r * std::cos(th), r * std::sin(th)}, n, ink};
-}
-
-struct P2 { float a, x; };
-using Poly = std::vector<P2>;
-template <class F> void inside(Poly& p, F f) { // the part where f < 0, its border straight between the corners
-    Poly o;
-    for (size_t i = 0; i < p.size(); i++) {
-        const P2 s = p[i], e = p[(i + 1) % p.size()];
-        const float ds = f(s), de = f(e);
-        if (ds <= 0) o.push_back(s);
-        if ((ds < 0 && de > 0) || (ds > 0 && de < 0)) { const float t = ds / (ds - de); o.push_back({s.a + (e.a - s.a) * t, s.x + (e.x - s.x) * t}); }
-    }
-    p.swap(o);
-}
-struct Pill {
-    Shape s;
-    float ca[2], cx[2]; // the cell
-    void put(const Poly& p, Ink ink) {
-        if (p.size() < 3) return;
-        const int first = (int)s.v.size();
-        // on the flat face of the whole cell, so that cells cut differently leave no gaps between them
-        const Point c[4] = {on_pill(ca[0], cx[0], ink), on_pill(ca[1], cx[0], ink), on_pill(ca[0], cx[1], ink), on_pill(ca[1], cx[1], ink)};
-        for (const P2& q : p) {
-            const float u = (q.a - ca[0]) / (ca[1] - ca[0]), v = (q.x - cx[0]) / (cx[1] - cx[0]);
-            auto at = [&](V3 Point::*m) { return (c[0].*m * (1 - u) + c[1].*m * u) * (1 - v) + (c[2].*m * (1 - u) + c[3].*m * u) * v; };
-            s.v.push_back({at(&Point::p), unit(at(&Point::n)), ink});
-        }
-        for (int k = 2; k < (int)p.size(); k++) s.t.push_back({first, first + k - 1, first + k});
-    }
-    template <class F> void cell(float a0, float x0, float a1, float x1, F f, Ink ink, int deeper) {
-        const float d = f(P2{(a0 + a1) / 2, (x0 + x1) / 2}), r = std::hypot(a1 - a0, x1 - x0) / 2;
-        if (d > r) return;
-        if (d > -r && deeper > 0) {
-            const float am = (a0 + a1) / 2, xm = (x0 + x1) / 2;
-            cell(a0, x0, am, xm, f, ink, deeper - 1); cell(am, x0, a1, xm, f, ink, deeper - 1);
-            cell(a0, xm, am, x1, f, ink, deeper - 1); cell(am, xm, a1, x1, f, ink, deeper - 1);
-            return;
-        }
-        Poly p = {{a0, x0}, {a1, x0}, {a1, x1}, {a0, x1}};
-        if (d > -r) inside(p, f);
-        put(p, ink);
-    }
-    // an area, by the distance to its border (less than 0 inside)
-    template <class F> void area(F f, Ink ink) {
-        std::vector<float> xs; // rows: even on the side, by angle on the ends
-        const int fine = ink == TEAM ? 2 : 1, up = 9 * fine;
-        for (int k = 0; k < 7; k++) xs.push_back(LOW - (LOW - FOOT) * std::cos(1.5707963f * k / 7));
-        const int side = ink == WHITE ? 24 : 8; // the face changes colour with its height
-        for (int k = 0; k < side; k++) xs.push_back(LOW + (HIGH - LOW) * k / side);
-        for (int k = 0; k <= up; k++) xs.push_back(HIGH + (TOP - HIGH) * std::sin(1.5707963f * k / up));
-        const int around = 32 * fine;
-        const float w = 6.2831853f * R / around;
-        for (size_t j = 0; j + 1 < xs.size(); j++)
-            for (int i = 0; i < around; i++) {
-                ca[0] = (i - around / 2) * w; ca[1] = (i + 1 - around / 2) * w; cx[0] = xs[j]; cx[1] = xs[j + 1];
-                cell(ca[0], cx[0], ca[1], cx[1], f, ink, ink == TEAM ? 0 : 3);
-            }
-    }
-};
-float box(P2 p, float a, float x, float wa, float wx, float r) { // with round corners
-    const float qa = std::fabs(p.a - a) - wa + r, qx = std::fabs(p.x - x) - wx + r;
-    return std::hypot(std::max(qa, 0.f), std::max(qx, 0.f)) + std::min(std::max(qa, qx), 0.f) - r;
-}
-float line(P2 p, P2 a, P2 b, float r) {
-    const float da = b.a - a.a, dx = b.x - a.x, t = std::clamp(((p.a - a.a) * da + (p.x - a.x) * dx) / (da * da + dx * dx), 0.f, 1.f);
-    return std::hypot(p.a - a.a - da * t, p.x - a.x - dx * t) - r;
-}
-float oval(P2 p, float a, float x, float wa, float wx) { const float k = std::hypot((p.a - a) / wa, (p.x - x) / wx); return (k - 1) * std::min(wa, wx); }
-
-const Shape& pill(bool plain) {
-    static Shape made[2];
-    Shape& s = made[plain];
-    if (!s.v.empty()) return s;
-    Pill b;
-    b.area([](P2) { return -1e6f; }, TEAM);
-    if (!plain) { // where things are: degrees from the front, height from 0 to 1
-        auto at = [](float deg, float v) { return P2{deg / 57.29578f * R, FOOT + TALL * v}; };
-        auto figure = [&](std::vector<P2> q, Ink in, float w) { // a closed figure and the line around it
-            for (P2& c : q) c = at(c.a, c.x);
-            auto d = [q](P2 p) {
-                float best = 1e9f;
-                bool in_ = false;
-                for (size_t i = 0, j = q.size() - 1; i < q.size(); j = i++) {
-                    best = std::min(best, line(p, q[j], q[i], 0));
-                    if ((q[i].x > p.x) != (q[j].x > p.x) && p.a < (q[j].a - q[i].a) * (p.x - q[i].x) / (q[j].x - q[i].x) + q[i].a) in_ = !in_;
-                }
-                return in_ ? -best : best;
-            };
-            if (w > 0) b.area([=](P2 p) { return d(p) - w; }, INK);
-            b.area([=](P2 p) { return d(p) + w; }, in);
-        };
-        for (float g : {-1.f, 1.f}) { const P2 p0 = at(g * 72, 0.50f), p1 = at(g * 180, 0.52f); b.area([=](P2 p) { return line(p, p0, p1, 2.2f); }, INK); }
-        figure({{-68, .675f}, {0, .655f}, {68, .675f}, {72, .45f}, {0, .435f}, {-72, .45f}}, BAND, 2.3f);
-        figure({{-57, .662f}, {0, .645f}, {57, .662f}, {57, .46f}, {0, .44f}, {-57, .46f}}, WHITE, 1.75f);
-        for (float g : {-1.f, 1.f}) {
-            const P2 e = at(g * 17 + 1, .548f);
-            b.area([=](P2 p) { return oval(p, e.a, e.x, 15.1f, 35.8f); }, INK);
-            const P2 k0 = {e.a - 2.2f, e.x - 0.8f}, k1 = {e.a - 22.3f, e.x + 21.2f}, k2 = {e.a - 22.3f, e.x - 6.5f}; // the bite out of it
-            b.area([=](P2 p) {
-                auto half = [&](P2 m, P2 n) { return ((n.x - m.x) * (p.a - m.a) - (n.a - m.a) * (p.x - m.x)) / std::hypot(n.a - m.a, n.x - m.x); };
-                return -std::min({half(k0, k2), half(k2, k1), half(k1, k0)});
-            }, WHITE);
-        }
-        const P2 mouth = at(46, .50f);
-        b.area([=](P2 p) { return oval(p, mouth.a, mouth.x, 9, 8); }, INK);
-        for (float g : {-1.f, 1.f}) figure({{g * 46, .475f}, {g * 66, .475f}, {g * 66, .24f}, {g * 46, .24f}}, INK, 0);
-        const float y0 = FOOT + TALL * .235f, y1 = FOOT + TALL * .31f;
-        b.area([=](P2 p) { return std::fabs(p.x - (y0 + y1) / 2) - (y1 - y0) / 2; }, INK);
-        figure({{-19, .275f}, {19, .275f}, {22, .24f}, {17, .175f}, {-17, .175f}, {-22, .24f}}, YELLOW, 1.9f);
-        figure({{-17, .835f}, {-8, .845f}, {0, .785f}, {8, .845f}, {17, .835f}, {4, .715f}, {-4, .715f}}, YELLOW, 1.9f);
-    }
-    s = std::move(b.s);
-    s.pill = true;
-    return s;
-}
-
-// ---------------------------------------------------------------- hands and feet: flat faces from rings of corners
-struct Turn { V3 x, y, z, at; float k; }; // a shape's own axes and place within the game's part
-Shape loft(const std::vector<std::vector<V3>>& rings, Ink ink, const Turn& w) {
-    std::vector<V3> p;
-    std::vector<std::array<int, 3>> t;
-    const int n = (int)rings[0].size(), m = (int)rings.size();
-    for (const auto& r : rings) for (V3 q : r) p.push_back(w.at + (w.x * q.x + w.y * q.y + w.z * q.z) * w.k);
-    for (int k = 0; k + 1 < m; k++) for (int i = 0; i < n; i++) { const int a = k * n + i, b = k * n + (i + 1) % n; t.push_back({a, b, a + n}); t.push_back({b, b + n, a + n}); }
-    for (int i = 1; i + 1 < n; i++) { t.push_back({0, i, i + 1}); t.push_back({(m - 1) * n, (m - 1) * n + i, (m - 1) * n + i + 1}); }
-    V3 mid{};
-    for (V3 q : p) mid = mid + q * (1.f / (float)p.size());
-    Shape s;
-    for (const auto& f : t) {
-        V3 c = unit(cross(p[f[1]] - p[f[0]], p[f[2]] - p[f[0]]));
-        if (dot(c, p[f[0]] - mid) < 0) c = c * -1;
-        const int first = (int)s.v.size();
-        for (int k : f) s.v.push_back({p[k], c, ink});
-        s.t.push_back({first, first + 1, first + 2});
-    }
-    s.hull = p; // the line around it: its corners pushed out from the middle
-    for (V3& q : s.hull) q = unit(q - mid);
-    s.corner.clear();
-    for (const auto& f : t) for (int k : f) s.corner.push_back(k);
-    return s;
-}
-std::vector<V3> ring8(float r, float y) { std::vector<V3> o; for (int i = 0; i < 8; i++) { const float a = -(i + 0.5f) * 0.7853982f; o.push_back({r * std::cos(a), y, r * std::sin(a)}); } return o; }
-std::vector<V3> sole(float w, float l0, float l1, float y, float c) { return {{-w + c, y, l1}, {w - c, y, l1}, {w, y, l1 - c}, {w, y, -l0 + c}, {w - c, y, -l0}, {-w + c, y, -l0}, {-w, y, -l0 + c}, {-w, y, l1 - c}}; }
-const Shape& hand(bool left) {
-    static Shape s[2];
-    const float g = left ? -1.f : 1.f;
-    if (s[left].v.empty()) s[left] = loft({ring8(.17f, -.38f), ring8(.33f, -.20f), ring8(.35f, .10f), ring8(.20f, .36f)}, GLOVE, {{0, 0, 1}, {-1, 0, 0}, {0, 1, 0}, {42, -4, 16 * g}, UNIT});
-    return s[left];
-}
-const Shape& boot(bool left) {
-    static Shape s[2];
-    const float g = left ? -1.f : 1.f;
-    if (s[left].v.empty()) s[left] = loft({sole(.46f, .52f, .90f, 0, .20f), sole(.46f, .52f, .90f, .16f, .20f), sole(.40f, .48f, .80f, .42f, .20f), sole(.28f, .42f, .34f, .66f, .14f)}, BOOT, {{0, 0, 1}, {0, -1, 0}, {1, 0, 0}, {42, 30, 2 * g}, UNIT});
-    return s[left];
-}
-
 // ---------------------------------------------------------------- one model as it was drawn
 struct Seen {
-    int kind = 0, age = 0, drawn = 0; // where on the screen its view is, 0: not yet
+    HdBuddy buddy;
+    int age = 0, drawn = 0; // where on the screen its view is, 0: not yet
     u32 lo = 0, hi = 0, model = 0, col = 0;
     u16 clut = 0, page = 0; int u = 0, v = 0;
     double m[3][3], at[3];
@@ -220,7 +43,6 @@ std::vector<Seen> s_built, s_sent;
 Seen s_open;
 bool s_on;
 
-enum { NONE, BODY, HAND, HAND_LEFT, BOOT_, BOOT_LEFT, HIDDEN }; // HIDDEN: a part the port's shape has in another one
 u32 hash_of(u32 a) {
     u32 h = 2166136261u;
     for (int guard = 0; guard < 4096; guard++) {
@@ -231,14 +53,6 @@ u32 hash_of(u32 a) {
     }
     return h;
 }
-int kind_of(u32 hash) {
-    static const std::unordered_map<u32, int> K = {
-#include "hd_model_kinds.inc"
-    };
-    auto k = K.find(hash);
-    return k == K.end() ? NONE : k->second;
-}
-
 Rgb texel(const Seen& s, int u, int v) { // of the picture it is drawn with, now
     const u16* vr = gpu_vram();
     u += s.u; v += s.v;
@@ -283,13 +97,11 @@ void hd_model_camera(const HdCamera& c) {
 void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos) {
     s_on = false;
     const u32 hash = hash_of(model);
-    const int kind = kind_of(hash);
+    const HdBuddy buddy = hd_buddy_part(hash);
     static const bool tell = getenv("TB_HD_DUMP") != nullptr;
-    if (tell) { static std::map<u32, u32> told; if (told.insert({hash, model}).second) plog("model %08X hash %08X kind %d\n", model, hash, kind); }
-    // the port's buddies wait for their expressions: until then the game's own, unless TB_HD_BUDDIES is set
-    static const bool buddies = getenv("TB_HD_BUDDIES") != nullptr;
+    if (tell) { static std::map<u32, u32> told; if (told.insert({hash, model}).second) plog("model %08X hash %08X buddy %d\n", model, hash, (int)buddy.part); }
     Seen s;
-    s.kind = kind; s.lo = pos; s.model = model; s.col = col & 0xFFFFFF;
+    s.buddy = buddy; s.lo = pos; s.model = model; s.col = col & 0xFFFFFF;
     s.clut = (u16)(clut >> 16); s.page = (u16)page; s.u = clut & 255; s.v = clut >> 8 & 255;
     auto half = [](u32 reg, int k) { const u32 w = gte_read_ctrl(reg + (u32)k / 2); return (double)(s16)(k & 1 ? w >> 16 : w); };
     for (int k = 0; k < 9; k++) s.m[k / 3][k % 3] = half(0, k) / 4096;
@@ -301,7 +113,7 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos) {
     // the game squeezes the picture through the matrix, a row for each direction: the rows' lengths say how much
     auto len = [&](int r) { return (float)std::sqrt(s.m[r][0] * s.m[r][0] + s.m[r][1] * s.m[r][1] + s.m[r][2] * s.m[r][2]); };
     if (len(2) > 0) s_eye = {s.ox, s.oy, s.h * s.wide * len(0) / len(2), s.h * len(1) / len(2)};
-    if (!kind || !buddies) return;
+    if (!buddy.part) return;
     s_open = s;
     s_on = true;
 }
@@ -317,6 +129,13 @@ void hd_model_list() { // a list goes out: which of the models noted are in it i
     s_sent.clear();
     for (Seen& s : s_built) if (s.age < 100) s_sent.push_back(s);
     std::sort(s_sent.begin(), s_sent.end(), [](const Seen& a, const Seen& b) { return a.lo < b.lo; });
+    std::unordered_map<int, const Seen*> bodies; // hands move with theirs
+    for (const Seen& s : s_sent) if (s.buddy.part == HdBuddy::BODY) bodies[s.buddy.group] = &s;
+    for (Seen& s : s_sent) {
+        auto b = bodies.find(s.buddy.group);
+        if (b == bodies.end()) continue;
+        for (int r = 0; r < 3; r++) { s.buddy.bat[r] = b->second->at[r]; for (int c = 0; c < 3; c++) s.buddy.bm[r][c] = b->second->m[r][c]; }
+    }
 }
 int hd_model_of(u32 addr) {
     auto s = std::upper_bound(s_sent.begin(), s_sent.end(), addr, [](u32 a, const Seen& b) { return a < b.lo; });
@@ -330,98 +149,41 @@ void hd_model_sent() {
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](Seen& s) { return gone.count(s.lo) || ++s.age > 2; }), s_built.end());
 }
 
-// the model as triangles on the screen, those turned away left out
-const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view) {
+namespace {
+bool all_white(u16 clut) { // hit: every colour of the palette is white for a moment
+    const u16* p = gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16;
+    for (int i = 1; i < 16; i++) if ((p[i] & 0x7FFF) != 0x7FFF) return false;
+    return true;
+}
+} // namespace
+
+// the model as it is seen now, for hd_buddy_draw(); null: nothing to draw
+const HdBuddy* hd_model_shown(int which, float line_w, int view) {
+    if (which < 0 || which >= (int)s_sent.size()) return nullptr;
+    Seen& s = s_sent[(size_t)which];
+    s.drawn = view;
+    HdBuddy& b = s.buddy;
+    if (b.part == HdBuddy::HIDDEN) return nullptr;
+    for (int r = 0; r < 3; r++) { b.at[r] = s.at[r]; for (int c = 0; c < 3; c++) b.m[r][c] = s.m[r][c]; }
+    b.ox = s.ox; b.oy = s.oy; b.h = s.h; b.wide = s.wide; b.line = line_w;
+    b.light[0] = s_light.x; b.light[1] = s_light.y; b.light[2] = s_light.z;
+    b.white = b.part == HdBuddy::BODY && all_white(s.clut);
+    b.colour = s.col == 0xB2B2B2 ? 0xFFFFFF : s.col == 0x191919 ? 0x2A2626 : s.col;
+    return &b;
+}
+const std::vector<HdVertex>& hd_model_draw(const HdBuddy* b) {
     static std::vector<HdVertex> out;
     out.clear();
-    if (which < 0 || which >= (int)s_sent.size()) return out;
-    s_sent[(size_t)which].drawn = view;
-    const Seen& s = s_sent[(size_t)which];
-    Rgb inks[INKS];
-    bool plain = false;
-    const Shape* shape;
-    if (s.kind == HIDDEN) return out;
-    if (s.kind == BODY) {
-        const Rgb base = texel(s, 30, 12), dark = texel(s, 30, 50); // its cloth, its belt: when it flashes all is one colour
-        plain = std::max({dark.r, dark.g, dark.b}) > 90;
-        for (Rgb& i : inks) i = base;
-        if (!plain) {
-            team_of(base, inks[TEAM], inks[BAND]);
-            inks[INK] = {16, 17, 19}; inks[WHITE] = {255, 255, 255}; inks[YELLOW] = {247, 220, 0};
-        }
-        shape = &pill(plain);
-    } else {
-        const bool is_hand = s.kind == HAND || s.kind == HAND_LEFT;
-        shape = is_hand ? &hand(s.kind == HAND_LEFT) : &boot(s.kind == BOOT_LEFT);
-        const Rgb c = {(float)(s.col & 255), (float)(s.col >> 8 & 255), (float)(s.col >> 16 & 255)};
-        inks[GLOVE] = s.col == 0xB2B2B2 ? Rgb{255, 255, 255} : c;
-        inks[BOOT] = s.col == 0x191919 ? Rgb{38, 38, 42} : c;
-    }
-    // where the camera is, from the model
-    double inv[3][3], (&m)[3][3] = const_cast<Seen&>(s).m;
-    const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    if (std::fabs(det) < 1e-9) return out;
-    for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) {
-        const int a = (c + 1) % 3, b = (c + 2) % 3, d = (r + 1) % 3, e = (r + 2) % 3;
-        inv[r][c] = (m[a][d] * m[b][e] - m[a][e] * m[b][d]) / det;
-    }
-    float eye[3];
-    for (int r = 0; r < 3; r++) eye[r] = (float)-(inv[r][0] * s.at[0] + inv[r][1] * s.at[1] + inv[r][2] * s.at[2]);
-    const V3 from = {eye[0], eye[1], eye[2]};
-    auto place = [&](V3 p, HdVertex& o) {
-        double c[3];
-        for (int r = 0; r < 3; r++) c[r] = m[r][0] * p.x + m[r][1] * p.y + m[r][2] * p.z + s.at[r];
-        if (c[2] < 16) return false;
-        o.x = (float)(s.ox + c[0] * s.h / c[2] * s.wide); o.y = (float)(s.oy + c[1] * s.h / c[2]); o.w = (float)(c[2] / 4096);
-        return true;
-    };
-    const float low = s.kind == BODY ? 0.84f : s.kind == HAND || s.kind == HAND_LEFT ? 0.80f : 0.45f;
-    auto shade = [&](Rgb c, V3 n) {
-        V3 o;
-        float* q[3] = {&o.x, &o.y, &o.z};
-        for (int r = 0; r < 3; r++) *q[r] = (float)((m[r][0] * n.x + m[r][1] * n.y + m[r][2] * n.z) / std::sqrt(m[r][0] * m[r][0] + m[r][1] * m[r][1] + m[r][2] * m[r][2]));
-        return by(c, lit(unit(o), low));
-    };
-    auto put = [](HdVertex& o, Rgb c) { auto u = [](float v) { return (u8)std::clamp(v + 0.5f, 0.f, 255.f); }; o.r = u(c.r); o.g = u(c.g); o.b = u(c.b); };
-    static std::vector<HdVertex> at;
-    static std::vector<float> near_;
-    at.resize(shape->v.size());
-    for (size_t i = 0; i < at.size(); i++) if (!place(shape->v[i].p, at[i])) return out;
-    if (line_w > 0) { // the black line around it: its far side, grown
-        std::vector<HdVertex> big = at;
-        const float k = 1.5f * line_w / s.h * (float)s.at[2]; // thicker than on the ground, as in the mock-up
-        auto grown = [&](size_t i) { return shape->hull.empty() ? shape->v[i].n : shape->hull[(size_t)shape->corner[i]]; };
-        for (size_t i = 0; i < big.size(); i++) { if (!place(shape->v[i].p + grown(i) * k, big[i])) return out; put(big[i], {13, 13, 14}); }
-        for (const auto& t : shape->t) {
-            if (shape->pill && shape->v[t[0]].ink != TEAM) break;
-            if (dot(shape->v[t[0]].n + shape->v[t[1]].n + shape->v[t[2]].n, from - shape->v[t[0]].p) >= 0) continue;
-            for (int c : t) out.push_back(big[(size_t)c]);
-        }
-    }
-    for (size_t i = 0; i < at.size(); i++) {
-        const Ink k = shape->v[i].ink;
-        Rgb c = inks[k];
-        if (k == WHITE && !plain) { // the helmet's shade on the top of the face
-            const float t = (0.665f - (shape->v[i].p.x - FOOT) / TALL) / 0.225f;
-            c = t < 0.22f ? mix({141, 146, 150}, {226, 229, 230}, std::max(0.f, t / 0.22f)) : mix({226, 229, 230}, K_WHITE, std::min(1.f, (t - 0.22f) / 0.18f));
-        }
-        put(at[i], shade(c, shape->v[i].n));
-    }
-    struct Face { float d; int t; };
-    static std::vector<Face> faces;
-    faces.clear();
-    for (size_t i = 0; i < shape->t.size(); i++) {
-        const auto& t = shape->t[i];
-        const V3 a = shape->v[t[0]].p, b = shape->v[t[1]].p, c = shape->v[t[2]].p;
-        V3 n = cross(b - a, c - a);
-        if (dot(n, shape->v[t[0]].n + shape->v[t[1]].n + shape->v[t[2]].n) < 0) n = n * -1;
-        if (dot(n, from - a) <= 0) continue;
-        faces.push_back({at[t[0]].w + at[t[1]].w + at[t[2]].w, (int)i});
-    }
-    if (!shape->pill) std::stable_sort(faces.begin(), faces.end(), [](const Face& a, const Face& b) { return a.d > b.d; });
-    for (const Face& f : faces) for (int k : shape->t[f.t]) out.push_back(at[(size_t)k]);
+    if (b) hd_buddy_draw(*b, out);
     return out;
 }
+// the view's light, for a shade drawn again between two pictures
+HdLook hd_model_look() { return {{s_light.x, s_light.y, s_light.z}, {s_x.x, s_x.y, s_x.z}, {s_z.x, s_z.y, s_z.z}, {s_eye.ox, s_eye.oy, s_eye.x, s_eye.y}, s_world}; }
+void hd_model_look(const HdLook& l) {
+    s_light = {l.light[0], l.light[1], l.light[2]}; s_x = {l.x[0], l.x[1], l.x[2]}; s_z = {l.z[0], l.z[1], l.z[2]};
+    s_eye = {l.eye[0], l.eye[1], l.eye[2], l.eye[3]}; s_world = l.world;
+}
+
 // ---------------------------------------------------------------- pictures: flat faces painted with exact shapes
 // A face keeps the game's corners; instead of the texels between its corners of the picture it shows the port's shapes
 // that lie there. Units: the texels of the game's picture.
@@ -787,7 +549,7 @@ float hd_picture_light(const HdVertex (&q)[3], int game) {
 // the glow the game draws on a hat: the bodies drawn here have none
 bool hd_model_glow(float x, float y, float size) {
     for (const Seen& s : s_sent) {
-        if (s.kind != BODY) continue;
+        if (s.buddy.part != HdBuddy::BODY) continue;
         double c[3];
         for (int r = 0; r < 3; r++) c[r] = s.m[r][0] * 290 + s.at[r];
         if (c[2] < 16) continue;

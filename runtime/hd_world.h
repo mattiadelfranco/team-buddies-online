@@ -27,7 +27,12 @@ void hd_model_close(u32 pos);                                        // ...to he
 void hd_model_list();          // a list goes out
 int hd_model_of(u32 addr);     // the model this packet is a face of, -1
 void hd_model_sent();
-const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view); // triangles on the screen, and a line around it
+struct HdBuddy;                // hd_buddy.h
+const HdBuddy* hd_model_shown(int which, float line_w, int view); // how it is seen now, null: nothing to draw
+const std::vector<HdVertex>& hd_model_draw(const HdBuddy* b);     // triangles on the screen, and a line around it
+struct HdLook { float light[3], x[3], z[3], eye[4]; bool world; }; // the light and the eye of the view drawn now
+HdLook hd_model_look();
+void hd_model_look(const HdLook& l);
 
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
 struct HdPoint { float x, z; u8 r, g, b; };
