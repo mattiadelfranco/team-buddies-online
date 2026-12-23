@@ -269,7 +269,7 @@ void hd_src_list(u32 addr) {
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
     hd_model_list();
-    std::unordered_map<int, u32> lasts; // a model's last packet
+    std::unordered_map<int, std::vector<u32>> faces; // a model's packets, but for the see-through ones
     std::vector<Entry> order;
     std::map<int, std::vector<u32>> seen; // the ground's packets by view
     for (u32 guard = 0; guard < 0x100000; guard++) {
@@ -290,7 +290,7 @@ void hd_src_list(u32 addr) {
                     if (s->ink != s->obj) s_models[s->ink].push_back(addr);
                     const int m = hd_model_of(addr);
                     s_list[addr].model = m;
-                    if (m >= 0) lasts[m] = addr;
+                    if (m >= 0 && !(mem_read32(0x80000000u | (addr + 4)) >> 24 & 2)) faces[m].push_back(addr);
                     order.push_back({addr, s->obj});
                 }
             }
@@ -298,7 +298,15 @@ void hd_src_list(u32 addr) {
         if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
         addr = hdr & RAM_MASK & ~3u;
     }
-    for (const auto& m : lasts) s_list[m.second].last = true;
+    // the port's drawing goes where the model's last face went; a weapon's, which lies between a head and a hand, in the middle
+    // and what goes around a body in two halves, before it and after
+    for (const auto& m : faces) {
+        const std::vector<u32>& f = m.second;
+        bool belt = false;
+        const bool arm = hd_model_is_arm(m.first, belt);
+        if (belt && f.size() > 1) { s_list[f.front()].turn = HdPacket::FAR_SIDE; s_list[f.back()].turn = HdPacket::NEAR_SIDE; }
+        else s_list[arm ? f[f.size() / 2] : f.back()].turn = HdPacket::WHOLE;
+    }
     hd_model_sent();
     if (ground)
         for (auto t = s_trees.begin(); t != s_trees.end();) {

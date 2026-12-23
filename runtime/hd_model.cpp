@@ -209,6 +209,7 @@ const Shape& boot(bool left) {
 
 // ---------------------------------------------------------------- one model as it was drawn
 struct Seen {
+    int arm = -1; // hd_arms.cpp's
     int kind = 0, age = 0, drawn = 0; // where on the screen its view is, 0: not yet
     u32 lo = 0, hi = 0, model = 0, col = 0;
     u16 clut = 0, page = 0; int u = 0, v = 0;
@@ -301,7 +302,8 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos) {
     // the game squeezes the picture through the matrix, a row for each direction: the rows' lengths say how much
     auto len = [&](int r) { return (float)std::sqrt(s.m[r][0] * s.m[r][0] + s.m[r][1] * s.m[r][1] + s.m[r][2] * s.m[r][2]); };
     if (len(2) > 0) s_eye = {s.ox, s.oy, s.h * s.wide * len(0) / len(2), s.h * len(1) / len(2)};
-    if (!kind || !buddies) return;
+    s.arm = hd_arm_of(hash, model);
+    if (s.arm < 0 && (!kind || !buddies)) return;
     s_open = s;
     s_on = true;
 }
@@ -318,6 +320,11 @@ void hd_model_list() { // a list goes out: which of the models noted are in it i
     for (Seen& s : s_built) if (s.age < 100) s_sent.push_back(s);
     std::sort(s_sent.begin(), s_sent.end(), [](const Seen& a, const Seen& b) { return a.lo < b.lo; });
 }
+bool hd_model_is_arm(int which, bool& belt) {
+    const int arm = s_sent[(size_t)which].arm;
+    belt = arm >= 0 && hd_arm_belt(arm);
+    return arm >= 0;
+}
 int hd_model_of(u32 addr) {
     auto s = std::upper_bound(s_sent.begin(), s_sent.end(), addr, [](u32 a, const Seen& b) { return a < b.lo; });
     if (s == s_sent.begin() || addr >= (--s)->hi) return -1;
@@ -330,13 +337,39 @@ void hd_model_sent() {
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](Seen& s) { return gone.count(s.lo) || ++s.age > 2; }), s_built.end());
 }
 
+namespace {
+bool eye_of(const Seen& s, double (&eye)[3]) { // where the camera is, from the model
+    const double (&m)[3][3] = s.m;
+    const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    if (std::fabs(det) < 1e-9) return false;
+    for (int r = 0; r < 3; r++) {
+        eye[r] = 0;
+        for (int c = 0; c < 3; c++) {
+            const int a = (c + 1) % 3, b = (c + 2) % 3, d = (r + 1) % 3, e = (r + 2) % 3;
+            eye[r] -= (m[a][d] * m[b][e] - m[a][e] * m[b][d]) / det * s.at[c];
+        }
+    }
+    return true;
+}
+bool all_white(u16 clut) { // hit: every colour of the palette is white for a moment
+    const u16* p = gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16;
+    for (int i = 1; i < 16; i++) if ((p[i] & 0x7FFF) != 0x7FFF) return false;
+    return true;
+}
+void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVertex>& out) {
+    HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn};
+    if (!eye_of(s, v.eye) || !hd_arm_draw(s.arm, v, out)) out.clear();
+}
+} // namespace
+
 // the model as triangles on the screen, those turned away left out
-const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view) {
+const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn) {
     static std::vector<HdVertex> out;
     out.clear();
     if (which < 0 || which >= (int)s_sent.size()) return out;
     s_sent[(size_t)which].drawn = view;
     const Seen& s = s_sent[(size_t)which];
+    if (s.arm >= 0) { draw_arm(s, line_w, turn, out); return out; }
     Rgb inks[INKS];
     bool plain = false;
     const Shape* shape;
@@ -357,17 +390,9 @@ const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view) {
         inks[GLOVE] = s.col == 0xB2B2B2 ? Rgb{255, 255, 255} : c;
         inks[BOOT] = s.col == 0x191919 ? Rgb{38, 38, 42} : c;
     }
-    // where the camera is, from the model
-    double inv[3][3], (&m)[3][3] = const_cast<Seen&>(s).m;
-    const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    if (std::fabs(det) < 1e-9) return out;
-    for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) {
-        const int a = (c + 1) % 3, b = (c + 2) % 3, d = (r + 1) % 3, e = (r + 2) % 3;
-        inv[r][c] = (m[a][d] * m[b][e] - m[a][e] * m[b][d]) / det;
-    }
-    float eye[3];
-    for (int r = 0; r < 3; r++) eye[r] = (float)-(inv[r][0] * s.at[0] + inv[r][1] * s.at[1] + inv[r][2] * s.at[2]);
-    const V3 from = {eye[0], eye[1], eye[2]};
+    double (&m)[3][3] = const_cast<Seen&>(s).m, eye[3];
+    if (!eye_of(s, eye)) return out;
+    const V3 from = {(float)eye[0], (float)eye[1], (float)eye[2]};
     auto place = [&](V3 p, HdVertex& o) {
         double c[3];
         for (int r = 0; r < 3; r++) c[r] = m[r][0] * p.x + m[r][1] * p.y + m[r][2] * p.z + s.at[r];

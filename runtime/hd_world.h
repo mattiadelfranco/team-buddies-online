@@ -9,7 +9,7 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdCamera { bool known = false; double x = 0, z = 0, m[3][4] = {}; }; // rows: x * w, y * w, w; columns: x and z from here, height, 1
-struct HdPacket { int tile, order; int obj; bool tree = false; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool last = false, pad = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
+struct HdPacket { int tile, order; int obj; bool tree = false; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool pad = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE } turn = NONE; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the square: x, y, w
 HdPacket hd_src_packet(u32 addr);
 enum { TREE_NONE, TREE_CROWN, TREE_TRUNK };
@@ -26,8 +26,15 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos); // its face
 void hd_model_close(u32 pos);                                        // ...to here
 void hd_model_list();          // a list goes out
 int hd_model_of(u32 addr);     // the model this packet is a face of, -1
+bool hd_model_is_arm(int which, bool& belt); // ... is one of hd_arms.cpp's; belt: it goes around a body
 void hd_model_sent();
-const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view); // triangles on the screen, and a line around it
+const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE); // triangles on the screen, and a line around it
+
+// hd_arms.cpp: weapons and other things as the port's own drawings (TB_HD_ARMS names their file)
+struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; };
+bool hd_arm_belt(int which);
+int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
+bool hd_arm_draw(int which, const HdArmView& view, std::vector<HdVertex>& out);
 
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
 struct HdPoint { float x, z; u8 r, g, b; };
