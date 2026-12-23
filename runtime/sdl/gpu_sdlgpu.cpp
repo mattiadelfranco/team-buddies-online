@@ -338,7 +338,7 @@ struct SdlGpuRenderer : HwRenderer {
 
     bool hd_back_picture(const u32* rgba, int w, int h) override {
         static int had_w, had_h; // another map's picture goes into the same texture
-        if (back_tex && (w != had_w || h != had_h)) return false;
+        if (back_tex && (w != had_w || h != had_h)) { flush(); SDL_ReleaseGPUTexture(dev, back_tex); back_tex = nullptr; } // SDL keeps it as long as it is in use
         had_w = w; had_h = h;
         int levels = 1;
         while ((std::max(w, h) >> levels) > 0) levels++;

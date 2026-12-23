@@ -39,9 +39,10 @@ u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 struct Square { s16 tile; u8 order, age; int view; };
 int s_views; // views drawn so far
 std::map<int, HdView> s_rims;            // their cameras, by view
-struct Far { u32 lo, hi; int view, age; };
-std::vector<Far> s_far;                  // the game's own backdrop, not drawn
+struct Far { u32 lo, hi; int view, age; bool strip; };
+std::vector<Far> s_far;                  // the game's own backdrop, not drawn; the strip under the rim, drawn anew
 u32 s_far_open;
+bool s_far_strip;
 std::unordered_map<u32, HdView> s_backs; // the list going out: the first packet of each view
 std::unordered_set<u32> s_hidden;
 struct Span { u32 lo, hi; int obj; int age; int look; int ink; int view; }; // ink: the part it is of, for the line around it
@@ -401,11 +402,15 @@ void hd_src_sky() { // the game's sky of shaded cells: on a map that keeps it, i
     hd_src_far();
 }
 
-void hd_src_far() { if (!hd_back_own()) far_begins(); }
+void hd_src_far() { // on a map that keeps it: the strip under the rim, whose packets are only told
+    if (!hd_back_own()) far_begins();
+    else if (s_view && hd_back_on() && hd_back_strip()) { s_far_open = prim_pos(); s_far_strip = true; }
+}
 
 void hd_src_far_end(CPU*) {
     const u32 hi = prim_pos();
-    if (s_far_open && hi > s_far_open && s_far.size() < 4096) s_far.push_back({s_far_open, hi, s_views, 0});
+    if (s_far_open && hi > s_far_open && s_far.size() < 4096) s_far.push_back({s_far_open, hi, s_views, 0, s_far_strip});
+    s_far_strip = false;
     s_far_open = 0;
     g_pgxp_skip = false;
 }
@@ -476,7 +481,8 @@ void hd_src_list(u32 addr) {
                     auto f = std::upper_bound(s_far.begin(), s_far.end(), addr, [](u32 a, const Far& b) { return a < b.lo; });
                     if (f != s_far.begin() && addr < (--f)->hi) {
                         f->age = 100;
-                        s_hidden.insert(addr);
+                        if (f->strip) s_list[addr].strip = true, s_list[addr].tile = -1;
+                        else s_hidden.insert(addr);
                         begins(f->view, addr);
                     }
                 }

@@ -77,16 +77,21 @@ const struct World { const char* name; u8 c[5][3]; } WORLDS[HD_WORLDS] = { // th
 };
 int s_world = -1; // the picture the renderer has
 bool s_own;       // a virtual map: the game's sky
+bool s_strip;     // ... and the renderer has the picture of the strip under its rim
 const struct { double at; int c; } STRIP[] = {{0, DEEP}, {.05, DEEP}, {.05, BAND}, {.13, BAND}, {.13, EVEN}, {.5, EVEN},
                                                     {.87, FADE}, {.87, BAND}, {.95, BAND}, {.95, DEEP}, {1, DEEP}};
+
+bool load(const std::string& name) {
+    std::ifstream f(std::string(getenv("TB_HD")) + PATH_SEP + name, std::ios::binary);
+    const std::vector<u8> png((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    tbmap::Image img;
+    return !png.empty() && tbmap::png_read(png.data(), png.size(), img, 8192) && g_renderer->hd_back_picture(img.rgba.data(), img.w, img.h);
+}
 
 bool show(int world) {
     const auto t0 = std::chrono::steady_clock::now();
     for (const std::string& name : {std::string("sfondo-") + WORLDS[world].name + ".png", std::string("sfondo.png")}) {
-        std::ifstream f(std::string(getenv("TB_HD")) + PATH_SEP + name, std::ios::binary);
-        const std::vector<u8> png((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-        tbmap::Image img;
-        if (png.empty() || !tbmap::png_read(png.data(), png.size(), img, 8192) || !g_renderer->hd_back_picture(img.rgba.data(), img.w, img.h)) continue;
+        if (!load(name)) continue;
         s_world = world;
         plog("hd backdrop: %s, %s, %.0f ms\n", WORLDS[world].name, name.c_str(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
         return true;
@@ -107,6 +112,7 @@ bool hd_back_on() {
 
 int hd_back_world() { return s_world; }
 bool hd_back_own() { return s_own; }
+bool hd_back_strip() { return s_own && s_strip; }
 
 void hd_back_map() {
     const u32 tiles = mem_read32(GROUND), vertices = mem_read32(VERTICES);
@@ -126,7 +132,11 @@ void hd_back_map() {
     old.swap(now);
     const int world = std::max(hd_land_world(tiles), 0);
     s_own = world == HD_VIRTUAL;
-    if (!s_own && world != s_world) show(world);
+    if (s_own) {
+        s_strip = load("fascia-vr.png");
+        if (s_strip) s_world = -1; // the backdrop's picture made room for it
+        plog("hd backdrop: virtual map, %s\n", s_strip ? "fascia-vr.png" : "no fascia-vr.png: the game's strip");
+    } else if (world != s_world) show(world);
 }
 
 // The game's sky as it draws it: 8 x 8 shaded cells fixed on the screen, cut in two as it cuts them. The whole of it: the game
