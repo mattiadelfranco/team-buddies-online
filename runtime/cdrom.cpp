@@ -1027,6 +1027,11 @@ u32 cd_session_pack_file() { return EXTRA_FILE + s_extras; }
 // Battle Hill's (USA 366, European SCES-02986 664; 0: not known), in this order of the maps' files
 static const int kCoverOf[][2] = {{0, 0}, {6, 1}, {11, 2}, {8, 3}, {17, 4}, {21, 5}, {25, 6}, {31, 7}, {34, 8}, {42, 9},
                                   {43, 10}, {44, 11}, {38, 12}, {39, 13}, {40, 14}, {41, 15}, {35, 16}, {45, 17}, {36, 18}, {37, 19}};
+int cd_map_cover(u32 map) {
+    if (s_pack_pick.load(std::memory_order_relaxed) || s_extra_pick.load(std::memory_order_relaxed)) return -1;
+    for (const auto& c : kCoverOf) if ((u32)c[0] == map) return c[1];
+    return -1;
+}
 static u32 cover_base() {
     if (!strcmp(game_code(), "SCES-01923")) return 0;
     return strcmp(game_region(), "Europe") == 0 ? 664 : 366;

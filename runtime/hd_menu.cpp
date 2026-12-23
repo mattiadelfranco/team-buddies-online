@@ -29,6 +29,12 @@ const char* word(int n, int lang) {
     return nullptr;
 }
 
+} // namespace
+
+const char* hd_menu_word(int n, int lang) { return word(n, lang); }
+
+namespace {
+
 std::vector<std::string> lines_of(const std::string& s) {
     std::vector<std::string> v;
     size_t a = 0;
@@ -232,6 +238,12 @@ void button(Sheet& s, const HdMenuPic& q, float x, float y) { // round (x, y)
         vec_text(s.p, q.key, s.X(x - vec_text_width(q.key, 28) / 2), (y + 5) * s.u, 28 * s.u, 0, INK, INK);
         return;
     }
+    if (q.n == 280 || q.n == 281) { // L1, R1
+        vec_rect(s.p, s.X(x - 34), (y - 22) * s.u, 68 * s.u, 44 * s.u, 14 * s.u, INK);
+        vec_rect(s.p, s.X(x - 29), (y - 17) * s.u, 58 * s.u, 34 * s.u, 10 * s.u, 0xC9CED6);
+        s.text(q.n == 280 ? "L1" : "R1", x, y, 32, 50, INK, 0);
+        return;
+    }
     if (q.n == 252 || q.n == 253) {
         vec_rect(s.p, s.X(x - 34), (y - 17) * s.u, 68 * s.u, 34 * s.u, 17 * s.u, INK);
         s.path(q.n == 252 ? "M-8 -10L12 0L-8 10Z" : "M-14 -7H14V7H-14Z", x, y, 1, WHITE, VEC_NONE, 0);
@@ -294,7 +306,7 @@ void ground(VecPic& p, int w, int h, const HdMenu& m, float u, float ox) {
         else if (m.state == GAME_SELECT) box(150, 66, 340, 90);
         else if (m.state < 0) box(16, 24, 608, 208);
         else if (m.state == HD_LOADING) loading_scene(c);
-        else if (m.state == HD_BRIEFING) c.plate(m.win[0] * SX, m.win[1] * SY - 10, m.win[2] * SX, m.win[3] * SY + 20, 26, PLATE_NIGHT, 0.95f);
+        else if (m.state == HD_BRIEFING) c.plate(m.win[0] * SX - 20, m.win[1] * SY - 10, m.win[2] * SX + 40, m.win[3] * SY + 20, 26, PLATE_NIGHT, 0.95f);
     }
     p = s;
 }
@@ -305,7 +317,7 @@ bool prompt(float middle, float y) { return middle < 100 && y >= 50; }
 void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
     const float x = q.x * SX, w = q.w * SX;
     float y = q.y * SY, h = q.h * SY, mx = x + w / 2, my = y + h / 2;
-    if (q.n >= 254 && q.n < 258) { // an arrow is level with its row's words: the nearest, the buttons' at the left are none
+    if (q.n >= 254 && q.n < 258 && m.state != HD_PARK) { // an arrow is level with its row's words: the nearest, the buttons' at the left are none
         float near = 7;
         for (const HdMenuText& t : m.texts) {
             const float at = t.y + t.h / 2, d = std::fabs(at - q.y - q.h / 2);
@@ -346,7 +358,7 @@ void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
         if (q.px) vec_image(s.p, q.px, q.pw, q.ph, s.X(mx - side / 2), (my - side / 2) * s.u, side * s.u, side * s.u);
     } else if (q.n >= 238 && q.n < 246) { // the screen's name
         if (t) stamp(s, key, 32, 56, 236, 112, [&](Sheet& b) { b.plate(0, TOP, 236, lines_of(t).size() > 1 ? 112.f : 92.f, 26, PLATE_RED); b.words(t, 118, TOP + (lines_of(t).size() > 1 ? 56 : 46), lines_of(t).size() > 1 ? 48 : 56, 204); });
-    } else if (q.n >= 246 && q.n < 254) button(s, q, mx, my);
+    } else if ((q.n >= 246 && q.n < 254) || q.n == 280 || q.n == 281) button(s, q, mx, my);
     else if (q.n == 254 || q.n == 255) s.path(q.n == 254 ? "M-24 0L18 -32V32Z" : "M24 0L-18 -32V32Z", mx, my, 1, GOLD, INK, 7);
     else if (q.n == 256 || q.n == 257) {
         s.path(q.n == 256 ? "M-24 0L18 -32V32Z" : "M24 0L-18 -32V32Z", mx, my, 1, VEC_NONE, INK, 22);
@@ -359,12 +371,12 @@ void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
 }
 
 // a line of the screen's text: in the game's place, but as large and as wide as this drawing has room for
-void line(Sheet& s, const HdMenuText& t, int state) {
+void line(Sheet& s, const HdMenuText& t, int state, float win_x) {
     const float left = t.x * SX, right = (t.x + t.w) * SX, middle = t.x + t.w / 2;
     float mx = middle * SX, my = (t.y + t.h / 2) * SY, size = std::clamp(t.h * SY * 1.35f, 34.f, 64.f), room = std::max(t.w * SX * 1.1f, 60.f);
     int align = t.align;
     float edge = align < 0 ? left : right;
-    if (state != HD_PARK && !t.scroll && prompt(middle, t.y)) mx = PROMPT_X, room = PROMPT_ROOM, size = 38, align = 0;
+    if (state != HD_PARK && state != HD_BRIEFING && prompt(middle, t.y)) mx = PROMPT_X, room = PROMPT_ROOM, size = 38, align = 0;
     else if (state == CONTROL && t.y > 78 && t.y < 190) { // the pad's labels, all of one size
         align = middle < 320 ? 1 : -1;
         edge = align > 0 ? 476 : 992;
@@ -373,7 +385,8 @@ void line(Sheet& s, const HdMenuText& t, int state) {
     } else if (state == CONTROL) size = std::min(size, 50.f), room = 500;
     else if (state == OPTIONS) size = std::min(size, 54.f), room = middle > 440 ? 390 : 470;
     else if (state == TEAM_SELECT) size = 38, room = 330, my -= 9;
-    else if (state == HD_BRIEFING) size = 40, room = 1080;
+    else if (state == HD_BRIEFING) size = 40, room = t.scroll ? 1080.f : 2 * (win_x * SX - 32 - mx);
+    else if (state == HD_PARK && t.y > 225) room = std::min(room, 290.f); // the row of buttons
     else if (state == GAME_SELECT) size = 60, room = 640;
     else if (state == TEAM_EDIT) {
         size = 54, room = 440;
@@ -433,12 +446,12 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
                 t.y = TOP / SY;
                 t.x = 0;
                 stamp(c, "line/" + t.s + (t.selected ? "*" : "") + std::to_string(t.align) + "/" + std::to_string((int)lw) + "/" + std::to_string(t.colour), lx, ly, lw, lh,
-                      [&](Sheet& b) { line(b, t, m.state); });
+                      [&](Sheet& b) { line(b, t, m.state, m.win[0]); });
             }
         vec_paste(p, cut, 0, top);
     } else if (m.state == HD_LOADING) {
         if (title) s.words(title, 720, 150, 170, 1200, YELLOW);
         if (!m.name.empty()) s.words(m.name, 720, 330, 84, 1200);
     }
-    for (const HdMenuText& t : m.texts) if (!t.scroll) line(s, t, m.state);
+    for (const HdMenuText& t : m.texts) if (!t.scroll) line(s, t, m.state, m.win[0]);
 }

@@ -6,6 +6,10 @@
 // RAM the frame's primitives went to. When the list that holds them goes out and its picture is shown, that is the menu
 // drawn over it. Whatever is not such a list - the loading pictures, the films, the memory card's questions, a battle -
 // has none, so it stays as the game draws it. Everything here only reads the emulated memory.
+// The same way a mission's words and GET READY (HD_BRIEFING: ROT 800CDA38 and its copy in MNU) and the park (HD_PARK: ROT
+// 800C4AA8, over its 3D scene): there the game's texts, buttons and turning arrows are left out of the list by the packets
+// their routines wrote (hud_source.cpp), and only when ours were ready as the list went out. The loading pictures
+// (HD_LOADING) have no list: they begin and end with the game's routines (SYS 8003A6CC, 8003ABB8, 8003B070).
 #include "hd_front.h"
 #include "hud_hd.h"
 #include "icon_atlas.h"
@@ -38,11 +42,28 @@ u32 s_buffer;                  // the buffer it is built in, 0: none
 typedef std::shared_ptr<const std::vector<u32>> Texels; // the painter's thread may still hold one that was read again
 struct Art { u32 at[2] = {}, crc = 0; Texels px; }; // a picture's texels, decoded again when they change
 std::map<int, Art> s_art;
-struct Frame { HdMenu m; std::vector<Texels> px; u32 lo = 0, hi = 0; int age = 0; };
+struct Span { u32 lo, hi; };
+struct Frame {
+    HdMenu m;
+    std::vector<Texels> px;
+    u32 lo = 0, hi = 0;
+    int age = 0;
+    std::vector<size_t> blocks; // HD_PARK: where each text of the game's begins among m.texts (its lines keep together)
+    std::vector<Span> texts;   // HD_PARK: the game's own of what is drawn here
+    bool left_out = false;     // they were
+};
 Frame s_built;                 // being built
 std::vector<Frame> s_waiting;  // built, their lists not sent yet
 Frame s_sent, s_shown;         // of the list going out, of the picture shown
 bool s_any_sent, s_on;
+bool s_park_ready;             // the park's words are drawn: the game's can be left out
+int s_page, s_title = -1;      // HD_BRIEFING or HD_PARK while its frame is built; the briefing's index
+u32 s_text_lo, s_turn_lo;      // a text or an arrow being written, 0: none
+Frame s_load;                  // the loading picture
+bool s_loading;
+u64 s_load_since;
+int s_load_over;               // the disc is done: 1, a list has gone out since: 2; the next frame shown ends it
+u32 s_names;                   // the park's font for the names
 
 u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
@@ -197,15 +218,198 @@ void hd_front_text(CPU* c) {
     }
 }
 
+// ---------------------------------------------------------------- a mission's words, the park
+namespace {
+
+bool page_begin(int state) {
+    s_page = 0;
+    s_text_lo = s_turn_lo = 0;
+    if (!hud_hd_on() || netplay_active() || !online_flow_idle()) return false;
+    s_buffer = 0;
+    s_built = Frame();
+    s_built.m.state = state;
+    s_built.m.lang = lang_now();
+    s_built.lo = prim_pos();
+    s_page = state;
+    return true;
+}
+
+void left_out(u32 lo, u32 hi) { if (s_page == HD_PARK && lo && hi > lo) s_built.texts.push_back({lo, hi}); }
+
+} // namespace
+
+void hd_page_title(u32 index) { s_title = 1000 + (int)(index & 0xFFFF); }
+
+void hd_page_briefing(CPU* c) { // its window: s16 x, y, w, h on the routine's stack
+    if (!hd_menu_word(s_title, 0) || !page_begin(HD_BRIEFING)) { s_page = 0; return; }
+    s_built.m.title = s_title;
+    for (int i = 0; i < 4; i++) s_built.m.win[i] = (float)(s16)mem_read16(c->r[29] + 32 + 2 * (u32)i);
+}
+
+void hd_page_park(u32 names) {
+    page_begin(HD_PARK);
+    s_names = names;
+}
+
+void hd_page_end() {
+    if (!s_page) return;
+    s_page = 0;
+    s_built.hi = prim_pos();
+    if (s_built.hi > s_built.lo && s_waiting.size() < 4) s_waiting.push_back(std::move(s_built));
+}
+
+// SYS 80042490: font, x, y, text; the clip's top and bottom, a shine, the colour. "\n" a new line; "_" and a letter: the rest
+// of the line in the middle of the screen (C), round x (D) or ending at x (R), else a button
+void hd_page_text(CPU* c) {
+    if (!s_page) return;
+    s_text_lo = prim_pos();
+    s_built.blocks.push_back(s_built.m.texts.size());
+    const u32 font = c->r[4], glyphs = mem_read32(font), sp = c->r[29], rgb = mem_read32(sp + 28);
+    const int x0 = (s16)c->r[5], top = (s16)mem_read16(sp + 16), bottom = (s16)mem_read16(sp + 20);
+    auto glyph = [&](u8 ch) { return glyphs + 256 + 8u * mem_read8(glyphs + ch); };
+    const u32 a = glyph('A');
+    const int row = mem_read8(a + 3), under = (s8)mem_read8(a + 5), next = mem_read8(glyph(' ') + 4);
+    HdMenuText t;
+    t.h = (float)row;
+    const int r = rgb & 255, g = rgb >> 8 & 255, b = rgb >> 16 & 255;
+    if (r > 0x70 && g > 0x70 && b > 0x70) t.colour = s_page == HD_PARK && font == s_names ? 0xFFD84A : 0xFFFFFF;
+    else if (std::max({r, g, b}) - std::min({r, g, b}) > 0x20) t.colour = (u32)std::min(r * 2, 255) << 16 | (u32)std::min(g * 2, 255) << 8 | (u32)std::min(b * 2, 255);
+    else t.colour = 0x9AA29C;
+    u32 s = c->r[7];
+    float y = (float)(s16)c->r[6];
+    for (int line = 0; line < 40 && mem_read8(s); line++) {
+        int n = 0;
+        while (n < 400 && mem_read8(s + n) && mem_read8(s + n) != '\n') n++;
+        const bool seen = y + under + row > top && y + under < bottom;
+        t.scroll = s_page == HD_BRIEFING && (float)x0 == s_built.m.win[0];
+        t.align = -1;
+        t.y = y + under;
+        t.s.clear();
+        float pen = (float)x0;
+        t.x = pen;
+        auto put = [&] {
+            while (!t.s.empty() && t.s.back() == ' ') { t.s.pop_back(); pen -= mem_read8(glyph(' ') + 2); }
+            t.w = pen - t.x;
+            if (!t.s.empty() && seen) s_built.m.texts.push_back(t);
+            t.s.clear();
+        };
+        for (int i = 0; i < n; i++) {
+            const u8 ch = mem_read8(s + i);
+            if (ch == '_' && i + 1 < n) {
+                put();
+                const u8 k = mem_read8(s + ++i);
+                if (k == 'C' || k == 'D' || k == 'R') {
+                    int w = 0;
+                    for (int j = i + 1; j < n; j++) {
+                        const u8 q = mem_read8(s + j);
+                        if (q == '_') { w += 16; j++; } else if (mem_read8(glyphs + q)) w += mem_read8(glyph(q) + 2);
+                    }
+                    pen = k == 'C' ? (640 - w) / 2.f : k == 'D' ? (float)(x0 - w / 2) : (float)(x0 - w);
+                    t.align = k == 'R' ? 1 : 0;
+                } else {
+                    const int button = k == 'x' ? 246 : k == 't' ? 249 : k == 'q' ? 250 : k == 'o' ? 251 : k == 'S' ? 252 : -1;
+                    if (button >= 0 && seen) s_built.m.pics.push_back({button, pen, y, 24, 12});
+                    pen += 26;
+                }
+                t.x = pen;
+                continue;
+            }
+            if (ch < ' ' || !mem_read8(glyphs + ch)) continue;
+            const int w = mem_read8(glyph(ch) + 2);
+            if (t.s.empty() && ch == ' ') { pen += w; t.x = pen; continue; }
+            t.s += (char)ch;
+            pen += w;
+        }
+        put();
+        s += (u32)n;
+        if (!mem_read8(s)) break;
+        s++;
+        y += next;
+    }
+}
+
+void hd_page_text_end(u32 pos) { // pos: where its last primitive ends
+    if (s_page && s_text_lo) left_out(s_text_lo, pos & RAM_MASK);
+    s_text_lo = 0;
+}
+
+// the briefing's own pictures, by number (records of 20 bytes: +10 w, +12 h): the turning tank, the arrows up and down,
+// the same two while held, the button that goes on, the one that goes back
+void hd_page_picture(CPU* c, u32 records) {
+    static const int k[8] = {-1, -1, 278, 279, -1, -1, 246, 249};
+    if (s_page != HD_BRIEFING || c->r[4] > 7 || k[c->r[4]] < 0) return;
+    const u32 q = records + 20 * c->r[4];
+    s_built.m.pics.push_back({k[c->r[4]], (float)(c->r[6] & 0xFFFF), (float)(c->r[7] & 0xFFFF), (float)mem_read16(q + 10), (float)mem_read16(q + 12)});
+}
+
+// ROT 800C65A0, a button of the park with its word: at sp+32 the button's s16 x and the foot of its picture (a3: the
+// picture's record), its sprite not written yet; the word comes as a text
+void hd_page_prompt(CPU* c) {
+    if (s_page != HD_PARK) return;
+    const u32 n = c->r[8];
+    const float w = (float)mem_read16(c->r[7] + 8), h = (float)mem_read16(c->r[7] + 10);
+    const int button = n == 2 ? 246 : n == 1 ? 249 : n == 8 ? 250 : n == 3 ? 251 : -1;
+    if (button < 0) return;
+    s_built.m.pics.push_back({button, (float)(s16)mem_read16(c->r[29] + 32), (float)(s16)mem_read16(c->r[29] + 34) - h, w, h});
+    const u32 lo = prim_pos();
+    left_out(lo, lo + 24);
+}
+
+// ROT 800C7FE8, a turning arrow with L1 or R1 beside it, swinging: it begins, its places are known, it is written
+void hd_page_turn(CPU* c, int part) {
+    if (s_page != HD_PARK) return;
+    if (part == 0) { s_turn_lo = prim_pos(); return; }
+    if (part == 2) { left_out(s_turn_lo, prim_pos()); s_turn_lo = 0; return; }
+    const u32 way = c->r[19];
+    if (way != 8 && way != 16) { s_turn_lo = 0; return; } // up and down: the game's
+    const float y = (float)(s16)c->r[18] + 5, x = (float)((s16)c->r[16] & ~1), at = (float)((s16)c->r[20] & ~1);
+    s_built.m.pics.push_back({way == 8 ? 254 : 255, x - 8, y - 8, 16, 16});
+    s_built.m.pics.push_back({way == 8 ? 280 : 281, at, y - 8, 32, 16});
+}
+
+// ---------------------------------------------------------------- the loading pictures
+namespace { void ask(const Frame& f, int ww, int wh); }
+extern u64 g_dbg_frames;
+
+// LOADING (map -1) or a battle's: painted from here on, before the disc has given the game's own
+void hd_load_begin(int map) {
+    s_loading = false;
+    if (!hud_hd_on() || netplay_active() || !online_flow_idle()) return;
+    s_load = Frame();
+    HdMenu& m = s_load.m;
+    m.state = HD_LOADING;
+    m.title = 1100;
+    m.lang = lang_now();
+    if (map >= 0) {
+        const int cover = cd_map_cover((u32)map);
+        const char* t = cover < 0 ? nullptr : hd_menu_word(15 + cover, m.lang);
+        if (!t) return; // a level of the players' own, or one the port adds: they have their picture
+        m.name = t;
+    }
+    m.bars.push_back({160, 230, 320, 10, 0});
+    s_loading = true;
+    s_load_over = 0;
+    s_load_since = g_dbg_frames;
+    ask(s_load, 0, 0);
+}
+
+void hd_load_bar(int target) { if (s_loading) s_load.m.bars[0].value = std::clamp(target / 224.f, 0.f, 1.f); }
+void hd_load_end() { if (s_loading) s_load_over = 1; } // the game's picture stays until it shows the next frame
+
 // ---------------------------------------------------------------- the lists (hud_source.cpp)
-void hd_front_packet(u32 addr) {
+bool hd_front_packet(u32 addr) {
+    if (s_load_over == 1) s_load_over = 2;
     for (size_t i = 0; i < s_waiting.size(); i++)
         if (addr >= s_waiting[i].lo && addr < s_waiting[i].hi) {
             s_sent = std::move(s_waiting[i]);
             s_any_sent = true;
+            s_sent.left_out = s_sent.m.state == HD_PARK && s_park_ready;
             s_waiting.erase(s_waiting.begin(), s_waiting.begin() + (long)i + 1);
-            return;
+            break;
         }
+    if (s_any_sent && s_sent.left_out)
+        for (const Span& q : s_sent.texts) if (addr >= q.lo && addr < q.hi) return true;
+    return false;
 }
 
 void hd_front_list_end() {
@@ -213,6 +417,7 @@ void hd_front_list_end() {
 }
 
 void hd_front_frame() {
+    if (s_loading && s_load_over == 2) s_loading = false;
     s_on = s_any_sent;
     if (s_on) std::swap(s_shown, s_sent);
     s_any_sent = false;
@@ -224,7 +429,7 @@ namespace {
 // the button as the port shows it now: the player's key, a pad's of the Xbox kind (icon_atlas.h), or the PlayStation's
 void button(HdMenuPic& q) {
     static const int icon[8] = {ICON_CROSS, ICON_CROSS, ICON_CROSS, ICON_TRIANGLE, ICON_SQUARE, ICON_CIRCLE, ICON_START, ICON_SELECT};
-    const int id = icon[q.n - 246];
+    const int id = q.n == 280 ? ICON_L1 : q.n == 281 ? ICON_R1 : icon[q.n - 246];
     float size;
     if (g_input_device == DEV_KEYBOARD) {
         if (const char* t = icon_key_cap(id, ICON_CELL, size)) q.key = t;
@@ -249,11 +454,35 @@ void button(HdMenuPic& q) {
     q.pw = q.ph = ICON_CELL;
 }
 
+// the park: where gpu.cpp puts the game's 2D over a wide picture (w2_flush), by the third of the screen its middle is in;
+// what is wide keeps its share of the picture
+void beside(HdMenu& m, const std::vector<size_t>& blocks, int ww, int wh) {
+    const float u = std::min(wh / 1080.f, ww / 1440.f), wide = ww / (1440 * u), more = 320 * (wide - 1); // in the game's pixels
+    if (more < 1) return;
+    auto at = [&](float x, float w) {
+        const float mid = x + w / 2;
+        if (!g_settings.widescreen_2d || w >= 384) return (mid - 320) * (wide - 1);
+        return mid < 640 / 3.f ? -more : mid > 640 * 2 / 3.f ? more : 0.f;
+    };
+    for (HdMenuPic& q : m.pics) q.x += at(q.x, q.w);
+    for (size_t b = 0; b < blocks.size(); b++) {
+        const size_t end = b + 1 < blocks.size() ? blocks[b + 1] : m.texts.size();
+        float x0 = 1e9f, x1 = -1e9f;
+        for (size_t i = blocks[b]; i < end; i++) x0 = std::min(x0, m.texts[i].x), x1 = std::max(x1, m.texts[i].x + m.texts[i].w);
+        for (size_t i = blocks[b]; i < end; i++) m.texts[i].x += at(x0, x1 - x0);
+    }
+}
+
+void lift(HdMenu& m) { // the park's row of buttons ends at the picture's last line: ours has larger letters
+    for (HdMenuPic& q : m.pics) if (q.n >= 246 && q.n < 254) q.y -= 7;
+    for (HdMenuText& t : m.texts) if (t.y > 236) t.y -= 7;
+}
+
 std::string key_of(const HdMenu& m, int w, int h) {
     std::string k;
     auto put = [&](const auto& v) { k.append((const char*)&v, sizeof v); };
     auto text = [&](const std::string& s) { k += s; k += '\0'; };
-    put(w); put(h); put(m.state); put(m.lang); put(m.sel);
+    put(w); put(h); put(m.state); put(m.lang); put(m.sel); put(m.title); put(m.win); text(m.name);
     for (const HdMenuPic& q : m.pics) { put(q.n); put(q.x); put(q.y); put(q.crc); put(q.px); text(q.key); text(q.name); }
     for (const HdMenuText& t : m.texts) { text(t.s); put(t.x); put(t.y); put(t.w); put(t.selected); put(t.colour); put(t.align); }
     for (const HdMenuBar& b : m.bars) { put(b.x); put(b.y); put(b.value); }
@@ -275,11 +504,34 @@ struct Painter {
     std::shared_ptr<const VecPic> ground;
     Frame job;
     std::string job_key, done_key;
+    bool done_park = false;
     VecPic out;
 };
 Painter& painter() {
     static Painter* const p = new Painter; // never freed: its thread runs until the program ends
     return *p;
+}
+
+std::string s_asked; // what was asked for last
+
+void ask(const Frame& f, int ww, int wh) { // 0: the size of the last time
+    Painter& t = painter();
+    std::unique_lock<std::mutex> g(t.mx);
+    if (!ww) { ww = t.ground_w; wh = t.ground_h; }
+    if (!ww || !t.started) return;
+    HdMenu m = f.m;
+    for (HdMenuPic& q : m.pics) if ((q.n >= 246 && q.n < 254) || q.n == 280 || q.n == 281) button(q);
+    if (m.state == HD_PARK) { beside(m, f.blocks, ww, wh); lift(m); }
+    std::string k = key_of(m, ww, wh);
+    if (k == s_asked) return;
+    s_asked.swap(k);
+    t.job = f;
+    t.job.m = std::move(m);
+    t.job_key = s_asked;
+    t.w = ww;
+    t.h = wh;
+    t.due = true;
+    t.cv.notify_one();
 }
 
 void paint() {
@@ -314,6 +566,7 @@ void paint() {
         lock.lock();
         std::swap(t.out, p);
         t.done_key = key;
+        t.done_park = f.m.state == HD_PARK;
         t.done = true;
     }
 }
@@ -323,8 +576,7 @@ void paint() {
 const FpsOverlay* hd_front_overlay(int ww, int wh) {
     static FpsOverlay o;
     static VecPic p;
-    static std::string asked;
-    static bool ready; // p is of the menus shown without a break until now
+    static bool ready, park; // p is of the menus shown without a break until now; of the park
     static std::shared_ptr<const VecPic> bare; // the ground on show
     static long long since = 0;
     static const bool told = getenv("TB_HD_LOG") != nullptr;
@@ -339,30 +591,34 @@ const FpsOverlay* hd_front_overlay(int ww, int wh) {
             t.cv.notify_one();
         }
     }
-    if (!s_on || !hud_hd_on() || ww <= 0 || wh <= 0) {
-        if (ready || !asked.empty()) { ready = false; asked.clear(); bare.reset(); }
+    if (s_loading && (netplay_active() || g_dbg_frames - s_load_since > 3000)) s_loading = false;
+    s_park_ready = false;
+    if ((!s_on && !s_loading) || !hud_hd_on() || ww <= 0 || wh <= 0) {
+        if (ready || !s_asked.empty()) { ready = false; s_asked.clear(); bare.reset(); }
         return nullptr;
     }
-    HdMenu m = s_shown.m;
-    for (HdMenuPic& q : m.pics) if (q.n >= 246 && q.n < 254) button(q);
-    std::string k = key_of(m, ww, wh);
+    const Frame& f = s_loading ? s_load : s_shown;
+    if (park != (f.m.state == HD_PARK)) { park = !park; ready = false; bare.reset(); }
+    double vw = ww, vh = wh;
+    if (park) picture_size(ww, wh, 240, vw, vh); // its words belong to the picture, bars round it or not
+    const int pw = (int)std::lround(vw), ph = (int)std::lround(vh);
+    ask(f, pw, ph);
     std::unique_lock<std::mutex> g(t.mx);
-    if (k != asked) {
-        asked.swap(k);
-        t.job = s_shown;
-        t.job.m = std::move(m);
-        t.job_key = asked;
-        t.w = ww;
-        t.h = wh;
-        t.done = false;
-        t.due = true;
-        t.cv.notify_one();
-    }
-    if (t.done && (t.done_key == asked || ready)) { // one of a moment ago too, while the next is painted
+    if (t.done && (t.done_key == s_asked || (ready && t.done_park == park))) { // one of a moment ago too, while the next is painted
         std::swap(p, t.out);
         t.done = false;
         ready = true;
         o.version++;
+    }
+    if (park) { // over the game's scene: nothing until it is painted, and only where the game's texts were left out
+        s_park_ready = ready;
+        if (!ready || !f.left_out) return nullptr;
+        o.rgba = p.px.data();
+        o.w = p.w;
+        o.h = p.h;
+        o.x = (ww - pw) / 2;
+        o.y = (wh - ph) / 2;
+        return &o;
     }
     const VecPic* show = &p;
     if (!ready || p.w != ww || p.h != wh) {

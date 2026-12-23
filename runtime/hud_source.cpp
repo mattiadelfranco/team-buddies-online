@@ -110,7 +110,7 @@ void hud_src_list_begin() {
 }
 
 int hud_src_packet(u32 addr) {
-    hd_front_packet(addr);
+    if (hd_front_packet(addr)) return HUD_SRC_PAGE;
     int src = HUD_SRC_NONE;
     u32 best = ~0u;
     int view = -1;

@@ -245,7 +245,7 @@ REC_API void six_unit();
 REC_API bool six_not_over(CPU* c);
 // hud_source.cpp: the battle HUD's routines, hooked at entry (a0) and just before they return (recomp/region_*.inc),
 // and the text a number of it was formatted into
-enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER, HUD_SRC_MARK, HUD_SRC_RADAR, HUD_SRC_MAP, HUD_SRC_SCORES, HUD_SRC_ZONES };
+enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER, HUD_SRC_MARK, HUD_SRC_RADAR, HUD_SRC_MAP, HUD_SRC_SCORES, HUD_SRC_ZONES, HUD_SRC_PAGE };
 REC_API void hud_src_enter(int src, u32 a0);
 REC_API void hud_src_leave(int src);
 REC_API void hud_src_text(u32 str);
@@ -263,6 +263,19 @@ REC_API void hd_front_picture(CPU* c);
 REC_API void hd_front_wide(CPU* c);
 REC_API void hd_front_bar(CPU* c);
 REC_API void hd_front_text(CPU* c);
+// the same for a mission's words and the park (HD_BRIEFING, HD_PARK), and for the loading pictures
+REC_API void hd_page_title(u32 index);
+REC_API void hd_page_briefing(CPU* c);
+REC_API void hd_page_park(u32 names); // the font of the names
+REC_API void hd_page_end();
+REC_API void hd_page_text(CPU* c);
+REC_API void hd_page_text_end(u32 pos);
+REC_API void hd_page_picture(CPU* c, u32 records);
+REC_API void hd_page_prompt(CPU* c);
+REC_API void hd_page_turn(CPU* c, int part);
+REC_API void hd_load_begin(int map);
+REC_API void hd_load_bar(int target);
+REC_API void hd_load_end();
 REC_API void hud_src_map();
 REC_API void hud_src_map_mark(CPU* c);
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part

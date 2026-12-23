@@ -192,6 +192,18 @@ static Patch k_patches[] = {
     // the HD look's menus (hd_front.cpp): their frame begins, and is built, before it is sent
     {"MNU", 0x800C5C50u, nullptr, "hd_front_begin();"},
     {"MNU", 0x800C5D54u, nullptr, "hd_front_end();"},
+    // a mission's words and GET READY (the same routine in both overlays), the park; the loading pictures' bar
+    {"ROT", 0x800CDBA4u, nullptr, "hd_page_briefing(c);"},
+    {"ROT", 0x800CE00Cu, nullptr, "hd_page_end();"},
+    {"MNU", 0x800C47D4u, nullptr, "hd_page_briefing(c);"},
+    {"MNU", 0x800C4C3Cu, nullptr, "hd_page_end();"},
+    {"ROT", 0x800C4A80u, nullptr, "hd_page_park(mem_read32(0x800CFC44u));"},
+    {"ROT", 0x800C4AF8u, nullptr, "hd_page_end();"},
+    {"ROT", 0x800C6718u, nullptr, "hd_page_prompt(c);"},
+    {"ROT", 0x800C8148u, nullptr, "hd_page_turn(c, 1);"},
+    {"ROT", 0x800C8158u, nullptr, "hd_page_turn(c, 2);"},
+    {"SYS", 0x80042BF8u, nullptr, "hd_page_text_end(c->r[9]);"},
+    {"SYS", 0x8003B1BCu, nullptr, "hd_load_bar((s16)c->r[3]);"},
     // hud_style = modern: the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
     {"ENG", 0x8007BF9Cu, nullptr, "hud_src_leave(HUD_SRC_ICON);"},
@@ -339,6 +351,16 @@ static Hook k_entry_hooks[] = {
     // the HD look's menus (hd_front.cpp): what a frame of the front end draws (with the two above)
     {"MNU", 0x800CD160u, "hd_front_wide(c);"},
     {"MNU", 0x800C9938u, "hd_front_bar(c);"},
+    {"ROT", 0x800CE03Cu, "hd_page_title(c->r[4]);"},
+    {"MNU", 0x800C4C6Cu, "hd_page_title(c->r[4]);"},
+    {"ROT", 0x800CE708u, "hd_page_picture(c, 0x800CFDFCu);"},
+    {"MNU", 0x800C530Cu, "hd_page_picture(c, 0x800CF95Cu);"},
+    {"ROT", 0x800C7FE8u, "hd_page_turn(c, 0);"},
+    {"SYS", 0x80042490u, "hd_page_text(c);"},
+    // LOADING; a level's picture (8004D8C8, the level: +6 its map, +28 0 a battle); the bar goes
+    {"SYS", 0x8003A6CCu, "hd_load_begin(-1);"},
+    {"SYS", 0x8003ABB8u, "if (!mem_read32(0x8004D8E4u)) hd_load_begin((int)mem_read16(0x8004D8CEu));"},
+    {"SYS", 0x8003B070u, "hd_load_end();"},
     // online: a mark on the radar (2 players, 3 or more); the other players' units are left out (online_view.cpp)
     {"ENG", 0x8008AFC8u, "online_radar_mark(c->r[31], c->r[7]); hud_src_radar_mark(c);"},
     {"ENG", 0x8008B518u, "online_radar_mark(c->r[31], c->r[5]); hud_src_map_mark(c);"},

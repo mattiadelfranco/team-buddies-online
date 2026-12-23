@@ -4,9 +4,10 @@
 #include <string>
 struct FpsOverlay;
 
-void hd_front_packet(u32 addr); // a packet of the list going out (hud_source.cpp)
+bool hd_front_packet(u32 addr); // a packet of the list going out (hud_source.cpp); true: a text the port draws, left out
 void hd_front_list_end();
 void hd_front_frame();          // a frame was shown
 const FpsOverlay* hd_front_overlay(int ww, int wh); // nullptr: the picture shown is not one of the menus'
 std::string cd_custom_map_name(); // cdrom.cpp: BATTLE SELECT's map when it is not one of the disc's list, in capitals
+int cd_map_cover(u32 map);        // cdrom.cpp: a disc battle map's place among BATTLE SELECT's, -1: none, or another map is picked
 int hd_text_language();           // hd_text.cpp: the language shown while the game runs in English, 0 none

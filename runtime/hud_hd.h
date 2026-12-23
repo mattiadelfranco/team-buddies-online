@@ -90,4 +90,5 @@ struct HdMenu {
     std::vector<HdMenuBar> bars;
     float sel[4] = {};        // the box in the gold frame (x, y, w, h), w = 0: none
 };
+const char* hd_menu_word(int n, int lang); // of hd_menu_words.inc; nullptr: none
 void hd_menu(VecPic& p, int w, int h, const HdMenu& m); // the window's size; call it when something changed, not each frame
