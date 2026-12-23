@@ -104,6 +104,8 @@ bool hd_back_on() {
     return on != 0;
 }
 
+int hd_back_world() { return s_world; }
+
 void hd_back_map() {
     const u32 tiles = mem_read32(GROUND), vertices = mem_read32(VERTICES);
     if (!tiles || !vertices) return;

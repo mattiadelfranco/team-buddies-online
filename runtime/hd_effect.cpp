@@ -8,6 +8,7 @@
 // ground.
 // European build: where things are in memory is in NOTE-EFFETTI.md.
 #include "hd_solid.h"
+#include "hd_paint.h"
 #include "hd_world.h"
 #include "region.h"
 #include <algorithm>
@@ -74,7 +75,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, EDGE, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -749,6 +750,30 @@ void draw_beam(const Fx& f) { // a rod with the borders of a patch; lightning is
     tubes(f.view, all, 14, [&](V3 at, V3 n) { return mix(c[1], c[2], smooth(.72f, .90f, dot(n, unit(f.view.eye - at)))); }, c[0], c[2], 6, 2.6f);
 }
 
+// The map's rim hit by a unit or a shot: one thin ring on the plane of that side, as wide as the middle of the game's band,
+// that fades as it grows. Pale on dark and on colours; between two bluish lines, to be seen on snow and on a pale sky too.
+void draw_edge(const Fx& f) {
+    const float fade = 1 - smooth(.25f, 1.05f, f.t), one = f.view.line(f.at, 1);
+    const bool snow = hd_back_world() == HD_SNOW;
+    const Rgb white = snow ? hex(0x86ccf6) : hex(0xffffff), blue = snow ? hex(0x2f8fd6) : hex(0x7dbbe6);
+    const float half_ = std::max(20.f, one), line = std::max(10.f, one * .6f);
+    const struct { float in, out; Rgb c; float a; } BANDS[] = {{-half_ - line, -half_, blue, .6f}, {-half_, half_, white, .75f}, {half_, half_ + line, blue, .6f}};
+    const int n = 128;
+    for (const auto& b : BANDS) {
+        part(3, b.a * fade);
+        auto at = [&](float off, int k) { // what would be under the ground's edge lies on it
+            const float a = (float)k * TAU / n, r = f.size + off;
+            V3 p = f.at + (f.what ? V3{0, 0, r * std::cos(a)} : V3{r * std::cos(a), 0, 0});
+            p.y = std::max(p.y + r * std::sin(a), ground(p.x, p.z));
+            return p;
+        };
+        for (int k = 0; k < n; k++) {
+            tri(f.view, at(b.in, k), b.c, at(b.out, k), b.c, at(b.out, k + 1), b.c);
+            tri(f.view, at(b.in, k), b.c, at(b.out, k + 1), b.c, at(b.in, k + 1), b.c);
+        }
+    }
+}
+
 // what is drawn after a packet: the effect itself, or what of it lies on the ground
 enum { WHOLE = 0, BEHIND = 1 };
 struct Due { int fx, how; };
@@ -799,12 +824,13 @@ void cut_squares(int views, bool under, const std::function<u32(int, int)>& squa
 void hd_fx_view(bool on) {
     if (s_view && !on)
         for (Fx& f : s_built) {
-            if (f.views != s_views || (f.kind != BLAST && f.kind != WAVE && f.kind != SMOKE)) continue;
+            if (f.views != s_views || (f.kind != BLAST && f.kind != WAVE && f.kind != SMOKE && f.kind != EDGE)) continue;
             const float r = f.kind == SMOKE ? f.size : f.size * 1.3f * (f.kind == WAVE ? f.heat : 1);
             for (const auto& o : s_drawn) {
                 const u32 kind = mem_read32(o.first + 120);
                 if (kind != 1 && !(kind == 3 && mem_read32(o.first + 184) == 100)) continue; // a buddy or a vehicle
                 const V3 d = at_pos(o.first + 8) - f.at;
+                if (f.kind == EDGE && (f.what ? d.x * (f.view.eye.x - f.at.x) : d.z * (f.view.eye.z - f.at.z)) < 0) continue; // seen from outside: behind it
                 if (std::hypot(d.x, d.z) < r && std::fabs(d.y) < r + 300) f.inside.push_back(o.second);
             }
         }
@@ -829,6 +855,31 @@ void hd_fx_view(bool on) {
     s_open = g_pgxp_skip = false;
     if (on) { s_views++; s_drawn.clear(); s_states.clear(); }
 }
+
+// A unit that walks against the rim makes a new wave every few steps. One ring at a time in a place: a wave that begins while
+// another near it is still seen is left out, for as long as it lasts.
+void hd_fx_edge(u32 r) {
+    if (!s_view || s_open) return;
+    struct Seen { V3 at; int step; bool drawn; u64 when; };
+    static std::map<u32, Seen> waves;
+    const V3 at = at_pos(r);
+    const int step = mem_read16(r + 12);
+    const float wide = (float)mem_read16(r + 16);
+    for (auto w = waves.begin(); w != waves.end();) w = g_dbg_frames - w->second.when > 6 || g_dbg_frames < w->second.when ? waves.erase(w) : std::next(w);
+    auto w = waves.find(r);
+    if (w == waves.end() || w->second.step > step || len(w->second.at - at) > 1) {
+        bool drawn = true;
+        for (const auto& o : waves) if (o.first != r && o.second.drawn && len(o.second.at - at) < wide * 2) drawn = false;
+        waves[r] = {at, step, drawn, g_dbg_frames};
+        w = waves.find(r);
+    }
+    w->second.step = step; w->second.when = g_dbg_frames;
+    open(w->second.drawn ? EDGE : LEFT_OUT, at);
+    s_now.size = wide * ((float)step / 8 + .25f); // the game's band: from step / 8 to half more
+    s_now.t = std::min(1.f, (float)step / 10.7f); // its colour, 128 - 12 a step, is gone then
+    s_now.what = mem_read16(r + 14);              // the plane: 0 along x, 1 along z
+}
+void hd_fx_edge_end() { if (s_open && (s_now.kind == EDGE || s_now.kind == LEFT_OUT)) close(); }
 
 void hd_fx_item(u32 object) { // a thing lying on the ground, with an icon (not a weapon)
     if (!s_view) return;
@@ -988,14 +1039,14 @@ void hd_fx_list() {
     std::sort(s_sent.begin(), s_sent.end(), [](const Fx& a, const Fx& b) { return a.lo < b.lo; });
 }
 void hd_fx_inside(const std::function<void(u32, int)>& wait) { // a unit in an effect waits until that has its place
-    for (const Fx& f : s_sent) if (f.age == 100) for (int o : f.inside) wait(f.last, o);
+    for (const Fx& f : s_sent) if (f.age == 100 && f.kind != EDGE) for (int o : f.inside) wait(f.last, o);
 }
-bool hd_fx_packet(u32 addr) { // one of an effect's: the port draws it
+int hd_fx_packet(u32 addr) { // one of an effect's: the port draws it
     auto f = std::upper_bound(s_sent.begin(), s_sent.end(), addr, [](u32 a, const Fx& b) { return a < b.lo; });
-    if (f == s_sent.begin() || addr >= (--f)->hi) return false;
+    if (f == s_sent.begin() || addr >= (--f)->hi) return 0;
     f->age = 100;
     f->last = addr;
-    return true;
+    return f->views;
 }
 // all packets are known: `first_last` gives those of a model; `square` that of a square of the ground in a view; `after` the
 // packet to draw an effect after that covers a box and has its last packet there: a model behind it may have to wait
@@ -1019,6 +1070,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
         }
         if (f.age != 100) continue;
         const float r = f.kind == BEAM ? len(f.to - f.at) * .5f : f.kind == ITEM ? 150 : f.kind == WAVE ? f.size * f.heat : f.kind == BLAST ? f.size * 1.4f : f.size * 1.1f;
+        if (f.kind == EDGE) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
         const V3 mid = f.kind == BEAM ? (f.at + f.to) * .5f : f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
         HdVertex o;
         if (f.view.place(mid, o)) {
@@ -1079,6 +1131,7 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case FIREBALL: draw_fireball(f); break;
             case MUZZLE: draw_muzzle(f); break;
             case BEAM: draw_beam(f); break;
+            case EDGE: draw_edge(f); break;
             case LEFT_OUT: break;
             }
         }
