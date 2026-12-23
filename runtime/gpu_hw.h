@@ -755,7 +755,7 @@ struct HwRenderer : Renderer {
         }
         prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
         // a rounded edge turns away from the camera before the square does: that part is behind the rest
-        const float side = det * ((v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[1].y - v[0].y) * (v[2].x - v[0].x));
+        const float side = st.hd_side ? (float)st.hd_side : det * ((v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[1].y - v[0].y) * (v[2].x - v[0].x));
         for (const HdShape& sh : piece.shapes) {
             float flat = 0, seen = 0;
             for (size_t k = 0; k < sh.n; k++) {

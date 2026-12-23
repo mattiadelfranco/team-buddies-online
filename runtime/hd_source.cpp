@@ -54,6 +54,7 @@ std::unordered_set<int> s_inked;                        // models whose ink is d
 std::unordered_set<u32> s_held;                         // packets not drawn in their place...
 std::unordered_map<u32, std::vector<u32>> s_after;      // ...but after this packet
 const std::vector<u32> NONE;
+std::unordered_map<u32, std::vector<HdLeftOut>> s_left_out;
 
 struct Box { int x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20); };
 
@@ -131,6 +132,41 @@ bool solve(const std::vector<Known>& k, const HdCamera* near_to, HdCamera& cam) 
     return true;
 }
 
+// The game draws no triangle that faces away. Behind an edge that is now round, part of one may come into sight: each is
+// drawn just before the nearest of the triangles beside it, and only what faces the camera (gpu_hw.h).
+void find_left_out(const std::vector<u32>& packets) {
+    std::unordered_set<int> drawn; // square * 4 + the corner a triangle leaves out
+    auto halves = [](const HdPacket& h, int (&out)[2]) { // of a packet
+        const u8* c = k_hd_corners[h.order];
+        if (h.order >= 2) { out[0] = 6 - c[0] - c[1] - c[2]; return 1; }
+        out[0] = h.order ? 3 : 2; out[1] = h.order ? 0 : 1;
+        return 2;
+    };
+    int o[2];
+    for (u32 a : packets) { const HdPacket& h = s_list[a]; for (int i = halves(h, o) - 1; i >= 0; i--) drawn.insert(h.tile * 4 + o[i]); }
+    std::unordered_map<int, u32> before;
+    for (u32 a : packets) {
+        const HdPacket& h = s_list[a];
+        for (int i = halves(h, o) - 1; i >= 0; i--) {
+            const int out = o[i], x = h.tile % 64, z = h.tile / 64;
+            auto beside = [&](int nx, int nz, int c0, int c1) { // the triangle of that square with both corners
+                if (nx < 0 || nz < 0 || nx > 63 || nz > 63) return;
+                const int t = nz * 64 + nx;
+                if (!hd_ground_has(t)) return;
+                const bool other = hd_ground_other_cut(t);
+                const int one = other ? 3 : 2, two = other ? 0 : 1, half = one != c0 && one != c1 ? one : two;
+                if (!drawn.count(t * 4 + half)) before[t * 4 + half] = a;
+            };
+            if (out != 0 && out != 2) beside(x - 1, z, 1, 3);
+            if (out != 1 && out != 3) beside(x + 1, z, 0, 2);
+            if (out != 0 && out != 1) beside(x, z - 1, 2, 3);
+            if (out != 2 && out != 3) beside(x, z + 1, 0, 1);
+            beside(x, z, out, out);
+        }
+    }
+    for (const auto& b : before) s_left_out[b.second].push_back({b.first / 4, b.first % 4 == 1 ? 2 : b.first % 4 == 2 ? 3 : b.first % 4 == 0 ? 4 : 5});
+}
+
 void find_cameras(const std::map<int, std::vector<u32>>& seen) {
     size_t view = 0;
     for (const auto& s : seen) {
@@ -159,6 +195,7 @@ void find_cameras(const std::map<int, std::vector<u32>>& seen) {
         if (cam.known) { cam = first; cam.known = true; cam.x = (float)mid[0]; cam.z = (float)mid[1]; }
         s_cameras[view] = cam;
         if (cam.known) for (u32 addr : s.second) s_list[addr].cam = &s_cameras[view];
+        if (cam.known) find_left_out(s.second);
         view++;
     }
 }
@@ -223,6 +260,7 @@ void hd_src_list(u32 addr) {
     s_inked.clear();
     s_held.clear();
     s_after.clear();
+    s_left_out.clear();
     if (s_built.empty() && s_spans.empty()) return;
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
@@ -262,6 +300,12 @@ HdPacket hd_src_packet(u32 addr) {
         if (p != s_list.end()) return p->second;
     }
     return {-1, 0, 0, nullptr};
+}
+
+const std::vector<HdLeftOut>& hd_src_left_out(u32 addr) {
+    static const std::vector<HdLeftOut> none;
+    auto a = s_left_out.find(addr);
+    return a == s_left_out.end() ? none : a->second;
 }
 
 bool hd_src_ink_due(int obj) { return s_inked.insert(obj).second; }

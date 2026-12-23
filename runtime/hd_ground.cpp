@@ -542,6 +542,8 @@ bool hd_ground_ready(u32 tiles, u32 vertices) {
 
 bool hd_ground_has(int tile) { return std::find(s_plan.pads.begin(), s_plan.pads.end(), tile) == s_plan.pads.end(); }
 
+bool hd_ground_other_cut(int tile) { return s_other_cut[tile / N][tile % N]; }
+
 float hd_ground_height(int x, int z) { return s_high[std::clamp(z, 0, N)][std::clamp(x, 0, N)]; }
 
 const HdPiece& hd_ground_piece(int tile, int a, int b, int c) {

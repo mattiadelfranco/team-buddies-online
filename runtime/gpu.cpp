@@ -709,6 +709,26 @@ static bool text_take(const W2Prim& p) {
 // The HD trial (hd_world.h): before the first face of a model, ink behind all of it: every face it has in this list grown
 // by the ink's width. The model covers the inside, so the ink shows around it only; what the game draws later, being
 // nearer, covers the ink as it covers the model.
+// all of the ground by one camera: squares that share a corner have it in the same place, to the last bit
+static bool hd_place(Vertex* v, int n, int tile, const HdCamera& cam) {
+    Vertex o[4];
+    for (int k = 0; k < n; k++) {
+        const int cx = tile % 64 + (v[k].u & 1), cz = tile / 64 + (v[k].u >> 1);
+        const float at[4] = {(float)cx - cam.x, hd_ground_height(cx, cz), (float)cz - cam.z, 1};
+        float to[3];
+        for (int r = 0; r < 3; r++) to[r] = cam.m[r][0] * at[0] + cam.m[r][1] * at[1] + cam.m[r][2] * at[2] + cam.m[r][3];
+        if (to[2] < 0.02f) return false; // beside or behind the camera
+        const float x = to[0] / to[2] + (float)s_offx, y = to[1] / to[2] + (float)s_offy;
+        if (std::fabs(x) > 4000 || std::fabs(y) > 4000) return false;
+        o[k] = v[k];
+        o[k].x = (s32)std::floor(x); o[k].y = (s32)std::floor(y);
+        o[k].px = x - (float)o[k].x; o[k].py = y - (float)o[k].y;
+        o[k].pw = to[2];
+    }
+    for (int k = 0; k < n; k++) v[k] = o[k];
+    return true;
+}
+
 static void hd_ink_model(int obj, const GpuDrawState& ds) {
     if (!hd_src_ink_due(obj)) return;
     const DisplayInfo d = gpu_display();
@@ -796,17 +816,7 @@ static void draw_polygon() {
             hd_tile = (s16)h.tile;
             hd_cam = h.cam;
             for (int k = 0; k < n; k++) v[k].u = k_hd_corners[h.order][k];
-            // all of the ground by one camera: squares that share a corner have it in the same place, to the last bit
-            for (int k = 0; k < n && hd_cam; k++) {
-                const int cx = h.tile % 64 + (v[k].u & 1), cz = h.tile / 64 + (v[k].u >> 1);
-                const float at[4] = {(float)cx - hd_cam->x, hd_ground_height(cx, cz), (float)cz - hd_cam->z, 1};
-                float to[3];
-                for (int r = 0; r < 3; r++) to[r] = hd_cam->m[r][0] * at[0] + hd_cam->m[r][1] * at[1] + hd_cam->m[r][2] * at[2] + hd_cam->m[r][3];
-                if (to[2] < 0.02f) { hd_cam = nullptr; break; } // beside or behind the camera
-                v[k].px = to[0] / to[2] + (float)s_offx - (float)v[k].x;
-                v[k].py = to[1] / to[2] + (float)s_offy - (float)v[k].y;
-                v[k].pw = to[2];
-            }
+            if (hd_cam && !hd_place(v, n, h.tile, *hd_cam)) hd_cam = nullptr;
         } else if (h.obj && !semi) {
             hd_obj = (s16)h.obj;
             hd_ink_model(h.obj, st);
@@ -827,6 +837,19 @@ static void draw_polygon() {
         }
         icons_trace(quad ? "quad" : "tri", x0, y0, x1 - x0, y1 - y0, u0, v0, u1 + 1, v1 + 1, flags, ds);
         if (quad) { icons_apply(ds, u0, v0, u1 - u0, v1 - v0); if (ds.icon < 0) icons_apply(ds, u0, v0, u1 - u0 + 1, v1 - v0 + 1); }
+    }
+    if (hd_cam) {
+        auto turn = [](const Vertex* p) { return ((float)(p[1].x - p[0].x) + p[1].px - p[0].px) * ((float)(p[2].y - p[0].y) + p[2].py - p[0].py) -
+                                                 ((float)(p[1].y - p[0].y) + p[1].py - p[0].py) * ((float)(p[2].x - p[0].x) + p[2].px - p[0].px); };
+        auto flat = [](const Vertex* p) { return ((p[1].u & 1) - (p[0].u & 1)) * ((p[2].u >> 1) - (p[0].u >> 1)) - ((p[1].u >> 1) - (p[0].u >> 1)) * ((p[2].u & 1) - (p[0].u & 1)); };
+        for (const HdLeftOut& l : hd_src_left_out(g_gpu_packet)) {
+            W2Prim q{W2_POLY, 3, false, false, flags, {v[0], v[1], v[2], v[2]}, 0, 0, 0, ds};
+            for (int k = 0; k < 3; k++) { q.v[k].x = s_offx; q.v[k].y = s_offy; q.v[k].u = k_hd_corners[l.order][k]; }
+            if (!hd_place(q.v, 3, l.tile, *hd_cam)) continue;
+            q.ds.hd_tile = (s16)l.tile;
+            q.ds.hd_side = turn(v) * (float)flat(v) > 0 ? 1 : -1;
+            w2_submit(q);
+        }
     }
     w2_submit(W2Prim{W2_POLY, (u8)n, false, false, flags, {v[0], v[1], v[2], v[3]}, 0, 0, 0, ds});
 }
