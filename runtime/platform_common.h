@@ -51,9 +51,10 @@ extern long long g_present_waited;    // the same, summed (platform_idle_us read
 // the FPS counter (fps_counter.cpp, show_fps): the presenters count every frame they show and draw its chip
 struct FpsOverlay { const u32* rgba = nullptr; int x = 0, y = 0, w = 0, h = 0; unsigned version = 0; }; // premultiplied RGBA, 1:1
 void fps_frame_presented();
-const FpsOverlay* fps_overlay(int window_h); // nullptr while the counter is off
+const FpsOverlay* fps_overlay(int window_w, int window_h); // nullptr while the counter is off
 const FpsOverlay* ping_overlay(int window_w, int window_h); // the ping chip (show_ping): nullptr outside a session
-int hud_modern_overlays(int ww, int wh, const FpsOverlay** out); // hud_style = modern: up to 4 (hud_modern.cpp)
+const int HUD_OVERLAYS = 30; // 4 of hud_modern.cpp, 26 of hud_views.cpp
+int hud_modern_overlays(int ww, int wh, const FpsOverlay** out); // hud_style = modern: HUD_OVERLAYS places, some of them nullptr
 int nametag_overlays(int ww, int wh, const FpsOverlay** out); // online: the nicknames over the buddies, up to 6
 const FpsOverlay* hud_modern_menu_button(int ww, int wh, bool hot); // the battle's MENU button, above health and ammo
 bool hud_modern_panel(); // the modern HUD's player list is shown (online): the ping chip is not
@@ -95,15 +96,24 @@ bool build_hud_under(int x, int y);                              // a build box 
 // what hud_modern_build_box draws: the item's row (-1 not known; 0 NONE, then the chain's items), free build on, the
 // row of pictures open, the part under the pointer (-1 none, 0 the item box, 1 the globe box, 2 + i the row's item i)
 struct BuildBoxView {
-    int row = -1, hot = -1;
+    int row = -1, hot = -1, team = 0; // team: its colour
     bool auto_on = false, list = false;
-    bool operator==(const BuildBoxView& o) const { return row == o.row && hot == o.hot && auto_on == o.auto_on && list == o.list; }
+    bool operator==(const BuildBoxView& o) const { return row == o.row && hot == o.hot && team == o.team && auto_on == o.auto_on && list == o.list; }
 };
 const int BUILD_ROWS = 7;
 // the game's pictures as read from VRAM (premultiplied RGBA, w x h texels; empty: not found): 0 the crate's face,
 // 1-6 the items of rows 1-6, 7 the free build globe
-struct BuildIcon { int w = 0, h = 0; std::vector<u32> px; };
+struct BuildIcon {
+    int w = 0, h = 0;
+    std::vector<u32> px;
+    int toy = -1;       // the toy it stands for, the name of its sprite and the CRC-32 of the sprite's words in VRAM (hd_item)
+    char name[9] = {};
+    u32 crc = 0;
+};
 const int BUILD_ICONS = 8;
+bool build_icon_crop(BuildIcon& i); // without its empty border, so that every item fills its place alike; false: nothing in it
+bool build_hud_toy_picture(int toy, BuildIcon& out);   // the game's picture of a toy, cropped (this map's: false if it has none)
+bool build_hud_item_picture(int item, BuildIcon& out); // of the item a team builds (1 to 11)
 struct BuildIcons { BuildIcon icon[BUILD_ICONS]; unsigned version = 0; };
 struct BuildBoxRects { int x[2 + BUILD_ROWS], y[2 + BUILD_ROWS], w[2 + BUILD_ROWS], h[2 + BUILD_ROWS]; int n = 0; }; // window pixels
 // hud_modern.cpp: the boxes ending at anchor[0] (x), centred on anchor[1]..anchor[2] (y), fractions of the picture

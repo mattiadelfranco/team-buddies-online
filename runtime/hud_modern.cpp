@@ -14,6 +14,8 @@
 #include "region.h"
 #include "rec.h"
 #include "platform_common.h"
+#include "hud_hd.h"
+#include "hud_views.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -122,6 +124,7 @@ void hud_modern_frame() {
     s_battle = s_battle_next;
     s_battle_next = false;
     pods_frame();
+    hud_view_frame();
     for (int i = 0; i < P_COUNT; i++) {
         if (!same(s_next[i], s_shown[i])) { s_shown[i] = s_next[i]; s_changed = true; }
         s_next[i].on = false;
@@ -267,6 +270,13 @@ bool hud_modern_margin(int area_w, int area_h, float& mx, float& my) {
     mx = (float)(s_margin * area_w / s_vw); // VRAM pixels, as the picture shows the drawing area
     my = (float)(s_margin * area_h / s_vh);
     return true;
+}
+
+static void show(FpsOverlay& o, const VecPic& p) { // an overlay of the HD look's (hud_hd.cpp)
+    o.rgba = p.px.data();
+    o.w = p.w;
+    o.h = p.h;
+    o.version++;
 }
 
 // ---------------------------------------------------------------- online: the player list
@@ -442,8 +452,24 @@ static bool build_panel(const std::vector<Row>& rows, int k) {
     for (const Row& r : rows)
         key += "|" + r.name + (r.me ? "*" : "") + (r.out ? "!" : "") + r.ping + std::to_string(r.ping_rgb) + ":" +
                std::to_string(r.colour) + ":" + std::to_string(r.health) + ":" + std::to_string(r.buddies);
-    if (key == s_panel_key) return s_panel.w > 0;
+    static float hd_u = 0;
+    const float u = hud_hd_on() ? hud_hd_unit(s_vh) : 0;
+    if (key == s_panel_key && u == hd_u) return s_panel.w > 0;
     s_panel_key = key;
+    hd_u = u;
+    if (u > 0 && !rows.empty()) {
+        std::vector<HdRow> hd;
+        for (const Row& r : rows) {
+            const bool st = r.known && r.health >= 0;
+            hd.push_back({r.name, r.ping, r.me ? 0xFFD84Au : 0xFFFFFFu, r.ping_rgb, r.known ? r.colour : -1, st ? r.health : -1, r.buddies, r.out});
+        }
+        static VecPic p;
+        hd_players(p, u, hd);
+        show(s_ov[2], p);
+        s_panel.w = p.w;
+        s_panel.h = p.h;
+        return true;
+    }
     if (rows.empty()) { s_panel.w = 0; return false; }
     const int icon = 16 * k, row = 18 * k, gap = 3 * k, col = 8 * k;
     int name_w = 0, hp_w = 0, bud_w = 0, ping_w = 0;
@@ -644,17 +670,40 @@ int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
     s_panel_on = false;
     if (!hud_modern_on() || ww <= 0 || wh <= 0) return 0;
     const bool any = s_shown[P_HEALTH].on || s_shown[P_AMMO].on || s_shown[P_TIMER].on;
-    if (!any) return 0;
+    const bool views = hud_views_shown(); // the HD look, all but the player list
+    if (!any && !views) return 0;
     double vw, vh;
     picture_size(ww, wh, 240, vw, vh);
     const int px0 = (int)std::floor((ww - vw) / 2), py0 = (int)std::floor((wh - vh) / 2);
-    const int k = unit(vh), f = 2 * k, icon = 32 * k, margin = 12 * k, gap = 2 * k;
+    const float u = hud_hd_on() ? hud_hd_unit(vh) : 0; // the HD look
+    const int k = unit(vh), f = 2 * k, icon = 32 * k, margin = u > 0 ? (int)std::lround(34 * u) : 12 * k, gap = 2 * k;
     s_margin = margin;
     s_vw = vw;
     s_vh = vh;
+    if (views) hud_view_overlays(px0, py0, vw, vh, s_shown[P_TIMER].on ? s_shown[P_TIMER].text.c_str() : nullptr, out + 4);
     static int last_k = -1, last_ww = -1, last_wh = -1;
     if (k != last_k || ww != last_ww || wh != last_wh) { s_changed = true; last_k = k; last_ww = ww; last_wh = wh; }
-    if (s_changed) {
+    if (s_changed && u > 0 && !views) {
+        s_changed = false;
+        static VecPic left, top;
+        HdCounter c[2];
+        for (int i : {P_HEALTH, P_AMMO}) {
+            const Piece& pc = s_shown[i];
+            c[i].on = pc.on;
+            c[i].text = pc.text;
+            if (pc.icon && pc.art != ART_NONE) c[i].icon = pc.art == ART_HEART ? HD_HEART : HD_SHELL;
+            else if (pc.icon) c[i].game = pc.game.data();
+        }
+        hd_counters(left, u, c, 2);
+        show(s_ov[0], left);
+        s_left.w = left.w;
+        s_left.h = left.h;
+        if (s_shown[P_TIMER].on) hd_timer(top, u, s_shown[P_TIMER].text);
+        show(s_ov[1], top);
+        s_top.w = top.w;
+        s_top.h = top.h;
+    }
+    if (s_changed && !views) {
         s_changed = false;
         // bottom left: health above ammo, each number centred on its icon (its digits: font rows 2.. of the mask)
         const int rows = (s_shown[P_HEALTH].on ? 1 : 0) + (s_shown[P_AMMO].on ? 1 : 0);
@@ -686,19 +735,19 @@ int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
         s_ov[1].h = s_top.h;
         s_ov[1].version++;
     }
-    if ((s_shown[P_HEALTH].on || s_shown[P_AMMO].on) && s_left.w > 0 && s_left.h > 0) {
+    if (!views && (s_shown[P_HEALTH].on || s_shown[P_AMMO].on) && s_left.w > 0 && s_left.h > 0) {
         // the icons' art leaves 4 pixels clear on the left and 3 (with the shadow's 2) below: the visible edges sit
         // at the margin, like the game's pieces gpu.cpp moves there (hud_modern_margin)
-        s_ov[0].x = px0 + margin - 4 * k;
-        s_ov[0].y = py0 + (int)vh - margin - s_left.h + 3 * k;
+        s_ov[0].x = px0 + margin - (u > 0 ? 0 : 4 * k);
+        s_ov[0].y = py0 + (int)vh - margin - s_left.h + (u > 0 ? 0 : 3 * k);
         out[n++] = &s_ov[0];
     }
-    if (s_shown[P_TIMER].on && s_top.w > 0) {
+    if (!views && s_shown[P_TIMER].on && s_top.w > 0) {
         s_ov[1].x = px0 + ((int)vw - s_top.w) / 2;
-        s_ov[1].y = py0 + margin - f;
+        s_ov[1].y = py0 + margin - (u > 0 ? (int)(4 * u) : f);
         out[n++] = &s_ov[1];
     }
-    if (const FpsOverlay* pods = pods_overlay(px0, py0, vw, vh, margin)) out[n++] = pods;
+    if (const FpsOverlay* pods = views ? nullptr : pods_overlay(px0, py0, vw, vh, margin)) out[n++] = pods;
     // online, in the battle: the player list, bottom right
     s_panel_on = false;
     if (s_shown[P_HEALTH].on || s_shown[P_AMMO].on) {
@@ -725,6 +774,22 @@ const FpsOverlay* hud_modern_menu_button(int ww, int wh, bool hot) {
     double vw, vh;
     picture_size(ww, wh, 240, vw, vh);
     const int px0 = (int)std::floor((ww - vw) / 2), py0 = (int)std::floor((wh - vh) / 2);
+    if (hud_hd_on()) {
+        static VecPic p;
+        static float made_u = 0;
+        static int made_hot = -1;
+        const float u = hud_hd_unit(vh);
+        if (u != made_u || (int)hot != made_hot) {
+            made_u = u;
+            made_hot = hot;
+            hd_menu_button(p, u, hot);
+            show(s_menu_ov, p);
+        }
+        s_menu_k = -1;
+        s_menu_ov.x = px0 + (int)std::lround(34 * u);
+        s_menu_ov.y = py0 + (int)vh - (int)std::lround((34 + 2 * 88 + 14) * u) - p.h; // above health and ammo
+        return &s_menu_ov;
+    }
     const int k = unit(vh), f = k, margin = 12 * k, pad = 3 * k; // letters of k: half the digits' size
     if (k != s_menu_k || (int)hot != s_menu_hot) {
         s_menu_k = k;
@@ -868,25 +933,68 @@ const FpsOverlay* hud_modern_build_box(int ww, int wh, const BuildBoxView& v, co
     picture_size(ww, wh, 240, vw, vh);
     const int px0 = (int)std::floor((ww - vw) / 2), py0 = (int)std::floor((wh - vh) / 2);
     // a picture is C window pixels square: about the game's own icon at hud_scale, at a whole scale
-    const int k = unit(vh), C = 32 * std::max(1, (k + 1) / 2), pad = 2 * k, cell = C + 2 * pad, gap = 2 * k, radius = 4 * k;
+    const float u = hud_hd_on() ? hud_view_boxes_unit(vh) : 0;
+    const bool left = u > 0 && anchor[0] < 0; // right of the pods, the pods being at the left of their view
+    const int k = u > 0 ? std::max(1, (int)std::lround(4 * u)) : unit(vh), C = u > 0 ? (int)std::lround(68 * u) : 32 * std::max(1, (k + 1) / 2);
+    const int pad = u > 0 ? (int)std::lround(12 * u) : 2 * k, cell = C + 2 * pad, gap = u > 0 ? (int)std::lround(16 * u) : 2 * k, radius = 4 * k;
     const int boxes_w = 2 * cell + gap, row_w = BUILD_ROWS * cell + 2 * k, row_h = cell + 2 * k;
     const int W = std::max(boxes_w, row_w), H = cell + (v.list ? gap + row_h : 0);
-    const int bx = W - boxes_w, rx = W - row_w, ry = cell + gap;
-    // the boxes' right edge a gap left of the pods, centred on the game's icon (or as near the top as the margin)
-    const int ax = px0 + (int)std::lround(anchor[0] * vw), ay = py0 + (int)std::lround((anchor[1] + anchor[2]) / 2 * vh);
-    const int ox = ax - gap - W, oy = std::max(py0 + k, ay - cell / 2);
+    const int bx = left ? 0 : W - boxes_w, rx = left ? 0 : W - row_w, ry = cell + gap;
+    // the boxes' right edge a gap left of the pods, their top level with the pods' (HD look), else centred on the game's icon (or as near the top as the margin)
+    const int ax = px0 + (int)std::lround(std::fabs(anchor[0]) * vw), ay = py0 + (int)std::lround((anchor[1] + anchor[2]) / 2 * vh);
+    const int ox = left ? ax + gap : ax - gap - W, oy = std::max(py0 + k, u > 0 ? py0 + (int)std::lround(anchor[1] * vh) : ay - cell / 2);
     r.n = 2 + (v.list ? BUILD_ROWS : 0);
     auto set = [&](int i, int x, int y, int w, int h) { r.x[i] = ox + x; r.y[i] = oy + y; r.w[i] = w; r.h[i] = h; };
     set(0, bx + cell + gap, 0, cell, cell);
     set(1, bx, 0, cell, cell);
     for (int i = 0; v.list && i < BUILD_ROWS; i++) set(2 + i, rx + k + i * cell, ry + k, cell, cell);
-    if (!(k == s_build_k && v == s_build_drawn && icons.version == s_build_icons && s_build.w == W && s_build.h == H)) {
+    static bool drawn_left;
+    if (!(k == s_build_k && left == drawn_left && v == s_build_drawn && icons.version == s_build_icons && s_build.w == W && s_build.h == H)) {
         s_build_k = k;
+        drawn_left = left;
         s_build_drawn = v;
         s_build_icons = icons.version;
         s_build.w = W;
         s_build.h = H;
         s_build.px.assign((size_t)W * H, 0);
+        if (u > 0) {
+            static VecPic p;
+            p.size(W, H);
+            const float r = 18 * u;
+            auto box = [&](int x, int y, bool lit) { hd_plate(p, (float)x, (float)y, (float)cell, (float)cell, r, u, lit ? PLATE_GOLD : PLATE_NIGHT, lit ? 1 : 0.86f); };
+            // the picture of row i: the port's crate, else the item's, or the map's own picture
+            auto item = [&](int i, int x, int y) {
+                const BuildIcon& b = icons.icon[i];
+                if (i == 0) hd_icon(p, HD_CRATE, (float)x + pad, (float)y + pad, (float)C);
+                else if (hd_item(p, b.toy, b.name, b.crc, (float)x + pad, (float)y + pad, (float)C, v.team)) {}
+                else if (b.w > 0) {
+                    BuildIcon cut = b;
+                    if (!build_icon_crop(cut)) return;
+                    const float z = (float)C / std::max(cut.w, cut.h), bw = cut.w * z, bh = cut.h * z;
+                    vec_image(p, cut.px.data(), cut.w, cut.h, x + pad + (C - bw) / 2, y + pad + (C - bh) / 2, bw, bh);
+                } else {
+                    const std::string t = std::to_string(i); // not found: its number
+                    vec_text(p, t, x + (cell - vec_text_width(t, 48 * u)) / 2, y + cell * 0.68f, 48 * u, 9 * u);
+                }
+            };
+            box(bx, 0, v.hot == 1);
+            hd_icon(p, HD_GLOBE, (float)bx + pad, (float)pad, (float)C);
+            hd_icon(p, v.auto_on ? HD_CHECK : HD_NO, bx + (v.auto_on ? cell * 0.55f : pad), v.auto_on ? cell * 0.55f : pad, v.auto_on ? cell * 0.45f : C);
+            box(bx + cell + gap, 0, v.hot == 0);
+            item(std::max(0, v.row), bx + cell + gap, 0);
+            if (v.list) {
+                hd_plate(p, (float)rx, (float)ry, (float)row_w, (float)row_h, r + k, u, PLATE_NIGHT, 0.86f);
+                for (int i = 0; i < BUILD_ROWS; i++) {
+                    const int x = rx + k + i * cell, y = ry + k;
+                    // the chosen one on a gold plate, a gold frame around the one under the pointer
+                    if (v.hot == 2 + i || i == v.row) box(x, y, true);
+                    if (v.hot == 2 + i && i != v.row)
+                        hd_plate(p, x + 8 * u, y + 8 * u, cell - 16 * u, cell - 16 * u, r - 6 * u, u, PLATE_NIGHT);
+                    item(i, x, y);
+                }
+            }
+            s_build.px = p.px;
+        } else {
         const u32 YELLOW = 0xFFD84A;
         static u32 crate_px[32 * 32];
         crate(icons.icon[0], crate_px);
@@ -913,6 +1021,7 @@ const FpsOverlay* hud_modern_build_box(int ww, int wh, const BuildBoxView& v, co
                     backdrop(s_build, x, y, cell, cell, radius, i == v.row ? 60 : 0, YELLOW, v.hot == 2 + i ? k : 0, 0xFFFFFF);
                 pic(i, x + pad, y + pad);
             }
+        }
         }
         s_build_ov.rgba = s_build.px.data();
         s_build_ov.w = W;
@@ -1014,18 +1123,27 @@ int nametag_overlays(int ww, int wh, const FpsOverlay** out) {
         float sx, sy;
         if (!project(cam, (s16)mem_read16(u + 8), (float)(s16)mem_read16(u + 10) - HEAD, (s16)mem_read16(u + 12), sx, sy)) continue;
         const double wx = px0 + sx * vw / d.w, wy = py0 + sy * vh / std::max(1.0, lines);
-        const std::string key = names[i].first + (names[i].second ? "*" : "");
+        const float hu = hud_hd_on() ? hud_hd_unit(vh) : 0;
+        const std::string key = names[i].first + (names[i].second ? "*" : "") + (hu > 0 ? " " + std::to_string(hu) : "");
         Canvas& cv = s_tag[i];
         if (key != s_tag_key[i] || k != s_tag_k[i]) {
             s_tag_key[i] = key;
             s_tag_k[i] = k;
-            std::vector<u8> m;
-            int tw, th;
-            text_mask(names[i].first, m, tw, th, true);
-            cv.w = tw * k;
-            cv.h = th * k;
-            cv.px.assign((size_t)cv.w * cv.h, 0);
-            cv.text(names[i].first, 0, 0, k, names[i].second ? 0xFFD84A : 0xFFFFFF, true);
+            if (hu > 0) {
+                VecPic p;
+                hd_name(p, hu, names[i].first, names[i].second ? 0xFFD84A : 0xFFFFFF);
+                cv.w = p.w;
+                cv.h = p.h;
+                cv.px.swap(p.px);
+            } else {
+                std::vector<u8> m;
+                int tw, th;
+                text_mask(names[i].first, m, tw, th, true);
+                cv.w = tw * k;
+                cv.h = th * k;
+                cv.px.assign((size_t)cv.w * cv.h, 0);
+                cv.text(names[i].first, 0, 0, k, names[i].second ? 0xFFD84A : 0xFFFFFF, true);
+            }
             s_tag_ov[i].rgba = cv.px.data();
             s_tag_ov[i].w = cv.w;
             s_tag_ov[i].h = cv.h;

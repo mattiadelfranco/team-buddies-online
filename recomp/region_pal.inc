@@ -202,6 +202,11 @@ static Patch k_patches[] = {
     // (hud_source.cpp; their entries are in k_entry_hooks)
     {"ENG", 0x8007BF9Cu, nullptr, "hud_src_leave(HUD_SRC_ICON);"},
     {"ENG", 0x8007C5CCu, nullptr, "hud_src_leave(HUD_SRC_PODS);"},
+    {"ENG", 0x8008C1E4u, nullptr, "hud_src_leave(HUD_SRC_RADAR);"},
+    {"ENG", 0x8008C71Cu, nullptr, "hud_src_leave(HUD_SRC_MAP);"},
+    {"ENG", 0x80094DE0u, nullptr, "hud_src_leave(HUD_SRC_SCORES);"},
+    {"ENG", 0x800A6E54u, nullptr, "hud_src_leave(HUD_SRC_ZONES);"},
+    {"ENG", 0x800A7010u, nullptr, "hud_src_leave(HUD_SRC_ZONES);"},
     {"ENG", 0x80094170u, nullptr, "hud_src_leave(HUD_SRC_STATS);"},
     {"ENG", 0x80094BECu, nullptr, "hud_src_leave(HUD_SRC_STATS_ICON);"},
     {"ENG", 0x8009459Cu, nullptr, "hud_src_leave(HUD_SRC_TIMER);"},
@@ -314,7 +319,7 @@ static Patch k_patches[] = {
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
     // the HD trial (hd_source.cpp)
-    {"ENG", 0x800A59B8u, "hd_src_view();"},
+    {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4]);"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
     {"ENG", 0x8009B988u, "hd_src_part();"},
@@ -347,12 +352,21 @@ static Hook k_entry_hooks[] = {
     {"MNU", 0x800CD06Cu, "if (online_ts_hide(c->r[31])) return;"},
     {"MNU", 0x800CD9ACu, "if (online_ts_hide(c->r[31])) return;"},
     // online: a mark on the radar (2 players, 3 or more); the other players' units are left out (online_view.cpp)
-    {"ENG", 0x8008AFC8u, "online_radar_mark(c->r[31], c->r[7]);"},
-    {"ENG", 0x8008B518u, "online_radar_mark(c->r[31], c->r[5]);"},
+    {"ENG", 0x8008AFC8u, "online_radar_mark(c->r[31], c->r[7]); hud_src_radar_mark(c);"},
+    {"ENG", 0x8008B518u, "online_radar_mark(c->r[31], c->r[5]); hud_src_map_mark(c);"},
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
     // (hud_source.cpp: their primitives are found by these, hud_style = modern draws its own)
     {"ENG", 0x8007BAA4u, "hud_src_enter(HUD_SRC_ICON, c->r[4]);"},
-    {"ENG", 0x8007BFA8u, "hud_src_enter(HUD_SRC_PODS, c->r[4]);"},
+    {"ENG", 0x8007BFA8u, "hud_src_enter(HUD_SRC_PODS, c->r[4]); hud_src_pod(c->r[4], c->r[5]);"},
+    // the HD look's (hud_views.cpp): the badge on a pod, the round radar, the map of 3 or 4 views, the teams' scores
+    {"ENG", 0x8007C5D8u, "hud_src_badge((int)c->r[7]);"},
+    {"ENG", 0x8008B7E0u, "hud_src_enter(HUD_SRC_RADAR, c->r[4]);"},
+    {"ENG", 0x8008C1F0u, "hud_src_map(); hud_src_enter(HUD_SRC_MAP, 0);"},
+    {"ENG", 0x80094C28u, "hud_src_enter(HUD_SRC_SCORES, c->r[4]);"},
+    // Domination's markers at the left: one view, split screen; one marker
+    {"ENG", 0x800A6CB4u, "hud_src_enter(HUD_SRC_ZONES, 0);"},
+    {"ENG", 0x800A6E60u, "hud_src_enter(HUD_SRC_ZONES, 0);"},
+    {"ENG", 0x800A701Cu, "hud_src_zone(c->r[7]);"},
     {"ENG", 0x800940D8u, "hud_src_enter(HUD_SRC_STATS, c->r[4]);"},
     {"ENG", 0x800945A8u, "hud_src_enter(HUD_SRC_STATS_ICON, c->r[4]);"},
     {"ENG", 0x800944F4u, "hud_src_enter(HUD_SRC_TIMER, c->r[4]);"},

@@ -21,6 +21,7 @@
 // Offline nothing changes: without a session the layout and the clock are left alone and no primitive is left out.
 #include "psx.h"
 #include "region.h"
+#include "hud_views.h"
 #include "platform_common.h"
 #include "rec.h"
 #include <algorithm>
@@ -234,7 +235,7 @@ bool radar_move(u32 addr, u32* w, u32 n) {
     const bool was = s_radar_on;
     if (!radar_part(addr, w, n)) return false;
     if (!was) s_rect = n == 6;
-    if (!s_rect) return true;
+    if (!s_rect || hud_views_shown()) return true; // the HD look: a part of it, not drawn here
     if (!was) {
         radar_circle(addr, w);
         return true;
@@ -602,6 +603,8 @@ void online_radar_mark(u32 ra, u32 pos) {
     s_mark_lo = prim_pos();
     s_mark_open = true;
 }
+
+bool online_radar_mark_hidden() { return s_mark_open; }
 
 // the same functions just before they return: the mark's primitives are left out
 void online_radar_mark_end() {

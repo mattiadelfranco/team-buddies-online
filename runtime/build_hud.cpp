@@ -25,6 +25,7 @@
 // Shown in a running battle when the player has a team, not while the battle's menu is open nor once the battle has
 // ended (battle_over, online_pause.cpp).
 #include "platform_common.h"
+#include "tbmap.h"
 #include "rec.h"
 #include "region.h"
 #include <algorithm>
@@ -120,6 +121,28 @@ bool sprite_name_is(int i, const char* name) {
     return true;
 }
 
+// which toy's record (24 bytes each, their address at 800BC32C; +14 the sprite) an item's picture is, -1 if none
+int item_toy(int item) {
+    if (item < 1 || item > 11) return -1;
+    const u32 rec = mem_read32(ITEM_PICS + 4u * (u32)(item - 1)) & 0x1FFFFFu, table = mem_read32(ra(0x800BC32Cu)) & 0x1FFFFFu;
+    return rec >= table && table && (rec - table) % 24 == 0 && (rec - table) / 24 < 180 ? (int)((rec - table) / 24) : -1;
+}
+
+// which picture it is: its sprite's name and the CRC-32 of its words in VRAM, row by row
+void identify(int i, const Sprite& s, int toy, BuildIcon& out) {
+    out.toy = toy;
+    for (int c = 0; c < 8; c++) out.name[c] = (char)mem_read8(SPRITES + 24u * (u32)i + (u32)c);
+    const u16* vram = gpu_vram();
+    std::vector<u8> b;
+    for (int j = 0; j < s.h; j++)
+        for (int x = 0; x < s.w / 4; x++) {
+            const u16 w = vram[(s.y + j) * 1024 + s.x + x];
+            b.push_back((u8)w);
+            b.push_back((u8)(w >> 8));
+        }
+    out.crc = tbmap::crc32(b.data(), b.size());
+}
+
 // a sprite's texels as premultiplied RGBA, its own size
 void decode(const Sprite& s, BuildIcon& out) {
     const u16* vram = gpu_vram();
@@ -167,17 +190,49 @@ void read_icons() {
     for (int i = 0; i < BUILD_ICONS; i++) {
         const int sp = i == 0 ? (sprite_name_is(SPRITE_CRATE, "UNICRATE") ? SPRITE_CRATE : -1)
                        : i < BUILD_ROWS ? item_sprite(ITEMS[i]) : SPRITE_GLOBE;
-        if (sp >= 0 && sprite(sp, s)) decode(s, ic.icon[i]);
+        if (sp < 0 || !sprite(sp, s)) continue;
+        decode(s, ic.icon[i]);
+        if (i > 0 && i < BUILD_ROWS) identify(sp, s, item_toy(ITEMS[i]), ic.icon[i]);
     }
     std::lock_guard<std::mutex> g(s_mx);
     bool same = true;
-    for (int i = 0; i < BUILD_ICONS; i++) same &= ic.icon[i].px == s_icons.icon[i].px;
+    for (int i = 0; i < BUILD_ICONS; i++) same &= ic.icon[i].px == s_icons.icon[i].px && ic.icon[i].toy == s_icons.icon[i].toy;
     if (same) return;
     ic.version = s_icons.version + 1;
     s_icons = std::move(ic);
 }
 
 } // namespace
+
+bool build_icon_crop(BuildIcon& b) {
+    int x0 = b.w, y0 = b.h, x1 = -1, y1 = -1;
+    for (int t = 0; t < b.w * b.h; t++)
+        if (b.px[(size_t)t] >> 24) { x0 = std::min(x0, t % b.w); x1 = std::max(x1, t % b.w); y0 = std::min(y0, t / b.w); y1 = std::max(y1, t / b.w); }
+    if (x1 < 0) return false;
+    const int w = x1 - x0 + 1, h = y1 - y0 + 1;
+    std::vector<u32> cut((size_t)w * h);
+    for (int t = 0; t < w * h; t++) cut[(size_t)t] = b.px[(size_t)(y0 + t / w) * b.w + x0 + t % w];
+    b.px.swap(cut);
+    b.w = w;
+    b.h = h;
+    return true;
+}
+
+static bool sprite_picture(int i, int toy, BuildIcon& out) {
+    Sprite s;
+    if (!sprite(i, s)) return false;
+    decode(s, out);
+    identify(i, s, toy, out);
+    return build_icon_crop(out);
+}
+
+// a toy's record (24 bytes, the table's address at 800BC32C): +14 its sprite, once the map loaded one
+bool build_hud_toy_picture(int toy, BuildIcon& out) {
+    const u32 table = mem_read32(ra(0x800BC32Cu));
+    return toy >= 0 && toy < 180 && table && sprite_picture(mem_read16(table + 24u * (u32)toy + 14), toy, out);
+}
+
+bool build_hud_item_picture(int item, BuildIcon& out) { return sprite_picture(item_sprite(item), item_toy(item), out); }
 
 void build_hud_input() {
     // all four directions at once is how a command is written: a real one is no direction
@@ -228,6 +283,7 @@ void build_hud_input() {
     }
     BuildBoxView v;
     v.row = row_of(item);
+    v.team = (int)mem_read32(team);
     v.auto_on = free;
     v.list = s_list;
     v.hot = hot < (s_list ? r.n : 2) ? hot : -1;

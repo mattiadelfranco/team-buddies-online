@@ -353,6 +353,7 @@ struct PodPrim {
     u8 r, g, b;
 };
 void hud_src_pod_prim(const PodPrim& p);
+bool online_radar_mark_hidden(); // the radar mark the game is about to draw is one online_radar_mark leaves out
 // hud_modern.cpp: the pods of the list that went out, drawn crisp at the top right of the picture
 void hud_modern_pods(const PodPrim* p, int n);
 // hud_modern.cpp: the text of a counter as the game formatted it: 0 health, 1 ammo, 2 the match timer
