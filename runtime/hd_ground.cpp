@@ -62,7 +62,7 @@ float top_near(int x, int z) { // the highest corner of a square
 }
 
 Rgb top_of(char c) { return c == 'b' ? Rgb{6, 140, 208} : c == 'o' ? Rgb{222, 150, 24} : c == 'p' ? DARK : Rgb{4, 166, 100}; }
-Rgb side_of(char c) { return c == 's' ? Rgb{200, 106, 36} : c == 'c' ? Rgb{122, 70, 40} : Rgb{4, 166, 100}; }
+Rgb side_of(char c) { return c == 's' ? Rgb{200, 106, 36} : c == 'c' ? Rgb{152, 94, 54} : Rgb{4, 166, 100}; }
 
 // the light green, with its wide soft bands (one every eight squares)
 Rgb light_row(int z) {
@@ -128,7 +128,7 @@ float cast(float x, float z, float h) {
     const float dx = SUN.x / 0.715f, dz = (s_flip ? -1.f : 1.f) * SUN.z / 0.715f;
     float most = 0;
     for (float s = 0.125f; s < 4; s += 0.125f) most = std::max(most, bilinear(x + dx * s, z + dz * s, hgt) - h - s * 0.98f);
-    const float t = std::clamp(most / 1.5f, 0.f, 1.f); // a wide soft edge: no steps along a hill that runs across the squares
+    const float t = std::clamp(most / 3.0f, 0.f, 1.f); // a wide soft edge: no steps along a hill that runs across the squares
     return t * t * (3 - 2 * t);
 }
 
@@ -201,8 +201,8 @@ void paint_grass(Painter& p, int x, int z) {
     // the light on the grass: the sky's, less at the foot of a hill and in its shadow
     auto ground = [&](V2 q) {
         const float wx = x + q.x, wz = z + q.z;
-        const float foot = std::max(0.f, 1 - distance(s_foot[z][x], wx, wz) / 1.5f);
-        return (0.80f + 0.38f * sky(wx, wz)) * (1 - 0.34f * foot * foot) * (1 - 0.36f * cast(wx, wz, 0));
+        const float foot = std::max(0.f, 1 - distance(s_foot[z][x], wx, wz) / 1.9f);
+        return (0.80f + 0.38f * sky(wx, wz)) * (1 - 0.15f * foot * foot) * (1 - 0.15f * cast(wx, wz, 0));
     };
     auto light = [&](V2 q) {
         const Rgb c = {l0.r + (l1.r - l0.r) * q.z, l0.g + (l1.g - l0.g) * q.z, l0.b + (l1.b - l0.b) * q.z};
@@ -324,10 +324,10 @@ void paint(int x, int z, int out) {
                     for (int k = 0; k < 4; k++) {
                         const V3 m = corner_of(x + (k & 1), z + (k >> 1), t.col).n;
                         const float l = std::max(1e-6f, std::sqrt(m.x * m.x + m.y * m.y + m.z * m.z));
-                        V3 n = {m.x / l * 0.55f + t.n.x * 0.45f, m.y / l * 0.55f + t.n.y * 0.45f, m.z / l * 0.55f + t.n.z * 0.45f};
+                        V3 n = {m.x / l * 0.9f + t.n.x * 0.1f, m.y / l * 0.9f + t.n.y * 0.1f, m.z / l * 0.9f + t.n.z * 0.1f};
                         const float ln = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
                         const float dot = (n.x * SUN.x + n.y * SUN.y + (s_flip ? -1.f : 1.f) * n.z * SUN.z) / ln;
-                        c[k >> 1][k & 1] = 0.62f + 0.42f * std::max(0.f, dot);
+                        c[k >> 1][k & 1] = 0.80f + 0.24f * std::max(0.f, dot);
                         h[k >> 1][k & 1] = hgt(x + (k & 1), z + (k >> 1));
                     }
                     // a value given at the corners, over the triangle's plane
@@ -342,9 +342,9 @@ void paint(int x, int z, int out) {
                     // the sky's light, the face's own, lighter towards the top; flat tops lighter at their rim
                     auto shade = [&](V2 q) {
                         const float wx = x + q.x, wz = z + q.z, y = plane(h, q);
-                        float l = plane(c, q) * (0.86f + 0.28f * sky(wx, wz)) * (1 - 0.32f * cast(wx, wz, y + 0.15f));
-                        if (t.level) l *= 0.96f + 0.16f * std::max(0.f, 1 - distance(s_rim[z][x], wx, wz) / 1.4f);
-                        else l *= 0.78f + 0.24f * std::min(1.f, y / std::max(0.5f, std::min(top_near(x, z), 3.f)));
+                        float l = plane(c, q) * (0.86f + 0.28f * sky(wx, wz)) * (1 - 0.10f * cast(wx, wz, y + 0.15f));
+                        if (t.level) l *= 0.98f + 0.07f * std::max(0.f, 1 - distance(s_rim[z][x], wx, wz) / 1.4f);
+                        else l *= 0.90f + 0.12f * std::min(1.f, y / std::max(0.5f, std::min(top_near(x, z), 3.f)));
                         return l;
                     };
                     p.add({p.t[0], p.t[1], p.t[2]}, [&](V2 q) { return lit(t.col, shade(q)); });
@@ -357,7 +357,7 @@ void paint(int x, int z, int out) {
                             p.add(capsule({q.x, q.z - 0.3f}, {q.x, q.z + 0.3f}, 0.13f), cross);
                         }
                     if (t.level)
-                        for (const Seg& s : s_rim[z][x]) p.add(capsule(local(s.a), local(s.b), 0.05f), [&](V2 q) { return lit(t.col, shade(q) * 1.07f); });
+                        for (const Seg& s : s_rim[z][x]) p.add(capsule(local(s.a), local(s.b), 0.05f), [&](V2 q) { return lit(t.col, shade(q) * 1.03f); });
                     if (!t.level)
                         for (const Seg& s : s_seam[z][x]) p.add(capsule(local(s.a), local(s.b), 0.05f), [](V2) { return INK; });
                 }
