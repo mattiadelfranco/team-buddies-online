@@ -1315,15 +1315,15 @@ int hd_land_world(u32 tiles) {
         {HD_TEMPLE, {96, 152, 40}}, {HD_TEMPLE, {120, 168, 24}},
         {HD_SPACE, {192, 168, 104}}, {HD_SPACE, {224, 192, 120}},
     };
-    // the two virtual maps, squares of coloured light, have a world of their own, told by its blue; they take the night of space
+    // the two virtual maps, squares of coloured light, are told by their blue: a world with no backdrop of ours
     auto virtual_ = [](u16 clut) {
         const u16* pal = gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16;
         int n = 0;
         for (int i = 0; i < 16; i++) for (const u16 c : {0x2C40, 0x3481, 0x40E4, 0x4D68}) n += (pal[i] & 0x7FFF) == c;
         return n >= 3;
     };
-    std::map<u64, std::array<u8, HD_WORLDS>> pictures; // how many corners of each picture are of each world
-    int votes[HD_WORLDS] = {};
+    std::map<u64, std::array<u8, HD_WORLDS + 1>> pictures; // how many corners of each picture are of each world
+    int votes[HD_WORLDS + 1] = {};
     for (int i = 0; i < N * N; i++) {
         const u32 t = tiles + (u32)i * 16;
         const u16 clut = mem_read16(t + 2), page = mem_read16(t + 6);
@@ -1331,15 +1331,15 @@ int hd_land_world(u32 tiles) {
         for (u32 c = 0; c < 4; c++) { const u16 uv = mem_read16(t + c * 4); u0 = std::min(u0, uv & 255); v0 = std::min(v0, uv >> 8); }
         const int px = (page & 15) * 64 + (u0 >> 6) * 16, py = (page >> 4 & 1) * 256 + (v0 & 192);
         auto [it, fresh] = pictures.try_emplace((u64)clut << 32 | (u32)py << 16 | (u32)px);
-        if (fresh && virtual_(clut)) it->second[HD_SPACE] = 4;
+        if (fresh && virtual_(clut)) it->second[HD_VIRTUAL] = 4;
         else if (fresh) {
             const Look l = read_look(px, py, clut);
             for (int c = 0; c < 4; c++) for (const auto& o : OWN) if (l.plain[c] && apart(l.corner[c], o.game) < 12) it->second[(size_t)o.world]++;
         }
-        for (int w = 0; w < HD_WORLDS; w++) votes[w] += it->second[(size_t)w];
+        for (int w = 0; w <= HD_WORLDS; w++) votes[w] += it->second[(size_t)w];
     }
-    const int best = (int)(std::max_element(votes, votes + HD_WORLDS) - votes);
-    plog("hd backdrop: ground by world: green %d woods %d snow %d desert %d jungle %d temple %d space %d of %d\n", votes[0], votes[1], votes[2], votes[3], votes[4], votes[5], votes[6], N * N * 4);
+    const int best = (int)(std::max_element(votes, votes + HD_WORLDS + 1) - votes);
+    plog("hd backdrop: ground by world: green %d woods %d snow %d desert %d jungle %d temple %d space %d virtual %d of %d\n", votes[0], votes[1], votes[2], votes[3], votes[4], votes[5], votes[6], votes[7], N * N * 4);
     return votes[best] * 20 >= N * N * 4 ? best : -1;
 }
 

@@ -290,6 +290,7 @@ REC_API void hd_src_part();
 REC_API void hd_src_part_end(CPU* c);
 REC_API void hd_src_mesh(CPU* c);
 REC_API void hd_src_rim();            // the rim's routine begins: the view's camera is set
+REC_API void hd_src_sky();            // the game's sky of shaded cells begins
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
 REC_API void hd_src_rim_wave(CPU* c); // the rings where something hits the rim begin

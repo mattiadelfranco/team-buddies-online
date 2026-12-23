@@ -39,9 +39,10 @@ u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 struct Square { s16 tile; u8 order, age; int view; };
 int s_views; // views drawn so far
 std::map<int, HdView> s_rims;            // their cameras, by view
-struct Far { u32 lo, hi; int view, age; };
-std::vector<Far> s_far;                  // the game's own backdrop, not drawn
+struct Far { u32 lo, hi; int view, age; bool strip; };
+std::vector<Far> s_far;                  // the game's own backdrop, not drawn; the strip under the rim, drawn anew
 u32 s_far_open;
+bool s_far_strip;
 std::unordered_map<u32, HdView> s_backs; // the list going out: the first packet of each view
 std::unordered_set<u32> s_hidden;
 struct Span { u32 lo, hi; int obj; int age; int look; int ink; int view; }; // ink: the part it is of, for the line around it
@@ -375,23 +376,41 @@ void hd_src_rim() {
         v.m[1][c] = (rot[1][c] * h + rot[2][c] * mid[1]) / 4096;
         v.m[2][c] = rot[2][c] / 4096;
     }
+    v.own = hd_back_own();
     while (s_rims.size() > 16) s_rims.erase(s_rims.begin());
 }
 
 // Where a unit or a shot hits the map's rim the game draws rings on the plane of that side, taking colour away from what is
 // behind: made for its own dark backdrop. One light ring in their place (hd_effect.cpp). Kind 2 of the same drawing is a
 // wave elsewhere, and stays.
-void hd_src_rim_wave(CPU* c) { if (s_view && hd_back_on() && mem_read16(c->r[4] + 14) < 2) hd_fx_edge(c->r[4]); }
+void hd_src_rim_wave(CPU* c) { if (s_view && hd_back_on() && !hd_back_own() && mem_read16(c->r[4] + 14) < 2) hd_fx_edge(c->r[4]); }
 void hd_src_rim_wave_end(CPU*) { hd_fx_edge_end(); }
 
-void hd_src_far() {
+static void far_begins() {
     s_far_open = s_view && hd_back_on() ? prim_pos() : 0;
     g_pgxp_skip = s_far_open != 0;
 }
 
+void hd_src_sky() { // the game's sky of shaded cells: on a map that keeps it, its colours are noted and the port draws them
+    if (auto v = s_rims.find(s_views); s_view && hd_back_on() && hd_back_own() && v != s_rims.end()) {
+        const u32 at = 0x1F80037Cu, colours = ra(0x800C00E8u);
+        for (u32 k = 0; k < 2; k++) v->second.cell[k] = ((s16)mem_read16(at + 120 + k * 2) + 6) / 8;
+        for (u32 k = 0; k < 81; k++) v->second.sky[k] = mem_read32(colours + k * 4);
+        far_begins();
+        return;
+    }
+    hd_src_far();
+}
+
+void hd_src_far() { // on a map that keeps it: the strip under the rim, whose packets are only told
+    if (!hd_back_own()) far_begins();
+    else if (s_view && hd_back_on() && hd_back_strip()) { s_far_open = prim_pos(); s_far_strip = true; }
+}
+
 void hd_src_far_end(CPU*) {
     const u32 hi = prim_pos();
-    if (s_far_open && hi > s_far_open && s_far.size() < 4096) s_far.push_back({s_far_open, hi, s_views, 0});
+    if (s_far_open && hi > s_far_open && s_far.size() < 4096) s_far.push_back({s_far_open, hi, s_views, 0, s_far_strip});
+    s_far_strip = false;
     s_far_open = 0;
     g_pgxp_skip = false;
 }
@@ -462,7 +481,8 @@ void hd_src_list(u32 addr) {
                     auto f = std::upper_bound(s_far.begin(), s_far.end(), addr, [](u32 a, const Far& b) { return a < b.lo; });
                     if (f != s_far.begin() && addr < (--f)->hi) {
                         f->age = 100;
-                        s_hidden.insert(addr);
+                        if (f->strip) s_list[addr].strip = true, s_list[addr].tile = -1;
+                        else s_hidden.insert(addr);
                         begins(f->view, addr);
                     }
                 }

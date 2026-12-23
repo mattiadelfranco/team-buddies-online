@@ -11,7 +11,7 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdCamera { bool known = false; double x = 0, z = 0, m[3][4] = {}; }; // rows: x * w, y * w, w; columns: x and z from here, height, 1
-struct HdPacket { int tile, order; int obj; int look = 0; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool pad = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE } turn = NONE; bool fx = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
+struct HdPacket { int tile, order; int obj; int look = 0; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool pad = false, strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE } turn = NONE; bool fx = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the square: x, y, w
 HdPacket hd_src_packet(u32 addr);
 enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK }; // scenery drawn in plain colours
@@ -48,10 +48,17 @@ bool hd_arm_hood(int which, const HdArmView& view, std::vector<HdVertex>& tris);
 double hd_arm_up(int which, const double (&at)[3]);
 
 // hd_back.cpp: what lies beyond the map's rim, in place of the game's own
-struct HdView { double m[3][4]; };             // the game's camera: rows x * w, y * w, w; columns x, y, z in the game's units, 1
+struct HdView {
+    double m[3][4];                            // the game's camera: rows x * w, y * w, w; columns x, y, z in the game's units, 1
+    bool own = false;                          // no backdrop of ours: the game's own sky, `sky` in 8 x 8 cells of that size, 0: it draws none
+    int cell[2] = {};
+    u32 sky[81] = {};
+};
 const int HD_BACK_COLUMNS = 10;                // the picture is read in 10 x 2 cells (the shader's, made for the button prompts)
 int hd_back_world();                           // whose backdrop is shown (hd_paint.h)
 void hd_back_map();                            // a view begins: another map takes the backdrop of its own world
+bool hd_back_strip();                          // ...with the strip under the rim drawn anew (fascia-vr.png in the TB_HD folder)
+bool hd_back_own();                            // this map keeps the game's own sky, strip under the rim and wave there
 bool hd_back_on();                             // the picture is there and the renderer draws it
 void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBackVertex>& wall, std::vector<HdBackVertex>& back, std::vector<HdBackVertex>& front); // drawn: back, wall, front
 const HdView* hd_src_back(u32 addr);           // this packet is the first of a view: its backdrop comes before it
@@ -78,6 +85,7 @@ const HdPiece& hd_ground_piece(int tile, int a, int b, int c);
 // hd_model.cpp: flat faces with the port's own pictures: crates, pads, bases. GpuDrawState::hd_tile = HD_PICTURE + number,
 // the vertices' u, v = the game's within the picture
 const int HD_PICTURE = 8192;
+const int HD_STRIP = 32000;                    // the strip under a virtual map's rim (hd_back.cpp)
 int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx = 0, float ly = 0); // lx, ly: towards the light in a pad's picture
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]);
 void hd_model_camera(const HdCamera& c);                   // the view drawn from here on

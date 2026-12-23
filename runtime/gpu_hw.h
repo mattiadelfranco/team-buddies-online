@@ -826,7 +826,8 @@ struct HwRenderer : Renderer {
     // the backdrop: plain colours, or the picture hd_back_picture() was given, drawn through the shader's way for button
     // prompts (10 x 2 cells) with the picture in their atlas's place
     bool batch_back = false;
-    void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) override {
+    void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) override { hd_back(v, n, dx, dy, st, false); }
+    void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool shaded) { // shaded: in the game's light
         GpuDrawState s = st;
         s.dither = false;
         prepare(0, st, 0, st.clip_x1, st.clip_y1, st.clip_x2, st.clip_y2);
@@ -834,7 +835,7 @@ struct HwRenderer : Renderer {
         s.icon_w = s.icon_h = 1;
         for (int k = 0; k < n; k++) {
             s.icon = v[k].cell;
-            HwVertex o = hv(v[k].x + dx, v[k].y + dy, v[k].rgb[0], v[k].rgb[1], v[k].rgb[2], v[k].u, v[k].v, v[k].cell >= 0 ? PF_TEXTURED | PF_RAW : 0, s);
+            HwVertex o = hv(v[k].x + dx, v[k].y + dy, v[k].rgb[0], v[k].rgb[1], v[k].rgb[2], v[k].u, v[k].v, v[k].cell >= 0 ? PF_TEXTURED | (shaded ? 0 : PF_RAW) : 0, s);
             o.w = v[k].w;
             batch.push_back(o);
         }
@@ -842,6 +843,47 @@ struct HwRenderer : Renderer {
         batch_back = true;
         flush();
         batch_back = false;
+    }
+
+    // the strip under a virtual map's rim: the game's triangle with the port's picture, 64 x 60 of its texels from (128, 64).
+    // The picture is read in cells, so the triangle is cut where they meet
+    void hd_strip(const VertexF* v, const GpuDrawState& st) {
+        struct P { float u, v, b[3]; };
+        std::vector<P> tri(3);
+        float u0 = 1e9f, u1 = -1e9f;
+        for (int k = 0; k < 3; k++) {
+            auto end = [](int t) { return (float)(t + ((t & 15) == 15 ? 1 : 0)); }; // the game stops at a square's last texel: up to the next one's first
+            tri[(size_t)k] = {(end(v[k].u) - 128) * (10 / 64.f), (v[k].v == 123 ? 60.f : v[k].v - 64.f) * (2 / 60.f), {k == 0 ? 1.f : 0.f, k == 1 ? 1.f : 0.f, k == 2 ? 1.f : 0.f}};
+            u0 = std::min(u0, tri[(size_t)k].u);
+            u1 = std::max(u1, tri[(size_t)k].u);
+        }
+        auto cut = [](const std::vector<P>& in, bool down, float at, float side) { // what is on that side of a line of the picture
+            std::vector<P> o;
+            for (size_t i = 0; i < in.size(); i++) {
+                const P& a = in[i], & b = in[(i + 1) % in.size()];
+                const float da = ((down ? a.v : a.u) - at) * side, db = ((down ? b.v : b.u) - at) * side;
+                if (da >= 0) o.push_back(a);
+                if ((da > 0 && db < 0) || (da < 0 && db > 0)) {
+                    const float t = da / (da - db);
+                    o.push_back({a.u + (b.u - a.u) * t, a.v + (b.v - a.v) * t, {a.b[0] + (b.b[0] - a.b[0]) * t, a.b[1] + (b.b[1] - a.b[1]) * t, a.b[2] + (b.b[2] - a.b[2]) * t}});
+                }
+            }
+            return o;
+        };
+        std::vector<HdBackVertex> out;
+        for (int c = (int)std::floor(u0); c < u1; c++) {
+            const std::vector<P> column = cut(cut(tri, false, (float)c, 1), false, (float)c + 1, -1);
+            for (int r = 0; r < 2; r++) {
+                const std::vector<P> p = cut(column, true, 1, r ? 1.f : -1.f);
+                auto put = [&](const P& q) {
+                    const float w0 = q.b[0] * v[0].w, w1 = q.b[1] * v[1].w, w2 = q.b[2] * v[2].w, w = w0 + w1 + w2;
+                    out.push_back({(w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w, (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w, w, q.u - (float)c, std::max(q.v - (float)r, 0.f),
+                                   {v[0].r, v[0].g, v[0].b}, (s8)((c % 10 + 10) % 10 + r * 10)});
+                };
+                for (size_t k = 2; k < p.size(); k++) { put(p[0]); put(p[k - 1]); put(p[k]); }
+            }
+        }
+        if (!out.empty()) hd_back(out.data(), (int)out.size(), 0, 0, st, true);
     }
 
     // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners
@@ -873,6 +915,7 @@ struct HwRenderer : Renderer {
 
     // positions are floats: in-between frames place primitives between pixels
     void tri_f(const VertexF* v, int flags, const GpuDrawState& st) {
+        if (st.hd_tile == HD_STRIP) { hd_strip(v, st); return; }
         if (st.hd_tile >= HD_PICTURE) { hd_picture(v, st); return; }
         if (st.hd_tile >= 0) { hd_square(v, st); return; }
         VertexF m[3];
