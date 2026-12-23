@@ -37,7 +37,13 @@ u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
 struct Square { s16 tile; u8 order, age; int view; };
 int s_views; // views drawn so far
-struct Span { u32 lo, hi; int obj; int age; bool tree; int ink; }; // ink: the part it is of, for the line around it
+std::map<int, HdView> s_rims;            // their cameras, by view
+struct Far { u32 lo, hi; int view, age; };
+std::vector<Far> s_far;                  // the game's own backdrop, not drawn
+u32 s_far_open;
+std::unordered_map<u32, HdView> s_backs; // the list going out: the first packet of each view
+std::unordered_set<u32> s_hidden;
+struct Span { u32 lo, hi; int obj; int age; bool tree; int ink; int view; }; // ink: the part it is of, for the line around it
 std::unordered_map<u32, Square> s_built; // squares written and not sent yet, by packet
 std::vector<Span> s_spans;               // parts of models, the same
 bool s_view;                             // inside a view's drawing
@@ -245,18 +251,55 @@ void hd_src_part_end(CPU*) {
     const u32 hi = prim_pos();
     if (hi <= s_open || s_spans.size() >= 8192) return;
     if (!s_spans.empty() && s_spans.back().ink == s_ink && s_spans.back().hi == s_open) s_spans.back().hi = hi;
-    else s_spans.push_back({s_open, hi, s_obj, 0, s_tree, s_ink});
+    else s_spans.push_back({s_open, hi, s_obj, 0, s_tree, s_ink, s_views});
 }
 
 void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routines leave through another one)
     hd_model_close(prim_pos());
     if (s_view && s_vehicle && s_depth > 0) { // a part of its own from here on
         const u32 at = prim_pos();
-        if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, false, s_ink});
+        if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, false, s_ink, s_views});
         s_open = at;
         s_ink = s_next_obj = s_next_obj % 0x7FFF + 1;
     }
     if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos()); }
+
+// The game's camera for the view: the matrix its routines load next (scratchpad), the screen's middle and distance in the
+// GTE. As rtp() of gte.cpp computes with it, before anything is rounded.
+void hd_src_rim() {
+    if (!s_view || !hd_back_on()) return;
+    const u32 at = 0x1F800384u;
+    double rot[3][4];
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) rot[r][c] = (s16)mem_read16(at + (u32)(r * 3 + c) * 2) / 4096.0;
+        rot[r][3] = (s32)mem_read32(at + 20 + (u32)r * 4);
+    }
+    const double h = gte_read_ctrl(26) & 0xFFFF, mid[2] = {(s32)gte_read_ctrl(24) / 65536.0, (s32)gte_read_ctrl(25) / 65536.0};
+    const double wide = g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.0 : 1;
+    HdView& v = s_rims[s_views];
+    for (int c = 0; c < 4; c++) {
+        v.m[0][c] = (rot[0][c] * h * wide + rot[2][c] * mid[0]) / 4096;
+        v.m[1][c] = (rot[1][c] * h + rot[2][c] * mid[1]) / 4096;
+        v.m[2][c] = rot[2][c] / 4096;
+    }
+    while (s_rims.size() > 16) s_rims.erase(s_rims.begin());
+}
+
+void hd_src_far() { s_far_open = s_view && hd_back_on() ? prim_pos() : 0; }
+
+void hd_src_far_end(CPU*) {
+    const u32 hi = prim_pos();
+    if (s_far_open && hi > s_far_open && s_far.size() < 4096) s_far.push_back({s_far_open, hi, s_views, 0});
+    s_far_open = 0;
+}
+
+const HdView* hd_src_back(u32 addr) {
+    if (s_backs.empty()) return nullptr;
+    auto b = s_backs.find(addr);
+    return b == s_backs.end() ? nullptr : &b->second;
+}
+
+bool hd_src_hidden(u32 addr) { return !s_hidden.empty() && s_hidden.count(addr); }
 
 void hd_src_list(u32 addr) {
     if (!hd_on()) return;
@@ -265,6 +308,8 @@ void hd_src_list(u32 addr) {
     s_inked.clear();
     s_held.clear();
     s_after.clear();
+    s_backs.clear();
+    s_hidden.clear();
     if (s_built.empty() && s_spans.empty()) return;
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
@@ -272,11 +317,18 @@ void hd_src_list(u32 addr) {
     std::unordered_map<int, u32> lasts; // a model's last packet
     std::vector<Entry> order;
     std::map<int, std::vector<u32>> seen; // the ground's packets by view
+    std::sort(s_far.begin(), s_far.end(), [](const Far& a, const Far& b) { return a.lo < b.lo; });
+    std::unordered_set<int> begun; // views whose backdrop has its place
+    auto begins = [&](int view, u32 at) {
+        auto r = s_rims.find(view);
+        if (r != s_rims.end() && begun.insert(view).second) s_backs[at] = r->second;
+    };
     for (u32 guard = 0; guard < 0x100000; guard++) {
         const u32 hdr = mem_read32(0x80000000u | addr);
         if (hdr >> 24) {
             auto g = s_built.find(addr);
             if (g != s_built.end()) {
+                begins(g->second.view, addr);
                 if (ground) { HdPacket& h = s_list[addr]; h = {g->second.tile, g->second.order, 0}; h.pad = !hd_ground_has(g->second.tile); seen[g->second.view].push_back(addr); }
                 s_built.erase(g);
                 order.push_back({addr, 0});
@@ -284,6 +336,7 @@ void hd_src_list(u32 addr) {
                 auto s = std::upper_bound(s_spans.begin(), s_spans.end(), addr, [](u32 a, const Span& b) { return a < b.lo; });
                 if (s != s_spans.begin() && addr < (--s)->hi) {
                     s->age = 100; // sent
+                    begins(s->view, addr);
                     s_list[addr] = {-1, 0, s->obj, s->tree};
                     s_models[s->obj].push_back(addr);
                     s_list[addr].ink = s->ink;
@@ -292,6 +345,13 @@ void hd_src_list(u32 addr) {
                     s_list[addr].model = m;
                     if (m >= 0) lasts[m] = addr;
                     order.push_back({addr, s->obj});
+                } else {
+                    auto f = std::upper_bound(s_far.begin(), s_far.end(), addr, [](u32 a, const Far& b) { return a < b.lo; });
+                    if (f != s_far.begin() && addr < (--f)->hi) {
+                        f->age = 100;
+                        s_hidden.insert(addr);
+                        begins(f->view, addr);
+                    }
                 }
             }
         }
@@ -310,6 +370,7 @@ void hd_src_list(u32 addr) {
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     for (auto g = s_built.begin(); g != s_built.end();) g = ++g->second.age > 2 ? s_built.erase(g) : std::next(g);
     s_spans.erase(std::remove_if(s_spans.begin(), s_spans.end(), [](Span& s) { return ++s.age > 2; }), s_spans.end());
+    s_far.erase(std::remove_if(s_far.begin(), s_far.end(), [](Far& s) { return ++s.age > 2; }), s_far.end());
 }
 
 HdPacket hd_src_packet(u32 addr) {

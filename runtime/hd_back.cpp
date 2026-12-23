@@ -1,0 +1,157 @@
+// hd_back.cpp - trial of the HD look (TB_HD): what lies beyond the map's rim. The game draws a grid of shaded cells there,
+// fixed on the screen (or stars), and a brown strip under the rim when the camera is outside. In their place: a wall with a
+// picture (sfondo.png in the TB_HD folder, a strip that repeats sideways) around the map, and a strip of land up to it.
+// Placed by the game's own camera, read when a view's drawing begins (hd_source.cpp).
+#include "hd_world.h"
+#include "region.h"
+#include "tbmap.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+
+namespace {
+
+const u32 VERTICES = ra(0x800BB3E4u); // -> the ground's vertices
+const u32 X0 = ra(0x800BE008u), Z0 = ra(0x800BE010u), X1 = ra(0x800BE01Cu), Z1 = ra(0x800BE024u); // the map's rim, 512 a square
+
+// in squares, heights up from the ground's level
+const double OUT = 1.3, FOOT = 0.6, WIDE = 48, HIGH = 12; // the wall beyond the rim, its foot, the picture's size
+const double FAR_OUT = 16;                                // how far the land goes on where the wall is left out
+const int BEND = 12;                                      // steps of a corner's quarter circle
+const u8 SKY[3] = {75, 187, 208};                         // the picture's top
+
+struct Rim { double in[2], out[2], along, away[2]; }; // a point of the rim, of the wall, its place along it (0..1), outwards
+struct Clip { double x, y, w; };
+
+void side(std::vector<Rim>& r, double x, double z, double dx, double dz, int n, double turn) {
+    for (int i = 0; i <= n; i++) r.push_back({{x + dx * i, z + dz * i}, {x + dx * i + dz * OUT, z + dz * i - dx * OUT}, 0, {dz, -dx}});
+    for (int i = 1; i < BEND; i++) {
+        const double q = turn + std::acos(-1.0) / 2 * i / BEND, c = std::cos(q), s = std::sin(q);
+        r.push_back({{x + dx * n, z + dz * n}, {x + dx * n + OUT * c, z + dz * n + OUT * s}, 0, {c, s}});
+    }
+}
+
+const std::vector<Rim>& rim(int& repeats) {
+    static std::vector<Rim> r;
+    static int was[4], times;
+    const int b[4] = {(s16)mem_read16(X0), (s16)mem_read16(Z0), (s16)mem_read16(X1), (s16)mem_read16(Z1)};
+    if (r.empty() || !std::equal(b, b + 4, was)) {
+        std::copy(b, b + 4, was);
+        r.clear();
+        int q[4];
+        for (int k = 0; k < 4; k++) q[k] = std::clamp(b[k] / 512 + 32, 0, 64);
+        const int w = std::max(1, q[2] - q[0]), h = std::max(1, q[3] - q[1]);
+        const double right = std::acos(-1.0) / 2;
+        side(r, q[0], q[1], 1, 0, w, -right);
+        side(r, q[0] + w, q[1], 0, 1, h, 0);
+        side(r, q[0] + w, q[1] + h, -1, 0, w, right);
+        side(r, q[0], q[1] + h, 0, -1, h, 2 * right);
+        r.push_back(r[0]);
+        double l = 0;
+        for (size_t i = 1; i < r.size(); i++) r[i].along = l += std::hypot(r[i].out[0] - r[i - 1].out[0], r[i].out[1] - r[i - 1].out[1]);
+        for (size_t i = 1; i < r.size(); i++) r[i].along /= l;
+        times = std::max(1, (int)std::lround(l / WIDE));
+    }
+    repeats = times;
+    return r;
+}
+
+double high(const double (&at)[2]) { return -(s16)mem_read16(mem_read32(VERTICES) + (u32)((int)at[1] * 65 + (int)at[0]) * 8) / 512.0; }
+
+// the strip from the rim to the wall: borders in several colours like the ground's
+const u8 DEEP[3] = {2, 86, 52}, BAND[3] = {40, 196, 132}, EVEN[3] = {4, 158, 96}, FADE[3] = {4, 134, 80};
+const struct { double at; const u8* c; } STRIP[] = {{0, DEEP}, {.05, DEEP}, {.05, BAND}, {.13, BAND}, {.13, EVEN}, {.5, EVEN},
+                                                    {.87, FADE}, {.87, BAND}, {.95, BAND}, {.95, DEEP}, {1, DEEP}};
+
+} // namespace
+
+bool hd_back_on() {
+    static int on = -1;
+    if (on < 0) {
+        on = 0;
+        if (hd_on() && g_renderer->hd()) {
+            std::ifstream f(std::string(getenv("TB_HD")) + PATH_SEP "sfondo.png", std::ios::binary);
+            const std::vector<u8> png((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+            tbmap::Image img;
+            on = !png.empty() && tbmap::png_read(png.data(), png.size(), img, 8192) && g_renderer->hd_back_picture(img.rgba.data(), img.w, img.h);
+            plog("hd backdrop: %s\n", on ? "on" : "no sfondo.png, or not with this renderer");
+        }
+    }
+    return on != 0;
+}
+
+// `box`: the part of the screen drawn on, in the camera's coordinates
+void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBackVertex>& wall, std::vector<HdBackVertex>& back,
+                    std::vector<HdBackVertex>& front) {
+    int repeats;
+    const std::vector<Rim>& r = rim(repeats);
+    wall.clear(); back.clear(); front.clear();
+    auto see = [&](double x, double z, double up) {
+        const double p[4] = {(x - 32) * 512, -up * 512, (z - 32) * 512, 1};
+        double v[3];
+        for (int i = 0; i < 3; i++) v[i] = cam.m[i][0] * p[0] + cam.m[i][1] * p[1] + cam.m[i][2] * p[2] + cam.m[i][3];
+        return Clip{v[0], v[1], v[2]};
+    };
+    auto vertex = [](const Clip& c, double u, double v, const u8* rgb, int cell) {
+        const double w = std::fabs(c.w) < 1e-3 ? (c.w < 0 ? -1e-3 : 1e-3) : c.w; // behind the camera too: the GPU cuts it
+        return HdBackVertex{(float)(c.x / w), (float)(c.y / w), (float)w, (float)u, (float)v, {rgb[0], rgb[1], rgb[2]}, (s8)cell};
+    };
+    auto hidden = [&](const Clip* c, int n) { // all beyond one side of the box
+        int all = 31;
+        for (int k = 0; k < n; k++)
+            all &= (c[k].x < box[0] * c[k].w ? 1 : 0) | (c[k].x > box[2] * c[k].w ? 2 : 0) | (c[k].y < box[1] * c[k].w ? 4 : 0) |
+                   (c[k].y > box[3] * c[k].w ? 8 : 0) | (c[k].w <= 0 ? 16 : 0);
+        return all != 0;
+    };
+    auto quad = [](std::vector<HdBackVertex>& o, const HdBackVertex& a, const HdBackVertex& b, const HdBackVertex& c, const HdBackVertex& d) {
+        for (const HdBackVertex* v : {&a, &b, &c, &c, &b, &d}) o.push_back(*v);
+    };
+    static const u8 WHITE[3] = {255, 255, 255};
+    const int cells = repeats * HD_BACK_COLUMNS;
+    for (size_t i = 1; i < r.size(); i++) {
+        const Rim& a = r[i - 1], & b = r[i];
+        const double foot = FOOT - 0.05;
+        const Clip w[4] = {see(a.out[0], a.out[1], foot), see(b.out[0], b.out[1], foot), see(a.out[0], a.out[1], foot + HIGH), see(b.out[0], b.out[1], foot + HIGH)};
+        // which side of it is seen: the sign of the triangle in the camera's space, whatever is behind the camera
+        const bool inside = w[0].x * (w[1].y * w[2].w - w[1].w * w[2].y) - w[0].y * (w[1].x * w[2].w - w[1].w * w[2].x) +
+                            w[0].w * (w[1].x * w[2].y - w[1].y * w[2].x) > 0;
+        if (inside && !hidden(w, 4)) {
+            const double from = a.along * cells, to = b.along * cells;
+            for (double u = from; u < to - 1e-9;) { // the picture is read in cells: cut where they meet
+                const double e = std::min(to, std::floor(u + 1e-9) + 1), s0 = (u - from) / (to - from), s1 = (e - from) / (to - from);
+                const int column = (int)std::floor(u + 1e-9), cell = HD_BACK_COLUMNS - 1 - column % HD_BACK_COLUMNS; // seen from inside, the way round runs leftwards
+                const double u0 = 1 - (u - column), u1 = 1 - (e - column);
+                auto at = [&](double s, double up) { return see(a.out[0] + (b.out[0] - a.out[0]) * s, a.out[1] + (b.out[1] - a.out[1]) * s, foot + up); };
+                for (int row = 0; row < 2; row++) {
+                    const double top = HIGH - row * HIGH / 2, low = top - HIGH / 2;
+                    const int c = cell + row * HD_BACK_COLUMNS;
+                    quad(wall, vertex(at(s0, low), u0, 1, WHITE, c), vertex(at(s1, low), u1, 1, WHITE, c), vertex(at(s0, top), u0, 0, WHITE, c), vertex(at(s1, top), u1, 0, WHITE, c));
+                }
+                u = e;
+            }
+        }
+        std::vector<HdBackVertex>& land = inside ? back : front;
+        const double ha = high(a.in), hb = high(b.in);
+        const Clip edge[4] = {see(a.in[0], a.in[1], ha), see(b.in[0], b.in[1], hb), see(a.out[0], a.out[1], FOOT), see(b.out[0], b.out[1], FOOT)};
+        if (!hidden(edge, 4)) {
+            auto on = [&](const Rim& p, double h, int k) {
+                const double f = STRIP[k].at, s = f * f * (3 - 2 * f);
+                return vertex(see(p.in[0] + (p.out[0] - p.in[0]) * f, p.in[1] + (p.out[1] - p.in[1]) * f, h + (FOOT - h) * s), 0, 0, STRIP[k].c, -1);
+            };
+            for (int k = 1; k < (int)(sizeof STRIP / sizeof *STRIP); k++)
+                if (STRIP[k].at > STRIP[k - 1].at) quad(land, on(a, ha, k - 1), on(b, hb, k - 1), on(a, ha, k), on(b, hb, k));
+        }
+        if (!inside) { // from behind there is no wall: the land goes on
+            const Clip far[4] = {edge[2], edge[3], see(a.out[0] + a.away[0] * FAR_OUT, a.out[1] + a.away[1] * FAR_OUT, FOOT),
+                                 see(b.out[0] + b.away[0] * FAR_OUT, b.out[1] + b.away[1] * FAR_OUT, FOOT)};
+            if (!hidden(far, 4)) quad(land, vertex(far[0], 0, 0, EVEN, -1), vertex(far[1], 0, 0, EVEN, -1), vertex(far[2], 0, 0, EVEN, -1), vertex(far[3], 0, 0, EVEN, -1));
+        }
+    }
+    // the sky's colour behind all of it
+    const Clip s[4] = {{box[0], box[1], 1}, {box[2], box[1], 1}, {box[0], box[3], 1}, {box[2], box[3], 1}};
+    std::vector<HdBackVertex> sky;
+    quad(sky, vertex(s[0], 0, 0, SKY, -1), vertex(s[1], 0, 0, SKY, -1), vertex(s[2], 0, 0, SKY, -1), vertex(s[3], 0, 0, SKY, -1));
+    back.insert(back.begin(), sky.begin(), sky.end());
+}

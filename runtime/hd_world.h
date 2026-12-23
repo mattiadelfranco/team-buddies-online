@@ -29,6 +29,15 @@ int hd_model_of(u32 addr);     // the model this packet is a face of, -1
 void hd_model_sent();
 const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view); // triangles on the screen, and a line around it
 
+// hd_back.cpp: what lies beyond the map's rim, in place of the game's own
+struct HdView { double m[3][4]; };             // the game's camera: rows x * w, y * w, w; columns x, y, z in the game's units, 1
+const int HD_BACK_COLUMNS = 10;                // the picture is read in 10 x 2 cells (the shader's, made for the button prompts)
+bool hd_back_on();                             // the picture is there and the renderer draws it
+void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBackVertex>& wall, std::vector<HdBackVertex>& back, std::vector<HdBackVertex>& front); // drawn: back, wall, front
+const HdView* hd_src_back(u32 addr);           // this packet is the first of a view: its backdrop comes before it
+bool hd_src_hidden(u32 addr);                  // the game's own backdrop: not drawn
+void gpu_hd_back(const HdView& cam);           // gpu.cpp
+
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
 struct HdPoint { float x, z; u8 r, g, b; };
 struct HdShape { u16 first, n; };              // a convex polygon: points first .. first + n - 1

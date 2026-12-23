@@ -777,6 +777,17 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, fl
     }
 }
 
+// what lies beyond the map's rim (hd_back.cpp), before the first thing of a view
+void gpu_hd_back(const HdView& cam) {
+    static std::vector<HdBackVertex> wall, back, front;
+    text_flush();
+    w2_flush(true);
+    const double box[4] = {(double)st.clip_x1 - s_offx, (double)st.clip_y1 - s_offy, (double)st.clip_x2 + 1 - s_offx, (double)st.clip_y2 + 1 - s_offy};
+    hd_back_shapes(cam, box, wall, back, front);
+    for (const std::vector<HdBackVertex>* v : {&back, &wall, &front})
+        if (!v->empty()) g_renderer->hd_back(v->data(), (int)v->size(), (float)s_offx, (float)s_offy, st);
+}
+
 static void draw_polygon() {
     text_flush();
     u32 cmd = s_cmd[0] >> 24;
