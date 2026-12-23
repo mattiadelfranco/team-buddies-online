@@ -98,11 +98,11 @@ export const turret=(kind,open)=>{const K=kit(),N=48;
  if(kind=='cannon'){const y=1.28;yt(open?[[.98,.7],...arc(.98,.82,.12,-90,0,5),[1.1,1.2],...arc(.78,1.36,.32,0,90,8),[.7,1.68]]:[[.98,.7],...arc(.98,.82,.12,-90,0,5),[1.1,1.05],...arc(0,1.05,1,0,90,14).map(([a,b])=>[a*1.1,1.05+(b-1.05)*.92])],C.lime);if(open)hole(.66,1.675,0);
   zt([[.85,.34],[1.35,.34]],C.steel,0,1.2);zt([[1.32,.34],[1.8,.58],...arc(2.05,.52,.08,90,0,5)],C.steel,0,1.2);K.bore(2.13,.42,0,1.2,N)}
  else{// hood: a quarter circle in front, a smaller one behind, edges rounded all along
-  const pr=open?[[.71,1.0],...arc(.12,1.2,.59,0,90,14),...arc(.1,1.69,.1,90,180,4),[0,1.36],...arc(-.46,1.11,.25,90,180,6),[-.71,1.0]]:[[.71,1.0],...arc(.12,1.2,.59,0,90,14),...arc(-.12,1.2,.59,90,180,14),[-.71,1.0]];
+  const pr=open?[[.71,1.0],...arc(.12,1.2,.59,0,90,14),...arc(.1,1.69,.1,90,180,4),[0,1.36],...arc(-.56,1.21,.15,90,180,6),[-.71,1.0]]:[[.71,1.0],...arc(.12,1.2,.59,0,90,14),...arc(-.12,1.2,.59,90,180,14),[-.71,1.0]];
   const hood=(p,w,b,c)=>{const g=new T.ExtrudeGeometry(new T.Shape(p.map(q=>new T.Vector2(...q))),{depth:w-2*b,bevelEnabled:true,bevelThickness:b,bevelSize:b,bevelOffset:0,bevelSegments:6,curveSegments:1});g.translate(0,0,-(w-2*b)/2);g.rotateY(-Math.PI/2);return K.add(smooth(g,c))};
   hood(pr,1.75,.28,C.lime);
   hood([[.95,1.0],...arc(.12,1.2,.83,0,88,14),...arc(.12,1.2,.72,88,0,14),[.84,1.0]],.92,.06,C.limeD);
-  if(open)hole(.33,1.642,-.64).scale.z=.8;
+  if(open)hole(.3,1.63,-.52).scale.z=.72;
   if(kind=='gatling'){zt([[.8,.36],...arc(1.12,.3,.08,90,0,4)],C.steelD);for(let i=0;i<5;i++){const a=(i+.5)*2*Math.PI/5,x=.18*Math.cos(a),y=1.25+.18*Math.sin(a);zt([[1.0,.12],[2.75,.12]],C.steel,x,y,20);K.bore(2.75,.075,x,y,20)}zt([[2.35,.34],[2.52,.34]],C.steelD)}
   if(kind=='homing'){zt([[.8,.46],[1.2,.46]],C.white,0,1.27);zt([[1.18,.46],...arc(1.32,.5,.1,120,90,3),...arc(1.85,.45,.15,90,0,6)],C.lime,0,1.27);K.bore(2.0,.35,0,1.27,N)}
   if(kind=='flame'){zt([[.8,.42],[1.72,.42]],C.lime);zt([[1.7,.45],...arc(1.85,.33,.12,90,60,3),[2.1,.27]],C.limeD);K.bore(2.1,.19,0,1.25,N);K.arrow(.425,1.3,1.25,.5)}}return K.g};
