@@ -379,8 +379,10 @@ void hd_src_rim() {
 }
 
 // Where a unit or a shot hits the map's rim the game draws rings on the plane of that side, taking colour away from what is
-// behind: made for its own dark backdrop. Kind 2 of the same drawing is a wave elsewhere, and stays.
-void hd_src_rim_wave(CPU* c) { if (mem_read16(c->r[4] + 14) < 2) hd_src_far(); }
+// behind: made for its own dark backdrop. One light ring in their place (hd_effect.cpp). Kind 2 of the same drawing is a
+// wave elsewhere, and stays.
+void hd_src_rim_wave(CPU* c) { if (s_view && hd_back_on() && mem_read16(c->r[4] + 14) < 2) hd_fx_edge(c->r[4]); }
+void hd_src_rim_wave_end(CPU*) { hd_fx_edge_end(); }
 
 void hd_src_far() {
     s_far_open = s_view && hd_back_on() ? prim_pos() : 0;
@@ -438,7 +440,8 @@ void hd_src_list(u32 addr) {
                 tiles[g->second.view * 4096 + g->second.tile] = addr;
                 s_built.erase(g);
                 order.push_back({addr, 0});
-            } else if (hd_fx_packet(addr)) {
+            } else if (const int view = hd_fx_packet(addr)) {
+                begins(view, addr);
                 s_list[addr].tile = -1;
                 s_list[addr].fx = true;
                 effects[addr] = order.size();
