@@ -1,14 +1,14 @@
 Team Buddies - native PC port {VERSION}
 =======================================
 
-A native 64-bit Windows port of Team Buddies (PlayStation, 2000), USA (SLUS-00869) and European
-(SCES-02986, SCES-01923) releases.
+A native 64-bit Windows port of Team Buddies (PlayStation, 2000), for the European disc
+SCES-02986 (En/Es/It). Other discs are not supported.
 Bring your own disc: this package contains no game data.
 
 START
   1. Unzip this package into a folder you can write to (not Program Files).
   2. Run TeamBuddiesLauncher.exe.
-  3. Choose the .cue of your disc image (USA or European). The launcher makes the game from it, once: it takes
+  3. Choose the .cue of your disc image. The launcher makes the game from it, once: it takes
      from half a minute to a few minutes. Nothing is downloaded or installed.
   Needs Windows 10/11 64-bit and a Direct3D 11 graphics card.
   The programs aren't code-signed, so Windows may show "Windows protected your PC":
@@ -16,9 +16,8 @@ START
 
 FILES
   TeamBuddiesLauncher.exe   settings, disc choice, patch notes and Play
-  TeamBuddies.exe           the game for the USA disc (once it is made from your disc)
-  TeamBuddiesEU.exe         the same for the European disc SCES-02986 (En/Es/It)
-  TeamBuddiesEU2.exe        the same for SCES-01923 (En/Fr/De)
+  TeamBuddiesEU.exe         the game
+  TeamBuddies.exe           the launcher again, for older shortcuts
   maker\                    what makes the game from your disc, with a compiler of its own
   SDL3.dll                  controllers
   PLAYING.md                settings, controls, hotkeys, online play

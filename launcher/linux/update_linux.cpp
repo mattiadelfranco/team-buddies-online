@@ -388,7 +388,7 @@ bool remove_tree(const std::string& path) {
 
 // the programs a release may hold: the game of each disc and the launcher
 static bool program(const std::string& rel) {
-    return rel == "TeamBuddies" || rel == "TeamBuddiesEU" || rel == "TeamBuddiesEU2" || rel == "TeamBuddiesLauncher" || maker_program(rel);
+    return rel == "TeamBuddies" || rel == "TeamBuddiesEU" || rel == "TeamBuddiesLauncher" || maker_program(rel);
 }
 // a file a release may hold (tools/package_linux.sh, tools/package_mac.sh): the programs, the docs, licenses/<name>, maker/
 bool allowed(const std::string& rel) {
@@ -642,7 +642,7 @@ bool update_install(const std::wstring& wdir, const std::wstring& wtag, UpdatePr
     const std::string staging = unpacked + top + "/";
     for (const std::string& rel : files)
         if (!allowed(rel)) { err = L"the package holds an unexpected file: " + from_utf8(rel); return false; }
-    for (const char* need : {"TeamBuddies", "TeamBuddiesLauncher", "CHANGELOG.md", "maker/make_game", "maker/id.txt"})
+    for (const char* need : {"TeamBuddiesEU", "TeamBuddiesLauncher", "CHANGELOG.md", "maker/make_game", "maker/id.txt"})
         if (std::find(files.begin(), files.end(), need) == files.end()) {
             err = L"the package has no " + from_utf8(need);
             return false;

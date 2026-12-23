@@ -168,7 +168,7 @@ bool remove_tree(const std::wstring& path) {
     return RemoveDirectoryW(path.c_str()) != 0;
 }
 
-// a file a release may hold (tools/package_win.sh): the programs (the European discs' games too), the docs,
+// a file a release may hold (tools/package_win.sh): the programs, the docs,
 // licenses\<name>, maker\ (upd::maker_file)
 bool in_maker(const std::wstring& rel) {
     std::string a;
@@ -179,7 +179,7 @@ bool in_maker(const std::wstring& rel) {
     return maker_file(a);
 }
 bool allowed(const std::wstring& rel) {
-    static const wchar_t* top[] = {L"TeamBuddies.exe", L"TeamBuddiesEU.exe", L"TeamBuddiesEU2.exe", L"TeamBuddiesLauncher.exe", L"SDL3.dll",
+    static const wchar_t* top[] = {L"TeamBuddies.exe", L"TeamBuddiesEU.exe", L"TeamBuddiesLauncher.exe", L"SDL3.dll",
                                    L"CHANGELOG.md", L"LICENSE", L"PLAYING.md", L"README.txt"};
     for (const wchar_t* t : top)
         if (_wcsicmp(rel.c_str(), t) == 0) return true;
@@ -416,7 +416,7 @@ bool update_install(const std::wstring& dir, const std::wstring& tag, UpdateProg
     if (!list_files(staging, L"", files)) { err = L"the package holds something other than files"; return false; }
     for (const std::wstring& rel : files)
         if (!allowed(rel)) { err = L"the package holds an unexpected file: " + rel; return false; }
-    for (const wchar_t* need : {L"TeamBuddies.exe", L"TeamBuddiesLauncher.exe", L"CHANGELOG.md", L"maker\\make_game.exe", L"maker\\id.txt"})
+    for (const wchar_t* need : {L"TeamBuddiesEU.exe", L"TeamBuddiesLauncher.exe", L"CHANGELOG.md", L"maker\\make_game.exe", L"maker\\id.txt"})
         if (std::none_of(files.begin(), files.end(), [&](const std::wstring& r) { return _wcsicmp(r.c_str(), need) == 0; })) {
             err = std::wstring(L"the package has no ") + need;
             return false;

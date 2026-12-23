@@ -7,8 +7,9 @@ Read `CONTEXT.md` next: where code goes and who owns what. Keep this file under 
 - Python 3 for `tools/*.py`, standard library only. No other dependencies without asking.
 
 ## Commands
+- One disc is supported: the European SCES-02986. The USA one and SCES-01923 no longer are.
 - No disc image here, so no full build: `sh tools/check.sh full` is the check (syntax-only compile of every
-  non-Windows source, USA and European build, warnings as errors; architecture rules). Seconds.
+  non-Windows source, warnings as errors; architecture rules). Seconds.
 - `sh tools/check.sh fast` before a commit. One-time: `git config --local core.hooksPath .githooks`.
 - Full build only with the disc: `./build_mac.sh` (macOS), `./build.sh` (Linux), `build.bat` (Windows).
 - Architecture rules: `python3 tools/check_arch.py`; their tests `python3 -m unittest discover -s tools/tests`.
@@ -20,7 +21,7 @@ Read `CONTEXT.md` next: where code goes and who owns what. Keep this file under 
 - Nothing from the game in the repository: no disc files, no code from `generated/`, no extracted data.
 - Small diffs, no unrequested refactors, no new dependencies.
 - Online play needs the same game build and the same float results on every platform: never feed `misses.txt` into
-  a normal build (move a real find into `extra_seeds.txt`), keep `-fwrapv -fno-strict-aliasing` and macOS's
+  a normal build (move a real find into `extra_seeds_pal.txt`), keep `-fwrapv -fno-strict-aliasing` and macOS's
   `-ffp-contract=off`.
 - A change that alters what the peers compute or send bumps `PROTO` in `runtime/netplay.cpp` with a comment line
   saying why, like the ones there; a change to the server's messages bumps `VERSION` in `server/tbmatch_proto.h`.

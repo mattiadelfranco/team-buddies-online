@@ -100,7 +100,7 @@ Make one from a folder with `python tools/tbmap_pack.py <folder> <file.tbmap>`; 
 ## How the game loads it
 
 The level is not copied into the disc image. While a package is picked, the base map's entry in the game's copy of
-the `BUDDIES.DAT` index (SYS, `0x80043B60` on the USA disc) points at sectors past the end of the disc, and the CD
+the `BUDDIES.DAT` index (SYS, `0x800450E4` on SCES-02986) points at sectors past the end of the disc, and the CD
 emulation serves them from the package (`runtime/cdrom.cpp`, `cd_packs`), four times as fast as the disc.
 
 The emulated console has 16 MB of RAM (`runtime/rec.h`): the game is told so at start and its heap takes the room
@@ -148,6 +148,5 @@ the same (`cd_session_pack`); after the session each machine has all its own lev
 
 - In format 1 the battles, rules, unit stats, crates, music and loading picture are the base map's; format 2 changes
   them ([TBMAP_FORMAT.md](TBMAP_FORMAT.md#format-2-the-levels-own-settings)).
-- Not on the SCES-01923 disc (its address of the index is not checked yet).
 - The map stays 64 x 64 cells; texture pictures replace the level's own textures, the number of textures a level has
   stays what the console's 1 MB of video memory holds.

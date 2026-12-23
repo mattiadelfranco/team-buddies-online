@@ -13,13 +13,11 @@
 set -eu
 ROOT=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$ROOT/build-macos}
-GEN=${GEN:-$ROOT/generated}             # where the recompiled game code goes (one folder per disc build)
-RECOMP_FLAGS=${RECOMP_FLAGS:-}          # e.g. --no-patches: the game's code without the port's patches (another region)
-SEEDS=${SEEDS:-$ROOT/extra_seeds.txt}      # hand-written seeds for this disc (extra_seeds_pal.txt for the European one)
-GAME=${GAME:-TeamBuddies}               # the game's file name: TeamBuddiesEU for the European disc, which the launcher
-                                        # starts for that disc; both games can then share one $OUT folder
-OBJ=$OUT/obj GENOBJ=$OUT/gen            # objects of the runtime and of the recompiled code, per game
-[ "$GAME" = TeamBuddies ] || { OBJ=$OUT/obj-$GAME; GENOBJ=$OUT/gen-$GAME; }
+GEN=${GEN:-$ROOT/generated}             # where the recompiled game code goes (the C++ made from the disc)
+RECOMP_FLAGS=${RECOMP_FLAGS:-}          # e.g. --no-patches: the game's code without the port's patches (to study another build)
+SEEDS=${SEEDS:-$ROOT/extra_seeds_pal.txt}  # hand-written seeds: the code the recompiler misses
+GAME=${GAME:-TeamBuddiesEU}             # the game's file name: the launcher starts TeamBuddiesEU
+OBJ=$OUT/obj-$GAME GENOBJ=$OUT/gen-$GAME # objects of the runtime and of the recompiled code, per game
 DISC=${DISC:-"$ROOT/../Team Buddies.cue"}
 CXX=${CXX:-clang++}
 JOBS=${JOBS:-$(sysctl -n hw.ncpu)}
@@ -55,7 +53,6 @@ ENGINE=""
 if [ "$MODE" = engine ]; then
     ENGINE=-DTB_ENGINE OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
     mkdir -p "$OBJ"
-    sh "$ROOT/tools/engine_region.sh" "$GAME" > "$GEN/rec_region.h"
 fi
 
 if [ "$MODE" != runtime ] && [ "$MODE" != launcher ] && [ "$MODE" != engine ]; then

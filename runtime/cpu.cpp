@@ -36,7 +36,7 @@ void cpu_init() {
 
 const char* game_exe() { return g_rec_images[0].name; }
 
-const char* game_code() {   // "SLUS_008.69" -> "SLUS-00869"
+const char* game_code() {   // "SCES_029.86" -> "SCES-02986"
     static char code[16];
     if (!code[0]) {
         size_t n = 0;
@@ -47,14 +47,6 @@ const char* game_code() {   // "SLUS_008.69" -> "SLUS-00869"
         code[n] = 0;
     }
     return code;
-}
-
-const char* game_region() {
-    const char* e = game_exe();
-    if (!strncmp(e, "SLUS", 4) || !strncmp(e, "SCUS", 4)) return "USA";
-    if (!strncmp(e, "SLES", 4) || !strncmp(e, "SCES", 4)) return "Europe";
-    if (!strncmp(e, "SLPS", 4) || !strncmp(e, "SCPS", 4)) return "Japan";
-    return "";
 }
 
 static inline u32 ram32(u32 a) { u32 v; memcpy(&v, g_ram + (a & (RAM_MASK & ~3u)), 4); return v; }
