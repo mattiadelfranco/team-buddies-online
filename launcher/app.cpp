@@ -36,6 +36,7 @@
 
 static const float kWinW = 1040, kWinH = 680;  // DIPs
 static const wchar_t* const kDiscordUrl = L"https://discord.gg/unfwrabEQ"; // the project's server: help, bugs, news (README.md has it too)
+static const wchar_t* const kFacebookUrl = L"https://www.facebook.com/teambuddiesonline"; // the project's page: news (README.md has it too)
 static const float kNavW = 248, kFooterH = 80;
 enum { TIMER_POLL = 1, TIMER_SNACK, TIMER_PROGRESS, TIMER_DLG_PAD, TIMER_ROOM, TIMER_PICS, TIMER_EDITOR };
 
@@ -681,7 +682,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
-    ID_DISCORD_LINK = 86,
+    ID_DISCORD_LINK = 86, ID_FACEBOOK_LINK,
     ID_BIND_DEV = 90, ID_BIND_MODERN, ID_BIND_CLASSIC, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
     ID_HUDSTYLE = 58,
     ID_ONLINE = 800, ID_ONL_QUICK, ID_ONL_PUBLIC, ID_ONL_PRIVATE, ID_ONL_JOIN, ID_ONL_CODE, ID_ONL_NAME,
@@ -802,15 +803,22 @@ static void nav() {
             request_frame();
         }
     }
-    { // the Discord server, in the browser: a speech bubble (neither icon font has one here) and a link
-        const Rc r = {16, y, kNavW - 32, other_h};
+    { // the project's pages, in the browser, side by side: a third row would reach update_panel()'s cards
+        const Rc r = {16, y, 106, other_h}; // Discord: a speech bubble (neither icon font has one here)
         state_layer(r, ID_DISCORD_LINK, col::on_surface, r.h / 2);
         const float bx = r.x + 18, by = r.y + 7;
         fill({bx, by, 20, 14}, col::tertiary, 5);
         for (int i = 0; i < 4; i++) line(bx + 5 + i, by + 13, bx + 5, by + 18 - i, col::tertiary, 1.5f); // its tail
         for (float dx : {6.0f, 10.0f, 14.0f}) circle(bx + dx, by + 7, 1.5f, col::surface_low);
-        text(L"Discord: help and news", {r.x + 56, r.y, r.w - 60, r.h}, F_LABEL, col::on_surface_variant);
+        text(L"Discord", {r.x + 46, r.y, r.w - 46, r.h}, F_LABEL, col::on_surface_variant);
         if (clicked(ID_DISCORD_LINK, r)) plat::open_url(kDiscordUrl);
+
+        const Rc f = {r.x + r.w, y, kNavW - 32 - r.w, other_h}; // Facebook: an f in a disc
+        state_layer(f, ID_FACEBOOK_LINK, col::on_surface, f.h / 2);
+        circle(f.x + 20, f.y + f.h / 2, 10, col::tertiary);
+        text(L"f", {f.x + 10, f.y, 20, f.h}, F_TITLE, col::surface_low, A_CENTER);
+        text(L"Facebook", {f.x + 38, f.y, f.w - 38, f.h}, F_LABEL, col::on_surface_variant);
+        if (clicked(ID_FACEBOOK_LINK, f)) plat::open_url(kFacebookUrl);
     }
     update_panel();
 }
