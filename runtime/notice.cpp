@@ -2,6 +2,7 @@
 // (a player left the online game, the session ended): a dark chip at the top of the window, in the FPS counter's
 // font, that fades in, stays a few seconds and fades out. Up to three at a time, the oldest on top. Any thread
 // may show one; the presenters draw what notice_overlay() gives them (screenshots include it).
+#include "hud_hd.h"
 #include "platform_common.h"
 #include "font5x7.h"
 #include <algorithm>
@@ -172,6 +173,9 @@ const FpsOverlay* notice_overlay(int window_w, int window_h) {
     s_overlay.y = MARGIN * unit;
     s_pixels.assign((size_t)s_overlay.w * s_overlay.h, 0);
     const float r = (float)(RADIUS * unit);
+    const bool hd = hud_hd_on(); // the HD look: a plate and the port's letters, in the same places
+    static VecPic pic;
+    if (hd) pic.size(s_overlay.w, s_overlay.h);
     int top = 0;
     for (size_t i = 0; i < s_shown.size(); i++) {
         const Notice& n = s_shown[i];
@@ -181,6 +185,17 @@ const FpsOverlay* notice_overlay(int window_w, int window_h) {
         chip_w = (chip_w + 2 * PAD_X) * unit;
         const int chip_h = (2 * PAD_Y + (int)n.lines.size() * GLYPH_H + ((int)n.lines.size() - 1) * LINE_GAP) * unit;
         const int left = (s_overlay.w - chip_w) / 2;
+        if (hd) {
+            const float fade = (float)a / ALPHA_STEPS;
+            float mid = top + (PAD_Y + GLYPH_H / 2.f) * unit;
+            hd_plate(pic, (float)left, (float)top, (float)chip_w, (float)chip_h, 5.f * unit, unit / 3.f, PLATE_NIGHT, 0.9f * fade);
+            for (const Line& l : n.lines) {
+                hd_line(pic, l.text, left + chip_w / 2.f, mid, 7.f * unit, chip_w - 1.2f * PAD_X * unit, 0, l.dim ? 0xB9C8BC : 0xFFFFFF, fade);
+                mid += (GLYPH_H + LINE_GAP) * unit;
+            }
+            top += chip_h + CHIP_GAP * unit;
+            continue;
+        }
         // the chip: dark, 80% opaque, rounded corners (as the FPS counter's)
         for (int y = 0; y < chip_h; y++)
             for (int x = 0; x < chip_w; x++) {
@@ -197,6 +212,7 @@ const FpsOverlay* notice_overlay(int window_w, int window_h) {
         }
         top += chip_h + CHIP_GAP * unit;
     }
+    if (hd) s_pixels = pic.px;
     s_overlay.rgba = s_pixels.data();
     s_overlay.version++;
     return &s_overlay;
