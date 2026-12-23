@@ -16,7 +16,7 @@ bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camer
 HdPacket hd_src_packet(u32 addr);
 enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK }; // scenery drawn in plain colours
 void hd_crown(float x, float y, u8 (&rgb)[3]); // a crown's colour at a point of its box on the screen
-void hd_plain_face(int look, bool small, int light, u8 (&rgb)[3]); // such a face's one colour; small: it shows a few texels only
+void hd_plain_face(int look, bool little, int light, u8 (&rgb)[3]); // such a face's one colour; little: it shows a few texels only
 bool hd_src_ink_due(int obj);  // true once per model and list
 bool hd_src_held(u32 addr);    // this packet is drawn later: with those of hd_src_after() of another one
 const std::vector<u32>& hd_src_after(u32 addr);
