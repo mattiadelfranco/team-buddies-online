@@ -668,22 +668,28 @@ void match() {
     }
 }
 
-// the previous frame's extras: a view's rim by its turn, a shape by the nearest with as many corners
+// the previous frame's extras: a view's rim by its turn, a shape by the nearest with as many corners, the closest pairs first
+// (else the shadow of a crate that is picked up takes that of the buddy beside it)
 void match_extras(const Frame& A, Frame& B) {
+    struct Pair { float far; int a, b; };
+    static std::vector<Pair> pairs;
+    pairs.clear();
     std::vector<bool> taken(A.extras.size());
-    for (Extra& b : B.extras) {
+    for (int j = 0; j < (int)B.extras.size(); j++) {
+        Extra& b = B.extras[j];
         b.match = -1;
-        float best = MAX_MOVE;
         for (int i = 0; i < (int)A.extras.size(); i++) {
             const Extra& a = A.extras[i];
             if (taken[i] || a.back != b.back || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
-            if (b.back) { b.match = i; break; }
+            if (b.back) { b.match = i; taken[i] = true; break; }
             float most = 0;
-            for (size_t k = 0; k < b.v.size() && most < best; k += 7) most = std::max(most, std::hypot(a.v[k].x - b.v[k].x, a.v[k].y - b.v[k].y));
-            if (most < best) { best = most; b.match = i; }
+            for (size_t k = 0; k < b.v.size() && most < MAX_MOVE; k += 7) most = std::max(most, std::hypot(a.v[k].x - b.v[k].x, a.v[k].y - b.v[k].y));
+            if (most < MAX_MOVE) pairs.push_back({most, i, j});
         }
-        if (b.match >= 0) taken[b.match] = true;
     }
+    std::stable_sort(pairs.begin(), pairs.end(), [](const Pair& p, const Pair& q) { return p.far < q.far; });
+    for (const Pair& p : pairs)
+        if (!taken[p.a] && B.extras[p.b].match < 0) { B.extras[p.b].match = p.a; taken[p.a] = true; }
 }
 
 void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx, int dy) {
