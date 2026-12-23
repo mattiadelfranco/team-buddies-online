@@ -133,8 +133,8 @@ void hd_buddy_unit(u32 u) {
     u8 mood = rest_of(look);
     bool hurry = false; // now, however short the last one was
     if (force >= 0 && force < MOODS) mood = (u8)force, hurry = true;
-    else if (frozen || killed_cold) mood = F_COLD, hurry = true;
     else if (dying) mood = F_KO, hurry = true;
+    else if (frozen) mood = F_COLD, hurry = true;
     else if (burning) mood = F_SCREAM;
     else if (m.hit > now) mood = F_PAIN, hurry = true;
     else if (clips & 0x4000) mood = F_SAD;
