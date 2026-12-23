@@ -46,7 +46,6 @@ float s_light[C][C];      // the game's own light at the corners, 1 on open leve
 float game_light(int x, int z) { return s_light[z][x]; }
 
 const Rgb INK = {13, 13, 14}, DARK = {10, 108, 50}, CROSS = {0, 128, 74};
-const V3 SUN = {-0.420f, 0.700f, 0.579f};
 
 float hgt(int x, int z) { // the rounded tops made flat
     const float h = s_plan.height[z][x] / 8.f;
@@ -65,7 +64,7 @@ float top_near(int x, int z) { // the highest corner of a square
 }
 
 Rgb top_of(char c) { return c == 'b' ? Rgb{6, 140, 208} : c == 'o' ? Rgb{222, 150, 24} : c == 'p' ? DARK : Rgb{4, 166, 100}; }
-Rgb side_of(char c) { return c == 's' ? Rgb{186, 122, 74} : c == 'c' ? Rgb{150, 98, 66} : Rgb{4, 166, 100}; }
+Rgb side_of(char c) { return c == 's' ? Rgb{182, 112, 62} : c == 'c' ? Rgb{148, 96, 62} : Rgb{4, 166, 100}; }
 
 // the light green, with its wide soft bands (one every eight squares)
 Rgb light_row(int z) {
@@ -250,15 +249,6 @@ void note(std::vector<Seg> (&to)[N][N], V2 a, V2 b) {
     for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) to[z][x].push_back({a, b});
 }
 
-struct Corner { Rgb col; V3 n; };
-std::vector<std::vector<Corner>> s_corner;
-Corner& corner_of(int x, int z, Rgb col) {
-    auto& v = s_corner[(size_t)z * C + x];
-    for (Corner& c : v) if (same(c.col, col)) return c;
-    v.push_back({col, {0, 0, 0}});
-    return v.back();
-}
-
 void build() {
     s_pieces.assign(N * N, {});
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) { s_foot[z][x].clear(); s_seam[z][x].clear(); s_rim[z][x].clear(); s_cross[z][x].clear(); }
@@ -271,12 +261,6 @@ void build() {
     for (int z = 0; z < N; z++)
         for (int x = 0; x < N; x++)
             for (int k = 0; k < 2; k++) tris.push_back(tri_of(x, z, s_other_cut[z][x] ? (k ? 0 : 3) : (k ? 1 : 2)));
-    // soft faces: a corner's direction is the mean of the faces of one colour around it
-    s_corner.assign((size_t)C * C, {});
-    for (const Tri& t : tris) {
-        if (t.grass) continue;
-        for (int k = 0; k < 3; k++) { Corner& c = corner_of(t.cx[k], t.cz[k], t.col); c.n.x += t.n.x; c.n.y += t.n.y; c.n.z += t.n.z; }
-    }
     // lines where a slope meets the grass and where two colours meet
     auto edges = [&](const Tri& a, const Tri& b, V2 p, V2 q) {
         if (a.grass != b.grass) {
@@ -411,6 +395,35 @@ float agreement(const std::vector<s16>& ram) {
     return (float)ok / (C * C);
 }
 
+// the game's own light at the corners (its colours in RAM: 105 on open level ground, 44 on a slope in the shade),
+// softened once over the corners around and a little fainter than the game's. An explosion darkens some of them for
+// good: only the triangles near a change are made again.
+void read_light(u32 vertices, bool all) {
+    static float raw[C][C];
+    std::vector<int> changed;
+    for (int i = 0; i < C * C; i++) {
+        const u32 c = mem_read32(vertices + (u32)i * 8 + 4);
+        const float l = (float)((c & 255) + ((c >> 8) & 255) + ((c >> 16) & 255)) / 315.f;
+        if (raw[i / C][i % C] == l) continue;
+        raw[i / C][i % C] = l;
+        changed.push_back(i);
+    }
+    auto soften = [&](int x, int z) {
+        float sum = 0;
+        for (int j = -1; j <= 1; j++)
+            for (int i = -1; i <= 1; i++) sum += raw[std::clamp(z + j, 0, C - 1)][std::clamp(x + i, 0, C - 1)] * (float)((2 - std::abs(i)) * (2 - std::abs(j)));
+        s_light[z][x] = 1 + 0.75f * (sum / 16 - 1);
+    };
+    if (all) { for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) soften(x, z); return; }
+    for (int v : changed) {
+        const int x = v % C, z = v / C;
+        for (int j = std::max(0, z - 1); j <= std::min(C - 1, z + 1); j++) for (int i = std::max(0, x - 1); i <= std::min(C - 1, x + 1); i++) soften(i, j);
+        for (int j = std::max(0, z - 2); j <= std::min(N - 1, z + 1); j++)
+            for (int i = std::max(0, x - 2); i <= std::min(N - 1, x + 1); i++)
+                for (HdPiece& p : s_pieces[(size_t)j * N + i]) p = {};
+    }
+}
+
 } // namespace
 
 bool hd_ground_ready(u32 tiles, u32 vertices) {
@@ -421,7 +434,7 @@ bool hd_ground_ready(u32 tiles, u32 vertices) {
     u64 h = 0xCBF29CE484222325ull;
     for (int i = 0; i < C * C; i++) { ram[(size_t)i] = (s16)mem_read16(vertices + (u32)i * 8); h = (h ^ (u16)ram[(size_t)i]) * 0x100000001B3ull; }
     for (int i = 0; i < N * N; i++) { cut[(size_t)i] = (u8)(mem_read16(tiles + (u32)i * 16 + 10) & 3); h = (h ^ cut[(size_t)i]) * 0x100000001B3ull; }
-    if (h == s_seen) return s_fits;
+    if (h == s_seen) { if (s_fits) read_light(vertices, false); return s_fits; }
     s_seen = h;
     float a = agreement(ram);
     if (a < 0.9f) {
@@ -432,21 +445,8 @@ bool hd_ground_ready(u32 tiles, u32 vertices) {
     s_fits = a >= 0.9f;
     plog("hd: the plan matches %.1f%% of this map's heights%s: %s\n", a * 100, s_flip ? " (rows turned)" : "", s_fits ? "drawn" : "left out");
     if (!s_fits) return false;
-    // the game's light, 105 on open level ground, 44 on a slope in the shade; its colours of the moment (an
-    // explosion's) left out; softened once over the corners around and a little fainter than the game's
-    static float raw[C][C];
-    for (int i = 0; i < C * C; i++) {
-        const u32 c = mem_read32(vertices + (u32)i * 8 + 4), r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;
-        if (r == g && g == b) raw[i / C][i % C] = r / 105.f; else if (raw[i / C][i % C] == 0) raw[i / C][i % C] = 1;
-    }
-    for (int z = 0; z < C; z++)
-        for (int x = 0; x < C; x++) {
-            float sum = 0;
-            for (int j = -1; j <= 1; j++)
-                for (int i = -1; i <= 1; i++) sum += raw[std::clamp(z + j, 0, C - 1)][std::clamp(x + i, 0, C - 1)] * (2 - std::abs(i)) * (2 - std::abs(j));
-            s_light[z][x] = 1 + 0.75f * (sum / 16 - 1);
-        }
     for (int i = 0; i < N * N; i++) s_other_cut[i / N][i % N] = (cut[(size_t)i] & 2) != 0;
+    read_light(vertices, true);
     build();
     return true;
 }
