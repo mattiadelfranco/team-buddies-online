@@ -179,6 +179,35 @@ void read_icons() {
 
 } // namespace
 
+bool build_icon_crop(BuildIcon& b) {
+    int x0 = b.w, y0 = b.h, x1 = -1, y1 = -1;
+    for (int t = 0; t < b.w * b.h; t++)
+        if (b.px[(size_t)t] >> 24) { x0 = std::min(x0, t % b.w); x1 = std::max(x1, t % b.w); y0 = std::min(y0, t / b.w); y1 = std::max(y1, t / b.w); }
+    if (x1 < 0) return false;
+    const int w = x1 - x0 + 1, h = y1 - y0 + 1;
+    std::vector<u32> cut((size_t)w * h);
+    for (int t = 0; t < w * h; t++) cut[(size_t)t] = b.px[(size_t)(y0 + t / w) * b.w + x0 + t % w];
+    b.px.swap(cut);
+    b.w = w;
+    b.h = h;
+    return true;
+}
+
+static bool sprite_picture(int i, BuildIcon& out) {
+    Sprite s;
+    if (!sprite(i, s)) return false;
+    decode(s, out);
+    return build_icon_crop(out);
+}
+
+// a toy's record (24 bytes, the table's address at 800BC32C): +14 its sprite, once the map loaded one
+bool build_hud_toy_picture(int toy, BuildIcon& out) {
+    const u32 table = mem_read32(ra(0x800BC32Cu));
+    return toy >= 0 && toy < 180 && table && sprite_picture(mem_read16(table + 24u * (u32)toy + 14), out);
+}
+
+bool build_hud_item_picture(int item, BuildIcon& out) { return sprite_picture(item_sprite(item), out); }
+
 void build_hud_input() {
     // all four directions at once is how a command is written: a real one is no direction
     for (PadState& p : g_pads) if ((p.buttons & DPAD) == DPAD) p.buttons &= (u16)~DPAD;

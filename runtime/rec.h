@@ -245,10 +245,18 @@ REC_API void six_unit();
 REC_API bool six_not_over(CPU* c);
 // hud_source.cpp: the battle HUD's routines, hooked at entry (a0) and just before they return (recomp/region_*.inc),
 // and the text a number of it was formatted into
-enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER, HUD_SRC_MARK };
+enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER, HUD_SRC_MARK, HUD_SRC_RADAR, HUD_SRC_MAP, HUD_SRC_SCORES };
 REC_API void hud_src_enter(int src, u32 a0);
 REC_API void hud_src_leave(int src);
 REC_API void hud_src_text(u32 str);
+// hud_views.cpp (trial, TB_HD): a view's HUD begins; the badge of the pod that comes next, a pod; a mark on the round
+// radar; the map of 3 or 4 views begins, a mark on it
+REC_API void hud_src_view(u32 view);
+REC_API void hud_src_badge(int badge);
+REC_API void hud_src_pod(u32 widget, u32 unit);
+REC_API void hud_src_radar_mark(CPU* c);
+REC_API void hud_src_map();
+REC_API void hud_src_map_mark(CPU* c);
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
 REC_API void hd_src_view();
 REC_API void hd_src_view_end(CPU* c);
