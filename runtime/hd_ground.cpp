@@ -41,6 +41,9 @@ bool s_flip;              // the plan's rows run the other way than the game's
 std::vector<std::array<HdPiece, 4>> s_pieces; // per square, by the corner a triangle leaves out
 std::vector<Seg> s_foot[N][N], s_seam[N][N], s_rim[N][N];  // lines that touch the square or one beside it
 std::vector<V2> s_cross[N][N];
+float s_light[C][C];      // the game's own light at the corners, 1 on open level ground, softened
+
+float game_light(int x, int z) { return s_light[z][x]; }
 
 const Rgb INK = {13, 13, 14}, DARK = {10, 108, 50}, CROSS = {0, 128, 74};
 const V3 SUN = {-0.420f, 0.700f, 0.579f};
@@ -62,7 +65,7 @@ float top_near(int x, int z) { // the highest corner of a square
 }
 
 Rgb top_of(char c) { return c == 'b' ? Rgb{6, 140, 208} : c == 'o' ? Rgb{222, 150, 24} : c == 'p' ? DARK : Rgb{4, 166, 100}; }
-Rgb side_of(char c) { return c == 's' ? Rgb{200, 106, 36} : c == 'c' ? Rgb{152, 94, 54} : Rgb{4, 166, 100}; }
+Rgb side_of(char c) { return c == 's' ? Rgb{186, 122, 74} : c == 'c' ? Rgb{150, 98, 66} : Rgb{4, 166, 100}; }
 
 // the light green, with its wide soft bands (one every eight squares)
 Rgb light_row(int z) {
@@ -121,15 +124,6 @@ float sky(float x, float z) {
     const float a = std::sin(x * 0.41f + 1.3f * std::sin(z * 0.23f)), b = std::sin(z * 0.37f + 1.1f * std::sin(x * 0.29f + 2));
     const float c = std::sin((x + z) * 0.19f + 0.7f);
     return std::clamp(0.5f + 0.24f * a + 0.22f * b + 0.14f * c, 0.f, 1.f);
-}
-
-// how much of the sun raised land takes from the point at height h, 0..1, with a soft edge
-float cast(float x, float z, float h) {
-    const float dx = SUN.x / 0.715f, dz = (s_flip ? -1.f : 1.f) * SUN.z / 0.715f;
-    float most = 0;
-    for (float s = 0.125f; s < 4; s += 0.125f) most = std::max(most, bilinear(x + dx * s, z + dz * s, hgt) - h - s * 0.98f);
-    const float t = std::clamp(most / 3.0f, 0.f, 1.f); // a wide soft edge: no steps along a hill that runs across the squares
-    return t * t * (3 - 2 * t);
 }
 
 float dark_mean(int x, int z) { // the share of dark corners around one
@@ -201,8 +195,8 @@ void paint_grass(Painter& p, int x, int z) {
     // the light on the grass: the sky's, less at the foot of a hill and in its shadow
     auto ground = [&](V2 q) {
         const float wx = x + q.x, wz = z + q.z;
-        const float foot = std::max(0.f, 1 - distance(s_foot[z][x], wx, wz) / 1.9f);
-        return (0.80f + 0.38f * sky(wx, wz)) * (1 - 0.15f * foot * foot) * (1 - 0.15f * cast(wx, wz, 0));
+        const float foot = std::max(0.f, 1 - distance(s_foot[z][x], wx, wz) / 1.5f);
+        return (0.93f + 0.14f * sky(wx, wz)) * (1 - 0.10f * foot * foot) * bilinear(wx, wz, game_light);
     };
     auto light = [&](V2 q) {
         const Rgb c = {l0.r + (l1.r - l0.r) * q.z, l0.g + (l1.g - l0.g) * q.z, l0.b + (l1.b - l0.b) * q.z};
@@ -320,14 +314,8 @@ void paint(int x, int z, int out) {
                 auto local = [&](V2 q) { return V2{q.x - x, q.z - z}; };
                 if (t.grass) paint_grass(p, x, z);
                 else {
-                    float c[2][2], h[2][2];
+                    float h[2][2];
                     for (int k = 0; k < 4; k++) {
-                        const V3 m = corner_of(x + (k & 1), z + (k >> 1), t.col).n;
-                        const float l = std::max(1e-6f, std::sqrt(m.x * m.x + m.y * m.y + m.z * m.z));
-                        V3 n = {m.x / l * 0.9f + t.n.x * 0.1f, m.y / l * 0.9f + t.n.y * 0.1f, m.z / l * 0.9f + t.n.z * 0.1f};
-                        const float ln = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
-                        const float dot = (n.x * SUN.x + n.y * SUN.y + (s_flip ? -1.f : 1.f) * n.z * SUN.z) / ln;
-                        c[k >> 1][k & 1] = 0.80f + 0.24f * std::max(0.f, dot);
                         h[k >> 1][k & 1] = hgt(x + (k & 1), z + (k >> 1));
                     }
                     // a value given at the corners, over the triangle's plane
@@ -342,9 +330,13 @@ void paint(int x, int z, int out) {
                     // the sky's light, the face's own, lighter towards the top; flat tops lighter at their rim
                     auto shade = [&](V2 q) {
                         const float wx = x + q.x, wz = z + q.z, y = plane(h, q);
-                        float l = plane(c, q) * (0.86f + 0.28f * sky(wx, wz)) * (1 - 0.10f * cast(wx, wz, y + 0.15f));
-                        if (t.level) l *= 0.98f + 0.07f * std::max(0.f, 1 - distance(s_rim[z][x], wx, wz) / 1.4f);
-                        else l *= 0.90f + 0.12f * std::min(1.f, y / std::max(0.5f, std::min(top_near(x, z), 3.f)));
+                        float l = bilinear(wx, wz, game_light) * (0.95f + 0.10f * sky(wx, wz));
+                        if (t.level) l *= 1 + 0.05f * std::max(0.f, 1 - distance(s_rim[z][x], wx, wz) / 1.4f);
+                        else {
+                            // darker at the foot, no step to the light above; wide faint folds, strongest halfway up
+                            const float up = std::clamp(y / std::max(0.5f, std::min(top_near(x, z), 3.f)), 0.f, 1.f);
+                            l *= 0.70f + 0.36f * up * (2 - up) + 0.055f * (std::sin(wx * 3.3f + 0.8f * std::sin(wz)) + std::sin(wz * 3.7f + 0.9f * std::sin(wx))) * std::sin(up * 3.1415927f);
+                        }
                         return l;
                     };
                     p.add({p.t[0], p.t[1], p.t[2]}, [&](V2 q) { return lit(t.col, shade(q)); });
@@ -359,7 +351,7 @@ void paint(int x, int z, int out) {
                     if (t.level)
                         for (const Seg& s : s_rim[z][x]) p.add(capsule(local(s.a), local(s.b), 0.05f), [&](V2 q) { return lit(t.col, shade(q) * 1.03f); });
                     if (!t.level)
-                        for (const Seg& s : s_seam[z][x]) p.add(capsule(local(s.a), local(s.b), 0.05f), [](V2) { return INK; });
+                        for (const Seg& s : s_seam[z][x]) p.add(capsule(local(s.a), local(s.b), 0.022f), [](V2) { return INK; });
                 }
                 if (t.grass) for (const Seg& s : s_foot[z][x]) p.add(capsule(local(s.a), local(s.b), 0.085f), [](V2) { return INK; });
                 piece.made = true;
@@ -440,6 +432,20 @@ bool hd_ground_ready(u32 tiles, u32 vertices) {
     s_fits = a >= 0.9f;
     plog("hd: the plan matches %.1f%% of this map's heights%s: %s\n", a * 100, s_flip ? " (rows turned)" : "", s_fits ? "drawn" : "left out");
     if (!s_fits) return false;
+    // the game's light, 105 on open level ground, 44 on a slope in the shade; its colours of the moment (an
+    // explosion's) left out; softened once over the corners around and a little fainter than the game's
+    static float raw[C][C];
+    for (int i = 0; i < C * C; i++) {
+        const u32 c = mem_read32(vertices + (u32)i * 8 + 4), r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;
+        if (r == g && g == b) raw[i / C][i % C] = r / 105.f; else if (raw[i / C][i % C] == 0) raw[i / C][i % C] = 1;
+    }
+    for (int z = 0; z < C; z++)
+        for (int x = 0; x < C; x++) {
+            float sum = 0;
+            for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++) sum += raw[std::clamp(z + j, 0, C - 1)][std::clamp(x + i, 0, C - 1)] * (2 - std::abs(i)) * (2 - std::abs(j));
+            s_light[z][x] = 1 + 0.75f * (sum / 16 - 1);
+        }
     for (int i = 0; i < N * N; i++) s_other_cut[i / N][i % N] = (cut[(size_t)i] & 2) != 0;
     build();
     return true;
