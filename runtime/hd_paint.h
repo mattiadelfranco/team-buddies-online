@@ -123,6 +123,7 @@ inline u32 dice(int x, int z) { u32 h = (u32)x * 374761393u + (u32)z * 668265263
 bool hd_land_ready(u32 tiles, u32 vertices);
 enum { HD_GREEN, HD_WOODS, HD_SNOW, HD_DESERT, HD_JUNGLE, HD_TEMPLE, HD_SPACE, HD_WORLDS, HD_VIRTUAL = HD_WORLDS };
 int hd_land_world(u32 tiles);          // which of these the map loaded is, by its ground's colours; -1: none
+bool hd_land_virtual();                 // it is one of the two virtual maps
 bool hd_land_has(int tile);             // false: a pad, which keeps its picture
 HdPiece* hd_land_piece(int tile, int out); // the triangle without corner `out`; null: no map
 void hd_land_paint(int tile, int out);

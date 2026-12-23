@@ -78,6 +78,7 @@ struct HdPoint { float x, z; u8 r, g, b; };
 struct HdShape { u16 first, n; };              // a convex polygon: points first .. first + n - 1
 struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false, stale = false; };
 bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's (the game's tables in RAM)
+bool hd_ground_virtual();                     // a virtual map: pads in the game's own colours
 bool hd_ground_has(int tile);                  // false: the game's own picture stays (pads)
 void hd_ground_tree(float x, float z, float size); // a tree seen there and how large its shadow is: 1, a stump's, 0 none
 const HdPiece& hd_ground_piece(int tile, int a, int b, int c);

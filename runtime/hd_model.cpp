@@ -352,9 +352,9 @@ void paint_crate(Canvas g, Rgb frame, Rgb dark, Rgb panel) {
     g.frame(13.5f, 13.5f, 37, 37, 1.75f, K_INK);
     g.frame(0, 0, 64, 64, 1.5f, K_INK);
 }
-void paint_pad(Canvas g, Rgb border, Rgb square, float lamp) { // a quarter: its middle is at 64, 64
+void paint_pad(Canvas g, Rgb border, Rgb square, float lamp, float round) { // a quarter: its middle is at 64, 64
     const Rgb deep = mix(by(square, 0.16f), K_INK, 0.3f), line = Canvas::line_of(square);
-    g.iced(0.5f, 0.5f, 127, 127, 22, border, 1);
+    g.iced(0.5f, 0.5f, 127, 127, round, border, 1);
     g.soft(30.5f, 30.5f, 67, 67, 9, line);
     g.iced(31, 31, 33, 33, 8, square, 0.5f);
     // the hole: the lip on the side away from the light is lit
@@ -566,13 +566,14 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         float best = -1;
         for (Rgb t : TEAMS) { const V3 a = unit({t.r, t.g, t.b}), b = unit({edge.r, edge.g, edge.b}); const float d = dot(a, b); if (d > best) { best = d; team = t; } }
         team_of(team, cloth, band);
+        const bool own = hd_ground_virtual(); // the virtual maps' pads keep the game's colours and corners
         const bool red = cloth.r > 170 && cloth.g < 100;
-        const Rgb square = is(team, 0, 123, 255) ? Rgb{30, 110, 206} : by(cloth, 0.96f), border = red ? Rgb{30, 104, 196} : Rgb{204, 42, 40};
+        const Rgb square = own ? mix(team, {255, 255, 255}, 0.22f) : is(team, 0, 123, 255) ? Rgb{30, 110, 206} : by(cloth, 0.96f), border = own ? edge : red ? Rgb{30, 104, 196} : Rgb{204, 42, 40};
         int lamp = 0; // the light in the holes: the game has a picture for each of its sizes
         for (int u = 40; u < 56; u++) { const Rgb c = texel(s, u0 + u, v0 + 48); lamp += c.g > c.r + 40 && c.g > c.b + 40; }
         { const float k = 1 / std::max(0.01f, std::hypot(lx, ly)); lx *= k; ly *= k; }
         n = number(16 + lamp, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), square, border);
-        if (n >= 0 && s_pictures.size() > had) paint_pad({s_pictures.back(), lx, ly}, border, square, (float)lamp / 2);
+        if (n >= 0 && s_pictures.size() > had) paint_pad({s_pictures.back(), lx, ly}, border, square, (float)lamp / 2, own ? 3.f : 22.f);
     } else if ((page & 0x1F) == 0x0D && u0 >= 64 && v0 >= 64 && u1 <= 127 && v1 <= 127 && u1 - u0 > 24 && v1 - v0 > 24) { // a big crate's face comes in quarters
         const Rgb c = texel(s, 96, 68), p = texel(s, 96, 96);
         if (p.r < 200 || p.g < 180 || p.b > 40) return -1;

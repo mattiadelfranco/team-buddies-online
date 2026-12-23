@@ -709,6 +709,7 @@ float hd_tree_shade(float x, float z) { return tree_shade({x, z}); }
 bool hd_tree_near(int x, int z) { return tree_near(x, z); }
 
 void hd_ground_glow(float& x, float& z) { const V2 g = glow_from(); x = g.x; z = g.z; }
+bool hd_ground_virtual() { return s_any && hd_land_virtual(); }
 bool hd_ground_has(int tile) { return s_any ? hd_land_has(tile) : std::find(s_plan.pads.begin(), s_plan.pads.end(), tile) == s_plan.pads.end(); }
 
 const HdPiece& hd_ground_piece(int tile, int a, int b, int c) {
