@@ -21,5 +21,7 @@ void vec_circle(VecPic& p, float x, float y, float r, u32 fill, u32 line = VEC_N
 // a line of Latin-1 text, its baseline's left end at x, y, `size` pixels an em, over an outline `rim` pixels wide
 float vec_text_width(const std::string& s, float size);
 void vec_text(VecPic& p, const std::string& s, float x, float y, float size, float rim, u32 colour = 0xFFFFFF, u32 rim_colour = 0x0D0D0E);
+// one letter, its baseline's middle at `at`, at.k pixels an em, turned; not kept
+void vec_letter(VecPic& p, char c, const VecAt& at, u32 fill, u32 line = VEC_NONE, float width = 0);
 void vec_image(VecPic& p, const u32* src, int sw, int sh, float x, float y, float w, float h, bool dim = false); // smooth scaling
 void vec_paste(VecPic& p, const VecPic& src, int x, int y);
