@@ -1,6 +1,6 @@
 // hd_neon.cpp - trial of the HD look (TB_HD): the virtual maps (the tutorial, Virtual Brutality), drawn again as they
 // are: a grid of light on plain colours, white borders that glow, thin white lines. The icing of the other maps is in how
-// they are made: squares like little cushions, borders in several colours with round corners. The colours are the game's
+// they are made: one smooth ground with fine lines of light over it, borders in several colours with round corners. The colours are the game's
 // own, read from its pictures; the borders are lines across the whole map, so that a glow goes round its corners.
 #include "hd_paint.h"
 #include <cstring>
@@ -465,8 +465,8 @@ void hd_neon_paint(int x, int z, int out, HdPiece& piece) {
     draw_lines(0);
     draw_crosses(false);
 
-    // the grid: a line along every side and a thinner one through the middle, bright; in it the squares like cushions,
-    // round at their corners, bright on the side in the light and dark on the other. Both give way to a border
+    // the grid: a line along every side and a thinner one through the middle, bright, and
+    // nothing raised between them: the ground is one smooth surface. They give way to a border
     const int n = lines.empty() ? 1 : 8;
     auto kept = [&](Poly q, auto colour) { // only where the picture has its grid, each side of a border in its own colours
         for (int k = 0; k < (two ? 2 : 1); k++) {
@@ -475,50 +475,10 @@ void hd_neon_paint(int x, int z, int out, HdPiece& piece) {
         }
     };
     for (int way = 0; way < 2; way++) for (int l = 0; l < 3; l++) {
-        const float m = l * 0.5f, w = l == 1 ? 0.0145f : 0.026f;
+        const float m = l * 0.5f, w = l == 1 ? 0.014f : 0.019f;
         for (int i = 0; i < n; i++) {
             const float s0 = (float)i / n, s1 = (float)(i + 1) / n;
             kept(way ? Poly{{m - w, s0}, {m + w, s0}, {m + w, s1}, {m - w, s1}} : Poly{{s0, m - w}, {s1, m - w}, {s1, m + w}, {s0, m + w}}, grid);
-        }
-    }
-    for (int c = 0; c < 4; c++) {
-        const float x0 = c & 1 ? 0.5145f : 0.026f, x1 = c & 1 ? 0.974f : 0.4855f, z0 = c >> 1 ? 0.5145f : 0.026f, z1 = c >> 1 ? 0.974f : 0.4855f, r = 0.075f;
-        std::vector<std::pair<V2, V2>> o; // the outline and the way out
-        const int parts = lines.empty() ? 1 : 4;
-        const V2 mid[4] = {{x1 - r, z1 - r}, {x0 + r, z1 - r}, {x0 + r, z0 + r}, {x1 - r, z0 + r}}, tip[4] = {{x1, z1}, {x0, z1}, {x0, z0}, {x1, z0}};
-        for (int k = 0; k < 4; k++) {
-            for (int i = 0; i <= 3; i++) { const float t = 1.5707963f * (k + i / 3.f); const V2 d = {std::cos(t), std::sin(t)}; o.push_back({{mid[k].x + d.x * r, mid[k].z + d.z * r}, d}); }
-            const V2 d = o.back().second, e = o.back().first, f = {mid[(k + 1) % 4].x + d.x * r, mid[(k + 1) % 4].z + d.z * r};
-            for (int i = 1; i < parts; i++) o.push_back({{e.x + (f.x - e.x) * i / parts, e.z + (f.z - e.z) * i / parts}, d});
-        }
-        static const float IN[] = {0, 0.015f, 0.05f, 0.075f};
-        auto tint = [&](V2 q, V2 d, int step, int k) {
-            const Near at = near(q);
-            const Glow& g = pick(at, k);
-            const Rgb own = lit(q, iced(g, at, false), at.d);
-            const float sun = d.x * SUNWARD.x + d.z * SUNWARD.z, here = smooth(0.16f, 0.36f, at.d);
-            const Rgb line = mul(g.plain, 0.62f), light = mix(g.plain, g.fill[3], 0.8f), dark = mul(g.plain, 0.76f);
-            const Rgb edge = sun > 0 ? mix(g.plain, light, smooth(0.f, 0.7f, sun)) : mix(g.plain, dark, smooth(0.f, 0.7f, -sun));
-            return mix(own, step == 0 ? line : step == 3 ? own : edge, here);
-        };
-        size_t corner = 0;
-        for (size_t i = 0; i < o.size(); i++) {
-            const auto& [a, da] = o[i];
-            const auto& [b, db] = o[(i + 1) % o.size()];
-            if (da.x != db.x || da.z != db.z) { corner = i / (size_t)(3 + parts); kept({tip[std::min<size_t>(corner, 3)], b, a}, grid); }
-            for (int step = 0; step < 3; step++) {
-                auto at = [&](V2 q, V2 d, float in) { return V2{q.x - d.x * in, q.z - d.z * in}; };
-                const V2 q[4] = {at(a, da, IN[step]), at(b, db, IN[step]), at(b, db, IN[step + 1]), at(a, da, IN[step + 1])};
-                if (!lines.empty() && std::max({far(q[0]), far(q[1]), far(q[2]), far(q[3])}) < 0.17f) continue;
-                const Rgb both[2][4] = {{tint(q[0], da, step, 0), tint(q[1], db, step, 0), tint(q[2], db, step + 1, 0), tint(q[3], da, step + 1, 0)}, {tint(q[0], da, step, 1), tint(q[1], db, step, 1), tint(q[2], db, step + 1, 1), tint(q[3], da, step + 1, 1)}};
-                kept({q[0], q[1], q[2], q[3]}, [&](V2 v, int k) { // each corner of it in its own colour, a mix where it was cut
-                    float w[4], all = 0;
-                    Rgb c = {0, 0, 0};
-                    for (int j = 0; j < 4; j++) { w[j] = 1 / (std::hypot(v.x - q[j].x, v.z - q[j].z) + 1e-5f); w[j] *= w[j]; all += w[j]; }
-                    for (int j = 0; j < 4; j++) { const Rgb& t = both[k][j]; c.r += t.r * w[j] / all; c.g += t.g * w[j] / all; c.b += t.b * w[j] / all; }
-                    return c;
-                });
-            }
         }
     }
 
