@@ -67,10 +67,16 @@ bool s_pods_seen;
 void hud_src_enter(int src, u32 a0) {
     if (src == HUD_SRC_ICON) { s_depth = 0; s_views++; } // the outermost: a fresh start, should a return have been missed
     if (src == HUD_SRC_STATS || src == HUD_SRC_MARK) s_depth = 0;
-    if (src == HUD_SRC_RADAR || src == HUD_SRC_MAP || src == HUD_SRC_SCORES || src == HUD_SRC_ZONES) s_depth = 0;
+    if (src == HUD_SRC_RADAR || src == HUD_SRC_MAP || src == HUD_SRC_SCORES || src == HUD_SRC_ZONES || src == HUD_SRC_BARS) s_depth = 0;
     hud_view_enter(src, a0);
     if (s_depth >= 8) return;
     s_open[s_depth++] = {src, prim_pos(), a0};
+}
+
+// a0 its place (s16 x, y, the foot), a2 how full (4096: all), a3 its height; the same routine draws the one beside a unit in
+// a sight, which stays the game's (HUD_SRC_MARK)
+void hud_src_bar(CPU* c) {
+    if (s_depth > 0 && s_open[s_depth - 1].src == HUD_SRC_BARS) hud_view_bar((s16)mem_read16(c->r[4]), (int)c->r[7], (float)(s32)c->r[6] / 4096);
 }
 
 void hud_src_leave(int src) {

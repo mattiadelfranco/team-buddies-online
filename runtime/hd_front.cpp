@@ -58,7 +58,7 @@ Frame s_sent, s_shown;         // of the list going out, of the picture shown
 bool s_any_sent, s_on;
 bool s_park_ready;             // the park's words are drawn: the game's can be left out
 int s_page, s_title = -1;      // HD_BRIEFING or HD_PARK while its frame is built; the briefing's index
-u32 s_text_lo, s_turn_lo;      // a text or an arrow being written, 0: none
+u32 s_text_lo, s_turn_lo, s_medal_lo; // a text, an arrow or a medal being written, 0: none
 Frame s_load;                  // the loading picture
 bool s_loading;
 u64 s_load_since;
@@ -223,7 +223,7 @@ namespace {
 
 bool page_begin(int state) {
     s_page = 0;
-    s_text_lo = s_turn_lo = 0;
+    s_text_lo = s_turn_lo = s_medal_lo = 0;
     if (!hud_hd_on() || netplay_active() || !online_flow_idle()) return false;
     s_buffer = 0;
     s_built = Frame();
@@ -353,6 +353,20 @@ void hd_page_prompt(CPU* c) {
     s_built.m.pics.push_back({button, (float)(s16)mem_read16(c->r[29] + 32), (float)(s16)mem_read16(c->r[29] + 34) - h, w, h});
     const u32 lo = prim_pos();
     left_out(lo, lo + 24);
+}
+
+// ENG 8008EF48, a picture: its middle x, y (half of a2 above, a2 wide to each side), a3 the sprite: 16 to 23 the medals
+void hd_page_medal(CPU* c) {
+    s_medal_lo = 0;
+    const u32 n = c->r[7] & 0xFFFF;
+    if (s_page != HD_PARK || n < 16 || n > 23) return;
+    s_medal_lo = prim_pos();
+    const float size = (float)(s32)c->r[6], x = (float)(s16)c->r[4], y = (float)(s16)c->r[5];
+    s_built.m.pics.push_back({(int)n + 284, x - size, y - size / 2, 2 * size, size});
+}
+void hd_page_medal_end() {
+    if (s_medal_lo) left_out(s_medal_lo, prim_pos());
+    s_medal_lo = 0;
 }
 
 // ROT 800C7FE8, a turning arrow with L1 or R1 beside it, swinging: it begins, its places are known, it is written

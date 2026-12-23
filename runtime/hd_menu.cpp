@@ -358,6 +358,9 @@ void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
         if (q.px) vec_image(s.p, q.px, q.pw, q.ph, s.X(mx - side / 2), (my - side / 2) * s.u, side * s.u, side * s.u);
     } else if (q.n >= 238 && q.n < 246) { // the screen's name
         if (t) stamp(s, key, 32, 56, 236, 112, [&](Sheet& b) { b.plate(0, TOP, 236, lines_of(t).size() > 1 ? 112.f : 92.f, 26, PLATE_RED); b.words(t, 118, TOP + (lines_of(t).size() > 1 ? 56 : 46), lines_of(t).size() > 1 ? 48 : 56, 204); });
+    } else if (q.n >= 300 && q.n < 308) { // a medal
+        const float side = std::min(w, h);
+        hd_medal(s.p, q.n - 300, s.X(mx - side / 2), (my - side / 2) * s.u, side * s.u);
     } else if ((q.n >= 246 && q.n < 254) || q.n == 280 || q.n == 281) button(s, q, mx, my);
     else if (q.n == 254 || q.n == 255) s.path(q.n == 254 ? "M-24 0L18 -32V32Z" : "M24 0L-18 -32V32Z", mx, my, 1, GOLD, INK, 7);
     else if (q.n == 256 || q.n == 257) {

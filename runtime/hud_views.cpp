@@ -32,6 +32,7 @@ const u32 UNIT_MARK = ra(0x8008960Cu), UNIT_MARK_MAP = ra(0x80089D0Cu); // where
 const int BOMB_BALL = 4;
 
 struct Pod { HdPod p; int toy = -1; };
+struct Bar { int x, h; float full; };
 struct Counter { bool on = false; std::string text; int icon = 0; float pulse = 1; };
 struct View {
     bool map = false;                       // the shared map: only blips and alarm
@@ -43,6 +44,7 @@ struct View {
     std::vector<Pod> pods;                  // from the left
     int building = 0;                       // the item the team builds, 0 none
     bool free_build = false;
+    std::vector<Bar> bars;                  // four missions' health bars, where the pods would be
     Counter count[2];
     std::vector<HdScore> scores;
     std::vector<int> zones;                 // Domination's, from the top: their owner's colour
@@ -163,6 +165,10 @@ void hud_view_leave(int src, u32 a0) {
 
 void hud_view_text(int counter, const char* text) {
     if (View* v = open(); v && counter >= 0 && counter < 2) v->count[counter].text = text;
+}
+
+void hud_view_bar(int x, int h, float full) {
+    if (View* v = open(); v && hud_hd_on() && v->bars.size() < 16) v->bars.push_back({x, h, full});
 }
 
 // 8007A044: what goes over the next pod: -1 nothing, 0 in a vehicle, 1 little health, 2 a crate carried (+572), 3 an order
@@ -342,6 +348,32 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                 const float top = (float)((Y0 + 34 * u - py0) / vh), at = (float)((edge - px0) / vw);
                 build_hud_anchor(left ? -at : at, top, top);
             }
+        }
+        if (v.sent >> HUD_SRC_BARS & 1 && !v.bars.empty()) { // these missions have no pods
+            Slot& s = s_slot[slot + 1];
+            int x0 = v.bars[0].x, x1 = x0, tall = 0;
+            Key k;
+            k << u;
+            for (const Bar& b : v.bars) {
+                x0 = std::min(x0, b.x), x1 = std::max(x1, b.x), tall = std::max(tall, b.h);
+                k << b.x << b.h << b.full;
+            }
+            if (changed(s, k)) {
+                const float sx = 1440 / 640.f, sy = 1080 / 256.f, w = 36; // the game's pixels in units; as far apart as there
+                s.p.size((int)std::ceil(((x1 - x0) * sx + w) * u) + 1, (int)std::ceil((tall + 2) * sy * u) + 1);
+                VecPic one;
+                for (const Bar& b : v.bars) {
+                    hd_level(one, u, w, (b.h + 2) * sy, b.full);
+                    const int at = (int)std::lround((b.x - x0) * sx * u), top = (int)std::lround((tall - b.h) * sy * u); // all on one foot
+                    for (int y = 0; y < one.h && top + y < s.p.h; y++)
+                        for (int x = 0; x < one.w && at + x < s.p.w; x++)
+                            if (const u32 c = one.px[(size_t)y * one.w + x]) s.p.px[(size_t)(top + y) * s.p.w + at + x] = c;
+                }
+                s.o.version++;
+            }
+            edge = X1 - 34 * u - s.p.w;
+            put(slot + 1, edge, Y0 + 34 * u);
+            if (boxes) build_hud_anchor((float)((edge - px0) / vw), (float)((Y0 + 34 * u - py0) / vh), (float)((Y0 + 34 * u - py0) / vh));
         }
         // what the team builds, unless the build boxes show it
         if (v.sent >> HUD_SRC_ICON & 1 && !boxes && (v.building > 0 || v.free_build)) {
