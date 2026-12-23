@@ -1,41 +1,49 @@
-// Turrets, third drawing: the original's volumes (cut drum, hood with its dark front), edges just taken off, and a barrel that is
-// visibly held: black opening in the body, joint inside it, collar, tube. Origin on the ground, 1 = 162.9 game units, barrel +z.
+// Turrets, third drawing: the original's volumes with the edges just taken off, three tones so that they read from above, and a
+// barrel that goes on inside the body through a dark opening. Origin on the ground, 1 = 162.9 game units, barrel at rest +z.
 import * as T from 'three';
-import {kit,C,P,at,arc} from './arms.js';
-import {loft} from './parts.js';
-const LS='#7fa616',EDGE='#33461a',BL='#17171a',LA=.5;
-// eight-sided ring, r = distance of the flat sides, corners cut by c
-const oct=(r,y,c=.07)=>{const o=[],t=Math.tan(Math.PI/8);for(let i=0;i<8;i++){const a=-(i+.5)*Math.PI/4,R=r/Math.cos(Math.PI/8),v=[Math.cos(a)*R,Math.sin(a)*R],p=-(i-.5)*Math.PI/4,n=-(i+1.5)*Math.PI/4,k=c/(2*r*t);for(const b of[p,n]){const w=[Math.cos(b)*R,Math.sin(b)*R];o.push([v[0]+(w[0]-v[0])*k,y,v[1]+(w[1]-v[1])*k])}}return o};
-const sq=(r,y,c)=>[[-r+c,r],[r-c,r],[r,r-c],[r,-r+c],[r-c,-r],[-r+c,-r],[-r,-r+c],[-r,r-c]].map(([x,z])=>[x,y,z]);
+import {ConvexGeometry} from '/node_modules/three/examples/jsm/geometries/ConvexGeometry.js';
+import {kit,C,P,at} from './arms.js';
+import {loft,INK} from './parts.js';
+const BL='#17171a',LA=.52,LM='#8ab21a',LS='#7a9f16',EDGE='#33461a';
 const add=(K,g,c,a=LA,ink=true)=>K.add(P(g,c,a,{ink,facet:true}));
-const disc=(K,r,y,h,c,z=0,ink=true,n=20,a=.6)=>K.add(at(P(loft([[...Array(n)].map((_,i)=>{const q=-(i+.5)*2*Math.PI/n;return[r*Math.cos(q),0,r*Math.sin(q)]}),[...Array(n)].map((_,i)=>{const q=-(i+.5)*2*Math.PI/n;return[(r-.03)*Math.cos(q),h,(r-.03)*Math.sin(q)]})]),c,a,{ink,facet:true}),0,y,z));
-const prof=(K,p,w,b,c,a=LA,ink=true,side)=>{const g=new T.ExtrudeGeometry(new T.Shape(p.map(q=>new T.Vector2(...q))),{depth:w-2*b,bevelEnabled:b>0,bevelThickness:b,bevelSize:b,bevelOffset:-b,bevelSegments:2});g.translate(0,0,-(w-2*b)/2);g.rotateY(-Math.PI/2);if(side){const e=g.clone(),q=g.groups,A=g.attributes.position.array,cut=k=>{const h=new T.BufferGeometry(),v=[];for(const w of q)if(w.materialIndex==k)v.push(...A.slice(w.start*3,(w.start+w.count)*3));h.setAttribute('position',new T.Float32BufferAttribute(v,3));h.computeVertexNormals();return h};add(K,g,c,a,ink);const s=cut(0);for(let i=0;i<s.attributes.position.count;i++)s.attributes.position.setX(i,s.attributes.position.getX(i)+Math.sign(s.attributes.position.getX(i))*.006);return add(K,s,side,a,false)}return add(K,g,c,a,ink)};
-export const tBase=K=>{add(K,loft([sq(.86,0,.16),sq(.86,.14,.16),sq(.78,.22,.14)]),C.limeD);add(K,loft([sq(.76,.2,.12),sq(.76,1.58,.12)]),C.limeD)};
-// drum of the cannon
-export const bodyC=open=>K=>{const R=[[1.54,1.0],[1.74,1.22],[2.36,1.11],[2.41,1.08],[2.57,.92],[2.6,.88]];add(K,loft(R.slice(0,4).map(([y,r])=>oct(r,y))),LS);add(K,loft(R.slice(3).map(([y,r])=>oct(r,y))),C.lime);add(K,loft([oct(1.125,2.355),oct(1.105,2.40)]),EDGE,LA,false);
- // opening: black, up the front and over the edge
- prof(K,[[.9,1.6],[1.08,1.6],[1.24,1.74],[1.13,2.36],[1.10,2.42],[.99,2.52],[.8,2.52]],.9,0,BL,.95,false);
- if(open){disc(K,.72,2.58,.06,C.limeD);disc(K,.62,2.63,.015,BL,0,false,20,.95)}else{disc(K,.58,2.58,.09,C.limeD);K.box(.34,.06,.1,C.steel,0,2.7,-.2)}};
-// hood
-export const bodyH=open=>K=>{const F=[[1.30,1.54],[1.50,1.86],[1.50,2.35],[1.32,2.90],[.95,3.35],[.45,3.62],[.12,3.65]];
- prof(K,[...F,...(open?[[-.12,3.60],[-.30,2.86],[-1.23,2.80]]:[[-.45,3.55],[-1.23,3.05]]),[-1.20,1.95],[-.98,1.54]],2.2,.1,C.lime,LA,true,LS);
- const strip=(d,w,c,y0,ink)=>{const f=F.filter(q=>q[1]>1.8),o=f.map(([z,y])=>{const l=Math.hypot(z,y-2.3)||1;return[z+z/l*d,y+(y-2.3)/l*d]});o[0]=[1.50+d,y0];return prof(K,[...o,...f.map(([z,y])=>[z-.12,y-.12]).reverse()],w,0,c,LA,ink)};
- strip(.012,1.34,BL,1.80,false);strip(.045,1.14,C.limeD,1.88,false);
- if(open){const z=-.76;disc(K,.42,2.80,.08,C.limeD,z);disc(K,.33,2.87,.015,BL,z,false,20,.95)}else{const g=kit();disc(g,.36,0,.07,C.limeD,0);g.g.position.set(0,3.33,-.82);g.g.rotation.x=-.57;K.g.add(g.g)}
-};
-const tube=(K,R,c,y,{x=0,n=12,a=.5}={})=>K.zt(R,c,{n,x,y,a});
-// joint in the opening: turns about the barrel's own pin, so it never leaves the body
-const joint=(K,y,z,r,w)=>{const g=new T.CylinderGeometry(r,r,w,20);g.rotateZ(Math.PI/2);K.add(at(P(g,C.limeD,.5),0,y,z))};
-const ballMount=(K,y,z,r)=>{tube(K,[[z-.35,r],[z,r],[z+.08,r-.06]],C.dark,y,{n:16});};
+// eight equal sides, r = middle of a side; corners cut by c
+const oct=(r,y,c=.07)=>{const o=[],R=r/Math.cos(Math.PI/8),t=2*R*Math.sin(Math.PI/8);for(let i=0;i<8;i++){const p=k=>[Math.cos(-(k+.5)*Math.PI/4)*R,Math.sin(-(k+.5)*Math.PI/4)*R],v=p(i);for(const n of[p(i-1),p(i+1)])o.push([v[0]+(n[0]-v[0])*c/t,y,v[1]+(n[1]-v[1])*c/t])}return o};
+// convex solid through the given corners, every edge taken off by c; steep faces get the darker tone
+const solid=(K,pts,c,top,side,cut=.4)=>{const m=[0,1,2].map(k=>pts.reduce((a,p)=>a+p[k],0)/pts.length),v=[];for(const p of pts){const q=p.map((x,k)=>x-Math.sign(x-m[k])*c);for(let k=0;k<3;k++)for(const e of[-c,c]){const w=[...q];w[k]+=e;v.push(new T.Vector3(...w))}}
+ const g=new ConvexGeometry(v);add(K,g,top);if(side){const A=g.attributes.position.array,o=[],a=new T.Vector3,b=new T.Vector3,d=new T.Vector3;for(let i=0;i<A.length;i+=9){a.fromArray(A,i);b.fromArray(A,i+3);d.fromArray(A,i+6);const n=b.clone().sub(a).cross(d.clone().sub(a)).normalize();if(Math.abs(n.y)<cut)for(const p of[a,b,d])o.push(p.x+n.x*.004,p.y+n.y*.004,p.z+n.z*.004)}
+  const s=new T.BufferGeometry();s.setAttribute('position',new T.Float32BufferAttribute(o,3));s.computeVertexNormals();add(K,s,side,LA,false)}};
+const strip=(K,p,w,c)=>{const g=new T.ExtrudeGeometry(new T.Shape(p.map(q=>new T.Vector2(...q))),{depth:w,bevelEnabled:false});g.translate(0,0,-w/2);g.rotateY(-Math.PI/2);add(K,g,c,LA,false)};
+const disc=(K,r,y,h,c,z=0,ink=false,n=28)=>{const R=(q,t)=>[...Array(n)].map((_,i)=>{const a=-(i+.5)*2*Math.PI/n;return[q*Math.cos(a),t,q*Math.sin(a)]});K.add(at(P(loft([R(r,0),R(r-Math.min(.03,h),h)]),c,.6,{ink,facet:true}),0,y,z))};
+export const tBase=K=>{const b=(r,y0,y1)=>solid(K,[-r,r].flatMap(x=>[-r,r].flatMap(z=>[[x,y0,z],[x,y1,z]])),.05,C.limeD);b(.86,0,.2);b(.79,.1,1.6)};
+export const bodyC=open=>K=>{const t=(a,c)=>add(K,loft(a.map(([y,r])=>oct(r,y))),c);t([[1.54,1.17],[1.6,1.22],[2.08,1.13]],LS);t([[2.08,1.13],[2.50,.95]],LM);t([[2.50,.95],[2.58,.87]],C.lime);
+ for(const[y,r]of[[2.08,1.137],[2.50,.957]])add(K,loft([oct(r+.004,y-.018),oct(r-.004,y+.018)]),EDGE,LA,false);
+ strip(K,[[.7,1.58],[1.20,1.58],[1.235,1.62],[1.145,2.09],[.965,2.51],[.88,2.60],[.7,2.60]],.92,BL);
+ if(open){disc(K,.79,2.575,.05,C.limeD);disc(K,.71,2.62,.012,BL)}else{disc(K,.62,2.575,.08,C.lime,0,true)}};
+const L=[[1.10,-.45],[.47,-1.20],[-.47,-1.20],[-1.10,-.45]],F=[[-.84,1.53],[.84,1.53]];
+export const bodyH=open=>K=>{
+ if(open){solid(K,[...L,...F].flatMap(([x,z])=>[[x,1.54,z],[x,z>1?2.6:3.03,z]]).concat([[.94,3.03,.66],[-.94,3.03,.66]]),.06,C.lime,LS);
+  solid(K,[-.86,.86].flatMap(x=>[[x,2.4,.62],[x,2.4,1.53],[x,2.62,1.53],[x,3.2,1.27],[x,3.63,.64+.02],[x,3.63,.62]]),.06,C.lime,LS);
+  disc(K,.84,3.02,.05,C.limeD,-.27);disc(K,.75,3.065,.012,BL,-.27)}
+ else solid(K,[...L,...F].flatMap(([x,z])=>[[x,1.54,z]]).concat([[1.1,3.05,-.45],[-1.1,3.05,-.45],[.47,3.04,-1.2],[-.47,3.04,-1.2],[.84,2.62,1.53],[-.84,2.62,1.53],[.7,3.2,1.27],[-.7,3.2,1.27],[.48,3.63,.64],[-.48,3.63,.64]]),.06,C.lime,LS);
+ strip(K,[[1.1,1.57],[1.542,1.57],[1.542,2.61],[1.335,3.08],[1.1,3.0]],1.38,BL);strip(K,[[1.1,1.63],[1.57,1.63],[1.57,2.60],[1.385,3.02],[1.1,2.95]],1.2,C.limeD)};
+const tube=(K,R,c,y,{x=0,n=12,a=LA}={})=>K.zt(R,c,{n,x,y,a});
+const boxz=(K,R,c,y,cut=.08)=>{const g=loft(R.map(([z,w,h])=>[[w-cut,h],[w,h-cut],[w,-h+cut],[w-cut,-h],[-w+cut,-h],[-w,-h+cut],[-w,h-cut],[-w+cut,h]].map(([a,b])=>[a,z,-b]).reverse()));g.rotateX(Math.PI/2);return K.add(at(P(g,c,LA),0,y,0))};
+const topArrow=(K,y,z,s,tilt=0)=>{const f=[[0,.5],[.52,-.02],[.2,-.02],[.2,-.5],[-.2,-.5],[-.2,-.02],[-.52,-.02]].reverse();for(const[k,c,e]of[[1.28,INK,0],[1,C.white,.012]]){const q=new T.ShapeGeometry(new T.Shape(f.map(([a,b])=>new T.Vector2(a*s*k,(b-.0)*s*k))));q.rotateX(Math.PI/2);const i=q.index.array;q.computeVertexNormals();if(q.attributes.normal.getY(0)<0){for(let j=0;j<i.length;j+=3)[i[j],i[j+1]]=[i[j+1],i[j]];q.computeVertexNormals()}const m=P(q,c,.9,{ink:false});m.position.set(0,y+e,z);m.rotation.x=tilt;K.add(m)}};
+const sideArrow=(K,hw,z,y,s)=>{const q=kit();q.arrow(hw,z,0,s);q.g.position.y=y;K.g.add(q.g)};
+// root: dark sleeve from the barrel's pin to the face of the body
+const root=(K,y,r,z=1.72)=>{tube(K,[[.2,r],[z-.06,r],[z,r-.05]],C.dark,y,{n:16})};
 export const barrels={
- cannon:K=>{const y=1.93;joint(K,y,.92,.40,.66);tube(K,[[1.15,.36],[1.42,.36]],C.steelD,y);tube(K,[[1.40,.30],[1.55,.32],[2.0,.56]],C.steel,y);tube(K,[[1.96,.61],[2.12,.61]],C.steelD,y);K.bore(2.125,.46,0,y,12)},
- gatling:K=>{const y=2.13;ballMount(K,y,1.62,.52);tube(K,[[1.6,.44],[1.85,.44]],C.steelD,y);for(let i=0;i<5;i++){const q=(i+.5)*2*Math.PI/5,x=.24*Math.cos(q),v=y+.24*Math.sin(q);tube(K,[[1.8,.14],[3.25,.14]],C.steel,v,{x,n:8});K.bore(3.255,.085,x,v,8)}tube(K,[[2.75,.43],[2.95,.43]],C.steelD,y)},
- missile:K=>{const y=2.15;ballMount(K,y,1.60,.60);tube(K,[[1.58,.52],[1.90,.52]],C.white,y,{n:8,a:.62});tube(K,[[1.88,.50],[2.12,.62],[2.36,.62],[2.68,.42]],C.lime,y,{n:8});K.bore(2.685,.32,0,y,8)},
- flame:K=>{const y=2.2;ballMount(K,y,1.60,.58);tube(K,[[1.58,.50],[1.85,.68],[2.45,.68],[2.86,.50]],C.lime,y,{n:8});tube(K,[[2.84,.53],[3.0,.53],[3.3,.38]],C.limeD,y,{n:8});K.bore(3.305,.26,0,y,8);const q=kit();q.arrow(.632,2.15,0,.5);q.g.position.y=y;K.g.add(q.g)},
- ice:K=>{const y=2.25;ballMount(K,y,1.58,.60);tube(K,[[1.56,.62],[2.34,.46]],C.lime,y,{n:6});tube(K,[[2.32,.50],[2.44,.50],[2.68,.30]],C.limeD,y,{n:6});K.bore(2.685,.2,0,y,6);const q=kit();q.arrow(.525,1.93,0,.42);q.g.position.y=y;K.g.add(q.g)},
- laser:K=>{const y=2.2;ballMount(K,y,1.60,.50);tube(K,[[1.58,.30],[1.86,.30],[2.72,.76]],C.limeD,y);tube(K,[[2.68,.84],[2.94,.84]],C.lime,y);K.bore(2.945,.66,0,y,12);tube(K,[[2.6,.12],[3.02,.12]],C.pink,y,{n:8})},
- rockets:K=>{const y=2.27;ballMount(K,y,1.60,.56);K.box(1.16,1.22,1.5,C.lime,0,y,2.36,LA);K.box(1.24,1.30,.40,C.limeD,0,y,3.18,LA);for(const x of[-.27,.27])for(const e of[-.29,.29]){tube(K,[[3.3,.24],[3.50,.24]],C.steel,y+e,{x,n:10});K.bore(3.505,.17,x,y+e,10)}const q=kit();q.arrow(.58,2.25,0,.8);q.g.position.y=y;K.g.add(q.g)},
- death:K=>{const y=2.3;K.box(1.76,.66,.55,C.dark,0,y,1.62,LA);for(const e of[-1,1]){tube(K,[[1.85,.30],[2.1,.30]],C.steelD,y,{x:e*.6});tube(K,[[2.08,.22],[2.75,.22]],C.steel,y,{x:e*.6});tube(K,[[2.72,.30],[2.86,.30],[3.52,.03]],C.steelD,y,{x:e*.6})}}};
-export const batteries=K=>{for(const e of[-1,1]){const Q=kit();Q.yt([[1.0,.3],[2.4,.3]],C.org,{n:12});Q.yt([[2.4,.31],[2.58,.31]],C.white,{n:12});Q.yt([[2.58,.31],[2.92,.31]],C.blue,{n:12});Q.yt([[2.92,.13],[3.06,.13]],C.steel);Q.g.position.set(e*1.32,0,-.3);K.g.add(Q.g);for(const y of[1.3,2.2])K.box(.34,.12,.3,C.dark,e*1.1,y,-.3)}};
-const mk=(b,h,o)=>({base:tBase,body:h=='c'?bodyC(o):h=='d'?K=>{bodyH(o)(K);batteries(K)}:bodyH(o),barrel:barrels[b]});
+ // the shield turns about the pin at (0, 1.93, 0), so the slot is filled at every angle
+ cannon:K=>{const y=1.93,g=new T.Shape();g.absarc(0,0,1.10,-.42,.42);g.absarc(0,0,.7,.42,-.42,true);const s=new T.ExtrudeGeometry(g,{depth:.74,bevelEnabled:false,curveSegments:10});s.translate(0,0,-.37);s.rotateY(-Math.PI/2);K.add(at(P(s,C.limeD,LA),0,y,0));
+  tube(K,[[.6,.36],[1.3,.36]],C.steelD,y);tube(K,[[1.28,.27],[1.42,.29],[1.72,.50],[1.9,.50]],C.steel,y);tube(K,[[1.86,.56],[2.02,.56]],C.steelD,y);K.bore(2.025,.42,0,y,12)},
+ gatling:K=>{const y=2.13;root(K,y,.52);tube(K,[[1.6,.46],[1.9,.46]],C.steelD,y);for(let i=0;i<5;i++){const q=(i+.5)*2*Math.PI/5,x=.26*Math.cos(q),v=y+.26*Math.sin(q);tube(K,[[1.8,.15],[3.25,.15]],C.steel,v,{x,n:8});K.bore(3.255,.09,x,v,8)}tube(K,[[2.75,.46],[2.95,.46]],C.steelD,y)},
+ missile:K=>{const y=2.14;root(K,y,.5,1.6);boxz(K,[[1.5,.60,.62],[1.62,.60,.62]],C.dark,y);boxz(K,[[1.6,.57,.61],[1.95,.52,.55]],C.white,y);boxz(K,[[1.93,.545,.575],[2.0,.535,.565]],BL,y);boxz(K,[[1.98,.52,.55],[2.68,.38,.40]],C.lime,y);K.bore(2.685,.3,0,y,12)},
+ flame:K=>{const y=2.25;root(K,y,.52);tube(K,[[1.6,.52],[2.25,.80],[2.45,.78],[2.95,.60]],C.lime,y,{n:8});tube(K,[[2.93,.63],[3.0,.62]],BL,y,{n:8});tube(K,[[2.98,.60],[3.31,.48]],C.limeD,y,{n:8});K.bore(3.315,.33,0,y,8);topArrow(K,y+.755,2.3,.5);sideArrow(K,.745,2.3,y,.5)},
+ ice:K=>{const y=2.25;root(K,y,.6);tube(K,[[1.6,.66],[2.36,.50]],C.lime,y,{n:8});tube(K,[[2.34,.53],[2.41,.52]],BL,y,{n:8});tube(K,[[2.4,.50],[2.68,.42]],C.limeD,y,{n:8});K.bore(2.685,.32,0,y,8);topArrow(K,y+.565,1.98,.46,.19);sideArrow(K,.55,1.98,y,.42)},
+ laser:K=>{const y=2.21;root(K,y,.45);tube(K,[[1.6,.28],[2.0,.30],[2.46,.80]],C.limeD,y);tube(K,[[2.44,.87],[2.52,.87]],BL,y);tube(K,[[2.5,.85],[3.0,.72]],C.lime,y);K.bore(3.005,.55,0,y,12);tube(K,[[2.7,.14],[3.07,.14]],C.pink,y,{n:8})},
+ rockets:K=>{const y=2.27;root(K,y,.5);boxz(K,[[1.62,.58,.60],[3.1,.58,.60]],C.lime,y,.06);boxz(K,[[3.08,.60,.62],[3.16,.60,.62]],BL,y,.06);boxz(K,[[3.14,.60,.62],[3.46,.60,.62]],C.limeD,y,.06);for(const x of[-.27,.27])for(const e of[-.29,.29]){tube(K,[[3.4,.24],[3.54,.24]],C.steel,y+e,{x,n:10});K.bore(3.545,.17,x,y+e,10)}topArrow(K,y+.612,2.3,.75);sideArrow(K,.585,2.3,y,.75)},
+ // two horns that bend in towards each other
+ death:K=>{const y=2.33;root(K,y,.42,1.66);const h=e=>{const p=[[0,1.62],[.40,1.62],[1.02,2.10],[1.10,2.42],[.95,2.75],[.44,3.53],[.60,2.62],[.52,2.34],[.0,2.08]].map(([x,z])=>[e*x,z]);const g=new T.ExtrudeGeometry(new T.Shape(p.map(v=>new T.Vector2(...v))),{depth:.44,bevelEnabled:true,bevelThickness:.08,bevelSize:.05,bevelOffset:-.05,bevelSegments:1});g.translate(0,0,-.22);g.rotateX(Math.PI/2);K.add(at(P(g,C.steel,LA),0,y,0))};h(1);h(-1);boxz(K,[[1.56,.46,.36],[1.98,.46,.36]],C.steelD,y)}};
+export const cylinders=K=>{for(const e of[-1,1]){const Q=kit(),b=(y0,y1,r,c)=>Q.yt([[y0,r],[y1,r]],c,{n:6,a:LA});b(.72,1.52,.40,C.lime);b(1.5,1.58,.415,BL);b(1.56,2.6,.40,C.limeD);b(2.58,2.68,.415,BL);b(2.66,2.84,.2,C.steel);Q.g.position.set(e*1.10,0,-.89);K.g.add(Q.g)}};
+const mk=(b,h,o)=>({base:tBase,body:h=='c'?bodyC(o):h=='d'?K=>{bodyH(o)(K);cylinders(K)}:bodyH(o),barrel:barrels[b]});
 export const TURRETS3={};[['cannon','c',87,88],['gatling','h',89,90],['missile','h',103,92],['flame','h',93,94],['ice','h',95,96],['laser','h',97,98],['rockets','h',99,100],['death','d',101,102]].forEach(([b,h,m,a])=>{TURRETS3[m]=mk(b,h,1);TURRETS3[a]=mk(b,h,0)});

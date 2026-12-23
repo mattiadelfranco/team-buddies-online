@@ -1,5 +1,5 @@
 import * as T from 'three';import {W,H,shadow} from './parts.js';import {turret as old} from './arms1.js';import {TURRETS3} from './turret3.js';import {draw} from './game.js';
 T.ColorManagement.enabled=false;const cv=document.createElement('canvas');const R=new T.WebGLRenderer({canvas:cv,antialias:true,preserveDrawingBuffer:true});R.setSize(W,H,false);R.outputColorSpace=T.LinearSRGBColorSpace;
-const S=new T.Scene();S.background=new T.Color('rgb(100,160,58)');const ids=window.MODE==1?[88,87,90,92,93]:[95,97,99,101,103],rows=[-.85,2.2,.5];
+const S=new T.Scene();S.background=new T.Color('rgb(100,160,58)');const ids=window.MODE==1?[88,87,90,92,93]:[95,97,99,101,103],rows=[-.85,2.6,.5];
 ids.forEach((id,i)=>rows.forEach((a,j)=>{const g=new T.Group(),t=TURRETS3[id];for(const k in t)g.add(draw(t[k]));g.position.set((i-(ids.length-1)/2)*5,0,(j-1)*6.6);g.rotation.y=a;S.add(g);shadow(S,new T.Vector3(g.position.x+.4,0,g.position.z),3.4,3)}));
-const cam=new T.PerspectiveCamera(20,W/H,.5,300);const e=+(window.ELEV||52)*Math.PI/180;cam.position.set(0,58*Math.sin(e),58*Math.cos(e));cam.lookAt(0,1.3,0);R.render(S,cam);document.body.append(cv);window.done=1;
+const cam=new T.PerspectiveCamera(20,W/H,.5,300);const e=+(window.ELEV||45)*Math.PI/180;cam.position.set(0,58*Math.sin(e),58*Math.cos(e));cam.lookAt(0,1.3,0);R.render(S,cam);document.body.append(cv);window.done=1;
