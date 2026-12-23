@@ -328,6 +328,7 @@ static void dma_run(int n) {
         if (tr) plog("dma list @%08X\n", addr);
         const bool views = view_list_begin(); // online: the list may hold another player's view
         hud_src_list_begin();                  // the battle HUD's pieces the port draws itself (hud_source.cpp)
+        if (g_renderer) g_renderer->hd_list();
         hd_src_list(addr);                     // the HD trial: what each packet is (hd_source.cpp)
         auto send = [&](u32 at) {
             const u32 cnt = r32(at) >> 24;

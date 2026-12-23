@@ -70,7 +70,7 @@ struct PSIn { float4 pos : SV_Position; AA_AT float4 col : COLOR; AA_AT float2 u
 
 VSOut vs_main(VSIn i) {
     VSOut o;
-    o.pos = float4((i.pos.x / 512.0 - 1.0) * i.w, (1.0 - i.pos.y / 256.0) * i.w, 0, i.w);
+    o.pos = float4((i.pos.x / 512.0 - 1.0) * i.w, (1.0 - i.pos.y / 256.0) * i.w, 0.015625, i.w); // depth: 1/64 over w, nearer is more
     o.col = i.col;
     o.uv = i.uv;
     o.attr = i.attr;

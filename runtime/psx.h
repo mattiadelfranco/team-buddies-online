@@ -160,6 +160,8 @@ struct GpuDrawState {
     float w2ky = 1.f, w2cy = 0.f; // and its y at w2cy + (y - w2cy) * w2ky (hud_scale: smaller, towards its corner)
     s16 hd_tile = -1;      // the HD trial (hd_world.h): a square of the ground, its vertices' u = their corners of it
     s16 hd_obj = 0;        // the model it is part of, 0 none
+    u8 hd_depth = 0;       // 1: ground, drawn where nothing nearer is and remembered; 2: a model, hidden by nearer ground
+    float hd_unit = 0;     // what one square's distance adds to w
     float hd_up[3] = {0, 0, 0}; // a square of the ground: what one square's height adds to x * w, y * w and w
     bool w2m = false;      // w2c is the middle of a marker over a unit and moves with it (in-between frames)
 };
@@ -182,6 +184,8 @@ struct Renderer {
     virtual void present(const DisplayInfo& d) = 0;
     virtual void flush() {}
     virtual void next_frame() {} // once per shown vblank, before present() or an in-between frame
+    virtual bool hd_depth() const { return false; } // hides models behind the ground (GpuDrawState::hd_depth)
+    virtual void hd_list() {}                       // a new list: the depth starts again
     virtual bool hd() const { return false; }     // draws GpuDrawState::hd_tile and hd_ink (the HD trial)
     // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
     virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st) {}

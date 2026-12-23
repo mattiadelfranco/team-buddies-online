@@ -730,7 +730,12 @@ static bool hd_place(Vertex* v, int n, int tile, const HdCamera& cam) {
 }
 
 // `crown`: once more behind a tree's crown alone, over the trunk
-static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false) {
+
+// a model's place in the depth: its own, half a square nearer, so that feet do not sink where the rounded ground is higher
+static float hd_nearer(const HdPacket& h) { return std::max(0.3f, 1 - 0.45f * h.unit / h.w); }
+
+static void hd_ink_model(int obj, GpuDrawState ds, const HdPacket& h, bool crown = false) {
+    if (h.w > 0) ds.hd_depth = 2;
     if (!hd_src_ink_due(crown ? -obj : obj)) return;
     const DisplayInfo d = gpu_display();
     const float iy = hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
@@ -765,7 +770,7 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false) {
                 for (int k = 0; k < n; k++) {
                     x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x);
                     y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y);
-                    f[k] = VertexF{v[k].x + v[k].px, v[k].y + v[k].py, 0, 0, 0, 0, 0};
+                    f[k] = VertexF{v[k].x + v[k].px, v[k].y + v[k].py, 0, 0, 0, 0, 0, h.w > 0 ? h.w * hd_nearer(h) : 1.f};
                 }
                 if (x1 - x0 < 1024 && y1 - y0 < 512) g_renderer->hd_ink(f, n, ix, iy, ds);
             }
@@ -816,6 +821,7 @@ static void draw_polygon() {
     }
     if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
     s16 hd_tile = -1, hd_obj = 0;
+    u8 hd_depth = 0;
     int hd_plain = TREE_NONE;
     const HdCamera* hd_cam = nullptr;
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
@@ -825,15 +831,22 @@ static void draw_polygon() {
             hd_cam = h.cam;
             for (int k = 0; k < n; k++) v[k].u = k_hd_corners[h.order][k];
             if (hd_cam && !hd_place(v, n, h.tile, *hd_cam)) hd_cam = nullptr;
-        } else if (h.obj && !semi) {
+        }
+        if (h.tile < 0 && h.obj && h.w > 0) {
+            hd_depth = 2;
+            const float k = hd_nearer(h);
+            const bool own = v[0].pw != 1.f;
+            for (int i = 0; i < n; i++) v[i].pw = (own ? v[i].pw : h.w) * k; // all alike: the picture on it stays
+        }
+        if (h.tile < 0 && h.obj && !semi) {
             hd_obj = (s16)h.obj;
-            hd_ink_model(h.obj, st);
+            hd_ink_model(h.obj, st, h);
             if (h.tree && tex) {
                 u8 uv[4][2], rgb[3];
                 int light = 0;
                 for (int k = 0; k < n; k++) { uv[k][0] = v[k].u; uv[k][1] = v[k].v; light += v[k].r + v[k].g + v[k].b; }
                 hd_plain = hd_tree_face(n, uv, light / (3 * n), rgb);
-                if (hd_plain == TREE_CROWN) hd_ink_model(h.obj, st, true);
+                if (hd_plain == TREE_CROWN) hd_ink_model(h.obj, st, h, true);
                 if (hd_plain) for (int k = 0; k < n; k++) { v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2]; }
             }
         }
@@ -844,7 +857,8 @@ static void draw_polygon() {
     GpuDrawState ds = st;
     ds.hd_tile = hd_tile;
     ds.hd_obj = hd_obj;
-    if (hd_cam) { ds.hd_up[2] = hd_cam->m[2][1]; ds.hd_up[0] = hd_cam->m[0][1] + (float)s_offx * ds.hd_up[2]; ds.hd_up[1] = hd_cam->m[1][1] + (float)s_offy * ds.hd_up[2]; }
+    ds.hd_depth = hd_depth;
+    if (hd_cam) { ds.hd_depth = 1; ds.hd_unit = std::sqrt(hd_cam->m[2][0] * hd_cam->m[2][0] + hd_cam->m[2][1] * hd_cam->m[2][1] + hd_cam->m[2][2] * hd_cam->m[2][2]); ds.hd_up[2] = hd_cam->m[2][1]; ds.hd_up[0] = hd_cam->m[0][1] + (float)s_offx * ds.hd_up[2]; ds.hd_up[1] = hd_cam->m[1][1] + (float)s_offy * ds.hd_up[2]; }
     ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
     if (tex) {
         int u0 = 255, v0 = 255, u1 = 0, v1 = 0, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);

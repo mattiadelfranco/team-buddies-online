@@ -64,6 +64,8 @@ struct SdlGpuRenderer : HwRenderer {
     int post_w = 0, post_h = 0;
     // in-between frames (interp.cpp) are drawn into irt, multisampled like rt; irt_res is then its resolved picture
     SDL_GPUTexture* irt = nullptr, * irt_res = nullptr;
+    SDL_GPUTexture* depth_tex[2] = {}; // the HD trial: of rt and irt, made when first wanted
+    bool depth_old[2] = {true, true};  // nothing of this list in it yet
     int irt_w = 0, irt_h = 0, irt_ms = 0;
     // uploads: rings of transfer buffers, written at increasing offsets, cycled (a fresh buffer while the GPU may
     // still read the old one) when full; the vertex buffer follows its ring offset for offset
@@ -114,7 +116,7 @@ struct SdlGpuRenderer : HwRenderer {
     ~SdlGpuRenderer() override {
         for (auto& p : pipes) if (p.second) SDL_ReleaseGPUGraphicsPipeline(dev, p.second);
         for (auto& s : shaders) if (s.second) SDL_ReleaseGPUShader(dev, s.second);
-        for (SDL_GPUTexture* t : {rt, copy, up, down_rt, dummy, icon, glyph_tex, glyph_src, post, irt, irt_res, xc_tex})
+        for (SDL_GPUTexture* t : {depth_tex[0], depth_tex[1], rt, copy, up, down_rt, dummy, icon, glyph_tex, glyph_src, post, irt, irt_res, xc_tex})
             if (t) SDL_ReleaseGPUTexture(dev, t);
         for (SDL_GPUTransferBuffer* b : {vring.tb, uring.tb, dl}) if (b) SDL_ReleaseGPUTransferBuffer(dev, b);
         if (vbuf) SDL_ReleaseGPUBuffer(dev, vbuf);
@@ -137,8 +139,8 @@ struct SdlGpuRenderer : HwRenderer {
 
     static void release(SDL_GPUDevice* d, SDL_GPUTexture*& t) { if (t) SDL_ReleaseGPUTexture(d, t); t = nullptr; }
 
-    SDL_GPUGraphicsPipeline* pipe(int prog, int blend, SDL_GPUTextureFormat fmt, int ms) {
-        const u32 key = (u32)prog | (u32)blend << 4 | (u32)fmt << 8 | (u32)ms << 24;
+    SDL_GPUGraphicsPipeline* pipe(int prog, int blend, SDL_GPUTextureFormat fmt, int ms, int depth = 0) {
+        const u32 key = (u32)prog | (u32)blend << 4 | (u32)fmt << 8 | (u32)ms << 24 | (u32)depth << 28;
         auto it = pipes.find(key);
         if (it != pipes.end()) return it->second;
         const ProgDesc& p = k_progs[prog];
@@ -176,6 +178,13 @@ struct SdlGpuRenderer : HwRenderer {
         pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
         pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
         pi.multisample_state.sample_count = sample_count(ms);
+        if (depth) { // 1 left alone, 2 the ground: tested and kept, 3 models: tested
+            pi.target_info.has_depth_stencil_target = true;
+            pi.target_info.depth_stencil_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+            pi.depth_stencil_state.enable_depth_test = depth > 1;
+            pi.depth_stencil_state.enable_depth_write = depth == 2;
+            pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
+        }
         pi.target_info.color_target_descriptions = &ct;
         pi.target_info.num_color_targets = 1;
         SDL_GPUGraphicsPipeline* g = SDL_CreateGPUGraphicsPipeline(dev, &pi);
@@ -184,12 +193,20 @@ struct SdlGpuRenderer : HwRenderer {
         return g;
     }
 
-    SDL_GPURenderPass* begin(SDL_GPUTexture* target, SDL_GPULoadOp load = SDL_GPU_LOADOP_LOAD) {
+    SDL_GPURenderPass* begin(SDL_GPUTexture* target, SDL_GPULoadOp load = SDL_GPU_LOADOP_LOAD, SDL_GPUTexture* depth = nullptr) {
         SDL_GPUColorTargetInfo ct = {};
         ct.texture = target;
         ct.load_op = load;
         ct.store_op = SDL_GPU_STOREOP_STORE;
-        return SDL_BeginGPURenderPass(sdl_cmd(), &ct, 1, nullptr);
+        if (!depth) return SDL_BeginGPURenderPass(sdl_cmd(), &ct, 1, nullptr);
+        SDL_GPUDepthStencilTargetInfo dt = {}; // cleared to 0: endlessly far
+        dt.texture = depth;
+        dt.load_op = depth_old[redirect] ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
+        dt.store_op = SDL_GPU_STOREOP_STORE;
+        dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+        dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+        depth_old[redirect] = false;
+        return SDL_BeginGPURenderPass(sdl_cmd(), &ct, 1, &dt);
     }
 
     void clear(SDL_GPUTexture* t) {
@@ -274,6 +291,7 @@ struct SdlGpuRenderer : HwRenderer {
     // ------------------------------------------------------------ targets
     void create_targets(int scale, int samples) override {
         release(dev, rt); release(dev, copy); release(dev, irt); release(dev, irt_res);
+        release(dev, depth_tex[0]); release(dev, depth_tex[1]);
         irt_w = irt_h = irt_ms = 0;
         S = want_s = scale;
         want_ms = samples;
@@ -294,6 +312,20 @@ struct SdlGpuRenderer : HwRenderer {
         if (MS > 1) plog("hardware renderer: %dx internal resolution (%dx%d VRAM), %d samples%s\n", S, 1024 * S, 512 * S, MS,
                          MS < samples ? " (fewer than asked: GPU or memory)" : "");
         else plog("hardware renderer: %dx internal resolution (%dx%d VRAM)\n", S, 1024 * S, 512 * S);
+    }
+
+    // ------------------------------------------------------------ the HD trial: depth
+    bool hd_depth() const override { return true; }
+    void hd_list() override { if (hd_on()) { flush(); depth_old[0] = true; } }
+    SDL_GPUTexture* depth_target() {
+        SDL_GPUTexture*& t = depth_tex[redirect];
+        if (t) return t;
+        int w, h;
+        target_size(w, h);
+        t = make_texture(w, h, SDL_GPU_TEXTUREFORMAT_D32_FLOAT, MS, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
+        if (!t) log_once("gpu depth", "gpu: no depth target (%s)\n", SDL_GetError());
+        depth_old[redirect] = true;
+        return t;
     }
 
     void sync_copy() override {
@@ -462,8 +494,13 @@ struct SdlGpuRenderer : HwRenderer {
         if (glyph_mips && glyph_ok) { SDL_GenerateMipmapsForGPUTexture(sdl_cmd(), glyph_tex); glyph_mips = false; }
         // SSAA shades every sample (a GPU without sample-rate shading gets MSAA instead)
         const int prog = MS > 1 && aa_per_sample(g_settings.anti_aliasing) && pipe(P_SAMPLE, 0, RGBA8, MS) ? P_SAMPLE : P_MAIN;
-        SDL_GPUGraphicsPipeline* opaque = pipe(prog, 0, RGBA8, MS);
-        SDL_GPUGraphicsPipeline* blend = batch_kind != 0 ? pipe(prog, 1 + batch_mode, RGBA8, MS) : nullptr;
+        SDL_GPUTexture* depth = depth_runs.empty() ? nullptr : depth_target();
+        SDL_GPUGraphicsPipeline *opaques[3] = {}, *blends[3] = {};
+        for (int m = 0; m < (depth ? 3 : 1); m++) {
+            opaques[m] = pipe(prog, 0, RGBA8, MS, depth ? 1 + m : 0);
+            blends[m] = batch_kind != 0 ? pipe(prog, 1 + batch_mode, RGBA8, MS, depth ? 1 + m : 0) : nullptr;
+        }
+        SDL_GPUGraphicsPipeline *opaque = opaques[0], *blend = blends[0];
         static const float factors[4] = {0.5f, 1.0f, 1.0f, 0.25f};
         const float bfv = batch_mode == 0 ? 0.5f : 1.0f;
         const SDL_FColor bf = {bfv, bfv, bfv, 1.0f};
@@ -477,14 +514,29 @@ struct SdlGpuRenderer : HwRenderer {
             const SDL_GPUBufferRegion dst = {vbuf, off, (Uint32)(n * sizeof(HwVertex))};
             SDL_UploadToGPUBuffer(cp, &src, &dst, cycled);
             SDL_EndGPUCopyPass(cp);
+            const size_t from = done;
             done += n;
             if (!opaque || (batch_kind != 0 && !blend)) continue;
-            SDL_GPURenderPass* rp = begin(target());
+            SDL_GPURenderPass* rp = begin(target(), SDL_GPU_LOADOP_LOAD, depth);
             if (!rp) continue;
             if (target_view(rp, batch_scissor.x0, batch_scissor.y0, batch_scissor.x1, batch_scissor.y1)) {
                 const SDL_GPUBufferBinding vb = {vbuf, off};
                 SDL_BindGPUVertexBuffers(rp, 0, &vb, 1);
-                if (batch_kind == 0) {
+                if (depth) { // piece by piece, each in its own way with the depth
+                    bind(rp, {{0, copy}, {2, icon}, {5, glyph_tex}, {7, xc_tex}});
+                    for (int pass = 0; pass < (batch_kind == 2 ? 2 : 1); pass++) {
+                        const bool mix = batch_kind == 1 || pass == 1;
+                        push(batch_kind == 0 ? make_cb(0, 1.0f) : batch_kind == 1 ? make_cb(0, factors[batch_mode]) : pass == 0 ? make_cb(1, 1.0f) : make_cb(2, factors[batch_mode]));
+                        for (size_t r = 0; r <= depth_runs.size(); r++) {
+                            const size_t a = std::max(from, r ? depth_runs[r - 1].first : 0), b = std::min(done, r < depth_runs.size() ? depth_runs[r].first : batch.size());
+                            SDL_GPUGraphicsPipeline* p = (mix ? blends : opaques)[r ? depth_runs[r - 1].mode : 0];
+                            if (a >= b || !p) continue;
+                            SDL_BindGPUGraphicsPipeline(rp, p);
+                            if (mix) SDL_SetGPUBlendConstants(rp, bf);
+                            SDL_DrawGPUPrimitives(rp, (Uint32)(b - a), 1, (Uint32)(a - from), 0);
+                        }
+                    }
+                } else if (batch_kind == 0) {
                     SDL_BindGPUGraphicsPipeline(rp, opaque);
                     bind(rp, {{0, copy}, {2, icon}, {5, glyph_tex}, {7, xc_tex}});
                     push(make_cb(0, 1.0f));
@@ -510,6 +562,7 @@ struct SdlGpuRenderer : HwRenderer {
             SDL_EndGPURenderPass(rp);
         }
         batch.clear();
+        depth_runs.clear();
     }
 
     // ------------------------------------------------------------ vram operations
@@ -600,7 +653,7 @@ struct SdlGpuRenderer : HwRenderer {
         int w = std::min(d.w, 1024 - d.x) * S, h = std::min(d.h, 512 - d.y) * S;
         if (w <= 0 || h <= 0) return false;
         if (w != irt_w || h != irt_h || MS != irt_ms) {
-            release(dev, irt); release(dev, irt_res);
+            release(dev, depth_tex[1]); release(dev, irt); release(dev, irt_res);
             irt_w = irt_h = irt_ms = 0;
             irt = make_texture(w, h, RGBA8, MS, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | (MS == 1 ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0));
             if (!irt) return false;
@@ -644,6 +697,7 @@ struct SdlGpuRenderer : HwRenderer {
             SDL_EndGPUCopyPass(cp);
         }
         redirect = true;
+        depth_old[1] = true;
         tox = d.x * S;
         toy = d.y * S;
         batch_kind = -1; // new batch: different target and scissor offset

@@ -576,6 +576,7 @@ struct D3DRenderer : HwRenderer {
             done += n;
         }
         batch.clear();
+        depth_runs.clear();
         ID3D11ShaderResourceView* none = nullptr;
         ctx->PSSetShaderResources(0, 1, &none);
         ctx->PSSetShaderResources(7, 1, &none); // free to be drawn into by the next cells

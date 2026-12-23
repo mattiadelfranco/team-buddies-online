@@ -653,6 +653,8 @@ struct HwRenderer : Renderer {
     }
 
     // ------------------------------------------------------------ batching
+    struct DepthRun { size_t first; u8 mode; };
+    std::vector<DepthRun> depth_runs; // where in the batch GpuDrawState::hd_depth changes; empty: 0 all along
     void prepare(int flags, const GpuDrawState& st, int kind, int x0, int y0, int x1, int y1) {
         if (targets_stale() && !redirect) rescale();
         // textures read from areas we rendered to need a fresh copy
@@ -675,6 +677,7 @@ struct HwRenderer : Renderer {
             batch_mode = mode;
             batch_scissor = sc;
         }
+        if (st.hd_depth != (depth_runs.empty() ? 0 : depth_runs.back().mode)) depth_runs.push_back({batch.size(), st.hd_depth});
         xc_pre = xc_serial; // the xBR cache: this primitive's texels as they were before its own write
         if (!redirect) { // in-between frames never change VRAM
             const int cx0 = std::max<int>(x0, st.clip_x1), cy0 = std::max<int>(y0, st.clip_y1);
@@ -764,7 +767,9 @@ struct HwRenderer : Renderer {
                 flat += piece.pts[a].x * piece.pts[b].z - piece.pts[b].x * piece.pts[a].z;
                 seen += (at[a].x - at[sh.first].x) * (at[b].y - at[sh.first].y) - (at[b].x - at[sh.first].x) * (at[a].y - at[sh.first].y);
             }
-            if (!round || flat * seen <= 0) hd_fan(&at[sh.first], sh.n);
+            if (round && flat * seen > 0) continue;
+            if (sh.lift) for (size_t k = 0; k < sh.n; k++) { HwVertex& a = at[sh.first + k]; a.w = std::max(a.w * 0.5f, a.w - sh.lift * 0.012f * st.hd_unit); }
+            hd_fan(&at[sh.first], sh.n);
         }
     }
 
@@ -791,7 +796,7 @@ struct HwRenderer : Renderer {
         GpuDrawState s = st;
         s.dither = false;
         HwVertex q[66];
-        for (int k = 0; k < t; k++) q[k] = hv(h[k].x, h[k].y, 13, 13, 14, 0, 0, 0, s);
+        for (int k = 0; k < t; k++) { q[k] = hv(h[k].x, h[k].y, 13, 13, 14, 0, 0, 0, s); q[k].w = v[0].w; }
         hd_fan(q, t);
     }
 

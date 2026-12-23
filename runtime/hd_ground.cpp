@@ -16,6 +16,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <unordered_map>
 
 namespace {
 
@@ -124,8 +125,6 @@ struct Tile {
     float up[W][W];                // above the game's own surface
     float high[W][W];              // the rounded surface
     float light[W][W], grass[W][W]; // of slopes and raised land; of the grass
-    bool has[KINDS];
-    float part[KINDS][W][W];       // how much of the surroundings is of each kind
 };
 
 int kind_of(char c) { return c == 's' ? 1 : c == 'c' ? 2 : c == 'b' ? 4 : c == 'o' ? 5 : c == 'p' ? 6 : 3; }
@@ -147,8 +146,8 @@ template <class F> float high_at(float x, float z, F of) { // the game's surface
 float round_by(float d) { const float e = d > 0 ? 0.06f : 0.04f, r = std::sqrt(d * d + e * e) - e; return d > 0 ? r : -r; }
 
 float bump(float d, float wide) { return std::exp(-d * d / (2 * wide * wide)); } // d in squares
-const float WIDTHS[4] = {0.36f, 0.48f, 0.54f, 0.80f}; // small things, the surface, outlines on the ground, hollows
-enum { FINE, SURFACE, OUTLINE, HOLLOW };
+const float WIDTHS[2] = {0.48f, 0.80f}; // the surface, hollows
+enum { SURFACE, HOLLOW };
 
 // The land the light falls on: the corners' heights spread over their neighbours, with a cubic spline through them. It
 // has no edge anywhere, so that one side of a hill passes into the next without a ray.
@@ -156,11 +155,6 @@ enum { FINE, SURFACE, OUTLINE, HOLLOW };
 #define SPREAD 2
 #endif
 const float LINE = 0.032f; // half the width of every line on the ground, in squares: as in the screenshots
-
-float wave(float x, float z) { // -1 .. 1: lobes about a square and a half long, here more, there less
-    const float a = std::sin(4.2f * x + 1.2f * std::sin(1.7f * z + 0.4f)), b = std::sin(3.9f * z + 1.2f * std::sin(1.9f * x + 2.f));
-    return 0.5f * (a + b) * (0.7f + 0.3f * std::sin(0.8f * x - 1.1f * z));
-}
 
 struct Slope { float h, x, z; };
 Slope lie_of(float x, float z) {
@@ -195,14 +189,13 @@ void smooth_tile(int x, int z, Tile& t) {
     t.plain = true;
     const float h = s_high[z][x];
     for (int j = std::max(0, z - 2); j <= std::min(N, z + 3); j++) for (int i = std::max(0, x - 2); i <= std::min(N, x + 3); i++) t.plain &= s_high[j][i] == h;
-    for (bool& b : t.has) b = false;
     for (int j = std::max(0, z - 2); j <= std::min(N - 1, z + 2); j++)
-        for (int i = std::max(0, x - 2); i <= std::min(N - 1, x + 2); i++) for (u8 k : s_stuff[j][i]) { t.has[k] = true; t.plain &= k == t.kind; }
+        for (int i = std::max(0, x - 2); i <= std::min(N - 1, x + 2); i++) for (u8 k : s_stuff[j][i]) t.plain &= k == t.kind;
     const int M = W + 2 * K;
-    float game[W][W] = {}, soft[W][W] = {}, open[W][W] = {}, even[W][W] = {}, low[W][W] = {};
+    float game[W][W] = {}, soft[W][W] = {}, even[W][W] = {}, low[W][W] = {};
     if (!t.plain) {
-        float ws[4][2 * K + 1];
-        for (int n = 0; n < 4; n++) {
+        float ws[2][2 * K + 1];
+        for (int n = 0; n < 2; n++) {
             float sum = 0;
             for (int k = -K; k <= K; k++) sum += ws[n][k + K] = bump((float)k / S, WIDTHS[n]);
             for (float& v : ws[n]) v /= sum;
@@ -229,36 +222,7 @@ void smooth_tile(int x, int z, Tile& t) {
         for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) soft[j][i] += low[j][i];
         for (int j = 0; j < M; j++) for (int i = 0; i < M; i++) a[j][i] = high_at(x + (float)(i - K - 1) / S, z + (float)(j - K - 1) / S, calm);
         blur(even, SURFACE);
-        static u8 kind[M][M][4]; // around each node, a little to each side: a node may lie on an edge
-        for (int j = 0; j < M; j++)
-            for (int i = 0; i < M; i++)
-                for (int k = 0; k < 4; k++) {
-                    const float px = std::clamp(x + (float)(i - K - 1) / S + (k == 0 ? 0.03f : k == 1 ? -0.03f : k == 2 ? 0.01f : -0.01f), 0.f, N - 0.001f);
-                    const float pz = std::clamp(z + (float)(j - K - 1) / S + (k == 0 ? 0.01f : k == 1 ? -0.01f : k == 2 ? -0.03f : 0.03f), 0.f, N - 0.001f);
-                    kind[j][i][k] = s_stuff[(int)pz][(int)px][half_at((int)px, (int)pz, px - (int)px, pz - (int)pz)];
-                }
-        for (int m = 0; m < KINDS; m++) {
-            if (!t.has[m]) continue;
-            for (int j = 0; j < M; j++) for (int i = 0; i < M; i++) { int n = 0; for (u8 k : kind[j][i]) n += k == m; a[j][i] = (float)n / 4; }
-            blur(t.part[m], FINE);
-            if (m == 0) blur(open, OUTLINE);
-        }
-        // an outline on the ground bends wider than what is on the land: the grass takes its wide share, the others keep theirs of the rest
-        if (t.has[0])
-            for (int j = 0; j < W; j++)
-                for (int i = 0; i < W; i++) {
-                    const float land = 1 - t.part[0][j][i];
-                    float most = 0;
-                    int best = -1;
-                    for (int m = 1; m < KINDS; m++) if (t.has[m] && t.part[m][j][i] > most) { most = t.part[m][j][i]; best = m; }
-                    if (land > 1e-3f) { for (int m = 1; m < KINDS; m++) if (t.has[m]) t.part[m][j][i] *= (1 - open[j][i]) / land; }
-                    else if (best > 0) t.part[best][j][i] = 1 - open[j][i];
-                    t.part[0][j][i] = open[j][i];
-                }
     }
-    for (int m : {4, 6}) // the shores of water and the floors of hollows are wavy too
-        if (!t.plain && t.has[m])
-            for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { float& v = t.part[m][j][i]; v += 0.13f * 4 * v * (1 - v) * wave(x + (float)(i - 1) / S, z + (float)(j - 1) / S); }
     for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { t.up[j][i] = round_by(soft[j][i] - game[j][i]); if (t.up[j][i] > 0) t.up[j][i] *= rim(x + (float)(i - 1) / S) * rim(z + (float)(j - 1) / S); t.high[j][i] = t.plain ? h : game[j][i] + t.up[j][i]; }
     for (int j = 0; j < W; j++)
         for (int i = 0; i < W; i++) {
@@ -290,6 +254,15 @@ float on_tile(const float (&f)[W][W], V2 q) {
     return (f[j][i] * (1 - a) + f[j][i + 1] * a) * (1 - b) + (f[j + 1][i] * (1 - a) + f[j + 1][i + 1] * a) * b;
 }
 
+// how far the rounded surface is above the game's: that one is bent along the square's diagonal, so this is too
+float lift_at(const Tile& t, bool other, V2 q) {
+    const float x = std::clamp(q.x, 0.f, 1.f) * S + 1, z = std::clamp(q.z, 0.f, 1.f) * S + 1;
+    const int i = std::min((int)x, S), j = std::min((int)z, S);
+    const float a = x - i, b = z - j, h0 = t.up[j][i], h1 = t.up[j][i + 1], h2 = t.up[j + 1][i], h3 = t.up[j + 1][i + 1];
+    if (other) return a + b <= 1 ? h0 + (h1 - h0) * a + (h2 - h0) * b : h3 + (h2 - h3) * (1 - a) + (h1 - h3) * (1 - b);
+    return a > b ? h0 + (h1 - h0) * a + (h3 - h1) * b : h0 + (h2 - h0) * b + (h3 - h2) * a;
+}
+
 // land below the ground around it: its sides grow darker on the way down, its floor is a little darker
 Rgb lie(int kind, const Tile& t, V2 q) {
     const float deep = std::clamp(on_tile(t.high, q) / -0.5f, 0.f, 1.f);
@@ -319,21 +292,20 @@ struct Painter {
                 put(q, colour);
             }
     }
+    u8 lift = 0;
     template <class F> void put(const Poly& p, F colour) {
         if (p.size() < 3) return;
         float area = 0;
         for (size_t i = 0; i < p.size(); i++) { const V2 a = p[i], b = p[(i + 1) % p.size()]; area += a.x * b.z - b.x * a.z; }
         if (std::fabs(area) < 1e-6f) return;
-        out.shapes.push_back({(u16)out.pts.size(), (u16)p.size()});
+        out.shapes.push_back({(u16)out.pts.size(), (u16)p.size(), lift});
         for (const V2& q : p) {
             const Rgb c = colour(q);
             auto u = [](float v) { return (u8)std::clamp(v + 0.5f, 0.f, 255.f); };
-            out.pts.push_back({q.x, q.z, tile.plain ? 0.f : on_tile(tile.up, q), u(c.r), u(c.g), u(c.b)});
+            out.pts.push_back({q.x, q.z, tile.plain ? 0.f : lift_at(tile, other, q), u(c.r), u(c.g), u(c.b)});
         }
     }
 };
-
-const Poly SQUARE = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
 
 Poly capsule(V2 a, V2 b, float r) { // a line of half width r with round ends
     const float ang = std::atan2(b.z - a.z, b.x - a.x);
@@ -343,66 +315,144 @@ Poly capsule(V2 a, V2 b, float r) { // a line of half width r with round ends
     return p;
 }
 
-// the two greens: a border runs half way between a dark corner and a light one, bent and a little wavy
-float darkness(float x, float z) {
-    auto share = [](float d) { return 0.5f * std::erf(d / (0.30f * 1.4142136f)); };
-    const int i0 = (int)std::floor(x + 0.5f), j0 = (int)std::floor(z + 0.5f);
-    float v = 0;
-    for (int j = j0 - 1; j <= j0 + 1; j++)
-        for (int i = i0 - 1; i <= i0 + 1; i++)
-            if (s_plan.dark[std::clamp(j, 0, N)][std::clamp(i, 0, N)]) v += (share(i + 0.5f - x) - share(i - 0.5f - x)) * (share(j + 0.5f - z) - share(j - 0.5f - z));
-    return v + 1.33f * 0.19f * wave(x, z); // 1.33: how fast it changes across a border, per square
+// Borders: only straight lines, on the grid or along a square's diagonal, and arcs of a circle where they turn. Layer 0
+// is the dark green; layer k the land made of kind k or a higher one, so that each border has two sides only.
+struct Stroke { V2 a, b, c; float r; bool arc, in; }; // the inside is left of a -> b; an arc's middle, and if that is inside
+const int LAYERS = KINDS;
+const float REACH = 0.3f, TURN = 0.5f; // how far off a border is still measured; how far from a corner its arc begins: a right angle's has that radius
+std::vector<Stroke> s_strokes[LAYERS];
+std::vector<u16> s_near[LAYERS][N][N];
+
+int kind_at(int x, int z, int c0, int c1) { // the triangle of a square with both corners
+    x = std::clamp(x, 0, N - 1); z = std::clamp(z, 0, N - 1);
+    const int out1 = s_other_cut[z][x] ? 0 : 1; // what the second one leaves out
+    return s_stuff[z][x][out1 == c0 || out1 == c1 ? 0 : 1];
 }
 
-void paint_grass(Painter& p, int x, int z) {
-    auto green = [&](Rgb c) { return [&p, c](V2 q) { return lit(c, on_tile(p.tile.grass, q)); }; };
-    const int n = s_plan.dark[z][x] + s_plan.dark[z][x + 1] + s_plan.dark[z + 1][x] + s_plan.dark[z + 1][x + 1];
-    p.add(SQUARE, green(n == 4 ? DARK : LIGHT));
-    if (n == 0 || n == 4) return;
-    float f[W][W];
-    for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) f[j][i] = darkness(x + (float)(i - 1) / S, z + (float)(j - 1) / S) - 0.5f;
-    struct P { V2 q; float f, d; };
-    auto clip = [](std::vector<P>& a, auto side) {
-        std::vector<P> o;
-        for (size_t i = 0; i < a.size(); i++) {
-            const P &s = a[i], &e = a[(i + 1) % a.size()];
-            const float ds = side(s), de = side(e);
-            if (ds >= 0) o.push_back(s);
-            if ((ds > 0 && de < 0) || (ds < 0 && de > 0)) { const float u = ds / (ds - de); o.push_back({{s.q.x + (e.q.x - s.q.x) * u, s.q.z + (e.q.z - s.q.z) * u}, s.f + (e.f - s.f) * u, s.d + (e.d - s.d) * u}); }
+struct Edge { V2 a, b; };
+void round_off(const std::vector<Edge>& edges, std::vector<Stroke>& to) {
+    auto key = [](V2 p) { return (int)std::lround(p.z * 2 + 4) * 1000 + (int)std::lround(p.x * 2 + 4); };
+    std::unordered_map<int, std::vector<int>> from;
+    for (size_t i = 0; i < edges.size(); i++) from[key(edges[i].a)].push_back((int)i);
+    std::vector<float> ta(edges.size(), 0.f), tb(edges.size(), 0.f);
+    auto dir = [&](int i, float& len) { const Edge& e = edges[(size_t)i]; len = std::hypot(e.b.x - e.a.x, e.b.z - e.a.z); return V2{(e.b.x - e.a.x) / len, (e.b.z - e.a.z) / len}; };
+    std::vector<Stroke> arcs;
+    for (size_t i = 0; i < edges.size(); i++) {
+        auto f = from.find(key(edges[i].b));
+        if (f == from.end()) continue; // the map's end
+        float l0, l1, best = 1e9f;
+        const V2 d = dir((int)i, l0);
+        int next = -1;
+        for (int j : f->second) { // two borders through one point: each turns around its own piece of land
+            const V2 e = dir(j, l1);
+            float ang = std::atan2(e.x * -d.z - e.z * -d.x, -e.x * d.x - e.z * d.z);
+            if (ang <= 1e-3f) ang += 6.2831853f;
+            if (ang < best) { best = ang; next = j; }
         }
-        a.swap(o);
-    };
-    auto poly = [](const std::vector<P>& a) { Poly o; for (const P& q : a) o.push_back(q.q); return o; };
-    for (int pass = 0; pass < 2; pass++)
-        for (int j = 0; j < S; j++)
-            for (int i = 0; i < S; i++)
-                for (int h = 0; h < 2; h++) {
-                    const int out = p.other ? (h ? 0 : 3) : (h ? 1 : 2);
-                    float mx = 0, mz = 0;
-                    std::vector<P> a;
-                    for (int k = 0; k < 4; k++) {
-                        if (k == out) continue;
-                        const int u = i + (k & 1) + 1, v = j + (k >> 1) + 1;
-                        const float g = std::hypot(f[v][u + 1] - f[v][u - 1], f[v + 1][u] - f[v - 1][u]) * S / 2;
-                        a.push_back({{(float)(u - 1) / S, (float)(v - 1) / S}, f[v][u], f[v][u] / std::max(0.4f, g)});
-                        mx += a.back().q.x / 3; mz += a.back().q.z / 3;
-                    }
-                    bool in = true;
-                    for (int k = 0; k < 3; k++) { const V2 s = p.t[k], e = p.t[(k + 1) % 3]; in &= (e.x - s.x) * (mz - s.z) - (e.z - s.z) * (mx - s.x) >= 0; }
-                    if (!in) continue;
-                    if (pass == 0) { clip(a, [](const P& q) { return q.f; }); p.put(poly(a), green(DARK)); continue; }
-                    clip(a, [](const P& q) { return LINE - q.d; });
-                    clip(a, [](const P& q) { return LINE + q.d; });
-                    p.put(poly(a), [](V2) { return INK; });
-                }
+        const V2 e = dir(next, l1);
+        const float side = d.x * e.z - d.z * e.x, turn = std::atan2(std::fabs(side), d.x * e.x + d.z * e.z);
+        if (turn < 0.01f) continue;
+        const float t = std::min({TURN, l0 / 2, l1 / 2}), r = t / std::tan(turn / 2), s = side > 0 ? 1.f : -1.f;
+        const V2 p = edges[i].b, p1 = {p.x - d.x * t, p.z - d.z * t}, p2 = {p.x + e.x * t, p.z + e.z * t};
+        arcs.push_back({p1, p2, {p1.x - d.z * s * r, p1.z + d.x * s * r}, r, true, side > 0});
+        tb[i] = t; ta[(size_t)next] = t;
+    }
+    for (size_t i = 0; i < edges.size(); i++) {
+        float l;
+        const V2 d = dir((int)i, l);
+        if (ta[i] + tb[i] > l - 1e-4f) continue;
+        to.push_back({{edges[i].a.x + d.x * ta[i], edges[i].a.z + d.z * ta[i]}, {edges[i].b.x - d.x * tb[i], edges[i].b.z - d.z * tb[i]}, {}, 0, false, true});
+    }
+    to.insert(to.end(), arcs.begin(), arcs.end());
 }
 
-// what lies on a rounded square, over its grass: every kind where there is most of it, and a line where two meet
-void paint_kinds(Painter& p) {
+void lay_borders() {
+    for (int m = 0; m < LAYERS; m++) {
+        std::vector<Edge> edges;
+        auto add = [&](V2 a, V2 b, V2 inside) { // turned so that `inside` is on the left
+            if ((b.x - a.x) * (inside.z - a.z) - (b.z - a.z) * (inside.x - a.x) < 0) std::swap(a, b);
+            edges.push_back({a, b});
+        };
+        if (m == 0) {
+            for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) {
+                const bool d = s_plan.dark[z][x];
+                const float X = (float)x, Z = (float)z;
+                if (x < N && d != s_plan.dark[z][x + 1]) add({X + 0.5f, Z - 0.5f}, {X + 0.5f, Z + 0.5f}, {X + (d ? 0.f : 1.f), Z});
+                if (z < N && d != s_plan.dark[z + 1][x]) add({X - 0.5f, Z + 0.5f}, {X + 0.5f, Z + 0.5f}, {X, Z + (d ? 0.f : 1.f)});
+            }
+        } else {
+            for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
+                const float X = (float)x, Z = (float)z;
+                const bool k0 = s_stuff[z][x][0] >= m, k1 = s_stuff[z][x][1] >= m, other = s_other_cut[z][x];
+                if (k0 != k1) { // the first triangle has corner 0 (other cut) or 1
+                    const V2 in = other ? (k0 ? V2{X, Z} : V2{X + 1, Z + 1}) : (k0 ? V2{X + 1, Z} : V2{X, Z + 1});
+                    if (other) add({X + 1, Z}, {X, Z + 1}, in); else add({X, Z}, {X + 1, Z + 1}, in);
+                }
+                const bool a = kind_at(x, z, 1, 3) >= m, b = kind_at(x + 1, z, 0, 2) >= m;
+                if (x + 1 < N && a != b) add({X + 1, Z}, {X + 1, Z + 1}, {X + (a ? 0.5f : 1.5f), Z + 0.5f});
+                const bool c = kind_at(x, z, 2, 3) >= m, d = kind_at(x, z + 1, 0, 1) >= m;
+                if (z + 1 < N && c != d) add({X, Z + 1}, {X + 1, Z + 1}, {X + 0.5f, Z + (c ? 0.5f : 1.5f)});
+            }
+        }
+        s_strokes[m].clear();
+        round_off(edges, s_strokes[m]);
+        for (auto& row : s_near[m]) for (auto& v : row) v.clear();
+        for (size_t i = 0; i < s_strokes[m].size(); i++) {
+            const Stroke& s = s_strokes[m][i];
+            const float g = REACH + 0.25f; // an arc bulges off its chord by less than 0.15
+            for (int z = std::max(0, (int)std::floor(std::min(s.a.z, s.b.z) - g)); z <= std::min(N - 1, (int)std::floor(std::max(s.a.z, s.b.z) + g)); z++)
+                for (int x = std::max(0, (int)std::floor(std::min(s.a.x, s.b.x) - g)); x <= std::min(N - 1, (int)std::floor(std::max(s.a.x, s.b.x) + g)); x++) s_near[m][z][x].push_back((u16)i);
+        }
+    }
+}
+
+struct Off { float f; V2 n; }; // how far inside a layer (negative: outside, no further than REACH), and the way in
+Off off(int m, float x, float z) {
+    const int tx = std::clamp((int)x, 0, N - 1), tz = std::clamp((int)z, 0, N - 1);
+    Off o{REACH, {0, 0}};
+    bool found = false;
+    for (u16 i : s_near[m][tz][tx]) {
+        const Stroke& s = s_strokes[m][i];
+        float f;
+        V2 n;
+        if (s.arc) {
+            const V2 p = {x - s.c.x, z - s.c.z}, a = {s.a.x - s.c.x, s.a.z - s.c.z}, b = {s.b.x - s.c.x, s.b.z - s.c.z};
+            const float w = a.x * b.z - a.z * b.x > 0 ? 1.f : -1.f, l = std::hypot(p.x, p.z);
+            if ((a.x * p.z - a.z * p.x) * w < 0 || (p.x * b.z - p.z * b.x) * w < 0 || l < 1e-5f) continue;
+            f = s.in ? s.r - l : l - s.r;
+            n = s.in ? V2{-p.x / l, -p.z / l} : V2{p.x / l, p.z / l};
+        } else {
+            const V2 d = {s.b.x - s.a.x, s.b.z - s.a.z};
+            const float l = std::hypot(d.x, d.z), u = ((x - s.a.x) * d.x + (z - s.a.z) * d.z) / l;
+            const float side = (d.x * (z - s.a.z) - d.z * (x - s.a.x)) / l, over = u < 0 ? -u : u > l ? u - l : 0;
+            f = over > 0 ? std::copysign(std::hypot(side, over), side) : side;
+            n = {-d.z / l, d.x / l};
+        }
+        if (std::fabs(f) < std::fabs(o.f)) { o = {f, n}; found = true; }
+    }
+    if (found) return o;
+    bool in; // no border near: what the unrounded land says
+    if (m == 0) in = s_plan.dark[std::clamp((int)std::lround(z), 0, N)][std::clamp((int)std::lround(x), 0, N)];
+    else in = s_stuff[tz][tx][half_at(tx, tz, x - tx, z - tz)] >= m;
+    return {in ? REACH : -REACH, {0, 0}};
+}
+
+// A triangle's colours and lines. Away from borders one colour, in steps of 1/8; near one, steps of 1/16, every layer cut
+// where it ends and the line over it. Neighbours measure the same borders at the same points, so that lines go on.
+void paint_land(Painter& p, int x, int z) {
     const Tile& t = p.tile;
-    std::vector<int> kinds;
-    for (int k = 0; k < KINDS; k++) if (t.has[k]) kinds.push_back(k);
-    struct P { V2 q; float f[KINDS]; float d[KINDS]; };
+    auto green = [&](Rgb c) { return [&t, c](V2 q) { return lit(c, on_tile(t.grass, q)); }; };
+    auto near_border = [&](int i, int j) { // cell i, j of this square, or one beside it
+        const float cx = x + (i + 0.5f) / S, cz = z + (j + 0.5f) / S;
+        if (cx < 0 || cz < 0 || cx > N || cz > N) return false;
+        for (int m = 0; m < LAYERS; m++) if (std::fabs(off(m, cx, cz).f) < 0.14f) return true;
+        return false;
+    };
+    bool fine[S + 2][S + 2], any = false;
+    bool empty = true; // no border comes near this square
+    for (int m = 0; m < LAYERS; m++) empty &= s_near[m][z][x].empty();
+    for (int j = 0; j < S + 2; j++) for (int i = 0; i < S + 2; i++) any |= fine[j][i] = near_border(i - 1, j - 1);
+    struct P { V2 q; float f[LAYERS], d[LAYERS]; };
     auto clip = [](std::vector<P>& a, auto side) {
         std::vector<P> o;
         for (size_t i = 0; i < a.size(); i++) {
@@ -413,55 +463,116 @@ void paint_kinds(Painter& p) {
                 const float u = ds / (ds - de);
                 P m = s;
                 m.q = {s.q.x + (e.q.x - s.q.x) * u, s.q.z + (e.q.z - s.q.z) * u};
-                for (int k = 0; k < KINDS; k++) { m.f[k] = s.f[k] + (e.f[k] - s.f[k]) * u; m.d[k] = s.d[k] + (e.d[k] - s.d[k]) * u; }
+                for (int k = 0; k < LAYERS; k++) { m.f[k] = s.f[k] + (e.f[k] - s.f[k]) * u; m.d[k] = s.d[k] + (e.d[k] - s.d[k]) * u; }
                 o.push_back(m);
             }
         }
         a.swap(o);
     };
-    auto node = [&](int i, int j, int m) { // d: how far the point is from where m ends, along the surface, against each other kind
-        const float hx = (t.high[j + 1][i + 2] - t.high[j + 1][i]) * S / 2, hz = (t.high[j + 2][i + 1] - t.high[j][i + 1]) * S / 2;
-        P o{};
-        o.q = {(float)i / S, (float)j / S};
-        for (int k : kinds) {
-            auto f = [&](int a, int b) { return t.part[m][b][a] - t.part[k][b][a]; };
-            o.f[k] = t.part[k][j + 1][i + 1];
-            const float gx = f(i + 2, j + 1) - f(i, j + 1), gz = f(i + 1, j + 2) - f(i + 1, j);
-            const float g = std::hypot(gx, gz), rise = g > 0 ? (gx * hx + gz * hz) / g : 0.f;
-            o.d[k] = f(i + 1, j + 1) / std::max(0.02f, g * S / 2) * std::sqrt(1 + rise * rise);
+    auto poly = [](const std::vector<P>& a) { Poly o; for (const P& q : a) o.push_back(q.q); return o; };
+    auto rise = [&](V2 q) { // of the rounded surface, per square
+        auto g = [&](int i, int j) { return V2{(t.high[j + 1][i + 2] - t.high[j + 1][i]) * S / 2, (t.high[j + 2][i + 1] - t.high[j][i + 1]) * S / 2}; };
+        const float a = q.x * S, b = q.z * S;
+        const int i = std::min((int)a, S - 1), j = std::min((int)b, S - 1);
+        const float u = a - i, v = b - j;
+        const V2 g0 = g(i, j), g1 = g(i + 1, j), g2 = g(i, j + 1), g3 = g(i + 1, j + 1);
+        return V2{(g0.x * (1 - u) + g1.x * u) * (1 - v) + (g2.x * (1 - u) + g3.x * u) * v, (g0.z * (1 - u) + g1.z * u) * (1 - v) + (g2.z * (1 - u) + g3.z * u) * v};
+    };
+    const int T = 2 * S;
+    std::vector<P> nodes((size_t)(T + 1) * (T + 1));
+    std::vector<char> known(nodes.size(), 0);
+    auto node = [&](int i, int j) -> const P& { // on the 1/16 grid
+        const size_t n = (size_t)j * (T + 1) + i;
+        if (known[n]) return nodes[n];
+        known[n] = 1;
+        P& o = nodes[n];
+        o.q = {(float)i / T, (float)j / T};
+        const V2 g = t.plain ? V2{0, 0} : rise(o.q);
+        for (int k = 0; k < LAYERS; k++) {
+            const Off f = off(k, x + o.q.x, z + o.q.z);
+            const float up = f.n.x * g.x + f.n.z * g.z;
+            o.f[k] = f.f; o.d[k] = f.f * std::sqrt(1 + up * up);
+            if (k > 1 && o.f[k - 1] < o.f[k]) { o.f[k] = o.f[k - 1]; o.d[k] = o.d[k - 1]; }
         }
         return o;
     };
-    auto poly = [](const std::vector<P>& a) { Poly o; for (const P& q : a) o.push_back(q.q); return o; };
-    for (int pass = 0; pass < 2; pass++)
-        for (int m : kinds)
-            for (int j = 0; j < S; j++)
-                for (int i = 0; i < S; i++)
-                    for (int h = 0; h < 2; h++) {
-                        const int c[4][2] = {{i, j}, {i + 1, j}, {i, j + 1}, {i + 1, j + 1}};
-                        const int out = p.other ? (h ? 0 : 3) : (h ? 1 : 2);
-                        float mx = 0, mz = 0;
-                        std::vector<P> a;
-                        for (int k = 0; k < 4; k++) if (k != out) { a.push_back(node(c[k][0], c[k][1], m)); mx += a.back().q.x / 3; mz += a.back().q.z / 3; }
-                        bool in = true;
-                        for (int k = 0; k < 3; k++) { const V2 s = p.t[k], e = p.t[(k + 1) % 3]; in &= (e.x - s.x) * (mz - s.z) - (e.z - s.z) * (mx - s.x) >= 0; }
-                        if (!in) continue;
-                        if (pass == 0) {
-                            if (m == 0) continue; // the grass is there already
-                            for (int k : kinds) if (k != m) clip(a, [&](const P& q) { return q.f[m] - q.f[k]; });
-                            p.put(poly(a), [&](V2 q) { return lie(m, t, q); });
-                            continue;
-                        }
-                        for (int k : kinds) {
-                            if (k <= m || (k == 6 && m == 0)) continue; // a pad on the grass has its own edge
-                            std::vector<P> b = a;
-                            const float half = LINE;
-                            clip(b, [&](const P& q) { return half - q.d[k]; });
-                            clip(b, [&](const P& q) { return half + q.d[k]; });
-                            for (int o : kinds) if (o != m && o != k) clip(b, [&](const P& q) { return (q.f[m] + q.f[k]) / 2 - q.f[o]; });
-                            p.put(poly(b), [](V2) { return INK; });
-                        }
-                    }
+    auto whole = [&](const P& c) { int k = 0; for (int m = 1; m < LAYERS; m++) if (c.f[m] > 0) k = m; return k; };
+    auto fill = [&](const Poly& q, int k, bool dark) { if (k) p.put(q, [&](V2 v) { return lie(k, t, v); }); else p.put(q, green(dark ? DARK : LIGHT)); };
+    auto line = [&](std::vector<P> b, int k) { // over both colours beside it; what lies on the grass covers the grass's own
+        clip(b, [&](const P& q) { return LINE - q.d[k]; });
+        clip(b, [&](const P& q) { return LINE + q.d[k]; });
+        p.lift = k ? 4 : 2;
+        p.put(poly(b), [](V2) { return INK; });
+        p.lift = 0;
+    };
+    auto triangle = [&](const std::vector<P>& a) { // a small one, near a border
+        int base = 0;
+        std::vector<int> over;
+        for (int k = 1; k < LAYERS; k++) {
+            bool all = true, some = false;
+            for (const P& q : a) { all &= q.f[k] >= 0; some |= q.f[k] > 0; }
+            if (all) { base = k; over.clear(); } else if (some) over.push_back(k);
+        }
+        bool all = true, some = false, by = false;
+        for (const P& q : a) { all &= q.f[0] >= 0; some |= q.f[0] > 0; by |= std::fabs(q.d[0]) < LINE; }
+        fill(poly(a), base, all);
+        if (!base) {
+            p.lift = 1;
+            if (some && !all) { std::vector<P> b = a; clip(b, [](const P& q) { return q.f[0]; }); fill(poly(b), 0, true); }
+            if ((some && !all) || by) line(a, 0);
+        }
+        for (int k : over) { std::vector<P> b = a; clip(b, [&](const P& q) { return q.f[k]; }); p.lift = 3; fill(poly(b), k, false); }
+        p.lift = 0;
+        for (int k = 1; k < LAYERS; k++) {
+            bool lo = true, hi = true, same = k > 1; // all on one side, further than the line; the line below is this one
+            for (const P& q : a) { lo &= q.d[k] < -LINE; hi &= q.d[k] > LINE; same &= std::fabs(q.d[k] - q.d[k - 1]) < 1e-4f; }
+            if (lo || hi || same) continue;
+            bool pad = true; // a pad on the grass has its own edge
+            for (const P& q : a) pad &= std::fabs(q.d[6] - q.d[1]) < 1e-4f;
+            if (!pad) line(a, k);
+        }
+    };
+    if (empty && !any) { // wide and even: few triangles, with a point wherever a neighbour has one
+        float lo = 9, hi = -9;
+        const P mid = node(S, S);
+        const int k = whole(mid);
+        if (t.plain) for (int j = 1; j < W - 1; j++) for (int i = 1; i < W - 1; i++) { const float l = k ? t.light[j][i] : t.grass[j][i]; lo = std::min(lo, l); hi = std::max(hi, l); }
+        if (t.plain && hi - lo < 0.012f) {
+            const V2 c = {(p.t[0].x + p.t[1].x + p.t[2].x) / 3, (p.t[0].z + p.t[1].z + p.t[2].z) / 3};
+            for (int e = 0; e < 3; e++) {
+                Poly q = {c};
+                for (int n = 0; n <= S; n++) q.push_back({p.t[e].x + (p.t[(e + 1) % 3].x - p.t[e].x) * n / S, p.t[e].z + (p.t[(e + 1) % 3].z - p.t[e].z) * n / S});
+                fill(q, k, mid.f[0] > 0);
+            }
+            return;
+        }
+    }
+    auto inside = [&](V2 m) { for (int k = 0; k < 3; k++) { const V2 s = p.t[k], e = p.t[(k + 1) % 3]; if ((e.x - s.x) * (m.z - s.z) - (e.z - s.z) * (m.x - s.x) < 0) return false; } return true; };
+    for (int j = 0; j < S; j++)
+        for (int i = 0; i < S; i++)
+            for (int h = 0; h < 2; h++) {
+                const int out = p.other ? (h ? 0 : 3) : (h ? 1 : 2);
+                int c[3][2], n = 0;
+                for (int k = 0; k < 4; k++) if (k != out) { c[n][0] = i + (k & 1); c[n][1] = j + (k >> 1); n++; }
+                if (!inside({(c[0][0] + c[1][0] + c[2][0]) / 3.f / S, (c[0][1] + c[1][1] + c[2][1]) / 3.f / S})) continue;
+                if (fine[j + 1][i + 1]) {
+                    int a[3][2], m[3][2];
+                    for (int k = 0; k < 3; k++) for (int d = 0; d < 2; d++) { a[k][d] = 2 * c[k][d]; m[k][d] = c[k][d] + c[(k + 1) % 3][d]; }
+                    auto P3 = [&](const int* u, const int* v, const int* w) { triangle({node(u[0], u[1]), node(v[0], v[1]), node(w[0], w[1])}); };
+                    P3(a[0], m[0], m[2]); P3(a[1], m[1], m[0]); P3(a[2], m[2], m[1]); P3(m[0], m[1], m[2]);
+                    continue;
+                }
+                Poly q;
+                for (int k = 0; k < 3; k++) {
+                    const int *a = c[k], *b = c[(k + 1) % 3];
+                    q.push_back({(float)a[0] / S, (float)a[1] / S});
+                    int ni = i, nj = j; // the cell on the other side of this edge
+                    if (a[0] == b[0]) ni = a[0] == i ? i - 1 : i + 1; else if (a[1] == b[1]) nj = a[1] == j ? j - 1 : j + 1; else continue;
+                    if (fine[nj + 1][ni + 1]) q.push_back({(a[0] + b[0]) / 2.f / S, (a[1] + b[1]) / 2.f / S});
+                }
+                const P& mid = node(2 * i + 1, 2 * j + 1);
+                fill(q, whole(mid), mid.f[0] > 0);
+            }
 }
 
 void forget(int x, int z) { // made again when next drawn
@@ -481,6 +592,7 @@ void build() {
                 const Tri t = tri_of(x, z, s_other_cut[z][x] ? (k ? 0 : 3) : (k ? 1 : 2));
                 s_stuff[z][x][k] = (u8)(t.grass ? 0 : kind_of(t.level ? s_plan.top[z][x] : s_plan.side[z][x]));
             }
+    lay_borders();
     plog("hd: ground laid out\n");
 }
 
@@ -494,9 +606,8 @@ void paint(int x, int z, int out) {
     for (int k = 0; k < 3; k++) p.t[k] = {(float)(t.cx[k] - x), (float)(t.cz[k] - z)};
     if ((p.t[1].x - p.t[0].x) * (p.t[2].z - p.t[0].z) - (p.t[1].z - p.t[0].z) * (p.t[2].x - p.t[0].x) < 0) std::swap(p.t[1], p.t[2]);
     auto shade = [&](Rgb c) { return [&, c](V2 q) { return lit(c, on_tile(tile->light, q)); }; };
-    if (tile->has[0]) paint_grass(p, x, z);
-    if (tile->plain) { if (tile->kind) p.add({p.t[0], p.t[1], p.t[2]}, [&](V2 q) { return lie(tile->kind, *tile, q); }); }
-    else paint_kinds(p);
+    paint_land(p, x, z);
+    p.lift = 1;
     if (t.level && s_plan.top[z][x] == 'g')
         for (const V2& m : s_cross[z][x]) {
             if (!flat_around(m)) continue; // bumpy ground: it would come out bent

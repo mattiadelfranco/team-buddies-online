@@ -37,7 +37,7 @@ const u32 GT3 = 40;                   // bytes of a cut square's first packet
 u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
 struct Square { s16 tile; u8 order, age; int view; };
-struct Span { u32 lo, hi; int obj; int age; bool tree; };
+struct Span { u32 lo, hi; int obj; int age; bool tree; int view; };
 std::unordered_map<u32, Square> s_built; // squares written and not sent yet, by packet
 std::vector<Span> s_spans;               // parts of models, the same
 int s_views;                             // views drawn so far
@@ -57,13 +57,22 @@ std::unordered_map<u32, std::vector<u32>> s_after;      // ...but after this pac
 const std::vector<u32> NONE;
 std::unordered_map<u32, std::vector<HdLeftOut>> s_left_out;
 
-struct Box { int x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20); };
+struct Box { int x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20); float w = 0; int known = 0; }; // w: the sum of the distances known
 
 void grow(Box& b, u32 addr) { // by the polygons of a packet
     const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
     for (u32 i = 0; i < cnt;) {
         const u32 cmd = mem_read32(0x80000000u | (addr + 4 + i * 4)) >> 24;
         if (cmd == 0 || cmd >= 0xE1) { i++; continue; }
+        if ((cmd & 0xE0) == 0x60) { // a sprite
+            const u32 xy = mem_read32(0x80000000u | (addr + 4 + (i + 1) * 4)), size = (cmd >> 3) & 3;
+            const u32 wh = size ? (size == 1 ? 1 : size == 2 ? 8 : 16) * 0x10001u : mem_read32(0x80000000u | (addr + 4 + (i + 2 + ((cmd >> 2) & 1)) * 4));
+            const int x = (s32)(xy << 21) >> 21, y = (s32)(xy << 5) >> 21;
+            b.x0 = std::min(b.x0, x); b.x1 = std::max(b.x1, x + (int)(wh & 0x3FF));
+            b.y0 = std::min(b.y0, y); b.y1 = std::max(b.y1, y + (int)((wh >> 16) & 0x1FF));
+            i += 2 + ((cmd >> 2) & 1) + (size ? 0 : 1);
+            continue;
+        }
         if ((cmd & 0xE0) != 0x20) return;
         const u32 n = cmd & 8 ? 4 : 3, per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1);
         for (u32 k = 0; k < n; k++) {
@@ -71,16 +80,19 @@ void grow(Box& b, u32 addr) { // by the polygons of a packet
             const int x = (s32)(xy << 21) >> 21, y = (s32)(xy << 5) >> 21;
             b.x0 = std::min(b.x0, x); b.x1 = std::max(b.x1, x);
             b.y0 = std::min(b.y0, y); b.y1 = std::max(b.y1, y);
+            const u32 key = (xy & 0x7FF) | ((xy >> 16) & 0x7FF) << 11;
+            const PgxpEntry& p = g_pgxp_tab[pgxp_slot(key)];
+            if (p.key == key && p.w > 0 && g_gte_frame - p.gen <= 1) { b.w += p.w; b.known++; }
         }
         i += 1 + n * per - ((cmd >> 4) & 1);
     }
 }
 
-struct Entry { u32 addr; int obj; }; // the list's ground (obj 0) and models, in order
+struct Entry { u32 addr; int obj, view; }; // the list, in order: ground (obj 0), models, others (-1)
 void hold_models(const std::vector<Entry>& order) {
     std::unordered_map<int, std::pair<size_t, size_t>> range; // a model's first and last packet
     for (size_t i = 0; i < order.size(); i++)
-        if (order[i].obj) { auto r = range.insert({order[i].obj, {i, i}}); r.first->second.second = i; }
+        if (order[i].obj > 0) { auto r = range.insert({order[i].obj, {i, i}}); r.first->second.second = i; }
     std::unordered_map<u32, Box> squares;
     for (const auto& m : range) {
         Box b;
@@ -96,6 +108,59 @@ void hold_models(const std::vector<Entry>& order) {
         if (!last) continue;
         for (size_t i = m.second.first; i < last; i++)
             if (order[i].obj == m.first) { s_held.insert(order[i].addr); s_after[order[last].addr].push_back(order[i].addr); }
+    }
+}
+
+// The same with a depth (gpu_hw.h): the ground remembers how far it is, and each face of a model is hidden where nearer
+// ground is. So a model comes as a whole after all the ground it touches on the screen, and whatever the game draws over
+// it stays over it.
+void place_models(const std::vector<Entry>& order, const std::map<int, const HdCamera*>& cameras) {
+    struct Item { int obj, view; size_t mid, last; Box box; std::vector<u32> packets; bool moved; };
+    std::vector<Item> items;
+    std::unordered_map<int, size_t> of; // a model's item
+    std::unordered_map<int, std::vector<size_t>> places, ground; // a model's packets; a view's squares
+    for (size_t i = 0; i < order.size(); i++) {
+        const Entry& e = order[i];
+        if (!cameras.count(e.view) || !cameras.at(e.view)) continue;
+        if (e.obj == 0) { ground[e.view].push_back(i); continue; }
+        if (e.obj < 0) {
+            Box b;
+            grow(b, e.addr);
+            if (b.x1 >= b.x0) items.push_back({-1, e.view, i, i, b, {e.addr}, false});
+            continue;
+        }
+        auto m = of.insert({e.obj, items.size()});
+        if (m.second) items.push_back({e.obj, e.view, i, i, {}, {}, false});
+        Item& it = items[m.first->second];
+        grow(it.box, e.addr);
+        it.packets.push_back(e.addr);
+        places[e.obj].push_back(i);
+        it.last = i;
+    }
+    std::vector<Box> squares(order.size());
+    for (const auto& g : ground) for (size_t i : g.second) grow(squares[i], order[i].addr);
+    auto meet = [](const Box& a, const Box& b, int by) { return a.x0 <= b.x1 + by && a.x1 >= b.x0 - by && a.y0 <= b.y1 + by && a.y1 >= b.y0 - by; };
+    for (Item& it : items) {
+        if (it.obj < 0) continue;
+        const std::vector<size_t>& p = places[it.obj];
+        it.mid = p[p.size() / 2];
+        if (!it.box.known) continue;
+        const HdCamera& cam = *cameras.at(it.view);
+        const float w = it.box.w / (float)it.box.known, unit = std::sqrt(cam.m[2][0] * cam.m[2][0] + cam.m[2][1] * cam.m[2][1] + cam.m[2][2] * cam.m[2][2]);
+        for (u32 a : it.packets) { s_list[a].w = w; s_list[a].unit = unit; }
+        const std::vector<size_t>& g = ground[it.view];
+        for (size_t k = g.size(); k-- > 0 && g[k] > p[0];) // 12: rounded, a square may reach over its corners
+            if (meet(squares[g[k]], it.box, 12)) { it.last = std::max(it.last, g[k]); it.moved = true; break; }
+    }
+    std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.mid < b.mid; });
+    for (size_t i = 0; i < items.size(); i++) {
+        Item& it = items[i];
+        for (size_t k = 0; k < i; k++) {
+            const Item& o = items[k];
+            if (o.moved && o.view == it.view && o.last > (it.obj < 0 ? it.last : it.mid) && meet(o.box, it.box, 0)) { it.moved = true; it.last = std::max(it.last, o.last); }
+        }
+        if (!it.moved) continue;
+        for (u32 a : it.packets) { s_held.insert(a); s_after[order[it.last].addr].push_back(a); }
     }
 }
 
@@ -265,7 +330,7 @@ void hd_src_part_end(CPU*) {
     const u32 hi = prim_pos();
     if (hi <= s_open || s_spans.size() >= 8192) return;
     if (!s_spans.empty() && s_spans.back().obj == s_obj && s_spans.back().hi == s_open) s_spans.back().hi = hi;
-    else s_spans.push_back({s_open, hi, s_obj, 0, s_tree});
+    else s_spans.push_back({s_open, hi, s_obj, 0, s_tree, s_views});
 }
 
 void hd_src_list(u32 addr) {
@@ -281,29 +346,31 @@ void hd_src_list(u32 addr) {
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
     std::vector<Entry> order;
     std::map<int, std::vector<u32>> seen; // the ground's packets by view
+    int view = 0;
     for (u32 guard = 0; guard < 0x100000; guard++) {
         const u32 hdr = mem_read32(0x80000000u | addr);
         if (hdr >> 24) {
             auto g = s_built.find(addr);
             if (g != s_built.end()) {
                 if (ground && hd_ground_has(g->second.tile)) { s_list[addr] = {g->second.tile, g->second.order, 0, nullptr}; seen[g->second.view].push_back(addr); }
+                order.push_back({addr, 0, view = g->second.view});
                 s_built.erase(g);
-                order.push_back({addr, 0});
             } else {
                 auto s = std::upper_bound(s_spans.begin(), s_spans.end(), addr, [](u32 a, const Span& b) { return a < b.lo; });
                 if (s != s_spans.begin() && addr < (--s)->hi) {
                     s->age = 100; // sent
                     s_list[addr] = {-1, 0, s->obj, nullptr, s->tree};
                     s_models[s->obj].push_back(addr);
-                    order.push_back({addr, s->obj});
-                }
+                    order.push_back({addr, s->obj, view = s->view});
+                } else order.push_back({addr, -1, view});
             }
         }
         if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
         addr = hdr & RAM_MASK & ~3u;
     }
     if (g_pgxp && ground) find_cameras(seen);
-    if (hd_ink() > 0) hold_models(order);
+    if (g_renderer && g_renderer->hd_depth() && g_pgxp) { std::map<int, const HdCamera*> by; for (const auto& v : seen) by[v.first] = s_list[v.second[0]].cam; place_models(order, by); }
+    else if (hd_ink() > 0) hold_models(order);
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     for (auto g = s_built.begin(); g != s_built.end();) g = ++g->second.age > 2 ? s_built.erase(g) : std::next(g);
     s_spans.erase(std::remove_if(s_spans.begin(), s_spans.end(), [](Span& s) { return ++s.age > 2; }), s_spans.end());
