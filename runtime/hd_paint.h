@@ -131,5 +131,6 @@ void hd_land_forget(int x, int z);      // the shades around there have changed
 float hd_tree_shade(float x, float z);
 bool hd_tree_near(int x, int z);
 // hd_neon.cpp: the virtual maps
+bool hd_neon_pad(int x, int z); // one of its pads, which stays the game's
 bool hd_neon_read(u32 tiles, u32 vertices); // false: this is not one
 void hd_neon_paint(int x, int z, int out, HdPiece& piece);

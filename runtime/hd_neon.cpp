@@ -204,7 +204,9 @@ void lay_lines(u32 vertices) {
         v = once;
         std::map<std::pair<float, float>, std::vector<std::pair<size_t, bool>>> ends;
         for (size_t i = 0; i < v.size(); i++) { ends[{v[i].a.x, v[i].a.z}].push_back({i, false}); ends[{v[i].b.x, v[i].b.z}].push_back({i, true}); }
-        for (const auto& [at, e] : ends) {
+        for (const auto& end : ends) {
+            const auto& at = end.first;
+            const auto& e = end.second;
             if (e.size() != 2) continue;
             const V2 tip = {at.first, at.second};
             auto away = [&](int k) { const Seg& l = once[e[(size_t)k].first]; const V2 o = e[(size_t)k].second ? l.a : l.b; const float d = std::hypot(o.x - tip.x, o.z - tip.z); return V2{(o.x - tip.x) / d, (o.z - tip.z) / d}; };
@@ -273,6 +275,8 @@ bool hd_neon_read(u32 tiles, u32 vertices) {
     return true;
 }
 
+bool hd_neon_pad(int x, int z) { return !s_shape[z][x].kind; }
+
 void hd_neon_paint(int x, int z, int out, HdPiece& piece) {
     piece = {};
     piece.made = true;
@@ -338,6 +342,16 @@ void hd_neon_paint(int x, int z, int out, HdPiece& piece) {
         box(0.32f, {0, 76, 0}, {0, 76, 0});
         box(0.285f, {216, 248, 120}, {110, 200, 0});
         box(0.255f, mul(in, 0.7f), {176, 236, 24});
+        return;
+    }
+    if (!s.kind) { // a pad: the game's own picture lies on the ground around it
+        Rgb c = s.side[1];
+        for (int far = 1, found = 0; far < 5 && !found; far++) for (int j = -far; j <= far && !found; j++) for (int i = -far; i <= far && !found; i++) {
+            if (x + i < 0 || z + j < 0 || x + i >= N || z + j >= N) continue;
+            const Shape& o = s_shape[z + j][x + i];
+            if (o.kind && o.glow[1] >= 0) { c = s_glows[(size_t)o.glow[1]].plain; found = 1; }
+        }
+        p.put(whole, [&](V2 q) { return mul(c, light(q)); });
         return;
     }
     if (s.kind != 'N' && (s.glow[0] < 0 || s.glow[1] < 0)) { p.put(whole, [&](V2 q) { return mul(s.side[1], light(q)); }); return; }
