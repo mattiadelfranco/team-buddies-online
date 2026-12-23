@@ -38,7 +38,7 @@ struct Plan {
 Plan s_plan;
 u64 s_seen;               // the map's tables the pieces were made for
 bool s_fits;
-struct Tree { float x, z; bool stands; };
+struct Tree { float x, z, size; }; // of its shadow
 std::vector<Tree> s_trees; // those seen so far on this map
 bool s_other_cut[N][N];   // a square's diagonal runs from x + 1, z to x, z + 1
 bool s_flip;              // the plan's rows run the other way than the game's
@@ -332,10 +332,10 @@ template <class R, class L> void across(Painter& p, const std::vector<P>& a, flo
 
 float tree_shade(V2 w) {
     float left = 1;
-    for (const Tree& t : s_trees) if (t.stands) left *= 1 - 0.40f * (1 - smooth(0.25f, 1.35f, std::hypot(w.x - t.x - 0.4f, w.z - t.z)));
+    for (const Tree& t : s_trees) if (t.size > 0) left *= 1 - 0.40f * (1 - smooth(0.25f, 1.35f, std::hypot(w.x - t.x - 0.4f * t.size, w.z - t.z) / t.size));
     return left;
 }
-bool tree_near(int x, int z) { for (const Tree& t : s_trees) if (t.stands && std::fabs(t.x + 0.4f - x - 0.5f) < 1.9f && std::fabs(t.z - z - 0.5f) < 1.9f) return true; return false; }
+bool tree_near(int x, int z) { for (const Tree& t : s_trees) if (t.size > 0 && std::fabs(t.x + 0.4f - x - 0.5f) < 1.9f && std::fabs(t.z - z - 0.5f) < 1.9f) return true; return false; }
 
 float apron(int k) { return k == HILL ? 0.34f : 0.17f; } // how far a kind of land goes on over the grass at its foot
 
@@ -802,11 +802,11 @@ bool hd_ground_ready(u32 tiles, u32 vertices) {
     return true;
 }
 
-void hd_ground_tree(float x, float z, bool stands) {
+void hd_ground_tree(float x, float z, float size) {
     Tree* t = nullptr;
     for (Tree& o : s_trees) if (o.x == x && o.z == z) t = &o;
-    if (t ? t->stands == stands : !stands) return;
-    if (t) t->stands = stands; else s_trees.push_back({x, z, stands});
+    if (t ? t->size == size : size <= 0) return;
+    if (t) t->size = size; else s_trees.push_back({x, z, size});
     forget((int)x, (int)z);
 }
 

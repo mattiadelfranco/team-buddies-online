@@ -60,6 +60,8 @@ struct SdlGpuRenderer : HwRenderer {
     SDL_GPUTexture* glyph_tex = nullptr; // HD letters: the atlas (mip chain) and one letter's texels (ps_glyph's input)
     SDL_GPUTexture* glyph_src = nullptr;
     SDL_GPUTexture* xc_tex = nullptr;    // the xBR cache's atlas (gpu_hw.h), drawn by ps_bake
+    SDL_GPUTexture* back_tex = nullptr;  // the HD trial's backdrop, with a mip chain
+    SDL_GPUSampler* back_smp = nullptr;  // it repeats sideways, seen at a slant
     SDL_GPUTexture* post = nullptr;      // FXAA output: the displayed area at the internal resolution
     int post_w = 0, post_h = 0;
     // in-between frames (interp.cpp) are drawn into irt, multisampled like rt; irt_res is then its resolved picture
@@ -114,11 +116,11 @@ struct SdlGpuRenderer : HwRenderer {
     ~SdlGpuRenderer() override {
         for (auto& p : pipes) if (p.second) SDL_ReleaseGPUGraphicsPipeline(dev, p.second);
         for (auto& s : shaders) if (s.second) SDL_ReleaseGPUShader(dev, s.second);
-        for (SDL_GPUTexture* t : {rt, copy, up, down_rt, dummy, icon, glyph_tex, glyph_src, post, irt, irt_res, xc_tex})
+        for (SDL_GPUTexture* t : {rt, copy, up, down_rt, dummy, icon, glyph_tex, glyph_src, post, irt, irt_res, xc_tex, back_tex})
             if (t) SDL_ReleaseGPUTexture(dev, t);
         for (SDL_GPUTransferBuffer* b : {vring.tb, uring.tb, dl}) if (b) SDL_ReleaseGPUTransferBuffer(dev, b);
         if (vbuf) SDL_ReleaseGPUBuffer(dev, vbuf);
-        if (lin) SDL_ReleaseGPUSampler(dev, lin);
+        for (SDL_GPUSampler* m : {lin, back_smp}) if (m) SDL_ReleaseGPUSampler(dev, m);
     }
 
     // ------------------------------------------------------------ SDL GPU helpers
@@ -211,6 +213,7 @@ struct SdlGpuRenderer : HwRenderer {
         SDL_GPUTextureSamplerBinding b[SLOTS];
         for (SDL_GPUTextureSamplerBinding& x : b) x = {dummy, lin};
         for (const auto& s : set) if (s.second) b[s.first].texture = s.second;
+        if (batch_back && b[2].texture == back_tex) b[2].sampler = back_smp;
         SDL_BindGPUFragmentSamplers(rp, 0, b, SLOTS);
     }
 
@@ -330,6 +333,26 @@ struct SdlGpuRenderer : HwRenderer {
         if (!icon) { plog("icons: cannot create glyph atlas\n"); return; }
         upload(icon, 0, 0, aw, ah, px, aw, 4);
         SDL_GenerateMipmapsForGPUTexture(sdl_cmd(), icon);
+    }
+
+    bool hd_back_picture(const u32* rgba, int w, int h) override {
+        int levels = 1;
+        while ((std::max(w, h) >> levels) > 0) levels++;
+        SDL_GPUSamplerCreateInfo si = {};
+        si.min_filter = si.mag_filter = SDL_GPU_FILTER_LINEAR;
+        si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+        si.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        si.enable_anisotropy = true;
+        si.max_anisotropy = 8;
+        si.max_lod = 1000;
+        back_smp = SDL_CreateGPUSampler(dev, &si);
+        back_tex = make_texture(w, h, RGBA8, 1, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, levels);
+        if (!back_smp || !back_tex) { plog("hd backdrop: %s\n", SDL_GetError()); return false; }
+        const int rows = std::max(1, (int)(RING / 2 / ((Uint32)w * 4))); // in pieces that fit the upload ring
+        for (int r = 0; r < h; r += rows) upload(back_tex, 0, r, w, std::min(rows, h - r), rgba + (size_t)r * w, w, 4);
+        SDL_GenerateMipmapsForGPUTexture(sdl_cmd(), back_tex);
+        return true;
     }
 
     void create_glyph_atlas() {
@@ -486,22 +509,22 @@ struct SdlGpuRenderer : HwRenderer {
                 SDL_BindGPUVertexBuffers(rp, 0, &vb, 1);
                 if (batch_kind == 0) {
                     SDL_BindGPUGraphicsPipeline(rp, opaque);
-                    bind(rp, {{0, copy}, {2, icon}, {5, glyph_tex}, {7, xc_tex}});
+                    bind(rp, {{0, copy}, {2, batch_back ? back_tex : icon}, {5, glyph_tex}, {7, xc_tex}});
                     push(make_cb(0, 1.0f));
                     SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);
                 } else if (batch_kind == 1) {
                     SDL_BindGPUGraphicsPipeline(rp, blend);
-                    bind(rp, {{0, copy}, {2, icon}, {5, glyph_tex}, {7, xc_tex}});
+                    bind(rp, {{0, copy}, {2, batch_back ? back_tex : icon}, {5, glyph_tex}, {7, xc_tex}});
                     SDL_SetGPUBlendConstants(rp, bf);
                     push(make_cb(0, factors[batch_mode]));
                     SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);
                 } else {
                     SDL_BindGPUGraphicsPipeline(rp, opaque);
-                    bind(rp, {{0, copy}, {2, icon}, {5, glyph_tex}, {7, xc_tex}});
+                    bind(rp, {{0, copy}, {2, batch_back ? back_tex : icon}, {5, glyph_tex}, {7, xc_tex}});
                     push(make_cb(1, 1.0f));
                     SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);
                     SDL_BindGPUGraphicsPipeline(rp, blend);
-                    bind(rp, {{0, copy}, {2, icon}, {5, glyph_tex}, {7, xc_tex}});
+                    bind(rp, {{0, copy}, {2, batch_back ? back_tex : icon}, {5, glyph_tex}, {7, xc_tex}});
                     SDL_SetGPUBlendConstants(rp, bf);
                     push(make_cb(2, factors[batch_mode]));
                     SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);

@@ -551,7 +551,7 @@ void paint_base(Canvas g, Rgb cloth, Rgb band) {
 
 // Most vehicles share four pictures of 64 x 64: what they roll on, the hull, the guns, lights and grilles; some have one more. Painted like the
 // crates: plain colours, black lines, the shapes where the game has them.
-enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF };
+enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN };
 struct Paints { Rgb hull, panel; }; // panel: the second colour
 const Rgb K_STEEL = {118, 124, 138}, K_STEEL_LIGHT = {178, 184, 198}, K_RUBBER = {54, 55, 62}, K_CREAM = {238, 236, 228};
 void arrow_down(Canvas g, float x, float y) { // its tip at x, y
@@ -644,6 +644,23 @@ void paint_dozer(Canvas g, const Paints& p) {
 void paint_golf(Canvas g, const Paints& p) { // a quarter of the size
     g.rect(0, 0, 32, 32, K_CREAM); g.rect(0, 0, 32, 3, p.panel); g.rect(0, 3, 32, 2, K_INK); hole(g, 16, 19, 10.4f);
 }
+void paint_leaf(Canvas g) { // two halves folded along the middle, from the tip at the lower left; nothing around it
+    auto half = [&](float side, float along, float wide, Rgb c) {
+        static const float SHAPE[4][2] = {{-0.5f, 0}, {-0.12f, 0.24f}, {0.22f, 0.20f}, {0.5f, 0}};
+        Canvas::Pts q;
+        for (auto& p : SHAPE) { const float a = p[0] * along * 34, b = p[1] * wide * side * 34; q.push_back({16.5f + 0.64f * a + 0.77f * b, 15 - 0.77f * a + 0.64f * b}); }
+        g.fig(q, c);
+    };
+    half(-1, 1.14f, 1.30f, K_INK); half(1, 1.14f, 1.30f, K_INK);
+    half(-1, 1, 1, {10, 164, 68}); half(1, 1, 1, {74, 200, 92});
+}
+void paint_sign(Canvas g) { // a wooden board, what it points to on it (a crate), the dark tip; the post's colour in a corner
+    g.rect(0, 0, 32, 32, {232, 165, 72});
+    g.rect(0, 0, 14, 2, K_INK); g.rect(0, 0, 2, 15, K_INK);
+    g.rect(0, 27, 3, 5, {138, 74, 36});
+    g.rect(7.6f, 7.6f, 20.8f, 20.8f, K_INK); g.rect(9, 9, 18, 18, {206, 44, 34});
+    g.rect(12.2f, 12.2f, 11.6f, 11.6f, K_INK); g.rect(13.2f, 13.2f, 9.6f, 9.6f, {238, 186, 30});
+}
 Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points of the picture, whatever its palette
     const u16* vr = gpu_vram();
     const int tx = (s.page & 15) * 64, ty = (s.page >> 4 & 1) * 256;
@@ -652,7 +669,7 @@ Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points o
         const int x = u + (k * 37 & 63 & (size - 1)), y = v + (k * 13 + (k >> 2) & 63 & (size - 1));
         h = (h ^ (vr[((ty + y) & 511) * 1024 + ((tx + x / 4) & 1023)] >> ((x & 3) * 4) & 15)) * 16777619u;
     }
-    if (size == 32) return h == 0x9E8BC921u ? GOLF : NO_SHEET;
+    if (size == 32) return h == 0x9E8BC921u ? GOLF : h == 0xCD0063CAu ? LEAF : h == 0x3B31E2C3u ? SIGN : NO_SHEET;
     if (h == 0x01747E37u) return FLIER;
     if (h == 0xA7726E9Du) return STEALTH;
     if (h == 0xB47B3679u) return MECH;
@@ -727,6 +744,15 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         const bool small = !sheet && (u0 ^ u1) < 32 && (v0 ^ v1) < 32;
         if (small) sheet = sheet_of(s, u0 & 224, v0 & 224, 32);
         if (!sheet) return -1;
+        if (sheet == LEAF || sheet == SIGN) {
+            const float x = (float)(u0 & 32), y = (float)(v0 & 32);
+            n = number(sheet == LEAF ? 20 : 21, 0, {x, y, 0}, {});
+            if (n >= 0 && s_pictures.size() > had) {
+                if (sheet == LEAF) paint_leaf({s_pictures.back(), 0, 0}); else paint_sign({s_pictures.back(), 0, 0});
+                for (auto& figure : s_pictures.back().all) for (Dot& d : figure) { d.p.x += x; d.p.y += y; }
+            }
+            return n;
+        }
         s.u = u0 & 192; s.v = v0 & 192;
         const int cx = small ? u0 & 32 : 0, cy = small ? v0 & 32 : 0; // its corner
         static const int WHERE[][4] = {{}, {4, 62, 4, 62}, {62, 62, 62, 62}, {62, 62, 62, 62}, {62, 2, 3, 34}, {1, 1, 60, 47}, {1, 1, 60, 60}, {1, 1, 60, 4}, {1, 1, 17, 58}, {1, 1, 1, 1}}; // the two colours, by sheet

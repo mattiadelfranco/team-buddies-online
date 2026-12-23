@@ -745,11 +745,7 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, fl
             const u32 per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1), len = 1 + n * per - ((cmd >> 4) & 1);
             if (i + len > cnt) break;
             bool wanted = !(cmd & 2); // see-through faces (glass, glows) get none
-            if (crown && wanted && (cmd & 4)) {
-                u8 uv[4][2], rgb[3];
-                for (int k = 0; k < n; k++) { const u32 t = word(i + 2 + (u32)k * per); uv[k][0] = (u8)t; uv[k][1] = (u8)(t >> 8); }
-                wanted = hd_tree_face(n, uv, 0, rgb) == TREE_CROWN;
-            }
+            if (crown && wanted) wanted = hd_src_packet(addr).look == LOOK_CROWN;
             if (wanted) {
                 Vertex v[4] = {};
                 for (int k = 0; k < n; k++) {
@@ -775,6 +771,27 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, fl
             i += len;
         }
     }
+}
+
+// what lies beyond the map's rim (hd_back.cpp), before the first thing of a view
+void gpu_hd_back(const HdView& cam) {
+    text_flush();
+    w2_flush(true);
+    hd_back_draw(cam, (float)s_offx, (float)s_offy, st);
+    if (g_interp_on) interp_rec_back(cam, (float)s_offx, (float)s_offy, st);
+}
+
+static void hd_model_out(const std::vector<HdVertex>& v, bool semi = false) {
+    if (v.empty()) return;
+    g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, st, semi);
+    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, semi);
+}
+
+// what is hit is drawn all white for a moment: with a palette of white only
+static bool hd_white(u16 clut) {
+    const u16* c = gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16;
+    for (int k = 1; k < 16; k += 2) if ((c[k] & 0x6318) != 0x6318) return false;
+    return true;
 }
 
 static void draw_polygon() {
@@ -819,7 +836,7 @@ static void draw_polygon() {
     }
     if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
     s16 hd_tile = -1, hd_obj = 0, hd_under = -1;
-    int hd_plain = TREE_NONE;
+    int hd_plain = LOOK_NONE;
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
         const int hd_view = 1 + (s_offy & 1023) * 1024 + (s_offx & 1023);
@@ -832,14 +849,20 @@ static void draw_polygon() {
             for (int k = 0; k < 4; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw > 0 ? v[k].pw : 1.f, 0, 0, 0};
             const std::vector<HdVertex>& m = hd_model_shade(q);
             w2_flush(true);
-            g_renderer->hd_model(m.data(), (int)m.size(), (float)s_offx, (float)s_offy, st, true);
+            hd_model_out(m, true);
             for (int i : hd_model_over(q, hd_view)) {
                 const std::vector<HdVertex>& o = hd_model_draw(i, hd_ink() * gpu_display().h / 240.f, hd_view);
-                if (!o.empty()) g_renderer->hd_model(o.data(), (int)o.size(), (float)s_offx, (float)s_offy, st);
+                hd_model_out(o);
             }
             return;
         }
-        if (h.tile >= 0) {
+        if (h.tile < 0 && !h.obj && tex && !semi && quad && (st.texpage & 0x1F) == 0x0B && box[2] - box[0] == 31 && box[3] - box[1] == 31) { // a falling leaf
+            const int p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
+            if (p >= 0) {
+                hd_tile = (s16)(HD_PICTURE + p);
+                for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = 240; }
+            }
+        } else if (h.tile >= 0) {
             hd_tile = (s16)h.tile;
             if (h.cam) hd_model_camera(*h.cam);
             if (h.pad) {
@@ -875,13 +898,13 @@ static void draw_polygon() {
                 if (h.last) {
                     w2_flush(true);
                     const std::vector<HdVertex>& m = hd_model_draw(h.model, hd_ink() * gpu_display().h / 240.f, hd_view);
-                    if (!m.empty()) g_renderer->hd_model(m.data(), (int)m.size(), (float)s_offx, (float)s_offy, st);
+                    hd_model_out(m);
                 }
                 return;
             }
             if (h.ink == h.obj) hd_ink_model(h.obj, st);
             else hd_ink_model(h.ink, st, false, 1.4f); // a vehicle's part
-            const int p = h.tree || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
+            const int p = h.look || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
             if (p >= 0) {
                 hd_tile = (s16)(HD_PICTURE + p);
                 HdVertex q[3];
@@ -889,14 +912,21 @@ static void draw_polygon() {
                 const float l = hd_picture_light(q, v[0].g);
                 for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = (u8)std::min(255.f, 240 * l + 0.5f); } // 240: as painted
             }
-            if (h.tree && tex) {
-                u8 uv[4][2], rgb[3];
+            if (h.look && !tex) { // a brown rock has no picture: its own colour, one for the face
+                int sum[3] = {0, 0, 0};
+                for (int k = 0; k < n; k++) { sum[0] += v[k].r; sum[1] += v[k].g; sum[2] += v[k].b; }
+                for (int k = 0; k < n; k++) { v[k].r = (u8)(sum[0] / n); v[k].g = (u8)(sum[1] / n); v[k].b = (u8)(sum[2] / n); }
+                hd_plain = h.look;
+            }
+            if (h.look && tex && !hd_white(st.clut)) {
+                u8 rgb[3];
                 int light = 0;
-                for (int k = 0; k < n; k++) { uv[k][0] = v[k].u; uv[k][1] = v[k].v; light += v[k].r + v[k].g + v[k].b; }
-                hd_plain = hd_tree_face(n, uv, light / (3 * n), rgb);
-                if (hd_plain == TREE_CROWN) hd_ink_model(h.obj, st, true);
-                if (hd_plain) for (int k = 0; k < n; k++) { v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2]; }
-                if (hd_plain == TREE_CROWN) for (int k = 0; k < n; k++) { // smooth, by where on the crown
+                for (int k = 0; k < n; k++) light += v[k].r + v[k].g + v[k].b;
+                hd_plain = h.look;
+                hd_plain_face(h.look, box[2] - box[0] <= 24 && box[3] - box[1] <= 8, light / (3 * n), rgb);
+                if (hd_plain == LOOK_CROWN) hd_ink_model(h.obj, st, true);
+                for (int k = 0; k < n; k++) { v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2]; }
+                if (hd_plain == LOOK_CROWN) for (int k = 0; k < n; k++) { // smooth, by where on the crown
                     const float w = std::max(1.f, s_crown.x1 - s_crown.x0), h = std::max(1.f, s_crown.y1 - s_crown.y0);
                     hd_crown((v[k].x + v[k].px - s_crown.x0) / w, (v[k].y + v[k].py - s_crown.y0) / h, rgb);
                     v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2];
@@ -906,7 +936,7 @@ static void draw_polygon() {
     }
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0) | (gouraud ? PF_GOURAUD : 0);
     if (tex && (s_e1 & 0x800) && s_tex_disable_allowed) flags &= ~PF_TEXTURED;
-    if (hd_plain) flags = (flags & ~(PF_TEXTURED | PF_RAW | PF_GOURAUD)) | (hd_plain == TREE_CROWN ? PF_GOURAUD : 0);
+    if (hd_plain) flags = (flags & ~(PF_TEXTURED | PF_RAW | PF_GOURAUD)) | (hd_plain == LOOK_CROWN ? PF_GOURAUD : 0);
     GpuDrawState ds = st;
     ds.hd_tile = hd_tile;
     ds.hd_under = hd_under;
