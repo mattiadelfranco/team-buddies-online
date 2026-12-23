@@ -1,0 +1,6 @@
+const {chromium}=require('playwright');const fs=require('fs'),http=require('http');const[,,page,out,film]=process.argv;
+const s=http.createServer((q,r)=>{const u=q.url.split('?')[0];if(u=='/'){r.setHeader('content-type','text/html; charset=utf-8');return r.end(`<body style="margin:0"><script type=importmap>{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script><script type=module src=/${page}></script>`)}
+r.setHeader('content-type',u.endsWith('.js')?'text/javascript':'application/octet-stream');try{r.end(fs.readFileSync('.'+u))}catch{r.statusCode=404;r.end()}}).listen(0,async()=>{
+const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage();p.on('console',m=>console.log(m.text().slice(0,900)));p.on('pageerror',e=>{console.log('ERR',e.message);process.exit(1)});await p.goto('http://localhost:'+s.address().port);
+await p.waitForFunction('window.done',null,{timeout:60000});const sv=(u,f)=>fs.writeFileSync(f,Buffer.from(u.split(',')[1],'base64'));
+if(film){fs.rmSync('fr',{recursive:true,force:true});fs.mkdirSync('fr');for(let i=0;i<+film;i++)sv(await p.evaluate(i=>frame(i/24),i),`fr/${String(i).padStart(3,0)}.jpg`)}else sv(await p.evaluate(()=>out.toDataURL('image/png')),out);await b.close();s.close()});
