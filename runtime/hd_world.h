@@ -9,10 +9,12 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdCamera { bool known = false; float x = 0, z = 0, m[3][4] = {}; }; // rows: x * w, y * w, w; columns: x and z from here, height, 1
-struct HdPacket { int tile, order; int obj; const HdCamera* cam; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera, null: not known
+struct HdPacket { int tile, order; int obj; const HdCamera* cam; bool tree = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera, null: not known
 HdPacket hd_src_packet(u32 addr);
 struct HdLeftOut { int tile, order; };
 const std::vector<HdLeftOut>& hd_src_left_out(u32 addr); // triangles to draw before this packet: rounded, they may be in sight
+enum { TREE_NONE, TREE_CROWN, TREE_TRUNK };
+int hd_tree_face(int n, const u8 (*uv)[2], int light, u8 (&rgb)[3]); // a tree's face in one colour; TREE_NONE: it keeps its picture
 bool hd_src_ink_due(int obj);  // true once per model and list
 bool hd_src_held(u32 addr);    // this packet is drawn later: with those of hd_src_after() of another one
 const std::vector<u32>& hd_src_after(u32 addr);

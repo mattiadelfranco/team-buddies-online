@@ -729,8 +729,9 @@ static bool hd_place(Vertex* v, int n, int tile, const HdCamera& cam) {
     return true;
 }
 
-static void hd_ink_model(int obj, const GpuDrawState& ds) {
-    if (!hd_src_ink_due(obj)) return;
+// `crown`: once more behind a tree's crown alone, over the trunk
+static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false) {
+    if (!hd_src_ink_due(crown ? -obj : obj)) return;
     const DisplayInfo d = gpu_display();
     const float iy = hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
     if (iy <= 0) return;
@@ -745,7 +746,13 @@ static void hd_ink_model(int obj, const GpuDrawState& ds) {
             const int n = cmd & 8 ? 4 : 3;
             const u32 per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1), len = 1 + n * per - ((cmd >> 4) & 1);
             if (i + len > cnt) break;
-            if (!(cmd & 2)) { // see-through faces (glass, glows) get none
+            bool wanted = !(cmd & 2); // see-through faces (glass, glows) get none
+            if (crown && wanted && (cmd & 4)) {
+                u8 uv[4][2], rgb[3];
+                for (int k = 0; k < n; k++) { const u32 t = word(i + 2 + (u32)k * per); uv[k][0] = (u8)t; uv[k][1] = (u8)(t >> 8); }
+                wanted = hd_tree_face(n, uv, 0, rgb) == TREE_CROWN;
+            }
+            if (wanted) {
                 Vertex v[4] = {};
                 for (int k = 0; k < n; k++) {
                     const u32 xy = word(i + 1 + (u32)k * per);
@@ -809,6 +816,7 @@ static void draw_polygon() {
     }
     if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
     s16 hd_tile = -1, hd_obj = 0;
+    int hd_plain = TREE_NONE;
     const HdCamera* hd_cam = nullptr;
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
@@ -820,10 +828,19 @@ static void draw_polygon() {
         } else if (h.obj && !semi) {
             hd_obj = (s16)h.obj;
             hd_ink_model(h.obj, st);
+            if (h.tree && tex) {
+                u8 uv[4][2], rgb[3];
+                int light = 0;
+                for (int k = 0; k < n; k++) { uv[k][0] = v[k].u; uv[k][1] = v[k].v; light += v[k].r + v[k].g + v[k].b; }
+                hd_plain = hd_tree_face(n, uv, light / (3 * n), rgb);
+                if (hd_plain == TREE_CROWN) hd_ink_model(h.obj, st, true);
+                if (hd_plain) for (int k = 0; k < n; k++) { v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2]; }
+            }
         }
     }
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0) | (gouraud ? PF_GOURAUD : 0);
     if (tex && (s_e1 & 0x800) && s_tex_disable_allowed) flags &= ~PF_TEXTURED;
+    if (hd_plain) flags &= ~(PF_TEXTURED | PF_RAW | PF_GOURAUD);
     GpuDrawState ds = st;
     ds.hd_tile = hd_tile;
     ds.hd_obj = hd_obj;
