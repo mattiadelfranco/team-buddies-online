@@ -10,3 +10,4 @@ Everything here is drawn by code; nothing comes from the disc or from the PC ver
 - `main.cpp`, `shim.h`: write `tris.bin`, the painted ground of `hd_ground.cpp` (same branch), for `scene.js`. `map.json`
   (heights and objects) is made from a level and is not here.
 - Pictures: `npm i three@0.170`, then `node shot.js page.html "" out.png`, `props.html`, or `scene.html "v=eye,at"`.
+- `strata.js`, `fascia-vr.png`: the band under the rim of the VR map (35), 64 x 60 texels of the game drawn at 1024 x 960; repeats sideways.
