@@ -95,3 +95,11 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m); // the window's size; ca
 // hd_medal.cpp: the story's medals, in the game's order: complete, all of it, wrong brothers, sheep sucker, mad mechs, pound, moon, incomplete
 bool hd_medal(VecPic& p, int n, float x, float y, float size);
 void hd_level(VecPic& p, float u, float w, float h, float full); // a mission's upright health bar, w x h units, from the bottom up
+
+// hd_say.cpp: the battle's big words (GO!!, YOU LOSE), a letter each: its middle, its height (a capital's) and its turn, in pixels
+struct HdLetter { char c; float x, y, h, turn = 0, wide = 1; };
+void hd_big(VecPic& p, const std::vector<HdLetter>& word, float alpha = 1);
+// what a buddy says over its head: the bubble's middle at x, y, its point `size` * 0.72 below it; false: no drawing for that one
+enum HdSay { HD_SAY_NOTICE, HD_SAY_ASK, HD_SAY_SLEEP, HD_SAY_HURT, HD_SAY_HAPPY, HD_SAY_ANGRY, HD_SAYS };
+void hd_bubble(VecPic& p, float x, float y, float size);
+void hd_say(VecPic& p, HdSay what, float x, float y, float size);
