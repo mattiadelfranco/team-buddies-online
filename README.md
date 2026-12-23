@@ -8,7 +8,7 @@
   <a href="docs/PLAYING.md">Players' guide</a> ·
   <a href="docs/BUILDING.md">Building</a> ·
   <a href="CHANGELOG.md">Changes</a> ·
-  <a href="https://discord.gg/unfwrabEQ">Discord</a> ·
+  <a href="https://discord.gg/WtsFn2d9ad">Discord</a> ·
   <a href="https://www.facebook.com/teambuddiesonline">Facebook</a> ·
   <a href="#credits">Credits</a>
 </p>
@@ -23,7 +23,7 @@ It is a fork of
 [LostTheCodeInside/team-buddies-revival-pc](https://github.com/LostTheCodeInside/team-buddies-revival-pc), the port that
 made all of this possible. See [Credits](#credits).
 
-**[Join the official Discord server](https://discord.gg/unfwrabEQ)** for support, bug reports and news. The launcher's
+**[Join the official Discord server](https://discord.gg/WtsFn2d9ad)** for support, bug reports and news. The launcher's
 menu links to it too.
 
 **[Follow the Facebook page](https://www.facebook.com/teambuddiesonline)** for news about the game and its level editor.

@@ -35,7 +35,7 @@
 #endif
 
 static const float kWinW = 1040, kWinH = 680;  // DIPs
-static const wchar_t* const kDiscordUrl = L"https://discord.gg/unfwrabEQ"; // the project's server: help, bugs, news (README.md has it too)
+static const wchar_t* const kDiscordUrl = L"https://discord.gg/WtsFn2d9ad"; // the project's server: help, bugs, news (README.md has it too)
 static const wchar_t* const kFacebookUrl = L"https://www.facebook.com/teambuddiesonline"; // the project's page: news (README.md has it too)
 static const float kNavW = 248, kFooterH = 80;
 enum { TIMER_POLL = 1, TIMER_SNACK, TIMER_PROGRESS, TIMER_DLG_PAD, TIMER_ROOM, TIMER_PICS, TIMER_EDITOR };
