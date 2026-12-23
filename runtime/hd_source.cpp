@@ -87,10 +87,10 @@ void grow(Box& b, u32 addr) { // by the polygons of a packet
     }
 }
 
-struct Hold { size_t first, until; u32 last; Box box; }; // a model that waits: from and to where, its last packet
+struct Hold { size_t first, until; u32 last; Box box; int obj; }; // a model that waits: from and to where, its last packet
 std::vector<Hold> s_holds;
 struct Entry { u32 addr; int obj; }; // the list's ground (obj 0) and models, in order
-void hold_models(const std::vector<Entry>& order) {
+void hold_models(const std::vector<Entry>& order, const std::unordered_map<int, size_t>& in) { // in: an effect a unit stands in, where it lies in `order`
     std::unordered_map<int, std::pair<size_t, size_t>> range; // a model's first and last packet
     for (size_t i = 0; i < order.size(); i++)
         if (order[i].obj) { auto r = range.insert({order[i].obj, {i, i}}); r.first->second.second = i; }
@@ -106,11 +106,16 @@ void hold_models(const std::vector<Entry>& order) {
             const Box& g = q.first->second;
             if (g.x0 <= b.x1 + 2 && g.x1 >= b.x0 - 2 && g.y0 <= b.y1 + 2 && g.y1 >= b.y0 - 2) last = i;
         }
+        if (auto e = in.find(m.first); e != in.end()) {
+            size_t i = std::min(e->second, order.size());
+            while (i > m.second.first && order[i - 1].obj) i--; // the ground's packet before it
+            if (i > m.second.first) last = std::max(last, i - 1);
+        }
         if (!last) continue;
         u32 end = 0;
         for (size_t i = m.second.first; i < last; i++)
             if (order[i].obj == m.first) { s_held.insert(order[i].addr); s_after[order[last].addr].push_back(order[i].addr); end = order[i].addr; }
-        s_holds.push_back({m.second.first, last, end, b});
+        s_holds.push_back({m.second.first, last, end, b, m.first});
     }
 }
 
@@ -411,7 +416,9 @@ void hd_src_list(u32 addr) {
             t = t->second.size > 0 ? std::next(t) : s_trees.erase(t);
         }
     if (g_pgxp && ground) find_cameras(seen);
-    if (hd_ink() > 0) hold_models(order);
+    std::unordered_map<int, size_t> in;
+    hd_fx_inside([&](u32 at, int obj) { size_t& i = in[obj]; i = std::max(i, effects[at]); });
+    if (hd_ink() > 0) hold_models(order, in);
     // a view's first packet may be one of those that wait: the backdrop does not wait with it
     std::unordered_map<u32, HdView> backs;
     for (const auto& b : s_backs) {
@@ -436,6 +443,19 @@ void hd_src_list(u32 addr) {
                     until = h.until;
                 }
             return last;
+        },
+        [&](const std::vector<int>& objs) { // the first packet of the one of these drawn first
+            std::pair<size_t, size_t> best{~(size_t)0, 0};
+            u32 at = 0;
+            for (int o : objs) {
+                const auto m = s_models.find(o);
+                if (m == s_models.end() || m->second.empty()) continue;
+                std::pair<size_t, size_t> when{0, 0};
+                for (size_t i = 0; i < s_holds.size(); i++) if (s_holds[i].obj == o) when = {s_holds[i].until, i + 1};
+                if (!when.second) while (when.first < order.size() && order[when.first].obj != o) when.first++;
+                if (when < best) { best = when; at = m->second.front(); }
+            }
+            return at;
         });
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     for (auto g = s_built.begin(); g != s_built.end();) g = ++g->second.age > 2 ? s_built.erase(g) : std::next(g);

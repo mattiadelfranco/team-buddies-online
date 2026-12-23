@@ -135,6 +135,7 @@ extern int g_gte_mark_cur;
 struct PgxpEntry { u32 key, gen; float dx, dy, w; };
 extern bool g_pgxp;
 extern PgxpEntry g_pgxp_tab[1 << 16];
+extern bool g_pgxp_skip; // what is worked out now is not drawn (hd_effect.cpp): a corner of it must not take a drawn one's place
 extern u32 g_gte_frame; // frames shown (gpu.cpp): an entry from this frame or the last one is current
 inline u32 pgxp_slot(u32 key) { return (key * 2654435761u) >> 16; }
 int render_scale(); // the hardware renderer's multiple: resolution_scale, or what "screen" picks for the window

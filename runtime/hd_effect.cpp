@@ -91,6 +91,7 @@ struct Fx {
     u32 last = 0;            // its last packet there
     std::vector<int> with;   // smoke: the puffs drawn with this one; the others have `led`
     bool led = false;
+    std::vector<int> inside;  // the units who stand in it, by their models' numbers: drawn after it
 };
 std::vector<Fx> s_built, s_sent; // noted; in the list going out
 bool s_view, s_open;
@@ -100,11 +101,11 @@ Fx s_now;
 void open(Kind k, V3 at) {
     s_now = Fx{};
     s_now.kind = k; s_now.view = view_now(); s_now.views = s_views; s_now.at = at; s_now.lo = prim_pos();
-    s_open = true;
+    s_open = g_pgxp_skip = true;
 }
 void close() {
     if (!s_open) return;
-    s_open = false;
+    s_open = g_pgxp_skip = false;
     s_now.hi = prim_pos();
     if (s_now.hi > s_now.lo && s_built.size() < 1024) s_built.push_back(s_now);
 }
@@ -643,7 +644,7 @@ void lay(const Fx& f) { // the part of it on the ground
     default: break;
     }
 }
-void cut_squares(int views, const std::function<u32(int, int)>& square) {
+void cut_squares(int views, bool under, const std::function<u32(int, int)>& square) {
     struct C { V3 p; Rgb c; };
     std::vector<C> p, q;
     for (const Flat& t : s_flat) {
@@ -651,7 +652,7 @@ void cut_squares(int views, const std::function<u32(int, int)>& square) {
         const int x0 = cell(t.p[0].x, t.p[1].x, t.p[2].x, false), x1 = cell(t.p[0].x, t.p[1].x, t.p[2].x, true), z0 = cell(t.p[0].z, t.p[1].z, t.p[2].z, false), z1 = cell(t.p[0].z, t.p[1].z, t.p[2].z, true);
         for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) {
             const u32 at = square(views, z * 64 + x);
-            if (!at) continue;
+            if (!at || (under && !hd_ground_has(z * 64 + x))) continue;
             p.clear();
             for (int k = 0; k < 3; k++) p.push_back({t.p[k], t.c[k]});
             for (int side = 0; side < 4 && p.size() > 2; side++) {
@@ -675,6 +676,17 @@ void cut_squares(int views, const std::function<u32(int, int)>& square) {
 
 // ---------------------------------------------------------------- the game draws
 void hd_fx_view(bool on) {
+    if (s_view && !on)
+        for (Fx& f : s_built) {
+            if (f.views != s_views || (f.kind != BLAST && f.kind != WAVE && f.kind != SMOKE)) continue;
+            const float r = f.kind == SMOKE ? f.size : f.size * 1.3f * (f.kind == WAVE ? f.heat : 1);
+            for (const auto& o : s_drawn) {
+                const u32 kind = mem_read32(o.first + 120);
+                if (kind != 1 && !(kind == 3 && mem_read32(o.first + 184) == 100)) continue; // a buddy or a vehicle
+                const V3 d = at_pos(o.first + 8) - f.at;
+                if (std::hypot(d.x, d.z) < r && std::fabs(d.y) < r + 300) f.inside.push_back(o.second);
+            }
+        }
     if (s_view && !on) { // its units are all drawn, and so are the sprites that tell how they are
         for (const auto& u : s_states) {
             const auto d = s_drawn.find(u.first);
@@ -693,7 +705,7 @@ void hd_fx_view(bool on) {
         }
     }
     s_view = on && hd_on();
-    s_open = false;
+    s_open = g_pgxp_skip = false;
     if (on) { s_views++; s_drawn.clear(); s_states.clear(); }
 }
 
@@ -801,6 +813,9 @@ void hd_fx_list() {
     s_sent.swap(s_built);
     std::sort(s_sent.begin(), s_sent.end(), [](const Fx& a, const Fx& b) { return a.lo < b.lo; });
 }
+void hd_fx_inside(const std::function<void(u32, int)>& wait) { // a unit in an effect waits until that has its place
+    for (const Fx& f : s_sent) if (f.age == 100) for (int o : f.inside) wait(f.last, o);
+}
 bool hd_fx_packet(u32 addr) { // one of an effect's: the port draws it
     auto f = std::upper_bound(s_sent.begin(), s_sent.end(), addr, [](u32 a, const Fx& b) { return a < b.lo; });
     if (f == s_sent.begin() || addr >= (--f)->hi) return false;
@@ -810,7 +825,15 @@ bool hd_fx_packet(u32 addr) { // one of an effect's: the port draws it
 }
 // all packets are known: `first_last` gives those of a model; `square` that of a square of the ground in a view; `after` the
 // packet to draw an effect after that covers a box and has its last packet there: a model behind it may have to wait
-void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after) {
+void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after, const std::function<u32(const std::vector<int>&)>& first_of) {
+    auto due = [&](int i) { // before the first of those who stand in it, or in its place
+        const Fx& f = s_sent[(size_t)i];
+        std::vector<int> in = f.inside;
+        for (int k : f.with) in.insert(in.end(), s_sent[(size_t)k].inside.begin(), s_sent[(size_t)k].inside.end());
+        const u32 at = in.empty() ? 0 : first_of(in);
+        if (at) s_before[at].push_back({i, WHOLE});
+        else s_after[f.last].push_back({i, WHOLE});
+    };
     std::vector<int> smoke;
     for (int i = 0; i < (int)s_sent.size(); i++) {
         Fx& f = s_sent[(size_t)i];
@@ -829,12 +852,12 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             f.last = after(f.last, {(int)(o.x - w * f.view.wide), (int)(o.y - w), (int)(o.x + w * f.view.wide), (int)(o.y + w)});
         }
         if (f.kind == SMOKE) { smoke.push_back(i); continue; }
-        if (f.kind != SIGHT || (f.what & 1)) s_after[f.last].push_back({i, WHOLE});
+        if (f.kind != SIGHT || (f.what & 1)) due(i);
         s_flat.clear();
         s_lay = true;
         lay(f);
         s_lay = false;
-        cut_squares(f.views, square);
+        cut_squares(f.views, f.kind == BLAST, square); // a blast's mark is on the ground, a pad lies over it
     }
     // puffs that touch are one cloud
     std::vector<int> lead(s_sent.size(), -1);
@@ -847,7 +870,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
     std::map<int, std::pair<float, int>> nearest;
     for (int i : smoke) { const Fx& p = s_sent[(size_t)i]; const float d = len(p.at - p.view.eye); auto r = nearest.insert({top(i), {d, i}}); if (!r.second && d < r.first->second.first) r.first->second = {d, i}; }
     for (int i : smoke) s_sent[(size_t)nearest[top(i)].second].with.push_back(i);
-    for (const auto& n : nearest) s_after[s_sent[(size_t)n.second.second].last].push_back({n.second.second, WHOLE});
+    for (const auto& n : nearest) due(n.second.second);
     for (Fx& f : s_sent) if (f.age != 100 && ++f.age <= 2) s_built.push_back(f); // of the next list, built meanwhile, or never sent
 }
 
