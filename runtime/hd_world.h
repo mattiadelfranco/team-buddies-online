@@ -17,7 +17,7 @@ const std::vector<u32>& hd_src_model(int obj); // that model's packets, in the o
 extern const u8 k_hd_corners[8][4];            // per order: the corner of the square of each vertex (bit 0 x + 1, bit 1 z + 1)
 
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
-struct HdPoint { float x, z; u8 r, g, b; };
+struct HdPoint { float x, z; u8 r, g, b; float y; }; // y: above the game's flat triangle, in squares
 struct HdShape { u16 first, n; };              // a convex polygon: points first .. first + n - 1
 struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false; };
 bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's (the game's tables in RAM)

@@ -61,16 +61,8 @@ V3 at(int x, int z) { return {(float)x, hgt(x, z), (float)z}; }
 Rgb top_of(char c) { return c == 'b' ? Rgb{6, 140, 208} : c == 'o' ? Rgb{222, 150, 24} : c == 'p' ? DARK : Rgb{4, 166, 100}; }
 Rgb side_of(char c) { return c == 's' ? Rgb{200, 106, 36} : c == 'c' ? Rgb{152, 94, 54} : Rgb{4, 166, 100}; }
 
-// the light green, with its wide soft bands (one every eight squares)
-Rgb light_row(int z) {
-    auto bump = [&](float from) {
-        const float t = std::fmod(z - from + 16, 8.f);
-        return t < 5 ? 0.7f * (1 - std::fabs(t - 2.5f) / 2.5f) : 0.f;
-    };
-    const float a = bump(0), b = bump(4);
-    auto mix = [&](float c, float p, float q) { c += (p - c) * a; return c + (q - c) * b; };
-    return {mix(86, 70, 92), mix(156, 128, 168), mix(48, 50, 46)};
-}
+// the light green: one colour. Light and dark only tell a change of level
+Rgb light_row(int) { return {84, 152, 48}; }
 
 struct Tri { int x, z, out; int cx[3], cz[3]; bool level, grass; Rgb col; V3 n; };
 
@@ -113,13 +105,6 @@ float bilinear(float x, float z, float (*f)(int, int)) {
     return (f(i, j) * (1 - a) + f(i + 1, j) * a) * (1 - b) + (f(i, j + 1) * (1 - a) + f(i + 1, j + 1) * a) * b;
 }
 
-// the wide light over the whole map: 0 in the shade .. 1 in the sun, a change every eight squares or so
-float sky(float x, float z) {
-    const float a = std::sin(x * 0.41f + 1.3f * std::sin(z * 0.23f)), b = std::sin(z * 0.37f + 1.1f * std::sin(x * 0.29f + 2));
-    const float c = std::sin((x + z) * 0.19f + 0.7f);
-    return std::clamp(0.5f + 0.24f * a + 0.22f * b + 0.14f * c, 0.f, 1.f);
-}
-
 // how much of the sun raised land takes from the point at height h, 0..1, with a soft edge
 float cast(float x, float z, float h) {
     const float dx = SUN.x / 0.791f, dz = SUN.z / 0.791f;
@@ -140,21 +125,7 @@ float relief(float x, float z) {
         const float a = 0.7853982f * k;
         sum += bilinear(x + 1.3f * std::cos(a), z + 1.3f * std::sin(a), real_h) + 0.5f * bilinear(x + 0.6f * std::cos(a), z + 0.6f * std::sin(a), real_h);
     }
-    // and against the land further away, fainter: the wide passages of light of the 1999 pictures, where a colour
-    // slowly darkens towards higher land and lightens in the open
-    float wide = 0;
-    for (int k = 0; k < 8; k++) {
-        const float b = 0.7853982f * k + 0.39f;
-        wide += std::max(bilinear(x + 3.6f * std::cos(b), z + 3.6f * std::sin(b), real_h), bilinear(x + 2.4f * std::cos(b), z + 2.4f * std::sin(b), real_h));
-    }
-    return std::clamp(y - sum / 12, -1.f, 0.4f) + 0.22f * std::clamp(y - wide / 8, -1.6f, 0.6f);
-}
-
-float dark_mean(int x, int z) { // the share of dark corners around one
-    int n = 0;
-    for (int j = -1; j <= 1; j++)
-        for (int i = -1; i <= 1; i++) n += s_plan.dark[std::clamp(z + j, 0, C - 1)][std::clamp(x + i, 0, C - 1)];
-    return (float)n / 9;
+    return std::clamp(y - sum / 12, -1.f, 0.4f);
 }
 
 float distance(const std::vector<Seg>& lines, float x, float z) {
@@ -170,9 +141,56 @@ float distance(const std::vector<Seg>& lines, float x, float z) {
 // light on a colour: the sun warms it, the shade cools it
 Rgb lit(Rgb c, float l) { return {c.r * std::pow(l, 1.25f), c.g * l, c.b * std::pow(l, 0.75f)}; }
 
+// the land as it is drawn: the game's heights through a cubic B-spline, so that an edge between two faces becomes a
+// curve and a hollow opens gradually
+float soft_h(float x, float z) {
+    x = std::clamp(x, 0.f, (float)N); z = std::clamp(z, 0.f, (float)N);
+    const int i = (int)x, j = (int)z;
+    auto weights = [](float t, float* o) {
+        o[0] = (1 - t) * (1 - t) * (1 - t) / 6; o[1] = (3 * t * t * t - 6 * t * t + 4) / 6;
+        o[2] = (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6; o[3] = t * t * t / 6;
+    };
+    float a[4], b[4], sum = 0;
+    weights(x - i, a); weights(z - j, b);
+    for (int n = 0; n < 4; n++) for (int m = 0; m < 4; m++) sum += a[m] * b[n] * real_h(i - 1 + m, j - 1 + n);
+    return sum;
+}
+// the sun on that surface: it turns with the land, without a step from a face to the next
+float sun_at(float x, float z) {
+    const float d = 0.4f;
+    const V3 n = {(soft_h(x - d, z) - soft_h(x + d, z)) / (2 * d), 1.f, (soft_h(x, z - d) - soft_h(x, z + d)) / (2 * d)};
+    const float dot = (n.x * SUN.x + n.y * SUN.y + n.z * SUN.z) / std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+    return std::clamp(0.59f + 0.62f * dot, 0.62f, 1.2f); // level ground 0.97; a side turned away is in shade, not black
+}
+float s_free[C][C]; // 0 where the drawn land must stay the game's: the map's rim, pads, water
+float free_at(int x, int z) { return s_free[z][x]; }
+void find_free() {
+    for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) {
+        bool held = x == 0 || z == 0 || x == N || z == N;
+        for (int k = 0; k < 4 && !held; k++) {
+            const int tx = x - (k & 1), tz = z - (k >> 1);
+            held = s_plan.top[tz][tx] == 'b' || std::find(s_plan.pads.begin(), s_plan.pads.end(), tz * N + tx) != s_plan.pads.end();
+        }
+        s_free[z][x] = held ? 0.f : 1.f;
+    }
+}
+
 struct Painter {
     HdPiece& out;
     V2 t[3];
+    int x = 0, z = 0;
+    float real[2][2] = {}; // the game's heights at the square's corners
+    // how far above the game's flat triangle the drawn land is here: never more than LIFT, so that what stands on
+    // the land neither floats nor sinks to the eye
+    float lift(V2 q) const {
+        auto at = [&](V2 r) { return real[r.z > 0.5f][r.x > 0.5f]; };
+        const float det = (t[1].x - t[0].x) * (t[2].z - t[0].z) - (t[1].z - t[0].z) * (t[2].x - t[0].x);
+        const float u = ((q.x - t[0].x) * (t[2].z - t[0].z) - (q.z - t[0].z) * (t[2].x - t[0].x)) / det;
+        const float w = ((t[1].x - t[0].x) * (q.z - t[0].z) - (t[1].z - t[0].z) * (q.x - t[0].x)) / det;
+        const float plane = at(t[0]) * (1 - u - w) + at(t[1]) * u + at(t[2]) * w;
+        const float LIFT = 0.35f;
+        return bilinear(x + q.x, z + q.z, free_at) * LIFT * std::tanh((soft_h(x + q.x, z + q.z) - plane) / LIFT);
+    }
     // cut to the triangle, then along a grid of a quarter of a square, so that a colour may change inside it
     template <class F> void add(Poly p, F colour) {
         for (int k = 0; k < 3 && p.size() >= 3; k++) cut_half(p, t[k], t[(k + 1) % 3]);
@@ -199,7 +217,7 @@ struct Painter {
         for (const V2& q : p) {
             const Rgb c = colour(q);
             auto u = [](float v) { return (u8)std::clamp(v + 0.5f, 0.f, 255.f); };
-            out.pts.push_back({q.x, q.z, u(c.r), u(c.g), u(c.b)});
+            out.pts.push_back({q.x, q.z, u(c.r), u(c.g), u(c.b), lift(q)});
         }
     }
 };
@@ -216,17 +234,18 @@ Poly capsule(V2 a, V2 b, float r) { // a line of half width r with round ends
 
 void paint_grass(Painter& p, int x, int z) {
     const Rgb l0 = light_row(z), l1 = light_row(z + 1);
-    // the light on the grass: the sky's, less at the foot of a hill and in its shadow
+    // the light on the grass: the sun's on the drawn land, less at the foot of a hill and in its shadow; level ground far
+    // from any change of level keeps one colour
     auto ground = [&](V2 q) {
         const float wx = x + q.x, wz = z + q.z;
         const float foot = std::max(0.f, 1 - distance(s_foot[z][x], wx, wz) / 1.9f);
-        return (0.96f + 0.06f * sky(wx, wz)) * (1 - 0.10f * foot * foot) * (1 + 0.45f * relief(wx, wz)) * (1 - 0.18f * cast(wx, wz, 0));
+        return sun_at(wx, wz) / 0.97f * (1 - 0.10f * foot * foot) * (1 + 0.45f * relief(wx, wz)) * (1 - 0.18f * cast(wx, wz, 0));
     };
     auto light = [&](V2 q) {
         const Rgb c = {l0.r + (l1.r - l0.r) * q.z, l0.g + (l1.g - l0.g) * q.z, l0.b + (l1.b - l0.b) * q.z};
-        return lit(c, ground(q) * (1.06f - 0.16f * bilinear(x + q.x, z + q.z, dark_mean)));
+        return lit(c, ground(q));
     };
-    auto dark = [&](V2 q) { return lit(DARK, ground(q) * (0.78f + 0.36f * bilinear(x + q.x, z + q.z, dark_mean))); };
+    auto dark = [&](V2 q) { return lit(DARK, ground(q)); };
     auto line = [](V2) { return INK; };
     const bool d[4] = {s_plan.dark[z][x], s_plan.dark[z][x + 1], s_plan.dark[z + 1][x], s_plan.dark[z + 1][x + 1]};
     const int n = d[0] + d[1] + d[2] + d[3];
@@ -284,6 +303,7 @@ Corner& corner_of(int x, int z, Rgb col) {
 }
 
 void build() {
+    find_free();
     s_pieces.assign(N * N, {});
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) { s_foot[z][x].clear(); s_seam[z][x].clear(); s_rim[z][x].clear(); s_cross[z][x].clear(); }
     for (const V2& c : s_plan.crosses) {
@@ -332,24 +352,15 @@ void paint(int x, int z, int out) {
             {
                 const Tri t = tri_of(x, z, out);
                 HdPiece& piece = s_pieces[(size_t)z * N + x][out];
-                Painter p{piece, {}};
+                Painter p{piece, {}, x, z};
+                for (int k = 0; k < 4; k++) p.real[k >> 1][k & 1] = real_h(x + (k & 1), z + (k >> 1));
                 for (int k = 0; k < 3; k++) p.t[k] = {(float)(t.cx[k] - x), (float)(t.cz[k] - z)};
                 if ((p.t[1].x - p.t[0].x) * (p.t[2].z - p.t[0].z) - (p.t[1].z - p.t[0].z) * (p.t[2].x - p.t[0].x) < 0) std::swap(p.t[1], p.t[2]);
                 auto local = [&](V2 q) { return V2{q.x - x, q.z - z}; };
                 if (t.grass) paint_grass(p, x, z);
                 else {
-                    float c[2][2], h[2][2];
-                    for (int k = 0; k < 4; k++) {
-                        // the land's own direction at the corner, from the real heights around it: one light for the
-                        // whole map, and an edge between two faces becomes a passage from one to the other
-                        const int cx = x + (k & 1), cz = z + (k >> 1);
-                        auto real = [](int i, int j) { return s_plan.height[std::clamp(j, 0, N)][std::clamp(i, 0, N)] / 8.f; };
-                        const V3 n = {(real(cx - 1, cz) - real(cx + 1, cz)) / 2, 1.f, (real(cx, cz - 1) - real(cx, cz + 1)) / 2};
-                        const float ln = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
-                        const float dot = (n.x * SUN.x + n.y * SUN.y + n.z * SUN.z) / ln;
-                        c[k >> 1][k & 1] = std::clamp(0.59f + 0.62f * dot, 0.62f, 1.2f); // level ground 0.97; a side turned away is in shade, not black
-                        h[k >> 1][k & 1] = hgt(x + (k & 1), z + (k >> 1));
-                    }
+                    float h[2][2];
+                    for (int k = 0; k < 4; k++) h[k >> 1][k & 1] = hgt(x + (k & 1), z + (k >> 1));
                     // a value given at the corners, over the triangle's plane
                     auto plane = [&](const float (&v)[2][2], V2 q) {
                         auto at = [&](V2 r) { return v[r.z > 0.5f][r.x > 0.5f]; };
@@ -362,7 +373,7 @@ void paint(int x, int z, int out) {
                     // the sky's light, the face's own, lighter towards the top; flat tops lighter at their rim
                     auto shade = [&](V2 q) {
                         const float wx = x + q.x, wz = z + q.z, y = plane(h, q);
-                        float l = plane(c, q) * (0.98f + 0.04f * sky(wx, wz)) * (1 - 0.10f * cast(wx, wz, y + 0.15f)) * (1 + 0.45f * relief(wx, wz));
+                        float l = sun_at(wx, wz) * (1 - 0.10f * cast(wx, wz, y + 0.15f)) * (1 + 0.45f * relief(wx, wz));
                         return l;
                     };
                     p.add({p.t[0], p.t[1], p.t[2]}, [&](V2 q) { return lit(t.col, shade(q)); });
