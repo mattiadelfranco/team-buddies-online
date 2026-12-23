@@ -1,6 +1,7 @@
 // gpu.cpp - GPU command processor (GP0/GP1), VRAM transfers and display state.
 // Drawing is delegated to a Renderer (software reference or Direct3D 11 with upscaling).
 #include "psx.h"
+#include "hd_world.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -705,6 +706,77 @@ static bool text_take(const W2Prim& p) {
     return true;
 }
 
+// The HD trial (hd_world.h): before the first face of a model, ink behind all of it: every face it has in this list grown
+// by the ink's width. The model covers the inside, so the ink shows around it only; what the game draws later, being
+// nearer, covers the ink as it covers the model.
+// `crown`: once more behind a tree's crown alone, over the trunk
+// TB_HD_MEASURE: how far a triangle's corners and a point painted in its middle were from where the camera sees them
+static void hd_measure(const Vertex* v, int n, const double (*at)[3], bool all, int tile) {
+    if (!all) { plog("swim out tile %d\n", tile); return; }
+    double worst = 0, px = 0, py = 0, pw = 0, qx = 0, qy = 0, qw = 0;
+    bool deep = true;
+    for (int k = 0; k < 3; k++) deep = deep && v[k].pw > 0;
+    for (int k = 0; k < 3; k++) {
+        const double x = v[k].x - s_offx + v[k].px, y = v[k].y - s_offy + v[k].py, w = deep ? v[k].pw : 1;
+        worst = std::max(worst, std::hypot(x - at[k][0], y - at[k][1]));
+        px += x * w; py += y * w; pw += w; qx += at[k][0] * at[k][2]; qy += at[k][1] * at[k][2]; qw += at[k][2];
+    }
+    plog("swim %d %.4f %.4f %d %d\n", (int)deep, worst, std::hypot(px / pw - qx / qw, py / pw - qy / qw), tile, n);
+}
+static struct { float x0, y0, x1, y1; } s_crown; // the tree crown being drawn, on the screen
+static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, float thick = 1) {
+    if (!crown && !hd_src_ink_due(obj)) return;
+    const bool due = !crown || hd_src_ink_due(-obj); // a crown's faces may come between another's
+    static int last;
+    if (crown && !due && last == obj) return;
+    if (crown) { last = obj; s_crown = {1e9f, 1e9f, -1e9f, -1e9f}; }
+    const DisplayInfo d = gpu_display();
+    const float iy = thick * hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
+    if (iy <= 0 && !crown) return;
+    if (due) w2_flush(true);
+    for (u32 addr : hd_src_model(obj)) {
+        const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
+        auto word = [&](u32 k) { return mem_read32(0x80000000u | (addr + 4 + k * 4)); };
+        for (u32 i = 0; i < cnt;) {
+            const u32 cmd = word(i) >> 24;
+            if (cmd == 0 || cmd >= 0xE1) { i++; continue; }
+            if ((cmd & 0xE0) != 0x20) break;
+            const int n = cmd & 8 ? 4 : 3;
+            const u32 per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1), len = 1 + n * per - ((cmd >> 4) & 1);
+            if (i + len > cnt) break;
+            bool wanted = !(cmd & 2); // see-through faces (glass, glows) get none
+            if (crown && wanted && (cmd & 4)) {
+                u8 uv[4][2], rgb[3];
+                for (int k = 0; k < n; k++) { const u32 t = word(i + 2 + (u32)k * per); uv[k][0] = (u8)t; uv[k][1] = (u8)(t >> 8); }
+                wanted = hd_tree_face(n, uv, 0, rgb) == TREE_CROWN;
+            }
+            if (wanted) {
+                Vertex v[4] = {};
+                for (int k = 0; k < n; k++) {
+                    const u32 xy = word(i + 1 + (u32)k * per);
+                    v[k].x = sx11(xy) + s_offx;
+                    v[k].y = sx11(xy >> 16) + s_offy;
+                }
+                if (g_pgxp) pgxp_apply(v, n);
+                s32 x0 = v[0].x, x1 = x0, y0 = v[0].y, y1 = y0;
+                VertexF f[4];
+                for (int k = 0; k < n; k++) {
+                    x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x);
+                    y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y);
+                    f[k] = VertexF{v[k].x + v[k].px, v[k].y + v[k].py, 0, 0, 0, 0, 0};
+                }
+                if (x1 - x0 >= 1024 || y1 - y0 >= 512) { i += len; continue; }
+                if (crown) for (int k = 0; k < n; k++) {
+                    s_crown.x0 = std::min(s_crown.x0, f[k].x); s_crown.x1 = std::max(s_crown.x1, f[k].x);
+                    s_crown.y0 = std::min(s_crown.y0, f[k].y); s_crown.y1 = std::max(s_crown.y1, f[k].y);
+                }
+                if (due && iy > 0) g_renderer->hd_ink(f, n, ix, iy, ds, crown ? 0x144006 : 0x0E0D0D);
+            }
+            i += len;
+        }
+    }
+}
+
 static void draw_polygon() {
     text_flush();
     u32 cmd = s_cmd[0] >> 24;
@@ -746,9 +818,99 @@ static void draw_polygon() {
         return;
     }
     if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
+    s16 hd_tile = -1, hd_obj = 0, hd_under = -1;
+    int hd_plain = TREE_NONE;
+    if (g_gpu_packet && hd_on() && g_renderer->hd()) {
+        const HdPacket h = hd_src_packet(g_gpu_packet);
+        const int hd_view = 1 + (s_offy & 1023) * 1024 + (s_offx & 1023);
+        int box[4] = {255, 255, 0, 0}; // of the picture
+        for (int k = 0; k < n; k++) { box[0] = std::min<int>(box[0], v[k].u); box[1] = std::min<int>(box[1], v[k].v); box[2] = std::max<int>(box[2], v[k].u); box[3] = std::max<int>(box[3], v[k].v); }
+        if (h.tile < 0 && !h.obj && tex && semi && quad && (st.texpage >> 5 & 3) == 1 && st.clut == 0x413E && box[1] == 32 && box[3] <= 64 && box[2] <= 32 &&
+            hd_model_glow((v[0].x + v[1].x + v[2].x + v[3].x) / 4.f - s_offx, (v[0].y + v[1].y + v[2].y + v[3].y) / 4.f - s_offy, (float)std::abs(v[3].y - v[0].y))) return;
+        if (h.tile < 0 && !h.obj && tex && semi && quad && (st.texpage >> 5 & 3) == 2 && st.clut == 0x413E && box[1] == 32 && box[3] <= 64 && box[2] <= 32) {
+            HdVertex q[4];
+            for (int k = 0; k < 4; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw > 0 ? v[k].pw : 1.f, 0, 0, 0};
+            const std::vector<HdVertex>& m = hd_model_shade(q);
+            w2_flush(true);
+            g_renderer->hd_model(m.data(), (int)m.size(), (float)s_offx, (float)s_offy, st, true);
+            for (int i : hd_model_over(q, hd_view)) {
+                const std::vector<HdVertex>& o = hd_model_draw(i, hd_ink() * gpu_display().h / 240.f, hd_view);
+                if (!o.empty()) g_renderer->hd_model(o.data(), (int)o.size(), (float)s_offx, (float)s_offy, st);
+            }
+            return;
+        }
+        if (h.tile >= 0) {
+            hd_tile = (s16)h.tile;
+            if (h.cam) hd_model_camera(*h.cam);
+            if (h.pad) {
+                float gx, gz, light[2] = {0, 0}; // the light along the picture's sides: from two corners on one side
+                hd_ground_glow(gx, gz);
+                for (int a = 0; a < n; a++) for (int b = 0; b < n; b++) {
+                    const int ca = k_hd_corners[h.order][a], cb = k_hd_corners[h.order][b], du = v[b].u - v[a].u, dv = v[b].v - v[a].v;
+                    const float l = ((cb & 1) - (ca & 1)) * gx + ((cb >> 1) - (ca >> 1)) * gz;
+                    if (du > 0 && !dv) light[0] = l;
+                    if (dv > 0 && !du) light[1] = l;
+                }
+                const int p = tex ? hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], true, light[0], light[1]) : -1;
+                hd_tile = p < 0 ? -1 : (s16)(HD_PICTURE + p);
+                if (p >= 0) {
+                    hd_under = (s16)h.tile;
+                    for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = 240; v[k].r = k_hd_corners[h.order][k]; }
+                }
+            } else for (int k = 0; k < n; k++) v[k].u = k_hd_corners[h.order][k];
+            double at[4][3];
+            bool all = true;
+            for (int k = 0; k < n; k++) all = all && hd_src_place(h, k, at[k]);
+            for (int k = 0; k < n && all; k++) all = std::hypot(at[k][0] - (v[k].x - s_offx), at[k][1] - (v[k].y - s_offy)) < 3; // else not this square any more
+            static const bool measure = getenv("TB_HD_MEASURE") != nullptr;
+            if (measure) hd_measure(v, n, at, all, h.tile);
+            for (int k = 0; k < n && all; k++) {
+                v[k].px = (float)(at[k][0] - (v[k].x - s_offx));
+                v[k].py = (float)(at[k][1] - (v[k].y - s_offy));
+                v[k].pw = (float)at[k][2];
+            }
+        } else if (h.obj && !semi) {
+            hd_obj = (s16)h.obj;
+            if (h.model >= 0) {
+                if (h.last) {
+                    w2_flush(true);
+                    const std::vector<HdVertex>& m = hd_model_draw(h.model, hd_ink() * gpu_display().h / 240.f, hd_view);
+                    if (!m.empty()) g_renderer->hd_model(m.data(), (int)m.size(), (float)s_offx, (float)s_offy, st);
+                }
+                return;
+            }
+            if (h.ink == h.obj) hd_ink_model(h.obj, st);
+            else hd_ink_model(h.ink, st, false, 1.4f); // a vehicle's part
+            const int p = h.tree || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
+            if (p >= 0) {
+                hd_tile = (s16)(HD_PICTURE + p);
+                HdVertex q[3];
+                for (int k = 0; k < 3; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw, 0, 0, 0};
+                const float l = hd_picture_light(q, v[0].g);
+                for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = (u8)std::min(255.f, 240 * l + 0.5f); } // 240: as painted
+            }
+            if (h.tree && tex) {
+                u8 uv[4][2], rgb[3];
+                int light = 0;
+                for (int k = 0; k < n; k++) { uv[k][0] = v[k].u; uv[k][1] = v[k].v; light += v[k].r + v[k].g + v[k].b; }
+                hd_plain = hd_tree_face(n, uv, light / (3 * n), rgb);
+                if (hd_plain == TREE_CROWN) hd_ink_model(h.obj, st, true);
+                if (hd_plain) for (int k = 0; k < n; k++) { v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2]; }
+                if (hd_plain == TREE_CROWN) for (int k = 0; k < n; k++) { // smooth, by where on the crown
+                    const float w = std::max(1.f, s_crown.x1 - s_crown.x0), h = std::max(1.f, s_crown.y1 - s_crown.y0);
+                    hd_crown((v[k].x + v[k].px - s_crown.x0) / w, (v[k].y + v[k].py - s_crown.y0) / h, rgb);
+                    v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2];
+                }
+            }
+        }
+    }
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0) | (gouraud ? PF_GOURAUD : 0);
     if (tex && (s_e1 & 0x800) && s_tex_disable_allowed) flags &= ~PF_TEXTURED;
+    if (hd_plain) flags = (flags & ~(PF_TEXTURED | PF_RAW | PF_GOURAUD)) | (hd_plain == TREE_CROWN ? PF_GOURAUD : 0);
     GpuDrawState ds = st;
+    ds.hd_tile = hd_tile;
+    ds.hd_under = hd_under;
+    ds.hd_obj = hd_obj;
     ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
     if (tex) {
         int u0 = 255, v0 = 255, u1 = 0, v1 = 0, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);

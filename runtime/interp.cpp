@@ -5,6 +5,7 @@
 // primitive halfway between its two positions. Presentation only: emulated state is never touched, so it is
 // also safe online. Cost: the newest frame reaches the screen one vblank (16.7 ms) later.
 #include "psx.h"
+#include "hd_world.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -133,6 +134,7 @@ void finalize(Frame& f) {
         if (!(p.flags & PF_TEXTURED) && p.kind != K_POLY) h = fnv(h, p.color);
         h = fnv(h, (u64)(u16)(c1x - f.ox) | (u64)(u16)(c1y - f.oy) << 16 | (u64)(u16)(c2x - f.ox) << 32 | (u64)(u16)(c2y - f.oy) << 48);
         h = fnv(h, (u8)p.st.icon);
+        if (p.st.hd_tile >= 0) h = fnv(h, (u64)p.st.hd_tile); // a square of the ground, known by its place
         p.key = h;
     }
 }
@@ -675,6 +677,23 @@ void draw(const Frame& A, const Frame& B, float t) {
             oy *= k;
         }
     };
+    // the HD trial: a model's ink comes before its first face (gpu.cpp), here around where its faces are now
+    static std::unordered_map<int, std::vector<const Prim*>> models;
+    models.clear();
+    if (hd_on())
+        for (const Prim& b : B.prims) if (b.on_screen && b.st.hd_obj && b.kind == K_POLY) models[b.st.hd_obj].push_back(&b);
+    const DisplayInfo& dd = gpu_display();
+    const float iy = hd_ink() * dd.h / 240.f;
+    const float ix = iy * dd.w * 3 / (dd.h * 4.f) * (g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.f : 1.f);
+    auto ink = [&](const Prim& b, const GpuDrawState& st) {
+        VertexF v[4];
+        for (int k = 0; k < b.n; k++) {
+            float mx, my;
+            move(b.dx[k], b.dy[k], mx, my);
+            v[k] = VertexF{b.v[k].x + b.v[k].px + mx + dx, b.v[k].y + b.v[k].py + my + dy, 0, 0, 0, 0, 0};
+        }
+        if (!too_big(b.v[0], b.v[1], b.v[2])) g_renderer->hd_ink(v, b.n, ix, iy, st);
+    };
     for (const Prim& b : B.prims) {
         if (!b.on_screen) continue;
         const Prim* a = b.match >= 0 ? &A.prims[b.match] : nullptr; // matched: the colours blend too
@@ -697,6 +716,13 @@ void draw(const Frame& A, const Frame& B, float t) {
             float sum = 0, mx, my;
             for (int k = 0; k < b.n; k++) { move(b.dx[k], b.dy[k], mx, my); sum += mx; }
             st.w2c += sum / b.n;
+        }
+        if (b.st.hd_obj && iy > 0) {
+            auto m = models.find(b.st.hd_obj);
+            if (m != models.end()) {
+                for (const Prim* p : m->second) ink(*p, st);
+                models.erase(m);
+            }
         }
         switch (b.kind) {
         case K_POLY: {

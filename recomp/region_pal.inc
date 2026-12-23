@@ -7,6 +7,11 @@
 static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
     {"ENG", 0x80055600u, "mouse_aim_unit_end"},   // a unit's update (battle_mouse.cpp)
+    // the HD trial: a view, a part of a model, the crates (hd_source.cpp)
+    {"ENG", 0x800A59B8u, "hd_src_view_end"},
+    {"ENG", 0x80096D90u, "hd_src_part_end"},
+    {"ENG", 0x8009B0F0u, "hd_src_part_end"},
+    {"ENG", 0x8009B988u, "hd_src_part_end"},
 };
 
 // More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -15,6 +20,14 @@ static const RetHook k_return_hooks[] = {
 // A patch changes the C emitted for one instruction: `from` (once in it) becomes `to`; without `from`, `to` runs
 // after the instruction.
 static Patch k_patches[] = {
+    // the HD trial: a square of the ground written, the loops over each kind of object (hd_source.cpp)
+    {"ENG", 0x800B1F30u, nullptr, "hd_src_square(c->r[6], c->r[7]);"},
+    {"ENG", 0x800991B8u, nullptr, "hd_src_object(c->r[17]);"},
+    {"ENG", 0x800997D0u, nullptr, "hd_src_object(c->r[17]);"},
+    {"ENG", 0x80099B74u, nullptr, "hd_src_object(c->r[16]);"},
+    {"ENG", 0x80099F48u, nullptr, "hd_src_object(c->r[16]);"},
+    {"ENG", 0x8009A654u, nullptr, "hd_src_object(c->r[16]);"},
+    {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
     // neutral teams start at 6 instead of 4
     {"ENG", 0x8006F634u, "+ 4u", "+ (g_six ? 6u : 4u)"},
     {"ENG", 0x8006F7BCu, "+ 4u", "+ (g_six ? 6u : 4u)"},
@@ -291,6 +304,13 @@ static Patch k_patches[] = {
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
+    // the HD trial (hd_source.cpp)
+    {"ENG", 0x800A59B8u, "hd_src_view();"},
+    {"ENG", 0x80096D90u, "hd_src_part();"},
+    {"ENG", 0x8009B0F0u, "hd_src_part();"},
+    {"ENG", 0x8009B988u, "hd_src_part();"},
+    {"ENG", 0x800B20ECu, "hd_src_mesh(c);"},
+    {"ENG", 0x800B24A8u, "hd_src_mesh(c);"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): an order's sides, is its pile complete, where to
     // put a crate
     {"GAME", 0x800E4C50u, "if (big_pad_shape(c)) return;"},

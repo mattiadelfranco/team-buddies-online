@@ -1,5 +1,6 @@
 // sched.cpp - event scheduler, interrupt controller, root counters and DMA.
 #include "psx.h"
+#include "hd_world.h"
 #include <chrono>
 
 // ---------------------------------------------------------------- scheduler
@@ -327,18 +328,23 @@ static void dma_run(int n) {
         if (tr) plog("dma list @%08X\n", addr);
         const bool views = view_list_begin(); // online: the list may hold another player's view
         hud_src_list_begin();                  // the battle HUD's pieces the port draws itself (hud_source.cpp)
-        while (guard++ < 0x100000) {
-            u32 hdr = r32(addr);
-            u32 cnt = hdr >> 24;
+        hd_src_list(addr);                     // the HD trial: what each packet is (hd_source.cpp)
+        auto send = [&](u32 at) {
+            const u32 cnt = r32(at) >> 24;
             buf.resize(cnt);
-            for (u32 k = 0; k < cnt; k++) buf[k] = r32(addr + 4 + k * 4);
-            g_gpu_skip_draw = views && cnt && view_packet(addr, buf.data(), cnt);
+            for (u32 k = 0; k < cnt; k++) buf[k] = r32(at + 4 + k * 4);
+            g_gpu_skip_draw = views && cnt && view_packet(at, buf.data(), cnt);
             g_hud_mark = 0;
-            g_hud_src = cnt ? hud_src_packet(addr) : HUD_SRC_NONE;
-            if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", addr, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
-            g_gpu_packet = addr; // frame interpolation matches primitives by the order the game built them
+            g_hud_src = cnt ? hud_src_packet(at) : HUD_SRC_NONE;
+            if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
+            g_gpu_packet = at; // frame interpolation matches primitives by the order the game built them
             if (cnt) gpu_dma_write(buf.data(), (int)cnt);
             g_gpu_packet = 0;
+        };
+        while (guard++ < 0x100000) {
+            u32 hdr = r32(addr);
+            if (!hd_src_held(addr)) send(addr);
+            for (u32 a : hd_src_after(addr)) send(a);
             // the end: 0xFFFFFF (the console stops at bit 23, which is a RAM address here: 16 MB, rec.h)
             if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
             addr = hdr & RAM_MASK & ~3u;
