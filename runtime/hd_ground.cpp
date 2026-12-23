@@ -111,7 +111,7 @@ Rgb lit(Rgb c, float l) { return {c.r * std::pow(l, 1.25f), c.g * l, c.b * std::
 
 // A square's surface, rounded: the game's heights smoothed over most of a square around, and what lies on it smoothed
 // the same way, so that a hill's outline, its edges and the lines on it bend together. Eight steps per square.
-const int S = 8, K = 7, W = S + 3; // nodes -1 .. S + 1
+const int S = 8, K = 13, W = S + 3; // nodes -1 .. S + 1
 const int KINDS = 7;               // grass, stone, clay, raised green, water, lava, pad
 struct Tile {
     bool plain;                    // level all around and of one kind: nothing to round
@@ -139,9 +139,11 @@ template <class F> float high_at(float x, float z, F of) { // the game's surface
 }
 
 // the rounding given to a sharp edge: a little less than the smoothing, so that feet stay on the ground
-float round_by(float d) { const float e = d > 0 ? 0.12f : 0.04f, r = std::sqrt(d * d + e * e) - e; return d > 0 ? r : -r; }
+float round_by(float d) { const float e = d > 0 ? 0.10f : 0.04f, r = std::sqrt(d * d + e * e) - e; return d > 0 ? r : -r; }
 
-float bump(float d) { return std::exp(-d * d / (2 * 0.36f * 0.36f)); } // d in squares
+float bump(float d, float wide) { return std::exp(-d * d / (2 * wide * wide)); } // d in squares
+const float WIDTHS[4] = {0.36f, 0.48f, 0.54f, 0.85f}; // small things, the surface, outlines on the ground, the light
+enum { FINE, SURFACE, OUTLINE, LIGHTING };
 
 void smooth_tile(int x, int z, Tile& t) {
     t.kind = s_stuff[z][x][0];
@@ -149,33 +151,29 @@ void smooth_tile(int x, int z, Tile& t) {
     const float h = s_high[z][x];
     for (int j = std::max(0, z - 2); j <= std::min(N, z + 3); j++) for (int i = std::max(0, x - 2); i <= std::min(N, x + 3); i++) t.plain &= s_high[j][i] == h;
     for (bool& b : t.has) b = false;
-    for (int j = std::max(0, z - 1); j <= std::min(N - 1, z + 1); j++)
-        for (int i = std::max(0, x - 1); i <= std::min(N - 1, x + 1); i++) for (u8 k : s_stuff[j][i]) { t.has[k] = true; t.plain &= k == t.kind; }
-    // the slope at the corners, over two squares: an edge shades from one face to the other all the way across them
-    float gx[2][2], gz[2][2];
-    auto high = [](int i, int j) { return calm(s_high[std::clamp(j, 0, N)][std::clamp(i, 0, N)]); };
-    for (int k = 0; k < 4; k++) {
-        const int i = x + (k & 1), j = z + (k >> 1);
-        gx[k >> 1][k & 1] = (high(i + 1, j) - high(i - 1, j)) / 3 + (high(i + 2, j) - high(i - 2, j)) / 12;
-        gz[k >> 1][k & 1] = (high(i, j + 1) - high(i, j - 1)) / 3 + (high(i, j + 2) - high(i, j - 2)) / 12;
-    }
+    for (int j = std::max(0, z - 2); j <= std::min(N - 1, z + 2); j++)
+        for (int i = std::max(0, x - 2); i <= std::min(N - 1, x + 2); i++) for (u8 k : s_stuff[j][i]) { t.has[k] = true; t.plain &= k == t.kind; }
     const int M = W + 2 * K;
-    float game[W][W] = {}, soft[W][W] = {}, game2[W][W] = {}, soft2[W][W] = {}; // 2: for the light
+    float game[W][W] = {}, soft[W][W] = {}, game2[W][W] = {}, soft2[W][W] = {}, open[W][W] = {}; // 2: for the light
     if (!t.plain) {
-        float w[2 * K + 1], sum = 0;
-        for (int k = -K; k <= K; k++) sum += w[k + K] = bump((float)k / S);
-        for (float& v : w) v /= sum;
+        float ws[4][2 * K + 1];
+        for (int n = 0; n < 4; n++) {
+            float sum = 0;
+            for (int k = -K; k <= K; k++) sum += ws[n][k + K] = bump((float)k / S, WIDTHS[n]);
+            for (float& v : ws[n]) v /= sum;
+        }
         static float a[M][M], b[W][M];
-        auto blur = [&](float (&to)[W][W]) {
+        auto blur = [&](float (&to)[W][W], int width) {
+            const float* w = ws[width];
             for (int j = 0; j < W; j++) for (int i = 0; i < M; i++) { float v = 0; for (int k = 0; k <= 2 * K; k++) v += w[k] * a[j + k][i]; b[j][i] = v; }
             for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { float v = 0; for (int k = 0; k <= 2 * K; k++) v += w[k] * b[j][i + k]; to[j][i] = v; }
         };
         for (int j = 0; j < M; j++) for (int i = 0; i < M; i++) a[j][i] = high_at(x + (float)(i - K - 1) / S, z + (float)(j - K - 1) / S, calm);
         for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) game2[j][i] = a[j + K][i + K];
-        blur(soft2);
+        blur(soft2, LIGHTING);
         for (int j = 0; j < M; j++) for (int i = 0; i < M; i++) a[j][i] = high_at(x + (float)(i - K - 1) / S, z + (float)(j - K - 1) / S, [](float v) { return v; });
         for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) game[j][i] = a[j + K][i + K];
-        blur(soft);
+        blur(soft, SURFACE);
         static u8 kind[M][M][4]; // around each node, a little to each side: a node may lie on an edge
         for (int j = 0; j < M; j++)
             for (int i = 0; i < M; i++)
@@ -187,17 +185,27 @@ void smooth_tile(int x, int z, Tile& t) {
         for (int m = 0; m < KINDS; m++) {
             if (!t.has[m]) continue;
             for (int j = 0; j < M; j++) for (int i = 0; i < M; i++) { int n = 0; for (u8 k : kind[j][i]) n += k == m; a[j][i] = (float)n / 4; }
-            blur(t.part[m]);
+            blur(t.part[m], FINE);
+            if (m == 0) blur(open, OUTLINE);
         }
+        // an outline on the ground bends wider than what is on the land: the grass takes its wide share, the others keep theirs of the rest
+        if (t.has[0])
+            for (int j = 0; j < W; j++)
+                for (int i = 0; i < W; i++) {
+                    const float land = 1 - t.part[0][j][i];
+                    float most = 0;
+                    int best = -1;
+                    for (int m = 1; m < KINDS; m++) if (t.has[m] && t.part[m][j][i] > most) { most = t.part[m][j][i]; best = m; }
+                    if (land > 1e-3f) { for (int m = 1; m < KINDS; m++) if (t.has[m]) t.part[m][j][i] *= (1 - open[j][i]) / land; }
+                    else if (best > 0) t.part[best][j][i] = 1 - open[j][i];
+                    t.part[0][j][i] = open[j][i];
+                }
     }
     for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { t.up[j][i] = round_by(soft[j][i] - game[j][i]); t.high[j][i] = t.plain ? h : game[j][i] + t.up[j][i]; }
     for (int j = 0; j < W; j++)
         for (int i = 0; i < W; i++) {
             const int i0 = std::max(0, i - 1), i1 = std::min(W - 1, i + 1), j0 = std::max(0, j - 1), j1 = std::min(W - 1, j + 1);
-            const float u = std::clamp((float)(i - 1) / S, 0.f, 1.f), v = std::clamp((float)(j - 1) / S, 0.f, 1.f);
-            auto wide = [&](const float (&g)[2][2]) { return (g[0][0] * (1 - u) + g[0][1] * u) * (1 - v) + (g[1][0] * (1 - u) + g[1][1] * u) * v; };
-            const float sx = 0.6f * wide(gx) + 0.4f * (soft2[j][i1] - soft2[j][i0]) * S / (float)(i1 - i0);
-            const float sz = 0.6f * wide(gz) + 0.4f * (soft2[j1][i] - soft2[j0][i]) * S / (float)(j1 - j0);
+            const float sx = (soft2[j][i1] - soft2[j][i0]) * S / (float)(i1 - i0), sz = (soft2[j1][i] - soft2[j0][i]) * S / (float)(j1 - j0);
             // one sun, where the game's own light comes from (measured on its colours), its shade a little lighter;
             // hollows darker, edges lighter
             // a low slope counts for more than it is, or a shallow hollow would look level
@@ -206,7 +214,7 @@ void smooth_tile(int x, int z, Tile& t) {
             float s = 0.61f + (0.32f * ax + 0.39f + 0.39f * az) / l;
             s = s < 1 ? 1 - (1 - s) * 0.68f : 1 + (s - 1) * 0.7f;
             const float in = soft2[j][i] - game2[j][i];
-            s *= in > 0 ? 1 - 0.20f * (1 - std::exp(-in / 0.06f)) : 1 + 0.10f * (1 - std::exp(in / 0.08f));
+            s *= in > 0 ? 1 - 0.20f * (1 - std::exp(-in / 0.16f)) : 1 + 0.10f * (1 - std::exp(in / 0.2f));
             const float bx = std::clamp(x + (float)(i - 1) / S, 0.f, (float)N), bz = std::clamp(z + (float)(j - 1) / S, 0.f, (float)N);
             t.light[j][i] = s * bilinear(bx, bz, [](int p, int q) { return s_burn[q][p]; });
         }
@@ -530,7 +538,7 @@ bool hd_ground_ready(u32 tiles, u32 vertices) {
         const bool other = (cut[(size_t)i] & 2) != 0;
         if (s_other_cut[i / N][i % N] == other) continue;
         s_other_cut[i / N][i % N] = other;
-        for (int b = std::max(0, i / N - 1); b <= std::min(N - 1, i / N + 1); b++) for (int a = std::max(0, i % N - 1); a <= std::min(N - 1, i % N + 1); a++) forget(a, b);
+        for (int b = std::max(0, i / N - 2); b <= std::min(N - 1, i / N + 2); b++) for (int a = std::max(0, i % N - 2); a <= std::min(N - 1, i % N + 2); a++) forget(a, b);
     }
     read_burns(vertices, &ram);
     build();
