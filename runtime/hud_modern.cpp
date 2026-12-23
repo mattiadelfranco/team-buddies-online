@@ -960,8 +960,16 @@ const FpsOverlay* hud_modern_build_box(int ww, int wh, const BuildBoxView& v, co
                 const BuildIcon& b = icons.icon[i];
                 if (i == 0) hd_icon(p, HD_CRATE, (float)x + pad, (float)y + pad, (float)C);
                 else if (b.w > 0) {
-                    const float z = (float)C / std::max(b.w, b.h), bw = b.w * z, bh = b.h * z;
-                    vec_image(p, b.px.data(), b.w, b.h, x + pad + (C - bw) / 2, y + pad + (C - bh) / 2, bw, bh);
+                    // without its empty border, so that every item fills its cell alike
+                    int x0 = b.w, y0 = b.h, x1 = -1, y1 = -1;
+                    for (int t = 0; t < b.w * b.h; t++)
+                        if (b.px[(size_t)t] >> 24) { x0 = std::min(x0, t % b.w); x1 = std::max(x1, t % b.w); y0 = std::min(y0, t / b.w); y1 = std::max(y1, t / b.w); }
+                    if (x1 < 0) return;
+                    const int cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+                    std::vector<u32> cut((size_t)cw * ch);
+                    for (int t = 0; t < cw * ch; t++) cut[(size_t)t] = b.px[(size_t)(y0 + t / cw) * b.w + x0 + t % cw];
+                    const float z = (float)C / std::max(cw, ch), bw = cw * z, bh = ch * z;
+                    vec_image(p, cut.data(), cw, ch, x + pad + (C - bw) / 2, y + pad + (C - bh) / 2, bw, bh);
                 } else {
                     const std::string t = std::to_string(i); // not found: its number
                     vec_text(p, t, x + (cell - vec_text_width(t, 48 * u)) / 2, y + cell * 0.68f, 48 * u, 9 * u);
@@ -976,7 +984,10 @@ const FpsOverlay* hud_modern_build_box(int ww, int wh, const BuildBoxView& v, co
                 hd_plate(p, (float)rx, (float)ry, (float)row_w, (float)row_h, r + k, u, PLATE_NIGHT, 0.86f);
                 for (int i = 0; i < BUILD_ROWS; i++) {
                     const int x = rx + k + i * cell, y = ry + k;
+                    // the chosen one on a gold plate, a gold frame around the one under the pointer
                     if (v.hot == 2 + i || i == v.row) box(x, y, true);
+                    if (v.hot == 2 + i && i != v.row)
+                        hd_plate(p, x + 8 * u, y + 8 * u, cell - 16 * u, cell - 16 * u, r - 6 * u, u, PLATE_NIGHT);
                     item(i, x, y);
                 }
             }
