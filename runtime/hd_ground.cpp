@@ -45,7 +45,8 @@ std::vector<V2> s_cross[N][N];
 float s_high[C][C];       // the corners' heights in the game, in squares
 float s_burn[C][C];       // 1, less where an explosion has darkened the ground
 u8 s_stuff[N][N][2];      // what each square's two triangles are made of
-const Rgb INK = {13, 13, 14}, DARK = {10, 108, 50}, CROSS = {0, 128, 74};
+const Rgb INK = {13, 13, 14}, DARK = {40, 148, 84}, CROSS = {58, 160, 100};
+// the colours are those of the unreleased version's screenshots: pale and blue green, orange earth, dark brown, soft blue
 
 float hgt(int x, int z) { // the rounded tops made flat
     const float h = s_plan.height[z][x] / 8.f;
@@ -59,11 +60,12 @@ bool flat_around(V2 c) { // the squares a cross covers are level in the game too
 }
 V3 at(int x, int z) { return {(float)x, hgt(x, z), (float)z}; }
 
-Rgb top_of(char c) { return c == 'b' ? Rgb{6, 140, 208} : c == 'o' ? Rgb{222, 150, 24} : c == 'p' ? DARK : Rgb{4, 166, 100}; }
-Rgb side_of(char c) { return c == 's' ? Rgb{184, 106, 50} : c == 'c' ? Rgb{148, 96, 62} : Rgb{4, 166, 100}; }
+const Rgb RAISED = {92, 188, 126};
+Rgb top_of(char c) { return c == 'b' ? Rgb{0, 137, 205} : c == 'o' ? Rgb{232, 158, 30} : c == 'p' ? DARK : RAISED; }
+Rgb side_of(char c) { return c == 's' ? Rgb{198, 105, 37} : c == 'c' ? Rgb{126, 74, 41} : RAISED; }
 
 // the light green: one colour. Light and dark only tell a change of level
-const Rgb LIGHT = {84, 152, 48};
+const Rgb LIGHT = {136, 199, 100};
 
 struct Tri { int x, z, out; int cx[3], cz[3]; bool level, grass; Rgb col; V3 n; };
 
@@ -107,7 +109,10 @@ float bilinear(float x, float z, float (*f)(int, int)) {
 }
 
 // light on a colour: the sun warms it, the shade cools it
-Rgb lit(Rgb c, float l) { return {c.r * std::pow(l, 1.25f), c.g * l, c.b * std::pow(l, 0.75f)}; }
+Rgb lit(Rgb c, float l) {
+    if (c.g > c.r && c.g > c.b && l < 1) return {c.r * std::pow(l, 1.9f), c.g * std::pow(l, 0.95f), c.b * std::pow(l, 0.85f)}; // grass turns blue green
+    return {c.r * std::pow(l, 1.25f), c.g * l, c.b * std::pow(l, 0.75f)};
+}
 
 // A square's surface, rounded: the game's heights smoothed over most of a square around, and what lies on it smoothed
 // the same way, so that a hill's outline, its edges and the lines on it bend together. Eight steps per square.
@@ -145,7 +150,7 @@ float bump(float d, float wide) { return std::exp(-d * d / (2 * wide * wide)); }
 const float WIDTHS[4] = {0.36f, 0.48f, 0.54f, 0.85f}; // small things, the surface, outlines on the ground, the light
 enum { FINE, SURFACE, OUTLINE, LIGHTING };
 
-float rim(float v) { return std::clamp(std::min(v, (float)N - v) / 1.5f, 0.f, 1.f); } // the wall around the map keeps the game's edge
+float rim(float v) { return std::clamp(std::min(v, (float)N - v) / 1.5f, 0.f, 1.f); } // nothing rises off the wall around the map
 
 void smooth_tile(int x, int z, Tile& t) {
     t.kind = s_stuff[z][x][0];
@@ -203,7 +208,7 @@ void smooth_tile(int x, int z, Tile& t) {
                     t.part[0][j][i] = open[j][i];
                 }
     }
-    for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { t.up[j][i] = round_by(soft[j][i] - game[j][i]) * rim(x + (float)(i - 1) / S) * rim(z + (float)(j - 1) / S); t.high[j][i] = t.plain ? h : game[j][i] + t.up[j][i]; }
+    for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { t.up[j][i] = round_by(soft[j][i] - game[j][i]); if (t.up[j][i] > 0) t.up[j][i] *= rim(x + (float)(i - 1) / S) * rim(z + (float)(j - 1) / S); t.high[j][i] = t.plain ? h : game[j][i] + t.up[j][i]; }
     for (int j = 0; j < W; j++)
         for (int i = 0; i < W; i++) {
             const int i0 = std::max(0, i - 1), i1 = std::min(W - 1, i + 1), j0 = std::max(0, j - 1), j1 = std::min(W - 1, j + 1);
@@ -214,7 +219,7 @@ void smooth_tile(int x, int z, Tile& t) {
             const float gain = 1 + 1.3f / (1 + 1.5f * (sx * sx + sz * sz)), ax = sx * gain, az = sz * gain;
             const float l = std::sqrt(ax * ax + az * az + 1);
             float s = 0.61f + (0.32f * ax + 0.39f + 0.39f * az) / l;
-            s = s < 1 ? 1 - (1 - s) * 0.68f : 1 + (s - 1) * 0.7f;
+            s = s < 1 ? 1 - (1 - s) * 0.62f : 1 + (s - 1) * 0.4f;
             const float in = soft2[j][i] - game2[j][i];
             s *= in > 0 ? 1 - 0.20f * (1 - std::exp(-in / 0.16f)) : 1 + 0.10f * (1 - std::exp(in / 0.2f));
             const float bx = std::clamp(x + (float)(i - 1) / S, 0.f, (float)N), bz = std::clamp(z + (float)(j - 1) / S, 0.f, (float)N);
