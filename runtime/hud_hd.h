@@ -7,7 +7,7 @@ float hud_hd_unit(double picture_h); // window pixels a unit of the drawings: 10
 
 enum HdIcon { HD_NONE = -1, HD_HEART, HD_SHELL, HD_GUN, HD_BAZOOKA, HD_GRENADE, HD_TANK, HD_BUDDY, HD_SUPER_BUDDY, HD_CRATE, HD_GLOBE, HD_NO, HD_CHECK,
               HD_CAR, HD_HAMMER, HD_ORDER, HD_CARRY, HD_CROSS, HD_LOW_AMMO, HD_TURRET, // from HD_CAR on: the pods' badges (HD_CARRY: the red square)
-              HD_KEY, HD_ICONS }; // HD_KEY: Domination's zone, in its team's colour (HD_GREY: nobody's)
+              HD_KEY, HD_ANKH, HD_BIN, HD_LANTERN, HD_ICONS }; // Domination's zones by map, in their team's colour (HD_GREY: nobody's)
 void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team = 0); // a square of size pixels
 
 // a plate as the ground's painted patches: a deep line, a thread of light at the top left, an even fill
@@ -58,3 +58,40 @@ void hd_radar(VecPic& p, float u, float radius, const std::vector<HdBlip>& blips
 // the CRC-32 (zlib) of the sprite's words in VRAM, row by row, low byte first (0: not known)
 bool hd_item(VecPic& p, int toy, const char* sprite, u32 crc, float x, float y, float size, int team = 0);
 bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool mega = false); // by the port's own name for it
+void hd_buddy(VecPic& p, float x, float y, float k, int team, bool dim = false); // the whole of one, 140 x 190, its feet at the bottom
+
+// hd_menu.cpp: the game's menus (front end) in the HD look. What the game's own routines were asked to draw in a frame,
+// in the game's places (640 x 256), drawn again over the whole window; the words of its pictures are the port's
+struct HdMenuPic {
+    int n;                    // the game's number of the picture
+    float x, y, w, h;         // its top left corner and size
+    int toy = -1;             // a toy's picture (57 to 237): its id, with the sprite's name and CRC (hd_item)
+    const char* sprite = nullptr;
+    u32 crc = 0;
+    std::string name;         // a map's name plate with a name of its own (the players' maps)
+    std::string key;          // a button's (246 to 253): the key that stands for it; empty: the pad's button,
+                              // drawn from px when that is set (another kind of pad)
+    const u32* px = nullptr;  // the game's picture, for one the port has no drawing of
+    int pw = 0, ph = 0;
+};
+struct HdMenuText { std::string s; float x, y, w, h; bool selected = false; u32 colour = 0xFFFFFF; int align = 0; bool scroll = false; }; // the letters' box; align: -1 left, 1 right; scroll: cut at HdMenu::win
+struct HdMenuBar { float x, y, w, h, value; };                                                       // 0 to 1
+// screens of the other overlays, numbers of the port's own: a mission's words (GET READY too), the park and the awards (only
+// the words, over the game's 3D scene) and a loading picture
+enum { HD_BRIEFING = 100, HD_PARK, HD_LOADING };
+struct HdMenu {
+    int state = -1;           // the game's number of the screen (800D18B4) or one of those; -1: another one, text only
+    int title = -1;           // HD_BRIEFING, HD_LOADING: the number of its title's words (hd_menu_words.inc)
+    std::string name;         // HD_LOADING: the map, when there is one
+    float win[4] = {};        // HD_BRIEFING: the window its words scroll in (x, y, w, h)
+    int lang = 0;             // 0 English, 1 Italian, 2 Spanish
+    std::vector<HdMenuPic> pics;
+    std::vector<HdMenuText> texts;
+    std::vector<HdMenuBar> bars;
+    float sel[4] = {};        // the box in the gold frame (x, y, w, h), w = 0: none
+};
+const char* hd_menu_word(int n, int lang); // of hd_menu_words.inc; nullptr: none
+void hd_menu(VecPic& p, int w, int h, const HdMenu& m); // the window's size; call it when something changed, not each frame
+// hd_medal.cpp: the story's medals, in the game's order: complete, all of it, wrong brothers, sheep sucker, mad mechs, pound, moon, incomplete
+bool hd_medal(VecPic& p, int n, float x, float y, float size);
+void hd_level(VecPic& p, float u, float w, float h, float full); // a mission's upright health bar, w x h units, from the bottom up

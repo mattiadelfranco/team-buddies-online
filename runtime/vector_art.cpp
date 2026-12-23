@@ -161,10 +161,9 @@ const Letter k_letters[] = {
 #include "hd_font.inc"
 };
 const Letter* letter(u8 c) {
-    static const Letter* by[256];
-    static bool made = false;
-    if (!made) { made = true; for (const Letter& l : k_letters) by[l.code & 255] = &l; }
-    return by[c] ? by[c] : by[(u8)'?'];
+    struct Table { const Letter* by[256] = {}; Table() { for (const Letter& l : k_letters) by[l.code & 255] = &l; } };
+    static const Table t;
+    return t.by[c] ? t.by[c] : t.by[(u8)'?'];
 }
 
 } // namespace
@@ -206,7 +205,7 @@ float vec_text_width(const std::string& s, float size) {
 // a letter once drawn is kept (its outline and its fill apart): numbers change many times a second
 struct Stamp { VecPic rim, fill; int left, top; }; // from the pen's position to the pictures' corner
 static const Stamp& stamp(u8 c, const Letter& l, float size, float rim, u32 colour, u32 rim_colour) {
-    static std::map<std::tuple<u8, int, int, u32, u32>, Stamp> kept;
+    thread_local std::map<std::tuple<u8, int, int, u32, u32>, Stamp> kept; // the menus are painted by a thread of their own
     if (kept.size() > 1500) kept.clear(); // window sizes come and go
     Stamp& s = kept[{c, (int)std::lround(size * 16), (int)std::lround(rim * 16), colour, rim_colour}];
     if (s.fill.w) return s;

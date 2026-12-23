@@ -16,6 +16,7 @@
 #include "platform_common.h"
 #include "hud_hd.h"
 #include "hud_views.h"
+#include "hd_front.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -125,6 +126,7 @@ void hud_modern_frame() {
     s_battle_next = false;
     pods_frame();
     hud_view_frame();
+    hd_front_frame();
     for (int i = 0; i < P_COUNT; i++) {
         if (!same(s_next[i], s_shown[i])) { s_shown[i] = s_next[i]; s_changed = true; }
         s_next[i].on = false;
@@ -669,6 +671,7 @@ int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
     int n = 0;
     s_panel_on = false;
     if (!hud_modern_on() || ww <= 0 || wh <= 0) return 0;
+    if (const FpsOverlay* menu = hd_front_overlay(ww, wh)) { out[0] = menu; return 1; } // the front end: no battle
     const bool any = s_shown[P_HEALTH].on || s_shown[P_AMMO].on || s_shown[P_TIMER].on;
     const bool views = hud_views_shown(); // the HD look, all but the player list
     if (!any && !views) return 0;

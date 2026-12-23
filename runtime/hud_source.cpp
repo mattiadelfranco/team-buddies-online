@@ -33,6 +33,7 @@
 #include "rec.h"
 #include "hud_hd.h"
 #include "hud_views.h"
+#include "hd_front.h"
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -66,10 +67,16 @@ bool s_pods_seen;
 void hud_src_enter(int src, u32 a0) {
     if (src == HUD_SRC_ICON) { s_depth = 0; s_views++; } // the outermost: a fresh start, should a return have been missed
     if (src == HUD_SRC_STATS || src == HUD_SRC_MARK) s_depth = 0;
-    if (src == HUD_SRC_RADAR || src == HUD_SRC_MAP || src == HUD_SRC_SCORES || src == HUD_SRC_ZONES) s_depth = 0;
+    if (src == HUD_SRC_RADAR || src == HUD_SRC_MAP || src == HUD_SRC_SCORES || src == HUD_SRC_ZONES || src == HUD_SRC_BARS) s_depth = 0;
     hud_view_enter(src, a0);
     if (s_depth >= 8) return;
     s_open[s_depth++] = {src, prim_pos(), a0};
+}
+
+// a0 its place (s16 x, y, the foot), a2 how full (4096: all), a3 its height; the same routine draws the one beside a unit in
+// a sight, which stays the game's (HUD_SRC_MARK)
+void hud_src_bar(CPU* c) {
+    if (s_depth > 0 && s_open[s_depth - 1].src == HUD_SRC_BARS) hud_view_bar((s16)mem_read16(c->r[4]), (int)c->r[7], (float)(s32)c->r[6] / 4096);
 }
 
 void hud_src_leave(int src) {
@@ -109,6 +116,7 @@ void hud_src_list_begin() {
 }
 
 int hud_src_packet(u32 addr) {
+    if (hd_front_packet(addr)) return HUD_SRC_PAGE;
     int src = HUD_SRC_NONE;
     u32 best = ~0u;
     int view = -1;
@@ -133,6 +141,7 @@ int hud_src_packet(u32 addr) {
 
 void hud_src_list_end() {
     hud_view_list_end();
+    hd_front_list_end();
     if (s_pods_seen) hud_modern_pods(s_pods.data(), (int)s_pods.size());
     // spans of this list are done; those of the next one, built meanwhile in the other buffer, wait for it
     std::vector<Span> keep;

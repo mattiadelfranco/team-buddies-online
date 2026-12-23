@@ -7,6 +7,7 @@ struct FpsOverlay;
 int hud_view_now();                                  // the number of the view being built (hud_source.cpp keeps it with its primitives)
 void hud_view_enter(int src, u32 a0);                // a routine of the HUD begins (HUD_SRC_*, rec.h), with its a0
 void hud_view_leave(int src, u32 a0);                // and ends
+void hud_view_bar(int x, int h, float full); // a mission's health bar
 void hud_view_text(int counter, const char* text);   // a counter's number: 0 health, 1 ammo
 void hud_view_sent(int view, int src);               // the list going out shows this piece of that view
 void hud_view_list_end();

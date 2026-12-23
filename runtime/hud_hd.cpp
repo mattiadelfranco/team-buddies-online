@@ -180,11 +180,22 @@ void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team) {
         q.line("M36 48V76", 0xFFB0A0, 7);
         break;
     case HD_TURRET: hd_picture(p, "turret", x, y, size); break;
-    case HD_KEY: { // bold, in a white rim: it has to be read small and on any ground
-        static const char* const KEY = "M50 8A25 25 0 0 1 64 54V58H84V72H64V78H84V92H38V54A25 25 0 0 1 50 8Z M50 24A9 9 0 1 0 50 42A9 9 0 1 0 50 24Z";
-        q.line(KEY, INK, 20);
-        q.line(KEY, WHITE, 11);
-        q.ink(KEY, team_of(team).base);
+    case HD_KEY: // the zones: bold, in a white rim, to be read small and on any ground
+    case HD_ANKH:
+    case HD_BIN:
+    case HD_LANTERN: {
+        static const char* const ZONE[4] = {
+            "M50 8A25 25 0 0 1 64 54V58H84V72H64V78H84V92H38V54A25 25 0 0 1 50 8Z M50 24A9 9 0 1 0 50 42A9 9 0 1 0 50 24Z",
+            "M50 8C74 8 78 32 62 46H88V62H59V92H41V62H12V46H38C22 32 26 8 50 8Z M50 22C42 22 44 34 50 41C56 34 58 22 50 22Z",
+            "M40 8H60V16H86V30H80L74 92H26L20 30H14V16H40Z",
+            "M36 8H64V16H60V24H76V34H72V78H80V92H20V78H28V34H24V24H40V16H36Z"};
+        const Shades t = team_of(team);
+        const char* d = ZONE[i - HD_KEY];
+        q.line(d, INK, 20);
+        q.line(d, WHITE, 11);
+        q.ink(d, t.base);
+        if (i == HD_BIN) { q.line("M20 30H80", INK, 5); q.line("M37 42L40 80M50 42V80M63 42L60 80", INK, 5); }
+        if (i == HD_LANTERN) { q.ink("M38 38H62V74H38Z", 0xFFF3B0, 4); q.fill("M50 44C54 52 58 56 58 62A8 8 0 0 1 42 62C42 56 46 52 50 44Z", 0xF08018); }
         break;
     }
     case HD_CHECK: q.ink("M16 54L30 40L44 54L74 20L88 34L44 82Z", 0x7CF06A); break;
@@ -404,4 +415,25 @@ void hd_radar(VecPic& p, float u, float R, const std::vector<HdBlip>& blips, boo
             const float len = std::max(1e-3f, square ? std::max(std::fabs(b.x), std::fabs(b.y)) : std::hypot(b.x, b.y)), x = b.x / len, y = b.y / len;
             vec_path(p, "M0 -17L15 8H-15Z", {m + x * r, m + y * r, u, std::atan2(x, -y) * 57.29578f}, team_of(b.team).base, INK, 4);
         }
+}
+
+void hd_buddy(VecPic& p, float x, float y, float k, int team, bool dim) {
+    const Shades t = dim ? greyed(team_of(team)) : team_of(team);
+    Pen q{p, {x, y, k}};
+    q.ink("M30 142H64V186H12V172C12 156 20 146 30 142Z M110 142H76V186H128V172C128 156 120 146 110 142Z", 0x2A2C32);
+    capsule(p, x + 33 * k, y + 4 * k, k, t, 1);
+    q.fill("M35.5 92H104.5V103H35.5Z", INK);
+    q.ink("M59 89H81V106H59Z", dim ? 0x9A9A9A : 0xF7DC00, 4);
+    q.ink("M4 92A17 17 0 1 1 38 92A17 17 0 1 1 4 92Z M102 92A17 17 0 1 1 136 92A17 17 0 1 1 102 92Z", dim ? 0xB4B6BA : WHITE);
+}
+
+void hd_level(VecPic& p, float u, float w, float h, float full) {
+    p.size((int)std::ceil(w * u), (int)std::ceil(h * u));
+    full = std::clamp(full, 0.f, 1.f);
+    vec_rect(p, 0, 0, w * u, h * u, w * u / 2, INK);
+    vec_rect(p, 5 * u, 5 * u, (w - 10) * u, (h - 10) * u, (w - 10) * u / 2, 0x3A1412);
+    const float fh = (h - 10) * full;
+    if (fh < 1) return;
+    vec_rect(p, 5 * u, (h - 5 - fh) * u, (w - 10) * u, fh * u, std::min(w - 10, fh) * u / 2, 0xDE3E20);
+    if (fh > 24) vec_rect(p, 10 * u, (h + 5 - fh) * u, 5 * u, (fh - 20) * u, 2.5f * u, 0xFF9A76);
 }

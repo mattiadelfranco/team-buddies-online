@@ -201,6 +201,22 @@ static Patch k_patches[] = {
     {"ENG", 0x8008B7D4u, nullptr, "online_radar_mark_end();"},
     // the mouse aims (battle_mouse.cpp): a buddy that walks almost straight ahead does not look as if he walked backwards
     {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
+    // the HD look's menus (hd_front.cpp): their frame begins, and is built, before it is sent
+    {"MNU", 0x800C5C50u, nullptr, "hd_front_begin();"},
+    {"MNU", 0x800C5D54u, nullptr, "hd_front_end();"},
+    // a mission's words and GET READY (the same routine in both overlays), the park; the loading pictures' bar
+    {"ROT", 0x800CDBA4u, nullptr, "hd_page_briefing(c);"},
+    {"ROT", 0x800CE00Cu, nullptr, "hd_page_end();"},
+    {"MNU", 0x800C47D4u, nullptr, "hd_page_briefing(c);"},
+    {"MNU", 0x800C4C3Cu, nullptr, "hd_page_end();"},
+    {"ROT", 0x800C4A80u, nullptr, "hd_page_park(mem_read32(0x800CFC44u));"},
+    {"ROT", 0x800C4AF8u, nullptr, "hd_page_end();"},
+    {"ROT", 0x800C6718u, nullptr, "hd_page_prompt(c);"},
+    {"ROT", 0x800C8148u, nullptr, "hd_page_turn(c, 1);"},
+    {"ROT", 0x800C8158u, nullptr, "hd_page_turn(c, 2);"},
+    {"ENG", 0x8008F170u, nullptr, "hd_page_medal_end();"},
+    {"SYS", 0x80042BF8u, nullptr, "hd_page_text_end(c->r[9]);"},
+    {"SYS", 0x8003B1BCu, nullptr, "hd_load_bar((s16)c->r[3]);"},
     // hud_style = modern: the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
     {"ENG", 0x8007BF9Cu, nullptr, "hud_src_leave(HUD_SRC_ICON);"},
@@ -210,6 +226,10 @@ static Patch k_patches[] = {
     {"ENG", 0x80094DE0u, nullptr, "hud_src_leave(HUD_SRC_SCORES);"},
     {"ENG", 0x800A6E54u, nullptr, "hud_src_leave(HUD_SRC_ZONES);"},
     {"ENG", 0x800A7010u, nullptr, "hud_src_leave(HUD_SRC_ZONES);"},
+    {"ENG", 0x80095528u, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
+    {"ENG", 0x80095734u, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
+    {"ENG", 0x80095420u, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
+    {"ENG", 0x8009583Cu, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
     {"ENG", 0x80094170u, nullptr, "hud_src_leave(HUD_SRC_STATS);"},
     {"ENG", 0x80094BECu, nullptr, "hud_src_leave(HUD_SRC_STATS_ICON);"},
     {"ENG", 0x8009459Cu, nullptr, "hud_src_leave(HUD_SRC_TIMER);"},
@@ -354,8 +374,22 @@ static Hook k_entry_hooks[] = {
     // online TEAM SELECT: no strength stars (full strength for all); with 5 or 6 players the screen's panels and
     // arrows make way for the port's six (online_menu.cpp: flow_draw)
     {"MNU", 0x800CB008u, "if (online_no_stars()) return;"},
-    {"MNU", 0x800CD06Cu, "if (online_ts_hide(c->r[31])) return;"},
-    {"MNU", 0x800CD9ACu, "if (online_ts_hide(c->r[31])) return;"},
+    {"MNU", 0x800CD06Cu, "if (online_ts_hide(c->r[31])) return; hd_front_picture(c);"},
+    {"MNU", 0x800CD9ACu, "if (online_ts_hide(c->r[31])) return; hd_front_text(c);"},
+    // the HD look's menus (hd_front.cpp): what a frame of the front end draws (with the two above)
+    {"MNU", 0x800CD160u, "hd_front_wide(c);"},
+    {"MNU", 0x800C9938u, "hd_front_bar(c);"},
+    {"ROT", 0x800CE03Cu, "hd_page_title(c->r[4]);"},
+    {"MNU", 0x800C4C6Cu, "hd_page_title(c->r[4]);"},
+    {"ROT", 0x800CE708u, "hd_page_picture(c, 0x800CFDFCu);"},
+    {"MNU", 0x800C530Cu, "hd_page_picture(c, 0x800CF95Cu);"},
+    {"ROT", 0x800C7FE8u, "hd_page_turn(c, 0);"},
+    {"SYS", 0x80042490u, "hd_page_text(c);"},
+    {"ENG", 0x8008EF48u, "hd_page_medal(c);"},
+    // LOADING; a level's picture (8004D8C8, the level: +6 its map, +28 0 a battle); the bar goes
+    {"SYS", 0x8003A6CCu, "hd_load_begin(-1);"},
+    {"SYS", 0x8003ABB8u, "if (!mem_read32(0x8004D8E4u)) hd_load_begin((int)mem_read16(0x8004D8CEu));"},
+    {"SYS", 0x8003B070u, "hd_load_end();"},
     // online: a mark on the radar (2 players, 3 or more); the other players' units are left out (online_view.cpp)
     {"ENG", 0x8008AFC8u, "online_radar_mark(c->r[31], c->r[7]); hud_src_radar_mark(c);"},
     {"ENG", 0x8008B518u, "online_radar_mark(c->r[31], c->r[5]); hud_src_map_mark(c);"},
@@ -371,7 +405,13 @@ static Hook k_entry_hooks[] = {
     // Domination's markers at the left: one view, split screen; one marker
     {"ENG", 0x800A6CB4u, "hud_src_enter(HUD_SRC_ZONES, 0);"},
     {"ENG", 0x800A6E60u, "hud_src_enter(HUD_SRC_ZONES, 0);"},
-    {"ENG", 0x800A701Cu, "hud_src_zone(c->r[7]);"},
+    {"ENG", 0x800A701Cu, "hud_src_zone(c->r[7], mem_read32(0x800C04A4u));"},
+    // the upright health bars of missions 4, 14, 22 and 30, in the pods' place, and the routine that draws one
+    {"ENG", 0x8009542Cu, "hud_src_enter(HUD_SRC_BARS, 0);"},
+    {"ENG", 0x80095534u, "hud_src_enter(HUD_SRC_BARS, 0);"},
+    {"ENG", 0x80095288u, "hud_src_enter(HUD_SRC_BARS, 0);"},
+    {"ENG", 0x80095740u, "hud_src_enter(HUD_SRC_BARS, 0);"},
+    {"ENG", 0x80094E9Cu, "hud_src_bar(c);"},
     {"ENG", 0x800940D8u, "hud_src_enter(HUD_SRC_STATS, c->r[4]);"},
     {"ENG", 0x800945A8u, "hud_src_enter(HUD_SRC_STATS_ICON, c->r[4]);"},
     {"ENG", 0x800944F4u, "hud_src_enter(HUD_SRC_TIMER, c->r[4]);"},

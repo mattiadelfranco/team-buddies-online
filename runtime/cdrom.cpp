@@ -3,6 +3,7 @@
 #include "rec.h"
 #include "region.h"
 #include "psx.h"
+#include "hd_front.h"
 #include "level_gen.h"
 #include "tbmap.h"
 #include "texpack.h"
@@ -404,6 +405,21 @@ static void pack_label(CPU* c, const Pack& p) {
         gpu_vram_write(832, 448, 16, 1, label.data());
     }
     c->r[4] = EXTRA_SPRITE;
+}
+
+// the same name as text (hd_front.cpp)
+std::string cd_custom_map_name() {
+    const u32 f = mem_read16(MENU_FILE);
+    std::string s;
+    if (const Pack* p = pack_of(f)) s = p->map.name;
+    else if (is_extra(f)) s = EXTRA_TAG[f - EXTRA_FILE];
+    for (char& ch : s) if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+    // two lines where a long one splits best
+    size_t cut = std::string::npos;
+    for (size_t i = 0; i < s.size(); i++)
+        if (s[i] == ' ' && (cut == std::string::npos || std::max(i, s.size() - i) < std::max(cut, s.size() - cut))) cut = i;
+    if (cut != std::string::npos && s.size() > 9) s[cut] = '\n';
+    return s;
 }
 
 // MNU 800C9E44: BATTLE SELECT draws the MAP name of the current map, sprite c->r[4] (800CAC6C draws record
@@ -1011,6 +1027,11 @@ u32 cd_session_pack_file() { return EXTRA_FILE + s_extras; }
 // Battle Hill's (USA 366, European SCES-02986 664; 0: not known), in this order of the maps' files
 static const int kCoverOf[][2] = {{0, 0}, {6, 1}, {11, 2}, {8, 3}, {17, 4}, {21, 5}, {25, 6}, {31, 7}, {34, 8}, {42, 9},
                                   {43, 10}, {44, 11}, {38, 12}, {39, 13}, {40, 14}, {41, 15}, {35, 16}, {45, 17}, {36, 18}, {37, 19}};
+int cd_map_cover(u32 map) {
+    if (s_pack_pick.load(std::memory_order_relaxed) || s_extra_pick.load(std::memory_order_relaxed)) return -1;
+    for (const auto& c : kCoverOf) if ((u32)c[0] == map) return c[1];
+    return -1;
+}
 static u32 cover_base() {
     if (!strcmp(game_code(), "SCES-01923")) return 0;
     return strcmp(game_region(), "Europe") == 0 ? 664 : 366;
