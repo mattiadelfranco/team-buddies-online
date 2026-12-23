@@ -180,6 +180,9 @@ void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team) {
         q.line("M36 48V76", 0xFFB0A0, 7);
         break;
     case HD_TURRET: hd_picture(p, "turret", x, y, size); break;
+    case HD_KEY: // the bow, the bit's two teeth and a thread of light
+        q.ink("M50 4A24 24 0 0 1 60 50V60H78V72H60V80H78V94H42V51A24 24 0 0 1 50 4Z M50 18A10 10 0 1 0 50 38A10 10 0 1 0 50 18Z", team_of(team).base);
+        break;
     case HD_CHECK: q.ink("M16 54L30 40L44 54L74 20L88 34L44 82Z", 0x7CF06A); break;
     default: break;
     }
@@ -287,7 +290,8 @@ void hd_pods(VecPic& p, float u, const std::vector<HdPod>& pods) {
         }
         static const Shades FLASH = {0xD8DCE0, 0xFFFFFF, 0xFFFFFF};
         capsule(p, x * u, 3 * u, u, q.hit ? FLASH : team_of(q.team), q.hit ? 1 : q.full);
-        if (q.item != HD_NONE) hd_icon(p, q.item, (x + 15) * u, 75 * u, 44 * u, q.team);
+        if (q.toy >= 0 && hd_item(p, q.toy, q.sprite, q.crc, (x + 15) * u, 75 * u, 44 * u, q.team)) {}
+        else if (q.item != HD_NONE) hd_icon(p, q.item, (x + 15) * u, 75 * u, 44 * u, q.team);
         else if (q.item_px && q.item_w > 0 && q.item_h > 0) {
             const float z = 46.f / std::max(q.item_w, q.item_h), w = q.item_w * z, h = q.item_h * z;
             vec_image(p, q.item_px, q.item_w, q.item_h, (x + 37 - w / 2) * u, (98 - h / 2) * u, w * u, h * u);
