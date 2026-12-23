@@ -43,7 +43,8 @@ std::vector<Seg> s_foot[N][N], s_seam[N][N], s_rim[N][N];  // lines that touch t
 std::vector<V2> s_cross[N][N];
 
 const Rgb INK = {13, 13, 14}, DARK = {10, 108, 50}, CROSS = {0, 128, 74};
-const V3 SUN = {-0.420f, 0.700f, 0.579f};
+// the game's own sun, in the order of its rows: fitted to the light its ground vertices carry on this map
+const V3 SUN = {-0.500f, 0.613f, -0.613f};
 
 float hgt(int x, int z) { // the rounded tops made flat
     const float h = s_plan.height[z][x] / 8.f;
@@ -121,9 +122,9 @@ float sky(float x, float z) {
 
 // how much of the sun raised land takes from the point at height h, 0..1, with a soft edge
 float cast(float x, float z, float h) {
-    const float dx = SUN.x / 0.715f, dz = (s_flip ? -1.f : 1.f) * SUN.z / 0.715f;
+    const float dx = SUN.x / 0.791f, dz = SUN.z / 0.791f;
     float most = 0;
-    for (float s = 0.125f; s < 4; s += 0.125f) most = std::max(most, bilinear(x + dx * s, z + dz * s, hgt) - h - s * 0.98f);
+    for (float s = 0.125f; s < 4; s += 0.125f) most = std::max(most, bilinear(x + dx * s, z + dz * s, hgt) - h - s * 0.775f);
     const float t = std::clamp(most / 3.0f, 0.f, 1.f); // a wide soft edge: no steps along a hill that runs across the squares
     return t * t * (3 - 2 * t);
 }
@@ -338,8 +339,8 @@ void paint(int x, int z, int out) {
                         auto real = [](int i, int j) { return s_plan.height[std::clamp(j, 0, N)][std::clamp(i, 0, N)] / 8.f; };
                         const V3 n = {(real(cx - 1, cz) - real(cx + 1, cz)) / 2, 1.f, (real(cx, cz - 1) - real(cx, cz + 1)) / 2};
                         const float ln = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
-                        const float dot = (n.x * SUN.x + n.y * SUN.y + (s_flip ? -1.f : 1.f) * n.z * SUN.z) / ln;
-                        c[k >> 1][k & 1] = 0.44f + 0.78f * dot; // a side turned away is in shade, not black
+                        const float dot = (n.x * SUN.x + n.y * SUN.y + n.z * SUN.z) / ln;
+                        c[k >> 1][k & 1] = std::clamp(0.59f + 0.62f * dot, 0.62f, 1.2f); // level ground 0.97; a side turned away is in shade, not black
                         h[k >> 1][k & 1] = hgt(x + (k & 1), z + (k >> 1));
                     }
                     // a value given at the corners, over the triangle's plane
