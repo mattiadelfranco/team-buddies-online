@@ -25,6 +25,7 @@ int s_tab;                     // 0 Explore, 1 My maps
 std::string s_open;            // the map whose page is open, by the server's id; "" the list
 std::string s_text;            // the search box
 bool s_typing;
+bool s_here;                   // the page was drawn since it was opened
 community::Ask s_asked;
 float s_scroll, s_mine_scroll;
 enum Dialog { D_NONE, D_REPORT, D_REPLACE, D_WITHDRAW, D_DELETE };
@@ -351,7 +352,11 @@ void community_draw(const CommunityApp& a) {
     using namespace ui;
     community::check_revoked();
     const View v = community::view();
-    if (!v.asked) community::list(s_asked);
+    if (!s_here) { // opened now: a map may have been approved, or taken down, since the last time
+        s_here = true;
+        community::list(s_asked);
+        if (s_tab) community::refresh_mine();
+    }
     if (!s_open.empty()) {
         const auto e = std::find_if(v.maps.begin(), v.maps.end(), [](const Entry& x) { return x.id == s_open; });
         if (e != v.maps.end()) { map_page(a, v, *e); return; }
@@ -363,6 +368,7 @@ void community_draw(const CommunityApp& a) {
     if (segmented(ID_CM_TAB, {a.page.r() - tw, 72, tw, 40}, tabs, s_tab)) {
         s_typing = false;
         if (s_tab) community::refresh_mine();
+        else community::list(s_asked);
         request_frame();
     }
     if (s_tab) my_maps(a, v);
@@ -447,7 +453,7 @@ void community_timer() {
     if (s_text != s_asked.text) search(s_asked.mode.c_str(), s_asked.popular);
 }
 void community_enter() { if (s_typing) community_timer(); }
-void community_leave() { s_typing = false; }
+void community_leave() { s_here = false; s_typing = false; }
 
 void community_shots(const std::wstring& dir, void (*frame)()) {
     View v;
