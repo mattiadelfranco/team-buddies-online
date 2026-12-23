@@ -18,6 +18,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -108,6 +109,21 @@ std::vector<std::string> list(const std::string& dir);
 // after the table, each next one 4-byte aligned after a 4-byte gap, the same
 // gap at the end.
 std::vector<u8> make_bind(const std::vector<std::pair<std::string, std::vector<u8>>>& files);
+
+// A JSON text (a manifest, what the maps server answers). False when it is not one.
+struct Json {
+    enum Kind { NUL, BOOL, NUM, STR, ARR, OBJ } kind = NUL;
+    double num = 0;
+    bool b = false;
+    std::string str;
+    std::vector<Json> arr;
+    std::map<std::string, Json> obj;
+    const Json* get(const char* k) const {
+        auto it = obj.find(k);
+        return kind == OBJ && it != obj.end() ? &it->second : nullptr;
+    }
+};
+bool json_read(const std::string& text, Json& out);
 
 u64 fnv(const u8* p, size_t n, u64 h = 1469598103934665603ull);
 

@@ -156,6 +156,8 @@ Custom levels are `.tbmap` files in the `maps` folder next to the game. BATTLE S
 and they work online and against the computer.
 
 - The launcher's **Maps** page makes, adds, plays, edits and removes them. A `.tbmap` can be dragged onto the window.
+- The **Community** page has the maps other players shared, each one approved before it shows, and shares yours (with a
+  Discord account). Nothing of the game travels: your launcher puts each map together from your own disc.
 - To make one, the page downloads the [level editor](https://github.com/mattiadelfranco/teambuddies-level-editor) with
   everything it needs and opens it in the browser. Start from one of the game's maps or from an empty one; saving puts
   the level in the page's list. It needs the SCES-02986 disc, and the launcher asks for editor v0.3.0 or newer.

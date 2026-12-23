@@ -13,7 +13,7 @@ How the build works: `docs/BUILDING.md`.
   `rec.h` is the interface to the recompiled code; `psx.h` the one between runtime modules.
 - `runtime/sdl/` — the SDL3 platform of Linux and macOS: window, audio, input, Vulkan renderer, online dialogs.
 - `runtime/shaders/` — the renderers' HLSL, the one source of both; the `.inc` files are made from it.
-- `launcher/` — `TeamBuddiesLauncher`: settings, disc choice, patch notes, signed updates. `launcher/linux/` is the
+- `launcher/` — `TeamBuddiesLauncher`: settings, disc choice, patch notes, signed updates, the community's maps (`community*`). `launcher/linux/` is the
   SDL3 version (Linux and macOS); `launcher/boot/` the start programs of the one-file Windows and Mac releases.
 - `server/` — `tbmatch`, matchmaking and relay for online play; `tbmatch_proto.h` is its protocol.
 - `tools/` — scripts: checks, shaders, packaging and signing releases, disc tools.

@@ -8,6 +8,8 @@
 #include "update.h"
 #include "update_impl.h" // release_notes: the snapshots feed it a release as GitHub sends it
 #include "online.h"
+#include "community.h"
+#include "community_page.h"
 #include "first_start.h"
 #include "tbmap.h"
 #include <SDL3/SDL.h>
@@ -85,7 +87,7 @@ static std::wstring s_dir;         // folder of the launcher (and the game)
 static std::string s_ini;          // teambuddies.ini (TB_INI overrides, like the game)
 static std::wstring s_saves;       // savedata/SCES-02986 (TB_CARD_DIR overrides the savedata root, like the game)
 static std::wstring s_legacy;      // folder of old cardN.mcd images
-static int s_page = 3;             // 0 story mode, 1 settings, 2 patch notes, 3 online (the first shown), 4 maps, 5 offline battle
+static int s_page = 3;             // 0 story mode, 1 settings, 2 patch notes, 3 online (the first shown), 4 maps, 5 offline battle, 6 community
 static int s_tab = 0;              // settings: graphics, display, game, controls
 static bool s_game;                // the game is running
 static bool s_dlg;                 // the update pop-up is open
@@ -108,7 +110,7 @@ static const wchar_t* const kOldDiscTitle = L"This disc no longer works";
 static std::wstring old_disc_detail(const OldDisc& d) {
     return L"You need the European disc in English, Spanish and Italian (" + std::wstring(kDiscCode) + L"). Yours is " + d.what;
 }
-struct DiscInfo { int state = 0; std::wstring title, detail; bool old = false; } static s_disc; // 0 none, 1 recognised, 2 other game or an old disc, 3 missing
+struct DiscInfo { int state = 0; std::wstring title, detail, track; bool old = false; } static s_disc; // 0 none, 1 recognised, 2 other game or an old disc, 3 missing
 static std::wstring s_saves_root;   // savedata/ (or TB_CARD_DIR): s_saves is this + the disc's code
 struct SaveInfo { int count = 0; long long newest = 0; bool legacy = false; } static s_save;
 static std::vector<std::wstring> s_pads;
@@ -189,6 +191,7 @@ static void check_disc() {
     s_disc.old = old != nullptr;
     s_disc.title = found ? L"Team Buddies (Europe)" : old ? kOldDiscTitle : L"Not Team Buddies";
     s_disc.detail = old ? old_disc_detail(*old) : file_name(path) + L" · " + (found ? L"" : L"the port needs ") + kDiscCode;
+    s_disc.track = found ? bin : L"";
 }
 
 // the same search the game does: a .cue next to the launcher or up to two folders above
@@ -767,14 +770,15 @@ static void nav() {
     // what the launcher is for first and larger, the rest under a line; page: s_page's value for it
     struct Item { const wchar_t* label; wchar_t glyph; int page; bool main; } items[] = {
         {L"Online", ic::game, 3, true}, {L"Offline Battle", ic::play, 5, true}, {L"Maps", ic::folder, 4, true},
+        {L"Community", ic::sparkle, 6, true},
         {L"Story Mode", ic::disc, 0, false}, {L"Settings", ic::settings, 1, false}, {L"Patch notes", ic::notes, 2, false}};
-    const float main_h = 44, main_pitch = 46, other_h = 32, other_pitch = 33, main_y = 124; // it ends above update_panel()'s cards
+    const float main_h = 41, main_pitch = 42, other_h = 29, other_pitch = 30, main_y = 122; // it ends above update_panel()'s cards
     float y = main_y;
-    Rc rects[6], at;
-    for (int i = 0; i < 6; i++) {
+    Rc rects[7], at;
+    for (int i = 0; i < 7; i++) {
         if (i && items[i - 1].main && !items[i].main) {
             line(32, y + 6.5f, kNavW - 32, y + 6.5f, col::outline_variant);
-            y += 16;
+            y += 14;
         }
         rects[i] = {16, y, kNavW - 32, items[i].main ? main_h : other_h};
         y += items[i].main ? main_pitch : other_pitch;
@@ -783,7 +787,7 @@ static void nav() {
     // the active indicator slides between items
     const float ind_y = anim(ID_NAV + 9, at.y, 18), ind_h = anim(ID_NAV + 8, at.h, 18);
     fill({at.x, ind_y, at.w, ind_h}, col::secondary_container, ind_h / 2);
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 7; i++) {
         const Item& it = items[i];
         const Rc r = rects[i];
         const bool sel = s_page == it.page;
@@ -796,11 +800,12 @@ static void nav() {
             s_page = it.page;
             s_notes_scroll = 0;
             close_popup();
-            if (s_page == 4) maps_scan();
+            if (s_page == 4 || s_page == 6) maps_scan();
+            community_leave();
             request_frame();
         }
     }
-    { // the project's pages, in the browser, side by side: a third row would reach update_panel()'s cards
+    if (s_update != UPD_INSTALL_FAILED) { // (that card needs the room) the project's pages, in the browser, side by side: a third row would reach update_panel()'s cards
         const Rc r = {16, y, 106, other_h}; // Discord: a speech bubble (neither icon font has one here)
         state_layer(r, ID_DISCORD_LINK, col::on_surface, r.h / 2);
         const float bx = r.x + 18, by = r.y + 7;
@@ -1805,7 +1810,7 @@ static void online_tick() {
     const bool quick_wait = s_room && v.quick && !v.between && !v.playing && (v.stage == 1 || v.stage == 4);
     const bool page = s_page == 3 && !first_start_on(); // the game may not be made yet
     const bool want = page && s_disc.state == 1 && (s_room ? quick_wait : !s_game);
-    if (!s_room) plat::text_input(page && !s_game);
+    if (!s_room) plat::text_input((page && !s_game) || (s_page == 6 && community_typing()));
     uint64_t build = 0, disc = 0;
     if (want && !s_list_on && online_ids(build, disc)) {
         online_list_start(g_settings.match_server, build, disc, online_changed);
@@ -2539,6 +2544,7 @@ void app_char(wchar_t c) {
         plat::redraw();
         return;
     }
+    if (s_page == 6) { community_char(c); return; }
     if (s_page != 3 || s_game) return;
     if (s_name_on) { // the nickname: printable ASCII, saved as it is typed
         if (c == L'\b') { if (!s_name.empty()) s_name.pop_back(); }
@@ -2690,6 +2696,7 @@ struct MapRow {
     bool ok = false;
     std::wstring err;         // why the game leaves it out
     std::wstring name, author, version, id, base, modes;
+    int base_map = -1;        // the game's map it plays as
     std::wstring made_from;   // the game's level it was made from (the base map's when it doesn't say)
     long long bytes = 0, level = 0;
     int pictures = 0;
@@ -2767,6 +2774,7 @@ static MapRow map_row(const std::wstring& path, const std::wstring& file) {
     r.id = plat::from_utf8(m.id);
     r.level = (long long)m.level.size();
     r.pictures = (int)m.textures.size();
+    r.base_map = m.base;
     if (m.base >= 0) r.base = map_name(m.base);
     r.made_from = m.made_from >= 0 ? map_name(m.made_from) : r.base;
     static const struct { unsigned bit; const wchar_t* name; } kModes[] = {{tbmap::DEATHMATCH, L"Death Match"},
@@ -2826,10 +2834,19 @@ void app_map_chosen(const std::wstring& path) {
     ui::request_frame();
 }
 
-// a file dragged onto the window: a custom level, or the disc
+static community::Files community_files() { return {s_dir, maps_dir(), s_disc.state == 1 ? s_disc.track : std::wstring()}; }
+
+// a file dragged onto the window: a custom level, one to be checked, or the disc
 void app_file_dropped(const std::wstring& path) {
     std::wstring low = path;
     std::transform(low.begin(), low.end(), low.begin(), ::towlower);
+    if (low.size() > 9 && low.compare(low.size() - 9, 9, L".tbreview") == 0) { // from the maps server's panel, to be checked
+        if (!s_room) s_page = 6;
+        maps_scan();
+        community::files(community_files());
+        community::review_open(path);
+        return;
+    }
     if (low.size() <= 6 || low.compare(low.size() - 6, 6, L".tbmap") != 0) { app_disc_chosen(path); return; }
     if (!s_room) s_page = 4;
     maps_scan(); // the list app_map_chosen looks for the same id in
@@ -3823,6 +3840,32 @@ static void hud_dialog() {
     if (chosen >= 0) hud_choose(chosen);
 }
 
+// ---------------------------------------------------------------- the Community page (community_page.cpp)
+static CommunityApp community_app() {
+    CommunityApp a;
+    a.page = {content_x(), 0, content_w(), ui::H - kFooterH};
+    for (const MapRow& m : s_maps)
+        if (m.ok) a.maps.push_back({plat::to_utf8(m.id), m.file, m.name, m.modes + L"  \u00B7  from " + m.made_from, m.base_map, m.host});
+    a.can_make = s_disc.state == 1;
+    a.can_play = s_disc.state == 1 && !s_game;
+    a.map_name = map_name;
+    a.base_type = base_type;
+    a.header = page_header;
+    a.fit = text_fit;
+    a.pictures = [](Rc r, int base, const std::string& id, float radius) {
+        if (!id.empty() && map_pictures(r, "cover_custom_" + id, "custom_" + id, radius)) return true;
+        return base >= 0 && map_pictures(r, "cover_" + std::to_string(base), "map_" + std::to_string(base), radius);
+    };
+    a.play = [](const std::string& id) { s_solo_want = id; solo_go(); };
+    return a;
+}
+// what its worker threads left: a line to say, levels that came or went
+static void community_news() {
+    if (community::take_maps_changed()) maps_scan();
+    const std::wstring n = community::take_news();
+    if (!n.empty()) snack(n);
+}
+
 // the guided first start instead of the pages, until the disc's game is there; the launcher's own questions wait for it
 static bool draw_first_start() {
     static bool was;
@@ -3852,7 +3895,8 @@ static void draw() {
     if (!ui::begin_frame()) return;
     if (draw_first_start()) return;
     pics_tick({});   // the maps' pictures, made once a launcher run
-    ui::set_modal(s_dlg || s_picker || s_hud);
+    const bool asks = s_page == 6 && community_modal();
+    ui::set_modal(s_dlg || s_picker || s_hud || asks);
     if (s_page != 3 && !s_room) online_tick(); // the ONLINE page was left: its list and its typing stop
     if (s_page != 1 || s_tab != 4) s_cap_action = -1; // the Buttons tab was left while a key slot waited
     nav();
@@ -3861,11 +3905,16 @@ static void draw() {
     else if (s_page == 3) page_online();
     else if (s_page == 4) page_maps();
     else if (s_page == 5) page_solo();
+    else if (s_page == 6) {
+        community::files(community_files()); // the disc may have been changed
+        community_draw(community_app());
+    }
     else page_notes();
     footer();
     hud_dialog();
     ui::modal_drawing(true);
     picker_draw();
+    if (asks && !s_dlg && !s_hud) community_dialog(community_app());
     ui::modal_drawing(false);
     update_dialog();
     ui::modal_drawing(true); // the title bar's minimize and close work under the pop-up too
@@ -3893,6 +3942,8 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         if (s.page == 4) maps_scan();
         ui::snapshot(dir + L"launcher_" + s.name + L".png", draw, 2);
     }
+    s_page = 6;
+    community_shots(dir, draw);
     { // the ONLINE page's waiting room, as a game in the background would send it
         s_page = 3;
         s_room = true;
@@ -4312,6 +4363,7 @@ void app_init(const AppStart& st) {
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
     first_start_init(s_dir);
     refresh_all();
+    community::init(community_files(), [] { plat::post(MSG_ONLINE, 0); });
 }
 
 void app_start() {
@@ -4348,6 +4400,7 @@ void app_timer(int id) {
     if (id == TIMER_ROOM) { room_tick(); return; }
     if (id == TIMER_PICS) { plat::redraw(); return; } // the map pictures are being made: read them when they are
     if (id == TIMER_EDITOR) { ed_tick(); return; }     // the level editor's next step
+    if (id == TIMER_COMMUNITY) { community_timer(); return; } // the search box: the typing stopped
     if (id == TIMER_FIRST) { first_start_tick(); return; } // the game being made from the disc
     plat::redraw();
 }
@@ -4356,13 +4409,14 @@ void app_message(int msg, int arg) {
     if (msg == MSG_GAME_EXITED) game_exited(arg);
     else if (msg == MSG_UPDATE_CHECKED) update_checked(arg);
     else if (msg == MSG_UPDATE_INSTALLED) update_installed(arg != 0);
-    else if (msg == MSG_ONLINE) plat::redraw();
+    else if (msg == MSG_ONLINE) { community_news(); plat::redraw(); }
 }
 
 void app_activated() {
     check_disc();
     if (!s_room && !s_game) tell_first_start(false);
-    if (s_page == 4) maps_scan(); // back from the level editor: its saves are there
+    community::files(community_files());
+    if (s_page == 4 || s_page == 6) maps_scan(); // back from the level editor: its saves are there
     aicache_scan();
     plat::redraw();
 }
@@ -4379,6 +4433,7 @@ void app_key_enter() {
         if (!s_room && s_code.size() == 5 && s_disc.state == 1 && !g_settings.match_server.empty()) online_go({"--code", s_code});
         return;
     }
+    if (s_page == 6) { community_enter(); return; }
     if (s_page == 0 && !ui::popup_open() && (s_disc.state == 1 || s_disc.state == 2)) play(); // play() refuses during an update
     if (s_page == 5 && !ui::popup_open() && can_solo()) solo_new();
 }
