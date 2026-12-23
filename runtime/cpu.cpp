@@ -321,11 +321,29 @@ static bool is_control(u32 i) {
     return op >= 1 && op <= 7;
 }
 
+// A custom level is data from anyone, and a pointer gone wrong could lead into it: while one is picked, only the game's own
+// programs run here (the executable and the overlays that are loaded), never what lies elsewhere in RAM.
+static bool in_game_code(u32 pc) {
+    pc = 0x80000000u | (pc & RAM_MASK);
+    static int last = 0;
+    for (int k = 0; k < g_rec_image_count; k++) {
+        const int i = (last + k) % g_rec_image_count;
+        const RecImage& im = g_rec_images[i];
+        if (pc >= im.base && pc < im.end && (!s_img_shared[i] || image_active(i))) { last = i; return true; }
+    }
+    return false;
+}
+
 void interp_call(CPU* c, u32 pc) {
-    note_miss(pc);
+    const bool guard = pack_on();
+    if (!guard || in_game_code(pc)) note_miss(pc);
     const u32 ra_entry = c->r[31];
     int bad = 0;
     for (;;) {
+        if (guard && !in_game_code(pc)) {
+            log_once("custom level code", "a call to %08X, outside the game's code, ignored: a custom level is on (ra=%08X)\n", pc, ra_entry);
+            return;
+        }
         u32 i = mem_read32(pc);
         CYCLES(1);
         u32 op = i >> 26, rs = (i >> 21) & 31, rt = (i >> 16) & 31;
