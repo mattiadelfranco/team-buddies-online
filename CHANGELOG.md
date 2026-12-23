@@ -7,7 +7,7 @@
   put it down where you want it and break it, and the turret stands there and fights for your team. The computer's
   teams set theirs around their pad, three at most (PROTO 33).
 - Custom levels, European disc: a level can have pads of 3 x 3 crates (`pad_size`), with six new piles and up to twelve
-  more things to build (PROTO 33).
+  more things to build. The computer's teams build them too (PROTO 33).
 
 ## 0.16.0 - 2026-12-23
 
