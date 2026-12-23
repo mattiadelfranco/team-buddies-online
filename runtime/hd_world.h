@@ -8,8 +8,8 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
-struct HdPacket { int tile, order; int obj; const float* up; }; // ground square 0..4095 and the order of its corners, -1; model number, 0;
-// what a height of one square adds to a point of the ground on the screen: to x * w, y * w and w (null: not known)
+struct HdCamera { bool known = false; float x = 0, z = 0, m[3][4] = {}; }; // rows: x * w, y * w, w; columns: x and z from here, height, 1
+struct HdPacket { int tile, order; int obj; const HdCamera* cam; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera, null: not known
 HdPacket hd_src_packet(u32 addr);
 bool hd_src_ink_due(int obj);  // true once per model and list
 bool hd_src_held(u32 addr);    // this packet is drawn later: with those of hd_src_after() of another one

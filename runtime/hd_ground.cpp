@@ -152,9 +152,9 @@ float high_at(float x, float z) { // the game's surface
 }
 
 // the rounding given to a sharp edge: a little less than the smoothing, so that feet stay on the ground
-float round_by(float d) { const float e = d > 0 ? 0.16f : 0.04f, r = std::sqrt(d * d + e * e) - e; return d > 0 ? r : -r; }
+float round_by(float d) { const float e = d > 0 ? 0.12f : 0.04f, r = std::sqrt(d * d + e * e) - e; return d > 0 ? r : -r; }
 
-float bump(float d) { return std::exp(-d * d / (2 * 0.33f * 0.33f)); } // d in squares
+float bump(float d) { return std::exp(-d * d / (2 * 0.31f * 0.31f)); } // d in squares
 
 void smooth_tile(int x, int z, Tile& t) {
     t.kind = s_stuff[z][x][0];
@@ -171,6 +171,17 @@ void smooth_tile(int x, int z, Tile& t) {
         const int i = x + (k & 1), j = z + (k >> 1);
         gx[k >> 1][k & 1] = (high(i + 1, j) - high(i - 1, j)) / 2;
         gz[k >> 1][k & 1] = (high(i, j + 1) - high(i, j - 1)) / 2;
+    }
+    // against the land further away: a colour darkens slowly towards higher land and lightens in the open
+    float open[2][2];
+    for (int k = 0; k < 4; k++) {
+        const float cx = (float)(x + (k & 1)), cz = (float)(z + (k >> 1));
+        float wide = 0;
+        for (int d = 0; d < 8; d++) {
+            const float b = 0.7853982f * d + 0.39f, c = std::cos(b), s = std::sin(b);
+            wide += std::max(high_at(cx + 3.6f * c, cz + 3.6f * s), high_at(cx + 2.4f * c, cz + 2.4f * s));
+        }
+        open[k >> 1][k & 1] = 0.22f * std::clamp(high_at(cx, cz) - wide / 8, -1.6f, 0.6f);
     }
     const int M = W + 2 * K;
     float game[W][W] = {}, soft[W][W] = {};
@@ -214,6 +225,7 @@ void smooth_tile(int x, int z, Tile& t) {
             float s = 0.61f + (0.32f * sx + 0.39f + 0.39f * sz) / l;
             s = s < 1 ? 1 - (1 - s) * 0.68f : 1 + (s - 1) * 0.7f;
             s *= 1 - std::clamp((soft[j][i] - game[j][i]) * 0.45f, -0.10f, 0.16f);
+            s *= 1 + wide(open);
             const float bx = std::clamp(x + (float)(i - 1) / S, 0.f, (float)N), bz = std::clamp(z + (float)(j - 1) / S, 0.f, (float)N);
             t.light[j][i] = s * bilinear(bx, bz, [](int p, int q) { return s_burn[q][p]; });
         }

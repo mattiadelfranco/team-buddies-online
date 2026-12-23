@@ -97,46 +97,68 @@ void hold_models(const std::vector<Entry>& order) {
     }
 }
 
-// Where "up" points on the screen, per view: every corner of the ground is known both on the map and, with its depth
-// (PGXP), on the screen, and the camera is linear between the two. Least squares over the edges of the squares drawn.
-std::vector<std::array<float, 3>> s_up(8);
-void find_up(const std::map<int, std::vector<u32>>& seen) {
+// The camera of every view: each corner of the ground is known both on the map and, with its depth (PGXP), on the
+// screen, and between the two lies one linear map. Least squares over the corners drawn, twice: PGXP knows a vertex by
+// its pixel, so where two share one the depth may be the other's (1 triangle in 50), and those are left out.
+std::vector<HdCamera> s_cameras(8);
+struct Known { double at[4], to[3]; };
+bool solve(const std::vector<Known>& k, const HdCamera* near_to, HdCamera& cam) {
+    double m[4][7] = {};
+    size_t used = 0;
+    for (const Known& p : k) {
+        if (near_to) {
+            const float* c = near_to->m[2];
+            const double w = c[0] * p.at[0] + c[1] * p.at[1] + c[2] * p.at[2] + c[3];
+            if (std::fabs(w - p.to[2]) > 0.01 * p.to[2]) continue;
+        }
+        used++;
+        for (int i = 0; i < 4; i++) {
+            for (int j = 0; j < 4; j++) m[i][j] += p.at[i] * p.at[j];
+            for (int j = 0; j < 3; j++) m[i][4 + j] += p.at[i] * p.to[j];
+        }
+    }
+    if (used < 8) return false;
+    for (int i = 0; i < 4; i++) {
+        int best = i;
+        for (int r = i + 1; r < 4; r++) if (std::fabs(m[r][i]) > std::fabs(m[best][i])) best = r;
+        std::swap(m[i], m[best]);
+        if (std::fabs(m[i][i]) < 0.05) return false; // only level ground in sight: up is not known, nor needed
+        const double p = m[i][i];
+        for (double& v : m[i]) v /= p;
+        for (int r = 0; r < 4; r++) if (r != i) { const double q = m[r][i]; for (int c = 0; c < 7; c++) m[r][c] -= q * m[i][c]; }
+    }
+    for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) cam.m[r][c] = (float)m[c][4 + r];
+    return true;
+}
+
+void find_cameras(const std::map<int, std::vector<u32>>& seen) {
     size_t view = 0;
     for (const auto& s : seen) {
-        if (view >= s_up.size()) break;
-        double m[3][6] = {};
+        if (view >= s_cameras.size()) break;
+        // positions from the middle of what is seen: the sums keep their precision
+        double mid[2] = {};
+        for (u32 addr : s.second) { mid[0] += s_list[addr].tile % 64; mid[1] += s_list[addr].tile / 64; }
+        for (double& v : mid) v = std::floor(v / (double)s.second.size());
+        std::vector<Known> known;
         for (u32 addr : s.second) {
             const HdPacket& h = s_list[addr];
             const u32 cmd = mem_read32(0x80000000u | (addr + 4)) >> 24;
             if ((cmd & 0xE0) != 0x20) continue;
-            const u32 per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1);
-            double at[3][3], to[3][3];
-            int k = 0;
-            for (; k < 3; k++) {
-                const u32 xy = mem_read32(0x80000000u | (addr + 8 + (u32)k * per * 4)), key = (xy & 0x7FF) | ((xy >> 16) & 0x7FF) << 11;
+            const u32 per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1), n = cmd & 8 ? 4 : 3;
+            for (u32 k = 0; k < n; k++) {
+                const u32 xy = mem_read32(0x80000000u | (addr + 8 + k * per * 4)), key = (xy & 0x7FF) | ((xy >> 16) & 0x7FF) << 11;
                 const PgxpEntry& p = g_pgxp_tab[pgxp_slot(key)];
-                if (p.key != key || p.w <= 0 || g_gte_frame - p.gen > 1) break;
+                if (p.key != key || p.w <= 0 || g_gte_frame - p.gen > 1) continue;
                 const int c = k_hd_corners[h.order][k], x = h.tile % 64 + (c & 1), z = h.tile / 64 + (c >> 1);
-                at[k][0] = x; at[k][1] = hd_ground_height(x, z); at[k][2] = z;
-                to[k][0] = ((double)((s32)(xy << 21) >> 21) + p.dx) * p.w;
-                to[k][1] = ((double)((s32)(xy << 5) >> 21) + p.dy) * p.w;
-                to[k][2] = p.w;
+                known.push_back({{x - mid[0], hd_ground_height(x, z), z - mid[1], 1},
+                                 {((double)((s32)(xy << 21) >> 21) + p.dx) * p.w, ((double)((s32)(xy << 5) >> 21) + p.dy) * p.w, p.w}});
             }
-            if (k < 3) continue;
-            for (int e = 1; e < 3; e++)
-                for (int i = 0; i < 3; i++) {
-                    for (int j = 0; j < 3; j++) m[i][j] += (at[e][i] - at[0][i]) * (at[e][j] - at[0][j]);
-                    for (int j = 0; j < 3; j++) m[i][3 + j] += (at[e][i] - at[0][i]) * (to[e][j] - to[0][j]);
-                }
         }
-        // solved for the height's row; with only level ground in sight the last one stays
-        const double a = m[0][0], b = m[0][1], c = m[0][2], d = m[1][1], f = m[1][2], g = m[2][2];
-        const double det = a * (d * g - f * f) - b * (b * g - f * c) + c * (b * f - d * c);
-        if (a > 0 && g > 0 && det > 1e-3 * a * g) {
-            const double i0 = -(b * g - c * f) / det, i1 = (a * g - c * c) / det, i2 = -(a * f - b * c) / det;
-            for (int j = 0; j < 3; j++) s_up[view][(size_t)j] = (float)(i0 * m[0][3 + j] + i1 * m[1][3 + j] + i2 * m[2][3 + j]);
-        }
-        for (u32 addr : s.second) s_list[addr].up = s_up[view].data();
+        HdCamera first, cam;
+        cam.known = solve(known, nullptr, first) && solve(known, &first, cam) && solve(known, &cam, first);
+        if (cam.known) { cam = first; cam.known = true; cam.x = (float)mid[0]; cam.z = (float)mid[1]; }
+        s_cameras[view] = cam;
+        if (cam.known) for (u32 addr : s.second) s_list[addr].cam = &s_cameras[view];
         view++;
     }
 }
@@ -227,7 +249,7 @@ void hd_src_list(u32 addr) {
         if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
         addr = hdr & RAM_MASK & ~3u;
     }
-    find_up(seen);
+    if (g_pgxp && ground) find_cameras(seen);
     if (hd_ink() > 0) hold_models(order);
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     for (auto g = s_built.begin(); g != s_built.end();) g = ++g->second.age > 2 ? s_built.erase(g) : std::next(g);

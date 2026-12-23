@@ -789,13 +789,24 @@ static void draw_polygon() {
     }
     if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
     s16 hd_tile = -1, hd_obj = 0;
-    const float* hd_up = nullptr;
+    const HdCamera* hd_cam = nullptr;
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
         if (h.tile >= 0) {
             hd_tile = (s16)h.tile;
-            hd_up = h.up;
+            hd_cam = h.cam;
             for (int k = 0; k < n; k++) v[k].u = k_hd_corners[h.order][k];
+            // all of the ground by one camera: squares that share a corner have it in the same place, to the last bit
+            for (int k = 0; k < n && hd_cam; k++) {
+                const int cx = h.tile % 64 + (v[k].u & 1), cz = h.tile / 64 + (v[k].u >> 1);
+                const float at[4] = {(float)cx - hd_cam->x, hd_ground_height(cx, cz), (float)cz - hd_cam->z, 1};
+                float to[3];
+                for (int r = 0; r < 3; r++) to[r] = hd_cam->m[r][0] * at[0] + hd_cam->m[r][1] * at[1] + hd_cam->m[r][2] * at[2] + hd_cam->m[r][3];
+                if (to[2] < 0.02f) { hd_cam = nullptr; break; } // beside or behind the camera
+                v[k].px = to[0] / to[2] + (float)s_offx - (float)v[k].x;
+                v[k].py = to[1] / to[2] + (float)s_offy - (float)v[k].y;
+                v[k].pw = to[2];
+            }
         } else if (h.obj && !semi) {
             hd_obj = (s16)h.obj;
             hd_ink_model(h.obj, st);
@@ -806,7 +817,7 @@ static void draw_polygon() {
     GpuDrawState ds = st;
     ds.hd_tile = hd_tile;
     ds.hd_obj = hd_obj;
-    if (hd_up) { ds.hd_up[0] = hd_up[0] + (float)s_offx * hd_up[2]; ds.hd_up[1] = hd_up[1] + (float)s_offy * hd_up[2]; ds.hd_up[2] = hd_up[2]; }
+    if (hd_cam) { ds.hd_up[2] = hd_cam->m[2][1]; ds.hd_up[0] = hd_cam->m[0][1] + (float)s_offx * ds.hd_up[2]; ds.hd_up[1] = hd_cam->m[1][1] + (float)s_offy * ds.hd_up[2]; }
     ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
     if (tex) {
         int u0 = 255, v0 = 255, u1 = 0, v1 = 0, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);
