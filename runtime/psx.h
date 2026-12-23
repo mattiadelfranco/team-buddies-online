@@ -185,7 +185,7 @@ struct Renderer {
     virtual void next_frame() {} // once per shown vblank, before present() or an in-between frame
     virtual bool hd() const { return false; }     // draws GpuDrawState::hd_tile and hd_ink (the HD trial)
     // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
-    virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi = false) {}
+    virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi = false, float over = 0) {} // over: so much of them covers what is there
     virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr = 0x0E0D0D) {}
     virtual bool wide2d() const { return false; } // draws GpuDrawState::w2k (widescreen 2D)
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.

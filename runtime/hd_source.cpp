@@ -202,11 +202,12 @@ float hd_ink() {
 
 void hd_src_view() {
     s_view = hd_on();
+    hd_fx_view(true);
     s_views++;
     s_obj = s_depth = 0;
 }
 
-void hd_src_view_end(CPU*) { s_view = false; }
+void hd_src_view_end(CPU*) { s_view = false; hd_fx_view(false); }
 
 void hd_src_square(u32 entry, u32 packet) {
     if (!s_view) return;
@@ -226,6 +227,7 @@ void hd_src_object(u32 object) {
     if (!s_view) return;
     s_depth = 0;
     s_obj = object ? s_next_obj = s_next_obj % 0x7FFF + 1 : 0;
+    if (object) hd_fx_object(object, s_obj);
     // an object of the scenery has its own address at +116; its kind is at +184: 0 a tree, 1 a tower, 16 a flag's pole
     s_ink = s_obj;
     s_vehicle = s_obj && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 100;
@@ -265,12 +267,14 @@ void hd_src_list(u32 addr) {
     s_inked.clear();
     s_held.clear();
     s_after.clear();
+    hd_fx_list();
     if (s_built.empty() && s_spans.empty()) return;
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
     hd_model_list();
     std::unordered_map<int, u32> lasts; // a model's last packet
     std::vector<Entry> order;
+    std::unordered_map<u32, int> views; // of the ground's packets
     std::map<int, std::vector<u32>> seen; // the ground's packets by view
     for (u32 guard = 0; guard < 0x100000; guard++) {
         const u32 hdr = mem_read32(0x80000000u | addr);
@@ -278,8 +282,13 @@ void hd_src_list(u32 addr) {
             auto g = s_built.find(addr);
             if (g != s_built.end()) {
                 if (ground) { HdPacket& h = s_list[addr]; h = {g->second.tile, g->second.order, 0}; h.pad = !hd_ground_has(g->second.tile); seen[g->second.view].push_back(addr); }
+                const int g_view = g->second.view;
                 s_built.erase(g);
                 order.push_back({addr, 0});
+                views[addr] = g_view;
+            } else if (hd_fx_packet(addr)) {
+                s_list[addr].tile = -1;
+                s_list[addr].fx = true;
             } else {
                 auto s = std::upper_bound(s_spans.begin(), s_spans.end(), addr, [](u32 a, const Span& b) { return a < b.lo; });
                 if (s != s_spans.begin() && addr < (--s)->hi) {
@@ -307,6 +316,18 @@ void hd_src_list(u32 addr) {
         }
     if (g_pgxp && ground) find_cameras(seen);
     if (hd_ink() > 0) hold_models(order);
+    auto of_model = [&](int obj) { auto m = s_models.find(obj); return m == s_models.end() || m->second.empty() ? std::pair<u32, u32>{0, 0} : std::pair<u32, u32>{m->second.front(), m->second.back()}; };
+    std::unordered_map<u32, Box> squares;
+    hd_fx_sent(of_model, [&](int view, const int (&b)[4]) -> u32 {
+        for (size_t i = order.size(); i-- > 0;) {
+            if (order[i].obj || views[order[i].addr] != view) continue;
+            auto q = squares.insert({order[i].addr, Box{}});
+            if (q.second) grow(q.first->second, order[i].addr);
+            const Box& g = q.first->second;
+            if (g.x0 <= b[2] && g.x1 >= b[0] && g.y0 <= b[3] && g.y1 >= b[1]) return order[i].addr;
+        }
+        return 0;
+    });
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     for (auto g = s_built.begin(); g != s_built.end();) g = ++g->second.age > 2 ? s_built.erase(g) : std::next(g);
     s_spans.erase(std::remove_if(s_spans.begin(), s_spans.end(), [](Span& s) { return ++s.age > 2; }), s_spans.end());

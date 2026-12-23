@@ -555,21 +555,20 @@ struct D3DRenderer : HwRenderer {
             if (FAILED(ctx->Map(vb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) break; // device lost: Present says so
             memcpy(m.pData, batch.data() + done, n * sizeof(HwVertex));
             ctx->Unmap(vb, 0);
-            static const float factors[4] = {0.5f, 1.0f, 1.0f, 0.25f};
-            float bf[4] = {batch_mode == 0 ? 0.5f : 1.0f, batch_mode == 0 ? 0.5f : 1.0f, batch_mode == 0 ? 0.5f : 1.0f, 1.0f};
+            const float to = blend_target(), bf[4] = {to, to, to, 1.0f};
             if (batch_kind == 0) {
                 set_cb(0, 1.0f);
                 ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
                 ctx->Draw((UINT)n, 0);
             } else if (batch_kind == 1) {
-                set_cb(0, factors[batch_mode]);
+                set_cb(0, blend_source());
                 ctx->OMSetBlendState(bs_mode[batch_mode], bf, 0xFFFFFFFF);
                 ctx->Draw((UINT)n, 0);
             } else {
                 set_cb(1, 1.0f);
                 ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
                 ctx->Draw((UINT)n, 0);
-                set_cb(2, factors[batch_mode]);
+                set_cb(2, blend_source());
                 ctx->OMSetBlendState(bs_mode[batch_mode], bf, 0xFFFFFFFF);
                 ctx->Draw((UINT)n, 0);
             }

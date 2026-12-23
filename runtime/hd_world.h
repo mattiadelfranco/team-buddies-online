@@ -1,6 +1,8 @@
 // hd_world.h - trial of the HD look (TB_HD): ground drawn as shapes, ink around the models (hd_source.cpp, hd_ground.cpp)
 #pragma once
 #include "psx.h"
+#include <functional>
+#include <utility>
 #include <vector>
 
 bool hd_on();          // TB_HD names a folder
@@ -9,7 +11,7 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdCamera { bool known = false; double x = 0, z = 0, m[3][4] = {}; }; // rows: x * w, y * w, w; columns: x and z from here, height, 1
-struct HdPacket { int tile, order; int obj; bool tree = false; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool last = false, pad = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
+struct HdPacket { int tile, order; int obj; bool tree = false; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool last = false, pad = false, fx = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the square: x, y, w
 HdPacket hd_src_packet(u32 addr);
 enum { TREE_NONE, TREE_CROWN, TREE_TRUNK };
@@ -49,3 +51,14 @@ bool hd_model_glow(float x, float y, float size);
 const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]);
 std::vector<int> hd_model_over(const HdVertex (&q)[4], int view);
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders
+
+// hd_effect.cpp: power-ups, shield, sight, explosions, smoke, dust, in place of the game's packets for them (HdPacket::fx)
+struct HdEffectPart { int from, n, how; float a; }; // vertices; 0 plain, 1 added, 2 taken away, 3 see-through, `a` of it covers
+void hd_fx_view(bool on);
+void hd_fx_object(u32 object, int number);     // an object is drawn, as model `number`
+void hd_fx_list();                             // a list goes out...
+bool hd_fx_packet(u32 addr);                   // ...with these packets...
+void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, const int (&)[4])>& under); // ...and no more
+bool hd_fx_due(u32 addr, bool before);         // something is drawn before or after that packet
+const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVertex*& v);
+void gpu_hd_fx(u32 addr, bool before);         // gpu.cpp

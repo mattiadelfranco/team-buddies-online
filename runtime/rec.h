@@ -257,6 +257,18 @@ REC_API void hd_src_object(u32 object);
 REC_API void hd_src_part();
 REC_API void hd_src_part_end(CPU* c);
 REC_API void hd_src_mesh(CPU* c);
+// hd_effect.cpp (the same trial): a thing on the ground, a sprite at a place, the sight, a wave, a puff, a crate that has landed
+REC_API void hd_fx_item(u32 object);
+REC_API void hd_fx_item_end();
+REC_API void hd_fx_sprite(CPU* c);
+REC_API void hd_fx_sprite_end(CPU* c);
+REC_API void hd_fx_sight(CPU* c);
+REC_API void hd_fx_sight_end(CPU* c);
+REC_API void hd_fx_wave(CPU* c);
+REC_API void hd_fx_wave_end(CPU* c);
+REC_API void hd_fx_puff(CPU* c);
+REC_API void hd_fx_puff_end(CPU* c);
+REC_API void hd_fx_landed(u32 crate);
 // battle_mouse.cpp: the mouse aims: a view's camera set; a unit with its pad read, before its pose and at the end of its
 // update; the target the game found for it; the way it walks from where it looks
 REC_API void mouse_aim_view(u32 player);

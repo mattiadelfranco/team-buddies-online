@@ -79,6 +79,9 @@ struct HwRenderer : Renderer {
     std::vector<HwVertex> batch;
     int batch_kind = -1;          // 0 opaque, 1 blended, 2 two-pass
     int batch_mode = 0;
+    float batch_over = 0, next_over = 0; // > 0: a see-through batch of the port's own, so much of it covers what is there (hd_model)
+    float blend_source() const { static const float f[4] = {0.5f, 1.0f, 1.0f, 0.25f}; return batch_over > 0 ? batch_over : f[batch_mode]; }
+    float blend_target() const { return batch_over > 0 ? 1 - batch_over : batch_mode == 0 ? 0.5f : 1.0f; }
     bool batch_rep = false;       // the batch's primitives show texture pictures (texpack.h): drawn through their cells
     HwRect batch_scissor = {};
     bool dirty[16][32] = {};       // 32x32 tiles needing a copy to the sampling texture
@@ -667,12 +670,13 @@ struct HwRenderer : Renderer {
             }
             if (need) { flush(); sync_copy(); }
         }
-        int mode = (st.texpage >> 5) & 3;
+        int mode = next_over > 0 ? 1 : (st.texpage >> 5) & 3;
         HwRect sc = {st.clip_x1 * S - tox, st.clip_y1 * S - toy, (st.clip_x2 + 1) * S - tox, (st.clip_y2 + 1) * S - toy};
-        if (kind != batch_kind || (kind != 0 && mode != batch_mode) || memcmp(&sc, &batch_scissor, sizeof sc) != 0 || batch.size() > 600000) {
+        if (kind != batch_kind || (kind != 0 && (mode != batch_mode || next_over != batch_over)) || memcmp(&sc, &batch_scissor, sizeof sc) != 0 || batch.size() > 600000) {
             flush();
             batch_kind = kind;
             batch_mode = mode;
+            batch_over = next_over;
             batch_scissor = sc;
         }
         xc_pre = xc_serial; // the xBR cache: this primitive's texels as they were before its own write
@@ -794,11 +798,13 @@ struct HwRenderer : Renderer {
         }
     }
 
-    void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi) override {
+    void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi, float over) override {
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
         for (int k = 0; k < n; k++) { x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x); y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y); }
         if (x1 < x0 || x1 - x0 > 2048 || y1 - y0 > 2048) return;
-        prepare(semi ? PF_SEMI : 0, st, semi ? 1 : 0, (int)std::floor(x0 + dx), (int)std::floor(y0 + dy), (int)std::ceil(x1 + dx), (int)std::ceil(y1 + dy));
+        next_over = over;
+        prepare(semi || over > 0 ? PF_SEMI : 0, st, semi || over > 0 ? 1 : 0, (int)std::floor(x0 + dx), (int)std::floor(y0 + dy), (int)std::ceil(x1 + dx), (int)std::ceil(y1 + dy));
+        next_over = 0;
         GpuDrawState s = st;
         s.dither = false;
         for (int k = 0; k < n; k++) {

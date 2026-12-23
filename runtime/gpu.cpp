@@ -706,6 +706,20 @@ static bool text_take(const W2Prim& p) {
     return true;
 }
 
+// The HD trial's effects that are drawn before or after a packet (hd_effect.cpp)
+void gpu_hd_fx(u32 addr, bool before) {
+    if (g_gpu_skip_draw || !g_renderer->hd()) return;
+    const HdVertex* v;
+    const std::vector<HdEffectPart>& parts = hd_fx_draw(addr, before, v);
+    if (parts.empty()) return;
+    w2_flush(true);
+    GpuDrawState ds = st;
+    for (const HdEffectPart& p : parts) {
+        ds.texpage = (u16)((st.texpage & ~0x60) | (p.how == 1 ? 1 : 2) << 5);
+        g_renderer->hd_model(v + p.from, p.n, (float)s_offx, (float)s_offy, ds, p.how == 1 || p.how == 2, p.how == 3 ? p.a : 0);
+    }
+}
+
 // The HD trial (hd_world.h): before the first face of a model, ink behind all of it: every face it has in this list grown
 // by the ink's width. The model covers the inside, so the ink shows around it only; what the game draws later, being
 // nearer, covers the ink as it covers the model.
@@ -822,6 +836,7 @@ static void draw_polygon() {
     int hd_plain = TREE_NONE;
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
+        if (h.fx) return; // an effect the port draws (gpu_hd_fx)
         const int hd_view = 1 + (s_offy & 1023) * 1024 + (s_offx & 1023);
         int box[4] = {255, 255, 0, 0}; // of the picture
         for (int k = 0; k < n; k++) { box[0] = std::min<int>(box[0], v[k].u); box[1] = std::min<int>(box[1], v[k].v); box[2] = std::max<int>(box[2], v[k].u); box[3] = std::max<int>(box[3], v[k].v); }

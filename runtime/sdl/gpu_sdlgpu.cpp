@@ -464,8 +464,7 @@ struct SdlGpuRenderer : HwRenderer {
         const int prog = MS > 1 && aa_per_sample(g_settings.anti_aliasing) && pipe(P_SAMPLE, 0, RGBA8, MS) ? P_SAMPLE : P_MAIN;
         SDL_GPUGraphicsPipeline* opaque = pipe(prog, 0, RGBA8, MS);
         SDL_GPUGraphicsPipeline* blend = batch_kind != 0 ? pipe(prog, 1 + batch_mode, RGBA8, MS) : nullptr;
-        static const float factors[4] = {0.5f, 1.0f, 1.0f, 0.25f};
-        const float bfv = batch_mode == 0 ? 0.5f : 1.0f;
+        const float bfv = blend_target();
         const SDL_FColor bf = {bfv, bfv, bfv, 1.0f};
         for (size_t done = 0; done < batch.size();) {
             const size_t n = std::min(batch.size() - done, (size_t)VB_CHUNK);
@@ -493,7 +492,7 @@ struct SdlGpuRenderer : HwRenderer {
                     SDL_BindGPUGraphicsPipeline(rp, blend);
                     bind(rp, {{0, copy}, {2, icon}, {5, glyph_tex}, {7, xc_tex}});
                     SDL_SetGPUBlendConstants(rp, bf);
-                    push(make_cb(0, factors[batch_mode]));
+                    push(make_cb(0, blend_source()));
                     SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);
                 } else {
                     SDL_BindGPUGraphicsPipeline(rp, opaque);
@@ -503,7 +502,7 @@ struct SdlGpuRenderer : HwRenderer {
                     SDL_BindGPUGraphicsPipeline(rp, blend);
                     bind(rp, {{0, copy}, {2, icon}, {5, glyph_tex}, {7, xc_tex}});
                     SDL_SetGPUBlendConstants(rp, bf);
-                    push(make_cb(2, factors[batch_mode]));
+                    push(make_cb(2, blend_source()));
                     SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);
                 }
             }
