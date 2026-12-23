@@ -4,7 +4,8 @@
 // As hd_source.cpp does for the models: the game's routines that draw them are hooked (recomp/region_pal.inc), what they
 // draw and where they write it is noted, nothing is written into the game's memory. When the list goes out the game's
 // packets are left out and the port's shapes are drawn at the last of them. What lies on the ground (shadows, the marks of
-// explosions, the sight's ring) is drawn right after the last square of the ground it touches, so models stand on it.
+// explosions, the sight's ring) is cut into the ground's squares, each piece drawn right after its square, so that hills and models cover it as they do the
+// ground.
 // European build: where things are in memory is in NOTE-EFFETTI.md.
 #include "hd_solid.h"
 #include "hd_world.h"
@@ -83,6 +84,7 @@ struct Fx {
     int what = 0;            // which power-up; sight: 1 locked, 2 one's own; smoke: 1 dark
     float heat = 0;
     float high = 0;
+    int seed = 0;            // smoke: its own shape, the same as long as it lives
     u32 lo = 0, hi = 0;
     int obj = 0;             // dust: the crate's number (hd_source.cpp)
     int age = 0;             // 100: in the list going out
@@ -114,14 +116,22 @@ const int DUST_TIME = 34; // vblanks
 // ---------------------------------------------------------------- drawing
 std::vector<HdVertex> s_out;
 std::vector<HdEffectPart> s_parts;
+struct Flat { V3 p[3]; Rgb c[3]; int how; float a; const View* v; }; // on the ground, before it is cut into squares
+std::vector<Flat> s_flat;
+bool s_lay;             // what is drawn goes there
+int s_how; float s_cover;
 void part(int how, float a = 1) { // from here on: 0 plain, 1 added, 2 taken away, 3 see-through (a = how much of it covers)
+    s_how = how; s_cover = a;
+    if (s_lay) return;
     const int n = (int)s_out.size();
     if (!s_parts.empty()) { s_parts.back().n = n - s_parts.back().from; if (!s_parts.back().n) s_parts.pop_back(); }
     s_parts.push_back({n, 0, how, a});
 }
 void paint(HdVertex& o, Rgb c) { auto u = [](float v) { return (u8)std::clamp(v + 0.5f, 0.f, 255.f); }; o.r = u(c.r); o.g = u(c.g); o.b = u(c.b); }
 bool put(const View& v, V3 p, Rgb c) { HdVertex o{}; if (!v.place(p, o)) return false; paint(o, c); s_out.push_back(o); return true; }
-void tri(const View& v, V3 a, Rgb ca, V3 b, Rgb cb, V3 c, Rgb cc) { const size_t n = s_out.size(); if (!put(v, a, ca) || !put(v, b, cb) || !put(v, c, cc)) s_out.resize(n); }
+void tri(const View& v, V3 a, Rgb ca, V3 b, Rgb cb, V3 c, Rgb cc) {
+    if (s_lay) { s_flat.push_back({{a, b, c}, {ca, cb, cc}, s_how, s_cover, &v}); return; }
+    const size_t n = s_out.size(); if (!put(v, a, ca) || !put(v, b, cb) || !put(v, c, cc)) s_out.resize(n); }
 float smooth(float a, float b, float x) { const float t = std::clamp((x - a) / (b - a), 0.f, 1.f); return t * t * (3 - 2 * t); }
 float lin(float a, float b, float t) { return a + (b - a) * t; }
 float ease(float t) { const float k = 1 - std::clamp(t, 0.f, 1.f); return 1 - k * k * k; }
@@ -294,10 +304,18 @@ void draw_scorch(const Fx& f) {
 }
 
 float puff_size(const Fx& f) { const float u = (f.t - .3f) / .7f; return f.size * (f.t < .3f ? 1 : std::clamp(1 - u * u, 0.f, 1.f)); }
+void puff(const Fx& f, std::vector<Ball>& l) { // each is a small cloud; its balls go one after the other
+    Rnd q(f.seed);
+    for (int i = 0; i < 5; i++) {
+        const float a = (float)i * TAU / 5 + q() * 1.2f, e = .72f + q() * .28f, u = (f.t - .3f) / .7f / e, d = f.size * lin(.34f, .56f, ease(f.t)), up = (q() - .4f) * .5f * f.size;
+        const float r = f.size * .58f * (.8f + q() * .4f) * (f.t < .3f ? 1 : std::clamp(1 - u * u, 0.f, 1.f));
+        if (r > 3) l.push_back({f.at + V3{std::cos(a) * d, up, std::sin(a) * d}, r});
+    }
+}
 void draw_smoke(const Fx& f) {
     std::vector<Ball> l;
     float heat = 0;
-    for (int i : f.with) { const Fx& p = s_sent[(size_t)i]; const float r = puff_size(p); if (r > 4) { l.push_back({p.at, r}); heat = std::max(heat, p.heat); } }
+    for (int i : f.with) { const Fx& p = s_sent[(size_t)i]; const float r = puff_size(p); if (r > 4) { puff(p, l); heat = std::max(heat, p.heat); } }
     const Rgb line = mix(hex(f.what ? 0x1e1b1a : 0x66605c), hex(0x7a1606), heat), light = mix(hex(f.what ? 0xa8a098 : 0xffffff), hex(0xffb23e), heat);
     part(0);
     balls(f.view, l, 1, cloud(f.what ? SOOT : CLOUD, heat), line, light, 7, 4);
@@ -456,9 +474,47 @@ void draw_sight_pointer(const Fx& f) {
 }
 
 // what is drawn after a packet: the effect itself, or what of it lies on the ground
-enum { WHOLE = 0, FOOT = 1, BEHIND = 2 };
+enum { WHOLE = 0, BEHIND = 1 };
 struct Due { int fx, how; };
 std::unordered_map<u32, std::vector<Due>> s_before, s_after;
+std::unordered_map<u32, std::vector<Flat>> s_pieces; // by the packet of their square
+
+void lay(const Fx& f) { // the part of it on the ground
+    switch (f.kind) {
+    case ITEM: shade(f.view, f.at + V3{30, 0, -6}, 158, 140); break;
+    case DOME: draw_dome_foot(f); break;
+    case SIGHT: draw_sight_ring(f); break;
+    case BLAST: if (f.at.y - ground(f.at.x, f.at.z) < f.size) draw_scorch(f); break; // in the air: no mark
+    default: break;
+    }
+}
+void cut_squares(int views, const std::function<u32(int, int)>& square) {
+    struct C { V3 p; Rgb c; };
+    std::vector<C> p, q;
+    for (const Flat& t : s_flat) {
+        auto cell = [](float a, float b, float c, bool top) { return std::clamp((int)std::floor((top ? std::max({a, b, c}) : std::min({a, b, c})) / 512) + 32, 0, 63); };
+        const int x0 = cell(t.p[0].x, t.p[1].x, t.p[2].x, false), x1 = cell(t.p[0].x, t.p[1].x, t.p[2].x, true), z0 = cell(t.p[0].z, t.p[1].z, t.p[2].z, false), z1 = cell(t.p[0].z, t.p[1].z, t.p[2].z, true);
+        for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) {
+            const u32 at = square(views, z * 64 + x);
+            if (!at) continue;
+            p.clear();
+            for (int k = 0; k < 3; k++) p.push_back({t.p[k], t.c[k]});
+            for (int side = 0; side < 4 && p.size() > 2; side++) {
+                const float edge = (float)((side < 2 ? x : z) + side % 2 - 32) * 512, way = side % 2 ? -1.f : 1.f;
+                auto in = [&](const C& c) { return ((side < 2 ? c.p.x : c.p.z) - edge) * way; };
+                q.clear();
+                for (size_t i = 0; i < p.size(); i++) {
+                    const C &a = p[i], &b = p[(i + 1) % p.size()];
+                    const float da = in(a), db = in(b);
+                    if (da >= 0) q.push_back(a);
+                    if ((da < 0) != (db < 0)) q.push_back({a.p + (b.p - a.p) * (da / (da - db)), mix(a.c, b.c, da / (da - db))});
+                }
+                p.swap(q);
+            }
+            for (size_t i = 2; i < p.size(); i++) s_pieces[at].push_back({{p[0].p, p[i - 1].p, p[i].p}, {p[0].c, p[i - 1].c, p[i].c}, t.how, t.a, t.v});
+        }
+    }
+}
 
 } // namespace
 
@@ -482,7 +538,7 @@ void hd_fx_sprite(CPU* c) { // a sprite at a place: the shield is one, told by t
     if (!s_view || s_open || c->r[6] != 3 || c->r[7] != 1 || (s32)c->r[5] < 600) return;
     const u32 col = mem_read32(c->r[29] + 16);
     open(DOME, at_pos(c->r[4]) + V3{0, -300, 0});
-    s_now.size = 325 + (float)(c->r[5] - 600) * 0.06f;
+    s_now.size = 385 + (float)(c->r[5] - 600) * 0.06f;
     s_now.heat = (col & 0xFFFFFF) == 0x707070 ? 1.f : 0.f; // hit
 }
 void hd_fx_sprite_end(CPU*) { if (s_open && s_now.kind == DOME) close(); }
@@ -509,18 +565,17 @@ void hd_fx_wave(CPU* c) { // a wave of pressure: kinds 0 and 4 are explosions
     if (!s_view || s_open || (kind != 0 && kind != 4)) return;
     open(BLAST, at_pos(r));
     s_now.t = std::min(1.f, (float)(mem_read16(r + 12) + 1) / 26);
-    s_now.size = (float)mem_read16(r + 16) * 0.62f;
+    s_now.size = (float)mem_read16(r + 16) * 0.5f;
 }
 void hd_fx_wave_end(CPU*) { if (s_open && s_now.kind == BLAST) close(); }
 
 void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictures of smoke
     const u32 r = c->r[4];
     if (!s_view || s_open || mem_read8(r + 26) > 1) return;
-    static const bool tell = getenv("TB_HD_FX") != nullptr;
-    if (tell) { char b[200]; int n = 0; for (u32 i = 0; i < 56; i += 4) n += snprintf(b + n, sizeof b - (size_t)n, "%08X ", mem_read32(r + i)); plog("puff %06X %s\n", r & RAM_MASK, b); }
     open(SMOKE, at_pos(r));
     const u32 col = mem_read32(r + 12);
     s_now.size = (float)(s16)mem_read16(r + 8) * 0.36f;
+    s_now.seed = (int)(r >> 2 & 255) + 3;
     s_now.what = mem_read8(r + 19) == 2;
     s_now.t = 1 - std::min(1.f, (float)std::max({col & 255, col >> 8 & 255, col >> 16 & 255}) / (s_now.what ? 80 : 128));
     s_now.heat = !s_now.what && (col & 255) > 2 * (col >> 16 & 255) ? 1.f : 0.f;
@@ -548,7 +603,7 @@ void hd_fx_object(u32 object, int number) { // that crate drawn, as model `numbe
 
 // ---------------------------------------------------------------- the list goes out
 void hd_fx_list() {
-    s_sent.clear(); s_before.clear(); s_after.clear();
+    s_sent.clear(); s_before.clear(); s_after.clear(); s_pieces.clear();
     s_sent.swap(s_built);
     std::sort(s_sent.begin(), s_sent.end(), [](const Fx& a, const Fx& b) { return a.lo < b.lo; });
 }
@@ -559,8 +614,9 @@ bool hd_fx_packet(u32 addr) { // one of an effect's: the port draws it
     f->last = addr;
     return true;
 }
-// all packets are known: `first_last` gives those of a model, `under` the last square of the ground that touches a box in a view
-void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, const int (&)[4])>& under) {
+// all packets are known: `first_last` gives those of a model; `square` that of a square of the ground in a view; `after` the
+// packet to draw an effect after that covers a box and has its last packet there: a model behind it may have to wait
+void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after) {
     std::vector<int> smoke;
     for (int i = 0; i < (int)s_sent.size(); i++) {
         Fx& f = s_sent[(size_t)i];
@@ -570,17 +626,20 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             continue;
         }
         if (f.age != 100) continue;
+        const float r = f.kind == ITEM ? 150 : f.kind == BLAST ? f.size * 1.4f : f.size * 1.1f;
+        const V3 mid = f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
+        HdVertex o;
+        if (f.view.place(mid, o)) {
+            const float w = r / f.view.line(mid, 1) * (float)gpu_display().h / 240;
+            f.last = after(f.last, {(int)(o.x - w * f.view.wide), (int)(o.y - w), (int)(o.x + w * f.view.wide), (int)(o.y + w)});
+        }
         if (f.kind == SMOKE) { smoke.push_back(i); continue; }
         if (f.kind != SIGHT || (f.what & 1)) s_after[f.last].push_back({i, WHOLE});
-        const float r = f.kind == ITEM ? 170 : f.kind == BLAST ? f.size * 1.15f : f.size;
-        if (f.kind == BLAST && f.at.y - ground(f.at.x, f.at.z) > f.size) continue; // in the air: no mark
-        int box[4] = {1 << 20, 1 << 20, -(1 << 20), -(1 << 20)};
-        for (int k = 0; k < 8; k++) {
-            HdVertex o;
-            if (!f.view.place(on_ground(f.at.x + r * std::cos((float)k * PI / 4), f.at.z + r * std::sin((float)k * PI / 4)), o)) continue;
-            box[0] = std::min(box[0], (int)o.x); box[1] = std::min(box[1], (int)o.y); box[2] = std::max(box[2], (int)o.x); box[3] = std::max(box[3], (int)o.y);
-        }
-        if (const u32 at = under(f.views, box)) s_after[at].push_back({i, FOOT});
+        s_flat.clear();
+        s_lay = true;
+        lay(f);
+        s_lay = false;
+        cut_squares(f.views, square);
     }
     // puffs that touch are one cloud
     std::vector<int> lead(s_sent.size(), -1);
@@ -597,19 +656,27 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
     for (Fx& f : s_sent) if (f.age != 100 && ++f.age <= 2) s_built.push_back(f); // of the next list, built meanwhile, or never sent
 }
 
-bool hd_fx_due(u32 addr, bool before) { const auto& m = before ? s_before : s_after; return !m.empty() && m.count(addr); }
+bool hd_fx_due(u32 addr, bool before) {
+    if (before) return !s_before.empty() && s_before.count(addr);
+    return (!s_after.empty() && s_after.count(addr)) || (!s_pieces.empty() && s_pieces.count(addr));
+}
 
 const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVertex*& v) {
     s_out.clear(); s_parts.clear();
+    if (auto p = s_pieces.find(addr); !before && p != s_pieces.end())
+        for (const Flat& t : p->second) {
+            if (s_parts.empty() || s_how != t.how || s_cover != t.a) part(t.how, t.a);
+            tri(*t.v, t.p[0], t.c[0], t.p[1], t.c[1], t.p[2], t.c[2]);
+        }
     auto& m = before ? s_before : s_after;
     if (auto d = m.find(addr); d != m.end())
         for (const Due& k : d->second) {
             const Fx& f = s_sent[(size_t)k.fx];
             switch (f.kind) {
-            case ITEM: if (k.how) shade(f.view, f.at + V3{30, 0, -6}, 158, 140); else draw_item(f); break;
-            case DOME: if (k.how) draw_dome_foot(f); else draw_dome(f); break;
-            case SIGHT: if (k.how) draw_sight_ring(f); else draw_sight_pointer(f); break;
-            case BLAST: if (k.how) draw_scorch(f); else draw_blast(f); break;
+            case ITEM: draw_item(f); break;
+            case DOME: draw_dome(f); break;
+            case SIGHT: draw_sight_pointer(f); break;
+            case BLAST: draw_blast(f); break;
             case SMOKE: draw_smoke(f); break;
             case DUST: draw_dust(f, k.how != BEHIND); break;
             }

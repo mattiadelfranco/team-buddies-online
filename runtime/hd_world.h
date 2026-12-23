@@ -58,7 +58,7 @@ void hd_fx_view(bool on);
 void hd_fx_object(u32 object, int number);     // an object is drawn, as model `number`
 void hd_fx_list();                             // a list goes out...
 bool hd_fx_packet(u32 addr);                   // ...with these packets...
-void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, const int (&)[4])>& under); // ...and no more
+void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after); // ...and no more
 bool hd_fx_due(u32 addr, bool before);         // something is drawn before or after that packet
 const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVertex*& v);
 void gpu_hd_fx(u32 addr, bool before);         // gpu.cpp
