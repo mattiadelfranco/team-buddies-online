@@ -175,3 +175,13 @@ Sizes: grenade 896 (kind 4), bazooka 640, rockets 512, clusters 896; vehicles by
 See-through without a shader change: a body is one mesh without overlaps, drawn twice, what is there x (1 - opacity) (BLEND_TIMES, factors ZERO / SRC_COLOR) and then colour x opacity added.
 There is no depth buffer in either renderer. The Vulkan renderer puts all changes of blending in one pass (joins()); the D3D11 one still sends each apart.
 Parts on the ground keep where they were for the camera of the frame before (interp.cpp `was`): their pieces are not the same in two frames.
+
+## The light behind a Mega buddy (AURA)
+- `ENG_80097814`, called right after the body is drawn: when the half word at +178 of the unit's kind (`w[unit+284]`) is not -1,
+  two SPARKs (sprite 4) at 80 and 300 along the body, size -650 (below 0: put 325 behind its place), added, colour `0x605070`.
+  No record and no life: every frame, always the same size and colour. It neither pulses nor turns.
+- Read in the RAM of eight toy sets: +178 is -1 for all the plain kinds (1, 3, 4, 5, 31, 33) and set for all the Mega kinds (36-42).
+  So it says "this is a Mega buddy", not chosen, healed or powered up.
+- Gun Frenzy (65) and Big Slap (79) have the same two SPARKs in the code, but show their ring instead; the hook takes them too, with their colour.
+- `draw_aura`: the picture's own fall-off and its ray up and down, faded to nothing before the square's edge; behind the whole model.
+- Still the game's: the ring of Gun Frenzy and Big Slap, the round light on Gun Frenzy's hands (PUFF, 250, `0x605040`), the glint (PUFF, 75).
