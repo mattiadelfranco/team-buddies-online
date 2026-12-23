@@ -180,9 +180,13 @@ void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team) {
         q.line("M36 48V76", 0xFFB0A0, 7);
         break;
     case HD_TURRET: hd_picture(p, "turret", x, y, size); break;
-    case HD_KEY: // the bow, the bit's two teeth and a thread of light
-        q.ink("M50 4A24 24 0 0 1 60 50V60H78V72H60V80H78V94H42V51A24 24 0 0 1 50 4Z M50 18A10 10 0 1 0 50 38A10 10 0 1 0 50 18Z", team_of(team).base);
+    case HD_KEY: { // bold, in a white rim: it has to be read small and on any ground
+        static const char* const KEY = "M50 8A25 25 0 0 1 64 54V58H84V72H64V78H84V92H38V54A25 25 0 0 1 50 8Z M50 24A9 9 0 1 0 50 42A9 9 0 1 0 50 24Z";
+        q.line(KEY, INK, 20);
+        q.line(KEY, WHITE, 11);
+        q.ink(KEY, team_of(team).base);
         break;
+    }
     case HD_CHECK: q.ink("M16 54L30 40L44 54L74 20L88 34L44 82Z", 0x7CF06A); break;
     default: break;
     }
