@@ -138,7 +138,7 @@ std::vector<Mark> read_marks(const u8 (&t)[64][64], const Rgb (&pal)[16]) {
         for (V2 p : q) { const float a = (p.x - m.x) * d.x + (p.z - m.z) * d.z; lo = std::min(lo, a); hi = std::max(hi, a); off = std::max(off, std::fabs((p.x - m.x) * d.z - (p.z - m.z) * d.x)); }
         const float w = q.size() / (hi - lo + 1) / 2;
         if (off < w + 2.5f) { marks.push_back({{(m.x + 0.5f + d.x * lo) / 64, (m.z + 0.5f + d.z * lo) / 64}, {(m.x + 0.5f + d.x * hi) / 64, (m.z + 0.5f + d.z * hi) / 64}, 0, w / 64, 0, 0, white}); continue; }
-        float best = 3.2f, r = 0;
+        float best = std::max(3.2f, w + 1.8f), r = 0;
         V2 c = {0, 0};
         for (int j = -8; j <= 10; j++) for (int i = -8; i <= 10; i++) { // its middle lies on a corner, a side's middle or a square's
             const V2 o = {i * 32.f, j * 32.f};
@@ -175,7 +175,12 @@ Look read_look(int px, int py, u16 clut) { // the 64 x 64 square at that word an
     if (!fresh) return l;
     l.kind = kind_of(k_cells, h, '?');
     l.thing = kind_of(k_things, h, ' ');
-    l.heart = pal[t[18][18]];
+    float most = -1; // the strongest colour in the middle of the picture's first flower
+    for (int v = 15; v < 22; v++) for (int u = 15; u < 22; u++) {
+        const Rgb& c = pal[t[v][u]];
+        const float d = std::max(c.r, c.b) - std::min({c.r, c.g, c.b}) - (c.g > std::max(c.r, c.b) ? 200.f : 0.f);
+        if (d > most) { most = d; l.heart = c; }
+    }
     if (is(l.thing, "12345")) l.kind = 'd';
     for (int c = 0; c < 4; c++) {
         int n[16] = {}, best = 0, near = 0;
@@ -351,7 +356,7 @@ void lay_materials() {
                 }
                 if (metal && !floor) { if (l.kind == 'N') votes[(size_t)((z + (c >> 1)) * C + x + (c & 1))][(size_t)material('N', l.mean)] += 3; continue; }
             }
-            if (s.wall[z][x] && l.kind == 'M' && !l.plain[t] && (k.b > k.r + 40 || (k.r > 190 && k.g < 190 && k.b < 60))) { m = material('W', k); }
+            if (s.wall[z][x] && l.kind == 'M' && !l.plain[t] && (k.b > k.r + 40 || (k.r > 190 && k.g < 190 && k.b < 60))) { m = material('W', k); w = 8; }
             else if (l.plain[t] && !is(l.kind, "WNX")) {
                 if (s.wall[z][x] && apart(k, l.mean) < 60) continue; // the wall itself
                 m = material('P', k, sure);
@@ -386,6 +391,21 @@ void lay_materials() {
                 if (cost < best) { best = cost; found.push_back({z * C + x, s.mat[j][i]}); }
             }
         for (auto& f : found) { if (s.mat[f.first / C][f.first % C] < 0) unknown--; s.mat[f.first / C][f.first % C] = f.second; }
+    }
+    for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) { // one corner of a trim or a paving alone would be a ball
+        const int m = s.mat[z][x];
+        if (m < 0 || !is(s.mats[(size_t)m].kind, "NBV")) continue;
+        int near[4], best = -1, most = 0;
+        bool alone = true, kerb = s.mats[(size_t)m].kind == 'N';
+        for (int k = 0; k < 4; k++) { const int i = x + (k == 0) - (k == 1), j = z + (k == 2) - (k == 3); kerb |= i >= 0 && j >= 0 && i <= N && j <= N && s.mat[j][i] >= 0 && s.mats[(size_t)s.mat[j][i]].candy == ROAD; }
+        for (int k = 0; k < 9; k++) if (const int i = x + k % 3 - 1, j = z + k / 3 - 1; k != 4 && i >= 0 && j >= 0 && i <= N && j <= N) alone &= s.mat[j][i] != m || (kerb && !(k & 1)); // a trim also when they touch at a corner
+        if (!alone) continue;
+        for (int k = 0; k < 4; k++) {
+            const int i = x + (k == 0) - (k == 1), j = z + (k == 2) - (k == 3);
+            near[k] = i < 0 || j < 0 || i > N || j > N ? -1 : s.mat[j][i];
+        }
+        for (int k = 0; k < 4; k++) if (near[k] >= 0) { const int n = (int)std::count(near, near + 4, near[k]); if (n > most) { most = n; best = near[k]; } }
+        if (best >= 0) s.mat[z][x] = best;
     }
     for (auto& row : s.mat) for (int& m : row) { m = std::max(m, 0); s.mats[(size_t)m].uses++; }
     // plain ground lies lowest, the commonest first; then what lies on it, liquids last
@@ -1059,7 +1079,38 @@ void paint(int x, int z, int out, HdPiece& piece) {
         if (built) {
             if (!w0.wall) return;
             std::vector<P> j;
-            if (own && !slope.even) { // the joints: along the wall halfway up, and straight up it, every other row half a stone further
+            if (own && !slope.even && w.kind == 'Y') { // logs that stand side by side, each tied with a rope
+                const bool slant = slope.gx != 0 && slope.gz != 0;
+                const float every = slant ? 2 / 3.f : 0.5f, len = slant ? 1.4142f : 1.f;
+                auto over = [&](V2 q) { return (X + q.x) * -slope.gz + (Z + q.z) * slope.gx; };
+                float lo = 1e9f, hi = -1e9f;
+                for (const P& q : e) { lo = std::min(lo, over(q.q)); hi = std::max(hi, over(q.q)); }
+                const float sun = (-slope.gz * GLOW.x + slope.gx * GLOW.z) < 0 ? 0.3f : 0.7f; // where across a log the light lies
+                auto piece = [&](float first, auto more, const float* stops, int n, auto colour) { // the part of a log more() leaves
+                    j.clear();
+                    for (const P& q : e) j.push_back({q.q, (over(q.q) - first) / every, slope.of(q.q)});
+                    clip(j, [](const P& q) { return q.f; });
+                    clip(j, [](const P& q) { return 1 - q.f; });
+                    more(j);
+                    if (j.size() >= 3) across(p, j, 0.f, stops, n, colour, light);
+                };
+                static const float LOG[] = {0.f, 0.055f, 0.075f, 0.3f, 0.5f, 0.7f, 0.925f, 0.945f};
+                const Rgb wood = mix(w.low, w.high, 0.75f), lit = mix(w.high, w.glow, 0.45f), rope = {250, 206, 134};
+                auto round = [&](float f, Rgb dark, Rgb mid, Rgb bright) { const float d = std::fabs(f - sun); return d < 0.25f ? mix(bright, mid, smooth(0.f, 0.25f, d)) : mix(mid, dark, smooth(0.25f, 0.75f, d)); };
+                for (int k = (int)std::floor(lo / every); k * every < hi; k++) {
+                    const float first = k * every, tie = k & 1 ? 0.34f : 0.62f, wide = std::min(0.14f, 0.075f + 0.02f * w.rise);
+                    piece(first, [](std::vector<P>&) {}, LOG, 8, [&](const P& q) { return q.f < 0.056f || q.f > 0.944f ? w.line : round(q.f, mul(w.low, 0.85f), wood, lit); });
+                    for (int dark = 1; dark >= 0; dark--) {
+                        const float r = wide + (dark ? 0.028f : 0.f);
+                        piece(first, [&](std::vector<P>& a) { clip(a, [&](const P& q) { return q.g - tie + r; }); clip(a, [&](const P& q) { return tie + r - q.g; }); }, LOG, 8, [&](const P& q) { return dark ? w.line : round(q.f, mul(rope, 0.62f), mul(rope, 0.9f), {255, 238, 200}); });
+                    }
+                    for (int t = -1; t < 5; t++) piece(first, [&](std::vector<P>& a) { // its strands
+                        clip(a, [&](const P& q) { return q.g - tie + wide; }); clip(a, [&](const P& q) { return tie + wide - q.g; });
+                        auto on = [&](const P& q) { return q.f - 0.25f * t - 0.10f - (q.g - tie) * 1.2f / len; };
+                        clip(a, [&](const P& q) { return on(q) + 0.032f; }); clip(a, [&](const P& q) { return 0.032f - on(q); });
+                    }, LOG, 1, [&](const P&) { return mix(w.line, rope, 0.25f); });
+                }
+            } else if (own && !slope.even) { // the joints: along the wall halfway up, and straight up it, every other row half a stone further
                 const bool slant = slope.gx != 0 && slope.gz != 0;
                 auto over = [&](V2 q) { return (X + q.x) * -slope.gz + (Z + q.z) * slope.gx; }; // the way along it
                 auto joint = [&](auto from, float wide, int row) { // from: the way from its middle; row: 0 the lower one, 1 the upper one, 2 both
@@ -1539,7 +1590,7 @@ void lay_props() {
             static const V2 AT[3] = {{.29f, .28f}, {.72f, .43f}, {.37f, .74f}};
             V2 v[4] = {};
             for (int c = 0; c < 4; c++) v[s.turn[z][x][c]] = {(float)(c & 1), (float)(c >> 1)};
-            const bool red = l.mean.r > 1.4f * l.mean.g || l.heart.g > 150;
+            const bool red = l.mean.r > l.mean.g;
             for (int k = 0; k < 3; k++) {
                 const u32 d = dice(x * 3 + k, z * 7 - k);
                 const V2 q = {AT[k].x + 0.08f * (luck(d, 0) - 0.5f), AT[k].z + 0.08f * (luck(d, 1) - 0.5f)};
