@@ -128,10 +128,12 @@ Rgb colour_of(int k) { const char* c = " scgbop"; return k == 1 || k == 2 ? side
 
 int half_at(int i, int j, float a, float b) { return s_other_cut[j][i] ? a + b > 1 : a <= b; } // the square's triangle
 
-float high_at(float x, float z) { // the game's surface
+float calm(float h) { return h >= 2.4f ? 3.f : h; } // for the light a hill's bumpy top is level
+
+template <class F> float high_at(float x, float z, F of) { // the game's surface
     x = std::clamp(x, 0.f, (float)N); z = std::clamp(z, 0.f, (float)N);
     const int i = std::min((int)x, N - 1), j = std::min((int)z, N - 1);
-    const float a = x - i, b = z - j, h0 = s_high[j][i], h1 = s_high[j][i + 1], h2 = s_high[j + 1][i], h3 = s_high[j + 1][i + 1];
+    const float a = x - i, b = z - j, h0 = of(s_high[j][i]), h1 = of(s_high[j][i + 1]), h2 = of(s_high[j + 1][i]), h3 = of(s_high[j + 1][i + 1]);
     if (s_other_cut[j][i]) return a + b <= 1 ? h0 + (h1 - h0) * a + (h2 - h0) * b : h3 + (h2 - h3) * (1 - a) + (h1 - h3) * (1 - b);
     return a > b ? h0 + (h1 - h0) * a + (h3 - h1) * b : h0 + (h2 - h0) * b + (h3 - h2) * a;
 }
@@ -151,14 +153,14 @@ void smooth_tile(int x, int z, Tile& t) {
         for (int i = std::max(0, x - 1); i <= std::min(N - 1, x + 1); i++) for (u8 k : s_stuff[j][i]) { t.has[k] = true; t.plain &= k == t.kind; }
     // the slope at the corners, over two squares: an edge shades from one face to the other all the way across them
     float gx[2][2], gz[2][2];
-    auto high = [](int i, int j) { return s_high[std::clamp(j, 0, N)][std::clamp(i, 0, N)]; };
+    auto high = [](int i, int j) { return calm(s_high[std::clamp(j, 0, N)][std::clamp(i, 0, N)]); };
     for (int k = 0; k < 4; k++) {
         const int i = x + (k & 1), j = z + (k >> 1);
         gx[k >> 1][k & 1] = (high(i + 1, j) - high(i - 1, j)) / 3 + (high(i + 2, j) - high(i - 2, j)) / 12;
         gz[k >> 1][k & 1] = (high(i, j + 1) - high(i, j - 1)) / 3 + (high(i, j + 2) - high(i, j - 2)) / 12;
     }
     const int M = W + 2 * K;
-    float game[W][W] = {}, soft[W][W] = {};
+    float game[W][W] = {}, soft[W][W] = {}, game2[W][W] = {}, soft2[W][W] = {}; // 2: for the light
     if (!t.plain) {
         float w[2 * K + 1], sum = 0;
         for (int k = -K; k <= K; k++) sum += w[k + K] = bump((float)k / S);
@@ -168,7 +170,10 @@ void smooth_tile(int x, int z, Tile& t) {
             for (int j = 0; j < W; j++) for (int i = 0; i < M; i++) { float v = 0; for (int k = 0; k <= 2 * K; k++) v += w[k] * a[j + k][i]; b[j][i] = v; }
             for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { float v = 0; for (int k = 0; k <= 2 * K; k++) v += w[k] * b[j][i + k]; to[j][i] = v; }
         };
-        for (int j = 0; j < M; j++) for (int i = 0; i < M; i++) a[j][i] = high_at(x + (float)(i - K - 1) / S, z + (float)(j - K - 1) / S);
+        for (int j = 0; j < M; j++) for (int i = 0; i < M; i++) a[j][i] = high_at(x + (float)(i - K - 1) / S, z + (float)(j - K - 1) / S, calm);
+        for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) game2[j][i] = a[j + K][i + K];
+        blur(soft2);
+        for (int j = 0; j < M; j++) for (int i = 0; i < M; i++) a[j][i] = high_at(x + (float)(i - K - 1) / S, z + (float)(j - K - 1) / S, [](float v) { return v; });
         for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) game[j][i] = a[j + K][i + K];
         blur(soft);
         static u8 kind[M][M][4]; // around each node, a little to each side: a node may lie on an edge
@@ -185,20 +190,23 @@ void smooth_tile(int x, int z, Tile& t) {
             blur(t.part[m]);
         }
     }
-    for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { t.up[j][i] = round_by(soft[j][i] - game[j][i]); t.high[j][i] = game[j][i] + t.up[j][i]; }
+    for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { t.up[j][i] = round_by(soft[j][i] - game[j][i]); t.high[j][i] = t.plain ? h : game[j][i] + t.up[j][i]; }
     for (int j = 0; j < W; j++)
         for (int i = 0; i < W; i++) {
             const int i0 = std::max(0, i - 1), i1 = std::min(W - 1, i + 1), j0 = std::max(0, j - 1), j1 = std::min(W - 1, j + 1);
             const float u = std::clamp((float)(i - 1) / S, 0.f, 1.f), v = std::clamp((float)(j - 1) / S, 0.f, 1.f);
             auto wide = [&](const float (&g)[2][2]) { return (g[0][0] * (1 - u) + g[0][1] * u) * (1 - v) + (g[1][0] * (1 - u) + g[1][1] * u) * v; };
-            const float sx = 0.6f * wide(gx) + 0.4f * (soft[j][i1] - soft[j][i0]) * S / (float)(i1 - i0);
-            const float sz = 0.6f * wide(gz) + 0.4f * (soft[j1][i] - soft[j0][i]) * S / (float)(j1 - j0);
+            const float sx = 0.6f * wide(gx) + 0.4f * (soft2[j][i1] - soft2[j][i0]) * S / (float)(i1 - i0);
+            const float sz = 0.6f * wide(gz) + 0.4f * (soft2[j1][i] - soft2[j0][i]) * S / (float)(j1 - j0);
             // one sun, where the game's own light comes from (measured on its colours), its shade a little lighter;
             // hollows darker, edges lighter
-            const float l = std::sqrt(sx * sx + sz * sz + 1);
-            float s = 0.61f + (0.32f * sx + 0.39f + 0.39f * sz) / l;
+            // a low slope counts for more than it is, or a shallow hollow would look level
+            const float gain = 1 + 1.3f / (1 + 1.5f * (sx * sx + sz * sz)), ax = sx * gain, az = sz * gain;
+            const float l = std::sqrt(ax * ax + az * az + 1);
+            float s = 0.61f + (0.32f * ax + 0.39f + 0.39f * az) / l;
             s = s < 1 ? 1 - (1 - s) * 0.68f : 1 + (s - 1) * 0.7f;
-            s *= 1 - std::clamp((soft[j][i] - game[j][i]) * 0.45f, -0.10f, 0.16f);
+            const float in = soft2[j][i] - game2[j][i];
+            s *= in > 0 ? 1 - 0.20f * (1 - std::exp(-in / 0.06f)) : 1 + 0.10f * (1 - std::exp(in / 0.08f));
             const float bx = std::clamp(x + (float)(i - 1) / S, 0.f, (float)N), bz = std::clamp(z + (float)(j - 1) / S, 0.f, (float)N);
             t.light[j][i] = s * bilinear(bx, bz, [](int p, int q) { return s_burn[q][p]; });
         }
@@ -209,6 +217,12 @@ float on_tile(const float (&f)[W][W], V2 q) {
     const int i = std::min((int)x, S), j = std::min((int)z, S);
     const float a = x - i, b = z - j;
     return (f[j][i] * (1 - a) + f[j][i + 1] * a) * (1 - b) + (f[j + 1][i] * (1 - a) + f[j + 1][i + 1] * a) * b;
+}
+
+// land below the ground around it: its sides grow darker on the way down, its floor is a little darker
+Rgb lie(int kind, const Tile& t, V2 q) {
+    const float deep = std::clamp(on_tile(t.high, q) / -0.5f, 0.f, 1.f);
+    return lit(colour_of(kind), on_tile(t.light, q) * (1 - (kind == 1 || kind == 2 ? 0.38f : 0.12f) * deep));
 }
 
 struct Painter {
@@ -352,12 +366,11 @@ void paint_kinds(Painter& p) {
                         if (pass == 0) {
                             if (m == 0) continue; // the grass is there already
                             for (int k : kinds) if (k != m) clip(a, [&](const P& q) { return q.f[m] - q.f[k]; });
-                            const Rgb col = colour_of(m);
-                            p.put(poly(a), [&](V2 q) { return lit(col, on_tile(t.light, q)); });
+                            p.put(poly(a), [&](V2 q) { return lie(m, t, q); });
                             continue;
                         }
                         for (int k : kinds) {
-                            if (k <= m || k == 6) continue;
+                            if (k <= m || (k == 6 && m == 0)) continue; // a pad on the grass has its own edge
                             std::vector<P> b = a;
                             const float half = 0.065f;
                             clip(b, [&](const P& q) { return half - q.d[k]; });
@@ -399,7 +412,7 @@ void paint(int x, int z, int out) {
     if ((p.t[1].x - p.t[0].x) * (p.t[2].z - p.t[0].z) - (p.t[1].z - p.t[0].z) * (p.t[2].x - p.t[0].x) < 0) std::swap(p.t[1], p.t[2]);
     auto shade = [&](Rgb c) { return [&, c](V2 q) { return lit(c, on_tile(tile->light, q)); }; };
     if (tile->has[0]) paint_grass(p, x, z);
-    if (tile->plain) { if (tile->kind) p.add({p.t[0], p.t[1], p.t[2]}, shade(colour_of(tile->kind))); }
+    if (tile->plain) { if (tile->kind) p.add({p.t[0], p.t[1], p.t[2]}, [&](V2 q) { return lie(tile->kind, *tile, q); }); }
     else paint_kinds(p);
     if (t.level && s_plan.top[z][x] == 'g')
         for (const V2& m : s_cross[z][x]) {
