@@ -1,0 +1,14 @@
+import * as T from 'three';
+import {W,H} from './parts.js';
+import {WEAPONS,UPGRADED,weapon} from './arms.js';
+T.ColorManagement.enabled=false;
+const cv=document.createElement('canvas');const R=new T.WebGLRenderer({canvas:cv,antialias:true,preserveDrawingBuffer:true});R.setSize(W,H,false);R.outputColorSpace=T.LinearSRGBColorSpace;
+const S=new T.Scene();S.background=new T.Color('rgb(86,156,48)');
+const names=[...Object.keys(WEAPONS),...Object.keys(UPGRADED)],cols=9,rows=Math.ceil(names.length/cols),ch=4.0,cw=W/H*ch*rows/cols;
+const cam=new T.OrthographicCamera(-cw*cols/2,cw*cols/2,ch*rows/2,-ch*rows/2,-100,200);
+const d=new T.Vector3(0,.42,1).normalize();cam.position.copy(d.multiplyScalar(40));cam.lookAt(0,0,0);cam.updateMatrixWorld();
+const r=new T.Vector3().setFromMatrixColumn(cam.matrixWorld,0),u=new T.Vector3().setFromMatrixColumn(cam.matrixWorld,1);
+const out=document.createElement('canvas');out.width=W;out.height=H;
+names.forEach((n,i)=>{const g=weapon(n),gun=!/Grenade|grenade|Fire|Thunder|bomb|Mine|Dam|barrel|Ankh|Tazar|Lightning/.test(n);const q=new T.Group();g.rotation.y=gun?-Math.PI/2+.5:/Fire|Thunder/.test(n)?-1.0:-.42;q.add(g);S.add(q);q.updateMatrixWorld(true);const b=new T.Box3().setFromObject(q),c=b.getCenter(new T.Vector3());q.position.copy(r.clone().multiplyScalar((i%cols-(cols-1)/2)*cw)).add(u.clone().multiplyScalar(((rows-1)/2-Math.floor(i/cols))*ch+.25)).sub(c)});
+R.render(S,cam);const g=out.getContext('2d');g.drawImage(cv,0,0);const px=W/cols,py=H/rows;g.textAlign='center';g.font='600 25px Inter,Arial,sans-serif';names.forEach((n,i)=>{g.fillStyle='#fff';g.fillText(n,(i%cols+.5)*px,(Math.floor(i/cols)+1)*py-22)});
+document.body.append(out);window.done=1;
