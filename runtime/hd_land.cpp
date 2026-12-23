@@ -1253,7 +1253,15 @@ void paint(int x, int z, int out, HdPiece& piece) {
         const bool built = !is(w.kind, NATURAL);
         auto part = [&](const At& q) { const float f = q.f.by ? std::max(0.f, q.f.f + apron(w)) : REACH, t = q.t.by && (q.wall || !q.low || q.t.f > 0) ? std::max(0.f, q.t.f) : REACH; return f / std::max(1e-3f, f + t); };
         struct Lean { V2 n; float u; }; // the way up there, and how far up
-        auto lean = [&](V2 v) {
+        struct Kept { V2 v; Lean l; };
+        std::array<Kept, 64> kept, near_by; // asked again and again for the same places: the results, and the places around them
+        for (auto* t : {&kept, &near_by}) for (Kept& k : *t) k.v.x = 1e9f;
+        auto once = [](std::array<Kept, 64>& in, V2 v, auto get) {
+            Kept& k = in[(size_t)((int)(v.x * 32) * 5 + (int)(v.z * 32) * 23) & 63];
+            if (k.v.x != v.x || k.v.z != v.z) k = {v, get(v)};
+            return k.l;
+        };
+        auto lean_at = [&](V2 v) {
             auto at = [&](V2 v) { const At q = wall_of_point(v); const float u = part(q); return Lean{{q.f.n.x * (1 - u) - q.t.n.x * u, q.f.n.z * (1 - u) - q.t.n.z * u}, u}; };
             Lean l = at(v);
             if (built || !own) return l;
@@ -1265,11 +1273,12 @@ void paint(int x, int z, int out, HdPiece& piece) {
                 const float r = (float)(3 - k / 4) * 0.125f;
                 const V2 q = {grid.x + WAY[k & 3].x * r, grid.z + WAY[k & 3].z * r};
                 if (X + q.x < 0 || Z + q.z < 0 || X + q.x > N || Z + q.z > N || !wall_of_point(q).wall) continue;
-                const Lean m = at(q);
+                const Lean m = once(near_by, q, at);
                 l.n.x += m.n.x; l.n.z += m.n.z; l.u += m.u; sum++;
             }
             return Lean{{l.n.x / sum, l.n.z / sum}, l.u / sum};
         };
+        auto lean = [&](V2 v) { return once(kept, v, lean_at); };
         auto light = [&](V2 v) {
             V2 n = lean(v).n;
             if (built && own && !slope.even) n = {slope.gx, slope.gz};
