@@ -754,7 +754,8 @@ struct HwRenderer : Renderer {
             const float y = (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y + h * st.hd_up[1]) / w;
             x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
             at[k] = hv(x, y, q.r, q.g, q.b, 0, 0, 0, s);
-            at[k].w = w;
+            // rounded, the foot of a hill is higher than where the game has buddies walk: to them it is as far as that
+            at[k].w = w + std::max(0.f, h) * 1.3f * st.hd_unit;
         }
         prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
         // a rounded edge turns away from the camera before the square does: that part is behind the rest. Seen from above,

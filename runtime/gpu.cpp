@@ -731,8 +731,8 @@ static bool hd_place(Vertex* v, int n, int tile, const HdCamera& cam) {
 
 // `crown`: once more behind a tree's crown alone, over the trunk
 
-// a model's place in the depth: its own, half a square nearer, so that feet do not sink where the rounded ground is higher
-static float hd_nearer(const HdPacket& h) { return std::max(0.3f, 1 - 0.45f * h.unit / h.w); }
+// a model's place in the depth: its own, most of a square nearer, so that feet do not sink where the rounded ground is higher
+static float hd_nearer(const HdPacket& h) { return std::max(0.3f, 1 - 0.85f * h.unit / h.w); }
 
 static void hd_ink_model(int obj, GpuDrawState ds, const HdPacket& h, bool crown = false) {
     if (h.w > 0) ds.hd_depth = 2;
@@ -832,7 +832,7 @@ static void draw_polygon() {
             for (int k = 0; k < n; k++) v[k].u = k_hd_corners[h.order][k];
             if (hd_cam && !hd_place(v, n, h.tile, *hd_cam)) hd_cam = nullptr;
         }
-        if (h.tile < 0 && h.obj && h.w > 0) {
+        if (h.tile < 0 && h.w > 0) {
             hd_depth = 2;
             const float k = hd_nearer(h);
             const bool own = v[0].pw != 1.f;

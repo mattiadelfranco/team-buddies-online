@@ -57,7 +57,7 @@ std::unordered_map<u32, std::vector<u32>> s_after;      // ...but after this pac
 const std::vector<u32> NONE;
 std::unordered_map<u32, std::vector<HdLeftOut>> s_left_out;
 
-struct Box { int x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20); float w = 0; int known = 0; }; // w: the sum of the distances known
+struct Box { int x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20); float w = 0; int known = 0, corners = 0; }; // w: the sum of the distances known
 
 void grow(Box& b, u32 addr) { // by the polygons of a packet
     const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
@@ -80,6 +80,7 @@ void grow(Box& b, u32 addr) { // by the polygons of a packet
             const int x = (s32)(xy << 21) >> 21, y = (s32)(xy << 5) >> 21;
             b.x0 = std::min(b.x0, x); b.x1 = std::max(b.x1, x);
             b.y0 = std::min(b.y0, y); b.y1 = std::max(b.y1, y);
+            b.corners++;
             const u32 key = (xy & 0x7FF) | ((xy >> 16) & 0x7FF) << 11;
             const PgxpEntry& p = g_pgxp_tab[pgxp_slot(key)];
             if (p.key == key && p.w > 0 && g_gte_frame - p.gen <= 1) { b.w += p.w; b.known++; }
@@ -141,13 +142,14 @@ void place_models(const std::vector<Entry>& order, const std::map<int, const HdC
     for (const auto& g : ground) for (size_t i : g.second) grow(squares[i], order[i].addr);
     auto meet = [](const Box& a, const Box& b, int by) { return a.x0 <= b.x1 + by && a.x1 >= b.x0 - by && a.y0 <= b.y1 + by && a.y1 >= b.y0 - by; };
     for (Item& it : items) {
-        if (it.obj < 0) continue;
-        const std::vector<size_t>& p = places[it.obj];
+        const std::vector<size_t> own = {it.mid}, &p = it.obj < 0 ? own : places[it.obj];
         it.mid = p[p.size() / 2];
         if (!it.box.known) continue;
+        // a shadow, a flash: the world's own if every corner's distance is known, and among the ground in the list
+        if (it.obj < 0 && (it.box.known < it.box.corners || it.box.corners < 3 || it.mid > ground[it.view].back())) continue;
         const HdCamera& cam = *cameras.at(it.view);
         const float w = it.box.w / (float)it.box.known, unit = std::sqrt(cam.m[2][0] * cam.m[2][0] + cam.m[2][1] * cam.m[2][1] + cam.m[2][2] * cam.m[2][2]);
-        for (u32 a : it.packets) { s_list[a].w = w; s_list[a].unit = unit; }
+        for (u32 a : it.packets) { HdPacket& h = s_list.insert({a, {-1, 0, 0, nullptr}}).first->second; h.w = w; h.unit = unit; }
         const std::vector<size_t>& g = ground[it.view];
         for (size_t k = g.size(); k-- > 0 && g[k] > p[0];) // 12: rounded, a square may reach over its corners
             if (meet(squares[g[k]], it.box, 12)) { it.last = std::max(it.last, g[k]); it.moved = true; break; }
