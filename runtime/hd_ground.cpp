@@ -386,6 +386,10 @@ u32 dice(int x, int z) { u32 h = (u32)x * 374761393u + (u32)z * 668265263u; h = 
 
 std::vector<V2> s_stars;
 
+bool hollow_at(int x, int z) { // the ground goes down in or beside this square
+    for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) if (hgt(std::clamp(x + i, 0, N), std::clamp(z + j, 0, N)) < -0.1f) return true;
+    return false;
+}
 int inner(int k) { return k == CLAY ? POOL : TOP; }
 void lay_rise(int x0, int z0, int x1, int z1) { // squares x0 .. x1 - 1
     x0 = std::max(0, x0); z0 = std::max(0, z0); x1 = std::min(N, x1); z1 = std::min(N, z1);
@@ -413,8 +417,8 @@ void lay_rise(int x0, int z0, int x1, int z1) { // squares x0 .. x1 - 1
         for (int b = b0; b <= b1; b++)
             for (int a = a0; a <= a1; a++) {
                 const int l = std::max(a - 1, 0), r = std::min(a + 1, G - 1), d = std::max(b - 1, 0), u = std::min(b + 1, G - 1);
-                float high = k == HILL ? 1.f : k == CLIFF ? 3.f : 0.5f;
-                if (k == CLAY) for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) if (hgt(std::clamp(a / Q + i, 0, N), std::clamp(b / Q + j, 0, N)) < -0.1f) high = -0.5f; // a hollow
+                float high = k == HILL ? 1.3f : k == CLIFF ? 3.f : 0.9f;
+                if (k == CLAY && hollow_at(a / Q, b / Q)) high = -1.1f; // steeper than it is: seen from above little else tells its depth
                 const float gx = -(s_rise[n][b][r] - s_rise[n][b][l]) * Q / (r - l) * high, gz = -(s_rise[n][u][a] - s_rise[n][d][a]) * Q / (u - d) * high;
                 s_light[n][b][a] = 0.79f + 0.30f * (gx * SUN.x + SUN.y + (s_flip ? 1.f : -1.f) * gz * SUN.z) / std::sqrt(gx * gx + 1 + gz * gz);
             }
@@ -499,6 +503,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
     if (stuff != 'b' && stuff != 'o' && stuff != 'p') // beside one: what lies there
         for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { const char c = s_plan.top[std::clamp(z + j, 0, N - 1)][std::clamp(x + i, 0, N - 1)]; if (c == 'b' || c == 'o' || c == 'p') pool = c; }
 
+    const bool hollow = hollow_at(x, z);
     auto land = [&](int k, const std::vector<V2>& a) {
         of = k;
         const int n = k - HILL;
@@ -506,13 +511,14 @@ void paint(int x, int z, int out, HdPiece& piece) {
         auto wall = [&](V2 q) {
             const float v = read(s_rise[n], x + q.x, z + q.z);
             if (k == HILL) return mul(MINT, 1 - 0.2f * smooth(0.1f, 0.4f, v));
+            if (k == CLAY && hollow) return mul(mix(TOFFEE_TOP, TOFFEE_LOW, smooth(0.15f, 1.f, v)), 1.06f - 0.22f * smooth(0.5f, 1.f, v)); // darker the deeper
             float flute = 1;
             if (k == CLIFF) { const Off o = foot(TOP, q); flute = 1 + 0.06f * std::cos(6.2831853f * cell_of(o, 2).u) * (1 - smooth(0.35f, 0.8f, -o.f)); }
             return mul(mix(TOFFEE_LOW, TOFFEE_TOP, 0.2f + 0.8f * v), flute);
         };
         std::vector<P> e;
         float lo = 1e9f;
-        for (const V2& q : a) { const Off o = foot(k, q); e.push_back({q, o.f + apron(k), facing(o.n)}); lo = std::min(lo, e.back().f); }
+        for (const V2& q : a) { const Off o = foot(k, q); e.push_back({q, o.f + apron(k), k == CLAY && hollow ? 0.3f + 0.7f * facing({-o.n.x, -o.n.z}) : facing(o.n)}); lo = std::min(lo, e.back().f); }
         if (lo >= 0.34f) p.put(a, [&](V2 q) { return mul(wall(q), light(q)); });
         else across(p, e, -0.032f, AS, 6, [&](const P& q) { return (k == HILL ? icing(MINT_LINE, MINT_GLOW, wall(q.q), q.g) : icing(TOFFEE_LINE, TOFFEE_GLOW, wall(q.q), q.g)).of(q.f); }, light);
         if (k == CLAY) {
@@ -520,6 +526,15 @@ void paint(int x, int z, int out, HdPiece& piece) {
             const Rgb line = pool == 'b' ? Rgb{18, 66, 122} : pool == 'o' ? Rgb{140, 82, 4} : GREEN_LINE;
             e.clear();
             for (const V2& q : a) { const Off o = foot(POOL, q); e.push_back({q, o.f, facing(o.n)}); }
+            if (hollow) { // a floor below: no thread of light, the walls' shade lies on it, wider where they keep the light off
+                static const float FS[] = {-0.026f, 0.026f, 0.05f, 0.2f, 0.4f, 0.6f, 0.8f};
+                across(p, e, -0.032f, FS, 7, [&](const P& q) {
+                    if (q.f <= 0.0261f) return mul(line, 0.8f);
+                    const float d = q.f - 0.026f;
+                    return mul(plain, 0.93f - (0.20f + 0.26f * q.g) * (1 - smooth(0.f, 0.3f + 0.5f * q.g, d)));
+                }, under);
+                return;
+            }
             across(p, e, -0.032f, AS, 6, [&](const P& q) { return icing(line, glow, plain, q.g).of(q.f); }, under);
             return;
         }
@@ -557,6 +572,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
         float l = under(q);
         for (int i = 0; i < count; i++) {
             const int k = lands[i];
+            if (k == CLAY && hollow) continue;
             const Off f = foot(k, q);
             const float away = 0.5f + 0.5f * (f.n.x * g.x + f.n.z * g.z);
             l *= 1 - (k == CLAY ? 0.10f : 0.16f + 0.16f * away) * (1 - smooth(0.f, k == CLAY ? 0.35f : 0.8f, -f.f - apron(k)));
@@ -581,7 +597,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
             if (!own && by(foot(PATCH, m).f, -0.12f, 0.12f)) return true;
             for (int i = 0; i < count; i++) {
                 if (by(foot(lands[i], m).f + apron(lands[i]), -0.04f, 0.12f)) return true;
-                if (lands[i] == CLAY && by(foot(POOL, m).f, -0.04f, 0.12f)) return true;
+                if (lands[i] == CLAY && by(foot(POOL, m).f, -0.04f, hollow && size > 1 / 9.f ? 0.8f : 0.12f)) return true;
             }
         }
         for (int i = 0; i < count; i++) { // leaves and drops change quickly: by where they can be, then by where they are
@@ -609,8 +625,8 @@ void paint(int x, int z, int out, HdPiece& piece) {
         small({a, b, c});
     };
     bool plain = !trees;
-    if (own) plain &= t.level && s_near[inner(own)][z][x].empty(); else plain &= !count && s_near[PATCH][z][x].empty();
-    if (plain && own != CLAY) p.flat({p.t[0], p.t[1], p.t[2]}, own ? MINT : off(PATCH, x + 0.5f, z + 0.5f).f > 0 ? GREEN : LIME);
+    if (own) plain &= t.level && own != CLAY && s_near[inner(own)][z][x].empty(); else plain &= !count && s_near[PATCH][z][x].empty();
+    if (plain) p.flat({p.t[0], p.t[1], p.t[2]}, own ? MINT : off(PATCH, x + 0.5f, z + 0.5f).f > 0 ? GREEN : LIME);
     else cut(cut, p.t[0], p.t[1], p.t[2], 1);
 
     if (!own) for (const V2& s : s_stars) if (std::fabs(s.x - x - 0.5f) < 1 && std::fabs(s.z - z - 0.5f) < 1) star(p, {s.x - x, s.z - z}, (float)(dice((int)s.x, (int)s.z) % 100) * 0.0628f);
