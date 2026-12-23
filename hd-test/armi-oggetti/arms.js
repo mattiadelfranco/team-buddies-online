@@ -71,7 +71,8 @@ export const WEAPONS={
 // upgraded weapons keep the shape and take the second, white outline their icons have in the game
 export const UPGRADED={'Uzi 12mm':'Uzi','Shotgun upgrade':'Shotgun','Supazooka':'Bazooka','Super grenades':'Grenades','Flamejet':'Flame thrower','Thunderball':'Fireball','Super pocket rocket':'Pocket rocket','Super napalm grenade':'Napalm grenade'};
 const halo=new T.ShaderMaterial({side:T.BackSide,vertexShader:`void main(){vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);vec3 n=normalMatrix*normal;vec2 d=n.xy;float l=length(d);p.xy+=(l>1e-5?d/max(l,.35):vec2(0.))*${(INKW*2.3).toFixed(1)}*2./vec2(${W}.,${H}.)*p.w;p.z+=.02*p.w;gl_Position=p;}`,fragmentShader:`void main(){gl_FragColor=vec4(1.,1.,1.,1.);}`});
-export const weapon=n=>{const b=UPGRADED[n]||n,K=kit();WEAPONS[b](K);if(UPGRADED[n]){const h=[];K.g.traverse(o=>{if(o.isMesh&&o.material.side===T.BackSide)h.push(o)});h.forEach(o=>{const m=new T.Mesh(o.geometry,halo);o.parent.add(m)})}K.g.name=n;return K.g};
+export const addHalo=g=>{const h=[];g.traverse(o=>{if(o.isMesh&&o.material.side===T.BackSide)h.push(o)});h.forEach(o=>o.parent.add(new T.Mesh(o.geometry,halo)));return g};
+export const weapon=n=>{const b=UPGRADED[n]||n,K=kit();WEAPONS[b](K);if(UPGRADED[n])addHalo(K.g);K.g.name=n;return K.g};
 // piles: the crates of the approved picture grown into one, a panel for each cell
 export const CRX={...CR,black:['rgb(62,64,72)','rgb(26,27,32)','rgb(238,186,30)']};
 export const pile=(nx,ny,nz,c,s=1)=>{const f=CRX[c],tex=(u,v)=>canvas(256*u,256*v,g=>{g.fillStyle=f[0];g.fillRect(0,0,256*u,256*v);for(let i=0;i<u;i++)for(let j=0;j<v;j++){const x=i*256,y=j*256;g.fillStyle=f[1];g.fillRect(x+54,y+54,148,148);g.fillStyle=f[2];g.fillRect(x+68,y+68,134,134);g.lineWidth=7;g.strokeStyle=INK;g.strokeRect(x+54,y+54,148,148);g.lineWidth=6;g.strokeStyle=f[1];g.strokeRect(x,y,256,256)}g.lineWidth=7;g.strokeStyle=INK;g.strokeRect(0,0,256*u,256*v)});
@@ -88,8 +89,8 @@ export const chute=()=>{const K=kit(),n=8,k=8,V=[],I=[],R=1.5,N=n*k;const dome=[
 const sq=(w,d,y,z=0)=>[[w,y,-d+z],[w,y,d+z],[-w,y,d+z],[-w,y,-d+z]].reverse();
 const disc=(K,x,y,z,r,c,ink=false,n=16,t=.03)=>{const q=loft([ring(n,r,0),ring(n,r,t)]);q.rotateX(Math.PI/2);return K.add(at(P(q,c,.85,{ink,facet:true}),x,y,z))};
 // turrets are round, like the buddies' helmets: exact circles, smooth sides, rounded edges
-const smooth=(g,c,a=.7,ink=true)=>{const m=part(toCreasedNormals(g,.6),lit({color:c,a}),{ink});return m};
-const arc=(x,y,r,a0,a1,n=8)=>[...Array(n+1)].map((_,i)=>{const a=(a0+(a1-a0)*i/n)*Math.PI/180;return[x+r*Math.cos(a),y+r*Math.sin(a)]});
+export const smooth=(g,c,a=.7,ink=true)=>{const m=part(toCreasedNormals(g,.6),lit({color:c,a}),{ink});return m};
+export const arc=(x,y,r,a0,a1,n=8)=>[...Array(n+1)].map((_,i)=>{const a=(a0+(a1-a0)*i/n)*Math.PI/180;return[x+r*Math.cos(a),y+r*Math.sin(a)]});
 export const turret=(kind,open)=>{const K=kit(),N=48;
  const yt=(R,c,z=0,ink=true)=>K.add(at(smooth(loft(R.map(([r,y])=>ring(N,Math.max(r,.001),y))),c,.7,ink),0,0,z));
  const zt=(R,c,x=0,y=1.25,n=32)=>{const q=loft(R.map(([z,r])=>ring(n,Math.max(r,.001),z)));q.rotateX(Math.PI/2);return K.add(at(smooth(q,c),x,y,0))};
@@ -119,3 +120,4 @@ export const pieces=t=>{const[c]=TEAM[t],lathe=(p,col,a=.84)=>{const g=new T.Lat
  {const K=kit();K.yt([[-.012,.7],[.0,.7]],'#17171a',{n:32});top.add(K.g)}const low=new T.Group();{const K=kit();K.yt([[.44,.7],[.455,.7]],'#17171a',{n:32});low.add(K.g)}low.add(lathe([...A(10,a=>[.72*Math.sin(a),-.52*Math.cos(a)]),[.72,.45]],c));low.add(lathe([[.725,.05],[.745,.05],[.745,.25],[.725,.25]],'#1b1b1d',.6));{const Q=kit();Q.face([[-.24,.13],[.24,.13],[.28,0],[.2,-.17],[-.2,-.17],[-.28,0]].reverse(),.08,'#f7dc00',.7);Q.g.position.y=.14;low.add(Q.g)}
  const vis=new T.Group();{const s=new T.Shape();s.absarc(0,0,.74,Math.PI*.17,Math.PI*.83);s.absarc(0,0,.62,Math.PI*.83,Math.PI*.17,true);const g=new T.ExtrudeGeometry(s,{depth:.55,bevelEnabled:false,curveSegments:16});g.rotateX(-Math.PI/2);g.rotateY(Math.PI);vis.add(P(g,C.white,.84));for(const e of[-1,1]){const q=new T.SphereGeometry(1,16,12);q.scale(.085,.17,.03);const m=P(q,'#101214',.9,{ink:false});m.position.set(e*.21,.27,.715);m.rotation.y=e*.29;vis.add(m)}}
  return{top,low,vis}};
+export {ring as ringOf,P,at,halo};
