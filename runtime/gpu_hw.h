@@ -732,27 +732,29 @@ struct HwRenderer : Renderer {
     void hd_square(const VertexF* v, const GpuDrawState& st) {
         const int c[3] = {v[0].u, v[1].u, v[2].u};
         const HdPiece& piece = hd_ground_piece(st.hd_tile, c[0], c[1], c[2]);
-        const float x0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), x1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
-        const float y0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), y1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
-        prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
         const float ax = (float)(c[0] & 1), az = (float)(c[0] >> 1), bx = (c[1] & 1) - ax, bz = (c[1] >> 1) - az;
         const float cx = (c[2] & 1) - ax, cz = (c[2] >> 1) - az, det = bx * cz - bz * cx;
         if (det == 0) return;
+        const float up = v[0].w != 1.f && v[1].w != 1.f && v[2].w != 1.f ? 1.f : 0.f; // the rounding needs the depth
+        static std::vector<HwVertex> at;
+        at.resize(piece.pts.size());
         GpuDrawState s = st;
         s.dither = false;
-        HwVertex p[32];
-        for (const HdShape& sh : piece.shapes) {
-            const int n = std::min<int>(sh.n, 32);
-            for (int k = 0; k < n; k++) {
-                const HdPoint& q = piece.pts[(size_t)sh.first + k];
-                const float dx = q.x - ax, dz = q.z - az, b1 = (dx * cz - dz * cx) / det, b2 = (bx * dz - bz * dx) / det;
-                const float w0 = (1 - b1 - b2) * v[0].w, w1 = b1 * v[1].w, w2 = b2 * v[2].w, w = w0 + w1 + w2;
-                p[k] = hv((w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w, (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w,
-                          q.r, q.g, q.b, 0, 0, 0, s);
-                p[k].w = w;
-            }
-            hd_fan(p, n);
+        float x0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), x1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
+        float y0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), y1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
+        for (size_t k = 0; k < at.size(); k++) {
+            const HdPoint& q = piece.pts[k];
+            const float dx = q.x - ax, dz = q.z - az, b1 = (dx * cz - dz * cx) / det, b2 = (bx * dz - bz * dx) / det;
+            const float w0 = (1 - b1 - b2) * v[0].w, w1 = b1 * v[1].w, w2 = b2 * v[2].w, h = q.up * up;
+            const float w = std::max(1e-4f, w0 + w1 + w2 + h * st.hd_up[2]);
+            const float x = (w0 * v[0].x + w1 * v[1].x + w2 * v[2].x + h * st.hd_up[0]) / w;
+            const float y = (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y + h * st.hd_up[1]) / w;
+            x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
+            at[k] = hv(x, y, q.r, q.g, q.b, 0, 0, 0, s);
+            at[k].w = w;
         }
+        prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
+        for (const HdShape& sh : piece.shapes) hd_fan(&at[sh.first], sh.n);
     }
 
     // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners

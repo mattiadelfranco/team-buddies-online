@@ -789,10 +789,12 @@ static void draw_polygon() {
     }
     if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
     s16 hd_tile = -1, hd_obj = 0;
+    const float* hd_up = nullptr;
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
         if (h.tile >= 0) {
             hd_tile = (s16)h.tile;
+            hd_up = h.up;
             for (int k = 0; k < n; k++) v[k].u = k_hd_corners[h.order][k];
         } else if (h.obj && !semi) {
             hd_obj = (s16)h.obj;
@@ -804,6 +806,7 @@ static void draw_polygon() {
     GpuDrawState ds = st;
     ds.hd_tile = hd_tile;
     ds.hd_obj = hd_obj;
+    if (hd_up) { ds.hd_up[0] = hd_up[0] + (float)s_offx * hd_up[2]; ds.hd_up[1] = hd_up[1] + (float)s_offy * hd_up[2]; ds.hd_up[2] = hd_up[2]; }
     ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
     if (tex) {
         int u0 = 255, v0 = 255, u1 = 0, v1 = 0, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);

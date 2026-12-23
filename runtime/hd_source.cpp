@@ -14,7 +14,10 @@
 #include "hd_world.h"
 #include "region.h"
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdlib>
+#include <map>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -33,10 +36,11 @@ const u32 GT3 = 40;                   // bytes of a cut square's first packet
 
 u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
-struct Square { s16 tile; u8 order, age; };
+struct Square { s16 tile; u8 order, age; int view; };
 struct Span { u32 lo, hi; int obj; int age; };
 std::unordered_map<u32, Square> s_built; // squares written and not sent yet, by packet
 std::vector<Span> s_spans;               // parts of models, the same
+int s_views;                             // views drawn so far
 bool s_view;                             // inside a view's drawing
 int s_obj, s_next_obj;                   // the model being drawn, 0 none; numbers given so far
 int s_depth;
@@ -93,6 +97,50 @@ void hold_models(const std::vector<Entry>& order) {
     }
 }
 
+// Where "up" points on the screen, per view: every corner of the ground is known both on the map and, with its depth
+// (PGXP), on the screen, and the camera is linear between the two. Least squares over the edges of the squares drawn.
+std::vector<std::array<float, 3>> s_up(8);
+void find_up(const std::map<int, std::vector<u32>>& seen) {
+    size_t view = 0;
+    for (const auto& s : seen) {
+        if (view >= s_up.size()) break;
+        double m[3][6] = {};
+        for (u32 addr : s.second) {
+            const HdPacket& h = s_list[addr];
+            const u32 cmd = mem_read32(0x80000000u | (addr + 4)) >> 24;
+            if ((cmd & 0xE0) != 0x20) continue;
+            const u32 per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1);
+            double at[3][3], to[3][3];
+            int k = 0;
+            for (; k < 3; k++) {
+                const u32 xy = mem_read32(0x80000000u | (addr + 8 + (u32)k * per * 4)), key = (xy & 0x7FF) | ((xy >> 16) & 0x7FF) << 11;
+                const PgxpEntry& p = g_pgxp_tab[pgxp_slot(key)];
+                if (p.key != key || p.w <= 0 || g_gte_frame - p.gen > 1) break;
+                const int c = k_hd_corners[h.order][k], x = h.tile % 64 + (c & 1), z = h.tile / 64 + (c >> 1);
+                at[k][0] = x; at[k][1] = hd_ground_height(x, z); at[k][2] = z;
+                to[k][0] = ((double)((s32)(xy << 21) >> 21) + p.dx) * p.w;
+                to[k][1] = ((double)((s32)(xy << 5) >> 21) + p.dy) * p.w;
+                to[k][2] = p.w;
+            }
+            if (k < 3) continue;
+            for (int e = 1; e < 3; e++)
+                for (int i = 0; i < 3; i++) {
+                    for (int j = 0; j < 3; j++) m[i][j] += (at[e][i] - at[0][i]) * (at[e][j] - at[0][j]);
+                    for (int j = 0; j < 3; j++) m[i][3 + j] += (at[e][i] - at[0][i]) * (to[e][j] - to[0][j]);
+                }
+        }
+        // solved for the height's row; with only level ground in sight the last one stays
+        const double a = m[0][0], b = m[0][1], c = m[0][2], d = m[1][1], f = m[1][2], g = m[2][2];
+        const double det = a * (d * g - f * f) - b * (b * g - f * c) + c * (b * f - d * c);
+        if (a > 0 && g > 0 && det > 1e-3 * a * g) {
+            const double i0 = -(b * g - c * f) / det, i1 = (a * g - c * c) / det, i2 = -(a * f - b * c) / det;
+            for (int j = 0; j < 3; j++) s_up[view][(size_t)j] = (float)(i0 * m[0][3 + j] + i1 * m[1][3 + j] + i2 * m[2][3 + j]);
+        }
+        for (u32 addr : s.second) s_list[addr].up = s_up[view].data();
+        view++;
+    }
+}
+
 } // namespace
 
 bool hd_on() {
@@ -107,6 +155,7 @@ float hd_ink() {
 
 void hd_src_view() {
     s_view = hd_on();
+    s_views++;
     s_obj = s_depth = 0;
 }
 
@@ -118,12 +167,12 @@ void hd_src_square(u32 entry, u32 packet) {
     if (n >= 64 * 64) return;
     const u32 cut = mem_read16(entry + 10), at = packet & RAM_MASK;
     const u8 way = (cut >> 1) & 1;
-    if (!(cut & 1)) { s_built[at] = {(s16)n, way, 0}; return; }
+    if (!(cut & 1)) { s_built[at] = {(s16)n, way, 0, s_views}; return; }
     static u32 s_last_at, s_last_n; // the first triangle, until its second comes right after it
     const bool second = s_last_n == n + 1 && at == s_last_at + GT3;
     s_last_at = at;
     s_last_n = second ? 0 : n + 1;
-    s_built[at] = {(s16)n, (u8)((second ? 3 : 2) + way * 2), 0};
+    s_built[at] = {(s16)n, (u8)((second ? 3 : 2) + way * 2), 0, s_views};
 }
 
 void hd_src_object(u32 object) {
@@ -156,19 +205,20 @@ void hd_src_list(u32 addr) {
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
     std::vector<Entry> order;
+    std::map<int, std::vector<u32>> seen; // the ground's packets by view
     for (u32 guard = 0; guard < 0x100000; guard++) {
         const u32 hdr = mem_read32(0x80000000u | addr);
         if (hdr >> 24) {
             auto g = s_built.find(addr);
             if (g != s_built.end()) {
-                if (ground && hd_ground_has(g->second.tile)) s_list[addr] = {g->second.tile, g->second.order, 0};
+                if (ground && hd_ground_has(g->second.tile)) { s_list[addr] = {g->second.tile, g->second.order, 0, nullptr}; seen[g->second.view].push_back(addr); }
                 s_built.erase(g);
                 order.push_back({addr, 0});
             } else {
                 auto s = std::upper_bound(s_spans.begin(), s_spans.end(), addr, [](u32 a, const Span& b) { return a < b.lo; });
                 if (s != s_spans.begin() && addr < (--s)->hi) {
                     s->age = 100; // sent
-                    s_list[addr] = {-1, 0, s->obj};
+                    s_list[addr] = {-1, 0, s->obj, nullptr};
                     s_models[s->obj].push_back(addr);
                     order.push_back({addr, s->obj});
                 }
@@ -177,6 +227,7 @@ void hd_src_list(u32 addr) {
         if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
         addr = hdr & RAM_MASK & ~3u;
     }
+    find_up(seen);
     if (hd_ink() > 0) hold_models(order);
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     for (auto g = s_built.begin(); g != s_built.end();) g = ++g->second.age > 2 ? s_built.erase(g) : std::next(g);
@@ -188,7 +239,7 @@ HdPacket hd_src_packet(u32 addr) {
         auto p = s_list.find(addr);
         if (p != s_list.end()) return p->second;
     }
-    return {-1, 0, 0};
+    return {-1, 0, 0, nullptr};
 }
 
 bool hd_src_ink_due(int obj) { return s_inked.insert(obj).second; }
