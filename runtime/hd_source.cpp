@@ -312,6 +312,7 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
 // GTE. As rtp() of gte.cpp computes with it, before anything is rounded.
 void hd_src_rim() {
     if (!s_view || !hd_back_on()) return;
+    hd_back_map();
     const u32 at = 0x1F800384u;
     double rot[3][4];
     for (int r = 0; r < 3; r++) {
@@ -328,6 +329,10 @@ void hd_src_rim() {
     }
     while (s_rims.size() > 16) s_rims.erase(s_rims.begin());
 }
+
+// Where a unit or a shot hits the map's rim the game draws rings on the plane of that side, taking colour away from what is
+// behind: made for its own dark backdrop. Kind 2 of the same drawing is a wave elsewhere, and stays.
+void hd_src_rim_wave(CPU* c) { if (mem_read16(c->r[4] + 14) < 2) hd_src_far(); }
 
 void hd_src_far() {
     s_far_open = s_view && hd_back_on() ? prim_pos() : 0;
@@ -360,6 +365,12 @@ void hd_src_list(u32 addr) {
     s_hidden.clear();
     s_holds.clear();
     hd_fx_list();
+    // what an older view noted and the game never sent: its place in memory is another packet's by now
+    static int s_sent; // the newest view sent
+    for (auto g = s_built.begin(); g != s_built.end();) g = g->second.view < s_sent ? s_built.erase(g) : std::next(g);
+    s_spans.erase(std::remove_if(s_spans.begin(), s_spans.end(), [](const Span& s) { return s.view < s_sent; }), s_spans.end());
+    s_far.erase(std::remove_if(s_far.begin(), s_far.end(), [](const Far& s) { return s.view < s_sent; }), s_far.end());
+    s_rims.erase(s_rims.begin(), s_rims.lower_bound(s_sent));
     if (s_built.empty() && s_spans.empty()) return;
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
@@ -370,10 +381,12 @@ void hd_src_list(u32 addr) {
     std::unordered_map<u32, size_t> effects; // where in `order` an effect's packets lie
     std::map<int, std::vector<u32>> seen; // the ground's packets by view
     std::sort(s_far.begin(), s_far.end(), [](const Far& a, const Far& b) { return a.lo < b.lo; });
-    std::unordered_set<int> begun; // views whose backdrop has its place
     auto begins = [&](int view, u32 at) {
+        s_sent = std::max(s_sent, view);
         auto r = s_rims.find(view);
-        if (r != s_rims.end() && begun.insert(view).second) s_backs[at] = r->second;
+        if (r == s_rims.end()) return;
+        s_backs[at] = r->second;
+        s_rims.erase(r); // once
     };
     for (u32 guard = 0; guard < 0x100000; guard++) {
         const u32 hdr = mem_read32(0x80000000u | addr);

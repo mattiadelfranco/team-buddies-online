@@ -1,26 +1,30 @@
 // hd_back.cpp - trial of the HD look (TB_HD): what lies beyond the map's rim. The game draws a grid of shaded cells there,
 // fixed on the screen (or stars), and a brown strip under the rim when the camera is outside. In their place: a wall with a
-// picture (sfondo.png in the TB_HD folder, a strip that repeats sideways) around the map, and a strip of land up to it.
+// picture (sfondo-<world>.png in the TB_HD folder, a strip that repeats sideways; sfondo.png where that is missing) around
+// the map, and a strip of land up to it, in the colours of the map's world.
 // Placed by the game's own camera, read when a view's drawing begins (hd_source.cpp).
+#include "hd_paint.h"
 #include "hd_world.h"
 #include "region.h"
 #include "tbmap.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
 
+extern u64 g_dbg_frames;
+
 namespace {
 
-const u32 VERTICES = ra(0x800BB3E4u); // -> the ground's vertices
+const u32 VERTICES = ra(0x800BB3E4u), GROUND = ra(0x800BB3F4u); // -> the ground's vertices, the tile table
 const u32 X0 = ra(0x800BE008u), Z0 = ra(0x800BE010u), X1 = ra(0x800BE01Cu), Z1 = ra(0x800BE024u); // the map's rim, 512 a square
 
 // in squares, heights up from the ground's level
 const double OUT = 1.3, FOOT = 0.6, WIDE = 48, HIGH = 12; // the wall beyond the rim, its foot, the picture's size
 const double FAR_OUT = 16;                                // how far the land goes on where the wall is left out
 const int BEND = 12;                                      // steps of a corner's quarter circle
-const u8 SKY[3] = {75, 187, 208};                         // the picture's top
 
 struct Rim { double in[2], out[2], along, away[2]; }; // a point of the rim, of the wall, its place along it (0..1), outwards
 struct Clip { double x, y, w; };
@@ -61,25 +65,63 @@ const std::vector<Rim>& rim(int& repeats) {
 double high(const double (&at)[2]) { return -(s16)mem_read16(mem_read32(VERTICES) + (u32)((int)at[1] * 65 + (int)at[0]) * 8) / 512.0; }
 
 // the strip from the rim to the wall: borders in several colours like the ground's
-const u8 DEEP[3] = {2, 86, 52}, BAND[3] = {40, 196, 132}, EVEN[3] = {4, 158, 96}, FADE[3] = {4, 134, 80};
-const struct { double at; const u8* c; } STRIP[] = {{0, DEEP}, {.05, DEEP}, {.05, BAND}, {.13, BAND}, {.13, EVEN}, {.5, EVEN},
+enum { DEEP, BAND, EVEN, FADE, SKY };
+const struct World { const char* name; u8 c[5][3]; } WORLDS[HD_WORLDS] = { // the strip's line, its light band, the land at the rim and at the wall, the picture's top
+    {"green", {{2, 86, 52}, {40, 196, 132}, {4, 158, 96}, {4, 134, 80}, {75, 187, 208}}},
+    {"woods", {{5, 60, 38}, {47, 158, 104}, {12, 122, 72}, {10, 99, 60}, {63, 169, 184}}},
+    {"snow", {{127, 176, 210}, {255, 255, 255}, {233, 244, 251}, {214, 233, 246}, {124, 198, 230}}},
+    {"desert", {{168, 108, 10}, {255, 226, 122}, {242, 192, 42}, {230, 172, 24}, {73, 185, 204}}},
+    {"jungle", {{23, 72, 24}, {124, 186, 64}, {60, 140, 40}, {46, 118, 34}, {63, 167, 160}}},
+    {"temple", {{2, 86, 58}, {92, 207, 106}, {31, 166, 72}, {20, 140, 60}, {75, 187, 208}}},
+    {"space", {{76, 56, 28}, {220, 191, 132}, {184, 150, 94}, {156, 124, 72}, {26, 20, 64}}},
+};
+int s_world = -1; // the picture the renderer has
+const struct { double at; int c; } STRIP[] = {{0, DEEP}, {.05, DEEP}, {.05, BAND}, {.13, BAND}, {.13, EVEN}, {.5, EVEN},
                                                     {.87, FADE}, {.87, BAND}, {.95, BAND}, {.95, DEEP}, {1, DEEP}};
+
+bool show(int world) {
+    const auto t0 = std::chrono::steady_clock::now();
+    for (const std::string& name : {std::string("sfondo-") + WORLDS[world].name + ".png", std::string("sfondo.png")}) {
+        std::ifstream f(std::string(getenv("TB_HD")) + PATH_SEP + name, std::ios::binary);
+        const std::vector<u8> png((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        tbmap::Image img;
+        if (png.empty() || !tbmap::png_read(png.data(), png.size(), img, 8192) || !g_renderer->hd_back_picture(img.rgba.data(), img.w, img.h)) continue;
+        s_world = world;
+        plog("hd backdrop: %s, %s, %.0f ms\n", WORLDS[world].name, name.c_str(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        return true;
+    }
+    return false;
+}
 
 } // namespace
 
 bool hd_back_on() {
     static int on = -1;
     if (on < 0) {
-        on = 0;
-        if (hd_on() && g_renderer->hd()) {
-            std::ifstream f(std::string(getenv("TB_HD")) + PATH_SEP "sfondo.png", std::ios::binary);
-            const std::vector<u8> png((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            tbmap::Image img;
-            on = !png.empty() && tbmap::png_read(png.data(), png.size(), img, 8192) && g_renderer->hd_back_picture(img.rgba.data(), img.w, img.h);
-            plog("hd backdrop: %s\n", on ? "on" : "no sfondo.png, or not with this renderer");
-        }
+        on = hd_on() && g_renderer->hd() && show(HD_GREEN);
+        if (hd_on() && !on) plog("hd backdrop: no picture, or not with this renderer\n");
     }
     return on != 0;
+}
+
+void hd_back_map() {
+    const u32 tiles = mem_read32(GROUND), vertices = mem_read32(VERTICES);
+    if (!tiles || !vertices) return;
+    // another map: a while without a battle's picture (loading, a menu), or most of the heights or of the pictures are others
+    static std::vector<u32> old;
+    static u64 last;
+    std::vector<u32> now;
+    now.reserve(65 * 65 + 64 * 64);
+    for (u32 i = 0; i < 65 * 65; i++) now.push_back(mem_read16(vertices + i * 8));
+    for (u32 i = 0; i < 64 * 64; i++) now.push_back(mem_read16(tiles + i * 16 + 2) | (u32)mem_read16(tiles + i * 16 + 6) << 16);
+    int moved = 0, changed = 0;
+    if (!old.empty()) for (size_t i = 0; i < now.size(); i++) (i < 65 * 65 ? moved : changed) += now[i] != old[i];
+    const bool other = old.empty() || g_dbg_frames - last > 25 || moved > 65 * 65 / 5 || changed > 64 * 64 / 2;
+    last = g_dbg_frames;
+    if (!other) return;
+    old.swap(now);
+    const int world = std::max(hd_land_world(tiles), 0);
+    if (world != s_world) show(world);
 }
 
 // `box`: the part of the screen drawn on, in the camera's coordinates
@@ -108,6 +150,7 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
     auto quad = [](std::vector<HdBackVertex>& o, const HdBackVertex& a, const HdBackVertex& b, const HdBackVertex& c, const HdBackVertex& d) {
         for (const HdBackVertex* v : {&a, &b, &c, &c, &b, &d}) o.push_back(*v);
     };
+    const u8 (&tint)[5][3] = WORLDS[std::max(s_world, 0)].c;
     static const u8 WHITE[3] = {255, 255, 255};
     const int cells = repeats * HD_BACK_COLUMNS;
     for (size_t i = 1; i < r.size(); i++) {
@@ -138,7 +181,7 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
         if (!hidden(edge, 4)) {
             auto on = [&](const Rim& p, double h, int k) {
                 const double f = STRIP[k].at, s = f * f * (3 - 2 * f);
-                return vertex(see(p.in[0] + (p.out[0] - p.in[0]) * f, p.in[1] + (p.out[1] - p.in[1]) * f, h + (FOOT - h) * s), 0, 0, STRIP[k].c, -1);
+                return vertex(see(p.in[0] + (p.out[0] - p.in[0]) * f, p.in[1] + (p.out[1] - p.in[1]) * f, h + (FOOT - h) * s), 0, 0, tint[STRIP[k].c], -1);
             };
             for (int k = 1; k < (int)(sizeof STRIP / sizeof *STRIP); k++)
                 if (STRIP[k].at > STRIP[k - 1].at) quad(land, on(a, ha, k - 1), on(b, hb, k - 1), on(a, ha, k), on(b, hb, k));
@@ -146,13 +189,13 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
         if (!inside) { // from behind there is no wall: the land goes on
             const Clip far[4] = {edge[2], edge[3], see(a.out[0] + a.away[0] * FAR_OUT, a.out[1] + a.away[1] * FAR_OUT, FOOT),
                                  see(b.out[0] + b.away[0] * FAR_OUT, b.out[1] + b.away[1] * FAR_OUT, FOOT)};
-            if (!hidden(far, 4)) quad(land, vertex(far[0], 0, 0, EVEN, -1), vertex(far[1], 0, 0, EVEN, -1), vertex(far[2], 0, 0, EVEN, -1), vertex(far[3], 0, 0, EVEN, -1));
+            if (!hidden(far, 4)) quad(land, vertex(far[0], 0, 0, tint[EVEN], -1), vertex(far[1], 0, 0, tint[EVEN], -1), vertex(far[2], 0, 0, tint[EVEN], -1), vertex(far[3], 0, 0, tint[EVEN], -1));
         }
     }
     // the sky's colour behind all of it
     const Clip s[4] = {{box[0], box[1], 1}, {box[2], box[1], 1}, {box[0], box[3], 1}, {box[2], box[3], 1}};
     std::vector<HdBackVertex> sky;
-    quad(sky, vertex(s[0], 0, 0, SKY, -1), vertex(s[1], 0, 0, SKY, -1), vertex(s[2], 0, 0, SKY, -1), vertex(s[3], 0, 0, SKY, -1));
+    quad(sky, vertex(s[0], 0, 0, tint[SKY], -1), vertex(s[1], 0, 0, tint[SKY], -1), vertex(s[2], 0, 0, tint[SKY], -1), vertex(s[3], 0, 0, tint[SKY], -1));
     back.insert(back.begin(), sky.begin(), sky.end());
 }
 

@@ -269,6 +269,7 @@ REC_API void hd_src_mesh(CPU* c);
 REC_API void hd_src_rim();            // the rim's routine begins: the view's camera is set
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
+REC_API void hd_src_rim_wave(CPU* c); // the rings where something hits the rim begin
 // hd_effect.cpp (the same trial): a thing on the ground, a sprite at a place, the sight, a wave, a puff, a crate that has landed
 REC_API void hd_fx_item(u32 object);
 REC_API void hd_fx_item_end();

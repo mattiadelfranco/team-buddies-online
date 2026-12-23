@@ -1302,6 +1302,39 @@ bool hd_land_ready(u32 tiles, u32 vertices) {
     if (any) build(tiles, vertices);
     return any;
 }
+// Which of the game's worlds the map is of: every world has plain grounds of its own, and their colours are read from the
+// palettes the map has loaded. The one most of the ground shows; none when that is less than a twentieth of it.
+int hd_land_world(u32 tiles) {
+    static const struct { int world; Rgb game; } OWN[] = {
+        {HD_GREEN, {0, 168, 0}}, {HD_GREEN, {96, 216, 24}}, {HD_GREEN, {184, 232, 24}},                                // the park
+        {HD_GREEN, {48, 216, 88}}, {HD_GREEN, {48, 184, 88}}, {HD_GREEN, {248, 224, 0}},                               // the farm
+        {HD_WOODS, {120, 192, 24}}, {HD_WOODS, {120, 248, 0}}, {HD_WOODS, {48, 160, 0}},
+        {HD_SNOW, {248, 248, 248}}, {HD_SNOW, {184, 248, 248}}, {HD_SNOW, {168, 208, 248}},
+        {HD_DESERT, {248, 208, 16}}, {HD_DESERT, {168, 200, 40}}, {HD_DESERT, {120, 160, 40}},
+        {HD_JUNGLE, {96, 184, 0}}, {HD_JUNGLE, {48, 168, 32}},
+        {HD_TEMPLE, {96, 152, 40}}, {HD_TEMPLE, {120, 168, 24}},
+        {HD_SPACE, {192, 168, 104}}, {HD_SPACE, {224, 192, 120}},
+    };
+    std::map<u64, std::array<u8, HD_WORLDS>> pictures; // how many corners of each picture are of each world
+    int votes[HD_WORLDS] = {};
+    for (int i = 0; i < N * N; i++) {
+        const u32 t = tiles + (u32)i * 16;
+        const u16 clut = mem_read16(t + 2), page = mem_read16(t + 6);
+        int u0 = 255, v0 = 255;
+        for (u32 c = 0; c < 4; c++) { const u16 uv = mem_read16(t + c * 4); u0 = std::min(u0, uv & 255); v0 = std::min(v0, uv >> 8); }
+        const int px = (page & 15) * 64 + (u0 >> 6) * 16, py = (page >> 4 & 1) * 256 + (v0 & 192);
+        auto [it, fresh] = pictures.try_emplace((u64)clut << 32 | (u32)py << 16 | (u32)px);
+        if (fresh) {
+            const Look l = read_look(px, py, clut);
+            for (int c = 0; c < 4; c++) for (const auto& o : OWN) if (l.plain[c] && apart(l.corner[c], o.game) < 12) it->second[(size_t)o.world]++;
+        }
+        for (int w = 0; w < HD_WORLDS; w++) votes[w] += it->second[(size_t)w];
+    }
+    const int best = (int)(std::max_element(votes, votes + HD_WORLDS) - votes);
+    plog("hd backdrop: ground by world: green %d woods %d snow %d desert %d jungle %d temple %d space %d of %d\n", votes[0], votes[1], votes[2], votes[3], votes[4], votes[5], votes[6], N * N * 4);
+    return votes[best] * 20 >= N * N * 4 ? best : -1;
+}
+
 bool hd_land_has(int tile) { return tile >= 0 && tile < N * N && s.look[tile / N][tile % N].kind != 'A'; }
 HdPiece* hd_land_piece(int tile, int out) { return s_on && (size_t)tile < s_pieces.size() ? &s_pieces[(size_t)tile][(size_t)out] : nullptr; }
 void hd_land_paint(int tile, int out) { paint(tile % N, tile / N, out, s_pieces[(size_t)tile][(size_t)out]); }
