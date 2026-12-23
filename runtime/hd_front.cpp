@@ -125,7 +125,10 @@ int lang_now() {
 
 } // namespace
 
+int hd_language() { return lang_now(); }
+
 void hd_front_begin() {
+    hd_word_place(HD_AT_NONE, 0);
     s_buffer = 0;
     // with others the port adds its own lines and questions to the game's list (online_menu.cpp flow_draw): not covered
     if (!hud_hd_on() || netplay_active() || !online_flow_idle()) return;
@@ -222,6 +225,7 @@ void hd_front_text(CPU* c) {
 namespace {
 
 bool page_begin(int state) {
+    hd_word_place(HD_AT_NONE, 0);
     s_page = 0;
     s_text_lo = s_turn_lo = s_medal_lo = 0;
     if (!hud_hd_on() || netplay_active() || !online_flow_idle()) return false;
@@ -260,10 +264,7 @@ void hd_page_end() {
 
 // SYS 80042490: font, x, y, text; the clip's top and bottom, a shine, the colour. "\n" a new line; "_" and a letter: the rest
 // of the line in the middle of the screen (C), round x (D) or ending at x (R), else a button
-void hd_page_text(CPU* c) {
-    if (!s_page) return;
-    s_text_lo = prim_pos();
-    s_built.blocks.push_back(s_built.m.texts.size());
+void hd_text_read(CPU* c, std::vector<HdMenuText>& texts, std::vector<HdMenuPic>& pics, u32 white, const float* scroll_x) {
     const u32 font = c->r[4], glyphs = mem_read32(font), sp = c->r[29], rgb = mem_read32(sp + 28);
     const int x0 = (s16)c->r[5], top = (s16)mem_read16(sp + 16), bottom = (s16)mem_read16(sp + 20);
     auto glyph = [&](u8 ch) { return glyphs + 256 + 8u * mem_read8(glyphs + ch); };
@@ -272,7 +273,7 @@ void hd_page_text(CPU* c) {
     HdMenuText t;
     t.h = (float)row;
     const int r = rgb & 255, g = rgb >> 8 & 255, b = rgb >> 16 & 255;
-    if (r > 0x70 && g > 0x70 && b > 0x70) t.colour = s_page == HD_PARK && font == s_names ? 0xFFD84A : 0xFFFFFF;
+    if (r > 0x70 && g > 0x70 && b > 0x70) t.colour = white;
     else if (std::max({r, g, b}) - std::min({r, g, b}) > 0x20) t.colour = (u32)std::min(r * 2, 255) << 16 | (u32)std::min(g * 2, 255) << 8 | (u32)std::min(b * 2, 255);
     else t.colour = 0x9AA29C;
     u32 s = c->r[7];
@@ -281,7 +282,7 @@ void hd_page_text(CPU* c) {
         int n = 0;
         while (n < 400 && mem_read8(s + n) && mem_read8(s + n) != '\n') n++;
         const bool seen = y + under + row > top && y + under < bottom;
-        t.scroll = s_page == HD_BRIEFING && (float)x0 == s_built.m.win[0];
+        t.scroll = scroll_x && (float)x0 == *scroll_x;
         t.align = -1;
         t.y = y + under;
         t.s.clear();
@@ -290,7 +291,7 @@ void hd_page_text(CPU* c) {
         auto put = [&] {
             while (!t.s.empty() && t.s.back() == ' ') { t.s.pop_back(); pen -= mem_read8(glyph(' ') + 2); }
             t.w = pen - t.x;
-            if (!t.s.empty() && seen) s_built.m.texts.push_back(t);
+            if (!t.s.empty() && seen) texts.push_back(t);
             t.s.clear();
         };
         for (int i = 0; i < n; i++) {
@@ -308,7 +309,7 @@ void hd_page_text(CPU* c) {
                     t.align = k == 'R' ? 1 : 0;
                 } else {
                     const int button = k == 'x' ? 246 : k == 't' ? 249 : k == 'q' ? 250 : k == 'o' ? 251 : k == 'S' ? 252 : -1;
-                    if (button >= 0 && seen) s_built.m.pics.push_back({button, pen, y, 24, 12});
+                    if (button >= 0 && seen) pics.push_back({button, pen, y, 24, 12});
                     pen += 26;
                 }
                 t.x = pen;
@@ -328,7 +329,15 @@ void hd_page_text(CPU* c) {
     }
 }
 
+void hd_page_text(CPU* c) {
+    if (!s_page) return;
+    s_text_lo = prim_pos();
+    s_built.blocks.push_back(s_built.m.texts.size());
+    hd_text_read(c, s_built.m.texts, s_built.m.pics, s_page == HD_PARK && c->r[4] == s_names ? 0xFFD84A : 0xFFFFFF, s_page == HD_BRIEFING ? s_built.m.win : nullptr);
+}
+
 void hd_page_text_end(u32 pos) { // pos: where its last primitive ends
+    hd_word_text_end(pos & RAM_MASK);
     if (s_page && s_text_lo) left_out(s_text_lo, pos & RAM_MASK);
     s_text_lo = 0;
 }
@@ -440,10 +449,8 @@ void hd_front_frame() {
 }
 
 // ---------------------------------------------------------------- over the picture
-namespace {
-
 // the button as the port shows it now: the player's key, a pad's of the Xbox kind (icon_atlas.h), or the PlayStation's
-void button(HdMenuPic& q) {
+void hd_front_button(HdMenuPic& q) {
     static const int icon[8] = {ICON_CROSS, ICON_CROSS, ICON_CROSS, ICON_TRIANGLE, ICON_SQUARE, ICON_CIRCLE, ICON_START, ICON_SELECT};
     const int id = q.n == 280 ? ICON_L1 : q.n == 281 ? ICON_R1 : icon[q.n - 246];
     float size;
@@ -469,6 +476,8 @@ void button(HdMenuPic& q) {
     q.px = c.data();
     q.pw = q.ph = ICON_CELL;
 }
+
+namespace {
 
 // the park: where gpu.cpp puts the game's 2D over a wide picture (w2_flush), by the third of the screen its middle is in;
 // what is wide keeps its share of the picture
@@ -540,7 +549,7 @@ void ask(const Frame& f, int ww, int wh) { // 0: the size of the last time
     if (!ww) { ww = t.ground_w; wh = t.ground_h; }
     if (!ww || !t.started) return;
     HdMenu m = f.m;
-    for (HdMenuPic& q : m.pics) if ((q.n >= 246 && q.n < 254) || q.n == 280 || q.n == 281) button(q);
+    for (HdMenuPic& q : m.pics) if ((q.n >= 246 && q.n < 254) || q.n == 280 || q.n == 281) hd_front_button(q);
     if (m.state == HD_PARK) { beside(m, f.blocks, ww, wh); lift(m); }
     std::string k = key_of(m, ww, wh);
     if (k == s_asked) return;

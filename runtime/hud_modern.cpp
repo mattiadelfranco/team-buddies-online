@@ -127,6 +127,7 @@ void hud_modern_frame() {
     pods_frame();
     hud_view_frame();
     hd_front_frame();
+    hd_words_frame();
     for (int i = 0; i < P_COUNT; i++) {
         if (!same(s_next[i], s_shown[i])) { s_shown[i] = s_next[i]; s_changed = true; }
         s_next[i].on = false;
@@ -672,6 +673,11 @@ int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
     s_panel_on = false;
     if (!hud_modern_on() || ww <= 0 || wh <= 0) return 0;
     if (const FpsOverlay* menu = hd_front_overlay(ww, wh)) { out[0] = menu; return 1; } // the front end: no battle
+    if (hud_hd_on()) {
+        double w, h;
+        picture_size(ww, wh, 240, w, h);
+        hd_words_overlays((int)std::floor((ww - w) / 2), (int)std::floor((wh - h) / 2), w, h, out + HUD_OVERLAYS - HD_WORDS);
+    }
     const bool any = s_shown[P_HEALTH].on || s_shown[P_AMMO].on || s_shown[P_TIMER].on;
     const bool views = hud_views_shown(); // the HD look, all but the player list
     if (!any && !views) return 0;

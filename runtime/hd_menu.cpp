@@ -408,6 +408,11 @@ void line(Sheet& s, const HdMenuText& t, int state, float win_x) {
 
 } // namespace
 
+float hd_button(VecPic& p, float u, const HdMenuPic& q, float x, float y) {
+    if (q.h > 0) { Sheet s{p, u, 0}; button(s, q, x / u, y / u); }
+    return (!q.key.empty() ? std::max(52.f, vec_text_width(q.key, 28) + 30) + 8 : q.px ? (q.n == 252 || q.n == 253 ? 96.f : 64.f) : 68.f) * u;
+}
+
 void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
     const float u = std::min(h / 1080.f, w / 1440.f), ox = (w - 1440 * u) / 2;
     if (u != s_stamp_u) { s_stamps.clear(); s_stamp_u = u; }

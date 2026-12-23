@@ -21,6 +21,7 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8009F798u, "hd_fx_sight_end"},
     {"ENG", 0x800889C4u, "hd_fx_wave_end"},
     {"ENG", 0x8008E858u, "hd_fx_puff_end"},
+    {"ENG", 0x8008CC70u, "hd_fx_say_end"},
     {"ENG", 0x800892E0u, "hd_fx_beam_end"},
     {"ENG", 0x8009A620u, "hd_fx_shots_end"},
 };
@@ -216,6 +217,8 @@ static Patch k_patches[] = {
     {"ROT", 0x800C8158u, nullptr, "hd_page_turn(c, 2);"},
     {"ENG", 0x8008F170u, nullptr, "hd_page_medal_end();"},
     {"SYS", 0x80042BF8u, nullptr, "hd_page_text_end(c->r[9]);"},
+    {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
+    {"ENG", 0x800A6324u, nullptr, "if (mem_read32(c->r[20] + 304u)) hd_word_big(c->r[20], c->r[16], c->r[18]);"},
     {"SYS", 0x8003B1BCu, nullptr, "hd_load_bar((s16)c->r[3]);"},
     // hud_style = modern: the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
@@ -342,7 +345,7 @@ static Patch k_patches[] = {
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
     // the HD trial (hd_source.cpp)
-    {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4]);"},
+    {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4]); hd_word_view(c->r[4]);"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
     {"ENG", 0x8009B988u, "hd_src_part();"},
@@ -357,6 +360,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8009F798u, "hd_fx_sight(c);"},
     {"ENG", 0x800889C4u, "hd_fx_wave(c);"},
     {"ENG", 0x8008E858u, "hd_fx_puff(c);"},
+    {"ENG", 0x8008CC70u, "hd_fx_say(c);"},
     {"ENG", 0x800892E0u, "hd_fx_beam(c);"},
     {"GAME", 0x800E75A4u, "hd_fx_landed(c->r[4]);"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): an order's sides, is its pile complete, where to
@@ -384,7 +388,12 @@ static Hook k_entry_hooks[] = {
     {"ROT", 0x800CE708u, "hd_page_picture(c, 0x800CFDFCu);"},
     {"MNU", 0x800C530Cu, "hd_page_picture(c, 0x800CF95Cu);"},
     {"ROT", 0x800C7FE8u, "hd_page_turn(c, 0);"},
-    {"SYS", 0x80042490u, "hd_page_text(c);"},
+    {"SYS", 0x80042490u, "hd_page_text(c); hd_word_text(c);"},
+    // a battle's words in the HD look (hd_words.cpp): who writes them, in a view or on the whole screen
+    {"SYS", 0x8003B1D8u, "hd_word_place(HD_AT_NONE, 0);"},
+    {"ENG", 0x800A5EA4u, "hd_word_place(HD_AT_VIEW, c->r[29]);"},
+    {"ENG", 0x800A2EF0u, "hd_word_place(HD_AT_SCREEN, c->r[29]);"},
+    {"ENG", 0x80094480u, "hd_word_number(c);"},
     {"ENG", 0x8008EF48u, "hd_page_medal(c);"},
     // LOADING; a level's picture (8004D8C8, the level: +6 its map, +28 0 a battle); the bar goes
     {"SYS", 0x8003A6CCu, "hd_load_begin(-1);"},

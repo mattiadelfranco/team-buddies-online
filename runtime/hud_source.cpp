@@ -116,7 +116,7 @@ void hud_src_list_begin() {
 }
 
 int hud_src_packet(u32 addr) {
-    if (hd_front_packet(addr)) return HUD_SRC_PAGE;
+    if (hd_front_packet(addr) || hd_words_packet(addr)) return HUD_SRC_PAGE;
     int src = HUD_SRC_NONE;
     u32 best = ~0u;
     int view = -1;
@@ -142,6 +142,7 @@ int hud_src_packet(u32 addr) {
 void hud_src_list_end() {
     hud_view_list_end();
     hd_front_list_end();
+    hd_words_list_end();
     if (s_pods_seen) hud_modern_pods(s_pods.data(), (int)s_pods.size());
     // spans of this list are done; those of the next one, built meanwhile in the other buffer, wait for it
     std::vector<Span> keep;

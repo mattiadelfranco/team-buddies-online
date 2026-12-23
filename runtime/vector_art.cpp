@@ -235,6 +235,13 @@ void vec_text(VecPic& p, const std::string& s, float x, float y, float size, flo
     }
 }
 
+void vec_letter(VecPic& p, char c, const VecAt& at, u32 fill, u32 line, float width) {
+    const Letter* l = letter((u8)c);
+    if (!l || at.k <= 0) return;
+    const float back = l->adv * at.k / 2000, a = at.turn * 0.01745329f;
+    vec_path(p, l->d, {at.x - back * std::cos(a), at.y - back * std::sin(a), at.k / 1000, at.turn}, fill, line, width * 1000 / at.k);
+}
+
 void vec_image(VecPic& p, const u32* src, int sw, int sh, float x, float y, float w, float h, bool dim) {
     if (sw <= 0 || sh <= 0 || w <= 0 || h <= 0) return;
     const float kx = sw / w, ky = sh / h;

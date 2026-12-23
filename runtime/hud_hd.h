@@ -91,7 +91,20 @@ struct HdMenu {
     float sel[4] = {};        // the box in the gold frame (x, y, w, h), w = 0: none
 };
 const char* hd_menu_word(int n, int lang); // of hd_menu_words.inc; nullptr: none
+float hd_button(VecPic& p, float u, const HdMenuPic& q, float x, float y); // one of its buttons round x, y; returns its width in pixels; h 0: only that
 void hd_menu(VecPic& p, int w, int h, const HdMenu& m); // the window's size; call it when something changed, not each frame
 // hd_medal.cpp: the story's medals, in the game's order: complete, all of it, wrong brothers, sheep sucker, mad mechs, pound, moon, incomplete
 bool hd_medal(VecPic& p, int n, float x, float y, float size);
 void hd_level(VecPic& p, float u, float w, float h, float full); // a mission's upright health bar, w x h units, from the bottom up
+
+// hd_say.cpp: the battle's big words (GO!!, YOU LOSE), a letter each: its middle, its height (a capital's) and its turn, in pixels
+struct HdLetter { char c; float x, y, h, turn = 0, wide = 1; };
+void hd_big(VecPic& p, const std::vector<HdLetter>& word, float alpha = 1);
+// a word of them in one row round (x, y), as high as h (a capital) and no wider than room; dots stay small
+void hd_word(VecPic& p, const std::string& s, float x, float y, float h, float room, float alpha = 1);
+// a line of the battle's plain words: y the middle of its capitals, h their height in pixels, no wider than room; align -1 from x
+// on, 0 round x, 1 up to x. Returns its width
+float hd_line(VecPic& p, const std::string& s, float x, float y, float h, float room, int align = 0, u32 colour = 0xFFFFFF, float alpha = 1);
+// the bubble over a talking buddy: its middle at x, y, `size` wide, its point 0.72 of that below; cell: the icon's place on the
+// game's sheet (0 to 15); false: no drawing for that one
+bool hd_say(VecPic& p, int cell, float x, float y, float size);
