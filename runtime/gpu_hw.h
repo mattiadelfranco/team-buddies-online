@@ -741,7 +741,7 @@ struct HwRenderer : Renderer {
         GpuDrawState s = st;
         s.dither = false;
         HwVertex p[32];
-        for (const HdShape& sh : piece.shapes) {
+        auto draw = [&](const HdShape& sh) {
             const int n = std::min<int>(sh.n, 32);
             for (int k = 0; k < n; k++) {
                 const HdPoint& q = piece.pts[(size_t)sh.first + k];
@@ -752,7 +752,9 @@ struct HwRenderer : Renderer {
                 p[k].w = w;
             }
             hd_fan(p, n);
-        }
+        };
+        for (const HdShape& sh : piece.shapes) draw(sh);
+        for (const HdShape& sh : piece.shade) draw(sh);
     }
 
     // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners

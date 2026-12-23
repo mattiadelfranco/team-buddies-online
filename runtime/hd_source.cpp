@@ -34,10 +34,12 @@ const u32 GT3 = 40;                   // bytes of a cut square's first packet
 u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
 struct Square { s16 tile; u8 order, age; };
-struct Span { u32 lo, hi; int obj; int age; };
+struct Span { u32 lo, hi; int obj; int age; bool tree; float x, z; }; // a tree, and where it stands, in squares
 std::unordered_map<u32, Square> s_built; // squares written and not sent yet, by packet
 std::vector<Span> s_spans;               // parts of models, the same
 bool s_view;                             // inside a view's drawing
+bool s_tree;                             // the model is a tree...
+float s_tree_x, s_tree_z;                // ...and stands here
 int s_obj, s_next_obj;                   // the model being drawn, 0 none; numbers given so far
 int s_depth;
 u32 s_open;
@@ -68,6 +70,23 @@ void grow(Box& b, u32 addr) { // by the polygons of a packet
         }
         i += 1 + n * per - ((cmd >> 4) & 1);
     }
+}
+
+bool has_crown(u32 addr) { // a packet of a tree: burnt down, only a stump is left
+    const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
+    for (u32 i = 0; i < cnt;) {
+        const u32 cmd = mem_read32(0x80000000u | (addr + 4 + i * 4)) >> 24;
+        if (cmd == 0 || cmd >= 0xE1) { i++; continue; }
+        if ((cmd & 0xE0) != 0x20) return false;
+        const u32 n = cmd & 8 ? 4 : 3, per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1);
+        if ((cmd & 4) && !(cmd & 2)) {
+            u8 uv[4][2], rgb[3];
+            for (u32 k = 0; k < n; k++) { const u32 t = mem_read32(0x80000000u | (addr + 4 + (i + 2 + k * per) * 4)); uv[k][0] = (u8)t; uv[k][1] = (u8)(t >> 8); }
+            if (hd_tree_face((int)n, uv, 0, rgb) == TREE_CROWN) return true;
+        }
+        i += 1 + n * per - ((cmd >> 4) & 1);
+    }
+    return false;
 }
 
 struct Entry { u32 addr; int obj; }; // the list's ground (obj 0) and models, in order
@@ -130,6 +149,9 @@ void hd_src_object(u32 object) {
     if (!s_view) return;
     s_depth = 0;
     s_obj = object ? s_next_obj = s_next_obj % 0x7FFF + 1 : 0;
+    // an object of the scenery has its own address at +116; its kind is at +184: 0 a tree, 1 a tower, 16 a flag's pole
+    s_tree = s_obj && !((mem_read32(object + 116) ^ object) & 0x1FFFFFFF) && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 0;
+    if (s_tree) { s_tree_x = 32 + (s16)mem_read16(object + 8) / 512.f; s_tree_z = 32 + (s16)mem_read16(object + 12) / 512.f; }
 }
 
 void hd_src_part() {
@@ -142,7 +164,7 @@ void hd_src_part_end(CPU*) {
     const u32 hi = prim_pos();
     if (hi <= s_open || s_spans.size() >= 8192) return;
     if (!s_spans.empty() && s_spans.back().obj == s_obj && s_spans.back().hi == s_open) s_spans.back().hi = hi;
-    else s_spans.push_back({s_open, hi, s_obj, 0});
+    else s_spans.push_back({s_open, hi, s_obj, 0, s_tree, s_tree_x, s_tree_z});
 }
 
 void hd_src_list(u32 addr) {
@@ -156,6 +178,8 @@ void hd_src_list(u32 addr) {
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
     std::vector<Entry> order;
+    struct Tree { float x, z; bool up; };
+    std::unordered_map<int, Tree> trees;
     for (u32 guard = 0; guard < 0x100000; guard++) {
         const u32 hdr = mem_read32(0x80000000u | addr);
         if (hdr >> 24) {
@@ -168,7 +192,8 @@ void hd_src_list(u32 addr) {
                 auto s = std::upper_bound(s_spans.begin(), s_spans.end(), addr, [](u32 a, const Span& b) { return a < b.lo; });
                 if (s != s_spans.begin() && addr < (--s)->hi) {
                     s->age = 100; // sent
-                    s_list[addr] = {-1, 0, s->obj};
+                    s_list[addr] = {-1, 0, s->obj, s->tree};
+                    if (s->tree) { bool& up = trees.insert({s->obj, {s->x, s->z, false}}).first->second.up; up = up || has_crown(addr); }
                     s_models[s->obj].push_back(addr);
                     order.push_back({addr, s->obj});
                 }
@@ -177,6 +202,7 @@ void hd_src_list(u32 addr) {
         if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
         addr = hdr & RAM_MASK & ~3u;
     }
+    if (ground) for (const auto& t : trees) hd_ground_tree(t.second.x, t.second.z, t.second.up);
     if (hd_ink() > 0) hold_models(order);
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     for (auto g = s_built.begin(); g != s_built.end();) g = ++g->second.age > 2 ? s_built.erase(g) : std::next(g);
@@ -189,6 +215,20 @@ HdPacket hd_src_packet(u32 addr) {
         if (p != s_list.end()) return p->second;
     }
     return {-1, 0, 0};
+}
+
+// Trees as in the picture: flat faces in one green, lighter where the light falls, on a brown trunk. The game's light on
+// the face (grey, about 0x3C in the shade to 0x74) says how light; the part of the tree's picture it shows says which.
+int hd_tree_face(int n, const u8 (*uv)[2], int light, u8 (&rgb)[3]) {
+    int u0 = 255, v0 = 255, u1 = 0, v1 = 0;
+    for (int k = 0; k < n; k++) { u0 = std::min<int>(u0, uv[k][0]); u1 = std::max<int>(u1, uv[k][0]); v0 = std::min<int>(v0, uv[k][1]); v1 = std::max<int>(v1, uv[k][1]); }
+    if (u0 >= 192) { u0 -= 64; u1 -= 64; } // the two trees' pictures lie side by side
+    if (u0 < 128 || u1 > 191 || v0 < 64 || v1 > 127) return TREE_NONE; // a stump
+    static const u8 CROWN[2][3] = {{4, 78, 31}, {7, 150, 58}}, TRUNK[2][3] = {{80, 39, 27}, {124, 61, 41}};
+    const bool trunk = u0 >= 160 && v1 <= 72;
+    const float t = std::clamp((float)(light - 0x3C) / (0x74 - 0x3C), 0.f, 1.f);
+    for (int k = 0; k < 3; k++) { const u8 (&c)[2][3] = trunk ? TRUNK : CROWN; rgb[k] = (u8)(c[0][k] + (c[1][k] - c[0][k]) * t + 0.5f); }
+    return trunk ? TREE_TRUNK : TREE_CROWN;
 }
 
 bool hd_src_ink_due(int obj) { return s_inked.insert(obj).second; }
