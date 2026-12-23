@@ -180,11 +180,22 @@ void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team) {
         q.line("M36 48V76", 0xFFB0A0, 7);
         break;
     case HD_TURRET: hd_picture(p, "turret", x, y, size); break;
-    case HD_KEY: { // bold, in a white rim: it has to be read small and on any ground
-        static const char* const KEY = "M50 8A25 25 0 0 1 64 54V58H84V72H64V78H84V92H38V54A25 25 0 0 1 50 8Z M50 24A9 9 0 1 0 50 42A9 9 0 1 0 50 24Z";
-        q.line(KEY, INK, 20);
-        q.line(KEY, WHITE, 11);
-        q.ink(KEY, team_of(team).base);
+    case HD_KEY: // the zones: bold, in a white rim, to be read small and on any ground
+    case HD_ANKH:
+    case HD_BIN:
+    case HD_LANTERN: {
+        static const char* const ZONE[4] = {
+            "M50 8A25 25 0 0 1 64 54V58H84V72H64V78H84V92H38V54A25 25 0 0 1 50 8Z M50 24A9 9 0 1 0 50 42A9 9 0 1 0 50 24Z",
+            "M50 8C74 8 78 32 62 46H88V62H59V92H41V62H12V46H38C22 32 26 8 50 8Z M50 22C42 22 44 34 50 41C56 34 58 22 50 22Z",
+            "M40 8H60V16H86V30H80L74 92H26L20 30H14V16H40Z",
+            "M36 8H64V16H60V24H76V34H72V78H80V92H20V78H28V34H24V24H40V16H36Z"};
+        const Shades t = team_of(team);
+        const char* d = ZONE[i - HD_KEY];
+        q.line(d, INK, 20);
+        q.line(d, WHITE, 11);
+        q.ink(d, t.base);
+        if (i == HD_BIN) { q.line("M20 30H80", INK, 5); q.line("M37 42L40 80M50 42V80M63 42L60 80", INK, 5); }
+        if (i == HD_LANTERN) { q.ink("M38 38H62V74H38Z", 0xFFF3B0, 4); q.fill("M50 44C54 52 58 56 58 62A8 8 0 0 1 42 62C42 56 46 52 50 44Z", 0xF08018); }
         break;
     }
     case HD_CHECK: q.ink("M16 54L30 40L44 54L74 20L88 34L44 82Z", 0x7CF06A); break;
