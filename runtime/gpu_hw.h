@@ -755,7 +755,8 @@ struct HwRenderer : Renderer {
         auto draw = [&](const HdShape& sh) {
             const int n = std::min<int>(sh.n, 32);
             for (int k = 0; k < n; k++) {
-                const HdPoint& q = piece.pts[(size_t)sh.first + k];
+                HdPoint q = piece.pts[(size_t)sh.first + k];
+                if (q.net) q = hd_net_on(q, st.hd_net);
                 const float dx = q.x - ax, dz = q.z - az, b1 = (dx * cz - dz * cx) / det, b2 = (bx * dz - bz * dx) / det;
                 const float w0 = (1 - b1 - b2) * v[0].w, w1 = b1 * v[1].w, w2 = b2 * v[2].w, w = w0 + w1 + w2;
                 p[k] = hv((w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w, (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w,

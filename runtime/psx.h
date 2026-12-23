@@ -162,6 +162,7 @@ struct GpuDrawState {
     s16 hd_under = -1;     // ... the square of the ground under a pad's picture, the vertices' r = their corners of it
     s16 hd_tile = -1;      // the HD trial (hd_world.h): a square of the ground, its vertices' u = their corners of it
     s16 hd_obj = 0;        // the model it is part of, 0 none
+    float hd_net = 0;      // how far the moving light on the ground's liquids is (hd_net.cpp)
     bool w2m = false;      // w2c is the middle of a marker over a unit and moves with it (in-between frames)
 };
 enum PrimFlags { PF_TEXTURED = 1, PF_SEMI = 2, PF_RAW = 4, PF_GOURAUD = 8 };

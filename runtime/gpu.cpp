@@ -1072,6 +1072,7 @@ static void draw_polygon() {
     if (hd_plain) flags = (flags & ~(PF_TEXTURED | PF_RAW | PF_GOURAUD)) | (hd_plain == LOOK_CROWN ? PF_GOURAUD : 0);
     GpuDrawState ds = st;
     ds.hd_tile = hd_tile;
+    if (hd_tile >= 0) ds.hd_net = hd_net_at();
     ds.hd_under = hd_under;
     ds.hd_obj = hd_obj;
     ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
