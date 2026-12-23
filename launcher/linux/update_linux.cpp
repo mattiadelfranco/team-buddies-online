@@ -9,6 +9,7 @@
 // macOS: the same, with TeamBuddies-<version>-macos-arm64.tar.xz (tools/package_mac.sh), the system's libcurl
 // (/usr/lib/libcurl.4.dylib) and, instead of libcrypto, CommonCrypto for SHA-256 and Security.framework for the
 // signature (both always there).
+#include "../http.h"
 #include "../update.h"
 #include "../update_impl.h"
 #include "../plat.h"
@@ -62,6 +63,7 @@ enum {
     CURLOPT_FOLLOWLOCATION = 52, CURLOPT_MAXREDIRS = 68, CURLOPT_CONNECTTIMEOUT = 78, CURLOPT_NOSIGNAL = 99,
     CURLOPT_PROTOCOLS = 181, CURLOPT_REDIR_PROTOCOLS = 182,
     CURLOPT_WRITEFUNCTION = 20011, CURLOPT_XFERINFOFUNCTION = 20219,
+    CURLOPT_POSTFIELDS = 10015, CURLOPT_CUSTOMREQUEST = 10036, CURLOPT_POSTFIELDSIZE_LARGE = 30120,
     CURLINFO_RESPONSE_CODE = 0x200002,
     CURLPROTO_HTTP = 1, CURLPROTO_HTTPS = 2, CURL_GLOBAL_DEFAULT = 3,
 };
@@ -759,4 +761,54 @@ void update_log(const wchar_t* fmt, ...) {
         fprintf(f, "[%d] %s\n", (int)getpid(), to_utf8(buf).c_str());
         fclose(f);
     }
+}
+
+// ---------------------------------------------------------------- the maps server (http.h)
+namespace {
+struct Answer { std::string* body; size_t cap; std::atomic<long long>* done; };
+size_t on_answer(char* p, size_t sz, size_t n, void* user) {
+    Answer& a = *(Answer*)user;
+    if (sz * n > a.cap - a.body->size()) return 0;
+    a.body->append(p, sz * n);
+    if (a.done) *a.done += (long long)(sz * n);
+    return sz * n;
+}
+} // namespace
+
+bool http::send(const std::string& method, const std::string& url, const std::string& token, const std::string& body, bool json,
+                size_t cap, Reply& out, std::atomic<long long>* done) {
+    out = Reply();
+    std::wstring err;
+    const bool plain = url.rfind("http://127.0.0.1:", 0) == 0;
+    if ((!plain && url.rfind("https://", 0) != 0) || !libs(err)) return false;
+    CURL* h = s_curl.easy_init();
+    if (!h) return false;
+    Answer a{&out.body, cap, done};
+    curl_slist* headers = s_curl.slist_append(nullptr, "Accept: application/json");
+    headers = s_curl.slist_append(headers, "Expect:");
+    headers = s_curl.slist_append(headers, json ? "Content-Type: application/json" : "Content-Type: application/octet-stream");
+    if (!token.empty()) headers = s_curl.slist_append(headers, ("Authorization: Bearer " + token).c_str());
+    s_curl.easy_setopt(h, CURLOPT_URL, url.c_str());
+    s_curl.easy_setopt(h, CURLOPT_USERAGENT, "TeamBuddiesLauncher");
+    s_curl.easy_setopt(h, CURLOPT_HTTPHEADER, headers);
+    if (s_curl.easy_setopt(h, CURLOPT_PROTOCOLS_STR, plain ? "http" : "https") != 0)
+        s_curl.easy_setopt(h, CURLOPT_PROTOCOLS, (long)(plain ? CURLPROTO_HTTP : CURLPROTO_HTTPS)); // libcurl before 7.85
+    if (method != "GET") {
+        s_curl.easy_setopt(h, CURLOPT_POSTFIELDSIZE_LARGE, (long long)body.size());
+        s_curl.easy_setopt(h, CURLOPT_POSTFIELDS, body.data());
+        s_curl.easy_setopt(h, CURLOPT_CUSTOMREQUEST, method.c_str());
+    }
+    s_curl.easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
+    s_curl.easy_setopt(h, CURLOPT_CONNECTTIMEOUT, 10L);
+    s_curl.easy_setopt(h, CURLOPT_LOW_SPEED_LIMIT, 1L);
+    s_curl.easy_setopt(h, CURLOPT_LOW_SPEED_TIME, 30L);
+    s_curl.easy_setopt(h, CURLOPT_WRITEFUNCTION, on_answer);
+    s_curl.easy_setopt(h, CURLOPT_WRITEDATA, &a);
+    const int rc = s_curl.easy_perform(h);
+    long status = 0;
+    s_curl.easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
+    out.status = (int)status;
+    s_curl.easy_cleanup(h);
+    s_curl.slist_free_all(headers);
+    return rc == 0;
 }

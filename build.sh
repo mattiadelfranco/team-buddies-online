@@ -110,7 +110,7 @@ echo "=== building launcher"
 mkdir -p "$OUT/launcher"
 rm -f "$OUT/launcher/"*.o
 PIDS=""
-for f in "$ROOT/launcher/app.cpp" "$ROOT/launcher/ui.cpp" "$ROOT/launcher/update_common.cpp" "$ROOT/launcher/online.cpp" "$ROOT/launcher/first_start.cpp" "$ROOT/launcher/recipe.cpp" "$ROOT/launcher/linux/"*.cpp \
+for f in "$ROOT/launcher/app.cpp" "$ROOT/launcher/ui.cpp" "$ROOT/launcher/update_common.cpp" "$ROOT/launcher/online.cpp" "$ROOT/launcher/first_start.cpp" "$ROOT/launcher/recipe.cpp" "$ROOT/launcher/community.cpp" "$ROOT/launcher/community_page.cpp" "$ROOT/launcher/linux/"*.cpp \
     "$ROOT/runtime/settings.cpp" "$ROOT/runtime/tbmap.cpp" "$ROOT/runtime/tbmap_level.cpp" "$ROOT/runtime/sdl/app_icon.cpp"; do
     $CXX $CFLAGS $SDL_CFLAGS ${SDL3_DIR:+"-I$SDL3_DIR/include"} -I"$ROOT/launcher" -I"$ROOT/runtime" -I"$ROOT/third_party/stb" \
         "-DTB_FONT_DIR=\"$ROOT/launcher/linux/fonts\"" "-DTB_CHANGELOG=\"$ROOT/CHANGELOG.md\"" \

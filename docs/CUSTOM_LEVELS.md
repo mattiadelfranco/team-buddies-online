@@ -51,6 +51,26 @@ The launcher's **Maps** page lists them, adds one picked or dragged onto the win
 replaced: an update) and removes them. The level editor, on the same page, makes new ones from the game's
 maps and changes them.
 
+## Sharing: the Community page
+
+The **Community** page (`launcher/community_page.cpp`, `launcher/community.cpp`) shows the maps players shared, takes them
+and shares yours. Its server (`https://maps.tbonline.it`, a repository of its own) holds no level: only its recipe
+(`docs/RECIPE_FORMAT.md`) and the pictures and music its author added.
+
+- **Explore**: no account needed. Get asks for the recipe and its files, checks each one's SHA-256, puts the level together
+  from the player's disc, checks that the package is the one that was approved and writes `maps/<id>.tbmap`. A level of your
+  own with that id is only replaced after a question, and stays beside it as `.bak`. `maps/community.txt` holds what came
+  from here (id and SHA-256): a newer version shows Update.
+- **My maps**: sign in with Discord, in the browser. The launcher listens on 127.0.0.1 and gets a code that works once, with
+  the secret only it knows (RFC 8252, PKCE). The sign-in is kept in `community.key`, for this user only. Share makes the
+  recipe and says what will be sent before it goes; every version waits for a person's approval.
+- A level taken back for being harmful leaves `maps/` (renamed `.off`) the next time the page opens, or the launcher starts
+  with levels from here.
+- Who approves drops the panel's `.tbreview` on the window: the launcher puts the level together, says whether the recipe
+  holds data of the disc, and offers to put it in `maps/` to be played.
+- Tests: `TB_MAPS_SERVER=http://127.0.0.1:<port>` is asked in the server's place (this machine only), and
+  `TB_MAPS_SIGN_IN=<file>` gets the sign-in's address instead of the browser.
+
 ## The level editor in the launcher
 
 The **Maps** page runs the level editor (github.com/mattiadelfranco/teambuddies-level-editor) in the browser,

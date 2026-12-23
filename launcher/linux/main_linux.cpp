@@ -145,6 +145,26 @@ FILE* open_file(const std::wstring& path, const char* mode) {
     return fopen(to_utf8(path).c_str(), (std::string(mode) + "e").c_str()); // e: not inherited by the game
 }
 
+bool write_secret(const std::wstring& path, const std::string& text) {
+    const std::string p = to_utf8(path), part = p + ".part";
+    ::unlink(part.c_str());
+    const int fd = ::open(part.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0) return false;
+    const bool ok = ::write(fd, text.data(), text.size()) == (ssize_t)text.size();
+    ::close(fd);
+    if (ok && ::rename(part.c_str(), p.c_str()) == 0) return true;
+    ::unlink(part.c_str());
+    return false;
+}
+std::string read_secret(const std::wstring& path) {
+    std::string s;
+    if (FILE* f = open_file(path, "rb")) {
+        char b[1024];
+        s.assign(b, fread(b, 1, sizeof b, f));
+        fclose(f);
+    }
+    return s;
+}
 void make_dirs(const std::wstring& dir) {
     const std::string d = to_utf8(dir);
     for (size_t i = 1; i <= d.size(); i++)

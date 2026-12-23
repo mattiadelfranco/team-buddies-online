@@ -210,19 +210,6 @@ struct Inflate {
 };
 
 // ---------------------------------------------------------------- JSON (what a manifest needs)
-struct Json {
-    enum Kind { NUL, BOOL, NUM, STR, ARR, OBJ } kind = NUL;
-    double num = 0;
-    bool b = false;
-    std::string str;
-    std::vector<Json> arr;
-    std::map<std::string, Json> obj;
-    const Json* get(const char* k) const {
-        auto it = obj.find(k);
-        return kind == OBJ && it != obj.end() ? &it->second : nullptr;
-    }
-};
-
 struct JsonReader {
     const char* p;
     const char* end;
@@ -405,6 +392,13 @@ bool unzip_each(const std::vector<u8>& zip, u32 max_files, u64 max_bytes,
         if (!fn(name, mode, out)) return false;
     }
     return true;
+}
+
+bool json_read(const std::string& text, Json& out) {
+    JsonReader r{text.data(), text.data() + text.size()};
+    if (!r.value(out)) return false;
+    r.ws();
+    return r.p == r.end;
 }
 
 bool unzip(const std::vector<u8>& zip, std::vector<std::pair<std::string, std::vector<u8>>>& files, std::string& err) {
