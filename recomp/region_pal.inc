@@ -321,6 +321,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8009F798u, "hd_fx_sight(c);"},
     {"ENG", 0x800889C4u, "hd_fx_wave(c);"},
     {"ENG", 0x8008E858u, "hd_fx_puff(c);"},
+    {"GAME", 0x800E75A4u, "hd_fx_landed(c->r[4]);"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): an order's sides, is its pile complete, where to
     // put a crate
     {"GAME", 0x800E4C50u, "if (big_pad_shape(c)) return;"},
