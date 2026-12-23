@@ -1,6 +1,8 @@
 # Trial only: the HD backdrop and scenery (not to be merged)
 Everything here is drawn by code; nothing comes from the disc or from the PC version's pictures.
-- `bg.js`: the backdrop, a strip of 48 x 12 squares that repeats sideways. `sfondo.png` is it at 4096 x 1024.
+- `bg.js`: the backdrop, a strip of 48 x 12 squares that repeats sideways, one per world (`THEMES`: green = park and farm,
+  woods, snow, desert, jungle, temple, space). `sfondo-<world>.png` is it at 4096 x 1024;
+  `apron` = the strip of land: deep line, light band, land near the rim, land near the wall.
 - `props.js`: house, fence, sign, rock, struck tree, stump, falling leaf. Same rules as `parts.js` (branch
   `claude/project-thread-y6q7pp`, `hd-test/modelli-bozzetto/`), which must be copied beside these files.
 - `scene.js`: the wall in the world: 1.3 squares outside the map's rim, foot at height 0.6 (squares), corners quarter
