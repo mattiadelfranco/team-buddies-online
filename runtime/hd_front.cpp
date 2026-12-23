@@ -14,6 +14,7 @@
 #include "region.h"
 #include "tbmap.h"
 #include <algorithm>
+#include <chrono>
 #include <condition_variable>
 #include <cmath>
 #include <cstring>
@@ -264,12 +265,14 @@ std::string key_of(const HdMenu& m, int w, int h) {
 namespace {
 
 // A screen's first drawing takes longer than a frame may: a thread of its own paints, the last asked for. Until it is
-// done the picture before stays, or the game's own when there is none.
+// done the picture before stays, or the bare ground, painted ahead for the window's size, when there is none.
 struct Painter {
     std::mutex mx;
-    std::condition_variable cv;
+    std::condition_variable cv, cv_ground;
     bool started = false, due = false, done = false;
-    int w = 0, h = 0;
+    int w = 0, h = 0, ground_w = 0, ground_h = 0; // the ground's: asked for
+    bool ground_due = false;
+    std::shared_ptr<const VecPic> ground;
     Frame job;
     std::string job_key, done_key;
     VecPic out;
@@ -285,7 +288,20 @@ void paint() {
     VecPic p;
     std::unique_lock<std::mutex> lock(t.mx);
     for (;;) {
-        t.cv.wait(lock, [&] { return t.due; });
+        t.cv.wait(lock, [&] { return t.due || t.ground_due; });
+        if (t.ground_due) {
+            t.ground_due = false;
+            const int w = t.ground_w, h = t.ground_h;
+            lock.unlock();
+            auto g = std::make_shared<VecPic>();
+            HdMenu bare; // HOME's: no panel
+            bare.state = 0;
+            hd_menu(*g, w, h, bare);
+            lock.lock();
+            t.ground = g;
+            t.cv_ground.notify_all();
+            continue;
+        }
         t.due = false;
         const Frame f = std::move(t.job);
         const std::string key = t.job_key;
@@ -309,18 +325,30 @@ const FpsOverlay* hd_front_overlay(int ww, int wh) {
     static VecPic p;
     static std::string asked;
     static bool ready; // p is of the menus shown without a break until now
+    static std::shared_ptr<const VecPic> bare; // the ground on show
+    static long long since = 0;
+    static const bool told = getenv("TB_HD_LOG") != nullptr;
+    Painter& t = painter();
+    if (hud_hd_on() && ww > 0 && wh > 0) {
+        std::lock_guard<std::mutex> g(t.mx);
+        if (t.ground_w != ww || t.ground_h != wh) {
+            t.ground_w = ww;
+            t.ground_h = wh;
+            t.ground_due = true;
+            if (!t.started) { t.started = true; std::thread(paint).detach(); }
+            t.cv.notify_one();
+        }
+    }
     if (!s_on || !hud_hd_on() || ww <= 0 || wh <= 0) {
-        if (ready || !asked.empty()) { ready = false; asked.clear(); }
+        if (ready || !asked.empty()) { ready = false; asked.clear(); bare.reset(); }
         return nullptr;
     }
     HdMenu m = s_shown.m;
     for (HdMenuPic& q : m.pics) if (q.n >= 246 && q.n < 254) button(q);
     std::string k = key_of(m, ww, wh);
-    Painter& t = painter();
-    std::lock_guard<std::mutex> g(t.mx);
+    std::unique_lock<std::mutex> g(t.mx);
     if (k != asked) {
         asked.swap(k);
-        if (!t.started) { t.started = true; std::thread(paint).detach(); }
         t.job = s_shown;
         t.job.m = std::move(m);
         t.job_key = asked;
@@ -336,10 +364,29 @@ const FpsOverlay* hd_front_overlay(int ww, int wh) {
         ready = true;
         o.version++;
     }
-    if (!ready || p.w != ww || p.h != wh) return nullptr;
-    o.rgba = p.px.data();
-    o.w = p.w;
-    o.h = p.h;
+    const VecPic* show = &p;
+    if (!ready || p.w != ww || p.h != wh) {
+        // the first picture of all may be a menu (skip_intro), or the window changed size: one short wait
+        const auto here = [&] { return t.ground && t.ground->w == ww && t.ground->h == wh; };
+        if (!here()) {
+            const long long t0 = plat_ticks();
+            t.cv_ground.wait_for(g, std::chrono::milliseconds(150), here);
+            if (told) plog("hd menu: waited %.1f ms for the ground\n", (double)(plat_ticks() - t0) * 1000 / (double)plat_tick_hz());
+        }
+        if (!t.ground || t.ground->w != ww || t.ground->h != wh) {
+            if (told) plog("hd menu: no ground yet, the game's own picture\n");
+            return nullptr;
+        }
+        if (bare != t.ground) { bare = t.ground; o.version++; since = plat_ticks(); }
+        show = bare.get();
+    } else if (bare) {
+        if (told) plog("hd menu: ground alone for %.1f ms\n", (double)(plat_ticks() - since) * 1000 / (double)plat_tick_hz());
+        bare.reset();
+        o.version++;
+    }
+    o.rgba = show->px.data();
+    o.w = show->w;
+    o.h = show->h;
     o.x = o.y = 0;
     return &o;
 }
