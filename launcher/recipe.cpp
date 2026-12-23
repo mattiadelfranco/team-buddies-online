@@ -13,7 +13,7 @@ const u32 MIN_COPY = 16;           // a shorter match costs more than its bytes
 const u32 MAX_OPS = 100000;        // in one file
 const size_t HEAD = 4 + 4 + 4 + 32;
 
-struct File { std::string name; std::vector<u8> data; };
+struct File { std::string name; std::vector<u8> data; bool stored = false; };   // stored: packed already (PNG, MP3)
 
 void put(std::vector<u8>& o, u32 v, int bytes) { for (int i = 0; i < bytes; i++) o.push_back((u8)(v >> 8 * i)); }
 
@@ -101,12 +101,12 @@ std::vector<u8> deflate(const std::vector<u8>& in) {
 std::vector<u8> zip(const std::vector<File>& files) {
     std::vector<u8> out, dir;
     for (const File& f : files) {
-        const std::vector<u8> packed = deflate(f.data);
+        const std::vector<u8> packed = f.stored ? f.data : deflate(f.data);
         const u32 at = (u32)out.size();
         std::vector<u8> h;
         put(h, 20, 2);                    // the version it takes to unpack it
         put(h, 0, 2);
-        put(h, 8, 2);                     // deflate
+        put(h, f.stored ? 0 : 8, 2);      // as it is, or deflate
         put(h, 0, 2);
         put(h, 0x21, 2);                  // 1 January 1980
         put(h, tbmap::crc32(f.data.data(), f.data.size()), 4);
@@ -143,6 +143,46 @@ const char* const k_files[] = {"manifest.json", "level.bind", "rules/deathmatch.
 const u32 k_modes[] = {0, 0, tbmap::DEATHMATCH, tbmap::BOMBBALL, tbmap::DOMINATION, tbmap::CAPTURE};
 const size_t FILES = sizeof k_files / sizeof *k_files;
 u32 most_bytes(size_t file) { return file == 1 ? tbmap::MAX_LEVEL_BYTES : file ? 256u << 10 : 64u << 10; }
+
+// ---------------------------------------------------------------- pictures and music
+u32 be32(const u8* p) { return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3]; }
+void put_be(std::vector<u8>& o, u32 v) { for (int i = 24; i >= 0; i -= 8) o.push_back((u8)(v >> i)); }
+
+// an MP3 frame's bytes from its header; 0: not one. key: what every frame of a song shares (version, rate)
+u32 mp3_frame(const u8* p, u32& key) {
+    static const u16 rates[2][15] = {{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320},
+                                     {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160}};
+    static const u32 hz[3] = {44100, 48000, 32000};
+    const u32 version = p[1] >> 3 & 3, rate = p[2] >> 4, freq = p[2] >> 2 & 3;   // version 3: MPEG 1, 2: MPEG 2, 0: 2.5
+    if (p[0] != 0xFF || (p[1] & 0xE0) != 0xE0 || version == 1 || (p[1] >> 1 & 3) != 1 || !rate || rate == 15 || freq == 3) return 0;
+    key = version << 2 | freq;
+    const u32 f = hz[freq] >> (version == 3 ? 0 : version == 2 ? 1 : 2);
+    return (version == 3 ? 144000u : 72000u) * rates[version != 3][rate] / f + (p[2] >> 1 & 1);
+}
+
+const char* const k_loading = "loading.png";
+const char* const k_music = "music.mp3";
+const u32 MAX_SONG_BYTES = 24u << 20;   // the level editor's own limit
+
+// kind 0 the loading picture, 1 the music, 2 a texture (hash: the texels it stands for)
+std::string media_name(u32 kind, u64 hash) {
+    if (kind < 2) return kind ? k_music : k_loading;
+    char s[40];
+    snprintf(s, sizeof s, "textures/%016llx.png", (unsigned long long)hash);
+    return s;
+}
+
+// a recipe's parts, each count and size checked: what media_of() and build() start from
+struct Piece { u32 source, len, at; };
+struct Parsed {
+    struct Src { u32 id; Sha sha; };
+    struct Out { u32 which; u32 size; std::vector<Piece> pieces; };
+    std::vector<Src> src;
+    std::vector<Out> files;
+    std::vector<Media> media;
+    std::vector<u8> own;
+};
+bool read_recipe(const std::vector<u8>& recipe, Parsed& out, std::string& err);
 
 // ---------------------------------------------------------------- finding a file's bytes on the disc
 struct Finder {
@@ -318,26 +358,125 @@ bool Disc::read(u32 source, std::vector<u8>& out) {
     return true;
 }
 
-// ---------------------------------------------------------------- recipes
-bool make(const std::vector<u8>& package, const Source& disc, std::vector<u8>& out, Sha& sha,
-          std::vector<std::string>& left_out, std::string& err) {
+// ---------------------------------------------------------------- pictures and music, written anew
+bool clean_png(const std::vector<u8>& in, std::vector<u8>& out) {
     out.clear();
-    left_out.clear();
+    tbmap::Image img;
+    if (in.size() < 33 || !tbmap::png_read(in.data(), in.size(), img)) return false;   // so its chunks are sound
+    std::vector<u8> head, palette, clear, packed, raw;
+    for (size_t at = 8; at + 12 <= in.size();) {
+        const u32 len = be32(&in[at]);
+        const u8 *t = &in[at + 4], *c = t + 4;
+        if (len > in.size() - at - 12) return false;
+        if (!memcmp(t, "IHDR", 4) && len >= 13) head.assign(c, c + 13);
+        else if (!memcmp(t, "PLTE", 4)) palette.assign(c, c + std::min(len, 768u));
+        else if (!memcmp(t, "tRNS", 4)) clear.assign(c, c + std::min(len, 256u));
+        else if (!memcmp(t, "IDAT", 4)) packed.insert(packed.end(), c, c + len);
+        else if (!memcmp(t, "IEND", 4)) break;
+        at += 12 + (size_t)len;
+    }
+    if (head.size() != 13 || packed.size() < 6) return false;
+    head[10] = head[11] = head[12] = 0;
+    if (!tbmap::inflate(&packed[2], packed.size() - 2, raw, ((size_t)img.w * 4 + 1) * (size_t)img.h)) return false;
+    std::vector<u8> z = {0x78, 0x01};
+    const std::vector<u8> d = deflate(raw);
+    z.insert(z.end(), d.begin(), d.end());
+    u32 a = 1, b = 0;   // Adler-32
+    for (u8 v : raw) { a = (a + v) % 65521; b = (b + a) % 65521; }
+    put_be(z, b << 16 | a);
+    static const u8 sig[8] = {0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+    out.assign(sig, sig + 8);
+    auto chunk = [&](const char* name, const std::vector<u8>& data) {
+        put_be(out, (u32)data.size());
+        const size_t at = out.size();
+        out.insert(out.end(), name, name + 4);
+        out.insert(out.end(), data.begin(), data.end());
+        put_be(out, tbmap::crc32(&out[at], out.size() - at));
+    };
+    chunk("IHDR", head);
+    if (head[9] == 3 && !palette.empty()) {
+        palette.resize(palette.size() / 3 * 3);
+        chunk("PLTE", palette);
+    }
+    if (head[9] != 4 && head[9] != 6 && !clear.empty()) chunk("tRNS", clear);
+    chunk("IDAT", z);
+    chunk("IEND", {});
+    tbmap::Image again;
+    return tbmap::png_read(out.data(), out.size(), again) && again.w == img.w && again.h == img.h && again.rgba == img.rgba;
+}
+
+bool clean_mp3(const std::vector<u8>& in, std::vector<u8>& out) {
+    out.clear();
+    const size_t n = in.size();
+    size_t at = 0;
+    if (n > 10 && !memcmp(in.data(), "ID3", 3)) {   // its length, 7 bits a byte: a picture in it can look like sound
+        const size_t tag = 10 + ((size_t)(in[6] & 127) << 21 | (size_t)(in[7] & 127) << 14 | (size_t)(in[8] & 127) << 7 | (in[9] & 127));
+        if (tag < n) at = tag;
+    }
+    u32 song = ~0u, frames = 0;
+    bool in_step = false;   // the last frame ended right here
+    while (at + 4 <= n) {
+        u32 key = 0, next = 0;
+        const u32 len = mp3_frame(&in[at], key);
+        bool ok = len && len <= n - at && (song == ~0u || key == song);
+        if (ok && !in_step) ok = len + 4 <= n - at && mp3_frame(&in[at + len], next) && next == key;
+        if (!ok) { in_step = false; at++; continue; }
+        song = key;
+        out.insert(out.end(), in.begin() + (long)at, in.begin() + (long)(at + len));
+        at += len;
+        frames++;
+        in_step = true;
+    }
+    return frames >= 2 && out.size() <= MAX_SONG_BYTES;
+}
+
+// ---------------------------------------------------------------- recipes
+bool make(const std::vector<u8>& package, const Source& disc, Made& out, std::string& err) {
+    out = Made();
     tbmap::Map m;
     std::vector<std::pair<std::string, std::vector<u8>>> all;
     if (!tbmap::parse(package, "", m, err) || !tbmap::unzip(package, all, err)) return false;
+    // the package's files as they are named in it: at its top, or in one folder (tbmap::parse)
+    auto lower = [](std::string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c = (char)(c + 32); return s; };
+    std::string top;
+    for (const auto& f : all) {
+        const size_t name = f.first.find_last_of('/') + 1;
+        if (lower(f.first.substr(name)) == k_files[0]) { top = f.first.substr(0, name); break; }
+    }
+    auto named = [&](const char* name) {
+        std::vector<u8> d;
+        for (const auto& f : all) if (!f.first.compare(0, top.size(), top) && lower(f.first.substr(top.size())) == name) d = f.second;
+        return d;
+    };
     std::vector<File> files(2);
-    files[0].name = k_files[0];
+    files[0] = {k_files[0], named(k_files[0])};
     files[1] = {k_files[1], m.level};
-    for (auto& f : all)
-        if (f.first.substr(f.first.find_last_of('/') + 1) == k_files[0]) { files[0].data = std::move(f.second); break; }
     for (size_t i = 2; i < FILES; i++)
         for (const auto& r : m.rules)
             if (r.first == k_modes[i]) { files.push_back({k_files[i], r.second}); break; }
-    if (!m.textures.empty()) left_out.push_back("textures/");
-    if (!m.song.empty()) left_out.push_back("music.mp3");
-    if (!m.loading.empty()) left_out.push_back("loading.png");
-    if (!m.units.empty()) left_out.push_back("units/");
+    if (!m.units.empty()) out.left_out.push_back("units/");
+
+    // its pictures and its music, clean, in the recipe's order
+    std::vector<u8> beside;
+    auto add = [&](u32 kind, u64 hash, const std::vector<u8>& data) {
+        const std::string name = media_name(kind, hash);
+        std::vector<u8> d;
+        if (!(kind == 1 ? clean_mp3(data, d) : clean_png(data, d))) { err = name + " is not one that can be shared"; return false; }
+        const Media what{name, (u32)d.size(), sha256(d.data(), d.size())};
+        put(beside, kind, 1);
+        put(beside, (u32)hash, 4);
+        put(beside, (u32)(hash >> 32), 4);
+        put(beside, what.size, 4);
+        beside.insert(beside.end(), what.sha.begin(), what.sha.end());
+        out.media.emplace_back(what, std::move(d));
+        return true;
+    };
+    if (!m.loading.empty() && !add(0, 0, named(k_loading))) return false;
+    if (!m.song.empty() && !add(1, 0, m.song)) return false;
+    std::sort(m.textures.begin(), m.textures.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+    for (size_t i = 0; i < m.textures.size(); i++)
+        if ((!i || m.textures[i].first != m.textures[i - 1].first) && !add(2, m.textures[i].first, m.textures[i].second)) return false;
+    if (out.media.size() > MAX_MEDIA) { err = "the level has too many pictures"; return false; }
 
     const Finder finder(disc, (u32)m.base);
     std::vector<u8> own, body, list;
@@ -379,26 +518,37 @@ bool make(const std::vector<u8>& package, const Source& disc, std::vector<u8>& o
     }
     put(body, (u32)files.size(), 1);
     body.insert(body.end(), list.begin(), list.end());
+    put(body, (u32)out.media.size(), 2);
+    body.insert(body.end(), beside.begin(), beside.end());
     put(body, (u32)own.size(), 4);
     body.insert(body.end(), own.begin(), own.end());
 
+    for (const auto& f : out.media) files.push_back({f.first.name, f.second, true});
     const std::vector<u8> made = zip(files);
-    sha = sha256(made.data(), made.size());
+    if (made.size() > tbmap::MAX_PACKAGE_BYTES) { err = "the level is bigger than " + std::to_string(tbmap::MAX_PACKAGE_BYTES >> 20) + " MB"; return false; }
+    out.sha = sha256(made.data(), made.size());
     const std::vector<u8> packed = deflate(body);
-    out = {'T', 'B', 'R', 'C'};
-    put(out, VERSION, 4);
-    put(out, (u32)body.size(), 4);
-    out.insert(out.end(), sha.begin(), sha.end());
-    out.insert(out.end(), packed.begin(), packed.end());
-    if (out.size() > MAX_RECIPE_BYTES || body.size() > MAX_BODY_BYTES) { err = "the level's recipe is too big"; return false; }
+    std::vector<u8>& r = out.recipe;
+    r = {'T', 'B', 'R', 'C'};
+    put(r, VERSION, 4);
+    put(r, (u32)body.size(), 4);
+    r.insert(r.end(), out.sha.begin(), out.sha.end());
+    r.insert(r.end(), packed.begin(), packed.end());
+    if (r.size() > MAX_RECIPE_BYTES || body.size() > MAX_BODY_BYTES) { err = "the level's recipe is too big"; return false; }
+    const Fetch here = [&](const Media& what, std::vector<u8>& d) {
+        for (const auto& f : out.media) if (f.first.name == what.name) { d = f.second; return true; }
+        return false;
+    };
     std::vector<u8> again;
-    if (!build(out, disc, again, err)) return false;
+    if (!build(r, disc, here, again, err)) return false;
     if (again != made) { err = "the level could not be put together again"; return false; }
     return true;
 }
 
-bool build(const std::vector<u8>& recipe, const Source& disc, std::vector<u8>& package, std::string& err) {
-    package.clear();
+namespace {
+
+bool read_recipe(const std::vector<u8>& recipe, Parsed& out, std::string& err) {
+    out = Parsed();
     err = "the recipe is damaged";
     if (recipe.size() < HEAD || recipe.size() > MAX_RECIPE_BYTES || memcmp(recipe.data(), "TBRC", 4)) return false;
     Reader h{recipe.data(), HEAD};
@@ -408,65 +558,111 @@ bool build(const std::vector<u8>& recipe, const Source& disc, std::vector<u8>& p
     std::vector<u8> body;
     if (size > MAX_BODY_BYTES || !tbmap::inflate(&recipe[HEAD], recipe.size() - HEAD, body, size) || body.size() != size) return false;
     Reader r{body.data(), body.size()};
-    std::vector<std::vector<u8>> src(r.get(2));
-    if (src.size() > SOURCES) return false;
-    for (std::vector<u8>& s : src) {
-        const u32 id = r.get(2);
-        const u8* want = r.take(32);
-        if (!want || id >= SOURCES) return false;
-        if (!disc(id, s) || memcmp(sha256(s.data(), s.size()).data(), want, 32)) {
-            err = "the level needs a file that this disc does not have";
-            return false;
-        }
+    auto sha = [&](Sha& to) {
+        const u8* p = r.take(32);
+        if (p) memcpy(to.data(), p, 32);
+        return p != nullptr;
+    };
+    const u32 sources = r.get(2);
+    if (sources > SOURCES) return false;
+    out.src.resize(sources);
+    for (Parsed::Src& s : out.src) {
+        s.id = r.get(2);
+        if (!sha(s.sha) || s.id >= SOURCES) return false;
     }
-    // the operations come first and the author's bytes last: where those start is known once all are read
-    struct Op { u32 source, len, at; };
-    std::vector<std::vector<Op>> ops;
-    std::vector<File> files(r.get(1));
-    if (files.size() < 2 || files.size() > FILES) return false;
+    const u32 count = r.get(1);
+    if (count < 2 || count > FILES) return false;
     u64 own = 0;
-    for (size_t k = 0, last = 0; k < files.size(); k++) {
-        const u32 i = r.get(1), bytes = r.get(4), n = r.get(4);
-        if (r.bad || i >= FILES || (k < 2 ? i != k : i <= last) || bytes > most_bytes(i) || n > MAX_OPS) return false;
-        last = i;
-        files[k].name = k_files[i];
+    for (u32 k = 0, last = 0; k < count; k++) {
+        Parsed::Out f{r.get(1), r.get(4), {}};
+        const u32 n = r.get(4);
+        if (r.bad || f.which >= FILES || (k < 2 ? f.which != k : f.which <= last) || f.size > most_bytes(f.which) || n > MAX_OPS) return false;
+        last = f.which;
         u64 total = 0;
-        std::vector<Op> list;
         for (u32 o = 0; o < n; o++) {
-            Op op{r.get(2), r.get(4), 0};
-            if (op.source != OWN) op.at = r.get(4);
-            if (r.bad || !op.len || (total += op.len) > bytes) return false;
-            if (op.source == OWN) own += op.len;
-            else if (!i || op.source >= src.size() || (u64)op.at + op.len > src[op.source].size()) return false;
-            list.push_back(op);
+            Piece p{r.get(2), r.get(4), 0};
+            if (p.source != OWN) p.at = r.get(4);
+            if (r.bad || !p.len || (total += p.len) > f.size) return false;
+            if (p.source == OWN) own += p.len;
+            else if (!f.which || p.source >= sources) return false;
+            f.pieces.push_back(p);
         }
-        if (total != bytes) return false;
-        ops.push_back(std::move(list));
+        if (total != f.size) return false;
+        out.files.push_back(std::move(f));
+    }
+    const u32 media = r.get(2);
+    if (media > MAX_MEDIA) return false;
+    u64 bytes = 0;
+    for (u32 k = 0, kind = 0; k < media; k++) {
+        const u32 now = r.get(1);
+        const u64 low = r.get(4), hash = low | (u64)r.get(4) << 32;
+        Media m{media_name(std::min(now, 2u), hash), r.get(4), {}};
+        // one loading picture, one song, then the textures by hash: "textures/<hash>" sorts as its number does
+        if (!sha(m.sha) || now > 2 || (now < 2 && hash) || (k && (now < kind || (now == kind && (now < 2 || m.name <= out.media.back().name))))) return false;
+        if (!m.size || (bytes += m.size) > tbmap::MAX_PACKAGE_BYTES || (now == 1 && m.size > MAX_SONG_BYTES)) return false;
+        kind = now;
+        out.media.push_back(m);
     }
     const u32 rest = r.get(4);
     const u8* p = r.take(rest);
     if (!p || rest != own || rest > MAX_OWN_BYTES || r.at != r.n) return false;
-    for (size_t k = 0; k < files.size(); k++)
-        for (const Op& op : ops[k]) {
-            const u8* from = op.source == OWN ? p : &src[op.source][op.at];
-            files[k].data.insert(files[k].data.end(), from, from + op.len);
-            if (op.source == OWN) p += op.len;
-        }
-    std::vector<u8> made = zip(files);
-    if (memcmp(sha256(made.data(), made.size()).data(), &recipe[12], 32)) return false;
-    tbmap::Map m;
-    if (!tbmap::parse(made, "", m, err)) return false;
-    package = std::move(made);
+    out.own.assign(p, p + rest);
     err.clear();
     return true;
 }
 
-bool is_clean(const std::vector<u8>& recipe, const Source& disc, std::string& err) {
-    std::vector<u8> package, again;
-    std::vector<std::string> left_out;
-    Sha sha;
-    if (!build(recipe, disc, package, err) || !make(package, disc, again, sha, left_out, err)) return false;
-    if (again != recipe) { err = "the recipe is not the one the launcher makes for this level"; return false; }
+}  // namespace
+
+bool media_of(const std::vector<u8>& recipe, std::vector<Media>& out, std::string& err) {
+    Parsed p;
+    out.clear();
+    if (!read_recipe(recipe, p, err)) return false;
+    out = std::move(p.media);
+    return true;
+}
+
+bool build(const std::vector<u8>& recipe, const Source& disc, const Fetch& fetch, std::vector<u8>& package, std::string& err) {
+    package.clear();
+    Parsed r;
+    if (!read_recipe(recipe, r, err)) return false;
+    std::vector<std::vector<u8>> src(r.src.size());
+    for (size_t i = 0; i < src.size(); i++)
+        if (!disc(r.src[i].id, src[i]) || sha256(src[i].data(), src[i].size()) != r.src[i].sha) {
+            err = "the level needs a file that this disc does not have";
+            return false;
+        }
+    std::vector<File> files;
+    size_t own = 0;
+    for (const Parsed::Out& f : r.files) {
+        File made{k_files[f.which], {}};
+        for (const Piece& p : f.pieces) {
+            const std::vector<u8>& from = p.source == OWN ? r.own : src[p.source];
+            const size_t at = p.source == OWN ? own : p.at;
+            if (at > from.size() || p.len > from.size() - at) { err = "the recipe is damaged"; return false; }
+            made.data.insert(made.data.end(), from.begin() + (long)at, from.begin() + (long)(at + p.len));
+            if (p.source == OWN) own += p.len;
+        }
+        files.push_back(std::move(made));
+    }
+    for (const Media& m : r.media) {
+        std::vector<u8> d, clean;
+        if (!fetch || !fetch(m, d) || d.size() != m.size || sha256(d.data(), d.size()) != m.sha) { err = m.name + " is missing or damaged"; return false; }
+        if (!(m.name == k_music ? clean_mp3(d, clean) : clean_png(d, clean)) || clean != d) { err = m.name + " is not one that can be shared"; return false; }
+        files.push_back({m.name, std::move(d), true});
+    }
+    std::vector<u8> made = zip(files);
+    if (memcmp(sha256(made.data(), made.size()).data(), &recipe[12], 32)) { err = "the recipe is damaged"; return false; }
+    tbmap::Map m;
+    if (!tbmap::parse(made, "", m, err)) return false;
+    package = std::move(made);
+    return true;
+}
+
+bool is_clean(const std::vector<u8>& recipe, const Source& disc, const Fetch& fetch, std::string& err) {
+    std::vector<u8> package;
+    Made again;
+    if (!build(recipe, disc, fetch, package, err) || !make(package, disc, again, err)) return false;
+    if (again.recipe != recipe) { err = "the recipe is not the one the launcher makes for this level"; return false; }
     return true;
 }
 

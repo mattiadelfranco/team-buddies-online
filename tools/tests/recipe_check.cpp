@@ -45,30 +45,46 @@ int main(int argc, char** argv) {
         if (!strcmp(argv[i], "--out")) { out = argv[++i]; continue; }
         if (!strcmp(argv[i], "--fuzz")) { rounds = atol(argv[++i]); continue; }
         const std::vector<u8> map = read_all(argv[i]);
-        std::vector<u8> r, back;
-        std::vector<std::string> left;
-        Sha sha;
+        Made made;
+        const std::vector<u8>& r = made.recipe;
+        const std::vector<std::string>& left = made.left_out;
+        const Fetch beside = [&](const Media& what, std::vector<u8>& d) {
+            for (const auto& f : made.media) if (f.first.name == what.name) { d = f.second; return true; }
+            return false;
+        };
+        std::vector<u8> back;
         tbmap::Map a, b;
-        if (!make(map, disc, r, sha, left, err) || !build(r, disc, back, err) || !tbmap::parse(map, "", a, err) || !tbmap::parse(back, "", b, err) ||
-            !is_clean(r, disc, err)) {
+        if (!make(map, disc, made, err) || !build(r, disc, beside, back, err) || !tbmap::parse(map, "", a, err) || !tbmap::parse(back, "", b, err) ||
+            !is_clean(r, disc, beside, err)) {
             printf("FAILED %s: %s\n", argv[i], err.c_str());
             bad++;
             continue;
         }
-        if (a.level != b.level || a.rules != b.rules || a.id != b.id || a.name != b.name || a.zones != b.zones || a.crates != b.crates || a.modes != b.modes) {
+        if (a.level != b.level || a.rules != b.rules || a.id != b.id || a.name != b.name || a.zones != b.zones || a.crates != b.crates || a.modes != b.modes ||
+            a.loading != b.loading || a.song.empty() != b.song.empty() || a.textures.size() != b.textures.size()) {
             printf("FAILED %s: not the same level\n", argv[i]);
             bad++;
             continue;
         }
         std::string without;
         for (const std::string& l : left) without += " " + l;
-        printf("%7zu -> recipe %6zu -> %7zu  %s%s%s\n", map.size(), r.size(), back.size(), argv[i], left.empty() ? "" : "  without", without.c_str());
+        size_t media = 0;
+        for (const auto& f : made.media) media += f.second.size();
+        printf("%7zu -> recipe %6zu, %3zu files beside it %7zu -> %7zu  %s%s%s\n", map.size(), r.size(), made.media.size(), media, back.size(), argv[i], left.empty() ? "" : "  without", without.c_str());
         if (!out.empty()) {
             const std::string name = argv[i];
             std::string flat = name;
             for (char& c : flat) if (c == '/' || c == '\\') c = '_';
             if (FILE* o = fopen((out + "/" + flat + ".tbrecipe").c_str(), "wb")) { fwrite(r.data(), 1, r.size(), o); fclose(o); }
         }
+        for (const auto& f : made.media)   // the pictures and the music damaged: what is taken must stay the same when cleaned again
+            for (long k = 0; k < std::min(rounds, 40L); k++) {
+                std::vector<u8> d = f.second, once, twice;
+                for (u32 n = 1 + (u32)(rnd() % 6); n; n--) d[rnd() % (rnd() & 1 ? d.size() : std::min<size_t>(d.size(), 200))] = (u8)rnd();
+                if (rnd() % 4 == 0) d.insert(d.begin() + (long)(rnd() % d.size()), rnd() % 300, (u8)rnd());
+                const auto clean = f.first.name == "music.mp3" ? clean_mp3 : clean_png;
+                if (clean(d, once) && (!clean(once, twice) || once != twice)) { printf("FAILED %s: %s does not stay clean\n", argv[i], f.first.name.c_str()); bad++; }
+            }
         std::vector<u8> body;
         u32 size;
         memcpy(&size, &r[8], 4);
@@ -94,7 +110,7 @@ int main(int argc, char** argv) {
             }
             std::vector<u8> p;
             tried++;
-            if (!build(d, disc, p, err)) continue;
+            if (!build(d, disc, beside, p, err)) continue;
             built++;
             if (p != back) { printf("FAILED %s: a damaged recipe gave another package\n", argv[i]); bad++; break; }
         }

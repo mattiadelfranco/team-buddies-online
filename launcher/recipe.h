@@ -23,6 +23,7 @@ const u32 VERSION = 1;
 const u32 MAX_RECIPE_BYTES = 256u << 10;   // the file, at most
 const u32 MAX_OWN_BYTES = 512u << 10;      // the author's own bytes in it, unpacked: the maps measured have up to 43 KB
 const u32 MAX_BODY_BYTES = 2u << 20;       // all of it unpacked
+const u32 MAX_MEDIA = 1024;                // pictures and music of one level, at most
 
 // The disc's files that a recipe may copy from, by number: file f (0-6, in a level's order) of level m (0-45) is 7 m + f,
 // the script of mission n (0-53) is SCRIPTS + n. The same numbers on every edition of the disc.
@@ -45,17 +46,36 @@ private:
     std::vector<u8> m_level;
 };
 
-// A package's recipe. left_out: the package's files a recipe does not carry (textures/, music.mp3, loading.png, units/);
-// it is for the caller to say so. sha: of the package build() will make. False with err set when it can't be made.
-bool make(const std::vector<u8>& package, const Source& disc, std::vector<u8>& out, Sha& sha,
-          std::vector<std::string>& left_out, std::string& err);
+// A level's own pictures and music travel beside its recipe, one file each, known by their SHA-256 (loading.png, music.mp3,
+// textures/<16 hex digits>.png). They are written anew by clean(), so that nothing but the picture or the sound is in them.
+struct Media { std::string name; u32 size = 0; Sha sha{}; };
+typedef std::function<bool(const Media& what, std::vector<u8>& out)> Fetch;
+
+// A picture (PNG) or a song (MP3) with nothing else in it: no text, tags or bytes that no player reads. False: not one the
+// game takes. What it gives, given again, stays the same.
+bool clean_png(const std::vector<u8>& in, std::vector<u8>& out);
+bool clean_mp3(const std::vector<u8>& in, std::vector<u8>& out);
+
+// What the launcher sends for a level
+struct Made {
+    std::vector<u8> recipe;
+    Sha sha{};                                                  // of the package build() will make
+    std::vector<std::pair<Media, std::vector<u8>>> media;       // the files beside the recipe
+    std::vector<std::string> left_out;                          // the package's files that are not shared (units/): the caller says so
+};
+
+// A package's recipe. False with err set when it can't be made.
+bool make(const std::vector<u8>& package, const Source& disc, Made& out, std::string& err);
+
+// The files a recipe needs beside it. False for a damaged recipe.
+bool media_of(const std::vector<u8>& recipe, std::vector<Media>& out, std::string& err);
 
 // The package of a recipe, checked: its SHA-256 is the recipe's, and tbmap::parse takes it.
-bool build(const std::vector<u8>& recipe, const Source& disc, std::vector<u8>& package, std::string& err);
+bool build(const std::vector<u8>& recipe, const Source& disc, const Fetch& fetch, std::vector<u8>& package, std::string& err);
 
-// Whether the recipe is what make() writes for its own level: no byte of the disc goes as the author's (who approves a
-// level runs it; the server has no disc to do it with).
-bool is_clean(const std::vector<u8>& recipe, const Source& disc, std::string& err);
+// Whether the recipe is what make() writes for its own level: no byte of the disc's levels and scripts goes as the author's
+// (who approves a level runs it; the server has no disc to do it with). Pictures and music are for people to judge.
+bool is_clean(const std::vector<u8>& recipe, const Source& disc, const Fetch& fetch, std::string& err);
 
 Sha sha256(const u8* p, size_t n);
 

@@ -8,12 +8,18 @@ what the level's author made and says where the rest is on the disc. The launche
   file it gives is not the author's own `.tbmap` (it is packed anew, without what is left out), but the level in it is the same.
 - It runs nothing: a recipe is a list of copies and bytes, with a size limit on everything. What it makes has to pass the
   same checks as any package (`tbmap::parse`).
-- 47 real levels gave recipes of 1 to 25 KB, in place of packages of 26 KB to 3.2 MB.
+- 47 real levels gave recipes of 1 to 25 KB, in place of packages of 26 KB to 3.2 MB (pictures and music apart).
 
 ## What it carries
 
-`manifest.json`, the level and `rules/`. **Left out**, and named by `make` so that the launcher can say so: `textures/`,
-`music.mp3`, `loading.png` and `units/`.
+`manifest.json`, the level and `rules/`, and by name the author's own pictures and music: `loading.png`, `music.mp3`,
+`textures/`. Those are files of their own beside the recipe, known by their SHA-256, so that a server can keep each once and
+who approves a level can look at it and listen to it. `units/` is **left out**, and `make` names it so that the launcher can
+say so.
+
+Pictures and music are written anew before they are sent (`clean_png`, `clean_mp3`): only the pixels and the palette of a PNG,
+only the sound frames of an MP3. Text, tags, cover pictures and anything hidden after or between them go; the picture and the
+sound stay exactly the same. `build` refuses a file that is not already clean.
 
 ## Layout
 
@@ -33,6 +39,7 @@ The whole file is at most 256 KB. The body:
 | --- | --- |
 | u16 | how many disc files it copies from, then for each: u16 number, 32 bytes SHA-256 of that file |
 | u8 | how many files it makes (2 to 6), then for each: u8 which, u32 size, u32 pieces, the pieces |
+| u16 | how many files are beside it (at most 1024), then for each: u8 kind (0 `loading.png`, 1 `music.mp3`, 2 `textures/<hash>.png`), u64 the texture's hash (else 0), u32 size, 32 bytes SHA-256. At most one of kinds 0 and 1, in the order of kind and hash; music at most 24 MB, all together 32 MB |
 | u32 | size of the author's bytes, at most 512 KB |
 | rest | the author's bytes, one after the other; nothing may follow |
 
@@ -48,12 +55,14 @@ without the disc can read it, at the start of the author's bytes.
 the level, and the launcher says so. The levels' files are the same on the European (SCES-02986) and American discs; the
 scripts of the two have not been compared yet.
 
-**The package**: the files in the order above, deflated with the launcher's own packer (greedy, fixed codes), no dates. That
+**The package**: the files in the order above, deflated with the launcher's own packer (greedy, fixed codes), then the pictures and
+the music as they are, no dates; at most 32 MB. That
 packer's output is part of the format: changing it changes every level's identity, and needs a new version.
 
 ## Checking one
 
-- **A server**, without the disc: the sizes and limits above, that nothing is left over, and the manifest's fields.
+- **A server**, without the disc: the sizes and limits above, that nothing is left over, the manifest's fields, and that the
+  files beside it are the ones named, by size and SHA-256.
 - **Who approves a level**, with the disc: `is_clean` makes the level and its recipe again. When the two are the same, no piece of
-  the disc's levels or scripts was passed off as the author's.
+  the disc's levels or scripts was passed off as the author's. It says nothing of the pictures and the music: whose they are is for a person to judge.
 - `tools/tests/recipe_check.cpp` runs all of it on `.tbmap` files, with damaged recipes too.
