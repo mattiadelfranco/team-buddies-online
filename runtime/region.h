@@ -1,25 +1,22 @@
-// region.h - the game's RAM and code addresses the runtime names, by the build of the game this program was
-// recompiled from. The runtime's sources name the USA build's addresses (SLUS-00869); ra() gives the same place
-// in the build at hand: itself on the USA build, the European build's otherwise (SCES-02986: region_pal.inc,
-// SCES-01923: region_sces01923.inc). rec_region.h is written by the recompiler next to the recompiled code
-// (TB_REGION_PAL, TB_REGION_TABLE: the table's file; code recompiled before it named one is SCES-02986's).
+// region.h - the game's RAM and code addresses the runtime names. The port started from the USA disc, so the sources name
+// a place by the address it had there; ra() gives the same place on the disc the port runs, SCES-02986 (region_pal.inc).
+// A place not named before needs a line there: ra() gives an address it does not find back as it is.
 #pragma once
 #include "rec.h"
-#include "rec_region.h"
 
-#if TB_REGION_PAL
-#ifndef TB_REGION_TABLE
-#define TB_REGION_TABLE "region_pal.inc"
-#endif
 struct RegionAddr { u32 usa, here; };
 static constexpr RegionAddr k_region_addrs[] = {
-#include TB_REGION_TABLE
+#include "region_pal.inc"
 };
+constexpr bool region_names_once() {
+    for (const RegionAddr& a : k_region_addrs)
+        for (const RegionAddr& b : k_region_addrs)
+            if (&a != &b && a.usa == b.usa) return false;
+    return true;
+}
+static_assert(region_names_once(), "two lines of region_pal.inc have the same first address: ra() would take the first");
 constexpr u32 ra(u32 usa) {
     for (const RegionAddr& r : k_region_addrs)
         if (r.usa == usa) return r.here;
     return usa;
 }
-#else
-constexpr u32 ra(u32 usa) { return usa; }
-#endif

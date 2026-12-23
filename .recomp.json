@@ -8,7 +8,7 @@
   "targets": ["Windows", "Linux", "macOS"],
   "toolchain": "Custom",
   "approach": "The game's program is statically recompiled to C++ and runs natively, with no emulator core and no BIOS.",
-  "original": { "region": "USA", "serial": "SLUS-00869" },
+  "original": { "region": "Europe", "serial": "SCES-02986" },
   "started": "2026-10-30",
   "maintainers": [ {"name": "LostTheCodeInside", "link": "https://github.com/LostTheCodeInside"} ],
   "links": [ {"url": "https://github.com/LostTheCodeInside/team-buddies-revival-pc", "label": "Source and releases"} ],

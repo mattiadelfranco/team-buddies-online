@@ -313,10 +313,7 @@ bool Disc::open(std::string& err) {
             if (at + 33 + len > 2048) break;
             const std::string name((const char*)s + at + 33, len);
             if (name.compare(0, 11, "BUDDIES.DAT") == 0) { m_dat = word(s + at + 2); m_dat_size = word(s + at + 10); }
-            // the levels' first entry, by edition (runtime/cdrom.cpp dat_layout)
-            else if (name.compare(0, 11, "SLUS_008.69") == 0) m_levels = 213;
-            else if (name.compare(0, 11, "SCES_029.86") == 0) m_levels = 513;
-            else if (name.compare(0, 11, "SCES_019.23") == 0) m_levels = 473;
+            else if (name.compare(0, 11, "SCES_029.86") == 0) m_levels = 513; // the levels' first entry (DAT_LEVELS in runtime/cdrom.cpp)
         }
     }
     if (!m_dat || !m_levels) { err = "this is not a Team Buddies disc the game knows"; return false; }

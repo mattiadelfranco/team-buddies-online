@@ -8,20 +8,18 @@ rem   build.bat sdl        test build: the SDL3 platform layer and SDL GPU (Vulk
 rem                        as build\TeamBuddiesSDL.exe (not shipped; needs the recompiled game code)
 rem The disc image is looked up next to this folder ("..\Team Buddies.cue") unless DISC is set. GEN (the recompiled
 rem code's folder, default generated), RECOMP_FLAGS (e.g. --no-patches) and SEEDS (the hand-written seeds file,
-rem default extra_seeds.txt) and GAME (the game's file name: TeamBuddiesEU for the European disc, which the launcher
-rem starts for that disc) can be set too; the build output always goes to build\, so the two games can share it
+rem default extra_seeds_pal.txt) and GAME (the game's file name, default TeamBuddiesEU, which
+rem the launcher starts) can be set too; the build output always goes to build\
 rem (docs/BUILDING.md).
 setlocal enabledelayedexpansion
 set ROOT=%~dp0
 if "%DISC%"=="" set "DISC=%ROOT%..\Team Buddies.cue"
 if "%GEN%"=="" set "GEN=%ROOT%generated"
-if "%SEEDS%"=="" set "SEEDS=%ROOT%extra_seeds.txt"
-if "%GAME%"=="" set "GAME=TeamBuddies"
+if "%SEEDS%"=="" set "SEEDS=%ROOT%extra_seeds_pal.txt"
+if "%GAME%"=="" set "GAME=TeamBuddiesEU"
 rem the objects of the runtime and of the recompiled code, per game
-set "OBJ=%ROOT%build\obj"
-set "GENOBJ=%ROOT%build\gen"
-if /i not "%GAME%"=="TeamBuddies" set "OBJ=%ROOT%build\obj-%GAME%"
-if /i not "%GAME%"=="TeamBuddies" set "GENOBJ=%ROOT%build\gen-%GAME%"
+set "OBJ=%ROOT%build\obj-%GAME%"
+set "GENOBJ=%ROOT%build\gen-%GAME%"
 
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 set "VSDIR=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\BuildTools"

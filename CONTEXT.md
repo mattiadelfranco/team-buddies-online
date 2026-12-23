@@ -26,12 +26,13 @@ How the build works: `docs/BUILDING.md`.
 - Windows headers only in the Windows-only files (`runtime/platform.cpp`, `gpu_d3d11.cpp`, `icon_atlas.cpp`,
   `netplay_ui.cpp`, `platform_d3d.h`; `launcher/main_win.cpp`, `ui_d2d.cpp`, `update.cpp`,
   `launcher/boot/boot_win.cpp`) or behind `_WIN32`.
-- Game addresses only through `ra()`: in the policy, active once the European build's region header is merged.
+- Game addresses only through `ra()` (`runtime/region.h`), which takes the address a place had on the USA disc: a new place needs a
+  line `{address, address}` in `runtime/region_pal.inc`, SCES-02986's on both sides (the compiler refuses one already there).
 
 ## Where new code goes
 - Windows-only code: a file of its own in `runtime/` with its SDL counterpart in `runtime/sdl/`, or `#ifdef _WIN32`
   inside a shared file (`runtime/files.h`, `runtime/netplay.cpp`).
-- Code the recompiler missed: a seed line in `extra_seeds.txt` (`extra_seeds_pal.txt` for the European disc).
+- Code the recompiler missed: a seed line in `extra_seeds_pal.txt`.
 - A setting: `runtime/settings.h` / `settings.cpp`, which the game and the launcher share.
 
 ## Reference files

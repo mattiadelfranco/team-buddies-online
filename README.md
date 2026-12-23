@@ -29,8 +29,8 @@ menu links to it too.
 **[Follow the Facebook page](https://www.facebook.com/teambuddiesonline)** for news about the game and its level editor.
 
 > [!IMPORTANT]
-> Bring your own disc: you need a disc image of the **USA** or the **European** release
-> ([which ones](#supported-discs)). Nothing from the game is included.
+> Bring your own disc: you need a disc image of the **European** release
+> ([which one](#supported-disc)). Nothing from the game is included.
 
 <p align="center">
   <img src="docs/images/launcher-online.png" width="49%" alt="The launcher's waiting room: players, rules and chat">
@@ -58,16 +58,13 @@ launcher offers it once, the first time it opens; the game's own HUD stays the d
 The hardware renderer uses Direct3D 11 on Windows and Vulkan on Linux and macOS; a software renderer (the one used
 without Vulkan drivers) draws the original picture.
 
-## Supported discs
+## Supported disc
 
-| Disc | Languages | State |
-|---|---|---|
-| **USA**, SLUS-00869 | English | Everything but the level editor |
-| **Europe**, SCES-02986 | English, Spanish, Italian | Experimental. The language is picked in the launcher, and the level editor needs this disc |
-| **Europe**, SCES-01923 | English, French, German | Experimental. No custom levels, no level editor; the game asks for the language itself |
+The European disc **SCES-02986**, in English, Spanish and Italian (the language is picked in the launcher). The launcher makes
+the game from it the first time (a few minutes at most).
 
-The launcher makes the game from your disc the first time (a few minutes at most), and one launcher serves them
-all. Online, players meet only others with the same disc.
+The USA disc (SLUS-00869) and the other European one (SCES-01923, in English, French and German) worked up to version 0.17.0
+and are no longer supported. Their saves stay in `savedata`.
 
 ## Getting started
 
@@ -86,7 +83,7 @@ To build it yourself instead:
 | **Linux**<br>(experimental) | `./build.sh`, GCC or Clang and SDL 3.4 | x86-64, X11 or Wayland; Vulkan drivers for the hardware renderer |
 | **Mac**<br>(experimental) | `./build_mac.sh`, Apple clang, SDL 3.4 and MoltenVK | Apple Silicon (M1 or later), macOS 26 or newer |
 
-Every step, the European discs included, is in [docs/BUILDING.md](docs/BUILDING.md).
+Every step is in [docs/BUILDING.md](docs/BUILDING.md).
 
 The launcher looks for new versions in this repository's releases and installs only those signed with this project's key.
 

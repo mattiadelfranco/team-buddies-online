@@ -164,7 +164,7 @@ void first_start_disc(const FirstStartDisc& d, bool chosen) {
     s_open = true;
     s_bad.clear();
     s_page = d.state == 1 ? PG_CONFIRM : PG_DISC;
-    if (d.state == 3) first_start_problem(d.title, d.detail);
+    if (d.state >= 2) first_start_problem(d.title, d.detail + (d.state == 2 ? L"." : L""));
     const bool begun = plat::file_info(s_dir + L"making").dir;
     if (d.state == 1 && !chosen && (begun || exists(s_dir + d.game + L".code"))) { // stopped halfway, or an update: no question to ask
         s_again = !begun;
@@ -211,25 +211,23 @@ FirstStartAsk first_start_draw(int& language) {
             text(s_bad, {c.x + 56, c.y + 14, w - 80, 22}, F_LABEL, col::on_error_container);
             text(s_bad_why, {c.x + 56, c.y + 38, w - 80, th + 2}, F_BODY, col::on_error_container, A_LEFT, true);
         } else
-            text(L"Discs that work: USA (SLUS-00869), Europe (SCES-02986 and SCES-01923)", centred(y, column(), 22), F_BODY_SMALL, col::on_surface_variant, A_CENTER);
+            text(L"The disc that works: the European one in English, Spanish and Italian (SCES-02986)", centred(y, column(), 22), F_BODY_SMALL, col::on_surface_variant, A_CENTER);
     } else if (s_page == PG_CONFIRM) {
         float y = heading(top, L"Found your disc", L"The game is made from it on this computer, once. Nothing is downloaded or installed.");
-        const Rc c = centred(y, column(), s_disc.pick_language ? 156 : 92);
+        const Rc c = centred(y, column(), 156);
         fill(c, col::surface_container, 20);
         circle(c.x + 46, c.y + 46, 24, col::primary_container);
         icon(ic::disc, {c.x + 34, c.y + 34, 24, 24}, col::on_primary_container, F_ICON_LARGE);
         text(s_disc.title, {c.x + 88, c.y + 22, c.w - 110, 26}, F_TITLE_LARGE, col::on_surface);
-        text(s_disc.languages + L" \u00B7 " + s_disc.detail, {c.x + 88, c.y + 50, c.w - 110, 22}, F_BODY_SMALL, col::on_surface_variant);
-        if (s_disc.pick_language) {
-            const std::vector<std::wstring> names = {L"English", L"Italian", L"Spanish"};
-            int v = std::clamp(language, 0, 2);
-            const float sw = segmented_width(names);
-            text(L"Play in", {c.x + 88, c.y + 100, 120, 24}, F_TITLE, col::on_surface);
-            if (segmented(ID_FS_LANG, {c.r() - 22 - sw, c.y + 92, sw, 40}, names, v)) language = v;
-        }
+        text(L"English, Italian and Spanish \u00B7 " + s_disc.detail, {c.x + 88, c.y + 50, c.w - 110, 22}, F_BODY_SMALL, col::on_surface_variant);
+        const std::vector<std::wstring> names = {L"English", L"Italian", L"Spanish"};
+        int v = std::clamp(language, 0, 2);
+        const float sw = segmented_width(names);
+        text(L"Play in", {c.x + 88, c.y + 100, 120, 24}, F_TITLE, col::on_surface);
+        if (segmented(ID_FS_LANG, {c.r() - 22 - sw, c.y + 92, sw, 40}, names, v)) language = v;
         y = c.b() + 28;
         if (button_hero(ID_FS_MAKE, centred(y, 260, 56), L"Make the game", ic::play) || enter) {
-            if (s_disc.pick_language) language = std::clamp(language, 0, 2);
+            language = std::clamp(language, 0, 2);
             s_again = false;
             make();
         }
@@ -253,7 +251,7 @@ FirstStartAsk first_start_draw(int& language) {
         if (button_text(ID_FS_HELP, centred(y + 112, 220, 40), L"Get help on Discord")) ask = FS_HELP;
         if (!w.other_disc && button_text(ID_FS_OTHER, centred(y + 156, 220, 40), L"Choose another disc")) ask = FS_CHOOSE_DISC;
     } else {
-        const float y = heading(top, L"Ready to play!", L"To play another disc later, press Change disc at the bottom.") + 12;
+        const float y = heading(top, L"Ready to play!", L"To choose the disc again later, press Change disc at the bottom.") + 12;
         const Rc a = {W / 2 - 270, y, 260, 56}, b = {W / 2 + 10, y, 260, 56};
         if (button_hero(ID_FS_ONLINE, a, L"Play online", ic::game) || enter) { s_open = false; ask = FS_ONLINE; }
         if (button_tonal(ID_FS_STORY, b, L"Story Mode", ic::play)) { s_open = false; ask = FS_STORY; }
@@ -305,14 +303,11 @@ void first_start_shots(const std::wstring& dir, void (*frame)()) {
     shot(PG_DISC, L"disc");
     first_start_problem(L"Track file missing", L"Team Buddies (Europe).bin is not next to the .cue. Put the two files in the same folder, then choose the .cue again.");
     shot(PG_DISC, L"disc_problem");
+    first_start_problem(L"This disc no longer works", L"You need the European disc in English, Spanish and Italian (SCES-02986). Yours is the USA one.");
+    shot(PG_DISC, L"disc_usa");
     s_bad.clear();
-    s_disc = {1, L"Team Buddies (Europe)", L"SCES-02986", L"English, Italian and Spanish", true, L"TeamBuddiesEU", L""};
+    s_disc = {1, L"Team Buddies (Europe)", L"SCES-02986", L"TeamBuddiesEU", L""};
     shot(PG_CONFIRM, L"confirm");
-    s_disc.title = L"Team Buddies (USA)";
-    s_disc.detail = L"SLUS-00869";
-    s_disc.languages = L"English";
-    s_disc.pick_language = false;
-    shot(PG_CONFIRM, L"confirm_usa");
     s_pct = 42;
     s_since = plat::ticks_ms() - 60000;
     s_since_pct = 6;

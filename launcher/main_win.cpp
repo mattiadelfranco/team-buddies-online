@@ -186,7 +186,7 @@ void choose_disc() {
     ofn.lpstrFilter = L"Team Buddies disc image (*.cue)\0*.cue;*.bin;*.zip;*.7z;*.rar;*.iso;*.img;*.chd\0"; // the .cue lists the track files (.bin)
     ofn.lpstrFile = buf;
     ofn.nMaxFile = MAX_PATH;
-    ofn.lpstrTitle = L"Choose the .cue file of your Team Buddies disc (USA or Europe)";
+    ofn.lpstrTitle = L"Choose the .cue file of your Team Buddies disc (Europe, SCES-02986)";
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     if (GetOpenFileNameW(&ofn)) app_disc_chosen(buf); // the dialog is modal: the answer is there when it returns
 }
