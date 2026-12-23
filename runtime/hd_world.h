@@ -52,6 +52,9 @@ void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st)
 // interp.cpp, for the in-between frames
 void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& st);
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over = 0);
+struct HdBuddy;                // hd_buddy.h
+const HdBuddy* hd_model_shown(int which, float line_w, int view); // how it is seen now, null: nothing to draw
+const std::vector<HdVertex>& hd_model_draw(const HdBuddy* b);     // triangles on the screen, and a line around it
 
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
 struct HdPoint { float x, z; u8 r, g, b; };

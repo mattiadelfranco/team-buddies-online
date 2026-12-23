@@ -211,6 +211,8 @@ void interp_rec_poly(const Vertex* v, int n, int flags, const GpuDrawState& st);
 void interp_rec_rect(s32 x, s32 y, s32 w, s32 h, u32 color, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy);
 void interp_rec_line(const Vertex& a, const Vertex& b, int flags, const GpuDrawState& st);
 void interp_rec_fill(int x, int y, int w, int h, u32 color);
+struct HdBuddy; // the HD trial's own (hd_buddy.h), drawn anew in every picture
+void interp_rec_buddy(const HdBuddy& b, int offx, int offy, const GpuDrawState& st);
 void interp_flip(const DisplayInfo& d);    // the game showed a new frame (display start changed)
 bool interp_present(const DisplayInfo& d);  // at vblank: true if an in-between frame was shown
 Renderer* renderer_create_software(u16* vram);

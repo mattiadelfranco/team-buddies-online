@@ -1,6 +1,7 @@
 // gpu.cpp - GPU command processor (GP0/GP1), VRAM transfers and display state.
 // Drawing is delegated to a Renderer (software reference or Direct3D 11 with upscaling).
 #include "psx.h"
+#include "hd_buddy.h"
 #include "hd_world.h"
 #include <algorithm>
 #include <cmath>
@@ -741,6 +742,14 @@ static void hd_measure(const Vertex* v, int n, const double (*at)[3], bool all, 
     plog("swim %d %.4f %.4f %d %d\n", (int)deep, worst, std::hypot(px / pw - qx / qw, py / pw - qy / qw), tile, n);
 }
 static struct { float x0, y0, x1, y1; } s_crown; // the tree crown being drawn, on the screen
+static void hd_buddy(int which, int view, const GpuDrawState& st) { // a part of a buddy, with the line around it
+    const HdBuddy* b = hd_model_shown(which, hd_ink() * gpu_display().h / 240.f, view);
+    const std::vector<HdVertex>& m = hd_model_draw(b);
+    if (m.empty()) return;
+    g_renderer->hd_model(m.data(), (int)m.size(), (float)s_offx, (float)s_offy, st);
+    if (g_interp_on) interp_rec_buddy(*b, s_offx, s_offy, st);
+}
+
 static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, float thick = 1) {
     if (!crown && !hd_src_ink_due(obj)) return;
     const bool due = !crown || hd_src_ink_due(-obj); // a crown's faces may come between another's
@@ -803,6 +812,11 @@ static void hd_model_out(const std::vector<HdVertex>& v, bool semi = false) {
     if (v.empty()) return;
     g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, st, semi);
     if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, semi);
+}
+
+static void hd_shape(int which, int view, const GpuDrawState& ds, HdPacket::Turn turn = HdPacket::WHOLE) { // a weapon or a part of a buddy
+    if (hd_model_arm(which) == HdArm::NO) hd_buddy(which, view, ds);
+    else hd_model_out(hd_model_draw(which, hd_ink() * gpu_display().h / 240.f, view, turn));
 }
 
 // what is hit is drawn all white for a moment: with a palette of white only
@@ -869,10 +883,7 @@ static void draw_polygon() {
             const std::vector<HdVertex>& m = hd_model_shade(q);
             w2_flush(true);
             hd_model_out(m, true);
-            for (int i : hd_model_over(q, hd_view)) {
-                const std::vector<HdVertex>& o = hd_model_draw(i, hd_ink() * gpu_display().h / 240.f, hd_view);
-                hd_model_out(o);
-            }
+            for (int i : hd_model_over(q, hd_view)) hd_shape(i, hd_view, st);
             return;
         }
         if (h.tile < 0 && !h.obj && tex && !semi && quad && (st.texpage & 0x1F) == 0x0B && box[2] - box[0] == 31 && box[3] - box[1] == 31) { // a falling leaf
@@ -914,11 +925,7 @@ static void draw_polygon() {
         } else if (h.obj && !semi) {
             hd_obj = (s16)h.obj;
             if (h.model >= 0) {
-                if (h.turn) {
-                    w2_flush(true);
-                    const std::vector<HdVertex>& m = hd_model_draw(h.model, hd_ink() * gpu_display().h / 240.f, hd_view, h.turn);
-                    hd_model_out(m);
-                }
+                if (h.turn) { w2_flush(true); hd_shape(h.model, hd_view, st, h.turn); }
                 return;
             }
             if (h.ink == h.obj) hd_ink_model(h.obj, st);

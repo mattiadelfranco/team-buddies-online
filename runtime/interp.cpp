@@ -5,6 +5,7 @@
 // primitive halfway between its two positions. Presentation only: emulated state is never touched, so it is
 // also safe online. Cost: the newest frame reaches the screen one vblank (16.7 ms) later.
 #include "psx.h"
+#include "hd_buddy.h"
 #include "hd_world.h"
 #include <algorithm>
 #include <chrono>
@@ -16,7 +17,7 @@ u32 g_gpu_packet = 0;
 extern u64 g_dbg_frames; // sched.cpp
 
 namespace {
-enum Kind : u8 { K_POLY, K_RECT, K_LINE, K_FILL };
+enum Kind : u8 { K_POLY, K_RECT, K_LINE, K_FILL, K_BUDDY }; // K_BUDDY: w, h = the drawing offset, color = which of the frame's
 
 struct Prim {
     Kind kind;
@@ -57,7 +58,8 @@ struct Extra {
 struct Frame {
     std::vector<Prim> prims;
     std::vector<Extra> extras;
-    void clear() { prims.clear(); extras.clear(); }
+    std::vector<HdBuddy> buddies;
+    void clear() { prims.clear(); extras.clear(); buddies.clear(); }
     int ox = 0, oy = 0, dw = 640, dh = 240; // display rectangle this frame was shown in
     long long c = 0;                        // vblank from which the original game shows it
     float matched = 0;                      // share of its on-screen primitives found in the frame before it
@@ -119,7 +121,7 @@ Prim* push(Kind k) {
 void finalize(Frame& f) {
     for (Prim& p : f.prims) {
         float x0, y0, x1, y1;
-        if (p.kind == K_RECT || p.kind == K_FILL) {
+        if (p.kind == K_RECT || p.kind == K_FILL || p.kind == K_BUDDY) {
             x0 = (float)p.v[0].x; y0 = (float)p.v[0].y; x1 = x0 + p.w; y1 = y0 + p.h;
         } else {
             x0 = y0 = 1e9f; x1 = y1 = -1e9f;
@@ -274,7 +276,7 @@ static void rigid_parts(std::vector<Prim>& B, const std::vector<int>& ob) {
 void match() {
     std::vector<Prim>& A = s_prev.prims;
     std::vector<Prim>& B = s_cur.prims;
-    auto matchable = [](const Prim& p) { return p.on_screen && p.kind != K_FILL && !p.still; };
+    auto matchable = [](const Prim& p) { return p.on_screen && p.kind != K_FILL && p.kind != K_BUDDY && !p.still; };
     static std::vector<int> oa, ob, rank_a;
     oa.clear();
     ob.clear();
@@ -786,6 +788,19 @@ void draw(const Frame& A, const Frame& B, float t) {
             }
         }
         switch (b.kind) {
+        case K_BUDDY: { // the same part of the same one, in the same view, then
+            const HdBuddy& now = B.buddies[b.color];
+            const HdBuddy* then = nullptr;
+            for (const Prim& q : A.prims) {
+                if (q.kind != K_BUDDY || q.w - A.ox != b.w - B.ox || q.h - A.oy != b.h - B.oy) continue;
+                const HdBuddy& o = A.buddies[q.color];
+                if (o.unit == now.unit && o.part == now.part) { then = &o; break; }
+            }
+            const HdBuddy mid = then ? hd_buddy_between(*then, now, t) : now;
+            const std::vector<HdVertex>& m = hd_model_draw(&mid);
+            if (!m.empty()) g_renderer->hd_model(m.data(), (int)m.size(), (float)(b.w + dx), (float)(b.h + dy), st);
+            break;
+        }
         case K_POLY: {
             VertexF v[4];
             for (int k = 0; k < b.n; k++) v[k] = vert(k);
@@ -823,6 +838,17 @@ void interp_rec_poly(const Vertex* v, int n, int flags, const GpuDrawState& st) 
     p->flags = flags;
     p->st = st;
     for (int k = 0; k < n; k++) p->v[k] = v[k];
+}
+
+void interp_rec_buddy(const HdBuddy& b, int offx, int offy, const GpuDrawState& st) {
+    Prim* p = push(K_BUDDY);
+    if (!p) return;
+    p->st = st;
+    p->v[0] = Vertex{offx, offy, 0, 0, 0, 0, 0};
+    p->w = offx;
+    p->h = offy;
+    p->color = (u32)s_rec.buddies.size();
+    s_rec.buddies.push_back(b);
 }
 
 void interp_rec_rect(s32 x, s32 y, s32 w, s32 h, u32 color, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy) {
