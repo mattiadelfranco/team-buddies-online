@@ -140,7 +140,14 @@ float relief(float x, float z) {
         const float a = 0.7853982f * k;
         sum += bilinear(x + 1.3f * std::cos(a), z + 1.3f * std::sin(a), real_h) + 0.5f * bilinear(x + 0.6f * std::cos(a), z + 0.6f * std::sin(a), real_h);
     }
-    return std::clamp(y - sum / 12, -1.f, 0.4f);
+    // and against the land further away, fainter: the wide passages of light of the 1999 pictures, where a colour
+    // slowly darkens towards higher land and lightens in the open
+    float wide = 0;
+    for (int k = 0; k < 8; k++) {
+        const float b = 0.7853982f * k + 0.39f;
+        wide += std::max(bilinear(x + 3.6f * std::cos(b), z + 3.6f * std::sin(b), real_h), bilinear(x + 2.4f * std::cos(b), z + 2.4f * std::sin(b), real_h));
+    }
+    return std::clamp(y - sum / 12, -1.f, 0.4f) + 0.22f * std::clamp(y - wide / 8, -1.6f, 0.6f);
 }
 
 float dark_mean(int x, int z) { // the share of dark corners around one
