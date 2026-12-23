@@ -61,7 +61,7 @@ void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st)
 
 // interp.cpp, for the in-between frames
 void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& st);
-void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over = 0);
+void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over = 0, const HdVertex* was = nullptr); // was: where the same places were in the frame before
 struct HdBuddy;                // hd_buddy.h
 const HdBuddy* hd_model_shown(int which, float line_w, int view); // how it is seen now, null: nothing to draw
 const std::vector<HdVertex>& hd_model_draw(const HdBuddy* b);     // triangles on the screen, and a line around it
@@ -88,7 +88,7 @@ std::vector<int> hd_model_over(const HdVertex (&q)[4], int view);
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders
 
 // hd_effect.cpp: power-ups, shield, sight, explosions, smoke, dust, in place of the game's packets for them (HdPacket::fx)
-struct HdEffectPart { int from, n, how; float a; }; // vertices; 0 plain, 1 added, 2 taken away, 3 see-through, `a` of it covers
+struct HdEffectPart { int from, n, how; float a; bool ground; }; // vertices; 0 plain, 1 added, 2 taken away, 3 see-through, `a` of it covers, 4 what is there times it
 void hd_fx_view(bool on);
 void hd_fx_object(u32 object, int number);     // an object is drawn, as model `number`
 void hd_fx_forget(u32 lo, u32 hi);
@@ -99,5 +99,5 @@ int hd_fx_packet(u32 addr);                    // ...with these packets (the vie
 void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after, const std::function<u32(const std::vector<int>&)>& first_of); // ...and no more
 void hd_fx_inside(const std::function<void(u32, int)>& wait); // before that: units to be drawn after an effect's packet
 bool hd_fx_due(u32 addr, bool before);         // something is drawn before or after that packet
-const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVertex*& v);
+const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVertex*& v, const HdVertex*& was); // was: for the parts on the `ground`, which move with it
 void gpu_hd_fx(u32 addr, bool before);         // gpu.cpp

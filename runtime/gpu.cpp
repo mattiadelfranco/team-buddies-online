@@ -710,17 +710,17 @@ static bool text_take(const W2Prim& p) {
 // The HD trial's effects that are drawn before or after a packet (hd_effect.cpp)
 void gpu_hd_fx(u32 addr, bool before) {
     if (g_gpu_skip_draw || !g_renderer->hd()) return;
-    const HdVertex* v;
-    const std::vector<HdEffectPart>& parts = hd_fx_draw(addr, before, v);
+    const HdVertex *v, *was;
+    const std::vector<HdEffectPart>& parts = hd_fx_draw(addr, before, v, was);
     if (parts.empty()) return;
     w2_flush(true);
     GpuDrawState ds = st;
     for (const HdEffectPart& p : parts) {
         ds.texpage = (u16)((st.texpage & ~0x60) | (p.how == 1 ? 1 : 2) << 5);
         const bool semi = p.how == 1 || p.how == 2;
-        const float over = p.how == 3 ? p.a : 0;
+        const float over = p.how == 3 ? p.a : p.how == 4 ? -1.f : 0;
         g_renderer->hd_model(v + p.from, p.n, (float)s_offx, (float)s_offy, ds, semi, over);
-        if (g_interp_on) interp_rec_model({v + p.from, v + p.from + p.n}, (float)s_offx, (float)s_offy, ds, semi, over);
+        if (g_interp_on) interp_rec_model({v + p.from, v + p.from + p.n}, (float)s_offx, (float)s_offy, ds, semi, over, p.ground ? was + p.from : nullptr);
     }
 }
 

@@ -53,7 +53,7 @@ struct D3DRenderer : HwRenderer {
     int post_w = 0, post_h = 0;
     ID3D11InputLayout* layout = nullptr;
     ID3D11Buffer* vb = nullptr, * cb = nullptr;
-    ID3D11BlendState* bs_opaque = nullptr, * bs_mode[4] = {};
+    ID3D11BlendState* bs_opaque = nullptr, * bs_mode[BLEND_TIMES + 1] = {};
     ID3D11RasterizerState* rs = nullptr;
     static const int VB_SIZE = 1 << 17;
     // in-between frames (interp.cpp) are drawn into irt, multisampled like rt; irt_res is then its resolved picture
@@ -128,11 +128,11 @@ struct D3DRenderer : HwRenderer {
         D3D11_BLEND_DESC bl = {};
         bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
         dev->CreateBlendState(&bl, &bs_opaque);
-        for (int m = 0; m < 4; m++) {
+        for (int m = 0; m <= BLEND_TIMES; m++) {
             D3D11_RENDER_TARGET_BLEND_DESC& r = bl.RenderTarget[0];
             r.BlendEnable = TRUE;
-            r.SrcBlend = D3D11_BLEND_ONE;
-            r.DestBlend = D3D11_BLEND_BLEND_FACTOR;
+            r.SrcBlend = m == BLEND_TIMES ? D3D11_BLEND_ZERO : D3D11_BLEND_ONE;
+            r.DestBlend = m == BLEND_TIMES ? D3D11_BLEND_SRC_COLOR : D3D11_BLEND_BLEND_FACTOR;
             r.BlendOp = m == 2 ? D3D11_BLEND_OP_REV_SUBTRACT : D3D11_BLEND_OP_ADD;
             r.SrcBlendAlpha = D3D11_BLEND_ONE;
             r.DestBlendAlpha = D3D11_BLEND_ZERO;

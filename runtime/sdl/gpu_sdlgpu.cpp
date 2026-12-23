@@ -148,8 +148,9 @@ struct SdlGpuRenderer : HwRenderer {
         ct.format = fmt;
         if (blend > 0) { // blend - 1 = the PS1 mode: B/2 + F/2, B + F, B - F, B + F/4 (the shader scales F)
             ct.blend_state.enable_blend = true;
-            ct.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-            ct.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_CONSTANT_COLOR;
+            const bool times = blend - 1 == BLEND_TIMES;
+            ct.blend_state.src_color_blendfactor = times ? SDL_GPU_BLENDFACTOR_ZERO : SDL_GPU_BLENDFACTOR_ONE;
+            ct.blend_state.dst_color_blendfactor = times ? SDL_GPU_BLENDFACTOR_SRC_COLOR : SDL_GPU_BLENDFACTOR_CONSTANT_COLOR;
             ct.blend_state.color_blend_op = blend - 1 == 2 ? SDL_GPU_BLENDOP_REVERSE_SUBTRACT : SDL_GPU_BLENDOP_ADD;
             ct.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
             ct.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
@@ -482,18 +483,38 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     // ------------------------------------------------------------ batching
+    bool joins() const override { return true; } // a pass of its own for every change of blending costs more than what it draws
+    void draw_run(SDL_GPURenderPass* rp, int prog, const Run& run, Uint32 off, Uint32 from, Uint32 n) {
+        if (!target_view(rp, run.scissor.x0, run.scissor.y0, run.scissor.x1, run.scissor.y1)) return;
+        batch_mode = run.mode; batch_over = run.over; // blend_source(), blend_target()
+        SDL_GPUGraphicsPipeline* opaque = run.kind != 1 ? pipe(prog, 0, RGBA8, MS) : nullptr;
+        SDL_GPUGraphicsPipeline* blend = run.kind != 0 ? pipe(prog, 1 + run.mode, RGBA8, MS) : nullptr;
+        if ((run.kind != 1 && !opaque) || (run.kind != 0 && !blend)) return;
+        const SDL_GPUBufferBinding vb = {vbuf, off};
+        SDL_BindGPUVertexBuffers(rp, 0, &vb, 1);
+        auto draw = [&](SDL_GPUGraphicsPipeline* p, int pass, float source) {
+            SDL_BindGPUGraphicsPipeline(rp, p);
+            bind(rp, {{0, copy}, {2, batch_back ? back_tex : icon}, {5, glyph_tex}, {7, xc_tex}});
+            if (p == blend) {
+                const float to = blend_target();
+                SDL_SetGPUBlendConstants(rp, SDL_FColor{to, to, to, 1.0f});
+            }
+            push(make_cb(pass, source));
+            SDL_DrawGPUPrimitives(rp, n, 1, from, 0);
+        };
+        if (run.kind == 0) draw(opaque, 0, 1.0f);
+        else if (run.kind == 1) draw(blend, 0, blend_source());
+        else { draw(opaque, 1, 1.0f); draw(blend, 2, blend_source()); }
+    }
     void flush() override {
         if (!xc_bakes.empty()) bake_cells();
         if (batch.empty()) return;
         if (glyph_mips && glyph_ok) { SDL_GenerateMipmapsForGPUTexture(sdl_cmd(), glyph_tex); glyph_mips = false; }
         // SSAA shades every sample (a GPU without sample-rate shading gets MSAA instead)
         const int prog = MS > 1 && aa_per_sample(g_settings.anti_aliasing) && pipe(P_SAMPLE, 0, RGBA8, MS) ? P_SAMPLE : P_MAIN;
-        SDL_GPUGraphicsPipeline* opaque = pipe(prog, 0, RGBA8, MS);
-        SDL_GPUGraphicsPipeline* blend = batch_kind != 0 ? pipe(prog, 1 + batch_mode, RGBA8, MS) : nullptr;
-        const float bfv = blend_target();
-        const SDL_FColor bf = {bfv, bfv, bfv, 1.0f};
-        for (size_t done = 0; done < batch.size();) {
-            const size_t n = std::min(batch.size() - done, (size_t)VB_CHUNK);
+        if (batch.size() > run_from) runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor});
+        for (size_t done = 0, first = 0; done < batch.size();) {
+            const size_t n = std::min(batch.size() - done, (size_t)VB_CHUNK), start = done;
             Uint32 off;
             bool cycled;
             if (!stage(vring, batch.data() + done, (Uint32)(n * sizeof(HwVertex)), off, cycled)) break;
@@ -503,37 +524,17 @@ struct SdlGpuRenderer : HwRenderer {
             SDL_UploadToGPUBuffer(cp, &src, &dst, cycled);
             SDL_EndGPUCopyPass(cp);
             done += n;
-            if (!opaque || (batch_kind != 0 && !blend)) continue;
             SDL_GPURenderPass* rp = begin(target());
             if (!rp) continue;
-            if (target_view(rp, batch_scissor.x0, batch_scissor.y0, batch_scissor.x1, batch_scissor.y1)) {
-                const SDL_GPUBufferBinding vb = {vbuf, off};
-                SDL_BindGPUVertexBuffers(rp, 0, &vb, 1);
-                if (batch_kind == 0) {
-                    SDL_BindGPUGraphicsPipeline(rp, opaque);
-                    bind(rp, {{0, copy}, {2, batch_back ? back_tex : icon}, {5, glyph_tex}, {7, xc_tex}});
-                    push(make_cb(0, 1.0f));
-                    SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);
-                } else if (batch_kind == 1) {
-                    SDL_BindGPUGraphicsPipeline(rp, blend);
-                    bind(rp, {{0, copy}, {2, batch_back ? back_tex : icon}, {5, glyph_tex}, {7, xc_tex}});
-                    SDL_SetGPUBlendConstants(rp, bf);
-                    push(make_cb(0, blend_source()));
-                    SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);
-                } else {
-                    SDL_BindGPUGraphicsPipeline(rp, opaque);
-                    bind(rp, {{0, copy}, {2, batch_back ? back_tex : icon}, {5, glyph_tex}, {7, xc_tex}});
-                    push(make_cb(1, 1.0f));
-                    SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);
-                    SDL_BindGPUGraphicsPipeline(rp, blend);
-                    bind(rp, {{0, copy}, {2, batch_back ? back_tex : icon}, {5, glyph_tex}, {7, xc_tex}});
-                    SDL_SetGPUBlendConstants(rp, bf);
-                    push(make_cb(2, blend_source()));
-                    SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);
-                }
+            for (size_t r = first; r < runs.size() && runs[r].from < done; r++) {
+                const size_t end = r + 1 < runs.size() ? runs[r + 1].from : batch.size(), a = std::max(start, runs[r].from), b = std::min(done, end);
+                if (end <= done) first = r + 1;
+                if (b > a) draw_run(rp, prog, runs[r], off, (Uint32)(a - start), (Uint32)(b - a));
             }
             SDL_EndGPURenderPass(rp);
         }
+        runs.clear();
+        run_from = 0;
         batch.clear();
     }
 

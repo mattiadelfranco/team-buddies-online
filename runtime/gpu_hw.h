@@ -79,8 +79,14 @@ struct HwRenderer : Renderer {
     std::vector<HwVertex> batch;
     int batch_kind = -1;          // 0 opaque, 1 blended, 2 two-pass
     int batch_mode = 0;
-    float batch_over = 0, next_over = 0; // > 0: a see-through batch of the port's own, so much of it covers what is there (hd_model)
-    float blend_source() const { static const float f[4] = {0.5f, 1.0f, 1.0f, 0.25f}; return batch_over > 0 ? batch_over : f[batch_mode]; }
+    float batch_over = 0, next_over = 0; // > 0: a see-through batch of the port's own, so much of it covers what is there (hd_model);
+                                         // < 0: what is there times its colour, for an opacity of each corner's own (mode BLEND_TIMES)
+    struct Run { size_t from; int kind, mode; float over; HwRect scissor; }; // a renderer that draws several in one pass (joins()): the
+    std::vector<Run> runs; // batch's parts before the current one, which starts at run_from
+    size_t run_from = 0;
+    virtual bool joins() const { return false; }
+    static constexpr int BLEND_TIMES = 4; // batch_mode after the PlayStation's four
+    float blend_source() const { static const float f[5] = {0.5f, 1.0f, 1.0f, 0.25f, 1.0f}; return batch_over > 0 ? batch_over : f[batch_mode]; }
     float blend_target() const { return batch_over > 0 ? 1 - batch_over : batch_mode == 0 ? 0.5f : 1.0f; }
     bool batch_rep = false;       // the batch's primitives show texture pictures (texpack.h): drawn through their cells
     HwRect batch_scissor = {};
@@ -670,10 +676,11 @@ struct HwRenderer : Renderer {
             }
             if (need) { flush(); sync_copy(); }
         }
-        int mode = next_over > 0 ? 1 : (st.texpage >> 5) & 3;
+        int mode = next_over > 0 ? 1 : next_over < 0 ? BLEND_TIMES : (st.texpage >> 5) & 3;
         HwRect sc = {st.clip_x1 * S - tox, st.clip_y1 * S - toy, (st.clip_x2 + 1) * S - tox, (st.clip_y2 + 1) * S - toy};
         if (kind != batch_kind || (kind != 0 && (mode != batch_mode || next_over != batch_over)) || memcmp(&sc, &batch_scissor, sizeof sc) != 0 || batch.size() > 600000) {
-            flush();
+            if (!joins() || batch.size() > 600000) flush();
+            else if (batch.size() > run_from) { runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor}); run_from = batch.size(); }
             batch_kind = kind;
             batch_mode = mode;
             batch_over = next_over;
@@ -803,14 +810,16 @@ struct HwRenderer : Renderer {
         for (int k = 0; k < n; k++) { x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x); y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y); }
         if (x1 < x0 || x1 - x0 > 2048 || y1 - y0 > 2048) return;
         next_over = over;
-        prepare(semi || over > 0 ? PF_SEMI : 0, st, semi || over > 0 ? 1 : 0, (int)std::floor(x0 + dx), (int)std::floor(y0 + dy), (int)std::ceil(x1 + dx), (int)std::ceil(y1 + dy));
+        prepare(semi || over != 0 ? PF_SEMI : 0, st, semi || over != 0 ? 1 : 0, (int)std::floor(x0 + dx), (int)std::floor(y0 + dy), (int)std::ceil(x1 + dx), (int)std::ceil(y1 + dy));
         next_over = 0;
         GpuDrawState s = st;
         s.dither = false;
+        const size_t from = batch.size();
+        batch.resize(from + (size_t)n, hv(0, 0, 0, 0, 0, 0, 0, 0, s)); // they differ in place and colour only
         for (int k = 0; k < n; k++) {
-            HwVertex o = hv(v[k].x + dx, v[k].y + dy, v[k].r, v[k].g, v[k].b, 0, 0, 0, s);
-            o.w = v[k].w;
-            batch.push_back(o);
+            HwVertex& o = batch[from + (size_t)k];
+            o.x = v[k].x + dx; o.y = v[k].y + dy; o.w = v[k].w;
+            o.color = v[k].r | (v[k].g << 8) | (v[k].b << 16) | 0xFF000000u;
         }
     }
 
