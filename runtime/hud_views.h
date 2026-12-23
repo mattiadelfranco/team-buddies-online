@@ -14,5 +14,5 @@ void hud_view_frame();                               // a frame was shown
 float hud_view_boxes_unit(double vh);                 // the build boxes' unit: smaller in split screen, like their view
 bool hud_views_shown();                              // the frame shown has a battle HUD drawn here
 // into slots out[0] to out[HUD_VIEW_OVERLAYS - 1] (nullptr: nothing), over a picture of vw x vh at px0, py0
-const int HUD_VIEW_OVERLAYS = 22;
+const int HUD_VIEW_OVERLAYS = 26;
 void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer, const FpsOverlay** out);

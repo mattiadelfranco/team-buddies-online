@@ -962,10 +962,11 @@ const FpsOverlay* hud_modern_build_box(int ww, int wh, const BuildBoxView& v, co
             p.size(W, H);
             const float r = 18 * u;
             auto box = [&](int x, int y, bool lit) { hd_plate(p, (float)x, (float)y, (float)cell, (float)cell, r, u, lit ? PLATE_GOLD : PLATE_NIGHT, lit ? 1 : 0.86f); };
-            // the picture of row i: the port's crate, else the map's own picture of the item
+            // the picture of row i: the port's crate, else the item's, or the map's own picture
             auto item = [&](int i, int x, int y) {
                 const BuildIcon& b = icons.icon[i];
                 if (i == 0) hd_icon(p, HD_CRATE, (float)x + pad, (float)y + pad, (float)C);
+                else if (hd_item(p, b.toy, b.name, b.crc, (float)x + pad, (float)y + pad, (float)C, v.team)) {}
                 else if (b.w > 0) {
                     BuildIcon cut = b;
                     if (!build_icon_crop(cut)) return;

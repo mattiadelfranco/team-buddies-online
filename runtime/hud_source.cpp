@@ -17,7 +17,7 @@
 //   80091F58  a number or the match timer (sprintf into its frame at sp+24, then drawn as text): HUD_SRC_TIMER when
 //             it is not inside a counter; the text is read where it was formatted (80091FD0), as the game will draw it.
 //             A counter mostly draws the text it keeps at +40 (80091E04 at 80091EA8), counting up to its value
-// With the HD look (TB_HD, hud_hd.h) the radar, the map of 3 or 4 views and the scores are the port's too, in split screen
+// With the HD look (TB_HD, hud_hd.h) the radar, the map of 3 or 4 views, the scores and Domination's zones are the port's too, in split screen
 // as well: hud_views.cpp says where they are and draws them all.
 // Markers over units (HUD_SRC_MARK), in every HUD style and in split screen: the game projects the unit's middle with
 // RTPS, as the world, and draws around that point after the world, so they looked like pieces of the HUD. They are drawn
@@ -66,7 +66,7 @@ bool s_pods_seen;
 void hud_src_enter(int src, u32 a0) {
     if (src == HUD_SRC_ICON) { s_depth = 0; s_views++; } // the outermost: a fresh start, should a return have been missed
     if (src == HUD_SRC_STATS || src == HUD_SRC_MARK) s_depth = 0;
-    if (src == HUD_SRC_RADAR || src == HUD_SRC_MAP || src == HUD_SRC_SCORES) s_depth = 0;
+    if (src == HUD_SRC_RADAR || src == HUD_SRC_MAP || src == HUD_SRC_SCORES || src == HUD_SRC_ZONES) s_depth = 0;
     hud_view_enter(src, a0);
     if (s_depth >= 8) return;
     s_open[s_depth++] = {src, prim_pos(), a0};

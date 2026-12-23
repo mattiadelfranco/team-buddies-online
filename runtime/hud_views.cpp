@@ -9,6 +9,7 @@
 //   80089240  the round radar, around the unit the player steers; 80088A28 a mark on it
 //   80089C50  the map all players share with 3 or 4 views, in the middle; 80088F78 a mark on it
 //   80079510  the pods; 80079A14 a pod, 8007A044 the badge on it
+//   ENG 800A6CB4 (Europe)  Domination's markers, one for each zone (800A6E60 in split screen)
 //   80091B3C  a counter, 8009200C its icon; 8009268C the teams' scores
 #include "hud_views.h"
 #include "region.h"
@@ -44,6 +45,7 @@ struct View {
     bool free_build = false;
     Counter count[2];
     std::vector<HdScore> scores;
+    std::vector<int> zones;                 // Domination's, from the top: their owner's colour
 };
 // lists wait for the one before: some frames' views, and the one being built
 const int KEPT = 32;
@@ -172,7 +174,7 @@ void hud_src_pod(u32 widget, u32 unit) {
     s_badge = -1;
     View* v = open();
     if (!v || !hud_hd_on() || v->pods.size() >= 32) return;
-    static const HdIcon SIGNS[] = {HD_CAR, HD_CROSS, HD_CARRY, HD_ORDER, HD_HAMMER, HD_LOW_AMMO, HD_CAR};
+    static const HdIcon SIGNS[] = {HD_CAR, HD_CROSS, HD_CARRY, HD_ORDER, HD_HAMMER, HD_LOW_AMMO, HD_TURRET};
     Pod q;
     q.p.team = (int)mem_read32(mem_read32(unit + 792));
     const int full = mem_read16(unit + 176), hurt = mem_read16(unit + 178);
@@ -201,6 +203,10 @@ void hud_src_radar_mark(CPU* c) {
         b.kind = HdBlip::ARROW;
     }
     v->blips.push_back(b);
+}
+
+void hud_src_zone(u32 colour) { // 0 to 8 a team's, 3 also nobody's
+    if (View* v = open(); v && hud_hd_on() && v->zones.size() < 16) v->zones.push_back(colour == 3 || colour > 8 ? HD_GREY : (int)colour);
 }
 
 void hud_src_map() {
@@ -245,6 +251,7 @@ struct Slot { // an overlay, drawn again only when what it shows changed
     VecPic p;
     std::string key;
 };
+const int VIEW_SLOTS = 6; // radar, pods, what is built, counters, scores, zones; after the 4 views' the map and the timer
 Slot s_slot[HUD_VIEW_OVERLAYS];
 int s_layout; // of the frame shown, as View::layout
 float unit_of(float u0, int layout, float view_h) { // split screen: smaller, but not as small as the view
@@ -286,7 +293,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
     for (const View& v : s_shown) {
         if (v.map) { map = &v; continue; }
         if (views++ == 4) break;
-        slot = (views - 1) * 5;
+        slot = (views - 1) * VIEW_SLOTS;
         layout = s_layout = v.layout;
         const bool boxes = views == 1 && build_hud_boxes_shown(); // the first player's (build_hud.cpp)
         const float u = unit(v.h);
@@ -315,6 +322,9 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                     pods.back().item_px = pic.px.data();
                     pods.back().item_w = pic.w;
                     pods.back().item_h = pic.h;
+                    pods.back().toy = q.toy;
+                    pods.back().sprite = pic.name;
+                    pods.back().crc = pic.crc;
                 }
                 hd_pods(s.p, u, pods);
                 s.o.version++;
@@ -332,7 +342,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
         if (v.sent >> HUD_SRC_ICON & 1 && !boxes && (v.building > 0 || v.free_build)) {
             Slot& s = s_slot[slot + 2];
             Key k;
-            k << u << v.building << v.free_build;
+            k << u << v.building << v.free_build << (v.pods.empty() ? 0 : v.pods[0].p.team);
             const int n = (v.building > 0) + v.free_build;
             if (changed(s, k)) {
                 s.p.size((int)std::ceil((n * 108 - 16) * u), (int)std::ceil(92 * u));
@@ -342,7 +352,8 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                 BuildIcon pic;
                 if (v.building > 0) {
                     box();
-                    if (build_hud_item_picture(v.building, pic)) {
+                    const int team = v.pods.empty() ? 0 : v.pods[0].p.team;
+                    if (build_hud_item_picture(v.building, pic) && !hd_item(s.p, pic.toy, pic.name, pic.crc, (x + 12) * u, 12 * u, 68 * u, team)) {
                         const float z = 68.f / std::max(pic.w, pic.h), w = pic.w * z, h = pic.h * z;
                         vec_image(s.p, pic.px.data(), pic.w, pic.h, (x + 46 - w / 2) * u, (46 - h / 2) * u, w * u, h * u);
                     }
@@ -375,16 +386,32 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             if (changed(s, k)) { hd_scores(s.p, u, v.scores); s.o.version++; }
             put(slot + 4, left ? X0 + 34 * u : X1 - 34 * u - s.p.w, Y0 + (34 + 168 + 14) * u);
         }
+        if (v.sent >> HUD_SRC_ZONES & 1 && !v.zones.empty()) { // below the radar; without one, below the scores
+            Slot& s = s_slot[slot + 5];
+            const bool below = left || right;
+            const float top = below ? (34 + 168 + 14 + 14) * u + (out[slot + 4] ? out[slot + 4]->h : 0) : (28 + 2 * 122 + 26) * u;
+            const float room = Y1 - Y0 - top - (34 + 2 * 88 + 24 + (below ? 0 : 60)) * u, side = layout ? 60 : 44; // larger units in split screen: they are smaller // the counters, the MENU button
+            const float step = std::min((side + 8) * u, room / v.zones.size());
+            Key k;
+            k << u << step;
+            for (int t : v.zones) k << t;
+            if (changed(s, k)) {
+                s.p.size((int)std::ceil((side + 4) * u), (int)std::ceil(step * v.zones.size() + 4 * u));
+                for (size_t i = 0; i < v.zones.size(); i++) hd_icon(s.p, HD_KEY, 2 * u, 2 * u + step * i, step * side / (side + 8), v.zones[i]);
+                s.o.version++;
+            }
+            put(slot + 5, right ? X1 - 34 * u - s.p.w : X0 + 34 * u, Y0 + top);
+        }
     }
     float timer_y = (float)py0 + 30 * u0;
     float ut = u0;
     if (map && map->sent >> HUD_SRC_MAP & 1) {
         ut = unit(0.5f);
-        Slot& s = s_slot[20];
+        Slot& s = s_slot[24];
         hd_radar(s.p, ut, 122, map->blips, map->alarm, true);
         s.o.version++;
-        if (layout) put(20, px0 + ((float)vw - s.p.w) / 2, py0 + ((float)vh - s.p.h) / 2);
-        else put(20, px0 + 16 * ut, py0 + 16 * ut); // online: one view, the map where the radar is
+        if (layout) put(24, px0 + ((float)vw - s.p.w) / 2, py0 + ((float)vh - s.p.h) / 2);
+        else put(24, px0 + 16 * ut, py0 + 16 * ut); // online: one view, the map where the radar is
         timer_y = py0 + ((float)vh - s.p.h) / 2 - 72 * ut;
     } else if (layout) {
         ut = unit(0.5f);
@@ -392,11 +419,11 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
     }
     if (!layout) timer_y = (float)py0 + 30 * u0;
     if (timer && *timer) {
-        Slot& s = s_slot[21];
+        Slot& s = s_slot[25];
         Key k;
         k << ut;
         k.text(timer);
         if (changed(s, k)) { hd_timer(s.p, ut, timer); s.o.version++; }
-        put(21, px0 + ((float)vw - s.p.w) / 2, timer_y);
+        put(25, px0 + ((float)vw - s.p.w) / 2, timer_y);
     }
 }
