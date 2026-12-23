@@ -996,16 +996,16 @@ void hd_fx_wave(CPU* c) { // a wave of pressure: kinds 0 and 4 are explosions, t
     s_now.heat = BALL[kind];
     s_now.what = WHICH[kind];
     // the ring, high: how far it gets, to.x: where it is. The game's own radii (800889C4): an explosion of 772 or more has a second one
-    // that runs out to twice its size
+    // that runs out to twice its size; a grenade's (4) to 1.2 times it
     static const float FAR_[8] = {.68f, .68f, 1.88f, 0, .68f, 1, 0, 1.04f};
     const float run = (float)at;
     if (kind == 3) { s_now.high = 13 * 192 + 300; s_now.to.x = (run + 1) * 192 + 200; }
     else if (kind == 6) { s_now.high = 12 * 48 + 170; s_now.to.x = run * 48 + 170; }
     else if (WHICH[kind] < 0) {
         const bool far_ = size >= 772;
-        s_now.high = size * (far_ ? 1.95f : .68f);
-        s_now.to.x = far_ ? size * (164 + std::max(0.f, run - 2) * 16) / 256 : size * lin(.18f, .68f, ease(t * 1.25f));
-        s_now.heat = far_ ? .92f : .75f; // when it is gone
+        s_now.high = size * (!far_ ? .68f : kind == 4 ? 1.19f : 1.95f);
+        s_now.to.x = !far_ ? size * lin(.18f, .68f, ease(t * 1.25f)) : kind == 4 ? size * (100 + std::max(0.f, run - 2) * 12) / 256 + std::max(0.f, 20 - run) * 16 : size * (164 + std::max(0.f, run - 2) * 16) / 256;
+        s_now.heat = !far_ ? .75f : kind == 4 ? .77f : .92f; // when it is gone
     } else { s_now.high = size * FAR_[kind]; s_now.to.x = s_now.high * lin(.185f, 1, ease(t)); }
 }
 void hd_fx_wave_end(CPU*) { if (s_open && (s_now.kind == BLAST || s_now.kind == WAVE)) close(); }
