@@ -548,6 +548,18 @@ static bool dat_entry(u32 n, std::vector<u8>& out) {
     return true;
 }
 
+// the script of a battle's mission as the picked level has it: its own (rules/<type>.bin), else the disc's; empty when
+// it can't be read
+std::vector<u8> pack_script(u32 mission) {
+    const u32 k = s_pack_pick.load(std::memory_order_relaxed), n = mission_entry(mission);
+    if (k && k <= s_packs.size())
+        for (const Served& e : s_packs[k - 1].served)
+            if (e.mode && e.entry == n) return e.data;
+    std::vector<u8> script;
+    if (!dat_entry(n, script)) script.clear();
+    return script;
+}
+
 // the European disc's text in language lang (0 English, 1 Italian, 2 Spanish): BUDDIES.DAT entry 13 + lang (dat_entry
 // numbering), lines of CR LF, '#' a comment; the game's own text table (STRINGS) takes the other lines in order, 281
 // of them. Empty: not this disc, or the entry does not read as that.
