@@ -839,15 +839,11 @@ static void draw_polygon() {
         if (quad) { icons_apply(ds, u0, v0, u1 - u0, v1 - v0); if (ds.icon < 0) icons_apply(ds, u0, v0, u1 - u0 + 1, v1 - v0 + 1); }
     }
     if (hd_cam) {
-        auto turn = [](const Vertex* p) { return ((float)(p[1].x - p[0].x) + p[1].px - p[0].px) * ((float)(p[2].y - p[0].y) + p[2].py - p[0].py) -
-                                                 ((float)(p[1].y - p[0].y) + p[1].py - p[0].py) * ((float)(p[2].x - p[0].x) + p[2].px - p[0].px); };
-        auto flat = [](const Vertex* p) { return ((p[1].u & 1) - (p[0].u & 1)) * ((p[2].u >> 1) - (p[0].u >> 1)) - ((p[1].u >> 1) - (p[0].u >> 1)) * ((p[2].u & 1) - (p[0].u & 1)); };
         for (const HdLeftOut& l : hd_src_left_out(g_gpu_packet)) {
             W2Prim q{W2_POLY, 3, false, false, flags, {v[0], v[1], v[2], v[2]}, 0, 0, 0, ds};
             for (int k = 0; k < 3; k++) { q.v[k].x = s_offx; q.v[k].y = s_offy; q.v[k].u = k_hd_corners[l.order][k]; }
             if (!hd_place(q.v, 3, l.tile, *hd_cam)) continue;
             q.ds.hd_tile = (s16)l.tile;
-            q.ds.hd_side = turn(v) * (float)flat(v) > 0 ? 1 : -1;
             w2_submit(q);
         }
     }

@@ -62,16 +62,8 @@ V3 at(int x, int z) { return {(float)x, hgt(x, z), (float)z}; }
 Rgb top_of(char c) { return c == 'b' ? Rgb{6, 140, 208} : c == 'o' ? Rgb{222, 150, 24} : c == 'p' ? DARK : Rgb{4, 166, 100}; }
 Rgb side_of(char c) { return c == 's' ? Rgb{184, 106, 50} : c == 'c' ? Rgb{148, 96, 62} : Rgb{4, 166, 100}; }
 
-// the light green, with its wide soft bands (one every eight squares)
-Rgb light_row(int z) {
-    auto bump = [&](float from) {
-        const float t = std::fmod(z - from + 16, 8.f);
-        return t < 5 ? 0.7f * (1 - std::fabs(t - 2.5f) / 2.5f) : 0.f;
-    };
-    const float a = bump(0), b = bump(4);
-    auto mix = [&](float c, float p, float q) { c += (p - c) * a; return c + (q - c) * b; };
-    return {mix(86, 70, 92), mix(156, 128, 168), mix(48, 50, 46)};
-}
+// the light green: one colour. Light and dark only tell a change of level
+const Rgb LIGHT = {84, 152, 48};
 
 struct Tri { int x, z, out; int cx[3], cz[3]; bool level, grass; Rgb col; V3 n; };
 
@@ -114,13 +106,6 @@ float bilinear(float x, float z, float (*f)(int, int)) {
     return (f(i, j) * (1 - a) + f(i + 1, j) * a) * (1 - b) + (f(i, j + 1) * (1 - a) + f(i + 1, j + 1) * a) * b;
 }
 
-float dark_mean(int x, int z) { // the share of dark corners around one
-    int n = 0;
-    for (int j = -1; j <= 1; j++)
-        for (int i = -1; i <= 1; i++) n += s_plan.dark[std::clamp(z + j, 0, C - 1)][std::clamp(x + i, 0, C - 1)];
-    return (float)n / 9;
-}
-
 // light on a colour: the sun warms it, the shade cools it
 Rgb lit(Rgb c, float l) { return {c.r * std::pow(l, 1.25f), c.g * l, c.b * std::pow(l, 0.75f)}; }
 
@@ -154,13 +139,13 @@ float high_at(float x, float z) { // the game's surface
 // the rounding given to a sharp edge: a little less than the smoothing, so that feet stay on the ground
 float round_by(float d) { const float e = d > 0 ? 0.12f : 0.04f, r = std::sqrt(d * d + e * e) - e; return d > 0 ? r : -r; }
 
-float bump(float d) { return std::exp(-d * d / (2 * 0.31f * 0.31f)); } // d in squares
+float bump(float d) { return std::exp(-d * d / (2 * 0.36f * 0.36f)); } // d in squares
 
 void smooth_tile(int x, int z, Tile& t) {
     t.kind = s_stuff[z][x][0];
     t.plain = true;
     const float h = s_high[z][x];
-    for (int j = std::max(0, z - 1); j <= std::min(N, z + 2); j++) for (int i = std::max(0, x - 1); i <= std::min(N, x + 2); i++) t.plain &= s_high[j][i] == h;
+    for (int j = std::max(0, z - 2); j <= std::min(N, z + 3); j++) for (int i = std::max(0, x - 2); i <= std::min(N, x + 3); i++) t.plain &= s_high[j][i] == h;
     for (bool& b : t.has) b = false;
     for (int j = std::max(0, z - 1); j <= std::min(N - 1, z + 1); j++)
         for (int i = std::max(0, x - 1); i <= std::min(N - 1, x + 1); i++) for (u8 k : s_stuff[j][i]) { t.has[k] = true; t.plain &= k == t.kind; }
@@ -169,19 +154,8 @@ void smooth_tile(int x, int z, Tile& t) {
     auto high = [](int i, int j) { return s_high[std::clamp(j, 0, N)][std::clamp(i, 0, N)]; };
     for (int k = 0; k < 4; k++) {
         const int i = x + (k & 1), j = z + (k >> 1);
-        gx[k >> 1][k & 1] = (high(i + 1, j) - high(i - 1, j)) / 2;
-        gz[k >> 1][k & 1] = (high(i, j + 1) - high(i, j - 1)) / 2;
-    }
-    // against the land further away: a colour darkens slowly towards higher land and lightens in the open
-    float open[2][2];
-    for (int k = 0; k < 4; k++) {
-        const float cx = (float)(x + (k & 1)), cz = (float)(z + (k >> 1));
-        float wide = 0;
-        for (int d = 0; d < 8; d++) {
-            const float b = 0.7853982f * d + 0.39f, c = std::cos(b), s = std::sin(b);
-            wide += std::max(high_at(cx + 3.6f * c, cz + 3.6f * s), high_at(cx + 2.4f * c, cz + 2.4f * s));
-        }
-        open[k >> 1][k & 1] = 0.22f * std::clamp(high_at(cx, cz) - wide / 8, -1.6f, 0.6f);
+        gx[k >> 1][k & 1] = (high(i + 1, j) - high(i - 1, j)) / 3 + (high(i + 2, j) - high(i - 2, j)) / 12;
+        gz[k >> 1][k & 1] = (high(i, j + 1) - high(i, j - 1)) / 3 + (high(i, j + 2) - high(i, j - 2)) / 12;
     }
     const int M = W + 2 * K;
     float game[W][W] = {}, soft[W][W] = {};
@@ -217,15 +191,14 @@ void smooth_tile(int x, int z, Tile& t) {
             const int i0 = std::max(0, i - 1), i1 = std::min(W - 1, i + 1), j0 = std::max(0, j - 1), j1 = std::min(W - 1, j + 1);
             const float u = std::clamp((float)(i - 1) / S, 0.f, 1.f), v = std::clamp((float)(j - 1) / S, 0.f, 1.f);
             auto wide = [&](const float (&g)[2][2]) { return (g[0][0] * (1 - u) + g[0][1] * u) * (1 - v) + (g[1][0] * (1 - u) + g[1][1] * u) * v; };
-            const float sx = 0.5f * wide(gx) + 0.5f * (soft[j][i1] - soft[j][i0]) * S / (float)(i1 - i0);
-            const float sz = 0.5f * wide(gz) + 0.5f * (soft[j1][i] - soft[j0][i]) * S / (float)(j1 - j0);
+            const float sx = 0.6f * wide(gx) + 0.4f * (soft[j][i1] - soft[j][i0]) * S / (float)(i1 - i0);
+            const float sz = 0.6f * wide(gz) + 0.4f * (soft[j1][i] - soft[j0][i]) * S / (float)(j1 - j0);
             // one sun, where the game's own light comes from (measured on its colours), its shade a little lighter;
             // hollows darker, edges lighter
             const float l = std::sqrt(sx * sx + sz * sz + 1);
             float s = 0.61f + (0.32f * sx + 0.39f + 0.39f * sz) / l;
             s = s < 1 ? 1 - (1 - s) * 0.68f : 1 + (s - 1) * 0.7f;
             s *= 1 - std::clamp((soft[j][i] - game[j][i]) * 0.45f, -0.10f, 0.16f);
-            s *= 1 + wide(open);
             const float bx = std::clamp(x + (float)(i - 1) / S, 0.f, (float)N), bz = std::clamp(z + (float)(j - 1) / S, 0.f, (float)N);
             t.light[j][i] = s * bilinear(bx, bz, [](int p, int q) { return s_burn[q][p]; });
         }
@@ -286,13 +259,9 @@ Poly capsule(V2 a, V2 b, float r) { // a line of half width r with round ends
 }
 
 void paint_grass(Painter& p, int x, int z) {
-    const Rgb l0 = light_row(z), l1 = light_row(z + 1);
     auto ground = [&](V2 q) { return on_tile(p.tile.light, q); };
-    auto light = [&](V2 q) {
-        const Rgb c = {l0.r + (l1.r - l0.r) * q.z, l0.g + (l1.g - l0.g) * q.z, l0.b + (l1.b - l0.b) * q.z};
-        return lit(c, ground(q) * (1.06f - 0.16f * bilinear(x + q.x, z + q.z, dark_mean)));
-    };
-    auto dark = [&](V2 q) { return lit(DARK, ground(q) * (0.78f + 0.36f * bilinear(x + q.x, z + q.z, dark_mean))); };
+    auto light = [&](V2 q) { return lit(LIGHT, ground(q)); };
+    auto dark = [&](V2 q) { return lit(DARK, ground(q)); };
     auto line = [](V2) { return INK; };
     const bool d[4] = {s_plan.dark[z][x], s_plan.dark[z][x + 1], s_plan.dark[z + 1][x], s_plan.dark[z + 1][x + 1]};
     const int n = d[0] + d[1] + d[2] + d[3];

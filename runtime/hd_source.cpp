@@ -144,27 +144,39 @@ void find_left_out(const std::vector<u32>& packets) {
     };
     int o[2];
     for (u32 a : packets) { const HdPacket& h = s_list[a]; for (int i = halves(h, o) - 1; i >= 0; i--) drawn.insert(h.tile * 4 + o[i]); }
-    std::unordered_map<int, u32> before;
-    for (u32 a : packets) {
-        const HdPacket& h = s_list[a];
-        for (int i = halves(h, o) - 1; i >= 0; i--) {
-            const int out = o[i], x = h.tile % 64, z = h.tile / 64;
+    std::vector<std::pair<int, u32>> ring; // triangles, and the packet each goes before
+    for (u32 a : packets) { const HdPacket& h = s_list[a]; for (int i = halves(h, o) - 1; i >= 0; i--) ring.push_back({h.tile * 4 + o[i], a}); }
+    for (int depth = 0; depth < 3; depth++) { // three deep: a slope that faces away may be several wide
+        std::unordered_map<int, u32> before;
+        std::vector<int> found;
+        for (const auto& r : ring) {
+            const int out = r.first % 4, tile = r.first / 4, x = tile % 64, z = tile / 64;
             auto beside = [&](int nx, int nz, int c0, int c1) { // the triangle of that square with both corners
                 if (nx < 0 || nz < 0 || nx > 63 || nz > 63) return;
                 const int t = nz * 64 + nx;
                 if (!hd_ground_has(t)) return;
                 const bool other = hd_ground_other_cut(t);
-                const int one = other ? 3 : 2, two = other ? 0 : 1, half = one != c0 && one != c1 ? one : two;
-                if (!drawn.count(t * 4 + half)) before[t * 4 + half] = a;
+                const int one = other ? 3 : 2, two = other ? 0 : 1, half = t * 4 + (one != c0 && one != c1 ? one : two);
+                if (drawn.count(half)) return;
+                if (before.insert({half, 0}).second) found.push_back(half);
+                before[half] = r.second;
             };
             if (out != 0 && out != 2) beside(x - 1, z, 1, 3);
             if (out != 1 && out != 3) beside(x + 1, z, 0, 2);
             if (out != 0 && out != 1) beside(x, z - 1, 2, 3);
             if (out != 2 && out != 3) beside(x, z + 1, 0, 1);
-            beside(x, z, out, out);
+            beside(x, z, out, out); // the other half of the same square
+        }
+        ring.clear();
+        for (int half : found) {
+            static const int ORDER[4] = {4, 2, 3, 5}; // k_hd_corners, by the corner left out
+            const u32 a = before[half];
+            auto& list = s_left_out[a];
+            list.insert(list.begin(), {half / 4, ORDER[half % 4]});
+            drawn.insert(half);
+            ring.push_back({half, a});
         }
     }
-    for (const auto& b : before) s_left_out[b.second].push_back({b.first / 4, b.first % 4 == 1 ? 2 : b.first % 4 == 2 ? 3 : b.first % 4 == 0 ? 4 : 5});
 }
 
 void find_cameras(const std::map<int, std::vector<u32>>& seen) {

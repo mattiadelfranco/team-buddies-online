@@ -160,7 +160,6 @@ struct GpuDrawState {
     float w2ky = 1.f, w2cy = 0.f; // and its y at w2cy + (y - w2cy) * w2ky (hud_scale: smaller, towards its corner)
     s16 hd_tile = -1;      // the HD trial (hd_world.h): a square of the ground, its vertices' u = their corners of it
     s16 hd_obj = 0;        // the model it is part of, 0 none
-    s8 hd_side = 0;        // a triangle of it the game left out as seen from behind: which way round the others are
     float hd_up[3] = {0, 0, 0}; // a square of the ground: what one square's height adds to x * w, y * w and w
     bool w2m = false;      // w2c is the middle of a marker over a unit and moves with it (in-between frames)
 };
