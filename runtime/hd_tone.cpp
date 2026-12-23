@@ -7,7 +7,7 @@
 #include <cstdlib>
 
 static const struct Tone {
-    float colour = 0.72f, light = 0.94f;
+    float colour = 0.85f, light = 0.97f;
     Tone() {
         const char* s = getenv("TB_HD_TONE");
         float c, l;
