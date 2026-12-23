@@ -710,6 +710,19 @@ static bool text_take(const W2Prim& p) {
 // by the ink's width. The model covers the inside, so the ink shows around it only; what the game draws later, being
 // nearer, covers the ink as it covers the model.
 // `crown`: once more behind a tree's crown alone, over the trunk
+// TB_HD_MEASURE: how far a triangle's corners and a point painted in its middle were from where the camera sees them
+static void hd_measure(const Vertex* v, int n, const double (*at)[3], bool all, int tile) {
+    if (!all) { plog("swim out tile %d\n", tile); return; }
+    double worst = 0, px = 0, py = 0, pw = 0, qx = 0, qy = 0, qw = 0;
+    bool deep = true;
+    for (int k = 0; k < 3; k++) deep = deep && v[k].pw > 0;
+    for (int k = 0; k < 3; k++) {
+        const double x = v[k].x - s_offx + v[k].px, y = v[k].y - s_offy + v[k].py, w = deep ? v[k].pw : 1;
+        worst = std::max(worst, std::hypot(x - at[k][0], y - at[k][1]));
+        px += x * w; py += y * w; pw += w; qx += at[k][0] * at[k][2]; qy += at[k][1] * at[k][2]; qw += at[k][2];
+    }
+    plog("swim %d %.4f %.4f %d %d\n", (int)deep, worst, std::hypot(px / pw - qx / qw, py / pw - qy / qw), tile, n);
+}
 static struct { float x0, y0, x1, y1; } s_crown; // the tree crown being drawn, on the screen
 static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false) {
     if (!crown && !hd_src_ink_due(obj)) return;
@@ -812,6 +825,17 @@ static void draw_polygon() {
         if (h.tile >= 0) {
             hd_tile = (s16)h.tile;
             for (int k = 0; k < n; k++) v[k].u = k_hd_corners[h.order][k];
+            double at[4][3];
+            bool all = true;
+            for (int k = 0; k < n; k++) all = all && hd_src_place(h, k, at[k]);
+            for (int k = 0; k < n && all; k++) all = std::hypot(at[k][0] - (v[k].x - s_offx), at[k][1] - (v[k].y - s_offy)) < 3; // else not this square any more
+            static const bool measure = getenv("TB_HD_MEASURE") != nullptr;
+            if (measure) hd_measure(v, n, at, all, h.tile);
+            for (int k = 0; k < n && all; k++) {
+                v[k].px = (float)(at[k][0] - (v[k].x - s_offx));
+                v[k].py = (float)(at[k][1] - (v[k].y - s_offy));
+                v[k].pw = (float)at[k][2];
+            }
         } else if (h.obj && !semi) {
             hd_obj = (s16)h.obj;
             hd_ink_model(h.obj, st);

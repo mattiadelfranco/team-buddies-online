@@ -14,7 +14,9 @@
 #include "hd_world.h"
 #include "region.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <map>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -33,7 +35,8 @@ const u32 GT3 = 40;                   // bytes of a cut square's first packet
 
 u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
-struct Square { s16 tile; u8 order, age; };
+struct Square { s16 tile; u8 order, age; int view; };
+int s_views; // views drawn so far
 struct Span { u32 lo, hi; int obj; int age; bool tree; };
 std::unordered_map<u32, Square> s_built; // squares written and not sent yet, by packet
 std::vector<Span> s_spans;               // parts of models, the same
@@ -96,7 +99,94 @@ void hold_models(const std::vector<Entry>& order) {
     }
 }
 
+// The camera of every view. A corner's place on the screen is known more finely than its pixel only by that pixel
+// (PGXP), so where two share one it may be the other's, and where it is not known at all the corner jumps from pixel to
+// pixel: what is painted on the ground then swims while the camera moves. But between the map and the screen lies one
+// linear map. Least squares over the corners seen, then again without those that do not fit; every corner of the ground
+// is placed by it.
+std::vector<HdCamera> s_cameras(8);
+double height(int x, int z) { return (s16)mem_read16(mem_read32(VERTICES) + (u32)(z * 65 + x) * 8) / 64.0; }
+struct Known { double at[4], to[3]; };
+bool solve(const std::vector<Known>& k, const HdCamera* near_to, double off, bool level, HdCamera& cam) {
+    double m[4][7] = {};
+    size_t used = 0;
+    for (const Known& p : k) {
+        if (near_to) {
+            double v[3];
+            for (int r = 0; r < 3; r++) v[r] = near_to->m[r][0] * p.at[0] + near_to->m[r][1] * p.at[1] + near_to->m[r][2] * p.at[2] + near_to->m[r][3];
+            if (v[2] <= 0 || std::fabs(v[2] - p.to[2]) > 0.01 * p.to[2] * off || std::hypot(v[0] / v[2] - p.to[0] / p.to[2], v[1] / v[2] - p.to[1] / p.to[2]) > off) continue;
+        }
+        used++;
+        for (int i = 0; i < 4; i++) {
+            for (int j = 0; j < 4; j++) m[i][j] += p.at[i] * p.at[j];
+            for (int j = 0; j < 3; j++) m[i][4 + j] += p.at[i] * p.to[j];
+        }
+    }
+    if (used < 8) return false;
+    if (level) { for (int i = 0; i < 4; i++) m[1][i] = m[i][1] = 0; m[1][1] = 1; m[1][4] = m[1][5] = m[1][6] = 0; } // all at one height: up is not known, nor needed
+    for (int i = 0; i < 4; i++) {
+        int best = i;
+        for (int r = i + 1; r < 4; r++) if (std::fabs(m[r][i]) > std::fabs(m[best][i])) best = r;
+        std::swap(m[i], m[best]);
+        if (std::fabs(m[i][i]) < 1e-3) return false;
+        const double p = m[i][i];
+        for (double& v : m[i]) v /= p;
+        for (int r = 0; r < 4; r++) if (r != i) { const double q = m[r][i]; for (int c = 0; c < 7; c++) m[r][c] -= q * m[i][c]; }
+    }
+    for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) cam.m[r][c] = m[c][4 + r];
+    return true;
+}
+
+void find_cameras(const std::map<int, std::vector<u32>>& seen) {
+    size_t view = 0;
+    for (const auto& s : seen) {
+        if (view >= s_cameras.size()) break;
+        double mid[2] = {}; // positions from the middle of what is seen: the sums keep their precision
+        for (u32 addr : s.second) { mid[0] += s_list[addr].tile % 64; mid[1] += s_list[addr].tile / 64; }
+        for (double& v : mid) v = std::floor(v / (double)s.second.size());
+        std::vector<Known> known;
+        std::unordered_set<int> corners;
+        bool level = true;
+        double first_high = 0;
+        for (u32 addr : s.second) {
+            const HdPacket& h = s_list[addr];
+            const u32 cmd = mem_read32(0x80000000u | (addr + 4)) >> 24;
+            if ((cmd & 0xE0) != 0x20) continue;
+            const u32 per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1), n = cmd & 8 ? 4 : 3;
+            for (u32 k = 0; k < n; k++) {
+                const u32 xy = mem_read32(0x80000000u | (addr + 8 + k * per * 4)), key = (xy & 0x7FF) | ((xy >> 16) & 0x7FF) << 11;
+                const PgxpEntry& p = g_pgxp_tab[pgxp_slot(key)];
+                if (p.key != key || p.w <= 0 || g_gte_frame - p.gen > 1) continue;
+                const int c = k_hd_corners[h.order][k], x = h.tile % 64 + (c & 1), z = h.tile / 64 + (c >> 1);
+                if (!corners.insert(z * 65 + x).second) continue;
+                const double y = height(x, z);
+                if (known.empty()) first_high = y; else level &= y == first_high;
+                known.push_back({{x - mid[0], y, z - mid[1], 1},
+                                 {((double)((s32)(xy << 21) >> 21) + p.dx) * p.w, ((double)((s32)(xy << 5) >> 21) + p.dy) * p.w, p.w}});
+            }
+        }
+        HdCamera a, b, cam;
+        cam.known = solve(known, nullptr, 0, level, a) && solve(known, &a, 8, level, b) && solve(known, &b, 1, level, a) && solve(known, &a, 0.1, level, cam);
+        cam.x = mid[0]; cam.z = mid[1];
+        s_cameras[view] = cam;
+        if (cam.known) for (u32 addr : s.second) s_list[addr].cam = &s_cameras[view];
+        static const bool measure = getenv("TB_HD_MEASURE") != nullptr;
+        if (measure) plog("cam view %d corners %d known %d fits %d\n", (int)view, (int)corners.size(), (int)known.size(), (int)cam.known);
+        view++;
+    }
+}
+
 } // namespace
+
+bool hd_src_place(const HdPacket& h, int k, double (&at)[3]) {
+    if (!h.cam) return false;
+    const int c = k_hd_corners[h.order][k], x = h.tile % 64 + (c & 1), z = h.tile / 64 + (c >> 1);
+    const double p[4] = {x - h.cam->x, height(x, z), z - h.cam->z, 1};
+    for (int r = 0; r < 3; r++) at[r] = h.cam->m[r][0] * p[0] + h.cam->m[r][1] * p[1] + h.cam->m[r][2] * p[2] + h.cam->m[r][3];
+    if (at[2] <= 0) return false;
+    at[0] /= at[2]; at[1] /= at[2];
+    return true;
+}
 
 bool hd_on() {
     static const bool on = getenv("TB_HD") && *getenv("TB_HD");
@@ -110,6 +200,7 @@ float hd_ink() {
 
 void hd_src_view() {
     s_view = hd_on();
+    s_views++;
     s_obj = s_depth = 0;
 }
 
@@ -121,12 +212,12 @@ void hd_src_square(u32 entry, u32 packet) {
     if (n >= 64 * 64) return;
     const u32 cut = mem_read16(entry + 10), at = packet & RAM_MASK;
     const u8 way = (cut >> 1) & 1;
-    if (!(cut & 1)) { s_built[at] = {(s16)n, way, 0}; return; }
+    if (!(cut & 1)) { s_built[at] = {(s16)n, way, 0, s_views}; return; }
     static u32 s_last_at, s_last_n; // the first triangle, until its second comes right after it
     const bool second = s_last_n == n + 1 && at == s_last_at + GT3;
     s_last_at = at;
     s_last_n = second ? 0 : n + 1;
-    s_built[at] = {(s16)n, (u8)((second ? 3 : 2) + way * 2), 0};
+    s_built[at] = {(s16)n, (u8)((second ? 3 : 2) + way * 2), 0, s_views};
 }
 
 void hd_src_object(u32 object) {
@@ -163,12 +254,13 @@ void hd_src_list(u32 addr) {
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
     std::vector<Entry> order;
+    std::map<int, std::vector<u32>> seen; // the ground's packets by view
     for (u32 guard = 0; guard < 0x100000; guard++) {
         const u32 hdr = mem_read32(0x80000000u | addr);
         if (hdr >> 24) {
             auto g = s_built.find(addr);
             if (g != s_built.end()) {
-                if (ground && hd_ground_has(g->second.tile)) s_list[addr] = {g->second.tile, g->second.order, 0};
+                if (ground && hd_ground_has(g->second.tile)) { s_list[addr] = {g->second.tile, g->second.order, 0}; seen[g->second.view].push_back(addr); }
                 s_built.erase(g);
                 order.push_back({addr, 0});
             } else {
@@ -189,6 +281,7 @@ void hd_src_list(u32 addr) {
             hd_ground_tree(t->second.x, t->second.z, t->second.stands);
             t = t->second.stands ? std::next(t) : s_trees.erase(t);
         }
+    if (g_pgxp && ground) find_cameras(seen);
     if (hd_ink() > 0) hold_models(order);
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     for (auto g = s_built.begin(); g != s_built.end();) g = ++g->second.age > 2 ? s_built.erase(g) : std::next(g);

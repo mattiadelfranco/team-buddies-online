@@ -530,8 +530,8 @@ void paint(int x, int z, int out, HdPiece& piece) {
                 static const float FS[] = {-0.026f, 0.026f, 0.05f, 0.2f, 0.4f, 0.6f, 0.8f};
                 across(p, e, -0.032f, FS, 7, [&](const P& q) {
                     if (q.f <= 0.0261f) return mul(line, 0.8f);
-                    const float d = q.f - 0.026f;
-                    return mul(plain, 0.93f - (0.20f + 0.26f * q.g) * (1 - smooth(0.f, 0.3f + 0.5f * q.g, d)));
+                    const float d = q.f - 0.026f, away = off(POOL, x + q.q.x + g.x * 0.3f, z + q.q.z + g.z * 0.3f).f; // the wall's shadow: from the point moved towards the light, so that it turns the corners
+                    return mul(plain, 0.93f - 0.20f * (1 - smooth(0.f, 0.3f, d)) - 0.24f * (1 - smooth(-0.3f, 0.45f, away)));
                 }, under);
                 return;
             }
@@ -661,6 +661,32 @@ void lay_land() {
         }
 }
 
+// TB_HD_ABOVE=file.ppm: the painted map from straight above, 32 points to a square, and every piece of every border in the log
+void from_above(const char* path) {
+    const int M = 32, W = N * M;
+    std::vector<u8> px((size_t)W * W * 3);
+    for (int i = 0; i < N * N; i++)
+        for (const HdPiece& piece : s_pieces[(size_t)i])
+            for (const HdShape& sh : piece.shapes)
+                for (int k = 2; k < sh.n; k++) {
+                    const HdPoint* q[3] = {&piece.pts[sh.first], &piece.pts[(size_t)sh.first + k - 1], &piece.pts[(size_t)sh.first + k]};
+                    float x[3], z[3];
+                    for (int c = 0; c < 3; c++) { x[c] = (i % N + q[c]->x) * M; z[c] = (i / N + q[c]->z) * M; }
+                    const float det = (x[1] - x[0]) * (z[2] - z[0]) - (z[1] - z[0]) * (x[2] - x[0]);
+                    if (std::fabs(det) < 1e-9f) continue;
+                    for (int b = std::max(0, (int)std::min({z[0], z[1], z[2]})); b <= std::min(W - 1, (int)std::max({z[0], z[1], z[2]})); b++)
+                        for (int a = std::max(0, (int)std::min({x[0], x[1], x[2]})); a <= std::min(W - 1, (int)std::max({x[0], x[1], x[2]})); a++) {
+                            const float u = ((a + 0.37f - x[0]) * (z[2] - z[0]) - (b + 0.59f - z[0]) * (x[2] - x[0])) / det, v = ((x[1] - x[0]) * (b + 0.59f - z[0]) - (z[1] - z[0]) * (a + 0.37f - x[0])) / det;
+                            if (u < -1e-4f || v < -1e-4f || u + v > 1.0001f) continue;
+                            u8* o = &px[((size_t)b * W + a) * 3];
+                            const float w = 1 - u - v;
+                            o[0] = (u8)(q[0]->r * w + q[1]->r * u + q[2]->r * v); o[1] = (u8)(q[0]->g * w + q[1]->g * u + q[2]->g * v); o[2] = (u8)(q[0]->b * w + q[1]->b * u + q[2]->b * v);
+                        }
+                }
+    if (FILE* f = fopen(path, "wb")) { fprintf(f, "P6 %d %d 255\n", W, W); fwrite(px.data(), 1, px.size(), f); fclose(f); }
+    for (int m = 0; m < LAYERS; m++) for (const Stroke& s : s_strokes[m]) plog("border %d %s %.3f %.3f %.3f %.3f r %.4f turn %.2f in %d\n", m, s.arc ? "arc" : "line", s.a.x, s.a.z, s.b.x, s.b.z, s.r, s.arc ? s.turn() * 57.29578f : 0.f, s.in);
+}
+
 // The map's explosions may change how squares are cut: those and the ones beside them are made again.
 void repaint(const std::vector<u8>& cut) {
     bool any = s_pieces.empty();
@@ -683,6 +709,7 @@ void repaint(const std::vector<u8>& cut) {
         for (std::thread& t : team) t.join();
         plog("hd: ground painted in %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
     } else for (int i : changed) lay_rise(i % N - 2, i / N - 2, i % N + 3, i / N + 3);
+    if (any && getenv("TB_HD_ABOVE")) from_above(getenv("TB_HD_ABOVE"));
     if (!any) for (int i : changed) { forget(i % N, i / N); for (HdPiece& q : s_pieces[(size_t)i]) q.made = false; }
     plog("hd: ground laid, %d squares cut anew, %d stars\n", (int)changed.size(), (int)s_stars.size());
 }
