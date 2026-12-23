@@ -1,7 +1,7 @@
 // hd_back.cpp - trial of the HD look (TB_HD): what lies beyond the map's rim. The game draws a grid of shaded cells there,
 // fixed on the screen (or stars), and a brown strip under the rim when the camera is outside. In their place: a wall with a
 // picture (sfondo-<world>.png in the TB_HD folder, a strip that repeats sideways; sfondo.png where that is missing) around
-// the map, and a strip of land up to it, in the colours of the map's world.
+// the map, close to its rim. Where the camera is outside there is no wall: rows of bushes in the colours of the map's world.
 // Placed by the game's own camera, read when a view's drawing begins (hd_source.cpp).
 #include "hd_paint.h"
 #include "hd_world.h"
@@ -22,8 +22,9 @@ const u32 VERTICES = ra(0x800BB3E4u), GROUND = ra(0x800BB3F4u); // -> the ground
 const u32 X0 = ra(0x800BE008u), Z0 = ra(0x800BE010u), X1 = ra(0x800BE01Cu), Z1 = ra(0x800BE024u); // the map's rim, 512 a square
 
 // in squares, heights up from the ground's level
-const double OUT = 1.3, FOOT = 0.6, WIDE = 48, HIGH = 12; // the wall beyond the rim, its foot, the picture's size
-const double FAR_OUT = 16;                                // how far the land goes on where the wall is left out
+const double OUT = 0.25, FOOT = 0.6, WIDE = 48, HIGH = 12; // the wall beyond the rim, its foot, the picture's size above that: what it has more goes below
+const double DEEP_DOWN = 12;                              // how far what has no picture goes on down
+const int ROWS = 12;                                      // of bushes, where the wall is left out
 const int BEND = 12;                                      // steps of a corner's quarter circle
 
 struct Rim { double in[2], out[2], along, away[2]; }; // a point of the rim, of the wall, its place along it (0..1), outwards
@@ -64,9 +65,9 @@ const std::vector<Rim>& rim(int& repeats) {
 
 double high(const double (&at)[2]) { return -(s16)mem_read16(mem_read32(VERTICES) + (u32)((int)at[1] * 65 + (int)at[0]) * 8) / 512.0; }
 
-// the strip from the rim to the wall: borders in several colours like the ground's
+// the bushes where there is no wall
 enum { DEEP, BAND, EVEN, FADE, SKY };
-const struct World { const char* name; u8 c[5][3]; } WORLDS[HD_WORLDS] = { // the strip's line, its light band, the land at the rim and at the wall, the picture's top
+const struct World { const char* name; u8 c[5][3]; } WORLDS[HD_WORLDS] = { // their line, light band, body and middle; the picture's top
     {"green", {{2, 86, 52}, {40, 196, 132}, {4, 158, 96}, {4, 134, 80}, {75, 187, 208}}},
     {"woods", {{5, 60, 38}, {47, 158, 104}, {12, 122, 72}, {10, 99, 60}, {63, 169, 184}}},
     {"snow", {{127, 176, 210}, {255, 255, 255}, {233, 244, 251}, {214, 233, 246}, {124, 198, 230}}},
@@ -76,16 +77,16 @@ const struct World { const char* name; u8 c[5][3]; } WORLDS[HD_WORLDS] = { // th
     {"space", {{76, 56, 28}, {220, 191, 132}, {184, 150, 94}, {156, 124, 72}, {26, 20, 64}}},
 };
 int s_world = -1; // the picture the renderer has
+double s_tall = HIGH; // ... its height in squares, by its proportions
 bool s_own;       // a virtual map: the game's sky
 bool s_strip;     // ... and the renderer has the picture of the strip under its rim
-const struct { double at; int c; } STRIP[] = {{0, DEEP}, {.05, DEEP}, {.05, BAND}, {.13, BAND}, {.13, EVEN}, {.5, EVEN},
-                                                    {.87, FADE}, {.87, BAND}, {.95, BAND}, {.95, DEEP}, {1, DEEP}};
-
 bool load(const std::string& name) {
     std::ifstream f(std::string(getenv("TB_HD")) + PATH_SEP + name, std::ios::binary);
     const std::vector<u8> png((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     tbmap::Image img;
-    return !png.empty() && tbmap::png_read(png.data(), png.size(), img, 8192) && g_renderer->hd_back_picture(img.rgba.data(), img.w, img.h);
+    if (png.empty() || !tbmap::png_read(png.data(), png.size(), img, 8192) || !g_renderer->hd_back_picture(img.rgba.data(), img.w, img.h)) return false;
+    s_tall = std::max(HIGH, WIDE * img.h / img.w);
+    return true;
 }
 
 bool show(int world) {
@@ -184,8 +185,8 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
     const int cells = repeats * HD_BACK_COLUMNS;
     for (size_t i = 1; i < r.size(); i++) {
         const Rim& a = r[i - 1], & b = r[i];
-        const double foot = FOOT - 0.05;
-        const Clip w[4] = {see(a.out[0], a.out[1], foot), see(b.out[0], b.out[1], foot), see(a.out[0], a.out[1], foot + HIGH), see(b.out[0], b.out[1], foot + HIGH)};
+        const double foot = FOOT + HIGH - s_tall;
+        const Clip w[4] = {see(a.out[0], a.out[1], foot), see(b.out[0], b.out[1], foot), see(a.out[0], a.out[1], FOOT + HIGH), see(b.out[0], b.out[1], FOOT + HIGH)};
         // which side of it is seen: the sign of the triangle in the camera's space, whatever is behind the camera
         const bool inside = w[0].x * (w[1].y * w[2].w - w[1].w * w[2].y) - w[0].y * (w[1].x * w[2].w - w[1].w * w[2].x) +
                             w[0].w * (w[1].x * w[2].y - w[1].y * w[2].x) > 0;
@@ -197,28 +198,55 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
                 const double u0 = 1 - (u - column), u1 = 1 - (e - column);
                 auto at = [&](double s, double up) { return see(a.out[0] + (b.out[0] - a.out[0]) * s, a.out[1] + (b.out[1] - a.out[1]) * s, foot + up); };
                 for (int row = 0; row < 2; row++) {
-                    const double top = HIGH - row * HIGH / 2, low = top - HIGH / 2;
+                    const double top = s_tall - row * s_tall / 2, low = top - s_tall / 2;
                     const int c = cell + row * HD_BACK_COLUMNS;
                     quad(wall, vertex(at(s0, low), u0, 1, WHITE, c), vertex(at(s1, low), u1, 1, WHITE, c), vertex(at(s0, top), u0, 0, WHITE, c), vertex(at(s1, top), u1, 0, WHITE, c));
                 }
                 u = e;
             }
         }
-        std::vector<HdBackVertex>& land = inside ? back : front;
-        const double ha = high(a.in), hb = high(b.in);
-        const Clip edge[4] = {see(a.in[0], a.in[1], ha), see(b.in[0], b.in[1], hb), see(a.out[0], a.out[1], FOOT), see(b.out[0], b.out[1], FOOT)};
-        if (!hidden(edge, 4)) {
-            auto on = [&](const Rim& p, double h, int k) {
-                const double f = STRIP[k].at, s = f * f * (3 - 2 * f);
-                return vertex(see(p.in[0] + (p.out[0] - p.in[0]) * f, p.in[1] + (p.out[1] - p.in[1]) * f, h + (FOOT - h) * s), 0, 0, tint[STRIP[k].c], -1);
-            };
-            for (int k = 1; k < (int)(sizeof STRIP / sizeof *STRIP); k++)
-                if (STRIP[k].at > STRIP[k - 1].at) quad(land, on(a, ha, k - 1), on(b, hb, k - 1), on(a, ha, k), on(b, hb, k));
+        if (inside) { // below the picture
+            const Clip d[4] = {w[0], w[1], see(a.out[0], a.out[1], foot - DEEP_DOWN), see(b.out[0], b.out[1], foot - DEEP_DOWN)};
+            if (!hidden(d, 4)) quad(back, vertex(d[0], 0, 0, tint[EVEN], -1), vertex(d[1], 0, 0, tint[EVEN], -1), vertex(d[2], 0, 0, tint[EVEN], -1), vertex(d[3], 0, 0, tint[EVEN], -1));
         }
-        if (!inside) { // from behind there is no wall: the land goes on
-            const Clip far[4] = {edge[2], edge[3], see(a.out[0] + a.away[0] * FAR_OUT, a.out[1] + a.away[1] * FAR_OUT, FOOT),
-                                 see(b.out[0] + b.away[0] * FAR_OUT, b.out[1] + b.away[1] * FAR_OUT, FOOT)};
-            if (!hidden(far, 4)) quad(land, vertex(far[0], 0, 0, tint[EVEN], -1), vertex(far[1], 0, 0, tint[EVEN], -1), vertex(far[2], 0, 0, tint[EVEN], -1), vertex(far[3], 0, 0, tint[EVEN], -1));
+    }
+    // where the camera is outside: rows of bushes straight down from the rim, where the game has its strip, each row over the
+    // one above it. The first one's tops are behind the ground, which is drawn later, so nothing shows between the two
+    auto outside = [&](double x, double z, double dx, double dz) { // that side of an upright plane through x, z
+        const Clip p = see(x, z, 0), q = see(x + dx, z + dz, 0), t = see(x, z, 1);
+        return p.x * (q.y * t.w - q.w * t.y) - p.y * (q.x * t.w - q.w * t.x) + p.w * (q.x * t.y - q.y * t.x) < 0;
+    };
+    for (int row = 0; row < ROWS; row++) {
+        const double out = 0.02;
+        double next = row & 1 ? 0.6 : 0, at = 0;
+        int n = row * 37;
+        for (size_t i = 1; i < r.size(); i++) {
+            const Rim& a = r[i - 1], & b = r[i];
+            const double ax = a.in[0] + a.away[0] * out, az = a.in[1] + a.away[1] * out, bx = b.in[0] + b.away[0] * out, bz = b.in[1] + b.away[1] * out;
+            const double l = std::hypot(bx - ax, bz - az);
+            if (l < 1e-6) continue;
+            const double dx = (bx - ax) / l, dz = (bz - az) / l;
+            for (; next < at + l; next += 1.2, n++) {
+                const double t = next - at, x = ax + dx * t, z = az + dz * t, size = 0.95 + 0.4 * (hdp::dice(n, row) % 100) / 100;
+                if (!outside(x, z, dx, dz)) continue;
+                const double up = high(a.in) + (high(b.in) - high(a.in)) * t / l + 0.55 - row * 0.62 - 0.25 * (hdp::dice(row, n) % 100) / 100;
+                auto on = [&](double q, double k) { return see(x + dx * k * std::cos(q), z + dz * k * std::cos(q), up - size + k * std::sin(q)); };
+                const Clip box4[4] = {see(x - dx * size, z - dz * size, up), see(x + dx * size, z + dz * size, up), see(x - dx * size, z - dz * size, up - size - DEEP_DOWN), see(x + dx * size, z + dz * size, up - size - DEEP_DOWN)};
+                if (hidden(box4, 4)) continue;
+                const int STEPS = 14;
+                const double half = std::acos(-1.0), thick[4] = {0, 0.07, 0.22, 0.5};
+                for (int c = 0; c < 4; c++) { // line, light band, body, middle: one in the other, all with a straight way down
+                    const double k = size - thick[c];
+                    if (k <= 0.1) continue;
+                    const u8* rgb = tint[c];
+                    const HdBackVertex mid = vertex(see(x, z, up - size), 0, 0, rgb, -1);
+                    for (int q = 0; q < STEPS; q++)
+                        for (const HdBackVertex& v : {mid, vertex(on(half * q / STEPS, k), 0, 0, rgb, -1), vertex(on(half * (q + 1) / STEPS, k), 0, 0, rgb, -1)}) front.push_back(v);
+                    quad(front, vertex(on(half, k), 0, 0, rgb, -1), vertex(on(0, k), 0, 0, rgb, -1), vertex(see(x - dx * k, z - dz * k, up - size - DEEP_DOWN), 0, 0, rgb, -1),
+                         vertex(see(x + dx * k, z + dz * k, up - size - DEEP_DOWN), 0, 0, rgb, -1));
+                }
+            }
+            at += l;
         }
     }
     // the sky's colour behind all of it

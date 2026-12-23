@@ -55,6 +55,8 @@ u32 s_trunk_mesh;                        // a tree's
 int s_look;                              // the part being drawn
 struct Tree { float x, z, size; };       // where, in squares, and how large its shadow is
 std::unordered_map<u32, Tree> s_trees;   // those drawn so far, by object
+int s_fruit;                             // what grows on the tree looked at: 1 apples, 2 lemons
+std::unordered_map<int, int> s_fruits;   // the same by model number
 int s_ink;                                // the part of it, for the line around it: a vehicle has one for each, others are all one
 bool s_vehicle;
 int s_obj, s_next_obj;                   // the model being drawn, 0 none; numbers given so far
@@ -306,6 +308,7 @@ static int thing_of(u32 object) {
     auto is = [&](const char* s) { return !strncmp(name, s, strlen(s)); };
     if (is("INF_TREE_") || is("FRN_TREELONG_") || is("FRN_TREE_ROUND")) { // the others (palms, firs...) are not of this shape
         s_trunk_mesh = mem_read32(model + 36) + 0x12C;
+        s_fruit = is("INF_TREE_APPLE") ? 1 : is("INF_TREE_LEMON") ? 2 : 0;
         return mem_read32(object + 120) == 3 ? THING_TREE : THING_STUMP;
     }
     return is("FRN_B_ROCK") ? THING_ROCK : is("FRN_SNOW_ROCK") ? THING_SNOW_ROCK : THING_OTHER;
@@ -322,6 +325,7 @@ void hd_src_object(u32 object) {
     s_vehicle = s_obj && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 100;
     s_look = LOOK_NONE;
     s_thing = s_obj ? thing_of(object) : THING_OTHER;
+    if (s_thing == THING_TREE && s_fruit) s_fruits[s_obj] = s_fruit; else if (s_obj) s_fruits.erase(s_obj);
     if (s_thing == THING_TREE || s_thing == THING_STUMP)
         s_trees[object] = {32 + (s16)mem_read16(object + 8) / 512.f, 32 + (s16)mem_read16(object + 12) / 512.f, s_thing == THING_TREE ? 1.f : 0.45f};
     else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.size = 0; }
@@ -582,6 +586,8 @@ void hd_crown(float x, float y, u8 (&rgb)[3]) {
     const float t = std::clamp((d - C[i - 1][0]) / (C[i][0] - C[i - 1][0]), 0.f, 1.f);
     for (int k = 0; k < 3; k++) rgb[k] = (u8)(C[i - 1][k + 1] + (C[i][k + 1] - C[i - 1][k + 1]) * t + 0.5f);
 }
+
+int hd_src_fruit(int obj) { auto f = s_fruits.find(obj); return f == s_fruits.end() ? 0 : f->second; }
 
 bool hd_src_ink_due(int obj) { return s_inked.insert(obj).second; }
 

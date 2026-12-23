@@ -750,12 +750,104 @@ static void hd_buddy(int which, int view, const GpuDrawState& st) { // a part of
     if (g_interp_on) interp_rec_buddy(*b, s_offx, s_offy, st);
 }
 
+// Apples and lemons. The game has them in the picture of a tree's crown, five in each tile of 64 x 64: a ball of the port's
+// own at each of these places, where the crown's faces of this list have it. They bend with the crown and go with it.
+struct Fruit { // on the screen: lines
+    float x, y, r;
+    u32 on, after;    // the face it is on; it is drawn after that packet, the last of its crown's faces under it
+    bool there, gone; // its face is drawn; a face of another tree has covered it since
+};
+struct Fruits { std::vector<Fruit> all; struct Face { float x0, y0, x1, y1; u32 addr; }; std::vector<Face> faces; };
+static std::unordered_map<int, Fruits> s_fruits; // by tree: the faces of two trees that touch come mixed
+
+static void fruit_face(std::vector<Fruit>& o, u32 addr, const VertexF* f, const u32* uv, int n, float narrow) {
+    static const float AT[5][2] = {{13.4f, 17.6f}, {44.2f, 30.6f}, {21.3f, 35.6f}, {51.2f, 48.4f}, {13.4f, 50.5f}};
+    int u0 = 255, v0 = 255;
+    for (int k = 0; k < n; k++) { u0 = std::min<int>(u0, uv[k] & 255); v0 = std::min<int>(v0, uv[k] >> 8 & 255); }
+    for (int t = 0; t + 2 < n; t++) {
+        float u[3], v[3], x[3], y[3];
+        for (int k = 0; k < 3; k++) {
+            u[k] = (float)((int)(uv[t + k] & 255) - (u0 & 192)); v[k] = (float)((int)(uv[t + k] >> 8 & 255) - (v0 & 192));
+            x[k] = f[t + k].x / narrow; y[k] = f[t + k].y;
+        }
+        const float bu = u[1] - u[0], bv = v[1] - v[0], cu = u[2] - u[0], cv = v[2] - v[0], det = bu * cv - bv * cu;
+        if (std::fabs(det) < 40) continue; // the plain top, painted with one row
+        // lines for a texel, the way the picture is seen least from the side
+        const float xu = ((x[1] - x[0]) * cv - (x[2] - x[0]) * bv) / det, xv = ((x[2] - x[0]) * bu - (x[1] - x[0]) * cu) / det;
+        const float yu = ((y[1] - y[0]) * cv - (y[2] - y[0]) * bv) / det, yv = ((y[2] - y[0]) * bu - (y[1] - y[0]) * cu) / det;
+        const float e = xu * xu + xv * xv + yu * yu + yv * yv, d = xu * yv - xv * yu, size = std::sqrt((e + std::sqrt(std::max(0.f, e * e - 4 * d * d))) / 2);
+        for (const auto& a : AT) {
+            const float b1 = ((a[0] - u[0]) * cv - (a[1] - v[0]) * cu) / det, b2 = (bu * (a[1] - v[0]) - bv * (a[0] - u[0])) / det, b0 = 1 - b1 - b2;
+            if (b0 < 0 || b1 < 0 || b2 < 0 || (t && b0 == 0)) continue;
+            o.push_back({b0 * x[0] + b1 * x[1] + b2 * x[2], b0 * y[0] + b1 * y[1] + b2 * y[2], std::sqrt(std::sqrt(std::fabs(d)) * size), addr, addr, false, false});
+        }
+    }
+}
+
+static void fruit_place(Fruits& f) { // all of a tree's of one size, and when each is drawn: what comes later and is nearer covers it
+    if (f.all.empty()) return;
+    std::vector<float> size;
+    for (const Fruit& a : f.all) size.push_back(a.r);
+    std::nth_element(size.begin(), size.begin() + (std::ptrdiff_t)size.size() / 2, size.end());
+    for (Fruit& a : f.all) {
+        a.r = size[size.size() / 2] * 7.2f;
+        const float k = a.r * 1.2f;
+        for (const Fruits::Face& c : f.faces) if (c.x0 < a.x + k && c.x1 > a.x - k && c.y0 < a.y + k && c.y1 > a.y - k) a.after = c.addr;
+    }
+    std::sort(f.all.begin(), f.all.end(), [](const Fruit& a, const Fruit& b) { return a.y < b.y; });
+}
+
+static void fruit_draw(const std::vector<Fruit>& all, u32 after, int kind, float narrow) { // an eight-sided ball in plain colours, a black line around it
+    static const float COLOUR[2][3] = {{222, 62, 32}, {247, 220, 0}}, RING[4][2] = {{0.38f, -0.92f}, {0.92f, -0.4f}, {0.92f, 0.4f}, {0.38f, 0.92f}}; // radius, height
+    const float tilt = 0.72f, up = 0.69f, pi = std::acos(-1.f); // seen from above, as the game's camera does
+    const float R = all[0].r, line = std::max(R * 0.16f, hd_ink() * gpu_display().h / 240.f * 0.8f);
+    std::vector<HdVertex> v;
+    for (const Fruit& f : all) {
+        if (f.after != after || f.gone) continue;
+        auto tri = [&](const float (&p)[3][2], float light, bool ink) {
+            const float* c = COLOUR[kind - 1];
+            for (const auto& q : p)
+                v.push_back({(f.x + q[0]) * narrow - s_offx, f.y + q[1] - s_offy, 1, (u8)(ink ? 13 : c[0] * light), (u8)(ink ? 13 : c[1] * light), (u8)(ink ? 14 : c[2] * light)});
+        };
+        for (int k = 0; k < 16; k++) { // round enough at this size, whatever the ball's outline
+            const float a = pi / 8 * k, b = pi / 8 * (k + 1), l = R * 0.97f + line, p[3][2] = {{0, 0}, {l * std::cos(a), l * std::sin(a)}, {l * std::cos(b), l * std::sin(b)}};
+            tri(p, 1, true);
+        }
+        auto at = [&](int ring, int k, float (&o)[2]) {
+            const float a = pi / 4 * (k + 0.5f), r = RING[ring][0] * R, h = RING[ring][1] * R;
+            o[0] = r * std::cos(a); o[1] = -(h * tilt) + r * std::sin(a) * up;
+        };
+        auto face = [&](const float (&a)[2], const float (&b)[2], const float (&c)[2], const float (&d)[2], float light) {
+            const float p[3][2] = {{a[0], a[1]}, {b[0], b[1]}, {c[0], c[1]}}, q[3][2] = {{c[0], c[1]}, {b[0], b[1]}, {d[0], d[1]}};
+            tri(p, light, false); tri(q, light, false);
+        };
+        for (int ring = 0; ring < 3; ring++) for (int k = 0; k < 8; k++) {
+            float a[2], b[2], c[2], d[2];
+            at(ring, k, a); at(ring, k + 1, b); at(ring + 1, k, c); at(ring + 1, k + 1, d);
+            if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) <= 0) continue; // from behind
+            const float w = pi / 4 * (k + 1), slope = ring == 0 ? -0.6f : ring == 1 ? 0.f : 0.6f;
+            face(a, b, c, d, std::clamp(0.8f + 0.2f * (-0.75f * std::cos(w)) + 0.22f * slope, 0.55f, 1.f));
+        }
+        float a[8][2];
+        for (int k = 0; k < 8; k++) at(3, k, a[k]);
+        for (int k = 2; k < 8; k++) { const float p[3][2] = {{a[0][0], a[0][1]}, {a[k - 1][0], a[k - 1][1]}, {a[k][0], a[k][1]}}; tri(p, 1, false); }
+    }
+    if (v.empty()) return;
+    w2_flush(true);
+    g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, st, false);
+    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, false);
+}
+
+static float hd_narrow() { const DisplayInfo d = gpu_display(); return w2_narrow() * d.w * 3 / (d.h * 4.f); } // points of the picture for a line, sideways
+
 static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, float thick = 1) {
     if (!crown && !hd_src_ink_due(obj)) return;
     const bool due = !crown || hd_src_ink_due(-obj); // a crown's faces may come between another's
     static int last;
     if (crown && !due && last == obj) return;
     if (crown) { last = obj; s_crown = {1e9f, 1e9f, -1e9f, -1e9f}; }
+    const bool fruits = crown && due && hd_src_fruit(obj);
+    if (fruits) s_fruits[obj] = {};
     const DisplayInfo d = gpu_display();
     const float iy = thick * hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
     if (iy <= 0 && !crown) return;
@@ -793,11 +885,25 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, fl
                     s_crown.x0 = std::min(s_crown.x0, f[k].x); s_crown.x1 = std::max(s_crown.x1, f[k].x);
                     s_crown.y0 = std::min(s_crown.y0, f[k].y); s_crown.y1 = std::max(s_crown.y1, f[k].y);
                 }
+                if (fruits && (cmd & 4)) {
+                    u32 uv[4];
+                    for (int k = 0; k < n; k++) uv[k] = word(i + 2 + (u32)k * per);
+                    const float q = hd_narrow();
+                    Fruits& all = s_fruits[obj];
+                    fruit_face(all.all, addr, f, uv, n, q);
+                    all.faces.push_back({f[0].x / q, f[0].y, f[0].x / q, f[0].y, addr});
+                    Fruits::Face& c = all.faces.back();
+                    for (int k = 1; k < n; k++) {
+                        c.x0 = std::min(c.x0, f[k].x / q); c.x1 = std::max(c.x1, f[k].x / q);
+                        c.y0 = std::min(c.y0, f[k].y); c.y1 = std::max(c.y1, f[k].y);
+                    }
+                }
                 if (due && iy > 0) g_renderer->hd_ink(f, n, ix, iy, ds, crown ? 0x144006 : 0x0E0D0D);
             }
             i += len;
         }
     }
+    if (fruits) fruit_place(s_fruits[obj]);
 }
 
 // what lies beyond the map's rim (hd_back.cpp), before the first thing of a view
@@ -979,6 +1085,23 @@ static void draw_polygon() {
         if (quad) { icons_apply(ds, u0, v0, u1 - u0, v1 - v0); if (ds.icon < 0) icons_apply(ds, u0, v0, u1 - u0 + 1, v1 - v0 + 1); }
     }
     w2_submit(W2Prim{W2_POLY, (u8)n, false, false, flags, {v[0], v[1], v[2], v[3]}, 0, 0, 0, ds});
+    if (hd_plain == LOOK_CROWN && !s_fruits.empty()) {
+        for (auto& t : s_fruits) for (Fruit& a : t.second.all) {
+            if (t.first == hd_obj) { a.there = a.there || a.on == g_gpu_packet; continue; }
+            if (!a.there || a.gone) continue;
+            const float q = hd_narrow(), x = a.x * q;
+            for (int k = 0; k + 2 < n && !a.gone; k++) {
+                float side[3];
+                for (int e = 0; e < 3; e++) {
+                    const Vertex& i = v[k + e], & j = v[k + (e + 1) % 3];
+                    side[e] = (j.x + j.px - i.x - i.px) * (a.y - i.y - i.py) - (j.y + j.py - i.y - i.py) * (x - i.x - i.px);
+                }
+                a.gone = (side[0] >= 0 && side[1] >= 0 && side[2] >= 0) || (side[0] <= 0 && side[1] <= 0 && side[2] <= 0);
+            }
+        }
+        auto f = s_fruits.find(hd_obj);
+        if (f != s_fruits.end() && !f->second.all.empty()) fruit_draw(f->second.all, g_gpu_packet, hd_src_fruit(hd_obj), hd_narrow());
+    }
 }
 
 static void draw_rect() {
