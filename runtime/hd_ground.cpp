@@ -127,8 +127,9 @@ float sky(float x, float z) {
 float cast(float x, float z, float h) {
     const float dx = SUN.x / 0.715f, dz = (s_flip ? -1.f : 1.f) * SUN.z / 0.715f;
     float most = 0;
-    for (float s = 0.25f; s < 4; s += 0.25f) most = std::max(most, bilinear(x + dx * s, z + dz * s, hgt) - h - s * 0.98f);
-    return std::clamp(most / 0.7f, 0.f, 1.f);
+    for (float s = 0.125f; s < 4; s += 0.125f) most = std::max(most, bilinear(x + dx * s, z + dz * s, hgt) - h - s * 0.98f);
+    const float t = std::clamp(most / 1.5f, 0.f, 1.f); // a wide soft edge: no steps along a hill that runs across the squares
+    return t * t * (3 - 2 * t);
 }
 
 float dark_mean(int x, int z) { // the share of dark corners around one
@@ -255,6 +256,15 @@ void note(std::vector<Seg> (&to)[N][N], V2 a, V2 b) {
     for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) to[z][x].push_back({a, b});
 }
 
+struct Corner { Rgb col; V3 n; };
+std::vector<std::vector<Corner>> s_corner;
+Corner& corner_of(int x, int z, Rgb col) {
+    auto& v = s_corner[(size_t)z * C + x];
+    for (Corner& c : v) if (same(c.col, col)) return c;
+    v.push_back({col, {0, 0, 0}});
+    return v.back();
+}
+
 void build() {
     s_pieces.assign(N * N, {});
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) { s_foot[z][x].clear(); s_seam[z][x].clear(); s_rim[z][x].clear(); s_cross[z][x].clear(); }
@@ -268,14 +278,7 @@ void build() {
         for (int x = 0; x < N; x++)
             for (int k = 0; k < 2; k++) tris.push_back(tri_of(x, z, s_other_cut[z][x] ? (k ? 0 : 3) : (k ? 1 : 2)));
     // soft faces: a corner's direction is the mean of the faces of one colour around it
-    struct Corner { Rgb col; V3 n; };
-    std::vector<std::vector<Corner>> corner((size_t)C * C);
-    auto corner_of = [&](int x, int z, Rgb col) -> Corner& {
-        auto& v = corner[(size_t)z * C + x];
-        for (Corner& c : v) if (same(c.col, col)) return c;
-        v.push_back({col, {0, 0, 0}});
-        return v.back();
-    };
+    s_corner.assign((size_t)C * C, {});
     for (const Tri& t : tris) {
         if (t.grass) continue;
         for (int k = 0; k < 3; k++) { Corner& c = corner_of(t.cx[k], t.cz[k], t.col); c.n.x += t.n.x; c.n.y += t.n.y; c.n.z += t.n.z; }
@@ -301,10 +304,14 @@ void build() {
             if (x + 1 < N) edges(pick(x, z, 1, 3), pick(x + 1, z, 0, 2), {fx + 1, fz}, {fx + 1, fz + 1});
             if (z + 1 < N) edges(pick(x, z, 2, 3), pick(x, z + 1, 0, 1), {fx, fz + 1}, {fx + 1, fz + 1});
         }
-    size_t shapes = 0;
-    for (int z = 0; z < N; z++)
-        for (int x = 0; x < N; x++)
-            for (int out = 0; out < 4; out++) { // the game may draw either cut
+    plog("hd: ground laid out\n");
+}
+
+// one triangle's shapes, made when it is first drawn (all of a map's at once took a sixth of a second)
+void paint(int x, int z, int out) {
+    {
+        {
+            {
                 const Tri t = tri_of(x, z, out);
                 HdPiece& piece = s_pieces[(size_t)z * N + x][out];
                 Painter p{piece, {}};
@@ -355,9 +362,10 @@ void build() {
                         for (const Seg& s : s_seam[z][x]) p.add(capsule(local(s.a), local(s.b), 0.05f), [](V2) { return INK; });
                 }
                 if (t.grass) for (const Seg& s : s_foot[z][x]) p.add(capsule(local(s.a), local(s.b), 0.085f), [](V2) { return INK; });
-                shapes += piece.shapes.size();
+                piece.made = true;
             }
-    plog("hd: ground painted, %.1f shapes a triangle\n", (double)shapes / (N * N * 4));
+        }
+    }
 }
 
 void load() {
@@ -443,5 +451,6 @@ const HdPiece& hd_ground_piece(int tile, int a, int b, int c) {
     static const HdPiece none;
     const int out = 6 - a - b - c;
     if (tile < 0 || (size_t)tile >= s_pieces.size() || out < 0 || out > 3) return none;
+    if (!s_pieces[(size_t)tile][(size_t)out].made) paint(tile % N, tile / N, out);
     return s_pieces[(size_t)tile][(size_t)out];
 }
