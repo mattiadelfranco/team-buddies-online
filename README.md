@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/banner.svg" width="100%" alt="Team Buddies Online: native for Windows, Linux and Mac"></p>
+<p align="center"><img src="docs/images/banner.png" width="100%" alt="Team Buddies Online: native for Windows, Linux and Mac"></p>
 
 <p align="center">
   <a href="#online-play">Online play</a> ·
