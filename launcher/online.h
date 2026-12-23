@@ -13,6 +13,8 @@ enum OnlineState { ONL_OFF, ONL_ASKING, ONL_OK, ONL_NO_ANSWER, ONL_NO_SERVER };
 struct OnlineRoom {
     std::string code; // 5 letters of tbm::CODE_ALPHABET
     int players = 0;
+    std::string host;         // the host's name, "" not known; reg: a registered player's
+    bool reg = false;
     bool can_join = true;     // the same game build and disc as this game's
     bool told = false;        // the server says what the host runs: about and same (tbm::SameFlags)
     uint8_t same = 0;
@@ -51,6 +53,7 @@ struct RoomView {
     int slot[6] = {}, ping[6] = {-1, -1, -1, -1, -1, -1}; // LobbySlot: 0 empty, 1 joining, 2 in, 3 ready; ms
     std::string code, error;
     std::string name[6]; // nicknames ("" = none chosen)
+    bool reg[6] = {};    // the match server knows that player as registered; else a guest
 };
 // BATTLE SELECT's choices as the game sends them (TBMAPS, TBTEXT): each map's records (battle type as the records
 // hold it, most players), and the words of the limits and the toys in the game's own text

@@ -50,7 +50,10 @@ struct View {
     bool loading = false, more = false, asked = false;
     std::wstring error;        // why the list isn't there
     bool signed_in = false, signing_in = false, mine_loading = false;
-    std::wstring who;
+    std::wstring who;          // the Discord name
+    std::string nick;          // the player's nickname, theirs alone (settings_nickname's letters); "" not picked yet
+    bool nick_busy = false;
+    std::wstring nick_error;
     std::vector<Mine> mine;
     std::wstring mine_error;
     Job job = NONE;            // one at a time
@@ -83,6 +86,7 @@ void sign_in();                // opens the browser (Discord, through the server
 void sign_in_cancel();
 void sign_out();
 void delete_account();
+void set_nick(const std::string& nick);
 void refresh_mine();
 void share_make(const std::wstring& file, const std::wstring& name); // View::share_ready when it is made
 void share_send();

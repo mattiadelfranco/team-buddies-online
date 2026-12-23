@@ -149,7 +149,7 @@ check "runtime without the game's code" "-DTB_ENGINE -Ithird_party/SDL3/include 
 check "the game's code library" "-ffreestanding -nostdinc -Iruntime/module/include -Iruntime -I$TMP/module" runtime/module/module.cpp
 
 check launcher "-Ithird_party/SDL3/include -Ilauncher -Iruntime -Ithird_party/stb -DTB_FONT_DIR=\"fonts\" -DTB_CHANGELOG=\"CHANGELOG.md\"" \
-    launcher/app.cpp launcher/ui.cpp launcher/update_common.cpp launcher/online.cpp launcher/first_start.cpp launcher/recipe.cpp launcher/community.cpp launcher/community_page.cpp launcher/linux/*.cpp runtime/settings.cpp runtime/tbmap.cpp runtime/tbmap_level.cpp runtime/sdl/app_icon.cpp
+    launcher/app.cpp launcher/ui.cpp launcher/update_common.cpp launcher/online.cpp launcher/first_start.cpp launcher/recipe.cpp launcher/community.cpp launcher/community_page.cpp launcher/account_page.cpp launcher/linux/*.cpp runtime/settings.cpp runtime/tbmap.cpp runtime/tbmap_level.cpp runtime/sdl/app_icon.cpp
 
 echo "=== architecture boundaries (tools/arch_policy.json)"
 "$PYTHON" -B -m unittest discover -s tools/tests -q 2>&1 | tail -n 1 | grep -qx OK \

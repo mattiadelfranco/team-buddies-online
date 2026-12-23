@@ -791,6 +791,7 @@ void delete_account() {
         job_end(ok ? L"Your account and its maps are gone from the server" : err);
     });
 }
+void set_nick(const std::string&) {} // PROTOTYPE
 void refresh_mine() {
     {
         Lock l(s_mutex);
