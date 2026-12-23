@@ -639,7 +639,7 @@ bool d3d_show(ID3D11ShaderResourceView* srv, float u0, float v0, float u1, float
     for (int i = 0; i < 3; i++) draw_overlay(hud[i], s_ov[i]);
     draw_overlay(hud[3], s_ov[14]);
     for (int i = 4; i < HUD_OVERLAYS; i++) draw_overlay(hud[i], s_ov[11 + i]);
-    draw_overlay(fps_overlay(wh), s_ov[3]);
+    draw_overlay(fps_overlay(ww, wh), s_ov[3]);
     draw_overlay(notice_overlay(ww, wh), s_ov[4]);
     draw_overlay(ping_overlay(ww, wh), s_ov[5]);
     draw_overlay(online_pause_overlay(ww, wh), s_ov[6]);

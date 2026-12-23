@@ -51,7 +51,7 @@ extern long long g_present_waited;    // the same, summed (platform_idle_us read
 // the FPS counter (fps_counter.cpp, show_fps): the presenters count every frame they show and draw its chip
 struct FpsOverlay { const u32* rgba = nullptr; int x = 0, y = 0, w = 0, h = 0; unsigned version = 0; }; // premultiplied RGBA, 1:1
 void fps_frame_presented();
-const FpsOverlay* fps_overlay(int window_h); // nullptr while the counter is off
+const FpsOverlay* fps_overlay(int window_w, int window_h); // nullptr while the counter is off
 const FpsOverlay* ping_overlay(int window_w, int window_h); // the ping chip (show_ping): nullptr outside a session
 const int HUD_OVERLAYS = 30; // 4 of hud_modern.cpp, 26 of hud_views.cpp
 int hud_modern_overlays(int ww, int wh, const FpsOverlay** out); // hud_style = modern: HUD_OVERLAYS places, some of them nullptr

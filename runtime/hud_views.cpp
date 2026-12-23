@@ -241,6 +241,11 @@ void hud_view_frame() {
     s_next.clear();
 }
 
+int hud_views_count() {
+    int n = 0;
+    if (hud_hd_on()) for (const View& v : s_shown) n += !v.map;
+    return n;
+}
 bool hud_views_shown() { return hud_hd_on() && !s_shown.empty(); }
 
 // ---------------------------------------------------------------- over the picture

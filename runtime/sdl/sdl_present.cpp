@@ -381,7 +381,7 @@ bool sdl_show(SDL_GPUTexture* tex, int tex_w, int tex_h, float u0, float v0, flo
     nametag_overlays(ww, wh, tags);
     const FpsOverlay* ov[OV_N] = {tags[0], tags[1], tags[2], tags[3], tags[4], tags[5]};
     std::copy(hud, hud + HUD_OVERLAYS, ov + 6);
-    const FpsOverlay* rest[] = {fps_overlay(wh), notice_overlay(ww, wh), ping_overlay(ww, wh), online_pause_overlay(ww, wh), build_hud_overlay(ww, wh)};
+    const FpsOverlay* rest[] = {fps_overlay(ww, wh), notice_overlay(ww, wh), ping_overlay(ww, wh), online_pause_overlay(ww, wh), build_hud_overlay(ww, wh)};
     std::copy(rest, rest + 5, ov + 6 + HUD_OVERLAYS);
     for (int i = 0; i < OV_N; i++)
         if (!overlay_upload(cmd, ov[i], s_ov[i])) ov[i] = nullptr;
