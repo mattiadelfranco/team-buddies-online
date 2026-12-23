@@ -1,0 +1,13 @@
+import * as T from 'three';import {W,H,buddy,POSE} from '/parts.js';import {powerup,E3} from '/m3.js';
+T.ColorManagement.enabled=false;const cv=document.createElement('canvas');const R=new T.WebGLRenderer({canvas:cv,antialias:true,preserveDrawingBuffer:true});R.setSize(W,H,false);R.outputColorSpace=T.LinearSRGBColorSpace;
+const o=window.out=document.createElement('canvas');document.body.append(o);o.width=1905;o.height=1565;const g=o.getContext('2d');g.fillStyle='#5a9e31';g.fillRect(0,0,1905,1565);
+const f=new T.Vector3(6.3,0,12.3).normalize(),rt=new T.Vector3(12.3,0,-6.3).normalize(),X=(x,d=0,y=0)=>rt.clone().multiplyScalar(x).addScaledVector(f,d).add(new T.Vector3(0,y,0)),yaw=.47;
+const strip=(fn,w,y,ch,dy)=>{const S=new T.Scene();S.background=new T.Color('#5a9e31');fn(S);const c=new T.OrthographicCamera(-w/2,w/2,w/2*H/W,-w/2*H/W,-50,100);c.position.set(6.3,11.2,12.3).normalize().multiplyScalar(30);c.lookAt(0,0,0);R.render(S,c);g.drawImage(cv,0,(H-ch)/2-dy,1905,ch,0,y,1905,ch)};
+const Tx=(s,x,y)=>{g.fillStyle='#fff';g.font='600 24px Arial';g.textAlign='center';g.fillText(s,x,y)};
+strip(S=>{['heart','ammo','round','bell'].forEach((n,i)=>powerup(S,n,X(-7.4+i*2.7),.85,{yaw:yaw-.4}));buddy(S,X(4.2),'red',.72,{yaw:.3,...POSE.walk});E3.stunned(S,X(4.2),.72,.1);buddy(S,X(7.6),'blue',.72,{yaw:.3,...POSE.walk});E3.frozen(S,X(7.6),.72)},19,20,420,90);
+['Vita','Munizioni','Proiettile tondo','Campana'].forEach((n,i)=>Tx(n,952+(-7.4+i*2.7)*100,470));Tx('Stordito',952+420,470);Tx('Congelato',952+760,470);
+strip(S=>{['electric','teleport','poison','ice','white'].forEach((n,i)=>E3.wave(S,X(-8.4+i*4.2),1.35,.36,n))},21.5,520,370,20);
+['Scossa','Teletrasporto','Veleno','Ghiaccio','Onda bianca'].forEach((n,i)=>Tx(n,952+(-8.4+i*4.2)*88.6,920));
+strip(S=>{E3.beam(S,X(-9,0,0),X(-5.6,0,0),.16,'laser');E3.beam(S,X(-4.4),X(-1,0,0),.16,'ice');E3.beam(S,X(.2),X(3.6),.13,'lightning',.3);E3.fireball(S,X(6.4),rt,1,.2);E3.muzzle(S,X(9),rt,1.1)},21.5,960,250,0);
+strip(S=>{for(let i=0;i<5;i++)E3.wave(S,X(-8.4+i*4.2),1.3,[.08,.25,.45,.65,.85][i],'electric')},21.5,1270,260,30);
+['Laser','Raggio di ghiaccio','Fulmine','Palla di fuoco','Lampo dello sparo'].forEach((n,i)=>Tx(n,952+[-7.3,-2.7,1.9,5.9,8.9][i]*88.6,1235));Tx('La scossa, nel tempo',952,1545);window.done=1;
