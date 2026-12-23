@@ -41,7 +41,7 @@ std::vector<std::array<HdPiece, 4>> s_pieces; // per square, by the corner a tri
 std::vector<Seg> s_foot[N][N], s_seam[N][N];  // lines that touch the square or one beside it
 std::vector<V2> s_cross[N][N];
 
-const Rgb INK = {13, 13, 14}, DARK = {0, 98, 47}, CROSS = {0, 112, 62};
+const Rgb FOOT = {58, 78, 50}, RIM = {104, 86, 58}, LIGHT = {116, 184, 82}, DARK = {84, 158, 78};
 const V3 SUN = {-0.420f, 0.700f, 0.579f};
 
 float hgt(int x, int z) { // the rounded tops made flat
@@ -50,19 +50,28 @@ float hgt(int x, int z) { // the rounded tops made flat
 }
 V3 at(int x, int z) { return {(float)x, hgt(x, z), (float)z}; }
 
-Rgb top_of(char c) { return c == 'b' ? Rgb{6, 140, 208} : c == 'o' ? Rgb{222, 150, 24} : c == 'p' ? DARK : Rgb{4, 166, 100}; }
-Rgb side_of(char c) { return c == 's' ? Rgb{200, 106, 36} : c == 'c' ? Rgb{122, 70, 40} : Rgb{4, 166, 100}; }
+Rgb top_of(char c) { return c == 'b' ? Rgb{92, 164, 206} : c == 'o' ? Rgb{220, 180, 96} : c == 'p' ? DARK : Rgb{104, 184, 86}; }
+Rgb side_of(char c) { return c == 's' ? Rgb{204, 136, 84} : c == 'c' ? Rgb{176, 124, 84} : Rgb{104, 184, 86}; }
 
-// the light green, with its wide soft bands (one every eight squares)
-Rgb light_row(int z) {
-    auto bump = [&](float from) {
-        const float t = std::fmod(z - from + 16, 8.f);
-        return t < 5 ? 0.7f * (1 - std::fabs(t - 2.5f) / 2.5f) : 0.f;
-    };
-    const float a = bump(0), b = bump(4);
-    auto mix = [&](float c, float p, float q) { c += (p - c) * a; return c + (q - c) * b; };
-    return {mix(86, 70, 92), mix(156, 128, 168), mix(48, 50, 46)};
+Rgb mul(Rgb c, float k) { return {c.r * k, c.g * k, c.b * k}; }
+Rgb mix(Rgb a, Rgb b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}; }
+
+// slow changes of light over the land, about -1..1: no two squares have quite the same colour and no edge shows
+float drift(int x, int z) {
+    return 0.5f * std::sin(x * 0.37f + 1.3f * std::sin(z * 0.21f)) + 0.5f * std::sin(z * 0.31f + 1.1f * std::sin(x * 0.17f + 2.f));
 }
+float s_shade[C][C];      // 1 at the foot of raised land, 0 three squares away
+void shade_feet() {
+    for (int z = 0; z < C; z++)
+        for (int x = 0; x < C; x++) {
+            float d = 3;
+            for (int b = std::max(0, z - 3); b <= std::min(C - 1, z + 3); b++)
+                for (int a = std::max(0, x - 3); a <= std::min(C - 1, x + 3); a++)
+                    if (s_plan.height[b][a] > 0) d = std::min(d, std::hypot((float)(a - x), (float)(b - z)));
+            s_shade[z][x] = (1 - d / 3) * (1 - d / 3);
+        }
+}
+Rgb grass_at(Rgb c, int x, int z) { return mul(c, (1 + 0.07f * drift(x, z)) * (1 - 0.3f * s_shade[z][x])); }
 
 struct Tri { int x, z, out; int cx[3], cz[3]; bool level, grass; Rgb col; V3 n; };
 
@@ -127,12 +136,13 @@ Poly capsule(V2 a, V2 b, float r) { // a line of half width r with round ends
 }
 
 void paint_grass(Painter& p, int x, int z) {
-    const Rgb l0 = light_row(z), l1 = light_row(z + 1);
-    auto light = [&](V2 q) { return Rgb{l0.r + (l1.r - l0.r) * q.z, l0.g + (l1.g - l0.g) * q.z, l0.b + (l1.b - l0.b) * q.z}; };
-    auto dark = [](V2) { return DARK; };
+    Rgb l[4], k[4];
+    for (int c = 0; c < 4; c++) { l[c] = grass_at(LIGHT, x + (c & 1), z + (c >> 1)); k[c] = grass_at(DARK, x + (c & 1), z + (c >> 1)); }
+    auto light = [&](V2 q) { return mix(mix(l[0], l[1], q.x), mix(l[2], l[3], q.x), q.z); };
+    auto dark = [&](V2 q) { return mix(mix(k[0], k[1], q.x), mix(k[2], k[3], q.x), q.z); };
     const bool d[4] = {s_plan.dark[z][x], s_plan.dark[z][x + 1], s_plan.dark[z + 1][x], s_plan.dark[z + 1][x + 1]};
     const int n = d[0] + d[1] + d[2] + d[3];
-    const float w = 0.025f; // half the border's line
+    const float w = 0.09f; // half the width over which one green becomes the other
     const int STEPS = 10;
     auto arc = [&](int c, float r, int k) { // around corner c
         const float a = 1.5707963f * k / STEPS, sx = (c & 1) ? -1.f : 1.f, sz = (c >> 1) ? -1.f : 1.f;
@@ -144,22 +154,30 @@ void paint_grass(Painter& p, int x, int z) {
         if ((c == 1) || (c == 2)) std::reverse(q.begin(), q.end());
         if (to_dark) p.add(q, dark); else p.add(q, light);
     };
-    auto ring = [&](int c) {
-        for (int k = 0; k < STEPS; k++) p.flat({arc(c, 0.5f - w, k), arc(c, 0.5f + w, k), arc(c, 0.5f + w, k + 1), arc(c, 0.5f - w, k + 1)}, INK);
+    auto ring = [&](int c, bool to_dark) {
+        auto fade = [&](V2 q) {
+            const float t = std::clamp((std::hypot(q.x - (c & 1), q.z - (c >> 1)) - 0.5f + w) / (2 * w), 0.f, 1.f);
+            return to_dark ? mix(dark(q), light(q), t) : mix(light(q), dark(q), t);
+        };
+        for (int k = 0; k < STEPS; k++) p.add({arc(c, 0.5f - w, k), arc(c, 0.5f + w, k), arc(c, 0.5f + w, k + 1), arc(c, 0.5f - w, k + 1)}, fade);
+    };
+    auto across = [&](float t, bool first, V2 q) { // a straight border: t from one side to the other
+        t = std::clamp((t - 0.5f + w) / (2 * w), 0.f, 1.f);
+        return mix(dark(q), light(q), first ? t : 1 - t);
     };
     if (n >= 3) p.add(SQUARE, dark); else p.add(SQUARE, light);
     if (n == 1 || (n == 2 && d[0] == d[3])) {
-        for (int c = 0; c < 4; c++) if (d[c]) { pie(c, true); ring(c); }
+        for (int c = 0; c < 4; c++) if (d[c]) { pie(c, true); ring(c, true); }
     } else if (n == 3) {
-        for (int c = 0; c < 4; c++) if (!d[c]) { pie(c, false); ring(c); }
+        for (int c = 0; c < 4; c++) if (!d[c]) { pie(c, false); ring(c, false); }
     } else if (n == 2 && d[0] == d[1]) {
         const float a = d[0] ? 0.f : 0.5f;
         p.add({{0, a}, {1, a}, {1, a + 0.5f}, {0, a + 0.5f}}, dark);
-        p.flat({{0, 0.5f - w}, {1, 0.5f - w}, {1, 0.5f + w}, {0, 0.5f + w}}, INK);
+        p.add({{0, 0.5f - w}, {1, 0.5f - w}, {1, 0.5f + w}, {0, 0.5f + w}}, [&](V2 q) { return across(q.z, d[0], q); });
     } else if (n == 2) {
         const float a = d[0] ? 0.f : 0.5f;
         p.add({{a, 0}, {a + 0.5f, 0}, {a + 0.5f, 1}, {a, 1}}, dark);
-        p.flat({{0.5f - w, 0}, {0.5f + w, 0}, {0.5f + w, 1}, {0.5f - w, 1}}, INK);
+        p.add({{0.5f - w, 0}, {0.5f + w, 0}, {0.5f + w, 1}, {0.5f - w, 1}}, [&](V2 q) { return across(q.x, d[0], q); });
     }
 }
 
@@ -174,6 +192,7 @@ void note(std::vector<Seg> (&to)[N][N], V2 a, V2 b) {
 
 void build() {
     s_pieces.assign(N * N, {});
+    shade_feet();
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) { s_foot[z][x].clear(); s_seam[z][x].clear(); s_cross[z][x].clear(); }
     for (const V2& c : s_plan.crosses) {
         for (int z = std::max(0, (int)c.z - 1); z <= std::min(N - 1, (int)c.z + 1); z++)
@@ -235,19 +254,17 @@ void build() {
                         const float ln = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
                         const float dot = (n.x * SUN.x + n.y * SUN.y + (s_flip ? -1.f : 1.f) * n.z * SUN.z) / ln;
                         const float lit = 0.72f + 0.32f * std::max(0.f, dot) + (hgt(x + (k & 1), z + (k >> 1)) > 0 ? 0.02f : -0.035f);
-                        c[k >> 1][k & 1] = {t.col.r * lit, t.col.g * lit, t.col.b * lit};
+                        const int cx = x + (k & 1), cz = z + (k >> 1);
+                        // a side goes from dark at its foot to warm light at its top
+                        const float up = t.level ? 1.f : hgt(cx, cz) > 0 ? std::clamp(0.7f + hgt(cx, cz) * 0.1f, 0.f, 1.f) : 0.f;
+                        const Rgb base = t.level ? mul(t.col, 1 + 0.07f * drift(cx, cz)) : mix(mul(t.col, 0.8f), mix(t.col, {255, 232, 170}, 0.3f), up);
+                        c[k >> 1][k & 1] = mul(base, lit);
                     }
                     // the triangle itself: its corners' colours
                     p.add({p.t[0], p.t[1], p.t[2]}, [&](V2 q) { return c[q.z > 0.5f][q.x > 0.5f]; });
-                    if (t.level && s_plan.top[z][x] == 'g')
-                        for (const V2& m : s_cross[z][x]) {
-                            const V2 q = local(m);
-                            p.flat(capsule({q.x - 0.3f, q.z}, {q.x + 0.3f, q.z}, 0.13f), CROSS);
-                            p.flat(capsule({q.x, q.z - 0.3f}, {q.x, q.z + 0.3f}, 0.13f), CROSS);
-                        }
-                    if (t.level) for (const Seg& s : s_seam[z][x]) p.flat(capsule(local(s.a), local(s.b), 0.05f), INK);
+                    if (t.level) for (const Seg& s : s_seam[z][x]) p.flat(capsule(local(s.a), local(s.b), 0.03f), RIM);
                 }
-                if (t.grass) for (const Seg& s : s_foot[z][x]) p.flat(capsule(local(s.a), local(s.b), 0.085f), INK);
+                if (t.grass) for (const Seg& s : s_foot[z][x]) p.flat(capsule(local(s.a), local(s.b), 0.04f), FOOT);
                 shapes += piece.shapes.size();
             }
     plog("hd: ground painted, %.1f shapes a triangle\n", (double)shapes / (N * N * 4));
