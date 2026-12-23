@@ -7,6 +7,8 @@
 - Mouse aim: your buddy looks and fires where the mouse points, whatever way he walks (PROTO 32). *Aim assist* off: he looks
   for no target and fires straight. *Move towards aim* on: up walks to the pointer, left and right are side steps. All
   three are in the battle's menu and in the launcher's Settings, Controls tab.
+- Custom levels: a turret can be built from crates and placed. It comes out as a black crate to carry where you want it;
+  break the crate and the turret stands there and fights for your team (PROTO 32).
 
 ### Changed
 - European disc: the battle's menu is in the disc's language, Italian and Spanish too.

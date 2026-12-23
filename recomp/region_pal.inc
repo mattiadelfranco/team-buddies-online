@@ -217,6 +217,12 @@ static Patch k_patches[] = {
     {"MNU", 0x800C6150u, "+ 4u", "+ (c->r[18] == 0u ? 8u : 4u)"},
     {"MNU", 0x800C6154u, "+ 1u", "+ (c->r[18] == 0u ? 2u : 1u)"},
     {"MNU", 0x800C6160u, "+ 4u", "+ (c->r[18] == 2u ? 8u : 4u)"},
+    // a turret built from crates (turret_kit.cpp): a broken kit opens as a black crate, with its own item in it; a
+    // player's turret is packed in one instead of standing on the pad; no crate stacks with a kit
+    {"GAME", 0x800E6D38u, nullptr, "c->r[2] = turret_kit_open(c->r[17], c->r[2]);"},
+    {"GAME", 0x800E6F94u, nullptr, "c->r[4] = turret_kit_item(c->r[17], c->r[4]);"},
+    {"GAME", 0x800E6FE0u, nullptr, "if (turret_kit_pack(c)) goto L_800E6FEC;"},
+    {"GAME", 0x800E6344u, nullptr, "if (turret_kit(c->r[5]) || turret_kit(c->r[6])) c->r[3] = 0;"},
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
@@ -262,6 +268,8 @@ static Hook k_call_hooks[] = {
     {"ENG", 0x80055BD8u, "mouse_aim_unit(c->r[17]);"},
     {"ENG", 0x80056558u, "c->r[19] &= mouse_aim_pose(c->r[17]);"},
     {"ENG", 0x8005A45Cu, "c->r[2] = mouse_aim_target(c->r[16], c->r[2]);"},
+    // a vehicle came out of a crate: a turret gets the team of who broke it (turret_kit.cpp)
+    {"ENG", 0x800736FCu, "turret_team(c);"},
 };
 // Tables with room for four, moved to free RAM (layout: runtime/six.cpp): in every function that holds one of `at`,
 // "register + imm" (the table's address, its upper half in the register) becomes the new address.
