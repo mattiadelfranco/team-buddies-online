@@ -1781,7 +1781,7 @@ static bool online_ids(uint64_t& build, uint64_t& disc) {
 static tbm::About my_about() {
     std::lock_guard<std::mutex> g(s_ids_mutex);
     return tbm::about_make(plat::to_utf8(s_version).c_str(), (uint16_t)s_ids.proto,
-                           s_disc.state == 1 ? plat::to_utf8(kDiscCode).c_str() : "");
+                           plat::to_utf8(kDiscCode).c_str());
 }
 // "Version 0.15.0  ·  European disc (SCES-02986)"
 static std::wstring about_line(const tbm::About& a) {
