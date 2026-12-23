@@ -74,7 +74,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -596,6 +596,37 @@ void draw_sight_pointer(const Fx& f) {
     bodies(f.view, {{&drop, [=, &f](V3 p) { return V3{f.at.x + (c * p.x - s * p.z) * k, y + p.y * k, f.at.z + (s * p.x + c * p.z) * k}; }}}, sight_colours(f.what), k);
 }
 
+// a wave: a ring that runs along the ground, a ball in its colours, bolts or splinters that run with it
+const Rgb WAVES[5][3] = {{hex(0x0a3f9c), hex(0x2f8df2), hex(0xa8e4ff)}, {hex(0x4a158a), hex(0xa24cf0), hex(0xeac4ff)}, {hex(0x1b6a12), hex(0x5fd02c), hex(0xd4ff9a)},
+                         {hex(0x1666a4), hex(0x6fd0f4), hex(0xeefcff)}, {hex(0x8a8478), hex(0xe8e2d2), hex(0xffffff)}};
+enum { ELECTRIC, TELEPORT, POISON, COLD, WHITE };
+float wave_ring(const Fx& f) { return f.high > 0 ? f.high : f.size * lin(.25f, 1.35f, ease(f.t)); }
+void draw_wave_ring(const Fx& f) {
+    const float r = wave_ring(f), w = f.size * (.42f * std::pow(1 - f.t, 1.2f) + .004f);
+    const Rgb (&c)[3] = WAVES[f.what];
+    part(0);
+    band(f.view, f.at, std::max(0.f, r - w), r + w * .22f, c[0]);
+    band(f.view, f.at, std::max(0.f, r - w * .80f), r, c[2]);
+    band(f.view, f.at, std::max(0.f, r - w * .58f), std::max(0.f, r - w * .18f), c[1]);
+}
+void draw_wave(const Fx& f) {
+    const Rgb (&c)[3] = WAVES[f.what];
+    const float k = f.size, u = (f.t - .4f) / .45f, q = k * f.heat * lin(.35f, .85f, ease(f.t * 2)) * (f.t < .4f ? 1 : std::clamp(1 - u * u, 0.f, 1.f)), r = wave_ring(f) * 1.02f, h = k * .62f * (1 - f.t * f.t);
+    const V3 e = f.view.eye - f.at;
+    const float yaw = std::atan2(e.x, -e.z);
+    const int n = f.what == ELECTRIC ? 6 : f.what == COLD ? 7 : 0;
+    part(0);
+    for (int front = 0; front < 2; front++) {
+        for (int i = 0; i < n && h > .03f * k; i++) {
+            const float a = (float)i * TAU / (float)n + .4f;
+            const V3 o = {std::cos(a) * r, h * .8f, std::sin(a) * r};
+            if ((o.x * e.x + o.z * e.z >= 0) == (front != 0)) solid(f.view, power_up(f.what == COLD ? SPIKE : BOLT), {f.at + o, h, std::cos(yaw), std::sin(yaw)});
+        }
+        if (!front && q > .03f * k)
+            balls(f.view, {{f.at + V3{0, q * .62f, 0}, q}}, .86f, [&](V3, V3 m) { const float l = .5f + .5f * dot(m, LIGHT); return mix(mix(c[0], c[1], smooth(0, .55f, l)), c[2], smooth(.6f, 1, l) * .8f); }, c[0], c[2], 8, 4.6f);
+    }
+}
+
 // what is drawn after a packet: the effect itself, or what of it lies on the ground
 enum { WHOLE = 0, BEHIND = 1 };
 struct Due { int fx, how; };
@@ -608,6 +639,7 @@ void lay(const Fx& f) { // the part of it on the ground
     case DOME: draw_dome_foot(f); break;
     case SIGHT: draw_sight_ring(f); break;
     case BLAST: if (f.at.y - ground(f.at.x, f.at.z) < f.size) draw_scorch(f); break; // in the air: no mark
+    case WAVE: if (f.at.y - ground(f.at.x, f.at.z) < f.size) draw_wave_ring(f); break;
     default: break;
     }
 }
@@ -704,14 +736,21 @@ void hd_fx_sight_end(CPU*) {
     close();
 }
 
-void hd_fx_wave(CPU* c) { // a wave of pressure: kinds 0 and 4 are explosions
+void hd_fx_wave(CPU* c) { // a wave of pressure: kinds 0 and 4 are explosions, the others see WAVES
+    static const s8 WHICH[8] = {-1, ELECTRIC, TELEPORT, WHITE, -1, WHITE, POISON, COLD}, LIFE[8] = {25, 14, 25, 13, 25, 33, 16, 25};
     const u32 r = c->r[4], kind = mem_read16(r + 14);
-    if (!s_view || s_open || (kind != 0 && kind != 4)) return;
-    open(BLAST, at_pos(r));
-    s_now.t = std::min(1.f, (float)(mem_read16(r + 12) + 1) / 26);
-    s_now.size = (float)mem_read16(r + 16) * 0.5f;
+    if (!s_view || s_open || kind > 7) return;
+    open(WHICH[kind] < 0 ? BLAST : WAVE, at_pos(r));
+    // how wide the game draws each, and how much of it is the ball in the middle; a kick's ring (3) runs at one speed
+    static const float WIDE[8] = {.5f, .5f, 1.25f, 0, .5f, 1, .5f, .65f}, BALL[8] = {1, 1, .4f, 0, 1, .6f, 1, 1};
+    const int frame = mem_read16(r + 12);
+    s_now.t = std::min(1.f, (float)((kind == 7 ? std::max(0, LIFE[7] - frame) : frame) + 1) / (float)(LIFE[kind] + 1)); // the ice's frame runs down
+    s_now.size = kind == 3 ? 770 : (float)mem_read16(r + 16) * WIDE[kind];
+    s_now.heat = BALL[kind];
+    if (kind == 3) s_now.high = (float)(frame + 1) * 192 + 200;
+    s_now.what = WHICH[kind];
 }
-void hd_fx_wave_end(CPU*) { if (s_open && s_now.kind == BLAST) close(); }
+void hd_fx_wave_end(CPU*) { if (s_open && (s_now.kind == BLAST || s_now.kind == WAVE)) close(); }
 
 void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictures of smoke
     const u32 r = c->r[4];
@@ -782,7 +821,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             continue;
         }
         if (f.age != 100) continue;
-        const float r = f.kind == ITEM ? 150 : f.kind == BLAST ? f.size * 1.4f : f.size * 1.1f;
+        const float r = f.kind == ITEM ? 150 : f.kind == WAVE ? f.size * f.heat : f.kind == BLAST ? f.size * 1.4f : f.size * 1.1f;
         const V3 mid = f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
         HdVertex o;
         if (f.view.place(mid, o)) {
@@ -838,6 +877,7 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case FLAMES: draw_flames(f, k.how != BEHIND); break;
             case STARS: draw_stars(f, k.how != BEHIND); break;
             case ICE: if (k.how != BEHIND) draw_ice(f); break;
+            case WAVE: draw_wave(f); break;
             case LEFT_OUT: break;
             }
         }
