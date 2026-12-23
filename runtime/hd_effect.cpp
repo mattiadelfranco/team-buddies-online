@@ -411,7 +411,7 @@ void draw_dust(const Fx& f, bool front) { // the half behind the crate, or befor
 struct Tongue { float x, back, y, r, h, bend, phase; };
 void draw_flames(const Fx& f, bool front) { // tongues behind the unit, before it, and one on its head
     static const Tongue BACK[4] = {{-.98f, .35f, 0, .62f, 2.7f, -.30f, 0}, {-.48f, .95f, 0, .72f, 4.0f, .34f, .35f}, {.40f, .95f, 0, .76f, 4.5f, -.36f, .7f}, {1.02f, .35f, 0, .62f, 3.1f, .32f, .15f}},
-                        FRONT[4] = {{-1.16f, -.95f, 0, .44f, 1.25f, -.22f, .5f}, {-.30f, -1.55f, 0, .40f, 1.10f, .20f, .05f}, {.42f, -1.52f, 0, .44f, 1.20f, -.20f, .6f}, {1.18f, -.95f, 0, .45f, 1.25f, .24f, .85f}},
+                        FRONT[4] = {{-1.24f, -1.00f, 0, .40f, 2.30f, -.26f, .5f}, {-.44f, -1.75f, 0, .34f, 1.75f, .22f, .05f}, {.50f, -1.72f, 0, .36f, 1.90f, -.22f, .6f}, {1.26f, -1.00f, 0, .41f, 2.35f, .28f, .85f}},
                         HEAD[1] = {{.04f, 0, 3.02f, .34f, 1.25f, .26f, .4f}};
     const float k = f.size, t = (float)(g_dbg_frames % 100) / 50;
     const V3 e = unit(f.view.eye - f.at), away = unit({-e.x, 0, -e.z}), side = unit(cross(e, {0, 1, 0})) * -1;
