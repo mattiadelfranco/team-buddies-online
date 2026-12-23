@@ -9,6 +9,7 @@
 // Every triangle the game draws becomes a list of convex polygons cut to it, worked out once per map.
 #include "hd_world.h"
 #include <algorithm>
+#include <map>
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -232,15 +233,21 @@ Poly capsule(V2 a, V2 b, float r) { // a line of half width r with round ends
     return p;
 }
 
+// the light on the grass: the sun's on the drawn land, less at the foot of a hill and in its shadow; level ground far
+// from any change of level keeps one colour
+float ground_light(int x, int z, V2 q) {
+    const float wx = x + q.x, wz = z + q.z;
+    const float foot = std::max(0.f, 1 - distance(s_foot[z][x], wx, wz) / 1.9f);
+    return sun_at(wx, wz) / 0.97f * (1 - 0.10f * foot * foot) * (1 + 0.45f * relief(wx, wz)) * (1 - 0.18f * cast(wx, wz, 0));
+}
+// the light on raised land: the sun's, the shadow of higher land, darker in a hollow and at the foot of a slope
+float land_light(float wx, float wz) {
+    return sun_at(wx, wz) * (1 - 0.10f * cast(wx, wz, soft_h(wx, wz) + 0.15f)) * (1 + 0.45f * relief(wx, wz));
+}
+
 void paint_grass(Painter& p, int x, int z) {
     const Rgb l0 = light_row(z), l1 = light_row(z + 1);
-    // the light on the grass: the sun's on the drawn land, less at the foot of a hill and in its shadow; level ground far
-    // from any change of level keeps one colour
-    auto ground = [&](V2 q) {
-        const float wx = x + q.x, wz = z + q.z;
-        const float foot = std::max(0.f, 1 - distance(s_foot[z][x], wx, wz) / 1.9f);
-        return sun_at(wx, wz) / 0.97f * (1 - 0.10f * foot * foot) * (1 + 0.45f * relief(wx, wz)) * (1 - 0.18f * cast(wx, wz, 0));
-    };
+    auto ground = [&](V2 q) { return ground_light(x, z, q); };
     auto light = [&](V2 q) {
         const Rgb c = {l0.r + (l1.r - l0.r) * q.z, l0.g + (l1.g - l0.g) * q.z, l0.b + (l1.b - l0.b) * q.z};
         return lit(c, ground(q));
@@ -293,6 +300,17 @@ void note(std::vector<Seg> (&to)[N][N], V2 a, V2 b) {
     for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) to[z][x].push_back({a, b});
 }
 
+// a corner of an outline made round: a piece between the corner and its arc takes the colour of the other side
+struct Patch { V2 a, b, c; bool grass, dark; Rgb col; };
+std::vector<Patch> s_patch[N][N];
+const Tri& tri_at(const std::vector<Tri>& tris, V2 p) {
+    const int x = std::clamp((int)p.x, 0, N - 1), z = std::clamp((int)p.z, 0, N - 1);
+    const Tri* t = &tris[((size_t)z * N + x) * 2];
+    const float u = p.x - x, v = p.z - z;
+    const int o = t[0].out;
+    return (o == 0 ? u + v >= 1 : o == 3 ? u + v <= 1 : o == 1 ? v >= u : v <= u) ? t[0] : t[1];
+}
+
 struct Corner { Rgb col; V3 n; };
 std::vector<std::vector<Corner>> s_corner;
 Corner& corner_of(int x, int z, Rgb col) {
@@ -305,7 +323,7 @@ Corner& corner_of(int x, int z, Rgb col) {
 void build() {
     find_free();
     s_pieces.assign(N * N, {});
-    for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) { s_foot[z][x].clear(); s_seam[z][x].clear(); s_rim[z][x].clear(); s_cross[z][x].clear(); }
+    for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) { s_foot[z][x].clear(); s_seam[z][x].clear(); s_rim[z][x].clear(); s_cross[z][x].clear(); s_patch[z][x].clear(); }
     for (const V2& c : s_plan.crosses) {
         for (int z = std::max(0, (int)c.z - 1); z <= std::min(N - 1, (int)c.z + 1); z++)
             for (int x = std::max(0, (int)c.x - 1); x <= std::min(N - 1, (int)c.x + 1); x++) s_cross[z][x].push_back(c);
@@ -322,11 +340,12 @@ void build() {
         for (int k = 0; k < 3; k++) { Corner& c = corner_of(t.cx[k], t.cz[k], t.col); c.n.x += t.n.x; c.n.y += t.n.y; c.n.z += t.n.z; }
     }
     // lines where a slope meets the grass and where two colours meet
+    std::vector<Seg> foot, seam;
     auto edges = [&](const Tri& a, const Tri& b, V2 p, V2 q) {
         if (a.grass != b.grass) {
-            if (!(a.grass ? b : a).level) note(s_foot, p, q);
+            if (!(a.grass ? b : a).level) foot.push_back({p, q});
         } else if (!a.grass) {
-            if (!same(a.col, b.col)) note(s_seam, p, q);
+            if (!same(a.col, b.col)) seam.push_back({p, q});
             if (a.level != b.level) note(s_rim, p, q);
         }
     };
@@ -342,6 +361,51 @@ void build() {
             if (x + 1 < N) edges(pick(x, z, 1, 3), pick(x + 1, z, 0, 2), {fx + 1, fz}, {fx + 1, fz + 1});
             if (z + 1 < N) edges(pick(x, z, 2, 3), pick(x, z + 1, 0, 1), {fx, fz + 1}, {fx + 1, fz + 1});
         }
+    // an outline's corners are quarters of a circle, as the grass's patches: half a square from the corner on each side
+    auto round_off = [&](const std::vector<Seg>& lines, std::vector<Seg> (&to)[N][N]) {
+        std::map<std::pair<int, int>, std::vector<V2>> ends;
+        for (const Seg& l : lines) { ends[{(int)l.a.x, (int)l.a.z}].push_back(l.b); ends[{(int)l.b.x, (int)l.b.z}].push_back(l.a); }
+        auto unit = [](V2 from, V2 to) { const float d = std::hypot(to.x - from.x, to.z - from.z); return V2{(to.x - from.x) / d, (to.z - from.z) / d}; };
+        auto bent = [&](V2 v) {
+            const auto it = ends.find({(int)v.x, (int)v.z});
+            if (it == ends.end() || it->second.size() != 2) return false;
+            const V2 e = unit(v, it->second[0]), f = unit(v, it->second[1]);
+            return e.x * f.x + e.z * f.z > -0.999f;
+        };
+        const float D = 0.5f;
+        for (const auto& [key, far] : ends) {
+            const V2 v = {(float)key.first, (float)key.second};
+            if (!bent(v)) continue;
+            const V2 e = unit(v, far[0]), f = unit(v, far[1]), bis = unit({0, 0}, {e.x + f.x, e.z + f.z});
+            const float half = std::acos(std::clamp(e.x * f.x + e.z * f.z, -1.f, 1.f)) / 2, rad = D * std::tan(half);
+            const V2 o = {v.x + bis.x * D / std::cos(half), v.z + bis.z * D / std::cos(half)};
+            const V2 from = {v.x + e.x * D, v.z + e.z * D}, upto = {v.x + f.x * D, v.z + f.z * D};
+            const float a0 = std::atan2(from.z - o.z, from.x - o.x);
+            float turn = std::atan2(upto.z - o.z, upto.x - o.x) - a0;
+            if (turn > 3.1415927f) turn -= 6.2831853f;
+            if (turn < -3.1415927f) turn += 6.2831853f;
+            const Tri& other = tri_at(tris, {v.x - bis.x * 0.05f, v.z - bis.z * 0.05f});
+            const bool dark = s_plan.dark[key.second][key.first];
+            V2 last = from;
+            for (int k = 1; k <= 8; k++) {
+                const float a = a0 + turn * k / 8;
+                const V2 q = k == 8 ? upto : V2{o.x + rad * std::cos(a), o.z + rad * std::sin(a)};
+                note(to, last, q);
+                for (int z = std::max(0, key.second - 1); z <= std::min(N - 1, key.second); z++)
+                    for (int x = std::max(0, key.first - 1); x <= std::min(N - 1, key.first); x++)
+                        s_patch[z][x].push_back({v, last, q, other.grass, dark, other.col});
+                last = q;
+            }
+        }
+        for (const Seg& l : lines) {
+            const V2 d = unit(l.a, l.b);
+            const float ca = bent(l.a) ? D : 0, cb = bent(l.b) ? D : 0;
+            if (std::hypot(l.b.x - l.a.x, l.b.z - l.a.z) - ca - cb < 0.001f) continue;
+            note(to, {l.a.x + d.x * ca, l.a.z + d.z * ca}, {l.b.x - d.x * cb, l.b.z - d.z * cb});
+        }
+    };
+    round_off(foot, s_foot);
+    round_off(seam, s_seam);
     plog("hd: ground laid out\n");
 }
 
@@ -359,23 +423,7 @@ void paint(int x, int z, int out) {
                 auto local = [&](V2 q) { return V2{q.x - x, q.z - z}; };
                 if (t.grass) paint_grass(p, x, z);
                 else {
-                    float h[2][2];
-                    for (int k = 0; k < 4; k++) h[k >> 1][k & 1] = hgt(x + (k & 1), z + (k >> 1));
-                    // a value given at the corners, over the triangle's plane
-                    auto plane = [&](const float (&v)[2][2], V2 q) {
-                        auto at = [&](V2 r) { return v[r.z > 0.5f][r.x > 0.5f]; };
-                        const V2 a = p.t[0], b = p.t[1], e = p.t[2];
-                        const float det = (b.x - a.x) * (e.z - a.z) - (b.z - a.z) * (e.x - a.x);
-                        const float u = ((q.x - a.x) * (e.z - a.z) - (q.z - a.z) * (e.x - a.x)) / det;
-                        const float w = ((b.x - a.x) * (q.z - a.z) - (b.z - a.z) * (q.x - a.x)) / det;
-                        return at(a) * (1 - u - w) + at(b) * u + at(e) * w;
-                    };
-                    // the sky's light, the face's own, lighter towards the top; flat tops lighter at their rim
-                    auto shade = [&](V2 q) {
-                        const float wx = x + q.x, wz = z + q.z, y = plane(h, q);
-                        float l = sun_at(wx, wz) * (1 - 0.10f * cast(wx, wz, y + 0.15f)) * (1 + 0.45f * relief(wx, wz));
-                        return l;
-                    };
+                    auto shade = [&](V2 q) { return land_light(x + q.x, z + q.z); };
                     p.add({p.t[0], p.t[1], p.t[2]}, [&](V2 q) { return lit(t.col, shade(q)); });
                     if (t.level && s_plan.top[z][x] == 'g')
                         for (const V2& m : s_cross[z][x]) {
@@ -385,10 +433,15 @@ void paint(int x, int z, int out) {
                             p.add(capsule({q.x - 0.3f, q.z}, {q.x + 0.3f, q.z}, 0.13f), cross);
                             p.add(capsule({q.x, q.z - 0.3f}, {q.x, q.z + 0.3f}, 0.13f), cross);
                         }
-                    if (!t.level)
-                        for (const Seg& s : s_seam[z][x]) p.add(capsule(local(s.a), local(s.b), 0.05f), [](V2) { return INK; });
                 }
-                if (t.grass) for (const Seg& s : s_foot[z][x]) p.add(capsule(local(s.a), local(s.b), 0.085f), [](V2) { return INK; });
+                for (const Patch& f : s_patch[z][x]) {
+                    Poly q = {local(f.a), local(f.b), local(f.c)};
+                    if ((q[1].x - q[0].x) * (q[2].z - q[0].z) - (q[1].z - q[0].z) * (q[2].x - q[0].x) < 0) std::swap(q[1], q[2]);
+                    if (f.grass) p.add(q, [&](V2 r) { return lit(f.dark ? DARK : light_row(z), ground_light(x, z, r)); });
+                    else p.add(q, [&](V2 r) { return lit(f.col, land_light(x + r.x, z + r.z)); });
+                }
+                if (!t.grass) for (const Seg& s : s_seam[z][x]) p.add(capsule(local(s.a), local(s.b), 0.03f), [](V2) { return INK; });
+                for (const Seg& s : s_foot[z][x]) p.add(capsule(local(s.a), local(s.b), 0.045f), [](V2) { return INK; });
                 piece.made = true;
             }
         }
