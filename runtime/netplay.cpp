@@ -1836,6 +1836,13 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 pack_got[c.index] = true;
                 if (--pack_missing) continue;
                 if (fnv(pack_buf.data(), pack_buf.size()) == pack) {
+                    tbmap::Map m;   // checked here, in the waiting room: a session without it would drift apart
+                    std::string err;
+                    if (!tbmap::parse(pack_buf, "(from the host)", m, err)) {
+                        plog("netplay: the host's custom level is refused: %s\n", err.c_str());
+                        fail("The host's custom level is damaged or not safe to load.");
+                        return false;
+                    }
                     pack_have = pack;
                     s_rx_pack = pack_buf;
                     plog("netplay: the host's custom level is here (%zu bytes)\n", pack_buf.size());
