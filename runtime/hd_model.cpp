@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <string>
 #include <unordered_map>
 
 namespace {
@@ -285,7 +286,8 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos) {
     const int kind = kind_of(hash);
     static const bool tell = getenv("TB_HD_DUMP") != nullptr;
     if (tell) { static std::map<u32, u32> told; if (told.insert({hash, model}).second) plog("model %08X hash %08X kind %d\n", model, hash, kind); }
-    if (!kind) return;
+    // the port's buddies wait for their expressions: until then the game's own, unless TB_HD_BUDDIES is set
+    static const bool buddies = getenv("TB_HD_BUDDIES") != nullptr;
     Seen s;
     s.kind = kind; s.lo = pos; s.model = model; s.col = col & 0xFFFFFF;
     s.clut = (u16)(clut >> 16); s.page = (u16)page; s.u = clut & 255; s.v = clut >> 8 & 255;
@@ -299,6 +301,7 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos) {
     // the game squeezes the picture through the matrix, a row for each direction: the rows' lengths say how much
     auto len = [&](int r) { return (float)std::sqrt(s.m[r][0] * s.m[r][0] + s.m[r][1] * s.m[r][1] + s.m[r][2] * s.m[r][2]); };
     if (len(2) > 0) s_eye = {s.ox, s.oy, s.h * s.wide * len(0) / len(2), s.h * len(1) / len(2)};
+    if (!kind || !buddies) return;
     s_open = s;
     s_on = true;
 }
@@ -546,6 +549,67 @@ void paint_base(Canvas g, Rgb cloth, Rgb band) {
     g.rect(0, 0, 1.02f, 1.02f, K_INK); g.rect(0.014f, 0.014f, 0.99f, 0.99f, steel);
 }
 
+// The vehicles share four pictures of 64 x 64: what they roll on, the hull, the guns, lights and grilles. Painted like the
+// crates: plain colours, black lines, the shapes where the game has them.
+enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS };
+struct Paints { Rgb hull, panel; };
+const Rgb K_STEEL = {118, 124, 138}, K_STEEL_LIGHT = {178, 184, 198}, K_RUBBER = {54, 55, 62}, K_CREAM = {238, 236, 228};
+void arrow_down(Canvas g, float x, float y) { // its tip at x, y
+    auto shape = [&](float l, Rgb c) {
+        g.fig({{x - 4 - l, y - 17 - l}, {x + 4 + l, y - 17 - l}, {x + 4 + l, y - 9}, {x - 4 - l, y - 9}}, c);
+        g.fig({{x - 8.6f - l * 2.1f, y - 9.6f - l}, {x + 8.6f + l * 2.1f, y - 9.6f - l}, {x, y - 0.6f + l * 1.5f}}, c);
+    };
+    shape(1.1f, K_INK); shape(0, K_CREAM);
+}
+void hole(Canvas g, float x, float y, float r) { g.disc(x, y, r, K_INK); g.disc(x, y, r - 1.5f, {30, 31, 37}); }
+void paint_roll(Canvas g, const Paints& p) {
+    g.rect(0, 0, 64, 64, K_RUBBER);
+    static const float FIRST[4] = {0, 6, 4, 2}; // the tread moves by showing the next row
+    for (int row = 0; row < 4; row++) for (float x = FIRST[row] - 8; x < 64; x += 8) {
+        const float a = std::max(0.f, x), b = std::min(64.f, x + 2), c = std::min(64.f, x + 3.1f);
+        if (c > a) g.rect(a, row * 4.f, c - a, 4, {88, 90, 100});
+        if (b > a) g.rect(a, row * 4.f, b - a, 4, K_INK);
+    }
+    g.rect(0, 16, 17, 22, {42, 43, 49}); hole(g, 8.2f, 25, 7.2f);
+    // the wheels: quarters around 40, 40
+    auto quarter = [&](float r, int from, Rgb c) { Canvas::Pts q = {{40, 40}}; for (int i = 0; i <= 10; i++) { const float a = 1.5707963f * ((float)from + i / 10.f); q.push_back({40 + r * std::cos(a), 40 + r * std::sin(a)}); } g.fig(q, c); };
+    g.rect(17, 16, 23, 24, K_STEEL); quarter(7.2f, 2, K_INK); quarter(4.8f, 2, K_CREAM);
+    g.rect(40, 16, 24, 24, K_STEEL_LIGHT); quarter(16.4f, 3, K_INK); quarter(14.4f, 3, K_RUBBER); quarter(9, 3, K_INK); quarter(7, 3, K_STEEL_LIGHT);
+    g.rect(40, 40, 24, 24, K_CREAM); quarter(7.2f, 0, K_INK); quarter(4.8f, 0, K_CREAM);
+    g.disc(34.6f, 45.2f, 3.9f, K_INK); g.disc(34.6f, 45.2f, 2.3f, K_CREAM);
+    g.rect(0, 38, 17, 11, {250, 192, 24});
+    g.rect(0, 49, 17, 15, p.hull);
+}
+void paint_hull(Canvas g, const Paints& p) { g.rect(0, 0, 64, 64, p.hull); arrow_down(g, 15.5f, 58); arrow_down(g, 47.5f, 58); }
+void paint_gun(Canvas g, const Paints& p) {
+    g.rect(0, 0, 64, 64, p.hull);
+    g.rect(0, 0, 11, 37, K_STEEL); g.rect(6.5f, 0, 3, 37, K_STEEL_LIGHT);
+    g.rect(11, 14, 11, 23, K_STEEL); hole(g, 16.2f, 19, 4.6f); hole(g, 16.2f, 31, 4.6f);
+    g.rect(0, 37, 22, 27, K_STEEL); g.rect(3.5f, 37, 3, 27, K_STEEL_LIGHT); g.rect(14.5f, 37, 3, 27, K_STEEL_LIGHT);
+    g.fig({{34, 0}, {59, 0}, {59, 5}, {58, 7}, {56, 8}, {37, 8}, {35, 7}, {34, 5}}, K_INK);
+    g.fig({{36, 0}, {57, 0}, {57, 4.6f}, {56, 6}, {37, 6}, {36, 4.6f}}, p.panel);
+    hole(g, 46, 24, 12.2f);
+}
+void paint_lamps(Canvas g, const Paints& p) {
+    g.rect(0, 0, 64, 64, p.hull);
+    arrow_down(g, 14.6f, 24.6f); hole(g, 49.2f, 14, 12.2f);
+    g.fig({{0, 29}, {34, 29}, {37, 30}, {39, 32}, {40, 35}, {40, 61}, {45, 61}, {45, 64}, {0, 64}}, K_INK);
+    g.fig({{0, 31}, {33.5f, 31}, {36, 32}, {37.4f, 34}, {38, 36}, {38, 64}, {0, 64}}, p.panel);
+    for (const auto& c : {std::array<float, 2>{7, 45}, {19, 45}, {7, 57}, {19, 57}, {31, 57}}) g.disc(c[0], c[1], 4.9f, K_INK);
+    for (float y : {31.f, 45.f}) { g.soft(46, y, 14, 10, 4.4f, K_INK); g.soft(47.9f, y + 1.9f, 10.2f, 6.2f, 2.8f, K_CREAM); }
+    g.rect(58, 61, 2, 3, K_INK); g.rect(60, 61, 4, 3, p.panel);
+}
+Sheet sheet_of(const Seen& s, int u, int v) { // by some points of the picture, whatever its palette
+    const u16* vr = gpu_vram();
+    const int tx = (s.page & 15) * 64, ty = (s.page >> 4 & 1) * 256;
+    u32 h = 2166136261u;
+    for (int k = 0; k < 64; k++) {
+        const int x = u + (k * 37 & 63), y = v + (k * 13 + (k >> 2) & 63);
+        h = (h ^ (vr[((ty + y) & 511) * 1024 + ((tx + x / 4) & 1023)] >> ((x & 3) * 4) & 15)) * 16777619u;
+    }
+    return h == 0xFFA45EA9u ? ROLL : h == 0x684F947Eu ? HULL : h == 0x46BDD059u ? GUN : h == 0xD2527A9Cu ? LAMPS : NO_SHEET;
+}
+
 std::vector<Dot> cut(std::vector<Dot> p, const V3* t) { // to a triangle, whichever way it turns
     const float turn = (t[1].x - t[0].x) * (t[2].y - t[0].y) - (t[1].y - t[0].y) * (t[2].x - t[0].x) < 0 ? -1.f : 1.f;
     for (int k = 0; k < 3 && p.size() >= 3; k++) {
@@ -608,6 +672,25 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         team_of(texel(s, 197, 20), cloth, band);
         n = number(2, 0, cloth, band);
         if (n >= 0 && s_pictures.size() > had) paint_base({s_pictures.back(), 0, 0}, cloth, band);
+    } else if ((page >> 7 & 3) == 0 && (u0 ^ u1) < 64 && (v0 ^ v1) < 64) {
+        const Sheet sheet = sheet_of(s, u0 & 192, v0 & 192);
+        if (!sheet) return -1;
+        s.u = u0 & 192; s.v = v0 & 192;
+        Rgb game = texel(s, sheet == ROLL ? 4 : 62, sheet == LAMPS ? 2 : 62);
+        const bool flash = std::min({texel(s, 1, 1).r, texel(s, 40, 22).r, texel(s, 48, 14).r, game.b}) > 200; // hit: all white for a moment
+        Paints p;
+        p.hull = is(game, 148, 189, 0) ? Rgb{170, 174, 38} : Rgb{game.r * 0.80f + 28, game.g * 0.80f + 28, game.b * 0.76f + 28}; // olive, warmer than the grass
+        if (flash) p.hull = K_WHITE;
+        p.panel = {p.hull.r * 0.56f, p.hull.g * 0.62f, p.hull.b * 0.86f + 12};
+        n = number(8 + sheet, flash, p.hull, p.panel);
+        if (n >= 0 && s_pictures.size() > had) {
+            Canvas g{s_pictures.back(), 0, 0};
+            if (flash) g.rect(0, 0, 64, 64, K_WHITE);
+            else if (sheet == ROLL) paint_roll(g, p);
+            else if (sheet == HULL) paint_hull(g, p);
+            else if (sheet == GUN) paint_gun(g, p);
+            else paint_lamps(g, p);
+        }
     }
     return n;
 }

@@ -765,7 +765,12 @@ struct HwRenderer : Renderer {
             for (VertexF& q : g) q.u = q.r;
             hd_square(g, s);
         }
-        const int uv[3][2] = {{v[0].u, v[0].v}, {v[1].u, v[1].v}, {v[2].u, v[2].v}};
+        int uv[3][2] = {{v[0].u, v[0].v}, {v[1].u, v[1].v}, {v[2].u, v[2].v}};
+        if (!((uv[1][0] - uv[0][0]) * (uv[2][1] - uv[0][1]) - (uv[1][1] - uv[0][1]) * (uv[2][0] - uv[0][0]))) { // a point or a line of the picture: made a little wider
+            const int a = uv[1][0] == uv[0][0] && uv[1][1] == uv[0][1] ? 2 : 1, b = 3 - a;
+            if (uv[a][0] == uv[0][0] && uv[a][1] == uv[0][1]) uv[a][0]++;
+            uv[b][uv[a][0] == uv[0][0] ? 0 : 1]++;
+        }
         const float bx = (float)(uv[1][0] - uv[0][0]), by = (float)(uv[1][1] - uv[0][1]), cx = (float)(uv[2][0] - uv[0][0]), cy = (float)(uv[2][1] - uv[0][1]), det = bx * cy - by * cx;
         if (det == 0) return;
         const HdPiece& piece = hd_picture_piece(st.hd_tile - HD_PICTURE, uv);

@@ -37,13 +37,15 @@ u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
 struct Square { s16 tile; u8 order, age; int view; };
 int s_views; // views drawn so far
-struct Span { u32 lo, hi; int obj; int age; bool tree; };
+struct Span { u32 lo, hi; int obj; int age; bool tree; int ink; }; // ink: the part it is of, for the line around it
 std::unordered_map<u32, Square> s_built; // squares written and not sent yet, by packet
 std::vector<Span> s_spans;               // parts of models, the same
 bool s_view;                             // inside a view's drawing
 bool s_tree;                             // the model is a tree
 struct Tree { float x, z; bool stands; }; // where, in squares; it falls: its object turns into another kind
 std::unordered_map<u32, Tree> s_trees;   // those drawn so far, by object
+int s_ink;                                // the part of it, for the line around it: a vehicle has one for each, others are all one
+bool s_vehicle;
 int s_obj, s_next_obj;                   // the model being drawn, 0 none; numbers given so far
 int s_depth;
 u32 s_open;
@@ -225,6 +227,8 @@ void hd_src_object(u32 object) {
     s_depth = 0;
     s_obj = object ? s_next_obj = s_next_obj % 0x7FFF + 1 : 0;
     // an object of the scenery has its own address at +116; its kind is at +184: 0 a tree, 1 a tower, 16 a flag's pole
+    s_ink = s_obj;
+    s_vehicle = s_obj && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 100;
     s_tree = s_obj && !((mem_read32(object + 116) ^ object) & 0x1FFFFFFF) && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 0;
     if (s_tree) s_trees[object] = {32 + (s16)mem_read16(object + 8) / 512.f, 32 + (s16)mem_read16(object + 12) / 512.f, true};
     else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.stands = false; }
@@ -240,12 +244,18 @@ void hd_src_part_end(CPU*) {
     if (!s_view || !s_obj || s_depth <= 0 || --s_depth) return;
     const u32 hi = prim_pos();
     if (hi <= s_open || s_spans.size() >= 8192) return;
-    if (!s_spans.empty() && s_spans.back().obj == s_obj && s_spans.back().hi == s_open) s_spans.back().hi = hi;
-    else s_spans.push_back({s_open, hi, s_obj, 0, s_tree});
+    if (!s_spans.empty() && s_spans.back().ink == s_ink && s_spans.back().hi == s_open) s_spans.back().hi = hi;
+    else s_spans.push_back({s_open, hi, s_obj, 0, s_tree, s_ink});
 }
 
 void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routines leave through another one)
     hd_model_close(prim_pos());
+    if (s_view && s_vehicle && s_depth > 0) { // a part of its own from here on
+        const u32 at = prim_pos();
+        if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, false, s_ink});
+        s_open = at;
+        s_ink = s_next_obj = s_next_obj % 0x7FFF + 1;
+    }
     if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos()); }
 
 void hd_src_list(u32 addr) {
@@ -276,6 +286,8 @@ void hd_src_list(u32 addr) {
                     s->age = 100; // sent
                     s_list[addr] = {-1, 0, s->obj, s->tree};
                     s_models[s->obj].push_back(addr);
+                    s_list[addr].ink = s->ink;
+                    if (s->ink != s->obj) s_models[s->ink].push_back(addr);
                     const int m = hd_model_of(addr);
                     s_list[addr].model = m;
                     if (m >= 0) lasts[m] = addr;

@@ -9,7 +9,7 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdCamera { bool known = false; double x = 0, z = 0, m[3][4] = {}; }; // rows: x * w, y * w, w; columns: x and z from here, height, 1
-struct HdPacket { int tile, order; int obj; bool tree = false; const HdCamera* cam = nullptr; int model = -1; bool last = false, pad = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
+struct HdPacket { int tile, order; int obj; bool tree = false; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool last = false, pad = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the square: x, y, w
 HdPacket hd_src_packet(u32 addr);
 enum { TREE_NONE, TREE_CROWN, TREE_TRUNK };

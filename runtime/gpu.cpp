@@ -724,14 +724,14 @@ static void hd_measure(const Vertex* v, int n, const double (*at)[3], bool all, 
     plog("swim %d %.4f %.4f %d %d\n", (int)deep, worst, std::hypot(px / pw - qx / qw, py / pw - qy / qw), tile, n);
 }
 static struct { float x0, y0, x1, y1; } s_crown; // the tree crown being drawn, on the screen
-static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false) {
+static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, float thick = 1) {
     if (!crown && !hd_src_ink_due(obj)) return;
     const bool due = !crown || hd_src_ink_due(-obj); // a crown's faces may come between another's
     static int last;
     if (crown && !due && last == obj) return;
     if (crown) { last = obj; s_crown = {1e9f, 1e9f, -1e9f, -1e9f}; }
     const DisplayInfo d = gpu_display();
-    const float iy = hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
+    const float iy = thick * hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
     if (iy <= 0 && !crown) return;
     if (due) w2_flush(true);
     for (u32 addr : hd_src_model(obj)) {
@@ -879,7 +879,8 @@ static void draw_polygon() {
                 }
                 return;
             }
-            hd_ink_model(h.obj, st);
+            if (h.ink == h.obj) hd_ink_model(h.obj, st);
+            else hd_ink_model(h.ink, st, false, 1.4f); // a vehicle's part
             const int p = h.tree || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
             if (p >= 0) {
                 hd_tile = (s16)(HD_PICTURE + p);
