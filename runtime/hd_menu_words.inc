@@ -4,3 +4,5 @@
 {15, {"BATTLE\nHILL"}},
 {238, {"HOME"}}, {239, {"OPTIONS"}}, {240, {"CONTROL"}}, {241, {"TEAM\nSELECT"}}, {242, {"BATTLE\nSELECT"}}, {243, {"LOAD\nSAVE"}}, {244, {"GAME\nSELECT"}},
 {245, {"TEAM\nEDIT"}},
+// titles: 1000 + the briefing's index (47: GET READY), 1100 LOADING
+{1047, {"GET READY"}}, {1100, {"LOADING"}},
