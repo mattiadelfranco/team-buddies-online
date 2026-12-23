@@ -4,6 +4,7 @@
 #pragma once
 #include "psx.h"
 #include "ai_upscale.h"
+#include "hd_world.h"
 #include "texpack.h"
 #include <algorithm>
 #include <cmath>
@@ -718,8 +719,72 @@ struct HwRenderer : Renderer {
     float w2y(const GpuDrawState& st, float y) const { return std::round((st.w2cy + (y - st.w2cy) * st.w2ky) * S) / S; }
     static bool w2on(const GpuDrawState& st) { return st.w2k != 1.f || st.w2ky != 1.f; }
 
+    // ------------------------------------------------------------ the HD trial (hd_world.h)
+    bool hd() const override { return true; }
+
+    // a convex polygon of plain colours, as a fan
+    void hd_fan(const HwVertex* p, int n) {
+        for (int k = 2; k < n; k++) { batch.push_back(p[0]); batch.push_back(p[k - 1]); batch.push_back(p[k]); }
+    }
+
+    // a triangle of the ground, drawn as the shapes painted for its square: they lie in its plane, so their points are
+    // its corners' mix, in perspective when the corners have it. No texture: sharp at any size
+    void hd_square(const VertexF* v, const GpuDrawState& st) {
+        const int c[3] = {v[0].u, v[1].u, v[2].u};
+        const HdPiece& piece = hd_ground_piece(st.hd_tile, c[0], c[1], c[2]);
+        const float x0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), x1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
+        const float y0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), y1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
+        prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
+        const float ax = (float)(c[0] & 1), az = (float)(c[0] >> 1), bx = (c[1] & 1) - ax, bz = (c[1] >> 1) - az;
+        const float cx = (c[2] & 1) - ax, cz = (c[2] >> 1) - az, det = bx * cz - bz * cx;
+        if (det == 0) return;
+        GpuDrawState s = st;
+        s.dither = false;
+        HwVertex p[32];
+        for (const HdShape& sh : piece.shapes) {
+            const int n = std::min<int>(sh.n, 32);
+            for (int k = 0; k < n; k++) {
+                const HdPoint& q = piece.pts[(size_t)sh.first + k];
+                const float dx = q.x - ax, dz = q.z - az, b1 = (dx * cz - dz * cx) / det, b2 = (bx * dz - bz * dx) / det;
+                const float w0 = (1 - b1 - b2) * v[0].w, w1 = b1 * v[1].w, w2 = b2 * v[2].w, w = w0 + w1 + w2;
+                p[k] = hv((w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w, (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w,
+                          q.r, q.g, q.b, 0, 0, 0, s);
+                p[k].w = w;
+            }
+            hd_fan(p, n);
+        }
+    }
+
+    // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners
+    void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st) override {
+        struct P { float x, y; } p[32], h[66];
+        int m = 0;
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (int k = 0; k < n; k++)
+            for (int a = 0; a < 8; a++) {
+                static const float C[8] = {1, 0.7071f, 0, -0.7071f, -1, -0.7071f, 0, 0.7071f};
+                p[m] = {v[k].x + C[a] * ix, v[k].y + C[(a + 6) & 7] * iy};
+                x0 = std::min(x0, p[m].x); x1 = std::max(x1, p[m].x);
+                y0 = std::min(y0, p[m].y); y1 = std::max(y1, p[m].y);
+                m++;
+            }
+        std::sort(p, p + m, [](const P& a, const P& b) { return a.x != b.x ? a.x < b.x : a.y < b.y; });
+        auto left = [](const P& o, const P& a, const P& b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x) > 0; };
+        int t = 0;
+        for (int k = 0; k < m; k++) { while (t >= 2 && !left(h[t - 2], h[t - 1], p[k])) t--; h[t++] = p[k]; }
+        for (int k = m - 2, lo = t + 1; k >= 0; k--) { while (t >= lo && !left(h[t - 2], h[t - 1], p[k])) t--; h[t++] = p[k]; }
+        t--; // the first point again
+        prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
+        GpuDrawState s = st;
+        s.dither = false;
+        HwVertex q[66];
+        for (int k = 0; k < t; k++) q[k] = hv(h[k].x, h[k].y, 13, 13, 14, 0, 0, 0, s);
+        hd_fan(q, t);
+    }
+
     // positions are floats: in-between frames place primitives between pixels
     void tri_f(const VertexF* v, int flags, const GpuDrawState& st) {
+        if (st.hd_tile >= 0) { hd_square(v, st); return; }
         VertexF m[3];
         if (w2on(st)) {
             for (int k = 0; k < 3; k++) { m[k] = v[k]; m[k].x = w2x(st, v[k].x); m[k].y = w2y(st, v[k].y); }

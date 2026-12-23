@@ -1,6 +1,7 @@
 // gpu.cpp - GPU command processor (GP0/GP1), VRAM transfers and display state.
 // Drawing is delegated to a Renderer (software reference or Direct3D 11 with upscaling).
 #include "psx.h"
+#include "hd_world.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -705,6 +706,49 @@ static bool text_take(const W2Prim& p) {
     return true;
 }
 
+// The HD trial (hd_world.h): before the first face of a model, ink behind all of it: every face it has in this list grown
+// by the ink's width. The model covers the inside, so the ink shows around it only; what the game draws later, being
+// nearer, covers the ink as it covers the model.
+static void hd_ink_model(int obj, const GpuDrawState& ds) {
+    static int s_done;
+    if (obj == s_done) return;
+    s_done = obj;
+    const DisplayInfo d = gpu_display();
+    const float iy = hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
+    if (iy <= 0) return;
+    w2_flush(true);
+    for (u32 addr : hd_src_model(obj)) {
+        const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
+        auto word = [&](u32 k) { return mem_read32(0x80000000u | (addr + 4 + k * 4)); };
+        for (u32 i = 0; i < cnt;) {
+            const u32 cmd = word(i) >> 24;
+            if (cmd == 0 || cmd >= 0xE1) { i++; continue; }
+            if ((cmd & 0xE0) != 0x20) break;
+            const int n = cmd & 8 ? 4 : 3;
+            const u32 per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1), len = 1 + n * per - ((cmd >> 4) & 1);
+            if (i + len > cnt) break;
+            if (!(cmd & 2)) { // see-through faces (glass, glows) get none
+                Vertex v[4] = {};
+                for (int k = 0; k < n; k++) {
+                    const u32 xy = word(i + 1 + (u32)k * per);
+                    v[k].x = sx11(xy) + s_offx;
+                    v[k].y = sx11(xy >> 16) + s_offy;
+                }
+                if (g_pgxp) pgxp_apply(v, n);
+                s32 x0 = v[0].x, x1 = x0, y0 = v[0].y, y1 = y0;
+                VertexF f[4];
+                for (int k = 0; k < n; k++) {
+                    x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x);
+                    y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y);
+                    f[k] = VertexF{v[k].x + v[k].px, v[k].y + v[k].py, 0, 0, 0, 0, 0};
+                }
+                if (x1 - x0 < 1024 && y1 - y0 < 512) g_renderer->hd_ink(f, n, ix, iy, ds);
+            }
+            i += len;
+        }
+    }
+}
+
 static void draw_polygon() {
     text_flush();
     u32 cmd = s_cmd[0] >> 24;
@@ -746,9 +790,22 @@ static void draw_polygon() {
         return;
     }
     if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
+    s16 hd_tile = -1, hd_obj = 0;
+    if (g_gpu_packet && hd_on() && g_renderer->hd()) {
+        const HdPacket h = hd_src_packet(g_gpu_packet);
+        if (h.tile >= 0) {
+            hd_tile = (s16)h.tile;
+            for (int k = 0; k < n; k++) v[k].u = k_hd_corners[h.order][k];
+        } else if (h.obj && !semi) {
+            hd_obj = (s16)h.obj;
+            hd_ink_model(h.obj, st);
+        }
+    }
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0) | (gouraud ? PF_GOURAUD : 0);
     if (tex && (s_e1 & 0x800) && s_tex_disable_allowed) flags &= ~PF_TEXTURED;
     GpuDrawState ds = st;
+    ds.hd_tile = hd_tile;
+    ds.hd_obj = hd_obj;
     ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
     if (tex) {
         int u0 = 255, v0 = 255, u1 = 0, v1 = 0, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);

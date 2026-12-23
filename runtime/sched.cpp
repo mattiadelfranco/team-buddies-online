@@ -1,5 +1,6 @@
 // sched.cpp - event scheduler, interrupt controller, root counters and DMA.
 #include "psx.h"
+#include "hd_world.h"
 #include <chrono>
 
 // ---------------------------------------------------------------- scheduler
@@ -327,6 +328,7 @@ static void dma_run(int n) {
         if (tr) plog("dma list @%08X\n", addr);
         const bool views = view_list_begin(); // online: the list may hold another player's view
         hud_src_list_begin();                  // the battle HUD's pieces the port draws itself (hud_source.cpp)
+        hd_src_list(addr);                     // the HD trial: what each packet is (hd_source.cpp)
         while (guard++ < 0x100000) {
             u32 hdr = r32(addr);
             u32 cnt = hdr >> 24;

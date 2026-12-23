@@ -158,6 +158,8 @@ struct GpuDrawState {
     s16 glyph = -1;        // >= 0: a letter of the game's fonts, drawn from its HD reconstruction (hd_text.cpp)
     float w2k = 1.f, w2c = 0.f; // widescreen 2D (gpu.cpp): a HUD primitive's x drawn at w2c + (x - w2c) * w2k
     float w2ky = 1.f, w2cy = 0.f; // and its y at w2cy + (y - w2cy) * w2ky (hud_scale: smaller, towards its corner)
+    s16 hd_tile = -1;      // the HD trial (hd_world.h): a square of the ground, its vertices' u = their corners of it
+    s16 hd_obj = 0;        // the model it is part of, 0 none
     bool w2m = false;      // w2c is the middle of a marker over a unit and moves with it (in-between frames)
 };
 enum PrimFlags { PF_TEXTURED = 1, PF_SEMI = 2, PF_RAW = 4, PF_GOURAUD = 8 };
@@ -179,6 +181,9 @@ struct Renderer {
     virtual void present(const DisplayInfo& d) = 0;
     virtual void flush() {}
     virtual void next_frame() {} // once per shown vblank, before present() or an in-between frame
+    virtual bool hd() const { return false; }     // draws GpuDrawState::hd_tile and hd_ink (the HD trial)
+    // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
+    virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st) {}
     virtual bool wide2d() const { return false; } // draws GpuDrawState::w2k (widescreen 2D)
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.
     // VRAM coordinates as usual; nothing here touches emulated VRAM.
