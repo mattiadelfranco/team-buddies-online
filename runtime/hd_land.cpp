@@ -6,6 +6,7 @@
 // that rise are the walls, each with a border at its foot and one at its top. All borders are straight, cut at 45
 // degrees, or turn on a circle's arc.
 #include "hd_paint.h"
+#include "hd_props.h"
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -29,17 +30,23 @@ struct CellKind { u64 hash; char kind; };
 const CellKind k_cells[] = {
 #include "hd_cells.inc"
 };
-char kind_of(u64 hash) {
-    const CellKind* e = std::end(k_cells);
-    const CellKind* p = std::lower_bound(k_cells, e, hash, [](const CellKind& c, u64 h) { return c.hash < h; });
-    return p != e && p->hash == hash ? p->kind : '?';
+// what lies on it: P newspapers, M m mud, F prints, O o holes, U leaves on a pool, W splinters, S s stones, B b bones; Z z y a raked
+// garden: two sets of arcs, straight rows, one set of arcs; I ivy, J with berries; 1-5 the temple's sun, 5 its face
+const CellKind k_things[] = {
+#include "hd_things.inc"
+};
+template <size_t K> char kind_of(const CellKind (&cells)[K], u64 hash, char none) {
+    const CellKind* e = std::end(cells);
+    const CellKind* p = std::lower_bound(cells, e, hash, [](const CellKind& c, u64 h) { return c.hash < h; });
+    return p != e && p->hash == hash ? p->kind : none;
 }
 bool is(char k, const char* of) { return k && std::strchr(of, k); }
 const char *const NATURAL = "RTMSICH", *const BUILT = "BbOVptNXKjQmauY";
 
 struct Mark { V2 a, b; float r, w, from, to; bool light; }; // a painted line in a picture, 0..1 across it: from a to b, or with r > 0 an arc around a
 struct Look { // a picture with its colours
-    char kind = '?';
+    char kind = '?', thing = ' ';
+    Rgb heart = {};      // of a flower
     bool plain[4] = {};  // each corner of the picture (bit 0 right, bit 1 bottom): one colour there, and which
     Rgb corner[4] = {};
     Rgb mean = {};       // of what is not those colours
@@ -131,7 +138,7 @@ std::vector<Mark> read_marks(const u8 (&t)[64][64], const Rgb (&pal)[16]) {
         for (V2 p : q) { const float a = (p.x - m.x) * d.x + (p.z - m.z) * d.z; lo = std::min(lo, a); hi = std::max(hi, a); off = std::max(off, std::fabs((p.x - m.x) * d.z - (p.z - m.z) * d.x)); }
         const float w = q.size() / (hi - lo + 1) / 2;
         if (off < w + 2.5f) { marks.push_back({{(m.x + 0.5f + d.x * lo) / 64, (m.z + 0.5f + d.z * lo) / 64}, {(m.x + 0.5f + d.x * hi) / 64, (m.z + 0.5f + d.z * hi) / 64}, 0, w / 64, 0, 0, white}); continue; }
-        float best = 3.2f, r = 0;
+        float best = std::max(3.2f, w + 1.8f), r = 0;
         V2 c = {0, 0};
         for (int j = -8; j <= 10; j++) for (int i = -8; i <= 10; i++) { // its middle lies on a corner, a side's middle or a square's
             const V2 o = {i * 32.f, j * 32.f};
@@ -166,7 +173,15 @@ Look read_look(int px, int py, u16 clut) { // the 64 x 64 square at that word an
     auto [it, fresh] = known.try_emplace({h, hc});
     Look& l = it->second;
     if (!fresh) return l;
-    l.kind = kind_of(h);
+    l.kind = kind_of(k_cells, h, '?');
+    l.thing = kind_of(k_things, h, ' ');
+    float most = -1; // the strongest colour in the middle of the picture's first flower
+    for (int v = 15; v < 22; v++) for (int u = 15; u < 22; u++) {
+        const Rgb& c = pal[t[v][u]];
+        const float d = std::max(c.r, c.b) - std::min({c.r, c.g, c.b}) - (c.g > std::max(c.r, c.b) ? 200.f : 0.f);
+        if (d > most) { most = d; l.heart = c; }
+    }
+    if (is(l.thing, "12345")) l.kind = 'd';
     for (int c = 0; c < 4; c++) {
         int n[16] = {}, best = 0, near = 0;
         for (int v = 0; v < 8; v++) for (int u = 0; u < 8; u++) n[t[c & 2 ? 63 - v : v][c & 1 ? 63 - u : u]]++;
@@ -284,7 +299,7 @@ struct Land {
     u8 up[N][N];            // of a wall: its high corners
 };
 Land s;
-bool s_on;
+bool s_on, s_neon; // s_neon: a virtual map, hd_neon.cpp paints it
 
 float rise_of(int x, int z) {
     const float a = s.h[z][x], b = s.h[z][x + 1], c = s.h[z + 1][x], d = s.h[z + 1][x + 1];
@@ -305,7 +320,7 @@ bool split_by_wall(int x0, int z0, int x1, int z1) { // two neighbouring corners
 }
 
 int material(char kind, Rgb c, bool make = true) { // its number in s.mats; made when new, or -1
-    const char group = kind == 'P' ? 'P' : is(kind, "BbOQmcuX") ? 'B' : is(kind, "Vptj") ? 'V' : is(kind, "NaK") ? 'N' : kind == 'l' ? 'B' : kind;
+    const char group = kind == 'P' ? 'P' : is(kind, "BbOQmuX") ? 'B' : is(kind, "Vptj") ? 'V' : is(kind, "NaK") ? 'N' : kind == 'l' ? 'B' : kind == 'c' ? 'G' : kind;
     int candy = group == 'P' || group == 'r' || is(kind, "Qs") ? candy_of(c) : -1;
     if (kind == 'P' && (candy == 14 || candy == 19)) candy--; // the darker stripes of a pitch
     const Rgb full = group == 'W' ? liquid_of(c) : candy >= 0 ? k_candy[candy].plain : richer(c, 1.35f, group == 'B' || group == 'N' ? 196.f : 150.f);
@@ -341,7 +356,7 @@ void lay_materials() {
                 }
                 if (metal && !floor) { if (l.kind == 'N') votes[(size_t)((z + (c >> 1)) * C + x + (c & 1))][(size_t)material('N', l.mean)] += 3; continue; }
             }
-            if (s.wall[z][x] && l.kind == 'M' && !l.plain[t] && (k.b > k.r + 40 || (k.r > 190 && k.g < 190 && k.b < 60))) { m = material('W', k); }
+            if (s.wall[z][x] && l.kind == 'M' && !l.plain[t] && (k.b > k.r + 40 || (k.r > 190 && k.g < 190 && k.b < 60))) { m = material('W', k); w = 8; }
             else if (l.plain[t] && !is(l.kind, "WNX")) {
                 if (s.wall[z][x] && apart(k, l.mean) < 60) continue; // the wall itself
                 m = material('P', k, sure);
@@ -377,6 +392,21 @@ void lay_materials() {
             }
         for (auto& f : found) { if (s.mat[f.first / C][f.first % C] < 0) unknown--; s.mat[f.first / C][f.first % C] = f.second; }
     }
+    for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) { // one corner of a trim or a paving alone would be a ball
+        const int m = s.mat[z][x];
+        if (m < 0 || !is(s.mats[(size_t)m].kind, "NBV")) continue;
+        int near[4], best = -1, most = 0;
+        bool alone = true, kerb = s.mats[(size_t)m].kind == 'N';
+        for (int k = 0; k < 4; k++) { const int i = x + (k == 0) - (k == 1), j = z + (k == 2) - (k == 3); kerb |= i >= 0 && j >= 0 && i <= N && j <= N && s.mat[j][i] >= 0 && s.mats[(size_t)s.mat[j][i]].candy == ROAD; }
+        for (int k = 0; k < 9; k++) if (const int i = x + k % 3 - 1, j = z + k / 3 - 1; k != 4 && i >= 0 && j >= 0 && i <= N && j <= N) alone &= s.mat[j][i] != m || (kerb && !(k & 1)); // a trim also when they touch at a corner
+        if (!alone) continue;
+        for (int k = 0; k < 4; k++) {
+            const int i = x + (k == 0) - (k == 1), j = z + (k == 2) - (k == 3);
+            near[k] = i < 0 || j < 0 || i > N || j > N ? -1 : s.mat[j][i];
+        }
+        for (int k = 0; k < 4; k++) if (near[k] >= 0) { const int n = (int)std::count(near, near + 4, near[k]); if (n > most) { most = n; best = near[k]; } }
+        if (best >= 0) s.mat[z][x] = best;
+    }
     for (auto& row : s.mat) for (int& m : row) { m = std::max(m, 0); s.mats[(size_t)m].uses++; }
     // plain ground lies lowest, the commonest first; then what lies on it, liquids last
     std::vector<int> order, rank;
@@ -405,6 +435,30 @@ void lay_walls() {
         const float r = rise_of(x, z);
         s.wall[z][x] = is(l.kind, NATURAL) ? r > (l.kind == 'S' ? 0.3f : 0.1f) : is(l.kind, BUILT) ? r > 0.3f : l.kind == '?' && r > 0.6f;
         s.up[z][x] = high_of(x, z);
+    }
+    // A side of a built wall's square that is clearly above the other is its top, however uneven the ground at the foot and also
+    // where the wall climbs along itself; where it climbs as much as it rises, the walls beside tell which way it runs.
+    static bool open[N][N];
+    std::memset(open, 0, sizeof open);
+    auto built = [&](int x, int z) { return x >= 0 && z >= 0 && x < N && z < N && s.wall[z][x] && is(s.look[z][x].kind, BUILT); };
+    for (int pass = 0; pass < 4; pass++) for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
+        if (!built(x, z) || (pass && !open[z][x])) continue;
+        static const int SIDE[4][2] = {{0, 1}, {2, 3}, {0, 2}, {1, 3}};
+        auto h = [&](int c) { return s.h[z + (c >> 1)][x + (c & 1)]; };
+        for (int k = 0; k < 4; k++) {
+            const int a = SIDE[k][0], b = SIDE[k][1], across = k < 2 ? 2 : 1, dx = k < 2, dz = !dx; // dx, dz: along it
+            const u8 up = (u8)(1 << a | 1 << b);
+            const float rise = std::min(h(a) - h(a ^ across), h(b) - h(b ^ across)), top = std::fabs(h(a) - h(b)), climb = std::max(top, std::fabs(h(a ^ across) - h(b ^ across)));
+            const bool sure = (std::min(h(a), h(b)) - std::max(h(a ^ across), h(b ^ across)) > 0.3f && top < 0.2f) || (rise > 0.3f && rise > 1.5f * climb);
+            if (!pass) { if (sure) { s.up[z][x] = up; open[z][x] = false; break; } open[z][x] |= rise > 0.3f && rise > 0.8f * climb; continue; }
+            if (rise <= 0.3f || rise <= 0.8f * climb) continue;
+            const bool before = built(x - dx, z - dz), after = built(x + dx, z + dz);
+            auto same = [&](int i, int j) { // one that climbs too: beside a level one this is a corner
+                if (!built(i, j) || open[j][i] || s.up[j][i] != up) return false;
+                return std::fabs(s.h[j + (a >> 1)][i + (a & 1)] - s.h[j + (b >> 1)][i + (b & 1)]) > 0.3f;
+            };
+            if (pass == 3 ? same(x - dz, z - dx) || same(x + dz, z + dx) : pass == 1 ? before && after && !(built(x - dz, z - dx) && built(x + dz, z + dx)) : same(x - dx, z - dz) || same(x + dx, z + dz)) { s.up[z][x] = up; open[z][x] = false; break; }
+        }
     }
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) if (s.look[z][x].wide > 0 && rise_of(x, z) < 1.3f) s.wall[z][x] = false; // plates lie flat
     // A step on top of a built wall, and what an explosion has pushed in or up on a built floor, is no wall of its own.
@@ -528,11 +582,11 @@ void lay_patches() {
 // ---------------------------------------------------------------- borders
 enum { FOOT, TOP, PATCH, MATTER, MOST = MATTER + 16 }; // MATTER + rank: that material and all above it
 const float REACH = 1.5f;
-struct Edge { V2 a, b; int tile; float turn; };
+struct Edge { V2 a, b; int tile; float turn; bool rock = false; }; // rock: of a wall of rock or earth, which ends where a built one begins
 struct Line { V2 a, b, c; float r; bool arc, in; int tile; float len; }; // as Stroke, and the square of the wall
 bool s_half[N][N][2], s_other[N][N]; // of a wall's square: which halves rise, and how it is cut
-std::vector<Line> s_lines[MOST];
-std::vector<u16> s_near[MOST][N][N];
+std::vector<Line> s_lines[MOST], s_rims; // rims: along the foot and the ends of every built wall, whatever lies beside it
+std::vector<u16> s_near[MOST][N][N], s_near_rim[N][N];
 
 void round_off(const std::vector<Edge>& edges, std::vector<Line>& to, bool stairs) { // stairs: steps of one square become a cut at 45 degrees
     auto key = [](V2 p) { return (int)std::lround(p.z * 2 + 4) * 1000 + (int)std::lround(p.x * 2 + 4); };
@@ -556,7 +610,7 @@ void round_off(const std::vector<Edge>& edges, std::vector<Line>& to, bool stair
         }
         const V2 e = dir(next, l1);
         const float side = d.x * e.z - d.z * e.x, turn = std::atan2(std::fabs(side), d.x * e.x + d.z * e.z);
-        if (turn < 0.01f || turn > 3.1f) continue;
+        if (turn < 0.01f || turn > 3.1f || edges[i].rock != edges[next].rock) continue;
         if (!pass) { after[i] = (int)next; before[next] = (int)i; bend[i] = side > 0 ? 1 : -1; continue; }
         const bool cut = stairs && ((l0 < 1.01f && before[i] >= 0 && bend[(size_t)before[i]] == -bend[i]) || (l1 < 1.01f && after[next] >= 0 && bend[next] == -bend[i]));
         const float t = std::min({edges[i].turn, edges[next].turn, l0 / 2, l1 / 2}), r = t / std::tan(turn / 2), k = side > 0 ? 1.f : -1.f;
@@ -587,10 +641,10 @@ void lay_lines(int m, const std::vector<Edge>& edges) {
 }
 
 void lay_borders() {
-    std::vector<Edge> edges[2], flat;
+    std::vector<Edge> edges[2], flat, rims;
     auto turned = [](V2 a, V2 b, V2 inside, int tile, float turn) {
         if ((b.x - a.x) * (inside.z - a.z) - (b.z - a.z) * (inside.x - a.x) < 0) std::swap(a, b);
-        return Edge{a, b, tile, turn};
+        return Edge{a, b, tile, turn, false};
     };
     // a wall's square is cut so that a corner alone on its height stands apart; the half that is level is ground
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
@@ -602,7 +656,8 @@ void lay_borders() {
             const int out = s_other[z][x] ? (k ? 0 : 3) : (k ? 1 : 2);
             float lo = 1e9f, hi = -1e9f;
             for (int c = 0; c < 4; c++) if (c != out) { const float h = s.h[z + (c >> 1)][x + (c & 1)]; lo = std::min(lo, h); hi = std::max(hi, h); }
-            if (hi - lo < 0.12f || (hi - lo) < 0.2f * s.what[z][x].rise) s_half[z][x][k] = false;
+            const int with = up & (15 & ~(1 << out)); // of a built wall, a half that is all foot or all top is ground too
+            if (hi - lo < 0.12f || (hi - lo) < 0.2f * s.what[z][x].rise || (is(s.what[z][x].kind, BUILT) && (!with || with == (15 & ~(1 << out))))) s_half[z][x][k] = false;
         }
     }
     // the half of a square that has the side between two of its corners
@@ -610,12 +665,16 @@ void lay_borders() {
     auto border = [&](int x, int z, int c0, int c1, V2 inside) { // of the wall in square x, z
         const bool top = (s.up[z][x] >> c0 & 1) && (s.up[z][x] >> c1 & 1);
         edges[top].push_back(turned({(float)(x + (c0 & 1)), (float)(z + (c0 >> 1))}, {(float)(x + (c1 & 1)), (float)(z + (c1 >> 1))}, inside, z * N + x, is(s.what[z][x].kind, NATURAL) ? 0.5f : 0.14f));
+        edges[top].back().rock = is(s.what[z][x].kind, NATURAL);
     };
     auto step = [&](int x, int z, int c0, int c1) { return ((s.up[z][x] >> c0 & 1) << 1) | (s.up[z][x] >> c1 & 1); };
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
         const float X = (float)x, Z = (float)z;
         if (s.wall[z][x] && s_half[z][x][0] != s_half[z][x][1]) {
             const bool first = s_half[z][x][0]; // it has corner 0 (other cut) or 1
+            const int c0 = s_other[z][x] ? 1 : 0, c1 = 3 - c0;
+            const V2 in = s_other[z][x] ? (first ? V2{X, Z} : V2{X + 1, Z + 1}) : first ? V2{X + 1, Z} : V2{X, Z + 1};
+            if (is(s.what[z][x].kind, BUILT) && step(x, z, c0, c1) == 0) rims.push_back(turned({(float)(x + (c0 & 1)), (float)(z + (c0 >> 1))}, {(float)(x + (c1 & 1)), (float)(z + (c1 >> 1))}, in, z * N + x, 0.14f));
             if (s_other[z][x]) border(x, z, 1, 2, first ? V2{X, Z} : V2{X + 1, Z + 1}); else border(x, z, 0, 3, first ? V2{X + 1, Z} : V2{X, Z + 1});
         }
         for (int k = 0; k < 2; k++) { // the side to the right, the one below
@@ -624,12 +683,27 @@ void lay_borders() {
             const bool a = by(x, z, a0, a1), b = by(i, j, b0, b1);
             const V2 in = {X + 0.5f, Z + 0.5f}, out = {(float)i + 0.5f, (float)j + 0.5f};
             const bool stacked = a && b && ((step(x, z, a0, a1) == 3 && step(i, j, b0, b1) == 0) || (step(x, z, a0, a1) == 0 && step(i, j, b0, b1) == 3));
+            for (int e = 0; e < 2; e++) {
+                const int u = e ? i : x, v = e ? j : z, c0 = e ? b0 : a0, c1 = e ? b1 : a1;
+                if (!(e ? b : a) || !is(s.what[v][u].kind, BUILT) || step(u, v, c0, c1) == 3) continue;
+                const bool other = e ? a : b;
+                if (other && is(s.what[e ? z : j][e ? x : i].kind, BUILT)) continue;
+                rims.push_back(turned({(float)(u + (c0 & 1)), (float)(v + (c0 >> 1))}, {(float)(u + (c1 & 1)), (float)(v + (c1 >> 1))}, e ? out : in, v * N + u, other ? 0.03f : 0.14f));
+            }
             if (a && (!b || stacked)) border(x, z, a0, a1, in);
             if (b && (!a || stacked)) border(i, j, b0, b1, out);
         }
     }
     lay_lines(FOOT, edges[0]);
     lay_lines(TOP, edges[1]);
+    s_rims.clear();
+    round_off(rims, s_rims, false);
+    for (auto& row : s_near_rim) for (auto& v : row) v.clear();
+    for (size_t i = 0; i < s_rims.size(); i++) {
+        const Line& l = s_rims[i];
+        for (int z = std::max(0, (int)std::floor(std::min(l.a.z, l.b.z) - 0.1f)); z <= std::min(N - 1, (int)std::floor(std::max(l.a.z, l.b.z) + 0.1f)); z++)
+            for (int x = std::max(0, (int)std::floor(std::min(l.a.x, l.b.x) - 0.1f)); x <= std::min(N - 1, (int)std::floor(std::max(l.a.x, l.b.x) + 0.1f)); x++) s_near_rim[z][x].push_back((u16)i);
+    }
     auto between = [&](auto inside, auto skip, int layer) {
         flat.clear();
         for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) {
@@ -646,11 +720,12 @@ void lay_borders() {
 
 struct Off { float f; V2 n; float at = 0; const Line* by = nullptr; bool past = false; }; // past: off the end of a border
 int corner_at(float x, float z); // the nearest corner of the grid that no wall parts from there
-Off off(int m, float x, float z) { // how far inside a layer (negative: outside), and the way in; `by` is null when no border is near
+Off off(int m, float x, float z, bool rock = false) { // how far inside a layer (negative: outside), and the way in; `by` is null when no border is near
     const int tx = std::clamp((int)x, 0, N - 1), tz = std::clamp((int)z, 0, N - 1);
     Off o{REACH, {0, 0}};
     for (u16 i : s_near[m][tz][tx]) {
         const Line& l = s_lines[m][i];
+        if (rock && !is(s.what[l.tile / N][l.tile % N].kind, NATURAL)) continue; // only the borders of rock and earth
         float f, at;
         V2 n;
         bool past = false;
@@ -697,6 +772,18 @@ float poured(const Off& o, float d, float k) { // as in hd_ground.cpp; k: how lo
     const float w = (big ? 0.32f : 0.25f) * std::min(c.wide, 0.6f), l = k * (big ? 0.80f + (c.luck >> 8) % 100 * 0.002f : 0.50f + (c.luck >> 8) % 100 * 0.0015f);
     const float a = 0.40f * k - d, b = w - std::hypot((c.u - 0.5f) * c.wide, std::max(0.f, d - l)), h = std::max(0.16f - std::fabs(a - b), 0.f) / 0.16f;
     return std::max(a, b) + h * h * 0.04f;
+}
+
+// A wall's square as it is built, foot 0 and top 1: flat halves, so that it runs along the grid or at 45 degrees and nothing else.
+struct Slope { V2 at; float v, gx, gz; bool even; float of(V2 q) const { return v + gx * (q.x - at.x) + gz * (q.z - at.z); } };
+bool second_half(int x, int z, V2 q) { return s_other[z][x] ? q.x + q.z > 1 : q.x <= q.z; }
+Slope slope_of(int x, int z, bool second) { // even: its corners all belong to the foot or all to the top, only their heights tell
+    const int out = s_other[z][x] ? (second ? 0 : 3) : (second ? 1 : 2), p = 3 - out, a = p ^ 1, b = p ^ 2;
+    float v[4], lo = 1e9f, hi = -1e9f;
+    for (int c = 0; c < 4; c++) { v[c] = (float)(s.up[z][x] >> c & 1); lo = std::min(lo, s.h[z + (c >> 1)][x + (c & 1)]); hi = std::max(hi, s.h[z + (c >> 1)][x + (c & 1)]); }
+    const bool even = v[a] == v[p] && v[b] == v[p];
+    if (even) for (int c = 0; c < 4; c++) v[c] = (s.h[z + (c >> 1)][x + (c & 1)] - lo) / std::max(0.01f, hi - lo);
+    return {{(float)(p & 1), (float)(p >> 1)}, v[p], p & 1 ? v[p] - v[a] : v[a] - v[p], p >> 1 ? v[p] - v[b] : v[b] - v[p], even};
 }
 
 struct At { Off f, t; bool wall, low; float lower; }; // at a point: the wall's foot and top as seen from there; on ground, whether it is that below a wall
@@ -763,7 +850,7 @@ int corner_at(float x, float z) {
     if (s.wall[tz][tx]) {
         const bool other = s_other[tz][tx], second = other ? x - tx + z - tz > 1 : x - tx <= z - tz;
         if (!s_half[tz][tx][second]) sides = 15 & ~(1 << (other ? (second ? 0 : 3) : (second ? 1 : 2))); // the level half
-        else { const At a = wall_at(x, z); if (!a.wall) sides = std::fabs(a.f.f) <= std::fabs(a.t.f) ? 15 & ~s.up[tz][tx] : s.up[tz][tx]; }
+        else { const At a = wall_at(x, z); sides = std::fabs(a.f.f) <= std::fabs(a.t.f) ? 15 & ~s.up[tz][tx] : s.up[tz][tx]; }
     }
     int best = 0;
     float d = 1e9f;
@@ -783,10 +870,6 @@ void disc(Painter& p, V2 c, float r, Rgb in, Rgb out, V2 lit, float shade) {
         p.add({h, on(i), on(i + 1)}, [&](V2 q) { return mul(mix(in, out, std::min(1.f, std::hypot(q.x - h.x, q.z - h.z) / (r * 1.1f))), shade); });
     }
 }
-void pebble(Painter& p, V2 c, float r, Rgb body, float shade) { // a round thing with a border of three colours
-    disc(p, {c.x - GLOW.x * 0.03f, c.z - GLOW.z * 0.03f}, r + 0.045f, mul(line_of(body), 1.1f), line_of(body), {}, shade);
-    disc(p, c, r, mix(body, glow_of(body), 0.75f), mul(body, 0.92f), {GLOW.x * r * 0.35f, GLOW.z * r * 0.35f}, shade);
-}
 void slab(Painter& p, float x0, float z0, float x1, float z1, Rgb body, float shade) { // a flat stone or board: line, thread of light, body
     const float g = 0.028f, w = 0.04f;
     p.flat({{x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}}, mul(line_of(body), shade * 1.15f));
@@ -800,18 +883,13 @@ void star(Painter& p, V2 m, float turn, const Material& c) {
     for (int i = 0; i < 10; i++) p.flat(capsule(v[i], v[(i + 1) % 10], 0.045f), line_of(c.patch));
     for (int i = 0; i < 10; i++) p.flat({m, v[i], v[(i + 1) % 10]}, mix(c.patch, glow_of(c.patch), i & 1 ? 0.12f : 0.f));
 }
-void flower(Painter& p, V2 m, int kind) {
-    static const Rgb PETAL[3] = {{240, 116, 158}, {250, 206, 66}, {250, 240, 246}}, EDGE[3] = {{150, 40, 84}, {170, 110, 10}, {128, 116, 160}};
-    auto petal = [&](int i) { const float a = 6.2831853f * i / 5 + 0.3f; return V2{m.x + 0.2f * std::cos(a), m.z + 0.2f * std::sin(a)}; };
-    for (int i = 0; i < 5; i++) disc(p, petal(i), 0.185f, EDGE[kind], EDGE[kind], {}, 1);
-    for (int i = 0; i < 5; i++) disc(p, petal(i), 0.15f, mix(PETAL[kind], {255, 255, 255}, 0.55f), PETAL[kind], {GLOW.x * 0.06f, GLOW.z * 0.06f}, 1);
-    disc(p, m, 0.13f, EDGE[1], EDGE[1], {}, 1);
-    disc(p, m, 0.10f, {255, 246, 190}, kind == 1 ? Rgb{238, 130, 40} : Rgb{250, 200, 50}, {}, 1);
-}
 
 struct Ball { V2 at; float r; int tile; };
-std::vector<Ball> s_balls;  // on cobble walls
 std::vector<Ball> s_logs;   // on top of walls of logs
+// What makes up leaves, gravel and cobbles, and what lies about, piece by piece: each belongs to the map, not to a square.
+struct Prop { char kind; bool wall; Poly shape; V2 at; float turn, len, wide, light; Rgb body, heart = {}; }; // kind: L a leaf from `at`, o a stone, f a flower, v ivy, H the sun
+std::vector<Prop> s_props;
+std::vector<int> s_props_in[N][N];
 std::vector<V2> s_stars;
 std::vector<int> s_pads;
 
@@ -821,7 +899,19 @@ float from_pad(V2 w) {
     return d;
 }
 
+float shade_there(float x, float z) { // on the ground, the same from every square that asks
+    const int i = std::clamp((int)x, 0, N - 1), j = std::clamp((int)z, 0, N - 1);
+    const float a = std::clamp(x - i, 0.f, 1.f), b = std::clamp(z - j, 0.f, 1.f);
+    float l = (s.light[j][i] * (1 - a) + s.light[j][i + 1] * a) * (1 - b) + (s.light[j + 1][i] * (1 - a) + s.light[j + 1][i + 1] * a) * b;
+    l *= hd_tree_shade(x, z) * (1 - 0.28f * (1 - smooth(-0.04f, 0.30f, from_pad({x + GLOW.x * 0.07f, z + GLOW.z * 0.07f}))));
+    const At w = wall_at(x, z);
+    if (w.wall || !w.f.by || w.f.f > 0) return l;
+    const float away = 0.5f + 0.5f * (w.f.n.x * GLOW.x + w.f.n.z * GLOW.z), k = std::clamp(0.35f + 0.5f * of(w.f).rise, 0.f, 1.f);
+    return l * (1 - w.lower * k * (0.16f + 0.18f * away) * (1 - smooth(0.f, 0.45f + 0.35f * k, -w.f.f - apron(of(w.f)))));
+}
+
 void paint(int x, int z, int out, HdPiece& piece) {
+    if (s_neon) { hd_neon_paint(x, z, out, piece); return; }
     piece = {};
     piece.made = true;
     Painter p{piece, {}};
@@ -915,8 +1005,10 @@ void paint(int x, int z, int out, HdPiece& piece) {
     };
     auto lay = [&](const std::vector<V2>& a, int r, bool whole) {
         const Material& m = s.mats[(size_t)r];
-        if (whole) p.put(a, [&](V2 q) { return mul(crest(q, m.plain, m.glow), shade(q)); });
-        else spread(a, MATTER + r, -0.032f, m.line, m.glow, m.plain);
+        const bool deep_down = is(m.kind, "GDL"); // what makes it up lies on the dark between
+        const Rgb plain = deep_down ? deep(m.plain, m.kind == 'L' ? 0.46f : m.kind == 'D' ? 0.78f : 0.60f) : m.plain, glow = deep_down ? mul(plain, 1.15f) : m.glow;
+        if (whole) p.put(a, [&](V2 q) { return mul(crest(q, plain, glow), shade(q)); });
+        else spread(a, MATTER + r, -0.032f, deep_down ? plain : m.line, glow, plain);
         if (m.kind == 'W') liquid(a, r);
         if (patches && m.kind == 'P') {
             const V2 c = {X + (a[0].x + a[1].x + a[2].x) / 3, Z + (a[0].z + a[1].z + a[2].z) / 3};
@@ -924,11 +1016,25 @@ void paint(int x, int z, int out, HdPiece& piece) {
         }
     };
 
-    auto wall = [&](const std::vector<V2>& a) {
+    auto rock = [&](V2 q) { Off o = off(FOOT, X + q.x, Z + q.z, true); if (o.past && !(s.wall[z][x] && s_half[z][x][second_half(x, z, q)])) o.f = -std::fabs(o.f); return o; };
+    auto wall_part = [&](const std::vector<V2>& a, bool cap = false) { // cap: the end of a rock's foot beside a built wall's
+        const V2 mid = {(a[0].x + a[1].x + a[2].x) / 3, (a[0].z + a[1].z + a[2].z) / 3};
+        const At w0 = wall_of_point(mid);
+        const Off end = cap ? rock(mid) : Off{REACH, {0, 0}};
+        const Off& near = cap ? end : w0.f.by && (!w0.t.by || std::fabs(w0.f.f) < std::fabs(w0.t.f)) ? w0.f : w0.t;
+        const bool half = second_half(x, z, mid), own = s.wall[z][x] && s_half[z][x][half]; // else what comes over its borders
+        const bool earth = near.by && is((own ? s.what[z][x] : of(near)).kind, NATURAL);
         bool any = false;
         std::vector<P> e;
         for (const V2& q : a) {
             const At w = wall_of_point(q);
+            if (earth && (cap || (w.f.by && is(of(w.f).kind, BUILT)) || (w.t.by && is(of(w.t).kind, BUILT)))) {
+                const Off o = rock(q);
+                const float f = o.by ? o.f + 0.15f : own ? REACH : -REACH, t = cap || (!own && near.by && &near == &w0.f && w.low) ? REACH : off(TOP, X + q.x, Z + q.z, true).f;
+                any |= f > -0.032f && t > -0.05f;
+                e.push_back({q, f, t});
+                continue;
+            }
             const bool foot = w.f.by && (w.wall || w.low);
             float f = foot ? w.f.f + apron(of(w.f)) : w.wall ? REACH : -REACH;
             if (!w.wall && w.f.by && w.t.by && std::fabs(w.f.f) < 0.3f && std::fabs(w.t.f) < 0.3f) f = std::min(w.f.f + apron(of(w.f)), 2 * (w.f.f - w.t.f)); // between two walls close by
@@ -937,13 +1043,15 @@ void paint(int x, int z, int out, HdPiece& piece) {
             e.push_back({q, f, t});
         }
         if (!any) return;
+        bool rim = false;
+        for (u16 i : s_near_rim[z][x]) rim |= s_rims[i].tile == z * N + x;
+        if (own && !earth && rim) for (P& q : e) q.f = std::min(REACH, (q.f + 0.032f) * 8 - 0.032f); // as far as the rim
         clip(e, [](const P& q) { return q.g; });
         if (e.size() < 3) return;
-        const V2 mid = {(a[0].x + a[1].x + a[2].x) / 3, (a[0].z + a[1].z + a[2].z) / 3};
-        const At w0 = wall_of_point(mid);
-        const Off& near = w0.f.by && (!w0.t.by || std::fabs(w0.f.f) < std::fabs(w0.t.f)) ? w0.f : w0.t;
-        if (!near.by) return;
-        const Wall w = hue(of(near), X + mid.x, Z + mid.z);
+        if (!near.by || (!own && !cap && &near == &w0.f && is(of(near).kind, BUILT))) return; // the rim is laid on its own
+        const Wall& what = own ? s.what[z][x] : of(near);
+        const Slope slope = slope_of(x, z, half);
+        const Wall w = hue(what, X + mid.x, Z + mid.z);
         const float steep = std::sqrt(1 + w.rise * w.rise), high = std::min(3.f, 0.5f + w.rise * 0.9f);
         const bool built = !is(w.kind, NATURAL);
         auto part = [&](const At& q) { const float f = q.f.by ? std::max(0.f, q.f.f + apron(w)) : REACH, t = q.t.by && (q.wall || !q.low || q.t.f > 0) ? std::max(0.f, q.t.f) : REACH; return f / std::max(1e-3f, f + t); };
@@ -951,14 +1059,16 @@ void paint(int x, int z, int out, HdPiece& piece) {
             const At q = wall_of_point(v);
             const float u = part(q);
             V2 n = {q.f.n.x * (1 - u) - q.t.n.x * u, q.f.n.z * (1 - u) - q.t.n.z * u};
+            if (built && own && !slope.even) n = {slope.gx, slope.gz};
             const float l = std::max(1e-3f, std::hypot(n.x, n.z)), gx = n.x / l * high, gz = n.z / l * high;
             return (0.79f + 0.30f * (0.420f * gx + 0.700f + 0.579f * gz) / std::sqrt(gx * gx + 1 + gz * gz)) * under(v);
         };
         auto body = [&](V2 v) {
             const At q = wall_of_point(v);
-            const float u = part(q);
-            const Wall w = hue(of(near), X + v.x, Z + v.z);
+            const float u = !built ? part(q) : own ? std::clamp(slope.of(v), 0.f, 1.f) : &near == &w0.f ? 0.f : 1.f;
+            const Wall w = hue(what, X + v.x, Z + v.z);
             if (w.kind == 'H') return mix(w.low, w.high, smooth(0.1f, 0.95f, u));
+            if (w.kind == 'C') return mix(deep(w.low, 0.6f), deep(w.high, 0.6f), u); // between its stones
             float k = 1;
             if (is(w.kind, "RTI") && q.t.by) k = 1 + (w.kind == 'R' ? 0.06f : 0.10f) * std::cos(6.2831853f * cell_of(q.t, 2).u) * (1 - smooth(0.35f, 0.8f, q.t.f));
             return mul(mix(w.low, w.high, 0.2f + 0.8f * u), k);
@@ -968,29 +1078,61 @@ void paint(int x, int z, int out, HdPiece& piece) {
         const Off& t0 = w0.t;
         if (built) {
             if (!w0.wall) return;
-            std::vector<P> j; // the joints: along the wall halfway up, and across it
-            auto joint = [&] { // f: the way from its middle
-                clip(j, [](const P& q) { return q.f + 0.022f; });
-                clip(j, [](const P& q) { return 0.022f - q.f; });
-                if (j.size() < 3) return;
-                std::vector<V2> v;
-                for (const P& q : j) v.push_back(q.q);
-                p.put(v, [&](V2 q) { return mul(mix(w.low, w.line, 0.6f), light(q)); });
-            };
-            for (const P& q : e) j.push_back({q.q, (part(wall_of_point(q.q)) - 0.5f) / steep, 0});
-            joint();
-            const Line& l = *near.by;
-            const float c = l.len / std::max(1, (int)std::lround(l.len * 2)), first = part(w0) > 0.5f ? 0.f : 0.5f;
-            auto along = [&](V2 q) { // in stones along the border, also off its ends
-                const V2 v = {X + q.x, Z + q.z};
-                if (!l.arc) return ((v.x - l.a.x) * (l.b.x - l.a.x) + (v.z - l.a.z) * (l.b.z - l.a.z)) / l.len / c + first;
-                const V2 o = {v.x - l.c.x, v.z - l.c.z}, a1 = {l.a.x - l.c.x, l.a.z - l.c.z}, b1 = {l.b.x - l.c.x, l.b.z - l.c.z};
-                return l.r * std::atan2((a1.x * o.z - a1.z * o.x) * (a1.x * b1.z - a1.z * b1.x > 0 ? 1.f : -1.f), a1.x * o.x + a1.z * o.z) / c + first;
-            };
-            const float m = std::round(along(mid));
-            j.clear();
-            for (const P& q : e) j.push_back({q.q, (along(q.q) - m) * c, 0});
-            joint();
+            std::vector<P> j;
+            if (own && !slope.even && w.kind == 'Y') { // logs that stand side by side, each tied with a rope
+                const bool slant = slope.gx != 0 && slope.gz != 0;
+                const float every = slant ? 2 / 3.f : 0.5f, len = slant ? 1.4142f : 1.f;
+                auto over = [&](V2 q) { return (X + q.x) * -slope.gz + (Z + q.z) * slope.gx; };
+                float lo = 1e9f, hi = -1e9f;
+                for (const P& q : e) { lo = std::min(lo, over(q.q)); hi = std::max(hi, over(q.q)); }
+                const float sun = (-slope.gz * GLOW.x + slope.gx * GLOW.z) < 0 ? 0.3f : 0.7f; // where across a log the light lies
+                auto piece = [&](float first, auto more, const float* stops, int n, auto colour) { // the part of a log more() leaves
+                    j.clear();
+                    for (const P& q : e) j.push_back({q.q, (over(q.q) - first) / every, slope.of(q.q)});
+                    clip(j, [](const P& q) { return q.f; });
+                    clip(j, [](const P& q) { return 1 - q.f; });
+                    more(j);
+                    if (j.size() >= 3) across(p, j, 0.f, stops, n, colour, light);
+                };
+                static const float LOG[] = {0.f, 0.055f, 0.075f, 0.3f, 0.5f, 0.7f, 0.925f, 0.945f};
+                const Rgb wood = mix(w.low, w.high, 0.75f), lit = mix(w.high, w.glow, 0.45f), rope = {250, 206, 134};
+                auto round = [&](float f, Rgb dark, Rgb mid, Rgb bright) { const float d = std::fabs(f - sun); return d < 0.25f ? mix(bright, mid, smooth(0.f, 0.25f, d)) : mix(mid, dark, smooth(0.25f, 0.75f, d)); };
+                for (int k = (int)std::floor(lo / every); k * every < hi; k++) {
+                    const float first = k * every, tie = k & 1 ? 0.34f : 0.62f, wide = std::min(0.14f, 0.075f + 0.02f * w.rise);
+                    piece(first, [](std::vector<P>&) {}, LOG, 8, [&](const P& q) { return q.f < 0.056f || q.f > 0.944f ? w.line : round(q.f, mul(w.low, 0.85f), wood, lit); });
+                    for (int dark = 1; dark >= 0; dark--) {
+                        const float r = wide + (dark ? 0.028f : 0.f);
+                        piece(first, [&](std::vector<P>& a) { clip(a, [&](const P& q) { return q.g - tie + r; }); clip(a, [&](const P& q) { return tie + r - q.g; }); }, LOG, 8, [&](const P& q) { return dark ? w.line : round(q.f, mul(rope, 0.62f), mul(rope, 0.9f), {255, 238, 200}); });
+                    }
+                    for (int t = -1; t < 5; t++) piece(first, [&](std::vector<P>& a) { // its strands
+                        clip(a, [&](const P& q) { return q.g - tie + wide; }); clip(a, [&](const P& q) { return tie + wide - q.g; });
+                        auto on = [&](const P& q) { return q.f - 0.25f * t - 0.10f - (q.g - tie) * 1.2f / len; };
+                        clip(a, [&](const P& q) { return on(q) + 0.032f; }); clip(a, [&](const P& q) { return 0.032f - on(q); });
+                    }, LOG, 1, [&](const P&) { return mix(w.line, rope, 0.25f); });
+                }
+            } else if (own && !slope.even) { // the joints: along the wall halfway up, and straight up it, every other row half a stone further
+                const bool slant = slope.gx != 0 && slope.gz != 0;
+                auto over = [&](V2 q) { return (X + q.x) * -slope.gz + (Z + q.z) * slope.gx; }; // the way along it
+                auto joint = [&](auto from, float wide, int row) { // from: the way from its middle; row: 0 the lower one, 1 the upper one, 2 both
+                    j.clear();
+                    for (const P& q : e) j.push_back({q.q, from(q.q), slope.of(q.q) - 0.5f});
+                    clip(j, [&](const P& q) { return q.f + wide; });
+                    clip(j, [&](const P& q) { return wide - q.f; });
+                    if (row < 2) clip(j, [&](const P& q) { return row ? q.g : -q.g; });
+                    if (j.size() < 3) return;
+                    std::vector<V2> v;
+                    for (const P& q : j) v.push_back(q.q);
+                    p.put(v, [&](V2 q) { return mul(mix(w.low, w.line, 0.6f), light(q)); });
+                };
+                joint([&](V2 q) { return slope.of(q) - 0.5f; }, 0.026f, 2);
+                float lo = 1e9f, hi = -1e9f;
+                for (const P& q : e) { lo = std::min(lo, over(q.q)); hi = std::max(hi, over(q.q)); }
+                const float every = slant ? 1.f : 0.5f, wide = slant ? 0.022f * 1.4142f : 0.022f;
+                for (int row = 0; row < 2; row++) {
+                    const float first = slant ? row * 0.5f : row ? 0.125f : 0.375f;
+                    for (int k = (int)std::ceil((lo - wide - first) / every); first + k * every < hi + wide; k++) joint([&](V2 q) { return over(q) - first - k * every; }, wide, row);
+                }
+            }
             if (t0.by) { // the lip
                 j.clear();
                 for (const P& q : e) j.push_back({q.q, 0.10f - edge(q.q).f, 0});
@@ -1014,7 +1156,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
                 if (j.size() >= 3) across(p, j, 0.f, S, 1, [&](const P&) { return mul(mix(g.plain, w.high, 0.35f), 0.96f); }, light);
             }
         }
-        if (!t0.by) return;
+        if (cap || !t0.by) return;
         const Material& g = s.mats[(size_t)beside(t0, X + mid.x, Z + mid.z, true)];
         std::vector<P> j;
         const float k = std::clamp(of(t0).rise / 1.4f, 0.3f, 1.f);
@@ -1036,6 +1178,26 @@ void paint(int x, int z, int out, HdPiece& piece) {
         }, [&](V2 q) { return under(q) * (1 + (light(q) / std::max(0.01f, under(q)) - 1) * smooth(0.f, 0.4f, edge(q).f)); });
     };
 
+    auto wall = [&](const std::vector<V2>& a) { // apart on the two sides of the square's cut, where the game cuts it the other way
+        auto with_cap = [&](const std::vector<V2>& a) {
+            wall_part(a);
+            const V2 mid = {(a[0].x + a[1].x + a[2].x) / 3, (a[0].z + a[1].z + a[2].z) / 3};
+            if (s.wall[z][x] && s_half[z][x][second_half(x, z, mid)]) return;
+            const At w = wall_of_point(mid);
+            if (w.f.by && is(of(w.f).kind, BUILT)) { const Off o = rock(mid); if (o.by && std::fabs(o.f) < 0.4f) wall_part(a, true); }
+        };
+        if (!s.wall[z][x]) { with_cap(a); return; }
+        for (float side : {1.f, -1.f}) {
+            std::vector<P> e;
+            for (const V2& q : a) e.push_back({q, side * (s_other[z][x] ? q.x + q.z - 1 : q.z - q.x), 0});
+            clip(e, [](const P& q) { return q.f; });
+            std::vector<V2> v;
+            float most = 0;
+            for (const P& q : e) { v.push_back(q.q); most = std::max(most, q.f); }
+            if (v.size() >= 3 && most > 1e-4f) with_cap(v);
+        }
+    };
+
     // Straight borders are cut exactly at any size; small pieces are for arcs, corners, leaves and drops.
     auto one = [](const Off& a, const Off& b, const Off& c) { return a.by == b.by && b.by == c.by && (!a.by || (!a.by->arc && !a.past && !b.past && !c.past)); };
     auto busy = [&](V2 m, float size, V2 a0, V2 b0, V2 c0, bool ground) {
@@ -1050,6 +1212,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
         const At a = wall_of_point(m);
         const Off& near = a.f.by && (!a.t.by || std::fabs(a.f.f) < std::fabs(a.t.f)) ? a.f : a.t;
         if (!near.by) return false;
+        if (!ground && size > 1 / 17.f && !(s.wall[z][x] && s_half[z][x][second_half(x, z, m)]) && is(of(near).kind, BUILT)) { const Off o = rock(m); if (o.by && by(o.f + 0.15f, -0.04f, 0.12f)) return true; }
         const Wall& w = of(near);
         const float steep = std::sqrt(1 + w.rise * w.rise);
         const At a1 = wall_of_point(a0), b1 = wall_of_point(b0), c1 = wall_of_point(c0);
@@ -1068,7 +1231,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
             if (is(w.kind, "RT") && high) return size > 1 / 9.f ? d < 1.1f * k + r * steep : by(poured(a.t, d, k), -0.10f - r, 0.13f + r);
             if (w.kind == 'H') return d < 0.4f + r * steep;
         }
-        return !natural && a.wall && size > (plain ? 1 / 5.f : 1 / 17.f);
+        return false;
     };
     auto cut = [&](auto& self, V2 a, V2 b, V2 c, float size, bool ground) -> void {
         const V2 m = {(a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3};
@@ -1081,6 +1244,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
         if (!ground) { wall(t); return; }
         bool shown = !walls; // under a wall's middle no ground is needed
         for (const V2& q : t) if (!shown) { const At w = wall_of_point(q); shown = !w.wall || (w.f.by && w.f.f < 0.1f) || (w.t.by && w.t.f < 0.1f); }
+        shown |= !(s.wall[z][x] && s_half[z][x][second_half(x, z, m)]); // a wall fills only its own squares
         if (!shown) return;
         int first = count; // what is covered whole is left out
         for (; first > 0; first--) if (std::min({to(MATTER + layers[first - 1], a).f, to(MATTER + layers[first - 1], b).f, to(MATTER + layers[first - 1], c).f}) > 0.35f) break;
@@ -1089,7 +1253,10 @@ void paint(int x, int z, int out, HdPiece& piece) {
     };
     const Material& ground = s.mats[(size_t)base];
     if (!walls && !trees && !pads && !count && level && ground.kind != 'W' && s_near[PATCH][z][x].empty()) p.flat({p.t[0], p.t[1], p.t[2]}, s.patch[z][x] && ground.kind == 'P' ? ground.patch : ground.plain);
-    else cut(cut, p.t[0], p.t[1], p.t[2], 1, true);
+    else {
+        if (s.wall[z][x]) p.flat({p.t[0], p.t[1], p.t[2]}, mul(s.what[z][x].low, 0.9f)); // below everything, so that no crumb between borders stays empty
+        cut(cut, p.t[0], p.t[1], p.t[2], 1, true);
+    }
 
     // the things that lie on the ground, whole squares of one material only
     auto free = [&](V2 q, float r) { // no border or wall that near
@@ -1098,20 +1265,12 @@ void paint(int x, int z, int out, HdPiece& piece) {
         return true;
     };
     const Look& look = s.look[z][x];
-    for (int j = z - 1; j <= z + 1; j++) for (int i = x - 1; i <= x + 1; i++) { // also those beside, which reach in here
-        if (i < 0 || j < 0 || i >= N || j >= N || s.wall[j][i]) continue;
-        const int m = s.mat[j][i];
-        const V2 o = {(float)(i - x), (float)(j - z)};
+    if (!s.wall[z][x]) {
+        const int m = s.mat[z][x];
         const Material& c = s.mats[(size_t)m];
-        const Look& l = s.look[j][i];
-        const u32 d = dice(i, j);
-        auto luck = [&](int k) { return (dice(i * 5 + k, j * 3 - k) % 1000) / 1000.f; };
-        const bool same = m == s.mat[j][i + 1] && m == s.mat[j + 1][i] && m == s.mat[j + 1][i + 1];
-        if (is(l.kind, "dGD") && !(same && is(c.kind, "GD"))) { // single stones where the game has some
-            for (int k = 0; k < 3; k++) { const float r = 0.09f + 0.08f * luck(k); const V2 q = {o.x + 0.22f + 0.56f * luck(k + 7), o.z + 0.2f + 0.28f * k}; if (free(q, r)) pebble(p, q, r, richer(l.mean, 1.3f, 140), shade(q)); }
-        } else if (l.kind == 'f') { const V2 q = {o.x + 0.5f, o.z + 0.5f}; if (free(q, 0.3f)) flower(p, q, (int)(d % 3)); }
-        if (!same || i != x || j != z) continue;
-        if (c.kind == 'B') {
+        const bool same = m == s.mat[z][x + 1] && m == s.mat[z + 1][x] && m == s.mat[z + 1][x + 1];
+        if (!same) {}
+        else if (c.kind == 'B') {
             for (int k = 0; k < 2; k++) for (int e = -1; e < 2; e++) {
                 const float z0 = 0.5f * k, x0 = std::max(0.f, e + 0.5f * (k ^ (z & 0))), x1 = std::min(1.f, e + 1 + 0.5f * (k ^ (z & 0)));
                 if (x1 > x0 && free({(x0 + x1) / 2, z0 + 0.25f}, 0.1f)) slab(p, x0 - (x0 == 0 && e < 0 ? 0.1f : 0), z0, x1 + (x1 == 1 && e + 1 + 0.5f * k > 1 ? 0.1f : 0), z0 + 0.5f, c.plain, shade({(x0 + x1) / 2, z0 + 0.25f}));
@@ -1165,15 +1324,62 @@ void paint(int x, int z, int out, HdPiece& piece) {
         inner(look.wide + 0.02f, line_of(look.ring[0]));
         for (int k = 0; k < 5; k++) if (!k || apart(look.ring[k], look.ring[k - 1]) > 24) inner(look.wide * (1 - 0.2f * k), richer(look.ring[k], 1.25f, 0));
     }
-    for (int j = z; j <= z + 1; j++) for (int i = x; i <= x + 1; i++) { // around each corner: heaps of stones, bushes
-        const Material& c = s.mats[(size_t)s.mat[j][i]];
-        if (!is(c.kind, "GDL") || is(look.kind, "A")) continue;
-        for (int k = 0; k < 4; k++) {
-            auto luck = [&](int n) { return (dice(i * 9 + k * 2 + n, j * 7 - k - n) % 1000) / 1000.f; };
-            const float r = c.kind == 'L' ? 0.19f : c.kind == 'G' ? 0.14f + 0.06f * luck(0) : 0.09f + 0.06f * luck(0), w = c.kind == 'L' ? 0 : 0.1f;
-            const V2 q = {(float)(i - x) - 0.25f + 0.5f * (k & 1) + w * (luck(1) - 0.5f), (float)(j - z) - 0.25f + 0.5f * (k >> 1) + w * (luck(2) - 0.5f)};
-            if (free(q, r - 0.03f)) pebble(p, q, r, mix(c.plain, c.glow, 0.22f * luck(3)), shade(q));
+    auto props = [&](bool wall) {
+        for (int i : s_props_in[z][x]) {
+            const Prop& q = s_props[(size_t)i];
+            if (q.wall != wall) continue;
+            const float l = wall ? q.light : shade_there(q.at.x, q.at.z);
+            if (q.kind == 'L') leaf_at(p, {q.at.x - X, q.at.z - Z}, q.turn, q.len, q.wide, q.body, l);
+            else if (q.kind == 'o') stone(p, q.shape, {X, Z}, q.body, l, q.wide);
+            else if (q.kind == 'f') blossom(p, {q.at.x - X, q.at.z - Z}, q.len, q.turn, q.wide > 0 ? 6 : 8, q.body, q.heart);
+            else if (q.kind == 'v') { // stems from side to side of a half square, as quarters of circles
+                const V2 o = {q.at.x - q.len / 2 - X, q.at.z - q.len / 2 - Z};
+                for (int k = 0; k < 4; k++) {
+                    const bool far = k & 1, flip = q.turn > 0;
+                    const V2 c = {o.x + ((far != flip) ? q.len : 0), o.z + (far ? q.len : 0)};
+                    const float a = std::atan2(far ? -1.f : 1.f, far != flip ? -1.f : 1.f);
+                    tube(p, c, q.len * (k < 2 ? 0.75f : 0.25f), a - 0.7854f, a + 0.7854f, q.body, l);
+                }
+            } else if (q.kind == 'H') {
+                const int i = (int)q.at.x, j = (int)q.at.z;
+                V2 v[4];
+                for (int c = 0; c < 4; c++) v[s.turn[j][i][c]] = {(float)(c & 1), (float)(c >> 1)};
+                sun(p, {q.at.x - X, q.at.z - Z}, [&](V2 d) { return V2{(v[1].x - v[0].x) * d.x + (v[2].x - v[0].x) * d.z, (v[1].z - v[0].z) * d.x + (v[2].z - v[0].z) * d.z}; }, s.mats[(size_t)base].plain, l);
+            }
         }
+    };
+    if (!s.wall[z][x] && look.thing != ' ') {
+        V2 v[4] = {}; // where the picture's corners are
+        for (int c = 0; c < 4; c++) v[s.turn[z][x][c]] = {(float)(c & 1), (float)(c >> 1)};
+        auto in = [&](V2 q) { return V2{v[0].x + (v[1].x - v[0].x) * q.x + (v[2].x - v[0].x) * q.z, v[0].z + (v[1].z - v[0].z) * q.x + (v[2].z - v[0].z) * q.z}; };
+        const float l = shade_there(X + 0.5f, Z + 0.5f);
+        const Rgb body = {206, 200, 186}, low = mul(body, l);
+        const V2 a = in({0, 0}), b = in({1, 1});
+        if (look.thing == 'Z') {
+            p.flat({{0, 0}, {1, 0}, {1, 1}, {0, 1}}, low);
+            furrow(p, a, 0.875f, body, l);
+            round_spot(p, b, 0.9375f, low, low);
+            for (int k = 7; k > 0; k--) furrow(p, b, k / 8.f, body, l);
+            round_spot(p, a, 0.8125f, low, low);
+            for (int k = 6; k > 0; k--) furrow(p, a, k / 8.f, body, l);
+        } else if (look.thing == 'y') {
+            round_spot(p, b, 0.95f, low, low);
+            for (int k = 7; k > 0; k--) furrow(p, b, k / 8.f, body, l);
+        } else if (look.thing == 'z') {
+            p.flat({{0, 0}, {1, 0}, {1, 1}, {0, 1}}, low);
+            for (int k = 1; k < 8; k++) for (int light = 1; light >= 0; light--) {
+                const V2 e = in({-0.1f, k / 8.f}), f = in({1.1f, k / 8.f});
+                const float g = light ? -0.026f : 0;
+                p.flat(capsule({e.x + g * SUNWARD.x, e.z + g * SUNWARD.z}, {f.x + g * SUNWARD.x, f.z + g * SUNWARD.z}, light ? 0.020f : 0.024f), light ? mul(pale(body, 0.55f), l) : deep(body, 0.50f * l));
+            }
+        }
+    }
+    props(false);
+    if (!s.wall[z][x] && look.thing != ' ') {
+        V2 v[4] = {};
+        for (int c = 0; c < 4; c++) v[s.turn[z][x][c]] = {(float)(c & 1), (float)(c >> 1)};
+        thing(p, look.thing, [&](V2 q) { return V2{v[0].x + (v[1].x - v[0].x) * q.x + (v[2].x - v[0].x) * q.z, v[0].z + (v[1].z - v[0].z) * q.x + (v[2].z - v[0].z) * q.z}; },
+            [&](int k) { return (dice(x * 7 + k, z * 5 - k) % 1000) / 1000.f; }, richer(look.mean, 1.3f, 120), s.mats[(size_t)matter(X + 0.5f, Z + 0.5f)].plain, shade_there(X + 0.5f, Z + 0.5f));
     }
     if (ground.kind == 'W' && !count && dice(x + 3, z + 9) % 100 < 16) { // lights on a liquid
         const V2 q = {0.5f, 0.5f};
@@ -1184,7 +1390,55 @@ void paint(int x, int z, int out, HdPiece& piece) {
 
     if (walls) {
         cut(cut, p.t[0], p.t[1], p.t[2], 1, false);
-        for (const Ball& b : s_balls) if (std::fabs(b.at.x - X - 0.5f) < 0.8f && std::fabs(b.at.z - Z - 0.5f) < 0.8f) pebble(p, {b.at.x - X, b.at.z - Z}, b.r, s.what[b.tile / N][b.tile % N].high, 1);
+        // the foot of a built wall: one line of one width all along it, over everything it stands on
+        for (u16 i : s_near_rim[z][x]) {
+            const Line& l = s_rims[i];
+            const Wall& w = s.what[l.tile / N][l.tile % N];
+            const float high = std::min(3.f, 0.5f + w.rise * 0.9f);
+            auto strip = [&](float from, float to, Rgb c0, Rgb c1) { // from and to: how far outside
+                const int steps = l.arc ? 6 : 1;
+                for (int k = 0; k < steps; k++) {
+                    V2 q[4], n = {0, 0};
+                    for (int e = 0; e < 2; e++) {
+                        V2 on, out;
+                        if (l.arc) {
+                            const V2 a = {l.a.x - l.c.x, l.a.z - l.c.z}, b = {l.b.x - l.c.x, l.b.z - l.c.z};
+                            const float g = std::atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z) * (k + e) / steps, c = std::cos(g), d = std::sin(g);
+                            const V2 v = {a.x * c - a.z * d, a.x * d + a.z * c};
+                            on = {l.c.x + v.x, l.c.z + v.z};
+                            out = {(l.in ? v.x : -v.x) / l.r, (l.in ? v.z : -v.z) / l.r};
+                        } else {
+                            on = e ? l.b : l.a;
+                            out = {(l.b.z - l.a.z) / l.len, -(l.b.x - l.a.x) / l.len};
+                        }
+                        const float most = l.arc && !l.in ? l.r : 1e9f, least = l.arc && l.in ? -l.r : -1e9f; // not past an arc's middle
+                        const float f = std::clamp(from, least, most), t = std::clamp(to, least, most);
+                        q[e ? 1 : 0] = {on.x + out.x * f - X, on.z + out.z * f - Z};
+                        q[e ? 2 : 3] = {on.x + out.x * t - X, on.z + out.z * t - Z};
+                        n = {n.x - out.x / 2, n.z - out.z / 2};
+                    }
+                    const float gx = n.x * high, gz = n.z * high, light = 0.79f + 0.30f * (0.420f * gx + 0.700f + 0.579f * gz) / std::sqrt(gx * gx + 1 + gz * gz);
+                    const V2 m = {(q[0].x + q[1].x) / 2, (q[0].z + q[1].z) / 2};
+                    p.add({q[0], q[1], q[2], q[3]}, [&](V2 v) { return mul(mix(c0, c1, smooth(from, to, (v.x - m.x) * -n.x + (v.z - m.z) * -n.z + from)), light * under(v)); });
+                }
+            };
+            if (l.arc && !l.in) { // the wall fills the corner of the ground
+                const V2 a = {l.a.x - l.c.x, l.a.z - l.c.z}, b = {l.b.x - l.c.x, l.b.z - l.c.z};
+                const float k = 1 / (1 + (a.x * b.x + a.z * b.z) / (l.r * l.r)), g = std::atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z);
+                Poly q = {{l.c.x + (a.x + b.x) * k - X, l.c.z + (a.z + b.z) * k - Z}};
+                for (int e = 0; e < 6; e++) { // as triangles: it is hollow
+                    auto on = [&](int i) { const float c = std::cos(g * i / 6), d = std::sin(g * i / 6); return V2{l.c.x + a.x * c - a.z * d - X, l.c.z + a.x * d + a.z * c - Z}; };
+                    p.add({q[0], on(e), on(e + 1)}, [&](V2 v) { return mul(w.low, 0.9f * under(v)); });
+                }
+            }
+            strip(0.082f, 0.024f, w.line, w.line);
+            const V2 d = {l.b.x - l.a.x, l.b.z - l.a.z};
+            const Rgb thread = icing(w.line, w.glow, w.low, facing({-d.z / std::max(0.01f, std::hypot(d.x, d.z)), d.x / std::max(0.01f, std::hypot(d.x, d.z))})).of(0.06f);
+            strip(0.024f, 0.006f, w.line, thread);
+            strip(0.006f, -0.032f, thread, thread);
+            strip(-0.032f, -0.065f, thread, mix(w.low, w.high, 0.25f));
+        }
+        props(true);
         for (const Ball& b : s_logs) if (std::fabs(b.at.x - X - 0.5f) < 0.8f && std::fabs(b.at.z - Z - 0.5f) < 0.8f) { // a log's end with its rings
             const Wall& w = s.what[b.tile / N][b.tile % N];
             const V2 q = {b.at.x - X, b.at.z - Z};
@@ -1195,9 +1449,179 @@ void paint(int x, int z, int out, HdPiece& piece) {
     }
 }
 
+Off inside(int r, float x, float z) { // how far inside what shows of a material, and the way in
+    Off o = off(MATTER + r, x, z);
+    for (int q = r + 1; q < (int)s.mats.size(); q++) { const Off b = off(MATTER + q, x, z); if (b.by && -b.f < o.f) o = {-b.f, {-b.n.x, -b.n.z}, b.at, b.by, b.past}; }
+    if ((!o.by || o.f > 0.36f) && matter(x, z) != r) o.f = -REACH; // beyond a wall
+    return o;
+}
+void lay_prop(const Prop& q, float reach) {
+    const V2 m = q.kind == 'L' ? V2{q.at.x + std::cos(q.turn) * q.len / 2, q.at.z + std::sin(q.turn) * q.len / 2} : q.at;
+    for (int z = std::max(0, (int)(m.z - reach)); z <= std::min(N - 1, (int)(m.z + reach)); z++)
+        for (int x = std::max(0, (int)(m.x - reach)); x <= std::min(N - 1, (int)(m.x + reach)); x++) s_props_in[z][x].push_back((int)s_props.size());
+    s_props.push_back(q);
+}
+bool on_ground(float x, float z, float r) { // room for something that big, clear of walls and pads
+    if (x < r || z < r || x > N - r || z > N - r || from_pad({x, z}) < r) return false;
+    const At a = wall_at(x, z);
+    return !a.wall && !(a.f.by && a.low && -a.f.f < r + 0.08f) && !(a.t.by && !a.low && -a.t.f < r + 0.04f);
+}
+struct Site { V2 at; float weight, size; int of; u32 luck; }; // of: -1 none there
+// Points about `step` apart, none in line with the others. of(x, z) tells what is there, room(x, z) how big it may get.
+template <class F, class G, class C, class H> void pack(float step, int seed, F of, G room, C more, H put) { // more: cuts one further
+    const int M = (int)(N / step);
+    std::vector<Site> all((size_t)M * M);
+    auto luck = [](u32 l, int k) { return (l >> (k * 7) & 127) / 127.f; };
+    for (int j = 0; j < M; j++) for (int i = 0; i < M; i++) {
+        Site& a = all[(size_t)j * M + i];
+        a.luck = dice(i * 3 + seed, j * 5 - seed);
+        a.at = {(i + 0.25f + 0.5f * (j & 1) + 0.6f * (luck(a.luck, 0) - 0.5f)) * step, (j + 0.5f + 0.6f * (luck(a.luck, 1) - 0.5f)) * step};
+        const float big = luck(a.luck, 2);
+        a.size = big * big;
+        a.weight = step * step * (1.0f * a.size - 0.3f);
+        a.of = a.at.x < N && a.at.z < N ? of(a.at.x, a.at.z) : -1;
+    }
+    for (int j = 0; j < M; j++) for (int i = 0; i < M; i++) {
+        const Site& a = all[(size_t)j * M + i];
+        if (a.of < 0) continue;
+        std::vector<std::pair<V2, float>> near;
+        for (int n = std::max(0, j - 2); n <= std::min(M - 1, j + 2); n++) for (int m = std::max(0, i - 2); m <= std::min(M - 1, i + 2); m++) { const Site& b = all[(size_t)n * M + m]; if (&b != &a && b.of >= 0) near.push_back({b.at, b.weight}); }
+        const float r = std::min(step * (0.74f + 0.30f * a.size), room(a.at.x, a.at.z));
+        if (r < 0.06f) continue;
+        for (int k = 0; k < 8; k++) { const V2 w = way(luck(a.luck, 3) + 0.785398f * k); near.push_back({{a.at.x + w.x * 2 * r, a.at.z + w.z * 2 * r}, a.weight}); } // nothing beside it: round by itself
+        const Poly q = fitted(a.at, a.weight, near, step * 1.4f, 0.022f, std::min(0.08f, r * 0.4f), [&](Poly& q, float in) { more(q, in, a.at.x, a.at.z); });
+        float area = 0;
+        for (size_t k = 0; k < q.size(); k++) { const V2 b = q[k], c = q[(k + 1) % q.size()]; area += b.x * c.z - c.x * b.z; }
+        if (area > 0.22f * step * step) put(a, q);
+    }
+}
+void trim(Poly& q, float in, V2 at, const Off& o, float beyond) { // cuts off what goes further than that over a border
+    if (!o.by || o.f + beyond > 0.6f) return;
+    const float f = o.f + beyond - in;
+    const V2 b = {at.x - o.n.x * f, at.z - o.n.z * f};
+    cut_half(q, b, {b.x + o.n.z, b.z - o.n.x});
+}
+void lay_props() {
+    s_props.clear();
+    for (auto& row : s_props_in) for (auto& v : row) v.clear();
+    auto luck = [](u32 l, int k) { return (l >> (k * 5) & 31) / 31.f; };
+    auto raked = [](float x, float z) { // under the rows of a rake
+        const int i = (int)x, j = (int)z;
+        const char t = s.look[j][i].thing;
+        if (t == 'Z' || t == 'z') return true;
+        if (t != 'y') return false;
+        for (int c = 0; c < 4; c++) if (s.turn[j][i][c] == 3) return std::hypot(x - i - (c & 1), z - j - (c >> 1)) < 0.94f;
+        return false;
+    };
+    bool ivy = false, garden = false;
+    for (auto& row : s.look) for (Look& l : row) { ivy |= l.thing == 'I'; garden |= l.thing == 'y'; }
+    for (int r = 0; r < (int)s.mats.size(); r++) {
+        const Material& c = s.mats[(size_t)r];
+        if (is(c.kind, "GD")) pack(c.kind == 'D' ? 0.23f : garden ? 0.27f : 0.34f, r, [&](float x, float z) { return inside(r, x, z).f > 0.02f && on_ground(x, z, 0.03f) && !raked(x, z) ? r : -1; },
+            [&](float x, float z) { return std::min(0.5f, inside(r, x, z).f + 0.12f); },
+            [&](Poly& q, float in, float x, float z) {
+                const At a = wall_at(x, z);
+                if (a.low) trim(q, in, {x, z}, {-a.f.f, {-a.f.n.x, -a.f.n.z}, 0, a.f.by}, -0.06f); else trim(q, in, {x, z}, {-a.t.f, {-a.t.n.x, -a.t.n.z}, 0, a.t.by}, -0.02f);
+            },
+            [&](const Site& a, const Poly& q) {
+                const Look& l = s.look[(size_t)a.at.z][(size_t)a.at.x];
+                const Rgb body = is(l.kind, "GDc") ? mix(c.plain, richer(l.mean, 1.2f, 150), 0.7f) : c.plain; // grey and white gravel may be one material
+                lay_prop({'o', false, q, a.at, 0, 0, 0.022f, 1, mix(body, glow_of(body), (c.kind == 'D' ? 0.05f : 0.15f) + 0.35f * luck(a.luck, 4))}, 0.5f);
+            });
+        if (c.kind != 'L') continue;
+        if (ivy) for (int j = 0; j < 2 * N; j++) for (int i = 0; i < 2 * N; i++) {
+            const V2 q = {i / 2.f + 0.25f, j / 2.f + 0.25f};
+            bool any = false; // walls are painted later, over what goes below them
+            for (int c = 0; c < 4; c++) { const V2 e = {q.x + (c & 1 ? 0.15f : -0.15f), q.z + (c >> 1 ? 0.15f : -0.15f)}; any |= on_ground(e.x, e.z, -0.05f) && inside(r, e.x, e.z).f > 0; }
+            if (any && inside(r, q.x, q.z).f > (wall_at(q.x, q.z).wall ? -2 * REACH : 0.f)) lay_prop({'v', false, {}, q, dice(i, j) & 4 ? 1.f : -1.f, 0.5f, 0, 1, deep(c.plain, 0.86f)}, 0.35f);
+        }
+        auto drawn = [](float x, float z) { return s.look[std::clamp((int)z, 0, N - 1)][std::clamp((int)x, 0, N - 1)].kind == 'L'; }; // the game has leaves there
+        struct Spot { V2 at; Off in; u32 luck; };
+        std::vector<Spot> spots;
+        const float step = ivy ? 0.42f : 0.27f;
+        for (int j = 0; j * step < N; j++) for (int i = 0; i * step < N; i++) {
+            const u32 l = dice(i * 7 + r, j * 3 + 11);
+            const V2 q = {(i + 0.5f * (j & 1) + 0.5f * luck(l, 0)) * step, (j + 0.5f * luck(l, 1)) * step};
+            if (q.x >= N || q.z >= N || !on_ground(q.x, q.z, 0.06f)) continue;
+            const Off in = inside(r, q.x, q.z);
+            if (in.f > (ivy ? 0.1f : 0.2f) && drawn(q.x, q.z)) spots.push_back({q, in, l});
+        }
+        for (const Line& b : s_lines[MATTER + r]) { // a row all along the border, which hides it
+            const int n = std::max(1, (int)std::lround(b.len / (ivy ? 0.30f : 0.17f)));
+            for (int k = 0; k < n; k++) {
+                const float u = (k + 0.5f) / n;
+                V2 q, in;
+                if (b.arc) {
+                    const V2 a = {b.a.x - b.c.x, b.a.z - b.c.z}, e = {b.b.x - b.c.x, b.b.z - b.c.z};
+                    const float g = std::atan2(a.x * e.z - a.z * e.x, a.x * e.x + a.z * e.z) * u, w = b.in ? -1.f : 1.f;
+                    const V2 v = {a.x * std::cos(g) - a.z * std::sin(g), a.x * std::sin(g) + a.z * std::cos(g)};
+                    q = {b.c.x + v.x, b.c.z + v.z}; in = {w * v.x / b.r, w * v.z / b.r};
+                } else { q = {b.a.x + (b.b.x - b.a.x) * u, b.a.z + (b.b.z - b.a.z) * u}; in = {-(b.b.z - b.a.z) / b.len, (b.b.x - b.a.x) / b.len}; }
+                const u32 l = dice((int)std::lround(q.x * 64), (int)std::lround(q.z * 64));
+                const float deep_in = (ivy ? 0.02f : 0.07f) + 0.07f * luck(l, 5);
+                q = {q.x + in.x * deep_in, q.z + in.z * deep_in};
+                if (q.x > 0 && q.z > 0 && q.x < N && q.z < N && inside(r, q.x, q.z).f > 0 && drawn(q.x + 0.1f * in.x, q.z + 0.1f * in.z)) spots.push_back({q, {0.01f + 0.1f * luck(l, 1), in, 0, &b, false}, l});
+            }
+        }
+        std::stable_sort(spots.begin(), spots.end(), [](const Spot& a, const Spot& b) { return std::min(a.in.f, 0.9f) < std::min(b.in.f, 0.9f); }); // the outer ones lie below
+        for (const Spot& a : spots) {
+            const float len = (ivy ? 0.27f : 0.42f) + (ivy ? 0.07f : 0.18f) * luck(a.luck, 2), any = 6.2831853f * luck(a.luck, 3);
+            const float turn = a.in.f < 0.6f && a.in.by ? std::atan2(-a.in.n.z, -a.in.n.x) + 1.2f * (luck(a.luck, 4) - 0.5f) : any;
+            const V2 from = {a.at.x - std::cos(turn) * len * 0.5f, a.at.z - std::sin(turn) * len * 0.5f}, tip = {from.x + std::cos(turn) * len, from.z + std::sin(turn) * len};
+            if (!on_ground(tip.x, tip.z, 0.01f)) continue;
+            lay_prop({'L', false, {}, from, turn, len, len * (0.23f + 0.05f * luck(a.luck, 1)), 1, mix(c.plain, c.glow, 0.24f * luck(a.luck, 0))}, 0.4f);
+        }
+    }
+    // walls of cobbles, big and small ones fitted together
+    auto wall = [&](float x, float z) { const int i = (int)x, j = (int)z; const At a = wall_at(x, z); return s.wall[j][i] && a.wall && s.what[j][i].kind == 'C' && s_half[j][i][second_half(i, j, {x - i, z - j})] ? j * N + i : -1; };
+    pack(0.32f, 77, wall, [](float, float) { return 0.5f; }, [](Poly& q, float in, float x, float z) { const At a = wall_at(x, z); trim(q, in, {x, z}, a.f, 0.10f); trim(q, in, {x, z}, a.t, -0.06f); }, [&](const Site& a, const Poly& q) {
+        const int i = a.of % N, j = a.of / N;
+        const Wall& w = s.what[j][i];
+        const V2 in = {a.at.x - i, a.at.z - j};
+        const Slope e = slope_of(i, j, second_half(i, j, in));
+        const float gx = e.gx * w.rise, gz = e.gz * w.rise, light = 0.79f + 0.30f * (0.420f * gx + 0.700f + 0.579f * gz) / std::sqrt(gx * gx + 1 + gz * gz);
+        lay_prop({'o', true, q, a.at, 0, 0, 0.022f, light * 1.08f, mix(mix(w.low, w.high, 0.55f + 0.45f * std::clamp(e.of(in), 0.f, 1.f)), w.glow, 0.25f * luck(a.luck, 4))}, 0.5f);
+    });
+    for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
+        const Look& l = s.look[z][x];
+        if (s.wall[z][x]) continue;
+        if (l.thing == '5') lay_prop({'H', false, {}, {x + 0.5f, z + 0.5f}, 0, 0, 0, 1, {}}, 2.2f);
+        if (l.kind == 'f') { // three flowers, one smaller than the next
+            static const V2 AT[3] = {{.29f, .28f}, {.72f, .43f}, {.37f, .74f}};
+            V2 v[4] = {};
+            for (int c = 0; c < 4; c++) v[s.turn[z][x][c]] = {(float)(c & 1), (float)(c >> 1)};
+            const bool red = l.mean.r > l.mean.g;
+            for (int k = 0; k < 3; k++) {
+                const u32 d = dice(x * 3 + k, z * 7 - k);
+                const V2 q = {AT[k].x + 0.08f * (luck(d, 0) - 0.5f), AT[k].z + 0.08f * (luck(d, 1) - 0.5f)};
+                const V2 m = {x + v[0].x + (v[1].x - v[0].x) * q.x + (v[2].x - v[0].x) * q.z, z + v[0].z + (v[1].z - v[0].z) * q.x + (v[2].z - v[0].z) * q.z};
+                const float size = 0.18f + 0.075f * ((k + dice(x, z)) % 3) / 2.f;
+                if (on_ground(m.x, m.z, size)) lay_prop({'f', false, {}, m, 6.28f * luck(d, 2), size, red ? 1.f : 0.f, 1, red ? Rgb{238, 58, 26} : Rgb{226, 250, 206}, red ? Rgb{250, 206, 30} : l.heart}, size + 0.05f);
+            }
+        }
+        // single stones where the game has some: a big one, a smaller one, small ones
+        if (!is(l.kind, "GD")) continue;
+        int kind = -1, in = 0;
+        for (int c = 0; c < 4; c++) { const int k = s.mat[z + (c >> 1)][x + (c & 1)]; if (is(s.mats[(size_t)k].kind, "GD")) { kind = k; in++; } }
+        if (kind < 0 || in == 4) continue;
+        std::vector<Ball> lie;
+        for (int k = 0; k < 16 && lie.size() < 5; k++) {
+            const u32 d = dice(x * 5 + k, z * 3 - k);
+            const float r = (lie.empty() ? 0.13f : lie.size() == 1 ? 0.095f : 0.06f) * (0.85f + 0.3f * luck(d, 0));
+            const V2 q = {x + 0.05f + 0.9f * luck(d, 1), z + 0.05f + 0.9f * luck(d, 2)};
+            const Off o = inside(kind, q.x, q.z);
+            bool ok = o.f < -r - 0.05f && o.f > -0.75f && s.mats[(size_t)matter(q.x, q.z)].kind != 'W' && on_ground(q.x, q.z, r);
+            for (const Ball& b : lie) ok &= std::hypot(b.at.x - q.x, b.at.z - q.z) > b.r + r + 0.06f;
+            if (!ok) continue;
+            lie.push_back({q, r, 0});
+            lay_prop({'o', false, boulder(q, r, 6.28f * luck(d, 3), d), q, 0, 0, 0.026f, 1, mix(s.mats[(size_t)kind].plain, s.mats[(size_t)kind].glow, 0.15f + 0.4f * luck(d, 4))}, r * 1.6f);
+        }
+    }
+}
+
 void lay_things() {
     s_stars.clear();
-    s_balls.clear();
+    lay_props();
     s_logs.clear();
     for (int z = 2; z < N - 2; z++) for (int x = 2; x < N - 2; x++) {
         if (dice(x, z) % 100 >= 7 || s.look[z][x].kind != 'P' || s.mats[(size_t)s.mat[z][x]].kind != 'P' || s.mats[(size_t)s.mat[z][x]].candy == WATER) continue;
@@ -1207,10 +1631,9 @@ void lay_things() {
         for (const V2& t : s_stars) free &= std::hypot(t.x - a, t.z - b) > 3.5f;
         if (free) s_stars.push_back({a, b});
     }
-    for (int top = 0; top < 2; top++) for (const Line& l : s_lines[top ? TOP : FOOT]) {
-        if (s.what[l.tile / N][l.tile % N].kind != (top ? 'Y' : 'C')) continue;
-        const float inside = top ? -0.12f : 0.36f, r = top ? 0.215f : 0.19f;
-        std::vector<Ball>& to = top ? s_logs : s_balls;
+    for (const Line& l : s_lines[TOP]) {
+        if (s.what[l.tile / N][l.tile % N].kind != 'Y') continue;
+        const float inside = -0.12f, r = 0.215f;
         const int n = std::max(1, (int)std::lround(l.len * 2));
         for (int i = 0; i < n; i++) {
             const float u = (i + 0.5f) / n;
@@ -1225,8 +1648,8 @@ void lay_things() {
             } else { q = {l.a.x + (l.b.x - l.a.x) * u, l.a.z + (l.b.z - l.a.z) * u}; in = {-(l.b.z - l.a.z) / l.len, (l.b.x - l.a.x) / l.len}; }
             const V2 at = {q.x + in.x * inside, q.z + in.z * inside};
             bool free = true;
-            for (const Ball& b : to) free &= std::hypot(b.at.x - at.x, b.at.z - at.z) > 0.36f;
-            if (free) to.push_back({at, r, l.tile});
+            for (const Ball& b : s_logs) free &= std::hypot(b.at.x - at.x, b.at.z - at.z) > 0.36f;
+            if (free) s_logs.push_back({at, r, l.tile});
         }
     }
 }
@@ -1258,12 +1681,15 @@ void read_map(u32 tiles, u32 vertices) {
 void build(u32 tiles, u32 vertices) {
     const auto t0 = std::chrono::steady_clock::now();
     read_map(tiles, vertices);
-    lay_walls();
-    lay_materials();
-    lay_light();
-    lay_patches();
-    lay_borders();
-    lay_things();
+    s_neon = hd_neon_read(tiles, vertices);
+    if (!s_neon) {
+        lay_walls();
+        lay_materials();
+        lay_light();
+        lay_patches();
+        lay_borders();
+        lay_things();
+    }
     s_pieces.assign((size_t)N * N, {});
     std::atomic<int> next{0};
     auto work = [&] {
@@ -1343,7 +1769,7 @@ int hd_land_world(u32 tiles) {
     return votes[best] * 20 >= N * N * 4 ? best : -1;
 }
 
-bool hd_land_has(int tile) { return tile >= 0 && tile < N * N && s.look[tile / N][tile % N].kind != 'A'; }
+bool hd_land_has(int tile) { return tile >= 0 && tile < N * N && s.look[tile / N][tile % N].kind != 'A' && !(s_neon && hd_neon_pad(tile % N, tile / N)); }
 HdPiece* hd_land_piece(int tile, int out) { return s_on && (size_t)tile < s_pieces.size() ? &s_pieces[(size_t)tile][(size_t)out] : nullptr; }
 void hd_land_paint(int tile, int out) { paint(tile % N, tile / N, out, s_pieces[(size_t)tile][(size_t)out]); }
 void hd_land_forget(int x, int z) { for (int j = std::max(0, z - 2); j <= std::min(N - 1, z + 2); j++) for (int i = std::max(0, x - 2); i <= std::min(N - 1, x + 2); i++) if (!s_pieces.empty()) for (HdPiece& q : s_pieces[(size_t)j * N + (size_t)i]) q.stale = true; }
