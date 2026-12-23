@@ -53,6 +53,7 @@ struct Extra {
     std::vector<HdVertex> v;  // else
     int match;                // the same in the previous frame, -1 = none
     float over = 0;           // as in Renderer::hd_model
+    std::vector<HdVertex> was; // on the ground: where it was then (its pieces are not the same in two frames)
 };
 
 struct Frame {
@@ -680,9 +681,9 @@ void match_extras(const Frame& A, Frame& B) {
     for (int j = 0; j < (int)B.extras.size(); j++) {
         Extra& b = B.extras[j];
         b.match = -1;
-        for (int i = 0; i < (int)A.extras.size(); i++) {
+        for (int i = 0; i < (int)A.extras.size() && b.was.empty(); i++) {
             const Extra& a = A.extras[i];
-            if (taken[i] || a.back != b.back || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
+            if (taken[i] || !a.was.empty() || a.back != b.back || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
             if (b.back) { b.match = i; taken[i] = true; break; }
             float most = 0;
             for (size_t k = 0; k < b.v.size() && most < MAX_MOVE; k += 7) most = std::max(most, std::hypot(a.v[k].x - b.v[k].x, a.v[k].y - b.v[k].y));
@@ -708,8 +709,13 @@ void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx,
     }
     static std::vector<HdVertex> v;
     v = b.v;
+    if (!b.was.empty()) for (size_t k = 0; k < v.size(); k++) {
+        const HdVertex& p = b.was[k];
+        v[k].x = p.x + (v[k].x - p.x) * t; v[k].y = p.y + (v[k].y - p.y) * t; v[k].w = p.w + (v[k].w - p.w) * std::min(t, 1.f);
+    }
     if (a) for (size_t k = 0; k < v.size(); k++) {
         const HdVertex& p = a->v[k];
+        for (u8 HdVertex::* c : {&HdVertex::r, &HdVertex::g, &HdVertex::b}) v[k].*c = (u8)((float)(p.*c) + (float)(v[k].*c - p.*c) * std::min(t, 1.f) + .5f); // it fades too
         v[k].x = p.x + (v[k].x - p.x) * t; v[k].y = p.y + (v[k].y - p.y) * t; v[k].w = p.w + (v[k].w - p.w) * std::min(t, 1.f);
     }
     g_renderer->hd_model(v.data(), (int)v.size(), b.ox + dx, b.oy + dy, st, b.semi, b.over);
@@ -887,8 +893,8 @@ void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& 
     if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), true, false, ox, oy, st, cam, {}, -1});
 }
 
-void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over) {
-    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), false, semi, ox, oy, st, {}, v, -1, over});
+void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over, const HdVertex* was) {
+    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), false, semi, ox, oy, st, {}, v, -1, over, was ? std::vector<HdVertex>(was, was + v.size()) : std::vector<HdVertex>()});
 }
 
 void interp_flip(const DisplayInfo& d) {
