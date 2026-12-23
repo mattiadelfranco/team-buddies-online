@@ -219,15 +219,37 @@ float hd_ink() {
     return w;
 }
 
+// The game writes its packets over those of two lists before: what was noted there and never sent is not there any more,
+// and a new packet at the same place would be taken for it.
+struct Used { u32 lo, hi; };
+static std::map<u32, Used> s_used; // by buffer: where its views' packets lie
+static void forget_old() {
+    Used& u = s_used[mem_read32(DRAW_BUF)];
+    const u32 at = prim_pos();
+    if (at >= u.hi) return; // one more view of the same list
+    const u32 lo = std::min(u.lo, at), hi = u.hi;
+    for (auto g = s_built.begin(); g != s_built.end();) g = g->first >= lo && g->first < hi ? s_built.erase(g) : std::next(g);
+    s_spans.erase(std::remove_if(s_spans.begin(), s_spans.end(), [&](const Span& s) { return s.lo >= lo && s.lo < hi; }), s_spans.end());
+    s_far.erase(std::remove_if(s_far.begin(), s_far.end(), [&](const Far& s) { return s.lo >= lo && s.lo < hi; }), s_far.end());
+    hd_model_forget(lo, hi);
+    hd_fx_forget(lo, hi);
+    u = {at, at};
+}
+
 void hd_src_view() {
     s_view = hd_on();
+    if (s_view) forget_old();
     hd_fx_view(true);
     s_views++;
     s_obj = s_depth = 0;
     hd_buddy_unit(0);
 }
 
-void hd_src_view_end(CPU*) { s_view = false; hd_fx_view(false); }
+void hd_src_view_end(CPU*) {
+    if (s_view) s_used[mem_read32(DRAW_BUF)].hi = prim_pos();
+    s_view = false;
+    hd_fx_view(false);
+}
 
 void hd_src_square(u32 entry, u32 packet) {
     if (!s_view) return;

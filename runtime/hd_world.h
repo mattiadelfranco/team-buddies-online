@@ -26,6 +26,7 @@ extern const u8 k_hd_corners[8][4];            // per order: the corner of the s
 // hd_model.cpp: the models drawn as round shapes of the port's own; all of one at its last (nearest) packet
 void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos); // its faces are written from here on...
 void hd_model_close(u32 pos);                                        // ...to here
+void hd_model_forget(u32 lo, u32 hi);
 void hd_model_list();          // a list goes out
 int hd_model_of(u32 addr);     // the model this packet is a face of, -1
 enum class HdArm { NO, AMID, BELT, LAST }; // when it is drawn: in the middle of the game's faces, in two halves around a body, after them all
@@ -81,6 +82,7 @@ void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on 
 struct HdEffectPart { int from, n, how; float a; }; // vertices; 0 plain, 1 added, 2 taken away, 3 see-through, `a` of it covers
 void hd_fx_view(bool on);
 void hd_fx_object(u32 object, int number);     // an object is drawn, as model `number`
+void hd_fx_forget(u32 lo, u32 hi);
 void hd_fx_list();                             // a list goes out...
 bool hd_fx_packet(u32 addr);                   // ...with these packets...
 void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after, const std::function<u32(const std::vector<int>&)>& first_of); // ...and no more

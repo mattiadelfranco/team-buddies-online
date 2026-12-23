@@ -128,6 +128,9 @@ void hd_model_close(u32 pos) {
     if (pos > s_open.lo && s_built.size() < 2048) s_built.push_back(s_open);
 }
 
+void hd_model_forget(u32 lo, u32 hi) { // the packets there are written over
+    s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](const Seen& s) { return s.lo >= lo && s.lo < hi; }), s_built.end());
+}
 void hd_model_list() { // a list goes out: which of the models noted are in it is asked packet by packet
     s_sent.clear();
     for (Seen& s : s_built) if (s.age < 100) s_sent.push_back(s);
