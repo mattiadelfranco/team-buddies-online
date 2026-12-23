@@ -326,12 +326,16 @@ void hd_src_rim() {
     while (s_rims.size() > 16) s_rims.erase(s_rims.begin());
 }
 
-void hd_src_far() { s_far_open = s_view && hd_back_on() ? prim_pos() : 0; }
+void hd_src_far() {
+    s_far_open = s_view && hd_back_on() ? prim_pos() : 0;
+    g_pgxp_skip = s_far_open != 0;
+}
 
 void hd_src_far_end(CPU*) {
     const u32 hi = prim_pos();
     if (s_far_open && hi > s_far_open && s_far.size() < 4096) s_far.push_back({s_far_open, hi, s_views, 0});
     s_far_open = 0;
+    g_pgxp_skip = false;
 }
 
 const HdView* hd_src_back(u32 addr) {
