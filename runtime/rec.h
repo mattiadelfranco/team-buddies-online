@@ -280,6 +280,9 @@ REC_API void hd_fx_wave(CPU* c);
 REC_API void hd_fx_wave_end(CPU* c);
 REC_API void hd_fx_puff(CPU* c);
 REC_API void hd_fx_puff_end(CPU* c);
+REC_API void hd_fx_beam(CPU* c);
+REC_API void hd_fx_beam_end(CPU* c);
+REC_API void hd_fx_shots_end(CPU* c);
 REC_API void hd_fx_landed(u32 crate);
 // battle_mouse.cpp: the mouse aims: a view's camera set; a unit with its pad read, before its pose and at the end of its
 // update; the target the game found for it; the way it walks from where it looks

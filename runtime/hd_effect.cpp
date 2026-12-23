@@ -74,7 +74,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -84,6 +84,7 @@ struct Fx {
     int what = 0;            // which power-up; sight: 1 locked, 2 one's own; smoke: 1 dark
     float heat = 0;
     float high = 0;
+    V3 to{};                 // where it flies; a beam: its end
     int seed = 0;            // smoke: its own shape, the same as long as it lives
     u32 lo = 0, hi = 0;
     int obj = 0;             // drawn round that model: its number (hd_source.cpp)
@@ -150,77 +151,112 @@ const Rgb FIRE[4] = {hex(0xc22a08), hex(0xf4681a), hex(0xffb01e), hex(0xfff0a2)}
 // balls that touch, as one body: a dark line and a light band around all of them, then each ball where it is outside the others
 // (two of them meet in a plane). flat: how low they are pressed
 struct Ball { V3 c; float r; };
-using Paint = std::function<Rgb(V3 p, V3 n)>;
+// a corner worked out once for all the triangles that meet there; w 0: not in front of the camera
+HdVertex corner(const View& v, V3 p, Rgb c) { HdVertex o{}; if (!v.place(p, o)) o.w = 0; paint(o, c); return o; }
+void tri(const HdVertex& a, const HdVertex& b, const HdVertex& c) { if (a.w > 0 && b.w > 0 && c.w > 0) { const HdVertex q[3] = {a, b, c}; s_out.insert(s_out.end(), q, q + 3); } }
+
+template <class Paint> // colour of a place and where it faces
 void balls(const View& v, std::vector<Ball> b, float flat, const Paint& colour, Rgb dark, Rgb light, float wd, float wl) {
     if (b.empty()) return;
     const V3 eye = {v.eye.x, v.eye.y / flat, v.eye.z};
     auto back = [&](V3 p) { return V3{p.x, p.y * flat, p.z}; };
     for (Ball& k : b) k.c.y /= flat;
     std::sort(b.begin(), b.end(), [&](const Ball& p, const Ball& q) { return len(p.c - eye) > len(q.c - eye); });
-    struct Axes { V3 e, u, w; float away; int n; };
-    std::vector<Axes> axes;
+    struct Axes { V3 e; float away; int n, turn; }; // turn: where its directions around the eye's begin
+    static std::vector<V3> turns;
+    static std::vector<Axes> axes;
+    turns.clear(); axes.clear();
     for (const Ball& k : b) {
-        const V3 e = unit(eye - k.c), u = unit(cross(e, {0, 1, 0.01f}));
-        const float lines = k.r / v.line(back(k.c), 1);
-        axes.push_back({e, u, cross(u, e), std::acos(std::clamp(k.r / std::max(k.r + 1, len(eye - k.c)), 0.f, 1.f)), std::clamp((int)(lines * 2.2f) + 8, 12, 40)});
+        const V3 e = unit(eye - k.c), u = unit(cross(e, {0, 1, 0.01f})), w = cross(u, e);
+        const int n = std::clamp((int)(k.r / v.line(back(k.c), 1) * 2.2f) + 8, 12, 40);
+        axes.push_back({e, std::acos(std::clamp(k.r / std::max(k.r + 1, len(eye - k.c)), 0.f, 1.f)), n, (int)turns.size()});
+        for (int i = 0; i < n; i++) { const float f = TAU * (float)i / (float)n; turns.push_back(u * std::cos(f) + w * std::sin(f)); }
     }
-    auto on = [&](size_t i, float r, float off, float turn) { // off: from the direction of the eye
-        const Axes& a = axes[i];
-        return b[i].c + (a.e * std::cos(off) + (a.u * std::cos(turn) + a.w * std::sin(turn)) * std::sin(off)) * r;
-    };
+    static std::vector<HdVertex> rim;
     for (int pass = 0; pass < 2; pass++)
         for (size_t i = 0; i < b.size(); i++) {
-            const float r = b[i].r + v.line(back(b[i].c), (pass ? wl : wd) * PX);
+            const Axes& a = axes[i];
+            const float r = b[i].r + v.line(back(b[i].c), (pass ? wl : wd) * PX), co = std::cos(a.away) * r, si = std::sin(a.away) * r;
             const Rgb c = pass ? light : dark;
-            for (int k = 0; k < axes[i].n; k++) tri(v, back(b[i].c), c, back(on(i, r, axes[i].away, TAU * (float)k / (float)axes[i].n)), c, back(on(i, r, axes[i].away, TAU * (float)(k + 1) / (float)axes[i].n)), c);
+            const HdVertex mid = corner(v, back(b[i].c), c);
+            rim.clear();
+            for (int k = 0; k < a.n; k++) rim.push_back(corner(v, back(b[i].c + a.e * co + turns[(size_t)(a.turn + k)] * si), c));
+            for (int k = 0; k < a.n; k++) tri(mid, rim[(size_t)k], rim[(size_t)((k + 1) % a.n)]);
         }
-    std::vector<V3> p, q;
+    struct Cut { V3 n; float d; };
+    struct Spot { V3 p; unsigned out; HdVertex o; bool made; }; // out: beyond which cuts
+    static std::vector<Cut> cuts;
+    static std::vector<Spot> spots;
+    static std::vector<V3> p, q;
     for (size_t i = 0; i < b.size(); i++) {
-        struct Cut { V3 n; float d; };
-        std::vector<Cut> cuts;
-        for (size_t j = 0; j < b.size(); j++) {
+        const Axes& a = axes[i];
+        cuts.clear(); spots.clear();
+        for (size_t j = 0; j < b.size() && cuts.size() < 32; j++) {
             const V3 d = b[j].c - b[i].c;
             const float l = len(d);
             if (j == i || l >= b[i].r + b[j].r || (l < 1e-3f && j < i)) continue;
             cuts.push_back({d, (dot(d, d) + b[i].r * b[i].r - b[j].r * b[j].r) / 2});
         }
-        const int rings = std::max(3, axes[i].n / 4);
-        for (int a = 0; a < rings; a++) for (int k = 0; k < axes[i].n; k++) {
-            const float o0 = axes[i].away * (float)a / (float)rings, o1 = axes[i].away * (float)(a + 1) / (float)rings, t0 = TAU * (float)k / (float)axes[i].n, t1 = TAU * (float)(k + 1) / (float)axes[i].n;
-            p = {on(i, b[i].r, o0, t0), on(i, b[i].r, o1, t0), on(i, b[i].r, o1, t1)};
-            if (a) p.push_back(on(i, b[i].r, o0, t1));
-            for (const Cut& c : cuts) {
+        const int rings = std::max(3, a.n / 4);
+        for (int r = 0; r <= rings; r++) {
+            const float off = a.away * (float)r / (float)rings, co = std::cos(off) * b[i].r, si = std::sin(off) * b[i].r;
+            for (int k = 0; k < a.n; k++) {
+                Spot s{a.e * co + turns[(size_t)(a.turn + k)] * si, 0, {}, false};
+                for (size_t c = 0; c < cuts.size(); c++) if (dot(s.p, cuts[c].n) > cuts[c].d) s.out |= 1u << c;
+                spots.push_back(s);
+            }
+        }
+        auto drawn = [&](V3 s) { V3 n = s; n.y /= flat; const V3 at = back(b[i].c + s); return corner(v, at, colour(at, unit(n))); };
+        auto seen = [&](Spot& s) -> const HdVertex& { if (!s.made) { s.o = drawn(s.p); s.made = true; } return s.o; };
+        for (int r = 0; r < rings; r++) for (int k = 0; k < a.n; k++) {
+            const size_t o = (size_t)(r * a.n), k1 = (size_t)((k + 1) % a.n);
+            Spot* s[4] = {&spots[o + (size_t)k], &spots[o + (size_t)(a.n + k)], &spots[o + (size_t)a.n + k1], &spots[o + k1]};
+            const int m = r ? 4 : 3;
+            unsigned all = ~0u, any = 0;
+            for (int c = 0; c < m; c++) { all &= s[c]->out; any |= s[c]->out; }
+            if (all) continue; // within another ball
+            if (!any) {
+                for (int c = 2; c < m; c++) { const HdVertex x = seen(*s[0]), y = seen(*s[c - 1]); tri(x, y, seen(*s[c])); }
+                continue;
+            }
+            p.clear();
+            for (int c = 0; c < m; c++) p.push_back(s[c]->p);
+            for (size_t c = 0; c < cuts.size() && p.size() > 2; c++) {
+                if (!(any >> c & 1)) continue;
                 q.clear();
-                for (size_t s = 0; s < p.size(); s++) {
-                    const V3 f = p[s], g = p[(s + 1) % p.size()];
-                    const float df = dot(f - b[i].c, c.n) - c.d, dg = dot(g - b[i].c, c.n) - c.d;
+                for (size_t g = 0; g < p.size(); g++) {
+                    const V3 f = p[g], h = p[(g + 1) % p.size()];
+                    const float df = dot(f, cuts[c].n) - cuts[c].d, dh = dot(h, cuts[c].n) - cuts[c].d;
                     if (df <= 0) q.push_back(f);
-                    if ((df < 0 && dg > 0) || (df > 0 && dg < 0)) q.push_back(f + (g - f) * (df / (df - dg)));
+                    if ((df < 0 && dh > 0) || (df > 0 && dh < 0)) q.push_back(f + (h - f) * (df / (df - dh)));
                 }
                 p.swap(q);
-                if (p.size() < 3) break;
             }
             if (p.size() < 3) continue;
-            auto c = [&](V3 s) { V3 n = s - b[i].c; n.y /= flat; return colour(back(s), unit(n)); };
-            const Rgb c0 = c(p[0]);
-            for (size_t s = 2; s < p.size(); s++) tri(v, back(p[0]), c0, back(p[s - 1]), c(p[s - 1]), back(p[s]), c(p[s]));
+            const HdVertex first = drawn(p[0]);
+            HdVertex last = drawn(p[1]);
+            for (size_t c = 2; c < p.size(); c++) { const HdVertex next = drawn(p[c]); tri(first, last, next); last = next; }
         }
     }
 }
-Paint cloud(const Rgb (&c)[4], float heat) {
+auto cloud(const Rgb (&c)[4], float heat) {
     return [&c, heat](V3, V3 n) {
         const float t = .5f + .5f * dot(n, LIGHT);
-        const Rgb hot[4] = {FIRE[0], bright(FIRE[0], 1.15f), FIRE[1], bright(FIRE[1], 1.12f)};
+        if (heat <= 0) return ramp(c, t * .92f);
+        static const Rgb hot[4] = {FIRE[0], bright(FIRE[0], 1.15f), FIRE[1], bright(FIRE[1], 1.12f)};
         return mix(ramp(c, t * .92f), ramp(hot, std::clamp(t * .85f + .12f, 0.f, 1.f)), std::clamp(heat, 0.f, 1.f));
     };
 }
 
 // a solid at p, k units for one of its own, turned
 struct Pose {
-    V3 p; float k, c, s;
-    V3 out(V3 a) const { return {c * a.x + s * a.z, a.y, -(c * a.z - s * a.x)}; } // its front turns with it; the world is seen in a mirror (up for down)
+    V3 p; float k;
+    V3 x, y, z; // the world is seen in a mirror (up for down), so the third is not x cross y but its opposite
+    Pose(V3 at, float size, float c, float s) : p(at), k(size), x{c, 0, s}, y{0, 1, 0}, z{s, 0, -c} {} // upright, its front turned
+    Pose(V3 at, float size, V3 up) : p(at), k(size), x(unit(cross(up, std::fabs(up.y) < .95f ? V3{0, 1, 0} : V3{1, 0, 0}))), y(up), z(cross(up, x)) {} // its top that way
+    V3 out(V3 a) const { return x * a.x + y * a.y + z * a.z; }
     V3 to(V3 a) const { return p + out(a) * k; }
-    V3 from(V3 w) const { const V3 a = (w - p) * (1 / k); return {c * a.x + s * a.z, a.y, s * a.x - c * a.z}; }
+    V3 from(V3 w) const { const V3 a = (w - p) * (1 / k); return {dot(a, x), dot(a, y), dot(a, z)}; }
 };
 void solid(const View& v, const Solid& s, const Pose& at) {
     const V3 eye = at.from(v.eye);
@@ -267,31 +303,31 @@ void band(const View& v, V3 p, float r0, float r1, Rgb c) { // on the ground
 
 // round bodies about a line, straight or bent: flames, balls of fire, beams
 struct Tube { std::vector<V3> c; std::vector<float> r; V3 axis; };
+template <class Paint>
 void tubes(const View& v, const std::vector<Tube>& all, int n, const Paint& colour, Rgb dark, Rgb light, float wd, float wl) {
-    struct Ring { V3 c; float r, lean; }; // lean: of the surface, along the line
-    std::vector<V3> p, q;
+    struct Spot { V3 p, n; HdVertex o; };
+    static std::vector<Spot> p, q;
+    static std::vector<V3> sides;
     for (int pass = 0; pass < 3; pass++) for (const Tube& t : all) {
         const V3 u = unit(cross(t.axis, std::fabs(t.axis.y) < .9f ? V3{0, 1, 0} : V3{1, 0, 0})), w = cross(t.axis, u);
         const size_t m = t.c.size();
         const float grow = pass == 2 ? 0 : v.line(t.c[m / 2], (pass ? wl : wd) * PX);
+        sides.clear();
+        for (int k = 0; k < n; k++) { const float f = TAU * (float)k / (float)n; sides.push_back(u * std::cos(f) + w * std::sin(f)); }
         for (size_t i = 0; i < m; i++) {
             const size_t a = i ? i - 1 : 0, b = std::min(m - 1, i + 1);
             const float along = dot(t.c[b] - t.c[a], t.axis), out = t.r[b] - t.r[a], l = std::max(1e-6f, std::hypot(along, out));
             q.clear();
-            for (int k = 0; k < n; k++) {
-                const float f = TAU * (float)k / (float)n;
-                const V3 side = u * std::cos(f) + w * std::sin(f), normal = side * (along / l) + t.axis * (-out / l);
-                q.push_back(t.c[i] + side * t.r[i] + normal * grow);
-                q.push_back(normal);
+            for (const V3& side : sides) {
+                const V3 normal = side * (along / l) + t.axis * (-out / l), at = t.c[i] + side * t.r[i] + normal * grow;
+                q.push_back({at, normal, corner(v, at, pass == 2 ? colour(at, normal) : pass ? light : dark)});
             }
-            if (i) for (int k = 0; k < n; k++) {
-                const size_t j = (size_t)k * 2, o = (size_t)((k + 1) % n) * 2;
-                const V3 face = p[j + 1] + p[o + 1] + q[j + 1] + q[o + 1];
-                if ((dot(face, v.eye - q[j]) > 0) != (pass == 2)) continue; // of the outline the far side is enough
-                const Rgb e = pass ? light : dark;
-                auto c = [&](const std::vector<V3>& s, size_t at) { return pass == 2 ? colour(s[at], s[at + 1]) : e; };
-                tri(v, p[j], c(p, j), p[o], c(p, o), q[o], c(q, o));
-                tri(v, p[j], c(p, j), q[o], c(q, o), q[j], c(q, j));
+            if (i) for (size_t j = 0; j < q.size(); j++) {
+                const size_t o = (j + 1) % q.size();
+                const V3 face = p[j].n + p[o].n + q[j].n + q[o].n;
+                if ((dot(face, v.eye - q[j].p) > 0) != (pass == 2)) continue; // of the outline the far side is enough
+                tri(p[j].o, p[o].o, q[o].o);
+                tri(p[j].o, q[o].o, q[j].o);
             }
             p.swap(q);
         }
@@ -628,6 +664,91 @@ void draw_wave(const Fx& f) {
     }
 }
 
+// ---------------------------------------------------------------- what is shot
+void draw_shot(const Fx& f) { // a grenade turns over as it flies
+    V3 up = f.to;
+    if (f.what == GRENADE) {
+        const V3 side = unit(cross(f.to, {0, 1, 0.01f}));
+        const float a = (float)(g_dbg_frames % 60) * TAU / 60;
+        up = unit(f.to * std::cos(a) + cross(side, f.to) * std::sin(a));
+    }
+    part(0);
+    solid(f.view, power_up(f.what), Pose(f.at, f.size, up));
+}
+
+Tube drop(V3 p, V3 dir, float r, float h) { // a ball with a tail behind it
+    Tube b;
+    b.axis = dir * -1;
+    const float al = std::asin(r / (h - r));
+    for (int i = 0; i <= 12; i++) {
+        const float a = i < 12 ? lin(-PI / 2, al, (float)i / 11) : 0;
+        b.c.push_back(p + b.axis * (i < 12 ? r * std::sin(a) : h - r));
+        b.r.push_back(i < 12 ? std::max(r * std::cos(a), .01f * r) : .02f * r);
+    }
+    return b;
+}
+void draw_fireball(const Fx& f) {
+    const float k = f.size, w = std::sin((float)(g_dbg_frames % 24) * TAU / 24);
+    const V3 e = unit(f.view.eye - f.at), side = unit(cross(f.to, e));
+    part(0);
+    tubes(f.view, {drop(f.at, f.to, .42f * k, (1.9f + .2f * w) * k), drop(f.at + side * (.24f * k) - f.to * (.2f * k), f.to, .28f * k, (1.35f - .15f * w) * k), drop(f.at - side * (.24f * k) - f.to * (.2f * k), f.to, .28f * k, (1.35f + .15f * w) * k)},
+          16, [](V3, V3) { return bright(FIRE[1], 1.03f); }, hex(0x8a1c06), hex(0xffb23e), 8, 4.6f);
+    const V3 c = f.at + e * (.5f * k);
+    tubes(f.view, {drop(c, f.to, .27f * k, 1.05f * k)}, 14, [&](V3 p, V3) { return ramp(HOT, std::clamp(1 - len(p - c) / (.6f * k), 0.f, 1.f)); }, hex(0xd2500c), hex(0xfff0a0), 5.4f, 3);
+}
+
+void draw_muzzle(const Fx& f) { // a star of straight sides that faces the camera
+    const V3 e = unit(f.view.eye - f.at), u = unit(cross(e, {0, 1, 0.01f})), w = cross(u, e);
+    const float turn = (float)(f.seed % 7) * .15f;
+    auto star = [&](V3 p, float r, Rgb fill, Rgb dark, Rgb light) {
+        P2 q[12];
+        for (int i = 0; i < 12; i++) { const float a = turn + (float)i * PI / 6, d = i % 2 ? r * .46f : r; q[i] = {d * std::cos(a), d * std::sin(a)}; }
+        for (int pass = 0; pass < 3; pass++) {
+            const float grow = pass == 2 ? 0 : f.view.line(p, (pass ? 3.f : 6.f) * PX);
+            V3 o[12];
+            for (int i = 0; i < 12; i++) { // each corner out by the line's width, measured from the sides
+                const P2 &a = q[(i + 11) % 12], &b = q[i], &c = q[(i + 1) % 12];
+                float nx = b[1] - a[1], ny = a[0] - b[0], mx = c[1] - b[1], my = b[0] - c[0];
+                const float l = std::hypot(nx, ny), m = std::hypot(mx, my);
+                nx /= l; ny /= l; mx /= m; my /= m;
+                const float d = grow / std::max(.35f, 1 + nx * mx + ny * my);
+                o[i] = p + u * (b[0] + (nx + mx) * d) + w * (b[1] + (ny + my) * d);
+            }
+            const Rgb c = pass == 2 ? fill : pass ? light : dark;
+            for (int i = 0; i < 12; i++) tri(f.view, p, c, o[i], c, o[(i + 1) % 12], c);
+        }
+    };
+    part(0);
+    star(f.at, .8f * f.size, hex(0xff8f1c), hex(0x8a1c06), hex(0xffc24e));
+    star(f.at + e * (.3f * f.size), .42f * f.size, hex(0xffe27a), hex(0xd2500c), hex(0xfff6c8));
+}
+
+enum { LASER, FREEZE, LIGHTNING, GREEN, PULSE };
+void draw_beam(const Fx& f) { // a rod with the borders of a patch; lightning is the same rod in straight pieces
+    static const Rgb C[5][3] = {{hex(0x8c0a78), hex(0xff48dc), hex(0xffd6f8)}, {hex(0x1666a4), hex(0x6fd0f4), hex(0xf2fdff)}, {hex(0x0a3f9c), hex(0x48a8ff), hex(0xecfaff)},
+                                {hex(0x1b6a12), hex(0x5fd02c), hex(0xd4ff9a)}, {hex(0x8a2404), hex(0xff7a1c), hex(0xffe6a0)}};
+    const Rgb (&c)[3] = C[f.what];
+    const float r = f.size * f.heat;
+    if (r < 2 || len(f.to - f.at) < 1) return;
+    const V3 d = unit(f.to - f.at), side = unit(cross(d, f.view.eye - f.at));
+    std::vector<V3> p = {f.at};
+    if (f.seed) {
+        Rnd q(f.seed);
+        for (int i = 1; i < 7; i++) p.push_back(f.at + (f.to - f.at) * ((float)i / 7) + side * ((i % 2 ? 1.f : -1.f) * f.size * (1.6f + q() * 2.4f)));
+    }
+    p.push_back(f.to);
+    std::vector<Tube> all;
+    for (size_t i = 1; i < p.size(); i++) {
+        Tube t;
+        t.axis = unit(p[i] - p[i - 1]);
+        for (int k = 0; k <= 4; k++) { const float a = (float)k * PI / 8; t.c.push_back(p[i - 1] - t.axis * (r * std::cos(a))); t.r.push_back(std::max(.02f * r, r * std::sin(a))); }
+        for (int k = 4; k >= 0; k--) { const float a = (float)k * PI / 8; t.c.push_back(p[i] + t.axis * (r * std::cos(a))); t.r.push_back(std::max(.02f * r, r * std::sin(a))); }
+        all.push_back(t);
+    }
+    part(0);
+    tubes(f.view, all, 14, [&](V3 at, V3 n) { return mix(c[1], c[2], smooth(.72f, .90f, dot(n, unit(f.view.eye - at)))); }, c[0], c[2], 6, 2.6f);
+}
+
 // what is drawn after a packet: the effect itself, or what of it lies on the ground
 enum { WHOLE = 0, BEHIND = 1 };
 struct Due { int fx, how; };
@@ -764,6 +885,10 @@ void hd_fx_wave(CPU* c) { // a wave of pressure: kinds 0 and 4 are explosions, t
 }
 void hd_fx_wave_end(CPU*) { if (s_open && (s_now.kind == BLAST || s_now.kind == WAVE)) close(); }
 
+static V3 flies(u32 object) { // its way
+    const V3 v = at_pos(object + 60);
+    return len(v) > 1 ? unit(v) : V3{0, 1, 0};
+}
 void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictures of smoke
     const u32 r = c->r[4];
     if (!s_view || s_open) return;
@@ -775,16 +900,49 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
         open(LEFT_OUT, {0, 0, 0});
         return;
     }
+    const u32 col = mem_read32(r + 12);
+    const float wide = (float)(s16)mem_read16(r + 8);
+    const bool shot = kind == ra(0x80053D64u) && mem_read32(r + 32); // it goes with a thing that flies
+    if (pic == 73 || (pic >= 24 && pic <= 31)) {
+        open(pic == 73 ? SHOT : FIREBALL, at_pos(r));
+        s_now.what = BULLET;
+        s_now.size = wide * (pic == 73 ? .8f : .42f);
+        s_now.to = shot ? flies(mem_read32(r + 32)) : V3{0, -1, 0};
+        return;
+    }
+    if (shot && pic == 3) { open(LEFT_OUT, {0, 0, 0}); return; } // a ball of fire's glow
+    if (pic == 4 && kind == ra(0x80053A84u)) {
+        open(MUZZLE, at_pos(r));
+        s_now.seed = (int)(r >> 2 & 255) + 3;
+        s_now.size = wide * .42f * std::min(1.f, (float)std::max({col & 255, col >> 8 & 255, col >> 16 & 255}) / 0x60);
+        return;
+    }
     if (pic > 1) return;
     open(SMOKE, at_pos(r));
-    const u32 col = mem_read32(r + 12);
-    s_now.size = (float)(s16)mem_read16(r + 8) * 0.36f;
+    s_now.size = wide * 0.36f;
     s_now.seed = (int)(r >> 2 & 255) + 3;
     s_now.what = mem_read8(r + 19) == 2;
     s_now.t = 1 - std::min(1.f, (float)std::max({col & 255, col >> 8 & 255, col >> 16 & 255}) / (s_now.what ? 80 : 128));
     s_now.heat = !s_now.what && (col & 255) > 2 * (col >> 16 & 255) ? 1.f : 0.f;
 }
-void hd_fx_puff_end(CPU*) { if (s_open && (s_now.kind == SMOKE || s_now.kind == LEFT_OUT)) close(); }
+void hd_fx_puff_end(CPU*) { if (s_open && s_now.obj == 0) close(); }
+
+void hd_fx_beam(CPU* c) { // from one place, or a thing that moves, to another
+    static const s8 WHICH[9] = {LASER, FREEZE, LIGHTNING, GREEN, -1, FREEZE, GREEN, PULSE, FREEZE}, LIFE[9] = {6, 20, 8, 8, 1, 4, 5, 8, 14}; // 4: the flamethrower's
+    const u32 r = c->r[4], kind = mem_read16(r + 14), n = mem_read16(r + 12);
+    if (!s_view || s_open || !n || kind > 8 || WHICH[kind] < 0) return;
+    const u32 follow = mem_read32(r + 8);
+    open(BEAM, at_pos(follow ? mem_read32(follow) : r));
+    s_now.to = at_pos(r + 20);
+    if (kind == 1 || kind == 8) s_now.to = s_now.at + (s_now.to - s_now.at) * std::min(1.f, (float)n / (kind == 1 ? 16 : 6)); // it reaches out
+    s_now.what = WHICH[kind];
+    s_now.size = (float)mem_read16(r + 16) * .4f;
+    const float t = (float)n / (float)LIFE[kind];
+    s_now.heat = t < .5f ? 1 : std::clamp(1 - (t - .5f) * (t - .5f) * 4, .15f, 1.f);
+    if (kind == 2 || kind == 3 || kind == 7) s_now.seed = (int)(r >> 5 & 63) + (int)n * 7 + 1;
+}
+void hd_fx_beam_end(CPU*) { if (s_open && s_now.kind == BEAM) close(); }
+void hd_fx_shots_end(CPU*) { if (s_open && s_now.kind == SHOT) close(); }
 
 void hd_fx_landed(u32 crate) { // a crate comes to rest on the ground
     if (!hd_on()) return;
@@ -793,7 +951,23 @@ void hd_fx_landed(u32 crate) { // a crate comes to rest on the ground
 }
 void hd_fx_object(u32 object, int number) { // that crate drawn, as model `number`
     if (!s_view) return;
+    if (s_open && s_now.kind == SHOT) close();
     s_drawn[object] = number;
+    if (mem_read32(object + 120) == 0) { // rockets, grenades and shells that fly, by their model's name
+        static const struct { const char* name; int what; float k; } SHOTS[] = {{"P_BAZOOKA_SHEL", ROCKET, 150}, {"P_MED_ROCKET", ROCKET, 130}, {"P_SMALL_ROCKET", ROCKET, 100},
+                                                                                {"P_GRENADE", GRENADE, 85}, {"P_MED_SHELL", BULLET, 150}, {"P_SMALL_SHELL", BULLET, 110}};
+        auto ram = [](u32 a) { a &= 0x1FFFFFFF; return a >= 0x10000 && a < 0x200000 - 64 && !(a & 3); };
+        const u32 entry = mem_read32(object + 100), model = ram(entry) ? mem_read32(entry) : 0;
+        if (ram(model))
+            for (const auto& s : SHOTS) {
+                size_t k = 0;
+                while (s.name[k] && (char)mem_read8(model + (u32)k) == s.name[k]) k++;
+                if (s.name[k]) continue;
+                open(SHOT, at_pos(object + 8));
+                s_now.obj = number;
+                s_now.what = s.what; s_now.size = s.k; s_now.to = flies(object);
+            }
+    }
     if (mem_read32(object + 120) == 1 && (mem_read32(object + 80) & 0x400) && (s32)mem_read32(object + 168) < 0) s_states[object] |= FROZEN; // before its first spark
     for (const Landing& l : s_landings) {
         if (l.crate != object || g_dbg_frames - l.since >= DUST_TIME) continue;
@@ -844,8 +1018,8 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             continue;
         }
         if (f.age != 100) continue;
-        const float r = f.kind == ITEM ? 150 : f.kind == WAVE ? f.size * f.heat : f.kind == BLAST ? f.size * 1.4f : f.size * 1.1f;
-        const V3 mid = f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
+        const float r = f.kind == BEAM ? len(f.to - f.at) * .5f : f.kind == ITEM ? 150 : f.kind == WAVE ? f.size * f.heat : f.kind == BLAST ? f.size * 1.4f : f.size * 1.1f;
+        const V3 mid = f.kind == BEAM ? (f.at + f.to) * .5f : f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
         HdVertex o;
         if (f.view.place(mid, o)) {
             const float w = r / f.view.line(mid, 1) * (float)gpu_display().h / 240;
@@ -901,6 +1075,10 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case STARS: draw_stars(f, k.how != BEHIND); break;
             case ICE: if (k.how != BEHIND) draw_ice(f); break;
             case WAVE: draw_wave(f); break;
+            case SHOT: draw_shot(f); break;
+            case FIREBALL: draw_fireball(f); break;
+            case MUZZLE: draw_muzzle(f); break;
+            case BEAM: draw_beam(f); break;
             case LEFT_OUT: break;
             }
         }

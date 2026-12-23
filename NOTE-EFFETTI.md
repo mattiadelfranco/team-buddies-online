@@ -158,3 +158,10 @@ TB_TEXTURE_DUMP in a battle match.
 
 ## Not seen in a run
 Parachute sprite CHUTE (the big crate's parachute seen was a white model), items 36, 41, 44, 45, 49, 50, 55 and 61 fired, sight in split screen.
+
+## Drawn by the port, and what is still the game's (steps 1 to 7)
+Drawn: power-ups on the ground, shield, sight, explosions (waves 0 and 4), smoke, crate dust, burning / stunned / frozen units, waves 1, 2, 3, 5, 6, 7, beams 0 to 3 and 5 to 8,
+balls of fire (sprites 24-31), muzzle flashes (SPARK of class 80053A84), bullets (73), and what flies by its model's name: P_BAZOOKA_SHEL, P_MED_ROCKET, P_SMALL_ROCKET, P_GRENADE,
+P_MED_SHELL, P_SMALL_SHELL. A sprite of class 80053D64 has the thing it goes with at +32; the thing's speed is at +60.
+Still the game's, no drawing yet: splashes, healing, poison smoke, coloured sparks (SPARK of class 80053B34), falling leaves, flamethrower (beam 4), needles and darts, water, blow torch,
+ice / electric / napalm grenades, limpet mine, time bomb, bouncing bomb, worn jet pack, boots and goggles, items 76, 77, 78, 80, 81.
