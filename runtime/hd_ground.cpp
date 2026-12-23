@@ -123,7 +123,7 @@ struct Tile {
     int kind;
     float up[W][W];                // above the game's own surface
     float high[W][W];              // the rounded surface
-    float light[W][W];
+    float light[W][W], grass[W][W]; // of slopes and raised land; of the grass
     bool has[KINDS];
     float part[KINDS][W][W];       // how much of the surroundings is of each kind
 };
@@ -274,8 +274,12 @@ void smooth_tile(int x, int z, Tile& t) {
             s = s < 1 ? 1 - (1 - s) * 0.62f : 1 + (s - 1) * 0.4f;
             const float in = lie.h - (t.plain ? calm(h) : even[j][i]);
             s *= in > 0 ? 1 - 0.18f * (1 - std::exp(-in / 0.16f)) : 1 + 0.10f * (1 - std::exp(in / 0.2f));
+            // the grass is level: one colour, but for a dark edge where land rises from it
+            const float near = 1 - 0.36f * (1 - std::exp(-std::pow(std::max(0.f, lie.h) / 0.6f, 1.6f)));
             const float bx = std::clamp(x + (float)(i - 1) / S, 0.f, (float)N), bz = std::clamp(z + (float)(j - 1) / S, 0.f, (float)N);
-            t.light[j][i] = s * bilinear(bx, bz, [](int p, int q) { return s_burn[q][p]; });
+            const float burn = bilinear(bx, bz, [](int p, int q) { return s_burn[q][p]; });
+            t.light[j][i] = s * burn;
+            t.grass[j][i] = near * burn;
         }
 }
 
@@ -351,7 +355,7 @@ float darkness(float x, float z) {
 }
 
 void paint_grass(Painter& p, int x, int z) {
-    auto green = [&](Rgb c) { return [&p, c](V2 q) { return lit(c, on_tile(p.tile.light, q)); }; };
+    auto green = [&](Rgb c) { return [&p, c](V2 q) { return lit(c, on_tile(p.tile.grass, q)); }; };
     const int n = s_plan.dark[z][x] + s_plan.dark[z][x + 1] + s_plan.dark[z + 1][x] + s_plan.dark[z + 1][x + 1];
     p.add(SQUARE, green(n == 4 ? DARK : LIGHT));
     if (n == 0 || n == 4) return;
