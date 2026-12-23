@@ -58,6 +58,8 @@ struct Tree { float x, z, size; };       // where, in squares, and how large its
 std::unordered_map<u32, Tree> s_trees;   // those drawn so far, by object
 int s_fruit;                             // what is on the crown of the tree looked at: HdOnCrown
 std::unordered_map<int, int> s_fruits;   // the same by model number
+bool s_plant;                            // the object looked at is a plant in the game's own picture
+std::unordered_set<int> s_plants;        // the same by model number
 u32 s_wood;                              // the wood of the tree looked at, standing or burnt down: 0xRRGGBB
 std::unordered_map<int, u32> s_woods;    // the same by model number
 int s_ink;                                // the part of it, for the line around it: a vehicle has one for each, others are all one
@@ -301,6 +303,7 @@ void hd_src_square(u32 entry, u32 packet) {
 // what an object of the scenery is, by its model's name: the object's own address is at +116, its model at the start of
 // what +100 points to. A tree that burns down keeps its model and turns from type 3 into type 1.
 static int thing_of(u32 object) {
+    s_plant = false;
     auto ram = [](u32 a) { a &= 0x1FFFFFFF; return a >= 0x10000 && a < 0x200000 - 64 && !(a & 3); };
     if ((mem_read32(object + 116) ^ object) & 0x1FFFFFFF) return THING_OTHER;
     const u32 entry = mem_read32(object + 100);
@@ -318,6 +321,7 @@ static int thing_of(u32 object) {
                : strstr(name, "LARGE") ? 0xB06818 : strstr(name, "MEDIUM") ? 0xC88028 : 0xE0A040;
         return mem_read32(object + 120) == 3 ? THING_TREE : THING_STUMP;
     }
+    s_plant = is("FRN_TREE") || is("FRN_FIRTREE") || is("FRN_CACTUS") || is("FRN_SNOWBUD") || is("FRN_TRUNK") || is("JAP_TREE") || is("JAP_WILLOW") || is("MOON_FUNGUS");
     return is("FRN_B_ROCK") ? THING_ROCK : is("FRN_SNOW_ROCK") ? THING_SNOW_ROCK : THING_OTHER;
 }
 
@@ -333,6 +337,7 @@ void hd_src_object(u32 object) {
     s_look = LOOK_NONE;
     s_thing = s_obj ? thing_of(object) : THING_OTHER;
     if (s_thing == THING_TREE || s_thing == THING_STUMP) s_woods[s_obj] = s_wood;
+    if (s_obj && s_thing == THING_OTHER && s_plant) s_plants.insert(s_obj); else s_plants.erase(s_obj);
     if (s_thing == THING_TREE && s_fruit) s_fruits[s_obj] = s_fruit; else if (s_obj) s_fruits.erase(s_obj);
     if (s_thing == THING_TREE || s_thing == THING_STUMP)
         s_trees[object] = {32 + (s16)mem_read16(object + 8) / 512.f, 32 + (s16)mem_read16(object + 12) / 512.f, s_thing == THING_TREE ? 1.f : 0.45f};
@@ -599,6 +604,7 @@ void hd_crown(float x, float y, u8 (&rgb)[3]) {
     for (int k = 0; k < 3; k++) rgb[k] = (u8)(C[i - 1][k + 1] + (C[i][k + 1] - C[i - 1][k + 1]) * t + 0.5f);
 }
 
+bool hd_src_plant(int obj) { return s_plants.count(obj) != 0; }
 int hd_src_fruit(int obj) { auto f = s_fruits.find(obj); return f == s_fruits.end() ? 0 : f->second; }
 
 bool hd_src_ink_due(int obj) { return s_inked.insert(obj).second; }

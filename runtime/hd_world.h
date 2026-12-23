@@ -18,6 +18,7 @@ enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNO
 void hd_crown(float x, float y, u8 (&rgb)[3]); // a crown's colour at a point of its box on the screen
 void hd_plain_face(int look, bool little, int light, u8 (&rgb)[3], int obj = 0); // such a face's one colour; little: it shows a few texels only; obj: the tree, for its wood
 enum HdOnCrown { ON_CROWN_NOTHING, ON_CROWN_APPLES, ON_CROWN_LEMONS, ON_CROWN_FLOWERS, ON_CROWN_CAP }; // cap: the paler top of the park's trees, in petals
+bool hd_src_plant(int obj);  // a plant that keeps the game's picture (palm, fir, cactus...), by its model's number
 int hd_src_fruit(int obj);   // HdOnCrown, of a standing tree by its model's number
 bool hd_src_ink_due(int obj);  // true once per model and list
 bool hd_src_held(u32 addr);    // this packet is drawn later: with those of hd_src_after() of another one
@@ -88,6 +89,7 @@ const HdPiece& hd_ground_piece(int tile, int a, int b, int c);
 // hd_tone.cpp: how strong the surroundings' colours are
 bool hd_env_toned();                    // false: as painted
 void hd_env_tone(u8& r, u8& g, u8& b, float share = 1); // share: how much of it, 1 the ground, 0.5 the scenery
+void hd_env_tone_of(const float (&rgb)[3], float share, float& keep, float& grey); // the same in two steps: rgb * keep + grey
 void hd_env_tone(HdPiece& piece);       // ground just painted; its moving liquids get theirs in hd_net_on()
 
 // hd_net.cpp: the moving light on liquids; the points of the net lie HD_NET to a square

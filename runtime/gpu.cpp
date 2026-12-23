@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <array>
 #include <unordered_map>
 
 static u16* s_vram;           // CPU-visible copy of VRAM (1024x512, 15-bit)
@@ -837,6 +838,7 @@ static void flower_shape(const Fruit& f, float line, float narrow, std::vector<H
     disc(w.at, HEART, false, AMBER, SUN);
 }
 
+static void hd_scenery_tone(u8& r, u8& g, u8& b) { if (hd_env_toned() && !hd_ground_virtual()) hd_env_tone(r, g, b, 0.5f); }
 static void fruit_draw(const std::vector<Fruit>& all, u32 after, int kind, float narrow) { // an eight-sided ball in plain colours, a black line around it
     static const float COLOUR[2][3] = {{222, 62, 32}, {247, 220, 0}}, RING[4][2] = {{0.38f, -0.92f}, {0.92f, -0.4f}, {0.92f, 0.4f}, {0.38f, 0.92f}}; // radius, height
     const float tilt = 0.72f, up = 0.69f, pi = std::acos(-1.f); // seen from above, as the game's camera does
@@ -874,6 +876,7 @@ static void fruit_draw(const std::vector<Fruit>& all, u32 after, int kind, float
         for (int k = 2; k < 8; k++) { const float p[3][2] = {{a[0][0], a[0][1]}, {a[k - 1][0], a[k - 1][1]}, {a[k][0], a[k][1]}}; tri(p, 1, false); }
     }
     if (v.empty()) return;
+    for (HdVertex& q : v) hd_scenery_tone(q.r, q.g, q.b);
     w2_flush(true);
     g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, st, false);
     if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, false);
@@ -984,7 +987,52 @@ static HdTrim hd_trim_of(int look, int obj, const Vertex* v, int n, const int (&
     if (n == 3) return high < 8 ? TRIM_CAP : TRIM_NONE;
     return high > 16 && v[1].v < v[0].v && v[3].v < v[2].v && std::abs(v[0].u - v[2].u) > std::abs(v[1].u - v[3].u) + 4 ? TRIM_PETAL : TRIM_NONE; // narrower above: not the crown's underside
 }
-static void hd_scenery_tone(u8& r, u8& g, u8& b) { if (hd_env_toned() && !hd_ground_virtual()) hd_env_tone(r, g, b, 0.5f); }
+// A plant in the game's own picture: less light on its face and an even grey over it make the tone, by the middle colour of
+// the picture there. False: not this face.
+static bool hd_plant_tone(Vertex* v, int n, const int (&box)[4], bool raw, u8 (&grey)[4]) {
+    const int deep = st.texpage >> 7 & 3;
+    if (!hd_env_toned() || hd_ground_virtual() || deep > 1 || st.tex_mask_x || st.tex_mask_y || hd_white(st.clut)) return false;
+    const u16* vram = gpu_vram();
+    const int cx = (st.clut & 63) * 16, cy = st.clut >> 6 & 511, px = (st.texpage & 15) * 64, py = (st.texpage >> 4 & 1) * 256;
+    static std::unordered_map<u64, std::array<float, 3>> s_middle;
+    u64 key = 1469598103934665603u;
+    auto mix = [&](u32 x) { key = (key ^ x) * 1099511628211u; };
+    mix(st.texpage); mix(st.clut); for (int b : box) mix((u32)b);
+    for (int k = 0; k < (deep ? 256 : 16); k++) mix(vram[cy * 1024 + ((cx + k) & 1023)]);
+    if (s_middle.size() > 8192) s_middle.clear();
+    auto found = s_middle.find(key);
+    if (found == s_middle.end()) {
+        float sum[3] = {0, 0, 0};
+        int count = 0;
+        for (int y = box[1]; y <= box[3]; y++) for (int x = box[0]; x <= box[2]; x++) {
+            const u16 word = vram[(py + y) * 1024 + ((px + (deep ? x / 2 : x / 4)) & 1023)];
+            const u16 c = vram[cy * 1024 + ((cx + (deep ? word >> (x & 1) * 8 & 255 : word >> (x & 3) * 4 & 15)) & 1023)];
+            if (!c) continue; // see-through
+            for (int k = 0; k < 3; k++) sum[k] += (float)(c >> k * 5 & 31) * 255 / 31;
+            count++;
+        }
+        const float some = (float)std::max(1, count);
+        found = s_middle.emplace(key, std::array<float, 3>{sum[0] / some, sum[1] / some, sum[2] / some}).first;
+    }
+    for (int k = 0; k < n; k++) {
+        u8* light[3] = {&v[k].r, &v[k].g, &v[k].b};
+        float lit[3], keep, add;
+        for (int i = 0; i < 3; i++) { if (raw) *light[i] = 128; lit[i] = std::min(255.f, found->second[i] * *light[i] / 128); }
+        hd_env_tone_of(lit, 0.5f, keep, add);
+        for (u8* l : light) *l = (u8)(*l * keep + 0.5f);
+        grey[k] = (u8)(add + 0.5f);
+    }
+    return true;
+}
+static void hd_plant_grey(const Vertex* v, int n, const u8 (&grey)[4]) { // added over the face
+    std::vector<HdVertex> out;
+    for (int f = 0; f + 2 < n; f++) for (int k = f; k < f + 3; k++) out.push_back({v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw, grey[k], grey[k], grey[k]});
+    GpuDrawState ds = st;
+    ds.texpage = (u16)((ds.texpage & ~0x60) | 0x20); // the PlayStation's blend that adds
+    w2_flush(true);
+    g_renderer->hd_model(out.data(), (int)out.size(), (float)s_offx, (float)s_offy, ds, true);
+    if (g_interp_on) interp_rec_model(out, (float)s_offx, (float)s_offy, ds, true);
+}
 static void hd_crown_at(float x, float y, bool pale, u8 (&rgb)[3]) { // smooth, by where on the crown
     static const float PALE[3] = {150, 240, 96};
     hd_crown((x - s_crown.x0) / std::max(1.f, s_crown.x1 - s_crown.x0), (y - s_crown.y0) / std::max(1.f, s_crown.y1 - s_crown.y0), rgb);
@@ -1065,6 +1113,8 @@ static void draw_polygon() {
     int hd_plain = LOOK_NONE;
     bool hd_burnt = false;
     HdTrim trim = TRIM_NONE;
+    bool plant = false;
+    u8 grey[4] = {};
     u8 snow[3] = {0, 0, 0};
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
@@ -1136,6 +1186,9 @@ static void draw_polygon() {
                 const float l = hd_picture_light(q, v[0].g);
                 for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = (u8)std::min(255.f, 240 * l + 0.5f); } // 240: as painted
             }
+            const bool own = !h.look && p < 0 && hd_src_plant(h.obj); // a plant in the game's own picture or colours
+            if (own && !tex) for (int k = 0; k < n; k++) hd_scenery_tone(v[k].r, v[k].g, v[k].b);
+            if (own && tex && hd_plant_tone(v, n, box, raw, grey)) { raw = false; plant = true; }
             if (h.look && !tex) { // a brown rock has no picture: its own colour, one for the face
                 int sum[3] = {0, 0, 0};
                 for (int k = 0; k < n; k++) { sum[0] += v[k].r; sum[1] += v[k].g; sum[2] += v[k].b; }
@@ -1182,6 +1235,7 @@ static void draw_polygon() {
     }
     w2_submit(W2Prim{W2_POLY, (u8)n, false, false, flags, {v[0], v[1], v[2], v[3]}, 0, 0, 0, ds});
     if (trim == TRIM_PETAL || trim == TRIM_SNOW) hd_trim(trim, v, snow);
+    if (plant) hd_plant_grey(v, n, grey);
     if (hd_plain == LOOK_CROWN && !s_fruits.empty()) {
         for (auto& t : s_fruits) for (Fruit& a : t.second.all) {
             if (t.first == hd_obj) { a.there = a.there || a.on == g_gpu_packet; continue; }
