@@ -9,12 +9,12 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdCamera { bool known = false; double x = 0, z = 0, m[3][4] = {}; }; // rows: x * w, y * w, w; columns: x and z from here, height, 1
-struct HdPacket { int tile, order; int obj; bool tree = false; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool last = false, pad = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
+struct HdPacket { int tile, order; int obj; int look = 0; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool last = false, pad = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the square: x, y, w
 HdPacket hd_src_packet(u32 addr);
-enum { TREE_NONE, TREE_CROWN, TREE_TRUNK };
+enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK }; // scenery drawn in plain colours
 void hd_crown(float x, float y, u8 (&rgb)[3]); // a crown's colour at a point of its box on the screen
-int hd_tree_face(int n, const u8 (*uv)[2], int light, u8 (&rgb)[3]); // a tree's face in one colour; TREE_NONE: it keeps its picture
+void hd_plain_face(int look, bool small, int light, u8 (&rgb)[3]); // such a face's one colour; small: it shows a few texels only
 bool hd_src_ink_due(int obj);  // true once per model and list
 bool hd_src_held(u32 addr);    // this packet is drawn later: with those of hd_src_after() of another one
 const std::vector<u32>& hd_src_after(u32 addr);
@@ -44,7 +44,7 @@ struct HdShape { u16 first, n; };              // a convex polygon: points first
 struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false, stale = false; };
 bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's (the game's tables in RAM)
 bool hd_ground_has(int tile);                  // false: the game's own picture stays (pads)
-void hd_ground_tree(float x, float z, bool stands); // a tree seen there: it has a shadow while it stands
+void hd_ground_tree(float x, float z, float size); // a tree seen there and how large its shadow is: 1, a stump's, 0 none
 const HdPiece& hd_ground_piece(int tile, int a, int b, int c);
 
 // hd_model.cpp: flat faces with the port's own pictures: crates, pads, bases. GpuDrawState::hd_tile = HD_PICTURE + number,

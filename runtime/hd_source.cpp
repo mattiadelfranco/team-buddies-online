@@ -43,12 +43,15 @@ std::vector<Far> s_far;                  // the game's own backdrop, not drawn
 u32 s_far_open;
 std::unordered_map<u32, HdView> s_backs; // the list going out: the first packet of each view
 std::unordered_set<u32> s_hidden;
-struct Span { u32 lo, hi; int obj; int age; bool tree; int ink; int view; }; // ink: the part it is of, for the line around it
+struct Span { u32 lo, hi; int obj; int age; int look; int ink; int view; }; // ink: the part it is of, for the line around it
 std::unordered_map<u32, Square> s_built; // squares written and not sent yet, by packet
 std::vector<Span> s_spans;               // parts of models, the same
 bool s_view;                             // inside a view's drawing
-bool s_tree;                             // the model is a tree
-struct Tree { float x, z; bool stands; }; // where, in squares; it falls: its object turns into another kind
+enum { THING_OTHER, THING_TREE, THING_STUMP, THING_ROCK, THING_SNOW_ROCK };
+int s_thing;                             // what the model is
+u32 s_trunk_mesh;                        // a tree's
+int s_look;                              // the part being drawn
+struct Tree { float x, z, size; };       // where, in squares, and how large its shadow is
 std::unordered_map<u32, Tree> s_trees;   // those drawn so far, by object
 int s_ink;                                // the part of it, for the line around it: a vehicle has one for each, others are all one
 bool s_vehicle;
@@ -228,6 +231,25 @@ void hd_src_square(u32 entry, u32 packet) {
     s_built[at] = {(s16)n, (u8)((second ? 3 : 2) + way * 2), 0, s_views};
 }
 
+// what an object of the scenery is, by its model's name: the object's own address is at +116, its model at the start of
+// what +100 points to. A tree that burns down keeps its model and turns from type 3 into type 1.
+static int thing_of(u32 object) {
+    auto ram = [](u32 a) { a &= 0x1FFFFFFF; return a >= 0x10000 && a < 0x200000 - 64 && !(a & 3); };
+    if ((mem_read32(object + 116) ^ object) & 0x1FFFFFFF) return THING_OTHER;
+    const u32 entry = mem_read32(object + 100);
+    if (!ram(entry)) return THING_OTHER;
+    const u32 model = mem_read32(entry);
+    if (!ram(model) || mem_read32(model + 32) >> 24 != 0x80) return THING_OTHER;
+    char name[20];
+    for (u32 k = 0; k < 20; k++) name[k] = (char)mem_read8(model + k);
+    auto is = [&](const char* s) { return !strncmp(name, s, strlen(s)); };
+    if (is("INF_TREE_") || is("FRN_TREELONG_") || is("FRN_TREE_ROUND")) { // the others (palms, firs...) are not of this shape
+        s_trunk_mesh = mem_read32(model + 36) + 0x12C;
+        return mem_read32(object + 120) == 3 ? THING_TREE : THING_STUMP;
+    }
+    return is("FRN_B_ROCK") ? THING_ROCK : is("FRN_SNOW_ROCK") ? THING_SNOW_ROCK : THING_OTHER;
+}
+
 void hd_src_object(u32 object) {
     if (!s_view) return;
     s_depth = 0;
@@ -235,9 +257,11 @@ void hd_src_object(u32 object) {
     // an object of the scenery has its own address at +116; its kind is at +184: 0 a tree, 1 a tower, 16 a flag's pole
     s_ink = s_obj;
     s_vehicle = s_obj && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 100;
-    s_tree = s_obj && !((mem_read32(object + 116) ^ object) & 0x1FFFFFFF) && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 0;
-    if (s_tree) s_trees[object] = {32 + (s16)mem_read16(object + 8) / 512.f, 32 + (s16)mem_read16(object + 12) / 512.f, true};
-    else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.stands = false; }
+    s_look = LOOK_NONE;
+    s_thing = s_obj ? thing_of(object) : THING_OTHER;
+    if (s_thing == THING_TREE || s_thing == THING_STUMP)
+        s_trees[object] = {32 + (s16)mem_read16(object + 8) / 512.f, 32 + (s16)mem_read16(object + 12) / 512.f, s_thing == THING_TREE ? 1.f : 0.45f};
+    else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.size = 0; }
 }
 
 void hd_src_part() {
@@ -250,17 +274,23 @@ void hd_src_part_end(CPU*) {
     if (!s_view || !s_obj || s_depth <= 0 || --s_depth) return;
     const u32 hi = prim_pos();
     if (hi <= s_open || s_spans.size() >= 8192) return;
-    if (!s_spans.empty() && s_spans.back().ink == s_ink && s_spans.back().hi == s_open) s_spans.back().hi = hi;
-    else s_spans.push_back({s_open, hi, s_obj, 0, s_tree, s_ink, s_views});
+    if (!s_spans.empty() && s_spans.back().ink == s_ink && s_spans.back().look == s_look && s_spans.back().hi == s_open) s_spans.back().hi = hi;
+    else s_spans.push_back({s_open, hi, s_obj, 0, s_look, s_ink, s_views});
 }
 
 void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routines leave through another one)
     hd_model_close(prim_pos());
     if (s_view && s_vehicle && s_depth > 0) { // a part of its own from here on
         const u32 at = prim_pos();
-        if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, false, s_ink, s_views});
+        if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, LOOK_NONE, s_ink, s_views});
         s_open = at;
         s_ink = s_next_obj = s_next_obj % 0x7FFF + 1;
+    }
+    if (s_view && s_thing && s_depth > 0) {
+        const u32 at = prim_pos();
+        if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, s_look, s_ink, s_views});
+        s_open = at;
+        s_look = s_thing == THING_ROCK ? LOOK_ROCK : s_thing == THING_SNOW_ROCK ? LOOK_SNOW_ROCK : s_thing == THING_STUMP ? LOOK_STUMP : ((c->r[4] ^ s_trunk_mesh) & 0x1FFFFFFF) ? LOOK_CROWN : LOOK_TRUNK;
     }
     if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos()); }
 
@@ -337,7 +367,7 @@ void hd_src_list(u32 addr) {
                 if (s != s_spans.begin() && addr < (--s)->hi) {
                     s->age = 100; // sent
                     begins(s->view, addr);
-                    s_list[addr] = {-1, 0, s->obj, s->tree};
+                    s_list[addr] = {-1, 0, s->obj, s->look};
                     s_models[s->obj].push_back(addr);
                     s_list[addr].ink = s->ink;
                     if (s->ink != s->obj) s_models[s->ink].push_back(addr);
@@ -362,8 +392,8 @@ void hd_src_list(u32 addr) {
     hd_model_sent();
     if (ground)
         for (auto t = s_trees.begin(); t != s_trees.end();) {
-            hd_ground_tree(t->second.x, t->second.z, t->second.stands);
-            t = t->second.stands ? std::next(t) : s_trees.erase(t);
+            hd_ground_tree(t->second.x, t->second.z, t->second.size);
+            t = t->second.size > 0 ? std::next(t) : s_trees.erase(t);
         }
     if (g_pgxp && ground) find_cameras(seen);
     if (hd_ink() > 0) hold_models(order);
@@ -381,18 +411,14 @@ HdPacket hd_src_packet(u32 addr) {
     return {-1, 0, 0};
 }
 
-// Trees as in the picture: flat faces in one green, lighter where the light falls, on a brown trunk. The game's light on
-// the face (grey, about 0x3C in the shade to 0x74) says how light; the part of the tree's picture it shows says which.
-int hd_tree_face(int n, const u8 (*uv)[2], int light, u8 (&rgb)[3]) {
-    int u0 = 255, v0 = 255, u1 = 0, v1 = 0;
-    for (int k = 0; k < n; k++) { u0 = std::min<int>(u0, uv[k][0]); u1 = std::max<int>(u1, uv[k][0]); v0 = std::min<int>(v0, uv[k][1]); v1 = std::max<int>(v1, uv[k][1]); }
-    if (u0 >= 192) { u0 -= 64; u1 -= 64; } // the two trees' pictures lie side by side
-    if (u0 < 128 || u1 > 191 || v0 < 64 || v1 > 127) return TREE_NONE; // a stump
-    static const u8 CROWN[2][3] = {{4, 78, 31}, {7, 150, 58}}, TRUNK[2][3] = {{80, 39, 27}, {124, 61, 41}};
-    const bool trunk = u0 >= 160 && v1 <= 72;
+// Trees and rocks as in the pictures: flat faces in one colour, lighter where the light falls. The game's light on the
+// face (grey, about 0x3C in the shade to 0x74) says how light.
+void hd_plain_face(int look, bool small, int light, u8 (&rgb)[3]) {
+    static const u8 COLOR[][2][3] = {{{4, 78, 31}, {7, 150, 58}}, {{80, 39, 27}, {124, 61, 41}}, {{158, 124, 80}, {226, 176, 113}},
+                                     {{104, 58, 27}, {174, 100, 48}}, {{96, 100, 105}, {158, 165, 172}}, {{168, 176, 188}, {244, 247, 250}}};
+    const int c = look == LOOK_CROWN ? 0 : look == LOOK_STUMP && small ? 2 : look == LOOK_ROCK ? 3 : look != LOOK_SNOW_ROCK ? 1 : small ? 5 : 4; // small: where it was cut, the snow on top
     const float t = std::clamp((float)(light - 0x3C) / (0x74 - 0x3C), 0.f, 1.f);
-    for (int k = 0; k < 3; k++) { const u8 (&c)[2][3] = trunk ? TRUNK : CROWN; rgb[k] = (u8)(c[0][k] + (c[1][k] - c[0][k]) * t + 0.5f); }
-    return trunk ? TREE_TRUNK : TREE_CROWN;
+    for (int k = 0; k < 3; k++) rgb[k] = (u8)(COLOR[c][0][k] + (COLOR[c][1][k] - COLOR[c][0][k]) * t + 0.5f);
 }
 
 // a crown's colour at x, y of its box on the screen: light from the upper left, a deep green below, a little light back
