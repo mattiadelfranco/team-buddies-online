@@ -405,6 +405,14 @@ void lay_walls() {
         const float r = rise_of(x, z);
         s.wall[z][x] = is(l.kind, NATURAL) ? r > (l.kind == 'S' ? 0.3f : 0.1f) : is(l.kind, BUILT) ? r > 0.3f : l.kind == '?' && r > 0.6f;
         s.up[z][x] = high_of(x, z);
+        if (!s.wall[z][x] || !is(l.kind, BUILT)) continue;
+        for (int k = 0; k < 4; k++) { // a side clearly above the other is the top, however uneven the ground at the foot
+            static const int SIDE[4][2] = {{0, 1}, {2, 3}, {0, 2}, {1, 3}};
+            const int up = 1 << SIDE[k][0] | 1 << SIDE[k][1];
+            float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f};
+            for (int c = 0; c < 4; c++) { const float h = s.h[z + (c >> 1)][x + (c & 1)]; const int a = up >> c & 1; lo[a] = std::min(lo[a], h); hi[a] = std::max(hi[a], h); }
+            if (lo[1] - hi[0] > 0.3f && hi[1] - lo[1] < 0.2f) s.up[z][x] = (u8)up;
+        }
     }
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) if (s.look[z][x].wide > 0 && rise_of(x, z) < 1.3f) s.wall[z][x] = false; // plates lie flat
     // A step on top of a built wall, and what an explosion has pushed in or up on a built floor, is no wall of its own.
@@ -699,6 +707,18 @@ float poured(const Off& o, float d, float k) { // as in hd_ground.cpp; k: how lo
     return std::max(a, b) + h * h * 0.04f;
 }
 
+// A wall's square as it is built, foot 0 and top 1: flat halves, so that it runs along the grid or at 45 degrees and nothing else.
+struct Slope { V2 at; float v, gx, gz; bool even; float of(V2 q) const { return v + gx * (q.x - at.x) + gz * (q.z - at.z); } };
+bool second_half(int x, int z, V2 q) { return s_other[z][x] ? q.x + q.z > 1 : q.x <= q.z; }
+Slope slope_of(int x, int z, bool second) { // even: its corners all belong to the foot or all to the top, only their heights tell
+    const int out = s_other[z][x] ? (second ? 0 : 3) : (second ? 1 : 2), p = 3 - out, a = p ^ 1, b = p ^ 2;
+    float v[4], lo = 1e9f, hi = -1e9f;
+    for (int c = 0; c < 4; c++) { v[c] = (float)(s.up[z][x] >> c & 1); lo = std::min(lo, s.h[z + (c >> 1)][x + (c & 1)]); hi = std::max(hi, s.h[z + (c >> 1)][x + (c & 1)]); }
+    const bool even = v[a] == v[p] && v[b] == v[p];
+    if (even) for (int c = 0; c < 4; c++) v[c] = (s.h[z + (c >> 1)][x + (c & 1)] - lo) / std::max(0.01f, hi - lo);
+    return {{(float)(p & 1), (float)(p >> 1)}, v[p], p & 1 ? v[p] - v[a] : v[a] - v[p], p >> 1 ? v[p] - v[b] : v[b] - v[p], even};
+}
+
 struct At { Off f, t; bool wall, low; float lower; }; // at a point: the wall's foot and top as seen from there; on ground, whether it is that below a wall
 At wall_at(float x, float z) {
     At a{off(FOOT, x, z), off(TOP, x, z), false, true, 1};
@@ -924,7 +944,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
         }
     };
 
-    auto wall = [&](const std::vector<V2>& a) {
+    auto wall_part = [&](const std::vector<V2>& a) {
         bool any = false;
         std::vector<P> e;
         for (const V2& q : a) {
@@ -943,7 +963,10 @@ void paint(int x, int z, int out, HdPiece& piece) {
         const At w0 = wall_of_point(mid);
         const Off& near = w0.f.by && (!w0.t.by || std::fabs(w0.f.f) < std::fabs(w0.t.f)) ? w0.f : w0.t;
         if (!near.by) return;
-        const Wall w = hue(of(near), X + mid.x, Z + mid.z);
+        const bool half = second_half(x, z, mid), own = s.wall[z][x] && s_half[z][x][half]; // else what comes over its borders
+        const Wall& what = own ? s.what[z][x] : of(near);
+        const Slope slope = slope_of(x, z, half);
+        const Wall w = hue(what, X + mid.x, Z + mid.z);
         const float steep = std::sqrt(1 + w.rise * w.rise), high = std::min(3.f, 0.5f + w.rise * 0.9f);
         const bool built = !is(w.kind, NATURAL);
         auto part = [&](const At& q) { const float f = q.f.by ? std::max(0.f, q.f.f + apron(w)) : REACH, t = q.t.by && (q.wall || !q.low || q.t.f > 0) ? std::max(0.f, q.t.f) : REACH; return f / std::max(1e-3f, f + t); };
@@ -951,13 +974,14 @@ void paint(int x, int z, int out, HdPiece& piece) {
             const At q = wall_of_point(v);
             const float u = part(q);
             V2 n = {q.f.n.x * (1 - u) - q.t.n.x * u, q.f.n.z * (1 - u) - q.t.n.z * u};
+            if (built && own && !slope.even) n = {slope.gx, slope.gz};
             const float l = std::max(1e-3f, std::hypot(n.x, n.z)), gx = n.x / l * high, gz = n.z / l * high;
             return (0.79f + 0.30f * (0.420f * gx + 0.700f + 0.579f * gz) / std::sqrt(gx * gx + 1 + gz * gz)) * under(v);
         };
         auto body = [&](V2 v) {
             const At q = wall_of_point(v);
-            const float u = part(q);
-            const Wall w = hue(of(near), X + v.x, Z + v.z);
+            const float u = !built ? part(q) : own ? std::clamp(slope.of(v), 0.f, 1.f) : &near == &w0.f ? 0.f : 1.f;
+            const Wall w = hue(what, X + v.x, Z + v.z);
             if (w.kind == 'H') return mix(w.low, w.high, smooth(0.1f, 0.95f, u));
             float k = 1;
             if (is(w.kind, "RTI") && q.t.by) k = 1 + (w.kind == 'R' ? 0.06f : 0.10f) * std::cos(6.2831853f * cell_of(q.t, 2).u) * (1 - smooth(0.35f, 0.8f, q.t.f));
@@ -968,29 +992,40 @@ void paint(int x, int z, int out, HdPiece& piece) {
         const Off& t0 = w0.t;
         if (built) {
             if (!w0.wall) return;
-            std::vector<P> j; // the joints: along the wall halfway up, and across it
-            auto joint = [&] { // f: the way from its middle
-                clip(j, [](const P& q) { return q.f + 0.022f; });
-                clip(j, [](const P& q) { return 0.022f - q.f; });
-                if (j.size() < 3) return;
+            std::vector<P> j;
+            if (own && !slope.even) { // the joints: along the wall halfway up, and straight up it, every other row half a stone further
+                const bool slant = slope.gx != 0 && slope.gz != 0;
+                auto over = [&](V2 q) { return (X + q.x) * -slope.gz + (Z + q.z) * slope.gx; }; // the way along it
+                auto joint = [&](auto from, float wide, int row) { // from: the way from its middle; row: 0 the lower one, 1 the upper one, 2 both
+                    j.clear();
+                    for (const P& q : e) j.push_back({q.q, from(q.q), slope.of(q.q) - 0.5f});
+                    clip(j, [&](const P& q) { return q.f + wide; });
+                    clip(j, [&](const P& q) { return wide - q.f; });
+                    if (row < 2) clip(j, [&](const P& q) { return row ? q.g : -q.g; });
+                    if (j.size() < 3) return;
+                    std::vector<V2> v;
+                    for (const P& q : j) v.push_back(q.q);
+                    p.put(v, [&](V2 q) { return mul(mix(w.low, w.line, 0.6f), light(q)); });
+                };
+                joint([&](V2 q) { return slope.of(q) - 0.5f; }, 0.026f, 2);
+                float lo = 1e9f, hi = -1e9f;
+                for (const P& q : e) { lo = std::min(lo, over(q.q)); hi = std::max(hi, over(q.q)); }
+                const float every = slant ? 1.f : 0.5f, wide = slant ? 0.022f * 1.4142f : 0.022f;
+                for (int row = 0; row < 2; row++) {
+                    const float first = slant ? row * 0.5f : row ? 0.125f : 0.375f;
+                    for (int k = (int)std::ceil((lo - wide - first) / every); first + k * every < hi + wide; k++) joint([&](V2 q) { return over(q) - first - k * every; }, wide, row);
+                }
+            }
+            for (int k = 0; own && k < 4; k++) { // a line where it ends against rock
+                const int i = x + (k == 1) - (k == 0), n = z + (k == 3) - (k == 2);
+                if (i < 0 || n < 0 || i >= N || n >= N || !s.wall[n][i] || !is(s.what[n][i].kind, NATURAL)) continue;
+                j.clear();
+                for (const P& q : e) j.push_back({q.q, 0.04f - (k == 0 ? q.q.x : k == 1 ? 1 - q.q.x : k == 2 ? q.q.z : 1 - q.q.z), 0});
+                clip(j, [](const P& q) { return q.f; });
                 std::vector<V2> v;
                 for (const P& q : j) v.push_back(q.q);
-                p.put(v, [&](V2 q) { return mul(mix(w.low, w.line, 0.6f), light(q)); });
-            };
-            for (const P& q : e) j.push_back({q.q, (part(wall_of_point(q.q)) - 0.5f) / steep, 0});
-            joint();
-            const Line& l = *near.by;
-            const float c = l.len / std::max(1, (int)std::lround(l.len * 2)), first = part(w0) > 0.5f ? 0.f : 0.5f;
-            auto along = [&](V2 q) { // in stones along the border, also off its ends
-                const V2 v = {X + q.x, Z + q.z};
-                if (!l.arc) return ((v.x - l.a.x) * (l.b.x - l.a.x) + (v.z - l.a.z) * (l.b.z - l.a.z)) / l.len / c + first;
-                const V2 o = {v.x - l.c.x, v.z - l.c.z}, a1 = {l.a.x - l.c.x, l.a.z - l.c.z}, b1 = {l.b.x - l.c.x, l.b.z - l.c.z};
-                return l.r * std::atan2((a1.x * o.z - a1.z * o.x) * (a1.x * b1.z - a1.z * b1.x > 0 ? 1.f : -1.f), a1.x * o.x + a1.z * o.z) / c + first;
-            };
-            const float m = std::round(along(mid));
-            j.clear();
-            for (const P& q : e) j.push_back({q.q, (along(q.q) - m) * c, 0});
-            joint();
+                if (v.size() >= 3) p.put(v, [&](V2 q) { return mul(w.line, light(q)); });
+            }
             if (t0.by) { // the lip
                 j.clear();
                 for (const P& q : e) j.push_back({q.q, 0.10f - edge(q.q).f, 0});
@@ -1014,7 +1049,18 @@ void paint(int x, int z, int out, HdPiece& piece) {
                 if (j.size() >= 3) across(p, j, 0.f, S, 1, [&](const P&) { return mul(mix(g.plain, w.high, 0.35f), 0.96f); }, light);
             }
         }
-        if (!t0.by) return;
+        const std::vector<P> whole = e;
+        auto foot = [&] { // of a built wall that stands on this one's top
+            std::vector<P> j;
+            for (const P& q : whole) { const Off o = to(FOOT, q.q); j.push_back({q.q, o.by && o.f < 0.001f && is(of(o).kind, BUILT) ? o.f + apron(of(o)) : -REACH, 0}); }
+            clip(j, [](const P& q) { return q.f; });
+            const Off o = to(FOOT, mid);
+            if (j.size() < 3 || !o.by || !is(of(o).kind, BUILT)) return;
+            std::vector<V2> v;
+            for (const P& q : j) v.push_back(q.q);
+            p.put(v, [&](V2 q) { return mul(of(o).line, under(q)); });
+        };
+        if (!t0.by) { foot(); return; }
         const Material& g = s.mats[(size_t)beside(t0, X + mid.x, Z + mid.z, true)];
         std::vector<P> j;
         const float k = std::clamp(of(t0).rise / 1.4f, 0.3f, 1.f);
@@ -1034,6 +1080,20 @@ void paint(int x, int z, int out, HdPiece& piece) {
             const Ramp m = {{{-0.10f, b}, {-0.032f, mul(b, leaves ? 0.8f : 0.6f)}, {-0.024f, g.line}, {0.024f, g.line}, {0.045f, thread}, {0.085f, thread}, {0.13f, mix(full, thread, 0.25f)}, {0.3f, full}}, 8};
             return m.of(q.f);
         }, [&](V2 q) { return under(q) * (1 + (light(q) / std::max(0.01f, under(q)) - 1) * smooth(0.f, 0.4f, edge(q).f)); });
+        foot();
+    };
+
+    auto wall = [&](const std::vector<V2>& a) { // apart on the two sides of the square's cut, where the game cuts it the other way
+        if (!s.wall[z][x]) { wall_part(a); return; }
+        for (float side : {1.f, -1.f}) {
+            std::vector<P> e;
+            for (const V2& q : a) e.push_back({q, side * (s_other[z][x] ? q.x + q.z - 1 : q.z - q.x), 0});
+            clip(e, [](const P& q) { return q.f; });
+            std::vector<V2> v;
+            float most = 0;
+            for (const P& q : e) { v.push_back(q.q); most = std::max(most, q.f); }
+            if (v.size() >= 3 && most > 1e-4f) wall_part(v);
+        }
     };
 
     // Straight borders are cut exactly at any size; small pieces are for arcs, corners, leaves and drops.
@@ -1068,7 +1128,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
             if (is(w.kind, "RT") && high) return size > 1 / 9.f ? d < 1.1f * k + r * steep : by(poured(a.t, d, k), -0.10f - r, 0.13f + r);
             if (w.kind == 'H') return d < 0.4f + r * steep;
         }
-        return !natural && a.wall && size > (plain ? 1 / 5.f : 1 / 17.f);
+        return false;
     };
     auto cut = [&](auto& self, V2 a, V2 b, V2 c, float size, bool ground) -> void {
         const V2 m = {(a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3};
