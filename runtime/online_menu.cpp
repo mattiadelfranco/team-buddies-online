@@ -468,6 +468,7 @@ const u32 SETTINGS = ra(0x8004B394u);      // s8 +120.. pad of player 1..4 (8 an
 const u32 TS_FN = ra(0x800C76A0u);         // TEAM SELECT (1 = open)
 const u32 TS_SLOTS = ra(0x800CF320u);      // 24 bytes a team: +0 x, +2 y, +4 row (1 colour), +12 colour, +14 0 off 1 CPU 2 player,
                                       // +18 strength
+const int SIX_TEAMS = 6;
 const int TS_TEAMS = 4;               // the teams the screen has; players 5 and 6 (g_six) are the port's own, beside it
 const int TS_GREY = 3;                // the colour of a slot that is off (six_colour never gives it)
 const int FLOW_MAX = 6;
@@ -533,7 +534,9 @@ struct Flow {
     u32 flash[2] = {WHITE, WHITE};
     bool ask[FLOW_MAX] = {};  // by pad: the player's party dialog is open (flow_party)
     bool left[FLOW_MAX] = {}; // by pad: left the party from it (the others count it as gone from that frame)
-    bool bots = false;        // the host's SQUARE in TEAM SELECT (2 or 3 players): computer teams in the empty slots
+    int cpus = 0;             // computer teams beside the players: the host's SQUARE in TEAM SELECT, or the launcher's battle
+    int most = 0;             // the most teams of the battle picked in BATTLE SELECT
+    int teams = 0;            // the teams of the battle the menus left for, players and those
     u8 cpu = 0;               // the screen's teams the flow makes computer teams (bits): those, and players who left
     int team_was[TS_TEAMS] = {0, -1, -1, -1}; // each team's player as the menus said (a computer team may lose its pad)
 } f;
@@ -569,6 +572,29 @@ void flow_off(CPU* c) {
     memset(f.ask, 0, sizeof f.ask);
     f.phase = P_NONE; f.tracking = false; g_pad_override.frames = 0;
     if (f.opened && !netplay_active() && !netplay_ghosts()) flow_open(c, false); // they stay open into the battle
+}
+const u32 MAP_FILE = ra(0x800CDBB4u);      // -> BATTLE SELECT's maps: +4 per map a u16 count and a u16 first record;
+                                           // records of 4 bytes (most players, battle type, u16 level)
+const u32 RECORD_TYPE[4] = {1, 4, 3, 2};   // the record type of BS_TYPE 0..3
+// the most teams a map has in a battle of each type (BS_TYPE 0..3), 0: not played on it. That is the bases it has: no
+// battle has more teams (a custom level's records say so too: cdrom.cpp maps_table)
+void map_most(int map, int* most) {
+    for (int k = 0; k < 4; k++) most[k] = 0;
+    const u32 t = r32(MAP_FILE) | 0x80000000u, file = extra_rec((u32)map);
+    if (!(t & RAM_MASK) || (t & RAM_MASK) >= RAM_BYTES - 0x1000) return;
+    const u32 n = r16(t + 4 + 4 * file), first = r16(t + 6 + 4 * file);
+    for (u32 i = 0; i < n && i < 8; i++) {
+        const u32 rec = t + (first + i) * 4, players = r8(rec), type = extra_type((u32)map, r8(rec + 1));
+        for (int k = 0; k < 4; k++) if (type == RECORD_TYPE[k]) most[k] = std::max(most[k], (int)players);
+    }
+}
+// five or six players in the session (not the battles where computer teams make up five or six)
+bool six_players() { return g_six && !six_mixed_teams(); }
+// the most computer teams beside n players in the battle picked: the map's bases say. More than four teams need the CPU
+// time five or six players get (SIX_CPI), which a session's setting may not give: it stays the same from its start
+int flow_room(int n) {
+    const int most = std::min(f.most, n > TS_TEAMS || g_settings.cpu_cpi <= 1.0 ? SIX_TEAMS : TS_TEAMS);
+    return std::max(0, most - n);
 }
 void flow_reset() { f = Flow(); g_pad_override = PadOverride{}; }
 
@@ -693,13 +719,12 @@ void flow_ask(CPU* c, int p) { // opens player p's dialog
 struct Quick {
     bool done = false, resolved = false;
     int map = 0, type = 0, cpus = 1;
+    int six = 0;              // the teams of a battle with more than the game has (six_offline), else 0
+    bool left = false;        // the menus were left for it
     int frame = 0;            // menu frames driven: START goes down every other one
     int stuck = 0;            // menu frames on a screen this does not know
     int joining = 0;          // menu frames TEAM SELECT waited for a player's pad
 } q;
-const u32 MAP_FILE = ra(0x800CDBB4u);      // -> BATTLE SELECT's maps: +4 per map a u16 count and a u16 first record;
-                                           // records of 4 bytes (most players, battle type, u16 level)
-const u32 RECORD_TYPE[4] = {1, 4, 3, 2};   // the record type of BS_TYPE 0..3
 
 // the battle's players, as many as the keyboard and the controllers can seat
 void quick_seats() {
@@ -721,29 +746,39 @@ void quick_resolve() {
         if (f < 0) plog("quick battle: no custom level %s: the first map instead\n", g_quick.map_id.c_str());
         q.map = f < 0 ? 0 : f;
     }
-    const u32 t = r32(MAP_FILE) | 0x80000000u, file = extra_rec((u32)q.map);
-    int most[4] = {0, 0, 0, 0};
-    if ((t & RAM_MASK) && (t & RAM_MASK) < RAM_BYTES - 0x1000) {
-        const u32 n = r16(t + 4 + 4 * file), first = r16(t + 6 + 4 * file);
-        for (u32 i = 0; i < n && i < 8; i++) {
-            const u32 rec = t + (first + i) * 4, players = r8(rec), type = extra_type((u32)q.map, r8(rec + 1));
-            for (int k = 0; k < 4; k++) if (type == RECORD_TYPE[k]) most[k] = std::max(most[k], (int)players);
-        }
-    }
-    // a type fits when the map holds the players' teams; the first map (Battle Hill) holds two, its extra bases are
-    // a session's (six_menu_maps)
+    int most[4];
+    map_most(q.map, most);
+    // a type fits when the map holds the players' teams
     const int humans = g_quick.players;
     q.type = -1;
     if (g_quick.type >= 0 && g_quick.type < 4 && most[g_quick.type] >= humans) q.type = g_quick.type;
     for (int k = 0; k < 4 && q.type < 0; k++) if (most[k] >= humans) q.type = k;
     if (q.type < 0) { q.type = 0; most[0] = std::max(2, humans); plog("quick battle: map %d has no battle for %d players: Death Match\n", q.map, humans); }
     const int room = most[q.type] - humans;
-    q.cpus = std::clamp(g_quick.cpus >= 0 ? std::min(g_quick.cpus, room) : room, humans > 1 ? 0 : 1, TS_TEAMS - humans);
+    const int cpus = std::clamp(g_quick.cpus >= 0 ? std::min(g_quick.cpus, room) : room, humans > 1 ? 0 : 1, SIX_TEAMS - humans);
+    // more teams than the game has (six.cpp, g_six): the menus know four, the match gets the others. It is set at a
+    // machine reset, unseen as the way through the menus is
+    q.six = humans + cpus > TS_TEAMS ? humans + cpus : 0;
+    if (six_mixed_teams() != q.six) {
+        six_offline(q.six);
+        machine_request_reset();
+    }
+    q.cpus = std::min(cpus, TS_TEAMS - humans);
     plog("quick battle: map %d, battle type %d, %d players, %d computer teams (the map holds %d)\n", q.map, q.type, humans,
-         q.cpus, most[q.type]);
+         cpus, most[q.type]);
 }
 
 bool quick_pre(CPU* c) {
+    if (q.done && six_mixed_teams() && !netplay_active()) {   // back in the menus after it: the game's own four again
+        const bool menus = r32(HOME_FN) == HOME_SIG0 && r32(HOME_FN + 4) == HOME_SIG1 && r32(MNU_RUN) == 1;
+        if (!menus) q.left = true;
+        else if (q.left) {
+            q.left = false;
+            six_offline(0);
+            platform_restart_hide();
+            machine_request_reset();
+        }
+    }
     if (q.done || !g_quick.on || netplay_active() || netplay_lobby().stage != LOBBY_OFF) return false;
     if (r32(HOME_FN) != HOME_SIG0 || r32(HOME_FN + 4) != HOME_SIG1 || r32(MNU_RUN) != 1) return false;
     if (!q.resolved) quick_resolve();
@@ -788,7 +823,7 @@ bool quick_pre(CPU* c) {
         w16(BS_TYPE, (u16)q.type);
         w16(BS_MAP, (u16)q.map);
         w16(BS_LIMIT, (u16)std::clamp(g_quick.limit, 0, 4));
-        w16(BS_TOYS, (u16)std::clamp(g_quick.toys, 0, 24));
+        w16(BS_TOYS, (u16)map_toys((u32)q.map, (u32)std::clamp(g_quick.toys, 0, TOYS_MAP)));
         w16(BS_GHOSTS, 0);
         w8(BS_HELP + extra_file((u32)q.map), 0);   // no help screen in the way (it waits for its own button)
         if ((s16)r16(BS_COUNTDOWN) >= 0) { // started: from here the player's own buttons
@@ -822,7 +857,7 @@ void flow_pre(CPU* c) {
         return;
     }
     int n = 0;
-    while (n < (g_six ? FLOW_MAX : TS_TEAMS) && g_pads[n].connected) n++;
+    while (n < (six_players() ? FLOW_MAX : TS_TEAMS) && g_pads[n].connected) n++;
     if (n < 2) { flow_off(c); return; }
     const int nt = std::min(n, TS_TEAMS); // the teams on the game's screen: the first four players
     f.players = n;
@@ -841,14 +876,15 @@ void flow_pre(CPU* c) {
         else if (state == 1) { f.phase = P_TEAMS; memset(f.ready, 0, sizeof f.ready); memset(f.gone, 0, sizeof f.gone); }
         else { flow_off(c); return; } // a screen that is not part of this: the players' own buttons
     }
+    if (f.phase != P_GO) six_online_teams(0); // back from a battle of five or six teams
     if (f.phase != was) plog("online menu: flow %d (screen %d, %d players)\n", (int)f.phase, state, n);
     online_series_menus();
 
     // between battles the host's launcher sends the next battle as one frame of the host's input: the right stick at
-    // 0x5A, 0xA5 (no hand holds it there), the left stick type << 6 | map and limit << 5 | toys. Every game reads it
+    // 0x5A, 0xA5 (no hand holds it there), the left stick type << 6 | map and limit << 5 | toys, the buttons the computer teams. Every game reads it
     // from the session's input on the same frame; the pad then reads as untouched.
     if (f.phase == P_BATTLE && g_pads[0].rx == 0x5A && g_pads[0].ry == 0xA5) {
-        f.next = BattleSetup{1, (u8)(g_pads[0].lx >> 6), (u8)(g_pads[0].lx & 63), (u8)(g_pads[0].ly >> 5), (u8)(g_pads[0].ly & 31)};
+        f.next = BattleSetup{1, (u8)(g_pads[0].lx >> 6), (u8)(g_pads[0].lx & 63), (u8)(g_pads[0].ly >> 5), (u8)(g_pads[0].ly & 31), (u8)(g_pads[0].buttons & 7)};
         g_pads[0].buttons = 0;
         g_pads[0].lx = g_pads[0].ly = g_pads[0].rx = g_pads[0].ry = 0x80;
     }
@@ -871,13 +907,13 @@ void flow_pre(CPU* c) {
         return;
     }
     if (state == 1) { // TEAM SELECT
-        if (g_six) f.draw = DRAW_TEAMS; // the screen's panels are not there (online_ts_hide): the port's from the start
-        // computer teams (not with 5 or 6): the empty slots while the host has them on, and the team of a player who
-        // left (by its player as the menus said before)
+        if (six_players()) f.draw = DRAW_TEAMS; // the screen's panels are not there (online_ts_hide): the port's from the start
+        // computer teams (not with 5 or 6 players): as many empty slots as the host wants (those the screen has no slot
+        // for come in the match: six_online_teams), and the team of a player who left (by its player as the menus said before)
         u8 cpu = 0;
-        for (int i = 1; i < TS_TEAMS && !g_six; i++) {
+        for (int i = 1; i < TS_TEAMS && !six_players(); i++) {
             const int p = f.team_was[i];
-            if (i >= nt ? f.bots : p > 0 && (netplay_player_gone(p) || f.left[p])) cpu |= (u8)(1u << i);
+            if (i >= nt ? i < n + f.cpus : p > 0 && (netplay_player_gone(p) || f.left[p])) cpu |= (u8)(1u << i);
         }
         for (int i = 0; i < TS_TEAMS; i++) {
             const u32 t = TS_SLOTS + 24 * i;
@@ -961,12 +997,21 @@ void flow_pre(CPU* c) {
             if (g_six_pick[j] != f.shown[j]) { f.flash[j] = f.shown[j] < 0 ? WHITE : FLASH; f.shown[j] = g_six_pick[j]; }
             else if (f.flash[j] > FLASH_END && (f.flash[j] -= FLASH_STEP) <= FLASH_END) f.flash[j] = WHITE;
         }
-        if ((in[0].edge & PAD_SQUARE) && !g_six && nt < TS_TEAMS) { // the host: computer teams in the empty slots
-            f.bots = !f.bots;
-            six_menu_maps(); // Battle Hill's Death Match: for 3 or 4 teams too while they are on (else another map)
+        if ((in[0].edge & PAD_SQUARE) && flow_room(n) > 0) { // the host: one computer team more, after the most none
+            f.cpus = f.cpus < flow_room(n) ? f.cpus + 1 : 0;
             sound = true;
-            notice_show(f.bots ? "COMPUTER TEAMS ON" : "COMPUTER TEAMS OFF", 3);
-            plog("online menu: computer teams %s\n", f.bots ? "on" : "off");
+            char note[64];
+            const int more = n + f.cpus - std::max(nt, TS_TEAMS); // the screen has no picture for these
+            if (!f.cpus) snprintf(note, sizeof note, "COMPUTER TEAMS OFF");
+            else if (more > 0) snprintf(note, sizeof note, "COMPUTER TEAMS: %d (%d NOT SHOWN HERE)", f.cpus, more);
+            else snprintf(note, sizeof note, "COMPUTER TEAMS: %d", f.cpus);
+            notice_show(note, 3);
+            plog("online menu: computer teams %d\n", f.cpus);
+        }
+        else if ((in[0].edge & PAD_SQUARE) && n < SIX_TEAMS) {
+            char note[48];
+            snprintf(note, sizeof note, "THIS MAP HAS %d BASES", f.most);
+            notice_show(note, 3);
         }
         if (in[0].edge & PAD_TRIANGLE) { f.go = false; out[0] = press_start; }                          // back to the battle
         else if (((in[0].edge & (PAD_START | PAD_CROSS)) || from_launcher) && all) { f.go = true; out[0] = press_start; } // the battle starts
@@ -977,33 +1022,47 @@ void flow_pre(CPU* c) {
     }
     // BATTLE SELECT
     if (f.phase == P_GO) { // the teams are ready: start, then nothing until the battle loads
+        f.teams = n + f.cpus;
+        six_online_teams(f.teams);
         if ((s16)r16(BS_COUNTDOWN) < 0) out[0] = press_start;
         flow_apply(n, out);
         return;
     }
     flow_open(c, true); // every frame: the game may make its lists again
     const BattleSetup bs = f.next.on ? f.next : f.setup_done ? BattleSetup{} : netplay_battle();
-    if (bs.on && bs.type < 4 && bs.limit < 5 && bs.toys < 25) { // the launcher's battle: in the rows, then NEXT as the host
+    if (bs.on && bs.type < 4 && bs.limit < 5 && bs.toys <= TOYS_MAP) { // the launcher's battle: in the rows, then NEXT as the host
         f.next = BattleSetup{};
         f.launcher = true;
+        f.cpus = bs.cpus; // no more than the map holds: at NEXT
         w16(BS_TYPE, bs.type);
         w16(BS_MAP, bs.map);
         w16(BS_LIMIT, bs.limit);
-        w16(BS_TOYS, bs.toys);
+        w16(BS_TOYS, (u16)map_toys(bs.map, bs.toys));
         w16(BS_GHOSTS, 0);
         f.setup_done = true;
-        plog("online menu: the battle from the launcher (type %d, map %d, limit %d, toys %d)\n", bs.type, bs.map, bs.limit, bs.toys);
+        plog("online menu: the battle from the launcher (type %d, map %d, limit %d, toys %d, computer teams %d)\n", bs.type, bs.map, bs.limit, bs.toys, bs.cpus);
         in[0].edge |= PAD_CROSS;
     }
     for (int p = 0; p < n; p++) // triangle (BACK, which did nothing here): DISBAND / LEAVE THE PARTY
         if ((in[p].edge & PAD_TRIANGLE) && !(p > 0 && netplay_player_gone(p))) { flow_ask(c, p); in[p].edge = 0; }
     if (in[0].edge & (PAD_CROSS | PAD_START)) { // NEXT
+        int most[4];
+        map_most((s16)r16(BS_MAP), most);
+        f.most = most[r16(BS_TYPE) & 3];
+        if (n > TS_TEAMS && f.most < n) { // the game's own check counts four at most
+            notice_show("THIS MAP DOES NOT HAVE A BASE FOR EVERYONE", 4);
+            plog("online menu: map %d, type %d: %d teams at most, %d players\n", (s16)r16(BS_MAP), r16(BS_TYPE), f.most, n);
+            f.launcher = false;
+            flow_apply(n, out);
+            return;
+        }
+        f.cpus = std::min(f.cpus, flow_room(n));
         flow_keep_battle();
         flow_apply(n, out);
         f.phase = P_TEAMS;
         memset(f.ready, 0, sizeof f.ready); memset(f.gone, 0, sizeof f.gone);
-        if (netplay_local_slot() == 0 && !g_six && nt < TS_TEAMS) // the host's own machine: what SQUARE does there
-            notice_show("SQUARE: COMPUTER TEAMS ON/OFF", 5);
+        if (netplay_local_slot() == 0 && flow_room(n) > 0) // the host's own machine: what SQUARE does there
+            notice_show("SQUARE: COMPUTER TEAMS", 5);
         Game g(c);
         g.sound(SND_SELECT);
         g.call(TS_FN, 1, 0, 0, 0);
@@ -1121,7 +1180,7 @@ void flow_draw(CPU* c) {
         if (what == DRAW_NONE) {}
         else if (what == DRAW_BATTLE)
             g.text(FONT8, FLOW_HINT_X, FLOW_HINT_Y, "PLAYER 1 PICKS THE BATTLE", F_CENTRED);
-        else if (g_six) { // five or six: the port's panels
+        else if (six_players()) { // five or six: the port's panels
             bool all = true;
             const int n = f.players;
             for (int i = 0; i < n; i++) {
@@ -1166,16 +1225,16 @@ bool online_flow_idle() { return f.phase == P_NONE; }
 // no stars; with 5 or 6 players the screen's panels and arrows (the calls from its team loop and its panel loop, by
 // their return address) are not drawn, flow_draw has all six.
 bool online_no_stars() { return netplay_active(); }
-bool online_ts_hide(u32 at) { return g_six && ((at >= ra(0x800C7FA4u) && at <= ra(0x800C8660u)) || (at >= ra(0x800C877Cu) && at <= ra(0x800C89D0u))); }
+bool online_ts_hide(u32 at) { return six_players() && ((at >= ra(0x800C7FA4u) && at <= ra(0x800C8660u)) || (at >= ra(0x800C877Cu) && at <= ra(0x800C89D0u))); }
 bool online_flow_at_battle() { return f.phase >= P_BATTLE; }
 bool online_flow_party() { return f.phase == P_BATTLE || f.phase == P_TEAMS; }
-bool online_team_cpu(int team) { return team >= 0 && team < TS_TEAMS && (f.cpu >> team & 1); }
-bool online_bots() { return f.bots; }
+bool online_team_cpu(int team) { return team >= TS_TEAMS ? team >= f.players && team < f.teams : team >= 0 && (f.cpu >> team & 1); }
+bool online_bots() { return f.cpus > 0; }
 // The game gives the players' teams their views in order: a player's team that is a computer team now moves the
 // views of the players after it one down.
 int online_player_view(int player) {
     int v = 0;
-    for (int t = 0; t < TS_TEAMS && !g_six; t++) {
+    for (int t = 0; t < TS_TEAMS && !six_players(); t++) {
         if (f.team_was[t] == player) return f.cpu >> t & 1 ? player : v;
         if (f.team_was[t] >= 0 && !(f.cpu >> t & 1)) v++;
     }
@@ -1244,7 +1303,7 @@ void online_menu_frame(CPU* c) {
 QuickBattle g_quick;
 int g_pad_first = 0;
 
-// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24]:
+// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map]:
 // map N is BATTLE SELECT's (0-47), anything else a custom level's id
 bool quick_battle_args(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
@@ -1259,7 +1318,7 @@ bool quick_battle_args(int argc, char** argv) {
             else if (key == "type") g_quick.type = v == "auto" ? -1 : atoi(v.c_str());
             else if (key == "cpus") g_quick.cpus = v == "auto" ? -1 : atoi(v.c_str());
             else if (key == "limit") g_quick.limit = atoi(v.c_str());
-            else if (key == "toys") g_quick.toys = atoi(v.c_str());
+            else if (key == "toys") g_quick.toys = num ? atoi(v.c_str()) : TOYS_MAP;
         }
         plog("quick battle: asked for (%d players, map %s, type %d, computer teams %d)\n", g_quick.players,
              g_quick.map_id.empty() ? std::to_string(g_quick.map).c_str() : g_quick.map_id.c_str(), g_quick.type, g_quick.cpus);

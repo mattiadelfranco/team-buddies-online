@@ -60,6 +60,11 @@ const u32 LEVELS_COPY = PORT_RAM + 0x20000, LEVELS_COPY_BYTES = 0x10000;
 // the toys of the piles only a pad of 3 x 3 squares holds (big_pad.cpp): 13 words after LEVELS_COPY
 const u32 BIG_PAD_TOYS = PORT_RAM + 0x30000;
 REC_API void zones_levels(CPU* c);   // USA ENG 8006DDC8 (a0 the map's record, a1 LEVELS.BIN): a custom level's own crate zones
+// a custom level's own crate zones drop as often as they are set to (crate_zones.cpp); on other levels these give back
+// the last argument. zone: the game's record of it; stream: 0 the red crates, 1 the blue ones
+void zones_own(bool own);                                     // this battle's level has them (zones_levels)
+REC_API u32 zone_budget(u32 budget);                          // the most crates a stream drops
+REC_API u32 zone_wait(u32 zone, u32 stream, u32 ticks);       // ticks to its next crate, 0 now
 REC_API bool unit_pools_full();   // ENG 8006D3C8: no place for one more placed unit (it is left out, as when a pool is full)
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
@@ -264,11 +269,14 @@ REC_API extern bool g_extra;
 REC_API bool extra_on();
 REC_API u32 extra_index();   // 0: none, 1: Four Fords, 2: the 48th map
 REC_API bool pack_on();      // a custom level (maps/*.tbmap) is picked
+REC_API bool pack_two_teams();      // ... made from a map with first units for two teams (BUDDIES.DAT entry 956)
 REC_API bool pack_fixed_starts();   // ... and it says "starts": "fixed": team n starts at base n (six.cpp: bases_online)
 REC_API u64 extra_level_hash();
-// a custom level's placed tank that follows the toys (placed_tank.cpp): the last field of its record in the PND's
-// list, and the bit the reader's patch sets in the vehicle's index until placed_tanks gives it the toys' one
-const u32 PLACED_TOYS = 1, PLACED_TOYS_MARK = 0x4000;
+// a custom level's placed vehicles (placed_tank.cpp), by the last field of their record in the PND's list: PLACED_TOYS
+// follows the toys (the reader sets PLACED_TOYS_MARK in the vehicle's index until placed_tanks gives it the toys' one),
+// PLACED_VEHICLE + n is vehicle n. placed_vehicle: a record is read, its type's vehicle written at `at`
+const u32 PLACED_TOYS = 1, PLACED_TOYS_MARK = 0x4000, PLACED_VEHICLE = 0x100, VEHICLES = 84;
+REC_API void placed_vehicle(u32 field, u32 at, u32 vehicle);
 REC_API void placed_tanks();
 // a turret built from crates is carried and placed by hand (turret_kit.cpp); called from the recompiler's patches
 REC_API bool turret_kit(u32 crate);
@@ -293,8 +301,18 @@ REC_API void big_pad_settle(u32 at, u32& rx, u32& rz);
 REC_API u32 big_pad_reach(u32 crate, u32 axis);
 REC_API bool big_pad_apart(u32 a, u32 b, u32 side);
 REC_API bool big_pad_join(CPU* c);
+// a custom level's own toys in its hidden crates (hidden_toys.cpp): the battle's list of toys gets them; the place in
+// that list of the crate whose record is at rec (place: the one the game took)
+REC_API void hidden_toys();
+REC_API u32 hidden_toy_place(u32 rec, u32 place);
+// the base a custom level's placed turret or vehicle names (the field before that one, 1 for the first; 0 none), and the
+// team that starts there, or `nearest` (recomp/region_*.inc: ENG 800A5E90, 800A640C)
+inline u32 placed_base(u32 field) { return field <= 6u ? field : 0u; }
+REC_API u32 placed_team(u32 base, u32 nearest);
+REC_API bool team_ally(u32 team, u32 other);   // two teams' records: has team the other for an ally? (GAME 800FC968)
 REC_API u64 cd_dat_hash();  // BUDDIES.DAT's index and level entries as on the disc (an edited image differs)
 REC_API u32 extra_file(u32 file);
+u32 map_toys(u32 file, u32 toys);   // the TOYS row for a battle on this map (cdrom.cpp)
 REC_API u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT reads for file (a custom level's own, in MAPS_TABLE)
 REC_API void maps_table();         // MNU 800CC0E4: the map table loaded; the copy with the custom levels' battles
 REC_API void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)

@@ -68,7 +68,7 @@ struct Settings {
     bool multitap = false;     // emulate a multitap in port 1 (4 players)
     bool vibration = true;     // controller rumble
     bool analog_stick = true;  // the pad is a DualShock in analog mode: the left stick steers in any direction
-    bool mouse_aim = true;     // battle: player 1's buddy looks where the mouse points (battle_mouse.cpp); once it is moved
+    bool mouse_aim = false;    // battle: player 1's buddy looks where the mouse points (battle_mouse.cpp); once it is moved
     bool aim_assist = true;    // the buddy finds a target by himself, as in the original; false: he fires where he looks
     bool move_to_aim = false;  // with mouse_aim: up walks to the pointer, left and right sidestep; false: the screen's ways
     bool skip_intro = true;    // the logos and intro movies at boot run unseen: the game opens at the main menu

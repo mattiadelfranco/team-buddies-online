@@ -75,7 +75,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `discord_presence` | `true` / `false`: Discord shows that you're playing and where (menus, story map, battle, a movie); needs the Discord app running on the same PC |
 | `button_icons` | `auto` (prompts follow the device used last), `playstation`, `xbox`, `keyboard` |
 | `key_<button>`, `pad_<button>` | what presses each PlayStation button (`up`, `down`, `left`, `right`, `cross`, `circle`, `square`, `triangle`, `l1`, `r1`, `l2`, `r2`, `start`, `select`, `l3`, `r3`) and `fast_forward`: `key_` takes up to two keys, comma-separated (`Z`, `Space`, `Escape`, `Page Down`, `Num 5`, `Left Shift`, ...; the mouse: `Mouse Left`, `Mouse Right`, `Mouse Middle`, `Mouse 4`, `Mouse 5`, `Wheel`, `Wheel Up`, `Wheel Down`; `none` = no key), `pad_` one controller button (`south`, `east`, `west`, `north`, `back`, `start`, `left_shoulder`, `right_trigger`, `dpad_up`, ...; `none`). A value the game doesn't know keeps the default. The launcher's Buttons tab (Settings) sets all but `fast_forward` |
-| `mouse_aim` | `true` (default): in a battle your buddy looks where the mouse points, whatever way he walks; `false`: he looks where he walks |
+| `mouse_aim` | `true`: in a battle your buddy looks where the mouse points, whatever way he walks; `false` (default): he looks where he walks |
 | `aim_assist` | `true` (default): he turns what he shoots to a target near where he looks, as the game does; `false`: he looks for none and fires straight ahead (the lock-on button still locks on) |
 | `move_to_aim` | `true`: with the mouse aiming, up walks to the pointer, down away from it, left and right are side steps; `false` (default): the directions are the screen's |
 | `online_address`, `online_port` | last host joined and UDP port (F9 dialog) |
@@ -105,10 +105,10 @@ Keyboard and mouse (player 1), by default (*Modern* keys):
 | Pause | Start | Esc, Enter | |
 | Fast-forward (held, offline) | | Tab | |
 
-In a battle your buddy looks where the mouse points, whatever way he walks: the left button fires there, the right one
-locks on to the target in front of him, the wheel switches buddy. It starts when you move or click the mouse and stops
-when you use a controller. The battle's menu (Esc) and the launcher's Settings, Controls tab have three switches: *Mouse
-aim*, *Aim assist* (off: he looks for no target and fires straight where he looks) and *Move towards aim* (on: up walks to
+With *Mouse aim* on, in a battle your buddy looks where the mouse points, whatever way he walks: the left button fires
+there, the right one locks on to the target in front of him, the wheel switches buddy. It starts when you move or click
+the mouse and stops when you use a controller. The battle's menu (Esc) and the launcher's Settings, Controls tab have
+three switches: *Mouse aim* (off, as it comes: he looks where he walks), *Aim assist* (off: he looks for no target and fires straight where he looks) and *Move towards aim* (on: up walks to
 the pointer, down backs away, left and right are side steps; off, as they come: the directions are the screen's). In
 vehicles, at the guns of a map and with the binoculars the controls are the game's; in split screen the mouse is player
 1's. On the European disc the battle's menu is in the disc's language.
@@ -140,7 +140,10 @@ Online, Shift+F1 to F4 are quick chat (below).
 The launcher's *Offline Battle* page sets up a battle on this PC, for friends, computer teams or both. *Players*: 1 to
 4, one more than the controllers plugged in at most. With fewer controllers than players, player 1 has the keyboard and
 the controllers go to the others; with one for each, player 1 has both the keyboard and the first controller. *Computer
-teams*: how many (*Auto* fills the map). Then the battle type, map, limit and toys, and *Start battle*: the game opens
+teams*: how many (*Auto* fills the map). A map has room for as many teams as it has bases, players and computer teams
+together: 2 to 4 on the game's own maps, up to 6 on a custom level whose maker placed that many. Then the battle type,
+map (the ones with enough bases), limit and toys (*Map's default*: the ones made for that map, or those of the
+world it is from), and *Start battle*: the game opens
 straight in it, the screen split between the players, and the page comes back when the battle ends.
 
 ## Online play (2-6 players)
@@ -195,7 +198,8 @@ seconds.
   save is not changed).
 - *Team Select*: everyone picks a colour (left/right) and presses *READY*. There are no strength stars: every team
   plays at full strength. When everyone is ready, player 1 presses *START*; *BACK* returns to Battle Select.
-  With 2 or 3 players, player 1's Square fills the empty slots with computer teams (or empties them again).
+  *Computer teams* in the room says how many join the players, as many as the map has bases for. When the battle is
+  picked in the game, player 1's Square on the team screen adds them one by one (after the last one: none again).
   A player who leaves turns into a computer team from the next battle.
 - Triangle in Battle Select or Team Select opens the party menu: *LEAVE* takes you back to the main menu while
   the others play on; for player 1 it is *DISBAND*, which ends the party for everyone.
@@ -207,13 +211,11 @@ seconds.
 
 - Every battle starts with the teams' bases shuffled.
 - With 3 or more players the multitap is turned on for everyone.
+- A map has room for as many players as it has bases, computer teams included: 2 on Battle Hill, 4 at most on the
+  game's other maps, up to 6 on a custom level with that many. A room takes a 5th and a 6th player only when its host has
+  such a level, and starts only on a map with a base for everyone.
 - With 5 or 6 players every battle type can be played (Capture with two neutral teams instead of four). Players
-  5 and 6 have their own colours, every map gets two more bases with a house and flag, and every team can have
-  up to four buddies. Six Death Match maps (Quarrelsome Quarry to Temple Tantrum) get a reshaped version, and
-  Battle Hill gets four more bases around the middle.
-- Battle Hill with 3 or more teams has its bases further apart than the original, which was made for 2.
-  With 2 teams it is the original map.
-- Four Fords and The Great Flood can be played by 2 to 6 players.
+  5 and 6 have their own colours, and every team can have up to four buddies.
 - The two boxes at the top right, left of your team's pods (where the game shows its build icon), give your team its
   build instructions with the mouse, as L2 does on the pad. The right one shows the game's picture of what the team
   builds now (a crate when nothing); a click opens a row of every picture the map has, and a click on one sets it

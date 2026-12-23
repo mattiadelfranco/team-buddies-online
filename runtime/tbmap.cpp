@@ -655,6 +655,15 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
         if (!ok) { err = "manifest.json: \"powerups\" must be a list of at most 32 {once, every, start, end, items}"; return false; }
         out.has_powerups = true;
     }
+    // format 2: the hidden crates' toys (docs/TBMAP_FORMAT.md)
+    if (const Json* hs = m.get("hidden")) {
+        bool ok = hs->kind == Json::ARR && hs->arr.size() <= 255;
+        for (size_t i = 0; ok && i < hs->arr.size(); i++) {
+            ok = whole_in(hs->arr[i], -1, 179);
+            if (ok) out.hidden.push_back((int)hs->arr[i].num);
+        }
+        if (!ok) { err = "manifest.json: \"hidden\" must be a list of at most 255 toys, -1 to 179"; return false; }
+    }
     // format 2: {"type": "capture", "players": 4, "rules": 6}, one per battle type
     if (const Json* battles = m.get("battles")) {
         if (battles->kind != Json::ARR || battles->arr.empty() || battles->arr.size() > 4) {
@@ -721,7 +730,12 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
     for (u32 i = 0; i < 7; i++) {
         const u32 at = rd32(&out.level[8 + 40 * i + 32]), size = rd32(&out.level[8 + 40 * i + 36]);
         if ((u64)at + size > out.level.size()) { err = "the level's BIND is damaged"; return false; }
+        if (i == 3 && size >= 12) {   // the PLD: u32 +8 where block 0, the bases, starts; their count is 8 further on
+            const u32 list = rd32(&out.level[at + 8]);
+            if ((u64)list + 12 <= size) out.bases = (int)std::min(rd32(&out.level[at + list + 8]), 8u);
+        }
     }
+    for (Battle& b : out.battles) b.players = std::min(b.players, std::max(out.bases, 2));
     if (loading) {   // the loading picture: made a TIM when the disc's size is known (cdrom.cpp)
         Image img;
         if (!png_read(loading->data(), loading->size(), img) || img.w < 1 || img.h < 1) { err = "loading.png is not a PNG this game reads"; return false; }

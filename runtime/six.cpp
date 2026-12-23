@@ -1,4 +1,4 @@
-// six.cpp - more than four players in a match (switch g_six).
+// six.cpp - more than four players or teams in a match (switch g_six).
 //
 // The game has room for 8 teams and 8 bases, but only 4 players, cameras and views, and a map brings 2 to 4 bases.
 // With g_six on, the recompiled code (recomp.cpp: k_patches, k_moves) uses larger copies of the short tables in RAM the
@@ -15,13 +15,19 @@
 //   8000C000 the records of the added bases' houses and flag poles, as a level has them: 20 bytes each
 //   8000C400 the level's list of crate drop zones with the added bases' zones at its end
 //   8000CC00 the crate settings of the battle type, with rows for the added zones: 40 bytes each
+// A battle has as many teams as its map has bases, at most (its record in BATTLE SELECT's list; a custom level's by its
+// own bases, cdrom.cpp maps_table): online_menu.cpp and launcher_link.cpp see to it. So five and six teams play on custom
+// levels with that many, and no base is added; adding them (homes, the map variants) is left to the test harness below.
 // g_six must not change while a match runs: it is set at the machine reset that starts or ends an online session
-// (six_session), on with 5 or 6 players. Their pads are in a second multitap in port 2 (sio.cpp), pad slots 4 and 5.
+// (six_session), on with 5 or 6 players, or a battle on this PC with 5 or 6 teams, 1 to 4 players and computer teams
+// (six_offline, online_menu.cpp quick_resolve): there the players, their views and pads stay the game's own (s_mixed).
+// Online with 2 to 4 players and computer teams up to 5 or 6 it is the same battle, but no reset lies between the menus
+// and the match: every machine turns g_six on as the menus leave for it, and off when they are back (six_online_teams).
+// With 5 or 6 players online: their pads are in a second multitap in port 2 (sio.cpp), pad slots 4 and 5.
 // The menus before the match know four players; six_humans makes the match one of all the session's players,
 // a team each.
-// Battle Hill online with 3 or 4 players (s_hill, g_six stays off): its Death Match is in BATTLE SELECT's list, and
-// with 3 or 4 teams the map gets bases for teams 3 and 4 (six_hill_level, six_hill), at the first two of the homes it
-// has for six, with their houses, flag poles and pads and the teams' first units; nothing else of the above.
+// A custom level made from a map for two teams, with 3 or 4 bases (six_hill_level, six_hill; g_six stays off): its teams 3
+// and 4 get first units; nothing else of the above.
 //
 // Test harness, without an online session: TB_SIX=1 turns it on. TB_SIX_TEAMS=2..8 and TB_SIX_HUMANS=2..6 (default 6),
 // TB_SIX_BASES="x,y;x,y": corners of the added bases, TB_SIX_HOUSES="x,y,turn,x,y,turn;...": their houses and flag poles
@@ -62,8 +68,11 @@ const u32 GHOSTS = ra(0x8004AA6Cu);  // the battle's GHOSTS (a Death Match's liv
 const u32 ZONES = 0x8000C400u, ZONES_SIZE = 0x800, CRATES = 0x8000CC00u, CRATES_ROW = 40, MAX_ZONES = 16;
 const int PAD_OF[6] = {0, 4, 1, 2, 3, 5};   // test harness: player -> pad slot (players 1 and 2 keep the real pads)
 int s_session;   // the players of the online session (5 or 6), 0 without one
-int s_hill;         // the players of an online session of 3 or 4, 0 without one: Battle Hill's Death Match is open
-int s_hill_teams;   // this level is that Death Match in such a session, with this many teams (3 or 4); else 0
+int s_hill_teams;   // this level is a custom one for more teams than its map has first units for, with this many (3 or 4); else 0
+int s_mixed;        // the teams of a battle with more than the game has and its players as the menus set them (six_offline,
+                    // six_online_teams), 0 without one
+int s_mixed_next;   // the same from the next machine reset on
+int s_more;         // 5 players online: the teams of the battle with a computer team (6), 0 without one
 int s_small;        // the players of an online session of 2 to 4, 0 without one (computer teams: 3 or 4 teams with 2)
 
 int env_count(const char* name, int max) {
@@ -71,17 +80,19 @@ int env_count(const char* name, int max) {
     const int n = e ? atoi(e) : 6;
     return n < 2 || n > max ? 6 : n;
 }
-int teams() { static const int n = env_count("TB_SIX_TEAMS", 8); return s_session ? s_session : s_hill_teams ? s_hill_teams : n; }
-int humans() { static const int n = env_count("TB_SIX_HUMANS", 6); return s_session ? s_session : n; }
+int teams() { static const int n = env_count("TB_SIX_TEAMS", 8); return s_session ? std::max(s_session, s_more) : s_mixed ? s_mixed : s_hill_teams ? s_hill_teams : n; }
+int humans() { static const int n = env_count("TB_SIX_HUMANS", 6); return s_session ? s_session : s_mixed ? (int)mem_read16(CFG + 2) : n; }
+// one player and no battle of ours: the story, the attract mode, the menus: as the game has it
+bool one_player() { return mem_read16(CFG + 2) < 2 && !s_mixed; }
 
 // the teams the menus did not set up (test harness: 3 and up; a session: 5 and up) get a colour no other team has:
 // in a session the one its player picked on the team screen (online_menu.cpp), if it is still free
 void colours() {
     u32 used = 0;
-    const int own = s_session || s_hill_teams ? 4 : 2;
+    const int own = s_session || s_mixed || s_hill_teams ? 4 : 2;
     for (int i = 0; i < own; i++) used |= 1u << (mem_read32(TEAMS + i * TEAM_SIZE) & 15);
     for (int i = own; i < teams(); i++) {
-        const int k = six_colour(used, s_session && i - own < 2 ? g_six_pick[i - own] : -1, 1);
+        const int k = six_colour(used, i < s_session && i - own < 2 ? g_six_pick[i - own] : -1, 1);
         if (k >= 0) { used |= 1u << k; mem_write32(TEAMS + i * TEAM_SIZE, (u32)k); }
     }
     if (s_session) {   // for the tests: the colours in the match against the ones picked
@@ -186,10 +197,9 @@ const s16 FORDS_TREES[][5] = {
 
 // Map variants: the Death Match maps with the ground, bases, houses, flag poles and crate drop zones a player laid out
 // in the map editor (map_variants.inc, our data: it names the level's own vertices, half-cells, cells and objects by
-// number). Only with g_six (online: 5 or 6 players) and a Death Match on a map in the table, or Battle Hill's Death
-// Match with 3 or 4 teams in a session of 3 or 4 (s_hill): the map as the disc has it is for two teams, so it
-// stays that for two. All of it is set while the level loads and the battle is set up, from the table alone:
-// the same on every machine.
+// number). Only with g_six (since maps keep to their own bases: in the test harness) and a Death Match on a map in
+// the table. All of it is set while the level loads and the battle is set up, from the table alone: the same on every
+// machine.
 struct MapVariant {
     u16 level;          // CFG +16
     u8 own;             // the map's own bases (the rest are six_bases's)
@@ -203,15 +213,11 @@ struct MapVariant {
     const s16* zones;                // count, then for each zone n and n ground cells; nullptr: the level's
 };
 #include "map_variants.inc"
-const u16 HILL_LEVEL = 0x1;   // Battle Hill (CFG +16)
 
 const MapVariant* variant() {
     if (mem_read16(CFG + 18) != 1 || extra_on() || pack_on()) return nullptr;   // Four Fords, custom levels: their base map's level too
     const u16 level = mem_read16(CFG + 16);
-    // asked while the level loads, before six_hill_level: from the session and the match setup, as it does
-    const int nt = mem_read16(CFG + 4);
-    const bool hill = s_small && level == HILL_LEVEL && nt >= 3 && nt <= 4;
-    if (!g_six && !hill) return nullptr;
+    if (!g_six) return nullptr;
     for (const MapVariant& v : VARIANTS)
         if (v.level == level) return &v;
     return nullptr;
@@ -332,34 +338,59 @@ int six_colour(u32 used, int want, int dir) {
 void six_session(int players) {
     g_six_pick[0] = g_six_pick[1] = -1;
     s_session = players >= 5 && players <= 6 ? players : 0;
-    g_six = players > 0 ? s_session != 0 : s_env;
-    s_hill = players >= 3 && players <= 4 ? players : 0;
+    if (players > 0) s_mixed_next = 0;
+    s_mixed = s_mixed_next;
+    g_six = players > 0 ? s_session != 0 : s_env || s_mixed != 0;
     s_small = players >= 2 && players <= 4 ? players : 0;
-    s_hill_teams = 0;
+    s_hill_teams = s_more = 0;
     if (s_session) plog("six: a session of %d players\n", s_session);
-    if (s_hill) plog("six: a session of %d players: Battle Hill is in the Death Match list\n", s_hill);
 }
 
-// ENG 800A5BC0, the level's objects (before six_objects): is this Battle Hill's Death Match in an online session of
-// 2 to 4 (s_small), with 3 or 4 teams? Then its two bases get one for every further team (six_bases: the first homes
-// of the map's row in MAPS), and the hooks of the added bases (recomp.cpp) run with six_hill() until the next level.
-// The same on every machine: the session, the match setup and the level's base list.
+// online_menu.cpp, a battle on this PC with more teams than the game has, five or six (0: it is over), before the machine
+// reset that comes with it
+void six_offline(int teams) {
+    s_mixed_next = teams >= 5 && teams <= 6 ? teams : 0;
+    if (s_mixed_next) plog("six: %d teams on this PC\n", s_mixed_next);
+}
+
+int six_mixed_teams() { return s_mixed; }
+
+// Online, from the menus, on every machine in the same frame: the battle they leave for has this many teams, players and
+// computer teams (online_menu.cpp); 0: the menus are back. No reset: the table of players is the one of the moved tables
+// that the menus and a match share, so it goes along; the others are made anew by every match.
+void six_online_teams(int teams) {
+    s_more = s_session && teams > s_session && teams <= 6 ? teams : 0;
+    if (!s_small) return;
+    const int want = teams >= 5 && teams <= 6 ? teams : 0;
+    if (want == s_mixed) return;
+    const u32 own = ra(0x800BA764u);   // the game's four players
+    if (!s_mixed || !want)
+        for (u32 b = 0; b < 4 * HUMAN_SIZE; b += 4)
+            mem_write32((want ? HUMANS : own) + b, mem_read32((want ? own : HUMANS) + b));
+    s_mixed = want;
+    s_hill_teams = 0;
+    g_six = want != 0;
+    if (want) six_options_init();
+    plog("six: online, %d teams in the next battle%s\n", want, want ? "" : ": the game's own again");
+}
+
+// ENG 800A5BC0, the level's objects (before six_objects): is this a custom level made from a map with first units for two
+// teams (Battle Hill's), with more bases than that, played by 3 or 4 teams? Then the hooks of the added bases (recomp.cpp)
+// run with six_hill() until the next level, for the first units alone: the level has a base and a house for every team.
 bool six_hill_level() {
     s_hill_teams = 0;
-    if (!s_small || extra_on() || mem_read16(CFG + 18) != 1) return false;   // CFG +18: the battle type, 1 Death Match
-    const int t = mem_read16(CFG + 4);
-    const u32 list = base_list(8);
-    if (t < 3 || t > 4 || mem_read32(list) != 2 || (s16)mem_read16(list + 4) != 3328 || (s16)mem_read16(list + 6) != 2816)
-        return false;   // Battle Hill: two bases, the first at 3328, 2816
+    if (!pack_two_teams()) return false;
+    const int bases = (int)mem_read32(base_list(8)), t = std::min((int)mem_read16(CFG + 4), std::min(bases, 4));
+    if (t < 3) return false;
     s_hill_teams = t;
-    plog("six: Battle Hill for %d teams: bases for teams 3 and up\n", t);
+    plog("six: a custom level for %d teams on a map with first units for two\n", t);
     return true;
 }
 bool six_hill() { return s_hill_teams != 0; }
 
 // More land, a prototype on one map: on Chocks Wahay! the no-go band of cliffs along the map's edge becomes ground of
 // the islands next to it; the thin rims between the islands and the middle stay: the ways between them do not change.
-// Only with g_six (online: 5 or 6 players) or, in a hidden run, TB_MORE_LAND=1 (any number of players, offline too).
+// Only on the game's own map, with g_six (the test harness) or, in a hidden run, TB_MORE_LAND=1 (any number of players).
 // Everything comes from the level's own grids, in integers and in a fixed order: the same on every machine, and all of
 // it in the 2 MB of RAM the online check covers. The model of the rule (and a check against a RAM dump) is the test
 // harness's more_land.py.
@@ -370,6 +401,7 @@ u8 s_new[4096], s_pure[4096];       // cells, from land() for ground_tiles(): gr
 
 bool more_land_on() {
     static const char* const e = hidden_run() ? getenv("TB_MORE_LAND") : nullptr;
+    if (extra_on() || pack_on()) return false;   // a custom level keeps the ground it was made with
     return (g_six || (e && *e == '1')) && mem_read16(CFG + 16) == CHOCKS_WAHAY;
 }
 
@@ -624,7 +656,7 @@ void six_objects(CPU* c) {
             }
     const u32 list = base_list(8);
     const u32 bases = mem_read32(list);
-    if (!bases || bases > 4 || models > 256 || mem_read16(CFG + 2) < 2) return;
+    if (!bases || bases >= (u32)teams() || bases >= 6 || models > 256 || one_player()) return;
     Home h[HOMES];
     int n = 0;
     homes((s16)mem_read16(list + 4), (s16)mem_read16(list + 6), h, &n);
@@ -811,7 +843,7 @@ u32 six_zones(u32 list) {
         }
         plog("six: map variant: the zones do not fit, the level's stay\n");
     }
-    if (!n || n > 4 || own >= MAX_ZONES) return list;
+    if (!n || n >= (u32)teams() || own >= MAX_ZONES) return list;
     u32 len = 4;
     for (u32 k = 0; k < own; k++) {
         const u32 cells = mem_read32(list + len);
@@ -985,7 +1017,12 @@ void bases_online_end(CPU*) {
 
 // ENG 800A1FD4: the match's setup, before anything is built for it
 void six_humans(CPU*) {
-    if (mem_read16(CFG + 2) < 2) return;   // one player: as it is
+    if (one_player()) return;
+    if (s_mixed) {   // the players, their views and the split screen as the menus set them
+        mem_write16(CFG + 4, (u16)teams());
+        plog("six: %d players, %d teams\n", humans(), teams());
+        return;
+    }
     mem_write16(CFG, (u16)humans());
     mem_write16(CFG + 2, (u16)humans());
     mem_write16(CFG + 4, (u16)teams());
@@ -995,7 +1032,7 @@ void six_humans(CPU*) {
 
 // ENG 800A2758: which pad a player reads
 void six_pad_index(CPU*) {
-    if (mem_read16(CFG + 2) < 2) return;
+    if (mem_read16(CFG + 2) < 2 || s_mixed) return;
     for (int i = s_session ? 0 : 2; i < humans(); i++)   // a session: player n has pad slot n (both multitaps)
         mem_write32(HUMANS + i * HUMAN_SIZE + 12, (mem_read32(HUMANS + i * HUMAN_SIZE + 12) & 0xFFFFu) | (u32)(s_session ? i : PAD_OF[i]) << 16);
 }
@@ -1006,7 +1043,7 @@ void six_pads() {
     static const char* e = getenv("TB_SIX_AUTO");
     static const bool log = getenv("TB_SIX_LOG") != nullptr;
     static u32 was[6];
-    if (s_session || !s_match_at || g_dbg_frames > s_match_at + 10) return;   // a session has real pads
+    if (s_session || s_mixed || !s_match_at || g_dbg_frames > s_match_at + 10) return;   // a session has real pads
     const bool autop = e && (*e == '1' || *e == '2');
     const u32 n = (u32)(g_dbg_frames / 2);
     for (int i = e && *e == '2' ? 0 : 2; i < humans(); i++) {
@@ -1145,20 +1182,17 @@ u32 six_zone_team(u32 t) { return capture() && t >= 6 && t < 8 ? t - 2 : t; }
 
 // MNU 800CC0C0, BATTLE SELECT's list of maps is in (file 2): for each map from +4 a u16 count and a u16 first record,
 // records of 4 bytes (most players, battle type, u16 level). Battle Hill's death match (map 0: 2, 1, level 1) is for
-// two players; with g_six the menus know four, so it says four as the other maps' do, and so it does online with 3
-// or 4 players (s_hill: six_hill_level adds the bases), and with 2 while the host has computer teams on (they may
-// make 3 or 4 teams). Otherwise (offline, or a session of 2) it says two again,
-// should the file in RAM still be the one a 3-6 player session changed.
+// two players, its bases; the test harness (TB_SIX) has it say four, as the other maps' do.
 void six_menu_maps() {
     const u32 a = mem_read32(ra(0x800CDBB4u)) & RAM_MASK, t = 0x80000000u | a;
     if (!a || a >= RAM_BYTES - 0x1000) return;
-    const bool open = g_six || s_hill || (s_small && online_bots());   // online, 3 to 6 players, or computer teams
+    const bool open = s_env;
     const u32 n = mem_read16(t + 4), first = mem_read16(t + 6), from = open ? 2 : 4, to = open ? 4 : 2;
     for (u32 k = 0; k < n && k < 8; k++) {
         const u32 r = t + (first + k) * 4;
         if (r >= 0x80000000u + RAM_BYTES - 4 || mem_read8(r) != from || mem_read8(r + 1) != 1 || mem_read16(r + 2) != 1) continue;
         mem_write8(r, to);
-        plog(open ? "six: Battle Hill is open for the session's players\n" : "six: Battle Hill is for two players again\n");
+        plog("six: Battle Hill is for %d players\n", to);
     }
 }
 
@@ -1243,7 +1277,7 @@ bool six_not_over(CPU* c) {
     const u32 a = c->r[4];
     if (s_buddies) buddies(c);
     if (s_kill) kill();
-    if (mem_read16(CFG + 2) < 2 || mem_read32(a + 4) != 5 || (s16)mem_read16(a + 10) != -1) return false;
+    if (one_player() || mem_read32(a + 4) != 5 || (s16)mem_read16(a + 10) != -1) return false;
     int left = 0;
     u32 state = 0;
     for (int i = 0; i < teams(); i++) {
@@ -1264,7 +1298,7 @@ bool six_not_over(CPU* c) {
 // online_view.cpp, at every step of a match. true: a match of several players without a session (test harness)
 bool six_match_step() {
     s_match_at = g_dbg_frames + 1;
-    return !s_session && mem_read16(CFG) >= 2;
+    return !s_session && !s_mixed && mem_read16(CFG) >= 2;
 }
 u32 six_view() {
     static const char* e = getenv("TB_SIX_VIEW");

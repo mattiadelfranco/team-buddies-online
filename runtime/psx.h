@@ -257,6 +257,9 @@ extern PadOverride g_pad_override;
 bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (sio.cpp)
 // more than four players (six.cpp): on in an online session of 5 or 6; port 2 then holds a second multitap
 extern bool g_six;
+void six_offline(int teams);     // before the machine reset of a battle on this PC with five or six teams (0: it is over)
+void six_online_teams(int teams); // online: the teams of the battle the menus leave for, computer teams too (0: they are back)
+int six_mixed_teams();           // the teams of a battle with five or six and its players as the menus set them, 0 none
 void six_session(int players);   // at the machine reset that starts (its players) or ends (0) an online session
 int six_colour(u32 used, int want, int dir); // the team colour nearest to want, going dir (1, -1), that is not in the
                                  // mask: one TEAM SELECT offers (0 to 8 without 3); -1: none left
@@ -425,20 +428,22 @@ bool card_borrowed(); // this run plays on the host's cards (an online client): 
 
 // ------------------------------------------------------------------ online play (netplay.cpp)
 bool netplay_start(int argc, char** argv, const std::vector<u8>& exe); // --host / --join ...: opens the waiting room (true)
-void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc); // what the server's room list matches (--online-ids)
+void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto); // what the server's room list matches (--online-ids)
 // the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it
 // with START): BATTLE SELECT's rows as the game keeps them (online_menu.cpp BS_*); on = 0: picked in BATTLE SELECT
-struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = 0; };
+const int TOYS_MAP = 25;   // past the TOYS row's 25 choices: the map's own toys (cdrom.cpp map_toys)
+struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0; }; // cpus: computer teams beside the players
 // --battle-now (online_menu.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
 // asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id (cdrom.cpp); type 0-3 (Death Match,
-// Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-3 (0 only with
-// two players or more), -1 as many as the map holds
-struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = 0; std::string map_id; };
+// Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-5 (0 only with
+// two players or more; no more than the map has bases for), -1 as many as the map holds
+struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP; std::string map_id; };
 extern QuickBattle g_quick;
 extern int g_pad_first;    // the player of the first controller: 0 (with the keyboard), 1 when the battle has one player
                            // more than there are controllers, so the keyboard plays alone
 bool quick_battle_args(int argc, char** argv); // true when the command line asks for one (g_quick set)
 int cd_pack_file_by_id(const std::string& id);   // BATTLE SELECT's file of the custom level with this id, -1 none
+int cd_most_teams();                           // the most teams any map here holds, the custom levels' too: 4 to 6
 std::string cd_pack_id(u32 file);              // the custom level's id at a BATTLE SELECT file, "" none
 int cd_map_pictures(const std::string& dir);    // --map-pictures: each map from above, as PNGs
 int cd_editor_data(const std::string& dir);     // --editor-data: the disc's files the level editor reads
@@ -570,7 +575,6 @@ bool online_flow_at_battle();               // BATTLE SELECT was reached
 bool online_flow_party();                   // in BATTLE SELECT or TEAM SELECT of a session (not starting the battle)
 int online_team_player(int team, int players); // the player of a battle's team (-1: none), players in the session
 bool online_team_cpu(int team);             // one of the screen's teams that the flow made a computer team
-bool online_bots();                         // the host has the computer teams on (TEAM SELECT's SQUARE)
 int online_player_view(int player);         // the view of a session's player in this battle
 void online_series_menus();                 // online_view.cpp: the menus run in a session (a battle's result is due)
 const int FLOW_PLAYERS = 6;                 // players of a session at most

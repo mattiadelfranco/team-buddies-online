@@ -22,6 +22,7 @@
 #include <arpa/inet.h>
 #include <cerrno>
 #include <csignal>
+#include <cstddef>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -173,6 +174,7 @@ struct RoomS {
     uint8_t state = ROOM_LOBBY;
     uint16_t rev = 0;
     uint64_t build = 0, disc = 0;
+    About about = {}; // what its host runs, as it said (ABOUT); proto 0: it did not
     uint8_t nonce[16] = {};
     uint64_t created = 0, active = 0;
     Member m[ROOM_SLOTS];
@@ -413,6 +415,10 @@ void on_ping(const uint8_t* buf, const Endpoint& from) {
     send_pkt(p, from); // same size as the request: no amplification, no cookie needed
 }
 
+uint8_t same_flags(const RoomS& r, uint64_t build, uint64_t disc) {
+    return (uint8_t)((r.build == build ? SAME_BUILD : 0) | (r.disc == disc ? SAME_DISC : 0));
+}
+
 void on_find(const uint8_t* buf, const Endpoint& from, uint64_t t) {
     Find f;
     memcpy(&f, buf, sizeof f);
@@ -467,7 +473,15 @@ void on_find(const uint8_t* buf, const Endpoint& from, uint64_t t) {
         }
         r = &rit->second;
         if (r->state != ROOM_LOBBY) return send_error(f.ticket, ERR_ROOM_STARTED, from);
-        if (r->build != f.build || r->disc != f.disc) return send_error(f.ticket, ERR_INCOMPATIBLE, from);
+        if (r->build != f.build || r->disc != f.disc) {
+            RoomAbout a; // older games drop it (unknown type)
+            init(a, T_ROOM_ABOUT);
+            a.ticket = f.ticket;
+            a.same = same_flags(*r, f.build, f.disc);
+            a.about = r->about;
+            send_pkt(a, from);
+            return send_error(f.ticket, ERR_INCOMPATIBLE, from);
+        }
         uint32_t id = r->id;
         for (int i = 0; i < ROOM_SLOTS; i++) // same socket, older ticket: that membership is stale
             if (r->m[i].used && r->m[i].pub == from) {
@@ -542,6 +556,47 @@ void on_list(const uint8_t* buf, const Endpoint& from, uint64_t t) {
     g_st.lists++;
 }
 
+// LIST_ALL: every open public room, the ones this game can join first, then the fullest (then the oldest), at most
+// LIST_ROOMS of them, each with what its host runs. The same limits as LIST.
+void on_list_all(const uint8_t* buf, const Endpoint& from, uint64_t t) {
+    ListAll l;
+    memcpy(&l, buf, sizeof l);
+    if (l.ticket == 0) return;
+    if (!cookie_ok(from, l.cookie, t)) return send_cookie(l.ticket, from, t);
+    if (!g_list[limit_slot(from.ip)].take(LIST_RATE, LIST_BURST, t)) return void(g_st.ratelimited++);
+    struct Entry { const RoomS* r; int players; uint8_t same; };
+    const uint8_t all = SAME_BUILD | SAME_DISC;
+    std::vector<Entry> open;
+    unsigned total = 0, others = 0;
+    for (const auto& kv : g_rooms) {
+        const RoomS& c = kv.second;
+        const int n = c.count();
+        if (!c.is_public || c.state != ROOM_LOBBY || n < 1 || n >= QUICK_SLOTS) continue;
+        open.push_back({&c, n, same_flags(c, l.build, l.disc)});
+        (open.back().same == all ? total : others)++;
+    }
+    const size_t count = std::min<size_t>(open.size(), LIST_ROOMS);
+    std::partial_sort(open.begin(), open.begin() + (std::ptrdiff_t)count, open.end(), [&](const Entry& a, const Entry& b) {
+        if ((a.same == all) != (b.same == all)) return a.same == all;
+        return a.players != b.players ? a.players > b.players : a.r->created < b.r->created;
+    });
+    RoomsAll out;
+    init(out, T_ROOMS_ALL);
+    out.ticket = l.ticket;
+    out.cookie = cookie_now(from, t);
+    out.total = (uint16_t)std::min(total, 65535u);
+    out.others = (uint16_t)std::min(others, 65535u);
+    out.count = (uint8_t)count;
+    for (size_t i = 0; i < count; i++) {
+        memcpy(out.r[i].code, open[i].r->code, CODE_LEN);
+        out.r[i].players = (uint8_t)open[i].players;
+        out.r[i].same = open[i].same;
+        out.r[i].about = open[i].r->about;
+    }
+    send_pkt(out, from);
+    g_st.lists++;
+}
+
 // Common checks for member messages. Returns the room (slot in *slot) or nullptr after replying
 // COOKIE / NOT_MEMBER or dropping a bad MAC. buf is the mutable receive buffer (mac zeroed).
 RoomS* auth_member(uint8_t* buf, size_t n, size_t mac_off, uint64_t ticket, uint64_t cookie, uint32_t room,
@@ -582,6 +637,14 @@ void on_heartbeat(uint8_t* buf, const Endpoint& from, uint64_t t) {
     m.lan = lan;
     if (changed) room_changed(*r, t);
     else send_room_to(*r, s, t);
+}
+
+void on_about(uint8_t* buf, const Endpoint& from, uint64_t t) {
+    AboutReq q;
+    memcpy(&q, buf, sizeof q);
+    int s;
+    RoomS* r = auth_member(buf, sizeof q, offsetof(AboutReq, mac), q.ticket, q.cookie, q.room, q.slot, from, t, &s);
+    if (r && s == 0) r->about = about_clean(q.about); // the host's alone: the room is its game's
 }
 
 void on_member_req(uint8_t type, uint8_t* buf, const Endpoint& from, uint64_t t) {
@@ -1072,6 +1135,12 @@ void handle_packet(uint8_t* buf, size_t n, const Endpoint& from, uint64_t t) {
         break;
     case T_LIST:
         if (n == sizeof(List)) return on_list(buf, from, t);
+        break;
+    case T_LIST_ALL:
+        if (n == sizeof(ListAll)) return on_list_all(buf, from, t);
+        break;
+    case T_ABOUT:
+        if (n == sizeof(AboutReq)) return on_about(buf, from, t);
         break;
     case T_HEARTBEAT:
         if (n == sizeof(Heartbeat)) return on_heartbeat(buf, from, t);

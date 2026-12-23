@@ -10,7 +10,10 @@ struct Ev {
 };
 static Ev s_ev[EV_COUNT];
 
-static inline double cpi() { return g_settings.cpu_cpi > 0.1 ? g_settings.cpu_cpi : 2.0; }
+static inline double cpi() {
+    const double v = g_settings.cpu_cpi > 0.1 ? g_settings.cpu_cpi : 2.0;
+    return six_mixed_teams() && v > 1.0 ? 1.0 : v;   // five and six teams: more to work out than the console's CPU could (as online, SIX_CPI)
+}
 
 u64 cpu_now() { return (u64)((double)g_cycles * cpi()); }
 
