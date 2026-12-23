@@ -307,7 +307,7 @@ static void w2_anchor(const W2Group& gr, float left, float w, float top, float h
 // pod, health and ammo, timer, the radar's marks). A group that does not is something the game draws over the battle
 // after the world: the READY / GO!! banner, dirt, sparks and glows. It is narrowed about its own middle, and hud_scale
 // and the HUD's margins do not move it. The markers at a unit's place (the target ring) are not guessed: hud_source.cpp
-// knows them (W2Group::mark). The disc without those hooks (SCES-01923) has only this.
+// knows them (W2Group::mark).
 static bool w2_marker(const W2Group& gr, float left, float w, float top, float h) {
     if (!hud_battle()) return false;
     return gr.x0 >= left + w / 5 && gr.x1 + 1 <= left + w * 4 / 5 && gr.y0 >= top + h / 5 && gr.y1 + 1 <= top + h * 4 / 5;
@@ -925,7 +925,7 @@ static void finish_upload() {
     if (gpu_tracing()) plog("  write %d,%d %dx%d\n", s_up_x, s_up_y, s_up_w, s_up_h);
     shared_write(s_up_x, s_up_y, s_up_w, s_up_h, s_up_buf.data());
     // what the renderer draws may differ (cdrom.cpp: Four Fords' loading picture); the shared VRAM has the game's
-    g_renderer->vram_write(s_up_x, s_up_y, s_up_w, s_up_h, extra_loading(s_up_x, s_up_y, s_up_w, s_up_h, s_up_buf.data()), st);
+    g_renderer->vram_write(s_up_x, s_up_y, s_up_w, s_up_h, s_up_buf.data(), st);
     icons_vram_changed();
     hd_text_vram_changed();
 }

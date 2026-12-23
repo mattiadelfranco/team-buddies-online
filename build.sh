@@ -10,17 +10,15 @@
 # The disc image is looked up next to this folder ("../Team Buddies.cue") unless DISC is set. SDL3 comes from
 # SDL3_DIR (an install prefix; its libSDL3.so.0 is copied next to the game) or else from pkg-config.
 # GEN (the recompiled code's folder), RECOMP_FLAGS (e.g. --no-patches) and SEEDS (the hand-written seeds file) can
-# be set: one GEN and OUT per disc build (the European disc: docs/BUILDING.md).
+# be set.
 set -eu
 ROOT=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$ROOT/build-linux}
 GEN=${GEN:-$ROOT/generated}
 RECOMP_FLAGS=${RECOMP_FLAGS:-}
-SEEDS=${SEEDS:-$ROOT/extra_seeds.txt}
-GAME=${GAME:-TeamBuddies}               # the game's file name: TeamBuddiesEU for the European disc, which the launcher
-                                        # starts for that disc; both games can then share one $OUT folder
-OBJ=$OUT/obj GENOBJ=$OUT/gen            # objects of the runtime and of the recompiled code, per game
-[ "$GAME" = TeamBuddies ] || { OBJ=$OUT/obj-$GAME; GENOBJ=$OUT/gen-$GAME; }
+SEEDS=${SEEDS:-$ROOT/extra_seeds_pal.txt}
+GAME=${GAME:-TeamBuddiesEU}             # the game's file name: the launcher starts TeamBuddiesEU
+OBJ=$OUT/obj-$GAME GENOBJ=$OUT/gen-$GAME # objects of the runtime and of the recompiled code, per game
 DISC=${DISC:-"$ROOT/../Team Buddies.cue"}
 CXX=${CXX:-g++}
 JOBS=${JOBS:-$(nproc)}
@@ -57,7 +55,6 @@ ENGINE=""
 if [ "$MODE" = engine ]; then
     ENGINE=-DTB_ENGINE OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
     mkdir -p "$OBJ"
-    sh "$ROOT/tools/engine_region.sh" "$GAME" > "$GEN/rec_region.h"
 fi
 
 if [ "$MODE" = all ] || [ "$MODE" = misses ]; then

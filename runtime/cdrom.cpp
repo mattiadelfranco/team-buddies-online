@@ -501,7 +501,7 @@ bool cd_find_file(const char* name, u32& lba, u32& size) {
     return false;
 }
 
-// BUDDIES.DAT's index ("BD", u16 entries: 767 on the USA disc, 1269 on the European one; then u32 start sector and
+// BUDDIES.DAT's index ("BD", u16 entries: 1269; then u32 start sector and
 // u32 size per entry): its first 6 sectors
 // size (if given): BUDDIES.DAT's size in bytes
 static bool dat_index(const char* tag, u32& dat, std::vector<u8>& index, u32* size = nullptr) {
@@ -521,20 +521,12 @@ static bool dat_index(const char* tag, u32& dat, std::vector<u8>& index, u32* si
 
 #include "fourfords.inc"
 
-// The archive's layout by build of the game. The level BINDs are one block (Quarry's at + EXTRA_AS, The Running
-// Lamb's, whose rocks and pines the extra maps import, 38 after it): from entry 213 on the USA disc, 513 on the
-// European SCES-02986 and 473 on SCES-01923, the same bytes. The loading pictures the extra maps' own pictures take
-// their letters from are the USA disc's 640 x 480 ones; the European discs draw their own at 640 x 512 (0: none,
-// Quarry's picture stays).
-struct DatLayout { u32 levels, pic_quarry, pic_flog, pic_doggie; };
-static const DatLayout& dat_layout() {
-    static const DatLayout usa = {213, 367, 375, 380}, pal = {513, 0, 0, 0}, sces01923 = {473, 0, 0, 0};
-    if (!strcmp(game_code(), "SCES-01923")) return sces01923;
-    return strcmp(game_region(), "Europe") == 0 ? pal : usa;
-}
-// the mission scripts follow the game's 46 levels (USA 259 + mission, European 559 + mission)
-static u32 mission_entry(u32 mission) { return dat_layout().levels + 46 + mission; }
-static const u32 USA_LEVELS = 213, LEVEL_BLOCK = 48;   // level_gen's designs name the USA disc's entries
+// The archive's layout. The level BINDs are one block (Quarry's at + EXTRA_AS, The Running
+// Lamb's, whose rocks and pines the extra maps import, 38 after it): from entry 513.
+static const u32 DAT_LEVELS = 513;
+// the mission scripts follow the game's 46 levels (559 + mission)
+static u32 mission_entry(u32 mission) { return DAT_LEVELS + 46 + mission; }
+static const u32 DESIGN_LEVELS = 213, LEVEL_BLOCK = 48;   // level_gen's designs count the block from 213 (the USA disc's)
 
 // BUDDIES.DAT entry n from the disc as it is (the level files of TB_LEVEL_FILE left out), for level_gen
 static std::vector<u8> s_dat_index;
@@ -566,11 +558,11 @@ std::vector<u8> pack_script(u32 mission) {
 
 // the European disc's text in language lang (0 English, 1 Italian, 2 Spanish): BUDDIES.DAT entry 13 + lang (dat_entry
 // numbering), lines of CR LF, '#' a comment; the game's own text table (STRINGS) takes the other lines in order, 281
-// of them. Empty: not this disc, or the entry does not read as that.
+// of them. Empty: the entry does not read as that.
 std::vector<std::string> cd_text_lines(int lang) {
     std::vector<std::string> lines;
     std::vector<u8> raw;
-    if (strcmp(game_code(), "SCES-02986") != 0 || lang < 0 || lang > 2 || !dat_entry(13 + (u32)lang, raw)) return lines;
+    if (lang < 0 || lang > 2 || !dat_entry(13 + (u32)lang, raw)) return lines;
     std::string all(raw.begin(), raw.end()), line;
     for (size_t p = 0; p < all.size();) {
         size_t e = all.find('\n', p);
@@ -587,15 +579,15 @@ std::vector<std::string> cd_text_lines(int lang) {
     return lines;
 }
 
-// a design's entry (the USA disc's numbering) on this disc
+// a design's entry (DESIGN_LEVELS) on this disc
 static bool dat_entry_of_design(u32 n, std::vector<u8>& out) {
-    return dat_entry(n >= USA_LEVELS && n < USA_LEVELS + LEVEL_BLOCK ? n - USA_LEVELS + dat_layout().levels : n, out);
+    return dat_entry(n >= DESIGN_LEVELS && n < DESIGN_LEVELS + LEVEL_BLOCK ? n - DESIGN_LEVELS + DAT_LEVELS : n, out);
 }
 
 static void cd_extra_level() {
     if (!dat_index("Four Fords", s_dat, s_dat_index, &s_dat_size)) return;
     auto word = [&](u32 off) { u32 v; memcpy(&v, &s_dat_index[off], 4); return v; };
-    const u32 e = dat_layout().levels + EXTRA_AS, start = word(4 + 8 * e), size = word(8 + 8 * e), next = word(4 + 8 * (e + 1));
+    const u32 e = DAT_LEVELS + EXTRA_AS, start = word(4 + 8 * e), size = word(8 + 8 * e), next = word(4 + 8 * (e + 1));
     const std::string quarry_entry = std::to_string(e), lamb_entry = std::to_string(e - EXTRA_AS + 38);
     u64 all = 1469598103934665603ull;
     for (u32 m = 0; m < EXTRAS; m++) {   // Four Fords first: the 48th map only with it
@@ -657,7 +649,7 @@ static bool config_entry() {
     if (s_config_entry) return true;
     const u32 n = s_dat_index.size() >= 8 ? (u32)(s_dat_index.size() / 8 - 2) : 0;
     u8 raw[2352];
-    for (u32 e = dat_layout().levels; e < n; e++) {
+    for (u32 e = DAT_LEVELS; e < n; e++) {
         u32 start;
         memcpy(&start, &s_dat_index[4 + 8 * (size_t)e], 4);
         if (!read_disc_sector(s_dat + start, raw)) continue;
@@ -688,7 +680,7 @@ static bool units_entry() {
     if (s_units_entry) return true;
     const u32 n = s_dat_index.size() >= 8 ? (u32)(s_dat_index.size() / 8 - 2) : 0;
     u8 raw[2352];
-    for (u32 e = dat_layout().levels; e < n; e++) {
+    for (u32 e = DAT_LEVELS; e < n; e++) {
         u32 start;
         memcpy(&start, &s_dat_index[4 + 8 * (size_t)e], 4);
         if (read_disc_sector(s_dat + start, raw) && !memcmp(raw + 24, "BIND", 4) && !memcmp(raw + 24 + 8, "STCOMMANDO.BIN", 15)) {
@@ -706,7 +698,7 @@ static bool levels_entry() {
     if (s_levels_entry) return true;
     const u32 n = s_dat_index.size() >= 8 ? (u32)(s_dat_index.size() / 8 - 2) : 0;
     u8 raw[2352];
-    for (u32 e = dat_layout().levels; e < n; e++) {
+    for (u32 e = DAT_LEVELS; e < n; e++) {
         u32 start;
         memcpy(&start, &s_dat_index[4 + 8 * (size_t)e], 4);
         if (read_disc_sector(s_dat + start, raw) && !memcmp(raw + 24, "BIND", 4) && !memcmp(raw + 24 + 8, "LEVELS.BIN", 11)) {
@@ -812,7 +804,7 @@ void zones_levels(CPU* c) {
 
 static void pack_build(Pack& p) {
     p.served.clear();
-    p.served.push_back({dat_layout().levels + (u32)p.map.base, p.map.level});
+    p.served.push_back({DAT_LEVELS + (u32)p.map.base, p.map.level});
     if (!p.map.crates.empty() && config_entry()) {
         // every toys choice's recipe (the BIND's *_BT_*.BIN members: BATTLE SELECT's TOYS row picks one) becomes the
         // level's: u32 6, then 6 u16 pairs (normal toy, mega toy)
@@ -869,22 +861,21 @@ static void pack_build(Pack& p) {
         e.mode = r.first;
         p.served.push_back(e);
     }
-    if (!p.map.loading.empty())   // entry 0: given when the game asks (cd_dat_load); the disc's size: 640 x 512 or 480
-        p.served.push_back({0, tbmap::make_tim(p.map.loading, p.map.loading_w, p.map.loading_h, 640,
-                                               strcmp(game_region(), "Europe") == 0 ? 512 : 480)});
+    if (!p.map.loading.empty())   // entry 0: given when the game asks (cd_dat_load); the disc's size: 640 x 512
+        p.served.push_back({0, tbmap::make_tim(p.map.loading, p.map.loading_w, p.map.loading_h, 640, 512)});
     u32 at = 0;
     for (Served& e : p.served) { e.at = at; at += (u32)((e.data.size() + 2047) / 2048); }
     p.sectors = at;
 }
 
 // SYS 8003C508, the game loads BUDDIES.DAT entry n (8003C4E0, after it waited for the drive): the first loading
-// picture it asks for after BATTLE SELECT's START (640 x 512 on the European discs, 640 x 480 on the USA one: 655380
-// or 614420 bytes, a few more with padding; the battle's loading screen) is the picked custom level's loading.png, while it is picked
+// picture it asks for after BATTLE SELECT's START (640 x 512: 655380 bytes, a few more with
+// padding; the battle's loading screen) is the picked custom level's loading.png, while it is picked
 void cd_dat_load(u32 n) {
     const u32 k = s_pack_pick.load(std::memory_order_relaxed);
     if (!k || !s_loading_due || n == 0 || n == s_loading_entry) return;
     const u32 size = mem_read32(DAT_INDEX + 8 * n + 4);
-    if (size != 655380 && size != 655384 && size != 614420 && size != 614424) return;   // 640 x 512 or 480, 15-bit
+    if (size != 655380 && size != 655384) return;   // 640 x 512, 15-bit
     s_loading_due = false;
     const Pack& p = s_packs[k - 1];
     for (const Served& e : p.served)
@@ -953,10 +944,6 @@ static void cd_packs() {
     std::stable_sort(copies.begin(), copies.end(), [](const Copy& a, const Copy& b) { return a.time > b.time; });
     const size_t own = files.size();
     for (const Copy& c : copies) files.push_back(c.path);
-    if (!strcmp(game_code(), "SCES-01923")) {   // its address of the game's DAT index is not known yet (region_sces01923.inc)
-        plog("cd: custom levels are not supported on this disc yet: %zu left out\n", files.size());
-        return;
-    }
     if (!s_dat && !dat_index("custom levels", s_dat, s_dat_index, &s_dat_size)) return;
     u8 raw[2352];
     if (!read_disc_sector(s_dat, raw)) return;
@@ -1008,13 +995,10 @@ int cd_most_teams() {
 }
 u32 cd_session_pack_file() { return EXTRA_FILE + s_extras; }
 // A BATTLE SELECT map's loading picture (its art with its name): the English ones are one block in BUDDIES.DAT, from
-// Battle Hill's (USA 366, European SCES-02986 664; 0: not known), in this order of the maps' files
+// Battle Hill's (664), in this order of the maps' files
 static const int kCoverOf[][2] = {{0, 0}, {6, 1}, {11, 2}, {8, 3}, {17, 4}, {21, 5}, {25, 6}, {31, 7}, {34, 8}, {42, 9},
                                   {43, 10}, {44, 11}, {38, 12}, {39, 13}, {40, 14}, {41, 15}, {35, 16}, {45, 17}, {36, 18}, {37, 19}};
-static u32 cover_base() {
-    if (!strcmp(game_code(), "SCES-01923")) return 0;
-    return strcmp(game_region(), "Europe") == 0 ? 664 : 366;
-}
+static const u32 COVER_BASE = 664;
 // RGBA8 w x h (r low) averaged down to ow x oh, as a PNG at path
 static bool write_scaled(const std::string& path, const std::vector<u32>& rgba, int w, int h, int ow, int oh) {
     if (w <= 0 || h <= 0 || rgba.size() < (size_t)w * h) return false;
@@ -1057,7 +1041,7 @@ static bool tim15_rgba(const std::vector<u8>& t, std::vector<u32>& out, int& w, 
 // --map-pictures DIR (the launcher's map picker): each map from above as DIR/map_<n>.png (BATTLE SELECT's 0..47) and
 // DIR/custom_<id>.png, 160 x 120; maps whose level does not draw are left out. Each map's cover, its loading picture
 // (the game's art with the map's name; a custom level's loading.png), as DIR/cover_<n>.png and DIR/cover_custom_<id>.png,
-// 160 x 128 (the USA disc's 160 x 120). Returns how many were written.
+// 160 x 128. Returns how many were written.
 int cd_map_pictures(const std::string& dir) {
     make_dirs(dir);
     // the custom levels' pictures of an earlier run go: a level removed, or changed so that it has no cover or does
@@ -1100,19 +1084,17 @@ int cd_map_pictures(const std::string& dir) {
     };
     int n = 0;
     std::vector<u8> e;
-    for (u32 f = 0; f < EXTRA_FILE; f++) n += dat_entry(dat_layout().levels + f, e) && write(e, "map_" + std::to_string(f));
+    for (u32 f = 0; f < EXTRA_FILE; f++) n += dat_entry(DAT_LEVELS + f, e) && write(e, "map_" + std::to_string(f));
     for (u32 m = 0; m < s_extras; m++) n += write(s_extra_data[m], "map_" + std::to_string(EXTRA_FILE + m));
     for (const Pack& p : s_packs) n += write(p.map.level, "custom_" + p.map.id);
-    const bool eu = strcmp(game_region(), "Europe") == 0;
-    const int cw = 160, ch = eu ? 128 : 120;
-    if (const u32 base = cover_base())
-        for (const auto& c : kCoverOf) {
-            std::vector<u32> rgba;
-            int w, h;
-            if (dat_entry(base + (u32)c[1], e) && tim15_rgba(e, rgba, w, h))
-                n += write_scaled(dir + PATH_SEP + "cover_" + std::to_string(c[0]) + ".png", rgba, w, h, cw, ch);
-            else plog("map pictures: cover_%d: entry %u is not a loading picture\n", c[0], base + (u32)c[1]);
-        }
+    const int cw = 160, ch = 128;
+    for (const auto& c : kCoverOf) {
+        std::vector<u32> rgba;
+        int w, h;
+        if (dat_entry(COVER_BASE + (u32)c[1], e) && tim15_rgba(e, rgba, w, h))
+            n += write_scaled(dir + PATH_SEP + "cover_" + std::to_string(c[0]) + ".png", rgba, w, h, cw, ch);
+        else plog("map pictures: cover_%d: entry %u is not a loading picture\n", c[0], COVER_BASE + (u32)c[1]);
+    }
     for (const Pack& p : s_packs)
         if (!p.map.loading.empty())
             n += write_scaled(dir + PATH_SEP + "cover_custom_" + p.map.id + ".png", p.map.loading, p.map.loading_w, p.map.loading_h, cw, ch);
@@ -1258,7 +1240,7 @@ void cd_session_pack(u64 hash, std::vector<u8>&& got, bool end) {
     for (u32 i : s_view) { s_packs[i].lba = lba; lba += s_packs[i].sectors; }
 }
 
-// BUDDIES.DAT's index and the level entries (a block of 48, dat_layout), hashed at start: a disc image whose levels
+// BUDDIES.DAT's index and the level entries (a block of 48, DAT_LEVELS), hashed at start: a disc image whose levels
 // were edited (the level editor's ISO) has another fingerprint, so it never plays online with the original
 static u64 s_dat_hash;
 u64 cd_dat_hash() { return s_dat_hash; }
@@ -1267,52 +1249,9 @@ static void cd_dat_levels() {
     u64 h = tbmap::fnv(s_dat_index.data(), s_dat_index.size());
     std::vector<u8> e;
     for (u32 n = 0; n < LEVEL_BLOCK; n++)
-        if (dat_entry(dat_layout().levels + n, e)) h = tbmap::fnv(e.data(), e.size(), h);
+        if (dat_entry(DAT_LEVELS + n, e)) h = tbmap::fnv(e.data(), e.size(), h);
     s_dat_hash = h;
     plog("cd: the disc's levels: fnv %016llx\n", (unsigned long long)h);
-}
-
-// Four Fords' loading screen. The game shows Quarry's loading picture (BUDDIES.DAT entry 367, uploaded whole to
-// (0,0) as the level loads), which has Quarry's name in it. While the 47th map is the one picked, that upload is
-// drawn with level_loading()'s picture instead: Four Fords' own ground and objects (trees, rocks, houses) seen as in
-// the game (k_fourfords_view, a camera over its north ford), FOUR over FORDS in the game's letters (made the first
-// time it is needed, during the load, from the built level and the disc's pictures). Only what the renderer shows
-// changes: the VRAM a session shares (gpu.cpp) and the game's RAM keep Quarry's picture, so the game runs the same
-// on every machine whatever it shows. The 48th map: the same through k_map48_view (a camera over the ark) with its
-// own name (k_map48_name).
-static u64 fnv16(const u16* p, size_t n) {
-    u64 h = 1469598103934665603ull;
-    for (size_t i = 0; i < n; i++) h = (((h ^ (p[i] & 0xFFu)) * 1099511628211ull) ^ (p[i] >> 8)) * 1099511628211ull;
-    return h;
-}
-
-const u16* extra_loading(int x, int y, int w, int h, const u16* data) {
-    const u32 k = s_extra_pick.load(std::memory_order_relaxed);
-    if (!g_extra || !k || x || y || w != 640 || h != 480) return data;
-    const u32 m = k - 1;
-    static int s_made[EXTRAS];              // 0 not yet, 1 made, -1 failed (Quarry's picture stays)
-    static std::vector<u16> s_pic[EXTRAS];  // each map's picture
-    static u64 s_quarry;                    // FNV-1a of Quarry's picture as the game uploads it
-    if (!s_made[m]) {
-        const auto t0 = std::chrono::steady_clock::now();
-        std::vector<u8> quarry, flog, doggie;
-        std::string err;
-        const DatLayout& L = dat_layout();
-        if (!L.pic_quarry) err = "this disc's loading pictures are not the ones the letters come from";
-        else if (!dat_entry(L.pic_quarry, quarry) || !dat_entry(L.pic_flog, flog) || !dat_entry(L.pic_doggie, doggie))
-            err = "entries " + std::to_string(L.pic_quarry) + ", " + std::to_string(L.pic_flog) + ", " + std::to_string(L.pic_doggie) + " unreadable";
-        else if (m ? level_loading(s_extra_data[m], quarry, flog, doggie, k_map48_name, &k_map48_view, s_pic[m], err)
-                   : level_loading(s_extra_data[m], quarry, flog, doggie, k_fourfords_name, &k_fourfords_view, s_pic[m], err)) {
-            std::vector<u16> q((size_t)640 * 480);
-            for (size_t i = 0; i < q.size(); i++) q[i] = (u16)(quarry[20 + 2 * i] | quarry[21 + 2 * i] << 8);
-            s_quarry = fnv16(q.data(), q.size());
-        }
-        s_made[m] = err.empty() ? 1 : -1;
-        const long long ms = (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
-        if (s_made[m] > 0) plog("cd: %s: loading picture made, %lld ms\n", EXTRA_TAG[m], ms);
-        else plog("cd: %s: no loading picture (%s), Quarry's is shown\n", EXTRA_TAG[m], err.c_str());
-    }
-    return s_made[m] > 0 && fnv16(data, (size_t)640 * 480) == s_quarry ? s_pic[m].data() : data;
 }
 
 std::vector<u8> cd_read_file(const char* name) {

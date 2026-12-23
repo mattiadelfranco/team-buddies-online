@@ -8,8 +8,6 @@
 struct FirstStartDisc {
     int state = 0;          // DiscInfo's: 0 none, 1 recognised, 2 another game, 3 a file is missing
     std::wstring title, detail; // as the bottom bar says them
-    std::wstring languages; // "English, Spanish and Italian"
-    bool pick_language = false; // the game's language is the launcher's to set (SCES-02986)
     std::wstring game;      // the game's name, without .exe ("TeamBuddiesEU")
     std::wstring cue;       // the disc's .cue
 };

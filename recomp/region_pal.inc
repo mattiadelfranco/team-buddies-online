@@ -1,6 +1,6 @@
-// region_pal.inc - the recompiler's patch tables for the European build of the game (SCES-02986): the USA tables
-// (region_usa.inc) with every address and immediate carried over to that build by tools/region_pal.py, from the
-// matcher's maps of the two builds. Lines marked CHECK were not confirmed instruction by instruction.
+// region_pal.inc - the recompiler's patch tables for SCES-02986: the addresses of the code they change and the immediates they
+// look for are this disc's. First made from the USA build's tables by matching the two builds' functions, now edited by
+// hand (recomp --dis shows the code). Lines marked CHECK were not confirmed instruction by instruction.
 
 // Runtime hooks called when a game function returns (declared in runtime/rec.h), for port options that change
 // what the game computes. ENG 800AAA14 builds the view frustum's planes; the widescreen hack opens the side ones.

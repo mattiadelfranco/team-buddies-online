@@ -42,7 +42,7 @@ static std::string ask_cue() {
     ofn.lpstrFile = buf;
     ofn.nMaxFile = MAX_PATH;
     static char title[96];
-    snprintf(title, sizeof title, "Select your Team Buddies (%s, %s) disc image", game_region(), game_code());
+    snprintf(title, sizeof title, "Select your Team Buddies (Europe, %s) disc image", game_code());
     ofn.lpstrTitle = title;
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
     if (GetOpenFileNameA(&ofn)) return buf;
@@ -84,7 +84,7 @@ static void raise_stack_limit() {
 }
 #endif
 
-// saves: savedata/SLUS-00869/*.bin; an old memcards/cardN.mcd is split up once (TB_CARD_DIR: test harness, both)
+// saves: savedata/SCES-02986/*.bin; an old memcards/cardN.mcd is split up once (TB_CARD_DIR: test harness, both)
 void cards_open_own() {
     if (const char* cd = getenv("TB_CARD_DIR")) card_init(cd, cd);
     else card_init(g_base_dir + "savedata", g_base_dir + "memcards");
@@ -172,11 +172,13 @@ int main(int argc, char** argv) {
     texpack::init(g_base_dir);   // texture pictures: textures/ next to the game
 
     if (!cd_open(g_settings.disc)) fatal("Cannot open the disc image:\n%s", g_settings.disc.c_str());
-    // the disc must carry the executable this build was recompiled from (SYSTEM.CNF: BOOT=cdrom:\SLUS_008.69;1)
+    if (strcmp(game_code(), "SCES-02986") != 0)   // a generated/ folder of another disc: region_pal.inc's addresses are not its
+        fatal("This program was recompiled from %s: only SCES-02986 is supported.", game_code());
+    // the disc must carry the executable this build was recompiled from (SYSTEM.CNF: BOOT=cdrom:\SCES_029.86;1)
     std::vector<u8> cnf = cd_read_file("SYSTEM.CNF");
     std::string cs(cnf.begin(), cnf.end());
     if (cs.find(game_exe()) == std::string::npos)
-        fatal("This disc is not Team Buddies (%s, %s).\nPlease select the correct disc image.", game_region(), game_code());
+        fatal("This disc is not Team Buddies (Europe, %s).\nPlease select the correct disc image.", game_code());
     if (!pictures) settings_save(ini); // the disc path is remembered only once it is known to be the game
     std::vector<u8> exe = cd_read_file(game_exe());
     if (exe.size() < 0x800) fatal("Cannot read %s from the disc", game_exe());

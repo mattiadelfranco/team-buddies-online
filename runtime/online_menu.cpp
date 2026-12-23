@@ -486,11 +486,7 @@ const u32 PAD_RAW = ra(0x8004A7ACu);       // what the pad library read: 34 byte
                                       // +1 kind (high half: 4 digital, 7 analog, 8 multitap), +2 buttons (0 = held), +6 left stick
 const u32 OPEN_FN = ra(0x800CC3A0u);       // makes the lists of the battles, toys and options the players' story has opened
 // its words at +0, +0x18, +0xA0 (the last two add offsets of the build's data: addiu a0, s7, x and addiu v1, v0, y)
-#if TB_REGION_PAL
 const u32 OPEN_SIG0 = 0x27BDFFC0, OPEN_SIG1 = 0x26E4F86C, OPEN_SIG2 = 0x2443D8C8;
-#else
-const u32 OPEN_SIG0 = 0x27BDFFC0, OPEN_SIG1 = 0x26E4D378, OPEN_SIG2 = 0x2443B394;
-#endif
 const u32 PROFILES = ra(0x8004AA70u), PROFILE_SIZE = 780; // the 3 players' progress, each starting with 8 bytes of flags
 const int MAX_STRENGTH = 5;
 const int OVERRIDE_FRAMES = 4;        // the game's pad reads keep the flow's buttons this long without a menu frame

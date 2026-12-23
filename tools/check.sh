@@ -3,8 +3,8 @@
 #   tools/check.sh fast   seconds: nothing from the game in the commit, shell and Python syntax, shader includes
 #                         made from the HLSL at hand, the agent contract files (present, AGENTS.md under 4 KiB,
 #                         the paths they name exist) (the pre-commit hook)
-#   tools/check.sh full   fast, then every C++ source the Linux and macOS builds compile (recompiler, server, runtime
-#                         for the USA and the European build, launcher), syntax only and with warnings as errors
+#   tools/check.sh full   fast, then every C++ source the Linux and macOS builds compile (recompiler, server, runtime,
+#                         launcher), syntax only and with warnings as errors
 #                         (the pre-push hook and CI), and the boundaries of tools/arch_policy.json (tools/check_arch.py,
 #                         with its tests)
 # fast looks at the staged files in a commit (CHECK_FILES=staged, the hook's default) or at every tracked file
@@ -110,12 +110,8 @@ case "$("$CXX" --version 2>/dev/null)" in *clang*) WARN="$WARN -Wno-unknown-warn
 CFLAGS="-std=c++17 -fsyntax-only -fwrapv -fno-strict-aliasing -DNDEBUG $WARN -Werror"
 echo "=== compiler: $("$CXX" --version | head -n 1)"
 
-# rec_region.h comes from the recompiler (generated/): one made up for each build of the game, outside the repository
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-mkdir "$TMP/usa" "$TMP/pal"
-printf '#pragma once\n#define TB_REGION_PAL 0\n' > "$TMP/usa/rec_region.h"
-printf '#pragma once\n#define TB_REGION_PAL 1\n' > "$TMP/pal/rec_region.h"
 
 # check <name> <flags> <files...>: every file in parallel; lists the ones that fail
 check() {
@@ -138,12 +134,10 @@ for f in runtime/*.cpp runtime/sdl/*.cpp; do
     *) set -- "$@" "$f" ;;
     esac
 done
-check "runtime, USA build" "-Ithird_party/SDL3/include -Iruntime -I$TMP/usa" "$@"
-check "runtime, European build" "-Ithird_party/SDL3/include -Iruntime -I$TMP/pal" "$@"
+check runtime "-Ithird_party/SDL3/include -Iruntime" "$@"
 
 mkdir "$TMP/module"
 printf '#pragma once\n#include "rec.h"\n' > "$TMP/module/rec_funcs.h"
-printf '#pragma once\n#define TB_REGION_PAL 1\n#define TB_REGION_TABLE "region_pal.inc"\n' > "$TMP/module/rec_region.h"
 check "runtime without the game's code" "-DTB_ENGINE -Ithird_party/SDL3/include -Iruntime -I$TMP/module" \
     runtime/game_module.cpp runtime/cpu.cpp runtime/main.cpp runtime/netplay.cpp
 check "the game's code library" "-ffreestanding -nostdinc -Iruntime/module/include -Iruntime -I$TMP/module" runtime/module/module.cpp

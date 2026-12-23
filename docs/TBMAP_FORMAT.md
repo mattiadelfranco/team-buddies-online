@@ -90,7 +90,7 @@ that map; the package's level replaces its files while the custom level is picke
 base map's; format 2 can change each of them (below). The sky and the look are the level's own files.
 
 `base` = n is the game's BUDDIES.DAT level entry 512 + n in the level editor's numbering (the European disc,
-SCES-02986; entry 513 + n in the port's own count, 213 + n on the USA disc). The level editor's `--import` puts a
+SCES-02986; entry 513 + n in the port's own count). The level editor's `--import` puts a
 package back as the edit of entry 512 + `base`.
 
 | base | map | base | map |
@@ -200,7 +200,7 @@ Pictures change only what is drawn, never the game's memory.
 | `music` | The battle music: one of the game's 8 tracks, 0 to 7 (the channels of `TEAMBUDG.XA`; Battle Hill plays 0, Space City 7). |
 | `crates` | The 6 crates' toys: 6 pairs `[normal, mega]`, toy numbers 0 to 179 (`TOYS.BIN`'s order; the level editor's toy list names them). A turret (PROTO 33, European disc) comes out small in the player's hands, to put down and break where it is to stand. They are the level's default toys: the launcher's *Map's default*, and whatever BATTLE SELECT's TOYS row says when the battle is picked there. When the host chooses other toys in the launcher, those are used. Missing: the default is the toys of the base map's world. |
 | `pad_size` | `3`, on the European disc (PROTO 33): the level's pads are 3 x 3 squares of crates instead of the game's 2 x 2 (`2`, or missing). `crates` is then needed, with 12 pairs: the 6 of today, then what the piles three crates long give, in this order: 3x1 one crate high, 3x1 two high, 3x2 one high, 3x2 two high, 3x3 one high, 3x3 two high. Those 6 stay the level's when the host chooses other toys. A battle has room for 8 vehicles and turrets in all (those of the crates, placed on the map and in hidden crates) and for 12 toys each of buddies and weapons: a new pile's toy past that is left out, with a line in the log, and the pile gives what 2x2x2 crates do. The pad's low corner in PLD block 0 must be 384 more than a multiple of 512 on both axes, so that the pad is centred on a tile, and its picture is the level's own ground: 3 x 3 tiles around that one, plain and level. |
-| `zones` | The crate zones' own settings: a list of rows, one per crate zone in the order of the level's PLD block 3 (zones past the list run with the game's default: a crate every 61 ticks of each kind, at most 5). A row is 10 integers `[init0, init1, start0, start1, end0, end1, rate0, rate1, max0, max1]`, stream 0 the normal crates, 1 the mega ones, times in game ticks (25 a second on the European disc, 30 on the USA one): `init` crates dropped at the start (both values drop normal crates), `start` the first timed crate, `end` when the stream stops (below 0 never, 0 no timed crates), a crate every `rate` + 1 ticks, `max` the most of that stream lying in the zone (0: none). With PROTO 32 and later (`runtime/crate_zones.cpp`) a crate that finds no room (`max` waiting, or 40 crates on the map) waits and falls as soon as there is some, blue (mega) ones before red ones when the map is full, and `end` is only a time; the game's own rule, on its maps and in older versions, loses that crate until the next interval and with an `end` above 0 drops at most (`end` - `start`) / `rate` crates, `init` included, the last ones slower. A `rate` of 0 with an `end` that is not 0 makes the package invalid (the game would divide by zero). Missing: the base map's settings. |
+| `zones` | The crate zones' own settings: a list of rows, one per crate zone in the order of the level's PLD block 3 (zones past the list run with the game's default: a crate every 61 ticks of each kind, at most 5). A row is 10 integers `[init0, init1, start0, start1, end0, end1, rate0, rate1, max0, max1]`, stream 0 the normal crates, 1 the mega ones, times in game ticks (25 a second): `init` crates dropped at the start (both values drop normal crates), `start` the first timed crate, `end` when the stream stops (below 0 never, 0 no timed crates), a crate every `rate` + 1 ticks, `max` the most of that stream lying in the zone (0: none). With PROTO 32 and later (`runtime/crate_zones.cpp`) a crate that finds no room (`max` waiting, or 40 crates on the map) waits and falls as soon as there is some, blue (mega) ones before red ones when the map is full, and `end` is only a time; the game's own rule, on its maps and in older versions, loses that crate until the next interval and with an `end` above 0 drops at most (`end` - `start`) / `rate` crates, `init` included, the last ones slower. A `rate` of 0 with an `end` that is not 0 makes the package invalid (the game would divide by zero). Missing: the base map's settings. |
 | `powerups` | The timed power-ups: a list of at most 32, one per point of the level's PLD block 12, in its order (a point past the list drops nothing): `{"once": bool, "every": s, "start": s, "end": s, "items": [toys]}`. `items`: 1 to 15 toy numbers, 0 to 179, one of them at random each time (the game's own maps use 64 to 83). `start` the first drop, `end` when it stops (0 never), a drop every `every` + 16 seconds (European disc); `once` a single drop that stays until taken, with a `start` of at least 1. Seconds 0 to 36000. Missing: the base map's. |
 | `starts` | `"fixed"`: team n starts at the level's base n (the n-th pad of PLD block 0) in every battle, on one PC and online, so player 1's base and the allies' places are the maker's. `"shuffled"` or missing: as on the game's maps, drawn for every battle online and for Death Match and Domination on one PC. |
 | `hidden` | What lies at the points of the level's PLD block 8 when a battle starts (Bomb Ball and story missions only), one per point in its order: a toy, 0 to 179, or -1 what the point's own record says. At most 6 different toys that the crates don't build (4 when a point picks one of the base map's own two or, from protocol 33, when a rule of the battle's script drops a crate with one), no buddies, and at most 8 vehicles in the battle, those the crates build and those placed on the map included: past that a point has what its record says. Builds of the port that don't know it go by the records. |
@@ -213,14 +213,14 @@ How the port does it (`runtime/cdrom.cpp`):
 
 - **battles**: BATTLE SELECT's map table (MNU file 2; per map a list of records: most players, battle type, mission)
   is copied to the port's RAM (`MAPS_TABLE`) with records of the level's own (`maps_table`). The mission of a record
-  picks the script: BUDDIES.DAT entry levels + 46 + mission (European 559 + mission, USA 259 + mission).
+  picks the script: BUDDIES.DAT entry levels + 46 + mission (559 + mission).
 - **crates**: the config bundle (the BIND whose first file is `TOYS.BIN`) is served with every `*_BT_*.BIN` recipe
   (the TOYS row's 25 choices) replaced: `u32 6`, then 6 `u16` pairs. Not when the host chose other toys (`map_toys`).
 - **pad_size**: the pads' own list of crates has room for 3 x 3 squares, so the game's code goes on with the size changed;
   the toys of the new piles are places 18 to 30 of the battle's list, kept in the port's RAM (`runtime/big_pad.cpp`).
 - **zones**: the game reads every map's settings from `LEVELS.BIN` as a resource of its own (SYS `8003C378`,
-  resource 454), not through the BUDDIES.DAT index. Where it sets up a battle's crate zones (USA ENG `8006DDC8`,
-  European `800702F4`: a0 the map's record, a1 `LEVELS.BIN`) the port hands it a copy (`LEVELS_COPY` in the port's
+  resource 454), not through the BUDDIES.DAT index. Where it sets up a battle's crate zones (ENG
+  `800702F4`: a0 the map's record, a1 `LEVELS.BIN`) the port hands it a copy (`LEVELS_COPY` in the port's
   RAM) whose record for the base map points at the package's rows, appended after the game's own (`zones_levels`). The same routine reads the
   timed power-ups, so `powerups` go in that copy too.
 - **hidden**: once the battle's toys are known, and before the models are loaded, the toys get free places in the game's
@@ -244,8 +244,8 @@ of the game changes. Online every player has the same package (its hash), so the
    A package that fails a check above is left out with a line in the log (`cd: custom level ... left out: <why>`).
 2. **BATTLE SELECT** lists them after the game's maps: the first package is file 48, the next 49 and so on. The
    name shows when the game's map-label letters have it (A D E F G H I L M N O P R S T U), else the base map's name.
-3. **When one is picked**, the base map's entry in the game's copy of the BUDDIES.DAT index (in RAM: `0x80043B60` USA,
-   `0x800450E4` European) points at sectors past the end of the disc, and the CD emulation serves the package's BIND
+3. **When one is picked**, the base map's entry in the game's copy of the BUDDIES.DAT index (in RAM:
+   `0x800450E4`) points at sectors past the end of the disc, and the CD emulation serves the package's BIND
    from there. Its pictures go to the renderer. Nothing is written to the disc image.
 4. **The launcher** (Maps page) lists the same folder: name, version, author, base map, battle types, level size,
    pictures; Add from file copies a package in as `<id>.tbmap` (replacing one with the same id), Remove deletes it,

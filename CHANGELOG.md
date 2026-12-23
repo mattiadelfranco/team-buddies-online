@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+- The USA disc (SLUS-00869) and the European one in English, French and German (SCES-01923) are no longer supported: this
+  version needs the European disc in English, Spanish and Italian (SCES-02986). With one of the others chosen the launcher
+  says so and asks for another. Their saves are left where they are, in `savedata`.
+
 ## 0.17.0 - 2026-12-23
 
 ### Added

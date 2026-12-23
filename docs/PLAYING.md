@@ -3,9 +3,10 @@
 ## Starting
 
 Run `TeamBuddiesLauncher.exe` (Linux and macOS: `./TeamBuddiesLauncher`) to change settings, choose the disc image
-and play; it hides while the game runs. `TeamBuddies.exe` (`./TeamBuddies`) also runs on its own: it finds
+and play; it hides while the game runs. `TeamBuddiesEU.exe` (`./TeamBuddiesEU`) also runs on its own: it finds
 the `.cue` next to it (or in parent folders) or asks for it, then remembers the path in `teambuddies.ini`. It takes
-its own disc: USA (SLUS-00869), or Europe with `TeamBuddiesEU` (SCES-02986) and `TeamBuddiesEU2` (SCES-01923).
+the European disc SCES-02986. The USA disc (SLUS-00869) and the other European one (SCES-01923) worked up to version 0.17.0
+and are no longer supported: their saves stay in `savedata\`, in a folder with the disc's code.
 
 The first time, the launcher asks for your disc (its `.cue`, or drop it on the window) and makes the game from it. That
 takes from half a minute to a few minutes, once for each disc; nothing is downloaded or installed, and you can close it
@@ -25,7 +26,7 @@ maps only.
 
 ## Saves
 
-One file per save in `savedata\SLUS-00869\` (card 2: `savedata\SLUS-00869\card2\`), named after the save's
+One file per save in `savedata\SCES-02986\` (card 2: `savedata\SCES-02986\card2\`), named after the save's
 PlayStation file name and holding its raw 8 KB blocks. The game sees an ordinary memory card built from those
 files; the previous version of a save it overwrites or deletes goes to `backup\`. Old `memcards\cardN.mcd`
 images are split into files on the first start and kept as `cardN.mcd.migrated`.
