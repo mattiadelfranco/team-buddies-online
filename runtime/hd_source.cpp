@@ -58,6 +58,8 @@ struct Tree { float x, z, size; };       // where, in squares, and how large its
 std::unordered_map<u32, Tree> s_trees;   // those drawn so far, by object
 int s_fruit;                             // what is on the crown of the tree looked at: HdOnCrown
 std::unordered_map<int, int> s_fruits;   // the same by model number
+u32 s_wood;                              // the wood of the tree looked at, standing or burnt down: 0xRRGGBB
+std::unordered_map<int, u32> s_woods;    // the same by model number
 int s_ink;                                // the part of it, for the line around it: a vehicle has one for each, others are all one
 bool s_vehicle;
 int s_obj, s_next_obj;                   // the model being drawn, 0 none; numbers given so far
@@ -305,12 +307,15 @@ static int thing_of(u32 object) {
     if (!ram(entry)) return THING_OTHER;
     const u32 model = mem_read32(entry);
     if (!ram(model) || mem_read32(model + 32) >> 24 != 0x80) return THING_OTHER;
-    char name[20];
+    char name[21] = {};
     for (u32 k = 0; k < 20; k++) name[k] = (char)mem_read8(model + k);
     auto is = [&](const char* s) { return !strncmp(name, s, strlen(s)); };
     if (is("INF_TREE_") || is("FRN_TREELONG_") || is("FRN_TREE_ROUND")) { // the others (palms, firs...) are not of this shape
         s_trunk_mesh = mem_read32(model + 36) + 0x12C;
         s_fruit = is("INF_TREE_APPLE") ? ON_CROWN_APPLES : is("INF_TREE_LEMON") ? ON_CROWN_LEMONS : is("INF_TREE_FLOWER") ? ON_CROWN_FLOWERS : is("FRN_") ? ON_CROWN_CAP : ON_CROWN_NOTHING;
+        // the plain brown of the trunk in the game's picture of each; the park's trees are lighter the smaller they are
+        s_wood = is("INF_TREE_APPLE") ? 0xB57159 : is("INF_TREE_LEMON") ? 0xA86400 : is("INF_TREE_FLOWER") ? 0xB07048 : is("INF_") ? 0xA86400
+               : strstr(name, "LARGE") ? 0xB06818 : strstr(name, "MEDIUM") ? 0xC88028 : 0xE0A040;
         return mem_read32(object + 120) == 3 ? THING_TREE : THING_STUMP;
     }
     return is("FRN_B_ROCK") ? THING_ROCK : is("FRN_SNOW_ROCK") ? THING_SNOW_ROCK : THING_OTHER;
@@ -327,6 +332,7 @@ void hd_src_object(u32 object) {
     s_vehicle = s_obj && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 100;
     s_look = LOOK_NONE;
     s_thing = s_obj ? thing_of(object) : THING_OTHER;
+    if (s_thing == THING_TREE || s_thing == THING_STUMP) s_woods[s_obj] = s_wood;
     if (s_thing == THING_TREE && s_fruit) s_fruits[s_obj] = s_fruit; else if (s_obj) s_fruits.erase(s_obj);
     if (s_thing == THING_TREE || s_thing == THING_STUMP)
         s_trees[object] = {32 + (s16)mem_read16(object + 8) / 512.f, 32 + (s16)mem_read16(object + 12) / 512.f, s_thing == THING_TREE ? 1.f : 0.45f};
@@ -571,11 +577,15 @@ HdPacket hd_src_packet(u32 addr) {
 
 // Trees and rocks as in the pictures: flat faces in one colour, lighter where the light falls. The game's light on the
 // face (grey, about 0x3C in the shade to 0x74) says how light.
-void hd_plain_face(int look, bool small, int light, u8 (&rgb)[3]) {
+void hd_plain_face(int look, bool small, int light, u8 (&rgb)[3], int obj) {
     static const u8 COLOR[][2][3] = {{{4, 78, 31}, {7, 150, 58}}, {{80, 39, 27}, {124, 61, 41}}, {{40, 30, 26}, {78, 58, 47}},
                                      {{104, 58, 27}, {174, 100, 48}}, {{96, 100, 105}, {158, 165, 172}}, {{168, 176, 188}, {244, 247, 250}}};
     const int c = look == LOOK_CROWN ? 0 : look == LOOK_STUMP && small ? 2 : look == LOOK_ROCK ? 3 : look != LOOK_SNOW_ROCK ? 1 : small ? 5 : 4; // small: a stump's burnt top, the snow on top
     const float t = std::clamp((float)(light - 0x3C) / (0x74 - 0x3C), 0.f, 1.f);
+    if (const auto w = s_woods.find(obj); c == 1 && w != s_woods.end()) { // a tree's own wood
+        for (int k = 0; k < 3; k++) rgb[k] = (u8)((w->second >> (16 - k * 8) & 255) * (0.62f + 0.38f * t) + 0.5f);
+        return;
+    }
     for (int k = 0; k < 3; k++) rgb[k] = (u8)(COLOR[c][0][k] + (COLOR[c][1][k] - COLOR[c][0][k]) * t + 0.5f);
 }
 
