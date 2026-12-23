@@ -96,7 +96,11 @@ void hd_level(VecPic& p, float u, float w, float h, float full); // a mission's 
 // hd_say.cpp: the battle's big words (GO!!, YOU LOSE), a letter each: its middle, its height (a capital's) and its turn, in pixels
 struct HdLetter { char c; float x, y, h, turn = 0, wide = 1; };
 void hd_big(VecPic& p, const std::vector<HdLetter>& word, float alpha = 1);
-// what a buddy says over its head: the bubble's middle at x, y, its point `size` * 0.72 below it; false: no drawing for that one
-enum HdSay { HD_SAY_NOTICE, HD_SAY_ASK, HD_SAY_SLEEP, HD_SAY_HURT, HD_SAY_HAPPY, HD_SAY_ANGRY, HD_SAYS };
-void hd_bubble(VecPic& p, float x, float y, float size);
-void hd_say(VecPic& p, HdSay what, float x, float y, float size);
+// a word of them in one row round (x, y), as high as h (a capital) and no wider than room; dots stay small
+void hd_word(VecPic& p, const std::string& s, float x, float y, float h, float room, float alpha = 1);
+// a line of the battle's plain words: y the middle of its capitals, h their height in pixels, no wider than room; align -1 from x
+// on, 0 round x, 1 up to x. Returns its width
+float hd_line(VecPic& p, const std::string& s, float x, float y, float h, float room, int align = 0, u32 colour = 0xFFFFFF, float alpha = 1);
+// the bubble over a talking buddy: its middle at x, y, `size` wide, its point 0.72 of that below; cell: the icon's place on the
+// game's sheet (0 to 15); false: no drawing for that one
+bool hd_say(VecPic& p, int cell, float x, float y, float size);

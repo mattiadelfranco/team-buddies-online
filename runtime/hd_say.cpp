@@ -54,30 +54,80 @@ void hd_big(VecPic& p, const std::vector<HdLetter>& word, float alpha) {
     vec_paste(p, all, 0, 0);
 }
 
-void hd_bubble(VecPic& p, float x, float y, float size) {
-    vec_path(p, "M50 122L40 92A44 44 0 1 1 66 90Z", {x - size / 2, y - size / 2, size / 100}, WHITE, INK, 6);
+void hd_word(VecPic& p, const std::string& s, float x, float y, float h, float room, float alpha) {
+    auto wide = [&](float at) { return vec_text_width(s, at / 0.71f) + (s.size() - 1) * at * 0.1f; };
+    if (s.empty() || room <= 0) return;
+    h = std::min(h, h * room / (wide(h) + h * 0.36f)); // the rim's room too
+    std::vector<HdLetter> v;
+    float at = x - wide(h) / 2;
+    for (char c : s) {
+        const float w = vec_text_width(std::string(1, c), h / 0.71f);
+        if (c != ' ') v.push_back({c, at + w / 2, y, h});
+        at += w + h * 0.1f;
+    }
+    hd_big(p, v, alpha);
 }
 
-void hd_say(VecPic& p, HdSay what, float x, float y, float size) {
-    hd_bubble(p, x, y, size);
+float hd_line(VecPic& p, const std::string& s, float x, float y, float h, float room, int align, u32 colour, float alpha) {
+    float size = h / 0.71f, w = vec_text_width(s, size);
+    if (w > room && w > 0) size *= room / w, w = room;
+    const float left = align < 0 ? x : align > 0 ? x - w : x - w / 2, base = y + size * 0.355f;
+    if (alpha >= 1) { vec_text(p, s, left, base, size, size * 0.19f, colour, INK); return w; }
+    VecPic q; // a see-through line is painted whole first
+    const int top = (int)std::floor(y - size), room_x = (int)std::ceil(size * 0.2f), x0 = (int)std::floor(left) - room_x;
+    q.size((int)std::ceil(w) + 2 * room_x + 1, (int)std::ceil(size * 2));
+    vec_text(q, s, left - x0, base - top, size, size * 0.19f, colour, INK);
+    for (u32& o : q.px) {
+        u32 r = 0;
+        for (int b = 0; b < 32; b += 8) r |= (u32)std::lround((o >> b & 255) * std::max(alpha, 0.f)) << b;
+        o = r;
+    }
+    vec_paste(p, q, x0, top);
+    return w;
+}
+
+bool hd_say(VecPic& p, int cell, float x, float y, float size) {
+    if (cell < 0 || cell > 15 || cell == 2 || cell == 3 || cell == 6 || cell == 7 || cell == 14) return false; // the bubble's own cells
     const VecAt at{x - size / 2, y - size / 2, size / 100};
-    auto ink = [&](const char* d, u32 c, float w = 5) { vec_path(p, d, at, c, INK, w); };
-    switch (what) {
-    case HD_SAY_NOTICE: {
+    vec_path(p, "M50 122L40 92A44 44 0 1 1 66 90Z", at, WHITE, INK, 6);
+    auto ink = [&](const char* d, u32 c, float w = 4.5f) { vec_path(p, d, at, c, INK, w); };
+    auto mark = [&](const char* d, float y0, float y1) { // yellow to red in thick ink
         VecPic s;
         s.size(p.w, p.h);
-        const char* const MARK = "M48 20H68L56 58H41Z M39 63H56L52 79H35Z";
-        vec_path(p, MARK, at, INK, INK, 9);
-        vec_path(s, MARK, at, WHITE);
-        sunset(s, at.y + 20 * at.k, at.y + 79 * at.k);
+        vec_path(p, d, at, INK, INK, 9);
+        vec_path(s, d, at, WHITE);
+        sunset(s, at.y + y0 * at.k, at.y + y1 * at.k);
         vec_paste(p, s, 0, 0);
+    };
+    auto known = [&](const char* name) { hd_picture(p, name, x - 0.29f * size, y - 0.29f * size, 0.58f * size); };
+    switch (cell) {
+    case 0: known("jeep"); break;                                       // the vehicle order
+    case 1: mark("M48 20H68L56 58H41Z M39 63H56L52 79H35Z", 20, 79); break; // !
+    case 4: known("shield"); break;
+    case 5: mark("M33 37C35 10 76 12 74 36C72 53 57 51 54 63H40C41 45 58 46 59 36C60 27 48 27 47 38Z M38 67H54L51 81H35Z", 18, 81); break; // ?
+    case 8: known("shell"); break;
+    case 9: ink("M41 22H59V41H78V59H59V78H41V59H22V41H41Z", 0xDC2A20); break;
+    case 10: // the sword
+        ink("M50 14L58 24V58H42V24Z", 0xF08018);
+        vec_path(p, "M50 22V54", at, VEC_NONE, 0xFFC878, 4);
+        ink("M30 58H70V67H30Z", 0x3AA82C);
+        ink("M45 67H55V84H45Z", 0x7A4A1C);
         break;
+    case 11: // the drill
+        ink("M14 47L36 40V54Z", 0xB9BFC7);
+        ink("M36 34H76V58H36Z", 0x3AA82C);
+        ink("M58 58H73V80H58Z", 0x2A6E22);
+        break;
+    case 12: // a crate from the front
+        ink("M24 24H76V76H24Z", 0xDC2A20);
+        ink("M37 37H63V63H37Z", 0xF6C81C, 4);
+        break;
+    case 13: // the hand tool
+        ink("M18 32H70V50H18Z", 0x3AA82C);
+        ink("M70 28H82V54H70Z", 0x2A6E22);
+        ink("M48 50H66L70 80H54Z", 0xF6C81C);
+        break;
+    default: break; // 15: an empty one
     }
-    case HD_SAY_ASK: ink("M28 38C28 10 74 10 74 37C74 54 58 52 58 62H43C43 46 59 47 59 38C59 29 44 29 44 38Z M42 68H59V83H42Z", 0x3AA82C); break;
-    case HD_SAY_SLEEP: ink("M20 48H42V56L31 68H42V77H18V69L30 57H20Z", 0x2F6CC4, 4); ink("M46 20H78V31L61 50H78V62H43V51L60 32H46Z", 0x2F6CC4, 4); break;
-    case HD_SAY_HURT: ink("M40 20H60V38H78V58H60V76H40V58H22V38H40Z", 0xDC2A20); break;
-    case HD_SAY_HAPPY: ink("M50 80L22 50A17 17 0 0 1 50 30A17 17 0 0 1 78 50Z", 0xE23A22); break;
-    case HD_SAY_ANGRY: ink("M50 12L58 30L76 22L70 40L88 50L70 58L76 76L58 69L50 86L42 69L24 76L30 58L12 50L30 40L24 22L42 30Z", 0xF07E1A); break;
-    default: break;
-    }
+    return true;
 }
