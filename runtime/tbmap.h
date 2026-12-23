@@ -54,6 +54,7 @@ struct Map {
     int base = -1;             // BATTLE SELECT map the level stands in for
     int made_from = -1;        // the game's level it was made from (0-47; a story level, not base), -1 not said
     u32 modes = 0;             // Mode bits asked for (0: all the base map has); with battles, theirs
+    int bases = 0;             // the level's bases (PLD block 0): the most teams of a battle on it
     std::vector<Battle> battles;   // format 2: the battles offered (empty: the base map's)
     std::vector<std::pair<int, int>> crates;   // format 2: the 6 crates' toys (normal, mega), 0-179 (TOYS.BIN); empty: the game's
     // format 2: the crate zones' settings, a row per zone in PLD block 3's order: [init0, init1, start0, start1, end0,
@@ -65,6 +66,9 @@ struct Map {
     struct Powerup { u32 once, every, start, end; std::vector<u32> items; };
     std::vector<Powerup> powerups;
     bool has_powerups = false;
+    // format 2: what is in the hidden crates, one per record of PLD block 8 in its order: a toy (0-179), or -1 what the
+    // record says; empty: every one what its record says
+    std::vector<int> hidden;
     bool fixed_starts = false; // format 2: "starts": "fixed": team n starts at the level's base n (PLD block 0) in every
                                // battle; false: the bases are drawn as on the game's maps
     std::vector<std::pair<u32, std::vector<u8>>> rules;          // format 2: rules/<type>.bin, a mission script per Mode

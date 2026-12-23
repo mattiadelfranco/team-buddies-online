@@ -197,14 +197,15 @@ int main(int argc, char** argv) {
     }
 
     // --online-ids FILE: the launcher's ONLINE page asks the server for the rooms of this game build and disc; their
-    // fingerprints go to FILE ("build disc", 16 hex digits each) and the game ends, with no window
+    // fingerprints go to FILE ("build disc", 16 hex digits each, then the online protocol's number) and the game ends
     for (int i = 1; i + 1 < argc; i++)
         if (!strcmp(argv[i], "--online-ids")) {
             u64 build, disc;
-            netplay_ids(exe, build, disc);
+            int proto;
+            netplay_ids(exe, build, disc, proto);
             FILE* f = fopen(argv[i + 1], "w");
             if (!f) return 1;
-            fprintf(f, "%016llx %016llx\n", (unsigned long long)build, (unsigned long long)disc);
+            fprintf(f, "%016llx %016llx %d\n", (unsigned long long)build, (unsigned long long)disc, proto);
             fclose(f);
             return 0;
         }

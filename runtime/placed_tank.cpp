@@ -1,4 +1,6 @@
-// placed_tank.cpp - a custom level's tank that follows the toys: a record of the PND's list of placed vehicles and
+// placed_tank.cpp - a custom level's placed vehicles, beyond the few the game's object types name.
+// PLACED_VEHICLE + n in a record's last field: vehicle n, whatever the record's type (placed_vehicle).
+// PLACED_TOYS there: a tank that follows the toys: a record of the PND's list of placed vehicles and
 // turrets with PLACED_TOYS in its last field (0 in every level of the game) places the vehicle this battle's crates
 // build, not the one its type names. Without the port, or on an older build of it, the type's own vehicle is there.
 // The list's reader (ENG 800A5AC8) puts each vehicle's index in the game's own list and the recompiler's patch there
@@ -15,6 +17,8 @@ const u32 TOYS = ra(0x80117E94u);         // per item a pointer to its record, 0
 const u32 TOY_ITEMS = 18, CLASS_VEHICLE = 1;
 const u32 ITEM_VEHICLE = 10, ITEM_BIG_VEHICLE = 17;         // of the TOYS row's choices, a vehicle in every one
 const u32 ITEM_SPECIAL = 3, ITEM_SPECIAL_END = 5;           // the map's own two, which no crates build
+const u32 BASE = ra(0x801166A0u), BASE_SIZE = 328, BASE_TEAM = 324;   // the bases in the level's order, a pointer to the team of each
+const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228, TEAM_NUMBER = 52, TEAM_ALLIES = 160;   // 8 pointers, 0 none
 const u32 FIRST_TURRET = 30, TURRETS_END = 46;
 
 // the vehicle item i builds, -1 when it is none or a turret
@@ -34,6 +38,11 @@ int toys_vehicle() {
 }
 } // namespace
 
+void placed_vehicle(u32 field, u32 at, u32 vehicle) {
+    if (field == PLACED_TOYS) mem_write16(at, (u16)(vehicle | PLACED_TOYS_MARK));
+    else if (field >= PLACED_VEHICLE && field < PLACED_VEHICLE + VEHICLES) mem_write16(at, (u16)(field - PLACED_VEHICLE));
+}
+
 void placed_tanks() {
     const u32 n = mem_read16(PLACED_COUNT), list = mem_read32(PLACED_LIST);
     for (u32 i = 0; i < n; i++) {
@@ -42,4 +51,18 @@ void placed_tanks() {
         const int v = toys_vehicle();
         mem_write16(at, v < 0 ? (u16)(own & ~PLACED_TOYS_MARK) : (u16)v);
     }
+}
+
+u32 placed_team(u32 base, u32 nearest) {
+    if (!base) return nearest;
+    const u32 team = mem_read32(BASE + (base - 1) * BASE_SIZE + BASE_TEAM);
+    if (team < TEAMS || team >= TEAMS + 8 * TEAM_SIZE) return nearest;   // the level has fewer bases
+    return mem_read16(team + TEAM_NUMBER);
+}
+
+bool team_ally(u32 team, u32 other) {
+    if (!team || !other) return false;
+    for (u32 i = 0; i < 8; i++)
+        if (mem_read32(team + TEAM_ALLIES + 4 * i) == other) return true;
+    return false;
 }

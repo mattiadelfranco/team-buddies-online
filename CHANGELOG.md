@@ -1,21 +1,44 @@
 # Changelog
 
-## Unreleased
+## 0.16.0 - 2026-12-23
 
 ### Added
+- Custom levels: up to 6 bases, played by up to 6 teams, on one PC and online, in every battle type. Levels made from the
+  two-team maps can have more than 2 teams too.
+- Offline Battle: up to 6 teams on such a level, 1 to 4 players and computer teams.
+- Online: the host picks the computer teams in the room, beside any number of players.
+- Launcher, Maps: *Create with AI* opens the Level Editor where you say in words what map you want.
+- Level editor 0.2.0, which the launcher now asks for: a rebuilt page with each thing's settings beside it, maps for up to 6
+  teams, every vehicle and weapon to place, and maps made with AI (your own Claude API key or your AI app) or at random.
 - Mouse: a double click of the right button breaks the crate in front of your buddy, also while he walks.
-- Mouse aim: your buddy looks and fires where the mouse points, whatever way he walks (PROTO 32). *Aim assist* off: he looks
-  for no target and fires straight. *Move towards aim* on: up walks to the pointer, left and right are side steps. All
+- Mouse aim, off by default: your buddy looks and fires where the mouse points, whatever way he walks (PROTO 32). *Aim
+  assist* off: he looks for no target and fires straight. *Move towards aim* on: up walks to the pointer, left and right are side steps. All
   three are in the battle's menu and in the launcher's Settings, Controls tab.
+- Custom levels: any vehicle can wait on the map from the start (Microlite, Golf Cart, Bus...), and the items that lie there
+  in Bomb Ball can be any weapon, vehicle or power-up, whatever the crates build (PROTO 32).
+- Launcher: *Map's default* in the battle's Toys, chosen from the start: a custom level's own toys, or those of the world the
+  map is from. Any other choice now counts on a custom level with toys of its own too (PROTO 32).
 
 ### Changed
+- A map has room for as many teams as it has bases, and the game adds none any more: the game's own maps are for 4 players
+  at most online too (Battle Hill for 2), and 5 or 6 play on custom levels with a base for everyone.
+- Online: everyone needs this version, older ones cannot join it (PROTO 32).
 - European disc: the battle's menu is in the disc's language, Italian and Spanish too.
 - Modern keys: breaking a crate is on Left Shift and the mouse's back button, lock on is on E and the right button, orders
   are on R and the forward button. Build and binoculars keep B and V. Settings with the old Modern keys get the new ones
   once; keys you changed, and the Classic ones, stay as they are.
+- Online: every open room says which version and which disc its host has. The rooms you can't join are in the list too, with
+  what to fix: who has to update, or which disc it takes. A room code, Quick Match and an address say the same. The list needs
+  the matchmaking server of this version; with an older one it is as before.
 - Mouse: pressing the wheel switches buddy as turning it does, and the notches it turns while it is pressed no longer count.
+- Custom levels with crate zones of their own: crates fall as often as set. One that finds no room waits instead of being
+  lost, blue ones go first when the map is full, and a stop time no longer limits how many fall before it. Online play
+  needs this version on every side (PROTO 32).
 
 ### Fixed
+- Custom levels: a turret that fires by itself next to player 1's base defends it, as beside any other base; it was another
+  team's and fired at player 1. The team picked for a turret in the Level Editor, which did nothing, now counts: it is the
+  one that starts at that base. The allies' buddies are spared too (PROTO 32).
 - The MENU button and the build boxes go away when the battle ends (YOU WIN, YOU LOSE, time up) and take no more clicks; they
   are back in the next battle. Where the game asks for CROSS to go on, a click does it too.
 - The ring on the enemy you lock on to stays on that enemy, wherever it is in the picture, in widescreen and with any HUD
