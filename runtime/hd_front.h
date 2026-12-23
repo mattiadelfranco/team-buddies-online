@@ -19,10 +19,11 @@ int cd_map_cover(u32 map, std::string& own);
 int hd_text_language();           // hd_text.cpp: the language shown while the game runs in English, 0 none
 
 // the lines and the buttons of a text SYS 80042490 is asked for; what is white there gets that colour
-void hd_text_read(CPU* c, std::vector<HdMenuText>& texts, std::vector<HdMenuPic>& pics, u32 white, const float* scroll_x);
+void hd_text_read(CPU* c, std::vector<HdMenuText>& texts, std::vector<HdMenuPic>& pics, u32 white, const float* scroll_x, u32 pad = 0);
 void hd_front_button(HdMenuPic& q); // the button as the port shows it now: a key's name, another pad's picture
 int hd_language();                  // 0 English, 1 Italian, 2 Spanish, as shown
 // hd_words.cpp: a battle's words
+void hd_word_view_end();            // a view is drawn
 bool hd_words_packet(u32 addr);     // one of theirs, left out
 void hd_words_list_end();
 void hd_words_frame();

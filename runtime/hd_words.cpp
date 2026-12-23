@@ -11,6 +11,7 @@
 #include "rec.h"
 #include "region.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace {
@@ -23,6 +24,9 @@ u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
 struct Word {
     int big = 0;              // the state of view +312, 0: a plain line
+    bool box = false;         // a night plate, h high
+    float wide = 0;           // the plate
+    bool world = false;       // over a thing of the world: x goes with the picture's width
     std::string s;
     std::vector<HdMenuText> parts; // a line with buttons: its texts and them, from the left
     std::vector<HdMenuPic> pics;
@@ -35,10 +39,12 @@ struct Word {
 struct Made { u32 lo, hi; std::vector<Word> words; int age = 0; };
 std::vector<Made> s_made;           // written, their list not sent yet
 std::vector<Word> s_next, s_shown;
-struct Writer { int at; u32 view, sp; };
-std::vector<Writer> s_writers;      // the routines open now, one inside the other (their stacks go down)
-u32 s_view, s_drawn;                // the view the text goes to; the one being drawn (s16 x, y, w, h on the screen); 0: the whole screen
-Made s_text, s_number;              // being written: lo 0, none
+int s_at;                           // HD_AT_*: who writes now
+u32 s_view;                         // the view being drawn (s16 x, y, w, h on the screen), 0: the whole screen
+bool s_world;                       // a number over a thing of the world
+int s_lines;                        // calls left of a text drawn in three (chosen in a menu) or in one
+bool s_chosen;
+Made s_text, s_number, s_box;       // being written: lo 0, none
 
 void keep(Made& m, u32 hi) {
     m.hi = hi;
@@ -53,34 +59,54 @@ void place(Word& w, u32 view) {
     if (w.at[2] <= 0 || w.at[3] <= 0) w.at[0] = w.at[1] = 0, w.at[2] = w.at[3] = 1;
 }
 
-// the drawing's stack is in the scratchpad, called from routines whose own is in the RAM: that is further up
-u32 stack(u32 sp) { return sp >> 12 == 0x1F800 ? sp & 0xFFF : 0x1000 + (sp & RAM_MASK); }
-bool writing(CPU* c) {
-    while (!s_writers.empty() && s_writers.back().sp <= stack(c->r[29])) s_writers.pop_back(); // it has returned
-    if (!hud_hd_on() || s_writers.empty()) return false;
-    s_view = s_writers.back().view;
-    return true;
-}
+bool writing() { return hud_hd_on() && s_at != HD_AT_NONE && !hud_src_open(); }
 float fade(u32 rgb) { return std::min(1.f, (float)std::max({rgb & 255, rgb >> 8 & 255, rgb >> 16 & 255}) / 0x7F); }
 
 } // namespace
 
-void hd_word_view(u32 view) { s_drawn = view; }
+void hd_word_place(int at, u32 view) {
+    s_at = at;
+    s_view = at == HD_AT_VIEW ? view : 0;
+    s_world = false;
+    s_lines = 0;
+    s_text = s_number = s_box = Made{};
+}
+void hd_word_view_end() { hd_word_place(s_at == HD_AT_NONE ? HD_AT_NONE : HD_AT_SCREEN, 0); }
+void hd_word_screen_end(CPU*) { hd_word_place(HD_AT_NONE, 0); }
 
-void hd_word_place(int at, u32 sp) {
-    sp = stack(sp);
-    while (!s_writers.empty() && (at == HD_AT_NONE || s_writers.back().sp <= sp)) s_writers.pop_back();
-    if (at != HD_AT_NONE) s_writers.push_back({at, at == HD_AT_VIEW ? s_drawn : 0, sp});
-    s_text = s_number = Made{};
+void hd_word_world(bool on) { s_world = on; }
+void hd_word_world_end(CPU*) { s_world = false; }
+
+// SYS 800422A4: a line of a menu; the chosen one is drawn a pixel up, a pixel down and in its place, on the stack whether it is
+void hd_word_line(CPU* c) {
+    s_chosen = mem_read32(c->r[29] + 24) != 0;
+    s_lines = s_chosen ? 3 : 1;
 }
 
-void hd_word_text(CPU* c) {
+// a dark box of the tutorial or the pause menu, its frame included: the packets from here to hd_word_box_end
+void hd_word_box(int x, int y, int wide, int h) {
+    s_box = Made{};
+    if (!writing()) return;
+    Word w;
+    w.box = true;
+    w.x = (float)x + (float)wide / 2;
+    w.wide = (float)wide;
+    w.y = (float)y + (float)h / 2;
+    w.h = (float)h;
+    s_box.lo = prim_pos();
+    s_box.words.push_back(std::move(w));
+}
+void hd_word_box_end(CPU*) { keep(s_box, prim_pos()); }
+
+void hd_word_text(CPU* c, u32 pad) { // pad: the player's choice of buttons
     s_text = Made{};
-    if (!writing(c)) return;
+    if (!writing()) return;
     s_text.lo = prim_pos();
+    const bool chosen = s_lines > 0 && s_chosen;
+    if (s_lines > 0 && --s_lines > 0) return; // left out, drawn with the last
     std::vector<HdMenuText> texts;
     std::vector<HdMenuPic> pics;
-    hd_text_read(c, texts, pics, 0xFFFFFF, nullptr);
+    hd_text_read(c, texts, pics, 0xFFFFFF, nullptr, pad);
     for (HdMenuText& t : texts) { // online: the player's own language
         std::string k;
         for (char q : t.s) if (q != ' ') k += q;
@@ -101,6 +127,7 @@ void hd_word_text(CPU* c) {
         w.y = y + w.h / 2;
         w.h *= 0.84f; // without their outline
         w.alpha = alpha;
+        if (chosen) w.colour = 0xFFD84A;
         place(w, s_view);
         s_text.words.push_back(std::move(w));
     }
@@ -111,7 +138,7 @@ void hd_word_text_end(u32 pos) { keep(s_text, pos); }
 // a number: a0 it, its place, on the stack the colour (the team's, or white: 0x80 is a texel's own)
 void hd_word_number(CPU* c) {
     s_number = Made{};
-    if (!writing(c)) return;
+    if (!writing()) return;
     Word w;
     w.s = std::to_string((s32)c->r[4]);
     const bool small = mem_read16(ra(0x8004B394u)) > 2; // the game's own two sizes
@@ -122,6 +149,7 @@ void hd_word_number(CPU* c) {
     const u32 rgb = mem_read32(c->r[29] + 16);
     auto twice = [&](int b) { return std::min(255u, (rgb >> b & 255) * 2); };
     w.colour = twice(0) << 16 | twice(8) << 8 | twice(16);
+    w.world = s_world;
     place(w, s_view);
     s_number.lo = prim_pos();
     s_number.words.push_back(std::move(w));
@@ -129,15 +157,15 @@ void hd_word_number(CPU* c) {
 
 void hd_word_number_end() { keep(s_number, prim_pos()); }
 
-void hd_word_big(u32 view, u32 packet, u32 height) {
+void hd_word_big(u32 state, u32 packet, u32 height) {
     if (!hud_hd_on()) return;
     Word w;
-    w.big = mem_read8(view + 312);
+    w.big = (int)(state & 0xFF);
     static const char* const WORDS[8][3] = {{}, {}, {"READY...", "PRONTI...", "LISTO..."}, {"GO!!", "VIA!!", "\241YA!"}, {"YOU WIN", "HAI VINTO", "HAS GANADO"},
                                             {"YOU LOSE", "HAI PERSO", "HAS PERDIDO"}, {}, {"DRAW", "DRAW", "DRAW"}};
     if (w.big > 7 || !WORDS[w.big][0]) return; // the clock crossed out stays the game's
     w.s = WORDS[w.big][hd_language()];
-    place(w, s_drawn);
+    place(w, s_view);
     w.x = w.at[2] * (float)mem_read16(SCREEN_W) / 2;
     w.y = (float)(s16)mem_read16(packet + 10) + (float)(height & 0xFF) / 2;
     w.h = 22;
@@ -172,10 +200,18 @@ void hd_words_frame() {
 namespace {
 
 struct Slot { FpsOverlay o; VecPic p; std::vector<u32> px; std::string key; float dx = 0, dy = 0, alpha = 1; bool used = false; }; // px: faded
+const int BOXES = 2;
 Slot s_slot[HD_WORDS];
 
 // drawn round (0, 0) in a picture of its own: where that picture's corner goes from there
 void paint(Slot& t, const Word& w, float u, float h, float room) {
+    if (w.box) {
+        t.p.size((int)std::ceil(w.wide * SX * u), (int)std::ceil(h));
+        t.dx = -t.p.w / 2.f;
+        t.dy = -t.p.h / 2.f;
+        hd_plate(t.p, 0, 0, (float)t.p.w, (float)t.p.h, 22 * u, u, PLATE_NIGHT, 0.86f);
+        return;
+    }
     const float m = std::ceil(h * 0.45f) + 2; // room for the outline
     if (w.big) {
         const float wide = std::min(room, vec_text_width(w.s, h / 0.71f) * 1.3f + h);
@@ -220,22 +256,26 @@ void paint(Slot& t, const Word& w, float u, float h, float room) {
 void hd_words_overlays(int px0, int py0, double vw, double vh, const FpsOverlay** out) {
     for (Slot& t : s_slot) t.used = false;
     const float u = (float)vh / 1080;
+    const auto begun = std::chrono::steady_clock::now();
     for (const Word& w : s_shown) {
         const float X = px0 + w.at[0] * (float)vw, W = w.at[2] * (float)vw, edge = 20 * u;
         // the game's place round the middle of its view, however wide that is
-        const float x = X + W / 2 + (w.x - w.at[2] * 320) * SX * u, y = py0 + w.at[1] * (float)vh + w.y * SY * u, h = w.h * SY * u;
+        const float x = w.world ? X + w.x / 640 * (float)vw : X + W / 2 + (w.x - w.at[2] * 320) * SX * u, y = py0 + w.at[1] * (float)vh + w.y * SY * u, h = w.h * SY * u;
         const float room = (w.align < 0 ? X + W - x : w.align > 0 ? x - X : 2 * std::min(x - X, X + W - x)) - edge;
+        if (w.world && (w.x < 0 || w.x > w.at[2] * 640 || w.y < 0 || w.y > w.at[3] * 256)) continue; // its thing is out of the view
         std::string key;
         auto put = [&](const auto& v) { key.append((const char*)&v, sizeof v); };
-        put(w.big); put(h); put(w.align); put(w.colour); put((int)room);
+        put(w.big); put(w.box); put(w.wide); put(h); put(w.align); put(w.colour); put((int)room);
         key += w.s;
         for (const HdMenuText& q : w.parts) { key += q.s; put(q.x); }
         for (const HdMenuPic& q : w.pics) { put(q.n); put(q.x); put(g_input_device); }
         Slot* t = nullptr;
-        for (Slot& q : s_slot) if (!q.used && q.key == key) { t = &q; break; }
+        auto fits = [&](const Slot& q) { return !q.used && (&q < s_slot + BOXES) == w.box; }; // drawn in the slots' order: plates first
+        for (Slot& q : s_slot) if (fits(q) && q.key == key) { t = &q; break; }
         if (!t) {
-            for (Slot& q : s_slot) if (!q.used && (!t || (q.key.empty() && !t->key.empty()))) t = &q;
+            for (Slot& q : s_slot) if (fits(q) && (!t || (q.key.empty() && !t->key.empty()))) t = &q;
             if (!t || room <= 0) continue;
+            if (std::chrono::steady_clock::now() - begun > std::chrono::milliseconds(3)) continue; // the rest a picture later: no late frame
             const Slot* same = nullptr; // another view's
             for (const Slot& q : s_slot) if (&q != t && q.key == key) same = &q;
             t->key = key;

@@ -256,15 +256,20 @@ REC_API void hud_src_badge(int badge);
 REC_API void hud_src_pod(u32 widget, u32 unit);
 REC_API void hud_src_radar_mark(CPU* c);
 REC_API void hud_src_zone(u32 colour, u32 sprite); // Domination: the marker of a zone
-// hd_words.cpp (trial, TB_HD): a routine that writes in a battle begins (HD_AT_*) with its stack; its texts, numbers, big word
+// hd_words.cpp (trial, TB_HD): a routine that writes in a battle begins (HD_AT_*), HD_AT_VIEW with the view; its texts, numbers, big word
 enum { HD_AT_NONE, HD_AT_VIEW, HD_AT_SCREEN };
-REC_API void hd_word_view(u32 view);
-REC_API void hd_word_place(int at, u32 sp);
-REC_API void hd_word_text(CPU* c);
+REC_API void hd_word_place(int at, u32 view);
+REC_API void hd_word_screen_end(CPU* c);
+REC_API void hd_word_world(bool on);
+REC_API void hd_word_world_end(CPU* c);
+REC_API void hd_word_line(CPU* c);
+REC_API void hd_word_box(int x, int y, int wide, int h);
+REC_API void hd_word_box_end(CPU* c);
+REC_API void hd_word_text(CPU* c, u32 pad);
 REC_API void hd_word_text_end(u32 pos);
 REC_API void hd_word_number(CPU* c);
 REC_API void hd_word_number_end();
-REC_API void hd_word_big(u32 view, u32 packet, u32 height);
+REC_API void hd_word_big(u32 state, u32 packet, u32 height);
 // hd_front.cpp (trial, TB_HD): a frame of the menus begins and ends; a picture, a wide one, a bar, a line of text
 REC_API void hd_front_begin();
 REC_API void hd_front_end();

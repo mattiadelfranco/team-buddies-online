@@ -264,7 +264,26 @@ void hd_page_end() {
 
 // SYS 80042490: font, x, y, text; the clip's top and bottom, a shine, the colour. "\n" a new line; "_" and a letter: the rest
 // of the line in the middle of the screen (C), round x (D) or ending at x (R), else a button
-void hd_text_read(CPU* c, std::vector<HdMenuText>& texts, std::vector<HdMenuPic>& pics, u32 white, const float* scroll_x) {
+// the picture's number (HdMenuPic) of a pad's button in a text: a letter names it, a digit what it does (pad: the player's
+// choice of buttons, a mask each; 4 is kept last)
+static int button_of(u8 k, u32 pad) {
+    if (k == 'S') return 252;
+    u32 mask = k == 'x' ? 0x4000 : k == 't' ? 0x1000 : k == 'q' ? 0x8000 : k == 'o' ? 0x2000 : 0;
+    if (k >= '0' && k <= '9' && pad) mask = mem_read16(mem_read32(pad + 24) + 2 * (k == '4' ? 11 : k - '0'));
+    switch (mask) {
+    case 0x4000: return 246;
+    case 0x1000: return 249;
+    case 0x8000: return 250;
+    case 0x2000: return 251;
+    case 0x0400: return 280;
+    case 0x0800: return 281;
+    case 0x0100: return 282;
+    case 0x0200: return 283;
+    }
+    return -1;
+}
+
+void hd_text_read(CPU* c, std::vector<HdMenuText>& texts, std::vector<HdMenuPic>& pics, u32 white, const float* scroll_x, u32 pad) {
     const u32 font = c->r[4], glyphs = mem_read32(font), sp = c->r[29], rgb = mem_read32(sp + 28);
     const int x0 = (s16)c->r[5], top = (s16)mem_read16(sp + 16), bottom = (s16)mem_read16(sp + 20);
     auto glyph = [&](u8 ch) { return glyphs + 256 + 8u * mem_read8(glyphs + ch); };
@@ -308,7 +327,7 @@ void hd_text_read(CPU* c, std::vector<HdMenuText>& texts, std::vector<HdMenuPic>
                     pen = k == 'C' ? (640 - w) / 2.f : k == 'D' ? (float)(x0 - w / 2) : (float)(x0 - w);
                     t.align = k == 'R' ? 1 : 0;
                 } else {
-                    const int button = k == 'x' ? 246 : k == 't' ? 249 : k == 'q' ? 250 : k == 'o' ? 251 : k == 'S' ? 252 : -1;
+                    const int button = button_of(k, pad);
                     if (button >= 0 && seen) pics.push_back({button, pen, y, 24, 12});
                     pen += 26;
                 }
@@ -452,7 +471,7 @@ void hd_front_frame() {
 // the button as the port shows it now: the player's key, a pad's of the Xbox kind (icon_atlas.h), or the PlayStation's
 void hd_front_button(HdMenuPic& q) {
     static const int icon[8] = {ICON_CROSS, ICON_CROSS, ICON_CROSS, ICON_TRIANGLE, ICON_SQUARE, ICON_CIRCLE, ICON_START, ICON_SELECT};
-    const int id = q.n == 280 ? ICON_L1 : q.n == 281 ? ICON_R1 : icon[q.n - 246];
+    const int id = q.n >= 280 ? (int)ICON_L1 + q.n - 280 : icon[q.n - 246]; // 280: L1 R1 L2 R2
     float size;
     if (g_input_device == DEV_KEYBOARD) {
         if (const char* t = icon_key_cap(id, ICON_CELL, size)) q.key = t;
