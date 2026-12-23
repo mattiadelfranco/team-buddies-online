@@ -341,10 +341,10 @@ static void dma_run(int n) {
             if (cnt) gpu_dma_write(buf.data(), (int)cnt);
             g_gpu_packet = 0;
         };
+        auto put = [&](u32 at, const auto& self) -> void { send(at); for (u32 a : hd_src_after(at)) self(a, self); };
         while (guard++ < 0x100000) {
             u32 hdr = r32(addr);
-            if (!hd_src_held(addr)) send(addr);
-            for (u32 a : hd_src_after(addr)) send(a);
+            if (!hd_src_held(addr)) put(addr, put);
             // the end: 0xFFFFFF (the console stops at bit 23, which is a RAM address here: 16 MB, rec.h)
             if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
             addr = hdr & RAM_MASK & ~3u;

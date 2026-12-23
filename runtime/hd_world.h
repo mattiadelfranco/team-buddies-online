@@ -26,8 +26,11 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos); // its face
 void hd_model_close(u32 pos);                                        // ...to here
 void hd_model_list();          // a list goes out
 int hd_model_of(u32 addr);     // the model this packet is a face of, -1
-enum class HdArm { NO, AMID, BELT, LAST }; // when it is drawn: in the middle of the game's faces, in two halves around a body, after them all
+enum class HdArm { NO, AMID, BELT, LAST, STUCK }; // when it is drawn: in the middle of the game's faces, in two halves around a body, after them all (a turret's body), as one with the body before it (its barrel)
 HdArm hd_model_arm(int which); // ... is one of hd_arms.cpp's
+struct HdLimb { u32 lo, hi; double up; bool seated; }; // a part of any model: its packets; its height in a turret; the trunk of a buddy sitting there
+std::vector<HdLimb> hd_model_limbs(int turret);
+bool hd_model_joined(int which); // a barrel: it is drawn with its body, which is `which` - 1
 void hd_model_sent();
 const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE); // triangles on the screen, and a line around it
 
@@ -35,7 +38,11 @@ const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, Hd
 struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; };
 HdArm hd_arm_when(int which);
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
-bool hd_arm_draw(int which, const HdArmView& view, std::vector<HdVertex>& out);
+// stuck: another one's triangles as this gave them; they are cut where they go through this one, and each piece drawn at its place
+bool hd_arm_draw(int which, const HdArmView& view, std::vector<HdVertex>& out, const std::vector<HdVertex>* stuck = nullptr);
+void hd_arm_under(int which, const HdArmView& view, std::vector<HdVertex>& tris, std::vector<HdVertex>& under); // those under a turret's body go there
+bool hd_arm_hood(int which, const HdArmView& view, std::vector<HdVertex>& tris); // only what is in front of who sits in it stays; false: from there it hides nothing of them
+double hd_arm_up(int which, const double (&at)[3]);
 
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
 struct HdPoint { float x, z; u8 r, g, b; };

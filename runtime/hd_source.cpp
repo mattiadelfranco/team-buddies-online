@@ -79,6 +79,32 @@ void grow(Box& b, u32 addr) { // by the polygons of a packet
 }
 
 struct Entry { u32 addr; int obj; }; // the list's ground (obj 0) and models, in order
+struct Drawn { size_t order; u32 addr; };
+// Who sits in a turret: the game sorts their faces and its own, and the drawing goes where one of its faces did. Their feet come
+// before the turret's body; the rest after it; then, seen from the front, the hood once more, with what comes out of it.
+void hold_rider(const std::vector<Entry>& order, int turret, const std::vector<Drawn>& body) {
+    const std::vector<HdLimb> limbs = hd_model_limbs(turret);
+    for (const HdLimb& trunk : limbs) {
+        if (!trunk.seated) continue;
+        int obj = 0;
+        for (const Entry& e : order) if (e.addr >= trunk.lo && e.addr < trunk.hi) { obj = e.obj; break; }
+        if (!obj) continue; // of the next list
+        const Drawn& last = body.back();
+        size_t end = last.order;
+        for (size_t i = 0; i < order.size(); i++) {
+            const u32 a = order[i].addr;
+            if (order[i].obj != obj || std::any_of(limbs.begin(), limbs.end(), [&](const HdLimb& l) { return a >= l.lo && a < l.hi && l.up < trunk.up - 1; })) continue;
+            if (i > last.order) end = i;
+            else if (s_held.insert(a).second) s_after[last.addr].push_back(a);
+        }
+        const u32 spare = body.front().addr; // of the turret's own packets one that draws nothing in its place
+        if (spare == last.addr) return;
+        s_list[spare].turn = HdPacket::NEAR_SIDE;
+        s_held.insert(spare);
+        s_after[order[end].addr].push_back(spare);
+        return;
+    }
+}
 void hold_models(const std::vector<Entry>& order) {
     std::unordered_map<int, std::pair<size_t, size_t>> range; // a model's first and last packet
     for (size_t i = 0; i < order.size(); i++)
@@ -97,7 +123,7 @@ void hold_models(const std::vector<Entry>& order) {
         }
         if (!last) continue;
         for (size_t i = m.second.first; i < last; i++)
-            if (order[i].obj == m.first) { s_held.insert(order[i].addr); s_after[order[last].addr].push_back(order[i].addr); }
+            if (order[i].obj == m.first && s_held.insert(order[i].addr).second) { s_after[order[last].addr].push_back(order[i].addr); }
     }
 }
 
@@ -269,7 +295,7 @@ void hd_src_list(u32 addr) {
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
     hd_model_list();
-    std::unordered_map<int, std::vector<u32>> faces; // a model's packets, but for the see-through ones
+    std::unordered_map<int, std::vector<Drawn>> faces; // a model's packets, but for the see-through ones
     std::vector<Entry> order;
     std::map<int, std::vector<u32>> seen; // the ground's packets by view
     for (u32 guard = 0; guard < 0x100000; guard++) {
@@ -290,7 +316,7 @@ void hd_src_list(u32 addr) {
                     if (s->ink != s->obj) s_models[s->ink].push_back(addr);
                     const int m = hd_model_of(addr);
                     s_list[addr].model = m;
-                    if (m >= 0 && !(mem_read32(0x80000000u | (addr + 4)) >> 24 & 2)) faces[m].push_back(addr);
+                    if (m >= 0 && !(mem_read32(0x80000000u | (addr + 4)) >> 24 & 2)) faces[m].push_back({order.size(), addr});
                     order.push_back({addr, s->obj});
                 }
             }
@@ -301,10 +327,12 @@ void hd_src_list(u32 addr) {
     // the port's drawing goes where the model's last face went; a weapon's, which lies between a head and a hand, in the middle
     // and what goes around a body in two halves, before it and after
     for (const auto& m : faces) {
-        const std::vector<u32>& f = m.second;
+        const std::vector<Drawn>& f = m.second;
+        if (hd_model_joined(m.first) && faces.count(m.first - 1)) continue;
         const HdArm arm = hd_model_arm(m.first);
-        if (arm == HdArm::BELT && f.size() > 1) { s_list[f.front()].turn = HdPacket::FAR_SIDE; s_list[f.back()].turn = HdPacket::NEAR_SIDE; }
-        else s_list[arm == HdArm::AMID || arm == HdArm::BELT ? f[f.size() / 2] : f.back()].turn = HdPacket::WHOLE;
+        if (arm == HdArm::BELT && f.size() > 1) { s_list[f.front().addr].turn = HdPacket::FAR_SIDE; s_list[f.back().addr].turn = HdPacket::NEAR_SIDE; }
+        else s_list[arm != HdArm::NO && arm != HdArm::LAST ? f[f.size() / 2].addr : f.back().addr].turn = HdPacket::WHOLE;
+        if (arm == HdArm::LAST) hold_rider(order, m.first, f);
     }
     hd_model_sent();
     if (ground)
