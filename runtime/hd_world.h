@@ -43,6 +43,7 @@ bool hd_arm_draw(int which, const HdArmView& view, std::vector<HdVertex>& out);
 // hd_back.cpp: what lies beyond the map's rim, in place of the game's own
 struct HdView { double m[3][4]; };             // the game's camera: rows x * w, y * w, w; columns x, y, z in the game's units, 1
 const int HD_BACK_COLUMNS = 10;                // the picture is read in 10 x 2 cells (the shader's, made for the button prompts)
+void hd_back_map();                            // a view begins: another map takes the backdrop of its own world
 bool hd_back_on();                             // the picture is there and the renderer draws it
 void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBackVertex>& wall, std::vector<HdBackVertex>& back, std::vector<HdBackVertex>& front); // drawn: back, wall, front
 const HdView* hd_src_back(u32 addr);           // this packet is the first of a view: its backdrop comes before it

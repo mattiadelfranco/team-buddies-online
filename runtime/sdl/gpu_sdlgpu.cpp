@@ -336,6 +336,9 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     bool hd_back_picture(const u32* rgba, int w, int h) override {
+        static int had_w, had_h; // another map's picture goes into the same texture
+        if (back_tex && (w != had_w || h != had_h)) return false;
+        had_w = w; had_h = h;
         int levels = 1;
         while ((std::max(w, h) >> levels) > 0) levels++;
         SDL_GPUSamplerCreateInfo si = {};
@@ -346,8 +349,8 @@ struct SdlGpuRenderer : HwRenderer {
         si.enable_anisotropy = true;
         si.max_anisotropy = 8;
         si.max_lod = 1000;
-        back_smp = SDL_CreateGPUSampler(dev, &si);
-        back_tex = make_texture(w, h, RGBA8, 1, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, levels);
+        if (!back_smp) back_smp = SDL_CreateGPUSampler(dev, &si);
+        if (!back_tex) back_tex = make_texture(w, h, RGBA8, 1, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, levels);
         if (!back_smp || !back_tex) { plog("hd backdrop: %s\n", SDL_GetError()); return false; }
         const int rows = std::max(1, (int)(RING / 2 / ((Uint32)w * 4))); // in pieces that fit the upload ring
         for (int r = 0; r < h; r += rows) upload(back_tex, 0, r, w, std::min(rows, h - r), rgba + (size_t)r * w, w, 4);

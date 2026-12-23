@@ -334,6 +334,7 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
 // GTE. As rtp() of gte.cpp computes with it, before anything is rounded.
 void hd_src_rim() {
     if (!s_view || !hd_back_on()) return;
+    hd_back_map();
     const u32 at = 0x1F800384u;
     double rot[3][4];
     for (int r = 0; r < 3; r++) {
@@ -350,6 +351,10 @@ void hd_src_rim() {
     }
     while (s_rims.size() > 16) s_rims.erase(s_rims.begin());
 }
+
+// Where a unit or a shot hits the map's rim the game draws rings on the plane of that side, taking colour away from what is
+// behind: made for its own dark backdrop. Kind 2 of the same drawing is a wave elsewhere, and stays.
+void hd_src_rim_wave(CPU* c) { if (mem_read16(c->r[4] + 14) < 2) hd_src_far(); }
 
 void hd_src_far() {
     s_far_open = s_view && hd_back_on() ? prim_pos() : 0;
