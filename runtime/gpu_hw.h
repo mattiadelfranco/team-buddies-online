@@ -814,6 +814,27 @@ struct HwRenderer : Renderer {
         }
     }
 
+    // the backdrop: plain colours, or the picture hd_back_picture() was given, drawn through the shader's way for button
+    // prompts (10 x 2 cells) with the picture in their atlas's place
+    bool batch_back = false;
+    void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) override {
+        GpuDrawState s = st;
+        s.dither = false;
+        prepare(0, st, 0, st.clip_x1, st.clip_y1, st.clip_x2, st.clip_y2);
+        if (v->cell >= 0) flush();
+        s.icon_w = s.icon_h = 1;
+        for (int k = 0; k < n; k++) {
+            s.icon = v[k].cell;
+            HwVertex o = hv(v[k].x + dx, v[k].y + dy, v[k].rgb[0], v[k].rgb[1], v[k].rgb[2], v[k].u, v[k].v, v[k].cell >= 0 ? PF_TEXTURED | PF_RAW : 0, s);
+            o.w = v[k].w;
+            batch.push_back(o);
+        }
+        if (v->cell < 0) return;
+        batch_back = true;
+        flush();
+        batch_back = false;
+    }
+
     // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners
     void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr) override {
         struct P { float x, y; } p[32], h[66];

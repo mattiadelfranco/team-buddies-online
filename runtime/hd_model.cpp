@@ -549,10 +549,10 @@ void paint_base(Canvas g, Rgb cloth, Rgb band) {
     g.rect(0, 0, 1.02f, 1.02f, K_INK); g.rect(0.014f, 0.014f, 0.99f, 0.99f, steel);
 }
 
-// The vehicles share four pictures of 64 x 64: what they roll on, the hull, the guns, lights and grilles. Painted like the
+// Most vehicles share four pictures of 64 x 64: what they roll on, the hull, the guns, lights and grilles; some have one more. Painted like the
 // crates: plain colours, black lines, the shapes where the game has them.
-enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS };
-struct Paints { Rgb hull, panel; };
+enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN };
+struct Paints { Rgb hull, panel; }; // panel: the second colour
 const Rgb K_STEEL = {118, 124, 138}, K_STEEL_LIGHT = {178, 184, 198}, K_RUBBER = {54, 55, 62}, K_CREAM = {238, 236, 228};
 void arrow_down(Canvas g, float x, float y) { // its tip at x, y
     auto shape = [&](float l, Rgb c) {
@@ -599,14 +599,81 @@ void paint_lamps(Canvas g, const Paints& p) {
     for (float y : {31.f, 45.f}) { g.soft(46, y, 14, 10, 4.4f, K_INK); g.soft(47.9f, y + 1.9f, 10.2f, 6.2f, 2.8f, K_CREAM); }
     g.rect(58, 61, 2, 3, K_INK); g.rect(60, 61, 4, 3, p.panel);
 }
-Sheet sheet_of(const Seen& s, int u, int v) { // by some points of the picture, whatever its palette
+void pills(Canvas g, float x, float y, float w, float h, int across, int down) { // white, side by side, w x h each with the line
+    for (int j = 0; j < down; j++) for (int i = 0; i < across; i++) {
+        const float a = x + (float)i * (w - 1), b = y + (float)j * (h - 1);
+        g.soft(a, b, w, h, 2.4f, K_INK); g.soft(a + 1.2f, b + 1.2f, w - 2.4f, h - 2.4f, 1.4f, K_CREAM);
+    }
+}
+void paint_flier(Canvas g, const Paints& p) {
+    g.rect(0, 0, 64, 64, p.hull);
+    auto dome = [&](float l, Rgb c) { Canvas::Pts q; for (int i = 0; i <= 12; i++) { const float a = 3.1415927f * (1 + i / 12.f); q.push_back({13 + (10 - l) * std::cos(a), 12 + (10 - l) * std::sin(a)}); } q.push_back({23 - l, 24 - l}); q.push_back({3 + l, 24 - l}); g.fig(q, c); };
+    dome(0, K_INK); dome(1.9f, K_CREAM);
+    hole(g, 34, 6, 4.6f); g.rect(29, 14, 11, 9, K_STEEL); g.rect(33, 14, 3, 9, K_STEEL_LIGHT);
+    g.rect(41, 0, 23, 23, p.panel);
+    auto quarter = [&](float r, Rgb c) { Canvas::Pts q = {{64, 23}}; for (int i = 0; i <= 12; i++) { const float a = 1.5707963f * (2 + i / 12.f); q.push_back({64 + r * std::cos(a), 23 + r * std::sin(a)}); } g.fig(q, c); };
+    quarter(21, K_INK); quarter(19.4f, p.hull); quarter(11, K_INK);
+    g.disc(53, 12, 4.4f, K_INK); g.disc(53, 12, 3, K_CREAM);
+    hole(g, 15.2f, 44, 10.4f);
+    for (float x : {9.f, 17.f}) { g.soft(x, 30.6f, 4.8f, 26.8f, 2, K_INK); g.soft(x + 1, 31.8f, 2.8f, 24.4f, 1.2f, K_CREAM); }
+    pills(g, 36, 27, 7, 11, 3, 1); pills(g, 36, 57, 7, 11, 3, 1);
+    g.soft(46, 40, 22, 15, 2.6f, K_INK); g.soft(47.6f, 41.6f, 20, 11.8f, 1.6f, p.panel);
+}
+void paint_stealth(Canvas g, const Paints& p) {
+    g.rect(0, 0, 64, 64, p.hull); hole(g, 12, 12, 9.4f);
+    g.fig({{24.6f, 2.8f}, {44.4f, 2.8f}, {39.6f, 17.2f}, {29.6f, 17.2f}}, K_INK);
+    g.fig({{27.2f, 4.8f}, {41.8f, 4.8f}, {38, 15.4f}, {31.2f, 15.4f}}, p.panel);
+    g.rect(3.4f, 36, 14, 12, K_INK); g.fig({{15.4f, 28.6f}, {17.4f, 28.6f}, {31, 42}, {17.4f, 55.4f}, {15.4f, 55.4f}}, K_INK);
+    g.rect(5, 37.6f, 13, 8.8f, K_CREAM); g.fig({{17.2f, 32}, {28, 42}, {17.2f, 52}}, K_CREAM);
+    g.rect(48.4f, 0, 2.8f, 64, K_INK); g.rect(51.2f, 0, 12.8f, 64, p.panel);
+}
+void paint_mech(Canvas g, const Paints& p) {
+    g.rect(0, 0, 64, 64, p.hull); hole(g, 19, 13, 9.4f);
+    auto dome = [&](float l, Rgb c) { Canvas::Pts q; for (int i = 0; i <= 14; i++) { const float a = 3.1415927f * (1 + i / 14.f); q.push_back({17.5f + (15.5f - l) * std::cos(a), 42.6f + (15.5f - l) * std::sin(a)}); } q.push_back({33 - l, 45 - l}); q.push_back({2 + l, 45 - l}); g.fig(q, c); };
+    dome(0, K_INK); dome(2.2f, p.panel);
+    g.rect(49, 0, 2.2f, 45, K_INK); g.rect(51.2f, 0, 12.8f, 45, p.panel);
+    g.fig({{39, 22}, {58.4f, 12.8f}, {58.4f, 31.4f}}, K_INK); g.fig({{43.2f, 22}, {56, 16}, {56, 28}}, p.panel);
+    g.rect(7, 51, 49, 13, K_INK); g.rect(9, 52.6f, 2.6f, 12, p.hull); g.rect(53, 52.6f, 2, 12, p.hull);
+    g.disc(26.6f, 58.4f, 3.6f, p.panel); g.disc(41, 58.4f, 3.6f, p.panel);
+}
+void paint_dozer(Canvas g, const Paints& p) {
+    g.rect(0, 0, 64, 64, p.hull); hole(g, 17.2f, 13, 9.3f);
+    pills(g, 26.6f, 36, 36, 8.3f, 1, 3); pills(g, -28.6f, 36, 36, 8.3f, 1, 3);
+    g.soft(9.2f, 45.6f, 16, 24, 3.4f, K_INK); g.soft(11, 47.4f, 12.4f, 24, 2.2f, p.panel);
+}
+void paint_golf(Canvas g, const Paints& p) { // a quarter of the size
+    g.rect(0, 0, 32, 32, K_CREAM); g.rect(0, 0, 32, 3, p.panel); g.rect(0, 3, 32, 2, K_INK); hole(g, 16, 19, 10.4f);
+}
+void paint_leaf(Canvas g) { // two halves folded along the middle, from the tip at the lower left; nothing around it
+    auto half = [&](float side, float along, float wide, Rgb c) {
+        static const float SHAPE[4][2] = {{-0.5f, 0}, {-0.12f, 0.24f}, {0.22f, 0.20f}, {0.5f, 0}};
+        Canvas::Pts q;
+        for (auto& p : SHAPE) { const float a = p[0] * along * 34, b = p[1] * wide * side * 34; q.push_back({16.5f + 0.64f * a + 0.77f * b, 15 - 0.77f * a + 0.64f * b}); }
+        g.fig(q, c);
+    };
+    half(-1, 1.14f, 1.30f, K_INK); half(1, 1.14f, 1.30f, K_INK);
+    half(-1, 1, 1, {10, 164, 68}); half(1, 1, 1, {74, 200, 92});
+}
+void paint_sign(Canvas g) { // a wooden board, what it points to on it (a crate), the dark tip; the post's colour in a corner
+    g.rect(0, 0, 32, 32, {232, 165, 72});
+    g.rect(0, 0, 14, 2, K_INK); g.rect(0, 0, 2, 15, K_INK);
+    g.rect(0, 27, 3, 5, {138, 74, 36});
+    g.rect(7.6f, 7.6f, 20.8f, 20.8f, K_INK); g.rect(9, 9, 18, 18, {206, 44, 34});
+    g.rect(12.2f, 12.2f, 11.6f, 11.6f, K_INK); g.rect(13.2f, 13.2f, 9.6f, 9.6f, {238, 186, 30});
+}
+Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points of the picture, whatever its palette
     const u16* vr = gpu_vram();
     const int tx = (s.page & 15) * 64, ty = (s.page >> 4 & 1) * 256;
     u32 h = 2166136261u;
     for (int k = 0; k < 64; k++) {
-        const int x = u + (k * 37 & 63), y = v + (k * 13 + (k >> 2) & 63);
+        const int x = u + (k * 37 & 63 & (size - 1)), y = v + (k * 13 + (k >> 2) & 63 & (size - 1));
         h = (h ^ (vr[((ty + y) & 511) * 1024 + ((tx + x / 4) & 1023)] >> ((x & 3) * 4) & 15)) * 16777619u;
     }
+    if (size == 32) return h == 0x9E8BC921u ? GOLF : h == 0xCD0063CAu ? LEAF : h == 0x3B31E2C3u ? SIGN : NO_SHEET;
+    if (h == 0x01747E37u) return FLIER;
+    if (h == 0xA7726E9Du) return STEALTH;
+    if (h == 0xB47B3679u) return MECH;
+    if (h == 0xFD3ACB35u) return DOZER;
     return h == 0xFFA45EA9u ? ROLL : h == 0x684F947Eu ? HULL : h == 0x46BDD059u ? GUN : h == 0xD2527A9Cu ? LAMPS : NO_SHEET;
 }
 
@@ -673,23 +740,44 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         n = number(2, 0, cloth, band);
         if (n >= 0 && s_pictures.size() > had) paint_base({s_pictures.back(), 0, 0}, cloth, band);
     } else if ((page >> 7 & 3) == 0 && (u0 ^ u1) < 64 && (v0 ^ v1) < 64) {
-        const Sheet sheet = sheet_of(s, u0 & 192, v0 & 192);
+        Sheet sheet = sheet_of(s, u0 & 192, v0 & 192);
+        const bool small = !sheet && (u0 ^ u1) < 32 && (v0 ^ v1) < 32;
+        if (small) sheet = sheet_of(s, u0 & 224, v0 & 224, 32);
         if (!sheet) return -1;
+        if (sheet == LEAF || sheet == SIGN) {
+            const float x = (float)(u0 & 32), y = (float)(v0 & 32);
+            n = number(sheet == LEAF ? 20 : 21, 0, {x, y, 0}, {});
+            if (n >= 0 && s_pictures.size() > had) {
+                if (sheet == LEAF) paint_leaf({s_pictures.back(), 0, 0}); else paint_sign({s_pictures.back(), 0, 0});
+                for (auto& figure : s_pictures.back().all) for (Dot& d : figure) { d.p.x += x; d.p.y += y; }
+            }
+            return n;
+        }
         s.u = u0 & 192; s.v = v0 & 192;
-        Rgb game = texel(s, sheet == ROLL ? 4 : 62, sheet == LAMPS ? 2 : 62);
-        const bool flash = std::min({texel(s, 1, 1).r, texel(s, 40, 22).r, texel(s, 48, 14).r, game.b}) > 200; // hit: all white for a moment
+        const int cx = small ? u0 & 32 : 0, cy = small ? v0 & 32 : 0; // its corner
+        static const int WHERE[][4] = {{}, {4, 62, 4, 62}, {62, 62, 62, 62}, {62, 62, 62, 62}, {62, 2, 3, 34}, {1, 1, 60, 47}, {1, 1, 60, 60}, {1, 1, 60, 4}, {1, 1, 17, 58}, {1, 1, 1, 1}}; // the two colours, by sheet
+        const Rgb game = texel(s, cx + WHERE[sheet][0], cy + WHERE[sheet][1]), other = texel(s, cx + WHERE[sheet][2], cy + WHERE[sheet][3]);
+        const bool flash = small ? game.b > 200 : std::min({texel(s, 1, 1).r, texel(s, 40, 22).r, texel(s, 48, 14).r, game.b, other.b}) > 200; // hit: all white for a moment
         Paints p;
-        p.hull = is(game, 148, 189, 0) ? Rgb{170, 174, 38} : Rgb{game.r * 0.80f + 28, game.g * 0.80f + 28, game.b * 0.76f + 28}; // olive, warmer than the grass
+        const bool olive = is(game, 148, 189, 0); // drawn warmer than the grass
+        auto softer = [](Rgb c) { return Rgb{c.r * 0.80f + 28, c.g * 0.80f + 28, c.b * 0.76f + 28}; };
+        p.hull = olive ? Rgb{170, 174, 38} : softer(game);
         if (flash) p.hull = K_WHITE;
-        p.panel = {p.hull.r * 0.56f, p.hull.g * 0.62f, p.hull.b * 0.86f + 12};
-        n = number(8 + sheet, flash, p.hull, p.panel);
+        p.panel = olive || flash || sheet < LAMPS ? Rgb{p.hull.r * 0.56f, p.hull.g * 0.62f, p.hull.b * 0.86f + 12} : softer(other);
+        n = number(8 + sheet + (cx ? 40 : 0) + (cy ? 80 : 0), flash, p.hull, p.panel);
         if (n >= 0 && s_pictures.size() > had) {
             Canvas g{s_pictures.back(), 0, 0};
-            if (flash) g.rect(0, 0, 64, 64, K_WHITE);
+            if (flash) g.rect(0, 0, small ? 32 : 64, small ? 32 : 64, K_WHITE);
             else if (sheet == ROLL) paint_roll(g, p);
             else if (sheet == HULL) paint_hull(g, p);
             else if (sheet == GUN) paint_gun(g, p);
-            else paint_lamps(g, p);
+            else if (sheet == LAMPS) paint_lamps(g, p);
+            else if (sheet == FLIER) paint_flier(g, p);
+            else if (sheet == STEALTH) paint_stealth(g, p);
+            else if (sheet == MECH) paint_mech(g, p);
+            else if (sheet == DOZER) paint_dozer(g, p);
+            else paint_golf(g, p);
+            if (cx || cy) for (auto& figure : s_pictures.back().all) for (Dot& d : figure) { d.p.x += (float)cx; d.p.y += (float)cy; }
         }
     }
     return n;

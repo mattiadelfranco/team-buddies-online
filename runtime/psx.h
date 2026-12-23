@@ -171,6 +171,7 @@ struct VertexF {             // sub-pixel position, for in-between frames
     float w = 1.f;           // perspective (PGXP), 1 = none
 };
 struct HdVertex { float x, y, w; u8 r, g, b; };  // the HD trial's own shapes: triangles of plain colours
+struct HdBackVertex { float x, y, w, u, v; u8 rgb[3]; s8 cell; }; // the HD trial's backdrop: triangles, cell of its picture (-1 plain colours)
 struct Renderer {
     virtual ~Renderer() {}
     virtual void triangle(const Vertex* v, int flags, const GpuDrawState& st) = 0;
@@ -186,6 +187,8 @@ struct Renderer {
     virtual bool hd() const { return false; }     // draws GpuDrawState::hd_tile and hd_ink (the HD trial)
     // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
     virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi = false, float over = 0) {} // over: so much of them covers what is there
+    virtual bool hd_back_picture(const u32* rgba, int w, int h) { return false; } // the backdrop's picture; false: cannot draw it
+    virtual void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr = 0x0E0D0D) {}
     virtual bool wide2d() const { return false; } // draws GpuDrawState::w2k (widescreen 2D)
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.

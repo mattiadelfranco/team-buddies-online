@@ -334,6 +334,10 @@ static void dma_run(int n) {
             buf.resize(cnt);
             for (u32 k = 0; k < cnt; k++) buf[k] = r32(at + 4 + k * 4);
             g_gpu_skip_draw = views && cnt && view_packet(at, buf.data(), cnt);
+            if (cnt && !g_gpu_skip_draw) {
+                if (const HdView* back = hd_src_back(at)) gpu_hd_back(*back);
+                g_gpu_skip_draw = hd_src_hidden(at);
+            }
             g_hud_mark = 0;
             g_hud_src = cnt ? hud_src_packet(at) : HUD_SRC_NONE;
             if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");

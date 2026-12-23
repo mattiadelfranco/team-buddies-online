@@ -42,8 +42,22 @@ struct Prim {
     bool still;           // the port's own 2D drawing (g_gpu_flat2d): never matched, drawn where it is
 };
 
+// the HD trial: what a view has beyond the map's rim, and shapes of the port's own; drawn before prims[at]
+struct Extra {
+    size_t at;
+    bool back, semi;
+    float ox, oy;             // the view's place in video memory
+    GpuDrawState st;
+    HdView cam;               // back
+    std::vector<HdVertex> v;  // else
+    int match;                // the same in the previous frame, -1 = none
+    float over = 0;           // as in Renderer::hd_model
+};
+
 struct Frame {
     std::vector<Prim> prims;
+    std::vector<Extra> extras;
+    void clear() { prims.clear(); extras.clear(); }
     int ox = 0, oy = 0, dw = 640, dh = 240; // display rectangle this frame was shown in
     long long c = 0;                        // vblank from which the original game shows it
     float matched = 0;                      // share of its on-screen primitives found in the frame before it
@@ -71,11 +85,11 @@ u64 fnv(u64 h, u64 v) {
 }
 
 void reset() {
-    s_rec.prims.clear();
-    s_done.prims.clear();
-    s_cur.prims.clear();
-    s_prev.prims.clear();
-    s_prev2.prims.clear();
+    s_rec.clear();
+    s_done.clear();
+    s_cur.clear();
+    s_prev.clear();
+    s_prev2.clear();
     s_flip_pending = s_have_cur = s_have_prev = s_have_prev2 = false;
     s_vcount = 0;
     s_period = 1;
@@ -654,6 +668,45 @@ void match() {
     }
 }
 
+// the previous frame's extras: a view's rim by its turn, a shape by the nearest with as many corners
+void match_extras(const Frame& A, Frame& B) {
+    std::vector<bool> taken(A.extras.size());
+    for (Extra& b : B.extras) {
+        b.match = -1;
+        float best = MAX_MOVE;
+        for (int i = 0; i < (int)A.extras.size(); i++) {
+            const Extra& a = A.extras[i];
+            if (taken[i] || a.back != b.back || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
+            if (b.back) { b.match = i; break; }
+            float most = 0;
+            for (size_t k = 0; k < b.v.size() && most < best; k += 7) most = std::max(most, std::hypot(a.v[k].x - b.v[k].x, a.v[k].y - b.v[k].y));
+            if (most < best) { best = most; b.match = i; }
+        }
+        if (b.match >= 0) taken[b.match] = true;
+    }
+}
+
+void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx, int dy) {
+    if (b.st.clip_x2 < B.ox || b.st.clip_x1 >= B.ox + B.dw || b.st.clip_y2 < B.oy || b.st.clip_y1 >= B.oy + B.dh) return;
+    GpuDrawState st = b.st;
+    st.clip_x1 = (s16)(st.clip_x1 + dx); st.clip_x2 = (s16)(st.clip_x2 + dx);
+    st.clip_y1 = (s16)(st.clip_y1 + dy); st.clip_y2 = (s16)(st.clip_y2 + dy);
+    const Extra* a = b.match >= 0 ? &A.extras[b.match] : nullptr;
+    if (b.back) {
+        HdView cam = b.cam;
+        if (a) for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) cam.m[r][c] = a->cam.m[r][c] + (b.cam.m[r][c] - a->cam.m[r][c]) * t;
+        hd_back_draw(cam, b.ox + dx, b.oy + dy, st);
+        return;
+    }
+    static std::vector<HdVertex> v;
+    v = b.v;
+    if (a) for (size_t k = 0; k < v.size(); k++) {
+        const HdVertex& p = a->v[k];
+        v[k].x = p.x + (v[k].x - p.x) * t; v[k].y = p.y + (v[k].y - p.y) * t; v[k].w = p.w + (v[k].w - p.w) * std::min(t, 1.f);
+    }
+    g_renderer->hd_model(v.data(), (int)v.size(), b.ox + dx, b.oy + dy, st, b.semi, b.over);
+}
+
 bool too_big(const Vertex& a, const Vertex& b, const Vertex& c) { // the GPU drops these (gpu.cpp does the same)
     s32 x0 = std::min(a.x, std::min(b.x, c.x)), x1 = std::max(a.x, std::max(b.x, c.x));
     s32 y0 = std::min(a.y, std::min(b.y, c.y)), y1 = std::max(a.y, std::max(b.y, c.y));
@@ -694,7 +747,9 @@ void draw(const Frame& A, const Frame& B, float t) {
         }
         if (!too_big(b.v[0], b.v[1], b.v[2])) g_renderer->hd_ink(v, b.n, ix, iy, st);
     };
+    size_t extra = 0;
     for (const Prim& b : B.prims) {
+        for (; extra < B.extras.size() && B.extras[extra].at <= (size_t)(&b - B.prims.data()); extra++) draw_extra(A, B, B.extras[extra], t, dx, dy);
         if (!b.on_screen) continue;
         const Prim* a = b.match >= 0 ? &A.prims[b.match] : nullptr; // matched: the colours blend too
         auto vert = [&](int k) {
@@ -750,6 +805,7 @@ void draw(const Frame& A, const Frame& B, float t) {
             break;
         }
     }
+    for (; extra < B.extras.size(); extra++) draw_extra(A, B, B.extras[extra], t, dx, dy);
 }
 } // namespace
 
@@ -795,6 +851,14 @@ void interp_rec_fill(int x, int y, int w, int h, u32 color) {
     p->color = color;
 }
 
+void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& st) {
+    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), true, false, ox, oy, st, cam, {}, -1});
+}
+
+void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over) {
+    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), false, semi, ox, oy, st, {}, v, -1, over});
+}
+
 void interp_flip(const DisplayInfo& d) {
     if (!g_interp_on) return;
     s_rec.ox = d.x;
@@ -804,7 +868,7 @@ void interp_flip(const DisplayInfo& d) {
     s_rec.c = s_vcount + 1; // the original shows it from the next vblank on
     finalize(s_rec);
     std::swap(s_rec, s_done); // a second flip before the next vblank just replaces the finished frame
-    s_rec.prims.clear();
+    s_rec.clear();
     s_flip_pending = true;
 }
 
@@ -880,7 +944,7 @@ bool interp_present(const DisplayInfo& d) {
         std::swap(s_prev2, s_prev); // prev2 <- prev <- cur <- done (keeps each frame's matches to the one before)
         std::swap(s_prev, s_cur);
         std::swap(s_cur, s_done);
-        s_done.prims.clear();
+        s_done.clear();
         s_have_prev2 = s_have_prev;
         s_have_prev = s_have_cur;
         s_have_cur = true;
@@ -889,6 +953,7 @@ bool interp_present(const DisplayInfo& d) {
         if (s_have_prev && s_period <= 4 && (s_period >= 2 || unlocked)) { // 60 fps frames need no blend at 60 (one picture per vblank)
             auto t0 = std::chrono::steady_clock::now();
             match();
+            match_extras(s_prev, s_cur);
             s_stat_match_ms = std::max(s_stat_match_ms, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
             s_stat_frames++;
             s_stat_matched += s_matched;
