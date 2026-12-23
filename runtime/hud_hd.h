@@ -58,3 +58,28 @@ void hd_radar(VecPic& p, float u, float radius, const std::vector<HdBlip>& blips
 // the CRC-32 (zlib) of the sprite's words in VRAM, row by row, low byte first (0: not known)
 bool hd_item(VecPic& p, int toy, const char* sprite, u32 crc, float x, float y, float size, int team = 0);
 bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool mega = false); // by the port's own name for it
+void hd_buddy(VecPic& p, float x, float y, float k, int team, bool dim = false); // the whole of one, 140 x 190, its feet at the bottom
+
+// hd_menu.cpp: the game's menus (front end) in the HD look. What the game's own routines were asked to draw in a frame,
+// in the game's places (640 x 256), drawn again over the whole window; the words of its pictures are the port's
+struct HdMenuPic {
+    int n;                    // the game's number of the picture
+    float x, y, w, h;         // its top left corner and size
+    int toy = -1;             // a toy's picture (57 to 237): its id, with the sprite's name and CRC (hd_item)
+    const char* sprite = nullptr;
+    u32 crc = 0;
+    std::string key;          // a button's (246 to 253): the key that stands for it; empty: the pad's button
+    const u32* px = nullptr;  // the game's picture, for one the port has no drawing of
+    int pw = 0, ph = 0;
+};
+struct HdMenuText { std::string s; float x, y, w, h; bool selected = false; u32 colour = 0xFFFFFF; int align = 0; }; // the letters' box; -1 left, 1 right
+struct HdMenuBar { float x, y, w, h, value; };                                                       // 0 to 1
+struct HdMenu {
+    int state = -1;           // the game's number of the screen (800D18B4); -1: another one, text only
+    int lang = 0;             // 0 English, 1 Italian, 2 Spanish
+    std::vector<HdMenuPic> pics;
+    std::vector<HdMenuText> texts;
+    std::vector<HdMenuBar> bars;
+    float sel[4] = {};        // the box in the gold frame (x, y, w, h), w = 0: none
+};
+void hd_menu(VecPic& p, int w, int h, const HdMenu& m); // the window's size; call it when something changed, not each frame
