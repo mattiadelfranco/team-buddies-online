@@ -15,10 +15,13 @@ const solid=(K,pts,c,top,side,cut=.4)=>{const m=[0,1,2].map(k=>pts.reduce((a,p)=
 const strip=(K,p,w,c)=>{const g=new T.ExtrudeGeometry(new T.Shape(p.map(q=>new T.Vector2(...q))),{depth:w,bevelEnabled:false});g.translate(0,0,-w/2);g.rotateY(-Math.PI/2);add(K,g,c,LA,false)};
 const disc=(K,r,y,h,c,z=0,ink=false,n=28)=>{const R=(q,t)=>[...Array(n)].map((_,i)=>{const a=-(i+.5)*2*Math.PI/n;return[q*Math.cos(a),t,q*Math.sin(a)]});K.add(at(P(loft([R(r,0),R(r-Math.min(.03,h),h)]),c,.6,{ink,facet:true}),0,y,z))};
 export const tBase=K=>{const b=(r,y0,y1)=>solid(K,[-r,r].flatMap(x=>[-r,r].flatMap(z=>[[x,y0,z],[x,y1,z]])),.05,C.limeD);b(.86,0,.2);b(.79,.1,1.6)};
-export const bodyC=open=>K=>{const t=(a,c)=>add(K,loft(a.map(([y,r])=>oct(r,y))),c);t([[1.54,1.17],[1.6,1.22],[2.08,1.13]],LS);t([[2.08,1.13],[2.50,.95]],LM);t([[2.50,.95],[2.58,.87]],C.lime);
- for(const[y,r]of[[2.08,1.137],[2.50,.957]])add(K,loft([oct(r+.004,y-.018),oct(r-.004,y+.018)]),EDGE,LA,false);
- strip(K,[[.7,1.58],[1.20,1.58],[1.235,1.62],[1.145,2.09],[.965,2.51],[.88,2.60],[.7,2.60]],.92,BL);
- if(open){disc(K,.79,2.575,.05,C.limeD);disc(K,.71,2.62,.012,BL)}else{disc(K,.62,2.575,.08,C.lime,0,true)}};
+// two bands and a flat roof, as in the original; the round black opening follows the two front faces
+const FZ=y=>y<2.09?1.22-(y-1.58)*.18:1.128-(y-2.09)*.42;
+const mouth=(K,r,yc,off,c)=>{const pt=[],put=(x,y)=>pt.push([x,y,FZ(y)+off]);const half=(y0,y1)=>{const n=24,o=[];for(let i=0;i<=n;i++){const y=y0+(y1-y0)*i/n;o.push([Math.sqrt(Math.max(0,r*r-(y-yc)**2)),y])}for(let i=0;i<n;i++){const[a,b]=[o[i],o[i+1]];put(-a[0],a[1]);put(a[0],a[1]);put(b[0],b[1]);put(-a[0],a[1]);put(b[0],b[1]);put(-b[0],b[1])}};half(yc-r,2.09);half(2.09,yc+r);
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pt.flat(),3));g.computeVertexNormals();K.add(P(g,c,.9,{ink:false}))};
+export const bodyC=open=>K=>{const t=(a,c)=>add(K,loft(a.map(([y,r])=>oct(r,y,.05))),c);t([[1.54,1.18],[1.58,1.22],[2.09,1.128]],LS);t([[2.09,1.128],[2.56,.93],[2.60,.88]],LM);
+ mouth(K,.47,2.06,.012,C.limeD);mouth(K,.42,2.06,.02,BL);
+ if(open){disc(K,.76,2.592,.03,C.limeD);disc(K,.71,2.624,.01,BL)}else disc(K,.60,2.592,.07,C.lime,0,true)};
 const L=[[1.10,-.45],[.47,-1.20],[-.47,-1.20],[-1.10,-.45]],F=[[-.84,1.53],[.84,1.53]];
 export const bodyH=open=>K=>{
  if(open){solid(K,[...L,...F].flatMap(([x,z])=>[[x,1.54,z],[x,z>1?2.6:3.03,z]]).concat([[.94,3.03,.66],[-.94,3.03,.66]]),.06,C.lime,LS);
@@ -33,9 +36,10 @@ const sideArrow=(K,hw,z,y,s)=>{const q=kit();q.arrow(hw,z,0,s);q.g.position.y=y;
 // root: dark sleeve from the barrel's pin to the face of the body
 const root=(K,y,r,z=1.72)=>{tube(K,[[.2,r],[z-.06,r],[z,r-.05]],C.dark,y,{n:16})};
 export const barrels={
- // the shield turns about the pin at (0, 1.93, 0), so the slot is filled at every angle
- cannon:K=>{const y=1.93,g=new T.Shape();g.absarc(0,0,1.10,-.42,.42);g.absarc(0,0,.7,.42,-.42,true);const s=new T.ExtrudeGeometry(g,{depth:.74,bevelEnabled:false,curveSegments:10});s.translate(0,0,-.37);s.rotateY(-Math.PI/2);K.add(at(P(s,C.limeD,LA),0,y,0));
-  tube(K,[[.6,.36],[1.3,.36]],C.steelD,y);tube(K,[[1.28,.27],[1.42,.29],[1.72,.50],[1.9,.50]],C.steel,y);tube(K,[[1.86,.56],[2.02,.56]],C.steelD,y);K.bore(2.025,.42,0,y,12)},
+ // short and fat: a neck that starts at the pin inside the body, then a drum with light and dark staves
+ cannon:K=>{const y=1.93,n=12;tube(K,[[.1,.25],[1.36,.25],[1.5,.44]],C.steelD,y,{n});tube(K,[[1.48,.46],[1.54,.52],[2.02,.52]],C.steel,y,{n});
+  for(let i=0;i<n;i+=2){const a=(i+.5)*2*Math.PI/n,b=(i+1.5)*2*Math.PI/n,R=.526/1,p=[];const q=(t,z)=>[R*Math.cos(t),y+R*Math.sin(t),z];for(const v of[q(a,1.56),q(b,1.56),q(b,2.02),q(a,1.56),q(b,2.02),q(a,2.02)])p.push(...v);const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.computeVertexNormals();if(g.attributes.normal.getX(0)*Math.cos(a)+g.attributes.normal.getY(0)*Math.sin(a)<0){for(let k=0;k<p.length;k+=9)for(let e=0;e<3;e++)[p[k+e],p[k+3+e]]=[p[k+3+e],p[k+e]];g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.computeVertexNormals()}K.add(P(g,C.light,LA,{ink:false}))}
+  K.bore(2.025,.42,0,y,n)},
  gatling:K=>{const y=2.13;root(K,y,.52);tube(K,[[1.6,.46],[1.9,.46]],C.steelD,y);for(let i=0;i<5;i++){const q=(i+.5)*2*Math.PI/5,x=.26*Math.cos(q),v=y+.26*Math.sin(q);tube(K,[[1.8,.15],[3.25,.15]],C.steel,v,{x,n:8});K.bore(3.255,.09,x,v,8)}tube(K,[[2.75,.46],[2.95,.46]],C.steelD,y)},
  missile:K=>{const y=2.14;root(K,y,.5,1.6);boxz(K,[[1.5,.60,.62],[1.62,.60,.62]],C.dark,y);boxz(K,[[1.6,.57,.61],[1.95,.52,.55]],C.white,y);boxz(K,[[1.93,.545,.575],[2.0,.535,.565]],BL,y);boxz(K,[[1.98,.52,.55],[2.68,.38,.40]],C.lime,y);K.bore(2.685,.3,0,y,12)},
  flame:K=>{const y=2.25;root(K,y,.52);tube(K,[[1.6,.52],[2.25,.80],[2.45,.78],[2.95,.60]],C.lime,y,{n:8});tube(K,[[2.93,.63],[3.0,.62]],BL,y,{n:8});tube(K,[[2.98,.60],[3.31,.48]],C.limeD,y,{n:8});K.bore(3.315,.33,0,y,8);topArrow(K,y+.755,2.3,.5);sideArrow(K,.745,2.3,y,.5)},
