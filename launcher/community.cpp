@@ -448,10 +448,6 @@ struct Listener { // 127.0.0.1, any port: the browser brings the sign-in's code 
     std::string query() {
         const SOCKET c = accept(s, nullptr, nullptr);
         if (c == INVALID_SOCKET) return "";
-#ifdef SO_NOSIGPIPE
-        const int quiet = 1; // macOS: a browser that is gone is no reason to end the launcher
-        setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &quiet, sizeof quiet);
-#endif
         std::string in;
         char b[2048];
         while (in.size() < 8192 && in.find("\r\n\r\n") == std::string::npos && ready(c, 2000)) {
@@ -468,11 +464,7 @@ struct Listener { // 127.0.0.1, any port: the browser brings the sign-in's code 
         const std::string out = std::string(q.empty() ? "HTTP/1.1 404 Not Found" : "HTTP/1.1 200 OK") +
             "\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: " +
             std::to_string(page.size()) + "\r\n\r\n" + page;
-#ifdef MSG_NOSIGNAL
-        send(c, out.data(), (int)out.size(), MSG_NOSIGNAL);
-#else
-        send(c, out.data(), (int)out.size(), 0);
-#endif
+        send(c, out.data(), (int)out.size(), 0); // SIGPIPE is ignored (main_linux.cpp)
         closesocket(c);
         return q;
     }
