@@ -78,7 +78,7 @@ std::string server() {
     const int port = atoi(s + pre.size());
     return port > 0 && port <= 65535 ? pre + std::to_string(port) : kServer;
 }
-std::string api(const std::string& path) { return server() + "/v1/" + path; }
+std::string api(const std::string& path) { return server() + "/api/v1/" + path; }
 
 void changed() { if (s_changed) s_changed(); }
 void news(const std::wstring& s) { { Lock l(s_mutex); s_news = s; } changed(); }
@@ -158,12 +158,30 @@ bool entry(const Json& j, Entry& e) {
     return !e.id.empty() && !e.key.empty() && !e.package.empty() && !e.recipe.empty() && e.version > 0;
 }
 
+// A map's files, one after the other: the server takes ten requests a second from one address, and a map may have hundreds of
+// files. So no faster than that, and when it still says to wait, wait: its longest count is a minute.
+bool send_file(const char* method, const std::string& url, const std::string& token, const std::string& body, size_t cap, http::Reply& r,
+               std::atomic<long long>* done) {
+    typedef std::chrono::steady_clock Clock;
+    static std::atomic<long long> next{0};    // ms
+    for (int tries = 0;; tries++) {
+        const auto now = [] { return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count(); };
+        const long long t = now(), early = next.load() - t;
+        next = (early > 0 ? t + early : t) + 110;
+        if (early > 0) std::this_thread::sleep_for(std::chrono::milliseconds(early));
+        r = http::Reply();
+        const bool whole = http::send(method, url, token, body, false, cap, r, done);
+        if ((r.status != 429 && r.status != 503) || tries == 25) return whole;
+        std::this_thread::sleep_for(std::chrono::seconds(3));
+    }
+}
+
 // a request; json: the answer when it is JSON. False: err says why, in the server's words when it gave some
 bool ask(const char* method, const std::string& url, const std::string& token, const std::string& body, bool body_json, Json& json,
          int& status, std::wstring& err) {
     http::Reply r;
     json = Json();
-    const bool whole = http::send(method, url, token, body, body_json, kAnswer, r);
+    const bool whole = !strcmp(method, "PUT") ? send_file(method, url, token, body, kAnswer, r, nullptr) : http::send(method, url, token, body, body_json, kAnswer, r);
     status = r.status;
     if (!whole || !tbmap::json_read(r.body, json)) { status = 0; err = kNoAnswer; return false; }
     if (status >= 200 && status < 300) return true;
@@ -374,13 +392,13 @@ std::wstring do_get(const Entry& want, const std::wstring& instead_of) { // what
     Track disc;
     if (!disc.open(err)) return err;
     http::Reply r;
-    if (!http::send("GET", api("maps/" + e.id + "/versions/" + std::to_string(e.version) + "/recipe"), "", "", false, recipe::MAX_RECIPE_BYTES, r, &s_done) || r.status != 200)
+    if (!send_file("GET", api("maps/" + e.id + "/versions/" + std::to_string(e.version) + "/recipe"), "", "", recipe::MAX_RECIPE_BYTES, r, &s_done) || r.status != 200)
         return kNoAnswer;
     if (sha(r.body.data(), r.body.size()) != e.recipe) return L"The map didn't arrive whole. Try again.";
     bool answered = true;
     const recipe::Fetch fetch = [&](const recipe::Media& m, Bytes& out) {
         http::Reply f;
-        answered = http::send("GET", api("media/" + hex(m.sha)), "", "", false, m.size, f, &s_done) && f.status == 200;
+        answered = send_file("GET", api("media/" + hex(m.sha)), "", "", m.size, f, &s_done) && f.status == 200;
         out.assign(f.body.begin(), f.body.end());
         return answered;
     };
@@ -478,7 +496,7 @@ std::wstring do_sign_in(int run) { // what to say when it did not work; "" signe
     for (int i = 0; i < 32; i += 4) { const unsigned v = rd(); memcpy(secret + i, &v, 4); }
     const std::string verifier = base64url(secret, 32);
     const recipe::Sha h = recipe::sha256((const u8*)verifier.data(), verifier.size());
-    const std::string url = server() + "/auth/discord?port=" + std::to_string(in.port) + "&challenge=" + base64url(h.data(), 32);
+    const std::string url = server() + "/api/auth/discord?port=" + std::to_string(in.port) + "&challenge=" + base64url(h.data(), 32);
     if (const char* f = getenv("TB_MAPS_SIGN_IN")) { // test harness: the address to a file, no browser
         if (FILE* o = fopen(f, "w")) { fputs(url.c_str(), o); fclose(o); }
     } else plat::open_url(plat::from_utf8(url));
