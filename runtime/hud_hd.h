@@ -92,3 +92,6 @@ struct HdMenu {
 };
 const char* hd_menu_word(int n, int lang); // of hd_menu_words.inc; nullptr: none
 void hd_menu(VecPic& p, int w, int h, const HdMenu& m); // the window's size; call it when something changed, not each frame
+// hd_medal.cpp: the story's medals, in the game's order: complete, all of it, wrong brothers, sheep sucker, mad mechs, pound, moon, incomplete
+bool hd_medal(VecPic& p, int n, float x, float y, float size);
+void hd_level(VecPic& p, float u, float w, float h, float full); // a mission's upright health bar, w x h units, from the bottom up

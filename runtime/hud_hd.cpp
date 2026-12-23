@@ -415,3 +415,14 @@ void hd_buddy(VecPic& p, float x, float y, float k, int team, bool dim) {
     q.ink("M59 89H81V106H59Z", dim ? 0x9A9A9A : 0xF7DC00, 4);
     q.ink("M4 92A17 17 0 1 1 38 92A17 17 0 1 1 4 92Z M102 92A17 17 0 1 1 136 92A17 17 0 1 1 102 92Z", dim ? 0xB4B6BA : WHITE);
 }
+
+void hd_level(VecPic& p, float u, float w, float h, float full) {
+    p.size((int)std::ceil(w * u), (int)std::ceil(h * u));
+    full = std::clamp(full, 0.f, 1.f);
+    vec_rect(p, 0, 0, w * u, h * u, w * u / 2, INK);
+    vec_rect(p, 5 * u, 5 * u, (w - 10) * u, (h - 10) * u, (w - 10) * u / 2, 0x3A1412);
+    const float fh = (h - 10) * full;
+    if (fh < 1) return;
+    vec_rect(p, 5 * u, (h - 5 - fh) * u, (w - 10) * u, fh * u, std::min(w - 10, fh) * u / 2, 0xDE3E20);
+    if (fh > 24) vec_rect(p, 10 * u, (h + 5 - fh) * u, 5 * u, (fh - 20) * u, 2.5f * u, 0xFF9A76);
+}
