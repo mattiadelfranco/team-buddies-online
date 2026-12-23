@@ -1218,7 +1218,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     // TB_NET_START=n: start by itself once n players are ready (test runs, which cannot press Start: 2 by default)
     static int auto_start = getenv("TB_NET_START") ? atoi(getenv("TB_NET_START")) : hidden_run() ? 2 : 0;
     Client cl[MAX_PLAYERS] = {}; // [0] unused: the host
-    const int cap = std::min(cd_most_teams(), MAX_PLAYERS); // more than four only when a custom level here has the bases for them
+    const int cap = (std::min)(cd_most_teams(), MAX_PLAYERS); // more than four only when a custom level here has the bases for them
     u32 host_id = (u32)std::random_device{}() | 1, last_lobby = 0, start_at = 0, last_punch = 0;
     u16 rev = 1; // the room's revision (Ready, Lobby, Start): a change goes out in a LOBBY at once
     u8 buf[2048];
