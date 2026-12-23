@@ -41,6 +41,9 @@ struct Seen {
     float ox = 0, oy = 0, h = 0, wide = 1, bright = 1;
 };
 std::vector<Seen> s_built, s_sent;
+struct Limb { u32 lo, hi; double at[3]; bool trunk; int age; };
+std::unordered_map<int, std::vector<HdVertex>> s_turrets; // those of this list, drawn
+std::vector<Limb> s_limbs; // every part of every model, for who sits in a turret
 Seen s_open;
 bool s_on;
 
@@ -116,12 +119,14 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos) {
     auto len = [&](int r) { return (float)std::sqrt(s.m[r][0] * s.m[r][0] + s.m[r][1] * s.m[r][1] + s.m[r][2] * s.m[r][2]); };
     if (len(2) > 0) s_eye = {s.ox, s.oy, s.h * s.wide * len(0) / len(2), s.h * len(1) / len(2)};
     s.arm = hd_arm_of(hash, model);
+    if (s_limbs.size() < 4096) s_limbs.push_back({pos, pos, {s.at[0], s.at[1], s.at[2]}, buddy.part == HdBuddy::BODY, 0});
     if (s.arm < 0 && !buddy.part) return;
     s_open = s;
     s_on = g_pgxp_skip = true;
 }
 
 void hd_model_close(u32 pos) {
+    if (!s_limbs.empty() && s_limbs.back().hi == s_limbs.back().lo && pos > s_limbs.back().lo) s_limbs.back().hi = pos;
     if (!s_on) return;
     s_on = g_pgxp_skip = false;
     s_open.hi = pos;
@@ -130,9 +135,11 @@ void hd_model_close(u32 pos) {
 
 void hd_model_forget(u32 lo, u32 hi) { // the packets there are written over
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](const Seen& s) { return s.lo >= lo && s.lo < hi; }), s_built.end());
+    s_limbs.erase(std::remove_if(s_limbs.begin(), s_limbs.end(), [&](const Limb& l) { return l.lo >= lo && l.lo < hi; }), s_limbs.end());
 }
 void hd_model_list() { // a list goes out: which of the models noted are in it is asked packet by packet
     s_sent.clear();
+    s_turrets.clear();
     for (Seen& s : s_built) if (s.age < 100) s_sent.push_back(s);
     std::sort(s_sent.begin(), s_sent.end(), [](const Seen& a, const Seen& b) { return a.lo < b.lo; });
     std::unordered_map<int, const Seen*> bodies; // hands move with theirs
@@ -157,6 +164,7 @@ void hd_model_sent() {
     std::unordered_map<u32, bool> gone;
     for (const Seen& s : s_sent) if (s.age == 100) gone[s.lo] = true;
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](Seen& s) { return gone.count(s.lo) || ++s.age > 2; }), s_built.end());
+    s_limbs.erase(std::remove_if(s_limbs.begin(), s_limbs.end(), [&](Limb& l) { return l.lo == l.hi || hd_src_packet(l.lo).obj || ++l.age > 2; }), s_limbs.end());
 }
 
 namespace {
@@ -178,7 +186,9 @@ bool all_white(u16 clut) { // hit: every colour of the palette is white for a mo
     for (int i = 1; i < 16; i++) if ((p[i] & 0x7FFF) != 0x7FFF) return false;
     return true;
 }
-void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVertex>& out) {
+// A turret: the barrel comes out of the body, and one that points down goes through the base too. Of the three parts none is before
+// another as a whole, so the barrel is cut by the planes of the other two.
+void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVertex>& out, const std::vector<HdVertex>* stuck = nullptr, const Seen* barrel = nullptr, const Seen* base = nullptr) {
     HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
     const u16* p = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
     Rgb team = TEAMS[0], cloth, band; // the team with a colour of its own in the palette
@@ -190,9 +200,34 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVe
     team_of(team, cloth, band);
     const Rgb* two[2] = {&cloth, &band};
     for (int i = 0; i < 2; i++) { v.team[i][0] = two[i]->r; v.team[i][1] = two[i]->g; v.team[i][2] = two[i]->b; }
-    if (!eye_of(s, v.eye) || !hd_arm_draw(s.arm, v, out)) out.clear();
+    if (!eye_of(s, v.eye)) return;
+    std::vector<HdVertex> tris, under;
+    if (barrel) {
+        draw_arm(*barrel, line_w, HdPacket::WHOLE, tris);
+        if (base) hd_arm_under(s.arm, v, tris, under);
+        if (!under.empty()) draw_arm(*base, line_w, HdPacket::WHOLE, out, &under); // it lies under the body, and the camera is above
+        stuck = &tris;
+    }
+    const size_t had = out.size();
+    if (!hd_arm_draw(s.arm, v, out, stuck)) out.resize(had);
 }
 } // namespace
+
+std::vector<HdLimb> hd_model_limbs(int turret) {
+    const Seen& s = s_sent[(size_t)turret];
+    std::vector<HdLimb> o;
+    double here[3], eye[3];
+    if (!eye_of(s, eye)) return o;
+    for (const Limb& l : s_limbs) {
+        Seen moved = s;
+        for (int k = 0; k < 3; k++) moved.at[k] = s.at[k] - l.at[k];
+        if (std::fabs(moved.at[2]) > 700 || !eye_of(moved, here)) continue; // the limb's place in the turret's body
+        const double up = hd_arm_up(s.arm, here), away = here[0] * here[0] + here[1] * here[1] + here[2] * here[2] - up * up;
+        o.push_back({l.lo, l.hi, up, l.trunk && up > 0 && up < 300 && away < 150 * 150});
+    }
+    return o;
+}
+bool hd_model_joined(int which) { return which > 0 && hd_model_arm(which) == HdArm::STUCK && hd_model_arm(which - 1) == HdArm::LAST; }
 
 // a weapon or a thing as triangles on the screen, those turned away left out
 const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn) {
@@ -200,7 +235,18 @@ const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, Hd
     out.clear();
     if (which < 0 || which >= (int)s_sent.size()) return out;
     s_sent[(size_t)which].drawn = view;
-    if (s_sent[(size_t)which].arm >= 0) draw_arm(s_sent[(size_t)which], line_w, turn, out);
+    const Seen& s = s_sent[(size_t)which];
+    if (s.arm >= 0) {
+        const bool turret = which + 1 < (int)s_sent.size() && hd_model_joined(which + 1);
+        if (turret) s_sent[(size_t)which + 1].drawn = view;
+        const bool hood = turn == HdPacket::NEAR_SIDE && hd_model_arm(which) == HdArm::LAST;
+        std::vector<HdVertex>* kept = turret && !hood ? &s_turrets[which] : nullptr; // the shades around it draw it again
+        if (kept && !kept->empty()) return *kept;
+        draw_arm(s, line_w, hood ? HdPacket::WHOLE : turn, out, nullptr, turret ? &s_sent[(size_t)which + 1] : nullptr, turret && which > 0 && hd_model_arm(which - 1) == HdArm::AMID ? &s_sent[(size_t)which - 1] : nullptr);
+        if (hood) { HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {}, 0, false, HdPacket::WHOLE, {}}; if (!eye_of(s, v.eye) || !hd_arm_hood(s.arm, v, out)) out.clear(); }
+        if (kept) *kept = out;
+        return out;
+    }
     return out;
 }
 
@@ -635,7 +681,9 @@ std::vector<int> hd_model_over(const HdVertex (&q)[4], int view) {
         const Seen& s = s_sent[i];
         if (s.drawn != view || s.at[2] < 16) continue;
         const float x = (float)(s.ox + s.at[0] * s.h / s.at[2] * s.wide), y = (float)(s.oy + s.at[1] * s.h / s.at[2]);
-        if (x > x0 - w * 0.3f && x < x1 + w * 0.3f && y > y0 - h && y < y1 + h * 0.3f) o.push_back((int)i);
+        if (!(x > x0 - w * 0.3f && x < x1 + w * 0.3f && y > y0 - h && y < y1 + h * 0.3f)) continue;
+        const int one = (int)i - hd_model_joined((int)i);
+        if (o.empty() || o.back() != one) o.push_back(one);
     }
     std::stable_sort(o.begin(), o.end(), [](int a, int b) { return s_sent[(size_t)a].at[2] > s_sent[(size_t)b].at[2]; });
     return o;
