@@ -382,7 +382,7 @@ static Hook k_entry_hooks[] = {
     // Domination's markers at the left: one view, split screen; one marker
     {"ENG", 0x800A6CB4u, "hud_src_enter(HUD_SRC_ZONES, 0);"},
     {"ENG", 0x800A6E60u, "hud_src_enter(HUD_SRC_ZONES, 0);"},
-    {"ENG", 0x800A701Cu, "hud_src_zone(c->r[7]);"},
+    {"ENG", 0x800A701Cu, "hud_src_zone(c->r[7], mem_read32(0x800C04A4u));"},
     // the upright health bars of missions 4, 14, 22 and 30, in the pods' place, and the routine that draws one
     {"ENG", 0x8009542Cu, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095534u, "hud_src_enter(HUD_SRC_BARS, 0);"},

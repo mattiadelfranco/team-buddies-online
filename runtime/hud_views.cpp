@@ -47,6 +47,7 @@ struct View {
     std::vector<Bar> bars;                  // four missions' health bars, where the pods would be
     Counter count[2];
     std::vector<HdScore> scores;
+    HdIcon zone_icon = HD_KEY;
     std::vector<int> zones;                 // Domination's, from the top: their owner's colour
 };
 // lists wait for the one before: some frames' views, and the one being built
@@ -211,8 +212,15 @@ void hud_src_radar_mark(CPU* c) {
     v->blips.push_back(b);
 }
 
-void hud_src_zone(u32 colour) { // 0 to 8 a team's, 3 also nobody's
-    if (View* v = open(); v && hud_hd_on() && v->zones.size() < 16) v->zones.push_back(colour == 3 || colour > 8 ? HD_GREY : (int)colour);
+// a zone's marker: 0 to 8 a team's colour, 3 also nobody's; the map's sprite for them, its name first
+void hud_src_zone(u32 colour, u32 sprite) {
+    View* v = open();
+    if (!v || !hud_hd_on() || v->zones.size() >= 16) return;
+    char name[9] = {};
+    for (int i = 0; i < 8 && (sprite & 0x7FE00000) == 0; i++) name[i] = (char)mem_read8(sprite + i);
+    const std::string n = name;
+    v->zone_icon = n == "ANKH" ? HD_ANKH : n == "RUBBISH" ? HD_BIN : n == "LANT_ICO" ? HD_LANTERN : HD_KEY;
+    v->zones.push_back(colour == 3 || colour > 8 ? HD_GREY : (int)colour);
 }
 
 void hud_src_map() {
@@ -423,21 +431,22 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             if (changed(s, k)) { hd_scores(s.p, u, v.scores); s.o.version++; }
             put(slot + 4, left ? X0 + 34 * u : X1 - 34 * u - s.p.w, Y0 + (34 + 168 + 14) * u);
         }
-        if (v.sent >> HUD_SRC_ZONES & 1 && !v.zones.empty()) { // below the radar; without one, below the scores
+        if (v.sent >> HUD_SRC_ZONES & 1 && !v.zones.empty()) { // below the radar; in two views, too low for that, beside it; without one, below the scores
             Slot& s = s_slot[slot + 5];
-            const bool below = left || right;
-            const float top = below ? (34 + 168 + 14 + 14) * u + (out[slot + 4] ? out[slot + 4]->h : 0) : (28 + 2 * 122 + 26) * u;
-            const float room = Y1 - Y0 - top - (34 + 2 * 88 + 24 + (below ? 0 : 60)) * u, side = layout ? 60 : 44; // larger units in split screen: they are smaller // the counters, the MENU button
+            const bool below = left || right, beside = layout == 1;
+            const float top = beside ? 34 * u : below ? (34 + 168 + 14 + 14) * u + (out[slot + 4] ? out[slot + 4]->h : 0) : (28 + 2 * 122 + 26) * u;
+            const float side = layout ? 64 : 60; // as long as they stay above the counters, and at the left above the MENU button, in the picture's units
+            const float room = Y1 - Y0 - top - (beside ? 34 * u : right ? (34 + 2 * 88 + 24) * u : (34 + 2 * 88 + 24 + 60) * u0);
             const float step = std::min((side + 8) * u, room / v.zones.size());
             Key k;
-            k << u << step;
+            k << u << step << v.zone_icon;
             for (int t : v.zones) k << t;
             if (changed(s, k)) {
                 s.p.size((int)std::ceil((side + 4) * u), (int)std::ceil(step * v.zones.size() + 4 * u));
-                for (size_t i = 0; i < v.zones.size(); i++) hd_icon(s.p, HD_KEY, 2 * u, 2 * u + step * i, step * side / (side + 8), v.zones[i]);
+                for (size_t i = 0; i < v.zones.size(); i++) hd_icon(s.p, v.zone_icon, 2 * u, 2 * u + step * i, step * side / (side + 8), v.zones[i]);
                 s.o.version++;
             }
-            put(slot + 5, right ? X1 - 34 * u - s.p.w : X0 + 34 * u, Y0 + top);
+            put(slot + 5, right ? X1 - 34 * u - s.p.w : X0 + (beside ? 28 + 2 * 122 + 16 : 34) * u, Y0 + top);
         }
     }
     float timer_y = (float)py0 + 30 * u0;

@@ -255,7 +255,7 @@ REC_API void hud_src_view(u32 view);
 REC_API void hud_src_badge(int badge);
 REC_API void hud_src_pod(u32 widget, u32 unit);
 REC_API void hud_src_radar_mark(CPU* c);
-REC_API void hud_src_zone(u32 colour); // Domination: the marker of a zone
+REC_API void hud_src_zone(u32 colour, u32 sprite); // Domination: the marker of a zone
 // hd_front.cpp (trial, TB_HD): a frame of the menus begins and ends; a picture, a wide one, a bar, a line of text
 REC_API void hd_front_begin();
 REC_API void hd_front_end();
