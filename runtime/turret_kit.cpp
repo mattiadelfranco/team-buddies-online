@@ -158,7 +158,7 @@ bool find_place(CPU* c, u32 at, u32 crate, u32 who) {
     const int x = at16(crate + X), z = at16(crate + Z);
     if (who && mem_read32(who + UNIT_CONTROL) != BY_PLAYER) {
         const u32 team = mem_read32(who + UNIT_TEAM), pad = mem_read32(team + TEAM_PAD);
-        if (turrets_of(mem_read16(team + TEAM_NUMBER)) >= TEAM_TURRETS) return false;
+        if (!turret_room(team)) return false;
         if (pad && on_pad(pad, x, z, TURRET_HALF)) {
             const int px = at16(pad + PAD_X) + at16(pad + PAD_WIDTH) / 2, pz = at16(pad + PAD_X + 2) + at16(pad + PAD_WIDTH + 2) / 2;
             return ring(c, at, crate, px, pz, 256) || ring(c, at, crate, px, pz, 352);
@@ -171,6 +171,8 @@ bool find_place(CPU* c, u32 at, u32 crate, u32 who) {
 }
 } // namespace
 
+bool turret_toy(u32 toy) { return is_turret(toy); }
+bool turret_room(u32 team) { return turrets_of(mem_read16(team + TEAM_NUMBER)) < TEAM_TURRETS; }
 bool turret_kit(u32 crate) { return (mem_read32(crate + CRATE_FLAGS) & KIT) != 0; }
 
 // a crate is broken, its flags read: a kit opens as the game's black crates do, wherever it is
@@ -226,7 +228,7 @@ bool turret_place(CPU* c) {
 bool turret_kit_draw(CPU* c) {
     const u32 crate = c->r[17], pos = c->r[4];
     if (!turret_kit(crate)) return false;
-    const u32 toy = mem_read32(TOYS + 4 * turret_kit_item(crate, 0)), model = is_turret(toy) ? turret_model(toy) : 0;
+    const u32 toy = mem_read32(big_pad_toy(TOYS + 4 * turret_kit_item(crate, 0))), model = is_turret(toy) ? turret_model(toy) : 0;
     const RecFn view = rec_lookup(ENG_VIEW_MATRIX), draw = rec_lookup(ENG_DRAW_PART);
     if (!model || !view || !draw) return false;
     const u32 sp = c->r[29], seen = sp - 72, light = sp - 40;   // two matrices: 9 s16 of turn, the place at +20

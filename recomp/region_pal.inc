@@ -281,9 +281,21 @@ static Patch k_patches[] = {
     {"GAME", 0x80103FC0u, "c->r[2]", "big_pad_toy(c->r[2])"},
     {"SYS", 0x8003ED9Cu, "0x11u", "0x11u + big_pad_more()"},
     {"SYS", 0x8003EDBCu, "c->r[2]", "big_pad_toy(c->r[2])"},
+    // the computer's teams build the big piles (big_pad_ai.cpp): the order the table of states gives, or made blue; the
+    // order and a buddy's weapon as its conditions read them; a buddy's joy at the toy
+    {"GAME", 0x800D58B4u, "c->r[2]", "big_pad_order(c, c->r[4], c->r[2])"},
+    {"GAME", 0x800D58A8u, nullptr, "if (big_pad_red(c->r[3])) c->r[5] = 0;"},
+    {"GAME", 0x800CA464u, nullptr, "c->r[5] = big_pad_known(c->r[5]);"},
+    {"GAME", 0x800CA688u, nullptr, "c->r[5] = big_pad_weapon(c->r[5]);"},
+    {"ENG", 0x80055678u, "c->r[2]", "big_pad_toy(c->r[2])"},
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
+    // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): an order's sides, is its pile complete, where to
+    // put a crate
+    {"GAME", 0x800E4C50u, "if (big_pad_shape(c)) return;"},
+    {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
+    {"ENG", 0x80079370u, "if (big_pad_put(c)) return;"},
     {"ENG", 0x8007057Cu, "if (g_six) six_crates(c);"},
     {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn(c);"},
     {"ENG", 0x8007B2A0u, "if (g_six) six_kill_reset();"},
@@ -333,6 +345,8 @@ static Hook k_call_hooks[] = {
     {"ENG", 0x80083494u, "big_pad_toys();"},
     {"GAME", 0x800E5534u, "big_pad_tiles(c, c->r[16], 1u);"},
     {"GAME", 0x800E9940u, "big_pad_tiles(c, c->r[21], 0u);"},
+    // the pile a computer's buddy goes to break (big_pad_ai.cpp)
+    {"GAME", 0x800D5A5Cu, "c->r[2] = big_pad_break(mem_read32(mem_read32(c->r[16] + 36u) + 8u), c->r[2]);"},
 };
 // Tables with room for four, moved to free RAM (layout: runtime/six.cpp): in every function that holds one of `at`,
 // "register + imm" (the table's address, its upper half in the register) becomes the new address.

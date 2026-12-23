@@ -57,7 +57,8 @@ const u32 MAPS_TABLE = PORT_RAM + 0x10000, MAPS_TABLE_BYTES = 0x4000;
 // LEVELS.BIN (every map's settings, the crate zones' among them) with a custom level's own crate zone rows (cdrom.cpp
 // zones_levels): 64 KB after the map table
 const u32 LEVELS_COPY = PORT_RAM + 0x20000, LEVELS_COPY_BYTES = 0x10000;
-// the toys of the piles only a pad of 3 x 3 squares holds (big_pad.cpp): 13 words after LEVELS_COPY
+// the toys of the piles only a pad of 3 x 3 squares holds (big_pad.cpp): 13 words after LEVELS_COPY,
+// then 3 words per team from + 0x40 on (big_pad_ai.cpp)
 const u32 BIG_PAD_TOYS = PORT_RAM + 0x30000;
 REC_API void zones_levels(CPU* c);   // USA ENG 8006DDC8 (a0 the map's record, a1 LEVELS.BIN): a custom level's own crate zones
 // a custom level's own crate zones drop as often as they are set to (crate_zones.cpp); on other levels these give back
@@ -286,6 +287,8 @@ REC_API bool turret_kit_pack(CPU* c);
 REC_API bool turret_place(CPU* c);
 REC_API bool turret_kit_draw(CPU* c);
 REC_API void turret_team(CPU* c);
+REC_API bool turret_toy(u32 toy);     // a toy that is a turret; a computer's team may build one more (big_pad_ai.cpp)
+REC_API bool turret_room(u32 team);
 // a custom level's pads of 3 x 3 squares (big_pad.cpp); called from the recompiler's patches
 REC_API bool big_pad();
 REC_API u32 big_pad_width(u32 width);
@@ -301,6 +304,15 @@ REC_API void big_pad_settle(u32 at, u32& rx, u32& rz);
 REC_API u32 big_pad_reach(u32 crate, u32 axis);
 REC_API bool big_pad_apart(u32 a, u32 b, u32 side);
 REC_API bool big_pad_join(CPU* c);
+// ... the computer's teams build on them (big_pad_ai.cpp)
+REC_API u32 big_pad_order(CPU* c, u32 team, u32 order);
+REC_API u32 big_pad_known(u32 order);
+REC_API bool big_pad_shape(CPU* c);
+REC_API u32 big_pad_weapon(u32 weapon);
+REC_API bool big_pad_red(u32 order);
+REC_API bool big_pad_done(CPU* c);
+REC_API u32 big_pad_break(u32 unit, u32 crate);
+REC_API bool big_pad_put(CPU* c);
 // a custom level's own toys in its hidden crates (hidden_toys.cpp): the battle's list of toys gets them; the place in
 // that list of the crate whose record is at rec (place: the one the game took)
 REC_API void hidden_toys();
