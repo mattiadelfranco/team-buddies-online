@@ -12,6 +12,7 @@
 namespace {
 
 const u32 INK = 0x0D0D0E, WHITE = 0xFFFFFF, GOLD = 0xF2B90F, YELLOW = 0xFFD84A;
+const float CARD_DOWN = 12; // TEAM SELECT: the names over the cards need this much more room
 const float SX = 1440 / 640.f, SY = 1080 / 256.f; // units a pixel of the game's
 
 enum { HOME = 0, TEAM_SELECT = 1, BATTLE_SELECT = 2, GAME_SELECT = 5, TEAM_EDIT = 6, OPTIONS = 9, CONTROL = 11 };
@@ -110,17 +111,18 @@ void stack(Sheet& s, float cx, float cy, float z, int nx, int ny, int nz) {
 
 const char* const PAD_BODY = "M22 8H78C94 8 99 34 100 58C101 78 86 80 78 64L71 52H29L22 64C14 80 -1 78 0 58C1 34 6 8 22 8Z";
 void pad(Sheet& s, float x, float y, float k, bool large) { // 100 x 78
+    if (large) s.path("M14 2V-5C14 -9 32 -9 32 -5V2Z M68 2V-5C68 -9 86 -9 86 -5V2Z", x, y, k, 0x5A5E68, INK, 2.6f);
     s.path("M12 10V4C12 0 34 0 34 4V10Z M66 10V4C66 0 88 0 88 4V10Z", x, y, k, 0x7C808C, INK, 2.6f);
     s.path(PAD_BODY, x, y, k, 0xC9CED6, INK, 2.6f);
     s.path("M17 18H25V24H31V32H25V38H17V32H11V24H17Z", x, y, k, 0x3A3D42, INK, 1.2f);
     const struct { float x, y; u32 c; } b[] = {{79, 19, 0x3AA82C}, {88, 28, 0xE0281E}, {79, 37, 0x2F86D0}, {70, 28, 0xF07AA0}};
     for (const auto& q : b) vec_circle(s.p, s.X(x + q.x * k), (y + q.y * k) * s.u, 4.6f * k * s.u, q.c, INK, 1.2f * k * s.u);
     if (large)
-        for (float cx : {37.f, 63.f}) {
-            vec_circle(s.p, s.X(x + cx * k), (y + 44 * k) * s.u, 7.5f * k * s.u, 0x5A5E68, INK, 1.4f * k * s.u);
-            vec_circle(s.p, s.X(x + cx * k), (y + 44 * k) * s.u, 4.2f * k * s.u, 0x8A8E98);
+        for (float cx : {35.5f, 61.5f}) {
+            vec_circle(s.p, s.X(x + cx * k), (y + 44 * k) * s.u, 5.6f * k * s.u, 0x5A5E68, INK, 1.4f * k * s.u);
+            vec_circle(s.p, s.X(x + cx * k), (y + 44 * k) * s.u, 3 * k * s.u, 0x8A8E98);
         }
-    s.path("M41 22H47V26H41Z M53 22H59V26H53Z", x, y, k, 0x3A3D42, INK, 0.8f);
+    s.path("M42.5 22H48.5V26H42.5Z M51 22H57V26H51Z", x, y, k, 0x3A3D42, INK, 0.8f);
 }
 
 // the pictures' box: a scene in a rounded card with an ink line, the word at its foot
@@ -242,6 +244,24 @@ void button(Sheet& s, const HdMenuPic& q, float x, float y) { // round (x, y)
     else s.path("M-11 -11L11 11M11 -11L-11 11", x, y, 1, VEC_NONE, 0x7CB8F6, 6);
 }
 
+// from each label's place on the CONTROL screen (whatever it says: the words change with the control type) to its button
+void pad_lines(Sheet& s) {
+    static const float k_lines[][8] = { // the turns and the button
+        {486, 371, 510, 395, 565, 395, 565, 395}, {486, 439, 495, 430, 565, 430, 565, 430}, // L2, L1
+        {486, 574, 540, 520, 566, 520, 566, 520}, {486, 690, 686, 690, 702, 674, 702, 508}, // the cross of arrows, SELECT
+        {982, 371, 958, 395, 850, 395, 850, 395}, {982, 439, 973, 430, 850, 430, 850, 430}, // R2, R1
+        {982, 506, 961, 485, 838, 485, 838, 485}, {982, 574, 928, 520, 874, 520, 874, 520}, // triangle, circle
+        {982, 641, 849, 641, 833, 625, 833, 560}, {982, 709, 814, 709, 798, 693, 798, 525}, // cross, square
+        {982, 776, 750, 776, 734, 760, 734, 508}};                                          // START
+    for (const auto& l : k_lines) {
+        char d[120];
+        snprintf(d, sizeof d, "M%g %gL%g %gL%g %gL%g %g", l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7]);
+        s.path(d, 0, 0, 1, VEC_NONE, INK, 10);
+        s.path(d, 0, 0, 1, VEC_NONE, YELLOW, 4);
+        vec_circle(s.p, s.X(l[6]), l[7] * s.u, 7 * s.u, YELLOW, INK, 3 * s.u);
+    }
+}
+
 // ---------------------------------------------------------------- the ground and each screen's plates
 
 void ground(VecPic& p, int w, int h, const HdMenu& m, float u, float ox) {
@@ -257,21 +277,32 @@ void ground(VecPic& p, int w, int h, const HdMenu& m, float u, float ox) {
         Sheet c{s, u, ox};
         auto box = [&](float x, float y, float bw, float bh) { c.plate(x * SX, y * SY, bw * SX, bh * SY, 26, PLATE_NIGHT, 0.93f); };
         if (m.state == BATTLE_SELECT) {
-            box(170, 137, 156, 20);
-            box(426, 25, 172, 14);
             box(384, 44, 232, 180);
             for (int i = 1; i < 6; i++) vec_rect(s, c.X(400 * SX), (44 + i * 29.6f) * SY * u, 200 * SX * u, 3 * u, 0, 0x2F7A45);
-        } else if (m.state == TEAM_EDIT) box(232, 153, 176, 22);
-        else if (m.state == OPTIONS) box(190, 14, 424, 192);
-        else if (m.state == CONTROL) box(108, 57, 524, 170);
-        else if (m.state == GAME_SELECT) box(190, 66, 260, 90);
+        }        else if (m.state == OPTIONS) box(166, 12, 460, 200);
+        else if (m.state == CONTROL) box(105, 57, 527, 172);
+        else if (m.state == GAME_SELECT) box(150, 66, 340, 90);
         else if (m.state < 0) box(16, 24, 608, 208);
     }
     p = s;
 }
 
+const float PROMPT_X = 116, PROMPT_ROOM = 212; // the buttons and their words at the left: a column clear of every panel
+bool prompt(float middle, float y) { return middle < 100 && y >= 50; }
+
 void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
-    const float x = q.x * SX, y = q.y * SY, w = q.w * SX, h = q.h * SY, mx = x + w / 2, my = y + h / 2;
+    const float x = q.x * SX, w = q.w * SX;
+    float y = q.y * SY, h = q.h * SY, mx = x + w / 2, my = y + h / 2;
+    if (q.n >= 254 && q.n < 258) { // an arrow is level with its row's words: the nearest, the buttons' at the left are none
+        float near = 7;
+        for (const HdMenuText& t : m.texts) {
+            const float at = t.y + t.h / 2, d = std::fabs(at - q.y - q.h / 2);
+            if (d < near && !prompt(t.x + t.w / 2, t.y)) { near = d; my = at * SY; }
+        }
+        if (m.state == OPTIONS) mx = std::max(mx, 166 * SX + 44); // the longest word's stays on the panel
+    }
+    if (q.n >= 246 && q.n < 254 && prompt(q.x + q.w / 2, q.y)) mx = PROMPT_X;
+    if (m.state == TEAM_SELECT && q.n >= 47 && q.n < 56) y += CARD_DOWN, h -= CARD_DOWN;
     const char* t = q.name.empty() ? word(q.n, m.lang) : q.name.c_str();
     const std::string key = q.name + std::to_string(q.n) + "/" + std::to_string(m.lang) + "/" + std::to_string((int)w) + "x" + std::to_string((int)h);
     if (q.n >= 0 && q.n < 10) {
@@ -314,6 +345,37 @@ void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
     else if (q.px) vec_image(s.p, q.px, q.pw, q.ph, s.X(x), y * s.u, w * s.u, h * s.u);
 }
 
+// a line of the screen's text: in the game's place, but as large and as wide as this drawing has room for
+void line(Sheet& s, const HdMenuText& t, int state) {
+    const float left = t.x * SX, right = (t.x + t.w) * SX, middle = t.x + t.w / 2;
+    float mx = middle * SX, my = (t.y + t.h / 2) * SY, size = std::clamp(t.h * SY * 1.35f, 34.f, 64.f), room = std::max(t.w * SX * 1.1f, 60.f);
+    int align = t.align;
+    float edge = align < 0 ? left : right;
+    if (prompt(middle, t.y)) mx = PROMPT_X, room = PROMPT_ROOM, size = 38, align = 0;
+    else if (state == CONTROL && t.y > 78 && t.y < 190) { // the pad's labels, all of one size
+        align = middle < 320 ? 1 : -1;
+        edge = align > 0 ? 476 : 992;
+        room = align > 0 ? 220 : 410;
+        size = 36;
+    } else if (state == CONTROL) size = std::min(size, 50.f), room = 500;
+    else if (state == OPTIONS) size = std::min(size, 54.f), room = middle > 440 ? 390 : 470;
+    else if (state == TEAM_SELECT) size = 38, room = 330, my -= 9;
+    else if (state == GAME_SELECT) size = 60, room = 640;
+    else if (state == TEAM_EDIT) {
+        size = 54, room = 440;
+        const float w = std::max(396.f, std::min(room, vec_text_width(t.s, size)) + 70);
+        s.plate(mx - w / 2, my - 44, w, 88, 26, PLATE_NIGHT);
+    } else if (state == BATTLE_SELECT) {
+        const bool heading = t.colour != WHITE, toys = middle > 400;
+        size = heading ? 36.f : 46.f;
+        room = toys ? 350.f : 320.f;
+        if (!heading) s.plate(mx - room / 2 - 14, my - 33, room + 28, 66, 22, PLATE_NIGHT);
+    }
+    const float tw = std::min(room, vec_text_width(t.s, size));
+    if (align) mx = align < 0 ? edge + tw / 2 : edge - tw / 2;
+    s.text(t.s, mx, my, size, room, t.selected ? YELLOW : t.colour);
+}
+
 } // namespace
 
 void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
@@ -321,8 +383,9 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
     if (u != s_stamp_u) { s_stamps.clear(); s_stamp_u = u; }
     ground(p, w, h, m, u, ox);
     Sheet s{p, u, ox};
+    const float down = m.state == TEAM_SELECT ? CARD_DOWN : 0;
     // the arrows' red outline goes under the arrow, whichever the game draws first
-    if (m.sel[2] > 0) s.plate(m.sel[0] * SX - 16, m.sel[1] * SY - 16, m.sel[2] * SX + 32, m.sel[3] * SY + 32, 40, PLATE_GOLD);
+    if (m.sel[2] > 0) s.plate(m.sel[0] * SX - 16, m.sel[1] * SY - 14 + down, m.sel[2] * SX + 32, m.sel[3] * SY + 28 - down, 40, PLATE_GOLD);
     for (const HdMenuPic& q : m.pics) if (q.n < 256 || q.n > 257) picture(s, q, m);
     for (const HdMenuPic& q : m.pics) if (q.n == 256 || q.n == 257) picture(s, q, m);
     for (const HdMenuBar& b : m.bars) {
@@ -334,10 +397,6 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
             vec_rect(p, s.X(x + 8), (y + 6) * u, std::max(0.f, bw * std::min(b.value, 1.f) - 16) * u, 6 * u, 3 * u, 0xFFEC8A);
         }
     }
-    for (const HdMenuText& t : m.texts) {
-        const float size = std::clamp(t.h * SY * 1.35f, 34.f, 76.f);
-        const float room = std::max(t.w * SX * 1.08f, 60.f), tw = std::min(room, vec_text_width(t.s, size)); // no wider than the game's
-        const float mx = t.align < 0 ? t.x * SX + tw / 2 : t.align > 0 ? (t.x + t.w) * SX - tw / 2 : (t.x + t.w / 2) * SX;
-        s.text(t.s, mx, (t.y + t.h / 2) * SY, size, room, t.selected ? YELLOW : t.colour);
-    }
+    if (m.state == CONTROL) pad_lines(s);
+    for (const HdMenuText& t : m.texts) line(s, t, m.state);
 }
