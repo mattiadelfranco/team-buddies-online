@@ -131,3 +131,16 @@ bool hd_say(VecPic& p, int cell, float x, float y, float size) {
     }
     return true;
 }
+
+void hd_time_up(VecPic& p, float x, float y, float h) {
+    const VecAt at{x - h / 2, y - h / 2, h / 100};
+    const float k = h / 100;
+    vec_circle(p, x, y, 47 * k, 0xDC2A20, INK, 5 * k);
+    vec_circle(p, x, y, 36 * k, WHITE, 0x96201C, 2 * k);
+    vec_circle(p, x, y, 31 * k, 0x26282C);
+    vec_path(p, "M50 23V29M77 50H71M50 77V71M23 50H29", at, VEC_NONE, WHITE, 4);
+    vec_path(p, "M50 32V50L64 61", at, VEC_NONE, WHITE, 6);
+    vec_path(p, "M22 78L78 22", at, VEC_NONE, INK, 15);
+    vec_path(p, "M20 80L80 20", at, VEC_NONE, 0xDC2A20, 10);
+    vec_path(p, "M20.5 38A32 32 0 0 1 38 14.5", at, VEC_NONE, 0xFF9A76, 3.5f);
+}

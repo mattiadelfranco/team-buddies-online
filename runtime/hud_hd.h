@@ -108,3 +108,4 @@ float hd_line(VecPic& p, const std::string& s, float x, float y, float h, float 
 // the bubble over a talking buddy: its middle at x, y, `size` wide, its point 0.72 of that below; cell: the icon's place on the
 // game's sheet (0 to 15); false: no drawing for that one
 bool hd_say(VecPic& p, int cell, float x, float y, float size);
+void hd_time_up(VecPic& p, float x, float y, float h); // the crossed clock, a circle h high round (x, y)
