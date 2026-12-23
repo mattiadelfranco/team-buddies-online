@@ -38,6 +38,12 @@ if(want==='kinds'){const r=sec('Tipi','Ognuno ha un copricapo che si legge dalla
  c('yeti','Yeti','selvaggio',{face:'evil',glove:'#c4dcea',b:{p:.08},hands:[UP(-1,2.75,1.2,.3),UP(1,2.75,1.2,.3)]});
  c('baywatch','Bagnino','abbagliante',{face:'laugh',b:{p:-.05},hands:[[-1.0,1.45,.25,0,.4,2.2],[1.12,2.6,.2,0,PI,.15]]});}
 if(want==='game'){const r=sec('Da lontano','Otto colori di squadra e otto espressioni in piccolo: la faccia deve leggersi ancora.',1);
- const E=Object.keys(TEAM).filter(k=>k!=='white'),F=['calm','angry','happy','scared','evil','pain','laugh','sad'];const o=E.map((t,i)=>buddy({team:t,face:F[i],yaw:-.5+(i%4)*.3,at:[(i%4-1.5)*4.6+(i>3?.3:-.9),0,i>3?3.2:-2.6],hands:i%3?[UP(-1,1.9),UP(1,2.1)]:undefined}));
+ const E=Object.keys(TEAM).filter(k=>k!=='white'&&k!=='grey'),F=['calm','angry','happy','scared','evil','pain','laugh','sad'];const o=E.map((t,i)=>buddy({team:t,face:F[i],yaw:-.5+(i%4)*.3,at:[(i%4-1.5)*4.6+(i>3?.3:-.9),0,i>3?3.2:-2.6],hands:i%3?[UP(-1,1.9),UP(1,2.1)]:undefined}));
  cell(r,'','',shot(o,1000*D,400*D,{dist:44,fov:14,el:.62,look:1.1,ink:.0056}))}
+if(want==='battle'){const K=[['trooper','Fante',{}],['commando','Commando',{}],['ninja','Ninja',{b:{p:.04}}],['medic','Medico',{}],['stealth','Stealth',{b:{p:.06}}],['superb','Super Buddy',{b:{p:-.06}}],['cyborg','Cyborg',{}]];
+ const r=sec('I sette tipi che si costruiscono in battaglia','Copricapo, emblemi e zaini corretti sui modelli del disco. Sopra di fronte, sotto di spalle.',7);const T7=['blue','red','green','blue','purple','red','orange'];
+ for(const back of[0,1])K.forEach(([k,t,o],i)=>cell(r,t,back?'di spalle':'',shot([buddy({kind:k,team:T7[i],face:['calm','smirk','focus','happy','focus','smirk','calm'][i],yaw:back?2.6:-.40,...o})],420,500,{look:1.85,dist:16.6,fov:16,el:.24,ink:.0105})))}
+if(want==='matrix'){const F=[['calm','Normale'],['angry','Spara'],['pain','Colpito'],['scream','In fiamme'],['cold','Congelato'],['effort','Porta una cassa'],['laugh','Vince'],['sad','Perde']],K=['trooper','commando','ninja','medic','stealth','superb','cyborg'],T7=['blue','red','green','blue','purple','red','orange'];
+ const r=sec('Le facce su ogni tipo','Ninja e Stealth parlano solo con gli occhi; nel Cyborg reagisce anche la metà di metallo.',8);
+ K.forEach((k,i)=>F.forEach(([f,t])=>cell(r,t,'',shot([buddy({kind:k,team:T7[i],face:f,yaw:-.25})],340,300,{look:2.35,dist:11,fov:13,el:.14,ink:.0135}))))}
 window.done=1;

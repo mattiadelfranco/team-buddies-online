@@ -2,7 +2,7 @@
 import * as T from 'three';
 import {mergeVertices} from '/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js';
 export const INK='#0d0d0e',R=.72,H=2.56,CY=1.98;
-export const TEAM={blue:['#386eb6','#224282'],brown:['#a8623c','#6e3a24'],green:['#7fae3e','#4c6e26'],orange:['#ee7f1c','#a84c10'],pink:['#ee6f8c','#a83c5c'],purple:['#9238c0','#581e7e'],red:['#de3e20','#961c22'],yellow:['#eccb1c','#a07c0c'],white:['#e9ecee','#9aa2a8']};
+export const TEAM={blue:['#386eb6','#224282'],brown:['#a8623c','#6e3a24'],grey:['#7c7c8c','#50505f'],green:['#7fae3e','#4c6e26'],orange:['#ee7f1c','#a84c10'],pink:['#ee6f8c','#a83c5c'],purple:['#9238c0','#581e7e'],red:['#de3e20','#961c22'],yellow:['#eccb1c','#a07c0c'],white:['#e9ecee','#9aa2a8']};
 export const ink={w:.012};   // the ink's width: a fraction of the picture's height
 const hullM=new T.ShaderMaterial({side:T.BackSide,uniforms:{q:{value:new T.Vector2(.02,.02)}},vertexShader:`uniform vec2 q;void main(){vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*normal);vec2 d=n.xy;float l=length(d);p.xy+=(l>1e-5?d/max(l,.35):vec2(0.))*q*p.w;p.z+=.0004*p.w;gl_Position=p;}`,fragmentShader:`void main(){gl_FragColor=vec4(.05,.05,.055,1.);}`});
 export const setInk=(px,w,h)=>hullM.uniforms.q.value.set(px*2/w,px*2/h);
@@ -21,6 +21,7 @@ const ring=(n,r,y,sx=1,sz=1,ox=0,oz=0)=>[...Array(n)].map((_,i)=>{const a=-(i+.5
 // lid = [height 0..1 cut from the top, slope inwards (+ angry, - sad)]; low = cut from below. brow = [slope, lift]
 // mouth: k, x (degrees), v (height), s (size)
 const P2=Math.PI*2;
+export const slit=f=>f===FACE.scream?slit(FACE.scared):({...f,e:{...f.e,v:.565,ry:f.e.ry*(f.e.k==='wide'?.80:.84),brow:null},m:{k:'none',x:0,v:.5},x:(f.x||[]).filter(x=>x==='sweat')});
 export const FACE={
  calm:{e:{ry:92},m:{k:'dot',x:45,v:.50}},
  happy:{e:{ry:80,v:.605,lowlid:.16},m:{k:'open',x:0,v:.462,s:.86}},
@@ -45,6 +46,7 @@ export const FACE={
 const X=d=>1024+d/180*1024,Y=v=>1024*(1-v);
 const poly=(g,p,f,w,s)=>{g.beginPath();p.forEach((q,i)=>g[i?'lineTo':'moveTo'](X(q[0]),Y(q[1])));g.closePath();if(f){g.fillStyle=f;g.fill()}if(w){g.lineWidth=w;g.strokeStyle=s||INK;g.stroke()}};
 const WIN=[[-58,.70],[0,.683],[58,.70],[58,.425],[0,.405],[-58,.425]];
+const SLIT=[[-60,.655],[0,.628],[60,.655],[60,.478],[0,.457],[-60,.478]];
 const eye=(g,f,s,k)=>{const e=f.e,kind=k||e.k||'pie',ry=e.ry*1.12,rx=e.rx||(kind==='pie'?ry*.52:ry*.62),x=X(s*(e.gap||17.5)+(kind==='pie'?1:0)),y=Y(e.v||.565);
   g.save();g.translate(x,y);g.lineCap='round';g.lineJoin='round';g.strokeStyle=g.fillStyle='#101214';
   if(kind==='pie'){const[lx,ly]=e.look||[-1,.55],L=Math.hypot(lx,ly)||1,a=Math.atan2(-ly/L,lx/L);
@@ -102,16 +104,26 @@ const PIC={
  hurt(g,f,c,d){base(g,c,d);drawFace(g,f);buckle(g);vee(g);   // bandage round the helmet, plaster, dents
   g.save();g.translate(X(0),Y(.79));for(const[r,y]of[[-.10,-6],[.09,14]]){g.save();g.rotate(r);g.fillStyle='#f3f1e6';g.fillRect(-1100,y-30,2200,52);g.lineWidth=8;g.strokeStyle=INK;g.strokeRect(-1100,y-30,2200,52);g.restore()}g.restore();
   g.save();g.translate(X(30),Y(.345));g.rotate(-.5);g.fillStyle='#f0c9a0';g.beginPath();g.roundRect(-46,-17,92,34,14);g.fill();g.lineWidth=8;g.stroke();g.restore()},
- commando(g,f,c,d){base(g,c,d,{under(g){let s=7;const r=()=>(s=s*16807%2147483647)/2147483647;g.fillStyle=d;for(let i=0;i<46;i++){const x=r()*2048,y=r()*1024,a=r()*3;for(let k=0;k<3;k++){g.beginPath();g.ellipse(x+k*30-30,y+(k%2)*22,44+r()*26,24+r()*14,a,0,P2);g.fill()}}}});
-  drawFace(g,f,WIN,true);poly(g,[[-34,.402],[34,.402],[0,.29]],'#d92b22',10);buckle(g);
-  g.save();g.translate(X(0),Y(.80));g.lineWidth=10;g.strokeStyle=INK;g.fillStyle='#f4f4f0';g.beginPath();g.roundRect(-26,14,52,40,8);g.fill();g.stroke();g.beginPath();g.ellipse(0,-12,56,44,0,0,P2);g.fill();g.stroke();g.fillStyle=INK;for(const s of[-1,1]){g.beginPath();g.ellipse(s*22,-8,14,16,0,0,P2);g.fill()}g.fillRect(-10,26,6,26);g.fillRect(6,26,6,26);g.restore()},
- kungfu(g,f,c,d){base(g,c,d,{dome:'#232327',frame:'#232327',nostraps:1,belt:'#e9b81c'});drawFace(g,f);g.fillStyle=c;g.fillRect(0,Y(.80),2048,72);g.lineWidth=9;g.strokeStyle=INK;g.strokeRect(-20,Y(.80),2100,72);g.beginPath();g.arc(X(0),Y(.765),25,0,P2);g.fillStyle='#e9b81c';g.fill();g.stroke();
-  poly(g,[[-34,.40],[-22,.40],[14,.31],[-6,.31]],'#f4f4f0',8);poly(g,[[34,.40],[22,.40],[-14,.31],[6,.31]],'#f4f4f0',8)},
- medic(g,f,c,d){base(g,c,d,{dome:'#eef0f1',frame:'#c4ccd2'});drawFace(g,f);buckle(g);cross(g,0,.80,56);cross(g,-115,.68,46);cross(g,115,.68,46)},
- stealth(g,f,c,d){base(g,c,d,{frame:'#1b1b1d',under(g){for(const v of[.93,.80,.62,.46,.13]){g.fillStyle='#1b1b1d';g.beginPath();const n=16;for(let i=0;i<=n;i++)g[i?'lineTo':'moveTo'](i/n*2048,Y(v+(i%2?.034:-.012)));for(let i=n;i>=0;i--)g.lineTo(i/n*2048,Y(v+(i%2?-.006:-.05)));g.fill()}}});
-  drawFace(g,f,[[-58,.655],[0,.628],[58,.655],[58,.475],[0,.455],[-58,.475]]);buckle(g,'#8c9094')},
- superb(g,f,c,d){base(g,c,d,{dome:'#232327',frame:'#232327',nostraps:1,nobelt:1});drawFace(g,f);g.fillStyle=INK;g.lineWidth=9;
-  poly(g,[[-40,.375],[40,.375],[48,.30],[0,.135],[-48,.30]],'#e9b81c',12);poly(g,[[-22,.345],[22,.345],[27,.30],[0,.20],[-27,.30]],d,8)},
+ commando(g,f,c,d){base(g,c,d,{frame:'#1b1b1d',under(g){let s=7;const r=()=>(s=s*16807%2147483647)/2147483647;g.fillStyle=d;for(let i=0;i<46;i++){const x=r()*2048,y=r()*1024,a=r()*3;for(let k=0;k<3;k++){g.beginPath();g.ellipse(x+k*30-30,y+(k%2)*22,44+r()*26,24+r()*14,a,0,P2);g.fill()}}}});
+  drawFace(g,f);poly(g,[[-40,.402],[40,.402],[0,.285]],'#d92b22',10);buckle(g);
+  g.save();g.translate(X(0),Y(.80));g.scale(1.3,1.3);g.lineWidth=9;g.strokeStyle=INK;g.fillStyle='#f4f4f0';g.beginPath();g.roundRect(-26,14,52,40,8);g.fill();g.stroke();g.beginPath();g.ellipse(0,-12,56,44,0,0,P2);g.fill();g.stroke();g.fillStyle=INK;for(const s of[-1,1]){g.beginPath();g.ellipse(s*22,-8,14,16,0,0,P2);g.fill()}g.fillRect(-10,26,6,26);g.fillRect(6,26,6,26);g.restore()},
+ ninja(g,f,c,d){base(g,'#232327','#232327',{noframe:1,nostraps:1,nobelt:1});g.lineWidth=9;g.strokeStyle=INK;g.fillStyle=c;g.fillRect(0,Y(.435),2048,Y(.30)-Y(.435));g.strokeRect(-20,Y(.435),2100,Y(.30)-Y(.435));
+  g.fillStyle='#e9b81c';g.fillRect(0,Y(.285),2048,46);g.strokeRect(-20,Y(.285),2100,46);
+  poly(g,[[-66,.668],[0,.64],[66,.668],[66,.468],[0,.446],[-66,.468]],'#8c9094',10);drawFace(g,slit(f),SLIT)},
+ cyborg(g,f,c,d){base(g,c,d,{dome:'#232327',frame:'#232327'});const M='#9aa3ab',m='#6b747c';
+  const h=[[0,1.02],[0,.40],[74,.415],[74,.52],[180,.52],[180,1.02]];poly(g,h,M,10);g.strokeStyle=m;g.lineWidth=9;g.beginPath();g.moveTo(X(118),Y(.52));g.lineTo(X(118),Y(1));g.moveTo(X(0),Y(.80));g.lineTo(X(180),Y(.80));g.stroke();
+  drawFace(g,f);g.save();g.beginPath();[[0,.72],[60,.72],[60,.40],[0,.38]].forEach((q,i)=>g[i?'lineTo':'moveTo'](X(q[0]),Y(q[1])));g.closePath();g.clip();poly(g,[[2,.683],[58,.70],[58,.425],[2,.405]],M,10);
+  // the red eye keeps the lid of the other one, so the metal half has an expression too
+  const e=f.e,k=e.k||'pie',y=Y(e.v||.565),x=X(18.5),w=/up|down|x|squeeze|swirl/.test(k);g.fillStyle='#4a5157';g.beginPath();g.ellipse(x,y,66,62,0,0,P2);g.fill();g.lineWidth=10;g.strokeStyle=INK;g.stroke();g.fillStyle=w?'#7c1a14':'#f0321e';g.beginPath();g.ellipse(x,y,k==='wide'?46:38,w?10:k==='wide'?44:36,0,0,P2);g.fill();if(!w){g.fillStyle='#ffd0c0';g.beginPath();g.arc(x-12,y-12,9,0,P2);g.fill()}
+  if(e.lid){const[H,S]=e.lid,t=y-62+124*H;g.fillStyle=M;g.beginPath();g.moveTo(x-90,t+90*S);g.lineTo(x+90,t-90*S);g.lineTo(x+90,y-120);g.lineTo(x-90,y-120);g.fill();g.lineWidth=19;g.lineCap='round';g.beginPath();g.moveTo(x-72,t+72*S);g.lineTo(x+72,t-72*S);g.stroke()}
+  g.restore();mouth(g,{...f.m,x:f.m.x>20?-42:f.m.x});g.lineWidth=10;g.strokeStyle=INK;g.beginPath();g.moveTo(X(0),Y(.99));g.lineTo(X(0),Y(.69));g.stroke();
+  for(const v of[.745,.80,.855,.905])for(const q of[0]){g.beginPath();g.arc(X(q),Y(v),15,0,P2);g.fillStyle='#e9b81c';g.fill();g.lineWidth=8;g.stroke()}
+  for(let i=0;i<4;i++){g.beginPath();g.roundRect(X(-15)+i*44,Y(.385),44,34,8);g.fillStyle=i%2?'#b98a12':'#e9b81c';g.fill();g.lineWidth=7;g.stroke()}buckle(g)},
+ medic(g,f,c,d){base(g,c,d,{dome:'#eef0f1',frame:'#c4ccd2',under(g){g.fillStyle='#eef0f1';g.fillRect(0,0,2048,Y(.415));g.lineWidth=10;g.strokeStyle=INK;g.strokeRect(-20,-20,2100,Y(.415)+20)}});drawFace(g,f);buckle(g);cross(g,0,.805,66)},
+ stealth(g,f,c,d){base(g,c,d,{noframe:1,nostraps:1,nobelt:1});const zz=(v,a,to)=>{g.fillStyle='#1b1b1d';g.beginPath();const n=20;for(let i=0;i<=n;i++)g[i?'lineTo':'moveTo'](i/n*2048,Y(v+(i%2?a:0)));if(to)g.lineTo(2048,1024),g.lineTo(0,1024);else for(let i=n;i>=0;i--)g.lineTo(i/n*2048,Y(v-.045+(i%2?a:0)));g.closePath();g.fill()};zz(.36,.05);zz(.20,.05,1);
+  g.lineJoin='round';const o=[...Array(40)].map((_,i)=>{const a=i/40*P2;return[Math.sign(Math.cos(a))*Math.abs(Math.cos(a))**.62*60,.562+Math.sign(Math.sin(a))*Math.abs(Math.sin(a))**.7*.092]});poly(g,o.map(([a,b])=>[a*1.13,.562+(b-.562)*1.28]),d,10);drawFace(g,slit(f),o);buckle(g)},
+ superb(g,f,c,d){base(g,c,d,{dome:'#232327',noframe:1,nostraps:1,nobelt:1,under(g){g.fillStyle='#232327';g.fillRect(0,0,2048,Y(.41))}});g.fillStyle='#1b1b1d';g.fillRect(0,Y(.165),2048,34);
+  drawFace(g,f,[[-44,.70],[0,.683],[44,.70],[62,.425],[0,.405],[-62,.425]]);poly(g,[[-42,.385],[42,.385],[50,.315],[0,.10],[-50,.315]],'#e9b81c',12);poly(g,[[-17,.345],[17,.345],[21,.31],[0,.215],[-21,.31]],c,9)},
  eskimo(g,f){base(g,'#c8362a','#7c1a1c',{noframe:1,nostraps:1,nobelt:1});g.lineWidth=9;g.strokeStyle=INK;g.beginPath();g.moveTo(X(0),Y(.39));g.lineTo(X(0),Y(.02));g.stroke();for(const v of[.33,.23]){g.save();g.translate(X(0),Y(v));g.fillStyle='#d9a050';g.beginPath();g.roundRect(-46,-15,92,30,14);g.fill();g.stroke();g.restore()}
   g.fillStyle='#dcb988';g.fillRect(0,Y(.15),2048,60);g.strokeRect(-20,Y(.15),2100,60);drawFace(g,f)},
  legion(g,f){base(g,'#2f4f9c','#1c2f66',{nostraps:1,belt:'#8a5a2c'});drawFace(g,f);poly(g,[[-50,.40],[50,.40],[30,.32],[-30,.32]],'#d92b22',9);for(const s of[-1,1])for(const v of[.21,.14]){g.beginPath();g.arc(X(s*14),Y(v),13,0,P2);g.fillStyle='#e9b81c';g.fill();g.lineWidth=7;g.stroke()}for(const s of[-1,1])poly(g,[[s*66,.45],[s*92,.45],[s*20,.24],[s*2,.24]],s>0?'#f0ece0':null,s>0?9:0)},
@@ -144,7 +156,11 @@ const shT=canvas(128,128,g=>{const q=g.createRadialGradient(64,64,10,64,64,63);q
 const shadow=(w,d,x=.33,z=-.06)=>{const s=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshBasicMaterial({map:shT,transparent:true,depthWrite:false}));s.rotation.x=-Math.PI/2;s.position.set(x,.02,z);return s};
 // things worn: built in the body's own frame
 const WEAR={
- kungfu(b,c){for(const[a,z,l]of[[.5,.5,1.0],[.15,1.0,.8]]){const m=part(loft([ring(4,.05,0,1,2.2),ring(4,.08,l*.55,.8,2.4),ring(4,.09,l,.6,2.2)]),lit({color:c,a:.7}),{facet:true});m.position.copy(surf(168,.765));m.rotation.set(-1.45-a*.4,0,-.55+a,'YXZ');b.add(m)}},
+ ninja(b,c){const k=new T.Group();   // katana across the back, gold belt's knot
+   const m=(R,o)=>part(loft(R),lit(o),{facet:true});k.add(m([ring(6,.10,-1.05),ring(6,.12,.45)],{color:'#3a3a44',a:.55}));const t=m([ring(8,.24,.45,1,.7),ring(8,.24,.53,1,.7)],{color:'#e9b81c',a:.7});k.add(t);k.add(m([ring(6,.085,.53),ring(6,.095,1.12)],{color:'#b8322a',a:.6}));k.position.set(.12,.28,-.86);k.rotation.z=-.72;b.add(k);
+   for(const[x,r,l]of[[-.02,.35,.62],[.10,-.25,.5]]){const e=m([ring(4,.09,-l,1.1,.45),ring(4,.07,0,1,.45)],{color:'#e9b81c',a:.7});e.position.copy(surf(8,.27,.03));e.position.x+=x;e.rotation.set(-.12,.1,r);b.add(e)}const n=m([oct(.10,-.09),oct(.13,0),oct(.10,.09)],{color:'#e9b81c',a:.74});n.position.copy(surf(9,.265,.05));b.add(n)},
+ commando(b){const f=(x0,x1,y0,y1,z0,z1,c)=>part(loft([[[x0+.08,y0,z1],[x1-.08,y0,z1],[x1,y0,z0],[x0,y0,z0]],[[x0+.08,y1,z1],[x1-.08,y1,z1],[x1,y1,z0],[x0,y1,z0]]]),lit({color:c,a:.55}),{facet:true});b.add(f(-.56,.56,-.72,.42,-1.18,-.60,'#2b2b30'));b.add(f(-.60,.60,.20,.50,-1.24,-.60,'#3c3c44'));b.add(f(-.34,.34,-.60,-.12,-1.36,-1.10,'#3c3c44'))},
+ cyborg(b){const m=part(loft([oct(.17,-.05),oct(.17,.12)]),lit({color:'#9aa3ab',a:.6}),{facet:true});m.position.copy(surf(90,.60,-.02));m.rotation.z=-Math.PI/2;b.add(m)},
  superb(b,c,d){const n=10,A=[],B=[];const row=(v,r,w,y0)=>[...Array(n+1)].map((_,i)=>{const a=(180-w+2*w*i/n)*Math.PI/180,q=r+(i%2?.05:0)*(v?1:0);return[q*Math.sin(a),y0,q*Math.cos(a)]});const rows=[row(0,.80,88,.02),row(1,1.0,72,-.62),row(1,1.32,60,-1.25),row(1,1.72,52,-1.72)];const v=[],I=[];rows.forEach(r=>r.forEach(p=>v.push(...p)));const m=n+1;for(let k=0;k<3;k++)for(let i=0;i<n;i++){const a=k*m+i;I.push(a,a+m,a+1,a+1,a+m,a+m+1)}
    const N=v.length/3;rows.forEach(r=>r.forEach(p=>v.push(p[0]*.95,p[1]+.01,p[2]*.95)));const J=[...I];for(let i=0;i<J.length;i+=3)I.push(J[i]+N,J[i+2]+N,J[i+1]+N);const rim=[];for(let i=0;i<=n;i++)rim.push(i);for(let k=1;k<4;k++)rim.push(k*m+n);for(let i=n-1;i>=0;i--)rim.push(3*m+i);for(let k=2;k>0;k--)rim.push(k*m);rim.forEach((a,i)=>{const c=rim[(i+1)%rim.length];I.push(a,c,a+N,c,c+N,a+N)});
    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setIndex(I);g.computeVertexNormals();b.add(part(g,lit({color:'#d8382a',a:.62}),{facet:true}))},
