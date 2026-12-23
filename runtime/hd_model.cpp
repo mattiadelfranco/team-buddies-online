@@ -503,8 +503,8 @@ void paint_leaf(Canvas g) { // two halves folded along the middle, from the tip 
     half(-1, 1.14f, 1.30f, K_INK); half(1, 1.14f, 1.30f, K_INK);
     half(-1, 1, 1, {10, 164, 68}); half(1, 1, 1, {74, 200, 92});
 }
-void paint_sign(Canvas g) { // a wooden board, what it points to on it (a crate), the dark tip; the post's colour in a corner
-    g.rect(0, 0, 32, 32, {232, 165, 72});
+void paint_sign(Canvas g) { // a white board, what it points to on it (a crate), the dark tip; the post's colour in a corner
+    g.rect(0, 0, 32, 32, {248, 248, 246});
     g.rect(0, 0, 14, 2, K_INK); g.rect(0, 0, 2, 15, K_INK);
     g.rect(0, 27, 3, 5, {138, 74, 36});
     g.rect(7.6f, 7.6f, 20.8f, 20.8f, K_INK); g.rect(9, 9, 18, 18, {206, 44, 34});

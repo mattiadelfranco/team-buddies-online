@@ -1145,7 +1145,7 @@ static void draw_polygon() {
                 int light = 0;
                 for (int k = 0; k < n; k++) light += v[k].r + v[k].g + v[k].b;
                 hd_plain = h.look;
-                hd_plain_face(h.look, box[2] - box[0] <= 24 && box[3] - box[1] <= 8, light / (3 * n), rgb);
+                hd_plain_face(h.look, box[2] - box[0] <= 24 && box[3] - box[1] <= 8, light / (3 * n), rgb, h.obj);
                 if (hd_plain == LOOK_CROWN) hd_ink_model(h.obj, st, true);
                 trim = hd_trim_of(h.look, h.obj, v, n, box);
                 if (trim == TRIM_SNOW) hd_plain_face(h.look, true, light / (3 * n), snow);
