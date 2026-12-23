@@ -1,6 +1,7 @@
 // Weapons and objects of the HD version. Plain colours only (no pictures), flat faces, straight sides and exact circles.
 // Every weapon: muzzle towards +z, up = +y, grip at the origin, in the same units as the buddy of parts.js (1 = buddy-local).
 import * as T from 'three';
+import {toCreasedNormals} from '/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js';
 import {part,lit,loft,crate,CR,canvas,rgb,INK,INKW,W,H,TEAM} from './parts.js';
 export const C={blue:'#2742b4',blueD:'#1b2c80',steel:'#a9adb2',steelD:'#74797f',light:'#d5d9d6',dark:'#2a2a2f',red:'#de2a1e',redD:'#9a1c1c',yel:'#f6cf12',org:'#f58a16',orgD:'#b8480e',
  green:'#22ac38',greenD:'#14742a',pur:'#8a2a9c',purD:'#5d1b70',mag:'#e64bd0',pink:'#f7a6ea',ice:'#a5def5',iceD:'#5fb0dc',sky:'#4aa3ee',cyan:'#54e0e0',wood:'#d9771c',woodD:'#8a4412',brown:'#7a5220',brownD:'#4a3014',gold:'#e8a01c',white:'#f6f6f2',lime:'#93bf1c',limeD:'#4a6b38'};
@@ -86,12 +87,25 @@ export const chute=()=>{const K=kit(),n=8,k=8,V=[],I=[],R=1.5,N=n*k;const dome=[
 // ---- base, turrets, pieces. TEAM colours come in as [full, dark]
 const sq=(w,d,y,z=0)=>[[w,y,-d+z],[w,y,d+z],[-w,y,d+z],[-w,y,-d+z]].reverse();
 const disc=(K,x,y,z,r,c,ink=false,n=16,t=.03)=>{const q=loft([ring(n,r,0),ring(n,r,t)]);q.rotateX(Math.PI/2);return K.add(at(P(q,c,.85,{ink,facet:true}),x,y,z))};
-export const turret=(kind,open)=>{const K=kit();K.yt([[0,.98],[.12,.98],[.12,.8],[.75,.72]],C.limeD);
- if(kind=='cannon'){K.yt([[.72,1.12],[1.3,1.12],[1.75,.86]],C.lime);if(open){K.yt([[1.7,.7],[1.77,.7]],'#17171a')}K.zt([[.9,.34],[1.35,.34],[1.95,.58],[2.15,.58]],C.steel,{y:1.2});K.bore(2.15,.42,0,1.2)}
- else{K.slab([[.95,.72],[-.95,.72],[-.95,open?1.5:1.45],...(open?[[-.02,1.5],[.02,1.98]]:[[-.6,1.66],[-.2,1.98]]),...(0?[[-.95,1.5],[-.02,1.5],[.02,1.98]]:[[-.6,1.66],[-.2,1.98]]),[.25,2.05],[.6,1.9],[.95,1.25]],1.5,C.lime);K.slab([[1.0,.86],[.7,.86],[.3,1.95],[.3,2.09],[.62,1.95],[1.0,1.27]],1.0,C.limeD);if(open)K.add(at(P(loft([ring(12,.38,0),ring(12,.38,.02)]),'#17171a',.9,{ink:false}),0,1.505,-.5));
-  if(kind=='gatling'){barrels(K,.8,2.75,.17,.12,5,C.steel);K.g.children.slice(-10).forEach(m=>m.position.y+=1.25);for(const z of[1.1,2.4])K.zt([[z,.33],[z+.16,.33]],C.steelD,{y:1.25})}
-  if(kind=='homing'){K.zt([[.8,.5],[1.2,.5]],C.white,{y:1.3});K.zt([[1.2,.44],[1.55,.6],[2.0,.5]],C.lime,{y:1.3});K.bore(2.0,.36,0,1.3)}
-  if(kind=='flame'){K.zt([[.8,.42],[1.75,.42]],C.lime,{y:1.25});K.zt([[1.75,.44],[2.05,.3]],C.limeD,{y:1.25});K.bore(2.05,.2,0,1.25);K.arrow(.392,1.3,1.25,.55)}}return K.g};
+// turrets are round, like the buddies' helmets: exact circles, smooth sides, rounded edges
+const smooth=(g,c,a=.7,ink=true)=>{const m=part(toCreasedNormals(g,.6),lit({color:c,a}),{ink});return m};
+const arc=(x,y,r,a0,a1,n=8)=>[...Array(n+1)].map((_,i)=>{const a=(a0+(a1-a0)*i/n)*Math.PI/180;return[x+r*Math.cos(a),y+r*Math.sin(a)]});
+export const turret=(kind,open)=>{const K=kit(),N=48;
+ const yt=(R,c,z=0,ink=true)=>K.add(at(smooth(loft(R.map(([r,y])=>ring(N,Math.max(r,.001),y))),c,.7,ink),0,0,z));
+ const zt=(R,c,x=0,y=1.25,n=32)=>{const q=loft(R.map(([z,r])=>ring(n,Math.max(r,.001),z)));q.rotateX(Math.PI/2);return K.add(at(smooth(q,c),x,y,0))};
+ const hole=(r,y,z)=>K.add(at(P(loft([ring(N,r,0),ring(N,r,.02)]),'#17171a',.9,{ink:false,facet:true}),0,y,z));
+ yt([[.98,0],...arc(.9,.1,.08,0,90,5),[.78,.2],[.74,.8]],C.limeD);
+ if(kind=='cannon'){const y=1.28;yt(open?[[.98,.7],...arc(.98,.82,.12,-90,0,5),[1.1,1.2],...arc(.78,1.36,.32,0,90,8),[.7,1.68]]:[[.98,.7],...arc(.98,.82,.12,-90,0,5),[1.1,1.05],...arc(0,1.05,1,0,90,14).map(([a,b])=>[a*1.1,1.05+(b-1.05)*.92])],C.lime);if(open)hole(.66,1.675,0);
+  zt([[.85,.34],[1.35,.34]],C.steel,0,1.2);zt([[1.32,.34],[1.8,.58],...arc(2.05,.52,.08,90,0,5)],C.steel,0,1.2);K.bore(2.13,.42,0,1.2,N)}
+ else{// hood: a quarter circle in front, a smaller one behind, edges rounded all along
+  const pr=open?[[.71,1.0],...arc(.12,1.2,.59,0,90,14),...arc(.1,1.69,.1,90,180,4),[0,1.36],...arc(-.46,1.11,.25,90,180,6),[-.71,1.0]]:[[.71,1.0],...arc(.12,1.2,.59,0,90,14),...arc(-.12,1.2,.59,90,180,14),[-.71,1.0]];
+  const hood=(p,w,b,c)=>{const g=new T.ExtrudeGeometry(new T.Shape(p.map(q=>new T.Vector2(...q))),{depth:w-2*b,bevelEnabled:true,bevelThickness:b,bevelSize:b,bevelOffset:0,bevelSegments:6,curveSegments:1});g.translate(0,0,-(w-2*b)/2);g.rotateY(-Math.PI/2);return K.add(smooth(g,c))};
+  hood(pr,1.75,.28,C.lime);
+  hood([[.95,1.0],...arc(.12,1.2,.83,0,88,14),...arc(.12,1.2,.72,88,0,14),[.84,1.0]],.92,.06,C.limeD);
+  if(open)hole(.33,1.642,-.64).scale.z=.8;
+  if(kind=='gatling'){zt([[.8,.36],...arc(1.12,.3,.08,90,0,4)],C.steelD);for(let i=0;i<5;i++){const a=(i+.5)*2*Math.PI/5,x=.18*Math.cos(a),y=1.25+.18*Math.sin(a);zt([[1.0,.12],[2.75,.12]],C.steel,x,y,20);K.bore(2.75,.075,x,y,20)}zt([[2.35,.34],[2.52,.34]],C.steelD)}
+  if(kind=='homing'){zt([[.8,.46],[1.2,.46]],C.white,0,1.27);zt([[1.18,.46],...arc(1.32,.5,.1,120,90,3),...arc(1.85,.45,.15,90,0,6)],C.lime,0,1.27);K.bore(2.0,.35,0,1.27,N)}
+  if(kind=='flame'){zt([[.8,.42],[1.72,.42]],C.lime);zt([[1.7,.45],...arc(1.85,.33,.12,90,60,3),[2.1,.27]],C.limeD);K.bore(2.1,.19,0,1.25,N);K.arrow(.425,1.3,1.25,.5)}}return K.g};
 export const tower=t=>{const K=kit(),[c,dk]=TEAM[t];K.add(P(loft([sq(2.1,2.1,0),sq(2.1,2.1,1.55)]),c));K.add(P(loft([sq(2.22,2.22,0),sq(2.22,2.22,.22)]),dk));K.add(P(loft([sq(2.22,2.22,1.5),sq(2.22,2.22,1.95)]),C.light));K.add(P(loft([sq(2.0,2.0,1.95),sq(1.45,1.45,2.6)]),C.light));
  for(let f=0;f<4;f++){const Q=kit();for(let i=0;i<5;i++)disc(Q,-1.76+i*.88,1.72,2.22,.11,C.steelD,true,8,.07);disc(Q,0,1.02,2.1,.34,C.white,true);const p=[[-.2,1.0],[.2,1.0],[.4,.22],[-.4,.22]].reverse();Q.face(p,.05,C.white,2.1);disc(Q,0,1.02,2.13,.2,'#17171a');Q.face([[-.09,1.0],[.09,1.0],[.17,.4],[-.17,.4]].reverse(),.03,'#17171a',2.14).children[1]?.removeFromParent();for(const x of[-1.25,1.25]){disc(Q,x,.95,2.1,.42,C.light,true);disc(Q,x,.95,2.13,.28,'#17171a')}Q.g.rotation.y=f*Math.PI/2;K.add(Q.g)}
  const bar=(a,b,w,c)=>{const p=new T.Vector3(...a),q=new T.Vector3(...b),d=q.clone().sub(p),m=P(new T.BoxGeometry(w,d.length(),w),c);m.position.copy(p.add(q).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());K.add(m)};
