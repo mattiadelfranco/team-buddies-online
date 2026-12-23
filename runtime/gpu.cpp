@@ -750,17 +750,24 @@ static void hd_buddy(int which, int view, const GpuDrawState& st) { // a part of
     if (g_interp_on) interp_rec_buddy(*b, s_offx, s_offy, st);
 }
 
-// Apples and lemons. The game has them in the picture of a tree's crown, five in each tile of 64 x 64: a ball of the port's
-// own at each of these places, where the crown's faces of this list have it. They bend with the crown and go with it.
+// Apples, lemons and blue flowers. The game has them in the picture of a tree's crown, five in each tile of 64 x 64 (six
+// flowers): a ball or a flower of the port's own at each of these places, where the crown's faces of this list have it. They bend with the crown and go with it.
 struct Fruit { // on the screen: lines
     float x, y, r;
     u32 on, after;    // the face it is on; it is drawn after that packet, the last of its crown's faces under it
     bool there, gone; // its face is drawn; a face of another tree has covered it since
+    float m[4];       // lines for a texel on its face: x along u and v, y along u and v
+    int which;        // of the places in the picture
 };
+struct FlowerAt { float at[2], petal[3][2]; }; // texels: the yellow middle, the blue petals
+static const FlowerAt FLOWERS[6] = {
+    {{15.5f, 16.3f}, {{10, 13}, {19.5f, 13}, {14.3f, 21.5f}}}, {{46, 17.3f}, {{42, 14}, {50.5f, 14}, {45, 22}}},
+    {{20, 33}, {{14, 32.7f}, {23, 27.7f}, {22, 38.3f}}}, {{42, 35.3f}, {{36.3f, 34.8f}, {45, 30}, {44, 40.5f}}},
+    {{15.3f, 51.6f}, {{16, 46}, {10.5f, 55}, {19.7f, 55}}}, {{50.4f, 53.4f}, {{51, 47.8f}, {46.3f, 56.7f}, {55.5f, 56.7f}}}};
 struct Fruits { std::vector<Fruit> all; struct Face { float x0, y0, x1, y1; u32 addr; }; std::vector<Face> faces; };
 static std::unordered_map<int, Fruits> s_fruits; // by tree: the faces of two trees that touch come mixed
 
-static void fruit_face(std::vector<Fruit>& o, u32 addr, const VertexF* f, const u32* uv, int n, float narrow) {
+static void fruit_face(std::vector<Fruit>& o, u32 addr, const VertexF* f, const u32* uv, int n, float narrow, bool flowers) {
     static const float AT[5][2] = {{13.4f, 17.6f}, {44.2f, 30.6f}, {21.3f, 35.6f}, {51.2f, 48.4f}, {13.4f, 50.5f}};
     int u0 = 255, v0 = 255;
     for (int k = 0; k < n; k++) { u0 = std::min<int>(u0, uv[k] & 255); v0 = std::min<int>(v0, uv[k] >> 8 & 255); }
@@ -776,10 +783,13 @@ static void fruit_face(std::vector<Fruit>& o, u32 addr, const VertexF* f, const 
         const float xu = ((x[1] - x[0]) * cv - (x[2] - x[0]) * bv) / det, xv = ((x[2] - x[0]) * bu - (x[1] - x[0]) * cu) / det;
         const float yu = ((y[1] - y[0]) * cv - (y[2] - y[0]) * bv) / det, yv = ((y[2] - y[0]) * bu - (y[1] - y[0]) * cu) / det;
         const float e = xu * xu + xv * xv + yu * yu + yv * yv, d = xu * yv - xv * yu, size = std::sqrt((e + std::sqrt(std::max(0.f, e * e - 4 * d * d))) / 2);
-        for (const auto& a : AT) {
+        for (int i = 0; i < (flowers ? 6 : 5); i++) {
+            const float* a = flowers ? FLOWERS[i].at : AT[i];
             const float b1 = ((a[0] - u[0]) * cv - (a[1] - v[0]) * cu) / det, b2 = (bu * (a[1] - v[0]) - bv * (a[0] - u[0])) / det, b0 = 1 - b1 - b2;
             if (b0 < 0 || b1 < 0 || b2 < 0 || (t && b0 == 0)) continue;
-            o.push_back({b0 * x[0] + b1 * x[1] + b2 * x[2], b0 * y[0] + b1 * y[1] + b2 * y[2], std::sqrt(std::sqrt(std::fabs(d)) * size), addr, addr, false, false});
+            const float px = b0 * x[0] + b1 * x[1] + b2 * x[2], py = b0 * y[0] + b1 * y[1] + b2 * y[2];
+            if (std::any_of(o.begin(), o.end(), [&](const Fruit& q) { return q.which == i && std::fabs(q.x - px) + std::fabs(q.y - py) < 0.5f; })) continue; // on the edge of two faces
+            o.push_back({px, py, std::sqrt(std::sqrt(std::fabs(d)) * size), addr, addr, false, false, {xu, xv, yu, yv}, i});
         }
     }
 }
@@ -797,6 +807,36 @@ static void fruit_place(Fruits& f) { // all of a tree's of one size, and when ea
     std::sort(f.all.begin(), f.all.end(), [](const Fruit& a, const Fruit& b) { return a.y < b.y; });
 }
 
+// Three round petals and a yellow middle, flat on the crown: they lean as its face does
+static void flower_shape(const Fruit& f, float line, float narrow, std::vector<HdVertex>& v) {
+    static const float R = 3.8f, HEART = 3.1f, IN = 0.92f, PI = std::acos(-1.f);
+    const FlowerAt& w = FLOWERS[f.which];
+    auto disc = [&](const float (&c)[2], float r, bool ink, const float (&dark)[3], const float (&pale)[3]) { // eight-sided, in two plain halves
+        float p[8][2], mid[2];
+        auto put = [&](float u, float t, float (&o)[2]) { o[0] = f.x + f.m[0] * (u - w.at[0]) + f.m[1] * (t - w.at[1]); o[1] = f.y + f.m[2] * (u - w.at[0]) + f.m[3] * (t - w.at[1]); };
+        put(c[0], c[1], mid);
+        for (int k = 0; k < 8; k++) {
+            const float a = PI / 4 * (k + 0.5f);
+            put(c[0] + r * std::cos(a), c[1] + r * std::sin(a), p[k]);
+            if (!ink) continue;
+            const float x = p[k][0] - mid[0], y = p[k][1] - mid[1], l = std::max(0.01f, std::hypot(x, y)); // wider by the line on the screen, however it leans
+            p[k][0] += x / l * line; p[k][1] += y / l * line;
+        }
+        for (int k = 0; k < 8; k++) {
+            const float x = (p[k][0] + p[(k + 1) & 7][0]) / 2 - mid[0], y = (p[k][1] + p[(k + 1) & 7][1]) / 2 - mid[1];
+            const float (&q)[3] = x + 2 * y < 0 ? pale : dark;
+            for (const float (*a)[2] : {&mid, &p[k], &p[(k + 1) & 7]}) v.push_back({(*a)[0] * narrow - s_offx, (*a)[1] - s_offy, 1, (u8)q[0], (u8)q[1], (u8)q[2]});
+        }
+    };
+    static const float INK[3] = {13, 13, 14}, BLUE[3] = {58, 124, 220}, SKY[3] = {92, 176, 250}, AMBER[3] = {246, 164, 0}, SUN[3] = {252, 220, 24};
+    float petal[3][2]; // a little closer in than in the picture: the line around them takes room
+    for (int k = 0; k < 3; k++) for (int i = 0; i < 2; i++) petal[k][i] = w.at[i] + (w.petal[k][i] - w.at[i]) * IN;
+    for (const auto& p : petal) disc(p, R, true, INK, INK);
+    for (const auto& p : petal) disc(p, R, false, BLUE, SKY);
+    disc(w.at, HEART, true, INK, INK);
+    disc(w.at, HEART, false, AMBER, SUN);
+}
+
 static void fruit_draw(const std::vector<Fruit>& all, u32 after, int kind, float narrow) { // an eight-sided ball in plain colours, a black line around it
     static const float COLOUR[2][3] = {{222, 62, 32}, {247, 220, 0}}, RING[4][2] = {{0.38f, -0.92f}, {0.92f, -0.4f}, {0.92f, 0.4f}, {0.38f, 0.92f}}; // radius, height
     const float tilt = 0.72f, up = 0.69f, pi = std::acos(-1.f); // seen from above, as the game's camera does
@@ -804,6 +844,7 @@ static void fruit_draw(const std::vector<Fruit>& all, u32 after, int kind, float
     std::vector<HdVertex> v;
     for (const Fruit& f : all) {
         if (f.after != after || f.gone) continue;
+        if (kind == ON_CROWN_FLOWERS) { flower_shape(f, line * 0.8f, narrow, v); continue; }
         auto tri = [&](const float (&p)[3][2], float light, bool ink) {
             const float* c = COLOUR[kind - 1];
             for (const auto& q : p)
@@ -846,7 +887,8 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, fl
     static int last;
     if (crown && !due && last == obj) return;
     if (crown) { last = obj; s_crown = {1e9f, 1e9f, -1e9f, -1e9f}; }
-    const bool fruits = crown && due && hd_src_fruit(obj);
+    const int on = crown && due ? hd_src_fruit(obj) : ON_CROWN_NOTHING;
+    const bool fruits = on && on != ON_CROWN_CAP;
     if (fruits) s_fruits[obj] = {};
     const DisplayInfo d = gpu_display();
     const float iy = thick * hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
@@ -890,7 +932,7 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, fl
                     for (int k = 0; k < n; k++) uv[k] = word(i + 2 + (u32)k * per);
                     const float q = hd_narrow();
                     Fruits& all = s_fruits[obj];
-                    fruit_face(all.all, addr, f, uv, n, q);
+                    fruit_face(all.all, addr, f, uv, n, q, on == ON_CROWN_FLOWERS);
                     all.faces.push_back({f[0].x / q, f[0].y, f[0].x / q, f[0].y, addr});
                     Fruits::Face& c = all.faces.back();
                     for (int k = 1; k < n; k++) {
@@ -930,6 +972,50 @@ static bool hd_white(u16 clut) {
     const u16* c = gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16;
     for (int k = 1; k < 16; k += 2) if ((c[k] & 0x6318) != 0x6318) return false;
     return true;
+}
+
+// What the game's picture has on a face the port paints plain: the paler petals at the top of a park tree's crown, the snow
+// that runs down a rock's sides. In plain shapes, by where they are in the picture.
+enum HdTrim { TRIM_NONE, TRIM_CAP, TRIM_PETAL, TRIM_SNOW };
+static HdTrim hd_trim_of(int look, int obj, const Vertex* v, int n, const int (&box)[4]) {
+    const int high = box[3] - box[1];
+    if (look == LOOK_SNOW_ROCK) return n == 4 && high > 24 && v[1].v < v[0].v && v[3].v < v[2].v ? TRIM_SNOW : TRIM_NONE;
+    if (look != LOOK_CROWN || hd_src_fruit(obj) != ON_CROWN_CAP) return TRIM_NONE;
+    if (n == 3) return high < 8 ? TRIM_CAP : TRIM_NONE;
+    return high > 16 && v[1].v < v[0].v && v[3].v < v[2].v && std::abs(v[0].u - v[2].u) > std::abs(v[1].u - v[3].u) + 4 ? TRIM_PETAL : TRIM_NONE; // narrower above: not the crown's underside
+}
+static void hd_crown_at(float x, float y, bool pale, u8 (&rgb)[3]) { // smooth, by where on the crown
+    static const float PALE[3] = {150, 240, 96};
+    hd_crown((x - s_crown.x0) / std::max(1.f, s_crown.x1 - s_crown.x0), (y - s_crown.y0) / std::max(1.f, s_crown.y1 - s_crown.y0), rgb);
+    for (int k = 0; k < 3 && pale; k++) rgb[k] = (u8)(rgb[k] + (PALE[k] - rgb[k]) * 0.34f);
+}
+static void hd_trim(HdTrim what, const Vertex* v, const u8 (&snow)[3]) { // corners 1 and 3 above, 0 and 2 below them
+    static const float SNOW[][2] = {{0, .08f}, {.1f, .24f}, {.2f, .34f}, {.32f, .32f}, {.42f, .2f}, {.52f, .18f}, {.62f, .3f}, {.72f, .44f}, {.82f, .42f}, {.92f, .22f}, {1, .08f}},
+                       EDGE[][2] = {{0, .36f}, {.2f, .22f}, {.8f, .22f}, {1, .36f}},
+                       PETAL[][2] = {{.2f, .2f}, {.16f, .42f}, {.18f, .6f}, {.27f, .79f}, {.4f, .93f}, {.5f, .97f}, {.6f, .93f}, {.73f, .79f}, {.82f, .6f}, {.84f, .42f}, {.8f, .2f}};
+    std::vector<HdVertex> out;
+    auto put = [&](float s, float t) {
+        float c[4][2];
+        for (int k = 0; k < 4; k++) { c[k][0] = v[k].x + v[k].px; c[k][1] = v[k].y + v[k].py; }
+        float p[2];
+        for (int k = 0; k < 2; k++) p[k] = (c[1][k] * (1 - s) + c[3][k] * s) * (1 - t) + (c[0][k] * (1 - s) + c[2][k] * s) * t;
+        u8 rgb[3] = {snow[0], snow[1], snow[2]};
+        if (what == TRIM_PETAL) hd_crown_at(p[0], p[1], true, rgb);
+        out.push_back({p[0] - s_offx, p[1] - s_offy, 1, rgb[0], rgb[1], rgb[2]});
+    };
+    auto hang = [&](const float (*e)[2], int n) { // from the upper edge down to this line
+        for (int k = 0; k + 1 < n; k++) {
+            put(e[k][0], 0); put(e[k + 1][0], 0); put(e[k][0], e[k][1]);
+            put(e[k + 1][0], 0); put(e[k + 1][0], e[k + 1][1]); put(e[k][0], e[k][1]);
+        }
+    };
+    if (what == TRIM_SNOW) hang(SNOW, 11);
+    else {
+        hang(EDGE, 4);
+        for (int k = 0; k < 11; k++) { put(.5f, .5f); put(PETAL[k][0], PETAL[k][1]); put(PETAL[(k + 1) % 11][0], PETAL[(k + 1) % 11][1]); }
+    }
+    w2_flush(true);
+    hd_model_out(out);
 }
 
 static void draw_polygon() {
@@ -975,6 +1061,9 @@ static void draw_polygon() {
     if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
     s16 hd_tile = -1, hd_obj = 0, hd_under = -1;
     int hd_plain = LOOK_NONE;
+    bool hd_burnt = false;
+    HdTrim trim = TRIM_NONE;
+    u8 snow[3] = {0, 0, 0};
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
         if (h.fx) return; // an effect the port draws (gpu_hd_fx)
@@ -1058,10 +1147,13 @@ static void draw_polygon() {
                 hd_plain = h.look;
                 hd_plain_face(h.look, box[2] - box[0] <= 24 && box[3] - box[1] <= 8, light / (3 * n), rgb);
                 if (hd_plain == LOOK_CROWN) hd_ink_model(h.obj, st, true);
+                trim = hd_trim_of(h.look, h.obj, v, n, box);
+                if (trim == TRIM_SNOW) hd_plain_face(h.look, true, light / (3 * n), snow);
                 for (int k = 0; k < n; k++) { v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2]; }
+                hd_burnt = h.look == LOOK_STUMP && box[3] - box[1] > 8; // a side: black above, where the tree burnt down
+                if (hd_burnt) for (int k = 0; k < n; k++) if (v[k].v < (box[1] + box[3]) / 2) { v[k].r = (u8)(8 + rgb[0] / 5); v[k].g = (u8)(8 + rgb[1] / 5); v[k].b = (u8)(8 + rgb[2] / 5); }
                 if (hd_plain == LOOK_CROWN) for (int k = 0; k < n; k++) { // smooth, by where on the crown
-                    const float w = std::max(1.f, s_crown.x1 - s_crown.x0), h = std::max(1.f, s_crown.y1 - s_crown.y0);
-                    hd_crown((v[k].x + v[k].px - s_crown.x0) / w, (v[k].y + v[k].py - s_crown.y0) / h, rgb);
+                    hd_crown_at(v[k].x + v[k].px, v[k].y + v[k].py, trim == TRIM_CAP, rgb);
                     v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2];
                 }
             }
@@ -1069,7 +1161,7 @@ static void draw_polygon() {
     }
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0) | (gouraud ? PF_GOURAUD : 0);
     if (tex && (s_e1 & 0x800) && s_tex_disable_allowed) flags &= ~PF_TEXTURED;
-    if (hd_plain) flags = (flags & ~(PF_TEXTURED | PF_RAW | PF_GOURAUD)) | (hd_plain == LOOK_CROWN ? PF_GOURAUD : 0);
+    if (hd_plain) flags = (flags & ~(PF_TEXTURED | PF_RAW | PF_GOURAUD)) | (hd_plain == LOOK_CROWN || hd_burnt ? PF_GOURAUD : 0);
     GpuDrawState ds = st;
     ds.hd_tile = hd_tile;
     if (hd_tile >= 0) ds.hd_net = hd_net_at();
@@ -1086,6 +1178,7 @@ static void draw_polygon() {
         if (quad) { icons_apply(ds, u0, v0, u1 - u0, v1 - v0); if (ds.icon < 0) icons_apply(ds, u0, v0, u1 - u0 + 1, v1 - v0 + 1); }
     }
     w2_submit(W2Prim{W2_POLY, (u8)n, false, false, flags, {v[0], v[1], v[2], v[3]}, 0, 0, 0, ds});
+    if (trim == TRIM_PETAL || trim == TRIM_SNOW) hd_trim(trim, v, snow);
     if (hd_plain == LOOK_CROWN && !s_fruits.empty()) {
         for (auto& t : s_fruits) for (Fruit& a : t.second.all) {
             if (t.first == hd_obj) { a.there = a.there || a.on == g_gpu_packet; continue; }

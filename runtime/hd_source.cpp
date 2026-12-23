@@ -56,7 +56,7 @@ u32 s_trunk_mesh;                        // a tree's
 int s_look;                              // the part being drawn
 struct Tree { float x, z, size; };       // where, in squares, and how large its shadow is
 std::unordered_map<u32, Tree> s_trees;   // those drawn so far, by object
-int s_fruit;                             // what grows on the tree looked at: 1 apples, 2 lemons
+int s_fruit;                             // what is on the crown of the tree looked at: HdOnCrown
 std::unordered_map<int, int> s_fruits;   // the same by model number
 int s_ink;                                // the part of it, for the line around it: a vehicle has one for each, others are all one
 bool s_vehicle;
@@ -310,7 +310,7 @@ static int thing_of(u32 object) {
     auto is = [&](const char* s) { return !strncmp(name, s, strlen(s)); };
     if (is("INF_TREE_") || is("FRN_TREELONG_") || is("FRN_TREE_ROUND")) { // the others (palms, firs...) are not of this shape
         s_trunk_mesh = mem_read32(model + 36) + 0x12C;
-        s_fruit = is("INF_TREE_APPLE") ? 1 : is("INF_TREE_LEMON") ? 2 : 0;
+        s_fruit = is("INF_TREE_APPLE") ? ON_CROWN_APPLES : is("INF_TREE_LEMON") ? ON_CROWN_LEMONS : is("INF_TREE_FLOWER") ? ON_CROWN_FLOWERS : is("FRN_") ? ON_CROWN_CAP : ON_CROWN_NOTHING;
         return mem_read32(object + 120) == 3 ? THING_TREE : THING_STUMP;
     }
     return is("FRN_B_ROCK") ? THING_ROCK : is("FRN_SNOW_ROCK") ? THING_SNOW_ROCK : THING_OTHER;
@@ -572,9 +572,9 @@ HdPacket hd_src_packet(u32 addr) {
 // Trees and rocks as in the pictures: flat faces in one colour, lighter where the light falls. The game's light on the
 // face (grey, about 0x3C in the shade to 0x74) says how light.
 void hd_plain_face(int look, bool small, int light, u8 (&rgb)[3]) {
-    static const u8 COLOR[][2][3] = {{{4, 78, 31}, {7, 150, 58}}, {{80, 39, 27}, {124, 61, 41}}, {{158, 124, 80}, {226, 176, 113}},
+    static const u8 COLOR[][2][3] = {{{4, 78, 31}, {7, 150, 58}}, {{80, 39, 27}, {124, 61, 41}}, {{40, 30, 26}, {78, 58, 47}},
                                      {{104, 58, 27}, {174, 100, 48}}, {{96, 100, 105}, {158, 165, 172}}, {{168, 176, 188}, {244, 247, 250}}};
-    const int c = look == LOOK_CROWN ? 0 : look == LOOK_STUMP && small ? 2 : look == LOOK_ROCK ? 3 : look != LOOK_SNOW_ROCK ? 1 : small ? 5 : 4; // small: where it was cut, the snow on top
+    const int c = look == LOOK_CROWN ? 0 : look == LOOK_STUMP && small ? 2 : look == LOOK_ROCK ? 3 : look != LOOK_SNOW_ROCK ? 1 : small ? 5 : 4; // small: a stump's burnt top, the snow on top
     const float t = std::clamp((float)(light - 0x3C) / (0x74 - 0x3C), 0.f, 1.f);
     for (int k = 0; k < 3; k++) rgb[k] = (u8)(COLOR[c][0][k] + (COLOR[c][1][k] - COLOR[c][0][k]) * t + 0.5f);
 }

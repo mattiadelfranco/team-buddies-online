@@ -17,7 +17,8 @@ HdPacket hd_src_packet(u32 addr);
 enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK }; // scenery drawn in plain colours
 void hd_crown(float x, float y, u8 (&rgb)[3]); // a crown's colour at a point of its box on the screen
 void hd_plain_face(int look, bool little, int light, u8 (&rgb)[3]); // such a face's one colour; little: it shows a few texels only
-int hd_src_fruit(int obj);     // what grows on that tree: 1 apples, 2 lemons, 0 nothing
+enum HdOnCrown { ON_CROWN_NOTHING, ON_CROWN_APPLES, ON_CROWN_LEMONS, ON_CROWN_FLOWERS, ON_CROWN_CAP }; // cap: the paler top of the park's trees, in petals
+int hd_src_fruit(int obj);   // HdOnCrown, of a standing tree by its model's number
 bool hd_src_ink_due(int obj);  // true once per model and list
 bool hd_src_held(u32 addr);    // this packet is drawn later: with those of hd_src_after() of another one
 const std::vector<u32>& hd_src_after(u32 addr);
