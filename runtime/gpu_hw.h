@@ -756,6 +756,46 @@ struct HwRenderer : Renderer {
         for (const HdShape& sh : piece.shapes) draw(sh);
     }
 
+    // a face with a picture of the port's own (hd_model.cpp), in the game's light
+    void hd_picture(const VertexF* v, const GpuDrawState& st) {
+        const int uv[3][2] = {{v[0].u, v[0].v}, {v[1].u, v[1].v}, {v[2].u, v[2].v}};
+        const float bx = (float)(uv[1][0] - uv[0][0]), by = (float)(uv[1][1] - uv[0][1]), cx = (float)(uv[2][0] - uv[0][0]), cy = (float)(uv[2][1] - uv[0][1]), det = bx * cy - by * cx;
+        if (det == 0) return;
+        const HdPiece& piece = hd_picture_piece(st.hd_tile - HD_PICTURE, uv);
+        const float x0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), x1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
+        const float y0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), y1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
+        prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
+        GpuDrawState s = st;
+        s.dither = false;
+        HwVertex p[40];
+        for (const HdShape& sh : piece.shapes) {
+            const int n = std::min<int>(sh.n, 40);
+            for (int k = 0; k < n; k++) {
+                const HdPoint& q = piece.pts[(size_t)sh.first + k];
+                const float dx = q.x - uv[0][0], dy = q.z - uv[0][1], b1 = (dx * cy - dy * cx) / det, b2 = (bx * dy - by * dx) / det, b0 = 1 - b1 - b2;
+                const float w0 = b0 * v[0].w, w1 = b1 * v[1].w, w2 = b2 * v[2].w, w = w0 + w1 + w2, l = (b0 * v[0].g + b1 * v[1].g + b2 * v[2].g) / 240.f;
+                auto lit = [l](u8 c) { return (u8)std::clamp(c * l + 0.5f, 0.f, 255.f); };
+                p[k] = hv((w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w, (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w, lit(q.r), lit(q.g), lit(q.b), 0, 0, 0, s);
+                p[k].w = w;
+            }
+            hd_fan(p, n);
+        }
+    }
+
+    void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st) override {
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (int k = 0; k < n; k++) { x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x); y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y); }
+        if (x1 < x0 || x1 - x0 > 2048 || y1 - y0 > 2048) return;
+        prepare(0, st, 0, (int)std::floor(x0 + dx), (int)std::floor(y0 + dy), (int)std::ceil(x1 + dx), (int)std::ceil(y1 + dy));
+        GpuDrawState s = st;
+        s.dither = false;
+        for (int k = 0; k < n; k++) {
+            HwVertex o = hv(v[k].x + dx, v[k].y + dy, v[k].r, v[k].g, v[k].b, 0, 0, 0, s);
+            o.w = v[k].w;
+            batch.push_back(o);
+        }
+    }
+
     // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners
     void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr) override {
         struct P { float x, y; } p[32], h[66];
@@ -785,6 +825,7 @@ struct HwRenderer : Renderer {
 
     // positions are floats: in-between frames place primitives between pixels
     void tri_f(const VertexF* v, int flags, const GpuDrawState& st) {
+        if (st.hd_tile >= HD_PICTURE) { hd_picture(v, st); return; }
         if (st.hd_tile >= 0) { hd_square(v, st); return; }
         VertexF m[3];
         if (w2on(st)) {

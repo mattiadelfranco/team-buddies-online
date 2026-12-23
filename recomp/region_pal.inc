@@ -309,6 +309,8 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
     {"ENG", 0x8009B988u, "hd_src_part();"},
+    {"ENG", 0x800B20ECu, "hd_src_mesh(c);"},
+    {"ENG", 0x800B24A8u, "hd_src_mesh(c);"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): an order's sides, is its pile complete, where to
     // put a crate
     {"GAME", 0x800E4C50u, "if (big_pad_shape(c)) return;"},

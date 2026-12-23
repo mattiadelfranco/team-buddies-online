@@ -236,12 +236,17 @@ void hd_src_part() {
 }
 
 void hd_src_part_end(CPU*) {
+    hd_model_close(prim_pos());
     if (!s_view || !s_obj || s_depth <= 0 || --s_depth) return;
     const u32 hi = prim_pos();
     if (hi <= s_open || s_spans.size() >= 8192) return;
     if (!s_spans.empty() && s_spans.back().obj == s_obj && s_spans.back().hi == s_open) s_spans.back().hi = hi;
     else s_spans.push_back({s_open, hi, s_obj, 0, s_tree});
 }
+
+void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routines leave through another one)
+    hd_model_close(prim_pos());
+    if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos()); }
 
 void hd_src_list(u32 addr) {
     if (!hd_on()) return;
@@ -253,6 +258,8 @@ void hd_src_list(u32 addr) {
     if (s_built.empty() && s_spans.empty()) return;
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
+    hd_model_list();
+    std::unordered_map<int, u32> lasts; // a model's last packet
     std::vector<Entry> order;
     std::map<int, std::vector<u32>> seen; // the ground's packets by view
     for (u32 guard = 0; guard < 0x100000; guard++) {
@@ -260,7 +267,7 @@ void hd_src_list(u32 addr) {
         if (hdr >> 24) {
             auto g = s_built.find(addr);
             if (g != s_built.end()) {
-                if (ground && hd_ground_has(g->second.tile)) { s_list[addr] = {g->second.tile, g->second.order, 0}; seen[g->second.view].push_back(addr); }
+                if (ground) { HdPacket& h = s_list[addr]; h = {g->second.tile, g->second.order, 0}; h.pad = !hd_ground_has(g->second.tile); seen[g->second.view].push_back(addr); }
                 s_built.erase(g);
                 order.push_back({addr, 0});
             } else {
@@ -269,6 +276,9 @@ void hd_src_list(u32 addr) {
                     s->age = 100; // sent
                     s_list[addr] = {-1, 0, s->obj, s->tree};
                     s_models[s->obj].push_back(addr);
+                    const int m = hd_model_of(addr);
+                    s_list[addr].model = m;
+                    if (m >= 0) lasts[m] = addr;
                     order.push_back({addr, s->obj});
                 }
             }
@@ -276,6 +286,8 @@ void hd_src_list(u32 addr) {
         if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
         addr = hdr & RAM_MASK & ~3u;
     }
+    for (const auto& m : lasts) s_list[m.second].last = true;
+    hd_model_sent();
     if (ground)
         for (auto t = s_trees.begin(); t != s_trees.end();) {
             hd_ground_tree(t->second.x, t->second.z, t->second.stands);

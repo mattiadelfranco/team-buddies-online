@@ -256,6 +256,7 @@ REC_API void hd_src_square(u32 entry, u32 packet);
 REC_API void hd_src_object(u32 object);
 REC_API void hd_src_part();
 REC_API void hd_src_part_end(CPU* c);
+REC_API void hd_src_mesh(CPU* c);
 // battle_mouse.cpp: the mouse aims: a view's camera set; a unit with its pad read, before its pose and at the end of its
 // update; the target the game found for it; the way it walks from where it looks
 REC_API void mouse_aim_view(u32 player);

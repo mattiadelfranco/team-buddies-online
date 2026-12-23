@@ -253,6 +253,8 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800947F4u, "hd_src_part();"},
     {"ENG", 0x80098B58u, "hd_src_part();"},
     {"ENG", 0x800993F0u, "hd_src_part();"},
+    {"ENG", 0x800AFBF8u, "hd_src_mesh(c);"},
+    {"ENG", 0x800AFFB4u, "hd_src_mesh(c);"},
     {"ENG", 0x8006E050u, "if (g_six) six_crates(c);"},
     {"ENG", 0x8006E230u, "if (g_six) six_before_spawn(c);"},
     {"ENG", 0x80078D0Cu, "if (g_six) six_kill_reset();"},
