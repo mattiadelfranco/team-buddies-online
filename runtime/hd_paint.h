@@ -130,3 +130,6 @@ void hd_land_forget(int x, int z);      // the shades around there have changed
 // hd_ground.cpp: the shade of the trees that stand
 float hd_tree_shade(float x, float z);
 bool hd_tree_near(int x, int z);
+// hd_neon.cpp: the virtual maps
+bool hd_neon_read(u32 tiles, u32 vertices); // false: this is not one
+void hd_neon_paint(int x, int z, int out, HdPiece& piece);

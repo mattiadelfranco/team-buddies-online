@@ -284,7 +284,7 @@ struct Land {
     u8 up[N][N];            // of a wall: its high corners
 };
 Land s;
-bool s_on;
+bool s_on, s_neon; // s_neon: a virtual map, hd_neon.cpp paints it
 
 float rise_of(int x, int z) {
     const float a = s.h[z][x], b = s.h[z][x + 1], c = s.h[z + 1][x], d = s.h[z + 1][x + 1];
@@ -879,6 +879,7 @@ float from_pad(V2 w) {
 }
 
 void paint(int x, int z, int out, HdPiece& piece) {
+    if (s_neon) { hd_neon_paint(x, z, out, piece); return; }
     piece = {};
     piece.made = true;
     Painter p{piece, {}};
@@ -1406,12 +1407,15 @@ void read_map(u32 tiles, u32 vertices) {
 void build(u32 tiles, u32 vertices) {
     const auto t0 = std::chrono::steady_clock::now();
     read_map(tiles, vertices);
-    lay_walls();
-    lay_materials();
-    lay_light();
-    lay_patches();
-    lay_borders();
-    lay_things();
+    s_neon = hd_neon_read(tiles, vertices);
+    if (!s_neon) {
+        lay_walls();
+        lay_materials();
+        lay_light();
+        lay_patches();
+        lay_borders();
+        lay_things();
+    }
     s_pieces.assign((size_t)N * N, {});
     std::atomic<int> next{0};
     auto work = [&] {
