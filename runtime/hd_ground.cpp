@@ -245,18 +245,31 @@ float land_light(float wx, float wz) {
     return sun_at(wx, wz) * (1 - 0.10f * cast(wx, wz, soft_h(wx, wz) + 0.15f)) * (1 + 0.45f * relief(wx, wz));
 }
 
+float dark_mean(int x, int z) { // the share of dark corners around one: 1 well inside a dark patch
+    int n = 0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) n += s_plan.dark[std::clamp(z + j, 0, N)][std::clamp(x + i, 0, N)];
+    return n / 9.f;
+}
+Rgb mul(Rgb c, float k) { return {c.r * k, c.g * k, c.b * k}; }
+
 void paint_grass(Painter& p, int x, int z) {
     const Rgb l0 = light_row(z), l1 = light_row(z + 1);
     auto ground = [&](V2 q) { return ground_light(x, z, q); };
+    auto pillow = [&](V2 q) { return bilinear(x + q.x, z + q.z, dark_mean); };
     auto light = [&](V2 q) {
         const Rgb c = {l0.r + (l1.r - l0.r) * q.z, l0.g + (l1.g - l0.g) * q.z, l0.b + (l1.b - l0.b) * q.z};
-        return lit(c, ground(q));
+        return lit(c, ground(q) * (1.05f - 0.10f * pillow(q)));
     };
-    auto dark = [&](V2 q) { return lit(DARK, ground(q)); };
-    auto line = [](V2) { return INK; };
+    auto dark = [&](V2 q) { return lit(DARK, ground(q) * (0.84f + 0.22f * pillow(q))); };
+    // a border has more than one colour, as in the 1999 PC pictures: a thin line in a deep shade of the green, and a
+    // lighter band on each side of it; inside, a patch swells a little towards its middle
+    auto line = [&](V2 q) { return lit({4, 62, 30}, ground(q)); };
+    auto light_rim = [&](V2 q) { return lit(mul(l0, 1.17f), ground(q)); };
+    auto dark_rim = [&](V2 q) { return lit(mul(DARK, 1.32f), ground(q)); };
+    const float RIM = 0.075f;
     const bool d[4] = {s_plan.dark[z][x], s_plan.dark[z][x + 1], s_plan.dark[z + 1][x], s_plan.dark[z + 1][x + 1]};
     const int n = d[0] + d[1] + d[2] + d[3];
-    const float w = 0.025f; // half the border's line
+    const float w = 0.022f; // half the border's line
     const int STEPS = 10;
     auto arc = [&](int c, float r, int k) { // around corner c
         const float a = 1.5707963f * k / STEPS, sx = (c & 1) ? -1.f : 1.f, sz = (c >> 1) ? -1.f : 1.f;
@@ -268,8 +281,12 @@ void paint_grass(Painter& p, int x, int z) {
         if ((c == 1) || (c == 2)) std::reverse(q.begin(), q.end());
         if (to_dark) p.add(q, dark); else p.add(q, light);
     };
-    auto ring = [&](int c) {
+    auto ring = [&](int c, bool dark_inside) {
         for (int k = 0; k < STEPS; k++) {
+            Poly in = {arc(c, 0.5f - w - RIM, k), arc(c, 0.5f - w, k), arc(c, 0.5f - w, k + 1), arc(c, 0.5f - w - RIM, k + 1)};
+            Poly out = {arc(c, 0.5f + w, k), arc(c, 0.5f + w + RIM, k), arc(c, 0.5f + w + RIM, k + 1), arc(c, 0.5f + w, k + 1)};
+            if (c == 1 || c == 2) { std::reverse(in.begin(), in.end()); std::reverse(out.begin(), out.end()); }
+            if (dark_inside) { p.add(in, dark_rim); p.add(out, light_rim); } else { p.add(in, light_rim); p.add(out, dark_rim); }
             Poly q = {arc(c, 0.5f - w, k), arc(c, 0.5f + w, k), arc(c, 0.5f + w, k + 1), arc(c, 0.5f - w, k + 1)};
             if (c == 1 || c == 2) std::reverse(q.begin(), q.end());
             p.add(q, line);
@@ -277,16 +294,20 @@ void paint_grass(Painter& p, int x, int z) {
     };
     if (n >= 3) p.add(SQUARE, dark); else p.add(SQUARE, light);
     if (n == 1 || (n == 2 && d[0] == d[3])) {
-        for (int c = 0; c < 4; c++) if (d[c]) { pie(c, true); ring(c); }
+        for (int c = 0; c < 4; c++) if (d[c]) { pie(c, true); ring(c, true); }
     } else if (n == 3) {
-        for (int c = 0; c < 4; c++) if (!d[c]) { pie(c, false); ring(c); }
+        for (int c = 0; c < 4; c++) if (!d[c]) { pie(c, false); ring(c, false); }
     } else if (n == 2 && d[0] == d[1]) {
         const float a = d[0] ? 0.f : 0.5f;
         p.add({{0, a}, {1, a}, {1, a + 0.5f}, {0, a + 0.5f}}, dark);
+        const Poly lo = {{0, 0.5f - w - RIM}, {1, 0.5f - w - RIM}, {1, 0.5f - w}, {0, 0.5f - w}}, hi = {{0, 0.5f + w}, {1, 0.5f + w}, {1, 0.5f + w + RIM}, {0, 0.5f + w + RIM}};
+        if (d[0]) { p.add(lo, dark_rim); p.add(hi, light_rim); } else { p.add(lo, light_rim); p.add(hi, dark_rim); }
         p.add({{0, 0.5f - w}, {1, 0.5f - w}, {1, 0.5f + w}, {0, 0.5f + w}}, line);
     } else if (n == 2) {
         const float a = d[0] ? 0.f : 0.5f;
         p.add({{a, 0}, {a + 0.5f, 0}, {a + 0.5f, 1}, {a, 1}}, dark);
+        const Poly lo = {{0.5f - w - RIM, 0}, {0.5f - w, 0}, {0.5f - w, 1}, {0.5f - w - RIM, 1}}, hi = {{0.5f + w, 0}, {0.5f + w + RIM, 0}, {0.5f + w + RIM, 1}, {0.5f + w, 1}};
+        if (d[0]) { p.add(lo, dark_rim); p.add(hi, light_rim); } else { p.add(lo, light_rim); p.add(hi, dark_rim); }
         p.add({{0.5f - w, 0}, {0.5f + w, 0}, {0.5f + w, 1}, {0.5f - w, 1}}, line);
     }
 }
@@ -440,8 +461,11 @@ void paint(int x, int z, int out) {
                     if (f.grass) p.add(q, [&](V2 r) { return lit(f.dark ? DARK : light_row(z), ground_light(x, z, r)); });
                     else p.add(q, [&](V2 r) { return lit(f.col, land_light(x + r.x, z + r.z)); });
                 }
-                if (!t.grass) for (const Seg& s : s_seam[z][x]) p.add(capsule(local(s.a), local(s.b), 0.03f), [](V2) { return INK; });
-                for (const Seg& s : s_foot[z][x]) p.add(capsule(local(s.a), local(s.b), 0.045f), [](V2) { return INK; });
+                // outlines in a deep shade of the colour they are on, with a light band beside them on the grass
+                const Rgb deep = t.grass ? Rgb{4, 62, 30} : mul(t.col, 0.42f);
+                if (!t.grass) for (const Seg& s : s_seam[z][x]) p.add(capsule(local(s.a), local(s.b), 0.03f), [&](V2) { return deep; });
+                if (t.grass) for (const Seg& s : s_foot[z][x]) p.add(capsule(local(s.a), local(s.b), 0.13f), [&](V2 q) { return lit(mul(light_row(z), 1.17f), ground_light(x, z, q)); });
+                for (const Seg& s : s_foot[z][x]) p.add(capsule(local(s.a), local(s.b), 0.04f), [&](V2) { return deep; });
                 piece.made = true;
             }
         }
