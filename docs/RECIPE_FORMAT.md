@@ -50,10 +50,9 @@ A piece: u16 disc file (its place in the list above; `0xFFFF`: the author's byte
 and for a copy u32 where it starts. The pieces' lengths add up to the file's size. The manifest is never a copy: a server
 without the disc can read it, at the start of the author's bytes.
 
-**The disc's files** are numbered alike on every edition: file `f` (0 to 6: TIM, TIM.BND, MDL.BND, PLD, PND, CL2, PTH) of level
+**The disc's files** (SCES-02986) go by number: file `f` (0 to 6: TIM, TIM.BND, MDL.BND, PLD, PND, CL2, PTH) of level
 `m` (0 to 45) is `7 m + f`; the script of mission `n` (0 to 53) is `322 + n`. A disc whose file has another SHA-256 cannot make
-the level, and the launcher says so. The levels' files are the same on the European (SCES-02986) and American discs; the
-scripts of the two have not been compared yet.
+the level, and the launcher says so.
 
 **The package**: the files in the order above, deflated with the launcher's own packer (greedy, fixed codes), then the pictures and
 the music as they are, no dates; at most 32 MB. That

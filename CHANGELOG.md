@@ -5,7 +5,12 @@
 ### Added
 - Launcher: a link to the Facebook page (news) in the menu, beside the Discord one.
 - Launcher: a **Community** page with the maps other players shared. Look for one, get it, play it, and share yours after
-  signing in with Discord. Each map is checked by a person before anyone sees it, and is put together from your own disc.
+  signing in with Discord. Each map is checked before it shows, and is put together from your own disc.
+
+### Removed
+- The USA disc (SLUS-00869) and the European one in English, French and German (SCES-01923) are no longer supported: this
+  version needs the European disc in English, Spanish and Italian (SCES-02986). With one of the others chosen the launcher
+  says so and asks for another. Their saves are left where they are, in `savedata`.
 
 ## 0.17.0 - 2026-12-23
 

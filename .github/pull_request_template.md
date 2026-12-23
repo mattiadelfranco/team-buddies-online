@@ -5,7 +5,7 @@
 <!-- What changes. -->
 
 ## Evidence
-<!-- Output of sh tools/check.sh full; for game behaviour, what you ran with the disc (USA / European) and on which system. -->
+<!-- Output of sh tools/check.sh full; for game behaviour, what you ran with the disc and on which system. -->
 
 ## Not in this PR
 <!-- What stays out, and why. -->

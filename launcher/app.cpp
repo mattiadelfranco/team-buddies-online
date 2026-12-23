@@ -85,7 +85,7 @@ static std::wstring ago(long long t) {
 // ---------------------------------------------------------------- app state
 static std::wstring s_dir;         // folder of the launcher (and the game)
 static std::string s_ini;          // teambuddies.ini (TB_INI overrides, like the game)
-static std::wstring s_saves;       // savedata/SLUS-00869 (TB_CARD_DIR overrides the savedata root, like the game)
+static std::wstring s_saves;       // savedata/SCES-02986 (TB_CARD_DIR overrides the savedata root, like the game)
 static std::wstring s_legacy;      // folder of old cardN.mcd images
 static int s_page = 3;             // 0 story mode, 1 settings, 2 patch notes, 3 online (the first shown), 4 maps, 5 offline battle, 6 community
 static int s_tab = 0;              // settings: graphics, display, game, controls
@@ -100,14 +100,17 @@ enum UpdateState { UPD_IDLE, UPD_CHECKING, UPD_LATEST, UPD_AVAILABLE, UPD_FAILED
 static int s_update = UPD_IDLE;
 static std::wstring s_update_tag;  // the newer release's version (UPD_AVAILABLE and after)
 
-// the discs the port knows: the boot executable's name in SYSTEM.CNF, the game's code (its save folder), the region
-// and what the game recompiled from that disc is called after plat::kGameExe's name ("TeamBuddiesEU").
-// A game accepts only the disc it was recompiled from: the launcher starts the one of the disc it sees.
-struct KnownDisc { const char* key; const wchar_t* code; const wchar_t* region; const wchar_t* exe_suffix; const wchar_t* languages; };
-static const KnownDisc k_discs[] = {{"SLUS_008.69", L"SLUS-00869", L"USA", L"", L"English"}, {"SCES_029.86", L"SCES-02986", L"Europe", L"EU", L"English, Italian and Spanish"},
-                                     {"SCES_019.23", L"SCES-01923", L"Europe", L"EU2", L"English, French and German"}};
-struct DiscInfo { int state = 0; std::wstring title, detail, code, track; const KnownDisc* known = nullptr; } static s_disc; // 0 none, 1 recognised, 2 other game, 3 missing
-static const wchar_t* const kDefaultCode = L"SLUS-00869";
+// the disc the port plays: the boot executable's name in SYSTEM.CNF and the game's code (its save folder)
+static const char* const kDiscKey = "SCES_029.86";
+static const wchar_t* const kDiscCode = L"SCES-02986";
+// discs it played up to 0.17.0: recognised only to say so
+struct OldDisc { const char* key; const wchar_t* what; };
+static const OldDisc k_old_discs[] = {{"SLUS_008.69", L"the USA one"}, {"SCES_019.23", L"the one in English, French and German"}};
+static const wchar_t* const kOldDiscTitle = L"This disc no longer works";
+static std::wstring old_disc_detail(const OldDisc& d) {
+    return L"You need the European disc in English, Spanish and Italian (" + std::wstring(kDiscCode) + L"). Yours is " + d.what;
+}
+struct DiscInfo { int state = 0; std::wstring title, detail, track; bool old = false; } static s_disc; // 0 none, 1 recognised, 2 other game or an old disc, 3 missing
 static std::wstring s_saves_root;   // savedata/ (or TB_CARD_DIR): s_saves is this + the disc's code
 struct SaveInfo { int count = 0; long long newest = 0; bool legacy = false; } static s_save;
 static std::vector<std::wstring> s_pads;
@@ -123,7 +126,7 @@ static void save() {
     if (!settings_save(s_ini)) snack(L"Couldn't save teambuddies.ini. Is the game folder read-only?");
 }
 
-// .cue -> first FILE's .bin; Team Buddies (USA) has SLUS_008.69 in SYSTEM.CNF near the start of the data track.
+// .cue -> first FILE's .bin; Team Buddies has kDiscKey in SYSTEM.CNF near the start of the data track.
 // Cached by path and timestamp: it runs whenever the window is activated.
 static void check_disc() {
     static std::string last_path;
@@ -168,29 +171,27 @@ static void check_disc() {
             return;
         }
     }
-    const KnownDisc* found = nullptr;
+    bool found = false;
+    const OldDisc* old = nullptr;
     if (FILE* f = plat::open_file(bin, "rb")) {
         static char buf[1 << 16];
         size_t total = 0, n;
         std::string tail;
-        while (!found && total < (8u << 20) && (n = fread(buf, 1, sizeof buf, f)) > 0) {
+        while (!found && !old && total < (8u << 20) && (n = fread(buf, 1, sizeof buf, f)) > 0) {
             std::string chunk = tail + std::string(buf, n);
-            for (const KnownDisc& d : k_discs)
-                if (chunk.find(d.key) != std::string::npos) { found = &d; break; }
+            found = chunk.find(kDiscKey) != std::string::npos;
+            for (const OldDisc& d : k_old_discs)
+                if (!found && chunk.find(d.key) != std::string::npos) { old = &d; break; }
             tail = chunk.substr(chunk.size() > 16 ? chunk.size() - 16 : 0);
             total += n;
         }
         fclose(f);
     }
-    std::wstring needs;
-    for (const KnownDisc& d : k_discs) needs += (needs.empty() ? L"" : L" or ") + std::wstring(d.code);
     s_disc.state = found ? 1 : 2;
-    s_disc.title = found ? L"Team Buddies (" + std::wstring(found->region) + L")" : L"Not Team Buddies";
-    s_disc.detail = found ? file_name(path) + L" · " + found->code : file_name(path) + L" · the port needs " + needs;
-    s_disc.track = bin;
-    s_disc.code = found ? found->code : L"";
-    s_disc.known = found;
-    s_saves = s_saves_root + (found ? found->code : kDefaultCode) + plat::kSep;
+    s_disc.old = old != nullptr;
+    s_disc.title = found ? L"Team Buddies (Europe)" : old ? kOldDiscTitle : L"Not Team Buddies";
+    s_disc.detail = old ? old_disc_detail(*old) : file_name(path) + L" · " + (found ? L"" : L"the port needs ") + kDiscCode;
+    s_disc.track = found ? bin : L"";
 }
 
 // the same search the game does: a .cue next to the launcher or up to two folders above
@@ -212,7 +213,7 @@ static void find_disc() {
     }
 }
 
-// saves are one file each in savedata/SLUS-00869 (card 1) and its card2 folder; an old memcards/card1.mcd
+// saves are one file each in savedata/SCES-02986 (card 1) and its card2 folder; an old memcards/card1.mcd
 // still counts until the game's next start splits it up
 static void check_saves() {
     SaveInfo v;
@@ -325,8 +326,6 @@ static void tell_first_start(bool chosen) {
     d.detail = s_disc.detail;
     d.game = game_base();
     d.cue = plat::from_ini_path(g_settings.disc);
-    if (s_disc.known) d.languages = s_disc.known->languages;
-    d.pick_language = s_disc.code == L"SCES-02986";
     first_start_disc(d, chosen);
 }
 static void choose_disc() { plat::choose_disc(); }
@@ -417,7 +416,8 @@ void app_disc_chosen(const std::wstring& picked) {
             save();
             tell_first_start(true);
         }
-        disc_problem(bad.state == 2 ? L"That isn't a Team Buddies disc this version knows" : bad.title,
+        if (bad.old) disc_problem(bad.title, bad.detail + L".");
+        else disc_problem(bad.state == 2 ? L"That isn't a Team Buddies disc this version knows" : bad.title,
                      bad.detail + (bad.state == 2 ? L"." : L". Put the .cue and its .bin in the same folder, then choose the .cue again."));
         return;
     }
@@ -435,22 +435,18 @@ static RoomView s_rv;
 static bool s_room_listed;       // it is a public room of this launcher's (--listed): others find it in the list
 static std::string s_pick_sent;  // the "battle ..." line the game has, as far as the launcher knows
 
-// the game for the disc at hand (an unknown disc: the first one's, which says what it needs)
+// the game's file: TeamBuddiesEU (the plain name was the USA disc's game, now another copy of this launcher:
+// tools/package_*.sh)
 static std::wstring game_name() {
     std::wstring name = plat::kGameExe;
-    if (s_disc.known) {
-        const size_t dot = name.rfind(L'.');
-        name.insert(dot == std::wstring::npos ? name.size() : dot, s_disc.known->exe_suffix);
-    }
+    const size_t dot = name.rfind(L'.');
+    name.insert(dot == std::wstring::npos ? name.size() : dot, L"EU");
     return name;
 }
 
 // what Play and the level editor say when the disc's game is not in the folder
 static std::wstring game_missing() {
-    const std::wstring name = game_name();
-    return s_disc.known && s_disc.known->exe_suffix[0]
-               ? L"This folder has no game for the " + std::wstring(s_disc.known->region) + L" disc (" + name + L" is missing)."
-               : name + L" is missing from this folder.";
+    return game_name() + L" is missing from this folder.";
 }
 
 // args: the ONLINE page's room to go to (none: the game as usual); hide: the launcher hides at once
@@ -458,6 +454,7 @@ static void start(const std::vector<std::string>& args, bool hide) {
     if (s_game) return;
     if (s_update == UPD_INSTALLING || s_update == UPD_RESTARTING) return; // the game's files may be mid-swap
     if (s_disc.state == 3 || s_disc.state == 0) { choose_disc(); return; }
+    if (s_disc.old) { snack(s_disc.title + L". " + s_disc.detail + L"."); return; }
     const std::wstring name = game_name();
     const std::wstring exe = s_dir + name;
     if (!exists(exe)) {
@@ -1054,6 +1051,7 @@ static void page_story() {
     if (s_room) sub = L"A room is open. Leave it first to play here.";
     else if (s_game) sub = L"Team Buddies is up and running. Have fun!";
     else if (s_disc.state == 0) sub = L"Choose your Team Buddies disc first, down in the corner.";
+    else if (s_disc.old) sub = L"This disc no longer works. You need the European one, SCES-02986: choose it down in the corner.";
     else if (s_disc.state == 2) sub = L"That doesn't look like Team Buddies. Pick another disc, or hit Play to try it anyway."; // the check may miss
     else if (s_disc.state != 1) sub = L"The disc image isn't where it used to be. Choose it again, down in the corner.";
     page_header(L"Story Mode", sub.c_str());
@@ -1065,7 +1063,7 @@ static void page_story() {
     text(L"Your story, your saves", {pc.x + 20, pc.y + 16, x0 - pc.x - 40, 26}, F_TITLE, col::on_surface);
     const std::wstring hint = s_pads.empty() ? L"The keyboard's ready. Plug a controller in whenever you like."
                                              : L"The keyboard's ready, and so is " + s_pads[0] + L".";
-    if (button_hero(ID_PLAY, {pc.x + 20, pc.y + 102, 148, 46}, L"Play", ic::play, can_play && (s_disc.state == 1 || s_disc.state == 2))) play();
+    if (button_hero(ID_PLAY, {pc.x + 20, pc.y + 102, 148, 46}, L"Play", ic::play, can_play && !s_disc.old && (s_disc.state == 1 || s_disc.state == 2))) play();
     text_fit(hint, {pc.x + 20, pc.y + 44, x0 - pc.x - 60, 54}, F_BODY_SMALL, col::on_surface_variant);
     buddy(x0, pc.y + 48, bw, col::primary, true, false);
 
@@ -1077,7 +1075,7 @@ static void page_story() {
     icon(ic::save, {sc.x + 14, sc.y + 10, 32, 32}, col::on_secondary_container);
     const std::wstring mv = s_save.count == 0 ? L"No saves yet"
                           : std::to_wstring(s_save.count) + (s_save.count == 1 ? L" save" : L" saves");
-    const std::wstring md = s_save.count == 0 ? std::wstring(L"They'll land in savedata") + plat::kSep + (s_disc.code.empty() ? kDefaultCode : s_disc.code.c_str())
+    const std::wstring md = s_save.count == 0 ? std::wstring(L"They'll land in savedata") + plat::kSep + kDiscCode
                                               : L"Last saved " + ago(s_save.newest);
     const float mw = text_width(mv, F_TITLE);
     text(mv, {sc.x + 60, sc.y, mw + 4, sc.h}, F_TITLE, col::on_surface);
@@ -1796,9 +1794,9 @@ static bool online_ids(uint64_t& build, uint64_t& disc) {
 static tbm::About my_about() {
     std::lock_guard<std::mutex> g(s_ids_mutex);
     return tbm::about_make(plat::to_utf8(s_version).c_str(), (uint16_t)s_ids.proto,
-                           s_disc.known ? plat::to_utf8(s_disc.known->code).c_str() : "");
+                           plat::to_utf8(kDiscCode).c_str());
 }
-// "Version 0.15.0  ·  USA disc (SLUS-00869)"
+// "Version 0.15.0  ·  European disc (SCES-02986)"
 static std::wstring about_line(const tbm::About& a) {
     const std::string v = tbm::about_version(a), d = tbm::about_disc(a);
     if (!a.proto && v.empty()) return L"Older version";
@@ -1846,10 +1844,10 @@ static std::wstring others_note(const OnlineList& L) {
                L" using another disc image: you need the same one to play together.";
     if (L.other_both > 0 && s_update == UPD_AVAILABLE)
         return who(L.other_both) +
-               L" on another version or the other region's disc (USA / Europe). A newer version is out: update first.";
+               L" on another version or another disc. A newer version is out: update first.";
     if (L.other_both > 0)
         return who(L.other_both) +
-               L" using the other region's disc (USA / Europe) or another version: you can't play together.";
+               L" using another disc or another version: you can't play together.";
     return L"";
 }
 static void others_banner(const std::wstring& note, Rc r) {
@@ -2023,7 +2021,7 @@ static int solo_map_teams() {
 static std::map<std::string, ui::Picture> s_pics;   // by file name without .png
 static std::atomic<int> s_pics_state{0};             // 0 not asked, 1 being made, 2 made (to read)
 static std::wstring s_pics_exe, s_pics_dir;          // for the worker
-static std::wstring pics_dir() { return s_dir + L"mappics" + plat::kSep + (s_disc.code.empty() ? std::wstring(L"disc") : s_disc.code) + plat::kSep; }
+static std::wstring pics_dir() { return s_dir + L"mappics" + plat::kSep + kDiscCode + plat::kSep; }
 static void pics_worker() {
     plat::run_wait(s_pics_exe, s_dir, {"--map-pictures", plat::to_utf8(s_pics_dir)});
     s_pics_state = 2;
@@ -2896,7 +2894,7 @@ static const wchar_t* const kEditorMin = L"v0.3.0";
 static std::wstring ed_root() { return s_dir + L"leveleditor" + plat::kSep; }
 static std::wstring ed_keys_file() { return ed_root() + L"keys.txt"; }
 static std::wstring ed_work() { return ed_root() + L"work"; }   // the open custom map's edit: made again at each open
-static std::wstring ed_data() { return ed_root() + L"data" + plat::kSep + (s_disc.code.empty() ? L"disc" : s_disc.code); }
+static std::wstring ed_data() { return ed_root() + L"data" + plat::kSep + kDiscCode; }
 static std::wstring ed_tool(const wchar_t* name) {
     return ed_root() + L"editor" + plat::kSep + L"tools" + plat::kSep + name;
 }
@@ -2907,7 +2905,7 @@ static std::wstring ed_python() {
     return ed_root() + L"python/bin/python3";
 #endif
 }
-static bool ed_disc_ok() { return s_disc.state == 1 && s_disc.code == L"SCES-02986"; }
+static bool ed_disc_ok() { return s_disc.state == 1; }
 static std::filesystem::path fs_path(const std::wstring& p) {
 #ifdef _WIN32
     return std::filesystem::path(p);
@@ -3447,7 +3445,7 @@ static void page_maps() {
     if (s_ed_new >= 0) { const int m = s_ed_new; s_ed_new = -1; ed_new_map(m); } // picked in the map picker
     const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING;
     const bool can_edit = ed_disc_ok() && !s_game && !busy;
-    const bool can_play = s_disc.state == 1 && s_disc.code != L"SCES-01923" && !s_game; // that disc's game has no custom levels
+    const bool can_play = s_disc.state == 1 && !s_game;
     const float cardw = (w - 12) / 2, right = x + cardw + 12; // two rows of two
     if (map_card(ID_ED_NEW, {x, 122, cardw, 66}, L"From a game map", L"Take one of the game's maps and change it.", ic::edit, true, can_edit)) {
         std::vector<int> maps;
@@ -3460,9 +3458,7 @@ static void page_maps() {
     if (map_card(ID_MAPS_ADD, {right, 198, cardw, 66}, L"Add a .tbmap file", L"Pick one you were sent, or drop it here.", ic::download, false, true)) plat::choose_map();
     float y = 276;
     if (!ed_disc_ok()) { // why the cards are off
-        const std::wstring why = s_disc.state != 1 ? L"Choose your disc, down in the corner, to make and play maps."
-            : can_play || s_game ? L"Making and changing maps needs the European disc (SCES-02986). With this one you can add and play them."
-                                 : L"Custom maps don't work with this disc (SCES-01923). The other European one (SCES-02986) does everything.";
+        const std::wstring why = L"Choose your disc, down in the corner, to make and play maps.";
         const Rc r = {x, y, w, 44};
         fill(r, col::surface_high, 12);
         icon(ic::info, {r.x + 16, r.y, 20, r.h}, col::tertiary);
@@ -3851,7 +3847,7 @@ static CommunityApp community_app() {
     for (const MapRow& m : s_maps)
         if (m.ok) a.maps.push_back({plat::to_utf8(m.id), m.file, m.name, m.modes + L"  \u00B7  from " + m.made_from, m.base_map, m.host});
     a.can_make = s_disc.state == 1;
-    a.can_play = s_disc.state == 1 && s_disc.code != L"SCES-01923" && !s_game; // that disc's game has no custom levels
+    a.can_play = s_disc.state == 1 && !s_game;
     a.map_name = map_name;
     a.base_type = base_type;
     a.header = page_header;
@@ -4014,8 +4010,8 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
             const std::wstring had = s_version;
             s_version = L"0.16.0";
             s_ids.proto = 32;
-            const std::string here = s_disc.known ? plat::to_utf8(s_disc.known->code) : "SLUS-00869";
-            const char* const there = here == "SLUS-00869" ? "SCES-02986" : "SLUS-00869";
+            const std::string here = plat::to_utf8(kDiscCode);
+            const char* const there = "SLUS-00869"; // a 0.17.0 host's
             l = OnlineList();
             l.state = ONL_OK;
             room("KQ7RM", 3, build | disc, "0.16.0", 32, here.c_str());
@@ -4118,19 +4114,14 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     s_notes_scroll = 400; // the patch notes further down (snapshots step a whole second, so the scroll is there)
     ui::snapshot(dir + L"launcher_patch_notes_scrolled.png", draw, 2);
     s_notes_scroll = 0;
-    { // the Maps page: three maps and one left out, the editor at work, open, failed; the USA disc; no maps
+    { // the Maps page: three maps and one left out, the editor at work, open, failed; no maps
         const DiscInfo disc = s_disc;
         const std::vector<MapRow> maps = s_maps;
-        const auto use = [](const KnownDisc& k) {
-            s_disc = DiscInfo();
-            s_disc.state = 1;
-            s_disc.known = &k;
-            s_disc.code = k.code;
-            s_disc.title = L"Team Buddies (" + std::wstring(k.region) + L")";
-            s_disc.detail = L"Team Buddies.cue \u00B7 " + s_disc.code;
-        };
+        s_disc = DiscInfo();
+        s_disc.state = 1;
+        s_disc.title = L"Team Buddies (Europe)";
+        s_disc.detail = L"Team Buddies.cue \u00B7 " + std::wstring(kDiscCode);
         s_page = 4;
-        use(k_discs[1]);
         s_maps.clear();
         ui::snapshot(dir + L"launcher_maps_none.png", draw, 2);
         for (const wchar_t* n : {L"Red Quarry", L"Flat Quarry", L"Big Flat Quarry"}) {
@@ -4165,9 +4156,6 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::snapshot(dir + L"launcher_maps_editor_failed.png", draw, 2);
         s_ed = ED_IDLE;
         s_ed_share = -1;
-        use(k_discs[0]);
-        ui::snapshot(dir + L"launcher_maps_usa.png", draw, 2);
-        use(k_discs[1]);
         s_page = 0;
         ui::snapshot(dir + L"launcher_story_disc.png", draw, 2);
         s_page = 5;
@@ -4185,8 +4173,14 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::snapshot(dir + L"launcher_story_nodisc.png", draw, 2);
         s_disc.state = 2;
         s_disc.title = L"Not Team Buddies";
-        s_disc.detail = L"Other Game.cue \u00B7 the port needs SLUS-00869 or SCES-02986 or SCES-01923";
+        s_disc.detail = L"Other Game.cue \u00B7 the port needs SCES-02986";
         ui::snapshot(dir + L"launcher_story_othergame.png", draw, 2);
+        s_disc.old = true;
+        s_disc.title = kOldDiscTitle;
+        for (const OldDisc& d : k_old_discs) {
+            s_disc.detail = old_disc_detail(d);
+            ui::snapshot(dir + (&d == k_old_discs ? L"launcher_story_usa.png" : L"launcher_story_sces01923.png"), draw, 2);
+        }
         s_disc = disc;
         s_game = true;
         ui::snapshot(dir + L"launcher_story_running.png", draw, 2);
@@ -4346,7 +4340,7 @@ void app_init(const AppStart& st) {
     s_dir = st.dir;
     s_ini = st.ini;
     s_saves_root = st.card_dir.empty() ? s_dir + L"savedata" + plat::kSep : folder(st.card_dir);
-    s_saves = s_saves_root + kDefaultCode + plat::kSep;   // check_disc() moves it to the disc's own code
+    s_saves = s_saves_root + kDiscCode + plat::kSep;
     s_legacy = st.card_dir.empty() ? s_dir + L"memcards" + plat::kSep : folder(st.card_dir);
     s_cleanup_tries = st.updated ? 8 : 0;
     settings_load(s_ini);

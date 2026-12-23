@@ -1,6 +1,6 @@
 # Building
 
-Building needs your own disc image of *Team Buddies* (USA, SLUS-00869): the recompiler reads the game's
+Building needs your own disc image of *Team Buddies* (Europe, SCES-02986): the recompiler reads the game's
 executables from it. Nothing from the game is in this repository.
 
 Stack: C++17, MSVC (Visual Studio 2022 Build Tools, C++ workload + Windows SDK), Direct3D 11, XAudio2,
@@ -15,8 +15,8 @@ build.bat launcher   :: rebuild only the launcher
 
 Set `DISC=path\to\game.cue` to use another location for the disc image, `GEN` for the recompiled code's folder
 (default `generated\`), `RECOMP_FLAGS` (e.g. `--no-patches`) and `SEEDS` for the hand-written seeds file (default
-`extra_seeds.txt`). The result is in `build\`
-(`TeamBuddiesLauncher.exe`, `TeamBuddies.exe`, `SDL3.dll`). `build.bat sdl` makes `build\TeamBuddiesSDL.exe`,
+`extra_seeds_pal.txt`). The result is in `build\`
+(`TeamBuddiesLauncher.exe`, `TeamBuddiesEU.exe`, `SDL3.dll`). `build.bat sdl` makes `build\TeamBuddiesSDL.exe`,
 a test build of the Linux code paths (SDL3 platform layer, Vulkan renderer) on Windows; it is not shipped.
 
 **Windows programs built on Linux (clang-cl), for testing:** `tools/build_clangcl.sh` builds the same Windows
@@ -63,56 +63,21 @@ for updates it uses the system's libcurl, CommonCrypto and Security.framework.
 ```
 
 `DISC`, `OUT` (default `build-macos/`), `GEN` (the recompiled code, default `generated/`), `RECOMP_FLAGS`,
-`SEEDS` (default `extra_seeds.txt`), `GAME`, `CXX` and `JOBS` can be set. `libSDL3.0.dylib` and `libMoltenVK.dylib`
+`SEEDS` (default `extra_seeds_pal.txt`), `GAME`, `CXX` and `JOBS` can be set. `libSDL3.0.dylib` and `libMoltenVK.dylib`
 are copied next to the game and everything is signed ad hoc (not notarized). It builds with `-ffp-contract=off`
 so arm64 rounds floats like x86 and online play stays in step with Windows and Linux.
 
-**The European disc (SCES-02986), experimental:** the port's patches and hooks (five and six players, the online
-menus, the extra maps) and the runtime's RAM addresses are the USA build's, so a second set exists for the
-European build: `recomp/region_pal.inc` (the recompiler picks `region_usa.inc` or `region_pal.inc` by the boot
-executable) and `runtime/region_pal.inc` (`runtime/region.h`: `ra(address)` gives the European place of a USA
-address when the recompiled code is the European build's, `rec_region.h`). The runtime takes the disc its
-recompiled code names (`game_exe()`, `game_code()` in `rec.h`: the saves go to `savedata/SCES-02986/`) and runs
-at the PAL rate (the display mode the game sets picks 314 lines of 2168 cycles, 49.75 Hz, or NTSC's 263 of 2152).
+**What belongs to the disc.** The port's patches and hooks (five and six players, the online menus, the extra maps) are in
+`recomp/region_pal.inc`; the recompiler takes only the disc they are for. The runtime's RAM addresses are in
+`runtime/region_pal.inc`. The port was born on the USA build (SLUS-00869), so the runtime still names a place by its address
+there and `ra(address)` (`runtime/region.h`) gives SCES-02986's; the USA disc itself is no longer supported. The runtime takes the disc its recompiled code names (`game_exe()`, `game_code()` in `rec.h`: the saves
+go to `savedata/SCES-02986/`) and runs at the PAL rate (the display mode the game sets picks 314 lines of 2168 cycles,
+49.75 Hz, or NTSC's 263 of 2152).
 
-```
-GAME=TeamBuddiesEU SEEDS=$PWD/extra_seeds_pal.txt GEN=$PWD/generated-pal \
-    DISC="path/to/Team Buddies (Europe) (En,Es,It).cue" ./build_mac.sh
-```
-
-`GAME` names the game's file: `TeamBuddiesEU` goes next to the USA build's `TeamBuddies` in the same folder (its
-objects in `obj-TeamBuddiesEU/` and `gen-TeamBuddiesEU/`), with one launcher and one `teambuddies.ini` for both.
-The launcher reads which disc the chosen `.cue` is and starts `TeamBuddies` for the USA disc and `TeamBuddiesEU`
-for the European one (it says so when that game is not in the folder). `misses.txt` is shared by the two games:
-keep `./build_mac.sh misses` to one of them at a time.
-
-The same with `./build.sh` on Linux. On Windows `set GAME=TeamBuddiesEU`, `set SEEDS=extra_seeds_pal.txt`,
-`set GEN=generated-pal` and `set DISC=...` before `build.bat`: `build\TeamBuddiesEU.exe` goes next to the USA
-build's `TeamBuddies.exe` (objects in `build\obj-TeamBuddiesEU\` and `build\gen-TeamBuddiesEU\`).
-
-`extra_seeds_pal.txt` holds the code the recompiler misses on that disc, like `extra_seeds.txt` for the USA one.
-`RECOMP_FLAGS=--no-patches` recompiles a disc plain, without any patch table (also a build of the game that has
-none). Both `region_pal.inc` files are made by `python tools/region_pal.py <USA .cue> generated/ <European .cue>
-generated-pal/`: the two builds share their source, so it pairs their functions and carries every address over;
-the few it cannot pair are checked by hand (`recomp --dis`) in its OVERRIDES. The extra maps are built from the
-European archive too (`cdrom.cpp` knows each disc's layout: the level block starts at entry 213 on the USA disc and
-513 on the European one, the same bytes), but keep Quarry's loading picture: the European disc draws its own
-pictures at 640 x 512, not the 640 x 480 ones the extra maps' letters are cut from. A European build cannot play
-online with a USA one (other code, other RAM), and the matchmaking server keeps them apart by build.
-
-**The other European disc (SCES-01923, En/Fr/De), experimental:** the same code as SCES-02986 at the same addresses,
-but one table in `SYS.BIN` is 480 bytes shorter, so its data, the engine and the overlays sit 0x1E0 lower. It has
-its own tables, `region_sces01923.inc` in `recomp/` and `runtime/`, made by the same script from that disc
-(`tools/region_pal.py` picks the build by the boot executable; `rec_region.h` names the runtime's table), the same
-`extra_seeds_pal.txt`, its saves in `savedata/SCES-01923/`, and its level block starts at entry 473:
-
-```
-GAME=TeamBuddiesEU2 SEEDS=$PWD/extra_seeds_pal.txt GEN=$PWD/generated-sces01923 \
-    DISC="path/to/Team Buddies (Europe) (En,Fr,De).cue" ./build.sh
-```
-
-`TeamBuddiesEU2` is the name the launcher starts for this disc, next to the other two. It plays online only with the
-same disc. Its language screen still shows: the launcher's language setting is SCES-02986's alone for now.
+`GAME` names the game's file, `TeamBuddiesEU` unless set, and the folders of its objects (`obj-TeamBuddiesEU/`,
+`gen-TeamBuddiesEU/`). `extra_seeds_pal.txt` holds the code the recompiler misses. `RECOMP_FLAGS=--no-patches` recompiles a
+disc plain, without any patch table, to study it. The extra maps are built from the disc's archive (`cdrom.cpp`: the level
+block starts at entry 513) but keep Quarry's loading picture.
 
 **Shaders:** `runtime/shaders/*.hlsl` are the one source of both renderers. After editing them run
 `python tools/build_shaders.py`: it writes the HLSL includes that Direct3D 11 compiles at start and the
@@ -141,10 +106,10 @@ are committed, so building needs no shader compiler.
 2. Overlays that share an address (GAME/MNU/ROT/MPLR) are told apart at run time by checking which one is
    currently in memory.
 3. Code the recompiler missed runs in a fallback interpreter and is logged to `misses.txt`. Every build feeds
-   the hand-written `extra_seeds.txt` back into the recompiler; `build.bat misses` (`./build.sh misses`,
+   the hand-written `extra_seeds_pal.txt` back into the recompiler; `build.bat misses` (`./build.sh misses`,
    `./build_mac.sh misses`) feeds `misses.txt` in as well, so a rebuild turns that code into native code. A
    plain build leaves `misses.txt` out on purpose: online play needs the same game build on every platform, so
-   move a real find into `extra_seeds.txt` instead.
+   move a real find into `extra_seeds_pal.txt` instead.
 
 ## Checks
 
@@ -159,7 +124,7 @@ sh tools/check.sh full   # fast, then every C++ source of the Linux and macOS bu
 `full` also checks the boundaries between the folders in `tools/arch_policy.json` with `tools/check_arch.py` (its
 tests: `python3 -m unittest discover -s tools/tests`): the server and the recompiler include only their own files, the
 launcher only the few runtime files it links, Windows headers sit behind `_WIN32` outside the Windows-only files, and
-the runtime names the game's addresses through `ra()` (`runtime/region.h`, once the European build is in). A known
+the runtime names the game's addresses through `ra()` (`runtime/region.h`). A known
 exception goes in the policy's `baseline`, which may only shrink: an entry no longer found fails.
 
 `git config --local core.hooksPath .githooks` (once per clone) runs `fast` on the staged files before each commit and
@@ -177,14 +142,14 @@ so the same input gives the same fingerprints whatever the graphics settings.
 
 ## Release package
 
-No package holds anything from the game. It has the program of each disc without the game's code (`engine` mode of the
+No package holds anything from the game. It has the game's program without the game's code (`engine` mode of the
 build scripts, no disc needed), and `maker/`: the recompiler and LLVM's clang and lld, with which the launcher makes
 `<game>.code` from the player's own disc at the first start (`recomp/make_game.cpp`, `launcher/first_start.cpp`), and again
 after an update that changes it (`maker/id.txt`). Players download and install nothing else.
 
-For each system, build into one folder the three programs and the launcher, then package it:
+For each system, build into one folder the game's program and the launcher, then package it:
 
-| | Programs (`GAME=TeamBuddies`, `TeamBuddiesEU`, `TeamBuddiesEU2`) | Launcher | Package |
+| | Program | Launcher | Package |
 |---|---|---|---|
 | Windows (made on Linux or macOS) | `tools/build_clangcl.sh engine` | `tools/build_clangcl.sh launcher` | `tools/package_win.sh 0.2.0 <source url>` |
 | Linux | `./build.sh engine` | `./build.sh launcher` | `tools/package_linux.sh 0.2.0 <source url>` |
@@ -210,6 +175,9 @@ archives, so a release needs both.
 The scripts write `dist/TeamBuddies-<version>-<system>` and its line in `dist/SHA256SUMS.txt`. They copy an explicit list of
 files, so settings, logs, saves and anything from the disc never end up in it, and stop when a program is older than its
 source or was built with the game's code. They drop the old `SHA256SUMS.txt.sig`: sign after the last one.
+
+The package also holds the launcher a second time as `TeamBuddies`, once the USA disc's game: the launchers up to 0.17.0
+refuse an update without a program of that name.
 
 ### Signed updates
 

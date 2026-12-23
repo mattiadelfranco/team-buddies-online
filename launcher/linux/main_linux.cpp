@@ -258,7 +258,7 @@ void choose_disc() {
         props = SDL_CreateProperties();
         SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, (void*)filters);
         SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 1);
-        SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, "Choose the .cue file of your Team Buddies disc (USA or Europe)");
+        SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, "Choose the .cue file of your Team Buddies disc (Europe, SCES-02986)");
     }
     SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, s_window);
     SDL_ShowFileDialogWithProperties(SDL_FILEDIALOG_OPENFILE, dialog_done, nullptr, props);

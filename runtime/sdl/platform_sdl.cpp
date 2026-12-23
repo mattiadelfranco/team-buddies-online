@@ -394,8 +394,8 @@ std::string platform_ask_disc() {
     }
     if (pick.path.empty()) {
         char msg[256];
-        snprintf(msg, sizeof msg, "No disc image was chosen.\nStart the game with the path of your Team Buddies (%s, %s) "
-                 ".cue file, or put the disc image next to the game.", game_region(), game_code());
+        snprintf(msg, sizeof msg, "No disc image was chosen.\nStart the game with the path of your Team Buddies (Europe, %s) "
+                 ".cue file, or put the disc image next to the game.", game_code());
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Team Buddies", msg, nullptr);
     }
     return pick.path;
