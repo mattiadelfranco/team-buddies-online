@@ -273,6 +273,7 @@ REC_API bool turret_kit(u32 crate);
 REC_API u32 turret_kit_open(u32 crate, u32 flags);
 REC_API u32 turret_kit_item(u32 crate, u32 item);
 REC_API bool turret_kit_pack(CPU* c);
+REC_API bool turret_kit_draw(CPU* c);
 REC_API void turret_team(CPU* c);
 REC_API u64 cd_dat_hash();  // BUDDIES.DAT's index and level entries as on the disc (an edited image differs)
 REC_API u32 extra_file(u32 file);
