@@ -249,6 +249,7 @@ Rgb texel(const Seen& s, int u, int v) { // of the picture it is drawn with, now
     const u16 c = vr[cy * 1024 + ((cx + i) & 1023)];
     return {(c & 31) * 255 / 31.f, (c >> 5 & 31) * 255 / 31.f, (c >> 10 & 31) * 255 / 31.f};
 }
+const Rgb TEAMS[9] = {{0, 123, 255}, {189, 107, 66}, {156, 197, 82}, {255, 132, 16}, {255, 82, 82}, {181, 0, 230}, {189, 16, 0}, {239, 255, 0}, {115, 115, 132}};
 // the teams' colours, for the PlayStation's plain ones: the cloth's and the darker one of the face's band
 void team_of(Rgb c, Rgb& cloth, Rgb& band) {
     struct Team { Rgb game, cloth, band; };
@@ -320,10 +321,9 @@ void hd_model_list() { // a list goes out: which of the models noted are in it i
     for (Seen& s : s_built) if (s.age < 100) s_sent.push_back(s);
     std::sort(s_sent.begin(), s_sent.end(), [](const Seen& a, const Seen& b) { return a.lo < b.lo; });
 }
-bool hd_model_is_arm(int which, bool& belt) {
+HdArm hd_model_arm(int which) {
     const int arm = s_sent[(size_t)which].arm;
-    belt = arm >= 0 && hd_arm_belt(arm);
-    return arm >= 0;
+    return arm < 0 ? HdArm::NO : hd_arm_when(arm);
 }
 int hd_model_of(u32 addr) {
     auto s = std::upper_bound(s_sent.begin(), s_sent.end(), addr, [](u32 a, const Seen& b) { return a < b.lo; });
@@ -357,7 +357,17 @@ bool all_white(u16 clut) { // hit: every colour of the palette is white for a mo
     return true;
 }
 void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVertex>& out) {
-    HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn};
+    HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
+    const u16* p = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
+    Rgb team = TEAMS[0], cloth, band; // the team with a colour of its own in the palette
+    float best = 1e9f;
+    for (Rgb t : TEAMS) for (int i = 1; i < 16; i++) {
+        const float d = std::fabs((p[i] & 31) * 255 / 31.f - t.r) + std::fabs((p[i] >> 5 & 31) * 255 / 31.f - t.g) + std::fabs((p[i] >> 10 & 31) * 255 / 31.f - t.b);
+        if (d < best) { best = d; team = t; }
+    }
+    team_of(team, cloth, band);
+    const Rgb* two[2] = {&cloth, &band};
+    for (int i = 0; i < 2; i++) { v.team[i][0] = two[i]->r; v.team[i][1] = two[i]->g; v.team[i][2] = two[i]->b; }
     if (!eye_of(s, v.eye) || !hd_arm_draw(s.arm, v, out)) out.clear();
 }
 } // namespace
@@ -721,10 +731,9 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
     if (pad) {
         if (u1 - u0 != 63 || v1 - v0 != 63) return -1;
         const Rgb edge = texel(s, u0 + 1, v0 + 1);
-        const Rgb T[9] = {{0, 123, 255}, {189, 107, 66}, {156, 197, 82}, {255, 132, 16}, {255, 82, 82}, {181, 0, 230}, {189, 16, 0}, {239, 255, 0}, {115, 115, 132}};
         Rgb team = edge, cloth, band; // the team whose colour the border has a dark shade of
         float best = -1;
-        for (Rgb t : T) { const V3 a = unit({t.r, t.g, t.b}), b = unit({edge.r, edge.g, edge.b}); const float d = dot(a, b); if (d > best) { best = d; team = t; } }
+        for (Rgb t : TEAMS) { const V3 a = unit({t.r, t.g, t.b}), b = unit({edge.r, edge.g, edge.b}); const float d = dot(a, b); if (d > best) { best = d; team = t; } }
         team_of(team, cloth, band);
         const bool red = cloth.r > 170 && cloth.g < 100;
         const Rgb square = is(team, 0, 123, 255) ? Rgb{30, 110, 206} : by(cloth, 0.96f), border = red ? Rgb{30, 104, 196} : Rgb{204, 42, 40};
@@ -733,7 +742,7 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         { const float k = 1 / std::max(0.01f, std::hypot(lx, ly)); lx *= k; ly *= k; }
         n = number(16 + lamp, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), square, border);
         if (n >= 0 && s_pictures.size() > had) paint_pad({s_pictures.back(), lx, ly}, border, square, (float)lamp / 2);
-    } else if ((page & 0x1F) == 0x0D && u0 >= 64 && v0 >= 64 && u1 <= 127 && v1 <= 127 && u1 - u0 > 48 && v1 - v0 > 48) {
+    } else if ((page & 0x1F) == 0x0D && u0 >= 64 && v0 >= 64 && u1 <= 127 && v1 <= 127 && u1 - u0 > 24 && v1 - v0 > 24) { // a big crate's face comes in quarters
         const Rgb c = texel(s, 96, 68), p = texel(s, 96, 96);
         if (p.r < 200 || p.g < 180 || p.b > 40) return -1;
         const int k = is(c, 255, 0, 0) ? 0 : is(c, 0, 0, 239) ? 1 : is(c, 58, 58, 58) ? 2 : -1;

@@ -15,14 +15,14 @@
 
 namespace {
 
-struct Look { u8 r, g, b, low, ink; };       // low: how light it is where it is turned away, of 255
+struct Look { u8 r, g, b, low, ink, team; }; // low: how light it is where it is turned away, of 255; team: 1 its cloth, 2 the darker one
 struct Corner { float p[3], n[3], out[3]; }; // out: its way for the ink around the thing
 struct Face { u8 look; bool turned; u16 n; u32 first; }; // turned: against its node's plane
 struct Node { float n[3], d; int front, back; u32 first, faces; };
 struct Arm {
     u32 hash = 0, at = 0; char tag[4] = {}; // of two things with one mesh: four letters of the name the loaded model keeps, `at` - 2 before it
     bool halo = false;                      // a white line around the black one
-    bool belt = false;                      // it goes around a body
+    HdArm when = HdArm::AMID;
     std::vector<Look> looks; std::vector<Corner> corners; std::vector<Face> faces; std::vector<Node> nodes; std::vector<u16> index;
 };
 std::vector<Arm> s_arms;
@@ -37,9 +37,9 @@ bool read(Reader& r, Arm& a) {
     a.hash = r.get<u32>(); a.at = r.get<u16>();
     for (char& c : a.tag) c = r.get<char>();
     const u16 flags = r.get<u16>();
-    a.halo = flags & 1; a.belt = flags & 2;
+    a.halo = flags & 1; a.when = flags & 2 ? HdArm::BELT : flags & 4 ? HdArm::LAST : HdArm::AMID;
     const int looks = r.get<u16>(), corners = r.get<u16>(), nodes = r.get<u16>();
-    for (int i = 0; i < looks; i++) { Look l; l.r = r.get<u8>(); l.g = r.get<u8>(); l.b = r.get<u8>(); l.low = r.get<u8>(); l.ink = r.get<u8>(); a.looks.push_back(l); }
+    for (int i = 0; i < looks; i++) { Look l; l.r = r.get<u8>(); l.g = r.get<u8>(); l.b = r.get<u8>(); l.low = r.get<u8>(); l.ink = r.get<u8>(); l.team = l.ink >> 1 & 3; l.ink &= 1; a.looks.push_back(l); }
     for (int i = 0; i < corners; i++) {
         Corner c;
         for (float& v : c.p) v = r.get<s16>() / 16.f;
@@ -102,7 +102,7 @@ int hd_arm_of(u32 hash, u32 mesh) {
     return first;
 }
 
-bool hd_arm_belt(int which) { return s_arms[(size_t)which].belt; }
+HdArm hd_arm_when(int which) { return s_arms[(size_t)which].when; }
 
 bool hd_arm_draw(int which, const HdArmView& v, std::vector<HdVertex>& out) {
     const Arm& a = s_arms[(size_t)which];
@@ -172,8 +172,8 @@ bool hd_arm_draw(int which, const HdArmView& v, std::vector<HdVertex>& out) {
             for (u32 t = 2; t < f.n; t++) for (u32 j : {0u, t - 1, t}) {
                 const float low = l.low / 255.f, b = low + (1.03f - low) * light[a.index[f.first + j]];
                 HdVertex& q = out[o++];
-                auto u = [&](u8 c) { return (u8)std::min(255.f, (v.flash ? 255 : c) * b + 0.5f); };
-                q.r = u(l.r); q.g = u(l.g); q.b = u(l.b);
+                auto u = [&](u8 c, int k) { return (u8)std::min(255.f, (v.flash ? 255 : l.team ? v.team[l.team - 1][k] : c) * b + 0.5f); };
+                q.r = u(l.r, 0); q.g = u(l.g, 1); q.b = u(l.b, 2);
             }
         }
     }

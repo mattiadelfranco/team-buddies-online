@@ -26,13 +26,14 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos); // its face
 void hd_model_close(u32 pos);                                        // ...to here
 void hd_model_list();          // a list goes out
 int hd_model_of(u32 addr);     // the model this packet is a face of, -1
-bool hd_model_is_arm(int which, bool& belt); // ... is one of hd_arms.cpp's; belt: it goes around a body
+enum class HdArm { NO, AMID, BELT, LAST }; // when it is drawn: in the middle of the game's faces, in two halves around a body, after them all
+HdArm hd_model_arm(int which); // ... is one of hd_arms.cpp's
 void hd_model_sent();
 const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE); // triangles on the screen, and a line around it
 
 // hd_arms.cpp: weapons and other things as the port's own drawings (TB_HD_ARMS names their file)
-struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; };
-bool hd_arm_belt(int which);
+struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; };
+HdArm hd_arm_when(int which);
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 bool hd_arm_draw(int which, const HdArmView& view, std::vector<HdVertex>& out);
 

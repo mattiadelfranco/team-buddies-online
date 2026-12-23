@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Trial of the HD look: packs the port's own drawings of weapons and other things for runtime/hd_arms.cpp.
 
-  hd_arms.py PACKAGE.json.gz PLACES.json OUT.bin
+  hd_arms.py PACKAGE.json.gz... PLACES.json OUT.bin
 
 PACKAGE: the drawings (hd-test/armi-oggetti), triangles with one colour per part. PLACES: for each of them the game's meshes it stands
 for, by the hash of their data, and how it lies in the mesh's own axes. The faces of each are put in a tree that gives their order from
@@ -20,12 +20,16 @@ def norm(a):
 
 
 UNIT = 162.9
+TEAM = {"#de3e20": 2, "#961c22": 4}  # the red team's cloth and band: any team's own there
 
 
 def placed(parts, place, keep=lambda n, q: True):
     """Triangles [corner, normal, hull] by look, in the mesh's own axes; hull: a corner's way out for the ink, longer where it is sharp."""
     R, o = place["R"], place["o"]
     turn = lambda v: [dot(r, v) for r in R]
+    S, move = place.get("S", [1, 1, 1]), place.get("move", [0, 0, 0])  # its size against the drawing's, how far from there
+    size = lambda v: [a * b + c for a, b, c in zip(v, S, move)]
+    slant = lambda v: [a / b for a, b in zip(v, S)]
     key = lambda v: tuple(round(x, 1) for x in v)
     out = []
     for n, q in enumerate(parts):
@@ -33,8 +37,8 @@ def placed(parts, place, keep=lambda n, q: True):
             continue
         tri, faces, hull = [], {}, {}
         for i in range(0, len(q["pos"]), 9):
-            p = [[a * UNIT + b for a, b in zip(turn(q["pos"][i + k:i + k + 3]), o)] for k in (0, 3, 6)]
-            m = [norm(turn(q["normal"][i + k:i + k + 3])) for k in (0, 3, 6)]
+            p = [[a * UNIT + b for a, b in zip(turn(size(q["pos"][i + k:i + k + 3])), o)] for k in (0, 3, 6)]
+            m = [norm(turn(slant(q["normal"][i + k:i + k + 3]))) for k in (0, 3, 6)]
             f = norm(cross(sub(p[1], p[0]), sub(p[2], p[0])))
             if f == [0, 0, 0]:
                 continue
@@ -48,7 +52,7 @@ def placed(parts, place, keep=lambda n, q: True):
             c = sum(dot(a, f) for f in s) / len(s)
             hull[k] = [x * min(1.9, 1 / max(c, 0.3)) for x in a]
         rgb = [int(q["color"][i:i + 2], 16) for i in (1, 3, 5)]
-        look = (*rgb, round(q["a"] * 255), 1 if q["ink"] else 0)
+        look = (*rgb, round(q["a"] * 255), (1 if q["ink"] else 0) | (TEAM.get(q["color"], 0) if place.get("team") else 0))
         out.append((look, [[(v, w, hull[key(v)]) for v, w in zip(p, m)] for p, m in tri]))
     return out
 
@@ -142,8 +146,8 @@ def packed(name, place, flags, parts):
         for look, p, pl in here:
             polys += len(p) - 2
             body += struct.pack("<BB", look | (128 if dot(pl[0], n) < 0 else 0), len(p))
-            for v, n, h in p:
-                raw = struct.pack("<3h3b3b", *(small(x, 16, 32767) for x in v), *(small(x, 127, 127) for x in n), *(small(x, 64, 127) for x in h))
+            for v, m, h in p:
+                raw = struct.pack("<3h3b3b", *(small(x, 16, 32767) for x in v), *(small(x, 127, 127) for x in m), *(small(x, 64, 127) for x in h))
                 body += struct.pack("<H", seen.setdefault(raw, len(seen)))
                 if len(seen) > len(pts):
                     pts.append(raw)
@@ -152,7 +156,7 @@ def packed(name, place, flags, parts):
     return "%-22s %s  %4d faces -> %4d, %4d corners, %4d nodes" % (name, place["hash"], len(faces), polys, len(pts), len(nodes)), head + b"".join(struct.pack("<5B", *x) for x in looks) + b"".join(pts) + body
 
 
-HALO, BELT = 1, 2
+HALO, BELT, LAST = 1, 2, 4
 BELTS = ["toy/%d/back" % i for i in (39, 113, 124, 125, 137, 138)]  # they go around the body
 
 
@@ -161,15 +165,22 @@ def one(job):
     return packed(name, place, flags, placed(parts, place))
 
 
-def main(package, places, out):
+def main(*args):
     from multiprocessing import Pool
-    new, jobs = json.load(gzip.open(package))["models"], []
+    *packages, places, out = args
+    new, jobs = {}, []
+    for p in packages:
+        d = json.load(gzip.open(p))
+        for name, m in d.get("models", d).items():
+            new[name] = m if isinstance(m, dict) else {"outline2": False, "parts": m}
     for key, where in json.load(open(places)).items():
-        if key in new:
-            m = new[key]
-            jobs += [(key, w, m["parts"], (HALO if m["outline2"] else 0) | (BELT if key in BELTS else 0)) for w in where]
-        elif not key.startswith(("tower", "flag", "parachute")):
-            print("no drawing:", key)
+        for w in where:
+            m = new.get(w.get("of", key))
+            if not m:
+                print("no drawing:", key)
+                continue
+            parts = [m["parts"][i] for i in w["parts"]] if "parts" in w else m["parts"]
+            jobs.append((key, w, parts, (HALO if w.get("halo", m["outline2"]) else 0) | (BELT if key in BELTS else LAST if key.startswith("turret/") and key.endswith("/body") else 0)))
     done, unique = set(), []
     for j in jobs:
         k = (j[1]["hash"], j[1]["tag"])

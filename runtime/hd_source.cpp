@@ -302,10 +302,9 @@ void hd_src_list(u32 addr) {
     // and what goes around a body in two halves, before it and after
     for (const auto& m : faces) {
         const std::vector<u32>& f = m.second;
-        bool belt = false;
-        const bool arm = hd_model_is_arm(m.first, belt);
-        if (belt && f.size() > 1) { s_list[f.front()].turn = HdPacket::FAR_SIDE; s_list[f.back()].turn = HdPacket::NEAR_SIDE; }
-        else s_list[arm ? f[f.size() / 2] : f.back()].turn = HdPacket::WHOLE;
+        const HdArm arm = hd_model_arm(m.first);
+        if (arm == HdArm::BELT && f.size() > 1) { s_list[f.front()].turn = HdPacket::FAR_SIDE; s_list[f.back()].turn = HdPacket::NEAR_SIDE; }
+        else s_list[arm == HdArm::AMID || arm == HdArm::BELT ? f[f.size() / 2] : f.back()].turn = HdPacket::WHOLE;
     }
     hd_model_sent();
     if (ground)
