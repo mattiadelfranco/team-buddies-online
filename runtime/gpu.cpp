@@ -822,20 +822,26 @@ static void draw_polygon() {
     int hd_plain = TREE_NONE;
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
+        const int hd_view = 1 + (s_offy & 1023) * 1024 + (s_offx & 1023);
         int box[4] = {255, 255, 0, 0}; // of the picture
         for (int k = 0; k < n; k++) { box[0] = std::min<int>(box[0], v[k].u); box[1] = std::min<int>(box[1], v[k].v); box[2] = std::max<int>(box[2], v[k].u); box[3] = std::max<int>(box[3], v[k].v); }
         if (h.tile < 0 && !h.obj && tex && semi && quad && (st.texpage >> 5 & 3) == 1 && st.clut == 0x413E && box[1] == 32 && box[3] <= 64 && box[2] <= 32 &&
             hd_model_glow((v[0].x + v[1].x + v[2].x + v[3].x) / 4.f - s_offx, (v[0].y + v[1].y + v[2].y + v[3].y) / 4.f - s_offy, (float)std::abs(v[3].y - v[0].y))) return;
         if (h.tile < 0 && !h.obj && tex && semi && quad && (st.texpage >> 5 & 3) == 2 && st.clut == 0x413E && box[1] == 32 && box[3] <= 64 && box[2] <= 32) {
             HdVertex q[4];
-            for (int k = 0; k < 4; k++) q[k] = {v[k].x + v[k].px, v[k].y + v[k].py, v[k].pw > 0 ? v[k].pw : 1.f, 0, 0, 0};
-            const std::vector<HdVertex>& m = hd_model_shade(q, v[0].r, v[0].g, v[0].b);
+            for (int k = 0; k < 4; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw > 0 ? v[k].pw : 1.f, 0, 0, 0};
+            const std::vector<HdVertex>& m = hd_model_shade(q);
             w2_flush(true);
-            g_renderer->hd_model(m.data(), (int)m.size(), 0, 0, st, true);
+            g_renderer->hd_model(m.data(), (int)m.size(), (float)s_offx, (float)s_offy, st, true);
+            for (int i : hd_model_over(q, hd_view)) {
+                const std::vector<HdVertex>& o = hd_model_draw(i, hd_ink() * gpu_display().h / 240.f, hd_view);
+                if (!o.empty()) g_renderer->hd_model(o.data(), (int)o.size(), (float)s_offx, (float)s_offy, st);
+            }
             return;
         }
         if (h.tile >= 0) {
             hd_tile = (s16)h.tile;
+            if (h.cam) hd_model_camera(*h.cam);
             if (h.pad) {
                 float gx, gz, light[2] = {0, 0}; // the light along the picture's sides: from two corners on one side
                 hd_ground_glow(gx, gz);
@@ -849,7 +855,7 @@ static void draw_polygon() {
                 hd_tile = p < 0 ? -1 : (s16)(HD_PICTURE + p);
                 if (p >= 0) {
                     hd_under = (s16)h.tile;
-                    for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = v[k].b = 240; v[k].r = k_hd_corners[h.order][k]; }
+                    for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = 240; v[k].r = k_hd_corners[h.order][k]; }
                 }
             } else for (int k = 0; k < n; k++) v[k].u = k_hd_corners[h.order][k];
             double at[4][3];
@@ -868,7 +874,7 @@ static void draw_polygon() {
             if (h.model >= 0) {
                 if (h.last) {
                     w2_flush(true);
-                    const std::vector<HdVertex>& m = hd_model_draw(h.model, hd_ink() * gpu_display().h / 240.f);
+                    const std::vector<HdVertex>& m = hd_model_draw(h.model, hd_ink() * gpu_display().h / 240.f, hd_view);
                     if (!m.empty()) g_renderer->hd_model(m.data(), (int)m.size(), (float)s_offx, (float)s_offy, st);
                 }
                 return;
@@ -877,10 +883,10 @@ static void draw_polygon() {
             const int p = h.tree || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
             if (p >= 0) {
                 hd_tile = (s16)(HD_PICTURE + p);
-                for (int k = 0; k < n; k++) {
-                    v[k].u &= 63; v[k].v &= 63;
-                    v[k].r = v[k].g = v[k].b = (u8)std::min(255.f, 240 * hd_picture_light(v[k].g)); // 240: as painted
-                }
+                HdVertex q[3];
+                for (int k = 0; k < 3; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw, 0, 0, 0};
+                const float l = hd_picture_light(q, v[0].g);
+                for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = (u8)std::min(255.f, 240 * l + 0.5f); } // 240: as painted
             }
             if (h.tree && tex) {
                 u8 uv[4][2], rgb[3];

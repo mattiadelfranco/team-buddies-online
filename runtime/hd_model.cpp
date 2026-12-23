@@ -30,13 +30,14 @@ Rgb by(Rgb c, float k) { return {std::min(255.f, c.r * k), std::min(255.f, c.g *
 Rgb deep(Rgb c, float k = 1) { auto f = [k](float v) { v /= 255; return 255 * k * (0.52f * v * v + 0.10f * v); }; return {f(c.r), f(c.g), f(c.b)}; } // its own shade: darker and fuller
 
 // what a point is painted with: the team's colour or one of these
-enum Ink : u8 { TEAM, BAND, INK, WHITE, SHADED, YELLOW, GLOVE, BOOT, INKS };
+enum Ink : u8 { TEAM, BAND, INK, WHITE, YELLOW, GLOVE, BOOT, INKS };
 struct Point { V3 p, n; Ink ink; };
 struct Shape { std::vector<Point> v; std::vector<std::array<int, 3>> t; bool pill = false; std::vector<V3> hull; std::vector<int> corner; };
 
 // ---------------------------------------------------------------- the pill
 // along x from the feet (2) to the top of the hat (419), around it; the face looks along +y
-const float R = 124, LOW = 92, HIGH = 295, FOOT = 2, TOP = 419, TALL = TOP - FOOT;
+// (the mock-up's measures: 2.56 tall, 0.72 round, a half sphere on top and a shallower bowl below)
+const float FOOT = 2, TOP = 419, TALL = TOP - FOOT, UNIT = TALL / 2.56f, R = 0.72f * UNIT, LOW = FOOT + 0.72f * R, HIGH = TOP - R;
 float radius(float x) {
     if (x < LOW) { const float t = std::clamp((LOW - x) / (LOW - FOOT), 0.f, 1.f); return R * std::sqrt(1 - t * t); }
     if (x > HIGH) { const float t = std::clamp((x - HIGH) / (TOP - HIGH), 0.f, 1.f); return R * std::sqrt(1 - t * t); }
@@ -96,7 +97,8 @@ struct Pill {
         std::vector<float> xs; // rows: even on the side, by angle on the ends
         const int fine = ink == TEAM ? 2 : 1, up = 9 * fine;
         for (int k = 0; k < 7; k++) xs.push_back(LOW - (LOW - FOOT) * std::cos(1.5707963f * k / 7));
-        for (int k = 0; k < 8; k++) xs.push_back(LOW + (HIGH - LOW) * k / 8);
+        const int side = ink == WHITE ? 24 : 8; // the face changes colour with its height
+        for (int k = 0; k < side; k++) xs.push_back(LOW + (HIGH - LOW) * k / side);
         for (int k = 0; k <= up; k++) xs.push_back(HIGH + (TOP - HIGH) * std::sin(1.5707963f * k / up));
         const int around = 32 * fine;
         const float w = 6.2831853f * R / around;
@@ -140,13 +142,12 @@ const Shape& pill(bool plain) {
             b.area([=](P2 p) { return d(p) + w; }, in);
         };
         for (float g : {-1.f, 1.f}) { const P2 p0 = at(g * 72, 0.50f), p1 = at(g * 180, 0.52f); b.area([=](P2 p) { return line(p, p0, p1, 2.2f); }, INK); }
-        figure({{-68, .675f}, {0, .655f}, {68, .675f}, {72, .45f}, {0, .435f}, {-72, .45f}}, BAND, 2.6f);
-        figure({{-57, .662f}, {0, .645f}, {57, .662f}, {57, .46f}, {0, .44f}, {-57, .46f}}, WHITE, 2.2f);
-        figure({{-56, .658f}, {0, .641f}, {56, .658f}, {56, .632f}, {0, .614f}, {-56, .632f}}, SHADED, 0);
+        figure({{-68, .675f}, {0, .655f}, {68, .675f}, {72, .45f}, {0, .435f}, {-72, .45f}}, BAND, 2.3f);
+        figure({{-57, .662f}, {0, .645f}, {57, .662f}, {57, .46f}, {0, .44f}, {-57, .46f}}, WHITE, 1.75f);
         for (float g : {-1.f, 1.f}) {
-            const P2 e = at(g * 17, .548f);
-            b.area([=](P2 p) { return oval(p, e.a, e.x, 15.5f, 35); }, INK);
-            const P2 k0 = {e.a - 1, e.x - 1}, k1 = {e.a - 19, e.x + 21}, k2 = {e.a - 19, e.x - 7}; // the bite out of it
+            const P2 e = at(g * 17 + 1, .548f);
+            b.area([=](P2 p) { return oval(p, e.a, e.x, 15.1f, 35.8f); }, INK);
+            const P2 k0 = {e.a - 2.2f, e.x - 0.8f}, k1 = {e.a - 22.3f, e.x + 21.2f}, k2 = {e.a - 22.3f, e.x - 6.5f}; // the bite out of it
             b.area([=](P2 p) {
                 auto half = [&](P2 m, P2 n) { return ((n.x - m.x) * (p.a - m.a) - (n.a - m.a) * (p.x - m.x)) / std::hypot(n.a - m.a, n.x - m.x); };
                 return -std::min({half(k0, k2), half(k2, k1), half(k1, k0)});
@@ -157,8 +158,8 @@ const Shape& pill(bool plain) {
         for (float g : {-1.f, 1.f}) figure({{g * 46, .475f}, {g * 66, .475f}, {g * 66, .24f}, {g * 46, .24f}}, INK, 0);
         const float y0 = FOOT + TALL * .235f, y1 = FOOT + TALL * .31f;
         b.area([=](P2 p) { return std::fabs(p.x - (y0 + y1) / 2) - (y1 - y0) / 2; }, INK);
-        figure({{-19, .275f}, {19, .275f}, {22, .24f}, {17, .175f}, {-17, .175f}, {-22, .24f}}, YELLOW, 2.4f);
-        figure({{-17, .835f}, {-8, .845f}, {0, .785f}, {8, .845f}, {17, .835f}, {4, .715f}, {-4, .715f}}, YELLOW, 2.4f);
+        figure({{-19, .275f}, {19, .275f}, {22, .24f}, {17, .175f}, {-17, .175f}, {-22, .24f}}, YELLOW, 1.9f);
+        figure({{-17, .835f}, {-8, .845f}, {0, .785f}, {8, .845f}, {17, .835f}, {4, .715f}, {-4, .715f}}, YELLOW, 1.9f);
     }
     s = std::move(b.s);
     s.pill = true;
@@ -181,7 +182,7 @@ Shape loft(const std::vector<std::vector<V3>>& rings, Ink ink, const Turn& w) {
         V3 c = unit(cross(p[f[1]] - p[f[0]], p[f[2]] - p[f[0]]));
         if (dot(c, p[f[0]] - mid) < 0) c = c * -1;
         const int first = (int)s.v.size();
-        for (int k : f) s.v.push_back({p[k], unit(c * 0.55f + unit(p[k] - mid) * 0.45f), ink});
+        for (int k : f) s.v.push_back({p[k], c, ink});
         s.t.push_back({first, first + 1, first + 2});
     }
     s.hull = p; // the line around it: its corners pushed out from the middle
@@ -195,19 +196,19 @@ std::vector<V3> sole(float w, float l0, float l1, float y, float c) { return {{-
 const Shape& hand(bool left) {
     static Shape s[2];
     const float g = left ? -1.f : 1.f;
-    if (s[left].v.empty()) s[left] = loft({ring8(.17f, -.38f), ring8(.33f, -.20f), ring8(.35f, .10f), ring8(.20f, .36f)}, GLOVE, {{0, 0, 1}, {-1, 0, 0}, {0, 1, 0}, {42, -4, 16 * g}, 176});
+    if (s[left].v.empty()) s[left] = loft({ring8(.17f, -.38f), ring8(.33f, -.20f), ring8(.35f, .10f), ring8(.20f, .36f)}, GLOVE, {{0, 0, 1}, {-1, 0, 0}, {0, 1, 0}, {42, -4, 16 * g}, UNIT});
     return s[left];
 }
 const Shape& boot(bool left) {
     static Shape s[2];
     const float g = left ? -1.f : 1.f;
-    if (s[left].v.empty()) s[left] = loft({sole(.46f, .52f, .90f, 0, .20f), sole(.46f, .52f, .90f, .16f, .20f), sole(.40f, .48f, .80f, .42f, .20f), sole(.28f, .42f, .34f, .66f, .14f)}, BOOT, {{0, 0, 1}, {0, -1, 0}, {1, 0, 0}, {42, 30, 2 * g}, 150});
+    if (s[left].v.empty()) s[left] = loft({sole(.46f, .52f, .90f, 0, .20f), sole(.46f, .52f, .90f, .16f, .20f), sole(.40f, .48f, .80f, .42f, .20f), sole(.28f, .42f, .34f, .66f, .14f)}, BOOT, {{0, 0, 1}, {0, -1, 0}, {1, 0, 0}, {42, 30, 2 * g}, UNIT});
     return s[left];
 }
 
 // ---------------------------------------------------------------- one model as it was drawn
 struct Seen {
-    int kind = 0, age = 0, view = 0;
+    int kind = 0, age = 0, drawn = 0; // where on the screen its view is, 0: not yet
     u32 lo = 0, hi = 0, model = 0, col = 0;
     u16 clut = 0, page = 0; int u = 0, v = 0;
     double m[3][3], at[3];
@@ -249,13 +250,34 @@ Rgb texel(const Seen& s, int u, int v) { // of the picture it is drawn with, now
 // the teams' colours, for the PlayStation's plain ones: the cloth's and the darker one of the face's band
 void team_of(Rgb c, Rgb& cloth, Rgb& band) {
     struct Team { Rgb game, cloth, band; };
-    static const Team T[] = {{{0, 123, 255}, {46, 111, 196}, {28, 64, 138}}, {{255, 0, 0}, {222, 62, 32}, {150, 28, 34}}};
+    static const Team T[] = {{{0, 123, 255}, {56, 110, 182}, {34, 66, 130}}, {{255, 0, 0}, {222, 62, 32}, {150, 28, 34}}};
     for (const Team& t : T) if (std::fabs(c.r - t.game.r) + std::fabs(c.g - t.game.g) + std::fabs(c.b - t.game.b) < 100) { cloth = t.cloth; band = t.band; return; }
     cloth = {c.r * 0.76f + 34, c.g * 0.76f + 26, c.b * 0.62f + 26}; // the same step from plain to painted
     band = {cloth.r * 0.64f, cloth.g * 0.52f, cloth.b * 0.72f};
 }
 
+// The mock-up's light: one direction in the world, for all; from low where a face is turned away to 1.03. The view's camera
+// (hd_source.cpp) says how the world lies in it: its x and z axes; up is square to both.
+const V3 LIGHT = {-0.683f, 0.75f, -0.347f};
+struct Eye { float ox = 0, oy = 0, x = 0, y = 1; } s_eye; // how many pixels wide and high a thing as big as its distance is
+V3 s_light = unit({-0.683f, -0.75f, -0.347f}), s_x, s_up, s_z;
+bool s_world = false;
+float lit(V3 n, float low) { return low + (1.03f - low) * smooth(-0.35f, 0.85f, dot(n, s_light)); }
+V3 seen_at(const HdVertex& v) { return {(v.x - s_eye.ox) * v.w / s_eye.x, (v.y - s_eye.oy) * v.w / s_eye.y, v.w}; } // from the screen back to the view
+
 } // namespace
+
+void hd_model_camera(const HdCamera& c) {
+    if (!c.known || s_eye.x <= 0) return;
+    auto axis = [&](int k) { const double* a[3] = {c.m[0], c.m[1], c.m[2]}; return unit({(float)((a[0][k] - s_eye.ox * a[2][k]) / s_eye.x), (float)((a[1][k] - s_eye.oy * a[2][k]) / s_eye.y), (float)a[2][k]}); };
+    s_x = axis(0); s_z = axis(2); s_up = unit(cross(s_x, s_z));
+    if (s_up.y > 0) s_up = s_up * -1;
+    s_light = unit(s_x * LIGHT.x + s_up * LIGHT.y + s_z * LIGHT.z);
+    s_world = true;
+    static const bool tell = getenv("TB_HD_DUMP") != nullptr;
+    static int told = 0;
+    if (tell && told++ % 20000 == 0) plog("axes x %.2f %.2f %.2f up %.2f %.2f %.2f z %.2f %.2f %.2f light %.2f %.2f %.2f\n", s_x.x, s_x.y, s_x.z, s_up.x, s_up.y, s_up.z, s_z.x, s_z.y, s_z.z, s_light.x, s_light.y, s_light.z);
+}
 
 void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos) {
     s_on = false;
@@ -274,6 +296,9 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos) {
     s.ox = (float)((s32)gte_read_ctrl(24) / 65536.0); s.oy = (float)((s32)gte_read_ctrl(25) / 65536.0);
     s.h = (float)(gte_read_ctrl(26) & 0xFFFF);
     s.wide = g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.f : 1.f;
+    // the game squeezes the picture through the matrix, a row for each direction: the rows' lengths say how much
+    auto len = [&](int r) { return (float)std::sqrt(s.m[r][0] * s.m[r][0] + s.m[r][1] * s.m[r][1] + s.m[r][2] * s.m[r][2]); };
+    if (len(2) > 0) s_eye = {s.ox, s.oy, s.h * s.wide * len(0) / len(2), s.h * len(1) / len(2)};
     s_open = s;
     s_on = true;
 }
@@ -303,10 +328,11 @@ void hd_model_sent() {
 }
 
 // the model as triangles on the screen, those turned away left out
-const std::vector<HdVertex>& hd_model_draw(int which, float line_w) {
+const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view) {
     static std::vector<HdVertex> out;
     out.clear();
     if (which < 0 || which >= (int)s_sent.size()) return out;
+    s_sent[(size_t)which].drawn = view;
     const Seen& s = s_sent[(size_t)which];
     Rgb inks[INKS];
     bool plain = false;
@@ -318,7 +344,7 @@ const std::vector<HdVertex>& hd_model_draw(int which, float line_w) {
         for (Rgb& i : inks) i = base;
         if (!plain) {
             team_of(base, inks[TEAM], inks[BAND]);
-            inks[INK] = {16, 17, 19}; inks[WHITE] = {255, 255, 255}; inks[SHADED] = {196, 201, 204}; inks[YELLOW] = {247, 220, 0};
+            inks[INK] = {16, 17, 19}; inks[WHITE] = {255, 255, 255}; inks[YELLOW] = {247, 220, 0};
         }
         shape = &pill(plain);
     } else {
@@ -326,7 +352,7 @@ const std::vector<HdVertex>& hd_model_draw(int which, float line_w) {
         shape = is_hand ? &hand(s.kind == HAND_LEFT) : &boot(s.kind == BOOT_LEFT);
         const Rgb c = {(float)(s.col & 255), (float)(s.col >> 8 & 255), (float)(s.col >> 16 & 255)};
         inks[GLOVE] = s.col == 0xB2B2B2 ? Rgb{255, 255, 255} : c;
-        inks[BOOT] = s.col == 0x191919 ? Rgb{46, 46, 51} : c;
+        inks[BOOT] = s.col == 0x191919 ? Rgb{38, 38, 42} : c;
     }
     // where the camera is, from the model
     double inv[3][3], (&m)[3][3] = const_cast<Seen&>(s).m;
@@ -346,21 +372,12 @@ const std::vector<HdVertex>& hd_model_draw(int which, float line_w) {
         o.x = (float)(s.ox + c[0] * s.h / c[2] * s.wide); o.y = (float)(s.oy + c[1] * s.h / c[2]); o.w = (float)(c[2] / 4096);
         return true;
     };
-    // One light for all units, from above on the left of the picture, so that they always look round: a lit side, a full
-    // shade of the colour's own on the other, light from the ground at its rim, a soft reflection and a small bright one
-    const bool hand_ = s.kind == HAND || s.kind == HAND_LEFT, boot_ = s.kind == BOOT_ || s.kind == BOOT_LEFT;
-    auto seen = [&](V3 p, bool place) { V3 o; float* q[3] = {&o.x, &o.y, &o.z}; for (int r = 0; r < 3; r++) *q[r] = (float)(m[r][0] * p.x + m[r][1] * p.y + m[r][2] * p.z + (place ? s.at[r] : 0)); return o; };
-    auto shade = [&](Rgb c, V3 n0, V3 p, bool white) {
-        static const V3 L = unit({-0.50f, -0.68f, -0.54f});
-        const V3 n = unit(seen(n0, false)), v = unit(seen(p, true) * -1), h = unit(L + v);
-        const float d = dot(n, L), rim = 1 - std::clamp(dot(n, v), 0.f, 1.f);
-        const float lit = smooth(-0.45f, 0.95f, d);
-        const Rgb dark = white ? Rgb{c.r * 0.58f, c.g * 0.63f, c.b * 0.74f} : Rgb{c.r * 0.40f, c.g * 0.40f, c.b * 0.46f}, bright = mix(by(c, 1.16f), K_WHITE, white ? 0.f : 0.10f);
-        Rgb o = lit < 0.55f ? mix(dark, c, lit / 0.55f) : mix(c, bright, (lit - 0.55f) / 0.45f);
-        o = mix(o, by(c, 0.92f), 0.45f * smooth(0.55f, 0.95f, rim) * smooth(0.1f, -0.7f, d));
-        const float e = std::max(0.f, dot(n, h));
-        if (!hand_) o = mix(o, K_WHITE, (boot_ ? 0.10f : 0.24f) * std::pow(e, 9.f) + (boot_ ? 0.16f : 0.52f) * std::pow(e, 60.f));
-        return o;
+    const float low = s.kind == BODY ? 0.84f : s.kind == HAND || s.kind == HAND_LEFT ? 0.80f : 0.45f;
+    auto shade = [&](Rgb c, V3 n) {
+        V3 o;
+        float* q[3] = {&o.x, &o.y, &o.z};
+        for (int r = 0; r < 3; r++) *q[r] = (float)((m[r][0] * n.x + m[r][1] * n.y + m[r][2] * n.z) / std::sqrt(m[r][0] * m[r][0] + m[r][1] * m[r][1] + m[r][2] * m[r][2]));
+        return by(c, lit(unit(o), low));
     };
     auto put = [](HdVertex& o, Rgb c) { auto u = [](float v) { return (u8)std::clamp(v + 0.5f, 0.f, 255.f); }; o.r = u(c.r); o.g = u(c.g); o.b = u(c.b); };
     static std::vector<HdVertex> at;
@@ -378,7 +395,15 @@ const std::vector<HdVertex>& hd_model_draw(int which, float line_w) {
             for (int c : t) out.push_back(big[(size_t)c]);
         }
     }
-    for (size_t i = 0; i < at.size(); i++) { const Ink k = shape->v[i].ink; put(at[i], shade(inks[k], shape->v[i].n, shape->v[i].p, k == WHITE || k == SHADED || k == GLOVE)); }
+    for (size_t i = 0; i < at.size(); i++) {
+        const Ink k = shape->v[i].ink;
+        Rgb c = inks[k];
+        if (k == WHITE && !plain) { // the helmet's shade on the top of the face
+            const float t = (0.665f - (shape->v[i].p.x - FOOT) / TALL) / 0.225f;
+            c = t < 0.22f ? mix({141, 146, 150}, {226, 229, 230}, std::max(0.f, t / 0.22f)) : mix({226, 229, 230}, K_WHITE, std::min(1.f, (t - 0.22f) / 0.18f));
+        }
+        put(at[i], shade(c, shape->v[i].n));
+    }
     struct Face { float d; int t; };
     static std::vector<Face> faces;
     faces.clear();
@@ -403,8 +428,7 @@ struct Picture { std::vector<std::vector<Dot>> all; std::map<std::array<int, 6>,
 std::map<std::array<int, 8>, int> s_which; // kind, light and colours -> number
 std::vector<Picture> s_pictures;
 
-// The ground's language (hd_ground.cpp): a border is a dark line in the colour's own hue, a thread of light inside it
-// where it faces the light, then a soft change to the plain colour; corners are quarter circles.
+// plain colours and black lines, as in the mock-up; borders as on the ground for what lies on it
 struct Canvas {
     Picture& to;
     float lx, ly; // towards the light
@@ -424,112 +448,102 @@ struct Canvas {
     }
     void soft(float x, float y, float w, float h, float r, Rgb c) { fig(round(x, y, w, h, r), c); }
     void disc(float x, float y, float r, Rgb c) { soft(x - r, y - r, 2 * r, 2 * r, r, c); }
-    void glow(float x, float y, float r, Rgb in, Rgb out) {
-        for (int i = 0; i < 16; i++) { const float a = i * 0.3926991f, b = a + 0.3926991f; to.all.push_back({{{x, y, 0}, in}, {{x + r * std::cos(a), y + r * std::sin(a), 0}, out}, {{x + r * std::cos(b), y + r * std::sin(b), 0}, out}}); }
+    void frame(float x, float y, float w, float h, float l, Rgb c) { // a line on its sides, half in and half out
+        rect(x - l / 2, y - l / 2, w + l, l, c); rect(x - l / 2, y + h - l / 2, w + l, l, c); rect(x - l / 2, y - l / 2, l, h + l, c); rect(x + w - l / 2, y - l / 2, l, h + l, c);
     }
-    // a band inside a round box's side, from `d0` to `d1` within it; the colour by how much the side faces the light, -1 .. 1
-    template <class F, class G> void band(float x, float y, float w, float h, float r, float d0, float d1, F c0, G c1) {
+    // The ground's border (icing() in hd_ground.cpp, 64 to a square): a line in the colour's own deep shade, a thread of light
+    // where the side faces the light, a soft change to the plain colour. `k`: its width, 1 as on the ground.
+    static Rgb line_of(Rgb c) { return by(c, 0.42f); }
+    static Rgb light_of(Rgb c) { return mix(by(c, 1.15f), K_WHITE, 0.5f); }
+    template <class F> void band(float x, float y, float w, float h, float r, float d0, float d1, F c) { // within a round box's side, from d0 to d1; c(which end, how much it faces the light)
         const Pts a = round(x + d0, y + d0, w - 2 * d0, h - 2 * d0, r - d0), b = round(x + d1, y + d1, w - 2 * d1, h - 2 * d1, r - d1);
         const int n = (int)a.size();
         auto face = [&](int i) { const float t = 1.5707963f * ((float)(i / 8) + (i % 8) / 7.f); return std::cos(t) * lx + std::sin(t) * ly; };
         for (int i = 0; i < n; i++) {
             const int j = (i + 1) % n;
             const float f = face(i), e = face(j);
-            to.all.push_back({{{a[i][0], a[i][1], 0}, c0(f)}, {{a[j][0], a[j][1], 0}, c0(e)}, {{b[j][0], b[j][1], 0}, c1(e)}, {{b[i][0], b[i][1], 0}, c1(f)}});
+            to.all.push_back({{{a[i][0], a[i][1], 0}, c(0, f)}, {{a[j][0], a[j][1], 0}, c(0, e)}, {{b[j][0], b[j][1], 0}, c(1, e)}, {{b[i][0], b[i][1], 0}, c(1, f)}});
         }
     }
-    static Rgb facing(Rgb c, float f) { return f > 0 ? mix(by(c, 0.95f), mix(by(c, 1.25f), K_WHITE, 0.55f), std::min(1.f, f * 1.15f)) : mix(by(c, 0.95f), by(c, 0.46f), std::min(1.f, -f * 1.15f)); }
-    // a round box that stands out: its line, the thread, the soft change
-    void raised(float x, float y, float w, float h, float r, Rgb c, Rgb line, float lw, float tw, float sw) {
-        soft(x, y, w, h, r, line);
-        const float cx = x + w / 2, cy = y + h / 2, k = 1 / std::max(w, h);
-        auto plain = [=](float px, float py) { const float t = std::clamp(((px - cx) * lx + (py - cy) * ly) * k, -0.7f, 0.7f); return t > 0 ? mix(c, mix(by(c, 1.12f), K_WHITE, 0.16f), t * 1.4f) : mix(c, by(c, 0.70f), -t * 1.4f); };
-        const float d = lw + tw + sw;
-        fill(round(x + lw, y + lw, w - 2 * lw, h - 2 * lw, r - lw), plain);
-        band(x, y, w, h, r, lw, lw + tw, [c](float f) { return facing(c, f); }, [c](float f) { return facing(c, f); });
-        // the change ends in the plain colour of that place: about what it is in the middle of that side
-        band(x, y, w, h, r, lw + tw, d, [c](float f) { return facing(c, f * 0.6f); }, [c](float f) { return f > 0 ? mix(c, mix(by(c, 1.12f), K_WHITE, 0.16f), f * 0.5f) : mix(c, by(c, 0.70f), -f * 0.5f); });
-        fill(round(x + d, y + d, w - 2 * d, h - 2 * d, std::max(r - d, std::min(w, h) * 0.04f)), plain);
+    void iced(float x, float y, float w, float h, float r, Rgb c, float k) {
+        const float at[5] = {3.7f * k, 4.9f * k, 7.3f * k, 9.4f * k, 23.8f * k};
+        soft(x, y, w, h, r, line_of(c));
+        const float d = at[4];
+        soft(x + d, y + d, w - 2 * d, h - 2 * d, std::max(r - d, 0.5f), c);
+        auto stop = [=](int i, float f) {
+            const float g = std::clamp(f, 0.f, 1.f);
+            return i == 0 ? line_of(c) : i < 3 ? mix(by(c, 0.9f), light_of(c), g) : i == 3 ? mix(by(c, 0.93f), mix(c, light_of(c), 0.3f), g) : c;
+        };
+        for (int i = 0; i < 4; i++) band(x, y, w, h, r, at[i], at[i + 1], [=](int end, float f) { return stop(i + end, f); });
     }
-    // a round hole: the lip lit where it is turned to the light, a shade falling in from the other side
-    void sunk(float x, float y, float w, float h, float r, Rgb around, Rgb c, float lip, float shade) {
-        band(x - lip, y - lip, w + 2 * lip, h + 2 * lip, r + lip, 0, lip, [=](float f) { return facing(around, -f * 0.5f); }, [=](float f) { return facing(around, -f); });
-        soft(x, y, w, h, r, c);
-        if (shade > 0) band(x, y, w, h, r, 0, shade, [=](float f) { return by(c, f > 0 ? 1 - 0.55f * f : 1.f); }, [=](float) { return c; });
-    }
-    void arrow(float x, float y, float turn, Rgb border) { // up before it is turned
-        const float P[7][2] = {{0, -86}, {80, 0}, {34, 0}, {34, 80}, {-34, 80}, {-34, 0}, {-80, 0}}, co = std::cos(turn), si = std::sin(turn);
+    void arrow(float x, float y, float turn, Rgb border) { // up before it is turned, its corners a little round
+        const float P[7][2] = {{0, -78}, {72, -4}, {31, -4}, {31, 70}, {-31, 70}, {-31, -4}, {-72, -4}}, co = std::cos(turn), si = std::sin(turn);
         auto at = [&](float px, float py) { return std::array<float, 2>{x + (px * co - py * si) / 8, y + (px * si + py * co) / 8}; };
-        auto grown = [&](float l, float dx, float dy, Rgb c) {
+        auto grown = [&](float l, Rgb c) {
             for (int i = 0; i < 7; i++) {
                 const auto a = at(P[i][0], P[i][1]), b = at(P[(i + 1) % 7][0], P[(i + 1) % 7][1]);
                 const float n = std::hypot(b[0] - a[0], b[1] - a[1]), nx = (b[1] - a[1]) / n * l, ny = -(b[0] - a[0]) / n * l;
-                fig({{a[0] + nx + dx, a[1] + ny + dy}, {b[0] + nx + dx, b[1] + ny + dy}, {b[0] - nx + dx, b[1] - ny + dy}, {a[0] - nx + dx, a[1] - ny + dy}}, c);
-                disc(a[0] + dx, a[1] + dy, l, c);
+                fig({{a[0] + nx, a[1] + ny}, {b[0] + nx, b[1] + ny}, {b[0] - nx, b[1] - ny}, {a[0] - nx, a[1] - ny}}, c);
+                disc(a[0], a[1], l, c);
             }
-            fig({{at(P[0][0], P[0][1])[0] + dx, at(P[0][0], P[0][1])[1] + dy}, {at(80, 0)[0] + dx, at(80, 0)[1] + dy}, {at(-80, 0)[0] + dx, at(-80, 0)[1] + dy}}, c);
-            fig({{at(34, -1)[0] + dx, at(34, -1)[1] + dy}, {at(34, 80)[0] + dx, at(34, 80)[1] + dy}, {at(-34, 80)[0] + dx, at(-34, 80)[1] + dy}, {at(-34, -1)[0] + dx, at(-34, -1)[1] + dy}}, c);
+            fig({at(P[0][0], P[0][1]), at(P[1][0], P[1][1]), at(P[6][0], P[6][1])}, c);
+            fig({at(P[2][0], P[2][1] - 1), at(P[3][0], P[3][1]), at(P[4][0], P[4][1]), at(P[5][0], P[5][1] - 1)}, c);
         };
-        grown(1.9f, -lx * 1.1f, -ly * 1.1f, by(border, 0.62f)); // its shade on the border
-        grown(1.35f, 0, 0, by(border, 0.26f));
-        grown(0.35f, 0, 0, {255, 255, 255});
-        auto white = [=](float px, float py) { const float t = std::clamp(0.5f - ((px - x) * lx + (py - y) * ly) / 16, 0.f, 1.f); return mix({255, 255, 255}, {186, 192, 206}, t); };
-        const float s = 0.93f;
-        auto in = [&](float px, float py) { return at(px * s, (py - 6) * s + 6); };
-        fill({in(0, -86), in(80, 0), in(-80, 0)}, white);
-        fill({in(34, -2), in(34, 80), in(-34, 80), in(-34, -2)}, white);
+        grown(2.7f, line_of(border)); grown(1.2f, {240, 238, 230});
     }
 };
 
 void paint_crate(Canvas g, Rgb frame, Rgb dark, Rgb panel) {
-    g.rect(0, 0, 64, 64, by(dark, 0.42f));
-    g.raised(0.2f, 0.2f, 63.6f, 63.6f, 5, frame, by(dark, 0.42f), 1.1f, 1.7f, 4.5f);
-    g.sunk(13, 13, 38, 38, 4.5f, frame, by(dark, 0.55f), 1.5f, 0);
-    g.raised(15.2f, 15.2f, 33.6f, 33.6f, 3.6f, panel, by(mix(panel, dark, 0.55f), 0.55f), 0.9f, 1.4f, 6);
+    g.rect(0, 0, 64, 64, frame);
+    g.rect(13.5f, 13.5f, 37, 37, dark);
+    g.rect(17, 17, 33.5f, 33.5f, panel);
+    g.frame(13.5f, 13.5f, 37, 37, 1.75f, K_INK);
+    g.frame(0, 0, 64, 64, 1.5f, K_INK);
 }
 void paint_pad(Canvas g, Rgb border, Rgb square, float lamp) { // a quarter: its middle is at 64, 64
-    g.raised(1.5f, 1.5f, 125, 125, 14, border, by(border, 0.36f), 1.5f, 1.5f, 5);
-    g.sunk(30, 30, 68, 68, 7, border, by(square, 0.20f), 1.5f, 0);
-    g.raised(31.4f, 31.4f, 32.2f, 32.2f, 5.6f, square, by(square, 0.32f), 0.8f, 1.5f, 5);
-    g.sunk(38.6f, 38.6f, 17.8f, 17.8f, 5, square, by(square, 0.90f), 1.3f, 2.2f);
-    g.sunk(42.6f, 42.6f, 9.8f, 9.8f, 2.8f, by(square, 0.90f), mix(by(square, 0.10f), K_INK, 0.5f), 1.1f, 0);
-    if (lamp > 0) {
-        const float r = std::min(lamp, 4.f), x = 47.5f, y = 47.5f;
-        g.glow(x, y, 4.6f, mix({14, 40, 22}, {30, 140, 50}, r / 4), mix(by(square, 0.10f), K_INK, 0.5f));
-        g.glow(x, y, r * 0.85f, {96, 226, 96}, {30, 150, 46});
-        g.disc(x + g.lx * r * 0.3f, y + g.ly * r * 0.3f, r * 0.26f, {222, 255, 214});
-    }
-    g.arrow(48, 15.8f, 3.1415927f, border); g.arrow(15.8f, 48, 1.5707963f, border); g.arrow(16.6f, 16.6f, 2.3561945f, border);
+    const Rgb deep = mix(by(square, 0.16f), K_INK, 0.3f), line = Canvas::line_of(square);
+    g.iced(0.5f, 0.5f, 127, 127, 22, border, 1);
+    g.soft(30.5f, 30.5f, 67, 67, 9, line);
+    g.iced(31, 31, 33, 33, 8, square, 0.5f);
+    // the hole: the lip on the side away from the light is lit
+    g.band(40, 40, 15, 15, 4.5f, 0, 1.6f, [&](int, float f) { return mix(square, Canvas::light_of(square), 0.8f * std::clamp(-f, 0.f, 1.f)); });
+    g.soft(41.2f, 41.2f, 12.6f, 12.6f, 3.5f, line);
+    g.soft(42.6f, 42.6f, 9.8f, 9.8f, 2.4f, deep);
+    if (lamp > 0) { const float r = std::min(lamp, 4.f); g.disc(47.5f, 47.5f, r, {24, 96, 6}); g.disc(47.5f, 47.5f, r * 0.72f, {122, 214, 100}); }
+    g.arrow(48, 17, 3.1415927f, border); g.arrow(17, 48, 1.5707963f, border); g.arrow(19, 19, 2.3561945f, border);
 }
 void paint_base(Canvas g, Rgb cloth, Rgb band) {
-    const Rgb steel = {150, 170, 222}, post = {126, 146, 204}, edge = {40, 50, 88}, white = {236, 239, 243};
-    auto rivet = [&](float x, float y) { g.disc(x + 0.3f, y + 0.5f, 1.9f, by(steel, 0.62f)); g.disc(x, y, 1.75f, edge); g.glow(x, y, 1.25f, {232, 236, 246}, {164, 174, 200}); g.disc(x - 0.35f, y - 0.4f, 0.5f, K_WHITE); };
-    auto down = [&](float x, float y, float w, float h, Rgb a, Rgb b) { g.fill(Canvas::box(x, y, w, h), [=](float, float py) { return mix(a, b, (py - y) / h); }); };
+    const Rgb steel = {150, 170, 222}, post = {112, 131, 188}, edge = {40, 50, 88}, white = {232, 235, 238};
+    auto rivet = [&](float x, float y) { g.disc(x, y, 1.75f, edge); g.disc(x, y, 1.15f, {206, 211, 222}); g.disc(x - 0.3f, y - 0.35f, 0.5f, {255, 255, 255}); };
     g.rect(0, 0, 64, 64, steel);
     // the upper room: a wall with its window
-    g.raised(0, 2.4f, 32, 20.8f, 1.8f, cloth, by(band, 0.4f), 0.7f, 0.9f, 3);
-    g.sunk(2.8f, 5, 26.4f, 11.6f, 2.6f, cloth, by(band, 0.25f), 0.7f, 0);
-    g.fill(Canvas::round(3.6f, 5.8f, 24.8f, 10, 1.9f), [](float, float y) { return mix({92, 116, 160}, {22, 26, 40}, (y - 5.8f) / 10); });
-    g.fig({{6, 15.6f}, {12, 6}, {15, 6}, {9, 15.6f}}, {118, 142, 186}); g.fig({{20, 15.6f}, {26, 6}, {27.2f, 6}, {21.2f, 15.6f}}, {118, 142, 186});
-    g.rect(14.5f, 5, 3, 11.6f, by(band, 0.25f)); down(15.2f, 5.4f, 1.6f, 10.8f, K_WHITE, {188, 196, 212});
-    down(0, 23.2f, 32, 8.8f, by(steel, 0.80f), by(steel, 1.04f)); down(0, 30.6f, 32, 1.4f, by(steel, 1.15f), {214, 224, 250});
+    g.rect(0, 3, 32, 19, cloth); g.rect(0, 2.6f, 32, 1, K_INK);
+    g.soft(2.6f, 4.8f, 26.8f, 12, 1.6f, K_INK); g.soft(3.6f, 5.8f, 24.8f, 10, 0.9f, {30, 34, 46});
+    g.fig({{6, 15.8f}, {12, 5.8f}, {15, 5.8f}, {9, 15.8f}}, {62, 70, 92}); g.fig({{20, 15.8f}, {26, 5.8f}, {27.6f, 5.8f}, {21.6f, 15.8f}}, {62, 70, 92});
+    g.rect(14.5f, 5, 3, 11.6f, K_INK); g.rect(15.2f, 5.6f, 1.6f, 10.4f, white);
+    g.rect(2.5f, 18.2f, 27, 1.1f, mix(cloth, {255, 255, 255}, 0.45f));
+    g.rect(0, 20.4f, 32, 2, band); g.rect(0, 22.2f, 32, 0.9f, K_INK);
+    g.rect(0, 23.1f, 32, 8.9f, steel);
     // the slope with the ladder
-    down(32, 0, 32, 32, K_WHITE, {206, 214, 230});
-    g.fig({{45.2f, 1.6f}, {50.8f, 1.6f}, {60.6f, 32}, {35.4f, 32}}, edge);
-    g.fill({{46.2f, 3}, {49.8f, 3}, {59, 32}, {37, 32}}, [](float, float y) { return mix({24, 28, 44}, {66, 78, 112}, y / 32); });
-    for (float y : {8.4f, 15.4f, 22.4f, 29.4f}) { const float w = 3.6f + y * 0.33f; g.soft(48 - w - 0.4f, y - 0.7f, 2 * w + 0.8f, 3.4f, 1.2f, edge); g.fill(Canvas::round(48 - w, y - 0.1f, 2 * w, 2, 0.9f), [=](float, float q) { return mix(K_WHITE, {168, 180, 206}, (q - y + 0.1f) / 2); }); }
+    g.rect(32, 0, 32, 32, white);
+    g.fig({{45.2f, 1.6f}, {50.8f, 1.6f}, {60.6f, 32}, {35.4f, 32}}, K_INK);
+    g.fig({{46.2f, 3}, {49.8f, 3}, {59, 32}, {37, 32}}, {34, 37, 48});
+    for (float y : {8.4f, 15.4f, 22.4f, 29.4f}) { const float w = 3.6f + y * 0.33f; g.rect(48 - w, y - 0.7f, 2 * w, 3.2f, K_INK); g.rect(48 - w, y, 2 * w, 1.8f, white); }
+    g.fig({{47, 3}, {49, 3}, {49.4f, 32}, {46.6f, 32}}, K_INK); g.fig({{47.5f, 3}, {48.5f, 3}, {48.8f, 32}, {47.2f, 32}}, {190, 196, 208});
     // the lower wall
-    g.raised(0, 32, 64, 40, 2.4f, steel, by(edge, 0.7f), 0.8f, 1.1f, 3);
-    g.raised(0.4f, 32.4f, 7, 40, 2, post, by(edge, 0.7f), 0.6f, 0.7f, 1.6f); g.raised(56.6f, 32.4f, 7, 40, 2, post, by(edge, 0.7f), 0.6f, 0.7f, 1.6f);
-    g.sunk(8.2f, 39.8f, 47.6f, 32, 2.6f, steel, by(band, 0.3f), 0.8f, 0);
-    g.raised(8.8f, 40.4f, 46.4f, 32, 2.2f, cloth, by(band, 0.4f), 0.5f, 0.9f, 4);
-    for (float x : {15.8f, 48.2f}) { g.sunk(x - 4.4f, 46, 8.8f, 8.8f, 4.4f, cloth, by(band, 0.22f), 0.9f, 0); }
-    g.raised(24, 42.4f, 16, 30, 7.9f, white, by(band, 0.25f), 0.9f, 0.9f, 2.4f);
-    g.disc(32, 49.8f, 3.7f, {30, 34, 50}); g.fig({{31, 50}, {33, 50}, {35.2f, 60.6f}, {28.8f, 60.6f}}, {30, 34, 50});
-    for (float x : {14.f, 23.f, 32.f, 41.f, 50.f}) rivet(x, 36.2f);
-    for (float y : {38.f, 49.f, 60.f}) { rivet(3.9f, y); rivet(60.1f, y); }
-    // the roof is drawn with the first texel alone
-    g.raised(0, 0, 1.016f, 1.016f, 0.12f, steel, by(edge, 0.8f), 0.018f, 0.03f, 0.12f);
+    g.rect(0, 32, 64, 32, steel);
+    g.rect(0, 32, 7.4f, 32, post); g.rect(56.6f, 32, 7.4f, 32, post);
+    g.rect(7.4f, 39.8f, 49.2f, 24.2f, cloth);
+    g.rect(7.4f, 49.2f, 49.2f, 0.9f, K_INK);
+    g.rect(7, 39.2f, 50, 1, K_INK); g.rect(7, 32, 0.9f, 32, K_INK); g.rect(56.1f, 32, 0.9f, 32, K_INK);
+    for (float x : {15.6f, 48.4f}) { g.disc(x, 50.4f, 5, mix(cloth, {255, 255, 255}, 0.5f)); g.disc(x, 49.5f, 4.9f, K_INK); }
+    g.soft(24, 42, 16, 30, 7.9f, K_INK); g.soft(25, 43, 14, 28, 6.9f, white);
+    g.disc(32, 49.6f, 3.7f, K_INK); g.fig({{31, 50}, {33, 50}, {35.2f, 60.6f}, {28.8f, 60.6f}}, K_INK);
+    for (float x : {14.f, 23.f, 32.f, 41.f, 50.f}) rivet(x, 35.8f);
+    for (float y : {38.f, 49.f, 60.f}) { rivet(3.5f, y); rivet(60.5f, y); }
+    g.rect(0, 32, 64, 0.6f, K_INK);
+    // the roof shows the picture's first texel only: plain, with a line around it
+    g.rect(0, 0, 1.02f, 1.02f, K_INK); g.rect(0.014f, 0.014f, 0.99f, 0.99f, steel);
 }
 
 std::vector<Dot> cut(std::vector<Dot> p, const V3* t) { // to a triangle, whichever way it turns
@@ -568,15 +582,15 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
     if (pad) {
         if (u1 - u0 != 63 || v1 - v0 != 63) return -1;
         const Rgb edge = texel(s, u0 + 1, v0 + 1);
-        int lamp = 0; // the light in the holes: the game has a picture for each of its sizes
-        for (int u = 40; u < 56; u++) { const Rgb c = texel(s, u0 + u, v0 + 48); lamp += c.g > c.r + 40 && c.g > c.b + 40; }
         const Rgb T[9] = {{0, 123, 255}, {189, 107, 66}, {156, 197, 82}, {255, 132, 16}, {255, 82, 82}, {181, 0, 230}, {189, 16, 0}, {239, 255, 0}, {115, 115, 132}};
         Rgb team = edge, cloth, band; // the team whose colour the border has a dark shade of
         float best = -1;
         for (Rgb t : T) { const V3 a = unit({t.r, t.g, t.b}), b = unit({edge.r, edge.g, edge.b}); const float d = dot(a, b); if (d > best) { best = d; team = t; } }
         team_of(team, cloth, band);
         const bool red = cloth.r > 170 && cloth.g < 100;
-        const Rgb square = is(team, 0, 123, 255) ? Rgb{26, 112, 212} : by(cloth, 0.96f), border = red ? Rgb{26, 96, 190} : Rgb{198, 38, 42};
+        const Rgb square = is(team, 0, 123, 255) ? Rgb{30, 110, 206} : by(cloth, 0.96f), border = red ? Rgb{30, 104, 196} : Rgb{204, 42, 40};
+        int lamp = 0; // the light in the holes: the game has a picture for each of its sizes
+        for (int u = 40; u < 56; u++) { const Rgb c = texel(s, u0 + u, v0 + 48); lamp += c.g > c.r + 40 && c.g > c.b + 40; }
         { const float k = 1 / std::max(0.01f, std::hypot(lx, ly)); lx *= k; ly *= k; }
         n = number(16 + lamp, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), square, border);
         if (n >= 0 && s_pictures.size() > had) paint_pad({s_pictures.back(), lx, ly}, border, square, (float)lamp / 2);
@@ -587,13 +601,13 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         if (k < 0) return -1;
         static const Rgb C[3][3] = {{{206, 44, 34}, {120, 24, 24}, {238, 186, 30}}, {{36, 96, 190}, {16, 46, 110}, {120, 190, 240}}, {{74, 76, 84}, {30, 31, 36}, {238, 186, 30}}};
         n = number(1, 0, C[k][0], C[k][2]);
-        if (n >= 0 && s_pictures.size() > had) paint_crate({s_pictures.back(), -0.35f, -0.94f}, C[k][0], C[k][1], C[k][2]);
+        if (n >= 0 && s_pictures.size() > had) paint_crate({s_pictures.back(), 0, 0}, C[k][0], C[k][1], C[k][2]);
     } else if ((page & 0x1F) == 0x0F && u0 >= 192 && v1 <= 63) {
         if (!is(texel(s, 193, 45), 115, 140, 197)) return -1;
         Rgb cloth, band;
         team_of(texel(s, 197, 20), cloth, band);
         n = number(2, 0, cloth, band);
-        if (n >= 0 && s_pictures.size() > had) paint_base({s_pictures.back(), -0.35f, -0.94f}, cloth, band);
+        if (n >= 0 && s_pictures.size() > had) paint_base({s_pictures.back(), 0, 0}, cloth, band);
     }
     return n;
 }
@@ -617,7 +631,13 @@ const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]) {
     return o;
 }
 
-float hd_picture_light(int v) { return 0.56f + 0.50f * smooth(0.f, 0.75f, ((float)v / 128 - 0.35f) / 0.65f); } // from the game's light on a corner
+float hd_picture_light(const HdVertex (&q)[3], int game) {
+    if (!s_world || q[0].w <= 0 || q[1].w <= 0 || q[2].w <= 0) return 0.62f + 0.41f * smooth(0.f, 0.75f, ((float)game / 128 - 0.35f) / 0.65f);
+    const V3 a = seen_at(q[0]);
+    V3 n = unit(cross(seen_at(q[1]) - a, seen_at(q[2]) - a));
+    if (dot(n, a) > 0) n = n * -1; // it is seen, so it is turned here
+    return lit(n, 0.62f);
+}
 
 // the glow the game draws on a hat: the bodies drawn here have none
 bool hd_model_glow(float x, float y, float size) {
@@ -632,22 +652,51 @@ bool hd_model_glow(float x, float y, float size) {
     return false;
 }
 
-// the shade under a unit or a crate, for the game's blot of 32 texels: a soft round one within the same four corners
-const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4], u8 r, u8 g, u8 b) {
+// the parts of a unit already drawn when its shade comes: they go over it again
+std::vector<int> hd_model_over(const HdVertex (&q)[4], int view) {
+    std::vector<int> o;
+    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    for (const HdVertex& v : q) { x0 = std::min(x0, v.x); x1 = std::max(x1, v.x); y0 = std::min(y0, v.y); y1 = std::max(y1, v.y); }
+    const float w = x1 - x0, h = y1 - y0;
+    for (size_t i = 0; i < s_sent.size(); i++) {
+        const Seen& s = s_sent[i];
+        if (s.drawn != view || s.at[2] < 16) continue;
+        const float x = (float)(s.ox + s.at[0] * s.h / s.at[2] * s.wide), y = (float)(s.oy + s.at[1] * s.h / s.at[2]);
+        if (x > x0 - w * 0.3f && x < x1 + w * 0.3f && y > y0 - h && y < y1 + h * 0.3f) o.push_back((int)i);
+    }
+    std::stable_sort(o.begin(), o.end(), [](int a, int b) { return s_sent[(size_t)a].at[2] > s_sent[(size_t)b].at[2]; });
+    return o;
+}
+
+// the shade under a unit or a crate, for the game's blot of 32 texels: the mock-up's soft round one, a little away from the light
+const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]) {
     static std::vector<HdVertex> out;
     out.clear();
-    auto at = [&](float ring, int k) {
-        const float a = k * 0.2617994f, u = 0.5f + 0.56f * ring * std::cos(a), v = 0.5f + 0.56f * ring * std::sin(a), f = 1 - smooth(0.05f, 1.f, ring);
+    const float SIZE = 0.60f; // from its middle, in sides of the game's blot
+    HdVertex c[4] = {q[0], q[1], q[2], q[3]};
+    if (s_world) {
+        const V3 side = seen_at(q[1]) - seen_at(q[0]), off = unit(s_x * -LIGHT.x + s_z * -LIGHT.z) * (0.14f * SIZE * std::sqrt(dot(side, side)));
+        for (HdVertex& v : c) {
+            const V3 p = seen_at(v) + off;
+            if (p.z <= 0) return out;
+            v.x = s_eye.ox + p.x / p.z * s_eye.x; v.y = s_eye.oy + p.y / p.z * s_eye.y; v.w = p.z;
+        }
+    }
+    auto at = [&](int ring, int k) {
+        static const float FAR_[4] = {0, 0.16f, 0.62f, 1}, DARK[4] = {1, 1, 0.655f, 0};
+        const float a = k * 0.2617994f, r = SIZE * FAR_[ring], u = 0.5f + r * std::cos(a), v = 0.5f + r * std::sin(a), f = DARK[ring];
         const float m[4] = {(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v};
         HdVertex o{};
-        for (int i = 0; i < 4; i++) { o.x += m[i] * q[i].x; o.y += m[i] * q[i].y; o.w += m[i] * q[i].w; }
-        o.r = (u8)(r * 1.5f * f); o.g = (u8)(g * 1.5f * f); o.b = (u8)(b * 1.5f * f);
+        float x = 0, y = 0;
+        for (int i = 0; i < 4; i++) { x += m[i] * c[i].x * c[i].w; y += m[i] * c[i].y * c[i].w; o.w += m[i] * c[i].w; }
+        o.x = x / o.w; o.y = y / o.w;
+        o.r = (u8)(52 * f); o.g = (u8)(58 * f); o.b = (u8)(40 * f); // taken away
         return o;
     };
-    for (int k = 0; k < 24; k++) for (int i = 0; i < 6; i++) {
-        const HdVertex a = at(i / 6.f, k), b0 = at(i / 6.f, k + 1), c = at((i + 1) / 6.f, k), d = at((i + 1) / 6.f, k + 1);
-        for (const HdVertex& v : {a, c, d}) out.push_back(v);
-        if (i) for (const HdVertex& v : {a, d, b0}) out.push_back(v);
+    for (int k = 0; k < 24; k++) for (int i = 0; i < 3; i++) {
+        const HdVertex a = at(i, k), b = at(i, k + 1), d = at(i + 1, k), e = at(i + 1, k + 1);
+        for (const HdVertex& v : {a, d, e}) out.push_back(v);
+        if (i) for (const HdVertex& v : {a, e, b}) out.push_back(v);
     }
     return out;
 }

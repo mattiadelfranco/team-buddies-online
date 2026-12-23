@@ -27,7 +27,7 @@ void hd_model_close(u32 pos);                                        // ...to he
 void hd_model_list();          // a list goes out
 int hd_model_of(u32 addr);     // the model this packet is a face of, -1
 void hd_model_sent();
-const std::vector<HdVertex>& hd_model_draw(int which, float line_w); // triangles on the screen, and a line around it
+const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view); // triangles on the screen, and a line around it
 
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
 struct HdPoint { float x, z; u8 r, g, b; };
@@ -43,7 +43,9 @@ const HdPiece& hd_ground_piece(int tile, int a, int b, int c);
 const int HD_PICTURE = 8192;
 int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx = 0, float ly = 0); // lx, ly: towards the light in a pad's picture
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]);
-float hd_picture_light(int v);
+void hd_model_camera(const HdCamera& c);                   // the view drawn from here on
+float hd_picture_light(const HdVertex (&q)[3], int game);  // on a face by three of its corners; the game's light when they do not tell
 bool hd_model_glow(float x, float y, float size);
-const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4], u8 r, u8 g, u8 b);
+const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]);
+std::vector<int> hd_model_over(const HdVertex (&q)[4], int view);
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders

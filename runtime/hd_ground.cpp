@@ -576,7 +576,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
     // soft shade on the grass at the foot of what rises, more on the side away from the light, and under trees
     auto shade = [&](V2 q) {
         float l = under(q);
-        if (pads) l *= 1 - 0.34f * (1 - smooth(-0.04f, 0.30f, from_pad({x + q.x + g.x * 0.07f, z + q.z + g.z * 0.07f}))); // a pad stands on it
+        if (pads) l *= 1 - 0.28f * (1 - smooth(-0.04f, 0.30f, from_pad({x + q.x + g.x * 0.07f, z + q.z + g.z * 0.07f}))); // a pad stands on it
         for (int i = 0; i < count; i++) {
             const int k = lands[i];
             if (k == CLAY && hollow) continue;
