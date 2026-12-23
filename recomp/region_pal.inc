@@ -219,10 +219,10 @@ static Patch k_patches[] = {
     {"MNU", 0x800C6160u, "+ 4u", "+ (c->r[18] == 2u ? 8u : 4u)"},
     // a turret built from crates (turret_kit.cpp), on this disc only so far: a broken kit opens as a black crate, with
     // its own item in it; a player's turret goes packed in his hands instead of standing on the pad; a kit is drawn as
-    // the turret in small; no crate stacks with it
+    // the turret in small; no crate stacks with it. A turret stands on free ground, a computer's never on its pad
     {"GAME", 0x800E6D38u, nullptr, "c->r[2] = turret_kit_open(c->r[17], c->r[2]);"},
     {"GAME", 0x800E6F94u, nullptr, "c->r[4] = turret_kit_item(c->r[17], c->r[4]);"},
-    {"GAME", 0x800E6FE0u, nullptr, "if (turret_kit_pack(c)) goto L_800E6FEC;"},
+    {"GAME", 0x800E6FE0u, nullptr, "if (turret_kit_pack(c)) goto L_800E6FEC; if (!turret_place(c)) goto L_800E6E40;"},
     {"ENG", 0x800998E8u, nullptr, "if (turret_kit_draw(c)) goto L_80099974;"},
     {"GAME", 0x800E6344u, nullptr, "if (turret_kit(c->r[5]) || turret_kit(c->r[6])) c->r[3] = 0;"},
 };

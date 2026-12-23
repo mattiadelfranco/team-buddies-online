@@ -8,7 +8,8 @@
   for no target and fires straight. *Move towards aim* on: up walks to the pointer, left and right are side steps. All
   three are in the battle's menu and in the launcher's Settings, Controls tab.
 - Custom levels, European disc: a turret can be built from crates and placed. It comes out small, in your buddy's hands:
-  put it down where you want it and break it, and the turret stands there and fights for your team (PROTO 32).
+  put it down where you want it and break it, and the turret stands there and fights for your team. The computer's
+  teams set theirs around their pad, three at most (PROTO 32).
 
 ### Changed
 - European disc: the battle's menu is in the disc's language, Italian and Spanish too.
