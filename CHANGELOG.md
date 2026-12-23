@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Launcher: a link to the Facebook page (news) in the menu, beside the Discord one.
+
 ## 0.17.0 - 2026-12-23
 
 ### Added
