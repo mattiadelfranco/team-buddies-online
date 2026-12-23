@@ -192,7 +192,7 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
     for (auto& c : tint) hd_env_tone(c[0], c[1], c[2]);
     static const u8 WHITE[3] = {255, 255, 255};
     const int cells = repeats * HD_BACK_COLUMNS;
-    for (size_t i = 1; i < r.size(); i++) {
+    for (size_t i = 1; i < r.size() && !cam.strip; i++) {
         const Rim& a = r[i - 1], & b = r[i];
         const double foot = FOOT + HIGH - s_tall;
         const Clip w[4] = {see(a.out[0], a.out[1], foot), see(b.out[0], b.out[1], foot), see(a.out[0], a.out[1], FOOT + HIGH), see(b.out[0], b.out[1], FOOT + HIGH)};
@@ -220,7 +220,8 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
         }
     }
     // where the camera is outside: rows of bushes straight down from the rim, where the game has its strip, each row over the
-    // one above it. The first one's tops are behind the ground, which is drawn later, so nothing shows between the two
+    // one above it. The first one's tops are behind the ground, which is drawn later, so nothing shows between the two.
+    // cam.strip: once more where the game draws its strip, cut along the rim, over what is seen of the ground from behind
     auto outside = [&](double x, double z, double dx, double dz) { // that side of an upright plane through x, z
         const Clip p = see(x, z, 0), q = see(x + dx, z + dz, 0), t = see(x, z, 1);
         return p.x * (q.y * t.w - q.w * t.y) - p.y * (q.x * t.w - q.w * t.x) + p.w * (q.x * t.y - q.y * t.x) < 0;
@@ -248,6 +249,32 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
                     const double k = size - thick[c];
                     if (k <= 0.1) continue;
                     const u8* rgb = tint[c];
+                    if (cam.strip) {
+                        std::vector<double> whole = {k, -DEEP_DOWN, k, 0}, cut, rest; // along the side from its middle, up from there
+                        for (int q = 1; q < STEPS; q++) { whole.push_back(k * std::cos(half * q / STEPS)); whole.push_back(k * std::sin(half * q / STEPS)); }
+                        for (const double e : {-k, 0.0, -k, -DEEP_DOWN}) whole.push_back(e);
+                        for (size_t j = i > 4 ? i - 4 : 1; j < std::min(r.size(), i + 4); j++) { // the rim's pieces it reaches
+                            const Rim& e = r[j - 1], & f = r[j];
+                            const double s0 = (e.in[0] - a.in[0]) * dx + (e.in[1] - a.in[1]) * dz - t, s1 = (f.in[0] - a.in[0]) * dx + (f.in[1] - a.in[1]) * dz - t;
+                            if (std::fabs((e.in[0] - a.in[0]) * dz - (e.in[1] - a.in[1]) * dx) > 1e-6 || std::fabs((f.in[0] - a.in[0]) * dz - (f.in[1] - a.in[1]) * dx) > 1e-6 || s1 - s0 < 1e-6) continue;
+                            const double h0 = high(e.in) - (up - size), slope = (high(f.in) - high(e.in)) / (s1 - s0);
+                            cut = whole;
+                            for (int side = 0; side < 3; side++) {
+                                auto in = [&](size_t n) { const double u = cut[n], v = cut[n + 1]; return side == 0 ? u - s0 : side == 1 ? s1 - u : h0 + slope * (u - s0) - v; };
+                                rest.clear();
+                                for (size_t n = 0; n < cut.size(); n += 2) {
+                                    const size_t m = (n + 2) % cut.size();
+                                    const double p = in(n), q = in(m);
+                                    if (p >= 0) { rest.push_back(cut[n]); rest.push_back(cut[n + 1]); }
+                                    if ((p >= 0) != (q >= 0)) for (int g = 0; g < 2; g++) rest.push_back(cut[n + g] + (cut[m + g] - cut[n + g]) * p / (p - q));
+                                }
+                                cut.swap(rest);
+                            }
+                            auto point = [&](size_t n) { return vertex(see(x + dx * cut[n], z + dz * cut[n], up - size + cut[n + 1]), 0, 0, rgb, -1); };
+                            for (size_t n = 4; n < cut.size(); n += 2) for (const size_t m : {(size_t)0, n - 2, n}) front.push_back(point(m));
+                        }
+                        continue;
+                    }
                     const HdBackVertex mid = vertex(see(x, z, up - size), 0, 0, rgb, -1);
                     for (int q = 0; q < STEPS; q++)
                         for (const HdBackVertex& v : {mid, vertex(on(half * q / STEPS, k), 0, 0, rgb, -1), vertex(on(half * (q + 1) / STEPS, k), 0, 0, rgb, -1)}) front.push_back(v);
@@ -258,6 +285,7 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
             at += l;
         }
     }
+    if (cam.strip) return;
     // the sky's colour behind all of it
     const Clip s[4] = {{box[0], box[1], 1}, {box[2], box[1], 1}, {box[0], box[3], 1}, {box[2], box[3], 1}};
     std::vector<HdBackVertex> sky;

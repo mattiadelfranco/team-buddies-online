@@ -56,6 +56,7 @@ struct HdView {
     bool own = false;                          // no backdrop of ours: the game's own sky, `sky` in 8 x 8 cells of that size, 0: it draws none
     int cell[2] = {};
     u32 sky[81] = {};
+    bool strip = false;                        // only the bushes below the rim, where the game draws its strip: over the ground's far side
 };
 const int HD_BACK_COLUMNS = 10;                // the picture is read in 10 x 2 cells (the shader's, made for the button prompts)
 int hd_back_world();                           // whose backdrop is shown (hd_paint.h)
