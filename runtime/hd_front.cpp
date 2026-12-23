@@ -79,7 +79,7 @@ void texels(HdMenuPic& q) {
     b.reserve((size_t)(w / per * h * 2));
     for (int j = 0; j < h; j++)
         for (int i = 0; i < w / per; i++) {
-            const u16 t = vram[(y + j & 511) * 1024 + (x + i & 1023)];
+            const u16 t = vram[((y + j) & 511) * 1024 + ((x + i) & 1023)];
             b.push_back((u8)t);
             b.push_back((u8)(t >> 8));
         }
@@ -92,8 +92,8 @@ void texels(HdMenuPic& q) {
         auto px = std::make_shared<std::vector<u32>>((size_t)w * h, 0u);
         for (int j = 0; j < h; j++)
             for (int i = 0; i < w; i++) {
-                const u16 t = vram[(y + j & 511) * 1024 + (x + i / per & 1023)];
-                const u16 c = per == 1 ? t : vram[cy * 1024 + (cx + (per == 4 ? t >> (i & 3) * 4 & 15 : t >> (i & 1) * 8 & 255) & 1023)];
+                const u16 t = vram[((y + j) & 511) * 1024 + ((x + i / per) & 1023)];
+                const u16 c = per == 1 ? t : vram[cy * 1024 + ((cx + (per == 4 ? (t >> (i & 3) * 4) & 15 : (t >> (i & 1) * 8) & 255)) & 1023)];
                 if (c) (*px)[(size_t)j * w + i] = 0xFF000000u | (u32)(c >> 10 & 31) * 255 / 31 << 16 | (u32)(c >> 5 & 31) * 255 / 31 << 8 | (u32)(c & 31) * 255 / 31;
             }
         a.px = px;
