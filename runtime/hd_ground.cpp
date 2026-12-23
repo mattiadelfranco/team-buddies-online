@@ -155,6 +155,13 @@ enum { FINE, SURFACE, OUTLINE, HOLLOW };
 #ifndef SPREAD
 #define SPREAD 2
 #endif
+const float LINE = 0.032f; // half the width of every line on the ground, in squares: as in the screenshots
+
+float wave(float x, float z) { // -1 .. 1: lobes about a square and a half long, here more, there less
+    const float a = std::sin(4.2f * x + 1.2f * std::sin(1.7f * z + 0.4f)), b = std::sin(3.9f * z + 1.2f * std::sin(1.9f * x + 2.f));
+    return 0.5f * (a + b) * (0.7f + 0.3f * std::sin(0.8f * x - 1.1f * z));
+}
+
 struct Slope { float h, x, z; };
 Slope lie_of(float x, float z) {
     auto corner = [](int i, int j) { return calm(s_high[std::clamp(j, 0, N)][std::clamp(i, 0, N)]); };
@@ -249,6 +256,9 @@ void smooth_tile(int x, int z, Tile& t) {
                     t.part[0][j][i] = open[j][i];
                 }
     }
+    for (int m : {4, 6}) // the shores of water and the floors of hollows are wavy too
+        if (!t.plain && t.has[m])
+            for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { float& v = t.part[m][j][i]; v += 0.13f * 4 * v * (1 - v) * wave(x + (float)(i - 1) / S, z + (float)(j - 1) / S); }
     for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { t.up[j][i] = round_by(soft[j][i] - game[j][i]); if (t.up[j][i] > 0) t.up[j][i] *= rim(x + (float)(i - 1) / S) * rim(z + (float)(j - 1) / S); t.high[j][i] = t.plain ? h : game[j][i] + t.up[j][i]; }
     for (int j = 0; j < W; j++)
         for (int i = 0; i < W; i++) {
@@ -329,46 +339,58 @@ Poly capsule(V2 a, V2 b, float r) { // a line of half width r with round ends
     return p;
 }
 
+// the two greens: a border runs half way between a dark corner and a light one, bent and a little wavy
+float darkness(float x, float z) {
+    auto share = [](float d) { return 0.5f * std::erf(d / (0.30f * 1.4142136f)); };
+    const int i0 = (int)std::floor(x + 0.5f), j0 = (int)std::floor(z + 0.5f);
+    float v = 0;
+    for (int j = j0 - 1; j <= j0 + 1; j++)
+        for (int i = i0 - 1; i <= i0 + 1; i++)
+            if (s_plan.dark[std::clamp(j, 0, N)][std::clamp(i, 0, N)]) v += (share(i + 0.5f - x) - share(i - 0.5f - x)) * (share(j + 0.5f - z) - share(j - 0.5f - z));
+    return v + 1.33f * 0.19f * wave(x, z); // 1.33: how fast it changes across a border, per square
+}
+
 void paint_grass(Painter& p, int x, int z) {
-    auto ground = [&](V2 q) { return on_tile(p.tile.light, q); };
-    auto light = [&](V2 q) { return lit(LIGHT, ground(q)); };
-    auto dark = [&](V2 q) { return lit(DARK, ground(q)); };
-    auto line = [](V2) { return INK; };
-    const bool d[4] = {s_plan.dark[z][x], s_plan.dark[z][x + 1], s_plan.dark[z + 1][x], s_plan.dark[z + 1][x + 1]};
-    const int n = d[0] + d[1] + d[2] + d[3];
-    const float w = 0.025f; // half the border's line
-    const int STEPS = 10;
-    auto arc = [&](int c, float r, int k) { // around corner c
-        const float a = 1.5707963f * k / STEPS, sx = (c & 1) ? -1.f : 1.f, sz = (c >> 1) ? -1.f : 1.f;
-        return V2{(float)(c & 1) + sx * r * std::cos(a), (float)(c >> 1) + sz * r * std::sin(a)};
-    };
-    auto pie = [&](int c, bool to_dark) {
-        Poly q = {{(float)(c & 1), (float)(c >> 1)}};
-        for (int k = 0; k <= STEPS; k++) q.push_back(arc(c, 0.5f, k));
-        if ((c == 1) || (c == 2)) std::reverse(q.begin(), q.end());
-        if (to_dark) p.add(q, dark); else p.add(q, light);
-    };
-    auto ring = [&](int c) {
-        for (int k = 0; k < STEPS; k++) {
-            Poly q = {arc(c, 0.5f - w, k), arc(c, 0.5f + w, k), arc(c, 0.5f + w, k + 1), arc(c, 0.5f - w, k + 1)};
-            if (c == 1 || c == 2) std::reverse(q.begin(), q.end());
-            p.add(q, line);
+    auto green = [&](Rgb c) { return [&p, c](V2 q) { return lit(c, on_tile(p.tile.light, q)); }; };
+    const int n = s_plan.dark[z][x] + s_plan.dark[z][x + 1] + s_plan.dark[z + 1][x] + s_plan.dark[z + 1][x + 1];
+    p.add(SQUARE, green(n == 4 ? DARK : LIGHT));
+    if (n == 0 || n == 4) return;
+    float f[W][W];
+    for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) f[j][i] = darkness(x + (float)(i - 1) / S, z + (float)(j - 1) / S) - 0.5f;
+    struct P { V2 q; float f, d; };
+    auto clip = [](std::vector<P>& a, auto side) {
+        std::vector<P> o;
+        for (size_t i = 0; i < a.size(); i++) {
+            const P &s = a[i], &e = a[(i + 1) % a.size()];
+            const float ds = side(s), de = side(e);
+            if (ds >= 0) o.push_back(s);
+            if ((ds > 0 && de < 0) || (ds < 0 && de > 0)) { const float u = ds / (ds - de); o.push_back({{s.q.x + (e.q.x - s.q.x) * u, s.q.z + (e.q.z - s.q.z) * u}, s.f + (e.f - s.f) * u, s.d + (e.d - s.d) * u}); }
         }
+        a.swap(o);
     };
-    if (n >= 3) p.add(SQUARE, dark); else p.add(SQUARE, light);
-    if (n == 1 || (n == 2 && d[0] == d[3])) {
-        for (int c = 0; c < 4; c++) if (d[c]) { pie(c, true); ring(c); }
-    } else if (n == 3) {
-        for (int c = 0; c < 4; c++) if (!d[c]) { pie(c, false); ring(c); }
-    } else if (n == 2 && d[0] == d[1]) {
-        const float a = d[0] ? 0.f : 0.5f;
-        p.add({{0, a}, {1, a}, {1, a + 0.5f}, {0, a + 0.5f}}, dark);
-        p.add({{0, 0.5f - w}, {1, 0.5f - w}, {1, 0.5f + w}, {0, 0.5f + w}}, line);
-    } else if (n == 2) {
-        const float a = d[0] ? 0.f : 0.5f;
-        p.add({{a, 0}, {a + 0.5f, 0}, {a + 0.5f, 1}, {a, 1}}, dark);
-        p.add({{0.5f - w, 0}, {0.5f + w, 0}, {0.5f + w, 1}, {0.5f - w, 1}}, line);
-    }
+    auto poly = [](const std::vector<P>& a) { Poly o; for (const P& q : a) o.push_back(q.q); return o; };
+    for (int pass = 0; pass < 2; pass++)
+        for (int j = 0; j < S; j++)
+            for (int i = 0; i < S; i++)
+                for (int h = 0; h < 2; h++) {
+                    const int out = p.other ? (h ? 0 : 3) : (h ? 1 : 2);
+                    float mx = 0, mz = 0;
+                    std::vector<P> a;
+                    for (int k = 0; k < 4; k++) {
+                        if (k == out) continue;
+                        const int u = i + (k & 1) + 1, v = j + (k >> 1) + 1;
+                        const float g = std::hypot(f[v][u + 1] - f[v][u - 1], f[v + 1][u] - f[v - 1][u]) * S / 2;
+                        a.push_back({{(float)(u - 1) / S, (float)(v - 1) / S}, f[v][u], f[v][u] / std::max(0.4f, g)});
+                        mx += a.back().q.x / 3; mz += a.back().q.z / 3;
+                    }
+                    bool in = true;
+                    for (int k = 0; k < 3; k++) { const V2 s = p.t[k], e = p.t[(k + 1) % 3]; in &= (e.x - s.x) * (mz - s.z) - (e.z - s.z) * (mx - s.x) >= 0; }
+                    if (!in) continue;
+                    if (pass == 0) { clip(a, [](const P& q) { return q.f; }); p.put(poly(a), green(DARK)); continue; }
+                    clip(a, [](const P& q) { return LINE - q.d; });
+                    clip(a, [](const P& q) { return LINE + q.d; });
+                    p.put(poly(a), [](V2) { return INK; });
+                }
 }
 
 // what lies on a rounded square, over its grass: every kind where there is most of it, and a line where two meet
@@ -429,7 +451,7 @@ void paint_kinds(Painter& p) {
                         for (int k : kinds) {
                             if (k <= m || (k == 6 && m == 0)) continue; // a pad on the grass has its own edge
                             std::vector<P> b = a;
-                            const float half = 0.065f;
+                            const float half = LINE;
                             clip(b, [&](const P& q) { return half - q.d[k]; });
                             clip(b, [&](const P& q) { return half + q.d[k]; });
                             for (int o : kinds) if (o != m && o != k) clip(b, [&](const P& q) { return (q.f[m] + q.f[k]) / 2 - q.f[o]; });
