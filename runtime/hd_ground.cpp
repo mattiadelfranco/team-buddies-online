@@ -60,7 +60,7 @@ bool flat_around(V2 c) { // the squares a cross covers are level in the game too
 V3 at(int x, int z) { return {(float)x, hgt(x, z), (float)z}; }
 
 Rgb top_of(char c) { return c == 'b' ? Rgb{6, 140, 208} : c == 'o' ? Rgb{222, 150, 24} : c == 'p' ? DARK : Rgb{4, 166, 100}; }
-Rgb side_of(char c) { return c == 's' ? Rgb{190, 116, 62} : c == 'c' ? Rgb{148, 96, 62} : Rgb{4, 166, 100}; }
+Rgb side_of(char c) { return c == 's' ? Rgb{184, 106, 50} : c == 'c' ? Rgb{148, 96, 62} : Rgb{4, 166, 100}; }
 
 // the light green, with its wide soft bands (one every eight squares)
 Rgb light_row(int z) {
@@ -132,6 +132,7 @@ struct Tile {
     bool plain;                    // level all around and of one kind: nothing to round
     int kind;
     float up[W][W];                // above the game's own surface
+    float high[W][W];              // the rounded surface
     float light[W][W];
     bool has[KINDS];
     float part[KINDS][W][W];       // how much of the surroundings is of each kind
@@ -150,8 +151,8 @@ float high_at(float x, float z) { // the game's surface
     return a > b ? h0 + (h1 - h0) * a + (h3 - h1) * b : h0 + (h2 - h0) * b + (h3 - h2) * a;
 }
 
-// the rounding given to a sharp edge: small ones are left alone, so that feet stay on the ground
-float round_by(float d) { return d > 0 ? std::max(0.f, d - 0.14f) : std::min(0.f, d + 0.03f); }
+// the rounding given to a sharp edge: a little less than the smoothing, so that feet stay on the ground
+float round_by(float d) { const float e = d > 0 ? 0.16f : 0.04f, r = std::sqrt(d * d + e * e) - e; return d > 0 ? r : -r; }
 
 float bump(float d) { return std::exp(-d * d / (2 * 0.33f * 0.33f)); } // d in squares
 
@@ -199,7 +200,7 @@ void smooth_tile(int x, int z, Tile& t) {
             blur(t.part[m]);
         }
     }
-    for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) t.up[j][i] = round_by(soft[j][i] - game[j][i]);
+    for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { t.up[j][i] = round_by(soft[j][i] - game[j][i]); t.high[j][i] = game[j][i] + t.up[j][i]; }
     for (int j = 0; j < W; j++)
         for (int i = 0; i < W; i++) {
             const int i0 = std::max(0, i - 1), i1 = std::min(W - 1, i + 1), j0 = std::max(0, j - 1), j1 = std::min(W - 1, j + 1);
@@ -211,7 +212,7 @@ void smooth_tile(int x, int z, Tile& t) {
             // hollows darker, edges lighter
             const float l = std::sqrt(sx * sx + sz * sz + 1);
             float s = 0.61f + (0.32f * sx + 0.39f + 0.39f * sz) / l;
-            if (s < 1) s = 1 - (1 - s) * 0.68f;
+            s = s < 1 ? 1 - (1 - s) * 0.68f : 1 + (s - 1) * 0.7f;
             s *= 1 - std::clamp((soft[j][i] - game[j][i]) * 0.45f, -0.10f, 0.16f);
             const float bx = std::clamp(x + (float)(i - 1) / S, 0.f, (float)N), bz = std::clamp(z + (float)(j - 1) / S, 0.f, (float)N);
             t.light[j][i] = s * bilinear(bx, bz, [](int p, int q) { return s_burn[q][p]; });
@@ -340,14 +341,16 @@ void paint_kinds(Painter& p) {
         }
         a.swap(o);
     };
-    auto node = [&](int i, int j, int m) { // d: how far the point is from where m ends, against each other kind
+    auto node = [&](int i, int j, int m) { // d: how far the point is from where m ends, along the surface, against each other kind
+        const float hx = (t.high[j + 1][i + 2] - t.high[j + 1][i]) * S / 2, hz = (t.high[j + 2][i + 1] - t.high[j][i + 1]) * S / 2;
         P o{};
         o.q = {(float)i / S, (float)j / S};
         for (int k : kinds) {
             auto f = [&](int a, int b) { return t.part[m][b][a] - t.part[k][b][a]; };
             o.f[k] = t.part[k][j + 1][i + 1];
             const float gx = f(i + 2, j + 1) - f(i, j + 1), gz = f(i + 1, j + 2) - f(i + 1, j);
-            o.d[k] = f(i + 1, j + 1) / std::max(0.02f, std::hypot(gx, gz) * S / 2);
+            const float g = std::hypot(gx, gz), rise = g > 0 ? (gx * hx + gz * hz) / g : 0.f;
+            o.d[k] = f(i + 1, j + 1) / std::max(0.02f, g * S / 2) * std::sqrt(1 + rise * rise);
         }
         return o;
     };
@@ -375,7 +378,7 @@ void paint_kinds(Painter& p) {
                         for (int k : kinds) {
                             if (k <= m || k == 6) continue;
                             std::vector<P> b = a;
-                            const float half = m == 0 ? 0.085f : 0.05f;
+                            const float half = 0.065f;
                             clip(b, [&](const P& q) { return half - q.d[k]; });
                             clip(b, [&](const P& q) { return half + q.d[k]; });
                             for (int o : kinds) if (o != m && o != k) clip(b, [&](const P& q) { return (q.f[m] + q.f[k]) / 2 - q.f[o]; });

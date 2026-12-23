@@ -754,7 +754,17 @@ struct HwRenderer : Renderer {
             at[k].w = w;
         }
         prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
-        for (const HdShape& sh : piece.shapes) hd_fan(&at[sh.first], sh.n);
+        // a rounded edge turns away from the camera before the square does: that part is behind the rest
+        const float side = det * ((v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[1].y - v[0].y) * (v[2].x - v[0].x));
+        for (const HdShape& sh : piece.shapes) {
+            float flat = 0, seen = 0;
+            for (size_t k = 0; k < sh.n; k++) {
+                const size_t a = sh.first + k, b = sh.first + (k + 1) % sh.n;
+                flat += piece.pts[a].x * piece.pts[b].z - piece.pts[b].x * piece.pts[a].z;
+                seen += (at[a].x - at[sh.first].x) * (at[b].y - at[sh.first].y) - (at[b].x - at[sh.first].x) * (at[a].y - at[sh.first].y);
+            }
+            if (flat * seen * side >= 0) hd_fan(&at[sh.first], sh.n);
+        }
     }
 
     // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners
