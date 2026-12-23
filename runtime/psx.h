@@ -342,6 +342,7 @@ bool hud_modern_on();
 extern int g_hud_src, g_hud_src_kind; // g_hud_src_kind: a counter's, 0 health, 1 ammo
 extern int g_hud_mark; // the packet is part of a marker over a unit (the target ring): which one, 0 none. Drawn, as the world's
 void hud_src_list_begin();
+bool hud_src_open(); // a piece of the HUD is being drawn
 int hud_src_packet(u32 addr);
 void hud_src_list_end();
 // the buddies' pods at the top right, as the game builds them (a polygon, n 3 or 4, the PS1's vertex order, or a

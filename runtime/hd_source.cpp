@@ -11,6 +11,7 @@
 //   800947F4  draws one part of a model; 80098B58 and 800993F0 the crates
 //   80096C1C, 80097234, 800975DC, 800979B0, 800980BC, 800985B4  the heads of the loops over each kind of object: the
 //             object whose parts come next
+#include "hd_front.h"
 #include "hd_buddy.h"
 #include "hd_world.h"
 #include "region.h"
@@ -275,6 +276,7 @@ void hd_src_view() {
 }
 
 void hd_src_view_end(CPU*) {
+    hd_word_view_end();
     if (s_view) s_used[mem_read32(DRAW_BUF)].hi = prim_pos();
     s_view = false;
     hd_fx_view(false);

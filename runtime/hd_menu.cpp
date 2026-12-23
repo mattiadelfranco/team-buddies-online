@@ -238,10 +238,10 @@ void button(Sheet& s, const HdMenuPic& q, float x, float y) { // round (x, y)
         vec_text(s.p, q.key, s.X(x - vec_text_width(q.key, 28) / 2), (y + 5) * s.u, 28 * s.u, 0, INK, INK);
         return;
     }
-    if (q.n == 280 || q.n == 281) { // L1, R1
+    if (q.n >= 280 && q.n <= 283) { // L1, R1, L2, R2
         vec_rect(s.p, s.X(x - 34), (y - 22) * s.u, 68 * s.u, 44 * s.u, 14 * s.u, INK);
         vec_rect(s.p, s.X(x - 29), (y - 17) * s.u, 58 * s.u, 34 * s.u, 10 * s.u, 0xC9CED6);
-        s.text(q.n == 280 ? "L1" : "R1", x, y, 32, 50, INK, 0);
+        s.text(std::string(q.n & 1 ? "R" : "L") + (q.n < 282 ? "1" : "2"), x, y, 32, 50, INK, 0);
         return;
     }
     if (q.n == 252 || q.n == 253) {

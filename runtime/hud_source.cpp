@@ -64,6 +64,8 @@ bool s_pods_seen;
 
 } // namespace
 
+bool hud_src_open() { return s_depth > 0; }
+
 void hud_src_enter(int src, u32 a0) {
     if (src == HUD_SRC_ICON) { s_depth = 0; s_views++; } // the outermost: a fresh start, should a return have been missed
     if (src == HUD_SRC_STATS || src == HUD_SRC_MARK) s_depth = 0;

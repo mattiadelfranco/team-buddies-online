@@ -17,6 +17,11 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8009725Cu, "hd_src_far_end"},
     {"ENG", 0x800891CCu, "hd_src_rim_wave_end"},
     // and the effects (hd_effect.cpp): sprite, sight, wave, puff, beam, what flies
+    {"ENG", 0x800A2EF0u, "hd_word_screen_end"},
+    {"TUTO", 0x8011C468u, "hd_word_screen_end"},
+    {"ENG", 0x800B04D0u, "hd_word_box_end"},
+    {"ENG", 0x80097690u, "hd_word_world_end"},
+    {"ENG", 0x80097720u, "hd_word_world_end"},
     {"ENG", 0x8008F188u, "hd_fx_sprite_end"},
     {"ENG", 0x8009F798u, "hd_fx_sight_end"},
     {"ENG", 0x800889C4u, "hd_fx_wave_end"},
@@ -218,7 +223,9 @@ static Patch k_patches[] = {
     {"ENG", 0x8008F170u, nullptr, "hd_page_medal_end();"},
     {"SYS", 0x80042BF8u, nullptr, "hd_page_text_end(c->r[9]);"},
     {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
-    {"ENG", 0x800A6324u, nullptr, "if (mem_read32(c->r[20] + 304u)) hd_word_big(c->r[20], c->r[16], c->r[18]);"},
+    {"TUTO", 0x8011C828u, nullptr, "hd_word_box(24, (s16)c->r[18] - 8, 616, (int)c->r[20] + (mem_read32(c->r[29] + 120u) ? 32 : 16));"},
+    {"TUTO", 0x8011CA14u, nullptr, "hd_word_box_end(c);"},
+    {"ENG", 0x800A6324u, nullptr, "if (mem_read32(c->r[20] + 304u)) hd_word_big(mem_read8(c->r[20] + 312u), c->r[16], c->r[18]);"},
     {"SYS", 0x8003B1BCu, nullptr, "hd_load_bar((s16)c->r[3]);"},
     // hud_style = modern: the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
@@ -345,7 +352,7 @@ static Patch k_patches[] = {
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
     // the HD trial (hd_source.cpp)
-    {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4]); hd_word_view(c->r[4]);"},
+    {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
     {"ENG", 0x8009B988u, "hd_src_part();"},
@@ -388,11 +395,14 @@ static Hook k_entry_hooks[] = {
     {"ROT", 0x800CE708u, "hd_page_picture(c, 0x800CFDFCu);"},
     {"MNU", 0x800C530Cu, "hd_page_picture(c, 0x800CF95Cu);"},
     {"ROT", 0x800C7FE8u, "hd_page_turn(c, 0);"},
-    {"SYS", 0x80042490u, "hd_page_text(c); hd_word_text(c);"},
+    {"SYS", 0x80042490u, "hd_page_text(c); hd_word_text(c, mem_read32(0x800C04B4u));"},
     // a battle's words in the HD look (hd_words.cpp): who writes them, in a view or on the whole screen
-    {"SYS", 0x8003B1D8u, "hd_word_place(HD_AT_NONE, 0);"},
-    {"ENG", 0x800A5EA4u, "hd_word_place(HD_AT_VIEW, c->r[29]);"},
-    {"ENG", 0x800A2EF0u, "hd_word_place(HD_AT_SCREEN, c->r[29]);"},
+    {"SYS", 0x800422A4u, "hd_word_line(c);"},
+    {"ENG", 0x800A2EF0u, "hd_word_place(HD_AT_SCREEN, 0);"},
+    {"TUTO", 0x8011C468u, "hd_word_place(HD_AT_SCREEN, 0);"},
+    {"ENG", 0x800B04D0u, "{ const u32 q = c->r[4]; hd_word_box((s16)mem_read16(q) - 16, (s16)mem_read16(q + 2) - 8, (s16)mem_read16(q + 4) + 32, (s16)mem_read16(q + 6) + 16); }"},
+    {"ENG", 0x80097690u, "hd_word_world(true);"},
+    {"ENG", 0x80097720u, "hd_word_world(true);"},
     {"ENG", 0x80094480u, "hd_word_number(c);"},
     {"ENG", 0x8008EF48u, "hd_page_medal(c);"},
     // LOADING; a level's picture (8004D8C8, the level: +6 its map, +28 0 a battle); the bar goes
