@@ -397,6 +397,18 @@ void hd_src_list(u32 addr) {
         }
     if (g_pgxp && ground) find_cameras(seen);
     if (hd_ink() > 0) hold_models(order);
+    // a view's first packet may be one of those that wait: the backdrop does not wait with it
+    std::unordered_map<u32, HdView> backs;
+    for (const auto& b : s_backs) {
+        u32 at = b.first;
+        while (s_held.count(at) || !(mem_read32(0x80000000u | at) >> 24)) {
+            const u32 next = mem_read32(0x80000000u | at) & 0xFFFFFF;
+            if (next == 0xFFFFFF) break;
+            at = next & RAM_MASK & ~3u;
+        }
+        backs[at] = b.second;
+    }
+    s_backs.swap(backs);
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     for (auto g = s_built.begin(); g != s_built.end();) g = ++g->second.age > 2 ? s_built.erase(g) : std::next(g);
     s_spans.erase(std::remove_if(s_spans.begin(), s_spans.end(), [](Span& s) { return ++s.age > 2; }), s_spans.end());
