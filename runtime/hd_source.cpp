@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <unordered_map>
+#include <unordered_set>
 
 const u8 k_hd_corners[8][4] = {
     {2, 3, 0, 1}, {0, 2, 1, 3},               // whole squares, cut bit 1 clear and set
@@ -42,6 +43,7 @@ u32 s_open;
 
 std::unordered_map<u32, HdPacket> s_list;               // the list going out
 std::unordered_map<int, std::vector<u32>> s_models;
+std::unordered_set<int> s_inked;                        // its models whose ink is drawn
 
 } // namespace
 
@@ -69,8 +71,12 @@ void hd_src_square(u32 entry, u32 packet) {
     const u32 cut = mem_read16(entry + 10), at = packet & RAM_MASK;
     const u8 way = (cut >> 1) & 1;
     if (!(cut & 1)) { s_built[at] = {(s16)n, way, 0}; return; }
-    s_built[at] = {(s16)n, (u8)(2 + way * 2), 0};
-    s_built[at + GT3] = {(s16)n, (u8)(3 + way * 2), 0};
+    // a cut square comes here twice, once per triangle: the second one follows the first in the buffer
+    static u32 s_first, s_first_n;
+    const bool second = at == s_first + GT3 && n == s_first_n;
+    s_first = second ? 0 : at;
+    s_first_n = n;
+    s_built[at] = {(s16)n, (u8)(2 + way * 2 + second), 0};
 }
 
 void hd_src_object(u32 object) {
@@ -96,6 +102,7 @@ void hd_src_list(u32 addr) {
     if (!hd_on()) return;
     s_list.clear();
     s_models.clear();
+    s_inked.clear();
     if (s_built.empty() && s_spans.empty()) return;
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
@@ -132,3 +139,5 @@ HdPacket hd_src_packet(u32 addr) {
 }
 
 const std::vector<u32>& hd_src_model(int obj) { return s_models[obj]; }
+
+bool hd_src_first(int obj) { return s_inked.insert(obj).second; }

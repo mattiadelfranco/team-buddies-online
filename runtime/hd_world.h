@@ -11,6 +11,7 @@ void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its 
 struct HdPacket { int tile, order; int obj; }; // ground square 0..4095 and the order of its corners, -1; model number, 0
 HdPacket hd_src_packet(u32 addr);
 const std::vector<u32>& hd_src_model(int obj); // that model's packets, in the order they are drawn
+bool hd_src_first(int obj);                    // true once per list: faces of models near each other come mixed
 extern const u8 k_hd_corners[8][4];            // per order: the corner of the square of each vertex (bit 0 x + 1, bit 1 z + 1)
 
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
