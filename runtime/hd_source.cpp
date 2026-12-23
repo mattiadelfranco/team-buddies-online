@@ -375,19 +375,33 @@ void hd_src_rim() {
         v.m[1][c] = (rot[1][c] * h + rot[2][c] * mid[1]) / 4096;
         v.m[2][c] = rot[2][c] / 4096;
     }
+    v.own = hd_back_own();
     while (s_rims.size() > 16) s_rims.erase(s_rims.begin());
 }
 
 // Where a unit or a shot hits the map's rim the game draws rings on the plane of that side, taking colour away from what is
 // behind: made for its own dark backdrop. One light ring in their place (hd_effect.cpp). Kind 2 of the same drawing is a
 // wave elsewhere, and stays.
-void hd_src_rim_wave(CPU* c) { if (s_view && hd_back_on() && mem_read16(c->r[4] + 14) < 2) hd_fx_edge(c->r[4]); }
+void hd_src_rim_wave(CPU* c) { if (s_view && hd_back_on() && !hd_back_own() && mem_read16(c->r[4] + 14) < 2) hd_fx_edge(c->r[4]); }
 void hd_src_rim_wave_end(CPU*) { hd_fx_edge_end(); }
 
-void hd_src_far() {
+static void far_begins() {
     s_far_open = s_view && hd_back_on() ? prim_pos() : 0;
     g_pgxp_skip = s_far_open != 0;
 }
+
+void hd_src_sky() { // the game's sky of shaded cells: on a map that keeps it, its colours are noted and the port draws them
+    if (auto v = s_rims.find(s_views); s_view && hd_back_on() && hd_back_own() && v != s_rims.end()) {
+        const u32 at = 0x1F80037Cu, colours = ra(0x800C00E8u);
+        for (u32 k = 0; k < 2; k++) v->second.cell[k] = ((s16)mem_read16(at + 120 + k * 2) + 6) / 8;
+        for (u32 k = 0; k < 81; k++) v->second.sky[k] = mem_read32(colours + k * 4);
+        far_begins();
+        return;
+    }
+    hd_src_far();
+}
+
+void hd_src_far() { if (!hd_back_own()) far_begins(); }
 
 void hd_src_far_end(CPU*) {
     const u32 hi = prim_pos();

@@ -76,6 +76,7 @@ const struct World { const char* name; u8 c[5][3]; } WORLDS[HD_WORLDS] = { // th
     {"space", {{76, 56, 28}, {220, 191, 132}, {184, 150, 94}, {156, 124, 72}, {26, 20, 64}}},
 };
 int s_world = -1; // the picture the renderer has
+bool s_own;       // a virtual map: the game's sky
 const struct { double at; int c; } STRIP[] = {{0, DEEP}, {.05, DEEP}, {.05, BAND}, {.13, BAND}, {.13, EVEN}, {.5, EVEN},
                                                     {.87, FADE}, {.87, BAND}, {.95, BAND}, {.95, DEEP}, {1, DEEP}};
 
@@ -105,6 +106,7 @@ bool hd_back_on() {
 }
 
 int hd_back_world() { return s_world; }
+bool hd_back_own() { return s_own; }
 
 void hd_back_map() {
     const u32 tiles = mem_read32(GROUND), vertices = mem_read32(VERTICES);
@@ -123,7 +125,22 @@ void hd_back_map() {
     if (!other) return;
     old.swap(now);
     const int world = std::max(hd_land_world(tiles), 0);
-    if (world != s_world) show(world);
+    s_own = world == HD_VIRTUAL;
+    if (!s_own && world != s_world) show(world);
+}
+
+// The game's sky as it draws it: 8 x 8 shaded cells fixed on the screen, cut in two as it cuts them. The whole of it: the game
+// leaves out the cells its own 4:3 picture would not show, and in 16:9 these showed what an older picture had left there.
+static void own_sky(const HdView& cam, std::vector<HdBackVertex>& o) {
+    o.clear();
+    for (int x = 0; x < 8; x++) for (int y = 0; y < 8; y++) {
+        auto at = [&](int i, int j) {
+            const u32 c = cam.sky[(y + j) * 9 + x + i];
+            return HdBackVertex{(float)((x + i) * cam.cell[0]), (float)((y + j) * cam.cell[1]), 1, 0, 0, {(u8)c, (u8)(c >> 8), (u8)(c >> 16)}, -1};
+        };
+        const int l = x < 4 ? 0 : 1; // the cut leans the other way on the right
+        for (const auto& v : {at(l, 0), at(1 - l, 0), at(l, 1), at(1 - l, 0), at(l, 1), at(1 - l, 1)}) o.push_back(v);
+    }
 }
 
 // `box`: the part of the screen drawn on, in the camera's coordinates
@@ -203,6 +220,12 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
 
 void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st) {
     static std::vector<HdBackVertex> wall, back, front;
+    if (cam.own) {
+        if (cam.cell[0] <= 0) return;
+        own_sky(cam, back);
+        g_renderer->hd_back(back.data(), (int)back.size(), ox, oy, st);
+        return;
+    }
     const double box[4] = {st.clip_x1 - ox, st.clip_y1 - oy, st.clip_x2 + 1 - ox, st.clip_y2 + 1 - oy};
     hd_back_shapes(cam, box, wall, back, front);
     for (const std::vector<HdBackVertex>* v : {&back, &wall, &front})

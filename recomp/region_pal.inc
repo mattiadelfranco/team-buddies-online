@@ -350,7 +350,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800B24A8u, "hd_src_mesh(c);"},
     {"ENG", 0x800AAE94u, "hd_src_rim();"},
     {"ENG", 0x800AA5D0u, "hd_src_far();"},
-    {"ENG", 0x80097458u, "hd_src_far();"},
+    {"ENG", 0x80097458u, "hd_src_sky();"},
     {"ENG", 0x8009725Cu, "hd_src_far();"},
     {"ENG", 0x800891CCu, "hd_src_rim_wave(c);"},
     {"ENG", 0x8008F188u, "hd_fx_sprite(c);"},
