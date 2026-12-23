@@ -27,6 +27,7 @@ typedef uint8_t u8;
 typedef uint32_t u32;
 typedef uint64_t u64;
 typedef int32_t s32;
+typedef int64_t s64;
 
 const int FORMAT = 2;                       // the newest manifest format this build reads (docs/TBMAP_FORMAT.md)
 const u32 MAX_LEVEL_BYTES = 8u << 20;       // a level's BIND, at most (main RAM is 16 MB, rec.h)
@@ -94,6 +95,11 @@ bool unzip_each(const std::vector<u8>& zip, u32 max_files, u64 max_bytes,
 
 // A package from its bytes (file: its name, for messages). False with err set when it is not a usable package.
 bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std::string& err);
+
+// What is inside the level's seven files and in a mission script (tbmap_level.cpp): every count, offset and index the
+// game would take from them. parse() refuses a package that fails them. False with err set to what is wrong.
+bool check_level(const std::vector<u8>& level, std::string& err);
+bool check_script(const std::vector<u8>& bytes, const std::string& what, std::string& err);
 
 // The .tbmap files in a folder, sorted by name.
 std::vector<std::string> list(const std::string& dir);

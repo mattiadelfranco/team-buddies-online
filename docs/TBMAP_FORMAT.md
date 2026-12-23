@@ -154,6 +154,15 @@ starts at the next multiple of 4 after the one before, plus a 4-byte gap; the BI
 gap. The game finds files by the table, so another layout still loads, but this one is byte-identical to the disc's.
 
 Checks: the BIND starts with `BIND`, has exactly 7 files, each inside it, and is at most **8 MB** (`MAX_LEVEL_BYTES`).
+
+A level can come from a stranger, and the game's code trusts its own disc, so what is inside the seven files is checked too
+(`runtime/tbmap_level.cpp`), and each mission script of `rules/`: every count, offset, index and place the game takes from
+them has to be in range (pictures inside video memory, models with an end, objects and units of the game's kinds and on the
+map, lists no longer than the engine's room for them). All of the disc's levels and scripts pass. `tools/tests/level_check.cpp`
+runs the checks on files, without the game. The numbers inside `units/` files are not checked, only their names and size.
+
+While a custom level is picked, the port also runs no code but the game's own: a call that leads anywhere else in the
+console's memory, such as into the level's data, is ignored with a line in the log (`runtime/cpu.cpp`).
 The PC port gives the game 16 MB of RAM, so a level may be much bigger than the disc's (about 320 KB); the grid stays
 64 x 64 cells.
 
@@ -260,6 +269,7 @@ of the game changes. Online every player has the same package (its hash), so the
   is saved as `maps/<id>-<hash>.tbmap` (16 hex digits), so it never replaces a level of your own with that id; it is
   written as `<name>.part` first and renamed once all of it is on disk. Of two levels with one id, your own is the one
   BATTLE SELECT shows (the host's copy is then left out, and sent again if that host plays it). Start waits until every player has it.
+  A level that fails the checks above is refused in the waiting room: that player leaves it, with the reason.
 - During the session BATTLE SELECT offers that level alone, at file 48 and at the same sectors on every machine, so
   every game computes the same. Afterwards each machine has its own levels again.
 - The disc check that decides who can play together does not include `maps/`: players with different custom levels
