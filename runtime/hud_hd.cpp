@@ -28,6 +28,8 @@ Shades team_of(int t) {
     static const Shades k[9] = {{0x1F55A8, 0x3A78CF, 0x8DBCF2}, {0x5E3410, 0xB0702A, 0xE8AB62}, {0x3E6A22, 0x78B03C, 0xC0E688},
                                 {0x43464E, 0x7C808C, 0xBCC0CA}, {0xA04A08, 0xF08018, 0xFFBE78}, {0xA03860, 0xF07AA0, 0xFFC0D4},
                                 {0x581A80, 0x963CC8, 0xD49AF0}, {0x96201C, 0xDE3E20, 0xFF9A76}, {0xA07810, 0xEECE1E, 0xFFF09A}};
+    if (t == HD_WHITE) return {0x9AA0A8, 0xFFFFFF, 0xFFFFFF};
+    if (t == HD_RED) return {0x8A100C, 0xFF2A1E, 0xFFB0A0};
     return t >= 0 && t < 9 ? k[t] : Shades{0x4A4C52, 0x8A8C94, 0xC4C6CC};
 }
 
@@ -39,9 +41,10 @@ struct Pen { // drawings in a square of 100
     void line(const char* d, u32 c, float w) { vec_path(p, d, at, VEC_NONE, c, w); }
 };
 
-void eyes(VecPic& p, VecAt at) {
+void eyes(VecPic& p, VecAt at, bool dead = false) {
     Pen q{p, at};
     q.ink("M-30 -14L30 -14L30 14L-30 14Z", WHITE, 4);
+    if (dead) { q.line("M-18 -7L-5 7M-5 -7L-18 7M5 -7L18 7M18 -7L5 7", INK, 4.5f); return; }
     q.fill("M-17 0A6 11 0 1 1 -5 0A6 11 0 1 1 -17 0Z M5 0A6 11 0 1 1 17 0A6 11 0 1 1 5 0Z", INK);
     q.fill("M-12 0L-20 -8V3Z M10 0L2 -8V3Z", WHITE);
 }
@@ -62,7 +65,7 @@ void capsule(VecPic& p, float x, float y, float k, const Shades& t, float full) 
         if (full < 0.99f) vec_rect(p, x + (37 - half) * k, below.y0 - 2 * k, 2 * half * k, 4 * k, 0, INK);
     }
     vec_path(p, BODY, at, VEC_NONE, INK, 5);
-    eyes(p, {x + 37 * k, y + 56 * k, 0.92f * k});
+    eyes(p, {x + 37 * k, y + 56 * k, 0.92f * k}, full <= 0);
 }
 
 Shades greyed(Shades s) {
@@ -146,6 +149,36 @@ void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team) {
         q.ink("M6 50A44 44 0 1 1 94 50A44 44 0 1 1 6 50Z M20 50A30 30 0 1 1 80 50A30 30 0 1 1 20 50Z", 0xE0281E);
         q.fill("M29 34L66 71L71 66L34 29Z", 0xE0281E);
         break;
+    case HD_CAR:
+        q.ink("M24 44L34 22H68L80 44Z", 0xBFE4F6);
+        q.ink("M6 44H94V70H6Z", 0x5CAE48);
+        q.line("M14 51H86", 0xA5E67E, 5);
+        q.ink("M16 72A12 12 0 1 1 40 72A12 12 0 1 1 16 72Z M60 72A12 12 0 1 1 84 72A12 12 0 1 1 60 72Z", 0x3A3D42);
+        q.fill("M24 72A4 4 0 1 1 32 72A4 4 0 1 1 24 72Z M68 72A4 4 0 1 1 76 72A4 4 0 1 1 68 72Z", 0xC9CED6);
+        break;
+    case HD_HAMMER:
+        q.ink("M43 38H57V94H43Z", 0xB0702A);
+        q.ink("M16 12H72L88 26V32H74V42H16Z", 0xC9CED6);
+        q.line("M23 20H68", WHITE, 5);
+        break;
+    case HD_ORDER:
+        q.ink("M22 12H78A14 14 0 0 1 92 26V52A14 14 0 0 1 78 66H50L30 88V66H22A14 14 0 0 1 8 52V26A14 14 0 0 1 22 12Z", WHITE);
+        q.fill("M44 20H56L54 46H46Z M45 51H55V60H45Z", INK);
+        break;
+    case HD_CARRY: // a crate's face
+        q.ink("M12 12H88V88H12Z", 0xCE2C22);
+        q.ink("M31 31H69V69H31Z", 0xEEBA1E);
+        break;
+    case HD_CROSS:
+        q.ink("M36 10H64V36H90V64H64V90H36V64H10V36H36Z", 0xE0281E);
+        q.line("M43 18H50M18 43V50", 0xFF9C7C, 5);
+        break;
+    case HD_LOW_AMMO:
+        q.ink("M28 44A22 34 0 0 1 72 44Z", 0xFF8A7A);
+        q.ink("M28 42H72V82H28Z", 0xE0281E);
+        q.ink("M20 80H80V94H20Z", 0xFF8A7A);
+        q.line("M36 48V76", 0xFFB0A0, 7);
+        break;
     case HD_CHECK: q.ink("M16 54L30 40L44 54L74 20L88 34L44 82Z", 0x7CF06A); break;
     default: break;
     }
@@ -180,11 +213,15 @@ void hd_counters(VecPic& p, float u, const HdCounter* c, int n) {
     for (int i = 0; i < n; i++) {
         if (!c[i].on) continue;
         if (c[i].icon != HD_NONE) {
-            static VecPic pic[HD_CHECK + 1]; // kept: only the number changes
+            static VecPic pic[HD_ICONS]; // kept: only the number changes
             VecPic& q = pic[c[i].icon];
             const int side = (int)std::ceil(84 * u);
+            const float z = c[i].pulse;
+            if (z != 1) { hd_icon(p, c[i].icon, 42 * (1 - z) * u, (y + 1 + 42 * (1 - z)) * u, 84 * z * u); }
+            else {
             if (q.w != side) { q.size(side, side); hd_icon(q, c[i].icon, 0, 0, 84 * u); }
             vec_paste(p, q, 0, (int)std::lround((y + 1) * u));
+            }
         }
         else if (c[i].game) vec_image(p, c[i].game, 32, 32, 0, y * u, 86 * u, 86 * u);
         text(p, c[i].text, 102, y + 68, 74, u);
@@ -237,10 +274,24 @@ void hd_players(VecPic& p, float u, const std::vector<HdRow>& rows) {
 }
 
 void hd_pods(VecPic& p, float u, const std::vector<HdPod>& pods) {
-    p.size(pods.empty() ? 0 : (int)std::ceil((92 * (float)pods.size() - 12) * u), (int)std::ceil(168 * u));
+    p.size(pods.empty() ? 0 : (int)std::ceil((92 * (float)pods.size() - 6) * u), (int)std::ceil(168 * u));
     float x = 3;
     for (const HdPod& q : pods) {
-        capsule(p, x * u, 3 * u, u, team_of(q.team), q.full);
+        if (q.puff >= 0) { // three rings of smoke going apart, thinner as they go
+            const float t = std::min(q.puff, 1.f), a = 1 - t * 0.8f;
+            for (const auto& o : {std::pair<float, float>{-16, -20}, {17, -6}, {-8, 18}})
+                vec_circle(p, (x + 37 + o.first * (1 + t * 0.4f)) * u, (67 + o.second * (1 + t * 0.6f)) * u, (20 + 4 * t) * u, 0xF4F4EE, INK, 5 * u, a);
+            x += 92;
+            continue;
+        }
+        static const Shades FLASH = {0xD8DCE0, 0xFFFFFF, 0xFFFFFF};
+        capsule(p, x * u, 3 * u, u, q.hit ? FLASH : team_of(q.team), q.hit ? 1 : q.full);
+        if (q.item != HD_NONE) hd_icon(p, q.item, (x + 15) * u, 75 * u, 44 * u, q.team);
+        else if (q.item_px && q.item_w > 0 && q.item_h > 0) {
+            const float z = 46.f / std::max(q.item_w, q.item_h), w = q.item_w * z, h = q.item_h * z;
+            vec_image(p, q.item_px, q.item_w, q.item_h, (x + 37 - w / 2) * u, (98 - h / 2) * u, w * u, h * u);
+        }
+        if (q.badge != HD_NONE) hd_icon(p, q.badge, (x + 33) * u, 0, 50 * u); // on its shoulder
         if (q.steered) {
             Pen m{p, {x * u, 3 * u, u}};
             m.ink("M37 136L58 160H16Z", 0xF6C81C);
@@ -250,49 +301,98 @@ void hd_pods(VecPic& p, float u, const std::vector<HdPod>& pods) {
     }
 }
 
-void hd_radar(VecPic& p, float u, float R, const std::vector<HdBlip>& blips) {
-    const float side = 2 * R + 44, c = side / 2;
-    const float m = c * u, r = R * u;
-    // the disc and its ring stay as they are: only what is on them moves
-    static VecPic disc, ring;
-    static float made_r = -1, made_u = -1;
-    if (r != made_r || u != made_u) {
-        made_r = r;
-        made_u = u;
-        disc.size((int)std::ceil(side * u), (int)std::ceil(side * u));
-        ring.size(disc.w, disc.h);
-        vec_circle(disc, m, m, r, 0x071A0E, VEC_NONE, 0, 0.62f);
-        vec_circle(disc, m, m, r * 0.52f, VEC_NONE, 0x9BE08A, 2.5f * u, 0.28f);
-        vec_rect(disc, m - r, m - 1.25f * u, 2 * r, 2.5f * u, 0, 0x9BE08A, 0.28f);
-        vec_rect(disc, m - 1.25f * u, m - r, 2.5f * u, 2 * r, 0, 0x9BE08A, 0.28f);
-        vec_circle(ring, m, m, r, VEC_NONE, INK, 20 * u);
-        vec_circle(ring, m, m, r, VEC_NONE, 0xF2B90F, 12 * u);
-        vec_circle(ring, m, m, r + 3 * u, VEC_NONE, 0xFFEC8A, 3.5f * u);
-        vec_circle(ring, m, m, r - 4.5f * u, VEC_NONE, 0xA87400, 3 * u);
+void hd_scores(VecPic& p, float u, const std::vector<HdScore>& rows) {
+    float w = 0;
+    for (const HdScore& r : rows) w = std::max(w, vec_text_width(std::to_string(r.score), 40));
+    const float W = 66 + w + 20, H = 51 * (float)rows.size() + 22;
+    p.size(rows.empty() ? 0 : (int)std::ceil(W * u), (int)std::ceil(H * u));
+    if (rows.empty()) return;
+    hd_plate(p, 0, 0, W * u, H * u, 22 * u, u, PLATE_NIGHT, 0.86f);
+    float y = 13;
+    for (const HdScore& r : rows) {
+        capsule(p, 20 * u, y * u, 0.36f * u, team_of(r.team), 1);
+        const std::string t = std::to_string(r.score);
+        text(p, t, 66 + w - vec_text_width(t, 40), y + 37, 40, u, r.mine ? 0xFFD84A : WHITE);
+        y += 51;
     }
-    p = disc;
-    auto dot = [&](const HdBlip& b) {
+}
+
+void hd_radar(VecPic& p, float u, float R, const std::vector<HdBlip>& blips, bool alarm, bool square) {
+    const float side = 2 * R + 44, m = side / 2 * u, r = R * u, corner = square ? 26 * u : r;
+    // the disc and its ring stay as they are: only what is on them moves
+    struct Made { VecPic disc[2], ring; float r = -1, u = -1; };
+    static Made kept[2];
+    Made& k = kept[square];
+    if (r != k.r || u != k.u) {
+        k.r = r;
+        k.u = u;
+        const int n = (int)std::ceil(side * u);
+        for (int a = 0; a < 2; a++) {
+            VecPic& d = k.disc[a];
+            d.size(n, n);
+            const u32 grid = a ? 0xFF9A8A : 0x9BE08A;
+            vec_rect(d, m - r, m - r, 2 * r, 2 * r, corner, a ? 0xA3120C : 0x071A0E, a ? 0.8f : 0.62f);
+            if (!square) vec_circle(d, m, m, r * 0.52f, VEC_NONE, grid, 2.5f * u, 0.28f);
+            vec_rect(d, m - r, m - 1.25f * u, 2 * r, 2.5f * u, 0, grid, 0.28f);
+            vec_rect(d, m - 1.25f * u, m - r, 2.5f * u, 2 * r, 0, grid, 0.28f);
+        }
+        k.ring.size(n, n);
+        auto band = [&](float off, u32 c, float w) { // a line `off` units outside the rim
+            const float q = r + off * u, c0 = square ? corner + off * u : q;
+            const std::string rr = std::to_string(c0), len = std::to_string(2 * (q - c0));
+            const std::string arc = "a" + rr + " " + rr + " 0 0 1 ";
+            const std::string d = "M" + std::to_string(m - q + c0) + " " + std::to_string(m - q) + "h" + len + arc + rr + " " + rr + "v" + len +
+                                  arc + "-" + rr + " " + rr + "h-" + len + arc + "-" + rr + " -" + rr + "v-" + len + arc + rr + " -" + rr + "z";
+            vec_path(k.ring, d.c_str(), {}, VEC_NONE, c, w * u);
+        };
+        band(0, INK, 20);
+        band(0, 0xF2B90F, 12);
+        band(3, 0xFFEC8A, 3.5f);
+        band(-4.5f, 0xA87400, 3);
+    }
+    p = k.disc[alarm];
+    auto put = [&](const HdBlip& b) {
         const float x = m + b.x * r, y = m + b.y * r;
         const Shades t = team_of(b.team);
-        if (b.kind == HdBlip::BUDDY) {
+        auto box = [&](float half, u32 c) {
+            vec_rect(p, x - (half + 3) * u, y - (half + 3) * u, 2 * (half + 3) * u, 2 * (half + 3) * u, 2 * u, INK);
+            vec_rect(p, x - half * u, y - half * u, 2 * half * u, 2 * half * u, 0, c);
+        };
+        switch (b.kind) {
+        case HdBlip::BUDDY:
             vec_circle(p, x, y, 8 * u, t.base, INK, 3.5f * u);
             vec_circle(p, x - 2.5f * u, y - 2.5f * u, 2 * u, t.light);
-        } else if (b.kind == HdBlip::BASE) {
+            break;
+        case HdBlip::NEUTRAL: vec_circle(p, x, y, 6 * u, 0xB4B8C0, INK, 3 * u); break;
+        case HdBlip::BASE:
+        case HdBlip::BASE_LOST: {
+            const bool lost = b.kind == HdBlip::BASE_LOST;
+            auto dark = [](u32 c) { return (c >> 2) & 0x3F3F3F; };
             vec_rect(p, x - 15 * u, y - 15 * u, 30 * u, 30 * u, 3 * u, INK);
-            for (int i = 0; i < 4; i++) vec_rect(p, x + (i & 1 ? 1 : -12) * u, y + (i & 2 ? 1 : -12) * u, 11 * u, 11 * u, 0, t.base);
-        } else if (b.kind == HdBlip::CRATE) {
-            vec_rect(p, x - 7.5f * u, y - 7.5f * u, 15 * u, 15 * u, 1.5f * u, INK);
-            vec_rect(p, x - 4.5f * u, y - 4.5f * u, 9 * u, 9 * u, 0, 0xCE2C22);
-            vec_rect(p, x - 2.5f * u, y - 2.5f * u, 5 * u, 5 * u, 0, 0xEEBA1E);
+            for (int i = 0; i < 4; i++) vec_rect(p, x + (i & 1 ? 1 : -12) * u, y + (i & 2 ? 1 : -12) * u, 11 * u, 11 * u, 0, lost ? dark(t.base) : t.base);
+            if (lost) vec_path(p, "M-9 -9L9 9M9 -9L-9 9", {x, y, u}, VEC_NONE, t.base, 4);
+            break;
+        }
+        case HdBlip::SQUARE: box(6, t.base); break;
+        case HdBlip::BALL:
+            vec_circle(p, x, y, 9 * u, WHITE, INK, 3.5f * u);
+            vec_circle(p, x, y, 3 * u, INK);
+            break;
+        case HdBlip::TARGET: // a ring with its middle
+            vec_circle(p, x, y, 11 * u, VEC_NONE, INK, 9 * u);
+            vec_circle(p, x, y, 11 * u, VEC_NONE, t.base, 4 * u);
+            vec_circle(p, x, y, 4 * u, t.base, INK, 2.5f * u);
+            break;
+        default: break;
         }
     };
-    // bases under crates under buddies
-    for (HdBlip::Kind k : {HdBlip::BASE, HdBlip::CRATE, HdBlip::BUDDY})
-        for (const HdBlip& b : blips) if (b.kind == k) dot(b);
-    vec_paste(p, ring, 0, 0);
+    // places under animals under buddies under what the battle is about
+    for (HdBlip::Kind o : {HdBlip::BASE_LOST, HdBlip::BASE, HdBlip::SQUARE, HdBlip::NEUTRAL, HdBlip::BUDDY, HdBlip::BALL, HdBlip::TARGET})
+        for (const HdBlip& b : blips) if (b.kind == o) put(b);
+    vec_paste(p, k.ring, 0, 0);
     for (const HdBlip& b : blips)
         if (b.kind == HdBlip::ARROW) {
-            const float len = std::max(1e-3f, std::hypot(b.x, b.y)), x = b.x / len, y = b.y / len;
+            const float len = std::max(1e-3f, square ? std::max(std::fabs(b.x), std::fabs(b.y)) : std::hypot(b.x, b.y)), x = b.x / len, y = b.y / len;
             vec_path(p, "M0 -17L15 8H-15Z", {m + x * r, m + y * r, u, std::atan2(x, -y) * 57.29578f}, team_of(b.team).base, INK, 4);
         }
 }
