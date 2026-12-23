@@ -775,13 +775,16 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, fl
 
 // what lies beyond the map's rim (hd_back.cpp), before the first thing of a view
 void gpu_hd_back(const HdView& cam) {
-    static std::vector<HdBackVertex> wall, back, front;
     text_flush();
     w2_flush(true);
-    const double box[4] = {(double)st.clip_x1 - s_offx, (double)st.clip_y1 - s_offy, (double)st.clip_x2 + 1 - s_offx, (double)st.clip_y2 + 1 - s_offy};
-    hd_back_shapes(cam, box, wall, back, front);
-    for (const std::vector<HdBackVertex>* v : {&back, &wall, &front})
-        if (!v->empty()) g_renderer->hd_back(v->data(), (int)v->size(), (float)s_offx, (float)s_offy, st);
+    hd_back_draw(cam, (float)s_offx, (float)s_offy, st);
+    if (g_interp_on) interp_rec_back(cam, (float)s_offx, (float)s_offy, st);
+}
+
+static void hd_model_out(const std::vector<HdVertex>& v, bool semi = false) {
+    if (v.empty()) return;
+    g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, st, semi);
+    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, semi);
 }
 
 // what is hit is drawn all white for a moment: with a palette of white only
@@ -846,10 +849,10 @@ static void draw_polygon() {
             for (int k = 0; k < 4; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw > 0 ? v[k].pw : 1.f, 0, 0, 0};
             const std::vector<HdVertex>& m = hd_model_shade(q);
             w2_flush(true);
-            g_renderer->hd_model(m.data(), (int)m.size(), (float)s_offx, (float)s_offy, st, true);
+            hd_model_out(m, true);
             for (int i : hd_model_over(q, hd_view)) {
                 const std::vector<HdVertex>& o = hd_model_draw(i, hd_ink() * gpu_display().h / 240.f, hd_view);
-                if (!o.empty()) g_renderer->hd_model(o.data(), (int)o.size(), (float)s_offx, (float)s_offy, st);
+                hd_model_out(o);
             }
             return;
         }
@@ -895,7 +898,7 @@ static void draw_polygon() {
                 if (h.last) {
                     w2_flush(true);
                     const std::vector<HdVertex>& m = hd_model_draw(h.model, hd_ink() * gpu_display().h / 240.f, hd_view);
-                    if (!m.empty()) g_renderer->hd_model(m.data(), (int)m.size(), (float)s_offx, (float)s_offy, st);
+                    hd_model_out(m);
                 }
                 return;
             }

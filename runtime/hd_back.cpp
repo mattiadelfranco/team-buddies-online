@@ -155,3 +155,11 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
     quad(sky, vertex(s[0], 0, 0, SKY, -1), vertex(s[1], 0, 0, SKY, -1), vertex(s[2], 0, 0, SKY, -1), vertex(s[3], 0, 0, SKY, -1));
     back.insert(back.begin(), sky.begin(), sky.end());
 }
+
+void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st) {
+    static std::vector<HdBackVertex> wall, back, front;
+    const double box[4] = {st.clip_x1 - ox, st.clip_y1 - oy, st.clip_x2 + 1 - ox, st.clip_y2 + 1 - oy};
+    hd_back_shapes(cam, box, wall, back, front);
+    for (const std::vector<HdBackVertex>* v : {&back, &wall, &front})
+        if (!v->empty()) g_renderer->hd_back(v->data(), (int)v->size(), ox, oy, st);
+}
