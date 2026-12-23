@@ -368,9 +368,12 @@ void paint_kinds(Painter& p) {
                     }
 }
 
+void forget(int x, int z) { // made again when next drawn
+    s_tiles[(size_t)z * N + x] = nullptr;
+    for (HdPiece& p : s_pieces[(size_t)z * N + x]) p = {};
+}
+
 void build() {
-    s_pieces.assign(N * N, {});
-    s_tiles.assign(N * N, nullptr);
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) s_cross[z][x].clear();
     for (const V2& c : s_plan.crosses) {
         for (int z = std::max(0, (int)c.z - 1); z <= std::min(N - 1, (int)c.z + 1); z++)
@@ -475,9 +478,8 @@ void read_burns(u32 vertices, const std::vector<s16>* moved) {
         const float burn = std::clamp(l / first[z][x], 0.3f, 1.f);
         if (burn == s_burn[z][x]) continue;
         s_burn[z][x] = burn;
-        if (moved) continue; // everything is made again
         for (int b = std::max(0, z - 1); b <= std::min(N - 1, z); b++)
-            for (int a = std::max(0, x - 1); a <= std::min(N - 1, x); a++) { s_tiles[(size_t)b * N + a] = nullptr; for (HdPiece& p : s_pieces[(size_t)b * N + a]) p = {}; }
+            for (int a = std::max(0, x - 1); a <= std::min(N - 1, x); a++) forget(a, b);
     }
     if (moved) for (int i = 0; i < C * C; i++) s_high[i / C][i % C] = (float)(*moved)[(size_t)i] / -512.f;
 }
@@ -497,13 +499,26 @@ bool hd_ground_ready(u32 tiles, u32 vertices) {
     float a = agreement(ram);
     if (a < 0.9f) {
         flip_plan();
+        s_pieces.clear();
         const float b = agreement(ram);
         if (b < a) flip_plan(); else a = b;
     }
     s_fits = a >= 0.9f;
     plog("hd: the plan matches %.1f%% of this map's heights%s: %s\n", a * 100, s_flip ? " (rows turned)" : "", s_fits ? "drawn" : "left out");
     if (!s_fits) return false;
-    for (int i = 0; i < N * N; i++) s_other_cut[i / N][i % N] = (cut[(size_t)i] & 2) != 0;
+    // a change of the ground in a battle is a small one: only the squares it reaches are made again
+    if (s_pieces.empty()) { s_pieces.assign(N * N, {}); s_tiles.assign(N * N, nullptr); }
+    for (int i = 0; i < C * C; i++) {
+        const int x = i % C, z = i / C;
+        if (s_high[z][x] == (float)ram[(size_t)i] / -512.f) continue;
+        for (int b = std::max(0, z - 3); b <= std::min(N - 1, z + 2); b++) for (int a = std::max(0, x - 3); a <= std::min(N - 1, x + 2); a++) forget(a, b);
+    }
+    for (int i = 0; i < N * N; i++) {
+        const bool other = (cut[(size_t)i] & 2) != 0;
+        if (s_other_cut[i / N][i % N] == other) continue;
+        s_other_cut[i / N][i % N] = other;
+        for (int b = std::max(0, i / N - 1); b <= std::min(N - 1, i / N + 1); b++) for (int a = std::max(0, i % N - 1); a <= std::min(N - 1, i % N + 1); a++) forget(a, b);
+    }
     read_burns(vertices, &ram);
     build();
     return true;
