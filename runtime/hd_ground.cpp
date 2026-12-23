@@ -145,6 +145,8 @@ float bump(float d, float wide) { return std::exp(-d * d / (2 * wide * wide)); }
 const float WIDTHS[4] = {0.36f, 0.48f, 0.54f, 0.85f}; // small things, the surface, outlines on the ground, the light
 enum { FINE, SURFACE, OUTLINE, LIGHTING };
 
+float rim(float v) { return std::clamp(std::min(v, (float)N - v) / 1.5f, 0.f, 1.f); } // the wall around the map keeps the game's edge
+
 void smooth_tile(int x, int z, Tile& t) {
     t.kind = s_stuff[z][x][0];
     t.plain = true;
@@ -201,7 +203,7 @@ void smooth_tile(int x, int z, Tile& t) {
                     t.part[0][j][i] = open[j][i];
                 }
     }
-    for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { t.up[j][i] = round_by(soft[j][i] - game[j][i]); t.high[j][i] = t.plain ? h : game[j][i] + t.up[j][i]; }
+    for (int j = 0; j < W; j++) for (int i = 0; i < W; i++) { t.up[j][i] = round_by(soft[j][i] - game[j][i]) * rim(x + (float)(i - 1) / S) * rim(z + (float)(j - 1) / S); t.high[j][i] = t.plain ? h : game[j][i] + t.up[j][i]; }
     for (int j = 0; j < W; j++)
         for (int i = 0; i < W; i++) {
             const int i0 = std::max(0, i - 1), i1 = std::min(W - 1, i + 1), j0 = std::max(0, j - 1), j1 = std::min(W - 1, j + 1);
