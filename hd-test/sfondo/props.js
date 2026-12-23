@@ -33,3 +33,6 @@ export const stump=(S,p,k=1,rot=0)=>{const g=group(S,p,k,rot);add(g,loft([ring(6
 // a falling leaf: two flat halves folded along the middle
 const leafG=(()=>{const g=new T.BufferGeometry(),q=[[0,0,.5],[.24,.07,.12],[.2,.07,-.22],[0,0,-.5],[-.2,.07,-.22],[-.24,.07,.12]];g.setAttribute('position',new T.Float32BufferAttribute(q.flat(),3));g.setIndex([0,1,2,0,2,3,0,3,4,0,4,5, 2,1,0,3,2,0,4,3,0,5,4,0]);return g})();
 export const leaf=(S,p,k,r,c)=>{const g=group(S,p,k);const m=new T.Mesh(leafG.toNonIndexed(),new T.MeshBasicMaterial({color:c}));const h=new T.Mesh(leafG.clone(),new T.MeshBasicMaterial({color:INK,side:2}));h.scale.set(1.35,1,1.18);h.position.y=-.03;const w=new T.Group();w.add(h,m);w.rotation.set(...r);g.add(w)};
+// the fruits of the game's apple and lemon trees: an eight-sided ball, plain colour, ink; at the places of the game's own
+export const FRUIT={apple:'#de3e20',lemon:'#f7dc00'};
+export const fruit=(S,p,r,c)=>{const g=group(S,p,r);add(g,loft([ring(8,.38,-.92),ring(8,.92,-.4),ring(8,.92,.4),ring(8,.38,.92)]),{color:FRUIT[c],a:.6})};
