@@ -58,8 +58,8 @@ nothing to install (`launcher/app.cpp`, `ed_*`):
 
 It never changes the game's own maps: **From a game map** (the map picker, the
 game's 20 BATTLE SELECT maps, and the story's levels and the tutorial, which the editor makes Death Match maps
-without the story: `tb_tbmap.py --new`; their pictures are the editor's ground pictures) and **Empty map** make a new one, **Edit** opens
-one of yours. A strip over the list says what the editor is doing.
+without the story: `tb_tbmap.py --new`; their pictures are the editor's ground pictures) and **Empty map** make a new one, **Create with AI** an
+empty one with the editor open on its AI section (`?go=ai`), **Edit** opens one of yours. A strip over the list says what the editor is doing.
 
 1. The first time the editor's latest release for this system is downloaded (`teambuddies-editor-<version>-<system>.zip`,
    checked against its `SHA256SUMS.txt`, which must carry a valid `SHA256SUMS.txt.sig` by the editor's key
@@ -82,7 +82,7 @@ one of yours. A strip over the list says what the editor is doing.
    cookie and never in an address. The address the launcher opens has a key instead (`?key=`), good once: the
    launcher adds a new one to `leveleditor/keys.txt` (`TB_EDITOR_KEYS_FILE`) each time it opens the page and the
    server swaps it for the cookie, so the address in the browser's history opens nothing. The launcher runs editor
-   v0.1.7 or newer (`kEditorMin`), which checks that the level a request changes is the open map, one of the game's,
+   v0.2.0 or newer (`kEditorMin`), which checks that the level a request changes is the open map, one of the game's,
    and that its edit is its own folder inside the data folder; an older one is replaced before a map opens.
 
 The editor knows the European disc's numbering: the page asks for SCES-02986. `TB_EDITOR_TEST=new:<map>|<file.tbmap>`
@@ -92,7 +92,7 @@ runs From a game map on a BATTLE SELECT map (0-45) or Edit on a package at start
 **Offline Battle** (a page of its own) and a level's own **Play** (the Maps page) open a room on this PC, with 1 to 4
 players and computer teams (`--solo`, `runtime/launcher_link.cpp`); its Start plays the battle picked there, as
 `--battle-now players=<1-4> map=<BATTLE SELECT map, or a custom level's id> type=<0-3|auto> cpus=<0-3|auto>
-limit=<0-4> toys=<0-24>` does (`runtime/online_menu.cpp`: the menus are driven from HOME through TEAM SELECT and BATTLE
+limit=<0-4> toys=<0-24|map>` does (`runtime/online_menu.cpp`: the menus are driven from HOME through TEAM SELECT and BATTLE
 SELECT, then the player plays; after the battle the menus are the game's again).
 
 Make one from a folder with `python tools/tbmap_pack.py <folder> <file.tbmap>`; `--show <file.tbmap>` lists one.

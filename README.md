@@ -97,7 +97,7 @@ Open the launcher's **Online** page and pick a name:
 | **New public room** | make a room that anyone can join |
 | **New private room** | make a room only for those you give its 5-letter code |
 | **A room code** | join a friend's room |
-| **Open rooms** | pick a public room from the list; the page also says when players wait on another version or disc |
+| **Open rooms** | pick a public room from the list, each with its host's version and disc; the ones you can't join say what to fix |
 
 1. **Waiting room**, in the launcher: who is there, their ping, who is ready, and a chat.
 2. **Battle:** the host picks the type, map, limit and toys. Every map, battle type and toy is open, whatever your story
@@ -144,8 +144,8 @@ Keyboard and mouse, as they come (*Modern*):
 | Rotate the view | C | |
 | Battle menu | Esc, Enter | the MENU button |
 
-Your buddy looks where the mouse points, whatever way he walks. *Mouse aim*, *Aim assist* and *Move towards aim* are in the
-battle's menu and in the launcher's Settings, Controls tab.
+With *Mouse aim* on (it is off by default) your buddy looks where the mouse points, whatever way he walks. *Mouse aim*,
+*Aim assist* and *Move towards aim* are in the battle's menu and in the launcher's Settings, Controls tab.
 
 Two boxes at the top right choose with the mouse what your team builds, and whether it builds freely. The launcher's
 Settings, **Buttons** tab changes every key and controller button, or brings back the port's first keys (*Classic*).
@@ -158,7 +158,7 @@ and they work online and against the computer.
 - The launcher's **Maps** page makes, adds, plays, edits and removes them. A `.tbmap` can be dragged onto the window.
 - To make one, the page downloads the [level editor](https://github.com/mattiadelfranco/teambuddies-level-editor) with
   everything it needs and opens it in the browser. Start from one of the game's maps or from an empty one; saving puts
-  the level in the page's list. It needs the SCES-02986 disc, and the launcher asks for editor v0.1.7 or newer.
+  the level in the page's list. It needs the SCES-02986 disc, and the launcher asks for editor v0.2.0 or newer.
 - A level can bring its own battles, rules, unit stats, crate zones, textures, loading picture and **music** (a
   `music.mp3`, played in place of the game's track).
 - Nothing in a level runs as code.

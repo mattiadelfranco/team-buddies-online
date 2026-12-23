@@ -89,8 +89,7 @@ bool cd_open(const std::string& cue_path) {
 // same bytes (netplay.cpp: the level's hash is part of the disc check). TB_EXTRA_LEVEL=<level file> (for tests; the
 // part after a comma is ignored): that file instead of the built level.
 // The 48th map (file 47: map48.inc's design and name) is made the same way, after Four Fords and only with it. It is
-// in the list with 2 to 6 players (six.cpp MAPS: its own homes for bases 5 and 6, on its north and south islands);
-// its loading picture is its map from above, without a name.
+// in the list with 2 to 4 players; its loading picture is its map from above, without a name.
 #include "map48.inc"
 bool g_extra;
 static const u32 EXTRAS = 2;                  // Four Fords, the 48th map
@@ -130,6 +129,7 @@ static std::vector<u32> s_view;               // the packages BATTLE SELECT offe
                                               // session's one (cd_session_pack): every machine sees the same list
 static u32 s_dat, s_dat_size;                 // BUDDIES.DAT's first sector and size: no entry reaches past its end
 static std::atomic<u32> s_pack_pick;          // 1 + the package that is picked, 0 none
+static bool s_pack_toys = true;               // its own crate recipes are served (map_toys); false: the host chose others
 static u32 s_pack_lba;                        // the first sector past the disc that packages are served at
 static u32 s_music_lba, s_music_sectors;      // TEAMBUDG.XA: the battle music, 8 tracks interleaved (channels 0-7)
 static u8 s_pack_head[24];                    // a data sector's header (Mode 2 Form 1), for the packages' sectors
@@ -139,9 +139,19 @@ static const u32 PACK_FILE_TYPES[5] = {0, tbmap::DEATHMATCH, tbmap::CAPTURE, tbm
 bool extra_on() { return s_extra_pick.load(std::memory_order_relaxed) != 0; }
 u32 extra_index() { return s_extra_pick.load(std::memory_order_relaxed); }
 bool pack_on() { return s_pack_pick.load(std::memory_order_relaxed) != 0; }
+bool pack_two_teams() {
+    const u32 k = s_pack_pick.load(std::memory_order_relaxed);
+    if (!k || k > s_packs.size()) return false;
+    const int base = s_packs[k - 1].map.base;
+    return base == 0 || base == 34 || base == 37 || base == 45;
+}
 bool pack_fixed_starts() {
     const u32 k = s_pack_pick.load(std::memory_order_relaxed);
     return k && k <= s_packs.size() && s_packs[k - 1].map.fixed_starts;
+}
+const std::vector<int>* pack_hidden() {
+    const u32 k = s_pack_pick.load(std::memory_order_relaxed);
+    return k && k <= s_packs.size() && !s_packs[k - 1].map.hidden.empty() ? &s_packs[k - 1].map.hidden : nullptr;
 }
 u64 extra_level_hash() { return s_extra_hash; }
 
@@ -181,7 +191,10 @@ void maps_table() {
     for (u32 m = 0; m < maps; m++) end = std::max(end, (u32)(mem_read16(t + 6 + 4 * m) + mem_read16(t + 4 + 4 * m)));
     const u32 files = EXTRA_FILE + s_extras + (u32)s_view.size(), head = 1 + files, shift = head - (1 + maps);
     u32 extra = 0;
-    for (u32 v : s_view) extra += (u32)s_packs[v].map.battles.size();
+    for (u32 v : s_view) {
+        const tbmap::Map& p = s_packs[v].map;
+        extra += !p.battles.empty() ? (u32)p.battles.size() : (u32)p.base < maps ? mem_read16(t + 4 + 4 * (u32)p.base) : 0;
+    }
     if ((head + (end - 1 - maps) + extra) * 4 > MAPS_TABLE_BYTES) { plog("cd: map table: too big for the copy\n"); return; }
     // the mission of a game map's battle of a record type, -1 none
     auto mission = [&](u32 m, u32 type) -> int {
@@ -203,11 +216,18 @@ void maps_table() {
     for (u32 i = 0; i < s_view.size(); i++) {
         const tbmap::Map& p = s_packs[s_view[i]].map;
         const u32 at = c + 4 + 4 * (EXTRA_FILE + s_extras + i);
-        if (p.battles.empty()) {   // the base map's
-            mem_write32(at, mem_read32(c + 4 + 4 * (u32)p.base));
+        const u32 first = next;
+        if (p.battles.empty()) {   // the base map's, for as many teams as the level has bases
+            if ((u32)p.base >= maps) continue;
+            const u32 of = c + 4 + 4 * (u32)p.base, n = mem_read16(of), from = mem_read16(of + 2);
+            for (u32 r = 0; r < n; r++, next++) {
+                mem_write32(c + 4 * next, mem_read32(c + 4 * (from + r)));
+                mem_write8(c + 4 * next, (u8)std::min<int>(mem_read8(c + 4 * next), std::max(p.bases, 2)));
+            }
+            mem_write16(at, (u16)n);
+            mem_write16(at + 2, (u16)first);
             continue;
         }
-        const u32 first = next;
         for (const tbmap::Battle& b : p.battles) {
             const u32 type = record_type(b.mode);
             int ms = mission(b.rules >= 0 ? (u32)b.rules : (u32)p.base, type);
@@ -263,7 +283,7 @@ u32 extra_type(u32 file, u32 type) {
 }
 
 // the last file of BATTLE SELECT's map list for a battle type (a level record's type): for death match 47 (the 48th
-// map; 46, Four Fords, with 5 or 6 players), the game's 45 for the others (their lists, and the time the menu takes
+// map; 46, Four Fords, without it), the game's 45 for the others (their lists, and the time the menu takes
 // over them, as before); after them the packages that offer that type
 u32 extra_last(u32 type) {
     for (u32 i = (u32)s_view.size(); g_extra && i-- > 0;) {
@@ -274,6 +294,9 @@ u32 extra_last(u32 type) {
 }
 // the same for the type on BATTLE SELECT's type row
 u32 extra_last_menu() { return extra_last(mem_read32(MENU_TYPES + 4 * (mem_read16(MENU_TYPE) & 3u))); }
+
+static u32 s_config_entry;   // the config bundle (TOYS.BIN first, then the crate recipes), 0 not found yet
+static bool pack_serves(const Served& e) { return e.entry && (s_pack_toys || e.entry != s_config_entry); }
 
 static u32 s_loading_entry, s_loading_was[2];   // the picture entry pointing at the package's, 0 none
 static bool s_loading_due;                       // START was pressed: the next picture is the loading screen
@@ -292,7 +315,7 @@ static void pack_pick(u32 k) {
         Pack& p = s_packs[was - 1];
         loading_restore();
         for (size_t i = p.served.size(); i-- > 0;) {
-            if (!p.served[i].entry) continue;
+            if (!pack_serves(p.served[i])) continue;
             mem_write32(DAT_INDEX + 8 * p.served[i].entry, p.served[i].was[0]);
             mem_write32(DAT_INDEX + 8 * p.served[i].entry + 4, p.served[i].was[1]);
         }
@@ -302,7 +325,7 @@ static void pack_pick(u32 k) {
     if (k) {
         Pack& p = s_packs[k - 1];
         for (Served& e : p.served) {
-            if (!e.entry) continue;
+            if (!pack_serves(e)) continue;
             e.was[0] = mem_read32(DAT_INDEX + 8 * e.entry);
             e.was[1] = mem_read32(DAT_INDEX + 8 * e.entry + 4);
             mem_write32(DAT_INDEX + 8 * e.entry, p.lba + e.at - s_dat);
@@ -311,6 +334,27 @@ static void pack_pick(u32 k) {
         plog("cd: %s picked (%s, in place of map %d, %zu entries)\n", p.map.name.c_str(), p.map.file.c_str(), p.map.base, p.served.size());
         texpack::set_level(p.map.textures);
     }
+}
+
+// The TOYS row for a battle on BATTLE SELECT's map `file`, with the host's choice of toys. TOYS_MAP: the map's own, a
+// custom level's crate recipes when it has some, else those of the world the map is from: the row's first eight choices
+// are the worlds' (1 to 8). Any other choice is what the crates build on a custom level too.
+u32 map_toys(u32 file, u32 toys) {
+    // the world of each map: LEVELS.BIN's records say it (+0x24) for the story's levels, 0 to 31; the others are from
+    // the world whose ground they have (46 and 47 are made from Quarrelsome Quarry)
+    static const u8 k_world[48] = {1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7,
+                                   7, 7, 7, 1, 8, 8, 8, 8, 1, 1, 3, 7, 3, 6, 4, 5, 1, 2, 3, 5, 8, 1, 2, 2};
+    const bool own = toys >= (u32)TOYS_MAP;
+    if (own != s_pack_toys) { // what the picked package serves changes: put back, then in place again
+        const u32 k = s_pack_pick.load(std::memory_order_relaxed);
+        pack_pick(0);
+        s_pack_toys = own;
+        pack_pick(k);
+    }
+    if (!own) return toys;
+    const Pack* p = pack_of(file);
+    const u32 map = p ? (u32)p->map.base : file;
+    return map < 48 ? k_world[map] - 1u : 0;
 }
 
 // MNU 800C94F0: BATTLE SELECT stores the picked map (c->r[2]) in the game's settings before the battle
@@ -579,7 +623,7 @@ static void cd_extra_level() {
              (unsigned long long)h, ms);
     }
     if (!s_extras) return;
-    if (s_extras == EXTRAS) plog("cd: the 48th map (5-6 players too) is in BATTLE SELECT\n");
+    if (s_extras == EXTRAS) plog("cd: the 48th map is in BATTLE SELECT\n");
     s_extra_lba = s_dat + start;
     s_extra_sectors = next - start;
     g_extra = true;
@@ -593,7 +637,6 @@ static std::string maps_dir() {
 }
 
 // the BUDDIES.DAT entries a package serves: its level, then (format 2) the config bundle with its crates
-static u32 s_config_entry;   // the config bundle (TOYS.BIN first, then the crate recipes), 0 not found yet
 static bool config_entry() {
     if (s_config_entry) return true;
     const u32 n = s_dat_index.size() >= 8 ? (u32)(s_dat_index.size() / 8 - 2) : 0;
@@ -726,6 +769,7 @@ static bool levels_with_powerups(std::vector<u8>& lv, int m, const std::vector<t
 // map's record (a0): while a custom level with its own "zones" or "powerups" is picked, a1 becomes a copy with them (LEVELS_COPY), when the game's own
 // copy is the one on the disc (the same bytes for the part the package's was made from)
 void zones_levels(CPU* c) {
+    zones_own(false);
     const u32 k = s_pack_pick.load(std::memory_order_relaxed);
     if (!k || k > s_packs.size()) return;
     const Pack& p = s_packs[k - 1];
@@ -745,6 +789,7 @@ void zones_levels(CPU* c) {
         }
     for (size_t i = 0; i < p.levels.size(); i++) mem_write8(LEVELS_COPY + (u32)i, p.levels[i]);
     c->r[5] = LEVELS_COPY;
+    zones_own(p.map.has_zones);
     if (p.map.has_zones) plog("cd: %s: its own crate zone settings (%zu zones)\n", p.map.name.c_str(), p.map.zones.size());
     if (p.map.has_powerups) plog("cd: %s: its own timed power-ups (%zu)\n", p.map.name.c_str(), p.map.powerups.size());
 }
@@ -938,6 +983,13 @@ static void cd_packs() {
 
 // ---- online (netplay.cpp): the host's custom level travels to the players, and a session sees that one alone
 u64 cd_pack_hash(u32 file) { const Pack* p = pack_of(file); return p ? p->map.hash : 0; }
+// the most teams any map here holds: four on the game's own, or a custom level's bases (six at most)
+int cd_most_teams() {
+    int most = 4;
+    for (const Pack& p : s_packs)
+        for (const tbmap::Battle& b : p.map.battles) most = std::max(most, b.players);
+    return most;
+}
 u32 cd_session_pack_file() { return EXTRA_FILE + s_extras; }
 // A BATTLE SELECT map's loading picture (its art with its name): the English ones are one block in BUDDIES.DAT, from
 // Battle Hill's (USA 366, European SCES-02986 664; 0: not known), in this order of the maps' files
@@ -1122,6 +1174,7 @@ bool cd_pack_file(u64 hash, std::vector<u8>& out) {
 // of this machine's own level of that id, written as <name>.part first and renamed once it is all on disk.
 void cd_session_pack(u64 hash, std::vector<u8>&& got, bool end) {
     s_pack_pick = 0;   // the machine starts again: its RAM (the game's index) is new, nothing to put back
+    s_pack_toys = true;
     texpack::set_level({});
     if (!got.empty() && !pack_by_hash(hash)) {
         Pack p;

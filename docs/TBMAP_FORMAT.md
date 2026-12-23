@@ -129,7 +129,14 @@ the game's, described in the level editor's `docs/FORMATS.md`.
 One thing in them is the port's: in the PND's list of placed vehicles and turrets (20 bytes each) a last `u16` of 1,
 0 in every level of the game, makes the vehicle **the one this battle's toys build** (`runtime/placed_tank.cpp`):
 the vehicle of the TOYS row's choice, or of the package's `crates`. When those build none, and on versions of the port
-before protocol 31, the record's own type is placed, so give it a vehicle's.
+before protocol 31, the record's own type is placed, so give it a vehicle's. A last `u16` of 256 + n (n 0 to 83) places
+**vehicle n**, whatever the type (the model's DAT entry less 1120, on the European disc); older versions of the port
+place the type.
+
+The `u16` before it, 0 in every level of the game too, is the **team** of a placed turret or vehicle: 1 to 6, the team
+that starts at that base (the n-th pad of PLD block 0). 0 is the team of the nearest base. A turret that fires by itself
+spares its team and that team's allies. Before protocol 32 the port ignores the field, the allies are not spared, and the
+nearest base is never team 1's: a turret beside that one is another team's and fires at team 1.
 
 ### BIND layout
 
@@ -189,12 +196,13 @@ Pictures change only what is drawn, never the game's memory.
 
 | Key / file | Meaning |
 | --- | --- |
-| `battles` | The battles BATTLE SELECT offers on the level: 1 to 4, one per `type` (`deathmatch`, `bombball`, `domination`, `capture`). `players`: the most players, 2 to 6 (default 4). `rules`: the game's map (0 to 45) whose battle of that type gives the rules (its mission script: teams, alliances, win conditions, spawns); default the base map's, else the first of the game's maps with that type. With `battles`, `modes` is not used. |
+| `battles` | The battles BATTLE SELECT offers on the level: 1 to 4, one per `type` (`deathmatch`, `bombball`, `domination`, `capture`). `players`: the most teams, players and computer teams together, 2 to 6 (default 4). The teams start at the level's own bases (PLD block 0), up to 6, and a battle never has more teams than those: a higher number counts as the bases. `rules`: the game's map (0 to 45) whose battle of that type gives the rules (its mission script: teams, alliances, win conditions, spawns); default the base map's, else the first of the game's maps with that type. With `battles`, `modes` is not used. |
 | `music` | The battle music: one of the game's 8 tracks, 0 to 7 (the channels of `TEAMBUDG.XA`; Battle Hill plays 0, Space City 7). |
-| `crates` | The 6 crates' toys: 6 pairs `[normal, mega]`, toy numbers 0 to 179 (`TOYS.BIN`'s order; the level editor's toy list names them). They replace every choice of BATTLE SELECT's TOYS row on this level. |
-| `zones` | The crate zones' own settings: a list of rows, one per crate zone in the order of the level's PLD block 3 (zones past the list run with the game's default: a crate every 61 ticks of each kind, at most 5). A row is 10 integers `[init0, init1, start0, start1, end0, end1, rate0, rate1, max0, max1]`, stream 0 the normal crates, 1 the mega ones, times in game ticks (25 a second on the European disc, 30 on the USA one): `init` crates dropped at the start (both values drop normal crates), `start` the first timed crate, `end` when the stream stops (below 0 never, 0 no timed crates), a crate every `rate` + 1 ticks, `max` the most of that stream lying in the zone (0: none). A `rate` of 0 with an `end` that is not 0 makes the package invalid (the game would divide by zero). Missing: the base map's settings. |
+| `crates` | The 6 crates' toys: 6 pairs `[normal, mega]`, toy numbers 0 to 179 (`TOYS.BIN`'s order; the level editor's toy list names them). They are the level's default toys: the launcher's *Map's default*, and whatever BATTLE SELECT's TOYS row says when the battle is picked there. When the host chooses other toys in the launcher, those are used. Missing: the default is the toys of the base map's world. |
+| `zones` | The crate zones' own settings: a list of rows, one per crate zone in the order of the level's PLD block 3 (zones past the list run with the game's default: a crate every 61 ticks of each kind, at most 5). A row is 10 integers `[init0, init1, start0, start1, end0, end1, rate0, rate1, max0, max1]`, stream 0 the normal crates, 1 the mega ones, times in game ticks (25 a second on the European disc, 30 on the USA one): `init` crates dropped at the start (both values drop normal crates), `start` the first timed crate, `end` when the stream stops (below 0 never, 0 no timed crates), a crate every `rate` + 1 ticks, `max` the most of that stream lying in the zone (0: none). With PROTO 32 and later (`runtime/crate_zones.cpp`) a crate that finds no room (`max` waiting, or 40 crates on the map) waits and falls as soon as there is some, blue (mega) ones before red ones when the map is full, and `end` is only a time; the game's own rule, on its maps and in older versions, loses that crate until the next interval and with an `end` above 0 drops at most (`end` - `start`) / `rate` crates, `init` included, the last ones slower. A `rate` of 0 with an `end` that is not 0 makes the package invalid (the game would divide by zero). Missing: the base map's settings. |
 | `powerups` | The timed power-ups: a list of at most 32, one per point of the level's PLD block 12, in its order (a point past the list drops nothing): `{"once": bool, "every": s, "start": s, "end": s, "items": [toys]}`. `items`: 1 to 15 toy numbers, 0 to 179, one of them at random each time (the game's own maps use 64 to 83). `start` the first drop, `end` when it stops (0 never), a drop every `every` + 16 seconds (European disc); `once` a single drop that stays until taken, with a `start` of at least 1. Seconds 0 to 36000. Missing: the base map's. |
 | `starts` | `"fixed"`: team n starts at the level's base n (the n-th pad of PLD block 0) in every battle, on one PC and online, so player 1's base and the allies' places are the maker's. `"shuffled"` or missing: as on the game's maps, drawn for every battle online and for Death Match and Domination on one PC. |
+| `hidden` | What lies at the points of the level's PLD block 8 when a battle starts (Bomb Ball and story missions only), one per point in its order: a toy, 0 to 179, or -1 what the point's own record says. At most 6 different toys that the crates don't build (4 when a point picks one of the base map's own two), no buddies, and at most 8 vehicles in the battle, those the crates build and those placed on the map included: past that a point has what its record says. Builds of the port that don't know it go by the records. |
 | `rules/<type>.bin` | A battle type's own mission script (`deathmatch.bin`, `bombball.bin`, `domination.bin`, `capture.bin`; the level editor's `tb_mission.py` reads and writes them), in place of the one `battles` (or the base map) gives that type. 56 bytes to 256 KB. |
 | `units/ST<NAME>.BIN` | Unit stats (`STCOMMANDO.BIN`, `STPIG.BIN` ...): each file replaces the one of the same name in the base map's unit stats; the others stay. A name the game does not have is left out (a line in the log). At most 64 KB each. |
 | `loading.png` | The battle's loading picture, any size: scaled to 640 x 512 and shown in place of the base map's. |
@@ -206,12 +214,14 @@ How the port does it (`runtime/cdrom.cpp`):
   is copied to the port's RAM (`MAPS_TABLE`) with records of the level's own (`maps_table`). The mission of a record
   picks the script: BUDDIES.DAT entry levels + 46 + mission (European 559 + mission, USA 259 + mission).
 - **crates**: the config bundle (the BIND whose first file is `TOYS.BIN`) is served with every `*_BT_*.BIN` recipe
-  (the TOYS row's 25 choices) replaced: `u32 6`, then 6 `u16` pairs.
+  (the TOYS row's 25 choices) replaced: `u32 6`, then 6 `u16` pairs. Not when the host chose other toys (`map_toys`).
 - **zones**: the game reads every map's settings from `LEVELS.BIN` as a resource of its own (SYS `8003C378`,
   resource 454), not through the BUDDIES.DAT index. Where it sets up a battle's crate zones (USA ENG `8006DDC8`,
   European `800702F4`: a0 the map's record, a1 `LEVELS.BIN`) the port hands it a copy (`LEVELS_COPY` in the port's
   RAM) whose record for the base map points at the package's rows, appended after the game's own (`zones_levels`). The same routine reads the
   timed power-ups, so `powerups` go in that copy too.
+- **hidden**: once the battle's toys are known, and before the models are loaded, the toys get free places in the game's
+  list of 18, and the reader of block 8 takes them from there (`runtime/hidden_toys.cpp`).
 - **rules, units**: served in place of the battle's mission script and of the base map's unit stats BIND (the BIND
   whose first file is `STCOMMANDO.BIN` is map 0's, map n's is n entries after it).
 - **loading.png**: made a 15-bit TIM (640 x 512, as the game's own) and given when the game loads its loading screen

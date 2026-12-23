@@ -121,8 +121,23 @@ static Patch k_patches[] = {
     {"MNU", 0x800C9444u, "(u32)mem_read16((c->r[30] - 3182u))", "extra_file((u32)mem_read16((c->r[30] - 3182u)))"},
     {"MNU", 0x800C94F0u, "mem_write16(", "if (g_extra) extra_pick(c); mem_write16("},
     {"ENG", 0x8006DDD0u, "c->r[16] = c->r[5] + 0u;", "zones_levels(c); c->r[16] = c->r[5] + 0u;"},   // a custom level's crate zones
-    // the PND's placed vehicles: one that follows the toys (placed_tank.cpp) is marked in the game's list
-    {"ENG", 0x800A5EBCu, nullptr, "if (mem_read16(c->r[18] - 2u) == PLACED_TOYS) mem_write16(c->r[5] + 6u, (u16)(c->r[2] | PLACED_TOYS_MARK));"},
+    // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream, the ticks to the next
+    {"ENG", 0x8006E13Cu, nullptr, "c->r[2] = zone_budget(c->r[2]);"},
+    {"GAME", 0x800E7D14u, nullptr, "c->r[2] = zone_wait(c->r[18], c->r[20], c->r[2]);"},
+    // the PND's placed vehicles: one that follows the toys is marked in the game's list, one the level names is put there (placed_tank.cpp)
+    {"ENG", 0x800A5EBCu, nullptr, "placed_vehicle(mem_read16(c->r[18] - 2u), c->r[5] + 6u, c->r[2]);"},
+    // a hidden crate's toy, by its record (s1) in the PLD's block 8: a custom level's own (hidden_toys.cpp)
+    {"ENG", 0x8006F1B8u, nullptr, "c->r[16] = hidden_toy_place(c->r[17], c->r[16]);"},
+    // a placed turret is of the team of the nearest base, but the game leaves out team 1's (t5: its record): one that fires
+    // by itself beside player 1's base fired at player 1. On a custom level team 1's base counts as the others do, and a
+    // record that names a base (its ninth field: 1 to 6) is of the team that starts there (placed_tank.cpp: placed_team); the
+    // base waits over the rotation's 12 bits
+    {"ENG", 0x800A5E90u, nullptr, "if (pack_on()) mem_write16(c->r[5] + 4u, (u16)(c->r[3] | placed_base(mem_read16(c->r[18] + 16u)) << 12));"},
+    {"ENG", 0x800A6344u, nullptr, "if (pack_on()) c->r[2] &= 0xFFFu;"},
+    {"ENG", 0x800A6354u, nullptr, "if (pack_on()) c->r[13] = 0u;"},
+    {"ENG", 0x800A640Cu, nullptr, "if (pack_on()) c->r[4] = placed_team(mem_read16(c->r[16] + 4u) >> 12, c->r[4]);"},
+    // a turret that fires by itself looks for the nearest buddy not of its own team (s5): on a custom level not of an ally's either
+    {"GAME", 0x800FC968u, nullptr, "if (pack_on() && team_ally(c->r[21], c->r[2])) c->r[2] = c->r[21];"},
     {"MNU", 0x800C9E44u, nullptr, "if (g_extra) extra_label(c);"},
     {"EXE", 0x8001A1DCu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     {"SYS", 0x8004253Cu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
@@ -251,8 +266,9 @@ static Hook k_call_hooks[] = {
     // more land (six.cpp, Chocks Wahay! only, g_six or a hidden run's TB_MORE_LAND=1): after the zone map, the cliffs at
     // the map's edge become ground; the heights' bounds and the light are worked out again
     {"ENG", 0x800A5A88u, "six_more_land(c);"},
-    // the battle's toys are known, the vehicles' models not loaded yet: the placed tanks that follow the toys
-    {"ENG", 0x800A22C4u, "placed_tanks();"},
+    // the battle's toys are known, the vehicles' models not loaded yet: the placed tanks that follow the toys, the
+    // toys a custom level has in its hidden crates
+    {"ENG", 0x800A22C4u, "placed_tanks(); hidden_toys();"},
     // the mouse aims (battle_mouse.cpp): a view's camera is set; a player's unit has read its pad; it has
     // moved and its pose is next; the target found for it
     {"ENG", 0x800A3528u, "mouse_aim_view(c->r[19]);"},
