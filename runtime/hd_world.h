@@ -41,7 +41,9 @@ const HdPiece& hd_ground_piece(int tile, int a, int b, int c);
 // hd_model.cpp: flat faces with the port's own pictures: crates, pads, bases. GpuDrawState::hd_tile = HD_PICTURE + number,
 // the vertices' u, v = the game's within the picture
 const int HD_PICTURE = 8192;
-int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad);
+int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx = 0, float ly = 0); // lx, ly: towards the light in a pad's picture
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]);
 float hd_picture_light(int v);
 bool hd_model_glow(float x, float y, float size);
+const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4], u8 r, u8 g, u8 b);
+void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders

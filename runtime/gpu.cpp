@@ -818,7 +818,7 @@ static void draw_polygon() {
         return;
     }
     if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
-    s16 hd_tile = -1, hd_obj = 0;
+    s16 hd_tile = -1, hd_obj = 0, hd_under = -1;
     int hd_plain = TREE_NONE;
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
@@ -826,12 +826,31 @@ static void draw_polygon() {
         for (int k = 0; k < n; k++) { box[0] = std::min<int>(box[0], v[k].u); box[1] = std::min<int>(box[1], v[k].v); box[2] = std::max<int>(box[2], v[k].u); box[3] = std::max<int>(box[3], v[k].v); }
         if (h.tile < 0 && !h.obj && tex && semi && quad && (st.texpage >> 5 & 3) == 1 && st.clut == 0x413E && box[1] == 32 && box[3] <= 64 && box[2] <= 32 &&
             hd_model_glow((v[0].x + v[1].x + v[2].x + v[3].x) / 4.f - s_offx, (v[0].y + v[1].y + v[2].y + v[3].y) / 4.f - s_offy, (float)std::abs(v[3].y - v[0].y))) return;
+        if (h.tile < 0 && !h.obj && tex && semi && quad && (st.texpage >> 5 & 3) == 2 && st.clut == 0x413E && box[1] == 32 && box[3] <= 64 && box[2] <= 32) {
+            HdVertex q[4];
+            for (int k = 0; k < 4; k++) q[k] = {v[k].x + v[k].px, v[k].y + v[k].py, v[k].pw > 0 ? v[k].pw : 1.f, 0, 0, 0};
+            const std::vector<HdVertex>& m = hd_model_shade(q, v[0].r, v[0].g, v[0].b);
+            w2_flush(true);
+            g_renderer->hd_model(m.data(), (int)m.size(), 0, 0, st, true);
+            return;
+        }
         if (h.tile >= 0) {
             hd_tile = (s16)h.tile;
             if (h.pad) {
-                const int p = tex ? hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], true) : -1;
+                float gx, gz, light[2] = {0, 0}; // the light along the picture's sides: from two corners on one side
+                hd_ground_glow(gx, gz);
+                for (int a = 0; a < n; a++) for (int b = 0; b < n; b++) {
+                    const int ca = k_hd_corners[h.order][a], cb = k_hd_corners[h.order][b], du = v[b].u - v[a].u, dv = v[b].v - v[a].v;
+                    const float l = ((cb & 1) - (ca & 1)) * gx + ((cb >> 1) - (ca >> 1)) * gz;
+                    if (du > 0 && !dv) light[0] = l;
+                    if (dv > 0 && !du) light[1] = l;
+                }
+                const int p = tex ? hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], true, light[0], light[1]) : -1;
                 hd_tile = p < 0 ? -1 : (s16)(HD_PICTURE + p);
-                if (p >= 0) for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].r = v[k].g = v[k].b = 240; }
+                if (p >= 0) {
+                    hd_under = (s16)h.tile;
+                    for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = v[k].b = 240; v[k].r = k_hd_corners[h.order][k]; }
+                }
             } else for (int k = 0; k < n; k++) v[k].u = k_hd_corners[h.order][k];
             double at[4][3];
             bool all = true;
@@ -883,6 +902,7 @@ static void draw_polygon() {
     if (hd_plain) flags = (flags & ~(PF_TEXTURED | PF_RAW | PF_GOURAUD)) | (hd_plain == TREE_CROWN ? PF_GOURAUD : 0);
     GpuDrawState ds = st;
     ds.hd_tile = hd_tile;
+    ds.hd_under = hd_under;
     ds.hd_obj = hd_obj;
     ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
     if (tex) {

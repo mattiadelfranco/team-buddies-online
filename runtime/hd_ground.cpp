@@ -450,6 +450,12 @@ float poured(const Off& o, float d) {
     return std::max(a, b) + h * h * 0.04f;
 }
 
+float from_pad(V2 w) { // how far from the nearest pad's square
+    float d = 1e9f;
+    for (int p : s_plan.pads) { const float a = w.x - (p % N) - 0.5f, b = w.z - (p / N) - 0.5f; d = std::min(d, std::hypot(std::max(0.f, std::fabs(a) - 0.5f), std::max(0.f, std::fabs(b) - 0.5f))); }
+    return d;
+}
+
 void paint(int x, int z, int out, HdPiece& piece) {
     piece = {};
     piece.made = true;
@@ -457,7 +463,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
     Painter p{piece, {}};
     for (int k = 0; k < 3; k++) p.t[k] = {(float)(t.cx[k] - x), (float)(t.cz[k] - z)};
     if ((p.t[1].x - p.t[0].x) * (p.t[2].z - p.t[0].z) - (p.t[1].z - p.t[0].z) * (p.t[2].x - p.t[0].x) < 0) std::swap(p.t[1], p.t[2]);
-    const bool trees = tree_near(x, z);
+    const bool trees = tree_near(x, z), pads = from_pad({x + 0.5f, z + 0.5f}) < 1;
     const V2 g = glow_from();
     auto facing = [&](V2 in) { return std::clamp(-(in.x * g.x + in.z * g.z), 0.f, 1.f); };
     auto under = [&](V2 q) { return trees ? tree_shade({x + q.x, z + q.z}) : 1.f; };
@@ -570,6 +576,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
     // soft shade on the grass at the foot of what rises, more on the side away from the light, and under trees
     auto shade = [&](V2 q) {
         float l = under(q);
+        if (pads) l *= 1 - 0.34f * (1 - smooth(-0.04f, 0.30f, from_pad({x + q.x + g.x * 0.07f, z + q.z + g.z * 0.07f}))); // a pad stands on it
         for (int i = 0; i < count; i++) {
             const int k = lands[i];
             if (k == CLAY && hollow) continue;
@@ -592,6 +599,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
     // Cut small only where a border runs: `size` is a piece's side.
     auto busy = [&](V2 m, float size) {
         const float r = size * 0.8f;
+        if (pads && size > 1 / 17.f && from_pad({x + m.x, z + m.z}) < 0.32f + r) return true;
         auto by = [&](float f, float lo, float hi) { return f > lo - r && f < hi + r; };
         if (size > 1 / 17.f) {
             if (!own && by(foot(PATCH, m).f, -0.12f, 0.12f)) return true;
@@ -624,7 +632,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
         }
         small({a, b, c});
     };
-    bool plain = !trees;
+    bool plain = !trees && !pads;
     if (own) plain &= t.level && own != CLAY && s_near[inner(own)][z][x].empty(); else plain &= !count && s_near[PATCH][z][x].empty();
     if (plain) p.flat({p.t[0], p.t[1], p.t[2]}, own ? MINT : off(PATCH, x + 0.5f, z + 0.5f).f > 0 ? GREEN : LIME);
     else cut(cut, p.t[0], p.t[1], p.t[2], 1);
@@ -802,6 +810,7 @@ void hd_ground_tree(float x, float z, bool stands) {
     forget((int)x, (int)z);
 }
 
+void hd_ground_glow(float& x, float& z) { const V2 g = glow_from(); x = g.x; z = g.z; }
 bool hd_ground_has(int tile) { return std::find(s_plan.pads.begin(), s_plan.pads.end(), tile) == s_plan.pads.end(); }
 
 const HdPiece& hd_ground_piece(int tile, int a, int b, int c) {

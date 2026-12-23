@@ -758,6 +758,13 @@ struct HwRenderer : Renderer {
 
     // a face with a picture of the port's own (hd_model.cpp), in the game's light
     void hd_picture(const VertexF* v, const GpuDrawState& st) {
+        if (st.hd_under >= 0) {
+            VertexF g[3] = {v[0], v[1], v[2]};
+            GpuDrawState s = st;
+            s.hd_tile = st.hd_under;
+            for (VertexF& q : g) q.u = q.r;
+            hd_square(g, s);
+        }
         const int uv[3][2] = {{v[0].u, v[0].v}, {v[1].u, v[1].v}, {v[2].u, v[2].v}};
         const float bx = (float)(uv[1][0] - uv[0][0]), by = (float)(uv[1][1] - uv[0][1]), cx = (float)(uv[2][0] - uv[0][0]), cy = (float)(uv[2][1] - uv[0][1]), det = bx * cy - by * cx;
         if (det == 0) return;
@@ -782,11 +789,11 @@ struct HwRenderer : Renderer {
         }
     }
 
-    void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st) override {
+    void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi) override {
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
         for (int k = 0; k < n; k++) { x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x); y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y); }
         if (x1 < x0 || x1 - x0 > 2048 || y1 - y0 > 2048) return;
-        prepare(0, st, 0, (int)std::floor(x0 + dx), (int)std::floor(y0 + dy), (int)std::ceil(x1 + dx), (int)std::ceil(y1 + dy));
+        prepare(semi ? PF_SEMI : 0, st, semi ? 1 : 0, (int)std::floor(x0 + dx), (int)std::floor(y0 + dy), (int)std::ceil(x1 + dx), (int)std::ceil(y1 + dy));
         GpuDrawState s = st;
         s.dither = false;
         for (int k = 0; k < n; k++) {

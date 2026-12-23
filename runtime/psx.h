@@ -158,6 +158,7 @@ struct GpuDrawState {
     s16 glyph = -1;        // >= 0: a letter of the game's fonts, drawn from its HD reconstruction (hd_text.cpp)
     float w2k = 1.f, w2c = 0.f; // widescreen 2D (gpu.cpp): a HUD primitive's x drawn at w2c + (x - w2c) * w2k
     float w2ky = 1.f, w2cy = 0.f; // and its y at w2cy + (y - w2cy) * w2ky (hud_scale: smaller, towards its corner)
+    s16 hd_under = -1;     // ... the square of the ground under a pad's picture, the vertices' r = their corners of it
     s16 hd_tile = -1;      // the HD trial (hd_world.h): a square of the ground, its vertices' u = their corners of it
     s16 hd_obj = 0;        // the model it is part of, 0 none
     bool w2m = false;      // w2c is the middle of a marker over a unit and moves with it (in-between frames)
@@ -184,7 +185,7 @@ struct Renderer {
     virtual void next_frame() {} // once per shown vblank, before present() or an in-between frame
     virtual bool hd() const { return false; }     // draws GpuDrawState::hd_tile and hd_ink (the HD trial)
     // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
-    virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st) {}
+    virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi = false) {}
     virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr = 0x0E0D0D) {}
     virtual bool wide2d() const { return false; } // draws GpuDrawState::w2k (widescreen 2D)
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.
