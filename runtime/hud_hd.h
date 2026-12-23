@@ -6,7 +6,8 @@ bool hud_hd_on(); // TB_HD (trial of the HD look) names a folder, hud_style = mo
 float hud_hd_unit(double picture_h); // window pixels a unit of the drawings: 1080 units are the picture's height at hud_scale 100
 
 enum HdIcon { HD_NONE = -1, HD_HEART, HD_SHELL, HD_GUN, HD_BAZOOKA, HD_GRENADE, HD_TANK, HD_BUDDY, HD_SUPER_BUDDY, HD_CRATE, HD_GLOBE, HD_NO, HD_CHECK,
-              HD_CAR, HD_HAMMER, HD_ORDER, HD_CARRY, HD_CROSS, HD_LOW_AMMO, HD_TURRET, HD_ICONS }; // from HD_CAR on: the pods' badges (HD_CARRY: the red square)
+              HD_CAR, HD_HAMMER, HD_ORDER, HD_CARRY, HD_CROSS, HD_LOW_AMMO, HD_TURRET, // from HD_CAR on: the pods' badges (HD_CARRY: the red square)
+              HD_KEY, HD_ICONS }; // HD_KEY: Domination's zone, in its team's colour (HD_GREY: nobody's)
 void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team = 0); // a square of size pixels
 
 // a plate as the ground's painted patches: a deep line, a thread of light at the top left, an even fill
@@ -33,6 +34,9 @@ struct HdPod {
     HdIcon item = HD_NONE;    // what it carries: one of the port's icons, or the game's picture
     const u32* item_px = nullptr;
     int item_w = 0, item_h = 0;
+    int toy = -1;             // or its toy id, tried first, with the sprite's name and CRC (hd_item)
+    const char* sprite = nullptr;
+    u32 crc = 0;
 };
 void hd_pods(VecPic& p, float u, const std::vector<HdPod>& pods); // the first at the left; the last capsule's right edge is 9 units from the picture's
 
