@@ -15,6 +15,7 @@ static const RetHook k_return_hooks[] = {
     // and the effects (hd_effect.cpp): sprite, sight, wave, puff
     {"ENG", 0x8008F188u, "hd_fx_sprite_end"},
     {"ENG", 0x8009F798u, "hd_fx_sight_end"},
+    {"ENG", 0x800889C4u, "hd_fx_wave_end"},
 };
 
 // More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -317,6 +318,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800B24A8u, "hd_src_mesh(c);"},
     {"ENG", 0x8008F188u, "hd_fx_sprite(c);"},
     {"ENG", 0x8009F798u, "hd_fx_sight(c);"},
+    {"ENG", 0x800889C4u, "hd_fx_wave(c);"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): an order's sides, is its pile complete, where to
     // put a crate
     {"GAME", 0x800E4C50u, "if (big_pad_shape(c)) return;"},
