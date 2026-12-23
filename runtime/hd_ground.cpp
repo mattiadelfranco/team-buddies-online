@@ -335,7 +335,7 @@ void paint(int x, int z, int out) {
                     if (t.level)
                         for (const Seg& s : s_rim[z][x]) p.add(capsule(local(s.a), local(s.b), 0.05f), [&](V2 q) { return lit(t.col, shade(q) * 1.03f); });
                     if (!t.level)
-                        for (const Seg& s : s_seam[z][x]) p.add(capsule(local(s.a), local(s.b), 0.022f), [](V2) { return INK; });
+                        for (const Seg& s : s_seam[z][x]) p.add(capsule(local(s.a), local(s.b), 0.05f), [](V2) { return INK; });
                 }
                 if (t.grass) for (const Seg& s : s_foot[z][x]) p.add(capsule(local(s.a), local(s.b), 0.085f), [](V2) { return INK; });
                 piece.made = true;
