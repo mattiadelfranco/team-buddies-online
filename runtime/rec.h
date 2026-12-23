@@ -57,6 +57,8 @@ const u32 MAPS_TABLE = PORT_RAM + 0x10000, MAPS_TABLE_BYTES = 0x4000;
 // LEVELS.BIN (every map's settings, the crate zones' among them) with a custom level's own crate zone rows (cdrom.cpp
 // zones_levels): 64 KB after the map table
 const u32 LEVELS_COPY = PORT_RAM + 0x20000, LEVELS_COPY_BYTES = 0x10000;
+// the toys of the piles only a pad of 3 x 3 squares holds (big_pad.cpp): 13 words after LEVELS_COPY
+const u32 BIG_PAD_TOYS = PORT_RAM + 0x30000;
 REC_API void zones_levels(CPU* c);   // USA ENG 8006DDC8 (a0 the map's record, a1 LEVELS.BIN): a custom level's own crate zones
 REC_API bool unit_pools_full();   // ENG 8006D3C8: no place for one more placed unit (it is left out, as when a pool is full)
 REC_API extern u8* g_ram;
@@ -276,6 +278,21 @@ REC_API bool turret_kit_pack(CPU* c);
 REC_API bool turret_place(CPU* c);
 REC_API bool turret_kit_draw(CPU* c);
 REC_API void turret_team(CPU* c);
+// a custom level's pads of 3 x 3 squares (big_pad.cpp); called from the recompiler's patches
+REC_API bool big_pad();
+REC_API u32 big_pad_width(u32 width);
+REC_API u32 big_pad_more();
+REC_API u32 big_pad_toy(u32 at);
+REC_API void big_pad_toys();
+REC_API void big_pad_fit();
+REC_API u32 big_pad_item(u32 crate, u32 place);
+REC_API void big_pad_tiles(CPU* c, u32 pad, u32 on);
+REC_API u32 big_pad_tile(u32 tile, u32 first);
+REC_API bool big_pad_aim(CPU* c);
+REC_API void big_pad_settle(u32 at, u32& rx, u32& rz);
+REC_API u32 big_pad_reach(u32 crate, u32 axis);
+REC_API bool big_pad_apart(u32 a, u32 b, u32 side);
+REC_API bool big_pad_join(CPU* c);
 REC_API u64 cd_dat_hash();  // BUDDIES.DAT's index and level entries as on the disc (an edited image differs)
 REC_API u32 extra_file(u32 file);
 REC_API u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT reads for file (a custom level's own, in MAPS_TABLE)

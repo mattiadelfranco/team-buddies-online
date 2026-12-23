@@ -600,8 +600,14 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
         }
         out.music = (int)mu->num;
     }
-    if (const Json* cr = m.get("crates")) {   // [[normal, mega] x 6]
-        bool ok = cr->kind == Json::ARR && cr->arr.size() == 6;
+    if (const Json* ps = m.get("pad_size")) {
+        if (!whole_in(*ps, 2, 3)) { err = "manifest.json: \"pad_size\" must be 2 or 3"; return false; }
+        out.big_pads = ps->num == 3;
+        if (out.big_pads && !m.get("crates")) { err = "manifest.json: \"pad_size\" 3 needs \"crates\", 12 pairs"; return false; }
+    }
+    if (const Json* cr = m.get("crates")) {   // [[normal, mega] x 6, or 12 with pads of 3 x 3]
+        const size_t piles = out.big_pads ? 12 : 6;
+        bool ok = cr->kind == Json::ARR && cr->arr.size() == piles;
         for (size_t i = 0; ok && i < cr->arr.size(); i++) {
             const Json& pr = cr->arr[i];
             ok = pr.kind == Json::ARR && pr.arr.size() == 2;
@@ -609,7 +615,7 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
                 ok = whole_in(pr.arr[k], 0, 179);
             if (ok) out.crates.emplace_back((int)pr.arr[0].num, (int)pr.arr[1].num);
         }
-        if (!ok) { err = "manifest.json: \"crates\" must be 6 pairs of toys [normal, mega], 0 to 179"; return false; }
+        if (!ok) { err = "manifest.json: \"crates\" must be " + std::to_string(piles) + " pairs of toys [normal, mega], 0 to 179"; return false; }
     }
     // format 2: the crate zones' settings, LEVELS.BIN rows (docs/TBMAP_FORMAT.md); a rate of 0 with an end crashes the game
     if (const Json* zs = m.get("zones")) {

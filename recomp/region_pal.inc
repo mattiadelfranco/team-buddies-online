@@ -224,7 +224,48 @@ static Patch k_patches[] = {
     {"GAME", 0x800E6F94u, nullptr, "c->r[4] = turret_kit_item(c->r[17], c->r[4]);"},
     {"GAME", 0x800E6FE0u, nullptr, "if (turret_kit_pack(c)) goto L_800E6FEC; if (!turret_place(c)) goto L_800E6E40;"},
     {"ENG", 0x800998E8u, nullptr, "if (turret_kit_draw(c)) goto L_80099974;"},
-    {"GAME", 0x800E6344u, nullptr, "if (turret_kit(c->r[5]) || turret_kit(c->r[6])) c->r[3] = 0;"},
+    {"GAME", 0x800E6344u, nullptr, "if (turret_kit(c->r[5]) || turret_kit(c->r[6]) || big_pad_apart(c->r[5], c->r[6], c->r[7] & 255u)) c->r[3] = 0;"},
+    // a custom level's pads of 3 x 3 squares (big_pad.cpp): their size and the ground's tiles under them, a crate's square in
+    // the hands, on landing and on another crate, the piles that join, what they build
+    {"GAME", 0x800E5550u, "c->r[30]", "big_pad_width(c->r[30])"},
+    {"GAME", 0x800E5558u, "c->r[30]", "big_pad_width(c->r[30])"},
+    {"ENG", 0x800A7B1Cu, nullptr, "c->r[3] = big_pad_tile(c->r[3], c->r[12]);"},
+    {"ENG", 0x800A7B24u, "c->r[2] >> 6", "big_pad_tile(c->r[2] >> 6, c->r[11])"},
+    {"GAME", 0x800E9958u, "+ 256u", "+ big_pad_width(512u) / 2u"},
+    {"GAME", 0x800E995Cu, "+ 256u", "+ big_pad_width(512u) / 2u"},
+    {"ENG", 0x800ABAA4u, nullptr, "if (big_pad_aim(c)) goto L_800ABC00;"},
+    {"ENG", 0x800ABC90u, nullptr, "big_pad_settle(c->r[16], c->r[3], c->r[2]);"},
+    {"GAME", 0x800E76F8u, nullptr, "big_pad_settle(c->r[17] + 8u, c->r[3], c->r[2]);"},
+    {"GAME", 0x800E8048u, nullptr, "big_pad_settle(c->r[19] + 8u, c->r[3], c->r[5]);"},
+    {"GAME", 0x800E8060u, "- 256u", "- big_pad_reach(c->r[18], 0u)"},
+    {"GAME", 0x800E806Cu, "+ 256u", "+ big_pad_reach(c->r[18], 0u)"},
+    {"GAME", 0x800E8084u, "- 256u", "- big_pad_reach(c->r[18], 1u)"},
+    {"GAME", 0x800E8090u, "+ 256u", "+ big_pad_reach(c->r[18], 1u)"},
+    {"GAME", 0x800E6158u, nullptr, "if (big_pad_join(c)) { c->r[2] = 1u; goto L_800E62CC; }"},
+    {"GAME", 0x800E6208u, nullptr, "c->r[2] = big_pad_item(c->r[18], c->r[2]);"},
+    {"GAME", 0x800E6DFCu, nullptr, "c->r[4] = big_pad_item(c->r[17], c->r[4]);"},
+    {"GAME", 0x800E6EB4u, nullptr, "c->r[4] = big_pad_item(c->r[17], c->r[4]);"},
+    // and their toys after the 18 places of the battle's list: read by number, found, loaded
+    {"GAME", 0x800EA498u, "0x13u", "0x13u + big_pad_more()"},
+    {"GAME", 0x800EA4B4u, "c->r[3]", "big_pad_toy(c->r[3])"},
+    {"GAME", 0x800EA534u, "c->r[7]", "big_pad_toy(c->r[7])"},
+    {"GAME", 0x800EA568u, "18", "(s32)(18u + big_pad_more())"},
+    {"ENG", 0x80074200u, "c->r[2]", "big_pad_toy(c->r[2])"},
+    {"ENG", 0x800742ACu, "0x12u", "0x12u + big_pad_more()"},
+    {"ENG", 0x800A41B8u, "c->r[2]", "big_pad_toy(c->r[2])"},
+    {"ENG", 0x800A41FCu, "0x12u", "0x12u + big_pad_more()"},
+    {"ENG", 0x800A42FCu, "c->r[2]", "big_pad_toy(c->r[2])"},
+    {"ENG", 0x800A4350u, "0x12u", "0x12u + big_pad_more()"},
+    {"GAME", 0x800E2CECu, "0x11u", "0x11u + big_pad_more()"},
+    {"GAME", 0x800E2D18u, "c->r[2]", "big_pad_toy(c->r[2])"},
+    {"GAME", 0x800E3F44u, "0x11u", "0x11u + big_pad_more()"},
+    {"GAME", 0x800E3F6Cu, "c->r[2]", "big_pad_toy(c->r[2])"},
+    {"GAME", 0x800F6B8Cu, "0x11u", "0x11u + big_pad_more()"},
+    {"GAME", 0x800F6BB0u, "c->r[2]", "big_pad_toy(c->r[2])"},
+    {"GAME", 0x80103F88u, nullptr, "c->r[16] += big_pad_more();"},
+    {"GAME", 0x80103FC0u, "c->r[2]", "big_pad_toy(c->r[2])"},
+    {"SYS", 0x8003ED9Cu, "0x11u", "0x11u + big_pad_more()"},
+    {"SYS", 0x8003EDBCu, "c->r[2]", "big_pad_toy(c->r[2])"},
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
@@ -263,7 +304,7 @@ static Hook k_call_hooks[] = {
     // the map's edge become ground; the heights' bounds and the light are worked out again
     {"ENG", 0x800A7F7Cu, "six_more_land(c);"},
     // the battle's toys are known, the vehicles' models not loaded yet: the placed tanks that follow the toys
-    {"ENG", 0x800A4858u, "placed_tanks();"},
+    {"ENG", 0x800A4858u, "placed_tanks(); big_pad_fit();"},
     // the mouse aims (battle_mouse.cpp): a view's camera is set; a player's unit has read its pad; it has
     // moved and its pose is next; the target found for it
     {"ENG", 0x800A5A60u, "mouse_aim_view(c->r[19]);"},
@@ -272,6 +313,10 @@ static Hook k_call_hooks[] = {
     {"ENG", 0x8005A45Cu, "c->r[2] = mouse_aim_target(c->r[16], c->r[2]);"},
     // a vehicle came out of a crate: a turret gets the team of who broke it (turret_kit.cpp)
     {"ENG", 0x800736FCu, "turret_team(c);"},
+    // pads of 3 x 3 squares (big_pad.cpp): the battle's toys were read; a pad is set up, or destroyed
+    {"ENG", 0x80083494u, "big_pad_toys();"},
+    {"GAME", 0x800E5534u, "big_pad_tiles(c, c->r[16], 1u);"},
+    {"GAME", 0x800E9940u, "big_pad_tiles(c, c->r[21], 0u);"},
 };
 // Tables with room for four, moved to free RAM (layout: runtime/six.cpp): in every function that holds one of `at`,
 // "register + imm" (the table's address, its upper half in the register) becomes the new address.

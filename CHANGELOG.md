@@ -10,6 +10,8 @@
 - Custom levels, European disc: a turret can be built from crates and placed. It comes out small, in your buddy's hands:
   put it down where you want it and break it, and the turret stands there and fights for your team. The computer's
   teams set theirs around their pad, three at most (PROTO 32).
+- Custom levels, European disc: a level can have pads of 3 x 3 crates (`pad_size`), with six new piles and up to twelve
+  more things to build (PROTO 32).
 
 ### Changed
 - European disc: the battle's menu is in the disc's language, Italian and Spanish too.

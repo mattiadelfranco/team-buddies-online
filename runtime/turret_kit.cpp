@@ -193,8 +193,8 @@ bool turret_kit_pack(CPU* c) {
     if (!is_turret(toy) || !who || mem_read32(who + UNIT_CONTROL) != BY_PLAYER) return false;
     if (mem_read32(crate + CRATE_FLAGS) & BLACK) return false;
     u32 item = 0;
-    while (item < TOY_ITEMS && mem_read32(TOYS + 4 * item) != toy) item++;
-    if (item == TOY_ITEMS) return false;
+    while (item < TOY_ITEMS + big_pad_more() && mem_read32(big_pad_toy(TOYS + 4 * item)) != toy) item++;
+    if (item == TOY_ITEMS + big_pad_more()) return false;
     u32 r[32];
     memcpy(r, c->r, sizeof r);
     const u32 hi = c->hi, lo = c->lo;
