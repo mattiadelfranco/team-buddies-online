@@ -6,7 +6,7 @@
 // to the plain colour. Hills are dark green with fringes of leaves from the lighter grass above and below them; the
 // grass runs down the cliffs in drops. No black lines.
 // Every triangle the game draws becomes a list of convex polygons cut to it, made when it is first drawn.
-#include "hd_world.h"
+#include "hd_paint.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -19,14 +19,11 @@
 #include <thread>
 #include <unordered_map>
 
+using namespace hdp;
+
 namespace {
 
 const int N = 64, C = N + 1;
-struct V2 { float x, z; };
-struct V3 { float x, y, z; };
-struct Rgb { float r, g, b; };
-using Poly = std::vector<V2>;
-
 struct Plan {
     bool ok = false;
     int height[C][C];     // eighths of a square
@@ -38,6 +35,7 @@ struct Plan {
 Plan s_plan;
 u64 s_seen;               // the map's tables the pieces were made for
 bool s_fits;
+bool s_any;                // the map in RAM is drawn from what hd_land.cpp worked out
 struct Tree { float x, z, size; }; // of its shadow
 std::vector<Tree> s_trees; // those seen so far on this map
 bool s_other_cut[N][N];   // a square's diagonal runs from x + 1, z to x, z + 1
@@ -83,59 +81,6 @@ Tri tri_of(int x, int z, int out) {
     return t;
 }
 
-void cut_half(Poly& p, V2 a, V2 b) { // keeps what is left of a -> b
-    Poly o;
-    auto side = [&](V2 q) { return (b.x - a.x) * (q.z - a.z) - (b.z - a.z) * (q.x - a.x); };
-    for (size_t i = 0; i < p.size(); i++) {
-        const V2 s = p[i], e = p[(i + 1) % p.size()];
-        const float ds = side(s), de = side(e);
-        if (ds >= 0) o.push_back(s);
-        if ((ds > 0 && de < 0) || (ds < 0 && de > 0)) { const float t = ds / (ds - de); o.push_back({s.x + (e.x - s.x) * t, s.z + (e.z - s.z) * t}); }
-    }
-    p.swap(o);
-}
-
-struct Painter {
-    HdPiece& out;
-    V2 t[3];
-    template <class F> void add(Poly p, F colour) {
-        for (int k = 0; k < 3 && p.size() >= 3; k++) cut_half(p, t[k], t[(k + 1) % 3]);
-        if (p.size() < 3) return;
-        float area = 0;
-        for (size_t i = 0; i < p.size(); i++) { const V2 a = p[i], b = p[(i + 1) % p.size()]; area += a.x * b.z - b.x * a.z; }
-        if (std::fabs(area) < 1e-5f) return;
-        out.shapes.push_back({(u16)out.pts.size(), (u16)p.size()});
-        for (const V2& q : p) {
-            const Rgb c = colour(q);
-            auto u = [](float v) { return (u8)std::clamp(v + 0.5f, 0.f, 255.f); };
-            out.pts.push_back({q.x, q.z, u(c.r), u(c.g), u(c.b)});
-        }
-    }
-    // a polygon that lies inside the triangle, turned like it
-    void put(const Poly& p, const std::vector<Rgb>& c) {
-        auto u = [](float v) { return (u8)std::clamp(v + 0.5f, 0.f, 255.f); };
-        out.shapes.push_back({(u16)out.pts.size(), (u16)p.size()});
-        for (size_t i = 0; i < p.size(); i++) out.pts.push_back({p[i].x, p[i].z, u(c[i].r), u(c[i].g), u(c[i].b)});
-    }
-    template <class F> void put(const Poly& p, F colour) {
-        std::vector<Rgb> c;
-        for (const V2& q : p) c.push_back(colour(q));
-        put(p, c);
-    }
-    void flat(const Poly& p, Rgb c) { add(p, [&](V2) { return c; }); }
-};
-
-const Poly SQUARE = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
-
-Poly capsule(V2 a, V2 b, float r) { // a line of half width r with round ends
-    const float ang = std::atan2(b.z - a.z, b.x - a.x);
-    Poly p;
-    for (int k = 0; k <= 6; k++) { const float t = ang + 1.5707963f + 3.1415927f * k / 6; p.push_back({a.x + r * std::cos(t), a.z + r * std::sin(t)}); }
-    for (int k = 0; k <= 6; k++) { const float t = ang - 1.5707963f + 3.1415927f * k / 6; p.push_back({b.x + r * std::cos(t), b.z + r * std::sin(t)}); }
-    return p;
-}
-
-struct Stroke { V2 a, b, c; float r; bool arc, in; float len() const { return arc ? r * turn() : std::hypot(b.x - a.x, b.z - a.z); } float turn() const { const V2 p = {a.x - c.x, a.z - c.z}, q = {b.x - c.x, b.z - c.z}; return std::atan2(std::fabs(p.x * q.z - p.z * q.x), p.x * q.x + p.z * q.z); } }; // the inside is left of a -> b; an arc's middle, and if that is inside
 enum { PATCH, HILL, CLIFF, CLAY, POOL, TOP, LAYERS }; // dark green; land of the three kinds; a rise's water or sand; level tops
 u8 s_land[N][N][2], s_flat[N][N][2]; // per triangle: the land's kind (0 grass), and if it is level
 const float REACH = 1.0f, TURN = 0.5f; // how far off a border is still measured; how far from a corner its arc begins: a right angle's has that radius
@@ -271,27 +216,7 @@ const Rgb MINT = {78, 178, 106}, MINT_LINE = {38, 104, 34}, MINT_GLOW = {158, 23
 const Rgb LEAF_TOP = {42, 152, 56}, LEAF_LOW = {10, 98, 26};
 const Rgb TOFFEE_TOP = {196, 122, 34}, TOFFEE_LOW = {128, 74, 14}, TOFFEE = {166, 100, 26}, TOFFEE_LINE = {88, 48, 8}, TOFFEE_GLOW = {236, 180, 96};
 
-Rgb mix(Rgb a, Rgb b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}; }
-Rgb mul(Rgb a, float k) { return {a.r * k, a.g * k, a.b * k}; }
-float smooth(float a, float b, float v) { // also from high to low
-    const float t = std::clamp((v - a) / (b - a), 0.f, 1.f); return t * t * (3 - 2 * t); }
 V2 glow_from() { return {-0.8f, s_flip ? 0.6f : -0.6f}; } // where the light on borders comes from: the left and the front
-
-struct Stop { float at; Rgb c; };
-struct Ramp { // colours across a border, by how far inside
-    Stop s[8];
-    int n;
-    Rgb of(float v) const {
-        if (v <= s[0].at) return s[0].c;
-        for (int i = 1; i < n; i++) if (v <= s[i].at) return mix(s[i - 1].c, s[i].c, (v - s[i - 1].at) / (s[i].at - s[i - 1].at));
-        return s[n - 1].c;
-    }
-};
-// outside, line, thread of light, soft change, plain colour; `glow` 0 .. 1 how much the border faces the light
-Ramp icing(Rgb line, Rgb light, Rgb plain, float glow, float w = 1) {
-    const Rgb thread = mix(mul(plain, 0.9f), light, glow), after = mix(mul(plain, 0.93f), mix(plain, light, 0.3f), glow);
-    return {{{-0.032f * w, line}, {0.026f * w, line}, {0.044f * w, thread}, {0.082f * w, thread}, {0.115f * w, after}, {0.34f * w, plain}}, 6};
-}
 
 struct Around { float d[LAYERS]; V2 n[LAYERS]; };
 
@@ -299,36 +224,6 @@ struct Around { float d[LAYERS]; V2 n[LAYERS]; };
 // its outer border (0) and its top's (1), and the light from that; both smoothed, eight points to a square.
 const int Q = 8, G = N * Q + 1;
 float s_raw[3][G][G], s_rise[3][G][G], s_light[3][G][G];
-
-struct P { V2 q; float f, g; }; // a point of a small polygon: how far inside the layer being painted, how much its border faces the light
-template <class F> void clip(std::vector<P>& a, F side) {
-    std::vector<P> o;
-    for (size_t i = 0; i < a.size(); i++) {
-        const P &s = a[i], &e = a[(i + 1) % a.size()];
-        const float ds = side(s), de = side(e);
-        if (ds >= 0) o.push_back(s);
-        if ((ds > 0 && de < 0) || (ds < 0 && de > 0)) { const float u = ds / (ds - de); o.push_back({{s.q.x + (e.q.x - s.q.x) * u, s.q.z + (e.q.z - s.q.z) * u}, s.f + (e.f - s.f) * u, s.g + (e.g - s.g) * u}); }
-    }
-    a.swap(o);
-}
-// the part of `a` inside `from`, cut at every stop so that the colours between them are exact
-template <class R, class L> void across(Painter& p, const std::vector<P>& a, float from, const float* stops, int n, R ramp, L light) {
-    float lo = 1e9f, hi = -1e9f;
-    for (const P& q : a) { lo = std::min(lo, q.f); hi = std::max(hi, q.f); }
-    if (hi <= from) return;
-    for (int i = -1; i < n; i++) {
-        const float s0 = i < 0 ? from : std::max(from, stops[i]), s1 = i + 1 < n ? stops[i + 1] : 1e9f;
-        if (s1 <= s0 || hi <= s0 || lo >= s1) continue;
-        std::vector<P> b = a;
-        if (lo < s0) clip(b, [&](const P& q) { return q.f - s0; });
-        if (hi > s1) clip(b, [&](const P& q) { return s1 - q.f; });
-        if (b.size() < 3) continue;
-        Poly o;
-        std::vector<Rgb> c;
-        for (const P& q : b) { o.push_back(q.q); c.push_back(mul(ramp(q), light(q.q))); }
-        p.put(o, c);
-    }
-}
 
 float tree_shade(V2 w) {
     float left = 1;
@@ -381,8 +276,6 @@ void star(Painter& p, V2 m, float turn) {
         put(capsule({a1.x + (b1.x - a1.x) * 0.15f, a1.z + (b1.z - a1.z) * 0.15f}, {a1.x + (b1.x - a1.x) * 0.85f, a1.z + (b1.z - a1.z) * 0.85f}, 0.018f), GREEN_GLOW);
     }
 }
-
-u32 dice(int x, int z) { u32 h = (u32)x * 374761393u + (u32)z * 668265263u; h = (h ^ (h >> 13)) * 1274126177u; return h ^ (h >> 16); }
 
 std::vector<V2> s_stars;
 
@@ -781,13 +674,15 @@ double s_spent; // ms of painting in this picture
 bool hd_ground_ready(u32 tiles, u32 vertices) {
     s_spent = 0;
     load();
-    if (!s_plan.ok || !tiles || !vertices) return false;
+    if (!tiles || !vertices) return false;
+    s_any = false;
+    if (!s_plan.ok) return s_any = hd_land_ready(tiles, vertices);
     static std::vector<s16> ram((size_t)C * C);
     static std::vector<u8> cut((size_t)N * N);
     u64 h = 0xCBF29CE484222325ull;
     for (int i = 0; i < C * C; i++) { ram[(size_t)i] = (s16)mem_read16(vertices + (u32)i * 8); h = (h ^ (u16)ram[(size_t)i]) * 0x100000001B3ull; }
     for (int i = 0; i < N * N; i++) { cut[(size_t)i] = (u8)(mem_read16(tiles + (u32)i * 16 + 10) & 3); h = (h ^ cut[(size_t)i]) * 0x100000001B3ull; }
-    if (h == s_seen) return s_fits;
+    if (h == s_seen) return s_fits || (s_any = hd_land_ready(tiles, vertices));
     s_seen = h;
     float a = agreement(ram);
     if (a < 0.9f) {
@@ -797,7 +692,7 @@ bool hd_ground_ready(u32 tiles, u32 vertices) {
     }
     s_fits = a >= 0.9f;
     plog("hd: the plan matches %.1f%% of this map's heights%s: %s\n", a * 100, s_flip ? " (rows turned)" : "", s_fits ? "drawn" : "left out");
-    if (!s_fits) return false;
+    if (!s_fits) return s_any = hd_land_ready(tiles, vertices);
     repaint(cut);
     return true;
 }
@@ -807,20 +702,25 @@ void hd_ground_tree(float x, float z, float size) {
     for (Tree& o : s_trees) if (o.x == x && o.z == z) t = &o;
     if (t ? t->size == size : size <= 0) return;
     if (t) t->size = size; else s_trees.push_back({x, z, size});
-    forget((int)x, (int)z);
+    if (!s_pieces.empty()) forget((int)x, (int)z);
+    hd_land_forget((int)x, (int)z);
 }
+float hd_tree_shade(float x, float z) { return tree_shade({x, z}); }
+bool hd_tree_near(int x, int z) { return tree_near(x, z); }
 
 void hd_ground_glow(float& x, float& z) { const V2 g = glow_from(); x = g.x; z = g.z; }
-bool hd_ground_has(int tile) { return std::find(s_plan.pads.begin(), s_plan.pads.end(), tile) == s_plan.pads.end(); }
+bool hd_ground_has(int tile) { return s_any ? hd_land_has(tile) : std::find(s_plan.pads.begin(), s_plan.pads.end(), tile) == s_plan.pads.end(); }
 
 const HdPiece& hd_ground_piece(int tile, int a, int b, int c) {
     static const HdPiece none;
     const int out = 6 - a - b - c;
-    if (tile < 0 || (size_t)tile >= s_pieces.size() || out < 0 || out > 3) return none;
-    HdPiece& piece = s_pieces[(size_t)tile][(size_t)out];
+    if (tile < 0 || out < 0 || out > 3 || (!s_any && (size_t)tile >= s_pieces.size())) return none;
+    HdPiece* any = s_any ? hd_land_piece(tile, out) : nullptr;
+    if (s_any && !any) return none;
+    HdPiece& piece = any ? *any : s_pieces[(size_t)tile][(size_t)out];
     if (!piece.made || (piece.stale && s_spent < 1.5)) { // what only needs new shades may wait for a later picture
         const auto t0 = std::chrono::steady_clock::now();
-        paint(tile % N, tile / N, out, piece);
+        if (any) hd_land_paint(tile, out); else paint(tile % N, tile / N, out, piece);
         s_spent += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     }
     return piece;
