@@ -186,7 +186,10 @@ static const u32* art(int which) {
 }
 
 // ---------------------------------------------------------------- the digits
-static const PixelGlyph* glyph(char c) { return pixel_glyph((u8)c); }
+static const PixelGlyph* glyph(char c) {
+    static const PixelGlyph space = {' ', 4, {}}; // the font has none: a nickname may hold one
+    return c == ' ' ? &space : pixel_glyph((u8)c);
+}
 static int text_w(const std::string& s) {
     int w = 0;
     for (char c : s) if (const PixelGlyph* g = glyph(c)) w += g->w;
