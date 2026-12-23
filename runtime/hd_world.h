@@ -10,6 +10,9 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdPacket { int tile, order; int obj; }; // ground square 0..4095 and the order of its corners, -1; model number, 0
 HdPacket hd_src_packet(u32 addr);
+bool hd_src_ink_due(int obj);  // true once per model and list
+bool hd_src_held(u32 addr);    // this packet is drawn later: with those of hd_src_after() of another one
+const std::vector<u32>& hd_src_after(u32 addr);
 const std::vector<u32>& hd_src_model(int obj); // that model's packets, in the order they are drawn
 extern const u8 k_hd_corners[8][4];            // per order: the corner of the square of each vertex (bit 0 x + 1, bit 1 z + 1)
 

@@ -48,6 +48,12 @@ float hgt(int x, int z) { // the rounded tops made flat
     const float h = s_plan.height[z][x] / 8.f;
     return h >= 2.4f ? 3.f : h;
 }
+bool flat_around(V2 c) { // the squares a cross covers are level in the game too
+    const int x0 = std::max(0, (int)(c.x - 0.43f)), x1 = std::min(N, (int)(c.x + 0.43f) + 1);
+    const int z0 = std::max(0, (int)(c.z - 0.43f)), z1 = std::min(N, (int)(c.z + 0.43f) + 1);
+    for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) if (s_plan.height[z][x] != s_plan.height[z0][x0]) return false;
+    return true;
+}
 V3 at(int x, int z) { return {(float)x, hgt(x, z), (float)z}; }
 
 Rgb top_of(char c) { return c == 'b' ? Rgb{6, 140, 208} : c == 'o' ? Rgb{222, 150, 24} : c == 'p' ? DARK : Rgb{4, 166, 100}; }
@@ -241,6 +247,7 @@ void build() {
                     p.add({p.t[0], p.t[1], p.t[2]}, [&](V2 q) { return c[q.z > 0.5f][q.x > 0.5f]; });
                     if (t.level && s_plan.top[z][x] == 'g')
                         for (const V2& m : s_cross[z][x]) {
+                            if (!flat_around(m)) continue; // bumpy ground: it would come out bent
                             const V2 q = local(m);
                             p.flat(capsule({q.x - 0.3f, q.z}, {q.x + 0.3f, q.z}, 0.13f), CROSS);
                             p.flat(capsule({q.x, q.z - 0.3f}, {q.x, q.z + 0.3f}, 0.13f), CROSS);

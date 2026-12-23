@@ -6,7 +6,8 @@
 // game's memory, so the simulation is the same with it or without it (online too).
 // The routines (USA build, ENG overlay):
 //   800A3480  draws one view: nothing is noted outside it (the menus draw models too)
-//   800AFA10  writes one square of the ground: at 800AFA3C r7 = its packet, r6 = its entry in the tile table
+//   800AFA10  writes one square of the ground: at 800AFA3C r7 = its packet, r6 = its entry in the tile table; a square
+//             cut in two passes there once per triangle
 //   800947F4  draws one part of a model; 80098B58 and 800993F0 the crates
 //   80096C1C, 80097234, 800975DC, 800979B0, 800980BC, 800985B4  the heads of the loops over each kind of object: the
 //             object whose parts come next
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <unordered_map>
+#include <unordered_set>
 
 const u8 k_hd_corners[8][4] = {
     {2, 3, 0, 1}, {0, 2, 1, 3},               // whole squares, cut bit 1 clear and set
@@ -42,6 +44,54 @@ u32 s_open;
 
 std::unordered_map<u32, HdPacket> s_list;               // the list going out
 std::unordered_map<int, std::vector<u32>> s_models;
+std::unordered_set<int> s_inked;                        // models whose ink is drawn
+// The game sorts faces by distance, so squares of the ground under a model come between its far and its near faces, and
+// would cover ink drawn before the first one. A model's faces wait for the last such square that touches it.
+std::unordered_set<u32> s_held;                         // packets not drawn in their place...
+std::unordered_map<u32, std::vector<u32>> s_after;      // ...but after this packet
+const std::vector<u32> NONE;
+
+struct Box { int x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20); };
+
+void grow(Box& b, u32 addr) { // by the polygons of a packet
+    const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
+    for (u32 i = 0; i < cnt;) {
+        const u32 cmd = mem_read32(0x80000000u | (addr + 4 + i * 4)) >> 24;
+        if (cmd == 0 || cmd >= 0xE1) { i++; continue; }
+        if ((cmd & 0xE0) != 0x20) return;
+        const u32 n = cmd & 8 ? 4 : 3, per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1);
+        for (u32 k = 0; k < n; k++) {
+            const u32 xy = mem_read32(0x80000000u | (addr + 4 + (i + 1 + k * per) * 4));
+            const int x = (s32)(xy << 21) >> 21, y = (s32)(xy << 5) >> 21;
+            b.x0 = std::min(b.x0, x); b.x1 = std::max(b.x1, x);
+            b.y0 = std::min(b.y0, y); b.y1 = std::max(b.y1, y);
+        }
+        i += 1 + n * per - ((cmd >> 4) & 1);
+    }
+}
+
+struct Entry { u32 addr; int obj; }; // the list's ground (obj 0) and models, in order
+void hold_models(const std::vector<Entry>& order) {
+    std::unordered_map<int, std::pair<size_t, size_t>> range; // a model's first and last packet
+    for (size_t i = 0; i < order.size(); i++)
+        if (order[i].obj) { auto r = range.insert({order[i].obj, {i, i}}); r.first->second.second = i; }
+    std::unordered_map<u32, Box> squares;
+    for (const auto& m : range) {
+        Box b;
+        for (u32 a : s_models[m.first]) grow(b, a);
+        size_t last = 0;
+        for (size_t i = m.second.second; i > m.second.first && !last; i--) {
+            if (order[i].obj) continue;
+            auto q = squares.insert({order[i].addr, Box{}});
+            if (q.second) grow(q.first->second, order[i].addr);
+            const Box& g = q.first->second;
+            if (g.x0 <= b.x1 + 2 && g.x1 >= b.x0 - 2 && g.y0 <= b.y1 + 2 && g.y1 >= b.y0 - 2) last = i;
+        }
+        if (!last) continue;
+        for (size_t i = m.second.first; i < last; i++)
+            if (order[i].obj == m.first) { s_held.insert(order[i].addr); s_after[order[last].addr].push_back(order[i].addr); }
+    }
+}
 
 } // namespace
 
@@ -69,8 +119,11 @@ void hd_src_square(u32 entry, u32 packet) {
     const u32 cut = mem_read16(entry + 10), at = packet & RAM_MASK;
     const u8 way = (cut >> 1) & 1;
     if (!(cut & 1)) { s_built[at] = {(s16)n, way, 0}; return; }
-    s_built[at] = {(s16)n, (u8)(2 + way * 2), 0};
-    s_built[at + GT3] = {(s16)n, (u8)(3 + way * 2), 0};
+    static u32 s_last_at, s_last_n; // the first triangle, until its second comes right after it
+    const bool second = s_last_n == n + 1 && at == s_last_at + GT3;
+    s_last_at = at;
+    s_last_n = second ? 0 : n + 1;
+    s_built[at] = {(s16)n, (u8)((second ? 3 : 2) + way * 2), 0};
 }
 
 void hd_src_object(u32 object) {
@@ -96,9 +149,13 @@ void hd_src_list(u32 addr) {
     if (!hd_on()) return;
     s_list.clear();
     s_models.clear();
+    s_inked.clear();
+    s_held.clear();
+    s_after.clear();
     if (s_built.empty() && s_spans.empty()) return;
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
+    std::vector<Entry> order;
     for (u32 guard = 0; guard < 0x100000; guard++) {
         const u32 hdr = mem_read32(0x80000000u | addr);
         if (hdr >> 24) {
@@ -106,18 +163,21 @@ void hd_src_list(u32 addr) {
             if (g != s_built.end()) {
                 if (ground && hd_ground_has(g->second.tile)) s_list[addr] = {g->second.tile, g->second.order, 0};
                 s_built.erase(g);
+                order.push_back({addr, 0});
             } else {
                 auto s = std::upper_bound(s_spans.begin(), s_spans.end(), addr, [](u32 a, const Span& b) { return a < b.lo; });
                 if (s != s_spans.begin() && addr < (--s)->hi) {
                     s->age = 100; // sent
                     s_list[addr] = {-1, 0, s->obj};
                     s_models[s->obj].push_back(addr);
+                    order.push_back({addr, s->obj});
                 }
             }
         }
         if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
         addr = hdr & RAM_MASK & ~3u;
     }
+    if (hd_ink() > 0) hold_models(order);
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     for (auto g = s_built.begin(); g != s_built.end();) g = ++g->second.age > 2 ? s_built.erase(g) : std::next(g);
     s_spans.erase(std::remove_if(s_spans.begin(), s_spans.end(), [](Span& s) { return ++s.age > 2; }), s_spans.end());
@@ -129,6 +189,16 @@ HdPacket hd_src_packet(u32 addr) {
         if (p != s_list.end()) return p->second;
     }
     return {-1, 0, 0};
+}
+
+bool hd_src_ink_due(int obj) { return s_inked.insert(obj).second; }
+
+bool hd_src_held(u32 addr) { return !s_held.empty() && s_held.count(addr); }
+
+const std::vector<u32>& hd_src_after(u32 addr) {
+    if (s_after.empty()) return NONE;
+    auto a = s_after.find(addr);
+    return a == s_after.end() ? NONE : a->second;
 }
 
 const std::vector<u32>& hd_src_model(int obj) { return s_models[obj]; }

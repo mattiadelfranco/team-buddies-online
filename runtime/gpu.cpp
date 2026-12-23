@@ -710,9 +710,7 @@ static bool text_take(const W2Prim& p) {
 // by the ink's width. The model covers the inside, so the ink shows around it only; what the game draws later, being
 // nearer, covers the ink as it covers the model.
 static void hd_ink_model(int obj, const GpuDrawState& ds) {
-    static int s_done;
-    if (obj == s_done) return;
-    s_done = obj;
+    if (!hd_src_ink_due(obj)) return;
     const DisplayInfo d = gpu_display();
     const float iy = hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
     if (iy <= 0) return;
