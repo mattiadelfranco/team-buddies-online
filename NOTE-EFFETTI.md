@@ -165,3 +165,13 @@ balls of fire (sprites 24-31), muzzle flashes (SPARK of class 80053A84), bullets
 P_MED_SHELL, P_SMALL_SHELL. A sprite of class 80053D64 has the thing it goes with at +32; the thing's speed is at +60.
 Still the game's, no drawing yet: splashes, healing, poison smoke, coloured sparks (SPARK of class 80053B34), falling leaves, flamethrower (beam 4), needles and darts, water, blow torch,
 ice / electric / napalm grenades, limpet mine, time bomb, bouncing bomb, worn jet pack, boots and goggles, items 76, 77, 78, 80, 81.
+
+## See-through explosions, smoke and waves
+`size` = the record's +16 = the radius of the damage. Rings of the game (800889C4), as shares of it; f = the record's +12:
+- explosion, size < 772: one ring, to .68; from 772: a second one, outer radius (164 + 16 (f - 2)) / 256, gone at f 23 at 1.95; a grenade (kind 4) to 1.19.
+- electric .68; teleport (15 f + 120) / 256, to 1.88; ice f / 24, to 1.04; white dome to 1.0. Not of the size: kick 192 (f + 1) + 300; poison 48 f + 170, to 746.
+Ours has the game's radius at every frame, so the thin ring tells what the game's told; the drawings' 1.26 k is .63 of the size.
+Sizes: grenade 896 (kind 4), bazooka 640, rockets 512, clusters 896; vehicles by descriptor (table 8011A3C0, u16 at +390): 1920, 2560, 3200, 3840.
+See-through without a shader change: a body is one mesh without overlaps, drawn twice, what is there x (1 - opacity) (BLEND_TIMES, factors ZERO / SRC_COLOR) and then colour x opacity added.
+There is no depth buffer in either renderer. The Vulkan renderer puts all changes of blending in one pass (joins()); the D3D11 one still sends each apart.
+Parts on the ground keep where they were for the camera of the frame before (interp.cpp `was`): their pieces are not the same in two frames.
