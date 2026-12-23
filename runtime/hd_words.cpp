@@ -2,7 +2,7 @@
 // rows of kills, points and awards, PRESS X TO CONTINUE - in the port's letters.
 //
 // The game's routines (European build) are hooked (recomp/region_pal.inc): ENG 800A5EA4 draws a view's big word, one picture a
-// word (view +312: 2 READY, 3 GO, 4 won, 5 lost, 7 a draw), and its rows; ENG 800A2EF0 PRESS X; both write with SYS 80042490
+// word (view +312: 2 READY, 3 GO, 4 won, 5 lost, 6 time is up, 7 a draw), and its rows; ENG 800A2EF0 PRESS X; both write with SYS 80042490
 // and ENG 80094480 (numbers). What they are asked for is kept with the span of RAM their packets went to; the packets are left
 // out of the list that holds them, and the same words are drawn over its picture. Everything here only reads the game's memory.
 #include "hd_front.h"
@@ -163,12 +163,13 @@ void hd_word_big(u32 state, u32 packet, u32 height) {
     w.big = (int)(state & 0xFF);
     static const char* const WORDS[8][3] = {{}, {}, {"READY...", "PRONTI...", "LISTO..."}, {"GO!!", "VIA!!", "\241YA!"}, {"YOU WIN", "HAI VINTO", "HAS GANADO"},
                                             {"YOU LOSE", "HAI PERSO", "HAS PERDIDO"}, {}, {"DRAW", "DRAW", "DRAW"}};
-    if (w.big > 7 || !WORDS[w.big][0]) return; // the clock crossed out stays the game's
-    w.s = WORDS[w.big][hd_language()];
+    const bool clock = w.big == 6; // time is up: a crossed clock, no word
+    if (w.big > 7 || (!WORDS[w.big][0] && !clock)) return;
+    if (!clock) w.s = WORDS[w.big][hd_language()];
     place(w, s_view);
     w.x = w.at[2] * (float)mem_read16(SCREEN_W) / 2;
     w.y = (float)(s16)mem_read16(packet + 10) + (float)(height & 0xFF) / 2;
-    w.h = 22;
+    w.h = clock ? (float)(height & 0xFF) : 22.f;
     Made m{packet & RAM_MASK, 0, {}, 0};
     m.words.push_back(std::move(w));
     keep(m, (packet & RAM_MASK) + 40);
@@ -213,6 +214,13 @@ void paint(Slot& t, const Word& w, float u, float h, float room) {
         return;
     }
     const float m = std::ceil(h * 0.45f) + 2; // room for the outline
+    if (w.big == 6) {
+        h = std::min(h, room);
+        t.p.size((int)std::ceil(h) + 4, (int)std::ceil(h) + 4);
+        t.dx = t.dy = -t.p.w / 2.f;
+        hd_time_up(t.p, t.p.w / 2.f, t.p.h / 2.f, h);
+        return;
+    }
     if (w.big) {
         const float wide = std::min(room, vec_text_width(w.s, h / 0.71f) * 1.3f + h);
         t.p.size((int)std::ceil(wide + 2 * m), (int)std::ceil(h * 1.6f + 2 * m));
