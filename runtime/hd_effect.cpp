@@ -1107,6 +1107,9 @@ void hd_fx_object(u32 object, int number) { // that crate drawn, as model `numbe
 }
 
 // ---------------------------------------------------------------- the list goes out
+void hd_fx_forget(u32 lo, u32 hi) { // the packets there are written over
+    s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](const Fx& f) { return f.lo >= lo && f.lo < hi; }), s_built.end());
+}
 void hd_fx_list() {
     if (s_views > s_listed) { s_per_list = s_views - s_listed; s_listed = s_views; }
     s_sent.clear(); s_before.clear(); s_after.clear(); s_pieces.clear();
