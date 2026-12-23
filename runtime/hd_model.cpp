@@ -567,8 +567,7 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         for (Rgb t : TEAMS) { const V3 a = unit({t.r, t.g, t.b}), b = unit({edge.r, edge.g, edge.b}); const float d = dot(a, b); if (d > best) { best = d; team = t; } }
         team_of(team, cloth, band);
         const bool own = hd_ground_virtual(); // the virtual maps' pads keep the game's colours and corners
-        const bool red = cloth.r > 170 && cloth.g < 100;
-        const Rgb square = own ? mix(team, {255, 255, 255}, 0.22f) : is(team, 0, 123, 255) ? Rgb{30, 110, 206} : by(cloth, 0.96f), border = own ? edge : red ? Rgb{30, 104, 196} : Rgb{204, 42, 40};
+        const Rgb square = own ? mix(team, {255, 255, 255}, 0.22f) : is(team, 0, 123, 255) ? Rgb{30, 110, 206} : by(cloth, 0.96f), border = own ? edge : by(square, 0.70f); // its team's colour all over, as in the game
         int lamp = 0; // the light in the holes: the game has a picture for each of its sizes
         for (int u = 40; u < 56; u++) { const Rgb c = texel(s, u0 + u, v0 + 48); lamp += c.g > c.r + 40 && c.g > c.b + 40; }
         { const float k = 1 / std::max(0.01f, std::hypot(lx, ly)); lx *= k; ly *= k; }
