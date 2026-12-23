@@ -256,6 +256,15 @@ REC_API void hud_src_badge(int badge);
 REC_API void hud_src_pod(u32 widget, u32 unit);
 REC_API void hud_src_radar_mark(CPU* c);
 REC_API void hud_src_zone(u32 colour, u32 sprite); // Domination: the marker of a zone
+// hd_words.cpp (trial, TB_HD): a routine that writes in a battle begins (HD_AT_*) with its stack; its texts, numbers, big word
+enum { HD_AT_NONE, HD_AT_VIEW, HD_AT_SCREEN };
+REC_API void hd_word_view(u32 view);
+REC_API void hd_word_place(int at, u32 sp);
+REC_API void hd_word_text(CPU* c);
+REC_API void hd_word_text_end(u32 pos);
+REC_API void hd_word_number(CPU* c);
+REC_API void hd_word_number_end();
+REC_API void hd_word_big(u32 view, u32 packet, u32 height);
 // hd_front.cpp (trial, TB_HD): a frame of the menus begins and ends; a picture, a wide one, a bar, a line of text
 REC_API void hd_front_begin();
 REC_API void hd_front_end();
@@ -307,6 +316,8 @@ REC_API void hd_fx_wave_end(CPU* c);
 REC_API void hd_fx_puff(CPU* c);
 REC_API void hd_fx_puff_end(CPU* c);
 REC_API void hd_fx_beam(CPU* c);
+REC_API void hd_fx_say(CPU* c); // the bubble over a talking buddy
+REC_API void hd_fx_say_end(CPU* c);
 REC_API void hd_fx_beam_end(CPU* c);
 REC_API void hd_fx_shots_end(CPU* c);
 REC_API void hd_fx_landed(u32 crate);

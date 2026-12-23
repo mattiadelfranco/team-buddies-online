@@ -10,6 +10,7 @@
 #include "hd_solid.h"
 #include "hd_paint.h"
 #include "hd_world.h"
+#include "hud_hd.h"
 #include "region.h"
 #include <algorithm>
 #include <cstdlib>
@@ -75,7 +76,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, EDGE, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, SAY, EDGE, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -860,6 +861,45 @@ void draw_beam(const Fx& f) { // a rod with the borders of a patch; lightning is
 
 // The map's rim hit by a unit or a shot: one thin ring on the plane of that side, as wide as the middle of the game's band,
 // that fades as it grows. Pale on dark and on colours; between two bluish lines, to be seen on snow and on a pale sky too.
+// what a talking buddy says (hd_say.cpp), the bubble with its icon: the drawing's rows as strips of one colour, facing the camera
+struct Strip { float x0, x1, y0, y1; Rgb c; };
+const std::vector<Strip>& say_strips(int cell) {
+    static std::map<int, std::vector<Strip>> made;
+    auto [at, fresh] = made.try_emplace(cell);
+    if (!fresh) return at->second;
+    const int N = 128; // points in the bubble's width
+    VecPic p;
+    p.size(N + 8, N * 5 / 4 + 8);
+    if (!hd_say(p, cell, p.w / 2.f, 4 + N / 2.f, (float)N)) return at->second;
+    for (int y = 0; y < p.h; y++)
+        for (int x = 0; x < p.w;) {
+            auto rgb = [&](int k) { const u32 q = p.px[(size_t)y * p.w + k]; const float a = 255.f / std::max(1u, q >> 24); return Rgb{(q & 255) * a, (q >> 8 & 255) * a, (q >> 16 & 255) * a}; };
+            auto there = [&](int k) { return p.px[(size_t)y * p.w + k] >> 31; };
+            if (!there(x)) { x++; continue; }
+            const Rgb c = rgb(x);
+            int e = x + 1;
+            for (; e < p.w && there(e); e++) { const Rgb d = rgb(e); if (std::fabs(d.r - c.r) + std::fabs(d.g - c.g) + std::fabs(d.b - c.b) > 24) break; }
+            const float k = 1.f / N, half = p.w / 2.f;
+            at->second.push_back({(x - half) * k, (e - half) * k, (y - 4) * k, (y - 2.5f) * k, c}); // y from the drawing's top; half a row over the next one: no seams
+            x = e;
+        }
+    return at->second;
+}
+
+void draw_say(const Fx& f) {
+    HdVertex o{};
+    if (!f.view.place(f.at, o)) return;
+    const float z = o.w * 4096, wide = f.size * f.view.h / z; // the game's: pixels of 640 across, 0.66 of it in lines of 256
+    const float x = o.x + f.to.x * f.view.h / z * f.view.wide, top = o.y + f.to.y * f.view.h / 2 / z - wide * 0.35f; // our point where the game's is
+    part(0);
+    for (const Strip& s : say_strips(f.what)) {
+        auto at = [&](float px, float py) { HdVertex q{}; q.x = x + px * wide * f.view.wide; q.y = top + py * wide * 0.533f; q.w = o.w; paint(q, s.c); return q; };
+        const HdVertex a = at(s.x0, s.y0), b = at(s.x1, s.y0), c = at(s.x0, s.y1), d = at(s.x1, s.y1);
+        tri(a, b, c);
+        tri(b, d, c);
+    }
+}
+
 void draw_edge(const Fx& f) {
     const float fade = 1 - smooth(.25f, 1.05f, f.t), one = f.view.line(f.at, 1);
     const bool snow = hd_back_world() == HD_SNOW;
@@ -1103,6 +1143,16 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
 }
 void hd_fx_puff_end(CPU*) { if (s_open && s_now.obj == 0) close(); }
 
+void hd_fx_say(CPU* c) { // the bubble over a talking buddy: +8 its size, +20 +22 an offset, +46 the icon's cell (FFFF: another mark)
+    const u32 r = c->r[4], cell = mem_read16(r + 46);
+    if (!s_view || s_open || cell > 15 || say_strips((int)cell).empty()) return;
+    open(SAY, at_pos(r));
+    s_now.what = (int)cell;
+    s_now.size = (float)(s16)mem_read16(r + 8);
+    s_now.to = {(float)(s16)mem_read16(r + 20), (float)(s16)mem_read16(r + 22), 0};
+}
+void hd_fx_say_end(CPU*) { if (s_open && s_now.kind == SAY) close(); }
+
 void hd_fx_beam(CPU* c) { // from one place, or a thing that moves, to another
     static const s8 WHICH[9] = {LASER, FREEZE, LIGHTNING, GREEN, -1, FREEZE, GREEN, PULSE, FREEZE}, LIFE[9] = {6, 20, 8, 8, 1, 4, 5, 8, 14}; // 4: the flamethrower's
     const u32 r = c->r[4], kind = mem_read16(r + 14), n = mem_read16(r + 12);
@@ -1197,7 +1247,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
         }
         if (f.age != 100) continue;
         if (f.kind == EDGE) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
-        const float r = f.kind == BEAM ? len(f.to - f.at) * .5f : f.kind == ITEM ? 150 : f.kind == WAVE ? f.size * f.heat * .5f : f.kind == BLAST || f.kind == SMOKE ? f.size * .85f : f.size * 1.1f;
+        const float r = f.kind == BEAM ? len(f.to - f.at) * .5f : f.kind == ITEM ? 150 : f.kind == SAY ? f.size * .6f : f.kind == WAVE ? f.size * f.heat * .5f : f.kind == BLAST || f.kind == SMOKE ? f.size * .85f : f.size * 1.1f;
         const V3 mid = f.kind == BEAM ? (f.at + f.to) * .5f : f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
         HdVertex o;
         if (f.view.place(mid, o)) {
@@ -1260,6 +1310,7 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case FIREBALL: draw_fireball(f); break;
             case MUZZLE: draw_muzzle(f); break;
             case BEAM: draw_beam(f); break;
+            case SAY: draw_say(f); break;
             case EDGE: draw_edge(f); break;
             case LEFT_OUT: break;
             }

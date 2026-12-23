@@ -91,6 +91,7 @@ struct HdMenu {
     float sel[4] = {};        // the box in the gold frame (x, y, w, h), w = 0: none
 };
 const char* hd_menu_word(int n, int lang); // of hd_menu_words.inc; nullptr: none
+float hd_button(VecPic& p, float u, const HdMenuPic& q, float x, float y); // one of its buttons round x, y; returns its width in pixels; h 0: only that
 void hd_menu(VecPic& p, int w, int h, const HdMenu& m); // the window's size; call it when something changed, not each frame
 // hd_medal.cpp: the story's medals, in the game's order: complete, all of it, wrong brothers, sheep sucker, mad mechs, pound, moon, incomplete
 bool hd_medal(VecPic& p, int n, float x, float y, float size);
