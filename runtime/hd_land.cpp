@@ -1827,7 +1827,7 @@ void build(u32 tiles, u32 vertices) {
     auto work = [&] {
         for (int i; (i = next++) < N * N;) {
             const bool other = mem_read16(tiles + (u32)i * 16 + 10) & 2;
-            for (int k = 0; k < 2; k++) { const int out = other ? (k ? 0 : 3) : (k ? 1 : 2); paint(i % N, i / N, out, s_pieces[(size_t)i][(size_t)out]); }
+            for (int k = 0; k < 2; k++) { const int out = other ? (k ? 0 : 3) : (k ? 1 : 2); hd_land_paint(i, out); }
         }
     };
     std::vector<std::thread> team;
@@ -1909,5 +1909,9 @@ int hd_land_world(u32 tiles) {
 bool hd_land_virtual() { return s_on && s_neon; }
 bool hd_land_has(int tile) { return tile >= 0 && tile < N * N && s.look[tile / N][tile % N].kind != 'A' && !(s_neon && hd_neon_pad(tile % N, tile / N)); }
 HdPiece* hd_land_piece(int tile, int out) { return s_on && (size_t)tile < s_pieces.size() ? &s_pieces[(size_t)tile][(size_t)out] : nullptr; }
-void hd_land_paint(int tile, int out) { paint(tile % N, tile / N, out, s_pieces[(size_t)tile][(size_t)out]); }
+void hd_land_paint(int tile, int out) {
+    HdPiece& piece = s_pieces[(size_t)tile][(size_t)out];
+    paint(tile % N, tile / N, out, piece);
+    if (!s_neon) hd_env_tone(piece); // the virtual maps keep the game's colours
+}
 void hd_land_forget(int x, int z) { for (int j = std::max(0, z - 2); j <= std::min(N - 1, z + 2); j++) for (int i = std::max(0, x - 2); i <= std::min(N - 1, x + 2); i++) if (!s_pieces.empty()) for (HdPiece& q : s_pieces[(size_t)j * N + (size_t)i]) q.stale = true; }

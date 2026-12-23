@@ -984,10 +984,12 @@ static HdTrim hd_trim_of(int look, int obj, const Vertex* v, int n, const int (&
     if (n == 3) return high < 8 ? TRIM_CAP : TRIM_NONE;
     return high > 16 && v[1].v < v[0].v && v[3].v < v[2].v && std::abs(v[0].u - v[2].u) > std::abs(v[1].u - v[3].u) + 4 ? TRIM_PETAL : TRIM_NONE; // narrower above: not the crown's underside
 }
+static void hd_scenery_tone(u8& r, u8& g, u8& b) { if (hd_env_toned() && !hd_ground_virtual()) hd_env_tone(r, g, b, 0.5f); }
 static void hd_crown_at(float x, float y, bool pale, u8 (&rgb)[3]) { // smooth, by where on the crown
     static const float PALE[3] = {150, 240, 96};
     hd_crown((x - s_crown.x0) / std::max(1.f, s_crown.x1 - s_crown.x0), (y - s_crown.y0) / std::max(1.f, s_crown.y1 - s_crown.y0), rgb);
     for (int k = 0; k < 3 && pale; k++) rgb[k] = (u8)(rgb[k] + (PALE[k] - rgb[k]) * 0.34f);
+    hd_scenery_tone(rgb[0], rgb[1], rgb[2]);
 }
 static void hd_trim(HdTrim what, const Vertex* v, const u8 (&snow)[3]) { // corners 1 and 3 above, 0 and 2 below them
     static const float SNOW[][2] = {{0, .08f}, {.1f, .24f}, {.2f, .34f}, {.32f, .32f}, {.42f, .2f}, {.52f, .18f}, {.62f, .3f}, {.72f, .44f}, {.82f, .42f}, {.92f, .22f}, {1, .08f}},
@@ -1137,7 +1139,7 @@ static void draw_polygon() {
             if (h.look && !tex) { // a brown rock has no picture: its own colour, one for the face
                 int sum[3] = {0, 0, 0};
                 for (int k = 0; k < n; k++) { sum[0] += v[k].r; sum[1] += v[k].g; sum[2] += v[k].b; }
-                for (int k = 0; k < n; k++) { v[k].r = (u8)(sum[0] / n); v[k].g = (u8)(sum[1] / n); v[k].b = (u8)(sum[2] / n); }
+                for (int k = 0; k < n; k++) { v[k].r = (u8)(sum[0] / n); v[k].g = (u8)(sum[1] / n); v[k].b = (u8)(sum[2] / n); hd_scenery_tone(v[k].r, v[k].g, v[k].b); }
                 hd_plain = h.look;
             }
             if (h.look && tex && !hd_white(st.clut)) {
@@ -1146,9 +1148,10 @@ static void draw_polygon() {
                 for (int k = 0; k < n; k++) light += v[k].r + v[k].g + v[k].b;
                 hd_plain = h.look;
                 hd_plain_face(h.look, box[2] - box[0] <= 24 && box[3] - box[1] <= 8, light / (3 * n), rgb);
+                hd_scenery_tone(rgb[0], rgb[1], rgb[2]);
                 if (hd_plain == LOOK_CROWN) hd_ink_model(h.obj, st, true);
                 trim = hd_trim_of(h.look, h.obj, v, n, box);
-                if (trim == TRIM_SNOW) hd_plain_face(h.look, true, light / (3 * n), snow);
+                if (trim == TRIM_SNOW) { hd_plain_face(h.look, true, light / (3 * n), snow); hd_scenery_tone(snow[0], snow[1], snow[2]); }
                 for (int k = 0; k < n; k++) { v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2]; }
                 hd_burnt = h.look == LOOK_STUMP && box[3] - box[1] > 8; // a side: black above, where the tree burnt down
                 if (hd_burnt) for (int k = 0; k < n; k++) if (v[k].v < (box[1] + box[3]) / 2) { v[k].r = (u8)(8 + rgb[0] / 5); v[k].g = (u8)(8 + rgb[1] / 5); v[k].b = (u8)(8 + rgb[2] / 5); }

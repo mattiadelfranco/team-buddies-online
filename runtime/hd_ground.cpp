@@ -603,7 +603,7 @@ void repaint(const std::vector<u8>& cut) {
         const auto t0 = std::chrono::steady_clock::now();
         lay_rise(0, 0, N, N);
         std::atomic<int> next{0};
-        auto work = [&] { for (int i; (i = next++) < N * N;) for (int k = 0; k < 2; k++) { const int out = s_other_cut[i / N][i % N] ? (k ? 0 : 3) : (k ? 1 : 2); paint(i % N, i / N, out, s_pieces[(size_t)i][(size_t)out]); } };
+        auto work = [&] { for (int i; (i = next++) < N * N;) for (int k = 0; k < 2; k++) { const int out = s_other_cut[i / N][i % N] ? (k ? 0 : 3) : (k ? 1 : 2); HdPiece& piece = s_pieces[(size_t)i][(size_t)out]; paint(i % N, i / N, out, piece); hd_env_tone(piece); } };
         std::vector<std::thread> team;
         for (u32 k = 1; k < std::clamp(std::thread::hardware_concurrency(), 1u, 8u); k++) team.emplace_back(work);
         work();
@@ -721,7 +721,7 @@ const HdPiece& hd_ground_piece(int tile, int a, int b, int c) {
     HdPiece& piece = any ? *any : s_pieces[(size_t)tile][(size_t)out];
     if (!piece.made || (piece.stale && s_spent < 1.5)) { // what only needs new shades may wait for a later picture
         const auto t0 = std::chrono::steady_clock::now();
-        if (any) hd_land_paint(tile, out); else paint(tile % N, tile / N, out, piece);
+        if (any) hd_land_paint(tile, out); else { paint(tile % N, tile / N, out, piece); hd_env_tone(piece); }
         s_spent += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     }
     return piece;

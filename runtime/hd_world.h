@@ -85,6 +85,11 @@ bool hd_ground_has(int tile);                  // false: the game's own picture 
 void hd_ground_tree(float x, float z, float size); // a tree seen there and how large its shadow is: 1, a stump's, 0 none
 const HdPiece& hd_ground_piece(int tile, int a, int b, int c);
 
+// hd_tone.cpp: how strong the surroundings' colours are
+bool hd_env_toned();                    // false: as painted
+void hd_env_tone(u8& r, u8& g, u8& b, float share = 1); // share: how much of it, 1 the ground, 0.5 the scenery
+void hd_env_tone(HdPiece& piece);       // ground just painted; its moving liquids get theirs in hd_net_on()
+
 // hd_net.cpp: the moving light on liquids; its points lie HD_NET to a square
 const int HD_NET = 16;
 void hd_net_step(bool changed); // once a ground list; changed: the game has given its liquids their next picture

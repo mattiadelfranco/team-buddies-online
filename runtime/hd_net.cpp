@@ -57,5 +57,6 @@ HdPoint hd_net_on(HdPoint q, float at) {
     const float k = n > 0 ? n * (lava ? 0.85f : 0.62f) : -n * 0.8f;
     auto by = [&](u8 c, float e) { return (u8)std::clamp((float)c + (e - (float)c) * k + 0.5f, 0.f, 255.f); };
     q.r = by(q.r, to[0]); q.g = by(q.g, to[1]); q.b = by(q.b, to[2]);
+    hd_env_tone(q.r, q.g, q.b, lava ? 0.5f : 1); // lava still glows
     return q;
 }

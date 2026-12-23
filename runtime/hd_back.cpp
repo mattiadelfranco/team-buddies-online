@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 
@@ -80,11 +81,17 @@ int s_world = -1; // the picture the renderer has
 double s_tall = HIGH; // ... its height in squares, by its proportions
 bool s_own;       // a virtual map: the game's sky
 bool s_strip;     // ... and the renderer has the picture of the strip under its rim
-bool load(const std::string& name) {
+bool load(const std::string& name, bool toned = true) {
     std::ifstream f(std::string(getenv("TB_HD")) + PATH_SEP + name, std::ios::binary);
     const std::vector<u8> png((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     tbmap::Image img;
-    if (png.empty() || !tbmap::png_read(png.data(), png.size(), img, 8192) || !g_renderer->hd_back_picture(img.rgba.data(), img.w, img.h)) return false;
+    if (png.empty() || !tbmap::png_read(png.data(), png.size(), img, 8192)) return false;
+    if (toned && hd_env_toned()) for (u32& c : img.rgba) {
+        u8 q[3] = {(u8)c, (u8)(c >> 8), (u8)(c >> 16)};
+        hd_env_tone(q[0], q[1], q[2]);
+        c = (c & 0xFF000000u) | q[0] | (u32)q[1] << 8 | (u32)q[2] << 16;
+    }
+    if (!g_renderer->hd_back_picture(img.rgba.data(), img.w, img.h)) return false;
     s_tall = std::max(HIGH, WIDE * img.h / img.w);
     return true;
 }
@@ -134,7 +141,7 @@ void hd_back_map() {
     const int world = std::max(hd_land_world(tiles), 0);
     s_own = world == HD_VIRTUAL;
     if (s_own) {
-        s_strip = load("fascia-vr.png");
+        s_strip = load("fascia-vr.png", false);
         if (s_strip) s_world = -1; // the backdrop's picture made room for it
         plog("hd backdrop: virtual map, %s\n", s_strip ? "fascia-vr.png" : "no fascia-vr.png: the game's strip");
     } else if (world != s_world) show(world);
@@ -180,7 +187,9 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
     auto quad = [](std::vector<HdBackVertex>& o, const HdBackVertex& a, const HdBackVertex& b, const HdBackVertex& c, const HdBackVertex& d) {
         for (const HdBackVertex* v : {&a, &b, &c, &c, &b, &d}) o.push_back(*v);
     };
-    const u8 (&tint)[5][3] = WORLDS[std::max(s_world, 0)].c;
+    u8 tint[5][3];
+    std::memcpy(tint, WORLDS[std::max(s_world, 0)].c, sizeof tint);
+    for (auto& c : tint) hd_env_tone(c[0], c[1], c[2]);
     static const u8 WHITE[3] = {255, 255, 255};
     const int cells = repeats * HD_BACK_COLUMNS;
     for (size_t i = 1; i < r.size(); i++) {
