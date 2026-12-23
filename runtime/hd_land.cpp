@@ -288,7 +288,7 @@ struct Wall { char kind; Rgb low, high, line, glow; float rise; bool banded = fa
 
 Rgb liquid_of(Rgb c) {
     if (c.r > 190 && c.b < 90) return {250, 118, 22};                 // lava
-    if (c.b > c.r + 30) return c.g > c.b * 0.82f ? Rgb{54, 186, 214} : Rgb{66, 150, 220}; // water
+    if (c.b > c.r + 30) return {40, 180, 192}; // water, turquoise as in the PC version's pictures
     return richer(c, 1.3f, 130);                                      // mud, poison
 }
 Wall wall_of(char kind, Rgb c, float rise) {
@@ -832,8 +832,9 @@ At wall_at(float x, float z) {
     else if (a.t.by) { a.wall = t >= 0; a.low = a.wall; }
     // where borders end or cross that may be wrong: round corners never move a border further than this
     auto sure = [](const Off& o) { return !o.by || std::fabs(o.f) > (o.by->arc ? 0.22f : 0.03f); };
-    if ((a.f.by || a.t.by) && (a.f.past || a.t.past || (sure(a.f) && sure(a.t)))) {
-        const int i = std::clamp((int)x, 0, N - 1), j = std::clamp((int)z, 0, N - 1);
+    const int i = std::clamp((int)x, 0, N - 1), j = std::clamp((int)z, 0, N - 1);
+    auto ends = [&](const Off& o) { return o.past && !(s.wall[j][i] && (s.what[o.by->tile / N][o.by->tile % N].kind == 'H') != (s.what[j][i].kind == 'H')); }; // where a hedge meets another wall only its own border counts
+    if ((a.f.by || a.t.by) && (ends(a.f) || ends(a.t) || (sure(a.f) && sure(a.t)))) {
         const bool in = s_half[j][i][s_other[j][i] ? x - i + z - j > 1 : x - i <= z - j];
         if (in != a.wall) { // the nearer one tells on which side
             a.wall = in;
@@ -924,9 +925,11 @@ Off inside(int r, float x, float z) { // how far inside what shows of a material
     if ((!o.by || o.f > 0.36f) && matter(x, z) != r) o.f = -REACH; // beyond a wall
     return o;
 }
-Rgb liquid_tone(const Material& m, float in) { // darker towards the shore
+bool water(const Material& m) { return m.kind == 'W' && m.plain.b > m.plain.r + 60; }
+Rgb liquid_tone(const Material& m, float in, float x, float z) { // darker towards the shore; water in wide soft bands of two tones
     const Rgb shore = m.plain.r > 200 ? Rgb{200, 52, 12} : mul(m.plain, 0.74f);
-    return in < 0.12f ? mix(shore, mix(shore, m.plain, 0.7f), std::clamp((in - 0.026f) / 0.094f, 0.f, 1.f)) : mix(mix(shore, m.plain, 0.7f), m.plain, std::min(1.f, (in - 0.12f) / 0.18f));
+    const Rgb full = water(m) ? mix(m.plain, {104, 208, 202}, 0.5f + 0.5f * std::sin((x + 0.55f * z) * 0.95f + 0.9f * std::sin((z - 0.4f * x) * 0.5f))) : m.plain;
+    return in < 0.12f ? mix(shore, mix(shore, full, 0.7f), std::clamp((in - 0.026f) / 0.094f, 0.f, 1.f)) : mix(mix(shore, full, 0.7f), full, std::min(1.f, (in - 0.12f) / 0.18f));
 }
 float in_liquid(int r, float x, float z) { // how far that point is from the shore of material r, 0 outside
     const float f = std::min(inside(r, x, z).f, REACH);
@@ -938,7 +941,7 @@ template <class F, class C> void net(Painter& p, Poly q, F in, C colour) { // po
     const size_t from = p.out.pts.size();
     for (V2& e : q) e = {e.x / HD_NET, e.z / HD_NET};
     p.add(q, colour);
-    for (size_t i = from; i < p.out.pts.size(); i++) p.out.pts[i].net = (u8)(255 * smooth(0.02f, 0.2f, in({p.out.pts[i].x, p.out.pts[i].z})));
+    for (size_t i = from; i < p.out.pts.size(); i++) p.out.pts[i].net = (u8)(127 * smooth(0.02f, 0.2f, in({p.out.pts[i].x, p.out.pts[i].z})));
 }
 
 struct Ball { V2 at; float r; int tile; };
@@ -949,6 +952,8 @@ std::vector<Prop> s_props;
 std::vector<int> s_props_in[N][N];
 std::vector<V2> s_stars;
 std::vector<int> s_pads;
+struct Glint { V2 a, b; float len, wide, waist, phase; int of; }; // a stroke of light on water; waist: where it is widest
+std::vector<Glint> s_glints[N][N];
 
 float from_pad(V2 w) {
     float d = 1e9f;
@@ -1000,12 +1005,6 @@ void paint(int x, int z, int out, HdPiece& piece) {
         if (wwhen[n] != now) { wwhen[n] = now; wknown[n] = wall_at(X + q.x, Z + q.z); }
         return wknown[n];
     };
-    auto edge = [&](V2 q) { // the top of the wall that is at that point: not of the next one, below its foot
-        const At a = wall_of_point(q);
-        Off o = a.t;
-        if (!a.wall && a.low && o.f < 0) o.f = REACH;
-        return o;
-    };
     auto under = [&](V2 q) {
         float l = trees ? hd_tree_shade(X + q.x, Z + q.z) : 1.f;
         if (pads) l *= 1 - 0.28f * (1 - smooth(-0.04f, 0.30f, from_pad({X + q.x + GLOW.x * 0.07f, Z + q.z + GLOW.z * 0.07f})));
@@ -1019,6 +1018,11 @@ void paint(int x, int z, int out, HdPiece& piece) {
         const Wall& w = of(a.f);
         const float away = 0.5f + 0.5f * (a.f.n.x * GLOW.x + a.f.n.z * GLOW.z), k = std::clamp(0.35f + 0.5f * w.rise, 0.f, 1.f);
         return l * (1 - a.lower * k * (0.16f + 0.18f * away) * (1 - smooth(0.f, 0.45f + 0.35f * k, -a.f.f - apron(w))));
+    };
+    auto calm = [&](V2 q) { // on a liquid, which shines alike wherever it falls and however high its banks are
+        const At a = walls ? wall_of_point(q) : At{};
+        if (!walls || a.wall || !a.f.by || a.f.f > 0) return under(q);
+        return under(q) * (1 - a.lower * (0.10f + 0.16f * (0.5f + 0.5f * (a.f.n.x * GLOW.x + a.f.n.z * GLOW.z))) * (1 - smooth(0.f, 0.7f, -a.f.f - apron(of(a.f)))));
     };
     auto crest = [&](V2 q, Rgb c, Rgb glow) { // the light along a wall's top
         if (!walls) return c;
@@ -1057,7 +1061,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
             e.push_back({q, d, 0});
         }
         static const float WS[] = {0.026f, 0.12f, 0.3f};
-        across(p, e, 0.026f, WS, 3, [&](const P& q) { return liquid_tone(m, q.f); }, shade);
+        across(p, e, 0.026f, WS, 3, [&](const P& q) { return liquid_tone(m, q.f, X + q.q.x, Z + q.q.z); }, calm);
     };
     auto lay = [&](const std::vector<V2>& a, int r, bool whole) {
         const Material& m = s.mats[(size_t)r];
@@ -1105,6 +1109,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
             const bool foot = w.f.by && (w.wall || w.low);
             float f = foot ? w.f.f + apron(of(w.f)) : w.wall ? REACH : -REACH;
             if (!w.wall && w.f.by && w.t.by && std::fabs(w.f.f) < 0.3f && std::fabs(w.t.f) < 0.3f) f = std::min(w.f.f + apron(of(w.f)), 2 * (w.f.f - w.t.f)); // between two walls close by
+            if (w0.wall && w0.f.by && w0.f.f < 0.2f && f >= REACH) { const Off o = off(FOOT, X + q.x, Z + q.z); if (o.by && std::fabs(o.f) < 0.06f && of(o).kind == of(w0.f).kind) f = o.f + apron(of(o)); } // right on another wall's top
             const float t = w.wall ? (w.t.by ? w.t.f : REACH) : foot && w.low ? REACH : w.t.by ? w.t.f : -REACH;
             any |= f > -0.032f && t > -0.05f;
             e.push_back({q, f, t});
@@ -1143,6 +1148,13 @@ void paint(int x, int z, int out, HdPiece& piece) {
         across(p, e, -0.032f, AS, 8, [&](const P& q) { return icing(w.line, w.glow, body(q.q), facing(wall_of_point(q.q).f.n)).of(q.f); }, light);
         // what lies above comes over the edge
         const Off& t0 = w0.t;
+        auto edge = [&](V2 q) { // the top of the wall that is at that point: not of the next one, below its foot
+            const At a = wall_of_point(q);
+            Off o = a.t;
+            if (!a.wall && a.low && o.f < 0) o.f = REACH;
+            if (o.f >= REACH && w0.wall && t0.by && t0.f < 0.2f) if (const Off e = off(TOP, X + q.x, Z + q.z); e.by && std::fabs(e.f) < 0.06f && of(e).kind == of(t0).kind) return e; // the next one's foot is right on it
+            return o;
+        };
         if (built) {
             if (!w0.wall) return;
             std::vector<P> j;
@@ -1340,16 +1352,31 @@ void paint(int x, int z, int out, HdPiece& piece) {
         cut(cut, p.t[0], p.t[1], p.t[2], 1, true);
     }
 
-    // the net of light on a liquid, which moves (hd_net.cpp)
+    // the net of light on lava and mud, which moves (hd_net.cpp)
     for (int i = -1; i < count; i++) {
         const int r = i < 0 ? base : layers[i];
         const Material& m = s.mats[(size_t)r];
-        if (m.kind != 'W') continue;
+        if (m.kind != 'W' || water(m)) continue;
         float in[HD_NET + 1][HD_NET + 1]; // how far from the shore
         for (int b = 0; b <= HD_NET; b++) for (int a = 0; a <= HD_NET; a++) in[b][a] = in_liquid(r, X + (float)a / HD_NET, Z + (float)b / HD_NET);
         auto there = [&](V2 q) { return in[std::clamp((int)std::lround(q.z * HD_NET), 0, HD_NET)][std::clamp((int)std::lround(q.x * HD_NET), 0, HD_NET)]; };
         for (int b = 0; b < HD_NET; b++) for (int a = 0; a < HD_NET; a++) if (std::max({in[b][a], in[b][a + 1], in[b + 1][a], in[b + 1][a + 1]}) > 0.04f && std::min({in[b][a], in[b][a + 1], in[b + 1][a], in[b + 1][a + 1]}) > 0.02f)
-            net(p, {{(float)a, (float)b}, {a + 1.f, (float)b}, {a + 1.f, b + 1.f}, {(float)a, b + 1.f}}, there, [&](V2 q) { return mul(liquid_tone(m, there(q)), shade(q)); });
+            net(p, {{(float)a, (float)b}, {a + 1.f, (float)b}, {a + 1.f, b + 1.f}, {(float)a, b + 1.f}}, there, [&](V2 q) { return mul(liquid_tone(m, there(q), X + q.x, Z + q.z), calm(q)); });
+    }
+
+    for (const Glint& g : s_glints[z][x]) { // white strokes on water, which come and go along their length (hd_net.cpp)
+        const V2 a = {g.a.x - X, g.a.z - Z}, d = {(g.b.x - g.a.x) / g.len, (g.b.z - g.a.z) / g.len};
+        auto at = [&](float t, float side) { const float w = side * g.wide * (t < g.waist ? 0.15f + 0.85f * t / g.waist : 1 - 0.9f * (t - g.waist) / (1 - g.waist)); return V2{a.x + d.x * t * g.len - d.z * w, a.z + d.z * t * g.len + d.x * w}; };
+        const size_t from = p.out.pts.size();
+        for (int k = 0; k < 8; k++) {
+            const float t = k / 8.f, e = (k + 1) / 8.f;
+            p.add({at(t, -1), at(e, -1), at(e, 1), at(t, 1)}, [&](V2 q) { return mul(liquid_tone(s.mats[(size_t)g.of], REACH, X + q.x, Z + q.z), calm(q)); });
+        }
+        for (size_t i = from; i < p.out.pts.size(); i++) {
+            HdPoint& q = p.out.pts[i];
+            const float v = g.phase + 0.2f * ((q.x - a.x) * d.x + (q.z - a.z) * d.z) / g.len;
+            q.net = (u8)(HD_GLINT + (int)std::lround((v - std::floor(v)) * 127));
+        }
     }
 
     // the things that lie on the ground, whole squares of one material only
@@ -1478,6 +1505,46 @@ void paint(int x, int z, int out, HdPiece& piece) {
 
     if (walls) {
         cut(cut, p.t[0], p.t[1], p.t[2], 1, false);
+        // where a hedge stands right on another wall's top their round corners leave a crack, too thin for the borders above: ground, then both borders once more
+        bool crack = false;
+        for (int k = 0; k < 18 && !crack; k++) { // two squares side by side, one in each of the nine around
+            const int a = x + k % 3 - 1, b = z + k / 3 % 3 - 1, e = a + (k < 9), f = b + (k >= 9);
+            if (a < 0 || b < 0 || e >= N || f >= N || !s.wall[b][a] || !s.wall[f][e] || (s.what[b][a].kind == 'H') == (s.what[f][e].kind == 'H')) continue;
+            const bool first = s.what[b][a].kind == 'H'; // the hedge
+            const u8 of_first = k < 9 ? 10 : 12, of_second = k < 9 ? 5 : 3; // their corners on the side they share
+            const u8 h = first ? s.up[b][a] & of_first : s.up[f][e] & of_second, o = first ? s.up[f][e] & of_second : s.up[b][a] & of_first;
+            crack = !h && o == (first ? of_second : of_first);
+        }
+        for (int c = 0; crack && c < 256; c++) {
+            std::vector<P> e;
+            bool near = true;
+            for (int k = 0; k < 4; k++) {
+                const V2 q = {(c % 16 + (k == 1 || k == 2)) / 16.f, (c / 16 + (k > 1)) / 16.f};
+                const Off f = off(FOOT, X + q.x, Z + q.z), t = off(TOP, X + q.x, Z + q.z);
+                near &= f.by && t.by && of(f).kind == 'H' && of(t).kind != 'H' && is(of(t).kind, NATURAL) && std::fabs(f.f) < 0.24f && std::fabs(t.f) < 0.24f;
+                if (!near) break;
+                e.push_back({q, f.f, t.f});
+            }
+            if (!near) continue;
+            for (const std::vector<P>& half : {std::vector<P>{e[0], e[1], e[2]}, std::vector<P>{e[0], e[2], e[3]}}) {
+                const V2 m = {X + (half[0].q.x + half[1].q.x + half[2].q.x) / 3, Z + (half[0].q.z + half[1].q.z + half[2].q.z) / 3};
+                const Off f = off(FOOT, m.x, m.z), t = off(TOP, m.x, m.z);
+                const Wall h = of(f), &o = of(t);
+                const Material& g = s.mats[(size_t)beside(t, m.x, m.z, true)];
+                const float steep = std::sqrt(1 + o.rise * o.rise), high = std::min(3.f, 0.5f + h.rise * 0.9f);
+                const Rgb top = mix(g.plain, g.glow, 0.5f);
+                std::vector<P> j;
+                for (const P& q : half) j.push_back({q.q, 0.13f - std::max(q.g, 0.f) * steep, facing(t.n)});
+                static const float TS[] = {0.024f, 0.045f, 0.085f, 0.13f};
+                across(p, j, 0.024f, TS, 4, [&](const P& q) { return mix(top, mix(mul(g.plain, 0.9f), g.glow, q.g), smooth(0.13f, 0.085f, q.f)); }, under);
+                j.clear();
+                for (const P& q : half) j.push_back({q.q, q.f + apron(h), facing(f.n)});
+                clip(j, [](const P& q) { return 0.18f - q.f; });
+                if (j.size() < 3) continue;
+                const float gx = f.n.x * high, gz = f.n.z * high, l = 0.79f + 0.30f * (0.420f * gx + 0.700f + 0.579f * gz) / std::sqrt(gx * gx + 1 + gz * gz);
+                across(p, j, -0.032f, AS, 8, [&](const P& q) { return icing(h.line, h.glow, h.low, q.g).of(q.f); }, [&](V2 q) { return l * under(q); });
+            }
+        }
         // the foot of a built wall: one line of one width all along it, over everything it stands on
         for (u16 i : s_near_rim[z][x]) {
             const Line& l = s_rims[i];
@@ -1558,9 +1625,8 @@ void paint(int x, int z, int out, HdPiece& piece) {
                 auto bank = [&](float way) { for (float d = 0; d < 0.5f; d += 1 / 64.f) if (in_liquid(r, o.x + side.x * d * way, o.z + side.z * d * way) < 0.05f) return d; return 0.5f; };
                 const float left = -bank(-1), right = bank(1);
                 auto at = [&](float across, float down) { return V2{o.x + side.x * across + up.x * (0.35f - down) - x, o.z + side.z * across + up.z * (0.35f - down) - z}; }; // down: from that square's middle
-                const bool wet = !s.wall[z][x];
-                const float lit = shade_there(a + 0.5f, b + 0.5f);
-                auto tone = [&](V2 q, float deep) { return mul(liquid_tone(s.mats[(size_t)r], deep), (wet ? shade(q) : lit) * (0.35f + 0.65f * smooth(-0.75f, -0.35f, -((q.x + x - a - 0.5f) * up.x + (q.z + z - b - 0.5f) * up.z)))); };
+                auto lit = [&](V2 q) { const float c = (q.x + x - o.x) * side.x + (q.z + z - o.z) * side.z; return calm(at(c, 0.36f)); }; // as where it joins the river
+                auto tone = [&](V2 q, float deep) { return mul(liquid_tone(s.mats[(size_t)r], deep, q.x + x, q.z + z), lit(q) * (0.35f + 0.65f * smooth(-0.75f, -0.35f, -((q.x + x - a - 0.5f) * up.x + (q.z + z - b - 0.5f) * up.z)))); };
                 auto strip = [&](float c, float d, Rgb e) { p.flat({at(c, -0.54f), at(d, -0.54f), at(d, 0.35f), at(c, 0.35f)}, e); };
                 for (int way = -1; way < 2; way += 2) { // its banks, down to the foot of the wall
                     const int e = a + (int)side.x * way, f = b + (int)side.z * way;
@@ -1577,7 +1643,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
                 for (int v = -13; v < 6; v++) for (size_t h = 1; h < columns.size(); h++) {
                     Poly q = {at(columns[h - 1], (float)v / HD_NET), at(columns[h], (float)v / HD_NET), at(columns[h], (v + 1.f) / HD_NET), at(columns[h - 1], (v + 1.f) / HD_NET)};
                     for (V2& e : q) e = {e.x * HD_NET, e.z * HD_NET};
-                    net(p, q, in, [&](V2 e) { return tone(e, in(e)); });
+                    net(p, q, [&](V2 e) { return water(s.mats[(size_t)r]) ? 0 : in(e); }, [&](V2 e) { return tone(e, in(e)); });
                 }
             }
         }
@@ -1751,8 +1817,49 @@ void lay_props() {
     }
 }
 
+void lay_glints() { // a few on water, straight, wherever one of eight ways leaves it clear of the shore
+    for (auto& row : s_glints) for (auto& v : row) v.clear();
+    auto clear = [](V2 a, V2 b, float wide) {
+        for (int k = 0; k <= 6; k++) {
+            const float x = a.x + (b.x - a.x) * k / 6, z = a.z + (b.z - a.z) * k / 6;
+            if (x < 0.1f || z < 0.1f || x > N - 0.1f || z > N - 0.1f || from_pad({x, z}) < 0.2f) return false;
+            const int r = matter(x, z);
+            if (!water(s.mats[(size_t)r]) || in_liquid(r, x, z) < 0.07f + wide) return false;
+        }
+        return true;
+    };
+    auto put = [](const Glint& g) {
+        const float w = g.wide + 0.02f;
+        for (int j = (int)(std::min(g.a.z, g.b.z) - w); j <= std::min(N - 1, (int)(std::max(g.a.z, g.b.z) + w)); j++)
+            for (int i = (int)(std::min(g.a.x, g.b.x) - w); i <= std::min(N - 1, (int)(std::max(g.a.x, g.b.x) + w)); i++) s_glints[j][i].push_back(g);
+    };
+    const float step = 0.85f;
+    for (int j = 0; j * step < N; j++) for (int i = 0; i * step < N; i++) {
+        const u32 l = dice(i + 211, j + 97);
+        auto luck = [&](int k) { return (l >> (k * 4) & 15) / 15.f; };
+        const V2 a = {(i + 0.15f + 0.7f * luck(0)) * step, (j + 0.15f + 0.7f * luck(1)) * step};
+        const int x = std::min(N - 1, (int)a.x), z = std::min(N - 1, (int)a.z);
+        if (s.wall[z][x] || !water(s.mats[(size_t)matter(a.x, a.z)])) continue;
+        const float len = 0.40f + 0.45f * luck(2), wide = 0.042f + 0.04f * luck(3), phase = luck(4) + luck(5) / 16;
+        for (int k = 0; k < 8; k++) {
+            const float turn = 0.785398f * (float)((l >> 24) + (u32)k * 3) + 0.24f * (luck(3) - 0.5f), small = k < 4 ? 1.f : 0.7f;
+            const V2 b = {a.x + len * small * std::cos(turn), a.z + len * small * std::sin(turn)};
+            if (!clear(a, b, wide)) continue;
+            const bool bent = (l >> 28) % 3 == 0;
+            put({a, b, len * small, wide, bent ? 0.94f : 0.6f, phase, matter(a.x, a.z)});
+            if (bent) { // two of them meet
+                const float back = turn + 3.14159f - 0.95f;
+                const V2 c = {b.x + 0.7f * len * small * std::cos(back), b.z + 0.7f * len * small * std::sin(back)};
+                if (clear(b, c, wide)) put({b, c, 0.7f * len * small, wide * 0.9f, 0.06f, phase + 0.18f, matter(a.x, a.z)});
+            }
+            break;
+        }
+    }
+}
+
 void lay_things() {
     s_stars.clear();
+    lay_glints();
     lay_props();
     s_logs.clear();
     for (int z = 2; z < N - 2; z++) for (int x = 2; x < N - 2; x++) {

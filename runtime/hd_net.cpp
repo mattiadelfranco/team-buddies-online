@@ -1,6 +1,7 @@
-// hd_net.cpp - trial of the HD look (TB_HD): the net of light that moves on water, lava and mud, as the game's own pictures
-// of them do. One table for the whole map: the net repeats from square to square, like those. It goes on when the game
-// changes the picture of a liquid, so it stops when the game does. Drawing only.
+// hd_net.cpp - trial of the HD look (TB_HD): what moves on liquids. On lava and mud a net of light, as in the game's own
+// pictures of them: one table for the whole map, since the net repeats from square to square like those. On water the white
+// strokes of the PC version's pictures, each lit and put out along its length. Both go on when the game changes the picture
+// of a liquid, so they stop when the game does. Drawing only.
 #include "hd_world.h"
 #include <algorithm>
 #include <cmath>
@@ -44,6 +45,15 @@ void hd_net_step(bool changed) {
 float hd_net_at() { return s_at; }
 
 HdPoint hd_net_on(HdPoint q, float at) {
+    if (q.net >= HD_GLINT) {
+        float u = (float)(q.net - HD_GLINT) / 127 - at / 44;
+        u -= std::floor(u);
+        const float k = std::clamp(std::min(u, 0.42f - u) / 0.1f, 0.f, 1.f);
+        auto by = [&](u8 c, float e) { return (u8)((float)c + (e - (float)c) * k + 0.5f); };
+        q.r = by(q.r, 238); q.g = by(q.g, 248); q.b = by(q.b, 246);
+        hd_env_tone(q.r, q.g, q.b);
+        return q;
+    }
     if (s_nets[s_net].at != at) {
         int k = 0;
         while (k < 4 && s_nets[k].at != at) k++;
@@ -51,7 +61,7 @@ HdPoint hd_net_on(HdPoint q, float at) {
         s_net = k;
     }
     const int i = std::clamp((int)std::lround(q.x * HD_NET), 0, HD_NET), j = std::clamp((int)std::lround(q.z * HD_NET), 0, HD_NET);
-    const float n = s_nets[s_net].v[j][i] * (float)q.net / 255;
+    const float n = s_nets[s_net].v[j][i] * (float)q.net / 127;
     const bool lava = q.r > 170 && q.b < 90;
     const float to[3] = {n > 0 ? 255.f : lava ? 206.f : q.r * 0.70f, n > 0 ? lava ? 226.f : 252.f : lava ? 58.f : q.g * 0.78f, n > 0 ? lava ? 90.f : 246.f : lava ? 12.f : q.b * 0.86f};
     const float k = n > 0 ? n * (lava ? 0.85f : 0.62f) : -n * 0.8f;

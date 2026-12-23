@@ -76,7 +76,7 @@ const HdBuddy* hd_model_shown(int which, float line_w, int view); // how it is s
 const std::vector<HdVertex>& hd_model_draw(const HdBuddy* b);     // triangles on the screen, and a line around it
 
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
-struct HdPoint { float x, z; u8 r, g, b, net = 0; }; // net: how much of a liquid's moving light shows there
+struct HdPoint { float x, z; u8 r, g, b, net = 0; }; // net: what of a liquid moves there: 1 .. 127 how much of the net of light, from HD_GLINT on where along a stroke
 struct HdShape { u16 first, n; };              // a convex polygon: points first .. first + n - 1
 struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false, stale = false; };
 bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's (the game's tables in RAM)
@@ -90,8 +90,9 @@ bool hd_env_toned();                    // false: as painted
 void hd_env_tone(u8& r, u8& g, u8& b, float share = 1); // share: how much of it, 1 the ground, 0.5 the scenery
 void hd_env_tone(HdPiece& piece);       // ground just painted; its moving liquids get theirs in hd_net_on()
 
-// hd_net.cpp: the moving light on liquids; its points lie HD_NET to a square
+// hd_net.cpp: the moving light on liquids; the points of the net lie HD_NET to a square
 const int HD_NET = 16;
+constexpr int HD_GLINT = 128;
 void hd_net_step(bool changed); // once a ground list; changed: the game has given its liquids their next picture
 float hd_net_at();                      // how far it is now: kept with what is drawn, as in-between frames come later
 HdPoint hd_net_on(HdPoint q, float at); // that point in the colour it has then
