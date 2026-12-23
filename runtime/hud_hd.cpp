@@ -179,6 +179,7 @@ void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team) {
         q.ink("M20 80H80V94H20Z", 0xFF8A7A);
         q.line("M36 48V76", 0xFFB0A0, 7);
         break;
+    case HD_TURRET: hd_picture(p, "turret", x, y, size); break;
     case HD_CHECK: q.ink("M16 54L30 40L44 54L74 20L88 34L44 82Z", 0x7CF06A); break;
     default: break;
     }

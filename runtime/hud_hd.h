@@ -6,7 +6,7 @@ bool hud_hd_on(); // TB_HD (trial of the HD look) names a folder, hud_style = mo
 float hud_hd_unit(double picture_h); // window pixels a unit of the drawings: 1080 units are the picture's height at hud_scale 100
 
 enum HdIcon { HD_NONE = -1, HD_HEART, HD_SHELL, HD_GUN, HD_BAZOOKA, HD_GRENADE, HD_TANK, HD_BUDDY, HD_SUPER_BUDDY, HD_CRATE, HD_GLOBE, HD_NO, HD_CHECK,
-              HD_CAR, HD_HAMMER, HD_ORDER, HD_CARRY, HD_CROSS, HD_LOW_AMMO, HD_ICONS }; // from HD_CAR on: the pods' badges (HD_CARRY: the red square)
+              HD_CAR, HD_HAMMER, HD_ORDER, HD_CARRY, HD_CROSS, HD_LOW_AMMO, HD_TURRET, HD_ICONS }; // from HD_CAR on: the pods' badges (HD_CARRY: the red square)
 void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team = 0); // a square of size pixels
 
 // a plate as the ground's painted patches: a deep line, a thread of light at the top left, an even fill
@@ -49,3 +49,8 @@ struct HdBlip {
 };
 // radius: half its width; square: the whole map for 3 or 4 players on one screen; alarm: this player's base is hit
 void hd_radar(VecPic& p, float u, float radius, const std::vector<HdBlip>& blips, bool alarm = false, bool square = false);
+
+// hd_items.cpp: a toy's picture by its id; false: not known. For the ids with more than one: the name of its sprite and
+// the CRC-32 (zlib) of the sprite's words in VRAM, row by row, low byte first (0: not known)
+bool hd_item(VecPic& p, int toy, const char* sprite, u32 crc, float x, float y, float size, int team = 0);
+bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool mega = false); // by the port's own name for it
