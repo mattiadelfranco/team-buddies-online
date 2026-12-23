@@ -754,11 +754,10 @@ struct HwRenderer : Renderer {
             hd_fan(p, n);
         };
         for (const HdShape& sh : piece.shapes) draw(sh);
-        for (const HdShape& sh : piece.shade) draw(sh);
     }
 
     // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners
-    void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st) override {
+    void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr) override {
         struct P { float x, y; } p[32], h[66];
         int m = 0;
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
@@ -780,7 +779,7 @@ struct HwRenderer : Renderer {
         GpuDrawState s = st;
         s.dither = false;
         HwVertex q[66];
-        for (int k = 0; k < t; k++) q[k] = hv(h[k].x, h[k].y, 13, 13, 14, 0, 0, 0, s);
+        for (int k = 0; k < t; k++) q[k] = hv(h[k].x, h[k].y, (u8)bgr, (u8)(bgr >> 8), (u8)(bgr >> 16), 0, 0, 0, s);
         hd_fan(q, t);
     }
 

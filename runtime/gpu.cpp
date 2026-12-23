@@ -710,12 +710,17 @@ static bool text_take(const W2Prim& p) {
 // by the ink's width. The model covers the inside, so the ink shows around it only; what the game draws later, being
 // nearer, covers the ink as it covers the model.
 // `crown`: once more behind a tree's crown alone, over the trunk
+static struct { float x0, y0, x1, y1; } s_crown; // the tree crown being drawn, on the screen
 static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false) {
-    if (!hd_src_ink_due(crown ? -obj : obj)) return;
+    if (!crown && !hd_src_ink_due(obj)) return;
+    const bool due = !crown || hd_src_ink_due(-obj); // a crown's faces may come between another's
+    static int last;
+    if (crown && !due && last == obj) return;
+    if (crown) { last = obj; s_crown = {1e9f, 1e9f, -1e9f, -1e9f}; }
     const DisplayInfo d = gpu_display();
     const float iy = hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
-    if (iy <= 0) return;
-    w2_flush(true);
+    if (iy <= 0 && !crown) return;
+    if (due) w2_flush(true);
     for (u32 addr : hd_src_model(obj)) {
         const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
         auto word = [&](u32 k) { return mem_read32(0x80000000u | (addr + 4 + k * 4)); };
@@ -747,7 +752,12 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false) {
                     y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y);
                     f[k] = VertexF{v[k].x + v[k].px, v[k].y + v[k].py, 0, 0, 0, 0, 0};
                 }
-                if (x1 - x0 < 1024 && y1 - y0 < 512) g_renderer->hd_ink(f, n, ix, iy, ds);
+                if (x1 - x0 >= 1024 || y1 - y0 >= 512) { i += len; continue; }
+                if (crown) for (int k = 0; k < n; k++) {
+                    s_crown.x0 = std::min(s_crown.x0, f[k].x); s_crown.x1 = std::max(s_crown.x1, f[k].x);
+                    s_crown.y0 = std::min(s_crown.y0, f[k].y); s_crown.y1 = std::max(s_crown.y1, f[k].y);
+                }
+                if (due && iy > 0) g_renderer->hd_ink(f, n, ix, iy, ds, crown ? 0x144006 : 0x0E0D0D);
             }
             i += len;
         }
@@ -812,12 +822,17 @@ static void draw_polygon() {
                 hd_plain = hd_tree_face(n, uv, light / (3 * n), rgb);
                 if (hd_plain == TREE_CROWN) hd_ink_model(h.obj, st, true);
                 if (hd_plain) for (int k = 0; k < n; k++) { v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2]; }
+                if (hd_plain == TREE_CROWN) for (int k = 0; k < n; k++) { // smooth, by where on the crown
+                    const float w = std::max(1.f, s_crown.x1 - s_crown.x0), h = std::max(1.f, s_crown.y1 - s_crown.y0);
+                    hd_crown((v[k].x + v[k].px - s_crown.x0) / w, (v[k].y + v[k].py - s_crown.y0) / h, rgb);
+                    v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2];
+                }
             }
         }
     }
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0) | (gouraud ? PF_GOURAUD : 0);
     if (tex && (s_e1 & 0x800) && s_tex_disable_allowed) flags &= ~PF_TEXTURED;
-    if (hd_plain) flags &= ~(PF_TEXTURED | PF_RAW | PF_GOURAUD);
+    if (hd_plain) flags = (flags & ~(PF_TEXTURED | PF_RAW | PF_GOURAUD)) | (hd_plain == TREE_CROWN ? PF_GOURAUD : 0);
     GpuDrawState ds = st;
     ds.hd_tile = hd_tile;
     ds.hd_obj = hd_obj;

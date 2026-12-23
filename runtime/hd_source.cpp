@@ -217,6 +217,16 @@ int hd_tree_face(int n, const u8 (*uv)[2], int light, u8 (&rgb)[3]) {
     return trunk ? TREE_TRUNK : TREE_CROWN;
 }
 
+// a crown's colour at x, y of its box on the screen: light from the upper left, a deep green below, a little light back
+void hd_crown(float x, float y, u8 (&rgb)[3]) {
+    static const float C[5][4] = {{0.f, 150, 236, 130}, {0.22f, 76, 196, 76}, {0.5f, 28, 150, 44}, {0.85f, 8, 104, 34}, {1.15f, 14, 112, 44}};
+    const float d = std::hypot((x - 0.36f) * 1.15f, y - 0.24f);
+    int i = 1;
+    while (i < 4 && d > C[i][0]) i++;
+    const float t = std::clamp((d - C[i - 1][0]) / (C[i][0] - C[i - 1][0]), 0.f, 1.f);
+    for (int k = 0; k < 3; k++) rgb[k] = (u8)(C[i - 1][k + 1] + (C[i][k + 1] - C[i - 1][k + 1]) * t + 0.5f);
+}
+
 bool hd_src_ink_due(int obj) { return s_inked.insert(obj).second; }
 
 bool hd_src_held(u32 addr) { return !s_held.empty() && s_held.count(addr); }
