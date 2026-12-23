@@ -405,3 +405,13 @@ void hd_radar(VecPic& p, float u, float R, const std::vector<HdBlip>& blips, boo
             vec_path(p, "M0 -17L15 8H-15Z", {m + x * r, m + y * r, u, std::atan2(x, -y) * 57.29578f}, team_of(b.team).base, INK, 4);
         }
 }
+
+void hd_buddy(VecPic& p, float x, float y, float k, int team, bool dim) {
+    const Shades t = dim ? greyed(team_of(team)) : team_of(team);
+    Pen q{p, {x, y, k}};
+    q.ink("M30 142H64V186H12V172C12 156 20 146 30 142Z M110 142H76V186H128V172C128 156 120 146 110 142Z", 0x2A2C32);
+    capsule(p, x + 33 * k, y + 4 * k, k, t, 1);
+    q.fill("M35.5 92H104.5V103H35.5Z", INK);
+    q.ink("M59 89H81V106H59Z", dim ? 0x9A9A9A : 0xF7DC00, 4);
+    q.ink("M4 92A17 17 0 1 1 38 92A17 17 0 1 1 4 92Z M102 92A17 17 0 1 1 136 92A17 17 0 1 1 102 92Z", dim ? 0xB4B6BA : WHITE);
+}
