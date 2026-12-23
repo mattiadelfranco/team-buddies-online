@@ -50,6 +50,7 @@ double hd_arm_up(int which, const double (&at)[3]);
 // hd_back.cpp: what lies beyond the map's rim, in place of the game's own
 struct HdView { double m[3][4]; };             // the game's camera: rows x * w, y * w, w; columns x, y, z in the game's units, 1
 const int HD_BACK_COLUMNS = 10;                // the picture is read in 10 x 2 cells (the shader's, made for the button prompts)
+int hd_back_world();                           // whose backdrop is shown (hd_paint.h)
 void hd_back_map();                            // a view begins: another map takes the backdrop of its own world
 bool hd_back_on();                             // the picture is there and the renderer draws it
 void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBackVertex>& wall, std::vector<HdBackVertex>& back, std::vector<HdBackVertex>& front); // drawn: back, wall, front
@@ -91,8 +92,10 @@ struct HdEffectPart { int from, n, how; float a; }; // vertices; 0 plain, 1 adde
 void hd_fx_view(bool on);
 void hd_fx_object(u32 object, int number);     // an object is drawn, as model `number`
 void hd_fx_forget(u32 lo, u32 hi);
+void hd_fx_edge(u32 wave);                     // something has hit the map's rim: the game's record of it
+void hd_fx_edge_end();
 void hd_fx_list();                             // a list goes out...
-bool hd_fx_packet(u32 addr);                   // ...with these packets...
+int hd_fx_packet(u32 addr);                    // ...with these packets (the view's number, 0: none of them)...
 void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after, const std::function<u32(const std::vector<int>&)>& first_of); // ...and no more
 void hd_fx_inside(const std::function<void(u32, int)>& wait); // before that: units to be drawn after an effect's packet
 bool hd_fx_due(u32 addr, bool before);         // something is drawn before or after that packet
