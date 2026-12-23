@@ -1754,9 +1754,6 @@ static float notes_list(const std::vector<NoteLine>& notes, Rc view, float& scro
 struct OnlineIds { int state = 0; std::wstring key; uint64_t build = 0, disc = 0; int proto = 0; } static s_ids; // 0 none, 1 asking, 2 known, 3 failed
 static std::mutex s_ids_mutex;
 static std::string s_code;      // the room code being typed
-static std::string s_name;      // the nickname being typed (its cleaned copy is g_settings.nickname)
-static bool s_name_on = false;  // keys go to the nickname, not the room code
-static bool s_name_read = false; // s_name holds the settings' nickname
 static bool s_list_on;          // the room list runs (online_list_start)
 
 static void online_changed() { plat::post(MSG_ONLINE, 0); }
@@ -1891,6 +1888,7 @@ static void room_ended() {
     plat::kill_timer(TIMER_ROOM);
 }
 
+static std::string s_pass_sent;
 static void room_tick() {
     if (!s_room) return;
     online_tick();
@@ -1899,6 +1897,12 @@ static void room_tick() {
         return;
     }
     room_chat_new();
+    if (!s_rv.solo) { // who plays here, for the match server; again now and then, a line may be lost
+        static int turn;
+        const std::string p = community::pass();
+        if (p != s_pass_sent || turn++ % 20 == 0) room_link_send(("pass " + p).c_str());
+        s_pass_sent = p;
+    }
     if (s_rv.playing) plat::hide_window();      // the match's window is up
     else if (s_rv.between) plat::show_window(); // a battle is over: the next one is picked here
     if (s_rv.solo && s_rv.playing) s_solo_again = true; // when the battle ends the game ends: the room comes back
@@ -1914,6 +1918,7 @@ static void online_go(std::vector<std::string> args) {
     args.push_back("--control");
     args.push_back(std::to_string(port));
     s_room = true;
+    s_pass_sent = "?"; // this game has not heard it
     s_room_listed = std::find(args.begin(), args.end(), "--listed") != args.end();
     s_rv = RoomView();
     start(args, false);
@@ -2570,14 +2575,6 @@ void app_char(wchar_t c) {
     if (s_page == 6) { community_char(c); return; }
     if (s_page == 7 || (s_page == 3 && account_kind() != ACC_GUEST && account_kind() != ACC_PLAYER)) { account_char(c); return; }
     if (s_page != 3 || s_game) return;
-    if (s_name_on) { // the nickname: printable ASCII, saved as it is typed
-        if (c == L'\b') { if (!s_name.empty()) s_name.pop_back(); }
-        else if (c >= L' ' && c <= L'~' && (int)s_name.size() < NICKNAME_MAX && !(c == L' ' && s_name.empty())) s_name += (char)c;
-        g_settings.nickname = settings_nickname(s_name);
-        save();
-        plat::redraw();
-        return;
-    }
     if (c == L'\b') { if (!s_code.empty()) s_code.pop_back(); }
     else {
         const char u = (char)towupper(c);
@@ -2639,6 +2636,7 @@ static void page_online() {
     const bool ready = s_disc.state == 1 && !s_game;
     const AccountKind who = account_kind();
     if (who != ACC_GUEST && who != ACC_PLAYER) { account_ask(account_app()); return; }
+    if (who == ACC_PLAYER) community::pass(); // here by the time a room opens
     page_header(L"Online", L"Up to four players over the internet, up to six on custom maps with enough bases.");
 
     // ways in: Quick Match and a new room on the first line, a friend's code on the second
@@ -2659,12 +2657,11 @@ static void page_online() {
     const float ky = mc.y + 104, lw = text_width(L"Got a code? Type it:", F_BODY) + 16;
     text(L"Got a code? Type it:", {mc.x + 20, ky, lw, 40}, F_BODY, col::on_surface_variant);
     const float kx = mc.x + 20 + lw;
-    if (clicked(ID_ONL_CODE, {kx, ky, 5 * 36, 40})) s_name_on = false;
     for (int i = 0; i < 5; i++) {
         Rc b = {kx + i * 36, ky, 32, 40};
         const bool cur = (int)s_code.size() == i;
         fill(b, col::surface_highest, 8);
-        if (cur && ready && !s_name_on) stroke(b, col::primary, 8, 2);
+        if (cur && ready) stroke(b, col::primary, 8, 2);
         if (i < (int)s_code.size()) text(std::wstring(1, (wchar_t)s_code[i]), b, F_TITLE, col::on_surface, A_CENTER);
     }
     if (button_filled(ID_ONL_JOIN, {kx + 5 * 36 + 10, ky, 96, 40}, L"Join", 0, ready && server && s_code.size() == 5))
@@ -3890,6 +3887,7 @@ static AccountApp account_app() {
 // what its worker threads left: a line to say, levels that came or went
 static void community_news() {
     if (community::take_maps_changed()) maps_scan();
+    account_keep(account_app());
     const std::wstring n = community::take_news();
     if (!n.empty()) snack(n);
 }
@@ -4518,6 +4516,7 @@ void app_key_enter() {
         return;
     }
     if (s_page == 3) { // the ONLINE page: Enter joins the room whose code is typed
+        if (account_kind() != ACC_GUEST && account_kind() != ACC_PLAYER) { account_enter(account_app()); return; }
         if (!s_room && s_code.size() == 5 && s_disc.state == 1 && !g_settings.match_server.empty()) online_go({"--code", s_code});
         return;
     }

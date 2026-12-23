@@ -3,7 +3,8 @@
 #   sudo sh server/install.sh          run again after an update of the source: it builds and restarts the server
 # PORT (default 7847, UDP) can be set. Needs g++ and systemd. The machine needs a public IPv4 address, and its firewall
 # (the provider's too) must let the UDP port in. Everything it installs: /usr/local/bin/tbmatch,
-# /etc/systemd/system/tbmatch.service and the server's key in /var/lib/tbmatch.
+# /etc/systemd/system/tbmatch.service, the server's key in /var/lib/tbmatch, and in /etc/tbmatch/pass.key the key it shares
+# with the maps server (its MATCH_KEY), which tells it who is a registered player. That one is made here the first time.
 set -eu
 PORT=${PORT:-7847}
 ROOT=$(cd "$(dirname "$0")" && pwd)
@@ -19,6 +20,12 @@ g++ -std=c++17 -O2 -Wall -Wextra -static -o "$TMP/tbmatch" "$ROOT/tbmatch.cpp"
 install -m 755 "$TMP/tbmatch" /usr/local/bin/tbmatch.new
 mv /usr/local/bin/tbmatch.new /usr/local/bin/tbmatch
 
+if [ ! -s /etc/tbmatch/pass.key ]; then
+    install -d -m 700 /etc/tbmatch
+    (umask 077; head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n' > /etc/tbmatch/pass.key)
+    echo "made /etc/tbmatch/pass.key: put the same 64 digits in the maps server's .env as MATCH_KEY (they are a secret)"
+fi
+
 cat > /etc/systemd/system/tbmatch.service <<EOF
 [Unit]
 Description=Team Buddies Online matchmaking and relay server
@@ -28,6 +35,8 @@ Wants=network-online.target
 [Service]
 ExecStart=/usr/local/bin/tbmatch --port $PORT
 Environment=TBMATCH_KEY_FILE=/var/lib/tbmatch/tbmatch.key
+Environment=TBMATCH_PASS_KEY_FILE=%d/pass.key
+LoadCredential=pass.key:/etc/tbmatch/pass.key
 StateDirectory=tbmatch
 StateDirectoryMode=0700
 DynamicUser=yes

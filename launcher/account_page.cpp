@@ -73,12 +73,19 @@ void nickname_card(const AccountApp& a, Rc c, const View& v) { // a registered p
 
 AccountKind account_kind() {
     const View v = community::view();
-    if (v.signed_in) return v.nick.empty() ? ACC_NAMELESS : ACC_PLAYER;
+    if (v.signed_in) return v.nick.empty() && (v.nick_known || g_settings.nickname.empty()) ? ACC_NAMELESS : ACC_PLAYER;
     return g_settings.guest && !g_settings.nickname.empty() ? ACC_GUEST : ACC_NONE;
 }
 std::string account_name() {
     const View v = community::view();
-    return v.signed_in ? v.nick : g_settings.nickname;
+    return v.signed_in && !v.nick.empty() ? v.nick : g_settings.nickname; // not said yet: the one kept from the last time
+}
+void account_keep(const AccountApp& a) {
+    const View v = community::view();
+    if (!v.signed_in || v.nick.empty() || (g_settings.nickname == v.nick && !g_settings.guest)) return;
+    g_settings.nickname = v.nick; // the game takes it from there
+    g_settings.guest = false;     // signed out, a guest picks a name again
+    a.save();
 }
 
 float player_name(const std::string& name, bool registered, Rc r, Font f, u32 c) {
@@ -203,7 +210,12 @@ void account_char(wchar_t c) {
              (int)s_text.size() < NICKNAME_MAX && !(c == L' ' && s_text.empty())) s_text += (char)c;
     plat::redraw();
 }
-void account_enter(const AccountApp& a) { if (s_typing && name_ok() && !community::view().signed_in) save_guest(a); }
+void account_enter(const AccountApp& a) {
+    if (!s_typing || !name_ok()) return;
+    const View v = community::view();
+    if (!v.signed_in) save_guest(a);
+    else if (!v.nick_busy && settings_nickname(s_text) != v.nick) { s_typing = false; community::set_nick(settings_nickname(s_text)); }
+}
 void account_leave() { s_typing = s_read = false; }
 
 void account_shots(const std::wstring& dir, void (*frame)(), int& page) {

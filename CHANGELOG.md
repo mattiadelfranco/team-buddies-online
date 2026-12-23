@@ -6,6 +6,9 @@
 - Launcher: a link to the Facebook page (news) in the menu, beside the Discord one.
 - Launcher: a **Community** page with the maps other players shared. Look for one, get it, play it, and share yours after
   signing in with Discord. Each map is checked by a person before anyone sees it, and is put together from your own disc.
+- Launcher: your **account** is at the bottom of the menu. Sign in with Discord and pick a nickname that nobody else can take: the
+  rooms and the open rooms' list mark you as a registered player. Without an account you choose a name once, the first time you
+  open Online, and the others see it as **[GUEST]Name**, in the battle too.
 
 ## 0.17.0 - 2026-12-23
 

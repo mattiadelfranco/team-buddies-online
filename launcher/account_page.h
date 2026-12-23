@@ -13,6 +13,7 @@ struct AccountApp {
 };
 enum AccountKind { ACC_NONE, ACC_GUEST, ACC_NAMELESS, ACC_PLAYER }; // NAMELESS: signed in, no nickname yet
 AccountKind account_kind();
+void account_keep(const AccountApp& a);       // a registered nickname goes to the settings, where the game reads it
 std::string account_name();                   // the nickname; a guest's without [GUEST]
 
 // a player's name as everyone sees it: a registered one with a tick, a guest's after [GUEST]; its width

@@ -23,6 +23,7 @@ static void closesocket(SOCKET s) { close(s); }
 #endif
 #include "online.h"
 #include "../server/tbmatch_proto.h"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -84,6 +85,12 @@ void ask(Job& job, SOCKET sk, const sockaddr_in& to, uint64_t build, uint64_t di
     const uint32_t t0 = now_ms();
     uint32_t last = 0;
     bool sent = false, again = false, heard = false, heard_all = false;
+    std::vector<tbm::NamedHost> hosts; // LIST_HOSTS: asked for after each ROOMS_ALL (an older server drops it)
+    const auto name_hosts = [&](OnlineList& l) {
+        for (OnlineRoom& r : l.rooms)
+            for (const tbm::NamedHost& w : hosts)
+                if (!r.code.compare(0, std::string::npos, w.code, tbm::CODE_LEN)) { r.host = w.name; r.reg = (w.flags & tbm::NAME_REGISTERED) != 0; }
+    };
     unsigned char buf[512];
     while (!job.stop) {
         const uint32_t now = now_ms();
@@ -141,6 +148,20 @@ void ask(Job& job, SOCKET sk, const sockaddr_in& to, uint64_t build, uint64_t di
                 room.about = tbm::about_clean(r.r[k].about);
                 l.rooms.push_back(room);
             }
+            name_hosts(l);
+            set(job, ONL_OK, &l);
+            qa.h.type = tbm::T_LIST_HOSTS;
+            qa.cookie = q.cookie;
+            sendto(sk, (const char*)&qa, sizeof qa, 0, (const sockaddr*)&to, sizeof to);
+            qa.h.type = tbm::T_LIST_ALL;
+        } else if (h.type == tbm::T_HOSTS && n == (int)sizeof(tbm::Hosts)) {
+            tbm::Hosts w;
+            memcpy(&w, buf, sizeof w);
+            hosts.assign(w.r, w.r + (std::min)((int)w.count, tbm::LIST_ROOMS));
+            for (tbm::NamedHost& x : hosts) tbm::name_clean(x.name);
+            OnlineList l;
+            { std::lock_guard<std::mutex> lk(job.m); l = job.info; }
+            name_hosts(l);
             set(job, ONL_OK, &l);
         } else if (h.type == tbm::T_ROOMS && n == (int)sizeof(tbm::Rooms) && !heard_all) {
             tbm::Rooms r;
@@ -429,6 +450,11 @@ bool room_link_poll(RoomView& v) {
         }
         else if (k == "slot") parse_list(val, r.slot);
         else if (k == "ping") parse_list(val, r.ping);
+        else if (k == "regs") { // an older game does not say: guests
+            int reg[6] = {};
+            parse_list(val, reg);
+            for (int j = 0; j < 6; j++) r.reg[j] = reg[j] == 1;
+        }
         else if (k == "names") { // hex of each nickname, comma-separated (a nickname may hold spaces)
             size_t a = 0;
             for (int j = 0; j < 6 && a <= val.size(); j++) {
