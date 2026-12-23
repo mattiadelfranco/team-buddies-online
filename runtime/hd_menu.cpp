@@ -264,11 +264,21 @@ void pad_lines(Sheet& s) {
 
 // ---------------------------------------------------------------- the ground and each screen's plates
 
+void loading_scene(Sheet& s) { // buddies at a pile of crates
+    tree(s, 250, 470, 2.0f);
+    tree(s, 1000, 450, 2.1f);
+    stack(s, 720, 600, 104, 2, 2, 2);
+    hd_buddy(s.p, s.X(420), 440 * s.u, 1.75f * s.u, 7);
+    hd_buddy(s.p, s.X(790), 460 * s.u, 1.75f * s.u, 0);
+}
+
 void ground(VecPic& p, int w, int h, const HdMenu& m, float u, float ox) {
     static VecPic s;
     static int state = -99;
-    if (s.w != w || s.h != h || state != m.state) {
+    static float win = -1; // the window's top: GET READY's is lower
+    if (s.w != w || s.h != h || state != m.state || win != m.win[1]) {
         state = m.state;
+        win = m.win[1];
         s.size(w, h);
         vec_rect(s, 0, 0, (float)w, (float)h, 0, 0x7DAB3E);
         const float right = w / u;
@@ -283,6 +293,8 @@ void ground(VecPic& p, int w, int h, const HdMenu& m, float u, float ox) {
         else if (m.state == CONTROL) box(105, 57, 527, 172);
         else if (m.state == GAME_SELECT) box(150, 66, 340, 90);
         else if (m.state < 0) box(16, 24, 608, 208);
+        else if (m.state == HD_LOADING) loading_scene(c);
+        else if (m.state == HD_BRIEFING) c.plate(m.win[0] * SX, m.win[1] * SY - 10, m.win[2] * SX, m.win[3] * SY + 20, 26, PLATE_NIGHT, 0.95f);
     }
     p = s;
 }
@@ -301,7 +313,7 @@ void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
         }
         if (m.state == OPTIONS) mx = std::max(mx, 166 * SX + 44); // the longest word's stays on the panel
     }
-    if (q.n >= 246 && q.n < 254 && prompt(q.x + q.w / 2, q.y)) mx = PROMPT_X;
+    if (((q.n >= 246 && q.n < 254) || q.n == 278 || q.n == 279) && m.state != HD_PARK && prompt(q.x + q.w / 2, q.y)) mx = PROMPT_X;
     if (m.state == TEAM_SELECT && q.n >= 47 && q.n < 56) y += CARD_DOWN, h -= CARD_DOWN;
     const char* t = q.name.empty() ? word(q.n, m.lang) : q.name.c_str();
     const std::string key = q.name + std::to_string(q.n) + "/" + std::to_string(m.lang) + "/" + std::to_string((int)w) + "x" + std::to_string((int)h);
@@ -341,6 +353,7 @@ void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
         s.path(q.n == 256 ? "M-24 0L18 -32V32Z" : "M24 0L-18 -32V32Z", mx, my, 1, 0xFFEC8A, 0xE0281E, 12);
     } else if (q.n == 275 || q.n == 276)
         s.path("M0 -30L9 -10H31L14 4L20 26L0 13L-20 26L-14 4L-31 -10H-9Z", mx, my, 1, q.n == 276 ? 0xF7DC00 : 0x33503A, INK, 6);
+    else if (q.n == 278 || q.n == 279) s.path(q.n == 278 ? "M0 -22L30 16H-30Z" : "M0 22L30 -16H-30Z", mx, my, 1, GOLD, INK, 7);
     else if (q.n >= 258 && q.n < 266) {} // the gold frame's pieces: HdMenu::sel
     else if (q.px) vec_image(s.p, q.px, q.pw, q.ph, s.X(x), y * s.u, w * s.u, h * s.u);
 }
@@ -351,7 +364,7 @@ void line(Sheet& s, const HdMenuText& t, int state) {
     float mx = middle * SX, my = (t.y + t.h / 2) * SY, size = std::clamp(t.h * SY * 1.35f, 34.f, 64.f), room = std::max(t.w * SX * 1.1f, 60.f);
     int align = t.align;
     float edge = align < 0 ? left : right;
-    if (prompt(middle, t.y)) mx = PROMPT_X, room = PROMPT_ROOM, size = 38, align = 0;
+    if (state != HD_PARK && !t.scroll && prompt(middle, t.y)) mx = PROMPT_X, room = PROMPT_ROOM, size = 38, align = 0;
     else if (state == CONTROL && t.y > 78 && t.y < 190) { // the pad's labels, all of one size
         align = middle < 320 ? 1 : -1;
         edge = align > 0 ? 476 : 992;
@@ -360,6 +373,7 @@ void line(Sheet& s, const HdMenuText& t, int state) {
     } else if (state == CONTROL) size = std::min(size, 50.f), room = 500;
     else if (state == OPTIONS) size = std::min(size, 54.f), room = middle > 440 ? 390 : 470;
     else if (state == TEAM_SELECT) size = 38, room = 330, my -= 9;
+    else if (state == HD_BRIEFING) size = 40, room = 1080;
     else if (state == GAME_SELECT) size = 60, room = 640;
     else if (state == TEAM_EDIT) {
         size = 54, room = 440;
@@ -381,7 +395,8 @@ void line(Sheet& s, const HdMenuText& t, int state) {
 void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
     const float u = std::min(h / 1080.f, w / 1440.f), ox = (w - 1440 * u) / 2;
     if (u != s_stamp_u) { s_stamps.clear(); s_stamp_u = u; }
-    ground(p, w, h, m, u, ox);
+    if (m.state == HD_PARK) p.size(w, h); // the game's scene shows through
+    else ground(p, w, h, m, u, ox);
     Sheet s{p, u, ox};
     const float down = m.state == TEAM_SELECT ? CARD_DOWN : 0;
     // the arrows' red outline goes under the arrow, whichever the game draws first
@@ -398,5 +413,32 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
         }
     }
     if (m.state == CONTROL) pad_lines(s);
-    for (const HdMenuText& t : m.texts) line(s, t, m.state);
+    const char* title = word(m.title, m.lang);
+    if (m.state == HD_BRIEFING) {
+        const float x = m.win[0] * SX, y = m.win[1] * SY, ww = m.win[2] * SX, wh = m.win[3] * SY;
+        if (title) {
+            std::string one = title;
+            std::replace(one.begin(), one.end(), '\n', ' ');
+            s.text(one, x + ww / 2, std::max(66.f, y / 2 + 8), 116, ww - 40, YELLOW);
+        }
+        // the words on a sheet of the window's size: what scrolls out is cut
+        static VecPic cut;
+        const int top = (int)std::lround(y * u);
+        cut.size(w, (int)std::ceil(wh * u));
+        Sheet c{cut, u, ox};
+        for (HdMenuText t : m.texts)
+            if (t.scroll && t.y + t.h > m.win[1] - 4 && t.y < m.win[1] + m.win[3] + 4) {
+                // a line is drawn once and laid down where it has scrolled to
+                const float lx = t.x * SX, ly = (t.y - m.win[1]) * SY, lw = t.w * SX, lh = t.h * SY;
+                t.y = TOP / SY;
+                t.x = 0;
+                stamp(c, "line/" + t.s + (t.selected ? "*" : "") + std::to_string(t.align) + "/" + std::to_string((int)lw) + "/" + std::to_string(t.colour), lx, ly, lw, lh,
+                      [&](Sheet& b) { line(b, t, m.state); });
+            }
+        vec_paste(p, cut, 0, top);
+    } else if (m.state == HD_LOADING) {
+        if (title) s.words(title, 720, 150, 170, 1200, YELLOW);
+        if (!m.name.empty()) s.words(m.name, 720, 330, 84, 1200);
+    }
+    for (const HdMenuText& t : m.texts) if (!t.scroll) line(s, t, m.state);
 }

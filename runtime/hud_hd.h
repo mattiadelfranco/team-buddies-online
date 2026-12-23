@@ -74,10 +74,16 @@ struct HdMenuPic {
     const u32* px = nullptr;  // the game's picture, for one the port has no drawing of
     int pw = 0, ph = 0;
 };
-struct HdMenuText { std::string s; float x, y, w, h; bool selected = false; u32 colour = 0xFFFFFF; int align = 0; }; // the letters' box; -1 left, 1 right
+struct HdMenuText { std::string s; float x, y, w, h; bool selected = false; u32 colour = 0xFFFFFF; int align = 0; bool scroll = false; }; // the letters' box; align: -1 left, 1 right; scroll: cut at HdMenu::win
 struct HdMenuBar { float x, y, w, h, value; };                                                       // 0 to 1
+// screens of the other overlays, numbers of the port's own: a mission's words (GET READY too), the park and the awards (only
+// the words, over the game's 3D scene) and a loading picture
+enum { HD_BRIEFING = 100, HD_PARK, HD_LOADING };
 struct HdMenu {
-    int state = -1;           // the game's number of the screen (800D18B4); -1: another one, text only
+    int state = -1;           // the game's number of the screen (800D18B4) or one of those; -1: another one, text only
+    int title = -1;           // HD_BRIEFING, HD_LOADING: the number of its title's words (hd_menu_words.inc)
+    std::string name;         // HD_LOADING: the map, when there is one
+    float win[4] = {};        // HD_BRIEFING: the window its words scroll in (x, y, w, h)
     int lang = 0;             // 0 English, 1 Italian, 2 Spanish
     std::vector<HdMenuPic> pics;
     std::vector<HdMenuText> texts;

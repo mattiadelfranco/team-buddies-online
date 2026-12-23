@@ -38,3 +38,5 @@
 {243, {"LOAD\nSAVE", nullptr, nullptr}},
 {244, {"GAME\nSELECT", "SELEZIONA\nGIOCO", "SELECCI\323N\nDE JUEGOS"}},
 {245, {"TEAM\nEDIT", "MODIFICA\nTEAM", "EDICI\323N\nDE JUEGOS"}},
+// titles: 1000 + the briefing's index (47: GET READY), 1100 LOADING
+{1047, {"GET READY"}}, {1100, {"LOADING"}},
