@@ -209,6 +209,7 @@ const Shape& boot(bool left) {
 
 // ---------------------------------------------------------------- one model as it was drawn
 struct Seen {
+    int arm = -1; // hd_arms.cpp's
     int kind = 0, age = 0, drawn = 0; // where on the screen its view is, 0: not yet
     u32 lo = 0, hi = 0, model = 0, col = 0;
     u16 clut = 0, page = 0; int u = 0, v = 0;
@@ -248,6 +249,7 @@ Rgb texel(const Seen& s, int u, int v) { // of the picture it is drawn with, now
     const u16 c = vr[cy * 1024 + ((cx + i) & 1023)];
     return {(c & 31) * 255 / 31.f, (c >> 5 & 31) * 255 / 31.f, (c >> 10 & 31) * 255 / 31.f};
 }
+const Rgb TEAMS[9] = {{0, 123, 255}, {189, 107, 66}, {156, 197, 82}, {255, 132, 16}, {255, 82, 82}, {181, 0, 230}, {189, 16, 0}, {239, 255, 0}, {115, 115, 132}};
 // the teams' colours, for the PlayStation's plain ones: the cloth's and the darker one of the face's band
 void team_of(Rgb c, Rgb& cloth, Rgb& band) {
     struct Team { Rgb game, cloth, band; };
@@ -301,7 +303,8 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos) {
     // the game squeezes the picture through the matrix, a row for each direction: the rows' lengths say how much
     auto len = [&](int r) { return (float)std::sqrt(s.m[r][0] * s.m[r][0] + s.m[r][1] * s.m[r][1] + s.m[r][2] * s.m[r][2]); };
     if (len(2) > 0) s_eye = {s.ox, s.oy, s.h * s.wide * len(0) / len(2), s.h * len(1) / len(2)};
-    if (!kind || !buddies) return;
+    s.arm = hd_arm_of(hash, model);
+    if (s.arm < 0 && (!kind || !buddies)) return;
     s_open = s;
     s_on = g_pgxp_skip = true;
 }
@@ -318,6 +321,10 @@ void hd_model_list() { // a list goes out: which of the models noted are in it i
     for (Seen& s : s_built) if (s.age < 100) s_sent.push_back(s);
     std::sort(s_sent.begin(), s_sent.end(), [](const Seen& a, const Seen& b) { return a.lo < b.lo; });
 }
+HdArm hd_model_arm(int which) {
+    const int arm = s_sent[(size_t)which].arm;
+    return arm < 0 ? HdArm::NO : hd_arm_when(arm);
+}
 int hd_model_of(u32 addr) {
     auto s = std::upper_bound(s_sent.begin(), s_sent.end(), addr, [](u32 a, const Seen& b) { return a < b.lo; });
     if (s == s_sent.begin() || addr >= (--s)->hi) return -1;
@@ -330,13 +337,49 @@ void hd_model_sent() {
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](Seen& s) { return gone.count(s.lo) || ++s.age > 2; }), s_built.end());
 }
 
+namespace {
+bool eye_of(const Seen& s, double (&eye)[3]) { // where the camera is, from the model
+    const double (&m)[3][3] = s.m;
+    const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    if (std::fabs(det) < 1e-9) return false;
+    for (int r = 0; r < 3; r++) {
+        eye[r] = 0;
+        for (int c = 0; c < 3; c++) {
+            const int a = (c + 1) % 3, b = (c + 2) % 3, d = (r + 1) % 3, e = (r + 2) % 3;
+            eye[r] -= (m[a][d] * m[b][e] - m[a][e] * m[b][d]) / det * s.at[c];
+        }
+    }
+    return true;
+}
+bool all_white(u16 clut) { // hit: every colour of the palette is white for a moment
+    const u16* p = gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16;
+    for (int i = 1; i < 16; i++) if ((p[i] & 0x7FFF) != 0x7FFF) return false;
+    return true;
+}
+void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVertex>& out) {
+    HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
+    const u16* p = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
+    Rgb team = TEAMS[0], cloth, band; // the team with a colour of its own in the palette
+    float best = 1e9f;
+    for (Rgb t : TEAMS) for (int i = 1; i < 16; i++) {
+        const float d = std::fabs((p[i] & 31) * 255 / 31.f - t.r) + std::fabs((p[i] >> 5 & 31) * 255 / 31.f - t.g) + std::fabs((p[i] >> 10 & 31) * 255 / 31.f - t.b);
+        if (d < best) { best = d; team = t; }
+    }
+    team_of(team, cloth, band);
+    const Rgb* two[2] = {&cloth, &band};
+    for (int i = 0; i < 2; i++) { v.team[i][0] = two[i]->r; v.team[i][1] = two[i]->g; v.team[i][2] = two[i]->b; }
+    if (!eye_of(s, v.eye) || !hd_arm_draw(s.arm, v, out)) out.clear();
+}
+} // namespace
+
 // the model as triangles on the screen, those turned away left out
-const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view) {
+const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn) {
     static std::vector<HdVertex> out;
     out.clear();
     if (which < 0 || which >= (int)s_sent.size()) return out;
     s_sent[(size_t)which].drawn = view;
     const Seen& s = s_sent[(size_t)which];
+    if (s.arm >= 0) { draw_arm(s, line_w, turn, out); return out; }
     Rgb inks[INKS];
     bool plain = false;
     const Shape* shape;
@@ -357,17 +400,9 @@ const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view) {
         inks[GLOVE] = s.col == 0xB2B2B2 ? Rgb{255, 255, 255} : c;
         inks[BOOT] = s.col == 0x191919 ? Rgb{38, 38, 42} : c;
     }
-    // where the camera is, from the model
-    double inv[3][3], (&m)[3][3] = const_cast<Seen&>(s).m;
-    const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    if (std::fabs(det) < 1e-9) return out;
-    for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) {
-        const int a = (c + 1) % 3, b = (c + 2) % 3, d = (r + 1) % 3, e = (r + 2) % 3;
-        inv[r][c] = (m[a][d] * m[b][e] - m[a][e] * m[b][d]) / det;
-    }
-    float eye[3];
-    for (int r = 0; r < 3; r++) eye[r] = (float)-(inv[r][0] * s.at[0] + inv[r][1] * s.at[1] + inv[r][2] * s.at[2]);
-    const V3 from = {eye[0], eye[1], eye[2]};
+    double (&m)[3][3] = const_cast<Seen&>(s).m, eye[3];
+    if (!eye_of(s, eye)) return out;
+    const V3 from = {(float)eye[0], (float)eye[1], (float)eye[2]};
     auto place = [&](V3 p, HdVertex& o) {
         double c[3];
         for (int r = 0; r < 3; r++) c[r] = m[r][0] * p.x + m[r][1] * p.y + m[r][2] * p.z + s.at[r];
@@ -713,10 +748,9 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
     if (pad) {
         if (u1 - u0 != 63 || v1 - v0 != 63) return -1;
         const Rgb edge = texel(s, u0 + 1, v0 + 1);
-        const Rgb T[9] = {{0, 123, 255}, {189, 107, 66}, {156, 197, 82}, {255, 132, 16}, {255, 82, 82}, {181, 0, 230}, {189, 16, 0}, {239, 255, 0}, {115, 115, 132}};
         Rgb team = edge, cloth, band; // the team whose colour the border has a dark shade of
         float best = -1;
-        for (Rgb t : T) { const V3 a = unit({t.r, t.g, t.b}), b = unit({edge.r, edge.g, edge.b}); const float d = dot(a, b); if (d > best) { best = d; team = t; } }
+        for (Rgb t : TEAMS) { const V3 a = unit({t.r, t.g, t.b}), b = unit({edge.r, edge.g, edge.b}); const float d = dot(a, b); if (d > best) { best = d; team = t; } }
         team_of(team, cloth, band);
         const bool red = cloth.r > 170 && cloth.g < 100;
         const Rgb square = is(team, 0, 123, 255) ? Rgb{30, 110, 206} : by(cloth, 0.96f), border = red ? Rgb{30, 104, 196} : Rgb{204, 42, 40};
@@ -725,7 +759,7 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         { const float k = 1 / std::max(0.01f, std::hypot(lx, ly)); lx *= k; ly *= k; }
         n = number(16 + lamp, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), square, border);
         if (n >= 0 && s_pictures.size() > had) paint_pad({s_pictures.back(), lx, ly}, border, square, (float)lamp / 2);
-    } else if ((page & 0x1F) == 0x0D && u0 >= 64 && v0 >= 64 && u1 <= 127 && v1 <= 127 && u1 - u0 > 48 && v1 - v0 > 48) {
+    } else if ((page & 0x1F) == 0x0D && u0 >= 64 && v0 >= 64 && u1 <= 127 && v1 <= 127 && u1 - u0 > 24 && v1 - v0 > 24) { // a big crate's face comes in quarters
         const Rgb c = texel(s, 96, 68), p = texel(s, 96, 96);
         if (p.r < 200 || p.g < 180 || p.b > 40) return -1;
         const int k = is(c, 255, 0, 0) ? 0 : is(c, 0, 0, 239) ? 1 : is(c, 58, 58, 58) ? 2 : -1;

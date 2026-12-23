@@ -752,6 +752,7 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, fl
     if (iy <= 0 && !crown) return;
     if (due) w2_flush(true);
     for (u32 addr : hd_src_model(obj)) {
+        if (hd_src_packet(addr).model >= 0) continue; // drawn as a shape of the port's own, with its own line
         const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
         auto word = [&](u32 k) { return mem_read32(0x80000000u | (addr + 4 + k * 4)); };
         for (u32 i = 0; i < cnt;) {
@@ -913,9 +914,9 @@ static void draw_polygon() {
         } else if (h.obj && !semi) {
             hd_obj = (s16)h.obj;
             if (h.model >= 0) {
-                if (h.last) {
+                if (h.turn) {
                     w2_flush(true);
-                    const std::vector<HdVertex>& m = hd_model_draw(h.model, hd_ink() * gpu_display().h / 240.f, hd_view);
+                    const std::vector<HdVertex>& m = hd_model_draw(h.model, hd_ink() * gpu_display().h / 240.f, hd_view, h.turn);
                     hd_model_out(m);
                 }
                 return;
