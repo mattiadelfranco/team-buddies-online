@@ -28,6 +28,8 @@ struct D3DRenderer : HwRenderer {
     ID3D11ShaderResourceView* up_srv = nullptr;
     ID3D11ShaderResourceView* icon_srv = nullptr;
     ID3D11SamplerState* icon_smp = nullptr;
+    ID3D11ShaderResourceView* back_srv = nullptr; // the HD backdrop's picture (hd_back.cpp), drawn in the icons' place
+    ID3D11SamplerState* back_smp = nullptr;       // repeats sideways
     ID3D11Texture2D* glyph_tex = nullptr;
     ID3D11ShaderResourceView* glyph_srv = nullptr;
     ID3D11RenderTargetView* glyph_rtv = nullptr; // its top mip level, drawn into by ps_glyph
@@ -346,6 +348,38 @@ struct D3DRenderer : HwRenderer {
         dev->CreateSamplerState(&sd, &icon_smp);
     }
 
+    bool hd_back_picture(const u32* rgba, int w, int h) override {
+        flush(); // what is waiting was drawn with the picture before
+        release(back_srv);
+        D3D11_TEXTURE2D_DESC td = {};
+        td.Width = w;
+        td.Height = h;
+        td.MipLevels = 0;
+        td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT;
+        td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+        td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+        ID3D11Texture2D* tex = nullptr;
+        if (FAILED(dev->CreateTexture2D(&td, nullptr, &tex))) { plog("hd backdrop: cannot create its texture\n"); return false; }
+        ctx->UpdateSubresource(tex, 0, nullptr, rgba, w * 4, 0);
+        const HRESULT hr = dev->CreateShaderResourceView(tex, nullptr, &back_srv);
+        tex->Release();
+        if (FAILED(hr)) { back_srv = nullptr; return false; }
+        ctx->GenerateMips(back_srv);
+        if (!back_smp) {
+            D3D11_SAMPLER_DESC sd = {};
+            sd.Filter = D3D11_FILTER_ANISOTROPIC;
+            sd.MaxAnisotropy = 8;
+            sd.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
+            sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+            sd.MaxLOD = D3D11_FLOAT32_MAX;
+            if (FAILED(dev->CreateSamplerState(&sd, &back_smp))) { back_smp = nullptr; release(back_srv); return false; }
+        }
+        return true;
+    }
+
     // the atlas, h high: a mip chain, its top level drawn into (ps_glyph); false = no memory for it
     bool make_glyph_tex(int h, ID3D11Texture2D*& tex, ID3D11ShaderResourceView*& srv,
                         ID3D11RenderTargetView*& rtv) {
@@ -541,10 +575,11 @@ struct D3DRenderer : HwRenderer {
         ctx->VSSetShader(vs, nullptr, 0);
         ctx->PSSetShader(MS > 1 && aa_per_sample(g_settings.anti_aliasing) ? ps_sample : ps, nullptr, 0);
         ctx->PSSetShaderResources(0, 1, &copy_srv);
-        ctx->PSSetShaderResources(2, 1, &icon_srv);
+        const bool back = batch_back && back_srv && back_smp;
+        ctx->PSSetShaderResources(2, 1, back ? &back_srv : &icon_srv);
         ctx->PSSetShaderResources(5, 1, &glyph_srv);
         ctx->PSSetShaderResources(7, 1, &xc_srv);
-        ctx->PSSetSamplers(0, 1, &icon_smp);
+        ctx->PSSetSamplers(0, 1, back ? &back_smp : &icon_smp);
         ctx->PSSetSamplers(1, 1, &lin_smp);
         UINT stride = sizeof(HwVertex), offset = 0;
         ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
