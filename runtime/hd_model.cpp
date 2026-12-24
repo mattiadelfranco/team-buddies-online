@@ -449,6 +449,7 @@ void paint_lamps(Canvas g, const Paints& p) {
     for (const auto& c : {std::array<float, 2>{7, 45}, {19, 45}, {7, 57}, {19, 57}, {31, 57}}) g.disc(c[0], c[1], 4.9f, K_INK);
     for (float y : {31.f, 45.f}) { g.soft(46, y, 14, 10, 4.4f, K_INK); g.soft(47.9f, y + 1.9f, 10.2f, 6.2f, 2.8f, K_CREAM); }
     g.rect(58, 61, 2, 3, K_INK); g.rect(60, 61, 4, 3, p.panel);
+    g.rect(37.9f, 61, 5.1f, 3, p.panel); // the other end of a handlebar
 }
 void paint_cockpit(Canvas g, const Paints& p) { // the biplane's: two faces with the same half of an opening each, together one
     g.rect(0, 0, 64, 64, p.panel);
