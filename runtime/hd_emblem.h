@@ -8,10 +8,34 @@
 namespace hdp {
 
 enum EmblemKind : u8 { E_SKULL, E_STONE_FACE, E_STONE_GRIN, E_STONE_MOUTH, E_PIG, E_COW, E_DOG, E_PENGUIN, E_GOLD_FACE, E_BUTTON, E_LAMP, E_LAMP_CORNER, E_FAN, E_RADAR,
-    E_BIRD, E_HEAD, E_BOAT, E_CRAB, E_PIPES, E_BARREL, E_NUMBER, E_RIVETS, E_RING, E_ALIEN, E_ARROW, E_ROAD_ARROW, E_BIKE_BACK, E_BIKE_FRONT };
+    E_BIRD, E_HEAD, E_BOAT, E_CRAB, E_PIPES, E_BARREL, E_NUMBER, E_RIVETS, E_RING, E_ALIEN, E_ARROW, E_ROAD_ARROW, E_BIKE_BACK, E_BIKE_FRONT,
+    E_RAIL, E_RAIL_END, E_RAIL_CORNER, E_RAIL_SLANT, E_SLANT_PIPES, E_SLANT_BARREL, E_KERB, E_KERB_CORNER, E_KERB_SLANT, E_KERB_TWICE, E_METAL_HALF, E_STEPS, E_STONE_STEPS, E_FRAME, // from E_RAIL on, with pipes to alien: a station's decks and walls
+    E_STONES, E_COPING, E_OCTAGON, E_CLAY, E_CLAY_FLOOR, E_PAD_RING, E_PAD_H, E_HOUSE, E_GOLD, E_COUNTRY, E_SNOW_BRIDGE }; // masonry and a bridge, in hd_wall.h
 struct Emblem { u64 hash; EmblemKind what; int frame; char kind; }; // frame: of an animation, or which one; kind: as in hd_cells.inc
-inline bool covers(EmblemKind k) { return (k >= E_BUTTON && k <= E_CRAB) || k == E_RING; } // its whole square
-struct Picture { u8 t[64][64]; Rgb pal[16]; Rgb at(int u, int v) const { return richer(pal[t[v][u]], 1.1f, 0); } };
+inline bool built(EmblemKind k) { return k <= E_GOLD_FACE || (k >= E_PIPES && k <= E_RIVETS) || k == E_ALIEN || k >= E_RAIL; } // walls, a station's decks, stairs
+inline bool covers(EmblemKind k) { return (k >= E_BUTTON && k <= E_CRAB) || k == E_RING || k == E_ARROW || built(k); } // its whole square
+inline int half_ground(const Emblem& e) { // but at these corners of its picture (bit 0 the first) is what the ground there is; 0: nowhere
+    const int f = e.frame;
+    switch (e.what) {
+    case E_SLANT_PIPES: case E_SLANT_BARREL: case E_METAL_HALF: return 14;
+    case E_STONES: return f == 1 || f == 2 ? 13 : f == 3 ? 2 : 0;
+    case E_COPING: return f == 0 ? 3 : f == 1 ? 2 : f == 2 ? 11 : 9;
+    case E_CLAY: return f & 1 ? 14 : 0;
+    case E_HOUSE: return f == 1 ? 14 : f == 4 ? 3 : 0;
+    case E_GOLD: return f == 1 ? 13 : 0;
+    case E_COUNTRY: return f == 2 ? 7 : f == 3 ? 11 : 3;
+    case E_SNOW_BRIDGE: return f == 4 ? 11 : f == 5 ? 13 : 0;
+    default: return 0;
+    }
+}
+inline int ground_corner(const Emblem& e) { const int m = half_ground(e); return m == 14 ? 3 : m == 13 ? 2 : m == 11 || m == 2 ? 1 : 0; } // the one that is nothing else
+inline bool slants(const Emblem& e) { // its two halves may fall apart
+    const int m = half_ground(e);
+    return m == 14 || m == 13 || m == 11 || (e.what == E_SNOW_BRIDGE && e.frame > 1) || e.what == E_RAIL_CORNER || e.what == E_RAIL_SLANT || (e.what == E_STONES && (e.frame == 3 || e.frame == 4)) || (e.what == E_CLAY_FLOOR && e.frame & 1) || (e.what == E_PAD_RING && e.frame == 2) || (e.what == E_HOUSE && e.frame == 2);
+}
+const Rgb DECK = {240, 244, 251}, METAL = {198, 206, 224}; // a station's white floor, and its metal
+struct Picture { u8 t[64][64]; Rgb pal[16]; Rgb at(int u, int v) const { return richer(pal[t[v][u]], 1.1f, 0); }
+    Rgb most(int v) const { int n[16] = {}; for (; v < 64; v++) for (u8 i : t[v]) n[i & 15]++; return richer(pal[std::max_element(n, n + 16) - n], 1.1f, 0); } }; // what there is most of from row v down
 
 inline float turn_of(V2 a, V2 b, V2 c) { return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x); }
 inline std::vector<std::array<V2, 3>> faces_of(Poly p) { // a polygon without holes, in triangles
@@ -119,7 +143,11 @@ template <class L> struct Pen {
     }
 };
 
-template <class L> void emblem(Painter& painter, const Emblem& e, const Picture& pic, Rgb stone, const V2 (&v)[4], L light) { // v: the picture's corners
+} // namespace hdp
+#include "hd_wall.h"
+namespace hdp {
+
+template <class L> void emblem(Painter& painter, const Emblem& e, const Picture& pic, Rgb stone, const V2 (&v)[4], L light, int fine = 1) { // stone: the wall it is on, or the ground beside it; v: the picture's corners; fine: how many pieces across a white floor its shade needs
     Pen<L> d{painter, v[0], {v[1].x - v[0].x, v[1].z - v[0].z}, {v[2].x - v[0].x, v[2].z - v[0].z}, light};
     const Rgb white = {250, 248, 240}, black = {40, 34, 38}, brown = {62, 38, 18};
     auto lighter = [&](Rgb c, float k) { return mix(c, {255, 252, 236}, k); };
@@ -148,12 +176,6 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
         d.disc(32, 32, 29.6f, Tone(lighter(rim, 0.55f), mul(rim, 0.72f), {20, 4}, {44, 60}));
         d.disc(32, 32, 27, Tone(mul(rim, 0.62f), lighter(rim, 0.3f), {20, 4}, {44, 60}));
         d.disc(32, 32, 25.6f, Rgb{34, 34, 40});
-    };
-    auto bay = [&] { // a hollow in a metal wall under its band
-        const Poly q = {{16, 24.5f}, {48, 24.5f}, {48, 31}, {57, 40}, {57, 58}, {7, 58}, {7, 40}, {16, 31}};
-        d.poly(moved(q, 0, 1), Rgb{226, 232, 240});
-        d.poly(q, Rgb{46, 48, 66});
-        d.poly({{18, 24.5f}, {46, 24.5f}, {46, 32}, {55, 41}, {55, 56.5f}, {9, 56.5f}, {9, 41}, {18, 32}}, Tone(Rgb{84, 104, 108}, Rgb{126, 148, 144}, {0, 25}, {0, 57}));
     };
     auto tube = [&](float x, float w, float z0, float z1) { // standing, round
         const Rgb edge = {62, 78, 90}, mid = {164, 180, 194}, shine = {250, 252, 255};
@@ -233,6 +255,7 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
         }
     };
     auto muzzle = [&](Rgb face, Rgb top, Rgb patch, Rgb line) { // the left half of an animal's face on its plate; the next square has the other
+        masonry(d, E_HOUSE, 0, pic, stone);
         d.box(0, 15.4f, 70, 64, 0, brown);
         d.box(1.2f, 16.6f, 70, 62.8f, 1.5f, Rgb{128, 120, 118});
         d.box(1.2f, 16.6f, 70, 61.2f, 1.5f, Rgb{252, 252, 250});
@@ -258,9 +281,62 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
         d.convex({{x + 1, z + 0.6f}, {x - a * 1.02f, z + 0.6f}, {x - a * 0.92f, z - b * 0.42f}, {x - a * 0.55f, z - b * 0.86f}}, white);
     };
 
+    // A station's walls and floors are strips side by side that run on from square to square: drawn level, and laid over a slant by moving the pen.
+    const Rgb ink = {50, 52, 72}, steel = mul(METAL, 0.8f), bright = {255, 255, 255};
+    const Pen<L> square = d;
+    auto lay = [&](V2 c, V2 a, V2 b) { // where the strips' 0, 0 lies in the picture, and which way they run and follow each other
+        auto go = [&](V2 q) { return V2{square.ux.x * q.x + square.uz.x * q.z, square.ux.z * q.x + square.uz.z * q.z}; };
+        const V2 m = go(c);
+        d.o = {square.o.x + m.x / 64, square.o.z + m.z / 64}; d.ux = go(a); d.uz = go(b);
+        d.within = {{-64, -64}, {128, -64}, {128, 128}, {-64, 128}};
+    };
+    const float K = 0.70710678f;
+    auto slant = [&](bool far) { const float m = far ? 32 : 0; lay({m - 32 * K, m + 32 * K}, {K, -K}, {0.5f, 0.5f}); }; // from the picture's first corner, or from the diagonal on
+    auto strip = [&](float z0, float z1, const Tone& c, float x0 = -64, float x1 = 128) { d.box(x0, z0, x1, z1, 0, c); };
+    auto fade = [](float z0, float z1, Rgb a, Rgb b) { return Tone(a, b, {0, z0}, {0, z1}); };
+    auto deck = [&] { const float w = 64.f / (float)fine; for (int k = 0; k < fine * fine; k++) { const float x = (float)(k % fine) * w, z = (float)(k / fine) * w; d.box(x, z, x + w, z + w, 0, DECK); } };
+    auto tubes = [&](Rgb c, float x0 = -64, float x1 = 128) { // the coloured pipe along a wall
+        strip(8, 25.6f, ink, x0, x1);
+        strip(9.2f, 11.4f, fade(9.2f, 11.4f, mul(c, 0.62f), c), x0, x1);
+        strip(11.4f, 14.2f, lighter(c, 0.62f), x0, x1);
+        strip(14.2f, 18, fade(14.2f, 18, lighter(c, 0.16f), c), x0, x1);
+        strip(18, 24.4f, fade(18, 24.4f, c, mul(c, 0.62f)), x0, x1);
+    };
+    auto panel = [&](float x0, float z0, float x1, float z1, float r = 2.6f) { // a rounded sheet of metal on the dark
+        d.box(x0, z0, x1, z1, r, steel);
+        d.box(x0, z0, x1, z1 - 1.4f, r, bright);
+        d.box(x0, z0 + 1.9f, x1, z1 - 1.4f, r, fade(z0 + 2, z1 - 1, lighter(METAL, 0.25f), mul(METAL, 0.94f)));
+    };
+    auto ledge = [&] { strip(-1, 8.4f, fade(3, 8, METAL, mul(METAL, 0.86f))); strip(0.4f, 3, bright); };
+    auto foot = [&] { strip(56.4f, 64, ink); strip(57.8f, 61.2f, fade(57.8f, 61.2f, bright, METAL)); };
+    auto rail = [&](Rgb pipe) { // a wall from its ledge to its foot
+        ledge(); tubes(pipe);
+        strip(25.4f, 58, ink);
+        panel(-70, 26.4f, 134, 39.6f, 0); panel(-70, 41.8f, 134, 55.8f, 0);
+        foot();
+    };
+    auto recess = [&] { // with a bay between its panels
+        d.poly({{14.4f, 25}, {49.6f, 25}, {49.6f, 31.6f}, {58.6f, 40.6f}, {58.6f, 57}, {5.4f, 57}, {5.4f, 40.6f}, {14.4f, 31.6f}}, ink);
+        d.poly({{17, 25.4f}, {47, 25.4f}, {47, 32.4f}, {56.2f, 41.6f}, {56.2f, 56.4f}, {7.8f, 56.4f}, {7.8f, 41.6f}, {17, 32.4f}}, fade(25, 57, Rgb{84, 100, 112}, Rgb{136, 154, 158}));
+    };
+    auto kerb = [&](float first, float every) { // between the white floor and the metal round it, its lights in a groove
+        strip(29.2f, 64, METAL);
+        strip(29.2f, 31.8f, Rgb{92, 100, 122});
+        strip(31.8f, 39, fade(32, 39, mul(METAL, 0.9f), METAL));
+        strip(39, 42.4f, bright);
+        strip(43, 54.4f, Rgb{110, 122, 140});
+        strip(44, 53.6f, ink);
+        for (int k = -4; k < 9; k++) { const float x = first + every * (float)k; d.box(x - 2.7f, 45.2f, x + 2.7f, 52.4f, 1.2f, Rgb{128, 164, 142}); d.box(x - 2, 45.8f, x + 2, 48, 0.8f, Rgb{190, 220, 196}); }
+        strip(55, 64, fade(55, 64, mul(METAL, 0.95f), METAL));
+    };
+    const bool white_beyond = std::min({pic.at(62, 62).r, pic.at(62, 62).g, pic.at(62, 62).b}) > 230;
+    const float LIGHTS = 25.6f * K; // five of them between two corners of a slant's stairs
+
     switch (e.what) {
     case E_SKULL: {
         const Rgb gold = {222, 172, 40}, deep = {146, 98, 22}, bright = {255, 222, 60}, cream = {255, 248, 214};
+        masonry(d, E_STONES, 7, pic, stone);
+        stone = pic.at(10, 54);
         d.box(8.5f, 14.5f, 55.5f, 63.5f, 6, lighter(stone, 0.45f)); // its niche in the wall
         d.box(8.5f, 13.6f, 55.5f, 62.4f, 6, mul(stone, 0.4f));
         d.box(9.9f, 15, 54.1f, 61.6f, 5, Tone(Rgb{30, 24, 30}, Rgb{58, 48, 52}, {0, 15}, {0, 62}));
@@ -297,6 +373,8 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
         break;
     }
     case E_STONE_FACE: case E_STONE_GRIN: case E_STONE_MOUTH: {
+        masonry(d, E_STONES, 0, pic, stone);
+        stone = pic.most(44);
         const bool grin = e.what == E_STONE_GRIN, mouth = e.what == E_STONE_MOUTH;
         const Rgb deep = mul(stone, 0.24f);
         const float foot = mouth ? 33.6f : 41.4f;
@@ -365,6 +443,7 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
         break;
     case E_GOLD_FACE: {
         const Rgb gold = {222, 176, 34}, bright = {255, 236, 60}, deep = {112, 70, 16};
+        masonry(d, E_GOLD, 3, pic, stone);
         d.box(3.4f, 11.6f, 90, 57.6f, 9, bright); // its niche
         d.box(3.4f, 10.4f, 90, 56.4f, 9, deep);
         const Poly all = d.within;
@@ -390,8 +469,8 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
         d.box(9, 9, 56, 56.6f, 4, lighter(frame, 0.5f));
         d.box(9, 9, 55, 55.2f, 4, Rgb{40, 40, 46});
         d.box(10.6f, 10.6f, 53.4f, 53.6f, 3.6f, Tone(mul(low, 0.9f), mul(low, 0.62f), {0, 11}, {0, 54})); // its side
-        d.box(11.6f, 11.2f, 52.4f, 49.4f, 3.4f, lighter(top, 0.35f));
-        d.box(12.6f, 12.6f, 51.6f, 48.6f, 3, Tone(main, mix(main, hot, 0.75f), {14, 14}, {50, 48}));
+        d.box(11.6f, 11.2f, 52.4f, e.frame ? 52.6f : 49.4f, 3.4f, lighter(top, 0.35f)); // pressed: no side to be seen
+        d.box(12.6f, 12.6f, 51.6f, e.frame ? 51.8f : 48.6f, 3, Tone(main, mix(main, hot, 0.75f), {14, 14}, {50, 48}));
         d.box(15, 14.4f, 40, 17, 1.3f, lighter(top, 0.68f));
         d.disc(44.4f, 15.7f, 1.3f, lighter(top, 0.68f));
         break;
@@ -414,7 +493,8 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
         d.disc(27, 27, 1.9f, Rgb{82, 84, 94}); d.disc(27, 27, 1.4f, Rgb{214, 216, 224});
         d.disc(0, 0, 30.6f, Rgb{74, 76, 86});
         d.disc(0, 0, 29.4f, Tone(Rgb{242, 244, 250}, Rgb{168, 174, 190}, {0, 0}, {21, 21}));
-        lamp(0, 0, 1.04f, 0, 1);
+        if (e.frame == 4) { d.disc(0, 0, 26, black); d.disc(0, 0, 25, Tone(lighter(pic.at(10, 10), 0.14f), mul(pic.at(10, 10), 0.86f), {0, 0}, {18, 18})); } // switched off
+        else lamp(0, 0, 1.04f, 0, 1);
         break;
     }
     case E_FAN: {
@@ -493,19 +573,19 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
         for (int k = 0; k < 3; k++) carve([&](const Tone& c) { const float z = 34 + (float)k * 4.4f; d.ring(25, z + 6.4f, 6.6f, 8.2f, c, 208, 332); d.ring(39, z - 1.1f, 6.6f, 8.2f, c, 28, 152); });
         break;
     case E_PIPES:
-        bay();
+        rail(pic.at(32, 17)); recess();
         d.box(29.6f, 30, 34.4f, 54, 0.8f, Rgb{58, 72, 84}); d.box(30.6f, 31, 34.4f, 54, 0.8f, Rgb{140, 162, 158});
         for (float x : {15.4f, 23.6f, 40.4f, 48.6f}) { tube(x, 3, x > 20 && x < 45 ? 24.5f : 32.4f, 60.4f); d.box(x - 3.9f, 58, x + 3.9f, 61, 0.8f, Rgb{46, 48, 66}); d.box(x - 3.2f, 58.6f, x + 3.2f, 60.2f, 0.6f, Rgb{206, 216, 226}); }
         break;
     case E_BARREL:
-        bay();
+        rail(pic.at(32, 17)); recess();
         tube(32, 13, 31, 61);
         tube(32, 14.4f, 24.5f, 30.6f);
         d.box(17.6f, 30.2f, 46.4f, 31.2f, 0, Rgb{46, 48, 66});
         break;
     case E_NUMBER: {
-        const Rgb ink = {44, 44, 62}, ground = {252, 252, 252};
-        bay();
+        const Rgb ground = {252, 252, 252};
+        rail(pic.at(32, 17)); recess();
         const Poly q = {{20.4f, 29.6f}, {43.6f, 29.6f}, {54, 40}, {54, 56}, {10, 56}, {10, 40}};
         d.poly(q, Rgb{46, 48, 66});
         d.poly(moved({{20.8f, 30.6f}, {43.2f, 30.6f}, {53, 40.4f}, {53, 55}, {11, 55}, {11, 40.4f}}, 0, 0), ground);
@@ -517,6 +597,7 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
         break;
     }
     case E_RIVETS:
+        d.box(0, 0, 64, 64, 0, METAL);
         d.box(5.6f, 6, 58.4f, 58.6f, 4.6f, Rgb{232, 236, 246});
         d.box(5.6f, 5.4f, 58, 57.6f, 4.4f, Rgb{66, 82, 90});
         d.box(6.8f, 6.8f, 57, 56.6f, 3.8f, Rgb{164, 186, 176});
@@ -543,9 +624,16 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
     }
     case E_ALIEN: {
         const Rgb green = {74, 222, 48}, dark = {0, 134, 16}, light = {168, 255, 120}, night = {48, 48, 66};
-        d.box(23.4f, 14.6f, 90, 60.4f, 6, lighter(stone, 0.55f)); // its niche
-        d.box(23.4f, 14, 90, 59.4f, 6, mul(stone, 0.38f));
-        d.box(24.8f, 15.4f, 90, 58.4f, 5, Tone(mul(night, 0.7f), night, {0, 15}, {0, 58}));
+        const Rgb pipe = pic.at(8, 17);
+        rail(pipe);
+        d.poly({{17, 8}, {64, 8}, {64, 57}, {5.4f, 57}, {5.4f, 40.6f}, {17, 30}}, ink); // the pipe ends beside its niche
+        d.poly({{7.8f, 41.6f}, {12, 37.4f}, {12, 56.4f}, {7.8f, 56.4f}}, Rgb{118, 134, 142});
+        d.poly(soft({{18, 9}, {64, 9}, {64, 56.4f}, {18, 56.4f}}, 3), Tone(mul(night, 0.7f), night, {0, 9}, {0, 58}));
+        d.poly({{-1, 8}, {30.6f, 8}, {30.6f, 14.6f}, {20.4f, 25.6f}, {-1, 25.6f}}, ink);
+        d.within = {{-1, 0}, {29.4f, 0}, {29.4f, 14}, {19.4f, 24.6f}, {-1, 24.6f}};
+        tubes(pipe);
+        d.within = square.within;
+        tube(15.4f, 3, 32.4f, 60.4f);
         auto head = [&](float k, const Tone& c) { // broad above, narrow at the chin
             Poly q;
             for (int i = 0; i < 40; i++) { const float a = (float)i * 0.15707963f; q.push_back({64 + (35.2f - k) * std::cos(a), 28.6f + (std::sin(a) < 0 ? 11.8f - k : 28.2f - k) * std::sin(a)}); }
@@ -556,13 +644,20 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
         d.oval(47, 27.2f, 6.8f, 9.2f, Rgb{28, 28, 44}, -0.62f);
         d.oval(46.4f, 24.6f, 2.5f, 2.5f, white); d.disc(50.6f, 31.6f, 1.1f, Rgb{140, 150, 190});
         d.oval(60.4f, 38.4f, 1.3f, 2.9f, Rgb{0, 92, 16}, 0.45f);
-        d.moon(42.6f, 40, 64, 8, 9.4f, light); d.moon(42.4f, 39, 64, 7.4f, 9.4f, Rgb{20, 62, 34});
+        if (e.frame) { // angry: its brow comes down, its mouth is shut
+            d.poly(soft({{38, 14}, {47, 14}, {60.6f, 29.4f}, {58.4f, 32.4f}, {37.4f, 21.6f}}, 1.6f), green);
+            d.line({38.4f, 22}, {58.4f, 32.4f}, 1.6f, dark);
+            d.line({46, 45.8f}, {66, 45.8f}, 1.4f, light); d.line({46, 44.2f}, {66, 44.2f}, 2, Rgb{20, 62, 34});
+        } else {
+            d.moon(42.6f, 40, 64, 8, 9.4f, light); d.moon(42.4f, 39, 64, 7.4f, 9.4f, Rgb{20, 62, 34});
+        }
         d.ring(64, 26.2f, 30.4f, 31.8f, white, 148, 166, 0.8f);
         break;
     }
     case E_ARROW: {
         const Rgb line = pic.at(8, 30), fill = pic.at(24, 26), light = pic.at(20, 12), side = pic.at(39, 22);
         const Poly a = {{7, 7}, {56, 7}, {42.8f, 20.2f}, {59, 36.4f}, {36.4f, 59}, {20.2f, 42.8f}, {7, 56}}, b = {{9.6f, 9.6f}, {49.8f, 9.6f}, {39.2f, 20.2f}, {55.4f, 36.4f}, {36.4f, 55.4f}, {20.2f, 39.2f}, {9.6f, 49.8f}}, c = {{11.4f, 11.4f}, {45.4f, 11.4f}, {36.6f, 20.2f}, {52.8f, 36.4f}, {36.4f, 52.8f}, {20.2f, 36.6f}, {11.4f, 45.4f}};
+        d.box(0, 0, 64, 64, 0, pic.at(1, 1));
         d.poly(moved(a, 1.6f, 2), mul(pic.at(1, 1), 0.72f));
         d.poly(a, line); d.poly(b, side); d.poly(c, Tone(lighter(fill, 0.12f), mul(fill, 0.96f), {14, 14}, {44, 44}));
         d.box(12.6f, 12.4f, 40, 14.2f, 0.9f, light); d.box(12.4f, 12.6f, 14.2f, 38, 0.9f, light);
@@ -572,6 +667,110 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
         d.poly({{0.6f, 0}, {64, 0}, {64, 2.8f}, {25.4f, 41.4f - 4}, {25.4f, 12.6f}, {0.6f, 12.6f}}, Rgb{38, 32, 30});
         d.poly({{3.6f, 0}, {61.8f, 0}, {28, 33.8f}, {28, 9.8f}, {3.6f, 9.8f}}, white);
         break;
+    case E_RAIL: rail(pic.at(32, 17)); break;
+    case E_RAIL_END: { // the pipe turns down and ends
+        const Rgb pipe = pic.at(40, 17);
+        d.box(0, 0, 64, 64, 0, METAL);
+        rail(pipe);
+        d.poly({{0, 3}, {40, 3}, {40, 8}, {22, 8}, {-1, 31}, {-1, 3}}, fade(3, 26, METAL, mul(METAL, 0.92f)));
+        d.box(-1, 25, 44, 57, 0, ink);
+        d.poly({{34, 34}, {41.4f, 41.4f}, {41.4f, 56}, {34, 56}}, fade(34, 56, Rgb{98, 114, 126}, Rgb{136, 154, 158}));
+        panel(34.6f, 26.4f, 70, 39.6f); d.poly({{33, 32}, {43, 42}, {33, 42}}, ink); d.poly({{34, 35}, {41, 42}, {34, 42}}, Rgb{104, 120, 132});
+        d.poly({{21, 8}, {34, 8}, {34, 57}, {-1, 57}, {-1, 30}}, ink);
+        const Poly body = {{21.6f, 9.4f}, {32.4f, 9.4f}, {32.4f, 24.4f}, {30.6f, 26}, {30.6f, 55.4f}, {0.8f, 55.4f}, {0.8f, 30.2f}};
+        d.poly(body, mul(pipe, 0.72f));
+        d.poly({{22.2f, 11.4f}, {32.4f, 11.4f}, {32.4f, 23}, {28.6f, 25}, {28.6f, 53.4f}, {2.8f, 53.4f}, {2.8f, 31}}, Tone(lighter(pipe, 0.14f), pipe, {8, 20}, {26, 40}));
+        d.path({{32.4f, 12.8f}, {22.8f, 12.8f}, {4.6f, 31}, {4.6f, 51}}, 2.6f, lighter(pipe, 0.62f));
+        d.box(32, 8, 40, 25.6f, 0, ink);
+        tubes(pipe, 32, 70);
+        break;
+    }
+    case E_RAIL_CORNER: // the floor's edge, and a wall with one tube on a slant
+    case E_RAIL_SLANT: { // the same without the tube
+        deck();
+        slant(false); kerb(32 - LIGHTS / 2, LIGHTS);
+        slant(true); rail(pic.at(41, 41));
+        if (e.what == E_RAIL_CORNER) { d.box(25.4f, 25.6f, 38.6f, 57.4f, 0, ink); tube(32, 3.4f, 26.4f, 60.4f); }
+        break;
+    }
+    case E_SLANT_PIPES:
+        if (white_beyond) deck();
+        slant(false); rail(pic.at(9, 9)); recess();
+        for (float x : {22.6f, 41.4f}) { d.box(x - 5, 25.6f, x + 5, 57.2f, 0, ink); tube(x, 3.4f, 26.4f, 60.4f); }
+        break;
+    case E_SLANT_BARREL:
+        if (white_beyond) deck();
+        slant(false); rail(pic.at(9, 9)); recess();
+        tube(32, 12, 31, 61); tube(32, 13.2f, 25.4f, 30.6f); d.box(18.8f, 30.2f, 45.2f, 31.2f, 0, ink);
+        break;
+    case E_KERB: deck(); lay({0, 64}, {0, -1}, {1, 0}); kerb(8, 16); break;
+    case E_KERB_CORNER:
+        deck();
+        lay({0, 64}, {0, -1}, {1, 0}); kerb(8, 16);
+        lay({0, 0}, {1, 0}, {0, 1}); d.within = {{0, 0}, {64, 64}, {0, 64}}; kerb(8, 16);
+        d.within = square.within;
+        d.box(44, 44, 53.6f, 53.6f, 1, ink);
+        d.poly({{29.4f, 25}, {29.4f, 29.4f}, {25, 29.4f}}, Rgb{92, 100, 122});
+        break;
+    case E_KERB_SLANT: deck(); slant(true); kerb(32, LIGHTS); break;
+    case E_KERB_TWICE:
+        deck();
+        slant(true); kerb(32, LIGHTS);
+        lay({32 + 32 * K, 32 - 32 * K}, {-K, K}, {-0.5f, -0.5f}); kerb(32, LIGHTS);
+        break;
+    case E_METAL_HALF: if (white_beyond) deck(); slant(false); strip(-1, 64, METAL); strip(59.6f, 64, ink); strip(55.6f, 59.6f, bright); break;
+    case E_STEPS: { // two of a station's stairs; frame 1: with their end
+        for (int k = 0; k < 2; k++) {
+            const float z = 32 * (float)k;
+            strip(z, z + 32, Rgb{128, 156, 146});
+            strip(z + 25.4f, z + 32, ink);
+            for (int i = 0; i < 2; i++) d.box(10.6f + 32 * (float)i, z + 24.6f, 21.6f + 32 * (float)i, z + 32, 0, Rgb{112, 134, 134});
+            strip(z + 18, z + 21, fade(z + 18, z + 21, Rgb{84, 104, 108}, Rgb{128, 156, 146}));
+            strip(z + 0.8f, z + 18.4f, mul(METAL, 0.84f));
+            strip(z + 0.8f, z + 14, fade(z, z + 14, lighter(METAL, 0.1f), lighter(METAL, 0.42f)));
+            strip(z + 13.6f, z + 16.8f, bright);
+            if (!e.frame) continue;
+            d.disc(20.6f, z + 7.8f, 3.6f, ink); d.disc(20.6f, z + 7.8f, 2.5f, METAL); d.disc(19.9f, z + 7.1f, 1.3f, bright);
+        }
+        if (e.frame) { d.box(-1, -1, 11.8f, 65, 0, ink); d.box(-1, -1, 8.6f, 65, 0, METAL); d.box(4, -1, 6.6f, 65, 0, bright); }
+        break;
+    }
+    case E_STONE_STEPS: { // the same of stone; frame 1: with an end, 2: with both, 3: with none and other hollows
+        const Rgb top = pic.at(40, 3), low = pic.at(40, 25), edge = pic.at(40, 16);
+        const float x0 = e.frame == 1 || e.frame == 2 ? 11 : -1, x1 = e.frame == 2 ? 53 : 65;
+        static const V2 HOLLOWS[2][8] = {{{18, 4.6f}, {33, 8.4f}, {53, 15}, {35.5f, 37}, {47.5f, 39.6f}, {23.6f, 47.4f}, {55.5f, 47.4f}, {-9, 0}}, {{3.6f, 4.6f}, {15, 7.4f}, {23.4f, 15}, {53, 15}, {35, 37}, {47, 39.6f}, {21, 47.4f}, {55, 47.4f}}};
+        d.box(0, 0, 64, 64, 0, mul(low, 0.5f));
+        for (int k = 0; k < 2; k++) {
+            const float z = 32 * (float)k;
+            d.box(x0, z + 18, x1, z + 31.2f, 0, fade(z + 18, z + 31, low, mul(low, 0.62f)));
+            d.box(x0 + 0.6f, z + 1, x1 - 0.6f, z + 18.6f, x0 > 0 ? 2.4f : 0, mul(top, 0.8f));
+            d.box(x0 + 0.6f, z + 1, x1 - 0.6f, z + 16.8f, x0 > 0 ? 2.4f : 0, lighter(edge, 0.55f));
+            d.box(x0 + 0.6f, z + 1, x1 - 0.6f, z + 14.2f, x0 > 0 ? 2.4f : 0, fade(z + 1, z + 14, top, lighter(top, 0.16f)));
+        }
+        for (const V2& q : HOLLOWS[e.frame == 0 || e.frame == 3]) if (q.x > x0 + 4 && q.x < x1 - 4) { d.oval(q.x, q.z + 0.9f, 3.9f, 2.7f, lighter(top, 0.7f)); d.oval(q.x, q.z, 3.9f, 2.6f, mul(low, 0.8f)); d.oval(q.x, q.z + 0.8f, 2.9f, 1.7f, mul(top, 0.86f)); }
+        for (int side = 0; side < 2; side++) if (side ? x1 < 64 : x0 > 0) {
+            auto bar = [&](float a, float b, Rgb c) { side ? d.box(64 - b, -1, 64 - a, 65, 0, c) : d.box(a, -1, b, 65, 0, c); };
+            bar(-1, 11, mul(low, 0.6f)); bar(-1, 9.4f, mul(top, 0.94f)); bar(-1, 1, mul(top, 0.8f)); bar(2.2f, 4.6f, lighter(top, 0.6f)); bar(7.6f, 9.4f, mul(top, 0.8f));
+        }
+        break;
+    }
+    case E_FRAME: { // striped yellow and black round a plate; frame: 0 its left side, 1 its top, 2 and 3 its upper corners, 4 its lower left one
+        const Rgb yellow = {252, 214, 32}, dark = {44, 42, 48}, sheet = {220, 212, 196}, cream = {250, 243, 228};
+        auto in = [&](float m, float r, const Tone& c) { // what lies that far in from its sides
+            const int f = e.frame;
+            d.box(f == 1 || f == 3 ? -20 : m, f == 0 || f == 4 ? -20 : m, f == 3 ? 64 - m : 84, f == 4 ? 64 - m : 84, r, c);
+        };
+        d.box(0, 0, 64, 64, 0, dark);
+        const Poly all = d.within;
+        for (int k = -2; k < 2; k++) for (int light = 0; light < 2; light++) {
+            const float a = 32 * (float)k + (light ? 3.6f : 1), b = 32 * (float)k + (light ? 6.4f : 16.4f);
+            d.convex({{a, 0}, {b, 0}, {b + 64, 64}, {a + 64, 64}}, light ? Tone(lighter(yellow, 0.55f)) : Tone(yellow));
+        }
+        d.within = all;
+        in(25.4f, 2.4f, Rgb{122, 112, 100}); in(27, 2, lighter(sheet, 0.6f)); in(28.8f, 1.6f, sheet);
+        in(44.6f, 2, Rgb{126, 118, 110}); in(46.6f, 1.6f, mul(cream, 0.9f)); in(48, 1.4f, cream);
+        break;
+    }
     case E_BIKE_BACK: case E_BIKE_FRONT:
         for (int pass = 0; pass < 4; pass++) { // white paint with a thin dark border: the wheel, then the frame over it
             const bool paint = pass & 1, back = e.what == E_BIKE_BACK;
@@ -588,6 +787,7 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
             }
         }
         break;
+    default: masonry(d, e.what, e.frame, pic, stone);
     }
 }
 
