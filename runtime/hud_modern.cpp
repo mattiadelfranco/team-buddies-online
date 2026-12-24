@@ -34,6 +34,9 @@ void hud_modern_text(int which, const char* text) {
 }
 
 void hud_modern_frame() {
+    hud_view_frame();
+    hd_front_frame();
+    hd_words_frame();
     s_battle = s_battle_next;
     s_timer = s_timer_next;
     s_time = s_time_next;

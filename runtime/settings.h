@@ -46,7 +46,7 @@ struct Settings {
     bool widescreen = true;    // GTE widescreen hack (16:9 out of the box; the HUD stays in the corners: widescreen_2d)
     bool widescreen_2d = true; // with it: frames without 3D at 4:3, the HUD at its proper width (gpu.cpp)
     bool hd_graphics = false;  // the HD graphics (BETA): hardware renderer only, read when the game starts
-    int hud_scale = 100;       // the HUD's size in percent (50-100), each piece shrunk towards its corner (gpu.cpp)
+    int hud_scale = 75;        // the HUD's size in percent (50-100), each piece shrunk towards its corner (gpu.cpp)
     bool pgxp = true;          // steadier 3D: sub-pixel vertices, perspective-correct textures (gte.cpp, gpu.cpp)
     int aspect = ASPECT_16_9;  // 16:9 stretches; wide fills the window's shape; pixels = whole-number scaling
     bool bilinear = false;     // smooth output when upscaling the final image
