@@ -1091,6 +1091,42 @@ template <class F, class C> void net(Painter& p, Poly q, F in, C colour) { // po
     for (size_t i = from; i < p.out.pts.size(); i++) p.out.pts[i].net = (u8)(127 * smooth(0.02f, 0.2f, in({p.out.pts[i].x, p.out.pts[i].z})));
 }
 
+// leaves out, of the first `below` shapes, those that lie wholly under squares of the net, which hide them
+void drop_hidden(HdPiece& out, size_t below, const bool (&netted)[HD_NET][HD_NET]) {
+    auto hidden = [&](const HdShape& sh) {
+        const HdPoint* q = &out.pts[sh.first];
+        float x0 = 1, x1 = 0, z0 = 1, z1 = 0, area = 0;
+        for (int k = 0; k < sh.n; k++) {
+            const HdPoint &a = q[k], &b = q[(k + 1) % sh.n];
+            x0 = std::min(x0, a.x); x1 = std::max(x1, a.x); z0 = std::min(z0, a.z); z1 = std::max(z1, a.z);
+            area += a.x * b.z - b.x * a.z;
+        }
+        auto cell = [](float v) { return std::clamp((int)std::floor(v * HD_NET), 0, HD_NET - 1); };
+        for (int j = cell(z0 + 1e-5f); j <= cell(z1 - 1e-5f); j++) for (int i = cell(x0 + 1e-5f); i <= cell(x1 - 1e-5f); i++) {
+            if (netted[j][i]) continue;
+            bool apart = false; // an edge of the shape has the whole square on its outer side
+            for (int k = 0; k < sh.n && !apart; k++) {
+                const HdPoint &a = q[k], &b = q[(k + 1) % sh.n];
+                float most = -1;
+                for (int c = 0; c < 4; c++) most = std::max(most, ((b.x - a.x) * ((float)(j + (c >> 1)) / HD_NET - a.z) - (b.z - a.z) * ((float)(i + (c & 1)) / HD_NET - a.x)) * (area < 0 ? -1.f : 1.f));
+                apart = most < 1e-7f;
+            }
+            if (!apart) return false;
+        }
+        return true;
+    };
+    std::vector<HdPoint> pts;
+    std::vector<HdShape> shapes;
+    for (size_t i = 0; i < out.shapes.size(); i++) {
+        const HdShape sh = out.shapes[i];
+        if (i < below && hidden(sh)) continue;
+        shapes.push_back({(u16)pts.size(), sh.n});
+        pts.insert(pts.end(), out.pts.begin() + sh.first, out.pts.begin() + sh.first + sh.n);
+    }
+    out.pts = std::move(pts);
+    out.shapes = std::move(shapes);
+}
+
 struct Ball { V2 at; float r; int tile; };
 std::vector<Ball> s_logs;   // on top of walls of logs
 // What makes up leaves, gravel and cobbles, and what lies about, piece by piece: each belongs to the map, not to a square.
@@ -1548,6 +1584,8 @@ void paint(int x, int z, int out, HdPiece& piece) {
     }
 
     // the net of light on lava and mud, which moves (hd_net.cpp)
+    bool netted[HD_NET][HD_NET] = {}, any_net = false;
+    const size_t below = p.out.shapes.size();
     for (int i = -1; i < count; i++) {
         const int r = i < 0 ? base : layers[i];
         const Material& m = s.mats[(size_t)r];
@@ -1555,9 +1593,12 @@ void paint(int x, int z, int out, HdPiece& piece) {
         float in[HD_NET + 1][HD_NET + 1]; // how far from the shore
         for (int b = 0; b <= HD_NET; b++) for (int a = 0; a <= HD_NET; a++) in[b][a] = in_liquid(r, X + (float)a / HD_NET, Z + (float)b / HD_NET);
         auto there = [&](V2 q) { return in[std::clamp((int)std::lround(q.z * HD_NET), 0, HD_NET)][std::clamp((int)std::lround(q.x * HD_NET), 0, HD_NET)]; };
-        for (int b = 0; b < HD_NET; b++) for (int a = 0; a < HD_NET; a++) if (std::max({in[b][a], in[b][a + 1], in[b + 1][a], in[b + 1][a + 1]}) > 0.04f && std::min({in[b][a], in[b][a + 1], in[b + 1][a], in[b + 1][a + 1]}) > 0.02f)
+        for (int b = 0; b < HD_NET; b++) for (int a = 0; a < HD_NET; a++) if (std::max({in[b][a], in[b][a + 1], in[b + 1][a], in[b + 1][a + 1]}) > 0.04f && std::min({in[b][a], in[b][a + 1], in[b + 1][a], in[b + 1][a + 1]}) > 0.02f) {
             net(p, {{(float)a, (float)b}, {a + 1.f, (float)b}, {a + 1.f, b + 1.f}, {(float)a, b + 1.f}}, there, [&](V2 q) { return mul(liquid_tone(m, there(q), X + q.x, Z + q.z), calm(q)); });
+            netted[b][a] = any_net = true;
+        }
     }
+    if (any_net) drop_hidden(p.out, below, netted);
 
     for (const Glint& g : s_glints[z][x]) { // white strokes on water, which come and go along their length (hd_net.cpp)
         const V2 a = {g.a.x - X, g.a.z - Z}, d = {(g.b.x - g.a.x) / g.len, (g.b.z - g.a.z) / g.len};
