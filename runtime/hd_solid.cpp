@@ -148,7 +148,7 @@ const float NEAR = 1e-4f;
 int plant(Solid& s, std::vector<int>& list) {
     if (list.empty()) return -1;
     size_t best = 0;
-    long best_cost = 1L << 60;
+    long long best_cost = 1LL << 60; // long has 32 bits on Windows
     for (size_t k = 0; k < list.size(); k += std::max<size_t>(1, list.size() / 12)) { // few cuts, even sides
         const Tri c = s.t[(size_t)list[k]];
         const float d = dot(c.face, c.p[0]);
