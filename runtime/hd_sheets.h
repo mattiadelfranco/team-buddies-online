@@ -456,33 +456,50 @@ struct Sheets {
         const Rgb wood = at(2, 4), pale = at(2, 1), inside = at(10, 40);
         g.rect(9, 0, 55, 64, inside);
         for (float y = 0; y < 64; y += 7) { g.rect(0, y, 9, 7, wood); g.rect(0, y + 1, 9, 1.2f, pale); g.rect(0, y - 0.5f, 9, 1.1f, ink); }
-        const Rgb orange = at(24, 45), light = at(27, 18), side = at(20, 47), green = at(35, 11), leaf = at(26, 1), deep = by(green, 0.62f);
-        auto carrot = [&](float x, float y, float r, float tx, float ty) { // from its round end to its tip
-            const float d = std::hypot(tx - x, ty - y), ux = (tx - x) / d, uy = (ty - y) / d;
-            auto body = [&](float k, float off, float len, Rgb c) {
-                Pts q;
-                for (int i = 0; i <= 10; i++) { const float a = 1.5707963f + 3.1415927f * (float)i / 10, u = r * k * std::cos(a) * 0.8f, v = r * k * std::sin(a) + off; q.push_back({x + ux * u - uy * v, y + uy * u + ux * v}); }
-                const float e = d * len; // two sides, a little full
-                q.push_back({x + ux * e * 0.45f + uy * (r * k * 0.8f - off), y + uy * e * 0.45f - ux * (r * k * 0.8f - off)}); q.push_back({x + ux * e, y + uy * e}); q.push_back({x + ux * e * 0.45f - uy * (r * k * 0.8f + off), y + uy * e * 0.45f + ux * (r * k * 0.8f + off)});
-                g.fig(q, c);
+        const Rgb orange = by(at(27, 18), 0.95f), light = by(at(24, 45), 0.95f), side = by(at(20, 47), 0.95f), under = at(22, 23), green = at(35, 11), leaf = at(30, 1), deep = by(green, 0.62f), black = at(18, 44);
+        struct Rib { float x, y, r; }; // a carrot: its middle line from the round end to the tip, and how thick it is there
+        auto carrot = [&](std::initializer_list<Rib> ribs) {
+            const std::vector<Rib> all(ribs);
+            auto body = [&](float dx, float dy, float k, float more, float shift, float upto, Rgb c) {
+                Pts left, right;
+                for (int i = 0; i <= 24; i++) {
+                    const float at_ = upto * (float)i / 24 * (float)(all.size() - 1), f = std::min(at_, (float)all.size() - 1.001f);
+                    const Rib &a = all[(size_t)f], &b = all[(size_t)f + 1];
+                    const float t = at_ - std::floor(f), d = std::hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / d, uy = (b.y - a.y) / d;
+                    const float whole = a.r + (b.r - a.r) * t, w = whole * k * (upto < 1 ? std::sqrt(std::max(0.f, 1 - (float)(i * i) / 576)) : 1) + more, x = a.x + (b.x - a.x) * t + dx + shift * whole, y = a.y + (b.y - a.y) * t + dy;
+                    left.push_back({x + uy * w, y - ux * w}); right.push_back({x - uy * w, y + ux * w});
+                }
+                left.insert(left.end(), right.rbegin(), right.rend());
+                solid(left, c);
             };
-            body(1.2f, 0, 1.07f, ink); body(1, 0, 1, side); body(0.8f, 0, 0.95f, orange); body(0.32f, uy > 0 ? -r * 0.18f : r * 0.18f, 0.6f, light);
+            body(-1.9f, 0.9f, 1, 0.3f, 0, 1, black); body(0, 0, 1, 0.45f, 0, 1, ink); body(0, 0, 1, 0, 0, 1, under); body(0, 0, 0.82f, 0, 0.1f, 0.98f, side); body(0, 0, 0.58f, 0, 0.16f, 0.93f, orange); body(0, 0, 0.24f, 0, 0.24f, 0.55f, light);
         };
-        auto sprig = [&](float x, float y, std::initializer_list<std::array<float, 2>> tips) {
-            for (float l : {0.8f, 0.f}) for (const auto& t : tips) {
-                const float mx = (x + t[0]) / 2, my = (y + t[1]) / 2, d = std::max(1.f, std::hypot(t[0] - x, t[1] - y)), nx = (y - t[1]) / d, ny = (t[0] - x) / d;
-                const Rgb c = l > 0 ? by(deep, 0.5f) : green;
-                stroke({{x, y}, {mx, my}, {t[0], t[1]}}, 1.7f + 2 * l, c);
-                stroke({{mx, my}, {mx + (t[0] - x) / 4 + nx * 2.6f, my + (t[1] - y) / 4 + ny * 2.6f}}, 1.5f + 2 * l, c); stroke({{mx, my}, {mx + (t[0] - x) / 4 - nx * 2.6f, my + (t[1] - y) / 4 - ny * 2.6f}}, 1.5f + 2 * l, c);
+        auto tuft = [&](std::initializer_list<Pts> stems) { // ragged: each stem bends its own way, with short twigs of unlike lengths
+            for (int pass = 0; pass < 2; pass++) {
+                int k = 0;
+                for (const Pts& q : stems) {
+                    stroke(q, pass ? 1.15f : 2.1f, pass ? green : deep);
+                    for (size_t i = 1; i < q.size(); i++, k++) {
+                        const float dx = q[i][0] - q[i - 1][0], dy = q[i][1] - q[i - 1][1], d = std::max(1.f, std::hypot(dx, dy)), turn = k & 1 ? 1.f : -1.f, l = 1.5f + 0.7f * (float)(k * 5 % 3);
+                        const float x = q[i - 1][0] + dx * 0.6f, y = q[i - 1][1] + dy * 0.6f, ex = x + (dx * 0.5f - turn * dy) / d * l, ey = y + (dy * 0.5f + turn * dx) / d * l;
+                        stroke({{x, y}, {ex, ey}}, pass ? 1 : 1.9f, pass ? green : deep);
+                    }
+                }
             }
-            for (const auto& t : tips) g.fig(oval(t[0], t[1], 0.9f, 0.9f, 10), leaf);
+            for (const Pts& q : stems) g.fig(oval(q.back()[0], q.back()[1], 0.75f, 0.75f, 8), leaf);
         };
-        carrot(38.4f, 25.6f, 5, 38.6f, 45.6f); carrot(27.4f, 17.6f, 5.6f, 24.4f, 27);
-        sprig(34, 12, {{25, 1.4f}, {31, 1}, {22, 6}, {28, 10}}); sprig(39, 13, {{35.6f, 3}, {39.6f, 6}, {44.4f, 11}, {45.6f, 16}, {35, 17.4f}, {42.6f, 18.6f}});
-        sprig(38, 30, {{34, 21.6f}, {44.8f, 23}, {29, 26}, {29.6f, 32}, {35.6f, 34.4f}, {41, 30}});
-        carrot(32.6f, 41, 4, 37.6f, 62); carrot(46.6f, 42, 4.6f, 55.6f, 60.4f); carrot(52.4f, 24, 5.2f, 52.4f, 2.6f); carrot(24.3f, 45, 5.2f, 24.5f, 25);
-        sprig(48, 34, {{43, 29}, {45, 39}, {50, 40.6f}, {55, 40.6f}, {60, 38.4f}, {61.6f, 33.4f}, {58, 31}, {52, 31}});
-        sprig(19.6f, 33, {{18, 30.6f}, {18.6f, 37}}); sprig(25, 54.6f, {{15, 53.6f}, {16.6f, 59}, {21.4f, 61.6f}, {26.6f, 61.6f}, {32, 58.6f}, {32.6f, 53}, {25.6f, 51.6f}});
+        carrot({{19.8f, 57, 1.2f}, {19.6f, 53, 1.7f}, {18.8f, 48.6f, 0.4f}}); // little of it is seen
+        carrot({{27.6f, 11.8f, 1.6f}, {27.5f, 13.4f, 3.9f}, {27.2f, 17, 5.6f}, {26.8f, 21, 5.6f}, {25.4f, 25, 4.4f}, {23.6f, 29, 1.6f}});
+        carrot({{39.4f, 20.6f, 1.6f}, {39.2f, 22, 3.4f}, {38.6f, 26, 4.2f}, {37.6f, 32, 4.2f}, {37.6f, 38, 3.7f}, {38, 43, 2.4f}, {38.6f, 47.6f, 0.5f}});
+        carrot({{52.6f, 29.6f, 2}, {52.5f, 27.8f, 4.4f}, {52.5f, 23, 5.5f}, {52.4f, 17, 4.5f}, {52.4f, 9, 2.4f}, {52.4f, 2, 0.4f}});
+        carrot({{31.6f, 37, 1.4f}, {31.8f, 38.6f, 2.9f}, {33, 44, 3.6f}, {34.6f, 50, 3.7f}, {36.2f, 56, 2.7f}, {37.6f, 62.8f, 0.5f}});
+        carrot({{46.4f, 37.4f, 1.6f}, {47.2f, 40, 4}, {49, 45, 4.6f}, {51.6f, 51, 3.6f}, {53.8f, 56, 2.3f}, {55.6f, 61, 0.5f}});
+        carrot({{24.2f, 51, 2}, {24.2f, 49, 4.4f}, {24.3f, 44, 5.4f}, {24.4f, 38, 4.4f}, {24.5f, 31, 2.4f}, {24.5f, 24.6f, 0.4f}});
+        tuft({{{38, 19}, {35.4f, 14}, {31, 9.6f}, {28.6f, 5.4f}, {25.2f, 1.2f}}, {{31, 9.6f}, {28.4f, 10.4f}}, {{28.6f, 5.4f}, {21.8f, 6}}, {{33.6f, 11}, {32.6f, 5}, {30.8f, 0.8f}}, {{36, 14}, {36, 8}, {35.4f, 2.8f}}, {{37, 16}, {39.6f, 11}, {39.2f, 6}}, {{38, 17.4f}, {42, 14.4f}, {44.6f, 10.6f}}, {{38, 18}, {42, 16.8f}, {46, 16.6f}}, {{38, 18.6f}, {43.4f, 19}}, {{36, 15}, {33.6f, 18}}});
+        tuft({{{37, 28}, {34.8f, 25}, {34.4f, 21.6f}}, {{37, 28}, {31.6f, 26}, {26.8f, 25}}, {{36, 29}, {31.4f, 29.6f}, {29.2f, 33.6f}}, {{36.4f, 30}, {33.6f, 32}, {30, 35}}, {{37, 29}, {41, 27.4f}, {44.8f, 25.6f}, {45, 22.4f}}, {{37, 30}, {41, 31}, {45.4f, 29.4f}}, {{37, 30}, {39, 33.4f}, {37, 35.6f}}});
+        tuft({{{45, 33}, {48, 30}}, {{45, 33}, {49.6f, 33}, {54, 32.4f}, {57.8f, 31}}, {{49.6f, 33}, {55, 34.6f}, {61.6f, 33.4f}}, {{49, 33.6f}, {54, 36.6f}, {59.4f, 38.4f}}, {{48, 34}, {50.6f, 38}, {54.4f, 41}}, {{45, 33}, {43.6f, 38.2f}}, {{45, 33}, {41, 35}}, {{47, 34}, {47.4f, 38.4f}, {49.6f, 41}}});
+        tuft({{{20.4f, 33}, {18.2f, 30.8f}}, {{20.4f, 33}, {19.6f, 35}, {18.8f, 37.2f}}});
+        tuft({{{25, 52}, {20, 53}, {14.8f, 53.8f}}, {{24, 53}, {19.4f, 56}, {16, 59.6f}}, {{25, 54}, {22.4f, 58}, {20.8f, 61.8f}}, {{25, 54}, {27, 58}, {26.8f, 61.8f}}, {{26, 53.4f}, {29.4f, 56}, {32.6f, 59.4f}}, {{25, 52}, {29, 52}, {33, 53.8f}}, {{25, 52}, {27.6f, 50.6f}}});
     }
     void doghouse() {
         const Rgb back = at(2, 9), groove = at(2, 13), edge = at(2, 5), wall = at(2, 30), pale = at(2, 45), line = at(2, 34), roof = at(56, 14), light = at(56, 10), gap = at(56, 17);

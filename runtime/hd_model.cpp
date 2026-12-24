@@ -450,6 +450,13 @@ void paint_lamps(Canvas g, const Paints& p) {
     for (float y : {31.f, 45.f}) { g.soft(46, y, 14, 10, 4.4f, K_INK); g.soft(47.9f, y + 1.9f, 10.2f, 6.2f, 2.8f, K_CREAM); }
     g.rect(58, 61, 2, 3, K_INK); g.rect(60, 61, 4, 3, p.panel);
 }
+void paint_cockpit(Canvas g, const Paints& p) { // the biplane's: two faces with the same half of an opening each, together one
+    g.rect(0, 0, 64, 64, p.panel);
+    Canvas::Pts q = {{10, 39.8f}};
+    for (int i = 0; i <= 12; i++) { const float a = 1.5707963f * ((float)i / 6 - 1); q.push_back({18.4f + 5.1f * std::cos(a), 45 + 5.2f * std::sin(a)}); }
+    q.push_back({10, 50.2f});
+    g.fig(q, K_INK);
+}
 void pills(Canvas g, float x, float y, float w, float h, int across, int down) { // white, side by side, w x h each with the line
     for (int j = 0; j < down; j++) for (int i = 0; i < across; i++) {
         const float a = x + (float)i * (w - 1), b = y + (float)j * (h - 1);
@@ -753,10 +760,12 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         p.hull = olive ? Rgb{170, 174, 38} : softer(game);
         if (flash) p.hull = K_WHITE;
         p.panel = olive || flash || sheet < LAMPS ? Rgb{p.hull.r * 0.56f, p.hull.g * 0.62f, p.hull.b * 0.86f + 12} : softer(other);
-        n = number(8 + sheet + (cx ? 40 : 0) + (cy ? 80 : 0), flash, p.hull, p.panel);
+        const bool cockpit = sheet == LAMPS && (u0 & 63) == 15 && (u1 & 63) == 24 && (v0 & 63) == 39 && (v1 & 63) == 50;
+        n = number(cockpit ? 396 : 8 + sheet + (cx ? 40 : 0) + (cy ? 80 : 0), flash, p.hull, p.panel);
         if (n >= 0 && s_pictures.size() > had) {
             Canvas g{s_pictures.back(), 0, 0};
             if (flash) g.rect(0, 0, small ? 32 : 64, small ? 32 : 64, K_WHITE);
+            else if (cockpit) paint_cockpit(g, p);
             else if (sheet == ROLL) paint_roll(g, p);
             else if (sheet == HULL) paint_hull(g, p);
             else if (sheet == GUN) paint_gun(g, p);
