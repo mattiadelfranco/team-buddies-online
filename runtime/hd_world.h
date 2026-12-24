@@ -27,7 +27,7 @@ const std::vector<u32>& hd_src_model(int obj); // that model's packets, in the o
 extern const u8 k_hd_corners[8][4];            // per order: the corner of the square of each vertex (bit 0 x + 1, bit 1 z + 1)
 
 // hd_model.cpp: the models drawn as round shapes of the port's own; all of one at its last (nearest) packet
-void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos); // its faces are written from here on...
+void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object); // its faces are written from here on...
 void hd_model_close(u32 pos);                                        // ...to here
 void hd_model_forget(u32 lo, u32 hi);
 void hd_model_list();          // a list goes out
@@ -38,11 +38,13 @@ struct HdLimb { u32 lo, hi; double up; bool seated; }; // a part of any model: i
 std::vector<HdLimb> hd_model_limbs(int turret);
 bool hd_model_joined(int which); // a barrel: it is drawn with its body, which is `which` - 1
 void hd_model_sent();
+const HdVertex* hd_model_was(); // where the triangles hd_model_draw() just gave were a frame before, for the pictures in between; null: not known
 const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE); // triangles on the screen, and a line around it
 
 // hd_arms.cpp: weapons and other things as the port's own drawings (TB_HD_ARMS names their file)
 struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; };
 HdArm hd_arm_when(int which);
+bool hd_arm_world(int which);                // a base of one world
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 // stuck: another one's triangles as this gave them; they are cut where they go through this one, and each piece drawn at its place
 bool hd_arm_draw(int which, const HdArmView& view, std::vector<HdVertex>& out, const std::vector<HdVertex>* stuck = nullptr);
