@@ -76,7 +76,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, SAY, EDGE, AURA, GLOW, RING, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, SAY, EDGE, AURA, GLOW, SPARKLE, SCRAP, RING, HEAL, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -864,6 +864,50 @@ void draw_glow(const Fx& f) { // PUFF: a round light, bright for half of its way
     part(f.heat == 2 ? 2 : 1);
     disc(f, a, f.size, FAR_, LIT, 7, 1, 24);
 }
+void draw_sparkle(const Fx& f) { // SPARK: a small star of four straight points in a faint light
+    static const float FAR_[4] = {0, .30f, .62f, 1}, LIT[4] = {.50f, .34f, .10f, 0};
+    const Facing a = facing(f);
+    if (unseen(f, a, f.size)) return;
+    part(f.heat == 2 ? 2 : 1);
+    disc(f, a, f.size * .72f, FAR_, LIT, 4, 1, 12);
+    for (int i = 0; i < 8; i++) {
+        auto at = [&](int q) { const float g = (float)q * PI / 4, r = f.size * (q % 2 ? .20f : q % 4 == 0 ? .52f : .80f); return f.at + a.u * (r * std::cos(g)) + a.w * (r * std::sin(g)); };
+        auto c = [&](int q) { return lit(f, q % 2 ? .55f : .12f); };
+        tri(f.view, f.at, lit(f, 1), at(i), c(i), at(i + 1), c(i + 1));
+    }
+}
+void draw_scrap(const Fx& f) { // STAR_2: a star of five straight points, one colour
+    const Facing a = facing(f);
+    if (unseen(f, a, f.size)) return;
+    part(f.heat == 2 ? 2 : f.heat == 0 ? 0 : 1);
+    for (int i = 0; i < 10; i++) {
+        auto at = [&](int q) { const float g = PI / 2 + (float)q * PI / 5, r = f.size * (q % 2 ? .47f : .98f); return f.at + a.u * (r * std::cos(g)) + a.w * (r * std::sin(g)); };
+        auto c = [&](int q) { return lit(f, q % 2 ? .92f : .72f); };
+        tri(f.view, f.at, lit(f, 1), at(i), c(i), at(i + 1), c(i + 1));
+    }
+}
+void draw_heal(const Fx& f) { // PU_HEART that goes up as a heart is taken: one see-through heart
+    const Facing a = facing(f);
+    if (unseen(f, a, f.size)) return;
+    part(1);
+    const int n = 36;
+    auto at = [&](int q, float k) {
+        const float g = (float)q * TAU / n, s = std::sin(g), c = std::cos(g);
+        const float x = 16 * s * s * s, y = 13 * c - 5 * std::cos(2 * g) - 2 * std::cos(3 * g) - std::cos(4 * g);
+        return f.at + a.u * (f.size * .057f * x * k) + a.w * (f.size * .057f * (y * k + 1));
+    };
+    auto c = [&](int q, float k) { // lighter up and to the left
+        const float g = (float)q * TAU / n, l = .5f + .5f * std::cos(g + .8f) * k;
+        const Rgb w = lit(f, .5f);
+        return Rgb{w.r * lin(.80f, 1, l), w.g * lin(.12f, .38f, l * l), w.b * lin(.14f, .34f, l * l)};
+    };
+    static const float R[4] = {0, .55f, .93f, 1};
+    for (int i = 0; i < n; i++) for (int r = 0; r < 3; r++) {
+        const Rgb c0 = c(i, R[r]), c1 = c(i + 1, R[r]), none{0, 0, 0}, d0 = r == 2 ? none : c(i, R[r + 1]), d1 = r == 2 ? none : c(i + 1, R[r + 1]);
+        tri(f.view, at(i, R[r]), c0, at(i, R[r + 1]), d0, at(i + 1, R[r + 1]), d1);
+        if (r) tri(f.view, at(i, R[r]), c0, at(i + 1, R[r + 1]), d1, at(i + 1, R[r]), c1);
+    }
+}
 void draw_ring(const Fx& f, bool front) { // round a body, across it: the half behind it, or before it
     const int n = 40;
     const V3 e = f.view.eye - f.at;
@@ -1255,6 +1299,10 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
     }
     Kind small = LEFT_OUT;
     if (shot && pic == 3) small = GLOW; // a thrown thing's light
+    if (pic == 3) small = GLOW; // sparks
+    if (pic == 4) small = SPARKLE;
+    if (pic == 5) small = SCRAP;
+    if (pic == 85) small = HEAL;
     if (small != LEFT_OUT && (mem_read8(r + 18) & 2 || pic == 5)) {
         const u32 how = mem_read8(r + 19);
         open(small, at_pos(r));
@@ -1461,6 +1509,9 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case EDGE: draw_edge(f); break;
             case AURA: draw_aura(f); break;
             case GLOW: draw_glow(f); break;
+            case SPARKLE: draw_sparkle(f); break;
+            case SCRAP: draw_scrap(f); break;
+            case HEAL: draw_heal(f); break;
             case RING: draw_ring(f, k.how != BEHIND); break;
             case LEFT_OUT: break;
             }
