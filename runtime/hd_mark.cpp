@@ -108,7 +108,7 @@ void hd_unit_bar(VecPic& p, float x, float y, float h, float full, int team) {
     if (ih > iw) vec_rect(p, l + 1.8f * b + iw * 0.2f, t + h - 1.8f * b - ih + iw * 0.4f, iw * 0.18f, ih - iw * 0.8f, iw * 0.09f, WHITE, 0.45f);
 }
 
-void hd_corners(VecPic& p, float x, float y, float w, float h, float u) {
+void hd_corners(VecPic& p, float x, float y, float w, float h, float u, u32 colour) {
     const float a = std::min(w, h) * 0.24f / u;
     for (int i = 0; i < 4; i++) {
         const float sx = i & 1 ? 1.f : -1.f, sy = i & 2 ? 1.f : -1.f;
@@ -116,6 +116,6 @@ void hd_corners(VecPic& p, float x, float y, float w, float h, float u) {
         snprintf(d, sizeof d, "M%g %gH0V%g", -sx * a, 0.f, -sy * a);
         const VecAt at{x + sx * w / 2, y + sy * h / 2, u};
         vec_path(p, d, at, VEC_NONE, INK, 13);
-        vec_path(p, d, at, VEC_NONE, 0x8CD4F6, 6);
+        vec_path(p, d, at, VEC_NONE, colour, 6);
     }
 }
