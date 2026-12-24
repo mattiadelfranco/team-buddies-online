@@ -33,6 +33,9 @@
   version needs the European disc in English, Spanish and Italian (SCES-02986). With one of the others chosen the launcher
   says so and asks for another. Their saves are left where they are, in `savedata`.
 
+### Fixed
+- Launcher: closing it with a battle's room open ends the game that waited behind it, which kept running unseen.
+
 ## 0.17.0 - 2026-12-23
 
 ### Added

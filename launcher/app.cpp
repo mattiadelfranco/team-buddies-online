@@ -4377,6 +4377,7 @@ bool app_can_close() {
 }
 
 void app_shutdown() {
+    if (s_room && !s_rv.playing) room_link_send("leave"); // a room's game waits unseen: without the launcher nobody could end it
     ed_stop(); // the editor's server goes with the launcher
     first_start_stop(); // and a game being made: the next start goes on with it
     SDL_Quit();
