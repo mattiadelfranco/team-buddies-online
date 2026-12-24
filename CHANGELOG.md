@@ -13,6 +13,9 @@
 ### Changed
 - Launcher: a new look, the web site's. Each section is a piece of ground of its own, with the new logo, fonts and icons, and in
   a room every player has their buddy over their seat. Everything is where it was.
+- Launcher: a switch for the **HD graphics (BETA)** at the bottom of every page, off at first. Turning it on picks the hardware
+  renderer too.
+- Launcher: the HUD style and Text choices are gone from Settings, and so is the question about the new HUD at the first start.
 
 ### Removed
 - The USA disc (SLUS-00869) and the European one in English, French and German (SCES-01923) are no longer supported: this
