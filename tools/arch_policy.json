@@ -20,7 +20,7 @@
       "why": "the launcher links only these runtime sources (build.sh, build_mac.sh, build.bat): settings.h says 'no other runtime dependencies'; from server/ only the protocol header, for its ONLINE page's room list (launcher/online.cpp); runtime/tbmap.* (standard library and files.h only) reads the Maps page's custom levels",
       "kind": "includes",
       "sources": ["launcher/*", "launcher/linux/*", "runtime/settings.*", "runtime/keys.h", "runtime/files.h",
-                  "runtime/platform_compat.h", "runtime/sdl/app_icon.*", "runtime/tbmap.*"],
+                  "runtime/platform_compat.h", "runtime/sdl/app_icon.*", "runtime/tbmap.*", "runtime/tbmap_level.cpp"],
       "search": ["runtime", "launcher", "third_party/stb", "third_party/SDL3/include"],
       "allowed": ["launcher/", "third_party/stb/", "third_party/SDL3/", "runtime/settings.h", "runtime/keys.h",
                   "runtime/files.h", "runtime/platform_compat.h", "runtime/sdl/app_icon.h", "runtime/sdl/app_icon.inc",
@@ -42,7 +42,7 @@
     },
     {
       "id": "game-addresses",
-      "why": "the runtime names the USA build's addresses and ra() (runtime/region.h) gives the European build's; a bare literal points at other data on that build. Below 0x80010000 are the kernel and the port's own scratch RAM",
+      "why": "the runtime names places by their address in the USA build and ra() (runtime/region.h) gives the one of the European disc at hand; a bare literal points at other data. Below 0x80010000 are the kernel and the port's own scratch RAM",
       "kind": "addresses",
       "requires": "runtime/region.h",
       "sources": ["runtime/*.cpp", "runtime/sdl/*.cpp"],

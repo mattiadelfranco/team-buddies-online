@@ -18,6 +18,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,7 @@ typedef uint8_t u8;
 typedef uint32_t u32;
 typedef uint64_t u64;
 typedef int32_t s32;
+typedef int64_t s64;
 
 const int FORMAT = 2;                       // the newest manifest format this build reads (docs/TBMAP_FORMAT.md)
 const u32 MAX_LEVEL_BYTES = 8u << 20;       // a level's BIND, at most (main RAM is 16 MB, rec.h)
@@ -95,6 +97,11 @@ bool unzip_each(const std::vector<u8>& zip, u32 max_files, u64 max_bytes,
 // A package from its bytes (file: its name, for messages). False with err set when it is not a usable package.
 bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std::string& err);
 
+// What is inside the level's seven files and in a mission script (tbmap_level.cpp): every count, offset and index the
+// game would take from them. parse() refuses a package that fails them. False with err set to what is wrong.
+bool check_level(const std::vector<u8>& level, std::string& err);
+bool check_script(const std::vector<u8>& bytes, const std::string& what, std::string& err);
+
 // The .tbmap files in a folder, sorted by name.
 std::vector<std::string> list(const std::string& dir);
 
@@ -103,6 +110,21 @@ std::vector<std::string> list(const std::string& dir);
 // gap at the end.
 std::vector<u8> make_bind(const std::vector<std::pair<std::string, std::vector<u8>>>& files);
 
+// A JSON text (a manifest, what the maps server answers). False when it is not one.
+struct Json {
+    enum Kind { NUL, BOOL, NUM, STR, ARR, OBJ } kind = NUL;
+    double num = 0;
+    bool b = false;
+    std::string str;
+    std::vector<Json> arr;
+    std::map<std::string, Json> obj;
+    const Json* get(const char* k) const {
+        auto it = obj.find(k);
+        return kind == OBJ && it != obj.end() ? &it->second : nullptr;
+    }
+};
+bool json_read(const std::string& text, Json& out);
+
 u64 fnv(const u8* p, size_t n, u64 h = 1469598103934665603ull);
 
 // Raw deflate data (RFC 1951) into out, at most limit bytes. False for damaged data or more than limit.
@@ -110,8 +132,8 @@ bool inflate(const u8* in, size_t n, std::vector<u8>& out, size_t limit);
 u32 crc32(const u8* p, size_t n, u32 c = 0);
 
 struct Image { int w = 0, h = 0; std::vector<u32> rgba; };   // RGBA8 (r in the low byte), straight alpha
-// pixels (RGBA8) scaled to w x h (nearest) as a 15-bit TIM, the game's loading pictures' kind (640 x 512 on the
-// European discs, 640 x 480 on the USA one); black stays black (0 would be transparent)
+// pixels (RGBA8) scaled to w x h (nearest) as a 15-bit TIM, the game's loading pictures' kind (640 x 512);
+// black stays black (0 would be transparent)
 std::vector<u8> make_tim(const std::vector<u32>& rgba, int pw, int ph, int w, int h);
 
 // PNG (8-bit gray, gray+alpha, RGB, RGBA; palette of 1-8 bits; not interlaced) into img. False for another kind.

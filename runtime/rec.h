@@ -384,8 +384,9 @@ extern const RecImage g_rec_images[];
 extern const int g_rec_image_count;
 #endif
 // what the library gives the program (runtime/module/module.cpp). abi: MODULE_ABI, raised when this header changes in a
-// way that code recompiled before cannot follow; region: TB_REGION_PAL's table ("" = the USA build), which both must share
+// way that code recompiled before cannot follow; region: MODULE_REGION, which both must share
 const u32 MODULE_ABI = 1;
+#define MODULE_REGION "region_pal.inc"
 struct RecModule {
     u32 abi;
     const char* region;
@@ -396,7 +397,6 @@ struct RecModule {
 };
 
 // The game this build was recompiled from (g_rec_images[0] is the boot executable): its file on the disc
-// ("SLUS_008.69"), its code ("SLUS-00869": the save folder) and its region ("USA", "Europe", or "").
+// ("SCES_029.86") and its code ("SCES-02986": the save folder).
 const char* game_exe();
 const char* game_code();
-const char* game_region();

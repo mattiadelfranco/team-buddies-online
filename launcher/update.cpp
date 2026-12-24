@@ -8,6 +8,7 @@
 // old file is kept as <name>.old (a hard link, or a copy on FAT) and the new one is renamed over it, so no file is
 // missing meanwhile; a step that fails puts every file back. The .old files and the update folder go at the next
 // start. Settings, saves and screenshots are never touched. Every network step has timeouts and a size limit, and goes to GitHub over HTTPS only.
+#include "http.h"
 #include "update.h"
 #include "update_impl.h"
 #define WIN32_LEAN_AND_MEAN
@@ -168,7 +169,7 @@ bool remove_tree(const std::wstring& path) {
     return RemoveDirectoryW(path.c_str()) != 0;
 }
 
-// a file a release may hold (tools/package_win.sh): the programs (the European discs' games too), the docs,
+// a file a release may hold (tools/package_win.sh): the programs, the docs,
 // licenses\<name>, maker\ (upd::maker_file)
 bool in_maker(const std::wstring& rel) {
     std::string a;
@@ -179,7 +180,7 @@ bool in_maker(const std::wstring& rel) {
     return maker_file(a);
 }
 bool allowed(const std::wstring& rel) {
-    static const wchar_t* top[] = {L"TeamBuddies.exe", L"TeamBuddiesEU.exe", L"TeamBuddiesEU2.exe", L"TeamBuddiesLauncher.exe", L"SDL3.dll",
+    static const wchar_t* top[] = {L"TeamBuddies.exe", L"TeamBuddiesEU.exe", L"TeamBuddiesLauncher.exe", L"SDL3.dll",
                                    L"CHANGELOG.md", L"LICENSE", L"PLAYING.md", L"README.txt"};
     for (const wchar_t* t : top)
         if (_wcsicmp(rel.c_str(), t) == 0) return true;
@@ -416,7 +417,7 @@ bool update_install(const std::wstring& dir, const std::wstring& tag, UpdateProg
     if (!list_files(staging, L"", files)) { err = L"the package holds something other than files"; return false; }
     for (const std::wstring& rel : files)
         if (!allowed(rel)) { err = L"the package holds an unexpected file: " + rel; return false; }
-    for (const wchar_t* need : {L"TeamBuddies.exe", L"TeamBuddiesLauncher.exe", L"CHANGELOG.md", L"maker\\make_game.exe", L"maker\\id.txt"})
+    for (const wchar_t* need : {L"TeamBuddiesEU.exe", L"TeamBuddiesLauncher.exe", L"CHANGELOG.md", L"maker\\make_game.exe", L"maker\\id.txt"})
         if (std::none_of(files.begin(), files.end(), [&](const std::wstring& r) { return _wcsicmp(r.c_str(), need) == 0; })) {
             err = std::wstring(L"the package has no ") + need;
             return false;
@@ -550,4 +551,53 @@ void update_log(const wchar_t* fmt, ...) {
         fwprintf(f, L"[%lu] %s\n", GetCurrentProcessId(), buf);
         fclose(f);
     }
+}
+
+// ---------------------------------------------------------------- the maps server (http.h)
+bool http::send(const std::string& method, const std::string& url, const std::string& token, const std::string& body, bool json,
+                size_t cap, Reply& out, std::atomic<long long>* done) {
+    out = Reply();
+    const bool plain = url.rfind("http://127.0.0.1:", 0) == 0;
+    if ((!plain && url.rfind("https://", 0) != 0) || body.size() > 0x7FFFFFFF) return false;
+    const std::wstring w = widen_utf8(url), verb = widen_utf8(method);
+    wchar_t host[256] = L"", path[2048] = L"";
+    URL_COMPONENTS u = {};
+    u.dwStructSize = sizeof u;
+    u.lpszHostName = host;
+    u.dwHostNameLength = 256;
+    u.lpszUrlPath = path; // the query with it
+    u.dwUrlPathLength = 2048;
+    if (!WinHttpCrackUrl(w.c_str(), 0, 0, &u)) return false;
+    std::wstring headers = L"Accept: application/json\r\nContent-Type: ";
+    headers += json ? L"application/json\r\n" : L"application/octet-stream\r\n";
+    if (!token.empty()) headers += L"Authorization: Bearer " + widen_utf8(token) + L"\r\n";
+    bool ok = false;
+    HINTERNET s = WinHttpOpen(L"TeamBuddiesLauncher", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    HINTERNET c = s ? WinHttpConnect(s, host, u.nPort, 0) : nullptr;
+    HINTERNET r = c ? WinHttpOpenRequest(c, verb.c_str(), path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, plain ? 0 : WINHTTP_FLAG_SECURE) : nullptr;
+    if (r) {
+        DWORD off = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_COOKIES;
+        const bool set = WinHttpSetOption(r, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof off) != 0;
+        WinHttpSetTimeouts(r, 10000, 10000, 60000, 60000);
+        void* data = body.empty() ? WINHTTP_NO_REQUEST_DATA : (void*)body.data();
+        if (set && WinHttpSendRequest(r, headers.c_str(), (DWORD)-1L, data, (DWORD)body.size(), (DWORD)body.size(), 0) &&
+            WinHttpReceiveResponse(r, nullptr)) {
+            DWORD status = 0, len = sizeof status;
+            WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &len, WINHTTP_NO_HEADER_INDEX);
+            out.status = (int)status;
+            std::vector<char> buf(65536);
+            for (;;) {
+                DWORD got = 0;
+                if (!WinHttpReadData(r, buf.data(), (DWORD)buf.size(), &got)) break;
+                if (!got) { ok = true; break; }
+                if (got > cap - out.body.size()) break;
+                out.body.append(buf.data(), got);
+                if (done) *done += (long long)got;
+            }
+        }
+    }
+    if (r) WinHttpCloseHandle(r);
+    if (c) WinHttpCloseHandle(c);
+    if (s) WinHttpCloseHandle(s);
+    return ok;
 }

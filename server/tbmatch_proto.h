@@ -34,10 +34,18 @@
 //   LIST_ALL   c->s 110  LIST, for the rooms this game can't join too. Answered with ROOMS_ALL alone.
 //   ROOMS_ALL  s->c 291  up to 12 open public rooms, the ones this game can join first: code, players, what the host
 //                        runs, and whether the build and the disc are this game's.
+//   IDENT      c->s 96   a member says who plays: its game's id between the peers (Hello.id), the name it chose and, a
+//                        registered player, the pass its launcher got (pass.h). Answered with NAMES; sent every 2 s in
+//                        the lobby.
+//   NAMES      s->c 144  who plays in the room, by those ids: the name, and whether the server knows it as a registered
+//                        player's. Sent to everyone when it changes. What the players tell each other proves nothing.
+//   LIST_HOSTS c->s 110  LIST_ALL's request again, for the hosts' names. Answered with HOSTS alone.
+//   HOSTS      s->c 279  the host of each room of ROOMS_ALL (the same rooms, found by their code), as NAMES says it.
 //   LIST/ROOMS and FIND mode PUBLIC came later at the same VERSION: an older server drops them (no reply).
 //   OTHERS came later still: an older server never sends it.
 //   ABOUT, ROOM_ABOUT, LIST_ALL and ROOMS_ALL came last, at the same VERSION too: an older server drops them (ask with
 //   LIST as well until ROOMS_ALL comes), and an older game's room has no About (proto 0).
+//   IDENT, NAMES, LIST_HOSTS and HOSTS came after those, at the same VERSION: without an answer everyone is a guest.
 //
 // TICKET, COOKIE, MEMBER KEY
 //   ticket: random nonzero u64 the game picks per search. Every server reply echoes it; ignore
@@ -110,12 +118,19 @@ enum Type : uint8_t {
     T_ROOM_ABOUT,
     T_LIST_ALL,
     T_ROOMS_ALL,
+    T_IDENT,
+    T_NAMES,
+    T_LIST_HOSTS,
+    T_HOSTS,
 };
 
 enum Mode : uint8_t { MODE_QUICK = 1, MODE_CREATE, MODE_JOIN, MODE_PUBLIC };
 const int LIST_ROOMS = 12;        // rooms in one ROOMS reply
+const int NAME_LEN = 16;          // a player's name: up to 15 printable ASCII characters, zero-filled
+const int PASS_BYTES = 41;        // pass.h
 enum RoomState : uint8_t { ROOM_LOBBY = 1, ROOM_STARTED };
 enum MemberFlags : uint8_t { MEMBER_PRESENT = 1 };
+enum NameFlags : uint8_t { NAME_KNOWN = 1, NAME_REGISTERED = 2 }; // KNOWN: it said who plays
 
 enum ErrorCode : uint8_t {
     ERR_BAD_VERSION = 1, // protocol version differs: update the game
@@ -297,6 +312,40 @@ struct RoomsAll {
     AnyRoom r[LIST_ROOMS];
 };
 
+struct Ident {         // IDENT: a MemberReq that carries it
+    Header h;
+    uint64_t ticket;
+    uint64_t cookie;
+    uint32_t room;
+    uint8_t slot;
+    uint32_t id;       // the game's own id, as the peers know it; not 0
+    char name[NAME_LEN];
+    uint8_t pass[PASS_BYTES]; // all 0: a guest
+    uint64_t mac;
+};
+struct NamedMember {
+    uint32_t id;       // 0: nobody, or it did not say
+    uint8_t flags;     // NameFlags
+    char name[NAME_LEN];
+};
+struct Names {
+    Header h;
+    uint64_t ticket;
+    uint32_t room;
+    NamedMember m[ROOM_SLOTS];
+};
+struct NamedHost {
+    char code[CODE_LEN];
+    uint8_t flags;     // NameFlags
+    char name[NAME_LEN];
+};
+struct Hosts {
+    Header h;
+    uint64_t ticket;
+    uint8_t count;     // entries used in r
+    NamedHost r[LIST_ROOMS];
+};
+
 // ---------------------------------------------------------------- input referee
 // A battle may ask the server to be its input referee. The messages below are the payload of RELAY_DATA sent to, or
 // coming from, member REF_MEMBER (so the relay's MAC, replay window and limits apply; a server without a referee
@@ -388,6 +437,10 @@ static_assert(sizeof(RoomAbout) == 30, "wire size");
 static_assert(sizeof(ListAll) == 110, "wire size");
 static_assert(sizeof(RoomsAll) == 291, "wire size");
 static_assert(sizeof(RoomsAll) <= 3 * sizeof(ListAll), "amplification");
+static_assert(sizeof(Ident) == 96, "wire size");
+static_assert(sizeof(Names) == 144, "wire size");
+static_assert(sizeof(Hosts) == 279, "wire size");
+static_assert(sizeof(Names) <= 3 * sizeof(Ident) && sizeof(Hosts) <= 3 * sizeof(ListAll), "amplification");
 static_assert(sizeof(RoomAbout) + sizeof(Error) <= 3 * sizeof(Find), "amplification"); // both answer one FIND
 // ROOM answers HEARTBEAT and goes only to addresses that passed the cookie check
 static_assert(sizeof(Joined) <= 3 * sizeof(Find) && sizeof(Room) <= 3 * sizeof(Heartbeat), "amplification");
@@ -447,6 +500,20 @@ inline bool mac_equal(uint64_t a, uint64_t b) { // constant time
     d |= d >> 16;
     d |= d >> 8;
     return (d & 0xff) == 0;
+}
+
+// A name from the wire: printable ASCII, no space at either end nor two together, zero-filled; no brackets, which mark a
+// guest ([GUEST]Name, put before it only where it is drawn)
+inline void name_clean(char (&name)[NAME_LEN]) {
+    char out[NAME_LEN] = {};
+    int n = 0;
+    for (int i = 0; i < NAME_LEN && name[i] && n < NAME_LEN - 1; i++) {
+        const char c = name[i];
+        if (c < ' ' || c > '~' || c == '[' || c == ']' || (c == ' ' && (!n || out[n - 1] == ' '))) continue;
+        out[n++] = c;
+    }
+    while (n && out[n - 1] == ' ') out[--n] = 0;
+    memcpy(name, out, sizeof out);
 }
 
 // ---------------------------------------------------------------- what a game runs, in words

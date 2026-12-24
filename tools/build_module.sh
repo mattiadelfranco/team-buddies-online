@@ -2,7 +2,7 @@
 # build_module.sh - makes the game's code library (<game>.code) from the disc: the recompiler's C++ compiled with LLVM's
 # clang and lld alone, without Visual Studio, Xcode, a system SDK or any system header. The program that loads it is built once for
 # everybody with "build_mac.sh engine" or "build.sh engine" (runtime/game_module.cpp).
-#   tools/build_module.sh <disc .cue> <the program's folder> <game: TeamBuddies, TeamBuddiesEU or TeamBuddiesEU2>
+#   tools/build_module.sh <disc .cue> <the program's folder> <game: TeamBuddiesEU>
 # LLVM (a folder with bin/clang), LLD (one with bin/ld.lld, bin/ld64.lld and bin/lld-link; default LLVM), SYSTEM
 # (default this machine's; Windows: Windows-x86_64, with the $GAME.lib of build_clangcl.sh engine in the folder), RECOMP (a built recompiler; default: built here
 # with the system's c++), GEN and JOBS can be set.
@@ -11,11 +11,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CUE=${1:?usage: build_module.sh <disc .cue> <folder> <game>}
 DEST=${2:?usage: build_module.sh <disc .cue> <folder> <game>}
 GAME=${3:?usage: build_module.sh <disc .cue> <folder> <game>}
-case "$GAME" in
-TeamBuddies) SEEDS=$ROOT/extra_seeds.txt ;;
-TeamBuddiesEU | TeamBuddiesEU2) SEEDS=$ROOT/extra_seeds_pal.txt ;;
-*) echo "unknown game: $GAME"; exit 2 ;;
-esac
+SEEDS=$ROOT/extra_seeds_pal.txt
 LLVM=${LLVM:-/usr/lib/llvm-18}
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN)}
 WORK=$DEST/module-$GAME

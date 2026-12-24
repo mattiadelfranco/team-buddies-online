@@ -8,6 +8,9 @@
 #include "update.h"
 #include "update_impl.h" // release_notes: the snapshots feed it a release as GitHub sends it
 #include "online.h"
+#include "community.h"
+#include "community_page.h"
+#include "account_page.h"
 #include "first_start.h"
 #include "tbmap.h"
 #include <SDL3/SDL.h>
@@ -35,7 +38,8 @@
 #endif
 
 static const float kWinW = 1040, kWinH = 680;  // DIPs
-static const wchar_t* const kDiscordUrl = L"https://discord.gg/unfwrabEQ"; // the project's server: help, bugs, news (README.md has it too)
+static const wchar_t* const kDiscordUrl = L"https://discord.gg/WtsFn2d9ad"; // the project's server: help, bugs, news (README.md has it too)
+static const wchar_t* const kFacebookUrl = L"https://www.facebook.com/teambuddiesonline"; // the project's page: news (README.md has it too)
 static const float kNavW = 248, kFooterH = 80;
 enum { TIMER_POLL = 1, TIMER_SNACK, TIMER_PROGRESS, TIMER_DLG_PAD, TIMER_ROOM, TIMER_PICS, TIMER_EDITOR };
 
@@ -82,9 +86,9 @@ static std::wstring ago(long long t) {
 // ---------------------------------------------------------------- app state
 static std::wstring s_dir;         // folder of the launcher (and the game)
 static std::string s_ini;          // teambuddies.ini (TB_INI overrides, like the game)
-static std::wstring s_saves;       // savedata/SLUS-00869 (TB_CARD_DIR overrides the savedata root, like the game)
+static std::wstring s_saves;       // savedata/SCES-02986 (TB_CARD_DIR overrides the savedata root, like the game)
 static std::wstring s_legacy;      // folder of old cardN.mcd images
-static int s_page = 3;             // 0 story mode, 1 settings, 2 patch notes, 3 online (the first shown), 4 maps, 5 offline battle
+static int s_page = 3;             // 0 story mode, 1 settings, 2 patch notes, 3 online (the first shown), 4 maps, 5 offline battle, 6 community
 static int s_tab = 0;              // settings: graphics, display, game, controls
 static bool s_game;                // the game is running
 static bool s_dlg;                 // the update pop-up is open
@@ -97,14 +101,17 @@ enum UpdateState { UPD_IDLE, UPD_CHECKING, UPD_LATEST, UPD_AVAILABLE, UPD_FAILED
 static int s_update = UPD_IDLE;
 static std::wstring s_update_tag;  // the newer release's version (UPD_AVAILABLE and after)
 
-// the discs the port knows: the boot executable's name in SYSTEM.CNF, the game's code (its save folder), the region
-// and what the game recompiled from that disc is called after plat::kGameExe's name ("TeamBuddiesEU").
-// A game accepts only the disc it was recompiled from: the launcher starts the one of the disc it sees.
-struct KnownDisc { const char* key; const wchar_t* code; const wchar_t* region; const wchar_t* exe_suffix; const wchar_t* languages; };
-static const KnownDisc k_discs[] = {{"SLUS_008.69", L"SLUS-00869", L"USA", L"", L"English"}, {"SCES_029.86", L"SCES-02986", L"Europe", L"EU", L"English, Italian and Spanish"},
-                                     {"SCES_019.23", L"SCES-01923", L"Europe", L"EU2", L"English, French and German"}};
-struct DiscInfo { int state = 0; std::wstring title, detail, code; const KnownDisc* known = nullptr; } static s_disc; // 0 none, 1 recognised, 2 other game, 3 missing
-static const wchar_t* const kDefaultCode = L"SLUS-00869";
+// the disc the port plays: the boot executable's name in SYSTEM.CNF and the game's code (its save folder)
+static const char* const kDiscKey = "SCES_029.86";
+static const wchar_t* const kDiscCode = L"SCES-02986";
+// discs it played up to 0.17.0: recognised only to say so
+struct OldDisc { const char* key; const wchar_t* what; };
+static const OldDisc k_old_discs[] = {{"SLUS_008.69", L"the USA one"}, {"SCES_019.23", L"the one in English, French and German"}};
+static const wchar_t* const kOldDiscTitle = L"This disc no longer works";
+static std::wstring old_disc_detail(const OldDisc& d) {
+    return L"You need the European disc in English, Spanish and Italian (" + std::wstring(kDiscCode) + L"). Yours is " + d.what;
+}
+struct DiscInfo { int state = 0; std::wstring title, detail, track; bool old = false; } static s_disc; // 0 none, 1 recognised, 2 other game or an old disc, 3 missing
 static std::wstring s_saves_root;   // savedata/ (or TB_CARD_DIR): s_saves is this + the disc's code
 struct SaveInfo { int count = 0; long long newest = 0; bool legacy = false; } static s_save;
 static std::vector<std::wstring> s_pads;
@@ -120,7 +127,7 @@ static void save() {
     if (!settings_save(s_ini)) snack(L"Couldn't save teambuddies.ini. Is the game folder read-only?");
 }
 
-// .cue -> first FILE's .bin; Team Buddies (USA) has SLUS_008.69 in SYSTEM.CNF near the start of the data track.
+// .cue -> first FILE's .bin; Team Buddies has kDiscKey in SYSTEM.CNF near the start of the data track.
 // Cached by path and timestamp: it runs whenever the window is activated.
 static void check_disc() {
     static std::string last_path;
@@ -165,28 +172,27 @@ static void check_disc() {
             return;
         }
     }
-    const KnownDisc* found = nullptr;
+    bool found = false;
+    const OldDisc* old = nullptr;
     if (FILE* f = plat::open_file(bin, "rb")) {
         static char buf[1 << 16];
         size_t total = 0, n;
         std::string tail;
-        while (!found && total < (8u << 20) && (n = fread(buf, 1, sizeof buf, f)) > 0) {
+        while (!found && !old && total < (8u << 20) && (n = fread(buf, 1, sizeof buf, f)) > 0) {
             std::string chunk = tail + std::string(buf, n);
-            for (const KnownDisc& d : k_discs)
-                if (chunk.find(d.key) != std::string::npos) { found = &d; break; }
+            found = chunk.find(kDiscKey) != std::string::npos;
+            for (const OldDisc& d : k_old_discs)
+                if (!found && chunk.find(d.key) != std::string::npos) { old = &d; break; }
             tail = chunk.substr(chunk.size() > 16 ? chunk.size() - 16 : 0);
             total += n;
         }
         fclose(f);
     }
-    std::wstring needs;
-    for (const KnownDisc& d : k_discs) needs += (needs.empty() ? L"" : L" or ") + std::wstring(d.code);
     s_disc.state = found ? 1 : 2;
-    s_disc.title = found ? L"Team Buddies (" + std::wstring(found->region) + L")" : L"Not Team Buddies";
-    s_disc.detail = found ? file_name(path) + L" · " + found->code : file_name(path) + L" · the port needs " + needs;
-    s_disc.code = found ? found->code : L"";
-    s_disc.known = found;
-    s_saves = s_saves_root + (found ? found->code : kDefaultCode) + plat::kSep;
+    s_disc.old = old != nullptr;
+    s_disc.title = found ? L"Team Buddies (Europe)" : old ? kOldDiscTitle : L"Not Team Buddies";
+    s_disc.detail = old ? old_disc_detail(*old) : file_name(path) + L" · " + (found ? L"" : L"the port needs ") + kDiscCode;
+    s_disc.track = found ? bin : L"";
 }
 
 // the same search the game does: a .cue next to the launcher or up to two folders above
@@ -208,7 +214,7 @@ static void find_disc() {
     }
 }
 
-// saves are one file each in savedata/SLUS-00869 (card 1) and its card2 folder; an old memcards/card1.mcd
+// saves are one file each in savedata/SCES-02986 (card 1) and its card2 folder; an old memcards/card1.mcd
 // still counts until the game's next start splits it up
 static void check_saves() {
     SaveInfo v;
@@ -321,8 +327,6 @@ static void tell_first_start(bool chosen) {
     d.detail = s_disc.detail;
     d.game = game_base();
     d.cue = plat::from_ini_path(g_settings.disc);
-    if (s_disc.known) d.languages = s_disc.known->languages;
-    d.pick_language = s_disc.code == L"SCES-02986";
     first_start_disc(d, chosen);
 }
 static void choose_disc() { plat::choose_disc(); }
@@ -413,7 +417,8 @@ void app_disc_chosen(const std::wstring& picked) {
             save();
             tell_first_start(true);
         }
-        disc_problem(bad.state == 2 ? L"That isn't a Team Buddies disc this version knows" : bad.title,
+        if (bad.old) disc_problem(bad.title, bad.detail + L".");
+        else disc_problem(bad.state == 2 ? L"That isn't a Team Buddies disc this version knows" : bad.title,
                      bad.detail + (bad.state == 2 ? L"." : L". Put the .cue and its .bin in the same folder, then choose the .cue again."));
         return;
     }
@@ -431,22 +436,18 @@ static RoomView s_rv;
 static bool s_room_listed;       // it is a public room of this launcher's (--listed): others find it in the list
 static std::string s_pick_sent;  // the "battle ..." line the game has, as far as the launcher knows
 
-// the game for the disc at hand (an unknown disc: the first one's, which says what it needs)
+// the game's file: TeamBuddiesEU (the plain name was the USA disc's game, now another copy of this launcher:
+// tools/package_*.sh)
 static std::wstring game_name() {
     std::wstring name = plat::kGameExe;
-    if (s_disc.known) {
-        const size_t dot = name.rfind(L'.');
-        name.insert(dot == std::wstring::npos ? name.size() : dot, s_disc.known->exe_suffix);
-    }
+    const size_t dot = name.rfind(L'.');
+    name.insert(dot == std::wstring::npos ? name.size() : dot, L"EU");
     return name;
 }
 
 // what Play and the level editor say when the disc's game is not in the folder
 static std::wstring game_missing() {
-    const std::wstring name = game_name();
-    return s_disc.known && s_disc.known->exe_suffix[0]
-               ? L"This folder has no game for the " + std::wstring(s_disc.known->region) + L" disc (" + name + L" is missing)."
-               : name + L" is missing from this folder.";
+    return game_name() + L" is missing from this folder.";
 }
 
 // args: the ONLINE page's room to go to (none: the game as usual); hide: the launcher hides at once
@@ -454,6 +455,7 @@ static void start(const std::vector<std::string>& args, bool hide) {
     if (s_game) return;
     if (s_update == UPD_INSTALLING || s_update == UPD_RESTARTING) return; // the game's files may be mid-swap
     if (s_disc.state == 3 || s_disc.state == 0) { choose_disc(); return; }
+    if (s_disc.old) { snack(s_disc.title + L". " + s_disc.detail + L"."); return; }
     const std::wstring name = game_name();
     const std::wstring exe = s_dir + name;
     if (!exists(exe)) {
@@ -681,7 +683,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
-    ID_DISCORD_LINK = 86,
+    ID_DISCORD_LINK = 86, ID_FACEBOOK_LINK,
     ID_BIND_DEV = 90, ID_BIND_MODERN, ID_BIND_CLASSIC, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
     ID_HUDSTYLE = 58,
     ID_ONLINE = 800, ID_ONL_QUICK, ID_ONL_PUBLIC, ID_ONL_PRIVATE, ID_ONL_JOIN, ID_ONL_CODE, ID_ONL_NAME,
@@ -704,23 +706,24 @@ static float content_w() { return ui::W - kNavW - 80; }
 // crate-yellow card with the way to get it
 static void update_panel() {
     using namespace ui;
-    const float bottom = H - kFooterH;
+    const float bottom = H - kFooterH - 58; // the account's card is below
     std::wstring date = plat::from_utf8(__DATE__); // "Nov  1 2026": one space, not the padding of a one-digit day
     for (size_t i; (i = date.find(L"  ")) != std::wstring::npos;) date.erase(i, 1);
     std::wstring ver = (s_version.empty() ? L"" : L"v" + s_version + L" · ") + L"built " + date;
-    text(ver, {28, bottom - 34, kNavW - 40, 20}, F_BODY_SMALL, col::alpha(col::on_surface_variant, 0.7f));
+    const bool card = s_update == UPD_AVAILABLE || s_update == UPD_INSTALLING || s_update == UPD_RESTARTING || s_update == UPD_INSTALL_FAILED;
+    if (!card) text(ver, {28, bottom - 32, kNavW - 40, 20}, F_BODY_SMALL, col::alpha(col::on_surface_variant, 0.7f)); // a card needs its room
     const u32 ink = col::on_tertiary_container, ink2 = col::alpha(col::on_tertiary_container, 0.8f);
     if (s_update == UPD_AVAILABLE) {
-        Rc c = {16, bottom - 164, kNavW - 32, 124};
+        Rc c = {16, bottom - 114, kNavW - 32, 106};
         fill(c, col::tertiary_container, 16);
-        text(L"Version " + s_update_tag + L" is out", {c.x + 16, c.y + 14, c.w - 32, 24}, F_LABEL, ink);
-        text(s_version.empty() ? L"A newer version" : L"You have " + s_version, {c.x + 16, c.y + 38, c.w - 32, 20}, F_BODY_SMALL, ink2);
-        if (button_tertiary(ID_UPDATE, {c.x + 16, c.y + 72, c.w - 32, 36}, L"Update now", ic::download)) install_update();
+        text(L"Version " + s_update_tag + L" is out", {c.x + 16, c.y + 8, c.w - 32, 24}, F_LABEL, ink);
+        text(s_version.empty() ? L"A newer version" : L"You have " + s_version, {c.x + 16, c.y + 32, c.w - 32, 20}, F_BODY_SMALL, ink2);
+        if (button_tertiary(ID_UPDATE, {c.x + 16, c.y + 60, c.w - 32, 36}, L"Update now", ic::download)) install_update();
         return;
     }
     if (s_update == UPD_INSTALLING || s_update == UPD_RESTARTING) {
         // M3 linear progress: the download's share, then full while the files are checked and swapped
-        Rc c = {16, bottom - 132, kNavW - 32, 92};
+        Rc c = {16, bottom - 100, kNavW - 32, 92};
         fill(c, col::tertiary_container, 16);
         const int phase = s_progress.phase;
         const long long done = s_progress.done, total = s_progress.total;
@@ -741,23 +744,24 @@ static void update_panel() {
     }
     if (s_update == UPD_INSTALL_FAILED) {
         // nothing was changed: try again, or take the release by hand
-        Rc c = {16, bottom - 190, kNavW - 32, 150}; // the navigation ends right above
+        Rc c = {16, bottom - 152, kNavW - 32, 148}; // the navigation ends right above
         fill(c, col::surface_high, 16);
         text(L"Update failed", {c.x + 16, c.y + 8, c.w - 32, 24}, F_LABEL, col::error);
         text(s_update_error + L". Your files are unchanged.", {c.x + 16, c.y + 30, c.w - 32, 52}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
         if (button_tonal(ID_UPDATE, {c.x + 16, c.y + 83, c.w - 32, 32}, L"Try again", ic::sync)) install_update();
-        if (button_text(ID_UPDATE_PAGE, {c.x + 16, c.y + 116, c.w - 32, 32}, L"Get it from GitHub", ic::download)) open_release();
+        if (button_text(ID_UPDATE_PAGE, {c.x + 16, c.y + 115, c.w - 32, 32}, L"Get it from GitHub", ic::download)) open_release();
         return;
     }
     const bool busy = s_update == UPD_CHECKING;
     const std::wstring label = busy ? L"Checking…" : L"Check for updates";
-    if (button_text(ID_UPDATE, {16, bottom - 98, text_width(label, F_LABEL) + 18 + 8 + 32, 36}, label, ic::sync, !busy)) check_updates();
+    if (button_text(ID_UPDATE, {16, bottom - 90, text_width(label, F_LABEL) + 18 + 8 + 32, 36}, label, ic::sync, !busy)) check_updates();
     if (s_update == UPD_LATEST)
-        text(L"You're up to date", {28, bottom - 58, kNavW - 40, 20}, F_BODY_SMALL, col::success);
-    else if (s_update == UPD_FAILED) text(L"Couldn't reach GitHub", {28, bottom - 58, kNavW - 40, 20}, F_BODY_SMALL, col::error);
+        text(L"You're up to date", {28, bottom - 50, kNavW - 40, 20}, F_BODY_SMALL, col::success);
+    else if (s_update == UPD_FAILED) text(L"Couldn't reach GitHub", {28, bottom - 50, kNavW - 40, 20}, F_BODY_SMALL, col::error);
 }
 
 static void maps_scan(); // the Maps page
+static AccountApp account_app();
 
 static void nav() {
     using namespace ui;
@@ -769,23 +773,25 @@ static void nav() {
     // what the launcher is for first and larger, the rest under a line; page: s_page's value for it
     struct Item { const wchar_t* label; wchar_t glyph; int page; bool main; } items[] = {
         {L"Online", ic::game, 3, true}, {L"Offline Battle", ic::play, 5, true}, {L"Maps", ic::folder, 4, true},
+        {L"Community", ic::sparkle, 6, true},
         {L"Story Mode", ic::disc, 0, false}, {L"Settings", ic::settings, 1, false}, {L"Patch notes", ic::notes, 2, false}};
-    const float main_h = 44, main_pitch = 46, other_h = 32, other_pitch = 33, main_y = 124; // it ends above update_panel()'s cards
+    const float main_h = 41, main_pitch = 42, other_h = 29, other_pitch = 30, main_y = 122; // it ends above update_panel()'s cards
     float y = main_y;
-    Rc rects[6], at;
-    for (int i = 0; i < 6; i++) {
+    Rc rects[7], at;
+    for (int i = 0; i < 7; i++) {
         if (i && items[i - 1].main && !items[i].main) {
             line(32, y + 6.5f, kNavW - 32, y + 6.5f, col::outline_variant);
-            y += 16;
+            y += 14;
         }
         rects[i] = {16, y, kNavW - 32, items[i].main ? main_h : other_h};
         y += items[i].main ? main_pitch : other_pitch;
         if (items[i].page == s_page) at = rects[i];
     }
+    if (s_page == 7) at = {-kNavW, main_y, kNavW - 32, main_h}; // the account's card shows by itself
     // the active indicator slides between items
     const float ind_y = anim(ID_NAV + 9, at.y, 18), ind_h = anim(ID_NAV + 8, at.h, 18);
     fill({at.x, ind_y, at.w, ind_h}, col::secondary_container, ind_h / 2);
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 7; i++) {
         const Item& it = items[i];
         const Rc r = rects[i];
         const bool sel = s_page == it.page;
@@ -798,19 +804,35 @@ static void nav() {
             s_page = it.page;
             s_notes_scroll = 0;
             close_popup();
-            if (s_page == 4) maps_scan();
+            if (s_page == 4 || s_page == 6) maps_scan();
+            community_leave();
+            account_leave();
             request_frame();
         }
     }
-    { // the Discord server, in the browser: a speech bubble (neither icon font has one here) and a link
-        const Rc r = {16, y, kNavW - 32, other_h};
+    if (account_card(account_app(), {12, H - kFooterH - 64, kNavW - 24, 54}, s_page == 7) && s_page != 7 && !s_room) {
+        s_page = 7;
+        close_popup();
+        community_leave();
+        account_leave();
+        request_frame();
+    }
+    if (s_update != UPD_INSTALL_FAILED) { // (that card needs the room) the project's pages, in the browser, side by side: a third row would reach update_panel()'s cards
+        const Rc r = {16, y, 106, other_h}; // Discord: a speech bubble (neither icon font has one here)
         state_layer(r, ID_DISCORD_LINK, col::on_surface, r.h / 2);
         const float bx = r.x + 18, by = r.y + 7;
         fill({bx, by, 20, 14}, col::tertiary, 5);
         for (int i = 0; i < 4; i++) line(bx + 5 + i, by + 13, bx + 5, by + 18 - i, col::tertiary, 1.5f); // its tail
         for (float dx : {6.0f, 10.0f, 14.0f}) circle(bx + dx, by + 7, 1.5f, col::surface_low);
-        text(L"Discord: help and news", {r.x + 56, r.y, r.w - 60, r.h}, F_LABEL, col::on_surface_variant);
+        text(L"Discord", {r.x + 46, r.y, r.w - 46, r.h}, F_LABEL, col::on_surface_variant);
         if (clicked(ID_DISCORD_LINK, r)) plat::open_url(kDiscordUrl);
+
+        const Rc f = {r.x + r.w, y, kNavW - 32 - r.w, other_h}; // Facebook: an f in a disc
+        state_layer(f, ID_FACEBOOK_LINK, col::on_surface, f.h / 2);
+        circle(f.x + 20, f.y + f.h / 2, 10, col::tertiary);
+        text(L"f", {f.x + 10, f.y, 20, f.h}, F_TITLE, col::surface_low, A_CENTER);
+        text(L"Facebook", {f.x + 38, f.y, f.w - 38, f.h}, F_LABEL, col::on_surface_variant);
+        if (clicked(ID_FACEBOOK_LINK, f)) plat::open_url(kFacebookUrl);
     }
     update_panel();
 }
@@ -1041,6 +1063,7 @@ static void page_story() {
     if (s_room) sub = L"A room is open. Leave it first to play here.";
     else if (s_game) sub = L"Team Buddies is up and running. Have fun!";
     else if (s_disc.state == 0) sub = L"Choose your Team Buddies disc first, down in the corner.";
+    else if (s_disc.old) sub = L"This disc no longer works. You need the European one, SCES-02986: choose it down in the corner.";
     else if (s_disc.state == 2) sub = L"That doesn't look like Team Buddies. Pick another disc, or hit Play to try it anyway."; // the check may miss
     else if (s_disc.state != 1) sub = L"The disc image isn't where it used to be. Choose it again, down in the corner.";
     page_header(L"Story Mode", sub.c_str());
@@ -1052,7 +1075,7 @@ static void page_story() {
     text(L"Your story, your saves", {pc.x + 20, pc.y + 16, x0 - pc.x - 40, 26}, F_TITLE, col::on_surface);
     const std::wstring hint = s_pads.empty() ? L"The keyboard's ready. Plug a controller in whenever you like."
                                              : L"The keyboard's ready, and so is " + s_pads[0] + L".";
-    if (button_hero(ID_PLAY, {pc.x + 20, pc.y + 102, 148, 46}, L"Play", ic::play, can_play && (s_disc.state == 1 || s_disc.state == 2))) play();
+    if (button_hero(ID_PLAY, {pc.x + 20, pc.y + 102, 148, 46}, L"Play", ic::play, can_play && !s_disc.old && (s_disc.state == 1 || s_disc.state == 2))) play();
     text_fit(hint, {pc.x + 20, pc.y + 44, x0 - pc.x - 60, 54}, F_BODY_SMALL, col::on_surface_variant);
     buddy(x0, pc.y + 48, bw, col::primary, true, false);
 
@@ -1064,7 +1087,7 @@ static void page_story() {
     icon(ic::save, {sc.x + 14, sc.y + 10, 32, 32}, col::on_secondary_container);
     const std::wstring mv = s_save.count == 0 ? L"No saves yet"
                           : std::to_wstring(s_save.count) + (s_save.count == 1 ? L" save" : L" saves");
-    const std::wstring md = s_save.count == 0 ? std::wstring(L"They'll land in savedata") + plat::kSep + (s_disc.code.empty() ? kDefaultCode : s_disc.code.c_str())
+    const std::wstring md = s_save.count == 0 ? std::wstring(L"They'll land in savedata") + plat::kSep + kDiscCode
                                               : L"Last saved " + ago(s_save.newest);
     const float mw = text_width(mv, F_TITLE);
     text(mv, {sc.x + 60, sc.y, mw + 4, sc.h}, F_TITLE, col::on_surface);
@@ -1729,9 +1752,6 @@ static float notes_list(const std::vector<NoteLine>& notes, Rc view, float& scro
 struct OnlineIds { int state = 0; std::wstring key; uint64_t build = 0, disc = 0; int proto = 0; } static s_ids; // 0 none, 1 asking, 2 known, 3 failed
 static std::mutex s_ids_mutex;
 static std::string s_code;      // the room code being typed
-static std::string s_name;      // the nickname being typed (its cleaned copy is g_settings.nickname)
-static bool s_name_on = false;  // keys go to the nickname, not the room code
-static bool s_name_read = false; // s_name holds the settings' nickname
 static bool s_list_on;          // the room list runs (online_list_start)
 
 static void online_changed() { plat::post(MSG_ONLINE, 0); }
@@ -1783,9 +1803,9 @@ static bool online_ids(uint64_t& build, uint64_t& disc) {
 static tbm::About my_about() {
     std::lock_guard<std::mutex> g(s_ids_mutex);
     return tbm::about_make(plat::to_utf8(s_version).c_str(), (uint16_t)s_ids.proto,
-                           s_disc.known ? plat::to_utf8(s_disc.known->code).c_str() : "");
+                           plat::to_utf8(kDiscCode).c_str());
 }
-// "Version 0.15.0  ·  USA disc (SLUS-00869)"
+// "Version 0.15.0  ·  European disc (SCES-02986)"
 static std::wstring about_line(const tbm::About& a) {
     const std::string v = tbm::about_version(a), d = tbm::about_disc(a);
     if (!a.proto && v.empty()) return L"Older version";
@@ -1799,7 +1819,7 @@ static void online_tick() {
     const bool quick_wait = s_room && v.quick && !v.between && !v.playing && (v.stage == 1 || v.stage == 4);
     const bool page = s_page == 3 && !first_start_on(); // the game may not be made yet
     const bool want = page && s_disc.state == 1 && (s_room ? quick_wait : !s_game);
-    if (!s_room) plat::text_input(page && !s_game);
+    if (!s_room) plat::text_input((page && !s_game) || (s_page == 6 && community_typing()) || (s_page == 7 && account_typing()));
     uint64_t build = 0, disc = 0;
     if (want && !s_list_on && online_ids(build, disc)) {
         online_list_start(g_settings.match_server, build, disc, online_changed);
@@ -1833,10 +1853,10 @@ static std::wstring others_note(const OnlineList& L) {
                L" using another disc image: you need the same one to play together.";
     if (L.other_both > 0 && s_update == UPD_AVAILABLE)
         return who(L.other_both) +
-               L" on another version or the other region's disc (USA / Europe). A newer version is out: update first.";
+               L" on another version or another disc. A newer version is out: update first.";
     if (L.other_both > 0)
         return who(L.other_both) +
-               L" using the other region's disc (USA / Europe) or another version: you can't play together.";
+               L" using another disc or another version: you can't play together.";
     return L"";
 }
 static void others_banner(const std::wstring& note, Rc r) {
@@ -1866,6 +1886,7 @@ static void room_ended() {
     plat::kill_timer(TIMER_ROOM);
 }
 
+static std::string s_pass_sent;
 static void room_tick() {
     if (!s_room) return;
     online_tick();
@@ -1874,6 +1895,12 @@ static void room_tick() {
         return;
     }
     room_chat_new();
+    if (!s_rv.solo) { // who plays here, for the match server; again now and then, a line may be lost
+        static int turn;
+        const std::string p = community::pass();
+        if (p != s_pass_sent || turn++ % 20 == 0) room_link_send(("pass " + p).c_str());
+        s_pass_sent = p;
+    }
     if (s_rv.playing) plat::hide_window();      // the match's window is up
     else if (s_rv.between) plat::show_window(); // a battle is over: the next one is picked here
     if (s_rv.solo && s_rv.playing) s_solo_again = true; // when the battle ends the game ends: the room comes back
@@ -1889,6 +1916,7 @@ static void online_go(std::vector<std::string> args) {
     args.push_back("--control");
     args.push_back(std::to_string(port));
     s_room = true;
+    s_pass_sent = "?"; // this game has not heard it
     s_room_listed = std::find(args.begin(), args.end(), "--listed") != args.end();
     s_rv = RoomView();
     start(args, false);
@@ -2010,7 +2038,7 @@ static int solo_map_teams() {
 static std::map<std::string, ui::Picture> s_pics;   // by file name without .png
 static std::atomic<int> s_pics_state{0};             // 0 not asked, 1 being made, 2 made (to read)
 static std::wstring s_pics_exe, s_pics_dir;          // for the worker
-static std::wstring pics_dir() { return s_dir + L"mappics" + plat::kSep + (s_disc.code.empty() ? std::wstring(L"disc") : s_disc.code) + plat::kSep; }
+static std::wstring pics_dir() { return s_dir + L"mappics" + plat::kSep + kDiscCode + plat::kSep; }
 static void pics_worker() {
     plat::run_wait(s_pics_exe, s_dir, {"--map-pictures", plat::to_utf8(s_pics_dir)});
     s_pics_state = 2;
@@ -2347,7 +2375,7 @@ static void room_chat_box(Rc r, const RoomView& v, const u32* team) {
     for (int i = first; i < (int)said.size(); i++) {
         const RoomChat& c = said[i];
         const float y = r.y + 6 + (i - first) * lh;
-        std::wstring who = c.player == v.me ? L"You" : !v.name[c.player].empty() ? plat::from_utf8(v.name[c.player])
+        std::wstring who = c.player == v.me ? L"You" : !v.name[c.player].empty() ? (v.reg[c.player] ? L"" : L"[GUEST]") + plat::from_utf8(v.name[c.player])
                                                      : L"Player " + std::to_wstring(c.player + 1);
         who += L":";
         const float ww = text_width(who, F_LABEL) + 8;
@@ -2362,6 +2390,15 @@ static void room_chat_box(Rc r, const RoomView& v, const u32* team) {
     text(typed ? plat::from_utf8(s_chat) + (s_chat_on ? L"|" : L"") : L"Say something", {in.x + 12, in.y, in.w - 24, in.h},
          F_BODY, typed ? col::on_surface : col::on_surface_variant);
     if (button_tonal(ID_ONL_SEND, {in.r() + 8, in.y, 88, ih}, L"Send", 0, !s_chat.empty() && chat_live(v))) chat_send();
+}
+
+// a player's name in its seat: narrow with six, so a guest's [GUEST] goes over the name there
+static void seat_name(const std::string& name, bool reg, Rc s) {
+    using namespace ui;
+    const float w = s.w - 22;
+    if (reg || text_width(L"[GUEST]" + plat::from_utf8(name), F_LABEL) <= w) { player_name(name, reg, {s.x + 14, s.y + 10, w, 20}, F_LABEL, col::on_surface); return; }
+    text(L"[GUEST]", {s.x + 14, s.y + 3, w, 16}, F_LABEL_SMALL, col::outline);
+    text(plat::from_utf8(name), {s.x + 14, s.y + 18, w, 20}, F_LABEL, col::on_surface);
 }
 
 static void page_room() {
@@ -2471,8 +2508,8 @@ static void page_room() {
         fill(s, st ? col::surface_high : col::surface_low, 12);
         if (st) fill({s.x, s.y, 6, s.h}, kTeam[k], 3);
         const std::wstring who = st && !v.name[k].empty() ? plat::from_utf8(v.name[k]) : L"P" + std::to_wstring(k + 1);
-        text(who + (k == v.me && st ? L"  (you)" : L""), {s.x + 16, s.y + 10, s.w - 24, 20}, F_LABEL,
-             st ? col::on_surface : col::on_surface_variant);
+        if (st && !v.name[k].empty()) seat_name(v.name[k], v.reg[k], s);
+        else text(who + (k == v.me && st ? L"  (you)" : L""), {s.x + 16, s.y + 10, s.w - 24, 20}, F_LABEL, st ? col::on_surface : col::on_surface_variant);
         static const wchar_t* const kState[] = {L"Empty", L"Joining...", L"In", L"Ready"};
         std::wstring state = k == 0 && st ? L"Host" : kState[std::clamp(st, 0, 3)];
         if (st && k != v.me && v.ping[k] >= 0) state += L"  \u00B7  " + std::to_wstring(v.ping[k]) + L" ms";
@@ -2533,15 +2570,9 @@ void app_char(wchar_t c) {
         plat::redraw();
         return;
     }
+    if (s_page == 6) { community_char(c); return; }
+    if (s_page == 7 || (s_page == 3 && account_kind() != ACC_GUEST && account_kind() != ACC_PLAYER)) { account_char(c); return; }
     if (s_page != 3 || s_game) return;
-    if (s_name_on) { // the nickname: printable ASCII, saved as it is typed
-        if (c == L'\b') { if (!s_name.empty()) s_name.pop_back(); }
-        else if (c >= L' ' && c <= L'~' && (int)s_name.size() < NICKNAME_MAX && !(c == L' ' && s_name.empty())) s_name += (char)c;
-        g_settings.nickname = settings_nickname(s_name);
-        save();
-        plat::redraw();
-        return;
-    }
     if (c == L'\b') { if (!s_code.empty()) s_code.pop_back(); }
     else {
         const char u = (char)towupper(c);
@@ -2556,7 +2587,7 @@ static float s_rooms_scroll = 0;
 static void room_rows(const OnlineList& L, Rc view, bool ready) {
     using namespace ui;
     const tbm::About mine = my_about();
-    const float gap = 6, tx = 214, tw = view.w - tx - 96; // the text's column, clear of the button
+    const float gap = 6, tx = 334, tw = view.w - tx - 96; // the text's column, clear of the button
     std::vector<std::wstring> why;
     std::vector<float> h;
     float total = -gap;
@@ -2577,8 +2608,9 @@ static void room_rows(const OnlineList& L, Rc view, bool ready) {
         fill(row, r.can_join ? col::surface_high : col::surface_low, 10);
         const u32 ink = r.can_join ? col::on_surface : col::on_surface_variant;
         text(plat::from_utf8(r.code), {row.x + 14, row.y, 90, 40}, F_TITLE, ink);
-        text(std::to_wstring(r.players) + L" of 6 players", {row.x + 104, row.y, 104, 40}, F_BODY_SMALL, col::on_surface_variant);
-        if (r.told) text(about_line(r.about), {row.x + tx, row.y, tw, 40}, F_BODY_SMALL, ink);
+        if (!r.host.empty()) player_name(r.host, r.reg, {row.x + 92, row.y, 176, 40}, F_LABEL, ink);
+        text(std::to_wstring(r.players) + L" of 6", {row.x + 276, row.y, 50, 40}, F_BODY_SMALL, col::on_surface_variant);
+        if (r.told) text(r.can_join ? L"Version " + plat::from_utf8(tbm::about_version(r.about)) : about_line(r.about), {row.x + tx, row.y, tw, 40}, F_BODY_SMALL, ink);
         if (r.can_join) {
             if (button_tonal(ID_ONL_ROOM + (int)k, {row.r() - 80, row.y + 4, 72, 32}, L"Join", 0, ready)) online_go({"--code", r.code});
         } else {
@@ -2600,6 +2632,9 @@ static void page_online() {
     const float cx = content_x(), cw = content_w();
     const bool server = !g_settings.match_server.empty();
     const bool ready = s_disc.state == 1 && !s_game;
+    const AccountKind who = account_kind();
+    if (who != ACC_GUEST && who != ACC_PLAYER) { account_ask(account_app()); return; }
+    if (who == ACC_PLAYER) community::pass(); // here by the time a room opens
     page_header(L"Online", L"Up to four players over the internet, up to six on custom maps with enough bases.");
 
     // ways in: Quick Match and a new room on the first line, a friend's code on the second
@@ -2620,26 +2655,15 @@ static void page_online() {
     const float ky = mc.y + 104, lw = text_width(L"Got a code? Type it:", F_BODY) + 16;
     text(L"Got a code? Type it:", {mc.x + 20, ky, lw, 40}, F_BODY, col::on_surface_variant);
     const float kx = mc.x + 20 + lw;
-    if (clicked(ID_ONL_CODE, {kx, ky, 5 * 36, 40})) s_name_on = false;
     for (int i = 0; i < 5; i++) {
         Rc b = {kx + i * 36, ky, 32, 40};
         const bool cur = (int)s_code.size() == i;
         fill(b, col::surface_highest, 8);
-        if (cur && ready && !s_name_on) stroke(b, col::primary, 8, 2);
+        if (cur && ready) stroke(b, col::primary, 8, 2);
         if (i < (int)s_code.size()) text(std::wstring(1, (wchar_t)s_code[i]), b, F_TITLE, col::on_surface, A_CENTER);
     }
     if (button_filled(ID_ONL_JOIN, {kx + 5 * 36 + 10, ky, 96, 40}, L"Join", 0, ready && server && s_code.size() == 5))
         online_go({"--code", s_code});
-    // the nickname the other players see (the game's player list, the waiting room): click, then type
-    if (!s_name_read) { s_name = g_settings.nickname; s_name_read = true; }
-    const Rc nb = {mc.r() - 20 - 200, ky, 200, 40};
-    if (clicked(ID_ONL_NAME, nb)) s_name_on = true;
-    fill(nb, col::surface_highest, 8);
-    if (s_name_on && !s_game) stroke(nb, col::primary, 8, 2);
-    const bool typed = !s_name.empty() || s_name_on;
-    text(typed ? plat::from_utf8(s_name) + (s_name_on ? L"|" : L"") : L"Your name", {nb.x + 14, nb.y, nb.w - 28, nb.h},
-         F_BODY, typed ? col::on_surface : col::on_surface_variant);
-
     // the server's listed rooms
     Rc lc = {cx, 292, cw, H - kFooterH - 292 - 16};
     fill(lc, col::surface_container, 16);
@@ -2684,6 +2708,7 @@ struct MapRow {
     bool ok = false;
     std::wstring err;         // why the game leaves it out
     std::wstring name, author, version, id, base, modes;
+    int base_map = -1;        // the game's map it plays as
     std::wstring made_from;   // the game's level it was made from (the base map's when it doesn't say)
     long long bytes = 0, level = 0;
     int pictures = 0;
@@ -2761,6 +2786,7 @@ static MapRow map_row(const std::wstring& path, const std::wstring& file) {
     r.id = plat::from_utf8(m.id);
     r.level = (long long)m.level.size();
     r.pictures = (int)m.textures.size();
+    r.base_map = m.base;
     if (m.base >= 0) r.base = map_name(m.base);
     r.made_from = m.made_from >= 0 ? map_name(m.made_from) : r.base;
     static const struct { unsigned bit; const wchar_t* name; } kModes[] = {{tbmap::DEATHMATCH, L"Death Match"},
@@ -2820,10 +2846,19 @@ void app_map_chosen(const std::wstring& path) {
     ui::request_frame();
 }
 
-// a file dragged onto the window: a custom level, or the disc
+static community::Files community_files() { return {s_dir, maps_dir(), s_disc.state == 1 ? s_disc.track : std::wstring()}; }
+
+// a file dragged onto the window: a custom level, one to be checked, or the disc
 void app_file_dropped(const std::wstring& path) {
     std::wstring low = path;
     std::transform(low.begin(), low.end(), low.begin(), ::towlower);
+    if (low.size() > 9 && low.compare(low.size() - 9, 9, L".tbreview") == 0) { // from the maps server's panel, to be checked
+        if (!s_room) s_page = 6;
+        maps_scan();
+        community::files(community_files());
+        community::review_open(path);
+        return;
+    }
     if (low.size() <= 6 || low.compare(low.size() - 6, 6, L".tbmap") != 0) { app_disc_chosen(path); return; }
     if (!s_room) s_page = 4;
     maps_scan(); // the list app_map_chosen looks for the same id in
@@ -2871,7 +2906,7 @@ static const wchar_t* const kEditorMin = L"v0.3.0";
 static std::wstring ed_root() { return s_dir + L"leveleditor" + plat::kSep; }
 static std::wstring ed_keys_file() { return ed_root() + L"keys.txt"; }
 static std::wstring ed_work() { return ed_root() + L"work"; }   // the open custom map's edit: made again at each open
-static std::wstring ed_data() { return ed_root() + L"data" + plat::kSep + (s_disc.code.empty() ? L"disc" : s_disc.code); }
+static std::wstring ed_data() { return ed_root() + L"data" + plat::kSep + kDiscCode; }
 static std::wstring ed_tool(const wchar_t* name) {
     return ed_root() + L"editor" + plat::kSep + L"tools" + plat::kSep + name;
 }
@@ -2882,7 +2917,7 @@ static std::wstring ed_python() {
     return ed_root() + L"python/bin/python3";
 #endif
 }
-static bool ed_disc_ok() { return s_disc.state == 1 && s_disc.code == L"SCES-02986"; }
+static bool ed_disc_ok() { return s_disc.state == 1; }
 static std::filesystem::path fs_path(const std::wstring& p) {
 #ifdef _WIN32
     return std::filesystem::path(p);
@@ -3422,7 +3457,7 @@ static void page_maps() {
     if (s_ed_new >= 0) { const int m = s_ed_new; s_ed_new = -1; ed_new_map(m); } // picked in the map picker
     const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING;
     const bool can_edit = ed_disc_ok() && !s_game && !busy;
-    const bool can_play = s_disc.state == 1 && s_disc.code != L"SCES-01923" && !s_game; // that disc's game has no custom levels
+    const bool can_play = s_disc.state == 1 && !s_game;
     const float cardw = (w - 12) / 2, right = x + cardw + 12; // two rows of two
     if (map_card(ID_ED_NEW, {x, 122, cardw, 66}, L"From a game map", L"Take one of the game's maps and change it.", ic::edit, true, can_edit)) {
         std::vector<int> maps;
@@ -3435,9 +3470,7 @@ static void page_maps() {
     if (map_card(ID_MAPS_ADD, {right, 198, cardw, 66}, L"Add a .tbmap file", L"Pick one you were sent, or drop it here.", ic::download, false, true)) plat::choose_map();
     float y = 276;
     if (!ed_disc_ok()) { // why the cards are off
-        const std::wstring why = s_disc.state != 1 ? L"Choose your disc, down in the corner, to make and play maps."
-            : can_play || s_game ? L"Making and changing maps needs the European disc (SCES-02986). With this one you can add and play them."
-                                 : L"Custom maps don't work with this disc (SCES-01923). The other European one (SCES-02986) does everything.";
+        const std::wstring why = L"Choose your disc, down in the corner, to make and play maps.";
         const Rc r = {x, y, w, 44};
         fill(r, col::surface_high, 12);
         icon(ic::info, {r.x + 16, r.y, 20, r.h}, col::tertiary);
@@ -3819,6 +3852,42 @@ static void hud_dialog() {
     if (chosen >= 0) hud_choose(chosen);
 }
 
+// ---------------------------------------------------------------- the Community page (community_page.cpp)
+static CommunityApp community_app() {
+    CommunityApp a;
+    a.page = {content_x(), 0, content_w(), ui::H - kFooterH};
+    for (const MapRow& m : s_maps)
+        if (m.ok) a.maps.push_back({plat::to_utf8(m.id), m.file, m.name, m.modes + L"  \u00B7  from " + m.made_from, m.base_map, m.host});
+    a.can_make = s_disc.state == 1;
+    a.can_play = s_disc.state == 1 && !s_game;
+    a.map_name = map_name;
+    a.base_type = base_type;
+    a.header = page_header;
+    a.fit = text_fit;
+    a.pictures = [](Rc r, int base, const std::string& id, float radius) {
+        if (!id.empty() && map_pictures(r, "cover_custom_" + id, "custom_" + id, radius)) return true;
+        return base >= 0 && map_pictures(r, "cover_" + std::to_string(base), "map_" + std::to_string(base), radius);
+    };
+    a.play = [](const std::string& id) { s_solo_want = id; solo_go(); };
+    return a;
+}
+static AccountApp account_app() {
+    AccountApp a;
+    a.page = {content_x(), 0, content_w(), ui::H - kFooterH};
+    a.header = page_header;
+    a.fit = text_fit;
+    a.buddy = buddy;
+    a.save = save;
+    return a;
+}
+// what its worker threads left: a line to say, levels that came or went
+static void community_news() {
+    if (community::take_maps_changed()) maps_scan();
+    account_keep(account_app());
+    const std::wstring n = community::take_news();
+    if (!n.empty()) snack(n);
+}
+
 // the guided first start instead of the pages, until the disc's game is there; the launcher's own questions wait for it
 static bool draw_first_start() {
     static bool was;
@@ -3848,7 +3917,8 @@ static void draw() {
     if (!ui::begin_frame()) return;
     if (draw_first_start()) return;
     pics_tick({});   // the maps' pictures, made once a launcher run
-    ui::set_modal(s_dlg || s_picker || s_hud);
+    const bool asks = s_page == 6 && community_modal();
+    ui::set_modal(s_dlg || s_picker || s_hud || asks || (s_page == 7 && account_modal()));
     if (s_page != 3 && !s_room) online_tick(); // the ONLINE page was left: its list and its typing stop
     if (s_page != 1 || s_tab != 4) s_cap_action = -1; // the Buttons tab was left while a key slot waited
     nav();
@@ -3857,11 +3927,18 @@ static void draw() {
     else if (s_page == 3) page_online();
     else if (s_page == 4) page_maps();
     else if (s_page == 5) page_solo();
+    else if (s_page == 7) account_draw(account_app());
+    else if (s_page == 6) {
+        community::files(community_files()); // the disc may have been changed
+        community_draw(community_app());
+    }
     else page_notes();
     footer();
     hud_dialog();
     ui::modal_drawing(true);
     picker_draw();
+    if (asks && !s_dlg && !s_hud) community_dialog(community_app());
+    if (s_page == 7 && account_modal() && !s_dlg && !s_hud) account_dialog(account_app());
     ui::modal_drawing(false);
     update_dialog();
     ui::modal_drawing(true); // the title bar's minimize and close work under the pop-up too
@@ -3889,6 +3966,64 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         if (s.page == 4) maps_scan();
         ui::snapshot(dir + L"launcher_" + s.name + L".png", draw, 2);
     }
+    account_shots(dir, draw, s_page);
+    { // a registered player's rooms and waiting room
+        community::View me;
+        me.signed_in = me.asked = true;
+        me.who = L"Mattia";
+        me.nick = "Mattia";
+        community::feed(me);
+        s_page = 3;
+        OnlineList l;
+        l.state = ONL_OK;
+        const int disc_was = s_disc.state;
+        const auto room = [&](const char* code, int players, const char* host, bool reg, bool can) {
+            OnlineRoom r;
+            r.code = code;
+            r.players = players;
+            r.host = host;
+            r.reg = reg;
+            r.told = true;
+            r.can_join = can;
+            r.same = can ? tbm::SAME_BUILD | tbm::SAME_DISC : 0;
+            r.about = tbm::about_make(can ? "0.18.0" : "0.17.0", can ? 34 : 33, "SCES-02986");
+            (can ? l.total : l.others)++;
+            l.rooms.push_back(r);
+        };
+        room("KQ7RM", 3, "PlayerOne", true, true);
+        room("W2HTC", 2, "Lucky Luca", false, true);
+        room("B9XNP", 1, "Snowy", true, true);
+        room("H8TWC", 2, "", false, false);
+        online_list_feed(l);
+        const std::wstring ver_was = s_version, title_was = s_disc.title;
+        s_disc.state = 1;
+        s_disc.title = L"Team Buddies";
+        s_version = L"0.18.0";
+        s_ids.proto = 34;
+        ui::snapshot(dir + L"launcher_account_rooms.png", draw, 2);
+        s_room = true;
+        s_rv = RoomView();
+        s_rv.heard = s_rv.host = s_rv.can_start = true;
+        s_rv.stage = 4;
+        s_rv.code = "KQ7RM";
+        s_rv.count = 4;
+        s_rv.slots = 6;
+        const char* const names[] = {"Mattia", "Lucky Luca", "Snowy", "Nomescelto"};
+        for (int k = 0; k < 4; k++) { s_rv.slot[k] = 3; s_rv.name[k] = names[k]; s_rv.reg[k] = k == 0 || k == 2; s_rv.ping[k] = k ? 20 + 14 * k : -1; }
+        ui::snapshot(dir + L"launcher_account_room6.png", draw, 2);
+        s_rv.slots = 4;
+        ui::snapshot(dir + L"launcher_account_room4.png", draw, 2);
+        s_room = false;
+        s_rv = RoomView();
+        s_disc.state = disc_was;
+        s_disc.title = title_was;
+        s_version = ver_was;
+        s_ids.proto = 0;
+        online_list_feed(OnlineList());
+        community::feed(community::View());
+    }
+    s_page = 6;
+    community_shots(dir, draw);
     { // the ONLINE page's waiting room, as a game in the background would send it
         s_page = 3;
         s_room = true;
@@ -3955,8 +4090,8 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
             const std::wstring had = s_version;
             s_version = L"0.16.0";
             s_ids.proto = 32;
-            const std::string here = s_disc.known ? plat::to_utf8(s_disc.known->code) : "SLUS-00869";
-            const char* const there = here == "SLUS-00869" ? "SCES-02986" : "SLUS-00869";
+            const std::string here = plat::to_utf8(kDiscCode);
+            const char* const there = "SLUS-00869"; // a 0.17.0 host's
             l = OnlineList();
             l.state = ONL_OK;
             room("KQ7RM", 3, build | disc, "0.16.0", 32, here.c_str());
@@ -4059,19 +4194,14 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     s_notes_scroll = 400; // the patch notes further down (snapshots step a whole second, so the scroll is there)
     ui::snapshot(dir + L"launcher_patch_notes_scrolled.png", draw, 2);
     s_notes_scroll = 0;
-    { // the Maps page: three maps and one left out, the editor at work, open, failed; the USA disc; no maps
+    { // the Maps page: three maps and one left out, the editor at work, open, failed; no maps
         const DiscInfo disc = s_disc;
         const std::vector<MapRow> maps = s_maps;
-        const auto use = [](const KnownDisc& k) {
-            s_disc = DiscInfo();
-            s_disc.state = 1;
-            s_disc.known = &k;
-            s_disc.code = k.code;
-            s_disc.title = L"Team Buddies (" + std::wstring(k.region) + L")";
-            s_disc.detail = L"Team Buddies.cue \u00B7 " + s_disc.code;
-        };
+        s_disc = DiscInfo();
+        s_disc.state = 1;
+        s_disc.title = L"Team Buddies (Europe)";
+        s_disc.detail = L"Team Buddies.cue \u00B7 " + std::wstring(kDiscCode);
         s_page = 4;
-        use(k_discs[1]);
         s_maps.clear();
         ui::snapshot(dir + L"launcher_maps_none.png", draw, 2);
         for (const wchar_t* n : {L"Red Quarry", L"Flat Quarry", L"Big Flat Quarry"}) {
@@ -4106,9 +4236,6 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::snapshot(dir + L"launcher_maps_editor_failed.png", draw, 2);
         s_ed = ED_IDLE;
         s_ed_share = -1;
-        use(k_discs[0]);
-        ui::snapshot(dir + L"launcher_maps_usa.png", draw, 2);
-        use(k_discs[1]);
         s_page = 0;
         ui::snapshot(dir + L"launcher_story_disc.png", draw, 2);
         s_page = 5;
@@ -4126,8 +4253,14 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::snapshot(dir + L"launcher_story_nodisc.png", draw, 2);
         s_disc.state = 2;
         s_disc.title = L"Not Team Buddies";
-        s_disc.detail = L"Other Game.cue \u00B7 the port needs SLUS-00869 or SCES-02986 or SCES-01923";
+        s_disc.detail = L"Other Game.cue \u00B7 the port needs SCES-02986";
         ui::snapshot(dir + L"launcher_story_othergame.png", draw, 2);
+        s_disc.old = true;
+        s_disc.title = kOldDiscTitle;
+        for (const OldDisc& d : k_old_discs) {
+            s_disc.detail = old_disc_detail(d);
+            ui::snapshot(dir + (&d == k_old_discs ? L"launcher_story_usa.png" : L"launcher_story_sces01923.png"), draw, 2);
+        }
         s_disc = disc;
         s_game = true;
         ui::snapshot(dir + L"launcher_story_running.png", draw, 2);
@@ -4287,7 +4420,7 @@ void app_init(const AppStart& st) {
     s_dir = st.dir;
     s_ini = st.ini;
     s_saves_root = st.card_dir.empty() ? s_dir + L"savedata" + plat::kSep : folder(st.card_dir);
-    s_saves = s_saves_root + kDefaultCode + plat::kSep;   // check_disc() moves it to the disc's own code
+    s_saves = s_saves_root + kDiscCode + plat::kSep;
     s_legacy = st.card_dir.empty() ? s_dir + L"memcards" + plat::kSep : folder(st.card_dir);
     s_cleanup_tries = st.updated ? 8 : 0;
     settings_load(s_ini);
@@ -4310,6 +4443,7 @@ void app_init(const AppStart& st) {
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
     first_start_init(s_dir);
     refresh_all();
+    community::init(community_files(), [] { plat::post(MSG_ONLINE, 0); });
 }
 
 void app_start() {
@@ -4346,6 +4480,7 @@ void app_timer(int id) {
     if (id == TIMER_ROOM) { room_tick(); return; }
     if (id == TIMER_PICS) { plat::redraw(); return; } // the map pictures are being made: read them when they are
     if (id == TIMER_EDITOR) { ed_tick(); return; }     // the level editor's next step
+    if (id == TIMER_COMMUNITY) { community_timer(); return; } // the search box: the typing stopped
     if (id == TIMER_FIRST) { first_start_tick(); return; } // the game being made from the disc
     plat::redraw();
 }
@@ -4354,13 +4489,14 @@ void app_message(int msg, int arg) {
     if (msg == MSG_GAME_EXITED) game_exited(arg);
     else if (msg == MSG_UPDATE_CHECKED) update_checked(arg);
     else if (msg == MSG_UPDATE_INSTALLED) update_installed(arg != 0);
-    else if (msg == MSG_ONLINE) plat::redraw();
+    else if (msg == MSG_ONLINE) { community_news(); plat::redraw(); }
 }
 
 void app_activated() {
     check_disc();
     if (!s_room && !s_game) tell_first_start(false);
-    if (s_page == 4) maps_scan(); // back from the level editor: its saves are there
+    community::files(community_files());
+    if (s_page == 4 || s_page == 6) maps_scan(); // back from the level editor: its saves are there
     aicache_scan();
     plat::redraw();
 }
@@ -4374,9 +4510,12 @@ void app_key_enter() {
         return;
     }
     if (s_page == 3) { // the ONLINE page: Enter joins the room whose code is typed
+        if (account_kind() != ACC_GUEST && account_kind() != ACC_PLAYER) { account_enter(account_app()); return; }
         if (!s_room && s_code.size() == 5 && s_disc.state == 1 && !g_settings.match_server.empty()) online_go({"--code", s_code});
         return;
     }
+    if (s_page == 6) { community_enter(); return; }
+    if (s_page == 7) { account_enter(account_app()); return; }
     if (s_page == 0 && !ui::popup_open() && (s_disc.state == 1 || s_disc.state == 2)) play(); // play() refuses during an update
     if (s_page == 5 && !ui::popup_open() && can_solo()) solo_new();
 }

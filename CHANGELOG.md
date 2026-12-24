@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Launcher: a link to the Facebook page (news) in the menu, beside the Discord one.
+- Launcher: a **Community** page with the maps other players shared. Look for one, get it, play it, and share yours after
+  signing in with Discord. Each map is checked before it shows, and is put together from your own disc.
+- Launcher: your **account** is at the bottom of the menu. Sign in with Discord and pick a nickname that nobody else can take: the
+  rooms and the open rooms' list mark you as a registered player. Without an account you choose a name once, the first time you
+  open Online, and the others see it as **[GUEST]Name**, in the battle too.
+
+### Removed
+- The USA disc (SLUS-00869) and the European one in English, French and German (SCES-01923) are no longer supported: this
+  version needs the European disc in English, Spanish and Italian (SCES-02986). With one of the others chosen the launcher
+  says so and asks for another. Their saves are left where they are, in `savedata`.
+
 ## 0.17.0 - 2026-12-23
 
 ### Added

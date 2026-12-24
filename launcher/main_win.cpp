@@ -10,11 +10,13 @@
 #include <objbase.h>
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <wincrypt.h>
 #include <algorithm>
 #include <map>
 
 #pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "comdlg32.lib")
+#pragma comment(lib, "crypt32.lib")
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
@@ -95,6 +97,26 @@ FILE* open_file(const std::wstring& path, const char* mode) {
     std::wstring m(mode, mode + strlen(mode));
     return _wfopen(path.c_str(), m.c_str());
 }
+bool write_secret(const std::wstring& path, const std::string& text) {
+    DATA_BLOB in = {(DWORD)text.size(), (BYTE*)text.data()}, out = {};
+    if (!CryptProtectData(&in, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) return false;
+    FILE* f = open_file(path, "wb");
+    const bool ok = f && fwrite(out.pbData, 1, out.cbData, f) == out.cbData;
+    if (f) fclose(f);
+    LocalFree(out.pbData);
+    return ok;
+}
+std::string read_secret(const std::wstring& path) {
+    BYTE b[4096];
+    FILE* f = open_file(path, "rb");
+    if (!f) return "";
+    DATA_BLOB in = {(DWORD)fread(b, 1, sizeof b, f), b}, out = {};
+    fclose(f);
+    if (!CryptUnprotectData(&in, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) return "";
+    std::string s((const char*)out.pbData, out.cbData);
+    LocalFree(out.pbData);
+    return s;
+}
 void make_dirs(const std::wstring& dir) {
     for (size_t i = 3; i <= dir.size(); i++)
         if (i == dir.size() || dir[i] == L'\\' || dir[i] == L'/') CreateDirectoryW(dir.substr(0, i).c_str(), nullptr);
@@ -164,7 +186,7 @@ void choose_disc() {
     ofn.lpstrFilter = L"Team Buddies disc image (*.cue)\0*.cue;*.bin;*.zip;*.7z;*.rar;*.iso;*.img;*.chd\0"; // the .cue lists the track files (.bin)
     ofn.lpstrFile = buf;
     ofn.nMaxFile = MAX_PATH;
-    ofn.lpstrTitle = L"Choose the .cue file of your Team Buddies disc (USA or Europe)";
+    ofn.lpstrTitle = L"Choose the .cue file of your Team Buddies disc (Europe, SCES-02986)";
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     if (GetOpenFileNameW(&ofn)) app_disc_chosen(buf); // the dialog is modal: the answer is there when it returns
 }

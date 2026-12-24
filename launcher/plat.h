@@ -28,6 +28,9 @@ FileInfo file_info(const std::wstring& path);
 std::vector<std::wstring> list_files(const std::wstring& dir, const std::wstring& suffix); // names, suffix any case
 FILE* open_file(const std::wstring& path, const char* mode);
 void make_dirs(const std::wstring& dir);
+// a secret (the community account's sign-in): readable by this user only (Windows: encrypted for the user; else mode 600)
+bool write_secret(const std::wstring& path, const std::string& text);
+std::string read_secret(const std::wstring& path); // "" none
 long long now_seconds();
 std::string changelog(); // the CHANGELOG.md built into the launcher
 
@@ -97,7 +100,7 @@ bool app_mouse_capture(int m);
 bool app_can_close();
 void app_disc_chosen(const std::wstring& path);
 void app_map_chosen(const std::wstring& path); // the Maps page's Add a .tbmap file
-void app_file_dropped(const std::wstring& path); // a file dragged onto the window: a .tbmap or the disc
+void app_file_dropped(const std::wstring& path); // a file dragged onto the window: a .tbmap, a .tbreview or the disc
 void app_char(wchar_t c);  // a typed character while plat::text_input is on; L'\b' = Backspace
 void app_shots(const std::wstring& dir); // test harness: every page to PNGs
 void app_shutdown();

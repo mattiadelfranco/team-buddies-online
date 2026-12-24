@@ -36,7 +36,8 @@ bool level_label(const u16* vram, const u16 (*sprites)[7], const char* const wor
 // pads, and FOUR over FORDS in the game's letters, from quarry, flog, doggie = BUDDIES.DAT entries 367, 375 and 380
 // (the loading pictures of Quarrelsome Quarry, Flog Raw and Hot Doggie, 640 x 480 16-bit TIMs): A E L O R S U from
 // Quarry's name, F G from Flog Raw's, D T from Hot Doggie's. out: 640 x 480 u16, PSX 15-bit. Integers only. False
-// with err set when the level or a picture is not the one expected.
+// with err set when the level or a picture is not the one expected. Not used yet: those entries are the USA disc's; the
+// European discs draw their pictures at 640 x 512, so there the extra maps still show Quarry's.
 bool level_loading(const std::vector<u8>& level, const std::vector<u8>& quarry, const std::vector<u8>& flog,
                    const std::vector<u8>& doggie, std::vector<u16>& out, std::string& err);
 // The same for another map: words[0] over words[1] (words[1] null or "": one line, in the middle), of the letters

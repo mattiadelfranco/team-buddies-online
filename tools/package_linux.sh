@@ -1,6 +1,6 @@
 #!/bin/sh
 # package_linux.sh - the portable Linux release archive for GitHub, as package_win.sh makes the Windows zip:
-# an explicit list of files (the program of each disc, maker/, the launcher and libSDL3.so.0 from the build folder, the docs, the licences), so
+# an explicit list of files (the game's program, maker/, the launcher and libSDL3.so.0 from the build folder, the docs, the licences), so
 # settings, logs, saves and anything from the disc never end up in it; dist/SHA256SUMS.txt gets its line.
 #   tools/package_linux.sh <version> <source url>     (OUT = the build folder, default build-linux; DIST = dist/)
 set -eu
@@ -13,12 +13,12 @@ echo "$SOURCE" | grep -Eq '^https://[^[:space:]|&]+$' || { echo "bad source url 
 NAME=TeamBuddies-$VERSION-linux-x86_64
 DIST=${DIST:-$ROOT/dist}
 
-# the binaries must exist and be newer than every runtime source. The program of each disc goes in, so a player only
-# chooses their .cue; none holds the game's code (build.sh engine, with GAME set): the launcher makes that
+# the binaries must exist and be newer than every runtime source. It does
+# not hold the game's code (build.sh engine): the launcher makes that
 # from the player's disc with maker/ (tools/package_maker.sh, which takes LLVM, LLD and TOOL_LIBS)
-GAMES="TeamBuddies TeamBuddiesEU TeamBuddiesEU2"
+GAMES="TeamBuddiesEU"
 for f in $GAMES TeamBuddiesLauncher libSDL3.so.0; do
-    [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - GAME=<name> build.sh engine makes each game, build.sh launcher the launcher"; exit 1; }; done
+    [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - build.sh engine makes the game, build.sh launcher the launcher"; exit 1; }; done
 for g in $GAMES; do
     newer=$(find "$ROOT/runtime" -type f -newer "$OUT/$g" | head -n 1)
     [ -z "$newer" ] || { echo "$newer is newer than $g - build it again"; exit 1; }
@@ -34,16 +34,18 @@ trap 'rm -rf "$STAGE"' EXIT
 D=$STAGE/$NAME
 mkdir -p "$D/licenses"
 for g in $GAMES; do cp "$OUT/$g" "$D/"; done
+# the launchers up to 0.17.0 install only a package with a program of this name, once the USA disc's game: now the launcher
+cp "$OUT/TeamBuddiesLauncher" "$D/TeamBuddies"
 cp "$OUT/TeamBuddiesLauncher" "$OUT/libSDL3.so.0" "$ROOT/CHANGELOG.md" "$ROOT/LICENSE" "$ROOT/docs/PLAYING.md" "$D/"
 cp "$ROOT/licenses/"* "$D/licenses/"
 sed -e "s|{VERSION}|$VERSION|g" -e "s|{SOURCE}|$SOURCE|g" "$ROOT/tools/release/README-linux.txt" | tr -d '\r' > "$D/README.txt"
 sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
 MAKER=$(cd "$D" && find maker -type f)
 find "$D" -type f -exec chmod 644 {} +
-for f in $GAMES TeamBuddiesLauncher maker/make_game maker/recomp maker/bin/clang maker/bin/ld.lld; do chmod 755 "$D/$f"; done
+for f in $GAMES TeamBuddies TeamBuddiesLauncher maker/make_game maker/recomp maker/bin/clang maker/bin/ld.lld; do chmod 755 "$D/$f"; done
 
 # exactly these files, nothing else
-{ printf '%s\n' $GAMES TeamBuddiesLauncher libSDL3.so.0 CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"
+{ printf '%s\n' $GAMES TeamBuddies TeamBuddiesLauncher libSDL3.so.0 CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"
 (cd "$D" && find . -type f | sed 's|^\./||' | sort) > "$STAGE/actual"
 cmp -s "$STAGE/expected" "$STAGE/actual" || { echo "unexpected package contents:"; diff "$STAGE/expected" "$STAGE/actual"; exit 1; }
 

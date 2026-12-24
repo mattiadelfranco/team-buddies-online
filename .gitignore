@@ -54,3 +54,4 @@ Thumbs.db
 desktop.ini
 /build-macos/
 /build-macos-*/
+__pycache__/

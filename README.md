@@ -1,6 +1,7 @@
-<p align="center"><img src="docs/images/banner.svg" width="100%" alt="Team Buddies Online: native for Windows, Linux and Mac"></p>
+<p align="center"><img src="docs/images/banner.png" width="100%" alt="Team Buddies Online: native for Windows, Linux and Mac"></p>
 
 <p align="center">
+  <a href="https://www.tbonline.it">Website</a> ·
   <a href="#online-play">Online play</a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#controls">Controls</a> ·
@@ -8,7 +9,8 @@
   <a href="docs/PLAYING.md">Players' guide</a> ·
   <a href="docs/BUILDING.md">Building</a> ·
   <a href="CHANGELOG.md">Changes</a> ·
-  <a href="https://discord.gg/unfwrabEQ">Discord</a> ·
+  <a href="https://discord.gg/WtsFn2d9ad">Discord</a> ·
+  <a href="https://www.facebook.com/teambuddiesonline">Facebook</a> ·
   <a href="#credits">Credits</a>
 </p>
 
@@ -22,12 +24,16 @@ It is a fork of
 [LostTheCodeInside/team-buddies-revival-pc](https://github.com/LostTheCodeInside/team-buddies-revival-pc), the port that
 made all of this possible. See [Credits](#credits).
 
-**[Join the official Discord server](https://discord.gg/unfwrabEQ)** for support, bug reports and news. The launcher's
+**[Visit the website, tbonline.it](https://www.tbonline.it)** for the downloads, the rooms open right now and the community's newest maps.
+
+**[Join the official Discord server](https://discord.gg/WtsFn2d9ad)** for support, bug reports and news. The launcher's
 menu links to it too.
 
+**[Follow the Facebook page](https://www.facebook.com/teambuddiesonline)** for news about the game and its level editor.
+
 > [!IMPORTANT]
-> Bring your own disc: you need a disc image of the **USA** or the **European** release
-> ([which ones](#supported-discs)). Nothing from the game is included.
+> Bring your own disc: you need a disc image of the **European** release
+> ([which one](#supported-disc)). Nothing from the game is included.
 
 <p align="center">
   <img src="docs/images/launcher-online.png" width="49%" alt="The launcher's waiting room: players, rules and chat">
@@ -55,16 +61,13 @@ launcher offers it once, the first time it opens; the game's own HUD stays the d
 The hardware renderer uses Direct3D 11 on Windows and Vulkan on Linux and macOS; a software renderer (the one used
 without Vulkan drivers) draws the original picture.
 
-## Supported discs
+## Supported disc
 
-| Disc | Languages | State |
-|---|---|---|
-| **USA**, SLUS-00869 | English | Everything but the level editor |
-| **Europe**, SCES-02986 | English, Spanish, Italian | Experimental. The language is picked in the launcher, and the level editor needs this disc |
-| **Europe**, SCES-01923 | English, French, German | Experimental. No custom levels, no level editor; the game asks for the language itself |
+The European disc **SCES-02986**, in English, Spanish and Italian (the language is picked in the launcher). The launcher makes
+the game from it the first time (a few minutes at most).
 
-The launcher makes the game from your disc the first time (a few minutes at most), and one launcher serves them
-all. Online, players meet only others with the same disc.
+The USA disc (SLUS-00869) and the other European one (SCES-01923, in English, French and German) worked up to version 0.17.0
+and are no longer supported. Their saves stay in `savedata`.
 
 ## Getting started
 
@@ -83,7 +86,7 @@ To build it yourself instead:
 | **Linux**<br>(experimental) | `./build.sh`, GCC or Clang and SDL 3.4 | x86-64, X11 or Wayland; Vulkan drivers for the hardware renderer |
 | **Mac**<br>(experimental) | `./build_mac.sh`, Apple clang, SDL 3.4 and MoltenVK | Apple Silicon (M1 or later), macOS 26 or newer |
 
-Every step, the European discs included, is in [docs/BUILDING.md](docs/BUILDING.md).
+Every step is in [docs/BUILDING.md](docs/BUILDING.md).
 
 The launcher looks for new versions in this repository's releases and installs only those signed with this project's key.
 
@@ -156,6 +159,8 @@ Custom levels are `.tbmap` files in the `maps` folder next to the game. BATTLE S
 and they work online and against the computer.
 
 - The launcher's **Maps** page makes, adds, plays, edits and removes them. A `.tbmap` can be dragged onto the window.
+- The **Community** page has the maps other players shared, each one approved before it shows, and shares yours (with a
+  Discord account). Nothing of the game travels: your launcher puts each map together from your own disc.
 - To make one, the page downloads the [level editor](https://github.com/mattiadelfranco/teambuddies-level-editor) with
   everything it needs and opens it in the browser. Start from one of the game's maps or from an empty one; saving puts
   the level in the page's list. It needs the SCES-02986 disc, and the launcher asks for editor v0.3.0 or newer.

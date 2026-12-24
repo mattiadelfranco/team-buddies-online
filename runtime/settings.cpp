@@ -168,6 +168,7 @@ void settings_load(const std::string& path) {
     if (kv.count("online_address")) s.online_address = kv["online_address"];
     I("online_port", s.online_port);
     if (kv.count("nickname")) s.nickname = settings_nickname(kv["nickname"]);
+    if (kv.count("guest")) s.guest = kv["guest"] == "1";
     if (kv.count("online_radar")) { const std::string& v = kv["online_radar"]; s.online_radar = v == "off" ? 0 : v == "all" ? 2 : 1; }
     B("online_stats", s.online_stats);
     B("online_referee", s.online_referee);
@@ -335,6 +336,7 @@ bool settings_save(const std::string& path) {
         f << "online_port = " << s.online_port << "\n";
         f << "; online play: the name the other players see (up to 15 letters, digits or signs; empty = Player N)\n";
         f << "nickname = " << s.nickname << "\n";
+        f << "guest = " << (s.guest ? 1 : 0) << "\n";
         f << "; a room you host: the radar (bases: the map and every base, not the others' units; all: everything; off:\n";
         f << "; none) and whether the player list shows the others' health and buddies\n";
         f << "online_radar = " << (s.online_radar == 0 ? "off" : s.online_radar == 2 ? "all" : "bases") << "\n";

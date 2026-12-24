@@ -4,7 +4,7 @@
 //   maker/bin/                            LLVM's clang and lld (nothing of the system's: no SDK, no compiler)
 //   maker/src/                            what the recompiled code includes (tools/package_maker.sh)
 //   maker/id.txt                          names this version of all of that: <game>.code.id says which one made the library
-// usage: make_game <disc .cue> <the game's folder> <TeamBuddies, TeamBuddiesEU or TeamBuddiesEU2>
+// usage: make_game <disc .cue> <the game's folder> TeamBuddiesEU
 // It works in <folder>/making/ and keeps what is done there, so a stopped run goes on where it was. Output, for the
 // launcher: "PROGRESS <percent> <step>" and, before it fails (exit 1), "ERROR <DISC, SPACE, WRITE, TOOLS or BUILD> <text>".
 #include <algorithm>
@@ -120,8 +120,7 @@ static int run(const Args& a, const fs::path& dir, const fs::path& log) {
 
 static int make(const fs::path& self, const fs::path& cue, const fs::path& dest, const std::string& game) {
     const fs::path maker = self.parent_path(), src = maker / "src", work = dest / "making", gen = work / "code", obj = work / "obj";
-    const bool usa = game == "TeamBuddies";
-    if (!usa && game != "TeamBuddiesEU" && game != "TeamBuddiesEU2") fail("BUILD", "unknown game " + game);
+    if (game != "TeamBuddiesEU") fail("BUILD", "unknown game " + game);
 #ifdef _WIN32
     const std::string exe = ".exe", linker = "lld-link.exe";
     const Args target = {"--target=x86_64-pc-windows-msvc"};
@@ -156,7 +155,7 @@ static int make(const fs::path& self, const fs::path& cue, const fs::path& dest,
         if (f.path().extension() == ".cpp") fs::remove(f.path(), e);
     e.clear();
     // relative names for the recompiler's own files: it opens them in the system's code page
-    int rc = run({recomp, cue, "code", src / (usa ? "extra_seeds.txt" : "extra_seeds_pal.txt")}, work, work / "recomp.log");
+    int rc = run({recomp, cue, "code", src / "extra_seeds_pal.txt"}, work, work / "recomp.log");
     if (rc != 0 || !fs::exists(gen / "rec_table.cpp", e))
         fail(rc < 0 ? "TOOLS" : "DISC", rc < 0 ? "the recompiler didn't start" : "the disc image can't be read, or was changed");
 
@@ -194,7 +193,7 @@ static int make(const fs::path& self, const fs::path& cue, const fs::path& dest,
         const int pct = 6 + (int)(90 * std::min(1.0, sum / total));
         if (pct > shown) progress(shown = pct, "Making the game");
     };
-    const std::string headers = read_all(gen / "rec_funcs.h") + read_all(gen / "rec_region.h") + now;
+    const std::string headers = read_all(gen / "rec_funcs.h") + now;
     progress(6, "Making the game");
     const auto worker = [&](unsigned me) {
         for (size_t i; !bad && (i = next++) < jobs.size();) {
