@@ -1012,8 +1012,8 @@ void draw_beam(const Fx& f) { // a rod with the borders of a patch; lightning is
 // that fades as it grows. Pale on dark and on colours; between two bluish lines, to be seen on snow and on a pale sky too.
 // what a talking buddy says (hd_say.cpp), the bubble with its icon: the drawing's rows as strips of one colour, facing the camera
 struct Strip { float x0, x1, y0, y1; Rgb c; };
-const int N = 128; // points in the bubble's width, and in a mark's height
-std::vector<Strip> strips(const VecPic& p) { // 1 is N of its points; across from its middle, down from its fifth row
+const int N = 128, MARK_N = 256; // points in the bubble's width, and in a mark's height
+std::vector<Strip> strips(const VecPic& p, int n) { // 1 is n of its points; across from its middle, down from its fifth row
     std::vector<Strip> out;
     for (int y = 0; y < p.h; y++)
         for (int x = 0; x < p.w;) {
@@ -1023,7 +1023,7 @@ std::vector<Strip> strips(const VecPic& p) { // 1 is N of its points; across fro
             const Rgb c = rgb(x);
             int e = x + 1;
             for (; e < p.w && there(e); e++) { const Rgb d = rgb(e); if (std::fabs(d.r - c.r) + std::fabs(d.g - c.g) + std::fabs(d.b - c.b) > 24) break; }
-            const float k = 1.f / N, half = p.w / 2.f;
+            const float k = 1.f / (float)n, half = p.w / 2.f;
             out.push_back({(x - half) * k, (e - half) * k, (y - 4) * k, (y - 2.5f) * k, c}); // y from the drawing's top; half a row over the next one: no seams
             x = e;
         }
@@ -1035,23 +1035,39 @@ const std::vector<Strip>& say_strips(int cell) {
     if (!fresh) return at->second;
     VecPic p;
     p.size(N + 8, N * 5 / 4 + 8);
-    if (hd_say(p, cell, p.w / 2.f, 4 + N / 2.f, (float)N)) at->second = strips(p);
+    if (hd_say(p, cell, p.w / 2.f, 4 + N / 2.f, (float)N)) at->second = strips(p, N);
     return at->second;
 }
 
-// The arrow over a vehicle the player can get in, with the button that does it (none: the arrow alone).
-std::vector<std::vector<Strip>> s_marks; // each picture asked for so far
-int mark_of(const HdButton* b) { // its number there
+// The marks over things, each picture asked for so far.
+std::vector<std::vector<Strip>> s_marks;
+int mark_of(const std::string& name, float wide, const std::function<void(VecPic&, float, float)>& draw) { // its number there; draw: round (x, y), MARK_N high
     static std::map<std::string, int> made;
-    const std::string name = !b ? "" : std::to_string(b->kind) + " " + std::to_string(b->id) + " " + std::to_string(b->mouse) + " " + b->cap;
     auto [at, fresh] = made.try_emplace(name, (int)s_marks.size());
     if (!fresh) return at->second;
     VecPic p;
-    p.size((int)(b ? std::max((float)N, hd_button_width(*b, N * .56f)) : N) + 8, N + 8);
-    if (b) hd_prompt(p, *b, p.w / 2.f, 4 + N / 2.f, (float)N);
-    else hd_arrow_down(p, p.w / 2.f, 4 + N * .79f, N * .42f);
-    s_marks.push_back(strips(p));
+    p.size((int)wide + 8, MARK_N + 8);
+    draw(p, p.w / 2.f, 4 + MARK_N / 2.f);
+    s_marks.push_back(strips(p, MARK_N));
     return at->second;
+}
+int prompt_mark(const HdButton* b) { // the arrow over a vehicle the player can get in, with the button that does it (none: the arrow alone)
+    const float n = MARK_N;
+    if (!b) return mark_of("arrow", n, [&](VecPic& p, float x, float y) { hd_arrow_down(p, x, y + n * .29f, n * .42f); });
+    const std::string name = "button " + std::to_string(b->kind) + " " + std::to_string(b->id) + " " + std::to_string(b->mouse) + " " + b->cap;
+    return mark_of(name, std::max(n, hd_button_width(*b, n * .56f)), [&](VecPic& p, float x, float y) { hd_prompt(p, *b, x, y, n); });
+}
+int rising_mark(int sprite, V3 at) { // what the pad makes now, as it goes up from it: -1 not one of ours
+    const float n = MARK_N;
+    if (sprite == 41) return mark_of("globe", n, [&](VecPic& p, float x, float y) { hd_icon(p, HD_GLOBE, x - n / 2, y - n / 2, n); });
+    BuildIcon pic;
+    int team = 0;
+    if (!build_hud_rising(sprite, (int)at.x, (int)at.z, pic, team)) return -1;
+    VecPic probe;
+    probe.size(8, 8);
+    if (!hd_item(probe, pic.toy, pic.name, pic.crc, 0, 0, 8, team)) return -1;
+    return mark_of("item " + std::to_string(pic.toy) + " " + pic.name + " " + std::to_string(pic.crc) + " " + std::to_string(team), n,
+                   [&](VecPic& p, float x, float y) { hd_item(p, pic.toy, pic.name, pic.crc, x - n / 2, y - n / 2, n, team); });
 }
 // the button of the pad (PAD_CROSS..) as that player has it: a key or the mouse, or the pad's; false: on none
 bool button_for(int player, u16 pad, HdButton& b) {
@@ -1375,8 +1391,16 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
         HdButton b;
         const bool has = button_for(player < 4 ? player : 0, table ? mem_read16(table + 20) : (u16)PAD_CIRCLE, b);
         open(MARK, at_pos(r));
-        s_now.what = mark_of(has ? &b : nullptr);
+        s_now.what = prompt_mark(has ? &b : nullptr);
         s_now.size = (float)(s16)mem_read16(r + 8);
+        return;
+    }
+    if (kind == ra(0x80053B34u) && mem_read32(r + 52) == 11) { // over a pad: the item just chosen, or the globe
+        const int mark = rising_mark((int)pic, at_pos(r));
+        if (mark < 0) return;
+        open(MARK, at_pos(r));
+        s_now.what = mark;
+        s_now.size = (float)(s16)mem_read16(r + 8) * (pic == 41 ? 1.f : .85f); // the items' drawings fill their square, the game's leave a border
         return;
     }
     const u32 col = mem_read32(r + 12);

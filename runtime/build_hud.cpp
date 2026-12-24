@@ -232,6 +232,20 @@ bool build_hud_toy_picture(int toy, BuildIcon& out) {
     return toy >= 0 && toy < 180 && table && sprite_picture(mem_read16(table + 24u * (u32)toy + 14), toy, out);
 }
 
+// the picture of sprite i as it goes up from a pad near (x, z), and that pad's team; false: no item has it
+bool build_hud_rising(int i, int x, int z, BuildIcon& out, int& team) {
+    int item = 1;
+    while (item <= 11 && item_sprite(item) != i) item++;
+    if (item > 11 || !sprite_picture(i, item_toy(item), out)) return false;
+    s64 best = -1;
+    for (u32 t = TEAMS; t < TEAMS + 6 * 228; t += 228) {
+        const u32 base = mem_read32(t + 216);
+        if (!in_ram(base)) continue;
+        const s64 dx = (s16)mem_read16(base + 8) - x, dz = (s16)mem_read16(base + 12) - z, d = dx * dx + dz * dz;
+        if (best < 0 || d < best) best = d, team = (int)mem_read32(t);
+    }
+    return true;
+}
 bool build_hud_item_picture(int item, BuildIcon& out) { return sprite_picture(item_sprite(item), item_toy(item), out); }
 
 void build_hud_input() {
