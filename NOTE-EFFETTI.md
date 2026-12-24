@@ -163,7 +163,7 @@ Parachute sprite CHUTE (the big crate's parachute seen was a white model), items
 Drawn: power-ups on the ground, shield, sight, explosions (waves 0 and 4), smoke, crate dust, burning / stunned / frozen units, waves 1, 2, 3, 5, 6, 7, beams 0 to 3 and 5 to 8,
 balls of fire (sprites 24-31), muzzle flashes (SPARK of class 80053A84), bullets (73), and what flies by its model's name: P_BAZOOKA_SHEL, P_MED_ROCKET, P_SMALL_ROCKET, P_GRENADE,
 P_MED_SHELL, P_SMALL_SHELL. A sprite of class 80053D64 has the thing it goes with at +32; the thing's speed is at +60.
-Still the game's, no drawing yet: splashes, healing, poison smoke, coloured sparks (SPARK of class 80053B34), falling leaves, flamethrower (beam 4), needles and darts, water, blow torch,
+Still the game's, no drawing yet: falling leaves (32), the ground fan (88), rubbish and wool (87, 89 to 94), the icon that goes up as something other than a heart is taken, flamethrower (beam 4), needles and darts, water, blow torch,
 ice / electric / napalm grenades, limpet mine, time bomb, bouncing bomb, worn jet pack, boots and goggles, items 76, 77, 78, 80, 81.
 
 ## See-through explosions, smoke and waves
@@ -184,4 +184,11 @@ Parts on the ground keep where they were for the camera of the frame before (int
   So it says "this is a Mega buddy", not chosen, healed or powered up.
 - Gun Frenzy (65) and Big Slap (79) have the same two SPARKs in the code, but show their ring instead; the hook takes them too, with their colour.
 - `draw_aura`: the picture's own fall-off and its ray up and down, faded to nothing before the square's edge; behind the whole model.
-- Still the game's: the ring of Gun Frenzy and Big Slap, the round light on Gun Frenzy's hands (PUFF, 250, `0x605040`), the glint (PUFF, 75).
+
+## Sprites told by their picture (hd_fx_puff), all of pool A
+The record gives everything each frame: place, size (+8, the full width), colour (+12), angle (+16), blend (+19: 1 added, 2 taken away), and +20 / +22 an offset on the screen.
+- PUFF (3) GLOW, SPARK (4) SPARKLE, STAR_2 (5) SCRAP, PU_HEART (85) HEAL, TEAR_LEF (9) DROP, SPRAY (10) SPRAY. All sparks come from 80086228 (class 80053B34), pieces that fly from 80086F1C (80053AE4).
+- Stealth wears off: 800779A8, PUFF 0xC0C000, fade 0x303000. Healing: 80079BB8, the icon of what is taken goes up. Nearly dead: 8008D1DC, four TEAR_LEF. Water gun (60): PUFF.
+- Smoke of class 80053B34 has its size from the start (ours: .7 of it); a colour of its own is kept: poison is 0x207000, 80067044.
+- On a unit: hands 0x605040, size 250; glint 0x808080, size 75, at the model's part; ring 80088398 from radius 180 to 240, seven sides, running along the body by w[800C048C].
+- A thrown thing (class 80053D64 with picture 3) glows when its descriptor's first half word is 19 (water) or 42; a ball of fire's glow is left out.

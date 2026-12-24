@@ -76,7 +76,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, SAY, EDGE, AURA, GLOW, SPARKLE, SCRAP, RING, HEAL, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, SAY, EDGE, AURA, GLOW, SPARKLE, SCRAP, DROP, SPRAY, RING, HEAL, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -508,7 +508,7 @@ void draw_scorch(const Fx& f) {
 
 float puff_size(const Fx& f) { return f.size; }
 void draw_smoke(const Fx& f) {
-    const float t = f.t, k = f.size * .95f, a = .50f * std::pow(1 - t, 1.2f);
+    const float a = .50f * std::pow(1 - f.t, 1.2f), t = f.high > 0 ? .5f : f.t, k = f.size * .95f;
     if (a < .01f || k < 4) return;
     Rnd q(f.seed);
     std::vector<Ball> l;
@@ -517,7 +517,11 @@ void draw_smoke(const Fx& f) {
         l.push_back({f.at + V3{std::cos(g) * d, (q() - .4f) * .4f * k, std::sin(g) * d}, r});
     }
     static const Rgb FLAME[4] = {hex(0xe8541a), hex(0xff8a24), hex(0xffc23c), hex(0xfff2b4)};
+    Rgb gas[4];
+    const bool tint = f.to.x + f.to.y + f.to.z > 0;
+    for (int i = 0; i < 4; i++) { const float w = .10f + .12f * (float)i, k1 = 150 + 32 * (float)i; gas[i] = {k1 * lin(f.to.x, 1, w), k1 * lin(f.to.y, 1, w), k1 * lin(f.to.z, 1, w)}; }
     veil(f.view, f.at, widest(f.at, l), l, 32, [&](float s, float light) {
+        if (tint) return veiled(gas, gas[0], a, s, light);
         return f.heat > 0 ? veiled(FLAME, hex(0xd8480c), a * 1.3f, s, light) : veiled(f.what ? SOOT : CLOUD, hex(f.what ? 0x3a3634 : 0xb8b2aa), a, s, light);
     });
 }
@@ -884,6 +888,42 @@ void draw_scrap(const Fx& f) { // STAR_2: a star of five straight points, one co
         auto at = [&](int q) { const float g = PI / 2 + (float)q * PI / 5, r = f.size * (q % 2 ? .47f : .98f); return f.at + a.u * (r * std::cos(g)) + a.w * (r * std::sin(g)); };
         auto c = [&](int q) { return lit(f, q % 2 ? .92f : .72f); };
         tri(f.view, f.at, lit(f, 1), at(i), c(i), at(i + 1), c(i + 1));
+    }
+}
+void draw_drop(const Fx& f) { // TEAR_LEF: a drop, its point to the right of the picture
+    const Facing a = facing(f);
+    if (unseen(f, a, f.size)) return;
+    part(f.heat == 2 ? 2 : 1);
+    const int n = 20;
+    const V3 mid = f.at - a.u * (.30f * f.size);
+    auto at = [&](int q, float k) {
+        const float g = (float)q * TAU / n, x = .86f * std::cos(g) + .30f, y = .74f * std::sin(g) * std::pow(std::fabs(std::sin(g / 2)), 1.4f);
+        return mid + a.u * (f.size * x * k) + a.w * (f.size * y * k);
+    };
+    for (int i = 0; i < n; i++) {
+        tri(f.view, mid, lit(f, .85f), at(i, .55f), lit(f, .70f), at(i + 1, .55f), lit(f, .70f));
+        for (int ring = 0; ring < 2; ring++) {
+            const float k0 = ring ? .92f : .55f, k1 = ring ? 1.f : .92f;
+            const Rgb c0 = lit(f, ring ? .42f : .70f), c1 = lit(f, ring ? 0.f : .42f);
+            tri(f.view, at(i, k0), c0, at(i, k1), c1, at(i + 1, k1), c1);
+            tri(f.view, at(i, k0), c0, at(i + 1, k1), c1, at(i + 1, k0), c0);
+        }
+    }
+}
+void draw_spray(const Fx& f) { // SPRAY: fine drops in a thin mist
+    static const float FAR_[4] = {0, .45f, .75f, 1}, LIT[4] = {.26f, .24f, .13f, 0};
+    const Facing a = facing(f);
+    if (unseen(f, a, f.size)) return;
+    part(f.heat == 2 ? 2 : 1);
+    disc(f, a, f.size * .95f, FAR_, LIT, 4, 1, 16);
+    Rnd q(f.seed);
+    for (int i = 0; i < 14; i++) {
+        const float g = (float)i * TAU / 14 + q() * .4f, d = f.size * lin(.20f, .86f, (float)(i * 5 % 14) / 13), r = f.size * lin(.035f, .085f, q());
+        const V3 c = f.at + a.u * (d * std::cos(g)) + a.w * (d * std::sin(g));
+        for (int k = 0; k < 8; k++) {
+            auto at = [&](int s) { const float h = (float)s * PI / 4; return c + a.u * (r * std::cos(h)) + a.w * (r * std::sin(h)); };
+            tri(f.view, c, lit(f, .75f), at(k), lit(f, .40f), at(k + 1), lit(f, .40f));
+        }
     }
 }
 void draw_heal(const Fx& f) { // PU_HEART that goes up as a heart is taken: one see-through heart
@@ -1303,6 +1343,8 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
     if (pic == 4) small = SPARKLE;
     if (pic == 5) small = SCRAP;
     if (pic == 85) small = HEAL;
+    if (pic == 9) small = DROP; // water
+    if (pic == 10) small = SPRAY;
     if (small != LEFT_OUT && (mem_read8(r + 18) & 2 || pic == 5)) {
         const u32 how = mem_read8(r + 19);
         open(small, at_pos(r));
@@ -1310,15 +1352,26 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
         s_now.what = (int)(how == 3 ? col >> 2 & 0x3F3F3F : col & 0xFFFFFF);
         s_now.heat = !(mem_read8(r + 18) & 2) ? 0.f : how == 2 ? 2.f : 1.f;
         s_now.t = (float)mem_read16(r + 16) * TAU / 4096;
+        s_now.seed = (int)(r >> 2 & 255) + 3;
+        if (const float x = (float)(s16)mem_read16(r + 20), y = (float)(s16)mem_read16(r + 22) / 1.5f; x != 0 || y != 0) { // beside its place, as seen
+            const float turned = s_now.t;
+            s_now.t = 0;
+            const Facing a = facing(s_now);
+            s_now.t = turned;
+            s_now.at = s_now.at + a.u * x - a.w * y;
+        }
         return;
     }
     if (pic > 1) return;
     open(SMOKE, at_pos(r));
-    s_now.size = wide * 0.36f;
+    s_now.size = wide * (kind == ra(0x80053B34u) ? .7f : 0.36f);
+    s_now.high = kind == ra(0x80053B34u); // it has its size from the start
     s_now.seed = (int)(r >> 2 & 255) + 3;
     s_now.what = mem_read8(r + 19) == 2;
     s_now.t = 1 - std::min(1.f, (float)std::max({col & 255, col >> 8 & 255, col >> 16 & 255}) / (s_now.what ? 80 : 128));
     s_now.heat = !s_now.what && (col & 255) > 2 * (col >> 16 & 255) ? 1.f : 0.f;
+    const int most = (int)std::max({col & 255, col >> 8 & 255, col >> 16 & 255}), least = (int)std::min({col & 255, col >> 8 & 255, col >> 16 & 255});
+    if (s_now.heat == 0 && !s_now.what && most > 2 * least) s_now.to = V3{(float)(col & 255), (float)(col >> 8 & 255), (float)(col >> 16 & 255)} * (1 / (float)most); // poison
 }
 void hd_fx_puff_end(CPU*) { if (s_open && s_now.obj == 0) close(); }
 
@@ -1511,6 +1564,8 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case GLOW: draw_glow(f); break;
             case SPARKLE: draw_sparkle(f); break;
             case SCRAP: draw_scrap(f); break;
+            case DROP: draw_drop(f); break;
+            case SPRAY: draw_spray(f); break;
             case HEAL: draw_heal(f); break;
             case RING: draw_ring(f, k.how != BEHIND); break;
             case LEFT_OUT: break;
