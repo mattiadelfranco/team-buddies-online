@@ -748,7 +748,7 @@ bool png_size(const u8* d, size_t n, u32& w, u32& h) {
     return true;
 }
 
-bool png_read(const u8* d, size_t n, Image& img) {
+bool png_read(const u8* d, size_t n, Image& img, u32 max_side) {
     static const u8 sig[8] = {0x89, 'P', 'N', 'G', 13, 10, 26, 10};
     if (n < 8 || memcmp(d, sig, 8)) return false;
     u32 w = 0, h = 0;
@@ -767,7 +767,7 @@ bool png_read(const u8* d, size_t n, Image& img) {
         else if (!memcmp(t, "IEND", 4)) break;
         at += 12 + (size_t)len;
     }
-    if (!w || !h || w > PNG_MAX_SIDE || h > PNG_MAX_SIDE || inter) return false;
+    if (!w || !h || w > max_side || h > max_side || inter) return false;
     int channels;
     switch (type) {
     case 0: channels = 1; break;

@@ -170,7 +170,7 @@ bool remove_tree(const std::wstring& path) {
 }
 
 // a file a release may hold (tools/package_win.sh): the programs, the docs,
-// licenses\<name>, maker\ (upd::maker_file)
+// licenses\<name>, hd\<name>, maker\ (upd::maker_file)
 bool in_maker(const std::wstring& rel) {
     std::string a;
     for (wchar_t c : rel) {
@@ -185,8 +185,10 @@ bool allowed(const std::wstring& rel) {
     for (const wchar_t* t : top)
         if (_wcsicmp(rel.c_str(), t) == 0) return true;
     if (in_maker(rel)) return true;
-    if (rel.size() <= 9 || _wcsnicmp(rel.c_str(), L"licenses\\", 9) != 0 || rel.size() > 9 + 64) return false;
-    for (size_t i = 9; i < rel.size(); i++)
+    // hd\<name>: the HD look's files, which the releases still put in maker\ (launchers up to 0.17.0 refuse a folder hd\)
+    const size_t at = _wcsnicmp(rel.c_str(), L"licenses\\", 9) == 0 ? 9 : _wcsnicmp(rel.c_str(), L"hd\\", 3) == 0 ? 3 : 0;
+    if (!at || rel.size() <= at || rel.size() > at + 64) return false;
+    for (size_t i = at; i < rel.size(); i++)
         if (!(iswalnum(rel[i]) || rel[i] == L'.' || rel[i] == L'-' || rel[i] == L'_')) return false;
     return true;
 }
@@ -505,7 +507,7 @@ bool editor_download(const std::wstring& tag, const std::wstring& path, UpdatePr
 
 bool update_cleanup(const std::wstring& dir) {
     bool clean = true;
-    std::vector<std::wstring> subs = {L"", L"licenses\\"};
+    std::vector<std::wstring> subs = {L"", L"licenses\\", L"hd\\"};
     for (const char* d : kMakerDirs) {
         subs.push_back(widen_utf8(d));
         std::replace(subs.back().begin(), subs.back().end(), L'/', L'\\');

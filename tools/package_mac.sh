@@ -62,6 +62,10 @@ cp "$OUT/TeamBuddiesLauncher" "$OUT/libSDL3.0.dylib" "$OUT/libMoltenVK.dylib" "$
 cp "$ROOT/licenses/"* "$D/licenses/"
 sed -e "s|{VERSION}|$VERSION|g" -e "s|{SOURCE}|$SOURCE|g" "$ROOT/tools/release/README-mac.txt" | tr -d '\r' > "$D/README.txt"
 sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
+# the HD look's own pictures and drawings (the setting hd_graphics; the repository's hd/), all made by this project. In
+# maker/ like the TeamBuddies copy above is the launcher: the launchers up to 0.17.0 install no package with a folder
+# hd/. Newer ones take hd/<name> too: a later release can move them there. They are not in maker/id.txt.
+for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$D/maker/" ;; esac; done
 MAKER=$(cd "$D" && find maker -type f)
 find "$D" -type f -exec chmod 644 {} +
 for f in $GAMES TeamBuddies TeamBuddiesLauncher maker/make_game maker/recomp maker/bin/clang maker/bin/ld64.lld; do chmod 755 "$D/$f"; done

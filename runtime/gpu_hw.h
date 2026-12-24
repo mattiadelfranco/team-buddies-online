@@ -4,6 +4,7 @@
 #pragma once
 #include "psx.h"
 #include "ai_upscale.h"
+#include "hd_world.h"
 #include "texpack.h"
 #include <algorithm>
 #include <cmath>
@@ -78,6 +79,15 @@ struct HwRenderer : Renderer {
     std::vector<HwVertex> batch;
     int batch_kind = -1;          // 0 opaque, 1 blended, 2 two-pass
     int batch_mode = 0;
+    float batch_over = 0, next_over = 0; // > 0: a see-through batch of the port's own, so much of it covers what is there (hd_model);
+                                         // < 0: what is there times its colour, for an opacity of each corner's own (mode BLEND_TIMES)
+    struct Run { size_t from; int kind, mode; float over; HwRect scissor; }; // a renderer that draws several in one pass (joins()): the
+    std::vector<Run> runs; // batch's parts before the current one, which starts at run_from
+    size_t run_from = 0;
+    virtual bool joins() const { return false; }
+    static constexpr int BLEND_TIMES = 4; // batch_mode after the PlayStation's four
+    float blend_source() const { static const float f[5] = {0.5f, 1.0f, 1.0f, 0.25f, 1.0f}; return batch_over > 0 ? batch_over : f[batch_mode]; }
+    float blend_target() const { return batch_over > 0 ? 1 - batch_over : batch_mode == 0 ? 0.5f : 1.0f; }
     bool batch_rep = false;       // the batch's primitives show texture pictures (texpack.h): drawn through their cells
     HwRect batch_scissor = {};
     bool dirty[16][32] = {};       // 32x32 tiles needing a copy to the sampling texture
@@ -666,12 +676,14 @@ struct HwRenderer : Renderer {
             }
             if (need) { flush(); sync_copy(); }
         }
-        int mode = (st.texpage >> 5) & 3;
+        int mode = next_over > 0 ? 1 : next_over < 0 ? BLEND_TIMES : (st.texpage >> 5) & 3;
         HwRect sc = {st.clip_x1 * S - tox, st.clip_y1 * S - toy, (st.clip_x2 + 1) * S - tox, (st.clip_y2 + 1) * S - toy};
-        if (kind != batch_kind || (kind != 0 && mode != batch_mode) || memcmp(&sc, &batch_scissor, sizeof sc) != 0 || batch.size() > 600000) {
-            flush();
+        if (kind != batch_kind || (kind != 0 && (mode != batch_mode || next_over != batch_over)) || memcmp(&sc, &batch_scissor, sizeof sc) != 0 || batch.size() > 600000) {
+            if (!joins() || batch.size() > 600000) flush();
+            else if (batch.size() > run_from) { runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor}); run_from = batch.size(); }
             batch_kind = kind;
             batch_mode = mode;
+            batch_over = next_over;
             batch_scissor = sc;
         }
         xc_pre = xc_serial; // the xBR cache: this primitive's texels as they were before its own write
@@ -718,12 +730,102 @@ struct HwRenderer : Renderer {
     float w2y(const GpuDrawState& st, float y) const { return std::round((st.w2cy + (y - st.w2cy) * st.w2ky) * S) / S; }
     static bool w2on(const GpuDrawState& st) { return st.w2k != 1.f || st.w2ky != 1.f; }
 
+    // ------------------------------------------------------------ the HD trial (hd_world.h)
     bool hd() const override { return true; }
-    void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st) override {
+
+    // a convex polygon of plain colours, as a fan
+    void hd_fan(const HwVertex* p, int n) {
+        static HwVertex t[3 * 64]; // hd_ink has the most points, 66
+        int m = 0;
+        for (int k = 2; k < n; k++) { t[m++] = p[0]; t[m++] = p[k - 1]; t[m++] = p[k]; }
+        batch.insert(batch.end(), t, t + m);
+    }
+
+    // a triangle of the ground, drawn as the shapes painted for its square: they lie in its plane, so their points are
+    // its corners' mix, in perspective when the corners have it. No texture: sharp at any size
+    void hd_square(const VertexF* v, const GpuDrawState& st) {
+        const int c[3] = {v[0].u, v[1].u, v[2].u};
+        const HdPiece& piece = hd_ground_piece(st.hd_tile, c[0], c[1], c[2]);
+        const float x0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), x1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
+        const float y0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), y1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
+        prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
+        if (std::min(v[0].w, std::min(v[1].w, v[2].w)) > 0 && (x1 < (float)st.clip_x1 || y1 < (float)st.clip_y1 || x0 > (float)st.clip_x2 + 1 || y0 > (float)st.clip_y2 + 1)) return; // out of this view
+        const float ax = (float)(c[0] & 1), az = (float)(c[0] >> 1), bx = (c[1] & 1) - ax, bz = (c[1] >> 1) - az;
+        const float cx = (c[2] & 1) - ax, cz = (c[2] >> 1) - az, det = bx * cz - bz * cx;
+        if (det == 0) return;
+        GpuDrawState s = st;
+        s.dither = false;
+        const float over = 1 / det; // of a square's corners: 1 or -1
+        const float* burnt[3]; // by corner; null where nothing on the map is
+        bool scorched = false;
+        for (int k = 0; k < 3; k++) { burnt[k] = hd_ground_burnt(st.hd_tile, c[k]); scorched = scorched || (burnt[k] && std::min(burnt[k][0], std::min(burnt[k][1], burnt[k][2])) < 1); }
+        const HdPoint* pts = hd_net_lit(piece, st.hd_net);
+        HwVertex p[32];
+        std::fill(p, p + 32, hv(0, 0, 0, 0, 0, 0, 0, 0, s)); // they differ in place and colour only
+        for (const HdShape& sh : piece.shapes) {
+            const int n = std::min<int>(sh.n, 32);
+            for (int k = 0; k < n; k++) {
+                const HdPoint& q = pts[(size_t)sh.first + k];
+                const float dx = q.x - ax, dz = q.z - az, b1 = (dx * cz - dz * cx) * over, b2 = (bx * dz - bz * dx) * over;
+                const float w0 = (1 - b1 - b2) * v[0].w, w1 = b1 * v[1].w, w2 = b2 * v[2].w, w = w0 + w1 + w2;
+                p[k].x = (w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w;
+                p[k].y = (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w;
+                p[k].color = q.r | (q.g << 8) | (q.b << 16) | 0xFF000000u;
+                if (scorched) {
+                    const auto left = [&](int i, u8 to) { return (u32)(to * ((1 - b1 - b2) * burnt[0][i] + b1 * burnt[1][i] + b2 * burnt[2][i]) + 0.5f); };
+                    p[k].color = left(0, q.r) | (left(1, q.g) << 8) | (left(2, q.b) << 16) | 0xFF000000u;
+                }
+                p[k].w = w;
+            }
+            hd_fan(p, n);
+        }
+    }
+
+    // a face with a picture of the port's own (hd_model.cpp), in the game's light
+    void hd_picture(const VertexF* v, const GpuDrawState& st) {
+        if (st.hd_under >= 0) {
+            VertexF g[3] = {v[0], v[1], v[2]};
+            GpuDrawState s = st;
+            s.hd_tile = st.hd_under;
+            for (VertexF& q : g) q.u = q.r;
+            hd_square(g, s);
+        }
+        int uv[3][2] = {{v[0].u, v[0].v}, {v[1].u, v[1].v}, {v[2].u, v[2].v}};
+        if (!((uv[1][0] - uv[0][0]) * (uv[2][1] - uv[0][1]) - (uv[1][1] - uv[0][1]) * (uv[2][0] - uv[0][0]))) { // a point or a line of the picture: made a little wider
+            const int a = uv[1][0] == uv[0][0] && uv[1][1] == uv[0][1] ? 2 : 1, b = 3 - a;
+            if (uv[a][0] == uv[0][0] && uv[a][1] == uv[0][1]) uv[a][0]++;
+            uv[b][uv[a][0] == uv[0][0] ? 0 : 1]++;
+        }
+        const float bx = (float)(uv[1][0] - uv[0][0]), by = (float)(uv[1][1] - uv[0][1]), cx = (float)(uv[2][0] - uv[0][0]), cy = (float)(uv[2][1] - uv[0][1]), det = bx * cy - by * cx;
+        if (det == 0) return;
+        const HdPiece& piece = hd_picture_piece(st.hd_tile - HD_PICTURE, uv);
+        const float x0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), x1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
+        const float y0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), y1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
+        prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
+        GpuDrawState s = st;
+        s.dither = false;
+        HwVertex p[40];
+        for (const HdShape& sh : piece.shapes) {
+            const int n = std::min<int>(sh.n, 40);
+            for (int k = 0; k < n; k++) {
+                const HdPoint& q = piece.pts[(size_t)sh.first + k];
+                const float dx = q.x - uv[0][0], dy = q.z - uv[0][1], b1 = (dx * cy - dy * cx) / det, b2 = (bx * dy - by * dx) / det, b0 = 1 - b1 - b2;
+                const float w0 = b0 * v[0].w, w1 = b1 * v[1].w, w2 = b2 * v[2].w, w = w0 + w1 + w2, l = (b0 * v[0].g + b1 * v[1].g + b2 * v[2].g) / 240.f;
+                auto lit = [l](u8 c) { return (u8)std::clamp(c * l + 0.5f, 0.f, 255.f); };
+                p[k] = hv((w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w, (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w, lit(q.r), lit(q.g), lit(q.b), 0, 0, 0, s);
+                p[k].w = w;
+            }
+            hd_fan(p, n);
+        }
+    }
+
+    void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi, float over) override {
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
         for (int k = 0; k < n; k++) { x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x); y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y); }
         if (x1 < x0 || x1 - x0 > 2048 || y1 - y0 > 2048) return;
-        prepare(0, st, 0, (int)std::floor(x0 + dx), (int)std::floor(y0 + dy), (int)std::ceil(x1 + dx), (int)std::ceil(y1 + dy));
+        next_over = over;
+        prepare(semi || over != 0 ? PF_SEMI : 0, st, semi || over != 0 ? 1 : 0, (int)std::floor(x0 + dx), (int)std::floor(y0 + dy), (int)std::ceil(x1 + dx), (int)std::ceil(y1 + dy));
+        next_over = 0;
         GpuDrawState s = st;
         s.dither = false;
         const size_t from = batch.size();
@@ -735,8 +837,101 @@ struct HwRenderer : Renderer {
         }
     }
 
+    // the backdrop: plain colours, or the picture hd_back_picture() was given, drawn through the shader's way for button
+    // prompts (10 x 2 cells) with the picture in their atlas's place
+    bool batch_back = false;
+    void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) override { hd_back(v, n, dx, dy, st, false); }
+    void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool shaded) { // shaded: in the game's light
+        GpuDrawState s = st;
+        s.dither = false;
+        prepare(0, st, 0, st.clip_x1, st.clip_y1, st.clip_x2, st.clip_y2);
+        if (v->cell >= 0) flush();
+        s.icon_w = s.icon_h = 1;
+        for (int k = 0; k < n; k++) {
+            s.icon = v[k].cell;
+            HwVertex o = hv(v[k].x + dx, v[k].y + dy, v[k].rgb[0], v[k].rgb[1], v[k].rgb[2], v[k].u, v[k].v, v[k].cell >= 0 ? PF_TEXTURED | (shaded ? 0 : PF_RAW) : 0, s);
+            o.w = v[k].w;
+            batch.push_back(o);
+        }
+        if (v->cell < 0) return;
+        batch_back = true;
+        flush();
+        batch_back = false;
+    }
+
+    // the strip under a virtual map's rim: the game's triangle with the port's picture, 64 x 60 of its texels from (128, 64).
+    // The picture is read in cells, so the triangle is cut where they meet
+    void hd_strip(const VertexF* v, const GpuDrawState& st) {
+        struct P { float u, v, b[3]; };
+        std::vector<P> tri(3);
+        float u0 = 1e9f, u1 = -1e9f;
+        for (int k = 0; k < 3; k++) {
+            auto end = [](int t) { return (float)(t + ((t & 15) == 15 ? 1 : 0)); }; // the game stops at a square's last texel: up to the next one's first
+            tri[(size_t)k] = {(end(v[k].u) - 128) * (10 / 64.f), (v[k].v == 123 ? 60.f : v[k].v - 64.f) * (2 / 60.f), {k == 0 ? 1.f : 0.f, k == 1 ? 1.f : 0.f, k == 2 ? 1.f : 0.f}};
+            u0 = std::min(u0, tri[(size_t)k].u);
+            u1 = std::max(u1, tri[(size_t)k].u);
+        }
+        auto cut = [](const std::vector<P>& in, bool down, float at, float side) { // what is on that side of a line of the picture
+            std::vector<P> o;
+            for (size_t i = 0; i < in.size(); i++) {
+                const P& a = in[i], & b = in[(i + 1) % in.size()];
+                const float da = ((down ? a.v : a.u) - at) * side, db = ((down ? b.v : b.u) - at) * side;
+                if (da >= 0) o.push_back(a);
+                if ((da > 0 && db < 0) || (da < 0 && db > 0)) {
+                    const float t = da / (da - db);
+                    o.push_back({a.u + (b.u - a.u) * t, a.v + (b.v - a.v) * t, {a.b[0] + (b.b[0] - a.b[0]) * t, a.b[1] + (b.b[1] - a.b[1]) * t, a.b[2] + (b.b[2] - a.b[2]) * t}});
+                }
+            }
+            return o;
+        };
+        std::vector<HdBackVertex> out;
+        for (int c = (int)std::floor(u0); c < u1; c++) {
+            const std::vector<P> column = cut(cut(tri, false, (float)c, 1), false, (float)c + 1, -1);
+            for (int r = 0; r < 2; r++) {
+                const std::vector<P> p = cut(column, true, 1, r ? 1.f : -1.f);
+                auto put = [&](const P& q) {
+                    const float w0 = q.b[0] * v[0].w, w1 = q.b[1] * v[1].w, w2 = q.b[2] * v[2].w, w = w0 + w1 + w2;
+                    out.push_back({(w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w, (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w, w, q.u - (float)c, std::max(q.v - (float)r, 0.f),
+                                   {v[0].r, v[0].g, v[0].b}, (s8)((c % 10 + 10) % 10 + r * 10)});
+                };
+                for (size_t k = 2; k < p.size(); k++) { put(p[0]); put(p[k - 1]); put(p[k]); }
+            }
+        }
+        if (!out.empty()) hd_back(out.data(), (int)out.size(), 0, 0, st, true);
+    }
+
+    // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners
+    void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr) override {
+        struct P { float x, y; } p[32], h[66];
+        int m = 0;
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (int k = 0; k < n; k++)
+            for (int a = 0; a < 8; a++) {
+                static const float C[8] = {1, 0.7071f, 0, -0.7071f, -1, -0.7071f, 0, 0.7071f};
+                p[m] = {v[k].x + C[a] * ix, v[k].y + C[(a + 6) & 7] * iy};
+                x0 = std::min(x0, p[m].x); x1 = std::max(x1, p[m].x);
+                y0 = std::min(y0, p[m].y); y1 = std::max(y1, p[m].y);
+                m++;
+            }
+        std::sort(p, p + m, [](const P& a, const P& b) { return a.x != b.x ? a.x < b.x : a.y < b.y; });
+        auto left = [](const P& o, const P& a, const P& b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x) > 0; };
+        int t = 0;
+        for (int k = 0; k < m; k++) { while (t >= 2 && !left(h[t - 2], h[t - 1], p[k])) t--; h[t++] = p[k]; }
+        for (int k = m - 2, lo = t + 1; k >= 0; k--) { while (t >= lo && !left(h[t - 2], h[t - 1], p[k])) t--; h[t++] = p[k]; }
+        t--; // the first point again
+        prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
+        GpuDrawState s = st;
+        s.dither = false;
+        HwVertex q[66];
+        for (int k = 0; k < t; k++) q[k] = hv(h[k].x, h[k].y, (u8)bgr, (u8)(bgr >> 8), (u8)(bgr >> 16), 0, 0, 0, s);
+        hd_fan(q, t);
+    }
+
     // positions are floats: in-between frames place primitives between pixels
     void tri_f(const VertexF* v, int flags, const GpuDrawState& st) {
+        if (st.hd_tile == HD_STRIP) { hd_strip(v, st); return; }
+        if (st.hd_tile >= HD_PICTURE) { hd_picture(v, st); return; }
+        if (st.hd_tile >= 0) { hd_square(v, st); return; }
         VertexF m[3];
         if (w2on(st)) {
             for (int k = 0; k < 3; k++) { m[k] = v[k]; m[k].x = w2x(st, v[k].x); m[k].y = w2y(st, v[k].y); }

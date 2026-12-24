@@ -1,5 +1,6 @@
 // sched.cpp - event scheduler, interrupt controller, root counters and DMA.
 #include "psx.h"
+#include "hd_world.h"
 #include <chrono>
 
 // ---------------------------------------------------------------- scheduler
@@ -328,24 +329,35 @@ static void dma_run(int n) {
         const bool views = view_list_begin(); // online: the list may hold another player's view
         hd_over_list_begin();                  // the marks over things (hd_over.cpp)
         static std::vector<HdVertex> mark;
-        while (guard++ < 0x100000) {
-            u32 hdr = r32(addr);
-            u32 cnt = hdr >> 24;
+        hd_src_list(addr);                     // the HD look: what each packet is (hd_source.cpp)
+        auto send = [&](u32 at) {
+            const u32 cnt = r32(at) >> 24;
             buf.resize(cnt);
-            for (u32 k = 0; k < cnt; k++) buf[k] = r32(addr + 4 + k * 4);
-            g_gpu_skip_draw = views && cnt && view_packet(addr, buf.data(), cnt);
+            for (u32 k = 0; k < cnt; k++) buf[k] = r32(at + 4 + k * 4);
+            g_gpu_skip_draw = views && cnt && view_packet(at, buf.data(), cnt);
             // asked for the ones left out too: a mark that counts as not sent would take the next frame's packets
-            if (cnt && hd_over_packet(addr, mark) && !g_gpu_skip_draw) {
-                g_gpu_packet = addr;
+            if (cnt && hd_over_packet(at, mark) && !g_gpu_skip_draw) {
+                g_gpu_packet = at;
                 gpu_hd_model(mark);
                 g_gpu_skip_draw = true;
             }
+            if (cnt && !g_gpu_skip_draw) {
+                if (const HdView* back = hd_src_back(at)) gpu_hd_back(*back);
+                g_gpu_skip_draw = hd_src_hidden(at);
+            }
             g_hud_mark = 0;
-            g_hud_src = cnt ? hud_src_packet(addr) : HUD_SRC_NONE;
-            if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", addr, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
-            g_gpu_packet = addr; // frame interpolation matches primitives by the order the game built them
+            g_hud_src = cnt ? hud_src_packet(at) : HUD_SRC_NONE;
+            if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
+            g_gpu_packet = at; // frame interpolation matches primitives by the order the game built them
+            if (hd_fx_due(at, true)) gpu_hd_fx(at, true);    // the HD look's effects (hd_effect.cpp)
             if (cnt) gpu_dma_write(buf.data(), (int)cnt);
+            if (hd_fx_due(at, false)) gpu_hd_fx(at, false);
             g_gpu_packet = 0;
+        };
+        auto put = [&](u32 at, const auto& self) -> void { send(at); for (u32 a : hd_src_after(at)) self(a, self); };
+        while (guard++ < 0x100000) {
+            u32 hdr = r32(addr);
+            if (!hd_src_held(addr)) put(addr, put);
             // the end: 0xFFFFFF (the console stops at bit 23, which is a RAM address here: 16 MB, rec.h)
             if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
             addr = hdr & RAM_MASK & ~3u;

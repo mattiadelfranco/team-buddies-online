@@ -60,6 +60,8 @@ struct SdlGpuRenderer : HwRenderer {
     SDL_GPUTexture* glyph_tex = nullptr; // HD letters: the atlas (mip chain) and one letter's texels (ps_glyph's input)
     SDL_GPUTexture* glyph_src = nullptr;
     SDL_GPUTexture* xc_tex = nullptr;    // the xBR cache's atlas (gpu_hw.h), drawn by ps_bake
+    SDL_GPUTexture* back_tex = nullptr;  // the HD trial's backdrop, with a mip chain
+    SDL_GPUSampler* back_smp = nullptr;  // it repeats sideways, seen at a slant
     SDL_GPUTexture* post = nullptr;      // FXAA output: the displayed area at the internal resolution
     int post_w = 0, post_h = 0;
     // in-between frames (interp.cpp) are drawn into irt, multisampled like rt; irt_res is then its resolved picture
@@ -114,11 +116,11 @@ struct SdlGpuRenderer : HwRenderer {
     ~SdlGpuRenderer() override {
         for (auto& p : pipes) if (p.second) SDL_ReleaseGPUGraphicsPipeline(dev, p.second);
         for (auto& s : shaders) if (s.second) SDL_ReleaseGPUShader(dev, s.second);
-        for (SDL_GPUTexture* t : {rt, copy, up, down_rt, dummy, icon, glyph_tex, glyph_src, post, irt, irt_res, xc_tex})
+        for (SDL_GPUTexture* t : {rt, copy, up, down_rt, dummy, icon, glyph_tex, glyph_src, post, irt, irt_res, xc_tex, back_tex})
             if (t) SDL_ReleaseGPUTexture(dev, t);
         for (SDL_GPUTransferBuffer* b : {vring.tb, uring.tb, dl}) if (b) SDL_ReleaseGPUTransferBuffer(dev, b);
         if (vbuf) SDL_ReleaseGPUBuffer(dev, vbuf);
-        if (lin) SDL_ReleaseGPUSampler(dev, lin);
+        for (SDL_GPUSampler* m : {lin, back_smp}) if (m) SDL_ReleaseGPUSampler(dev, m);
     }
 
     // ------------------------------------------------------------ SDL GPU helpers
@@ -146,8 +148,9 @@ struct SdlGpuRenderer : HwRenderer {
         ct.format = fmt;
         if (blend > 0) { // blend - 1 = the PS1 mode: B/2 + F/2, B + F, B - F, B + F/4 (the shader scales F)
             ct.blend_state.enable_blend = true;
-            ct.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-            ct.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_CONSTANT_COLOR;
+            const bool times = blend - 1 == BLEND_TIMES;
+            ct.blend_state.src_color_blendfactor = times ? SDL_GPU_BLENDFACTOR_ZERO : SDL_GPU_BLENDFACTOR_ONE;
+            ct.blend_state.dst_color_blendfactor = times ? SDL_GPU_BLENDFACTOR_SRC_COLOR : SDL_GPU_BLENDFACTOR_CONSTANT_COLOR;
             ct.blend_state.color_blend_op = blend - 1 == 2 ? SDL_GPU_BLENDOP_REVERSE_SUBTRACT : SDL_GPU_BLENDOP_ADD;
             ct.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
             ct.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
@@ -211,6 +214,7 @@ struct SdlGpuRenderer : HwRenderer {
         SDL_GPUTextureSamplerBinding b[SLOTS];
         for (SDL_GPUTextureSamplerBinding& x : b) x = {dummy, lin};
         for (const auto& s : set) if (s.second) b[s.first].texture = s.second;
+        if (batch_back && b[2].texture == back_tex) b[2].sampler = back_smp;
         SDL_BindGPUFragmentSamplers(rp, 0, b, SLOTS);
     }
 
@@ -330,6 +334,29 @@ struct SdlGpuRenderer : HwRenderer {
         if (!icon) { plog("icons: cannot create glyph atlas\n"); return; }
         upload(icon, 0, 0, aw, ah, px, aw, 4);
         SDL_GenerateMipmapsForGPUTexture(sdl_cmd(), icon);
+    }
+
+    bool hd_back_picture(const u32* rgba, int w, int h) override {
+        static int had_w, had_h; // another map's picture goes into the same texture
+        if (back_tex && (w != had_w || h != had_h)) { flush(); SDL_ReleaseGPUTexture(dev, back_tex); back_tex = nullptr; } // SDL keeps it as long as it is in use
+        had_w = w; had_h = h;
+        int levels = 1;
+        while ((std::max(w, h) >> levels) > 0) levels++;
+        SDL_GPUSamplerCreateInfo si = {};
+        si.min_filter = si.mag_filter = SDL_GPU_FILTER_LINEAR;
+        si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+        si.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        si.enable_anisotropy = true;
+        si.max_anisotropy = 8;
+        si.max_lod = 1000;
+        if (!back_smp) back_smp = SDL_CreateGPUSampler(dev, &si);
+        if (!back_tex) back_tex = make_texture(w, h, RGBA8, 1, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, levels);
+        if (!back_smp || !back_tex) { plog("hd backdrop: %s\n", SDL_GetError()); return false; }
+        const int rows = std::max(1, (int)(RING / 2 / ((Uint32)w * 4))); // in pieces that fit the upload ring
+        for (int r = 0; r < h; r += rows) upload(back_tex, 0, r, w, std::min(rows, h - r), rgba + (size_t)r * w, w, 4);
+        SDL_GenerateMipmapsForGPUTexture(sdl_cmd(), back_tex);
+        return true;
     }
 
     void create_glyph_atlas() {
@@ -456,19 +483,38 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     // ------------------------------------------------------------ batching
+    bool joins() const override { return true; } // a pass of its own for every change of blending costs more than what it draws
+    void draw_run(SDL_GPURenderPass* rp, int prog, const Run& run, Uint32 off, Uint32 from, Uint32 n) {
+        if (!target_view(rp, run.scissor.x0, run.scissor.y0, run.scissor.x1, run.scissor.y1)) return;
+        batch_mode = run.mode; batch_over = run.over; // blend_source(), blend_target()
+        SDL_GPUGraphicsPipeline* opaque = run.kind != 1 ? pipe(prog, 0, RGBA8, MS) : nullptr;
+        SDL_GPUGraphicsPipeline* blend = run.kind != 0 ? pipe(prog, 1 + run.mode, RGBA8, MS) : nullptr;
+        if ((run.kind != 1 && !opaque) || (run.kind != 0 && !blend)) return;
+        const SDL_GPUBufferBinding vb = {vbuf, off};
+        SDL_BindGPUVertexBuffers(rp, 0, &vb, 1);
+        auto draw = [&](SDL_GPUGraphicsPipeline* p, int pass, float source) {
+            SDL_BindGPUGraphicsPipeline(rp, p);
+            bind(rp, {{0, copy}, {2, batch_back ? back_tex : icon}, {5, glyph_tex}, {7, xc_tex}});
+            if (p == blend) {
+                const float to = blend_target();
+                SDL_SetGPUBlendConstants(rp, SDL_FColor{to, to, to, 1.0f});
+            }
+            push(make_cb(pass, source));
+            SDL_DrawGPUPrimitives(rp, n, 1, from, 0);
+        };
+        if (run.kind == 0) draw(opaque, 0, 1.0f);
+        else if (run.kind == 1) draw(blend, 0, blend_source());
+        else { draw(opaque, 1, 1.0f); draw(blend, 2, blend_source()); }
+    }
     void flush() override {
         if (!xc_bakes.empty()) bake_cells();
         if (batch.empty()) return;
         if (glyph_mips && glyph_ok) { SDL_GenerateMipmapsForGPUTexture(sdl_cmd(), glyph_tex); glyph_mips = false; }
         // SSAA shades every sample (a GPU without sample-rate shading gets MSAA instead)
         const int prog = MS > 1 && aa_per_sample(g_settings.anti_aliasing) && pipe(P_SAMPLE, 0, RGBA8, MS) ? P_SAMPLE : P_MAIN;
-        SDL_GPUGraphicsPipeline* opaque = pipe(prog, 0, RGBA8, MS);
-        SDL_GPUGraphicsPipeline* blend = batch_kind != 0 ? pipe(prog, 1 + batch_mode, RGBA8, MS) : nullptr;
-        static const float factors[4] = {0.5f, 1.0f, 1.0f, 0.25f};
-        const float bfv = batch_mode == 0 ? 0.5f : 1.0f;
-        const SDL_FColor bf = {bfv, bfv, bfv, 1.0f};
-        for (size_t done = 0; done < batch.size();) {
-            const size_t n = std::min(batch.size() - done, (size_t)VB_CHUNK);
+        if (batch.size() > run_from) runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor});
+        for (size_t done = 0, first = 0; done < batch.size();) {
+            const size_t n = std::min(batch.size() - done, (size_t)VB_CHUNK), start = done;
             Uint32 off;
             bool cycled;
             if (!stage(vring, batch.data() + done, (Uint32)(n * sizeof(HwVertex)), off, cycled)) break;
@@ -478,37 +524,17 @@ struct SdlGpuRenderer : HwRenderer {
             SDL_UploadToGPUBuffer(cp, &src, &dst, cycled);
             SDL_EndGPUCopyPass(cp);
             done += n;
-            if (!opaque || (batch_kind != 0 && !blend)) continue;
             SDL_GPURenderPass* rp = begin(target());
             if (!rp) continue;
-            if (target_view(rp, batch_scissor.x0, batch_scissor.y0, batch_scissor.x1, batch_scissor.y1)) {
-                const SDL_GPUBufferBinding vb = {vbuf, off};
-                SDL_BindGPUVertexBuffers(rp, 0, &vb, 1);
-                if (batch_kind == 0) {
-                    SDL_BindGPUGraphicsPipeline(rp, opaque);
-                    bind(rp, {{0, copy}, {2, icon}, {5, glyph_tex}, {7, xc_tex}});
-                    push(make_cb(0, 1.0f));
-                    SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);
-                } else if (batch_kind == 1) {
-                    SDL_BindGPUGraphicsPipeline(rp, blend);
-                    bind(rp, {{0, copy}, {2, icon}, {5, glyph_tex}, {7, xc_tex}});
-                    SDL_SetGPUBlendConstants(rp, bf);
-                    push(make_cb(0, factors[batch_mode]));
-                    SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);
-                } else {
-                    SDL_BindGPUGraphicsPipeline(rp, opaque);
-                    bind(rp, {{0, copy}, {2, icon}, {5, glyph_tex}, {7, xc_tex}});
-                    push(make_cb(1, 1.0f));
-                    SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);
-                    SDL_BindGPUGraphicsPipeline(rp, blend);
-                    bind(rp, {{0, copy}, {2, icon}, {5, glyph_tex}, {7, xc_tex}});
-                    SDL_SetGPUBlendConstants(rp, bf);
-                    push(make_cb(2, factors[batch_mode]));
-                    SDL_DrawGPUPrimitives(rp, (Uint32)n, 1, 0, 0);
-                }
+            for (size_t r = first; r < runs.size() && runs[r].from < done; r++) {
+                const size_t end = r + 1 < runs.size() ? runs[r + 1].from : batch.size(), a = std::max(start, runs[r].from), b = std::min(done, end);
+                if (end <= done) first = r + 1;
+                if (b > a) draw_run(rp, prog, runs[r], off, (Uint32)(a - start), (Uint32)(b - a));
             }
             SDL_EndGPURenderPass(rp);
         }
+        runs.clear();
+        run_from = 0;
         batch.clear();
     }
 

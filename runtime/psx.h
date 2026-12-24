@@ -135,6 +135,7 @@ extern int g_gte_mark_cur;
 struct PgxpEntry { u32 key, gen; float dx, dy, w; };
 extern bool g_pgxp;
 extern PgxpEntry g_pgxp_tab[1 << 16];
+extern bool g_pgxp_skip; // what is worked out now is not drawn (hd_effect.cpp): a corner of it must not take a drawn one's place
 extern u32 g_gte_frame; // frames shown (gpu.cpp): an entry from this frame or the last one is current
 inline u32 pgxp_slot(u32 key) { return (key * 2654435761u) >> 16; }
 int render_scale(); // the hardware renderer's multiple: resolution_scale, or what "screen" picks for the window
@@ -158,6 +159,10 @@ struct GpuDrawState {
     s16 glyph = -1;        // >= 0: a letter of the game's fonts, drawn from its HD reconstruction (hd_text.cpp)
     float w2k = 1.f, w2c = 0.f; // widescreen 2D (gpu.cpp): a HUD primitive's x drawn at w2c + (x - w2c) * w2k
     float w2ky = 1.f, w2cy = 0.f; // and its y at w2cy + (y - w2cy) * w2ky (hud_scale: smaller, towards its corner)
+    s16 hd_under = -1;     // ... the square of the ground under a pad's picture, the vertices' r = their corners of it
+    s16 hd_tile = -1;      // the HD trial (hd_world.h): a square of the ground, its vertices' u = their corners of it
+    s16 hd_obj = 0;        // the model it is part of, 0 none
+    float hd_net = 0;      // how far the moving light on the ground's liquids is (hd_net.cpp)
     bool w2m = false;      // w2c is the middle of a marker over a unit and moves with it (in-between frames)
 };
 enum PrimFlags { PF_TEXTURED = 1, PF_SEMI = 2, PF_RAW = 4, PF_GOURAUD = 8 };
@@ -167,7 +172,8 @@ struct VertexF {             // sub-pixel position, for in-between frames
     u8 u, v;
     float w = 1.f;           // perspective (PGXP), 1 = none
 };
-struct HdVertex { float x, y, w; u8 r, g, b; };  // shapes of the port's own: triangles of plain colours
+struct HdVertex { float x, y, w; u8 r, g, b; };  // the HD trial's own shapes: triangles of plain colours
+struct HdBackVertex { float x, y, w, u, v; u8 rgb[3]; s8 cell; }; // the HD trial's backdrop: triangles, cell of its picture (-1 plain colours)
 struct Renderer {
     virtual ~Renderer() {}
     virtual void triangle(const Vertex* v, int flags, const GpuDrawState& st) = 0;
@@ -180,8 +186,12 @@ struct Renderer {
     virtual void present(const DisplayInfo& d) = 0;
     virtual void flush() {}
     virtual void next_frame() {} // once per shown vblank, before present() or an in-between frame
-    virtual bool hd() const { return false; }     // draws hd_model
-    virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st) {} // n vertices, moved by dx, dy
+    virtual bool hd() const { return false; }     // draws GpuDrawState::hd_tile and hd_ink (the HD trial)
+    // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
+    virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi = false, float over = 0) {} // over: so much of them covers what is there
+    virtual bool hd_back_picture(const u32* rgba, int w, int h) { return false; } // the backdrop's picture; false: cannot draw it
+    virtual void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) {}
+    virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr = 0x0E0D0D) {}
     virtual bool wide2d() const { return false; } // draws GpuDrawState::w2k (widescreen 2D)
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.
     // VRAM coordinates as usual; nothing here touches emulated VRAM.
@@ -202,6 +212,8 @@ void interp_rec_poly(const Vertex* v, int n, int flags, const GpuDrawState& st);
 void interp_rec_rect(s32 x, s32 y, s32 w, s32 h, u32 color, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy);
 void interp_rec_line(const Vertex& a, const Vertex& b, int flags, const GpuDrawState& st);
 void interp_rec_fill(int x, int y, int w, int h, u32 color);
+struct HdBuddy; // the HD trial's own (hd_buddy.h), drawn anew in every picture
+void interp_rec_buddy(const HdBuddy& b, int offx, int offy, const GpuDrawState& st);
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st); // hd_model's, moved by ox, oy
 void interp_flip(const DisplayInfo& d);    // the game showed a new frame (display start changed)
 bool interp_present(const DisplayInfo& d);  // at vblank: true if an in-between frame was shown

@@ -16,6 +16,7 @@ u32 g_gte_mark_n[2];
 int g_gte_mark_cur;
 bool g_pgxp = false;
 PgxpEntry g_pgxp_tab[1 << 16];
+bool g_pgxp_skip;
 u32 g_gte_frame = 2;
 
 // The game skips anything outside its view frustum. f_ENG_800AAA14 builds the four planes from the camera's field
@@ -168,6 +169,7 @@ static void interp_color(s64 m1, s64 m2, s64 m3, int shift, bool lm) {
 // float divide), kept as the offset from the integer position the game gets. Reads the GTE only; skipped when the
 // integer result was clamped, saturated or the divide overflowed (the integers are all there is then).
 static void pgxp_put(const s64* r, int shift, bool lm, s64 sx, s64 sy) {
+    if (g_pgxp_skip) return;
     const s32 ix = (s32)(sx >> 16), iy = (s32)(sy >> 16);
     if (ix < -0x400 || ix > 0x3FF || iy < -0x400 || iy > 0x3FF) return;
     const s64 sz = r[2] >> 12;

@@ -7,17 +7,31 @@
 static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
     {"ENG", 0x80055600u, "mouse_aim_unit_end"},   // a unit's update (battle_mouse.cpp)
-    // the HUD, the words and the marks the port draws: a view, a screen, a box, a mark (hd_words.cpp, hd_over.cpp)
-    {"ENG", 0x800A59B8u, "hd_word_view_end"},
+    // the HD look: a view, a part of a model, what lies beyond the rim (hd_source.cpp); the HUD, the words and the marks the
+    // port draws (hd_words.cpp, hd_over.cpp). A routine has one hook: hd_all_* run the ends of both
+    {"ENG", 0x800A59B8u, "hd_all_view_end"},
+    {"ENG", 0x80096D90u, "hd_src_part_end"},
+    {"ENG", 0x8009B0F0u, "hd_src_part_end"},
+    {"ENG", 0x8009B988u, "hd_src_part_end"},
+    {"ENG", 0x800AA5D0u, "hd_src_far_end"},
+    {"ENG", 0x80097458u, "hd_src_far_end"},
+    {"ENG", 0x8009725Cu, "hd_src_far_end"},
+    {"ENG", 0x800891CCu, "hd_src_rim_wave_end"},
     {"ENG", 0x8008CC70u, "hd_over_say_end"},
-    {"ENG", 0x8008E858u, "hd_over_puff_end"},
-    {"ENG", 0x8009F798u, "hd_over_sight_end"},
+    {"ENG", 0x8008E858u, "hd_all_puff_end"},
+    {"ENG", 0x8009F798u, "hd_all_sight_end"},
     {"ENG", 0x80094E9Cu, "hd_over_bar_end"},
+    // and the effects (hd_effect.cpp): sprite, ring, wave, beam, what flies
     {"ENG", 0x800A2EF0u, "hd_word_screen_end"},
     {"TUTO", 0x8011C468u, "hd_word_screen_end"},
     {"ENG", 0x800B04D0u, "hd_word_box_end"},
     {"ENG", 0x80097690u, "hd_word_world_end"},
     {"ENG", 0x80097720u, "hd_word_world_end"},
+    {"ENG", 0x8008F188u, "hd_fx_sprite_end"},
+    {"ENG", 0x80088398u, "hd_fx_ring_end"},
+    {"ENG", 0x800889C4u, "hd_fx_wave_end"},
+    {"ENG", 0x800892E0u, "hd_fx_beam_end"},
+    {"ENG", 0x8009A620u, "hd_fx_shots_end"},
 };
 
 // More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -26,6 +40,15 @@ static const RetHook k_return_hooks[] = {
 // A patch changes the C emitted for one instruction: `from` (once in it) becomes `to`; without `from`, `to` runs
 // after the instruction.
 static Patch k_patches[] = {
+    // the HD trial: a square of the ground written, the loops over each kind of object (hd_source.cpp)
+    {"ENG", 0x800B1F30u, nullptr, "hd_src_square(c->r[6], c->r[7]);"},
+    {"ENG", 0x800991B8u, nullptr, "hd_src_object(c->r[17]);"},
+    {"ENG", 0x800997D0u, nullptr, "hd_src_object(c->r[17]);"},
+    {"ENG", 0x80099B74u, nullptr, "hd_src_object(c->r[16]); hd_fx_item(c->r[16]);"},
+    {"ENG", 0x80099ED4u, nullptr, "hd_fx_item_end();"},
+    {"ENG", 0x80099F48u, nullptr, "hd_src_object(c->r[16]);"},
+    {"ENG", 0x8009A654u, nullptr, "hd_src_object(c->r[16]);"},
+    {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
     // neutral teams start at 6 instead of 4
     {"ENG", 0x8006F634u, "+ 4u", "+ (g_six ? 6u : 4u)"},
     {"ENG", 0x8006F7BCu, "+ 4u", "+ (g_six ? 6u : 4u)"},
@@ -333,11 +356,27 @@ static Patch k_patches[] = {
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
-    // the HUD (hud_views.cpp) and the words of a battle (hd_words.cpp): a view begins; the marks over things (hd_over.cpp)
-    {"ENG", 0x800A59B8u, "hud_src_view(c->r[4]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
+    // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
+    // over things (hd_over.cpp)
+    {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
+    {"ENG", 0x80096D90u, "hd_src_part();"},
+    {"ENG", 0x8009B0F0u, "hd_src_part();"},
+    {"ENG", 0x8009B988u, "hd_src_part();"},
+    {"ENG", 0x800B20ECu, "hd_src_mesh(c);"},
+    {"ENG", 0x800B24A8u, "hd_src_mesh(c);"},
+    {"ENG", 0x800AAE94u, "hd_src_rim();"},
+    {"ENG", 0x800AA5D0u, "hd_src_far();"},
+    {"ENG", 0x80097458u, "hd_src_sky();"},
+    {"ENG", 0x8009725Cu, "hd_src_far();"},
+    {"ENG", 0x800891CCu, "hd_src_rim_wave(c);"},
+    {"ENG", 0x8008F188u, "hd_fx_sprite(c);"},
+    {"ENG", 0x80088398u, "hd_fx_ring(c);"},
+    {"ENG", 0x8009F798u, "hd_over_sight(c); hd_fx_sight(c);"},
+    {"ENG", 0x800889C4u, "hd_fx_wave(c);"},
+    {"ENG", 0x8008E858u, "hd_over_puff(c); hd_fx_puff(c);"},
     {"ENG", 0x8008CC70u, "hd_over_say(c);"},
-    {"ENG", 0x8008E858u, "hd_over_puff(c);"},
-    {"ENG", 0x8009F798u, "hd_over_sight(c);"},
+    {"ENG", 0x800892E0u, "hd_fx_beam(c);"},
+    {"GAME", 0x800E75A4u, "hd_fx_landed(c->r[4]);"},
     // the terrain's parser (a0 = the .PND): the map's size, before anything is laid out by it (map_size.cpp)
     {"ENG", 0x800A7FBCu, "map_size_level(c);"},
     {"ENG", 0x8006C32Cu, "map_size_reset();"},

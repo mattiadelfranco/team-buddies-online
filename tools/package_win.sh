@@ -40,6 +40,10 @@ cp "$OUT/TeamBuddiesLauncher.exe" "$OUT/SDL3.dll" "$ROOT/CHANGELOG.md" "$ROOT/LI
 cp "$ROOT/licenses/"* "$D/licenses/"
 sed -e "s|{VERSION}|$VERSION|g" -e "s|{SOURCE}|$SOURCE|g" "$ROOT/tools/release/README.txt" | tr -d '\r' | awk '{printf "%s\r\n", $0}' > "$D/README.txt"
 sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
+# the HD look's own pictures and drawings (the setting hd_graphics; the repository's hd/), all made by this project. In
+# maker/ like the TeamBuddies copy above is the launcher: the launchers up to 0.17.0 install no package with a folder
+# hd/. Newer ones take hd/<name> too: a later release can move them there. They are not in maker/id.txt.
+for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$D/maker/" ;; esac; done
 MAKER=$(cd "$D" && find maker -type f)
 # exactly these files, nothing else
 { printf '%s\n' $GAMES TeamBuddies.exe TeamBuddiesLauncher.exe SDL3.dll CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"

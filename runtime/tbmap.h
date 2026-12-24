@@ -139,7 +139,7 @@ struct Image { int w = 0, h = 0; std::vector<u32> rgba; };   // RGBA8 (r in the 
 std::vector<u8> make_tim(const std::vector<u32>& rgba, int pw, int ph, int w, int h);
 
 // PNG (8-bit gray, gray+alpha, RGB, RGBA; palette of 1-8 bits; not interlaced) into img. False for another kind.
-bool png_read(const u8* data, size_t n, Image& img);
+bool png_read(const u8* data, size_t n, Image& img, u32 max_side = PNG_MAX_SIDE);
 // a PNG's size from its header, without reading the picture; false: not a PNG
 bool png_size(const u8* data, size_t n, u32& w, u32& h);
 // img as a PNG (RGBA8, stored without compression)
