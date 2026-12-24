@@ -118,9 +118,9 @@ order, by their names' endings:
 | 2 | `TIM.BND` | a BIND of more textures (objects, units) |
 | 3 | `MDL.BND` | a BIND of the 3D models (LOD) |
 | 4 | `<NAME>.PLD` | placements: spawns, bases, units, crates, turrets, AI paths |
-| 5 | `<NAME>.PND` | terrain: 65 x 65 heights, 64 x 64 tiles, object instances |
+| 5 | `<NAME>.PND` | terrain: 65 x 65 heights, 64 x 64 tiles, object instances ([or a bigger map](#bigger-maps)) |
 | 6 | `<NAME>.CL2` | collision |
-| 7 | `<NAME>.PTH` | AI path grid (16416 bytes) |
+| 7 | `<NAME>.PTH` | AI path grid (16416 bytes on a map of 64 x 64) |
 
 `<NAME>` is the level's internal name (`QUARRELSOMEQUARRY`); it must be the same for the four files that carry it.
 Exactly one file per ending; any other file in `level/` makes the package invalid. The file formats themselves are
@@ -285,8 +285,25 @@ of the game changes. Online every player has the same package (its hash), so the
 - Format 2 in the level editor: `battles`, `crates` and `music` in the level's `mods/<entry>/tbmap.json`, and its
   `rules/`, `units/` and `loading.png` next to it; Export puts them in the package, `--import` puts them back.
 
+## Bigger maps
+
+A level's map is 64 x 64 tiles in the game. A package may hold a square map of another size: N tiles a side, a multiple
+of 8 from 16 to 120. The size is the terrain's own: the two numbers at bytes 8 and 10 of the `.PND` are N + 1, the
+corners of a row and the rows of them. Everything follows from it:
+
+- `.PND`: (N + 1) x (N + 1) heights, N x N tiles of 28 bytes, then 2N x 2N bytes of ground kinds (so the tables of the
+  moving tiles start N x N x 32 bytes after the tiles), a tile's number is z x N + x.
+- `.PTH`: 2N x 2N half-tiles, then its tail. A half-tile's number, in the crate zones too, is z x 2N + x.
+- `.CL2`: one list of edges for each square of 8 x 8 tiles, N / 8 of them a row.
+- The map is centred on the world's 0, 512 units a tile: places go from -256 N to 256 N. 120 is the most the game's
+  16-bit places hold.
+
+The ground's atlas stays 1024 x 256, so a bigger map has no more pictures than a small one. A game older than the one
+that brought bigger maps leaves such a package out ("not a map of 64 x 64"). Online, every player needs a game that
+knows them, as for any other change of the game.
+
 ## Not yet
 
 Room left for later formats (a game that knows an older format leaves newer packages out rather than misreading
-them): maps bigger than 64 x 64 cells, new battle types, a preview picture, units placed in battles, and custom
+them): maps bigger than 120 x 120 cells, new battle types, a preview picture, units placed in battles, and custom
 logic.

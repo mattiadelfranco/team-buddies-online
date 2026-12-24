@@ -15,8 +15,10 @@ namespace {
 typedef uint16_t u16;
 typedef int16_t s16;
 
-const int GRID = 64;                    // tiles on a side; half-tiles are twice that
-const u32 HALF_TILES = 128 * 128;
+// A level is W x H tiles, each a multiple of 8 from 16 to 120 (the game's own: 64 x 64); half-tiles are twice that.
+// The map is centred on the world's 0, 512 units a tile: 120 is the most the game's 16-bit places hold.
+const int GRID_MIN = 16, GRID_MAX = 120;
+bool grid_side(int v) { return v >= GRID_MIN && v <= GRID_MAX && v % 8 == 0; }
 const u32 UNIT_TYPES = 62, STATICS = 188, VEHICLES = 84, TOYS = 180;
 const int MAX_TEAMS = 6;
 
@@ -57,7 +59,11 @@ bool ends(const std::string& s, const char* e) {
 
 struct Check {
     std::string& err;
+    int W = 64, H = 64;                              // the level's tiles (pnd_size)
     explicit Check(std::string& e) : err(e) {}
+    Check(std::string& e, int w, int h) : err(e), W(w), H(h) {}
+    u32 half_tiles() const { return (u32)(4 * W * H); }
+    u32 sectors() const { return (u32)((W / 8) * (H / 8)); }   // squares of 8 x 8 tiles: the collision lines' lists
     bool no(const std::string& why) { err = why; return false; }
 
     bool bind(const Span& s, const std::string& what, u32 most, std::vector<Named>& out) {
@@ -130,9 +136,9 @@ struct Check {
     }
 
     // a point of the PLD: world units from the middle of the map, 512 a tile
-    static bool on_map(s32 v) { return v >= -16384 && v <= 16384; }
+    bool on_map(s32 x, s32 z) const { return x >= -256 * W && x <= 256 * W && z >= -256 * H && z <= 256 * H; }
     // a point of the PND: 8 a tile from the corner. The level generator's fences stand a little over the edge
-    static bool near_map(s32 v) { return v >= -16 && v <= 512 + 16; }
+    bool near_map(s32 x, s32 z) const { return x >= -16 && x <= 8 * W + 16 && z >= -16 && z <= 8 * H + 16; }
 
     std::vector<u32> outlines;   // PLD block 7: the points of each
 
@@ -156,12 +162,15 @@ struct Check {
                 const size_t r = at[l.block] + 4 + (size_t)i * l.size;
                 bool ok = true;
                 switch (l.block) {
-                case 0: ok = on_map(s.i16(r)) && on_map(s.i16(r + 2)); break;
-                case 12: ok = on_map(s.i16(r)) && on_map(s.i16(r + 2)); break;
-                case 10: ok = s.r16(r) < n; for (int k = 4; k < 12; k += 2) ok = ok && s.r16(r + k) <= 128; break;
-                case 13: ok = s.r16(r) < HALF_TILES; break;
+                case 0: ok = on_map(s.i16(r), s.i16(r + 2)); break;
+                case 12: ok = on_map(s.i16(r), s.i16(r + 2)); break;
+                case 10:   // a rectangle of half-tiles: x, z, x, z
+                    ok = s.r16(r) < n;
+                    for (int k = 4; k < 12; k += 2) ok = ok && s.r16(r + k) <= (u32)(k & 2 ? 2 * H : 2 * W);
+                    break;
+                case 13: ok = s.r16(r) < half_tiles(); break;
                 case 2: ok = s.r16(r + 6) <= 9; [[fallthrough]];
-                default: ok = ok && on_map(s.i16(r)) && on_map(s.i16(r + 4));
+                default: ok = ok && on_map(s.i16(r), s.i16(r + 4));
                 }
                 if (!ok) return no(what + ": block " + num(l.block) + ", record " + num(i) + " is off the map or points nowhere");
             }
@@ -173,9 +182,9 @@ struct Check {
         for (u32 i = 0; i < zones; i++) {
             const u32 n = s.r32(o);
             o += 4;
-            if (!n || n > HALF_TILES || o + (size_t)n * 2 > at[4]) return no(what + ": crate zone " + num(i + 1) + " is damaged");
+            if (!n || n > half_tiles() || o + (size_t)n * 2 > at[4]) return no(what + ": crate zone " + num(i + 1) + " is damaged");
             for (u32 k = 0; k < n; k++)
-                if (s.r16(o + 2 * k) >= HALF_TILES) return no(what + ": crate zone " + num(i + 1) + " is off the map");
+                if (s.r16(o + 2 * k) >= half_tiles()) return no(what + ": crate zone " + num(i + 1) + " is off the map");
             o = (o + (size_t)n * 2 + 3) & ~(size_t)3;
         }
         // blocks 7 and 16, the outlines of the obstacles and the units' routes: each a list of points
@@ -199,13 +208,14 @@ struct Check {
         if (units > 64 || 4 + (size_t)units * 8 > at[7] - at[6] || sides > 8) return no(what + ": block 6 has a bad count");
         for (u32 i = 0; i < units; i++) {
             const size_t r = at[6] + 4 + 8 * (size_t)i;
-            if (s.r16(r) >= UNIT_TYPES || s.r8(r + 2) >= std::max(sides, 1u) || s.r8(r + 3) > routes || !on_map(s.i16(r + 4)) || !on_map(s.i16(r + 6)))
+            if (s.r16(r) >= UNIT_TYPES || s.r8(r + 2) >= std::max(sides, 1u) || s.r8(r + 3) > routes || !on_map(s.i16(r + 4), s.i16(r + 6)))
                 return no(what + ": unit " + num(i + 1) + " is not one of the game's, or off the map");
         }
         return s.bad ? no(what + ": damaged") : true;
     }
 
-    // the collision lines: shapes of vertices, and per sector of the map the edges that are near it
+    // the collision lines: shapes of vertices, and per sector of the map (8 x 8 tiles, W / 8 of them a row) the edges
+    // that are near it
     bool cl2(const Span& s) {
         const std::string what = "the collision lines (.CL2)";
         const u32 n = s.r32(0);
@@ -214,10 +224,10 @@ struct Check {
         for (u32 i = 0; i < n; i++) {
             const u32 verts = s.r16(o), lists = s.r8(o + 2), outline = s.r8(o + 3);
             o += 4 + (size_t)verts * 16;
-            if (s.bad || verts < 2 || verts > 256 || lists > 64 || outline >= outlines.size() || o > s.n) return no(what + ": shape " + num(i) + " is damaged");
+            if (s.bad || verts < 2 || verts > 256 || lists > sectors() || outline >= outlines.size() || o > s.n) return no(what + ": shape " + num(i) + " is damaged");
             for (u32 l = 0; l < lists; l++) {
                 const u32 sector = s.r8(o + 4), edges = s.r16(o + 6);
-                if (s.bad || sector >= 64 || s.r8(o + 5) != outline || !s.has(o + 8, (size_t)edges * 4)) return no(what + ": shape " + num(i) + " is damaged");
+                if (s.bad || sector >= sectors() || s.r8(o + 5) != outline || !s.has(o + 8, (size_t)edges * 4)) return no(what + ": shape " + num(i) + " is damaged");
                 o += 8;
                 for (u32 k = 0; k < edges; k++, o += 4)
                     if (s.r8(o) >= verts || s.r8(o + 1) >= verts || s.r8(o + 2) >= outlines[outline] || s.r8(o + 3) >= outlines[outline])
@@ -227,9 +237,18 @@ struct Check {
         return true;
     }
 
+    // the level's size, from the terrain's header: the corners of a row and the rows of them, one more than the tiles
+    bool pnd_size(const Span& s) {
+        const std::string what = "the terrain (.PND)";
+        if (s.n < 12 || memcmp(s.p, "PSM0", 4)) return no(what + ": not a map");
+        W = (int)s.r16(8) - 1, H = (int)s.r16(10) - 1;
+        if (!grid_side(W) || !grid_side(H))
+            return no(what + ": not a map of " + num(GRID_MIN) + " to " + num(GRID_MAX) + " tiles a side in eights (64 x 64 the game's)");
+        return true;
+    }
+
     bool pnd(const Span& s, const std::vector<std::string>& models, u32 cluts, u32 atlas) {
         const std::string what = "the terrain (.PND)";
-        if (s.n < 12 || memcmp(s.p, "PSM0", 4) || s.r16(8) != GRID + 1 || s.r16(10) != GRID + 1) return no(what + ": not a map of 64 x 64");
         const u32 names = s.r16(4), things = s.r16(6);
         if (names > 256 || things > 2048) return no(what + ": too many objects");
         size_t o = 12;
@@ -239,25 +258,25 @@ struct Check {
             if (std::find(models.begin(), models.end(), nm) == models.end()) return no(what + ": the model " + nm + " is not in the level");
         }
         for (u32 i = 0; i < things; i++, o += 20)
-            if (s.r32(o) >= names || !near_map(s.i16(o + 4)) || !near_map(s.i16(o + 8)) || s.r16(o + 10) >= STATICS || s.i16(o + 6) < -511 || s.i16(o + 6) > 511)
+            if (s.r32(o) >= names || !near_map(s.i16(o + 4), s.i16(o + 8)) || s.r16(o + 10) >= STATICS || s.i16(o + 6) < -511 || s.i16(o + 6) > 511)
                 return no(what + ": object " + num(i) + " is off the map or not one of the game's");
         const u32 placed = s.r16(o);
         o += 2;
         if (placed > 64) return no(what + ": too many vehicles and turrets");
         for (u32 i = 0; i < placed; i++, o += 20) {
             const u32 which = s.r16(o + 18);
-            if (!near_map(s.i16(o + 4)) || !near_map(s.i16(o + 8)) || s.r16(o + 10) >= STATICS || s.r16(o + 16) > (u32)MAX_TEAMS ||
+            if (!near_map(s.i16(o + 4), s.i16(o + 8)) || s.r16(o + 10) >= STATICS || s.r16(o + 16) > (u32)MAX_TEAMS ||
                 !(which <= 1 || (which >= 256 && which < 256 + VEHICLES)))
                 return no(what + ": vehicle or turret " + num(i) + " is off the map or not one of the game's");
         }
-        for (int i = 0; i < (GRID + 1) * (GRID + 1); i++, o += 2)   // -64 times it must fit the game's 16 bits
+        for (int i = 0; i < (W + 1) * (H + 1); i++, o += 2)   // -64 times it must fit the game's 16 bits
             if (s.i16(o) < -511 || s.i16(o) > 511) return no(what + ": too high or too deep");
-        for (int i = 0; i < GRID * GRID; i++, o += 28) {
+        for (int i = 0; i < W * H; i++, o += 28) {
             bool ok = s.r16(o) + 64 <= atlas * 4 + 63 && s.r8(o + 7) < cluts;
             for (int k = 3; k < 7; k++) ok = ok && (s.r8(o + k) == 0 || s.r8(o + k) == 63 || s.r8(o + k) == 193);
             if (!ok) return no(what + ": tile " + num(i) + " has a picture outside the level's");
         }
-        o += HALF_TILES;   // the ground's kind, half-tile by half-tile
+        o += half_tiles();   // the ground's kind, half-tile by half-tile
         const s32 frames = s.i16(o);
         o += 2;
         if (s.bad || frames < 0 || !s.has(o, (size_t)frames * 12)) return no(what + ": damaged animations");
@@ -266,7 +285,7 @@ struct Check {
         o += 2;
         if (s.bad || moves > 8192 || !s.has(o, (size_t)moves * 16)) return no(what + ": damaged animations");
         for (u32 i = 0; i < moves; i++, o += 16)
-            if (s.r16(o) >= (u32)(GRID * GRID) || !s.r16(o + 8) || s.r16(o + 12) + s.r16(o + 8) > (u32)frames)
+            if (s.r16(o) >= (u32)(W * H) || !s.r16(o + 8) || s.r16(o + 12) + s.r16(o + 8) > (u32)frames)
                 return no(what + ": animation " + num(i) + " is on a missing tile or picture");
         return s.bad ? no(what + ": damaged") : true;
     }
@@ -324,9 +343,9 @@ struct Check {
         for (s32 i = 0; i < starts; i++)
             if (!index(s.i32(0x38 + 4 * i), of[4])) return no(what + ": a start action that is not there");
         if (s.i16(0x30) != -1 && !index(s.i16(0x30), of[3])) return no(what + ": the sensor on screen is not there");
-        // a place of a script: half-tiles, 0 to 127 (a zone's size: to 128)
+        // a place of a script: half-tiles x, z, 0 to 127 on a map of 64 x 64 (a zone's size, after its place: to 128)
         auto place = [&](const Span& r, size_t at, int numbers) {
-            for (int k = 0; k < numbers; k++) if (!index(r.i32(at + 4 * k), 129)) return false;
+            for (int k = 0; k < numbers; k++) if (!index(r.i32(at + 4 * k), (u32)(k & 1 ? 2 * H : 2 * W) + 1)) return false;
             return true;
         };
         for (size_t i = 0; i < recs.size(); i++) {
@@ -385,7 +404,7 @@ struct Check {
                 break;
             case 9: ok = place(r, 8, 2); break;
             case 10:   // tiles
-                ok = place(r, 4, 4) && r.i32(4) + r.i32(12) <= GRID && r.i32(8) + r.i32(16) <= GRID;
+                ok = place(r, 4, 4) && r.i32(4) + r.i32(12) <= W && r.i32(8) + r.i32(16) <= H;
                 break;
             case 11: ok = r.i32(4) >= -1 && r.i32(4) <= 9 && place(r, 12, 2); break;
             }
@@ -397,11 +416,12 @@ struct Check {
 
 }  // namespace
 
-bool check_script(const std::vector<u8>& bytes, const std::string& what, std::string& err) {
-    return Check(err).script({bytes.data(), bytes.size()}, what);
+bool check_script(const std::vector<u8>& bytes, const std::string& what, std::string& err, int w, int h) {
+    if (!grid_side(w) || !grid_side(h)) { err = what + ": no map of that size"; return false; }
+    return Check(err, w, h).script({bytes.data(), bytes.size()}, what);
 }
 
-bool check_level(const std::vector<u8>& level, std::string& err) {
+bool check_level(const std::vector<u8>& level, std::string& err, int* map_w, int* map_h) {
     Check c(err);
     std::vector<Named> f, pics, models;
     if (!c.bind({level.data(), level.size()}, "the level", 7, f)) return false;
@@ -419,8 +439,12 @@ bool check_level(const std::vector<u8>& level, std::string& err) {
         if (!c.lod(m.data, m.name, nm)) return false;
         names.push_back(nm);
     }
-    if (!c.pld(f[3].data) || !c.pnd(f[4].data, names, cluts, width) || !c.cl2(f[5].data)) return false;
-    if (f[6].data.n < HALF_TILES + 32) return c.no("the paths (.PTH) are too short");
+    // the terrain's size first: the other files' places are checked against it
+    if (!c.pnd_size(f[4].data) || !c.pld(f[3].data) || !c.pnd(f[4].data, names, cluts, width) || !c.cl2(f[5].data)) return false;
+    // a cell for each half-tile, then the eight lists of the ways between the teleport zones
+    if (f[6].data.n < c.half_tiles() + 32) return c.no("the paths (.PTH) are too short");
+    if (map_w) *map_w = c.W;
+    if (map_h) *map_h = c.H;
     return true;
 }
 

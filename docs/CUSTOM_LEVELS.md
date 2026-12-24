@@ -168,5 +168,5 @@ the same (`cd_session_pack`); after the session each machine has all its own lev
 
 - In format 1 the battles, rules, unit stats, crates, music and loading picture are the base map's; format 2 changes
   them ([TBMAP_FORMAT.md](TBMAP_FORMAT.md#format-2-the-levels-own-settings)).
-- The map stays 64 x 64 cells; texture pictures replace the level's own textures, the number of textures a level has
+- The map is 64 x 64 cells, or up to 120 x 120 ([TBMAP_FORMAT.md](TBMAP_FORMAT.md#bigger-maps)); texture pictures replace the level's own textures, the number of textures a level has
   stays what the console's 1 MB of video memory holds.
