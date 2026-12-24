@@ -575,6 +575,13 @@ void lay_materials() {
     }
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) if (is(s.look[z][x].shape, "cd")) for (int c = 0; c < 4; c++) // nor below one that goes in, where only rock shows
         if (s.turn[z][x][c] == (s.look[z][x].shape == 'c' ? 3 : 2)) s.part[z][x][c] = s.part[z][x][3 - c];
+    for (int z = 1; z < N - 1; z++) for (int x = 1; x < N - 1; x++) if (const Look& l = s.look[z][x]; l.kind == 'R' && is(l.shape, "cd")) // rock that runs out before a bank lies in the ground on top of both
+        for (int k = 0; k < 2; k++) {
+            const Look &a = s.look[z - k][x - !k], &b = s.look[z + k][x + !k];
+            auto bank = [](const Look& a, const Look& b) { return a.kind == 'M' && a.shape == '=' && b.kind == 'R' && is(b.shape, "cd"); };
+            if (!bank(a, b) && !bank(b, a)) continue;
+            for (int c = 0; c < 4; c++) if (s.turn[z][x][c] == (l.shape == 'c' ? 0 : 1)) for (int e = 0, m = s.part[z][x][c]; e < 4; e++) s.part[z][x][e] = m;
+        }
     for (Material& m : s.mats) m.uses = (m.uses + 3) / 4;
     auto all = [&](auto put) { for (auto& row : s.mat) for (int& m : row) put(m); for (auto& row : s.part) for (auto& q : row) for (int& m : q) put(m); };
     // plain ground lies lowest, the commonest first; then what lies on it, liquids last
@@ -783,7 +790,7 @@ void lay_patches() {
 // ---------------------------------------------------------------- borders
 enum { FOOT, TOP, PATCH, MATTER, MOST = MATTER + 16 }; // MATTER + rank: that material and all above it
 const float REACH = 1.5f;
-struct Edge { V2 a, b; int tile; float turn; bool rock = false, face = false; }; // rock: of a wall of rock or earth, which ends where a built one begins; face: painted on its own face (hd_face.h)
+struct Edge { V2 a, b; int tile; float turn; bool rock = false, face = false, shut = false; }; // rock: of a wall of rock or earth, which ends where a built one begins; face: painted on its own face (hd_face.h); shut: with another wall right at its foot
 struct Line { V2 a, b, c; float r; bool arc, in; int tile; float len; }; // as Stroke, and the square of the wall
 bool s_half[N][N][2], s_other[N][N]; // of a wall's square: which halves rise, and how it is cut
 std::vector<Line> s_lines[MOST], s_rims; // rims: along the foot and the ends of every built wall, whatever lies beside it
@@ -816,6 +823,7 @@ void round_off(const std::vector<Edge>& edges, std::vector<Line>& to, bool stair
         const bool exact = stairs && edges[i].turn < 0.5f && edges[next].turn < 0.5f && l0 > 0.51f && l1 > 0.51f; // two plain squares meet there: the game's own corner
         const bool cut = stairs && !exact && ((l0 < 1.01f && before[i] >= 0 && bend[(size_t)before[i]] == -bend[i]) || (l1 < 1.01f && after[next] >= 0 && bend[next] == -bend[i]));
         float t = std::min({edges[i].turn, edges[next].turn, l0 / 2, l1 / 2});
+        if (side > 0 && edges[i].face && edges[next].face && edges[i].shut != edges[next].shut) continue; // there is no ground for its corner to go round on
         if (side > 0 && (edges[i].face || edges[next].face)) t = std::min(t, 0.14f / std::tan(turn / 4)); // no further from the corner than the foot reaches out on the ground
         const float r = t / std::tan(turn / 2), k = side > 0 ? 1.f : -1.f;
         const V2 p = edges[i].b, p1 = {p.x - d.x * t, p.z - d.z * t}, p2 = {p.x + e.x * t, p.z + e.z * t};
@@ -881,6 +889,10 @@ void lay_borders() {
         edges[top].push_back(turned({(float)(x + (c0 & 1)), (float)(z + (c0 >> 1))}, {(float)(x + (c1 & 1)), (float)(z + (c1 >> 1))}, inside, z * N + x, is(s.what[z][x].kind, NATURAL) ? 0.5f : 0.14f));
         edges[top].back().face = s.look[z][x].shape != ' ';
         edges[top].back().rock = is(s.what[z][x].kind, NATURAL);
+        if (const int across = c0 ^ c1; !top && across != 3) { // not for the cut through a corner's square
+            const int over = 3 ^ across, d = c0 & over ? 1 : -1, i = x + (over & 1 ? d : 0), j = z + (over & 2 ? d : 0);
+            edges[top].back().shut = i >= 0 && j >= 0 && i < N && j < N && s.wall[j][i] && by(i, j, c0 ^ over, c1 ^ over);
+        }
     };
     auto step = [&](int x, int z, int c0, int c1) { return ((s.up[z][x] >> c0 & 1) << 1) | (s.up[z][x] >> c1 & 1); };
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
@@ -2417,7 +2429,7 @@ void straighten(int x, int z) {
     for (int side : {3, 12, 5, 10}) { // the two corners that are clearly above the others
         float top = 1e9f, foot = -1e9f;
         for (int c = 0; c < 4; c++) if (side >> c & 1) top = std::min(top, h[c]); else foot = std::max(foot, h[c]);
-        if (top - foot > std::max(0.2f, (l.kind == 'M' ? 0.35f : 0.5f) * rise_of(x, z))) up = side;
+        if (top - foot > std::max(0.2f, (l.kind == 'M' ? 0.3f : 0.5f) * rise_of(x, z))) up = side;
     }
     if (!up) return;
     const int along = up == 3 || up == 12 ? 1 : 2;
