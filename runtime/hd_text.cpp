@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <unordered_map>
 
 struct KnownGlyph { u64 hash; u8 w, h, style, code, font; }; // style: see HdGlyph; + 4 = a gradient font (entries 1..7 the fill);
@@ -32,7 +33,7 @@ static void mix(u64& x, u32 b) { x = (x ^ b) * 1099511628211ull; }
 
 // letters seen so far, with the palette they were first drawn with (a letter in a different palette is a
 // letter of its own); ids index s_glyphs
-static std::vector<HdGlyph> s_glyphs;
+static std::deque<HdGlyph> s_glyphs; // a deque: gpu.cpp's line of letters keeps their addresses while new ones come
 static std::unordered_map<u64, int> s_by_key;
 static const size_t MAX_GLYPHS = 4096; // a few hundred in practice; beyond this the game's sprites are kept
 
