@@ -486,7 +486,7 @@ void hd_load_begin(int map) {
     if (map >= 0) {
         const int cover = cd_map_cover((u32)map, m.name);
         if (const char* t = cover < 0 ? nullptr : hd_menu_word(15 + cover, m.lang)) m.name = t;
-        if (m.name.empty()) return; // a picture its author drew: the game shows it
+        if (m.name.empty() && pack_on()) return; // a picture its author drew: the game shows it
     }
     m.bars.push_back({160, 230, 320, 10, 0});
     s_loading = true;

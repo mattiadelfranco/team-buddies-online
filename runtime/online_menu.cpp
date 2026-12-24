@@ -381,7 +381,7 @@ void room_input(Game& g, u32 edge, const LobbyInfo& L) {
 
 void draw_room(Prims& p, Game& g, const LobbyInfo& L) {
     const Font f8 = font(FONT8), f12 = font(FONT12);
-    g.text(FONT12, 320, 28, printable(f12, room_title(L)).c_str(), F_CENTRED | F_SELECTED);
+    g.text(FONT12, 320, 28, printable(f12, room_title(L)).c_str(), F_CENTRED, rgb(224, 112, 24));
     if (!L.address.empty() && L.stage != LOBBY_FAILED)
         g.text(FONT8, 320, 46, printable(f8, (L.host ? "LAN " : "HOST ") + L.address).c_str(), F_CENTRED);
     if (L.stage == LOBBY_FAILED) {
