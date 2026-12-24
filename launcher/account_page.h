@@ -9,7 +9,6 @@ struct AccountApp {
     void (*header)(const wchar_t*, const wchar_t*) = nullptr;
     void (*fit)(std::wstring, Rc, Font, unsigned) = nullptr;                    // a text cut to its box
     void (*save)() = nullptr;      // the settings changed
-    void (*buddy)(float x, float y, float w, unsigned c, bool on, bool dim) = nullptr;
 };
 enum AccountKind { ACC_NONE, ACC_GUEST, ACC_NAMELESS, ACC_PLAYER }; // NAMELESS: signed in, no nickname yet
 AccountKind account_kind();
@@ -19,7 +18,7 @@ std::string account_name();                   // the nickname; a guest's without
 // a player's name as everyone sees it: a registered one with a tick, a guest's after [GUEST]; its width
 float player_name(const std::string& name, bool registered, Rc r, Font f, u32 c);
 
-bool account_card(const AccountApp& a, Rc r, bool selected); // the navigation's card; true: clicked
+bool account_card(Rc r, bool selected); // the navigation's card; true: clicked
 void account_draw(const AccountApp& a);       // the Account page
 void account_ask(const AccountApp& a);        // the Online page, until somebody plays
 void account_dialog(const AccountApp& a);     // over the page

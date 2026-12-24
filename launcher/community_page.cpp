@@ -1,6 +1,7 @@
 // community_page.cpp - see community_page.h.
 #include "community_page.h"
 #include "community.h"
+#include "look.h"
 #include "plat.h"
 #include <algorithm>
 #include <cmath>
@@ -74,8 +75,7 @@ void act(const CommunityApp& a, const Entry& e, Act what) {
 void bar(Rc r, const View& v) {
     using namespace ui;
     const float share = v.total > 0 ? (float)std::min(1.0, (double)v.done / (double)v.total) : 0;
-    fill(r, col::alpha(col::on_surface, 0.24f), 2);
-    fill({r.x, r.y, std::max(4.0f, r.w * share), r.h}, col::tertiary, 2);
+    look::bar(r, 0, share);
     request_frame();
 }
 // the button, or how far the map's download is; r: its right end and middle line
@@ -107,16 +107,17 @@ void picture(const CommunityApp& a, Rc r, int base, const std::string& id, const
 // a card in the middle of the page: what there is to say instead of a list
 void nothing(Rc r, const std::wstring& title, const std::wstring& sub) {
     using namespace ui;
-    stroke(r, col::outline_variant, 16, 1.5f);
-    text(title, {r.x, r.y + 24, r.w, 26}, F_TITLE, col::on_surface, A_CENTER);
-    text(sub, {r.x + 24, r.y + 54, r.w - 48, 44}, F_BODY, col::on_surface_variant, A_CENTER, true);
+    look::board(r);
+    text(title, {r.x, r.y + 20, r.w, 26}, F_HEAD, col::on_surface, A_CENTER);
+    text(sub, {r.x + 24, r.y + 50, r.w - 48, 44}, F_BODY, col::on_surface_variant, A_CENTER, true);
+    look::use_ground();
 }
 
 void note(Rc r, const std::wstring& s) {
     using namespace ui;
-    fill(r, col::surface_high, 12);
-    icon(ic::info, {r.x + 16, r.y, 20, r.h}, col::tertiary);
-    text(s, {r.x + 48, r.y, r.w - 60, r.h}, F_BODY_SMALL, col::on_surface);
+    look::board(r, 12);
+    icon(ic::info, {r.x + 16, r.y, 20, r.h - 5}, col::tertiary);
+    text(s, {r.x + 48, r.y, r.w - 60, r.h - 5}, F_BODY_SMALL, col::on_surface);
 }
 
 void explore(const CommunityApp& a, const View& v) {
@@ -129,8 +130,8 @@ void explore(const CommunityApp& a, const View& v) {
     const Rc box = {x, y, w - sort_w - mode_w - 24, 44};
     if (clicked(ID_CM_SEARCH, box)) { s_typing = true; request_frame(); } // the next frame has the keys come here
     else if (in.pressed && !hovered(box)) s_typing = false;
-    fill(box, col::surface_highest, 8);
-    if (s_typing) stroke(box, col::primary, 8, 2);
+    look::use_board();
+    look::field(box, s_typing);
     const bool typed = !s_text.empty() || s_typing;
     text(typed ? plat::from_utf8(s_text) + (s_typing ? L"|" : L"") : L"Search by name or author", {box.x + 16, box.y, box.w - 64, box.h}, F_BODY,
          typed ? col::on_surface : col::on_surface_variant);
@@ -141,6 +142,7 @@ void explore(const CommunityApp& a, const View& v) {
     if (dropdown(ID_CM_MODE, {box.r() + 12, y, mode_w, 44}, kModes, mode)) search(kModeKeys[mode], sort == 1);
     if (dropdown(ID_CM_SORT, {box.r() + 24 + mode_w, y, sort_w, 44}, kSorts, sort)) search(kModeKeys[mode], sort == 1);
     y += 58;
+    look::use_ground();
     if (!a.can_make) {
         note({x, y, w, 44}, L"Choose your Team Buddies disc, down in the corner, to get maps: each one is put together from it.");
         y += 56;
@@ -165,7 +167,7 @@ void explore(const CommunityApp& a, const View& v) {
         const Rc r = {x, view.y + row_h * (float)i - s_scroll, w, row_h - 8};
         if (r.b() < view.y || r.y > view.b()) continue;
         const int id = ID_CM_ROW + 4 * (int)i;
-        fill(r, col::surface_container, 12);
+        look::board(r);
         const float bw = act_button(a, v, e, id, {r.r() - 176, r.y + 20, 160, 40}, false);
         const Rc open = {r.x, r.y, r.w - bw - 28, r.h}; // the rest of the row opens the map's page
         state_layer(open, id + 2, col::on_surface, 12);
@@ -177,6 +179,7 @@ void explore(const CommunityApp& a, const View& v) {
               {tx, r.y + 43, tw, 20}, F_BODY_SMALL, col::on_surface_variant);
         if (hovered(view) && clicked(id + 2, open)) { s_open = e.id; s_typing = false; request_frame(); }
     }
+    look::use_ground();
     if (v.more && button_text(ID_CM_MORE, {x + w / 2 - 80, view.y + row_h * (float)v.maps.size() - s_scroll, 160, 40}, v.loading ? L"Asking\u2026" : L"Show more", 0, !v.loading))
         community::list_more();
     pop_clip();
@@ -188,7 +191,10 @@ void map_page(const CommunityApp& a, const View& v, const Entry& e) {
     if (button_text(ID_CM_BACK, {x - 16, 36, 172, 36}, L"Back to Community") || in.escape) { s_open.clear(); request_frame(); return; }
     const CommunityMap* here = local(a, e.key);
     const float pw = 320, ph = 240, tx = x + pw + 28, tw = w - pw - 28;
+    fill({x - 3, 81, pw + 6, ph + 6}, kInk, 11);
+    look::use_board();
     picture(a, {x, 84, pw, ph}, e.base, here ? e.key : "", e.name);
+    look::use_ground();
     float y = 80;
     const float nh = std::min(text_height(e.name, F_HEADLINE, tw), 88.0f);
     a.fit(e.name, {tx, y, tw, nh}, F_HEADLINE, col::on_surface);
@@ -218,8 +224,8 @@ void map_page(const CommunityApp& a, const View& v, const Entry& e) {
     }
     const std::wstring says = e.description.empty() ? L"The author wrote nothing about it." : e.description;
     const Rc c = {x, y, w, std::min(a.page.b() - y - 16, text_height(says, F_BODY, w - 40) + 60)};
-    fill(c, col::surface_container, 16);
-    text(L"What the author says", {c.x + 20, c.y + 14, c.w - 40, 22}, F_LABEL, col::tertiary);
+    look::board(c);
+    text(L"What the author says", {c.x + 20, c.y + 14, c.w - 40, 22}, F_BUTTON, col::on_surface);
     a.fit(says, {c.x + 20, c.y + 42, c.w - 40, c.h - 56}, F_BODY, col::on_surface);
 }
 
@@ -236,7 +242,7 @@ void my_maps(const CommunityApp& a, const View& v) {
     float y = 122;
     if (!v.signed_in) {
         const Rc c = {x, y, w, 196};
-        fill(c, col::surface_container, 16);
+        look::board(c);
         text(v.signing_in ? L"Go on in your browser" : L"Sign in to share your maps", {c.x + 24, c.y + 20, c.w - 48, 28}, F_TITLE_LARGE, col::on_surface);
         text(v.signing_in ? L"Discord asks whether Team Buddies Online may know your name and email. When it's done, come back here."
                           : L"With your Discord account, in your browser. Players see your nickname on your maps, or your Discord name until you pick one. Your email is only for "
@@ -277,7 +283,7 @@ void my_maps(const CommunityApp& a, const View& v) {
         if (r.b() < view.y || r.y > view.b()) continue;
         const int id = ID_CM_ROW + 4 * (int)i;
         const std::wstring name = o.mine && !o.mine->name.empty() ? o.mine->name : o.map ? o.map->name : L"";
-        fill(r, col::surface_container, 12);
+        look::board(r);
         float right = r.r() - 16;
         const float mid = r.y + r.h / 2;
         const std::string state = o.mine ? o.mine->withdrawn ? "withdrawn" : o.mine->state : "";
@@ -307,7 +313,7 @@ void my_maps(const CommunityApp& a, const View& v) {
         if (o.mine) {
             float cw = 0;
             if (state == "pending") chip(right, mid, L"Being checked", col::tertiary_container, col::on_tertiary_container, cw);
-            else if (state == "approved") chip(right, mid, L"Published", 0xFF24452B, col::success, cw);
+            else if (state == "approved") chip(right, mid, L"Published", 0xFFD9EFB4, col::success, cw);
             else if (state == "rejected") chip(right, mid, L"Not accepted", col::error_container, col::on_error_container, cw);
             else if (state == "revoked") chip(right, mid, L"Taken down", col::error_container, col::on_error_container, cw);
             else chip(right, mid, L"Not shared", col::surface_highest, col::on_surface_variant, cw);
@@ -330,8 +336,8 @@ int question(const std::wstring& title, const std::wstring& body, const std::wst
     using namespace ui;
     const float pad = 24, dw = 520, nw = dw - 2 * pad, bh = text_height(body, F_BODY, nw), dh = pad + 30 + 14 + bh + more + 24 + 40 + pad;
     const Rc d = {std::round((W - dw) / 2), std::round((H - dh) / 2), dw, dh};
-    fill({0, 0, W, H}, 0x80000000);
-    fill(d, col::surface_high, 28);
+    look::scrim();
+    look::board(d, 20);
     text(title, {d.x + pad, d.y + pad, nw, 30}, F_TITLE_LARGE, col::on_surface);
     text(body, {d.x + pad, d.y + pad + 44, nw, bh}, F_BODY, col::on_surface_variant, A_LEFT, true);
     if (more_y) *more_y = d.y + pad + 44 + bh + 8;
@@ -411,9 +417,9 @@ void community_dialog(const CommunityApp& a) {
         for (int i = 0; i < 4; i++) {
             const Rc r = {x, y + 40 * (float)i, 472, 38};
             state_layer(r, ID_CM_ROW + 900000 + i, col::on_surface, 8);
-            circle(r.x + 18, r.y + 19, 9, i == s_reason ? col::primary : col::outline);
-            circle(r.x + 18, r.y + 19, 7, col::surface_high);
-            if (i == s_reason) circle(r.x + 18, r.y + 19, 5, col::primary);
+            circle(r.x + 18, r.y + 19, 9, kInk);
+            circle(r.x + 18, r.y + 19, 7, i == s_reason ? col::on : 0xFFFFFFFF);
+            if (i == s_reason) circle(r.x + 18, r.y + 19, 3.5f, kInk);
             text(kReasons[(size_t)i], {r.x + 40, r.y, r.w - 48, r.h}, F_BODY, col::on_surface);
             if (clicked(ID_CM_ROW + 900000 + i, r)) s_reason = i;
         }

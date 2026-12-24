@@ -1,4 +1,4 @@
-// ui.h - small immediate-mode UI for the launcher (Material 3 dark scheme). Drawing comes from a backend:
+// ui.h - small immediate-mode UI for the launcher (its look: look.h). Drawing comes from a backend:
 // ui_d2d.cpp (Direct2D/DirectWrite, Windows) or linux/ui_soft.cpp (software, Linux); the widgets are in ui.cpp.
 // Every repaint redraws the whole window; widgets draw themselves and read the mouse in the same call.
 #pragma once
@@ -15,34 +15,26 @@ struct Rc {
     float b() const { return y + h; }
 };
 
-// Material 3 color roles, 0xAARRGGBB: a dark scheme in the colours of the game's logo, yellow letters on blue.
-// Primary is the crate yellow (what you press or have switched on), tertiary the blue (labels, news, the
-// update card).
+// Color roles, 0xAARRGGBB, by Material 3's names. They follow what is being drawn on: look.h's use_ground(), use_night()
+// and use_board() set them. Primary is the plate of what to press; on, the leaf green of what is switched on or chosen;
+// link, words that can be pressed; tertiary the blue (news, the box being typed in).
 namespace col {
-const u32 primary = 0xFFEBC248, on_primary = 0xFF3E2E00;
-const u32 primary_container = 0xFF5A4300, on_primary_container = 0xFFFFDF93;
-const u32 secondary_container = 0xFF3F4759, on_secondary_container = 0xFFDCE2F9;
-const u32 tertiary = 0xFFB4C5FF, on_tertiary = 0xFF00297A;
-const u32 tertiary_container = 0xFF1F3D8A, on_tertiary_container = 0xFFDBE1FF;
-const u32 surface = 0xFF121318, surface_lowest = 0xFF0D0E13, surface_low = 0xFF1A1B21, surface_container = 0xFF1E1F25;
-const u32 surface_high = 0xFF292A2F, surface_highest = 0xFF34343A;
-const u32 on_surface = 0xFFE3E1E9, on_surface_variant = 0xFFC5C6D0, outline = 0xFF8F909A, outline_variant = 0xFF45464F;
-const u32 error = 0xFFFFB4AB, error_container = 0xFF93000A, on_error_container = 0xFFFFDAD6;
-const u32 inverse_surface = 0xFFE3E1E9, inverse_on_surface = 0xFF2F3036, inverse_primary = 0xFF775A0B;
-const u32 success = 0xFF9AD49A; // custom role: disc found and recognised
-const u32 secondary = 0xFFBFC6DC; // the focus ring (keyboard, controller)
+extern u32 primary, on_primary, primary_side, primary_container, on_primary_container, secondary_container, on_secondary_container, tertiary, on_tertiary,
+    tertiary_container, on_tertiary_container, surface, surface_low, surface_container, surface_high, surface_highest, on_surface, on_surface_variant,
+    outline, outline_variant, error, error_container, on_error_container, success, link, on;
 inline u32 alpha(u32 c, float a) { return (c & 0xFFFFFF) | ((u32)(a * ((c >> 24) & 255)) << 24); }
 } // namespace col
 
-enum Font { F_BODY, F_BODY_SMALL, F_LABEL, F_LABEL_SMALL, F_TITLE, F_TITLE_LARGE, F_HEADLINE, F_DISPLAY, F_WORDMARK, F_ICON, F_ICON_LARGE, F_COUNT };
+// F_BODY to F_TITLE: Signika; F_BUTTON, F_HEAD (a board's heading) to F_DISPLAY: Lilita One
+enum Font { F_BODY, F_BODY_SMALL, F_LABEL, F_LABEL_SMALL, F_TITLE, F_BUTTON, F_HEAD, F_TITLE_LARGE, F_HEADLINE, F_DISPLAY, F_ICON, F_ICON_LARGE, F_COUNT };
 enum Align { A_LEFT, A_CENTER, A_RIGHT };
 
-// icon glyphs (Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets on Windows 10; Linux maps them to Material Symbols)
+// icon glyphs, by Segoe Fluent Icons' numbers; drawn with Material Symbols (icon_glyph)
 namespace ic {
 const wchar_t play = 0xE768, settings = 0xE713, notes = 0xE8A5, disc = 0xE958, game = 0xE7FC, save = 0xE74E;
 const wchar_t chevron = 0xE70D, check = 0xE73E, minimize = 0xE921, close = 0xE8BB, reset = 0xE72C, folder = 0xE8B7;
 const wchar_t warning = 0xE7BA, keyboard = 0xE765, info = 0xE946, download = 0xE896, sync = 0xE895, chevron_up = 0xE70E;
-const wchar_t edit = 0xE70F, sparkle = 0xE735; // sparkle: a star on Windows
+const wchar_t edit = 0xE70F, sparkle = 0xE735; 
 } // namespace ic
 
 namespace ui {
@@ -56,6 +48,8 @@ struct Input {
 };
 extern Input in;
 extern float W, H;            // window size in DIPs
+const u32 kInk = 0xFF0D0D0E;  // the outlines
+float pixel_scale();          // pixels per DIP
 
 bool init(void* window);      // Windows: the HWND; Linux: the SDL_Window
 void shutdown();
