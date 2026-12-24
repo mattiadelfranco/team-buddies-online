@@ -66,6 +66,7 @@ u32 s_wood;                              // the wood of the tree looked at, stan
 std::unordered_map<int, u32> s_woods;    // the same by model number
 int s_ink;                                // the part of it, for the line around it: a vehicle has one for each, others are all one
 bool s_vehicle;
+u32 s_obj_at;                            // where it is in the game's memory
 int s_obj, s_next_obj;                   // the model being drawn, 0 none; numbers given so far
 int s_depth;
 u32 s_open;
@@ -376,6 +377,7 @@ void hd_src_find_trees(const std::function<void(float, float, float)>& found) {
 void hd_src_object(u32 object) {
     if (!s_view) return;
     s_depth = 0;
+    s_obj_at = object;
     s_obj = object ? s_next_obj = s_next_obj % 0x7FFF + 1 : 0;
     if (object) hd_fx_object(object, s_obj);
     // an object of the scenery has its own address at +116; its kind is at +184: 0 a tree, 1 a tower, 16 a flag's pole
@@ -420,7 +422,7 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
         s_open = at;
         s_look = s_thing == THING_PLANT ? ((c->r[4] ^ s_stump_mesh) & 0x1FFFFFFF ? LOOK_NONE : LOOK_STUMP) : s_thing == THING_ROCK ? LOOK_ROCK : s_thing == THING_SNOW_ROCK ? LOOK_SNOW_ROCK : s_thing == THING_STUMP ? LOOK_STUMP : ((c->r[4] ^ s_trunk_mesh) & 0x1FFFFFFF) ? LOOK_CROWN : LOOK_TRUNK;
     }
-    if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos()); }
+    if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
 
 // The game's camera for the view: the matrix its routines load next (scratchpad), the screen's middle and distance in the
 // GTE. As rtp() of gte.cpp computes with it, before anything is rounded.

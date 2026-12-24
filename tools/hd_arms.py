@@ -69,7 +69,7 @@ def plane(p):
     return n, dot(n, p[0][0])
 
 
-def tree(faces, rnd):
+def tree(faces, rnd, tries=24, dear=6):
     """[(faces here, front, back)...], children as numbers, -1: none. A face: (look, corners, its plane)."""
     nodes = []
     todo = [(faces, None)]
@@ -79,7 +79,7 @@ def tree(faces, rnd):
         if where:
             nodes[where[0]][where[1]] = me
         best = None
-        for c in ([fs[0]] if len(fs) == 1 else rnd.sample(fs, min(24, len(fs)))):
+        for c in ([fs[0]] if len(fs) == 1 else rnd.sample(fs, min(tries, len(fs)))):
             n, d = c[2]
             cut = f = b = 0
             for q in fs:
@@ -88,7 +88,7 @@ def tree(faces, rnd):
                 cut += a and z
                 f += a and not z
                 b += z and not a
-            score = cut * 6 + abs(f - b)
+            score = cut * dear + abs(f - b)
             if best is None or score < best[0]:
                 best = (score, c)
         n, d = best[1][2]
@@ -127,7 +127,7 @@ def tree(faces, rnd):
     return nodes
 
 
-def packed(name, place, flags, parts):
+def packed(name, place, flags, parts, **how):
     looks, faces = [], []
     for look, tri in parts:
         if look not in looks:
@@ -136,7 +136,7 @@ def packed(name, place, flags, parts):
             pl = plane(t)
             if pl[0] != [0, 0, 0]:
                 faces.append((looks.index(look), t, pl))
-    nodes = tree(faces, random.Random(1))
+    nodes = tree(faces, random.Random(1), **how)
     # one corner once, whatever faces it is of
     pts, seen, body = [], {}, b""
     small = lambda v, k, top: max(-top, min(top, round(v * k)))

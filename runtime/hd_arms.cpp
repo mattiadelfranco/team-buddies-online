@@ -22,6 +22,7 @@ struct Node { float n[3], d; int front, back; u32 first, faces; };
 struct Arm {
     u32 hash = 0, at = 0; char tag[4] = {}; // of two things with one mesh: four letters of the name the loaded model keeps, `at` - 2 before it
     bool halo = false;                      // a white line around the black one
+    bool world = false;                     // a base of one world: a team's look has how much of its colour in `r`, the others take the surroundings' tone
     HdArm when = HdArm::AMID;
     float under[4] = {}, hood[4] = {};      // LAST: the plane of its underside, looking down; that between the seat and what is in front of it
     std::vector<Look> looks; std::vector<Corner> corners; std::vector<Face> faces; std::vector<Node> nodes; std::vector<u16> index;
@@ -38,7 +39,7 @@ bool read(Reader& r, Arm& a) {
     a.hash = r.get<u32>(); a.at = r.get<u16>();
     for (char& c : a.tag) c = r.get<char>();
     const u16 flags = r.get<u16>();
-    a.halo = flags & 1; a.when = flags & 2 ? HdArm::BELT : flags & 4 ? HdArm::LAST : flags & 8 ? HdArm::STUCK : HdArm::AMID;
+    a.halo = flags & 1; a.world = flags & 16; a.when = flags & 2 ? HdArm::BELT : flags & 4 ? HdArm::LAST : flags & 8 ? HdArm::STUCK : HdArm::AMID;
     const int looks = r.get<u16>(), corners = r.get<u16>(), nodes = r.get<u16>();
     if (flags & 4) for (float (*p)[4] : {&a.under, &a.hood}) for (float& v : *p) v = r.get<float>();
     for (int i = 0; i < looks; i++) { Look l; l.r = r.get<u8>(); l.g = r.get<u8>(); l.b = r.get<u8>(); l.low = r.get<u8>(); l.ink = r.get<u8>(); l.team = l.ink >> 1 & 3; l.ink &= 1; a.looks.push_back(l); }
@@ -82,7 +83,10 @@ void load() {
     bool ok = r.ok && magic == 0x41484254u; // TBHA
     for (u32 i = 0; i < count && ok; i++) { s_arms.emplace_back(); ok = read(r, s_arms.back()); }
     if (!ok) { plog("hd arms: %s is not a file of drawings\n", name); s_arms.clear(); return; }
-    for (size_t i = 0; i < s_arms.size(); i++) s_by_hash.insert({s_arms[i].hash, (int)i});
+    const char* one = getenv("TB_HD_ONE_BASE"); // 1: the one tower in every world
+    const bool one_base = one && *one == '1';
+    for (Arm& a : s_arms) if (a.world) for (Look& l : a.looks) if (!l.team) hd_env_tone(l.r, l.g, l.b, 0.5f); // the scenery's share
+    for (size_t i = 0; i < s_arms.size(); i++) if (!one_base || !s_arms[i].world) s_by_hash.insert({s_arms[i].hash, (int)i});
     plog("hd arms: %d drawings\n", (int)s_arms.size());
 }
 
@@ -158,18 +162,19 @@ int hd_arm_of(u32 hash, u32 mesh) {
     static const bool once = (load(), true);
     (void)once;
     const auto r = s_by_hash.equal_range(hash);
-    int first = -1;
+    int first = -1, plain = -1;
     for (auto i = r.first; i != r.second; ++i) {
         const Arm& a = s_arms[(size_t)i->second];
-        if (!a.at) return i->second;
+        if (!a.at) { plain = i->second; continue; }
         bool same = true;
         for (u32 k = 0; k < 4; k++) same = same && (char)mem_read8(mesh - a.at + 2 + k) == a.tag[k];
         if (same) return i->second;
         first = i->second;
     }
-    return first;
+    return plain >= 0 ? plain : first;
 }
 
+bool hd_arm_world(int which) { return s_arms[(size_t)which].world; }
 HdArm hd_arm_when(int which) { return s_arms[(size_t)which].when; }
 
 void hd_arm_under(int which, const HdArmView& v, std::vector<HdVertex>& tris, std::vector<HdVertex>& under) {
@@ -271,7 +276,7 @@ bool hd_arm_draw(int which, const HdArmView& v, std::vector<HdVertex>& out, cons
             for (u32 t = 2; t < f.n; t++) for (u32 j : {0u, t - 1, t}) {
                 const float low = l.low / 255.f, b = low + (1.03f - low) * light[a.index[f.first + j]];
                 HdVertex& q = out[o++];
-                auto u = [&](u8 c, int k) { return (u8)std::min(255.f, (v.flash ? 255 : l.team ? v.team[l.team - 1][k] : c) * b + 0.5f); };
+                auto u = [&](u8 c, int k) { return (u8)std::min(255.f, (v.flash ? 255 : l.team ? v.team[l.team - 1][k] * (a.world ? l.r / 255.f : 1.f) : c) * b + 0.5f); };
                 q.r = u(l.r, 0); q.g = u(l.g, 1); q.b = u(l.b, 2);
             }
         }

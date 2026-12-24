@@ -168,6 +168,8 @@ void hd_buddy_unit(u32 u) {
     if (tell && (fresh || m.since == now)) plog("buddy %d kind %u team %u mood %d at %llu health %d/%d idle %d speed %.1f\n", (int)((u - UNITS) / UNIT_SIZE), kind, team, m.mood, (unsigned long long)now, health, full, (int)(now - m.busy), m.speed);
 }
 
+const u8 (&hd_buddy_team(int colour))[2][3] { return TEAMS[colour]; }
+
 HdBuddy hd_buddy_part(u32 hash) {
     static const std::unordered_map<u32, HdBuddy::Part> K = {
         {0x58A7154Fu, HdBuddy::BODY}, {0x2126A4A5u, HdBuddy::BODY},                   // near and far

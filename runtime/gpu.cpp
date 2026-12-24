@@ -970,15 +970,18 @@ void gpu_hd_back(const HdView& cam) {
     if (g_interp_on) interp_rec_back(cam, (float)s_offx, (float)s_offy, st);
 }
 
-static void hd_model_out(const std::vector<HdVertex>& v, bool semi = false) {
+static void hd_model_out(const std::vector<HdVertex>& v, bool semi = false, const HdVertex* was = nullptr) {
     if (v.empty()) return;
     g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, st, semi);
-    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, semi);
+    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, semi, 0, was);
 }
 
 static void hd_shape(int which, int view, const GpuDrawState& ds, HdPacket::Turn turn = HdPacket::WHOLE) { // a weapon or a part of a buddy
     if (hd_model_arm(which) == HdArm::NO) hd_buddy(which, view, ds);
-    else hd_model_out(hd_model_draw(which, hd_ink() * gpu_display().h / 240.f, view, turn));
+    else {
+        const std::vector<HdVertex>& v = hd_model_draw(which, hd_ink() * gpu_display().h / 240.f, view, turn);
+        hd_model_out(v, false, hd_model_was());
+    }
 }
 
 // what is hit is drawn all white for a moment: with a palette of white only
