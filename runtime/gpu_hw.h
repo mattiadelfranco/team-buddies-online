@@ -756,6 +756,9 @@ struct HwRenderer : Renderer {
         GpuDrawState s = st;
         s.dither = false;
         const float over = 1 / det; // of a square's corners: 1 or -1
+        const float* burnt[3]; // by corner; null where nothing on the map is
+        bool scorched = false;
+        for (int k = 0; k < 3; k++) { burnt[k] = hd_ground_burnt(st.hd_tile, c[k]); scorched = scorched || (burnt[k] && std::min(burnt[k][0], std::min(burnt[k][1], burnt[k][2])) < 1); }
         const HdPoint* pts = hd_net_lit(piece, st.hd_net);
         HwVertex p[32];
         std::fill(p, p + 32, hv(0, 0, 0, 0, 0, 0, 0, 0, s)); // they differ in place and colour only
@@ -768,6 +771,10 @@ struct HwRenderer : Renderer {
                 p[k].x = (w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w;
                 p[k].y = (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w;
                 p[k].color = q.r | (q.g << 8) | (q.b << 16) | 0xFF000000u;
+                if (scorched) {
+                    const auto left = [&](int i, u8 to) { return (u32)(to * ((1 - b1 - b2) * burnt[0][i] + b1 * burnt[1][i] + b2 * burnt[2][i]) + 0.5f); };
+                    p[k].color = left(0, q.r) | (left(1, q.g) << 8) | (left(2, q.b) << 16) | 0xFF000000u;
+                }
                 p[k].w = w;
             }
             hd_fan(p, n);

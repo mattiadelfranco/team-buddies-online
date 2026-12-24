@@ -2544,6 +2544,7 @@ bool hd_land_ready(u32 tiles, u32 vertices) {
     // explosions change some heights and pictures, water and pads change theirs all the time: a map is another one when most is
     if (s_on && moved < C * C / 5 && changed < N * N / 2) {
         for (int i = 0; i < N * N; i++) if (const u64 q = picture(i); q != pictures[(size_t)i]) { pictures[(size_t)i] = q; look_again(tiles, i); }
+        hd_ground_burns(vertices, false);
         return true;
     }
     old = h; shown = now;
@@ -2553,7 +2554,7 @@ bool hd_land_ready(u32 tiles, u32 vertices) {
     bool any = false;
     for (int i = 1; i < N * N; i++) any |= now[(size_t)i] != now[0];
     s_on = any; // not yet filled in
-    if (any) build(tiles, vertices);
+    if (any) { build(tiles, vertices); hd_ground_burns(vertices, true); }
     return any;
 }
 // Which of the game's worlds the map is of: every world has plain grounds of its own, and their colours are read from the

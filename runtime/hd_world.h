@@ -89,6 +89,8 @@ bool hd_ground_has(int tile);                  // false: the game's own picture 
 void hd_src_find_trees(const std::function<void(float, float, float)>& found); // all of a new map's, with the size below
 void hd_ground_tree(float x, float z, float size); // a tree seen there and how large its shadow is: 1, a stump's, 0 none
 const HdPiece& hd_ground_piece(int tile, int a, int b, int c);
+void hd_ground_burns(u32 vertices, bool fresh);     // looks at what explosions have burnt; fresh: a new map
+const float* hd_ground_burnt(int tile, int corner); // how much of its red, green and blue that has left a corner; null: nothing burnt on this map
 
 // hd_tone.cpp: how strong the surroundings' colours are
 bool hd_env_toned();                    // false: as painted
