@@ -833,24 +833,25 @@ void draw_glow(const Fx& f) { // PUFF: a round light, bright for half of its way
 // picture. t: the picture's share of the eight, high: how much of its life is over, heat: how bright, what 1: before the body
 void draw_flame(const Fx& f) {
     static const float UP[9] = {0, .06f, .15f, .27f, .41f, .56f, .71f, .86f, 1}, WIDE[9] = {0, .62f, .90f, 1, .86f, .60f, .36f, .16f, 0},
-                       ACROSS[7] = {-1, -.72f, -.38f, 0, .38f, .72f, 1}, COVER[7] = {0, .30f, .78f, 1, .78f, .30f, 0};
+                       ACROSS[7] = {-1, -.72f, -.38f, 0, .38f, .72f, 1}, COVER[7] = {0, .46f, .92f, 1, .92f, .46f, 0};
     Fx upright = f;
     upright.t = 0;
     const Facing a = facing(upright);
-    if (unseen(f, a, f.size)) return;
-    const float turn = TAU * (f.t + (float)f.seed / 16), tall = f.size * (.74f + .08f * std::sin(turn)), wide = f.size * .165f;
-    const float lives = smooth(0, .12f, f.high) * (1 - smooth(.80f, 1, f.high)), cover = std::sqrt(f.heat) * lives * (f.what ? .68f : .92f);
+    const float turn = TAU * (f.t + (float)f.seed / 16), big = std::max(f.size, 240.f) * (f.what ? 1 : 1.22f), // seen from afar when it burns low too
+                tall = big * (.76f + .08f * std::sin(turn)), wide = big * .20f;
+    if (unseen(f, a, big)) return;
+    const float lives = smooth(0, .12f, f.high) * (1 - smooth(.80f, 1, f.high)), cover = lives * (f.what ? .80f : 1.f);
     const V3 foot = f.at - a.w * (.46f * f.size);
     SoftVertex g[9][7];
     for (int r = 0; r < 9; r++) {
-        const float u = UP[r], sway = f.size * .085f * u * std::sqrt(u) * std::sin(turn - u * 4.2f);
-        const float body = cover * smooth(0, .20f, u + .04f) * (1 - .35f * smooth(.45f, 1, u));
+        const float u = UP[r], sway = big * .085f * u * std::sqrt(u) * std::sin(turn - u * 4.2f);
+        const float body = cover * smooth(0, .20f, u + .04f) * (1 - .25f * smooth(.45f, 1, u));
         for (int k = 0; k < 7; k++) {
-            const float in = COVER[k] * (1 - smooth(.10f, .72f, u));
-            const Rgb c = mix(mix({255, 146, 36}, {240, 82, 16}, smooth(.30f, .9f, u)), f.what ? Rgb{255, 208, 92} : Rgb{255, 226, 138}, in);
+            const float in = COVER[k] * COVER[k] * (1 - (f.what ? smooth(.20f, .75f, u) : smooth(.50f, .95f, u)));
+            const Rgb c = mix(mix({255, 128, 14}, {240, 72, 8}, smooth(.30f, .9f, u)), {255, 220, 88}, in);
             const float al = r == 0 || r == 8 ? 0 : body * COVER[k];
             Soft s = layer(c, al);
-            s.a *= f.what ? .65f : .85f; // the rest is added light
+            s.a *= f.what ? .80f : .92f; // the rest is added light
             g[r][k] = soft(f.view, foot + a.w * (tall * u) + a.u * (sway + wide * WIDE[r] * ACROSS[k]), s);
         }
     }
@@ -1312,7 +1313,6 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
             s_now.size = (float)(s16)mem_read16(r + 8);
             s_now.t = (float)(pic - 33) / 8;
             s_now.seed = (int)(r >> 3 & 15);
-            s_now.heat = std::min(1.f, (float)(col_ & 255) / 128);
             s_now.high = (float)mem_read16(r + 54) / (float)std::max<int>(1, mem_read16(r + 52));
             s_now.obj = (int)unit_; // its model's number once all are drawn
             // the game's wide ones over a buddy's head stay behind it, so that the face is seen
