@@ -2523,7 +2523,7 @@ void build(u32 tiles, u32 vertices) {
     for (std::thread& t : team) t.join();
     for (auto& square : s_pieces) for (HdPiece& q : square) { q.pts.shrink_to_fit(); q.shapes.shrink_to_fit(); }
     int unknown = 0;
-    for (auto& row : s.look) for (Look& l : row) unknown += l.kind == '?';
+    for (int i = 0; i < N * N; i++) unknown += s.look[i / N][i % N].kind == '?';
     plog("hd: ground of this map worked out: %d materials, %d + %d wall borders, %d squares with an unknown picture, %.0f ms\n", (int)s.mats.size(), (int)s_lines[FOOT].size(), (int)s_lines[TOP].size(), unknown,
          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
 }

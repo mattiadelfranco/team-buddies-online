@@ -113,7 +113,7 @@ const HdPoint* hd_net_lit(const HdPiece& piece, float at); // all of a piece's, 
 
 // hd_model.cpp: flat faces with the port's own pictures: crates, pads, bases. GpuDrawState::hd_tile = HD_PICTURE + number,
 // the vertices' u, v = the game's within the picture
-const int HD_PICTURE = 8192;
+const int HD_PICTURE = 16384; // above the squares of the largest map (120 x 120)
 const int HD_STRIP = 32000;                    // the strip under a virtual map's rim (hd_back.cpp)
 int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx = 0, float ly = 0); // lx, ly: towards the light in a pad's picture
 bool hd_picture_plain(int n);                  // one colour all over: any corners of it will do

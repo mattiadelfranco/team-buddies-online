@@ -43,9 +43,10 @@ void side(std::vector<Rim>& r, double x, double z, double dx, double dz, int n, 
 
 const std::vector<Rim>& rim(int& repeats) {
     static std::vector<Rim> r;
-    static int was[4], times;
+    static int was[4], times, of;
     const int b[4] = {(s16)mem_read16(X0), (s16)mem_read16(Z0), (s16)mem_read16(X1), (s16)mem_read16(Z1)};
-    if (r.empty() || !std::equal(b, b + 4, was)) {
+    if (r.empty() || of != hd_side() || !std::equal(b, b + 4, was)) {
+        of = hd_side();
         std::copy(b, b + 4, was);
         r.clear();
         int q[4];
