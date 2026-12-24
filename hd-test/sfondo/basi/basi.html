@@ -1,0 +1,9 @@
+<body style="margin:0"><script type=importmap>{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script><script>window.PH=2600;window.INKPX=8.5</script><script type=module>
+import*as T from'three';import{W,H,TEAM}from'/armi/parts.js';import{base,WORLDS}from'/armi/bases.js';import{tower}from'/armi/arms.js';
+T.ColorManagement.enabled=false;const c=document.createElement('canvas');const R=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});R.outputColorSpace=T.LinearSRGBColorSpace;R.setSize(960,960,false);
+const q=new URLSearchParams(location.search),team=q.get('t')||'blue';const G={boschi:'#74ad3e',pianure:'#e6bd52',deserto:'#e8bf5a',piramidi:'#8f9f86',neve:'#e6ebf3',montagna:'#559447',giungla:'#6fa83e',spazio:'#c4c9d2'};
+const names=(q.get('w')||Object.keys(WORLDS).join()).split(',');const o=document.createElement('canvas'),n=+(q.get('n')||4);o.width=n*720;o.height=Math.ceil(names.length/n)*720;const g=o.getContext('2d');
+const cam=new T.PerspectiveCamera(30,1,.3,100);const pv=q.get('v')=='low';cam.position.set(...(pv?[6,7.5,17]:[2.4,15.5,11.5]));cam.lookAt(pv?.0:.15,3.0,.1);
+names.forEach((w,i)=>{const S=new T.Scene();S.background=new T.Color(G[w]||'#74ad3e');const b=w=='ora'?tower(team):base(w,team);S.add(b);
+const s=document.createElement('canvas');s.width=s.height=128;const k=s.getContext('2d'),r=k.createRadialGradient(64,64,20,64,64,64);r.addColorStop(0,'rgba(0,20,0,.5)');r.addColorStop(.5,'rgba(0,20,0,.38)');r.addColorStop(1,'rgba(0,20,0,0)');k.fillStyle=r;k.fillRect(0,0,128,128);const m=new T.Mesh(new T.PlaneGeometry(8.4,8),new T.MeshBasicMaterial({map:new T.CanvasTexture(s),transparent:true}));m.rotation.x=-Math.PI/2;m.position.set(.35,.01,-.1);S.add(m);
+R.render(S,cam);g.drawImage(c,i%n*720,Math.floor(i/n)*720,720,720)});document.body.prepend(o);window.done=1</script>

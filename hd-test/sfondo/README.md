@@ -13,3 +13,10 @@ Everything here is drawn by code; nothing comes from the disc or from the PC ver
 - Pictures: `npm i three@0.170`, then `node shot.js page.html "" out.png`, `props.html`, or `scene.html "v=eye,at"`.
 - `strata.js`, `fascia-vr.png`: the band under the rim of the VR map (35), 64 x 60 texels of the game drawn at 1024 x 960; repeats sideways.
 - `fascia-vr.png` here is out of date: the right one was corrected on the Mac against the game's.
+
+## basi/
+
+`bases.js`: the HD tower with the white struts, one version per world (`WORLDS`), in the team's colour on the walls, the
+cabin and a hatch on the roof. It needs `parts.js` and `arms.js` of `hd-test/armi-oggetti/` (branch
+`claude/project-thread-lnpf12`): put the three files in a folder `armi/` beside `node_modules`, `shot.js` and `basi.html`,
+then `node shot.js basi.html t=red out.png` (`t` team, `w` worlds, `v=low` view from nearer the ground).
