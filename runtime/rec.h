@@ -243,6 +243,12 @@ static inline u32 map_d16(u32 d) {
     const s32 v = (s32)d;
     return (u32)(v > 32767 ? 32767 : v < -32767 ? -32767 : v);
 }
+// the same where the game subtracts two places it read as 16 bits and then keeps 16 bits of the result
+static inline u32 map_sub16(u32 a, u32 b) {
+    if (!MAP_BIG) return a - b;
+    const s32 v = (s32)(s16)a - (s32)(s16)b;
+    return (u32)(v > 32767 ? 32767 : v < -32767 ? -32767 : v);
+}
 
 // more than four players (six.cpp); called from the recompiler's patches (recomp.cpp: k_patches), only with g_six on
 REC_API extern bool g_six;
