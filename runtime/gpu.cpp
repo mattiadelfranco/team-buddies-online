@@ -495,7 +495,7 @@ static void text_flush() {
         word_of[i] = words;
     }
     const int x0 = s_line.front().p.v[0].x, x1 = s_line.back().p.v[0].x + s_line.back().p.w;
-    const GpuDrawState& ds = s_line[0].p.ds;
+    const GpuDrawState ds = s_line[0].p.ds; // a copy: a longer translation makes the line grow
     const int cx = (ds.clip_x1 + ds.clip_x2 + 1) / 2, aw = ds.clip_x2 - ds.clip_x1 + 1;
     const bool centred = std::abs((x0 + x1) / 2 - cx) * 25 <= aw && (x1 - x0) * 2 < aw; // a label, a title: not a paragraph
     // the baseline: the most common bottom of the game's letters
