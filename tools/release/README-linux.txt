@@ -1,8 +1,8 @@
 Team Buddies - native PC port {VERSION} for Linux
 =================================================
 
-A native 64-bit Linux port of Team Buddies (PlayStation, 2000), USA (SLUS-00869) and European
-(SCES-02986, SCES-01923) releases.
+A native 64-bit Linux port of Team Buddies (PlayStation, 2000), for the European disc
+SCES-02986 (En/Es/It). Other discs are not supported.
 Bring your own disc: this package contains no game data.
 
 EXPERIMENTAL: this Linux version has not been tested with a real disc yet. If something goes wrong,
@@ -11,11 +11,11 @@ please report it with teambuddies.log.
 START
   1. Unpack this package into a folder you can write to:
        tar xf TeamBuddies-{VERSION}-linux-x86_64.tar.xz
-  2. Run ./TeamBuddiesLauncher from that folder and choose your disc image (USA or European, the .cue). The launcher
+  2. Run ./TeamBuddiesLauncher from that folder and choose your disc image (the .cue). The launcher
      makes the game from it, once: it takes a few minutes, and nothing is downloaded or installed. It also
      checks for updates and installs them.
-  3. After that ./TeamBuddies also runs directly. It finds the .cue next to it, or asks for it, and remembers the path;
-     ./TeamBuddies "path/to/game.cue" also works. Settings: teambuddies.ini in the same folder (written at
+  3. After that ./TeamBuddiesEU also runs directly. It finds the .cue next to it, or asks for it, and remembers the path;
+     ./TeamBuddiesEU "path/to/game.cue" also works. Settings: teambuddies.ini in the same folder (written at
      the first start) and the hotkeys (PLAYING.md).
   Needs x86-64 Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later) on X11 or
   Wayland. The hardware renderer draws with Vulkan (Mesa, NVIDIA or AMD drivers); without Vulkan the game
@@ -23,9 +23,8 @@ START
 
 FILES
   TeamBuddiesLauncher  disc, settings, patch notes, updates
-  TeamBuddies       the game for the USA disc
-  TeamBuddiesEU     the same for the European disc SCES-02986 (En/Es/It)
-  TeamBuddiesEU2    the same for SCES-01923 (En/Fr/De)
+  TeamBuddiesEU     the game
+  TeamBuddies       the launcher again, for older shortcuts
   maker/            what makes the game from your disc, with a compiler of its own
   libSDL3.so.0      window, sound, controllers and Vulkan (SDL 3)
   PLAYING.md        settings, controls, hotkeys, online play
@@ -40,15 +39,16 @@ FILES
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or
   publishers, or anyone who holds rights to the game. It contains no game data: no disc image, no
-  files from the disc, no graphics, sound, music or movies. TeamBuddies, TeamBuddiesEU and TeamBuddiesEU2
-  hold none of the game's code: it is made on your computer from your disc image (TeamBuddies*.code), which the
+  files from the disc, no graphics, sound, music or movies. TeamBuddiesEU
+  holds none of the game's code: it is made on your computer from your disc image (TeamBuddies*.code), which the
   game also reads at every start. You need your own copy of the disc. Don't share the .code files. The project sells nothing.
 
   This port is free software under the GNU General Public License, version 3 or later (LICENSE).
   Source code: {SOURCE}
   SDL3: zlib licence (licenses/SDL3.txt). xBR-lv2 by Hyllian: MIT licence (licenses/xBR-lv2.txt).
   Clang and LLD (LLVM): Apache License 2.0 with LLVM exceptions (licenses/LLVM.txt).
-  Launcher fonts: Roboto (SIL Open Font License, licenses/Roboto-OFL.txt) and Material Symbols
+  Launcher fonts: Lilita One, Signika and Roboto (SIL Open Font License, licenses/LilitaOne-OFL.txt,
+  licenses/Signika-OFL.txt, licenses/Roboto-OFL.txt) and Material Symbols
   (Apache License 2.0, licenses/MaterialSymbols-Apache-2.0.txt), drawn with stb_truetype by Sean Barrett
   (MIT licence or public domain, licenses/stb.txt).
   Team Buddies and its data, names and trademarks belong to their owners.

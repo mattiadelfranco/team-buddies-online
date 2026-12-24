@@ -10,17 +10,15 @@
 # The disc image is looked up next to this folder ("../Team Buddies.cue") unless DISC is set. SDL3 comes from
 # SDL3_DIR (an install prefix; its libSDL3.so.0 is copied next to the game) or else from pkg-config.
 # GEN (the recompiled code's folder), RECOMP_FLAGS (e.g. --no-patches) and SEEDS (the hand-written seeds file) can
-# be set: one GEN and OUT per disc build (the European disc: docs/BUILDING.md).
+# be set.
 set -eu
 ROOT=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$ROOT/build-linux}
 GEN=${GEN:-$ROOT/generated}
 RECOMP_FLAGS=${RECOMP_FLAGS:-}
-SEEDS=${SEEDS:-$ROOT/extra_seeds.txt}
-GAME=${GAME:-TeamBuddies}               # the game's file name: TeamBuddiesEU for the European disc, which the launcher
-                                        # starts for that disc; both games can then share one $OUT folder
-OBJ=$OUT/obj GENOBJ=$OUT/gen            # objects of the runtime and of the recompiled code, per game
-[ "$GAME" = TeamBuddies ] || { OBJ=$OUT/obj-$GAME; GENOBJ=$OUT/gen-$GAME; }
+SEEDS=${SEEDS:-$ROOT/extra_seeds_pal.txt}
+GAME=${GAME:-TeamBuddiesEU}             # the game's file name: the launcher starts TeamBuddiesEU
+OBJ=$OUT/obj-$GAME GENOBJ=$OUT/gen-$GAME # objects of the runtime and of the recompiled code, per game
 DISC=${DISC:-"$ROOT/../Team Buddies.cue"}
 CXX=${CXX:-g++}
 JOBS=${JOBS:-$(nproc)}
@@ -57,7 +55,6 @@ ENGINE=""
 if [ "$MODE" = engine ]; then
     ENGINE=-DTB_ENGINE OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
     mkdir -p "$OBJ"
-    sh "$ROOT/tools/engine_region.sh" "$GAME" > "$GEN/rec_region.h"
 fi
 
 if [ "$MODE" = all ] || [ "$MODE" = misses ]; then
@@ -110,8 +107,8 @@ echo "=== building launcher"
 mkdir -p "$OUT/launcher"
 rm -f "$OUT/launcher/"*.o
 PIDS=""
-for f in "$ROOT/launcher/app.cpp" "$ROOT/launcher/ui.cpp" "$ROOT/launcher/update_common.cpp" "$ROOT/launcher/online.cpp" "$ROOT/launcher/first_start.cpp" "$ROOT/launcher/linux/"*.cpp \
-    "$ROOT/runtime/settings.cpp" "$ROOT/runtime/tbmap.cpp" "$ROOT/runtime/sdl/app_icon.cpp"; do
+for f in "$ROOT/launcher/app.cpp" "$ROOT/launcher/ui.cpp" "$ROOT/launcher/look.cpp" "$ROOT/launcher/update_common.cpp" "$ROOT/launcher/online.cpp" "$ROOT/launcher/first_start.cpp" "$ROOT/launcher/recipe.cpp" "$ROOT/launcher/community.cpp" "$ROOT/launcher/community_page.cpp" "$ROOT/launcher/account_page.cpp" "$ROOT/launcher/linux/"*.cpp \
+    "$ROOT/runtime/settings.cpp" "$ROOT/runtime/tbmap.cpp" "$ROOT/runtime/tbmap_level.cpp" "$ROOT/runtime/sdl/app_icon.cpp"; do
     $CXX $CFLAGS $SDL_CFLAGS ${SDL3_DIR:+"-I$SDL3_DIR/include"} -I"$ROOT/launcher" -I"$ROOT/runtime" -I"$ROOT/third_party/stb" \
         "-DTB_FONT_DIR=\"$ROOT/launcher/linux/fonts\"" "-DTB_CHANGELOG=\"$ROOT/CHANGELOG.md\"" \
         -c "$f" -o "$OUT/launcher/$(basename "${f%.cpp}").o" &

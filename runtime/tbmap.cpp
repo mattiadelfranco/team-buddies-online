@@ -210,19 +210,6 @@ struct Inflate {
 };
 
 // ---------------------------------------------------------------- JSON (what a manifest needs)
-struct Json {
-    enum Kind { NUL, BOOL, NUM, STR, ARR, OBJ } kind = NUL;
-    double num = 0;
-    bool b = false;
-    std::string str;
-    std::vector<Json> arr;
-    std::map<std::string, Json> obj;
-    const Json* get(const char* k) const {
-        auto it = obj.find(k);
-        return kind == OBJ && it != obj.end() ? &it->second : nullptr;
-    }
-};
-
 struct JsonReader {
     const char* p;
     const char* end;
@@ -407,6 +394,13 @@ bool unzip_each(const std::vector<u8>& zip, u32 max_files, u64 max_bytes,
     return true;
 }
 
+bool json_read(const std::string& text, Json& out) {
+    JsonReader r{text.data(), text.data() + text.size()};
+    if (!r.value(out)) return false;
+    r.ws();
+    return r.p == r.end;
+}
+
 bool unzip(const std::vector<u8>& zip, std::vector<std::pair<std::string, std::vector<u8>>>& files, std::string& err) {
     files.clear();
     u64 total = 0;
@@ -495,7 +489,7 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
                              : t == "capture.bin" ? CAPTURE : 0;
             if (!mode) { err = "rules/" + t + ": the name must be deathmatch, bombball, domination or capture .bin"; return false; }
             if (f.second.size() < 0x38 || f.second.size() > (256u << 10)) { err = "rules/" + t + " is not a mission script"; return false; }
-            out.rules.emplace_back(mode, f.second);
+            out.rules.emplace_back(mode, f.second);   // checked below, against the level's size
         } else if (rel.compare(0, 6, "units/") == 0) {   // units/STCOMMANDO.BIN ...: unit stats, in place of the base map's
             std::string n = rel.substr(6);
             for (char& ch : n) if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
@@ -722,19 +716,18 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
         err = "no level (level.bind or the level/ folder)";
         return false;
     }
-    if (out.level.size() < 8 + 7 * 40 || memcmp(out.level.data(), "BIND", 4) || rd32(&out.level[4]) != 7) {
-        err = "the level is not a BIND of 7 files";
-        return false;
-    }
     if (out.level.size() > MAX_LEVEL_BYTES) { err = "the level is bigger than " + std::to_string(MAX_LEVEL_BYTES >> 20) + " MB"; return false; }
-    for (u32 i = 0; i < 7; i++) {
-        const u32 at = rd32(&out.level[8 + 40 * i + 32]), size = rd32(&out.level[8 + 40 * i + 36]);
-        if ((u64)at + size > out.level.size()) { err = "the level's BIND is damaged"; return false; }
-        if (i == 3 && size >= 12) {   // the PLD: u32 +8 where block 0, the bases, starts; their count is 8 further on
-            const u32 list = rd32(&out.level[at + 8]);
-            if ((u64)list + 12 <= size) out.bases = (int)std::min(rd32(&out.level[at + list + 8]), 8u);
-        }
+    int map_w = 64, map_h = 64;
+    if (!check_level(out.level, err, &map_w, &map_h)) return false;
+    static const char* const k_rules[] = {"deathmatch", "bombball", "domination", "capture"};
+    for (const auto& r : out.rules) {
+        const std::string name = std::string("rules/") + (r.first == DEATHMATCH ? k_rules[0] : r.first == BOMBBALL ? k_rules[1]
+                                 : r.first == DOMINATION ? k_rules[2] : k_rules[3]) + ".bin";
+        if (!check_script(r.second, name, err, map_w, map_h)) return false;
     }
+    // the PLD, the fourth file: u32 +8 where block 0, the bases, starts; their count is 8 further on
+    const u8* pld = &out.level[rd32(&out.level[8 + 40 * 3 + 32])];
+    out.bases = (int)std::min(rd32(pld + rd32(pld + 8) + 8), 8u);
     for (Battle& b : out.battles) b.players = std::min(b.players, std::max(out.bases, 2));
     if (loading) {   // the loading picture: made a TIM when the disc's size is known (cdrom.cpp)
         Image img;

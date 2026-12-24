@@ -1,0 +1,451 @@
+// tbmap_level.cpp - what is inside a custom level's files, checked before the game reads them (tbmap.h check_level).
+// The game's code trusts its own disc: it takes counts, offsets and indices from these files without a look at them. A
+// level can come from a stranger (the host of an online room), so every one of them is checked here, once, for the game
+// and the launcher alike. The layouts: the level editor's docs/FORMATS.md; the limits are the engine's own where they are
+// known, else well above what the disc's 45 levels use. All of those pass (tools/tests/level_check.cpp runs it on files).
+#include "tbmap.h"
+
+#include <algorithm>
+#include <cstring>
+
+namespace tbmap {
+
+namespace {
+
+typedef uint16_t u16;
+typedef int16_t s16;
+
+// A level is W x H tiles, each a multiple of 8 from 16 to 120 (the game's own: 64 x 64); half-tiles are twice that.
+// The map is centred on the world's 0, 512 units a tile: 120 is the most the game's 16-bit places hold.
+const int GRID_MIN = 16, GRID_MAX = 120;
+bool grid_side(int v) { return v >= GRID_MIN && v <= GRID_MAX && v % 8 == 0; }
+const u32 UNIT_TYPES = 62, STATICS = 188, VEHICLES = 84, TOYS = 180;
+const int MAX_TEAMS = 6;
+
+// a part of a file: reads outside it give 0 and set bad, so a walk can check once at its end
+struct Span {
+    const u8* p = nullptr;
+    size_t n = 0;
+    mutable bool bad = false;
+    bool has(size_t at, size_t len) const { return at <= n && len <= n - at; }
+    u32 r8(size_t at) const { if (!has(at, 1)) { bad = true; return 0; } return p[at]; }
+    u32 r16(size_t at) const { return r8(at) | r8(at + 1) << 8; }
+    u32 r32(size_t at) const { return r16(at) | r16(at + 2) << 16; }
+    s32 i16(size_t at) const { return (s16)r16(at); }
+    s32 i32(size_t at) const { return (s32)r32(at); }
+    Span sub(size_t at, size_t len) const { return has(at, len) ? Span{p + at, len} : Span{}; }
+};
+
+struct Named { std::string name; Span data; };
+
+std::string num(s64 v) { return std::to_string(v); }
+
+// a name field: its text up to the NUL, which must be there
+bool name_of(const Span& s, size_t at, size_t len, std::string& out) {
+    out.clear();
+    for (size_t i = 0; i < len; i++) {
+        const u32 c = s.r8(at + i);
+        if (!c) return !s.bad;
+        if (c < 0x20 || c > 0x7E) return false;
+        out += (char)(c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c);
+    }
+    return false;
+}
+
+bool ends(const std::string& s, const char* e) {
+    const size_t n = strlen(e);
+    return s.size() >= n && !s.compare(s.size() - n, n, e);
+}
+
+struct Check {
+    std::string& err;
+    int W = 64, H = 64;                              // the level's tiles (pnd_size)
+    explicit Check(std::string& e) : err(e) {}
+    Check(std::string& e, int w, int h) : err(e), W(w), H(h) {}
+    u32 half_tiles() const { return (u32)(4 * W * H); }
+    u32 sectors() const { return (u32)((W / 8) * (H / 8)); }   // squares of 8 x 8 tiles: the collision lines' lists
+    bool no(const std::string& why) { err = why; return false; }
+
+    bool bind(const Span& s, const std::string& what, u32 most, std::vector<Named>& out) {
+        out.clear();
+        if (s.n < 8 || memcmp(s.p, "BIND", 4)) return no(what + " is not a BIND");
+        const u32 count = s.r32(4);
+        if (count > most || !s.has(8, (size_t)count * 40)) return no(what + ": bad file count");
+        const size_t first = 8 + (size_t)count * 40;
+        for (u32 i = 0; i < count; i++) {
+            Named f;
+            const size_t at = s.r32(8 + 40 * i + 32), size = s.r32(8 + 40 * i + 36);
+            if (!name_of(s, 8 + 40 * i, 32, f.name) || f.name.empty()) return no(what + ": a file has no proper name");
+            if (at < first || at & 3 || !s.has(at, size)) return no(what + ": " + f.name + " is outside it");
+            f.data = s.sub(at, size);
+            out.push_back(f);
+        }
+        return true;
+    }
+
+    // a PlayStation picture: its palette and its pixels, each as long as its rectangle says and inside video memory
+    bool tim(const Span& s, const std::string& what, u32& cluts, u32& width) {
+        const u32 flags = s.r32(4);
+        if (s.r32(0) != 0x10 || flags & ~0xFu || (flags & 7) > 3) return no(what + " is not a TIM");
+        size_t at = 8;
+        cluts = 0;
+        for (int block = flags & 8 ? 0 : 1; block < 2; block++) {
+            const u32 len = s.r32(at), x = s.r16(at + 4), y = s.r16(at + 6), w = s.r16(at + 8), h = s.r16(at + 10);
+            if (s.bad || !w || !h || x + w > 1024 || y + h > 512 || len < 12 + w * h * 2 || len & 3 || !s.has(at, len))
+                return no(what + ": a damaged picture");
+            if (!block) cluts = w / 16 * h;
+            else width = w;
+            at += len;
+        }
+        return true;
+    }
+
+    // a 3D model: its parts, and the stream that draws each (vertices loaded into 64 places, polygons on those)
+    bool lod(const Span& s, const std::string& what, std::string& nm) {
+        if (!name_of(s, 0, 32, nm)) return no(what + ": no name");
+        const u32 head = s.r32(0x20), lods = head & 0xFFFF;
+        if (s.bad || head >> 16 != 0x8000 || !lods || lods > 8) return no(what + ": bad levels of detail");
+        size_t at = 0x24;
+        for (u32 l = 0; l < lods; l++) {
+            while (s.has(at, 4) && !s.r32(at)) at += 4;
+            const u32 parts = s.r16(at + 6);
+            if (s.r32(at) != 0x28 || s.bad || !parts || parts > 64) return no(what + ": a damaged model");
+            at += 40;
+            for (u32 k = 0; k < parts; k++) {
+                const u32 size = s.r32(at + 4 + 68);
+                if (s.r32(at) != 0x48 || s.bad || size & 3 || !s.has(at + 76, size)) return no(what + ": a damaged part");
+                const Span g = s.sub(at + 76, size);
+                bool set[64] = {}, end = false;
+                for (size_t o = 0; !end;) {
+                    const u32 w = g.r32(o);
+                    if (g.bad) return no(what + ": a drawing with no end");
+                    o += 4;
+                    if (!w) { end = true; break; }
+                    const u32 f[4] = {w & 63, w >> 6 & 63, w >> 12 & 63, w >> 18 & 63};
+                    const bool draw = w >> 31;
+                    for (int i = 0; i < (draw && f[3] ? 4 : 3); i++) {
+                        if (!f[i] || (draw && !set[f[i]])) return no(what + ": a polygon on a missing corner");
+                        set[f[i]] = true;
+                    }
+                    o += draw ? (w & 0x40000000 ? 8 : 0) : 36;
+                }
+                at += 76 + size;
+            }
+        }
+        return true;
+    }
+
+    // a point of the PLD: world units from the middle of the map, 512 a tile
+    bool on_map(s32 x, s32 z) const { return x >= -256 * W && x <= 256 * W && z >= -256 * H && z <= 256 * H; }
+    // a point of the PND: 8 a tile from the corner. The level generator's fences stand a little over the edge
+    bool near_map(s32 x, s32 z) const { return x >= -16 && x <= 8 * W + 16 && z >= -16 && z <= 8 * H + 16; }
+
+    std::vector<u32> outlines;   // PLD block 7: the points of each
+
+    bool pld(const Span& s) {
+        const std::string what = "the placements (.PLD)";
+        size_t at[18];
+        for (int i = 0; i < 17; i++) at[i] = 8 + (size_t)s.r32(8 + 4 * i);
+        at[17] = s.n;
+        if (s.bad || at[0] < 76) return no(what + ": damaged");
+        for (int i = 0; i < 17; i++)
+            if (at[i] & 3 || at[i] > at[i + 1] || at[i + 1] - at[i] < 4) return no(what + ": block " + num(i) + " is out of place");
+        // the lists of records of one size: the block, the bytes of a record, the fewest and the most of them
+        static const struct { int block; u32 size, least, most; } k_list[] = {{0, 8, 1, 16}, {1, 8, 0, 64}, {2, 8, 0, 64},
+            {4, 8, 0, 256}, {5, 4, 0, 0}, {8, 4, 0, 0}, {9, 4, 0, 0}, {10, 12, 0, 64}, {11, 4, 0, 0}, {12, 4, 0, 32}, {13, 2, 0, 64},
+            {14, 8, 0, 128}, {15, 8, 0, 128}};
+        for (const auto& l : k_list) {
+            const u32 n = s.r32(at[l.block]);
+            if (n < l.least || n > l.most || (u64)n * l.size + 4 > at[l.block + 1] - at[l.block])
+                return no(what + ": block " + num(l.block) + " has a bad count (" + num(n) + ")");
+            for (u32 i = 0; i < n; i++) {
+                const size_t r = at[l.block] + 4 + (size_t)i * l.size;
+                bool ok = true;
+                switch (l.block) {
+                case 0: ok = on_map(s.i16(r), s.i16(r + 2)); break;
+                case 12: ok = on_map(s.i16(r), s.i16(r + 2)); break;
+                case 10:   // a rectangle of half-tiles: x, z, x, z
+                    ok = s.r16(r) < n;
+                    for (int k = 4; k < 12; k += 2) ok = ok && s.r16(r + k) <= (u32)(k & 2 ? 2 * H : 2 * W);
+                    break;
+                case 13: ok = s.r16(r) < half_tiles(); break;
+                case 2: ok = s.r16(r + 6) <= 9; [[fallthrough]];
+                default: ok = ok && on_map(s.i16(r), s.i16(r + 4));
+                }
+                if (!ok) return no(what + ": block " + num(l.block) + ", record " + num(i) + " is off the map or points nowhere");
+            }
+        }
+        // block 3, the crate zones: each a list of half-tiles
+        size_t o = at[3] + 4;
+        const u32 zones = s.r32(at[3]);
+        if (zones > 64) return no(what + ": too many crate zones");
+        for (u32 i = 0; i < zones; i++) {
+            const u32 n = s.r32(o);
+            o += 4;
+            if (!n || n > half_tiles() || o + (size_t)n * 2 > at[4]) return no(what + ": crate zone " + num(i + 1) + " is damaged");
+            for (u32 k = 0; k < n; k++)
+                if (s.r16(o + 2 * k) >= half_tiles()) return no(what + ": crate zone " + num(i + 1) + " is off the map");
+            o = (o + (size_t)n * 2 + 3) & ~(size_t)3;
+        }
+        // blocks 7 and 16, the outlines of the obstacles and the units' routes: each a list of points
+        u32 routes = 0;
+        for (int b = 7; b <= 16; b += 9) {
+            const u32 n = s.r32(at[b]);
+            if (n > (b == 7 ? 256u : 10u)) return no(what + ": block " + num(b) + " has a bad count (" + num(n) + ")");
+            if (b == 16) routes = n;
+            o = at[b] + 4;
+            for (u32 i = 0; i < n; i++) {
+                if (b == 16) o += 4;
+                const u32 m = s.r16(o);
+                o += 4;
+                if (!m || m > 255 || o + (size_t)m * 12 > at[b + 1]) return no(what + ": block " + num(b) + ", line " + num(i) + " is damaged");
+                if (b == 7) outlines.push_back(m);
+                o += (size_t)m * 12;
+            }
+        }
+        // block 6, the placed units
+        const u32 units = s.r16(at[6]), sides = s.r16(at[6] + 2);
+        if (units > 64 || 4 + (size_t)units * 8 > at[7] - at[6] || sides > 8) return no(what + ": block 6 has a bad count");
+        for (u32 i = 0; i < units; i++) {
+            const size_t r = at[6] + 4 + 8 * (size_t)i;
+            if (s.r16(r) >= UNIT_TYPES || s.r8(r + 2) >= std::max(sides, 1u) || s.r8(r + 3) > routes || !on_map(s.i16(r + 4), s.i16(r + 6)))
+                return no(what + ": unit " + num(i + 1) + " is not one of the game's, or off the map");
+        }
+        return s.bad ? no(what + ": damaged") : true;
+    }
+
+    // the collision lines: shapes of vertices, and per sector of the map (8 x 8 tiles, W / 8 of them a row) the edges
+    // that are near it
+    bool cl2(const Span& s) {
+        const std::string what = "the collision lines (.CL2)";
+        const u32 n = s.r32(0);
+        if (s.bad || n > 256) return no(what + ": bad count");
+        size_t o = 4;
+        for (u32 i = 0; i < n; i++) {
+            const u32 verts = s.r16(o), lists = s.r8(o + 2), outline = s.r8(o + 3);
+            o += 4 + (size_t)verts * 16;
+            if (s.bad || verts < 2 || verts > 256 || lists > sectors() || outline >= outlines.size() || o > s.n) return no(what + ": shape " + num(i) + " is damaged");
+            for (u32 l = 0; l < lists; l++) {
+                const u32 sector = s.r8(o + 4), edges = s.r16(o + 6);
+                if (s.bad || sector >= sectors() || s.r8(o + 5) != outline || !s.has(o + 8, (size_t)edges * 4)) return no(what + ": shape " + num(i) + " is damaged");
+                o += 8;
+                for (u32 k = 0; k < edges; k++, o += 4)
+                    if (s.r8(o) >= verts || s.r8(o + 1) >= verts || s.r8(o + 2) >= outlines[outline] || s.r8(o + 3) >= outlines[outline])
+                        return no(what + ": shape " + num(i) + " has an edge on a missing corner");
+            }
+        }
+        return true;
+    }
+
+    // the level's size, from the terrain's header: the corners of a row and the rows of them, one more than the tiles
+    bool pnd_size(const Span& s) {
+        const std::string what = "the terrain (.PND)";
+        if (s.n < 12 || memcmp(s.p, "PSM0", 4)) return no(what + ": not a map");
+        W = (int)s.r16(8) - 1, H = (int)s.r16(10) - 1;
+        if (!grid_side(W) || !grid_side(H))
+            return no(what + ": not a map of " + num(GRID_MIN) + " to " + num(GRID_MAX) + " tiles a side in eights (64 x 64 the game's)");
+        return true;
+    }
+
+    bool pnd(const Span& s, const std::vector<std::string>& models, u32 cluts, u32 atlas) {
+        const std::string what = "the terrain (.PND)";
+        const u32 names = s.r16(4), things = s.r16(6);
+        if (names > 256 || things > 2048) return no(what + ": too many objects");
+        size_t o = 12;
+        for (u32 i = 0; i < names; i++, o += 32) {
+            std::string nm;
+            if (!name_of(s, o, 32, nm)) return no(what + ": an object has no proper name");
+            if (std::find(models.begin(), models.end(), nm) == models.end()) return no(what + ": the model " + nm + " is not in the level");
+        }
+        for (u32 i = 0; i < things; i++, o += 20)
+            if (s.r32(o) >= names || !near_map(s.i16(o + 4), s.i16(o + 8)) || s.r16(o + 10) >= STATICS || s.i16(o + 6) < -511 || s.i16(o + 6) > 511)
+                return no(what + ": object " + num(i) + " is off the map or not one of the game's");
+        const u32 placed = s.r16(o);
+        o += 2;
+        if (placed > 64) return no(what + ": too many vehicles and turrets");
+        for (u32 i = 0; i < placed; i++, o += 20) {
+            const u32 which = s.r16(o + 18);
+            if (!near_map(s.i16(o + 4), s.i16(o + 8)) || s.r16(o + 10) >= STATICS || s.r16(o + 16) > (u32)MAX_TEAMS ||
+                !(which <= 1 || (which >= 256 && which < 256 + VEHICLES)))
+                return no(what + ": vehicle or turret " + num(i) + " is off the map or not one of the game's");
+        }
+        for (int i = 0; i < (W + 1) * (H + 1); i++, o += 2)   // -64 times it must fit the game's 16 bits
+            if (s.i16(o) < -511 || s.i16(o) > 511) return no(what + ": too high or too deep");
+        for (int i = 0; i < W * H; i++, o += 28) {
+            bool ok = s.r16(o) + 64 <= atlas * 4 + 63 && s.r8(o + 7) < cluts;
+            for (int k = 3; k < 7; k++) ok = ok && (s.r8(o + k) == 0 || s.r8(o + k) == 63 || s.r8(o + k) == 193);
+            if (!ok) return no(what + ": tile " + num(i) + " has a picture outside the level's");
+        }
+        o += half_tiles();   // the ground's kind, half-tile by half-tile
+        const s32 frames = s.i16(o);
+        o += 2;
+        if (s.bad || frames < 0 || !s.has(o, (size_t)frames * 12)) return no(what + ": damaged animations");
+        o += (size_t)frames * 12;
+        const u32 moves = s.r16(o);
+        o += 2;
+        if (s.bad || moves > 8192 || !s.has(o, (size_t)moves * 16)) return no(what + ": damaged animations");
+        for (u32 i = 0; i < moves; i++, o += 16)
+            if (s.r16(o) >= (u32)(W * H) || !s.r16(o + 8) || s.r16(o + 12) + s.r16(o + 8) > (u32)frames)
+                return no(what + ": animation " + num(i) + " is on a missing tile or picture");
+        return s.bad ? no(what + ": damaged") : true;
+    }
+
+    // a mission script: records of known kinds, one after the other, that name each other by number
+    bool script(const Span& s, const std::string& what) {
+        const s32 count = s.i16(0x28), starts = s.i16(0x2A);
+        if (s.bad || count < 0 || count > 2048 || starts < 0 || starts > 4) return no(what + ": bad counts");   // 4: the loader's room
+        std::vector<std::pair<u32, Span>> recs;
+        u32 of[16] = {};
+        size_t o = 0x38 + (size_t)starts * 4;
+        for (s32 i = 0; i < count; i++) {
+            const Span r = s.has(o, 0) ? s.sub(o, s.n - o) : Span{};
+            const u32 t = r.r32(0);
+            u64 n = 0;
+            auto list = [&](s64 k, u32 bytes, s64 most) {   // a list of k items: its bytes, or a length no file has
+                n += k >= 0 && k <= most ? (u64)k * bytes : (u64)1 << 40;
+            };
+            switch (t) {
+            case 1:
+                n = 0x1C;
+                list(r.r8(8), 8, 2); list(r.r8(11), 8, 2); list(r.r8(10), 16, 2); list(r.r8(12), 4, 6); list(r.r8(13), 8, 2);
+                list(r.r8(14), 8, 2); list(r.r8(15), 16, 2); list(r.r8(16), 4, 4); list(r.r8(17), 4, 4); list(r.r8(18), 8, 4);
+                list(r.r8(19), 4, 0); list(r.r32(0x18), 16, 2);
+                break;
+            case 2: case 9: n = 0x10; break;
+            case 3:
+                n = 0x30;
+                list(r.i32(0x10), 8, 4); list(std::max(r.i32(0x14), 0), 8, 6); list(r.i32(0x18), 16, 4); list(r.i32(0x24), 8, 2); list(r.i32(0x2C), 4, 2);
+                if (r.i32(0x14) < -1) n = (u64)1 << 40;
+                break;
+            case 4: case 11: n = 0x14; break;
+            case 5: case 6: case 13: case 14: case 15: {
+                const s32 teams = (int8_t)r.r8(5), unlocks = (int8_t)r.r8(6);
+                n = 0x10;
+                list((int8_t)r.r8(4), 4, 10); list(teams == -1 ? 0 : teams, 4, unlocks ? 4 : 8); list(unlocks, 4, 4); list(r.i32(12), 4, 7);
+                break;
+            }
+            case 7: n = 8; list(r.r32(4), 16, 256); break;
+            case 8: n = 0x1C; list(r.r32(4), 4, 8); list(r.r32(8), 4, 8); break;
+            case 10: n = 0x24; break;
+            case 12: n = 0xC; list(r.i16(6), 8, 64); list(r.i32(8), 4, 64); break;
+            default: return no(what + ": a record of an unknown kind (" + num(t) + ")");
+            }
+            if (r.bad || !r.has(0, n)) return no(what + ": record " + num(i) + " is damaged or has more than the game has room for");
+            recs.push_back({t, r.sub(0, (size_t)n)});
+            of[t]++;
+            o += (size_t)n;
+        }
+        // the header's counters: the game makes room for that many
+        const u32 want[12] = {of[1], of[2], of[3], of[4], of[5] + of[13] + of[14] + of[15], of[6], of[7], of[8], of[9], of[10], of[11], of[12]};
+        for (int i = 0; i < 12; i++)
+            if (s.r16(0x10 + 2 * i) != want[i]) return no(what + ": its header does not count its records");
+        auto index = [](s32 v, u32 n) { return v >= 0 && (u32)v < n; };
+        for (s32 i = 0; i < starts; i++)
+            if (!index(s.i32(0x38 + 4 * i), of[4])) return no(what + ": a start action that is not there");
+        if (s.i16(0x30) != -1 && !index(s.i16(0x30), of[3])) return no(what + ": the sensor on screen is not there");
+        // a place of a script: half-tiles x, z, 0 to 127 on a map of 64 x 64 (a zone's size, after its place: to 128)
+        auto place = [&](const Span& r, size_t at, int numbers) {
+            for (int k = 0; k < numbers; k++) if (!index(r.i32(at + 4 * k), (u32)(k & 1 ? 2 * H : 2 * W) + 1)) return false;
+            return true;
+        };
+        for (size_t i = 0; i < recs.size(); i++) {
+            const Span& r = recs[i].second;
+            bool ok = true;
+            size_t at;
+            // a list: each item's numbers looked at by fn(where it is)
+            auto each = [&](u32 n, u32 bytes, auto fn) {
+                for (u32 k = 0; k < n; k++, at += bytes) ok = ok && fn(at);
+            };
+            switch (recs[i].first) {
+            case 1:
+                at = 0x1C;
+                each(r.r8(8), 8, [&](size_t p) { return place(r, p, 2); });
+                each(r.r8(11), 8, [&](size_t p) { return index(r.i32(p), UNIT_TYPES); });
+                each(r.r8(10), 16, [&](size_t p) { return index(r.i32(p), UNIT_TYPES) && place(r, p + 8, 2); });
+                each(r.r8(12), 4, [&](size_t p) { return index(r.i32(p), of[4]); });
+                each(r.r8(13) + r.r8(14), 8, [&](size_t p) { return place(r, p, 2); });
+                each(r.r8(15), 16, [&](size_t p) { return place(r, p, 2) && index(r.i32(p + 12), 10); });
+                each(r.r8(16), 4, [&](size_t p) { return index(r.i32(p), of[10]); });
+                each(r.r8(17), 4, [&](size_t p) { return index(r.i32(p), of[1]); });
+                each(r.r8(18), 8, [&](size_t p) { return index(r.i32(p), of[3]); });
+                each(r.r32(0x18), 16, [&](size_t p) { return index(r.i32(p), STATICS) && place(r, p + 8, 2); });
+                break;
+            case 2: ok = index(r.i32(4), UNIT_TYPES); break;
+            case 3:
+                at = 0x30;
+                ok = index(r.i32(8), 9) && index(r.i32(12), 4) && r.i32(0x28) >= -1 && r.i32(0x28) < 8;
+                each(r.r32(0x10), 8, [&](size_t p) { return index(r.i32(p), UNIT_TYPES); });
+                each((u32)std::max(r.i32(0x14), 0), 8, [&](size_t p) { return index(r.i32(p), 8) && index(r.i32(p + 4), 2); });
+                each(r.r32(0x24), 8, [&](size_t p) { return index(r.i32(p), STATICS); });
+                each(r.r32(0x2C), 4, [&](size_t p) { return index(r.i32(p), TOYS); });
+                each(r.r32(0x18), 16, [&](size_t p) { return place(r, p, 4); });
+                break;
+            case 4: {   // sensor A: none for a number or a message (19, 20), and in two of the disc's scripts for 0 and 17
+                const s32 op = r.i32(8), a = r.i32(4), b = r.i32(16);
+                ok = index(op, 21) && (index(a, of[3]) || (a == -1 && (op == 0 || op == 17 || op >= 19))) &&
+                     (index(b, of[3]) || (b == -1 && (op < 7 || op > 12)));
+                break;
+            }
+            case 5: case 6: case 13: case 14: case 15:
+                at = 0x10;
+                each(r.r8(4), 4, [&](size_t p) { return index(r.i32(p), of[4]); });
+                each((u32)std::max((s32)(int8_t)r.r8(5), 0), 4, [&](size_t p) { return index(r.i32(p), 8); });
+                each(r.r8(6), 4, [&](size_t p) { return index(r.i32(p), 64); });
+                each(r.r32(12), 4, [&](size_t p) { return index(r.i32(p), 46); });
+                break;
+            case 7:
+                at = 8;
+                each(r.r32(4), 16, [&](size_t p) { return place(r, p, 2); });
+                break;
+            case 8:
+                at = 0x1C;
+                ok = index(r.i32(12), 8);
+                each(r.r32(4) + r.r32(8), 4, [&](size_t p) { return index(r.i32(p), 8); });
+                break;
+            case 9: ok = place(r, 8, 2); break;
+            case 10:   // tiles
+                ok = place(r, 4, 4) && r.i32(4) + r.i32(12) <= W && r.i32(8) + r.i32(16) <= H;
+                break;
+            case 11: ok = r.i32(4) >= -1 && r.i32(4) <= 9 && place(r, 12, 2); break;
+            }
+            if (!ok) return no(what + ": record " + num((s64)i) + " points at something that is not there");
+        }
+        return s.bad ? no(what + ": damaged") : true;
+    }
+};
+
+}  // namespace
+
+bool check_script(const std::vector<u8>& bytes, const std::string& what, std::string& err, int w, int h) {
+    if (!grid_side(w) || !grid_side(h)) { err = what + ": no map of that size"; return false; }
+    return Check(err, w, h).script({bytes.data(), bytes.size()}, what);
+}
+
+bool check_level(const std::vector<u8>& level, std::string& err, int* map_w, int* map_h) {
+    Check c(err);
+    std::vector<Named> f, pics, models;
+    if (!c.bind({level.data(), level.size()}, "the level", 7, f)) return false;
+    static const char* const k_end[7] = {".TIM", "TIM.BND", "MDL.BND", ".PLD", ".PND", ".CL2", ".PTH"};
+    if (f.size() != 7) return c.no("the level is not a BIND of 7 files");
+    for (int i = 0; i < 7; i++)
+        if (!ends(f[i].name, k_end[i])) return c.no("the level's file " + num(i + 1) + " is not its " + k_end[i]);
+    u32 cluts = 0, width = 0, n, w;
+    if (!c.tim(f[0].data, f[0].name, cluts, width)) return false;
+    if (!c.bind(f[1].data, f[1].name, 256, pics) || !c.bind(f[2].data, f[2].name, 256, models)) return false;
+    for (const Named& p : pics) if (!c.tim(p.data, p.name, n, w)) return false;
+    std::vector<std::string> names;   // the name inside each model: the terrain's objects go by it, not by the file's
+    for (const Named& m : models) {
+        std::string nm;
+        if (!c.lod(m.data, m.name, nm)) return false;
+        names.push_back(nm);
+    }
+    // the terrain's size first: the other files' places are checked against it
+    if (!c.pnd_size(f[4].data) || !c.pld(f[3].data) || !c.pnd(f[4].data, names, cluts, width) || !c.cl2(f[5].data)) return false;
+    // a cell for each half-tile, then the eight lists of the ways between the teleport zones
+    if (f[6].data.n < c.half_tiles() + 32) return c.no("the paths (.PTH) are too short");
+    if (map_w) *map_w = c.W;
+    if (map_h) *map_h = c.H;
+    return true;
+}
+
+}  // namespace tbmap

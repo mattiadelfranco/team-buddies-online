@@ -85,6 +85,7 @@ struct Settings {
     // the name the other players of an online session see (the HUD's player list); empty = "Player N". Up to
     // NICKNAME_MAX printable ASCII characters (settings_nickname cleans it)
     std::string nickname;
+    bool guest = false;        // the player chose to play online without an account, as [GUEST]nickname (the launcher asks once)
     // the rules of a room this machine hosts (netplay.cpp MatchRules, picked in the launcher's waiting room): the radar
     // (0 = none, 1 = the map and every team's base without the other players' units, 2 = everything) and whether the
     // player list shows the other players' health and buddies

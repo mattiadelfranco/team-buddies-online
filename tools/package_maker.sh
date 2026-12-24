@@ -36,11 +36,11 @@ if [ "$LINKER" = ld64.lld ]; then # Homebrew's names are absolute paths or @rpat
         codesign --force --sign - "$f" 2> /dev/null
     done
 fi
-cp "$ROOT/runtime/rec.h" "$ROOT/runtime/module/module.cpp" "$ROOT/extra_seeds.txt" "$ROOT/extra_seeds_pal.txt" "$DEST/src/"
+cp "$ROOT/runtime/rec.h" "$ROOT/runtime/module/module.cpp" "$ROOT/extra_seeds_pal.txt" "$DEST/src/"
 cp "$ROOT/runtime/module/include/"* "$DEST/src/include/"
 cp "$ROOT/runtime/module/libSystem.tbd" "$DEST/src/"
 [ -z "$EXE" ] || cp "$BUILD/"TeamBuddies*.lib "$DEST/src/"
 # what the library depends on: the launcher makes the game again when it changes
-(cd "$ROOT" && cat recomp/recomp.cpp recomp/make_game.cpp recomp/*.inc runtime/rec.h runtime/module/module.cpp extra_seeds.txt \
+(cd "$ROOT" && cat recomp/recomp.cpp recomp/make_game.cpp recomp/*.inc runtime/rec.h runtime/module/module.cpp \
     extra_seeds_pal.txt && git hash-object --no-filters "$DEST/bin/clang$EXE") | git hash-object --stdin > "$DEST/id.txt"
 echo "$DEST  $(du -sh "$DEST" | cut -f1)  id $(cat "$DEST/id.txt")"

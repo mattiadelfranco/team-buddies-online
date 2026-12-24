@@ -232,8 +232,6 @@ bool cd_read_raw_sector(u32 lba, u8* out2352);
 bool cd_find_file(const char* name, u32& lba, u32& size);
 std::vector<u8> cd_read_file(const char* name);
 void cd_get_audio(s16* out, int frames);   // CD-DA / XA output at 44.1 kHz, stereo
-// an upload as the renderer should draw it (Four Fords' loading picture in place of Quarry's, else data itself)
-const u16* extra_loading(int x, int y, int w, int h, const u16* data);
 
 // ------------------------------------------------------------------ spu
 void spu_init();
@@ -498,6 +496,7 @@ PingInfo netplay_pings();
 struct NetPlayer {
     char name[16] = {};
     bool named = false, me = false, host = false, out = false, stall = false;
+    bool reg = false; // the matchmaking server knows it as registered; else a guest
     int ms = -1;
     u8 via = 0; // as PingInfo's
 };
@@ -507,6 +506,8 @@ struct NetPlayers {
     NetPlayer p[6];
 };
 NetPlayers netplay_players();
+std::string name_shown(const char* name, bool registered); // as the others see it: a guest's name after [GUEST]
+void netplay_pass(const char* hex); // a registered player's proof for the matchmaking server (server/pass.h), "" none
 bool netplay_rushing();       // a frame run to catch up with the input referee: unpaced
 double netplay_ref_hz();      // the input referee's clock in Hz (its tick), 0 without one: online pacing
 bool online_battle_running(); // online_pause.cpp: an online battle runs (from the game's state: alike everywhere)
@@ -536,6 +537,7 @@ struct LobbyInfo {
     int ping[6] = {-1, -1, -1, -1, -1, -1}; // ms, -1 unknown
     int slot[6] = {};                   // LobbySlot
     std::string name[6];                // nicknames ("" = none chosen, or not known yet)
+    bool reg[6] = {};                   // registered (NetPlayer.reg)
     bool can_start = false;             // the host may press START
 };
 LobbyInfo netplay_lobby();     // a copy, any time

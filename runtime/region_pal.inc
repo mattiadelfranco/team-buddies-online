@@ -1,5 +1,5 @@
-// region_pal.inc - the runtime's addresses on the European build (SCES-02986), from the USA build's:
-// {USA, Europe}, made by tools/region_pal.py from the matcher's maps of the two builds. See region.h.
+// region_pal.inc - the runtime's addresses on SCES-02986: {the USA build's, which name the place in ra(), this disc's}.
+// See region.h.
     {0x800198D8u, 0x800198D8u},
     {0x800198DCu, 0x800198DCu},
     {0x800198E0u, 0x800198E0u},

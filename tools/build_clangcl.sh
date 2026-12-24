@@ -20,13 +20,12 @@ XWIN=${XWIN:-$HOME/toolchains/xwin}
 OUT=${OUT:-$ROOT/build-clangcl}
 GEN=${GEN:-$ROOT/generated}
 RECOMP_FLAGS=${RECOMP_FLAGS:-}
-SEEDS=${SEEDS:-$ROOT/extra_seeds.txt}
-GAME=${GAME:-TeamBuddies}
+SEEDS=${SEEDS:-$ROOT/extra_seeds_pal.txt}
+GAME=${GAME:-TeamBuddiesEU}
 DISC=${DISC:-"$ROOT/../Team Buddies.cue"}
 CXX=${CXX:-c++}
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN)}
-OBJ=$OUT/obj GENOBJ=$OUT/gen
-[ "$GAME" = TeamBuddies ] || { OBJ=$OUT/obj-$GAME; GENOBJ=$OUT/gen-$GAME; }
+OBJ=$OUT/obj-$GAME GENOBJ=$OUT/gen-$GAME
 SDL=$ROOT/third_party/SDL3
 
 for t in clang-cl lld-link llvm-rc; do
@@ -98,7 +97,6 @@ if [ "$MODE" = engine ]; then
     OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
     CL_FLAGS="$CL_FLAGS /DTB_ENGINE"
     mkdir -p "$OBJ"
-    sh "$ROOT/tools/engine_region.sh" "$GAME" > "$GEN/rec_region.h"
 fi
 
 if [ "$MODE" = all ] || [ "$MODE" = misses ]; then
@@ -146,7 +144,7 @@ fi
 echo "=== building launcher"
 mkdir -p "$OUT/launcher"
 rm -f "$OUT/launcher/"*.obj
-compile "$OUT/launcher" "$ROOT/launcher/"*.cpp "$ROOT/runtime/settings.cpp" "$ROOT/runtime/tbmap.cpp"
+compile "$OUT/launcher" "$ROOT/launcher/"*.cpp "$ROOT/runtime/settings.cpp" "$ROOT/runtime/tbmap.cpp" "$ROOT/runtime/tbmap_level.cpp"
 rc "$OUT/launcher/launcher.res" "$ROOT/launcher/launcher.rc"
 link "/OUT:$OUT/TeamBuddiesLauncher.exe" /SUBSYSTEM:WINDOWS /MANIFEST:EMBED "$OUT/launcher/"*.obj \
     "$OUT/launcher/launcher.res" "$SDL/lib/x64/SDL3.lib" user32.lib gdi32.lib

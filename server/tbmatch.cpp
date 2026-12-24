@@ -16,6 +16,7 @@
 // Build (Linux): g++ -std=c++17 -O2 -Wall -Wextra -static -o tbmatch tbmatch.cpp
 // Run:           TBMATCH_KEY_FILE=/data/tbmatch.key tbmatch [--port 7847]
 // Health:        tbmatch --health [--port 7847]      (exit 0 = a local PING got its PONG)
+#include "pass.h"
 #include "tbmatch_proto.h"
 
 #include <algorithm>
@@ -62,7 +63,7 @@ const size_t MAX_ROOMS = 4096;
 const int MAX_MEMBERS_PER_IP = 16; // generous: CGNAT puts many players behind one IP
 const double CTRL_RATE = 20, CTRL_BURST = 40;            // control packets/s per IP
 const double JOINFAIL_RATE = 0.2, JOINFAIL_BURST = 10;   // wrong room codes per IP
-const double LIST_RATE = 2, LIST_BURST = 6;              // room lists per IP (a game asks every 2 s)
+const double LIST_RATE = 3, LIST_BURST = 9;              // room lists per IP (a launcher asks every 2 s, rooms and hosts)
 // relayed packets per sending member. The host (member 0) has more: it sends to every other player, and passes on
 // what two players who cannot reach each other send (6 players, all relayed: about 1500 packets/s).
 const double RELAY_PPS = 400, RELAY_PPS_BURST = 800, RELAY_HOST_PPS = 1800, RELAY_HOST_PPS_BURST = 3600;
@@ -153,6 +154,7 @@ struct Bucket {
 
 struct Member {
     bool used = false;
+    NamedMember who = {};  // IDENT: who plays (id 0: it did not say)
     uint64_t ticket = 0;
     Endpoint pub;          // last address seen from it (validated by cookie)
     uint32_t count_ip = 0; // the IP its per-IP count was charged to
@@ -312,6 +314,20 @@ void send_joined(const RoomS& r, int s, uint64_t t) {
     memcpy(j.key, me.key, 16);
     memcpy(j.nonce, r.nonce, 16);
     send_pkt(j, me.pub);
+}
+
+// ---------------------------------------------------------------- who plays (IDENT, NAMES)
+uint8_t g_pass_key[32];
+bool g_have_pass_key = false;
+
+void send_names_to(const RoomS& r, int s) {
+    Names n;
+    init(n, T_NAMES);
+    n.ticket = r.m[s].ticket;
+    n.room = r.id;
+    for (int i = 0; i < ROOM_SLOTS; i++)
+        if (r.m[i].used) n.m[i] = r.m[i].who;
+    send_pkt(n, r.m[s].pub);
 }
 
 // ---------------------------------------------------------------- rooms and members
@@ -558,6 +574,7 @@ void on_list(const uint8_t* buf, const Endpoint& from, uint64_t t) {
 
 // LIST_ALL: every open public room, the ones this game can join first, then the fullest (then the oldest), at most
 // LIST_ROOMS of them, each with what its host runs. The same limits as LIST.
+// LIST_HOSTS: the names of the same rooms' hosts.
 void on_list_all(const uint8_t* buf, const Endpoint& from, uint64_t t) {
     ListAll l;
     memcpy(&l, buf, sizeof l);
@@ -580,6 +597,19 @@ void on_list_all(const uint8_t* buf, const Endpoint& from, uint64_t t) {
         if ((a.same == all) != (b.same == all)) return a.same == all;
         return a.players != b.players ? a.players > b.players : a.r->created < b.r->created;
     });
+    if (l.h.type == T_LIST_HOSTS) {
+        Hosts h;
+        init(h, T_HOSTS);
+        h.ticket = l.ticket;
+        h.count = (uint8_t)count;
+        for (size_t i = 0; i < count; i++) {
+            const NamedMember& w = open[i].r->m[0].who;
+            memcpy(h.r[i].code, open[i].r->code, CODE_LEN);
+            h.r[i].flags = w.flags;
+            memcpy(h.r[i].name, w.name, sizeof w.name);
+        }
+        return send_pkt(h, from);
+    }
     RoomsAll out;
     init(out, T_ROOMS_ALL);
     out.ticket = l.ticket;
@@ -645,6 +675,30 @@ void on_about(uint8_t* buf, const Endpoint& from, uint64_t t) {
     int s;
     RoomS* r = auth_member(buf, sizeof q, offsetof(AboutReq, mac), q.ticket, q.cookie, q.room, q.slot, from, t, &s);
     if (r && s == 0) r->about = about_clean(q.about); // the host's alone: the room is its game's
+}
+
+void on_ident(uint8_t* buf, const Endpoint& from, uint64_t t) {
+    Ident q;
+    memcpy(&q, buf, sizeof q);
+    int s;
+    RoomS* r = auth_member(buf, sizeof q, offsetof(Ident, mac), q.ticket, q.cookie, q.room, q.slot, from, t, &s);
+    if (!r || !q.id) return;
+    NamedMember w = {};
+    w.id = q.id;
+    w.flags = NAME_KNOWN;
+    for (int i = 0; i < ROOM_SLOTS; i++) // an id is its first game's: nobody puts a name on another player
+        if (i != s && r->m[i].used && r->m[i].who.id == q.id) return send_names_to(*r, s);
+    if (g_have_pass_key && pass::open(g_pass_key, q.pass, (uint64_t)time(nullptr), w.name)) w.flags |= NAME_REGISTERED;
+    else {
+        memcpy(w.name, q.name, sizeof w.name);
+        name_clean(w.name);
+        // the pass was good once and is out of date now: the player is still who it was
+        if (r->m[s].who.id == q.id && (r->m[s].who.flags & NAME_REGISTERED)) w = r->m[s].who;
+    }
+    const bool changed = memcmp(&w, &r->m[s].who, sizeof w) != 0;
+    r->m[s].who = w;
+    for (int i = 0; i < ROOM_SLOTS; i++)
+        if (r->m[i].used && (changed || i == s)) send_names_to(*r, i);
 }
 
 void on_member_req(uint8_t type, uint8_t* buf, const Endpoint& from, uint64_t t) {
@@ -1137,10 +1191,14 @@ void handle_packet(uint8_t* buf, size_t n, const Endpoint& from, uint64_t t) {
         if (n == sizeof(List)) return on_list(buf, from, t);
         break;
     case T_LIST_ALL:
+    case T_LIST_HOSTS:
         if (n == sizeof(ListAll)) return on_list_all(buf, from, t);
         break;
     case T_ABOUT:
         if (n == sizeof(AboutReq)) return on_about(buf, from, t);
+        break;
+    case T_IDENT:
+        if (n == sizeof(Ident)) return on_ident(buf, from, t);
         break;
     case T_HEARTBEAT:
         if (n == sizeof(Heartbeat)) return on_heartbeat(buf, from, t);
@@ -1271,6 +1329,21 @@ bool load_key(uint8_t out[32]) {
     return ok;
 }
 
+// The key shared with the maps server (pass.h): 64 hex digits in TBMATCH_PASS_KEY_FILE. Without it everyone is a guest.
+void load_pass_key() {
+    const char* path = getenv("TBMATCH_PASS_KEY_FILE");
+    char b[128] = {};
+    if (path && *path) {
+        const int fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd >= 0) {
+            if (read(fd, b, sizeof b - 1) > 0) g_have_pass_key = pass::read_key(b, g_pass_key);
+            close(fd);
+        }
+        memset(b, 0, sizeof b);
+    }
+    log_line(g_have_pass_key ? "registered players: known by their pass" : "registered players: no key (TBMATCH_PASS_KEY_FILE), everyone is a guest");
+}
+
 // bind: the local address to listen on (network order). On a host with several addresses, bind the one the
 // games use: with INADDR_ANY the kernel answers from the route's primary address, and games (and their NATs)
 // drop replies that come from another address than the one they sent to.
@@ -1346,7 +1419,8 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--health") || !strcmp(argv[i], "--healthcheck")) health = true;
         else {
             fprintf(stderr, "usage: tbmatch [--port N] [--bind IPv4] [--health]\n"
-                            "env: TBMATCH_KEY_FILE (32-byte key, created 0600 if missing), TBMATCH_PORT, TBMATCH_BIND\n");
+                            "env: TBMATCH_KEY_FILE (32-byte key, created 0600 if missing), TBMATCH_PASS_KEY_FILE\n"
+                            "     (64 hex digits shared with the maps server), TBMATCH_PORT, TBMATCH_BIND\n");
             return 2;
         }
     }
@@ -1378,6 +1452,7 @@ int main(int argc, char** argv) {
     }
     uint8_t master[32];
     if (!load_key(master)) return 1;
+    load_pass_key();
     memcpy(g_kcookie, master, 16);
     memcpy(g_khash, master + 16, 16);
     memset(master, 0, sizeof master);

@@ -1,6 +1,6 @@
-// region_pal.inc - the recompiler's patch tables for the European build of the game (SCES-02986): the USA tables
-// (region_usa.inc) with every address and immediate carried over to that build by tools/region_pal.py, from the
-// matcher's maps of the two builds. Lines marked CHECK were not confirmed instruction by instruction.
+// region_pal.inc - the recompiler's patch tables for SCES-02986: the addresses of the code they change and the immediates they
+// look for are this disc's. First made from the USA build's tables by matching the two builds' functions, now edited by
+// hand (recomp --dis shows the code). Lines marked CHECK were not confirmed instruction by instruction.
 
 // Runtime hooks called when a game function returns (declared in runtime/rec.h), for port options that change
 // what the game computes. ENG 800AAA14 builds the view frustum's planes; the widescreen hack opens the side ones.
@@ -307,7 +307,7 @@ static Patch k_patches[] = {
     {"GAME", 0x800E5550u, "c->r[30]", "big_pad_width(c->r[30])"},
     {"GAME", 0x800E5558u, "c->r[30]", "big_pad_width(c->r[30])"},
     {"ENG", 0x800A7B1Cu, nullptr, "c->r[3] = big_pad_tile(c->r[3], c->r[12]);"},
-    {"ENG", 0x800A7B24u, "c->r[2] >> 6", "big_pad_tile(c->r[2] >> 6, c->r[11])"},
+    {"ENG", 0x800A7B24u, "c->r[2] >> 6", "big_pad_tile(c->r[2] / MAP_W, c->r[11])"},
     {"GAME", 0x800E9958u, "+ 256u", "+ big_pad_width(512u) / 2u"},
     {"GAME", 0x800E995Cu, "+ 256u", "+ big_pad_width(512u) / 2u"},
     {"ENG", 0x800ABAA4u, nullptr, "if (big_pad_aim(c)) goto L_800ABC00;"},
@@ -350,6 +350,8 @@ static Patch k_patches[] = {
     {"GAME", 0x800CA464u, nullptr, "c->r[5] = big_pad_known(c->r[5]);"},
     {"GAME", 0x800CA688u, nullptr, "c->r[5] = big_pad_weapon(c->r[5]);"},
     {"ENG", 0x80055678u, "c->r[2]", "big_pad_toy(c->r[2])"},
+    // the map's size in the place of the game's 64 x 64 (runtime/map_size.cpp)
+#include "map_size.inc"
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
@@ -374,6 +376,11 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8008CC70u, "hd_fx_say(c);"},
     {"ENG", 0x800892E0u, "hd_fx_beam(c);"},
     {"GAME", 0x800E75A4u, "hd_fx_landed(c->r[4]);"},
+    // the terrain's parser (a0 = the .PND): the map's size, before anything is laid out by it (map_size.cpp)
+    {"ENG", 0x800A7FBCu, "map_size_level(c);"},
+    {"ENG", 0x8006C32Cu, "map_size_reset();"},
+    {"ENG", 0x8006E238u, "map_ray_reset();"},
+    {"ENG", 0x8008E7E8u, "if (MAP_BIG) { c->r[2] = map_vis_point(c->r[4]); return; }"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): an order's sides, is its pile complete, where to
     // put a crate
     {"GAME", 0x800E4C50u, "if (big_pad_shape(c)) return;"},

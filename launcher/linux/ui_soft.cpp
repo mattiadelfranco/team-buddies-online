@@ -1,7 +1,7 @@
 // ui_soft.cpp - the launcher's drawing on Linux and macOS: shapes and text rasterised on the CPU into a 32-bit buffer,
 // shown through an SDL texture. Edges are anti-aliased from exact box coverage (rectangles) or a signed distance
-// (rounded shapes, circles); text is Roboto and Material Symbols (built in, launcher/linux/fonts) through
-// stb_truetype, laid out on Segoe UI's line box so every page lines up as it does on Windows.
+// (rounded shapes, circles); text is Lilita One and Signika, with Roboto for the
+// characters they lack and Material Symbols for the icons (built in, launcher/linux/fonts) through stb_truetype.
 #include "../ui_backend.h"
 #include "../plat.h"
 #include <SDL3/SDL.h>
@@ -28,15 +28,30 @@
             ".byte 0\n.previous\n");                                                                           \
     extern "C" const unsigned char sym[];
 #endif
-TB_INCBIN(tb_font_regular, TB_FONT_DIR "/Roboto-Regular.ttf")
-TB_INCBIN(tb_font_semibold, TB_FONT_DIR "/Roboto-SemiBold.ttf")
-TB_INCBIN(tb_font_bold, TB_FONT_DIR "/Roboto-Bold.ttf")
-TB_INCBIN(tb_font_black, TB_FONT_DIR "/Roboto-Black.ttf")
+TB_INCBIN(tb_font_other, TB_FONT_DIR "/Roboto-Regular.ttf")
+TB_INCBIN(tb_font_text, TB_FONT_DIR "/Signika-Regular.ttf")
+TB_INCBIN(tb_font_strong, TB_FONT_DIR "/Signika-SemiBold.ttf")
+TB_INCBIN(tb_font_head, TB_FONT_DIR "/LilitaOne-Regular.ttf")
 TB_INCBIN(tb_font_icons, TB_FONT_DIR "/MaterialSymbols.ttf")
+// the pictures of launcher/art, each followed by a label at its end
+#ifdef __APPLE__
+#define ART(name) __asm__(".section __TEXT,__const\n_tb_art_" #name ":\n.incbin \"" TB_FONT_DIR "/../../art/" #name ".png\"\n_tb_art_end_" #name \
+                          ":\n.byte 0\n.globl _tb_art_" #name "\n.private_extern _tb_art_" #name "\n.globl _tb_art_end_" #name                         \
+                          "\n.private_extern _tb_art_end_" #name "\n.previous\n");
+#else
+#define ART(name) __asm__(".section .rodata\ntb_art_" #name ":\n.incbin \"" TB_FONT_DIR "/../../art/" #name ".png\"\ntb_art_end_" #name          \
+                          ":\n.byte 0\n.globl tb_art_" #name "\n.hidden tb_art_" #name "\n.globl tb_art_end_" #name "\n.hidden tb_art_end_" #name \
+                          "\n.previous\n");
+#endif
+#include "../art_files.inc"
+#undef ART
+#define ART(name) extern "C" const unsigned char tb_art_##name[], tb_art_end_##name[];
+#include "../art_files.inc"
+#undef ART
 
 namespace ui {
 namespace {
-enum { FACE_REGULAR, FACE_SEMIBOLD, FACE_BOLD, FACE_BLACK, FACE_ICONS, FACE_COUNT };
+enum { FACE_TEXT, FACE_STRONG, FACE_HEAD, FACE_OTHER, FACE_ICONS, FACE_COUNT };
 struct Face {
     stbtt_fontinfo info;
     float upem = 1;
@@ -44,40 +59,23 @@ struct Face {
 };
 Face s_face[FACE_COUNT];
 
-// the sizes and weights of the Windows fonts (ui_d2d.cpp)
+// the same sizes as on Windows (ui_d2d.cpp)
 struct Spec { int face; float size; };
 const Spec kSpec[F_COUNT] = {
-    {FACE_REGULAR, 15},  // F_BODY
-    {FACE_REGULAR, 13},  // F_BODY_SMALL
-    {FACE_SEMIBOLD, 14}, // F_LABEL
-    {FACE_SEMIBOLD, 12}, // F_LABEL_SMALL
-    {FACE_SEMIBOLD, 16}, // F_TITLE
-    {FACE_SEMIBOLD, 22}, // F_TITLE_LARGE
-    {FACE_SEMIBOLD, 30}, // F_HEADLINE
-    {FACE_BOLD, 42},     // F_DISPLAY
-    {FACE_BLACK, 27},    // F_WORDMARK
-    {FACE_ICONS, 16},    // F_ICON
-    {FACE_ICONS, 20},    // F_ICON_LARGE
+    {FACE_TEXT, 16},   // F_BODY
+    {FACE_TEXT, 14},   // F_BODY_SMALL
+    {FACE_STRONG, 15}, // F_LABEL
+    {FACE_STRONG, 13}, // F_LABEL_SMALL
+    {FACE_STRONG, 17}, // F_TITLE
+    {FACE_HEAD, 16},   // F_BUTTON
+    {FACE_HEAD, 19},   // F_HEAD
+    {FACE_HEAD, 24},   // F_TITLE_LARGE
+    {FACE_HEAD, 36},   // F_HEADLINE
+    {FACE_HEAD, 42},   // F_DISPLAY
+    {FACE_ICONS, 16},  // F_ICON
+    {FACE_ICONS, 20},  // F_ICON_LARGE
 };
 const float kLine = 1.33f, kAscent = 1.079f; // Segoe UI's line height and baseline, in em
-const float kIconScale = 1.25f;              // Material Symbols draw a 20-unit icon in a 24-unit em: as big as Segoe's
-
-// ui.h's glyphs (Segoe Fluent Icons) and the arrows Roboto lacks, as Material Symbols
-struct IconMap { unsigned from, to; };
-const IconMap kIcons[] = {
-    {0xE768, 0xE037}, {0xE713, 0xE8B8}, {0xE8A5, 0xEF42}, {0xE958, 0xE019}, {0xE7FC, 0xEA28}, {0xE74E, 0xE161},
-    {0xE70D, 0xE5CF}, {0xE70E, 0xE5CE}, {0xE73E, 0xE668}, {0xE921, 0xE15B}, {0xE8BB, 0xE5CD}, {0xE72C, 0xF053},
-    {0xE8B7, 0xE2C8}, {0xE7BA, 0xF083}, {0xE765, 0xE312}, {0xE946, 0xE88E}, {0xE896, 0xF090}, {0xE895, 0xE627}, {0xE70F, 0xF097},
-    {0xE735, 0xE65F},
-    {0x2190, 0xE5C4}, {0x2191, 0xE5D8}, {0x2192, 0xE5C8}, {0x2193, 0xE5DB},
-};
-unsigned icon_cp(unsigned c) {
-    for (const IconMap& m : kIcons)
-        if (m.from == c) return m.to;
-    return 0;
-}
-// Segoe's caption glyphs (minimize, close) fill their em; Material's leave a margin
-float icon_scale(unsigned c) { return c == 0xE921 || c == 0xE8BB ? kIconScale * 1.6f : kIconScale; }
 
 // ---------------------------------------------------------------- the canvas
 struct IRc { int x0, y0, x1, y1; };
@@ -250,8 +248,8 @@ const Glyph& glyph(int face, int g, float px_size, int sub) { // sub: quarter-pi
 
 struct Shaped { int face; int g; float x, adv; float size; }; // x: pen position in DIPs from the text's start
 
-// a text as glyphs, one per character (0 for a line break): Roboto, with Material Symbols for icons and for the
-// arrows Roboto lacks
+// a text as glyphs, one per character (0 for a line break): the font's, with Material Symbols for icons and for
+// arrows, and Roboto for what the font lacks (a map's name can have any letter)
 std::vector<Shaped> shape_text(const std::wstring& s, Font f) {
     std::vector<Shaped> v;
     v.reserve(s.size());
@@ -265,16 +263,17 @@ std::vector<Shaped> shape_text(const std::wstring& s, Font f) {
         float size = sp.size;
         int g = 0;
         if (face == FACE_ICONS) {
-            const unsigned m = icon_cp(c);
+            const unsigned m = detail::icon_glyph(c);
             g = stbtt_FindGlyphIndex(&s_face[FACE_ICONS].info, m ? m : c);
-            size *= icon_scale(c);
+            size *= detail::icon_scale(c);
         } else {
             g = stbtt_FindGlyphIndex(&s_face[face].info, c);
             if (!g) {
-                if (const unsigned m = icon_cp(c)) {
+                if (const unsigned m = detail::icon_glyph(c)) {
                     face = FACE_ICONS;
                     g = stbtt_FindGlyphIndex(&s_face[FACE_ICONS].info, m);
                 }
+                if (!g && (g = stbtt_FindGlyphIndex(&s_face[FACE_OTHER].info, c)) != 0) face = FACE_OTHER;
                 if (!g) { face = sp.face; g = stbtt_FindGlyphIndex(&s_face[face].info, L'?'); }
             }
         }
@@ -459,7 +458,7 @@ void present() {
 
 // ---------------------------------------------------------------- the frame
 bool init(void* window) {
-    const unsigned char* data[FACE_COUNT] = {tb_font_regular, tb_font_semibold, tb_font_bold, tb_font_black, tb_font_icons};
+    const unsigned char* data[FACE_COUNT] = {tb_font_text, tb_font_strong, tb_font_head, tb_font_other, tb_font_icons};
     for (int i = 0; i < FACE_COUNT; i++) {
         Face& f = s_face[i];
         f.ok = stbtt_InitFont(&f.info, data[i], stbtt_GetFontOffsetForIndex(data[i], 0)) != 0;
@@ -489,6 +488,15 @@ void shutdown() {
     s_glyphs.clear();
     for (auto& m : s_shaped) m.clear();
 }
+
+const unsigned char* detail::art_file(const char* name, size_t& size) {
+#define ART(n) if (!strcmp(name, #n)) { size = (size_t)(tb_art_end_##n - tb_art_##n); return tb_art_##n; }
+#include "../art_files.inc"
+#undef ART
+    return nullptr;
+}
+
+float pixel_scale() { return s_cv.scale; }
 
 void on_resize() {}
 
@@ -526,7 +534,7 @@ void end_frame() {
         s_clips.clear();
         s_clip = {0, 0, s_cv.w, s_cv.h};
         const float w = std::max(1.0f, std::round(s_cv.scale));
-        rrect_ring(0, 0, (float)s_cv.w, (float)s_cv.h, 0, w, col::outline_variant);
+        rrect_ring(0, 0, (float)s_cv.w, (float)s_cv.h, 0, w, kInk);
         present();
     }
     if (detail::frame_finish() && !s_snap) plat::redraw();
@@ -622,9 +630,9 @@ void text(const std::wstring& s, Rc r, Font f, u32 c, Align a, bool wrap) {
 
 void icon(wchar_t g, Rc r, u32 c, Font f) {
     if (!(c >> 24)) return;
-    const unsigned m = icon_cp((unsigned)g);
+    const unsigned m = detail::icon_glyph((unsigned)g);
     if (!m) { text(std::wstring(1, g), r, f, c, A_CENTER); return; }
-    const float em = kSpec[f].size * icon_scale((unsigned)g);
+    const float em = kSpec[f].size * detail::icon_scale((unsigned)g);
     const int gi = stbtt_FindGlyphIndex(&s_face[FACE_ICONS].info, m);
     if (!gi) return;
     // the em square centred in r (the icons are drawn on it, 0..1 em above the baseline)

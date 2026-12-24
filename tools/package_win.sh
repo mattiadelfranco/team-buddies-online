@@ -13,12 +13,12 @@ echo "$SOURCE" | grep -Eq '^https://[^[:space:]|&]+$' || { echo "bad source url 
 NAME=TeamBuddies-$VERSION-win
 DIST=${DIST:-$ROOT/dist}
 
-# the binaries must exist and be newer than every runtime source. The program of each disc goes in, so a player only
-# chooses their .cue; none holds the game's code (tools/build_clangcl.sh engine, with GAME set): the launcher makes that
+# the binaries must exist and be newer than every runtime source. It does
+# not hold the game's code (tools/build_clangcl.sh engine): the launcher makes that
 # from the player's disc with maker/ (tools/package_maker.sh, which takes LLVM, LLD and TOOL_LIBS)
-GAMES="TeamBuddies.exe TeamBuddiesEU.exe TeamBuddiesEU2.exe"
+GAMES="TeamBuddiesEU.exe"
 for f in $GAMES TeamBuddiesLauncher.exe SDL3.dll; do
-    [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - GAME=<name> tools/build_clangcl.sh engine makes each game, tools/build_clangcl.sh launcher the launcher"; exit 1; }; done
+    [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - tools/build_clangcl.sh engine makes the game, tools/build_clangcl.sh launcher the launcher"; exit 1; }; done
 for g in $GAMES; do
     newer=$(find "$ROOT/runtime" -type f -newer "$OUT/$g" | head -n 1)
     [ -z "$newer" ] || { echo "$newer is newer than $g - build it again"; exit 1; }
@@ -34,13 +34,15 @@ trap 'rm -rf "$STAGE"' EXIT
 D=$STAGE/$NAME
 mkdir -p "$D/licenses"
 for g in $GAMES; do cp "$OUT/$g" "$D/"; done
+# the launchers up to 0.17.0 install only a package with a program of this name, once the USA disc's game: now the launcher
+cp "$OUT/TeamBuddiesLauncher.exe" "$D/TeamBuddies.exe"
 cp "$OUT/TeamBuddiesLauncher.exe" "$OUT/SDL3.dll" "$ROOT/CHANGELOG.md" "$ROOT/LICENSE" "$ROOT/docs/PLAYING.md" "$D/"
 cp "$ROOT/licenses/"* "$D/licenses/"
 sed -e "s|{VERSION}|$VERSION|g" -e "s|{SOURCE}|$SOURCE|g" "$ROOT/tools/release/README.txt" | tr -d '\r' | awk '{printf "%s\r\n", $0}' > "$D/README.txt"
 sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
 MAKER=$(cd "$D" && find maker -type f)
 # exactly these files, nothing else
-{ printf '%s\n' $GAMES TeamBuddiesLauncher.exe SDL3.dll CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"
+{ printf '%s\n' $GAMES TeamBuddies.exe TeamBuddiesLauncher.exe SDL3.dll CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"
 (cd "$D" && find . -type f | sed 's|^\./||' | sort) > "$STAGE/actual"
 cmp -s "$STAGE/expected" "$STAGE/actual" || { echo "unexpected package contents:"; diff "$STAGE/expected" "$STAGE/actual"; exit 1; }
 

@@ -36,7 +36,7 @@ void cpu_init() {
 
 const char* game_exe() { return g_rec_images[0].name; }
 
-const char* game_code() {   // "SLUS_008.69" -> "SLUS-00869"
+const char* game_code() {   // "SCES_029.86" -> "SCES-02986"
     static char code[16];
     if (!code[0]) {
         size_t n = 0;
@@ -47,14 +47,6 @@ const char* game_code() {   // "SLUS_008.69" -> "SLUS-00869"
         code[n] = 0;
     }
     return code;
-}
-
-const char* game_region() {
-    const char* e = game_exe();
-    if (!strncmp(e, "SLUS", 4) || !strncmp(e, "SCUS", 4)) return "USA";
-    if (!strncmp(e, "SLES", 4) || !strncmp(e, "SCES", 4)) return "Europe";
-    if (!strncmp(e, "SLPS", 4) || !strncmp(e, "SCPS", 4)) return "Japan";
-    return "";
 }
 
 static inline u32 ram32(u32 a) { u32 v; memcpy(&v, g_ram + (a & (RAM_MASK & ~3u)), 4); return v; }
@@ -321,11 +313,29 @@ static bool is_control(u32 i) {
     return op >= 1 && op <= 7;
 }
 
+// A custom level is data from anyone, and a pointer gone wrong could lead into it: while one is picked, only the game's own
+// programs run here (the executable and the overlays that are loaded), never what lies elsewhere in RAM.
+static bool in_game_code(u32 pc) {
+    pc = 0x80000000u | (pc & RAM_MASK);
+    static int last = 0;
+    for (int k = 0; k < g_rec_image_count; k++) {
+        const int i = (last + k) % g_rec_image_count;
+        const RecImage& im = g_rec_images[i];
+        if (pc >= im.base && pc < im.end && (!s_img_shared[i] || image_active(i))) { last = i; return true; }
+    }
+    return false;
+}
+
 void interp_call(CPU* c, u32 pc) {
-    note_miss(pc);
+    const bool guard = pack_on();
+    if (!guard || in_game_code(pc)) note_miss(pc);
     const u32 ra_entry = c->r[31];
     int bad = 0;
     for (;;) {
+        if (guard && !in_game_code(pc)) {
+            log_once("custom level code", "a call to %08X, outside the game's code, ignored: a custom level is on (ra=%08X)\n", pc, ra_entry);
+            return;
+        }
         u32 i = mem_read32(pc);
         CYCLES(1);
         u32 op = i >> 26, rs = (i >> 21) & 31, rt = (i >> 16) & 31;

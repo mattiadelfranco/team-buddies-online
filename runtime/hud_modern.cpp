@@ -192,7 +192,10 @@ static const u32* art(int which) {
 }
 
 // ---------------------------------------------------------------- the digits
-static const PixelGlyph* glyph(char c) { return pixel_glyph((u8)c); }
+static const PixelGlyph* glyph(char c) {
+    static const PixelGlyph space = {' ', 4, {}}; // the font has none: a nickname may hold one
+    return c == ' ' ? &space : pixel_glyph((u8)c);
+}
 static int text_w(const std::string& s) {
     int w = 0;
     for (char c : s) if (const PixelGlyph* g = glyph(c)) w += g->w;
@@ -361,7 +364,7 @@ static std::vector<Row> rows_now() {
     for (int k = 0; k < np.count && k < 6; k++) {
         const NetPlayer& q = np.p[k];
         Row r;
-        r.name = latin1(q.name);
+        r.name = latin1(q.named ? name_shown(q.name, q.reg).c_str() : q.name);
         r.me = q.me;
         r.out = q.out;
         ping_text(q, r.ping, r.ping_rgb);
@@ -1106,7 +1109,10 @@ int nametag_overlays(int ww, int wh, const FpsOverlay** out) {
     const char* test = getenv("TB_NAMETAGS");
     const NetPlayers np = test ? NetPlayers() : netplay_players();
     std::vector<std::pair<std::string, bool>> names; // nickname, this machine's
-    for (int k = 0; k < np.count && k < TAG_MAX; k++) names.push_back({latin1(np.p[k].name), np.p[k].me});
+    for (int k = 0; k < np.count && k < TAG_MAX; k++) {
+        const NetPlayer& q = np.p[k];
+        names.push_back({latin1(q.named ? name_shown(q.name, q.reg).c_str() : q.name), q.me});
+    }
     if (test)
         for (const char* p = test; *p && names.size() < TAG_MAX;) {
             const char* end = strchr(p, ',');
