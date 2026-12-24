@@ -891,8 +891,7 @@ template <class W> static bool hd_hangs(W word, u32 i, int n, u32 per) {
         const int u = (int)(word(i + 2 + (u32)k * per) & 255), t = (int)(word(i + 2 + (u32)k * per) >> 8 & 255);
         box[0] = std::min(box[0], u); box[1] = std::min(box[1], t); box[2] = std::max(box[2], u); box[3] = std::max(box[3], t);
     }
-    const int open = hd_picture_open(hd_picture_of(word(i + 2 + per) >> 16, word(i + 2) >> 16, box[0], box[1], box[2], box[3], false));
-    return open && (box[3] & 63) >= open;
+    return hd_picture_open(hd_picture_of(word(i + 2 + per) >> 16, word(i + 2) >> 16, box[0], box[1], box[2], box[3], false), box[3]);
 }
 
 static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, float thick = 1) {
@@ -1191,10 +1190,20 @@ static void draw_polygon() {
             if (h.ink == h.obj) hd_ink_model(h.obj, st);
             else hd_ink_model(h.ink, st, false, 1.4f); // a vehicle's part
             int p = h.look || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
-            if (p >= 0 && n == 3 && box[0] == box[2] && box[3] - box[1] > 8 && hd_picture_plain(p)) { // one column of the picture all across (a gable's beams): two texels wide, for shapes
-                int k = 0; // the corner that makes the most of it
-                for (int i = 1; i < 3; i++) if (std::abs(v[(i + 1) % 3].v - v[(i + 2) % 3].v) > std::abs(v[(k + 1) % 3].v - v[(k + 2) % 3].v)) k = i;
-                v[k].u++;
+            if (p >= 0 && box[1] == box[3] && box[2] - box[0] > 8 && hd_picture_plain(p)) { // one row of it all across: two texels high
+                if (n == 3) {
+                    int k = 0;
+                    for (int i = 1; i < 3; i++) if (std::abs(v[(i + 1) % 3].u - v[(i + 2) % 3].u) > std::abs(v[(k + 1) % 3].u - v[(k + 2) % 3].u)) k = i;
+                    v[k].v++;
+                } else { v[3].v++; v[std::abs(v[0].u - v[1].u) < std::abs(v[0].u - v[2].u) ? 1 : 2].v++; }
+                p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3] + 1, false);
+            }
+            if (p >= 0 && box[0] == box[2] && box[3] - box[1] > 8 && hd_picture_plain(p)) { // one column of the picture all across (a gable's beams, a roof's boards): two texels wide, for shapes
+                if (n == 3) {
+                    int k = 0; // the corner that makes the most of it
+                    for (int i = 1; i < 3; i++) if (std::abs(v[(i + 1) % 3].v - v[(i + 2) % 3].v) > std::abs(v[(k + 1) % 3].v - v[(k + 2) % 3].v)) k = i;
+                    v[k].u++;
+                } else { v[3].u++; v[std::abs(v[0].v - v[1].v) < std::abs(v[0].v - v[2].v) ? 1 : 2].u++; }
                 p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2] + 1, box[3], false);
             }
             if (p >= 0) {
@@ -1202,11 +1211,17 @@ static void draw_polygon() {
                 HdVertex q[3];
                 for (int k = 0; k < 3; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw, 0, 0, 0};
                 const float l = hd_picture_light(q, v[0].g);
-                for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = (u8)std::min(255.f, 240 * l + 0.5f); } // 240: as painted
+                for (int k = 0; k < n; k++) { v[k].u = hd_picture_half(p) ? (v[k].u & 127) / 2 : v[k].u & 63; v[k].v = hd_picture_half(p) ? (v[k].v & 127) / 2 : v[k].v & 63; v[k].g = (u8)std::min(255.f, 240 * l + 0.5f); } // 240: as painted
                 if (hd_picture_plain(p)) for (int k = 0; k < n; k++) { v[k].u = k & 1 ? 63 : 0; v[k].v = k & 2 ? 63 : 0; }
             }
             const bool own = !h.look && p < 0 && hd_src_plant(h.obj); // a plant in the game's own picture or colours
-            if (own && !tex) for (int k = 0; k < n; k++) hd_scenery_tone(v[k].r, v[k].g, v[k].b);
+            if (own && !tex) { // no picture (cacti, pots): one colour for the face
+                int sum[3] = {0, 0, 0};
+                for (int k = 0; k < n; k++) { sum[0] += v[k].r; sum[1] += v[k].g; sum[2] += v[k].b; }
+                u8 rgb[3] = {(u8)(sum[0] / n), (u8)(sum[1] / n), (u8)(sum[2] / n)};
+                hd_scenery_tone(rgb[0], rgb[1], rgb[2]);
+                for (int k = 0; k < n; k++) { v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2]; }
+            }
             if (own && tex && hd_plant_tone(v, n, box, raw, grey)) { raw = false; plant = true; }
             if (h.look && !tex) { // a brown rock has no picture: its own colour, one for the face
                 int sum[3] = {0, 0, 0};

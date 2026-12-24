@@ -1,4 +1,4 @@
-// hd_sheets.h - trial of the HD look (TB_HD): the game's pictures of palms, firs, Japanese trees, houses and the skull sign, drawn
+// hd_sheets.h - trial of the HD look (TB_HD): the game's pictures of what stands on its maps (trees, houses, signs, statues, machines, bases), drawn
 // anew as plain shapes. Each lies where the game's has it (texels of a picture of 64 x 64), in the colour the game has there:
 // `at` reads it, so every palette of a picture gets its own. Included by hd_model.cpp, within its Canvas.
 struct Sheets {
@@ -357,5 +357,35 @@ struct Sheets {
                 for (float s : {-1.f, 1.f}) { blade(x + s * 4.2f, y - 0.4f, x + s * 7, y + 9.6f, 2); blade(x + s * 1.3f, y + 1, x + s * 2.7f, y + 11.4f, 2); }
             }
         }
+    }
+
+    // ---- snowmen: coals for eyes and mouth; the nose's orange in a corner, the nose's yellow below
+    void snowman() {
+        g.rect(0, 0, 64, 64, at(10, 10)); g.rect(0, 0, 6, 6, at(2, 2));
+        auto coal = [&](float x, float y, float r) { g.fig(oval(x, y, r, r), flash() ? ink : Rgb{16, 16, 20}); g.fig(oval(x + r * 0.34f, y - r * 0.34f, r * 0.3f, r * 0.3f, 10), at(28, 36)); };
+        coal(27.1f, 36.9f, 3.1f); coal(36, 36.9f, 3.1f);
+        for (const auto& p : {std::array<float, 2>{20, 40}, {24, 44}, {30, 45}, {36, 45}, {41.2f, 42}}) coal(p[0], p[1], 2.2f);
+        g.fig({{45.5f, 52.6f}, {51.2f, 65}, {41.6f, 65}}, at(45, 57)); g.fig({{45.6f, 56}, {48.6f, 65}, {43.8f, 65}}, at(46, 62));
+    }
+    // ---- a trunk's bark in three browns, its end with the rings
+    void trunk() {
+        g.rect(0, 0, 24, 24, at(4, 4)); g.rect(24, 0, 16, 24, at(30, 12)); g.rect(40, 0, 24, 24, at(50, 4)); g.rect(0, 24, 40, 40, at(2, 27)); g.rect(40, 24, 24, 40, at(50, 40));
+        const Rgb wood = at(2, 27), ring = at(20, 44);
+        for (const auto& r : {std::array<float, 2>{14.5f, 0}, {11.5f, 1}, {8.5f, 0}, {5.6f, 1}, {2.7f, 0}}) g.fig(oval(20.5f, 44.5f, r[0], r[0], 28), r[1] > 0 ? wood : ring);
+    }
+    // ---- the moon's fungi: paler above, dark spots with a pale edge below
+    Rgb line_at(float x0, float x1, float y) { // what the game's dots of two colours make together
+        Rgb c{};
+        for (int k = 0; k < 32; k++) { const Rgb t = at(x0 + (x1 - x0) * ((float)(k & 15) + 0.5f) / 16, y + (float)(k >> 4)); c = {c.r + t.r / 32, c.g + t.g / 32, c.b + t.b / 32}; }
+        return c;
+    }
+    void shade(float x0, float x1, float y0, float y1, Rgb a, Rgb b) { g.fill(Canvas::box(x0, y0, x1 - x0, y1 - y0), [&](float, float y) { return mix(a, b, (y - y0) / (y1 - y0)); }); }
+    void fungus() {
+        for (int k = 0; k < 8; k++) {
+            const float y = (float)k * 8, x = k < 4 ? 0.f : 33.f;
+            shade(0, 64, y, y + 8, line_at(x, x + 31, k ? y - 1 : 0), line_at(k < 3 ? 0.f : 33.f, k < 3 ? 31.f : 63.f, std::min(y + 7, 62.f)));
+        }
+        static const float SPOT[][3] = {{42.5f, 11.3f, 5.5f}, {58.5f, 5.4f, 3.5f}, {53.5f, 13.4f, 2.5f}, {56.5f, 22.4f, 5.6f}, {39.5f, 25.4f, 4.6f}, {5.5f, 37.5f, 3.5f}, {11.6f, 45.2f, 3.4f}, {23.6f, 42.5f, 5.5f}, {8.4f, 55.4f, 4.5f}, {24.5f, 56.4f, 5.6f}};
+        for (const auto& p : SPOT) { g.fig(oval(p[0], p[1] + 0.9f, p[2] + 0.45f, p[2] + 0.35f), at(p[0], p[1] + p[2] + 0.8f)); g.fig(oval(p[0], p[1], p[2], p[2]), at(p[0], p[1])); }
     }
 };

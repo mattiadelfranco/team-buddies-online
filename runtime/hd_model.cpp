@@ -402,7 +402,7 @@ void paint_base(Canvas g, Rgb cloth, Rgb band) {
 
 // Most vehicles share four pictures of 64 x 64: what they roll on, the hull, the guns, lights and grilles; some have one more. Painted like the
 // crates: plain colours, black lines, the shapes where the game has them.
-enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE };
+enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE, SNOWMAN, TRUNK, FUNGUS };
 struct Paints { Rgb hull, panel; }; // panel: the second colour
 const Rgb K_STEEL = {118, 124, 138}, K_STEEL_LIGHT = {178, 184, 198}, K_RUBBER = {54, 55, 62}, K_CREAM = {238, 236, 228};
 void arrow_down(Canvas g, float x, float y) { // its tip at x, y
@@ -527,7 +527,7 @@ Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points o
     if (h == 0xB47B3679u) return MECH;
     if (h == 0xFD3ACB35u) return DOZER;
     static const std::pair<u32, Sheet> SCENERY[] = {{0x727A4F49u, PALM}, {0x5183A61Du, FIR}, {0x67DFD4DAu, BLOSSOM}, {0x416A93EBu, BLOSSOM_LONG}, {0xAC9BB359u, WILLOW}, {0x869058DFu, SKULL}, {0x06EFBDADu, HOUSE_1}, {0x9974DD5Eu, HOUSE_2},
-                                                    {0xE7A116B7u, HOUSE_3}, {0x065108BAu, HOUSE_8}, {0x957EA189u, CHURCH}, {0xE1AA4AD7u, POST_OFFICE}, {0x83ED2CD2u, FARMHOUSE}};
+                                                    {0xE7A116B7u, HOUSE_3}, {0x065108BAu, HOUSE_8}, {0x957EA189u, CHURCH}, {0xE1AA4AD7u, POST_OFFICE}, {0x83ED2CD2u, FARMHOUSE}, {0x91CEB993u, SNOWMAN}, {0x05963C68u, TRUNK}, {0xBCBD5ECAu, FUNGUS}};
     for (const auto& k : SCENERY) if (k.first == h) return k.second;
     return h == 0xFFA45EA9u ? ROLL : h == 0x684F947Eu ? HULL : h == 0x46BDD059u ? GUN : h == 0xD2527A9Cu ? LAMPS : NO_SHEET;
 }
@@ -558,7 +558,8 @@ int number(int kind, int light, Rgb a, Rgb b) {
 }
 // Scenery (hd_sheets.h). A face that shows a few texels only is of one colour, as in the game: its picture is all of that.
 std::unordered_set<int> s_one_colour; // pictures of one colour
-std::unordered_map<int, int> s_gaps;     // those with nothing between their shapes: from which row on
+std::unordered_map<int, std::array<int, 2>> s_gaps; // those with nothing between their shapes: in which rows
+std::unordered_set<int> s_half; // four sheets in one
 int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     const int x0 = u0 & 63, y0 = v0 & 63, x1 = u1 & 63, y1 = v1 & 63, w = x1 - x0, h = y1 - y0;
     if (sheet == PALM && (x1 > 31 || y1 > 31)) return -1; // the rest of these two is other things'
@@ -569,7 +570,7 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     bool flash = true; // hit: all white for a moment
     for (int k = 0; k < 16; k++) { key = (key ^ palette[k]) * 16777619u; if (k & 1) flash = flash && (palette[k] & 0x6318) == 0x6318; }
     const bool own = hd_ground_virtual(), plain = !w || !h || (w <= 8 && h <= 8) || (sheet == SKULL && h <= 2);
-    const float glow = sheet == FIR || flash ? 1 : 0.88f; // the game's light on them is never full; snow stays white
+    const float glow = sheet == FIR || sheet == SNOWMAN || flash ? 1 : sheet == TRUNK ? 0.46f : 0.88f; // the game's light on them is never full; snow stays white
     const Rgb one = plain ? by(texel(s, (x0 + x1) / 2, (y0 + y1) / 2), glow) : Rgb{};
     const size_t had = s_pictures.size();
     const int n = plain ? number(390, own, {std::round(one.r), std::round(one.g), std::round(one.b)}, {}) : number(400 + sheet, own, {(float)(key & 0xFFFF), (float)(key >> 16), 0}, {});
@@ -588,8 +589,12 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     else if (sheet == HOUSE_8) q.house_8();
     else if (sheet == CHURCH) q.church();
     else if (sheet == POST_OFFICE) q.post_office();
-    else q.farmhouse();
-    if (sheet >= BLOSSOM && sheet <= WILLOW && !plain) s_gaps[n] = sheet == WILLOW ? 1 : 40;
+    else if (sheet == FARMHOUSE) q.farmhouse();
+    else if (sheet == SNOWMAN) q.snowman();
+    else if (sheet == TRUNK) q.trunk();
+    else if (sheet == FUNGUS) q.fungus();
+    else return -1;
+    if (sheet >= BLOSSOM && sheet <= WILLOW && !plain) s_gaps[n] = {sheet == WILLOW ? 1 : 40, 63};
     if (!own && !flash) for (auto& figure : s_pictures.back().all) for (Dot& d : figure) {
         u8 c[3] = {(u8)std::clamp(d.c.r, 0.f, 255.f), (u8)std::clamp(d.c.g, 0.f, 255.f), (u8)std::clamp(d.c.b, 0.f, 255.f)};
         hd_env_tone(c[0], c[1], c[2], 0.5f);
@@ -600,7 +605,8 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
 } // namespace
 
 bool hd_picture_plain(int n) { return s_one_colour.count(n) != 0; }
-int hd_picture_open(int n) { const auto g = s_gaps.find(n); return g == s_gaps.end() ? 0 : g->second; }
+bool hd_picture_half(int n) { return s_half.count(n) != 0; }
+bool hd_picture_open(int n, int v) { const auto g = s_gaps.find(n); return g != s_gaps.end() && (v & 63) >= g->second[0] && (v & 63) <= g->second[1]; }
 
 // the picture for a face drawn with this page, palette and part of the page; -1: the game's own stays
 int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx, float ly) {
