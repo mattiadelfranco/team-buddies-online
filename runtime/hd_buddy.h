@@ -1,4 +1,4 @@
-// hd_buddy.h - trial of the HD look (TB_HD, TB_HD_BUDDIES): the buddies, drawn by hd_buddy.cpp
+// hd_buddy.h - trial of the HD look (TB_HD_BUDDIES=0 leaves the game's own): the buddies, drawn by hd_buddy.cpp
 #pragma once
 #include "psx.h"
 #include <vector>

@@ -1,4 +1,4 @@
-// hd_buddy.cpp - trial of the HD look (TB_HD, TB_HD_BUDDIES): the buddies of battles drawn by the port, with a face and a
+// hd_buddy.cpp - trial of the HD look (TB_HD_BUDDIES=0 leaves the game's own): the buddies of battles drawn by the port, with a face and a
 // posture for what happens to them.
 //
 // Who is drawn and what happens to them is read from the unit's record when the game starts drawing it (hd_source.cpp);
@@ -97,7 +97,8 @@ u32 clip_flags(u32 at) { const u32 p = mem_read32(at); return p ? mem_read16(p +
 } // namespace
 
 bool hd_buddies() {
-    static const bool on = KNOWN && hd_on() && getenv("TB_HD_BUDDIES") && atoi(getenv("TB_HD_BUDDIES"));
+    static const bool off = getenv("TB_HD_BUDDIES") && !atoi(getenv("TB_HD_BUDDIES")); // 0: the game's own, for comparing
+    const bool on = KNOWN && !off && hd_on();
     return on;
 }
 
