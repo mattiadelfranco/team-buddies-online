@@ -85,7 +85,7 @@ struct Fx {
     int views;               // the view's number
     V3 at;
     float size = 0, t = 0;
-    int what = 0;            // which power-up; sight: 1 locked, 2 one's own; smoke: 1 dark
+    int what = 0;            // which power-up; sight: 1 locked, 2 one's own, 4 nobody's, 8 over the target; smoke: 1 dark
     float heat = 0;
     float high = 0;
     V3 to{};                 // where it flies; a beam: its end
@@ -648,9 +648,9 @@ void draw_dome_foot(const Fx& f) {
 
 // the sight: four pieces and four arrows on the ground round the target, a pointer over a locked one
 const Rgb (&sight_colours(int what))[4] {
-    static const Rgb C[3][4] = {{hex(0xa05c04), hex(0xf5b01c), hex(0xffd22e), hex(0xfff3ae)}, {hex(0x9a4204), hex(0xf58a14), hex(0xffb01e), hex(0xffeaa0)},
-                                {hex(0x0a4a94), hex(0x1f97e6), hex(0x62c6f6), hex(0xd8f6ff)}};
-    return C[what & 2 ? 2 : what & 1];
+    static const Rgb C[3][4] = {{hex(0x8c1206), hex(0xe62c16), hex(0xff5c34), hex(0xffc2a4)}, {hex(0x0a4a94), hex(0x1f97e6), hex(0x62c6f6), hex(0xd8f6ff)},
+                                {hex(0xa05c04), hex(0xf5b01c), hex(0xffd22e), hex(0xfff3ae)}};
+    return C[what & 2 ? 1 : what & 4 ? 2 : 0]; // as in the game: another side's red, one's own blue, nobody's yellow
 }
 void bodies(const View& v, const std::vector<std::pair<const Solid*, std::function<V3(V3)>>>& all, const Rgb (&c)[4], float unit_size) { // one line around all, then each
     for (int pass = 0; pass < 2; pass++) for (const auto& [s, to] : all) for (const Hull& h : s->hulls) {
@@ -692,13 +692,41 @@ void draw_sight_ring(const Fx& f) {
         return slab(q, .12f, .03f);
     }(), tip = slab({{0, .60f}, {.19f, .92f}, {-.19f, .92f}}, .12f, .03f);
     std::vector<std::pair<const Solid*, std::function<V3(V3)>>> all;
-    const float y = ground(f.at.x, f.at.z), turn = f.what & 1 ? turning() : 0;
+    const float turn = f.what & 1 ? turning() : 0;
+    const float y = ground(f.at.x, f.at.z);
     for (int i = 0; i < 8; i++) {
         const float a = (float)i * PI / 4 + turn, c = std::cos(a), s = std::sin(a);
         all.push_back({i % 2 ? &tip : &arc_, [=, &f](V3 p) { return V3{f.at.x + (c * p.x - s * p.y) * f.size, y + 6 + (p.z + .08f) * f.size, f.at.z + (s * p.x + c * p.y) * f.size}; }});
     }
     part(0);
     bodies(f.view, all, sight_colours(f.what), f.size);
+}
+// The same ring at the middle of a target that would hide it, facing the screen and in front of all. Flat, its triangles always in
+// one order, which the pictures between two of the game's need (interp.cpp).
+void draw_sight_over(const Fx& f) {
+    const V3 z = unit(f.view.eye - f.at), x = unit(cross({0, 1, 0}, z)), up = cross(z, x);
+    const Rgb (&c)[4] = sight_colours(f.what);
+    const float turn = f.what & 1 ? turning() : 0;
+    const size_t from = s_out.size();
+    part(0);
+    auto spot = [&](float a, float r, int pass) {
+        const float s = std::sin(a) * r;
+        put(f.view, f.at + (x * (std::cos(a) * r) + up * s) * f.size, pass == 0 ? c[0] : pass == 1 ? c[3] : mix(c[1], c[2], smooth(-.6f, .9f, s)));
+    };
+    for (int pass = 0; pass < 3; pass++) {
+        const float w = pass < 2 ? f.view.line(f.at, (pass ? 3.4f : 6.5f) * PX) / f.size : 0;
+        for (int i = 0; i < 4; i++) {
+            const float a = PI / 2 + turn + (float)i * PI / 2, A = .52f + w, in = .8f - w, out = 1 + w;
+            for (int k = 0; k < 12; k++) {
+                const float p = a - A + 2 * A * (float)k / 12, q = p + 2 * A / 12;
+                spot(p, in, pass); spot(p, out, pass); spot(q, out, pass);
+                spot(p, in, pass); spot(q, out, pass); spot(q, in, pass);
+            }
+            const float b = a + PI / 4, low = .60f - 1.96f * w, high = .92f + w, side = .19f + 1.58f * w, r = std::hypot(high, side), d = std::atan2(side, high);
+            spot(b, low, pass); spot(b - d, r, pass); spot(b + d, r, pass);
+        }
+    }
+    for (size_t i = from; i < s_out.size(); i++) s_out[i].w = .05f;
 }
 void draw_sight_pointer(const Fx& f) {
     static const Solid drop = [] { // four sides, a point below: two pyramids' worth of a turned profile
@@ -1337,18 +1365,43 @@ void hd_fx_bar(CPU* c, u32 colours) { // beside the unit a medic or a mechanic a
     s_now.what = bar_mark(std::clamp((int)(c->r[6] * 32 / 4096), 0, 32), team);
 }
 void hd_fx_bar_end(CPU*) { if (s_open && s_now.kind == OVER) close(); }
+// The rings of now: whose the target is, and whether it hides a ring on the ground, settled when it becomes the target.
+struct Aimed { bool over; int side; u64 when; };
+static std::map<std::pair<u32, u32>, Aimed> s_aimed; // by player and target
+static Aimed* s_aim;
+static bool hides_ring(const View& v, V3 foot, float round, float high, float ring) { // more than a quarter of it, from the eye
+    int hidden = 0;
+    for (int k = 0; k < 32; k++) {
+        const V3 p = foot + V3{std::cos((float)k * TAU / 32), 0, std::sin((float)k * TAU / 32)} * ring, way = unit(v.eye - p);
+        for (float d = 0; way.y * d < high && d < 3 * ring; d += std::max(8.f, round / 4)) {
+            const V3 q = p + way * d - foot;
+            if (q.x * q.x + q.z * q.z < round * round) { hidden++; break; }
+        }
+    }
+    return hidden > 8;
+}
 void hd_fx_sight(CPU* c) { // round the target a1; a2: 0 it can be locked, 1 it is, 2 no target
     if (!s_view || s_open) return;
     if ((c->r[6] & 0xFFFF) == 2) { open(OVER, {0, 0, 0}); return; } // the binoculars': its place is the packet's
     if (!c->r[5] || (c->r[6] & 0xFFFF) > 1) return;
     const u32 box = c->r[5] + 104, kind = mem_read32(box + 16);
     auto half = [&](u32 o) { return (float)(s16)mem_read16(box + o); };
-    const V3 mid = {half(4), -half(6), half(8)};
+    const V3 o = at_pos(c->r[5] + 8), mid = {o.x, -half(6), o.z};
     const float up = kind == 0 ? half(52) : kind == 1 ? half(54) / 2 : kind == 3 ? half(50) / 2 : 128, wide = kind <= 1 ? half(52) : std::max(half(48), half(52)) * .6f;
     open(SIGHT, mid);
-    s_now.size = std::clamp(wide * 1.55f + 90, 200.f, 900.f);
+    s_now.size = std::clamp(wide * 1.55f + 90, 200.f, 450.f); // a larger target hides it
     s_now.high = mid.y + up;
     s_now.what = (int)(c->r[6] & 1);
+    for (auto a = s_aimed.begin(); a != s_aimed.end();) a = g_dbg_frames - a->second.when > 30 || g_dbg_frames < a->second.when ? s_aimed.erase(a) : std::next(a);
+    const auto [a, fresh] = s_aimed.try_emplace({c->r[4], c->r[5]}, Aimed{});
+    s_aim = &a->second;
+    s_aim->when = g_dbg_frames;
+    if (fresh) s_aim->over = hides_ring(s_now.view, mid - V3{0, up, 0}, kind == 3 ? (half(48) + half(52)) * .275f : wide, 2 * up, s_now.size * .9f);
+    if (!s_aim->over) return;
+    // as large as the game's: 32 of its 256 lines, locked it comes and goes between 27 and 39
+    const float lines = s_now.what & 1 ? 33.f + 5.7f * std::sin((float)(mem_read32(ra(0x800C048Cu)) & 63) * TAU / 64) : 32.f;
+    s_now.what |= 8;
+    s_now.size = s_now.view.line(mid, lines / 2 * 240 / (float)gpu_display().h);
 }
 void hd_fx_sight_end(CPU*) {
     if (s_open && s_now.kind == OVER) {
@@ -1362,7 +1415,12 @@ void hd_fx_sight_end(CPU*) {
         return;
     }
     if (!s_open || s_now.kind != SIGHT) return;
-    if (prim_pos() > s_now.lo && (mem_read32(0x80000000u | (s_now.lo + 4)) & 0xFF0000) > (mem_read32(0x80000000u | (s_now.lo + 4)) & 0xFF) << 16) s_now.what |= 2; // blue: one's own side
+    if (prim_pos() > s_now.lo && s_aim) { // its colour says whose the target is; a locked one's flashes, white every fourth time
+        const u32 k = mem_read32(0x80000000u | (s_now.lo + 4));
+        const bool r = k & 0x80, g = k & 0x8000, b = k & 0x800000;
+        if (!(r && g && b)) s_aim->side = b ? 2 : g ? 4 : 0;
+        s_now.what |= s_aim->side;
+    }
     close();
 }
 
@@ -1630,7 +1688,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             continue;
         }
         if (f.age != 100) continue;
-        if (f.kind == EDGE || f.kind == OVER) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
+        if (f.kind == EDGE || f.kind == OVER || (f.kind == SIGHT && f.what & 8)) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
         const float r = f.kind == BEAM ? len(f.to - f.at) * .5f : f.kind == ITEM ? 150 : f.kind == SAY || f.kind == MARK ? f.size * .6f : f.kind == WAVE ? f.size * f.heat * .5f : f.kind == BLAST || f.kind == SMOKE ? f.size * .85f : f.size * 1.1f;
         const V3 mid = f.kind == BEAM ? (f.at + f.to) * .5f : f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
         HdVertex o;
@@ -1682,7 +1740,7 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             switch (f.kind) {
             case ITEM: draw_item(f); break;
             case DOME: draw_dome(f); break;
-            case SIGHT: draw_sight_pointer(f); break;
+            case SIGHT: if (f.what & 8) draw_sight_over(f); else draw_sight_pointer(f); break;
             case BLAST: draw_blast(f); break;
             case SMOKE: draw_smoke(f); break;
             case DUST: draw_dust(f, k.how != BEHIND); break;
