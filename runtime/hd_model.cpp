@@ -402,7 +402,7 @@ void paint_base(Canvas g, Rgb cloth, Rgb band) {
 
 // Most vehicles share four pictures of 64 x 64: what they roll on, the hull, the guns, lights and grilles; some have one more. Painted like the
 // crates: plain colours, black lines, the shapes where the game has them.
-enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE };
+enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE, SNOWMAN, TRUNK, FUNGUS, WINDMILL, TROUGH, DOGHOUSE, BUS_STOP, BENCH, PARK_BIN, BIN_OVER, TENT, SPADE, HANGAR, MECH_HALL, GINGER_HOUSE, POLE, SCIENTIST, BUS, BIPLANE, GOAL, OBELISK, SPHINX, ANKH, PAGODA, HUT, LANTERN, TOTEM, MARBLE, STONE_BUDDY, PHOENIX, REACTOR, NUCLEAR, BEACON, BEACON_2, CAGE, ROBOT_EYES, ROBOT_LEFT, ROBOT_RIGHT, ROBOT_VENTS, CONSOLE, BASE, TOWER_TOP, TOWER_ROOF, TOWER_WALL, TOWER_DOOR, SAND_FORT, SNOW_FORT, GRASS_FORT, PAGODA_FORT, STATION };
 struct Paints { Rgb hull, panel; }; // panel: the second colour
 const Rgb K_STEEL = {118, 124, 138}, K_STEEL_LIGHT = {178, 184, 198}, K_RUBBER = {54, 55, 62}, K_CREAM = {238, 236, 228};
 void arrow_down(Canvas g, float x, float y) { // its tip at x, y
@@ -449,6 +449,14 @@ void paint_lamps(Canvas g, const Paints& p) {
     for (const auto& c : {std::array<float, 2>{7, 45}, {19, 45}, {7, 57}, {19, 57}, {31, 57}}) g.disc(c[0], c[1], 4.9f, K_INK);
     for (float y : {31.f, 45.f}) { g.soft(46, y, 14, 10, 4.4f, K_INK); g.soft(47.9f, y + 1.9f, 10.2f, 6.2f, 2.8f, K_CREAM); }
     g.rect(58, 61, 2, 3, K_INK); g.rect(60, 61, 4, 3, p.panel);
+    g.rect(37.9f, 61, 5.1f, 3, p.panel); // the other end of a handlebar
+}
+void paint_cockpit(Canvas g, const Paints& p) { // the biplane's: two faces with the same half of an opening each, together one
+    g.rect(0, 0, 64, 64, p.panel);
+    Canvas::Pts q = {{10, 39.8f}};
+    for (int i = 0; i <= 12; i++) { const float a = 1.5707963f * ((float)i / 6 - 1); q.push_back({18.4f + 5.1f * std::cos(a), 45 + 5.2f * std::sin(a)}); }
+    q.push_back({10, 50.2f});
+    g.fig(q, K_INK);
 }
 void pills(Canvas g, float x, float y, float w, float h, int across, int down) { // white, side by side, w x h each with the line
     for (int j = 0; j < down; j++) for (int i = 0; i < across; i++) {
@@ -527,7 +535,14 @@ Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points o
     if (h == 0xB47B3679u) return MECH;
     if (h == 0xFD3ACB35u) return DOZER;
     static const std::pair<u32, Sheet> SCENERY[] = {{0x727A4F49u, PALM}, {0x5183A61Du, FIR}, {0x67DFD4DAu, BLOSSOM}, {0x416A93EBu, BLOSSOM_LONG}, {0xAC9BB359u, WILLOW}, {0x869058DFu, SKULL}, {0x06EFBDADu, HOUSE_1}, {0x9974DD5Eu, HOUSE_2},
-                                                    {0xE7A116B7u, HOUSE_3}, {0x065108BAu, HOUSE_8}, {0x957EA189u, CHURCH}, {0xE1AA4AD7u, POST_OFFICE}, {0x83ED2CD2u, FARMHOUSE}};
+                                                    {0xE7A116B7u, HOUSE_3}, {0x065108BAu, HOUSE_8}, {0x957EA189u, CHURCH}, {0xE1AA4AD7u, POST_OFFICE}, {0x83ED2CD2u, FARMHOUSE}, {0x91CEB993u, SNOWMAN}, {0x05963C68u, TRUNK}, {0xBCBD5ECAu, FUNGUS},
+                                                    {0x0DAF003Au, WINDMILL}, {0x58E075EFu, TROUGH}, {0xEA6C1170u, DOGHOUSE}, {0xE664869Fu, BUS_STOP}, {0xB78236E4u, BENCH}, {0x7A1312CAu, BENCH}, {0x854516B4u, PARK_BIN}, {0xB8CD093Eu, BIN_OVER},
+                                                    {0xDA41BD84u, TENT}, {0x681635BFu, SPADE}, {0xF0C88762u, HANGAR}, {0x12CE60CAu, MECH_HALL}, {0xAAB11783u, GINGER_HOUSE}, {0x6A596AF9u, POLE}, {0xFD2A1E88u, SCIENTIST}, {0x599BFD7Bu, BUS},
+                                                    {0x530D87D8u, BIPLANE}, {0x36E65DD8u, GOAL}, {0x8FA2B4E7u, OBELISK}, {0x7B72576Eu, SPHINX}, {0x221C1DFDu, ANKH}, {0x35B4F30Au, PAGODA}, {0x98C69921u, HUT}, {0x81AE8767u, LANTERN},
+                                                    {0x85D9E3FDu, TOTEM}, {0xE915ED78u, MARBLE}, {0xF42DBBD1u, STONE_BUDDY}, {0x4624E968u, PHOENIX}, {0xDD756A70u, REACTOR}, {0x20CB7A64u, NUCLEAR}, {0x1DA8FE37u, BEACON}, {0x98376ED8u, BEACON_2},
+                                                    {0x437F18E7u, CAGE}, {0x77299769u, ROBOT_EYES}, {0x8DFC6BB0u, ROBOT_LEFT}, {0xC7EB64BCu, ROBOT_RIGHT}, {0xF0237655u, ROBOT_VENTS}, {0xFCCBC9F6u, CONSOLE}, {0xC2041644u, BASE}, {0x52DB4508u, TOWER_TOP},
+                                                    {0xD781A429u, TOWER_ROOF}, {0x043A572Bu, TOWER_WALL}, {0xBDAE0E0Cu, TOWER_DOOR}, {0x589838B7u, SAND_FORT}, {0x1A562E05u, SNOW_FORT}, {0xC6DC7E6Bu, GRASS_FORT}, {0xA9523B16u, PAGODA_FORT}, {0x8DE1029Cu, STATION},
+                                                    {0xBC8BA558u, HUT}};
     for (const auto& k : SCENERY) if (k.first == h) return k.second;
     return h == 0xFFA45EA9u ? ROLL : h == 0x684F947Eu ? HULL : h == 0x46BDD059u ? GUN : h == 0xD2527A9Cu ? LAMPS : NO_SHEET;
 }
@@ -558,25 +573,48 @@ int number(int kind, int light, Rgb a, Rgb b) {
 }
 // Scenery (hd_sheets.h). A face that shows a few texels only is of one colour, as in the game: its picture is all of that.
 std::unordered_set<int> s_one_colour; // pictures of one colour
-std::unordered_map<int, int> s_gaps;     // those with nothing between their shapes: from which row on
+std::unordered_set<int> s_widens; // of the things on the maps but the trees and houses
+std::unordered_map<int, std::array<int, 2>> s_gaps; // those with nothing between their shapes: in which rows
+std::unordered_set<int> s_half; // four sheets in one
+// The great robot's four sheets make one picture, the towers' too, and some of their faces go across them.
+int robot_picture(Seen& s, bool tower) {
+    s.u = 0; s.v = 128;
+    const bool flash = std::min(texel(s, 1, 63).g, tower ? texel(s, 4, 10).b : texel(s, 1, 40).g) > 200;
+    const size_t had = s_pictures.size();
+    const int n = number(398 + !tower, hd_ground_virtual(), {(float)flash, 0, 0}, {});
+    if (n < 0 || s_pictures.size() == had) return n;
+    s_half.insert(n);
+    for (int k = 0; k < 4; k++) {
+        const float x = k & 1 ? 64.f : 0, y = k & 2 ? 64.f : 0;
+        s.u = k & 1 ? 64 : 0; s.v = k & 2 ? 192 : 128;
+        Picture one;
+        Sheets q{{one, 0, 0}, [&](float u, float v) { return by(texel(s, (int)u, (int)v), flash ? 1.f : 0.88f); }, flash ? K_WHITE : K_INK};
+        q.within(0, 0, 64, 64, [&] { if (tower) { if (k == 0) q.tower_top(); else if (k == 1) q.tower_roof(); else if (k == 2) q.tower_wall(); else q.tower_door(); } else if (k == 0) q.robot_eyes(); else if (k == 1) q.robot_vents(); else q.robot_plate(k == 3); });
+        for (auto& figure : one.all) { for (Dot& d : figure) { d.p.x = (d.p.x + x) / 2; d.p.y = (d.p.y + y) / 2; } s_pictures[(size_t)n].all.push_back(figure); }
+    }
+    return n;
+}
 int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     const int x0 = u0 & 63, y0 = v0 & 63, x1 = u1 & 63, y1 = v1 & 63, w = x1 - x0, h = y1 - y0;
     if (sheet == PALM && (x1 > 31 || y1 > 31)) return -1; // the rest of these two is other things'
     if (sheet == FIR && !(x1 <= 31 && y1 <= 31) && !(x0 >= 32 && x1 <= 39 && y0 >= 32)) return -1;
+    const bool here = sheet == BUS_STOP || sheet == GOAL || sheet == HUT || sheet == BEACON ? x1 <= 31 && y0 >= 32 : sheet == LANTERN || sheet == BEACON_2 ? x0 >= 32 && y0 >= 32 : sheet == PHOENIX ? x1 <= 31 && y1 <= 31 : sheet != SPADE || y0 >= 32;
+    if (!here || (sheet == ANKH && (w > 8 || h > 8))) return -1; // the rest of these is other things' too
     s.u = u0 & 192; s.v = v0 & 192;
     const u16* palette = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
     u32 key = 2166136261u;
     bool flash = true; // hit: all white for a moment
     for (int k = 0; k < 16; k++) { key = (key ^ palette[k]) * 16777619u; if (k & 1) flash = flash && (palette[k] & 0x6318) == 0x6318; }
-    const bool own = hd_ground_virtual(), plain = !w || !h || (w <= 8 && h <= 8) || (sheet == SKULL && h <= 2);
-    const float glow = sheet == FIR || flash ? 1 : 0.88f; // the game's light on them is never full; snow stays white
+    const bool own = hd_ground_virtual(), plain = !w || !h || (w <= 8 && h <= 8 && !(sheet == BIPLANE && x0 >= 32 && y1 <= 32)) || (sheet == SKULL && h <= 2);
+    const bool end = sheet == BENCH && x0 == 62;
+    const float glow = sheet == FIR || sheet == SNOWMAN || flash ? 1 : sheet == TRUNK ? 0.46f : 0.88f; // the game's light on them is never full; snow stays white
     const Rgb one = plain ? by(texel(s, (x0 + x1) / 2, (y0 + y1) / 2), glow) : Rgb{};
     const size_t had = s_pictures.size();
-    const int n = plain ? number(390, own, {std::round(one.r), std::round(one.g), std::round(one.b)}, {}) : number(400 + sheet, own, {(float)(key & 0xFFFF), (float)(key >> 16), 0}, {});
+    const int n = plain ? number(sheet > FARMHOUSE ? 391 : 390, own, {std::round(one.r), std::round(one.g), std::round(one.b)}, {}) : number(400 + sheet, own + 2 * end, {(float)(key & 0xFFFF), (float)(key >> 16), 0}, {});
     if (n < 0 || s_pictures.size() == had) return n;
     Canvas g{s_pictures.back(), 0, 0};
     Sheets q{g, [&](float x, float y) { return by(texel(s, (int)x, (int)y), glow); }, flash ? K_WHITE : K_INK};
-    if (plain) { g.rect(-1, -1, 66, 66, one); s_one_colour.insert(n); }
+    if (plain) { g.rect(-1, -1, 66, 66, one); s_one_colour.insert(n); if (sheet > FARMHOUSE) s_widens.insert(n); }
     else if (sheet == PALM) q.palm();
     else if (sheet == FIR) q.fir();
     else if (sheet == BLOSSOM || sheet == BLOSSOM_LONG) q.blossoms(sheet == BLOSSOM_LONG);
@@ -588,8 +626,57 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     else if (sheet == HOUSE_8) q.house_8();
     else if (sheet == CHURCH) q.church();
     else if (sheet == POST_OFFICE) q.post_office();
-    else q.farmhouse();
-    if (sheet >= BLOSSOM && sheet <= WILLOW && !plain) s_gaps[n] = sheet == WILLOW ? 1 : 40;
+    else if (sheet == FARMHOUSE) q.farmhouse();
+    else if (sheet == SNOWMAN) q.snowman();
+    else if (sheet == TRUNK) q.trunk();
+    else if (sheet == FUNGUS) q.fungus();
+    else if (sheet == WINDMILL) q.windmill();
+    else if (sheet == TROUGH) q.trough();
+    else if (sheet == DOGHOUSE) q.doghouse();
+    else if (sheet == BUS_STOP) q.bus_stop();
+    else if (sheet == BENCH) q.bench(end);
+    else if (sheet == PARK_BIN) q.park_bin();
+    else if (sheet == BIN_OVER) q.bin_over();
+    else if (sheet == TENT) q.tent();
+    else if (sheet == SPADE) q.spade();
+    else if (sheet == HANGAR || sheet == MECH_HALL) q.hangar(sheet == HANGAR);
+    else if (sheet == GINGER_HOUSE) q.ginger_house();
+    else if (sheet == POLE) q.pole();
+    else if (sheet == SCIENTIST) q.scientist();
+    else if (sheet == BUS) q.bus();
+    else if (sheet == BIPLANE) q.biplane();
+    else if (sheet == GOAL) q.goal();
+    else if (sheet == OBELISK) q.obelisk();
+    else if (sheet == SPHINX) q.sphinx();
+    else if (sheet == PAGODA) q.pagoda();
+    else if (sheet == HUT) q.hut();
+    else if (sheet == LANTERN) q.lantern();
+    else if (sheet == TOTEM) q.totem();
+    else if (sheet == MARBLE) q.marble();
+    else if (sheet == STONE_BUDDY) q.stone_buddy();
+    else if (sheet == PHOENIX) q.phoenix();
+    else if (sheet == REACTOR) q.reactor();
+    else if (sheet == NUCLEAR) q.nuclear();
+    else if (sheet == BEACON || sheet == BEACON_2) q.beacon(sheet == BEACON ? 0.f : 32.f);
+    else if (sheet == CAGE) q.cage();
+    else if (sheet == ROBOT_EYES) q.robot_eyes();
+    else if (sheet == ROBOT_LEFT) q.robot_plate(false);
+    else if (sheet == ROBOT_RIGHT) q.robot_plate(true);
+    else if (sheet == ROBOT_VENTS) q.robot_vents();
+    else if (sheet == CONSOLE) q.console();
+    else if (sheet == TOWER_TOP) q.tower_top();
+    else if (sheet == TOWER_ROOF) q.tower_roof();
+    else if (sheet == TOWER_WALL) q.tower_wall();
+    else if (sheet == TOWER_DOOR) q.tower_door();
+    else if (sheet == SAND_FORT) q.sand_fort();
+    else if (sheet == SNOW_FORT) q.snow_fort();
+    else if (sheet == GRASS_FORT) q.grass_fort();
+    else if (sheet == PAGODA_FORT) q.pagoda_fort();
+    else if (sheet == STATION) q.station();
+    else return -1;
+    if (sheet >= BLOSSOM && sheet <= WILLOW && !plain) s_gaps[n] = {sheet == WILLOW ? 1 : 40, 63};
+    if (sheet == BENCH && !plain) s_gaps[n] = {0, 63};
+    if (sheet == WINDMILL && !plain) s_gaps[n] = {0, 31};
     if (!own && !flash) for (auto& figure : s_pictures.back().all) for (Dot& d : figure) {
         u8 c[3] = {(u8)std::clamp(d.c.r, 0.f, 255.f), (u8)std::clamp(d.c.g, 0.f, 255.f), (u8)std::clamp(d.c.b, 0.f, 255.f)};
         hd_env_tone(c[0], c[1], c[2], 0.5f);
@@ -600,7 +687,9 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
 } // namespace
 
 bool hd_picture_plain(int n) { return s_one_colour.count(n) != 0; }
-int hd_picture_open(int n) { const auto g = s_gaps.find(n); return g == s_gaps.end() ? 0 : g->second; }
+bool hd_picture_widens(int n) { return s_widens.count(n) != 0; }
+bool hd_picture_half(int n) { return s_half.count(n) != 0; }
+bool hd_picture_open(int n, int v) { const auto g = s_gaps.find(n); return g != s_gaps.end() && (v & 63) >= g->second[0] && (v & 63) <= g->second[1]; }
 
 // the picture for a face drawn with this page, palette and part of the page; -1: the game's own stays
 int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx, float ly) {
@@ -636,6 +725,8 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         team_of(texel(s, 197, 20), cloth, band);
         n = number(2, 0, cloth, band);
         if (n >= 0 && s_pictures.size() > had) paint_base({s_pictures.back(), 0, 0}, cloth, band);
+    } else if ((page >> 7 & 3) == 0 && v0 >= 128 && u1 < 128 && ((u0 ^ u1) >= 64 || (v0 ^ v1) >= 64) && (sheet_of(s, 0, 128) == ROBOT_EYES || sheet_of(s, 0, 128) == TOWER_TOP)) {
+        return robot_picture(s, sheet_of(s, 0, 128) == TOWER_TOP);
     } else if ((page >> 7 & 3) == 0 && (u0 ^ u1) < 64 && (v0 ^ v1) < 64) {
         Sheet sheet = sheet_of(s, u0 & 192, v0 & 192);
         const bool small = !sheet && (u0 ^ u1) < 32 && (v0 ^ v1) < 32;
@@ -650,6 +741,14 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
             }
             return n;
         }
+        if (sheet == BASE) { // that of the woods and the plains: where the first test does not look
+            s.u = u0 & 192; s.v = v0 & 192;
+            Rgb cloth, band;
+            team_of(texel(s, 5, 20), cloth, band);
+            n = number(2, 0, cloth, band);
+            if (n >= 0 && s_pictures.size() > had) paint_base({s_pictures.back(), 0, 0}, cloth, band);
+            return n;
+        }
         if (sheet >= PALM) return scenery_picture(s, sheet, u0, v0, u1, v1);
         s.u = u0 & 192; s.v = v0 & 192;
         const int cx = small ? u0 & 32 : 0, cy = small ? v0 & 32 : 0; // its corner
@@ -662,10 +761,12 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         p.hull = olive ? Rgb{170, 174, 38} : softer(game);
         if (flash) p.hull = K_WHITE;
         p.panel = olive || flash || sheet < LAMPS ? Rgb{p.hull.r * 0.56f, p.hull.g * 0.62f, p.hull.b * 0.86f + 12} : softer(other);
-        n = number(8 + sheet + (cx ? 40 : 0) + (cy ? 80 : 0), flash, p.hull, p.panel);
+        const bool cockpit = sheet == LAMPS && (u0 & 63) == 15 && (u1 & 63) == 24 && (v0 & 63) == 39 && (v1 & 63) == 50;
+        n = number(cockpit ? 396 : 8 + sheet + (cx ? 40 : 0) + (cy ? 80 : 0), flash, p.hull, p.panel);
         if (n >= 0 && s_pictures.size() > had) {
             Canvas g{s_pictures.back(), 0, 0};
             if (flash) g.rect(0, 0, small ? 32 : 64, small ? 32 : 64, K_WHITE);
+            else if (cockpit) paint_cockpit(g, p);
             else if (sheet == ROLL) paint_roll(g, p);
             else if (sheet == HULL) paint_hull(g, p);
             else if (sheet == GUN) paint_gun(g, p);

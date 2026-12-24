@@ -337,7 +337,7 @@ static int thing_of(u32 object) {
                : strstr(name, "LARGE") ? 0xB06818 : strstr(name, "MEDIUM") ? 0xC88028 : 0xE0A040;
         return mem_read32(object + 120) == 3 ? THING_TREE : THING_STUMP;
     }
-    s_plant = is("FRN_TREE") || is("FRN_FIRTREE") || is("FRN_CACTUS") || is("FRN_SNOWBUD") || is("FRN_TRUNK") || is("JAP_TREE") || is("JAP_WILLOW") || is("MOON_FUNGUS");
+    s_plant = is("FRN_TREE") || is("FRN_FIRTREE") || is("FRN_CACTUS") || is("POT_") || is("FRN_SNOWBUD") || is("FRN_TRUNK") || is("JAP_TREE") || is("JAP_WILLOW") || is("MOON_FUNGUS") || is("PARK_BENCH") || is("WINDMILL");
     if (is("FRN_TREE") || is("FRN_FIRTREE") || is("JAP_TREE") || is("JAP_WILLOW")) { // drawn from the game's pictures (hd_sheets.h); burnt down, a stump like the others'
         s_stump_mesh = mem_read32(model + 40) + 0x12C;
         s_wood = is("JAP_") ? 0xA06800 : 0xC88830;
