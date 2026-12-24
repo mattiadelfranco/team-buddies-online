@@ -314,6 +314,7 @@ static void refresh_all() {
 }
 
 static bool s_room;              // the ONLINE page's game in the background (page_room)
+static bool s_hd_touched;        // the HD switch was used after the game now running read its settings
 static std::wstring game_name();
 static std::wstring game_base() { // the game's name without .exe
     const std::wstring n = game_name();
@@ -463,6 +464,7 @@ static void start(const std::vector<std::string>& args, bool hide) {
         return;
     }
     save();
+    s_hd_touched = false;
     // let the game own the controllers while it runs
     if (SDL_WasInit(SDL_INIT_GAMEPAD)) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
     std::wstring err;
@@ -495,7 +497,14 @@ static void game_exited(int code) {
         return;
     }
     s_solo_again = false;
+    const bool hd = g_settings.hd_graphics;
     settings_load(s_ini); // the game saves hotkey changes (F2-F11) on exit
+    if (s_hd_touched) { // and the HD graphics as it had them when it started
+        g_settings.hd_graphics = hd;
+        if (hd) g_settings.renderer = 1;
+        s_hd_touched = false;
+        save();
+    }
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
     refresh_all();
     plat::game_ended();
@@ -854,12 +863,14 @@ static void hd_switch(Rc r) {
     const Rc b = {x + nw + 8, r.y + 7, text_width(beta, F_LABEL_SMALL) + 14, 18};
     fill(b, col::primary, 6);
     text(beta, b, F_LABEL_SMALL, col::on_primary, A_CENTER);
-    text(s_game || s_room ? L"Counts from the next game you start" : on ? L"The new look is on" : L"Try the new look, still in the works",
+    const bool later = (s_game || s_room) && !(s_room && s_rv.solo); // the Offline Battle's room starts again with it (room_tick)
+    text(later ? s_room ? L"Counts from your next room" : L"Counts from the next game you start" : on ? L"The new look is on" : L"Try the new look, still in the works",
          {x, r.y + 27, r.w - 14 - 72, 20}, F_BODY_SMALL, col::on_surface_variant);
     if (!toggle(ID_HD, {r.r() - 12 - 54, r.y, 54, r.h}, on)) return;
     const bool renderer = on && s.renderer != 1;
     s.hd_graphics = on;
     if (on) s.renderer = 1;
+    s_hd_touched = s_game;
     save();
     if (renderer) snack(L"HD graphics need the hardware renderer: it's on too.");
 }
@@ -1858,6 +1869,11 @@ static std::string s_pass_sent;
 static void room_tick() {
     if (!s_room) return;
     online_tick();
+    if (s_hd_touched && s_rv.solo && s_rv.stage == 4 && !s_rv.playing) { // its game waits, with the old look: another one
+        s_hd_touched = false;
+        s_solo_again = true;
+        room_link_send("leave");
+    }
     if (!room_link_poll(s_rv)) {
         if (room_chat_new()) plat::redraw(); // a chat line came on its own
         return;
