@@ -458,6 +458,10 @@
     {"ENG", 0x800A5A5Cu, nullptr, "if (MAP_BIG) map_vis_union();"},
     {"ENG", 0x800A2F24u, nullptr, "if (MAP_BIG) map_vis_clear();"},
     {"ENG", 0x800A33C4u, nullptr, "if (MAP_BIG) map_vis_restore();"},
+    // the camera's place, kept off the one number the game cannot negate (ENG 800A2098)
+    {"ENG", 0x800A21FCu, nullptr, "map_eye(c->r[2]);"},
+    {"ENG", 0x800A2364u, nullptr, "map_eye(c->r[2]);"},
+    {"ENG", 0x800A288Cu, nullptr, "map_eye(c->r[18]);"},
     // a block in view picked at random (ENG 800A9034)
     {"ENG", 0x800A90CCu, nullptr, "if (MAP_BIG) { c->r[6] = map_vis_nth(c->r[3]); goto L_800A9128; }"},
     // the difference of two places, cut to 16 bits by the game: on a big map it stays at the most 16 bits hold

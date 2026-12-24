@@ -250,6 +250,14 @@ static inline u32 map_sub16(u32 a, u32 b) {
     return (u32)(v > 32767 ? 32767 : v < -32767 ? -32767 : v);
 }
 
+// a camera's place (three 16-bit numbers at a) as the game has just stored it: on a big map the camera can stand past
+// the edge, where the number stops at -32768, which the game then cannot negate; one more keeps the ground in view
+static inline void map_eye(u32 a) {
+    if (!MAP_BIG) return;
+    for (u32 k = 0; k < 6; k += 2)
+        if (mem_read16(a + k) == 0x8000u) mem_write16(a + k, 0x8001u);
+}
+
 // more than four players (six.cpp); called from the recompiler's patches (recomp.cpp: k_patches), only with g_six on
 REC_API extern bool g_six;
 REC_API void six_session(int players);
