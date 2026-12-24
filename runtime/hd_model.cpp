@@ -35,7 +35,7 @@ Rgb deep(Rgb c, float k = 1) { auto f = [k](float v) { v /= 255; return 255 * k 
 
 // ---------------------------------------------------------------- one model as it was drawn
 struct Seen {
-    u32 object = 0; int team = -1; int arm = -1; // hd_arms.cpp's
+    bool pole = false; u32 object = 0; int team = -1; int arm = -1; // hd_arms.cpp's
     HdBuddy buddy;
     int age = 0, drawn = 0; // where on the screen its view is, 0: not yet
     u32 lo = 0, hi = 0, model = 0, col = 0;
@@ -132,6 +132,7 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) 
     auto len = [&](int r) { return (float)std::sqrt(s.m[r][0] * s.m[r][0] + s.m[r][1] * s.m[r][1] + s.m[r][2] * s.m[r][2]); };
     if (len(2) > 0) s_eye = {s.ox, s.oy, s.h * s.wide * len(0) / len(2), s.h * len(1) / len(2)};
     s.arm = hd_arm_of(hash, model);
+    s.pole = hash == 0x6F32AFB5u; // a base's flag
     if (s.arm >= 0 && hd_arm_world(s.arm)) { s.object = object; s.team = team_of_base(object); }
     if (s_limbs.size() < 4096) s_limbs.push_back({pos, pos, {s.at[0], s.at[1], s.at[2]}, buddy.part == HdBuddy::BODY, 0});
     if (s.arm < 0 && !buddy.part) return;
@@ -213,6 +214,8 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVe
     }
     if (s.team >= 0) team = TEAMS[s.team];
     team_of(team, cloth, band);
+    // the rings of a flag's pole: the palette has their colour in its tenth place, and a yellow no team's is
+    if (s.pole) cloth = band = {(p[9] & 31) * 255 / 31.f, (p[9] >> 5 & 31) * 255 / 31.f, (p[9] >> 10 & 31) * 255 / 31.f};
     const Rgb* two[2] = {&cloth, &band};
     for (int i = 0; i < 2; i++) { v.team[i][0] = two[i]->r; v.team[i][1] = two[i]->g; v.team[i][2] = two[i]->b; }
     if (eye) std::copy(eye, eye + 3, v.eye); else if (!eye_of(s, v.eye)) return;
