@@ -9,7 +9,7 @@
 #include "hd_paint.h"
 #include "hd_props.h"
 #include "hd_drawn.h"
-#include "hd_signs.h"
+#include "hd_emblem.h"
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -41,8 +41,8 @@ const CellKind k_things[] = {
 const Drawn k_drawn[] = {
 #include "hd_drawn.inc"
 };
-const SignSpec k_signs[] = {
-#include "hd_signs.inc"
+const Emblem k_emblems[] = {
+#include "hd_emblem.inc"
 };
 template <size_t K> char kind_of(const CellKind (&cells)[K], u64 hash, char none) {
     const CellKind* e = std::end(cells);
@@ -66,7 +66,8 @@ struct Look { // a picture with its colours
     Rgb rim = {}, ring[5] = {}; // around it, and from its edge inwards
     bool banded = false; // metal with a band of one colour along it
     Rgb band = {};
-    std::shared_ptr<const Sign> sign; // what else it shows
+    const Emblem* emblem = nullptr; // what else it shows
+    std::shared_ptr<const Picture> picture; // the picture itself, for that
     int drawn = -1;      // the first of its shapes in k_drawn
     std::vector<Rgb> colours; // of those
     Rgb dark = {}, light = {}; // of its wood
@@ -169,7 +170,7 @@ std::vector<Mark> read_marks(const u8 (&t)[64][64], const Rgb (&pal)[16]) {
     return marks;
 }
 
-Look read_look(int px, int py, u16 clut) { // the 64 x 64 square at that word and row of video memory
+const Look& read_look(int px, int py, u16 clut) { // the 64 x 64 square at that word and row of video memory
     static std::map<std::pair<u64, u64>, Look> known; // by what it shows and its colours
     const u16* vr = gpu_vram();
     u8 t[64][64];
@@ -196,9 +197,14 @@ Look read_look(int px, int py, u16 clut) { // the 64 x 64 square at that word an
         if (d > most) { most = d; l.heart = c; }
     }
     if (is(l.thing, "12345")) l.kind = 'd';
-    Sign sign;
-    for (const SignSpec& q : k_signs) if (q.hash == h) read_sign(t, pal, q, sign);
-    if (!sign.parts.empty()) l.sign = std::make_shared<const Sign>(std::move(sign));
+    for (const Emblem& e : k_emblems) if (e.hash == h) l.emblem = &e;
+    if (l.emblem) {
+        auto own = std::make_shared<Picture>();
+        std::memcpy(own->t, t, sizeof t);
+        std::copy(pal, pal + 16, own->pal);
+        l.picture = own;
+        if (l.kind == '?') l.kind = l.emblem->kind;
+    }
     for (int c = 0; c < 4; c++) {
         int n[16] = {}, best = 0, near = 0;
         for (int v = 0; v < 8; v++) for (int u = 0; u < 8; u++) n[t[c & 2 ? 63 - v : v][c & 1 ? 63 - u : u]]++;
@@ -229,6 +235,7 @@ Look read_look(int px, int py, u16 clut) { // the 64 x 64 square at that word an
         for (auto& row : t) for (u8 i : row) {
             bool ground = false;
             for (int c = 0; c < 4; c++) ground |= l.plain[c] && apart(pal[i], l.corner[c]) < 40;
+            if (l.emblem && l.emblem->what == E_SKULL && std::max(pal[i].r, pal[i].g) > pal[i].b + 40) continue; // the stone, not its gold
             if (!pass && (hole(pal[i]) || (ground && !is(l.kind, "Qm")))) continue; // paving: with its border
             r += pal[i].r; g += pal[i].g; b += pal[i].b; count++;
         }
@@ -1137,6 +1144,11 @@ void paint(int x, int z, int out, HdPiece& piece) {
         if (!walls || a.wall || !a.f.by || a.f.f > 0) return under(q);
         return under(q) * (1 - a.lower * (0.10f + 0.16f * (0.5f + 0.5f * (a.f.n.x * GLOW.x + a.f.n.z * GLOW.z))) * (1 - smooth(0.f, 0.7f, -a.f.f - apron(of(a.f)))));
     };
+    if (look.emblem && !s.wall[z][x] && covers(look.emblem->what)) { // nothing of the ground shows
+        V2 v[4] = {};
+        for (int c = 0; c < 4; c++) v[s.turn[z][x][c]] = {(float)(c & 1), (float)(c >> 1)};
+        return emblem(p, *look.emblem, *look.picture, look.mean, v, shade);
+    }
     auto crest = [&](V2 q, Rgb c, Rgb glow) { // the light along a wall's top
         if (!walls) return c;
         const At a = wall_of_point(q);
@@ -1563,7 +1575,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
             for (int k = 0; k < 4; k++) disc(p, {0.14f + 0.72f * (k & 1), 0.14f + 0.72f * (k >> 1)}, 0.045f, c.glow, c.line, {}, 1);
         }
     }
-    if (!s.wall[z][x] && !(look.sign && look.kind == 'r' && look.sign->parts.size() > 1 && look.sign->parts[0].c.r < 80) && (!look.marks.empty() || look.kind == 'y')) { // painted lines, where the square's picture has them
+    if (!s.wall[z][x] && !(look.emblem && look.kind == 'r') && (!look.marks.empty() || look.kind == 'y')) { // painted lines, where the square's picture has them
         V2 o = {0, 0}, u = {0, 0}, v = {0, 0}; // the picture's corners 0, 1 and 2 in the square
         for (int c = 0; c < 4; c++) { const V2 q = {(float)(c & 1), (float)(c >> 1)}; if (s.turn[z][x][c] == 0) o = q; if (s.turn[z][x][c] == 1) u = q; if (s.turn[z][x][c] == 2) v = q; }
         auto in = [&](V2 q) { return V2{o.x + (u.x - o.x) * q.x + (v.x - o.x) * q.z, o.z + (u.z - o.z) * q.x + (v.z - o.z) * q.z}; };
@@ -1590,7 +1602,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
             }
         }
     }
-    if (!s.wall[z][x] && look.wide > 0 && !look.sign) { // a plate or a lamp, its colours in rings
+    if (!s.wall[z][x] && look.wide > 0 && !look.emblem) { // a plate or a lamp, its colours in rings
         slab(p, 0.02f, 0.02f, 0.98f, 0.98f, look.rim, shade({0.5f, 0.5f}));
         auto inner = [&](float r, Rgb c) { if (look.round) disc(p, {0.5f, 0.5f}, r, c, c, {}, 1); else p.flat({{0.5f - r, 0.5f - r}, {0.5f + r, 0.5f - r}, {0.5f + r, 0.5f + r}, {0.5f - r, 0.5f + r}}, c); };
         inner(look.wide + 0.02f, line_of(look.ring[0]));
@@ -1647,7 +1659,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
         }
     }
     props(false);
-    if (!s.wall[z][x] && look.thing != ' ' && !look.sign) {
+    if (!s.wall[z][x] && look.thing != ' ' && !look.emblem) {
         V2 v[4] = {};
         for (int c = 0; c < 4; c++) v[s.turn[z][x][c]] = {(float)(c & 1), (float)(c >> 1)};
         thing(p, look.thing, [&](V2 q) { return V2{v[0].x + (v[1].x - v[0].x) * q.x + (v[2].x - v[0].x) * q.z, v[0].z + (v[1].z - v[0].z) * q.x + (v[2].z - v[0].z) * q.z}; },
@@ -1757,7 +1769,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
     // what a picture shows besides: over everything, an opening also over the foot of its wall in the next square
     for (int k = 0; k < 5; k++) {
         const int i = x + (k == 1) - (k == 2), j = z + (k == 3) - (k == 4);
-        if (i < 0 || j < 0 || i >= N || j >= N || (!s.look[j][i].sign && s.look[j][i].drawn < 0)) continue;
+        if (i < 0 || j < 0 || i >= N || j >= N || (!s.look[j][i].emblem && s.look[j][i].drawn < 0)) continue;
         const Look& there = s.look[j][i];
         if (k && !there.opens) continue;
         V2 v[4] = {};
@@ -1768,7 +1780,8 @@ void paint(int x, int z, int out, HdPiece& piece) {
         const float l = 0.79f + 0.30f * (0.420f * up.x * high + 0.700f + 0.579f * up.z * high) / std::sqrt(high * high + 1);
         auto light = [&](V2 q) { return s.wall[j][i] ? l * under(q) : shade(q); };
         for (V2& q : v) q = {q.x + i - x, q.z + j - z};
-        if (there.drawn >= 0) draw(p, k_drawn + there.drawn, std::end(k_drawn), there.colours.data(), {there.dark, there.light, s.wall[j][i] ? mix(w.high, w.glow, 0.3f) : there.mean}, v, light);
+        const Rgb stone = s.wall[j][i] ? mix(w.high, w.glow, 0.3f) : there.mean;
+        if (there.drawn >= 0) draw(p, k_drawn + there.drawn, std::end(k_drawn), there.colours.data(), {there.dark, there.light, stone}, v, light);
         if (there.opens) { // what flows out of it: from in the dark as far as its banks run straight
             const int a = i - (int)up.x, b = j - (int)up.z; // the square at its foot
             const int r = a < 0 || b < 0 || a >= N || b >= N || s.wall[b][a] ? 0 : matter(a + 0.5f, b + 0.5f);
@@ -1799,9 +1812,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
                 }
             }
         }
-        if (k || !there.sign) continue;
-        auto in = [&](V2 q) { return V2{v[0].x + (v[1].x - v[0].x) * q.x + (v[2].x - v[0].x) * q.z, v[0].z + (v[1].z - v[0].z) * q.x + (v[2].z - v[0].z) * q.z}; };
-        for (const SignPart& part : there.sign->parts) { const Rgb c = richer(part.c, 1.15f, 0); for (const auto& f : part.faces) p.add({in(f[0]), in(f[1]), in(f[2])}, [&](V2 q) { return mul(c, light(q)); }); }
+        if (!k && there.emblem) emblem(p, *there.emblem, *there.picture, stone, v, [&](V2 q) { return s.wall[j][i] ? 0.45f + 0.55f * light(q) : light(q); }); // in the shade it keeps some of its colour
     }
 }
 
@@ -2047,23 +2058,46 @@ void lay_things() {
 
 std::vector<std::array<HdPiece, 4>> s_pieces;
 
+struct Shown { int px, py; u16 clut; u8 turn[4]; }; // the picture a square has: where it lies in video memory, its palette, and which corner is where
+Shown shown_at(u32 tiles, int i) {
+    static const u32 AT[4] = {8, 12, 0, 4}; // where each corner's place in the picture is
+    const u32 t = tiles + (u32)i * 16;
+    const u16 page = mem_read16(t + 6);
+    Shown o{0, 0, mem_read16(t + 2), {}};
+    int u0 = 255, v0 = 255;
+    for (int c = 0; c < 4; c++) {
+        const u16 uv = mem_read16(t + AT[c]);
+        u0 = std::min(u0, uv & 255); v0 = std::min(v0, uv >> 8);
+        o.turn[c] = (u8)(((uv & 63) > 31) + 2 * ((uv >> 8 & 63) > 31));
+    }
+    o.px = (page & 15) * 64 + (u0 >> 6) * 16; o.py = (page >> 4 & 1) * 256 + (v0 & 192);
+    return o;
+}
+
+// A button that has been stepped on, a lamp that lights: the game has given a square another picture or palette.
+void look_again(u32 tiles, int i) {
+    Look& l = s.look[i / N][i % N];
+    if (s_neon || is(l.kind, "WA?")) return;
+    const Shown o = shown_at(tiles, i);
+    const Look& now = read_look(o.px, o.py, o.clut);
+    const bool same = l.emblem && now.emblem && l.emblem->what == now.emblem->what; // another picture of the same lamp
+    if (!same && (now.kind != l.kind || (!l.emblem && l.drawn < 0 && l.wide <= 0))) return; // what an explosion leaves
+    const char kind = l.kind;
+    l = now;
+    l.kind = kind;
+    std::memcpy(s.turn[i / N][i % N], o.turn, 4);
+    for (HdPiece& q : s_pieces[(size_t)i]) q.stale = true;
+}
+
 void read_map(u32 tiles, u32 vertices) {
     for (int i = 0; i < C * C; i++) s.h[i / C][i % C] = -(s16)mem_read16(vertices + (u32)i * 8) / 512.f;
     std::map<std::pair<u32, u32>, Look> looks;
     s_pads.clear();
     for (int i = 0; i < N * N; i++) {
-        static const u32 AT[4] = {8, 12, 0, 4}; // where each corner's place in the picture is
-        const u32 t = tiles + (u32)i * 16;
-        const u16 clut = mem_read16(t + 2), page = mem_read16(t + 6);
-        int u0 = 255, v0 = 255;
-        for (int c = 0; c < 4; c++) {
-            const u16 uv = mem_read16(t + AT[c]);
-            u0 = std::min(u0, uv & 255); v0 = std::min(v0, uv >> 8);
-            s.turn[i / N][i % N][c] = (u8)(((uv & 63) > 31) + 2 * ((uv >> 8 & 63) > 31));
-        }
-        const int px = (page & 15) * 64 + (u0 >> 6) * 16, py = (page >> 4 & 1) * 256 + (v0 & 192);
-        auto [it, fresh] = looks.try_emplace({(u32)py << 16 | (u32)px, clut});
-        if (fresh) it->second = read_look(px, py, clut);
+        const Shown o = shown_at(tiles, i);
+        std::memcpy(s.turn[i / N][i % N], o.turn, 4);
+        auto [it, fresh] = looks.try_emplace({(u32)o.py << 16 | (u32)o.px, o.clut});
+        if (fresh) it->second = read_look(o.px, o.py, o.clut);
         s.look[i / N][i % N] = it->second;
         if (it->second.kind == 'A') s_pads.push_back(i);
     }
@@ -2105,18 +2139,25 @@ void build(u32 tiles, u32 vertices) {
 bool hd_land_ready(u32 tiles, u32 vertices) {
     static std::vector<s16> old;
     static std::vector<u32> shown, last;
+    static std::vector<u64> pictures; // with the place in the page
     std::vector<s16> h((size_t)C * C);
     std::vector<u32> now((size_t)N * N);
     int moved = 0, changed = 0;
     for (int i = 0; i < C * C; i++) { h[(size_t)i] = (s16)mem_read16(vertices + (u32)i * 8); moved += old.empty() || h[(size_t)i] != old[(size_t)i]; }
     for (int i = 0; i < N * N; i++) { now[(size_t)i] = mem_read16(tiles + (u32)i * 16 + 2) | (u32)mem_read16(tiles + (u32)i * 16 + 6) << 16; changed += shown.empty() || now[(size_t)i] != shown[(size_t)i]; }
+    auto picture = [&](int i) { return (u64)now[(size_t)i] << 32 | (u32)mem_read16(tiles + (u32)i * 16) << 16 | mem_read16(tiles + (u32)i * 16 + 12); };
     static int clock = -1; // the first square of a liquid the game gives its next picture: others go at another pace
     for (int i = 0; s_on && clock < 0 && i < N * N; i++) if (s.look[i / N][i % N].kind == 'W' && now[(size_t)i] != last[(size_t)i]) clock = i;
     hd_net_step(s_on && clock >= 0 && now[(size_t)clock] != last[(size_t)clock]);
     last = now;
     // explosions change some heights and pictures, water and pads change theirs all the time: a map is another one when most is
-    if (s_on && moved < C * C / 5 && changed < N * N / 2) return true;
+    if (s_on && moved < C * C / 5 && changed < N * N / 2) {
+        for (int i = 0; i < N * N; i++) if (const u64 q = picture(i); q != pictures[(size_t)i]) { pictures[(size_t)i] = q; look_again(tiles, i); }
+        return true;
+    }
     old = h; shown = now;
+    pictures.resize((size_t)N * N);
+    for (int i = 0; i < N * N; i++) pictures[(size_t)i] = picture(i);
     clock = -1;
     bool any = false;
     for (int i = 1; i < N * N; i++) any |= now[(size_t)i] != now[0];
