@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.18.0 - unreleased
+## 0.18.0 - 2026-12-24
 
 ### Added
 - **HD graphics (BETA)**: the ground, the scenery, the crates, the vehicles, the weapons and the effects drawn in a new look, on every
@@ -8,8 +8,8 @@
   Only the picture changes, so players with and without them can share a room. They need more memory (about 600 MB, up to
   800 MB on the biggest maps), and a slow PC can lose some speed.
 - Custom levels up to **120 x 120** tiles, against the game's 64 x 64 (PROTO 34).
-- Level editor 0.4.0, which the launcher now asks for: bigger maps, by hand or with AI, and maps made for the HD graphics, shown in the
-  page as the game draws them.
+- Level editor 0.4.0, which the launcher now asks for: bigger maps, by hand or with AI, and maps made for the HD graphics, with the
+  ground, the pads and the things on them shown in the page as the game draws them.
 - Launcher: a link to the Facebook page (news) in the menu, beside the Discord one.
 - Launcher: a **Community** page with the maps other players shared. Look for one, get it, play it, and share yours after
   signing in with Discord. Each map is checked before it shows, and is put together from your own disc. An **SD** or **HD**
