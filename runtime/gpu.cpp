@@ -36,7 +36,7 @@ static bool s_disp_off = true;
 static u64 s_flips; // frames the game has shown (display start moved)
 u64 gpu_flips() { return s_flips; }
 static void w2_vblank(); // widescreen 2D (below)
-static void text_flush(); // font = pixel (below)
+static void text_flush(); // a line of letters held (below)
 static void w2_flip();
 static void w2_flush(bool world = false);
 static u32 s_dma_dir;
@@ -578,10 +578,10 @@ static void pgxp_apply(Vertex* v, int n) {
     }
 }
 
-// ---------------------------------------------------------------- font = pixel: lines set again
-// Letters drawn in the pixel font (hd_text.cpp: HdGlyph::vw) are held while they come one after another on one line (in either
+// ---------------------------------------------------------------- the port's font: lines set again
+// Letters drawn in the port's font (hd_text.cpp: HdGlyph::vw) are held while they come one after another on one line (in either
 // direction), then set
-// with the font's own advances: whole font pixels, the game's word gaps as one space of the font. A line around the middle
+// with the font's own advances, to a quarter of a texel, the game's word gaps as one space of the font. A line around the middle
 // of the drawing area stays centred there, any other keeps its left edge; all of it on the line's most common baseline.
 struct TextLetter { W2Prim p; const HdGlyph* g; };
 static std::vector<TextLetter> s_line;
@@ -591,10 +591,11 @@ static void text_flush() {
     // the game writes some lines right to left: in reading order (they are one batch, nothing between them)
     std::stable_sort(s_line.begin(), s_line.end(), [](const TextLetter& a, const TextLetter& b) { return a.p.v[0].x < b.p.v[0].x; });
     const HdGlyph& g0 = *s_line[0].g;
-    const float fpx = g0.vp * g0.vsq * 0.25f; // a font pixel's width, VRAM pixels
+    const float space = hd_text_space(g0), closer = g0.vem * g0.vsq * 0.05f; // closer: what a line too long loses a letter
     // words: letters closer than a few pixels to the one before
     std::vector<int> word_of(s_line.size());
-    int words = 0, pen = 0; // pen: font pixels
+    int words = 0;
+    float pen = 0;
     for (size_t i = 0; i < s_line.size(); i++) {
         if (i > 0) {
             const W2Prim& a = s_line[i - 1].p;
@@ -626,7 +627,7 @@ static void text_flush() {
             std::vector<int> ids;
             bool ok = true;
             for (char c : *local)
-                if (c != ' ') ok &= (ids.push_back(hd_text_synth(s_line[0].p.ds.glyph, (u8)c)), ids.back() >= 0);
+                if (c != ' ') ok &= (ids.push_back(hd_text_like(s_line[0].p.ds.glyph, (u8)c, 0)), ids.back() >= 0);
             if (ok && !ids.empty()) {
                 translated = true;
                 const W2Prim first = s_line[0].p;
@@ -645,50 +646,52 @@ static void text_flush() {
             for (TextLetter& t : s_line) t.g = hd_text_glyph(t.p.ds.glyph); // new letters may have moved the list
         }
     }
-    int total = 0;
+    float total = words * space;
     for (size_t i = 0; i < s_line.size(); i++) total += s_line[i].g->vadv;
-    total += words * PIXEL_SPACE - 1; // the last letter's spacing column is not ink
-    float start = centred ? (x0 + x1) * 0.5f - total * fpx / 2 : (float)x0;
-    // a translation longer than the room the game's drawing area leaves it: letters one font pixel closer, and if that
+    float start = centred ? (x0 + x1) * 0.5f - total / 2 : (float)x0;
+    // a translation longer than the room the game's drawing area leaves it: letters a little closer, and if that
     // is still too long the area widened for this line, so the whole word shows (the game's box is only where it
     // draws, nothing else is cut by it)
-    int squeeze = 0;
+    float squeeze = 0;
     const float lo = (float)ds.clip_x1, hi = (float)(ds.clip_x2 + 1);
-    auto fits = [&] { return start >= lo && start + total * fpx <= hi; };
+    auto fits = [&] { return start >= lo && start + total <= hi; };
     if (translated && !fits() && s_line.size() > 1) {
-        squeeze = 1;
-        total -= (int)s_line.size() - 1;
-        start = centred ? (x0 + x1) * 0.5f - total * fpx / 2 : (float)x0;
+        squeeze = closer;
+        total -= squeeze * (s_line.size() - 1);
+        start = centred ? (x0 + x1) * 0.5f - total / 2 : (float)x0;
     }
     // a left-set translation longer than the English line: centred on where the English was, and its right end no
     // further than a few pixels past the English one (the game may draw something right after it, HOME's tiles)
-    if (translated && !centred && total * fpx > x1 - x0) {
-        if (!squeeze && s_line.size() > 1) { squeeze = 1; total -= (int)s_line.size() - 1; }
-        start = (x0 + x1) * 0.5f - total * fpx / 2;
-        start = std::min(start, x1 + 4.f - total * fpx);
+    if (translated && !centred && total > x1 - x0) {
+        if (!squeeze && s_line.size() > 1) { squeeze = closer; total -= squeeze * (s_line.size() - 1); }
+        start = (x0 + x1) * 0.5f - total / 2;
+        start = std::min(start, x1 + 4.f - total);
         start = std::max(start, lo);
     }
     const bool widen = translated && !fits();
     for (size_t i = 0; i < s_line.size(); i++) {
-        if (i > 0 && word_of[i] != word_of[i - 1]) pen += PIXEL_SPACE;
+        if (i > 0 && word_of[i] != word_of[i - 1]) pen += space;
         W2Prim p = s_line[i].p;
         const HdGlyph& g = *s_line[i].g;
         if (widen) {
             p.ds.clip_x1 = (s16)std::min<int>(p.ds.clip_x1, (int)std::floor(start));
-            p.ds.clip_x2 = (s16)std::max<int>(p.ds.clip_x2, (int)std::ceil(start + total * fpx));
+            p.ds.clip_x2 = (s16)std::max<int>(p.ds.clip_x2, (int)std::ceil(start + total));
         }
-        // the sprite's left outline column at the game's edge: a masked scrolling text (briefings) never draws left of it
-        p.v[0].x = (s32)std::lround(start + pen * fpx);
-        p.v[0].y = base - ((PIXEL_TOP + 3) * g.vp + 2) / 4;
+        const int q = (int)std::lround((start + pen) * 4); // the pen, quarters of a texel
+        const float adv = g.vadv;
+        p.v[0].x = (q >> 2) - g.vleft;
+        p.v[0].y = base - 1 - g.vbase; // the game's letters end a texel of rim below their baseline
         p.w = g.vw;
         p.h = g.vh;
-        pen += g.vadv - squeeze;
-w2_submit(p);
+        p.ds.glyph = (s16)hd_text_like(p.ds.glyph, g.code, q & 3); // may move the list g is in
+        for (TextLetter& t : s_line) t.g = hd_text_glyph(t.p.ds.glyph);
+        pen += adv - squeeze;
+        w2_submit(p);
     }
     s_line.clear();
 }
 
-// a sprite of a letter the pixel font draws: held for its line (true), or anything else: the line before goes out first
+// a sprite of a letter the port's font draws: held for its line (true), or anything else: the line before goes out first
 static bool text_take(const W2Prim& p) {
     const HdGlyph* g = p.kind == W2_RECT && p.ds.glyph >= 0 ? hd_text_glyph(p.ds.glyph) : nullptr;
     if (!g || !g->vw) { text_flush(); return false; }

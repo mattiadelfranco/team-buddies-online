@@ -375,7 +375,7 @@ int icon_slot(InputDevice dev, IconId id);    // atlas slot, -1 = keep the game'
 u16 icon_sample_555(int slot, int u, int v, int w, int h);
 void icons_apply(GpuDrawState& ds, int u0, int v0, int w, int h); // sets ds.icon when the texels are a prompt
 // ------------------------------------------------------------------ HD text (hd_text.cpp)
-// Pixel Operator Bold (hd_text.cpp, pixel_font.inc, licenses/PixelOperator.txt): a glyph's rows of bits (bit 0 the
+// Pixel Operator Bold (pixel_font.inc, licenses/PixelOperator.txt): a glyph's rows of bits (bit 0 the
 // leftmost pixel); row PIXEL_TOP is the baseline row (capitals and digits are PIXEL_CAP rows tall, up to it), the two
 // rows after it hang below
 const int PIXEL_TOP = 12, PIXEL_ROWS = PIXEL_TOP + 3, PIXEL_CAP = 9;
@@ -390,11 +390,12 @@ struct HdGlyph {
     u8 style;               // 0 anti-aliased letter (an even rim is drawn), 1 / 2 drawn outline 1 / 2 texels wide (kept)
     u8 code = 0;            // the character (glyph_hashes.inc), 0: not known
     u8 font = 0;            // the game's font, 0-6: A B C D E H I
-    // font = pixel: the letter is drawn as its Pixel Operator Bold glyph (hd_text_pixel) in a sprite of its own, vw x vh
-    // texels (0: the game's letter), whose font pixels are vp quarter texels tall and vp * vsq wide (vsq 2 in 640-wide
-    // modes, where a texel is half as wide as tall); its baseline row ends PIXEL_TOP + 2 font pixels below the sprite's top
-    u8 vw = 0, vh = 0, vp = 0, vsq = 0;
-    u8 vadv = 0;            // the font's advance, font pixels (spacing included)
+    // the letter is drawn in the port's font (hd_text_letter) in a sprite of its own, vw x vh texels (0: the font has
+    // no such letter, the game's is drawn), vem texels an em tall and vsq times as wide (vsq 2 in 640-wide modes, where
+    // a texel is half as wide as tall); its pen starts vleft texels and vphase quarters of one from the sprite's left
+    // edge and its baseline is vbase texels below the sprite's top
+    u8 vw = 0, vh = 0, vsq = 0, vleft = 0, vbase = 0, vphase = 0;
+    float vem = 0, vadv = 0; // vadv: the font's advance, texels
     u8 fill, f0, f1;        // fill = 1: a gradient letter (font E) whose inside is drawn from palette entries f0..f1
     std::vector<u8> idx;    // w*h palette indices
     u16 pal[16];
@@ -404,16 +405,16 @@ void hd_text_vram_changed();
 const HdGlyph* hd_text_glyph(int id);
 // input of the GPU reconstruction: fw x fh pairs (opacity, coverage 0 rim .. 255 letter), rows pitch pairs apart
 void hd_text_source(const HdGlyph& g, u8* rgba, int pitch, int& fw, int& fh);
-// font = pixel: the letter's atlas cell (cw x ch pixels, as ps_glyph writes it) in Pixel Operator Bold; false = no such letter
-bool hd_text_pixel(const HdGlyph& g, u32* rgba, int cw, int ch);
-// font = pixel: letter code drawn like letter from (same font, size and colours) though the game never drew it; -1 none
-int hd_text_synth(int from, u8 code);
+// the letter's atlas cell (cw x ch pixels, as ps_glyph writes it) in the port's font; false = no such letter
+bool hd_text_letter(const HdGlyph& g, u32* rgba, int cw, int ch);
+// letter code drawn like letter from (same font, size and colours; the game may never have drawn it), its pen `phase`
+// quarters of a texel further right; -1 none
+int hd_text_like(int from, u8 code, int phase);
 // the shown language (online on the European disc: the player's own while the match runs in English): a line of the
 // game's English text (its letters, no spaces) in that language, or nullptr (not a line of the text, or not on)
 const std::string* hd_text_translate(const std::string& letters);
 std::vector<std::string> cd_text_lines(int lang); // cdrom.cpp: the European disc's text in that language, 281 lines
-// font = pixel: the width of a space in a line of font f's letters, font pixels
-const int PIXEL_SPACE = 4;
+float hd_text_space(const HdGlyph& g); // the width of a space between letters like g, texels
 bool gamepad_init();
 void gamepad_shutdown();
 int gamepad_poll(int first_player); // returns the InputDevice family used this frame, or -1

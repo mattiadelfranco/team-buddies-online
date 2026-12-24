@@ -1,4 +1,5 @@
-// hd_text.cpp - the game's letters drawn from smooth high-resolution reconstructions (hardware renderer).
+// hd_text.cpp - the game's letters drawn in the port's font (Lilita One; hardware renderer), a letter the font lacks
+// from a smooth high-resolution reconstruction of the game's.
 //
 // The game writes with three fonts, 8, 12 and 16 texels high: 4bpp sprites anti-aliased against black through
 // a palette (white letter, grey edge texels). Upscaled, they show blocks (nearest), blur (bilinear) or
@@ -12,8 +13,10 @@
 // Gradient letters (font E, the park map's titles): an outline drawn like the others around a fill whose colour
 // runs through palette entries 1..7 with the row; the fill gets its own edge and a smooth position field.
 #include "psx.h"
+#include "vector_art.h"
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <unordered_map>
@@ -69,6 +72,22 @@ static bool two_tone(const HdGlyph& g) {
     return true;
 }
 
+// the letter's sprite in the port's font: its capitals as tall as the game's font's; false: no such letter
+static const float CAP = 0.71f, RIM = 0.08f; // the capitals' height and the rim's width, ems
+static bool metrics(HdGlyph& g) {
+    static const float k_cap[7] = {6.75f, 6.75f, 6.75f, 6.75f, 11.25f, 13.5f, 6.75f}; // texels, per font (A B C D E H I)
+    g.vw = 0;
+    g.vem = k_cap[std::min<int>(g.font, 6)] / CAP;
+    const float adv = g.code ? vec_text_width(std::string(1, (char)g.code), g.vem) : 0;
+    if (adv <= 0) return false;
+    g.vadv = adv * g.vsq;
+    g.vleft = (u8)std::ceil(g.vem * (RIM + 0.04f) * g.vsq);
+    g.vbase = (u8)std::ceil(g.vem * (0.98f + RIM));
+    g.vw = (u8)std::min(255.f, std::ceil(g.vadv + 2 * g.vleft + 0.75f));
+    g.vh = (u8)(g.vbase + std::ceil(g.vem * (0.24f + RIM)));
+    return true;
+}
+
 static int find(u16 texpage, u16 clut, int u0, int v0, int w, int h) {
     static std::unordered_map<u64, const KnownGlyph*> known;
     static bool size_ok[HD_TEXT_MAX_W + 1][HD_TEXT_MAX_H + 1];
@@ -104,20 +123,10 @@ static int find(u16 texpage, u16 clut, int u0, int v0, int w, int h) {
         g.pal[k] = vram[cy * 1024 + ((cx + k) & 1023)];
         mix(key, g.pal[k]);
     }
-    // font = pixel: the glyph's metrics (the same letter in a 640-wide mode is a letter of its own)
-    if (g_settings.font == 1)
-        if (const PixelGlyph* v = pixel_glyph(g.code)) {
-            // font pixels in quarter texels, per font (A B C D E H I): the font's capitals about as tall as the game's
-            static const u8 k_px4[7] = {3, 3, 3, 3, 5, 6, 3};
-            const DisplayInfo d = gpu_display();
-            const int sq = d.w > 0 && d.h > 0 && d.w * 240 >= 480 * std::max(d.h, 200) ? 2 : 1;
-            g.vp = k_px4[std::min<int>(g.font, 6)];
-            g.vsq = (u8)sq;
-            g.vadv = v->w;
-            g.vw = (u8)(((v->w + 2) * g.vp * sq + 3) / 4);
-            g.vh = (u8)(((PIXEL_ROWS + 2) * g.vp + 3) / 4);
-            mix(key, 0x10000u + sq);
-        }
+    // the glyph's metrics in the port's font (the same letter in a 640-wide mode is a letter of its own)
+    const DisplayInfo d = gpu_display();
+    g.vsq = d.w > 0 && d.h > 0 && d.w * 240 >= 480 * std::max(d.h, 200) ? 2 : 1;
+    if (metrics(g)) mix(key, 0x10000u + g.vsq);
     auto it = s_by_key.find(key);
     if (it != s_by_key.end()) return it->second;
     // rim and letter colours: the darkest and brightest opaque entries the letter uses (a gradient letter's
@@ -137,7 +146,7 @@ static int find(u16 texpage, u16 clut, int u0, int v0, int w, int h) {
         g.f0 = (u8)f0;
         g.f1 = (u8)f1;
     }
-    if (g_settings.font != 1 && !two_tone(g)) return s_by_key[key] = -1; // the pixel font takes only its two colours
+    if (!g.vw && !two_tone(g)) return s_by_key[key] = -1; // the port's font takes only its two colours
     s_glyphs.push_back(std::move(g));
     s_by_key[key] = (int)s_glyphs.size() - 1;
     return (int)s_glyphs.size() - 1;
@@ -145,7 +154,7 @@ static int find(u16 texpage, u16 clut, int u0, int v0, int w, int h) {
 
 void hd_text_apply(GpuDrawState& ds, int u0, int v0, int w, int h) {
     ds.glyph = -1;
-    if (!g_settings.hd_text || g_settings.renderer != 1 || ds.icon >= 0 || w <= 0 || h <= 0) return;
+    if (g_settings.renderer != 1 || ds.icon >= 0 || w <= 0 || h <= 0) return;
     if (((ds.texpage >> 7) & 3) != 0 || ds.tex_mask_x || ds.tex_mask_y) return; // 4bpp, no texture window
     if (s_cache_gen != s_vram_gen) { s_cache.clear(); s_cache_gen = s_vram_gen; }
     if (s_cache.size() > 8192) s_cache.clear();
@@ -202,61 +211,86 @@ void hd_text_source(const HdGlyph& g, u8* rgba, int pitch, int& fw, int& fh) {
             rgba[(j * pitch + i) * 4 + 3] = pos;
         }
 }
-// ---------------------------------------------------------------- font = pixel
-// The letter drawn in Pixel Operator Bold instead, in a sprite of its own size (HdGlyph::vw x vh; gpu.cpp sets each line of
-// letters again with the font's advances, text_flush): its cell in the glyph atlas, (vw + 2 * HD_TEXT_PAD) x
+// ---------------------------------------------------------------- the port's font
+// The letter drawn in Lilita One (vector_art.cpp) instead, in a sprite of its own size (HdGlyph::vw x vh; gpu.cpp sets each
+// line of letters again with the font's advances, text_flush): its cell in the glyph atlas, (vw + 2 * HD_TEXT_PAD) x
 // (vh + 2 * HD_TEXT_PAD) texels at HD_TEXT_K pixels each, filled on the CPU as ps_glyph would: coverage 1 the letter,
-// 0 its rim (a font pixel of outline in the game's rim colour), opacity, fill (a gradient letter's inside: the letter)
-// and the fill's position (top to bottom). Font pixels are whole half texels (per font: k_px2), so the letters stay
-// crisp pixel art of one size in every line.
-static const PixelGlyph k_pixel[] = {
-#include "pixel_font.inc"
-};
-
-const PixelGlyph* pixel_glyph(u8 code) {
-    for (const PixelGlyph& g : k_pixel) if (g.code == code) return &g;
-    return nullptr;
+// 0 its rim in the game's rim colour, opacity, fill (a gradient letter's inside: the letter) and the fill's position
+// (top to bottom of the capitals).
+namespace {
+struct Shape { std::vector<u8> in, all; int w, h; }; // the letter, and it with its rim (0-255), HD_TEXT_K pixels a texel's height
+}
+// the shape of g's letter with its pen vleft / vsq texels in: the same for every colour, place and width of a texel
+static const Shape& shape_of(const HdGlyph& g) {
+    static std::unordered_map<u32, Shape> kept;
+    Shape& s = kept[(u32)(g.vem * 64) << 12 | (u32)g.vsq << 8 | g.code];
+    if (!s.in.empty()) return s;
+    const float K = (float)HD_TEXT_K, rim = g.vem * RIM * K;
+    const int W = s.w = g.vw * HD_TEXT_K / g.vsq, H = s.h = g.vh * HD_TEXT_K, R = (int)rim + 1;
+    static VecPic pic;
+    pic.size(W, H);
+    vec_letter(pic, (char)g.code, {(g.vleft + g.vadv / 2) * K / g.vsq, g.vbase * K, g.vem * K}, 0xFFFFFF);
+    // the rim: how far a pixel is from the letter, from each row's nearest pixel of it
+    std::vector<int> near((size_t)W * H);
+    s.in.resize(near.size());
+    s.all.assign(near.size(), 0);
+    for (int y = 0; y < H; y++) {
+        int* n = &near[(size_t)y * W];
+        for (int x = 0; x < W; x++) {
+            const u8 a = s.in[(size_t)y * W + x] = (u8)(pic.px[(size_t)y * W + x] >> 24);
+            n[x] = a > 127 ? 0 : x ? n[x - 1] + 1 : 9999;
+        }
+        for (int x = W - 2; x >= 0; x--) n[x] = std::min(n[x], n[x + 1] + 1);
+    }
+    std::vector<int> d(W);
+    for (int y = 0; y < H; y++) {
+        std::fill(d.begin(), d.end(), 1 << 30);
+        for (int j = std::max(0, y - R); j <= std::min(H - 1, y + R); j++) {
+            const int* n = &near[(size_t)j * W];
+            const int v = (y - j) * (y - j);
+            for (int x = 0; x < W; x++) d[x] = std::min(d[x], std::min(n[x], 9999) * std::min(n[x], 9999) + v);
+        }
+        for (int x = 0; x < W; x++) s.all[(size_t)y * W + x] = (u8)(255 * std::clamp(rim + 0.5f - std::sqrt((float)d[x]), 0.f, 1.f));
+    }
+    return s;
 }
 
-bool hd_text_pixel(const HdGlyph& g, u32* rgba, int cw, int ch) {
-    if (g_settings.font != 1 || !g.vw) return false;
-    const PixelGlyph* v = pixel_glyph(g.code);
-    if (!v) return false;
+bool hd_text_letter(const HdGlyph& g, u32* rgba, int cw, int ch) {
+    if (!g.vw) return false;
     memset(rgba, 0, (size_t)cw * ch * 4);
-    const int py = g.vp * HD_TEXT_K / 4, px = g.vp * g.vsq * HD_TEXT_K / 4, o = HD_TEXT_PAD * HD_TEXT_K; // cell pixels
-    auto on = [&](int r, int c) { return r >= 0 && r < PIXEL_ROWS && c >= 0 && c < v->w && (v->rows[r] >> c & 1); };
-    for (int y = o; y < ch - o; y++)
-        for (int x = o; x < cw - o; x++) {
-            const int r = (y - o) / py - 1, c = (x - o) / px - 1; // a font pixel of outline all round
-            bool letter = on(r, c), rim = false;
-            for (int dy = -1; dy <= 1 && !letter; dy++)
-                for (int dx = -1; dx <= 1; dx++) rim |= on(r + dy, c + dx);
-            if (!letter && !rim) continue;
-            u8* t = (u8*)&rgba[(size_t)y * cw + x];
-            t[0] = letter ? 255 : 0; // coverage
-            t[1] = 255;              // opacity
-            t[2] = letter && g.fill ? 255 : 0;
-            t[3] = (u8)std::clamp((r - (PIXEL_TOP - PIXEL_CAP + 1)) * 255 / (PIXEL_CAP - 1), 0, 255); // gradient: top to bottom
+    const Shape& s = shape_of(g);
+    const int o = HD_TEXT_PAD * HD_TEXT_K, right = g.vphase * HD_TEXT_K / 4;
+    const float cap = g.vem * CAP;
+    for (int y = 0; y < s.h && y < ch - 2 * o; y++)
+        for (int x = right; x < cw - 2 * o; x++) {
+            const int sx = (x - right) / g.vsq;
+            if (sx >= s.w) break;
+            const size_t i = (size_t)y * s.w + sx;
+            if (!s.all[i]) continue;
+            u8* t = (u8*)&rgba[(size_t)(y + o) * cw + x + o];
+            t[0] = s.in[i];
+            t[1] = s.all[i];
+            t[2] = g.fill ? s.in[i] : 0;
+            t[3] = (u8)std::clamp((int)(((float)y / HD_TEXT_K - (g.vbase - cap)) * 255 / cap), 0, 255);
         }
     return true;
 }
 
-// font = pixel: a letter the game never drew, made from one it did (same font, size and colours); its sprite is the
-// pixel font's (hd_text_pixel), so no texels of the game are needed
-int hd_text_synth(int from, u8 code) {
+int hd_text_like(int from, u8 code, int phase) {
     static std::unordered_map<u32, int> made;
-    if (from < 0 || from >= (int)s_glyphs.size() || g_settings.font != 1) return -1;
-    const u32 key = (u32)from << 8 | code;
+    if (from < 0 || from >= (int)s_glyphs.size() || !s_glyphs[from].vw) return -1;
+    if (s_glyphs[from].code == code && s_glyphs[from].vphase == phase) return from;
+    const u32 key = (u32)from << 10 | (u32)code << 2 | (u32)phase;
     if (auto it = made.find(key); it != made.end()) return it->second;
-    const PixelGlyph* v = pixel_glyph(code);
-    if (!v || !s_glyphs[from].vw || s_glyphs.size() >= MAX_GLYPHS) return made[key] = -1;
     HdGlyph g = s_glyphs[from];
     g.code = code;
-    g.vadv = v->w;
-    g.vw = (u8)(((v->w + 2) * g.vp * g.vsq + 3) / 4);
+    g.vphase = (u8)phase;
+    if (!metrics(g) || s_glyphs.size() >= MAX_GLYPHS) return made[key] = -1;
     s_glyphs.push_back(std::move(g));
     return made[key] = (int)s_glyphs.size() - 1;
 }
+
+float hd_text_space(const HdGlyph& g) { return vec_text_width(" ", g.vem) * g.vsq; }
 
 // ---------------------------------------------------------------- the shown language
 // Online every machine runs the European disc in English (rt_language), so the match is computed alike everywhere; the
