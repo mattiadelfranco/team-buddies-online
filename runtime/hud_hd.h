@@ -88,6 +88,8 @@ struct HdMenu {
     std::vector<HdMenuText> texts;
     std::vector<HdMenuBar> bars;
     float sel[4] = {};        // the box in the gold frame (x, y, w, h), w = 0: none
+    float ask[4] = {};        // a question over the screen, its box (x, y, w, h), w = 0: none; its words and buttons are the
+    size_t ask_texts = 0, ask_pics = 0; // last of texts and pics, from these on
 };
 const char* hd_menu_word(int n, int lang); // of hd_menu_words.inc or the disc's level names; nullptr: none
 void hd_menu_levels();                      // reads those names, the first time

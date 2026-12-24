@@ -11,6 +11,11 @@ struct HdMenuPic;
 bool hd_front_packet(u32 addr); // a packet of the list going out (hud_source.cpp); true: a text the port draws, left out
 void hd_front_list_end();
 void hd_front_frame();          // a frame was shown
+void hd_front_more(bool on);    // the port's own words for the menus' frame just built come now (true) and are done (false)
+void hd_front_piece(int n, int x, int y, int w, int h);
+void hd_front_ask_begin();
+void hd_front_ask_end(int x, int y, int w, int h);
+void hd_front_reset();
 const FpsOverlay* hd_front_overlay(int ww, int wh); // nullptr: the picture shown is not one of the menus'
 std::string cd_custom_map_name(); // cdrom.cpp: BATTLE SELECT's map when it is not one of the disc's list, in capitals
 // cdrom.cpp: a disc battle map's place among BATTLE SELECT's; -1: another map is picked, own its name - empty when it brings a

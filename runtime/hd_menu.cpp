@@ -420,7 +420,11 @@ void line(Sheet& s, const HdMenuText& t, int state, float win_x) {
         size = 36;
     } else if (state == CONTROL) size = std::min(size, 50.f), room = 500;
     else if (state == OPTIONS) size = std::min(size, 54.f), room = middle > 440 ? 390 : 470;
-    else if (state == TEAM_SELECT) size = 38, room = 330, my -= 9;
+    else if ((state == TEAM_SELECT || state == BATTLE_SELECT) && t.y > 215 && std::fabs(middle - 320) < 4) { // online: what to do now
+        size = 42, room = 900, mx = 720, align = 0;
+        const float w = std::min(room, vec_text_width(t.s, size)) + 56;
+        s.plate(mx - w / 2, my - 31, w, 62, 22, PLATE_NIGHT);
+    } else if (state == TEAM_SELECT) size = 38, room = 330, my -= 9;
     else if (state == HD_BRIEFING) size = 40, room = t.scroll ? 1080.f : 2 * (win_x * SX - 32 - mx);
     else if (state == HD_PARK && t.y > 225) room = std::min(room, 290.f); // the row of buttons
     else if (state == GAME_SELECT) size = 60, room = 640;
@@ -455,8 +459,10 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
     const float down = m.state == TEAM_SELECT ? CARD_DOWN : 0;
     // the arrows' red outline goes under the arrow, whichever the game draws first
     if (m.sel[2] > 0) s.plate(m.sel[0] * SX - 16, m.sel[1] * SY - 14 + down, m.sel[2] * SX + 32, m.sel[3] * SY + 28 - down, 40, PLATE_GOLD);
-    for (const HdMenuPic& q : m.pics) if (q.n < 256 || q.n > 257) picture(s, q, m);
-    for (const HdMenuPic& q : m.pics) if (q.n == 256 || q.n == 257) picture(s, q, m);
+    const bool ask = m.ask[2] > 0;
+    const size_t pics = ask ? m.ask_pics : m.pics.size(), texts = ask ? m.ask_texts : m.texts.size();
+    for (size_t i = 0; i < pics; i++) if (m.pics[i].n < 256 || m.pics[i].n > 257) picture(s, m.pics[i], m);
+    for (size_t i = 0; i < pics; i++) if (m.pics[i].n == 256 || m.pics[i].n == 257) picture(s, m.pics[i], m);
     for (const HdMenuBar& b : m.bars) {
         const float x = b.x * SX, y = b.y * SY + b.h * SY / 2 - 20, bw = b.w * SX;
         vec_rect(p, s.X(x - 5), (y - 5) * u, (bw + 10) * u, 50 * u, 14 * u, INK);
@@ -494,5 +500,15 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
         if (title) s.words(title, 720, 150, 170, 1200, YELLOW);
         if (!m.name.empty()) s.words(m.name, 720, 330, 84, 1200);
     }
-    for (const HdMenuText& t : m.texts) if (!t.scroll) line(s, t, m.state, m.win[0]);
+    for (size_t i = 0; i < texts; i++) if (!m.texts[i].scroll) line(s, m.texts[i], m.state, m.win[0]);
+    if (!ask) return;
+    s.plate(m.ask[0] * SX, m.ask[1] * SY, m.ask[2] * SX, m.ask[3] * SY, 26, PLATE_NIGHT);
+    for (size_t i = pics; i < m.pics.size(); i++) {
+        const HdMenuPic& q = m.pics[i];
+        button(s, q, (q.x + q.w / 2) * SX, (q.y + q.h / 2) * SY);
+    }
+    for (size_t i = texts; i < m.texts.size(); i++) {
+        const HdMenuText& t = m.texts[i];
+        s.text(t.s, (t.x + t.w / 2) * SX, (t.y + t.h / 2) * SY, i == texts ? 60 : 42, i < texts + 2 ? m.ask[2] * SX - 60 : 280, t.colour);
+    }
 }
