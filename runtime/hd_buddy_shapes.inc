@@ -2,7 +2,7 @@
 enum { K_TROOPER, K_HURT, K_COMMANDO, K_NINJA, K_MEDIC, K_STEALTH, K_SUPERB, K_CYBORG, KIND_PICS, ICE = KIND_PICS }; // ICE: worn when frozen
 enum { ASLEEP = KIND_PICS * 18, HEALED };
 enum Mood : u8 { F_CALM, F_SMIRK, F_HAPPY, F_FOCUS, F_ANGRY, F_SCREAM, F_PAIN, F_SAD, F_WORRY, F_LAUGH, F_COLD, F_EFFORT, F_SLEEP, F_KO, F_CALM_BLINK, F_SMIRK_BLINK, F_HAPPY_BLINK, F_FOCUS_BLINK, MOODS };
-static const u8 TEAMS[10][2][3] = {{{56,110,182},{34,66,130}},{{168,98,60},{110,58,36}},{{127,174,62},{76,110,38}},{{124,124,140},{80,80,95}},{{238,127,28},{168,76,16}},{{238,111,140},{168,60,92}},{{146,56,192},{88,30,126}},{{222,62,32},{150,28,34}},{{236,203,28},{160,124,12}},{{233,236,238},{154,162,168}}};
+static const u8 TEAMS[10][2][3] = {{{56,110,182},{34,66,130}},{{168,98,60},{110,58,36}},{{127,174,62},{76,110,38}},{{124,124,140},{80,80,95}},{{238,127,28},{168,76,16}},{{244,112,122},{174,58,68}},{{146,56,192},{88,30,126}},{{222,62,32},{150,28,34}},{{226,230,42},{148,150,14}},{{233,236,238},{154,162,168}}};
 // what is painted: colour (a name above 0xFFFFFF), first point and count, first index and count
 struct PaintOp { u32 colour; u32 p, np, i, ni; };
 static const u16 OP_P[] = {
