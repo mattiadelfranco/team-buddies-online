@@ -20,3 +20,6 @@ Everything here is drawn by code; nothing comes from the disc or from the PC ver
 cabin and a hatch on the roof. It needs `parts.js` and `arms.js` of `hd-test/armi-oggetti/` (branch
 `claude/project-thread-lnpf12`): put the three files in a folder `armi/` beside `node_modules`, `shot.js` and `basi.html`,
 then `node shot.js basi.html t=red out.png` (`t` team, `w` worlds, `v=low` view from nearer the ground).
+
+`basi-mondi.json.gz` holds the same as triangles (`node dump.js export_basi.html x basi-mondi.json.gz`), with today's tower
+as `ora` to place them by; the `note` inside says how to read it. `basi-*.png` show the eight of them.
