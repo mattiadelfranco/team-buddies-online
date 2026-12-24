@@ -2366,7 +2366,7 @@ static void seat_name(const std::string& name, bool reg, Rc s) {
     using namespace ui;
     const float w = s.w - 22;
     if (reg || text_width(L"[GUEST]" + plat::from_utf8(name), F_LABEL) <= w) { player_name(name, reg, {s.x + 14, s.y + 10, w, 20}, F_LABEL, col::on_surface); return; }
-    text(L"[GUEST]", {s.x + 14, s.y + 3, w, 16}, F_LABEL_SMALL, col::outline);
+    text(L"[GUEST]", {s.x + 14, s.y + 3, w, 16}, F_LABEL_SMALL, col::on_surface_variant);
     text(plat::from_utf8(name), {s.x + 14, s.y + 18, w, 20}, F_LABEL, col::on_surface);
 }
 

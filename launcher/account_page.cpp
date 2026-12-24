@@ -93,7 +93,7 @@ float player_name(const std::string& name, bool registered, Rc r, Font f, u32 c)
     const std::wstring n = plat::from_utf8(name);
     if (!registered) {
         const float gw = text_width(L"[GUEST]", f);
-        text(L"[GUEST]", {r.x, r.y, std::min(gw + 2, r.w), r.h}, f, col::outline);
+        text(L"[GUEST]", {r.x, r.y, std::min(gw + 2, r.w), r.h}, f, col::on_surface_variant);
         text(n, {r.x + gw, r.y, std::max(0.0f, r.w - gw), r.h}, f, c);
         return std::min(r.w, gw + text_width(n, f));
     }
@@ -186,7 +186,7 @@ void account_ask(const AccountApp& a) {
     sign_button({l.x + 24, l.b() - 64, l.w - 48, 44}, true, v);
     name_box({r.x + 24, r.b() - 148, r.w - 48, 44});
     const std::string n = settings_nickname(s_text);
-    player_name(n.empty() ? "Name" : n, false, {r.x + 24, r.b() - 96, r.w - 48, 22}, F_TITLE, n.empty() ? col::outline : col::on_surface);
+    player_name(n.empty() ? "Name" : n, false, {r.x + 24, r.b() - 96, r.w - 48, 22}, F_TITLE, n.empty() ? col::on_surface_variant : col::on_surface);
     if (button_tonal(ID_ACC_GUEST, {r.x + 24, r.b() - 64, r.w - 48, 44}, L"Play as a guest", 0, name_ok())) save_guest(a);
 }
 
