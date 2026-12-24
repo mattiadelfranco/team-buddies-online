@@ -3,7 +3,7 @@ Pixel Operator pixel font
 
 Used by: runtime/pixel_font.inc (the glyphs of Pixel Operator Bold as bits, made by tools/pixel_font.py from
 PixelOperator-Bold.ttf), drawn by runtime/hd_text.cpp (font = pixel) and runtime/hud_modern.cpp (the modern HUD's
-numbers), and launcher/hud_preview.inc (the launcher's preview of the modern HUD, made by tools/hud_preview.py).
+numbers).
 
 Pixel Operator, version 2018.10.04-1, by Jayvee Enaguas (HarvettFox96), dedicated to the public domain under
 Creative Commons CC0 1.0 Universal (below). Source: https://notabug.org/HarvettFox96/ttf-pixeloperator

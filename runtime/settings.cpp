@@ -109,6 +109,7 @@ void settings_load(const std::string& path) {
         for (int i = 0; i < AA_COUNT; i++) if (kv["anti_aliasing"] == k_aa_names[i]) s.anti_aliasing = i;
     B("widescreen_hack", s.widescreen);
     B("widescreen_2d", s.widescreen_2d);
+    B("hd_graphics", s.hd_graphics);
     I("hud_scale", s.hud_scale);
     if (kv.count("hud_style")) s.hud_style = kv["hud_style"] == "modern" ? 1 : 0;
     B("hud_asked", s.hud_asked);
@@ -265,6 +266,8 @@ bool settings_save(const std::string& path) {
         f << "; with the widescreen hack: menus, loading screens and movies at 4:3, the HUD at its proper width\n";
         f << "; near the screen's edges (hardware renderer)\n";
         f << "widescreen_2d = " << b(s.widescreen_2d) << "\n";
+        f << "; hd_graphics (BETA): the game drawn in the new HD look (hardware renderer)\n";
+        f << "hd_graphics = " << b(s.hd_graphics) << "\n";
         f << "; hud_scale: the battle HUD's size in percent (50-100), each piece towards its own corner (hardware\n";
         f << "; renderer, with widescreen_2d)\n";
         f << "hud_scale = " << s.hud_scale << "\n";
