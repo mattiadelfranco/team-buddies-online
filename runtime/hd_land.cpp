@@ -65,6 +65,7 @@ struct Look { // a picture with its colours
     bool plain[4] = {};  // each corner of the picture (bit 0 right, bit 1 bottom): one colour there, and which
     Rgb corner[4] = {};
     Rgb mean = {};       // of what is not those colours
+    Rgb whole = {};      // the same with the fringe over a rock
     bool along = false;  // its lines run left to right
     std::vector<Mark> marks;
     float wide = 0;      // of a plate or a lamp: how far its middle reaches, 0: it is none
@@ -249,6 +250,7 @@ const Look& read_look(int px, int py, u16 clut) { // the 64 x 64 square at that 
         }
     }
     l.mean = {(float)(r / count), (float)(g / count), (float)(b / count)};
+    l.whole = l.mean;
     if (l.shape != ' ') { // the rock alone, below the fringe over it; its hue from its lighter half, as all rock is brown in the cracks
         std::vector<int> all;
         for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) {
@@ -327,16 +329,17 @@ Rgb liquid_of(Rgb c) {
     if (c.r > c.g * 1.35f && c.g > c.b * 1.3f) return {128, 38, 22};  // mud, dark red
     return richer(c, 1.3f, 130);                                      // poison
 }
-Wall wall_of(char kind, Rgb c, float rise) {
+Wall wall_of(char kind, Rgb c, float rise, float red = 0) { // red: how much more red than green there is in a run of striped rock, which has two colours
     Wall w{kind, {}, {}, {}, {}, rise};
     const float high = std::max({c.r, c.g, c.b}), low = std::min({c.r, c.g, c.b}), sat = (high - low) / std::max(high, 1.f);
     if (kind == 'H') return {kind, {10, 98, 26}, {42, 152, 56}, {8, 70, 20}, {122, 214, 100}, rise};
     if (kind == 'R' && c.r > c.g * 1.25f && c.b > c.g * 0.78f && c.b < c.g * 0.9f && high > 180) return {kind, {150, 82, 62}, {214, 134, 106}, {100, 48, 34}, {250, 210, 188}, rise}; // the snow's coral rock
     if (kind == 'S' && c.b > c.r + 15 && c.r > 180) return {kind, {72, 94, 140}, {130, 158, 208}, {48, 60, 92}, {214, 228, 250}, rise}; // banks of ice
     if (kind == 'T' && c.r >= c.g && c.r < c.g * 1.25f && c.b > c.g * 0.2f && c.b < c.g * 0.4f) return {kind, {116, 122, 24}, {190, 198, 50}, {66, 70, 12}, {232, 234, 124}, rise}; // the jungle's striped rock
+    if (kind == 'T' && c.r > c.g * 1.06f && c.b > c.g * 0.88f && c.r > 190 && red > 1.15f) return {kind, {130, 95, 84}, {204, 155, 139}, {84, 54, 50}, {244, 214, 200}, rise};
     if (kind == 'T' && c.r > c.g * 1.06f && c.b > c.g * 0.88f && c.r > 190) return {kind, {126, 122, 74}, {204, 200, 132}, {80, 78, 44}, {240, 238, 200}, rise}; // the farm's, with a white fence on it or without
     if (kind == 'R' && high < 62 && std::fabs(c.r - c.g) < 3) return {kind, {50, 66, 26}, {88, 110, 50}, {30, 42, 14}, {170, 188, 140}, rise}; // the jungle's black rock
-    if (kind == 'T' && c.r > 198 && c.b > c.g * 0.54f && c.b < c.g * 0.7f) return {kind, {120, 124, 44}, {200, 204, 88}, {74, 76, 26}, {236, 238, 170}, rise}; // the woods' striped rock
+    if (kind == 'T' && c.r > 198 && red < 1.08f && c.b > c.g * 0.54f && c.b < c.g * 0.7f) return {kind, {120, 124, 44}, {200, 204, 88}, {74, 76, 26}, {236, 238, 170}, rise}; // the woods' striped rock
     if (is(kind, "RTM") && c.r >= c.g && c.g > c.b * 1.04f && sat > 0.38f && c.r < c.g * 2.1f) return {kind, {128, 74, 14}, {196, 122, 34}, {88, 48, 8}, {236, 180, 96}, rise}; // toffee
     if (is(kind, "RT") && c.r > c.g * 1.7f && std::fabs(c.g - c.b) < 8 && c.r > 120) return {kind, {146, 80, 82}, {208, 134, 126}, {100, 48, 54}, {250, 216, 198}, rise}; // the desert's pink rock
     if (is(kind, "RTMS") && c.r >= c.g && c.g > c.b && sat > 0.38f && high > 150 && c.r < c.g * 1.4f) return {kind, {182, 118, 32}, {238, 180, 70}, {124, 74, 14}, {255, 228, 150}, rise}; // sand
@@ -657,6 +660,7 @@ void lay_walls() {
     }
     // one colour for a whole run of walls: the middle one of its squares, whose pictures also show what lies beside
     static int size[N][N];
+    static float red[N][N]; // of the middle one of its squares, with its fringe
     std::vector<std::vector<int>> few;
     std::memset(seen, 0, sizeof seen);
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
@@ -677,6 +681,10 @@ void lay_walls() {
         for (auto& v : c) std::nth_element(v.begin(), v.begin() + (long)(v.size() / 2), v.end());
         const Rgb m = {c[0][run.size() / 2], c[1][run.size() / 2], c[2][run.size() / 2]};
         for (int i : run) { s.what[i / N][i % N] = wall_of(kind(i), m, rise_of(i % N, i / N)); size[i / N][i % N] = (int)run.size(); }
+        std::vector<float> redder;
+        for (int i : run) { const Rgb& w = s.look[i / N][i % N].whole; redder.push_back(w.r / std::max(w.g, 1.f)); }
+        std::nth_element(redder.begin(), redder.begin() + (long)(run.size() / 2), redder.end());
+        for (int i : run) red[i / N][i % N] = redder[run.size() / 2];
         if (is(kind(run[0]), BUILT)) for (int i : run) { // as high as beside, so that the shade stays the same along it
             float high = 0;
             for (int k = 0; k < 9; k++) { const int a = i % N + k % 3 - 1, b = i / N + k / 3 - 1; if (a >= 0 && b >= 0 && a < N && b < N && s.wall[b][a] && is(s.look[b][a].kind, BUILT)) high = std::max(high, rise_of(a, b)); }
@@ -687,7 +695,14 @@ void lay_walls() {
     std::map<std::pair<char, u64>, std::pair<Rgb, int>> rocks; // rock and earth: one colour for every palette they come in
     auto kin = [](const Look& l) { return std::make_pair(is(l.kind, "RT") ? 'R' : l.kind, l.palette); };
     for (auto& row : s.look) for (const Look& l : row) if (l.shape != ' ') { auto& q = rocks[kin(l)]; q.first = {q.first.r + l.mean.r, q.first.g + l.mean.g, q.first.b + l.mean.b}; q.second++; }
-    for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) if (const Look& l = s.look[z][x]; l.shape != ' ') { const auto& q = rocks[kin(l)]; s.what[z][x] = wall_of(l.kind, mul(q.first, 1.f / (float)q.second), rise_of(x, z)); }
+    for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) if (const Look& l = s.look[z][x]; l.shape != ' ') { const auto& q = rocks[kin(l)]; s.what[z][x] = wall_of(l.kind, mul(q.first, 1.f / (float)q.second), rise_of(x, z), red[z][x]); }
+    for (int z = 1; z < N - 1; z++) for (int x = 1; x < N - 1; x++) if (s.look[z][x].shape != ' ' && is(s.look[z][x].kind, "RT")) { // one square of rock in a bank of earth is of that bank
+        int rock = 0, earth = -1;
+        for (int k = 0; k < 4; k++) if (const int i = z * N + x + (k == 0) - (k == 1) + N * ((k == 2) - (k == 3)); s.look[i / N][i % N].shape != ' ') { if (is(s.look[i / N][i % N].kind, "RT")) rock++; else if (s.look[i / N][i % N].kind == 'M') earth = i; }
+        if (rock || earth < 0) continue;
+        const float rise = s.what[z][x].rise;
+        s.what[z][x] = s.what[earth / N][earth % N]; s.what[z][x].rise = rise;
+    }
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) if (s.wall[z][x] && s.what[z][x].kind == 'N') // the band goes on where a picture has none
         for (int k = 0, best = 99; k < 25; k++) {
             const int a = x + k % 5 - 2, b = z + k / 5 - 2, far = std::abs(a - x) + std::abs(b - z);
@@ -739,7 +754,7 @@ void lay_patches() {
     std::memcpy(s.patch, keep, sizeof keep);
     static bool seen[C][C];
     std::memset(seen, 0, sizeof seen);
-    for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) { // the small ones go, and those a hollow would cut through
+    for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) { // the small ones go, and those that would fill half a hollow
         if (!s.patch[z][x] || seen[z][x]) continue;
         std::vector<V2> at = {{(float)x, (float)z}};
         seen[z][x] = true;
@@ -749,9 +764,19 @@ void lay_patches() {
             seen[b][a] = true;
             at.push_back({(float)a, (float)b});
         }
-        size_t foot = 0; // of its corners at a wall
+        std::vector<V2> room = at; // the level ground it lies on
+        static bool level[C][C];
+        std::memset(level, 0, sizeof level);
+        for (V2 q : at) level[(int)q.z][(int)q.x] = true;
+        for (size_t i = 0; i < room.size() && room.size() < 100; i++) for (int k = 0; k < 4; k++) {
+            const int c = (int)room[i].x, d = (int)room[i].z, a = c + (k == 0) - (k == 1), b = d + (k == 2) - (k == 3);
+            if (a < 0 || b < 0 || a > N || b > N || level[b][a] || split_by_wall(c, d, a, b) || std::fabs(s.h[b][a] - s.h[d][c]) > 0.12f) continue;
+            level[b][a] = true;
+            room.push_back({(float)a, (float)b});
+        }
+        int foot = 0; // how many of its corners lie at a wall
         for (V2 q : at) for (int c = 0; c < 4; c++) if (const int i = (int)q.x - (c & 1), j = (int)q.z - (c >> 1); i >= 0 && j >= 0 && i < N && j < N && s.wall[j][i]) { foot++; break; }
-        if (at.size() < 9 || foot * 3 > at.size()) for (V2 q : at) s.patch[(int)q.z][(int)q.x] = false;
+        if (at.size() < 9 || (room.size() < 100 && foot * 2 > (int)at.size())) for (V2 q : at) s.patch[(int)q.z][(int)q.x] = false;
     }
 }
 
@@ -2396,6 +2421,8 @@ void straighten(int x, int z) {
     }
     if (!up) return;
     const int along = up == 3 || up == 12 ? 1 : 2;
+    for (int k = 0; k < 4; k++) // but where its bank goes on over level ground, as a corner, it stays one too
+        if (const int i = x + (k == 0) - (k == 1), j = z + (k == 2) - (k == 3); i >= 0 && j >= 0 && i < N && j < N && s.look[j][i].kind == l.kind && s.look[j][i].shape == 'c' && rise_of(i, j) < 0.05f) return;
     for (int c = 0; c < 4; c++) s.turn[z][x][c] = (u8)((up >> c & 1 ? 0 : 2) + (c & along ? 1 : 0));
     l.shape = '=';
     l.plain[1] = l.plain[0];
@@ -2447,9 +2474,9 @@ void read_map(u32 tiles, u32 vertices) {
         auto [it, fresh] = looks.try_emplace({(u32)o.py << 16 | (u32)o.px, o.clut});
         if (fresh) it->second = read_look(o.px, o.py, o.clut);
         s.look[i / N][i % N] = it->second;
-        straighten(i % N, i / N);
         if (it->second.kind == 'A') s_pads.push_back(i);
     }
+    for (int i = 0; i < N * N; i++) straighten(i % N, i / N);
     for (int i = 0; i < N * N; i++) bank_up(i % N, i / N);
 }
 
