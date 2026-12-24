@@ -1,11 +1,14 @@
 // hd_world.h - trial of the HD look (TB_HD): ground drawn as shapes, ink around the models (hd_source.cpp, hd_ground.cpp)
 #pragma once
 #include "psx.h"
+#include "files.h"
 #include <functional>
+#include <string>
 #include <utility>
 #include <vector>
 
-bool hd_on();          // TB_HD names a folder
+bool hd_on();          // the HD look is on, and this map can take it (hd_source.cpp)
+const std::string& hd_dir(); // the folder of its files
 float hd_ink();        // the ink's width around models, in lines of a 240 line picture (TB_HD_INK), 0 = none
 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr

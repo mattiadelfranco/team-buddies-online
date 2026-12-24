@@ -260,9 +260,18 @@ bool hd_src_place(const HdPacket& h, int k, double (&at)[3]) {
     return true;
 }
 
+// The folder of the HD look's own files (backdrops, the plan of a ground, the drawings of weapons): hd/ beside the
+// program, or the one TB_HD names.
+const std::string& hd_dir() {
+    static const std::string dir = getenv("TB_HD") && *getenv("TB_HD") ? std::string(getenv("TB_HD")) : g_base_dir + PATH_SEP + "hd";
+    return dir;
+}
+
+// Asked for (TB_HD, for now), with the hardware renderer, which alone draws it. A map of another size than the game's
+// own 64 x 64 keeps the original look: the painters know only that size.
 bool hd_on() {
-    static const bool on = getenv("TB_HD") && *getenv("TB_HD");
-    return on;
+    static const bool on = getenv("TB_HD") && *getenv("TB_HD") && g_settings.renderer == 1;
+    return on && !MAP_BIG;
 }
 
 float hd_ink() {

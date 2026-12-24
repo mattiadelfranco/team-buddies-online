@@ -84,7 +84,7 @@ double s_tall = HIGH; // ... its height in squares, by its proportions
 bool s_own;       // a virtual map: the game's sky
 bool s_strip;     // ... and the renderer has the picture of the strip under its rim
 bool load(const std::string& name, bool toned = true) {
-    std::ifstream f(std::string(getenv("TB_HD")) + PATH_SEP + name, std::ios::binary);
+    std::ifstream f(hd_dir() + PATH_SEP + name, std::ios::binary);
     const std::vector<u8> png((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     tbmap::Image img;
     if (png.empty() || !tbmap::png_read(png.data(), png.size(), img, 8192)) return false;
