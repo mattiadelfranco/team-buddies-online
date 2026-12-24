@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <iterator>
 #include <map>
 
 namespace {
@@ -23,7 +24,19 @@ const Word k_words[] = {
 #include "hd_menu_words.inc"
 };
 
+// the levels' names on the player's disc, in the three languages (cd_level_titles), and the ones on BATTLE SELECT's cards
+// (pictures 15 on; -1: that map is no level, its name is in the list)
+std::vector<std::string> s_levels[3], s_cards[3];
+const int LEVEL_NAMES = 1000, CARD_NAMES = 15;
+const int CARD_LEVEL[] = {0, 6, 11, 8, 17, 21, 25, 31, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, 7, 19};
+
 const char* word(int n, int lang) {
+    const size_t l = lang > 0 && lang < 3 ? (size_t)lang : 0;
+    if (n >= LEVEL_NAMES && n < LEVEL_NAMES + 32) return (size_t)(n - LEVEL_NAMES) < s_levels[l].size() ? s_levels[l][n - LEVEL_NAMES].c_str() : nullptr;
+    if (n >= CARD_NAMES && n < CARD_NAMES + (int)std::size(CARD_LEVEL) && CARD_LEVEL[n - CARD_NAMES] >= 0) {
+        const size_t k = (size_t)CARD_LEVEL[n - CARD_NAMES];
+        return k < s_cards[l].size() ? s_cards[l][k].c_str() : nullptr;
+    }
     for (const Word& w : k_words)
         if (w.n == n) return lang > 0 && lang < 3 && w.t[lang] ? w.t[lang] : w.t[0];
     return nullptr;
@@ -32,6 +45,26 @@ const char* word(int n, int lang) {
 } // namespace
 
 const char* hd_menu_word(int n, int lang) { return word(n, lang); }
+
+// read once, on the game's thread, before a screen that names them is painted (hd_front.cpp paints on its own)
+void hd_menu_levels() {
+    static bool done;
+    if (done) return;
+    done = true;
+    for (int l = 0; l < 3; l++) {
+        s_levels[l] = cd_level_titles(l);
+        for (const std::string& s : s_levels[l]) s_cards[l].push_back(hd_two_lines(s));
+    }
+}
+
+// a long name in two lines, where it splits best
+std::string hd_two_lines(std::string s) {
+    size_t cut = std::string::npos;
+    for (size_t i = 0; i < s.size(); i++)
+        if (s[i] == ' ' && (cut == std::string::npos || std::max(i, s.size() - i) < std::max(cut, s.size() - cut))) cut = i;
+    if (cut != std::string::npos && s.size() > 9) s[cut] = '\n';
+    return s;
+}
 
 namespace {
 

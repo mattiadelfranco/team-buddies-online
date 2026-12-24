@@ -4,6 +4,7 @@
 #include "region.h"
 #include "psx.h"
 #include "hd_front.h"
+#include "hud_hd.h"
 #include "level_gen.h"
 #include "tbmap.h"
 #include "texpack.h"
@@ -407,15 +408,10 @@ static void pack_label(CPU* c, const Pack& p) {
     c->r[4] = EXTRA_SPRITE;
 }
 
-// a map's name as text for the HD look: capitals, in two lines when it is long
+// a map's name as text for the menus: capitals, in two lines when it is long
 static std::string shown_name(std::string s) {
     for (char& ch : s) if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
-    // two lines where a long one splits best
-    size_t cut = std::string::npos;
-    for (size_t i = 0; i < s.size(); i++)
-        if (s[i] == ' ' && (cut == std::string::npos || std::max(i, s.size() - i) < std::max(cut, s.size() - cut))) cut = i;
-    if (cut != std::string::npos && s.size() > 9) s[cut] = '\n';
-    return s;
+    return hd_two_lines(std::move(s));
 }
 static std::string extra_name(u32 m) { return m ? std::string(k_map48_name[0]) + " " + k_map48_name[1] : EXTRA_TAG[m]; }
 
@@ -694,6 +690,31 @@ static bool bind_files(const std::vector<u8>& bind, std::vector<std::pair<std::s
     }
     return true;
 }
+
+// The names of the levels: BUDDIES.DAT entry 1261, a BIND of a text a language (English, Italian, Spanish), a name a record
+// "=_C<name>#", in the order of the mission titles; a second "_C" in one starts a line.
+std::vector<std::string> cd_level_titles(int lang) {
+    std::vector<std::string> out;
+    std::vector<u8> bind;
+    std::vector<std::pair<std::string, std::vector<u8>>> files;
+    if (lang < 0 || !dat_entry(1261, bind) || !bind_files(bind, files) || (size_t)lang >= files.size()) return out;
+    const std::string all(files[lang].second.begin(), files[lang].second.end());
+    for (size_t a = 0, e; (a = all.find('=', a)) != std::string::npos && (e = all.find('#', a)) != std::string::npos; a = e) {
+        std::string s;
+        for (size_t i = a + 1; i < e; i++) {
+            u8 ch = (u8)all[i];
+            if (ch == '_') { i++; ch = ' '; }
+            if (ch <= ' ') { if (!s.empty() && s.back() != ' ') s += ' '; continue; }
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 0xE0 && ch < 0xFF && ch != 0xF7)) ch -= 0x20; // Latin-1
+            s += (char)ch;
+        }
+        while (!s.empty() && s.back() == ' ') s.pop_back();
+        out.push_back(s);
+    }
+    if (out.size() < 32) { plog("cd: %zu level names in language %d, not as expected: left alone\n", out.size(), lang); out.clear(); }
+    return out;
+}
+
 // the unit stats of map 0 (a BIND of ST*.BIN, STCOMMANDO.BIN first); map m's are the entry m after it
 static u32 s_units_entry;
 static bool units_entry() {

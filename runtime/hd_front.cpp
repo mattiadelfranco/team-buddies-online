@@ -132,6 +132,7 @@ void hd_front_begin() {
     s_buffer = 0;
     // with others the port adds its own lines and questions to the game's list (online_menu.cpp flow_draw): not covered
     if (netplay_active() || !online_flow_idle()) return;
+    hd_menu_levels();
     s_built = Frame();
     s_built.m.state = (int)mem_read32(STATE);
     s_built.m.lang = lang_now();
@@ -229,6 +230,7 @@ bool page_begin(int state) {
     s_page = 0;
     s_text_lo = s_turn_lo = s_medal_lo = 0;
     if (netplay_active() || !online_flow_idle()) return false;
+    hd_menu_levels();
     s_buffer = 0;
     s_built = Frame();
     s_built.m.state = state;
@@ -242,7 +244,10 @@ void left_out(u32 lo, u32 hi) { if (s_page == HD_PARK && lo && hi > lo) s_built.
 
 } // namespace
 
-void hd_page_title(u32 index) { s_title = 1000 + (int)(index & 0xFFFF); }
+void hd_page_title(u32 index) {
+    hd_menu_levels();
+    s_title = 1000 + (int)(index & 0xFFFF);
+}
 
 void hd_page_briefing(CPU* c) { // its window: s16 x, y, w, h on the routine's stack
     if (!hd_menu_word(s_title, 0) || !page_begin(HD_BRIEFING)) { s_page = 0; return; }
@@ -417,6 +422,7 @@ extern u64 g_dbg_frames;
 void hd_load_begin(int map) {
     s_loading = false;
     if (netplay_active() || !online_flow_idle()) return;
+    hd_menu_levels();
     s_load = Frame();
     HdMenu& m = s_load.m;
     m.state = HD_LOADING;
@@ -426,9 +432,6 @@ void hd_load_begin(int map) {
         const int cover = cd_map_cover((u32)map, m.name);
         if (const char* t = cover < 0 ? nullptr : hd_menu_word(15 + cover, m.lang)) m.name = t;
         if (m.name.empty()) return; // a picture its author drew: the game shows it
-        // words split for the narrow cards of BATTLE SELECT: here is room for them
-        static const char* const WHOLE[][2] = {{"QUARREL\nSOME QUARRY", "QUARRELSOME\nQUARRY"}, {"CHEESE\nBURGER HILL", "CHEESEBURGER\nHILL"}};
-        for (const auto& w : WHOLE) if (m.name == w[0]) m.name = w[1];
     }
     m.bars.push_back({160, 230, 320, 10, 0});
     s_loading = true;

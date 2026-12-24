@@ -89,7 +89,9 @@ struct HdMenu {
     std::vector<HdMenuBar> bars;
     float sel[4] = {};        // the box in the gold frame (x, y, w, h), w = 0: none
 };
-const char* hd_menu_word(int n, int lang); // of hd_menu_words.inc; nullptr: none
+const char* hd_menu_word(int n, int lang); // of hd_menu_words.inc or the disc's level names; nullptr: none
+void hd_menu_levels();                      // reads those names, the first time
+std::string hd_two_lines(std::string s);
 float hd_button(VecPic& p, float u, const HdMenuPic& q, float x, float y); // one of its buttons round x, y; returns its width in pixels; h 0: only that
 void hd_menu(VecPic& p, int w, int h, const HdMenu& m); // the window's size; call it when something changed, not each frame
 // hd_medal.cpp: the story's medals, in the game's order: complete, all of it, wrong brothers, sheep sucker, mad mechs, pound, moon, incomplete
