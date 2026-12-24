@@ -336,6 +336,7 @@ bool hd_over_packet(u32 addr, std::vector<HdVertex>& out);
 void hd_over_list_end();
 void gpu_hd_model(const std::vector<HdVertex>& v); // draws them where the list is now, in its drawing area
 bool online_radar_mark_hidden(); // the radar mark the game is about to draw is one online_radar_mark leaves out
+bool online_split_whole();       // online: a match of several views, each machine showing its own whole
 // hud_modern.cpp: the text of a counter as the game formatted it: 0 health, 1 ammo, 2 the match timer
 void hud_modern_text(int which, const char* text);
 // build_hud.cpp: its boxes are shown (hud_views.cpp then does not draw what the team builds); where the pods'
