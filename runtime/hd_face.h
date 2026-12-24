@@ -48,7 +48,7 @@ int beside_face(const Face& f, int k, Face& o) { // the face that goes on past i
 
 const bool ROUND_RIM = true; // the rim turns its corners in arcs; without, it follows the game's own edges
 float length_of(float drop) { return std::sqrt(1 + std::max(0.f, drop) * std::max(0.f, drop)); }
-float brim_of(float len) { return std::min(0.20f, 0.42f / len); } // how far down the rim hangs
+float brim_of(float len) { return std::min(0.24f, 0.50f / len); } // how far down the rim hangs
 bool on_corner(const Face& f) { // one that stands out between two straight sides has its rim round its corner, else straight across it
     Face o;
     for (int k = 0; k < 2; k++) if (f.shape != 'a' || (beside_face(f, k, o) >= 0 && o.shape != '=')) return false;
@@ -58,7 +58,12 @@ bool on_corner(const Face& f) { // one that stands out between two straight side
 const float FALL = 0.3f; // on a steep face the arcs that pull the rim up are drawn out, but not as much as the face is; those that push it down are not
 struct Bend { V2 at, da, db, c; float t, r; }; // a corner of the rim, the ways from it, and the arc it is turned in, which begins t from it
 void bends_of(const Face& f, std::vector<Bend>& to) { // those near that face, in its square's own measure
-    struct Corner { V2 at, up; float len; }; // up: from the foot of that side
+    struct Corner { V2 at, up; float len; bool square = false; }; // up: from the foot of that side
+    auto square_corner = [&](const Face& q) { // where the rims of the straight sides beside a corner would meet
+        const V2 t = q.of(0, 0), a = q.of(0, 1), b = q.of(1, 1);
+        const float la = length_of(q.drop[0]), lb = length_of(q.drop[1]), ka = brim_of(la), kb = brim_of(lb);
+        return Corner{{q.x - f.x + t.x + (a.x - t.x) * ka + (b.x - t.x) * kb, q.z - f.z + t.z + (a.z - t.z) * ka + (b.z - t.z) * kb}, {2 * t.x - a.x - b.x, 2 * t.z - a.z - b.z}, (la + lb) / 2, true};
+    };
     std::vector<Corner> v; // the rim's corners from a few faces before it to a few after it
     for (int k = 0; k < 2; k++) {
         std::vector<Corner> way;
@@ -70,9 +75,11 @@ void bends_of(const Face& f, std::vector<Bend>& to) { // those near that face, i
             way.push_back({{q.x + at.x - f.x, q.z + at.z - f.z}, {t.x - b.x, t.z - b.z}, len});
             Face o;
             const int e = beside_face(at, side, o);
-            if (e < 0 || on_corner(o)) break;
+            if (e < 0) break;
             at = o; side = 1 - e;
+            if (on_corner(o)) way.push_back(square_corner(o));
         }
+        if (k && on_corner(f)) v.push_back(square_corner(f));
         if (!k) v.assign(way.rbegin(), way.rend()); else v.insert(v.end(), way.begin(), way.end());
     }
     auto way = [](V2 a, V2 b, float& l) { l = std::hypot(b.x - a.x, b.z - a.z); return V2{(b.x - a.x) / l, (b.z - a.z) / l}; };
@@ -87,7 +94,8 @@ void bends_of(const Face& f, std::vector<Bend>& to) { // those near that face, i
         const float half = std::acos(std::clamp(a.x * b.x + a.z * b.z, -1.f, 1.f)) / 2; // of the angle between the two
         if (half > 1.55f || half < 0.3f) continue;
         float t = std::min({0.8f, la / 2, lb / 2});
-        if ((a.x + b.x) * v[i].up.x + (a.z + b.z) * v[i].up.z > 0) t = std::min(t, 0.75f * brim_of(v[i].len) * std::pow(v[i].len, FALL) / std::tan((3.1416f - 2 * half) / 4)); // it stays below the face's top
+        if (v[i].square) t = std::min(t, 2.6f * brim_of(v[i].len));
+        else if ((a.x + b.x) * v[i].up.x + (a.z + b.z) * v[i].up.z > 0) t = std::min(t, 0.75f * brim_of(v[i].len) * std::pow(v[i].len, FALL) / std::tan((3.1416f - 2 * half) / 4)); // it stays below the face's top
         else t = std::min(t, 0.2f / std::tan((3.1416f - 2 * half) / 4)); // nor hangs down far
         const float far = t / std::cos(half) / std::hypot(a.x + b.x, a.z + b.z);
         to.push_back({v[i].at, a, b, {v[i].at.x + (a.x + b.x) * far, v[i].at.z + (a.z + b.z) * far}, t, t * std::tan(half)});
@@ -101,9 +109,10 @@ bool on_ground(const Face& f) { // whether ground lies at its foot, not another 
     return i < 0 || j < 0 || i >= N || j >= N || !s.wall[j][i] || !s_half[j][i][second_half(i, j, {0.5f - (b.x - t.x) * 0.45f, 0.5f - (b.z - t.z) * 0.45f})];
 }
 float foot_past(const Face& f, float a) { // how far out on the ground the border along its foot lies there; -0.032 when it is all on the face, 0.34 when none of it is
-    if (const V2 b = f.of(0.5f, 1), t = f.of(0.5f, 0); f.shape == '=') { // behind something built nothing of it shows
+    if (const V2 b = f.of(0.5f, 1), t = f.of(0.5f, 0); f.shape == '=') { // against something built nothing of it shows
         const int i = f.x + (int)std::lround(b.x - t.x), j = f.z + (int)std::lround(b.z - t.z);
         if (i >= 0 && j >= 0 && i < N && j < N && s.wall[j][i] && is(s.what[j][i].kind, BUILT)) return 0.34f;
+        if (Face o; face_of(i, j, o) && o.shape == '=' && std::hypot(i + o.of(0.5f, 1).x - f.x - b.x, j + o.of(0.5f, 1).z - f.z - b.z) < 0.1f) return 0.34f; // nor where two banks meet foot to foot
     }
     const V2 q = f.of(std::clamp(a, 0.02f, 0.98f), 0.999f);
     const Off o = off(FOOT, (float)f.x + q.x, (float)f.z + q.z);
@@ -129,7 +138,7 @@ template <class U> void paint_face(Painter& p, int x, int z, U under) {
         if (q.up.x * own.up.x + q.up.z * own.up.z >= -0.1f * std::hypot(q.up.x, q.up.z) * std::hypot(own.up.x, own.up.z)) side[k].up = {(own.up.x + q.up.x) / 2, (own.up.z + q.up.z) / 2};
     }
     std::vector<Bend> bends;
-    if (ROUND_RIM && !round) bends_of(f, bends);
+    if (ROUND_RIM) bends_of(f, bends);
     auto bent = [&](float a, float down) { // how much less far down the rim ends there
         const V2 p = f.of(a, down), top = f.of(a, 0), foot = f.of(a, 1), d = {foot.x - top.x, foot.z - top.z};
         float best = 0;
@@ -139,7 +148,7 @@ template <class U> void paint_face(Painter& p, int x, int z, U under) {
             const V2 e = {p.x - q.c.x, p.z - q.c.z};
             const float A = d.x * d.x + d.z * d.z, B = e.x * d.x + e.z * d.z, D = B * B - A * (e.x * e.x + e.z * e.z - q.r * q.r);
             if (D < 0) continue;
-            for (const float s : {-1.f, 1.f}) if (const float u = (-B + s * std::sqrt(D)) / A; std::fabs(u) < 0.25f && (best == 0 || std::fabs(u) < std::fabs(best))) best = u;
+            for (const float s : {-1.f, 1.f}) if (const float u = (-B + s * std::sqrt(D)) / A; std::fabs(u) < 0.4f && (best == 0 || std::fabs(u) < std::fabs(best))) best = u;
         }
         return best;
     };
@@ -178,7 +187,7 @@ template <class U> void paint_face(Painter& p, int x, int z, U under) {
         const float a = q.a = (float)i / wide;
         const float len = length_of(f.drop[0]) * (1 - a) + length_of(f.drop[1]) * a; // how long it is from top to foot
         const float thin = f.shape == '=' ? 1.f : f.shape == 'a' ? std::hypot(1 - a, a) : 1 - 0.29f * std::min(1.f, 4 * std::min(a, 1 - a)); // across the borders, on a corner
-        const float straight = brim_of(length_of(f.drop[0])) * (1 - a) + brim_of(length_of(f.drop[1])) * a, bend = round ? 0.f : bent(a, straight), down = std::max(0.02f, round ? straight / std::hypot(1 - a, a) : straight + bend / (bend > 0 ? len : std::pow(len, FALL))); // where the rim ends
+        const float straight = brim_of(length_of(f.drop[0])) * (1 - a) + brim_of(length_of(f.drop[1])) * a, sharp = round ? straight / std::max(1 - a, a) : straight, bend = bent(a, sharp), down = std::max(0.02f, sharp + bend / (bend > 0 ? len : std::pow(len, FALL))); // where the rim ends
         const float unit = 1 / (len * thin);
         const V2 n = f.of(a, 0), m = f.of(a, 1);
         const float l = std::hypot(n.x - m.x, n.z - m.z), to_light = facing({(n.x - m.x) / l, (n.z - m.z) / l});

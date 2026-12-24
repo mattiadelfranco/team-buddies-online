@@ -331,6 +331,10 @@ Wall wall_of(char kind, Rgb c, float rise) {
     Wall w{kind, {}, {}, {}, {}, rise};
     const float high = std::max({c.r, c.g, c.b}), low = std::min({c.r, c.g, c.b}), sat = (high - low) / std::max(high, 1.f);
     if (kind == 'H') return {kind, {10, 98, 26}, {42, 152, 56}, {8, 70, 20}, {122, 214, 100}, rise};
+    if (kind == 'R' && c.r > c.g * 1.25f && c.b > c.g * 0.78f && c.b < c.g * 0.9f && high > 180) return {kind, {150, 82, 62}, {214, 134, 106}, {100, 48, 34}, {250, 210, 188}, rise}; // the snow's coral rock
+    if (kind == 'S' && c.b > c.r + 15 && c.r > 180) return {kind, {72, 94, 140}, {130, 158, 208}, {48, 60, 92}, {214, 228, 250}, rise}; // banks of ice
+    if (kind == 'T' && c.r >= c.g && c.r < c.g * 1.25f && c.b < c.g * 0.4f) return {kind, {106, 100, 22}, {172, 162, 48}, {60, 54, 12}, {222, 212, 112}, rise}; // the jungle's striped rock
+    if (kind == 'T' && c.r > c.g * 1.06f && std::fabs(c.g - c.b) < 6 && c.r > 190) return {kind, {130, 95, 84}, {204, 155, 139}, {84, 54, 50}, {244, 214, 200}, rise}; // pink rock with a white fence on it
     if (is(kind, "RTM") && c.r >= c.g && c.g > c.b * 1.04f && sat > 0.38f && c.r < c.g * 2.1f) return {kind, {128, 74, 14}, {196, 122, 34}, {88, 48, 8}, {236, 180, 96}, rise}; // toffee
     if (is(kind, "RT") && c.r > c.g * 1.7f && std::fabs(c.g - c.b) < 8 && c.r > 120) return {kind, {146, 80, 82}, {208, 134, 126}, {100, 48, 54}, {250, 216, 198}, rise}; // the desert's pink rock
     if (is(kind, "RTMS") && c.r >= c.g && c.g > c.b && sat > 0.38f && high > 150 && c.r < c.g * 1.4f) return {kind, {182, 118, 32}, {238, 180, 70}, {124, 74, 14}, {255, 228, 150}, rise}; // sand
@@ -561,7 +565,7 @@ void lay_materials() {
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) for (int c = 0; c < 4; c++) {
         int& m = s.part[z][x][c];
         if (m < 0) m = s.mat[z + (c >> 1)][x + (c & 1)];
-        if (s.wall[z][x] && s.mats[(size_t)m].kind == 'W' && own[z][x][c] >= 0) m = own[z][x][c]; // a liquid lies beside it, not on it
+        if (s.wall[z][x] && (s.look[z][x].shape != ' ' ? s.mats[(size_t)m].kind != 'P' : s.mats[(size_t)m].kind == 'W') && own[z][x][c] >= 0) m = own[z][x][c]; // a liquid or a paving lies beside it, not on it
         s.mats[(size_t)m].uses++;
     }
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) if (is(s.look[z][x].shape, "cd")) for (int c = 0; c < 4; c++) // nor below one that goes in, where only rock shows
@@ -728,7 +732,7 @@ void lay_patches() {
         const Material& m = s.mats[(size_t)s.mat[z][x]];
         keep[z][x] = s.patch[z][x] && m.kind == 'P' && m.uses > 60 && !(m.plain.b > m.plain.r + 80 && m.plain.b > m.plain.g + 40);
         for (int b = std::max(0, z - 1); b <= std::min(N, z + 1); b++) for (int a = std::max(0, x - 1); a <= std::min(N, x + 1); a++)
-            for (int c = 0; c < 4; c++) if (const int i = a - (c & 1), j = b - (c >> 1); i >= 0 && j >= 0 && i < N && j < N) keep[z][x] &= s.part[j][i][c] == s.mat[z][x] || std::fabs(s.h[b][a] - s.h[z][x]) > 0.12f;
+            for (int c = 0; c < 4; c++) if (const int i = a - (c & 1), j = b - (c >> 1); i >= 0 && j >= 0 && i < N && j < N && s.look[j][i].shape == ' ') keep[z][x] &= s.part[j][i][c] == s.mat[z][x] || std::fabs(s.h[b][a] - s.h[z][x]) > 0.12f;
     }
     std::memcpy(s.patch, keep, sizeof keep);
     static bool seen[C][C];
@@ -1247,6 +1251,16 @@ void paint(int x, int z, int out, HdPiece& piece) {
         const int c0 = k == 0 ? 0 : k == 1 ? 1 : k == 2 ? 0 : 2, c1 = c0 + (k < 2 ? 2 : 1);
         if ((s.up[j + dj][i + di] >> c0 & 1) || (s.up[j + dj][i + di] >> c1 & 1)) narrow[k][e] = s.look[z + dj][x + di].shape == '=' ? 2 : 1;
     }
+    int shut = -1; // the way to the foot at which a channel one square wide ends: in half a circle
+    for (int k = 0; k < 4 && flows; k++) {
+        const int i = x + (k == 0) - (k == 1), j = z + (k == 2) - (k == 3), a = k < 2 ? 2 : 0;
+        if (!bank[k] && bank[a] && bank[a + 1] && i >= 0 && j >= 0 && i < N && j < N && s.wall[j][i] && s.look[j][i].shape == '=') shut = shut < 0 ? k : 4;
+    }
+    if (shut > 3) shut = -1;
+    auto in_end = [&](V2 q) { // how far within its border
+        const float d[4] = {1 - q.x, q.x, 1 - q.z, q.z}, across = std::fabs(0.5f - d[shut < 2 ? 2 : 0]);
+        return 0.5f - (d[shut] < 0.5f ? std::hypot(across, 0.5f - d[shut]) : across);
+    };
     auto to = [&](int m, V2 q) -> Off {
         if (flows && m == MATTER + flows) {
             const float d[4] = {1 - q.x, q.x, 1 - q.z, q.z};
@@ -1282,11 +1296,14 @@ void paint(int x, int z, int out, HdPiece& piece) {
     };
     auto thin_line = [&](V2 q) { // that line, for the last part of a foot, where its own border has ended
         float f = -REACH;
+        if (shut >= 0) return 0.026f - in_end(q);
         for (int k = 0; k < 4; k++) for (int e = 0; e < 2; e++) if (const float along = k < 2 ? q.z : q.x; narrow[k][e] == 2 && (e ? 1 - along : along) < 0.6f) f = std::max(f, 0.026f - (k == 0 ? 1 - q.x : k == 1 ? q.x : k == 2 ? 1 - q.z : q.z));
         return f;
     };
     auto drawn_in = [&](V2 q, float f) { // a bank's border goes over into that line
         const float d[4] = {1 - q.x, q.x, 1 - q.z, q.z}, LINE = 0.026f;
+        if (shut >= 0) return LINE - in_end(q);
+        for (int k = 0; k < 4; k += 2) if (bank[k] && bank[k + 1]) return LINE - std::min(d[k], d[k + 1]); // between two of them there is nothing else
         for (int k = 0; k < 4; k++) for (int e = 0; e < 2; e++) if (narrow[k][e] == 2 && d[k] < 0.5f) {
             const float along = k < 2 ? q.z : q.x, k1 = smooth(0.f, 0.6f, e ? 1 - along : along);
             if (f > -REACH) f = std::min(f, LINE - d[k] + (f + d[k] - LINE) * k1);
@@ -1402,8 +1419,30 @@ void paint(int x, int z, int out, HdPiece& piece) {
     };
     auto rock = [&](V2 q) { Off o = off(FOOT, X + q.x, Z + q.z, true); if (o.past && !(s.wall[z][x] && s_half[z][x][second_half(x, z, q)])) o.f = -std::fabs(o.f); return o; };
     auto on_face = [](const Off& o) { return o.by && s.look[o.by->tile / N][o.by->tile % N].shape != ' '; };
+    struct Sole { V2 a, b; const Wall* of; }; // the feet of the faces around, square by square
+    std::vector<Sole> soles;
+    for (int j = z - 1; j <= z + 1; j++) for (int i = x - 1; i <= x + 1; i++) {
+        Face q;
+        if (!walls || !face_of(i, j, q)) continue;
+        if (q.shape == 'c') continue; // its foot is one corner
+        const V2 a = q.of(0, 1), b = q.of(1, 1);
+        soles.push_back({{a.x + (float)(i - x), a.z + (float)(j - z)}, {b.x + (float)(i - x), b.z + (float)(j - z)}, &s.what[j][i]});
+    }
+    auto foot_hue = [&](Wall w, V2 q) { // the border along a foot goes over from one square's rock into the next one's
+        Rgb low = {}, high = {}, line = {}, glow = {};
+        float sum = 0;
+        for (const Sole& e : soles) {
+            const float dx = e.b.x - e.a.x, dz = e.b.z - e.a.z, l = dx * dx + dz * dz, t = l > 0 ? std::clamp(((q.x - e.a.x) * dx + (q.z - e.a.z) * dz) / l, 0.f, 1.f) : 0.f;
+            const float x = q.x - e.a.x - dx * t, z = q.z - e.a.z - dz * t, k = 1 / ((x * x + z * z + 0.02f) * (x * x + z * z + 0.02f));
+            auto more = [&](Rgb& to, Rgb c) { to = {to.r + c.r * k, to.g + c.g * k, to.b + c.b * k}; };
+            more(low, e.of->low); more(high, e.of->high); more(line, e.of->line); more(glow, e.of->glow);
+            sum += k;
+        }
+        if (sum > 0) { w.low = mul(low, 1 / sum); w.high = mul(high, 1 / sum); w.line = mul(line, 1 / sum); w.glow = mul(glow, 1 / sum); }
+        return w;
+    };
     // where a foot ends on open ground it does so in half a circle, further on where a corner with the same foot follows
-    struct End { Off o; V2 at, way; float more; };
+    struct End { Off o; V2 at, way; float more; bool fades; };
     std::vector<End> ends;
     bool wet = flows != 0;
     for (int m : s.part[z][x]) wet |= s.mats[(size_t)m].kind == 'W';
@@ -1419,15 +1458,23 @@ void paint(int x, int z, int out, HdPiece& piece) {
             if (goes_on) continue;
             const int dx = (int)std::lround(way.x), dz = (int)std::lround(way.z), i = l.tile % N + dx, j = l.tile / N + dz, u = (int)std::lround(at.x), v = (int)std::lround(at.z);
             const bool corner = !(dx && dz) && i >= 0 && j >= 0 && i < N && j < N && is(s.look[j][i].shape, "cd") && u + dx >= 0 && v + dz >= 0 && u + dx <= N && v + dz <= N && std::fabs(s.h[v][u] - s.h[v + dz][u + dx]) < 0.3f;
-            ends.push_back({o, at, way, corner ? 0.6f : 0.f});
+            Face q;
+            bool fades = false; // the wall runs out there
+            if (face_of(l.tile % N, l.tile / N, q)) for (int k = 0; k < 2; k++) if (const V2 b = q.of((float)k, 1); std::hypot(b.x + q.x - at.x, b.z + q.z - at.z) < 0.5f && (q.shape == 'a' || q.drop[k] < 0.15f)) fades = true;
+            ends.push_back({o, at, way, corner ? 0.6f : 0.f, fades});
         }
     }
+    auto thinner = [&](V2 q) { // how much of a foot's border is left out where its wall runs out
+        float k = 0;
+        for (const End& e : ends) if (e.fades) k = std::max(k, 0.2f * (1 - smooth(0.f, 0.8f, std::hypot(X + q.x - e.at.x, Z + q.z - e.at.z))));
+        return k;
+    };
     auto round_end = [&](V2 q, const End** which = nullptr) {
         float f = -REACH;
         for (const End& e : ends) {
             const V2 w = {X + q.x - e.at.x, Z + q.z - e.at.z};
             const float on = w.x * e.way.x + w.z * e.way.z, r = apron(of(e.o)) - std::hypot(std::max(0.f, on - e.more), w.x * e.way.z - w.z * e.way.x);
-            if (on > 0 && r > f) { f = r; if (which) *which = &e; }
+            if (!e.fades && on > 0 && r > f) { f = r; if (which) *which = &e; }
         }
         return f;
     };
@@ -1479,6 +1526,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
             if (foot && !own && w.f.past && s.look[w.f.by->tile / N][w.f.by->tile % N].shape != ' ') f = -REACH; // the bank along a face's side ends with it
             if (!w.wall && w.f.by && w.t.by && std::fabs(w.f.f) < 0.3f && std::fabs(w.t.f) < 0.3f) f = std::min(w.f.f + apron(of(w.f)), 2 * (w.f.f - w.t.f)); // between two walls close by
             if (w0.wall && w0.f.by && w0.f.f < 0.2f && f >= REACH) { const Off o = off(FOOT, X + q.x, Z + q.z); if (o.by && std::fabs(o.f) < 0.06f && of(o).kind == of(w0.f).kind) f = o.f + apron(of(o)); } // right on another wall's top
+            if (foot && !own && f > -REACH && !ends.empty() && on_face(w.f)) f -= thinner(q);
             if (flows && foot && !own) f = f <= -REACH ? thin_line(q) : drawn_in(q, f);
             else if (tip) f = std::max(f, round_end(q));
             const float t = tip ? REACH : w.wall ? (w.t.by ? w.t.f : REACH) : foot ? REACH : w.t.by ? w.t.f : -REACH;
@@ -1494,7 +1542,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
         if (!near.by || (!own && !cap && &near == &w0.f && is(of(near).kind, BUILT))) return; // the rim is laid on its own
         const Wall& what = own ? s.what[z][x] : below_mouth ? *bank_at(mid) : of(near);
         const Slope slope = slope_of(x, z, half);
-        const Wall w = hue(what, X + mid.x, Z + mid.z);
+        const Wall w = !own && on_face(near) ? foot_hue(what, mid) : hue(what, X + mid.x, Z + mid.z);
         const float steep = std::sqrt(1 + w.rise * w.rise), high = std::min(3.f, 0.5f + w.rise * 0.9f);
         const bool built = !is(w.kind, NATURAL);
         auto part = [&](const At& q) { const float f = q.f.by ? std::max(0.f, q.f.f + apron(w)) : REACH, t = q.t.by && (q.wall || !q.low || q.t.f > 0) ? std::max(0.f, q.t.f) : REACH; return f / std::max(1e-3f, f + t); };
@@ -2331,6 +2379,25 @@ Shown shown_at(u32 tiles, int i) {
     return o;
 }
 
+// A row of corner pictures along a straight bank (Four Fords and the 48th map have them) is that bank, not saw teeth.
+void straighten(int x, int z) {
+    Look& l = s.look[z][x];
+    if (l.shape != 'a') return;
+    const float h[4] = {s.h[z][x], s.h[z][x + 1], s.h[z + 1][x], s.h[z + 1][x + 1]};
+    int up = 0;
+    for (int side : {3, 12, 5, 10}) { // the two corners that are clearly above the others
+        float top = 1e9f, foot = -1e9f;
+        for (int c = 0; c < 4; c++) if (side >> c & 1) top = std::min(top, h[c]); else foot = std::max(foot, h[c]);
+        if (top - foot > std::max(0.2f, 0.5f * rise_of(x, z))) up = side;
+    }
+    if (!up) return;
+    const int along = up == 3 || up == 12 ? 1 : 2;
+    for (int c = 0; c < 4; c++) s.turn[z][x][c] = (u8)((up >> c & 1 ? 0 : 2) + (c & along ? 1 : 0));
+    l.shape = '=';
+    l.plain[1] = l.plain[0];
+    l.corner[1] = l.corner[0];
+}
+
 // A button that has been stepped on, a lamp that lights: the game has given a square another picture or palette.
 void look_again(u32 tiles, int i) {
     Look& l = s.look[i / N][i % N];
@@ -2343,6 +2410,7 @@ void look_again(u32 tiles, int i) {
     l = now;
     l.kind = kind;
     std::memcpy(s.turn[i / N][i % N], o.turn, 4);
+    straighten(i % N, i / N);
     for (HdPiece& q : s_pieces[(size_t)i]) q.stale = true;
 }
 
@@ -2356,6 +2424,7 @@ void read_map(u32 tiles, u32 vertices) {
         auto [it, fresh] = looks.try_emplace({(u32)o.py << 16 | (u32)o.px, o.clut});
         if (fresh) it->second = read_look(o.px, o.py, o.clut);
         s.look[i / N][i % N] = it->second;
+        straighten(i % N, i / N);
         if (it->second.kind == 'A') s_pads.push_back(i);
     }
 }
