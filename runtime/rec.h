@@ -314,6 +314,8 @@ REC_API void hd_fx_item(u32 object);
 REC_API void hd_fx_item_end();
 REC_API void hd_fx_sprite(CPU* c);
 REC_API void hd_fx_sprite_end(CPU* c);
+REC_API void hd_fx_ring(CPU* c);
+REC_API void hd_fx_ring_end(CPU* c);
 REC_API void hd_fx_sight(CPU* c);
 REC_API void hd_fx_sight_end(CPU* c);
 REC_API void hd_fx_wave(CPU* c);

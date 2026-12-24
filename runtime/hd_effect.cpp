@@ -76,7 +76,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, SAY, EDGE, AURA, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, SAY, EDGE, AURA, GLOW, RING, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -87,6 +87,7 @@ struct Fx {
     float heat = 0;
     float high = 0;
     V3 to{};                 // where it flies; a beam: its end
+    V3 up{};                 // a ring: its other way out
     int seed = 0;            // smoke: its own shape, the same as long as it lives
     u32 lo = 0, hi = 0;
     int obj = 0;             // drawn round that model: its number (hd_source.cpp)
@@ -99,6 +100,7 @@ bool s_view, s_open;
 int s_views;
 Fx s_now;
 int s_unit = 0; // the model being drawn: its number
+V3 s_unit_mid{};
 std::map<int, View> s_cameras; // of the last views
 int s_listed, s_per_list;      // the views' number when the last list went out, and how many it had
 
@@ -829,6 +831,55 @@ void draw_aura(const Fx& f) { // the light behind a Mega buddy: the shape of the
     }
 }
 
+// ---- lights and small pieces: what = the game's colour (blue high), heat 2: taken away instead of added, t = turned by so much
+Rgb lit(const Fx& f, float k) { k *= 2; return {std::min(255.f, (float)(f.what & 255) * k), std::min(255.f, (float)(f.what >> 8 & 255) * k), std::min(255.f, (float)(f.what >> 16 & 255) * k)}; }
+struct Facing { V3 u, w; }; // to the right and up, as the picture is seen
+Facing facing(const Fx& f) {
+    const V3 e = unit(f.view.eye - f.at);
+    V3 u = unit(cross(e, {0, 1, 0.01f})), up = cross(u, e);
+    HdVertex o, p, q;
+    if (f.view.place(f.at, o) && f.view.place(f.at + u * 20, p) && f.view.place(f.at + up * 20, q)) {
+        if (p.x < o.x) u = u * -1;
+        if (q.y > o.y) up = up * -1;
+    }
+    return {u * std::cos(f.t) + up * std::sin(f.t), up * std::cos(f.t) - u * std::sin(f.t)};
+}
+bool unseen(const Fx& f, const Facing& a, float r) {
+    const V3 u = a.u * r, w = a.w * r;
+    return off_screen(f.view, f.at + u + w) & off_screen(f.view, f.at + u - w) & off_screen(f.view, f.at - u + w) & off_screen(f.view, f.at - u - w);
+}
+// a disc of light, `n` steps from the middle (far_ 0) to nothing
+void disc(const Fx& f, const Facing& a, float r, const float* far_, const float* bright_, int n, float k, int sides) {
+    for (int i = 0; i + 1 < n; i++) for (int s = 0; s < sides; s++) {
+        auto at = [&](int ring, int q) { const float g = (float)q * TAU / (float)sides; return f.at + (a.u * std::cos(g) + a.w * std::sin(g)) * (r * far_[ring]); };
+        const Rgb in = lit(f, bright_[i] * k), out = lit(f, bright_[i + 1] * k);
+        tri(f.view, at(i, s), in, at(i + 1, s), out, at(i + 1, s + 1), out);
+        if (i) tri(f.view, at(i, s), in, at(i + 1, s + 1), out, at(i, s + 1), in);
+    }
+}
+void draw_glow(const Fx& f) { // PUFF: a round light, bright for half of its way
+    static const float FAR_[7] = {0, .30f, .48f, .62f, .76f, .89f, 1}, LIT[7] = {1, .95f, .80f, .58f, .30f, .09f, 0};
+    const Facing a = facing(f);
+    if (unseen(f, a, f.size)) return;
+    part(f.heat == 2 ? 2 : 1);
+    disc(f, a, f.size, FAR_, LIT, 7, 1, 24);
+}
+void draw_ring(const Fx& f, bool front) { // round a body, across it: the half behind it, or before it
+    const int n = 40;
+    const V3 e = f.view.eye - f.at;
+    const int near_ = (int)std::lround(std::atan2(dot(f.up, e), dot(f.to, e)) * n / TAU), from = near_ + (front ? -n / 4 : n / 4); // always as many pieces
+    static const float R[5] = {.70f, .80f, .92f, .97f, 1.02f}, LIT[5] = {0, .22f, .50f, .42f, 0}; // the game's: 180 dim to 240 bright
+    part(1);
+    for (int i = from; i < from + n / 2; i++) {
+        auto way = [&](int q) { const float g = (float)q * TAU / n; return f.to * std::cos(g) + f.up * std::sin(g); };
+        for (int r = 0; r < 4; r++) {
+            const V3 a = f.at + way(i) * R[r], b = f.at + way(i) * R[r + 1], c = f.at + way(i + 1) * R[r + 1], d = f.at + way(i + 1) * R[r];
+            tri(f.view, a, lit(f, LIT[r]), b, lit(f, LIT[r + 1]), c, lit(f, LIT[r + 1]));
+            tri(f.view, a, lit(f, LIT[r]), c, lit(f, LIT[r + 1]), d, lit(f, LIT[r]));
+        }
+    }
+}
+
 void draw_muzzle(const Fx& f) { // a star of straight sides that faces the camera
     const V3 e = unit(f.view.eye - f.at), u = unit(cross(e, {0, 1, 0.01f})), w = cross(u, e);
     const float turn = (float)(f.seed % 7) * .15f;
@@ -1094,13 +1145,35 @@ void hd_fx_sprite(CPU* c) { // a sprite at a place: told by the picture, the way
         s_now.obj = s_unit;
         return;
     }
+    if (s_view && !s_open && s_unit && (c->r[6] & 0xFFFF) == 3 && c->r[7] == 1 && c->r[5] == 250) { // a Gun Frenzy's light on a hand
+        const V3 p = at_pos(c->r[4]);
+        open(GLOW, of_part(view_now(), {p.x, -p.y, p.z}));
+        s_now.size = 125;
+        s_now.to = s_unit_mid;
+        s_now.what = (int)(mem_read32(c->r[29] + 16) & 0xFFFFFF);
+        s_now.obj = s_unit;
+        return;
+    }
     if (!s_view || s_open || c->r[6] != 3 || c->r[7] != 1 || (s32)c->r[5] < 600) return;
     const u32 col = mem_read32(c->r[29] + 16);
     open(DOME, at_pos(c->r[4]) + V3{0, -300, 0});
     s_now.size = 385 + (float)(c->r[5] - 600) * 0.06f;
     s_now.heat = (col & 0xFFFFFF) == 0x707070 ? 1.f : 0.f; // hit
 }
-void hd_fx_sprite_end(CPU*) { if (s_open && (s_now.kind == DOME || s_now.kind == AURA)) close(); }
+void hd_fx_sprite_end(CPU*) { if (s_open && (s_now.kind == DOME || s_now.kind == AURA || s_now.kind == GLOW)) close(); }
+void hd_fx_ring(CPU* c) { // from radius a0 to a1, colours a2 and a3: the one that runs along a Gun Frenzy's or a Big Slap's body
+    if (!s_view || s_open || !s_unit || c->r[4] != 180 || c->r[5] != 240 || mem_read32(c->r[29] + 16) != 1) return;
+    const View v = view_now();
+    const u32 at = mem_read32(c->r[29] + 24);
+    const V3 p = {(float)(s16)mem_read16(at), (float)(s16)mem_read16(at + 2), (float)(s16)mem_read16(at + 4)};
+    open(RING, of_part(v, p));
+    s_now.to = of_part(v, p + V3{0, 240, 0}) - s_now.at;
+    s_now.up = of_part(v, p + V3{0, 0, 240}) - s_now.at;
+    s_now.size = 240;
+    s_now.what = (int)(c->r[7] & 0xFFFFFF);
+    s_now.obj = s_unit;
+}
+void hd_fx_ring_end(CPU*) { if (s_open && s_now.kind == RING) close(); }
 
 void hd_fx_sight(CPU* c) { // round the target a1; a2: 0 it can be locked, 1 it is, 2 no target
     if (!s_view || s_open || !c->r[5] || (c->r[6] & 0xFFFF) > 1) return;
@@ -1226,6 +1299,7 @@ void hd_fx_object(u32 object, int number) { // that crate drawn, as model `numbe
     if (s_open && s_now.kind == SHOT) close();
     s_drawn[object] = number;
     s_unit = number;
+    s_unit_mid = at_pos(object + 8) + V3{0, 250, 0};
     if (mem_read32(object + 120) == 0) { // rockets, grenades and shells that fly, by their model's name
         static const struct { const char* name; int what; float k; } SHOTS[] = {{"P_BAZOOKA_SHEL", ROCKET, 150}, {"P_MED_ROCKET", ROCKET, 130}, {"P_SMALL_ROCKET", ROCKET, 100},
                                                                                 {"P_GRENADE", GRENADE, 85}, {"P_MED_SHELL", BULLET, 150}, {"P_SMALL_SHELL", BULLET, 110}};
@@ -1287,6 +1361,15 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
     for (int i = 0; i < (int)s_sent.size(); i++) {
         Fx& f = s_sent[(size_t)i];
         if (f.kind == LEFT_OUT) continue;
+        if (f.obj && (f.kind == GLOW || f.kind == RING)) {
+            if (const auto p = first_last(f.obj); p.first) {
+                f.age = 100;
+                if (f.kind == RING) { s_before[p.first].push_back({i, BEHIND}); s_after[p.second].push_back({i, WHOLE}); }
+                else if (len(f.view.eye - f.at) > len(f.view.eye - f.to)) s_before[p.first].push_back({i, BEHIND}); // the far hand
+                else s_after[p.second].push_back({i, WHOLE});
+            } else if (f.age == 100) s_after[f.last].push_back({i, WHOLE});
+            continue;
+        }
         if (f.kind == AURA) {
             if (const auto p = first_last(f.obj); p.first) { f.age = 100; s_before[p.first].push_back({i, BEHIND}); }
             else if (f.age == 100) s_after[f.last].push_back({i, WHOLE});
@@ -1365,6 +1448,8 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case SAY: draw_say(f); break;
             case EDGE: draw_edge(f); break;
             case AURA: draw_aura(f); break;
+            case GLOW: draw_glow(f); break;
+            case RING: draw_ring(f, k.how != BEHIND); break;
             case LEFT_OUT: break;
             }
         }
