@@ -402,7 +402,7 @@ void paint_base(Canvas g, Rgb cloth, Rgb band) {
 
 // Most vehicles share four pictures of 64 x 64: what they roll on, the hull, the guns, lights and grilles; some have one more. Painted like the
 // crates: plain colours, black lines, the shapes where the game has them.
-enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE, SNOWMAN, TRUNK, FUNGUS, WINDMILL, TROUGH, DOGHOUSE, BUS_STOP, BENCH, PARK_BIN, BIN_OVER, TENT, SPADE, HANGAR, MECH_HALL, GINGER_HOUSE, POLE, SCIENTIST, BUS, BIPLANE, GOAL };
+enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE, SNOWMAN, TRUNK, FUNGUS, WINDMILL, TROUGH, DOGHOUSE, BUS_STOP, BENCH, PARK_BIN, BIN_OVER, TENT, SPADE, HANGAR, MECH_HALL, GINGER_HOUSE, POLE, SCIENTIST, BUS, BIPLANE, GOAL, OBELISK, SPHINX, ANKH, PAGODA, HUT, LANTERN };
 struct Paints { Rgb hull, panel; }; // panel: the second colour
 const Rgb K_STEEL = {118, 124, 138}, K_STEEL_LIGHT = {178, 184, 198}, K_RUBBER = {54, 55, 62}, K_CREAM = {238, 236, 228};
 void arrow_down(Canvas g, float x, float y) { // its tip at x, y
@@ -530,7 +530,8 @@ Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points o
                                                     {0xE7A116B7u, HOUSE_3}, {0x065108BAu, HOUSE_8}, {0x957EA189u, CHURCH}, {0xE1AA4AD7u, POST_OFFICE}, {0x83ED2CD2u, FARMHOUSE}, {0x91CEB993u, SNOWMAN}, {0x05963C68u, TRUNK}, {0xBCBD5ECAu, FUNGUS},
                                                     {0x0DAF003Au, WINDMILL}, {0x58E075EFu, TROUGH}, {0xEA6C1170u, DOGHOUSE}, {0xE664869Fu, BUS_STOP}, {0xB78236E4u, BENCH}, {0x7A1312CAu, BENCH}, {0x854516B4u, PARK_BIN}, {0xB8CD093Eu, BIN_OVER},
                                                     {0xDA41BD84u, TENT}, {0x681635BFu, SPADE}, {0xF0C88762u, HANGAR}, {0x12CE60CAu, MECH_HALL}, {0xAAB11783u, GINGER_HOUSE}, {0x6A596AF9u, POLE}, {0xFD2A1E88u, SCIENTIST}, {0x599BFD7Bu, BUS},
-                                                    {0x530D87D8u, BIPLANE}, {0x36E65DD8u, GOAL}};
+                                                    {0x530D87D8u, BIPLANE}, {0x36E65DD8u, GOAL}, {0x8FA2B4E7u, OBELISK}, {0x7B72576Eu, SPHINX}, {0x221C1DFDu, ANKH}, {0x35B4F30Au, PAGODA}, {0x98C69921u, HUT}, {0x81AE8767u, LANTERN},
+                                                    {0xBC8BA558u, HUT}};
     for (const auto& k : SCENERY) if (k.first == h) return k.second;
     return h == 0xFFA45EA9u ? ROLL : h == 0x684F947Eu ? HULL : h == 0x46BDD059u ? GUN : h == 0xD2527A9Cu ? LAMPS : NO_SHEET;
 }
@@ -567,8 +568,8 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     const int x0 = u0 & 63, y0 = v0 & 63, x1 = u1 & 63, y1 = v1 & 63, w = x1 - x0, h = y1 - y0;
     if (sheet == PALM && (x1 > 31 || y1 > 31)) return -1; // the rest of these two is other things'
     if (sheet == FIR && !(x1 <= 31 && y1 <= 31) && !(x0 >= 32 && x1 <= 39 && y0 >= 32)) return -1;
-    const bool here = sheet == BUS_STOP || sheet == GOAL ? x1 <= 31 && y0 >= 32 : sheet != SPADE || y0 >= 32;
-    if (!here) return -1; // the rest of these is other things' too
+    const bool here = sheet == BUS_STOP || sheet == GOAL || sheet == HUT ? x1 <= 31 && y0 >= 32 : sheet == LANTERN ? x0 >= 32 && y0 >= 32 : sheet != SPADE || y0 >= 32;
+    if (!here || (sheet == ANKH && (w > 8 || h > 8))) return -1; // the rest of these is other things' too
     s.u = u0 & 192; s.v = v0 & 192;
     const u16* palette = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
     u32 key = 2166136261u;
@@ -615,6 +616,11 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     else if (sheet == BUS) q.bus();
     else if (sheet == BIPLANE) q.biplane();
     else if (sheet == GOAL) q.goal();
+    else if (sheet == OBELISK) q.obelisk();
+    else if (sheet == SPHINX) q.sphinx();
+    else if (sheet == PAGODA) q.pagoda();
+    else if (sheet == HUT) q.hut();
+    else if (sheet == LANTERN) q.lantern();
     else return -1;
     if (sheet >= BLOSSOM && sheet <= WILLOW && !plain) s_gaps[n] = {sheet == WILLOW ? 1 : 40, 63};
     if (sheet == BENCH && !plain) s_gaps[n] = {0, 63};

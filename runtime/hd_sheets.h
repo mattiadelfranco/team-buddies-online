@@ -678,4 +678,63 @@ struct Sheets {
             shade(0, 32, 58, 64, white, at(2, 63));
         });
     }
+
+    // ---- Egypt: courses of stone, the sphinx's face
+    void obelisk() {
+        const Tones c = {at(4, 8), at(4, 2), at(4, 14)};
+        g.rect(0, 0, 64, 16, c.body); g.rect(0, 0, 64, 1, at(4, 0)); g.rect(0, 1, 64, 3, at(4, 1)); g.rect(0, 1.9f, 64, 1.2f, c.pale); g.rect(0, 13, 64, 2.2f, at(4, 13)); g.rect(0, 15.1f, 64, 1.4f, ink); row(16, 28, c, {32}); row(28, 40, c, {23.5f, 41.5f}); row(40, 52, c, {32}); row(52, 64.4f, c, {19.5f, 44.5f});
+    }
+    void sphinx() {
+        const Tones c = {at(12, 20), at(20, 12), at(9, 30)};
+        const Rgb deep = at(8, 20), body = c.body, pale = at(44, 10);
+        auto stone = [&](float x0, float y0, float x1, float y1) { block(x0, y0, x1, y1, {body, body, body}, 0.9f); g.rect(x1 - 3.6f, y0 + 1.6f, 1.6f, y1 - y0 - 3.4f, c.pale); };
+        stone(-8, -10, 7.6f, 23.6f); stone(-8, 23.6f, 7.6f, 55.6f); stone(-8, 55.6f, 7.6f, 90); stone(7.6f, -10, 23.6f, 8); stone(7.6f, 8, 23.6f, 40); stone(7.6f, 40, 23.6f, 90);
+        block(23.6f, -10, 80, 55.4f, {body, body, body}, 0.9f); g.rect(24, 23.5f, 8, 0.9f, ink);
+        { float from = 23.6f; for (float x : {38.6f, 48.f, 57.6f, 80.f}) { block(from, 55.4f, x, 90, {body, body, body}, 0.9f); from = x; } }
+        for (float side : {-1.f, 1.f}) { // the headcloth, its folds down both sides
+            for (float y : {20.f, 23.f, 26.f, 29.f, 32.f, 35.f, 38.f, 41.f, 44.f}) g.rect(48 + side * 12 - 3, y - 0.9f, 6, 1.8f, at(48 + side * 12, y));
+            Pts q = {{48 + side * 0.8f, 4}};
+            for (int k = 0; k <= 10; k++) { const float a = 1.5707963f * (float)k / 10; q.push_back({48 + side * (0.8f + 14.6f * std::sin(a)), 4 + 13.6f * (1 - std::cos(a))}); }
+            for (int k = 0; k <= 8; k++) { const float a = 1.5707963f * (1 - (float)k / 8); q.push_back({48 + side * (0.8f + 7.4f * std::sin(a)), 9 + 8.6f * (1 - std::cos(a))}); }
+            solid(q, deep);
+        }
+        for (float y : {29.f, 32.f, 35.f, 38.f, 41.f, 44.f}) g.rect(45, y - 0.9f, 6, 1.8f, at(48, y));
+        for (float x : {44.4f, 51.8f}) { g.fig(oval(x, 11.5f, 1.8f, 0.7f, 14), pale); g.fig(oval(x, 19.3f, 1.8f, 0.7f, 14), pale); g.fig(oval(x, 15.4f, 2.2f, 3.4f), deep); g.fig(oval(x - 1.7f, 14.6f, 1.5f, 1.2f, 14), body); g.fig(oval(x - 1.6f, 14.3f, 0.9f, 0.7f, 12), pale); }
+        stroke({{41.2f, 20.4f}, {42.4f, 21.8f}, {45, 23.2f}, {48, 23.7f}, {51, 23.2f}, {53.6f, 21.8f}, {54.8f, 20.4f}}, 1.3f, deep);
+    }
+
+    // ---- Japan
+    void pagoda() {
+        const Rgb red = at(4, 5), low = at(4, 6), dusk = at(2, 7), roof = at(4, 13), night = at(4, 34), wall = at(4, 41), pale = at(4, 39), post = at(4, 22);
+        g.rect(0, 0, 64, 64, night);
+        g.rect(0, 0, 64, 7, low); g.rect(0, 0.9f, 64, 5.2f, red);
+        for (float x = 0.6f; x < 64; x += 4) { g.fig({{x, 1}, {x + 3, 1}, {x + 1.5f, 3.4f}}, ink); g.rect(x + 0.2f, 4, 2.6f, 0.9f, ink); }
+        g.rect(0, 6.8f, 64, 1.6f, dusk); g.rect(0, 8.6f, 64, 11, roof); g.rect(0, 19.4f, 64, 1, ink);
+        for (float x = 5.6f; x < 66; x += 9) for (float side : {-1.f, 1.f}) stroke({{x + side * 3, 22.6f}, {x + side * 1.1f, 23}, {x + side * 1.1f, 27}, {x + side * 2.6f, 27.4f}}, 1.1f, post);
+        g.rect(0, 29, 64, 1, pale);
+        g.rect(0, 38, 64, 1, by(pale, 0.7f)); g.rect(0, 39, 64, 1.4f, pale); g.rect(0, 40.2f, 64, 24, wall);
+        for (float x : {12.f, 32.f, 52.f}) { g.fig(gate(x, 9.6f, 42.4f, 65), ink); g.fig(gate(x, 8.7f, 43.3f, 65), night); }
+    }
+    void hut() { // ribs, a frame, an edge and rafters, a post
+        const Rgb deep = at(2, 35), rib = at(2, 37), pale = at(2, 38), frame = at(12, 50), slot = at(14, 40), core = at(15, 36), band = at(23, 40), edge = at(24, 40), raft = at(29, 37), stone = at(18, 58);
+        within(0, 32, 32, 64, [&] {
+            g.rect(0, 32, 32, 32, stone);
+            g.rect(0, 32, 11, 22, deep);
+            for (float y : {28.4f, 33.4f, 38.4f, 43.4f, 48.4f}) { g.rect(0, y + 1.4f, 11, 3.2f, rib); for (float x = 0; x < 11; x += 2) g.rect(x, y + 4.4f, 1.1f, 1.1f, pale); }
+            g.rect(11, 32, 11, 21, frame); g.rect(11, 32, 0.7f, 22, ink); g.rect(12.4f, 34.2f, 6.2f, 18, ink); g.rect(13.2f, 35, 4.6f, 16.4f, slot); g.rect(13.2f, 35, 1, 16.4f, at(13, 40)); g.rect(13.2f, 50.6f, 4.6f, 0.9f, at(13, 40)); for (float y = 36; y < 50; y += 2) g.rect(15, y, 1.2f, 1.1f, core);
+            g.rect(21, 32, 5, 32, deep); g.rect(22, 32, 2, 32, band); g.rect(24, 32, 1.9f, 32, edge); g.rect(25.9f, 32, 6.1f, 32, deep);
+            for (float y : {35.f, 43.f, 51.f, 59.f}) { g.rect(26, y, 6, 3.4f, at(26, y + 1)); g.rect(27.2f, y + 0.7f, 5, 2, raft); }
+            g.rect(0, 53.4f, 16.6f, 11, ink); g.fill(Canvas::box(0, 54.2f, 8, 10), [&](float x, float) { return mix(at(0, 60), at(8, 60), x / 8); }); g.fill(Canvas::box(8, 54.2f, 8, 10), [&](float x, float) { return mix(at(8, 60), at(15, 60), (x - 8) / 8); });
+        });
+    }
+    void lantern() {
+        const Rgb blue = at(34, 33), low = at(34, 34), red = at(34, 40), gold = at(33, 40), yellow = at(32, 40), bar = at(40, 43), cross = at(47, 40);
+        within(32, 32, 64, 64, [&] {
+            g.rect(32, 32, 32, 32, dark());
+            g.rect(32, 32, 32, 2.8f, low); g.rect(32, 32, 32, 1.4f, blue); g.rect(32, 61, 32, 3, low); g.rect(32, 62.4f, 32, 1.6f, blue);
+            for (int side = 0; side < 2; side++) { const float x = side ? 61 : 32; g.rect(x - (side ? 0.8f : 0), 35, 3.8f, 26, ink); g.rect(x, 35, 3, 26, red); g.rect(side ? 62 : 32, 35, 2, 26, gold); g.rect(side ? 63 : 32, 35, 1, 26, yellow); }
+            for (float y : {42.f, 52.f}) { g.rect(32, y - 0.8f, 32, 3.6f, ink); g.rect(34.4f, y, 27.2f, 2, bar); }
+            g.rect(46.2f, 35, 3.6f, 26, ink); g.rect(47, 35.6f, 2, 24.6f, bar); for (float y : {42.f, 52.f}) g.rect(47, y, 2, 2, cross);
+        });
+    }
 };
