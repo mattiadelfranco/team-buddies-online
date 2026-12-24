@@ -6,6 +6,7 @@
 // presenter can say (present_gpu_us, present_vram_mb).
 // Top right, online, the ping chip (show_ping): this machine's round trip to each other player, a line a player.
 #include "platform_common.h"
+#include "hud_views.h"
 #include "font5x7.h"
 #include <algorithm>
 #include <cmath>
@@ -119,7 +120,7 @@ struct Chip {
 static int chip_unit(int window_h) { return std::max(1, (window_h + 540) / 1080); }
 static const u32 WHITE = premul(255, 255, 255, 255), ORANGE = premul(255, 150, 40, 255);
 
-const FpsOverlay* fps_overlay(int window_h) {
+const FpsOverlay* fps_overlay(int window_w, int window_h) {
     if (!g_settings.show_fps || window_h <= 0) return nullptr;
     static Chip chip;
     char b[96];
@@ -138,6 +139,8 @@ const FpsOverlay* fps_overlay(int window_h) {
     const int unit = chip_unit(window_h);
     chip.set(std::vector<std::string>(1, b), std::vector<u32>(1, WHITE), unit);
     chip.overlay.x = chip.overlay.y = MARGIN * unit;
+    // the HD look's HUD with 3 or 4 views: the first player's buddies are in that corner, and the timer is not at the top
+    if (hud_views_count() > 2) chip.overlay.x = std::max(chip.overlay.x, (window_w - chip.overlay.w) / 2);
     return &chip.overlay;
 }
 

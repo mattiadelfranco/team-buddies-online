@@ -327,12 +327,19 @@ static void dma_run(int n) {
         if (tr) plog("dma list @%08X\n", addr);
         const bool views = view_list_begin(); // online: the list may hold another player's view
         hud_src_list_begin();                  // the battle HUD's pieces the port draws itself (hud_source.cpp)
+        hd_over_list_begin();                  // and the marks over things (hd_over.cpp)
+        static std::vector<HdVertex> mark;
         while (guard++ < 0x100000) {
             u32 hdr = r32(addr);
             u32 cnt = hdr >> 24;
             buf.resize(cnt);
             for (u32 k = 0; k < cnt; k++) buf[k] = r32(addr + 4 + k * 4);
             g_gpu_skip_draw = views && cnt && view_packet(addr, buf.data(), cnt);
+            if (cnt && !g_gpu_skip_draw && hd_over_packet(addr, mark)) {
+                g_gpu_packet = addr;
+                gpu_hd_model(mark);
+                g_gpu_skip_draw = true;
+            }
             g_hud_mark = 0;
             g_hud_src = cnt ? hud_src_packet(addr) : HUD_SRC_NONE;
             if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", addr, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
@@ -347,6 +354,7 @@ static void dma_run(int n) {
         g_hud_src = HUD_SRC_NONE;
         g_hud_mark = 0;
         hud_src_list_end();
+        hd_over_list_end();
         if (views) view_list_end();
         c.madr = 0x00FFFFFF;
         dma_finish(n);

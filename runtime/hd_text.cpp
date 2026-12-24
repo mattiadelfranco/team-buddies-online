@@ -13,6 +13,7 @@
 // Gradient letters (font E, the park map's titles): an outline drawn like the others around a fill whose colour
 // runs through palette entries 1..7 with the row; the fill gets its own edge and a smooth position field.
 #include "psx.h"
+#include "hd_front.h"
 #include "vector_art.h"
 #include <algorithm>
 #include <cctype>
@@ -299,7 +300,7 @@ float hd_text_space(const HdGlyph& g) { return vec_text_width(" ", g.vem) * g.vs
 // The two texts come from the disc (cd_text_lines), line for line; an entry's pieces (its lines, "\n", and the parts
 // around a button picture, "_" and a letter) go piece by piece when both languages have as many; a piece with a number
 // or a name in it ("%d", "%s") keeps what the game wrote there.
-static int shown_language() {
+int hd_text_language() {
     static const char* test = getenv("TB_LANG_SHOWN"); // test harness: the language shown while the game runs English
     if (test) return atoi(test);
     return netplay_active() && g_settings.language > 0 ? g_settings.language : 0;
@@ -371,7 +372,7 @@ const LangTable& lang_table(int lang) {
 } // namespace
 
 const std::string* hd_text_translate(const std::string& letters) {
-    const int lang = shown_language();
+    const int lang = hd_text_language();
     if (lang <= 0 || letters.empty()) return nullptr;
     const LangTable& t = lang_table(lang);
     if (auto it = t.line.find(letters); it != t.line.end()) return &it->second;

@@ -207,7 +207,7 @@ void hd_plate(VecPic& p, float x, float y, float w, float h, float r, float u, H
     static const Shades k[] = {{0x06140B, 0x143A22, 0x2F7A45}, {0x7A5200, 0xF2B90F, 0xFFEC8A}, {0x1D5C22, 0x3D8F2C, 0x8FD45C}, {0x5C1210, 0xC9302A, 0xF58A6A}};
     const Shades& c = k[kind];
     // painted whole on a sheet of its own, then laid down: one see-through sheet, not three
-    static VecPic s;
+    static thread_local VecPic s; // hd_front.cpp paints on a thread of its own
     const int X = (int)std::floor(x), Y = (int)std::floor(y);
     s.size((int)std::ceil(x + w) - X, (int)std::ceil(y + h) - Y);
     const float ox = x - X, oy = y - Y;

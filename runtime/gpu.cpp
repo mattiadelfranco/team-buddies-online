@@ -765,6 +765,14 @@ static void draw_polygon() {
     w2_submit(W2Prim{W2_POLY, (u8)n, false, false, flags, {v[0], v[1], v[2], v[3]}, 0, 0, 0, ds});
 }
 
+void gpu_hd_model(const std::vector<HdVertex>& v) {
+    if (v.empty()) return;
+    text_flush();
+    w2_flush(true);
+    g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, st);
+    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st);
+}
+
 static void draw_rect() {
     u32 cmd = s_cmd[0] >> 24;
     bool tex = cmd & 0x04, semi = cmd & 0x02, raw = cmd & 0x01;

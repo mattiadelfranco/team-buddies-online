@@ -167,6 +167,7 @@ struct VertexF {             // sub-pixel position, for in-between frames
     u8 u, v;
     float w = 1.f;           // perspective (PGXP), 1 = none
 };
+struct HdVertex { float x, y, w; u8 r, g, b; };  // shapes of the port's own: triangles of plain colours
 struct Renderer {
     virtual ~Renderer() {}
     virtual void triangle(const Vertex* v, int flags, const GpuDrawState& st) = 0;
@@ -179,6 +180,8 @@ struct Renderer {
     virtual void present(const DisplayInfo& d) = 0;
     virtual void flush() {}
     virtual void next_frame() {} // once per shown vblank, before present() or an in-between frame
+    virtual bool hd() const { return false; }     // draws hd_model
+    virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st) {} // n vertices, moved by dx, dy
     virtual bool wide2d() const { return false; } // draws GpuDrawState::w2k (widescreen 2D)
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.
     // VRAM coordinates as usual; nothing here touches emulated VRAM.
@@ -199,6 +202,7 @@ void interp_rec_poly(const Vertex* v, int n, int flags, const GpuDrawState& st);
 void interp_rec_rect(s32 x, s32 y, s32 w, s32 h, u32 color, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy);
 void interp_rec_line(const Vertex& a, const Vertex& b, int flags, const GpuDrawState& st);
 void interp_rec_fill(int x, int y, int w, int h, u32 color);
+void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st); // hd_model's, moved by ox, oy
 void interp_flip(const DisplayInfo& d);    // the game showed a new frame (display start changed)
 bool interp_present(const DisplayInfo& d);  // at vblank: true if an in-between frame was shown
 Renderer* renderer_create_software(u16* vram);
@@ -325,8 +329,15 @@ bool hud_modern_on();
 extern int g_hud_src, g_hud_src_kind; // g_hud_src_kind: a counter's, 0 health, 1 ammo
 extern int g_hud_mark; // the packet is part of a marker over a unit (the target ring): which one, 0 none. Drawn, as the world's
 void hud_src_list_begin();
+bool hud_src_open(); // a piece of the HUD is being drawn
 int hud_src_packet(u32 addr);
 void hud_src_list_end();
+// hd_over.cpp: the marks over things. A packet of the list going out that is part of one is left out (true), and with the
+// first of them out holds the port's drawing of it, for gpu_hd_model
+void hd_over_list_begin();
+bool hd_over_packet(u32 addr, std::vector<HdVertex>& out);
+void hd_over_list_end();
+void gpu_hd_model(const std::vector<HdVertex>& v); // draws them where the list is now, in its drawing area
 // the buddies' pods at the top right, as the game builds them (a polygon, n 3 or 4, the PS1's vertex order, or a
 // sprite turned into one; VRAM pixels and texels)
 struct PodPrim {
@@ -337,6 +348,7 @@ struct PodPrim {
     u8 r, g, b;
 };
 void hud_src_pod_prim(const PodPrim& p);
+bool online_radar_mark_hidden(); // the radar mark the game is about to draw is one online_radar_mark leaves out
 // hud_modern.cpp: the pods of the list that went out, drawn crisp at the top right of the picture
 void hud_modern_pods(const PodPrim* p, int n);
 // hud_modern.cpp: the text of a counter as the game formatted it: 0 health, 1 ammo, 2 the match timer
@@ -419,6 +431,7 @@ bool gamepad_init();
 void gamepad_shutdown();
 int gamepad_poll(int first_player); // returns the InputDevice family used this frame, or -1
 int gamepad_first_family();
+int gamepad_family_of(int player, int first); // the InputDevice family of that player's controller, or -1 (first: as for gamepad_poll)
 int gamepad_count();               // the controllers plugged in
 void gamepad_close_ranks();        // the players of the controllers from the first on, none left out for one unplugged
 const std::vector<u8>& card_image(int slot);

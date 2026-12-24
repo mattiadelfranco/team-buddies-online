@@ -718,6 +718,23 @@ struct HwRenderer : Renderer {
     float w2y(const GpuDrawState& st, float y) const { return std::round((st.w2cy + (y - st.w2cy) * st.w2ky) * S) / S; }
     static bool w2on(const GpuDrawState& st) { return st.w2k != 1.f || st.w2ky != 1.f; }
 
+    bool hd() const override { return true; }
+    void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st) override {
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (int k = 0; k < n; k++) { x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x); y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y); }
+        if (x1 < x0 || x1 - x0 > 2048 || y1 - y0 > 2048) return;
+        prepare(0, st, 0, (int)std::floor(x0 + dx), (int)std::floor(y0 + dy), (int)std::ceil(x1 + dx), (int)std::ceil(y1 + dy));
+        GpuDrawState s = st;
+        s.dither = false;
+        const size_t from = batch.size();
+        batch.resize(from + (size_t)n, hv(0, 0, 0, 0, 0, 0, 0, 0, s)); // they differ in place and colour only
+        for (int k = 0; k < n; k++) {
+            HwVertex& o = batch[from + (size_t)k];
+            o.x = v[k].x + dx; o.y = v[k].y + dy; o.w = v[k].w;
+            o.color = v[k].r | (v[k].g << 8) | (v[k].b << 16) | 0xFF000000u;
+        }
+    }
+
     // positions are floats: in-between frames place primitives between pixels
     void tri_f(const VertexF* v, int flags, const GpuDrawState& st) {
         VertexF m[3];
