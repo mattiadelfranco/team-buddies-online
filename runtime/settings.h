@@ -45,6 +45,7 @@ struct Settings {
     int anti_aliasing = AA_OFF;
     bool widescreen = true;    // GTE widescreen hack (16:9 out of the box; the HUD stays in the corners: widescreen_2d)
     bool widescreen_2d = true; // with it: frames without 3D at 4:3, the HUD at its proper width (gpu.cpp)
+    bool hd_graphics = false;  // the HD graphics (BETA): hardware renderer only, read when the game starts
     int hud_style = 0;         // 0 = original (the game's own HUD), 1 = modern: health, ammo and timer redrawn (hud_modern.cpp)
     int hud_scale = 100;       // the HUD's size in percent (50-100), each piece shrunk towards its corner (gpu.cpp)
     bool hud_asked = false;    // the launcher has asked once whether to turn the modern HUD on (its first start)
