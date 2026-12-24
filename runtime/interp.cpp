@@ -683,7 +683,7 @@ void match_extras(const Frame& A, Frame& B) {
         b.match = -1;
         for (int i = 0; i < (int)A.extras.size() && b.was.empty(); i++) {
             const Extra& a = A.extras[i];
-            if (taken[i] || !a.was.empty() || a.back != b.back || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
+            if (taken[i] || !a.was.empty() || a.back != b.back || a.cam.strip != b.cam.strip || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
             if (b.back) { b.match = i; taken[i] = true; break; }
             float most = 0;
             for (size_t k = 0; k < b.v.size() && most < MAX_MOVE; k += 7) most = std::max(most, std::hypot(a.v[k].x - b.v[k].x, a.v[k].y - b.v[k].y));

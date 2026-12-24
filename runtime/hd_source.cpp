@@ -40,10 +40,10 @@ u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 struct Square { s16 tile; u8 order, age; int view; };
 int s_views; // views drawn so far
 std::map<int, HdView> s_rims;            // their cameras, by view
-struct Far { u32 lo, hi; int view, age; bool strip; };
+struct Far { u32 lo, hi; int view, age; bool strip, rim; };
 std::vector<Far> s_far;                  // the game's own backdrop, not drawn; the strip under the rim, drawn anew
 u32 s_far_open;
-bool s_far_strip;
+bool s_far_strip, s_far_rim;              // rim: the strip under it, on a map whose backdrop is the port's
 std::unordered_map<u32, HdView> s_backs; // the list going out: the first packet of each view
 std::unordered_set<u32> s_hidden;
 struct Span { u32 lo, hi; int obj; int age; int look; int ink; int view; }; // ink: the part it is of, for the line around it
@@ -416,18 +416,18 @@ void hd_src_sky() { // the game's sky of shaded cells: on a map that keeps it, i
         far_begins();
         return;
     }
-    hd_src_far();
+    if (!hd_back_own()) far_begins();
 }
 
 void hd_src_far() { // on a map that keeps it: the strip under the rim, whose packets are only told
-    if (!hd_back_own()) far_begins();
+    if (!hd_back_own()) { far_begins(); s_far_rim = s_far_open != 0; }
     else if (s_view && hd_back_on() && hd_back_strip()) { s_far_open = prim_pos(); s_far_strip = true; }
 }
 
 void hd_src_far_end(CPU*) {
     const u32 hi = prim_pos();
-    if (s_far_open && hi > s_far_open && s_far.size() < 4096) s_far.push_back({s_far_open, hi, s_views, 0, s_far_strip});
-    s_far_strip = false;
+    if (s_far_open && hi > s_far_open && s_far.size() < 4096) s_far.push_back({s_far_open, hi, s_views, 0, s_far_strip, s_far_rim});
+    s_far_strip = s_far_rim = false;
     s_far_open = 0;
     g_pgxp_skip = false;
 }
@@ -461,6 +461,7 @@ void hd_src_list(u32 addr) {
     std::unordered_map<u32, size_t> effects; // where in `order` an effect's packets lie
     std::map<int, std::vector<u32>> seen; // the ground's packets by view
     std::sort(s_far.begin(), s_far.end(), [](const Far& a, const Far& b) { return a.lo < b.lo; });
+    std::unordered_map<int, u32> strips; // a view's last packet of the strip under the rim: the nearest
     std::unordered_set<int> begun; // views whose backdrop has its place
     auto begins = [&](int view, u32 at) {
         auto r = s_rims.find(view);
@@ -500,6 +501,7 @@ void hd_src_list(u32 addr) {
                         f->age = 100;
                         if (f->strip) s_list[addr].strip = true, s_list[addr].tile = -1;
                         else s_hidden.insert(addr);
+                        if (f->rim) strips[f->view] = addr;
                         begins(f->view, addr);
                     }
                 }
@@ -540,6 +542,8 @@ void hd_src_list(u32 addr) {
         backs[at] = b.second;
     }
     s_backs.swap(backs);
+    for (const auto& r : strips)
+        if (const auto v = s_rims.find(r.first); v != s_rims.end() && !s_backs.count(r.second)) { HdView& b = s_backs[r.second] = v->second; b.strip = true; }
     auto of_model = [&](int obj) { auto m = s_models.find(obj); return m == s_models.end() || m->second.empty() ? std::pair<u32, u32>{0, 0} : std::pair<u32, u32>{m->second.front(), m->second.back()}; };
     hd_fx_sent(of_model, [&](int view, int tile) { auto q = tiles.find(view * 4096 + tile); return q == tiles.end() ? 0u : q->second; },
         [&](u32 at, const int (&b)[4]) { // a model held for later than that, and in the way

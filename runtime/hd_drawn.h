@@ -88,11 +88,16 @@ template <class L> void draw(Painter& p, const Drawn* t, const Drawn* end, const
             box(-a, a, -b, -b + 1.3f * px, flat({240, 242, 246}));
             break;
         }
-        case 'a': case 'h': { // cut at 45 degrees above
-            const bool mouth = t->what == 'h';
-            foot = mouth ? 1.07f : 1;
+        case 'a': case 'h': { // cut at 45 degrees above; a house's door, whose picture has a whole storey in a third of its height, round
+            const bool mouth = t->what == 'h', door = b < 0.15f;
+            foot = mouth && !door ? 1.07f : 1;
             const float r = std::min(a, 0.17f);
-            put({at(r - a, -b), at(a - r, -b), at(a, r - b), at(a, b), at(-a, b), at(-a, r - b)}, [&](V2 e) { return mouth ? mix({14, 9, 12}, {50, 34, 30}, smooth(-0.4f, 1.f, across(e))) : c; });
+            Poly q = {at(r - a, -b), at(a - r, -b), at(a, r - b), at(a, b), at(-a, b), at(-a, r - b)};
+            if (door) {
+                q = {at(a, b), at(-a, b)};
+                for (int k = 0; k <= 8; k++) { const float e = turn * (4 + k * 0.5f) / 8; q.push_back(at(a * std::cos(e), b * (0.55f * (1 + std::sin(e)) - 1))); }
+            }
+            put(q, [&](V2 e) { return mouth ? mix({14, 9, 12}, {50, 34, 30}, smooth(-0.4f, 1.f, across(e))) : c; });
             foot = 1;
             break;
         }

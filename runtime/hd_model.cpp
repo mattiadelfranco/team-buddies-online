@@ -515,7 +515,7 @@ Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points o
     const int tx = (s.page & 15) * 64, ty = (s.page >> 4 & 1) * 256;
     u32 h = 2166136261u;
     for (int k = 0; k < 64; k++) {
-        const int x = u + (k * 37 & 63 & (size - 1)), y = v + (k * 13 + (k >> 2) & 63 & (size - 1));
+        const int x = u + (k * 37 & 63 & (size - 1)), y = v + ((k * 13 + (k >> 2)) & 63 & (size - 1));
         h = (h ^ (vr[((ty + y) & 511) * 1024 + ((tx + x / 4) & 1023)] >> ((x & 3) * 4) & 15)) * 16777619u;
     }
     if (size == 32) return h == 0x9E8BC921u ? GOLF : h == 0xCD0063CAu ? LEAF : h == 0x3B31E2C3u ? SIGN : NO_SHEET;
