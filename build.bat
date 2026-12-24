@@ -69,7 +69,7 @@ rem only when newer: the launcher or the game may have the old one open, and cop
 xcopy /d /y /q "%ROOT%third_party\SDL3\lib\x64\SDL3.dll" "%ROOT%build\" >nul || exit /b 1
 rem the HD look's own files (the setting hd_graphics) beside the game
 xcopy /d /y /q "%ROOT%hd\*.png" "%ROOT%build\hd\" >nul || exit /b 1
-if exist "%ROOT%hd\hd_arms.bin" xcopy /d /y /q "%ROOT%hd\hd_arms.bin" "%ROOT%build\hd\" >nul
+xcopy /d /y /q "%ROOT%hd\hd_arms.dat" "%ROOT%build\hd\" >nul || exit /b 1
 echo === done: %ROOT%build\%GAME%.exe
 
 :launcher
@@ -100,7 +100,7 @@ link /nologo /DEBUG /PDBALTPATH:%%_PDB%% /OUT:"%ROOT%build\TeamBuddiesSDL.exe" /
 xcopy /d /y /q "%ROOT%third_party\SDL3\lib\x64\SDL3.dll" "%ROOT%build\" >nul || exit /b 1
 rem the HD look's own files (the setting hd_graphics) beside the game
 xcopy /d /y /q "%ROOT%hd\*.png" "%ROOT%build\hd\" >nul || exit /b 1
-if exist "%ROOT%hd\hd_arms.bin" xcopy /d /y /q "%ROOT%hd\hd_arms.bin" "%ROOT%build\hd\" >nul
+xcopy /d /y /q "%ROOT%hd\hd_arms.dat" "%ROOT%build\hd\" >nul || exit /b 1
 echo === done: %ROOT%build\TeamBuddiesSDL.exe
 exit /b 0
 
