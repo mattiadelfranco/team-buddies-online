@@ -2,7 +2,7 @@
 import * as T from 'three';
 import {mergeVertices} from '/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js';
 export const INK='#0d0d0e',R=.72,H=2.56,CY=1.98;
-export const TEAM={blue:['#386eb6','#224282'],brown:['#a8623c','#6e3a24'],grey:['#7c7c8c','#50505f'],green:['#7fae3e','#4c6e26'],orange:['#ee7f1c','#a84c10'],pink:['#ee6f8c','#a83c5c'],purple:['#9238c0','#581e7e'],red:['#de3e20','#961c22'],yellow:['#eccb1c','#a07c0c'],white:['#e9ecee','#9aa2a8']};
+export const TEAM={blue:['#386eb6','#224282'],brown:['#a8623c','#6e3a24'],grey:['#7c7c8c','#50505f'],green:['#7fae3e','#4c6e26'],orange:['#ee7f1c','#a84c10'],pink:['#f4707a','#ae3a44'],purple:['#9238c0','#581e7e'],red:['#de3e20','#961c22'],yellow:['#e2e62a','#94960e'],white:['#e9ecee','#9aa2a8']};
 export const ink={w:.012};   // the ink's width: a fraction of the picture's height
 const hullM=new T.ShaderMaterial({side:T.BackSide,uniforms:{q:{value:new T.Vector2(.02,.02)}},vertexShader:`uniform vec2 q;void main(){vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*normal);vec2 d=n.xy;float l=length(d);p.xy+=(l>1e-5?d/max(l,.35):vec2(0.))*q*p.w;p.z+=.0004*p.w;gl_Position=p;}`,fragmentShader:`void main(){gl_FragColor=vec4(.05,.05,.055,1.);}`});
 export const setInk=(px,w,h)=>hullM.uniforms.q.value.set(px*2/w,px*2/h);
