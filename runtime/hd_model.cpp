@@ -15,6 +15,8 @@
 #include <unordered_map>
 #include <unordered_set>
 
+extern u64 g_dbg_frames;
+
 namespace {
 
 struct V3 { float x, y, z; };
@@ -33,7 +35,7 @@ Rgb deep(Rgb c, float k = 1) { auto f = [k](float v) { v /= 255; return 255 * k 
 
 // ---------------------------------------------------------------- one model as it was drawn
 struct Seen {
-    int arm = -1; // hd_arms.cpp's
+    u32 object = 0; int team = -1; int arm = -1; // hd_arms.cpp's
     HdBuddy buddy;
     int age = 0, drawn = 0; // where on the screen its view is, 0: not yet
     u32 lo = 0, hi = 0, model = 0, col = 0;
@@ -101,7 +103,16 @@ void hd_model_camera(const HdCamera& c) {
     if (tell && told++ % 20000 == 0) plog("axes x %.2f %.2f %.2f up %.2f %.2f %.2f z %.2f %.2f %.2f light %.2f %.2f %.2f\n", s_x.x, s_x.y, s_x.z, s_up.x, s_up.y, s_up.z, s_z.x, s_z.y, s_z.z, s_light.x, s_light.y, s_light.z);
 }
 
-void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos) {
+// Whose base it is, as a place in TEAMS; -1: not known. The mountain's has no colour of its team in the palette.
+static int team_of_base(u32 object) {
+    auto in_ram = [](u32 a) { return (a & 0x7FE00000) == 0 && a > 0xFFFF && !(a & 3); }; // the game keeps some without the top bit
+    if (!in_ram(object)) return -1;
+    const u32 side = mem_read32(object + 0xBC), team = in_ram(side) ? mem_read32(side + 0x144) : 0, colour = in_ram(team) ? mem_read32(team) : 9;
+    static const s8 k[9] = {0, 1, 2, 8, 3, 4, 5, 6, 7}; // blue, brown, green, grey, orange, pink, purple, red, yellow
+    return colour < 9 ? k[colour] : -1;
+}
+
+void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) {
     s_on = false;
     const u32 hash = hash_of(model);
     const HdBuddy buddy = hd_buddy_part(hash);
@@ -121,6 +132,7 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos) {
     auto len = [&](int r) { return (float)std::sqrt(s.m[r][0] * s.m[r][0] + s.m[r][1] * s.m[r][1] + s.m[r][2] * s.m[r][2]); };
     if (len(2) > 0) s_eye = {s.ox, s.oy, s.h * s.wide * len(0) / len(2), s.h * len(1) / len(2)};
     s.arm = hd_arm_of(hash, model);
+    if (s.arm >= 0 && hd_arm_world(s.arm)) { s.object = object; s.team = team_of_base(object); }
     if (s_limbs.size() < 4096) s_limbs.push_back({pos, pos, {s.at[0], s.at[1], s.at[2]}, buddy.part == HdBuddy::BODY, 0});
     if (s.arm < 0 && !buddy.part) return;
     s_open = s;
@@ -190,7 +202,7 @@ bool all_white(u16 clut) { // hit: every colour of the palette is white for a mo
 }
 // A turret: the barrel comes out of the body, and one that points down goes through the base too. Of the three parts none is before
 // another as a whole, so the barrel is cut by the planes of the other two.
-void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVertex>& out, const std::vector<HdVertex>* stuck = nullptr, const Seen* barrel = nullptr, const Seen* base = nullptr) {
+void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVertex>& out, const std::vector<HdVertex>* stuck = nullptr, const Seen* barrel = nullptr, const Seen* base = nullptr, const double* eye = nullptr) { // eye: the faces seen from there, wherever the camera is
     HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
     const u16* p = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
     Rgb team = TEAMS[0], cloth, band; // the team with a colour of its own in the palette
@@ -199,10 +211,11 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVe
         const float d = std::fabs((p[i] & 31) * 255 / 31.f - t.r) + std::fabs((p[i] >> 5 & 31) * 255 / 31.f - t.g) + std::fabs((p[i] >> 10 & 31) * 255 / 31.f - t.b);
         if (d < best) { best = d; team = t; }
     }
+    if (s.team >= 0) team = TEAMS[s.team];
     team_of(team, cloth, band);
     const Rgb* two[2] = {&cloth, &band};
     for (int i = 0; i < 2; i++) { v.team[i][0] = two[i]->r; v.team[i][1] = two[i]->g; v.team[i][2] = two[i]->b; }
-    if (!eye_of(s, v.eye)) return;
+    if (eye) std::copy(eye, eye + 3, v.eye); else if (!eye_of(s, v.eye)) return;
     std::vector<HdVertex> tris, under;
     if (barrel) {
         draw_arm(*barrel, line_w, HdPacket::WHOLE, tris);
@@ -212,6 +225,31 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVe
     }
     const size_t had = out.size();
     if (!hd_arm_draw(s.arm, v, out, stuck)) out.resize(had);
+}
+
+// Where a base's triangles of now were in the game's frame before, for the pictures in between: which of them are seen changes all the
+// time, so two frames cannot be put together by their number.
+std::vector<HdVertex> s_was;
+void place_before(const Seen& s, float line_w, HdPacket::Turn turn, size_t count) {
+    static std::vector<Seen> now, before;
+    static u64 when = 0;
+    if (g_dbg_frames != when) { before.clear(); if (g_dbg_frames - when < 8) before.swap(now); now.clear(); when = g_dbg_frames; }
+    if (now.size() < 256) now.push_back(s);
+    double best = 1500, eye[3]; // farther is a cut, or the other half's view
+    const Seen* then = nullptr;
+    for (const Seen& p : before) {
+        if (p.object != s.object || p.model != s.model || p.h != s.h || p.wide != s.wide) continue;
+        const double d = std::hypot(p.at[0] - s.at[0], p.at[1] - s.at[1], p.at[2] - s.at[2]);
+        if (d < best) { best = d; then = &p; }
+    }
+    s_was.clear();
+    if (!then || !eye_of(s, eye)) return;
+    Seen p = s;
+    std::copy(&then->m[0][0], &then->m[0][0] + 9, &p.m[0][0]);
+    std::copy(then->at, then->at + 3, p.at);
+    p.ox = then->ox; p.oy = then->oy;
+    draw_arm(p, line_w, turn, s_was, nullptr, nullptr, nullptr, eye);
+    if (s_was.size() != count) s_was.clear();
 }
 } // namespace
 
@@ -231,10 +269,13 @@ std::vector<HdLimb> hd_model_limbs(int turret) {
 }
 bool hd_model_joined(int which) { return which > 0 && hd_model_arm(which) == HdArm::STUCK && hd_model_arm(which - 1) == HdArm::LAST; }
 
+const HdVertex* hd_model_was() { return s_was.empty() ? nullptr : s_was.data(); }
+
 // a weapon or a thing as triangles on the screen, those turned away left out
 const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn) {
     static std::vector<HdVertex> out;
     out.clear();
+    s_was.clear();
     if (which < 0 || which >= (int)s_sent.size()) return out;
     s_sent[(size_t)which].drawn = view;
     const Seen& s = s_sent[(size_t)which];
@@ -247,6 +288,7 @@ const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, Hd
         draw_arm(s, line_w, hood ? HdPacket::WHOLE : turn, out, nullptr, turret ? &s_sent[(size_t)which + 1] : nullptr, turret && which > 0 && hd_model_arm(which - 1) == HdArm::AMID ? &s_sent[(size_t)which - 1] : nullptr);
         if (hood) { HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {}, 0, false, HdPacket::WHOLE, {}}; if (!eye_of(s, v.eye) || !hd_arm_hood(s.arm, v, out)) out.clear(); }
         if (kept) *kept = out;
+        if (g_interp_on && hd_arm_world(s.arm)) place_before(s, line_w, turn, out.size());
         return out;
     }
     return out;
