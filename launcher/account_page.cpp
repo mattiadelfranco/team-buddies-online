@@ -1,6 +1,7 @@
 // account_page.cpp - see account_page.h.
 #include "account_page.h"
 #include "community.h"
+#include "look.h"
 #include "plat.h"
 #include "../runtime/settings.h"
 #include <algorithm>
@@ -22,11 +23,10 @@ void read_name() {             // the box starts with the name there is, or the 
 void name_box(Rc r, bool on = true) {
     using namespace ui;
     if (on && clicked(ID_ACC_FIELD, r)) { s_typing = true; request_frame(); }
-    fill(r, col::surface_highest, 8);
-    if (s_typing && on) stroke(r, col::primary, 8, 2);
+    look::field(r, s_typing && on);
     const bool typed = !s_text.empty() || s_typing;
     text(typed ? plat::from_utf8(s_text) + (s_typing && on ? L"|" : L"") : L"Type a name", {r.x + 14, r.y, r.w - 28, r.h}, F_BODY,
-         typed ? col::on_surface : col::on_surface_variant);
+         typed ? 0xFF1C1406 : 0xFF6E5C36);
 }
 bool name_ok() { return settings_nickname(s_text).size() >= 3; }
 void save_guest(const AccountApp& a) {
@@ -53,8 +53,8 @@ void tick(float x, float y, u32 c) { // a small registered mark, its centre
 void nickname_card(const AccountApp& a, Rc c, const View& v) { // a registered player's: the first one, or another
     using namespace ui;
     const bool first = v.nick.empty();
-    fill(c, col::surface_container, 16);
-    text(L"NICKNAME", {c.x + 24, c.y + 20, 300, 18}, F_LABEL_SMALL, col::tertiary);
+    look::board(c);
+    text(L"Nickname", {c.x + 24, c.y + 14, 300, 26}, F_HEAD, col::on_surface);
     text(first ? L"Pick the name the other players see. It's yours alone: nobody else can take it."
                : L"The name the other players see, online and on your maps. You can change it once a month.",
          {c.x + 24, c.y + 42, c.w - 48, 22}, F_BODY, col::on_surface_variant);
@@ -93,7 +93,7 @@ float player_name(const std::string& name, bool registered, Rc r, Font f, u32 c)
     const std::wstring n = plat::from_utf8(name);
     if (!registered) {
         const float gw = text_width(L"[GUEST]", f);
-        text(L"[GUEST]", {r.x, r.y, std::min(gw + 2, r.w), r.h}, f, col::outline);
+        text(L"[GUEST]", {r.x, r.y, std::min(gw + 2, r.w), r.h}, f, col::on_surface_variant);
         text(n, {r.x + gw, r.y, std::max(0.0f, r.w - gw), r.h}, f, c);
         return std::min(r.w, gw + text_width(n, f));
     }
@@ -103,19 +103,23 @@ float player_name(const std::string& name, bool registered, Rc r, Font f, u32 c)
     return w + 20;
 }
 
-bool account_card(const AccountApp& a, Rc r, bool selected) {
+bool account_card(Rc r, bool selected) {
     using namespace ui;
     const View v = community::view();
     const AccountKind k = account_kind();
-    fill(r, selected ? col::secondary_container : col::surface_high, 14);
-    state_layer(r, ID_ACC_CARD, col::on_surface, 14);
-    a.buddy(r.x + 17, r.y + 11, 20, k == ACC_PLAYER ? col::primary : col::tertiary, k == ACC_PLAYER || k == ACC_GUEST, false);
+    if (selected) look::use_ground();
+    else {
+        fill({r.x, r.y, r.w - 12, r.h}, 0x26FFFFFF, 12);
+        state_layer({r.x, r.y, r.w - 12, r.h}, ID_ACC_CARD, col::on_surface, 12);
+    }
+    look::buddy(k == ACC_PLAYER ? 0 : k == ACC_GUEST ? 1 : -1, {r.x + 6, r.y + 4, 40, 46});
     const Rc top = {r.x + 52, r.y + 8, r.w - 62, 20}, low = {top.x, r.y + 28, top.w, 18};
-    const u32 ink = selected ? col::on_secondary_container : col::on_surface, ink2 = col::on_surface_variant;
+    const u32 ink = col::on_surface, ink2 = col::on_surface_variant;
     if (k == ACC_PLAYER || k == ACC_GUEST) player_name(account_name(), k == ACC_PLAYER, top, F_LABEL, ink);
     else text(k == ACC_NAMELESS ? L"Pick a nickname" : L"Sign in", top, F_LABEL, ink);
     text(v.signing_in ? L"Go on in your browser" : k == ACC_PLAYER ? L"Registered player" : k == ACC_GUEST ? L"Guest  \u00B7  Sign in" :
          k == ACC_NAMELESS ? L"To play online" : L"Or play as a guest", low, F_BODY_SMALL, ink2);
+    look::use_night();
     return clicked(ID_ACC_CARD, r);
 }
 
@@ -128,8 +132,8 @@ void account_draw(const AccountApp& a) {
     if (v.signed_in) {
         nickname_card(a, {x, 122, w, 162}, v);
         const Rc c = {x, 296, w, 96};
-        fill(c, col::surface_container, 16);
-        text(L"DISCORD", {c.x + 24, c.y + 20, 300, 18}, F_LABEL_SMALL, col::tertiary);
+        look::board(c);
+        text(L"Discord", {c.x + 24, c.y + 14, 300, 26}, F_HEAD, col::on_surface);
         const bool idle = v.job == community::NONE;
         const float dw = text_width(L"Delete account", F_LABEL) + 32, ow = text_width(L"Sign out", F_LABEL) + 48;
         a.fit(L"Signed in as " + v.who, {c.x + 24, c.y + 46, w - 48 - dw - ow - 20, 22}, F_BODY, col::on_surface);
@@ -138,7 +142,7 @@ void account_draw(const AccountApp& a) {
         return;
     }
     const Rc c = {x, 122, w, 178};
-    fill(c, col::surface_container, 16);
+    look::board(c);
     text(v.signing_in ? L"Go on in your browser" : L"Sign in with your Discord account", {c.x + 24, c.y + 20, c.w - 48, 28}, F_TITLE_LARGE, col::on_surface);
     text(v.signing_in ? L"Discord asks whether Team Buddies Online may know your name and email. When it's done, come back here."
                       : L"Pick a nickname nobody else can take, show up as a registered player in the rooms, and share your maps. Your email stays "
@@ -146,8 +150,8 @@ void account_draw(const AccountApp& a) {
          {c.x + 24, c.y + 54, c.w - 48, 50}, F_BODY, col::on_surface_variant, A_LEFT, true);
     sign_button({c.x + 24, c.b() - 60, v.signing_in ? 110.0f : 210.0f, 40}, true, v);
     const Rc g = {x, 312, w, 146};
-    fill(g, col::surface_container, 16);
-    text(L"GUEST NAME", {g.x + 24, g.y + 20, 300, 18}, F_LABEL_SMALL, col::tertiary);
+    look::board(g);
+    text(L"Guest name", {g.x + 24, g.y + 14, 300, 26}, F_HEAD, col::on_surface);
     name_box({g.x + 24, g.y + 48, 260, 44});
     if (button_tonal(ID_ACC_GUEST, {g.x + 296, g.y + 50, 90, 40}, L"Save", 0, name_ok() && (!g_settings.guest || settings_nickname(s_text) != g_settings.nickname))) save_guest(a);
     text(L"The others see you as", {g.x + 24, g.y + 104, 150, 20}, F_BODY_SMALL, col::on_surface_variant);
@@ -167,11 +171,10 @@ void account_ask(const AccountApp& a) {
     a.header(L"Online", L"Who's playing? You're asked only once: you can change it later from your name, down on the left.");
     const float gap = 16, cw = (w - gap) / 2, h = 316;
     const Rc l = {x, 138, cw, h}, r = {x + cw + gap, 138, cw, h};
-    fill(l, col::surface_container, 16);
-    stroke(l, col::primary, 16, 1.5f);
-    fill(r, col::surface_container, 16);
-    a.buddy(l.x + 34, l.y + 26, 34, col::primary, true, false);
-    a.buddy(r.x + 34, r.y + 26, 34, col::tertiary, true, false);
+    look::board(l);
+    look::board(r);
+    look::buddy(0, {l.x + 16, l.y + 8, 68, 80});
+    look::buddy(1, {r.x + 16, r.y + 8, 68, 80});
     text(v.signing_in ? L"Go on in your browser" : L"Registered player", {l.x + 92, l.y + 34, l.w - 110, 30}, F_TITLE_LARGE, col::on_surface);
     text(L"Guest", {r.x + 92, r.y + 34, r.w - 110, 30}, F_TITLE_LARGE, col::on_surface);
     const float ty = l.y + 92;
@@ -183,7 +186,7 @@ void account_ask(const AccountApp& a) {
     sign_button({l.x + 24, l.b() - 64, l.w - 48, 44}, true, v);
     name_box({r.x + 24, r.b() - 148, r.w - 48, 44});
     const std::string n = settings_nickname(s_text);
-    player_name(n.empty() ? "Name" : n, false, {r.x + 24, r.b() - 96, r.w - 48, 22}, F_TITLE, n.empty() ? col::outline : col::on_surface);
+    player_name(n.empty() ? "Name" : n, false, {r.x + 24, r.b() - 96, r.w - 48, 22}, F_TITLE, n.empty() ? col::on_surface_variant : col::on_surface);
     if (button_tonal(ID_ACC_GUEST, {r.x + 24, r.b() - 64, r.w - 48, 44}, L"Play as a guest", 0, name_ok())) save_guest(a);
 }
 
@@ -193,8 +196,8 @@ void account_dialog(const AccountApp& a) {
     const std::wstring body = L"Your nickname, your email and every map you shared are deleted from the server. The maps on this computer stay. This can't be undone.";
     const float pad = 24, dw = 520, nw = dw - 2 * pad, bh = text_height(body, F_BODY, nw), dh = pad + 44 + bh + 24 + 40 + pad;
     const Rc d = {std::round((W - dw) / 2), std::round((H - dh) / 2), dw, dh};
-    fill({0, 0, W, H}, 0x80000000);
-    fill(d, col::surface_high, 28);
+    look::scrim();
+    look::board(d, 20);
     text(L"Delete your account?", {d.x + pad, d.y + pad, nw, 30}, F_TITLE_LARGE, col::on_surface);
     text(body, {d.x + pad, d.y + pad + 44, nw, bh}, F_BODY, col::on_surface_variant, A_LEFT, true);
     const float by = d.b() - pad - 40;

@@ -39,4 +39,6 @@ LEGAL
   Source code: {SOURCE}
   SDL3: zlib licence (licenses\SDL3.txt). xBR-lv2 by Hyllian: MIT licence (licenses\xBR-lv2.txt).
   Clang and LLD (LLVM): Apache License 2.0 with LLVM exceptions (licenses\LLVM.txt).
+  Launcher fonts: Lilita One and Signika (SIL Open Font License, licenses\LilitaOne-OFL.txt,
+  licenses\Signika-OFL.txt) and Material Symbols (Apache License 2.0, licenses\MaterialSymbols-Apache-2.0.txt).
   Team Buddies and its data, names and trademarks belong to their owners.

@@ -2,10 +2,16 @@
 // widgets in ui.cpp: the frame's timing and whether another frame is needed.
 #pragma once
 #include "ui.h"
+#include <cstddef>
 
 namespace ui::detail {
 // begin_frame: dt in seconds since the last frame; snap = drawing a test snapshot (no window, animations jump)
 void frame_start(double dt, bool snap);
 // end_frame: input of this frame used up; true while something animates or asked to be drawn again
 bool frame_finish();
+// a picture of launcher/art, its PNG as built in; nullptr if there is none of that name
+const unsigned char* art_file(const char* name, size_t& size);
+// ui.h's icon c in Material Symbols, 0 if it is none, and how much larger than its font's size it is drawn
+unsigned icon_glyph(unsigned c);
+float icon_scale(unsigned c);
 } // namespace ui::detail

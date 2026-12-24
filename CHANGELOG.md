@@ -10,6 +10,10 @@
   rooms and the open rooms' list mark you as a registered player. Without an account you choose a name once, the first time you
   open Online, and the others see it as **[GUEST]Name**, in the battle too.
 
+### Changed
+- Launcher: a new look, the web site's. Each section is a piece of ground of its own, with the new logo, fonts and icons, and in
+  a room every player has their buddy over their seat. Everything is where it was.
+
 ### Removed
 - The USA disc (SLUS-00869) and the European one in English, French and German (SCES-01923) are no longer supported: this
   version needs the European disc in English, Spanish and Italian (SCES-02986). With one of the others chosen the launcher

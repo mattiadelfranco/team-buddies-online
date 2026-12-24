@@ -55,7 +55,8 @@ LEGAL
   The compiler's own libraries: licenses/mac-compiler-libraries.txt.
   xBR-lv2 by Hyllian: MIT licence (licenses/xBR-lv2.txt).
   Clang and LLD (LLVM): Apache License 2.0 with LLVM exceptions (licenses/LLVM.txt).
-  Launcher fonts: Roboto (SIL Open Font License, licenses/Roboto-OFL.txt) and Material Symbols
+  Launcher fonts: Lilita One, Signika and Roboto (SIL Open Font License, licenses/LilitaOne-OFL.txt,
+  licenses/Signika-OFL.txt, licenses/Roboto-OFL.txt) and Material Symbols
   (Apache License 2.0, licenses/MaterialSymbols-Apache-2.0.txt), drawn with stb_truetype by Sean Barrett
   (MIT licence or public domain, licenses/stb.txt).
   Team Buddies and its data, names and trademarks belong to their owners.

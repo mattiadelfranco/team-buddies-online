@@ -99,8 +99,10 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
 
 // What is inside the level's seven files and in a mission script (tbmap_level.cpp): every count, offset and index the
 // game would take from them. parse() refuses a package that fails them. False with err set to what is wrong.
-bool check_level(const std::vector<u8>& level, std::string& err);
-bool check_script(const std::vector<u8>& bytes, const std::string& what, std::string& err);
+// A level is w x h tiles (each a multiple of 8, 16 to 120; the game's own are 64 x 64): check_level gives them, and a
+// script's places are checked against them.
+bool check_level(const std::vector<u8>& level, std::string& err, int* w = nullptr, int* h = nullptr);
+bool check_script(const std::vector<u8>& bytes, const std::string& what, std::string& err, int w = 64, int h = 64);
 
 // The .tbmap files in a folder, sorted by name.
 std::vector<std::string> list(const std::string& dir);

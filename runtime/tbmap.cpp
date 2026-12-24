@@ -489,8 +489,7 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
                              : t == "capture.bin" ? CAPTURE : 0;
             if (!mode) { err = "rules/" + t + ": the name must be deathmatch, bombball, domination or capture .bin"; return false; }
             if (f.second.size() < 0x38 || f.second.size() > (256u << 10)) { err = "rules/" + t + " is not a mission script"; return false; }
-            if (!check_script(f.second, "rules/" + t, err)) return false;
-            out.rules.emplace_back(mode, f.second);
+            out.rules.emplace_back(mode, f.second);   // checked below, against the level's size
         } else if (rel.compare(0, 6, "units/") == 0) {   // units/STCOMMANDO.BIN ...: unit stats, in place of the base map's
             std::string n = rel.substr(6);
             for (char& ch : n) if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
@@ -718,7 +717,14 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
         return false;
     }
     if (out.level.size() > MAX_LEVEL_BYTES) { err = "the level is bigger than " + std::to_string(MAX_LEVEL_BYTES >> 20) + " MB"; return false; }
-    if (!check_level(out.level, err)) return false;
+    int map_w = 64, map_h = 64;
+    if (!check_level(out.level, err, &map_w, &map_h)) return false;
+    static const char* const k_rules[] = {"deathmatch", "bombball", "domination", "capture"};
+    for (const auto& r : out.rules) {
+        const std::string name = std::string("rules/") + (r.first == DEATHMATCH ? k_rules[0] : r.first == BOMBBALL ? k_rules[1]
+                                 : r.first == DOMINATION ? k_rules[2] : k_rules[3]) + ".bin";
+        if (!check_script(r.second, name, err, map_w, map_h)) return false;
+    }
     // the PLD, the fourth file: u32 +8 where block 0, the bases, starts; their count is 8 further on
     const u8* pld = &out.level[rd32(&out.level[8 + 40 * 3 + 32])];
     out.bases = (int)std::min(rd32(pld + rd32(pld + 8) + 8), 8u);

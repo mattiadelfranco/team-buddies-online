@@ -1,0 +1,3 @@
+// the pictures of launcher/art, built into the launcher; launcher.rc lists the same ones for Windows
+ART(logo) ART(bot) ART(online) ART(offline) ART(maps) ART(community) ART(story) ART(settings) ART(notes) ART(empty) ART(ai)
+ART(crates_pile) ART(buddy_yellow) ART(buddy_blue) ART(buddy_red) ART(buddy_green) ART(buddy_purple) ART(buddy_orange) ART(buddy_none) ART(buddy_cheer)
