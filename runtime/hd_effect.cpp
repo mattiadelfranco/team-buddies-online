@@ -76,7 +76,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, SAY, EDGE, AURA, GLOW, SPARKLE, SCRAP, DROP, SPRAY, RING, HEAL, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, FLAMES, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, SAY, EDGE, AURA, GLOW, SPARKLE, SCRAP, DROP, SPRAY, RING, HEAL, FLAME, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -868,6 +868,34 @@ void draw_glow(const Fx& f) { // PUFF: a round light, bright for half of its way
     part(f.heat == 2 ? 2 : 1);
     disc(f, a, f.size, FAR_, LIT, 7, 1, 24);
 }
+// One of the game's flames on a buddy, FLAME01 to 08: a slender see-through drop, its foot in place and its tip swaying with the
+// picture. t: the picture's share of the eight, high: how much of its life is over, heat: how bright, what 1: before the body
+void draw_flame(const Fx& f) {
+    static const float UP[9] = {0, .06f, .15f, .27f, .41f, .56f, .71f, .86f, 1}, WIDE[9] = {0, .62f, .90f, 1, .86f, .60f, .36f, .16f, 0},
+                       ACROSS[7] = {-1, -.72f, -.38f, 0, .38f, .72f, 1}, COVER[7] = {0, .30f, .78f, 1, .78f, .30f, 0};
+    Fx upright = f;
+    upright.t = 0;
+    const Facing a = facing(upright);
+    if (unseen(f, a, f.size)) return;
+    const float turn = TAU * (f.t + (float)f.seed / 16), tall = f.size * (.74f + .08f * std::sin(turn)), wide = f.size * .165f;
+    const float lives = smooth(0, .12f, f.high) * (1 - smooth(.80f, 1, f.high)), cover = std::sqrt(f.heat) * lives * (f.what ? .68f : .92f);
+    const V3 foot = f.at - a.w * (.46f * f.size);
+    SoftVertex g[9][7];
+    for (int r = 0; r < 9; r++) {
+        const float u = UP[r], sway = f.size * .085f * u * std::sqrt(u) * std::sin(turn - u * 4.2f);
+        const float body = cover * smooth(0, .20f, u + .04f) * (1 - .35f * smooth(.45f, 1, u));
+        for (int k = 0; k < 7; k++) {
+            const float in = COVER[k] * (1 - smooth(.10f, .72f, u));
+            const Rgb c = mix(mix({255, 146, 36}, {240, 82, 16}, smooth(.30f, .9f, u)), f.what ? Rgb{255, 208, 92} : Rgb{255, 226, 138}, in);
+            const float al = r == 0 || r == 8 ? 0 : body * COVER[k];
+            Soft s = layer(c, al);
+            s.a *= f.what ? .65f : .85f; // the rest is added light
+            g[r][k] = soft(f.view, foot + a.w * (tall * u) + a.u * (sway + wide * WIDE[r] * ACROSS[k]), s);
+        }
+    }
+    for (int r = 0; r < 8; r++) for (int k = 0; k < 6; k++) s_soft.insert(s_soft.end(), {g[r][k], g[r + 1][k], g[r + 1][k + 1], g[r][k], g[r + 1][k + 1], g[r][k + 1]});
+    soft_out();
+}
 void draw_sparkle(const Fx& f) { // SPARK: a small star of four straight points in a faint light
     static const float FAR_[4] = {0, .30f, .62f, 1}, LIT[4] = {.50f, .34f, .10f, 0};
     const Facing a = facing(f);
@@ -1141,6 +1169,7 @@ void hd_fx_view(bool on) {
             }
         }
     if (s_view && !on) { // its units are all drawn, and so are the sprites that tell how they are
+        for (Fx& f : s_built) if (f.kind == FLAME && f.views == s_views) { const auto d = s_drawn.find((u32)f.obj); f.obj = d == s_drawn.end() ? 0 : d->second; }
         for (const auto& u : s_states) {
             const auto d = s_drawn.find(u.first);
             if (d == s_drawn.end()) continue;
@@ -1315,6 +1344,20 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
     const u32 kind = mem_read32(r + 28), pic = mem_read8(r + 26);
     const int state = kind == ra(0x80053D64u) && pic >= 33 && pic <= 40 ? BURNS : kind == ra(0x80053CC4u) ? STUNNED : kind == ra(0x80053CECu) ? FROZEN : 0;
     if (const u32 unit_ = state ? mem_read32(r + (state == BURNS ? 32 : 40)) : 0) {
+        if (state == BURNS && mem_read32(unit_ + 120) == 1) { // a buddy: each flame as the game has it
+            open(FLAME, at_pos(r));
+            const u32 col_ = mem_read32(r + 12);
+            const V3 mid = at_pos(unit_ + 8), to_eye = s_now.view.eye - mid;
+            s_now.size = (float)(s16)mem_read16(r + 8);
+            s_now.t = (float)(pic - 33) / 8;
+            s_now.seed = (int)(r >> 3 & 15);
+            s_now.heat = std::min(1.f, (float)(col_ & 255) / 128);
+            s_now.high = (float)mem_read16(r + 54) / (float)std::max<int>(1, mem_read16(r + 52));
+            s_now.obj = (int)unit_; // its model's number once all are drawn
+            // the game's wide ones over the head stay behind it, so that the face is seen
+            s_now.what = (col_ & 255) >= 0x70 && (s_now.at.x - mid.x) * to_eye.x + (s_now.at.z - mid.z) * to_eye.z > 0;
+            return;
+        }
         s_states[unit_] |= state;
         open(LEFT_OUT, {0, 0, 0});
         return;
@@ -1373,7 +1416,7 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
     const int most = (int)std::max({col & 255, col >> 8 & 255, col >> 16 & 255}), least = (int)std::min({col & 255, col >> 8 & 255, col >> 16 & 255});
     if (s_now.heat == 0 && !s_now.what && most > 2 * least) s_now.to = V3{(float)(col & 255), (float)(col >> 8 & 255), (float)(col >> 16 & 255)} * (1 / (float)most); // poison
 }
-void hd_fx_puff_end(CPU*) { if (s_open && s_now.obj == 0) close(); }
+void hd_fx_puff_end(CPU*) { if (s_open && (s_now.obj == 0 || s_now.kind == FLAME)) close(); }
 
 void hd_fx_say(CPU* c) { // the bubble over a talking buddy: +8 its size, +20 +22 an offset, +46 the icon's cell (FFFF: another mark)
     const u32 r = c->r[4], cell = mem_read16(r + 46);
@@ -1483,6 +1526,12 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             } else if (f.age == 100) s_after[f.last].push_back({i, WHOLE});
             continue;
         }
+        if (f.kind == FLAME) {
+            const auto p = f.obj ? first_last(f.obj) : std::pair<u32, u32>{0, 0};
+            if (p.first) { f.age = 100; if (f.what) s_after[p.second].push_back({i, WHOLE}); else s_before[p.first].push_back({i, BEHIND}); }
+            else if (f.age == 100) s_after[f.last].push_back({i, WHOLE});
+            continue;
+        }
         if (f.kind == AURA) {
             if (const auto p = first_last(f.obj); p.first) { f.age = 100; s_before[p.first].push_back({i, BEHIND}); }
             else if (f.age == 100) s_after[f.last].push_back({i, WHOLE});
@@ -1568,6 +1617,7 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case SPRAY: draw_spray(f); break;
             case HEAL: draw_heal(f); break;
             case RING: draw_ring(f, k.how != BEHIND); break;
+            case FLAME: draw_flame(f); break;
             case LEFT_OUT: break;
             }
         }

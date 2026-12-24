@@ -192,3 +192,9 @@ The record gives everything each frame: place, size (+8, the full width), colour
 - Smoke of class 80053B34 has its size from the start (ours: .7 of it); a colour of its own is kept: poison is 0x207000, 80067044.
 - On a unit: hands 0x605040, size 250; glint 0x808080, size 75, at the model's part; ring 80088398 from radius 180 to 240, seven sides, running along the body by w[800C048C].
 - A thrown thing (class 80053D64 with picture 3) glows when its descriptor's first half word is 19 (water) or 42; a ball of fire's glow is left out.
+
+## A buddy on fire (FLAME, hd_fx_puff)
+Each vblank 80076214 adds (T/64 - 50) * 54 / 4096 pairs of sprites, T = temperature +168 above 3200. They stay in place on the unit (+36..+40) for 20 and 10 of the game's frames (+52, age +54), and only their picture moves (33 to 40).
+- One of a pair on the body: a cylinder of radius 144 from the feet up, 0x808080. The other over the head, 640 up, half as far out, size 400, 0x505050. Size of the first: T/64 + 64.
+- A flamethrower brings T to 8088, 24 sprites at once, a fire bomb to 5333, 14. The body gets no tint and no smoke of its own.
+- Ours: one see-through drop for each sprite, .74 of its size; those over the head are always drawn behind the body, so that the face is seen. Vehicles and trees (+120 is not 1) keep draw_flames.
