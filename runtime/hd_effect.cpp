@@ -78,7 +78,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, SAY, MARK, EDGE, AURA, GLOW, SPARKLE, SCRAP, DROP, SPRAY, RING, HEAL, FLAME, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, SAY, MARK, OVER, EDGE, AURA, GLOW, SPARKLE, SCRAP, DROP, SPRAY, RING, HEAL, FLAME, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -1069,6 +1069,16 @@ int rising_mark(int sprite, V3 at) { // what the pad makes now, as it goes up fr
     return mark_of("item " + std::to_string(pic.toy) + " " + pic.name + " " + std::to_string(pic.crc) + " " + std::to_string(team), n,
                    [&](VecPic& p, float x, float y) { hd_item(p, pic.toy, pic.name, pic.crc, x - n / 2, y - n / 2, n, team); });
 }
+int order_mark(int sprite) {
+    const HdOrder o = sprite == 7 ? HD_ATTACK : sprite == 22 ? HD_BUILD : HD_DEFEND;
+    return mark_of("order " + std::to_string(sprite), MARK_N, [&](VecPic& p, float x, float y) { hd_order(p, o, x, y, MARK_N); });
+}
+int bar_mark(int full, int team) { // full: of 32
+    return mark_of("bar " + std::to_string(full) + " " + std::to_string(team), MARK_N / 2.f, [&](VecPic& p, float x, float y) { hd_unit_bar(p, x, y, MARK_N, (float)full / 32, team); });
+}
+int corners_mark() { // the game's brackets: 64 x 32 of its pixels
+    return mark_of("corners", MARK_N * 1.2f, [&](VecPic& p, float x, float y) { hd_corners(p, x, y, MARK_N * .85f, MARK_N * .8f, MARK_N / 32.f * .35f); });
+}
 // the button of the pad (PAD_CROSS..) as that player has it: a key or the mouse, or the pad's; false: on none
 bool button_for(int player, u16 pad, HdButton& b) {
     int a = BA_CROSS;
@@ -1093,18 +1103,21 @@ bool button_for(int player, u16 pad, HdButton& b) {
     return b.id >= 0 && b.id <= 3;
 }
 
-void draw_say(const Fx& f) {
-    HdVertex o{};
-    if (!f.view.place(f.at, o)) return;
-    const float z = o.w * 4096, wide = f.size * f.view.h / z * (f.kind == MARK ? 1.2f : 1.f); // the game's: pixels of 640 across, 0.66 of it in lines of 256 (a mark fills them)
-    const float x = o.x + f.to.x * f.view.h / z * f.view.wide, top = o.y + f.to.y * f.view.h / 2 / z - wide * (f.kind == MARK ? .2665f : .35f); // our point where the game's is
+void draw_strips(const View& v, const std::vector<Strip>& all, float x, float top, float wide, float w) { // wide: pixels of 640 across; lines of 256 down
     part(0);
-    for (const Strip& s : f.kind == MARK ? s_marks[(size_t)f.what] : say_strips(f.what)) {
-        auto at = [&](float px, float py) { HdVertex q{}; q.x = x + px * wide * f.view.wide; q.y = top + py * wide * 0.533f; q.w = o.w; paint(q, s.c); return q; };
+    for (const Strip& s : all) {
+        auto at = [&](float px, float py) { HdVertex q{}; q.x = x + px * wide * v.wide; q.y = top + py * wide * 0.533f; q.w = w; paint(q, s.c); return q; };
         const HdVertex a = at(s.x0, s.y0), b = at(s.x1, s.y0), c = at(s.x0, s.y1), d = at(s.x1, s.y1);
         tri(a, b, c);
         tri(b, d, c);
     }
+}
+void draw_say(const Fx& f) {
+    HdVertex o{};
+    if (!f.view.place(f.at, o)) return;
+    const float z = o.w * 4096, wide = f.size * f.view.h / z * (f.kind == MARK ? 1.2f : 1.f); // the game's: pixels of 640 across, 0.66 of it in lines of 256 (a mark fills them)
+    const float x = o.x + f.to.x * f.view.h / z, top = o.y + f.to.y * f.view.h / 2 / z - wide * (f.kind == MARK ? .2665f : .35f); // our point where the game's is
+    draw_strips(f.view, f.kind == MARK ? s_marks[(size_t)f.what] : say_strips(f.what), x, top, wide, o.w);
 }
 
 void draw_edge(const Fx& f) {
@@ -1310,8 +1323,22 @@ void hd_fx_ring(CPU* c) { // from radius a0 to a1, colours a2 and a3: the one th
 }
 void hd_fx_ring_end(CPU*) { if (s_open && s_now.kind == RING) close(); }
 
+// Marks laid on the picture itself, over the world: `to` their middle, size their height in lines
+void hd_fx_bar(CPU* c, u32 colours) { // beside the unit a medic or a mechanic aims at: a0 its place, a2 how full (of 4096); its team by the colour
+    if (!s_view || s_open) return;
+    const u32 at = c->r[4], colour = mem_read32(c->r[29] + 16);
+    int team = 0;
+    while (team < 9 && mem_read32(colours + 4 * (u32)team) != colour) team++;
+    open(OVER, {0, 0, 0});
+    s_now.to = {(float)(s16)mem_read16(at) + 4 * s_now.view.wide, (float)(s16)mem_read16(at + 2) - 16, 0};
+    s_now.size = 36;
+    s_now.what = bar_mark(std::clamp((int)(c->r[6] * 32 / 4096), 0, 32), team);
+}
+void hd_fx_bar_end(CPU*) { if (s_open && s_now.kind == OVER) close(); }
 void hd_fx_sight(CPU* c) { // round the target a1; a2: 0 it can be locked, 1 it is, 2 no target
-    if (!s_view || s_open || !c->r[5] || (c->r[6] & 0xFFFF) > 1) return;
+    if (!s_view || s_open) return;
+    if ((c->r[6] & 0xFFFF) == 2) { open(OVER, {0, 0, 0}); return; } // the binoculars': its place is the packet's
+    if (!c->r[5] || (c->r[6] & 0xFFFF) > 1) return;
     const u32 box = c->r[5] + 104, kind = mem_read32(box + 16);
     auto half = [&](u32 o) { return (float)(s16)mem_read16(box + o); };
     const V3 mid = {half(4), -half(6), half(8)};
@@ -1322,6 +1349,16 @@ void hd_fx_sight(CPU* c) { // round the target a1; a2: 0 it can be locked, 1 it 
     s_now.what = (int)(c->r[6] & 1);
 }
 void hd_fx_sight_end(CPU*) {
+    if (s_open && s_now.kind == OVER) {
+        if (const u32 q = 0x80000000u | s_now.lo; prim_pos() > s_now.lo) {
+            auto mid = [&](u32 o) { return (float)((s16)mem_read16(q + 8 + o) + (s16)mem_read16(q + 32 + o)) / 2; };
+            s_now.to = {mid(0), mid(2), 0};
+            s_now.size = 36; // the drawing's lines are a little inside
+            s_now.what = corners_mark();
+        }
+        close();
+        return;
+    }
     if (!s_open || s_now.kind != SIGHT) return;
     if (prim_pos() > s_now.lo && (mem_read32(0x80000000u | (s_now.lo + 4)) & 0xFF0000) > (mem_read32(0x80000000u | (s_now.lo + 4)) & 0xFF) << 16) s_now.what |= 2; // blue: one's own side
     close();
@@ -1401,6 +1438,13 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
         open(MARK, at_pos(r));
         s_now.what = mark;
         s_now.size = (float)(s16)mem_read16(r + 8) * (pic == 41 ? 1.f : .85f); // the items' drawings fill their square, the game's leave a border
+        return;
+    }
+    if (kind == ra(0x80053C74u) && (pic == 7 || pic == 22 || pic == 23)) { // the order just given, over a buddy
+        open(MARK, at_pos(r));
+        s_now.what = order_mark((int)pic);
+        s_now.size = (float)(s16)mem_read16(r + 8);
+        s_now.to = {(float)(s16)mem_read16(r + 20), (float)(s16)mem_read16(r + 22), 0};
         return;
     }
     const u32 col = mem_read32(r + 12);
@@ -1584,7 +1628,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             continue;
         }
         if (f.age != 100) continue;
-        if (f.kind == EDGE) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
+        if (f.kind == EDGE || f.kind == OVER) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
         const float r = f.kind == BEAM ? len(f.to - f.at) * .5f : f.kind == ITEM ? 150 : f.kind == SAY || f.kind == MARK ? f.size * .6f : f.kind == WAVE ? f.size * f.heat * .5f : f.kind == BLAST || f.kind == SMOKE ? f.size * .85f : f.size * 1.1f;
         const V3 mid = f.kind == BEAM ? (f.at + f.to) * .5f : f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
         HdVertex o;
@@ -1648,6 +1692,7 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case MUZZLE: draw_muzzle(f); break;
             case BEAM: draw_beam(f); break;
             case SAY: case MARK: draw_say(f); break;
+            case OVER: draw_strips(f.view, s_marks[(size_t)f.what], f.to.x, f.to.y - f.size / 2, f.size / .533f, .05f); break;
             case EDGE: draw_edge(f); break;
             case AURA: draw_aura(f); break;
             case GLOW: draw_glow(f); break;

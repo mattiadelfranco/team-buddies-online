@@ -320,6 +320,8 @@ REC_API void hd_fx_sight(CPU* c);
 REC_API void hd_fx_sight_end(CPU* c);
 REC_API void hd_fx_wave(CPU* c);
 REC_API void hd_fx_wave_end(CPU* c);
+REC_API void hd_fx_bar(CPU* c, u32 colours);
+REC_API void hd_fx_bar_end(CPU* c);
 REC_API void hd_fx_puff(CPU* c);
 REC_API void hd_fx_puff_end(CPU* c);
 REC_API void hd_fx_beam(CPU* c);

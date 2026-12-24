@@ -1284,6 +1284,7 @@ static void draw_rect() {
     u8 u = 0, vv = 0;
     if (tex) { u32 uv = s_cmd[i++]; u = (u8)uv; vv = (u8)(uv >> 8); st.clut = (u16)(uv >> 16); }
     if (g_gpu_skip_draw) return;
+    if (g_gpu_packet && hd_on() && g_renderer->hd() && hd_src_packet(g_gpu_packet).fx) return; // of a mark the port draws (gpu_hd_fx)
     s32 w, h;
     const bool hud = g_hud_src != HUD_SRC_NONE; // a piece of the battle HUD the port draws itself (hud_source.cpp)
     switch (size) {
