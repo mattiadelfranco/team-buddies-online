@@ -74,3 +74,48 @@ void hd_prompt(VecPic& p, const HdButton& b, float x, float y, float h) {
     hd_arrow_down(p, x, y + h * 0.29f, h * 0.42f);
     hd_button(p, b, x, y - h * 0.21f, h * 0.56f);
 }
+
+void hd_order(VecPic& p, HdOrder o, float x, float y, float h) {
+    const VecAt at{x - h / 2, y - h / 2, h / 100};
+    auto ink = [&](const char* d, u32 c, float w = 6) { vec_path(p, d, at, c, INK, w); };
+    static const u32 k_arrow[3][2] = {{0xDC2A20, 0xFF9A76}, {0xF6C81C, 0xFFF3A8}, {0x3AA82C, 0xA5E67E}};
+    if (o == HD_ATTACK) { // a sword, its point down
+        ink("M23 26H39V62L31 76L23 62Z", 0xF6C81C);
+        vec_path(p, "M31 30V64", at, VEC_NONE, 0xFFF3A8, 4);
+        ink("M10 18H52V28H10Z", 0xF08018);
+        ink("M24 10A7 7 0 1 1 38 10V18H24Z", 0xF6C81C);
+    } else if (o == HD_BUILD) { // a crate
+        ink("M8 8H54V58H8Z", 0xDC2A20);
+        ink("M20 21H42V45H20Z", 0xF6C81C, 5);
+    } else { // a shield
+        ink("M31 4L57 12V36C57 52 44 62 31 67C18 62 5 52 5 36V12Z", 0xF4F4F4);
+        ink("M26 17H36V29H48V39H36V52H26V39H14V29H26Z", 0x2F6CC4, 4);
+    }
+    // down and to the right
+    ink("M46 60L60 46L77 63L87 53V92H48L58 82Z", k_arrow[o][0], 7);
+    vec_path(p, "M54 60L60 54L74 68", at, VEC_NONE, k_arrow[o][1], 4);
+}
+
+void hd_unit_bar(VecPic& p, float x, float y, float h, float full, int team) {
+    const float w = h * 0.32f, l = x - w / 2, t = y - h / 2, b = h * 0.05f;
+    full = std::clamp(full, 0.f, 1.f);
+    vec_rect(p, l, t, w, h, w / 2, INK);
+    vec_rect(p, l + b, t + b, w - 2 * b, h - 2 * b, w / 2 - b, WHITE);
+    vec_rect(p, l + 1.8f * b, t + 1.8f * b, w - 3.6f * b, h - 3.6f * b, w / 2 - 1.8f * b, 0x2A2E33);
+    const float iw = w - 3.6f * b, ih = (h - 3.6f * b) * full;
+    if (ih < 1) return;
+    vec_rect(p, l + 1.8f * b, t + h - 1.8f * b - ih, iw, ih, std::min(iw, ih) / 2, hd_team_colour(team));
+    if (ih > iw) vec_rect(p, l + 1.8f * b + iw * 0.2f, t + h - 1.8f * b - ih + iw * 0.4f, iw * 0.18f, ih - iw * 0.8f, iw * 0.09f, WHITE, 0.45f);
+}
+
+void hd_corners(VecPic& p, float x, float y, float w, float h, float u) {
+    const float a = std::min(w, h) * 0.24f / u;
+    for (int i = 0; i < 4; i++) {
+        const float sx = i & 1 ? 1.f : -1.f, sy = i & 2 ? 1.f : -1.f;
+        char d[120];
+        snprintf(d, sizeof d, "M%g %gH0V%g", -sx * a, 0.f, -sy * a);
+        const VecAt at{x + sx * w / 2, y + sy * h / 2, u};
+        vec_path(p, d, at, VEC_NONE, INK, 13);
+        vec_path(p, d, at, VEC_NONE, 0x8CD4F6, 6);
+    }
+}

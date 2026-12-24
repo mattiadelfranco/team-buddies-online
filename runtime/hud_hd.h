@@ -121,3 +121,8 @@ float hd_button_width(const HdButton& b, float h);
 void hd_button(VecPic& p, const HdButton& b, float x, float y, float h);     // round (x, y), h pixels high
 void hd_arrow_down(VecPic& p, float x, float y, float h, u32 colour = 0xF6C81C); // round (x, y); "this one"
 void hd_prompt(VecPic& p, const HdButton& b, float x, float y, float h);     // the button over the arrow, h high in all
+u32 hd_team_colour(int team); // hud_hd.cpp
+enum HdOrder { HD_ATTACK, HD_BUILD, HD_DEFEND };
+void hd_order(VecPic& p, HdOrder o, float x, float y, float h);              // the order given to a buddy, over its head
+void hd_unit_bar(VecPic& p, float x, float y, float h, float full, int team); // the health of the one a medic or a mechanic is at
+void hd_corners(VecPic& p, float x, float y, float w, float h, float u);     // the binoculars' frame, w x h round (x, y)
