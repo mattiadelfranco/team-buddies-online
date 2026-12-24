@@ -414,6 +414,38 @@ void paint_pad(Canvas g, Rgb border, Rgb square, float lamp, float round) { // a
     if (lamp > 0) { const float r = std::min(lamp, 4.f); g.disc(47.5f, 47.5f, r, {24, 96, 6}); g.disc(47.5f, 47.5f, r * 0.72f, {122, 214, 100}); }
     g.arrow(48, 17, 3.1415927f, border); g.arrow(17, 48, 1.5707963f, border); g.arrow(19, 19, 2.3561945f, border);
 }
+void paint_bomb_pad(Canvas g) { // each of its squares the same: a grey ball with its knob on yellow and black stripes
+    const Rgb black = {40, 40, 44}, yellow = {238, 196, 34}, grey = {150, 152, 158};
+    g.iced(0.5f, 0.5f, 63, 63, 5, black, 0.5f);
+    for (float a = -58; a < 64; a += 30) { // the stripes, x - y from a to a + 14, within the border
+        Canvas::Pts q = {{a, 0}, {a + 14, 0}, {a + 78, 64}, {a + 64, 64}};
+        for (size_t side = 0; side < 4; side++) {
+            Canvas::Pts o;
+            auto in = [&](size_t i) { const float v = q[i][side & 1]; return side < 2 ? v - 4.5f : 59.5f - v; };
+            for (size_t i = 0; i < q.size(); i++) {
+                const size_t j = (i + 1) % q.size();
+                const float u = in(i), w = in(j), k = u / (u - w);
+                if (u >= 0) o.push_back(q[i]);
+                if ((u > 0 && w < 0) || (u < 0 && w > 0)) o.push_back({q[i][0] + (q[j][0] - q[i][0]) * k, q[i][1] + (q[j][1] - q[i][1]) * k});
+            }
+            q.swap(o);
+        }
+        if (q.size() >= 3) g.fig(q, yellow);
+    }
+    auto ball = [&](float x, float y, float r) { // brightest towards the light
+        const float n = std::max(0.01f, std::hypot(g.lx, g.ly)), line = std::max(1.2f, r * 0.07f);
+        const float R[5] = {r, r - line, r * 0.58f, r * 0.26f, 0}, OFF[5] = {0, 0, r * 0.19f, r * 0.33f, r * 0.38f}; // rings around a point that moves to the light
+        const Rgb ink = Canvas::line_of(grey), hue[5] = {ink, by(grey, 0.62f), grey, mix(grey, {236, 238, 242}, 0.55f), {236, 238, 242}};
+        for (int k = 0; k < 4; k++) for (int i = 0; i < 40; i++) {
+            auto at = [&](int ring, int step) { const float a = 6.2831853f * (float)(step % 40) / 40; return Dot{{x + g.lx / n * OFF[ring] + R[ring] * std::cos(a), y + g.ly / n * OFF[ring] + R[ring] * std::sin(a), 0}, k ? hue[ring] : ink}; };
+            std::vector<Dot> f = {at(k, i), at(k, i + 1), at(k + 1, i + 1)};
+            if (k < 3) f.push_back(at(k + 1, i));
+            g.to.all.push_back(f);
+        }
+    };
+    ball(30, 31, 21.5f);
+    ball(46.5f, 14.5f, 7);
+}
 void paint_base(Canvas g, Rgb cloth, Rgb band) {
     const Rgb steel = {150, 170, 222}, post = {112, 131, 188}, edge = {40, 50, 88}, white = {232, 235, 238};
     auto rivet = [&](float x, float y) { g.disc(x, y, 1.75f, edge); g.disc(x, y, 1.15f, {206, 211, 222}); g.disc(x - 0.3f, y - 0.35f, 0.5f, {255, 255, 255}); };
@@ -753,6 +785,11 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
     if (pad) {
         if (u1 - u0 != 63 || v1 - v0 != 63) return -1;
         const Rgb edge = texel(s, u0 + 1, v0 + 1);
+        if (const Rgb ball = texel(s, u0 + 32, v0 + 16); std::max({edge.r, edge.g, edge.b}) < 16 && ball.r > 100 && ball.r == ball.g && ball.g == ball.b) { // the pad that makes bombs, of no team
+            n = number(3, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), {}, {});
+            if (n >= 0 && s_pictures.size() > had) paint_bomb_pad({s_pictures.back(), lx, ly});
+            return n;
+        }
         Rgb team = edge, cloth, band; // the team whose colour the border has a dark shade of
         float best = -1;
         for (Rgb t : TEAMS) { const V3 a = unit({t.r, t.g, t.b}), b = unit({edge.r, edge.g, edge.b}); const float d = dot(a, b); if (d > best) { best = d; team = t; } }
