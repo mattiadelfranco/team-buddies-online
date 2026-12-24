@@ -1229,12 +1229,12 @@ void hd_fx_sprite(CPU* c) { // a sprite at a place: told by the picture, the way
         s_now.obj = s_unit;
         return;
     }
-    if (s_view && !s_open && s_unit && (c->r[6] & 0xFFFF) == 3 && c->r[7] == 1 && (c->r[5] == 250 || c->r[5] == 75)) { // a Gun Frenzy's light on a hand; the glint on a visor
+    if (s_view && !s_open && s_unit && (c->r[6] & 0xFFFF) == 3 && c->r[7] == 1 && c->r[5] == 250) { // a Gun Frenzy's light on a hand
         const V3 p = at_pos(c->r[4]);
         open(GLOW, of_part(view_now(), {p.x, -p.y, p.z}));
-        s_now.size = (float)c->r[5] * .5f;
-        s_now.to = c->r[5] == 75 ? s_now.view.eye : s_unit_mid;
-        s_now.what = (int)(mem_read32(c->r[29] + 16) & 0xFFFFFF) >> (c->r[5] == 75) & 0x7F7F7F;
+        s_now.size = 125;
+        s_now.to = s_unit_mid;
+        s_now.what = (int)(mem_read32(c->r[29] + 16) & 0xFFFFFF);
         s_now.obj = s_unit;
         return;
     }
@@ -1478,7 +1478,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             if (const auto p = first_last(f.obj); p.first) {
                 f.age = 100;
                 if (f.kind == RING) { s_before[p.first].push_back({i, BEHIND}); s_after[p.second].push_back({i, WHOLE}); }
-                else if (len(f.view.eye - f.at) > len(f.view.eye - f.to) && len(f.view.eye - f.to) > 1) s_before[p.first].push_back({i, BEHIND}); // the far hand
+                else if (len(f.view.eye - f.at) > len(f.view.eye - f.to)) s_before[p.first].push_back({i, BEHIND}); // the far hand
                 else s_after[p.second].push_back({i, WHOLE});
             } else if (f.age == 100) s_after[f.last].push_back({i, WHOLE});
             continue;
