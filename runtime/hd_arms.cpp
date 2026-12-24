@@ -157,6 +157,9 @@ struct Bits {
 int hd_arm_of(u32 hash, u32 mesh) {
     static const bool once = (load(), true);
     (void)once;
+    // the file has one tower for the bases of every world; they keep their own shapes, unless TB_HD_ONE_BASE=1 asks for that tower
+    static const bool one_base = [] { const char* v = getenv("TB_HD_ONE_BASE"); return v && *v == '1'; }();
+    if (!one_base && (hash == 0x6C6493ABu || hash == 0x69317428u || hash == 0xB183DD56u || hash == 0xB8032249u)) return -1; // the last two: that of space, in two parts
     const auto r = s_by_hash.equal_range(hash);
     int first = -1;
     for (auto i = r.first; i != r.second; ++i) {
