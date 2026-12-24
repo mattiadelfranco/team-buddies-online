@@ -1245,11 +1245,23 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
         s_now.to = shot ? flies(mem_read32(r + 32)) : V3{0, -1, 0};
         return;
     }
-    if (shot && pic == 3) { open(LEFT_OUT, {0, 0, 0}); return; } // a ball of fire's glow
+    const u32 thing = shot ? mem_read16(mem_read32(mem_read32(r + 32) + 184)) : 0;
+    if (shot && pic == 3 && thing != 19 && thing != 42) { open(LEFT_OUT, {0, 0, 0}); return; } // a ball of fire's glow
     if (pic == 4 && kind == ra(0x80053A84u)) {
         open(MUZZLE, at_pos(r));
         s_now.seed = (int)(r >> 2 & 255) + 3;
         s_now.size = wide * .42f * std::min(1.f, (float)std::max({col & 255, col >> 8 & 255, col >> 16 & 255}) / 0x60);
+        return;
+    }
+    Kind small = LEFT_OUT;
+    if (shot && pic == 3) small = GLOW; // a thrown thing's light
+    if (small != LEFT_OUT && (mem_read8(r + 18) & 2 || pic == 5)) {
+        const u32 how = mem_read8(r + 19);
+        open(small, at_pos(r));
+        s_now.size = wide * .5f;
+        s_now.what = (int)(how == 3 ? col >> 2 & 0x3F3F3F : col & 0xFFFFFF);
+        s_now.heat = !(mem_read8(r + 18) & 2) ? 0.f : how == 2 ? 2.f : 1.f;
+        s_now.t = (float)mem_read16(r + 16) * TAU / 4096;
         return;
     }
     if (pic > 1) return;
