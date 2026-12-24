@@ -111,8 +111,6 @@ void settings_load(const std::string& path) {
     B("widescreen_2d", s.widescreen_2d);
     B("hd_graphics", s.hd_graphics);
     I("hud_scale", s.hud_scale);
-    if (kv.count("hud_style")) s.hud_style = kv["hud_style"] == "modern" ? 1 : 0;
-    B("hud_asked", s.hud_asked);
     B("pgxp", s.pgxp);
     if (kv.count("aspect"))
         for (int i = 0; i < ASPECT_COUNT; i++) if (kv["aspect"] == k_aspect_names[i]) s.aspect = i;
@@ -121,8 +119,6 @@ void settings_load(const std::string& path) {
         const std::string& v = kv["texture_filtering"];
         s.texture_filter = v == "ai" ? TEX_AI : v == "xbr" ? TEX_XBR : v == "bilinear" || v == "true" || v == "1" || v == "yes" ? TEX_BILINEAR : TEX_NEAREST;
     }
-    B("hd_text", s.hd_text);
-    if (kv.count("font")) s.font = kv["font"] == "pixel" ? 1 : 0;
     if (kv.count("fmv_filter")) { // off or sharp; anything else keeps the default
         if (kv["fmv_filter"] == "off") s.fmv_sharp = false;
         else if (kv["fmv_filter"] == "sharp") s.fmv_sharp = true;
@@ -268,13 +264,8 @@ bool settings_save(const std::string& path) {
         f << "widescreen_2d = " << b(s.widescreen_2d) << "\n";
         f << "; hd_graphics (BETA): the game drawn in the new HD look (hardware renderer)\n";
         f << "hd_graphics = " << b(s.hd_graphics) << "\n";
-        f << "; hud_scale: the battle HUD's size in percent (50-100), each piece towards its own corner (hardware\n";
-        f << "; renderer, with widescreen_2d)\n";
+        f << "; hud_scale: the battle HUD's size in percent (50-100), each piece towards its own corner\n";
         f << "hud_scale = " << s.hud_scale << "\n";
-        f << "; hud_style: modern (health and ammo bottom left, crisp pixel art) or original (the game's own HUD)\n";
-        f << "hud_style = " << (s.hud_style ? "modern" : "original") << "\n";
-        f << "; true once the launcher has asked whether to turn the modern HUD on (false: it asks at its next start)\n";
-        f << "hud_asked = " << b(s.hud_asked) << "\n";
         f << "; steadier 3D models: vertices placed between pixels, textures drawn with perspective (hardware renderer)\n";
         f << "pgxp = " << b(s.pgxp) << "\n";
         f << "; bilinear filtering of the final image (F5)\n";
@@ -291,10 +282,6 @@ bool settings_save(const std::string& path) {
         f << "ai_disk_cache_mb = " << s.ai_disk_cache_mb << "\n";
         f << "; true: the game empties aicache once when it starts, then sets this back to false\n";
         f << "ai_disk_cache_clear = " << b(s.ai_disk_cache_clear) << "\n";
-        f << "; draw the game's letters from smooth high-resolution reconstructions (hardware renderer)\n";
-        f << "hd_text = " << b(s.hd_text) << "\n";
-        f << "; font (with hd_text): game (the game's own letters) or pixel (Pixel Operator Bold, pixel art)\n";
-        f << "font = " << (s.font ? "pixel" : "game") << "\n";
         f << "; movies (hardware renderer): sharp (block edges smoothed, scaled to the screen with sharp edges) or\n";
         f << "; off (as the original: scaled as they are)\n";
         f << "fmv_filter = " << (s.fmv_sharp ? "sharp" : "off") << "\n";

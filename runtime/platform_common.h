@@ -53,11 +53,11 @@ struct FpsOverlay { const u32* rgba = nullptr; int x = 0, y = 0, w = 0, h = 0; u
 void fps_frame_presented();
 const FpsOverlay* fps_overlay(int window_w, int window_h); // nullptr while the counter is off
 const FpsOverlay* ping_overlay(int window_w, int window_h); // the ping chip (show_ping): nullptr outside a session
-const int HUD_OVERLAYS = 94; // 4 of hud_modern.cpp, 26 of hud_views.cpp, 64 of hd_words.cpp
-int hud_modern_overlays(int ww, int wh, const FpsOverlay** out); // hud_style = modern: HUD_OVERLAYS places, some of them nullptr
+const int HUD_OVERLAYS = 91; // 1 of hud_modern.cpp, 26 of hud_views.cpp, 64 of hd_words.cpp
+int hud_modern_overlays(int ww, int wh, const FpsOverlay** out); // HUD_OVERLAYS places, some of them nullptr
 int nametag_overlays(int ww, int wh, const FpsOverlay** out); // online: the nicknames over the buddies, up to 6
 const FpsOverlay* hud_modern_menu_button(int ww, int wh, bool hot); // the battle's MENU button, above health and ammo
-bool hud_modern_panel(); // the modern HUD's player list is shown (online): the ping chip is not
+bool hud_modern_panel(); // the player list is shown (online): the ping chip is not
 const char* present_backend();               // what draws the window, for the FPS counter: "DX11", "VULKAN"
 int present_gpu_us();                        // the GPU's time for the last frames, microseconds; -1: cannot say
 int present_vram_mb();                       // video memory this process uses, MB; -1: cannot say

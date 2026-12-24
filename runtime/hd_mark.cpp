@@ -1,4 +1,4 @@
-// hd_mark.cpp - trial of the HD look (TB_HD): the marks that float over things in the battle: the button that does something
+// hd_mark.cpp - the marks that float over things in the battle: the button that does something
 // there, as a pad's, a key or a mouse with that button lit, and the arrow that says which thing it is.
 #include "hud_hd.h"
 #include <algorithm>

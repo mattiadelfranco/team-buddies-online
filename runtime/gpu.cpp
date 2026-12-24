@@ -291,9 +291,8 @@ static void w2_emit(const W2Prim& p) {
     }
 }
 
-// hud_style = modern: per corner or edge of the drawing area, the pivots that put the largest HUD group anchored there
-// (the radar, the buddies' pods) at the modern HUD's margin from the edges; the other groups there (the radar's
-// marks) move with it. Groups taken by hud_modern.cpp count too: harmless, they are not drawn.
+// Per corner or edge of the drawing area, the pivots that put the largest group the game still draws there itself at the
+// port's HUD's margin from the edges; the other groups there move with it.
 struct W2Corner { float px, py, cx, cy; int area; };
 static std::vector<W2Corner> s_w2_corners;
 
@@ -316,7 +315,7 @@ static bool w2_marker(const W2Group& gr, float left, float w, float top, float h
 static void w2_corners(float left, float w, float top, float h, float kx, float ky) {
     s_w2_corners.clear();
     float mx, my;
-    if (!hud_modern_on() || !hud_battle() || !hud_modern_margin((int)w, (int)h, mx, my)) return;
+    if (!hud_battle() || !hud_modern_margin((int)w, (int)h, mx, my)) return;
     for (const W2Group& gr : s_w2g) {
         if ((gr.x1 - gr.x0 + 1) * 5 >= w * 3) continue; // wide: drawn as it is
         if (gr.mark || w2_marker(gr, left, w, top, h)) continue; // over a unit: not the HUD
@@ -340,110 +339,6 @@ static void w2_corner_pivots(float px, float py, float kx, float ky, float& cx, 
         if (e.px == px && e.py == py) { if (kx < 0.999f) cx = e.cx; if (ky < 0.999f) cy = e.cy; return; }
 }
 
-// hud_style = modern: the 2-player radar's dark disc, which the game draws as four quarters of a 64 x 64 texture with a
-// blurred edge, is drawn instead as a fan of see-through triangles in the texture's own colour and blend, between
-// sub-pixel points of the ellipse the quarters fill: a sharp edge at any resolution. Only what is drawn changes.
-static size_t s_w2_disc_first;
-static float s_w2_disc[4];      // the disc's box: x0, y0, x1, y1 (VRAM pixels)
-static u32 s_w2_disc_rgb;       // its colour (a GP0 colour), semi: s_w2_disc_semi
-static bool s_w2_disc_semi;
-
-static bool w2_radar_quad(const W2Prim& p) {
-    if (p.kind != W2_POLY || p.n != 4 || !(p.flags & PF_TEXTURED) || !(p.flags & PF_SEMI)) return false;
-    int u0 = 255, u1 = 0, v0 = 255, v1 = 0;
-    for (int k = 0; k < 4; k++) {
-        u0 = std::min<int>(u0, p.v[k].u); u1 = std::max<int>(u1, p.v[k].u);
-        v0 = std::min<int>(v0, p.v[k].v); v1 = std::max<int>(v1, p.v[k].v);
-    }
-    return u1 - u0 + 1 == 64 && v1 - v0 + 1 == 64;
-}
-
-static u16 w2_texel(const GpuDrawState& ds, int u, int v) {
-    const u16* vram = gpu_vram();
-    const int tx = (ds.texpage & 0xF) * 64, ty = ((ds.texpage >> 4) & 1) * 256, depth = (ds.texpage >> 7) & 3;
-    const int cx = (ds.clut & 0x3F) * 16, cy = (ds.clut >> 6) & 0x1FF;
-    u &= 255;
-    v &= 255;
-    const int row = ((ty + v) & 511) * 1024;
-    if (depth == 0) return vram[cy * 1024 + ((cx + ((vram[row + ((tx + u / 4) & 1023)] >> ((u & 3) * 4)) & 0xF)) & 1023)];
-    if (depth == 1) return vram[cy * 1024 + ((cx + ((vram[row + ((tx + u / 2) & 1023)] >> ((u & 1) * 8)) & 0xFF)) & 1023)];
-    return vram[row + ((tx + u) & 1023)];
-}
-
-// the group [first, end) holds the radar's four quarters: their box and colour noted (s_w2_disc_*)
-static bool w2_radar_disc(size_t first, size_t end) {
-    int n = 0;
-    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-    for (size_t i = first; i < end; i++) {
-        const W2Prim& p = s_w2[i];
-        if (!w2_radar_quad(p)) continue;
-        if (!n++) s_w2_disc_first = i;
-        for (int k = 0; k < 4; k++) {
-            x0 = std::min(x0, (float)p.v[k].x); x1 = std::max(x1, (float)p.v[k].x);
-            y0 = std::min(y0, (float)p.v[k].y); y1 = std::max(y1, (float)p.v[k].y);
-        }
-    }
-    if (n != 4 || x1 - x0 < 16 || y1 - y0 < 8) return false;
-    // the colour: the texture's most common opaque texel (the disc's inside), as the quad's colour tints it
-    const W2Prim& q = s_w2[s_w2_disc_first];
-    int u0 = 255, v0 = 255;
-    for (int k = 0; k < 4; k++) { u0 = std::min<int>(u0, q.v[k].u); v0 = std::min<int>(v0, q.v[k].v); }
-    std::unordered_map<u16, int> count;
-    for (int j = 0; j < 64; j += 2)
-        for (int i = 0; i < 64; i += 2)
-            if (const u16 t = w2_texel(q.ds, u0 + i, v0 + j)) count[t]++;
-    if (count.empty()) return false;
-    u16 t = 0;
-    int best = 0;
-    for (const auto& c : count) if (c.second > best) { best = c.second; t = c.first; }
-    const bool raw = (q.flags & PF_RAW) != 0;
-    auto ch = [&](int v, u8 m) { return std::min(255, raw ? v * 255 / 31 : v * 255 / 31 * m / 128); };
-    s_w2_disc_rgb = (u32)ch(t & 31, q.v[0].r) | (u32)ch((t >> 5) & 31, q.v[0].g) << 8 | (u32)ch((t >> 10) & 31, q.v[0].b) << 16;
-    s_w2_disc_semi = (t & 0x8000) != 0;
-    s_w2_disc[0] = x0; s_w2_disc[1] = y0; s_w2_disc[2] = x1; s_w2_disc[3] = y1;
-    return true;
-}
-
-static void w2_emit_disc(const GpuDrawState& ds0) {
-    const int N = 96;
-    const float mx = (s_w2_disc[0] + s_w2_disc[2]) / 2, my = (s_w2_disc[1] + s_w2_disc[3]) / 2;
-    const float rx = (s_w2_disc[2] - s_w2_disc[0]) / 2 - 0.5f, ry = (s_w2_disc[3] - s_w2_disc[1]) / 2 - 0.25f;
-    GpuDrawState ds = ds0;
-    ds.dither = false;
-    auto vert = [&](float x, float y) {
-        Vertex v;
-        v.x = (s32)std::floor(x);
-        v.y = (s32)std::floor(y);
-        v.px = x - v.x;
-        v.py = y - v.y;
-        v.r = (u8)s_w2_disc_rgb; v.g = (u8)(s_w2_disc_rgb >> 8); v.b = (u8)(s_w2_disc_rgb >> 16);
-        v.u = v.v = 0;
-        return v;
-    };
-    const Vertex mid = vert(mx, my);
-    for (int i = 0; i < N; i++) {
-        const float a = 6.2831853f * i / N, b = 6.2831853f * (i + 1) / N;
-        W2Prim t = {W2_POLY, 3, false, false, s_w2_disc_semi ? PF_SEMI : 0,
-                    {mid, vert(mx + rx * cosf(a), my + ry * sinf(a)), vert(mx + rx * cosf(b), my + ry * sinf(b))}, 0, 0, 0, ds};
-        w2_emit(t);
-    }
-}
-
-// a HUD primitive's screen box and the corner of its texels
-static void w2_box(const W2Prim& p, float& x0, float& y0, float& x1, float& y1, int& u0, int& v0) {
-    if (p.kind == W2_RECT) {
-        x0 = (float)p.v[0].x; y0 = (float)p.v[0].y; x1 = x0 + p.w; y1 = y0 + p.h;
-        u0 = p.v[0].u; v0 = p.v[0].v;
-        return;
-    }
-    x0 = y0 = 1e9f; x1 = y1 = -1e9f; u0 = v0 = 255;
-    for (int k = 0; k < p.n; k++) {
-        x0 = std::min(x0, (float)p.v[k].x); x1 = std::max(x1, (float)p.v[k].x + 1);
-        y0 = std::min(y0, (float)p.v[k].y); y1 = std::max(y1, (float)p.v[k].y + 1);
-        u0 = std::min<int>(u0, p.v[k].u); v0 = std::min<int>(v0, p.v[k].v);
-    }
-}
-
 // draws what is held: in the world (narrowed about each group's middle) or the HUD (anchored to an edge or the middle)
 static void w2_flush(bool in_world) {
     if (s_w2.empty()) return;
@@ -465,12 +360,11 @@ static void w2_flush(bool in_world) {
         if (gpu_tracing())
             plog("  w2 %s %d: %d,%d-%d,%d anchor %.0f,%.0f\n", wide ? "wide" : world ? "world" : "hud", (int)(end - gr.first), gr.x0,
                  gr.y0, gr.x1, gr.y1, pivot, pivoty);
-        // hud_style = modern: a piece the game draws itself in a corner or at an edge keeps the modern HUD's margin
+        // a piece the game draws itself in a corner or at an edge keeps the port's HUD's margin
         // there (w2_corners: every group of that corner moved alike)
         const float kx = k * hs;
         float cx = pivot, cy = pivoty;
         if (!world && !wide) w2_corner_pivots(pivot, pivoty, kx, hs, cx, cy);
-        const bool disc = !world && !wide && hud_modern_on() && w2_radar_disc(gr.first, end);
         for (size_t i = gr.first; i < end; i++) {
             W2Prim& p = s_w2[i];
             if (!wide) {
@@ -481,10 +375,6 @@ static void w2_flush(bool in_world) {
                     p.ds.w2ky = hs;
                     p.ds.w2cy = cy;
                 }
-            }
-            if (disc && w2_radar_quad(p)) { // the radar's disc: drawn once, smooth, in place of its four quarters
-                if (i == s_w2_disc_first) w2_emit_disc(p.ds);
-                continue;
             }
             w2_emit(p);
         }
@@ -547,7 +437,7 @@ static void w2_submit(const W2Prim& p) {
 static void w2_vblank() {
     text_flush();
     w2_flush();
-    const bool on = g_settings.widescreen_2d && (w2_hack() || g_settings.hud_scale < 100 || hud_modern_on());
+    const bool on = g_settings.widescreen_2d;
     if (on != g_wide2d) {
         g_wide2d = on;
         memset(g_gte_marks, 0, sizeof g_gte_marks);
@@ -732,22 +622,7 @@ static void draw_polygon() {
         set_texpage(uvw[1] >> 16);
     }
     if (g_gpu_skip_draw) return; // online: another player's view (the state above is still set, as the game expects)
-    if (g_hud_src) { // a piece of the battle HUD the port draws itself (hud_source.cpp): left out, what it needs kept
-        if (g_hud_src == HUD_SRC_PODS) {
-            PodPrim q{};
-            q.ds = st;
-            q.flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0);
-            q.n = n;
-            for (int k = 0; k < n; k++) { q.x[k] = v[k].x; q.y[k] = v[k].y; q.u[k] = v[k].u; q.v[k] = v[k].v; }
-            q.r = v[0].r; q.g = v[0].g; q.b = v[0].b;
-            hud_src_pod_prim(q);
-        } else if (g_hud_src == HUD_SRC_STATS_ICON && tex && quad && !semi) {
-            int u0 = 255, v0 = 255, u1 = 0, v1 = 0;
-            for (int k = 0; k < n; k++) { u0 = std::min<int>(u0, v[k].u); u1 = std::max<int>(u1, v[k].u); v0 = std::min<int>(v0, v[k].v); v1 = std::max<int>(v1, v[k].v); }
-            if (u1 - u0 + 1 == 32 && v1 - v0 + 1 == 32) hud_modern_icon(g_hud_src_kind, st, u0, v0);
-        }
-        return;
-    }
+    if (g_hud_src) return; // a piece of the battle HUD the port draws itself (hud_source.cpp)
     if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0) | (gouraud ? PF_GOURAUD : 0);
     if (tex && (s_e1 & 0x800) && s_tex_disable_allowed) flags &= ~PF_TEXTURED;
@@ -782,9 +657,8 @@ static void draw_rect() {
     s32 x = sx11(xy) + s_offx, y = sx11(xy >> 16) + s_offy;
     u8 u = 0, vv = 0;
     if (tex) { u32 uv = s_cmd[i++]; u = (u8)uv; vv = (u8)(uv >> 8); st.clut = (u16)(uv >> 16); }
-    if (g_gpu_skip_draw) return;
+    if (g_gpu_skip_draw || g_hud_src) return;
     s32 w, h;
-    const bool hud = g_hud_src != HUD_SRC_NONE; // a piece of the battle HUD the port draws itself (hud_source.cpp)
     switch (size) {
     case 0: { u32 wh = s_cmd[i++]; w = wh & 0x3FF; h = (wh >> 16) & 0x1FF; break; }
     case 1: w = h = 1; break;
@@ -794,22 +668,6 @@ static void draw_rect() {
     if (w == 0 || h == 0) return;
     u32 col = s_cmd[0] & 0xFFFFFF;
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0);
-    if (hud) {
-        if (g_hud_src == HUD_SRC_PODS) {
-            const bool fx = (s_e1 >> 12) & 1, fy = (s_e1 >> 13) & 1;
-            PodPrim q{};
-            q.ds = st;
-            q.flags = flags;
-            q.n = 4;
-            const int ua = fx ? u + w : u, ub = fx ? u : u + w, va = fy ? vv + h : vv, vb = fy ? vv : vv + h;
-            const s32 xs[4] = {x, x + w, x, x + w}, ys[4] = {y, y, y + h, y + h};
-            const int us[4] = {ua, ub, ua, ub}, vs[4] = {va, va, vb, vb};
-            for (int k = 0; k < 4; k++) { q.x[k] = xs[k]; q.y[k] = ys[k]; q.u[k] = us[k]; q.v[k] = vs[k]; }
-            q.r = (u8)col; q.g = (u8)(col >> 8); q.b = (u8)(col >> 16);
-            hud_src_pod_prim(q);
-        }
-        return;
-    }
     GpuDrawState ds = st;
     ds.dither = false;
     if (tex && !(s_e1 & 0x3000)) {

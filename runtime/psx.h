@@ -322,13 +322,10 @@ void platform_restart_shown();        // ...up to HOME (online_menu.cpp), then t
 bool platform_restart_hidden();       // this frame is on that way (gpu.cpp: the window keeps its last picture)
 u64 gpu_flips();                      // frames the game has shown so far (its display start moved)
 bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3D (shown at 4:3)
-// hud_style = modern (hud_modern.cpp): a 2D primitive of a HUD group, as gpu.cpp's widescreen 2D pass holds it
-bool hud_modern_on();
-// hud_style = modern (hud_source.cpp): which of the battle HUD's pieces the packet going to the GPU is (HUD_SRC_*, rec.h),
-// set by sched.cpp around each packet of a list; gpu.cpp leaves such a primitive out (the pods' it passes on)
+// hud_source.cpp: which of the battle HUD's pieces the packet going to the GPU is (HUD_SRC_*, rec.h),
+// set by sched.cpp around each packet of a list; gpu.cpp leaves such a primitive out
 extern int g_hud_src, g_hud_src_kind; // g_hud_src_kind: a counter's, 0 health, 1 ammo
 extern int g_hud_mark; // the packet is part of a marker over a unit (the target ring): which one, 0 none. Drawn, as the world's
-void hud_src_list_begin();
 bool hud_src_open(); // a piece of the HUD is being drawn
 int hud_src_packet(u32 addr);
 void hud_src_list_end();
@@ -338,29 +335,15 @@ void hd_over_list_begin();
 bool hd_over_packet(u32 addr, std::vector<HdVertex>& out);
 void hd_over_list_end();
 void gpu_hd_model(const std::vector<HdVertex>& v); // draws them where the list is now, in its drawing area
-// the buddies' pods at the top right, as the game builds them (a polygon, n 3 or 4, the PS1's vertex order, or a
-// sprite turned into one; VRAM pixels and texels)
-struct PodPrim {
-    GpuDrawState ds;
-    int flags, n;
-    s32 x[4], y[4];
-    int u[4], v[4];
-    u8 r, g, b;
-};
-void hud_src_pod_prim(const PodPrim& p);
 bool online_radar_mark_hidden(); // the radar mark the game is about to draw is one online_radar_mark leaves out
-// hud_modern.cpp: the pods of the list that went out, drawn crisp at the top right of the picture
-void hud_modern_pods(const PodPrim* p, int n);
 // hud_modern.cpp: the text of a counter as the game formatted it: 0 health, 1 ammo, 2 the match timer
 void hud_modern_text(int which, const char* text);
-// a counter's icon as the game drew it (32 x 32 texels from its texture page), 0 health, 1 ammo
-void hud_modern_icon(int which, const GpuDrawState& ds, int u0, int v0);
-// build_hud.cpp: its boxes are shown (gpu.cpp leaves the game's build icon out, left of the pods); where the game's
-// icon was drawn (or the redrawn pods' top left), fractions of the picture
+// build_hud.cpp: its boxes are shown (hud_views.cpp then does not draw what the team builds); where the pods'
+// top left is (below zero: their top right, the boxes go there), fractions of the picture
 bool build_hud_boxes_shown();
 void build_hud_anchor(float x0, float y0, float y1);
-// the margin the modern HUD keeps from the picture's edges, in VRAM pixels of a drawing area w x h (false: none yet);
-// gpu.cpp moves the game's other HUD pieces (the radar, the buddies' pods) to it
+// the margin the HUD keeps from the picture's edges, in VRAM pixels of a drawing area w x h (false: none yet);
+// gpu.cpp moves what the game still draws there itself to it
 bool hud_modern_margin(int area_w, int area_h, float& mx, float& my);
 // the last frame shown had the battle HUD (health or ammo): hud_scale and the margins apply only then, not to menus
 bool hud_battle();
@@ -387,12 +370,6 @@ int icon_slot(InputDevice dev, IconId id);    // atlas slot, -1 = keep the game'
 u16 icon_sample_555(int slot, int u, int v, int w, int h);
 void icons_apply(GpuDrawState& ds, int u0, int v0, int w, int h); // sets ds.icon when the texels are a prompt
 // ------------------------------------------------------------------ HD text (hd_text.cpp)
-// Pixel Operator Bold (pixel_font.inc, licenses/PixelOperator.txt): a glyph's rows of bits (bit 0 the
-// leftmost pixel); row PIXEL_TOP is the baseline row (capitals and digits are PIXEL_CAP rows tall, up to it), the two
-// rows after it hang below
-const int PIXEL_TOP = 12, PIXEL_ROWS = PIXEL_TOP + 3, PIXEL_CAP = 9;
-struct PixelGlyph { u8 code, w; u16 rows[PIXEL_ROWS]; };
-const PixelGlyph* pixel_glyph(u8 code); // nullptr: the font has no such letter
 const int HD_TEXT_K = 12;   // reconstruction pixels per texel
 const int HD_TEXT_PAD = 1;  // texels of border around a letter's reconstruction
 const int HD_TEXT_MAX_W = 32, HD_TEXT_MAX_H = 24; // largest letter sprite, texels

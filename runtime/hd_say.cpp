@@ -1,4 +1,4 @@
-// hd_say.cpp - trial of the HD look (TB_HD): the battle's big words and what a buddy says in the bubble over its head.
+// hd_say.cpp - the battle's big words and what a buddy says in the bubble over its head.
 #include "hud_hd.h"
 #include <algorithm>
 #include <cmath>

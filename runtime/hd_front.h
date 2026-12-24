@@ -1,4 +1,4 @@
-// hd_front.h - the game's menus in the HD look over the game's picture (hd_front.cpp; trial, TB_HD)
+// hd_front.h - the game's menus over the game's picture (hd_front.cpp)
 #pragma once
 #include "psx.h"
 #include <string>

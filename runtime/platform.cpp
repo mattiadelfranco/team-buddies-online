@@ -187,7 +187,7 @@ static bool s_show_exact; // the picture is already at its size in the window: s
 static ID3D11PixelShader* s_ps_overlay;   // the chips over the picture
 static ID3D11BlendState* s_blend_premul;
 struct OverlayTex { ID3D11Texture2D* tex; ID3D11ShaderResourceView* srv; int w, h; unsigned version; };
-static OverlayTex s_ov[11 + HUD_OVERLAYS];               // the modern HUD (3), the FPS counter, the notices, the ping, the pause menu, the nicknames (6), the build boxes, the pods, the HD look's HUD
+static OverlayTex s_ov[11 + HUD_OVERLAYS]; // the nicknames (6), the FPS counter, the notices, the ping, the pause menu, the build boxes, the HUD
 const char* present_backend() { return "DX11"; }
 // The FPS counter's GPU time: two timestamp queries around everything drawn between two presents, read back a
 // few frames later without waiting for the GPU. -1 until a frame was read (or the driver has no such queries).
@@ -635,15 +635,13 @@ bool d3d_show(ID3D11ShaderResourceView* srv, float u0, float v0, float u1, float
     hud_modern_overlays(ww, wh, hud);
     const FpsOverlay* tags[6] = {};
     nametag_overlays(ww, wh, tags);
-    for (int i = 0; i < 6; i++) draw_overlay(tags[i], s_ov[7 + i]); // under the HUD
-    for (int i = 0; i < 3; i++) draw_overlay(hud[i], s_ov[i]);
-    draw_overlay(hud[3], s_ov[14]);
-    for (int i = 4; i < HUD_OVERLAYS; i++) draw_overlay(hud[i], s_ov[11 + i]);
-    draw_overlay(fps_overlay(ww, wh), s_ov[3]);
-    draw_overlay(notice_overlay(ww, wh), s_ov[4]);
-    draw_overlay(ping_overlay(ww, wh), s_ov[5]);
-    draw_overlay(online_pause_overlay(ww, wh), s_ov[6]);
-    draw_overlay(build_hud_overlay(ww, wh), s_ov[13]);
+    for (int i = 0; i < 6; i++) draw_overlay(tags[i], s_ov[i]); // under the HUD
+    for (int i = 0; i < HUD_OVERLAYS; i++) draw_overlay(hud[i], s_ov[11 + i]);
+    draw_overlay(fps_overlay(ww, wh), s_ov[6]);
+    draw_overlay(notice_overlay(ww, wh), s_ov[7]);
+    draw_overlay(ping_overlay(ww, wh), s_ov[8]);
+    draw_overlay(online_pause_overlay(ww, wh), s_ov[9]);
+    draw_overlay(build_hud_overlay(ww, wh), s_ov[10]);
     if (s_reshow ? s_reshow_shot : shot_due()) capture_backbuffer();
     gpu_timer_end();
     LARGE_INTEGER p0, p1;

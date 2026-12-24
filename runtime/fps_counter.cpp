@@ -1,4 +1,4 @@
-// fps_counter.cpp - the chips in the window's top corners, drawn with a 5x7 pixel font; the presenters put them
+// fps_counter.cpp - the chips in the window's top corners, drawn in the port's letters; the presenters put them
 // over the picture (screenshots include them).
 // Top left, the FPS counter (show_fps, Shift+F10), one line: what draws the window, the frames presented per
 // second (in-between frames included) and the time one of them took, measured over half-second windows; then
@@ -6,8 +6,8 @@
 // presenter can say (present_gpu_us, present_vram_mb).
 // Top right, online, the ping chip (show_ping): this machine's round trip to each other player, a line a player.
 #include "platform_common.h"
+#include "hud_hd.h"
 #include "hud_views.h"
-#include "font5x7.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -61,64 +61,38 @@ void fps_frame_presented() {
 }
 
 // ---------------------------------------------------------------- drawing
-// the glyphs: font5x7.h; sizes in font pixels
-const int ADV = 6, GLYPH_H = 7, PAD_X = 4, PAD_Y = 3, LINE_GAP = 3, BORDER = 1, MARGIN = 4;
-static int text_w(const std::string& s) { return std::max(0, (int)s.size() * ADV - 1); }
-
-static u32 premul(int r, int g, int b, int a) {
-    return (u32)(r * a / 255) | (u32)(g * a / 255) << 8 | (u32)(b * a / 255) << 16 | (u32)a << 24;
-}
+// sizes in units (chip_unit)
+const float CAPS = 8, LINE = 12, PAD_X = 6, PAD_Y = 5, MARGIN = 4; // a capital's height, a line's
+static const u32 WHITE = 0xFFFFFF, ORANGE = 0xFF9628;
 
 struct Chip {
-    std::vector<u32> pixels;
+    VecPic pic;
     FpsOverlay overlay;
     std::vector<std::string> lines;
     std::vector<u32> colors;
-    int unit = 0;
+    float unit = 0;
 
-    void text(const std::string& s, int x, int y, u32 color) {
-        for (const char ch : s) {
-            if (const u8* rows = glyph5x7(ch)) {
-                for (int gy = 0; gy < GLYPH_H; gy++)
-                    for (int gx = 0; gx < 5; gx++) {
-                        if (!(rows[gy] & (0x10 >> gx))) continue;
-                        for (int py = 0; py < unit; py++) {
-                            u32* row = &pixels[(size_t)(y + gy * unit + py) * overlay.w + x + gx * unit];
-                            std::fill(row, row + unit, color);
-                        }
-                    }
-            }
-            x += ADV * unit;
-        }
-    }
     // the chip with these lines, drawn again only when they change; its size is set, its place is the caller's
-    void set(const std::vector<std::string>& l, const std::vector<u32>& c, int u) {
+    void set(const std::vector<std::string>& l, const std::vector<u32>& c, float u) {
         if (l == lines && c == colors && u == unit) return;
         lines = l;
         colors = c;
         unit = u;
-        int wide = 0;
-        for (const std::string& s : lines) wide = std::max(wide, text_w(s));
-        const int n = (int)lines.size();
-        overlay.w = (PAD_X + wide + PAD_X) * unit;
-        overlay.h = (PAD_Y + n * GLYPH_H + (n - 1) * LINE_GAP + PAD_Y) * unit;
-        pixels.assign((size_t)overlay.w * overlay.h, 0);
-        // a black box, 90% opaque (white text stays readable over the brightest grass), a thin light border
-        const int e = BORDER * unit;
-        const u32 box = premul(0, 0, 0, 230), edge = premul(190, 190, 190, 255);
-        for (int y = 0; y < overlay.h; y++)
-            for (int x = 0; x < overlay.w; x++)
-                pixels[(size_t)y * overlay.w + x] =
-                    x < e || y < e || x >= overlay.w - e || y >= overlay.h - e ? edge : box;
-        for (int i = 0; i < n; i++) text(lines[i], PAD_X * unit, (PAD_Y + i * (GLYPH_H + LINE_GAP)) * unit, colors[i]);
-        overlay.rgba = pixels.data();
+        float wide = 0;
+        for (const std::string& s : lines) wide = std::max(wide, vec_text_width(s, CAPS * u / 0.71f)); // as hd_line sets them
+        const int n = (int)lines.size(), w = (int)std::ceil(wide + 2 * PAD_X * u), h = (int)std::ceil((2 * PAD_Y + CAPS + (n - 1) * LINE) * u);
+        pic.size(w, h);
+        hd_plate(pic, 0, 0, (float)w, (float)h, 5 * u, u / 4, PLATE_NIGHT, 0.9f);
+        for (int i = 0; i < n; i++) hd_line(pic, lines[i], PAD_X * u, (PAD_Y + CAPS / 2 + i * LINE) * u, CAPS * u, wide + 1, -1, colors[i]);
+        overlay.rgba = pic.px.data();
+        overlay.w = w;
+        overlay.h = h;
         overlay.version++;
     }
 };
 
-// small at every size: the font's own pixels up to 1619 lines (7 pixel letters at 1080), doubled from there
-static int chip_unit(int window_h) { return std::max(1, (window_h + 540) / 1080); }
-static const u32 WHITE = premul(255, 255, 255, 255), ORANGE = premul(255, 150, 40, 255);
+// small at every size, and never below what can be read
+static float chip_unit(int window_h) { return std::max(1.f, (float)window_h / 1080); }
 
 const FpsOverlay* fps_overlay(int window_w, int window_h) {
     if (!g_settings.show_fps || window_h <= 0) return nullptr;
@@ -136,10 +110,10 @@ const FpsOverlay* fps_overlay(int window_w, int window_h) {
     if (s_gpu_us >= 0) more(" GPU %d.%02dMS", std::min(s_gpu_us / 1000, 9999), s_gpu_us % 1000 / 10);
     if (s_ram_mb >= 0) more(" RAM %dMB", std::min(s_ram_mb, 999999), 0);
     if (s_vram_mb >= 0) more(" VRAM %dMB", std::min(s_vram_mb, 999999), 0);
-    const int unit = chip_unit(window_h);
+    const float unit = chip_unit(window_h);
     chip.set(std::vector<std::string>(1, b), std::vector<u32>(1, WHITE), unit);
-    chip.overlay.x = chip.overlay.y = MARGIN * unit;
-    // the HD look's HUD with 3 or 4 views: the first player's buddies are in that corner, and the timer is not at the top
+    chip.overlay.x = chip.overlay.y = (int)std::lround(MARGIN * unit);
+    // with 3 or 4 views: the first player's buddies are in that corner, and the timer is not at the top
     if (hud_views_count() > 2) chip.overlay.x = std::max(chip.overlay.x, (window_w - chip.overlay.w) / 2);
     return &chip.overlay;
 }
@@ -149,7 +123,7 @@ const FpsOverlay* fps_overlay(int window_w, int window_h) {
 const FpsOverlay* ping_overlay(int window_w, int window_h) {
     if (!g_settings.show_ping || window_w <= 0 || window_h <= 0 || !netplay_active()) return nullptr;
     if (online_flow_party()) return nullptr; // BATTLE SELECT / TEAM SELECT use that corner (six players: 5 lines)
-    if (hud_modern_panel()) return nullptr;  // the modern HUD's player list shows the pings
+    if (hud_modern_panel()) return nullptr;  // the player list shows the pings
     const PingInfo pi = netplay_pings();
     std::vector<std::string> lines;
     std::vector<u32> colors;
@@ -164,9 +138,9 @@ const FpsOverlay* ping_overlay(int window_w, int window_h) {
     }
     if (lines.empty()) return nullptr;
     static Chip chip;
-    const int unit = chip_unit(window_h);
+    const float unit = chip_unit(window_h);
     chip.set(lines, colors, unit);
-    chip.overlay.x = window_w - chip.overlay.w - MARGIN * unit;
-    chip.overlay.y = MARGIN * unit;
+    chip.overlay.y = (int)std::lround(MARGIN * unit);
+    chip.overlay.x = window_w - chip.overlay.w - chip.overlay.y;
     return &chip.overlay;
 }

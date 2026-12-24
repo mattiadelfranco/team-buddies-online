@@ -1,4 +1,4 @@
-// hd_menu.cpp - trial of the HD look (TB_HD): the game's menus. The front end draws a screen with two routines, one for a
+// hd_menu.cpp - the game's menus. The front end draws a screen with two routines, one for a
 // numbered picture and one for a line of text; what they were asked for in a frame (HdMenu, in the game's 640 x 256
 // places) is drawn here again over the whole window: the painted ground behind, cards and plates like the battle HUD's,
 // the port's own drawings, and the words of the game's pictures in the port's letters. The places, the choices and the
