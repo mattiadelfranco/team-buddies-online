@@ -67,7 +67,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `vibration` | controller rumble |
 | `analog_stick` | `true` / `false`: the controller works as a DualShock in analog mode, so the left stick walks in any direction (default `true`); `false`: 8 directions, the stick works like the d-pad. Online the host's setting counts for every player |
 | `skip_intro` | `true` / `false`: the game opens at the main menu, the logos and intro movies are neither shown nor heard (default `true`; the European disc still asks for the language) |
-| `language` | the European disc's language: `english`, `italian` or `spanish` (the game starts in it, its language screen is not shown; default `english`), or `ask` (the screen asks at every start). Online every player's game runs in English and shows its text in this language (`font = pixel`) |
+| `language` | the European disc's language: `english`, `italian` or `spanish` (the game starts in it, its language screen is not shown; default `english`), or `ask` (the screen asks at every start). Online every player's game runs in English and shows its text in this language |
 | `fast_loading` | `true` / `false`: loading screens run as fast as the PC allows, online too (default `true`) |
 | `check_updates` | `true` / `false`: the launcher asks GitHub for a newer release when it opens; "Update now" installs a signed one and keeps settings and saves |
 | `discord_presence` | `true` / `false`: Discord shows that you're playing and where (menus, story map, battle, a movie); needs the Discord app running on the same PC |
@@ -223,7 +223,7 @@ seconds.
   while free build is off; a click turns it on or off (the game's globe floats over the pad, as when L2 is held),
   and picking an item turns it off. L2 on the pad works as in
   the game. While the battle's menu is
-  open the boxes are hidden. With the modern HUD the game's own build icon is never shown, and your team's pods (a
+  open the boxes are hidden. The game's own build icon is never shown, and your team's pods (a
   capsule a buddy, filled as far as its health, the marker under the one you steer) are drawn again from the game's
   own pictures, crisp, at the top right by the HUD's margin.
 - Over the buddy each player steers, everyone sees that player's nickname (your own in yellow; `[GUEST]` before it without an account).

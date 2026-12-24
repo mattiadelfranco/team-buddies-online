@@ -2869,7 +2869,7 @@ static const int kEdPort = 8790;             // the first port tried
 // The oldest editor this launcher runs: older ones had no token (v0.1.2, anyone could post to it), let a request
 // name a level outside the data folder (v0.1.3) or another level than the open map (v0.1.4, which also has no keys
 // file), or opened a black page on Windows (v0.1.5). An older one installed is replaced before a map opens.
-static const wchar_t* const kEditorMin = L"v0.3.0";
+static const wchar_t* const kEditorMin = L"v0.4.0";
 
 static std::wstring ed_root() { return s_dir + L"leveleditor" + plat::kSep; }
 static std::wstring ed_keys_file() { return ed_root() + L"keys.txt"; }

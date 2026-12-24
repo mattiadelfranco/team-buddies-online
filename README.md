@@ -55,8 +55,10 @@ menu links to it too.
 | <img src="docs/images/tile-saves.svg" width="36" alt=""><br>**Saves** | Files, kept apart for each disc, with the previous version of each<br><sub>PlayStation: memory card</sub> |
 | <img src="docs/images/tile-discord.svg" width="36" alt=""><br>**Discord** | Your status shows where you are: menus, story map, battle |
 
-The **modern HUD** puts health above ammo at the bottom left and the timer at the top, redrawn as crisp pixel art. The
-launcher offers it once, the first time it opens; the game's own HUD stays the default.
+The **HUD** puts health above ammo at the bottom left and the timer at the top, drawn anew at your screen's resolution.
+
+**HD graphics (BETA)** draw the ground, the scenery, the crates, the vehicles, the weapons and the effects in a new look. They are
+off at first: the switch is at the bottom of the launcher. Players with and without them can share a room.
 
 The hardware renderer uses Direct3D 11 on Windows and Vulkan on Linux and macOS; a software renderer (the one used
 without Vulkan drivers) draws the original picture.
@@ -113,8 +115,7 @@ In the battle each player's nickname is over the buddy they steer. Opening the p
 others. If a player leaves, the others play on; if the host leaves, the battle is played to its end and then the session
 is over.
 
-On the SCES-02986 disc a match runs in English, but each player can read the game's text in their own language (with the
-pixel font).
+On the SCES-02986 disc a match runs in English, but each player can read the game's text in their own language.
 
 **The server.** No port forwarding is needed: a matchmaking server connects the players and passes their data along where
 a direct connection fails. The default one is this project's, `server.tbonline.it`; you can run your own
@@ -163,7 +164,7 @@ and they work online and against the computer.
   Discord account). Nothing of the game travels: your launcher puts each map together from your own disc.
 - To make one, the page downloads the [level editor](https://github.com/mattiadelfranco/teambuddies-level-editor) with
   everything it needs and opens it in the browser. Start from one of the game's maps or from an empty one; saving puts
-  the level in the page's list. It needs the SCES-02986 disc, and the launcher asks for editor v0.3.0 or newer.
+  the level in the page's list. It needs the SCES-02986 disc, and the launcher asks for editor v0.4.0 or newer.
 - A level can bring its own battles, rules, unit stats, crate zones, textures, loading picture and **music** (a
   `music.mp3`, played in place of the game's track).
 - Nothing in a level runs as code.
