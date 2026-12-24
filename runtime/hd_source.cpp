@@ -267,10 +267,10 @@ const std::string& hd_dir() {
     return dir;
 }
 
-// Asked for (TB_HD, for now), with the hardware renderer, which alone draws it. A map of another size than the game's
-// own 64 x 64 keeps the original look: the painters know only that size.
+// The setting hd_graphics, with the hardware renderer, which alone draws it. A map of another size than the game's own
+// 64 x 64 keeps the original look: the painters know only that size.
 bool hd_on() {
-    static const bool on = getenv("TB_HD") && *getenv("TB_HD") && g_settings.renderer == 1;
+    static const bool on = g_settings.hd_graphics && g_settings.renderer == 1;
     return on && !MAP_BIG;
 }
 
