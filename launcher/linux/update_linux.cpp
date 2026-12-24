@@ -392,7 +392,7 @@ bool remove_tree(const std::string& path) {
 static bool program(const std::string& rel) {
     return rel == "TeamBuddies" || rel == "TeamBuddiesEU" || rel == "TeamBuddiesLauncher" || maker_program(rel);
 }
-// a file a release may hold (tools/package_linux.sh, tools/package_mac.sh): the programs, the docs, licenses/<name>, maker/
+// a file a release may hold (tools/package_linux.sh, tools/package_mac.sh): the programs, the docs, licenses/<name>, hd/<name>, maker/
 bool allowed(const std::string& rel) {
     if (program(rel) || maker_file(rel)) return true;
 #ifdef __APPLE__
@@ -402,10 +402,12 @@ bool allowed(const std::string& rel) {
 #endif
     for (const char* t : top)
         if (rel == t) return true;
-    if (rel.size() <= 9 || rel.compare(0, 9, "licenses/") != 0 || rel.size() > 9 + 64) return false;
-    for (size_t i = 9; i < rel.size(); i++)
+    // hd/<name>: the HD look's files, which the releases still put in maker/ (launchers up to 0.17.0 refuse a folder hd/)
+    const size_t at = rel.compare(0, 9, "licenses/") == 0 ? 9 : rel.compare(0, 3, "hd/") == 0 ? 3 : 0;
+    if (!at || rel.size() <= at || rel.size() > at + 64) return false;
+    for (size_t i = at; i < rel.size(); i++)
         if (!(isalnum((unsigned char)rel[i]) || rel[i] == '.' || rel[i] == '-' || rel[i] == '_')) return false;
-    return rel[9] != '.';
+    return rel[at] != '.';
 }
 
 // the files under root + rel; false if there is anything but plain files and folders
@@ -723,7 +725,7 @@ bool editor_download(const std::wstring& wtag, const std::wstring& wpath, Update
 bool update_cleanup(const std::wstring& wdir) {
     const std::string dir = to_utf8(wdir);
     bool clean = true;
-    std::vector<std::string> subs = {"", "licenses/"};
+    std::vector<std::string> subs = {"", "licenses/", "hd/"};
     subs.insert(subs.end(), kMakerDirs, kMakerDirs + 5);
     for (const std::string& sub : subs) {
         DIR* d = opendir((dir + sub).c_str());

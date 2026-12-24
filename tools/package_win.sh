@@ -32,19 +32,21 @@ grep -Eq "^## $VERSION( |\$)" "$ROOT/CHANGELOG.md" || echo "warning: CHANGELOG.m
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 D=$STAGE/$NAME
-mkdir -p "$D/licenses" "$D/hd"
+mkdir -p "$D/licenses"
 for g in $GAMES; do cp "$OUT/$g" "$D/"; done
 # the launchers up to 0.17.0 install only a package with a program of this name, once the USA disc's game: now the launcher
 cp "$OUT/TeamBuddiesLauncher.exe" "$D/TeamBuddies.exe"
 cp "$OUT/TeamBuddiesLauncher.exe" "$OUT/SDL3.dll" "$ROOT/CHANGELOG.md" "$ROOT/LICENSE" "$ROOT/docs/PLAYING.md" "$D/"
 cp "$ROOT/licenses/"* "$D/licenses/"
-# the HD look's own pictures and drawings (the setting hd_graphics), all made by this project
-for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$D/hd/" ;; esac; done
 sed -e "s|{VERSION}|$VERSION|g" -e "s|{SOURCE}|$SOURCE|g" "$ROOT/tools/release/README.txt" | tr -d '\r' | awk '{printf "%s\r\n", $0}' > "$D/README.txt"
 sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
+# the HD look's own pictures and drawings (the setting hd_graphics; the repository's hd/), all made by this project. In
+# maker/ like the TeamBuddies copy above is the launcher: the launchers up to 0.17.0 install no package with a folder
+# hd/. Newer ones take hd/<name> too: a later release can move them there. They are not in maker/id.txt.
+for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$D/maker/" ;; esac; done
 MAKER=$(cd "$D" && find maker -type f)
 # exactly these files, nothing else
-{ printf '%s\n' $GAMES TeamBuddies.exe TeamBuddiesLauncher.exe SDL3.dll CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; ls "$ROOT/hd" | grep -v '\.md$' | sed 's|^|hd/|'; } | sort > "$STAGE/expected"
+{ printf '%s\n' $GAMES TeamBuddies.exe TeamBuddiesLauncher.exe SDL3.dll CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"
 (cd "$D" && find . -type f | sed 's|^\./||' | sort) > "$STAGE/actual"
 cmp -s "$STAGE/expected" "$STAGE/actual" || { echo "unexpected package contents:"; diff "$STAGE/expected" "$STAGE/actual"; exit 1; }
 

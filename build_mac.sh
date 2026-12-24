@@ -116,6 +116,9 @@ for f in libSDL3.0.dylib libMoltenVK.dylib "$GAME"; do codesign --force --sign -
 if [ "$MODE" = engine ]; then # what makes $GAME.code on the player's Mac (tools/package_maker.sh)
     for f in recomp make_game; do $CXX $MINOS $CFLAGS -w "$ROOT/recomp/$f.cpp" -o "$OUT/$f"; done
 fi
+# the HD look's own files (the setting hd_graphics) beside the game
+mkdir -p "$OUT/hd"
+for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$OUT/hd/" ;; esac; done
 echo "=== done: $OUT/$GAME"
 fi
 [ "$MODE" != engine ] || exit 0

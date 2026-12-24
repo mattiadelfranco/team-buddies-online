@@ -67,6 +67,9 @@ rem /PDBALTPATH: the exe names only its .pdb file, not the folder it was built i
 link /nologo /DEBUG /PDBALTPATH:%%_PDB%% /OUT:"%ROOT%build\%GAME%.exe" /STACK:33554432 /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /MANIFEST:EMBED /MANIFESTINPUT:"%ROOT%runtime\game.manifest" "%OBJ%\*.obj" "%GENOBJ%\*.obj" "%ROOT%build\game.res" "%ROOT%third_party\SDL3\lib\x64\SDL3.lib" || exit /b 1
 rem only when newer: the launcher or the game may have the old one open, and copying over it fails
 xcopy /d /y /q "%ROOT%third_party\SDL3\lib\x64\SDL3.dll" "%ROOT%build\" >nul || exit /b 1
+rem the HD look's own files (the setting hd_graphics) beside the game
+xcopy /d /y /q "%ROOT%hd\*.png" "%ROOT%build\hd\" >nul || exit /b 1
+if exist "%ROOT%hd\hd_arms.bin" xcopy /d /y /q "%ROOT%hd\hd_arms.bin" "%ROOT%build\hd\" >nul
 echo === done: %ROOT%build\%GAME%.exe
 
 :launcher
@@ -95,6 +98,9 @@ cl %CFLAGS% /I"%ROOT%third_party\SDL3\include" /MP /c !SDLSRC! /Fo"%ROOT%build\s
 rc /nologo /fo "%ROOT%build\game.res" "%ROOT%runtime\game.rc" || exit /b 1
 link /nologo /DEBUG /PDBALTPATH:%%_PDB%% /OUT:"%ROOT%build\TeamBuddiesSDL.exe" /STACK:33554432 /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /MANIFEST:EMBED "%ROOT%build\sdl\*.obj" "%GENOBJ%\*.obj" "%ROOT%build\game.res" "%ROOT%third_party\SDL3\lib\x64\SDL3.lib" user32.lib || exit /b 1
 xcopy /d /y /q "%ROOT%third_party\SDL3\lib\x64\SDL3.dll" "%ROOT%build\" >nul || exit /b 1
+rem the HD look's own files (the setting hd_graphics) beside the game
+xcopy /d /y /q "%ROOT%hd\*.png" "%ROOT%build\hd\" >nul || exit /b 1
+if exist "%ROOT%hd\hd_arms.bin" xcopy /d /y /q "%ROOT%hd\hd_arms.bin" "%ROOT%build\hd\" >nul
 echo === done: %ROOT%build\TeamBuddiesSDL.exe
 exit /b 0
 

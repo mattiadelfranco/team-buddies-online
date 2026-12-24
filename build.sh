@@ -97,6 +97,9 @@ if [ "$MODE" = engine ]; then # what makes $GAME.code on the player's PC (tools/
         $CXX $CFLAGS -w "$ROOT/recomp/$f.cpp" -o "$OUT/$f" -static-libstdc++ -static-libgcc -lpthread
     done
 fi
+# the HD look's own files (the setting hd_graphics) beside the game
+mkdir -p "$OUT/hd"
+for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$OUT/hd/" ;; esac; done
 echo "=== done: $OUT/$GAME"
 fi
 

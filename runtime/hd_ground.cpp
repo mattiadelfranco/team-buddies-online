@@ -619,7 +619,7 @@ void load() {
     static bool done;
     if (done) return;
     done = true;
-    const std::string path = hd_dir() + PATH_SEP + "ground.txt";
+    const std::string path = hd_file("ground.txt");
     std::ifstream f(path);
     std::string word;
     int version = 0, n = 0;

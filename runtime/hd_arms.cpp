@@ -71,7 +71,7 @@ bool read(Reader& r, Arm& a) {
 
 void load() {
     const char* named = getenv("TB_HD_ARMS"); // another file of drawings than the HD folder's own
-    const std::string path = named && *named ? std::string(named) : hd_dir() + PATH_SEP + "hd_arms.bin";
+    const std::string path = named && *named ? std::string(named) : hd_file("hd_arms.bin");
     const char* name = path.c_str();
     std::vector<u8> d;
     if (FILE* f = fopen(name, "rb")) {

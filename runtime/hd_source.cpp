@@ -260,11 +260,14 @@ bool hd_src_place(const HdPacket& h, int k, double (&at)[3]) {
     return true;
 }
 
-// The folder of the HD look's own files (backdrops, the plan of a ground, the drawings of weapons): hd/ beside the
-// program, or the one TB_HD names.
-const std::string& hd_dir() {
-    static const std::string dir = getenv("TB_HD") && *getenv("TB_HD") ? std::string(getenv("TB_HD")) : g_base_dir + PATH_SEP + "hd";
-    return dir;
+// One of the HD look's own files (a backdrop, the drawings of weapons): in the folder TB_HD names, or in hd/ beside the
+// program (a build from the sources), or in maker/, where a release has them: the launchers up to 0.17.0 take no
+// package with a folder they do not know.
+std::string hd_file(const char* name) {
+    if (const char* dir = getenv("TB_HD"); dir && *dir) return std::string(dir) + PATH_SEP + name;
+    const std::string own = g_base_dir + PATH_SEP + "hd" + PATH_SEP + name;
+    if (FILE* f = fopen(own.c_str(), "rb")) { fclose(f); return own; }
+    return g_base_dir + PATH_SEP + "maker" + PATH_SEP + name;
 }
 
 // The setting hd_graphics, with the hardware renderer, which alone draws it. A map that is not square keeps the
