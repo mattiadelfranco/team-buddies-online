@@ -30,7 +30,7 @@ const float PI = 3.14159265f, TAU = 2 * PI;
 const V3 LIGHT = unit({-0.683f, 0.75f, -0.347f}); // the mock-up's, fixed in the world (hd_model.cpp)
 const float PX = 0.8f / 4.4f;                     // lines of a 240 line picture for a pixel of the drawings, whose ink was 4.4 wide
 
-const u32 DRAW_BUF = ra(0x80042F50u), VERTICES = ra(0x800BB3E4u);
+const u32 DRAW_BUF = ra(0x80042F50u), VERTICES = ra(0x800BB3E4u), VIEWS = ra(0x8004B394u); // u16: how many views the battle has
 u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
 // the camera as the game's own matrix has it. The world's height runs down: here it is turned over, up is +y
@@ -104,7 +104,6 @@ Fx s_now;
 int s_unit = 0; // the model being drawn: its number
 V3 s_unit_mid{};
 std::map<int, View> s_cameras; // of the last views
-int s_listed, s_per_list;      // the views' number when the last list went out, and how many it had
 
 void open(Kind k, V3 at) {
     s_now = Fx{};
@@ -1465,7 +1464,6 @@ void hd_fx_forget(u32 lo, u32 hi) { // the packets there are written over
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](const Fx& f) { return f.lo >= lo && f.lo < hi; }), s_built.end());
 }
 void hd_fx_list() {
-    if (s_views > s_listed) { s_per_list = s_views - s_listed; s_listed = s_views; }
     s_sent.clear(); s_before.clear(); s_after.clear(); s_pieces.clear();
     s_sent.swap(s_built);
     std::sort(s_sent.begin(), s_sent.end(), [](const Fx& a, const Fx& b) { return a.lo < b.lo; });
@@ -1532,7 +1530,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
         s_lay = true;
         lay(f);
         s_lay = false;
-        const auto before = s_cameras.find(f.views - s_per_list);
+        const auto before = s_cameras.find(f.views - std::max(1, (int)mem_read16(VIEWS))); // every view of a frame has a list of its own: this one's, a frame before
         if (g_interp_on && before != s_cameras.end() && len(before->second.eye - f.view.eye) < 1500) for (Flat& t : s_flat) t.was = &before->second;
         cut_squares(f.views, f.kind == BLAST, square); // a blast's mark is on the ground, a pad lies over it
     }
