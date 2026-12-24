@@ -11,6 +11,8 @@
 #include "hd_paint.h"
 #include "hd_world.h"
 #include "hud_hd.h"
+#include "keys.h"
+#include "platform_common.h"
 #include "region.h"
 #include <algorithm>
 #include <cstdlib>
@@ -76,7 +78,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, SAY, EDGE, AURA, GLOW, SPARKLE, SCRAP, DROP, SPRAY, RING, HEAL, FLAME, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, SAY, MARK, EDGE, AURA, GLOW, SPARKLE, SCRAP, DROP, SPRAY, RING, HEAL, FLAME, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -1010,14 +1012,9 @@ void draw_beam(const Fx& f) { // a rod with the borders of a patch; lightning is
 // that fades as it grows. Pale on dark and on colours; between two bluish lines, to be seen on snow and on a pale sky too.
 // what a talking buddy says (hd_say.cpp), the bubble with its icon: the drawing's rows as strips of one colour, facing the camera
 struct Strip { float x0, x1, y0, y1; Rgb c; };
-const std::vector<Strip>& say_strips(int cell) {
-    static std::map<int, std::vector<Strip>> made;
-    auto [at, fresh] = made.try_emplace(cell);
-    if (!fresh) return at->second;
-    const int N = 128; // points in the bubble's width
-    VecPic p;
-    p.size(N + 8, N * 5 / 4 + 8);
-    if (!hd_say(p, cell, p.w / 2.f, 4 + N / 2.f, (float)N)) return at->second;
+const int N = 128; // points in the bubble's width, and in a mark's height
+std::vector<Strip> strips(const VecPic& p) { // 1 is N of its points; across from its middle, down from its fifth row
+    std::vector<Strip> out;
     for (int y = 0; y < p.h; y++)
         for (int x = 0; x < p.w;) {
             auto rgb = [&](int k) { const u32 q = p.px[(size_t)y * p.w + k]; const float a = 255.f / std::max(1u, q >> 24); return Rgb{(q & 255) * a, (q >> 8 & 255) * a, (q >> 16 & 255) * a}; };
@@ -1027,19 +1024,66 @@ const std::vector<Strip>& say_strips(int cell) {
             int e = x + 1;
             for (; e < p.w && there(e); e++) { const Rgb d = rgb(e); if (std::fabs(d.r - c.r) + std::fabs(d.g - c.g) + std::fabs(d.b - c.b) > 24) break; }
             const float k = 1.f / N, half = p.w / 2.f;
-            at->second.push_back({(x - half) * k, (e - half) * k, (y - 4) * k, (y - 2.5f) * k, c}); // y from the drawing's top; half a row over the next one: no seams
+            out.push_back({(x - half) * k, (e - half) * k, (y - 4) * k, (y - 2.5f) * k, c}); // y from the drawing's top; half a row over the next one: no seams
             x = e;
         }
+    return out;
+}
+const std::vector<Strip>& say_strips(int cell) {
+    static std::map<int, std::vector<Strip>> made;
+    auto [at, fresh] = made.try_emplace(cell);
+    if (!fresh) return at->second;
+    VecPic p;
+    p.size(N + 8, N * 5 / 4 + 8);
+    if (hd_say(p, cell, p.w / 2.f, 4 + N / 2.f, (float)N)) at->second = strips(p);
     return at->second;
+}
+
+// The arrow over a vehicle the player can get in, with the button that does it (none: the arrow alone).
+std::vector<std::vector<Strip>> s_marks; // each picture asked for so far
+int mark_of(const HdButton* b) { // its number there
+    static std::map<std::string, int> made;
+    const std::string name = !b ? "" : std::to_string(b->kind) + " " + std::to_string(b->id) + " " + std::to_string(b->mouse) + " " + b->cap;
+    auto [at, fresh] = made.try_emplace(name, (int)s_marks.size());
+    if (!fresh) return at->second;
+    VecPic p;
+    p.size((int)(b ? std::max((float)N, hd_button_width(*b, N * .56f)) : N) + 8, N + 8);
+    if (b) hd_prompt(p, *b, p.w / 2.f, 4 + N / 2.f, (float)N);
+    else hd_arrow_down(p, p.w / 2.f, 4 + N * .79f, N * .42f);
+    s_marks.push_back(strips(p));
+    return at->second;
+}
+// the button of the pad (PAD_CROSS..) as that player has it: a key or the mouse, or the pad's; false: on none
+bool button_for(int player, u16 pad, HdButton& b) {
+    int a = BA_CROSS;
+    while (a <= BA_TRIANGLE && bind_bit(a) != pad) a++;
+    if (a > BA_TRIANGLE) return false;
+    int device = g_input_device; // the last one used, or the player's choice
+    if (g_settings.button_icons == 0 && g_quick.players > 1 && !netplay_active()) { // each player one of their own
+        const int own = gamepad_family_of(player, g_pad_first);
+        if (player > 0 || g_pad_first > 0) device = own >= 0 ? own : player == 0 ? (int)DEV_KEYBOARD : device;
+    }
+    if (device == DEV_KEYBOARD) {
+        const int* k = g_settings.bind.key[a];
+        const int key = k[0] >= 0 ? k[0] : k[1];
+        if (key < 0) return false;
+        b.mouse = key_mouse(key);
+        b.kind = b.mouse ? HdButton::MOUSE : HdButton::KEY;
+        if (!b.mouse) b.cap = key_info(key).cap;
+        return true;
+    }
+    b.kind = device == DEV_XBOX ? HdButton::XBOX : HdButton::PLAYSTATION;
+    b.id = g_settings.bind.pad[a]; // south, east, west, north: as HdButton has them
+    return b.id >= 0 && b.id <= 3;
 }
 
 void draw_say(const Fx& f) {
     HdVertex o{};
     if (!f.view.place(f.at, o)) return;
-    const float z = o.w * 4096, wide = f.size * f.view.h / z; // the game's: pixels of 640 across, 0.66 of it in lines of 256
-    const float x = o.x + f.to.x * f.view.h / z * f.view.wide, top = o.y + f.to.y * f.view.h / 2 / z - wide * 0.35f; // our point where the game's is
+    const float z = o.w * 4096, wide = f.size * f.view.h / z * (f.kind == MARK ? 1.2f : 1.f); // the game's: pixels of 640 across, 0.66 of it in lines of 256 (a mark fills them)
+    const float x = o.x + f.to.x * f.view.h / z * f.view.wide, top = o.y + f.to.y * f.view.h / 2 / z - wide * (f.kind == MARK ? .2665f : .35f); // our point where the game's is
     part(0);
-    for (const Strip& s : say_strips(f.what)) {
+    for (const Strip& s : f.kind == MARK ? s_marks[(size_t)f.what] : say_strips(f.what)) {
         auto at = [&](float px, float py) { HdVertex q{}; q.x = x + px * wide * f.view.wide; q.y = top + py * wide * 0.533f; q.w = o.w; paint(q, s.c); return q; };
         const HdVertex a = at(s.x0, s.y0), b = at(s.x1, s.y0), c = at(s.x0, s.y1), d = at(s.x1, s.y1);
         tri(a, b, c);
@@ -1324,6 +1368,17 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
         open(LEFT_OUT, {0, 0, 0});
         return;
     }
+    if (kind == ra(0x80053D14u)) { // over a vehicle: +36 the buddy who can get in
+        const u32 who = mem_read32(r + 36), pad = who ? mem_read32(who + 612) : 0, table = pad ? mem_read32(pad + 24) : 0;
+        int player = 0;
+        while (player < 4 && unit_of_player(player) != who) player++;
+        HdButton b;
+        const bool has = button_for(player < 4 ? player : 0, table ? mem_read16(table + 20) : (u16)PAD_CIRCLE, b);
+        open(MARK, at_pos(r));
+        s_now.what = mark_of(has ? &b : nullptr);
+        s_now.size = (float)(s16)mem_read16(r + 8);
+        return;
+    }
     const u32 col = mem_read32(r + 12);
     const float wide = (float)(s16)mem_read16(r + 8);
     const bool shot = kind == ra(0x80053D64u) && mem_read32(r + 32); // it goes with a thing that flies
@@ -1506,7 +1561,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
         }
         if (f.age != 100) continue;
         if (f.kind == EDGE) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
-        const float r = f.kind == BEAM ? len(f.to - f.at) * .5f : f.kind == ITEM ? 150 : f.kind == SAY ? f.size * .6f : f.kind == WAVE ? f.size * f.heat * .5f : f.kind == BLAST || f.kind == SMOKE ? f.size * .85f : f.size * 1.1f;
+        const float r = f.kind == BEAM ? len(f.to - f.at) * .5f : f.kind == ITEM ? 150 : f.kind == SAY || f.kind == MARK ? f.size * .6f : f.kind == WAVE ? f.size * f.heat * .5f : f.kind == BLAST || f.kind == SMOKE ? f.size * .85f : f.size * 1.1f;
         const V3 mid = f.kind == BEAM ? (f.at + f.to) * .5f : f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
         HdVertex o;
         if (f.view.place(mid, o)) {
@@ -1568,7 +1623,7 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case FIREBALL: draw_fireball(f); break;
             case MUZZLE: draw_muzzle(f); break;
             case BEAM: draw_beam(f); break;
-            case SAY: draw_say(f); break;
+            case SAY: case MARK: draw_say(f); break;
             case EDGE: draw_edge(f); break;
             case AURA: draw_aura(f); break;
             case GLOW: draw_glow(f); break;

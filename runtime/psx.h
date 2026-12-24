@@ -437,6 +437,7 @@ bool gamepad_init();
 void gamepad_shutdown();
 int gamepad_poll(int first_player); // returns the InputDevice family used this frame, or -1
 int gamepad_first_family();
+int gamepad_family_of(int player, int first); // the InputDevice family of that player's controller, or -1 (first: as for gamepad_poll)
 int gamepad_count();               // the controllers plugged in
 void gamepad_close_ranks();        // the players of the controllers from the first on, none left out for one unplugged
 const std::vector<u8>& card_image(int slot);
