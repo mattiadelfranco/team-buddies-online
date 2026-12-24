@@ -671,6 +671,22 @@ float agreement(const std::vector<s16>& ram) {
 
 double s_spent; // ms of painting in this picture
 
+// What explosions have burnt: for the rest of the battle the game keeps the colours of the corners around them darker (+4, +5
+// and +6 of a vertex). Each corner's colour over the one it had when the map was laid, at most 1.
+static std::array<std::array<float, 3>, C * C> s_burnt;
+static bool s_any_burnt;
+void hd_ground_burns(u32 vertices, bool fresh) {
+    static std::array<u32, C * C> laid;
+    s_any_burnt = false;
+    for (size_t i = 0; i < laid.size(); i++) {
+        const u32 now = mem_read32(vertices + (u32)i * 8 + 4) & 0xFFFFFF;
+        if (fresh) laid[i] = now;
+        for (int k = 0; k < 3; k++) { const u32 a = now >> 8 * k & 255, b = laid[i] >> 8 * k & 255; s_burnt[i][(size_t)k] = a < b ? (float)a / (float)b : 1; }
+        s_any_burnt = s_any_burnt || now != laid[i];
+    }
+}
+const float* hd_ground_burnt(int tile, int corner) { return s_any_burnt ? s_burnt[(size_t)((tile / N + (corner >> 1)) * C + tile % N + (corner & 1))].data() : nullptr; }
+
 bool hd_ground_ready(u32 tiles, u32 vertices) {
     s_spent = 0;
     load();
@@ -682,7 +698,10 @@ bool hd_ground_ready(u32 tiles, u32 vertices) {
     u64 h = 0xCBF29CE484222325ull;
     for (int i = 0; i < C * C; i++) { ram[(size_t)i] = (s16)mem_read16(vertices + (u32)i * 8); h = (h ^ (u16)ram[(size_t)i]) * 0x100000001B3ull; }
     for (int i = 0; i < N * N; i++) { cut[(size_t)i] = (u8)(mem_read16(tiles + (u32)i * 16 + 10) & 3); h = (h ^ cut[(size_t)i]) * 0x100000001B3ull; }
-    if (h == s_seen) return s_fits || (s_any = hd_land_ready(tiles, vertices));
+    if (h == s_seen) {
+        if (s_fits) hd_ground_burns(vertices, false);
+        return s_fits || (s_any = hd_land_ready(tiles, vertices));
+    }
     s_seen = h;
     const bool other = !s_fits; // another map until now
     float a = agreement(ram);
@@ -695,6 +714,7 @@ bool hd_ground_ready(u32 tiles, u32 vertices) {
     plog("hd: the plan matches %.1f%% of this map's heights%s: %s\n", a * 100, s_flip ? " (rows turned)" : "", s_fits ? "drawn" : "left out");
     if (!s_fits) return s_any = hd_land_ready(tiles, vertices);
     if (other) { s_pieces.clear(); hd_trees_anew(); }
+    hd_ground_burns(vertices, other);
     repaint(cut);
     return true;
 }
