@@ -550,7 +550,7 @@ void lay_materials() {
         for (int k = 0; k < 4; k++) if (near[k] >= 0) { const int n = (int)std::count(near, near + 4, near[k]); if (n > most) { most = n; best = near[k]; } }
         if (best >= 0) s.mat[z][x] = best;
     }
-    for (auto& row : s.mat) for (int& m : row) m = std::max(m, 0);
+    for (int i = 0; i < C * C; i++) s.mat[i / C][i % C] = std::max(s.mat[i / C][i % C], 0); // not beyond this map: a larger one's numbers stay there
     for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) { // where only single corners meet it is the joint between the blocks
         bool joint = true;
         for (int c = 0; c < 4; c++) if (const int i = x - (c & 1), j = z - (c >> 1); i >= 0 && j >= 0 && i < N && j < N) joint &= s.look[j][i].kind != 'G' && !(stony[j][i] & (stony[j][i] - 1));
@@ -586,7 +586,10 @@ void lay_materials() {
             for (int c = 0; c < 4; c++) if (s.turn[z][x][c] == (l.shape == 'c' ? 0 : 1)) for (int e = 0, m = s.part[z][x][c]; e < 4; e++) s.part[z][x][e] = m;
         }
     for (Material& m : s.mats) m.uses = (m.uses + 3) / 4;
-    auto all = [&](auto put) { for (auto& row : s.mat) for (int& m : row) put(m); for (auto& row : s.part) for (auto& q : row) for (int& m : q) put(m); };
+    auto all = [&](auto put) {
+        for (int i = 0; i < C * C; i++) put(s.mat[i / C][i % C]);
+        for (int i = 0; i < N * N; i++) for (int& m : s.part[i / N][i % N]) put(m);
+    };
     // plain ground lies lowest, the commonest first; then what lies on it, liquids last
     std::vector<int> order, rank;
     for (size_t i = 0; i < s.mats.size(); i++) if (s.mats[i].uses) order.push_back((int)i);
