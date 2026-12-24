@@ -1,6 +1,7 @@
 <p align="center"><img src="docs/images/banner.png" width="100%" alt="Team Buddies Online: native for Windows, Linux and Mac"></p>
 
 <p align="center">
+  <a href="https://www.tbonline.it">Website</a> ·
   <a href="#online-play">Online play</a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#controls">Controls</a> ·
@@ -22,6 +23,8 @@ own program is statically recompiled to C++, and native code takes the place of 
 It is a fork of
 [LostTheCodeInside/team-buddies-revival-pc](https://github.com/LostTheCodeInside/team-buddies-revival-pc), the port that
 made all of this possible. See [Credits](#credits).
+
+**[Visit the website, tbonline.it](https://www.tbonline.it)** for the downloads, the rooms open right now and the community's newest maps.
 
 **[Join the official Discord server](https://discord.gg/WtsFn2d9ad)** for support, bug reports and news. The launcher's
 menu links to it too.
