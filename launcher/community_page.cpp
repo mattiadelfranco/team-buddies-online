@@ -12,7 +12,7 @@ using community::Mine;
 using community::View;
 
 enum { ID_CM = 20000, ID_CM_TAB, ID_CM_SEARCH, ID_CM_MODE, ID_CM_SORT, ID_CM_MORE, ID_CM_AGAIN, ID_CM_BACK, ID_CM_GET, ID_CM_REPORT,
-       ID_CM_SIGN, ID_CM_OUT, ID_CM_DELETE, ID_CM_NO, ID_CM_YES, ID_CM_WHY, ID_CM_BAR, ID_CM_CLEAR,
+       ID_CM_SIGN, ID_CM_NO, ID_CM_YES, ID_CM_WHY, ID_CM_BAR, ID_CM_CLEAR,
        ID_CM_ROW = 21000 }; // + 4 * row: its button, a second one, the row
 
 const std::vector<std::wstring> kModes = {L"All modes", L"Death Match", L"Bomb Ball", L"Domination", L"Capture"};
@@ -28,7 +28,7 @@ bool s_typing;
 bool s_here;                   // the page was drawn since it was opened
 community::Ask s_asked;
 float s_scroll, s_mine_scroll;
-enum Dialog { D_NONE, D_REPORT, D_REPLACE, D_WITHDRAW, D_DELETE };
+enum Dialog { D_NONE, D_REPORT, D_REPLACE, D_WITHDRAW };
 Dialog s_dialog;               // the page's own questions (a level ready to be sent, or checked, asks by itself)
 int s_reason;
 std::string s_about;           // what the question is about: a map's id
@@ -239,7 +239,7 @@ void my_maps(const CommunityApp& a, const View& v) {
         fill(c, col::surface_container, 16);
         text(v.signing_in ? L"Go on in your browser" : L"Sign in to share your maps", {c.x + 24, c.y + 20, c.w - 48, 28}, F_TITLE_LARGE, col::on_surface);
         text(v.signing_in ? L"Discord asks whether Team Buddies Online may know your name and email. When it's done, come back here."
-                          : L"With your Discord account, in your browser. Players see your Discord name on your maps. Your email is only for "
+                          : L"With your Discord account, in your browser. Players see your nickname on your maps, or your Discord name until you pick one. Your email is only for "
                             L"writing to you about them: nobody else sees it, and you can delete the account whenever you want. Getting and playing maps needs no account.",
              {c.x + 24, c.y + 54, c.w - 48, 70}, F_BODY, col::on_surface_variant, A_LEFT, true);
         const Rc b = {c.x + 24, c.b() - 60, 210, 40};
@@ -248,12 +248,6 @@ void my_maps(const CommunityApp& a, const View& v) {
         return;
     }
     const bool idle = v.job == community::NONE;
-    fill({x, y, w, 48}, col::surface_container, 12);
-    const float dw = text_width(L"Delete account", F_LABEL) + 32, ow = text_width(L"Sign out", F_LABEL) + 32;
-    a.fit(v.who.empty() ? std::wstring(L"Signed in with Discord") : L"Signed in with Discord as " + v.who, {x + 20, y + 14, w - dw - ow - 44, 20}, F_BODY, col::on_surface);
-    if (button_text(ID_CM_OUT, {x + w - dw - ow - 12, y + 6, ow, 36}, L"Sign out", 0, idle)) community::sign_out();
-    if (button_text(ID_CM_DELETE, {x + w - dw - 8, y + 6, dw, 36}, L"Delete account", 0, idle)) s_dialog = D_DELETE;
-    y += 60;
     if (!v.mine_error.empty()) {
         note({x, y, w, 44}, v.mine_error);
         if (button_text(ID_CM_AGAIN, {x + w - 120, y + 4, 110, 36}, L"Try again", 0, !v.mine_loading)) community::refresh_mine();
@@ -432,10 +426,6 @@ void community_dialog(const CommunityApp& a) {
     } else if (s_dialog == D_WITHDRAW) {
         say = question(L"Take " + s_about_name + L" down?", L"It leaves the catalogue. Those who have it already keep it, and you can send it again later.", L"Take it down", L"Cancel");
         if (say > 0) community::withdraw(s_about);
-    } else if (s_dialog == D_DELETE) {
-        say = question(L"Delete your account?", L"Your name, your email and every map you shared are deleted from the server. The maps on this computer stay. This can't be undone.",
-                       L"Delete it all", L"Cancel");
-        if (say > 0) community::delete_account();
     }
     if (say) { s_dialog = D_NONE; request_frame(); }
 }

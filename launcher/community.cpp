@@ -24,6 +24,7 @@ static void closesocket(SOCKET s) { close(s); }
 #include "http.h"
 #include "plat.h"
 #include "recipe.h"
+#include "../runtime/settings.h"
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -52,6 +53,8 @@ std::mutex s_mutex;                           // what follows
 View s_view;
 Files s_files;
 std::string s_token;
+std::string s_pass;                           // for the match server (server/pass.h), hex
+std::chrono::steady_clock::time_point s_pass_at, s_pass_asked;   // when it came, when it was asked for
 std::wstring s_news;
 bool s_maps_changed;
 std::map<std::string, std::string> s_got;     // level id -> SHA-256 of the package put in maps/ (maps/community.txt)
@@ -206,16 +209,28 @@ void forget_sign_in() {
     s_token.clear();
     s_view.signed_in = false;
     s_view.who.clear();
+    s_view.nick.clear();
+    s_view.nick_error.clear();
+    s_view.nick_known = false;
+    s_pass.clear();
     s_view.mine.clear();
     s_view.mine_error.clear();
 }
 // ask() as the author; a sign-in the server no longer knows is forgotten
-bool ask_signed(const char* method, const std::string& path, const std::string& body, Json& json, int& status, std::wstring& err) {
+bool ask_signed(const char* method, const std::string& path, const std::string& body, Json& json, int& status, std::wstring& err, bool body_json = false) {
     const std::string t = token();
     if (t.empty()) { err = L"Sign in first."; return false; }
-    if (ask(method, api(path), t, body, false, json, status, err)) return true;
+    if (ask(method, api(path), t, body, body_json, json, status, err)) return true;
     if (status == 401) { forget_sign_in(); err = L"You were signed out. Sign in again."; }
     return false;
+}
+
+// the nickname in an answer; s_mutex is held
+void take_nick(const Json& j) {
+    const Json* n = j.get("nick");
+    s_view.nick = n && n->kind == Json::STR && n->str.size() <= 15 ? settings_nickname(n->str) : "";
+    if (!s_view.nick_known) s_pass_asked = {}; // pass() waited for it
+    s_view.nick_known = true;
 }
 
 // ---------------------------------------------------------------- files
@@ -507,7 +522,7 @@ std::wstring do_sign_in(int run) { // what to say when it did not work; "" signe
         if (std::chrono::steady_clock::now() > until) return L"The sign-in took too long. Try again.";
         if (!Listener::ready(in.s, 250)) continue;
         const std::string q = in.query();
-        if (q == "error=blocked") return L"This account can't publish maps";
+        if (q == "error=blocked") return L"This account is blocked";
         if (q == "error=cancelled") return L"";
         if (q.rfind("error=", 0) == 0) return L"Discord didn't answer. Try again.";
         if (q.rfind("code=", 0) == 0 && q.size() == 5 + 48 && q.find_first_not_of(kId, 5) == std::string::npos) code = q.substr(5);
@@ -526,6 +541,7 @@ std::wstring do_sign_in(int run) { // what to say when it did not work; "" signe
         s_token = t->str;
         s_view.signed_in = true;
         s_view.who = plain(j.get("name"), 64);
+        take_nick(j);
         if (!kept) s_news = L"Signed in, until the launcher closes: the sign-in couldn't be saved";
     }
     refresh_mine();
@@ -552,6 +568,7 @@ void do_mine() {
     s_view.mine_error = ok ? L"" : err;
     if (!ok) return;
     s_view.who = plain(j.get("name"), 64);
+    take_nick(j);
     s_view.mine.clear();
     const Json* maps = j.get("maps");
     if (!maps) return;
@@ -719,6 +736,7 @@ void init(const Files& f, void (*on_change)()) {
         any = !s_got.empty();
     }
     if (any) check_revoked();
+    refresh_mine(); // the nickname
 }
 void files(const Files& f) { Lock l(s_mutex); s_files = f; }
 View view() {
@@ -790,6 +808,56 @@ void delete_account() {
         if (ok) forget_sign_in();
         job_end(ok ? L"Your account and its maps are gone from the server" : err);
     });
+}
+void set_nick(const std::string& nick) { // settings_nickname's letters, and of those the page's: nothing to escape
+    {
+        Lock l(s_mutex);
+        if (s_view.nick_busy) return;
+        s_view.nick_busy = true;
+        s_view.nick_error.clear();
+    }
+    queue(ASKS, [nick] {
+        Json j;
+        int status;
+        std::wstring err;
+        const bool ok = ask_signed("POST", "me/nick", "{\"nick\":\"" + nick + "\"}", j, status, err, true);
+        Lock l(s_mutex);
+        s_view.nick_busy = false;
+        s_view.nick_error = ok ? L"" : err;
+        if (!ok) return;
+        take_nick(j);
+        s_pass.clear();
+        s_pass_asked = {};
+    });
+}
+std::string pass() {
+    using namespace std::chrono;
+    const auto now = steady_clock::now();
+    bool who = false, ask_it = false;
+    std::string p;
+    {
+        Lock l(s_mutex);
+        if (s_token.empty()) return "";
+        const bool have = !s_pass.empty(), waited = s_pass_asked == steady_clock::time_point() || now - s_pass_asked > seconds(30);
+        if (have && now - s_pass_at < minutes(14)) p = s_pass; // it is good for 15
+        if (waited && (!have || now - s_pass_at > minutes(5))) {
+            s_pass_asked = now;
+            who = !s_view.nick_known;
+            ask_it = !who && !s_view.nick.empty();
+        }
+    }
+    if (who) refresh_mine();
+    if (ask_it) queue(ASKS, [] {
+        Json j;
+        int status;
+        std::wstring err;
+        if (!ask_signed("POST", "match/pass", "", j, status, err)) return;
+        Lock l(s_mutex);
+        if (s_token.empty()) return;
+        s_pass = word(j.get("pass"), kHex, 82, 82);
+        s_pass_at = steady_clock::now();
+    });
+    return p;
 }
 void refresh_mine() {
     {
