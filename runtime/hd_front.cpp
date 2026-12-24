@@ -56,6 +56,7 @@ Frame s_built;                 // being built
 std::vector<Frame> s_waiting;  // built, their lists not sent yet
 Frame s_sent, s_shown;         // of the list going out, of the picture shown
 bool s_any_sent, s_on;
+bool s_queued;                 // the last of s_waiting is this frame's
 bool s_park_ready;             // the park's words are drawn: the game's can be left out
 int s_page, s_title = -1;      // HD_BRIEFING or HD_PARK while its frame is built; the briefing's index
 u32 s_text_lo, s_turn_lo, s_medal_lo; // a text, an arrow or a medal being written, 0: none
@@ -130,8 +131,7 @@ int hd_language() { return lang_now(); }
 void hd_front_begin() {
     hd_word_place(HD_AT_NONE, 0);
     s_buffer = 0;
-    // with others the port adds its own lines and questions to the game's list (online_menu.cpp flow_draw): not covered
-    if (netplay_active() || !online_flow_idle()) return;
+    s_queued = false;
     hd_menu_levels();
     s_built = Frame();
     s_built.m.state = (int)mem_read32(STATE);
@@ -160,7 +160,54 @@ void hd_front_end() {
                 if (q.n >= 47 && q.n < 56 && q.x == x && q.y == y) { m.sel[0] = x; m.sel[1] = y; m.sel[2] = q.w; m.sel[3] = q.h; }
         }
     }
-    if (s_waiting.size() < 4) s_waiting.push_back(std::move(s_built));
+    s_queued = s_waiting.size() < 4;
+    if (s_queued) s_waiting.push_back(std::move(s_built));
+}
+
+// With others the port adds lines of its own to the list just built, before it goes out (online_menu.cpp flow_draw), with the
+// game's routines: they belong to the same screen.
+void hd_front_more(bool on) {
+    if (on && s_queued && !s_waiting.empty()) {
+        s_built = std::move(s_waiting.back());
+        s_waiting.pop_back();
+        s_buffer = mem_read32(DRAW_BUF);
+    } else if (!on && s_buffer) {
+        s_buffer = 0;
+        s_waiting.push_back(std::move(s_built));
+    }
+    s_queued = false;
+}
+
+void hd_front_piece(int n, int x, int y, int w, int h) { // a picture of the game's drawn without its routine
+    if (s_buffer) s_built.m.pics.push_back({n, (float)x, (float)y, (float)w, (float)h});
+}
+
+static size_t s_ask_texts, s_ask_pics;
+void hd_front_ask_begin() {
+    s_ask_texts = s_built.m.texts.size();
+    s_ask_pics = s_built.m.pics.size();
+}
+
+// what came since then is a question in this box; w 0: another player's, not shown here
+void hd_front_ask_end(int x, int y, int w, int h) {
+    if (!s_buffer) return;
+    HdMenu& m = s_built.m;
+    if (w <= 0) {
+        m.texts.resize(std::min(m.texts.size(), s_ask_texts));
+        m.pics.resize(std::min(m.pics.size(), s_ask_pics));
+        return;
+    }
+    const float box[4] = {(float)x, (float)y, (float)w, (float)h};
+    std::copy(box, box + 4, m.ask);
+    m.ask_texts = s_ask_texts;
+    m.ask_pics = s_ask_pics;
+}
+
+void hd_front_reset() { // the game starts again: what it was building or loading never comes
+    s_buffer = 0;
+    s_page = 0;
+    s_queued = s_loading = s_any_sent = s_on = false;
+    s_waiting.clear();
 }
 
 void hd_front_picture(CPU* c) {
@@ -188,6 +235,7 @@ void hd_front_text(CPU* c) {
     t.align = flags & 3 ? 0 : flags & 4 ? 1 : -1;
     t.h = (float)row;
     if (r > 0x50 && g > 0x50 && b < 0x40) t.colour = 0xFFD84A;
+    else if (g > 0xB0 && r < 0x90 && b < 0x90) t.colour = 0xA6E86A; // READY
     else if (r < 0x50 && g < 0x50 && b < 0x50) t.colour = 0x9AA29C; // not to be had now
     auto advance = [&](u8 ch) { const int i = mem_read8(glyphs + ch); return i ? mem_read8(glyphs + 8u * (u32)i + 258) + gap : 0; };
     u32 s = c->r[7];
@@ -204,6 +252,15 @@ void hd_front_text(CPU* c) {
         auto put = [&] {
             while (!t.s.empty() && t.s.back() == ' ') t.s.pop_back();
             t.w = pen - t.x - gap;
+            // online the game's text is English: the player's own language in its place, as gpu.cpp sets its letters
+            std::string key;
+            for (char q : t.s) if (q != ' ') key += q;
+            if (const std::string* local = hd_text_translate(key)) {
+                const float w = t.w * (float)local->size() / (float)t.s.size();
+                if (t.align >= 0 && w > t.w) t.x -= t.align ? w - t.w : (w - t.w) / 2;
+                t.w = std::max(t.w, w);
+                t.s = *local;
+            }
             if (!t.s.empty()) s_built.m.texts.push_back(t);
             t.s.clear();
         };
@@ -229,7 +286,6 @@ bool page_begin(int state) {
     hd_word_place(HD_AT_NONE, 0);
     s_page = 0;
     s_text_lo = s_turn_lo = s_medal_lo = 0;
-    if (netplay_active() || !online_flow_idle()) return false;
     hd_menu_levels();
     s_buffer = 0;
     s_built = Frame();
@@ -421,7 +477,6 @@ extern u64 g_dbg_frames;
 // LOADING (map -1) or a battle's: painted from here on, before the disc has given the game's own
 void hd_load_begin(int map) {
     s_loading = false;
-    if (netplay_active() || !online_flow_idle()) return;
     hd_menu_levels();
     s_load = Frame();
     HdMenu& m = s_load.m;
@@ -533,7 +588,7 @@ std::string key_of(const HdMenu& m, int w, int h) {
     std::string k;
     auto put = [&](const auto& v) { k.append((const char*)&v, sizeof v); };
     auto text = [&](const std::string& s) { k += s; k += '\0'; };
-    put(w); put(h); put(m.state); put(m.lang); put(m.sel); put(m.title); put(m.win); text(m.name);
+    put(w); put(h); put(m.state); put(m.lang); put(m.sel); put(m.title); put(m.win); put(m.ask); text(m.name);
     for (const HdMenuPic& q : m.pics) { put(q.n); put(q.x); put(q.y); put(q.crc); put(q.px); text(q.key); text(q.name); }
     for (const HdMenuText& t : m.texts) { text(t.s); put(t.x); put(t.y); put(t.w); put(t.selected); put(t.colour); put(t.align); }
     for (const HdMenuBar& b : m.bars) { put(b.x); put(b.y); put(b.value); }
@@ -643,7 +698,7 @@ const FpsOverlay* hd_front_overlay(int ww, int wh) {
             t.cv.notify_one();
         }
     }
-    if (s_loading && (netplay_active() || g_dbg_frames - s_load_since > 3000)) s_loading = false;
+    if (s_loading && g_dbg_frames - s_load_since > 3000) s_loading = false;
     s_park_ready = false;
     if ((!s_on && !s_loading) || ww <= 0 || wh <= 0) {
         if (ready || !s_asked.empty()) { ready = false; s_asked.clear(); bare.reset(); }

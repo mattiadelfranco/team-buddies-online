@@ -18,8 +18,8 @@
   renderer too.
 - The battle's **HUD**, the **menus** and the game's **letters** are drawn anew at your screen's own resolution, for everyone, HD graphics or
   not, on one PC (split screen too) and online: icons, radar, buddies, orders and speech bubbles, in English, Italian and Spanish. The
-  original HUD and the pixel font are gone, and `hud_style`, `hud_asked`, `font` and `hd_text` in `teambuddies.ini` are ignored. A new
-  `teambuddies.ini` starts with the HUD at 75%; yours keeps its size (Settings, HUD size).
+  original HUD and the pixel font are gone, and `hud_style`, `hud_asked`, `font` and `hd_text` in `teambuddies.ini` are ignored. The HUD's
+  size is now 75% unless you had picked another one (Settings, HUD size).
 - Launcher: the HUD style and Text choices are gone from Settings, and so is the question about the new HUD at the first start.
 
 ### Removed

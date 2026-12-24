@@ -19,7 +19,7 @@
 // Offline nothing changes: without a session the layout and the clock are left alone and no primitive is left out.
 #include "psx.h"
 #include "region.h"
-#include "hud_views.h"
+#include "hd_front.h"
 #include "platform_common.h"
 #include "rec.h"
 #include <algorithm>
@@ -403,6 +403,7 @@ void online_radar_mark_end() {
 
 // soft reset (an online session starting or ending): the new run starts with nothing filtered
 void online_view_reset() {
+    hd_front_reset();
     s_series = Series{};
     g_view_filter = false;
     g_gpu_skip_draw = false;

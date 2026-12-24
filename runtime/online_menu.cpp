@@ -15,6 +15,7 @@
 // Emulated time does not move while the port calls the game's functions.
 #include "psx.h"
 #include "region.h"
+#include "hd_front.h"
 #include "platform_common.h"
 #include "settings.h"
 #include "../server/tbmatch_proto.h"
@@ -1095,6 +1096,7 @@ void six_panel(Prims& p, Game& g, int i, int cx, int ty) {
         const Sprite s = sprite(SPR_PICTURE + k);
         p.quad(s.tpage, s.clut, s.u, s.v, s.w, s.h, px, py, SIX_PIC_W, SIX_PIC_H,
                screen ? r32(t + 8) & 0xFFFFFF : f.flash[i - TS_TEAMS]);
+        hd_front_piece(SPR_PICTURE + k, px, py, SIX_PIC_W, SIX_PIC_H);
     }
     const int ty2 = py + SIX_PIC_H + SIX_TAG_DY;
     if (i == 0) g.text(FONT8, cx, ty2, "HOST", F_CENTRED, rgb(224, 112, 24));
@@ -1105,6 +1107,8 @@ void six_panel(Prims& p, Game& g, int i, int cx, int ty) {
     const int ay = py + (SIX_PIC_H - l.h) / 2;
     p.sprite(l.tpage, l.clut, l.u, l.v, l.w, l.h, px - SIX_ARROW_GAP - l.w, ay);
     p.sprite(r.tpage, r.clut, r.u, r.v, r.w, r.h, px + SIX_PIC_W + SIX_ARROW_GAP, ay);
+    hd_front_piece(SPR_LEFT, px - SIX_ARROW_GAP - l.w, ay, l.w, l.h);
+    hd_front_piece(SPR_RIGHT, px + SIX_PIC_W + SIX_ARROW_GAP, ay, r.w, r.h);
 }
 
 u32 prim_next() { const u32 rec = r32(DRAW_BUF); return ram_ptr(rec) ? r32(rec) & RAM_MASK : 0; }
@@ -1135,7 +1139,7 @@ void draw_last(u32 lo, u32 hi) {
     }
 }
 
-void party_dialog(Game& g, int p) {
+void party_dialog(Game& g, int p, bool mine) {
     const Font f8 = font(FONT8), f12 = font(FONT12);
     const std::string title = printable(f12, p ? "LEAVE THE PARTY?" : "DISBAND THE PARTY?");
     const std::string line = printable(f8, p ? "THE OTHERS PLAY ON" : "THE PARTY ENDS FOR EVERYONE");
@@ -1151,12 +1155,14 @@ void party_dialog(Game& g, int p) {
     b.tile(x + w - rim, y, rim, h, ORANGE);
     b.flush_over(0); // over the screen
     const u32 lo = prim_next();
+    hd_front_ask_begin();
     g.text(FONT12, 320, y + 12, title.c_str(), F_CENTRED, ORANGE);
     g.text(FONT8, 320, y + 36, line.c_str(), F_CENTRED);
     g.sprite(SPR_CROSS, 238, y + 54);
     g.text(FONT8, 254, y + 72, p ? "LEAVE" : "DISBAND", F_CENTRED);
     g.sprite(SPR_TRIANGLE, 370, y + 54);
     g.text(FONT8, 386, y + 72, g.game_text(STR_BACK), F_CENTRED);
+    hd_front_ask_end(x, y, mine ? w : 0, h);
     draw_last(lo, prim_next()); // the words and buttons over the box
 }
 
@@ -1171,6 +1177,7 @@ void flow_draw(CPU* c) {
     if (!p.begin()) return;
     const u32 env = p.rec + 56;
     if ((r32(c->r[5]) & 0xFFFFFF) != (env & 0xFFFFFF)) return;
+    hd_front_more(true); // drawn over by the port's own menu with the rest of the screen
     {
         Game g(c);
         if (what == DRAW_NONE) {}
@@ -1203,11 +1210,12 @@ void flow_draw(CPU* c) {
         for (int i = 0; i < f.players && i < FLOW_MAX; i++) {
             if (!f.ask[i]) continue;
             const u32 lo = prim_next();
-            party_dialog(g, i);
+            party_dialog(g, i, i == me);
             const u32 hi = prim_next();
             if (i != me) view_menu_hide(lo, hi);
         }
     }
+    hd_front_more(false);
     if (!relink(env)) log_once("onlmenu_link", "online menu: the frame's list has no end\n");
 }
 
