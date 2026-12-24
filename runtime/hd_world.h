@@ -6,6 +6,9 @@
 #include <utility>
 #include <vector>
 
+// the loaded map's side in squares (64 on the game's own maps; hd_on() lets only square maps through) and its middle
+inline int hd_side() { return (int)MAP_W; }
+inline int hd_mid() { return (int)MAP_W / 2; }
 bool hd_on();          // the HD look is on, and this map can take it (hd_source.cpp)
 const std::string& hd_dir(); // the folder of its files
 float hd_ink();        // the ink's width around models, in lines of a 240 line picture (TB_HD_INK), 0 = none

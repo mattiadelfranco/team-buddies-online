@@ -673,26 +673,28 @@ double s_spent; // ms of painting in this picture
 
 // What explosions have burnt: for the rest of the battle the game keeps the colours of the corners around them darker (+4, +5
 // and +6 of a vertex). Each corner's colour over the one it had when the map was laid, at most 1.
-static std::array<std::array<float, 3>, C * C> s_burnt;
+static const int MOST = 121 * 121; // corners of the largest map (120 squares a side)
+static std::array<std::array<float, 3>, MOST> s_burnt;
 static bool s_any_burnt;
 void hd_ground_burns(u32 vertices, bool fresh) {
-    static std::array<u32, C * C> laid;
+    static std::array<u32, MOST> laid;
     s_any_burnt = false;
-    for (size_t i = 0; i < laid.size(); i++) {
+    const size_t corners = std::min((size_t)MOST, (size_t)((hd_side() + 1) * (hd_side() + 1)));
+    for (size_t i = 0; i < corners; i++) {
         const u32 now = mem_read32(vertices + (u32)i * 8 + 4) & 0xFFFFFF;
         if (fresh) laid[i] = now;
         for (int k = 0; k < 3; k++) { const u32 a = now >> 8 * k & 255, b = laid[i] >> 8 * k & 255; s_burnt[i][(size_t)k] = a < b ? (float)a / (float)b : 1; }
         s_any_burnt = s_any_burnt || now != laid[i];
     }
 }
-const float* hd_ground_burnt(int tile, int corner) { return s_any_burnt ? s_burnt[(size_t)((tile / N + (corner >> 1)) * C + tile % N + (corner & 1))].data() : nullptr; }
+const float* hd_ground_burnt(int tile, int corner) { return s_any_burnt ? s_burnt[(size_t)((tile / hd_side() + (corner >> 1)) * (hd_side() + 1) + tile % hd_side() + (corner & 1)) % MOST].data() : nullptr; }
 
 bool hd_ground_ready(u32 tiles, u32 vertices) {
     s_spent = 0;
     load();
     if (!tiles || !vertices) return false;
     s_any = false;
-    if (!s_plan.ok) return s_any = hd_land_ready(tiles, vertices);
+    if (!s_plan.ok || hd_side() != N) { s_seen = 0; s_fits = false; return s_any = hd_land_ready(tiles, vertices); } // the plan is of a 64 x 64 map
     static std::vector<s16> ram((size_t)C * C);
     static std::vector<u8> cut((size_t)N * N);
     u64 h = 0xCBF29CE484222325ull;

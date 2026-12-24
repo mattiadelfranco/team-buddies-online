@@ -71,9 +71,9 @@ View view_now() {
 }
 V3 at_pos(u32 a) { return {(float)(s16)mem_read16(a), (float)-(s16)mem_read16(a + 2), (float)(s16)mem_read16(a + 4)}; }
 float ground(float x, float z) { // its height there
-    const float u = std::clamp(32 + x / 512, 0.f, 63.99f), w = std::clamp(32 + z / 512, 0.f, 63.99f);
+    const float u = std::clamp(hd_mid() + x / 512, 0.f, hd_side() - 0.01f), w = std::clamp(hd_mid() + z / 512, 0.f, hd_side() - 0.01f);
     const int i = (int)u, j = (int)w;
-    auto y = [](int a, int b) { return (float)-(s16)mem_read16(mem_read32(VERTICES) + (u32)(b * 65 + a) * 8); };
+    auto y = [](int a, int b) { return (float)-(s16)mem_read16(mem_read32(VERTICES) + (u32)(b * (hd_side() + 1) + a) * 8); };
     const float f = u - (float)i, g = w - (float)j;
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
@@ -1192,16 +1192,16 @@ void cut_squares(int views, bool under, const std::function<u32(int, int)>& squa
     struct C { V3 p; Rgb c; float a; };
     std::vector<C> p, q;
     for (const Flat& t : s_flat) {
-        auto cell = [](float a, float b, float c, bool top) { return std::clamp((int)std::floor((top ? std::max({a, b, c}) : std::min({a, b, c})) / 512) + 32, 0, 63); };
+        auto cell = [](float a, float b, float c, bool top) { return std::clamp((int)std::floor((top ? std::max({a, b, c}) : std::min({a, b, c})) / 512) + hd_mid(), 0, hd_side() - 1); };
         const int x0 = cell(t.p[0].x, t.p[1].x, t.p[2].x, false), x1 = cell(t.p[0].x, t.p[1].x, t.p[2].x, true), z0 = cell(t.p[0].z, t.p[1].z, t.p[2].z, false), z1 = cell(t.p[0].z, t.p[1].z, t.p[2].z, true);
         for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) {
-            const u32 at = square(views, z * 64 + x);
-            if (!at || (under && !hd_ground_has(z * 64 + x))) continue;
+            const u32 at = square(views, z * hd_side() + x);
+            if (!at || (under && !hd_ground_has(z * hd_side() + x))) continue;
             if (x0 == x1 && z0 == z1) { s_pieces[at].push_back(t); continue; } // most are in one
             p.clear();
             for (int k = 0; k < 3; k++) p.push_back({t.p[k], t.c[k], t.al[k]});
             for (int side = 0; side < 4 && p.size() > 2; side++) {
-                const float edge = (float)((side < 2 ? x : z) + side % 2 - 32) * 512, way = side % 2 ? -1.f : 1.f;
+                const float edge = (float)((side < 2 ? x : z) + side % 2 - hd_mid()) * 512, way = side % 2 ? -1.f : 1.f;
                 auto in = [&](const C& c) { return ((side < 2 ? c.p.x : c.p.z) - edge) * way; };
                 q.clear();
                 for (size_t i = 0; i < p.size(); i++) {

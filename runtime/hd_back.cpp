@@ -49,7 +49,7 @@ const std::vector<Rim>& rim(int& repeats) {
         std::copy(b, b + 4, was);
         r.clear();
         int q[4];
-        for (int k = 0; k < 4; k++) q[k] = std::clamp(b[k] / 512 + 32, 0, 64);
+        for (int k = 0; k < 4; k++) q[k] = std::clamp(b[k] / 512 + hd_mid(), 0, hd_side());
         const int w = std::max(1, q[2] - q[0]), h = std::max(1, q[3] - q[1]);
         const double right = std::acos(-1.0) / 2;
         side(r, q[0], q[1], 1, 0, w, -right);
@@ -66,7 +66,7 @@ const std::vector<Rim>& rim(int& repeats) {
     return r;
 }
 
-double high(const double (&at)[2]) { return -(s16)mem_read16(mem_read32(VERTICES) + (u32)((int)at[1] * 65 + (int)at[0]) * 8) / 512.0; }
+double high(const double (&at)[2]) { return -(s16)mem_read16(mem_read32(VERTICES) + (u32)((int)at[1] * (hd_side() + 1) + (int)at[0]) * 8) / 512.0; }
 
 // the bushes where there is no wall
 enum { DEEP, BAND, EVEN, FADE, SKY };
@@ -131,12 +131,13 @@ void hd_back_map() {
     static std::vector<u32> old;
     static u64 last;
     std::vector<u32> now;
-    now.reserve(65 * 65 + 64 * 64);
-    for (u32 i = 0; i < 65 * 65; i++) now.push_back(mem_read16(vertices + i * 8));
-    for (u32 i = 0; i < 64 * 64; i++) now.push_back(mem_read16(tiles + i * 16 + 2) | (u32)mem_read16(tiles + i * 16 + 6) << 16);
+    const u32 corners = (u32)((hd_side() + 1) * (hd_side() + 1)), squares = (u32)(hd_side() * hd_side());
+    now.reserve(corners + squares);
+    for (u32 i = 0; i < corners; i++) now.push_back(mem_read16(vertices + i * 8));
+    for (u32 i = 0; i < squares; i++) now.push_back(mem_read16(tiles + i * 16 + 2) | (u32)mem_read16(tiles + i * 16 + 6) << 16);
     int moved = 0, changed = 0;
-    if (!old.empty()) for (size_t i = 0; i < now.size(); i++) (i < 65 * 65 ? moved : changed) += now[i] != old[i];
-    const bool other = old.empty() || g_dbg_frames - last > 25 || moved > 65 * 65 / 5 || changed > 64 * 64 / 2;
+    if (old.size() == now.size()) for (size_t i = 0; i < now.size(); i++) (i < corners ? moved : changed) += now[i] != old[i];
+    const bool other = old.size() != now.size() || g_dbg_frames - last > 25 || moved > (int)corners / 5 || changed > (int)squares / 2;
     last = g_dbg_frames;
     if (!other) return;
     old.swap(now);
@@ -170,7 +171,7 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
     const std::vector<Rim>& r = rim(repeats);
     wall.clear(); back.clear(); front.clear();
     auto see = [&](double x, double z, double up) {
-        const double p[4] = {(x - 32) * 512, -up * 512, (z - 32) * 512, 1};
+        const double p[4] = {(x - hd_mid()) * 512, -up * 512, (z - hd_mid()) * 512, 1};
         double v[3];
         for (int i = 0; i < 3; i++) v[i] = cam.m[i][0] * p[0] + cam.m[i][1] * p[1] + cam.m[i][2] * p[2] + cam.m[i][3];
         return Clip{v[0], v[1], v[2]};

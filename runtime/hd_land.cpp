@@ -23,7 +23,10 @@ using namespace hdp;
 
 namespace {
 
-const int N = 64, C = N + 1;
+// a map's side in squares and in corners: the game's own maps are 64 x 64, a custom one up to 120 (map_size.cpp); the
+// tables are made for the largest
+const int MAXN = 120, MAXC = MAXN + 1;
+int N = 64, C = N + 1;
 
 // ---------------------------------------------------------------- the game's pictures
 // kinds: P plain; walls: R rock, T tall rock, M mud, S sand or snow, I ice, C cobbles, H hedge; W liquid, G gravel, D pebbles,
@@ -356,18 +359,18 @@ Wall wall_of(char kind, Rgb c, float rise, float red = 0) { // red: how much mor
 // ---------------------------------------------------------------- the map
 const int MATS = 32;
 struct Land {
-    float h[C][C];          // squares
-    Look look[N][N];
-    u8 turn[N][N][4];       // which corner of the picture each corner of the square shows
-    int mat[C][C];          // rank, 0 the lowest: what most of the squares around a corner show there
-    int part[N][N][4];      // the same for each quarter of a square, as its own picture has it
-    bool patch[C][C];
-    float light[C][C];      // of ground that rises without a wall
+    float h[MAXC][MAXC];          // squares
+    Look look[MAXN][MAXN];
+    u8 turn[MAXN][MAXN][4];       // which corner of the picture each corner of the square shows
+    int mat[MAXC][MAXC];          // rank, 0 the lowest: what most of the squares around a corner show there
+    int part[MAXN][MAXN][4];      // the same for each quarter of a square, as its own picture has it
+    bool patch[MAXC][MAXC];
+    float light[MAXC][MAXC];      // of ground that rises without a wall
     std::vector<Material> mats;
-    bool wall[N][N];
-    Wall what[N][N];
-    u8 up[N][N];            // of a wall: its high corners
-    bool deck[N][N];        // drawn whole from its picture: a station's deck or wall, or stairs
+    bool wall[MAXN][MAXN];
+    Wall what[MAXN][MAXN];
+    u8 up[MAXN][MAXN];            // of a wall: its high corners
+    bool deck[MAXN][MAXN];        // drawn whole from its picture: a station's deck or wall, or stairs
 };
 Land s;
 bool s_on, s_neon; // s_neon: a virtual map, hd_neon.cpp paints it
@@ -438,11 +441,11 @@ void lay_decks() { // those pictures, and a station's plain white floor from the
 
 void lay_materials() {
     s.mats.clear();
-    static std::array<std::array<int, MATS>, C * C> votes; // by material: more kinds than that on one map are left out
+    static std::array<std::array<int, MATS>, MAXC * MAXC> votes; // by material: more kinds than that on one map are left out
     for (auto& row : s.part) for (auto& q : row) for (int& m : q) m = -1;
-    static u8 stony[N][N]; // which corners of a border of blocks are gravel
+    static u8 stony[MAXN][MAXN]; // which corners of a border of blocks are gravel
     std::memset(stony, 0, sizeof stony);
-    static int own[N][N][4]; // of a wall of rock: what its own picture shows there
+    static int own[MAXN][MAXN][4]; // of a wall of rock: what its own picture shows there
     for (auto& row : own) for (auto& q : row) for (int& m : q) m = -1;
     std::vector<Rgb> pebbly; // what a corner of a picture full of gravel looks like
     Rgb pebbles = {}, stones;
@@ -618,7 +621,7 @@ void lay_walls() {
     }
     // A side of a built wall's square that is clearly above the other is its top, however uneven the ground at the foot and also
     // where the wall climbs along itself; where it climbs as much as it rises, the walls beside tell which way it runs.
-    static bool open[N][N];
+    static bool open[MAXN][MAXN];
     std::memset(open, 0, sizeof open);
     auto built = [&](int x, int z) { return x >= 0 && z >= 0 && x < N && z < N && s.wall[z][x] && is(s.look[z][x].kind, BUILT); };
     for (int pass = 0; pass < 4; pass++) for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
@@ -642,7 +645,7 @@ void lay_walls() {
     }
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) if ((s.look[z][x].wide > 0 && rise_of(x, z) < 1.3f) || is(s.look[z][x].kind, "ty")) s.wall[z][x] = false; // plates lie flat, stairs are drawn whole
     // A step on top of a built wall, and what an explosion has pushed in or up on a built floor, is no wall of its own.
-    static bool seen[N][N], tall[N][N];
+    static bool seen[MAXN][MAXN], tall[MAXN][MAXN];
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) tall[z][x] = s.wall[z][x] && is(s.look[z][x].kind, BUILT) && rise_of(x, z) > 0.8f;
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) if (s.wall[z][x] && is(s.look[z][x].kind, BUILT) && rise_of(x, z) < 0.62f)
         for (int k = 0; k < 9; k++) { const int a = x + k % 3 - 1, b = z + k / 3 - 1; if (a >= 0 && b >= 0 && a < N && b < N && tall[b][a]) s.wall[z][x] = false; }
@@ -666,8 +669,8 @@ void lay_walls() {
         if (built && ((most < 1.3f && all.size() <= 25 && hi - lo < 0.45f) || (most < 0.9f && all.size() <= 6))) for (int i : all) s.wall[i / N][i % N] = false;
     }
     // one colour for a whole run of walls: the middle one of its squares, whose pictures also show what lies beside
-    static int size[N][N];
-    static float red[N][N]; // of the middle one of its squares, with its fringe
+    static int size[MAXN][MAXN];
+    static float red[MAXN][MAXN]; // of the middle one of its squares, with its fringe
     std::vector<std::vector<int>> few;
     std::memset(seen, 0, sizeof seen);
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
@@ -730,8 +733,8 @@ void lay_walls() {
 }
 
 void lay_light() {
-    static float sum[C][C];
-    static int n[C][C];
+    static float sum[MAXC][MAXC];
+    static int n[MAXC][MAXC];
     std::memset(sum, 0, sizeof sum); std::memset(n, 0, sizeof n);
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) if (!s.wall[z][x]) {
         const float gx = (s.h[z][x + 1] + s.h[z + 1][x + 1] - s.h[z][x] - s.h[z + 1][x]) / 2, gz = (s.h[z + 1][x] + s.h[z + 1][x + 1] - s.h[z][x] - s.h[z][x + 1]) / 2;
@@ -751,7 +754,7 @@ void lay_patches() {
         for (int b = std::max(0, z); b < std::min(C, z + h); b++) for (int a = std::max(0, x); a < std::min(C, x + w); a++) s.patch[b][a] = true;
     }
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) if (s.wall[z][x]) for (int c = 0; c < 4; c++) if (s.up[z][x] >> c & 1 || beyond(s.look[z][x])) s.patch[z + (c >> 1)][x + (c & 1)] = false;
-    static bool keep[C][C];
+    static bool keep[MAXC][MAXC];
     for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) {
         const Material& m = s.mats[(size_t)s.mat[z][x]];
         keep[z][x] = s.patch[z][x] && m.kind == 'P' && m.uses > 60 && !(m.plain.b > m.plain.r + 80 && m.plain.b > m.plain.g + 40);
@@ -759,7 +762,7 @@ void lay_patches() {
             for (int c = 0; c < 4; c++) if (const int i = a - (c & 1), j = b - (c >> 1); i >= 0 && j >= 0 && i < N && j < N && s.look[j][i].shape == ' ') keep[z][x] &= s.part[j][i][c] == s.mat[z][x] || std::fabs(s.h[b][a] - s.h[z][x]) > 0.12f;
     }
     std::memcpy(s.patch, keep, sizeof keep);
-    static bool seen[C][C];
+    static bool seen[MAXC][MAXC];
     std::memset(seen, 0, sizeof seen);
     for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) { // the small ones go, and those that would fill half a hollow
         if (!s.patch[z][x] || seen[z][x]) continue;
@@ -772,7 +775,7 @@ void lay_patches() {
             at.push_back({(float)a, (float)b});
         }
         std::vector<V2> room = at; // the level ground it lies on
-        static bool level[C][C];
+        static bool level[MAXC][MAXC];
         std::memset(level, 0, sizeof level);
         for (V2 q : at) level[(int)q.z][(int)q.x] = true;
         for (size_t i = 0; i < room.size() && room.size() < 100; i++) for (int k = 0; k < 4; k++) {
@@ -792,9 +795,9 @@ enum { FOOT, TOP, PATCH, MATTER, MOST = MATTER + 16 }; // MATTER + rank: that ma
 const float REACH = 1.5f;
 struct Edge { V2 a, b; int tile; float turn; bool rock = false, face = false, shut = false; }; // rock: of a wall of rock or earth, which ends where a built one begins; face: painted on its own face (hd_face.h); shut: with another wall right at its foot
 struct Line { V2 a, b, c; float r; bool arc, in; int tile; float len; }; // as Stroke, and the square of the wall
-bool s_half[N][N][2], s_other[N][N]; // of a wall's square: which halves rise, and how it is cut
+bool s_half[MAXN][MAXN][2], s_other[MAXN][MAXN]; // of a wall's square: which halves rise, and how it is cut
 std::vector<Line> s_lines[MOST], s_rims; // rims: along the foot and the ends of every built wall, whatever lies beside it
-std::vector<u16> s_near[MOST][N][N], s_near_rim[N][N];
+std::vector<u16> s_near[MOST][MAXN][MAXN], s_near_rim[MAXN][MAXN];
 
 void round_off(const std::vector<Edge>& edges, std::vector<Line>& to, bool stairs) { // stairs: steps of one square become a cut at 45 degrees
     auto key = [](V2 p) { return (int)std::lround(p.z * 2 + 4) * 1000 + (int)std::lround(p.x * 2 + 4); };
@@ -1225,11 +1228,11 @@ std::vector<Ball> s_logs;   // on top of walls of logs
 // What makes up leaves, gravel and cobbles, and what lies about, piece by piece: each belongs to the map, not to a square.
 struct Prop { char kind; bool wall; Poly shape; V2 at; float turn, len, wide, light; Rgb body, heart = {}; }; // kind: L a leaf from `at`, o a stone, f a flower, v ivy, H the sun
 std::vector<Prop> s_props;
-std::vector<int> s_props_in[N][N];
+std::vector<int> s_props_in[MAXN][MAXN];
 std::vector<V2> s_stars;
 std::vector<int> s_pads;
 struct Glint { V2 a, b; float len, wide, waist, phase; int of; }; // a stroke of light on water; waist: where it is widest
-std::vector<Glint> s_glints[N][N];
+std::vector<Glint> s_glints[MAXN][MAXN];
 
 float from_pad(V2 w) {
     float d = 1e9f;
@@ -2495,7 +2498,7 @@ void read_map(u32 tiles, u32 vertices) {
 void build(u32 tiles, u32 vertices) {
     const auto t0 = std::chrono::steady_clock::now();
     read_map(tiles, vertices);
-    s_neon = hd_neon_read(tiles, vertices);
+    s_neon = N == 64 && hd_neon_read(tiles, vertices); // the virtual maps are the game's own two, 64 x 64
     hd_trees_anew();
     if (!s_neon) {
         lay_walls();
@@ -2525,19 +2528,36 @@ void build(u32 tiles, u32 vertices) {
          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
 }
 
+// what hd_land_ready() knew of the map last time
+std::vector<s16> s_old;
+std::vector<u32> s_shown, s_last;
+std::vector<u64> s_pictures; // with the place in the page
+int s_clock = -1; // the first square of a liquid the game gives its next picture: others go at another pace
+// The loaded map's side (hd_on() lets only square maps through): another one than last time is another map
+void size_now() {
+    const int n = std::min((int)MAP_W, MAXN);
+    if (n == N) return;
+    N = n; C = N + 1;
+    s_on = false;
+    for (auto& row : s.look) for (Look& l : row) l = Look{}; // nothing of a larger map stays beyond this one's side
+    std::memset(s.h, 0, sizeof s.h);
+    s_old.clear(); s_shown.clear(); s_last.clear(); s_pictures.clear();
+    s_clock = -1;
+}
 } // namespace
 
 bool hd_land_ready(u32 tiles, u32 vertices) {
-    static std::vector<s16> old;
-    static std::vector<u32> shown, last;
-    static std::vector<u64> pictures; // with the place in the page
+    size_now();
+    std::vector<s16>& old = s_old;
+    std::vector<u32>& shown = s_shown, & last = s_last;
+    std::vector<u64>& pictures = s_pictures;
+    int& clock = s_clock;
     std::vector<s16> h((size_t)C * C);
     std::vector<u32> now((size_t)N * N);
     int moved = 0, changed = 0;
     for (int i = 0; i < C * C; i++) { h[(size_t)i] = (s16)mem_read16(vertices + (u32)i * 8); moved += old.empty() || h[(size_t)i] != old[(size_t)i]; }
     for (int i = 0; i < N * N; i++) { now[(size_t)i] = mem_read16(tiles + (u32)i * 16 + 2) | (u32)mem_read16(tiles + (u32)i * 16 + 6) << 16; changed += shown.empty() || now[(size_t)i] != shown[(size_t)i]; }
     auto picture = [&](int i) { return (u64)now[(size_t)i] << 32 | (u32)mem_read16(tiles + (u32)i * 16) << 16 | mem_read16(tiles + (u32)i * 16 + 12); };
-    static int clock = -1; // the first square of a liquid the game gives its next picture: others go at another pace
     for (int i = 0; s_on && clock < 0 && i < N * N; i++) if (s.look[i / N][i % N].kind == 'W' && now[(size_t)i] != last[(size_t)i]) clock = i;
     hd_net_step(s_on && clock >= 0 && now[(size_t)clock] != last[(size_t)clock]);
     last = now;
@@ -2560,6 +2580,7 @@ bool hd_land_ready(u32 tiles, u32 vertices) {
 // Which of the game's worlds the map is of: every world has plain grounds of its own, and their colours are read from the
 // palettes the map has loaded. The one most of the ground shows; none when that is less than a twentieth of it.
 int hd_land_world(u32 tiles) {
+    size_now();
     static const struct { int world; Rgb game; } OWN[] = {
         {HD_GREEN, {0, 168, 0}}, {HD_GREEN, {96, 216, 24}}, {HD_GREEN, {184, 232, 24}},                                // the park
         {HD_GREEN, {48, 216, 88}}, {HD_GREEN, {48, 184, 88}}, {HD_GREEN, {248, 224, 0}},                               // the farm

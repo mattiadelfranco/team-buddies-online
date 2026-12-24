@@ -177,7 +177,7 @@ void hold_models(const std::vector<Entry>& order, const std::unordered_map<int, 
 // linear map. Least squares over the corners seen, then again without those that do not fit; every corner of the ground
 // is placed by it.
 std::vector<HdCamera> s_cameras(8);
-double height(int x, int z) { return (s16)mem_read16(mem_read32(VERTICES) + (u32)(z * 65 + x) * 8) / 64.0; }
+double height(int x, int z) { return (s16)mem_read16(mem_read32(VERTICES) + (u32)(z * (hd_side() + 1) + x) * 8) / 64.0; }
 struct Known { double at[4], to[3]; };
 bool solve(const std::vector<Known>& k, const HdCamera* near_to, double off, bool level, HdCamera& cam) {
     double m[4][7] = {};
@@ -214,7 +214,7 @@ void find_cameras(const std::map<int, std::vector<u32>>& seen) {
     for (const auto& s : seen) {
         if (view >= s_cameras.size()) break;
         double mid[2] = {}; // positions from the middle of what is seen: the sums keep their precision
-        for (u32 addr : s.second) { mid[0] += s_list[addr].tile % 64; mid[1] += s_list[addr].tile / 64; }
+        for (u32 addr : s.second) { mid[0] += s_list[addr].tile % hd_side(); mid[1] += s_list[addr].tile / hd_side(); }
         for (double& v : mid) v = std::floor(v / (double)s.second.size());
         std::vector<Known> known;
         std::unordered_set<int> corners;
@@ -229,8 +229,8 @@ void find_cameras(const std::map<int, std::vector<u32>>& seen) {
                 const u32 xy = mem_read32(0x80000000u | (addr + 8 + k * per * 4)), key = (xy & 0x7FF) | ((xy >> 16) & 0x7FF) << 11;
                 const PgxpEntry& p = g_pgxp_tab[pgxp_slot(key)];
                 if (p.key != key || p.w <= 0 || g_gte_frame - p.gen > 1) continue;
-                const int c = k_hd_corners[h.order][k], x = h.tile % 64 + (c & 1), z = h.tile / 64 + (c >> 1);
-                if (!corners.insert(z * 65 + x).second) continue;
+                const int c = k_hd_corners[h.order][k], x = h.tile % hd_side() + (c & 1), z = h.tile / hd_side() + (c >> 1);
+                if (!corners.insert(z * (hd_side() + 1) + x).second) continue;
                 const double y = height(x, z);
                 if (known.empty()) first_high = y; else level &= y == first_high;
                 known.push_back({{x - mid[0], y, z - mid[1], 1},
@@ -252,7 +252,7 @@ void find_cameras(const std::map<int, std::vector<u32>>& seen) {
 
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]) {
     if (!h.cam) return false;
-    const int c = k_hd_corners[h.order][k], x = h.tile % 64 + (c & 1), z = h.tile / 64 + (c >> 1);
+    const int c = k_hd_corners[h.order][k], x = h.tile % hd_side() + (c & 1), z = h.tile / hd_side() + (c >> 1);
     const double p[4] = {x - h.cam->x, height(x, z), z - h.cam->z, 1};
     for (int r = 0; r < 3; r++) at[r] = h.cam->m[r][0] * p[0] + h.cam->m[r][1] * p[1] + h.cam->m[r][2] * p[2] + h.cam->m[r][3];
     if (at[2] <= 0) return false;
@@ -267,11 +267,11 @@ const std::string& hd_dir() {
     return dir;
 }
 
-// The setting hd_graphics, with the hardware renderer, which alone draws it. A map of another size than the game's own
-// 64 x 64 keeps the original look: the painters know only that size.
+// The setting hd_graphics, with the hardware renderer, which alone draws it. A map that is not square keeps the
+// original look: the painters count one side.
 bool hd_on() {
     static const bool on = g_settings.hd_graphics && g_settings.renderer == 1;
-    return on && !MAP_BIG;
+    return on && MAP_W == MAP_H;
 }
 
 float hd_ink() {
@@ -315,7 +315,7 @@ void hd_src_view_end(CPU*) {
 void hd_src_square(u32 entry, u32 packet) {
     if (!s_view) return;
     const u32 n = (entry - mem_read32(GROUND)) / 16;
-    if (n >= 64 * 64) return;
+    if (n >= (u32)(hd_side() * hd_side())) return;
     const u32 cut = mem_read16(entry + 10), at = packet & RAM_MASK;
     const u8 way = (cut >> 1) & 1;
     if (!(cut & 1)) { s_built[at] = {(s16)n, way, 0, s_views}; return; }
@@ -356,7 +356,7 @@ static int thing_of(u32 object) {
     return is("FRN_B_ROCK") ? THING_ROCK : is("FRN_SNOW_ROCK") ? THING_SNOW_ROCK : THING_OTHER;
 }
 
-static Tree tree_of(u32 object, int thing) { return {32 + (s16)mem_read16(object + 8) / 512.f, 32 + (s16)mem_read16(object + 12) / 512.f, thing == THING_TREE ? 1.f : 0.45f}; }
+static Tree tree_of(u32 object, int thing) { return {hd_mid() + (s16)mem_read16(object + 8) / 512.f, hd_mid() + (s16)mem_read16(object + 12) / 512.f, thing == THING_TREE ? 1.f : 0.45f}; }
 
 // A shade that waits for its tree to come into view arrives in pieces: all of a new map's trees are looked for at once, by
 // the address of its own that every object of the scenery holds. What the game has not in use is passed over, and so is one
@@ -374,7 +374,7 @@ void hd_src_find_trees(const std::function<void(float, float, float)>& found) {
         const int thing = thing_of(object);
         if (thing != THING_TREE && thing != THING_STUMP) continue;
         const Tree t = tree_of(object, thing);
-        if (t.x <= 0 || t.z <= 0 || t.x >= 64 || t.z >= 64) continue;
+        if (t.x <= 0 || t.z <= 0 || t.x >= hd_side() || t.z >= hd_side()) continue;
         if (const auto b = before.find(object); b != before.end() && b->second.x == t.x && b->second.z == t.z) { left++; continue; }
         s_trees[object] = t;
         found(t.x, t.z, t.size);
@@ -533,7 +533,7 @@ void hd_src_list(u32 addr) {
             if (g != s_built.end()) {
                 begins(g->second.view, addr);
                 if (ground) { HdPacket& h = s_list[addr]; h = {g->second.tile, g->second.order, 0}; h.pad = !hd_ground_has(g->second.tile); seen[g->second.view].push_back(addr); }
-                tiles[g->second.view * 4096 + g->second.tile] = addr;
+                tiles[g->second.view * 16384 + g->second.tile] = addr;
                 s_built.erase(g);
                 order.push_back({addr, 0});
             } else if (const int view = hd_fx_packet(addr)) {
@@ -604,7 +604,7 @@ void hd_src_list(u32 addr) {
     for (const auto& r : strips)
         if (const auto v = s_rims.find(r.first); v != s_rims.end() && !s_backs.count(r.second)) { HdView& b = s_backs[r.second] = v->second; b.strip = true; }
     auto of_model = [&](int obj) { auto m = s_models.find(obj); return m == s_models.end() || m->second.empty() ? std::pair<u32, u32>{0, 0} : std::pair<u32, u32>{m->second.front(), m->second.back()}; };
-    hd_fx_sent(of_model, [&](int view, int tile) { auto q = tiles.find(view * 4096 + tile); return q == tiles.end() ? 0u : q->second; },
+    hd_fx_sent(of_model, [&](int view, int tile) { auto q = tiles.find(view * 16384 + tile); return q == tiles.end() ? 0u : q->second; },
         [&](u32 at, const int (&b)[4]) { // a model held for later than that, and in the way
             const size_t i = effects[at];
             size_t until = 0;
