@@ -684,6 +684,7 @@ bool hd_ground_ready(u32 tiles, u32 vertices) {
     for (int i = 0; i < N * N; i++) { cut[(size_t)i] = (u8)(mem_read16(tiles + (u32)i * 16 + 10) & 3); h = (h ^ cut[(size_t)i]) * 0x100000001B3ull; }
     if (h == s_seen) return s_fits || (s_any = hd_land_ready(tiles, vertices));
     s_seen = h;
+    const bool other = !s_fits; // another map until now
     float a = agreement(ram);
     if (a < 0.9f) {
         flip_plan();
@@ -693,6 +694,7 @@ bool hd_ground_ready(u32 tiles, u32 vertices) {
     s_fits = a >= 0.9f;
     plog("hd: the plan matches %.1f%% of this map's heights%s: %s\n", a * 100, s_flip ? " (rows turned)" : "", s_fits ? "drawn" : "left out");
     if (!s_fits) return s_any = hd_land_ready(tiles, vertices);
+    if (other) { s_pieces.clear(); hd_trees_anew(); }
     repaint(cut);
     return true;
 }
@@ -707,6 +709,10 @@ void hd_ground_tree(float x, float z, float size) {
 }
 float hd_tree_shade(float x, float z) { return tree_shade({x, z}); }
 bool hd_tree_near(int x, int z) { return tree_near(x, z); }
+void hd_trees_anew() {
+    s_trees.clear();
+    hd_src_find_trees([](float x, float z, float size) { s_trees.push_back({x, z, size}); });
+}
 
 void hd_ground_glow(float& x, float& z) { const V2 g = glow_from(); x = g.x; z = g.z; }
 bool hd_ground_virtual() { return s_any && hd_land_virtual(); }

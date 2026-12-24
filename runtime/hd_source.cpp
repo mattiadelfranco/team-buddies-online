@@ -30,6 +30,7 @@ const u8 k_hd_corners[8][4] = {
 
 namespace {
 
+const u32 HEAP_UP = ra(0x80046F70u), HEAP_DOWN = ra(0x80046D18u); // -> the ends of the game's memory in use: one part grows from below, one from the top
 const u32 DRAW_BUF = ra(0x80042F50u); // -> the frame buffer record in use; its first word = where the next primitive goes
 const u32 GROUND = ra(0x800BB3F4u);   // -> the tile table: 64 x 64, 16 bytes each, +10 how the square is cut
 const u32 VERTICES = ra(0x800BB3E4u); // -> the ground's vertices
@@ -345,6 +346,33 @@ static int thing_of(u32 object) {
     return is("FRN_B_ROCK") ? THING_ROCK : is("FRN_SNOW_ROCK") ? THING_SNOW_ROCK : THING_OTHER;
 }
 
+static Tree tree_of(u32 object, int thing) { return {32 + (s16)mem_read16(object + 8) / 512.f, 32 + (s16)mem_read16(object + 12) / 512.f, thing == THING_TREE ? 1.f : 0.45f}; }
+
+// A shade that waits for its tree to come into view arrives in pieces: all of a new map's trees are looked for at once, by
+// the address of its own that every object of the scenery holds. What the game has not in use is passed over, and so is one
+// that the map before had at the same address and place: it may be what is left of it.
+void hd_src_find_trees(const std::function<void(float, float, float)>& found) {
+    const auto before = std::move(s_trees);
+    s_trees.clear();
+    const u32 up = mem_read32(HEAP_UP) & 0x1FFFFFFF, down = mem_read32(HEAP_DOWN) & 0x1FFFFFFF;
+    int n = 0, left = 0;
+    for (u32 at = 0x10000; at < 0x200000 - 256; at += 4) {
+        if (at >= up && at < down) at = down;
+        const u32 own = mem_read32(0x80000000u | (at + 116));
+        if ((own & 0x1FFFFFFF) != at) continue;
+        const u32 object = 0x80000000u | at;
+        const int thing = thing_of(object);
+        if (thing != THING_TREE && thing != THING_STUMP) continue;
+        const Tree t = tree_of(object, thing);
+        if (t.x <= 0 || t.z <= 0 || t.x >= 64 || t.z >= 64) continue;
+        if (const auto b = before.find(object); b != before.end() && b->second.x == t.x && b->second.z == t.z) { left++; continue; }
+        s_trees[object] = t;
+        found(t.x, t.z, t.size);
+        n++;
+    }
+    plog("hd: %d trees on this map, %d passed over\n", n, left);
+}
+
 void hd_src_object(u32 object) {
     if (!s_view) return;
     s_depth = 0;
@@ -360,7 +388,7 @@ void hd_src_object(u32 object) {
     if (s_obj && (s_thing == THING_OTHER || s_thing == THING_PLANT) && s_plant) s_plants.insert(s_obj); else s_plants.erase(s_obj);
     if (s_thing == THING_TREE && s_fruit) s_fruits[s_obj] = s_fruit; else if (s_obj) s_fruits.erase(s_obj);
     if (s_thing == THING_TREE || s_thing == THING_STUMP)
-        s_trees[object] = {32 + (s16)mem_read16(object + 8) / 512.f, 32 + (s16)mem_read16(object + 12) / 512.f, s_thing == THING_TREE ? 1.f : 0.45f};
+        s_trees[object] = tree_of(object, s_thing);
     else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.size = 0; }
 }
 

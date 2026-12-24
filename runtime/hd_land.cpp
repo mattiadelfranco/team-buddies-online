@@ -2033,7 +2033,7 @@ void lay_props() {
                 const V2 q = {AT[k][0] + out, AT[k][1] + out};
                 const V2 m = {x + v[0].x + (v[1].x - v[0].x) * q.x + (v[2].x - v[0].x) * q.z, z + v[0].z + (v[1].z - v[0].z) * q.x + (v[2].z - v[0].z) * q.z};
                 if (!on_ground(m.x, m.z, AT[k][2] * 0.9f)) continue;
-                lay_prop({'o', false, boulder(m, AT[k][2], 6.28f * luck(d, 3), d), m, 0, 0, 0.026f, 1, mix(mix(w.low, w.high, 0.75f), w.glow, 0.25f * luck(d, 4))}, AT[k][2] * 1.6f);
+                lay_prop({'o', false, boulder(m, AT[k][2], 6.28f * luck(d, 3), d), m, 0, 0, 0.026f, 1, mix(w.low, w.high, 0.25f + 0.3f * luck(d, 4))}, AT[k][2] * 1.6f);
                 break;
             }
         }
@@ -2199,6 +2199,7 @@ void build(u32 tiles, u32 vertices) {
     const auto t0 = std::chrono::steady_clock::now();
     read_map(tiles, vertices);
     s_neon = hd_neon_read(tiles, vertices);
+    hd_trees_anew();
     if (!s_neon) {
         lay_walls();
         lay_decks();

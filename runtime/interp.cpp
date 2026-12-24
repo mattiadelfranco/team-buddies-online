@@ -140,7 +140,9 @@ void finalize(Frame& f) {
         p.on_screen = c2x >= f.ox && c1x < f.ox + f.dw && c2y >= f.oy && c1y < f.oy + f.dh;
         u64 h = 0xCBF29CE484222325ull;
         h = fnv(h, (u64)p.kind | (u64)p.n << 8 | (u64)(p.flags & 15) << 16 | (u64)((p.fx ? 1 : 0) | (p.fy ? 2 : 0)) << 24);
-        if (p.flags & PF_TEXTURED) {
+        const bool square = p.st.hd_tile >= 0 && p.st.hd_tile < HD_PICTURE; // of the ground in HD: known by its place and corners, whatever picture the game gives it next
+        if (square) for (int k = 0; k < p.n; k++) h = fnv(h, (u64)p.v[k].u);
+        else if (p.flags & PF_TEXTURED) {
             h = fnv(h, (u64)p.st.texpage | (u64)p.st.clut << 16 | (u64)p.st.tex_mask_x << 32 | (u64)p.st.tex_mask_y << 40 |
                            (u64)p.st.tex_off_x << 48 | (u64)p.st.tex_off_y << 56);
             for (int k = 0; k < p.n; k++) h = fnv(h, (u64)p.v[k].u | (u64)p.v[k].v << 8);
