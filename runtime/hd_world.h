@@ -1,7 +1,6 @@
 // hd_world.h - trial of the HD look (TB_HD): ground drawn as shapes, ink around the models (hd_source.cpp, hd_ground.cpp)
 #pragma once
 #include "psx.h"
-#include "files.h"
 #include <functional>
 #include <string>
 #include <utility>
