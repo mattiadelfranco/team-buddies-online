@@ -749,6 +749,7 @@ struct HwRenderer : Renderer {
         const float x0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), x1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
         const float y0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), y1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
         prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
+        if (std::min(v[0].w, std::min(v[1].w, v[2].w)) > 0 && (x1 < (float)st.clip_x1 || y1 < (float)st.clip_y1 || x0 > (float)st.clip_x2 + 1 || y0 > (float)st.clip_y2 + 1)) return; // out of this view
         const float ax = (float)(c[0] & 1), az = (float)(c[0] >> 1), bx = (c[1] & 1) - ax, bz = (c[1] >> 1) - az;
         const float cx = (c[2] & 1) - ax, cz = (c[2] >> 1) - az, det = bx * cz - bz * cx;
         if (det == 0) return;
