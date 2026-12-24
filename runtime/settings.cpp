@@ -111,6 +111,8 @@ void settings_load(const std::string& path) {
     B("widescreen_2d", s.widescreen_2d);
     B("hd_graphics", s.hd_graphics);
     I("hud_scale", s.hud_scale);
+    // versions with the original HUD wrote hud_style, and always the 100 that was their default: today's default instead, once
+    if (kv.count("hud_style") && s.hud_scale == 100) s.hud_scale = Settings{}.hud_scale;
     B("pgxp", s.pgxp);
     if (kv.count("aspect"))
         for (int i = 0; i < ASPECT_COUNT; i++) if (kv["aspect"] == k_aspect_names[i]) s.aspect = i;
