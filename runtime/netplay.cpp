@@ -272,6 +272,7 @@ PingInfo s_ping_info;
 // the player list (display only): the nicknames as the waiting room had them when the session began, and the
 // players out of it (as ping_publish last saw them). Guarded by s_ping_mtx
 char s_names[MAX_PLAYERS][NAME_BYTES];
+bool s_regs[MAX_PLAYERS];      // the matchmaking server knows that player as registered (tbm::Names); else a guest
 u8 s_out_info = 0;
 // log_level 2, since the last speed line: the time this machine waited for each player's input, the longest wait,
 // and how many frames of each player's input were already here when a frame began (0 = this machine is ahead)
@@ -375,12 +376,18 @@ void name_put(char (&to)[NAME_BYTES], const char* from, size_t most) {
     memcpy(to, n.data(), (std::min)(n.size(), sizeof to - 1)); // (std::min): windows.h defines a min macro
 }
 void name_put(char (&to)[NAME_BYTES], const std::string& from) { name_put(to, from.c_str(), from.size()); }
-// the player list's nicknames: players 0..count-1 (the rest cleared; names = nullptr: all cleared)
-void names_publish(const char (*names)[NAME_BYTES], int count) {
+bool mm_named(u32 id, char (&name)[NAME_BYTES]);
+// the player list's nicknames: players 0..count-1 (the rest cleared; names = nullptr: all cleared). ids: the players' own,
+// by which the matchmaking server says who is registered: what it says of a player replaces what the host said
+void names_publish(const char (*names)[NAME_BYTES], int count, const u32* ids = nullptr) {
     std::lock_guard<std::mutex> lock(s_ping_mtx);
     memset(s_names, 0, sizeof s_names);
-    for (int k = 0; names && k < count && k < MAX_PLAYERS; k++) memcpy(s_names[k], names[k], NAME_BYTES);
-    publish([&](LobbyInfo& L) { for (int k = 0; k < MAX_PLAYERS; k++) L.name[k] = s_names[k]; });
+    memset(s_regs, 0, sizeof s_regs);
+    for (int k = 0; names && k < count && k < MAX_PLAYERS; k++) {
+        memcpy(s_names[k], names[k], NAME_BYTES);
+        s_regs[k] = ids && mm_named(ids[k], s_names[k]);
+    }
+    publish([&](LobbyInfo& L) { for (int k = 0; k < MAX_PLAYERS; k++) { L.name[k] = s_names[k]; L.reg[k] = s_regs[k]; } });
 }
 
 // microseconds from a fixed moment (the link line's gaps)
@@ -485,7 +492,7 @@ bool chat_show(int player, const std::string& text, u32 gap) {
     if (gap && s_chat_at[player] && now - s_chat_at[player] < gap) return false;
     s_chat_at[player] = now ? now : 1;
     std::string who;
-    { std::lock_guard<std::mutex> lk(s_ping_mtx); who = s_names[player]; }
+    { std::lock_guard<std::mutex> lk(s_ping_mtx); who = name_shown(s_names[player], s_regs[player]); }
     if (who.empty()) who = "PLAYER " + std::to_string(player + 1);
     const std::string t = who + ": " + text;
     notice_show(t.c_str(), 6);
@@ -558,9 +565,16 @@ struct Match {
     u32 start_at, last_start, last_beat, last_bind;
     u32 last_about;        // the host's ABOUT: when, and how many so far
     int abouts;
+    u32 id;                // this game's id between the players (Hello.id), for IDENT
+    u32 last_ident;
+    int pass_n;            // which pass the last IDENT carried (s_pass_n)
+    tbm::Names names;      // who plays, as the server knows it (h.type 0: it did not say)
     tbm::RoomAbout other;  // what the room that refused this game runs (h.type 0: the server did not say)
 };
 Match s_mm;
+std::mutex s_pass_mtx;
+u8 s_pass[tbm::PASS_BYTES];  // the registered player's, from the launcher (netplay_pass); all 0: a guest
+std::atomic<int> s_pass_n{1}; // changes with it
 std::string s_version; // --version: the launcher's ("" = started without it)
 tbm::About my_about() { return tbm::about_make(s_version.c_str(), PROTO, game_code()); }
 std::string s_host_note; // --room without the server: why there is no code
@@ -656,6 +670,34 @@ void mm_relay(int to, const void* p, int n) {
 }
 
 // a message from the server (every reply carries the ticket right after the header)
+void mm_ident() { // who plays here, for the server alone
+    tbm::Ident q;
+    mm_hdr(q, tbm::T_IDENT);
+    q.ticket = s_mm.ticket;
+    q.cookie = s_mm.cookie;
+    q.room = s_mm.room;
+    q.slot = s_mm.slot;
+    q.id = s_mm.id;
+    static_assert(sizeof q.name == NAME_BYTES, "a nickname");
+    name_put(q.name, g_settings.nickname);
+    {
+        std::lock_guard<std::mutex> lk(s_pass_mtx);
+        memcpy(q.pass, s_pass, sizeof q.pass);
+        s_mm.pass_n = s_pass_n;
+    }
+    mm_sign(q);
+    mm_raw(&q, sizeof q);
+}
+// what the server says of the player with this id: its name, and true when it is registered
+bool mm_named(u32 id, char (&name)[NAME_BYTES]) {
+    if (!s_mm.on || s_mm.names.h.type != tbm::T_NAMES || !id) return false;
+    for (const tbm::NamedMember& m : s_mm.names.m)
+        if (m.id == id && (m.flags & tbm::NAME_KNOWN)) {
+            name_put(name, m.name, sizeof m.name);
+            return (m.flags & tbm::NAME_REGISTERED) && name[0];
+        }
+    return false;
+}
 void mm_packet(const u8* buf, int n) {
     tbm::Header h;
     memcpy(&h, buf, sizeof h);
@@ -666,7 +708,7 @@ void mm_packet(const u8* buf, int n) {
         tbm::Cookie c;
         memcpy(&c, buf, sizeof c);
         s_mm.cookie = c.cookie;
-        s_mm.last_beat = s_mm.last_bind = s_mm.last_start = now_ms() - 60000; // resend what is due now
+        s_mm.last_beat = s_mm.last_bind = s_mm.last_start = s_mm.last_ident = now_ms() - 60000; // resend what is due now
     } else if (h.type == tbm::T_JOINED && n == (int)sizeof(tbm::Joined)) {
         tbm::Joined j;
         memcpy(&j, buf, sizeof j);
@@ -693,6 +735,10 @@ void mm_packet(const u8* buf, int n) {
         if (!s_mm.joined || ok.room != s_mm.room) return;
         s_mm.cookie = ok.cookie;
         s_mm.bound = true;
+    } else if (h.type == tbm::T_NAMES && n == (int)sizeof(tbm::Names)) {
+        tbm::Names w;
+        memcpy(&w, buf, sizeof w);
+        if (s_mm.joined && w.room == s_mm.room) s_mm.names = w;
     } else if (h.type == tbm::T_ROOM_ABOUT && n == (int)sizeof(tbm::RoomAbout)) { // the error follows
         memcpy(&s_mm.other, buf, sizeof s_mm.other);
         s_mm.other.about = tbm::about_clean(s_mm.other.about);
@@ -928,6 +974,10 @@ void mm_tick(bool lobby) {
         mm_about();
         s_mm.last_about = now;
         s_mm.abouts++;
+    }
+    if (lobby && s_mm.id && (now - s_mm.last_ident >= 2000 || s_mm.pass_n != s_pass_n)) { // an older server drops it
+        mm_ident();
+        s_mm.last_ident = now;
     }
     // everyone binds at once, so any pair can fall back to the relay; then every 15 s as a keep-alive
     if ((lobby || s_mm.relayed) && now - s_mm.last_bind >= (s_mm.bound ? 15000u : 500u)) {
@@ -1224,6 +1274,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     Client cl[MAX_PLAYERS] = {}; // [0] unused: the host
     const int cap = (std::min)(cd_most_teams(), MAX_PLAYERS); // more than four only when a custom level here has the bases for them
     u32 host_id = (u32)std::random_device{}() | 1, last_lobby = 0, start_at = 0, last_punch = 0;
+    s_mm.id = host_id;
     u16 rev = 1; // the room's revision (Ready, Lobby, Start): a change goes out in a LOBBY at once
     u8 buf[2048];
     sockaddr_in from;
@@ -1441,7 +1492,9 @@ bool host_session(int port, int forced_delay, u64 disc) {
             const u8 bp[6] = {b.on, b.type, b.map, b.limit, b.toys, b.cpus};
             memcpy(lb.battle, bp, sizeof bp);
             for (int k = 1; k < count; k++) { lb.you = (u8)k; send_to(lb, cl[k].addr); }
-            names_publish(lb.name, count);
+            u32 ids[MAX_PLAYERS] = {};
+            for (int k = 0; k < count && k < MAX_PLAYERS; k++) ids[k] = lb.p[k].id;
+            names_publish(lb.name, count, ids);
         }
         // Start (the waiting room, F9, or TB_NET_START): then a few seconds for the clients to reach each other
         const bool pressed = s_start_req.exchange(false) || (auto_start && count >= auto_start);
@@ -1616,6 +1669,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     NetAddr my_lan = {0, htons((u_short)my_port)};
     inet_pton(AF_INET, local_ip().c_str(), &my_lan.ip);
     const u32 my_id = (u32)std::random_device{}() | 1;
+    s_mm.id = my_id;
     Remote rm[MAX_PLAYERS] = {};
     int slots = MAX_PLAYERS; // the room's size, as the host's Lobby says
     names_publish(nullptr, 0);
@@ -1881,7 +1935,9 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 me = lb.you;
                 count = lb.count;
                 for (int k = 0; k < count; k++) name_put(lb.name[k], lb.name[k], sizeof lb.name[k]);
-                names_publish(lb.name, count);
+                u32 ids[MAX_PLAYERS] = {};
+                for (int k = 0; k < count && k < MAX_PLAYERS; k++) ids[k] = lb.p[k].id;
+                names_publish(lb.name, count, ids);
                 for (int j = 1; j < MAX_PLAYERS; j++) {
                     if (j >= count || lb.p[j].id != rm[j].id) { rm[j] = {}; rm[j].rtt = NO_RTT; }
                     if (j >= count || j == me) continue;
@@ -2776,6 +2832,16 @@ PingInfo netplay_pings() {
     std::lock_guard<std::mutex> lock(s_ping_mtx);
     return s_ping_info;
 }
+std::string name_shown(const char* name, bool registered) { return registered || !*name ? name : std::string("[GUEST]") + name; }
+void netplay_pass(const char* hex) {
+    u8 p[tbm::PASS_BYTES] = {};
+    if (strlen(hex) == 2 * sizeof p && strspn(hex, "0123456789abcdef") == 2 * sizeof p)
+        for (size_t i = 0; i < sizeof p; i++) { const char two[3] = {hex[2 * i], hex[2 * i + 1], 0}; p[i] = (u8)strtol(two, nullptr, 16); }
+    std::lock_guard<std::mutex> lk(s_pass_mtx);
+    if (!memcmp(p, s_pass, sizeof p)) return;
+    memcpy(s_pass, p, sizeof p);
+    s_pass_n++;
+}
 NetPlayers netplay_players() {
     NetPlayers r;
     if (!s_active) return r;
@@ -2789,6 +2855,7 @@ NetPlayers netplay_players() {
         p.named = s_names[k][0] != 0;
         if (p.named) memcpy(p.name, s_names[k], NAME_BYTES);
         else snprintf(p.name, sizeof p.name, "Player %d", k + 1);
+        p.reg = s_regs[k];
         p.me = k == s_slot;
         p.host = k == 0;
         p.out = (s_out_info >> k) & 1;
@@ -2881,7 +2948,7 @@ static void activate() {
         std::lock_guard<std::mutex> lock(s_ping_mtx);
         std::string who;
         for (int k = 0; k < s_players && k < MAX_PLAYERS; k++)
-            who += (k ? ", " : "") + std::to_string(k + 1) + " " + (s_names[k][0] ? s_names[k] : "-");
+            who += (k ? ", " : "") + std::to_string(k + 1) + " " + (s_names[k][0] ? name_shown(s_names[k], s_regs[k]) : "-");
         plog("netplay: players %s\n", who.c_str());
     }
     { std::lock_guard<std::mutex> lock(s_ping_mtx); s_ping_info = PingInfo{}; s_out_info = 0; }

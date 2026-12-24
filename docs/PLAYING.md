@@ -80,7 +80,8 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `aim_assist` | `true` (default): he turns what he shoots to a target near where he looks, as the game does; `false`: he looks for none and fires straight ahead (the lock-on button still locks on) |
 | `move_to_aim` | `true`: with the mouse aiming, up walks to the pointer, down away from it, left and right are side steps; `false` (default): the directions are the screen's |
 | `online_address`, `online_port` | last host joined and UDP port (F9 dialog) |
-| `nickname` | the name the other online players see (up to 15 characters; empty = Player N) |
+| `nickname` | the name the other online players see (up to 15 characters; empty = Player N); a registered player's comes from the account |
+| `guest` | 1: play online without an account, so the others see `[GUEST]` before the nickname |
 | `online_radar` | a room you host: `bases` (default: the map, every team's base and your own buddies, not the other players'), `all` (everything the game draws on it) or `off` (no radar for anyone) |
 | `online_stats` | a room you host: `true` shows every player's health and buddies in the player list, `false` (default) only each player's own |
 | `match_server` | matchmaking server (`host[:port]`, default port 7847) for Quick Match and room codes; default: the project's public server; empty = direct play only |
@@ -228,7 +229,7 @@ seconds.
   open the boxes are hidden. With the modern HUD the game's own build icon is never shown, and your team's pods (a
   capsule a buddy, filled as far as its health, the marker under the one you steer) are drawn again from the game's
   own pictures, crisp, at the top right by the HUD's margin.
-- Over the buddy each player steers, everyone sees that player's nickname (your own in yellow).
+- Over the buddy each player steers, everyone sees that player's nickname (your own in yellow; `[GUEST]` before it without an account).
 - START (or the MENU button above health and ammo) in a battle does not pause the game: it opens the menu only on
   your screen (CONTINUE, EFFECTS and MUSIC for your PC's sound, LEAVE MATCH) and the battle goes on for everyone,
   your buddies standing still until you close it. The game's own options (camera, controls, its sound levels) are

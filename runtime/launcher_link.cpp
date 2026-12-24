@@ -3,10 +3,10 @@
 // (netplay.cpp) and shows its window when the session's match begins (its first lockstep frame).
 // --control PORT: every 250 ms (and at once when it changes) the waiting room's state goes as one line of text to
 // 127.0.0.1:PORT, the launcher's socket; the launcher answers with commands: "start" (the host's START), "leave"
-// (the waiting room or the session), "emote N", "chat TEXT". Only datagrams from 127.0.0.1:PORT are read.
+// (the waiting room or the session), "emote N", "chat TEXT", "pass HEX" (netplay_pass: a registered player's). Only datagrams from 127.0.0.1:PORT are read.
 // State line: "TBROOM 1 stage=N host=0|1 quick=0|1 code=ABCDE count=N me=N slots=N percent=N start=0|1
-// playing=0|1 slot=a,b,c,d,e,f ping=a,b,c,d,e,f names=a,b,c,d,e,f error=text" (error last: the rest of the line;
-// names: each player's nickname in hex, empty when it chose none).
+// playing=0|1 slot=a,b,c,d,e,f ping=a,b,c,d,e,f names=a,b,c,d,e,f regs=a,b,c,d,e,f error=text" (error last: the rest of the line;
+// names: each player's nickname in hex, empty when it chose none; regs: 1 a registered player).
 // The battles, once the menus have them (every 2 s): "TBMAPS 1 map:type/most,type/most;map:..." (BATTLE SELECT's maps:
 // each record's battle type as the records hold it and the most players) and "TBTEXT 1 limits=a|b|.. toys=a|b|.."
 // (the rows' words in the game's text, its language). The host's launcher answers with "battle TYPE MAP LIMIT TOYS"
@@ -204,6 +204,8 @@ std::string state_line() {
         }
         if (k < 5) s += ",";
     }
+    s += " regs=";
+    for (int k = 0; k < 6; k++) s += std::string(L.reg[k] ? "1" : "0") + (k < 5 ? "," : "");
     std::string err = L.error.empty() ? L.note : L.error;
     for (char& ch : err) if (ch == '\n' || ch == '\r') ch = ' ';
     s += " error=" + err;
@@ -211,6 +213,7 @@ std::string state_line() {
 }
 
 void command(const std::string& c) {
+    if (c.compare(0, 5, "pass ") == 0) { netplay_pass(c.c_str() + 5); return; } // never in the log
     plog("launcher: %s\n", c.c_str());
     if (c == "start" && s_solo) {
         if (s_solo_state) return;

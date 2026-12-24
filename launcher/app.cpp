@@ -10,6 +10,7 @@
 #include "online.h"
 #include "community.h"
 #include "community_page.h"
+#include "account_page.h"
 #include "first_start.h"
 #include "tbmap.h"
 #include <SDL3/SDL.h>
@@ -705,23 +706,24 @@ static float content_w() { return ui::W - kNavW - 80; }
 // crate-yellow card with the way to get it
 static void update_panel() {
     using namespace ui;
-    const float bottom = H - kFooterH;
+    const float bottom = H - kFooterH - 58; // the account's card is below
     std::wstring date = plat::from_utf8(__DATE__); // "Nov  1 2026": one space, not the padding of a one-digit day
     for (size_t i; (i = date.find(L"  ")) != std::wstring::npos;) date.erase(i, 1);
     std::wstring ver = (s_version.empty() ? L"" : L"v" + s_version + L" · ") + L"built " + date;
-    text(ver, {28, bottom - 34, kNavW - 40, 20}, F_BODY_SMALL, col::alpha(col::on_surface_variant, 0.7f));
+    const bool card = s_update == UPD_AVAILABLE || s_update == UPD_INSTALLING || s_update == UPD_RESTARTING || s_update == UPD_INSTALL_FAILED;
+    if (!card) text(ver, {28, bottom - 32, kNavW - 40, 20}, F_BODY_SMALL, col::alpha(col::on_surface_variant, 0.7f)); // a card needs its room
     const u32 ink = col::on_tertiary_container, ink2 = col::alpha(col::on_tertiary_container, 0.8f);
     if (s_update == UPD_AVAILABLE) {
-        Rc c = {16, bottom - 164, kNavW - 32, 124};
+        Rc c = {16, bottom - 114, kNavW - 32, 106};
         fill(c, col::tertiary_container, 16);
-        text(L"Version " + s_update_tag + L" is out", {c.x + 16, c.y + 14, c.w - 32, 24}, F_LABEL, ink);
-        text(s_version.empty() ? L"A newer version" : L"You have " + s_version, {c.x + 16, c.y + 38, c.w - 32, 20}, F_BODY_SMALL, ink2);
-        if (button_tertiary(ID_UPDATE, {c.x + 16, c.y + 72, c.w - 32, 36}, L"Update now", ic::download)) install_update();
+        text(L"Version " + s_update_tag + L" is out", {c.x + 16, c.y + 8, c.w - 32, 24}, F_LABEL, ink);
+        text(s_version.empty() ? L"A newer version" : L"You have " + s_version, {c.x + 16, c.y + 32, c.w - 32, 20}, F_BODY_SMALL, ink2);
+        if (button_tertiary(ID_UPDATE, {c.x + 16, c.y + 60, c.w - 32, 36}, L"Update now", ic::download)) install_update();
         return;
     }
     if (s_update == UPD_INSTALLING || s_update == UPD_RESTARTING) {
         // M3 linear progress: the download's share, then full while the files are checked and swapped
-        Rc c = {16, bottom - 132, kNavW - 32, 92};
+        Rc c = {16, bottom - 100, kNavW - 32, 92};
         fill(c, col::tertiary_container, 16);
         const int phase = s_progress.phase;
         const long long done = s_progress.done, total = s_progress.total;
@@ -742,23 +744,24 @@ static void update_panel() {
     }
     if (s_update == UPD_INSTALL_FAILED) {
         // nothing was changed: try again, or take the release by hand
-        Rc c = {16, bottom - 190, kNavW - 32, 150}; // the navigation ends right above
+        Rc c = {16, bottom - 152, kNavW - 32, 148}; // the navigation ends right above
         fill(c, col::surface_high, 16);
         text(L"Update failed", {c.x + 16, c.y + 8, c.w - 32, 24}, F_LABEL, col::error);
         text(s_update_error + L". Your files are unchanged.", {c.x + 16, c.y + 30, c.w - 32, 52}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
         if (button_tonal(ID_UPDATE, {c.x + 16, c.y + 83, c.w - 32, 32}, L"Try again", ic::sync)) install_update();
-        if (button_text(ID_UPDATE_PAGE, {c.x + 16, c.y + 116, c.w - 32, 32}, L"Get it from GitHub", ic::download)) open_release();
+        if (button_text(ID_UPDATE_PAGE, {c.x + 16, c.y + 115, c.w - 32, 32}, L"Get it from GitHub", ic::download)) open_release();
         return;
     }
     const bool busy = s_update == UPD_CHECKING;
     const std::wstring label = busy ? L"Checking…" : L"Check for updates";
-    if (button_text(ID_UPDATE, {16, bottom - 98, text_width(label, F_LABEL) + 18 + 8 + 32, 36}, label, ic::sync, !busy)) check_updates();
+    if (button_text(ID_UPDATE, {16, bottom - 90, text_width(label, F_LABEL) + 18 + 8 + 32, 36}, label, ic::sync, !busy)) check_updates();
     if (s_update == UPD_LATEST)
-        text(L"You're up to date", {28, bottom - 58, kNavW - 40, 20}, F_BODY_SMALL, col::success);
-    else if (s_update == UPD_FAILED) text(L"Couldn't reach GitHub", {28, bottom - 58, kNavW - 40, 20}, F_BODY_SMALL, col::error);
+        text(L"You're up to date", {28, bottom - 50, kNavW - 40, 20}, F_BODY_SMALL, col::success);
+    else if (s_update == UPD_FAILED) text(L"Couldn't reach GitHub", {28, bottom - 50, kNavW - 40, 20}, F_BODY_SMALL, col::error);
 }
 
 static void maps_scan(); // the Maps page
+static AccountApp account_app();
 
 static void nav() {
     using namespace ui;
@@ -784,6 +787,7 @@ static void nav() {
         y += items[i].main ? main_pitch : other_pitch;
         if (items[i].page == s_page) at = rects[i];
     }
+    if (s_page == 7) at = {-kNavW, main_y, kNavW - 32, main_h}; // the account's card shows by itself
     // the active indicator slides between items
     const float ind_y = anim(ID_NAV + 9, at.y, 18), ind_h = anim(ID_NAV + 8, at.h, 18);
     fill({at.x, ind_y, at.w, ind_h}, col::secondary_container, ind_h / 2);
@@ -802,8 +806,16 @@ static void nav() {
             close_popup();
             if (s_page == 4 || s_page == 6) maps_scan();
             community_leave();
+            account_leave();
             request_frame();
         }
+    }
+    if (account_card(account_app(), {12, H - kFooterH - 64, kNavW - 24, 54}, s_page == 7) && s_page != 7 && !s_room) {
+        s_page = 7;
+        close_popup();
+        community_leave();
+        account_leave();
+        request_frame();
     }
     if (s_update != UPD_INSTALL_FAILED) { // (that card needs the room) the project's pages, in the browser, side by side: a third row would reach update_panel()'s cards
         const Rc r = {16, y, 106, other_h}; // Discord: a speech bubble (neither icon font has one here)
@@ -1740,9 +1752,6 @@ static float notes_list(const std::vector<NoteLine>& notes, Rc view, float& scro
 struct OnlineIds { int state = 0; std::wstring key; uint64_t build = 0, disc = 0; int proto = 0; } static s_ids; // 0 none, 1 asking, 2 known, 3 failed
 static std::mutex s_ids_mutex;
 static std::string s_code;      // the room code being typed
-static std::string s_name;      // the nickname being typed (its cleaned copy is g_settings.nickname)
-static bool s_name_on = false;  // keys go to the nickname, not the room code
-static bool s_name_read = false; // s_name holds the settings' nickname
 static bool s_list_on;          // the room list runs (online_list_start)
 
 static void online_changed() { plat::post(MSG_ONLINE, 0); }
@@ -1810,7 +1819,7 @@ static void online_tick() {
     const bool quick_wait = s_room && v.quick && !v.between && !v.playing && (v.stage == 1 || v.stage == 4);
     const bool page = s_page == 3 && !first_start_on(); // the game may not be made yet
     const bool want = page && s_disc.state == 1 && (s_room ? quick_wait : !s_game);
-    if (!s_room) plat::text_input((page && !s_game) || (s_page == 6 && community_typing()));
+    if (!s_room) plat::text_input((page && !s_game) || (s_page == 6 && community_typing()) || (s_page == 7 && account_typing()));
     uint64_t build = 0, disc = 0;
     if (want && !s_list_on && online_ids(build, disc)) {
         online_list_start(g_settings.match_server, build, disc, online_changed);
@@ -1877,6 +1886,7 @@ static void room_ended() {
     plat::kill_timer(TIMER_ROOM);
 }
 
+static std::string s_pass_sent;
 static void room_tick() {
     if (!s_room) return;
     online_tick();
@@ -1885,6 +1895,12 @@ static void room_tick() {
         return;
     }
     room_chat_new();
+    if (!s_rv.solo) { // who plays here, for the match server; again now and then, a line may be lost
+        static int turn;
+        const std::string p = community::pass();
+        if (p != s_pass_sent || turn++ % 20 == 0) room_link_send(("pass " + p).c_str());
+        s_pass_sent = p;
+    }
     if (s_rv.playing) plat::hide_window();      // the match's window is up
     else if (s_rv.between) plat::show_window(); // a battle is over: the next one is picked here
     if (s_rv.solo && s_rv.playing) s_solo_again = true; // when the battle ends the game ends: the room comes back
@@ -1900,6 +1916,7 @@ static void online_go(std::vector<std::string> args) {
     args.push_back("--control");
     args.push_back(std::to_string(port));
     s_room = true;
+    s_pass_sent = "?"; // this game has not heard it
     s_room_listed = std::find(args.begin(), args.end(), "--listed") != args.end();
     s_rv = RoomView();
     start(args, false);
@@ -2358,7 +2375,7 @@ static void room_chat_box(Rc r, const RoomView& v, const u32* team) {
     for (int i = first; i < (int)said.size(); i++) {
         const RoomChat& c = said[i];
         const float y = r.y + 6 + (i - first) * lh;
-        std::wstring who = c.player == v.me ? L"You" : !v.name[c.player].empty() ? plat::from_utf8(v.name[c.player])
+        std::wstring who = c.player == v.me ? L"You" : !v.name[c.player].empty() ? (v.reg[c.player] ? L"" : L"[GUEST]") + plat::from_utf8(v.name[c.player])
                                                      : L"Player " + std::to_wstring(c.player + 1);
         who += L":";
         const float ww = text_width(who, F_LABEL) + 8;
@@ -2373,6 +2390,15 @@ static void room_chat_box(Rc r, const RoomView& v, const u32* team) {
     text(typed ? plat::from_utf8(s_chat) + (s_chat_on ? L"|" : L"") : L"Say something", {in.x + 12, in.y, in.w - 24, in.h},
          F_BODY, typed ? col::on_surface : col::on_surface_variant);
     if (button_tonal(ID_ONL_SEND, {in.r() + 8, in.y, 88, ih}, L"Send", 0, !s_chat.empty() && chat_live(v))) chat_send();
+}
+
+// a player's name in its seat: narrow with six, so a guest's [GUEST] goes over the name there
+static void seat_name(const std::string& name, bool reg, Rc s) {
+    using namespace ui;
+    const float w = s.w - 22;
+    if (reg || text_width(L"[GUEST]" + plat::from_utf8(name), F_LABEL) <= w) { player_name(name, reg, {s.x + 14, s.y + 10, w, 20}, F_LABEL, col::on_surface); return; }
+    text(L"[GUEST]", {s.x + 14, s.y + 3, w, 16}, F_LABEL_SMALL, col::outline);
+    text(plat::from_utf8(name), {s.x + 14, s.y + 18, w, 20}, F_LABEL, col::on_surface);
 }
 
 static void page_room() {
@@ -2482,8 +2508,8 @@ static void page_room() {
         fill(s, st ? col::surface_high : col::surface_low, 12);
         if (st) fill({s.x, s.y, 6, s.h}, kTeam[k], 3);
         const std::wstring who = st && !v.name[k].empty() ? plat::from_utf8(v.name[k]) : L"P" + std::to_wstring(k + 1);
-        text(who + (k == v.me && st ? L"  (you)" : L""), {s.x + 16, s.y + 10, s.w - 24, 20}, F_LABEL,
-             st ? col::on_surface : col::on_surface_variant);
+        if (st && !v.name[k].empty()) seat_name(v.name[k], v.reg[k], s);
+        else text(who + (k == v.me && st ? L"  (you)" : L""), {s.x + 16, s.y + 10, s.w - 24, 20}, F_LABEL, st ? col::on_surface : col::on_surface_variant);
         static const wchar_t* const kState[] = {L"Empty", L"Joining...", L"In", L"Ready"};
         std::wstring state = k == 0 && st ? L"Host" : kState[std::clamp(st, 0, 3)];
         if (st && k != v.me && v.ping[k] >= 0) state += L"  \u00B7  " + std::to_wstring(v.ping[k]) + L" ms";
@@ -2545,15 +2571,8 @@ void app_char(wchar_t c) {
         return;
     }
     if (s_page == 6) { community_char(c); return; }
+    if (s_page == 7 || (s_page == 3 && account_kind() != ACC_GUEST && account_kind() != ACC_PLAYER)) { account_char(c); return; }
     if (s_page != 3 || s_game) return;
-    if (s_name_on) { // the nickname: printable ASCII, saved as it is typed
-        if (c == L'\b') { if (!s_name.empty()) s_name.pop_back(); }
-        else if (c >= L' ' && c <= L'~' && (int)s_name.size() < NICKNAME_MAX && !(c == L' ' && s_name.empty())) s_name += (char)c;
-        g_settings.nickname = settings_nickname(s_name);
-        save();
-        plat::redraw();
-        return;
-    }
     if (c == L'\b') { if (!s_code.empty()) s_code.pop_back(); }
     else {
         const char u = (char)towupper(c);
@@ -2568,7 +2587,7 @@ static float s_rooms_scroll = 0;
 static void room_rows(const OnlineList& L, Rc view, bool ready) {
     using namespace ui;
     const tbm::About mine = my_about();
-    const float gap = 6, tx = 214, tw = view.w - tx - 96; // the text's column, clear of the button
+    const float gap = 6, tx = 334, tw = view.w - tx - 96; // the text's column, clear of the button
     std::vector<std::wstring> why;
     std::vector<float> h;
     float total = -gap;
@@ -2589,8 +2608,9 @@ static void room_rows(const OnlineList& L, Rc view, bool ready) {
         fill(row, r.can_join ? col::surface_high : col::surface_low, 10);
         const u32 ink = r.can_join ? col::on_surface : col::on_surface_variant;
         text(plat::from_utf8(r.code), {row.x + 14, row.y, 90, 40}, F_TITLE, ink);
-        text(std::to_wstring(r.players) + L" of 6 players", {row.x + 104, row.y, 104, 40}, F_BODY_SMALL, col::on_surface_variant);
-        if (r.told) text(about_line(r.about), {row.x + tx, row.y, tw, 40}, F_BODY_SMALL, ink);
+        if (!r.host.empty()) player_name(r.host, r.reg, {row.x + 92, row.y, 176, 40}, F_LABEL, ink);
+        text(std::to_wstring(r.players) + L" of 6", {row.x + 276, row.y, 50, 40}, F_BODY_SMALL, col::on_surface_variant);
+        if (r.told) text(r.can_join ? L"Version " + plat::from_utf8(tbm::about_version(r.about)) : about_line(r.about), {row.x + tx, row.y, tw, 40}, F_BODY_SMALL, ink);
         if (r.can_join) {
             if (button_tonal(ID_ONL_ROOM + (int)k, {row.r() - 80, row.y + 4, 72, 32}, L"Join", 0, ready)) online_go({"--code", r.code});
         } else {
@@ -2612,6 +2632,9 @@ static void page_online() {
     const float cx = content_x(), cw = content_w();
     const bool server = !g_settings.match_server.empty();
     const bool ready = s_disc.state == 1 && !s_game;
+    const AccountKind who = account_kind();
+    if (who != ACC_GUEST && who != ACC_PLAYER) { account_ask(account_app()); return; }
+    if (who == ACC_PLAYER) community::pass(); // here by the time a room opens
     page_header(L"Online", L"Up to four players over the internet, up to six on custom maps with enough bases.");
 
     // ways in: Quick Match and a new room on the first line, a friend's code on the second
@@ -2632,26 +2655,15 @@ static void page_online() {
     const float ky = mc.y + 104, lw = text_width(L"Got a code? Type it:", F_BODY) + 16;
     text(L"Got a code? Type it:", {mc.x + 20, ky, lw, 40}, F_BODY, col::on_surface_variant);
     const float kx = mc.x + 20 + lw;
-    if (clicked(ID_ONL_CODE, {kx, ky, 5 * 36, 40})) s_name_on = false;
     for (int i = 0; i < 5; i++) {
         Rc b = {kx + i * 36, ky, 32, 40};
         const bool cur = (int)s_code.size() == i;
         fill(b, col::surface_highest, 8);
-        if (cur && ready && !s_name_on) stroke(b, col::primary, 8, 2);
+        if (cur && ready) stroke(b, col::primary, 8, 2);
         if (i < (int)s_code.size()) text(std::wstring(1, (wchar_t)s_code[i]), b, F_TITLE, col::on_surface, A_CENTER);
     }
     if (button_filled(ID_ONL_JOIN, {kx + 5 * 36 + 10, ky, 96, 40}, L"Join", 0, ready && server && s_code.size() == 5))
         online_go({"--code", s_code});
-    // the nickname the other players see (the game's player list, the waiting room): click, then type
-    if (!s_name_read) { s_name = g_settings.nickname; s_name_read = true; }
-    const Rc nb = {mc.r() - 20 - 200, ky, 200, 40};
-    if (clicked(ID_ONL_NAME, nb)) s_name_on = true;
-    fill(nb, col::surface_highest, 8);
-    if (s_name_on && !s_game) stroke(nb, col::primary, 8, 2);
-    const bool typed = !s_name.empty() || s_name_on;
-    text(typed ? plat::from_utf8(s_name) + (s_name_on ? L"|" : L"") : L"Your name", {nb.x + 14, nb.y, nb.w - 28, nb.h},
-         F_BODY, typed ? col::on_surface : col::on_surface_variant);
-
     // the server's listed rooms
     Rc lc = {cx, 292, cw, H - kFooterH - 292 - 16};
     fill(lc, col::surface_container, 16);
@@ -3859,9 +3871,19 @@ static CommunityApp community_app() {
     a.play = [](const std::string& id) { s_solo_want = id; solo_go(); };
     return a;
 }
+static AccountApp account_app() {
+    AccountApp a;
+    a.page = {content_x(), 0, content_w(), ui::H - kFooterH};
+    a.header = page_header;
+    a.fit = text_fit;
+    a.buddy = buddy;
+    a.save = save;
+    return a;
+}
 // what its worker threads left: a line to say, levels that came or went
 static void community_news() {
     if (community::take_maps_changed()) maps_scan();
+    account_keep(account_app());
     const std::wstring n = community::take_news();
     if (!n.empty()) snack(n);
 }
@@ -3896,7 +3918,7 @@ static void draw() {
     if (draw_first_start()) return;
     pics_tick({});   // the maps' pictures, made once a launcher run
     const bool asks = s_page == 6 && community_modal();
-    ui::set_modal(s_dlg || s_picker || s_hud || asks);
+    ui::set_modal(s_dlg || s_picker || s_hud || asks || (s_page == 7 && account_modal()));
     if (s_page != 3 && !s_room) online_tick(); // the ONLINE page was left: its list and its typing stop
     if (s_page != 1 || s_tab != 4) s_cap_action = -1; // the Buttons tab was left while a key slot waited
     nav();
@@ -3905,6 +3927,7 @@ static void draw() {
     else if (s_page == 3) page_online();
     else if (s_page == 4) page_maps();
     else if (s_page == 5) page_solo();
+    else if (s_page == 7) account_draw(account_app());
     else if (s_page == 6) {
         community::files(community_files()); // the disc may have been changed
         community_draw(community_app());
@@ -3915,6 +3938,7 @@ static void draw() {
     ui::modal_drawing(true);
     picker_draw();
     if (asks && !s_dlg && !s_hud) community_dialog(community_app());
+    if (s_page == 7 && account_modal() && !s_dlg && !s_hud) account_dialog(account_app());
     ui::modal_drawing(false);
     update_dialog();
     ui::modal_drawing(true); // the title bar's minimize and close work under the pop-up too
@@ -3941,6 +3965,62 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_tab = s.tab;
         if (s.page == 4) maps_scan();
         ui::snapshot(dir + L"launcher_" + s.name + L".png", draw, 2);
+    }
+    account_shots(dir, draw, s_page);
+    { // a registered player's rooms and waiting room
+        community::View me;
+        me.signed_in = me.asked = true;
+        me.who = L"Mattia";
+        me.nick = "Mattia";
+        community::feed(me);
+        s_page = 3;
+        OnlineList l;
+        l.state = ONL_OK;
+        const int disc_was = s_disc.state;
+        const auto room = [&](const char* code, int players, const char* host, bool reg, bool can) {
+            OnlineRoom r;
+            r.code = code;
+            r.players = players;
+            r.host = host;
+            r.reg = reg;
+            r.told = true;
+            r.can_join = can;
+            r.same = can ? tbm::SAME_BUILD | tbm::SAME_DISC : 0;
+            r.about = tbm::about_make(can ? "0.18.0" : "0.17.0", can ? 34 : 33, "SCES-02986");
+            (can ? l.total : l.others)++;
+            l.rooms.push_back(r);
+        };
+        room("KQ7RM", 3, "PlayerOne", true, true);
+        room("W2HTC", 2, "Lucky Luca", false, true);
+        room("B9XNP", 1, "Snowy", true, true);
+        room("H8TWC", 2, "", false, false);
+        online_list_feed(l);
+        const std::wstring ver_was = s_version, title_was = s_disc.title;
+        s_disc.state = 1;
+        s_disc.title = L"Team Buddies";
+        s_version = L"0.18.0";
+        s_ids.proto = 34;
+        ui::snapshot(dir + L"launcher_account_rooms.png", draw, 2);
+        s_room = true;
+        s_rv = RoomView();
+        s_rv.heard = s_rv.host = s_rv.can_start = true;
+        s_rv.stage = 4;
+        s_rv.code = "KQ7RM";
+        s_rv.count = 4;
+        s_rv.slots = 6;
+        const char* const names[] = {"Mattia", "Lucky Luca", "Snowy", "Nomescelto"};
+        for (int k = 0; k < 4; k++) { s_rv.slot[k] = 3; s_rv.name[k] = names[k]; s_rv.reg[k] = k == 0 || k == 2; s_rv.ping[k] = k ? 20 + 14 * k : -1; }
+        ui::snapshot(dir + L"launcher_account_room6.png", draw, 2);
+        s_rv.slots = 4;
+        ui::snapshot(dir + L"launcher_account_room4.png", draw, 2);
+        s_room = false;
+        s_rv = RoomView();
+        s_disc.state = disc_was;
+        s_disc.title = title_was;
+        s_version = ver_was;
+        s_ids.proto = 0;
+        online_list_feed(OnlineList());
+        community::feed(community::View());
     }
     s_page = 6;
     community_shots(dir, draw);
@@ -4430,10 +4510,12 @@ void app_key_enter() {
         return;
     }
     if (s_page == 3) { // the ONLINE page: Enter joins the room whose code is typed
+        if (account_kind() != ACC_GUEST && account_kind() != ACC_PLAYER) { account_enter(account_app()); return; }
         if (!s_room && s_code.size() == 5 && s_disc.state == 1 && !g_settings.match_server.empty()) online_go({"--code", s_code});
         return;
     }
     if (s_page == 6) { community_enter(); return; }
+    if (s_page == 7) { account_enter(account_app()); return; }
     if (s_page == 0 && !ui::popup_open() && (s_disc.state == 1 || s_disc.state == 2)) play(); // play() refuses during an update
     if (s_page == 5 && !ui::popup_open() && can_solo()) solo_new();
 }
