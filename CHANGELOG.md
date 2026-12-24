@@ -5,7 +5,8 @@
 ### Added
 - Launcher: a link to the Facebook page (news) in the menu, beside the Discord one.
 - Launcher: a **Community** page with the maps other players shared. Look for one, get it, play it, and share yours after
-  signing in with Discord. Each map is checked before it shows, and is put together from your own disc.
+  signing in with Discord. Each map is checked before it shows, and is put together from your own disc. An **SD** or **HD**
+  label says which graphics it was made for, and you can list only one of the two; it plays with either.
 - Launcher: your **account** is at the bottom of the menu. Sign in with Discord and pick a nickname that nobody else can take: the
   rooms and the open rooms' list mark you as a registered player. Without an account you choose a name once, the first time you
   open Online, and the others see it as **[GUEST]Name**, in the battle too.
@@ -13,6 +14,9 @@
 ### Changed
 - Launcher: a new look, the web site's. Each section is a piece of ground of its own, with the new logo, fonts and icons, and in
   a room every player has their buddy over their seat. Everything is where it was.
+- Launcher: a switch for the **HD graphics (BETA)** at the bottom of every page, off at first. Turning it on picks the hardware
+  renderer too.
+- Launcher: the HUD style and Text choices are gone from Settings, and so is the question about the new HUD at the first start.
 
 ### Removed
 - The USA disc (SLUS-00869) and the European one in English, French and German (SCES-01923) are no longer supported: this

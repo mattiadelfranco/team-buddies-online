@@ -17,6 +17,7 @@ struct Entry {                 // a map of the catalogue
     std::wstring name, author, description, label;
     std::string date;          // 2026-12-23
     std::vector<std::string> modes;   // deathmatch, bombball, domination, capture; empty: the base map's
+    bool hd = false;           // drawn for the HD graphics; it plays without them too
     int base = -1, downloads = 0, version = 0;
     long long recipe_size = 0, media_size = 0;
     std::string package, recipe;      // SHA-256, lower-case hex
@@ -26,10 +27,12 @@ struct Mine {                  // a map of the signed-in author, as its newest v
     std::wstring name, reason; // reason: why it was not accepted, or was taken down
     std::string state;         // pending, approved, rejected, revoked, withdrawn
     int base = -1, version = 0, downloads = 0;
+    bool hd = false;
     bool withdrawn = false, published = false;  // published: a version of it is in the catalogue
 };
 struct Ask {                   // what Explore shows
     std::string text, mode;    // mode: "" all
+    std::string graphics;      // sd, hd; "" both
     bool popular = false;
 };
 struct Share {                 // a level made ready to be sent, for the author to look at before it goes

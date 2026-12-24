@@ -51,6 +51,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `aspect` | `4:3`, `16:9` (default), `wide` (the window's shape), `stretch`, `pixels` (whole-number scaling) |
 | `widescreen_hack` | widens the 3D view (to 16:9, or to the window's shape with `aspect = wide`); use it with `aspect = 16:9` or `wide`: with `stretch` in a 4:3 window the 3D looks squeezed (default `true`; the HUD stays in the screen's corners, see `widescreen_2d`) |
 | `widescreen_2d` | with `widescreen_hack`: screens without 3D stay 4:3, the HUD keeps its width (default `true`) |
+| `hd_graphics` | BETA. `true`: the game drawn in the new HD look; `false` (default): as on the PlayStation. The switch is at the bottom of the launcher; the game reads it when it starts (hardware renderer) |
 | `hud_style` | `original` (default): the game's own HUD; `modern`: health above ammo in the bottom-left corner and the timer at the top, redrawn as crisp pixel art (digits in the Pixel Operator font) at a whole number of screen pixels (hardware renderer, with `widescreen_2d`) |
 | `hud_scale` | the battle HUD's size in percent, 50–100 (default `100`, the original): health, ammo, the map and the timer get smaller towards their own corner or edge (hardware renderer, with `widescreen_2d`) |
 | `hud_asked` | `false` (default): the launcher shows the modern HUD once when it opens and asks whether to turn it on (`hud_style = modern`, `hud_scale = 75`); it then writes `true` |

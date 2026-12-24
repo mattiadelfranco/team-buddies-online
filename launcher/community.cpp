@@ -153,6 +153,7 @@ bool entry(const Json& j, Entry& e) {
             const std::string w = word(&x, kLower, 1, 16);
             if (!w.empty() && e.modes.size() < 4) e.modes.push_back(w);
         }
+    e.hd = word(j.get("graphics"), kLower, 1, 2) == "hd";
     e.base = (int)number(j.get("base"), -1, 45);
     e.downloads = (int)number(j.get("downloads"), 0, 1000000000);
     e.version = (int)number(j.get("version"), 0, 1000000);
@@ -376,6 +377,7 @@ void list_page(int page) {
         std::string url = api("maps?page=" + std::to_string(page) + "&sort=" + (a.popular ? "popular" : "new"));
         if (!a.text.empty()) url += "&q=" + escaped(a.text);
         if (!a.mode.empty()) url += "&mode=" + a.mode;
+        if (!a.graphics.empty()) url += "&graphics=" + a.graphics;
         Json j;
         int status;
         std::wstring err;
@@ -584,6 +586,7 @@ void do_mine() {
         m.name = plain(last.get("name"), 100);
         m.reason = plain(last.get("reason"), 300);
         m.state = word(last.get("state"), kLower, 1, 16);
+        m.hd = word(last.get("graphics"), kLower, 1, 2) == "hd";
         m.base = (int)number(last.get("base"), -1, 45);
         m.version = (int)number(last.get("version"), 0, 1000000);
         for (const Json& o : v->arr) m.published = m.published || (!m.withdrawn && word(o.get("state"), kLower, 1, 16) == "approved");
