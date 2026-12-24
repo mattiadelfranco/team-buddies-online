@@ -204,6 +204,46 @@ REC_API void gte_write_ctrl(u32 reg, u32 v);
 REC_API void gte_command(u32 op);
 REC_API void rt_hook_frustum_planes(CPU* c); // after ENG 800AAA14 (the recompiler's return hooks): widescreen side planes
 
+// the loaded map's size (map_size.cpp): the game's own maps are 64 x 64 tiles and its code said so everywhere; the
+// recompiler's patches (recomp/map_size.inc) put these in the place of its numbers, so that a custom level can be
+// 16 to 120 tiles a side, in eights. On a 64 x 64 map every patched statement computes what the game's own did.
+REC_API extern u32 g_map_w, g_map_h;           // tiles
+#define MAP_W g_map_w
+#define MAP_H g_map_h
+#define MAP_HX (g_map_w << 8)                  // half the map in world units, 512 a tile (16384)
+#define MAP_HZ (g_map_h << 8)
+#define MAP_BW (g_map_w >> 3)                  // blocks of 8 x 8 tiles in a row, rows of them (8)
+#define MAP_BH (g_map_h >> 3)
+#define MAP_VROW ((g_map_w + 1u) * 8u)         // bytes of a row of corners (520) and of a row of tiles (1024)
+#define MAP_TROW (g_map_w * 16u)
+#define MAP_BIG (g_map_w != 64u || g_map_h != 64u)
+#define MAP_NS (MAP_BW * MAP_BH)                // the objects' sectors, one a block (64)
+// On a map of another size the port keeps in its own RAM what the game holds in 64 bits or 64 records: the mask of
+// the blocks in view and the one of all views (8 words each: a block a bit, 32 / MAP_BW rows of blocks a word, the
+// game's own layout at 8 x 8), and the table of the sectors (108 bytes each, at the most 15 x 15)
+const u32 MAP_VIS = PORT_RAM + 0x40000, MAP_VIS_ALL = MAP_VIS + 32, MAP_SECT_BIG = PORT_RAM + 0x41000;
+REC_API void map_size_level(CPU* c);
+REC_API void map_size_reset();
+REC_API u32 map_vis_words();
+REC_API u32 map_vis_rows(u32 z);
+REC_API u32 map_vis_any();
+REC_API void map_vis_union();
+REC_API void map_vis_clear();
+REC_API void map_vis_restore();
+REC_API u32 map_vis_count();
+REC_API u32 map_vis_nth(u32 n);
+REC_API u32 map_vis_point(u32 place);
+REC_API void map_ray_reset();
+REC_API bool map_ray_seen(u32 sector);
+// the difference of two places, which the game's code cuts to 16 bits: a 64 x 64 map is 32768 units wide and it fits;
+// on a bigger one two places can be further apart, and the difference is held at the most 16 bits take, so that
+// what is far stays far, on the right side
+static inline u32 map_d16(u32 d) {
+    if (!MAP_BIG) return d;
+    const s32 v = (s32)d;
+    return (u32)(v > 32767 ? 32767 : v < -32767 ? -32767 : v);
+}
+
 // more than four players (six.cpp); called from the recompiler's patches (recomp.cpp: k_patches), only with g_six on
 REC_API extern bool g_six;
 REC_API void six_session(int players);
