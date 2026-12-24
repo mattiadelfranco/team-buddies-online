@@ -25,7 +25,9 @@ const u32 X0 = ra(0x800BE008u), Z0 = ra(0x800BE010u), X1 = ra(0x800BE01Cu), Z1 =
 // in squares, heights up from the ground's level
 const double OUT = 0.25, FOOT = 0.6, WIDE = 48, HIGH = 12; // the wall beyond the rim, its foot, the picture's size above that: what it has more goes below
 const double DEEP_DOWN = 12;                              // how far what has no picture goes on down
+const double PAST = 24;                                   // how far a wall goes on past its corner where the camera is outside there
 const int ROWS = 12;                                      // of bushes, where the wall is left out
+const double HALF = 0.7;                                  // of the way from one bush to the next, and a little
 const int BEND = 12;                                      // steps of a corner's quarter circle
 
 struct Rim { double in[2], out[2], along, away[2]; }; // a point of the rim, of the wall, its place along it (0..1), outwards
@@ -192,18 +194,19 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
     for (auto& c : tint) hd_env_tone(c[0], c[1], c[2]);
     static const u8 WHITE[3] = {255, 255, 255};
     const int cells = repeats * HD_BACK_COLUMNS;
-    for (size_t i = 1; i < r.size() && !cam.strip; i++) {
-        const Rim& a = r[i - 1], & b = r[i];
-        const double foot = FOOT + HIGH - s_tall;
+    const double foot = FOOT + HIGH - s_tall;
+    // which side of it is seen: the sign of the triangle in the camera's space, whatever is behind the camera
+    auto faces = [&](const Rim& a, const Rim& b) {
+        const Clip p = see(a.out[0], a.out[1], foot), q = see(b.out[0], b.out[1], foot), t = see(a.out[0], a.out[1], FOOT + HIGH);
+        return p.x * (q.y * t.w - q.w * t.y) - p.y * (q.x * t.w - q.w * t.x) + p.w * (q.x * t.y - q.y * t.x) > 0;
+    };
+    auto upright = [&](const Rim& a, const Rim& b) { // a piece of the wall
         const Clip w[4] = {see(a.out[0], a.out[1], foot), see(b.out[0], b.out[1], foot), see(a.out[0], a.out[1], FOOT + HIGH), see(b.out[0], b.out[1], FOOT + HIGH)};
-        // which side of it is seen: the sign of the triangle in the camera's space, whatever is behind the camera
-        const bool inside = w[0].x * (w[1].y * w[2].w - w[1].w * w[2].y) - w[0].y * (w[1].x * w[2].w - w[1].w * w[2].x) +
-                            w[0].w * (w[1].x * w[2].y - w[1].y * w[2].x) > 0;
-        if (inside && !hidden(w, 4)) {
+        if (!hidden(w, 4)) {
             const double from = a.along * cells, to = b.along * cells;
             for (double u = from; u < to - 1e-9;) { // the picture is read in cells: cut where they meet
                 const double e = std::min(to, std::floor(u + 1e-9) + 1), s0 = (u - from) / (to - from), s1 = (e - from) / (to - from);
-                const int column = (int)std::floor(u + 1e-9), cell = HD_BACK_COLUMNS - 1 - column % HD_BACK_COLUMNS; // seen from inside, the way round runs leftwards
+                const int column = (int)std::floor(u + 1e-9), cell = HD_BACK_COLUMNS - 1 - (column % HD_BACK_COLUMNS + HD_BACK_COLUMNS) % HD_BACK_COLUMNS; // seen from inside, the way round runs leftwards
                 const double u0 = 1 - (u - column), u1 = 1 - (e - column);
                 auto at = [&](double s, double up) { return see(a.out[0] + (b.out[0] - a.out[0]) * s, a.out[1] + (b.out[1] - a.out[1]) * s, foot + up); };
                 for (int row = 0; row < 2; row++) {
@@ -214,10 +217,33 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
                 u = e;
             }
         }
-        if (inside) { // below the picture
-            const Clip d[4] = {w[0], w[1], see(a.out[0], a.out[1], foot - DEEP_DOWN), see(b.out[0], b.out[1], foot - DEEP_DOWN)};
-            if (!hidden(d, 4)) quad(back, vertex(d[0], 0, 0, tint[EVEN], -1), vertex(d[1], 0, 0, tint[EVEN], -1), vertex(d[2], 0, 0, tint[EVEN], -1), vertex(d[3], 0, 0, tint[EVEN], -1));
+        const Clip d[4] = {w[0], w[1], see(a.out[0], a.out[1], foot - DEEP_DOWN), see(b.out[0], b.out[1], foot - DEEP_DOWN)}; // below the picture
+        if (!hidden(d, 4)) quad(back, vertex(d[0], 0, 0, tint[EVEN], -1), vertex(d[1], 0, 0, tint[EVEN], -1), vertex(d[2], 0, 0, tint[EVEN], -1), vertex(d[3], 0, 0, tint[EVEN], -1));
+    };
+    if (!cam.strip) {
+        size_t from[4], to[4]; // the four sides, without the bends between them
+        int sides = 0;
+        for (size_t i = 1; i < r.size() && sides < 4; i++) {
+            if (r[i].away[0] != r[i - 1].away[0] || r[i].away[1] != r[i - 1].away[1]) continue;
+            from[sides] = i - 1;
+            while (i + 1 < r.size() && r[i + 1].away[0] == r[i].away[0] && r[i + 1].away[1] == r[i].away[1]) i++;
+            to[sides++] = i;
         }
+        // where the camera is outside a side, the walls beside it go on straight past their corner with it: it looks along them
+        for (int k = 0; k < sides && sides == 4; k++) {
+            const Rim& a = r[from[k]], & b = r[to[k]];
+            if (!faces(a, b)) continue;
+            const double l = std::hypot(b.out[0] - a.out[0], b.out[1] - a.out[1]), dx = (b.out[0] - a.out[0]) / l, dz = (b.out[1] - a.out[1]) / l;
+            for (const int end : {-1, 1}) {
+                const int n = (k + 4 + end) & 3;
+                if (faces(r[from[n]], r[to[n]])) continue;
+                Rim c = end < 0 ? a : b;
+                c.out[0] += dx * PAST * end; c.out[1] += dz * PAST * end;
+                c.along += end * PAST * (b.along - a.along) / l;
+                if (end < 0) upright(c, a); else upright(b, c);
+            }
+        }
+        for (size_t i = 1; i < r.size(); i++) if (faces(r[i - 1], r[i])) upright(r[i - 1], r[i]);
     }
     // where the camera is outside: rows of bushes straight down from the rim, where the game has its strip, each row over the
     // one above it. The first one's tops are behind the ground, which is drawn later, so nothing shows between the two.
@@ -226,6 +252,8 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
         const Clip p = see(x, z, 0), q = see(x + dx, z + dz, 0), t = see(x, z, 1);
         return p.x * (q.y * t.w - q.w * t.y) - p.y * (q.x * t.w - q.w * t.x) + p.w * (q.x * t.y - q.y * t.x) < 0;
     };
+    std::vector<double> way = {0}; // of the rim's points, along it
+    for (size_t i = 1; i < r.size(); i++) way.push_back(way.back() + std::hypot(r[i].in[0] - r[i - 1].in[0], r[i].in[1] - r[i - 1].in[1]));
     for (int row = 0; row < ROWS; row++) {
         const double out = 0.02;
         double next = row & 1 ? 0.6 : 0, at = 0;
@@ -239,7 +267,15 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
             for (; next < at + l; next += 1.2, n++) {
                 const double t = next - at, x = ax + dx * t, z = az + dz * t, size = 0.95 + 0.4 * (hdp::dice(n, row) % 100) / 100;
                 if (!outside(x, z, dx, dz)) continue;
-                const double up = high(a.in) + (high(b.in) - high(a.in)) * t / l + 0.55 - row * 0.62 - 0.25 * (hdp::dice(row, n) % 100) / 100;
+                double up = high(a.in) + (high(b.in) - high(a.in)) * t / l + 0.55 - row * 0.62 - 0.25 * (hdp::dice(row, n) % 100) / 100;
+                if (!row) for (size_t j = 1; j < r.size(); j++) { // not below the rim beside its middle, however steep that is
+                    const double from = way[j - 1] - way[i - 1] - t, to = way[j] - way[i - 1] - t;
+                    if (to - from < 1e-6 || from > HALF || to < -HALF) continue;
+                    for (int k = 0; k <= 8; k++) {
+                        const double off = std::clamp(from + (to - from) * k / 8, -HALF, HALF);
+                        up = std::max(up, high(r[j - 1].in) + (high(r[j].in) - high(r[j - 1].in)) * (off - from) / (to - from) + size - std::sqrt(size * size - off * off) + 0.04);
+                    }
+                }
                 auto on = [&](double q, double k) { return see(x + dx * k * std::cos(q), z + dz * k * std::cos(q), up - size + k * std::sin(q)); };
                 const Clip box4[4] = {see(x - dx * size, z - dz * size, up), see(x + dx * size, z + dz * size, up), see(x - dx * size, z - dz * size, up - size - DEEP_DOWN), see(x + dx * size, z + dz * size, up - size - DEEP_DOWN)};
                 if (hidden(box4, 4)) continue;
