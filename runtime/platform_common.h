@@ -112,6 +112,7 @@ struct BuildIcon {
 };
 const int BUILD_ICONS = 8;
 bool build_icon_crop(BuildIcon& i); // without its empty border, so that every item fills its place alike; false: nothing in it
+bool build_hud_rising(int sprite, int x, int z, BuildIcon& out, int& team); // the item's picture that goes up from the pad near (x, z), and its team
 bool build_hud_toy_picture(int toy, BuildIcon& out);   // the game's picture of a toy, cropped (this map's: false if it has none)
 bool build_hud_item_picture(int item, BuildIcon& out); // of the item a team builds (1 to 11)
 struct BuildIcons { BuildIcon icon[BUILD_ICONS]; unsigned version = 0; };

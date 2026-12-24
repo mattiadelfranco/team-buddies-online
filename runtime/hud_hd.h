@@ -109,3 +109,20 @@ float hd_line(VecPic& p, const std::string& s, float x, float y, float h, float 
 // game's sheet (0 to 15); false: no drawing for that one
 bool hd_say(VecPic& p, int cell, float x, float y, float size);
 void hd_time_up(VecPic& p, float x, float y, float h); // the crossed clock, a circle h high round (x, y)
+
+// hd_mark.cpp: the marks that float over things in the battle
+struct HdButton { // what the player presses, as the port knows it now
+    enum Kind { PLAYSTATION, XBOX, KEY, MOUSE } kind = PLAYSTATION;
+    int id = 0;       // a pad's: 0 cross, 1 circle, 2 square, 3 triangle (their places on the Xbox one: A, B, X, Y)
+    int mouse = 0;    // key_mouse (keys.h): 1 left, 2 middle, 3 right, 4 and 5 the side ones, 6 the wheel, 7 up, 8 down
+    std::string cap;  // a key's
+};
+float hd_button_width(const HdButton& b, float h);
+void hd_button(VecPic& p, const HdButton& b, float x, float y, float h);     // round (x, y), h pixels high
+void hd_arrow_down(VecPic& p, float x, float y, float h, u32 colour = 0xF6C81C); // round (x, y); "this one"
+void hd_prompt(VecPic& p, const HdButton& b, float x, float y, float h);     // the button over the arrow, h high in all
+u32 hd_team_colour(int team); // hud_hd.cpp
+enum HdOrder { HD_ATTACK, HD_BUILD, HD_DEFEND };
+void hd_order(VecPic& p, HdOrder o, float x, float y, float h);              // the order given to a buddy, over its head
+void hd_unit_bar(VecPic& p, float x, float y, float h, float full, int team); // the health of the one a medic or a mechanic is at
+void hd_corners(VecPic& p, float x, float y, float w, float h, float u);     // the binoculars' frame, w x h round (x, y)
