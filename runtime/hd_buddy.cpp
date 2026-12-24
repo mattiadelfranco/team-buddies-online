@@ -34,6 +34,7 @@ Rgb rgb(u32 c) { return {(float)(c >> 16 & 255), (float)(c >> 8 & 255), (float)(
 // ---------------------------------------------------------------- the unit
 constexpr u32 UNITS = ra(0x80110058u), UNIT_SIZE = 0x3A4;
 constexpr u32 ROW = UNITS & 0xFFF;
+u32 units() { return g_six ? SIX_UNITS : UNITS; } // with five or six teams the game keeps them elsewhere (six.cpp)
 constexpr bool KNOWN = ROW == 0x4EC; // the fields and shapes below were read on SCES-02986, the one table with that row
 const int HELD = 12, PAIN = 30, RELIEF = 60, FIERCE = 40, SHUT = 8, LONG_IDLE = 720; // vblanks: a face at least, hit, healed, after a shot, eyes shut, nothing done
 
@@ -104,7 +105,7 @@ bool hd_buddies() {
 
 void hd_buddy_unit(u32 u) {
     s_unit = HdBuddy();
-    if (!hd_buddies() || u < UNITS || (u - UNITS) % UNIT_SIZE || (u - UNITS) / UNIT_SIZE >= 64) return;
+    if (!hd_buddies() || u < units() || (u - units()) % UNIT_SIZE || (u - units()) / UNIT_SIZE >= 64) return;
     const u32 kind_at = mem_read32(u + 284), team_at = mem_read32(u + 792);
     if (!kind_at || !team_at) return;
     const u32 kind = mem_read32(kind_at), team = mem_read32(team_at), marks = mem_read32(u + 200), state = mem_read32(u + 264);
@@ -158,7 +159,7 @@ void hd_buddy_unit(u32 u) {
     HdBuddy& b = s_unit;
     b.unit = u; b.group = ++s_groups;
     b.look = (u8)look; b.team = (u8)team;
-    b.mood = m.mood == rest_of(look) && blinks((u - UNITS) / UNIT_SIZE, now) ? shut(m.mood) : m.mood;
+    b.mood = m.mood == rest_of(look) && blinks((u - units()) / UNIT_SIZE, now) ? shut(m.mood) : m.mood;
     b.frozen = frozen || killed_cold;
     b.holds = mem_read32(u + 188) || carries;
     b.asleep = m.mood == F_SLEEP;
@@ -166,7 +167,7 @@ void hd_buddy_unit(u32 u) {
     b.heal = m.healed > now && !dying ? 1 - (float)(m.healed - now) / RELIEF : 0;
     for (int i = 0; i < 3; i++) b.lean[i] = m.lean[i];
     static const bool tell = getenv("TB_HD_DUMP") != nullptr;
-    if (tell && (fresh || m.since == now)) plog("buddy %d kind %u team %u mood %d at %llu health %d/%d idle %d speed %.1f\n", (int)((u - UNITS) / UNIT_SIZE), kind, team, m.mood, (unsigned long long)now, health, full, (int)(now - m.busy), m.speed);
+    if (tell && (fresh || m.since == now)) plog("buddy %d kind %u team %u mood %d at %llu health %d/%d idle %d speed %.1f\n", (int)((u - units()) / UNIT_SIZE), kind, team, m.mood, (unsigned long long)now, health, full, (int)(now - m.busy), m.speed);
 }
 
 const u8 (&hd_buddy_team(int colour))[2][3] { return TEAMS[colour]; }
