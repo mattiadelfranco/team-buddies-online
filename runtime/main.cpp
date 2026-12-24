@@ -9,6 +9,7 @@
 #endif
 #include "ai_upscale.h"
 #include "psx.h"
+#include "remix.h"
 #include "texpack.h"
 #include <fstream>
 #include <sstream>
@@ -172,6 +173,7 @@ int main(int argc, char** argv) {
     texpack::init(g_base_dir);   // texture pictures: textures/ next to the game
 
     if (!cd_open(g_settings.disc)) fatal("Cannot open the disc image:\n%s", g_settings.disc.c_str());
+    remix_init();
     if (strcmp(game_code(), "SCES-02986") != 0)   // a generated/ folder of another disc: region_pal.inc's addresses are not its
         fatal("This program was recompiled from %s: only SCES-02986 is supported.", game_code());
     // the disc must carry the executable this build was recompiled from (SYSTEM.CNF: BOOT=cdrom:\SCES_029.86;1)

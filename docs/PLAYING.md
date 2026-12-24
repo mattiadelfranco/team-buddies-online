@@ -87,6 +87,29 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `match_server` | matchmaking server (`host[:port]`, default port 7847) for Quick Match and room codes; default: the project's public server; empty = direct play only |
 | `log_level` | 0 = errors only, 1 = warnings (default), 2 = live status log + console window |
 
+## Your own music
+
+Put MP3 files in a folder named `remix` next to the game (make it if it is not there): each one plays in place of the
+song it is named after, on this PC only. Online too: every player hears their own, the match does not change. A song without a file plays
+as on the disc, and **Remixed music** on the launcher's Game page (`remix` in the ini) turns them all off. A file can
+be longer or shorter than the song. Do not share files that contain the game's songs.
+
+| File | Where it plays |
+|---|---|
+| `menu.mp3`, `credits.mp3` | the menus and the park; the credits |
+| `get-ready.mp3` | the park, back from a mission |
+| `vr-training.mp3` | VR training |
+| `win.mp3`, `lose.mp3`, `last-seconds.mp3` | the end of a battle (played once); the last 20 seconds on the clock |
+| `battle-hill.mp3` | Battle Hill, That's Rubbish, Bow Wow Ker-Pow, On Yer Bike and the multiplayer-only maps |
+| `piggy-in-the-middle.mp3` | Piggy in the Middle, Country Vile, Quarrelsome Quarry |
+| `a-nile-ation.mp3` | A Nile-ation, Sphinx Jinx, Camel Strain, Who-Ra |
+| `flock-rocking-bleats.mp3` | Flock Rocking Bleats, Camouflage Sabotage, Nursery Crimes |
+| `sub-zero-hero.mp3` | Sub-Zero Hero, Herdy Birdy, Ice Scream, Kill 'Em 'n Scarper |
+| `chinese-burn.mp3` | Chinese Burn, Return to Sender, Chocks Wa-Hey, Mad Mechs |
+| `inflammable-cannibals.mp3` | Inflammable Cannibals, Fumble in the Jungle, Temple Tantrum, In for a Pound |
+| `gang-star.mp3` | Gang Star, Lava Palaver, Space City |
+| `rong-brothers.mp3` | The Rong Brothers, Ewe Fiend, Boss-A-Nova |
+
 ## Controls
 
 Keyboard and mouse (player 1), by default (*Modern* keys):

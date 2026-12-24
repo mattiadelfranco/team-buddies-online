@@ -8,6 +8,7 @@
 #include "texpack.h"
 #include "files.h"
 #include "mp3.h"
+#include "remix.h"
 #include <atomic>
 #include <chrono>
 #include <deque>
@@ -1312,6 +1313,12 @@ void cd_get_audio(s16* out, int frames) {
     for (int i = 0; i < frames; i++) {
         s16 l = 0, r = 0;
         if (s_audio.size() >= 2) { l = s_audio.front(); s_audio.pop_front(); r = s_audio.front(); s_audio.pop_front(); }
+        out[i * 2] = l;
+        out[i * 2 + 1] = r;
+    }
+    remix_mix(out, frames);
+    for (int i = 0; i < frames; i++) {
+        s16 l = out[i * 2], r = out[i * 2 + 1];
         if (s_muted) { l = r = 0; }
         int ol = (l * s_pvol_ll + r * s_pvol_rl) >> 7;
         int orr = (l * s_pvol_lr + r * s_pvol_rr) >> 7;
@@ -1542,8 +1549,10 @@ static void ev_read(int) {
             if (s_told != k) { s_told = k; plog("cd: %s: music track %u instead of %u\n", s_packs[k - 1].map.name.c_str(), chan, s_filter_chan); }
         }
         if (!(s_mode & 0x08) || (sub[0] == s_filter_file && sub[1] == chan)) {
-            if (battle_music && song_for(k)) song_decode(raw);   // its own music.mp3
-            else xa_decode(raw);
+            if (battle_music && song_for(k)) {   // its own music.mp3
+                remix_off();
+                song_decode(raw);
+            } else if (s_adpcm_mute || !remix_sector(lba, chan, (sub[2] & 0x80) != 0)) xa_decode(raw);
         }
         return;
     }
@@ -1606,11 +1615,13 @@ static void command(u8 cmd) {
     case 0x04: case 0x05: push_int(3, {stat()}, ACK); break;
     case 0x06: case 0x1B: // ReadN / ReadS
         s_read_n = cmd == 0x06;
+        if (s_setloc_pending) remix_pause();
         start_reading();
         push_int(3, {stat()}, ACK);
         break;
     case 0x07: s_stat |= ST_MOTOR; push_int(3, {stat()}, ACK); push_int(2, {stat()}, 300000); break;
     case 0x08:
+        remix_pause();
         s_reading = s_playing = false;
         sched_cancel(EV_CDROM_READ);
         push_int(3, {stat()}, ACK);
@@ -1619,6 +1630,7 @@ static void command(u8 cmd) {
         break;
     case 0x09: { // Pause
         bool was = s_reading || s_playing;
+        remix_pause();
         push_int(3, {stat()}, ACK);
         s_reading = s_playing = false;
         sched_cancel(EV_CDROM_READ);
@@ -1627,6 +1639,7 @@ static void command(u8 cmd) {
         break;
     }
     case 0x0A: // Init
+        remix_off();
         s_mode = 0;
         s_reading = s_playing = false;
         sched_cancel(EV_CDROM_READ);
@@ -1662,6 +1675,7 @@ static void command(u8 cmd) {
         break;
     }
     case 0x15: case 0x16: // SeekL / SeekP
+        remix_pause();
         s_reading = s_playing = false;
         sched_cancel(EV_CDROM_READ);
         if (s_setloc_pending) { s_pos = s_setloc; s_setloc_pending = false; }
@@ -1708,6 +1722,7 @@ void cd_init() {
     s_muted = s_adpcm_mute = false;
     s_vol_ll = 0x80; s_vol_lr = 0; s_vol_rl = 0; s_vol_rr = 0x80;
     s_pvol_ll = 0x80; s_pvol_lr = 0; s_pvol_rl = 0; s_pvol_rr = 0x80;
+    remix_off();
     memset(s_last_header, 0, sizeof s_last_header);
     s_play_track = 0;
     memset(s_sector, 0, sizeof s_sector);

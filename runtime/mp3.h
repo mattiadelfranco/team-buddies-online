@@ -16,8 +16,8 @@ public:
     void close();
     bool is_open() const;
     int rate() const;   // its sample rate (Hz), 0 none
-    // frames stereo frames (L, R) into l and r, from where it is; at its end it starts again
-    void read(int16_t* l, int16_t* r, size_t frames);
+    // frames stereo frames (L, R) into l and r, from where it is; at its end it starts again (loop) or silence follows
+    void read(int16_t* l, int16_t* r, size_t frames, bool loop = true);
     void rewind();
 
 private:

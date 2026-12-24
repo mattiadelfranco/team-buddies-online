@@ -134,6 +134,7 @@ void settings_load(const std::string& path) {
     I("volume", s.volume);
     I("music_volume", s.music_volume);
     I("effects_volume", s.effects_volume);
+    B("remix", s.remix);
     B("smooth_sound", s.smooth_sound);
     int ini_version = 1; // no ini_version: from before 2
     I("ini_version", ini_version);
@@ -304,6 +305,10 @@ bool settings_save(const std::string& path) {
         f << "; online: the music and the sound effects, in percent of volume, 0-100 (also in the battle's menu)\n";
         f << "music_volume = " << s.music_volume << "\n";
         f << "effects_volume = " << s.effects_volume << "\n";
+        f << "; the MP3 files in the folder remix, next to the game, play in place of the disc's songs (a song without one is\n";
+        f << "; the disc's): menu, win, lose, last-seconds, credits, vr-training, get-ready, rong-brothers, battle-hill,\n";
+        f << "; piggy-in-the-middle, a-nile-ation, flock-rocking-bleats, sub-zero-hero, chinese-burn, inflammable-cannibals, gang-star\n";
+        f << "remix = " << b(s.remix) << "\n";
         f << "; smoother sound: cubic interpolation of the game's samples (what you hear only; the game runs the same)\n";
         f << "smooth_sound = " << b(s.smooth_sound) << "\n";
         f << "; emulate a multitap on port 1 for 4 players\n";

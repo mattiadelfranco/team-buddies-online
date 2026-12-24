@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- Your own versions of the game's songs: MP3 files in the folder `remix`, next to the game, play in place of the disc's
+  (`menu.mp3`, `win.mp3`, `a-nile-ation.mp3`...; the whole list is in `docs/PLAYING.md`). A song without a file plays as on
+  the disc. **Remixed music** on the launcher's Game page turns them off. Online too: each player hears their own.
 - Launcher: a link to the Facebook page (news) in the menu, beside the Discord one.
 - Launcher: a **Community** page with the maps other players shared. Look for one, get it, play it, and share yours after
   signing in with Discord. Each map is checked before it shows, and is put together from your own disc.

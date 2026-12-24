@@ -54,7 +54,7 @@ bool Mp3::is_open() const { return m->open; }
 int Mp3::rate() const { return m->open ? (int)m->dec.sampleRate : 0; }
 void Mp3::rewind() { if (m->open) drmp3_seek_to_pcm_frame(&m->dec, 0); }
 
-void Mp3::read(int16_t* l, int16_t* r, size_t frames) {
+void Mp3::read(int16_t* l, int16_t* r, size_t frames, bool loop) {
     if (!m->open) {
         for (size_t i = 0; i < frames; i++) l[i] = r[i] = 0;
         return;
@@ -65,6 +65,7 @@ void Mp3::read(int16_t* l, int16_t* r, size_t frames) {
     for (int tries = 0; got < frames && tries < 2;) {
         const size_t n = (size_t)drmp3_read_pcm_frames_s16(&m->dec, frames - got, m->buf.data() + got * ch);
         got += n;
+        if (got < frames && !loop) break;
         if (got < frames) {   // its end: from the start again (twice with nothing read: give up, silence)
             drmp3_seek_to_pcm_frame(&m->dec, 0);
             tries = n ? 0 : tries + 1;
