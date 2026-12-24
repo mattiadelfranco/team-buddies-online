@@ -576,6 +576,7 @@ std::unordered_set<int> s_one_colour; // pictures of one colour
 std::unordered_set<int> s_widens; // of the things on the maps but the trees and houses
 std::unordered_map<int, std::array<int, 2>> s_gaps; // those with nothing between their shapes: in which rows
 std::unordered_set<int> s_half; // four sheets in one
+std::unordered_set<int> s_scenery; // all that scenery_picture and robot_picture made
 // The great robot's four sheets make one picture, the towers' too, and some of their faces go across them.
 int robot_picture(Seen& s, bool tower) {
     s.u = 0; s.v = 128;
@@ -584,6 +585,7 @@ int robot_picture(Seen& s, bool tower) {
     const int n = number(398 + !tower, hd_ground_virtual(), {(float)flash, 0, 0}, {});
     if (n < 0 || s_pictures.size() == had) return n;
     s_half.insert(n);
+    s_scenery.insert(n);
     for (int k = 0; k < 4; k++) {
         const float x = k & 1 ? 64.f : 0, y = k & 2 ? 64.f : 0;
         s.u = k & 1 ? 64 : 0; s.v = k & 2 ? 192 : 128;
@@ -612,6 +614,7 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     const size_t had = s_pictures.size();
     const int n = plain ? number(sheet > FARMHOUSE ? 391 : 390, own, {std::round(one.r), std::round(one.g), std::round(one.b)}, {}) : number(400 + sheet, own + 2 * end, {(float)(key & 0xFFFF), (float)(key >> 16), 0}, {});
     if (n < 0 || s_pictures.size() == had) return n;
+    s_scenery.insert(n);
     Canvas g{s_pictures.back(), 0, 0};
     Sheets q{g, [&](float x, float y) { return by(texel(s, (int)x, (int)y), glow); }, flash ? K_WHITE : K_INK};
     if (plain) { g.rect(-1, -1, 66, 66, one); s_one_colour.insert(n); if (sheet > FARMHOUSE) s_widens.insert(n); }
@@ -688,6 +691,7 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
 
 bool hd_picture_plain(int n) { return s_one_colour.count(n) != 0; }
 bool hd_picture_widens(int n) { return s_widens.count(n) != 0; }
+bool hd_picture_scenery(int n) { return s_scenery.count(n) != 0; }
 bool hd_picture_half(int n) { return s_half.count(n) != 0; }
 bool hd_picture_open(int n, int v) { const auto g = s_gaps.find(n); return g != s_gaps.end() && (v & 63) >= g->second[0] && (v & 63) <= g->second[1]; }
 

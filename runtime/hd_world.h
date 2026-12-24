@@ -109,6 +109,7 @@ const int HD_STRIP = 32000;                    // the strip under a virtual map'
 int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx = 0, float ly = 0); // lx, ly: towards the light in a pad's picture
 bool hd_picture_plain(int n);                  // one colour all over: any corners of it will do
 bool hd_picture_widens(int n);                 // plain because the face covers one line of its sheet, which may be drawn wider
+bool hd_picture_scenery(int n);               // of the things on the maps: not a vehicle's, a crate's or a pad's
 bool hd_picture_half(int n); // it holds 128 x 128 texels, at half the size
 bool hd_picture_open(int n, int v);            // in this row it has nothing between its shapes, and lines of its own around them;
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]);
