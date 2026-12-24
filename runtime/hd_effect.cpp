@@ -1076,8 +1076,10 @@ int order_mark(int sprite) {
 int bar_mark(int full, int team) { // full: of 32
     return mark_of("bar " + std::to_string(full) + " " + std::to_string(team), MARK_N / 2.f, [&](VecPic& p, float x, float y) { hd_unit_bar(p, x, y, MARK_N, (float)full / 32, team); });
 }
-int corners_mark() { // the game's brackets: 64 x 32 of its pixels
-    return mark_of("corners", MARK_N * 1.2f, [&](VecPic& p, float x, float y) { hd_corners(p, x, y, MARK_N * .85f, MARK_N * .8f, MARK_N / 32.f * .35f); });
+int corners_mark(u32 tint) { // the game's brackets: 64 x 32 of its pixels; tint: the game's, blue its high byte
+    const bool r = tint & 0x80, g = tint & 0x8000, b = tint & 0x800000;
+    const u32 colour = r && g ? 0xF6C81C : r ? 0xDC2A20 : b ? 0x8CD4F6 : 0xE6ECEE; // a vehicle nobody is in, another side's, one's own (oneself, with no other in sight), none
+    return mark_of("corners " + std::to_string(colour), MARK_N * 1.2f, [&](VecPic& p, float x, float y) { hd_corners(p, x, y, MARK_N * .85f, MARK_N * .8f, MARK_N / 32.f * .35f, colour); });
 }
 // the button of the pad (PAD_CROSS..) as that player has it: a key or the mouse, or the pad's; false: on none
 bool button_for(int player, u16 pad, HdButton& b) {
@@ -1354,7 +1356,7 @@ void hd_fx_sight_end(CPU*) {
             auto mid = [&](u32 o) { return (float)((s16)mem_read16(q + 8 + o) + (s16)mem_read16(q + 32 + o)) / 2; };
             s_now.to = {mid(0), mid(2), 0};
             s_now.size = 36; // the drawing's lines are a little inside
-            s_now.what = corners_mark();
+            s_now.what = corners_mark(mem_read32(q + 4));
         }
         close();
         return;
@@ -1437,7 +1439,7 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
         if (mark < 0) return;
         open(MARK, at_pos(r));
         s_now.what = mark;
-        s_now.size = (float)(s16)mem_read16(r + 8) * (pic == 41 ? 1.f : .85f); // the items' drawings fill their square, the game's leave a border
+        s_now.size = (float)(s16)mem_read16(r + 8) * (pic == 41 ? 1.14f : .74f); // as high as the game's: its pictures leave a border, more or less of it
         return;
     }
     if (kind == ra(0x80053C74u) && (pic == 7 || pic == 22 || pic == 23)) { // the order just given, over a buddy
