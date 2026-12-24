@@ -70,3 +70,15 @@ HdPoint hd_net_on(HdPoint q, float at) {
     hd_env_tone(q.r, q.g, q.b, lava ? 0.5f : 1); // lava still glows
     return q;
 }
+
+const HdPoint* hd_net_lit(const HdPiece& piece, float at) {
+    if (piece.lit_at != at) {
+        piece.lit.clear();
+        if (std::any_of(piece.pts.begin(), piece.pts.end(), [](const HdPoint& q) { return q.net != 0; })) {
+            piece.lit = piece.pts;
+            for (HdPoint& q : piece.lit) if (q.net) q = hd_net_on(q, at);
+        }
+        piece.lit_at = at;
+    }
+    return piece.lit.empty() ? piece.pts.data() : piece.lit.data();
+}

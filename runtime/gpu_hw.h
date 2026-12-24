@@ -735,7 +735,10 @@ struct HwRenderer : Renderer {
 
     // a convex polygon of plain colours, as a fan
     void hd_fan(const HwVertex* p, int n) {
-        for (int k = 2; k < n; k++) { batch.push_back(p[0]); batch.push_back(p[k - 1]); batch.push_back(p[k]); }
+        static HwVertex t[3 * 64]; // hd_ink has the most points, 66
+        int m = 0;
+        for (int k = 2; k < n; k++) { t[m++] = p[0]; t[m++] = p[k - 1]; t[m++] = p[k]; }
+        batch.insert(batch.end(), t, t + m);
     }
 
     // a triangle of the ground, drawn as the shapes painted for its square: they lie in its plane, so their points are
@@ -751,21 +754,23 @@ struct HwRenderer : Renderer {
         if (det == 0) return;
         GpuDrawState s = st;
         s.dither = false;
+        const float over = 1 / det; // of a square's corners: 1 or -1
+        const HdPoint* pts = hd_net_lit(piece, st.hd_net);
         HwVertex p[32];
-        auto draw = [&](const HdShape& sh) {
+        std::fill(p, p + 32, hv(0, 0, 0, 0, 0, 0, 0, 0, s)); // they differ in place and colour only
+        for (const HdShape& sh : piece.shapes) {
             const int n = std::min<int>(sh.n, 32);
             for (int k = 0; k < n; k++) {
-                HdPoint q = piece.pts[(size_t)sh.first + k];
-                if (q.net) q = hd_net_on(q, st.hd_net);
-                const float dx = q.x - ax, dz = q.z - az, b1 = (dx * cz - dz * cx) / det, b2 = (bx * dz - bz * dx) / det;
+                const HdPoint& q = pts[(size_t)sh.first + k];
+                const float dx = q.x - ax, dz = q.z - az, b1 = (dx * cz - dz * cx) * over, b2 = (bx * dz - bz * dx) * over;
                 const float w0 = (1 - b1 - b2) * v[0].w, w1 = b1 * v[1].w, w2 = b2 * v[2].w, w = w0 + w1 + w2;
-                p[k] = hv((w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w, (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w,
-                          q.r, q.g, q.b, 0, 0, 0, s);
+                p[k].x = (w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w;
+                p[k].y = (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w;
+                p[k].color = q.r | (q.g << 8) | (q.b << 16) | 0xFF000000u;
                 p[k].w = w;
             }
             hd_fan(p, n);
-        };
-        for (const HdShape& sh : piece.shapes) draw(sh);
+        }
     }
 
     // a face with a picture of the port's own (hd_model.cpp), in the game's light
