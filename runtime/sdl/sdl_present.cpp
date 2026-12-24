@@ -25,7 +25,7 @@ static int s_image_w, s_image_h;
 static SDL_GPUGraphicsPipeline* s_pipe_ov_window, * s_pipe_ov_shot; // the FPS counter's chip (premultiplied alpha)
 struct OverlayTex { SDL_GPUTexture* tex; SDL_GPUTransferBuffer* up; int w, h; unsigned version; };
 static const int OV_N = 11 + HUD_OVERLAYS;
-static OverlayTex s_ov[OV_N]; // over the picture: the nicknames (6), the modern HUD (HUD_OVERLAYS), the FPS counter, the notices, the ping, the online pause menu, the build boxes
+static OverlayTex s_ov[OV_N]; // over the picture: the nicknames (6), the HUD (HUD_OVERLAYS), the FPS counter, the notices, the ping, the online pause menu, the build boxes
 // SDL GPU has no timer queries and does not report video memory: the FPS counter leaves both out
 int present_gpu_us() { return -1; }
 int present_vram_mb() { return -1; }

@@ -1,4 +1,4 @@
-// hd_front.cpp - trial of the HD look (TB_HD): the game's menus as hd_menu.cpp draws them, over the game's picture.
+// hd_front.cpp - the game's menus as hd_menu.cpp draws them, over the game's picture.
 //
 // The front end (MNU, European disc) builds and sends a frame in 800C5B88 (its screen: 800D18B4), with a routine for a numbered
 // picture (800CD06C; 800CD160 for one wider than a texture page), one for a line of text (800CD9AC) and one for OPTIONS'
@@ -131,7 +131,8 @@ void hd_front_begin() {
     hd_word_place(HD_AT_NONE, 0);
     s_buffer = 0;
     // with others the port adds its own lines and questions to the game's list (online_menu.cpp flow_draw): not covered
-    if (!hud_hd_on() || netplay_active() || !online_flow_idle()) return;
+    if (netplay_active() || !online_flow_idle()) return;
+    hd_menu_levels();
     s_built = Frame();
     s_built.m.state = (int)mem_read32(STATE);
     s_built.m.lang = lang_now();
@@ -228,7 +229,8 @@ bool page_begin(int state) {
     hd_word_place(HD_AT_NONE, 0);
     s_page = 0;
     s_text_lo = s_turn_lo = s_medal_lo = 0;
-    if (!hud_hd_on() || netplay_active() || !online_flow_idle()) return false;
+    if (netplay_active() || !online_flow_idle()) return false;
+    hd_menu_levels();
     s_buffer = 0;
     s_built = Frame();
     s_built.m.state = state;
@@ -242,7 +244,10 @@ void left_out(u32 lo, u32 hi) { if (s_page == HD_PARK && lo && hi > lo) s_built.
 
 } // namespace
 
-void hd_page_title(u32 index) { s_title = 1000 + (int)(index & 0xFFFF); }
+void hd_page_title(u32 index) {
+    hd_menu_levels();
+    s_title = 1000 + (int)(index & 0xFFFF);
+}
 
 void hd_page_briefing(CPU* c) { // its window: s16 x, y, w, h on the routine's stack
     if (!hd_menu_word(s_title, 0) || !page_begin(HD_BRIEFING)) { s_page = 0; return; }
@@ -416,7 +421,8 @@ extern u64 g_dbg_frames;
 // LOADING (map -1) or a battle's: painted from here on, before the disc has given the game's own
 void hd_load_begin(int map) {
     s_loading = false;
-    if (!hud_hd_on() || netplay_active() || !online_flow_idle()) return;
+    if (netplay_active() || !online_flow_idle()) return;
+    hd_menu_levels();
     s_load = Frame();
     HdMenu& m = s_load.m;
     m.state = HD_LOADING;
@@ -426,9 +432,6 @@ void hd_load_begin(int map) {
         const int cover = cd_map_cover((u32)map, m.name);
         if (const char* t = cover < 0 ? nullptr : hd_menu_word(15 + cover, m.lang)) m.name = t;
         if (m.name.empty()) return; // a picture its author drew: the game shows it
-        // words split for the narrow cards of BATTLE SELECT: here is room for them
-        static const char* const WHOLE[][2] = {{"QUARREL\nSOME QUARRY", "QUARRELSOME\nQUARRY"}, {"CHEESE\nBURGER HILL", "CHEESEBURGER\nHILL"}};
-        for (const auto& w : WHOLE) if (m.name == w[0]) m.name = w[1];
     }
     m.bars.push_back({160, 230, 320, 10, 0});
     s_loading = true;
@@ -630,7 +633,7 @@ const FpsOverlay* hd_front_overlay(int ww, int wh) {
     static long long since = 0;
     static const bool told = getenv("TB_HD_LOG") != nullptr;
     Painter& t = painter();
-    if (hud_hd_on() && ww > 0 && wh > 0) {
+    if (ww > 0 && wh > 0) {
         std::lock_guard<std::mutex> g(t.mx);
         if (t.ground_w != ww || t.ground_h != wh) {
             t.ground_w = ww;
@@ -642,7 +645,7 @@ const FpsOverlay* hd_front_overlay(int ww, int wh) {
     }
     if (s_loading && (netplay_active() || g_dbg_frames - s_load_since > 3000)) s_loading = false;
     s_park_ready = false;
-    if ((!s_on && !s_loading) || !hud_hd_on() || ww <= 0 || wh <= 0) {
+    if ((!s_on && !s_loading) || ww <= 0 || wh <= 0) {
         if (ready || !s_asked.empty()) { ready = false; s_asked.clear(); bare.reset(); }
         return nullptr;
     }

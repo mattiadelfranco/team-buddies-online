@@ -327,13 +327,19 @@ static void dma_run(int n) {
         const bool tr = dma_trace && gpu_tracing();
         if (tr) plog("dma list @%08X\n", addr);
         const bool views = view_list_begin(); // online: the list may hold another player's view
-        hud_src_list_begin();                  // the battle HUD's pieces the port draws itself (hud_source.cpp)
-        hd_src_list(addr);                     // the HD trial: what each packet is (hd_source.cpp)
+        hd_over_list_begin();                  // the marks over things (hd_over.cpp)
+        static std::vector<HdVertex> mark;
+        hd_src_list(addr);                     // the HD look: what each packet is (hd_source.cpp)
         auto send = [&](u32 at) {
             const u32 cnt = r32(at) >> 24;
             buf.resize(cnt);
             for (u32 k = 0; k < cnt; k++) buf[k] = r32(at + 4 + k * 4);
             g_gpu_skip_draw = views && cnt && view_packet(at, buf.data(), cnt);
+            if (cnt && !g_gpu_skip_draw && hd_over_packet(at, mark)) {
+                g_gpu_packet = at;
+                gpu_hd_model(mark);
+                g_gpu_skip_draw = true;
+            }
             if (cnt && !g_gpu_skip_draw) {
                 if (const HdView* back = hd_src_back(at)) gpu_hd_back(*back);
                 g_gpu_skip_draw = hd_src_hidden(at);
@@ -342,7 +348,7 @@ static void dma_run(int n) {
             g_hud_src = cnt ? hud_src_packet(at) : HUD_SRC_NONE;
             if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
             g_gpu_packet = at; // frame interpolation matches primitives by the order the game built them
-            if (hd_fx_due(at, true)) gpu_hd_fx(at, true);    // the HD trial's effects (hd_effect.cpp)
+            if (hd_fx_due(at, true)) gpu_hd_fx(at, true);    // the HD look's effects (hd_effect.cpp)
             if (cnt) gpu_dma_write(buf.data(), (int)cnt);
             if (hd_fx_due(at, false)) gpu_hd_fx(at, false);
             g_gpu_packet = 0;
@@ -359,6 +365,7 @@ static void dma_run(int n) {
         g_hud_src = HUD_SRC_NONE;
         g_hud_mark = 0;
         hud_src_list_end();
+        hd_over_list_end();
         if (views) view_list_end();
         c.madr = 0x00FFFFFF;
         dma_finish(n);

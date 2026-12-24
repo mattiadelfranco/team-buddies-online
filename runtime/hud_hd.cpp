@@ -1,4 +1,4 @@
-// hud_hd.cpp - trial of the HD look (TB_HD): the battle HUD drawn in the language of the painted ground and of the HD
+// hud_hd.cpp - the battle HUD drawn in the language of the painted ground and of the HD
 // models: plates with a deep line and a thread of light, icons in plain colours inside black ink, a radar in a yellow
 // ring as in the 1999 pictures of the PC version, one font (Lilita One) for every number and word. All of it is drawn
 // here, nothing comes from the disc; an icon the port has no drawing of is the game's own, scaled smoothly.
@@ -9,12 +9,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-
-bool hud_hd_on() {
-    static const char *dir = getenv("TB_HD"), *hud = getenv("TB_HD_HUD");
-    static const bool on = dir && *dir && !(hud && !strcmp(hud, "0"));
-    return on && hud_modern_on();
-}
 
 float hud_hd_unit(double picture_h) { return (float)(picture_h / 1080 * std::clamp(g_settings.hud_scale, 50, 100) / 100.0); }
 

@@ -1,8 +1,7 @@
-// hud_hd.h - the battle HUD's pieces in the HD look (hud_hd.cpp); hud_modern.cpp places them
+// hud_hd.h - the battle HUD's pieces (hud_hd.cpp); hud_modern.cpp places them
 #pragma once
 #include "vector_art.h"
 
-bool hud_hd_on(); // TB_HD (trial of the HD look) names a folder, hud_style = modern, and not TB_HD_HUD=0
 float hud_hd_unit(double picture_h); // window pixels a unit of the drawings: 1080 units are the picture's height at hud_scale 100
 
 enum HdIcon { HD_NONE = -1, HD_HEART, HD_SHELL, HD_GUN, HD_BAZOOKA, HD_GRENADE, HD_TANK, HD_BUDDY, HD_SUPER_BUDDY, HD_CRATE, HD_GLOBE, HD_NO, HD_CHECK,
@@ -60,7 +59,7 @@ bool hd_item(VecPic& p, int toy, const char* sprite, u32 crc, float x, float y, 
 bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool mega = false); // by the port's own name for it
 void hd_buddy(VecPic& p, float x, float y, float k, int team, bool dim = false); // the whole of one, 140 x 190, its feet at the bottom
 
-// hd_menu.cpp: the game's menus (front end) in the HD look. What the game's own routines were asked to draw in a frame,
+// hd_menu.cpp: the game's menus (front end). What the game's own routines were asked to draw in a frame,
 // in the game's places (640 x 256), drawn again over the whole window; the words of its pictures are the port's
 struct HdMenuPic {
     int n;                    // the game's number of the picture
@@ -90,7 +89,9 @@ struct HdMenu {
     std::vector<HdMenuBar> bars;
     float sel[4] = {};        // the box in the gold frame (x, y, w, h), w = 0: none
 };
-const char* hd_menu_word(int n, int lang); // of hd_menu_words.inc; nullptr: none
+const char* hd_menu_word(int n, int lang); // of hd_menu_words.inc or the disc's level names; nullptr: none
+void hd_menu_levels();                      // reads those names, the first time
+std::string hd_two_lines(std::string s);
 float hd_button(VecPic& p, float u, const HdMenuPic& q, float x, float y); // one of its buttons round x, y; returns its width in pixels; h 0: only that
 void hd_menu(VecPic& p, int w, int h, const HdMenu& m); // the window's size; call it when something changed, not each frame
 // hd_medal.cpp: the story's medals, in the game's order: complete, all of it, wrong brothers, sheep sucker, mad mechs, pound, moon, incomplete

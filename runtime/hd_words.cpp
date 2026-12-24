@@ -1,4 +1,4 @@
-// hd_words.cpp - trial of the HD look (TB_HD): what a battle writes over the picture - READY, GO, YOU WIN and YOU LOSE, the
+// hd_words.cpp - what a battle writes over the picture - READY, GO, YOU WIN and YOU LOSE, the
 // rows of kills, points and awards, PRESS X TO CONTINUE - in the port's letters.
 //
 // The game's routines (European build) are hooked (recomp/region_pal.inc): ENG 800A5EA4 draws a view's big word, one picture a
@@ -59,7 +59,7 @@ void place(Word& w, u32 view) {
     if (w.at[2] <= 0 || w.at[3] <= 0) w.at[0] = w.at[1] = 0, w.at[2] = w.at[3] = 1;
 }
 
-bool writing() { return hud_hd_on() && s_at != HD_AT_NONE && !hud_src_open(); }
+bool writing() { return s_at != HD_AT_NONE && !hud_src_open(); }
 float fade(u32 rgb) { return std::min(1.f, (float)std::max({rgb & 255, rgb >> 8 & 255, rgb >> 16 & 255}) / 0x7F); }
 
 } // namespace
@@ -71,7 +71,7 @@ void hd_word_place(int at, u32 view) {
     s_lines = 0;
     s_text = s_number = s_box = Made{};
 }
-void hd_word_view_end() { hd_word_place(s_at == HD_AT_NONE ? HD_AT_NONE : HD_AT_SCREEN, 0); }
+void hd_word_view_end(CPU*) { hd_word_place(s_at == HD_AT_NONE ? HD_AT_NONE : HD_AT_SCREEN, 0); }
 void hd_word_screen_end(CPU*) { hd_word_place(HD_AT_NONE, 0); }
 
 void hd_word_world(bool on) { s_world = on; }
@@ -158,7 +158,6 @@ void hd_word_number(CPU* c) {
 void hd_word_number_end() { keep(s_number, prim_pos()); }
 
 void hd_word_big(u32 state, u32 packet, u32 height) {
-    if (!hud_hd_on()) return;
     Word w;
     w.big = (int)(state & 0xFF);
     static const char* const WORDS[8][3] = {{}, {}, {"READY...", "PRONTI...", "LISTO..."}, {"GO!!", "VIA!!", "\241YA!"}, {"YOU WIN", "HAI VINTO", "HAS GANADO"},

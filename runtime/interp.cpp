@@ -898,6 +898,7 @@ void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& 
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over, const HdVertex* was) {
     if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), false, semi, ox, oy, st, {}, v, -1, over, was ? std::vector<HdVertex>(was, was + v.size()) : std::vector<HdVertex>()});
 }
+void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st) { interp_rec_model(v, ox, oy, st, false); }
 
 void interp_flip(const DisplayInfo& d) {
     if (!g_interp_on) return;

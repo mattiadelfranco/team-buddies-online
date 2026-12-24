@@ -7,8 +7,9 @@
 static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
     {"ENG", 0x80055600u, "mouse_aim_unit_end"},   // a unit's update (battle_mouse.cpp)
-    // the HD trial: a view, a part of a model, the crates (hd_source.cpp)
-    {"ENG", 0x800A59B8u, "hd_src_view_end"},
+    // the HD look: a view, a part of a model, what lies beyond the rim (hd_source.cpp); the HUD, the words and the marks the
+    // port draws (hd_words.cpp, hd_over.cpp). A routine has one hook: hd_all_* run the ends of both
+    {"ENG", 0x800A59B8u, "hd_all_view_end"},
     {"ENG", 0x80096D90u, "hd_src_part_end"},
     {"ENG", 0x8009B0F0u, "hd_src_part_end"},
     {"ENG", 0x8009B988u, "hd_src_part_end"},
@@ -16,7 +17,11 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x80097458u, "hd_src_far_end"},
     {"ENG", 0x8009725Cu, "hd_src_far_end"},
     {"ENG", 0x800891CCu, "hd_src_rim_wave_end"},
-    // and the effects (hd_effect.cpp): sprite, sight, wave, puff, beam, what flies
+    {"ENG", 0x8008CC70u, "hd_over_say_end"},
+    {"ENG", 0x8008E858u, "hd_all_puff_end"},
+    {"ENG", 0x8009F798u, "hd_all_sight_end"},
+    {"ENG", 0x80094E9Cu, "hd_over_bar_end"},
+    // and the effects (hd_effect.cpp): sprite, ring, wave, beam, what flies
     {"ENG", 0x800A2EF0u, "hd_word_screen_end"},
     {"TUTO", 0x8011C468u, "hd_word_screen_end"},
     {"ENG", 0x800B04D0u, "hd_word_box_end"},
@@ -24,11 +29,7 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x80097720u, "hd_word_world_end"},
     {"ENG", 0x8008F188u, "hd_fx_sprite_end"},
     {"ENG", 0x80088398u, "hd_fx_ring_end"},
-    {"ENG", 0x8009F798u, "hd_fx_sight_end"},
-    {"ENG", 0x80094E9Cu, "hd_fx_bar_end"},
     {"ENG", 0x800889C4u, "hd_fx_wave_end"},
-    {"ENG", 0x8008E858u, "hd_fx_puff_end"},
-    {"ENG", 0x8008CC70u, "hd_fx_say_end"},
     {"ENG", 0x800892E0u, "hd_fx_beam_end"},
     {"ENG", 0x8009A620u, "hd_fx_shots_end"},
 };
@@ -209,7 +210,7 @@ static Patch k_patches[] = {
     {"ENG", 0x8008B7D4u, nullptr, "online_radar_mark_end();"},
     // the mouse aims (battle_mouse.cpp): a buddy that walks almost straight ahead does not look as if he walked backwards
     {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
-    // the HD look's menus (hd_front.cpp): their frame begins, and is built, before it is sent
+    // the menus the port draws (hd_front.cpp): their frame begins, and is built, before it is sent
     {"MNU", 0x800C5C50u, nullptr, "hd_front_begin();"},
     {"MNU", 0x800C5D54u, nullptr, "hd_front_end();"},
     // a mission's words and GET READY (the same routine in both overlays), the park; the loading pictures' bar
@@ -229,7 +230,7 @@ static Patch k_patches[] = {
     {"TUTO", 0x8011CA14u, nullptr, "hd_word_box_end(c);"},
     {"ENG", 0x800A6324u, nullptr, "if (mem_read32(c->r[20] + 304u)) hd_word_big(mem_read8(c->r[20] + 312u), c->r[16], c->r[18]);"},
     {"SYS", 0x8003B1BCu, nullptr, "hd_load_bar((s16)c->r[3]);"},
-    // hud_style = modern: the battle HUD's routines just before they return, and the text a number was formatted into
+    // the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
     {"ENG", 0x8007BF9Cu, nullptr, "hud_src_leave(HUD_SRC_ICON);"},
     {"ENG", 0x8007C5CCu, nullptr, "hud_src_leave(HUD_SRC_PODS);"},
@@ -355,7 +356,8 @@ static Patch k_patches[] = {
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
-    // the HD trial (hd_source.cpp)
+    // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
+    // over things (hd_over.cpp)
     {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
@@ -369,11 +371,10 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800891CCu, "hd_src_rim_wave(c);"},
     {"ENG", 0x8008F188u, "hd_fx_sprite(c);"},
     {"ENG", 0x80088398u, "hd_fx_ring(c);"},
-    {"ENG", 0x8009F798u, "hd_fx_sight(c);"},
-    {"ENG", 0x80094E9Cu, "if (c->r[31] == 0x800A0A7Cu) hd_fx_bar(c, 0x800BCAA8u);"},
+    {"ENG", 0x8009F798u, "hd_over_sight(c); hd_fx_sight(c);"},
     {"ENG", 0x800889C4u, "hd_fx_wave(c);"},
-    {"ENG", 0x8008E858u, "hd_fx_puff(c);"},
-    {"ENG", 0x8008CC70u, "hd_fx_say(c);"},
+    {"ENG", 0x8008E858u, "hd_over_puff(c); hd_fx_puff(c);"},
+    {"ENG", 0x8008CC70u, "hd_over_say(c);"},
     {"ENG", 0x800892E0u, "hd_fx_beam(c);"},
     {"GAME", 0x800E75A4u, "hd_fx_landed(c->r[4]);"},
     // the terrain's parser (a0 = the .PND): the map's size, before anything is laid out by it (map_size.cpp)
@@ -398,7 +399,7 @@ static Hook k_entry_hooks[] = {
     {"MNU", 0x800CB008u, "if (online_no_stars()) return;"},
     {"MNU", 0x800CD06Cu, "if (online_ts_hide(c->r[31])) return; hd_front_picture(c);"},
     {"MNU", 0x800CD9ACu, "if (online_ts_hide(c->r[31])) return; hd_front_text(c);"},
-    // the HD look's menus (hd_front.cpp): what a frame of the front end draws (with the two above)
+    // the menus the port draws (hd_front.cpp): what a frame of the front end draws (with the two above)
     {"MNU", 0x800CD160u, "hd_front_wide(c);"},
     {"MNU", 0x800C9938u, "hd_front_bar(c);"},
     {"ROT", 0x800CE03Cu, "hd_page_title(c->r[4]);"},
@@ -407,7 +408,7 @@ static Hook k_entry_hooks[] = {
     {"MNU", 0x800C530Cu, "hd_page_picture(c, 0x800CF95Cu);"},
     {"ROT", 0x800C7FE8u, "hd_page_turn(c, 0);"},
     {"SYS", 0x80042490u, "hd_page_text(c); hd_word_text(c, mem_read32(0x800C04B4u));"},
-    // a battle's words in the HD look (hd_words.cpp): who writes them, in a view or on the whole screen
+    // a battle's words (hd_words.cpp): who writes them, in a view or on the whole screen
     {"SYS", 0x800422A4u, "hd_word_line(c);"},
     {"ENG", 0x800A2EF0u, "hd_word_place(HD_AT_SCREEN, 0);"},
     {"TUTO", 0x8011C468u, "hd_word_place(HD_AT_SCREEN, 0);"},
@@ -424,10 +425,10 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8008AFC8u, "online_radar_mark(c->r[31], c->r[7]); hud_src_radar_mark(c);"},
     {"ENG", 0x8008B518u, "online_radar_mark(c->r[31], c->r[5]); hud_src_map_mark(c);"},
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
-    // (hud_source.cpp: their primitives are found by these, hud_style = modern draws its own)
+    // (hud_source.cpp: their primitives are found by these, the port draws its own)
     {"ENG", 0x8007BAA4u, "hud_src_enter(HUD_SRC_ICON, c->r[4]);"},
     {"ENG", 0x8007BFA8u, "hud_src_enter(HUD_SRC_PODS, c->r[4]); hud_src_pod(c->r[4], c->r[5]);"},
-    // the HD look's (hud_views.cpp): the badge on a pod, the round radar, the map of 3 or 4 views, the teams' scores
+    // of every view (hud_views.cpp): the badge on a pod, the round radar, the map of 3 or 4 views, the teams' scores
     {"ENG", 0x8007C5D8u, "hud_src_badge((int)c->r[7]);"},
     {"ENG", 0x8008B7E0u, "hud_src_enter(HUD_SRC_RADAR, c->r[4]);"},
     {"ENG", 0x8008C1F0u, "hud_src_map(); hud_src_enter(HUD_SRC_MAP, 0);"},
@@ -441,7 +442,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80095534u, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095288u, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095740u, "hud_src_enter(HUD_SRC_BARS, 0);"},
-    {"ENG", 0x80094E9Cu, "hud_src_bar(c);"},
+    {"ENG", 0x80094E9Cu, "hud_src_bar(c); if (c->r[31] == 0x800A0A7Cu) hd_over_bar(c, 0x800BCAA8u);"},
     {"ENG", 0x800940D8u, "hud_src_enter(HUD_SRC_STATS, c->r[4]);"},
     {"ENG", 0x800945A8u, "hud_src_enter(HUD_SRC_STATS_ICON, c->r[4]);"},
     {"ENG", 0x800944F4u, "hud_src_enter(HUD_SRC_TIMER, c->r[4]);"},

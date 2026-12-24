@@ -189,7 +189,7 @@ struct HwRenderer : Renderer {
         if (!g || !glyph_ok) return false;
         if ((size_t)id >= glyph_cell.size()) glyph_cell.resize(id + 1, ~0u);
         if (glyph_cell[id] == ~0u) {
-            const int gw = g->vw ? g->vw : g->w, gh = g->vw ? g->vh : g->h; // font = pixel: the glyph's own sprite
+            const int gw = g->vw ? g->vw : g->w, gh = g->vw ? g->vh : g->h; // the port's font: the glyph's own sprite
             const int w = (gw + 2 * HD_TEXT_PAD) * HD_TEXT_K, h = (gh + 2 * HD_TEXT_PAD) * HD_TEXT_K;
             int x, y;
             if (!glyph_alloc(w, h, x, y)) { // full: start over (primitives already batched read the old cells)

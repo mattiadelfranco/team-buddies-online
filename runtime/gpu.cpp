@@ -39,7 +39,7 @@ static bool s_disp_off = true;
 static u64 s_flips; // frames the game has shown (display start moved)
 u64 gpu_flips() { return s_flips; }
 static void w2_vblank(); // widescreen 2D (below)
-static void text_flush(); // font = pixel (below)
+static void text_flush(); // a line of letters held (below)
 static void w2_flip();
 static void w2_flush(bool world = false);
 static u32 s_dma_dir;
@@ -294,9 +294,8 @@ static void w2_emit(const W2Prim& p) {
     }
 }
 
-// hud_style = modern: per corner or edge of the drawing area, the pivots that put the largest HUD group anchored there
-// (the radar, the buddies' pods) at the modern HUD's margin from the edges; the other groups there (the radar's
-// marks) move with it. Groups taken by hud_modern.cpp count too: harmless, they are not drawn.
+// Per corner or edge of the drawing area, the pivots that put the largest group the game still draws there itself at the
+// port's HUD's margin from the edges; the other groups there move with it.
 struct W2Corner { float px, py, cx, cy; int area; };
 static std::vector<W2Corner> s_w2_corners;
 
@@ -319,7 +318,7 @@ static bool w2_marker(const W2Group& gr, float left, float w, float top, float h
 static void w2_corners(float left, float w, float top, float h, float kx, float ky) {
     s_w2_corners.clear();
     float mx, my;
-    if (!hud_modern_on() || !hud_battle() || !hud_modern_margin((int)w, (int)h, mx, my)) return;
+    if (!hud_battle() || !hud_modern_margin((int)w, (int)h, mx, my)) return;
     for (const W2Group& gr : s_w2g) {
         if ((gr.x1 - gr.x0 + 1) * 5 >= w * 3) continue; // wide: drawn as it is
         if (gr.mark || w2_marker(gr, left, w, top, h)) continue; // over a unit: not the HUD
@@ -343,110 +342,6 @@ static void w2_corner_pivots(float px, float py, float kx, float ky, float& cx, 
         if (e.px == px && e.py == py) { if (kx < 0.999f) cx = e.cx; if (ky < 0.999f) cy = e.cy; return; }
 }
 
-// hud_style = modern: the 2-player radar's dark disc, which the game draws as four quarters of a 64 x 64 texture with a
-// blurred edge, is drawn instead as a fan of see-through triangles in the texture's own colour and blend, between
-// sub-pixel points of the ellipse the quarters fill: a sharp edge at any resolution. Only what is drawn changes.
-static size_t s_w2_disc_first;
-static float s_w2_disc[4];      // the disc's box: x0, y0, x1, y1 (VRAM pixels)
-static u32 s_w2_disc_rgb;       // its colour (a GP0 colour), semi: s_w2_disc_semi
-static bool s_w2_disc_semi;
-
-static bool w2_radar_quad(const W2Prim& p) {
-    if (p.kind != W2_POLY || p.n != 4 || !(p.flags & PF_TEXTURED) || !(p.flags & PF_SEMI)) return false;
-    int u0 = 255, u1 = 0, v0 = 255, v1 = 0;
-    for (int k = 0; k < 4; k++) {
-        u0 = std::min<int>(u0, p.v[k].u); u1 = std::max<int>(u1, p.v[k].u);
-        v0 = std::min<int>(v0, p.v[k].v); v1 = std::max<int>(v1, p.v[k].v);
-    }
-    return u1 - u0 + 1 == 64 && v1 - v0 + 1 == 64;
-}
-
-static u16 w2_texel(const GpuDrawState& ds, int u, int v) {
-    const u16* vram = gpu_vram();
-    const int tx = (ds.texpage & 0xF) * 64, ty = ((ds.texpage >> 4) & 1) * 256, depth = (ds.texpage >> 7) & 3;
-    const int cx = (ds.clut & 0x3F) * 16, cy = (ds.clut >> 6) & 0x1FF;
-    u &= 255;
-    v &= 255;
-    const int row = ((ty + v) & 511) * 1024;
-    if (depth == 0) return vram[cy * 1024 + ((cx + ((vram[row + ((tx + u / 4) & 1023)] >> ((u & 3) * 4)) & 0xF)) & 1023)];
-    if (depth == 1) return vram[cy * 1024 + ((cx + ((vram[row + ((tx + u / 2) & 1023)] >> ((u & 1) * 8)) & 0xFF)) & 1023)];
-    return vram[row + ((tx + u) & 1023)];
-}
-
-// the group [first, end) holds the radar's four quarters: their box and colour noted (s_w2_disc_*)
-static bool w2_radar_disc(size_t first, size_t end) {
-    int n = 0;
-    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-    for (size_t i = first; i < end; i++) {
-        const W2Prim& p = s_w2[i];
-        if (!w2_radar_quad(p)) continue;
-        if (!n++) s_w2_disc_first = i;
-        for (int k = 0; k < 4; k++) {
-            x0 = std::min(x0, (float)p.v[k].x); x1 = std::max(x1, (float)p.v[k].x);
-            y0 = std::min(y0, (float)p.v[k].y); y1 = std::max(y1, (float)p.v[k].y);
-        }
-    }
-    if (n != 4 || x1 - x0 < 16 || y1 - y0 < 8) return false;
-    // the colour: the texture's most common opaque texel (the disc's inside), as the quad's colour tints it
-    const W2Prim& q = s_w2[s_w2_disc_first];
-    int u0 = 255, v0 = 255;
-    for (int k = 0; k < 4; k++) { u0 = std::min<int>(u0, q.v[k].u); v0 = std::min<int>(v0, q.v[k].v); }
-    std::unordered_map<u16, int> count;
-    for (int j = 0; j < 64; j += 2)
-        for (int i = 0; i < 64; i += 2)
-            if (const u16 t = w2_texel(q.ds, u0 + i, v0 + j)) count[t]++;
-    if (count.empty()) return false;
-    u16 t = 0;
-    int best = 0;
-    for (const auto& c : count) if (c.second > best) { best = c.second; t = c.first; }
-    const bool raw = (q.flags & PF_RAW) != 0;
-    auto ch = [&](int v, u8 m) { return std::min(255, raw ? v * 255 / 31 : v * 255 / 31 * m / 128); };
-    s_w2_disc_rgb = (u32)ch(t & 31, q.v[0].r) | (u32)ch((t >> 5) & 31, q.v[0].g) << 8 | (u32)ch((t >> 10) & 31, q.v[0].b) << 16;
-    s_w2_disc_semi = (t & 0x8000) != 0;
-    s_w2_disc[0] = x0; s_w2_disc[1] = y0; s_w2_disc[2] = x1; s_w2_disc[3] = y1;
-    return true;
-}
-
-static void w2_emit_disc(const GpuDrawState& ds0) {
-    const int N = 96;
-    const float mx = (s_w2_disc[0] + s_w2_disc[2]) / 2, my = (s_w2_disc[1] + s_w2_disc[3]) / 2;
-    const float rx = (s_w2_disc[2] - s_w2_disc[0]) / 2 - 0.5f, ry = (s_w2_disc[3] - s_w2_disc[1]) / 2 - 0.25f;
-    GpuDrawState ds = ds0;
-    ds.dither = false;
-    auto vert = [&](float x, float y) {
-        Vertex v;
-        v.x = (s32)std::floor(x);
-        v.y = (s32)std::floor(y);
-        v.px = x - v.x;
-        v.py = y - v.y;
-        v.r = (u8)s_w2_disc_rgb; v.g = (u8)(s_w2_disc_rgb >> 8); v.b = (u8)(s_w2_disc_rgb >> 16);
-        v.u = v.v = 0;
-        return v;
-    };
-    const Vertex mid = vert(mx, my);
-    for (int i = 0; i < N; i++) {
-        const float a = 6.2831853f * i / N, b = 6.2831853f * (i + 1) / N;
-        W2Prim t = {W2_POLY, 3, false, false, s_w2_disc_semi ? PF_SEMI : 0,
-                    {mid, vert(mx + rx * cosf(a), my + ry * sinf(a)), vert(mx + rx * cosf(b), my + ry * sinf(b))}, 0, 0, 0, ds};
-        w2_emit(t);
-    }
-}
-
-// a HUD primitive's screen box and the corner of its texels
-static void w2_box(const W2Prim& p, float& x0, float& y0, float& x1, float& y1, int& u0, int& v0) {
-    if (p.kind == W2_RECT) {
-        x0 = (float)p.v[0].x; y0 = (float)p.v[0].y; x1 = x0 + p.w; y1 = y0 + p.h;
-        u0 = p.v[0].u; v0 = p.v[0].v;
-        return;
-    }
-    x0 = y0 = 1e9f; x1 = y1 = -1e9f; u0 = v0 = 255;
-    for (int k = 0; k < p.n; k++) {
-        x0 = std::min(x0, (float)p.v[k].x); x1 = std::max(x1, (float)p.v[k].x + 1);
-        y0 = std::min(y0, (float)p.v[k].y); y1 = std::max(y1, (float)p.v[k].y + 1);
-        u0 = std::min<int>(u0, p.v[k].u); v0 = std::min<int>(v0, p.v[k].v);
-    }
-}
-
 // draws what is held: in the world (narrowed about each group's middle) or the HUD (anchored to an edge or the middle)
 static void w2_flush(bool in_world) {
     if (s_w2.empty()) return;
@@ -468,12 +363,11 @@ static void w2_flush(bool in_world) {
         if (gpu_tracing())
             plog("  w2 %s %d: %d,%d-%d,%d anchor %.0f,%.0f\n", wide ? "wide" : world ? "world" : "hud", (int)(end - gr.first), gr.x0,
                  gr.y0, gr.x1, gr.y1, pivot, pivoty);
-        // hud_style = modern: a piece the game draws itself in a corner or at an edge keeps the modern HUD's margin
+        // a piece the game draws itself in a corner or at an edge keeps the port's HUD's margin
         // there (w2_corners: every group of that corner moved alike)
         const float kx = k * hs;
         float cx = pivot, cy = pivoty;
         if (!world && !wide) w2_corner_pivots(pivot, pivoty, kx, hs, cx, cy);
-        const bool disc = !world && !wide && hud_modern_on() && w2_radar_disc(gr.first, end);
         for (size_t i = gr.first; i < end; i++) {
             W2Prim& p = s_w2[i];
             if (!wide) {
@@ -484,10 +378,6 @@ static void w2_flush(bool in_world) {
                     p.ds.w2ky = hs;
                     p.ds.w2cy = cy;
                 }
-            }
-            if (disc && w2_radar_quad(p)) { // the radar's disc: drawn once, smooth, in place of its four quarters
-                if (i == s_w2_disc_first) w2_emit_disc(p.ds);
-                continue;
             }
             w2_emit(p);
         }
@@ -550,7 +440,7 @@ static void w2_submit(const W2Prim& p) {
 static void w2_vblank() {
     text_flush();
     w2_flush();
-    const bool on = g_settings.widescreen_2d && (w2_hack() || g_settings.hud_scale < 100 || hud_modern_on());
+    const bool on = g_settings.widescreen_2d;
     if (on != g_wide2d) {
         g_wide2d = on;
         memset(g_gte_marks, 0, sizeof g_gte_marks);
@@ -581,10 +471,10 @@ static void pgxp_apply(Vertex* v, int n) {
     }
 }
 
-// ---------------------------------------------------------------- font = pixel: lines set again
-// Letters drawn in the pixel font (hd_text.cpp: HdGlyph::vw) are held while they come one after another on one line (in either
+// ---------------------------------------------------------------- the port's font: lines set again
+// Letters drawn in the port's font (hd_text.cpp: HdGlyph::vw) are held while they come one after another on one line (in either
 // direction), then set
-// with the font's own advances: whole font pixels, the game's word gaps as one space of the font. A line around the middle
+// with the font's own advances, to a quarter of a texel, the game's word gaps as one space of the font. A line around the middle
 // of the drawing area stays centred there, any other keeps its left edge; all of it on the line's most common baseline.
 struct TextLetter { W2Prim p; const HdGlyph* g; };
 static std::vector<TextLetter> s_line;
@@ -594,10 +484,11 @@ static void text_flush() {
     // the game writes some lines right to left: in reading order (they are one batch, nothing between them)
     std::stable_sort(s_line.begin(), s_line.end(), [](const TextLetter& a, const TextLetter& b) { return a.p.v[0].x < b.p.v[0].x; });
     const HdGlyph& g0 = *s_line[0].g;
-    const float fpx = g0.vp * g0.vsq * 0.25f; // a font pixel's width, VRAM pixels
+    const float space = hd_text_space(g0), closer = g0.vem * g0.vsq * 0.05f; // closer: what a line too long loses a letter
     // words: letters closer than a few pixels to the one before
     std::vector<int> word_of(s_line.size());
-    int words = 0, pen = 0; // pen: font pixels
+    int words = 0;
+    float pen = 0;
     for (size_t i = 0; i < s_line.size(); i++) {
         if (i > 0) {
             const W2Prim& a = s_line[i - 1].p;
@@ -629,7 +520,7 @@ static void text_flush() {
             std::vector<int> ids;
             bool ok = true;
             for (char c : *local)
-                if (c != ' ') ok &= (ids.push_back(hd_text_synth(s_line[0].p.ds.glyph, (u8)c)), ids.back() >= 0);
+                if (c != ' ') ok &= (ids.push_back(hd_text_like(s_line[0].p.ds.glyph, (u8)c, 0)), ids.back() >= 0);
             if (ok && !ids.empty()) {
                 translated = true;
                 const W2Prim first = s_line[0].p;
@@ -648,50 +539,52 @@ static void text_flush() {
             for (TextLetter& t : s_line) t.g = hd_text_glyph(t.p.ds.glyph); // new letters may have moved the list
         }
     }
-    int total = 0;
+    float total = words * space;
     for (size_t i = 0; i < s_line.size(); i++) total += s_line[i].g->vadv;
-    total += words * PIXEL_SPACE - 1; // the last letter's spacing column is not ink
-    float start = centred ? (x0 + x1) * 0.5f - total * fpx / 2 : (float)x0;
-    // a translation longer than the room the game's drawing area leaves it: letters one font pixel closer, and if that
+    float start = centred ? (x0 + x1) * 0.5f - total / 2 : (float)x0;
+    // a translation longer than the room the game's drawing area leaves it: letters a little closer, and if that
     // is still too long the area widened for this line, so the whole word shows (the game's box is only where it
     // draws, nothing else is cut by it)
-    int squeeze = 0;
+    float squeeze = 0;
     const float lo = (float)ds.clip_x1, hi = (float)(ds.clip_x2 + 1);
-    auto fits = [&] { return start >= lo && start + total * fpx <= hi; };
+    auto fits = [&] { return start >= lo && start + total <= hi; };
     if (translated && !fits() && s_line.size() > 1) {
-        squeeze = 1;
-        total -= (int)s_line.size() - 1;
-        start = centred ? (x0 + x1) * 0.5f - total * fpx / 2 : (float)x0;
+        squeeze = closer;
+        total -= squeeze * (s_line.size() - 1);
+        start = centred ? (x0 + x1) * 0.5f - total / 2 : (float)x0;
     }
     // a left-set translation longer than the English line: centred on where the English was, and its right end no
     // further than a few pixels past the English one (the game may draw something right after it, HOME's tiles)
-    if (translated && !centred && total * fpx > x1 - x0) {
-        if (!squeeze && s_line.size() > 1) { squeeze = 1; total -= (int)s_line.size() - 1; }
-        start = (x0 + x1) * 0.5f - total * fpx / 2;
-        start = std::min(start, x1 + 4.f - total * fpx);
+    if (translated && !centred && total > x1 - x0) {
+        if (!squeeze && s_line.size() > 1) { squeeze = closer; total -= squeeze * (s_line.size() - 1); }
+        start = (x0 + x1) * 0.5f - total / 2;
+        start = std::min(start, x1 + 4.f - total);
         start = std::max(start, lo);
     }
     const bool widen = translated && !fits();
     for (size_t i = 0; i < s_line.size(); i++) {
-        if (i > 0 && word_of[i] != word_of[i - 1]) pen += PIXEL_SPACE;
+        if (i > 0 && word_of[i] != word_of[i - 1]) pen += space;
         W2Prim p = s_line[i].p;
         const HdGlyph& g = *s_line[i].g;
         if (widen) {
             p.ds.clip_x1 = (s16)std::min<int>(p.ds.clip_x1, (int)std::floor(start));
-            p.ds.clip_x2 = (s16)std::max<int>(p.ds.clip_x2, (int)std::ceil(start + total * fpx));
+            p.ds.clip_x2 = (s16)std::max<int>(p.ds.clip_x2, (int)std::ceil(start + total));
         }
-        // the sprite's left outline column at the game's edge: a masked scrolling text (briefings) never draws left of it
-        p.v[0].x = (s32)std::lround(start + pen * fpx);
-        p.v[0].y = base - ((PIXEL_TOP + 3) * g.vp + 2) / 4;
+        const int q = (int)std::lround((start + pen) * 4); // the pen, quarters of a texel
+        const float adv = g.vadv;
+        p.v[0].x = (q >> 2) - g.vleft;
+        p.v[0].y = base - 1 - g.vbase; // the game's letters end a texel of rim below their baseline
         p.w = g.vw;
         p.h = g.vh;
-        pen += g.vadv - squeeze;
-w2_submit(p);
+        p.ds.glyph = (s16)hd_text_like(p.ds.glyph, g.code, q & 3); // may move the list g is in
+        for (TextLetter& t : s_line) t.g = hd_text_glyph(t.p.ds.glyph);
+        pen += adv - squeeze;
+        w2_submit(p);
     }
     s_line.clear();
 }
 
-// a sprite of a letter the pixel font draws: held for its line (true), or anything else: the line before goes out first
+// a sprite of a letter the port's font draws: held for its line (true), or anything else: the line before goes out first
 static bool text_take(const W2Prim& p) {
     const HdGlyph* g = p.kind == W2_RECT && p.ds.glyph >= 0 ? hd_text_glyph(p.ds.glyph) : nullptr;
     if (!g || !g->vw) { text_flush(); return false; }
@@ -1106,22 +999,7 @@ static void draw_polygon() {
         set_texpage(uvw[1] >> 16);
     }
     if (g_gpu_skip_draw) return; // online: another player's view (the state above is still set, as the game expects)
-    if (g_hud_src) { // a piece of the battle HUD the port draws itself (hud_source.cpp): left out, what it needs kept
-        if (g_hud_src == HUD_SRC_PODS) {
-            PodPrim q{};
-            q.ds = st;
-            q.flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0);
-            q.n = n;
-            for (int k = 0; k < n; k++) { q.x[k] = v[k].x; q.y[k] = v[k].y; q.u[k] = v[k].u; q.v[k] = v[k].v; }
-            q.r = v[0].r; q.g = v[0].g; q.b = v[0].b;
-            hud_src_pod_prim(q);
-        } else if (g_hud_src == HUD_SRC_STATS_ICON && tex && quad && !semi) {
-            int u0 = 255, v0 = 255, u1 = 0, v1 = 0;
-            for (int k = 0; k < n; k++) { u0 = std::min<int>(u0, v[k].u); u1 = std::max<int>(u1, v[k].u); v0 = std::min<int>(v0, v[k].v); v1 = std::max<int>(v1, v[k].v); }
-            if (u1 - u0 + 1 == 32 && v1 - v0 + 1 == 32) hud_modern_icon(g_hud_src_kind, st, u0, v0);
-        }
-        return;
-    }
+    if (g_hud_src) return; // a piece of the battle HUD the port draws itself (hud_source.cpp)
     if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
     s16 hd_tile = -1, hd_obj = 0, hd_under = -1;
     int hd_plain = LOOK_NONE;
@@ -1303,6 +1181,14 @@ static void draw_polygon() {
     }
 }
 
+void gpu_hd_model(const std::vector<HdVertex>& v) {
+    if (v.empty()) return;
+    text_flush();
+    w2_flush(true);
+    g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, st);
+    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st);
+}
+
 static void draw_rect() {
     u32 cmd = s_cmd[0] >> 24;
     bool tex = cmd & 0x04, semi = cmd & 0x02, raw = cmd & 0x01;
@@ -1312,10 +1198,9 @@ static void draw_rect() {
     s32 x = sx11(xy) + s_offx, y = sx11(xy >> 16) + s_offy;
     u8 u = 0, vv = 0;
     if (tex) { u32 uv = s_cmd[i++]; u = (u8)uv; vv = (u8)(uv >> 8); st.clut = (u16)(uv >> 16); }
-    if (g_gpu_skip_draw) return;
+    if (g_gpu_skip_draw || g_hud_src) return;
     if (g_gpu_packet && hd_on() && g_renderer->hd() && hd_src_packet(g_gpu_packet).fx) return; // of a mark the port draws (gpu_hd_fx)
     s32 w, h;
-    const bool hud = g_hud_src != HUD_SRC_NONE; // a piece of the battle HUD the port draws itself (hud_source.cpp)
     switch (size) {
     case 0: { u32 wh = s_cmd[i++]; w = wh & 0x3FF; h = (wh >> 16) & 0x1FF; break; }
     case 1: w = h = 1; break;
@@ -1325,22 +1210,6 @@ static void draw_rect() {
     if (w == 0 || h == 0) return;
     u32 col = s_cmd[0] & 0xFFFFFF;
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0);
-    if (hud) {
-        if (g_hud_src == HUD_SRC_PODS) {
-            const bool fx = (s_e1 >> 12) & 1, fy = (s_e1 >> 13) & 1;
-            PodPrim q{};
-            q.ds = st;
-            q.flags = flags;
-            q.n = 4;
-            const int ua = fx ? u + w : u, ub = fx ? u : u + w, va = fy ? vv + h : vv, vb = fy ? vv : vv + h;
-            const s32 xs[4] = {x, x + w, x, x + w}, ys[4] = {y, y, y + h, y + h};
-            const int us[4] = {ua, ub, ua, ub}, vs[4] = {va, va, vb, vb};
-            for (int k = 0; k < 4; k++) { q.x[k] = xs[k]; q.y[k] = ys[k]; q.u[k] = us[k]; q.v[k] = vs[k]; }
-            q.r = (u8)col; q.g = (u8)(col >> 8); q.b = (u8)(col >> 16);
-            hud_src_pod_prim(q);
-        }
-        return;
-    }
     GpuDrawState ds = st;
     ds.dither = false;
     if (tex && !(s_e1 & 0x3000)) {

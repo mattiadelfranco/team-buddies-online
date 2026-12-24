@@ -1,4 +1,4 @@
-// hd_medal.cpp - trial of the HD look (TB_HD): the story's medals as the port's own drawings, in a square of 100: a coin with a
+// hd_medal.cpp - the story's medals as the port's own drawings, in a square of 100: a coin with a
 // raised rim and a thread of light at the top left, and on it what the game's medal shows.
 #include "hud_hd.h"
 

@@ -434,9 +434,9 @@ struct D3DRenderer : HwRenderer {
 
     // reconstruct letter g into the atlas cell at x, y (w x h pixels) on the GPU
     void glyph_draw(const HdGlyph& g, int x, int y, int w, int h) override {
-        static std::vector<u32> cell; // font = pixel: the cell made on the CPU instead
+        static std::vector<u32> cell; // the port's font: the cell made on the CPU
         cell.resize((size_t)w * h);
-        if (hd_text_pixel(g, cell.data(), w, h)) {
+        if (hd_text_letter(g, cell.data(), w, h)) {
             const D3D11_BOX b = {(UINT)x, (UINT)y, 0, (UINT)(x + w), (UINT)(y + h), 1};
             ctx->UpdateSubresource(glyph_tex, 0, &b, cell.data(), (UINT)w * 4, 0);
             return;

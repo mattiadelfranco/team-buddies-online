@@ -1,4 +1,4 @@
-// hd_items.cpp - trial of the HD look (TB_HD): the port's own pictures of the toys (what the crates make: weapons,
+// hd_items.cpp - the port's own pictures of the toys (what the crates make: weapons,
 // buddies, vehicles, power-ups), in the build boxes and in the pods. A toy is known by the game's toy id, and by its
 // sprite where one id has another picture on some maps. Drawn in a square of 100 as SVG paths, in plain
 // colours inside black ink like the other icons (hud_hd.cpp); a mega version has the same picture in a white rim.

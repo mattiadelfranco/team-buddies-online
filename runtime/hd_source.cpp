@@ -684,3 +684,8 @@ const std::vector<u32>& hd_src_after(u32 addr) {
 }
 
 const std::vector<u32>& hd_src_model(int obj) { return s_models[obj]; }
+
+// One return hook a routine: the ends of the HD look's and of the HUD's or the marks' (recomp/region_pal.inc)
+void hd_all_view_end(CPU* c) { hd_src_view_end(c); hd_word_view_end(c); }
+void hd_all_puff_end(CPU* c) { hd_over_puff_end(c); hd_fx_puff_end(c); }
+void hd_all_sight_end(CPU* c) { hd_over_sight_end(c); hd_fx_sight_end(c); }

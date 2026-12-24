@@ -33,7 +33,6 @@
 // is that CROSS then. START still does nothing.
 #include "hud_hd.h"
 #include "platform_common.h"
-#include "font5x7.h"
 #include "region.h"
 #include <algorithm>
 #include <array>
@@ -97,7 +96,7 @@ bool choice(int r) { return r == R_CAMERA || r == R_AUTOSWITCH || r == R_CONTROL
 // the language of the menu's words, by the disc's own order: 0 English, 1 Italian, 2 Spanish (the launcher's setting; in
 // English when the disc's own screen asks, and online, as the game is there)
 int language() { return strcmp(game_code(), "SCES-02986") ? 0 : std::max(0, rt_language()); }
-// (the font has no accents)
+// (accented() puts the accents)
 const char* in(int lang, const char* en, const char* it, const char* es) { return lang == 1 ? it : lang == 2 ? es : en; }
 const char* row_text(int r, const View& v) {
     const int l = v.lang;
@@ -195,8 +194,8 @@ void step_choice(int r, int dir) {
 }
 
 // ---------------------------------------------------------------- layout, in window pixels
-// font pixels: the notices' chip, larger
-const int ADV = 6, GLYPH_H = 7, PAD_X = 10, PAD_Y = 8, ROW_H = 13, GAP = 6, RADIUS = 4, LABEL_W = 10 * ADV,
+// in units of the window's height; a letter takes 6 at most
+const int ADV = 6, GLYPH_H = 7, PAD_X = 10, PAD_Y = 8, ROW_H = 13, GAP = 6, LABEL_W = 10 * ADV,
           TRACK_W = 64, VALUE_W = 3 * ADV;
 int text_w(const char* s) { return std::max(0, (int)strlen(s) * ADV - 1); }
 
@@ -205,7 +204,7 @@ struct Rect {
     bool in(int px, int py) const { return px >= x && py >= y && px < x + w && py < y + h; }
 };
 struct Layout {
-    int unit = 1, w = 0, h = 0; // w, h in font pixels
+    int unit = 1, w = 0, h = 0; // w, h in units
     Rect box;                   // the menu, in the window
     std::vector<int> rows;
     std::vector<Rect> row;      // each row's bar, in the window
@@ -224,7 +223,7 @@ Layout layout(const View& v, int ww, int wh) {
     }
     L.w = wide + 2 * PAD_X;
     L.h = 2 * PAD_Y + 2 * GLYPH_H + 3 + GAP + (int)L.rows.size() * ROW_H;
-    int unit = std::max(2, (wh + 120) / 240); // 3 screen pixels a font pixel at 720 lines, 4 at 1080
+    int unit = std::max(2, (wh + 120) / 240); // 3 screen pixels a unit at 720 lines, 4 at 1080
     while (unit > 1 && (L.w * unit > ww * 9 / 10 || L.h * unit > wh * 9 / 10)) unit--;
     L.unit = unit;
     L.box = {(ww - L.w * unit) / 2, (wh - L.h * unit) / 2, L.w * unit, L.h * unit};
@@ -240,48 +239,12 @@ Layout layout(const View& v, int ww, int wh) {
 Rect button_rect() { return {s_btn_x, s_btn_y, s_btn_w, s_btn_h}; }
 
 // ---------------------------------------------------------------- drawing
-std::vector<u32> s_pixels;
+VecPic s_pic;
 FpsOverlay s_overlay;
 View s_drawn;
 int s_drawn_w = -1, s_drawn_h = -1;
 
-u32 premul(int r, int g, int b, int a) {
-    return (u32)(r * a / 255) | (u32)(g * a / 255) << 8 | (u32)(b * a / 255) << 16 | (u32)a << 24;
-}
-
-void draw_text(const char* s, int x, int y, int unit, u32 color) {
-    for (; *s; s++, x += ADV * unit)
-        if (const u8* rows = glyph5x7(*s))
-            for (int gy = 0; gy < GLYPH_H; gy++)
-                for (int gx = 0; gx < 5; gx++) {
-                    if (!(rows[gy] & (0x10 >> gx))) continue;
-                    for (int py = 0; py < unit; py++) {
-                        u32* row = &s_pixels[(size_t)(y + gy * unit + py) * s_overlay.w + x + gx * unit];
-                        std::fill(row, row + unit, color);
-                    }
-                }
-}
-
-// a rounded box, `cover`-blended over what is there (overlay pixels)
-void box(int x0, int y0, int w, int h, float r, u32 color) {
-    for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++) {
-            const float cx = x + 0.5f, cy = y + 0.5f;
-            const float dx = std::max({r - cx, cx - (w - r), 0.0f}), dy = std::max({r - cy, cy - (h - r), 0.0f});
-            const float cover = std::clamp(r - std::sqrt(dx * dx + dy * dy) + 0.5f, 0.0f, 1.0f);
-            if (cover <= 0) continue;
-            u32& p = s_pixels[(size_t)(y0 + y) * s_overlay.w + x0 + x];
-            const u32 a = (u32)std::lround(cover * 255);
-            u32 out = 0;
-            for (int k = 0; k < 32; k += 8) {
-                const u32 src = (color >> k & 255) * a / 255, dst = p >> k & 255;
-                out |= std::min<u32>(255, src + dst * (255 - (color >> 24) * a / 255) / 255) << k;
-            }
-            p = out;
-        }
-}
-
-// the words above with their accents, which the port's letters have and the pixel font does not
+// the words above with their accents
 std::string accented(const char* s, int lang) {
     static const char* const k_words[][3] = {{"SI", "S\xCC", "S\xCD"}, {"CAMARA", nullptr, "C\xC1MARA"}, {"MUSICA", nullptr, "M\xDASICA"},
                                              {"VIBRACION", nullptr, "VIBRACI\xD3N"}, {"APUNTAR CON RATON", nullptr, "APUNTAR CON RAT\xD3N"},
@@ -292,11 +255,16 @@ std::string accented(const char* s, int lang) {
     return s;
 }
 
-// the same menu in the HD look (hud_hd.h): the same places, which the pointer's rows are, on plates and in the port's letters
-void draw_menu_hd(const View& v, const Layout& L) {
+// the rows are where the pointer finds them (layout), on plates and in the port's letters (hud_hd.h)
+void draw_menu(const View& v, int ww, int wh) {
+    const Layout L = layout(v, ww, wh);
+    s_overlay.x = L.box.x;
+    s_overlay.y = L.box.y;
+    s_overlay.w = L.box.w;
+    s_overlay.h = L.box.h;
     const float u = L.unit / 4.5f, k = (float)L.unit; // u: the plates' unit
     const int w = L.box.w, h = L.box.h;
-    static VecPic p;
+    VecPic& p = s_pic;
     p.size(w, h);
     hd_plate(p, 0, 0, (float)w, (float)h, 26 * u, u, PLATE_NIGHT, 0.95f);
     const char *title, *sub;
@@ -323,54 +291,6 @@ void draw_menu_hd(const View& v, const Layout& L) {
         if (on >= 1) vec_rect(p, tx, my - 2 * k, on, 4 * k, std::min(2 * k, on / 2), sel ? 0xDE3E20 : 0xF2B90F);
         vec_circle(p, tx + on, my, 3.6f * k, 0xFFFFFF, 0x0D0D0E, k);
         hd_line(p, std::to_string(v.value[r]), bx + bw - 4 * k, my, 7 * k, VALUE_W * k, 1);
-    }
-    s_pixels = p.px;
-}
-
-void draw_menu(const View& v, int ww, int wh) {
-    const Layout L = layout(v, ww, wh);
-    const int unit = L.unit;
-    s_overlay.x = L.box.x;
-    s_overlay.y = L.box.y;
-    s_overlay.w = L.box.w;
-    s_overlay.h = L.box.h;
-    if (hud_hd_on()) { draw_menu_hd(v, L); return; }
-    s_pixels.assign((size_t)s_overlay.w * s_overlay.h, 0);
-    box(0, 0, s_overlay.w, s_overlay.h, (float)(RADIUS * unit), premul(16, 16, 16, 220));
-    const char *title, *sub;
-    titles(v, title, sub);
-    int y = PAD_Y * unit;
-    draw_text(title, (s_overlay.w - text_w(title) * unit) / 2, y, unit, premul(255, 255, 255, 255));
-    y += (GLYPH_H + 3) * unit;
-    draw_text(sub, (s_overlay.w - text_w(sub) * unit) / 2, y, unit, premul(150, 150, 150, 255));
-    for (size_t i = 0; i < L.rows.size(); i++) {
-        const int r = L.rows[i];
-        const Rect& bar = L.row[i];
-        const int bx = bar.x - L.box.x, by = bar.y - L.box.y, ty = by + (ROW_H - 2 - GLYPH_H) * unit / 2;
-        const bool sel = v.row == (int)i;
-        if (sel) box(bx, by, bar.w, bar.h, 2.0f * unit, premul(255, 210, 60, 230));
-        const int c = sel ? 20 : 235;
-        const char* t = row_text(r, v);
-        if (!slider(r) && !choice(r)) {
-            draw_text(t, (s_overlay.w - text_w(t) * unit) / 2, ty, unit, premul(c, c, c, 255));
-            continue;
-        }
-        draw_text(t, bx + 4 * unit, ty, unit, premul(c, c, c, 255));
-        if (choice(r)) { // its value at the right
-            const char* val = value_text(r, v.value[r], v.lang);
-            draw_text(val, bx + bar.w - 4 * unit - text_w(val) * unit, ty, unit, premul(c, c, c, 255));
-            continue;
-        }
-        const int level = v.value[r];
-        const int tx = L.track.x - L.box.x, th = 3 * unit, tw = L.track.w, ty2 = by + (bar.h - th) / 2;
-        box(tx, ty2, tw, th, th * 0.5f, sel ? premul(20, 20, 20, 110) : premul(255, 255, 255, 60));
-        const int fill = tw * level / 100;
-        if (fill > 0) box(tx, ty2, fill, th, th * 0.5f, sel ? premul(20, 20, 20, 255) : premul(255, 210, 60, 255));
-        const int knob = 7 * unit, kx = std::clamp(tx + fill - knob / 2, tx - knob / 2, tx + tw - knob / 2);
-        box(kx, by + (bar.h - knob) / 2, knob, knob, knob * 0.5f, sel ? premul(20, 20, 20, 255) : premul(255, 255, 255, 255));
-        char num[8];
-        snprintf(num, sizeof num, "%d", level);
-        draw_text(num, bx + bar.w - 4 * unit - text_w(num) * unit, ty, unit, premul(c, c, c, 255));
     }
 }
 
@@ -637,7 +557,7 @@ const FpsOverlay* online_pause_overlay(int window_w, int window_h) {
         return b;
     }
     draw_menu(v, window_w, window_h);
-    s_overlay.rgba = s_pixels.data();
+    s_overlay.rgba = s_pic.px.data();
     s_overlay.version++;
     return &s_overlay;
 }

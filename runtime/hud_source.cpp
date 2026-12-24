@@ -1,13 +1,13 @@
-// hud_source.cpp - hud_style = modern: the battle HUD pieces the port draws itself are found by the game's routine
+// hud_source.cpp - the battle HUD, which the port draws itself: the game's pieces of it are found by the game's routine
 // that builds them, not by what they look like.
 //
 // The game builds every frame's primitives into a buffer (DRAW_BUF: its first word is where the next one goes) and
 // sends the whole list to the GPU later (sched.cpp, the GPU's linked list DMA). The routines of the battle HUD are
 // hooked at their entry and just before they return (recomp/region_*.inc): the buffer's write position at both ends
 // is the span of RAM their primitives went to. When the list goes out, a packet in such a span is that piece of the
-// HUD: with hud_style = modern it is not drawn (sched.cpp sets g_hud_src, gpu.cpp leaves it out) and the port draws
-// the piece in its place (hud_modern.cpp). The game's routines all run as before and nothing is written into the
-// game's memory, so the simulation is the same whatever HUD each player chose (online too).
+// HUD: it is not drawn (sched.cpp sets g_hud_src, gpu.cpp leaves it out) and the port draws the piece in its place, in
+// split screen too (hud_views.cpp says where each is). The game's routines all run as before and nothing is written into
+// the game's memory, so the simulation is as it was (online too).
 // The routines (USA build, ENG overlay; region_pal.inc has the European ones):
 //   80079510  the build icon left of the team's pods (the item's picture, the free build globe, the turn between
 //             them), calling 80079A14 for each pod (the capsule, its fill as far as the buddy's health, what is drawn
@@ -17,21 +17,16 @@
 //   80091F58  a number or the match timer (sprintf into its frame at sp+24, then drawn as text): HUD_SRC_TIMER when
 //             it is not inside a counter; the text is read where it was formatted (80091FD0), as the game will draw it.
 //             A counter mostly draws the text it keeps at +40 (80091E04 at 80091EA8), counting up to its value
-// With the HD look (TB_HD, hud_hd.h) the radar, the map of 3 or 4 views, the scores and Domination's zones are the port's too, in split screen
-// as well: hud_views.cpp says where they are and draws them all.
-// Markers over units (HUD_SRC_MARK), in every HUD style and in split screen: the game projects the unit's middle with
+// and the radar, the map of 3 or 4 views, the scores, Domination's zones and the health bars of four missions.
+// Markers over units (HUD_SRC_MARK): the game projects the unit's middle with
 // RTPS, as the world, and draws around that point after the world, so they looked like pieces of the HUD. They are drawn
 // as they are, but as the world's (gpu.cpp, g_hud_mark: narrowed about their own middle, never moved with the HUD):
 //   8009D204  the target ring: around the unit aimed at, the one locked on (R1), the one in a weapon's sight
 //   8009E108  the health bar beside a unit in a sight, or beside the one a healer or a mechanic faces
-// The pods are drawn again from their own primitives (their states, as the game draws them); the counters and the
-// timer from the text the game formatted and the icon's texels. In split screen (more than one view: the routines run
-// once per view) nothing is left out and the game's HUD shows as it is.
 #include "psx.h"
 #include "region.h"
 #include "platform_common.h"
 #include "rec.h"
-#include "hud_hd.h"
 #include "hud_views.h"
 #include "hd_front.h"
 #include <algorithm>
@@ -55,19 +50,13 @@ int s_depth;
 
 struct Span { u32 lo, hi; int src, kind; bool sent; int age; int view; }; // kind: a counter's; a marker's number; view: hud_view_now
 std::vector<Span> s_spans;  // of the lists built and not sent yet
-int s_views;                // the pods routine ran this many times since the last list went out: views
-int s_list_views;           // the same, for the list going out now
-
-// what the list going out held: pods and the counters' icons, for hud_modern.cpp
-std::vector<PodPrim> s_pods;
-bool s_pods_seen;
 
 } // namespace
 
 bool hud_src_open() { return s_depth > 0; }
 
 void hud_src_enter(int src, u32 a0) {
-    if (src == HUD_SRC_ICON) { s_depth = 0; s_views++; } // the outermost: a fresh start, should a return have been missed
+    if (src == HUD_SRC_ICON) s_depth = 0; // the outermost: a fresh start, should a return have been missed
     if (src == HUD_SRC_STATS || src == HUD_SRC_MARK) s_depth = 0;
     if (src == HUD_SRC_RADAR || src == HUD_SRC_MAP || src == HUD_SRC_SCORES || src == HUD_SRC_ZONES || src == HUD_SRC_BARS) s_depth = 0;
     hud_view_enter(src, a0);
@@ -90,7 +79,7 @@ void hud_src_leave(int src) {
     int kind = src == HUD_SRC_STATS_ICON && s_depth > 0 && s_open[s_depth - 1].src == HUD_SRC_STATS ? kind_of(s_open[s_depth - 1].widget) : 0;
     static int marks;
     if (src == HUD_SRC_MARK) kind = marks = marks % 0xFFFF + 1;
-    if (hi > o.lo && s_spans.size() < 512) s_spans.push_back({o.lo, hi, src, kind, false, 0, hud_hd_on() ? hud_view_now() : -1});
+    if (hi > o.lo && s_spans.size() < 512) s_spans.push_back({o.lo, hi, src, kind, false, 0, hud_view_now()});
 }
 
 // the text a number of the HUD is about to be drawn from: 80091F58's after its sprintf (sp+24 of its frame), or the
@@ -110,13 +99,6 @@ void hud_src_text(u32 str) {
 }
 
 // the list goes out (sched.cpp): which piece each packet is, while it is sent
-void hud_src_list_begin() {
-    s_list_views = s_views;
-    s_views = 0;
-    s_pods.clear();
-    s_pods_seen = false;
-}
-
 int hud_src_packet(u32 addr) {
     if (hd_front_packet(addr) || hd_words_packet(addr)) return HUD_SRC_PAGE;
     int src = HUD_SRC_NONE;
@@ -129,15 +111,8 @@ int hud_src_packet(u32 addr) {
         }
     g_hud_mark = src == HUD_SRC_MARK ? g_hud_src_kind : 0;
     if (g_hud_mark) return HUD_SRC_NONE;
-    if (view >= 0) { // the HD look: every piece is hud_views.cpp's, once it is seen to go to the screen
-        if (src != HUD_SRC_NONE && !g_gpu_skip_draw) hud_view_sent(view, src);
-        return src;
-    }
-    if (src >= HUD_SRC_RADAR) return HUD_SRC_NONE;
-    if (s_list_views > 1) return HUD_SRC_NONE; // drawn; split screen: the game's HUD as it is
-    // hud_style = original: the game's HUD stays, but for its build icon while the build boxes stand in for it
-    if (!hud_modern_on()) return src == HUD_SRC_ICON && build_hud_boxes_shown() ? HUD_SRC_ICON : HUD_SRC_NONE;
-    if (src == HUD_SRC_PODS) s_pods_seen = true;
+    if (view < 0) return HUD_SRC_NONE; // drawn outside any view: not the battle's HUD
+    if (src != HUD_SRC_NONE && !g_gpu_skip_draw) hud_view_sent(view, src); // it goes to the screen: hud_views.cpp draws it
     return src;
 }
 
@@ -145,14 +120,8 @@ void hud_src_list_end() {
     hud_view_list_end();
     hd_front_list_end();
     hd_words_list_end();
-    if (s_pods_seen) hud_modern_pods(s_pods.data(), (int)s_pods.size());
     // spans of this list are done; those of the next one, built meanwhile in the other buffer, wait for it
     std::vector<Span> keep;
     for (Span& s : s_spans) if (!s.sent && ++s.age < 3) keep.push_back(s);
     s_spans.swap(keep);
-}
-
-// gpu.cpp: a primitive of the pods, as it would have been drawn
-void hud_src_pod_prim(const PodPrim& p) {
-    if (s_pods.size() < 256) s_pods.push_back(p);
 }

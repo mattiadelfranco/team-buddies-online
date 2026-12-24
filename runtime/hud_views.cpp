@@ -1,4 +1,4 @@
-// hud_views.cpp - the battle HUD in the HD look (trial, TB_HD): the radar, the buddies' pods, health, ammo and the
+// hud_views.cpp - the battle HUD: the radar, the buddies' pods, health, ammo and the
 // scores, read from the game's memory by its own routines' hooks (recomp/region_pal.inc) while they draw them.
 //
 // The routines run once a view (split screen: up to 4), and which of a frame's views reach the screen is known only
@@ -120,7 +120,6 @@ void puffs(View& v) {
 int hud_view_now() { return s_now; }
 
 void hud_src_view(u32 view) {
-    if (!hud_hd_on()) { s_now = -1; return; }
     View& v = begin();
     v.layout = (int)mem_read32(CFG + 8);
     const float w = (float)std::max<int>(1, mem_read16(SCREEN_W)), h = (float)std::max<int>(1, mem_read16(SCREEN_H));
@@ -129,7 +128,7 @@ void hud_src_view(u32 view) {
 
 void hud_view_enter(int src, u32 a0) {
     View* v = open();
-    if (!v || !hud_hd_on()) return;
+    if (!v) return;
     if (src == HUD_SRC_RADAR) v->alarm = base_hit(mem_read32(a0));
     if (src == HUD_SRC_ICON) {
         s_widget = a0;
@@ -147,7 +146,7 @@ void hud_view_enter(int src, u32 a0) {
 
 void hud_view_leave(int src, u32 a0) {
     View* v = open();
-    if (!v || !hud_hd_on()) return;
+    if (!v) return;
     if (src == HUD_SRC_ICON) puffs(*v);
     if (src == HUD_SRC_STATS_ICON) { // a0: the counter (+0 the unit, +32 0 health, 1 ammo; +50 the icon, +58 +60 its pulse)
         const u32 unit = mem_read32(a0), kind = mem_read32(a0 + 32);
@@ -169,7 +168,7 @@ void hud_view_text(int counter, const char* text) {
 }
 
 void hud_view_bar(int x, int h, float full) {
-    if (View* v = open(); v && hud_hd_on() && v->bars.size() < 16) v->bars.push_back({x, h, full});
+    if (View* v = open(); v && v->bars.size() < 16) v->bars.push_back({x, h, full});
 }
 
 // 8007A044: what goes over the next pod: -1 nothing, 0 in a vehicle, 1 little health, 2 a crate carried (+572), 3 an order
@@ -180,7 +179,7 @@ void hud_src_pod(u32 widget, u32 unit) {
     const int badge = s_badge;
     s_badge = -1;
     View* v = open();
-    if (!v || !hud_hd_on() || v->pods.size() >= 32) return;
+    if (!v || v->pods.size() >= 32) return;
     static const HdIcon SIGNS[] = {HD_CAR, HD_CROSS, HD_CARRY, HD_ORDER, HD_HAMMER, HD_LOW_AMMO, HD_TURRET};
     Pod q;
     q.p.team = (int)mem_read32(mem_read32(unit + 792));
@@ -199,7 +198,7 @@ void hud_src_pod(u32 widget, u32 unit) {
 // whether an arrow on the rim stands for it when it is outside
 void hud_src_radar_mark(CPU* c) {
     View* v = open();
-    if (!v || !hud_hd_on() || online_radar_mark_hidden() || v->blips.size() >= 256) return;
+    if (!v || online_radar_mark_hidden() || v->blips.size() >= 256) return;
     const float dx = (s16)(rs16(c->r[7]) - rs16(c->r[5])), dz = (s16)(rs16(c->r[7] + 4) - rs16(c->r[5] + 4));
     const float a = (float)(c->r[4] & 0xFFF) * 6.2831853f / 4096, sn = std::sin(a), cs = std::cos(a);
     HdBlip b = mark((int)c->r[6], (int)mem_read32(c->r[29] + 16), c->r[31] == UNIT_MARK);
@@ -215,7 +214,7 @@ void hud_src_radar_mark(CPU* c) {
 // a zone's marker: 0 to 8 a team's colour, 3 also nobody's; the map's sprite for them, its name first
 void hud_src_zone(u32 colour, u32 sprite) {
     View* v = open();
-    if (!v || !hud_hd_on() || v->zones.size() >= 16) return;
+    if (!v || v->zones.size() >= 16) return;
     char name[9] = {};
     for (int i = 0; i < 8 && (sprite & 0x7FE00000) == 0; i++) name[i] = (char)mem_read8(sprite + i);
     const std::string n = name;
@@ -224,14 +223,13 @@ void hud_src_zone(u32 colour, u32 sprite) {
 }
 
 void hud_src_map() {
-    if (hud_hd_on()) begin().map = true;
-    else s_now = -1;
+    begin().map = true;
 }
 
 // a0 the shape, a1 the place, a2 the colour
 void hud_src_map_mark(CPU* c) {
     View* v = open();
-    if (!v || !v->map || !hud_hd_on() || online_radar_mark_hidden() || v->blips.size() >= 256) return;
+    if (!v || !v->map || online_radar_mark_hidden() || v->blips.size() >= 256) return;
     HdBlip b = mark((int)c->r[4], (int)c->r[6], c->r[31] == UNIT_MARK_MAP);
     b.x = std::clamp(rs16(c->r[5]) / 16384.f, -1.f, 1.f);
     b.y = std::clamp(-rs16(c->r[5] + 4) / 16384.f, -1.f, 1.f);
@@ -257,10 +255,10 @@ void hud_view_frame() {
 
 int hud_views_count() {
     int n = 0;
-    if (hud_hd_on()) for (const View& v : s_shown) n += !v.map;
+    for (const View& v : s_shown) n += !v.map;
     return n;
 }
-bool hud_views_shown() { return hud_hd_on() && !s_shown.empty(); }
+bool hud_views_shown() { return !s_shown.empty(); }
 
 // ---------------------------------------------------------------- over the picture
 namespace {
