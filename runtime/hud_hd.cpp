@@ -437,3 +437,5 @@ void hd_level(VecPic& p, float u, float w, float h, float full) {
     vec_rect(p, 5 * u, (h - 5 - fh) * u, (w - 10) * u, fh * u, std::min(w - 10, fh) * u / 2, 0xDE3E20);
     if (fh > 24) vec_rect(p, 10 * u, (h + 5 - fh) * u, 5 * u, (fh - 20) * u, 2.5f * u, 0xFF9A76);
 }
+
+u32 hd_team_colour(int team) { return team_of(team).base; }
