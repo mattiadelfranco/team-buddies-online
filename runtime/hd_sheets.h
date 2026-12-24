@@ -388,4 +388,294 @@ struct Sheets {
         static const float SPOT[][3] = {{42.5f, 11.3f, 5.5f}, {58.5f, 5.4f, 3.5f}, {53.5f, 13.4f, 2.5f}, {56.5f, 22.4f, 5.6f}, {39.5f, 25.4f, 4.6f}, {5.5f, 37.5f, 3.5f}, {11.6f, 45.2f, 3.4f}, {23.6f, 42.5f, 5.5f}, {8.4f, 55.4f, 4.5f}, {24.5f, 56.4f, 5.6f}};
         for (const auto& p : SPOT) { g.fig(oval(p[0], p[1] + 0.9f, p[2] + 0.45f, p[2] + 0.35f), at(p[0], p[1] + p[2] + 0.8f)); g.fig(oval(p[0], p[1], p[2], p[2]), at(p[0], p[1])); }
     }
+
+    // ---- buildings and things. `solid`: a figure that may turn inwards, cut in triangles
+    void solid(Pts q, Rgb c) {
+        float area = 0;
+        for (size_t i = 0; i < q.size(); i++) { const auto &a = q[i], &b = q[(i + 1) % q.size()]; area += a[0] * b[1] - a[1] * b[0]; }
+        if (area < 0) std::reverse(q.begin(), q.end());
+        auto side = [](const std::array<float, 2>& a, const std::array<float, 2>& b, const std::array<float, 2>& p) { return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); };
+        while (q.size() > 3) {
+            size_t cut = q.size();
+            for (size_t i = 0; i < q.size() && cut == q.size(); i++) {
+                const auto &a = q[(i + q.size() - 1) % q.size()], &b = q[i], &d = q[(i + 1) % q.size()];
+                if (side(a, b, d) <= 0) continue;
+                bool free = true;
+                for (const auto& p : q) if (p != a && p != b && p != d && side(a, b, p) >= 0 && side(b, d, p) >= 0 && side(d, a, p) >= 0) free = false;
+                if (free) cut = i;
+            }
+            if (cut == q.size()) break;
+            g.fig({q[(cut + q.size() - 1) % q.size()], q[cut], q[(cut + 1) % q.size()]}, c);
+            q.erase(q.begin() + (std::ptrdiff_t)cut);
+        }
+        g.fig(q, c);
+    }
+    // A line through points, round where it turns
+    void stroke(const Pts& q, float w, Rgb c) {
+        for (size_t i = 0; i + 1 < q.size(); i++) {
+            const float d = std::max(0.001f, std::hypot(q[i + 1][0] - q[i][0], q[i + 1][1] - q[i][1])), nx = (q[i][1] - q[i + 1][1]) / d * w / 2, ny = (q[i + 1][0] - q[i][0]) / d * w / 2;
+            g.fig({{q[i][0] + nx, q[i][1] + ny}, {q[i + 1][0] + nx, q[i + 1][1] + ny}, {q[i + 1][0] - nx, q[i + 1][1] - ny}, {q[i][0] - nx, q[i][1] - ny}}, c);
+        }
+        for (const auto& p : q) g.fig(oval(p[0], p[1], w / 2, w / 2, 12), c);
+    }
+    void lined(const Pts& q, float w, Rgb c) { // a filled figure with its line around it
+        Pts r = q;
+        r.push_back(q[0]);
+        stroke(r, 2 * w, ink); solid(q, c);
+    }
+    void bolt(float x, float y, float r, Rgb c, Rgb shine) { ringed(x, y, r, r, 0.8f, c); g.fig(oval(x - r * 0.3f, y - r * 0.3f, r * 0.4f, r * 0.4f, 10), shine); }
+    Rgb dark() const { return flash() ? ink : Rgb{16, 16, 20}; }
+
+    void windmill() {
+        const Rgb wall = at(2, 35), deep = at(34, 24), mid = at(33, 60), pale = at(14, 5), white = at(16, 3), gold = at(16, 16), rung = at(16, 18), brass = at(8, 26);
+        within(0, 0, 32, 32, [&] { // a sail
+            g.fig(gate(16, 16, 1, 33), ink); g.fig(gate(16, 14.8f, 2.2f, 33), mid); g.fig(gate(16, 13.4f, 2.8f, 22), pale); g.fig(gate(16, 11.4f, 4.8f, 33), mid);
+            g.fig(gate(16, 8.8f, 8.2f, 33), ink); g.fig(gate(16, 7.9f, 9.1f, 33), gold);
+            for (float y : {18.f, 25.f}) { g.rect(8.1f, y, 15.8f, 1.5f, rung); g.rect(10, y + 1.8f, 12, 1.1f, white); }
+        });
+        within(32, 0, 64, 32, [&] { // where the four meet
+            g.fig({{39, 0}, {57, 0}, {64, 7}, {64, 25}, {57, 32}, {39, 32}, {32, 25}, {32, 7}}, deep);
+            g.rect(40, 0, 16, 32, brass); g.rect(41, 0, 14, 32, gold); g.rect(32, 8, 32, 16, brass); g.rect(32, 9, 32, 14, gold);
+            g.fig(oval(48, 16, 15.2f, 15.2f, 28), ink); g.fig(oval(48, 16, 14.2f, 14.2f, 28), mid); g.fig(oval(48, 15.2f, 13, 12.6f, 28), pale); g.fig(oval(48, 16.4f, 11.6f, 11.8f, 28), mid);
+            g.fig(oval(48, 16, 8.6f, 8.6f, 24), ink); g.fig(oval(48, 16, 7.6f, 7.6f, 24), gold);
+        });
+        within(0, 32, 64, 64, [&] {
+            g.rect(0, 32, 64, 32, wall); g.rect(0, 46.2f, 64, 2.2f, at(33, 47)); g.rect(0, 48.8f, 64, 1.2f, white);
+            g.fig(gate(16, 10.8f, 33, 60), at(5, 45)); g.fig(gate(16, 9.6f, 34, 60), gold); g.fig(gate(16, 8.4f, 35.2f, 60), brass); g.fig(gate(16, 7.7f, 35.9f, 60), dark()); // the window
+            const Rgb shine = at(19, 43);
+            for (float y : {46.8f, 57.6f}) { g.fig({{13.4f, y}, {16.6f, y}, {22.6f, y - 7.4f}, {20.8f, y - 7.4f}}, shine); g.fig({{17.6f, y}, {18.4f, y}, {23.4f, y - 6}, {23.4f, y - 7}}, shine); }
+            g.rect(6.6f, 46.8f, 18.8f, 2.4f, brass); g.rect(6.6f, 46.8f, 18.8f, 1.2f, white);
+            g.rect(2, 58.2f, 26.8f, 5.8f, ink); g.rect(2.8f, 59, 25.2f, 4, pale); g.rect(3.6f, 59.8f, 23.6f, 1.3f, white);
+            g.fig(gate(48, 14, 33, 60.4f), ink); g.fig(gate(48, 12.8f, 34.2f, 60.4f), mid); g.fig(gate(48, 11.6f, 34.6f, 46), pale); g.fig(gate(48, 9.4f, 37, 60.4f), mid); // the door
+            g.fig(gate(48, 6.8f, 40, 60.4f), ink); g.fig(gate(48, 6, 40.8f, 60), brass); g.fig(gate(48, 4.8f, 42.2f, 59), gold);
+            g.rect(44.6f, 50.8f, 5.6f, 2.4f, ink); g.rect(45.2f, 51.8f, 4.4f, 0.9f, brass);
+            g.rect(32.6f, 59.6f, 30.8f, 4.4f, ink); g.rect(33.4f, 60.4f, 29.2f, 3, pale); g.rect(34, 61, 28, 1.2f, white);
+        });
+    }
+    void trough() {
+        const Rgb wood = at(2, 4), pale = at(2, 1), inside = at(10, 40);
+        g.rect(9, 0, 55, 64, inside);
+        for (float y = 0; y < 64; y += 7) { g.rect(0, y, 9, 7, wood); g.rect(0, y + 1, 9, 1.2f, pale); g.rect(0, y - 0.5f, 9, 1.1f, ink); }
+        const Rgb orange = at(24, 45), light = at(27, 18), side = at(20, 47), green = at(35, 11), leaf = at(26, 1), deep = by(green, 0.62f);
+        auto carrot = [&](float x, float y, float r, float tx, float ty) { // from its round end to its tip
+            const float d = std::hypot(tx - x, ty - y), ux = (tx - x) / d, uy = (ty - y) / d;
+            auto body = [&](float k, float off, float len, Rgb c) {
+                Pts q;
+                for (int i = 0; i <= 10; i++) { const float a = 1.5707963f + 3.1415927f * (float)i / 10, u = r * k * std::cos(a) * 0.8f, v = r * k * std::sin(a) + off; q.push_back({x + ux * u - uy * v, y + uy * u + ux * v}); }
+                const float e = d * len; // two sides, a little full
+                q.push_back({x + ux * e * 0.45f + uy * (r * k * 0.8f - off), y + uy * e * 0.45f - ux * (r * k * 0.8f - off)}); q.push_back({x + ux * e, y + uy * e}); q.push_back({x + ux * e * 0.45f - uy * (r * k * 0.8f + off), y + uy * e * 0.45f + ux * (r * k * 0.8f + off)});
+                g.fig(q, c);
+            };
+            body(1.2f, 0, 1.07f, ink); body(1, 0, 1, side); body(0.8f, 0, 0.95f, orange); body(0.32f, uy > 0 ? -r * 0.18f : r * 0.18f, 0.6f, light);
+        };
+        auto sprig = [&](float x, float y, std::initializer_list<std::array<float, 2>> tips) {
+            for (float l : {0.8f, 0.f}) for (const auto& t : tips) {
+                const float mx = (x + t[0]) / 2, my = (y + t[1]) / 2, d = std::max(1.f, std::hypot(t[0] - x, t[1] - y)), nx = (y - t[1]) / d, ny = (t[0] - x) / d;
+                const Rgb c = l > 0 ? by(deep, 0.5f) : green;
+                stroke({{x, y}, {mx, my}, {t[0], t[1]}}, 1.7f + 2 * l, c);
+                stroke({{mx, my}, {mx + (t[0] - x) / 4 + nx * 2.6f, my + (t[1] - y) / 4 + ny * 2.6f}}, 1.5f + 2 * l, c); stroke({{mx, my}, {mx + (t[0] - x) / 4 - nx * 2.6f, my + (t[1] - y) / 4 - ny * 2.6f}}, 1.5f + 2 * l, c);
+            }
+            for (const auto& t : tips) g.fig(oval(t[0], t[1], 0.9f, 0.9f, 10), leaf);
+        };
+        carrot(38.4f, 25.6f, 5, 38.6f, 45.6f); carrot(27.4f, 17.6f, 5.6f, 24.4f, 27);
+        sprig(34, 12, {{25, 1.4f}, {31, 1}, {22, 6}, {28, 10}}); sprig(39, 13, {{35.6f, 3}, {39.6f, 6}, {44.4f, 11}, {45.6f, 16}, {35, 17.4f}, {42.6f, 18.6f}});
+        sprig(38, 30, {{34, 21.6f}, {44.8f, 23}, {29, 26}, {29.6f, 32}, {35.6f, 34.4f}, {41, 30}});
+        carrot(32.6f, 41, 4, 37.6f, 62); carrot(46.6f, 42, 4.6f, 55.6f, 60.4f); carrot(52.4f, 24, 5.2f, 52.4f, 2.6f); carrot(24.3f, 45, 5.2f, 24.5f, 25);
+        sprig(48, 34, {{43, 29}, {45, 39}, {50, 40.6f}, {55, 40.6f}, {60, 38.4f}, {61.6f, 33.4f}, {58, 31}, {52, 31}});
+        sprig(19.6f, 33, {{18, 30.6f}, {18.6f, 37}}); sprig(25, 54.6f, {{15, 53.6f}, {16.6f, 59}, {21.4f, 61.6f}, {26.6f, 61.6f}, {32, 58.6f}, {32.6f, 53}, {25.6f, 51.6f}});
+    }
+    void doghouse() {
+        const Rgb back = at(2, 9), groove = at(2, 13), edge = at(2, 5), wall = at(2, 30), pale = at(2, 45), line = at(2, 34), roof = at(56, 14), light = at(56, 10), gap = at(56, 17);
+        g.rect(0, 0, 64, 28, back);
+        for (float y : {3.f, 13.f, 23.f}) { g.rect(0, y, 53, 2, groove); g.rect(0, y + 2, 53, 1, edge); }
+        g.rect(53, 0, 11, 28.6f, roof);
+        for (float y : {-1.f, 8.f, 17.f, 26.f}) { g.rect(53, y, 11, 2, gap); g.rect(53, y + 2, 11, 1.4f, light); }
+        g.rect(0, 25, 64, 39, wall); g.rect(0, 25, 53, 0.9f, ink); g.rect(0, 25.9f, 53, 1.9f, line); g.rect(53, 26, 11, 2, gap);
+        for (float y : {33.f, 43.f, 53.f, 62.f}) { g.rect(0, y, 64, 1.9f, line); g.rect(0, y + 1.9f, 64, 1.1f, pale); }
+        g.fig({{23, 8.6f}, {39.6f, 28}, {6.4f, 28}}, ink); g.fig({{23, 10.4f}, {37.6f, 28.2f}, {8.4f, 28.2f}}, line); g.fig({{23, 13}, {35, 28.4f}, {11, 28.4f}}, wall);
+        g.fig(gate(23, 12.8f, 30.2f, 65), line); g.fig(gate(23, 12, 31, 65), dark());
+    }
+    void bus_stop() {
+        const Rgb white = at(1, 34), red = at(16, 38);
+        within(0, 32, 32, 64, [&] {
+            g.rect(0, 32, 32, 32, white);
+            g.fig(oval(16, 47.2f, 14.4f, 14.4f, 32), ink); g.fig(oval(16, 47.2f, 12.6f, 12.6f, 32), white);
+            within(0, 36.4f, 32, 40, [&] { g.fig(oval(16, 47.2f, 10.2f, 10.2f, 32), red); }); within(0, 54.2f, 32, 57.6f, [&] { g.fig(oval(16, 47.2f, 10.2f, 10.2f, 32), red); });
+            g.rect(1, 41, 30, 12, ink); g.rect(3, 43, 26, 8, white);
+            const float w = 1.25f;
+            stroke({{7.8f, 44.6f}, {7.8f, 49.4f}, {11.2f, 49.4f}, {12.2f, 48.4f}, {11.4f, 46.9f}, {7.8f, 46.9f}}, w, ink); stroke({{7.8f, 44.6f}, {11, 44.6f}, {11.9f, 45.7f}, {11.2f, 46.9f}}, w, ink);
+            stroke({{14.6f, 44.6f}, {14.6f, 48.6f}, {15.5f, 49.4f}, {17.7f, 49.4f}, {18.6f, 48.6f}, {18.6f, 44.6f}}, w, ink);
+            stroke({{24.6f, 44.6f}, {21.6f, 44.6f}, {20.8f, 45.6f}, {21.6f, 46.9f}, {23.8f, 46.9f}, {24.8f, 48.2f}, {23.8f, 49.4f}, {20.6f, 49.4f}}, w, ink);
+        });
+    }
+    void bench(bool end) { // planks with nothing between them; legs. `end`: for the back's narrow side, its last column only
+        const Rgb seat = at(8, 2), white = at(8, 6), under = at(8, 20), leg = at(0, 54), light = at(2, 54), wood = at(40, 29), pale = at(40, 25), deep = at(8, 41);
+        auto plank = [&](float x, float y, float h, Rgb c, Rgb shine, Rgb low) { g.rect(x, y, 32, h, ink); g.rect(x, y + 0.6f, 32, h - 1.2f, low); g.rect(x, y + 0.6f, 32, h - 2.4f, c); g.rect(x, y + (h > 6 ? h * 0.5f : 1.4f), 32, 1.4f, shine); };
+        auto post = [&](float x, float y) { for (float a : {x - 0.5f, x + 27.6f}) { g.rect(a, y, 4.9f, 5, ink); g.rect(a + 0.7f, y, 3.5f, 5, leg); } };
+        post(0, 7.4f); post(0, 19.6f); plank(0, 0, 8.8f, seat, white, under); plank(0, 11.4f, 9.4f, seat, white, under); plank(0, 23.4f, 9.4f, seat, white, under);
+        post(32, 7.4f); post(32, 19.6f); plank(32, 0, 8.8f, seat, white, under); plank(32, 11.4f, 9.4f, wood, pale, at(40, 19)); plank(32, 23.4f, 9.4f, wood, pale, at(40, 19));
+        g.soft(42.6f, 3.6f, 10.8f, 13.6f, 1.4f, ink); g.soft(43.6f, 4.6f, 8.8f, 11.6f, 0.8f, seat); g.rect(45, 12.6f, 6, 1.6f, white);
+        if (!end) for (float x : {0.f, 31.3f, 32.f, 63.3f}) g.rect(x, 0, 0.7f, 32, ink);
+        for (float x : {0.f, 32.f}) g.rect(x, 31.3f, 32, 0.7f, ink);
+        for (int k = 0; k < 2; k++) {
+            const float x = k ? 32.f : 0.f, a = k ? 40.4f : 4.8f, b = k ? 55.6f : 27.2f;
+            g.rect(x, 32, 32, 14, ink); g.rect(x, 32, 32, 5.8f, seat); g.rect(x, 39, 32, 6.2f, deep);
+            for (const auto& s : {std::array<float, 2>{x - 1, a}, {b, x + 33}}) { g.rect(s[0], 38.4f, s[1] - s[0], 26, ink); g.rect(s[0] + 0.8f, 39.2f, s[1] - s[0] - 1.6f, 25, leg); g.rect(s[0] + (s[1] - s[0]) / 2 - 0.7f, 41, 1.4f, 22, light); }
+        }
+    }
+    void park_bin() { // four colours of the same boards
+        for (int k = 0; k < 4; k++) {
+            const float x = (float)(k & 1) * 32, y = (float)(k >> 1) * 32;
+            const Rgb body = at(x + 2, y + 2), white = at(x + 2, y + 7), deep = at(x + 2, y + 10);
+            within(x, y, x + 32, y + 32, [&] { for (float a : {0.f, 12.f, 24.f}) { g.rect(x, y + a, 32, 12, body); g.rect(x, y + a + 6.2f, 32, 1.8f, white); g.rect(x, y + a + 9.4f, 32, 2, deep); } });
+        }
+    }
+    void bin_over() {
+        const Rgb body = at(2, 50), gold = at(2, 1), brass = at(2, 3), rust = at(2, 4), paper = at(5, 18), grey = at(1, 9), shade = at(3, 28), red = at(46, 18);
+        g.rect(0, 0, 64, 64, body);
+        for (float y : {0.f, 59.f}) { g.rect(0, y, 64, 5, rust); g.rect(0, y ? 60 : 0, 64, 4, brass); g.rect(0, y ? 61.8f : 0.8f, 64, 1.4f, gold); }
+        g.rect(0, 7, 26, 31, grey);
+        auto sheet = [&](float x, float y, float r, float turn, Rgb c) { Pts q, o; for (int k = 0; k < 4; k++) { const float a = turn + 1.5707963f * ((float)k + 0.5f); q.push_back({x + r * std::cos(a), y + r * std::sin(a)}); } lined(q, 0.6f, c); };
+        sheet(14.4f, 24.6f, 8.6f, 0, shade); sheet(12.6f, 25.6f, 8.6f, 0.76f, paper); sheet(15.6f, 16, 7.6f, 0.76f, paper); sheet(7.6f, 20.6f, 8, 0, paper);
+        g.rect(29, 10, 32, 29, ink); g.rect(31, 9, 30, 28, ink); g.rect(32, 10, 28, 26, brass); g.rect(33, 10.8f, 26, 1.4f, gold); g.rect(33, 33.2f, 26, 1.4f, gold); g.rect(33.6f, 11, 1.4f, 23, gold); g.rect(57.6f, 11, 1.4f, 23, gold);
+        g.rect(35, 13, 21.6f, 20, ink); g.rect(36, 14, 19.6f, 18, shade);
+        solid({{44, 16}, {48, 16}, {48, 19}, {51.4f, 19}, {46, 24.4f}, {40.6f, 19}, {44, 19}}, red);
+        solid({{38, 20}, {40, 20}, {40, 28}, {52, 28}, {52, 20}, {54, 20}, {54, 28.6f}, {52.8f, 30}, {39.2f, 30}, {38, 28.6f}}, red);
+    }
+    void tent() {
+        const Rgb red = at(4, 4), hem = at(2, 20), blue = at(3, 30), line = at(3, 51), fold = at(3, 52), under = at(38, 60), night = at(60, 60);
+        within(0, 0, 64, 27, [&] {
+            for (float x = -1.6f; x < 66; x += 6) g.fig(oval(x + 1.6f, 19.6f, 3.6f, 3.8f, 16), ink);
+            for (float x = -1.6f; x < 66; x += 6) g.fig(oval(x + 1.6f, 19.6f, 2.8f, 3, 16), hem);
+            g.rect(0, 0, 64, 18.6f, red);
+        });
+        within(0, 26.6f, 64, 64, [&] {
+            g.rect(0, 26.6f, 64, 38, blue); g.rect(0, 50, 28.4f, 1.7f, line); g.rect(0, 51.7f, 28.4f, 1.6f, fold);
+            solid({{65, 29}, {62, 34}, {60, 41}, {55, 50}, {48, 57}, {39, 62.6f}, {36, 65}, {65, 65}}, ink); solid({{65, 31}, {62.8f, 36}, {60.8f, 42}, {55.8f, 51}, {48.8f, 58}, {40, 63.6f}, {38, 65}, {65, 65}}, night);
+            const Pts rim = {{28.2f, 56.6f}, {33, 56.8f}, {38, 55.4f}, {44, 52}, {50, 47.4f}, {56, 40.6f}, {61.4f, 33}};
+            Pts q = rim;
+            for (const auto& p : {std::array<float, 2>{62, 34}, {60, 41}, {55, 50}, {48, 57}, {39, 62.6f}, {28.2f, 63.6f}}) q.push_back({p[0], p[1]});
+            for (size_t i = 0; i + 1 < rim.size(); i++) { const auto& a = q[q.size() - 1 - i]; const auto& b = q[q.size() - 2 - std::min(i, (size_t)4)]; g.fig({{rim[i][0], rim[i][1]}, {rim[i + 1][0], rim[i + 1][1]}, {b[0], b[1]}, {a[0], a[1]}}, under); }
+            stroke(rim, 1.3f, ink); stroke({{28.4f, 63.6f}, {39, 62.8f}, {48, 57}, {55, 50}, {60, 41}}, 1, ink);
+            stroke({{28.6f, 43.6f}, {31, 45.8f}, {35.6f, 46.2f}, {41, 44}, {48, 40}, {55, 36}, {61.4f, 32}}, 1.1f, line); stroke({{28.6f, 43}, {28.6f, 63.6f}}, 1.1f, ink);
+        });
+    }
+    void spade() { // the heap's colour, a shaft, a blade
+        within(0, 32, 32, 64, [&] { g.rect(0, 32, 32, 32, at(2, 60)); shade(0, 32, 32, 56, line_at(0, 32, 34), line_at(0, 32, 55)); });
+        within(32, 32, 64, 64, [&] {
+            g.rect(32, 32, 32, 32, at(42, 62));
+            for (int k = 0; k < 4; k++) g.rect(32 + 2.75f * (float)k, 32, 2.8f, 32, at(33 + 2.75f * (float)k, 40));
+            for (const auto& r : {std::array<float, 2>{10.6f, 0}, {8.8f, 1}, {6.8f, 0}, {5, 1}, {2.8f, 0}, {1.4f, 1}}) g.fig(oval(53.5f, 42.5f, r[0], r[0], 28), r[1] > 0 ? at(44, 34) : at(52, 33));
+            g.rect(43, 53, 21, 11, ink); shade(43, 64, 53, 64, at(50, 53), line_at(44, 64, 62));
+        });
+    }
+    void hangar(bool slot) { // a shutter, black and yellow stripes, plates
+        const Rgb wall = at(20, 30), other = at(46, 60), yellow = at(10, 11), steel = at(2, 8), pale = at(2, 5);
+        within(0, 0, 6, 64, [&] { for (float y = -11.4f; y < 64; y += 17) { g.rect(0, y, 6, 17, steel); g.rect(0, y + 7, 6, 3.6f, by(steel, 0.75f)); g.rect(0, y + 14.6f, 6, 4.2f, pale); g.rect(0, y + 8.6f, 6, 1.7f, ink); } });
+        within(6, 0, 16, 64, [&] { g.rect(6, 0, 10, 64, dark()); for (float y = -6; y < 76; y += 19) g.fig({{6, y}, {16, y - 9.4f}, {16, y - 0.4f}, {6, y + 9}}, yellow); });
+        g.rect(16, 0, 24, 64, wall); g.rect(39, 0, 2, 64, at(39, 30)); g.rect(40.6f, 0, 3.6f, 64, dark()); g.rect(44, 0, 20, 64, other);
+        if (slot) { g.soft(47.6f, 2.8f, 11.8f, 25.4f, 3.6f, ink); g.soft(49.6f, 4.8f, 7.8f, 21.4f, 2, at(53, 15)); }
+        g.rect(52.4f, 48.2f, 11.6f, 9.6f, ink); g.rect(53.4f, 49.2f, 10.6f, 7.6f, at(58, 53));
+    }
+    void ginger_house() {
+        const Rgb cream = at(16, 33), icing = at(33, 33), gold = at(4, 38), bread = at(34, 49), brown = at(4, 32 + 9), crumb = at(44, 40);
+        within(0, 0, 32, 32, [&] { for (int k = 0; k < 4; k++) shade(0, 32, (float)k * 4, (float)k * 4 + 4, line_at(0, 32, std::max(0.f, (float)k * 4 - 1)), line_at(0, 32, (float)k * 4 + 3)); for (int k = 4; k < 8; k++) shade(0, 32, (float)k * 4, (float)k * 4 + 4, line_at(0, 32, k == 4 ? 17.f : (float)k * 4 - 1), line_at(0, 32, (float)k * 4 + 2)); });
+        within(32, 0, 48, 32, [&] { g.rect(32, 0, 16, 32, at(34, 10)); shade(32, 48, 0, 7, line_at(32, 48, 0), at(34, 10)); shade(32, 48, 24, 32, at(34, 10), line_at(32, 48, 30)); g.fig(oval(38.5f, 13.5f, 4, 4), at(38, 13)); });
+        within(48, 0, 64, 32, [&] {
+            g.rect(48, 0, 16, 16, at(48, 2)); g.fig(oval(56, 8, 7, 7), brown); g.fig(oval(56, 8, 6, 6), dark());
+            g.rect(48, 16, 16, 8, at(50, 20)); g.rect(48, 16.6f, 16, 1.6f, at(50, 17)); g.rect(48, 23, 16, 1, brown);
+            g.rect(48, 24, 16, 8, at(50, 28)); g.rect(48, 25, 16, 1.6f, at(50, 25)); g.rect(55, 24, 2.4f, 8, brown); g.rect(48, 31, 16, 1, brown);
+        });
+        auto drip = [&](float x, float top, float r, float down) { g.fig(gate(x, r + 1, top - r, down), brown); g.fig(oval(x, down, r + 1, r + 1), brown); };
+        auto drop = [&](float x, float top, float r, float down) { g.rect(x - r, top, 2 * r, down - top, gold); g.fig(oval(x, down, r, r), gold); g.rect(x - r + 0.8f, top, 2 * r - 1.6f, down - top, cream); g.fig(oval(x, down, r - 0.8f, r - 0.8f), cream); };
+        within(0, 32, 32, 64, [&] { // the door: icing runs over it, a mat of it below
+            g.rect(0, 32, 32, 32, bread); g.rect(6.6f, 41, 19, 24, dark());
+            for (float x : {4.4f, 27.6f}) { g.rect(x - 3.6f, 44, 7.2f, 21, brown); for (float y : {46.6f, 52.6f, 58.8f}) g.soft(x - 2.4f, y, 4.8f, 4.9f, 0.6f, bread); }
+            g.fig({{6.4f, 33}, {15.4f, 39}, {14, 44}, {8, 47}}, brown); g.fig({{25.8f, 33}, {16.8f, 39}, {18, 44}, {24, 47}}, brown);
+            for (float x : {6.4f, 25.6f}) { g.fig(oval(x, 42.8f, 3.4f, 3.4f), brown); g.fig(oval(x, 42.8f, 2.5f, 2.5f), bread); } for (float x : {9.4f, 22.6f}) g.fig(oval(x, 40.4f, 0.9f, 0.9f, 10), bread);
+            solid({{7, 32}, {25, 32}, {24.6f, 35}, {19, 39.4f}, {19.6f, 47}, {12.4f, 47}, {13, 39.4f}, {7.4f, 35}}, brown);
+            g.fig(oval(16, 47.8f, 4.2f, 4.6f), brown);
+            for (float x : {3.4f, 28.6f}) { drip(x, 30, 3, 36.4f); drop(x, 30, 3, 36.4f); }
+            solid({{7.2f, 31}, {24.8f, 31}, {23.8f, 34.4f}, {18.4f, 38.8f}, {18.8f, 46}, {13.2f, 46}, {13.6f, 38.8f}, {8.2f, 34.4f}}, gold); g.fig(oval(16, 47.6f, 3.5f, 3.9f), gold);
+            solid({{8.4f, 31}, {23.6f, 31}, {22.8f, 34}, {17.5f, 38.2f}, {17.8f, 46}, {14.2f, 46}, {14.5f, 38.2f}, {9.2f, 34}}, cream); g.fig(oval(16, 47.4f, 2.6f, 3), cream);
+            g.fig({{16, 57.6f}, {21.6f, 65}, {10.4f, 65}}, brown); g.fig({{16, 59}, {20.4f, 65}, {11.6f, 65}}, gold); g.fig({{16, 60.6f}, {19, 65}, {13, 65}}, cream);
+        });
+        within(32, 32, 64, 64, [&] {
+            g.rect(32, 32, 32, 32, bread); shade(32, 64, 36, 47, crumb, bread);
+            static const float RUN[][3] = {{37.4f, 3.2f, 41.4f}, {44.6f, 2.6f, 34}, {52.4f, 3.2f, 36}, {60.4f, 2.8f, 33.4f}};
+            g.rect(32, 31, 32, 3.8f, brown);
+            for (const auto& r : RUN) drip(r[0], 32, r[1], r[2]);
+            for (const auto& r : RUN) drop(r[0], 30, r[1], r[2]);
+            g.rect(32, 31, 32, 1.8f, icing);
+            static const float CHIP[][3] = {{42.4f, 55.4f, 3.4f}, {35.4f, 59.4f, 2.4f}, {36.4f, 53.4f, 1.3f}, {59.4f, 51.4f, 3.3f}, {54.4f, 56.4f, 1.3f}, {60.4f, 58.4f, 2.4f}};
+            for (const auto& c : CHIP) g.fig(oval(c[0], c[1], c[2], c[2]), brown);
+        });
+    }
+    void pole() {
+        const Rgb white = at(20, 2), blue = at(2, 5), red = at(10, 5);
+        g.rect(0, 0, 64, 64, white);
+        for (int k = 0; k < 7; k++) { g.rect(0, 3 + 9 * (float)k, 8, 5, blue); g.rect(8, 3 + 9 * (float)k + (k == 6), 9, 5, red); }
+        solid({{23, 6}, {28.4f, 6}, {34, 11.4f}, {34, 6}, {37, 6}, {37, 23}, {32.4f, 23}, {27, 18}, {27, 23}, {23, 23}}, at(25, 10));
+        solid({{48.6f, 6}, {60, 6}, {60, 9}, {56, 9}, {56.4f, 12}, {60, 18}, {60, 20.6f}, {57, 23}, {47, 23}, {47, 20}, {52, 20}, {52, 17.6f}, {47.4f, 12}, {47, 8}}, at(52, 10));
+        for (int k = 0; k < 8; k++) shade(31, 64, 32 + (float)k * 4, 36 + (float)k * 4, line_at(32, 64, k ? 31 + (float)k * 4 : 32), line_at(32, 64, 35 + (float)k * 4 - (k == 7)));
+    }
+    void scientist() { // a white coat, a frown, a red tie, a badge with a two
+        const Rgb white = at(10, 10), blue = at(40, 10), hood = at(5, 37), coat = at(8, 52), line = at(8, 45), red = at(31, 45), yellow = at(22, 50), brass = at(33, 55);
+        g.rect(0, 0, 32, 32, white); g.rect(0, 0, 4, 4, at(1, 1)); g.rect(32, 0, 32, 32, blue);
+        g.rect(0, 32, 64, 1, white); g.rect(0, 33, 64, 9, hood); g.rect(0, 42, 64, 1.2f, ink); g.rect(0, 43.2f, 64, 2, white); g.rect(0, 45, 64, 1.4f, line); g.rect(0, 46.4f, 64, 18, coat); g.rect(0, 62.6f, 64, 1.4f, line);
+        lined({{20.6f, 43.8f}, {20, 46.4f}, {23, 48}, {30, 52.6f}, {32.4f, 52.4f}, {42.4f, 47.4f}, {43.6f, 45.4f}, {41.4f, 43}, {32, 41}}, 0.6f, white);
+        solid({{18.6f, 32}, {44.6f, 32}, {40.6f, 34}, {40, 37.6f}, {41, 40.4f}, {43.6f, 42.6f}, {37.4f, 43}, {25.4f, 43}, {19.6f, 42.6f}, {22, 40.4f}, {23, 37.6f}, {22.4f, 34}}, white);
+        for (float k : {-1.f, 1.f}) { // brows down to the middle, eyes under them
+            const float x = 32;
+            solid({{x + k * 7.6f, 33}, {x + k * 1.2f, 33}, {x + k * 1.2f, 35}, {x + k * 6.4f, 34.6f}}, dark());
+            g.fig(oval(x + k * 2.9f, 37.8f, 1.7f, 3), dark()); g.fig(oval(x + k * 4.3f, 36.9f, 1.1f, 0.9f, 12), white);
+        }
+        g.fig({{25, 43}, {38.2f, 43}, {31.8f, 50.2f}}, red);
+        g.rect(31.2f, 52, 1.6f, 12, line);
+        g.rect(20.8f, 47, 7.4f, 9, ink); g.rect(21.8f, 48, 5.4f, 7, yellow); stroke({{23.2f, 49.6f}, {25.6f, 49.6f}, {25.6f, 51.4f}, {23.4f, 51.4f}, {23.4f, 53.4f}, {25.8f, 53.4f}}, 1.1f, at(24, 49));
+        for (float y : {54.f, 59.f}) { g.fig(oval(34, y, 2, 2, 12), at(32, 53)); g.fig(oval(34, y, 1.3f, 1.3f, 12), brass); }
+    }
+    void bus() {
+        const Rgb red = at(43, 3), white = at(5, 27), grey = at(5, 31), gold = at(10, 1 + 1), pale = at(10, 10), frame = at(3, 0 + 5), shine = at(20, 6), brown = at(10, 1);
+        g.rect(0, 0, 64, 64, red);
+        for (float y : {0.f, 31.f}) {
+            g.rect(2, y + 0.8f, 37, 20.4f, ink); g.rect(3, y + 1.8f, 35, 18.4f, at(3, y ? 40.f : 9.f)); g.rect(4, y + 2.8f, 32, 16.4f, pale);
+            for (float a : {4.f, 12.f}) { g.rect(5.4f, y + a - 0.2f, 29.2f, 6.4f, ink); g.rect(6, y + a, 28, 6, dark()); within(6, y + a, 34, y + a + 6, [&] { g.fig({{14, y + a + 6}, {19.6f, y + a + 6}, {25.6f, y + a}, {20, y + a}}, shine); g.fig({{21.4f, y + a + 6}, {23, y + a + 6}, {29, y + a}, {27.4f, y + a}}, shine); }); }
+        }
+        g.rect(0, 22, 40, 9, ink); g.rect(0, 22.8f, 40, 7.4f, white);
+        for (float x : {6.f, 34.f}) { ringed(x, 58, 4, 4.2f, 1, white); }
+        g.rect(16, 52.6f, 8, 10.4f, ink); g.rect(16.6f, 59.4f, 6.8f, 3, white);
+        for (float x : {13.f, 25.f}) for (float y : {54.f, 56.f, 58.f, 60.f}) g.rect(x, y, 2, 1, at(14, 54));
+        g.rect(41, 11, 11, 41, ink); g.rect(43, 13, 7.6f, 37.4f, white); // 104, on its side: up is to the right
+        stroke({{43.8f, 20.2f}, {49.4f, 20.2f}, {47.4f, 17.8f}}, 1.9f, ink);
+        { const Pts o = oval(46.6f, 29.6f, 3, 3.8f); Pts r = o; r.push_back(o[0]); stroke(r, 1.9f, ink); }
+        stroke({{43.8f, 45.6f}, {49.6f, 45.6f}, {45.8f, 38.6f}, {45.8f, 48}}, 1.9f, ink);
+        g.rect(52, 0, 10, 64, white); g.rect(52, 0, 1, 64, grey); g.rect(61, 0, 1, 64, grey);
+        const float w = 2; // buddie, small letters
+        auto ring = [&](float y) { Pts o = oval(56, y, 2.1f, 3, 16); o.push_back(o[0]); stroke(o, w, ink); };
+        ring(6); stroke({{54, 2.8f}, {60, 2.8f}}, w, ink);
+        stroke({{58.2f, 13.6f}, {55, 13.6f}, {54, 15}, {54, 17.6f}, {55, 19}, {58.2f, 19}}, w, ink); stroke({{54, 19.4f}, {57, 19.4f}}, w, ink);
+        ring(26.6f); stroke({{54, 30}, {60, 30}}, w, ink); ring(38.6f); stroke({{54, 42}, {60, 42}}, w, ink);
+        stroke({{54, 48.4f}, {57.4f, 48.4f}}, w * 1.3f, ink); g.fig(oval(60, 48.4f, 1.2f, 1.6f, 12), ink);
+        stroke({{54.4f, 59.6f}, {53.9f, 57}, {54.6f, 54.4f}, {56.2f, 53.4f}, {57.8f, 54.4f}, {58.2f, 56.6f}, {57.4f, 58.6f}, {56, 59.2f}, {56, 54}}, w * 0.85f, ink);
+    }
+    void biplane() {
+        const Rgb white = at(34, 2), black = at(42, 2), yellow = at(2, 43), gold = at(2, 42), green = at(2, 49), teeth = at(30, 40), rust = at(16, 55), red = at(17, 52);
+        g.rect(0, 0, 64, 64, dark()); g.rect(0, 0, 4, 4, at(1, 1));
+        for (int k = 0; k < 16; k++) g.rect(32 + 8 * (float)(k & 3), 8 * (float)(k >> 2), 8, 8, (k ^ k >> 2) & 1 ? black : white);
+        within(0, 32, 64, 42, [&] { // a row of teeth
+            solid({{12, 42}, {15, 38}, {16, 36.2f}, {18, 36.2f}, {20, 40.4f}, {21.6f, 40.4f}, {23, 37.4f}, {24.6f, 40.6f}, {29, 40.6f}, {31.4f, 37}, {33.4f, 40.6f}, {38, 40.6f}, {40, 37.4f}, {41.6f, 40.4f}, {43.4f, 40.4f}, {45, 36.2f}, {47, 36.2f}, {48.4f, 41}, {49.6f, 42}}, teeth);
+            g.fig({{20.4f, 32}, {42.8f, 32}, {41, 34.8f}, {22.2f, 34.8f}}, teeth); g.fig({{23.6f, 31}, {39.6f, 31}, {37, 33.4f}, {26, 33.4f}}, dark());
+            for (float x : {26.6f, 35.6f}) g.fig(oval(x, 36.6f, 0.9f, 0.9f, 10), teeth);
+        });
+        g.rect(0, 42, 64, 4, gold); g.rect(0, 43, 64, 2, yellow); g.rect(0, 45.4f, 64, 0.8f, ink); g.rect(0, 46, 64, 7, green); g.rect(0, 53, 64, 1, by(green, 0.5f));
+        for (int k = 0; k < 2; k++) { const float x = 16.4f + 4 * (float)k, y = 43.6f + (float)k; g.rect(x, y, 4.4f, 15.4f, rust); g.rect(x + 0.7f, y + 0.4f, 3, 14.2f, yellow); g.rect(x + 0.7f, y + 7.4f, 3, 1.8f, red); g.rect(x + 0.7f, y + 10.4f, 3, 1.8f, red); }
+    }
+    void goal() { // a post in its team's colour
+        const Rgb white = at(2, 33), blue = at(2, 40), line = at(2, 36);
+        within(0, 32, 32, 64, [&] {
+            g.rect(0, 32, 32, 32, white); g.rect(0, 35.8f, 32, 9.4f, line); g.rect(0, 37, 32, 7, blue);
+            shade(0, 32, 58, 64, white, at(2, 63));
+        });
+    }
 };

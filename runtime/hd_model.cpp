@@ -402,7 +402,7 @@ void paint_base(Canvas g, Rgb cloth, Rgb band) {
 
 // Most vehicles share four pictures of 64 x 64: what they roll on, the hull, the guns, lights and grilles; some have one more. Painted like the
 // crates: plain colours, black lines, the shapes where the game has them.
-enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE, SNOWMAN, TRUNK, FUNGUS };
+enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE, SNOWMAN, TRUNK, FUNGUS, WINDMILL, TROUGH, DOGHOUSE, BUS_STOP, BENCH, PARK_BIN, BIN_OVER, TENT, SPADE, HANGAR, MECH_HALL, GINGER_HOUSE, POLE, SCIENTIST, BUS, BIPLANE, GOAL };
 struct Paints { Rgb hull, panel; }; // panel: the second colour
 const Rgb K_STEEL = {118, 124, 138}, K_STEEL_LIGHT = {178, 184, 198}, K_RUBBER = {54, 55, 62}, K_CREAM = {238, 236, 228};
 void arrow_down(Canvas g, float x, float y) { // its tip at x, y
@@ -527,7 +527,10 @@ Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points o
     if (h == 0xB47B3679u) return MECH;
     if (h == 0xFD3ACB35u) return DOZER;
     static const std::pair<u32, Sheet> SCENERY[] = {{0x727A4F49u, PALM}, {0x5183A61Du, FIR}, {0x67DFD4DAu, BLOSSOM}, {0x416A93EBu, BLOSSOM_LONG}, {0xAC9BB359u, WILLOW}, {0x869058DFu, SKULL}, {0x06EFBDADu, HOUSE_1}, {0x9974DD5Eu, HOUSE_2},
-                                                    {0xE7A116B7u, HOUSE_3}, {0x065108BAu, HOUSE_8}, {0x957EA189u, CHURCH}, {0xE1AA4AD7u, POST_OFFICE}, {0x83ED2CD2u, FARMHOUSE}, {0x91CEB993u, SNOWMAN}, {0x05963C68u, TRUNK}, {0xBCBD5ECAu, FUNGUS}};
+                                                    {0xE7A116B7u, HOUSE_3}, {0x065108BAu, HOUSE_8}, {0x957EA189u, CHURCH}, {0xE1AA4AD7u, POST_OFFICE}, {0x83ED2CD2u, FARMHOUSE}, {0x91CEB993u, SNOWMAN}, {0x05963C68u, TRUNK}, {0xBCBD5ECAu, FUNGUS},
+                                                    {0x0DAF003Au, WINDMILL}, {0x58E075EFu, TROUGH}, {0xEA6C1170u, DOGHOUSE}, {0xE664869Fu, BUS_STOP}, {0xB78236E4u, BENCH}, {0x7A1312CAu, BENCH}, {0x854516B4u, PARK_BIN}, {0xB8CD093Eu, BIN_OVER},
+                                                    {0xDA41BD84u, TENT}, {0x681635BFu, SPADE}, {0xF0C88762u, HANGAR}, {0x12CE60CAu, MECH_HALL}, {0xAAB11783u, GINGER_HOUSE}, {0x6A596AF9u, POLE}, {0xFD2A1E88u, SCIENTIST}, {0x599BFD7Bu, BUS},
+                                                    {0x530D87D8u, BIPLANE}, {0x36E65DD8u, GOAL}};
     for (const auto& k : SCENERY) if (k.first == h) return k.second;
     return h == 0xFFA45EA9u ? ROLL : h == 0x684F947Eu ? HULL : h == 0x46BDD059u ? GUN : h == 0xD2527A9Cu ? LAMPS : NO_SHEET;
 }
@@ -564,16 +567,19 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     const int x0 = u0 & 63, y0 = v0 & 63, x1 = u1 & 63, y1 = v1 & 63, w = x1 - x0, h = y1 - y0;
     if (sheet == PALM && (x1 > 31 || y1 > 31)) return -1; // the rest of these two is other things'
     if (sheet == FIR && !(x1 <= 31 && y1 <= 31) && !(x0 >= 32 && x1 <= 39 && y0 >= 32)) return -1;
+    const bool here = sheet == BUS_STOP || sheet == GOAL ? x1 <= 31 && y0 >= 32 : sheet != SPADE || y0 >= 32;
+    if (!here) return -1; // the rest of these is other things' too
     s.u = u0 & 192; s.v = v0 & 192;
     const u16* palette = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
     u32 key = 2166136261u;
     bool flash = true; // hit: all white for a moment
     for (int k = 0; k < 16; k++) { key = (key ^ palette[k]) * 16777619u; if (k & 1) flash = flash && (palette[k] & 0x6318) == 0x6318; }
     const bool own = hd_ground_virtual(), plain = !w || !h || (w <= 8 && h <= 8) || (sheet == SKULL && h <= 2);
+    const bool end = sheet == BENCH && x0 == 62;
     const float glow = sheet == FIR || sheet == SNOWMAN || flash ? 1 : sheet == TRUNK ? 0.46f : 0.88f; // the game's light on them is never full; snow stays white
     const Rgb one = plain ? by(texel(s, (x0 + x1) / 2, (y0 + y1) / 2), glow) : Rgb{};
     const size_t had = s_pictures.size();
-    const int n = plain ? number(390, own, {std::round(one.r), std::round(one.g), std::round(one.b)}, {}) : number(400 + sheet, own, {(float)(key & 0xFFFF), (float)(key >> 16), 0}, {});
+    const int n = plain ? number(390, own, {std::round(one.r), std::round(one.g), std::round(one.b)}, {}) : number(400 + sheet, own + 2 * end, {(float)(key & 0xFFFF), (float)(key >> 16), 0}, {});
     if (n < 0 || s_pictures.size() == had) return n;
     Canvas g{s_pictures.back(), 0, 0};
     Sheets q{g, [&](float x, float y) { return by(texel(s, (int)x, (int)y), glow); }, flash ? K_WHITE : K_INK};
@@ -593,8 +599,26 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     else if (sheet == SNOWMAN) q.snowman();
     else if (sheet == TRUNK) q.trunk();
     else if (sheet == FUNGUS) q.fungus();
+    else if (sheet == WINDMILL) q.windmill();
+    else if (sheet == TROUGH) q.trough();
+    else if (sheet == DOGHOUSE) q.doghouse();
+    else if (sheet == BUS_STOP) q.bus_stop();
+    else if (sheet == BENCH) q.bench(end);
+    else if (sheet == PARK_BIN) q.park_bin();
+    else if (sheet == BIN_OVER) q.bin_over();
+    else if (sheet == TENT) q.tent();
+    else if (sheet == SPADE) q.spade();
+    else if (sheet == HANGAR || sheet == MECH_HALL) q.hangar(sheet == HANGAR);
+    else if (sheet == GINGER_HOUSE) q.ginger_house();
+    else if (sheet == POLE) q.pole();
+    else if (sheet == SCIENTIST) q.scientist();
+    else if (sheet == BUS) q.bus();
+    else if (sheet == BIPLANE) q.biplane();
+    else if (sheet == GOAL) q.goal();
     else return -1;
     if (sheet >= BLOSSOM && sheet <= WILLOW && !plain) s_gaps[n] = {sheet == WILLOW ? 1 : 40, 63};
+    if (sheet == BENCH && !plain) s_gaps[n] = {0, 63};
+    if (sheet == WINDMILL && !plain) s_gaps[n] = {0, 31};
     if (!own && !flash) for (auto& figure : s_pictures.back().all) for (Dot& d : figure) {
         u8 c[3] = {(u8)std::clamp(d.c.r, 0.f, 255.f), (u8)std::clamp(d.c.g, 0.f, 255.f), (u8)std::clamp(d.c.b, 0.f, 255.f)};
         hd_env_tone(c[0], c[1], c[2], 0.5f);
