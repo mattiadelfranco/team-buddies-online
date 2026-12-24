@@ -3,6 +3,8 @@
 #include "rec.h"
 #include "region.h"
 #include "psx.h"
+#include "hd_front.h"
+#include "hud_hd.h"
 #include "level_gen.h"
 #include "tbmap.h"
 #include "texpack.h"
@@ -406,6 +408,20 @@ static void pack_label(CPU* c, const Pack& p) {
     c->r[4] = EXTRA_SPRITE;
 }
 
+// a map's name as text for the menus: capitals, in two lines when it is long
+static std::string shown_name(std::string s) {
+    for (char& ch : s) if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+    return hd_two_lines(std::move(s));
+}
+static std::string extra_name(u32 m) { return m ? std::string(k_map48_name[0]) + " " + k_map48_name[1] : EXTRA_TAG[m]; }
+
+// the same name as text (hd_front.cpp)
+std::string cd_custom_map_name() {
+    const u32 f = mem_read16(MENU_FILE);
+    if (const Pack* p = pack_of(f)) return shown_name(p->map.name);
+    return is_extra(f) ? shown_name(extra_name(f - EXTRA_FILE)) : std::string();
+}
+
 // MNU 800C9E44: BATTLE SELECT draws the MAP name of the current map, sprite c->r[4] (800CAC6C draws record
 // MENU_SPRITES + 20 * sprite: u16 CLUT, texture page, mode 0 = 4-bit, u, v, w, h). Record 35 is unused there. The
 // label is drawn on every call from VRAM as every machine of a session has it (gpu_vram_shared), so the same on all;
@@ -674,6 +690,31 @@ static bool bind_files(const std::vector<u8>& bind, std::vector<std::pair<std::s
     }
     return true;
 }
+
+// The names of the levels: BUDDIES.DAT entry 1261, a BIND of a text a language (English, Italian, Spanish), a name a record
+// "=_C<name>#", in the order of the mission titles; a second "_C" in one starts a line.
+std::vector<std::string> cd_level_titles(int lang) {
+    std::vector<std::string> out;
+    std::vector<u8> bind;
+    std::vector<std::pair<std::string, std::vector<u8>>> files;
+    if (lang < 0 || !dat_entry(1261, bind) || !bind_files(bind, files) || (size_t)lang >= files.size()) return out;
+    const std::string all(files[lang].second.begin(), files[lang].second.end());
+    for (size_t a = 0, e; (a = all.find('=', a)) != std::string::npos && (e = all.find('#', a)) != std::string::npos; a = e) {
+        std::string s;
+        for (size_t i = a + 1; i < e; i++) {
+            u8 ch = (u8)all[i];
+            if (ch == '_') { i++; ch = ' '; }
+            if (ch <= ' ') { if (!s.empty() && s.back() != ' ') s += ' '; continue; }
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 0xE0 && ch < 0xFF && ch != 0xF7)) ch -= 0x20; // Latin-1
+            s += (char)ch;
+        }
+        while (!s.empty() && s.back() == ' ') s.pop_back();
+        out.push_back(s);
+    }
+    if (out.size() < 32) { plog("cd: %zu level names in language %d, not as expected: left alone\n", out.size(), lang); out.clear(); }
+    return out;
+}
+
 // the unit stats of map 0 (a BIND of ST*.BIN, STCOMMANDO.BIN first); map m's are the entry m after it
 static u32 s_units_entry;
 static bool units_entry() {
@@ -998,6 +1039,16 @@ u32 cd_session_pack_file() { return EXTRA_FILE + s_extras; }
 // Battle Hill's (664), in this order of the maps' files
 static const int kCoverOf[][2] = {{0, 0}, {6, 1}, {11, 2}, {8, 3}, {17, 4}, {21, 5}, {25, 6}, {31, 7}, {34, 8}, {42, 9},
                                   {43, 10}, {44, 11}, {38, 12}, {39, 13}, {40, 14}, {41, 15}, {35, 16}, {45, 17}, {36, 18}, {37, 19}};
+int cd_map_cover(u32 map, std::string& own) {
+    own.clear();
+    if (const u32 k = s_pack_pick.load(std::memory_order_relaxed)) { // its author's picture, if there is one, is the one to show
+        if (s_packs[k - 1].map.loading.empty()) own = shown_name(s_packs[k - 1].map.name);
+        return -1;
+    }
+    if (const u32 k = s_extra_pick.load(std::memory_order_relaxed)) { own = shown_name(extra_name(k - 1)); return -1; }
+    for (const auto& c : kCoverOf) if ((u32)c[0] == map) return c[1];
+    return -1;
+}
 static const u32 COVER_BASE = 664;
 // RGBA8 w x h (r low) averaged down to ow x oh, as a PNG at path
 static bool write_scaled(const std::string& path, const std::vector<u32>& rgba, int w, int h, int ow, int oh) {

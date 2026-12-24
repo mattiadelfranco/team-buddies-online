@@ -808,6 +808,10 @@ void poll_input() {
     for (auto& k : keys) if (k.frame == frame) hotkey(k.f, k.shift);
     for (int pad = 0; pad < 4; pad++) {
         if (script[pad].empty()) continue;
+        // in a window (no TB_HIDDEN) the scripts of pads 2-4 only fill the seats nobody has a controller for: split screen
+        // to look at with fewer controllers than players
+        static const bool hidden = getenv("TB_HIDDEN") != nullptr;
+        if (pad > 0 && !hidden && g_pads[pad].connected) continue;
         const Step* cur = nullptr;
         for (auto& e : script[pad]) if (frame >= e.frame) cur = &e;
         // the script replaces the real devices: a plugged-in controller (stick drift) must not change a test run

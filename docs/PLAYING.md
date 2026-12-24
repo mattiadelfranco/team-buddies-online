@@ -52,16 +52,12 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `widescreen_hack` | widens the 3D view (to 16:9, or to the window's shape with `aspect = wide`); use it with `aspect = 16:9` or `wide`: with `stretch` in a 4:3 window the 3D looks squeezed (default `true`; the HUD stays in the screen's corners, see `widescreen_2d`) |
 | `widescreen_2d` | with `widescreen_hack`: screens without 3D stay 4:3, the HUD keeps its width (default `true`) |
 | `hd_graphics` | BETA. `true`: the game drawn in the new HD look; `false` (default): as on the PlayStation. The switch is at the bottom of the launcher; the game reads it when it starts (hardware renderer) |
-| `hud_style` | `original` (default): the game's own HUD; `modern`: health above ammo in the bottom-left corner and the timer at the top, redrawn as crisp pixel art (digits in the Pixel Operator font) at a whole number of screen pixels (hardware renderer, with `widescreen_2d`) |
-| `hud_scale` | the battle HUD's size in percent, 50–100 (default `100`, the original): health, ammo, the map and the timer get smaller towards their own corner or edge (hardware renderer, with `widescreen_2d`) |
-| `hud_asked` | `false` (default): the launcher shows the modern HUD once when it opens and asks whether to turn it on (`hud_style = modern`, `hud_scale = 75`); it then writes `true` |
+| `hud_scale` | the battle HUD's size in percent, 50–100 (default `75`): every piece gets smaller towards its own corner or edge |
 | `pgxp` | steadier 3D: corners between pixels, textures in perspective (default `true`; hardware renderer) |
 | `texture_filtering` | `off` (original texels), `bilinear` (small sprites such as text stay sharp), `xbr` (pixel art redrawn with smooth edges; heavy above 4x resolution), `ai` (`xbr`, and menus, pictures and sprites redrawn by a small neural network on the CPU; `xbr` until each one is ready) (F7) |
 | `xbr_cache_mb` | MB of video memory keeping what `xbr`/`ai` redrew (default `64`; `0` = off, `ai` works as `xbr`) |
 | `ai_disk_cache_mb` | MB of disk for the pictures `texture_filtering = ai` has redrawn, kept in `aicache\` so they show at once next time (default `-1` = no limit, it only stops when the disk has under 1 GB free; a number = at most that many MB; `0` = off). Deleting the folder is safe; the launcher's Graphics tab shows its size and empties it (Clear) |
 | `ai_disk_cache_clear` | `true`: the game empties `aicache\` once when it starts, then sets this back to `false` |
-| `font` | `game` (default): the game's own letters; `pixel`: the game's letters (menus, briefings, the HUD) drawn in the Pixel Operator Bold pixel font (CC0, `licenses/PixelOperator.txt`), in the game's colours (with `hd_text`, hardware renderer; the launcher's Graphics tab: Text) |
-| `hd_text` | the game's letters and HUD numbers redrawn from smooth high-resolution reconstructions (default `true`; hardware renderer) |
 | `fmv_filter` | `sharp`: movies deblocked and scaled with sharp edges (default), or `off` (hardware renderer) |
 | `true_color` | render without the PS1's 15-bit dithering |
 | `smooth_output` | bilinear filtering of the final image |
@@ -239,12 +235,11 @@ seconds.
   same menu (LEAVE BATTLE goes back to the launcher).
 - Each PC shows only its own player, full screen. The radar map is round and turns red while your base is under
   attack. The host picks what it shows in the launcher's waiting room (`online_radar`): the map and every team's
-  base with your own buddies, not the other players' (default), everything, or no radar at all. With 3 or more
-  players the HUD looks like the 2-player one.
-- With the modern HUD a player list in the bottom-right corner shows every player's team colour, nickname and ping,
+  base with your own buddies, not the other players' (default), everything, or no radar at all.
+- A player list in the bottom-right corner shows every player's team colour, nickname and ping,
   and your own health and buddies; the others' too if the host allows it (`online_stats`).
 - European disc: the match runs in English on every PC, so all the games stay the same; each PC shows the game's
-  text in its own `language` when `hd_text` is on and `font` is `pixel`. The spoken lines and the titles drawn as
+  text in its own `language` (hardware renderer). The spoken lines and the titles drawn as
   pictures (map and battle type names) stay English, and a long translation can be cut where the game's box ends.
 
 ### Connections

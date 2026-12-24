@@ -11,16 +11,15 @@
 //      functions. This never touches emulated memory; the machines differ only in what they draw.
 //   3. The radar, as the host's rules say (netplay_rules().radar): by default the map and every team's base, without
 //      the other players' units (online_radar_mark): nobody sees where the others are, and the bases keep it a map
-//      to find your way by; or everything the game draws on it; or no radar at all. With 3 or more
-//      players it moves to a corner, is drawn as a circle and turns red while this player's base is under attack
-//      (radar_move). With 3 or more players the rest of the HUD is drawn like the 2-player one too (hud_2p). Also
-//      drawing only.
+//      to find your way by; or everything the game draws on it; or no radar at all. Also drawing only. Where the radar
+//      and the rest of the HUD go is the port's own (hud_views.cpp).
 //   4. Building views 3 and 4 takes no emulated time (view_build_begin): with them a step of the match took longer
 //      than its 2 vblanks, so matches of 4 ran in slow motion. No event runs inside such a build; when it is done the
 //      clock is put back. Every machine does this alike (part of the online protocol, netplay.cpp PROTO).
 // Offline nothing changes: without a session the layout and the clock are left alone and no primitive is left out.
 #include "psx.h"
 #include "region.h"
+#include "hd_front.h"
 #include "platform_common.h"
 #include "rec.h"
 #include <algorithm>
@@ -53,19 +52,17 @@ bool s_free;                     // the open build takes no time
 bool s_drawn;       // the list being sent holds primitives of these ranges
 u32 s_local;        // view of this machine's player
 u32 s_first;        // lowest primitive of a view in this list: what lies below was built before it, for everyone
-int s_timer_from, s_timer_x; // where the shared match timer sits with 2+ players (y; -1 = where it belongs already)
+bool s_split;       // 2 or more players: the game puts what they share on the split line
 
 // The radar. With radar = 1 (the default) the marks of the other players' units are left out, found like the views:
 // the primitive buffer's write position when the game's mark function starts and when it returns (online_radar_mark),
 // for the calls from the loops over the units (2 players: one circle per view, ENG 80089240; 3 or more: one rectangle
 // for all, ENG 80089C50). Everything else on it stays: every team's base, crates, Capture's neutral units, this
 // player's team. With radar = 0 every part of it is left out (view_packet), with 2 none.
-// The rectangle sits in the middle of the screen, where the views met; online it goes to the top left corner. It is
-// found by its background, then the marks drawn on it after that in the same list move with it.
+// It is found by its background, then the marks drawn on it after that in the same list.
 struct Box { int x0, y0, x1, y1; };
 Box s_radar;
 bool s_radar_on;
-bool s_rect;      // the radar found in this list is the rectangle
 struct Span { u32 lo, hi; };
 Span s_hide[128]; // primitives of the marks left out, since the last list that drew some of them
 Span s_menu[8];   // the online menus: the other players' dialogs (every machine builds all of them), for the next list
@@ -75,8 +72,7 @@ int s_hides;
 u32 s_mark_lo;    // where the open mark began (s_mark_open: it is one to leave out)
 bool s_mark_open;
 const u32 UNIT_MARK_2P = ra(0x8008960Cu), UNIT_MARK_3P = ra(0x80089D0Cu); // where the unit loops' calls return to
-const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228, PLAYER_TEAMS = ra(0x800BDFBCu), NOW = ra(0x800BDF9Cu);
-const int RADAR_X = 70, RADAR_Y = 25, RADAR_W = 128, RADAR_H = 64; // online: the 2-player circle's box
+const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228, PLAYER_TEAMS = ra(0x800BDFBCu);
 
 inline u32 rd32(u32 a) { u32 v; memcpy(&v, g_ram + (a & (RAM_MASK & ~3u)), 4); return v; }
 inline u32 rd16(u32 a) { u16 v; memcpy(&v, g_ram + (a & (RAM_MASK & ~1u)), 2); return v; }
@@ -90,21 +86,10 @@ u32 local_team() {
     return in_ram(u) ? rd32(u + 792) : 0;
 }
 
-// Is this machine's player's base under attack? What the 2-player radar turns red for (ENG 80089240): its base
-// (team +216) was hit (base +320, the clock at 800BDF9C) less than 200 ticks ago.
-bool base_hit() {
-    const u32 t = local_team(), b = in_ram(t) ? rd32(t + 216) : 0;
-    return in_ram(b) && rd32(NOW) - rd32(b + 320) < 200;
-}
-
 bool hidden(u32 addr) {
     for (int i = 0; i < s_hides; i++)
         if (addr >= s_hide[i].lo && addr < s_hide[i].hi) return true;
     return false;
-}
-
-inline u32 moved(u32 xy, int dx, int dy) {
-    return (u32)(u16)((s16)xy + dx) | (u32)(u16)((s16)(xy >> 16) + dy) << 16;
 }
 
 // One letter of a text line at height y: a 5-word packet (texture page + sprite), 24 bytes with its tag.
@@ -180,186 +165,6 @@ bool radar_part(u32 addr, const u32* w, u32 n) {
     if (cmd == 0x68 && n >= 2) return on_radar(w[1]);                                                // 1x1 dot
     if (cmd == 0x20 && n == 4) return on_radar(w[1], 13) && on_radar(w[2], 13) && on_radar(w[3], 13); // arrow
     return false;
-}
-
-// The rectangle radar (3 or more players) is drawn as a circle where the 2-player one is, of its size, red while this
-// player's base is under attack. The game's rectangle is left out and a fan of see-through triangles goes to the GPU
-// in its place (same colour, same blend); the marks keep their size (a base gets the 2-player one) and move toward the
-// middle, so that the rectangle's corners fit in the circle. Only what is drawn changes. Returns whether the packet
-// is a part of the radar.
-const int RADAR_FAN = 48;      // triangles of the circle
-float s_ox, s_oy, s_nx, s_ny;  // the rectangle's middle, the circle's middle
-float s_k = 1;                 // the marks' distance from the middle, scaled
-
-// the top left corner of a mark (half its size: hw, hh) on the circle
-u32 placed(u32 xy, float hw, float hh) {
-    const float x = (float)(s16)xy + hw, y = (float)(s16)(xy >> 16) + hh;
-    const int nx = (int)lroundf(s_nx + (x - s_ox) * s_k - hw), ny = (int)lroundf(s_ny + (y - s_oy) * s_k - hh);
-    return (u32)(u16)(s16)nx | (u32)(u16)(s16)ny << 16;
-}
-
-void radar_circle(u32 addr, u32* w) {
-    const float a = (float)(s_radar.x1 - s_radar.x0) / 2, b = (float)(s_radar.y1 - s_radar.y0) / 2;
-    const float sw = (float)std::max<u32>(rd16(SCREEN_W), 1), sh = (float)std::max<u32>(rd16(SCREEN_H), 1);
-    const float px = 4 / sw, py = 3 / sh;       // a 4:3 picture: the size of one unit across and down
-    const float rx = (float)RADAR_W / 2, ry = (float)RADAR_H / 2;
-    s_ox = (float)(s_radar.x0 + s_radar.x1) / 2, s_oy = (float)(s_radar.y0 + s_radar.y1) / 2;
-    s_nx = (float)RADAR_X + rx, s_ny = (float)RADAR_Y + ry;
-    s_k = (rx - 3) * px / std::max(hypotf(a * px, b * py), 1e-6f);
-    const u32 colour = base_hit() ? 0x0000FFu : (w[1] & 0xFFFFFFu);
-    u32 rim[RADAR_FAN + 1];
-    for (int i = 0; i <= RADAR_FAN; i++) {
-        const float t = 6.2831853f * (float)(i % RADAR_FAN) / RADAR_FAN;
-        rim[i] = (u32)(u16)(s16)lroundf(s_nx + rx * cosf(t)) | (u32)(u16)(s16)lroundf(s_ny + ry * sinf(t)) << 16;
-    }
-    const u32 mid = (u32)(u16)(s16)lroundf(s_nx) | (u32)(u16)(s16)lroundf(s_ny) << 16;
-    const bool skip = g_gpu_skip_draw;
-    g_gpu_skip_draw = false;
-    g_gpu_flat2d = true; // a corner of the fan can lie on a position the 3D world's vertices just had: still the HUD
-    g_gpu_packet = addr;
-    gpu_dma_write(w, 1); // the rectangle's texture page: its blend
-    for (int i = 0; i < RADAR_FAN; i++) {
-        const u32 tri[4] = {0x22000000u | colour, mid, rim[i], rim[i + 1]};
-        gpu_dma_write(tri, 4);
-    }
-    g_gpu_packet = 0;
-    g_gpu_flat2d = false;
-    g_gpu_skip_draw = skip;
-    // the rectangle itself: no-ops. (Collapsed to a point it was still a polygon: with the point on a position the
-    // 3D world had just used, the widescreen 2D pass drew the circle held before it as the world's.)
-    for (u32 k = 1; k < 6; k++) w[k] = 0;
-}
-
-bool radar_move(u32 addr, u32* w, u32 n) {
-    const bool was = s_radar_on;
-    if (!radar_part(addr, w, n)) return false;
-    if (!was) s_rect = n == 6;
-    if (!s_rect) return true;
-    if (!was) {
-        radar_circle(addr, w);
-        return true;
-    }
-    const u32 o = w[0] >> 24 == 0xE1 ? 1 : 0;
-    const u32 cmd = (w[o] >> 24) & ~2u;
-    if (cmd == 0x64 && n - o >= 4) {
-        w[o + 1] = placed(w[o + 1], (float)(w[o + 3] & 0xFFFF) / 2, (float)(w[o + 3] >> 16) / 2);
-        if ((w[o + 2] & 0xFFFF) == (120u << 8 | 136) && w[o + 3] == (4u << 16 | 8)) { // a base: 16 x 8, as with 2
-            w[o + 1] = moved(w[o + 1], -4, -2);
-            w[o + 3] = 8u << 16 | 16;
-        }
-    } else if (cmd == 0x74 && n - o >= 3) {
-        w[o + 1] = placed(w[o + 1], 4, 4);
-    } else if (cmd == 0x60 && n >= 3) {
-        w[1] = placed(w[1], (float)(w[2] & 0xFFFF) / 2, (float)(w[2] >> 16) / 2);
-    } else if (cmd == 0x68 && n >= 2) {
-        w[1] = placed(w[1], 0.5f, 0.5f);
-    } else if (cmd == 0x20 && n == 4) { // an arrow: moved whole, by its middle
-        float x = 0, y = 0;
-        for (u32 k = 1; k <= 3; k++) x += (float)(s16)w[k] / 3, y += (float)(s16)(w[k] >> 16) / 3;
-        const int dx = (int)lroundf(s_nx + (x - s_ox) * s_k - x), dy = (int)lroundf(s_ny + (y - s_oy) * s_k - y);
-        for (u32 k = 1; k <= 3; k++) w[k] = moved(w[k], dx, dy);
-    }
-    return true;
-}
-
-// With 3 or more players the game draws its small HUD (made for a quarter of the screen). Online, with one view on the
-// whole screen, it is drawn like the 2-player HUD: the capsule top right, the ammo and health pictures twice the size
-// (the same texture), their numbers and the timer in the big digits (in VRAM all the same), the radar as the 2-player
-// circle (radar_circle). Only what is drawn changes.
-const u32 DIGITS_BIG = ra(0x801630D0u), DIGITS_SMALL = ra(0x80163238u); // the HUD's digits, 8 bytes each (u, v, w, h): 1-9, 0, :
-bool s_hud2;          // this list's HUD is drawn the 2-player way
-Box s_icon[4];        // the ammo and health pictures of this list (as the game put them): where their numbers begin
-int s_icons;
-Box s_cap;            // the capsule of this list (as the game put it)
-bool s_cap_on;
-
-inline const u8* glyph(u32 table, int g) { return g_ram + (table & RAM_MASK) + g * 8; }
-
-// Are both digit tables there? (small: 10 high on line 22; big: 18 high)
-bool digits_ok() {
-    for (int g = 0; g < 11; g++)
-        if (glyph(DIGITS_SMALL, g)[1] != 22 || glyph(DIGITS_SMALL, g)[3] != 10 || glyph(DIGITS_BIG, g)[3] != 18)
-            return false;
-    return true;
-}
-
-// A digit of the small font: a sprite, after a texture page or not (o: where the sprite begins). Its glyph, or -1.
-int small_digit(const u32* w, u32 n, u32& o) {
-    o = n && w[0] >> 24 == 0xE1 ? 1 : 0;
-    if (n < o + 4 || ((w[o] >> 24) & ~2u) != 0x64 || ((w[o + 2] >> 8) & 0xFF) != 22 || (w[o + 3] >> 16) != 10)
-        return -1;
-    for (int g = 0; g < 11; g++) {
-        const u8* s = glyph(DIGITS_SMALL, g);
-        if (s[0] == (w[o + 2] & 0xFF) && s[2] == (w[o + 3] & 0xFFFF)) return g;
-    }
-    return -1;
-}
-
-// The game draws a number from its right end, a sprite per digit. The digits after the one at addr in the list that
-// lie left of it (x) on its line (y), nearest first.
-struct Digit { int x, w, g; };
-int digits_left(u32 addr, int x, int y, Digit* d, int max) {
-    int k = 0;
-    for (u32 p = rd32(addr) & (RAM_MASK & ~3u); k < max && p >= 8 && p < RAM_BYTES - 0x20; p = rd32(p) & (RAM_MASK & ~3u)) {
-        u32 q[5], o;
-        const u32 n = std::min<u32>(rd32(p) >> 24, 5);
-        for (u32 i = 0; i < n; i++) q[i] = rd32(p + 4 + i * 4);
-        const int g = small_digit(q, n, o);
-        if (g < 0) break;
-        const int qx = (s16)q[o + 1], qy = (s16)(q[o + 1] >> 16);
-        if (qy != y || qx >= x) break;
-        d[k++] = {qx, (int)(q[o + 3] & 0xFFFF), g};
-        x = qx;
-    }
-    return k;
-}
-
-// The digit (glyph g at x; d: the k digits left of it) in the big font: the number's left end goes to nx, its line to
-// ny; the gaps between its digits stay.
-void big_digit(u32* w, u32 o, int g, int x, const Digit* d, int k, int nx, int ny) {
-    for (int j = k - 1; j >= 0; j--) nx += glyph(DIGITS_BIG, d[j].g)[2] + (j ? d[j - 1].x : x) - d[j].x - d[j].w;
-    const u8* b = glyph(DIGITS_BIG, g);
-    w[o + 1] = (u32)(u16)(s16)nx | (u32)(u16)(s16)ny << 16;
-    w[o + 2] = (w[o + 2] & 0xFFFF0000u) | (u32)b[1] << 8 | b[0];
-    w[o + 3] = (u32)b[3] << 16 | b[2];
-}
-
-// A quad (box b) at twice its size plus one, its top left corner at x, y: the 2-player size of a HUD picture.
-void doubled(u32* w, const Box& b, int x, int y) {
-    for (int k = 1; k < 9; k += 2) {
-        const int vx = (s16)w[k], vy = (s16)(w[k] >> 16);
-        w[k] = (u32)(u16)(s16)(x + 2 * (vx - b.x0) + (vx == b.x1)) |
-               (u32)(u16)(s16)(y + 2 * (vy - b.y0) + (vy == b.y1)) << 16;
-    }
-}
-
-// A part of the small HUD of this machine's view goes where the 2-player HUD has it (on a 640 wide screen).
-void hud_2p(u32 addr, u32* w, u32 n) {
-    Box b;
-    if (n == 9 && ((w[0] >> 24) & ~3u) == 0x2C && quad_box(w, 1, 2, b)) {
-        const u32 page = (w[4] >> 16) & 0x1F, uv = w[2] & 0xFFFF;
-        const bool shadow = (w[0] >> 25) & 1; // the see-through copy under the picture
-        const int cx = (int)rd16(SCREEN_W) - 125, wide = b.x1 - b.x0;
-        if (wide == 15 && page == 0x0C && (uv == 96u << 8 || uv == (96u << 8 | 64))) { // health, ammo
-            if (!shadow && s_icons < 4) s_icon[s_icons++] = b;
-            doubled(w, b, b.x0 + (shadow ? 11 : 0), b.y0 - (shadow ? 4 : 6));
-        } else if (wide == 15 && page == 0x0B && uv == (64u << 8 | 192)) { // the capsule
-            s_cap = b, s_cap_on = true;
-            doubled(w, b, cx, b.y0);
-        } else if (wide <= 15 && b.y1 - b.y0 == 3 && page == 0x0B && uv == (127u << 8 | 234) && s_cap_on) {
-            // the capsule's gauge, below it (its texture upside down)
-            doubled(w, b, cx + 2 * (b.x0 - s_cap.x0), s_cap.y0 + 2 * (b.y0 - s_cap.y0));
-        }
-        return;
-    }
-    u32 o;
-    const int g = small_digit(w, n, o);
-    if (g < 0) return;
-    const int x = (s16)w[o + 1], y = (s16)(w[o + 1] >> 16);
-    Digit d[8];
-    const int k = digits_left(addr, x, y, d, 8), lx = k ? d[k - 1].x : x;
-    for (int i = 0; i < s_icons; i++) // a picture's number: from its left edge, 6 down
-        if (lx == s_icon[i].x0 && y == s_icon[i].y0 + 6) return big_digit(w, o, g, x, d, k, lx + 8, y + 1);
 }
 
 // test harness: TB_STEP_LOG=1 logs, every 300 vblanks of a match, its steps (150 = full speed) and the longest build
@@ -508,10 +313,7 @@ void view_build_end() {
 
 bool view_list_begin() {
     s_drawn = false;
-    s_icons = 0;
-    s_cap_on = false;
     s_radar_on = false;
-    s_rect = false;
     s_menu_list = s_menus > 0;
     if (s_menu_list) return true; // a frame of the menus: no views in it
     if (!g_view_filter || !s_ranges) return false;
@@ -526,11 +328,7 @@ bool view_list_begin() {
     if (!same) { s_ranges = 0; return false; }
     s_first = RAM_BYTES;
     for (int i = 0; i < s_ranges; i++) s_first = s_range[i].lo < s_first ? s_range[i].lo : s_first;
-    // the timer: top centre with one player, moved down to the split line with more
-    const int h = (int)rd16(SCREEN_H), players = (int)rd16(CFG + 2);
-    s_timer_from = players == 2 ? h / 2 - 9 : players >= 3 ? h / 2 - 47 : -1;
-    s_timer_x = (int)rd16(SCREEN_W) / 2 - 16;
-    s_hud2 = players >= 3 && digits_ok();
+    s_split = rd16(CFG + 2) >= 2;
     return true;
 }
 
@@ -544,28 +342,12 @@ bool view_packet(u32 addr, u32* w, u32 n) {
         if (addr >= s_range[i].lo && addr < s_range[i].hi) {
             s_drawn = true;
             if (s_range[i].view != s_local || hidden(addr)) return true;
-            if (radar_move(addr, w, n)) return netplay_rules().radar == 0; // radar 0: none at all
-            if (s_hud2) hud_2p(addr, w, n);
-            return false;
+            return radar_part(addr, w, n) && netplay_rules().radar == 0; // radar 0: none at all
         }
     if (hidden(addr)) return true;
-    if (radar_move(addr, w, n)) return netplay_rules().radar == 0;
-    // shared, built before the view: put the timer's digits (variable-size sprites) back at the top
-    if (addr < s_first && s_timer_from >= 0 && n >= 4 && (w[0] >> 24) == 0x64) {
-        const int x = (s16)w[1], y = (s16)(w[1] >> 16);
-        if (y == s_timer_from && x >= s_timer_x && x < s_timer_x + 64) {
-            w[1] = (w[1] & 0xFFFF) | 20u << 16;
-            u32 o;
-            Digit d[8];
-            const int g = s_hud2 ? small_digit(w, n, o) : -1;
-            if (g >= 0) {
-                const int k = digits_left(addr, x, y, d, 8);
-                big_digit(w, o, g, x, d, k, k ? d[k - 1].x : x, 20);
-            }
-        }
-    }
-    // the results' button prompt is on the split line too, where "you win" is now: put it below that
-    if (addr < s_first && s_timer_from >= 0 && n >= 5 && (w[0] >> 24) == 0xE1 && (w[1] >> 26) == 0x19) {
+    if (radar_part(addr, w, n)) return netplay_rules().radar == 0;
+    // shared, built before the view: the results' button prompt is on the split line, where "you win" is now: put it below that
+    if (addr < s_first && s_split && n >= 5 && (w[0] >> 24) == 0xE1 && (w[1] >> 26) == 0x19) {
         const int y = (int)rd16(SCREEN_H) / 2 - 6;
         if ((s16)(w[2] >> 16) == y && prompt_line(addr, y)) w[2] = (w[2] & 0xFFFF) | (u32)(y + 34) << 16;
     }
@@ -603,6 +385,11 @@ void online_radar_mark(u32 ra, u32 pos) {
     s_mark_open = true;
 }
 
+// a match of a split screen whose views lie whole on top of each other
+bool online_split_whole() { return g_view_filter && rd16(CFG + 2) >= 2; }
+
+bool online_radar_mark_hidden() { return s_mark_open; }
+
 // the same functions just before they return: the mark's primitives are left out
 void online_radar_mark_end() {
     if (!s_mark_open) return;
@@ -619,6 +406,7 @@ void online_radar_mark_end() {
 
 // soft reset (an online session starting or ending): the new run starts with nothing filtered
 void online_view_reset() {
+    hd_front_reset();
     s_series = Series{};
     g_view_filter = false;
     g_gpu_skip_draw = false;
@@ -627,13 +415,9 @@ void online_view_reset() {
     s_free = false;
     s_drawn = false;
     s_local = s_first = 0;
-    s_timer_from = s_timer_x = 0;
-    s_hud2 = s_cap_on = false;
-    s_icons = 0;
+    s_split = false;
     s_radar = Box{};
     s_radar_on = false;
-    s_rect = false;
-    s_k = 1;
     s_hides = 0;
     s_mark_lo = 0;
     s_mark_open = false;
