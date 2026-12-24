@@ -35,7 +35,7 @@ inline bool slants(const Emblem& e) { // its two halves may fall apart
 }
 const Rgb DECK = {240, 244, 251}, METAL = {198, 206, 224}; // a station's white floor, and its metal
 struct Picture { u8 t[64][64]; Rgb pal[16]; Rgb at(int u, int v) const { return richer(pal[t[v][u]], 1.1f, 0); }
-    Rgb most(int v) const { int n[16] = {}; for (; v < 64; v++) for (u8 i : t[v]) n[i & 15]++; return richer(pal[std::max_element(n, n + 16) - n], 1.1f, 0); } }; // what there is most of from row v down
+    Rgb most(int v) const { int n[16] = {}; for (; v < 64; v++) for (u8 i : t[v]) n[i & 15] += pal[i].r + pal[i].g + pal[i].b > 30; return richer(pal[std::max_element(n, n + 16) - n], 1.1f, 0); } }; // what there is most of from row v down, but for the black of an opening
 
 inline float turn_of(V2 a, V2 b, V2 c) { return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x); }
 inline std::vector<std::array<V2, 3>> faces_of(Poly p) { // a polygon without holes, in triangles
@@ -396,7 +396,12 @@ template <class L> void emblem(Painter& painter, const Emblem& e, const Picture&
             d.disc(side ? 41 - (grin ? 2.f : 1.6f) : 23 + (grin ? 0.6f : 1.4f), grin ? 21 : 23.9f, grin ? 1.1f : 0.9f, white);
             draw({{30.8f, 26.6f}, {30.8f, 29}, {28.8f, 29}}, 0.4f, deep); // nostrils
         }
-        if (mouth) { d.box(17.6f, 31, 46.4f, 36, 1.5f, deep); teeth(19, 45, 5, 31.4f, 37.6f); break; }
+        if (mouth) { // open down to the water that comes out of it
+            d.poly({{17, 30.4f}, {47, 30.4f}, {48.6f, 38}, {48.6f, 55}, {51.6f, 64}, {11, 64}, {17, 54}}, mul(stone, 0.34f));
+            d.poly({{18.6f, 32}, {45.4f, 32}, {47, 39}, {47, 55.4f}, {50, 64}, {13, 64}, {18.6f, 54.6f}}, Rgb{12, 10, 12});
+            teeth(19.6f, 44.4f, 4, 31.4f, 39);
+            break;
+        }
         if (grin) {
             d.by = {0, 1}; d.poly(soft({{18.6f, 30.4f}, {45.4f, 30.4f}, {45.4f, 34}, {41, 39.4f}, {23, 39.4f}, {18.6f, 34}}, 2), lighter(stone, 0.7f)); d.by = {0, 0};
             d.poly(soft({{18.6f, 30.4f}, {45.4f, 30.4f}, {45.4f, 34}, {41, 39.4f}, {23, 39.4f}, {18.6f, 34}}, 2), deep);
