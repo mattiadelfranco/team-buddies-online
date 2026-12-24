@@ -13,11 +13,13 @@ using community::Mine;
 using community::View;
 
 enum { ID_CM = 20000, ID_CM_TAB, ID_CM_SEARCH, ID_CM_MODE, ID_CM_SORT, ID_CM_MORE, ID_CM_AGAIN, ID_CM_BACK, ID_CM_GET, ID_CM_REPORT,
-       ID_CM_SIGN, ID_CM_NO, ID_CM_YES, ID_CM_WHY, ID_CM_BAR, ID_CM_CLEAR,
+       ID_CM_SIGN, ID_CM_NO, ID_CM_YES, ID_CM_WHY, ID_CM_BAR, ID_CM_CLEAR, ID_CM_GRAPHICS,
        ID_CM_ROW = 21000 }; // + 4 * row: its button, a second one, the row
 
 const std::vector<std::wstring> kModes = {L"All modes", L"Death Match", L"Bomb Ball", L"Domination", L"Capture"};
 const char* const kModeKeys[] = {"", "deathmatch", "bombball", "domination", "capture"};
+const std::vector<std::wstring> kGraphics = {L"SD and HD", L"SD", L"HD"};
+const char* const kGraphicsKeys[] = {"", "sd", "hd"};
 const std::vector<std::wstring> kSorts = {L"Newest", L"Most downloaded"};
 const std::vector<std::wstring> kReasons = {L"It doesn't work", L"It uses someone else's pictures or music", L"It's offensive", L"Something else"};
 const char* const kReasonKeys[] = {"broken", "copyright", "offensive", "other"};
@@ -35,9 +37,10 @@ int s_reason;
 std::string s_about;           // what the question is about: a map's id
 std::wstring s_about_name;
 
-void search(const char* mode, bool popular) {
+void search(const char* mode, const char* graphics, bool popular) {
     s_asked.text = s_text;
     s_asked.mode = mode;
+    s_asked.graphics = graphics;
     s_asked.popular = popular;
     s_scroll = 0;
     community::list(s_asked);
@@ -120,27 +123,44 @@ void note(Rc r, const std::wstring& s) {
     text(s, {r.x + 48, r.y, r.w - 60, r.h - 5}, F_BODY_SMALL, col::on_surface);
 }
 
+void chip(float right, float mid, const std::wstring& s, u32 back, u32 ink, float& w) {
+    using namespace ui;
+    w = text_width(s, F_LABEL_SMALL) + 20;
+    fill({right - w, mid - 12, w, 24}, back, 12);
+    text(s, {right - w, mid - 12, w, 24}, F_LABEL_SMALL, ink, A_CENTER);
+}
+// what the map was drawn for: SD, the game's own graphics, or HD; returns its width
+float graphics_chip(float right, float mid, bool hd) {
+    float w = 0;
+    if (hd) chip(right, mid, L"HD", col::tertiary_container, col::on_tertiary_container, w);
+    else chip(right, mid, L"SD", col::surface_highest, col::on_surface_variant, w);
+    return w;
+}
+
 void explore(const CommunityApp& a, const View& v) {
     using namespace ui;
     const float x = a.page.x, w = a.page.w, bottom = a.page.b();
     float y = 122;
-    int mode = 0, sort = s_asked.popular ? 1 : 0;
+    int mode = 0, graphics = 0, sort = s_asked.popular ? 1 : 0;
     for (int i = 0; i < 5; i++) if (s_asked.mode == kModeKeys[i]) mode = i;
-    const float sort_w = 176, mode_w = 150;
-    const Rc box = {x, y, w - sort_w - mode_w - 24, 44};
+    for (int i = 0; i < 3; i++) if (s_asked.graphics == kGraphicsKeys[i]) graphics = i;
+    const float sort_w = 176, mode_w = 140, graphics_w = 126;
+    const Rc box = {x, y, w - sort_w - mode_w - graphics_w - 36, 44};
+    const auto again = [&] { search(kModeKeys[mode], kGraphicsKeys[graphics], sort == 1); };
     if (clicked(ID_CM_SEARCH, box)) { s_typing = true; request_frame(); } // the next frame has the keys come here
     else if (in.pressed && !hovered(box)) s_typing = false;
     look::use_board();
     look::field(box, s_typing);
     const bool typed = !s_text.empty() || s_typing;
-    text(typed ? plat::from_utf8(s_text) + (s_typing ? L"|" : L"") : L"Search by name or author", {box.x + 16, box.y, box.w - 64, box.h}, F_BODY,
+    text(typed ? plat::from_utf8(s_text) + (s_typing ? L"|" : L"") : L"Name or author", {box.x + 16, box.y, box.w - 64, box.h}, F_BODY,
          typed ? col::on_surface : col::on_surface_variant);
     if (!s_text.empty() && icon_button(ID_CM_CLEAR, {box.r() - 44, box.y, 44, 44}, ic::close)) {
         s_text.clear();
-        search(kModeKeys[mode], sort == 1);
+        again();
     }
-    if (dropdown(ID_CM_MODE, {box.r() + 12, y, mode_w, 44}, kModes, mode)) search(kModeKeys[mode], sort == 1);
-    if (dropdown(ID_CM_SORT, {box.r() + 24 + mode_w, y, sort_w, 44}, kSorts, sort)) search(kModeKeys[mode], sort == 1);
+    if (dropdown(ID_CM_MODE, {box.r() + 12, y, mode_w, 44}, kModes, mode)) again();
+    if (dropdown(ID_CM_GRAPHICS, {box.r() + 24 + mode_w, y, graphics_w, 44}, kGraphics, graphics)) again();
+    if (dropdown(ID_CM_SORT, {box.r() + 36 + mode_w + graphics_w, y, sort_w, 44}, kSorts, sort)) again();
     y += 58;
     look::use_ground();
     if (!a.can_make) {
@@ -153,8 +173,8 @@ void explore(const CommunityApp& a, const View& v) {
             nothing(r, L"No maps to show", v.error);
             if (button_tonal(ID_CM_AGAIN, {x + w / 2 - 70, y + 124, 140, 40}, L"Try again", ic::sync)) community::list(s_asked);
         } else if (v.loading || !v.asked) text(L"Asking the maps server\u2026", {x, y, w, 40}, F_BODY, col::on_surface_variant);
-        else if (s_asked.text.empty() && s_asked.mode.empty()) nothing(r, L"No maps yet", L"Be the first: share one of yours from My maps.");
-        else nothing(r, L"No map like that", L"Try another name, or all modes.");
+        else if (s_asked.text.empty() && s_asked.mode.empty() && s_asked.graphics.empty()) nothing(r, L"No maps yet", L"Be the first: share one of yours from My maps.");
+        else nothing(r, L"No map like that", L"Try another name, all modes, or SD and HD.");
         return;
     }
     const Rc view = {x, y, w, bottom - y - 12};
@@ -171,7 +191,7 @@ void explore(const CommunityApp& a, const View& v) {
         const float bw = act_button(a, v, e, id, {r.r() - 176, r.y + 20, 160, 40}, false);
         const Rc open = {r.x, r.y, r.w - bw - 28, r.h}; // the rest of the row opens the map's page
         state_layer(open, id + 2, col::on_surface, 12);
-        const float ph = r.h - 20, tx = r.x + 12 + ph * 4 / 3 + 18, tw = open.r() - tx - 8;
+        const float ph = r.h - 20, tx = r.x + 12 + ph * 4 / 3 + 18, tw = open.r() - tx - 8 - graphics_chip(open.r() - 4, r.y + r.h / 2 - 2, e.hd);
         const bool here = local(a, e.key) != nullptr;
         picture(a, {r.x + 12, r.y + 10, ph * 4 / 3, ph}, e.base, here ? e.key : "", e.name);
         a.fit(e.name + L"  by " + e.author, {tx, r.y + 16, tw, 24}, F_TITLE, col::on_surface);
@@ -201,6 +221,9 @@ void map_page(const CommunityApp& a, const View& v, const Entry& e) {
     y += nh + 2;
     a.fit(L"by " + e.author + L"  \u00B7  version " + std::to_wstring(e.version) + (e.date.empty() ? L"" : L"  \u00B7  " + plat::from_utf8(e.date)), {tx, y, tw, 22}, F_BODY, col::on_surface_variant);
     y += 34;
+    const float cw = graphics_chip(tx + text_width(e.hd ? L"HD" : L"SD", F_LABEL_SMALL) + 20, y + 10, e.hd);
+    a.fit(e.hd ? L"Made for the HD graphics. It plays without them too." : L"Made for the original graphics", {tx + cw + 8, y, tw - cw - 8, 20}, F_BODY_SMALL, col::on_surface);
+    y += 26;
     std::vector<std::wstring> lines = {modes(a, e)};
     if (e.base >= 0) lines.push_back(L"Made from " + a.map_name(e.base));
     lines.push_back(e.media_size ? L"With its own pictures or music, " + size_of(e.media_size + e.recipe_size) : size_of(e.recipe_size));
@@ -227,13 +250,6 @@ void map_page(const CommunityApp& a, const View& v, const Entry& e) {
     look::board(c);
     text(L"What the author says", {c.x + 20, c.y + 14, c.w - 40, 22}, F_BUTTON, col::on_surface);
     a.fit(says, {c.x + 20, c.y + 42, c.w - 40, c.h - 56}, F_BODY, col::on_surface);
-}
-
-void chip(float right, float mid, const std::wstring& s, u32 back, u32 ink, float& w) {
-    using namespace ui;
-    w = text_width(s, F_LABEL_SMALL) + 20;
-    fill({right - w, mid - 12, w, 24}, back, 12);
-    text(s, {right - w, mid - 12, w, 24}, F_LABEL_SMALL, ink, A_CENTER);
 }
 
 void my_maps(const CommunityApp& a, const View& v) {
@@ -318,7 +334,7 @@ void my_maps(const CommunityApp& a, const View& v) {
             else if (state == "revoked") chip(right, mid, L"Taken down", col::error_container, col::on_error_container, cw);
             else chip(right, mid, L"Not shared", col::surface_highest, col::on_surface_variant, cw);
             right -= cw + 10;
-            detail = L"Version " + std::to_wstring(o.mine->version) + L"  \u00B7  " + count(o.mine->downloads, L" download", L" downloads");
+            detail = L"Version " + std::to_wstring(o.mine->version) + (o.mine->hd ? L"  \u00B7  HD" : L"  \u00B7  SD") + L"  \u00B7  " + count(o.mine->downloads, L" download", L" downloads");
             if (state == "pending" && o.mine->published) detail += L"  \u00B7  the version before stays up";
             if ((state == "rejected" || state == "revoked") && !o.mine->reason.empty()) detail = o.mine->reason;
         }
@@ -446,7 +462,7 @@ void community_char(wchar_t c) {
 }
 void community_timer() {
     plat::kill_timer(TIMER_COMMUNITY);
-    if (s_text != s_asked.text) search(s_asked.mode.c_str(), s_asked.popular);
+    if (s_text != s_asked.text) search(s_asked.mode.c_str(), s_asked.graphics.c_str(), s_asked.popular);
 }
 void community_enter() { if (s_typing) community_timer(); }
 void community_leave() { s_here = false; s_typing = false; }
@@ -473,6 +489,7 @@ void community_shots(const std::wstring& dir, void (*frame)()) {
         m.downloads = e.n;
         m.version = 2;
         m.date = "2026-12-21";
+        m.hd = v.maps.size() % 2 == 1;
         m.recipe_size = 24000;
         m.media_size = 3200000;
         if (e.mode[0]) m.modes.push_back(e.mode);
