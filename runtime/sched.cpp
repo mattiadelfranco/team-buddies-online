@@ -334,7 +334,8 @@ static void dma_run(int n) {
             buf.resize(cnt);
             for (u32 k = 0; k < cnt; k++) buf[k] = r32(addr + 4 + k * 4);
             g_gpu_skip_draw = views && cnt && view_packet(addr, buf.data(), cnt);
-            if (cnt && !g_gpu_skip_draw && hd_over_packet(addr, mark)) {
+            // asked for the ones left out too: a mark that counts as not sent would take the next frame's packets
+            if (cnt && hd_over_packet(addr, mark) && !g_gpu_skip_draw) {
                 g_gpu_packet = addr;
                 gpu_hd_model(mark);
                 g_gpu_skip_draw = true;
