@@ -565,6 +565,7 @@ int number(int kind, int light, Rgb a, Rgb b) {
 }
 // Scenery (hd_sheets.h). A face that shows a few texels only is of one colour, as in the game: its picture is all of that.
 std::unordered_set<int> s_one_colour; // pictures of one colour
+std::unordered_set<int> s_widens; // of the things on the maps but the trees and houses
 std::unordered_map<int, std::array<int, 2>> s_gaps; // those with nothing between their shapes: in which rows
 std::unordered_set<int> s_half; // four sheets in one
 // The great robot's four sheets make one picture, the towers' too, and some of their faces go across them.
@@ -601,11 +602,11 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     const float glow = sheet == FIR || sheet == SNOWMAN || flash ? 1 : sheet == TRUNK ? 0.46f : 0.88f; // the game's light on them is never full; snow stays white
     const Rgb one = plain ? by(texel(s, (x0 + x1) / 2, (y0 + y1) / 2), glow) : Rgb{};
     const size_t had = s_pictures.size();
-    const int n = plain ? number(390, own, {std::round(one.r), std::round(one.g), std::round(one.b)}, {}) : number(400 + sheet, own + 2 * end, {(float)(key & 0xFFFF), (float)(key >> 16), 0}, {});
+    const int n = plain ? number(sheet > FARMHOUSE ? 391 : 390, own, {std::round(one.r), std::round(one.g), std::round(one.b)}, {}) : number(400 + sheet, own + 2 * end, {(float)(key & 0xFFFF), (float)(key >> 16), 0}, {});
     if (n < 0 || s_pictures.size() == had) return n;
     Canvas g{s_pictures.back(), 0, 0};
     Sheets q{g, [&](float x, float y) { return by(texel(s, (int)x, (int)y), glow); }, flash ? K_WHITE : K_INK};
-    if (plain) { g.rect(-1, -1, 66, 66, one); s_one_colour.insert(n); }
+    if (plain) { g.rect(-1, -1, 66, 66, one); s_one_colour.insert(n); if (sheet > FARMHOUSE) s_widens.insert(n); }
     else if (sheet == PALM) q.palm();
     else if (sheet == FIR) q.fir();
     else if (sheet == BLOSSOM || sheet == BLOSSOM_LONG) q.blossoms(sheet == BLOSSOM_LONG);
@@ -678,6 +679,7 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
 } // namespace
 
 bool hd_picture_plain(int n) { return s_one_colour.count(n) != 0; }
+bool hd_picture_widens(int n) { return s_widens.count(n) != 0; }
 bool hd_picture_half(int n) { return s_half.count(n) != 0; }
 bool hd_picture_open(int n, int v) { const auto g = s_gaps.find(n); return g != s_gaps.end() && (v & 63) >= g->second[0] && (v & 63) <= g->second[1]; }
 

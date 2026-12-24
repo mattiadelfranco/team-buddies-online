@@ -1190,21 +1190,23 @@ static void draw_polygon() {
             if (h.ink == h.obj) hd_ink_model(h.obj, st);
             else hd_ink_model(h.ink, st, false, 1.4f); // a vehicle's part
             int p = h.look || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
-            if (p >= 0 && box[1] == box[3] && box[2] - box[0] > 8 && hd_picture_plain(p)) { // one row of it all across: two texels high
+            if (p >= 0 && box[1] == box[3] && box[2] - box[0] > 8 && hd_picture_widens(p)) { // one row of it all across: two texels high, not into the next figure
+                const int to = (box[1] & 31) == 31 ? -1 : 1;
                 if (n == 3) {
                     int k = 0;
                     for (int i = 1; i < 3; i++) if (std::abs(v[(i + 1) % 3].u - v[(i + 2) % 3].u) > std::abs(v[(k + 1) % 3].u - v[(k + 2) % 3].u)) k = i;
-                    v[k].v++;
-                } else { v[3].v++; v[std::abs(v[0].u - v[1].u) < std::abs(v[0].u - v[2].u) ? 1 : 2].v++; }
-                p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3] + 1, false);
+                    v[k].v = (u8)(v[k].v + to);
+                } else for (int k : {3, std::abs(v[0].u - v[1].u) < std::abs(v[0].u - v[2].u) ? 1 : 2}) v[k].v = (u8)(v[k].v + to);
+                p = hd_picture_of(st.texpage, st.clut, box[0], box[1] + std::min(to, 0), box[2], box[3] + std::max(to, 0), false);
             }
-            if (p >= 0 && box[0] == box[2] && box[3] - box[1] > 8 && hd_picture_plain(p)) { // one column of the picture all across (a gable's beams, a roof's boards): two texels wide, for shapes
+            if (p >= 0 && box[0] == box[2] && box[3] - box[1] > 8 && (n == 3 ? hd_picture_plain(p) : hd_picture_widens(p))) { // one column of the picture all across (a gable's beams, a roof's boards): two texels wide, for shapes
+                const int to = (box[0] & 31) == 31 ? -1 : 1;
                 if (n == 3) {
                     int k = 0; // the corner that makes the most of it
                     for (int i = 1; i < 3; i++) if (std::abs(v[(i + 1) % 3].v - v[(i + 2) % 3].v) > std::abs(v[(k + 1) % 3].v - v[(k + 2) % 3].v)) k = i;
-                    v[k].u++;
-                } else { v[3].u++; v[std::abs(v[0].v - v[1].v) < std::abs(v[0].v - v[2].v) ? 1 : 2].u++; }
-                p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2] + 1, box[3], false);
+                    v[k].u = (u8)(v[k].u + to);
+                } else for (int k : {3, std::abs(v[0].v - v[1].v) < std::abs(v[0].v - v[2].v) ? 1 : 2}) v[k].u = (u8)(v[k].u + to);
+                p = hd_picture_of(st.texpage, st.clut, box[0] + std::min(to, 0), box[1], box[2] + std::max(to, 0), box[3], false);
             }
             if (p >= 0) {
                 hd_tile = (s16)(HD_PICTURE + p);
