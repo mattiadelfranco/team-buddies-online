@@ -22,6 +22,7 @@ struct HdBuddy {
 
 bool hd_buddies();                               // they are asked for
 void hd_buddy_unit(u32 object);                  // the parts that follow are of this unit; 0 or no unit: none
+const u8 (&hd_buddy_team(int colour))[2][3];     // a team's cloth and the darker one: 0 blue, brown, green, grey, orange, pink, purple, red, 8 yellow
 HdBuddy hd_buddy_part(u32 hash);                 // what a model is in it; NONE: the game draws it
 void hd_buddy_draw(const HdBuddy& b, std::vector<HdVertex>& out); // triangles on the screen, in the order they are drawn
 HdBuddy hd_buddy_between(const HdBuddy& a, const HdBuddy& b, float t);

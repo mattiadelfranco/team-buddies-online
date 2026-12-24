@@ -103,13 +103,12 @@ void hd_model_camera(const HdCamera& c) {
     if (tell && told++ % 20000 == 0) plog("axes x %.2f %.2f %.2f up %.2f %.2f %.2f z %.2f %.2f %.2f light %.2f %.2f %.2f\n", s_x.x, s_x.y, s_x.z, s_up.x, s_up.y, s_up.z, s_z.x, s_z.y, s_z.z, s_light.x, s_light.y, s_light.z);
 }
 
-// Whose base it is, as a place in TEAMS; -1: not known. The mountain's has no colour of its team in the palette.
+// Whose base it is, by the game's number of the colour (hd_buddy_team); -1: not known. The mountain's has no colour of its team in the palette.
 static int team_of_base(u32 object) {
     auto in_ram = [](u32 a) { return (a & 0x7FE00000) == 0 && a > 0xFFFF && !(a & 3); }; // the game keeps some without the top bit
     if (!in_ram(object)) return -1;
     const u32 side = mem_read32(object + 0xBC), team = in_ram(side) ? mem_read32(side + 0x144) : 0, colour = in_ram(team) ? mem_read32(team) : 9;
-    static const s8 k[9] = {0, 1, 2, 8, 3, 4, 5, 6, 7}; // blue, brown, green, grey, orange, pink, purple, red, yellow
-    return colour < 9 ? k[colour] : -1;
+    return colour < 9 ? (int)colour : -1;
 }
 
 void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) {
@@ -212,8 +211,12 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVe
         const float d = std::fabs((p[i] & 31) * 255 / 31.f - t.r) + std::fabs((p[i] >> 5 & 31) * 255 / 31.f - t.g) + std::fabs((p[i] >> 10 & 31) * 255 / 31.f - t.b);
         if (d < best) { best = d; team = t; }
     }
-    if (s.team >= 0) team = TEAMS[s.team];
     team_of(team, cloth, band);
+    if (s.team >= 0) { // a world's base is as its buddies are
+        const u8 (&own)[2][3] = hd_buddy_team(s.team);
+        cloth = {(float)own[0][0], (float)own[0][1], (float)own[0][2]};
+        band = s.team == 8 ? by(cloth, 0.8f) : Rgb{(float)own[1][0], (float)own[1][1], (float)own[1][2]}; // the yellow buddies' dark one is brown
+    }
     // the rings of a flag's pole: the palette has their colour in its tenth place, and a yellow no team's is
     if (s.pole) cloth = band = {(p[9] & 31) * 255 / 31.f, (p[9] >> 5 & 31) * 255 / 31.f, (p[9] >> 10 & 31) * 255 / 31.f};
     const Rgb* two[2] = {&cloth, &band};
