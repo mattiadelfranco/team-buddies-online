@@ -49,7 +49,35 @@ int beside_face(const Face& f, int k, Face& o) { // the face that goes on past i
 const bool ROUND_RIM = true; // the rim turns its corners in arcs; without, it follows the game's own edges
 float length_of(float drop) { return std::sqrt(1 + std::max(0.f, drop) * std::max(0.f, drop)); }
 float brim_of(float len) { return std::min(0.24f, 0.50f / len); } // how far down the rim hangs
-bool on_corner(const Face& f) { // one that stands out between two straight sides has its rim round its corner, else straight across it
+struct Top { V2 a, b; bool round; }; // a flat one of a square or two, high up: its rim is one round shape. The corners it lies between
+Top top_of(int x, int z) {
+    std::vector<std::array<int, 2>> at = {{x, z}};
+    int x0 = x, x1 = x, z0 = z, z1 = z;
+    float fall = 0;
+    for (size_t i = 0; i < at.size(); i++) for (int k = 0; k < 4; k++) {
+        const int a = at[i][0] + (k == 0) - (k == 1), b = at[i][1] + (k == 2) - (k == 3);
+        if (a < 0 || b < 0 || a > N || b > N) return {{}, {}, false}; // at the map's edge
+        if (const float h = s.h[at[i][1]][at[i][0]] - s.h[b][a]; std::fabs(h) > 0.12f) { if (h < 0) return {{}, {}, false}; fall = std::max(fall, h); continue; }
+        if (std::count(at.begin(), at.end(), std::array<int, 2>{a, b})) continue;
+        at.push_back({a, b});
+        if (at.size() > 6) return {{}, {}, false};
+        x0 = std::min(x0, a); x1 = std::max(x1, a); z0 = std::min(z0, b); z1 = std::max(z1, b);
+    }
+    for (int j = z0 - 1; j <= z1; j++) for (int i = x0 - 1; i <= x1; i++) if (is(s.look[j][i].shape, "cd")) return {{}, {}, false}; // a wall goes on from it
+    return {{(float)x0, (float)z0}, {(float)x1, (float)z1}, x1 > x0 && z1 > z0 && (int)at.size() == (x1 - x0 + 1) * (z1 - z0 + 1) && fall > 1.6f};
+}
+float round_rim(const Top& t, V2 from, V2 to) { // where the way down leaves it: it hangs 0.3 over its sides, with corners of 0.8
+    const float w = (t.b.x - t.a.x) / 2 - 0.5f, h = (t.b.z - t.a.z) / 2 - 0.5f; // what is left of its sides
+    auto out = [&](float b) {
+        const float x = std::fabs(from.x + (to.x - from.x) * b - (t.a.x + t.b.x) / 2) - w, z = std::fabs(from.z + (to.z - from.z) * b - (t.a.z + t.b.z) / 2) - h;
+        return std::hypot(std::max(x, 0.f), std::max(z, 0.f)) + std::min(std::max(x, z), 0.f) > 0.8f;
+    };
+    float in = 0, past = 1;
+    for (int i = 0; i < 12; i++) (out((in + past) / 2) ? past : in) = (in + past) / 2;
+    return in;
+}
+bool on_corner(const Face& f) { // one that stands out between two straight sides has its rim round its corner, else straight across it, as on a high one, down which the corner would hang
+    if (std::max(f.drop[0], f.drop[1]) > 1.6f) return false;
     Face o;
     for (int k = 0; k < 2; k++) if (f.shape != 'a' || (beside_face(f, k, o) >= 0 && o.shape != '=')) return false;
     return true;
@@ -134,7 +162,9 @@ template <class U> void paint_face(Painter& p, int x, int z, U under) {
         const int e = beside_face(f, k, o);
         if (e < 0) continue;
         const Side q = side_of(o);
-        side[k].low = mix(own.low, q.low, 0.5f); side[k].high = mix(own.high, q.high, 0.5f); side[k].line = mix(own.line, q.line, 0.5f); side[k].glow = mix(own.glow, q.glow, 0.5f);
+        if (apart(own.high, q.high) < 60) { // two rocks that are not alike meet in a line
+            side[k].low = mix(own.low, q.low, 0.5f); side[k].high = mix(own.high, q.high, 0.5f); side[k].line = mix(own.line, q.line, 0.5f); side[k].glow = mix(own.glow, q.glow, 0.5f);
+        }
         if (q.up.x * own.up.x + q.up.z * own.up.z >= -0.1f * std::hypot(q.up.x, q.up.z) * std::hypot(own.up.x, own.up.z)) side[k].up = {(own.up.x + q.up.x) / 2, (own.up.z + q.up.z) / 2};
     }
     std::vector<Bend> bends;
@@ -178,6 +208,8 @@ template <class U> void paint_face(Painter& p, int x, int z, U under) {
     float shared[2]; // how far out on the ground its border lies at either side, half the next one's
     for (int k = 0; k < 2; k++) { shared[k] = foot_past(f, (float)k); Face o; if (const int e = beside_face(f, k, o); e >= 0) shared[k] = (shared[k] + foot_past(o, (float)e)) / 2; }
 
+    const V2 corner = f.of(0, 0);
+    const Top small = top_of(x + (int)corner.x, z + (int)corner.z);
     const int wide = 8;
     struct Column { float a, stop[20]; Rgb c[20]; };
     Column col[wide + 1];
@@ -187,7 +219,8 @@ template <class U> void paint_face(Painter& p, int x, int z, U under) {
         const float a = q.a = (float)i / wide;
         const float len = length_of(f.drop[0]) * (1 - a) + length_of(f.drop[1]) * a; // how long it is from top to foot
         const float thin = f.shape == '=' ? 1.f : f.shape == 'a' ? std::hypot(1 - a, a) : 1 - 0.29f * std::min(1.f, 4 * std::min(a, 1 - a)); // across the borders, on a corner
-        const float straight = brim_of(length_of(f.drop[0])) * (1 - a) + brim_of(length_of(f.drop[1])) * a, sharp = round ? straight / std::max(1 - a, a) : straight, bend = bent(a, sharp), down = std::max(0.02f, sharp + bend / (bend > 0 ? len : std::pow(len, FALL))); // where the rim ends
+        const float straight = brim_of(length_of(f.drop[0])) * (1 - a) + brim_of(length_of(f.drop[1])) * a, sharp = round ? straight / std::max(1 - a, a) : straight, bend = bent(a, sharp);
+        const float down = small.round ? round_rim(small, {X + f.of(a, 0).x, Z + f.of(a, 0).z}, {X + f.of(a, 1).x, Z + f.of(a, 1).z}) : std::max(0.02f, sharp + bend / (bend > 0 ? len : std::pow(len, FALL))); // where the rim ends
         const float unit = 1 / (len * thin);
         const V2 n = f.of(a, 0), m = f.of(a, 1);
         const float l = std::hypot(n.x - m.x, n.z - m.z), to_light = facing({(n.x - m.x) / l, (n.z - m.z) / l});

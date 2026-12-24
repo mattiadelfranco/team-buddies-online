@@ -333,8 +333,10 @@ Wall wall_of(char kind, Rgb c, float rise) {
     if (kind == 'H') return {kind, {10, 98, 26}, {42, 152, 56}, {8, 70, 20}, {122, 214, 100}, rise};
     if (kind == 'R' && c.r > c.g * 1.25f && c.b > c.g * 0.78f && c.b < c.g * 0.9f && high > 180) return {kind, {150, 82, 62}, {214, 134, 106}, {100, 48, 34}, {250, 210, 188}, rise}; // the snow's coral rock
     if (kind == 'S' && c.b > c.r + 15 && c.r > 180) return {kind, {72, 94, 140}, {130, 158, 208}, {48, 60, 92}, {214, 228, 250}, rise}; // banks of ice
-    if (kind == 'T' && c.r >= c.g && c.r < c.g * 1.25f && c.b < c.g * 0.4f) return {kind, {106, 100, 22}, {172, 162, 48}, {60, 54, 12}, {222, 212, 112}, rise}; // the jungle's striped rock
-    if (kind == 'T' && c.r > c.g * 1.06f && std::fabs(c.g - c.b) < 6 && c.r > 190) return {kind, {130, 95, 84}, {204, 155, 139}, {84, 54, 50}, {244, 214, 200}, rise}; // pink rock with a white fence on it
+    if (kind == 'T' && c.r >= c.g && c.r < c.g * 1.25f && c.b > c.g * 0.2f && c.b < c.g * 0.4f) return {kind, {116, 122, 24}, {190, 198, 50}, {66, 70, 12}, {232, 234, 124}, rise}; // the jungle's striped rock
+    if (kind == 'T' && c.r > c.g * 1.06f && c.b > c.g * 0.88f && c.r > 190) return {kind, {126, 122, 74}, {204, 200, 132}, {80, 78, 44}, {240, 238, 200}, rise}; // the farm's, with a white fence on it or without
+    if (kind == 'R' && high < 62 && std::fabs(c.r - c.g) < 3) return {kind, {50, 66, 26}, {88, 110, 50}, {30, 42, 14}, {170, 188, 140}, rise}; // the jungle's black rock
+    if (kind == 'T' && c.r > 198 && c.b > c.g * 0.54f && c.b < c.g * 0.7f) return {kind, {120, 124, 44}, {200, 204, 88}, {74, 76, 26}, {236, 238, 170}, rise}; // the woods' striped rock
     if (is(kind, "RTM") && c.r >= c.g && c.g > c.b * 1.04f && sat > 0.38f && c.r < c.g * 2.1f) return {kind, {128, 74, 14}, {196, 122, 34}, {88, 48, 8}, {236, 180, 96}, rise}; // toffee
     if (is(kind, "RT") && c.r > c.g * 1.7f && std::fabs(c.g - c.b) < 8 && c.r > 120) return {kind, {146, 80, 82}, {208, 134, 126}, {100, 48, 54}, {250, 216, 198}, rise}; // the desert's pink rock
     if (is(kind, "RTMS") && c.r >= c.g && c.g > c.b && sat > 0.38f && high > 150 && c.r < c.g * 1.4f) return {kind, {182, 118, 32}, {238, 180, 70}, {124, 74, 14}, {255, 228, 150}, rise}; // sand
@@ -396,7 +398,6 @@ bool split_by_wall(int x0, int z0, int x1, int z1) { // two neighbouring corners
 int material(char kind, Rgb c, bool make = true) { // its number in s.mats; made when new, or -1
     const char group = kind == 'P' ? 'P' : is(kind, "BbOQmuX") ? 'B' : is(kind, "Vptj") ? 'V' : is(kind, "NaK") ? 'N' : kind == 'l' ? 'B' : kind == 'c' ? 'G' : kind;
     int candy = group == 'P' || group == 'r' || is(kind, "Qs") ? candy_of(c) : -1;
-    if (kind == 'P' && (candy == 14 || candy == 19)) candy--; // the darker stripes of a pitch
     const Rgb full = group == 'W' ? liquid_of(c) : candy >= 0 ? k_candy[candy].plain : richer(c, 1.35f, group == 'B' || group == 'N' ? 196.f : group == 'G' ? std::clamp(std::max({c.r, c.g, c.b}) * 1.6f - 48, 72.f, 150.f) : 150.f);
     for (size_t i = 0; i < s.mats.size(); i++) {
         const Material& m = s.mats[i];
@@ -458,6 +459,7 @@ void lay_materials() {
             }
             continue;
         }
+        if (l.kind == 'A') continue; // a pad shows its team, not the ground
         for (int c = 0; c < 4; c++) {
             const int t = s.turn[z][x][c];
             int m = -1, w = 3;
@@ -737,7 +739,7 @@ void lay_patches() {
     std::memcpy(s.patch, keep, sizeof keep);
     static bool seen[C][C];
     std::memset(seen, 0, sizeof seen);
-    for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) { // the small ones go
+    for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) { // the small ones go, and those a hollow would cut through
         if (!s.patch[z][x] || seen[z][x]) continue;
         std::vector<V2> at = {{(float)x, (float)z}};
         seen[z][x] = true;
@@ -747,7 +749,9 @@ void lay_patches() {
             seen[b][a] = true;
             at.push_back({(float)a, (float)b});
         }
-        if (at.size() < 9) for (V2 q : at) s.patch[(int)q.z][(int)q.x] = false;
+        size_t foot = 0; // of its corners at a wall
+        for (V2 q : at) for (int c = 0; c < 4; c++) if (const int i = (int)q.x - (c & 1), j = (int)q.z - (c >> 1); i >= 0 && j >= 0 && i < N && j < N && s.wall[j][i]) { foot++; break; }
+        if (at.size() < 9 || foot * 3 > at.size()) for (V2 q : at) s.patch[(int)q.z][(int)q.x] = false;
     }
 }
 
@@ -2398,6 +2402,25 @@ void straighten(int x, int z) {
     l.corner[1] = l.corner[0];
 }
 
+// Water that climbs between two banks up to a corner (the same two maps have it) is a bank that goes in there.
+void bank_up(int x, int z) {
+    if (s.look[z][x].kind != 'W' || rise_of(x, z) < 0.2f) return;
+    float low = 1e9f;
+    int foot = 0, high = 0;
+    for (int c = 0; c < 4; c++) if (const float h = s.h[z + (c >> 1)][x + (c & 1)]; h < low) { low = h; foot = c; }
+    for (int c = 0; c < 4; c++) high += s.h[z + (c >> 1)][x + (c & 1)] > low + 0.2f;
+    if (high != 3) return;
+    for (int k = 0; k < 4; k++) {
+        const int i = x + (k == 0) - (k == 1), j = z + (k == 2) - (k == 3);
+        if (i < 0 || j < 0 || i >= N || j >= N || s.look[j][i].kind != 'M' || !is(s.look[j][i].shape, "a=")) continue;
+        const Rgb water = s.look[z][x].corner[3];
+        Look& l = s.look[z][x] = s.look[j][i];
+        l.shape = 'c';
+        for (int c = 0; c < 4; c++) { l.plain[c] = true; l.corner[c] = c < 3 ? s.look[j][i].corner[0] : water; s.turn[z][x][c] = (u8)(c ^ foot ^ 3); }
+        return;
+    }
+}
+
 // A button that has been stepped on, a lamp that lights: the game has given a square another picture or palette.
 void look_again(u32 tiles, int i) {
     Look& l = s.look[i / N][i % N];
@@ -2427,6 +2450,7 @@ void read_map(u32 tiles, u32 vertices) {
         straighten(i % N, i / N);
         if (it->second.kind == 'A') s_pads.push_back(i);
     }
+    for (int i = 0; i < N * N; i++) bank_up(i % N, i / N);
 }
 
 void build(u32 tiles, u32 vertices) {
