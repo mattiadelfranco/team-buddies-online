@@ -156,6 +156,12 @@ void gamepad_close_ranks() {
     s_pads.erase(std::remove_if(s_pads.begin(), s_pads.end(), [](const Pad& p) { return !p.g; }), s_pads.end());
 }
 
+// family of the controller player p has when the first one is player `first`'s, -1 = none
+int gamepad_family_of(int p, int first) {
+    const int i = p - first;
+    return i >= 0 && i < (int)s_pads.size() && s_pads[(size_t)i].g ? family_of(s_pads[(size_t)i].g) : -1;
+}
+
 // family of the first connected controller, -1 = none (initial button prompts)
 int gamepad_first_family() {
     if (!s_ok) return -1;

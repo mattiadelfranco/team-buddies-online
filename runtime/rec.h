@@ -245,10 +245,91 @@ REC_API void six_unit();
 REC_API bool six_not_over(CPU* c);
 // hud_source.cpp: the battle HUD's routines, hooked at entry (a0) and just before they return (recomp/region_*.inc),
 // and the text a number of it was formatted into
-enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER, HUD_SRC_MARK };
+enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER, HUD_SRC_MARK, HUD_SRC_RADAR, HUD_SRC_MAP, HUD_SRC_SCORES, HUD_SRC_ZONES, HUD_SRC_BARS, HUD_SRC_PAGE };
 REC_API void hud_src_enter(int src, u32 a0);
 REC_API void hud_src_leave(int src);
 REC_API void hud_src_text(u32 str);
+// hud_views.cpp (trial, TB_HD): a view's HUD begins; the badge of the pod that comes next, a pod; a mark on the round
+// radar; the map of 3 or 4 views begins, a mark on it
+REC_API void hud_src_view(u32 view);
+REC_API void hud_src_badge(int badge);
+REC_API void hud_src_pod(u32 widget, u32 unit);
+REC_API void hud_src_radar_mark(CPU* c);
+REC_API void hud_src_zone(u32 colour, u32 sprite); // Domination: the marker of a zone
+// hd_words.cpp (trial, TB_HD): a routine that writes in a battle begins (HD_AT_*), HD_AT_VIEW with the view; its texts, numbers, big word
+enum { HD_AT_NONE, HD_AT_VIEW, HD_AT_SCREEN };
+REC_API void hd_word_place(int at, u32 view);
+REC_API void hd_word_screen_end(CPU* c);
+REC_API void hd_word_world(bool on);
+REC_API void hd_word_world_end(CPU* c);
+REC_API void hd_word_line(CPU* c);
+REC_API void hd_word_box(int x, int y, int wide, int h);
+REC_API void hd_word_box_end(CPU* c);
+REC_API void hd_word_text(CPU* c, u32 pad);
+REC_API void hd_word_text_end(u32 pos);
+REC_API void hd_word_number(CPU* c);
+REC_API void hd_word_number_end();
+REC_API void hd_word_big(u32 state, u32 packet, u32 height);
+// hd_front.cpp (trial, TB_HD): a frame of the menus begins and ends; a picture, a wide one, a bar, a line of text
+REC_API void hd_front_begin();
+REC_API void hd_front_end();
+REC_API void hd_front_picture(CPU* c);
+REC_API void hd_front_wide(CPU* c);
+REC_API void hd_front_bar(CPU* c);
+REC_API void hd_front_text(CPU* c);
+// the same for a mission's words and the park (HD_BRIEFING, HD_PARK), and for the loading pictures
+REC_API void hd_page_title(u32 index);
+REC_API void hd_page_briefing(CPU* c);
+REC_API void hd_page_park(u32 names); // the font of the names
+REC_API void hd_page_end();
+REC_API void hd_page_text(CPU* c);
+REC_API void hd_page_text_end(u32 pos);
+REC_API void hd_page_picture(CPU* c, u32 records);
+REC_API void hd_page_prompt(CPU* c);
+REC_API void hd_page_turn(CPU* c, int part);
+REC_API void hd_page_medal(CPU* c);
+REC_API void hd_page_medal_end();
+REC_API void hd_load_begin(int map);
+REC_API void hd_load_bar(int target);
+REC_API void hd_load_end();
+REC_API void hud_src_map();
+REC_API void hud_src_bar(CPU* c); // a mission's health bar
+REC_API void hud_src_map_mark(CPU* c);
+// hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
+REC_API void hd_src_view();
+REC_API void hd_src_view_end(CPU* c);
+REC_API void hd_src_square(u32 entry, u32 packet);
+REC_API void hd_src_object(u32 object);
+REC_API void hd_src_part();
+REC_API void hd_src_part_end(CPU* c);
+REC_API void hd_src_mesh(CPU* c);
+REC_API void hd_src_rim();            // the rim's routine begins: the view's camera is set
+REC_API void hd_src_sky();            // the game's sky of shaded cells begins
+REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
+REC_API void hd_src_far_end(CPU* c);  // ...and ends
+REC_API void hd_src_rim_wave(CPU* c); // the rings where something hits the rim begin
+REC_API void hd_src_rim_wave_end(CPU* c);
+// hd_effect.cpp (the same trial): a thing on the ground, a sprite at a place, the sight, a wave, a puff, a crate that has landed
+REC_API void hd_fx_item(u32 object);
+REC_API void hd_fx_item_end();
+REC_API void hd_fx_sprite(CPU* c);
+REC_API void hd_fx_sprite_end(CPU* c);
+REC_API void hd_fx_ring(CPU* c);
+REC_API void hd_fx_ring_end(CPU* c);
+REC_API void hd_fx_sight(CPU* c);
+REC_API void hd_fx_sight_end(CPU* c);
+REC_API void hd_fx_wave(CPU* c);
+REC_API void hd_fx_wave_end(CPU* c);
+REC_API void hd_fx_bar(CPU* c, u32 colours);
+REC_API void hd_fx_bar_end(CPU* c);
+REC_API void hd_fx_puff(CPU* c);
+REC_API void hd_fx_puff_end(CPU* c);
+REC_API void hd_fx_beam(CPU* c);
+REC_API void hd_fx_say(CPU* c); // the bubble over a talking buddy
+REC_API void hd_fx_say_end(CPU* c);
+REC_API void hd_fx_beam_end(CPU* c);
+REC_API void hd_fx_shots_end(CPU* c);
+REC_API void hd_fx_landed(u32 crate);
 // battle_mouse.cpp: the mouse aims: a view's camera set; a unit with its pad read, before its pose and at the end of its
 // update; the target the game found for it; the way it walks from where it looks
 REC_API void mouse_aim_view(u32 player);

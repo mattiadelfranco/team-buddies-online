@@ -1,10 +1,13 @@
 // gpu.cpp - GPU command processor (GP0/GP1), VRAM transfers and display state.
 // Drawing is delegated to a Renderer (software reference or Direct3D 11 with upscaling).
 #include "psx.h"
+#include "hd_buddy.h"
+#include "hd_world.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <array>
 #include <unordered_map>
 
 static u16* s_vram;           // CPU-visible copy of VRAM (1024x512, 15-bit)
@@ -705,6 +708,380 @@ static bool text_take(const W2Prim& p) {
     return true;
 }
 
+// The HD trial's effects that are drawn before or after a packet (hd_effect.cpp)
+void gpu_hd_fx(u32 addr, bool before) {
+    if (g_gpu_skip_draw || !g_renderer->hd()) return;
+    const HdVertex *v, *was;
+    const std::vector<HdEffectPart>& parts = hd_fx_draw(addr, before, v, was);
+    if (parts.empty()) return;
+    w2_flush(true);
+    GpuDrawState ds = st;
+    for (const HdEffectPart& p : parts) {
+        ds.texpage = (u16)((st.texpage & ~0x60) | (p.how == 1 ? 1 : 2) << 5);
+        const bool semi = p.how == 1 || p.how == 2;
+        const float over = p.how == 3 ? p.a : p.how == 4 ? -1.f : 0;
+        g_renderer->hd_model(v + p.from, p.n, (float)s_offx, (float)s_offy, ds, semi, over);
+        if (g_interp_on) interp_rec_model({v + p.from, v + p.from + p.n}, (float)s_offx, (float)s_offy, ds, semi, over, p.ground ? was + p.from : nullptr);
+    }
+}
+
+// The HD trial (hd_world.h): before the first face of a model, ink behind all of it: every face it has in this list grown
+// by the ink's width. The model covers the inside, so the ink shows around it only; what the game draws later, being
+// nearer, covers the ink as it covers the model.
+// `crown`: once more behind a tree's crown alone, over the trunk
+// TB_HD_MEASURE: how far a triangle's corners and a point painted in its middle were from where the camera sees them
+static void hd_measure(const Vertex* v, int n, const double (*at)[3], bool all, int tile) {
+    if (!all) { plog("swim out tile %d\n", tile); return; }
+    double worst = 0, px = 0, py = 0, pw = 0, qx = 0, qy = 0, qw = 0;
+    bool deep = true;
+    for (int k = 0; k < 3; k++) deep = deep && v[k].pw > 0;
+    for (int k = 0; k < 3; k++) {
+        const double x = v[k].x - s_offx + v[k].px, y = v[k].y - s_offy + v[k].py, w = deep ? v[k].pw : 1;
+        worst = std::max(worst, std::hypot(x - at[k][0], y - at[k][1]));
+        px += x * w; py += y * w; pw += w; qx += at[k][0] * at[k][2]; qy += at[k][1] * at[k][2]; qw += at[k][2];
+    }
+    plog("swim %d %.4f %.4f %d %d\n", (int)deep, worst, std::hypot(px / pw - qx / qw, py / pw - qy / qw), tile, n);
+}
+static struct { float x0, y0, x1, y1; } s_crown; // the tree crown being drawn, on the screen
+static void hd_buddy(int which, int view, const GpuDrawState& st) { // a part of a buddy, with the line around it
+    const HdBuddy* b = hd_model_shown(which, hd_ink() * gpu_display().h / 240.f, view);
+    const std::vector<HdVertex>& m = hd_model_draw(b);
+    if (m.empty()) return;
+    g_renderer->hd_model(m.data(), (int)m.size(), (float)s_offx, (float)s_offy, st);
+    if (g_interp_on) interp_rec_buddy(*b, s_offx, s_offy, st);
+}
+
+// Apples, lemons and blue flowers. The game has them in the picture of a tree's crown, five in each tile of 64 x 64 (six
+// flowers): a ball or a flower of the port's own at each of these places, where the crown's faces of this list have it. They bend with the crown and go with it.
+struct Fruit { // on the screen: lines
+    float x, y, r;
+    u32 on, after;    // the face it is on; it is drawn after that packet, the last of its crown's faces under it
+    bool there, gone; // its face is drawn; a face of another tree has covered it since
+    float m[4];       // lines for a texel on its face: x along u and v, y along u and v
+    int which;        // of the places in the picture
+};
+struct FlowerAt { float at[2], petal[3][2]; }; // texels: the yellow middle, the blue petals
+static const FlowerAt FLOWERS[6] = {
+    {{15.5f, 16.3f}, {{10, 13}, {19.5f, 13}, {14.3f, 21.5f}}}, {{46, 17.3f}, {{42, 14}, {50.5f, 14}, {45, 22}}},
+    {{20, 33}, {{14, 32.7f}, {23, 27.7f}, {22, 38.3f}}}, {{42, 35.3f}, {{36.3f, 34.8f}, {45, 30}, {44, 40.5f}}},
+    {{15.3f, 51.6f}, {{16, 46}, {10.5f, 55}, {19.7f, 55}}}, {{50.4f, 53.4f}, {{51, 47.8f}, {46.3f, 56.7f}, {55.5f, 56.7f}}}};
+struct Fruits { std::vector<Fruit> all; struct Face { float x0, y0, x1, y1; u32 addr; }; std::vector<Face> faces; };
+static std::unordered_map<int, Fruits> s_fruits; // by tree: the faces of two trees that touch come mixed
+
+static void fruit_face(std::vector<Fruit>& o, u32 addr, const VertexF* f, const u32* uv, int n, float narrow, bool flowers) {
+    static const float AT[5][2] = {{13.4f, 17.6f}, {44.2f, 30.6f}, {21.3f, 35.6f}, {51.2f, 48.4f}, {13.4f, 50.5f}};
+    int u0 = 255, v0 = 255;
+    for (int k = 0; k < n; k++) { u0 = std::min<int>(u0, uv[k] & 255); v0 = std::min<int>(v0, uv[k] >> 8 & 255); }
+    for (int t = 0; t + 2 < n; t++) {
+        float u[3], v[3], x[3], y[3];
+        for (int k = 0; k < 3; k++) {
+            u[k] = (float)((int)(uv[t + k] & 255) - (u0 & 192)); v[k] = (float)((int)(uv[t + k] >> 8 & 255) - (v0 & 192));
+            x[k] = f[t + k].x / narrow; y[k] = f[t + k].y;
+        }
+        const float bu = u[1] - u[0], bv = v[1] - v[0], cu = u[2] - u[0], cv = v[2] - v[0], det = bu * cv - bv * cu;
+        if (std::fabs(det) < 40) continue; // the plain top, painted with one row
+        // lines for a texel, the way the picture is seen least from the side
+        const float xu = ((x[1] - x[0]) * cv - (x[2] - x[0]) * bv) / det, xv = ((x[2] - x[0]) * bu - (x[1] - x[0]) * cu) / det;
+        const float yu = ((y[1] - y[0]) * cv - (y[2] - y[0]) * bv) / det, yv = ((y[2] - y[0]) * bu - (y[1] - y[0]) * cu) / det;
+        const float e = xu * xu + xv * xv + yu * yu + yv * yv, d = xu * yv - xv * yu, size = std::sqrt((e + std::sqrt(std::max(0.f, e * e - 4 * d * d))) / 2);
+        for (int i = 0; i < (flowers ? 6 : 5); i++) {
+            const float* a = flowers ? FLOWERS[i].at : AT[i];
+            const float b1 = ((a[0] - u[0]) * cv - (a[1] - v[0]) * cu) / det, b2 = (bu * (a[1] - v[0]) - bv * (a[0] - u[0])) / det, b0 = 1 - b1 - b2;
+            if (b0 < 0 || b1 < 0 || b2 < 0 || (t && b0 == 0)) continue;
+            const float px = b0 * x[0] + b1 * x[1] + b2 * x[2], py = b0 * y[0] + b1 * y[1] + b2 * y[2];
+            if (std::any_of(o.begin(), o.end(), [&](const Fruit& q) { return q.which == i && std::fabs(q.x - px) + std::fabs(q.y - py) < 0.5f; })) continue; // on the edge of two faces
+            o.push_back({px, py, std::sqrt(std::sqrt(std::fabs(d)) * size), addr, addr, false, false, {xu, xv, yu, yv}, i});
+        }
+    }
+}
+
+static void fruit_place(Fruits& f) { // all of a tree's of one size, and when each is drawn: what comes later and is nearer covers it
+    if (f.all.empty()) return;
+    std::vector<float> size;
+    for (const Fruit& a : f.all) size.push_back(a.r);
+    std::nth_element(size.begin(), size.begin() + (std::ptrdiff_t)size.size() / 2, size.end());
+    for (Fruit& a : f.all) {
+        a.r = size[size.size() / 2] * 7.2f;
+        const float k = a.r * 1.2f;
+        for (const Fruits::Face& c : f.faces) if (c.x0 < a.x + k && c.x1 > a.x - k && c.y0 < a.y + k && c.y1 > a.y - k) a.after = c.addr;
+    }
+    std::sort(f.all.begin(), f.all.end(), [](const Fruit& a, const Fruit& b) { return a.y < b.y; });
+}
+
+// Three round petals and a yellow middle, flat on the crown: they lean as its face does
+static void flower_shape(const Fruit& f, float line, float narrow, std::vector<HdVertex>& v) {
+    static const float R = 3.8f, HEART = 3.1f, IN = 0.92f, PI = std::acos(-1.f);
+    const FlowerAt& w = FLOWERS[f.which];
+    auto disc = [&](const float (&c)[2], float r, bool ink, const float (&dark)[3], const float (&pale)[3]) { // eight-sided, in two plain halves
+        float p[8][2], mid[2];
+        auto put = [&](float u, float t, float (&o)[2]) { o[0] = f.x + f.m[0] * (u - w.at[0]) + f.m[1] * (t - w.at[1]); o[1] = f.y + f.m[2] * (u - w.at[0]) + f.m[3] * (t - w.at[1]); };
+        put(c[0], c[1], mid);
+        for (int k = 0; k < 8; k++) {
+            const float a = PI / 4 * (k + 0.5f);
+            put(c[0] + r * std::cos(a), c[1] + r * std::sin(a), p[k]);
+            if (!ink) continue;
+            const float x = p[k][0] - mid[0], y = p[k][1] - mid[1], l = std::max(0.01f, std::hypot(x, y)); // wider by the line on the screen, however it leans
+            p[k][0] += x / l * line; p[k][1] += y / l * line;
+        }
+        for (int k = 0; k < 8; k++) {
+            const float x = (p[k][0] + p[(k + 1) & 7][0]) / 2 - mid[0], y = (p[k][1] + p[(k + 1) & 7][1]) / 2 - mid[1];
+            const float (&q)[3] = x + 2 * y < 0 ? pale : dark;
+            for (const float (*a)[2] : {&mid, &p[k], &p[(k + 1) & 7]}) v.push_back({(*a)[0] * narrow - s_offx, (*a)[1] - s_offy, 1, (u8)q[0], (u8)q[1], (u8)q[2]});
+        }
+    };
+    static const float INK[3] = {13, 13, 14}, BLUE[3] = {58, 124, 220}, SKY[3] = {92, 176, 250}, AMBER[3] = {246, 164, 0}, SUN[3] = {252, 220, 24};
+    float petal[3][2]; // a little closer in than in the picture: the line around them takes room
+    for (int k = 0; k < 3; k++) for (int i = 0; i < 2; i++) petal[k][i] = w.at[i] + (w.petal[k][i] - w.at[i]) * IN;
+    for (const auto& p : petal) disc(p, R, true, INK, INK);
+    for (const auto& p : petal) disc(p, R, false, BLUE, SKY);
+    disc(w.at, HEART, true, INK, INK);
+    disc(w.at, HEART, false, AMBER, SUN);
+}
+
+static void hd_scenery_tone(u8& r, u8& g, u8& b) { if (hd_env_toned() && !hd_ground_virtual()) hd_env_tone(r, g, b, 0.5f); }
+static void fruit_draw(const std::vector<Fruit>& all, u32 after, int kind, float narrow) { // an eight-sided ball in plain colours, a black line around it
+    static const float COLOUR[2][3] = {{222, 62, 32}, {247, 220, 0}}, RING[4][2] = {{0.38f, -0.92f}, {0.92f, -0.4f}, {0.92f, 0.4f}, {0.38f, 0.92f}}; // radius, height
+    const float tilt = 0.72f, up = 0.69f, pi = std::acos(-1.f); // seen from above, as the game's camera does
+    const float R = all[0].r, line = std::max(R * 0.16f, hd_ink() * gpu_display().h / 240.f * 0.8f);
+    std::vector<HdVertex> v;
+    for (const Fruit& f : all) {
+        if (f.after != after || f.gone) continue;
+        if (kind == ON_CROWN_FLOWERS) { flower_shape(f, line * 0.8f, narrow, v); continue; }
+        auto tri = [&](const float (&p)[3][2], float light, bool ink) {
+            const float* c = COLOUR[kind - 1];
+            for (const auto& q : p)
+                v.push_back({(f.x + q[0]) * narrow - s_offx, f.y + q[1] - s_offy, 1, (u8)(ink ? 13 : c[0] * light), (u8)(ink ? 13 : c[1] * light), (u8)(ink ? 14 : c[2] * light)});
+        };
+        for (int k = 0; k < 16; k++) { // round enough at this size, whatever the ball's outline
+            const float a = pi / 8 * k, b = pi / 8 * (k + 1), l = R * 0.97f + line, p[3][2] = {{0, 0}, {l * std::cos(a), l * std::sin(a)}, {l * std::cos(b), l * std::sin(b)}};
+            tri(p, 1, true);
+        }
+        auto at = [&](int ring, int k, float (&o)[2]) {
+            const float a = pi / 4 * (k + 0.5f), r = RING[ring][0] * R, h = RING[ring][1] * R;
+            o[0] = r * std::cos(a); o[1] = -(h * tilt) + r * std::sin(a) * up;
+        };
+        auto face = [&](const float (&a)[2], const float (&b)[2], const float (&c)[2], const float (&d)[2], float light) {
+            const float p[3][2] = {{a[0], a[1]}, {b[0], b[1]}, {c[0], c[1]}}, q[3][2] = {{c[0], c[1]}, {b[0], b[1]}, {d[0], d[1]}};
+            tri(p, light, false); tri(q, light, false);
+        };
+        for (int ring = 0; ring < 3; ring++) for (int k = 0; k < 8; k++) {
+            float a[2], b[2], c[2], d[2];
+            at(ring, k, a); at(ring, k + 1, b); at(ring + 1, k, c); at(ring + 1, k + 1, d);
+            if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) <= 0) continue; // from behind
+            const float w = pi / 4 * (k + 1), slope = ring == 0 ? -0.6f : ring == 1 ? 0.f : 0.6f;
+            face(a, b, c, d, std::clamp(0.8f + 0.2f * (-0.75f * std::cos(w)) + 0.22f * slope, 0.55f, 1.f));
+        }
+        float a[8][2];
+        for (int k = 0; k < 8; k++) at(3, k, a[k]);
+        for (int k = 2; k < 8; k++) { const float p[3][2] = {{a[0][0], a[0][1]}, {a[k - 1][0], a[k - 1][1]}, {a[k][0], a[k][1]}}; tri(p, 1, false); }
+    }
+    if (v.empty()) return;
+    for (HdVertex& q : v) hd_scenery_tone(q.r, q.g, q.b);
+    w2_flush(true);
+    g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, st, false);
+    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, false);
+}
+
+static float hd_narrow() { const DisplayInfo d = gpu_display(); return w2_narrow() * d.w * 3 / (d.h * 4.f); } // points of the picture for a line, sideways
+
+// the lower part of a Japanese tree: leaves and flowers with nothing between them, which a line around the face would fill
+template <class W> static bool hd_hangs(W word, u32 i, int n, u32 per) {
+    int box[4] = {255, 255, 0, 0};
+    for (int k = 0; k < n; k++) {
+        const int u = (int)(word(i + 2 + (u32)k * per) & 255), t = (int)(word(i + 2 + (u32)k * per) >> 8 & 255);
+        box[0] = std::min(box[0], u); box[1] = std::min(box[1], t); box[2] = std::max(box[2], u); box[3] = std::max(box[3], t);
+    }
+    return hd_picture_open(hd_picture_of(word(i + 2 + per) >> 16, word(i + 2) >> 16, box[0], box[1], box[2], box[3], false), box[3]);
+}
+
+static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, float thick = 1) {
+    if (!crown && !hd_src_ink_due(obj)) return;
+    const bool due = !crown || hd_src_ink_due(-obj); // a crown's faces may come between another's
+    static int last;
+    if (crown && !due && last == obj) return;
+    if (crown) { last = obj; s_crown = {1e9f, 1e9f, -1e9f, -1e9f}; }
+    const int on = crown && due ? hd_src_fruit(obj) : ON_CROWN_NOTHING;
+    const bool fruits = on && on != ON_CROWN_CAP;
+    if (fruits) s_fruits[obj] = {};
+    const DisplayInfo d = gpu_display();
+    const float iy = thick * hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
+    if (iy <= 0 && !crown) return;
+    if (due) w2_flush(true);
+    const bool plant = hd_src_plant(obj);
+    for (u32 addr : hd_src_model(obj)) {
+        if (hd_src_packet(addr).model >= 0) continue; // drawn as a shape of the port's own, with its own line
+        const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
+        auto word = [&](u32 k) { return mem_read32(0x80000000u | (addr + 4 + k * 4)); };
+        for (u32 i = 0; i < cnt;) {
+            const u32 cmd = word(i) >> 24;
+            if (cmd == 0 || cmd >= 0xE1) { i++; continue; }
+            if ((cmd & 0xE0) != 0x20) break;
+            const int n = cmd & 8 ? 4 : 3;
+            const u32 per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1), len = 1 + n * per - ((cmd >> 4) & 1);
+            if (i + len > cnt) break;
+            bool wanted = !(cmd & 2); // see-through faces (glass, glows) get none
+            if (crown && wanted) wanted = hd_src_packet(addr).look == LOOK_CROWN;
+            if (wanted) {
+                Vertex v[4] = {};
+                for (int k = 0; k < n; k++) {
+                    const u32 xy = word(i + 1 + (u32)k * per);
+                    v[k].x = sx11(xy) + s_offx;
+                    v[k].y = sx11(xy >> 16) + s_offy;
+                }
+                if (g_pgxp) pgxp_apply(v, n);
+                s32 x0 = v[0].x, x1 = x0, y0 = v[0].y, y1 = y0;
+                VertexF f[4];
+                for (int k = 0; k < n; k++) {
+                    x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x);
+                    y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y);
+                    f[k] = VertexF{v[k].x + v[k].px, v[k].y + v[k].py, 0, 0, 0, 0, 0};
+                }
+                if (x1 - x0 >= 1024 || y1 - y0 >= 512) { i += len; continue; }
+                if (crown) for (int k = 0; k < n; k++) {
+                    s_crown.x0 = std::min(s_crown.x0, f[k].x); s_crown.x1 = std::max(s_crown.x1, f[k].x);
+                    s_crown.y0 = std::min(s_crown.y0, f[k].y); s_crown.y1 = std::max(s_crown.y1, f[k].y);
+                }
+                if (fruits && (cmd & 4)) {
+                    u32 uv[4];
+                    for (int k = 0; k < n; k++) uv[k] = word(i + 2 + (u32)k * per);
+                    const float q = hd_narrow();
+                    Fruits& all = s_fruits[obj];
+                    fruit_face(all.all, addr, f, uv, n, q, on == ON_CROWN_FLOWERS);
+                    all.faces.push_back({f[0].x / q, f[0].y, f[0].x / q, f[0].y, addr});
+                    Fruits::Face& c = all.faces.back();
+                    for (int k = 1; k < n; k++) {
+                        c.x0 = std::min(c.x0, f[k].x / q); c.x1 = std::max(c.x1, f[k].x / q);
+                        c.y0 = std::min(c.y0, f[k].y); c.y1 = std::max(c.y1, f[k].y);
+                    }
+                }
+                if (due && iy > 0 && !(plant && (cmd & 4) && hd_hangs(word, i, n, per))) g_renderer->hd_ink(f, n, ix, iy, ds, crown ? 0x144006 : 0x0E0D0D);
+            }
+            i += len;
+        }
+    }
+    if (fruits) fruit_place(s_fruits[obj]);
+}
+
+// what lies beyond the map's rim (hd_back.cpp), before the first thing of a view
+void gpu_hd_back(const HdView& cam) {
+    text_flush();
+    w2_flush(true);
+    hd_back_draw(cam, (float)s_offx, (float)s_offy, st);
+    if (g_interp_on) interp_rec_back(cam, (float)s_offx, (float)s_offy, st);
+}
+
+static void hd_model_out(const std::vector<HdVertex>& v, bool semi = false, const HdVertex* was = nullptr) {
+    if (v.empty()) return;
+    g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, st, semi);
+    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, semi, 0, was);
+}
+
+static void hd_shape(int which, int view, const GpuDrawState& ds, HdPacket::Turn turn = HdPacket::WHOLE) { // a weapon or a part of a buddy
+    if (hd_model_arm(which) == HdArm::NO) hd_buddy(which, view, ds);
+    else {
+        const std::vector<HdVertex>& v = hd_model_draw(which, hd_ink() * gpu_display().h / 240.f, view, turn);
+        hd_model_out(v, false, hd_model_was());
+    }
+}
+
+// what is hit is drawn all white for a moment: with a palette of white only
+static bool hd_white(u16 clut) {
+    const u16* c = gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16;
+    for (int k = 1; k < 16; k += 2) if ((c[k] & 0x6318) != 0x6318) return false;
+    return true;
+}
+
+// What the game's picture has on a face the port paints plain: the paler petals at the top of a park tree's crown, the snow
+// that runs down a rock's sides. In plain shapes, by where they are in the picture.
+enum HdTrim { TRIM_NONE, TRIM_CAP, TRIM_PETAL, TRIM_SNOW };
+static HdTrim hd_trim_of(int look, int obj, const Vertex* v, int n, const int (&box)[4]) {
+    const int high = box[3] - box[1];
+    if (look == LOOK_SNOW_ROCK) return n == 4 && high > 24 && v[1].v < v[0].v && v[3].v < v[2].v ? TRIM_SNOW : TRIM_NONE;
+    if (look != LOOK_CROWN || hd_src_fruit(obj) != ON_CROWN_CAP) return TRIM_NONE;
+    if (n == 3) return high < 8 ? TRIM_CAP : TRIM_NONE;
+    return high > 16 && v[1].v < v[0].v && v[3].v < v[2].v && std::abs(v[0].u - v[2].u) > std::abs(v[1].u - v[3].u) + 4 ? TRIM_PETAL : TRIM_NONE; // narrower above: not the crown's underside
+}
+// A plant in the game's own picture: less light on its face and an even grey over it make the tone, by the middle colour of
+// the picture there. False: not this face.
+static bool hd_plant_tone(Vertex* v, int n, const int (&box)[4], bool raw, u8 (&grey)[4]) {
+    const int deep = st.texpage >> 7 & 3;
+    if (!hd_env_toned() || hd_ground_virtual() || deep > 1 || st.tex_mask_x || st.tex_mask_y || hd_white(st.clut)) return false;
+    const u16* vram = gpu_vram();
+    const int cx = (st.clut & 63) * 16, cy = st.clut >> 6 & 511, px = (st.texpage & 15) * 64, py = (st.texpage >> 4 & 1) * 256;
+    static std::unordered_map<u64, std::array<float, 3>> s_middle;
+    u64 key = 1469598103934665603u;
+    auto mix = [&](u32 x) { key = (key ^ x) * 1099511628211u; };
+    mix(st.texpage); mix(st.clut); for (int b : box) mix((u32)b);
+    for (int k = 0; k < (deep ? 256 : 16); k++) mix(vram[cy * 1024 + ((cx + k) & 1023)]);
+    if (s_middle.size() > 8192) s_middle.clear();
+    auto found = s_middle.find(key);
+    if (found == s_middle.end()) {
+        float sum[3] = {0, 0, 0};
+        int count = 0;
+        for (int y = box[1]; y <= box[3]; y++) for (int x = box[0]; x <= box[2]; x++) {
+            const u16 word = vram[(py + y) * 1024 + ((px + (deep ? x / 2 : x / 4)) & 1023)];
+            const u16 c = vram[cy * 1024 + ((cx + (deep ? word >> (x & 1) * 8 & 255 : word >> (x & 3) * 4 & 15)) & 1023)];
+            if (!c) continue; // see-through
+            for (int k = 0; k < 3; k++) sum[k] += (float)(c >> k * 5 & 31) * 255 / 31;
+            count++;
+        }
+        const float some = (float)std::max(1, count);
+        found = s_middle.emplace(key, std::array<float, 3>{sum[0] / some, sum[1] / some, sum[2] / some}).first;
+    }
+    for (int k = 0; k < n; k++) {
+        u8* light[3] = {&v[k].r, &v[k].g, &v[k].b};
+        float lit[3], keep, add;
+        for (int i = 0; i < 3; i++) { if (raw) *light[i] = 128; lit[i] = std::min(255.f, found->second[i] * *light[i] / 128); }
+        hd_env_tone_of(lit, 0.5f, keep, add);
+        for (u8* l : light) *l = (u8)(*l * keep + 0.5f);
+        grey[k] = (u8)(add + 0.5f);
+    }
+    return true;
+}
+static void hd_plant_grey(const Vertex* v, int n, const u8 (&grey)[4]) { // added over the face
+    std::vector<HdVertex> out;
+    for (int f = 0; f + 2 < n; f++) for (int k = f; k < f + 3; k++) out.push_back({v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw, grey[k], grey[k], grey[k]});
+    GpuDrawState ds = st;
+    ds.texpage = (u16)((ds.texpage & ~0x60) | 0x20); // the PlayStation's blend that adds
+    w2_flush(true);
+    g_renderer->hd_model(out.data(), (int)out.size(), (float)s_offx, (float)s_offy, ds, true);
+    if (g_interp_on) interp_rec_model(out, (float)s_offx, (float)s_offy, ds, true);
+}
+static void hd_crown_at(float x, float y, bool pale, u8 (&rgb)[3]) { // smooth, by where on the crown
+    static const float PALE[3] = {150, 240, 96};
+    hd_crown((x - s_crown.x0) / std::max(1.f, s_crown.x1 - s_crown.x0), (y - s_crown.y0) / std::max(1.f, s_crown.y1 - s_crown.y0), rgb);
+    for (int k = 0; k < 3 && pale; k++) rgb[k] = (u8)(rgb[k] + (PALE[k] - rgb[k]) * 0.34f);
+    hd_scenery_tone(rgb[0], rgb[1], rgb[2]);
+}
+static void hd_trim(HdTrim what, const Vertex* v, const u8 (&snow)[3]) { // corners 1 and 3 above, 0 and 2 below them
+    static const float SNOW[][2] = {{0, .08f}, {.1f, .24f}, {.2f, .34f}, {.32f, .32f}, {.42f, .2f}, {.52f, .18f}, {.62f, .3f}, {.72f, .44f}, {.82f, .42f}, {.92f, .22f}, {1, .08f}},
+                       EDGE[][2] = {{0, .36f}, {.2f, .22f}, {.8f, .22f}, {1, .36f}},
+                       PETAL[][2] = {{.2f, .2f}, {.16f, .42f}, {.18f, .6f}, {.27f, .79f}, {.4f, .93f}, {.5f, .97f}, {.6f, .93f}, {.73f, .79f}, {.82f, .6f}, {.84f, .42f}, {.8f, .2f}};
+    std::vector<HdVertex> out;
+    auto put = [&](float s, float t) {
+        float c[4][2];
+        for (int k = 0; k < 4; k++) { c[k][0] = v[k].x + v[k].px; c[k][1] = v[k].y + v[k].py; }
+        float p[2];
+        for (int k = 0; k < 2; k++) p[k] = (c[1][k] * (1 - s) + c[3][k] * s) * (1 - t) + (c[0][k] * (1 - s) + c[2][k] * s) * t;
+        u8 rgb[3] = {snow[0], snow[1], snow[2]};
+        if (what == TRIM_PETAL) hd_crown_at(p[0], p[1], true, rgb);
+        out.push_back({p[0] - s_offx, p[1] - s_offy, 1, rgb[0], rgb[1], rgb[2]});
+    };
+    auto hang = [&](const float (*e)[2], int n) { // from the upper edge down to this line
+        for (int k = 0; k + 1 < n; k++) {
+            put(e[k][0], 0); put(e[k + 1][0], 0); put(e[k][0], e[k][1]);
+            put(e[k + 1][0], 0); put(e[k + 1][0], e[k + 1][1]); put(e[k][0], e[k][1]);
+        }
+    };
+    if (what == TRIM_SNOW) hang(SNOW, 11);
+    else {
+        hang(EDGE, 4);
+        for (int k = 0; k < 11; k++) { put(.5f, .5f); put(PETAL[k][0], PETAL[k][1]); put(PETAL[(k + 1) % 11][0], PETAL[(k + 1) % 11][1]); }
+    }
+    w2_flush(true);
+    hd_model_out(out);
+}
+
 static void draw_polygon() {
     text_flush();
     u32 cmd = s_cmd[0] >> 24;
@@ -746,9 +1123,154 @@ static void draw_polygon() {
         return;
     }
     if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
+    s16 hd_tile = -1, hd_obj = 0, hd_under = -1;
+    int hd_plain = LOOK_NONE;
+    bool hd_burnt = false;
+    HdTrim trim = TRIM_NONE;
+    bool plant = false;
+    u8 grey[4] = {};
+    u8 snow[3] = {0, 0, 0};
+    if (g_gpu_packet && hd_on() && g_renderer->hd()) {
+        const HdPacket h = hd_src_packet(g_gpu_packet);
+        if (h.fx) return; // an effect the port draws (gpu_hd_fx)
+        if (h.strip && tex) hd_tile = HD_STRIP;
+        const int hd_view = 1 + (s_offy & 1023) * 1024 + (s_offx & 1023);
+        int box[4] = {255, 255, 0, 0}; // of the picture
+        for (int k = 0; k < n; k++) { box[0] = std::min<int>(box[0], v[k].u); box[1] = std::min<int>(box[1], v[k].v); box[2] = std::max<int>(box[2], v[k].u); box[3] = std::max<int>(box[3], v[k].v); }
+        if (h.tile < 0 && !h.obj && tex && semi && quad && (st.texpage >> 5 & 3) == 1 && st.clut == 0x413E && box[1] == 32 && box[3] <= 64 && box[2] <= 32 &&
+            hd_model_glow((v[0].x + v[1].x + v[2].x + v[3].x) / 4.f - s_offx, (v[0].y + v[1].y + v[2].y + v[3].y) / 4.f - s_offy, (float)std::abs(v[3].y - v[0].y))) return;
+        if (h.tile < 0 && !h.obj && tex && semi && quad && (st.texpage >> 5 & 3) == 2 && st.clut == 0x413E && box[1] == 32 && box[3] <= 64 && box[2] <= 32) {
+            HdVertex q[4];
+            for (int k = 0; k < 4; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw > 0 ? v[k].pw : 1.f, 0, 0, 0};
+            const std::vector<HdVertex>& m = hd_model_shade(q);
+            w2_flush(true);
+            hd_model_out(m, true);
+            for (int i : hd_model_over(q, hd_view)) hd_shape(i, hd_view, st);
+            return;
+        }
+        if (h.tile < 0 && !h.obj && tex && !semi && quad && (st.texpage & 0x1F) == 0x0B && box[2] - box[0] == 31 && box[3] - box[1] == 31) { // a falling leaf
+            const int p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
+            if (p >= 0) {
+                hd_tile = (s16)(HD_PICTURE + p);
+                for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = 240; }
+            }
+        } else if (h.tile >= 0) {
+            hd_tile = (s16)h.tile;
+            if (h.cam) hd_model_camera(*h.cam);
+            if (h.pad) {
+                float gx, gz, light[2] = {0, 0}; // the light along the picture's sides: from two corners on one side
+                hd_ground_glow(gx, gz);
+                for (int a = 0; a < n; a++) for (int b = 0; b < n; b++) {
+                    const int ca = k_hd_corners[h.order][a], cb = k_hd_corners[h.order][b], du = v[b].u - v[a].u, dv = v[b].v - v[a].v;
+                    const float l = ((cb & 1) - (ca & 1)) * gx + ((cb >> 1) - (ca >> 1)) * gz;
+                    if (du > 0 && !dv) light[0] = l;
+                    if (dv > 0 && !du) light[1] = l;
+                }
+                const int p = tex ? hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], true, light[0], light[1]) : -1;
+                hd_tile = p < 0 ? -1 : (s16)(HD_PICTURE + p);
+                if (p >= 0) {
+                    hd_under = (s16)h.tile;
+                    for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = 240; v[k].r = k_hd_corners[h.order][k]; }
+                }
+            } else for (int k = 0; k < n; k++) v[k].u = k_hd_corners[h.order][k];
+            double at[4][3];
+            bool all = true;
+            for (int k = 0; k < n; k++) all = all && hd_src_place(h, k, at[k]);
+            for (int k = 0; k < n && all; k++) all = std::hypot(at[k][0] - (v[k].x - s_offx), at[k][1] - (v[k].y - s_offy)) < 3; // else not this square any more
+            static const bool measure = getenv("TB_HD_MEASURE") != nullptr;
+            if (measure) hd_measure(v, n, at, all, h.tile);
+            for (int k = 0; k < n && all; k++) {
+                v[k].px = (float)(at[k][0] - (v[k].x - s_offx));
+                v[k].py = (float)(at[k][1] - (v[k].y - s_offy));
+                v[k].pw = (float)at[k][2];
+            }
+        } else if (h.obj && !semi) {
+            hd_obj = (s16)h.obj;
+            if (h.model >= 0) {
+                if (h.turn) { w2_flush(true); hd_shape(h.model, hd_view, st, h.turn); }
+                return;
+            }
+            if (h.ink == h.obj) hd_ink_model(h.obj, st);
+            else hd_ink_model(h.ink, st, false, 1.4f); // a vehicle's part
+            int p = h.look || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
+            if (p >= 0 && box[1] == box[3] && box[2] - box[0] > 8 && hd_picture_widens(p)) { // one row of it all across: two texels high, not into the next figure
+                const int to = (box[1] & 31) == 31 ? -1 : 1;
+                if (n == 3) {
+                    int k = 0;
+                    for (int i = 1; i < 3; i++) if (std::abs(v[(i + 1) % 3].u - v[(i + 2) % 3].u) > std::abs(v[(k + 1) % 3].u - v[(k + 2) % 3].u)) k = i;
+                    v[k].v = (u8)(v[k].v + to);
+                } else for (int k : {3, std::abs(v[0].u - v[1].u) < std::abs(v[0].u - v[2].u) ? 1 : 2}) v[k].v = (u8)(v[k].v + to);
+                p = hd_picture_of(st.texpage, st.clut, box[0], box[1] + std::min(to, 0), box[2], box[3] + std::max(to, 0), false);
+            }
+            if (p >= 0 && box[0] == box[2] && box[3] - box[1] > 8 && (n == 3 ? hd_picture_plain(p) : hd_picture_widens(p))) { // one column of the picture all across (a gable's beams, a roof's boards): two texels wide, for shapes
+                const int to = (box[0] & 31) == 31 ? -1 : 1;
+                if (n == 3) {
+                    int k = 0; // the corner that makes the most of it
+                    for (int i = 1; i < 3; i++) if (std::abs(v[(i + 1) % 3].v - v[(i + 2) % 3].v) > std::abs(v[(k + 1) % 3].v - v[(k + 2) % 3].v)) k = i;
+                    v[k].u = (u8)(v[k].u + to);
+                } else for (int k : {3, std::abs(v[0].v - v[1].v) < std::abs(v[0].v - v[2].v) ? 1 : 2}) v[k].u = (u8)(v[k].u + to);
+                p = hd_picture_of(st.texpage, st.clut, box[0] + std::min(to, 0), box[1], box[2] + std::max(to, 0), box[3], false);
+            }
+            if (p >= 0) {
+                hd_tile = (s16)(HD_PICTURE + p);
+                HdVertex q[3];
+                for (int k = 0; k < 3; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw, 0, 0, 0};
+                const float l = hd_picture_light(q, v[0].g);
+                for (int k = 0; k < n; k++) { v[k].u = hd_picture_half(p) ? (v[k].u & 127) / 2 : v[k].u & 63; v[k].v = hd_picture_half(p) ? (v[k].v & 127) / 2 : v[k].v & 63; v[k].g = (u8)std::min(255.f, 240 * l + 0.5f); } // 240: as painted
+                if (!hd_picture_plain(p) && hd_picture_scenery(p)) for (int t = 0; t < n - 2; t++) { // corners in one line of the picture: one of them a texel aside, or nothing is drawn there
+                    int k = n == 4 ? 3 * t : 0, a = 1, b = 2; // the corner the other half does not share; of a triangle, the one across from the longest side
+                    auto far = [&](int i, int j) { return std::abs(v[i].u - v[j].u) + std::abs(v[i].v - v[j].v); };
+                    if (n == 3) for (int i = 1; i < 3; i++) if (far((i + 1) % 3, (i + 2) % 3) > far(a, b)) { k = i; a = (i + 1) % 3; b = (i + 2) % 3; }
+                    const int du = v[b].u - v[a].u, dv = v[b].v - v[a].v;
+                    if (du * (v[k].v - v[a].v) != dv * (v[k].u - v[a].u)) continue;
+                    u8& c = std::abs(dv) >= std::abs(du) ? v[k].u : v[k].v;
+                    c = (u8)(c ? c - 1 : 1);
+                }
+                if (hd_picture_plain(p)) for (int k = 0; k < n; k++) { v[k].u = k & 1 ? 63 : 0; v[k].v = k & 2 ? 63 : 0; }
+            }
+            const bool own = !h.look && p < 0 && hd_src_plant(h.obj); // a plant in the game's own picture or colours
+            if (own && !tex) { // no picture (cacti, pots): one colour for the face
+                int sum[3] = {0, 0, 0};
+                for (int k = 0; k < n; k++) { sum[0] += v[k].r; sum[1] += v[k].g; sum[2] += v[k].b; }
+                u8 rgb[3] = {(u8)(sum[0] / n), (u8)(sum[1] / n), (u8)(sum[2] / n)};
+                hd_scenery_tone(rgb[0], rgb[1], rgb[2]);
+                for (int k = 0; k < n; k++) { v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2]; }
+            }
+            if (own && tex && hd_plant_tone(v, n, box, raw, grey)) { raw = false; plant = true; }
+            if (h.look && !tex) { // a brown rock has no picture: its own colour, one for the face
+                int sum[3] = {0, 0, 0};
+                for (int k = 0; k < n; k++) { sum[0] += v[k].r; sum[1] += v[k].g; sum[2] += v[k].b; }
+                for (int k = 0; k < n; k++) { v[k].r = (u8)(sum[0] / n); v[k].g = (u8)(sum[1] / n); v[k].b = (u8)(sum[2] / n); hd_scenery_tone(v[k].r, v[k].g, v[k].b); }
+                hd_plain = h.look;
+            }
+            if (h.look && tex && !hd_white(st.clut)) {
+                u8 rgb[3];
+                int light = 0;
+                for (int k = 0; k < n; k++) light += v[k].r + v[k].g + v[k].b;
+                hd_plain = h.look;
+                hd_plain_face(h.look, box[2] - box[0] <= 24 && box[3] - box[1] <= 8, light / (3 * n), rgb, h.obj);
+                hd_scenery_tone(rgb[0], rgb[1], rgb[2]);
+                if (hd_plain == LOOK_CROWN) hd_ink_model(h.obj, st, true);
+                trim = hd_trim_of(h.look, h.obj, v, n, box);
+                if (trim == TRIM_SNOW) { hd_plain_face(h.look, true, light / (3 * n), snow); hd_scenery_tone(snow[0], snow[1], snow[2]); }
+                for (int k = 0; k < n; k++) { v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2]; }
+                hd_burnt = h.look == LOOK_STUMP && box[3] - box[1] > 8; // a side: black above, where the tree burnt down
+                if (hd_burnt) for (int k = 0; k < n; k++) if (v[k].v < (box[1] + box[3]) / 2) { v[k].r = (u8)(8 + rgb[0] / 5); v[k].g = (u8)(8 + rgb[1] / 5); v[k].b = (u8)(8 + rgb[2] / 5); }
+                if (hd_plain == LOOK_CROWN) for (int k = 0; k < n; k++) { // smooth, by where on the crown
+                    hd_crown_at(v[k].x + v[k].px, v[k].y + v[k].py, trim == TRIM_CAP, rgb);
+                    v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2];
+                }
+            }
+        }
+    }
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0) | (gouraud ? PF_GOURAUD : 0);
     if (tex && (s_e1 & 0x800) && s_tex_disable_allowed) flags &= ~PF_TEXTURED;
+    if (hd_plain) flags = (flags & ~(PF_TEXTURED | PF_RAW | PF_GOURAUD)) | (hd_plain == LOOK_CROWN || hd_burnt ? PF_GOURAUD : 0);
     GpuDrawState ds = st;
+    ds.hd_tile = hd_tile;
+    if (hd_tile >= 0) ds.hd_net = hd_net_at();
+    ds.hd_under = hd_under;
+    ds.hd_obj = hd_obj;
     ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
     if (tex) {
         int u0 = 255, v0 = 255, u1 = 0, v1 = 0, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);
@@ -760,6 +1282,25 @@ static void draw_polygon() {
         if (quad) { icons_apply(ds, u0, v0, u1 - u0, v1 - v0); if (ds.icon < 0) icons_apply(ds, u0, v0, u1 - u0 + 1, v1 - v0 + 1); }
     }
     w2_submit(W2Prim{W2_POLY, (u8)n, false, false, flags, {v[0], v[1], v[2], v[3]}, 0, 0, 0, ds});
+    if (trim == TRIM_PETAL || trim == TRIM_SNOW) hd_trim(trim, v, snow);
+    if (plant) hd_plant_grey(v, n, grey);
+    if (hd_plain == LOOK_CROWN && !s_fruits.empty()) {
+        for (auto& t : s_fruits) for (Fruit& a : t.second.all) {
+            if (t.first == hd_obj) { a.there = a.there || a.on == g_gpu_packet; continue; }
+            if (!a.there || a.gone) continue;
+            const float q = hd_narrow(), x = a.x * q;
+            for (int k = 0; k + 2 < n && !a.gone; k++) {
+                float side[3];
+                for (int e = 0; e < 3; e++) {
+                    const Vertex& i = v[k + e], & j = v[k + (e + 1) % 3];
+                    side[e] = (j.x + j.px - i.x - i.px) * (a.y - i.y - i.py) - (j.y + j.py - i.y - i.py) * (x - i.x - i.px);
+                }
+                a.gone = (side[0] >= 0 && side[1] >= 0 && side[2] >= 0) || (side[0] <= 0 && side[1] <= 0 && side[2] <= 0);
+            }
+        }
+        auto f = s_fruits.find(hd_obj);
+        if (f != s_fruits.end() && !f->second.all.empty()) fruit_draw(f->second.all, g_gpu_packet, hd_src_fruit(hd_obj), hd_narrow());
+    }
 }
 
 static void draw_rect() {
@@ -772,6 +1313,7 @@ static void draw_rect() {
     u8 u = 0, vv = 0;
     if (tex) { u32 uv = s_cmd[i++]; u = (u8)uv; vv = (u8)(uv >> 8); st.clut = (u16)(uv >> 16); }
     if (g_gpu_skip_draw) return;
+    if (g_gpu_packet && hd_on() && g_renderer->hd() && hd_src_packet(g_gpu_packet).fx) return; // of a mark the port draws (gpu_hd_fx)
     s32 w, h;
     const bool hud = g_hud_src != HUD_SRC_NONE; // a piece of the battle HUD the port draws itself (hud_source.cpp)
     switch (size) {

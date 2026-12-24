@@ -7,6 +7,11 @@
 static const RetHook k_return_hooks[] = {
     {"ENG", 0x800AAA14u, "rt_hook_frustum_planes"},
     {"ENG", 0x800530E4u, "mouse_aim_unit_end"},   // a unit's update (battle_mouse.cpp)
+    // the HD trial: a view, a part of a model, the crates (hd_source.cpp)
+    {"ENG", 0x800A3480u, "hd_src_view_end"},
+    {"ENG", 0x800947F4u, "hd_src_part_end"},
+    {"ENG", 0x80098B58u, "hd_src_part_end"},
+    {"ENG", 0x800993F0u, "hd_src_part_end"},
 };
 
 // More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -15,6 +20,14 @@ static const RetHook k_return_hooks[] = {
 // A patch changes the C emitted for one instruction: `from` (once in it) becomes `to`; without `from`, `to` runs
 // after the instruction.
 static Patch k_patches[] = {
+    // the HD trial: a square of the ground written, the loops over each kind of object (hd_source.cpp)
+    {"ENG", 0x800AFA3Cu, nullptr, "hd_src_square(c->r[6], c->r[7]);"},
+    {"ENG", 0x80096C1Cu, nullptr, "hd_src_object(c->r[17]);"},
+    {"ENG", 0x80097234u, nullptr, "hd_src_object(c->r[17]);"},
+    {"ENG", 0x800975DCu, nullptr, "hd_src_object(c->r[16]);"},
+    {"ENG", 0x800979B0u, nullptr, "hd_src_object(c->r[16]);"},
+    {"ENG", 0x800980BCu, nullptr, "hd_src_object(c->r[16]);"},
+    {"ENG", 0x800985B4u, nullptr, "hd_src_object(c->r[16]);"},
     // neutral teams start at 6 instead of 4
     {"ENG", 0x8006D108u, "+ 4u", "+ (g_six ? 6u : 4u)"},
     {"ENG", 0x8006D290u, "+ 4u", "+ (g_six ? 6u : 4u)"},
@@ -235,6 +248,13 @@ static Patch k_patches[] = {
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
+    // the HD trial (hd_source.cpp)
+    {"ENG", 0x800A3480u, "hd_src_view();"},
+    {"ENG", 0x800947F4u, "hd_src_part();"},
+    {"ENG", 0x80098B58u, "hd_src_part();"},
+    {"ENG", 0x800993F0u, "hd_src_part();"},
+    {"ENG", 0x800AFBF8u, "hd_src_mesh(c);"},
+    {"ENG", 0x800AFFB4u, "hd_src_mesh(c);"},
     {"ENG", 0x8006E050u, "if (g_six) six_crates(c);"},
     {"ENG", 0x8006E230u, "if (g_six) six_before_spawn(c);"},
     {"ENG", 0x80078D0Cu, "if (g_six) six_kill_reset();"},

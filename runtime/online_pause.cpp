@@ -31,6 +31,7 @@
 // Once the battle has ended (battle_over: YOU WIN, YOU LOSE and the kills are on the screen, its state still 1) there is
 // no menu and no MENU button. The game goes on from there by itself or with CROSS, once it shows that prompt; a click
 // is that CROSS then. START still does nothing.
+#include "hud_hd.h"
 #include "platform_common.h"
 #include "font5x7.h"
 #include "region.h"
@@ -280,6 +281,52 @@ void box(int x0, int y0, int w, int h, float r, u32 color) {
         }
 }
 
+// the words above with their accents, which the port's letters have and the pixel font does not
+std::string accented(const char* s, int lang) {
+    static const char* const k_words[][3] = {{"SI", "S\xCC", "S\xCD"}, {"CAMARA", nullptr, "C\xC1MARA"}, {"MUSICA", nullptr, "M\xDASICA"},
+                                             {"VIBRACION", nullptr, "VIBRACI\xD3N"}, {"APUNTAR CON RATON", nullptr, "APUNTAR CON RAT\xD3N"},
+                                             {"CAMBIO AUTOMATICO", nullptr, "CAMBIO AUTOM\xC1TICO"},
+                                             {"LA BATALLA ACABA AQUI", nullptr, "LA BATALLA ACABA AQU\xCD"}, {"SALIR DEL JUEGO?", nullptr, "\xBFSALIR DEL JUEGO?"}};
+    if (lang > 0)
+        for (const auto& w : k_words) if (!strcmp(s, w[0]) && w[lang]) return w[lang];
+    return s;
+}
+
+// the same menu in the HD look (hud_hd.h): the same places, which the pointer's rows are, on plates and in the port's letters
+void draw_menu_hd(const View& v, const Layout& L) {
+    const float u = L.unit / 4.5f, k = (float)L.unit; // u: the plates' unit
+    const int w = L.box.w, h = L.box.h;
+    static VecPic p;
+    p.size(w, h);
+    hd_plate(p, 0, 0, (float)w, (float)h, 26 * u, u, PLATE_NIGHT, 0.95f);
+    const char *title, *sub;
+    titles(v, title, sub);
+    hd_line(p, accented(title, v.lang), w / 2.f, (PAD_Y + 3.5f) * k, 9 * k, w - 2 * PAD_X * k, 0, 0xFFD84A);
+    hd_line(p, accented(sub, v.lang), w / 2.f, (PAD_Y + GLYPH_H + 3 + 4.5f) * k, 5.5f * k, w - 2 * PAD_X * k, 0, 0xB9C8BC);
+    for (size_t i = 0; i < L.rows.size(); i++) {
+        const int r = L.rows[i];
+        const Rect& bar = L.row[i];
+        const float bx = (float)(bar.x - L.box.x), by = (float)(bar.y - L.box.y), my = by + bar.h / 2.f, bw = (float)bar.w;
+        const bool sel = v.row == (int)i;
+        if (sel) hd_plate(p, bx, by, bw, (float)bar.h, 14 * u, u, PLATE_GOLD);
+        const std::string t = accented(row_text(r, v), v.lang);
+        if (!slider(r) && !choice(r)) { hd_line(p, t, w / 2.f, my, 7 * k, bw - 8 * k); continue; }
+        if (choice(r)) { // its value at the right
+            const float vw = hd_line(p, accented(value_text(r, v.value[r], v.lang), v.lang), bx + bw - 4 * k, my, 7 * k, bw * 0.45f, 1);
+            hd_line(p, t, bx + 4 * k, my, 7 * k, bw - vw - 14 * k, -1);
+            continue;
+        }
+        const float tx = (float)(L.track.x - L.box.x), tw = (float)L.track.w, on = tw * v.value[r] / 100;
+        hd_line(p, t, bx + 4 * k, my, 7 * k, tx - bx - 9 * k, -1);
+        vec_rect(p, tx - k, my - 3 * k, tw + 2 * k, 6 * k, 3 * k, 0x0D0D0E);
+        vec_rect(p, tx, my - 2 * k, tw, 4 * k, 2 * k, 0x2C3A30);
+        if (on >= 1) vec_rect(p, tx, my - 2 * k, on, 4 * k, std::min(2 * k, on / 2), sel ? 0xDE3E20 : 0xF2B90F);
+        vec_circle(p, tx + on, my, 3.6f * k, 0xFFFFFF, 0x0D0D0E, k);
+        hd_line(p, std::to_string(v.value[r]), bx + bw - 4 * k, my, 7 * k, VALUE_W * k, 1);
+    }
+    s_pixels = p.px;
+}
+
 void draw_menu(const View& v, int ww, int wh) {
     const Layout L = layout(v, ww, wh);
     const int unit = L.unit;
@@ -287,6 +334,7 @@ void draw_menu(const View& v, int ww, int wh) {
     s_overlay.y = L.box.y;
     s_overlay.w = L.box.w;
     s_overlay.h = L.box.h;
+    if (hud_hd_on()) { draw_menu_hd(v, L); return; }
     s_pixels.assign((size_t)s_overlay.w * s_overlay.h, 0);
     box(0, 0, s_overlay.w, s_overlay.h, (float)(RADIUS * unit), premul(16, 16, 16, 220));
     const char *title, *sub;
