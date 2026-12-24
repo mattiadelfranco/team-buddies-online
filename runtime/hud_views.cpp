@@ -27,7 +27,8 @@ namespace {
 const u32 CFG = ra(0x8004B394u);        // u16 +0 views, +2 players, +18 battle type, u32 +8 split layout (0: one view)
 const u32 CLOCK = ra(0x800BDF9Cu);      // ticks of the battle
 const u32 SCREEN_W = ra(0x80046B2Cu), SCREEN_H = ra(0x80046B2Eu);
-const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228, PLAYER_TEAMS = ra(0x800BDFBCu);
+const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228;
+const u32 PLAYING_TEAMS = ra(0x800BE814u); // how many teams the game's own scores (80094C28) go through; 800C04B0 can be more: teams that are not in the battle
 const u32 UNIT_MARK = ra(0x8008960Cu), UNIT_MARK_MAP = ra(0x80089D0Cu); // where the unit loops' marks return to
 const int BOMB_BALL = 4;
 
@@ -139,7 +140,7 @@ void hud_view_enter(int src, u32 a0) {
     if (src == HUD_SRC_SCORES) { // a0: the player's team; the others below it, unless 4 play here
         auto row = [&](u32 t, bool mine) { v->scores.push_back({(int)mem_read32(t), (int)mem_read32(t + 36), mine}); };
         row(a0, true);
-        for (u32 i = 0; mem_read16(CFG + 2) != 4 && i < mem_read32(PLAYER_TEAMS) && i < 8; i++)
+        for (u32 i = 0; mem_read16(CFG + 2) != 4 && i < mem_read32(PLAYING_TEAMS) && i < 8; i++)
             if (TEAMS + i * TEAM_SIZE != a0) row(TEAMS + i * TEAM_SIZE, false);
     }
 }
