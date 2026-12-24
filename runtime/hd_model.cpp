@@ -9,9 +9,11 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <map>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace {
 
@@ -400,7 +402,7 @@ void paint_base(Canvas g, Rgb cloth, Rgb band) {
 
 // Most vehicles share four pictures of 64 x 64: what they roll on, the hull, the guns, lights and grilles; some have one more. Painted like the
 // crates: plain colours, black lines, the shapes where the game has them.
-enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN };
+enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE };
 struct Paints { Rgb hull, panel; }; // panel: the second colour
 const Rgb K_STEEL = {118, 124, 138}, K_STEEL_LIGHT = {178, 184, 198}, K_RUBBER = {54, 55, 62}, K_CREAM = {238, 236, 228};
 void arrow_down(Canvas g, float x, float y) { // its tip at x, y
@@ -510,6 +512,7 @@ void paint_sign(Canvas g) { // a white board, what it points to on it (a crate),
     g.rect(7.6f, 7.6f, 20.8f, 20.8f, K_INK); g.rect(9, 9, 18, 18, {206, 44, 34});
     g.rect(12.2f, 12.2f, 11.6f, 11.6f, K_INK); g.rect(13.2f, 13.2f, 9.6f, 9.6f, {238, 186, 30});
 }
+#include "hd_sheets.h"
 Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points of the picture, whatever its palette
     const u16* vr = gpu_vram();
     const int tx = (s.page & 15) * 64, ty = (s.page >> 4 & 1) * 256;
@@ -523,6 +526,9 @@ Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points o
     if (h == 0xA7726E9Du) return STEALTH;
     if (h == 0xB47B3679u) return MECH;
     if (h == 0xFD3ACB35u) return DOZER;
+    static const std::pair<u32, Sheet> SCENERY[] = {{0x727A4F49u, PALM}, {0x5183A61Du, FIR}, {0x67DFD4DAu, BLOSSOM}, {0x416A93EBu, BLOSSOM_LONG}, {0xAC9BB359u, WILLOW}, {0x869058DFu, SKULL}, {0x06EFBDADu, HOUSE_1}, {0x9974DD5Eu, HOUSE_2},
+                                                    {0xE7A116B7u, HOUSE_3}, {0x065108BAu, HOUSE_8}, {0x957EA189u, CHURCH}, {0xE1AA4AD7u, POST_OFFICE}, {0x83ED2CD2u, FARMHOUSE}};
+    for (const auto& k : SCENERY) if (k.first == h) return k.second;
     return h == 0xFFA45EA9u ? ROLL : h == 0x684F947Eu ? HULL : h == 0x46BDD059u ? GUN : h == 0xD2527A9Cu ? LAMPS : NO_SHEET;
 }
 
@@ -550,7 +556,51 @@ int number(int kind, int light, Rgb a, Rgb b) {
     s_pictures.emplace_back();
     return s_which[k] = (int)s_pictures.size() - 1;
 }
+// Scenery (hd_sheets.h). A face that shows a few texels only is of one colour, as in the game: its picture is all of that.
+std::unordered_set<int> s_one_colour; // pictures of one colour
+std::unordered_map<int, int> s_gaps;     // those with nothing between their shapes: from which row on
+int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
+    const int x0 = u0 & 63, y0 = v0 & 63, x1 = u1 & 63, y1 = v1 & 63, w = x1 - x0, h = y1 - y0;
+    if (sheet == PALM && (x1 > 31 || y1 > 31)) return -1; // the rest of these two is other things'
+    if (sheet == FIR && !(x1 <= 31 && y1 <= 31) && !(x0 >= 32 && x1 <= 39 && y0 >= 32)) return -1;
+    s.u = u0 & 192; s.v = v0 & 192;
+    const u16* palette = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
+    u32 key = 2166136261u;
+    bool flash = true; // hit: all white for a moment
+    for (int k = 0; k < 16; k++) { key = (key ^ palette[k]) * 16777619u; if (k & 1) flash = flash && (palette[k] & 0x6318) == 0x6318; }
+    const bool own = hd_ground_virtual(), plain = !w || !h || (w <= 8 && h <= 8) || (sheet == SKULL && h <= 2);
+    const float glow = sheet == FIR || flash ? 1 : 0.88f; // the game's light on them is never full; snow stays white
+    const Rgb one = plain ? by(texel(s, (x0 + x1) / 2, (y0 + y1) / 2), glow) : Rgb{};
+    const size_t had = s_pictures.size();
+    const int n = plain ? number(390, own, {std::round(one.r), std::round(one.g), std::round(one.b)}, {}) : number(400 + sheet, own, {(float)(key & 0xFFFF), (float)(key >> 16), 0}, {});
+    if (n < 0 || s_pictures.size() == had) return n;
+    Canvas g{s_pictures.back(), 0, 0};
+    Sheets q{g, [&](float x, float y) { return by(texel(s, (int)x, (int)y), glow); }, flash ? K_WHITE : K_INK};
+    if (plain) { g.rect(-1, -1, 66, 66, one); s_one_colour.insert(n); }
+    else if (sheet == PALM) q.palm();
+    else if (sheet == FIR) q.fir();
+    else if (sheet == BLOSSOM || sheet == BLOSSOM_LONG) q.blossoms(sheet == BLOSSOM_LONG);
+    else if (sheet == WILLOW) q.willow();
+    else if (sheet == SKULL) q.skull();
+    else if (sheet == HOUSE_1) q.house_1();
+    else if (sheet == HOUSE_2) q.house_2();
+    else if (sheet == HOUSE_3) q.house_3();
+    else if (sheet == HOUSE_8) q.house_8();
+    else if (sheet == CHURCH) q.church();
+    else if (sheet == POST_OFFICE) q.post_office();
+    else q.farmhouse();
+    if (sheet >= BLOSSOM && sheet <= WILLOW && !plain) s_gaps[n] = sheet == WILLOW ? 1 : 40;
+    if (!own && !flash) for (auto& figure : s_pictures.back().all) for (Dot& d : figure) {
+        u8 c[3] = {(u8)std::clamp(d.c.r, 0.f, 255.f), (u8)std::clamp(d.c.g, 0.f, 255.f), (u8)std::clamp(d.c.b, 0.f, 255.f)};
+        hd_env_tone(c[0], c[1], c[2], 0.5f);
+        d.c = {(float)c[0], (float)c[1], (float)c[2]};
+    }
+    return n;
+}
 } // namespace
+
+bool hd_picture_plain(int n) { return s_one_colour.count(n) != 0; }
+int hd_picture_open(int n) { const auto g = s_gaps.find(n); return g == s_gaps.end() ? 0 : g->second; }
 
 // the picture for a face drawn with this page, palette and part of the page; -1: the game's own stays
 int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx, float ly) {
@@ -581,8 +631,7 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         static const Rgb C[3][3] = {{{206, 44, 34}, {120, 24, 24}, {238, 186, 30}}, {{36, 96, 190}, {16, 46, 110}, {120, 190, 240}}, {{74, 76, 84}, {30, 31, 36}, {238, 186, 30}}};
         n = number(1, 0, C[k][0], C[k][2]);
         if (n >= 0 && s_pictures.size() > had) paint_crate({s_pictures.back(), 0, 0}, C[k][0], C[k][1], C[k][2]);
-    } else if ((page & 0x1F) == 0x0F && u0 >= 192 && v1 <= 63) {
-        if (!is(texel(s, 193, 45), 115, 140, 197)) return -1;
+    } else if ((page & 0x1F) == 0x0F && u0 >= 192 && v1 <= 63 && is(texel(s, 193, 45), 115, 140, 197)) {
         Rgb cloth, band;
         team_of(texel(s, 197, 20), cloth, band);
         n = number(2, 0, cloth, band);
@@ -601,6 +650,7 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
             }
             return n;
         }
+        if (sheet >= PALM) return scenery_picture(s, sheet, u0, v0, u1, v1);
         s.u = u0 & 192; s.v = v0 & 192;
         const int cx = small ? u0 & 32 : 0, cy = small ? v0 & 32 : 0; // its corner
         static const int WHERE[][4] = {{}, {4, 62, 4, 62}, {62, 62, 62, 62}, {62, 62, 62, 62}, {62, 2, 3, 34}, {1, 1, 60, 47}, {1, 1, 60, 60}, {1, 1, 60, 4}, {1, 1, 17, 58}, {1, 1, 1, 1}}; // the two colours, by sheet

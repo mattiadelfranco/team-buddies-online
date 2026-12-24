@@ -50,9 +50,10 @@ struct Span { u32 lo, hi; int obj; int age; int look; int ink; int view; }; // i
 std::unordered_map<u32, Square> s_built; // squares written and not sent yet, by packet
 std::vector<Span> s_spans;               // parts of models, the same
 bool s_view;                             // inside a view's drawing
-enum { THING_OTHER, THING_TREE, THING_STUMP, THING_ROCK, THING_SNOW_ROCK };
+enum { THING_OTHER, THING_TREE, THING_STUMP, THING_ROCK, THING_SNOW_ROCK, THING_PLANT };
 int s_thing;                             // what the model is
 u32 s_trunk_mesh;                        // a tree's
+u32 s_stump_mesh;                        // what is left of a plant drawn from the game's pictures
 int s_look;                              // the part being drawn
 struct Tree { float x, z, size; };       // where, in squares, and how large its shadow is
 std::unordered_map<u32, Tree> s_trees;   // those drawn so far, by object
@@ -130,6 +131,8 @@ void hold_models(const std::vector<Entry>& order, const std::unordered_map<int, 
     for (size_t i = 0; i < order.size(); i++)
         if (order[i].obj) { auto r = range.insert({order[i].obj, {i, i}}); r.first->second.second = i; }
     std::unordered_map<u32, Box> squares;
+    struct Wait { int obj; size_t first, end, last; Box box; u32 at; };
+    std::vector<Wait> waits;
     for (const auto& m : range) {
         Box b;
         for (u32 a : s_models[m.first]) grow(b, a);
@@ -146,12 +149,24 @@ void hold_models(const std::vector<Entry>& order, const std::unordered_map<int, 
             while (i > m.second.first && order[i - 1].obj) i--; // the ground's packet before it
             if (i > m.second.first) last = std::max(last, i - 1);
         }
-        if (!last) continue;
-        u32 end = 0;
-        for (size_t i = m.second.first; i < last; i++)
-            if (order[i].obj == m.first && s_held.insert(order[i].addr).second) { s_after[order[last].addr].push_back(order[i].addr); end = order[i].addr; }
-        if (end) s_holds.push_back({m.second.first, last, end, b, m.first});
+        waits.push_back({m.first, m.second.first, m.second.second, last, b, 0});
     }
+    // what the game draws over a model that waits (who stands before a trunk) waits as long, and all of them keep their order
+    for (bool more = true; more;) {
+        more = false;
+        for (const Wait& a : waits)
+            if (a.last) for (Wait& b : waits)
+                if (b.last < a.last && b.first < a.last && b.end > a.first && b.box.x0 <= a.box.x1 && b.box.x1 >= a.box.x0 && b.box.y0 <= a.box.y1 && b.box.y1 >= a.box.y0) { b.last = a.last; more = true; }
+    }
+    std::unordered_map<int, Wait*> by;
+    for (Wait& w : waits) if (w.last) by[w.obj] = &w;
+    for (size_t i = 0; i < order.size(); i++) {
+        if (!order[i].obj) continue;
+        const auto w = by.find(order[i].obj);
+        if (w == by.end() || i >= w->second->last || !s_held.insert(order[i].addr).second) continue;
+        s_after[order[w->second->last].addr].push_back(w->second->at = order[i].addr);
+    }
+    for (const Wait& w : waits) if (w.at) s_holds.push_back({w.first, w.last, w.at, w.box, w.obj});
 }
 
 // The camera of every view. A corner's place on the screen is known more finely than its pixel only by that pixel
@@ -322,6 +337,11 @@ static int thing_of(u32 object) {
         return mem_read32(object + 120) == 3 ? THING_TREE : THING_STUMP;
     }
     s_plant = is("FRN_TREE") || is("FRN_FIRTREE") || is("FRN_CACTUS") || is("FRN_SNOWBUD") || is("FRN_TRUNK") || is("JAP_TREE") || is("JAP_WILLOW") || is("MOON_FUNGUS");
+    if (is("FRN_TREE") || is("FRN_FIRTREE") || is("JAP_TREE") || is("JAP_WILLOW")) { // drawn from the game's pictures (hd_sheets.h); burnt down, a stump like the others'
+        s_stump_mesh = mem_read32(model + 40) + 0x12C;
+        s_wood = is("JAP_") ? 0xA06800 : 0xC88830;
+        return THING_PLANT;
+    }
     return is("FRN_B_ROCK") ? THING_ROCK : is("FRN_SNOW_ROCK") ? THING_SNOW_ROCK : THING_OTHER;
 }
 
@@ -336,8 +356,8 @@ void hd_src_object(u32 object) {
     s_vehicle = s_obj && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 100;
     s_look = LOOK_NONE;
     s_thing = s_obj ? thing_of(object) : THING_OTHER;
-    if (s_thing == THING_TREE || s_thing == THING_STUMP) s_woods[s_obj] = s_wood;
-    if (s_obj && s_thing == THING_OTHER && s_plant) s_plants.insert(s_obj); else s_plants.erase(s_obj);
+    if (s_thing == THING_TREE || s_thing == THING_STUMP || s_thing == THING_PLANT) s_woods[s_obj] = s_wood;
+    if (s_obj && (s_thing == THING_OTHER || s_thing == THING_PLANT) && s_plant) s_plants.insert(s_obj); else s_plants.erase(s_obj);
     if (s_thing == THING_TREE && s_fruit) s_fruits[s_obj] = s_fruit; else if (s_obj) s_fruits.erase(s_obj);
     if (s_thing == THING_TREE || s_thing == THING_STUMP)
         s_trees[object] = {32 + (s16)mem_read16(object + 8) / 512.f, 32 + (s16)mem_read16(object + 12) / 512.f, s_thing == THING_TREE ? 1.f : 0.45f};
@@ -370,7 +390,7 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
         const u32 at = prim_pos();
         if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, s_look, s_ink, s_views});
         s_open = at;
-        s_look = s_thing == THING_ROCK ? LOOK_ROCK : s_thing == THING_SNOW_ROCK ? LOOK_SNOW_ROCK : s_thing == THING_STUMP ? LOOK_STUMP : ((c->r[4] ^ s_trunk_mesh) & 0x1FFFFFFF) ? LOOK_CROWN : LOOK_TRUNK;
+        s_look = s_thing == THING_PLANT ? ((c->r[4] ^ s_stump_mesh) & 0x1FFFFFFF ? LOOK_NONE : LOOK_STUMP) : s_thing == THING_ROCK ? LOOK_ROCK : s_thing == THING_SNOW_ROCK ? LOOK_SNOW_ROCK : s_thing == THING_STUMP ? LOOK_STUMP : ((c->r[4] ^ s_trunk_mesh) & 0x1FFFFFFF) ? LOOK_CROWN : LOOK_TRUNK;
     }
     if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos()); }
 
