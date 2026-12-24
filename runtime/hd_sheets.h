@@ -737,4 +737,181 @@ struct Sheets {
             g.rect(46.2f, 35, 3.6f, 26, ink); g.rect(47, 35.6f, 2, 24.6f, bar); for (float y : {42.f, 52.f}) g.rect(47, y, 2, 2, cross);
         });
     }
+
+    // ---- totems: four carved faces under a band of zigzags
+    void totem() {
+        const Rgb grey = at(4, 3), line = at(1, 8), gold = at(2, 13), wood = at(2, 25), pale = at(6, 26), brown = at(9, 17), deep = at(6, 34), tooth = at(10, 31), olive = at(8, 21), slate = at(8, 45), chip = at(46, 6);
+        g.rect(0, 0, 64, 16, grey);
+        const Pts zig = {{-2, 14.4f}, {2.6f, 14.4f}, {14.6f, 1.8f}, {14.6f, 14.4f}, {18.6f, 14.4f}, {30.6f, 1.8f}, {30.6f, 17}};
+        within(0, 0, 32, 16, [&] { stroke(zig, 4.6f, line); stroke(zig, 2.8f, gold); });
+        within(32, 0, 64, 16, [&] { // here only the grooves are left, with chips of stone in them
+            Pts z = zig;
+            for (auto& p : z) p[0] += 32;
+            stroke(z, 4.6f, line);
+            static const float CHIP[][4] = {{35.6f, 12, 1.1f, 2}, {38.6f, 8.6f, 1.4f, 1.6f}, {43.4f, 4, 1.3f, 1.4f}, {46.6f, 2.4f, 1.1f, 1.6f}, {46.4f, 6.8f, 1, 1.6f}, {46.4f, 11.8f, 1, 1.8f}, {53.6f, 10, 2, 1.1f}, {57.6f, 6.6f, 1.6f, 1.2f}, {61, 2, 1.6f, 1.1f}, {62.6f, 8.6f, 0.9f, 1.8f}};
+            for (const auto& k : CHIP) g.soft(k[0] - k[2], k[1] - k[3], 2 * k[2], 2 * k[3], 0.5f, chip);
+        });
+        for (float y : {16.f, 40.f}) { g.rect(0, y - 0.6f, 64, 24.6f, wood); g.rect(0, y - 0.7f, 64, 1.4f, ink); g.rect(0, y + 0.7f, 64, 1.1f, pale); g.rect(0, y + 22, 64, 1.6f, by(wood, 0.78f)); }
+        g.rect(31.4f, 16, 1.2f, 48, by(wood, 0.6f)); g.rect(0, 63.2f, 64, 0.8f, ink);
+        auto eye = [&](float x, float y, float rx, float ry, Rgb c) { g.fig(oval(x, y + 0.4f, rx + 1.3f, ry + 1.3f), pale); g.fig(oval(x, y, rx + 0.5f, ry + 0.5f), ink); g.fig(oval(x, y, rx, ry), brown); g.fig(oval(x, y, rx * 0.52f, ry * 0.62f, 14), c); };
+        auto teeth = [&](std::initializer_list<float> at_x, float y0, float y1) { const float* x = at_x.begin(); for (size_t i = 0; i + 1 < at_x.size(); i++) { g.soft(x[i] + 0.4f, y0, x[i + 1] - x[i] - 0.8f, y1 - y0, 0.6f, tooth); } };
+        for (float x : {8.5f, 23.4f}) { eye(x, 21.2f, 3, 4.1f, olive); eye(x, 45.2f, 3, 4.1f, slate); }
+        { // a grin
+            const Pts m = {{4, 28.6f}, {28, 28.6f}, {28, 32.6f}, {26.4f, 35.2f}, {23.6f, 36.2f}, {8.4f, 36.2f}, {5.6f, 35.2f}, {4, 32.6f}};
+            g.fig({{3, 27.6f}, {29, 27.6f}, {29, 33}, {27, 36.4f}, {24, 37.6f}, {8, 37.6f}, {5, 36.4f}, {3, 33}}, pale); lined(m, 0.6f, deep); teeth({6.6f, 11.6f, 16.6f, 21.6f, 26}, 29, 33.2f);
+        }
+        { // its mouth turned down
+            g.fig({{4, 61}, {28.4f, 61}, {29, 56.6f}, {27, 53}, {24, 51.4f}, {8, 51.4f}, {5, 53}, {3, 56.6f}}, pale); lined({{4, 60}, {28, 60}, {28, 56}, {26.4f, 53.4f}, {23.6f, 52.4f}, {8.4f, 52.4f}, {5.6f, 53.4f}, {4, 56}}, 0.6f, deep); teeth({6.6f, 11.6f, 16.6f, 21.6f, 26}, 55.4f, 59.6f);
+        }
+        g.rect(47.4f, 17, 1.2f, 10, by(wood, 0.78f)); g.rect(48.6f, 17, 1, 10, pale); // square eyes, two rows of teeth
+        for (float x : {39.4f, 49.4f}) { g.soft(x - 1.2f, 18.8f, 9.6f, 7.6f, 2, pale); g.soft(x - 0.6f, 19, 8.4f, 6.4f, 1.6f, ink); g.soft(x, 19.6f, 7.2f, 5.2f, 1.2f, brown); g.soft(x + 1.3f, 21, 4.6f, 2.6f, 0.4f, at(43, 22)); }
+        g.fig({{39, 27.4f}, {57, 27.4f}, {61, 32.4f}, {61, 37.8f}, {35, 37.8f}, {35, 32.4f}}, pale);
+        lined({{40, 28.4f}, {56, 28.4f}, {60, 32.6f}, {60, 36.8f}, {36, 36.8f}, {36, 32.6f}}, 0.6f, deep); teeth({40, 45, 50, 55.6f}, 28.8f, 32.4f); teeth({38.6f, 43.2f, 48.4f, 53.4f, 58}, 33.6f, 36.6f);
+        for (float x : {39.4f, 56.4f}) eye(x, 45.4f, 4.2f, 3, at(40, 45)); // wide eyes, a small mouth
+        for (float x : {46.4f, 50.4f}) { g.soft(x - 1.3f, 43.8f, 2.6f, 4.8f, 0.8f, ink); g.soft(x - 0.6f, 44.6f, 1.2f, 3.2f, 0.4f, at(46, 46)); }
+        g.fig({{39.4f, 60.6f}, {55.6f, 60.6f}, {55.6f, 54.6f}, {53, 52}, {42, 52}, {39.4f, 54.6f}}, pale); lined({{40.4f, 59.8f}, {54.6f, 59.8f}, {54.6f, 55}, {52.6f, 53}, {42.4f, 53}, {40.4f, 55}}, 0.6f, deep); teeth({41.4f, 44.4f, 47.5f, 50.6f, 53.8f}, 55.4f, 59.4f);
+    }
+    // ---- statues
+    void marble() { // a fluted foot with shells; folds and curls; white
+        const Rgb white = at(4, 40), stone = at(2, 0), flute = at(4, 10), mid = at(3, 10), shell = at(6, 1), deep = at(2, 31), light = at(46, 26), fold = at(38, 15), dim = at(62, 5);
+        g.rect(0, 0, 64, 64, white);
+        within(0, 0, 32, 32, [&] {
+            g.rect(0, 0, 32, 32, at(16, 27)); for (float x : {3.6f, 11.6f, 19.6f, 27.6f}) { g.soft(x - 2.2f, 4, 4.4f, 23, 1.6f, mid); g.soft(x - 1.1f, 4, 2, 22, 0.9f, flute); }
+            g.rect(0, 15, 32, 1, flute); g.rect(0, 28, 32, 3, stone); g.rect(0, 30.8f, 32, 1.2f, deep);
+            Pts q = {{0, -1}, {32, -1}}; for (int k = 0; k <= 20; k++) { const float x = 32 - 1.6f * (float)k; q.push_back({x, 4.4f + 1.1f * std::cos((x - 7) * 6.2831853f / 17.4f)}); }
+            Pts r = q; for (size_t i = 2; i < r.size(); i++) r[i][1] += 1.1f;
+            for (const Pts* w : {&r, &q}) for (size_t i = 2; i + 1 < w->size(); i++) { const Pts& u = *w; g.fig({{u[i][0], -1}, {u[i][0], u[i][1]}, {u[i + 1][0], u[i + 1][1]}, {u[i + 1][0], -1}}, w == &r ? deep : stone); }
+            for (float x : {7.f, 24.6f}) { g.fig(oval(x, 2.2f, 4.2f, 2, 18), ink); g.fig(oval(x, 2.2f, 3.6f, 1.5f, 18), shell); }
+        });
+        within(32, 0, 64, 32, [&] { // folds
+            g.rect(32, 0, 32, 32, at(48, 29));
+            auto drape = [&](std::initializer_list<std::array<float, 2>> p, float w, Rgb c) { Pts q; for (const auto& a : p) q.push_back(a); for (size_t i = 0; i < q.size(); i++) { const float k = 0.45f + 0.55f * std::sin(3.1415927f * ((float)i + 0.6f) / ((float)q.size() + 0.2f)); g.fig(oval(q[i][0], q[i][1], w * k, w * k, 14), c); } stroke(q, w, c); };
+            drape({{32, 4}, {35, 4}, {39, 1}}, 4, dim); drape({{58, 1}, {61, 5}, {64, 7}}, 4, dim); drape({{40, 10}, {43, 12}, {47, 10}}, 3.6f, fold); drape({{37, 9}, {38, 15}, {36, 21}, {33, 24}}, 2.6f, fold);
+            drape({{50, 7}, {51, 12}, {55, 16}}, 2.2f, fold); drape({{62, 10}, {57, 15}, {61, 18}, {64, 19}}, 2.4f, fold); drape({{53, 16}, {51, 22}, {48, 21}}, 2.6f, fold); drape({{44, 20}, {43, 25}, {46, 30}}, 2.4f, fold); drape({{53, 28}, {52, 32}}, 2.2f, fold); drape({{60, 29}, {63, 32}}, 2.2f, fold);
+            drape({{43, 3}, {42.6f, 8}}, 2, light); drape({{53, 4}, {56, 8}, {55, 14}}, 3.4f, light); drape({{42, 17}, {39, 20}, {38, 23}}, 3.4f, light); drape({{45, 18}, {46, 24}, {49, 27}}, 2.6f, light); drape({{55, 18}, {55, 22}}, 3.4f, light);
+        });
+    }
+    void stone_buddy() { // a buddy cut from stone: a frown, plates, a belt
+        const Rgb stone = at(10, 10), mid = at(40, 5), low = at(58, 5), plate = at(20, 47), light = at(2, 54), panel = at(18, 42), belt = at(20, 51), eye = at(7, 41), shine = at(8, 42), clasp = at(11, 54);
+        g.rect(0, 0, 64, 64, stone); g.rect(38, 0, 14, 11, mid); g.rect(52, 0, 12, 11, low);
+        g.rect(0, 45, 64, 19, plate); g.rect(0, 44, 64, 1.2f, ink); g.rect(0, 45.2f, 64, 1, stone);
+        g.rect(0, 35.4f, 26, 10, ink); g.rect(0, 36.2f, 25, 8.4f, by(panel, 0.72f)); g.rect(16.8f, 38.8f, 7.4f, 5.6f, panel); g.rect(0, 38.8f, 3, 5.6f, panel);
+        g.fig({{4.8f, 37.4f}, {9.4f, 39.6f}, {9.4f, 44.2f}, {4.8f, 44.2f}}, eye); g.fig({{16, 37.4f}, {11.4f, 39.6f}, {11.4f, 44.2f}, {16, 44.2f}}, eye); // eyes under brows that meet
+        g.rect(7.4f, 40, 1.6f, 3, shine); g.rect(14.4f, 38.8f, 1.4f, 3.6f, shine);
+        g.fig({{5, 36.2f}, {16, 36.2f}, {12.2f, 39.8f}, {8.8f, 39.8f}}, at(10, 37)); g.rect(9.2f, 38.6f, 2.6f, 6, by(panel, 0.6f)); g.fig({{8, 44.4f}, {13, 44.4f}, {11.2f, 46.6f}, {9.8f, 46.6f}}, ink);
+        g.rect(10, 45, 1.1f, 19, ink); g.rect(0, 50.2f, 64, 3.8f, ink); g.rect(0, 51, 64, 2, belt); g.rect(0, 54, 64, 1, light);
+        g.soft(6.2f, 52.4f, 8.2f, 4.4f, 0.6f, ink); g.soft(7, 53, 6.6f, 3, 0.4f, clasp);
+    }
+    void phoenix() { const Rgb c = at(10, 10); g.rect(0, 0, 64, 64, dark()); g.rect(4, 4, 23, 23, c); }
+    // ---- machines of the space stations
+    void stripes(float x0, float x1, float y0, float y1, float period, float wide, float from, Rgb yellow) { // leaning to the right
+        within(x0, y0, x1, y1, [&] { g.rect(x0, y0, x1 - x0, y1 - y0, dark()); const float h = y1 - y0; for (float x = from - 2 * period; x < x1; x += period) g.fig({{x, y1}, {x + wide, y1}, {x + wide + h, y0}, {x + h, y0}}, yellow); });
+    }
+    void porthole(float x0, float y0, float x1, float y1, float shift) { // dark glass with a slanting shine
+        g.soft(x0 - 0.8f, y0 - 0.8f, x1 - x0 + 1.6f, y1 - y0 + 1.6f, (y1 - y0) / 2 + 0.6f, ink); g.soft(x0, y0, x1 - x0, y1 - y0, (y1 - y0) / 2, dark());
+        const float h = y1 - y0;
+        within(x0 + 1, y0, x1 - 1, y1, [&] { const Rgb blue = at(shift + 3.f, y1 - 2), light = at(shift + 7.f, y1 - 3); g.fig({{shift - 4, y1}, {shift + 9, y1}, {shift + 9 + h, y0}, {shift - 4 + h, y0}}, blue); g.fig({{shift + 1.6f, y1}, {shift + 5.4f, y1}, {shift + 5.4f + h, y0}, {shift + 1.6f + h, y0}}, flash() ? ink : mix(light, K_WHITE, 0.75f)); });
+    }
+    void reactor() { // the bolt of lightning, a mast, a panel
+        const Rgb white = at(1, 2), yellow = at(16, 16), strut = at(47, 5), bar = at(46, 23), green = at(8, 34), rim = at(3, 33), steel = at(4, 54), pale = at(4, 41), low = at(4, 46), lamp = at(8, 36), rivet = at(8, 44);
+        g.rect(0, 0, 64, 32, white);
+        g.fig(oval(16, 16.4f, 11.6f, 11.6f, 32), ink);
+        solid({{19, 6.6f}, {8, 17.8f}, {17.4f, 17.8f}, {14, 26.4f}, {25.4f, 15}, {16, 15}}, yellow);
+        within(32, 0, 64, 32, [&] {
+            g.fig({{44.8f, 1}, {51.2f, 1}, {61, 32.4f}, {35, 32.4f}}, ink); g.rect(47, 2.6f, 2, 30, strut);
+            static const float BAR[][3] = {{8, 3.6f, 2.6f}, {15.4f, 6.4f, 2.8f}, {22.4f, 8.6f, 2.8f}, {29.4f, 10.8f, 2.8f}};
+            for (const auto& b : BAR) { g.soft(48 - b[1], b[0], 2 * b[1], b[2], 1.2f, bar); g.rect(48 - b[1] + 1, b[0] + 0.5f, 2 * b[1] - 2, 0.9f, strut); g.rect(47, b[0] + 0.5f, 2, 1, white); }
+            g.fig({{56, -1}, {65, -1}, {65, 23}, {63, 23}, {60, 11}}, at(62, 5));
+        });
+        g.rect(0, 32, 64, 9, ink); g.rect(0, 32, 64, 7.6f, green); g.rect(0, 32.8f, 64, 1.2f, white);
+        for (float x = 4; x < 64; x += 8) { ringed(x, 37, 1.5f, 1.6f, 0.6f, lamp); g.fig(oval(x - 0.4f, 36.5f, 0.6f, 0.6f, 8), white); }
+        for (int side = 0; side < 2; side++) {
+            const float a = side ? 48.6f : 0, b = side ? 64 : 16;
+            g.rect(a, 40.6f, b - a, 7.6f, ink); g.rect(a, 41.2f, b - a, 6.2f, low); g.rect(a, 41.2f, b - a, 1.3f, white);
+            g.rect(side ? 51.8f : 0, 48.2f, 12.2f, 16, ink); g.rect(side ? 52.6f : 0, 49, 11.4f, 15, steel); g.rect(side ? 52.6f : 0, 49.6f, 11.4f, 1.3f, white);
+            for (float x : {side ? 53.f : 4.f, side ? 60.f : 11.f}) { ringed(x, 45, 1.3f, 1.3f, 0.6f, rivet); }
+            for (float y : {54.8f, 61.f}) ringed(side ? 56 : 8, y, 1.4f, 1.4f, 0.6f, rivet);
+        }
+        g.fig({{17, 40.6f}, {47, 40.6f}, {48.4f, 46}, {51.4f, 48}, {51.4f, 57}, {12.6f, 57}, {12.6f, 48}, {15.6f, 46}}, ink); g.fig({{18, 41.6f}, {46, 41.6f}, {47.4f, 46.6f}, {50.4f, 48.6f}, {50.4f, 56.6f}, {13.6f, 56.6f}, {13.6f, 48.6f}, {16.6f, 46.6f}}, green);
+        g.soft(18.8f, 43.8f, 26.4f, 10.6f, 5, rim); g.soft(20.4f, 52.6f, 23.2f, 1.2f, 0.5f, white); porthole(20, 45, 44.4f, 51.8f, 25);
+        stripes(13, 51, 57, 64, 9, 3.6f, 14, yellow);
+        (void)pale;
+    }
+    void nuclear() { // the sign of radiation, bolts on white, a panel
+        const Rgb white = at(34, 3), yellow = at(16, 5), steel = at(2, 45), pale = at(20, 38), green = at(10, 43), rim = at(14, 54), low = at(20, 39), rivet = at(3, 38), blue = at(40, 5), stripe = at(12, 61);
+        g.rect(0, 0, 64, 32, white); g.rect(0, 0, 64, 1.2f, ink); g.rect(0, 30.4f, 64, 1.6f, ink);
+        g.fig(oval(16, 16, 15, 15, 32), ink); g.fig(oval(16, 16, 4, 4, 20), yellow);
+        for (float a : {-1.5707963f, 0.5235988f, 2.6179939f}) { Pts q; for (int k = 0; k <= 6; k++) { const float t = a + 1.0471976f * ((float)k / 6 - 0.5f); q.push_back({16 + 13 * std::cos(t), 16 + 13 * std::sin(t)}); } for (int k = 6; k >= 0; k--) { const float t = a + 1.0471976f * ((float)k / 6 - 0.5f); q.push_back({16 + 5.6f * std::cos(t), 16 + 5.6f * std::sin(t)}); } solid(q, yellow); }
+        for (float x : {40.f, 56.f}) for (float y : {5.f, 16.f, 27.f}) { ringed(x, y, 2, 2, 0.9f, blue); g.fig(oval(x - 0.6f, y - 0.7f, 0.8f, 0.8f, 10), white); }
+        g.rect(0, 32, 64, 32, steel); g.rect(0, 32, 64, 0.8f, ink); g.rect(0, 33, 64, 1.2f, pale);
+        g.rect(7, 32.6f, 50, 32, ink); g.rect(8, 32.6f, 48, 7, pale); g.rect(8, 38.6f, 48, 1.2f, by(low, 0.8f)); g.rect(8, 40.8f, 48, 17.6f, green);
+        for (float x : {14.f, 23.f, 32.f, 41.f, 50.f}) ringed(x, 36, 1.4f, 1.4f, 0.6f, rivet);
+        for (float x : {3.f, 61.f}) for (float y : {38.f, 49.f, 60.f}) ringed(x, y, 1.4f, 1.4f, 0.6f, rivet);
+        g.rect(31.4f, 40.8f, 1.3f, 17.6f, by(green, 0.5f)); g.rect(8, 48, 48, 1, by(green, 0.5f));
+        g.soft(10.4f, 43.6f, 43.2f, 10.8f, 5.2f, rim); g.soft(12.4f, 52.7f, 39.2f, 1.2f, 0.5f, white); porthole(12, 45, 52, 52, 30);
+        stripes(8, 56, 59, 64, 9, 4, 8, stripe);
+    }
+    void beacon(float to) { // grey casing, a green lamp with ribs, in the left or the right quarter
+        const auto all = at; at = [all, to](float x, float y) { return all(x + to, y); }; const size_t from = g.to.all.size();
+        const Rgb hood = at(4, 34), body = at(4, 55), mid = at(4, 41), glow = at(21, 38), dim = at(18, 41), edge = at(17, 38);
+        within(0, 32, 32, 64, [&] {
+            g.rect(0, 32, 32, 32, dark()); g.rect(0, 32, 12, 6, hood); g.rect(0, 38, 12, 5, mid); g.rect(0, 43, 12, 21, body);
+            g.soft(18.4f, 35.6f, 7.2f, 26.6f, 3, dim);
+            for (float y : {39.f, 43.f, 47.f, 51.f, 55.f, 59.f}) { g.soft(15.4f, y - 1.3f, 13.2f, 2.6f, 1.2f, edge); g.soft(18.2f, y - 1, 7.6f, 2, 1, glow); }
+        });
+        for (size_t i = from; i < g.to.all.size(); i++) for (Dot& d : g.to.all[i]) d.p.x += to;
+    }
+    void cage() { // a steel frame around a plate with holes
+        const Rgb steel = at(20, 6), edge = at(2, 20), light = at(31, 6), plate = at(30, 20), rim = at(13, 20), shine = at(17, 18);
+        g.rect(0, 0, 64, 64, ink); g.rect(0.8f, 0.8f, 62.4f, 62.4f, edge); g.rect(2.2f, 2.2f, 59.6f, 59.6f, steel);
+        within(2.2f, 2.2f, 61.8f, 11, [&] { g.fig({{21, 2}, {29, 2}, {38, 11}, {30, 11}}, light); }); within(2.2f, 53, 61.8f, 61.8f, [&] { g.fig({{26, 53}, {34, 53}, {43, 62}, {35, 62}}, light); });
+        within(2.2f, 2.2f, 11, 61.8f, [&] { g.fig({{2, 21}, {11, 30}, {11, 38}, {2, 29}}, light); }); within(53, 2.2f, 61.8f, 61.8f, [&] { g.fig({{53, 27}, {62, 36}, {62, 44}, {53, 35}}, light); });
+        for (const auto& c : {std::array<float, 4>{1, 1, 11, 11}, {63, 1, 53, 11}, {1, 63, 11, 53}, {63, 63, 53, 53}}) stroke({{c[0], c[1]}, {c[2], c[3]}}, 1.2f, ink);
+        g.rect(10.6f, 10.6f, 42.8f, 42.8f, ink); g.rect(12, 12, 40, 40, rim); g.rect(13.6f, 13.6f, 36.8f, 36.8f, plate);
+        within(11.4f, 11.4f, 52.6f, 52.6f, [&] {
+            for (int r = 0; r < 5; r++) for (int k = 0; k < 5 - !(r & 1); k++) {
+                const float x = (r & 1 ? 14.f : r ? 18.f : 19.f) + 9 * (float)k, y = 16 + 8 * (float)r;
+                g.fig(oval(x - 0.7f, y + 0.8f, 3.2f, 3.2f), shine); g.fig(oval(x, y, 3.1f, 3.1f), dark());
+            }
+        });
+    }
+    // ---- the great robot of the moon: eyes, plates, vents
+    void robot_eyes() {
+        const Rgb red = at(15, 20), amber = at(16, 20), yellow = at(20, 21), white = at(19, 18), lid = at(20, 28);
+        g.rect(0, 0, 64, 32, dark());
+        for (float side : {-1.f, 1.f}) {
+            const float x = side < 0 ? 20.f : 44.f; auto to = [&](float a) { return x + side * a; };
+            g.fig(oval(x, 27.6f, 4.4f, 2.2f), lid); g.fig({{to(6), 3}, {to(6), 28}, {to(-6), 28}, {to(-6), 14}}, red);
+            g.fig(oval(x, 20, 4, 4), amber); g.fig(oval(x, 20, 3, 3.1f), yellow); g.fig(oval(x - side * -1.f, 19, 1.1f, 1.1f, 12), white);
+        }
+        for (int k = 0; k < 8; k++) shade(0, 64, 32 + 4 * (float)k, 36 + 4 * (float)k, line_at(0, 64, k ? 31 + 4 * (float)k : 32), line_at(0, 64, std::min(35 + 4 * (float)k, 62.f)));
+    }
+    void robot_plate(bool right) { // two plates with brass studs, a yellow one; the same turned round
+        const Rgb steel = at(right ? 60 : 4, 30), light = at(right ? 43 : 20, 40), mid = at(right ? 44 : 19, 40), yellow = at(30, 40), rust = at(right ? 39 : 24, 40), stud = at(right ? 53 : 10, 6), shine = at(right ? 54 : 9, 9);
+        auto X = [&](float x) { return right ? 64 - x : x; };
+        auto box = [&](float x0, float y0, float x1, float y1, Rgb c) { g.rect(std::min(X(x0), X(x1)), y0, x1 - x0, y1 - y0, c); };
+        box(0, 0, 64, 64, steel); box(19, 0, 21.6f, 64, mid); box(19.8f, 0, 21, 64, light); box(21.6f, 0, 25, 64, dark());
+        box(25, 0, 64, 21, steel); box(25.6f, 0, 28, 20.4f, mid); box(26, 0, 27.2f, 20, light); box(26, 18, 64, 20.4f, mid); box(26, 19, 64, 20, light); box(24, 20.6f, 64, 23, dark());
+        box(24, 23, 64, 64, rust); box(25.6f, 24.4f, 62.4f, 64, yellow);
+        for (const auto& p : {std::array<float, 2>{10.4f, 9.4f}, {36.4f, 9.4f}, {10.4f, 54.4f}}) { ringed(X(p[0]), p[1], 3.5f, 3.5f, 0.9f, stud); g.fig(oval(X(p[0]) - 0.6f, p[1] - 0.6f, 2.1f, 2.1f, 14), shine); g.fig(oval(X(p[0]) - 1.1f, p[1] - 1.1f, 0.7f, 0.7f, 10), K_WHITE); }
+    }
+    void robot_vents() {
+        const Rgb yellow = at(1, 1), rust = at(48, 30), steel = at(58, 30), mid = at(39, 6), shine = at(38, 7), white = at(46, 30);
+        g.rect(0, 0, 64, 64, steel); g.rect(0, 0, 49, 64, yellow); g.rect(46, 0, 1.4f, 64, white); g.rect(47.6f, 0, 1.4f, 64, rust); g.rect(49, 0, 2.6f, 64, dark());
+        for (float y : {16.f, 48.f}) g.fig(oval(16, y, 14, 14, 32), dark());
+        for (float y : {8.4f, 24.4f, 40.4f, 56.4f}) { ringed(39.4f, y, 3.6f, 3.6f, 0.9f, mid); g.fig(oval(38.7f, y - 0.8f, 1.6f, 1.6f, 12), shine); }
+    }
+    void console() { // a frame of lamps around a screen; the lamps change with the palette
+        const Rgb gold = at(16, 5), casing = at(13, 20);
+        g.rect(0, 0, 64, 64, dark()); g.rect(0, 0, 14, 64, casing); g.rect(1.6f, 3, 10.8f, 61, by(casing, 0.6f)); g.rect(2.8f, 4.6f, 8.4f, 60, dark());
+        g.frame(16.5f, 1.5f, 45, 37, 1.1f, gold);
+        auto lamp = [&](float x, float y) { g.soft(x, y, 5, 5, 0.7f, at(x, y)); g.soft(x + 1, y + 1, 3, 3, 0.4f, at(x + 1, y + 1)); g.rect(x + 2, y + 2, 1, 1, at(x + 2, y + 2)); };
+        for (int k = 0; k < 7; k++) { lamp(18 + 6 * (float)k, 3); lamp(18 + 6 * (float)k, 27); }
+        for (float y : {9.f, 15.f, 21.f}) { lamp(18, y); lamp(54, y); }
+        g.rect(25, 9, 27, 16, gold); g.rect(26, 10, 25, 14, at(26, 11)); g.rect(27, 11, 23, 12, at(27, 12)); g.rect(28, 12, 21, 10, dark());
+        static const float DOT[][2] = {{29, 13}, {42, 13}, {46, 13}, {31, 15}, {33, 14}, {37, 14}, {39, 14}, {42, 15}, {45, 15}, {33, 16}, {37, 16}, {29, 17}, {42, 17}, {35, 18}, {38, 18}, {46, 18}, {31, 19}, {42, 19}, {29, 20}, {33, 20}, {38, 20}, {45, 20}};
+        for (const auto& d : DOT) g.fig(oval(d[0] + 0.5f, d[1] + 0.5f, 0.55f, 0.55f, 10), at(d[0], d[1]));
+        for (float x : {21.5f, 34.5f, 46.5f, 57.5f}) { g.fig(oval(x, 47.5f, 4.6f, 4.6f), at(x - 4, 47)); g.fig(oval(x, 47.5f, 3, 3), at(x, 47)); }
+        g.rect(17, 56, 8, 8, at(20, 60)); g.rect(25, 56, 8, 8, at(28, 60)); g.rect(33, 56, 8, 8, at(36, 60)); g.frame(45.5f, 56.5f, 15, 12, 1, at(45, 60));
+    }
 };

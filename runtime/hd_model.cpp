@@ -402,7 +402,7 @@ void paint_base(Canvas g, Rgb cloth, Rgb band) {
 
 // Most vehicles share four pictures of 64 x 64: what they roll on, the hull, the guns, lights and grilles; some have one more. Painted like the
 // crates: plain colours, black lines, the shapes where the game has them.
-enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE, SNOWMAN, TRUNK, FUNGUS, WINDMILL, TROUGH, DOGHOUSE, BUS_STOP, BENCH, PARK_BIN, BIN_OVER, TENT, SPADE, HANGAR, MECH_HALL, GINGER_HOUSE, POLE, SCIENTIST, BUS, BIPLANE, GOAL, OBELISK, SPHINX, ANKH, PAGODA, HUT, LANTERN };
+enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE, SNOWMAN, TRUNK, FUNGUS, WINDMILL, TROUGH, DOGHOUSE, BUS_STOP, BENCH, PARK_BIN, BIN_OVER, TENT, SPADE, HANGAR, MECH_HALL, GINGER_HOUSE, POLE, SCIENTIST, BUS, BIPLANE, GOAL, OBELISK, SPHINX, ANKH, PAGODA, HUT, LANTERN, TOTEM, MARBLE, STONE_BUDDY, PHOENIX, REACTOR, NUCLEAR, BEACON, BEACON_2, CAGE, ROBOT_EYES, ROBOT_LEFT, ROBOT_RIGHT, ROBOT_VENTS, CONSOLE };
 struct Paints { Rgb hull, panel; }; // panel: the second colour
 const Rgb K_STEEL = {118, 124, 138}, K_STEEL_LIGHT = {178, 184, 198}, K_RUBBER = {54, 55, 62}, K_CREAM = {238, 236, 228};
 void arrow_down(Canvas g, float x, float y) { // its tip at x, y
@@ -531,7 +531,8 @@ Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points o
                                                     {0x0DAF003Au, WINDMILL}, {0x58E075EFu, TROUGH}, {0xEA6C1170u, DOGHOUSE}, {0xE664869Fu, BUS_STOP}, {0xB78236E4u, BENCH}, {0x7A1312CAu, BENCH}, {0x854516B4u, PARK_BIN}, {0xB8CD093Eu, BIN_OVER},
                                                     {0xDA41BD84u, TENT}, {0x681635BFu, SPADE}, {0xF0C88762u, HANGAR}, {0x12CE60CAu, MECH_HALL}, {0xAAB11783u, GINGER_HOUSE}, {0x6A596AF9u, POLE}, {0xFD2A1E88u, SCIENTIST}, {0x599BFD7Bu, BUS},
                                                     {0x530D87D8u, BIPLANE}, {0x36E65DD8u, GOAL}, {0x8FA2B4E7u, OBELISK}, {0x7B72576Eu, SPHINX}, {0x221C1DFDu, ANKH}, {0x35B4F30Au, PAGODA}, {0x98C69921u, HUT}, {0x81AE8767u, LANTERN},
-                                                    {0xBC8BA558u, HUT}};
+                                                    {0x85D9E3FDu, TOTEM}, {0xE915ED78u, MARBLE}, {0xF42DBBD1u, STONE_BUDDY}, {0x4624E968u, PHOENIX}, {0xDD756A70u, REACTOR}, {0x20CB7A64u, NUCLEAR}, {0x1DA8FE37u, BEACON}, {0x98376ED8u, BEACON_2},
+                                                    {0x437F18E7u, CAGE}, {0x77299769u, ROBOT_EYES}, {0x8DFC6BB0u, ROBOT_LEFT}, {0xC7EB64BCu, ROBOT_RIGHT}, {0xF0237655u, ROBOT_VENTS}, {0xFCCBC9F6u, CONSOLE}, {0xBC8BA558u, HUT}};
     for (const auto& k : SCENERY) if (k.first == h) return k.second;
     return h == 0xFFA45EA9u ? ROLL : h == 0x684F947Eu ? HULL : h == 0x46BDD059u ? GUN : h == 0xD2527A9Cu ? LAMPS : NO_SHEET;
 }
@@ -564,11 +565,29 @@ int number(int kind, int light, Rgb a, Rgb b) {
 std::unordered_set<int> s_one_colour; // pictures of one colour
 std::unordered_map<int, std::array<int, 2>> s_gaps; // those with nothing between their shapes: in which rows
 std::unordered_set<int> s_half; // four sheets in one
+// The great robot's four sheets make one picture, and some of its faces go across them.
+int robot_picture(Seen& s) {
+    s.u = 0; s.v = 128;
+    const bool flash = std::min(texel(s, 1, 63).g, texel(s, 1, 40).g) > 200;
+    const size_t had = s_pictures.size();
+    const int n = number(399, hd_ground_virtual(), {(float)flash, 0, 0}, {});
+    if (n < 0 || s_pictures.size() == had) return n;
+    s_half.insert(n);
+    for (int k = 0; k < 4; k++) {
+        const float x = k & 1 ? 64.f : 0, y = k & 2 ? 64.f : 0;
+        s.u = k & 1 ? 64 : 0; s.v = k & 2 ? 192 : 128;
+        Picture one;
+        Sheets q{{one, 0, 0}, [&](float u, float v) { return by(texel(s, (int)u, (int)v), flash ? 1.f : 0.88f); }, flash ? K_WHITE : K_INK};
+        q.within(0, 0, 64, 64, [&] { if (k == 0) q.robot_eyes(); else if (k == 1) q.robot_vents(); else q.robot_plate(k == 3); });
+        for (auto& figure : one.all) { for (Dot& d : figure) { d.p.x = (d.p.x + x) / 2; d.p.y = (d.p.y + y) / 2; } s_pictures[(size_t)n].all.push_back(figure); }
+    }
+    return n;
+}
 int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     const int x0 = u0 & 63, y0 = v0 & 63, x1 = u1 & 63, y1 = v1 & 63, w = x1 - x0, h = y1 - y0;
     if (sheet == PALM && (x1 > 31 || y1 > 31)) return -1; // the rest of these two is other things'
     if (sheet == FIR && !(x1 <= 31 && y1 <= 31) && !(x0 >= 32 && x1 <= 39 && y0 >= 32)) return -1;
-    const bool here = sheet == BUS_STOP || sheet == GOAL || sheet == HUT ? x1 <= 31 && y0 >= 32 : sheet == LANTERN ? x0 >= 32 && y0 >= 32 : sheet != SPADE || y0 >= 32;
+    const bool here = sheet == BUS_STOP || sheet == GOAL || sheet == HUT || sheet == BEACON ? x1 <= 31 && y0 >= 32 : sheet == LANTERN || sheet == BEACON_2 ? x0 >= 32 && y0 >= 32 : sheet == PHOENIX ? x1 <= 31 && y1 <= 31 : sheet != SPADE || y0 >= 32;
     if (!here || (sheet == ANKH && (w > 8 || h > 8))) return -1; // the rest of these is other things' too
     s.u = u0 & 192; s.v = v0 & 192;
     const u16* palette = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
@@ -621,6 +640,19 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     else if (sheet == PAGODA) q.pagoda();
     else if (sheet == HUT) q.hut();
     else if (sheet == LANTERN) q.lantern();
+    else if (sheet == TOTEM) q.totem();
+    else if (sheet == MARBLE) q.marble();
+    else if (sheet == STONE_BUDDY) q.stone_buddy();
+    else if (sheet == PHOENIX) q.phoenix();
+    else if (sheet == REACTOR) q.reactor();
+    else if (sheet == NUCLEAR) q.nuclear();
+    else if (sheet == BEACON || sheet == BEACON_2) q.beacon(sheet == BEACON ? 0.f : 32.f);
+    else if (sheet == CAGE) q.cage();
+    else if (sheet == ROBOT_EYES) q.robot_eyes();
+    else if (sheet == ROBOT_LEFT) q.robot_plate(false);
+    else if (sheet == ROBOT_RIGHT) q.robot_plate(true);
+    else if (sheet == ROBOT_VENTS) q.robot_vents();
+    else if (sheet == CONSOLE) q.console();
     else return -1;
     if (sheet >= BLOSSOM && sheet <= WILLOW && !plain) s_gaps[n] = {sheet == WILLOW ? 1 : 40, 63};
     if (sheet == BENCH && !plain) s_gaps[n] = {0, 63};
@@ -672,6 +704,8 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         team_of(texel(s, 197, 20), cloth, band);
         n = number(2, 0, cloth, band);
         if (n >= 0 && s_pictures.size() > had) paint_base({s_pictures.back(), 0, 0}, cloth, band);
+    } else if ((page >> 7 & 3) == 0 && v0 >= 128 && u1 < 128 && ((u0 ^ u1) >= 64 || (v0 ^ v1) >= 64) && sheet_of(s, 0, 128) == ROBOT_EYES) {
+        return robot_picture(s);
     } else if ((page >> 7 & 3) == 0 && (u0 ^ u1) < 64 && (v0 ^ v1) < 64) {
         Sheet sheet = sheet_of(s, u0 & 192, v0 & 192);
         const bool small = !sheet && (u0 ^ u1) < 32 && (v0 ^ v1) < 32;
