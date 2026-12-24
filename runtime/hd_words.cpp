@@ -22,6 +22,8 @@ const float SX = 1440 / 640.f, SY = 1080 / 256.f; // units (1080: the picture's 
 
 u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
+const float PROMPT_FOOT = 228; // online, the middle of the results' button line
+
 struct Word {
     int big = 0;              // the state of view +312, 0: a plain line
     bool box = false;         // a night plate, h high
@@ -128,6 +130,9 @@ void hd_word_text(CPU* c, u32 pad) { // pad: the player's choice of buttons
         w.h *= 0.84f; // without their outline
         w.alpha = alpha;
         if (chosen) w.colour = 0xFFD84A;
+        // online each machine shows one view whole, and the results' PRESS X TO CONTINUE, on the split line, would lie on that
+        // view's words: at the foot of the picture
+        if (!w.pics.empty() && s_at == HD_AT_SCREEN && online_split_whole() && std::fabs(y - (float)(mem_read16(SCREEN_H) / 2 - 6)) < 1) w.y = PROMPT_FOOT;
         place(w, s_view);
         s_text.words.push_back(std::move(w));
     }
@@ -178,10 +183,10 @@ void hd_word_big(u32 state, u32 packet, u32 height) {
 bool hd_words_packet(u32 addr) {
     for (Made& m : s_made)
         if (addr >= m.lo && addr < m.hi) {
-            if (!g_gpu_skip_draw && m.age < 100) {
-                m.age = 100;
+            // sent, another player's too (online): kept, it would take the packets the next frame writes in its place
+            if (!g_gpu_skip_draw && m.age < 100)
                 for (const Word& w : m.words) if (s_next.size() < HD_WORDS) s_next.push_back(w);
-            }
+            m.age = 100;
             return true;
         }
     return false;

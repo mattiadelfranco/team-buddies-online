@@ -385,6 +385,9 @@ void online_radar_mark(u32 ra, u32 pos) {
     s_mark_open = true;
 }
 
+// a match of a split screen whose views lie whole on top of each other
+bool online_split_whole() { return g_view_filter && rd16(CFG + 2) >= 2; }
+
 bool online_radar_mark_hidden() { return s_mark_open; }
 
 // the same functions just before they return: the mark's primitives are left out
