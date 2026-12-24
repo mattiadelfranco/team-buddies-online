@@ -884,6 +884,17 @@ static void fruit_draw(const std::vector<Fruit>& all, u32 after, int kind, float
 
 static float hd_narrow() { const DisplayInfo d = gpu_display(); return w2_narrow() * d.w * 3 / (d.h * 4.f); } // points of the picture for a line, sideways
 
+// the lower part of a Japanese tree: leaves and flowers with nothing between them, which a line around the face would fill
+template <class W> static bool hd_hangs(W word, u32 i, int n, u32 per) {
+    int box[4] = {255, 255, 0, 0};
+    for (int k = 0; k < n; k++) {
+        const int u = (int)(word(i + 2 + (u32)k * per) & 255), t = (int)(word(i + 2 + (u32)k * per) >> 8 & 255);
+        box[0] = std::min(box[0], u); box[1] = std::min(box[1], t); box[2] = std::max(box[2], u); box[3] = std::max(box[3], t);
+    }
+    const int open = hd_picture_open(hd_picture_of(word(i + 2 + per) >> 16, word(i + 2) >> 16, box[0], box[1], box[2], box[3], false));
+    return open && (box[3] & 63) >= open;
+}
+
 static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, float thick = 1) {
     if (!crown && !hd_src_ink_due(obj)) return;
     const bool due = !crown || hd_src_ink_due(-obj); // a crown's faces may come between another's
@@ -897,6 +908,7 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, fl
     const float iy = thick * hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
     if (iy <= 0 && !crown) return;
     if (due) w2_flush(true);
+    const bool plant = hd_src_plant(obj);
     for (u32 addr : hd_src_model(obj)) {
         if (hd_src_packet(addr).model >= 0) continue; // drawn as a shape of the port's own, with its own line
         const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
@@ -943,7 +955,7 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, fl
                         c.y0 = std::min(c.y0, f[k].y); c.y1 = std::max(c.y1, f[k].y);
                     }
                 }
-                if (due && iy > 0) g_renderer->hd_ink(f, n, ix, iy, ds, crown ? 0x144006 : 0x0E0D0D);
+                if (due && iy > 0 && !(plant && (cmd & 4) && hd_hangs(word, i, n, per))) g_renderer->hd_ink(f, n, ix, iy, ds, crown ? 0x144006 : 0x0E0D0D);
             }
             i += len;
         }
@@ -1178,13 +1190,20 @@ static void draw_polygon() {
             }
             if (h.ink == h.obj) hd_ink_model(h.obj, st);
             else hd_ink_model(h.ink, st, false, 1.4f); // a vehicle's part
-            const int p = h.look || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
+            int p = h.look || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
+            if (p >= 0 && n == 3 && box[0] == box[2] && box[3] - box[1] > 8 && hd_picture_plain(p)) { // one column of the picture all across (a gable's beams): two texels wide, for shapes
+                int k = 0; // the corner that makes the most of it
+                for (int i = 1; i < 3; i++) if (std::abs(v[(i + 1) % 3].v - v[(i + 2) % 3].v) > std::abs(v[(k + 1) % 3].v - v[(k + 2) % 3].v)) k = i;
+                v[k].u++;
+                p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2] + 1, box[3], false);
+            }
             if (p >= 0) {
                 hd_tile = (s16)(HD_PICTURE + p);
                 HdVertex q[3];
                 for (int k = 0; k < 3; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw, 0, 0, 0};
                 const float l = hd_picture_light(q, v[0].g);
                 for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = (u8)std::min(255.f, 240 * l + 0.5f); } // 240: as painted
+                if (hd_picture_plain(p)) for (int k = 0; k < n; k++) { v[k].u = k & 1 ? 63 : 0; v[k].v = k & 2 ? 63 : 0; }
             }
             const bool own = !h.look && p < 0 && hd_src_plant(h.obj); // a plant in the game's own picture or colours
             if (own && !tex) for (int k = 0; k < n; k++) hd_scenery_tone(v[k].r, v[k].g, v[k].b);

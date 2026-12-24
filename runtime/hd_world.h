@@ -105,6 +105,8 @@ HdPoint hd_net_on(HdPoint q, float at); // that point in the colour it has then
 const int HD_PICTURE = 8192;
 const int HD_STRIP = 32000;                    // the strip under a virtual map's rim (hd_back.cpp)
 int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx = 0, float ly = 0); // lx, ly: towards the light in a pad's picture
+bool hd_picture_plain(int n);                  // one colour all over: any corners of it will do
+int hd_picture_open(int n);                    // from this row down it has nothing between its shapes, and lines of its own around them; 0: it is whole
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]);
 void hd_model_camera(const HdCamera& c);                   // the view drawn from here on
 float hd_picture_light(const HdVertex (&q)[3], int game);  // on a face by three of its corners; the game's light when they do not tell
