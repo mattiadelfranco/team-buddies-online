@@ -2417,7 +2417,7 @@ void straighten(int x, int z) {
     for (int side : {3, 12, 5, 10}) { // the two corners that are clearly above the others
         float top = 1e9f, foot = -1e9f;
         for (int c = 0; c < 4; c++) if (side >> c & 1) top = std::min(top, h[c]); else foot = std::max(foot, h[c]);
-        if (top - foot > std::max(0.2f, 0.5f * rise_of(x, z))) up = side;
+        if (top - foot > std::max(0.2f, (l.kind == 'M' ? 0.35f : 0.5f) * rise_of(x, z))) up = side;
     }
     if (!up) return;
     const int along = up == 3 || up == 12 ? 1 : 2;
