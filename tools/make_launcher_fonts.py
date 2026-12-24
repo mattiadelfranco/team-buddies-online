@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-# make_launcher_fonts.py - the fonts the Linux launcher builds in (launcher/linux/fonts/), cut down from Google's
-# variable fonts to the weights and characters it draws. Needs fontTools (pip install fonttools).
-#   python3 tools/make_launcher_fonts.py <Roboto[wdth,wght].ttf> <MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf> <its .codepoints>
-# Sources (2026-11-10): github.com/google/fonts ofl/roboto @ 1c627bfa (SIL OFL 1.1, licenses/Roboto-OFL.txt) and
+# make_launcher_fonts.py - the fonts the launcher builds in (launcher/linux/fonts/), cut down from Google's
+# variable fonts to the weights and characters it draws. Lilita One is there whole, as its author published it: its
+# licence reserves the name. Needs fontTools (pip install fonttools).
+#   python3 tools/make_launcher_fonts.py <Signika[GRAD,wght].ttf> <Roboto[wdth,wght].ttf> <MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf> <its .codepoints>
+# Sources (2026-11-10): github.com/google/fonts ofl/roboto @ 1c627bfa (SIL OFL 1.1, licenses/Roboto-OFL.txt),
+# ofl/signika and ofl/lilitaone (2026-12-24, SIL OFL 1.1, licenses/Signika-OFL.txt and LilitaOne-OFL.txt), and
 # github.com/google/material-design-icons variablefont/ @ 10ecc147 (Apache 2.0, licenses/MaterialSymbols-Apache-2.0.txt).
 import os
 import sys
@@ -13,12 +15,12 @@ from fontTools.varLib import instancer
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "launcher", "linux", "fonts")
 
-# Roboto weights the launcher uses (launcher/ui.h fonts: body, semi-bold labels/titles, bold display, black wordmark)
-WEIGHTS = {"Regular": 400, "SemiBold": 600, "Bold": 700, "Black": 900}
+# Signika's weights: text, and labels and titles; Roboto is for the characters the others lack
+WEIGHTS = {"Regular": 400, "SemiBold": 600}
 # the characters: printable ASCII, Latin-1, the punctuation the launcher's text has (· × … – — ’ “ ” •)
 TEXT = list(range(0x20, 0x7F)) + list(range(0xA0, 0x100)) + list(range(0x2010, 0x2028)) + [0x2122]
 
-# icons by name, in the order of launcher/linux/ui_soft.cpp's table
+# icons by name, in the order of launcher/ui.cpp's table (icon_glyph)
 ICONS = ["play_arrow", "settings", "article", "album", "sports_esports", "save", "expand_more", "expand_less", "check",
          "remove", "close", "restart_alt", "folder_open", "warning", "keyboard", "info", "download", "sync", "edit", "auto_awesome",
          "arrow_back", "arrow_upward", "arrow_forward", "arrow_downward"]
@@ -27,7 +29,7 @@ ICONS = ["play_arrow", "settings", "article", "album", "sports_esports", "save",
 def cut(font, unicodes, path):
     opts = subset.Options()
     opts.layout_features = ["kern"]  # pair kerning (GPOS) only: stb_truetype reads nothing else
-    opts.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]  # copyright, names, version, licence (OFL: keep the notices)
+    opts.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14, 16, 17]  # copyright, names, version, licence (OFL: keep the notices)
     opts.notdef_outline = True
     opts.hinting = False
     s = subset.Subsetter(opts)
@@ -38,13 +40,15 @@ def cut(font, unicodes, path):
 
 
 def main():
-    if len(sys.argv) != 4:
-        sys.exit(__doc__ or "usage: make_launcher_fonts.py <Roboto.ttf> <MaterialSymbols.ttf> <codepoints>")
-    roboto, symbols, codepoints = sys.argv[1:]
+    if len(sys.argv) != 5:
+        sys.exit(__doc__ or "usage: make_launcher_fonts.py <Signika.ttf> <Roboto.ttf> <MaterialSymbols.ttf> <codepoints>")
+    signika, roboto, symbols, codepoints = sys.argv[1:]
     os.makedirs(OUT, exist_ok=True)
     for name, w in WEIGHTS.items():
-        f = instancer.instantiateVariableFont(TTFont(roboto), {"wght": w, "wdth": 100})
-        cut(f, TEXT, os.path.join(OUT, f"Roboto-{name}.ttf"))
+        f = instancer.instantiateVariableFont(TTFont(signika), {"wght": w, "GRAD": 0}, updateFontNames=True)
+        cut(f, TEXT, os.path.join(OUT, f"Signika-{name}.ttf"))
+    f = instancer.instantiateVariableFont(TTFont(roboto), {"wght": 400, "wdth": 100})
+    cut(f, TEXT, os.path.join(OUT, "Roboto-Regular.ttf"))
     # the outlined icons at 20 px optical size, regular weight, not filled
     table = {}
     with open(codepoints, encoding="utf-8") as fp:

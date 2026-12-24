@@ -1,6 +1,7 @@
-// ui.cpp - input routing, animation and the Material 3 widgets of the launcher, on the drawing primitives of a
+// ui.cpp - input routing, animation and the widgets of the launcher (their look is the web site's, look.h), on the drawing primitives of a
 // backend (ui_d2d.cpp: Direct2D on Windows; linux/ui_soft.cpp: software drawing on Linux).
 #include "ui_backend.h"
+#include "look.h"
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
@@ -38,6 +39,21 @@ bool detail::frame_finish() {
     in.wheel = 0;
     return s_animating || s_again;
 }
+
+// ui.h's glyphs (Segoe Fluent Icons) and the arrows the fonts lack, as Material Symbols
+unsigned detail::icon_glyph(unsigned c) {
+    static const struct { unsigned from, to; } map[] = {
+        {0xE768, 0xE037}, {0xE713, 0xE8B8}, {0xE8A5, 0xEF42}, {0xE958, 0xE019}, {0xE7FC, 0xEA28}, {0xE74E, 0xE161},
+        {0xE70D, 0xE5CF}, {0xE70E, 0xE5CE}, {0xE73E, 0xE668}, {0xE921, 0xE15B}, {0xE8BB, 0xE5CD}, {0xE72C, 0xF053},
+        {0xE8B7, 0xE2C8}, {0xE7BA, 0xF083}, {0xE765, 0xE312}, {0xE946, 0xE88E}, {0xE896, 0xF090}, {0xE895, 0xE627}, {0xE70F, 0xF097},
+        {0xE735, 0xE65F},
+        {0x2190, 0xE5C4}, {0x2191, 0xE5D8}, {0x2192, 0xE5C8}, {0x2193, 0xE5DB}};
+    for (const auto& m : map)
+        if (m.from == c) return m.to;
+    return 0;
+}
+// Material Symbols draw a 20-unit icon in a 24-unit em; minimize and close are larger still
+float detail::icon_scale(unsigned c) { return c == 0xE921 || c == 0xE8BB ? 2.0f : 1.25f; }
 
 Rc last_rect(int id) { auto it = s_rects.find(id); return it == s_rects.end() ? Rc{} : it->second; }
 
@@ -83,35 +99,38 @@ static u32 lerp_color(u32 a, u32 b, float t) {
 }
 
 // ---------------------------------------------------------------- buttons
-static bool button(int id, Rc r, const std::wstring& label, wchar_t glyph, bool enabled, u32 bg, u32 fg, u32 border,
-                   bool big = false) {
-    float rad = r.h / 2;
+// A plate that goes down when pressed; without a face (bg 0), words in the links' colour.
+static bool button(int id, Rc r, const std::wstring& label, wchar_t glyph, bool enabled, u32 bg, u32 side, u32 fg, bool big = false) {
+    const float rad = std::min(12.0f, r.h * 0.3f), depth = big ? 5.0f : 4.0f;
+    Rc face = {r.x, r.y, r.w, bg ? r.h - depth : r.h};
+    const u32 off = col::on_surface;
     if (!enabled) {
-        if (bg) fill(r, col::alpha(col::on_surface, 0.12f), rad);
-        if (border) stroke(r, col::alpha(col::on_surface, 0.12f), rad);
-        fg = col::alpha(col::on_surface, 0.38f);
-    } else {
-        if (bg) fill(r, bg, rad);
-        if (border) stroke(r, border, rad);
-        state_layer(r, id, fg, rad);
-    }
-    const Font tf = big ? F_TITLE : F_LABEL;
+        if (bg) {
+            fill(face, col::alpha(off, 0.08f), rad);
+            stroke(face, col::alpha(off, 0.30f), rad, 2);
+        }
+        fg = col::alpha(off, 0.55f);
+    } else if (bg) {
+        const bool down = held(id) && hovered(r);
+        look::plate(r, hovered(r) ? lerp_color(bg, 0xFFFFFFFF, bg == 0xFFFFFFFF ? 0.0f : 0.25f) : bg, side, rad, down ? 0.75f : 0.0f, depth);
+        if (bg == 0xFFFFFFFF && hovered(r)) fill(Rc{face.x, face.y + (down ? depth * 0.75f : 0), face.w, face.h}.inset(2, 2), 0x30FFAB14, rad - 2);
+        if (down) face.y += depth * 0.75f;
+    } else state_layer(r, id, fg, rad);
+    const Font tf = big ? F_HEAD : bg ? F_BUTTON : F_LABEL;
     const float gs = big ? 22.0f : 18.0f; // the glyph's box
     float tw = text_width(label, tf), gw = glyph ? gs + 8 : 0;
-    float x = r.x + (r.w - tw - gw) / 2;
-    if (glyph) icon(glyph, {x, r.y, gs, r.h}, fg, big ? F_ICON_LARGE : F_ICON);
-    text(label, {x + gw, r.y, tw + 2, r.h}, tf, fg);
+    float x = face.x + (face.w - tw - gw) / 2;
+    if (glyph) icon(glyph, {x, face.y, gs, face.h}, fg, big ? F_ICON_LARGE : F_ICON);
+    text(label, {x + gw, face.y, tw + 2, face.h}, tf, fg);
     return enabled && clicked(id, r);
 }
 
-bool button_filled(int id, Rc r, const std::wstring& l, wchar_t g, bool e) { return button(id, r, l, g, e, col::primary, col::on_primary, 0); }
-bool button_hero(int id, Rc r, const std::wstring& l, wchar_t g, bool e) {
-    return button(id, r, l, g, e, col::primary, col::on_primary, 0, true);
-}
-bool button_tonal(int id, Rc r, const std::wstring& l, wchar_t g, bool e) { return button(id, r, l, g, e, col::secondary_container, col::on_secondary_container, 0); }
-bool button_tertiary(int id, Rc r, const std::wstring& l, wchar_t g, bool e) { return button(id, r, l, g, e, col::tertiary, col::on_tertiary, 0); }
-bool button_outlined(int id, Rc r, const std::wstring& l, wchar_t g, bool e) { return button(id, r, l, g, e, 0, col::primary, col::outline); }
-bool button_text(int id, Rc r, const std::wstring& l, wchar_t g, bool e) { return button(id, r, l, g, e, 0, col::primary, 0); }
+bool button_filled(int id, Rc r, const std::wstring& l, wchar_t g, bool e) { return button(id, r, l, g, e, col::primary, col::primary_side, col::on_primary); }
+bool button_hero(int id, Rc r, const std::wstring& l, wchar_t g, bool e) { return button(id, r, l, g, e, col::primary, col::primary_side, col::on_primary, true); }
+bool button_tonal(int id, Rc r, const std::wstring& l, wchar_t g, bool e) { return button(id, r, l, g, e, 0xFFFFFFFF, 0xFFCBB27A, 0xFF1C1406); }
+bool button_tertiary(int id, Rc r, const std::wstring& l, wchar_t g, bool e) { return button(id, r, l, g, e, col::primary, col::primary_side, col::on_primary); }
+bool button_outlined(int id, Rc r, const std::wstring& l, wchar_t g, bool e) { return button(id, r, l, g, e, 0xFFFFFFFF, 0xFFCBB27A, 0xFF1C1406); }
+bool button_text(int id, Rc r, const std::wstring& l, wchar_t g, bool e) { return button(id, r, l, g, e, 0, 0, col::link); }
 
 bool icon_button(int id, Rc r, wchar_t glyph, u32 hover_bg) {
     bool h = hovered(r);
@@ -123,18 +142,14 @@ bool icon_button(int id, Rc r, wchar_t glyph, u32 hover_bg) {
 
 // ---------------------------------------------------------------- switch
 bool toggle(int id, Rc r, bool& v, bool enabled) {
-    Rc t = {r.r() - 52, r.y + (r.h - 32) / 2, 52, 32};
-    float k = anim(id, v ? 1.0f : 0.0f);
-    float alpha = enabled ? 1.0f : 0.38f;
-    u32 track = lerp_color(col::surface_highest, col::primary, k);
-    fill(t, col::alpha(track, alpha), 16);
-    if (k < 0.999f) stroke(t, col::alpha(col::outline, alpha * (1 - k)), 16, 2);
-    bool press = enabled && held(id);
-    float rad = press ? 14 : 8 + 4 * k;
-    float cx = t.x + 16 + 20 * k, cy = t.y + 16;
-    if (enabled && hovered(t)) circle(cx, cy, 20, col::alpha(v ? col::primary : col::on_surface, 0.08f));
-    circle(cx, cy, rad, col::alpha(lerp_color(col::outline, col::on_primary, k), alpha));
-    if (k > 0.5f) icon(ic::check, {cx - 8, cy - 8, 16, 16}, col::alpha(col::on_primary_container, alpha * (k - 0.5f) * 2), F_ICON);
+    Rc t = {r.r() - 54, r.y + (r.h - 30) / 2, 54, 30};
+    const float k = anim(id, v ? 1.0f : 0.0f), alpha = enabled ? 1.0f : 0.38f;
+    fill(t, col::alpha(kInk, alpha), 15);
+    fill(t.inset(2, 2), enabled ? lerp_color(col::surface_high, col::on, k) : col::surface_low, 13);
+    const float cx = t.x + 15 + 24 * k, cy = t.y + 15;
+    circle(cx, cy, 13, col::alpha(kInk, alpha));
+    circle(cx, cy, 11, enabled && hovered(t) ? 0xFFFFE29B : 0xFFFFFFFF);
+    if (k > 0.5f) icon(ic::check, {cx - 8, cy - 8, 16, 16}, col::alpha(kInk, alpha * (k - 0.5f) * 2), F_ICON);
     if (enabled && clicked(id, t.inset(-4, -4))) { v = !v; return true; }
     return false;
 }
@@ -150,34 +165,29 @@ float segmented_width(const std::vector<std::wstring>& items) {
 
 bool segmented(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool enabled) {
     float w = segmented_width(items);
-    Rc box = {r.r() - w, r.y + (r.h - 40) / 2, w, 40};
-    float alpha = enabled ? 1.0f : 0.38f;
+    const Rc box = {r.r() - w, r.y + (r.h - 38) / 2, w, 38}, inner = box.inset(2, 2);
+    const u32 ink = enabled ? 0xFF1C1406 : 0xFF7A6C4E;
     bool changed = false;
     float x = box.x;
+    fill(box, enabled ? kInk : 0xFF7A6C4E, 11);
+    fill(inner, enabled ? 0xFFFFFFFF : col::surface_low, 9);
     for (int i = 0; i < (int)items.size(); i++) {
         float sw = seg_w(items[i]);
-        Rc s = {x, box.y, sw, 40};
+        Rc s = {x, box.y, sw, box.h};
         bool sel = i == v;
-        // only the outer corners are round: clip a full pill to this segment
+        // only the outer corners are round: the whole box, clipped to this segment
+        const u32 back = sel ? (enabled ? col::on : col::surface_high) : enabled && hovered(s) ? 0xFFFFE9B5 : 0;
         push_clip(s);
-        if (sel) fill(box, col::alpha(col::secondary_container, alpha), 20);
+        if (back) fill(inner, back, 9);
         pop_clip();
-        if (enabled) {
-            push_clip(s);
-            float a = held(id * 32 + i) ? 0.10f : hovered(s) ? 0.08f : 0.0f;
-            if (a > 0) fill(box, col::alpha(col::on_surface, a), 20);
-            pop_clip();
-        }
-        u32 fg = col::alpha(sel ? col::on_secondary_container : col::on_surface, alpha);
         float tw = text_width(items[i], F_LABEL);
         float cx = s.x + (sw - tw - (sel ? 26 : 0)) / 2;
-        if (sel) { icon(ic::check, {cx, s.y, 18, 40}, fg); cx += 26; }
-        text(items[i], {cx, s.y, tw + 2, 40}, F_LABEL, fg);
-        if (i > 0) line(x, box.y, x, box.b(), col::alpha(col::outline, alpha));
+        if (sel) { icon(ic::check, {cx, s.y, 18, s.h}, ink); cx += 26; }
+        text(items[i], {cx, s.y, tw + 2, s.h}, F_LABEL, ink);
+        if (i > 0) fill({x - 1, box.y, 2, box.h}, enabled ? kInk : 0xFF7A6C4E);
         if (enabled && clicked(id * 32 + i, s) && v != i) { v = i; changed = true; }
         x += sw;
     }
-    stroke(box, col::alpha(col::outline, alpha), 20);
     return changed;
 }
 
@@ -191,17 +201,19 @@ bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool
         if (s_pop.result >= 0 && s_pop.result < (int)items.size() && s_pop.result != v) { v = s_pop.result; changed = true; }
         s_pop.result_id = 0;
     }
-    float alpha = enabled ? 1.0f : 0.38f;
+    const float alpha = enabled ? 1.0f : 0.5f;
+    const u32 ink = 0xFF1C1406;
     bool open = s_pop.open && s_pop.id == id;
-    stroke(r, col::alpha(open ? col::primary : col::outline, alpha), 8, open ? 2.0f : 1.0f);
-    if (enabled && !open) state_layer(r, id, col::on_surface, 8);
+    if (enabled) look::field(r, open);
+    else { fill(r, col::alpha(col::on_surface, 0.08f), 10); stroke(r, col::alpha(col::on_surface, 0.30f), 10, 2); }
+    if (enabled && !open && hovered(r)) fill(r.inset(2, 2), 0xFFFFF2D2, 8);
     std::wstring cur = v >= 0 && v < (int)items.size() ? items[v] : L"";
-    text(cur, {r.x + 14, r.y, r.w - 48, r.h}, F_BODY, col::alpha(col::on_surface, alpha));
+    text(cur, {r.x + 14, r.y, r.w - 48, r.h}, F_BODY, col::alpha(ink, alpha));
     float k = anim(id, open ? 1.0f : 0.0f, 22);
     // chevron flips while the menu is open
     Rc cv = {r.r() - 36, r.y, 24, r.h};
-    if (k > 0.5f) icon(ic::chevron_up, cv, col::alpha(col::on_surface_variant, alpha));
-    else icon(ic::chevron, cv, col::alpha(col::on_surface_variant, alpha));
+    if (k > 0.5f) icon(ic::chevron_up, cv, col::alpha(ink, alpha));
+    else icon(ic::chevron, cv, col::alpha(ink, alpha));
     if (enabled && clicked(id, r)) {
         s_pop.open = s_pop.fresh = true;
         s_pop.id = id;
@@ -217,6 +229,7 @@ bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool
 void popups() {
     if (!s_pop.open) return;
     s_pop.drawing = true;
+    look::use_board();
     // a tap is press and release in one frame: the one that opened the menu neither picks the item that appears
     // under the pointer nor closes the menu again
     const bool fresh = s_pop.fresh;
@@ -233,17 +246,14 @@ void popups() {
     if (maxs > 0 && m.in(in.mx, in.my)) s_pop.scroll = std::clamp(s_pop.scroll - in.wheel * ih * 2, 0.0f, maxs);
     if (!s_anim.count(0x7FFF0000 + s_pop.id)) s_anim[0x7FFF0000 + s_pop.id] = 0.0f;
     float k = anim(0x7FFF0000 + s_pop.id, 1.0f, 24); // grows in from the field
-    // shadow (elevation 2), then the container
-    fill({m.x, m.y + 2, m.w, m.h}, 0x40000000, 12);
-    fill({m.x - 1, m.y + 1, m.w + 2, m.h + 3}, 0x26000000, 13);
     Rc grow = {m.x, m.y, m.w, m.h * (0.85f + 0.15f * k)};
-    fill(grow, col::surface_container, 12);
+    look::board({grow.x - 2, grow.y - 2, grow.w + 4, grow.h + 9}, 14);
     push_clip(grow);
     for (int i = 0; i < (int)s_pop.items.size(); i++) {
         Rc it = {m.x, m.y + 8 + ih * i - s_pop.scroll, m.w, ih};
         if (it.b() <= m.y || it.y >= m.b()) continue;
         bool sel = i == s_pop.selected;
-        if (sel) fill(it, col::alpha(col::secondary_container, 1.0f), 0);
+        if (sel) fill(it, col::on, 0);
         state_layer(it, 0x7FFE0000 + i, col::on_surface, 0);
         if (sel) icon(ic::check, {it.x + 12, it.y, 20, ih}, col::on_secondary_container);
         text(s_pop.items[i], {it.x + 44, it.y, it.w - 56, ih}, F_BODY, sel ? col::on_secondary_container : col::on_surface);
@@ -280,10 +290,11 @@ bool slider(int id, Rc r, int& v, int lo, int hi, bool enabled) {
     }
     float t = (float)(v - lo) / (hi - lo);
     float x = r.x + r.w * t;
-    fill({r.x, cy - 2, r.w, 4}, col::alpha(col::secondary_container, alpha), 2);
-    fill({r.x, cy - 2, x - r.x, 4}, col::alpha(col::primary, alpha), 2);
-    if (enabled && (hovered(hit) || held(id))) circle(x, cy, 20, col::alpha(col::primary, held(id) ? 0.12f : 0.08f));
-    circle(x, cy, 10, col::alpha(col::primary, alpha));
+    fill({r.x - 6, cy - 6, r.w + 12, 12}, col::alpha(kInk, alpha), 6);
+    fill({r.x - 4, cy - 4, r.w + 8, 8}, 0xFFFFFFFF, 4);
+    fill({r.x - 4, cy - 4, x - r.x + 4, 8}, col::on, 4);
+    circle(x, cy, 12, col::alpha(kInk, alpha));
+    circle(x, cy, 10, enabled && (hovered(hit) || held(id)) ? 0xFFFFC75C : col::primary);
     return changed;
 }
 } // namespace ui
