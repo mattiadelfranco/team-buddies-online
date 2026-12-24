@@ -131,6 +131,8 @@ void hold_models(const std::vector<Entry>& order, const std::unordered_map<int, 
     for (size_t i = 0; i < order.size(); i++)
         if (order[i].obj) { auto r = range.insert({order[i].obj, {i, i}}); r.first->second.second = i; }
     std::unordered_map<u32, Box> squares;
+    struct Wait { int obj; size_t first, end, last; Box box; u32 at; };
+    std::vector<Wait> waits;
     for (const auto& m : range) {
         Box b;
         for (u32 a : s_models[m.first]) grow(b, a);
@@ -147,12 +149,24 @@ void hold_models(const std::vector<Entry>& order, const std::unordered_map<int, 
             while (i > m.second.first && order[i - 1].obj) i--; // the ground's packet before it
             if (i > m.second.first) last = std::max(last, i - 1);
         }
-        if (!last) continue;
-        u32 end = 0;
-        for (size_t i = m.second.first; i < last; i++)
-            if (order[i].obj == m.first && s_held.insert(order[i].addr).second) { s_after[order[last].addr].push_back(order[i].addr); end = order[i].addr; }
-        if (end) s_holds.push_back({m.second.first, last, end, b, m.first});
+        waits.push_back({m.first, m.second.first, m.second.second, last, b, 0});
     }
+    // what the game draws over a model that waits (who stands before a trunk) waits as long, and all of them keep their order
+    for (bool more = true; more;) {
+        more = false;
+        for (const Wait& a : waits)
+            if (a.last) for (Wait& b : waits)
+                if (b.last < a.last && b.first < a.last && b.end > a.first && b.box.x0 <= a.box.x1 && b.box.x1 >= a.box.x0 && b.box.y0 <= a.box.y1 && b.box.y1 >= a.box.y0) { b.last = a.last; more = true; }
+    }
+    std::unordered_map<int, Wait*> by;
+    for (Wait& w : waits) if (w.last) by[w.obj] = &w;
+    for (size_t i = 0; i < order.size(); i++) {
+        if (!order[i].obj) continue;
+        const auto w = by.find(order[i].obj);
+        if (w == by.end() || i >= w->second->last || !s_held.insert(order[i].addr).second) continue;
+        s_after[order[w->second->last].addr].push_back(w->second->at = order[i].addr);
+    }
+    for (const Wait& w : waits) if (w.at) s_holds.push_back({w.first, w.last, w.at, w.box, w.obj});
 }
 
 // The camera of every view. A corner's place on the screen is known more finely than its pixel only by that pixel
