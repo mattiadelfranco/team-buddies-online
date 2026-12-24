@@ -6,7 +6,7 @@
 // packets are left out and the port's shapes are drawn at the last of them. What lies on the ground (shadows, the marks of
 // explosions, the sight's ring) is cut into the ground's squares, each piece drawn right after its square, so that hills and models cover it as they do the
 // ground.
-// European build: where things are in memory is in NOTE-EFFETTI.md.
+// European build: where things are in memory is in NOTE-EFFETTI.md on the branch hd-tutto.
 #include "hd_solid.h"
 #include "hd_paint.h"
 #include "hd_world.h"
