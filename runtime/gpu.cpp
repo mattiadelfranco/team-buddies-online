@@ -1212,6 +1212,15 @@ static void draw_polygon() {
                 for (int k = 0; k < 3; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw, 0, 0, 0};
                 const float l = hd_picture_light(q, v[0].g);
                 for (int k = 0; k < n; k++) { v[k].u = hd_picture_half(p) ? (v[k].u & 127) / 2 : v[k].u & 63; v[k].v = hd_picture_half(p) ? (v[k].v & 127) / 2 : v[k].v & 63; v[k].g = (u8)std::min(255.f, 240 * l + 0.5f); } // 240: as painted
+                if (!hd_picture_plain(p)) for (int t = 0; t < n - 2; t++) { // corners in one line of the picture: one of them a texel aside, or nothing is drawn there
+                    int k = n == 4 ? 3 * t : 0, a = 1, b = 2; // the corner the other half does not share; of a triangle, the one across from the longest side
+                    auto far = [&](int i, int j) { return std::abs(v[i].u - v[j].u) + std::abs(v[i].v - v[j].v); };
+                    if (n == 3) for (int i = 1; i < 3; i++) if (far((i + 1) % 3, (i + 2) % 3) > far(a, b)) { k = i; a = (i + 1) % 3; b = (i + 2) % 3; }
+                    const int du = v[b].u - v[a].u, dv = v[b].v - v[a].v;
+                    if (du * (v[k].v - v[a].v) != dv * (v[k].u - v[a].u)) continue;
+                    u8& c = std::abs(dv) >= std::abs(du) ? v[k].u : v[k].v;
+                    c = (u8)(c ? c - 1 : 1);
+                }
                 if (hd_picture_plain(p)) for (int k = 0; k < n; k++) { v[k].u = k & 1 ? 63 : 0; v[k].v = k & 2 ? 63 : 0; }
             }
             const bool own = !h.look && p < 0 && hd_src_plant(h.obj); // a plant in the game's own picture or colours
