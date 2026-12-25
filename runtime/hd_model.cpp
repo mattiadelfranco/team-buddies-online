@@ -314,12 +314,6 @@ const HdBuddy* hd_model_shown(int which, float line_w, int view) {
     b.colour = s.col == 0xB2B2B2 ? 0xFFFFFF : s.col == 0x191919 ? 0x2A2626 : s.col;
     return &b;
 }
-const std::vector<HdVertex>& hd_model_draw(const HdBuddy* b) {
-    static std::vector<HdVertex> out;
-    out.clear();
-    if (b) hd_buddy_draw(*b, out);
-    return out;
-}
 
 // ---------------------------------------------------------------- pictures: flat faces painted with exact shapes
 // A face keeps the game's corners; instead of the texels between its corners of the picture it shows the port's shapes

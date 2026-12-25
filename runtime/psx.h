@@ -193,6 +193,7 @@ struct VertexF {             // sub-pixel position, for in-between frames
 };
 struct HdVertex { float x, y, w; u8 r, g, b; };  // the HD trial's own shapes: triangles of plain colours
 struct HdBackVertex { float x, y, w, u, v; u8 rgb[3]; s8 cell; }; // the HD trial's backdrop: triangles, cell of its picture (-1 plain colours)
+struct HdBuddy; // hd_buddy.h
 struct Renderer {
     virtual ~Renderer() {}
     virtual void triangle(const Vertex* v, int flags, const GpuDrawState& st) = 0;
@@ -209,6 +210,7 @@ struct Renderer {
     virtual void hd_wait() {}                     // until no ground piece is still being read for what was drawn so far
     // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
     virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi = false, float over = 0) {} // over: so much of them covers what is there
+    virtual bool hd_buddy(const HdBuddy& b, float dx, float dy, const GpuDrawState& st) { return false; } // a part of one (hd_buddy.h); false: nothing of it is seen
     virtual bool hd_back_picture(const u32* rgba, int w, int h) { return false; } // the backdrop's picture; false: cannot draw it
     virtual void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr = 0x0E0D0D) {}
@@ -232,7 +234,7 @@ void interp_rec_poly(const Vertex* v, int n, int flags, const GpuDrawState& st);
 void interp_rec_rect(s32 x, s32 y, s32 w, s32 h, u32 color, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy);
 void interp_rec_line(const Vertex& a, const Vertex& b, int flags, const GpuDrawState& st);
 void interp_rec_fill(int x, int y, int w, int h, u32 color);
-struct HdBuddy; // the HD trial's own (hd_buddy.h), drawn anew in every picture
+// the HD trial's own, drawn anew in every picture
 void interp_rec_buddy(const HdBuddy& b, int offx, int offy, const GpuDrawState& st);
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st); // hd_model's, moved by ox, oy
 void interp_flip(const DisplayInfo& d);    // the game showed a new frame (display start changed)

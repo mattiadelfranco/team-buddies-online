@@ -82,7 +82,6 @@ void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& 
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over = 0, const HdVertex* was = nullptr); // was: where the same places were in the frame before
 struct HdBuddy;                // hd_buddy.h
 const HdBuddy* hd_model_shown(int which, float line_w, int view); // how it is seen now, null: nothing to draw
-const std::vector<HdVertex>& hd_model_draw(const HdBuddy* b);     // triangles on the screen, and a line around it
 
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
 struct HdPoint { float x, z; u8 r, g, b, net = 0; }; // net: what of a liquid moves there: 1 .. 127 how much of the net of light, from HD_GLINT on where along a stroke

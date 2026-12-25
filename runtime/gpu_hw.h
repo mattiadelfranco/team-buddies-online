@@ -803,7 +803,10 @@ struct HwRenderer : Renderer {
                 for (int i = 0; i < 3; i++) t.burnt[k][i] = burnt[k] ? burnt[k][i] : 1;
             }
             card.tris.push_back(t);
-            card.draws.push_back({batch.size(), piece.card, st.hd_net, batch_scissor.x0, batch_scissor.y0, batch_scissor.x1, batch_scissor.y1});
+            HdCard::Draw& d = card_among(HdCard::GROUND);
+            d.first = (u32)card.tris.size() - 1;
+            d.what = piece.card;
+            d.net = st.hd_net;
             return;
         }
         if (!hd_jobs.empty() && hd_jobs_net != st.hd_net) hd_wait(); // one net of light for all that wait
@@ -829,6 +832,17 @@ struct HwRenderer : Renderer {
     // The ground in the card's memory (hd_card.h). A renderer that can makes the buffers and draws card.draws among the batch.
     HdCard card;
     virtual bool card_make() { return false; } // one more page
+    virtual bool card_models() { return false; } // room for card.models
+    virtual bool card_body(int pic) { return false; } // that body is there, put there now if need be
+
+    HdCard::Draw& card_among(HdCard::How how) { // one more thing to draw, after what is in the batch now
+        HdCard::Draw d = {};
+        d.how = how;
+        d.before = batch.size();
+        d.x0 = batch_scissor.x0; d.y0 = batch_scissor.y0; d.x1 = batch_scissor.x1; d.y1 = batch_scissor.y1;
+        card.draws.push_back(d);
+        return card.draws.back();
+    }
 
     void card_page() { // somewhere to put a piece
         if (card.may_grow()) {
@@ -959,6 +973,30 @@ struct HwRenderer : Renderer {
         hd_jobs.clear();
     }
 
+    // n vertices of card.models, for the state prepare() was last given, all moved by dx, dy; card_room() before that: false,
+    // they go into the batch
+    bool card_room(size_t n) {
+        if (!HdCard::on() || n > HdCard::MODELS || !card_models()) return false;
+        if (card.models.size() + n > HdCard::MODELS) flush();
+        return true;
+    }
+    HdVertex* card_take(size_t n, float dx, float dy, const GpuDrawState& st) {
+        const HdCard::Draw::Moved moved = {dx, dy, hv(0, 0, 0, 0, 0, 0, 0, 0, st).a1, 0};
+        const size_t first = card.models.size();
+        card.models.resize(first + n);
+        const HwRect& c = batch_scissor;
+        HdCard::Draw* l = card.draws.empty() ? nullptr : &card.draws.back();
+        if (l && l->how == HdCard::MODEL && l->before == batch.size() && l->x0 == c.x0 && l->y0 == c.y0 && l->x1 == c.x1 && l->y1 == c.y1 && l->kind == batch_kind &&
+            (!l->kind || (l->mode == batch_mode && l->over == batch_over)) && !memcmp(&l->moved, &moved, sizeof moved)) l->n += (u32)n; // more of what came just before
+        else {
+            HdCard::Draw& d = card_among(HdCard::MODEL);
+            d.first = (u32)first; d.n = (u32)n;
+            d.kind = batch_kind; d.mode = batch_mode; d.over = batch_over;
+            d.moved = moved;
+        }
+        return card.models.data() + first;
+    }
+
     // a face with a picture of the port's own (hd_model.cpp), in the game's light
     void hd_picture(const VertexF* v, const GpuDrawState& st) {
         if (st.hd_under >= 0) {
@@ -979,9 +1017,14 @@ struct HwRenderer : Renderer {
         const HdPiece& piece = hd_picture_piece(st.hd_tile - HD_PICTURE, uv);
         const float x0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), x1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
         const float y0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), y1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
+        size_t corners = 0;
+        for (const HdShape& sh : piece.shapes) corners += (size_t)std::max(std::min<int>(sh.n, 40) - 2, 0) * 3;
+        const bool stream = corners && card_room(corners);
         prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
         GpuDrawState s = st;
         s.dither = false;
+        HdVertex* to = stream ? card_take(corners, 0, 0, s) : nullptr;
+        HdVertex at[40];
         HwVertex p[40];
         for (const HdShape& sh : piece.shapes) {
             const int n = std::min<int>(sh.n, 40);
@@ -990,10 +1033,13 @@ struct HwRenderer : Renderer {
                 const float dx = q.x - uv[0][0], dy = q.z - uv[0][1], b1 = (dx * cy - dy * cx) / det, b2 = (bx * dy - by * dx) / det, b0 = 1 - b1 - b2;
                 const float w0 = b0 * v[0].w, w1 = b1 * v[1].w, w2 = b2 * v[2].w, w = w0 + w1 + w2, l = (b0 * v[0].g + b1 * v[1].g + b2 * v[2].g) / 240.f;
                 auto lit = [l](u8 c) { return (u8)std::clamp(c * l + 0.5f, 0.f, 255.f); };
-                p[k] = hv((w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w, (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w, lit(q.r), lit(q.g), lit(q.b), 0, 0, 0, s);
+                at[k] = {(w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w, (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w, w, lit(q.r), lit(q.g), lit(q.b)};
+                if (stream) continue;
+                p[k] = hv(at[k].x, at[k].y, at[k].r, at[k].g, at[k].b, 0, 0, 0, s);
                 p[k].w = w;
             }
-            hd_fan(p, n);
+            if (!stream) hd_fan(p, n);
+            else for (int k = 2; k < n; k++) { *to++ = at[0]; *to++ = at[k - 1]; *to++ = at[k]; }
         }
     }
 
@@ -1001,11 +1047,16 @@ struct HwRenderer : Renderer {
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
         for (int k = 0; k < n; k++) { x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x); y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y); }
         if (x1 < x0 || x1 - x0 > 2048 || y1 - y0 > 2048) return;
+        const bool stream = card_room((size_t)n);
         next_over = over;
         prepare(semi || over != 0 ? PF_SEMI : 0, st, semi || over != 0 ? 1 : 0, (int)std::floor(x0 + dx), (int)std::floor(y0 + dy), (int)std::ceil(x1 + dx), (int)std::ceil(y1 + dy));
         next_over = 0;
         GpuDrawState s = st;
         s.dither = false;
+        if (stream) {
+            memcpy(card_take((size_t)n, dx, dy, s), v, (size_t)n * sizeof *v);
+            return;
+        }
         const size_t from = batch.size();
         batch.resize(from + (size_t)n, hv(0, 0, 0, 0, 0, 0, 0, 0, s)); // they differ in place and colour only
         for (int k = 0; k < n; k++) {
@@ -1013,6 +1064,28 @@ struct HwRenderer : Renderer {
             o.x = v[k].x + dx; o.y = v[k].y + dy; o.w = v[k].w;
             o.color = v[k].r | (v[k].g << 8) | (v[k].b << 16) | 0xFF000000u;
         }
+    }
+
+    bool hd_buddy(const HdBuddy& b, float dx, float dy, const GpuDrawState& st) override {
+        static std::vector<HdVertex> v;
+        HdBody body;
+        const int pic = hd_buddy_pic(b);
+        if (!hd_buddy_draw(b, v, HdCard::on() && pic >= 0 && card_body(pic) ? &body : nullptr)) {
+            if (!v.empty()) hd_model(v.data(), (int)v.size(), dx, dy, st, false, 0);
+            return !v.empty();
+        }
+        if (body.at) hd_model(v.data(), (int)body.at, dx, dy, st, false, 0);
+        prepare(0, st, 0, (int)std::floor(body.x0 + dx), (int)std::floor(body.y0 + dy), (int)std::ceil(body.x1 + dx), (int)std::ceil(body.y1 + dy));
+        GpuDrawState s = st;
+        s.dither = false;
+        body.seen.screen[0] += dx; body.seen.screen[1] += dy;
+        body.seen.how[0] = hv(0, 0, 0, 0, 0, 0, 0, 0, s).a1;
+        HdCard::Draw& d = card_among(HdCard::BODY);
+        d.pic = (u32)pic;
+        d.body = (u32)card.bodies.size();
+        card.bodies.push_back(body.seen);
+        if (body.at < v.size()) hd_model(v.data() + body.at, (int)(v.size() - body.at), dx, dy, st, false, 0);
+        return true;
     }
 
     // the backdrop: plain colours, or the picture hd_back_picture() was given, drawn through the shader's way for button

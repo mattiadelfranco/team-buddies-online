@@ -510,6 +510,30 @@ bool put_body(const View& v, const HdBuddy& b, std::vector<HdVertex>& out) {
     return true;
 }
 
+// put_body() for the card. false: too near for it, or so large that hd_model() may leave the buddy out
+bool body_seen(const View& v, const HdBuddy& b, HdBody& o) {
+    HdBodySeen& s = o.seen;
+    s = {};
+    for (int r = 0; r < 3; r++) { for (int c = 0; c < 3; c++) s.m[r][c] = (float)v.m[r][c]; s.m[r][3] = (float)v.at[r]; s.row[r] = v.row[r]; }
+    s.screen[0] = v.ox; s.screen[1] = v.oy; s.screen[2] = v.h; s.screen[3] = v.wide;
+    s.row[3] = v.k;
+    s.eye[0] = v.eye.x; s.eye[1] = v.eye.y; s.eye[2] = v.eye.z; s.eye[3] = b.frozen && !b.white ? .46f : 0;
+    s.light[0] = v.light.x; s.light[1] = v.light.y; s.light[2] = v.light.z; s.light[3] = b.white;
+    const Rgb trim = rgb(b.team == 8 ? 0xF4F4F0 : 0xF7DC00);
+    for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) s.cloth[k][i] = TEAMS[b.team][k][i];
+    s.cloth[2][0] = trim.r; s.cloth[2][1] = trim.g; s.cloth[2][2] = trim.b;
+    o.x0 = o.y0 = 1e9f; o.x1 = o.y1 = -1e9f;
+    const float grown = std::max(v.k, 0.f), r = (R + grown) * 1.09f; // eight corners outside the circle
+    for (int e = 0; e < 2; e++) for (int i = 0; i < 8; i++) {
+        const float th = (float)i * .7853982f;
+        const View::Seen c = v.lift({e ? FOOT + TALL + grown : FOOT - grown, r * std::cos(th), r * std::sin(th)});
+        if (c.w < 16) return false;
+        const HdVertex q = v.place(c);
+        o.x0 = std::min(o.x0, q.x); o.x1 = std::max(o.x1, q.x); o.y0 = std::min(o.y0, q.y); o.y1 = std::max(o.y1, q.y);
+    }
+    return o.x1 - o.x0 < 1024 && o.y1 - o.y0 < 1024;
+}
+
 // a flat sign facing the screen, by its place from the top of the hat: to the right, up, and its side, in the drawings' measure
 void put_sign(const View& v, int pic, float right, float up, float side, std::vector<HdVertex>& out) {
     const View::Seen top = v.lift({FOOT + TALL, 0, 0});
@@ -530,19 +554,66 @@ void put_sign(const View& v, int pic, float right, float up, float side, std::ve
 }
 } // namespace
 
-void hd_buddy_draw(const HdBuddy& b, std::vector<HdVertex>& out) {
+int hd_buddy_pic(const HdBuddy& b) { return b.part == HdBuddy::BODY ? b.look * MOODS + b.mood : -1; }
+
+HdBodyShape hd_buddy_shape(int pic) { // what put_body() reads, in its order
+    HdBodyShape o;
+    const Grid& g = grid();
+    auto whole = [](float k) { return (s16)std::lround(std::clamp(k, -1.f, 1.f) * 32767); };
+    auto point = [&](int cell, float x, float y, Rgb c, int slot) {
+        const int n = cell / AROUND * LINE + cell % AROUND;
+        const float w[4] = {(1 - x) * (1 - y), x * (1 - y), (1 - x) * y, x * y};
+        const V3 p = g.p[n] * w[0] + g.p[n + 1] * w[1] + g.p[n + LINE] * w[2] + g.p[n + LINE + 1] * w[3];
+        const V3 out = g.n[n] * w[0] + g.n[n + 1] * w[1] + g.n[n + LINE] * w[2] + g.n[n + LINE + 1] * w[3], f = g.face[cell];
+        o.points.push_back({{p.x, p.y, p.z}, {whole(out.x), whole(out.y), whole(out.z), 0}, {whole(f.x), whole(f.y), whole(f.z), whole(dot(f, g.p[n]) / 512)},
+                            {(u8)(c.r + .5f), (u8)(c.g + .5f), (u8)(c.b + .5f)}, (u8)slot});
+    };
+    auto cells = [&](Rgb c, int slot) {
+        for (int i = 0; i < AROUND * ROWS; i++) {
+            const size_t from = o.points.size();
+            for (int m = 0; m < 4; m++) point(i, (float)(m & 1), (float)(m >> 1), c, slot);
+            for (int k : {0, 1, 2, 1, 3, 2}) o.corners.push_back((u16)(from + (size_t)k));
+        }
+    };
+    cells({13, 13, 14}, 4);
+    o.line = (u32)o.corners.size();
+    for (int k = 0; k < PICS[pic][1]; k++) {
+        const int op = PIC_OPS[PICS[pic][0] + k];
+        const u32 colour = OPS[op].colour;
+        const Rgb plain = colour < 0x1000000 ? rgb(colour) : Rgb{255, 255, 255};
+        const int slot = colour >= 0x1000000 && colour <= 0x3000000 ? (int)(colour >> 24) : 0;
+        const Area& a = area(op);
+        if (a.whole) cells(plain, slot);
+        else for (const Bit& s : a.bits) {
+            const size_t from = o.points.size();
+            const int j = s.cell / AROUND, n = std::min<int>(s.n, 8);
+            for (int m = 0; m < n; m++) {
+                const float x = a.at[s.first + (u32)m][0], y = a.at[s.first + (u32)m][1];
+                point(s.cell, x, y, colour >= 0x4000000 ? face_colour(g.y[j] + (g.y[j + 1] - g.y[j]) * y, colour == 0x5000000) : plain, slot);
+            }
+            for (int m = 2; m < n; m++) for (int c : {0, m - 1, m}) o.corners.push_back((u16)(from + (size_t)c));
+        }
+        if (!k) o.first = (u32)o.corners.size() - o.line;
+    }
+    if (o.points.size() > 65536) o = HdBodyShape();
+    return o;
+}
+
+bool hd_buddy_draw(const HdBuddy& b, std::vector<HdVertex>& out, HdBody* body) {
     out.clear();
     View v;
-    if (b.part == HdBuddy::NONE || b.part == HdBuddy::HIDDEN || !view_of(b, v)) return;
+    if (b.part == HdBuddy::NONE || b.part == HdBuddy::HIDDEN || !view_of(b, v)) return false;
     std::vector<const Thing*> things;
     if (b.part != HdBuddy::BODY) {
         for (const Thing& t : limb(b.part)) things.push_back(&t);
         if (!put_things(v, things, 0, b, out)) out.clear();
-        return;
+        return false;
     }
     for (const Thing& t : worn(b.look)) things.push_back(&t);
     if (b.frozen) for (const Thing& t : worn(ICE)) things.push_back(&t);
-    if (!put_things(v, things, -1, b, out) || !put_body(v, b, out) || !put_things(v, things, 1, b, out)) { out.clear(); return; }
+    const bool card = body && body_seen(v, b, *body);
+    auto middle = [&] { if (card) body->at = out.size(); return card || put_body(v, b, out); };
+    if (!put_things(v, things, -1, b, out) || !middle() || !put_things(v, things, 1, b, out)) { out.clear(); return false; }
     if (b.asleep) for (int i = 0; i < 2; i++) { // one after the other, up and away
         const float t = std::fmod(b.clock / 2.4f + (float)i * .5f, 1.f), size = std::min(1.f, std::min(t, 1 - t) * 6);
         put_sign(v, ASLEEP, .50f + .62f * t, .05f + .70f * t, (.34f + .26f * t) * size, out);
@@ -552,4 +623,5 @@ void hd_buddy_draw(const HdBuddy& b, std::vector<HdVertex>& out) {
         const float size = std::min(1.f, std::min(b.heal, 1 - b.heal) * 8);
         for (const float (&p)[3] : AT) put_sign(v, HEALED, p[0], p[1] + .35f * b.heal, p[2] * size, out);
     }
+    return card;
 }
