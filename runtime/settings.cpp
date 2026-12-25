@@ -115,6 +115,7 @@ void settings_load(const std::string& path) {
     B("widescreen_hack", s.widescreen);
     B("widescreen_2d", s.widescreen_2d);
     B("hd_graphics", s.hd_graphics);
+    B("anti_aliasing_chosen", s.aa_chosen);
     I("hud_scale", s.hud_scale);
     // versions with the original HUD wrote hud_style, and always the 100 that was their default: today's default instead, once
     if (kv.count("hud_style") && s.hud_scale == 100) s.hud_scale = Settings{}.hud_scale;
@@ -266,6 +267,8 @@ bool settings_save(const std::string& path) {
         f << "; anti_aliasing (hardware renderer, F1): off, fxaa, msaa2x/4x (polygon edges), ssaa2x/4x (edges and\n";
         f << "; textures; with hd_graphics the same as msaa)\n";
         f << "anti_aliasing = " << k_aa_names[std::clamp(s.anti_aliasing, 0, AA_COUNT - 1)] << "\n";
+        f << "; false: the first time HD graphics are turned on in the launcher, msaa comes on with them if it is off\n";
+        f << "anti_aliasing_chosen = " << b(s.aa_chosen) << "\n";
         f << "; aspect: 4:3, 16:9, wide (fills the window's shape), stretch or pixels (whole-number scaling;\n";
         f << "; 16:9 with hd_graphics) (F6)\n";
         f << "aspect = " << k_aspect_names[std::clamp(s.aspect, 0, ASPECT_COUNT - 1)] << "\n";

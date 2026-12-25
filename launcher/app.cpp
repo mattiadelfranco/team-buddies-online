@@ -497,11 +497,13 @@ static void game_exited(int code) {
         return;
     }
     s_solo_again = false;
-    const bool hd = g_settings.hd_graphics;
+    const bool hd = g_settings.hd_graphics, aa_chosen = g_settings.aa_chosen;
+    const int aa = g_settings.anti_aliasing;
     settings_load(s_ini); // the game saves hotkey changes (F2-F11) on exit
     if (s_hd_touched) { // and the HD graphics as it had them when it started
         g_settings.hd_graphics = hd;
         if (hd) g_settings.renderer = 1;
+        if (hd && aa_chosen && !g_settings.aa_chosen) { g_settings.anti_aliasing = aa; g_settings.aa_chosen = true; } // MSAA that came on with them
         s_hd_touched = false;
         save();
     }
@@ -852,6 +854,8 @@ static void title_bar() {
 
 // The HD graphics' switch, on every page: whoever is about to play sees it. The game reads hd_graphics when it starts
 // and draws them only with the hardware renderer, so turning them on picks that too.
+// The first time they come on, so does MSAA where anti-aliasing is off: their shapes are all edges.
+static int recommended_aa(); // below
 static void hd_switch(Rc r) {
     using namespace ui;
     Settings& s = g_settings;
@@ -870,9 +874,14 @@ static void hd_switch(Rc r) {
     const bool renderer = on && s.renderer != 1;
     s.hd_graphics = on;
     if (on) s.renderer = 1;
+    const bool smooth = on && !s.aa_chosen && s.anti_aliasing == AA_OFF;
+    if (smooth) s.anti_aliasing = recommended_aa();
+    if (on) s.aa_chosen = true;
     s_hd_touched = s_game;
     save();
-    if (renderer) snack(L"HD graphics need the hardware renderer: it's on too.");
+    const std::wstring msaa = L"MSAA " + std::to_wstring(aa_samples(s.anti_aliasing)) + L"x";
+    if (renderer) snack(smooth ? L"HD graphics need the hardware renderer: it's on too, with " + msaa + L"." : L"HD graphics need the hardware renderer: it's on too.");
+    else if (smooth) snack(msaa + L" is on too, for smooth edges. You can change it in Settings.");
 }
 
 // the disc and the HD switch, on every page; what plays the disc is on the pages
@@ -1207,7 +1216,11 @@ static int part_of_monitor(int most) {
 }
 
 // enough samples for smooth edges, fewer where the resolution already has more pixels than the screen's lines need
-static int recommended_aa(int scale) { return scale <= 6 ? AA_MSAA4 : AA_MSAA2; }
+static int recommended_aa() {
+    int ow, oh;
+    picture_size(g_settings, ow, oh);
+    return screen_scale(g_settings, ow, oh, false) <= 6 ? AA_MSAA4 : AA_MSAA2;
+}
 
 // "Recommended": a good picture at a fair price in one click. The hardware renderer at the resolution that fills the
 // window or screen, MSAA, Smooth textures, true color and V-Sync. The frame rate is what costs the most, as every
@@ -1219,7 +1232,8 @@ static void recommend() {
     const int fill = screen_scale(s, ow, oh, false);
     s.renderer = 1;
     s.scale = SCALE_SCREEN;
-    s.anti_aliasing = recommended_aa(fill);
+    s.anti_aliasing = recommended_aa();
+    s.aa_chosen = true;
     s.texture_filter = TEX_BILINEAR;
     s.frame_rate = part_of_monitor(settings_hd(s) ? 90 : 165);
     s.vsync = true;
@@ -1489,7 +1503,7 @@ static void page_settings() {
                            : aav == AA_FXAA ? L"A light blur over the whole picture. Text goes a bit soft."
                            : aa_per_sample(aav) ? L"Smooths edges and textures, the heavy one"
                            : L"Smooths 3D edges, text stays sharp";
-        if (dropdown(ID_AA, row(2, L"Anti-aliasing", aasub, 240, hw), aa, aav, hw)) { s.anti_aliasing = aav; save(); }
+        if (dropdown(ID_AA, row(2, L"Anti-aliasing", aasub, 240, hw), aa, aav, hw)) { s.anti_aliasing = aav; s.aa_chosen = true; save(); }
         // frame rate: the game's own, fixed rates or the monitor's; a rate typed into the ini keeps an entry
         const int mhz = monitor_hz();
         std::vector<int> rv = {0, 60, 120, 144, 165, 240};

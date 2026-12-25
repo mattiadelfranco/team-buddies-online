@@ -18,6 +18,7 @@
   between 60 and 90, without them the monitor's up to 165; MSAA 4x, or 2x above 6x; Smooth textures.
 - With HD graphics on, the options made for the original's pixels are not offered and do not count: the xBR and AI texture
   filters, SSAA, 15-bit color and the "Pixels" aspect. What you had chosen comes back when HD is off.
+- The first time you turn HD graphics on, MSAA comes on with them if anti-aliasing is off. It stays as you set it from then on.
 - MSAA 8x and SSAA 8x are gone: full-screen the game already drew them with 4 samples. Settings with them now say 4x.
 
 ### Fixed

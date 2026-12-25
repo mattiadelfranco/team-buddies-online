@@ -882,6 +882,7 @@ void hotkey(int f, bool shift) {
     case 1:
         g_settings.anti_aliasing = (settings_aa(g_settings) + 1) % AA_COUNT;
         if (settings_aa(g_settings) != g_settings.anti_aliasing) g_settings.anti_aliasing = AA_OFF; // past the last one for HD
+        g_settings.aa_chosen = true;
         plog("anti-aliasing %s\n", k_aa_names[g_settings.anti_aliasing]);
         break;
     case 7:

@@ -45,6 +45,7 @@ struct Settings {
                                // FRAME_RATE_MONITOR = the monitor's refresh rate (hardware renderer)
     bool frame_low_latency = false; // with in-between frames: one vblank less behind (interp.cpp pick); ini only
     int anti_aliasing = AA_OFF;
+    bool aa_chosen = false;    // the player picked an anti-aliasing, or the launcher turned it on with HD: it does not do so again
     bool widescreen = true;    // GTE widescreen hack (16:9 out of the box; the HUD stays in the corners: widescreen_2d)
     bool widescreen_2d = true; // with it: frames without 3D at 4:3, the HUD at its proper width (gpu.cpp)
     bool hd_graphics = false;  // the HD graphics (BETA): hardware renderer only, read when the game starts
