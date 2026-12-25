@@ -142,5 +142,5 @@ bool hd_tree_near(int x, int z);
 void hd_trees_anew(); // the map is another one: forgets the trees of the last and finds its own
 // hd_neon.cpp: the virtual maps
 bool hd_neon_pad(int x, int z); // one of its pads, which stays the game's
-bool hd_neon_read(u32 tiles, u32 vertices); // false: this is not one
+bool hd_neon_read(u32 tiles, u32 vertices, int side = 64); // of a map that many squares wide; false: this is not one
 void hd_neon_paint(int x, int z, int out, HdPiece& piece);
