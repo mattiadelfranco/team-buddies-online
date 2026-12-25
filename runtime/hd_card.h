@@ -1,7 +1,8 @@
 // hd_card.h - what of the HD look the graphics card works out from its own memory, drawn among the ordinary batch.
-// The ground: each painted piece of a square goes there once, when it is
-// first seen; per picture and triangle only the three corners the game has worked out follow, and vs_ground (gpu.hlsl) does
-// there what HwRenderer::hd_job() does on the processor. This is what is kept where; gpu_hw.h fills it, the renderers draw it.
+// The ground: each painted piece of a square goes there once, when it is first seen; per picture and triangle only the three
+// corners the game has worked out follow, and vs_ground (gpu.hlsl) does there what HwRenderer::hd_job() does on the processor.
+// Buddies' bodies are there as well (vs_body); other models follow anew for every picture (vs_model).
+// This is what is kept where; gpu_hw.h fills it, the renderers draw it.
 // TB_HD_CARD=0 (test aid): worked out on the processor, as where the card has no room for it.
 #pragma once
 #include "hd_buddy.h"
