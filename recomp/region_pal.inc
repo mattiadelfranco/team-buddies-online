@@ -177,6 +177,10 @@ static Patch k_patches[] = {
     {"ENG", 0x800753F8u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
     // the PND's placed vehicles: one that follows the toys is marked in the game's list, one the level names is put there (placed_tank.cpp)
     {"ENG", 0x800A83B0u, nullptr, "placed_vehicle(mem_read16(c->r[18] - 2u), c->r[5] + 6u, c->r[2]);"},
+    // and one more than the 18 vehicles and turrets a battle has room for is left out: the game set it up at address 0
+    // (GAME 800F2768 gives 0 when all are taken). The loader takes the 0 for a vehicle that is not there, but on map 30
+    {"GAME", 0x800F244Cu, nullptr, "if (mem_read32(0x80119804u) >= 18u) c->r[2] = 0u;"},
+    {"ENG", 0x800A8920u, "mem_write16(", "if (c->r[7]) mem_write16("},
     // a hidden crate's toy, by its record (s1) in the PLD's block 8: a custom level's own (hidden_toys.cpp)
     {"ENG", 0x800716E4u, nullptr, "c->r[16] = hidden_toy_place(c->r[17], c->r[16]);"},
     // a placed turret is of the team of the nearest base, but the game leaves out team 1's (t5: its record): one that fires
