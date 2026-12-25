@@ -645,6 +645,7 @@ void image(const Picture& p, Rc r, float radius) {
     const float s = s_cv.scale, x0 = r.x * s, y0 = r.y * s, x1 = (r.x + r.w) * s, y1 = (r.y + r.h) * s, rad = radius * s;
     const int ix0 = std::max(s_clip.x0, (int)std::floor(x0)), ix1 = std::min(s_clip.x1, (int)std::ceil(x1));
     const int iy0 = std::max(s_clip.y0, (int)std::floor(y0)), iy1 = std::min(s_clip.y1, (int)std::ceil(y1));
+    const bool smaller = x1 - x0 < p.w && y1 - y0 < p.h; // each pixel is the mean of those of the picture under it
     for (int y = iy0; y < iy1; y++) {
         const float py = y + 0.5f;
         const int sy = std::clamp((int)((py - y0) / (y1 - y0) * p.h), 0, p.h - 1);
@@ -657,7 +658,19 @@ void image(const Picture& p, Rc r, float radius) {
                 cov = std::clamp(rad - std::sqrt(dx * dx + dy * dy) + 0.5f, 0.0f, 1.0f);
             }
             const int sx = std::clamp((int)((px - x0) / (x1 - x0) * p.w), 0, p.w - 1);
-            const u32 c = p.rgba[(size_t)sy * p.w + sx];
+            u32 c = p.rgba[(size_t)sy * p.w + sx];
+            if (smaller) {
+                const int bx = std::clamp((int)((x - x0) / (x1 - x0) * p.w), 0, sx), ex = std::clamp((int)std::ceil((x + 1 - x0) / (x1 - x0) * p.w), sx + 1, p.w);
+                const int by = std::clamp((int)((y - y0) / (y1 - y0) * p.h), 0, sy), ey = std::clamp((int)std::ceil((y + 1 - y0) / (y1 - y0) * p.h), sy + 1, p.h);
+                u32 sum[4] = {};
+                for (int v = by; v < ey; v++)
+                    for (int u = bx; u < ex; u++) {
+                        const u32 q = p.rgba[(size_t)v * p.w + u], a = q >> 24;
+                        sum[0] += (q & 255) * a, sum[1] += (q >> 8 & 255) * a, sum[2] += (q >> 16 & 255) * a, sum[3] += a;
+                    }
+                const u32 a = std::max(1u, sum[3]);
+                c = sum[0] / a | (sum[1] / a) << 8 | (sum[2] / a) << 16 | (sum[3] / (u32)((ex - bx) * (ey - by))) << 24;
+            }
             const u32 argb = (c & 0xFF00FF00u) | (c & 255) << 16 | (c >> 16 & 255);
             blend(row[x], argb, (int)((c >> 24) * cov + 0.5f));
         }
