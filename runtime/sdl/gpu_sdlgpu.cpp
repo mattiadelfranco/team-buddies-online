@@ -75,8 +75,8 @@ struct SdlGpuRenderer : HwRenderer {
     Ring vring, uring;
     SDL_GPUBuffer* vbuf = nullptr;
     SDL_GPUTransferBuffer* dl = nullptr; // readbacks
-    SDL_GPUBuffer* card_points = nullptr, * card_corners = nullptr, * card_tris = nullptr; // the HD ground (hd_card.h): its points, the
-                                         // corners of their triangles, and the game's triangles in this batch
+    SDL_GPUBuffer* card_points[HdCard::PAGES] = {}, * card_corners[HdCard::PAGES] = {}; // the HD ground (hd_card.h): its points, the
+    SDL_GPUBuffer* card_tris = nullptr;  // corners of their triangles, and the game's triangles in this batch
     Ring card_ring;
 
     explicit SdlGpuRenderer(u16* v) : HwRenderer(v), dev(sdl_gpu()) {
@@ -123,7 +123,8 @@ struct SdlGpuRenderer : HwRenderer {
         for (auto& s : shaders) if (s.second) SDL_ReleaseGPUShader(dev, s.second);
         for (SDL_GPUTexture* t : {rt, copy, up, down_rt, dummy, icon, glyph_tex, glyph_src, post, irt, irt_res, xc_tex, back_tex})
             if (t) SDL_ReleaseGPUTexture(dev, t);
-        for (SDL_GPUBuffer* b : {card_points, card_corners, card_tris}) if (b) SDL_ReleaseGPUBuffer(dev, b);
+        for (u32 k = 0; k < HdCard::PAGES; k++) for (SDL_GPUBuffer* b : {card_points[k], card_corners[k]}) if (b) SDL_ReleaseGPUBuffer(dev, b);
+        if (card_tris) SDL_ReleaseGPUBuffer(dev, card_tris);
         for (SDL_GPUTransferBuffer* b : {vring.tb, uring.tb, dl, card_ring.tb}) if (b) SDL_ReleaseGPUTransferBuffer(dev, b);
         if (vbuf) SDL_ReleaseGPUBuffer(dev, vbuf);
         for (SDL_GPUSampler* m : {lin, back_smp}) if (m) SDL_ReleaseGPUSampler(dev, m);
@@ -530,8 +531,8 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     // ------------------------------------------------------------ the HD ground from the card's memory (hd_card.h)
-    bool card_make(u32 points, bool keep) override {
-        SDL_GPUBuffer* const was[2] = {card_points, card_corners};
+    bool card_make() override {
+        SDL_GPUBuffer*& points = card_points[card.count()], *& corners = card_corners[card.count()];
         SDL_GPUBufferCreateInfo bi = {};
         bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
         if (!card_tris) {
@@ -542,20 +543,12 @@ struct SdlGpuRenderer : HwRenderer {
             card_tris = SDL_CreateGPUBuffer(dev, &bi);
             card_ring.tb = SDL_CreateGPUTransferBuffer(dev, &ti);
         }
-        bi.size = points * (Uint32)sizeof(HdPoint);
-        card_points = SDL_CreateGPUBuffer(dev, &bi);
+        bi.size = HdCard::POINTS * (Uint32)sizeof(HdPoint);
+        points = SDL_CreateGPUBuffer(dev, &bi);
         bi.usage = SDL_GPU_BUFFERUSAGE_INDEX;
-        bi.size = points * 3 * (Uint32)sizeof(u16);
-        card_corners = SDL_CreateGPUBuffer(dev, &bi);
-        if (keep && was[0] && was[1] && card_points && card_corners) {
-            SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(sdl_cmd());
-            const SDL_GPUBufferLocation from[2] = {{was[0], 0}, {was[1], 0}}, to[2] = {{card_points, 0}, {card_corners, 0}};
-            SDL_CopyGPUBufferToBuffer(cp, &from[0], &to[0], card.points * (Uint32)sizeof(HdPoint), false);
-            SDL_CopyGPUBufferToBuffer(cp, &from[1], &to[1], card.corners * (Uint32)sizeof(u16), false);
-            SDL_EndGPUCopyPass(cp);
-        }
-        for (SDL_GPUBuffer* b : was) if (b) SDL_ReleaseGPUBuffer(dev, b); // SDL keeps them as long as they are in use
-        return card_tris && card_ring.tb && card_points && card_corners && pipe(P_GROUND, 0, RGBA8, MS);
+        bi.size = HdCard::POINTS * 3 * (Uint32)sizeof(u16);
+        corners = SDL_CreateGPUBuffer(dev, &bi);
+        return card_tris && card_ring.tb && points && corners && pipe(P_GROUND, 0, RGBA8, MS);
     }
 
     void to_buffer(SDL_GPUBuffer* b, Uint32 at, const void* data, size_t n) { // after what was drawn so far, which may still read what is there
@@ -576,8 +569,8 @@ struct SdlGpuRenderer : HwRenderer {
     Uint32 card_send() { // what this batch's ground needs; where its triangles are
         const HdPoint* p = card.new_points.data();
         const u16* c = card.new_corners.data();
-        for (const HdCard::Part& to : card.to_points) { to_buffer(card_points, to.to * (Uint32)sizeof(HdPoint), p, to.n * sizeof(HdPoint)); p += to.n; }
-        for (const HdCard::Part& to : card.to_corners) { to_buffer(card_corners, to.to * (Uint32)sizeof(u16), c, to.n * sizeof(u16)); c += to.n; }
+        for (const HdCard::Part& to : card.to_points) { to_buffer(card_points[to.page], to.to * (Uint32)sizeof(HdPoint), p, to.n * sizeof(HdPoint)); p += to.n; }
+        for (const HdCard::Part& to : card.to_corners) { to_buffer(card_corners[to.page], to.to * (Uint32)sizeof(u16), c, to.n * sizeof(u16)); c += to.n; }
         card.uploaded();
         Uint32 off;
         bool cycled;
@@ -599,9 +592,8 @@ struct SdlGpuRenderer : HwRenderer {
             SDL_BindGPUGraphicsPipeline(rp, p);
             bind(rp, {{0, copy}});
             push(make_cb(0, 1.0f));
-            const SDL_GPUBufferBinding vb[] = {{card_points, 0}, {card_tris, tris}}, ib = {card_corners, 0};
-            SDL_BindGPUVertexBuffers(rp, 0, vb, 2);
-            SDL_BindGPUIndexBuffer(rp, &ib, SDL_GPU_INDEXELEMENTSIZE_16BIT);
+            const SDL_GPUBufferBinding vb = {card_tris, tris};
+            SDL_BindGPUVertexBuffers(rp, 1, &vb, 1);
         }
         const HdCard::Draw* was = nullptr;
         bool seen = false;
@@ -613,6 +605,11 @@ struct SdlGpuRenderer : HwRenderer {
                 SDL_PushGPUVertexUniformData(sdl_cmd(), 0, &s, sizeof s);
             }
             if (!was || was->x0 != d.x0 || was->y0 != d.y0 || was->x1 != d.x1 || was->y1 != d.y1) seen = target_view(rp, d.x0, d.y0, d.x1, d.y1);
+            if (!was || was->what.page != d.what.page) {
+                const SDL_GPUBufferBinding vb = {card_points[d.what.page], 0}, ib = {card_corners[d.what.page], 0};
+                SDL_BindGPUVertexBuffers(rp, 0, &vb, 1);
+                SDL_BindGPUIndexBuffer(rp, &ib, SDL_GPU_INDEXELEMENTSIZE_16BIT);
+            }
             was = &d;
             if (seen) SDL_DrawGPUIndexedPrimitives(rp, d.what.n, 1, d.what.first, (Sint32)d.what.points, (Uint32)next);
         }

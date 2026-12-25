@@ -20,45 +20,52 @@ struct HdCard {
     static_assert(sizeof(Shared) == 75 * 16, "gpu.hlsl's Ground");
     struct Draw { size_t before; HdPlace what; float net; int x0, y0, x1, y1; }; // drawn before that vertex of the batch; the scissor
 
-    static const u32 POINTS_FIRST = 1u << 20, POINTS_MOST = 1u << 24; // room for points (12 bytes each) and thrice as many corners of triangles (2 bytes)
-    static const size_t TRIS = 16384;                                 // in one batch
+    // Pages of so many points (12 bytes each) and thrice as many corners of triangles (2 bytes): 4.5 MB. More ground seen is one
+    // more page, which takes a moment where one large buffer made anew took a tenth of a second on some drivers.
+    static const u32 POINTS = 1u << 18, PAGES = 32;
+    static const size_t TRIS = 16384;  // in one batch
 
     std::vector<Draw> draws;
     std::vector<Tri> tris;             // one for each draw
     std::vector<HdPoint> new_points;   // painted since the last batch, and their corners: what goes where there
     std::vector<u16> new_corners;
-    struct Part { u32 to, n; };        // so many of them, one after the other, go there
+    struct Part { u32 page, to, n; };  // so many of them, one after the other, go there
     std::vector<Part> to_points, to_corners;
-    u32 room = 0;                      // points the buffers hold; 0: none, the processor does it
-    u32 points = 0, corners = 0;       // used
-    u32 age = 1;                       // the buffers' contents: a piece put there at another age is not there any more
-    bool tried = false;                // to make the first ones
+    bool full = false;                 // no memory on the card for more; without any page the processor does it
 
     static bool on() { static const bool v = [] { const char* e = getenv("TB_HD_CARD"); return !e || *e != '0'; }(); return v; }
 
-    bool holds(const HdPiece& p) const { return p.card.made == age; }
+    bool holds(const HdPiece& p) const { return p.card.made && pages[p.card.page].age == p.card.made; }
     // A piece painted anew takes its old place again if that is large enough, else one behind all the others. Its old place
     // may be read by what this batch draws: that is to be drawn first.
     bool in_batch(const HdPiece& p, size_t which) const { return refits(p, which) && places[which].batch == batch; }
-    bool fits(const HdPiece& p, size_t which) const { return refits(p, which) || (points + spare(p.pts.size()) <= room && corners + spare(p.fan) <= room * 3); }
-    // Full: larger, with what is there, as long as pieces still in use fill half of it; else begun again
-    bool grows() const { return in_use > room / 2 && room < POINTS_MOST; }
+    bool fits(const HdPiece& p, size_t which) const {
+        return refits(p, which) || (!pages.empty() && pages[open].points + spare(p.pts.size()) <= POINTS && pages[open].corners + spare(p.fan) <= POINTS * 3);
+    }
+    bool may_grow() const { return !full && pages.size() < PAGES; }
+    bool empty() const { return pages.empty(); }
+    size_t count() const { return pages.size(); }
+    void add_page() { open = (u32)pages.size(); pages.push_back({++ages}); }
+    // No more pages: the one not drawn for longest is begun again. In this batch: that is to be drawn first.
+    u32 oldest() const { return (u32)(std::min_element(pages.begin(), pages.end(), [](const Page& a, const Page& b) { return a.batch < b.batch; }) - pages.begin()); }
+    bool page_in_batch(u32 page) const { return pages[page].batch == batch; }
+    void begin_again(u32 page) { open = page; pages[page] = {++ages}; }
 
     void put(const HdPiece& p, size_t which) { // which: of all the pieces of the map
         if (which >= places.size()) places.resize(which + 1);
         Place& l = places[which];
         size_t np = p.pts.size(), nc = even(p.fan); // how many are sent: the room left behind a new one too, so that they follow one another
         if (!refits(p, which)) {
-            in_use += spare(np) - l.points_room;
-            l = {points, spare(np), corners, spare(nc), 0};
-            points += l.points_room;
-            corners += l.corners_room;
+            Page& g = pages[open];
+            l = {g.age, open, g.points, spare(np), g.corners, spare(nc), 0};
+            g.points += l.points_room;
+            g.corners += l.corners_room;
             np = l.points_room;
             nc = l.corners_room;
         }
-        p.card = {age, l.points, l.corners, p.fan};
-        part(to_points, l.points, (u32)np);
-        part(to_corners, l.corners, (u32)nc);
+        p.card = {l.age, l.page, l.points, l.corners, p.fan};
+        part(to_points, l.page, l.points, (u32)np);
+        part(to_corners, l.page, l.corners, (u32)nc);
         const size_t from = new_points.size(), from_c = new_corners.size();
         new_points.insert(new_points.end(), p.pts.begin(), p.pts.end());
         new_points.resize(from + np);
@@ -66,8 +73,7 @@ struct HdCard {
             for (int k = 2; k < std::min<int>(s.n, HD_SHAPE_MOST); k++) for (int c : {0, k - 1, k}) new_corners.push_back((u16)(s.first + c)); // a fan
         new_corners.resize(from_c + nc);
     }
-    void drawn(size_t which) { places[which].batch = batch; }
-    void empty() { age++; points = corners = in_use = 0; places.clear(); uploaded(); }
+    void drawn(size_t which) { places[which].batch = pages[places[which].page].batch = batch; }
     void uploaded() { new_points.clear(); new_corners.clear(); to_points.clear(); to_corners.clear(); }
     void sent() { draws.clear(); tris.clear(); batch++; }
 
@@ -82,15 +88,23 @@ struct HdCard {
     }
 
 private:
-    struct Place { u32 points = 0, points_room = 0, corners = 0, corners_room = 0, batch = 0; }; // batch: the last one that drew it
+    // age: what the page holds, begun again it is another; a piece's place is there only as long as it has the page's.
+    // batch: the last one that drew it
+    struct Page { u32 age = 0, points = 0, corners = 0, batch = 0; };
+    struct Place { u32 age = 0, page = 0, points = 0, points_room = 0, corners = 0, corners_room = 0, batch = 0; };
+    std::vector<Page> pages;
     std::vector<Place> places; // each piece's, as last put
-    u32 in_use = 0;            // their points
-    u32 batch = 1;
-    static u32 spare(size_t n) { return even(n + n / 8); }
+    u32 open = 0;              // the page that is being filled
+    u32 ages = 0, batch = 1;
     static u32 even(size_t n) { return (u32)(n + 1) & ~1u; } // corners: whole pairs, 4 bytes, are copied fastest
-    bool refits(const HdPiece& p, size_t which) const { return which < places.size() && p.pts.size() <= places[which].points_room && p.fan <= places[which].corners_room; }
-    static void part(std::vector<Part>& to, u32 at, u32 n) {
-        if (!to.empty() && to.back().to + to.back().n == at) to.back().n += n;
-        else to.push_back({at, n});
+    static u32 spare(size_t n) { return even(n + n / 8); }
+    bool refits(const HdPiece& p, size_t which) const {
+        if (which >= places.size()) return false;
+        const Place& l = places[which];
+        return l.age && l.age == pages[l.page].age && p.pts.size() <= l.points_room && even(p.fan) <= l.corners_room;
+    }
+    static void part(std::vector<Part>& to, u32 page, u32 at, u32 n) {
+        if (!to.empty() && to.back().page == page && to.back().to + to.back().n == at) to.back().n += n;
+        else to.push_back({page, at, n});
     }
 };

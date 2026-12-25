@@ -76,7 +76,7 @@ struct D3DRenderer : HwRenderer {
     }
     // the HD ground in the card's memory (hd_card.h): its points, the corners of their triangles, and the game's triangles,
     // written one batch after the other like vb
-    ID3D11Buffer* card_points = nullptr, * card_corners = nullptr, * card_tris = nullptr, * card_cb = nullptr;
+    ID3D11Buffer* card_points[HdCard::PAGES] = {}, * card_corners[HdCard::PAGES] = {}, * card_tris = nullptr, * card_cb = nullptr;
     ID3D11VertexShader* vs_ground = nullptr;
     ID3D11InputLayout* card_layout = nullptr;
     UINT card_at = 0;
@@ -628,18 +628,8 @@ struct D3DRenderer : HwRenderer {
     }
 
     // ------------------------------------------------------------ the HD ground from the card's memory (hd_card.h)
-    bool card_make(u32 points, bool keep) override {
-        ID3D11Buffer* was[2] = {card_points, card_corners};
-        card_points = card_corners = nullptr;
-        const bool made = card_buffers(points);
-        for (int k = 0; k < 2; k++) {
-            const D3D11_BOX box = {0, 0, 0, k ? card.corners * (UINT)sizeof(u16) : card.points * (UINT)sizeof(HdPoint), 1, 1};
-            if (made && keep && was[k]) ctx->CopySubresourceRegion(k ? card_corners : card_points, 0, 0, 0, 0, was[k], 0, &box);
-            release(was[k]);
-        }
-        return made;
-    }
-    bool card_buffers(u32 points) {
+    bool card_make() override {
+        ID3D11Buffer*& points = card_points[card.count()], *& corners = card_corners[card.count()];
         if (!vs_ground || !card_layout) return false;
         D3D11_BUFFER_DESC bd = {};
         if (!card_tris) {
@@ -657,18 +647,20 @@ struct D3DRenderer : HwRenderer {
             bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
             if (FAILED(dev->CreateBuffer(&bd, nullptr, &card_cb))) return false;
         }
-        bd.ByteWidth = points * (UINT)sizeof(HdPoint);
+        bd.ByteWidth = HdCard::POINTS * (UINT)sizeof(HdPoint);
         bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-        if (FAILED(dev->CreateBuffer(&bd, nullptr, &card_points))) return false;
-        bd.ByteWidth = points * 3 * (UINT)sizeof(u16);
+        if (FAILED(dev->CreateBuffer(&bd, nullptr, &points))) return false;
+        bd.ByteWidth = HdCard::POINTS * 3 * (UINT)sizeof(u16);
         bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
-        return SUCCEEDED(dev->CreateBuffer(&bd, nullptr, &card_corners));
+        if (SUCCEEDED(dev->CreateBuffer(&bd, nullptr, &corners))) return true;
+        release(points);
+        return false;
     }
 
-    template <typename T> void card_upload(ID3D11Buffer* b, const std::vector<HdCard::Part>& parts, const T* from) {
+    template <typename T> void card_upload(ID3D11Buffer* const* pages, const std::vector<HdCard::Part>& parts, const T* from) {
         for (const HdCard::Part& p : parts) {
             const D3D11_BOX box = {p.to * (UINT)sizeof(T), 0, 0, (p.to + p.n) * (UINT)sizeof(T), 1, 1};
-            ctx->UpdateSubresource(b, 0, &box, from, 0, 0);
+            ctx->UpdateSubresource(pages[p.page], 0, &box, from, 0, 0);
             from += p.n;
         }
     }
@@ -692,7 +684,7 @@ struct D3DRenderer : HwRenderer {
     void batch_input(bool ground) {
         ctx->IASetInputLayout(ground ? card_layout : layout);
         ctx->VSSetShader(ground ? vs_ground : vs, nullptr, 0);
-        ID3D11Buffer* const vbs[2] = {ground ? card_points : vb, ground ? card_tris : nullptr};
+        ID3D11Buffer* const vbs[2] = {ground ? nullptr : vb, ground ? card_tris : nullptr};
         const UINT strides[2] = {ground ? (UINT)sizeof(HdPoint) : (UINT)sizeof(HwVertex), sizeof(HdCard::Tri)}, offsets[2] = {};
         ctx->IASetVertexBuffers(0, 2, vbs, strides, offsets);
     }
@@ -701,7 +693,6 @@ struct D3DRenderer : HwRenderer {
     void card_draw(UINT tris, size_t& next, size_t until) {
         if (next >= card.draws.size() || card.draws[next].before > until) return;
         batch_input(true);
-        ctx->IASetIndexBuffer(card_corners, DXGI_FORMAT_R16_UINT, 0);
         ctx->VSSetConstantBuffers(1, 1, &card_cb);
         set_cb(0, 1.0f);
         ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
@@ -715,6 +706,11 @@ struct D3DRenderer : HwRenderer {
             if (!was || was->x0 != d.x0 || was->y0 != d.y0 || was->x1 != d.x1 || was->y1 != d.y1) {
                 const D3D11_RECT sc = {d.x0, d.y0, d.x1, d.y1};
                 ctx->RSSetScissorRects(1, &sc);
+            }
+            if (!was || was->what.page != d.what.page) {
+                const UINT stride = sizeof(HdPoint), offset = 0;
+                ctx->IASetVertexBuffers(0, 1, &card_points[d.what.page], &stride, &offset);
+                ctx->IASetIndexBuffer(card_corners[d.what.page], DXGI_FORMAT_R16_UINT, 0);
             }
             was = &d;
             ctx->DrawIndexedInstanced(d.what.n, 1, d.what.first, (INT)d.what.points, tris + (UINT)next);

@@ -828,30 +828,31 @@ struct HwRenderer : Renderer {
 
     // The ground in the card's memory (hd_card.h). A renderer that can makes the buffers and draws card.draws among the batch.
     HdCard card;
-    virtual bool card_make(u32, bool) { return false; } // the buffers for so many points; true: with what is in those there are
+    virtual bool card_make() { return false; } // one more page
 
-    bool card_room(u32 points, bool keep) { // what waits is drawn first
-        flush();
-        if (points != card.room) {
-            const bool made = card_make(points, keep);
-            card.room = made ? points : 0;
-            plog("hd: %u MB on the graphics card for the ground%s\n", points / (1u << 20) * 18, made ? "" : ": not made, the processor draws it");
+    void card_page() { // somewhere to put a piece
+        if (card.may_grow()) {
+            if (card_make()) {
+                card.add_page();
+                if (const size_t n = card.count(); !(n & (n - 1))) plog("hd: %.1f MB on the graphics card for the ground\n", (double)n * HdCard::POINTS * 18 / 1048576);
+                return;
+            }
+            plog("hd: no more memory on the graphics card for the ground\n");
+            card.full = true;
         }
-        if (!keep || !card.room) card.empty();
-        return card.room != 0;
+        if (card.empty()) return; // not even one
+        const u32 page = card.oldest();
+        if (card.page_in_batch(page)) flush();
+        card.begin_again(page);
     }
 
     bool card_holds(const HdPiece& piece, size_t which) { // on the card, put there now if need be
-        if (!HdCard::on()) return false;
-        if (!card.tried) { card.tried = true; card_room(HdCard::POINTS_FIRST, false); }
-        if (!card.room || piece.pts.size() > HdCard::POINTS_FIRST / 2) return false;
+        if (!HdCard::on() || (card.full && card.empty())) return false;
         if (card.tris.size() >= HdCard::TRIS) flush();
         if (!card.holds(piece)) {
             if (card.in_batch(piece, which)) flush();
-            if (!card.fits(piece, which)) {
-                const bool grows = card.grows();
-                if (!card_room(grows ? card.room * 2 : card.room, grows)) return false;
-            }
+            if (!card.fits(piece, which)) card_page();
+            if (card.empty()) return false;
             card.put(piece, which);
         }
         card.drawn(which);
