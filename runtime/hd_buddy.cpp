@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <future>
 #include <unordered_map>
 
 extern u64 g_dbg_frames; // sched.cpp: vblanks
@@ -239,6 +240,8 @@ const Grid& grid() {
 
 struct Bit { u16 cell, n; u32 first; };   // a convex piece of an area within one cell
 struct Area { bool made = false, whole = false; std::vector<Bit> bits; std::vector<std::array<float, 2>> at; }; // at: within the cell, 0..1
+std::future<void> s_ahead; // hd_buddy_ahead()'s thread: until it is done area() is its alone
+void ahead_done() { if (s_ahead.valid()) s_ahead.get(); }
 const Area& area(int op) {
     static std::vector<Area> all(std::size(OPS));
     Area& a = all[(size_t)op];
@@ -489,6 +492,7 @@ Rgb face_colour(float y, bool cold) { // the helmet's shade on the top of the fa
 }
 
 bool put_body(const View& v, const HdBuddy& b, std::vector<HdVertex>& out) {
+    ahead_done();
     const Grid& g = grid();
     const int N = LINE * (ROWS + 1);
     static View::Seen c[LINE * (ROWS + 1)];
@@ -630,11 +634,17 @@ static HdBodyShape make_shape(int pic) { // what put_body() reads, in its order
 
 static HdBodyShape s_shapes[KIND_PICS * MOODS];
 const HdBodyShape& hd_buddy_shape(int pic) {
+    ahead_done();
     HdBodyShape& s = s_shapes[pic];
     if (s.points.empty()) s = make_shape(pic);
     return s;
 }
-void hd_buddy_ahead() { for (int i = 0; i < KIND_PICS * MOODS; i++) hd_buddy_shape(i); }
+void hd_buddy_ahead() {
+    static bool begun;
+    if (begun) return;
+    begun = true;
+    s_ahead = std::async(std::launch::async, [] { for (int i = 0; i < KIND_PICS * MOODS; i++) s_shapes[i] = make_shape(i); });
+}
 
 bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body) {
     out.clear();

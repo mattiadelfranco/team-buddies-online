@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <deque>
 #include <functional>
 #include <map>
 #include <string>
@@ -303,7 +304,7 @@ namespace {
 struct Dot { V3 p; Rgb c; };
 struct Picture { std::vector<std::vector<Dot>> all; std::map<std::array<int, 6>, HdPiece> pieces; }; // convex figures (x, y), a colour at each point
 std::map<std::array<int, 8>, int> s_which; // kind, light and colours -> number
-std::vector<Picture> s_pictures;
+std::deque<Picture> s_pictures; // the renderer keeps the address of a piece in one until its batch is drawn (HdJob)
 
 // plain colours and black lines, as in the mock-up; borders as on the ground for what lies on it
 struct Canvas {

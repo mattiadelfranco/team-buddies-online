@@ -2532,13 +2532,12 @@ void build(u32 tiles, u32 vertices) {
     };
     std::vector<std::thread> team;
     for (u32 k = 1; k < std::clamp(std::thread::hardware_concurrency(), 1u, 16u); k++) team.emplace_back(work);
-    if (g_hd_land_beside.meanwhile) team.emplace_back(g_hd_land_beside.meanwhile);
     work();
     for (std::thread& t : team) t.join();
     for (auto& square : s_pieces) for (HdPiece& q : square) { q.pts.shrink_to_fit(); q.shapes.shrink_to_fit(); }
     size_t points = 0, corners = 0;
     for (const auto& square : s_pieces) for (const HdPiece& q : square) { points += q.pts.size(); for (const HdShape& f : q.shapes) corners += (size_t)std::max(f.n - 2, 0) * 3; }
-    if (g_hd_land_beside.after) g_hd_land_beside.after(points, corners);
+    if (g_hd_land_made) g_hd_land_made(points, corners);
     int unknown = 0;
     for (int i = 0; i < N * N; i++) unknown += s.look[i / N][i % N].kind == '?';
     plog("hd: ground of this map worked out: %d materials, %d + %d wall borders, %d squares with an unknown picture, %.0f ms\n", (int)s.mats.size(), (int)s_lines[FOOT].size(), (int)s_lines[TOP].size(), unknown,
@@ -2563,7 +2562,7 @@ void size_now() {
 }
 } // namespace
 
-HdLandBeside g_hd_land_beside;
+void (*g_hd_land_made)(size_t points, size_t corners);
 bool hd_land_ready(u32 tiles, u32 vertices) {
     size_now();
     std::vector<s16>& old = s_old;

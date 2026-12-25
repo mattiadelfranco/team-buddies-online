@@ -89,10 +89,9 @@ const int HD_SHAPE_MOST = 32;                  // of a ground shape's points tha
 struct HdPlace { u32 made = 0, page = 0, points = 0, first = 0, n = 0; }; // where the graphics card has a piece (hd_card.h): its first point, its corners; painted anew: not there
 struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false, stale = false; mutable std::vector<u32> nets; mutable u32 fan = 0; mutable bool known = false; mutable std::vector<HdPoint> lit; mutable float lit_at = -1; mutable bool lighting = false; mutable HdPlace card; u32 which = 0; }; // which: of a face with a picture, its place among all of the map's pieces for hd_card.h; nets, fan: what hd_net_points() works out of it as painted (known); lit: its points on a liquid as they are at lit_at (lighting: being worked out)
 bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's (the game's tables in RAM)
-// What else is made ready when a new map's ground is worked out: on a thread beside that, and then with how many points and corners of
-// triangles it has. Null: nothing (the level editor has this file without the rest of the game).
-struct HdLandBeside { void (*meanwhile)() = nullptr; void (*after)(size_t points, size_t corners) = nullptr; };
-extern HdLandBeside g_hd_land_beside;
+// Told when a new map's ground is worked out, with how many points and corners of triangles it has. Null: nobody (the level editor has
+// that file without the rest of the game).
+extern void (*g_hd_land_made)(size_t points, size_t corners);
 bool hd_ground_virtual();                     // a virtual map: pads in the game's own colours
 bool hd_ground_has(int tile);                  // false: the game's own picture stays (pads)
 void hd_src_find_trees(const std::function<void(float, float, float)>& found); // all of a new map's, with the size below

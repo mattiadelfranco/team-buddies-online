@@ -31,7 +31,7 @@ struct HdBodyShape { std::vector<HdBodyPoint> points; std::vector<u16> corners; 
 struct HdBody { HdBodySeen seen; size_t at; float x0, y0, x1, y1; }; // at: before that run of the rest; within it on the screen
 int hd_buddy_pic(const HdBuddy& b);              // which of the bodies, -1: it is no body
 const HdBodyShape& hd_buddy_shape(int pic);
-void hd_buddy_ahead(); // all of them, before a battle: some take 4 ms
+void hd_buddy_ahead(); // all of them, on a thread of its own while the game starts: some take 4 ms
 // in the order it is drawn. body: not among them if the card can draw it (true, and *body says how)
 bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body = nullptr);
 HdBuddy hd_buddy_between(const HdBuddy& a, const HdBuddy& b, float t);
