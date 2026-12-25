@@ -2531,7 +2531,7 @@ void build(u32 tiles, u32 vertices) {
         }
     };
     std::vector<std::thread> team;
-    for (u32 k = 1; k < std::clamp(std::thread::hardware_concurrency(), 1u, 8u); k++) team.emplace_back(work);
+    for (u32 k = 1; k < std::clamp(std::thread::hardware_concurrency(), 1u, 16u); k++) team.emplace_back(work);
     work();
     for (std::thread& t : team) t.join();
     for (auto& square : s_pieces) for (HdPiece& q : square) { q.pts.shrink_to_fit(); q.shapes.shrink_to_fit(); }
