@@ -1,8 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.18.0 - 2026-12-24
 
 ### Added
+- **HD graphics (BETA)**: the ground, the scenery, the crates, the vehicles, the weapons and the effects drawn in a new look, on every
+  map. Off at first; the switch is at the bottom of every page of the launcher, and turning it on picks the hardware renderer.
+  Only the picture changes, so players with and without them can share a room. They need more memory (about 600 MB, up to
+  800 MB on the biggest maps), and a slow PC can lose some speed.
+- Custom levels up to **120 x 120** tiles, against the game's 64 x 64 (PROTO 34).
+- Level editor 0.4.0, which the launcher now asks for: bigger maps, by hand or with AI, and maps made for the HD graphics, with the
+  ground, the pads and the things on them shown in the page as the game draws them.
 - Launcher: a link to the Facebook page (news) in the menu, beside the Discord one.
 - Launcher: a **Community** page with the maps other players shared. Look for one, get it, play it, and share yours after
   signing in with Discord. Each map is checked before it shows, and is put together from your own disc. An **SD** or **HD**
@@ -12,10 +19,9 @@
   open Online, and the others see it as **[GUEST]Name**, in the battle too.
 
 ### Changed
+- Online: everyone needs this version, older ones cannot join it (PROTO 34).
 - Launcher: a new look, the web site's. Each section is a piece of ground of its own, with the new logo, fonts and icons, and in
   a room every player has their buddy over their seat. Everything is where it was.
-- Launcher: a switch for the **HD graphics (BETA)** at the bottom of every page, off at first. Turning it on picks the hardware
-  renderer too.
 - The battle's **HUD**, the **menus** and the game's **letters** are drawn anew at your screen's own resolution, for everyone, HD graphics or
   not, on one PC (split screen too) and online: icons, radar, buddies, orders and speech bubbles, in English, Italian and Spanish. The
   original HUD and the pixel font are gone, and `hud_style`, `hud_asked`, `font` and `hd_text` in `teambuddies.ini` are ignored. The HUD's
@@ -26,6 +32,9 @@
 - The USA disc (SLUS-00869) and the European one in English, French and German (SCES-01923) are no longer supported: this
   version needs the European disc in English, Spanish and Italian (SCES-02986). With one of the others chosen the launcher
   says so and asks for another. Their saves are left where they are, in `savedata`.
+
+### Fixed
+- Launcher: closing it with a battle's room open ends the game that waited behind it, which kept running unseen.
 
 ## 0.17.0 - 2026-12-23
 
