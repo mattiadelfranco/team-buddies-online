@@ -681,7 +681,7 @@ struct SdlGpuRenderer : HwRenderer {
     void stats_picture() {
         if (!Stats::on()) return;
         static const bool card_too = getenv("TB_HD_STATS_CARD") != nullptr;
-        if (card_too) { const double t = Stats::now(); sdl_submit(true); stats.wait += Stats::now() - t; }
+        if (card_too) { const double t = Stats::now(); sdl_submit(true); SDL_WaitForGPUIdle(dev); stats.wait += Stats::now() - t; }
         const double t = Stats::now();
         static double last = t;
         stats.most = std::max(stats.most, t - last);
