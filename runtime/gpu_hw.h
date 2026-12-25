@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <mutex>
@@ -57,6 +58,31 @@ static inline u16 rgba_to_555(u32 c) {
     return (u16)(q(c & 0xFF) | (q((c >> 8) & 0xFF) << 5) | (q((c >> 16) & 0xFF) << 10) | ((c >> 24) > 127 ? 0x8000 : 0));
 }
 
+// The vertices that wait to be drawn: what the renderers use of a vector, but the room resize(n) adds is left as it is, for
+// the caller to write all of it (filling it first was a quarter of an in-between picture's time with the HD ground).
+struct HwBatch {
+    HwVertex* p = nullptr;
+    size_t n = 0, room = 0;
+    HwBatch() = default;
+    HwBatch(const HwBatch&) = delete;
+    HwBatch& operator=(const HwBatch&) = delete;
+    ~HwBatch() { free(p); }
+    void need(size_t m) {
+        if (m <= room) return;
+        room = std::max({m, room * 2, (size_t)4096});
+        p = (HwVertex*)realloc(p, room * sizeof(HwVertex));
+        if (!p) fatal("no memory for %zu vertices", room);
+    }
+    size_t size() const { return n; }
+    bool empty() const { return !n; }
+    HwVertex* data() { return p; }
+    HwVertex& operator[](size_t i) { return p[i]; }
+    void clear() { n = 0; }
+    void push_back(const HwVertex& v) { const HwVertex o = v; need(n + 1); p[n++] = o; }
+    void resize(size_t m) { need(m); n = m; }
+    void resize(size_t m, const HwVertex& v) { const HwVertex o = v; need(m); if (m > n) std::fill(p + n, p + m, o); n = m; }
+};
+
 struct HwRenderer : Renderer {
     u16* shadow;
     int S = 1;
@@ -81,7 +107,7 @@ struct HwRenderer : Renderer {
     int glyph_most = GLYPH_ATLAS;                // the most it may grow to (less once glyph_grow failed)
     bool glyph_mips = false;                     // top level changed since the mip chain was made
     int copy_off[2] = {0, 0};      // for the next constants (ps_copy / ps_copy_ms)
-    std::vector<HwVertex> batch;
+    HwBatch batch;
     int batch_kind = -1;          // 0 opaque, 1 blended, 2 two-pass
     int batch_mode = 0;
     float batch_over = 0, next_over = 0; // > 0: a see-through batch of the port's own, so much of it covers what is there (hd_model);
@@ -768,8 +794,15 @@ struct HwRenderer : Renderer {
         hd_net_points(piece);
         if (!piece.fan) return;
         if (!hd_jobs.empty() && hd_jobs_net != st.hd_net) hd_wait(); // one net of light for all that wait
+        // a liquid's points as they are now are kept with the piece: the in-between pictures of a frame draw the same
+        bool light = false;
+        if (!piece.nets.empty()) {
+            if (piece.lit_at != st.hd_net) { piece.lit_at = st.hd_net; piece.lighting = light = true; }
+            else if (piece.lighting) hd_wait(); // another triangle of what waits is working them out
+        }
         hd_jobs_net = st.hd_net;
         HdJob& j = hd_jobs.emplace_back();
+        j.light = light;
         j.at = batch.size();
         j.piece = &piece;
         for (int k = 0; k < 3; k++) { j.x[k] = v[k].x; j.y[k] = v[k].y; j.w[k] = v[k].w; }
@@ -788,7 +821,7 @@ struct HwRenderer : Renderer {
         const HdPiece* piece;
         float x[3], y[3], w[3], ax, az, bx, bz, cx, cz, over;
         HwVertex like;
-        bool scorched;
+        bool scorched, light; // light: it works out the piece's points on a liquid (piece->lit), which later ones read
         float burnt[3][3];
     };
     std::vector<HdJob> hd_jobs;
@@ -798,10 +831,11 @@ struct HwRenderer : Renderer {
         const HdPiece& piece = *j.piece;
         const HdPoint* pts = piece.pts.data();
         if (!piece.nets.empty()) { // a liquid: its points as they are now
-            static thread_local std::vector<HdPoint> lit;
-            lit.resize(piece.pts.size());
-            hd_net_light(piece, hd_jobs_net, net, lit.data());
-            pts = lit.data();
+            if (j.light) {
+                piece.lit.resize(piece.pts.size());
+                hd_net_light(piece, hd_jobs_net, net, piece.lit.data());
+            }
+            pts = piece.lit.data();
         }
         HwVertex p[HD_SHAPE_MOST];
         std::fill(p, p + HD_SHAPE_MOST, j.like);
@@ -871,10 +905,11 @@ struct HwRenderer : Renderer {
     void hd_wait() override {
         if (hd_jobs.empty()) return;
         static HdTeam* const team = new HdTeam; // never freed: its threads run until the program ends
-        bool liquid = false;
-        for (const HdJob& j : hd_jobs) liquid = liquid || !j.piece->nets.empty();
-        const float* net = liquid ? hd_net_table(hd_jobs_net) : nullptr;
+        bool light = false;
+        for (const HdJob& j : hd_jobs) light = light || j.light;
+        const float* net = light ? hd_net_table(hd_jobs_net) : nullptr;
         team->run(hd_jobs.size(), [&](size_t k) { hd_job(hd_jobs[k], net); });
+        for (const HdJob& j : hd_jobs) if (j.light) j.piece->lighting = false;
         hd_jobs.clear();
     }
 
