@@ -1,10 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- HD graphics: the ground is kept in the graphics card's memory and worked out there, instead of on the processor for every
+  picture. Battles with much ground on the screen, four views and high frame rates gain the most.
+
 ## 0.18.1 - 2026-12-25
 
 ### Added
 - `timing_log = true` in `teambuddies.ini` writes a line a second to `timing.txt`: the pictures shown, the waits and what the
   graphics cost, with the PC's processor, graphics card and settings. For a report of a slow game; nothing personal is in it.
+- Launcher: the battle's **toys** are shown, not only named: Offline Battle draws the weapons, vehicles and buddies the crates will make,
+  and the Toys choice, there and for the host of a room, opens all 25 sets side by side. "Map's default" shows what the chosen map uses.
+- Launcher: the battle's **limit** says how long it is (SHORT 5:00, MEDIUM 10:00, LONG 15:00) or how many points it takes. POINTS is no
+  longer offered for a Death Match, where the game played it as SHORT.
 
 ### Changed
 - Online: everyone needs this version, older ones cannot join it (PROTO 35).
@@ -13,8 +23,16 @@
 - The HD menus are painted about five times faster at high resolutions, where every move of the selection took a moment.
 - Windows: the graphics card gets a picture's triangles in a few large pieces, as on Linux and macOS, not in hundreds of small
   ones each with a buffer of its own.
+- **Recommended** in the launcher's Graphics tab is balanced, not all at the top: with HD graphics a part of the monitor's frame rate
+  between 60 and 90, without them the monitor's up to 165; MSAA 4x, or 2x above 6x; Smooth textures.
+- With HD graphics on, the options made for the original's pixels are not offered and do not count: the xBR and AI texture
+  filters, SSAA, 15-bit color and the "Pixels" aspect. What you had chosen comes back when HD is off.
+- The first time you turn HD graphics on, MSAA comes on with them if anti-aliasing is off. It stays as you set it from then on.
+- MSAA 8x and SSAA 8x are gone: full-screen the game already drew them with 4 samples. Settings with them now say 4x.
 
 ### Fixed
+- Frame rate 60 on a screen faster than 60 Hz showed about 50 pictures a second, unevenly: now 60.
+- Launcher: Start battle shows only once the game's battles are loaded. Pressed before, it started Battle Hill whatever you wanted.
 - Custom levels with many things on them: a turret could be drawn as another vehicle, and the computer's teams stood still. The game
   has places for 290 models and never looks whether one is left; a custom level now has 2304, more than a map can use.
 - Custom levels with more than 18 vehicles and turrets, all that a battle holds: those past the 18th are left out, and no longer

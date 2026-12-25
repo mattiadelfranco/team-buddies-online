@@ -324,6 +324,39 @@ void take_packs(const std::string& body) {
     }
 }
 
+std::vector<int> numbers(const std::string& s, char sep) {
+    std::vector<int> out;
+    for (const std::string& n : split(s, sep)) out.push_back(atoi(n.c_str()));
+    return out;
+}
+
+void take_toys(const std::string& body) { // "a,b,..|a,b,..;MAP:CHOICE;MAP:a,b,.."
+    const std::vector<std::string> parts = split(body, ';');
+    s_cat.toy_sets.clear();
+    s_cat.map_toys.clear();
+    for (const std::string& set : split(parts[0], '|')) s_cat.toy_sets.push_back(numbers(set, ','));
+    for (size_t i = 1; i < parts.size(); i++) {
+        const size_t c = parts[i].find(':');
+        const int map = atoi(parts[i].c_str());
+        if (c == std::string::npos || map < 0 || map >= 64) continue;
+        if ((int)s_cat.map_toys.size() <= map) s_cat.map_toys.resize(map + 1);
+        const std::vector<int> v = numbers(parts[i].substr(c + 1), ',');
+        if (v.size() == 1) s_cat.map_toys[map].set = v[0];
+        else s_cat.map_toys[map].own = v;
+    }
+}
+
+void take_names(const std::string& body) { // each toy's class, a digit, and its name in capitals: "Uzi 9mm" here
+    s_cat.toy_names.clear();
+    for (const std::string& e : split(body, '|')) {
+        BattleCatalog::Toy t{e.empty() ? 0 : e[0] - '0', e.empty() ? "" : e.substr(1)};
+        while (!t.name.empty() && t.name.back() == ' ') t.name.pop_back();
+        for (size_t i = 1; i < t.name.size(); i++)
+            if (t.name[i - 1] != ' ' && t.name[i] >= 'A' && t.name[i] <= 'Z') t.name[i] = (char)(t.name[i] - 'A' + 'a');
+        s_cat.toy_names.push_back(t);
+    }
+}
+
 void take_text(const std::string& body) {
     for (const std::string& part : split(body, ' ')) {
         const size_t eq = part.find('=');
@@ -332,6 +365,8 @@ void take_text(const std::string& body) {
         for (const std::string& w : split(part.substr(eq + 1), '|')) words.push_back(word(w));
         if (part.compare(0, eq, "limits") == 0) s_cat.limits = words;
         else if (part.compare(0, eq, "toys") == 0) s_cat.toys = words;
+        else if (part.compare(0, eq, "seconds") == 0) s_cat.seconds = numbers(part.substr(eq + 1), '|');
+        else if (part.compare(0, eq, "points") == 0) s_cat.points = numbers(part.substr(eq + 1), '|');
     }
     s_cat.have = !s_cat.maps.empty() && s_cat.limits.size() == 5 && s_cat.toys.size() == 25;
 }
@@ -357,6 +392,8 @@ void room_battles_feed(const char* line) { // test harness (the launcher's snaps
     if (strncmp(line, "TBMAPS 1 ", 9) == 0) take_maps(line + 9);
     else if (strncmp(line, "TBTEXT 1 ", 9) == 0) take_text(line + 9);
     else if (strncmp(line, "TBPACKS 1 ", 10) == 0) take_packs(line + 10);
+    else if (strncmp(line, "TBTOYS 1 ", 9) == 0) take_toys(line + 9);
+    else if (strncmp(line, "TBNAMES 1 ", 10) == 0) take_names(line + 10);
 }
 std::string room_bye() { return s_bye; }
 const std::vector<RoomChat>& room_chat() { return s_chat; }
@@ -394,7 +431,7 @@ int room_link_open() {
 
 bool room_link_poll(RoomView& v) {
     if (s_link == INVALID_SOCKET) return false;
-    char buf[4096];
+    char buf[8192];
     std::string line;
     for (;;) {
         sockaddr_in from = {};
@@ -406,6 +443,8 @@ bool room_link_poll(RoomView& v) {
         if (strncmp(buf, "TBMAPS 1 ", 9) == 0) { take_maps(buf + 9); continue; }
         if (strncmp(buf, "TBTEXT 1 ", 9) == 0) { take_text(buf + 9); continue; }
         if (strncmp(buf, "TBPACKS 1 ", 10) == 0) { take_packs(buf + 10); continue; }
+        if (strncmp(buf, "TBTOYS 1 ", 9) == 0) { take_toys(buf + 9); continue; }
+        if (strncmp(buf, "TBNAMES 1 ", 10) == 0) { take_names(buf + 10); continue; }
         if (strncmp(buf, "TBBYE 1 ", 8) == 0) { s_bye = buf + 8; continue; }
         if (strncmp(buf, "TBCHAT 1 ", 9) == 0) { take_chat(buf + 9); s_chat_new = true; continue; }
         if (strncmp(buf, "TBROOM 1 ", 9) != 0) continue;

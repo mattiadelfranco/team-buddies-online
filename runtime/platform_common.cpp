@@ -475,6 +475,7 @@ static double pace_hz() {
     }
     return hz;
 }
+double platform_vblank_hz() { return pace_hz(); }
 double platform_pace_ratio() { return pace_hz() / ((double)CPU_HZ / (double)cycles_per_frame()); }
 bool platform_follows_screen() {
     pace_hz();
@@ -873,19 +874,23 @@ void hotkey(int f, bool shift) {
     case 5: g_settings.bilinear = !g_settings.bilinear; break;
     case 6: {
         static const char* names[ASPECT_COUNT] = {"4:3", "16:9", "stretch", "wide", "pixels"};
-        g_settings.aspect = (g_settings.aspect + 1) % ASPECT_COUNT;
+        g_settings.aspect = (settings_aspect(g_settings) + 1) % ASPECT_COUNT;
+        if (settings_aspect(g_settings) != g_settings.aspect) g_settings.aspect = (g_settings.aspect + 1) % ASPECT_COUNT; // not one for HD
         plog("aspect %s\n", names[g_settings.aspect]);
         break;
     }
     case 1:
-        g_settings.anti_aliasing = (g_settings.anti_aliasing + 1) % AA_COUNT;
+        g_settings.anti_aliasing = (settings_aa(g_settings) + 1) % AA_COUNT;
+        if (settings_aa(g_settings) != g_settings.anti_aliasing) g_settings.anti_aliasing = AA_OFF; // past the last one for HD
+        g_settings.aa_chosen = true;
         plog("anti-aliasing %s\n", k_aa_names[g_settings.anti_aliasing]);
         break;
     case 7:
-        g_settings.texture_filter = (g_settings.texture_filter + 1) % TEX_COUNT;
+        g_settings.texture_filter = (settings_tex_filter(g_settings) + 1) % TEX_COUNT;
+        if (settings_tex_filter(g_settings) != g_settings.texture_filter) g_settings.texture_filter = TEX_NEAREST;
         plog("texture filtering %s\n", k_tex_filter_names[g_settings.texture_filter]);
         break;
-    case 8: g_settings.true_color = !g_settings.true_color; break;
+    case 8: if (!settings_hd(g_settings)) g_settings.true_color = !g_settings.true_color; break;
     case 10: { // original <-> the rate chosen in the ini (60 if none)
         static int last_on = 60;
         if (g_settings.frame_rate != 0) { last_on = g_settings.frame_rate; g_settings.frame_rate = 0; }

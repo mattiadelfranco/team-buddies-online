@@ -28,7 +28,7 @@ std::string settings_nickname(const std::string& in) {
 }
 
 static const char* const k_aspect_names[ASPECT_COUNT] = {"4:3", "16:9", "stretch", "wide", "pixels"};
-const char* const k_aa_names[AA_COUNT] = {"off", "fxaa", "msaa2x", "msaa4x", "msaa8x", "ssaa2x", "ssaa4x", "ssaa8x"};
+const char* const k_aa_names[AA_COUNT] = {"off", "fxaa", "msaa2x", "msaa4x", "ssaa2x", "ssaa4x"};
 const char* const k_tex_filter_names[TEX_COUNT] = {"off", "bilinear", "xbr", "ai"};
 
 // key_<action> = up to two key names, comma-separated, or none; a value with no known key keeps the default
@@ -106,11 +106,16 @@ void settings_load(const std::string& path) {
         s.frame_rate = v == "monitor" ? FRAME_RATE_MONITOR : n >= 60 ? std::min(n, 500) : 0; // "original" -> 0
     }
     B("frame_rate_low_latency", s.frame_low_latency);
-    if (kv.count("anti_aliasing"))
-        for (int i = 0; i < AA_COUNT; i++) if (kv["anti_aliasing"] == k_aa_names[i]) s.anti_aliasing = i;
+    if (kv.count("anti_aliasing")) {
+        const std::string& v = kv["anti_aliasing"];
+        for (int i = 0; i < AA_COUNT; i++) if (v == k_aa_names[i]) s.anti_aliasing = i;
+        if (v == "msaa8x") s.anti_aliasing = AA_MSAA4; // versions up to 0.18.0 had 8 samples
+        if (v == "ssaa8x") s.anti_aliasing = AA_SSAA4;
+    }
     B("widescreen_hack", s.widescreen);
     B("widescreen_2d", s.widescreen_2d);
     B("hd_graphics", s.hd_graphics);
+    B("anti_aliasing_chosen", s.aa_chosen);
     I("hud_scale", s.hud_scale);
     // versions with the original HUD wrote hud_style, and always the 100 that was their default: today's default instead, once
     if (kv.count("hud_style") && s.hud_scale == 100) s.hud_scale = Settings{}.hud_scale;
@@ -259,9 +264,13 @@ bool settings_save(const std::string& path) {
         f << "; frame_rate_low_latency: with in-between frames, each frame of the game shows up a refresh (16 ms)\n";
         f << "; sooner, and the frames between are drawn a little ahead of it, guessed from its motion\n";
         f << "frame_rate_low_latency = " << b(s.frame_low_latency) << "\n";
-        f << "; anti_aliasing (hardware renderer, F1): off, fxaa, msaa2x/4x/8x (polygon edges), ssaa2x/4x/8x (edges and textures)\n";
+        f << "; anti_aliasing (hardware renderer, F1): off, fxaa, msaa2x/4x (polygon edges), ssaa2x/4x (edges and\n";
+        f << "; textures; with hd_graphics the same as msaa)\n";
         f << "anti_aliasing = " << k_aa_names[std::clamp(s.anti_aliasing, 0, AA_COUNT - 1)] << "\n";
-        f << "; aspect: 4:3, 16:9, wide (fills the window's shape), stretch or pixels (whole-number scaling) (F6)\n";
+        f << "; false: the first time HD graphics are turned on in the launcher, msaa comes on with them if it is off\n";
+        f << "anti_aliasing_chosen = " << b(s.aa_chosen) << "\n";
+        f << "; aspect: 4:3, 16:9, wide (fills the window's shape), stretch or pixels (whole-number scaling;\n";
+        f << "; 16:9 with hd_graphics) (F6)\n";
         f << "aspect = " << k_aspect_names[std::clamp(s.aspect, 0, ASPECT_COUNT - 1)] << "\n";
         f << "; widen the 3D view for wide screens (F4)\n";
         f << "widescreen_hack = " << b(s.widescreen) << "\n";
@@ -278,7 +287,8 @@ bool settings_save(const std::string& path) {
         f << "smooth_output = " << b(s.bilinear) << "\n";
         f << "; texture_filtering (F7): off (the original's sharp texels), bilinear (blended; small sprites such as\n";
         f << "; text stay sharp), xbr (pixel art redrawn with smooth edges at any size) or ai (xbr, and menus,\n";
-        f << "; pictures and sprites redrawn by a small neural network on the CPU; xbr until each one is ready)\n";
+        f << "; pictures and sprites redrawn by a small neural network on the CPU; xbr until each one is ready);\n";
+        f << "; with hd_graphics xbr and ai are drawn as bilinear\n";
         f << "texture_filtering = " << k_tex_filter_names[std::clamp(s.texture_filter, 0, TEX_COUNT - 1)] << "\n";
         f << "; MB of video memory for textures xbr (or ai) has redrawn, kept instead of redrawn every frame\n";
         f << "; (hardware renderer); 0 = off (ai then works as xbr)\n";
@@ -291,7 +301,7 @@ bool settings_save(const std::string& path) {
         f << "; movies (hardware renderer): sharp (block edges smoothed, scaled to the screen with sharp edges) or\n";
         f << "; off (as the original: scaled as they are)\n";
         f << "fmv_filter = " << (s.fmv_sharp ? "sharp" : "off") << "\n";
-        f << "; render without the PS1's 15-bit dithering\n";
+        f << "; render without the PS1's 15-bit dithering (always so with hd_graphics)\n";
         f << "true_color = " << b(s.true_color) << "\n";
         f << "; emulated CPU speed: 1.0 = default (less slowdown), 2.0 = the original, lower = faster CPU\n";
         f << "cpu_cycles_per_instruction = " << s.cpu_cpi << "\n";
@@ -368,7 +378,7 @@ void fit_picture(const Settings& s, int ww, int wh, int native_h, bool online, d
     vh = wh;
     const double base = s.widescreen ? 16.0 / 9.0 : 4.0 / 3.0;
     double a = base;
-    switch (s.aspect) {
+    switch (settings_aspect(s)) {
     case ASPECT_STRETCH: return;
     case ASPECT_WIDE: if (!online) return; a = 16.0 / 9.0; break; // online the 3D view is fixed at 16:9
     case ASPECT_16_9: a = 16.0 / 9.0; break;

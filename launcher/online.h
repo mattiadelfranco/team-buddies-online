@@ -61,11 +61,18 @@ struct BattleCatalog {
     bool have = false;
     std::vector<std::vector<std::pair<int, int>>> maps; // by map index: {record type, most players}
     std::vector<std::string> limits, toys;
+    std::vector<int> seconds, points;           // by limit: how long, 0 no time limit; by battle type: the score POINTS stands for
+    std::vector<std::vector<int>> toy_sets;     // by toys choice: the toys the crates make, each pile's from normal crates, then
+                                                // from mega ones (TBTOYS)
+    struct MapToys { int set = -1; std::vector<int> own; };
+    std::vector<MapToys> map_toys;              // by map index: a choice of toy_sets, or a custom level's own toys
+    struct Toy { int kind; std::string name; }; // kind: 0 power-up, 1 vehicle, 2 weapon, 3 buddy
+    std::vector<Toy> toy_names;                 // by toy (TBNAMES)
     struct Custom { int map; std::string name, id; };
     std::vector<Custom> custom; // the custom levels' maps (TBPACKS): index, name (UTF-8), id
 };
 const BattleCatalog& room_battles();
-void room_battles_feed(const char* line); // test harness: TBMAPS / TBTEXT / TBPACKS as the game sends them
+void room_battles_feed(const char* line); // test harness: TBMAPS / TBTEXT / TBPACKS / TBTOYS / TBNAMES as the game sends them
 int room_link_open();                 // a local port for the game's --control; 0: none
 bool room_link_poll(RoomView& v);     // the newest state line, if any came (true)
 void room_link_send(const char* cmd); // "start", "leave", "emote N"

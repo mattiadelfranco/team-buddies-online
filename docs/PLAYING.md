@@ -39,7 +39,8 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 |---|---|
 | `renderer` | `hardware` (upscaled: Direct3D 11 on Windows, Vulkan on Linux and macOS) or `software` (original 1x) |
 | `resolution_scale` | 1–8 (internal resolution multiplier; above the window's size it is averaged down, like supersampling), or `screen` (default): the smallest that fills the picture on your screen (in a window, the window's, as it resizes) |
-| `anti_aliasing` | `off`, `fxaa`, `msaa2x`/`4x`/`8x` (polygon edges), `ssaa2x`/`4x`/`8x` (edges and textures) (hardware renderer, F1) |
+| `anti_aliasing` | `off`, `fxaa`, `msaa2x`/`4x` (polygon edges), `ssaa2x`/`4x` (edges and textures; with `hd_graphics` the same as `msaa`) (hardware renderer, F1). The `8x` ones of older versions count as `4x` |
+| `anti_aliasing_chosen` | `false` (default): the first time HD graphics are turned on in the launcher, `msaa` comes on with them if `anti_aliasing` is `off`; then `true` |
 | `display` | `window`, `borderless`, `fullscreen` (exclusive) |
 | `window_width`, `window_height` | window size for `display = window` (default 1600 × 900; a window larger than the screen opens smaller, in the same shape) |
 | `fullscreen_resolution` | `desktop` or `WIDTHxHEIGHT` (e.g. `1920x1080`): the screen's mode for `display = fullscreen`, at the desktop's refresh rate when the monitor has it at that size; a size the monitor lacks keeps the desktop's |
@@ -49,18 +50,18 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `show_ping` | `true` / `false`: online, the other players' ping in the top-right corner (see Online play) |
 | `frame_rate` | `original` (gameplay runs at 30), a rate such as `60`, `120`, `144`, `240` (up to 500), or `monitor` (its refresh rate): in-between frames are drawn, the game keeps its speed; with `vsync` at most the monitor's rate (hardware renderer, F10) |
 | `frame_rate_low_latency` | `true`: with in-between frames, the picture one refresh less behind (default `false`) |
-| `aspect` | `4:3`, `16:9` (default), `wide` (the window's shape), `stretch`, `pixels` (whole-number scaling) |
+| `aspect` | `4:3`, `16:9` (default), `wide` (the window's shape), `stretch`, `pixels` (whole-number scaling; `16:9` with `hd_graphics`) |
 | `widescreen_hack` | widens the 3D view (to 16:9, or to the window's shape with `aspect = wide`); use it with `aspect = 16:9` or `wide`: with `stretch` in a 4:3 window the 3D looks squeezed (default `true`; the HUD stays in the screen's corners, see `widescreen_2d`) |
 | `widescreen_2d` | with `widescreen_hack`: screens without 3D stay 4:3, the HUD keeps its width (default `true`) |
 | `hd_graphics` | BETA. `true`: the game drawn in the new HD look; `false` (default): as on the PlayStation. The switch is at the bottom of the launcher; the game reads it when it starts (hardware renderer) |
 | `hud_scale` | the battle HUD's size in percent, 50–100 (default `75`): every piece gets smaller towards its own corner or edge |
 | `pgxp` | steadier 3D: corners between pixels, textures in perspective (default `true`; hardware renderer) |
-| `texture_filtering` | `off` (original texels), `bilinear` (small sprites such as text stay sharp), `xbr` (pixel art redrawn with smooth edges; heavy above 4x resolution), `ai` (`xbr`, and menus, pictures and sprites redrawn by a small neural network on the CPU; `xbr` until each one is ready) (F7) |
+| `texture_filtering` | `off` (original texels), `bilinear` (small sprites such as text stay sharp), `xbr` (pixel art redrawn with smooth edges; heavy above 4x resolution), `ai` (`xbr`, and menus, pictures and sprites redrawn by a small neural network on the CPU; `xbr` until each one is ready) (F7). With `hd_graphics`, `xbr` and `ai` are drawn as `bilinear` |
 | `xbr_cache_mb` | MB of video memory keeping what `xbr`/`ai` redrew (default `64`; `0` = off, `ai` works as `xbr`) |
 | `ai_disk_cache_mb` | MB of disk for the pictures `texture_filtering = ai` has redrawn, kept in `aicache\` so they show at once next time (default `-1` = no limit, it only stops when the disk has under 1 GB free; a number = at most that many MB; `0` = off). Deleting the folder is safe; the launcher's Graphics tab shows its size and empties it (Clear) |
 | `ai_disk_cache_clear` | `true`: the game empties `aicache\` once when it starts, then sets this back to `false` |
 | `fmv_filter` | `sharp`: movies deblocked and scaled with sharp edges (default), or `off` (hardware renderer) |
-| `true_color` | render without the PS1's 15-bit dithering |
+| `true_color` | render without the PS1's 15-bit dithering (always so with `hd_graphics`) |
 | `smooth_output` | bilinear filtering of the final image |
 | `cpu_cycles_per_instruction` | 1.0 = default (less slowdown), 2.0 = original speed, lower = faster CPU |
 | `multitap` | emulate a multitap on port 1 (4 players); the launcher's Offline Battle has it whatever this says |

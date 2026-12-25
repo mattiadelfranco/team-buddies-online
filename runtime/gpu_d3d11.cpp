@@ -74,6 +74,12 @@ struct D3DRenderer : HwRenderer {
         vb_at += (UINT)n;
         return true;
     }
+    // the HD ground in the card's memory (hd_card.h): its points, the corners of their triangles, and the game's triangles,
+    // written one batch after the other like vb
+    ID3D11Buffer* card_points = nullptr, * card_corners = nullptr, * card_tris = nullptr, * card_cb = nullptr;
+    ID3D11VertexShader* vs_ground = nullptr;
+    ID3D11InputLayout* card_layout = nullptr;
+    UINT card_at = 0;
     // in-between frames (interp.cpp) are drawn into irt, multisampled like rt; irt_res is then its resolved picture
     ID3D11Texture2D* irt = nullptr, * irt_res = nullptr;
     ID3D11RenderTargetView* irtv = nullptr;
@@ -106,6 +112,23 @@ struct D3DRenderer : HwRenderer {
         b->Release();
         if ((b = d3d_shader(pre, k_hlsl, "vs_bake", "vs_5_0"))) {
             dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &vs_bake);
+            b->Release();
+        }
+        if ((b = d3d_shader(pre, k_hlsl, "vs_ground", "vs_5_0"))) {
+            const DXGI_FORMAT f3 = DXGI_FORMAT_R32G32B32_FLOAT;
+            const D3D11_INPUT_ELEMENT_DESC gl[] = {
+                {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+                {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 8, D3D11_INPUT_PER_VERTEX_DATA, 0},
+                {"CORNER", 0, f3, 1, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+                {"CORNER", 1, f3, 1, 12, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+                {"CORNER", 2, f3, 1, 24, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+                {"BURNT", 0, f3, 1, 36, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+                {"BURNT", 1, f3, 1, 48, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+                {"BURNT", 2, f3, 1, 60, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+                {"HOW", 0, DXGI_FORMAT_R32G32_UINT, 1, 72, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+            };
+            dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &vs_ground);
+            dev->CreateInputLayout(gl, 9, b->GetBufferPointer(), b->GetBufferSize(), &card_layout);
             b->Release();
         }
         // prefix: text before the HLSL; the precompiled shaders were made with the same (tools/build_shaders.py)
@@ -186,7 +209,7 @@ struct D3DRenderer : HwRenderer {
         td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         dev->CreateTexture2D(&td, nullptr, &down_stage);
 
-        create_targets(render_scale(), aa_samples(g_settings.anti_aliasing));
+        create_targets(render_scale(), aa_samples(settings_aa(g_settings)));
         upload_rect(0, 0, 1024, 512);
     }
 
@@ -604,16 +627,99 @@ struct D3DRenderer : HwRenderer {
         }
     }
 
+    // ------------------------------------------------------------ the HD ground from the card's memory (hd_card.h)
+    bool card_make(u32 points) override {
+        release(card_points); release(card_corners);
+        if (!vs_ground || !card_layout) return false;
+        D3D11_BUFFER_DESC bd = {};
+        if (!card_tris) {
+            bd.ByteWidth = (UINT)(HdCard::TRIS * sizeof(HdCard::Tri) * 2);
+            bd.Usage = D3D11_USAGE_DYNAMIC;
+            bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+            bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+            if (FAILED(dev->CreateBuffer(&bd, nullptr, &card_tris))) return false;
+            card_at = 0;
+        }
+        bd = {};
+        bd.Usage = D3D11_USAGE_DEFAULT;
+        if (!card_cb) {
+            bd.ByteWidth = sizeof(HdCard::Shared);
+            bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+            if (FAILED(dev->CreateBuffer(&bd, nullptr, &card_cb))) return false;
+        }
+        bd.ByteWidth = points * (UINT)sizeof(HdPoint);
+        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        if (FAILED(dev->CreateBuffer(&bd, nullptr, &card_points))) return false;
+        bd.ByteWidth = points * 3 * (UINT)sizeof(u16);
+        bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+        return SUCCEEDED(dev->CreateBuffer(&bd, nullptr, &card_corners));
+    }
+
+    template <typename T> void card_append(ID3D11Buffer* b, u32 used, std::vector<T>& fresh) { // fresh: the last of what is used
+        if (fresh.empty()) return;
+        const UINT to = used * (UINT)sizeof(T);
+        const D3D11_BOX box = {to - (UINT)(fresh.size() * sizeof(T)), 0, 0, to, 1, 1};
+        ctx->UpdateSubresource(b, 0, &box, fresh.data(), 0, 0);
+        fresh.clear();
+    }
+
+    UINT card_send() { // what this batch's ground needs; where its triangles are
+        if (card.draws.empty()) return 0;
+        card_append(card_points, card.points, card.new_points);
+        card_append(card_corners, card.corners, card.new_corners);
+        const size_t n = card.tris.size();
+        if (card_at + n > HdCard::TRIS * 2) card_at = 0;
+        D3D11_MAPPED_SUBRESOURCE m;
+        if (FAILED(ctx->Map(card_tris, 0, card_at ? D3D11_MAP_WRITE_NO_OVERWRITE : D3D11_MAP_WRITE_DISCARD, 0, &m))) { card.sent(); return 0; } // device lost
+        memcpy((HdCard::Tri*)m.pData + card_at, card.tris.data(), n * sizeof(HdCard::Tri));
+        ctx->Unmap(card_tris, 0);
+        const UINT at = card_at;
+        card_at += (UINT)n;
+        return at;
+    }
+
+    void batch_input(bool ground) {
+        ctx->IASetInputLayout(ground ? card_layout : layout);
+        ctx->VSSetShader(ground ? vs_ground : vs, nullptr, 0);
+        ID3D11Buffer* const vbs[2] = {ground ? card_points : vb, ground ? card_tris : nullptr};
+        const UINT strides[2] = {ground ? (UINT)sizeof(HdPoint) : (UINT)sizeof(HwVertex), sizeof(HdCard::Tri)}, offsets[2] = {};
+        ctx->IASetVertexBuffers(0, 2, vbs, strides, offsets);
+    }
+
+    // the ground that comes before vertex `until` of the batch
+    void card_draw(UINT tris, size_t& next, size_t until) {
+        if (next >= card.draws.size() || card.draws[next].before > until) return;
+        batch_input(true);
+        ctx->IASetIndexBuffer(card_corners, DXGI_FORMAT_R16_UINT, 0);
+        ctx->VSSetConstantBuffers(1, 1, &card_cb);
+        set_cb(0, 1.0f);
+        ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
+        const HdCard::Draw* was = nullptr;
+        for (; next < card.draws.size() && card.draws[next].before <= until; next++) {
+            const HdCard::Draw& d = card.draws[next];
+            if (!was || was->net != d.net) {
+                const HdCard::Shared s = HdCard::shared(d.net);
+                ctx->UpdateSubresource(card_cb, 0, nullptr, &s, 0, 0);
+            }
+            if (!was || was->x0 != d.x0 || was->y0 != d.y0 || was->x1 != d.x1 || was->y1 != d.y1) {
+                const D3D11_RECT sc = {d.x0, d.y0, d.x1, d.y1};
+                ctx->RSSetScissorRects(1, &sc);
+            }
+            was = &d;
+            ctx->DrawIndexedInstanced(d.what.n, 1, d.what.first, (INT)d.what.points, tris + (UINT)next);
+        }
+        batch_input(false);
+    }
+
     void flush() override {
         hd_wait(); // the ground's shapes still being worked out
         if (!xc_bakes.empty()) bake_cells();
-        if (batch.empty()) return;
+        if (batch.empty() && card.draws.empty()) return;
         if (glyph_mips && glyph_srv) { ctx->GenerateMips(glyph_srv); glyph_mips = false; }
         bind_target();
-        ctx->IASetInputLayout(layout);
+        batch_input(false);
         ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        ctx->VSSetShader(vs, nullptr, 0);
-        ctx->PSSetShader(MS > 1 && aa_per_sample(g_settings.anti_aliasing) ? ps_sample : ps, nullptr, 0);
+        ctx->PSSetShader(MS > 1 && aa_per_sample(settings_aa(g_settings)) ? ps_sample : ps, nullptr, 0);
         ctx->PSSetShaderResources(0, 1, &copy_srv);
         const bool back = batch_back && back_srv && back_smp;
         ctx->PSSetShaderResources(2, 1, back ? &back_srv : &icon_srv);
@@ -621,10 +727,10 @@ struct D3DRenderer : HwRenderer {
         ctx->PSSetShaderResources(7, 1, &xc_srv);
         ctx->PSSetSamplers(0, 1, back ? &back_smp : &icon_smp);
         ctx->PSSetSamplers(1, 1, &lin_smp);
-        UINT stride = sizeof(HwVertex), offset = 0;
-        ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
         if (batch.size() > run_from) runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor});
-        timing_batch(runs.size(), batch.size());
+        timing_batch(runs.size() + card.draws.size(), batch.size());
+        const UINT tris = card_send();
+        size_t ground = 0;
         for (size_t done = 0, r0 = 0; done < batch.size();) {
             const size_t n = std::min(batch.size() - done, (size_t)(VB_SIZE / 6 * 6)), start = done; // whole triangles
             UINT first;
@@ -633,9 +739,16 @@ struct D3DRenderer : HwRenderer {
             for (size_t r = r0; r < runs.size() && runs[r].from < done; r++) { // the runs with vertices among these
                 const size_t end = r + 1 < runs.size() ? runs[r + 1].from : batch.size(), a = std::max(start, runs[r].from), b = std::min(done, end);
                 if (end <= done) r0 = r + 1;
-                if (b > a) draw_run(runs[r], first + (UINT)(a - start), (UINT)(b - a));
+                for (size_t c = a; c < b;) { // the ground lies between them, as the game has ordered it
+                    card_draw(tris, ground, c);
+                    const size_t e = ground < card.draws.size() ? std::min(b, card.draws[ground].before) : b;
+                    draw_run(runs[r], first + (UINT)(c - start), (UINT)(e - c));
+                    c = e;
+                }
             }
         }
+        card_draw(tris, ground, batch.size());
+        card.sent();
         runs.clear();
         run_from = 0;
         batch.clear();
@@ -853,7 +966,7 @@ struct D3DRenderer : HwRenderer {
     void show(ID3D11ShaderResourceView* src, int x, int y, int w, int h, int tw, int th, const DisplayInfo& d, bool pace) {
         ID3D11ShaderResourceView* srv = src;
         float u0 = (float)x / tw, v0 = (float)y / th, u1 = (float)(x + w) / tw, v1 = (float)(y + h) / th;
-        if (g_settings.anti_aliasing == AA_FXAA && fxaa(src, x, y, w, h, tw, th)) {
+        if (settings_aa(g_settings) == AA_FXAA && fxaa(src, x, y, w, h, tw, th)) {
             srv = post_srv;
             u0 = v0 = 0;
             u1 = v1 = 1;

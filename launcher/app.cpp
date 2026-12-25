@@ -497,11 +497,13 @@ static void game_exited(int code) {
         return;
     }
     s_solo_again = false;
-    const bool hd = g_settings.hd_graphics;
+    const bool hd = g_settings.hd_graphics, aa_chosen = g_settings.aa_chosen;
+    const int aa = g_settings.anti_aliasing;
     settings_load(s_ini); // the game saves hotkey changes (F2-F11) on exit
     if (s_hd_touched) { // and the HD graphics as it had them when it started
         g_settings.hd_graphics = hd;
         if (hd) g_settings.renderer = 1;
+        if (hd && aa_chosen && !g_settings.aa_chosen) { g_settings.anti_aliasing = aa; g_settings.aa_chosen = true; } // MSAA that came on with them
         s_hd_touched = false;
         save();
     }
@@ -699,10 +701,11 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ONL_START = 830, ID_ONL_LEAVE, ID_ONL_EMOTE, // ID_ONL_EMOTE + 0..3: quick chat
     ID_ONL_CHAT = 836, ID_ONL_SEND,                   // the room's typed chat
     ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, // the host's battle and rules
-    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_SOLO, ID_SOLO_CPUS, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE,
+    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_SOLO, ID_SOLO_CPUS, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE, ID_TOYS_CLOSE,
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY, ID_ED_AI,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
     ID_PICK_TILE = 1000, // + map: the map picker's tiles
+    ID_TOYS_TILE = 1100, // + choice: the toys picker's tiles
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
     ID_HD = 910,                                                          // the footer's HD switch
 };
@@ -852,6 +855,8 @@ static void title_bar() {
 
 // The HD graphics' switch, on every page: whoever is about to play sees it. The game reads hd_graphics when it starts
 // and draws them only with the hardware renderer, so turning them on picks that too.
+// The first time they come on, so does MSAA where anti-aliasing is off: their shapes are all edges.
+static int recommended_aa(); // below
 static void hd_switch(Rc r) {
     using namespace ui;
     Settings& s = g_settings;
@@ -870,9 +875,14 @@ static void hd_switch(Rc r) {
     const bool renderer = on && s.renderer != 1;
     s.hd_graphics = on;
     if (on) s.renderer = 1;
+    const bool smooth = on && !s.aa_chosen && s.anti_aliasing == AA_OFF;
+    if (smooth) s.anti_aliasing = recommended_aa();
+    if (on) s.aa_chosen = true;
     s_hd_touched = s_game;
     save();
-    if (renderer) snack(L"HD graphics need the hardware renderer: it's on too.");
+    const std::wstring msaa = L"MSAA " + std::to_wstring(aa_samples(s.anti_aliasing)) + L"x";
+    if (renderer) snack(smooth ? L"HD graphics need the hardware renderer: it's on too, with " + msaa + L"." : L"HD graphics need the hardware renderer: it's on too.");
+    else if (smooth) snack(msaa + L" is on too, for smooth edges. You can change it in Settings.");
 }
 
 // the disc and the HD switch, on every page; what plays the disc is on the pages
@@ -1196,25 +1206,42 @@ static void picture_size(const Settings& s, int& ow, int& oh) {
     else if (s.display != DISPLAY_WINDOW && screen_modes().desk_w > 0) { ow = screen_modes().desk_w; oh = screen_modes().desk_h; }
 }
 
-// "Recommended": a good picture for this machine in one click. The hardware renderer at the resolution that fills
-// the window or screen, MSAA 4x (the game lowers the samples at high resolutions), xBR up to 4x and Smooth above
-// (xBR gets heavy there), the monitor's frame rate with V-Sync and true color. Each stays changeable.
+// the monitor's rate, or the largest whole part of it up to `most`: every picture then stays up equally long. Never under 60
+static int part_of_monitor(int most) {
+    const int hz = monitor_hz();
+    int n = 1;
+    while (hz / n > most) n++;
+    // from 91 to 118 Hz no whole part is both 60 or more and within 90: those keep the monitor's
+    if (n == 1 || hz / n < 59) return FRAME_RATE_MONITOR;
+    return std::max(hz / n, 60);
+}
+
+// enough samples for smooth edges, fewer where the resolution already has more pixels than the screen's lines need
+static int recommended_aa() {
+    int ow, oh;
+    picture_size(g_settings, ow, oh);
+    return screen_scale(g_settings, ow, oh, false) <= 6 ? AA_MSAA4 : AA_MSAA2;
+}
+
+// "Recommended": a good picture at a fair price in one click. The hardware renderer at the resolution that fills the
+// window or screen, MSAA, Smooth textures, true color and V-Sync. The frame rate is what costs the most, as every
+// in-between picture draws the scene again: up to 165 in the original look, 60 to 90 in HD, which draws far more.
 static void recommend() {
     Settings& s = g_settings;
     int ow, oh;
     picture_size(s, ow, oh);
     const int fill = screen_scale(s, ow, oh, false);
-    const bool xbr = fill <= 4;
     s.renderer = 1;
     s.scale = SCALE_SCREEN;
-    s.anti_aliasing = AA_MSAA4;
-    s.texture_filter = xbr ? TEX_XBR : TEX_BILINEAR;
-    s.frame_rate = FRAME_RATE_MONITOR;
+    s.anti_aliasing = recommended_aa();
+    s.aa_chosen = true;
+    s.texture_filter = TEX_BILINEAR;
+    s.frame_rate = part_of_monitor(settings_hd(s) ? 90 : 165);
     s.vsync = true;
     s.true_color = true;
     save();
-    snack(L"Recommended: " + std::to_wstring(fill) + L"x, MSAA 4x, " + (xbr ? L"xBR" : L"Smooth") + L" textures, " +
-          std::to_wstring(monitor_hz()) + L" fps with V-Sync.");
+    snack(L"Recommended: " + std::to_wstring(fill) + L"x, MSAA " + std::to_wstring(aa_samples(s.anti_aliasing)) + L"x, Smooth textures, " +
+          std::to_wstring(s.frame_rate == FRAME_RATE_MONITOR ? monitor_hz() : s.frame_rate) + L" fps with V-Sync.");
 }
 
 // ---------------------------------------------------------------- settings: the Buttons tab
@@ -1443,7 +1470,9 @@ static void page_settings() {
     text(tabs[s_tab], t, F_BUTTON, col::on_surface, A_CENTER);
 
     bool hw = s.renderer == 1;
-    s_rows = s_tab == 0 ? 7 : s_tab == 1 ? 8 : 6; // Graphics has 7 rows, Display 8
+    const bool hd = settings_hd(s); // what was made for the original's pixels is not offered then (settings_aa and the like)
+    const bool ai_row = !hd || s_aic_bytes > 0;
+    s_rows = s_tab == 0 ? (hd ? 5 + ai_row : 7) : s_tab == 1 ? 8 : 6; // Graphics has 7 rows (HD: 5 or 6), Display 8
     switch (s_tab) {
     case 0: {
         std::vector<std::wstring> ren = {L"Hardware", L"Software"};
@@ -1467,19 +1496,15 @@ static void page_settings() {
                            : (win ? L"Just enough to fill the window: " : L"Just enough to fill your screen: ") +
                                  std::to_wstring(fill) + L"x (F2/F3 in game)";
         if (dropdown(ID_SCALE, row(1, L"Resolution", scsub, 240, hw), sc, sv, hw)) { s.scale = sv == 0 ? SCALE_SCREEN : sv; save(); }
-        // anti-aliasing; the game caps the samples so the multisampled VRAM stays within 512 MB
-        std::vector<std::wstring> aa = {L"Off", L"FXAA", L"MSAA 2x", L"MSAA 4x", L"MSAA 8x", L"SSAA 2x", L"SSAA 4x", L"SSAA 8x"};
-        int aav = std::clamp(s.anti_aliasing, 0, AA_COUNT - 1);
-        int cap = 8;
-        const int eff = s.scale == SCALE_SCREEN ? fill : s.scale;
-        while (cap > 1 && cap * eff * eff > 256) cap /= 2;
-        std::wstring capped = aa_samples(aav) > cap ? L" (" + std::to_wstring(cap) + L" samples at this resolution)" : L"";
+        std::vector<std::wstring> aa = {L"Off", L"FXAA", L"MSAA 2x", L"MSAA 4x"};
+        if (!hd) aa.insert(aa.end(), {L"SSAA 2x", L"SSAA 4x"});
+        int aav = std::clamp(settings_aa(s), 0, AA_COUNT - 1);
         std::wstring aasub = !hw ? L"Needs the hardware renderer"
                            : aav == AA_OFF ? L"Takes the jaggies off edges (F1 in game)"
                            : aav == AA_FXAA ? L"A light blur over the whole picture. Text goes a bit soft."
-                           : aa_per_sample(aav) ? L"Smooths edges and textures, the heavy one" + capped
-                           : L"Smooths 3D edges, text stays sharp" + capped;
-        if (dropdown(ID_AA, row(2, L"Anti-aliasing", aasub, 240, hw), aa, aav, hw)) { s.anti_aliasing = aav; save(); }
+                           : aa_per_sample(aav) ? L"Smooths edges and textures, the heavy one"
+                           : L"Smooths 3D edges, text stays sharp";
+        if (dropdown(ID_AA, row(2, L"Anti-aliasing", aasub, 240, hw), aa, aav, hw)) { s.anti_aliasing = aav; s.aa_chosen = true; save(); }
         // frame rate: the game's own, fixed rates or the monitor's; a rate typed into the ini keeps an entry
         const int mhz = monitor_hz();
         std::vector<int> rv = {0, 60, 120, 144, 165, 240};
@@ -1494,17 +1519,19 @@ static void page_settings() {
                                 ? L"V-Sync caps it at your monitor's " + std::to_wstring(mhz) + L" Hz"
                           : L"Adds in-between frames, the game itself runs no faster (F10)";
         if (dropdown(ID_FRAMERATE, row(3, L"Frame rate", fsub, 240, hw), fr, fv, hw)) { s.frame_rate = rv[fv]; save(); }
-        std::vector<std::wstring> tf = {L"Off", L"Smooth", L"xBR", L"AI"};
-        int tv = std::clamp(s.texture_filter, 0, TEX_COUNT - 1);
+        std::vector<std::wstring> tf = {L"Off", L"Smooth"};
+        if (!hd) tf.insert(tf.end(), {L"xBR", L"AI"});
+        int tv = std::clamp(settings_tex_filter(s), 0, TEX_COUNT - 1);
         static const wchar_t* tf_sub[] = {L"Chunky pixels, just like the original (F7)",
                                           L"Softens the pixels, text and small sprites stay sharp (F7)",
                                           L"Redraws pixel art with clean edges. Heavy above 4x (F7)",
-                                          L"A neural network repaints menus, units and the ground (F7)"};
-        if (segmented(ID_TEXFILTER, row(4, L"Texture filtering", hw ? tf_sub[tv] : L"Needs the hardware renderer", segmented_width(tf), hw), tf, tv, hw)) {
+                                          L"A neural network repaints units and the ground (F7)"};
+        const wchar_t* const tf_text = hd ? L"HD needs none. For the few things still in the original look (F7)" : tf_sub[tv];
+        if (segmented(ID_TEXFILTER, row(4, L"Texture filtering", hw ? tf_text : L"Needs the hardware renderer", segmented_width(tf), hw), tf, tv, hw)) {
             s.texture_filter = tv;
             save();
         }
-        if (toggle(ID_TRUECOLOR,
+        if (!hd && toggle(ID_TRUECOLOR,
                    row(5, L"True color", L"Smoother shading, without the PlayStation's dotted pattern", 52, hw),
                    s.true_color, hw))
             save();
@@ -1514,7 +1541,7 @@ static void page_settings() {
                                        ? L"Pictures saved so they show up right away: " + mb_text(s_aic_bytes)
                                        : L"Empty for now. Pictures land here once they're drawn.";
         const float aiw = std::ceil(text_width(L"Clear cache", F_LABEL)) + 48;
-        if (button_outlined(ID_AICLEAR, row(6, L"Cache", aisub, aiw), L"Clear cache", 0, aic)) aicache_clear();
+        if (ai_row && button_outlined(ID_AICLEAR, row(hd ? 5 : 6, L"Cache", aisub, aiw), L"Clear cache", 0, aic)) aicache_clear();
         break;
     }
     case 1: {
@@ -1569,10 +1596,11 @@ static void page_settings() {
                                            L"Your screen's shape (with Widescreen)",
                                            L"Fills the window, whatever its shape",
                                            L"Whole-number zoom, pixels all one size"};
+        if (hd) asp.pop_back(); // Pixels
         // the buttons' order is not the setting's: Wide and Stretch swap places
         static const int asp_mode[] = {ASPECT_4_3, ASPECT_16_9, ASPECT_WIDE, ASPECT_STRETCH, ASPECT_PIXELS};
         int av = 0;
-        for (int i = 0; i < 5; i++) if (asp_mode[i] == s.aspect) av = i;
+        for (int i = 0; i < (int)asp.size(); i++) if (asp_mode[i] == settings_aspect(s)) av = i;
         if (segmented(ID_ASPECT, row(2, L"Aspect", asp_sub[av], segmented_width(asp)), asp, av)) { s.aspect = asp_mode[av]; save(); }
         std::vector<std::wstring> scl = {L"Sharp", L"Smooth"};
         int bv = s.bilinear ? 1 : 0;
@@ -1977,6 +2005,7 @@ static bool story_level(int m) {
     for (const auto& n : kStoryNames) if (n.map == m) return true;
     return false;
 }
+static const int kLimitPoints = 4;   // the last of the limits: a score to reach, not a time
 static const int kToysMap = 25;   // the map's own toys, past the game's 25 choices (runtime/psx.h TOYS_MAP)
 struct BattlePick { int type = 0, map = 0, limit = 1, toys = kToysMap; };
 static BattlePick s_pick;
@@ -2202,6 +2231,120 @@ static void picker_draw() {
     pop_clip();
 }
 
+// ---------------------------------------------------------------- the toys: what the crates make with each choice
+// Drawn with the port's own pictures of them, which the game makes with the maps' (toy_<id>.png).
+
+// the toys of a choice (kToysMap: the map's own), each pile's from normal crates, then from mega ones; empty: not told
+static const std::vector<int>& toys_of(int choice, int map) {
+    static const std::vector<int> none;
+    const BattleCatalog& c = room_battles();
+    if (choice == kToysMap) {
+        if (map < 0 || map >= (int)c.map_toys.size()) return none;
+        if (!c.map_toys[map].own.empty()) return c.map_toys[map].own;
+        choice = c.map_toys[map].set;
+    }
+    return choice >= 0 && choice < (int)c.toy_sets.size() ? c.toy_sets[choice] : none;
+}
+static std::wstring toys_name(int choice) {
+    const BattleCatalog& c = room_battles();
+    return choice == kToysMap ? L"Map's default" : choice >= 0 && choice < (int)c.toys.size() ? plat::from_utf8(c.toys[choice]) : L"";
+}
+// how long a limit is, or the score it stands for: "SHORT  5:00"
+static std::wstring limit_name(int limit, int type) {
+    const BattleCatalog& c = room_battles();
+    if (limit < 0 || limit >= (int)c.limits.size()) return L"";
+    std::wstring s = plat::from_utf8(c.limits[limit]);
+    wchar_t w[32] = L"";
+    if (limit < (int)c.seconds.size() && c.seconds[limit] > 0) swprintf(w, 32, L"  %d:%02d", c.seconds[limit] / 60, c.seconds[limit] % 60);
+    else if (limit == kLimitPoints && type >= 0 && type < (int)c.points.size()) swprintf(w, 32, L"  %d", c.points[type]);
+    return s + w;
+}
+// the toys in a row: the weapons, the vehicles, the buddies, a pile's two side by side, those from mega crates on blue;
+// cell: the most a picture takes; heads: a heading over each group, 18 high. Returns the toy under the mouse, -1 none
+struct ToyAt { int toy = -1; bool mega = false; };
+static ToyAt toys_row(Rc r, const std::vector<int>& toys, float cell, bool heads) {
+    using namespace ui;
+    const BattleCatalog& c = room_battles();
+    std::vector<ToyAt> group[3];
+    for (size_t i = 0; i < toys.size(); i++) {
+        if (i % 2 && toys[i] == toys[i - 1]) continue; // the same from both
+        const int kind = toys[i] >= 0 && toys[i] < (int)c.toy_names.size() ? c.toy_names[toys[i]].kind : 2;
+        group[kind == 1 ? 1 : kind == 3 ? 2 : 0].push_back({toys[i], i % 2 == 1});
+    }
+    static const wchar_t* const kHead[] = {L"Weapons", L"Vehicles", L"Buddies"};
+    const float gap = cell > 32 ? 4 : 2, between = cell > 32 ? 18 : 8;
+    size_t n = 0;
+    int groups = 0;
+    for (const auto& g : group) n += g.size(), groups += !g.empty();
+    if (!n) return {};
+    cell = std::min(cell, (r.w - (groups - 1) * between - (n - groups) * gap) / n);
+    ToyAt over;
+    float x = r.x;
+    const float y = r.y + (heads ? 18 : 0);
+    for (int k = 0; k < 3; k++) {
+        if (group[k].empty()) continue;
+        if (heads) text(kHead[k], {x, r.y, 120, 16}, F_LABEL_SMALL, col::on_surface_variant);
+        for (const ToyAt& t : group[k]) {
+            const Rc b = {x, y, cell, cell};
+            fill(b, t.mega ? 0xFFB9D6F5 : 0xFFF6CFC4, cell * 0.2f);
+            if (const Picture* p = map_picture("toy_" + std::to_string(t.toy))) image(*p, b.inset(cell * 0.07f, cell * 0.07f));
+            if (b.in(in.mx, in.my)) over = t;
+            x += cell + gap;
+        }
+        x += between - gap;
+    }
+    return over;
+}
+static std::wstring toy_words(ToyAt t) {
+    const BattleCatalog& c = room_battles();
+    if (t.toy < 0 || t.toy >= (int)c.toy_names.size()) return L"";
+    return plat::from_utf8(c.toy_names[t.toy].name) + (t.mega ? L", with mega (blue) crates" : L", with normal (red) crates");
+}
+
+static bool s_toys_open;   // the toys picker: every choice with what it holds
+static float s_toys_scroll;
+static void toys_draw() {
+    using namespace ui;
+    if (!s_toys_open) return;
+    look::scrim();
+    const Rc p = {kNavW + 24, 56, W - kNavW - 48, H - 56 - 24};
+    look::board(p, 20);
+    text(L"Choose the toys", {p.x + 28, p.y + 16, 300, 32}, F_TITLE_LARGE, col::on_surface);
+    if (icon_button(ID_TOYS_CLOSE, {p.r() - 60, p.y + 16, 44, 44}, ic::close) || in.escape || !room_battles().have) { s_toys_open = false; request_frame(); return; }
+    const Rc view = {p.x + 20, p.y + 76, p.w - 40, p.h - 92};
+    const float gap = 10, tw = (view.w - gap) / 2, th = 66;
+    const int n = 1 + (int)room_battles().toys.size();
+    const float total = (n + 1) / 2 * (th + gap) - gap;
+    if (hovered(view)) s_toys_scroll -= in.wheel * 60;
+    s_toys_scroll = std::clamp(s_toys_scroll, 0.0f, std::max(0.0f, total - view.h));
+    ToyAt over;
+    push_clip(view);
+    for (int i = 0; i < n; i++) {
+        const Rc t = {view.x + (i % 2) * (tw + gap), view.y - s_toys_scroll + (i / 2) * (th + gap), tw, th};
+        if (t.b() < view.y || t.y > view.b()) continue;
+        const int choice = i ? i - 1 : kToysMap;
+        const bool sel = s_pick.toys == choice;
+        fill(t, sel ? col::on : col::surface_high, 12);
+        state_layer(t, ID_TOYS_TILE + i, col::on_surface, 12);
+        std::wstring name = toys_name(choice);
+        if (choice == kToysMap && s_pick.map >= 0 && s_pick.map < (int)room_battles().map_toys.size()) {
+            const auto& m = room_battles().map_toys[s_pick.map];
+            name += L"  \u00B7  " + (m.own.empty() ? toys_name(m.set) : L"this map's own");
+        }
+        text(name, {t.x + 12, t.y + 6, t.w - 24, 20}, F_LABEL, sel ? col::on_secondary_container : col::on_surface);
+        const ToyAt o = toys_row({t.x + 12, t.y + 31, t.w - 24, 28}, toys_of(choice, s_pick.map), 28, false);
+        if (o.toy >= 0 && view.in(in.mx, in.my)) over = o;
+        if (clicked(ID_TOYS_TILE + i, t)) {
+            s_pick.toys = choice;
+            s_toys_open = false;
+            request_frame();
+        }
+    }
+    pop_clip();
+    text(over.toy >= 0 ? toy_words(over) : L"What the crates make: on red with normal crates, on blue with mega ones.",
+         {p.x + 28, p.y + 48, p.w - 110, 20}, F_BODY_SMALL, col::on_surface_variant);
+}
+
 // players: all the battle's teams; cpus: the computer teams among them, for a room online (solo_send has the solo ones)
 static void pick_send(const BattleCatalog& c, int players, int cpus) {
     if (!c.have) return;
@@ -2276,11 +2419,15 @@ static void page_battle(Rc r, const RoomView& v) {
     using namespace ui;
     text(L"Battle", {r.x, r.y - 4, 200, 24}, F_HEAD, col::on_surface);
     const BattleCatalog& c = room_battles();
+    if (v.solo && !c.have) { // no host to wait for: the game is still starting
+        text(L"Reading the game's battles...", {r.x, r.y + 26, r.w, 20}, F_BODY_SMALL, col::on_surface_variant);
+        return;
+    }
     if (!(v.between ? v.me == 0 : v.host)) { // the host's choice so far, as its game told the others'
         std::wstring what = L"The host picks the battle. The game opens straight in it once the host starts.";
         if (v.pick[0] && v.pick[1] >= 0 && v.pick[1] < 4) {
             what = std::wstring(kBattleTypes[v.pick[1]]) + L"  \u00B7  " + map_name(v.pick[2]);
-            if (c.have && v.pick[3] >= 0 && v.pick[3] < 5) what += L"  \u00B7  " + plat::from_utf8(c.limits[v.pick[3]]);
+            if (c.have && v.pick[3] >= 0 && v.pick[3] < 5) what += L"  \u00B7  " + limit_name(v.pick[3], v.pick[1]);
             if (v.pick[4] == kToysMap) what += L"  \u00B7  Map's default toys";
             else if (c.have && v.pick[4] >= 0 && v.pick[4] < 25) what += L"  \u00B7  " + plat::from_utf8(c.toys[v.pick[4]]);
             if (v.pick[5] > 0) what += L"  \u00B7  " + std::to_wstring(v.pick[5]) + (v.pick[5] == 1 ? L" computer team" : L" computer teams");
@@ -2297,7 +2444,7 @@ static void page_battle(Rc r, const RoomView& v) {
     }
     const int cpus = v.solo ? 0 : room_cpus(v), players = v.solo ? solo_teams(v) : room_players(v) + cpus;
     // type, map (the widest: its picture and its name), limit, toys
-    const float gap = 12, ws[] = {144, r.w - 3 * gap - 144 - 120 - 144, 120, 144};
+    const float gap = 12, ws[] = {138, r.w - 3 * gap - 138 - 158 - 150, 158, 150};
     Rc at[4];
     for (int i = 0; i < 4; i++) at[i] = {i ? at[i - 1].r() + gap : r.x, r.y + 42, ws[i], 40};
     const bool live = v.stage == 4 || v.stage == 3 || v.stage == 2 || v.stage == 1 || v.stage == 8 || v.between;
@@ -2326,12 +2473,22 @@ static void page_battle(Rc r, const RoomView& v) {
         for (int m : maps) keys.push_back(map_key(m));
         pics_tick(keys);
     }
-    std::vector<std::wstring> limits, toys = {L"Map's default"};   // then the game's choices
-    for (const std::string& s : c.limits) limits.push_back(plat::from_utf8(s));
-    for (const std::string& s : c.toys) toys.push_back(plat::from_utf8(s));
+    // a Death Match has no score to reach: the game plays it SHORT
+    if (s_pick.type == 0 && s_pick.limit == kLimitPoints) s_pick.limit = 1;
+    std::vector<std::wstring> limits;
+    for (int i = 0; i < (int)c.limits.size() - (s_pick.type == 0 ? 1 : 0); i++) limits.push_back(limit_name(i, s_pick.type));
     dropdown(ID_BT_LIMIT, at[2], limits, s_pick.limit, live);
-    int toy = s_pick.toys == kToysMap ? 0 : s_pick.toys + 1;
-    if (dropdown(ID_BT_TOYS, at[3], toys, toy, live)) s_pick.toys = toy ? toy - 1 : kToysMap;
+    // the toys: a click opens the toys picker
+    look::field(at[3], false);
+    state_layer(at[3], ID_BT_TOYS, col::on_surface, 10);
+    text(toys_name(s_pick.toys), {at[3].x + 14, at[3].y, at[3].w - 48, at[3].h}, F_BODY, col::on_surface);
+    icon(ic::chevron, {at[3].r() - 36, at[3].y, 24, at[3].h}, col::on_surface);
+    if (live && clicked(ID_BT_TOYS, at[3])) { s_toys_open = true; s_toys_scroll = 0; close_popup(); }
+    if (v.solo) { // a room online has the host's rules there
+        const ToyAt over = toys_row({r.x, r.y + 92, r.w, 58}, toys_of(s_pick.toys, s_pick.map), 40, true);
+        text(over.toy >= 0 ? toy_words(over) : L"What the crates make: on red with normal crates, on blue with mega ones.",
+             {r.x, r.y + 154, r.w, 18}, F_BODY_SMALL, col::on_surface_variant);
+    }
     pick_send(c, players, cpus);
 }
 
@@ -2390,7 +2547,7 @@ static void page_room() {
     const RoomView& v = s_rv;
     // over the board: what the room is and, on the board's edge, everyone's buddy over their seat
     const float top = v.solo ? 246 : 160;
-    const Rc rc = {cx, top, cw, v.solo ? 282.0f : H - kFooterH - top - 16};
+    const Rc rc = {cx, top, cw, v.solo ? 338.0f : H - kFooterH - top - 16};
     look::use_ground();
     if (v.solo) text(L"Offline Battle", {cx, 36, cw - 140, 44}, F_HEADLINE, col::on_surface);
     else { // what everyone in here runs: a friend who can't come in compares it with theirs
@@ -2506,7 +2663,7 @@ static void page_room() {
     if (!v.solo) page_rules({rc.x + 24, rc.y + 180, rc.w - 48, 60}, v); // the rules are a session's
 
     // quick chat, START (the host), LEAVE
-    const float by = rc.y + (v.solo ? 200 : 248);
+    const float by = rc.y + (v.solo ? 278 : 248);
     static const wchar_t* const kEmote[] = {L"GG", L"Wait", L"Go!", L"Thanks"};
     float ex = rc.x + 24;
     for (int i = 0; i < 4; i++) {
@@ -2529,8 +2686,9 @@ static void page_room() {
             room_link_send(s_pick_sent.c_str());
             room_link_send("next");
         }
-    } else if (v.host && !v.between &&
-               button_filled(ID_ONL_START, {rc.r() - 24 - lw - 12 - 140, by, 140, 40}, v.solo ? L"Start battle" : L"Start match", ic::play, v.can_start && v.stage == 4)) {
+    } else if (v.host && !v.between && room_battles().have && // not before the battle can be picked: the game would take one of its own
+               button_filled(ID_ONL_START, {rc.r() - 24 - lw - 12 - 140, by, 140, 40}, v.solo ? L"Start battle" : L"Start match", ic::play,
+                             v.can_start && v.stage == 4 && (!v.solo || map_fits(room_battles(), s_pick.map, s_pick.type, solo_teams(v))))) {
         pick_send(room_battles(), v.solo ? solo_teams(v) : room_players(v) + room_cpus(v), v.solo ? 0 : room_cpus(v)); // the battle for the room as it is now (someone may just have come)
         rules_send(true);
         if (v.solo) solo_send(v, true);
@@ -3767,7 +3925,7 @@ static void draw() {
     if (draw_first_start()) return;
     pics_tick({});   // the maps' pictures, made once a launcher run
     const bool asks = s_page == 6 && community_modal();
-    ui::set_modal(s_dlg || s_picker || asks || (s_page == 7 && account_modal()));
+    ui::set_modal(s_dlg || s_picker || s_toys_open || asks || (s_page == 7 && account_modal()));
     if (s_page != 3 && !s_room) online_tick(); // the ONLINE page was left: its list and its typing stop
     if (s_page != 1 || s_tab != 4) s_cap_action = -1; // the Buttons tab was left while a key slot waited
     look::set_ground(page_ground());
@@ -3787,6 +3945,7 @@ static void draw() {
     footer();
     ui::modal_drawing(true);
     picker_draw();
+    toys_draw();
     if (asks && !s_dlg) community_dialog(community_app());
     if (s_page == 7 && account_modal() && !s_dlg) account_dialog(account_app());
     ui::modal_drawing(false);
@@ -3991,12 +4150,29 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_update = update;
         s_update_tag = tag;
     }
-    { // the solo room and the map picker, with the battles as the game sends them
+    { // the solo room before its game has told the battles, then with them, and the map picker
+        s_page = 5;
+        s_room = true;
+        s_rv = RoomView();
+        s_rv.heard = s_rv.host = s_rv.can_start = s_rv.solo = true;
+        s_rv.stage = 4;
+        s_rv.count = 1;
+        ui::snapshot(dir + L"launcher_solo_reading.png", draw, 2);
         room_battles_feed("TBMAPS 1 0:0/2,1/2;6:0/4,1/4;8:0/4,1/4;11:0/4,1/4;17:0/4,1/4;21:0/3,1/3;25:0/4,1/4;31:0/4,1/4;"
                           "34:4/2;35:3/4;36:3/4;37:3/4;38:2/4;39:2/4;40:2/4;41:2/4;42:4/2;43:4/2;44:4/2;45:3/4;46:1/4;47:1/4;48:1/4;49:1/6;");
         room_battles_feed("TBTEXT 1 limits=INFINITE|SHORT|MEDIUM|LONG|POINTS toys=WORLD1|WORLD2|WORLD3|WORLD4|WORLD5|WORLD6|WORLD7|"
                           "WORLD8|FLAME|LIGHTNING|GRENADES1|GRENADES2|HEAVY1|HEAVY2|ROCKETS|HOMING|LASERS|BEAMS|MINES|"
-                          "DEATH_RAY|SPECIAL|ALL|NONE|BRAWL|SHOTGUNS");
+                          "DEATH_RAY|SPECIAL|ALL|NONE|BRAWL|SHOTGUNS seconds=0|300|600|900|0 points=0|3|100|5");
+        { // toys made up here, not a disc's
+            std::string sets, names;
+            for (int i = 0; i < 25; i++) {
+                for (int t : {37 + i % 7, 112 + i % 7, 38 + i % 5, 120 + i % 9, 28, 104, 46 + i % 3, 126, 33, 108, 2 + i % 3, 14}) sets += std::to_string(t) + ",";
+                sets.back() = i < 24 ? '|' : ';';
+            }
+            for (int t = 0; t < 180; t++) names += (t ? "|" : "") + std::string(t < 28 ? "1" : t < 36 || (t > 103 && t < 112) ? "3" : "2") + "TOY " + std::to_string(t);
+            room_battles_feed(("TBTOYS 1 " + sets + "0:0;6:1;48:1;49:42,117,39,113,28,104,40,114,30,106,9,26").c_str());
+            room_battles_feed(("TBNAMES 1 " + names).c_str());
+        }
         room_battles_feed("TBPACKS 1 48=Flat_Quarry/test.big-flat-quarry|49=Red_Quarry/test.red-quarry|");
         s_page = 5;
         s_room = true;
@@ -4029,6 +4205,9 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         picker_open(all, &s_pick.map);
         ui::snapshot(dir + L"launcher_map_picker.png", draw, 2);
         s_picker = false;
+        s_toys_open = true;
+        ui::snapshot(dir + L"launcher_toys_picker.png", draw, 2);
+        s_toys_open = false;
         s_page = 3; // a room online with computer teams beside its players, as its host sees it
         s_rv.solo = false;
         s_rv.code = "XNBH7";
@@ -4095,6 +4274,10 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
             g_settings.hd_graphics = true;
             g_settings.renderer = 1;
             ui::snapshot(dir + L"launcher_hd_on.png", draw, 60);
+            s_page = 1; // the tabs without what HD has no use for
+            const int tab = s_tab;
+            for (s_tab = 0; s_tab < 2; s_tab++) ui::snapshot(dir + (s_tab ? L"launcher_settings_display_hd.png" : L"launcher_settings_graphics_hd.png"), draw, 2);
+            s_tab = tab;
             g_settings = had;
         }
         s_page = 3;

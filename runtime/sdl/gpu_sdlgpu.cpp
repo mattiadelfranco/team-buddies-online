@@ -4,8 +4,6 @@
 // copied, so it is resolved into its single-sample copy by an empty render pass.
 #include "sdl_platform.h"
 #include "../gpu_hw.h"
-#include "hd_card.h"
-#include <chrono>
 #include <initializer_list>
 #include <map>
 #include <string>
@@ -77,8 +75,8 @@ struct SdlGpuRenderer : HwRenderer {
     Ring vring, uring;
     SDL_GPUBuffer* vbuf = nullptr;
     SDL_GPUTransferBuffer* dl = nullptr; // readbacks
-    HdCard card;                         // the HD ground in the card's memory (TB_HD_CARD): its points, the corners of
-    SDL_GPUBuffer* card_points = nullptr, * card_corners = nullptr, * card_tris = nullptr; // their triangles, and the game's triangles in this batch
+    SDL_GPUBuffer* card_points = nullptr, * card_corners = nullptr, * card_tris = nullptr; // the HD ground (hd_card.h): its points, the
+                                         // corners of their triangles, and the game's triangles in this batch
     Ring card_ring;
 
     explicit SdlGpuRenderer(u16* v) : HwRenderer(v), dev(sdl_gpu()) {
@@ -115,7 +113,7 @@ struct SdlGpuRenderer : HwRenderer {
         if (!pipe(P_MAIN, 0, RGBA8, 1) || !pipe(P_UPLOAD, 0, RGBA8, 1) || !pipe(P_FILL, 0, RGBA8, 1) || !pipe(P_DOWN, 0, RGBA8, 1)) return;
         create_icon_atlas();
         create_glyph_atlas();
-        create_targets(render_scale(), aa_samples(g_settings.anti_aliasing));
+        create_targets(render_scale(), aa_samples(settings_aa(g_settings)));
         upload_rect(0, 0, 1024, 512);
         ok = true;
     }
@@ -532,69 +530,24 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     // ------------------------------------------------------------ the HD ground from the card's memory (hd_card.h)
-    bool card_room(u32 points) { // empty buffers for so many points; what is batched is drawn first
-        flush();
-        if (points != card.room) {
-            for (SDL_GPUBuffer** b : {&card_points, &card_corners}) { if (*b) SDL_ReleaseGPUBuffer(dev, *b); *b = nullptr; } // SDL keeps them as long as they are in use
-            SDL_GPUBufferCreateInfo bi = {};
-            bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
-            bi.size = points * (Uint32)sizeof(HdPoint);
-            card_points = SDL_CreateGPUBuffer(dev, &bi);
-            bi.usage = SDL_GPU_BUFFERUSAGE_INDEX;
-            bi.size = points * 3 * (Uint32)sizeof(u16);
-            card_corners = SDL_CreateGPUBuffer(dev, &bi);
-            card.room = card_points && card_corners ? points : 0;
-            plog("hd: room for %u points of the ground on the card (%u MB)%s\n", points, points / (1u << 20) * 18, card.room ? "" : ": not made");
-        }
-        card.empty();
-        return card.room != 0;
-    }
-
-    bool card_ready() {
-        static bool tried = false;
-        if (!tried) {
-            tried = true;
-            SDL_GPUBufferCreateInfo bi = {};
-            bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+    bool card_make(u32 points) override {
+        for (SDL_GPUBuffer** b : {&card_points, &card_corners}) { if (*b) SDL_ReleaseGPUBuffer(dev, *b); *b = nullptr; } // SDL keeps them as long as they are in use
+        SDL_GPUBufferCreateInfo bi = {};
+        bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+        if (!card_tris) {
             bi.size = card_ring.size = (Uint32)(HdCard::TRIS * sizeof(HdCard::Tri) * 2);
             SDL_GPUTransferBufferCreateInfo ti = {};
             ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
             ti.size = bi.size;
             card_tris = SDL_CreateGPUBuffer(dev, &bi);
             card_ring.tb = SDL_CreateGPUTransferBuffer(dev, &ti);
-            if (!card_tris || !card_ring.tb || !pipe(P_GROUND, 0, RGBA8, MS) || !card_room(HdCard::POINTS_FIRST)) card.room = 0;
         }
-        return card.room != 0;
-    }
-
-    // a triangle of the ground, as hd_square() takes it; false: it draws it
-    bool card_square(const VertexF* v, const GpuDrawState& st) {
-        if (!HdCard::on() || st.hd_tile < 0 || st.hd_tile >= HD_PICTURE || !card_ready()) return false;
-        const int c[3] = {v[0].u, v[1].u, v[2].u};
-        const HdPiece& piece = hd_ground_piece(st.hd_tile, c[0], c[1], c[2]);
-        if (piece.shapes.empty() || c[0] == c[1] || c[1] == c[2] || c[0] == c[2] || piece.pts.size() > HdCard::POINTS_FIRST) return false;
-        const float x0 = std::min({v[0].x, v[1].x, v[2].x}), x1 = std::max({v[0].x, v[1].x, v[2].x});
-        const float y0 = std::min({v[0].y, v[1].y, v[2].y}), y1 = std::max({v[0].y, v[1].y, v[2].y});
-        prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
-        if (std::min({v[0].w, v[1].w, v[2].w}) > 0 && (x1 < (float)st.clip_x1 || y1 < (float)st.clip_y1 || x0 > (float)st.clip_x2 + 1 || y0 > (float)st.clip_y2 + 1)) return true; // out of this view
-        if (card.tris.size() >= HdCard::TRIS) flush();
-        if (!card.holds(piece)) {
-            if (!card.fits(piece) && !card_room(std::min(card.room * 2, HdCard::POINTS_MOST))) return false;
-            card.put(piece);
-        }
-        GpuDrawState s = st;
-        s.dither = false;
-        HdCard::Tri t = {};
-        t.corners = (u32)(c[0] | c[1] << 2 | c[2] << 4);
-        t.attr = hv(0, 0, 0, 0, 0, 0, 0, 0, s).a1;
-        for (int k = 0; k < 3; k++) {
-            t.at[k] = {v[k].x, v[k].y, v[k].w};
-            const float* left = hd_ground_burnt(st.hd_tile, c[k]);
-            for (int i = 0; i < 3; i++) { t.burnt[k][i] = left ? left[i] : 1; if (t.burnt[k][i] < 1) t.corners |= 64; }
-        }
-        card.tris.push_back(t);
-        card.draws.push_back({batch.size(), piece.card, st.hd_net, batch_scissor.x0, batch_scissor.y0, batch_scissor.x1, batch_scissor.y1});
-        return true;
+        bi.size = points * (Uint32)sizeof(HdPoint);
+        card_points = SDL_CreateGPUBuffer(dev, &bi);
+        bi.usage = SDL_GPU_BUFFERUSAGE_INDEX;
+        bi.size = points * 3 * (Uint32)sizeof(u16);
+        card_corners = SDL_CreateGPUBuffer(dev, &bi);
+        return card_tris && card_ring.tb && card_points && card_corners && pipe(P_GROUND, 0, RGBA8, MS);
     }
 
     void to_buffer(SDL_GPUBuffer* b, Uint32 at, const void* data, size_t n) { // behind what is there, which pictures not shown yet may still use
@@ -656,66 +609,17 @@ struct SdlGpuRenderer : HwRenderer {
         }
     }
 
-    void triangle(const Vertex* v, int flags, const GpuDrawState& st) override {
-        const VertexF f[3] = {vf(v[0]), vf(v[1]), vf(v[2])};
-        interp_tri(f, flags, st);
-    }
-    void interp_tri(const VertexF* v, int flags, const GpuDrawState& st) override {
-        if (!Stats::on() || st.hd_tile < 0 || st.hd_tile >= HD_PICTURE) { if (!card_square(v, st)) tri_f(v, flags, st); return; }
-        const double t = Stats::now();
-        const size_t n = batch.size();
-        if (!card_square(v, st)) tri_f(v, flags, st);
-        stats.ground += Stats::now() - t;
-        stats.squares++;
-        if (batch.size() > n) stats.points += (long long)(batch.size() - n);
-    }
-
-    // TB_HD_STATS=n: every n pictures shown, what one took on average (ms) and held; with TB_HD_STATS_CARD=1 the card's
-    // own time too, by waiting for it after each (which makes the whole slower). In a run at full speed (TB_TURBO)
-    struct Stats {
-        double from = 0, ground = 0, send = 0, wait = 0, most = 0;
-        long long pictures = 0, squares = 0, points = 0, vertices = 0, runs = 0, draws = 0;
-        static int on() { static const int n = getenv("TB_HD_STATS") ? atoi(getenv("TB_HD_STATS")) : 0; return n; }
-        static double now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-    } stats;
-    void stats_picture() {
-        if (!Stats::on()) return;
-        static const bool card_too = getenv("TB_HD_STATS_CARD") != nullptr;
-        if (card_too) { const double t = Stats::now(); sdl_submit(true); SDL_WaitForGPUIdle(dev); stats.wait += Stats::now() - t; }
-        const double t = Stats::now();
-        static double last = t;
-        stats.most = std::max(stats.most, t - last);
-        last = t;
-        if (stats.from == 0) stats.from = t;
-        if (++stats.pictures < Stats::on()) return;
-        const double n = (double)stats.pictures;
-        plog("hd stats: %s: %.0f pictures, %.3f ms each, at most %.2f | ground %.3f, sending %.3f, waiting for the card %.3f | squares' triangles %.0f,"
-             " their vertices made here %.0f, all vertices sent %.0f, runs %.1f, ground draws %.0f | on the card %u points, %u corners\n",
-             HdCard::on() ? "card" : "processor", n, (t - stats.from) / n, stats.most, stats.ground / n, stats.send / n, stats.wait / n, (double)stats.squares / n,
-             (double)stats.points / n, (double)stats.vertices / n, (double)stats.runs / n, (double)stats.draws / n, card.points, card.corners);
-        stats = {};
-        stats.from = t;
-    }
-
     void flush() override {
-        const double t0 = Stats::on() ? Stats::now() : 0;
         hd_wait(); // the ground's shapes still being worked out
-        const double t = Stats::on() ? Stats::now() : 0;
-        stats.ground += t - t0;
-        if (batch.empty() && card.draws.empty()) { if (!xc_bakes.empty()) bake_cells(); return; }
-        send();
-        if (Stats::on()) stats.send += Stats::now() - t;
-    }
-    void send() {
         if (!xc_bakes.empty()) bake_cells();
+        if (batch.empty() && card.draws.empty()) return;
         if (glyph_mips && glyph_ok) { SDL_GenerateMipmapsForGPUTexture(sdl_cmd(), glyph_tex); glyph_mips = false; }
         // SSAA shades every sample (a GPU without sample-rate shading gets MSAA instead)
-        const int prog = MS > 1 && aa_per_sample(g_settings.anti_aliasing) && pipe(P_SAMPLE, 0, RGBA8, MS) ? P_SAMPLE : P_MAIN;
+        const int prog = MS > 1 && aa_per_sample(settings_aa(g_settings)) && pipe(P_SAMPLE, 0, RGBA8, MS) ? P_SAMPLE : P_MAIN;
         if (batch.size() > run_from) runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor});
         const Uint32 tris = card.draws.empty() ? 0 : card_send();
         size_t ground = 0;
-        if (Stats::on()) { stats.vertices += (long long)batch.size(); stats.runs += (long long)runs.size(); stats.draws += (long long)card.draws.size(); }
-        timing_batch(runs.size(), batch.size());
+        timing_batch(runs.size() + card.draws.size(), batch.size());
         for (size_t done = 0, first = 0; done < batch.size();) {
             const size_t n = std::min(batch.size() - done, (size_t)VB_CHUNK), start = done;
             Uint32 off;
@@ -746,8 +650,7 @@ struct SdlGpuRenderer : HwRenderer {
                 card_draw(rp, prog == P_SAMPLE, tris, ground, batch.size());
                 SDL_EndGPURenderPass(rp);
             }
-        card.draws.clear();
-        card.tris.clear();
+        card.sent();
         runs.clear();
         run_from = 0;
         batch.clear();
@@ -934,7 +837,7 @@ struct SdlGpuRenderer : HwRenderer {
     void show(SDL_GPUTexture* src, int x, int y, int w, int h, int tw, int th, const DisplayInfo& d, bool pace) {
         SDL_GPUTexture* tex = src;
         float u0 = (float)x / tw, v0 = (float)y / th, u1 = (float)(x + w) / tw, v1 = (float)(y + h) / th;
-        if (g_settings.anti_aliasing == AA_FXAA && fxaa(src, x, y, w, h, tw, th)) {
+        if (settings_aa(g_settings) == AA_FXAA && fxaa(src, x, y, w, h, tw, th)) {
             tex = post;
             u0 = v0 = 0;
             u1 = v1 = 1;
@@ -943,7 +846,6 @@ struct SdlGpuRenderer : HwRenderer {
         }
         if (pace) sdl_present_texture(tex, w, h, u0, v0, u1, v1, d.h, d.enabled);
         else sdl_show(tex, w, h, u0, v0, u1, v1, d.h, d.enabled);
-        stats_picture();
     }
 
     void show_vram(const DisplayInfo& d) override {
