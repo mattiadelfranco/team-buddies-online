@@ -115,6 +115,11 @@ u32 gpu_read_data();
 void gpu_dma_write(const u32* words, int n);
 void gpu_vblank();
 u16* gpu_vram();
+// when VRAM's own copy (gpu_vram) was last written: the renderer tells of every rectangle it changes; a stamp taken before a
+// rectangle was read is still at least gpu_vram_changed() of it for as long as its words are the same
+void gpu_vram_touch(int x, int y, int w, int h);
+u32 gpu_vram_now();
+u32 gpu_vram_changed(int x, int y, int w, int h);
 const u16* gpu_vram_shared(); // VRAM from uploads, fills and copies only: the same on every machine of a session
 void gpu_vram_write(int x, int y, int w, int h, const u16* data); // outside the GP0 stream, as an upload
 struct DisplayInfo {
@@ -187,6 +192,7 @@ struct Renderer {
     virtual void flush() {}
     virtual void next_frame() {} // once per shown vblank, before present() or an in-between frame
     virtual bool hd() const { return false; }     // draws GpuDrawState::hd_tile and hd_ink (the HD trial)
+    virtual void hd_wait() {}                     // until no ground piece is still being read for what was drawn so far
     // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
     virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi = false, float over = 0) {} // over: so much of them covers what is there
     virtual bool hd_back_picture(const u32* rgba, int w, int h) { return false; } // the backdrop's picture; false: cannot draw it

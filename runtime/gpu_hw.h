@@ -7,9 +7,14 @@
 #include "hd_world.h"
 #include "texpack.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <condition_variable>
 #include <cstring>
+#include <functional>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -735,10 +740,11 @@ struct HwRenderer : Renderer {
 
     // a convex polygon of plain colours, as a fan
     void hd_fan(const HwVertex* p, int n) {
-        static HwVertex t[3 * 64]; // hd_ink has the most points, 66
-        int m = 0;
-        for (int k = 2; k < n; k++) { t[m++] = p[0]; t[m++] = p[k - 1]; t[m++] = p[k]; }
-        batch.insert(batch.end(), t, t + m);
+        if (n < 3) return;
+        const size_t from = batch.size();
+        batch.resize(from + (size_t)(n - 2) * 3);
+        HwVertex* t = batch.data() + from;
+        for (int k = 2; k < n; k++) { *t++ = p[0]; *t++ = p[k - 1]; *t++ = p[k]; }
     }
 
     // a triangle of the ground, drawn as the shapes painted for its square: they lie in its plane, so their points are
@@ -759,26 +765,117 @@ struct HwRenderer : Renderer {
         const float* burnt[3]; // by corner; null where nothing on the map is
         bool scorched = false;
         for (int k = 0; k < 3; k++) { burnt[k] = hd_ground_burnt(st.hd_tile, c[k]); scorched = scorched || (burnt[k] && std::min(burnt[k][0], std::min(burnt[k][1], burnt[k][2])) < 1); }
-        const HdPoint* pts = hd_net_lit(piece, st.hd_net);
-        HwVertex p[32];
-        std::fill(p, p + 32, hv(0, 0, 0, 0, 0, 0, 0, 0, s)); // they differ in place and colour only
+        hd_net_points(piece);
+        if (!piece.fan) return;
+        if (!hd_jobs.empty() && hd_jobs_net != st.hd_net) hd_wait(); // one net of light for all that wait
+        hd_jobs_net = st.hd_net;
+        HdJob& j = hd_jobs.emplace_back();
+        j.at = batch.size();
+        j.piece = &piece;
+        for (int k = 0; k < 3; k++) { j.x[k] = v[k].x; j.y[k] = v[k].y; j.w[k] = v[k].w; }
+        j.ax = ax; j.az = az; j.bx = bx; j.bz = bz; j.cx = cx; j.cz = cz; j.over = over;
+        j.like = hv(0, 0, 0, 0, 0, 0, 0, 0, s); // its corners differ in place and colour only
+        j.scorched = scorched;
+        if (scorched) for (int k = 0; k < 3; k++) std::copy(burnt[k], burnt[k] + 3, j.burnt[k]);
+        batch.resize(j.at + piece.fan);
+    }
+
+    // The shapes of a square's triangle are worked out later, several triangles at a time on as many threads (hd_wait): on a
+    // picture with much ground that is most of the work, and each one only fills its own part of the batch. What it reads
+    // is kept until then: the piece as painted (hd_ground.cpp waits before it paints one anew) and one net of light.
+    struct HdJob {
+        size_t at; // where in the batch its corners go: piece->fan of them
+        const HdPiece* piece;
+        float x[3], y[3], w[3], ax, az, bx, bz, cx, cz, over;
+        HwVertex like;
+        bool scorched;
+        float burnt[3][3];
+    };
+    std::vector<HdJob> hd_jobs;
+    float hd_jobs_net = 0;
+
+    void hd_job(const HdJob& j, const float* net) {
+        const HdPiece& piece = *j.piece;
+        const HdPoint* pts = piece.pts.data();
+        if (!piece.nets.empty()) { // a liquid: its points as they are now
+            static thread_local std::vector<HdPoint> lit;
+            lit.resize(piece.pts.size());
+            hd_net_light(piece, hd_jobs_net, net, lit.data());
+            pts = lit.data();
+        }
+        HwVertex p[HD_SHAPE_MOST];
+        std::fill(p, p + HD_SHAPE_MOST, j.like);
+        HwVertex* t = batch.data() + j.at;
         for (const HdShape& sh : piece.shapes) {
-            const int n = std::min<int>(sh.n, 32);
+            const int n = std::min<int>(sh.n, HD_SHAPE_MOST);
             for (int k = 0; k < n; k++) {
                 const HdPoint& q = pts[(size_t)sh.first + k];
-                const float dx = q.x - ax, dz = q.z - az, b1 = (dx * cz - dz * cx) * over, b2 = (bx * dz - bz * dx) * over;
-                const float w0 = (1 - b1 - b2) * v[0].w, w1 = b1 * v[1].w, w2 = b2 * v[2].w, w = w0 + w1 + w2;
-                p[k].x = (w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w;
-                p[k].y = (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w;
+                const float dx = q.x - j.ax, dz = q.z - j.az, b1 = (dx * j.cz - dz * j.cx) * j.over, b2 = (j.bx * dz - j.bz * dx) * j.over;
+                const float w0 = (1 - b1 - b2) * j.w[0], w1 = b1 * j.w[1], w2 = b2 * j.w[2], w = w0 + w1 + w2;
+                p[k].x = (w0 * j.x[0] + w1 * j.x[1] + w2 * j.x[2]) / w;
+                p[k].y = (w0 * j.y[0] + w1 * j.y[1] + w2 * j.y[2]) / w;
                 p[k].color = q.r | (q.g << 8) | (q.b << 16) | 0xFF000000u;
-                if (scorched) {
-                    const auto left = [&](int i, u8 to) { return (u32)(to * ((1 - b1 - b2) * burnt[0][i] + b1 * burnt[1][i] + b2 * burnt[2][i]) + 0.5f); };
+                if (j.scorched) {
+                    const auto left = [&](int i, u8 to) { return (u32)(to * ((1 - b1 - b2) * j.burnt[0][i] + b1 * j.burnt[1][i] + b2 * j.burnt[2][i]) + 0.5f); };
                     p[k].color = left(0, q.r) | (left(1, q.g) << 8) | (left(2, q.b) << 16) | 0xFF000000u;
                 }
                 p[k].w = w;
             }
-            hd_fan(p, n);
+            for (int k = 2; k < n; k++) { *t++ = p[0]; *t++ = p[k - 1]; *t++ = p[k]; } // a fan
         }
+    }
+
+    // TB_HD_THREADS=n (test aid): n threads beside the game's; 0: none
+    struct HdTeam {
+        std::mutex mx;
+        std::condition_variable cv, cv_done;
+        std::function<void(size_t)> each;
+        std::atomic<size_t> next{0};
+        size_t n = 0, threads = 0, round = 0;
+        int working = 0;
+        static const size_t STEP = 16;
+        HdTeam() {
+            const char* e = getenv("TB_HD_THREADS");
+            threads = e ? (size_t)std::clamp(atoi(e), 0, 16) : (size_t)std::clamp((int)std::thread::hardware_concurrency() - 2, 0, 4);
+            for (size_t k = 0; k < threads; k++) std::thread([this] { loop(); }).detach(); // they run until the program ends
+        }
+        void work() { for (size_t i; (i = next.fetch_add(STEP)) < n;) for (size_t k = i; k < std::min(n, i + STEP); k++) each(k); }
+        void loop() {
+            size_t seen = 0;
+            std::unique_lock<std::mutex> lock(mx);
+            for (;;) {
+                cv.wait(lock, [&] { return round != seen; });
+                seen = round;
+                lock.unlock();
+                work();
+                lock.lock();
+                if (--working == 0) cv_done.notify_one();
+            }
+        }
+        void run(size_t count, std::function<void(size_t)> f) { // f(0 .. count - 1), each once, in any order
+            if (!threads || count < 2 * STEP) { for (size_t k = 0; k < count; k++) f(k); return; }
+            std::unique_lock<std::mutex> lock(mx);
+            each = std::move(f);
+            n = count;
+            next = 0;
+            working = (int)threads;
+            round++;
+            lock.unlock();
+            cv.notify_all();
+            work();
+            lock.lock();
+            cv_done.wait(lock, [&] { return working == 0; });
+        }
+    };
+
+    void hd_wait() override {
+        if (hd_jobs.empty()) return;
+        static HdTeam* const team = new HdTeam; // never freed: its threads run until the program ends
+        bool liquid = false;
+        for (const HdJob& j : hd_jobs) liquid = liquid || !j.piece->nets.empty();
+        const float* net = liquid ? hd_net_table(hd_jobs_net) : nullptr;
+        team->run(hd_jobs.size(), [&](size_t k) { hd_job(hd_jobs[k], net); });
+        hd_jobs.clear();
     }
 
     // a face with a picture of the port's own (hd_model.cpp), in the game's light
@@ -1063,6 +1160,7 @@ struct HwRenderer : Renderer {
     void fill(int x, int y, int w, int h, u32 c) override {
         flush();
         if (w <= 0 || h <= 0) return;
+        gpu_vram_touch(x, y, w, h);
         u16 p = (u16)(((c & 0xFF) >> 3) | (((c >> 11) & 0x1F) << 5) | (((c >> 19) & 0x1F) << 10));
         for (int yy = 0; yy < h; yy++)
             for (int xx = 0; xx < w; xx++) shadow[((y + yy) & 511) * 1024 + ((x + xx) & 1023)] = p;
@@ -1074,6 +1172,7 @@ struct HwRenderer : Renderer {
 
     void vram_write(int x, int y, int w, int h, const u16* data, const GpuDrawState& st) override {
         flush();
+        gpu_vram_touch(x, y, w, h);
         u16 m = st.set_mask ? 0x8000 : 0;
         for (int yy = 0; yy < h; yy++)
             for (int xx = 0; xx < w; xx++) {
@@ -1090,6 +1189,7 @@ struct HwRenderer : Renderer {
         // and no resolve of the whole multisampled target
         if (sx == dx && sy == dy && !st.set_mask) return;
         flush();
+        gpu_vram_touch(dx, dy, w, h);
         // keep the CPU copy coherent
         std::vector<u16> tmp((size_t)w * h);
         for (int yy = 0; yy < h; yy++)
@@ -1114,11 +1214,13 @@ struct HwRenderer : Renderer {
 
     void vram_read(int x, int y, int w, int h) override {
         flush();
+        gpu_vram_touch(x, y, w, h); // the copy is brought up to date with what was drawn
         split(x, y, w, h, [&](int a, int b, int cw, int ch) { download(a, b, cw, ch); });
     }
 
     void rescale() {
         flush();
+        gpu_vram_touch(0, 0, 1024, 512);
         download(0, 0, 1024, 512);
         create_targets(render_scale(), aa_samples(g_settings.anti_aliasing));
         memset(dirty, 0, sizeof dirty);

@@ -182,6 +182,15 @@ std::vector<Mark> read_marks(const u8 (&t)[64][64], const Rgb (&pal)[16]) {
 
 const Look& read_look(int px, int py, u16 clut) { // the 64 x 64 square at that word and row of video memory
     static std::map<std::pair<u64, u64>, Look> known; // by what it shows and its colours
+    // a liquid's pictures come round again many times a second: the one read there last is the same for as long as nothing
+    // has written to its words or its colours'
+    struct Read { const Look* look = nullptr; u32 at = 0; };
+    static std::map<u64, Read> read;
+    const int cx = (clut & 63) * 16, cy = clut >> 6 & 511;
+    const bool whole = px >= 0 && py >= 0 && px + 16 <= 1024 && py + 64 <= 512 && cx + 16 <= 1024; // none wraps round
+    Read* was = whole ? &read[(u64)clut << 32 | (u64)(u32)py << 16 | (u32)px] : nullptr;
+    if (was && was->look && std::max(gpu_vram_changed(px, py, 16, 64), gpu_vram_changed(cx, cy, 16, 1)) <= was->at) return *was->look;
+    const u32 read_at = gpu_vram_now();
     const u16* vr = gpu_vram();
     u8 t[64][64];
     u64 h = 0xCBF29CE484222325ull, hc = h;
@@ -197,6 +206,7 @@ const Look& read_look(int px, int py, u16 clut) { // the 64 x 64 square at that 
     }
     auto [it, fresh] = known.try_emplace({h, hc});
     Look& l = it->second;
+    if (was) *was = {&l, read_at};
     if (!fresh) return l;
     l.kind = kind_of(k_cells, h, '?');
     l.thing = kind_of(k_things, h, ' ');

@@ -256,6 +256,14 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
     };
     std::vector<double> way = {0}; // of the rim's points, along it
     for (size_t i = 1; i < r.size(); i++) way.push_back(way.back() + std::hypot(r[i].in[0] - r[i - 1].in[0], r[i].in[1] - r[i - 1].in[1]));
+    // how high each bush of the first row stands depends on the rim and its heights alone, not on the camera: kept from one
+    // picture to the next for as long as those are the same (an explosion can lower the rim)
+    static std::vector<double> rim_was, ups;
+    static std::vector<char> known;
+    std::vector<double> rim_now;
+    rim_now.reserve(r.size() * 5);
+    for (const Rim& p : r) for (const double e : {p.in[0], p.in[1], p.away[0], p.away[1], high(p.in)}) rim_now.push_back(e);
+    if (rim_now != rim_was) { rim_was.swap(rim_now); known.clear(); }
     for (int row = 0; row < ROWS; row++) {
         const double out = 0.02;
         double next = row & 1 ? 0.6 : 0, at = 0;
@@ -270,19 +278,32 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
                 const double t = next - at, x = ax + dx * t, z = az + dz * t, size = 0.95 + 0.4 * (hdp::dice(n, row) % 100) / 100;
                 if (!outside(x, z, dx, dz)) continue;
                 double up = high(a.in) + (high(b.in) - high(a.in)) * t / l + 0.55 - row * 0.62 - 0.25 * (hdp::dice(row, n) % 100) / 100;
-                if (!row) for (size_t j = 1; j < r.size(); j++) { // not below the rim beside its middle, however steep that is
-                    const double from = way[j - 1] - way[i - 1] - t, to = way[j] - way[i - 1] - t;
-                    if (to - from < 1e-6 || from > HALF || to < -HALF) continue;
-                    for (int k = 0; k <= 8; k++) {
-                        const double off = std::clamp(from + (to - from) * k / 8, -HALF, HALF);
-                        up = std::max(up, high(r[j - 1].in) + (high(r[j].in) - high(r[j - 1].in)) * (off - from) / (to - from) + size - std::sqrt(size * size - off * off) + 0.04);
+                if (!row && (size_t)n < known.size() && known[(size_t)n]) up = ups[(size_t)n];
+                else if (!row) {
+                    for (size_t j = 1; j < r.size(); j++) { // not below the rim beside its middle, however steep that is
+                        const double from = way[j - 1] - way[i - 1] - t, to = way[j] - way[i - 1] - t;
+                        if (to - from < 1e-6 || from > HALF || to < -HALF) continue;
+                        for (int k = 0; k <= 8; k++) {
+                            const double off = std::clamp(from + (to - from) * k / 8, -HALF, HALF);
+                            up = std::max(up, high(r[j - 1].in) + (high(r[j].in) - high(r[j - 1].in)) * (off - from) / (to - from) + size - std::sqrt(size * size - off * off) + 0.04);
+                        }
                     }
+                    if ((size_t)n >= known.size()) { known.resize((size_t)n + 1, 0); ups.resize((size_t)n + 1); }
+                    known[(size_t)n] = 1;
+                    ups[(size_t)n] = up;
                 }
-                auto on = [&](double q, double k) { return see(x + dx * k * std::cos(q), z + dz * k * std::cos(q), up - size + k * std::sin(q)); };
                 const Clip box4[4] = {see(x - dx * size, z - dz * size, up), see(x + dx * size, z + dz * size, up), see(x - dx * size, z - dz * size, up - size - DEEP_DOWN), see(x + dx * size, z + dz * size, up - size - DEEP_DOWN)};
                 if (hidden(box4, 4)) continue;
                 const int STEPS = 14;
                 const double half = std::acos(-1.0), thick[4] = {0, 0.07, 0.22, 0.5};
+                static double ARC[STEPS + 2][2]; // the cosine and sine of each step of a bush's arc: the same for every bush
+                static bool arc_made;
+                if (!arc_made) {
+                    arc_made = true;
+                    for (int q = 0; q <= STEPS; q++) { ARC[q][0] = std::cos(half * q / STEPS); ARC[q][1] = std::sin(half * q / STEPS); }
+                    ARC[STEPS + 1][0] = std::cos(half); ARC[STEPS + 1][1] = std::sin(half);
+                }
+                auto on = [&](int q, double k) { return see(x + dx * k * ARC[q][0], z + dz * k * ARC[q][0], up - size + k * ARC[q][1]); }; // q: step q of STEPS; STEPS + 1 the half turn itself
                 for (int c = 0; c < 4; c++) { // line, light band, body, middle: one in the other, all with a straight way down
                     const double k = size - thick[c];
                     if (k <= 0.1) continue;
@@ -315,8 +336,8 @@ void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBac
                     }
                     const HdBackVertex mid = vertex(see(x, z, up - size), 0, 0, rgb, -1);
                     for (int q = 0; q < STEPS; q++)
-                        for (const HdBackVertex& v : {mid, vertex(on(half * q / STEPS, k), 0, 0, rgb, -1), vertex(on(half * (q + 1) / STEPS, k), 0, 0, rgb, -1)}) front.push_back(v);
-                    quad(front, vertex(on(half, k), 0, 0, rgb, -1), vertex(on(0, k), 0, 0, rgb, -1), vertex(see(x - dx * k, z - dz * k, up - size - DEEP_DOWN), 0, 0, rgb, -1),
+                        for (const HdBackVertex& v : {mid, vertex(on(q, k), 0, 0, rgb, -1), vertex(on(q + 1, k), 0, 0, rgb, -1)}) front.push_back(v);
+                    quad(front, vertex(on(STEPS + 1, k), 0, 0, rgb, -1), vertex(on(0, k), 0, 0, rgb, -1), vertex(see(x - dx * k, z - dz * k, up - size - DEEP_DOWN), 0, 0, rgb, -1),
                          vertex(see(x + dx * k, z + dz * k, up - size - DEEP_DOWN), 0, 0, rgb, -1));
                 }
             }

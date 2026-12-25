@@ -507,6 +507,7 @@ struct SdlGpuRenderer : HwRenderer {
         else { draw(opaque, 1, 1.0f); draw(blend, 2, blend_source()); }
     }
     void flush() override {
+        hd_wait(); // the ground's shapes still being worked out
         if (!xc_bakes.empty()) bake_cells();
         if (batch.empty()) return;
         if (glyph_mips && glyph_ok) { SDL_GenerateMipmapsForGPUTexture(sdl_cmd(), glyph_tex); glyph_mips = false; }

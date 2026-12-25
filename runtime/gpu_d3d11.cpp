@@ -564,6 +564,7 @@ struct D3DRenderer : HwRenderer {
     }
 
     void flush() override {
+        hd_wait(); // the ground's shapes still being worked out
         if (!xc_bakes.empty()) bake_cells();
         if (batch.empty()) return;
         if (glyph_mips && glyph_srv) { ctx->GenerateMips(glyph_srv); glyph_mips = false; }

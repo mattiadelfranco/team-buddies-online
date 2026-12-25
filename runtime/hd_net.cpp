@@ -44,24 +44,37 @@ void hd_net_step(bool changed) {
 
 float hd_net_at() { return s_at; }
 
-HdPoint hd_net_on(HdPoint q, float at) {
-    if (q.net >= HD_GLINT) {
-        float u = (float)(q.net - HD_GLINT) / 127 - at / 44;
-        u -= std::floor(u);
-        const float k = std::clamp(std::min(u, 0.42f - u) / 0.1f, 0.f, 1.f);
-        auto by = [&](u8 c, float e) { return (u8)((float)c + (e - (float)c) * k + 0.5f); };
-        q.r = by(q.r, 238); q.g = by(q.g, 248); q.b = by(q.b, 246);
-        hd_env_tone(q.r, q.g, q.b);
-        return q;
-    }
+namespace {
+
+// the table of the net as it is then: one of the last few, or made now
+const Net& net_at(float at) {
     if (s_nets[s_net].at != at) {
         int k = 0;
         while (k < 4 && s_nets[k].at != at) k++;
         if (k == 4) lay_net(s_nets[k = (s_net + 1) % 4], at);
         s_net = k;
     }
+    return s_nets[s_net];
+}
+
+// where in the table a point of the net lies: row * (HD_NET + 1) + column
+int cell_of(const HdPoint& q) {
     const int i = std::clamp((int)std::lround(q.x * HD_NET), 0, HD_NET), j = std::clamp((int)std::lround(q.z * HD_NET), 0, HD_NET);
-    const float n = s_nets[s_net].v[j][i] * (float)q.net / 127;
+    return j * (HD_NET + 1) + i;
+}
+
+HdPoint glint_on(HdPoint q, float at) {
+    float u = (float)(q.net - HD_GLINT) / 127 - at / 44;
+    u -= std::floor(u);
+    const float k = std::clamp(std::min(u, 0.42f - u) / 0.1f, 0.f, 1.f);
+    auto by = [&](u8 c, float e) { return (u8)((float)c + (e - (float)c) * k + 0.5f); };
+    q.r = by(q.r, 238); q.g = by(q.g, 248); q.b = by(q.b, 246);
+    hd_env_tone(q.r, q.g, q.b);
+    return q;
+}
+
+HdPoint net_on(HdPoint q, float light) { // light: the table's value at the point
+    const float n = light * (float)q.net / 127;
     const bool lava = q.r > 170 && q.b < 90;
     const float to[3] = {n > 0 ? 255.f : lava ? 206.f : q.r * 0.70f, n > 0 ? lava ? 226.f : 252.f : lava ? 58.f : q.g * 0.78f, n > 0 ? lava ? 90.f : 246.f : lava ? 12.f : q.b * 0.86f};
     const float k = n > 0 ? n * (lava ? 0.85f : 0.62f) : -n * 0.8f;
@@ -71,14 +84,33 @@ HdPoint hd_net_on(HdPoint q, float at) {
     return q;
 }
 
-const HdPoint* hd_net_lit(const HdPiece& piece, float at) {
-    if (piece.lit_at != at) {
-        piece.lit.clear();
-        if (std::any_of(piece.pts.begin(), piece.pts.end(), [](const HdPoint& q) { return q.net != 0; })) {
-            piece.lit = piece.pts;
-            for (HdPoint& q : piece.lit) if (q.net) q = hd_net_on(q, at);
-        }
-        piece.lit_at = at;
+} // namespace
+
+HdPoint hd_net_on(HdPoint q, float at) {
+    if (q.net >= HD_GLINT) return glint_on(q, at);
+    const Net& net = net_at(at);
+    const int c = cell_of(q);
+    return net_on(q, net.v[c / (HD_NET + 1)][c % (HD_NET + 1)]);
+}
+
+// Most pieces have nothing that moves, and those that have it only at some points: which ones, and where in the table, is
+// worked out once for a piece as painted, so a picture pays only for the points that change.
+void hd_net_points(const HdPiece& piece) {
+    if (piece.known) return;
+    piece.known = true;
+    piece.nets.clear();
+    for (size_t i = 0; i < piece.pts.size(); i++)
+        if (const HdPoint& q = piece.pts[i]; q.net) piece.nets.push_back((u32)i | (q.net >= HD_GLINT ? 0u : (u32)cell_of(q) << 23)); // a piece has far fewer than 2^23 points
+    piece.fan = 0;
+    for (const HdShape& sh : piece.shapes) piece.fan += (u32)std::max(0, std::min<int>(sh.n, HD_SHAPE_MOST) - 2) * 3;
+}
+
+const float* hd_net_table(float at) { return &net_at(at).v[0][0]; }
+
+void hd_net_light(const HdPiece& piece, float at, const float* table, HdPoint* out) {
+    std::copy(piece.pts.begin(), piece.pts.end(), out);
+    for (const u32 n : piece.nets) {
+        const HdPoint& q = piece.pts[n & 0x7FFFFF];
+        out[n & 0x7FFFFF] = q.net >= HD_GLINT ? glint_on(q, at) : net_on(q, table[n >> 23]);
     }
-    return piece.lit.empty() ? piece.pts.data() : piece.lit.data();
 }

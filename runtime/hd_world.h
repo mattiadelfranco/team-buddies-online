@@ -87,7 +87,8 @@ const std::vector<HdVertex>& hd_model_draw(const HdBuddy* b);     // triangles o
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
 struct HdPoint { float x, z; u8 r, g, b, net = 0; }; // net: what of a liquid moves there: 1 .. 127 how much of the net of light, from HD_GLINT on where along a stroke
 struct HdShape { u16 first, n; };              // a convex polygon: points first .. first + n - 1
-struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false, stale = false; mutable std::vector<HdPoint> lit; mutable float lit_at = -1; }; // lit: its points as they are then, on a liquid
+const int HD_SHAPE_MOST = 32;                  // of a ground shape's points that are drawn
+struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false, stale = false; mutable std::vector<u32> nets; mutable u32 fan = 0; mutable bool known = false; }; // nets, fan: what hd_net_points() works out of it as painted (known)
 bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's (the game's tables in RAM)
 bool hd_ground_virtual();                     // a virtual map: pads in the game's own colours
 bool hd_ground_has(int tile);                  // false: the game's own picture stays (pads)
@@ -109,7 +110,9 @@ constexpr int HD_GLINT = 128;
 void hd_net_step(bool changed); // once a ground list; changed: the game has given its liquids their next picture
 float hd_net_at();                      // how far it is now: kept with what is drawn, as in-between frames come later
 HdPoint hd_net_on(HdPoint q, float at); // that point in the colour it has then
-const HdPoint* hd_net_lit(const HdPiece& piece, float at); // all of a piece's, worked out once for all the views
+void hd_net_points(const HdPiece& piece);  // once for a piece as painted: which of its points move (nets) and how many corners its shapes make as triangles (fan)
+const float* hd_net_table(float at);       // the net of light as it is then, for hd_net_light(); good until another one is asked for
+void hd_net_light(const HdPiece& piece, float at, const float* table, HdPoint* out); // all of a piece's points as they are then; reads only, so several threads may
 
 // hd_model.cpp: flat faces with the port's own pictures: crates, pads, bases. GpuDrawState::hd_tile = HD_PICTURE + number,
 // the vertices' u, v = the game's within the picture
