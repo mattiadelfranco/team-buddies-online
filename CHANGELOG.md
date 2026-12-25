@@ -5,6 +5,8 @@
 ### Changed
 - HD graphics: the ground is kept in the graphics card's memory and worked out there, instead of on the processor for every
   picture. Battles with much ground on the screen, four views and high frame rates gain the most.
+- HD graphics: the buddies' bodies are kept there too and turned and lit by the graphics card, and weapons, vehicles, bases and
+  effects are sent to it in less than half the space. Battles with many buddies on the screen gain the most.
 
 ## 0.18.1 - 2026-12-25
 

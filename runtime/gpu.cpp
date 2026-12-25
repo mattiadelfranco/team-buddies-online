@@ -655,9 +655,7 @@ static void hd_measure(const Vertex* v, int n, const double (*at)[3], bool all, 
 static struct { float x0, y0, x1, y1; } s_crown; // the tree crown being drawn, on the screen
 static void hd_buddy(int which, int view, const GpuDrawState& st) { // a part of a buddy, with the line around it
     const HdBuddy* b = hd_model_shown(which, hd_ink() * gpu_display().h / 240.f, view);
-    const std::vector<HdVertex>& m = hd_model_draw(b);
-    if (m.empty()) return;
-    g_renderer->hd_model(m.data(), (int)m.size(), (float)s_offx, (float)s_offy, st);
+    if (!b || !g_renderer->hd_buddy(*b, (float)s_offx, (float)s_offy, st)) return;
     if (g_interp_on) interp_rec_buddy(*b, s_offx, s_offy, st);
 }
 

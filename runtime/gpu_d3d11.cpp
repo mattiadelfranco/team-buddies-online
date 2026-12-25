@@ -80,6 +80,14 @@ struct D3DRenderer : HwRenderer {
     ID3D11VertexShader* vs_ground = nullptr;
     ID3D11InputLayout* card_layout = nullptr;
     UINT card_at = 0;
+    // card.models, written like vb; the buddies' bodies, by hd_buddy_pic() (n 0: no memory for it); what a draw of either shares
+    ID3D11Buffer* model_vb = nullptr, * model_cb = nullptr, * body_cb = nullptr;
+    ID3D11VertexShader* vs_model = nullptr, * vs_body = nullptr;
+    ID3D11InputLayout* model_layout = nullptr, * body_layout = nullptr;
+    UINT model_at = 0;
+    bool no_models = false;
+    struct Body { ID3D11Buffer* points, * corners; u32 line, first, n; };
+    std::unordered_map<u32, Body> card_bodies;
     // in-between frames (interp.cpp) are drawn into irt, multisampled like rt; irt_res is then its resolved picture
     ID3D11Texture2D* irt = nullptr, * irt_res = nullptr;
     ID3D11RenderTargetView* irtv = nullptr;
@@ -129,6 +137,26 @@ struct D3DRenderer : HwRenderer {
             };
             dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &vs_ground);
             dev->CreateInputLayout(gl, 9, b->GetBufferPointer(), b->GetBufferSize(), &card_layout);
+            b->Release();
+        }
+        if ((b = d3d_shader(pre, k_hlsl, "vs_model", "vs_5_0"))) {
+            const D3D11_INPUT_ELEMENT_DESC ml[] = {
+                {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+                {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
+            };
+            dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &vs_model);
+            dev->CreateInputLayout(ml, 2, b->GetBufferPointer(), b->GetBufferSize(), &model_layout);
+            b->Release();
+        }
+        if ((b = d3d_shader(pre, k_hlsl, "vs_body", "vs_5_0"))) {
+            const D3D11_INPUT_ELEMENT_DESC bl[] = {
+                {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+                {"NORMAL", 0, DXGI_FORMAT_R16G16B16A16_SNORM, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
+                {"FACE", 0, DXGI_FORMAT_R16G16B16A16_SNORM, 0, 20, D3D11_INPUT_PER_VERTEX_DATA, 0},
+                {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 28, D3D11_INPUT_PER_VERTEX_DATA, 0},
+            };
+            dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &vs_body);
+            dev->CreateInputLayout(bl, 4, b->GetBufferPointer(), b->GetBufferSize(), &body_layout);
             b->Release();
         }
         // prefix: text before the HLSL; the precompiled shaders were made with the same (tools/build_shaders.py)
@@ -665,57 +693,135 @@ struct D3DRenderer : HwRenderer {
         }
     }
 
-    UINT card_send() { // what this batch's ground needs; where its triangles are
-        if (card.draws.empty()) return 0;
+    bool card_models() override {
+        if (model_vb && model_cb) return true;
+        if (no_models || !vs_model || !model_layout) return false;
+        D3D11_BUFFER_DESC bd = {};
+        bd.ByteWidth = (UINT)(HdCard::MODELS * sizeof(HdVertex) * 2);
+        bd.Usage = D3D11_USAGE_DYNAMIC;
+        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        no_models = FAILED(dev->CreateBuffer(&bd, nullptr, &model_vb));
+        bd = {};
+        bd.ByteWidth = sizeof(HdCard::Draw::Moved);
+        bd.Usage = D3D11_USAGE_DEFAULT;
+        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        no_models = no_models || FAILED(dev->CreateBuffer(&bd, nullptr, &model_cb));
+        return !no_models;
+    }
+
+    bool card_body(int pic) override {
+        const auto it = card_bodies.find((u32)pic);
+        if (it != card_bodies.end()) return it->second.n != 0;
+        Body& b = card_bodies[(u32)pic];
+        b = {};
+        if (!vs_body || !body_layout) return false;
+        D3D11_BUFFER_DESC bd = {};
+        if (!body_cb) {
+            bd.ByteWidth = sizeof(HdBodySeen);
+            bd.Usage = D3D11_USAGE_DEFAULT;
+            bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+            if (FAILED(dev->CreateBuffer(&bd, nullptr, &body_cb))) return false;
+        }
+        const HdBodyShape s = hd_buddy_shape(pic);
+        if (s.points.empty()) return false;
+        bd.Usage = D3D11_USAGE_IMMUTABLE;
+        bd.ByteWidth = (UINT)(s.points.size() * sizeof(HdBodyPoint));
+        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        D3D11_SUBRESOURCE_DATA from = {s.points.data(), 0, 0};
+        if (FAILED(dev->CreateBuffer(&bd, &from, &b.points))) return false;
+        bd.ByteWidth = (UINT)(s.corners.size() * sizeof(u16));
+        bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+        from.pSysMem = s.corners.data();
+        if (FAILED(dev->CreateBuffer(&bd, &from, &b.corners))) { release(b.points); return false; }
+        b.line = s.line; b.first = s.first; b.n = (u32)s.corners.size();
+        return true;
+    }
+
+    // a batch's part of a buffer that is written from its start to its end like vb (`most`: how many it takes); where it is, or ~0u
+    template <typename T> UINT to_ring(ID3D11Buffer* b, UINT& at, size_t most, const std::vector<T>& from) {
+        if (from.empty()) return ~0u;
+        if (at + from.size() > most) at = 0;
+        D3D11_MAPPED_SUBRESOURCE m;
+        if (FAILED(ctx->Map(b, 0, at ? D3D11_MAP_WRITE_NO_OVERWRITE : D3D11_MAP_WRITE_DISCARD, 0, &m))) return ~0u; // device lost
+        memcpy((T*)m.pData + at, from.data(), from.size() * sizeof(T));
+        ctx->Unmap(b, 0);
+        const UINT start = at;
+        at += (UINT)from.size();
+        return start;
+    }
+
+    struct Sent { UINT tris = ~0u, models = ~0u; };
+    Sent card_send() { // what this batch's ground and models need, and where they are
         card_upload(card_points, card.to_points, card.new_points.data());
         card_upload(card_corners, card.to_corners, card.new_corners.data());
         card.uploaded();
-        const size_t n = card.tris.size();
-        if (card_at + n > HdCard::TRIS * 2) card_at = 0;
-        D3D11_MAPPED_SUBRESOURCE m;
-        if (FAILED(ctx->Map(card_tris, 0, card_at ? D3D11_MAP_WRITE_NO_OVERWRITE : D3D11_MAP_WRITE_DISCARD, 0, &m))) { card.sent(); return 0; } // device lost
-        memcpy((HdCard::Tri*)m.pData + card_at, card.tris.data(), n * sizeof(HdCard::Tri));
-        ctx->Unmap(card_tris, 0);
-        const UINT at = card_at;
-        card_at += (UINT)n;
-        return at;
+        Sent sent;
+        sent.tris = to_ring(card_tris, card_at, HdCard::TRIS * 2, card.tris);
+        sent.models = to_ring(model_vb, model_at, HdCard::MODELS * 2, card.models);
+        return sent;
     }
 
-    void batch_input(bool ground) {
-        ctx->IASetInputLayout(ground ? card_layout : layout);
-        ctx->VSSetShader(ground ? vs_ground : vs, nullptr, 0);
-        ID3D11Buffer* const vbs[2] = {ground ? nullptr : vb, ground ? card_tris : nullptr};
-        const UINT strides[2] = {ground ? (UINT)sizeof(HdPoint) : (UINT)sizeof(HwVertex), sizeof(HdCard::Tri)}, offsets[2] = {};
-        ctx->IASetVertexBuffers(0, 2, vbs, strides, offsets);
+    void batch_input() {
+        ctx->IASetInputLayout(layout);
+        ctx->VSSetShader(vs, nullptr, 0);
+        const UINT stride = sizeof(HwVertex), offset = 0;
+        ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
     }
 
-    // the ground that comes before vertex `until` of the batch
-    void card_draw(UINT tris, size_t& next, size_t until) {
+    void card_input(HdCard::How how) {
+        const bool ground = how == HdCard::GROUND, model = how == HdCard::MODEL;
+        ctx->IASetInputLayout(ground ? card_layout : model ? model_layout : body_layout);
+        ctx->VSSetShader(ground ? vs_ground : model ? vs_model : vs_body, nullptr, 0);
+        ctx->VSSetConstantBuffers(1, 1, ground ? &card_cb : model ? &model_cb : &body_cb);
+        const UINT stride = ground ? sizeof(HdCard::Tri) : sizeof(HdVertex), offset = 0;
+        if (how != HdCard::BODY) ctx->IASetVertexBuffers(ground ? 1 : 0, 1, ground ? &card_tris : &model_vb, &stride, &offset);
+    }
+
+    // what of the card's own comes before vertex `until` of the batch
+    void card_draw(const Sent& sent, size_t& next, size_t until) {
         if (next >= card.draws.size() || card.draws[next].before > until) return;
-        batch_input(true);
-        ctx->VSSetConstantBuffers(1, 1, &card_cb);
-        set_cb(0, 1.0f);
-        ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
         const HdCard::Draw* was = nullptr;
         for (; next < card.draws.size() && card.draws[next].before <= until; next++) {
             const HdCard::Draw& d = card.draws[next];
-            if (!was || was->net != d.net) {
-                const HdCard::Shared s = HdCard::shared(d.net);
-                ctx->UpdateSubresource(card_cb, 0, nullptr, &s, 0, 0);
+            const HdCard::Draw* const like = was && was->how == d.how ? was : nullptr;
+            if (!like) card_input(d.how);
+            if (!was || was->kind != d.kind || (d.kind && (was->mode != d.mode || was->over != d.over))) {
+                batch_mode = d.mode; batch_over = d.over; // blend_source(), blend_target()
+                const float to = blend_target(), bf[4] = {to, to, to, 1.0f};
+                set_cb(0, d.kind ? blend_source() : 1.0f);
+                ctx->OMSetBlendState(d.kind ? bs_mode[d.mode] : bs_opaque, d.kind ? bf : nullptr, 0xFFFFFFFF);
             }
             if (!was || was->x0 != d.x0 || was->y0 != d.y0 || was->x1 != d.x1 || was->y1 != d.y1) {
                 const D3D11_RECT sc = {d.x0, d.y0, d.x1, d.y1};
                 ctx->RSSetScissorRects(1, &sc);
             }
-            if (!was || was->what.page != d.what.page) {
-                const UINT stride = sizeof(HdPoint), offset = 0;
-                ctx->IASetVertexBuffers(0, 1, &card_points[d.what.page], &stride, &offset);
-                ctx->IASetIndexBuffer(card_corners[d.what.page], DXGI_FORMAT_R16_UINT, 0);
-            }
             was = &d;
-            ctx->DrawIndexedInstanced(d.what.n, 1, d.what.first, (INT)d.what.points, tris + (UINT)next);
+            if (d.how == HdCard::GROUND) {
+                if (!like || like->net != d.net) {
+                    const HdCard::Shared s = HdCard::shared(d.net);
+                    ctx->UpdateSubresource(card_cb, 0, nullptr, &s, 0, 0);
+                }
+                if (!like || like->what.page != d.what.page) card_shape(card_points[d.what.page], sizeof(HdPoint), card_corners[d.what.page]);
+                if (sent.tris != ~0u) ctx->DrawIndexedInstanced(d.what.n, 1, d.what.first, (INT)d.what.points, sent.tris + d.first);
+            } else if (d.how == HdCard::MODEL) {
+                if (!like || memcmp(&like->moved, &d.moved, sizeof d.moved)) ctx->UpdateSubresource(model_cb, 0, nullptr, &d.moved, 0, 0);
+                if (sent.models != ~0u) ctx->Draw(d.n, sent.models + d.first);
+            } else {
+                const Body& b = card_bodies[d.pic];
+                const HdBodySeen& s = card.bodies[d.body];
+                card_shape(b.points, sizeof(HdBodyPoint), b.corners);
+                ctx->UpdateSubresource(body_cb, 0, nullptr, &s, 0, 0);
+                const u32 from = s.row[3] > 0 ? 0 : b.line, end = s.light[3] > 0 ? b.line + b.first : b.n;
+                ctx->DrawIndexed(end - from, from, 0);
+            }
         }
-        batch_input(false);
+        batch_input();
+    }
+    void card_shape(ID3D11Buffer* points, UINT stride, ID3D11Buffer* corners) {
+        const UINT offset = 0;
+        ctx->IASetVertexBuffers(0, 1, &points, &stride, &offset);
+        ctx->IASetIndexBuffer(corners, DXGI_FORMAT_R16_UINT, 0);
     }
 
     void flush() override {
@@ -724,7 +830,7 @@ struct D3DRenderer : HwRenderer {
         if (batch.empty() && card.draws.empty()) return;
         if (glyph_mips && glyph_srv) { ctx->GenerateMips(glyph_srv); glyph_mips = false; }
         bind_target();
-        batch_input(false);
+        batch_input();
         ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         ctx->PSSetShader(MS > 1 && aa_per_sample(settings_aa(g_settings)) ? ps_sample : ps, nullptr, 0);
         ctx->PSSetShaderResources(0, 1, &copy_srv);
@@ -735,8 +841,8 @@ struct D3DRenderer : HwRenderer {
         ctx->PSSetSamplers(0, 1, back ? &back_smp : &icon_smp);
         ctx->PSSetSamplers(1, 1, &lin_smp);
         if (batch.size() > run_from) runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor});
-        timing_batch(runs.size() + card.draws.size(), batch.size());
-        const UINT tris = card_send();
+        timing_batch(runs.size() + card.draws.size(), batch.size() + card.models.size());
+        const Sent sent = card_send();
         size_t ground = 0;
         for (size_t done = 0, r0 = 0; done < batch.size();) {
             const size_t n = std::min(batch.size() - done, (size_t)(VB_SIZE / 6 * 6)), start = done; // whole triangles
@@ -747,14 +853,14 @@ struct D3DRenderer : HwRenderer {
                 const size_t end = r + 1 < runs.size() ? runs[r + 1].from : batch.size(), a = std::max(start, runs[r].from), b = std::min(done, end);
                 if (end <= done) r0 = r + 1;
                 for (size_t c = a; c < b;) { // the ground lies between them, as the game has ordered it
-                    card_draw(tris, ground, c);
+                    card_draw(sent, ground, c);
                     const size_t e = ground < card.draws.size() ? std::min(b, card.draws[ground].before) : b;
                     draw_run(runs[r], first + (UINT)(c - start), (UINT)(e - c));
                     c = e;
                 }
             }
         }
-        card_draw(tris, ground, batch.size());
+        card_draw(sent, ground, batch.size());
         card.sent();
         runs.clear();
         run_from = 0;

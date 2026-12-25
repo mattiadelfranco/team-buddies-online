@@ -806,8 +806,7 @@ void draw(const Frame& A, const Frame& B, float t) {
                 if (o.unit == now.unit && o.part == now.part) { then = &o; break; }
             }
             const HdBuddy mid = then ? hd_buddy_between(*then, now, t) : now;
-            const std::vector<HdVertex>& m = hd_model_draw(&mid);
-            if (!m.empty()) g_renderer->hd_model(m.data(), (int)m.size(), (float)(b.w + dx), (float)(b.h + dy), st);
+            g_renderer->hd_buddy(mid, (float)(b.w + dx), (float)(b.h + dy), st);
             break;
         }
         case K_POLY: {

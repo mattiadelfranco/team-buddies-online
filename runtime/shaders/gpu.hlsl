@@ -428,7 +428,7 @@ float4 ps_fxaa(float4 pos : SV_Position) : SV_Target {
 // ---------------------------------------------------------------- the HD ground from the card's own memory (hd_card.h)
 // what HwRenderer::hd_job() works out on the processor for every point in every picture; the pixel shader is ps_main
 #ifdef __spirv__
-#define GROUND_CBUFFER [[vk::binding(0, 1)]] cbuffer // the one uniform buffer of vs_ground
+#define GROUND_CBUFFER [[vk::binding(0, 1)]] cbuffer // the one uniform buffer of vs_ground, vs_model, vs_body
 #else
 #define GROUND_CBUFFER cbuffer
 #endif
@@ -499,5 +499,59 @@ VSOut vs_ground(GroundIn i) {
     o.attr = uint2(0, i.how.y);
     o.box = 0;
     o.xc = 0;
+    return o;
+}
+
+// what else the HD look draws in plain colours, worked out on the processor (HwRenderer::hd_model): vs_main for HdVertex
+GROUND_CBUFFER Model : register(b1) {
+    float2 move;
+    uint model_attr;   // HwVertex::a1
+};
+struct ModelIn { float3 at : POSITION; float4 col : COLOR; }; // x, y, w
+VSOut vs_model(ModelIn i) {
+    precise float2 at = i.at.xy + move;
+    VSOut o;
+    o.pos = float4((at.x / 512.0 - 1.0) * i.at.z, (1.0 - at.y / 256.0) * i.at.z, 0, i.at.z);
+    o.col = float4(i.col.rgb, 1);
+    o.uv = 0;
+    o.attr = uint2(0, model_attr);
+    o.box = 0;
+    o.xc = 0;
+    return o;
+}
+
+// a buddy's body as it lies on the card (HdBodyPoint), turned and lit as put_body() in hd_buddy.cpp does
+GROUND_CBUFFER Body : register(b1) {
+    float4 to_view[3];
+    float4 on_screen;  // the middle, the distance of the picture, how wide a pixel is
+    float4 rows;       // View::row; w: how much the line grows it
+    float4 body_eye;   // w: how frozen
+    float4 body_light; // w: all white
+    float4 cloth[3];
+    uint4 body_attr;   // x: HwVertex::a1
+};
+struct BodyIn { float3 at : POSITION; float4 outwards : NORMAL; float4 face : FACE; uint4 rgbs : COLOR; };
+VSOut vs_body(BodyIn i) {
+    VSOut o;
+    o.pos = float4(-2, -2, 0, 1); // turned away: nothing of it
+    o.col = float4((float3)i.rgbs.rgb / 255.0, 1);
+    o.uv = 0;
+    o.attr = uint2(0, body_attr.x);
+    o.box = 0;
+    o.xc = 0;
+    bool edge = i.rgbs.a == 4; // the line: its far side, grown
+    precise float before = dot(i.face.xyz, body_eye.xyz) - i.face.w * 512.0; // the same for all of a cell
+    if ((before > 0) == edge) return o;
+    precise float4 p = float4(edge ? i.at + i.outwards.xyz * rows.w : i.at, 1);
+    precise float3 c = float3(dot(to_view[0], p), dot(to_view[1], p), dot(to_view[2], p));
+    precise float d = on_screen.z / c.z, w = c.z / 4096.0;
+    precise float2 at = on_screen.xy + float2(c.x * d * on_screen.w, c.y * d);
+    o.pos = float4((at.x / 512.0 - 1.0) * w, (1.0 - at.y / 256.0) * w, 0, w);
+    if (edge) return o;
+    float3 rgb = body_light.w > 0 ? 255.0 : i.rgbs.a ? cloth[i.rgbs.a - 1].rgb : (float3)i.rgbs.rgb;
+    rgb += (float3(191, 230, 250) - rgb) * body_eye.w;
+    float3 n = normalize(float3(dot(to_view[0].xyz, i.outwards.xyz), dot(to_view[1].xyz, i.outwards.xyz), dot(to_view[2].xyz, i.outwards.xyz)) * rows.xyz);
+    float t = saturate((dot(n, body_light.xyz) + 0.35) / 1.2);
+    o.col.rgb = whole(rgb * (0.84 + (1.03 - 0.84) * t * t * (3.0 - 2.0 * t)) + 0.5) / 255.0;
     return o;
 }

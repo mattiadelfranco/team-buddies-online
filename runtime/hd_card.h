@@ -1,8 +1,11 @@
-// hd_card.h - the HD ground kept in the graphics card's memory. Each painted piece of a square goes there once, when it is
-// first seen; per picture and triangle only the three corners the game has worked out follow, and vs_ground (gpu.hlsl) does
-// there what HwRenderer::hd_job() does on the processor. This is what is kept where; gpu_hw.h fills it, the renderers draw it.
+// hd_card.h - what of the HD look the graphics card works out from its own memory, drawn among the ordinary batch.
+// The ground: each painted piece of a square goes there once, when it is first seen; per picture and triangle only the three
+// corners the game has worked out follow, and vs_ground (gpu.hlsl) does there what HwRenderer::hd_job() does on the processor.
+// Buddies' bodies are there as well (vs_body); other models follow anew for every picture (vs_model).
+// This is what is kept where; gpu_hw.h fills it, the renderers draw it.
 // TB_HD_CARD=0 (test aid): worked out on the processor, as where the card has no room for it.
 #pragma once
+#include "hd_buddy.h"
 #include "hd_world.h"
 #include <algorithm>
 #include <cstdlib>
@@ -18,7 +21,15 @@ struct HdCard {
     // what the triangles of one picture of the liquids share: gpu.hlsl's Ground
     struct Shared { float net[(HD_NETS + 3) / 4 * 4], at[4], tone[4]; };
     static_assert(sizeof(Shared) == 75 * 16, "gpu.hlsl's Ground");
-    struct Draw { size_t before; HdPlace what; float net; int x0, y0, x1, y1; }; // drawn before that vertex of the batch; the scissor
+    enum How : u8 { GROUND, MODEL, BODY };
+    struct Draw { // drawn before that vertex of the batch
+        How how; size_t before; int x0, y0, x1, y1; // the scissor
+        u32 first, n;                    // GROUND: its triangle, MODEL: its vertices, BODY: its corners
+        HdPlace what; float net;         // GROUND
+        int kind, mode; float over;      // MODEL: as HwBatch's Run
+        struct Moved { float x, y; u32 attr, none; } moved; // MODEL: gpu.hlsl's Model
+        u32 pic, body;                   // BODY: hd_buddy_pic(), and its place among bodies
+    };
 
     // Pages of so many points (12 bytes each) and thrice as many corners of triangles (2 bytes): 4.5 MB. More ground seen is one
     // more page, which takes a moment where one large buffer made anew took a tenth of a second on some drivers.
@@ -26,7 +37,12 @@ struct HdCard {
     static const size_t TRIS = 16384;  // in one batch
 
     std::vector<Draw> draws;
-    std::vector<Tri> tris;             // one for each draw
+    std::vector<Tri> tris;             // one for each draw of the ground
+    // Models, effects and what else is plain triangles worked out on the processor: 16 bytes for a corner, as hd_model() is
+    // given them, instead of the 40 of HwVertex. vs_model adds what they share.
+    static const size_t MODELS = 1u << 17; // vertices in one batch
+    std::vector<HdVertex> models;
+    std::vector<HdBodySeen> bodies;    // buddies' bodies (hd_buddy.h), which lie on the card since each was first seen
     std::vector<HdPoint> new_points;   // painted since the last batch, and their corners: what goes where there
     std::vector<u16> new_corners;
     struct Part { u32 page, to, n; };  // so many of them, one after the other, go there
@@ -75,7 +91,7 @@ struct HdCard {
     }
     void drawn(size_t which) { places[which].batch = pages[places[which].page].batch = batch; }
     void uploaded() { new_points.clear(); new_corners.clear(); to_points.clear(); to_corners.clear(); }
-    void sent() { draws.clear(); tris.clear(); batch++; }
+    void sent() { draws.clear(); tris.clear(); models.clear(); bodies.clear(); batch++; }
 
     static Shared shared(float at) {
         Shared s = {};
