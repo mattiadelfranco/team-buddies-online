@@ -158,6 +158,8 @@ static Patch k_patches[] = {
     // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream, the ticks to the next
     {"ENG", 0x80070668u, nullptr, "c->r[2] = zone_budget(c->r[2]);"},
     {"GAME", 0x800EA1E0u, nullptr, "c->r[2] = zone_wait(c->r[18], c->r[20], c->r[2]);"},
+    // a custom level can have more things than the game has places for models (model_places.cpp)
+    {"ENG", 0x800ADA58u, nullptr, "model_places();"},
     // the PND's placed vehicles: one that follows the toys is marked in the game's list, one the level names is put there (placed_tank.cpp)
     {"ENG", 0x800A83B0u, nullptr, "placed_vehicle(mem_read16(c->r[18] - 2u), c->r[5] + 6u, c->r[2]);"},
     // a hidden crate's toy, by its record (s1) in the PLD's block 8: a custom level's own (hidden_toys.cpp)
