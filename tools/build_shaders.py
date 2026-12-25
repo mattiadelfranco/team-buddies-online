@@ -36,6 +36,7 @@ SPIRV = [
     ("ps_glyph", "gpu.hlsl", "ps_glyph", "ps", []),
     ("vs_bake", "gpu.hlsl", "vs_bake", "vs", ["VERTEX"]),  # xBR cache cells
     ("ps_bake", "gpu.hlsl", "ps_bake", "ps", []),
+    ("vs_ground", "ground.hlsl", "vs_ground", "vs", ["VERTEX"]),  # the HD ground from the card's memory
     ("vs_present", "present.hlsl", "vs_main", "vs", ["VERTEX"]),
     ("ps_present", "present.hlsl", "ps_main", "ps", []),
     ("ps_overlay", "present.hlsl", "ps_overlay", "ps", []),

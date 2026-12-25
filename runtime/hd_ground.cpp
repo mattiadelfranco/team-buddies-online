@@ -751,6 +751,7 @@ const HdPiece& hd_ground_piece(int tile, int a, int b, int c) {
         const auto t0 = std::chrono::steady_clock::now();
         if (any) hd_land_paint(tile, out); else { paint(tile % N, tile / N, out, piece); hd_env_tone(piece); }
         piece.lit_at = -1;
+        piece.card.made = 0;
         s_spent += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     }
     return piece;

@@ -87,7 +87,8 @@ const std::vector<HdVertex>& hd_model_draw(const HdBuddy* b);     // triangles o
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
 struct HdPoint { float x, z; u8 r, g, b, net = 0; }; // net: what of a liquid moves there: 1 .. 127 how much of the net of light, from HD_GLINT on where along a stroke
 struct HdShape { u16 first, n; };              // a convex polygon: points first .. first + n - 1
-struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false, stale = false; mutable std::vector<HdPoint> lit; mutable float lit_at = -1; }; // lit: its points as they are then, on a liquid
+struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false, stale = false; mutable std::vector<HdPoint> lit; mutable float lit_at = -1; // lit: its points as they are then, on a liquid
+                 struct Card { u32 made = 0, points = 0, first = 0, n = 0; }; mutable Card card; }; // where the renderer keeps it on the card (sdl/hd_card.h); painted anew: made = 0
 bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's (the game's tables in RAM)
 bool hd_ground_virtual();                     // a virtual map: pads in the game's own colours
 bool hd_ground_has(int tile);                  // false: the game's own picture stays (pads)
@@ -100,6 +101,7 @@ const float* hd_ground_burnt(int tile, int corner); // how much of its red, gree
 // hd_tone.cpp: how strong the surroundings' colours are
 bool hd_env_toned();                    // false: as painted
 void hd_env_tone(u8& r, u8& g, u8& b, float share = 1); // share: how much of it, 1 the ground, 0.5 the scenery
+void hd_env_tone_by(float share, float& colour, float& light); // the two strengths for that share
 void hd_env_tone_of(const float (&rgb)[3], float share, float& keep, float& grey); // the same in two steps: rgb * keep + grey
 void hd_env_tone(HdPiece& piece);       // ground just painted; its moving liquids get theirs in hd_net_on()
 
@@ -109,6 +111,7 @@ constexpr int HD_GLINT = 128;
 void hd_net_step(bool changed); // once a ground list; changed: the game has given its liquids their next picture
 float hd_net_at();                      // how far it is now: kept with what is drawn, as in-between frames come later
 HdPoint hd_net_on(HdPoint q, float at); // that point in the colour it has then
+const float* hd_net_table(float at);    // the net itself then, HD_NET + 1 rows of as many
 const HdPoint* hd_net_lit(const HdPiece& piece, float at); // all of a piece's, worked out once for all the views
 
 // hd_model.cpp: flat faces with the port's own pictures: crates, pads, bases. GpuDrawState::hd_tile = HD_PICTURE + number,

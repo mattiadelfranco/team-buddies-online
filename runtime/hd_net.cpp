@@ -34,7 +34,19 @@ void lay_net(Net& net, float at) {
     for (int k = 0; k <= HD_NET; k++) { net.v[k][HD_NET] = net.v[k][0]; net.v[HD_NET][k] = net.v[0][k]; }
 }
 
+const Net& net_of(float at) {
+    if (s_nets[s_net].at != at) {
+        int k = 0;
+        while (k < 4 && s_nets[k].at != at) k++;
+        if (k == 4) lay_net(s_nets[k = (s_net + 1) % 4], at);
+        s_net = k;
+    }
+    return s_nets[s_net];
+}
+
 } // namespace
+
+const float* hd_net_table(float at) { return net_of(at).v[0]; }
 
 void hd_net_step(bool changed) {
     s_since++;
@@ -54,14 +66,9 @@ HdPoint hd_net_on(HdPoint q, float at) {
         hd_env_tone(q.r, q.g, q.b);
         return q;
     }
-    if (s_nets[s_net].at != at) {
-        int k = 0;
-        while (k < 4 && s_nets[k].at != at) k++;
-        if (k == 4) lay_net(s_nets[k = (s_net + 1) % 4], at);
-        s_net = k;
-    }
+    const float (&v)[HD_NET + 1][HD_NET + 1] = net_of(at).v;
     const int i = std::clamp((int)std::lround(q.x * HD_NET), 0, HD_NET), j = std::clamp((int)std::lround(q.z * HD_NET), 0, HD_NET);
-    const float n = s_nets[s_net].v[j][i] * (float)q.net / 127;
+    const float n = v[j][i] * (float)q.net / 127;
     const bool lava = q.r > 170 && q.b < 90;
     const float to[3] = {n > 0 ? 255.f : lava ? 206.f : q.r * 0.70f, n > 0 ? lava ? 226.f : 252.f : lava ? 58.f : q.g * 0.78f, n > 0 ? lava ? 90.f : 246.f : lava ? 12.f : q.b * 0.86f};
     const float k = n > 0 ? n * (lava ? 0.85f : 0.62f) : -n * 0.8f;
