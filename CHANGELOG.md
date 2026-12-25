@@ -7,6 +7,14 @@
   picture. Battles with much ground on the screen, four views and high frame rates gain the most.
 - HD graphics: the buddies' bodies are kept there too and turned and lit by the graphics card, and weapons, vehicles, bases and
   effects are sent to it in less than half the space. Battles with many buddies on the screen gain the most.
+- HD graphics: weapons, turrets, bases, power-ups, the buddies' hands, feet and hats and the backdrop are kept there as well; for a
+  picture only how they are seen is worked out on the processor.
+- Fewer late pictures in a battle: the graphics card's programs, its memory for the ground and the buddies' faces are made ready before
+  it begins, and the big words (READY, GO, YOU WIN) are painted on a thread of their own.
+
+### Fixed
+- HD graphics with a frame rate above the original: hanging trees (Japanese maps) turned black in every other picture, and the line
+  around the crowns of trees changed its colour.
 
 ## 0.18.1 - 2026-12-25
 

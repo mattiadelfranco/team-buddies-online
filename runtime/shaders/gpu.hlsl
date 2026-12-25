@@ -428,7 +428,7 @@ float4 ps_fxaa(float4 pos : SV_Position) : SV_Target {
 // ---------------------------------------------------------------- the HD ground from the card's own memory (hd_card.h)
 // what HwRenderer::hd_job() works out on the processor for every point in every picture; the pixel shader is ps_main
 #ifdef __spirv__
-#define GROUND_CBUFFER [[vk::binding(0, 1)]] cbuffer // the one uniform buffer of vs_ground, vs_model, vs_body
+#define GROUND_CBUFFER [[vk::binding(0, 1)]] cbuffer // the one uniform buffer of vs_ground, vs_model, vs_body, vs_solid
 #else
 #define GROUND_CBUFFER cbuffer
 #endif
@@ -553,5 +553,41 @@ VSOut vs_body(BodyIn i) {
     float3 n = normalize(float3(dot(to_view[0].xyz, i.outwards.xyz), dot(to_view[1].xyz, i.outwards.xyz), dot(to_view[2].xyz, i.outwards.xyz)) * rows.xyz);
     float t = saturate((dot(n, body_light.xyz) + 0.35) / 1.2);
     o.col.rgb = whole(rgb * (0.84 + (1.03 - 0.84) * t * t * (3.0 - 2.0 * t)) + 0.5) / 255.0;
+    return o;
+}
+
+// a thing of flat faces as it lies on the card (hd_kept.h: solid_point()), turned, grown and lit as hd_kept.cpp does; also the
+// backdrop, some of which is behind the camera: nothing is divided here
+VSOut vs_solid(BodyIn i) {
+    uint kind = i.rgbs.a & 7; // HdSolidKind
+    float grown = kind == 4 ? rows.w : kind == 5 ? body_eye.x : 0.0;
+    precise float4 p = float4(i.at + i.face.xyz * (grown * 2.0), 1);
+    precise float3 c = float3(dot(to_view[0], p), dot(to_view[1], p), dot(to_view[2], p));
+    precise float w = c.z / 4096.0, d = on_screen.z / 4096.0;
+    precise float2 at = on_screen.xy * w + float2(c.x * d * on_screen.w, c.y * d);
+    VSOut o;
+    o.pos = float4(at.x / 512.0 - w, w - at.y / 256.0, 0, w);
+    o.col = float4((float3)i.rgbs.rgb / 255.0, 1);
+    o.uv = 0;
+    o.attr = uint2(0, body_attr.x);
+    o.box = 0;
+    o.xc = 0;
+    if (kind == 7) { // the backdrop's picture, which is bound in the button prompts' place: a cell of it, all of that
+        o.uv = i.outwards.xy;
+        o.attr = uint2(i.rgbs.r | 0x1010000u, body_attr.x | (19u << 20));
+        return o;
+    }
+    if (kind == 4 || kind == 5) return o;
+    float low = i.face.w, light = low;
+    if (!(i.rgbs.a & 8)) {
+        float3 n = float3(dot(to_view[0].xyz, i.outwards.xyz), dot(to_view[1].xyz, i.outwards.xyz), dot(to_view[2].xyz, i.outwards.xyz)) * rows.xyz;
+        float t = saturate((dot(n, body_light.xyz) / sqrt(max(dot(n, n), 1e-9)) + 0.35) / 1.2);
+        light = low + (1.03 - low) * t * t * (3.0 - 2.0 * t);
+    }
+    float3 rgb = (float3)i.rgbs.rgb;
+    if (kind >= 1 && kind <= 3) rgb *= cloth[kind - 1].rgb / 255.0;
+    if (body_light.w > 0) rgb = 255.0;
+    rgb += (float3(191, 230, 250) - rgb) * body_eye.w;
+    o.col.rgb = whole(rgb * light + 0.5) / 255.0;
     return o;
 }

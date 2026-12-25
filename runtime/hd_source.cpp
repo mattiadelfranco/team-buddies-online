@@ -13,6 +13,7 @@
 //             object whose parts come next
 #include "hd_front.h"
 #include "hd_buddy.h"
+#include "hd_card.h"
 #include "hd_world.h"
 #include "region.h"
 #include <algorithm>
@@ -514,6 +515,7 @@ void hd_src_list(u32 addr) {
     hd_fx_list();
     if (s_built.empty() && s_spans.empty()) return;
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
+    if (HdCard::on()) g_hd_land_beside = {hd_buddy_ahead, [](size_t points, size_t corners) { g_renderer->hd_ahead(points, corners); }};
     const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
     hd_model_list();
     std::unordered_map<int, std::vector<Drawn>> faces; // a model's packets, but for the see-through ones
