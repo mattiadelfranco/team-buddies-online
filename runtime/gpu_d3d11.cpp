@@ -628,8 +628,18 @@ struct D3DRenderer : HwRenderer {
     }
 
     // ------------------------------------------------------------ the HD ground from the card's memory (hd_card.h)
-    bool card_make(u32 points) override {
-        release(card_points); release(card_corners);
+    bool card_make(u32 points, bool keep) override {
+        ID3D11Buffer* was[2] = {card_points, card_corners};
+        card_points = card_corners = nullptr;
+        const bool made = card_buffers(points);
+        for (int k = 0; k < 2; k++) {
+            const D3D11_BOX box = {0, 0, 0, k ? card.corners * (UINT)sizeof(u16) : card.points * (UINT)sizeof(HdPoint), 1, 1};
+            if (made && keep && was[k]) ctx->CopySubresourceRegion(k ? card_corners : card_points, 0, 0, 0, 0, was[k], 0, &box);
+            release(was[k]);
+        }
+        return made;
+    }
+    bool card_buffers(u32 points) {
         if (!vs_ground || !card_layout) return false;
         D3D11_BUFFER_DESC bd = {};
         if (!card_tris) {
@@ -655,18 +665,19 @@ struct D3DRenderer : HwRenderer {
         return SUCCEEDED(dev->CreateBuffer(&bd, nullptr, &card_corners));
     }
 
-    template <typename T> void card_append(ID3D11Buffer* b, u32 used, std::vector<T>& fresh) { // fresh: the last of what is used
-        if (fresh.empty()) return;
-        const UINT to = used * (UINT)sizeof(T);
-        const D3D11_BOX box = {to - (UINT)(fresh.size() * sizeof(T)), 0, 0, to, 1, 1};
-        ctx->UpdateSubresource(b, 0, &box, fresh.data(), 0, 0);
-        fresh.clear();
+    template <typename T> void card_upload(ID3D11Buffer* b, const std::vector<HdCard::Part>& parts, const T* from) {
+        for (const HdCard::Part& p : parts) {
+            const D3D11_BOX box = {p.to * (UINT)sizeof(T), 0, 0, (p.to + p.n) * (UINT)sizeof(T), 1, 1};
+            ctx->UpdateSubresource(b, 0, &box, from, 0, 0);
+            from += p.n;
+        }
     }
 
     UINT card_send() { // what this batch's ground needs; where its triangles are
         if (card.draws.empty()) return 0;
-        card_append(card_points, card.points, card.new_points);
-        card_append(card_corners, card.corners, card.new_corners);
+        card_upload(card_points, card.to_points, card.new_points.data());
+        card_upload(card_corners, card.to_corners, card.new_corners.data());
+        card.uploaded();
         const size_t n = card.tris.size();
         if (card_at + n > HdCard::TRIS * 2) card_at = 0;
         D3D11_MAPPED_SUBRESOURCE m;

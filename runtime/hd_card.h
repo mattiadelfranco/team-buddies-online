@@ -25,8 +25,10 @@ struct HdCard {
 
     std::vector<Draw> draws;
     std::vector<Tri> tris;             // one for each draw
-    std::vector<HdPoint> new_points;   // painted since the last batch: they go behind what is there
+    std::vector<HdPoint> new_points;   // painted since the last batch, and their corners: what goes where there
     std::vector<u16> new_corners;
+    struct Part { u32 to, n; };        // so many of them, one after the other, go there
+    std::vector<Part> to_points, to_corners;
     u32 room = 0;                      // points the buffers hold; 0: none, the processor does it
     u32 points = 0, corners = 0;       // used
     u32 age = 1;                       // the buffers' contents: a piece put there at another age is not there any more
@@ -35,24 +37,39 @@ struct HdCard {
     static bool on() { static const bool v = [] { const char* e = getenv("TB_HD_CARD"); return !e || *e != '0'; }(); return v; }
 
     bool holds(const HdPiece& p) const { return p.card.made == age; }
-    bool fits(const HdPiece& p) const { return points + p.pts.size() <= room && corners + p.fan <= room * 3; }
-    // A piece painted anew goes behind the others and its old place is lost until the buffers are begun again, so they are
-    // made larger only when what is still in use fills half of them.
-    u32 room_next() const { return in_use > room / 2 ? std::min(room * 2, POINTS_MOST) : room; }
+    // A piece painted anew takes its old place again if that is large enough, else one behind all the others. Its old place
+    // may be read by what this batch draws: that is to be drawn first.
+    bool in_batch(const HdPiece& p, size_t which) const { return refits(p, which) && places[which].batch == batch; }
+    bool fits(const HdPiece& p, size_t which) const { return refits(p, which) || (points + spare(p.pts.size()) <= room && corners + spare(p.fan) <= room * 3); }
+    // Full: larger, with what is there, as long as pieces still in use fill half of it; else begun again
+    bool grows() const { return in_use > room / 2 && room < POINTS_MOST; }
 
     void put(const HdPiece& p, size_t which) { // which: of all the pieces of the map
-        p.card = {age, points, corners, p.fan};
+        if (which >= places.size()) places.resize(which + 1);
+        Place& l = places[which];
+        size_t np = p.pts.size(), nc = even(p.fan); // how many are sent: the room left behind a new one too, so that they follow one another
+        if (!refits(p, which)) {
+            in_use += spare(np) - l.points_room;
+            l = {points, spare(np), corners, spare(nc), 0};
+            points += l.points_room;
+            corners += l.corners_room;
+            np = l.points_room;
+            nc = l.corners_room;
+        }
+        p.card = {age, l.points, l.corners, p.fan};
+        part(to_points, l.points, (u32)np);
+        part(to_corners, l.corners, (u32)nc);
+        const size_t from = new_points.size(), from_c = new_corners.size();
         new_points.insert(new_points.end(), p.pts.begin(), p.pts.end());
+        new_points.resize(from + np);
         for (const HdShape& s : p.shapes)
             for (int k = 2; k < std::min<int>(s.n, HD_SHAPE_MOST); k++) for (int c : {0, k - 1, k}) new_corners.push_back((u16)(s.first + c)); // a fan
-        points += (u32)p.pts.size();
-        corners += p.fan;
-        if (which >= sizes.size()) sizes.resize(which + 1);
-        in_use += (u32)p.pts.size() - sizes[which];
-        sizes[which] = (u32)p.pts.size();
+        new_corners.resize(from_c + nc);
     }
-    void empty() { age++; points = corners = in_use = 0; new_points.clear(); new_corners.clear(); sizes.clear(); }
-    void sent() { draws.clear(); tris.clear(); }
+    void drawn(size_t which) { places[which].batch = batch; }
+    void empty() { age++; points = corners = in_use = 0; places.clear(); uploaded(); }
+    void uploaded() { new_points.clear(); new_corners.clear(); to_points.clear(); to_corners.clear(); }
+    void sent() { draws.clear(); tris.clear(); batch++; }
 
     static Shared shared(float at) {
         Shared s = {};
@@ -65,6 +82,15 @@ struct HdCard {
     }
 
 private:
-    std::vector<u32> sizes; // points of each piece, as last put
-    u32 in_use = 0;         // their sum
+    struct Place { u32 points = 0, points_room = 0, corners = 0, corners_room = 0, batch = 0; }; // batch: the last one that drew it
+    std::vector<Place> places; // each piece's, as last put
+    u32 in_use = 0;            // their points
+    u32 batch = 1;
+    static u32 spare(size_t n) { return even(n + n / 8); }
+    static u32 even(size_t n) { return (u32)(n + 1) & ~1u; } // corners: whole pairs, 4 bytes, are copied fastest
+    bool refits(const HdPiece& p, size_t which) const { return which < places.size() && p.pts.size() <= places[which].points_room && p.fan <= places[which].corners_room; }
+    static void part(std::vector<Part>& to, u32 at, u32 n) {
+        if (!to.empty() && to.back().to + to.back().n == at) to.back().n += n;
+        else to.push_back({at, n});
+    }
 };

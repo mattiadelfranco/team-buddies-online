@@ -530,8 +530,8 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     // ------------------------------------------------------------ the HD ground from the card's memory (hd_card.h)
-    bool card_make(u32 points) override {
-        for (SDL_GPUBuffer** b : {&card_points, &card_corners}) { if (*b) SDL_ReleaseGPUBuffer(dev, *b); *b = nullptr; } // SDL keeps them as long as they are in use
+    bool card_make(u32 points, bool keep) override {
+        SDL_GPUBuffer* const was[2] = {card_points, card_corners};
         SDL_GPUBufferCreateInfo bi = {};
         bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
         if (!card_tris) {
@@ -547,10 +547,18 @@ struct SdlGpuRenderer : HwRenderer {
         bi.usage = SDL_GPU_BUFFERUSAGE_INDEX;
         bi.size = points * 3 * (Uint32)sizeof(u16);
         card_corners = SDL_CreateGPUBuffer(dev, &bi);
+        if (keep && was[0] && was[1] && card_points && card_corners) {
+            SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(sdl_cmd());
+            const SDL_GPUBufferLocation from[2] = {{was[0], 0}, {was[1], 0}}, to[2] = {{card_points, 0}, {card_corners, 0}};
+            SDL_CopyGPUBufferToBuffer(cp, &from[0], &to[0], card.points * (Uint32)sizeof(HdPoint), false);
+            SDL_CopyGPUBufferToBuffer(cp, &from[1], &to[1], card.corners * (Uint32)sizeof(u16), false);
+            SDL_EndGPUCopyPass(cp);
+        }
+        for (SDL_GPUBuffer* b : was) if (b) SDL_ReleaseGPUBuffer(dev, b); // SDL keeps them as long as they are in use
         return card_tris && card_ring.tb && card_points && card_corners && pipe(P_GROUND, 0, RGBA8, MS);
     }
 
-    void to_buffer(SDL_GPUBuffer* b, Uint32 at, const void* data, size_t n) { // behind what is there, which pictures not shown yet may still use
+    void to_buffer(SDL_GPUBuffer* b, Uint32 at, const void* data, size_t n) { // after what was drawn so far, which may still read what is there
         for (size_t done = 0; done < n;) {
             const Uint32 part = (Uint32)std::min(n - done, (size_t)RING / 2);
             Uint32 off;
@@ -566,10 +574,11 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     Uint32 card_send() { // what this batch's ground needs; where its triangles are
-        to_buffer(card_points, (card.points - (Uint32)card.new_points.size()) * (Uint32)sizeof(HdPoint), card.new_points.data(), card.new_points.size() * sizeof(HdPoint));
-        to_buffer(card_corners, (card.corners - (Uint32)card.new_corners.size()) * (Uint32)sizeof(u16), card.new_corners.data(), card.new_corners.size() * sizeof(u16));
-        card.new_points.clear();
-        card.new_corners.clear();
+        const HdPoint* p = card.new_points.data();
+        const u16* c = card.new_corners.data();
+        for (const HdCard::Part& to : card.to_points) { to_buffer(card_points, to.to * (Uint32)sizeof(HdPoint), p, to.n * sizeof(HdPoint)); p += to.n; }
+        for (const HdCard::Part& to : card.to_corners) { to_buffer(card_corners, to.to * (Uint32)sizeof(u16), c, to.n * sizeof(u16)); c += to.n; }
+        card.uploaded();
         Uint32 off;
         bool cycled;
         const Uint32 n = (Uint32)(card.tris.size() * sizeof(HdCard::Tri));

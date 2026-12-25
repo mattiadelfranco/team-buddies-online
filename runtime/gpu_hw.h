@@ -828,27 +828,33 @@ struct HwRenderer : Renderer {
 
     // The ground in the card's memory (hd_card.h). A renderer that can makes the buffers and draws card.draws among the batch.
     HdCard card;
-    virtual bool card_make(u32) { return false; } // the buffers for so many points, instead of those there are
+    virtual bool card_make(u32, bool) { return false; } // the buffers for so many points; true: with what is in those there are
 
-    bool card_empty(u32 points) { // room for so many, nothing there; what waits is drawn first
+    bool card_room(u32 points, bool keep) { // what waits is drawn first
         flush();
         if (points != card.room) {
-            const bool made = card_make(points);
+            const bool made = card_make(points, keep);
             card.room = made ? points : 0;
             plog("hd: %u MB on the graphics card for the ground%s\n", points / (1u << 20) * 18, made ? "" : ": not made, the processor draws it");
         }
-        card.empty();
+        if (!keep || !card.room) card.empty();
         return card.room != 0;
     }
 
     bool card_holds(const HdPiece& piece, size_t which) { // on the card, put there now if need be
         if (!HdCard::on()) return false;
-        if (!card.tried) { card.tried = true; card_empty(HdCard::POINTS_FIRST); }
-        if (!card.room || piece.pts.size() > HdCard::POINTS_FIRST) return false;
+        if (!card.tried) { card.tried = true; card_room(HdCard::POINTS_FIRST, false); }
+        if (!card.room || piece.pts.size() > HdCard::POINTS_FIRST / 2) return false;
         if (card.tris.size() >= HdCard::TRIS) flush();
-        if (card.holds(piece)) return true;
-        if (!card.fits(piece) && !card_empty(card.room_next())) return false;
-        card.put(piece, which);
+        if (!card.holds(piece)) {
+            if (card.in_batch(piece, which)) flush();
+            if (!card.fits(piece, which)) {
+                const bool grows = card.grows();
+                if (!card_room(grows ? card.room * 2 : card.room, grows)) return false;
+            }
+            card.put(piece, which);
+        }
+        card.drawn(which);
         return true;
     }
 
