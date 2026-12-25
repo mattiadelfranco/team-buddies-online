@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- HD graphics: the ground is kept in the graphics card's memory and worked out there, instead of on the processor for every
+  picture. Battles with much ground on the screen, four views and high frame rates gain the most.
+
 ## 0.18.1 - 2026-12-25
 
 ### Added

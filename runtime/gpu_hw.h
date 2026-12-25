@@ -4,6 +4,7 @@
 #pragma once
 #include "psx.h"
 #include "ai_upscale.h"
+#include "hd_card.h"
 #include "hd_world.h"
 #include "texpack.h"
 #include <algorithm>
@@ -793,6 +794,18 @@ struct HwRenderer : Renderer {
         for (int k = 0; k < 3; k++) { burnt[k] = hd_ground_burnt(st.hd_tile, c[k]); scorched = scorched || (burnt[k] && std::min(burnt[k][0], std::min(burnt[k][1], burnt[k][2])) < 1); }
         hd_net_points(piece);
         if (!piece.fan) return;
+        if (card_holds(piece, (size_t)st.hd_tile * 4 + (size_t)(6 - c[0] - c[1] - c[2]))) {
+            HdCard::Tri t = {};
+            t.corners = (u32)(c[0] | c[1] << 2 | c[2] << 4 | (scorched ? 64 : 0));
+            t.attr = hv(0, 0, 0, 0, 0, 0, 0, 0, s).a1;
+            for (int k = 0; k < 3; k++) {
+                t.at[k] = {v[k].x, v[k].y, v[k].w};
+                for (int i = 0; i < 3; i++) t.burnt[k][i] = burnt[k] ? burnt[k][i] : 1;
+            }
+            card.tris.push_back(t);
+            card.draws.push_back({batch.size(), piece.card, st.hd_net, batch_scissor.x0, batch_scissor.y0, batch_scissor.x1, batch_scissor.y1});
+            return;
+        }
         if (!hd_jobs.empty() && hd_jobs_net != st.hd_net) hd_wait(); // one net of light for all that wait
         // a liquid's points as they are now are kept with the piece: the in-between pictures of a frame draw the same
         bool light = false;
@@ -811,6 +824,39 @@ struct HwRenderer : Renderer {
         j.scorched = scorched;
         if (scorched) for (int k = 0; k < 3; k++) std::copy(burnt[k], burnt[k] + 3, j.burnt[k]);
         batch.resize(j.at + piece.fan);
+    }
+
+    // The ground in the card's memory (hd_card.h). A renderer that can makes the buffers and draws card.draws among the batch.
+    HdCard card;
+    virtual bool card_make() { return false; } // one more page
+
+    void card_page() { // somewhere to put a piece
+        if (card.may_grow()) {
+            if (card_make()) {
+                card.add_page();
+                if (const size_t n = card.count(); !(n & (n - 1))) plog("hd: %.1f MB on the graphics card for the ground\n", (double)n * HdCard::POINTS * 18 / 1048576);
+                return;
+            }
+            plog("hd: no more memory on the graphics card for the ground\n");
+            card.full = true;
+        }
+        if (card.empty()) return; // not even one
+        const u32 page = card.oldest();
+        if (card.page_in_batch(page)) flush();
+        card.begin_again(page);
+    }
+
+    bool card_holds(const HdPiece& piece, size_t which) { // on the card, put there now if need be
+        if (!HdCard::on() || (card.full && card.empty())) return false;
+        if (card.tris.size() >= HdCard::TRIS) flush();
+        if (!card.holds(piece)) {
+            if (card.in_batch(piece, which)) flush();
+            if (!card.fits(piece, which)) card_page();
+            if (card.empty()) return false;
+            card.put(piece, which);
+        }
+        card.drawn(which);
+        return true;
     }
 
     // The shapes of a square's triangle are worked out later, several triangles at a time on as many threads (hd_wait): on a

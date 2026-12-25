@@ -17,8 +17,11 @@ static const struct Tone {
 
 bool hd_env_toned() { return s_tone.colour < 1 || s_tone.light < 1; }
 
+void hd_env_tone_by(float share, float& colour, float& light) { colour = 1 - (1 - s_tone.colour) * share; light = 1 - (1 - s_tone.light) * share; }
+
 void hd_env_tone_of(const float (&c)[3], float share, float& keep, float& grey) {
-    const float colour = 1 - (1 - s_tone.colour) * share, light = 1 - (1 - s_tone.light) * share;
+    float colour, light;
+    hd_env_tone_by(share, colour, light);
     keep = colour;
     grey = (c[0] * 0.299f + c[1] * 0.587f + c[2] * 0.114f) * (1 - colour);
     const float KNEE = 110, high = std::max({c[0], c[1], c[2]}) * keep + grey; // up to there as it is, from there on less and less: white becomes `light`

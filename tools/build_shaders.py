@@ -36,6 +36,7 @@ SPIRV = [
     ("ps_glyph", "gpu.hlsl", "ps_glyph", "ps", []),
     ("vs_bake", "gpu.hlsl", "vs_bake", "vs", ["VERTEX"]),  # xBR cache cells
     ("ps_bake", "gpu.hlsl", "ps_bake", "ps", []),
+    ("vs_ground", "gpu.hlsl", "vs_ground", "vs", ["VERTEX"]),  # the HD ground from the card's memory
     ("vs_present", "present.hlsl", "vs_main", "vs", ["VERTEX"]),
     ("ps_present", "present.hlsl", "ps_main", "ps", []),
     ("ps_overlay", "present.hlsl", "ps_overlay", "ps", []),
@@ -53,6 +54,7 @@ DXBC = [
         ("ps_upload", "ps_5_0", ""), ("ps_fill", "ps_5_0", ""), ("ps_down", "ps_5_0", ""), ("ps_copy", "ps_5_0", ""),
         ("ps_resolve", "ps_5_0", ""), ("ps_copy_ms", "ps_5_0", ""), ("ps_fxaa", "ps_5_0", ""), ("ps_glyph", "ps_5_0", ""),
         ("vs_bake", "vs_5_0", ""), ("ps_bake", "ps_5_0", ""),  # xBR cache cells
+        ("vs_ground", "vs_5_0", ""),  # the HD ground from the card's memory
     ]),
     ("present", "present.hlsl", [("vs_main", "vs_5_0", ""), ("ps_main", "ps_5_0", ""), ("ps_overlay", "ps_5_0", ""),
                              ("ps_fmv_deblock", "ps_5_0", ""), ("ps_fmv_scale", "ps_5_0", ""), ("ps_fmv_sharpen", "ps_5_0", "")]),

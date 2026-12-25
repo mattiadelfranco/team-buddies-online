@@ -88,7 +88,8 @@ const std::vector<HdVertex>& hd_model_draw(const HdBuddy* b);     // triangles o
 struct HdPoint { float x, z; u8 r, g, b, net = 0; }; // net: what of a liquid moves there: 1 .. 127 how much of the net of light, from HD_GLINT on where along a stroke
 struct HdShape { u16 first, n; };              // a convex polygon: points first .. first + n - 1
 const int HD_SHAPE_MOST = 32;                  // of a ground shape's points that are drawn
-struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false, stale = false; mutable std::vector<u32> nets; mutable u32 fan = 0; mutable bool known = false; mutable std::vector<HdPoint> lit; mutable float lit_at = -1; mutable bool lighting = false; }; // nets, fan: what hd_net_points() works out of it as painted (known); lit: its points on a liquid as they are at lit_at (lighting: being worked out)
+struct HdPlace { u32 made = 0, page = 0, points = 0, first = 0, n = 0; }; // where the graphics card has a piece (hd_card.h): its first point, its corners; painted anew: not there
+struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false, stale = false; mutable std::vector<u32> nets; mutable u32 fan = 0; mutable bool known = false; mutable std::vector<HdPoint> lit; mutable float lit_at = -1; mutable bool lighting = false; mutable HdPlace card; }; // nets, fan: what hd_net_points() works out of it as painted (known); lit: its points on a liquid as they are at lit_at (lighting: being worked out)
 bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's (the game's tables in RAM)
 bool hd_ground_virtual();                     // a virtual map: pads in the game's own colours
 bool hd_ground_has(int tile);                  // false: the game's own picture stays (pads)
@@ -101,6 +102,7 @@ const float* hd_ground_burnt(int tile, int corner); // how much of its red, gree
 // hd_tone.cpp: how strong the surroundings' colours are
 bool hd_env_toned();                    // false: as painted
 void hd_env_tone(u8& r, u8& g, u8& b, float share = 1); // share: how much of it, 1 the ground, 0.5 the scenery
+void hd_env_tone_by(float share, float& colour, float& light); // the two strengths for that share
 void hd_env_tone_of(const float (&rgb)[3], float share, float& keep, float& grey); // the same in two steps: rgb * keep + grey
 void hd_env_tone(HdPiece& piece);       // ground just painted; its moving liquids get theirs in hd_net_on()
 
