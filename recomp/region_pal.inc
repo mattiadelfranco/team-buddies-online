@@ -160,6 +160,21 @@ static Patch k_patches[] = {
     {"GAME", 0x800EA1E0u, nullptr, "c->r[2] = zone_wait(c->r[18], c->r[20], c->r[2]);"},
     // a custom level can have more things than the game has places for models (model_places.cpp)
     {"ENG", 0x800ADA58u, nullptr, "model_places();"},
+    // nor for what others may watch: the lists laid out, then each use of the three tables that go with them
+    {"ENG", 0x80074C60u, nullptr, "watched_places();"},
+    {"ENG", 0x80074CF0u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
+    {"ENG", 0x80074D9Cu, nullptr, "c->r[3] = watched_table(c->r[3]);"},
+    {"ENG", 0x80074E3Cu, nullptr, "c->r[4] = watched_table(c->r[4]);"},
+    {"ENG", 0x80074EB0u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
+    {"ENG", 0x80074F00u, nullptr, "c->r[4] = watched_table(c->r[4]);"},
+    {"ENG", 0x80074F74u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
+    {"ENG", 0x80074FBCu, nullptr, "c->r[3] = watched_table(c->r[3]);"},
+    {"ENG", 0x80075094u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
+    {"ENG", 0x800750C4u, nullptr, "c->r[20] = watched_table(c->r[20]);"},
+    {"ENG", 0x80075364u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
+    {"ENG", 0x8007537Cu, nullptr, "c->r[3] = watched_table(c->r[3]);"},
+    {"ENG", 0x800753E0u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
+    {"ENG", 0x800753F8u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
     // the PND's placed vehicles: one that follows the toys is marked in the game's list, one the level names is put there (placed_tank.cpp)
     {"ENG", 0x800A83B0u, nullptr, "placed_vehicle(mem_read16(c->r[18] - 2u), c->r[5] + 6u, c->r[2]);"},
     // a hidden crate's toy, by its record (s1) in the PLD's block 8: a custom level's own (hidden_toys.cpp)

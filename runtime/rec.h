@@ -64,6 +64,10 @@ const u32 BIG_PAD_TOYS = PORT_RAM + 0x30000;
 // things as a level may have (tbmap_level.cpp) and what else a battle draws. MAP_SECT_BIG, below, ends before them
 const u32 MODEL_PLACES = PORT_RAM + 0x48000, MODEL_PLACE_COUNT = 2048 + 256;
 REC_API void model_places();   // ENG 800ADA40: the game has just laid out its own
+// and its places for what others may watch, 480 in the game: three tables of a word a place, and three u16 of lists
+const u32 WATCHED_PLACES = PORT_RAM + 0x54000, WATCHED_COUNT = 2048 + 512;
+REC_API void watched_places();        // ENG 80074BC4: the game has just laid out its own
+REC_API u32 watched_table(u32 table);   // where one of the game's three tables is in this battle
 REC_API void zones_levels(CPU* c);   // USA ENG 8006DDC8 (a0 the map's record, a1 LEVELS.BIN): a custom level's own crate zones
 // a custom level's own crate zones drop as often as they are set to (crate_zones.cpp); on other levels these give back
 // the last argument. zone: the game's record of it; stream: 0 the red crates, 1 the blue ones
