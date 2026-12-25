@@ -243,14 +243,14 @@ struct Area { bool made = false, whole = false; std::vector<Bit> bits; std::vect
 std::future<void> s_ahead; // hd_buddy_ahead()'s thread: until it is done area() is its alone
 void ahead_done() { if (s_ahead.valid()) s_ahead.get(); }
 const Area& area(int op) {
-    static std::vector<Area> all(std::size(OPS));
+    static std::vector<Area>& all = *new std::vector<Area>(std::size(OPS)); // never freed, as s_shapes
     Area& a = all[(size_t)op];
     if (a.made) return a;
     a.made = true;
     const Grid& g = grid();
     const PaintOp& o = OPS[op];
     using P = std::array<float, 2>;
-    static std::vector<P> p, q;
+    static std::vector<P>& p = *new std::vector<P>, & q = *new std::vector<P>;
     auto half = [](int k, float at, float keep) { // the part of p where keep * (p[k] - at) >= 0
         q.clear();
         for (size_t i = 0; i < p.size(); i++) {
@@ -632,7 +632,7 @@ static HdBodyShape make_shape(int pic) { // what put_body() reads, in its order
     return o;
 }
 
-static HdBodyShape s_shapes[KIND_PICS * MOODS];
+static HdBodyShape* const s_shapes = new HdBodyShape[KIND_PICS * MOODS]; // never freed: the thread may still be at it when the program ends
 const HdBodyShape& hd_buddy_shape(int pic) {
     ahead_done();
     HdBodyShape& s = s_shapes[pic];
