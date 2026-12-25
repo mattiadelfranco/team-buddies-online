@@ -218,12 +218,13 @@ void command(const std::string& c) {
     if (c == "start" && s_solo) {
         if (s_solo_state) return;
         const BattleSetup b = netplay_battle_pick();
+        if (!b.on) { plog("launcher: no battle picked yet: not started\n"); return; }
         g_quick = QuickBattle();
         g_quick.on = true;
-        g_quick.map = b.on ? b.map : 0;
-        g_quick.type = b.on ? b.type : -1;
-        g_quick.limit = b.on ? b.limit : 1;
-        g_quick.toys = b.on ? b.toys : TOYS_MAP;
+        g_quick.map = b.map;
+        g_quick.type = b.type;
+        g_quick.limit = b.limit;
+        g_quick.toys = b.toys;
         g_quick.cpus = s_solo_cpus;
         g_quick.players = s_solo_players;
         s_solo_state = 1;

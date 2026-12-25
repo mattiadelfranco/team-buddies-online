@@ -6,6 +6,7 @@
 - Online: everyone needs this version, older ones cannot join it (PROTO 35).
 
 ### Fixed
+- Launcher: Start battle shows only once the game's battles are loaded. Pressed before, it started Battle Hill whatever you wanted.
 - Custom levels with many things on them: a turret could be drawn as another vehicle, and the computer's teams stood still. The game
   has places for 290 models and never looks whether one is left; a custom level now has 2304, more than a map can use.
 - Custom levels with more than 18 vehicles and turrets, all that a battle holds: those past the 18th are left out, and no longer

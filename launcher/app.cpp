@@ -2276,6 +2276,10 @@ static void page_battle(Rc r, const RoomView& v) {
     using namespace ui;
     text(L"Battle", {r.x, r.y - 4, 200, 24}, F_HEAD, col::on_surface);
     const BattleCatalog& c = room_battles();
+    if (v.solo && !c.have) { // no host to wait for: the game is still starting
+        text(L"Reading the game's battles...", {r.x, r.y + 26, r.w, 20}, F_BODY_SMALL, col::on_surface_variant);
+        return;
+    }
     if (!(v.between ? v.me == 0 : v.host)) { // the host's choice so far, as its game told the others'
         std::wstring what = L"The host picks the battle. The game opens straight in it once the host starts.";
         if (v.pick[0] && v.pick[1] >= 0 && v.pick[1] < 4) {
@@ -2529,8 +2533,9 @@ static void page_room() {
             room_link_send(s_pick_sent.c_str());
             room_link_send("next");
         }
-    } else if (v.host && !v.between &&
-               button_filled(ID_ONL_START, {rc.r() - 24 - lw - 12 - 140, by, 140, 40}, v.solo ? L"Start battle" : L"Start match", ic::play, v.can_start && v.stage == 4)) {
+    } else if (v.host && !v.between && room_battles().have && // not before the battle can be picked: the game would take one of its own
+               button_filled(ID_ONL_START, {rc.r() - 24 - lw - 12 - 140, by, 140, 40}, v.solo ? L"Start battle" : L"Start match", ic::play,
+                             v.can_start && v.stage == 4 && (!v.solo || map_fits(room_battles(), s_pick.map, s_pick.type, solo_teams(v))))) {
         pick_send(room_battles(), v.solo ? solo_teams(v) : room_players(v) + room_cpus(v), v.solo ? 0 : room_cpus(v)); // the battle for the room as it is now (someone may just have come)
         rules_send(true);
         if (v.solo) solo_send(v, true);
@@ -3991,7 +3996,14 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_update = update;
         s_update_tag = tag;
     }
-    { // the solo room and the map picker, with the battles as the game sends them
+    { // the solo room before its game has told the battles, then with them, and the map picker
+        s_page = 5;
+        s_room = true;
+        s_rv = RoomView();
+        s_rv.heard = s_rv.host = s_rv.can_start = s_rv.solo = true;
+        s_rv.stage = 4;
+        s_rv.count = 1;
+        ui::snapshot(dir + L"launcher_solo_reading.png", draw, 2);
         room_battles_feed("TBMAPS 1 0:0/2,1/2;6:0/4,1/4;8:0/4,1/4;11:0/4,1/4;17:0/4,1/4;21:0/3,1/3;25:0/4,1/4;31:0/4,1/4;"
                           "34:4/2;35:3/4;36:3/4;37:3/4;38:2/4;39:2/4;40:2/4;41:2/4;42:4/2;43:4/2;44:4/2;45:3/4;46:1/4;47:1/4;48:1/4;49:1/6;");
         room_battles_feed("TBTEXT 1 limits=INFINITE|SHORT|MEDIUM|LONG|POINTS toys=WORLD1|WORLD2|WORLD3|WORLD4|WORLD5|WORLD6|WORLD7|"
