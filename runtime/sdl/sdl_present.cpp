@@ -191,6 +191,7 @@ void sdl_present_init() {
     s_gpu = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, nullptr);
     if (!s_gpu) { plog("gpu: no SDL GPU device (%s)\n", SDL_GetError()); return; }
     SDL_PropertiesID props = SDL_GetGPUDeviceProperties(s_gpu);
+    timing_gpu(SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "?"));
     plog("gpu: %s (%s, %s)\n", SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "?"), SDL_GetGPUDeviceDriver(s_gpu),
          SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING, SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING, "?")));
     SDL_Window* w = sdl_window();

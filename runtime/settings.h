@@ -9,12 +9,12 @@ const int FRAME_RATE_MONITOR = -1;
 const int SCALE_SCREEN = 0; // resolution_scale = screen
 // anti-aliasing (hardware renderer): FXAA filters the picture; MSAA smooths polygon edges; SSAA also shades
 // every sample, so textures are smoothed too
-enum AntiAlias { AA_OFF = 0, AA_FXAA, AA_MSAA2, AA_MSAA4, AA_MSAA8, AA_SSAA2, AA_SSAA4, AA_SSAA8, AA_COUNT };
+enum AntiAlias { AA_OFF = 0, AA_FXAA, AA_MSAA2, AA_MSAA4, AA_SSAA2, AA_SSAA4, AA_COUNT };
 extern const char* const k_aa_names[AA_COUNT]; // ini values
 inline int aa_samples(int m) {
-    return m == AA_MSAA2 || m == AA_SSAA2 ? 2 : m == AA_MSAA4 || m == AA_SSAA4 ? 4 : m == AA_MSAA8 || m == AA_SSAA8 ? 8 : 1;
+    return m == AA_MSAA2 || m == AA_SSAA2 ? 2 : m == AA_MSAA4 || m == AA_SSAA4 ? 4 : 1;
 }
-inline bool aa_per_sample(int m) { return m >= AA_SSAA2 && m <= AA_SSAA8; }
+inline bool aa_per_sample(int m) { return m == AA_SSAA2 || m == AA_SSAA4; }
 // texture filtering (hardware renderer): the original's nearest texels, bilinear blending, xBR, which redraws
 // the pixel art's edges smooth at any size (letters, sprites, textures), or AI: xBR, and 2D art (sprites, the
 // menus' pictures) redrawn at 4x by a small neural network on the CPU (ai_upscale.cpp)
@@ -38,11 +38,13 @@ struct Settings {
     int fullscreen_w = 0, fullscreen_h = 0; // display = fullscreen: the screen's mode; 0 = the desktop's own
     bool vsync = true;
     bool show_fps = false;     // FPS counter in the window's top-left corner (Shift+F10)
+    bool timing_log = false;   // a line a second in timing.txt: where the time goes (timing_log.cpp)
     bool show_ping = true;     // online: the other players' ping in the window's top-right corner
     int frame_rate = 0;        // 0 = the game's own (30 in gameplay); 60..500 = in-between frames drawn up to that rate;
                                // FRAME_RATE_MONITOR = the monitor's refresh rate (hardware renderer)
     bool frame_low_latency = false; // with in-between frames: one vblank less behind (interp.cpp pick); ini only
     int anti_aliasing = AA_OFF;
+    bool aa_chosen = false;    // the player picked an anti-aliasing, or the launcher turned it on with HD: it does not do so again
     bool widescreen = true;    // GTE widescreen hack (16:9 out of the box; the HUD stays in the corners: widescreen_2d)
     bool widescreen_2d = true; // with it: frames without 3D at 4:3, the HUD at its proper width (gpu.cpp)
     bool hd_graphics = false;  // the HD graphics (BETA): hardware renderer only, read when the game starts
@@ -98,6 +100,20 @@ struct Settings {
     Bindings bind;
 };
 extern Settings g_settings;
+// The HD graphics are shapes in plain colours, not textures, so with them on the options made for the original's pixels
+// do nothing or harm. These give what counts; the settings keep the player's choice for when HD is off again.
+inline bool settings_hd(const Settings& s) { return s.hd_graphics && s.renderer == 1; }
+// SSAA smooths textures too: over plain colours it is MSAA at a higher price
+inline int settings_aa(const Settings& s) {
+    if (!settings_hd(s)) return s.anti_aliasing;
+    return s.anti_aliasing == AA_SSAA2 ? (int)AA_MSAA2 : s.anti_aliasing == AA_SSAA4 ? (int)AA_MSAA4 : s.anti_aliasing;
+}
+// xBR and AI redraw pixel art: only what the game still draws itself is left for them
+inline int settings_tex_filter(const Settings& s) { return settings_hd(s) && s.texture_filter > TEX_BILINEAR ? (int)TEX_BILINEAR : s.texture_filter; }
+// 15-bit colour shows as bands in the HD shades, which have no dithering
+inline bool settings_true_color(const Settings& s) { return s.true_color || settings_hd(s); }
+// whole-number zoom keeps the original's pixels all one size
+inline int settings_aspect(const Settings& s) { return settings_hd(s) && s.aspect == ASPECT_PIXELS ? (int)ASPECT_16_9 : s.aspect; }
 const int NICKNAME_MAX = 15;
 // a nickname as the settings and the online session keep it: printable ASCII (space to ~), spaces at either end
 // and doubled inside dropped, at most NICKNAME_MAX characters

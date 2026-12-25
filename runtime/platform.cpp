@@ -227,7 +227,7 @@ static void gpu_timer_end() {
 
 // right after Present: the next frame's drawing starts here (skipped while every slot still waits for the GPU)
 static void gpu_timer_begin() {
-    if (s_gpu_timer_off || !g_settings.show_fps) return;
+    if (s_gpu_timer_off || (!g_settings.show_fps && !timing_on())) return;
     gpu_timer_read();
     for (int i = 0; i < 4; i++) {
         GpuTimer& q = s_gpu_timer[i];
@@ -428,7 +428,12 @@ static bool d3d_init() {
     if (SUCCEEDED(dxdev->QueryInterface(__uuidof(IDXGIDevice1), (void**)&dxdev1))) { dxdev1->SetMaximumFrameLatency(1); dxdev1->Release(); }
     dxdev->GetAdapter(&adapter);
     DXGI_ADAPTER_DESC ad;
-    if (SUCCEEDED(adapter->GetDesc(&ad))) plog("gpu: %ls\n", ad.Description);
+    if (SUCCEEDED(adapter->GetDesc(&ad))) {
+        plog("gpu: %ls\n", ad.Description);
+        char name[256] = "";
+        WideCharToMultiByte(CP_UTF8, 0, ad.Description, -1, name, sizeof name - 1, nullptr, nullptr);
+        timing_gpu(name);
+    }
     adapter->QueryInterface(__uuidof(IDXGIAdapter3), (void**)&s_adapter3); // the FPS counter's video memory
     adapter->GetParent(__uuidof(IDXGIFactory2), (void**)&factory);
     DXGI_SWAP_CHAIN_DESC1 sd = {};

@@ -92,6 +92,23 @@ static void shared_copy(int sx, int sy, int dx, int dy, int w, int h) {
 }
 
 u16* gpu_vram() { return s_vram; }
+
+// by 64 x 64 words
+static u32 s_touch[8][16], s_touch_now = 1;
+void gpu_vram_touch(int x, int y, int w, int h) {
+    if (w <= 0 || h <= 0) return;
+    s_touch_now++;
+    const bool all = x < 0 || y < 0 || x + w > 1024 || y + h > 512; // one that wraps round
+    for (int j = all ? 0 : y >> 6; j <= (all ? 7 : (y + h - 1) >> 6); j++)
+        for (int i = all ? 0 : x >> 6; i <= (all ? 15 : (x + w - 1) >> 6); i++) s_touch[j][i] = s_touch_now;
+}
+u32 gpu_vram_now() { return s_touch_now; }
+u32 gpu_vram_changed(int x, int y, int w, int h) {
+    u32 at = 0;
+    for (int j = y >> 6; j <= (y + h - 1) >> 6; j++)
+        for (int i = x >> 6; i <= (x + w - 1) >> 6; i++) at = std::max(at, s_touch[j & 7][i & 15]);
+    return at;
+}
 const u16* gpu_vram_shared() { return s_vram_shared; }
 
 void gpu_init() {

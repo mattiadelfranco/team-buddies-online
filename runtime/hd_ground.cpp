@@ -691,6 +691,7 @@ const float* hd_ground_burnt(int tile, int corner) { return s_any_burnt ? s_burn
 
 bool hd_ground_ready(u32 tiles, u32 vertices) {
     s_spent = 0;
+    if (g_renderer) g_renderer->hd_wait(); // the pieces may be painted anew
     load();
     if (!tiles || !vertices) return false;
     s_any = false;
@@ -748,9 +749,9 @@ const HdPiece& hd_ground_piece(int tile, int a, int b, int c) {
     if (s_any && !any) return none;
     HdPiece& piece = any ? *any : s_pieces[(size_t)tile][(size_t)out];
     if (!piece.made || (piece.stale && s_spent < 1.5)) { // what only needs new shades may wait for a later picture
+        g_renderer->hd_wait(); // what is being drawn of it as it was
         const auto t0 = std::chrono::steady_clock::now();
         if (any) hd_land_paint(tile, out); else { paint(tile % N, tile / N, out, piece); hd_env_tone(piece); }
-        piece.lit_at = -1;
         s_spent += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     }
     return piece;

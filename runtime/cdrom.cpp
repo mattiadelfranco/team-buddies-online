@@ -342,14 +342,20 @@ static void pack_pick(u32 k) {
     }
 }
 
-// The TOYS row for a battle on BATTLE SELECT's map `file`, with the host's choice of toys. TOYS_MAP: the map's own, a
-// custom level's crate recipes when it has some, else those of the world the map is from: the row's first eight choices
-// are the worlds' (1 to 8). Any other choice is what the crates build on a custom level too.
-u32 map_toys(u32 file, u32 toys) {
+// the TOYS choice that is a map's own: the one of the world it is from
+static u32 world_toys(u32 file) {
     // the world of each map: LEVELS.BIN's records say it (+0x24) for the story's levels, 0 to 31; the others are from
     // the world whose ground they have (46 and 47 are made from Quarrelsome Quarry)
     static const u8 k_world[48] = {1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7,
                                    7, 7, 7, 1, 8, 8, 8, 8, 1, 1, 3, 7, 3, 6, 4, 5, 1, 2, 3, 5, 8, 1, 2, 2};
+    const Pack* p = pack_of(file);
+    const u32 map = p ? (u32)p->map.base : file;
+    return map < 48 ? k_world[map] - 1u : 0;
+}
+// The TOYS row for a battle on BATTLE SELECT's map `file`, with the host's choice of toys. TOYS_MAP: the map's own, a
+// custom level's crate recipes when it has some, else those of the world the map is from: the row's first eight choices
+// are the worlds' (1 to 8). Any other choice is what the crates build on a custom level too.
+u32 map_toys(u32 file, u32 toys) {
     const bool own = toys >= (u32)TOYS_MAP;
     if (own != s_pack_toys) { // what the picked package serves changes: put back, then in place again
         const u32 k = s_pack_pick.load(std::memory_order_relaxed);
@@ -357,10 +363,7 @@ u32 map_toys(u32 file, u32 toys) {
         s_pack_toys = own;
         pack_pick(k);
     }
-    if (!own) return toys;
-    const Pack* p = pack_of(file);
-    const u32 map = p ? (u32)p->map.base : file;
-    return map < 48 ? k_world[map] - 1u : 0;
+    return own ? world_toys(file) : toys;
 }
 
 // MNU 800C94F0: BATTLE SELECT stores the picked map (c->r[2]) in the game's settings before the battle
@@ -689,6 +692,54 @@ static bool bind_files(const std::vector<u8>& bind, std::vector<std::pair<std::s
         files.emplace_back(std::string(nm, strnlen(nm, 32)), std::vector<u8>(bind.begin() + at, bind.begin() + at + size));
     }
     return true;
+}
+
+// For the launcher (launcher_link.cpp), what the crates make: "TBTOYS 1 a,b,..|..;0:n;1:n;..;48:a,b,.." is the 25 choices
+// of the TOYS row (each pile's toy from normal crates, then the one from mega ones), then each map's own: one of those
+// choices, or a custom level's recipes; "TBNAMES 1 " the 180 toys, in English: the class (0 power-up, 1 vehicle,
+// 2 weapon, 3 buddy) and the name of each. "" when the disc's files do not read as that.
+std::string cd_toys_lines() {
+    static const u32 SETS = 25, TOY_COUNT = 180, NAMES_ENTRY = 16;
+    static std::string s_sets, s_names;   // the disc's
+    static bool s_read;
+    if (!s_read) {
+        s_read = true;
+        std::vector<u8> bind, text;
+        std::vector<std::pair<std::string, std::vector<u8>>> files;
+        if (!config_entry() || !dat_entry(s_config_entry, bind) || !bind_files(bind, files) || !dat_entry(NAMES_ENTRY, text)) return "";
+        std::string sets;
+        u32 n = 0;
+        for (const auto& f : files) {   // in the row's order
+            if (f.first.find("_BT_") == std::string::npos || f.second.size() < 28) continue;
+            sets += n++ ? "|" : "";
+            for (size_t i = 0; i < 12; i++) sets += (i ? "," : "") + std::to_string(f.second[4 + 2 * i] | f.second[5 + 2 * i] << 8);
+        }
+        const std::vector<u8>& toys = files[0].second;   // TOYS.BIN: u32 count, records of 12 bytes, the class first
+        std::string names, line;
+        u32 t = 0;
+        for (size_t i = 0; i <= text.size() && t < TOY_COUNT; i++) {   // "_C<name>" a line, '#' a comment
+            const char ch = i < text.size() ? (char)text[i] : '\n';
+            if (ch != '\n') { if (ch >= ' ' && ch <= '~' && ch != '|') line += ch; continue; }
+            if (line.compare(0, 2, "_C") == 0) line.erase(0, 2);
+            if (!line.empty() && line[0] != '#' && toys.size() >= 4 + 12 * ((size_t)t + 1))
+                names += (t ? "|" : "") + std::to_string(toys[4 + 12 * (size_t)t]) + line, t++;
+            line.clear();
+        }
+        if (n != SETS || t != TOY_COUNT) { plog("cd: the toys do not read as the launcher shows them (%u choices, %u names)\n", n, t); return ""; }
+        s_sets = sets;
+        s_names = names;
+    }
+    if (s_sets.empty()) return "";
+    std::string l = "TBTOYS 1 " + s_sets;
+    for (u32 f = 0; f < 64; f++) {
+        const Pack* p = pack_of(f);
+        if (!p && f >= EXTRA_FILE + s_extras) break;
+        l += ";" + std::to_string(f) + ":";
+        if (!p || p->map.crates.empty()) { l += std::to_string(world_toys(f)); continue; }
+        for (size_t i = 0; i < p->map.crates.size(); i++)
+            l += (i ? "," : "") + std::to_string(p->map.crates[i].first) + "," + std::to_string(p->map.crates[i].second);
+    }
+    return l + "\nTBNAMES 1 " + s_names;
 }
 
 // The names of the levels: BUDDIES.DAT entry 1261, a BIND of a text a language (English, Italian, Spanish), a name a record
@@ -1089,10 +1140,42 @@ static bool tim15_rgba(const std::vector<u8>& t, std::vector<u32>& out, int& w, 
     return true;
 }
 
+// the toys' pictures for the launcher (cd_map_pictures); how many were written
+static int toy_pictures(const std::string& dir) {
+    // where the HUD shows the game's sprite the launcher has the drawing of the nearest toy
+    static const struct { int toy; const char* pic; } kNear[] = {{6, "tank"}, {51, "laser"}, {151, "skirttank"}, {160, "tank"},
+        {161, "skirttank"}, {163, "boxtank"}, {164, "tank"}, {167, "tank"}};
+    // toys with a picture of their own on the game's maps: that one's sprite (hd_item)
+    static const struct { int toy; u32 crc; } kSprite[] = {{122, 0xDA67E665}, {123, 0x854E4EFC}, {127, 0x4CB56C2B}, {153, 0x1410EAB6}};
+    int n = 0;
+    for (int toy = 0; toy < 180; toy++) {
+        VecPic p;
+        p.size(96, 96);
+        u32 crc = 0;
+        for (const auto& s : kSprite) if (s.toy == toy) crc = s.crc;
+        bool ok = hd_item(p, toy, toy == 91 ? "ANKH" : nullptr, crc, 3, 3, 90);
+        for (const auto& k : kNear) if (!ok && k.toy == toy) ok = hd_picture(p, k.pic, 3, 3, 90);
+        if (!ok) continue;
+        tbmap::Image img;
+        img.w = p.w;
+        img.h = p.h;
+        img.rgba = p.px;
+        for (u32& c : img.rgba)   // a PNG's colours are not multiplied by the alpha
+            if (const u32 a = c >> 24) {
+                u32 o = a << 24;
+                for (int i = 0; i < 24; i += 8) o |= std::min(255u, ((c >> i & 255) * 255 + a / 2) / a) << i;
+                c = o;
+            }
+        const std::vector<u8> png = tbmap::png_write(img);
+        if (FILE* f = fopen((dir + PATH_SEP + "toy_" + std::to_string(toy) + ".png").c_str(), "wb")) { fwrite(png.data(), 1, png.size(), f); fclose(f); n++; }
+    }
+    return n;
+}
+
 // --map-pictures DIR (the launcher's map picker): each map from above as DIR/map_<n>.png (BATTLE SELECT's 0..47) and
 // DIR/custom_<id>.png, 160 x 120; maps whose level does not draw are left out. Each map's cover, its loading picture
 // (the game's art with the map's name; a custom level's loading.png), as DIR/cover_<n>.png and DIR/cover_custom_<id>.png,
-// 160 x 128. Returns how many were written.
+// 160 x 128. The toys, the port's own drawings (hd_items.cpp), as DIR/toy_<id>.png. Returns how many were written.
 int cd_map_pictures(const std::string& dir) {
     make_dirs(dir);
     // the custom levels' pictures of an earlier run go: a level removed, or changed so that it has no cover or does
@@ -1133,7 +1216,7 @@ int cd_map_pictures(const std::string& dir) {
         if (FILE* f = fopen((dir + PATH_SEP + name + ".png").c_str(), "wb")) { fwrite(png.data(), 1, png.size(), f); fclose(f); return true; }
         return false;
     };
-    int n = 0;
+    int n = toy_pictures(dir);
     std::vector<u8> e;
     for (u32 f = 0; f < EXTRA_FILE; f++) n += dat_entry(DAT_LEVELS + f, e) && write(e, "map_" + std::to_string(f));
     for (u32 m = 0; m < s_extras; m++) n += write(s_extra_data[m], "map_" + std::to_string(EXTRA_FILE + m));

@@ -108,7 +108,7 @@ struct SdlGpuRenderer : HwRenderer {
         if (!pipe(P_MAIN, 0, RGBA8, 1) || !pipe(P_UPLOAD, 0, RGBA8, 1) || !pipe(P_FILL, 0, RGBA8, 1) || !pipe(P_DOWN, 0, RGBA8, 1)) return;
         create_icon_atlas();
         create_glyph_atlas();
-        create_targets(render_scale(), aa_samples(g_settings.anti_aliasing));
+        create_targets(render_scale(), aa_samples(settings_aa(g_settings)));
         upload_rect(0, 0, 1024, 512);
         ok = true;
     }
@@ -507,12 +507,14 @@ struct SdlGpuRenderer : HwRenderer {
         else { draw(opaque, 1, 1.0f); draw(blend, 2, blend_source()); }
     }
     void flush() override {
+        hd_wait(); // the ground's shapes still being worked out
         if (!xc_bakes.empty()) bake_cells();
         if (batch.empty()) return;
         if (glyph_mips && glyph_ok) { SDL_GenerateMipmapsForGPUTexture(sdl_cmd(), glyph_tex); glyph_mips = false; }
         // SSAA shades every sample (a GPU without sample-rate shading gets MSAA instead)
-        const int prog = MS > 1 && aa_per_sample(g_settings.anti_aliasing) && pipe(P_SAMPLE, 0, RGBA8, MS) ? P_SAMPLE : P_MAIN;
+        const int prog = MS > 1 && aa_per_sample(settings_aa(g_settings)) && pipe(P_SAMPLE, 0, RGBA8, MS) ? P_SAMPLE : P_MAIN;
         if (batch.size() > run_from) runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor});
+        timing_batch(runs.size(), batch.size());
         for (size_t done = 0, first = 0; done < batch.size();) {
             const size_t n = std::min(batch.size() - done, (size_t)VB_CHUNK), start = done;
             Uint32 off;
@@ -719,7 +721,7 @@ struct SdlGpuRenderer : HwRenderer {
     void show(SDL_GPUTexture* src, int x, int y, int w, int h, int tw, int th, const DisplayInfo& d, bool pace) {
         SDL_GPUTexture* tex = src;
         float u0 = (float)x / tw, v0 = (float)y / th, u1 = (float)(x + w) / tw, v1 = (float)(y + h) / th;
-        if (g_settings.anti_aliasing == AA_FXAA && fxaa(src, x, y, w, h, tw, th)) {
+        if (settings_aa(g_settings) == AA_FXAA && fxaa(src, x, y, w, h, tw, th)) {
             tex = post;
             u0 = v0 = 0;
             u1 = v1 = 1;

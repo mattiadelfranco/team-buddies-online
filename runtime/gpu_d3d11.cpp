@@ -58,6 +58,22 @@ struct D3DRenderer : HwRenderer {
     ID3D11BlendState* bs_opaque = nullptr, * bs_mode[BLEND_TIMES + 1] = {};
     ID3D11RasterizerState* rs = nullptr;
     static const int VB_SIZE = 1 << 17;
+    // vb is filled from its start to its end, each batch after the one before, and only begun again (a new buffer from the
+    // driver: D3D11_MAP_WRITE_DISCARD) when the next does not fit. A new one for every batch was 5 MB each time, and the HD
+    // look with much on the screen makes hundreds of batches a picture.
+    UINT vb_at = 0; // its vertices written since it was begun
+
+    // n vertices into vb; `first`: where they are, for Draw. False: device lost (Present says so)
+    bool vb_write(const HwVertex* v, size_t n, UINT& first) {
+        if (vb_at + n > (size_t)VB_SIZE) vb_at = 0;
+        D3D11_MAPPED_SUBRESOURCE m;
+        if (FAILED(ctx->Map(vb, 0, vb_at ? D3D11_MAP_WRITE_NO_OVERWRITE : D3D11_MAP_WRITE_DISCARD, 0, &m))) return false;
+        memcpy((u8*)m.pData + (size_t)vb_at * sizeof(HwVertex), v, n * sizeof(HwVertex));
+        ctx->Unmap(vb, 0);
+        first = vb_at;
+        vb_at += (UINT)n;
+        return true;
+    }
     // in-between frames (interp.cpp) are drawn into irt, multisampled like rt; irt_res is then its resolved picture
     ID3D11Texture2D* irt = nullptr, * irt_res = nullptr;
     ID3D11RenderTargetView* irtv = nullptr;
@@ -170,7 +186,7 @@ struct D3DRenderer : HwRenderer {
         td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         dev->CreateTexture2D(&td, nullptr, &down_stage);
 
-        create_targets(render_scale(), aa_samples(g_settings.anti_aliasing));
+        create_targets(render_scale(), aa_samples(settings_aa(g_settings)));
         upload_rect(0, 0, 1024, 512);
     }
 
@@ -550,11 +566,9 @@ struct D3DRenderer : HwRenderer {
             ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
             for (size_t done = 0; done < xc_bakes.size();) {
                 const size_t n = std::min(xc_bakes.size() - done, (size_t)(VB_SIZE / 6 * 6));
-                D3D11_MAPPED_SUBRESOURCE m;
-                if (FAILED(ctx->Map(vb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) break;
-                memcpy(m.pData, xc_bakes.data() + done, n * sizeof(HwVertex));
-                ctx->Unmap(vb, 0);
-                ctx->Draw((UINT)n, 0);
+                UINT first;
+                if (!vb_write(xc_bakes.data() + done, n, first)) break;
+                ctx->Draw((UINT)n, first);
                 done += n;
             }
             ctx->PSSetShaderResources(0, 1, &none);
@@ -563,17 +577,43 @@ struct D3DRenderer : HwRenderer {
         xc_bakes.clear();
     }
 
+    // Like the other renderer, a batch keeps the primitives of every blending and scissor that follow one another (runs):
+    // its vertices go to the graphics card once, and a run is a Draw with its own state. One batch for each was hundreds of
+    // them in an HD picture, each setting all of the state again.
+    bool joins() const override { return true; }
+    void draw_run(const Run& run, UINT first, UINT n) {
+        const D3D11_RECT sc = {run.scissor.x0, run.scissor.y0, run.scissor.x1, run.scissor.y1};
+        ctx->RSSetScissorRects(1, &sc);
+        batch_mode = run.mode; batch_over = run.over; // blend_source(), blend_target()
+        const float to = blend_target(), bf[4] = {to, to, to, 1.0f};
+        if (run.kind == 0) {
+            set_cb(0, 1.0f);
+            ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
+            ctx->Draw(n, first);
+        } else if (run.kind == 1) {
+            set_cb(0, blend_source());
+            ctx->OMSetBlendState(bs_mode[batch_mode], bf, 0xFFFFFFFF);
+            ctx->Draw(n, first);
+        } else {
+            set_cb(1, 1.0f);
+            ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
+            ctx->Draw(n, first);
+            set_cb(2, blend_source());
+            ctx->OMSetBlendState(bs_mode[batch_mode], bf, 0xFFFFFFFF);
+            ctx->Draw(n, first);
+        }
+    }
+
     void flush() override {
+        hd_wait(); // the ground's shapes still being worked out
         if (!xc_bakes.empty()) bake_cells();
         if (batch.empty()) return;
         if (glyph_mips && glyph_srv) { ctx->GenerateMips(glyph_srv); glyph_mips = false; }
         bind_target();
-        const D3D11_RECT bsc = {batch_scissor.x0, batch_scissor.y0, batch_scissor.x1, batch_scissor.y1};
-        ctx->RSSetScissorRects(1, &bsc);
         ctx->IASetInputLayout(layout);
         ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         ctx->VSSetShader(vs, nullptr, 0);
-        ctx->PSSetShader(MS > 1 && aa_per_sample(g_settings.anti_aliasing) ? ps_sample : ps, nullptr, 0);
+        ctx->PSSetShader(MS > 1 && aa_per_sample(settings_aa(g_settings)) ? ps_sample : ps, nullptr, 0);
         ctx->PSSetShaderResources(0, 1, &copy_srv);
         const bool back = batch_back && back_srv && back_smp;
         ctx->PSSetShaderResources(2, 1, back ? &back_srv : &icon_srv);
@@ -583,32 +623,21 @@ struct D3DRenderer : HwRenderer {
         ctx->PSSetSamplers(1, 1, &lin_smp);
         UINT stride = sizeof(HwVertex), offset = 0;
         ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
-        size_t done = 0;
-        while (done < batch.size()) {
-            size_t n = std::min(batch.size() - done, (size_t)(VB_SIZE / 6 * 6)); // whole triangles
-            D3D11_MAPPED_SUBRESOURCE m;
-            if (FAILED(ctx->Map(vb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) break; // device lost: Present says so
-            memcpy(m.pData, batch.data() + done, n * sizeof(HwVertex));
-            ctx->Unmap(vb, 0);
-            const float to = blend_target(), bf[4] = {to, to, to, 1.0f};
-            if (batch_kind == 0) {
-                set_cb(0, 1.0f);
-                ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
-                ctx->Draw((UINT)n, 0);
-            } else if (batch_kind == 1) {
-                set_cb(0, blend_source());
-                ctx->OMSetBlendState(bs_mode[batch_mode], bf, 0xFFFFFFFF);
-                ctx->Draw((UINT)n, 0);
-            } else {
-                set_cb(1, 1.0f);
-                ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
-                ctx->Draw((UINT)n, 0);
-                set_cb(2, blend_source());
-                ctx->OMSetBlendState(bs_mode[batch_mode], bf, 0xFFFFFFFF);
-                ctx->Draw((UINT)n, 0);
-            }
+        if (batch.size() > run_from) runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor});
+        timing_batch(runs.size(), batch.size());
+        for (size_t done = 0, r0 = 0; done < batch.size();) {
+            const size_t n = std::min(batch.size() - done, (size_t)(VB_SIZE / 6 * 6)), start = done; // whole triangles
+            UINT first;
+            if (!vb_write(batch.data() + done, n, first)) break;
             done += n;
+            for (size_t r = r0; r < runs.size() && runs[r].from < done; r++) { // the runs with vertices among these
+                const size_t end = r + 1 < runs.size() ? runs[r + 1].from : batch.size(), a = std::max(start, runs[r].from), b = std::min(done, end);
+                if (end <= done) r0 = r + 1;
+                if (b > a) draw_run(runs[r], first + (UINT)(a - start), (UINT)(b - a));
+            }
         }
+        runs.clear();
+        run_from = 0;
         batch.clear();
         ID3D11ShaderResourceView* none = nullptr;
         ctx->PSSetShaderResources(0, 1, &none);
@@ -824,7 +853,7 @@ struct D3DRenderer : HwRenderer {
     void show(ID3D11ShaderResourceView* src, int x, int y, int w, int h, int tw, int th, const DisplayInfo& d, bool pace) {
         ID3D11ShaderResourceView* srv = src;
         float u0 = (float)x / tw, v0 = (float)y / th, u1 = (float)(x + w) / tw, v1 = (float)(y + h) / th;
-        if (g_settings.anti_aliasing == AA_FXAA && fxaa(src, x, y, w, h, tw, th)) {
+        if (settings_aa(g_settings) == AA_FXAA && fxaa(src, x, y, w, h, tw, th)) {
             srv = post_srv;
             u0 = v0 = 0;
             u1 = v1 = 1;

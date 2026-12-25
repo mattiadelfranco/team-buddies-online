@@ -23,6 +23,20 @@ void plog(const char* fmt, ...);
 void log_once(const char* key, const char* fmt, ...);
 [[noreturn]] void fatal(const char* fmt, ...);
 
+// timing_log.cpp: where a second goes, written to timing.txt (timing_log in the ini); all of these do nothing while it is off
+enum { TIME_PACE, TIME_PRESENT, TIME_LIST, TIME_BETWEEN, TIME_MENU, TIME_KINDS };
+bool timing_on();
+void timing_add(int kind, long long ticks);         // so long (plat_ticks) spent on that
+void timing_batch(size_t draws, size_t vertices);   // a batch sent to the graphics card
+void timing_gpu(const char* name);                  // the graphics card's name, once
+void timing_picture();                              // a picture has been shown
+struct TimingScope { // from here to the end of the block
+    int kind;
+    long long from;
+    explicit TimingScope(int k);
+    ~TimingScope();
+};
+
 // ------------------------------------------------------------------ settings (teambuddies.ini)
 #include "settings.h"
 
@@ -115,6 +129,11 @@ u32 gpu_read_data();
 void gpu_dma_write(const u32* words, int n);
 void gpu_vblank();
 u16* gpu_vram();
+// when VRAM's own copy (gpu_vram) was last written: the renderer tells of every rectangle it changes; a stamp taken before a
+// rectangle was read is still at least gpu_vram_changed() of it for as long as its words are the same
+void gpu_vram_touch(int x, int y, int w, int h);
+u32 gpu_vram_now();
+u32 gpu_vram_changed(int x, int y, int w, int h);
 const u16* gpu_vram_shared(); // VRAM from uploads, fills and copies only: the same on every machine of a session
 void gpu_vram_write(int x, int y, int w, int h, const u16* data); // outside the GP0 stream, as an upload
 struct DisplayInfo {
@@ -187,6 +206,7 @@ struct Renderer {
     virtual void flush() {}
     virtual void next_frame() {} // once per shown vblank, before present() or an in-between frame
     virtual bool hd() const { return false; }     // draws GpuDrawState::hd_tile and hd_ink (the HD trial)
+    virtual void hd_wait() {}                     // until no ground piece is still being read for what was drawn so far
     // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
     virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi = false, float over = 0) {} // over: so much of them covers what is there
     virtual bool hd_back_picture(const u32* rgba, int w, int h) { return false; } // the backdrop's picture; false: cannot draw it
@@ -295,6 +315,7 @@ bool platform_pump();                // false when the user closed the window
 int platform_refresh_hz();            // the monitor the window is on
 double platform_refresh_exact();    // the same, not rounded; 0 when the game has no window on a screen
 double platform_pace_ratio();       // this much faster than the game's own rate: following the screen, or online
+double platform_vblank_hz();        // the vblanks a second the game is run at now (pace_hz)
 bool platform_follows_screen();     // offline with vsync: the game runs at the screen's rate (pace_hz)
 void platform_present_unlocked(int fps, bool (*draw)(double frac)); // frames between vblanks, then pacing (interp.cpp)
 void platform_frame_pace();
@@ -447,6 +468,7 @@ extern int g_pad_first;    // the player of the first controller: 0 (with the ke
 bool quick_battle_args(int argc, char** argv); // true when the command line asks for one (g_quick set)
 int cd_pack_file_by_id(const std::string& id);   // BATTLE SELECT's file of the custom level with this id, -1 none
 int cd_most_teams();                           // the most teams any map here holds, the custom levels' too: 4 to 6
+std::string cd_toys_lines();                  // what each choice of toys makes, for the launcher (cdrom.cpp)
 std::string cd_pack_id(u32 file);              // the custom level's id at a BATTLE SELECT file, "" none
 int cd_map_pictures(const std::string& dir);    // --map-pictures: each map from above, as PNGs
 int cd_editor_data(const std::string& dir);     // --editor-data: the disc's files the level editor reads

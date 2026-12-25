@@ -15,13 +15,21 @@ namespace {
 struct Pt { float x, y; };
 struct Seg { Pt a, b; bool edge; }; // edge: drawn (false: only closes an open shape for its fill)
 
-void blend(VecPic& p, int x, int y, u32 rgb, float a) {
+// std::lround of a value that is not negative, without the call: these are made for every pixel of a window
+inline int nearest(float v) {
+    const int k = (int)v;
+    return v - (float)k >= 0.5f ? k + 1 : k;
+}
+
+inline u32 solid(u32 rgb) { return 0xFF000000u | (rgb & 255) << 16 | (rgb & 0xFF00) | (rgb >> 16 & 255); } // what blend() leaves where a is 1
+
+inline void blend(VecPic& p, int x, int y, u32 rgb, float a) {
     if (a <= 0 || x < 0 || y < 0 || x >= p.w || y >= p.h) return;
-    a = std::min(a, 1.f);
     u32& o = p.px[(size_t)y * p.w + x];
+    if (a >= 1) { o = solid(rgb); return; } // most of a shape: nothing of what was there is left
     const float c[4] = {(float)(rgb >> 16 & 255) * a, (float)(rgb >> 8 & 255) * a, (float)(rgb & 255) * a, 255 * a};
     u32 r = 0;
-    for (int i = 0; i < 4; i++) r |= (u32)std::clamp((int)std::lround(c[i] + (o >> (8 * i) & 255) * (1 - a)), 0, 255) << (8 * i);
+    for (int i = 0; i < 4; i++) r |= (u32)std::clamp(nearest(c[i] + (o >> (8 * i) & 255) * (1 - a)), 0, 255) << (8 * i);
     o = r;
 }
 
@@ -178,12 +186,24 @@ void vec_rect(VecPic& p, float x, float y, float w, float h, float r, u32 fill, 
     if (w <= 0 || h <= 0) return;
     r = std::clamp(r, 0.f, std::min(w, h) / 2);
     const float cx = x + w / 2, cy = y + h / 2, ix = w / 2 - r, iy = h / 2 - r;
-    for (int j = std::max(0, (int)std::floor(y)); j < std::min(p.h, (int)std::ceil(y + h)); j++)
-        for (int i = std::max(0, (int)std::floor(x)); i < std::min(p.w, (int)std::ceil(x + w)); i++) {
-            const float dx = std::fabs(i + 0.5f - cx) - ix, dy = std::fabs(j + 0.5f - cy) - iy;
-            const float d = std::hypot(std::max(dx, 0.f), std::max(dy, 0.f)) + std::min(std::max(dx, dy), 0.f) - r;
-            blend(p, i, j, fill, alpha * std::clamp(0.5f - d, 0.f, 1.f));
-        }
+    const int i0 = std::max(0, (int)std::floor(x)), i1 = std::min(p.w, (int)std::ceil(x + w));
+    for (int j = std::max(0, (int)std::floor(y)); j < std::min(p.h, (int)std::ceil(y + h)); j++) {
+        const float dy = std::fabs(j + 0.5f - cy) - iy;
+        // how far a pixel is from the edge; beside a straight side the corner's circle is not asked (hypot of a nought is the other)
+        const auto away = [&](int i) {
+            const float dx = std::fabs(i + 0.5f - cx) - ix;
+            const float far = dx <= 0 ? std::max(dy, 0.f) : dy <= 0 ? dx : std::hypot(dx, dy);
+            return far + std::min(std::max(dx, dy), 0.f) - r;
+        };
+        int a = i0, b = i1; // a .. b - 1: the row's whole pixels, one colour when nothing shows through
+        if (alpha >= 1) {
+            while (a < b && !(0.5f - away(a) >= 1)) a++;
+            while (b > a && !(0.5f - away(b - 1) >= 1)) b--;
+            if (b > a) std::fill(p.px.begin() + ((size_t)j * p.w + a), p.px.begin() + ((size_t)j * p.w + b), solid(fill));
+        } else b = a;
+        for (int i = i0; i < a; i++) blend(p, i, j, fill, alpha * std::clamp(0.5f - away(i), 0.f, 1.f));
+        for (int i = b; i < i1; i++) blend(p, i, j, fill, alpha * std::clamp(0.5f - away(i), 0.f, 1.f));
+    }
 }
 
 void vec_circle(VecPic& p, float x, float y, float r, u32 fill, u32 line, float width, float alpha) {
@@ -275,6 +295,7 @@ void vec_paste(VecPic& p, const VecPic& s, int x, int y) {
             const u32 c = s.px[(size_t)j * s.w + i], a = c >> 24;
             if (!a) continue;
             u32& o = p.px[(size_t)(y + j) * p.w + x + i];
+            if (a == 255) { o = c; continue; } // nothing of what was there is left
             u32 r = 0;
             for (int b = 0; b < 32; b += 8) r |= std::min<u32>(255, (c >> b & 255) + (o >> b & 255) * (255 - a) / 255) << b;
             o = r;
