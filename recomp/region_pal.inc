@@ -193,6 +193,11 @@ static Patch k_patches[] = {
     {"ENG", 0x800A8900u, nullptr, "if (pack_on()) c->r[4] = placed_team(mem_read16(c->r[16] + 4u) >> 12, c->r[4]);"},
     // a turret that fires by itself looks for the nearest buddy not of its own team (s5): on a custom level not of an ally's either
     {"GAME", 0x800FEDFCu, nullptr, "if (pack_on() && team_ally(c->r[21], c->r[2])) c->r[2] = c->r[21];"},
+    // the gun of a vehicle with nobody in it goes back to its rest, at the speed of its weapon (a1), and each step sounds.
+    // Vehicle 16, the car on skis, has no weapon there: a speed of 0, a rest never reached and the sound for ever, with
+    // the gun still. No step, no sound
+    {"GAME", 0x800F4B8Cu, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
+    {"GAME", 0x800F4BB4u, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
     {"MNU", 0x800CC338u, nullptr, "if (g_extra) extra_label(c);"},
     {"EXE", 0x8001A234u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     {"SYS", 0x800432DCu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},

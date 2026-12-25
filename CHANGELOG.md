@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.1 - 2026-12-25
+
+### Changed
+- Online: everyone needs this version, older ones cannot join it (PROTO 35).
+
+### Fixed
+- Custom levels with many things on them: a turret could be drawn as another vehicle, and the computer's teams stood still. The game
+  has places for 290 models and never looks whether one is left; a custom level now has 2304, more than a map can use.
+- Custom levels with more than 18 vehicles and turrets, all that a battle holds: those past the 18th are left out, and no longer
+  damage the game's memory.
+- The empty car on skis no longer makes the sound of its gun turning for ever.
+- HD graphics: virtual reality maps larger than 64 x 64 tiles keep their grid of light, and are no longer painted as grass and rock.
+
 ## 0.18.0 - 2026-12-24
 
 ### Added
