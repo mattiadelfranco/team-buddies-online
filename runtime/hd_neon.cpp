@@ -10,7 +10,8 @@ using namespace hdp;
 
 namespace {
 
-const int N = 64, C = N + 1;
+const int MAXN = 120, MAXC = MAXN + 1;
+int N = 64, C = N + 1; // the map's side, as hd_neon_read() was told: a custom level may be larger
 
 // What a picture shows, by its hash as in hd_cells.inc. g grid; B a border along its lower side, R and along its right
 // one, E and a thin line along its upper one; D a border from its upper left corner to the lower right, two colours;
@@ -43,10 +44,10 @@ const V2 SUNWARD = {-0.8f, -0.6f};
 struct Ring { V2 m; float r; };
 
 std::vector<Glow> s_glows;
-Shape s_shape[N][N];
-u8 s_turn[N][N][4];      // which corner of the picture each corner of the square shows
-float s_light[C][C];
-std::vector<Seg> s_near[N][N], s_thin[N][N]; // the borders and the lines that reach that square
+Shape s_shape[MAXN][MAXN];
+u8 s_turn[MAXN][MAXN][4]; // which corner of the picture each corner of the square shows
+float s_light[MAXC][MAXC];
+std::vector<Seg> s_near[MAXN][MAXN], s_thin[MAXN][MAXN]; // the borders and the lines that reach that square
 std::vector<Ring> s_rings;
 std::vector<V2> s_crosses;
 
@@ -90,8 +91,8 @@ bool read(u32 tiles) {
     struct Raw { u8 t[64][64]; Rgb pal[16]; char kind; };
     std::map<std::pair<u32, u32>, Raw> raws;
     const u16* vr = gpu_vram();
-    static std::pair<u32, u32> key[N][N];
-    int known = 0, pads = 0;
+    static std::pair<u32, u32> key[MAXN][MAXN];
+    int known = 0, pads = 0, empty = 0;
     for (int i = 0; i < N * N; i++) {
         const u32 at = tiles + (u32)i * 16;
         const u16 clut = mem_read16(at + 2), page = mem_read16(at + 6);
@@ -115,9 +116,9 @@ bool read(u32 tiles) {
             r.kind = 0;
             for (const Kind& k : k_kinds) if (k.hash == h) r.kind = k.shape;
         }
-        known += r.kind && r.kind != 'F'; pads += !r.kind;
+        known += r.kind && r.kind != 'F'; pads += !r.kind; empty += r.kind == 'F';
     }
-    if (known < N * N / 2 || pads > N * N / 8) return false;
+    if (known < std::max((N * N - empty) / 2, N * N / 16) || pads > N * N / 8) return false; // a large level may be mostly nothing around its rooms
 
     auto mean = [](const Raw& r, int u0, int u1, int v0, int v1) {
         Rgb c = {};
@@ -226,7 +227,7 @@ void lay_lines(u32 vertices) {
     round_off(thick, 0.34f, true);
     round_off(thin, 0.22f, false);
     thin.insert(thin.end(), arrows.begin(), arrows.end());
-    auto spread = [&](const std::vector<Seg>& from, std::vector<Seg> (&to)[N][N], float reach) {
+    auto spread = [&](const std::vector<Seg>& from, std::vector<Seg> (&to)[MAXN][MAXN], float reach) {
         for (const Seg& l : from) {
             const int x0 = std::max(0, (int)(std::min(l.a.x, l.b.x) - reach)), x1 = std::min(N - 1, (int)(std::max(l.a.x, l.b.x) + reach));
             const int z0 = std::max(0, (int)(std::min(l.a.z, l.b.z) - reach)), z1 = std::min(N - 1, (int)(std::max(l.a.z, l.b.z) + reach));
@@ -239,7 +240,7 @@ void lay_lines(u32 vertices) {
     };
     spread(thick, s_near, FAR);
     spread(thin, s_thin, 0.08f);
-    static float h[C][C];
+    static float h[MAXC][MAXC];
     for (int i = 0; i < C * C; i++) h[i / C][i % C] = -(s16)mem_read16(vertices + (u32)i * 8) / 512.f;
     for (int z = 0; z < C; z++) for (int x = 0; x < C; x++) { // a slope is a little darker or lighter: the light is the lines'
         const float gx = (h[z][std::min(N, x + 1)] - h[z][std::max(0, x - 1)]) / 2, gz = (h[std::min(N, z + 1)][x] - h[std::max(0, z - 1)][x]) / 2;
@@ -269,7 +270,8 @@ float to_cross(V2 g, V2 m) { // how far outside a cross: two arms with round end
 
 } // namespace
 
-bool hd_neon_read(u32 tiles, u32 vertices) {
+bool hd_neon_read(u32 tiles, u32 vertices, int side) {
+    N = std::min(side, MAXN); C = N + 1;
     if (!read(tiles)) return false;
     lay_lines(vertices);
     return true;

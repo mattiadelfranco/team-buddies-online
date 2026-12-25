@@ -2501,7 +2501,7 @@ void read_map(u32 tiles, u32 vertices) {
 void build(u32 tiles, u32 vertices) {
     const auto t0 = std::chrono::steady_clock::now();
     read_map(tiles, vertices);
-    s_neon = N == 64 && hd_neon_read(tiles, vertices); // the virtual maps are the game's own two, 64 x 64
+    s_neon = hd_neon_read(tiles, vertices, N);
     hd_trees_anew();
     if (!s_neon) {
         lay_walls();
