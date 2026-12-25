@@ -447,6 +447,7 @@ extern int g_pad_first;    // the player of the first controller: 0 (with the ke
 bool quick_battle_args(int argc, char** argv); // true when the command line asks for one (g_quick set)
 int cd_pack_file_by_id(const std::string& id);   // BATTLE SELECT's file of the custom level with this id, -1 none
 int cd_most_teams();                           // the most teams any map here holds, the custom levels' too: 4 to 6
+std::string cd_toys_lines();                  // what each choice of toys makes, for the launcher (cdrom.cpp)
 std::string cd_pack_id(u32 file);              // the custom level's id at a BATTLE SELECT file, "" none
 int cd_map_pictures(const std::string& dir);    // --map-pictures: each map from above, as PNGs
 int cd_editor_data(const std::string& dir);     // --editor-data: the disc's files the level editor reads

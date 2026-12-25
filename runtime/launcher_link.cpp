@@ -9,7 +9,8 @@
 // names: each player's nickname in hex, empty when it chose none; regs: 1 a registered player).
 // The battles, once the menus have them (every 2 s): "TBMAPS 1 map:type/most,type/most;map:..." (BATTLE SELECT's maps:
 // each record's battle type as the records hold it and the most players) and "TBTEXT 1 limits=a|b|.. toys=a|b|.."
-// (the rows' words in the game's text, its language). The host's launcher answers with "battle TYPE MAP LIMIT TOYS"
+// (the rows' words in the game's text, its language; seconds=: what the limits stand for, points=: the score that POINTS
+// stands for in each battle type), and what the toys are ("TBTOYS", "TBNAMES": cdrom.cpp cd_toys_lines). The host's launcher answers with "battle TYPE MAP LIMIT TOYS"
 // (netplay_set_battle: it comes with START) or "battle off", and "rules RADAR STATS REFEREE" (netplay_set_rules: the
 // host's rules for the match, MatchRules; REFEREE 1: the match server as input referee). When a session ends: "TBBYE 1 why".
 // Chat: the launcher sends "chat TEXT" (netplay_chat); what anyone says comes as "TBCHAT 1 PLAYER KIND HEX"
@@ -75,6 +76,9 @@ const u32 MAP_FILE = ra(0x800CDBB4u); // -> BATTLE SELECT's maps (six.cpp six_me
                                       // a u16 first record; records of 4 bytes (most players, battle type, u16 level)
 const u32 STRINGS = ra(0x80046B14u);  // -> the game's text, by byte offset (online_menu.cpp)
 const u32 TXT_LIMITS = 640, TXT_TOYS = 660; // the limits (5) and the toys (25), 4 bytes apart
+const u32 POINTS = ra(0x800CF6D0u);   // BATTLE SELECT's scores to reach: three u16 a battle type, POINTS being the first
+// what BATTLE SELECT's START sets for the time limits (MNU 800CBAB0: 7500, 15000 and 22500 ticks, 25 a second); 0: none
+const int LIMIT_SECONDS[5] = {0, 300, 600, 900, 0};
 const int MAPS_MOST = 48;             // the game's 46 and the port's two extra maps (cdrom.cpp)
 
 std::string game_word(u32 off) {
@@ -134,7 +138,11 @@ std::string maps_lines() {
     for (int i = 0; i < 5; i++) w += (i ? "|" : "") + game_word(TXT_LIMITS + 4 * i);
     w += " toys=";
     for (int i = 0; i < 25; i++) w += (i ? "|" : "") + game_word(TXT_TOYS + 4 * i);
-    return m + "\n" + w + "\n" + names;
+    w += " seconds=";
+    for (int i = 0; i < 5; i++) w += (i ? "|" : "") + std::to_string(LIMIT_SECONDS[i]);
+    w += " points=";
+    for (int i = 0; i < 4; i++) w += (i ? "|" : "") + std::to_string(mem_read16(POINTS + 6 * i));
+    return m + "\n" + w + "\n" + names + "\n" + cd_toys_lines();
 }
 
 } // namespace
@@ -367,7 +375,7 @@ void launcher_link_tick() {
     if (!netplay_active() && t - s_maps_ms >= 2000) { // the battles, for the launcher's choice
         s_maps_ms = t;
         const std::string ml = maps_lines();
-        for (size_t at = 0; at < ml.size();) { // one datagram a line: TBMAPS, TBTEXT, TBPACKS
+        for (size_t at = 0; at < ml.size();) { // one datagram a line: TBMAPS, TBTEXT, TBPACKS, TBTOYS, TBNAMES
             size_t nl = ml.find('\n', at);
             if (nl == std::string::npos) nl = ml.size();
             sendto(s_sock, ml.data() + at, (int)(nl - at), 0, (const sockaddr*)&s_to, sizeof s_to);

@@ -2,6 +2,12 @@
 
 ## 0.18.1 - 2026-12-25
 
+### Added
+- Launcher: the battle's **toys** are shown, not only named: Offline Battle draws the weapons, vehicles and buddies the crates will make,
+  and the Toys choice, there and for the host of a room, opens all 25 sets side by side. "Map's default" shows what the chosen map uses.
+- Launcher: the battle's **limit** says how long it is (SHORT 5:00, MEDIUM 10:00, LONG 15:00) or how many points it takes. POINTS is no
+  longer offered for a Death Match, where the game played it as SHORT.
+
 ### Changed
 - Online: everyone needs this version, older ones cannot join it (PROTO 35).
 
