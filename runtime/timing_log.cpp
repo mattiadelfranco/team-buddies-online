@@ -79,8 +79,8 @@ void head() {
     fprintf(s_file, "graphics card: %s (%s)\n", s_gpu.c_str(), s.renderer == 0 ? "software renderer" : present_backend());
     fprintf(s_file, "window: %d x %d, screen %d Hz, vsync %s\n", w, h, platform_refresh_hz(), settings_vsync(s) ? "on" : "off");
     fprintf(s_file, "settings: resolution %dx%s, anti-aliasing %s, texture filtering %s, frame rate %s, low latency %s, HD %s\n", render_scale(),
-            s.scale == SCALE_SCREEN ? " (screen)" : "", k_aa_names[std::clamp(s.anti_aliasing, 0, AA_COUNT - 1)],
-            k_tex_filter_names[std::clamp(s.texture_filter, 0, TEX_COUNT - 1)],
+            s.scale == SCALE_SCREEN ? " (screen)" : "", k_aa_names[std::clamp(settings_aa(s), 0, AA_COUNT - 1)],
+            k_tex_filter_names[std::clamp(settings_tex_filter(s), 0, TEX_COUNT - 1)],
             s.frame_rate == FRAME_RATE_MONITOR ? "monitor" : s.frame_rate >= 60 ? std::to_string(s.frame_rate).c_str() : "original",
             s.frame_low_latency ? "on" : "off", s.hd_graphics ? "on" : "off");
     fprintf(s_file, "a line a second, times in milliseconds:\n"

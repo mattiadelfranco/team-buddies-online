@@ -14,7 +14,14 @@
 - Windows: the graphics card gets a picture's triangles in a few large pieces, as on Linux and macOS, not in hundreds of small
   ones each with a buffer of its own.
 
+- **Recommended** in the launcher's Graphics tab is balanced, not all at the top: with HD graphics a part of the monitor's frame rate
+  between 60 and 90, without them the monitor's up to 165; MSAA 4x, or 2x above 6x; Smooth textures.
+- With HD graphics on, the options made for the original's pixels are not offered and do not count: the xBR and AI texture
+  filters, SSAA, 15-bit color and the "Pixels" aspect. What you had chosen comes back when HD is off.
+- MSAA 8x and SSAA 8x are gone: full-screen the game already drew them with 4 samples. Settings with them now say 4x.
+
 ### Fixed
+- Frame rate 60 on a screen faster than 60 Hz showed about 50 pictures a second, unevenly: now 60.
 - Custom levels with many things on them: a turret could be drawn as another vehicle, and the computer's teams stood still. The game
   has places for 290 models and never looks whether one is left; a custom level now has 2304, more than a map can use.
 - Custom levels with more than 18 vehicles and turrets, all that a battle holds: those past the 18th are left out, and no longer

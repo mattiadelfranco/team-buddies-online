@@ -918,7 +918,7 @@ void interp_flip(const DisplayInfo& d) {
 namespace {
 DisplayInfo s_disp;
 
-// frames per second to show: 0 = the game's own, <= 60 = one per vblank, above = unlocked
+// frames per second to show: 0 = the game's own, else 60 at least; unlocked above the vblanks (interp_present)
 int target_fps() {
     int fr = g_settings.frame_rate;
     if (fr == 0) return 0;
@@ -936,6 +936,12 @@ static bool drift_blend(int fps) {
     static const bool off = getenv("TB_DRIFT_BLEND") && !atoi(getenv("TB_DRIFT_BLEND"));
     return !off && settings_vsync(g_settings) && fps == platform_refresh_hz() && platform_refresh_exact() > 0 &&
            !platform_follows_screen();
+}
+
+// The European disc has 49.75 vblanks a second offline: one picture for each is not the 60 asked for, and comes unevenly on
+// any faster screen (120, 144, 165 Hz). Not where the screen itself shows fewer than that with V-Sync.
+static bool above_vblanks(int fps) {
+    return fps > platform_vblank_hz() * 1.05 && (!settings_vsync(g_settings) || platform_refresh_hz() >= fps);
 }
 
 // The picture for the moment `frac` of the way from the previous vblank to this one (below 0 when it is shown
@@ -977,7 +983,7 @@ bool draw_at(double frac) {
 bool interp_present(const DisplayInfo& d) {
     const int fps = target_fps();
     const bool want = fps > 0 && g_renderer && g_renderer->interp_supported();
-    const bool unlocked = fps > 60 || (fps > 0 && drift_blend(fps));
+    const bool unlocked = fps > 60 || (fps > 0 && (above_vblanks(fps) || drift_blend(fps)));
     if (want != g_interp_on) { reset(); g_interp_on = want; }
     if (!want) return false;
     s_vcount++;

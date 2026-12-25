@@ -1,6 +1,7 @@
 // settings.h - teambuddies.ini, shared by the game and the launcher (no other runtime dependencies).
 #pragma once
 #include "keys.h"
+#include <algorithm>
 #include <string>
 
 enum DisplayMode { DISPLAY_WINDOW = 0, DISPLAY_BORDERLESS, DISPLAY_FULLSCREEN };
@@ -9,12 +10,12 @@ const int FRAME_RATE_MONITOR = -1;
 const int SCALE_SCREEN = 0; // resolution_scale = screen
 // anti-aliasing (hardware renderer): FXAA filters the picture; MSAA smooths polygon edges; SSAA also shades
 // every sample, so textures are smoothed too
-enum AntiAlias { AA_OFF = 0, AA_FXAA, AA_MSAA2, AA_MSAA4, AA_MSAA8, AA_SSAA2, AA_SSAA4, AA_SSAA8, AA_COUNT };
+enum AntiAlias { AA_OFF = 0, AA_FXAA, AA_MSAA2, AA_MSAA4, AA_SSAA2, AA_SSAA4, AA_COUNT };
 extern const char* const k_aa_names[AA_COUNT]; // ini values
 inline int aa_samples(int m) {
-    return m == AA_MSAA2 || m == AA_SSAA2 ? 2 : m == AA_MSAA4 || m == AA_SSAA4 ? 4 : m == AA_MSAA8 || m == AA_SSAA8 ? 8 : 1;
+    return m == AA_MSAA2 || m == AA_SSAA2 ? 2 : m == AA_MSAA4 || m == AA_SSAA4 ? 4 : 1;
 }
-inline bool aa_per_sample(int m) { return m >= AA_SSAA2 && m <= AA_SSAA8; }
+inline bool aa_per_sample(int m) { return m == AA_SSAA2 || m == AA_SSAA4; }
 // texture filtering (hardware renderer): the original's nearest texels, bilinear blending, xBR, which redraws
 // the pixel art's edges smooth at any size (letters, sprites, textures), or AI: xBR, and 2D art (sprites, the
 // menus' pictures) redrawn at 4x by a small neural network on the CPU (ai_upscale.cpp)
@@ -99,6 +100,20 @@ struct Settings {
     Bindings bind;
 };
 extern Settings g_settings;
+// The HD graphics are shapes in plain colours, not textures, so with them on the options made for the original's pixels
+// do nothing or harm. These give what counts; the settings keep the player's choice for when HD is off again.
+inline bool settings_hd(const Settings& s) { return s.hd_graphics && s.renderer == 1; }
+// SSAA smooths textures too: over plain colours it is MSAA at a higher price
+inline int settings_aa(const Settings& s) {
+    if (!settings_hd(s)) return s.anti_aliasing;
+    return s.anti_aliasing == AA_SSAA2 ? (int)AA_MSAA2 : s.anti_aliasing == AA_SSAA4 ? (int)AA_MSAA4 : s.anti_aliasing;
+}
+// xBR and AI redraw pixel art: only what the game still draws itself is left for them
+inline int settings_tex_filter(const Settings& s) { return settings_hd(s) ? std::min(s.texture_filter, (int)TEX_BILINEAR) : s.texture_filter; }
+// 15-bit colour shows as bands in the HD shades, which have no dithering
+inline bool settings_true_color(const Settings& s) { return s.true_color || settings_hd(s); }
+// whole-number zoom keeps the original's pixels all one size
+inline int settings_aspect(const Settings& s) { return settings_hd(s) && s.aspect == ASPECT_PIXELS ? (int)ASPECT_16_9 : s.aspect; }
 const int NICKNAME_MAX = 15;
 // a nickname as the settings and the online session keep it: printable ASCII (space to ~), spaces at either end
 // and doubled inside dropped, at most NICKNAME_MAX characters

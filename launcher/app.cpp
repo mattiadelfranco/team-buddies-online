@@ -1196,25 +1196,37 @@ static void picture_size(const Settings& s, int& ow, int& oh) {
     else if (s.display != DISPLAY_WINDOW && screen_modes().desk_w > 0) { ow = screen_modes().desk_w; oh = screen_modes().desk_h; }
 }
 
-// "Recommended": a good picture for this machine in one click. The hardware renderer at the resolution that fills
-// the window or screen, MSAA 4x (the game lowers the samples at high resolutions), xBR up to 4x and Smooth above
-// (xBR gets heavy there), the monitor's frame rate with V-Sync and true color. Each stays changeable.
+// the monitor's rate, or the largest whole part of it up to `most`: every picture then stays up equally long. Never under 60
+static int part_of_monitor(int most) {
+    const int hz = monitor_hz();
+    int n = 1;
+    while (hz / n > most) n++;
+    // from 91 to 118 Hz no whole part is both 60 or more and within 90: those keep the monitor's
+    if (n == 1 || hz / n < 59) return FRAME_RATE_MONITOR;
+    return std::max(hz / n, 60);
+}
+
+// enough samples for smooth edges, fewer where the resolution already has more pixels than the screen's lines need
+static int recommended_aa(int scale) { return scale <= 6 ? AA_MSAA4 : AA_MSAA2; }
+
+// "Recommended": a good picture at a fair price in one click. The hardware renderer at the resolution that fills the
+// window or screen, MSAA, Smooth textures, true color and V-Sync. The frame rate is what costs the most, as every
+// in-between picture draws the scene again: up to 165 in the original look, 60 to 90 in HD, which draws far more.
 static void recommend() {
     Settings& s = g_settings;
     int ow, oh;
     picture_size(s, ow, oh);
     const int fill = screen_scale(s, ow, oh, false);
-    const bool xbr = fill <= 4;
     s.renderer = 1;
     s.scale = SCALE_SCREEN;
-    s.anti_aliasing = AA_MSAA4;
-    s.texture_filter = xbr ? TEX_XBR : TEX_BILINEAR;
-    s.frame_rate = FRAME_RATE_MONITOR;
+    s.anti_aliasing = recommended_aa(fill);
+    s.texture_filter = TEX_BILINEAR;
+    s.frame_rate = part_of_monitor(settings_hd(s) ? 90 : 165);
     s.vsync = true;
     s.true_color = true;
     save();
-    snack(L"Recommended: " + std::to_wstring(fill) + L"x, MSAA 4x, " + (xbr ? L"xBR" : L"Smooth") + L" textures, " +
-          std::to_wstring(monitor_hz()) + L" fps with V-Sync.");
+    snack(L"Recommended: " + std::to_wstring(fill) + L"x, MSAA " + std::to_wstring(aa_samples(s.anti_aliasing)) + L"x, Smooth textures, " +
+          std::to_wstring(s.frame_rate == FRAME_RATE_MONITOR ? monitor_hz() : s.frame_rate) + L" fps with V-Sync.");
 }
 
 // ---------------------------------------------------------------- settings: the Buttons tab
@@ -1443,7 +1455,9 @@ static void page_settings() {
     text(tabs[s_tab], t, F_BUTTON, col::on_surface, A_CENTER);
 
     bool hw = s.renderer == 1;
-    s_rows = s_tab == 0 ? 7 : s_tab == 1 ? 8 : 6; // Graphics has 7 rows, Display 8
+    const bool hd = settings_hd(s); // what was made for the original's pixels is not offered then (settings_aa and the like)
+    const bool ai_row = !hd || s_aic_bytes > 0;
+    s_rows = s_tab == 0 ? (hd ? 5 + ai_row : 7) : s_tab == 1 ? 8 : 6; // Graphics has 7 rows (HD: 5 or 6), Display 8
     switch (s_tab) {
     case 0: {
         std::vector<std::wstring> ren = {L"Hardware", L"Software"};
@@ -1467,18 +1481,14 @@ static void page_settings() {
                            : (win ? L"Just enough to fill the window: " : L"Just enough to fill your screen: ") +
                                  std::to_wstring(fill) + L"x (F2/F3 in game)";
         if (dropdown(ID_SCALE, row(1, L"Resolution", scsub, 240, hw), sc, sv, hw)) { s.scale = sv == 0 ? SCALE_SCREEN : sv; save(); }
-        // anti-aliasing; the game caps the samples so the multisampled VRAM stays within 512 MB
-        std::vector<std::wstring> aa = {L"Off", L"FXAA", L"MSAA 2x", L"MSAA 4x", L"MSAA 8x", L"SSAA 2x", L"SSAA 4x", L"SSAA 8x"};
-        int aav = std::clamp(s.anti_aliasing, 0, AA_COUNT - 1);
-        int cap = 8;
-        const int eff = s.scale == SCALE_SCREEN ? fill : s.scale;
-        while (cap > 1 && cap * eff * eff > 256) cap /= 2;
-        std::wstring capped = aa_samples(aav) > cap ? L" (" + std::to_wstring(cap) + L" samples at this resolution)" : L"";
+        std::vector<std::wstring> aa = {L"Off", L"FXAA", L"MSAA 2x", L"MSAA 4x"};
+        if (!hd) aa.insert(aa.end(), {L"SSAA 2x", L"SSAA 4x"});
+        int aav = std::clamp(settings_aa(s), 0, AA_COUNT - 1);
         std::wstring aasub = !hw ? L"Needs the hardware renderer"
                            : aav == AA_OFF ? L"Takes the jaggies off edges (F1 in game)"
                            : aav == AA_FXAA ? L"A light blur over the whole picture. Text goes a bit soft."
-                           : aa_per_sample(aav) ? L"Smooths edges and textures, the heavy one" + capped
-                           : L"Smooths 3D edges, text stays sharp" + capped;
+                           : aa_per_sample(aav) ? L"Smooths edges and textures, the heavy one"
+                           : L"Smooths 3D edges, text stays sharp";
         if (dropdown(ID_AA, row(2, L"Anti-aliasing", aasub, 240, hw), aa, aav, hw)) { s.anti_aliasing = aav; save(); }
         // frame rate: the game's own, fixed rates or the monitor's; a rate typed into the ini keeps an entry
         const int mhz = monitor_hz();
@@ -1494,17 +1504,19 @@ static void page_settings() {
                                 ? L"V-Sync caps it at your monitor's " + std::to_wstring(mhz) + L" Hz"
                           : L"Adds in-between frames, the game itself runs no faster (F10)";
         if (dropdown(ID_FRAMERATE, row(3, L"Frame rate", fsub, 240, hw), fr, fv, hw)) { s.frame_rate = rv[fv]; save(); }
-        std::vector<std::wstring> tf = {L"Off", L"Smooth", L"xBR", L"AI"};
-        int tv = std::clamp(s.texture_filter, 0, TEX_COUNT - 1);
+        std::vector<std::wstring> tf = {L"Off", L"Smooth"};
+        if (!hd) tf.insert(tf.end(), {L"xBR", L"AI"});
+        int tv = std::clamp(settings_tex_filter(s), 0, TEX_COUNT - 1);
         static const wchar_t* tf_sub[] = {L"Chunky pixels, just like the original (F7)",
                                           L"Softens the pixels, text and small sprites stay sharp (F7)",
                                           L"Redraws pixel art with clean edges. Heavy above 4x (F7)",
-                                          L"A neural network repaints menus, units and the ground (F7)"};
-        if (segmented(ID_TEXFILTER, row(4, L"Texture filtering", hw ? tf_sub[tv] : L"Needs the hardware renderer", segmented_width(tf), hw), tf, tv, hw)) {
+                                          L"A neural network repaints units and the ground (F7)"};
+        const wchar_t* const tf_text = hd ? L"HD needs none. For the few things still in the original look (F7)" : tf_sub[tv];
+        if (segmented(ID_TEXFILTER, row(4, L"Texture filtering", hw ? tf_text : L"Needs the hardware renderer", segmented_width(tf), hw), tf, tv, hw)) {
             s.texture_filter = tv;
             save();
         }
-        if (toggle(ID_TRUECOLOR,
+        if (!hd && toggle(ID_TRUECOLOR,
                    row(5, L"True color", L"Smoother shading, without the PlayStation's dotted pattern", 52, hw),
                    s.true_color, hw))
             save();
@@ -1514,7 +1526,7 @@ static void page_settings() {
                                        ? L"Pictures saved so they show up right away: " + mb_text(s_aic_bytes)
                                        : L"Empty for now. Pictures land here once they're drawn.";
         const float aiw = std::ceil(text_width(L"Clear cache", F_LABEL)) + 48;
-        if (button_outlined(ID_AICLEAR, row(6, L"Cache", aisub, aiw), L"Clear cache", 0, aic)) aicache_clear();
+        if (ai_row && button_outlined(ID_AICLEAR, row(hd ? 5 : 6, L"Cache", aisub, aiw), L"Clear cache", 0, aic)) aicache_clear();
         break;
     }
     case 1: {
@@ -1569,10 +1581,11 @@ static void page_settings() {
                                            L"Your screen's shape (with Widescreen)",
                                            L"Fills the window, whatever its shape",
                                            L"Whole-number zoom, pixels all one size"};
+        if (hd) asp.pop_back(); // Pixels
         // the buttons' order is not the setting's: Wide and Stretch swap places
         static const int asp_mode[] = {ASPECT_4_3, ASPECT_16_9, ASPECT_WIDE, ASPECT_STRETCH, ASPECT_PIXELS};
         int av = 0;
-        for (int i = 0; i < 5; i++) if (asp_mode[i] == s.aspect) av = i;
+        for (int i = 0; i < (int)asp.size(); i++) if (asp_mode[i] == settings_aspect(s)) av = i;
         if (segmented(ID_ASPECT, row(2, L"Aspect", asp_sub[av], segmented_width(asp)), asp, av)) { s.aspect = asp_mode[av]; save(); }
         std::vector<std::wstring> scl = {L"Sharp", L"Smooth"};
         int bv = s.bilinear ? 1 : 0;
@@ -4095,6 +4108,10 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
             g_settings.hd_graphics = true;
             g_settings.renderer = 1;
             ui::snapshot(dir + L"launcher_hd_on.png", draw, 60);
+            s_page = 1; // the tabs without what HD has no use for
+            const int tab = s_tab;
+            for (s_tab = 0; s_tab < 2; s_tab++) ui::snapshot(dir + (s_tab ? L"launcher_settings_display_hd.png" : L"launcher_settings_graphics_hd.png"), draw, 2);
+            s_tab = tab;
             g_settings = had;
         }
         s_page = 3;

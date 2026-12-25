@@ -186,7 +186,7 @@ struct D3DRenderer : HwRenderer {
         td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         dev->CreateTexture2D(&td, nullptr, &down_stage);
 
-        create_targets(render_scale(), aa_samples(g_settings.anti_aliasing));
+        create_targets(render_scale(), aa_samples(settings_aa(g_settings)));
         upload_rect(0, 0, 1024, 512);
     }
 
@@ -613,7 +613,7 @@ struct D3DRenderer : HwRenderer {
         ctx->IASetInputLayout(layout);
         ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         ctx->VSSetShader(vs, nullptr, 0);
-        ctx->PSSetShader(MS > 1 && aa_per_sample(g_settings.anti_aliasing) ? ps_sample : ps, nullptr, 0);
+        ctx->PSSetShader(MS > 1 && aa_per_sample(settings_aa(g_settings)) ? ps_sample : ps, nullptr, 0);
         ctx->PSSetShaderResources(0, 1, &copy_srv);
         const bool back = batch_back && back_srv && back_smp;
         ctx->PSSetShaderResources(2, 1, back ? &back_srv : &icon_srv);
@@ -853,7 +853,7 @@ struct D3DRenderer : HwRenderer {
     void show(ID3D11ShaderResourceView* src, int x, int y, int w, int h, int tw, int th, const DisplayInfo& d, bool pace) {
         ID3D11ShaderResourceView* srv = src;
         float u0 = (float)x / tw, v0 = (float)y / th, u1 = (float)(x + w) / tw, v1 = (float)(y + h) / th;
-        if (g_settings.anti_aliasing == AA_FXAA && fxaa(src, x, y, w, h, tw, th)) {
+        if (settings_aa(g_settings) == AA_FXAA && fxaa(src, x, y, w, h, tw, th)) {
             srv = post_srv;
             u0 = v0 = 0;
             u1 = v1 = 1;

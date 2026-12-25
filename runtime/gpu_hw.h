@@ -147,7 +147,7 @@ struct HwRenderer : Renderer {
 
     // the resolution or the sample count changed since the targets were made
     bool targets_stale() const {
-        return want_s != render_scale() || want_ms != aa_samples(g_settings.anti_aliasing);
+        return want_s != render_scale() || want_ms != aa_samples(settings_aa(g_settings));
     }
 
     DrawCB make_cb(int pass, float factor, const float* rect = nullptr, const float* fillc = nullptr) const {
@@ -155,9 +155,9 @@ struct HwRenderer : Renderer {
         c.pass_mode = pass;
         c.src_factor = factor;
         c.scale = S;
-        c.true_color = g_settings.true_color ? 1 : 0;
+        c.true_color = settings_true_color(g_settings) ? 1 : 0;
         // 1 bilinear, 2 xBR (ai too: its pictures are shown through the xBR cache's cells)
-        c.filter = g_settings.texture_filter == TEX_AI || batch_rep ? (int)TEX_XBR : std::clamp(g_settings.texture_filter, 0, (int)TEX_XBR);
+        c.filter = settings_tex_filter(g_settings) == TEX_AI || batch_rep ? (int)TEX_XBR : std::clamp(settings_tex_filter(g_settings), 0, (int)TEX_XBR);
         c.samples = MS;
         c.copy_off[0] = copy_off[0];
         c.copy_off[1] = copy_off[1];
@@ -312,7 +312,7 @@ struct HwRenderer : Renderer {
             while (side < 16384 && 4.0 * (2 * side) * (2 * side) <= mb * 1048576.0) side *= 2;
         }
         // texture_filtering = ai: the default 4096 at least (a screen of pictures up to 256x256 texels at 8x)
-        if (side && g_settings.texture_filter == TEX_AI) side = std::max(side, 4096);
+        if (side && settings_tex_filter(g_settings) == TEX_AI) side = std::max(side, 4096);
         flush(); // primitives batched with cells of the old atlas
         xc_clear();
         if (side != xc_side) {
@@ -386,7 +386,7 @@ struct HwRenderer : Renderer {
     // xBR runs on this primitive (ps_main's mode 2): textured, 4 / 8-bit, not a replaced button prompt. With
     // texture_filtering = ai also 15-bit rectangles (pictures): their cells only ever show an AI picture
     bool xc_wanted(int flags, const GpuDrawState& st, bool rect) const {
-        const int f = g_settings.texture_filter;
+        const int f = settings_tex_filter(g_settings);
         if (!(flags & PF_TEXTURED) || (st.icon >= 0 && st.icon_w && st.icon_h)) return false;
         if (texpack::active() && !(st.tex_mask_x | st.tex_mask_y)) return true;   // texture pictures: any depth
         if (f != TEX_XBR && f != TEX_AI) return false;
@@ -401,11 +401,11 @@ struct HwRenderer : Renderer {
         xc_rep = false;
         if (xc_mb != g_settings.xbr_cache_mb || xc_scale != S) xc_setup(g_settings.xbr_cache_mb);
         if (!xc_side) return false;
-        const bool filt = g_settings.texture_filter == TEX_XBR || g_settings.texture_filter == TEX_AI;
+        const bool filt = settings_tex_filter(g_settings) == TEX_XBR || settings_tex_filter(g_settings) == TEX_AI;
         const int pw = ((int)((box >> 16) & 255) - (int)(box & 255) + 1) * S, ph = ((int)(box >> 24) - (int)((box >> 8) & 255) + 1) * S;
         // too big: over a quarter of the atlas side; a rectangle texture_filtering = ai redraws (a picture, at most
         // 256x256 texels) up to the whole side, so it still gets its cell (and its AI picture) at scales 6-8
-        const bool ai = g_settings.texture_filter == TEX_AI;
+        const bool ai = settings_tex_filter(g_settings) == TEX_AI;
         const int most = ai && rect ? xc_side : xc_side / 4;
         if (pw <= 0 || ph <= 0 || pw > most || ph > most) { xc_n.miss++; return false; }
         const u32 win = st.tex_mask_x | (st.tex_mask_y << 5) | (st.tex_off_x << 10) | (st.tex_off_y << 15);
@@ -659,14 +659,14 @@ struct HwRenderer : Renderer {
     // once per frame: the drawing budget, numbers in the log (log_level 2), emptied when a primitive found no room
     // (cells of earlier scenes in sizes this one does not use), at most every 10 s; released when xBR is off
     void xc_next_frame() {
-        const bool ai = g_settings.texture_filter == TEX_AI;
+        const bool ai = settings_tex_filter(g_settings) == TEX_AI;
         if (ai != ai_on) { // cells of the other mode (15-bit pictures, AI pictures) go
             if (xc_side) xc_setup(xc_mb); // also its size (ai: 4096 at least)
             if (!ai) ai_up::release();
             ai_on = ai;
         }
         if (ai) ai_up::next_frame(g_settings.log_level);
-        if (xc_side && g_settings.texture_filter != TEX_XBR && !ai && !texpack::active()) xc_setup(0);
+        if (xc_side && settings_tex_filter(g_settings) != TEX_XBR && !ai && !texpack::active()) xc_setup(0);
         xc_frame++;
         xc_budget = 512LL * 512 * S * S;
         if (tp_gen != texpack::generation()) { // other pictures (a custom level picked or left): cells drawn again
@@ -1189,7 +1189,7 @@ struct HwRenderer : Renderer {
         col[1] = ((c >> 8) & 0xFF) / 255.0f;
         col[2] = ((c >> 16) & 0xFF) / 255.0f;
         col[3] = 0;
-        if (!g_settings.true_color) for (int k = 0; k < 3; k++) col[k] = std::floor(col[k] * 255.0f / 8.0f) / 31.0f;
+        if (!settings_true_color(g_settings)) for (int k = 0; k < 3; k++) col[k] = std::floor(col[k] * 255.0f / 8.0f) / 31.0f;
     }
 
     void fill(int x, int y, int w, int h, u32 c) override {
@@ -1257,7 +1257,7 @@ struct HwRenderer : Renderer {
         flush();
         gpu_vram_touch(0, 0, 1024, 512);
         download(0, 0, 1024, 512);
-        create_targets(render_scale(), aa_samples(g_settings.anti_aliasing));
+        create_targets(render_scale(), aa_samples(settings_aa(g_settings)));
         memset(dirty, 0, sizeof dirty);
         any_dirty = false;
         upload_rect(0, 0, 1024, 512);

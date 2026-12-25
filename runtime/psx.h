@@ -315,6 +315,7 @@ bool platform_pump();                // false when the user closed the window
 int platform_refresh_hz();            // the monitor the window is on
 double platform_refresh_exact();    // the same, not rounded; 0 when the game has no window on a screen
 double platform_pace_ratio();       // this much faster than the game's own rate: following the screen, or online
+double platform_vblank_hz();        // the vblanks a second the game is run at now (pace_hz)
 bool platform_follows_screen();     // offline with vsync: the game runs at the screen's rate (pace_hz)
 void platform_present_unlocked(int fps, bool (*draw)(double frac)); // frames between vblanks, then pacing (interp.cpp)
 void platform_frame_pace();
