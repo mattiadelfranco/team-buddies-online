@@ -1,7 +1,6 @@
 // settings.h - teambuddies.ini, shared by the game and the launcher (no other runtime dependencies).
 #pragma once
 #include "keys.h"
-#include <algorithm>
 #include <string>
 
 enum DisplayMode { DISPLAY_WINDOW = 0, DISPLAY_BORDERLESS, DISPLAY_FULLSCREEN };
@@ -110,7 +109,7 @@ inline int settings_aa(const Settings& s) {
     return s.anti_aliasing == AA_SSAA2 ? (int)AA_MSAA2 : s.anti_aliasing == AA_SSAA4 ? (int)AA_MSAA4 : s.anti_aliasing;
 }
 // xBR and AI redraw pixel art: only what the game still draws itself is left for them
-inline int settings_tex_filter(const Settings& s) { return settings_hd(s) ? std::min(s.texture_filter, (int)TEX_BILINEAR) : s.texture_filter; }
+inline int settings_tex_filter(const Settings& s) { return settings_hd(s) && s.texture_filter > TEX_BILINEAR ? (int)TEX_BILINEAR : s.texture_filter; }
 // 15-bit colour shows as bands in the HD shades, which have no dithering
 inline bool settings_true_color(const Settings& s) { return s.true_color || settings_hd(s); }
 // whole-number zoom keeps the original's pixels all one size
