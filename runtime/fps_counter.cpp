@@ -47,6 +47,7 @@ int platform_private_mb();
 void fps_game_frame() {} // the game's own rate is no longer shown
 
 void fps_frame_presented() {
+    timing_picture();
     static const long long hz = plat_tick_hz();
     const long long now = plat_ticks();
     s_presents.hit(now);

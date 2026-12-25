@@ -732,6 +732,7 @@ bool too_big(const Vertex& a, const Vertex& b, const Vertex& c) { // the GPU dro
 // frame B, each vertex moved back towards where it was in A (the frame before B) by (1 - t) (see displacements),
 // drawn into the display area of the newest frame
 void draw(const Frame& A, const Frame& B, float t) {
+    const TimingScope timing(TIME_BETWEEN);
     const int dx = s_cur.ox - B.ox, dy = s_cur.oy - B.oy; // B's buffer -> the one on screen
     const float back = 1 - t;
     const float tc = std::min(t, 1.0f); // colours never go past B's

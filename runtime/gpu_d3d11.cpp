@@ -577,14 +577,39 @@ struct D3DRenderer : HwRenderer {
         xc_bakes.clear();
     }
 
+    // Like the other renderer, a batch keeps the primitives of every blending and scissor that follow one another (runs):
+    // its vertices go to the graphics card once, and a run is a Draw with its own state. One batch for each was hundreds of
+    // them in an HD picture, each setting all of the state again.
+    bool joins() const override { return true; }
+    void draw_run(const Run& run, UINT first, UINT n) {
+        const D3D11_RECT sc = {run.scissor.x0, run.scissor.y0, run.scissor.x1, run.scissor.y1};
+        ctx->RSSetScissorRects(1, &sc);
+        batch_mode = run.mode; batch_over = run.over; // blend_source(), blend_target()
+        const float to = blend_target(), bf[4] = {to, to, to, 1.0f};
+        if (run.kind == 0) {
+            set_cb(0, 1.0f);
+            ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
+            ctx->Draw(n, first);
+        } else if (run.kind == 1) {
+            set_cb(0, blend_source());
+            ctx->OMSetBlendState(bs_mode[batch_mode], bf, 0xFFFFFFFF);
+            ctx->Draw(n, first);
+        } else {
+            set_cb(1, 1.0f);
+            ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
+            ctx->Draw(n, first);
+            set_cb(2, blend_source());
+            ctx->OMSetBlendState(bs_mode[batch_mode], bf, 0xFFFFFFFF);
+            ctx->Draw(n, first);
+        }
+    }
+
     void flush() override {
         hd_wait(); // the ground's shapes still being worked out
         if (!xc_bakes.empty()) bake_cells();
         if (batch.empty()) return;
         if (glyph_mips && glyph_srv) { ctx->GenerateMips(glyph_srv); glyph_mips = false; }
         bind_target();
-        const D3D11_RECT bsc = {batch_scissor.x0, batch_scissor.y0, batch_scissor.x1, batch_scissor.y1};
-        ctx->RSSetScissorRects(1, &bsc);
         ctx->IASetInputLayout(layout);
         ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         ctx->VSSetShader(vs, nullptr, 0);
@@ -598,30 +623,21 @@ struct D3DRenderer : HwRenderer {
         ctx->PSSetSamplers(1, 1, &lin_smp);
         UINT stride = sizeof(HwVertex), offset = 0;
         ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
-        size_t done = 0;
-        while (done < batch.size()) {
-            size_t n = std::min(batch.size() - done, (size_t)(VB_SIZE / 6 * 6)); // whole triangles
+        if (batch.size() > run_from) runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor});
+        timing_batch(runs.size(), batch.size());
+        for (size_t done = 0, r0 = 0; done < batch.size();) {
+            const size_t n = std::min(batch.size() - done, (size_t)(VB_SIZE / 6 * 6)), start = done; // whole triangles
             UINT first;
             if (!vb_write(batch.data() + done, n, first)) break;
-            const float to = blend_target(), bf[4] = {to, to, to, 1.0f};
-            if (batch_kind == 0) {
-                set_cb(0, 1.0f);
-                ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
-                ctx->Draw((UINT)n, first);
-            } else if (batch_kind == 1) {
-                set_cb(0, blend_source());
-                ctx->OMSetBlendState(bs_mode[batch_mode], bf, 0xFFFFFFFF);
-                ctx->Draw((UINT)n, first);
-            } else {
-                set_cb(1, 1.0f);
-                ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
-                ctx->Draw((UINT)n, first);
-                set_cb(2, blend_source());
-                ctx->OMSetBlendState(bs_mode[batch_mode], bf, 0xFFFFFFFF);
-                ctx->Draw((UINT)n, first);
-            }
             done += n;
+            for (size_t r = r0; r < runs.size() && runs[r].from < done; r++) { // the runs with vertices among these
+                const size_t end = r + 1 < runs.size() ? runs[r + 1].from : batch.size(), a = std::max(start, runs[r].from), b = std::min(done, end);
+                if (end <= done) r0 = r + 1;
+                if (b > a) draw_run(runs[r], first + (UINT)(a - start), (UINT)(b - a));
+            }
         }
+        runs.clear();
+        run_from = 0;
         batch.clear();
         ID3D11ShaderResourceView* none = nullptr;
         ctx->PSSetShaderResources(0, 1, &none);

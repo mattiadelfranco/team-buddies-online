@@ -432,6 +432,7 @@ static void wait_until(long long t) {
         }
     }
     s_paced += now - from;
+    timing_add(TIME_PACE, now - from);
     static const int stats = getenv("TB_PACE_STATS") ? std::max(1, atoi(getenv("TB_PACE_STATS"))) : 0;
     if (stats) {
         static long long n, sum, most, over;

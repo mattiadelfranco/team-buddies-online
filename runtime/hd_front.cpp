@@ -667,6 +667,7 @@ void paint() {
         lock.unlock();
         const long long t0 = plat_ticks();
         hd_menu(p, w, h, f.m);
+        timing_add(TIME_MENU, plat_ticks() - t0);
         if (told) plog("hd menu: screen %d drawn in %.1f ms at %d x %d (%zu pictures, %zu texts)\n", f.m.state,
                        (double)(plat_ticks() - t0) * 1000 / (double)plat_tick_hz(), w, h, f.m.pics.size(), f.m.texts.size());
         lock.lock();

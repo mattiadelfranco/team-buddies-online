@@ -23,6 +23,20 @@ void plog(const char* fmt, ...);
 void log_once(const char* key, const char* fmt, ...);
 [[noreturn]] void fatal(const char* fmt, ...);
 
+// timing_log.cpp: where a second goes, written to timing.txt (timing_log in the ini); all of these do nothing while it is off
+enum { TIME_PACE, TIME_PRESENT, TIME_LIST, TIME_BETWEEN, TIME_MENU, TIME_KINDS };
+bool timing_on();
+void timing_add(int kind, long long ticks);         // so long (plat_ticks) spent on that
+void timing_batch(size_t draws, size_t vertices);   // a batch sent to the graphics card
+void timing_gpu(const char* name);                  // the graphics card's name, once
+void timing_picture();                              // a picture has been shown
+struct TimingScope { // from here to the end of the block
+    int kind;
+    long long from;
+    explicit TimingScope(int k);
+    ~TimingScope();
+};
+
 // ------------------------------------------------------------------ settings (teambuddies.ini)
 #include "settings.h"
 
