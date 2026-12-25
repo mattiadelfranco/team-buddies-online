@@ -698,8 +698,11 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     void flush() override {
-        if (batch.empty() && card.draws.empty()) { if (!xc_bakes.empty()) bake_cells(); return; }
+        const double t0 = Stats::on() ? Stats::now() : 0;
+        hd_wait(); // the ground's shapes still being worked out
         const double t = Stats::on() ? Stats::now() : 0;
+        stats.ground += t - t0;
+        if (batch.empty() && card.draws.empty()) { if (!xc_bakes.empty()) bake_cells(); return; }
         send();
         if (Stats::on()) stats.send += Stats::now() - t;
     }
@@ -712,6 +715,7 @@ struct SdlGpuRenderer : HwRenderer {
         const Uint32 tris = card.draws.empty() ? 0 : card_send();
         size_t ground = 0;
         if (Stats::on()) { stats.vertices += (long long)batch.size(); stats.runs += (long long)runs.size(); stats.draws += (long long)card.draws.size(); }
+        timing_batch(runs.size(), batch.size());
         for (size_t done = 0, first = 0; done < batch.size();) {
             const size_t n = std::min(batch.size() - done, (size_t)VB_CHUNK), start = done;
             Uint32 off;

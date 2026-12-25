@@ -2,8 +2,17 @@
 
 ## 0.18.1 - 2026-12-25
 
+### Added
+- `timing_log = true` in `teambuddies.ini` writes a line a second to `timing.txt`: the pictures shown, the waits and what the
+  graphics cost, with the PC's processor, graphics card and settings. For a report of a slow game; nothing personal is in it.
+
 ### Changed
 - Online: everyone needs this version, older ones cannot join it (PROTO 35).
+- HD graphics are faster, with the same picture: the ground is worked out on several processor threads, and a picture between
+  two of the game's (frame rate above the original) takes less than half the time it did.
+- The HD menus are painted about five times faster at high resolutions, where every move of the selection took a moment.
+- Windows: the graphics card gets a picture's triangles in a few large pieces, as on Linux and macOS, not in hundreds of small
+  ones each with a buffer of its own.
 
 ### Fixed
 - Custom levels with many things on them: a turret could be drawn as another vehicle, and the computer's teams stood still. The game

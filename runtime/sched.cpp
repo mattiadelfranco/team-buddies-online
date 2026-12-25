@@ -329,7 +329,7 @@ static void dma_run(int n) {
         const bool views = view_list_begin(); // online: the list may hold another player's view
         hd_over_list_begin();                  // the marks over things (hd_over.cpp)
         static std::vector<HdVertex> mark;
-        hd_src_list(addr);                     // the HD look: what each packet is (hd_source.cpp)
+        { const TimingScope timing(TIME_LIST); hd_src_list(addr); } // the HD look: what each packet is (hd_source.cpp)
         auto send = [&](u32 at) {
             const u32 cnt = r32(at) >> 24;
             buf.resize(cnt);

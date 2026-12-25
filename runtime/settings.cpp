@@ -98,6 +98,7 @@ void settings_load(const std::string& path) {
     }
     B("vsync", s.vsync);
     B("show_fps", s.show_fps);
+    B("timing_log", s.timing_log);
     B("show_ping", s.show_ping);
     if (kv.count("frame_rate")) {
         const std::string& v = kv["frame_rate"];
@@ -247,6 +248,9 @@ bool settings_save(const std::string& path) {
         f << "; FPS counter in the top-left corner: renderer, frames shown per second, frame time, memory\n";
         f << "; (Shift+F10)\n";
         f << "show_fps = " << b(s.show_fps) << "\n";
+        f << "; timing_log: a line a second in timing.txt, beside this file: pictures shown, waits, what the graphics cost.\n";
+        f << "; To send with a report of a slow game; nothing personal is in it\n";
+        f << "timing_log = " << b(s.timing_log) << "\n";
         f << "; online: the other players' ping in the top-right corner\n";
         f << "show_ping = " << b(s.show_ping) << "\n";
         f << "; frame_rate: original (gameplay runs at 30), 60, 120, 144, 165, 240... or monitor: in-between frames are\n";
