@@ -57,8 +57,8 @@ cl %CFLAGS% /MP /c "%GEN%\*.cpp" /Fo"%GENOBJ%\\" || exit /b 1
 :runtime
 call :shaders || exit /b 1
 echo === compiling runtime
-rem with the SDL GPU renderer of Linux and macOS, which draws with Direct3D 12 here (the setting graphics_api)
-cl %CFLAGS% /I"%ROOT%third_party\SDL3\include" /MP /c "%ROOT%runtime\*.cpp" "%ROOT%runtime\sdl\gpu_sdlgpu.cpp" "%ROOT%runtime\sdl\sdl_present.cpp" /Fo"%OBJ%\\" || exit /b 1
+rem with the SDL GPU renderer of Linux and macOS, which draws with Direct3D 12 here, or else Vulkan
+cl %CFLAGS% /I"%ROOT%third_party\SDL3\include" /MP /c "%ROOT%runtime\*.cpp" "%ROOT%runtime\sdl\gpu_sdlgpu.cpp" "%ROOT%runtime\sdl\sdl_present.cpp" "%ROOT%runtime\sdl\sdl_plain.cpp" /Fo"%OBJ%\\" || exit /b 1
 del /q "%OBJ%\recomp.obj" 2>nul
 
 rc /nologo /fo "%ROOT%build\game.res" "%ROOT%runtime\game.rc" || exit /b 1
@@ -92,7 +92,7 @@ del /q "%ROOT%build\sdl\*.obj" 2>nul
 set SDLSRC=
 for %%f in ("%ROOT%runtime\*.cpp") do (
     set "n=%%~nxf"
-    if /i not "!n!"=="platform.cpp" if /i not "!n!"=="gpu_d3d11.cpp" if /i not "!n!"=="netplay_ui.cpp" if /i not "!n!"=="icon_atlas.cpp" set SDLSRC=!SDLSRC! "%%f"
+    if /i not "!n!"=="platform.cpp" if /i not "!n!"=="netplay_ui.cpp" if /i not "!n!"=="icon_atlas.cpp" set SDLSRC=!SDLSRC! "%%f"
 )
 for %%f in ("%ROOT%runtime\sdl\*.cpp") do set SDLSRC=!SDLSRC! "%%f"
 cl %CFLAGS% /I"%ROOT%third_party\SDL3\include" /MP /c !SDLSRC! /Fo"%ROOT%build\sdl\\" || exit /b 1
@@ -105,26 +105,16 @@ xcopy /d /y /q "%ROOT%hd\hd_arms.dat" "%ROOT%build\hd\" >nul || exit /b 1
 echo === done: %ROOT%build\TeamBuddiesSDL.exe
 exit /b 0
 
-rem the precompiled Direct3D shaders must be made from the HLSL the game embeds: the game would skip stale ones and
-rem compile at start (seconds), so a build with them stops here. The Direct3D 12 ones have no such way out: they must be there
+rem the precompiled Direct3D 12 shaders must be made from the HLSL at hand (LF line ends, .gitattributes)
 :shaders
 for %%s in (gpu present) do (
     set "HS="
     set "DS=none"
-    for /f "tokens=3" %%h in ('findstr /b /i /c:"#define %%s_HLSL_SHA256 " "%ROOT%runtime\shaders\%%s_hlsl.inc"') do set "HS=%%~h"
-    if exist "%ROOT%runtime\shaders\%%s_dxbc.inc" (
-        for /f "tokens=3" %%h in ('findstr /b /i /c:"#define %%s_DXBC_SHA256 " "%ROOT%runtime\shaders\%%s_dxbc.inc"') do set "DS=%%~h"
-        if not "!DS!"=="!HS!" (
-            echo error: runtime\shaders\%%s_dxbc.inc was not made from the HLSL in runtime\shaders\%%s_hlsl.inc
-            echo        run tools\build_shaders.py ^(it needs fxc.exe from the Windows SDK^), then build again
-            exit /b 1
-        )
-    ) else echo note: no runtime\shaders\%%s_dxbc.inc, the game compiles those shaders at start ^(tools\build_shaders.py makes it^)
-    set "DS=none"
+    for /f %%h in ('certutil -hashfile "%ROOT%runtime\shaders\%%s.hlsl" SHA256 ^| findstr /r /i "^[0-9a-f]*$"') do set "HS=%%h"
     if exist "%ROOT%runtime\sdl\shaders_d3d12.inc" for /f "tokens=3" %%h in ('findstr /b /i /c:"#define %%s_D3D12_SHA256 " "%ROOT%runtime\sdl\shaders_d3d12.inc"') do set "DS=%%~h"
-    if not "!DS!"=="!HS!" (
-        echo error: runtime\sdl\shaders_d3d12.inc is missing or was not made from the HLSL in runtime\shaders\%%s_hlsl.inc
-        echo        run tools\build_shaders.py, then build again
+    if /i not "!DS!"=="!HS!" (
+        echo error: runtime\sdl\shaders_d3d12.inc is missing or was not made from runtime\shaders\%%s.hlsl
+        echo        run tools\build_shaders.py ^(it needs fxc.exe from the Windows SDK^), then build again
         exit /b 1
     )
 )
