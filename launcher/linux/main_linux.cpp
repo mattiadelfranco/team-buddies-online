@@ -300,6 +300,10 @@ static bool spawn(const std::wstring& exe, const std::wstring& dir, const std::v
     posix_spawn_file_actions_destroy(&fa);
     return err == 0;
 }
+static std::atomic<pid_t> s_game_pid{0};
+void stop_game() {
+    if (const pid_t pid = s_game_pid) kill(pid, SIGKILL);
+}
 bool start_game(const std::wstring& exe, const std::wstring& dir, const std::vector<std::string>& args, std::wstring& err,
                 bool hide) {
     pid_t pid = 0;
@@ -309,7 +313,11 @@ bool start_game(const std::wstring& exe, const std::wstring& dir, const std::vec
         return false;
     }
     if (hide) hide_window();
+    s_game_pid = pid;
     std::thread([pid] {
+        siginfo_t si;
+        while (waitid(P_PID, (id_t)pid, &si, WEXITED | WNOWAIT) < 0 && errno == EINTR) {}
+        s_game_pid = 0; // before its number is free for another program
         int st = 0;
         while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
         post(MSG_GAME_EXITED, WIFEXITED(st) ? WEXITSTATUS(st) : WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 1);

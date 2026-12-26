@@ -217,6 +217,7 @@ int main(int argc, char** argv) {
         if (!strcmp(argv[i], "--map-pictures")) return cd_map_pictures(argv[i + 1]) > 0 ? 0 : 1;
     for (int i = 1; i + 1 < argc; i++) // --editor-data DIR: the level editor's files from the disc (cdrom.cpp)
         if (!strcmp(argv[i], "--editor-data")) return cd_editor_data(argv[i + 1]) > 0 ? 0 : 1;
+    { void platform_start_watchdog(); platform_start_watchdog(); } // before the window and the graphics: a start that hangs there says where
     launcher_link_start(argc, argv); // before the window: --background creates it hidden
     if (!platform_init()) fatal("Cannot create the game window");
     g_renderer = nullptr;
@@ -230,7 +231,6 @@ int main(int argc, char** argv) {
     // --battle-now: straight into a battle on this PC (online_menu.cpp), the intro unseen like skip_intro
     if (quick_battle_args(argc, argv) || g_settings.skip_intro) platform_restart_hide(); // logos and movies run unseen
     power_on(exe);
-    { void platform_start_watchdog(); platform_start_watchdog(); }
     plog("starting game\n");
     for (;;) {
         try {
