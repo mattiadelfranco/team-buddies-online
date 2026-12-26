@@ -30,7 +30,7 @@ struct Mine {                  // a map of the signed-in author, as its newest v
     bool hd = false;
     bool withdrawn = false, published = false;  // published: a version of it is in the catalogue
 };
-struct Ask {                   // what Explore shows
+struct Ask {                   // what Get maps shows
     std::string text, mode;    // mode: "" all
     std::string graphics;      // sd, hd; "" both
     bool popular = false;

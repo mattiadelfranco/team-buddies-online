@@ -1,4 +1,4 @@
-// community_page.h - the launcher's Community page: Explore (the maps players shared), a map's own page, My maps (sharing
+// community_page.h - the launcher's Community page: Get maps (what players shared), a map's own page, Share yours (sharing
 // and the author's account) and the questions they ask. What it needs from app.cpp comes in CommunityApp; what it knows
 // comes from community.h.
 #pragma once
@@ -23,9 +23,11 @@ struct CommunityApp {
     void (*fit)(std::wstring, Rc, Font, unsigned) = nullptr;        // a text cut to its box
     bool (*pictures)(Rc, int base, const std::string& id, float radius) = nullptr; // id "": the game's map's
     void (*play)(const std::string& id) = nullptr;
+    void (*make)() = nullptr;                                       // to the Maps page
 };
 void community_draw(const CommunityApp& a);
 void community_dialog(const CommunityApp& a); // over the page
+void community_open(bool share);              // the page is about to show: on Share yours, or on Get maps
 bool community_modal();                       // a question is open
 void community_char(wchar_t c);               // a typed character
 void community_enter();

@@ -57,12 +57,12 @@ The **Community** page (`launcher/community_page.cpp`, `launcher/community.cpp`)
 and shares yours. Its server (`https://maps.tbonline.it`, a repository of its own) holds no level: only its recipe
 (`docs/RECIPE_FORMAT.md`) and the pictures and music its author added.
 
-- **Explore**: no account needed. Get asks for the recipe and its files, checks each one's SHA-256, puts the level together
+- **Get maps**: no account needed. Get asks for the recipe and its files, checks each one's SHA-256, puts the level together
   from the player's disc, checks that the package is the one that was approved and writes `maps/<id>.tbmap`. A level of your
   own with that id is only replaced after a question, and stays beside it as `.bak`. `maps/community.txt` holds what came
   from here (id and SHA-256): a newer version shows Update. The SD or HD label is the manifest's `graphics`: what the map was
   made for, not a limit.
-- **My maps**: sign in with Discord, in the browser. The launcher listens on 127.0.0.1 and gets a code that works once, with
+- **Share yours**: sign in with Discord, in the browser. The launcher listens on 127.0.0.1 and gets a code that works once, with
   the secret only it knows (RFC 8252, PKCE). The sign-in is kept in `community.key`, for this user only. Share makes the
   recipe and says what will be sent before it goes; every version waits for a person's approval.
 - A level taken back for being harmful leaves `maps/` (renamed `.off`) the next time the page opens, or the launcher starts
