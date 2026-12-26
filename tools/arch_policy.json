@@ -17,14 +17,14 @@
     },
     {
       "id": "launcher-runtime",
-      "why": "the launcher links only these runtime sources (build.sh, build_mac.sh, build.bat): settings.h says 'no other runtime dependencies'; from server/ only the protocol header, for its ONLINE page's room list (launcher/online.cpp); runtime/tbmap.* (standard library and files.h only) reads the Maps page's custom levels",
+      "why": "the launcher links only these runtime sources (build.sh, build_mac.sh, build.bat): settings.h says 'no other runtime dependencies'; from server/ only the protocol header, for its ONLINE page's room list (launcher/online.cpp); runtime/tbmap.* (standard library and files.h only) reads the Maps page's custom levels, runtime/mp3.* (standard library and dr_mp3 only) decodes its song",
       "kind": "includes",
       "sources": ["launcher/*", "launcher/linux/*", "runtime/settings.*", "runtime/keys.h", "runtime/files.h",
                   "runtime/platform_compat.h", "runtime/sdl/app_icon.*", "runtime/tbmap.*", "runtime/tbmap_level.cpp"],
       "search": ["runtime", "launcher", "third_party/stb", "third_party/SDL3/include"],
       "allowed": ["launcher/", "third_party/stb/", "third_party/SDL3/", "runtime/settings.h", "runtime/keys.h",
                   "runtime/files.h", "runtime/platform_compat.h", "runtime/sdl/app_icon.h", "runtime/sdl/app_icon.inc",
-                  "runtime/tbmap.h", "server/tbmatch_proto.h"]
+                  "runtime/tbmap.h", "runtime/mp3.h", "server/tbmatch_proto.h"]
     },
     {
       "id": "windows-headers",

@@ -423,7 +423,7 @@ static SDL_HitTestResult SDLCALL hit_test(SDL_Window*, const SDL_Point* p, void*
         if (s.x || s.y) return k_side[s.y + 1][s.x + 1];
     }
 #endif
-    return y < kTitleH && x < ui::W - 148 ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
+    return y < kTitleH && x < ui::W - winsize::kTitleButtons ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
 }
 
 // the window for the screen it is on: at the size it was left at (window_size.h)

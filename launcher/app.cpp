@@ -13,6 +13,7 @@
 #include "community_page.h"
 #include "account_page.h"
 #include "first_start.h"
+#include "music.h"
 #include "tbmap.h"
 #include "window_size.h"
 #include <SDL3/SDL.h>
@@ -46,7 +47,7 @@ static const wchar_t* const kSiteUrl = L"https://www.tbonline.it"; // the projec
 static const wchar_t* const kGameRepoUrl = L"https://github.com/mattiadelfranco/team-buddies-online"; // the code: this game's, and the level editor's
 static const wchar_t* const kEditorRepoUrl = L"https://github.com/mattiadelfranco/teambuddies-level-editor";
 static const float kNavW = 248, kFooterH = 80;
-enum { TIMER_POLL = 1, TIMER_SNACK, TIMER_PROGRESS, TIMER_DLG_PAD, TIMER_ROOM, TIMER_PICS, TIMER_EDITOR };
+enum { TIMER_POLL = 1, TIMER_SNACK, TIMER_PROGRESS, TIMER_DLG_PAD, TIMER_ROOM, TIMER_PICS, TIMER_EDITOR, TIMER_MUSIC };
 
 // ---------------------------------------------------------------- text helpers
 static std::wstring file_name(const std::wstring& p) {
@@ -456,6 +457,15 @@ static std::wstring game_missing() {
     return game_name() + L" is missing from this folder.";
 }
 
+// The launcher's song (music.h): while a game shows, it is silent. A room's game that waits unseen (s_room, not playing) leaves it on.
+static bool s_music_ready; // the window is up: opening the sound device must not hold it back
+static void music_follow() {
+    if (!s_music_ready) return;
+    const bool game = s_game && (!s_room || s_rv.playing);
+    music_want(g_settings.launcher_music && !game,
+               0.5f * std::min(g_settings.volume, 100) / 100); // the game's own level is for a game
+}
+
 // args: the ONLINE page's room to go to (none: the game as usual); hide: the launcher hides at once
 static void start(const std::vector<std::string>& args, bool hide) {
     if (s_game) return;
@@ -484,6 +494,7 @@ static void start(const std::vector<std::string>& args, bool hide) {
         return;
     }
     s_game = true;
+    music_follow();
     ui::close_popup();
 }
 
@@ -511,7 +522,9 @@ static void game_exited(int code) {
     s_solo_again = false;
     const bool hd = g_settings.hd_graphics, aa_chosen = g_settings.aa_chosen;
     const int aa = g_settings.anti_aliasing;
+    const bool music = g_settings.launcher_music;
     settings_load(s_ini); // the game saves hotkey changes (F2-F11) on exit
+    if (g_settings.launcher_music != music) { g_settings.launcher_music = music; save(); } // switched while the game was open: it wrote it as it was
     if (s_hd_touched) { // and the HD graphics as it had them when it started
         g_settings.hd_graphics = hd;
         if (hd) g_settings.renderer = 1;
@@ -720,7 +733,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_PICK_TILE = 1000, // + map: the map picker's tiles
     ID_TOYS_TILE = 1100, // + choice: the toys picker's tiles
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
-    ID_HD = 910, ID_ROOM_TAB = 912, ID_MAX = 916,                                                          // the footer's HD switch
+    ID_HD = 910, ID_ROOM_TAB = 912, ID_MAX = 916, ID_MUSIC,                                                          // the footer's HD switch
 };
 
 static float content_w() { return std::min(ui::W - kNavW - 80, 980.0f); } // on a large window: a column in the middle
@@ -894,6 +907,19 @@ static void title_bar() {
     using namespace ui;
     if (first_start_on()) look::use_night();
     else look::use_ground();
+    if (music_can()) { // the song's switch; none on a PC without sound
+        const bool on = g_settings.launcher_music;
+        const Rc r = {W - winsize::kTitleButtons + 4, 6, 112, 30};
+        fill(r, 0x99000820, 15); // dark enough for white on every ground
+        state_layer(r, ID_MUSIC, 0xFFFFFFFF, 15);
+        icon(on ? ic::sound : ic::sound_off, {r.x + 8, r.y, 24, r.h}, 0xFFFFFFFF);
+        text(on ? L"Music on" : L"Music off", {r.x + 36, r.y, r.w - 38, r.h}, F_LABEL, 0xFFFFFFFF);
+        if (clicked(ID_MUSIC, r)) {
+            g_settings.launcher_music = !on;
+            save();
+            request_frame();
+        }
+    }
     if (icon_button(ID_MIN, {W - 144, 0, 48, 40}, ic::minimize, kInk)) plat::minimize();
     if (icon_button(ID_MAX, {W - 96, 0, 48, 40}, plat::maximized() ? ic::restore : ic::maximize, kInk)) plat::maximize();
     if (icon_button(ID_CLOSE, {W - 48, 0, 48, 40}, ic::close, 0xFFC42B1C)) plat::close();
@@ -1976,6 +2002,7 @@ static void room_tick() {
     }
     if (s_rv.playing) plat::hide_window();      // the match's window is up
     else if (s_rv.between) plat::show_window(); // a battle is over: the next one is picked here
+    music_follow();
     if (s_rv.solo && s_rv.playing) s_solo_again = true; // when the battle ends the game ends: the room comes back
     plat::redraw();
 }
@@ -4177,6 +4204,7 @@ static bool draw_first_start() {
 }
 
 static void draw() {
+    music_follow();
     if (!ui::begin_frame()) return;
     if (draw_first_start()) return;
     pics_tick({});   // the maps' pictures, made once a launcher run
@@ -4865,6 +4893,7 @@ void app_init(const AppStart& st) {
 
 void app_start() {
     tell_first_start(false);
+    plat::set_timer(TIMER_MUSIC, 300);
     plat::set_timer(TIMER_POLL, 1500); // controllers and memory cards (and the files an update left)
     // test harness: TB_EDITOR_TEST=new:<map> (the Maps page's From a game map on one of the game's maps), empty (Empty map), ai (Create with AI) or a .tbmap
     // (Edit on it)
@@ -4902,6 +4931,7 @@ void app_window_size(int w, int h, bool maximized) {
 void app_timer(int id) {
     if (id == TIMER_DLG_PAD) { dlg_test(); dlg_pads(); return; } // draws only on a press
     if (id == TIMER_POLL) { check_pads(); check_saves(); cleanup_tick(); }
+    if (id == TIMER_MUSIC) { plat::kill_timer(TIMER_MUSIC); s_music_ready = true; }
     if (id == TIMER_SNACK) plat::kill_timer(TIMER_SNACK); // the snackbar's time is up: draw it away
     if (id == TIMER_ROOM) { room_tick(); return; }
     if (id == TIMER_PICS) { plat::redraw(); return; } // the map pictures are being made: read them when they are
@@ -4956,6 +4986,7 @@ bool app_can_close() {
 void app_shutdown() {
     if (s_room && !s_rv.playing) room_link_send("leave"); // a room's game waits unseen: without the launcher nobody could end it
     ed_stop(); // the editor's server goes with the launcher
+    music_stop();
     first_start_stop(); // and a game being made: the next start goes on with it
     SDL_Quit();
 }
