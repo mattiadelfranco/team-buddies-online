@@ -25,8 +25,6 @@
 ### Fixed
 - HD graphics with a frame rate above the original: hanging trees (Japanese maps) turned black in every other picture, and the line
   around the crowns of trees changed its colour.
-
-### Fixed
 - Online, between two battles: the host's *Next battle* in the launcher did nothing, the room stayed where it was. The battle picked
   there starts again for everyone.
 
