@@ -13,6 +13,7 @@ void hud_view_sent(int view, int src);               // the list going out shows
 void hud_view_list_end();
 void hud_view_frame();                               // a frame was shown
 float hud_view_boxes_unit(double vh);                 // the build boxes' unit: smaller in split screen, like their view
+int hud_view_rows();                                  // how many counters the first view has: 2 (health, ammo), 3 with the team's base
 int hud_views_count();                               // how many views that frame has, 0 outside a battle
 bool hud_views_shown();                              // the frame shown has a battle HUD drawn here
 // into slots out[0] to out[HUD_VIEW_OVERLAYS - 1] (nullptr: nothing), over a picture of vw x vh at px0, py0

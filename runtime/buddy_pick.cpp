@@ -1,0 +1,134 @@
+// buddy_pick.cpp - a click on a buddy's pod, at the top right of the battle's HUD (hud_views.cpp draws them), steers him.
+//
+// The game goes from buddy to buddy with one button, in the order of the team's list: a unit that reads it as pressed
+// (ENG 80055CB4, bit 80 of +586 held and +588 newly pressed) asks for the next one at its player's +16, and ENG 800A0454, once
+// a tick, does the change: the camera, the HUD, who the computer steers, and a wait of 6 ticks before another. A pick is
+// that same press, seen by the player's unit alone, and the buddy clicked in the place of the next one in the list. So it is
+// possible exactly when the game's own button is, and everything else about the change is the game's.
+// The pick goes out as this machine's own pad input of one frame, before netplay_sync, as the build boxes' (build_hud.cpp): all
+// four directions at once, which no pad can press, with SELECT to tell it from theirs (not START: netplay_sync takes that off
+// the pads in a battle), and the buddy's place in the team's list
+// (team +56, 8 of them) in the four shape buttons. After netplay_sync every machine takes it off that player's pad and
+// carries it out at the same frame. It waits up to a second for the game to allow the change (thrown about, the 6 ticks).
+#include "platform_common.h"
+#include "rec.h"
+#include "region.h"
+#include <mutex>
+
+namespace {
+
+const u32 BATTLE_STATE = ra(0x800BDF8Cu); // 1: running
+const u32 TEAM_UNITS = 56, UNIT_FLAGS2 = 264, UNIT_HELD = 586, UNIT_PRESSED = 588, UNIT_TEAM = 792;
+const u32 GONE = 0x300;       // +264: dead or dying, passed over by the game too
+const u16 NEXT_BUDDY = 0x80;  // the game's bit in +586 and +588
+const u16 DPAD = PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT, SHAPES = PAD_TRIANGLE | PAD_CIRCLE | PAD_CROSS | PAD_SQUARE;
+const int PLACES = 8, WAIT_FRAMES = 60, PLAYERS = 8;
+
+inline bool in_ram(u32 a) { return a >= 0x80000000u && a < 0x80000000u + RAM_BYTES; }
+
+// every machine's, from the players' inputs: the unit a player asked for and for how many more frames
+struct Want { u32 unit = 0; int frames = 0; } s_want[PLAYERS];
+
+// this machine's side
+int s_place = -1; // to send with the next frame's input
+bool s_mouse_prev;
+std::mutex s_mx;  // shared with the presenter
+BuddyPods s_pods;
+int s_hot = -1;
+
+bool in_battle() {
+    return mem_read32(BATTLE_STATE) == 1 && rec_loaded_overlays().find("GAME") != std::string::npos;
+}
+
+int pod_at(int x, int y) { // s_mx held; its index, -1 none
+    for (int i = 0; i < s_pods.n; i++)
+        if (x >= s_pods.x[i] && y >= s_pods.y[i] && x < s_pods.x[i] + s_pods.w[i] && y < s_pods.y[i] + s_pods.h[i]) return i;
+    return -1;
+}
+
+// the buddy player p can go on to in that place of his team's list, 0 if none
+u32 buddy_in(int p, int place) {
+    const u32 now = unit_of_player(p), team = now ? mem_read32(now + UNIT_TEAM) : 0;
+    const u32 u = in_ram(team) ? mem_read32(team + TEAM_UNITS + 4 * (u32)place) : 0;
+    return in_ram(u) && u != now && !(mem_read32(u + UNIT_FLAGS2) & GONE) ? u : 0;
+}
+
+} // namespace
+
+void buddy_pick_pods(const BuddyPods& pods) {
+    std::lock_guard<std::mutex> g(s_mx);
+    s_pods = pods;
+}
+
+bool buddy_pick_under(int x, int y) {
+    std::lock_guard<std::mutex> g(s_mx);
+    return pod_at(x, y) >= 0;
+}
+
+int buddy_pick_hot() {
+    std::lock_guard<std::mutex> g(s_mx);
+    return s_hot;
+}
+
+void buddy_pick_input() {
+    const bool battle = in_battle() && !netplay_warping() && !battle_over() && !online_pause_open();
+    int mx = -1, my = -1, hot = -1;
+    bool down = false;
+    const bool have = hud_mouse(mx, my, down), click = have && down && !s_mouse_prev;
+    s_mouse_prev = have && down;
+    {
+        std::lock_guard<std::mutex> g(s_mx);
+        const int i = battle && have ? pod_at(mx, my) : -1;
+        s_hot = hot = i >= 0 ? s_pods.place[i] : -1;
+    }
+    if (!battle) { s_place = -1; return; }
+    if (click && hot >= 0) s_place = hot;
+    PadState& pad = g_pads[0];
+    if (s_place < 0 || (pad.buttons & DPAD) == DPAD) return; // a pick in the build boxes goes first
+    if (buddy_in(netplay_active() ? netplay_local_slot() : 0, s_place))
+        pad.buttons = (u16)((pad.buttons & ~SHAPES) | DPAD | PAD_SELECT | (s_place << 12));
+    s_place = -1;
+}
+
+void buddy_pick_apply() {
+    const bool battle = in_battle();
+    for (int p = 0; p < PLAYERS; p++) {
+        Want& w = s_want[p];
+        if (!battle || (w.frames > 0 && --w.frames == 0)) w = Want{};
+        PadState& pad = g_pads[p];
+        if ((pad.buttons & (DPAD | PAD_SELECT)) != (DPAD | PAD_SELECT)) continue;
+        const int place = pad.buttons >> 12;
+        pad.buttons &= (u16)~(DPAD | SHAPES | PAD_SELECT);
+        const u32 u = battle && place < PLACES ? buddy_in(p, place) : 0;
+        if (!u) continue;
+        w = {u, WAIT_FRAMES};
+        plog("buddy pick: player %d asks for the buddy in place %d\n", p + 1, place);
+    }
+}
+
+// ---------------------------------------------------------------- the game's code calls these (recomp/region_pal.inc)
+// a player's unit has read its pad (ENG 800530E4, after 8009D834): the button that goes on to the next buddy, for a pick
+void buddy_pick_unit(u32 u) {
+    for (int p = 0; p < PLAYERS; p++) {
+        Want& w = s_want[p];
+        if (!w.unit || unit_of_player(p) != u) continue;
+        if (w.unit == u || (mem_read32(w.unit + UNIT_FLAGS2) & GONE)) { w = Want{}; continue; } // there already, or he died
+        mem_write16(u + UNIT_HELD, mem_read16(u + UNIT_HELD) | NEXT_BUDDY);
+        mem_write16(u + UNIT_PRESSED, mem_read16(u + UNIT_PRESSED) | NEXT_BUDDY);
+    }
+}
+
+// the game's player (its record) goes on to `next`: to the one picked
+u32 buddy_pick_next(u32 player, u32 next) {
+    for (int p = 0; p < PLAYERS; p++) {
+        Want& w = s_want[p];
+        const u32 now = w.unit ? unit_of_player(p) : 0;
+        if (!now || mem_read32(view_link_of_player(p) + 8) != player) continue;
+        const u32 u = w.unit;
+        w = Want{};
+        if (mem_read32(u + UNIT_FLAGS2) & GONE) return now; // he died in this very tick: nobody else instead
+        plog("buddy pick: player %d steers him\n", p + 1);
+        return u;
+    }
+    return next;
+}

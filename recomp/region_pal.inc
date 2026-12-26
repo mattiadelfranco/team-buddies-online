@@ -239,6 +239,8 @@ static Patch k_patches[] = {
     {"ENG", 0x8008B7D4u, nullptr, "online_radar_mark_end();"},
     // the mouse aims (battle_mouse.cpp): a buddy that walks almost straight ahead does not look as if he walked backwards
     {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
+    // a player goes on to his next buddy (ENG 800A0454, s3 the player): the one whose pod was clicked (buddy_pick.cpp)
+    {"ENG", 0x800A04E0u, nullptr, "c->r[16] = buddy_pick_next(c->r[19], c->r[16]);"},
     // the menus the port draws (hd_front.cpp): their frame begins, and is built, before it is sent
     {"MNU", 0x800C5C50u, nullptr, "hd_front_begin();"},
     {"MNU", 0x800C5D54u, nullptr, "hd_front_end();"},
@@ -495,7 +497,7 @@ static Hook k_call_hooks[] = {
     // the mouse aims (battle_mouse.cpp): a view's camera is set; a player's unit has read its pad; it has
     // moved and its pose is next; the target found for it
     {"ENG", 0x800A5A60u, "mouse_aim_view(c->r[19]);"},
-    {"ENG", 0x80055BD8u, "mouse_aim_unit(c->r[17]);"},
+    {"ENG", 0x80055BD8u, "buddy_pick_unit(c->r[17]); mouse_aim_unit(c->r[17]);"},
     {"ENG", 0x80056558u, "c->r[19] &= mouse_aim_pose(c->r[17]);"},
     {"ENG", 0x8005A45Cu, "c->r[2] = mouse_aim_target(c->r[16], c->r[2]);"},
     // a vehicle came out of a crate: a turret gets the team of who broke it (turret_kit.cpp)

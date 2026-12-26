@@ -422,6 +422,9 @@ REC_API u32 mouse_aim_pose(u32 u);
 REC_API void mouse_aim_unit_end(CPU* c);
 REC_API u32 mouse_aim_target(u32 u, u32 target);
 REC_API u32 mouse_aim_step(u32 u, u32 turn);
+// buddy_pick.cpp: a unit with its pad read; the buddy a player goes on to, instead of `next`
+REC_API void buddy_pick_unit(u32 u);
+REC_API u32 buddy_pick_next(u32 player, u32 next);
 REC_API bool six_match_step();
 REC_API u32 six_view();
 // online, every battle: the teams' bases in a drawn order (six.cpp); called from the recompiler's patches only while
