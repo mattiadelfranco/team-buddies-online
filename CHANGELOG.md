@@ -17,7 +17,7 @@
 - Online: everyone needs this version, older ones cannot join it (PROTO 36).
 - The buddies' bars at the top right are closer to each other.
 - Launcher: the waiting room online is in sections with icons: the players on top with their buddies, the battle and the match's
-  rules in two tabs, a larger chat beside them, Leave and Start always at the top right. **Offline Battle** has the same order, and
+  rules in two tabs, a larger chat beside them, the way out and Start always at the top right. **Offline Battle** has the same order, and
   shows what the crates hold.
 - Launcher: the Online page's ways to play are three cards, and the rooms in the list have a row each.
 - Launcher: **Maps** keeps the ways to make a map together and says where each of your maps comes from; **Community** is now *Get

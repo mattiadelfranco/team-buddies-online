@@ -2460,7 +2460,7 @@ static bool map_banner(Rc r, int map, float radius) {
 static bool battle_map(Rc r, int map, bool pick) {
     using namespace ui;
     const std::wstring name = map_name(map);
-    if (r.h < 104 || !map_banner(r, map, 12)) {
+    if (r.h < 104) {
         if (pick) look::field(r, false);
         else fill(r, col::surface_low, 10);
         const float ph = std::min(r.h - 12, 90.0f), pw = ph * 4 / 3;
@@ -2475,6 +2475,11 @@ static bool battle_map(Rc r, int map, bool pick) {
         if (pick) icon(ic::chevron, {r.r() - 30, r.y, 20, r.h}, col::on_surface);
     } else {
         const Rc low = {r.x + 2, r.b() - 46, r.w - 4, 44};
+        if (!map_banner(r, map, 12)) { // not drawn yet: the game makes them the first time
+            fill(r, kInk, 12);
+            fill(r.inset(2, 2), col::surface_low, 10);
+            icon(ic::map, {r.x, r.y, r.w, r.h - 46}, col::on_surface_variant, F_ICON_LARGE);
+        }
         push_clip(low);
         fill({low.x, low.y - 20, low.w, low.h + 20}, 0xCC0B1230, 10);
         pop_clip();
@@ -2778,7 +2783,7 @@ static void room_actions(float right, float y, const RoomView& v) {
         }
         right -= 168 + 12;
     }
-    if (button_outlined(ID_ONL_LEAVE, {right - 112, y + 3, 112, 42}, v.stage == 7 ? L"Back" : L"Leave", ic::leave, v.stage != 6)) {
+    if (button_outlined(ID_ONL_LEAVE, {right - 112, y + 3, 112, 42}, v.solo || v.stage == 7 ? L"Back" : L"Leave", v.solo ? ic::back : ic::leave, v.stage != 6)) {
         s_solo_again = false;
         room_link_send("leave");
     }
