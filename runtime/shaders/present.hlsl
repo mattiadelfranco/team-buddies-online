@@ -1,20 +1,16 @@
 // present.hlsl - the last draw of a frame: a region of the picture into the window's viewport (aspect, filtering).
-// One source for Direct3D 11 (platform.cpp, from present_hlsl.inc) and SDL GPU (sdl/sdl_present.cpp: SPIR-V
-// from sdl/shaders_spirv.inc for Vulkan, DXBC from sdl/shaders_d3d12.inc for Direct3D 12, built with SDL_D3D12 defined);
+// For sdl/sdl_present.cpp: SPIR-V from sdl/shaders_spirv.inc for Vulkan, DXBC from sdl/shaders_d3d12.inc for Direct3D 12;
 // run tools/build_shaders.py after editing.
 #ifdef __spirv__
 #define SLOT(n) [[vk::combinedImageSampler]] [[vk::binding(n, 2)]]
 #define CBUFFER [[vk::binding(0, 1)]] cbuffer
+#define FRAG
+#define UBO
 #else
 #define SLOT(n)
 #define CBUFFER cbuffer
-#endif
-#ifdef SDL_D3D12
 #define FRAG , space2
 #define UBO , space1
-#else
-#define FRAG
-#define UBO
 #endif
 CBUFFER C : register(b0 UBO) { float4 uvrect; };
 struct VO { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
