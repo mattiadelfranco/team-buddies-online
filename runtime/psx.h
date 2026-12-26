@@ -285,6 +285,9 @@ struct PadState {
     u8 lx, ly, rx, ry;
     u8 motor_small, motor_big; // rumble requested by the game
 };
+// between battles the host's next battle is a frame of its pad, told by its right stick (launcher_link_input); its
+// second byte is A5 and the buddies: 0 the map's own, else 4 to 6 less 3
+inline bool next_battle_pad(const PadState& p) { return p.rx == 0x5A && p.ry >= 0xA5 && p.ry <= 0xA8; }
 extern PadState g_pads[8];   // players 1-4: port 1 (a pad, or the multitap's slots); 5-8: a second multitap in port 2 (g_six)
 // While the online screens steer the game's menus (online_menu.cpp), the game's pad reads get these buttons with
 // the sticks centred in place of g_pads; frames counts down once an online frame.
@@ -293,6 +296,8 @@ extern PadOverride g_pad_override;
 bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (sio.cpp)
 // more than four players (six.cpp): on in an online session of 5 or 6; port 2 then holds a second multitap
 extern bool g_six;
+void team_max_pick(int map, int most); // the menus: a battle's most buddies a team (0 the map's own), while its map is picked
+void team_max_menu(int map);
 void six_offline(int teams);     // before the machine reset of a battle on this PC with five or six teams (0: it is over)
 void six_online_teams(int teams); // online: the teams of the battle the menus leave for, computer teams too (0: they are back)
 int six_mixed_teams();           // the teams of a battle with five or six and its players as the menus set them, 0 none
@@ -458,12 +463,12 @@ void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto);
 // the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it
 // with START): BATTLE SELECT's rows as the game keeps them (online_menu.cpp BS_*); on = 0: picked in BATTLE SELECT
 const int TOYS_MAP = 25;   // past the TOYS row's 25 choices: the map's own toys (cdrom.cpp map_toys)
-struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0; }; // cpus: computer teams beside the players
+struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 6, 0 the map's own
 // --battle-now (online_menu.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
 // asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id (cdrom.cpp); type 0-3 (Death Match,
 // Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-5 (0 only with
-// two players or more; no more than the map has bases for), -1 as many as the map holds
-struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP; std::string map_id; };
+// two players or more; no more than the map has bases for), -1 as many as the map holds; buddies as in BattleSetup
+struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP, buddies = 0; std::string map_id; };
 extern QuickBattle g_quick;
 extern int g_pad_first;    // the player of the first controller: 0 (with the keyboard), 1 when the battle has one player
                            // more than there are controllers, so the keyboard plays alone
@@ -472,6 +477,7 @@ int cd_pack_file_by_id(const std::string& id);   // BATTLE SELECT's file of the 
 int cd_most_teams();                           // the most teams any map here holds, the custom levels' too: 4 to 6
 std::string cd_toys_lines();                  // what each choice of toys makes, for the launcher (cdrom.cpp)
 std::string cd_pack_id(u32 file);              // the custom level's id at a BATTLE SELECT file, "" none
+int cd_pack_team_max(u32 file);                // its "buddies", the most a team can have, 0 not said or no custom level
 int cd_map_pictures(const std::string& dir);    // --map-pictures: each map from above, as PNGs
 int cd_editor_data(const std::string& dir);     // --editor-data: the disc's files the level editor reads
 void netplay_set_battle(const BattleSetup& b); // this machine's choice for a room it hosts (before START)
