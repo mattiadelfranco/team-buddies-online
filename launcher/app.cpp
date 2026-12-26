@@ -3760,7 +3760,7 @@ static bool editor_strip(Rc r) {
 // a file, played, changed, removed.
 // from the Community, or from the host of a room; the others were made here, or added from a file
 static bool map_downloaded(const MapRow& m) { return m.host || (m.ok && !community::got(plat::to_utf8(m.id)).empty()); }
-static void community_go(bool share) {
+static void community_go(const std::string& share) { // a map's id: to send it
     s_page = 6;
     community_open(share);
     ui::request_frame();
@@ -3827,7 +3827,7 @@ static void page_maps() {
         look::board(r);
         text(s_maps_show ? L"Nothing downloaded yet" : L"No maps yet", {r.x, r.y + 18, r.w, 26}, F_HEAD, col::on_surface, A_CENTER);
         text(s_maps_show ? L"Maps from the Community, and from the rooms you play in, show here." : L"Make one above, or drop a .tbmap file here.", {r.x, r.y + 46, r.w, 22}, F_BODY, col::on_surface_variant, A_CENTER);
-        if (s_maps_show && button_tonal(ID_MAPS, {r.x + r.w / 2 - 110, r.y + 82, 220, 40}, L"See the Community", ic::globe)) community_go(false);
+        if (s_maps_show && button_tonal(ID_MAPS, {r.x + r.w / 2 - 110, r.y + 82, 220, 40}, L"See the Community", ic::globe)) community_go("");
         return;
     }
     std::vector<std::string> keys;
@@ -3876,7 +3876,7 @@ static void page_maps() {
         } else text_fit(L"Can't be played: " + m.err, {tx, r.y + 29, tw, 38}, F_BODY_SMALL, col::error);
         if (act == NOTHING) continue;
         if (act == PLAY) { s_solo_want = id; solo_go(); } // the solo room, on this level
-        else if (act == SHARE) community_go(true);
+        else if (act == SHARE) community_go(id);
         else if (act == EDIT) {
             if (open) { s_ed_open.clear(); ed_open_browser(); }
             else ed_edit_map(m);

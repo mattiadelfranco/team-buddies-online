@@ -25,6 +25,7 @@ const std::vector<std::wstring> kReasons = {L"It doesn't work", L"It uses someon
 const char* const kReasonKeys[] = {"broken", "copyright", "offensive", "other"};
 
 int s_tab;                     // 0 Get maps, 1 Downloaded, 2 Share yours
+std::string s_share;           // the map whose Share was pressed in Maps, until its question can be asked
 std::string s_open;            // the map whose page is open, by the server's id; "" the list
 std::string s_text;            // the search box
 bool s_typing;
@@ -342,6 +343,12 @@ void my_maps(const CommunityApp& a, const View& v) {
         return;
     }
     const bool idle = v.job == community::NONE;
+    if (!s_share.empty() && !v.mine_loading) { // signed in, and what was sent is known: as its button would do
+        const bool waits = std::any_of(v.mine.begin(), v.mine.end(), [](const Mine& m) { return m.key == s_share && !m.withdrawn && m.state == "pending"; });
+        const CommunityMap* m = local(a, s_share);
+        if (m && !waits && idle && a.can_make && v.mine_error.empty()) community::share_make(m->file, m->name);
+        s_share.clear();
+    }
     if (!v.mine_error.empty()) {
         note({x, y, w, 44}, v.mine_error);
         if (button_text(ID_CM_AGAIN, {x + w - 120, y + 4, 110, 36}, L"Try again", 0, !v.mine_loading)) community::refresh_mine();
@@ -451,11 +458,12 @@ int question(const std::wstring& title, const std::wstring& body, const std::wst
 void community_draw(const CommunityApp& a) {
     using namespace ui;
     community::check_revoked();
-    const View v = community::view();
+    View v = community::view();
     if (!s_here) { // opened now: a map may have been approved, or taken down, since the last time
         s_here = true;
         community::list(s_asked);
         if (s_tab == 2) community::refresh_mine();
+        v = community::view();
     }
     if (!s_open.empty()) {
         const auto e = std::find_if(v.maps.begin(), v.maps.end(), [](const Entry& x) { return x.id == s_open; });
@@ -476,9 +484,10 @@ void community_draw(const CommunityApp& a) {
     else explore(a, v);
 }
 
-void community_open(bool share) {
+void community_open(const std::string& share) {
     s_open.clear();
-    s_tab = share ? 2 : 0;
+    s_share = share;
+    s_tab = share.empty() ? 0 : 2;
     s_here = false;
 }
 
@@ -559,7 +568,7 @@ void community_timer() {
     if (s_text != s_asked.text) search(s_asked.mode.c_str(), s_asked.graphics.c_str(), s_asked.popular);
 }
 void community_enter() { if (s_typing) community_timer(); }
-void community_leave() { s_here = false; s_typing = false; }
+void community_leave() { s_share.clear(); s_here = false; s_typing = false; }
 
 void community_shots(const std::wstring& dir, void (*frame)()) {
     View v;
