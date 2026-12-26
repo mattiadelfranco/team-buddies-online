@@ -314,6 +314,7 @@ static void refresh_all() {
 }
 
 static bool s_room;              // the ONLINE page's game in the background (page_room)
+static int s_api_started;         // graphics_api as the game now running read it
 static bool s_hd_touched;        // the HD switch was used after the game now running read its settings
 static std::wstring game_name();
 static std::wstring game_base() { // the game's name without .exe
@@ -464,6 +465,7 @@ static void start(const std::vector<std::string>& args, bool hide) {
         return;
     }
     save();
+    s_api_started = g_settings.graphics_api;
     s_hd_touched = false;
     // let the game own the controllers while it runs
     if (SDL_WasInit(SDL_INIT_GAMEPAD)) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
@@ -491,6 +493,12 @@ static void game_exited(int code) {
     room_ended();
     if (s_solo_again && code == 0) { // the room's game runs unseen: the launcher shows the room again
         s_solo_again = false;
+        // the settings stay as they are here, but for a Direct3D 12 that did not start: the game went back to 11
+        const Settings had = g_settings;
+        settings_load(s_ini);
+        const int api = g_settings.graphics_api;
+        g_settings = had;
+        if (s_api_started == GRAPHICS_D3D12 && api == GRAPHICS_D3D11) g_settings.graphics_api = api;
         SDL_InitSubSystem(SDL_INIT_GAMEPAD);
         plat::game_ended();
         solo_go();
@@ -689,7 +697,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_MIN = 1, ID_CLOSE, ID_SAVES, ID_SEAT, // ID_SEAT + 0..3: the Offline Battle page's four players
     ID_NAV = 10, ID_TABS = 20, ID_RESET = 30, ID_CHOOSE, ID_PLAY, ID_DISC_ROW,
     ID_RENDERER = 40, ID_SCALE, ID_TRUECOLOR, ID_TEXFILTER, ID_VSYNC, ID_FRAMERATE, ID_AA, ID_RECOMMEND,
-    ID_AICLEAR = 49,
+    ID_GRAPHICS_API = 48, ID_AICLEAR,
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE,
     ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM,
@@ -1183,7 +1191,7 @@ static void reset_tab() {
     Settings d;
     Settings& s = g_settings;
     switch (s_tab) {
-    case 0: s.renderer = d.renderer; s.scale = d.scale; s.anti_aliasing = d.anti_aliasing; s.frame_rate = d.frame_rate; s.true_color = d.true_color; s.texture_filter = d.texture_filter; break;
+    case 0: s.renderer = d.renderer; s.graphics_api = d.graphics_api; s.scale = d.scale; s.anti_aliasing = d.anti_aliasing; s.frame_rate = d.frame_rate; s.true_color = d.true_color; s.texture_filter = d.texture_filter; break;
     case 1: s.display = d.display; s.window_w = d.window_w; s.window_h = d.window_h; s.fullscreen_w = d.fullscreen_w; s.fullscreen_h = d.fullscreen_h; s.aspect = d.aspect; s.bilinear = d.bilinear; s.widescreen = d.widescreen; s.vsync = d.vsync; s.show_fps = d.show_fps; s.hud_scale = d.hud_scale; break;
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them
         s.skip_intro = d.skip_intro; s.language = d.language; s.volume = d.volume;
@@ -1226,6 +1234,7 @@ static int recommended_aa() {
 // "Recommended": a good picture at a fair price in one click. The hardware renderer at the resolution that fills the
 // window or screen, MSAA, Smooth textures, true color and V-Sync. The frame rate is what costs the most, as every
 // in-between picture draws the scene again: up to 165 in the original look, 60 to 90 in HD, which draws far more.
+// The graphics system stays the player's choice.
 static void recommend() {
     Settings& s = g_settings;
     int ow, oh;
@@ -1472,7 +1481,12 @@ static void page_settings() {
     bool hw = s.renderer == 1;
     const bool hd = settings_hd(s); // what was made for the original's pixels is not offered then (settings_aa and the like)
     const bool ai_row = !hd || s_aic_bytes > 0;
-    s_rows = s_tab == 0 ? (hd ? 5 + ai_row : 7) : s_tab == 1 ? 8 : 6; // Graphics has 7 rows (HD: 5 or 6), Display 8
+#ifdef _WIN32
+    const int api = 1; // the Graphics tab's row only Windows has: what the hardware renderer draws with
+#else
+    const int api = 0;
+#endif
+    s_rows = s_tab == 0 ? (hd ? 5 + ai_row : 7) + api : s_tab == 1 ? 8 : 6; // Graphics has 7 rows (HD: 5 or 6; Windows one more), Display 8
     switch (s_tab) {
     case 0: {
         std::vector<std::wstring> ren = {L"Hardware", L"Software"};
@@ -1484,6 +1498,13 @@ static void page_settings() {
             s.renderer = v == 0;
             save();
         }
+#ifdef _WIN32
+        std::vector<std::wstring> gs = {L"Direct3D 11", L"Direct3D 12 (BETA)"};
+        const wchar_t* const gssub = !hw ? L"Needs the hardware renderer"
+                                   : s.graphics_api == GRAPHICS_D3D12 ? L"If it doesn't start, the game goes back to 11 by itself"
+                                   : L"12 is newer, as on Mac and Linux. Needs Windows 10+";
+        if (segmented(ID_GRAPHICS_API, row(1, L"Graphics system", gssub, segmented_width(gs), hw), gs, s.graphics_api, hw)) save();
+#endif
         // first "screen": the multiple that fills what the picture is shown on
         const bool win = s.display == DISPLAY_WINDOW;
         int ow, oh;
@@ -1495,7 +1516,7 @@ static void page_settings() {
         std::wstring scsub = s.scale != SCALE_SCREEN ? L"Higher is sharper, and heavier to run (F2/F3 in game)"
                            : (win ? L"Just enough to fill the window: " : L"Just enough to fill your screen: ") +
                                  std::to_wstring(fill) + L"x (F2/F3 in game)";
-        if (dropdown(ID_SCALE, row(1, L"Resolution", scsub, 240, hw), sc, sv, hw)) { s.scale = sv == 0 ? SCALE_SCREEN : sv; save(); }
+        if (dropdown(ID_SCALE, row(1 + api, L"Resolution", scsub, 240, hw), sc, sv, hw)) { s.scale = sv == 0 ? SCALE_SCREEN : sv; save(); }
         std::vector<std::wstring> aa = {L"Off", L"FXAA", L"MSAA 2x", L"MSAA 4x"};
         if (!hd) aa.insert(aa.end(), {L"SSAA 2x", L"SSAA 4x"});
         int aav = std::clamp(settings_aa(s), 0, AA_COUNT - 1);
@@ -1504,7 +1525,7 @@ static void page_settings() {
                            : aav == AA_FXAA ? L"A light blur over the whole picture. Text goes a bit soft."
                            : aa_per_sample(aav) ? L"Smooths edges and textures, the heavy one"
                            : L"Smooths 3D edges, text stays sharp";
-        if (dropdown(ID_AA, row(2, L"Anti-aliasing", aasub, 240, hw), aa, aav, hw)) { s.anti_aliasing = aav; s.aa_chosen = true; save(); }
+        if (dropdown(ID_AA, row(2 + api, L"Anti-aliasing", aasub, 240, hw), aa, aav, hw)) { s.anti_aliasing = aav; s.aa_chosen = true; save(); }
         // frame rate: the game's own, fixed rates or the monitor's; a rate typed into the ini keeps an entry
         const int mhz = monitor_hz();
         std::vector<int> rv = {0, 60, 120, 144, 165, 240};
@@ -1518,7 +1539,7 @@ static void page_settings() {
                           : settings_vsync(s) && s.frame_rate > mhz
                                 ? L"V-Sync caps it at your monitor's " + std::to_wstring(mhz) + L" Hz"
                           : L"Adds in-between frames, the game itself runs no faster (F10)";
-        if (dropdown(ID_FRAMERATE, row(3, L"Frame rate", fsub, 240, hw), fr, fv, hw)) { s.frame_rate = rv[fv]; save(); }
+        if (dropdown(ID_FRAMERATE, row(3 + api, L"Frame rate", fsub, 240, hw), fr, fv, hw)) { s.frame_rate = rv[fv]; save(); }
         std::vector<std::wstring> tf = {L"Off", L"Smooth"};
         if (!hd) tf.insert(tf.end(), {L"xBR", L"AI"});
         int tv = std::clamp(settings_tex_filter(s), 0, TEX_COUNT - 1);
@@ -1527,12 +1548,12 @@ static void page_settings() {
                                           L"Redraws pixel art with clean edges. Heavy above 4x (F7)",
                                           L"A neural network repaints units and the ground (F7)"};
         const wchar_t* const tf_text = hd ? L"HD needs none. For the few things still in the original look (F7)" : tf_sub[tv];
-        if (segmented(ID_TEXFILTER, row(4, L"Texture filtering", hw ? tf_text : L"Needs the hardware renderer", segmented_width(tf), hw), tf, tv, hw)) {
+        if (segmented(ID_TEXFILTER, row(4 + api, L"Texture filtering", hw ? tf_text : L"Needs the hardware renderer", segmented_width(tf), hw), tf, tv, hw)) {
             s.texture_filter = tv;
             save();
         }
         if (!hd && toggle(ID_TRUECOLOR,
-                   row(5, L"True color", L"Smoother shading, without the PlayStation's dotted pattern", 52, hw),
+                   row(5 + api, L"True color", L"Smoother shading, without the PlayStation's dotted pattern", 52, hw),
                    s.true_color, hw))
             save();
         // the cache: pictures the AI texture filter drew, kept on disk (aicache/)
@@ -1541,7 +1562,7 @@ static void page_settings() {
                                        ? L"Pictures saved so they show up right away: " + mb_text(s_aic_bytes)
                                        : L"Empty for now. Pictures land here once they're drawn.";
         const float aiw = std::ceil(text_width(L"Clear cache", F_LABEL)) + 48;
-        if (ai_row && button_outlined(ID_AICLEAR, row(hd ? 5 : 6, L"Cache", aisub, aiw), L"Clear cache", 0, aic)) aicache_clear();
+        if (ai_row && button_outlined(ID_AICLEAR, row((hd ? 5 : 6) + api, L"Cache", aisub, aiw), L"Clear cache", 0, aic)) aicache_clear();
         break;
     }
     case 1: {

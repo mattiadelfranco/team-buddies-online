@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+- Windows: the game can draw with **Direct3D 12** (BETA), the same way of drawing as on Mac and Linux. It is off by default: pick it in
+  the launcher's Graphics tab, Graphics system (Windows 10 or later). If it does not start, the game goes back to Direct3D 11 by itself.
+
 ### Changed
 - HD graphics: the ground is kept in the graphics card's memory and worked out there, instead of on the processor for every
   picture. Battles with much ground on the screen, four views and high frame rates gain the most.

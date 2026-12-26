@@ -57,7 +57,8 @@ cl %CFLAGS% /MP /c "%GEN%\*.cpp" /Fo"%GENOBJ%\\" || exit /b 1
 :runtime
 call :shaders || exit /b 1
 echo === compiling runtime
-cl %CFLAGS% /I"%ROOT%third_party\SDL3\include" /MP /c "%ROOT%runtime\*.cpp" /Fo"%OBJ%\\" || exit /b 1
+rem with the SDL GPU renderer of Linux and macOS, which draws with Direct3D 12 here (the setting graphics_api)
+cl %CFLAGS% /I"%ROOT%third_party\SDL3\include" /MP /c "%ROOT%runtime\*.cpp" "%ROOT%runtime\sdl\gpu_sdlgpu.cpp" "%ROOT%runtime\sdl\sdl_present.cpp" /Fo"%OBJ%\\" || exit /b 1
 del /q "%OBJ%\recomp.obj" 2>nul
 
 rc /nologo /fo "%ROOT%build\game.res" "%ROOT%runtime\game.rc" || exit /b 1
@@ -105,7 +106,7 @@ echo === done: %ROOT%build\TeamBuddiesSDL.exe
 exit /b 0
 
 rem the precompiled Direct3D shaders must be made from the HLSL the game embeds: the game would skip stale ones and
-rem compile at start (seconds), so a build with them stops here
+rem compile at start (seconds), so a build with them stops here. The Direct3D 12 ones have no such way out: they must be there
 :shaders
 for %%s in (gpu present) do (
     set "HS="
@@ -119,5 +120,12 @@ for %%s in (gpu present) do (
             exit /b 1
         )
     ) else echo note: no runtime\shaders\%%s_dxbc.inc, the game compiles those shaders at start ^(tools\build_shaders.py makes it^)
+    set "DS=none"
+    if exist "%ROOT%runtime\sdl\shaders_d3d12.inc" for /f "tokens=3" %%h in ('findstr /b /i /c:"#define %%s_D3D12_SHA256 " "%ROOT%runtime\sdl\shaders_d3d12.inc"') do set "DS=%%~h"
+    if not "!DS!"=="!HS!" (
+        echo error: runtime\sdl\shaders_d3d12.inc is missing or was not made from the HLSL in runtime\shaders\%%s_hlsl.inc
+        echo        run tools\build_shaders.py, then build again
+        exit /b 1
+    )
 )
 exit /b 0

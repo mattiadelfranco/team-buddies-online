@@ -79,6 +79,7 @@ void settings_load(const std::string& path) {
     auto B = [&](const char* k, bool& v) { if (kv.count(k)) v = kv[k] == "1" || kv[k] == "true" || kv[k] == "yes"; };
     if (kv.count("disc")) s.disc = kv["disc"];
     if (kv.count("renderer")) s.renderer = kv["renderer"] == "software" ? 0 : 1;
+    if (kv.count("graphics_api")) s.graphics_api = kv["graphics_api"] == "direct3d12" ? GRAPHICS_D3D12 : GRAPHICS_D3D11;
     if (kv.count("resolution_scale")) s.scale = kv["resolution_scale"] == "screen" ? SCALE_SCREEN : std::clamp(atoi(kv["resolution_scale"].c_str()), 1, 8);
     I("window_width", s.window_w);
     I("window_height", s.window_h);
@@ -237,8 +238,11 @@ bool settings_save(const std::string& path) {
         f << "; ini_version: the format of this file (an older one gets a changed default once)\n";
         f << "ini_version = " << INI_VERSION << "\n";
         f << "disc = " << s.disc << "\n\n";
-        f << "; renderer: hardware (upscaled: Direct3D 11 on Windows, Vulkan on Linux) or software (original 1x)\n";
+        f << "; renderer: hardware (upscaled: graphics_api on Windows, Vulkan on Linux) or software (original 1x)\n";
         f << "renderer = " << (s.renderer ? "hardware" : "software") << "\n";
+        f << "; graphics_api (Windows only, hardware renderer): direct3d11, or direct3d12 (BETA), the newer way of drawing that\n";
+        f << "; Linux and macOS share; the game goes back to direct3d11 by itself when direct3d12 does not start\n";
+        f << "graphics_api = " << (s.graphics_api == GRAPHICS_D3D12 ? "direct3d12" : "direct3d11") << "\n";
         f << "; internal resolution multiplier for the hardware renderer (1-8), or screen: the smallest that fills the\n";
         f << "; picture on your screen (or in the window, as it resizes); F2/F3 in game\n";
         f << "resolution_scale = " << (s.scale == SCALE_SCREEN ? std::string("screen") : std::to_string(s.scale)) << "\n";
