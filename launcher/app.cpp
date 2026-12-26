@@ -462,7 +462,7 @@ static bool s_music_ready; // the window is up: opening the sound device must no
 static void music_follow() {
     if (!s_music_ready) return;
     const bool game = s_game && (!s_room || s_rv.playing);
-    music_want(s_disc.state == 1 ? s_disc.track : std::wstring(), g_settings.launcher_music && !game,
+    music_want(g_settings.launcher_music && !game,
                0.5f * std::min(g_settings.volume, 100) / 100); // the game's own level is for a game
 }
 
@@ -907,7 +907,7 @@ static void title_bar() {
     using namespace ui;
     if (first_start_on()) look::use_night();
     else look::use_ground();
-    if (s_disc.state == 1 && music_can()) { // the song's switch; none without a song to play
+    if (music_can()) { // the song's switch; none on a PC without sound
         const bool on = g_settings.launcher_music;
         const Rc r = {W - winsize::kTitleButtons + 4, 6, 112, 30};
         fill(r, 0x99000820, 15); // dark enough for white on every ground

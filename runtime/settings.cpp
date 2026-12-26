@@ -342,7 +342,7 @@ bool settings_save(const std::string& path) {
         f << "; the launcher's window as it was left (0: its own size)\n";
         f << "launcher_width = " << s.launcher_width << "\nlauncher_height = " << s.launcher_height << "\n";
         f << "launcher_maximized = " << b(s.launcher_maximized) << "\n";
-        f << "; the launcher plays the game's menu music while it is open\n";
+        f << "; the launcher plays its song while it is open\n";
         f << "launcher_music = " << b(s.launcher_music) << "\n";
         f << "; a version the launcher's update pop-up was told to skip (a newer one asks again)\n";
         f << "update_skip = " << s.update_skip << "\n";

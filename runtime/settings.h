@@ -82,7 +82,7 @@ struct Settings {
     bool check_updates = true; // the launcher looks for a newer release on GitHub when it opens
     int launcher_width = 0, launcher_height = 0; // the launcher's window as it was left, 0: its own size
     bool launcher_maximized = false;
-    bool launcher_music = true; // the launcher plays the game's menu music, from the disc (its title bar's button)
+    bool launcher_music = true; // the launcher plays its song (its title bar's button)
     std::string update_skip;   // a release's tag the launcher's update pop-up was told to skip ("v0.3.0")
     bool discord = true;       // Discord Rich Presence: what you're playing shows on your Discord profile
     int log_level = 1;

@@ -9,7 +9,7 @@ namespace ui::detail {
 void frame_start(double dt, bool snap);
 // end_frame: input of this frame used up; true while something animates or asked to be drawn again
 bool frame_finish();
-// a picture of launcher/art, its PNG as built in; nullptr if there is none of that name
+// a picture of launcher/art, its PNG as built in, or "song", the launcher's MP3 (music.h); nullptr if there is none of that name
 const unsigned char* art_file(const char* name, size_t& size);
 // ui.h's icon c in Material Symbols, 0 if it is none, and how much larger than its font's size it is drawn
 unsigned icon_glyph(unsigned c);
