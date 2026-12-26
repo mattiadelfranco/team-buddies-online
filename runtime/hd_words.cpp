@@ -19,6 +19,8 @@
 #include <mutex>
 #include <thread>
 
+extern u64 g_dbg_frames; // sched.cpp: vblanks
+
 namespace {
 
 const u32 DRAW_BUF = ra(0x80042F50u); // hud_source.cpp's
@@ -210,7 +212,7 @@ void hd_words_frame() {
 namespace {
 
 struct Drawn { VecPic p; float dx = 0, dy = 0; std::atomic<bool> ready{false}; }; // dx, dy: where the picture's corner goes from the word's place
-struct Slot { FpsOverlay o; std::shared_ptr<Drawn> d; std::vector<u32> px; std::string key, place; float alpha = 1; bool used = false; }; // px: faded; place: of the word in the picture
+struct Slot { FpsOverlay o; std::shared_ptr<Drawn> d; std::vector<u32> px; std::string key, place; float alpha = 1; bool used = false; u64 shown = 0; }; // px: faded; place: of the word in the picture; shown: the vblank it was last in one
 const int BOXES = 2;
 Slot s_slot[HD_WORDS];
 
@@ -336,8 +338,8 @@ void hd_words_overlays(int px0, int py0, double vw, double vh, const FpsOverlay*
             t->place.clear();
         }
         t->used = true;
-        if (!t->d->ready.load(std::memory_order_acquire)) { // what stood there before stays until it is painted
-            for (Slot& q : s_slot) if (!q.used && q.place == place && q.d && q.d->ready) { q.used = true; out[&q - s_slot] = &q.o; break; }
+        if (!t->d->ready.load(std::memory_order_acquire)) { // what stood there until now stays until it is painted; not a word of long ago
+            for (Slot& q : s_slot) if (!q.used && g_dbg_frames - q.shown <= 4 && q.place == place) { q.used = true; q.shown = g_dbg_frames; out[&q - s_slot] = &q.o; break; }
             continue;
         }
         if (t->place.empty()) { t->alpha = 1; t->o.version++; } // the first time
@@ -355,6 +357,6 @@ void hd_words_overlays(int px0, int py0, double vw, double vh, const FpsOverlay*
         t->o.h = p.h;
         t->o.x = (int)std::lround(x + t->d->dx);
         t->o.y = (int)std::lround(y + t->d->dy);
-        if (p.w > 0 && p.h > 0) out[t - s_slot] = &t->o;
+        if (p.w > 0 && p.h > 0) { out[t - s_slot] = &t->o; t->shown = g_dbg_frames; }
     }
 }
