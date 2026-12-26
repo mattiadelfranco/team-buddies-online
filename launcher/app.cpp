@@ -1499,10 +1499,10 @@ static void page_settings() {
             save();
         }
 #ifdef _WIN32
-        std::vector<std::wstring> gs = {L"Direct3D 11", L"Direct3D 12 (BETA)"};
+        std::vector<std::wstring> gs = {L"Direct3D 11", L"SDL · Direct3D 12 (BETA)"};
         const wchar_t* const gssub = !hw ? L"Needs the hardware renderer"
                                    : s.graphics_api == GRAPHICS_D3D12 ? L"If it doesn't start, the game goes back to 11 by itself"
-                                   : L"12 is newer, as on Mac and Linux. Needs Windows 10+";
+                                   : L"SDL is how Mac and Linux draw. Needs Windows 10+";
         if (segmented(ID_GRAPHICS_API, row(1, L"Graphics system", gssub, segmented_width(gs), hw), gs, s.graphics_api, hw)) save();
 #endif
         // first "screen": the multiple that fills what the picture is shown on
