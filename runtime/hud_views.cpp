@@ -11,7 +11,8 @@
 //   80079510  the pods; 80079A14 a pod, 8007A044 the badge on it
 //   ENG 800A6CB4 (Europe)  Domination's markers, one for each zone (800A6E60 in split screen)
 //   80091B3C  a counter, 8009200C its icon; 8009268C the teams' scores
-// The base's health, below the two counters, is the port's own: the game shows none (base_left).
+// Eight missions have a third counter, what is done of what they ask for, with a picture of it: it goes above the two.
+// The base's health, below them, is the port's own: the game shows none (base_left).
 #include "hud_views.h"
 #include "region.h"
 #include "rec.h"
@@ -47,7 +48,7 @@ struct View {
     int building = 0;                       // the item the team builds, 0 none
     bool free_build = false;
     std::vector<Bar> bars;                  // four missions' health bars, where the pods would be
-    Counter count[2];
+    Counter count[2], goal;                 // health, ammo; what a mission counts
     int base = -1, base_team = 0;           // what is left of the player's base, -1 none; its colour
     float base_pulse = 1;
     std::vector<HdScore> scores;
@@ -69,6 +70,15 @@ View& begin() {
 }
 
 s16 rs16(u32 a) { return (s16)mem_read16(a); }
+
+Counter* counter_of(View& v, u32 kind) { return kind < 2 ? &v.count[kind] : kind == 3 ? &v.goal : nullptr; }
+int rows_of(const View& v) { return 2 + v.goal.on + (v.base >= 0); } // the counters', one above the other
+
+// the pictures of the missions' counters, by their number in the game's sheet (0 the heart, 1 the shell)
+HdIcon goal_icon(int icon) {
+    static const HdIcon k[] = {HD_RUBBISH, HD_MEDAL, HD_SHIRT, HD_PIG, HD_ALIEN, HD_PENGUIN, HD_ORANGE_FACE, HD_WHITE_FACE};
+    return icon >= 2 && icon < 10 ? k[icon - 2] : HD_NONE;
+}
 
 bool base_hit(u32 unit) { // the player's own base was hit less than 200 ticks ago (+320); never in the missions
     if (!unit || mem_read32(CFG + 20)) return false;
@@ -170,12 +180,14 @@ void hud_view_leave(int src, u32 a0) {
     View* v = open();
     if (!v) return;
     if (src == HUD_SRC_ICON) puffs(*v);
-    if (src == HUD_SRC_STATS_ICON) { // a0: the counter (+0 the unit, +32 0 health, 1 ammo; +50 the icon, +58 +60 its pulse)
+    if (src == HUD_SRC_STATS_ICON) { // a0: the counter (+0 the unit, +32 its kind; +50 the icon, +58 +60 its pulse)
         const u32 unit = mem_read32(a0), kind = mem_read32(a0 + 32);
-        if (!unit || kind > 1) return;
-        Counter& c = v->count[kind];
+        Counter* const to = unit ? counter_of(*v, kind) : nullptr;
+        if (!to) return;
+        Counter& c = *to;
         c.on = true;
         c.icon = mem_read16(a0 + 50);
+        if (kind > 1) return;
         // little health or ammo: the game's icon grows and shrinks (the ammo's goes round) by its table of sines
         const int left = kind ? mem_read16(unit + 184) : (u16)(mem_read16(unit + 176) - mem_read16(unit + 178));
         if (left <= (kind ? 10 : 20)) {
@@ -186,7 +198,8 @@ void hud_view_leave(int src, u32 a0) {
 }
 
 void hud_view_text(int counter, const char* text) {
-    if (View* v = open(); v && counter >= 0 && counter < 2) v->count[counter].text = text;
+    View* v = open();
+    if (Counter* c = v && counter >= 0 ? counter_of(*v, (u32)counter) : nullptr) c->text = text;
 }
 
 void hud_view_bar(int x, int h, float full) {
@@ -446,23 +459,24 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             Slot& s = s_slot[slot + 3];
             Key k;
             k << u;
-            HdCounter c[3];
-            for (int i = 0; i < 2; i++) {
-                c[i].on = v.count[i].on;
-                c[i].text = v.count[i].text;
-                c[i].icon = v.count[i].icon ? HD_SHELL : HD_HEART;
-                c[i].pulse = v.count[i].pulse;
+            HdCounter c[4]; // from the top
+            for (int i = 0; i < 3; i++) {
+                const Counter& q = i ? v.count[i - 1] : v.goal;
+                c[i].on = q.on;
+                c[i].text = q.text;
+                c[i].icon = !i ? goal_icon(q.icon) : q.icon ? HD_SHELL : HD_HEART;
+                c[i].pulse = q.pulse;
                 k << c[i].on << c[i].icon << c[i].pulse;
                 k.text(c[i].text);
             }
-            c[2].on = v.base >= 0;
-            c[2].text = std::to_string(v.base);
-            c[2].icon = HD_BASE;
-            c[2].pulse = v.base_pulse;
-            c[2].team = v.base_team;
-            k << v.base << c[2].pulse << c[2].team;
-            if (views == 1) s_rows = 2 + c[2].on;
-            if (changed(s, k)) { hd_counters(s.p, u, c, 3); s.o.version++; }
+            c[3].on = v.base >= 0;
+            c[3].text = std::to_string(v.base);
+            c[3].icon = HD_BASE;
+            c[3].pulse = v.base_pulse;
+            c[3].team = v.base_team;
+            k << v.base << c[3].pulse << c[3].team;
+            if (views == 1) s_rows = rows_of(v);
+            if (changed(s, k)) { hd_counters(s.p, u, c, 4); s.o.version++; }
             put(slot + 3, right ? X1 - 34 * u - s.p.w : X0 + 34 * u, Y1 - 34 * u - s.p.h);
         }
         if (v.sent >> HUD_SRC_SCORES & 1) {
@@ -475,7 +489,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
         }
         if (v.sent >> HUD_SRC_ZONES & 1 && !v.zones.empty()) { // below the radar; in two views, too low for that, beside it; without one, below the scores
             Slot& s = s_slot[slot + 5];
-            const int rows = v.base >= 0 ? 3 : 2;
+            const int rows = rows_of(v);
             const bool below = left || right, beside = layout == 1;
             const float top = beside ? 34 * u : below ? (34 + 168 + 14 + 14) * u + (out[slot + 4] ? out[slot + 4]->h : 0) : (28 + 2 * 122 + 26) * u;
             const float side = layout ? 64 : 60; // as long as they stay above the counters, and at the left above the MENU button, in the picture's units

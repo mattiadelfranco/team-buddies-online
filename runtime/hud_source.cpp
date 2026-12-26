@@ -12,7 +12,7 @@
 //   80079510  the build icon left of the team's pods (the item's picture, the free build globe, the turn between
 //             them), calling 80079A14 for each pod (the capsule, its fill as far as the buddy's health, what is drawn
 //             in it, the marker under the one steered): HUD_SRC_ICON, and HUD_SRC_PODS inside it
-//   80091B3C  a HUD counter, health or ammo (a widget: +0 the unit, +32 its kind, 0 health): HUD_SRC_STATS; inside it
+//   80091B3C  a HUD counter, health, ammo or what a mission counts (a widget: +0 the unit, +32 its kind): HUD_SRC_STATS; inside it
 //             8009200C draws its icon (HUD_SRC_STATS_ICON) and 80091F58 its number
 //   80091F58  a number or the match timer (sprintf into its frame at sp+24, then drawn as text): HUD_SRC_TIMER when
 //             it is not inside a counter; the text is read where it was formatted (80091FD0), as the game will draw it.
@@ -39,12 +39,12 @@ int g_hud_src = HUD_SRC_NONE, g_hud_src_kind = 0, g_hud_mark = 0;
 namespace {
 
 const u32 DRAW_BUF = ra(0x80042F50u); // -> the frame buffer record in use; its first word = where the next primitive goes
-const u32 STATS_KIND = 32;            // a counter's kind: 0 health, else ammo
+const u32 STATS_KIND = 32;            // a counter's kind: 0 health, 1 ammo, 3 what a mission counts ("2/10")
 
 u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
 struct Open { int src; u32 lo; u32 widget; };
-int kind_of(u32 widget) { return mem_read32(widget + STATS_KIND) == 0 ? 0 : 1; }
+int kind_of(u32 widget) { return (int)mem_read32(widget + STATS_KIND); }
 Open s_open[8];
 int s_depth;
 
@@ -95,7 +95,7 @@ void hud_src_text(u32 str) {
     for (int i = s_depth - 1; i >= 0; i--)
         if (s_open[i].src == HUD_SRC_STATS) { kind = kind_of(s_open[i].widget); break; }
     hud_view_text(kind, t);
-    hud_modern_text(kind < 0 ? 2 : kind, t);
+    hud_modern_text(kind < 0, t);
 }
 
 // the list goes out (sched.cpp): which piece each packet is, while it is sent

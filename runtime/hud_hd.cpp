@@ -202,6 +202,62 @@ void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team) {
         if (i == HD_LANTERN) { q.ink("M38 38H62V74H38Z", 0xFFF3B0, 4); q.fill("M50 44C54 52 58 56 58 62A8 8 0 0 1 42 62C42 56 46 52 50 44Z", 0xF08018); }
         break;
     }
+    case HD_RUBBISH: // a full bin
+        q.ink("M18 42L24 10L36 14L44 42Z", 0xF6D21C, 4);
+        q.ink("M34 42L30 22L46 24L54 42Z", 0x2F86D0, 4);
+        q.ink("M50 42L44 12L60 8L70 42Z", 0xD8481C, 4);
+        q.ink("M58 42L64 20L78 26L82 42Z", 0x3AA82C, 4);
+        q.ink("M70 42L78 18L90 22L92 42Z", 0xE8EAEE, 4);
+        q.ink("M10 56H90L84 96H16Z", 0x84868E);
+        q.line("M28 62L31 90", 0xD6D8E0, 8);
+        q.line("M79 62L75 90", 0x5C5E68, 7);
+        q.ink("M4 38H96V58H4Z", 0x84868E);
+        q.line("M12 46H60", 0xD6D8E0, 6);
+        q.ink("M36 67H70V80H36Z", WHITE, 4);
+        break;
+    case HD_MEDAL:
+        q.ink("M20 5H80V34H20Z", 0x1A78D0);
+        q.fill("M38 7.5H62V31.5H38Z", WHITE);
+        q.ink("M20 38H80V48H20Z", 0xC9CED6);
+        q.ink("M4 73A46 22 0 1 1 96 73A46 22 0 1 1 4 73Z", 0xF6D21C);
+        q.line("M16 70A36 14 0 0 1 48 58", 0xFFF3A0, 5);
+        q.line("M38 88A40 15 0 0 0 84 78", 0xC98A08, 5);
+        break;
+    case HD_SHIRT:
+        q.ink("M36 6L64 6L80 12L97 34L82 48L78 44V94H22V44L18 48L3 34L20 12Z", 0x1A78D0);
+        q.ink("M36 6H64L50 26Z", 0xC9CED6, 4);
+        for (const VecAt a : {VecAt{31, 34}, VecAt{69, 34}, VecAt{50, 48}, VecAt{33, 64}, VecAt{67, 64}, VecAt{50, 80}})
+            vec_path(p, "M0 -10L10 1H4V10H-4V1H-10Z", {x + a.x * size / 100, y + a.y * size / 100, size / 100}, WHITE);
+        break;
+    case HD_PIG:
+    case HD_ORANGE_FACE:
+    case HD_WHITE_FACE: {
+        const bool pig = i == HD_PIG, orange = i == HD_ORANGE_FACE;
+        q.ink("M5 50A45 45 0 1 1 95 50A45 45 0 1 1 5 50Z", pig ? 0xF7A8AC : WHITE);
+        if (orange) q.fill("M7.5 50A42.5 42.5 0 0 1 92.5 50C90 68 74 80 50 80C26 80 10 68 7.5 50Z", 0xE8930C);
+        q.line("M15 44A36 36 0 0 1 38 16", pig ? 0xFFD8DA : orange ? 0xFFC868 : WHITE, 6);
+        q.line("M62 88A40 40 0 0 0 88 62", pig ? 0xD97C86 : 0xC9CED6, 5);
+        q.fill("M22 44A10 17 0 1 1 42 44A10 17 0 1 1 22 44Z M58 44A10 17 0 1 1 78 44A10 17 0 1 1 58 44Z", INK);
+        q.fill("M32 44L22 33V46Z M68 44L58 33V46Z", WHITE);
+        q.fill(pig ? "M32 71A6.5 7 0 1 1 45 71A6.5 7 0 1 1 32 71Z M55 71A6.5 7 0 1 1 68 71A6.5 7 0 1 1 55 71Z"
+                   : "M30 69A6.5 4 0 1 1 43 69A6.5 4 0 1 1 30 69Z M57 69A6.5 4 0 1 1 70 69A6.5 4 0 1 1 57 69Z", INK);
+        break;
+    }
+    case HD_ALIEN:
+        q.ink("M50 6C78 6 96 20 96 40C96 62 70 94 50 94C30 94 4 62 4 40C4 20 22 6 50 6Z", 0x22C41C);
+        q.line("M14 36A34 26 0 0 1 40 15", 0xA8F58C, 6);
+        q.fill("M10 30C26 26 40 38 45 52C28 56 12 48 10 30Z M90 30C74 26 60 38 55 52C72 56 88 48 90 30Z", INK);
+        q.fill("M17 34C22 33 27 35 30 39L22 42Z M83 34C78 33 73 35 70 39L78 42Z", WHITE);
+        q.line("M50 56V80", WHITE, 6);
+        break;
+    case HD_PENGUIN:
+        q.ink("M5 50A45 45 0 1 1 95 50A45 45 0 1 1 5 50Z", 0x3A3D42);
+        q.line("M15 44A36 36 0 0 1 38 16", 0x7C808C, 6);
+        q.fill("M11 40A19 20 0 1 1 49 40A19 20 0 1 1 11 40Z M51 40A19 20 0 1 1 89 40A19 20 0 1 1 51 40Z", WHITE);
+        q.fill("M19 41A12 14 0 1 1 43 41A12 14 0 1 1 19 41Z M57 41A12 14 0 1 1 81 41A12 14 0 1 1 57 41Z", INK);
+        q.fill("M31 41L20 31V43Z M69 41L58 31V43Z", WHITE);
+        q.ink("M33 56C42 51 58 51 67 56L50 92Z", 0xF6D21C, 4);
+        break;
     case HD_CHECK: q.ink("M16 54L30 40L44 54L74 20L88 34L44 82Z", 0x7CF06A); break;
     default: break;
     }

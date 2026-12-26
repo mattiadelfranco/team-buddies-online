@@ -1218,11 +1218,11 @@ void hd_fx_item(u32 object) { // a thing lying on the ground, with an icon (not 
     close();
     const u32 what = mem_read32(object + 184);
     if (mem_read32(what + 4) != 0) return;
-    static const s8 WHICH[23] = {HEART, AMMO, SPEED_UP, GUN_FRENZY, PUMPED_UP, AMMO_CACHE, SHIELD, JET_PACK, ROCKET_BOOTS, ROUND, BASE_REPAIR, TELEPORTER, GUN_FRENZY, SUPER_VISION, -1, -1, -1, BIG_SLAP, -1, -1, -1, RANDOM, BELL};
+    static const s8 WHICH[23] = {HEART, AMMO, SPEED_UP, GUN_FRENZY, PUMPED_UP, AMMO_CACHE, SHIELD, JET_PACK, ROCKET_BOOTS, ROUND, BASE_REPAIR, TELEPORTER, GUN_FRENZY, SUPER_VISION, -1, -1, -1, BIG_SLAP, -1, -1, -1, RANDOM, BANANA_SKIN};
     const u32 item = mem_read32(what) - 62;
     if (item >= 23 || WHICH[item] < 0) return;
     open(ITEM, at_pos(object + 8) + V3{0, 128, 0});
-    s_now.what = WHICH[item];
+    s_now.what = WHICH[item] + (item == 22 ? mem_read16(object + 188) >> 8 & 3 : 0); // rubbish: which of its four pictures (ENG 80099C14)
 }
 void hd_fx_item_end() { if (s_view) close(); }
 

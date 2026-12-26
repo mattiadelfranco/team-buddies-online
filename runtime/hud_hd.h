@@ -7,7 +7,9 @@ float hud_hd_unit(double picture_h); // window pixels a unit of the drawings: 10
 enum HdIcon { HD_NONE = -1, HD_HEART, HD_SHELL, HD_GUN, HD_BAZOOKA, HD_GRENADE, HD_TANK, HD_BUDDY, HD_SUPER_BUDDY, HD_CRATE, HD_GLOBE, HD_NO, HD_CHECK,
               HD_CAR, HD_HAMMER, HD_ORDER, HD_CARRY, HD_CROSS, HD_LOW_AMMO, HD_TURRET, // from HD_CAR on: the pods' badges (HD_CARRY: the red square)
               HD_KEY, HD_ANKH, HD_BIN, HD_LANTERN, // Domination's zones by map, in their team's colour (HD_GREY: nobody's)
-              HD_BASE, HD_ICONS };                  // a team's base, its roof in the team's colour
+              HD_BASE,                              // a team's base, its roof in the team's colour
+              HD_RUBBISH, HD_MEDAL, HD_SHIRT, HD_PIG, HD_ALIEN, HD_PENGUIN, HD_ORANGE_FACE, HD_WHITE_FACE, // what missions count
+              HD_ICONS };
 void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team = 0); // a square of size pixels
 
 // a plate as the ground's painted patches: a deep line, a thread of light at the top left, an even fill
