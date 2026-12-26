@@ -28,8 +28,8 @@ bool hud_battle() { return s_battle; }
 
 // a counter's text or the timer's, as the game formatted it (hud_source.cpp): with a counter the battle HUD is there
 // (hud_battle: hud_scale and the margins apply)
-void hud_modern_text(int which, const char* text) {
-    if (which < 2) s_battle_next = true;
+void hud_modern_text(bool timer, const char* text) {
+    if (!timer) s_battle_next = true;
     else { s_timer_next = true; s_time_next = text; }
 }
 
