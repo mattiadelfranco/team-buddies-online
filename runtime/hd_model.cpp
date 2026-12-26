@@ -598,7 +598,7 @@ Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points o
                                                     {0x85D9E3FDu, TOTEM}, {0xE915ED78u, MARBLE}, {0xF42DBBD1u, STONE_BUDDY}, {0x4624E968u, PHOENIX}, {0xDD756A70u, REACTOR}, {0x20CB7A64u, NUCLEAR}, {0x1DA8FE37u, BEACON}, {0x98376ED8u, BEACON_2},
                                                     {0x437F18E7u, CAGE}, {0x77299769u, ROBOT_EYES}, {0x8DFC6BB0u, ROBOT_LEFT}, {0xC7EB64BCu, ROBOT_RIGHT}, {0xF0237655u, ROBOT_VENTS}, {0xFCCBC9F6u, CONSOLE}, {0xC2041644u, BASE}, {0x52DB4508u, TOWER_TOP},
                                                     {0xD781A429u, TOWER_ROOF}, {0x043A572Bu, TOWER_WALL}, {0xBDAE0E0Cu, TOWER_DOOR}, {0x589838B7u, SAND_FORT}, {0x1A562E05u, SNOW_FORT}, {0xC6DC7E6Bu, GRASS_FORT}, {0xA9523B16u, PAGODA_FORT}, {0x8DE1029Cu, STATION},
-                                                    {0xBC8BA558u, HUT}};
+                                                    {0xBC8BA558u, HUT}, {0xE0BBC06Du, GOAL}};
     for (const auto& k : SCENERY) if (k.first == h) return k.second;
     return h == 0xFFA45EA9u ? ROLL : h == 0x684F947Eu ? HULL : h == 0x46BDD059u ? GUN : h == 0xD2527A9Cu ? LAMPS : NO_SHEET;
 }
@@ -654,6 +654,7 @@ int robot_picture(Seen& s, bool tower) {
 }
 int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     const int x0 = u0 & 63, y0 = v0 & 63, x1 = u1 & 63, y1 = v1 & 63, w = x1 - x0, h = y1 - y0;
+    if (sheet == LANTERN && x1 <= 31 && y0 >= 32) sheet = HUT; // side by side in one picture
     if (sheet == PALM && (x1 > 31 || y1 > 31)) return -1; // the rest of these two is other things'
     if (sheet == FIR && !(x1 <= 31 && y1 <= 31) && !(x0 >= 32 && x1 <= 39 && y0 >= 32)) return -1;
     const bool here = sheet == BUS_STOP || sheet == GOAL || sheet == HUT || sheet == BEACON ? x1 <= 31 && y0 >= 32 : sheet == LANTERN || sheet == BEACON_2 ? x0 >= 32 && y0 >= 32 : sheet == PHOENIX ? x1 <= 31 && y1 <= 31 : sheet != SPADE || y0 >= 32;
@@ -779,10 +780,11 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         if (n >= 0 && s_pictures.size() > had) paint_pad({s_pictures.back(), lx, ly}, border, square, (float)lamp / 2, own ? 3.f : 22.f);
     } else if ((page & 0x1F) == 0x0D && u0 >= 64 && v0 >= 64 && u1 <= 127 && v1 <= 127 && u1 - u0 > 24 && v1 - v0 > 24) { // a big crate's face comes in quarters
         const Rgb c = texel(s, 96, 68), p = texel(s, 96, 96);
-        if (p.r < 200 || p.g < 180 || p.b > 40) return -1;
-        const int k = is(c, 255, 0, 0) ? 0 : is(c, 0, 0, 239) ? 1 : is(c, 58, 58, 58) ? 2 : -1;
+        const bool space = p.r > 200 && p.g < 40 && c.b > c.r + 40; // that world's: dark glass, a red middle
+        if (!space && (p.r < 200 || p.g < 180 || p.b > 40)) return -1;
+        const int k = space ? 3 : is(c, 255, 0, 0) ? 0 : is(c, 0, 0, 239) ? 1 : is(c, 58, 58, 58) ? 2 : -1;
         if (k < 0) return -1;
-        static const Rgb C[3][3] = {{{206, 44, 34}, {120, 24, 24}, {238, 186, 30}}, {{36, 96, 190}, {16, 46, 110}, {120, 190, 240}}, {{74, 76, 84}, {30, 31, 36}, {238, 186, 30}}};
+        static const Rgb C[4][3] = {{{206, 44, 34}, {120, 24, 24}, {238, 186, 30}}, {{36, 96, 190}, {16, 46, 110}, {120, 190, 240}}, {{74, 76, 84}, {30, 31, 36}, {238, 186, 30}}, {{27, 50, 84}, {12, 23, 44}, {206, 44, 34}}};
         n = number(1, 0, C[k][0], C[k][2]);
         if (n >= 0 && s_pictures.size() > had) paint_crate({s_pictures.back(), 0, 0}, C[k][0], C[k][1], C[k][2]);
     } else if ((page & 0x1F) == 0x0F && u0 >= 192 && v1 <= 63 && is(texel(s, 193, 45), 115, 140, 197)) {

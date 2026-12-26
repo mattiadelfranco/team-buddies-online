@@ -1105,6 +1105,13 @@ static void draw_polygon() {
             else hd_ink_model(h.ink, st, false, 1.4f); // a vehicle's part
             if (tex && hd_src_plant(h.obj) && hd_picture_open(hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false), box[3])) hd_line = 0; // as hd_hangs()
             int p = h.look || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
+            if (p < 0 && !h.look && tex) for (int side = 0; side < 2; side++) { // up to the next picture's first texel: this one's last
+                int &from = box[side], &to = box[side + 2];
+                if ((to & 63) || to - from > 64 || to == from) continue;
+                for (int k = 0; k < n; k++) { u8& c = side ? v[k].v : v[k].u; if (c == to) c--; }
+                to--;
+                p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
+            }
             if (p >= 0 && box[1] == box[3] && box[2] - box[0] > 8 && hd_picture_widens(p)) { // one row of it all across: two texels high, not into the next figure
                 const int to = (box[1] & 31) == 31 ? -1 : 1;
                 if (n == 3) {
@@ -1140,12 +1147,12 @@ static void draw_polygon() {
                 }
                 if (hd_picture_plain(p)) for (int k = 0; k < n; k++) { v[k].u = k & 1 ? 63 : 0; v[k].v = k & 2 ? 63 : 0; }
             }
-            const bool own = !h.look && p < 0 && hd_src_plant(h.obj); // a plant in the game's own picture or colours
-            if (own && !tex) { // no picture (cacti, pots): one colour for the face
+            const bool own = !h.look && p < 0 && (!tex || hd_src_plant(h.obj)); // a plant in the game's own picture or colours
+            if (own && !tex) { // no picture (cacti, pots, a hovercraft's skirt): one colour for the face
                 int sum[3] = {0, 0, 0};
                 for (int k = 0; k < n; k++) { sum[0] += v[k].r; sum[1] += v[k].g; sum[2] += v[k].b; }
                 u8 rgb[3] = {(u8)(sum[0] / n), (u8)(sum[1] / n), (u8)(sum[2] / n)};
-                hd_scenery_tone(rgb[0], rgb[1], rgb[2]);
+                if (hd_src_plant(h.obj)) hd_scenery_tone(rgb[0], rgb[1], rgb[2]);
                 for (int k = 0; k < n; k++) { v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2]; }
             }
             if (own && tex && hd_plant_tone(v, n, box, raw, grey)) { raw = false; plant = true; }
