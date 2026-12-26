@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.2 - 2026-12-26
 
 ### Added
 - **Max buddies**: a team can have up to 5 or 6 buddies instead of 4. Offline Battle has the choice, and so does the host of a room
@@ -29,6 +29,7 @@
 - Launcher: **Maps** keeps the ways to make a map together, and lists your maps apart from the downloaded ones. **Community** is now
   *Get maps*, *Downloaded* (play, update or remove what you got) and *Share yours*, with the steps to share a map and what was
   already sent apart from what was not.
+- HD graphics: the buddies' faces follow the original artwork: a shorter window, and the mouth beside the eyes instead of below them.
 - HD graphics: the ground is kept in the graphics card's memory and worked out there, instead of on the processor for every
   picture. Battles with much ground on the screen, four views and high frame rates gain the most.
 - HD graphics: the buddies' bodies are kept there too and turned and lit by the graphics card, and weapons, vehicles, bases and

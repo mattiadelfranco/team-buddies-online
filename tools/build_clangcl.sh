@@ -156,7 +156,7 @@ fi
 echo "=== building launcher"
 mkdir -p "$OUT/launcher"
 rm -f "$OUT/launcher/"*.obj
-compile "$OUT/launcher" "$ROOT/launcher/"*.cpp "$ROOT/runtime/settings.cpp" "$ROOT/runtime/tbmap.cpp" "$ROOT/runtime/tbmap_level.cpp"
+compile "$OUT/launcher" "$ROOT/launcher/"*.cpp "$ROOT/runtime/settings.cpp" "$ROOT/runtime/tbmap.cpp" "$ROOT/runtime/tbmap_level.cpp" "$ROOT/runtime/mp3.cpp"
 rc "$OUT/launcher/launcher.res" "$ROOT/launcher/launcher.rc"
 link "/OUT:$OUT/TeamBuddiesLauncher.exe" /SUBSYSTEM:WINDOWS /MANIFEST:EMBED "$OUT/launcher/"*.obj \
     "$OUT/launcher/launcher.res" "$SDL/lib/x64/SDL3.lib" user32.lib gdi32.lib
