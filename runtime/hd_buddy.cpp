@@ -111,7 +111,6 @@ void hd_buddy_unit(u32 u) {
     const u32 kind = mem_read32(kind_at), team = mem_read32(team_at), marks = mem_read32(u + 200), state = mem_read32(u + 264);
     int look = look_of(kind);
     if (look < 0 || team > 9) return;
-    if ((marks & 8) || mem_read16(u + 206) >= 118) return; // seen through: as the game shows it, no more and no less
     const u64 now = g_dbg_frames;
     const int full = (s16)mem_read16(u + 176), health = full - (s16)mem_read16(u + 178);
     Mind& m = s_minds[u];

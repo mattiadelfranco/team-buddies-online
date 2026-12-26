@@ -349,12 +349,15 @@ static void dma_run(int n) {
             g_hud_src = cnt ? hud_src_packet(at) : HUD_SRC_NONE;
             if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
             g_gpu_packet = at; // frame interpolation matches primitives by the order the game built them
+            const u32* veil = hd_src_veil(at);
+            if (veil && veil[0] == at) gpu_hd_veil(true);     // a see-through model: all of it as one
             if (hd_fx_due(at, true)) gpu_hd_fx(at, true);    // the HD look's effects (hd_effect.cpp)
             if (cnt) gpu_dma_write(buf.data(), (int)cnt);
+            if (veil && veil[1] == at) gpu_hd_veil(false);
             if (hd_fx_due(at, false)) gpu_hd_fx(at, false);
             g_gpu_packet = 0;
         };
-        auto put = [&](u32 at, const auto& self) -> void { send(at); for (u32 a : hd_src_after(at)) self(a, self); };
+        auto put = [&](u32 at, const auto& self) -> void { for (u32 b : hd_src_before(at)) self(b, self); send(at); for (u32 a : hd_src_after(at)) self(a, self); };
         while (guard++ < 0x100000) {
             u32 hdr = r32(addr);
             if (!hd_src_held(addr)) put(addr, put);

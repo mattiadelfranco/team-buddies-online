@@ -16,7 +16,7 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdCamera { bool known = false; double x = 0, z = 0, m[3][4] = {}; }; // rows: x * w, y * w, w; columns: x and z from here, height, 1
-struct HdPacket { int tile, order; int obj; int look = 0; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool pad = false, strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE } turn = NONE; bool fx = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
+struct HdPacket { int tile, order; int obj; int look = 0; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool pad = false, strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE } turn = NONE; bool fx = false, veil = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the square: x, y, w
 HdPacket hd_src_packet(u32 addr);
 enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK }; // scenery drawn in plain colours
@@ -28,6 +28,9 @@ int hd_src_fruit(int obj);   // HdOnCrown, of a standing tree by its model's num
 bool hd_src_ink_due(int obj);  // true once per model and list
 bool hd_src_held(u32 addr);    // this packet is drawn later: with those of hd_src_after() of another one
 const std::vector<u32>& hd_src_after(u32 addr);
+const std::vector<u32>& hd_src_before(u32 addr); // a see-through model's last packet: all its others, which it waits for...
+const u32* hd_src_veil(u32 addr);                 // ...its first and last one, for each of them; null: not of such a model
+bool hd_src_veiled(int which);                    // hd_model_of() of one
 const std::vector<u32>& hd_src_model(int obj); // that model's packets, in the order they are drawn
 extern const u8 k_hd_corners[8][4];            // per order: the corner of the square of each vertex (bit 0 x + 1, bit 1 z + 1)
 
@@ -73,6 +76,7 @@ bool hd_back_on();                             // the picture is there and the r
 const HdView* hd_src_back(u32 addr);           // this packet is the first of a view: its backdrop comes before it
 bool hd_src_hidden(u32 addr);                  // the game's own backdrop: not drawn
 void gpu_hd_back(const HdView& cam);           // gpu.cpp
+void gpu_hd_veil(bool begin);                 // ... around a see-through model (hd_src_veil)
 void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st); // ox, oy: the view's place in video memory
 
 // interp.cpp, for the in-between frames

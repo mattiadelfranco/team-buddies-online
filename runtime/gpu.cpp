@@ -618,6 +618,15 @@ static bool text_take(const W2Prim& p) {
     return true;
 }
 
+// Before the first packet of a see-through model and after its last (hd_src_veil)
+void gpu_hd_veil(bool begin) {
+    if (g_gpu_skip_draw || !g_renderer->hd()) return;
+    text_flush();
+    w2_flush(true);
+    g_renderer->hd_veil(begin, st);
+    if (g_interp_on) interp_rec_veil(begin, st);
+}
+
 // The HD trial's effects that are drawn before or after a packet (hd_effect.cpp)
 void gpu_hd_fx(u32 addr, bool before) {
     if (g_gpu_skip_draw || !g_renderer->hd()) return;
@@ -832,7 +841,7 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, fl
             const int n = cmd & 8 ? 4 : 3;
             const u32 per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1), len = 1 + n * per - ((cmd >> 4) & 1);
             if (i + len > cnt) break;
-            bool wanted = !(cmd & 2); // see-through faces (glass, glows) get none
+            bool wanted = !(cmd & 2) || hd_src_packet(addr).veil; // see-through faces (glass, glows) get none
             if (crown && wanted) wanted = hd_src_packet(addr).look == LOOK_CROWN;
             if (wanted) {
                 Vertex v[4] = {};
@@ -1034,6 +1043,7 @@ static void draw_polygon() {
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
         if (h.fx) return; // an effect the port draws (gpu_hd_fx)
+        if (h.veil) semi = false; // between gpu_hd_veil()'s two calls
         if (h.strip && tex) hd_tile = HD_STRIP;
         const int hd_view = 1 + (s_offy & 1023) * 1024 + (s_offx & 1023);
         int box[4] = {255, 255, 0, 0}; // of the picture
@@ -1046,7 +1056,7 @@ static void draw_polygon() {
             const std::vector<HdVertex>& m = hd_model_shade(q);
             w2_flush(true);
             hd_model_out(m, true);
-            for (int i : hd_model_over(q, hd_view)) hd_shape(i, hd_view, st);
+            for (int i : hd_model_over(q, hd_view)) if (!hd_src_veiled(i)) hd_shape(i, hd_view, st);
             return;
         }
         if (h.tile < 0 && !h.obj && tex && !semi && quad && (st.texpage & 0x1F) == 0x0B && box[2] - box[0] == 31 && box[3] - box[1] == 31) { // a falling leaf

@@ -141,6 +141,8 @@ struct HwRenderer : Renderer {
     virtual void upload_pixels(int x, int y, int w, int h, const u32* rgba) = 0; // native pixels into the render target
     virtual void fill_rect(int x, int y, int w, int h, const float* col) = 0;
     virtual void copy_rect(int sx, int sy, int dx, int dy, int w, int h) = 0; // within the render target, no wrapping
+    virtual void veil_save(int x, int y, int w, int h) = 0; // the target drawn into, there, into the copy textures read from
+    virtual void veil_mix(int x, int y, int w, int h) = 0;  // half of it over what is there now
     virtual void download(int x, int y, int w, int h) = 0; // the render target, downsampled, into shadow
     virtual void show_vram(const DisplayInfo& d) = 0;      // present() of a 15-bit display
     virtual bool xc_create(int side) { (void)side; return false; } // the xBR cache's atlas (0: released); false = none
@@ -1213,6 +1215,17 @@ struct HwRenderer : Renderer {
             }
         }
         if (!out.empty()) hd_back(out.data(), (int)out.size(), 0, 0, st, true);
+    }
+
+    void hd_veil(bool begin, const GpuDrawState& st) override {
+        const int x0 = std::max<int>(st.clip_x1, tox / S), y0 = std::max<int>(st.clip_y1, toy / S), w = std::min<int>(st.clip_x2, 1023) + 1 - x0, h = std::min<int>(st.clip_y2, 511) + 1 - y0;
+        if (w <= 0 || h <= 0) return;
+        flush();
+        if (!begin) { veil_mix(x0, y0, w, h); return; }
+        veil_save(x0, y0, w, h);
+        if (!redirect) return;
+        for (int ty = y0 >> 5; ty <= (y0 + h - 1) >> 5; ty++) for (int tx = x0 >> 5; tx <= (x0 + w - 1) >> 5; tx++) dirty[ty][tx] = true; // the copy is not of the game's picture there now
+        any_dirty = true;
     }
 
     // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners

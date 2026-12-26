@@ -55,6 +55,7 @@ struct Extra {
     float over = 0;           // as in Renderer::hd_model
     std::vector<HdVertex> was; // on the ground: where it was then (its pieces are not the same in two frames)
     HdShown shown;            // a thing that keeps its shape, in place of v
+    s8 veil = 0;              // Renderer::hd_veil() instead: 1 begins, -1 ends
 };
 
 struct Frame {
@@ -686,7 +687,7 @@ void match_extras(const Frame& A, Frame& B) {
         b.match = -1;
         for (int i = 0; i < (int)A.extras.size() && b.was.empty(); i++) {
             const Extra& a = A.extras[i];
-            if (taken[i] || !a.was.empty() || a.back != b.back || a.cam.strip != b.cam.strip || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.shown.empty() != b.shown.empty() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
+            if (a.veil || b.veil || taken[i] || !a.was.empty() || a.back != b.back || a.cam.strip != b.cam.strip || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.shown.empty() != b.shown.empty() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
             if (b.back) { b.match = i; taken[i] = true; break; }
             float most = 0;
             if (!b.shown.empty()) {
@@ -710,6 +711,7 @@ void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx,
     GpuDrawState st = b.st;
     st.clip_x1 = (s16)(st.clip_x1 + dx); st.clip_x2 = (s16)(st.clip_x2 + dx);
     st.clip_y1 = (s16)(st.clip_y1 + dy); st.clip_y2 = (s16)(st.clip_y2 + dy);
+    if (b.veil) { g_renderer->hd_veil(b.veil > 0, st); return; }
     const Extra* a = b.match >= 0 ? &A.extras[b.match] : nullptr;
     if (b.back) {
         HdView cam = b.cam;
@@ -915,6 +917,9 @@ void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& 
 
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over, const HdVertex* was) {
     if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), false, semi, ox, oy, st, {}, v, -1, over, was ? std::vector<HdVertex>(was, was + v.size()) : std::vector<HdVertex>(), {}});
+}
+void interp_rec_veil(bool begin, const GpuDrawState& st) {
+    s_rec.extras.push_back({s_rec.prims.size(), false, false, 0, 0, st, {}, {}, -1, 0, {}, {}, (s8)(begin ? 1 : -1)}); // the end of one that began, however many there are
 }
 void interp_rec_shown(const HdShown& s, float ox, float oy, const GpuDrawState& st) {
     if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), false, false, ox, oy, st, {}, {}, -1, 0, {}, s});

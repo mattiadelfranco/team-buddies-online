@@ -164,6 +164,7 @@ struct SdlGpuRenderer : HwRenderer {
 
     static void release(SDL_GPUDevice* d, SDL_GPUTexture*& t) { if (t) SDL_ReleaseGPUTexture(d, t); t = nullptr; }
 
+    static constexpr int VEIL = BLEND_TIMES + 2; // pipe()'s blend: half of both (veil_mix)
     SDL_GPUGraphicsPipeline* pipe(int prog, int blend, SDL_GPUTextureFormat fmt, int ms) {
         const u32 key = (u32)prog | (u32)blend << 5 | (u32)fmt << 9 | (u32)ms << 24;
         auto it = pipes.find(key);
@@ -174,7 +175,7 @@ struct SdlGpuRenderer : HwRenderer {
         if (blend > 0) { // blend - 1 = the PS1 mode: B/2 + F/2, B + F, B - F, B + F/4 (the shader scales F)
             ct.blend_state.enable_blend = true;
             const bool times = blend - 1 == BLEND_TIMES;
-            ct.blend_state.src_color_blendfactor = times ? SDL_GPU_BLENDFACTOR_ZERO : SDL_GPU_BLENDFACTOR_ONE;
+            ct.blend_state.src_color_blendfactor = blend == VEIL ? SDL_GPU_BLENDFACTOR_CONSTANT_COLOR : times ? SDL_GPU_BLENDFACTOR_ZERO : SDL_GPU_BLENDFACTOR_ONE;
             ct.blend_state.dst_color_blendfactor = times ? SDL_GPU_BLENDFACTOR_SRC_COLOR : SDL_GPU_BLENDFACTOR_CONSTANT_COLOR;
             ct.blend_state.color_blend_op = blend - 1 == 2 ? SDL_GPU_BLENDOP_REVERSE_SUBTRACT : SDL_GPU_BLENDOP_ADD;
             ct.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
@@ -367,6 +368,7 @@ struct SdlGpuRenderer : HwRenderer {
         if (MS > 1) for (int p : {P_COPY, P_COPY_FULL}) pipe(p, 0, RGBA8, MS);
         if (settings_hd(g_settings)) {
             for (int b = 0; b < blends; b++) pipe(P_MODEL + per_sample, b, RGBA8, MS);
+            pipe(P_COPY, VEIL, RGBA8, MS);
             for (int p : {P_GROUND, P_BODY, P_SOLID}) pipe(p + per_sample, 0, RGBA8, MS);
         }
         pipe(P_GLYPH, 0, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, 1);
@@ -832,13 +834,14 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     // ------------------------------------------------------------ vram operations
-    void draw_rect_pass(int prog, SDL_GPUTexture* tex, int x, int y, int w, int h, const float* col) {
-        SDL_GPUGraphicsPipeline* p = pipe(prog, 0, RGBA8, MS);
+    void draw_rect_pass(int prog, SDL_GPUTexture* tex, int x, int y, int w, int h, const float* col, int blend = 0) {
+        SDL_GPUGraphicsPipeline* p = pipe(prog, blend, RGBA8, MS);
         if (SDL_GPURenderPass* rp = p ? begin(target()) : nullptr) {
             if (target_view(rp, x * S - tox, y * S - toy, (x + w) * S - tox, (y + h) * S - toy)) {
                 SDL_BindGPUGraphicsPipeline(rp, p);
                 const float r[4] = {(float)(x * S), (float)(y * S), (float)((x + w) * S), (float)((y + h) * S)};
                 push(make_cb(0, 1.0f, r, col));
+                if (blend) SDL_SetGPUBlendConstants(rp, SDL_FColor{0.5f, 0.5f, 0.5f, 1.0f});
                 bind(rp, {{1, tex}});
                 SDL_DrawGPUPrimitives(rp, 4, 1, 0, 0);
             }
@@ -868,6 +871,22 @@ struct SdlGpuRenderer : HwRenderer {
         SDL_CopyGPUTextureToTexture(cp, &src, &dst, (Uint32)(w * S), (Uint32)(h * S), 1, false);
         SDL_EndGPUCopyPass(cp);
         mark_dirty(dx, dy, dx + w - 1, dy + h - 1);
+    }
+
+    void veil_save(int x, int y, int w, int h) override {
+        if (!redirect) { sync_copy(); return; }
+        if (MS > 1) resolve(irt, irt_res);
+        w = std::min(w * S, irt_w - (x * S - tox)); h = std::min(h * S, irt_h - (y * S - toy));
+        if (w <= 0 || h <= 0) return;
+        SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(sdl_cmd());
+        const SDL_GPUTextureLocation src = {MS > 1 ? irt_res : irt, 0, 0, (Uint32)(x * S - tox), (Uint32)(y * S - toy), 0}, dst = {copy, 0, 0, (Uint32)(x * S), (Uint32)(y * S), 0};
+        SDL_CopyGPUTextureToTexture(cp, &src, &dst, (Uint32)w, (Uint32)h, 1, false);
+        SDL_EndGPUCopyPass(cp);
+    }
+    void veil_mix(int x, int y, int w, int h) override {
+        copy_off[0] = tox; copy_off[1] = toy;
+        draw_rect_pass(P_COPY, copy, x, y, w, h, nullptr, VEIL);
+        copy_off[0] = copy_off[1] = 0;
     }
 
     void download(int x, int y, int w, int h) override {

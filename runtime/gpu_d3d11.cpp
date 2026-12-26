@@ -55,7 +55,7 @@ struct D3DRenderer : HwRenderer {
     int post_w = 0, post_h = 0;
     ID3D11InputLayout* layout = nullptr;
     ID3D11Buffer* vb = nullptr, * cb = nullptr;
-    ID3D11BlendState* bs_opaque = nullptr, * bs_mode[BLEND_TIMES + 1] = {};
+    ID3D11BlendState* bs_opaque = nullptr, * bs_mode[BLEND_TIMES + 1] = {}, * bs_veil = nullptr; // bs_veil: half of both (veil_mix)
     ID3D11RasterizerState* rs = nullptr;
     static const int VB_SIZE = 1 << 17;
     // vb is filled from its start to its end, each batch after the one before, and only begun again (a new buffer from the
@@ -215,6 +215,9 @@ struct D3DRenderer : HwRenderer {
             r.DestBlendAlpha = D3D11_BLEND_ZERO;
             r.BlendOpAlpha = D3D11_BLEND_OP_ADD;
             dev->CreateBlendState(&bl, &bs_mode[m]);
+            if (m) continue;
+            r.SrcBlend = D3D11_BLEND_BLEND_FACTOR;
+            dev->CreateBlendState(&bl, &bs_veil);
         }
         D3D11_RASTERIZER_DESC rd = {};
         rd.FillMode = D3D11_FILL_SOLID;
@@ -967,7 +970,7 @@ struct D3DRenderer : HwRenderer {
     }
 
     // ------------------------------------------------------------ vram operations
-    void draw_rect_pass(ID3D11PixelShader* p, ID3D11ShaderResourceView* srv, int x, int y, int w, int h, const float* col) {
+    void draw_rect_pass(ID3D11PixelShader* p, ID3D11ShaderResourceView* srv, int x, int y, int w, int h, const float* col, bool veil = false) {
         bind_target();
         float r[4] = {(float)(x * S), (float)(y * S), (float)((x + w) * S), (float)((y + h) * S)};
         set_cb(0, 1.0f, r, col);
@@ -979,7 +982,8 @@ struct D3DRenderer : HwRenderer {
         ctx->PSSetShader(p, nullptr, 0);
         ID3D11ShaderResourceView* srvs[2] = {nullptr, srv};
         ctx->PSSetShaderResources(0, 2, srvs);
-        ctx->OMSetBlendState(bs_opaque, nullptr, 0xFFFFFFFF);
+        const float half[4] = {.5f, .5f, .5f, 1};
+        ctx->OMSetBlendState(veil ? bs_veil : bs_opaque, veil ? half : nullptr, 0xFFFFFFFF);
         ctx->Draw(4, 0);
         ID3D11ShaderResourceView* none[2] = {nullptr, nullptr};
         ctx->PSSetShaderResources(0, 2, none);
@@ -1005,6 +1009,20 @@ struct D3DRenderer : HwRenderer {
         D3D11_BOX box = {(UINT)(sx * S), (UINT)(sy * S), 0, (UINT)((sx + w) * S), (UINT)((sy + h) * S), 1};
         ctx->CopySubresourceRegion(rt, 0, dx * S, dy * S, 0, copy, 0, &box);
         mark_dirty(dx, dy, dx + w - 1, dy + h - 1);
+    }
+
+    void veil_save(int x, int y, int w, int h) override {
+        if (!redirect) { sync_copy(); return; }
+        ctx->OMSetRenderTargets(0, nullptr, nullptr);
+        if (MS > 1) ctx->ResolveSubresource(irt_res, 0, irt, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+        const int fx = x * S - tox, fy = y * S - toy;
+        const D3D11_BOX box = {(UINT)fx, (UINT)fy, 0, (UINT)std::min(fx + w * S, irt_w), (UINT)std::min(fy + h * S, irt_h), 1};
+        if (box.left < box.right && box.top < box.bottom) ctx->CopySubresourceRegion(copy, 0, x * S, y * S, 0, MS > 1 ? irt_res : irt, 0, &box);
+    }
+    void veil_mix(int x, int y, int w, int h) override {
+        copy_off[0] = tox; copy_off[1] = toy;
+        draw_rect_pass(ps_copy, copy_srv, x, y, w, h, nullptr, true);
+        copy_off[0] = copy_off[1] = 0;
     }
 
     void download(int x, int y, int w, int h) override {
