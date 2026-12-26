@@ -106,4 +106,5 @@ void review_drop();
 
 void check_revoked();          // levels found harmful after they were approved: out of maps/ (once a run)
 void feed(const View& v);      // test harness: a view as if the server had answered
+void feed_got(const std::string& key); // and a map as if it had been got from here
 } // namespace community

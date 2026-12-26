@@ -923,5 +923,6 @@ void check_revoked() {
     s_revoked_asked = true;
     queue(JOBS, do_revoked);
 }
-void feed(const View& v) { s_revoked_asked = true; Lock l(s_mutex); s_view = v; }
+void feed_got(const std::string& key) { Lock l(s_mutex); s_got[key] = "test"; }
+void feed(const View& v) { s_revoked_asked = true; Lock l(s_mutex); s_view = v; s_done = v.done; }
 } // namespace community

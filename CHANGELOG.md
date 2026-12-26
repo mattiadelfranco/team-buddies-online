@@ -20,8 +20,9 @@
   rules in two tabs, a larger chat beside them, the way out and Start always at the top right. **Offline Battle** has the same order, and
   shows what the crates hold.
 - Launcher: the Online page's ways to play are three cards, and the rooms in the list have a row each.
-- Launcher: **Maps** keeps the ways to make a map together and says where each of your maps comes from; **Community** is now *Get
-  maps* and *Share yours*, with the steps to share a map and what was already sent apart from what was not.
+- Launcher: **Maps** keeps the ways to make a map together, and lists your maps apart from the downloaded ones. **Community** is now
+  *Get maps*, *Downloaded* (play, update or remove what you got) and *Share yours*, with the steps to share a map and what was
+  already sent apart from what was not.
 - HD graphics: the ground is kept in the graphics card's memory and worked out there, instead of on the processor for every
   picture. Battles with much ground on the screen, four views and high frame rates gain the most.
 - HD graphics: the buddies' bodies are kept there too and turned and lit by the graphics card, and weapons, vehicles, bases and
@@ -30,6 +31,7 @@
 ### Fixed
 - Online, between two battles: the host's *Next battle* in the launcher did nothing, the room stayed where it was. The battle picked
   there starts again for everyone.
+- Launcher, Community: the text of the sign-in was cut at its end.
 
 ## 0.18.1 - 2026-12-25
 

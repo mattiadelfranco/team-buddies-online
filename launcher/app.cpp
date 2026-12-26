@@ -702,7 +702,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ONL_START = 830, ID_ONL_LEAVE, ID_ONL_EMOTE, // ID_ONL_EMOTE + 0..3: quick chat
     ID_ONL_CHAT = 836, ID_ONL_SEND, ID_ONL_COPY,                  // the room's typed chat
     ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, ID_BT_BUDDIES, // the host's battle and rules
-    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_SOLO, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE, ID_TOYS_CLOSE,
+    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_MAPS_WHICH, ID_SOLO, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE, ID_TOYS_CLOSE,
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY, ID_ED_AI,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
     ID_MAPS_SHARE = 30000, // + row
@@ -3027,6 +3027,7 @@ struct MapRow {
 static std::vector<MapRow> s_maps;
 static int s_maps_confirm = -1;   // the row whose Remove waits for its second click
 static float s_maps_scroll = 0;
+static int s_maps_show;           // the Maps page's list: 0 made here, or added from a file; 1 downloaded
 
 static std::wstring maps_dir() { return s_dir + L"maps" + plat::kSep; }
 static bool remove_file(const std::wstring& path) {
@@ -3757,11 +3758,17 @@ static bool editor_strip(Rc r) {
 
 // Every custom map in one place: made (the level editor, from one of the game's maps or from an empty one), added from
 // a file, played, changed, removed.
-static bool map_shareable(const MapRow& m) { return m.ok && !m.host && community::got(plat::to_utf8(m.id)).empty(); } // made here
+// from the Community, or from the host of a room; the others were made here, or added from a file
+static bool map_downloaded(const MapRow& m) { return m.host || (m.ok && !community::got(plat::to_utf8(m.id)).empty()); }
 static void community_go(bool share) {
     s_page = 6;
     community_open(share);
     ui::request_frame();
+}
+static void map_remove(const std::wstring file, const std::wstring name) { // copies: the scan drops the list they are in
+    const bool gone = remove_file(maps_dir() + file);
+    maps_scan();
+    snack(gone ? L"Removed " + name : L"Couldn't remove " + name);
 }
 static void page_maps() {
     using namespace ui;
@@ -3796,7 +3803,16 @@ static void page_maps() {
     }
     if (editor_strip({x, y, w, 56})) y += 66;
     look::use_ground();
-    section_head({x, y + 6, 300, 24}, ic::map, s_maps.empty() ? L"Your maps" : L"Your maps  \u00B7  " + std::to_wstring(s_maps.size()));
+    std::vector<int> shown[2]; // where each is in s_maps
+    for (size_t i = 0; i < s_maps.size(); i++) shown[map_downloaded(s_maps[i])].push_back((int)i);
+    const auto name = [&](const wchar_t* n, int k) { return n + (shown[k].empty() ? std::wstring() : L"  \u00B7  " + std::to_wstring(shown[k].size())); };
+    const std::vector<std::wstring> which = {name(L"Yours", 0), name(L"Downloaded", 1)};
+    if (segmented(ID_MAPS_WHICH, {x, y - 1, segmented_width(which), 40}, which, s_maps_show)) {
+        s_maps_scroll = 0;
+        s_maps_confirm = -1;
+    }
+    const std::vector<int>& list = shown[s_maps_show];
+    look::use_ground();
     const std::wstring folder = L"Open folder", add = L"Add a .tbmap file";
     const float aw = text_width(add, F_BUTTON) + 18 + 8 + 40, fw = text_width(folder, F_LABEL) + 18 + 8 + 32;
     if (button_tonal(ID_MAPS_ADD, {x + w - aw, y - 1, aw, 38}, add, ic::add_file)) plat::choose_map();
@@ -3806,28 +3822,29 @@ static void page_maps() {
     }
     y += 46;
     const Rc view = {x, y, w, H - kFooterH - y - 16};
-    if (s_maps.empty()) {
-        const Rc r = {x, y, w, 146};
+    if (list.empty()) {
+        const Rc r = {x, y, w, s_maps_show ? 146.0f : 94.0f};
         look::board(r);
-        text(L"No maps yet", {r.x, r.y + 18, r.w, 26}, F_HEAD, col::on_surface, A_CENTER);
-        text(L"Make one, get one other players made, or drop a .tbmap file here.", {r.x, r.y + 46, r.w, 22}, F_BODY, col::on_surface_variant, A_CENTER);
-        if (button_tonal(ID_MAPS, {r.x + r.w / 2 - 110, r.y + 82, 220, 40}, L"See the Community", ic::globe)) community_go(false);
+        text(s_maps_show ? L"Nothing downloaded yet" : L"No maps yet", {r.x, r.y + 18, r.w, 26}, F_HEAD, col::on_surface, A_CENTER);
+        text(s_maps_show ? L"Maps from the Community, and from the rooms you play in, show here." : L"Make one above, or drop a .tbmap file here.", {r.x, r.y + 46, r.w, 22}, F_BODY, col::on_surface_variant, A_CENTER);
+        if (s_maps_show && button_tonal(ID_MAPS, {r.x + r.w / 2 - 110, r.y + 82, 220, 40}, L"See the Community", ic::globe)) community_go(false);
         return;
     }
     std::vector<std::string> keys;
     for (const MapRow& m : s_maps) if (m.ok) keys.push_back("custom_" + plat::to_utf8(m.id));
     pics_tick(keys);
     const float row_h = 88;
-    const float total = row_h * (float)s_maps.size();
+    const float total = row_h * (float)list.size();
     if (hovered(view)) s_maps_scroll -= in.wheel * 60;
     s_maps_scroll = std::clamp(s_maps_scroll, 0.0f, std::max(0.0f, total - view.h));
     push_clip(view);
-    for (size_t i = 0; i < s_maps.size(); i++) {
+    for (size_t k = 0; k < list.size(); k++) {
+        const int i = list[k];
         const MapRow& m = s_maps[i];
-        const Rc r = {x, view.y + row_h * (float)i - s_maps_scroll, w, row_h - 8};
+        const Rc r = {x, view.y + row_h * (float)k - s_maps_scroll, w, row_h - 8};
         if (r.y + r.h < view.y || r.y > view.y + view.h) continue;
         look::board(r);
-        const bool open = m.ok && s_ed == ED_RUNNING && m.name == s_ed_map_name, confirm = s_maps_confirm == (int)i, share = map_shareable(m);
+        const bool open = m.ok && s_ed == ED_RUNNING && m.name == s_ed_map_name, confirm = s_maps_confirm == (int)i, share = m.ok && !map_downloaded(m);
         const std::string id = plat::to_utf8(m.id);
         // the buttons, from the right; removing asks in their place, with the way back under the pointer
         float right = r.r() - 12;
@@ -3864,10 +3881,7 @@ static void page_maps() {
             if (open) { s_ed_open.clear(); ed_open_browser(); }
             else ed_edit_map(m);
         } else if (act == REMOVE) {
-            const std::wstring name = m.name;
-            const bool gone = remove_file(maps_dir() + m.file);
-            maps_scan();
-            snack(gone ? L"Removed " + name : L"Couldn't remove " + name);
+            map_remove(m.file, m.name);
         } else s_maps_confirm = act == ASK ? (int)i : -1;
         request_frame();
         break;
@@ -4068,6 +4082,7 @@ static CommunityApp community_app() {
     };
     a.play = [](const std::string& id) { s_solo_want = id; solo_go(); };
     a.make = [] { s_page = 4; community_leave(); ui::request_frame(); };
+    a.remove = [](const std::wstring& file, const std::wstring& name) { map_remove(file, name); };
     return a;
 }
 static AccountApp account_app() {
@@ -4315,7 +4330,30 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         community::feed(community::View());
     }
     s_page = 6;
-    community_shots(dir, draw);
+    { // with two maps made here and two got from there
+        const std::vector<MapRow> maps = s_maps;
+        const int disc_was = s_disc.state;
+        s_disc.state = 1;
+        for (const auto& [id, n, base] : {std::tuple{L"Red Quarry", L"Red Quarry", 6}, {L"snow-fort", L"Snow Fort", 17}, {L"pyramid-rush", L"Pyramid Rush", 8}, {L"lava-lanes", L"Lava Lanes", 0}}) {
+            MapRow m;
+            m.ok = true;
+            m.id = id;
+            m.name = n;
+            m.author = base == 8 ? L"Alan" : base ? L"Buddy" : L"Marta";
+            m.modes = L"Death Match";
+            m.made_from = map_name(base);
+            m.base_map = base;
+            s_maps.push_back(m);
+        }
+        for (const char* k : {"pyramid-rush", "lava-lanes"}) community::feed_got(k);
+        community_shots(dir, draw);
+        s_page = 4;
+        s_maps_show = 1;
+        ui::snapshot(dir + L"launcher_maps_downloaded.png", draw, 2);
+        s_maps_show = 0;
+        s_maps = maps;
+        s_disc.state = disc_was;
+    }
     { // the ONLINE page's waiting room, as a game in the background would send it
         s_page = 3;
         s_room = true;

@@ -24,17 +24,18 @@ const std::vector<std::wstring> kSorts = {L"Newest", L"Most downloaded"};
 const std::vector<std::wstring> kReasons = {L"It doesn't work", L"It uses someone else's pictures or music", L"It's offensive", L"Something else"};
 const char* const kReasonKeys[] = {"broken", "copyright", "offensive", "other"};
 
-int s_tab;                     // 0 Get maps, 1 Share yours
+int s_tab;                     // 0 Get maps, 1 Downloaded, 2 Share yours
 std::string s_open;            // the map whose page is open, by the server's id; "" the list
 std::string s_text;            // the search box
 bool s_typing;
 bool s_here;                   // the page was drawn since it was opened
 community::Ask s_asked;
-float s_scroll, s_mine_scroll;
-enum Dialog { D_NONE, D_REPORT, D_REPLACE, D_WITHDRAW };
+float s_scroll, s_mine_scroll, s_got_scroll;
+enum Dialog { D_NONE, D_REPORT, D_REPLACE, D_WITHDRAW, D_REMOVE };
 Dialog s_dialog;               // the page's own questions (a level ready to be sent, or checked, asks by itself)
 int s_reason;
 std::string s_about;           // what the question is about: a map's id
+std::wstring s_about_file;     // D_REMOVE: its file in maps/
 std::wstring s_about_name;
 
 void search(const char* mode, const char* graphics, bool popular) {
@@ -270,6 +271,45 @@ void map_page(const CommunityApp& a, const View& v, const Entry& e) {
     a.fit(says, {c.x + 20, c.y + 42, c.w - 40, c.h - 56}, F_BODY, col::on_surface);
 }
 
+// the maps got from here, on this computer: played, updated when the list has a newer one, removed
+void downloaded(const CommunityApp& a, const View& v) {
+    using namespace ui;
+    const float x = a.page.x, w = a.page.w, y = 122;
+    std::vector<const CommunityMap*> rows;
+    for (const CommunityMap& m : a.maps) if (!community::got(m.id).empty()) rows.push_back(&m);
+    if (rows.empty()) {
+        nothing({x, y, w, 110}, L"Nothing downloaded yet", L"The maps you get from the Community show here, ready to play.");
+        if (button_tonal(ID_CM_MAKE, {x + w / 2 - 80, y + 124, 160, 40}, L"Get maps", ic::download)) { s_tab = 0; request_frame(); }
+        return;
+    }
+    const Rc view = {x, y, w, a.page.b() - y - 12};
+    const float row_h = 88;
+    if (hovered(view)) s_got_scroll -= in.wheel * 60;
+    s_got_scroll = std::clamp(s_got_scroll, 0.0f, std::max(0.0f, row_h * (float)rows.size() - view.h));
+    push_clip(view);
+    for (size_t i = 0; i < rows.size(); i++) {
+        const CommunityMap& m = *rows[i];
+        const Rc r = {x, view.y + row_h * (float)i - s_got_scroll, w, row_h - 8};
+        if (r.b() < view.y || r.y > view.b()) continue;
+        const int id = ID_CM_ROW + 4 * (int)i;
+        look::board(r);
+        const float by = r.y + (r.h - 4 - 40) / 2;
+        float right = r.r() - 12 - 40;
+        if (icon_button(id + 1, {right, by, 40, 40}, ic::remove)) { s_dialog = D_REMOVE; s_about_file = m.file; s_about_name = m.name; }
+        right -= 6;
+        const auto e = std::find_if(v.maps.begin(), v.maps.end(), [&](const Entry& o) { return o.key == m.id; });
+        if (e != v.maps.end() && act_of(a, *e) == A_UPDATE) right -= act_button(a, v, *e, id + 2, {right - 160, by, 160, 40}, false) + 8;
+        if (button_tonal(id, {right - 104, by, 104, 40}, L"Play", ic::play, a.can_play)) a.play(m.id);
+        right -= 104 + 10;
+        const float ph = r.h - 20, tx = r.x + 12 + ph * 4 / 3 + 18, tw = right - tx;
+        picture(a, {r.x + 12, r.y + 8, ph * 4 / 3, ph}, m.base, m.id, m.name);
+        a.fit(m.name, {tx, r.y + 14, tw, 24}, F_TITLE, col::on_surface);
+        a.fit(m.detail, {tx, r.y + 40, tw, 20}, F_BODY_SMALL, col::on_surface_variant);
+    }
+    pop_clip();
+    look::use_ground();
+}
+
 void my_maps(const CommunityApp& a, const View& v) {
     using namespace ui;
     const float x = a.page.x, w = a.page.w;
@@ -415,29 +455,30 @@ void community_draw(const CommunityApp& a) {
     if (!s_here) { // opened now: a map may have been approved, or taken down, since the last time
         s_here = true;
         community::list(s_asked);
-        if (s_tab) community::refresh_mine();
+        if (s_tab == 2) community::refresh_mine();
     }
     if (!s_open.empty()) {
         const auto e = std::find_if(v.maps.begin(), v.maps.end(), [](const Entry& x) { return x.id == s_open; });
         if (e != v.maps.end()) { map_page(a, v, *e); return; }
         s_open.clear();
     }
-    a.header(L"Community", s_tab ? L"Send the maps you made to everyone." : L"Maps other players made, each one checked first.");
-    const std::vector<std::wstring> tabs = {L"Get maps", L"Share yours"};
+    a.header(L"Community", s_tab == 2 ? L"Send the maps you made to everyone." : s_tab ? L"The maps you got from here." : L"Maps other players made, all checked.");
+    const std::vector<std::wstring> tabs = {L"Get maps", L"Downloaded", L"Share yours"};
     const float tw = segmented_width(tabs);
     if (segmented(ID_CM_TAB, {a.page.r() - tw, 72, tw, 40}, tabs, s_tab)) {
         s_typing = false;
-        if (s_tab) community::refresh_mine();
+        if (s_tab == 2) community::refresh_mine();
         else community::list(s_asked);
         request_frame();
     }
-    if (s_tab) my_maps(a, v);
+    if (s_tab == 2) my_maps(a, v);
+    else if (s_tab) downloaded(a, v);
     else explore(a, v);
 }
 
 void community_open(bool share) {
     s_open.clear();
-    s_tab = share ? 1 : 0;
+    s_tab = share ? 2 : 0;
     s_here = false;
 }
 
@@ -498,6 +539,9 @@ void community_dialog(const CommunityApp& a) {
     } else if (s_dialog == D_WITHDRAW) {
         say = question(L"Take " + s_about_name + L" down?", L"It leaves the catalogue. Those who have it already keep it, and you can send it again later.", L"Take it down", L"Cancel");
         if (say > 0) community::withdraw(s_about);
+    } else if (s_dialog == D_REMOVE) {
+        say = question(L"Remove " + s_about_name + L"?", L"It goes away from this computer. You can get it again from the Community.", L"Remove it", L"Cancel");
+        if (say > 0) a.remove(s_about_file, s_about_name);
     }
     if (say) { s_dialog = D_NONE; request_frame(); }
 }
@@ -560,12 +604,15 @@ void community_shots(const std::wstring& dir, void (*frame)()) {
     s_dialog = D_NONE;
     s_open.clear();
     s_tab = 1;
+    shot(L"downloaded");
+    s_tab = 2;
     shot(L"sign_in");
     v.signing_in = true;
     shot(L"signing_in");
     v.signing_in = false;
     v.signed_in = true;
     v.who = L"PlayerOne";
+    shot(L"share_first");
     const struct { const wchar_t *name, *reason; const char* state; bool up; } mine[] = {
         {L"Red Quarry", L"", "approved", true}, {L"Frozen Bases", L"", "pending", false}, {L"Pyramid Rush", L"The music is from a known song: send the map again without it, or with one of your own.", "rejected", false}};
     for (const auto& m : mine) {
@@ -580,8 +627,14 @@ void community_shots(const std::wstring& dir, void (*frame)()) {
         v.mine.push_back(o);
     }
     shot(L"mine");
+    v.job = community::SENDING;
+    v.job_key = "snow-fort";
+    v.done = 60;
+    v.total = 100;
+    shot(L"share_sending");
+    v.job = community::NONE;
     v.share_ready = true;
-    v.share.name = L"Red Quarry";
+    v.share.name = L"Snow Fort";
     v.share.pictures = 75;
     v.share.song = v.share.left_out = true;
     v.share.bytes = 3300000;
