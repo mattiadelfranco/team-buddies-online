@@ -910,10 +910,10 @@ static void title_bar() {
     if (s_disc.state == 1 && music_can()) { // the song's switch; none without a song to play
         const bool on = g_settings.launcher_music;
         const Rc r = {W - winsize::kTitleButtons + 4, 6, 112, 30};
-        fill(r, 0x33000820, 15);
-        state_layer(r, ID_MUSIC, col::on_surface, 15);
-        icon(on ? ic::sound : ic::sound_off, {r.x + 8, r.y, 24, r.h}, col::on_surface);
-        text(on ? L"Music on" : L"Music off", {r.x + 36, r.y, r.w - 38, r.h}, F_LABEL, col::on_surface);
+        fill(r, 0x99000820, 15); // dark enough for white on every ground
+        state_layer(r, ID_MUSIC, 0xFFFFFFFF, 15);
+        icon(on ? ic::sound : ic::sound_off, {r.x + 8, r.y, 24, r.h}, 0xFFFFFFFF);
+        text(on ? L"Music on" : L"Music off", {r.x + 36, r.y, r.w - 38, r.h}, F_LABEL, 0xFFFFFFFF);
         if (clicked(ID_MUSIC, r)) {
             g_settings.launcher_music = !on;
             save();
