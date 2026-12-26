@@ -26,7 +26,7 @@ ICONS = ["play_arrow", "settings", "article", "album", "sports_esports", "save",
          "arrow_back", "arrow_upward", "arrow_forward", "arrow_downward",
          "swords", "tune", "groups", "forum", "map", "timer", "deployed_code", "smart_toy", "radar", "visibility", "gavel", "content_copy",
          "logout", "bolt", "key", "public", "lock", "send", "group_add", "crop_square", "filter_none", "person", "star", "hourglass_empty",
-         "delete", "upload", "image", "note_add", "search"]
+         "delete", "upload", "image", "note_add", "search", "code"]
 
 
 def cut(font, unicodes, path):

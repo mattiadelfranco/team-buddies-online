@@ -42,6 +42,9 @@
 static const float kWinW = winsize::kMinW, kWinH = winsize::kMinH;  // DIPs: the least size, which the snapshots show
 static const wchar_t* const kDiscordUrl = L"https://discord.gg/WtsFn2d9ad"; // the project's server: help, bugs, news (README.md has it too)
 static const wchar_t* const kFacebookUrl = L"https://www.facebook.com/teambuddiesonline"; // the project's page: news (README.md has it too)
+static const wchar_t* const kSiteUrl = L"https://www.tbonline.it"; // the project's site
+static const wchar_t* const kGameRepoUrl = L"https://github.com/mattiadelfranco/team-buddies-online"; // the code: this game's, and the level editor's
+static const wchar_t* const kEditorRepoUrl = L"https://github.com/mattiadelfranco/teambuddies-level-editor";
 static const float kNavW = 248, kFooterH = 80;
 enum { TIMER_POLL = 1, TIMER_SNACK, TIMER_PROGRESS, TIMER_DLG_PAD, TIMER_ROOM, TIMER_PICS, TIMER_EDITOR };
 
@@ -702,7 +705,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ONL_START = 830, ID_ONL_LEAVE, ID_ONL_EMOTE, // ID_ONL_EMOTE + 0..3: quick chat
     ID_ONL_CHAT = 836, ID_ONL_SEND, ID_ONL_COPY,                  // the room's typed chat
     ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, ID_BT_BUDDIES, // the host's battle and rules
-    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_MAPS_WHICH, ID_SOLO, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE, ID_TOYS_CLOSE,
+    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_MAPS_WHICH, ID_SITE_LINK, ID_GAME_REPO, ID_EDITOR_REPO, ID_SOLO, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE, ID_TOYS_CLOSE,
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY, ID_ED_AI,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
     ID_MAPS_SHARE = 30000, // + row
@@ -786,12 +789,14 @@ static void nav() {
         {L"Online", "online", 3, true}, {L"Offline Battle", "offline", 5, true}, {L"Maps", "maps", 4, true},
         {L"Community", "community", 6, true},
         {L"Story Mode", "story", 0, false}, {L"Settings", "settings", 1, false}, {L"Patch notes", "notes", 2, false}};
-    const float main_h = 41, main_pitch = 42, other_h = 29, other_pitch = 30, main_y = 116; // it ends above update_panel()'s cards
+    // it ends above update_panel()'s cards: a low window has it tighter
+    const float roomy = std::clamp((H - kWinH) / 52.0f, 0.0f, 1.0f), main_pitch = std::round(36 + 6 * roomy), main_h = main_pitch - 1,
+                other_pitch = std::round(26 + 4 * roomy), other_h = other_pitch - 1, main_y = std::round(112 + 4 * roomy);
     const Rc account = {12, H - kFooterH - 64, kNavW - 12, 54};
     float y = main_y;
     Rc rects[7], at = account;
     for (int i = 0; i < 7; i++) {
-        if (i && items[i - 1].main && !items[i].main) y += 14;
+        if (i && items[i - 1].main && !items[i].main) y += std::round(10 + 4 * roomy);
         rects[i] = {12, y, kNavW - 12, items[i].main ? main_h : other_h};
         y += items[i].main ? main_pitch : other_pitch;
         if (items[i].page == s_page) at = rects[i];
@@ -799,7 +804,7 @@ static void nav() {
     look::land(at, kNavW, kFooterH); // the page's ground comes out to its item
     look::use_night();
     look::art("logo", {20, 18, 208, 78});
-    line(32, rects[4].y - 7.5f, kNavW - 32, rects[4].y - 7.5f, col::outline_variant, 2);
+    line(32, rects[4].y - 5.5f - 2 * roomy, kNavW - 32, rects[4].y - 5.5f - 2 * roomy, col::outline_variant, 2);
     for (int i = 0; i < 7; i++) {
         const Item& it = items[i];
         const Rc r = rects[i];
@@ -827,10 +832,17 @@ static void nav() {
         account_leave();
         request_frame();
     }
-    if (s_update != UPD_INSTALL_FAILED) { // (that card needs the room) the project's pages, in the browser, side by side: a third row would reach update_panel()'s cards
+    if (s_update != UPD_INSTALL_FAILED) { // (that card needs the room) the project's pages, in the browser: its site, where people talk, its code
+        const Rc s = {16, y, kNavW - 32, other_h};
+        state_layer(s, ID_SITE_LINK, col::on_surface, s.h / 2);
+        icon(ic::globe, {s.x + 16, s.y, 24, s.h}, col::tertiary, F_ICON_LARGE);
+        text(L"Website", {s.x + 46, s.y, s.w - 46, s.h}, F_LABEL, col::on_surface_variant);
+        if (clicked(ID_SITE_LINK, s)) plat::open_url(kSiteUrl);
+        y += other_pitch;
+
         const Rc r = {16, y, 106, other_h}; // Discord: a speech bubble (neither icon font has one here)
         state_layer(r, ID_DISCORD_LINK, col::on_surface, r.h / 2);
-        const float bx = r.x + 18, by = r.y + 7;
+        const float bx = r.x + 18, by = r.y + (r.h - 15) / 2;
         fill({bx, by, 20, 14}, col::tertiary, 5);
         for (int i = 0; i < 4; i++) line(bx + 5 + i, by + 13, bx + 5, by + 18 - i, col::tertiary, 1.5f); // its tail
         for (float dx : {6.0f, 10.0f, 14.0f}) circle(bx + dx, by + 7, 1.5f, col::on_tertiary);
@@ -843,6 +855,20 @@ static void nav() {
         text(L"f", {f.x + 10, f.y, 20, f.h}, F_TITLE, col::on_tertiary, A_CENTER);
         text(L"Facebook", {f.x + 38, f.y, f.w - 38, f.h}, F_LABEL, col::on_surface_variant);
         if (clicked(ID_FACEBOOK_LINK, f)) plat::open_url(kFacebookUrl);
+        y += other_pitch;
+
+        icon(ic::code, {32, y, 24, other_h}, col::tertiary, F_ICON_LARGE); // GitHub: a button for each of the two
+        text(L"GitHub", {62, y, 60, other_h}, F_LABEL, col::on_surface_variant);
+        const struct { int id; const wchar_t *name, *url; } repos[] = {{ID_GAME_REPO, L"Game", kGameRepoUrl}, {ID_EDITOR_REPO, L"Editor", kEditorRepoUrl}};
+        float x = 116;
+        for (const auto& g : repos) {
+            const Rc b = {x, y + 1, text_width(g.name, F_LABEL) + 18, other_h - 2};
+            fill(b, 0x26FFFFFF, 8);
+            state_layer(b, g.id, col::on_surface, 8);
+            text(g.name, b, F_LABEL, col::on_surface, A_CENTER);
+            if (clicked(g.id, b)) plat::open_url(g.url);
+            x += b.w + 6;
+        }
     }
     update_panel();
 }

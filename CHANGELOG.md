@@ -11,6 +11,7 @@
   under the pointer is outlined in yellow, and the click does not shoot.
 - Launcher: the window opens taller, can be resized from its borders and maximized, and keeps its size. On a small screen, or with
   Windows' text enlarged, everything is drawn a little smaller so that it fits.
+- Launcher: links to the website and to the code on GitHub, the game's and the level editor's, in the menu at the left.
 - Launcher: a map of yours can be sent to the Community from the Maps page (*Share*).
 
 ### Changed
