@@ -1,11 +1,7 @@
-// gpu.hlsl - the hardware renderer's shaders, one source for both renderers: Direct3D 11 (gpu_d3d11.cpp compiles
-// it at start, from gpu_hlsl.inc) and SDL GPU (sdl/gpu_sdlgpu.cpp, SPIR-V from sdl/shaders_spirv.inc for Vulkan and
-// DXBC from sdl/shaders_d3d12.inc for Direct3D 12). After editing, run tools/build_shaders.py: it writes the .inc files.
-#if defined(__spirv__) || defined(SDL_D3D12)
-#define SDL_GPU // a sampler of its own with every texture; no multisampled textures (SDL GPU resolves in its passes)
-#endif
+// gpu.hlsl - the hardware renderer's shaders (sdl/gpu_sdlgpu.cpp): SPIR-V for Vulkan (sdl/shaders_spirv.inc) and DXBC for
+// Direct3D 12 (sdl/shaders_d3d12.inc). After editing, run tools/build_shaders.py: it writes the .inc files.
 #ifdef __spirv__
-// SDL GPU: textures are texture-sampler pairs in set 2, numbered like the D3D11 registers; the constants are in
+// SDL GPU: textures are texture-sampler pairs in set 2, numbered like the registers; the constants are in
 // set 3 for pixel shaders and set 1 for vertex shaders (built with VERTEX defined)
 #define SLOT(n) [[vk::combinedImageSampler]] [[vk::binding(n, 2)]]
 #ifdef VERTEX
@@ -17,7 +13,7 @@
 #define UBO
 #define GROUND_B b1
 #define AT(n, semantic) semantic // vertex inputs go by the order they are declared in
-#elif defined(SDL_D3D12)
+#else
 // SDL GPU's Direct3D 12 (shader model 5.1): the same sets as register spaces, vertex inputs named TEXCOORD<location>
 #define SLOT(n)
 #define CBUFFER cbuffer
@@ -29,13 +25,6 @@
 #endif
 #define GROUND_B b0, space1
 #define AT(n, semantic) TEXCOORD##n
-#else
-#define SLOT(n)
-#define CBUFFER cbuffer
-#define FRAG
-#define UBO
-#define GROUND_B b1
-#define AT(n, semantic) semantic
 #endif
 CBUFFER Draw : register(b0 UBO) {
     int pass_mode;     // 0 = all texels, 1 = opaque texels only, 2 = semi-transparent texels only
@@ -50,30 +39,16 @@ CBUFFER Draw : register(b0 UBO) {
 };
 SLOT(0) Texture2D<float4> vram : register(t0 FRAG);
 SLOT(2) Texture2D<float4> icons : register(t2 FRAG);   // button glyph atlas, premultiplied (icon_atlas.cpp)
-#ifndef SDL_GPU
-Texture2DMS<float4> vram_ms : register(t3); // the render target when multisampled
-#endif
 SLOT(4) Texture2D<float4> picture : register(t4 FRAG); // FXAA input
 SLOT(5) Texture2D<float4> glyphs : register(t5 FRAG);  // HD letters (hd_text.cpp): coverage, opacity, fill, fill position
 SLOT(7) Texture2D<float4> xcache : register(t7 FRAG);  // xBR cache (gpu_hw.h): texels redrawn by xBR, premultiplied
 static const float HD_K = 12.0, HD_PAD = 1.0, HD_ATLAS = 4096.0; // HD_TEXT_K, HD_TEXT_PAD (psx.h), GLYPH_ATLAS
 // (its width; the height grows from a quarter of it: v is scaled by 4, 2 or 1, exact in floating point)
-#ifdef SDL_GPU
 SLOT(0) SamplerState vram_smp : register(s0 FRAG);
 SLOT(2) SamplerState icon_smp : register(s2 FRAG);
 SLOT(4) SamplerState picture_smp : register(s4 FRAG);
 SLOT(5) SamplerState glyphs_smp : register(s5 FRAG);
 SLOT(7) SamplerState xcache_smp : register(s7 FRAG);
-#define PICTURE_SMP picture_smp
-#define GLYPHS_SMP glyphs_smp
-#define XCACHE_SMP xcache_smp
-#else
-SamplerState icon_smp : register(s0);
-SamplerState lin_smp : register(s1);
-#define PICTURE_SMP lin_smp
-#define GLYPHS_SMP lin_smp
-#define XCACHE_SMP lin_smp
-#endif
 
 // box: the texels the primitive uses (u0 v0 u1 v1); filters read no neighbours outside it, so a letter never
 // picks up the edge of the next one in the font. xc: its xBR cache cell (x | y << 14, flag 128)
@@ -234,7 +209,7 @@ float4 cached(float2 uv, int4 box, uint xc) {
     float2 p = clamp((uv - float2(box.xy)) * scale, 0.5, sz - 0.5); // never a neighbouring cell's pixels
     uint w, h;
     xcache.GetDimensions(w, h);
-    return xcache.SampleLevel(XCACHE_SMP, (float2(xc & 0x3FFF, xc >> 14) + p) / float2(w, h), 0);
+    return xcache.SampleLevel(xcache_smp, (float2(xc & 0x3FFF, xc >> 14) + p) / float2(w, h), 0);
 }
 
 float4 ps_main(PSIn i) : SV_Target {
@@ -264,7 +239,7 @@ float4 ps_main(PSIn i) : SV_Target {
             glyphs.GetDimensions(gw, gh);
             float2 guv = (cell + (i.uv + HD_PAD) * HD_K) / HD_ATLAS;
             guv.y *= (float)(4096u / max(gh, 1u));
-            float4 g = glyphs.Sample(GLYPHS_SMP, guv);
+            float4 g = glyphs.Sample(glyphs_smp, guv);
             if (g.y < 0.5) discard;
             int2 cl = int2((clut & 63) * 16, (clut >> 6) & 511);
             float4 rim = at(int2(cl.x + (win & 15), cl.y), int2(0, 0)), fill = at(int2(cl.x + ((win >> 4) & 15), cl.y), int2(0, 0));
@@ -338,24 +313,13 @@ float4 vs_rect(uint id : SV_VertexID) : SV_Position {
     return float4(xy.x / (512.0 * scale) - 1.0, 1.0 - xy.y / (256.0 * scale), 0, 1);
 }
 SLOT(1) Texture2D<float4> native : register(t1 FRAG);
-#ifdef SDL_GPU
 SLOT(1) SamplerState native_smp : register(s1 FRAG);
-#endif
 float4 ps_upload(float4 pos : SV_Position) : SV_Target { return native.Load(int3((int2)pos.xy / scale, 0)); }
 float4 ps_fill(float4 pos : SV_Position) : SV_Target { return fill_color; }
 float4 ps_down(float4 pos : SV_Position) : SV_Target { return vram.Load(int3((int2)pos.xy * scale, 0)); }
 
-// multisampled render target: a region copy into it (from the single-sample copy), the average of a pixel's
-// samples into the single-sample copy, and a per-sample copy out of it
+// a region copy into the render target, from the single-sample copy
 float4 ps_copy(float4 pos : SV_Position) : SV_Target { return native.Load(int3((int2)pos.xy + copy_off, 0)); }
-#ifndef SDL_GPU
-float4 ps_resolve(float4 pos : SV_Position) : SV_Target {
-    float4 s = 0;
-    for (int i = 0; i < samples; i++) s += vram_ms.Load((int2)pos.xy, i);
-    return s / samples;
-}
-float4 ps_copy_ms(float4 pos : SV_Position, uint si : SV_SampleIndex) : SV_Target { return vram_ms.Load((int2)pos.xy + copy_off, si); }
-#endif
 
 // a triangle over the whole target
 float4 vs_full(uint id : SV_VertexID) : SV_Position {
@@ -375,9 +339,7 @@ float4 vs_full(uint id : SV_VertexID) : SV_Position {
 // original outline is thinner, or around a see-through counter (0, 6, 8, 9), the cut is round too. A fill ends at
 // half its field, like the letter.
 SLOT(6) Texture2D<float4> glyph_src : register(t6 FRAG);
-#ifdef SDL_GPU
 SLOT(6) SamplerState glyph_src_smp : register(s6 FRAG);
-#endif
 float4 cr_weights(float t) {
     float t2 = t * t, t3 = t2 * t;
     return 0.5 * float4(-t + 2 * t2 - t3, 2 - 5 * t2 + 3 * t3, t + 4 * t2 - 3 * t3, t3 - t2);
@@ -425,7 +387,7 @@ float4 ps_glyph(float4 pos : SV_Position) : SV_Target {
 // along it, and fall back to the shorter blend where the longer one leaves the local contrast range.
 // rect.xy = the picture's top left in the input, rect.zw = 1 / input size; fill_color = the picture's texel
 // centres (u0 v0 u1 v1), so nothing next to it in VRAM bleeds in.
-float3 pic(float2 uv) { return picture.SampleLevel(PICTURE_SMP, clamp(uv, fill_color.xy, fill_color.zw), 0).rgb; }
+float3 pic(float2 uv) { return picture.SampleLevel(picture_smp, clamp(uv, fill_color.xy, fill_color.zw), 0).rgb; }
 float4 ps_fxaa(float4 pos : SV_Position) : SV_Target {
     float2 rcp = rect.zw;
     float2 uv = (rect.xy + pos.xy) * rcp;

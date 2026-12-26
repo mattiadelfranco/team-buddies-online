@@ -10,7 +10,8 @@ START
   2. Run TeamBuddiesLauncher.exe.
   3. Choose the .cue of your disc image. The launcher makes the game from it, once: it takes
      from half a minute to a few minutes. Nothing is downloaded or installed.
-  Needs Windows 10/11 64-bit and a Direct3D 11 graphics card.
+  Needs Windows 10/11 64-bit and a graphics card with Direct3D 12 or Vulkan
+  (without one the game shows the original picture, no high resolution and no HD).
   The programs aren't code-signed, so Windows may show "Windows protected your PC":
   choose More info, then Run anyway.
 

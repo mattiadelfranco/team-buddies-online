@@ -94,10 +94,9 @@ void head() {
                     "  pace      waiting for the next frame's time\n"
                     "  present   waiting in the present call (the screen, a busy graphics card)\n"
                     "  menu      painting menus, on a thread of its own (number of paintings)\n"
-                    "  gpu       the graphics card's time for a picture, where the system tells it (-1: it does not)\n"
                     "  batches, draws, vertices   sent to the graphics card in the second\n");
-    fprintf(s_file, "%6s %5s %7s %5s %7s %7s %7s %7s %7s %7s %10s %7s %7s %7s %9s\n", "second", "shown", "between", "lists", "worst", "work", "hd",
-            "betw", "pace", "present", "menu", "gpu", "batches", "draws", "vertices");
+    fprintf(s_file, "%6s %5s %7s %5s %7s %7s %7s %7s %7s %7s %10s %7s %7s %9s\n", "second", "shown", "between", "lists", "worst", "work", "hd",
+            "betw", "pace", "present", "menu", "batches", "draws", "vertices");
 }
 
 void line(long long now) {
@@ -107,12 +106,11 @@ void line(long long now) {
     for (int k = 0; k < TIME_KINDS; k++) { t[k] = s_ticks[k].exchange(0); n[k] = s_count[k].exchange(0); }
     if (!s_file && !s_failed) head();
     if (s_file && s_lines < 6 * 3600) { // six hours at most
-        const int gpu = present_gpu_us();
         char menu[32];
         snprintf(menu, sizeof menu, "%.1f(%lld)", ms(t[TIME_MENU]), n[TIME_MENU]);
-        fprintf(s_file, "%6d %5d %7lld %5lld %7.1f %7.1f %7.1f %7.1f %7.1f %7.1f %10s %7.2f %7lld %7lld %9lld\n", ++s_lines, s_pictures, n[TIME_BETWEEN],
+        fprintf(s_file, "%6d %5d %7lld %5lld %7.1f %7.1f %7.1f %7.1f %7.1f %7.1f %10s %7lld %7lld %9lld\n", ++s_lines, s_pictures, n[TIME_BETWEEN],
                 n[TIME_LIST], ms(s_worst), ms(now - s_from - t[TIME_PACE] - t[TIME_PRESENT]), ms(t[TIME_LIST]), ms(t[TIME_BETWEEN]), ms(t[TIME_PACE]),
-                ms(t[TIME_PRESENT]), menu, gpu < 0 ? -1.0 : gpu / 1000.0, s_batches, s_draws, s_vertices);
+                ms(t[TIME_PRESENT]), menu, s_batches, s_draws, s_vertices);
         fflush(s_file);
     }
     s_from = now;

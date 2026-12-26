@@ -4,6 +4,8 @@
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 *.rc text eol=crlf
+# build.bat takes the hash of the shaders as tools/build_shaders.py does, with LF
+*.hlsl text eol=lf
 # shell scripts keep LF (sh stops at a CR), also in a Windows checkout built from WSL
 *.sh text eol=lf
 .githooks/* text eol=lf

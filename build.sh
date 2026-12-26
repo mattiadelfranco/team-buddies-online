@@ -77,11 +77,11 @@ fi
 if [ "$MODE" != launcher ]; then
 echo "=== compiling runtime"
 rm -f "$OBJ/"*.o
-# the Windows-only parts (Win32 window and Direct3D 11, GDI+ prompts, the Win32 online dialogs) are replaced by runtime/sdl
+# the Windows-only parts (the Win32 window, GDI+ prompts, the Win32 online dialogs) are replaced by runtime/sdl
 set --
 for f in "$ROOT/runtime/"*.cpp "$ROOT/runtime/sdl/"*.cpp; do
     case "$(basename "$f")" in
-    platform.cpp | gpu_d3d11.cpp | icon_atlas.cpp | netplay_ui.cpp) ;;
+    platform.cpp | icon_atlas.cpp | netplay_ui.cpp) ;;
     *) set -- "$@" "$f" ;;
     esac
 done

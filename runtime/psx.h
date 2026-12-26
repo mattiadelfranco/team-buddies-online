@@ -245,8 +245,7 @@ void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const 
 void interp_flip(const DisplayInfo& d);    // the game showed a new frame (display start changed)
 bool interp_present(const DisplayInfo& d);  // at vblank: true if an in-between frame was shown
 Renderer* renderer_create_software(u16* vram);
-Renderer* renderer_create_d3d11(u16* vram);   // Windows (gpu_d3d11.cpp)
-Renderer* renderer_create_sdlgpu(u16* vram);  // SDL3 GPU: Vulkan on Linux (sdl/gpu_sdlgpu.cpp)
+Renderer* renderer_create_sdlgpu(u16* vram);  // SDL3 GPU (sdl/gpu_sdlgpu.cpp)
 Renderer* renderer_create_hardware(u16* vram); // the platform's GPU renderer when renderer = hardware, else nullptr
 
 // ------------------------------------------------------------------ cdrom
