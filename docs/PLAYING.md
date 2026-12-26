@@ -114,6 +114,9 @@ the pointer, down backs away, left and right are side steps; off, as they come: 
 vehicles, at the guns of a map and with the binoculars the controls are the game's; in split screen the mouse is player
 1's. On the European disc the battle's menu is in the disc's language.
 
+On the story's *Team Edit*, go down to the name and type it: letters, digits, Space and Backspace. Enter continues, Esc goes back,
+and the left and right arrows change the last letter, as on a controller.
+
 In menus WASD or the arrows move, and the prompts show the key that chooses. The mouse buttons count only over the game's
 picture; each notch of the wheel is one press. *Classic* keys, the ones the game had first: arrows = D-pad, Z = ✕,
 X = ○, A = □, S = △, Q/W = L1/R1, E/R = L2/R2, Enter = Start, Backspace or Right Shift = Select. The launcher's

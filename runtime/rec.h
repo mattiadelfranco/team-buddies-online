@@ -351,6 +351,8 @@ REC_API void hd_front_picture(CPU* c);
 REC_API void hd_front_wide(CPU* c);
 REC_API void hd_front_bar(CPU* c);
 REC_API void hd_front_text(CPU* c);
+// team_name.cpp: TEAM EDIT begins a frame
+REC_API void team_name_frame(CPU* c);
 // the same for a mission's words and the park (HD_BRIEFING, HD_PARK), and for the loading pictures
 REC_API void hd_page_title(u32 index);
 REC_API void hd_page_briefing(CPU* c);
