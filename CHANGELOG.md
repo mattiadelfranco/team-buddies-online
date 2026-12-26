@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Story: the missions that count something (*That's Rubbish* and seven more) show their counter again, with a picture of what they
+  count. Its number was written over the ammunition's, which looked as if it never ran down.
+- HD graphics: the rubbish of *That's Rubbish* is four different things again, as in the original, instead of four bells.
+
 ## 0.18.2 - 2026-12-26
 
 ### Added
