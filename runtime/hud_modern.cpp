@@ -195,6 +195,7 @@ static bool build_panel(const std::vector<Row>& rows) {
 
 int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
     s_panel_on = false;
+    buddy_pick_pods({}); // until the pods are drawn
     if (ww <= 0 || wh <= 0) return 0;
     if (const FpsOverlay* menu = hd_front_overlay(ww, wh)) { out[0] = menu; return 1; } // the front end: no battle
     double vw, vh;
@@ -217,7 +218,7 @@ int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
 }
 
 // ---------------------------------------------------------------- the battle's MENU button (online_pause.cpp)
-// Just above the health and ammo (bottom left). Gold while the pointer is on it.
+// Just above the counters (bottom left: health, ammo, the base). Gold while the pointer is on it.
 const FpsOverlay* hud_modern_menu_button(int ww, int wh, bool hot) {
     if (ww <= 0 || wh <= 0) return nullptr;
     double vw, vh;
@@ -235,7 +236,7 @@ const FpsOverlay* hud_modern_menu_button(int ww, int wh, bool hot) {
         show(o, p);
     }
     o.x = px0 + (int)std::lround(34 * u);
-    o.y = py0 + (int)vh - (int)std::lround((34 + 2 * 88 + 14) * u) - p.h; // above health and ammo
+    o.y = py0 + (int)vh - (int)std::lround((34 + hud_view_rows() * 88 + 14) * u) - p.h;
     return &o;
 }
 

@@ -35,7 +35,7 @@ Rgb rgb(u32 c) { return {(float)(c >> 16 & 255), (float)(c >> 8 & 255), (float)(
 // ---------------------------------------------------------------- the unit
 constexpr u32 UNITS = ra(0x80110058u), UNIT_SIZE = 0x3A4;
 constexpr u32 ROW = UNITS & 0xFFF;
-u32 units() { return g_six ? SIX_UNITS : UNITS; } // with five or six teams the game keeps them elsewhere (six.cpp)
+u32 units() { return units_moved() ? units_at() : UNITS; } // with more teams or buddies than the game has they are elsewhere (six.cpp)
 constexpr bool KNOWN = ROW == 0x4EC; // the fields and shapes below were read on SCES-02986, the one table with that row
 const int HELD = 12, PAIN = 30, RELIEF = 60, FIERCE = 40, SHUT = 8, LONG_IDLE = 720; // vblanks: a face at least, hit, healed, after a shot, eyes shut, nothing done
 

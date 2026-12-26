@@ -113,7 +113,7 @@ runs From a game map on a BATTLE SELECT map (0-45) or Edit on a package at start
 **Offline Battle** (a page of its own) and a level's own **Play** (the Maps page) open a room on this PC, with 1 to 4
 players and computer teams (`--solo`, `runtime/launcher_link.cpp`); its Start plays the battle picked there, as
 `--battle-now players=<1-4> map=<BATTLE SELECT map, or a custom level's id> type=<0-3|auto> cpus=<0-3|auto>
-limit=<0-4> toys=<0-24|map>` does (`runtime/online_menu.cpp`: the menus are driven from HOME through TEAM SELECT and BATTLE
+limit=<0-4> toys=<0-24|map> buddies=<4-6|map>` does (`runtime/online_menu.cpp`: the menus are driven from HOME through TEAM SELECT and BATTLE
 SELECT, then the player plays; after the battle the menus are the game's again).
 
 Make one from a folder with `python tools/tbmap_pack.py <folder> <file.tbmap>`; `--show <file.tbmap>` lists one.

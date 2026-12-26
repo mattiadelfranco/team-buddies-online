@@ -324,6 +324,12 @@ void take_packs(const std::string& body) {
     }
 }
 
+void take_buddies(const std::string& body) { // "MAP:MOST;MAP:MOST;"
+    s_cat.buddies.clear();
+    for (const std::string& e : split(body, ';'))
+        if (const size_t c = e.find(':'); c != std::string::npos) s_cat.buddies.push_back({atoi(e.c_str()), atoi(e.c_str() + c + 1)});
+}
+
 std::vector<int> numbers(const std::string& s, char sep) {
     std::vector<int> out;
     for (const std::string& n : split(s, sep)) out.push_back(atoi(n.c_str()));
@@ -392,6 +398,7 @@ void room_battles_feed(const char* line) { // test harness (the launcher's snaps
     if (strncmp(line, "TBMAPS 1 ", 9) == 0) take_maps(line + 9);
     else if (strncmp(line, "TBTEXT 1 ", 9) == 0) take_text(line + 9);
     else if (strncmp(line, "TBPACKS 1 ", 10) == 0) take_packs(line + 10);
+    else if (strncmp(line, "TBBUDDIES 1 ", 12) == 0) take_buddies(line + 12);
     else if (strncmp(line, "TBTOYS 1 ", 9) == 0) take_toys(line + 9);
     else if (strncmp(line, "TBNAMES 1 ", 10) == 0) take_names(line + 10);
 }
@@ -443,6 +450,7 @@ bool room_link_poll(RoomView& v) {
         if (strncmp(buf, "TBMAPS 1 ", 9) == 0) { take_maps(buf + 9); continue; }
         if (strncmp(buf, "TBTEXT 1 ", 9) == 0) { take_text(buf + 9); continue; }
         if (strncmp(buf, "TBPACKS 1 ", 10) == 0) { take_packs(buf + 10); continue; }
+        if (strncmp(buf, "TBBUDDIES 1 ", 12) == 0) { take_buddies(buf + 12); continue; }
         if (strncmp(buf, "TBTOYS 1 ", 9) == 0) { take_toys(buf + 9); continue; }
         if (strncmp(buf, "TBNAMES 1 ", 10) == 0) { take_names(buf + 10); continue; }
         if (strncmp(buf, "TBBYE 1 ", 8) == 0) { s_bye = buf + 8; continue; }
@@ -485,7 +493,7 @@ bool room_link_poll(RoomView& v) {
         else if (k == "players") r.players = i;
         else if (k == "pick") {
             const std::vector<std::string> p = split(val, ',');
-            for (size_t j = 0; j < p.size() && j < 6; j++) r.pick[j] = atoi(p[j].c_str());
+            for (size_t j = 0; j < p.size() && j < 7; j++) r.pick[j] = atoi(p[j].c_str());
         }
         else if (k == "slot") parse_list(val, r.slot);
         else if (k == "ping") parse_list(val, r.ping);
