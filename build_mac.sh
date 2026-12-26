@@ -89,7 +89,7 @@ rm -f "$OBJ/"*.o
 set --
 for f in "$ROOT/runtime/"*.cpp "$ROOT/runtime/sdl/"*.cpp; do
     case "$(basename "$f")" in
-    platform.cpp | gpu_d3d11.cpp | icon_atlas.cpp | netplay_ui.cpp) ;;
+    platform.cpp | icon_atlas.cpp | netplay_ui.cpp) ;;
     *) set -- "$@" "$f" ;;
     esac
 done

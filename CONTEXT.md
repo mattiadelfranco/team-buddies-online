@@ -12,7 +12,7 @@ How the build works: `docs/BUILDING.md`.
   `sio`, `sched`, `bios`), the renderers, input, saves, settings, online play (`netplay`, `online_*`, `six`).
   `rec.h` is the interface to the recompiled code; `psx.h` the one between runtime modules.
 - `runtime/sdl/` — the SDL3 platform of Linux and macOS: window, audio, input, Vulkan renderer, online dialogs.
-  Its renderer (`gpu_sdlgpu.cpp`, `sdl_present.cpp`) is in the Windows game too, on Direct3D 12 (BETA, `graphics_api`).
+  Its renderer (`gpu_sdlgpu.cpp`, `sdl_present.cpp`) is the Windows game's too, on Direct3D 12, or else Vulkan (`platform.cpp`).
 - `runtime/shaders/` — the renderers' HLSL, the one source of them all; the `.inc` files are made from it.
 - `launcher/` — `TeamBuddiesLauncher`: settings, disc choice, patch notes, signed updates, the community's maps (`community*`). `launcher/linux/` is the
   SDL3 version (Linux and macOS); `launcher/boot/` the start programs of the one-file Windows and Mac releases.
@@ -24,8 +24,8 @@ How the build works: `docs/BUILDING.md`.
 - `recomp/` includes only `recomp/`.
 - `launcher/` takes from `runtime/` only `settings.*`, `keys.h`, `files.h`, `platform_compat.h`, `mp3.*`, `sdl/app_icon.*`; from
   `server/` only `tbmatch_proto.h` (its ONLINE page).
-- Windows headers only in the Windows-only files (`runtime/platform.cpp`, `gpu_d3d11.cpp`, `icon_atlas.cpp`,
-  `netplay_ui.cpp`, `platform_d3d.h`; `launcher/main_win.cpp`, `ui_d2d.cpp`, `update.cpp`,
+- Windows headers only in the Windows-only files (`runtime/platform.cpp`, `icon_atlas.cpp`,
+  `netplay_ui.cpp`; `launcher/main_win.cpp`, `ui_d2d.cpp`, `update.cpp`,
   `launcher/boot/boot_win.cpp`) or behind `_WIN32`.
 - Game addresses only through `ra()` (`runtime/region.h`), which takes the address a place had on the USA disc: a new place needs a
   line `{address, address}` in `runtime/region_pal.inc`, SCES-02986's on both sides (the compiler refuses one already there).

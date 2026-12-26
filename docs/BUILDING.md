@@ -3,8 +3,8 @@
 Building needs your own disc image of *Team Buddies* (Europe, SCES-02986): the recompiler reads the game's
 executables from it. Nothing from the game is in this repository.
 
-Stack: C++17, MSVC (Visual Studio 2022 Build Tools, C++ workload + Windows SDK), Direct3D 11, XAudio2,
-Direct2D/DirectWrite (launcher), SDL3 3.4 for controllers and the Direct3D 12 renderer (`third_party/SDL3`, zlib
+Stack: C++17, MSVC (Visual Studio 2022 Build Tools, C++ workload + Windows SDK), XAudio2, Direct2D/DirectWrite
+(launcher), SDL3 3.4 for controllers and the renderer (`third_party/SDL3`, zlib
 licence; `SDL3.dll` is copied next to the exe).
 
 ```
@@ -19,9 +19,10 @@ Set `DISC=path\to\game.cue` to use another location for the disc image, `GEN` fo
 (`TeamBuddiesLauncher.exe`, `TeamBuddiesEU.exe`, `SDL3.dll`). `build.bat sdl` makes `build\TeamBuddiesSDL.exe`,
 a test build of the Linux code paths (SDL3 platform layer, Vulkan renderer) on Windows; it is not shipped.
 
-The Windows game holds two hardware renderers: Direct3D 11 (`runtime/gpu_d3d11.cpp`), the default, and the SDL GPU one of
-Linux and macOS (`runtime/sdl/gpu_sdlgpu.cpp`, `sdl_present.cpp`) on Direct3D 12, a BETA picked with `graphics_api` in
-`teambuddies.ini`. Window, sound and input are the Win32 ones with both.
+The Windows game draws with the SDL GPU renderer of Linux and macOS (`runtime/sdl/gpu_sdlgpu.cpp`, `sdl_present.cpp`) in a
+Win32 window; sound and input are Win32 too. It takes the first of these that starts: Direct3D 12, Vulkan, and for a PC with
+neither the software renderer's picture through SDL's 2D renderer (`sdl_plain.cpp`), without high resolution and HD. A start
+that died early makes the next one begin a step further for a week (`<ini>.gpu`, `platform.cpp`).
 
 **Windows programs built on Linux (clang-cl), for testing:** `tools/build_clangcl.sh` builds the same Windows
 game and launcher on Linux, with the same sources and switches as `build.bat`, using LLVM's `clang-cl`,
@@ -84,18 +85,18 @@ disc plain, without any patch table, to study it. The extra maps are built from 
 block starts at entry 513) but keep Quarry's loading picture.
 
 **Shaders:** `runtime/shaders/*.hlsl` are the one source of all the renderers. After editing them run
-`python tools/build_shaders.py`: it writes the HLSL includes that Direct3D 11 compiles at start and the
+`python tools/build_shaders.py`: it writes the
 SPIR-V for Vulkan (`runtime/sdl/shaders_spirv.inc`), with DXC (SPIR-V support; `DXC` = its path), and the shaders of
 Direct3D 12 (`runtime/sdl/shaders_d3d12.inc`). The outputs are committed, so building needs no shader compiler; the
-Windows builds stop when the Direct3D ones were not made from the HLSL at hand.
+Windows builds stop when the Direct3D 12 ones were not made from the HLSL at hand.
 
 ## Layout
 
 | Folder | What it is |
 |---|---|
 | `recomp/` | The recompiler: reads the executables from the disc image and writes C++ to `generated/` |
-| `runtime/` | Native replacement of the PS1 hardware and kernel, renderers, input, audio; the Win32 / Direct3D 11 platform |
-| `runtime/sdl/` | The SDL3 platform (Linux, macOS): window, audio, input, Vulkan presenter and renderer (also in the Windows game, on Direct3D 12), online dialogs, UPnP |
+| `runtime/` | Native replacement of the PS1 hardware and kernel, renderers, input, audio; the Win32 platform |
+| `runtime/sdl/` | The SDL3 platform (Linux, macOS): window, audio, input, Vulkan presenter and renderer (the Windows game's too, on Direct3D 12), online dialogs, UPnP |
 | `runtime/shaders/` | The renderers' HLSL (`gpu.hlsl`, `present.hlsl`) and what `tools/build_shaders.py` makes of it |
 | `launcher/` | `TeamBuddiesLauncher.exe`: settings, disc choice, patch notes and Play (Direct2D) |
 | `server/` | `tbmatch`, the matchmaking and relay server for online play (Linux: `g++ -std=c++17 -O2 -static -o tbmatch tbmatch.cpp`; `sudo sh server/install.sh` runs it as a systemd service) |
@@ -142,8 +143,8 @@ the disc (below).
 The game runs unattended with test-only environment variables (listed in `CHANGELOG.md`): `TB_INPUT` plays a
 scripted pad (`700=start;712=;...`: pressed at vblank 700, released at 712), `TB_FRAMES` quits after that many
 vblanks, `TB_SHOT_AT` / `TB_SHOT_DIR` save screenshots, `TB_HIDDEN` runs without a window or sound, `TB_TURBO`
-fast-forwards. On Windows `TB_GPU_API` (`d3d11`, `d3d12`) goes over the setting `graphics_api`, and `TB_GPU_FAIL` (`device`,
-`renderer`) makes the start of Direct3D 12 fail there, to see the game go back to 11. With `log_level = 2` the log has a RAM fingerprint per second: emulation must stay deterministic,
+fast-forwards. On Windows `TB_GPU_API` (`d3d12`, `vulkan`, `plain`) picks what draws, and `TB_GPU_FAIL` (a list of those
+names, or `renderer`) makes them fail, to see the game take the next one. With `log_level = 2` the log has a RAM fingerprint per second: emulation must stay deterministic,
 so the same input gives the same fingerprints whatever the graphics settings.
 
 ## Release package

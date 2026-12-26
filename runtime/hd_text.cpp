@@ -7,7 +7,7 @@
 // palette indices (glyph_hashes.inc, written by tools/glyph_hashes.py), so where the
 // font sits in VRAM and which palette draws it don't matter. The renderer then draws the sprite from a
 // reconstruction at HD_TEXT_K times the resolution, made on the GPU when the letter is first drawn (ps_glyph in
-// gpu_d3d11.cpp): the palette's brightness gives every texel's coverage, Catmull-Rom interpolation turns it into
+// gpu.hlsl): the palette's brightness gives every texel's coverage, Catmull-Rom interpolation turns it into
 // a smooth field, half coverage is the letter's edge and the field's foot just outside it a dark rim of even
 // width. Same shapes and colours as the original, with hard, smooth edges at any internal resolution.
 // Gradient letters (font E, the park map's titles): an outline drawn like the others around a fill whose colour

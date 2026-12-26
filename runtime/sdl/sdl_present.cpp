@@ -1,4 +1,4 @@
-// sdl_present.cpp - SDL GPU presenter: the GPU device (Vulkan; Direct3D 12 in the Windows game), the window's swapchain and the last draw of a
+// sdl_present.cpp - SDL GPU presenter: the GPU device (Vulkan; on Windows Direct3D 12 before it), the window's swapchain and the last draw of a
 // frame (present.hlsl: a region of the picture into the window's viewport). The renderer records into the frame's
 // command buffer (sdl_cmd), which is submitted here. Hidden test runs have no window: the frame is then drawn
 // only when a screenshot is due, into a texture that is read back.
@@ -26,9 +26,22 @@ static SDL_GPUTexture* s_image;        // CPU-made pictures (software renderer, 
 static SDL_GPUTransferBuffer* s_image_up;
 static int s_image_w, s_image_h;
 static SDL_GPUGraphicsPipeline* s_pipe_ov_window, * s_pipe_ov_shot; // the FPS counter's chip (premultiplied alpha)
-namespace { struct OverlayTex { SDL_GPUTexture* tex; SDL_GPUTransferBuffer* up; int w, h; unsigned version; }; } // platform.cpp has another
-static const int OV_N = 11 + HUD_OVERLAYS;
-static OverlayTex s_ov[OV_N]; // over the picture: the nicknames (6), the HUD (HUD_OVERLAYS), the FPS counter, the notices, the ping, the online pause menu, the build boxes
+struct OverlayTex { SDL_GPUTexture* tex; SDL_GPUTransferBuffer* up; int w, h; unsigned version; };
+static const int OV_N = SDL_OVERLAYS;
+static OverlayTex s_ov[OV_N]; // over the picture
+// the nicknames (6), the HUD (HUD_OVERLAYS), the FPS counter, the notices, the ping, the online pause menu, the build boxes
+void sdl_overlays(int ww, int wh, const FpsOverlay** ov) {
+    const FpsOverlay* hud[HUD_OVERLAYS] = {};
+    hud_modern_overlays(ww, wh, hud);
+    const FpsOverlay* tags[6] = {};
+    nametag_overlays(ww, wh, tags);
+    std::copy(tags, tags + 6, ov);
+    std::copy(hud, hud + HUD_OVERLAYS, ov + 6);
+    const FpsOverlay* rest[] = {fps_overlay(ww, wh), notice_overlay(ww, wh), ping_overlay(ww, wh), online_pause_overlay(ww, wh), build_hud_overlay(ww, wh)};
+    std::copy(rest, rest + 5, ov + 6 + HUD_OVERLAYS);
+}
+static bool s_lost;
+bool sdl_lost() { return s_lost; }
 static bool s_d3d12;                   // the device is Direct3D 12's, not Vulkan's (MoltenVK on a Mac)
 const char* sdl_backend() { return s_d3d12 ? "DX12" : "VULKAN"; }
 // movies with fmv_filter = sharp (present.hlsl ps_fmv_*): s_image deblocked at its own size (0), scaled to its size
@@ -67,9 +80,10 @@ void sdl_submit(bool wait) {
     SDL_GPUFence* f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
     if (!f) {
         // Direct3D 12 only refuses one when the device is gone (driver reset or update): nothing would be drawn any more
-        if (s_d3d12)
-            fatal("The graphics device was lost (%s).\nPlease restart the game. If it happens again, choose Direct3D 11 as "
-                  "the graphics system in the launcher.", SDL_GetError());
+        if (s_d3d12) {
+            s_lost = true;
+            fatal("The graphics device was lost (%s).\nPlease restart the game.", SDL_GetError());
+        }
         log_once("gpu submit", "gpu: submit failed (%s)\n", SDL_GetError());
         return;
     }
@@ -152,7 +166,7 @@ static SDL_GPUSampler* make_sampler(SDL_GPUFilter filter) {
 }
 
 // vsync on: every frame shown, at a refresh. Off: the newest frame at each refresh without tearing (as DXGI's
-// flip model in a window does), else right away; on Direct3D 12 right away first, as platform.cpp does on 11.
+// flip model in a window does), else right away; on Direct3D 12 right away first (a screen with a variable rate follows it).
 static void apply_present_mode() {
     const int want = settings_vsync(g_settings) ? 1 : 0;
     if (!s_claimed || want == s_vsync) return;
@@ -260,9 +274,14 @@ void sdl_present_init(bool d3d12) {
     timing_gpu(SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "?"));
     plog("gpu: %s (%s, %s)\n", SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "?"), SDL_GetGPUDeviceDriver(s_gpu),
          SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING, SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING, "?")));
-    // --background: the window has nothing to show yet and gets its swapchain with sdl_present_window. Direct3D 12 at
-    // once all the same: platform.cpp goes back to Direct3D 11 when it does not work
-    if (sdl_window() && (d3d12 || !launcher_background()) && !claim_window()) {
+    // --background: the window has nothing to show yet and gets its swapchain with sdl_present_window. On Windows at
+    // once all the same: platform.cpp tries the next way of drawing when it does not work
+#ifdef _WIN32
+    const bool later = false;
+#else
+    const bool later = launcher_background();
+#endif
+    if (sdl_window() && !later && !claim_window()) {
         sdl_present_shutdown();
         return;
     }
@@ -423,14 +442,8 @@ bool sdl_show(SDL_GPUTexture* tex, int tex_w, int tex_h, float u0, float v0, flo
     apply_present_mode();
     if (tex_w <= 0 || tex_h <= 0) tex = nullptr;
     SDL_GPUCommandBuffer* cmd = sdl_cmd();
-    const FpsOverlay* hud[HUD_OVERLAYS] = {};
-    hud_modern_overlays(ww, wh, hud);
-    const FpsOverlay* tags[6] = {};
-    nametag_overlays(ww, wh, tags);
-    const FpsOverlay* ov[OV_N] = {tags[0], tags[1], tags[2], tags[3], tags[4], tags[5]};
-    std::copy(hud, hud + HUD_OVERLAYS, ov + 6);
-    const FpsOverlay* rest[] = {fps_overlay(ww, wh), notice_overlay(ww, wh), ping_overlay(ww, wh), online_pause_overlay(ww, wh), build_hud_overlay(ww, wh)};
-    std::copy(rest, rest + 5, ov + 6 + HUD_OVERLAYS);
+    const FpsOverlay* ov[OV_N];
+    sdl_overlays(ww, wh, ov);
     for (int i = 0; i < OV_N; i++)
         if (!overlay_upload(cmd, ov[i], s_ov[i])) ov[i] = nullptr;
     const bool shot = (s_reshow ? s_reshow_shot : shot_due()) && shot_target(ww, wh);

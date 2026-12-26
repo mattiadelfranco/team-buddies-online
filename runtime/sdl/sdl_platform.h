@@ -1,14 +1,17 @@
 // sdl_platform.h - between the SDL3 platform layer (platform_sdl.cpp), its GPU presenter (sdl_present.cpp)
-// and the SDL GPU renderer (gpu_sdlgpu.cpp). The Windows game has the last two as well, on Direct3D 12 (platform.cpp).
+// and the SDL GPU renderer (gpu_sdlgpu.cpp). The Windows game (platform.cpp) has the last two as well.
 #pragma once
 #include <SDL3/SDL.h>
 #include "../psx.h"
+#include "../platform_common.h"
 
 SDL_Window* sdl_window();   // nullptr in hidden test runs (not on Windows: there the game's own window, wrapped)
-SDL_GPUDevice* sdl_gpu();   // nullptr when no GPU device could be made (frames are then only screenshots)
-void sdl_present_init(bool d3d12 = false); // sdl_gpu() is nullptr after it when that did not work
+SDL_GPUDevice* sdl_gpu();   // nullptr when no GPU device could be made (frames are then sdl_plain's, or only screenshots)
+void sdl_present_init(bool d3d12 = false); // else Vulkan; sdl_gpu() is nullptr after it when that did not work
 void sdl_present_window();  // the window shows for the first time (--background): from here on it is drawn to
 const char* sdl_backend();  // "VULKAN", "DX12"
+bool sdl_lost();            // the game ends because the GPU device went away
+double sdl_vram_budget();   // the video memory this process may use, in bytes; 0: not known (each platform layer)
 Renderer* renderer_create_sdlgpu(u16* vram);
 void sdl_present_shutdown();
 // a CPU-made picture to the window (software renderer, 24-bit movies); false without a GPU device. movie: a
@@ -26,3 +29,11 @@ SDL_GPUCommandBuffer* sdl_cmd();
 void sdl_submit(bool wait);
 // a shader from shaders_spirv.inc by name (nullptr, logged, if it cannot be made); the caller releases it
 SDL_GPUShader* sdl_shader(const char* name);
+// what is drawn over the picture, in its order; places may be nullptr
+const int SDL_OVERLAYS = 11 + HUD_OVERLAYS;
+void sdl_overlays(int ww, int wh, const FpsOverlay** out);
+// sdl_plain.cpp: a CPU-made picture to the window without a GPU device (Windows); false: that does not work either
+bool sdl_plain_init();
+void sdl_plain_shutdown();
+bool sdl_plain_image(const u32* rgba, int w, int h, int stride, bool enabled);
+void sdl_plain_reshow(bool shot);

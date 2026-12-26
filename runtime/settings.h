@@ -20,9 +20,6 @@ inline bool aa_per_sample(int m) { return m == AA_SSAA2 || m == AA_SSAA4; }
 // menus' pictures) redrawn at 4x by a small neural network on the CPU (ai_upscale.cpp)
 enum TexFilter { TEX_NEAREST = 0, TEX_BILINEAR, TEX_XBR, TEX_AI, TEX_COUNT };
 extern const char* const k_tex_filter_names[TEX_COUNT]; // ini values
-// what the hardware renderer draws with on Windows: Direct3D 11 (gpu_d3d11.cpp), or the SDL GPU renderer of Linux and
-// macOS (sdl/gpu_sdlgpu.cpp) on Direct3D 12
-enum GraphicsApi { GRAPHICS_D3D11 = 0, GRAPHICS_D3D12 = 1 };
 
 // the keys and the controller button of each PlayStation button and fast-forward (key_* / pad_* in the ini)
 struct Bindings {
@@ -33,9 +30,8 @@ struct Bindings {
 
 struct Settings {
     std::string disc;          // path to the .cue (or .bin)
-    int renderer = 1;          // 0 = software, 1 = hardware (Windows: graphics_api, Linux and macOS: Vulkan)
-    int graphics_api = GRAPHICS_D3D11; // Windows only, read when the game starts; D3D12 (BETA) goes back to D3D11, saved
-                               // too, when it does not start
+    int renderer = 1;          // 0 = software, 1 = hardware
+    bool no_hardware = false;  // renderer is 0 only because the hardware one did not start: not saved
     int scale = SCALE_SCREEN;  // internal resolution multiplier for the hardware renderer (1-8), or SCALE_SCREEN:
                                // the smallest that fills the picture on screen (sharp HUD at any window size)
     int window_w = 1600, window_h = 900; // 16:9; a window larger than the screen opens smaller, same shape

@@ -44,7 +44,7 @@ void update_widescreen_factor(int ww, int wh);
 void update_screen_scale(int ww, int wh);     // resolution_scale = screen: every frame, with the window's size
 void write_png(const std::string& path, const u8* rgba, int w, int h, int pitch);
 extern int g_sync_interval;           // refreshes per present with vsync, chosen by the pacing
-extern int g_sync_interval_max;       // what the swapchain can do (DXGI 4, SDL GPU 1)
+extern int g_sync_interval_max;       // what the swapchain can do (SDL GPU 1)
 extern long long g_present_wait;      // ticks the last present call took (it waits while the frame before is queued)
 extern long long g_present_block;     // all the time the last present waited for the screen (0: the platform does not say)
 extern long long g_present_waited;    // the same, summed (platform_idle_us reads and clears it)
@@ -58,8 +58,7 @@ int hud_modern_overlays(int ww, int wh, const FpsOverlay** out); // HUD_OVERLAYS
 int nametag_overlays(int ww, int wh, const FpsOverlay** out); // online: the nicknames over the buddies, up to 6
 const FpsOverlay* hud_modern_menu_button(int ww, int wh, bool hot); // the battle's MENU button, above health and ammo
 bool hud_modern_panel(); // the player list is shown (online): the ping chip is not
-const char* present_backend();               // what draws the window, for the FPS counter: "DX11", "DX12", "VULKAN"
-int present_gpu_us();                        // the GPU's time for the last frames, microseconds; -1: cannot say
+const char* present_backend();               // what draws the window, for the FPS counter: "DX12", "VULKAN"
 int present_vram_mb();                       // video memory this process uses, MB; -1: cannot say
 
 // --- notice.cpp: short messages over the picture (a chip at the top of the window, a few seconds) ---
