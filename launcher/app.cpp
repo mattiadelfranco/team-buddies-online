@@ -790,8 +790,8 @@ static void nav() {
         {L"Community", "community", 6, true},
         {L"Story Mode", "story", 0, false}, {L"Settings", "settings", 1, false}, {L"Patch notes", "notes", 2, false}};
     // it ends above update_panel()'s cards: a low window has it tighter
-    const float roomy = std::clamp((H - kWinH) / 52.0f, 0.0f, 1.0f), main_pitch = std::round(36 + 6 * roomy), main_h = main_pitch - 1,
-                other_pitch = std::round(26 + 4 * roomy), other_h = other_pitch - 1, main_y = std::round(112 + 4 * roomy);
+    const float roomy = std::clamp((H - kWinH) / 84.0f, 0.0f, 1.0f), main_pitch = std::round(36 + 6 * roomy), main_h = main_pitch - 1,
+                other_pitch = std::round(26 + 4 * roomy), other_h = other_pitch - 1, main_y = std::round(110 + 6 * roomy);
     const Rc account = {12, H - kFooterH - 64, kNavW - 12, 54};
     float y = main_y;
     Rc rects[7], at = account;
@@ -832,42 +832,51 @@ static void nav() {
         account_leave();
         request_frame();
     }
-    if (s_update != UPD_INSTALL_FAILED) { // (that card needs the room) the project's pages, in the browser: its site, where people talk, its code
-        const Rc s = {16, y, kNavW - 32, other_h};
-        state_layer(s, ID_SITE_LINK, col::on_surface, s.h / 2);
-        icon(ic::globe, {s.x + 16, s.y, 24, s.h}, col::tertiary, F_ICON_LARGE);
-        text(L"Website", {s.x + 46, s.y, s.w - 46, s.h}, F_LABEL, col::on_surface_variant);
-        if (clicked(ID_SITE_LINK, s)) plat::open_url(kSiteUrl);
-        y += other_pitch;
+    // the project's pages, in the browser: smaller, in a box of their own (the card of a failed update needs the room)
+    if (s_update != UPD_INSTALL_FAILED) {
+        const float row = std::round(24 + 3 * roomy), pad = std::round(3 + 4 * roomy), head = roomy == 1 ? 22.0f : 0.0f;
+        const Rc box = {16, y + std::round(2 + 8 * roomy), kNavW - 32, 2 * pad + head + 3 * row};
+        fill(box, 0x33000820, 12);
+        stroke(box, col::outline_variant, 12, 1);
+        const float x = box.x + 6, w = box.w - 12, half = 96;
+        y = box.y + pad;
+        if (head) text(L"On the web", {box.x + 14, y, w, head}, F_LABEL_SMALL, col::on_surface_variant);
+        y += head;
+        const auto link = [&](int id, Rc r, const wchar_t* name, const wchar_t* url) {
+            state_layer(r, id, col::on_surface, 8);
+            text(name, {r.x + 32, r.y, r.w - 32, r.h}, F_LABEL_SMALL, col::on_surface);
+            if (clicked(id, r)) plat::open_url(url);
+        };
+        const Rc site = {x, y, w, row};
+        link(ID_SITE_LINK, site, L"Website", kSiteUrl);
+        icon(ic::globe, {x + 8, y, 18, row}, col::tertiary);
+        icon(ic::external, {site.r() - 26, y, 18, row}, col::on_surface_variant);
+        y += row;
 
-        const Rc r = {16, y, 106, other_h}; // Discord: a speech bubble (neither icon font has one here)
-        state_layer(r, ID_DISCORD_LINK, col::on_surface, r.h / 2);
-        const float bx = r.x + 18, by = r.y + (r.h - 15) / 2;
-        fill({bx, by, 20, 14}, col::tertiary, 5);
-        for (int i = 0; i < 4; i++) line(bx + 5 + i, by + 13, bx + 5, by + 18 - i, col::tertiary, 1.5f); // its tail
-        for (float dx : {6.0f, 10.0f, 14.0f}) circle(bx + dx, by + 7, 1.5f, col::on_tertiary);
-        text(L"Discord", {r.x + 46, r.y, r.w - 46, r.h}, F_LABEL, col::on_surface_variant);
-        if (clicked(ID_DISCORD_LINK, r)) plat::open_url(kDiscordUrl);
+        const Rc r = {x, y, half, row}; // Discord: a speech bubble (neither icon font has one here)
+        link(ID_DISCORD_LINK, r, L"Discord", kDiscordUrl);
+        const float bx = r.x + 8, by = r.y + (r.h - 15) / 2;
+        fill({bx, by, 18, 12}, col::tertiary, 4);
+        for (int i = 0; i < 4; i++) line(bx + 4 + i, by + 11, bx + 4, by + 16 - i, col::tertiary, 1.5f); // its tail
+        for (float dx : {5.0f, 9.0f, 13.0f}) circle(bx + dx, by + 6, 1.3f, col::on_tertiary);
 
-        const Rc f = {r.x + r.w, y, kNavW - 32 - r.w, other_h}; // Facebook: an f in a disc
-        state_layer(f, ID_FACEBOOK_LINK, col::on_surface, f.h / 2);
-        circle(f.x + 20, f.y + f.h / 2, 10, col::tertiary);
-        text(L"f", {f.x + 10, f.y, 20, f.h}, F_TITLE, col::on_tertiary, A_CENTER);
-        text(L"Facebook", {f.x + 38, f.y, f.w - 38, f.h}, F_LABEL, col::on_surface_variant);
-        if (clicked(ID_FACEBOOK_LINK, f)) plat::open_url(kFacebookUrl);
-        y += other_pitch;
+        const Rc f = {x + half, y, w - half, row}; // Facebook: an f in a disc
+        link(ID_FACEBOOK_LINK, f, L"Facebook", kFacebookUrl);
+        circle(f.x + 17, f.y + f.h / 2, 9, col::tertiary);
+        text(L"f", {f.x + 7, f.y, 20, f.h}, F_LABEL, col::on_tertiary, A_CENTER);
+        y += row;
 
-        icon(ic::code, {32, y, 24, other_h}, col::tertiary, F_ICON_LARGE); // GitHub: a button for each of the two
-        text(L"GitHub", {62, y, 60, other_h}, F_LABEL, col::on_surface_variant);
+        icon(ic::code, {x + 8, y, 18, row}, col::tertiary); // GitHub: a button for each of the two
+        text(L"GitHub", {x + 32, y, 60, row}, F_LABEL_SMALL, col::on_surface);
         const struct { int id; const wchar_t *name, *url; } repos[] = {{ID_GAME_REPO, L"Game", kGameRepoUrl}, {ID_EDITOR_REPO, L"Editor", kEditorRepoUrl}};
-        float x = 116;
+        float gx = x + half - 4;
         for (const auto& g : repos) {
-            const Rc b = {x, y + 1, text_width(g.name, F_LABEL) + 18, other_h - 2};
+            const Rc b = {gx, y + 1, text_width(g.name, F_LABEL_SMALL) + 18, row - 2};
             fill(b, 0x26FFFFFF, 8);
             state_layer(b, g.id, col::on_surface, 8);
-            text(g.name, b, F_LABEL, col::on_surface, A_CENTER);
+            text(g.name, b, F_LABEL_SMALL, col::on_surface, A_CENTER);
             if (clicked(g.id, b)) plat::open_url(g.url);
-            x += b.w + 6;
+            gx += b.w + 6;
         }
     }
     update_panel();
