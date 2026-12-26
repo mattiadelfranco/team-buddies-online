@@ -350,7 +350,9 @@ static void dma_run(int n) {
             if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
             g_gpu_packet = at; // frame interpolation matches primitives by the order the game built them
             if (hd_fx_due(at, true)) gpu_hd_fx(at, true);    // the HD look's effects (hd_effect.cpp)
+            g_gpu_word_at = at + 4;
             if (cnt) gpu_dma_write(buf.data(), (int)cnt);
+            g_gpu_word_at = 0;
             if (hd_fx_due(at, false)) gpu_hd_fx(at, false);
             g_gpu_packet = 0;
         };

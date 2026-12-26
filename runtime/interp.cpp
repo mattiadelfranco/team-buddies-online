@@ -181,7 +181,8 @@ void displacements(const Frame& A, Frame& B) {
         const Prim* a = b.match >= 0 ? &A.prims[b.match] : nullptr;
         const int n = b.kind == K_POLY || b.kind == K_LINE ? b.n : 1;
         for (int k = 0; k < n; k++) {
-            if (a) { b.dx[k] = a->v[k].x + sx - b.v[k].x; b.dy[k] = a->v[k].y + sy - b.v[k].y; }
+            // from where it really was to where it really is (PGXP), not between the whole pixels the game rounds to
+            if (a) { b.dx[k] = a->v[k].x + a->v[k].px + sx - b.v[k].x - b.v[k].px; b.dy[k] = a->v[k].y + a->v[k].py + sy - b.v[k].y - b.v[k].py; }
             else if (b.inherit) { b.dx[k] = -b.ivx[k]; b.dy[k] = -b.ivy[k]; }
             else b.dx[k] = b.dy[k] = 0;
         }
@@ -603,8 +604,8 @@ void match() {
                     for (int q = 0; q < nv; q++)
                         for (int t = 0; t < n.n; t++)
                             if (b.v[q].x == n.v[t].x && b.v[q].y == n.v[t].y) {
-                                cx[q] += n.v[t].x - na.v[t].x - osx;
-                                cy[q] += n.v[t].y - na.v[t].y - osy;
+                                cx[q] += n.v[t].x + n.v[t].px - na.v[t].x - na.v[t].px - osx;
+                                cy[q] += n.v[t].y + n.v[t].py - na.v[t].y - na.v[t].py - osy;
                                 cn[q]++;
                             }
                 }

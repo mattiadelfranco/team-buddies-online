@@ -145,18 +145,17 @@ struct DisplayInfo {
 DisplayInfo gpu_display();
 extern bool g_gpu_widescreen_hack;
 extern int g_gpu_widescreen_q16;
-extern bool g_wide2d;                  // widescreen 2D (gpu.cpp): gte.cpp marks the screen positions it projects
-extern u64 g_gte_marks[2][1 << 16];    // SXY bitmaps (2048 x 2048): this frame's [g_gte_mark_cur], the last one's
-extern u32 g_gte_mark_n[2];
+extern bool g_wide2d;                  // widescreen 2D (gpu.cpp): gte.cpp counts the screen positions it projects
+extern u32 g_gte_mark_n[2];            // how many: this frame's [g_gte_mark_cur], the last one's
 extern int g_gte_mark_cur;
-// PGXP (gte.cpp, gpu.cpp): the sub-pixel part of the screen positions RTPS / RTPT produced, by integer position
-// (11 + 11 bits; newest wins), with the camera depth. Nothing emulated reads it.
-struct PgxpEntry { u32 key, gen; float dx, dy, w; };
-extern bool g_pgxp;
-extern PgxpEntry g_pgxp_tab[1 << 16];
-extern bool g_pgxp_skip; // what is worked out now is not drawn (hd_effect.cpp): a corner of it must not take a drawn one's place
-extern u32 g_gte_frame; // frames shown (gpu.cpp): an entry from this frame or the last one is current
-inline u32 pgxp_slot(u32 key) { return (key * 2654435761u) >> 16; }
+// PGXP (rec.h, gte.cpp, gpu.cpp): the sub-pixel part of the screen positions RTPS / RTPT produced, kept by the RAM
+// address their words are carried to, with the camera depth. Nothing emulated reads it.
+extern bool g_pgxp;     // the setting: the fine places are drawn
+extern u32 g_gte_frame; // frames shown (gpu.cpp): a note from this frame or the last one is current
+double pgxp_word(u32 addr); // the whole number kept at addr with what it lost on the way there, when that is known
+double gte_fine_tr(int k); // the GTE's translation (k: 0 x, 1 y, 2 z) with what its whole number lost, when that is known
+const PgxpFine* pgxp_at(u32 addr, u32 value); // the fine place of the screen position stored at addr, if value is still it
+extern u32 g_gpu_word_at; // the RAM address of the next word the list sends to the GPU, 0 none
 int render_scale(); // the hardware renderer's multiple: resolution_scale, or what "screen" picks for the window
 
 // ------------------------------------------------------------------ renderer backend
@@ -165,6 +164,7 @@ struct Vertex {
     u8 r, g, b;
     u8 u, v;
     float px = 0, py = 0, pw = 1; // PGXP (gpu.cpp): sub-pixel offset of x and y, perspective w (1 = none)
+    bool gte = false;             // its position is one RTPS / RTPT produced: the 3D world's, not 2D drawing
 };
 struct GpuDrawState {
     u16 texpage;           // GP0(E1) style bits 0-11
