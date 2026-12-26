@@ -65,9 +65,8 @@ int look_of(u32 kind) {
 }
 u8 rest_of(int look) {
     switch (look) {
-    case K_COMMANDO: case K_SUPERB: return F_SMIRK;
-    case K_MEDIC: return F_HAPPY;
-    case K_NINJA: case K_STEALTH: return F_FOCUS;
+    case K_COMMANDO: case K_SUPERB: case K_MEDIC: return F_SMIRK;
+    case K_NINJA: return F_FOCUS;
     }
     return F_CALM;
 }
