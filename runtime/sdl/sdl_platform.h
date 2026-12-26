@@ -1,12 +1,14 @@
 // sdl_platform.h - between the SDL3 platform layer (platform_sdl.cpp), its GPU presenter (sdl_present.cpp)
-// and the SDL GPU renderer (gpu_sdlgpu.cpp).
+// and the SDL GPU renderer (gpu_sdlgpu.cpp). The Windows game has the last two as well, on Direct3D 12 (platform.cpp).
 #pragma once
 #include <SDL3/SDL.h>
 #include "../psx.h"
 
-SDL_Window* sdl_window();   // nullptr in hidden test runs
+SDL_Window* sdl_window();   // nullptr in hidden test runs (not on Windows: there the game's own window, wrapped)
 SDL_GPUDevice* sdl_gpu();   // nullptr when no GPU device could be made (frames are then only screenshots)
-void sdl_present_init();
+void sdl_present_init(bool d3d12 = false); // sdl_gpu() is nullptr after it when that did not work
+const char* sdl_backend();  // "VULKAN", "DX12"
+Renderer* renderer_create_sdlgpu(u16* vram);
 void sdl_present_shutdown();
 // a CPU-made picture to the window (software renderer, 24-bit movies); false without a GPU device. movie: a
 // hardware renderer movie frame, filtered first with fmv_filter = sharp

@@ -1,4 +1,4 @@
-// platform.cpp - Win32 window, Direct3D 11 presentation, keyboard (+ SDL3 controllers, gamepad.cpp), XAudio2.
+// platform.cpp - Win32 window, Direct3D 11 presentation (or SDL GPU's on Direct3D 12, sdl/), keyboard (+ SDL3 controllers, gamepad.cpp), XAudio2.
 // What the Linux (SDL3) platform layer shares with this one is in platform_common.cpp: logging, screenshots,
 // frame pacing, input and the hotkeys.
 #include "platform_d3d.h"
@@ -10,6 +10,7 @@
 #include <atomic>
 #include <timeapi.h>
 #include "platform_common.h"
+#include "sdl/sdl_platform.h"
 #include <cmath>
 #include <string>
 #include <vector>
@@ -56,7 +57,11 @@ void plat_yield() { YieldProcessor(); }
 // can block for seconds
 void plat_debug_out(const char* s) { if (IsDebuggerPresent()) OutputDebugStringA(s); }
 void plat_error_box(const char* s) { MessageBoxA(nullptr, s, "Team Buddies", MB_OK | MB_ICONERROR); }
-void plat_exit(int code) { ExitProcess(code); }
+static void d3d12_works();
+void plat_exit(int code) {
+    if (!code) d3d12_works(); // the player closed the game before it had shown enough frames
+    ExitProcess(code);
+}
 bool plat_focused() { return s_focus; }
 bool plat_key(int k) {
     if (const int m = key_mouse(k)) { // a button: only while the pointer is over the picture (not the title bar)
@@ -188,7 +193,7 @@ static ID3D11PixelShader* s_ps_overlay;   // the chips over the picture
 static ID3D11BlendState* s_blend_premul;
 struct OverlayTex { ID3D11Texture2D* tex; ID3D11ShaderResourceView* srv; int w, h; unsigned version; };
 static OverlayTex s_ov[11 + HUD_OVERLAYS]; // the nicknames (6), the FPS counter, the notices, the ping, the pause menu, the build boxes, the HUD
-const char* present_backend() { return "DX11"; }
+const char* present_backend() { return sdl_gpu() ? sdl_backend() : "DX11"; }
 // The FPS counter's GPU time: two timestamp queries around everything drawn between two presents, read back a
 // few frames later without waiting for the GPU. -1 until a frame was read (or the driver has no such queries).
 struct GpuTimer { ID3D11Query* disjoint, * t0, * t1; int state; }; // state 0 free, 1 open (this frame), 2 waiting
@@ -249,6 +254,7 @@ static void gpu_timer_begin() {
 }
 
 int present_gpu_us() {
+    if (sdl_gpu()) return -1; // SDL GPU has no timer queries
     if (s_gpu_n) { s_gpu_last_us = (int)(s_gpu_sum_us / s_gpu_n); s_gpu_sum_us = 0; s_gpu_n = 0; }
     return s_gpu_last_us;
 }
@@ -388,8 +394,43 @@ static bool chosen_mode(DXGI_MODE_DESC& out) {
     return best >= 0;
 }
 
+// Direct3D 12 through SDL has no exclusive fullscreen: the borderless window, on a screen switched to
+// fullscreen_resolution when one is chosen (Windows switches it back by itself if the game goes away)
+static void set_screen_mode(bool on) {
+    static wchar_t device[CCHDEVICENAME]; // the screen switched, "" for none
+    MONITORINFOEXW mi = {};
+    mi.cbSize = sizeof mi;
+    const HMONITOR mon = MonitorFromWindow(s_hwnd, MONITOR_DEFAULTTONEAREST);
+    s_exclusive = on;
+    if (!on) {
+        if (device[0]) ChangeDisplaySettingsExW(device, nullptr, nullptr, 0, nullptr);
+        device[0] = 0;
+        return;
+    }
+    const int w = g_settings.fullscreen_w, h = g_settings.fullscreen_h;
+    if (w <= 0 || h <= 0 || !GetMonitorInfoW(mon, &mi)) return;
+    const DWORD desk = (DWORD)platform_refresh_hz();
+    DEVMODEW best = {}, m = {};
+    m.dmSize = sizeof m;
+    for (DWORD i = 0; EnumDisplaySettingsW(mi.szDevice, i, &m); i++) { // the desktop's refresh rate, else the highest
+        if ((int)m.dmPelsWidth != w || (int)m.dmPelsHeight != h || m.dmBitsPerPel != 32) continue;
+        const auto score = [&](const DEVMODEW& d) { return d.dmDisplayFrequency == desk ? 1000000 : d.dmDisplayFrequency; };
+        if (!best.dmSize || score(m) > score(best)) best = m;
+    }
+    if (!best.dmSize || ChangeDisplaySettingsExW(mi.szDevice, &best, nullptr, CDS_FULLSCREEN, nullptr) != DISP_CHANGE_SUCCESSFUL) {
+        plog("display: no %dx%d mode on this monitor, fullscreen keeps the desktop's\n", w, h);
+        return;
+    }
+    wcscpy_s(device, mi.szDevice);
+    plog("display: fullscreen %dx%d at %lu Hz\n", w, h, best.dmDisplayFrequency);
+    if (GetMonitorInfoW(mon, &mi))
+        SetWindowPos(s_hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
+                     mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED);
+}
+
 // exclusive fullscreen at the desktop's own mode or fullscreen_resolution; falls back to borderless if DXGI refuses
 static void set_exclusive(bool on) {
+    if (sdl_gpu()) { set_screen_mode(on); return; }
     if (!s_swap) return;
     HRESULT hr = s_swap->SetFullscreenState(on ? TRUE : FALSE, nullptr);
     if (FAILED(hr) && on) { plog("display: exclusive fullscreen refused (%08lX), staying borderless\n", (unsigned long)hr); on = false; }
@@ -402,6 +443,89 @@ static void set_exclusive(bool on) {
         else plog("display: fullscreen %ux%u at %.2f Hz\n", m.Width, m.Height, (double)m.RefreshRate.Numerator / m.RefreshRate.Denominator);
     }
     resize_swapchain();
+}
+
+// ---------------------------------------------------------------- Direct3D 12, through SDL GPU (graphics_api)
+// SDL draws into the game's own window; its input, sound and messages stay the ones of this file. When it does not
+// start, or the start before this one ended before D3D12_FRAMES frames (a driver that crashed or hung),
+// the game goes back to Direct3D 11 and stays there until the player chooses again.
+static SDL_Window* s_sdl_window; // s_hwnd, wrapped
+SDL_Window* sdl_window() { return s_sdl_window; }
+
+static const int D3D12_FRAMES = 120;
+static bool s_d3d12_trial; // the file below is there, for this start
+static std::string d3d12_trial_path() { return g_ini_path + ".d3d12"; } // holds the number of the process that is trying
+
+static void d3d12_works() {
+    if (s_d3d12_trial) remove(d3d12_trial_path().c_str());
+    s_d3d12_trial = false;
+}
+
+// true when an earlier start died while trying (one of another game that is starting right now does not count)
+static bool d3d12_died() {
+    FILE* f = fopen(d3d12_trial_path().c_str(), "r");
+    if (!f) return false;
+    unsigned long pid = 0;
+    const bool read = fscanf(f, "%lu", &pid) == 1;
+    fclose(f);
+    if (!read || pid == GetCurrentProcessId()) return true;
+    const HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, pid);
+    const bool runs = p && WaitForSingleObject(p, 0) == WAIT_TIMEOUT;
+    if (p) CloseHandle(p);
+    return !runs;
+}
+
+static void d3d12_give_up(const char* why) {
+    plog("gpu: Direct3D 12 not used (%s), back to Direct3D 11\n", why);
+    if (sdl_gpu()) sdl_present_shutdown();
+    if (s_sdl_window) { SDL_DestroyWindow(s_sdl_window); s_sdl_window = nullptr; } // the window itself stays
+    g_sync_interval_max = 4; // DXGI's again
+    s_d3d12_trial = true;
+    d3d12_works(); // the file goes, also one of the start before
+    g_settings.graphics_api = GRAPHICS_D3D11;
+    settings_save(g_ini_path);
+    notice_show("Back to Direct3D 11\nDirect3D 12 did not start on this PC.", 10);
+}
+
+static bool d3d12_init() {
+    static const char* const force = getenv("TB_GPU_API"); // test harness: d3d11, d3d12
+    const bool want = force ? !strcmp(force, "d3d12") : g_settings.graphics_api == GRAPHICS_D3D12;
+    if (!want || g_settings.renderer != 1) return false;
+    if (d3d12_died()) { d3d12_give_up("the game stopped while starting with it"); return false; }
+    if (FILE* f = fopen(d3d12_trial_path().c_str(), "w")) {
+        fprintf(f, "%lu\n", GetCurrentProcessId());
+        fclose(f);
+        s_d3d12_trial = true;
+    }
+    SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1"); // as with Direct3D 11: SDL would hold it off
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) { d3d12_give_up(SDL_GetError()); return false; }
+    const SDL_PropertiesID p = SDL_CreateProperties();
+    SDL_SetPointerProperty(p, SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER, s_hwnd);
+    s_sdl_window = SDL_CreateWindowWithProperties(p);
+    SDL_DestroyProperties(p);
+    if (!s_sdl_window) { d3d12_give_up(SDL_GetError()); return false; }
+    static const char* const fail = getenv("TB_GPU_FAIL"); // test harness: "device", "renderer"
+    if (!fail || strcmp(fail, "device")) sdl_present_init(true);
+    if (!sdl_gpu()) { d3d12_give_up("no device"); return false; }
+    // the FPS counter's video memory: the adapter SDL chooses too
+    IDXGIFactory6* f6 = nullptr;
+    if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory6), (void**)&f6))) {
+        f6->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, __uuidof(IDXGIAdapter3), (void**)&s_adapter3);
+        f6->Release();
+    }
+    return true;
+}
+
+static bool d3d_init();
+Renderer* platform_d3d12_renderer(u16* vram) {
+    if (!sdl_gpu()) return nullptr;
+    static const char* const fail = getenv("TB_GPU_FAIL");
+    if (!fail || strcmp(fail, "renderer"))
+        if (Renderer* r = renderer_create_sdlgpu(vram)) return r;
+    d3d12_give_up("no renderer");
+    if (s_adapter3) { s_adapter3->Release(); s_adapter3 = nullptr; }
+    if (!d3d_init()) fatal("Direct3D 11 is not available");
+    return nullptr;
 }
 
 static bool d3d_init() {
@@ -668,6 +792,7 @@ bool d3d_show(ID3D11ShaderResourceView* srv, float u0, float v0, float u1, float
 }
 
 void platform_reshow(bool shot) {
+    if (sdl_gpu()) { sdl_reshow(shot); return; }
     if (!s_last.set) return;
     const long long wait = g_present_wait; // the pacing reads the real presents' only
     s_reshow = true;
@@ -707,7 +832,16 @@ static void sw_upload(const u32* rgba, int w, int h, int stride) {
     }
 }
 
+// the same through SDL GPU (Direct3D 12); false: not in use
+static bool sdl_image(const u32* rgba, int w, int h, int stride, bool enabled, bool movie) {
+    if (!sdl_present_image(rgba, w, h, stride, enabled, movie)) return false;
+    platform_frame_pace();
+    platform_pump();
+    return true;
+}
+
 void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled) {
+    if (sdl_image(rgba, w, h, stride, enabled, false)) return;
     sw_upload(rgba, w, h, stride);
     d3d_present_texture(s_sw_srv, 0, 0, 1, 1, w, h, h, enabled);
 }
@@ -788,6 +922,7 @@ static ID3D11ShaderResourceView* fmv_filter(int w, int h, int& ow, int& oh) {
 }
 
 void platform_present_movie(const u32* rgba, int w, int h, int stride, bool enabled) {
+    if (sdl_image(rgba, w, h, stride, enabled, true)) return;
     sw_upload(rgba, w, h, stride);
     int ow = 0, oh = 0;
     ID3D11ShaderResourceView* f = enabled ? fmv_filter(w, h, ow, oh) : nullptr;
@@ -817,7 +952,8 @@ void platform_hide_window() {
 }
 
 void platform_hold_frame() {
-    s_ctx->Flush(); // the frame's drawing goes to the GPU as a present would send it
+    if (sdl_gpu()) sdl_submit(false);
+    else s_ctx->Flush(); // the frame's drawing goes to the GPU as a present would send it
     platform_frame_pace();
     platform_pump();
 }
@@ -892,6 +1028,8 @@ bool platform_pump_messages() {
 void platform_set_title(const char* text) { if (s_hwnd) SetWindowTextA(s_hwnd, text); }
 
 bool platform_pump() {
+    static int frames = 0;
+    if (s_d3d12_trial && ++frames > D3D12_FRAMES) d3d12_works();
     MSG msg;
     while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) {
         TranslateMessage(&msg);
@@ -1178,10 +1316,10 @@ bool platform_init() {
     if (!hidden) size_for_dpi(); // hidden test runs keep window_width x window_height pixels
     if (hidden) SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
     else if (!launcher_background()) ShowWindow(s_hwnd, SW_SHOW); // --background: shown when the match begins
-    if (!d3d_init()) fatal("Direct3D 11 is not available");
+    if (!d3d12_init() && !d3d_init()) fatal("Direct3D 11 is not available");
     if (hidden) {
         IDXGIDevice* dx = nullptr;
-        if (SUCCEEDED(s_dev->QueryInterface(__uuidof(IDXGIDevice), (void**)&dx))) { dx->SetGPUThreadPriority(-7); dx->Release(); }
+        if (s_dev && SUCCEEDED(s_dev->QueryInterface(__uuidof(IDXGIDevice), (void**)&dx))) { dx->SetGPUThreadPriority(-7); dx->Release(); }
         plog("hidden test run: no window, no sound, low priority\n");
     } else if (g_settings.display != DISPLAY_WINDOW && !launcher_background()) { // --background: at the match
         s_full_mode = g_settings.display;
@@ -1193,6 +1331,11 @@ bool platform_init() {
 }
 
 void platform_shutdown() {
+    d3d12_works();
+    if (sdl_gpu()) {
+        set_screen_mode(false);
+        sdl_present_shutdown();
+    }
     if (s_exclusive && s_swap) s_swap->SetFullscreenState(FALSE, nullptr); // DXGI requires leaving exclusive mode first
     if (s_frame_wait) { CloseHandle(s_frame_wait); s_frame_wait = nullptr; }
     if (s_src) s_src->DestroyVoice();

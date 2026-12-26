@@ -72,7 +72,8 @@ rc() {
         /fo "$1" -- "${1%.res}.rc")
 }
 
-# the precompiled Direct3D shaders must be made from the HLSL the game embeds (as build.bat checks)
+# the precompiled Direct3D shaders must be made from the HLSL the game embeds (as build.bat checks); the Direct3D 12
+# ones must be there, the game cannot compile those itself
 shaders() {
     for s in gpu present; do
         u=$(echo "$s" | tr a-z A-Z)
@@ -86,6 +87,14 @@ shaders() {
             fi
         else
             echo "note: no runtime/shaders/${s}_dxbc.inc, the game compiles those shaders at start"
+        fi
+        ds=none
+        [ ! -f "$ROOT/runtime/sdl/shaders_d3d12.inc" ] ||
+            ds=$(sed -n "s/^#define ${u}_D3D12_SHA256 \"\\(.*\\)\"/\\1/p" "$ROOT/runtime/sdl/shaders_d3d12.inc")
+        if [ "$ds" != "$hs" ]; then
+            echo "error: runtime/sdl/shaders_d3d12.inc is missing or was not made from the HLSL in runtime/shaders/${s}_hlsl.inc"
+            echo "       run tools/build_shaders.py, then build again"
+            exit 1
         fi
     done
 }
@@ -121,7 +130,10 @@ if [ "$MODE" != launcher ]; then
     echo "=== compiling runtime"
     rm -f "$OBJ/"*.obj
     set --
-    for f in "$ROOT/runtime/"*.cpp; do [ "$(basename "$f")" = recomp.cpp ] || set -- "$@" "$f"; done
+    # with the SDL GPU renderer of Linux and macOS, which draws with Direct3D 12 here (the setting graphics_api)
+    for f in "$ROOT/runtime/"*.cpp "$ROOT/runtime/sdl/gpu_sdlgpu.cpp" "$ROOT/runtime/sdl/sdl_present.cpp"; do
+        [ "$(basename "$f")" = recomp.cpp ] || set -- "$@" "$f"
+    done
     compile "$OBJ" "$@"
     rc "$OUT/game.res" "$ROOT/runtime/game.rc"
     [ "$MODE" = engine ] || ls "$GENOBJ/"*.obj > /dev/null 2>&1 || { echo "no recompiled code in $GENOBJ: build everything first"; exit 1; }

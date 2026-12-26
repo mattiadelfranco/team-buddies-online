@@ -60,11 +60,12 @@ import hashlib, re, sys
 ok = True
 for name in ("gpu", "present"):
     sha = hashlib.sha256(open("runtime/shaders/%s.hlsl" % name, encoding="utf-8").read().encode("utf-8")).hexdigest()
-    for kind in ("hlsl", "dxbc"):
-        inc = open("runtime/shaders/%s_%s.inc" % (name, kind), encoding="utf-8").read()
+    for kind, path in (("hlsl", "runtime/shaders/%s_hlsl.inc" % name), ("dxbc", "runtime/shaders/%s_dxbc.inc" % name),
+                       ("d3d12", "runtime/sdl/shaders_d3d12.inc")):
+        inc = open(path, encoding="utf-8").read()
         m = re.search(r'#define %s_%s_SHA256 "([0-9a-f]+)"' % (name.upper(), kind.upper()), inc)
         if not m or m.group(1) != sha:
-            print("runtime/shaders/%s_%s.inc was not made from runtime/shaders/%s.hlsl" % (name, kind, name))
+            print("%s was not made from runtime/shaders/%s.hlsl" % (path, name))
             ok = False
 sys.exit(0 if ok else 1)
 EOF

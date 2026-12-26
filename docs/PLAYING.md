@@ -37,7 +37,8 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 
 | Key | Values |
 |---|---|
-| `renderer` | `hardware` (upscaled: Direct3D 11 on Windows, Vulkan on Linux and macOS) or `software` (original 1x) |
+| `renderer` | `hardware` (upscaled: Direct3D on Windows, Vulkan on Linux and macOS) or `software` (original 1x) |
+| `graphics_api` | Windows only, hardware renderer: `direct3d11` (default) or `direct3d12`, a BETA: the newer way of drawing, shared with Mac and Linux (Windows 10 or later). In the launcher it is Graphics system; the game reads it when it starts and goes back to `direct3d11` by itself when `direct3d12` does not start |
 | `resolution_scale` | 1–8 (internal resolution multiplier; above the window's size it is averaged down, like supersampling), or `screen` (default): the smallest that fills the picture on your screen (in a window, the window's, as it resizes) |
 | `anti_aliasing` | `off`, `fxaa`, `msaa2x`/`4x` (polygon edges), `ssaa2x`/`4x` (edges and textures; with `hd_graphics` the same as `msaa`) (hardware renderer, F1). The `8x` ones of older versions count as `4x` |
 | `anti_aliasing_chosen` | `false` (default): the first time HD graphics are turned on in the launcher, `msaa` comes on with them if `anti_aliasing` is `off`; then `true` |
@@ -45,7 +46,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `window_width`, `window_height` | window size for `display = window` (default 1600 × 900; a window larger than the screen opens smaller, in the same shape) |
 | `fullscreen_resolution` | `desktop` or `WIDTHxHEIGHT` (e.g. `1920x1080`): the screen's mode for `display = fullscreen`, at the desktop's refresh rate when the monitor has it at that size; a size the monitor lacks keeps the desktop's |
 | `vsync` | `true` / `false` (always on under macOS) |
-| `show_fps` | `true` / `false`: an FPS counter in the top-left corner (Shift+F10), one small line like `VULKAN 144FPS 6.94MS RAM 718MB`: what draws the picture (`DX11`, `VULKAN` or `SOFTWARE`), the frames shown per second (in-between frames included), the time one frame takes and the game's memory; `GPU` (its time for a frame) and `VRAM` where the system reports them |
+| `show_fps` | `true` / `false`: an FPS counter in the top-left corner (Shift+F10), one small line like `VULKAN 144FPS 6.94MS RAM 718MB`: what draws the picture (`DX11`, `DX12`, `VULKAN` or `SOFTWARE`), the frames shown per second (in-between frames included), the time one frame takes and the game's memory; `GPU` (its time for a frame) and `VRAM` where the system reports them |
 | `timing_log` | `true` / `false`: a line a second in `timing.txt`, beside `teambuddies.ini`: pictures shown, the longest wait between two, the time the game worked and waited, what the HD graphics and the in-between frames cost, the graphics card's time where the system reports it; before them the processor, the graphics card, the window and the graphics settings. Send it with a report of a slow game: it holds no names and no paths |
 | `show_ping` | `true` / `false`: online, the other players' ping in the top-right corner (see Online play) |
 | `frame_rate` | `original` (gameplay runs at 30), a rate such as `60`, `120`, `144`, `240` (up to 500), or `monitor` (its refresh rate): in-between frames are drawn, the game keeps its speed; with `vsync` at most the monitor's rate (hardware renderer, F10) |

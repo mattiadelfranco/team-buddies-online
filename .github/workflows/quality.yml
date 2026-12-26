@@ -24,8 +24,8 @@ jobs:
         run: sh tools/check.sh full
 
   windows:
-    # what Linux cannot compile: the Win32 / Direct3D 11 runtime files and the Windows launcher, with build.bat's
-    # flags, syntax only (/Zs). Errors fail the job; warnings are shown but do not yet.
+    # what Linux cannot compile: the Win32 / Direct3D 11 runtime files and the Windows launcher, and the SDL GPU
+    # renderer as Windows builds it (Direct3D 12), with build.bat's flags, syntax only (/Zs). Errors fail the job; warnings are shown but do not yet.
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v6
@@ -37,6 +37,6 @@ jobs:
           cl 2>&1 | findstr /c:"Version"
           set CFLAGS=/nologo /std:c++17 /EHsc /Zs /bigobj /utf-8 /W3 /wd4100 /wd4244 /wd4267 /wd4996 /DNDEBUG /Iruntime /Ithird_party\SDL3\include
           echo === runtime
-          cl %CFLAGS% runtime\*.cpp || exit /b 1
+          cl %CFLAGS% runtime\*.cpp runtime\sdl\gpu_sdlgpu.cpp runtime\sdl\sdl_present.cpp || exit /b 1
           echo === launcher
           cl %CFLAGS% launcher\*.cpp runtime\settings.cpp || exit /b 1

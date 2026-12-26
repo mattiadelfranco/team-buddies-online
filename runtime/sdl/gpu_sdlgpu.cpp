@@ -12,8 +12,8 @@
 namespace {
 
 enum Prog { P_MAIN, P_SAMPLE, P_UPLOAD, P_FILL, P_COPY, P_DOWN, P_GLYPH, P_FXAA, P_COPY_FULL, P_BAKE, P_GROUND, P_GROUND_SAMPLE,
-            P_MODEL, P_MODEL_SAMPLE, P_BODY, P_BODY_SAMPLE, P_COUNT }; // the last six: as HdCard::How; pipe() has four bits for them
-static_assert(P_COUNT <= 16, "pipe()'s key");
+            P_MODEL, P_MODEL_SAMPLE, P_BODY, P_BODY_SAMPLE, P_SOLID, P_SOLID_SAMPLE, P_COUNT }; // the last eight: as HdCard::How; pipe() has five bits for them
+static_assert(P_COUNT <= 32, "pipe()'s key");
 struct ProgDesc { const char* vs; const char* ps; SDL_GPUPrimitiveType prim; bool vertices; };
 const ProgDesc k_progs[P_COUNT] = {
     {"vs_main", "ps_main", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true},
@@ -32,6 +32,8 @@ const ProgDesc k_progs[P_COUNT] = {
     {"vs_model", "ps_sample", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true},
     {"vs_body", "ps_main", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true},   // the HD buddies' bodies from the card's memory
     {"vs_body", "ps_sample", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true},
+    {"vs_solid", "ps_main", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true},  // things of flat faces from the card's memory (hd_kept.h)
+    {"vs_solid", "ps_sample", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true},
 };
 const int SLOTS = 8;                     // gpu.hlsl's texture slots: every one a shader declares must be bound
 const Uint32 RING = 8u << 20;            // bytes in each upload ring
@@ -88,6 +90,10 @@ struct SdlGpuRenderer : HwRenderer {
     Ring model_ring;
     struct Body { SDL_GPUBuffer* points, * corners; u32 line, first, n; };
     std::map<u32, Body> card_bodies;     // by hd_buddy_pic(); n 0: no memory for it
+    struct Solid { SDL_GPUBuffer* points = nullptr, * order = nullptr; size_t room = 0, order_room = 0; u32 made = 0; };
+    std::map<u32, Solid> card_solids;    // by HdSolid::id
+    SDL_GPUBuffer* order_buf = nullptr;  // card.order, following its ring like vbuf
+    Ring order_ring;
 
     explicit SdlGpuRenderer(u16* v) : HwRenderer(v), dev(sdl_gpu()) {
         for (const ProgDesc& p : k_progs)
@@ -135,8 +141,9 @@ struct SdlGpuRenderer : HwRenderer {
             if (t) SDL_ReleaseGPUTexture(dev, t);
         for (u32 k = 0; k < HdCard::PAGES; k++) for (SDL_GPUBuffer* b : {card_points[k], card_corners[k]}) if (b) SDL_ReleaseGPUBuffer(dev, b);
         for (const auto& b : card_bodies) for (SDL_GPUBuffer* x : {b.second.points, b.second.corners}) if (x) SDL_ReleaseGPUBuffer(dev, x);
-        for (SDL_GPUBuffer* b : {card_tris, model_buf}) if (b) SDL_ReleaseGPUBuffer(dev, b);
-        for (SDL_GPUTransferBuffer* b : {vring.tb, uring.tb, dl, card_ring.tb, model_ring.tb}) if (b) SDL_ReleaseGPUTransferBuffer(dev, b);
+        for (const auto& b : card_solids) for (SDL_GPUBuffer* x : {b.second.points, b.second.order}) if (x) SDL_ReleaseGPUBuffer(dev, x);
+        for (SDL_GPUBuffer* b : {card_tris, model_buf, order_buf}) if (b) SDL_ReleaseGPUBuffer(dev, b);
+        for (SDL_GPUTransferBuffer* b : {vring.tb, uring.tb, dl, card_ring.tb, model_ring.tb, order_ring.tb}) if (b) SDL_ReleaseGPUTransferBuffer(dev, b);
         if (vbuf) SDL_ReleaseGPUBuffer(dev, vbuf);
         for (SDL_GPUSampler* m : {lin, back_smp}) if (m) SDL_ReleaseGPUSampler(dev, m);
     }
@@ -158,7 +165,7 @@ struct SdlGpuRenderer : HwRenderer {
     static void release(SDL_GPUDevice* d, SDL_GPUTexture*& t) { if (t) SDL_ReleaseGPUTexture(d, t); t = nullptr; }
 
     SDL_GPUGraphicsPipeline* pipe(int prog, int blend, SDL_GPUTextureFormat fmt, int ms) {
-        const u32 key = (u32)prog | (u32)blend << 4 | (u32)fmt << 8 | (u32)ms << 24;
+        const u32 key = (u32)prog | (u32)blend << 5 | (u32)fmt << 9 | (u32)ms << 24;
         auto it = pipes.find(key);
         if (it != pipes.end()) return it->second;
         const ProgDesc& p = k_progs[prog];
@@ -345,6 +352,26 @@ struct SdlGpuRenderer : HwRenderer {
         if (MS > 1) plog("hardware renderer: %dx internal resolution (%dx%d VRAM), %d samples%s\n", S, 1024 * S, 512 * S, MS,
                          MS < samples ? " (fewer than asked: GPU or memory)" : "");
         else plog("hardware renderer: %dx internal resolution (%dx%d VRAM)\n", S, 1024 * S, 512 * S);
+        make_pipes();
+    }
+
+    // Every pipeline a battle can need with these samples, now: a driver takes up to a tenth of a second for one, which was a
+    // picture late in the middle of a battle when the first thing of its kind came (a shot, an explosion, smoke)
+    void make_pipes() {
+        const Uint64 t0 = SDL_GetTicksNS();
+        const size_t had = pipes.size();
+        const int main = MS > 1 && aa_per_sample(settings_aa(g_settings)) && pipe(P_SAMPLE, 0, RGBA8, MS) ? P_SAMPLE : P_MAIN, per_sample = main == P_SAMPLE;
+        const int blends = 2 + BLEND_TIMES;
+        for (int b = 0; b < blends - !settings_hd(g_settings); b++) pipe(main, b, RGBA8, MS); // opaque, the PlayStation's four, the HD look's
+        for (int p : {P_UPLOAD, P_FILL}) pipe(p, 0, RGBA8, MS);
+        if (MS > 1) for (int p : {P_COPY, P_COPY_FULL}) pipe(p, 0, RGBA8, MS);
+        if (settings_hd(g_settings)) {
+            for (int b = 0; b < blends; b++) pipe(P_MODEL + per_sample, b, RGBA8, MS);
+            for (int p : {P_GROUND, P_BODY, P_SOLID}) pipe(p + per_sample, 0, RGBA8, MS);
+        }
+        pipe(P_GLYPH, 0, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, 1);
+        if (settings_aa(g_settings) == AA_FXAA) pipe(P_FXAA, 0, RGBA8, 1);
+        if (pipes.size() != had) plog("gpu: %d pipelines in %d ms\n", (int)(pipes.size() - had), (int)((SDL_GetTicksNS() - t0) / 1000000));
     }
 
     void sync_copy() override {
@@ -555,7 +582,7 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     // ------------------------------------------------------------ the HD ground from the card's memory (hd_card.h)
-    bool card_make() override {
+    bool card_make(bool) override {
         SDL_GPUBuffer*& points = card_points[card.count()], *& corners = card_corners[card.count()];
         SDL_GPUBufferCreateInfo bi = {};
         bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
@@ -591,23 +618,58 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     bool card_models() override {
-        if (model_ring.tb && model_buf) return true;
-        if (model_ring.tb || model_buf) return false; // tried before
+        return ring_made(model_ring, model_buf, SDL_GPU_BUFFERUSAGE_VERTEX, HdCard::MODELS * sizeof(HdVertex) * 2);
+    }
+
+    bool ring_made(Ring& r, SDL_GPUBuffer*& b, SDL_GPUBufferUsageFlags use, size_t bytes) { // a ring and the buffer that follows it, made once
+        if (r.tb || b) return r.tb && b; // or tried before
         SDL_GPUBufferCreateInfo bi = {};
-        bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
-        bi.size = model_ring.size = (Uint32)(HdCard::MODELS * sizeof(HdVertex) * 2);
+        bi.usage = use;
+        bi.size = r.size = (Uint32)bytes;
         SDL_GPUTransferBufferCreateInfo ti = {};
         ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
         ti.size = bi.size;
-        model_buf = SDL_CreateGPUBuffer(dev, &bi);
-        model_ring.tb = SDL_CreateGPUTransferBuffer(dev, &ti);
-        return model_buf && model_ring.tb;
+        b = SDL_CreateGPUBuffer(dev, &bi);
+        r.tb = SDL_CreateGPUTransferBuffer(dev, &ti);
+        return r.tb && b;
+    }
+
+    bool card_solid(const HdSolid& s) override {
+        Solid& b = card_solids[s.id];
+        if (b.made == s.made && s.changed.empty()) return b.points;
+        if (!ring_made(order_ring, order_buf, SDL_GPU_BUFFERUSAGE_INDEX, HdCard::ORDER * sizeof(u16) * 2) || !pipe(P_SOLID, 0, RGBA8, MS)) return false;
+        if (b.made != s.made) {
+            b.made = s.made;
+            s.changed.assign(1, {0, (u32)s.points.size()});
+            SDL_GPUBufferCreateInfo bi = {};
+            if (!b.points || b.room < s.points.size()) {
+                if (b.points) SDL_ReleaseGPUBuffer(dev, b.points); // SDL keeps it as long as it is in use
+                b.room = s.points.size();
+                bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+                bi.size = (Uint32)(b.room * sizeof(HdBodyPoint));
+                b.points = SDL_CreateGPUBuffer(dev, &bi);
+            }
+            if (!s.order.empty()) {
+                if (!b.order || b.order_room < s.order.size()) {
+                    if (b.order) SDL_ReleaseGPUBuffer(dev, b.order);
+                    b.order_room = s.order.size();
+                    bi.usage = SDL_GPU_BUFFERUSAGE_INDEX;
+                    bi.size = (Uint32)(b.order_room * sizeof(u32));
+                    b.order = SDL_CreateGPUBuffer(dev, &bi);
+                }
+                if (!b.order && b.points) { SDL_ReleaseGPUBuffer(dev, b.points); b.points = nullptr; }
+                if (b.order) to_buffer(b.order, 0, s.order.data(), s.order.size() * sizeof(u32));
+            }
+        }
+        if (b.points) for (const HdSolid::Part& p : s.changed) to_buffer(b.points, p.from * (Uint32)sizeof(HdBodyPoint), s.points.data() + p.from, p.n * sizeof(HdBodyPoint));
+        s.changed.clear();
+        return b.points;
     }
 
     bool card_body(int pic) override {
         const auto it = card_bodies.find((u32)pic);
         if (it != card_bodies.end()) return it->second.n;
-        const HdBodyShape s = hd_buddy_shape(pic);
+        const HdBodyShape& s = hd_buddy_shape(pic);
         Body& b = card_bodies[(u32)pic];
         b = {nullptr, nullptr, s.line, s.first, 0};
         if (s.points.empty()) return false;
@@ -638,7 +700,7 @@ struct SdlGpuRenderer : HwRenderer {
         return off;
     }
 
-    struct Sent { Uint32 tris = ~0u, models = ~0u; };
+    struct Sent { Uint32 tris = ~0u, models = ~0u, order = ~0u; };
     Sent card_send() { // what this batch's ground and models need, and where they are
         Sent at;
         const HdPoint* p = card.new_points.data();
@@ -648,6 +710,10 @@ struct SdlGpuRenderer : HwRenderer {
         card.uploaded();
         if (!card.tris.empty()) at.tris = to_ring(card_ring, card_tris, card.tris.data(), card.tris.size() * sizeof(HdCard::Tri));
         if (!card.models.empty()) at.models = to_ring(model_ring, model_buf, card.models.data(), card.models.size() * sizeof(HdVertex));
+        if (!card.order.empty()) {
+            card.order.resize((card.order.size() + 1) & ~(size_t)1); // whole pairs: some cards copy no less than 4 bytes
+            at.order = to_ring(order_ring, order_buf, card.order.data(), card.order.size() * sizeof(u16));
+        }
         return at;
     }
 
@@ -658,24 +724,26 @@ struct SdlGpuRenderer : HwRenderer {
         for (; next < card.draws.size() && card.draws[next].before <= until; next++) {
             const HdCard::Draw& d = card.draws[next];
             const bool other = !was || was->how != d.how;
-            if (other || was->kind != d.kind || (d.kind && (was->mode != d.mode || was->over != d.over))) {
-                static const int PROG[] = {P_GROUND, P_MODEL, P_BODY};
+            if (other || was->picture != d.picture || was->kind != d.kind || (d.kind && (was->mode != d.mode || was->over != d.over))) {
+                static const int PROG[] = {P_GROUND, P_MODEL, P_BODY, P_SOLID};
                 SDL_GPUGraphicsPipeline* p = pipe(PROG[d.how] + per_sample, d.kind ? 1 + d.mode : 0, RGBA8, MS);
                 can = p && (d.how != HdCard::GROUND || sent.tris != ~0u) && (d.how != HdCard::MODEL || sent.models != ~0u);
                 if (can) {
                     SDL_BindGPUGraphicsPipeline(rp, p);
-                    bind(rp, {{0, copy}});
+                    batch_back = d.picture; // bind()'s sampler
+                    if (d.picture) bind(rp, {{0, copy}, {2, back_tex}}); else bind(rp, {{0, copy}});
+                    batch_back = false;
                     batch_mode = d.mode; batch_over = d.over; // blend_source(), blend_target()
                     if (d.kind) { const float to = blend_target(); SDL_SetGPUBlendConstants(rp, SDL_FColor{to, to, to, 1.0f}); }
                     push(make_cb(0, d.kind ? blend_source() : 1.0f));
-                    if (d.how != HdCard::BODY) {
+                    if (d.how == HdCard::GROUND || d.how == HdCard::MODEL) {
                         const bool ground = d.how == HdCard::GROUND;
                         const SDL_GPUBufferBinding vb = {ground ? card_tris : model_buf, ground ? sent.tris : sent.models};
                         SDL_BindGPUVertexBuffers(rp, ground ? 1 : 0, &vb, 1);
                     }
                 }
             }
-            const HdCard::Draw* const like = other || was->kind != d.kind || was->mode != d.mode || was->over != d.over ? nullptr : was; // push() took the place of its constants
+            const HdCard::Draw* const like = other || was->picture != d.picture || was->kind != d.kind || was->mode != d.mode || was->over != d.over ? nullptr : was; // push() took the place of its constants
             if (!was || was->x0 != d.x0 || was->y0 != d.y0 || was->x1 != d.x1 || was->y1 != d.y1) seen = target_view(rp, d.x0, d.y0, d.x1, d.y1);
             was = &d;
             if (!can) continue;
@@ -693,6 +761,16 @@ struct SdlGpuRenderer : HwRenderer {
             } else if (d.how == HdCard::MODEL) {
                 if (!like || memcmp(&like->moved, &d.moved, sizeof d.moved)) SDL_PushGPUVertexUniformData(sdl_cmd(), 0, &d.moved, sizeof d.moved);
                 if (seen) SDL_DrawGPUPrimitives(rp, d.n, 1, d.first, 0);
+            } else if (d.how == HdCard::SOLID) {
+                if (!like || like->body != d.body) SDL_PushGPUVertexUniformData(sdl_cmd(), 0, &card.bodies[d.body], sizeof(HdBodySeen));
+                if (!d.fixed && sent.order == ~0u) continue;
+                const Solid& b = card_solids[d.pic];
+                if (!like || like->pic != d.pic || like->fixed != d.fixed) {
+                    const SDL_GPUBufferBinding vb = {b.points, 0}, ib = {d.fixed ? b.order : order_buf, d.fixed ? 0 : sent.order};
+                    SDL_BindGPUVertexBuffers(rp, 0, &vb, 1);
+                    SDL_BindGPUIndexBuffer(rp, &ib, d.fixed ? SDL_GPU_INDEXELEMENTSIZE_32BIT : SDL_GPU_INDEXELEMENTSIZE_16BIT);
+                }
+                if (seen) SDL_DrawGPUIndexedPrimitives(rp, d.n, 1, d.first, 0, 0);
             } else if (seen) {
                 const Body& b = card_bodies[d.pic];
                 const HdBodySeen& s = card.bodies[d.body];
@@ -955,9 +1033,7 @@ Renderer* renderer_create_sdlgpu(u16* vram) {
     if (!sdl_gpu()) return nullptr;
     SdlGpuRenderer* r = new SdlGpuRenderer(vram);
     if (r->ok) return r;
-    plog("gpu: no hardware renderer on this GPU, using the software renderer\n");
+    plog("gpu: no hardware renderer on this GPU\n");
     delete r;
     return nullptr;
 }
-
-Renderer* renderer_create_hardware(u16* vram) { return g_settings.renderer == 1 ? renderer_create_sdlgpu(vram) : nullptr; }

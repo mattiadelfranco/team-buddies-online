@@ -82,12 +82,16 @@ struct D3DRenderer : HwRenderer {
     UINT card_at = 0;
     // card.models, written like vb; the buddies' bodies, by hd_buddy_pic() (n 0: no memory for it); what a draw of either shares
     ID3D11Buffer* model_vb = nullptr, * model_cb = nullptr, * body_cb = nullptr;
-    ID3D11VertexShader* vs_model = nullptr, * vs_body = nullptr;
+    ID3D11VertexShader* vs_model = nullptr, * vs_body = nullptr, * vs_solid = nullptr;
     ID3D11InputLayout* model_layout = nullptr, * body_layout = nullptr;
     UINT model_at = 0;
     bool no_models = false;
     struct Body { ID3D11Buffer* points, * corners; u32 line, first, n; };
     std::unordered_map<u32, Body> card_bodies;
+    struct Solid { ID3D11Buffer* points = nullptr, * order = nullptr; u32 made = 0; };
+    std::unordered_map<u32, Solid> card_solids; // by HdSolid::id
+    ID3D11Buffer* order_ib = nullptr;
+    UINT order_at = 0;
     // in-between frames (interp.cpp) are drawn into irt, multisampled like rt; irt_res is then its resolved picture
     ID3D11Texture2D* irt = nullptr, * irt_res = nullptr;
     ID3D11RenderTargetView* irtv = nullptr;
@@ -157,6 +161,10 @@ struct D3DRenderer : HwRenderer {
             };
             dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &vs_body);
             dev->CreateInputLayout(bl, 4, b->GetBufferPointer(), b->GetBufferSize(), &body_layout);
+            b->Release();
+        }
+        if ((b = d3d_shader(pre, k_hlsl, "vs_solid", "vs_5_0"))) { // body_layout too
+            dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &vs_solid);
             b->Release();
         }
         // prefix: text before the HLSL; the precompiled shaders were made with the same (tools/build_shaders.py)
@@ -302,7 +310,37 @@ struct D3DRenderer : HwRenderer {
                          1024 * S, 512 * S, MS, MS < samples ? " (fewer than asked: GPU or memory)" : "");
         else plog("hardware renderer: %dx internal resolution%s (%dx%d VRAM)%s\n", S, asked, 1024 * S, 512 * S,
                   samples > 1 ? ", no anti-aliasing samples (GPU or memory)" : "");
+        draw_ahead();
     }
+
+    // Every pair of shaders and blending a battle can need, drawn once with nothing in the scissor: many drivers finish a shader at
+    // its first draw only, which was a picture late in the middle of a battle when the first thing of its kind came
+    void draw_ahead() {
+        const bool hd = settings_hd(g_settings);
+        bind_target();
+        const D3D11_RECT none = {0, 0, 0, 0};
+        ctx->RSSetScissorRects(1, &none);
+        ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        ctx->PSSetShader(batch_shader(), nullptr, 0);
+        set_cb(0, 1.0f);
+        ID3D11Buffer* const no_buffers[2] = {};
+        const UINT zero[2] = {};
+        ctx->IASetVertexBuffers(0, 2, no_buffers, zero, zero);
+        struct { ID3D11VertexShader* v; ID3D11InputLayout* in; bool blends; } const all[] = {{vs, layout, true}, {vs_model, model_layout, true}, {vs_ground, card_layout, false}, {vs_body, body_layout, false}, {vs_solid, body_layout, false}};
+        for (const auto& a : all) {
+            if (a.v != vs && !hd) break;
+            if (!a.v || !a.in) continue;
+            ctx->IASetInputLayout(a.in);
+            ctx->VSSetShader(a.v, nullptr, 0);
+            for (int m = -1; m < (a.blends ? BLEND_TIMES + hd : 0); m++) {
+                const float half[4] = {.5f, .5f, .5f, 1};
+                ctx->OMSetBlendState(m < 0 ? bs_opaque : bs_mode[m], m < 0 ? nullptr : half, 0xFFFFFFFF);
+                if (a.v == vs_ground) ctx->DrawInstanced(3, 1, 0, 0); else ctx->Draw(3, 0);
+            }
+        }
+        ctx->OMSetRenderTargets(0, nullptr, nullptr);
+    }
+    ID3D11PixelShader* batch_shader() const { return MS > 1 && aa_per_sample(settings_aa(g_settings)) ? ps_sample : ps; }
 
     // what the render target (ms samples), its copy and the in-between frame targets (at most as big again)
     // take at resolution multiple s, in bytes
@@ -656,7 +694,7 @@ struct D3DRenderer : HwRenderer {
     }
 
     // ------------------------------------------------------------ the HD ground from the card's memory (hd_card.h)
-    bool card_make() override {
+    bool card_make(bool ahead) override {
         ID3D11Buffer*& points = card_points[card.count()], *& corners = card_corners[card.count()];
         if (!vs_ground || !card_layout) return false;
         D3D11_BUFFER_DESC bd = {};
@@ -675,12 +713,14 @@ struct D3DRenderer : HwRenderer {
             bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
             if (FAILED(dev->CreateBuffer(&bd, nullptr, &card_cb))) return false;
         }
+        const std::vector<HdPoint> nothing(ahead ? HdCard::POINTS : 0); // written now: some drivers find the memory at the first write only
+        const D3D11_SUBRESOURCE_DATA from = {nothing.data(), 0, 0}, * const first = ahead ? &from : nullptr;
         bd.ByteWidth = HdCard::POINTS * (UINT)sizeof(HdPoint);
         bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-        if (FAILED(dev->CreateBuffer(&bd, nullptr, &points))) return false;
+        if (FAILED(dev->CreateBuffer(&bd, first, &points))) return false;
         bd.ByteWidth = HdCard::POINTS * 3 * (UINT)sizeof(u16);
         bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
-        if (SUCCEEDED(dev->CreateBuffer(&bd, nullptr, &corners))) return true;
+        if (SUCCEEDED(dev->CreateBuffer(&bd, first, &corners))) return true;
         release(points);
         return false;
     }
@@ -715,15 +755,9 @@ struct D3DRenderer : HwRenderer {
         if (it != card_bodies.end()) return it->second.n != 0;
         Body& b = card_bodies[(u32)pic];
         b = {};
-        if (!vs_body || !body_layout) return false;
+        if (!vs_body || !body_layout || !body_cb_made()) return false;
         D3D11_BUFFER_DESC bd = {};
-        if (!body_cb) {
-            bd.ByteWidth = sizeof(HdBodySeen);
-            bd.Usage = D3D11_USAGE_DEFAULT;
-            bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-            if (FAILED(dev->CreateBuffer(&bd, nullptr, &body_cb))) return false;
-        }
-        const HdBodyShape s = hd_buddy_shape(pic);
+        const HdBodyShape& s = hd_buddy_shape(pic);
         if (s.points.empty()) return false;
         bd.Usage = D3D11_USAGE_IMMUTABLE;
         bd.ByteWidth = (UINT)(s.points.size() * sizeof(HdBodyPoint));
@@ -736,6 +770,53 @@ struct D3DRenderer : HwRenderer {
         if (FAILED(dev->CreateBuffer(&bd, &from, &b.corners))) { release(b.points); return false; }
         b.line = s.line; b.first = s.first; b.n = (u32)s.corners.size();
         return true;
+    }
+
+    bool body_cb_made() {
+        if (body_cb) return true;
+        D3D11_BUFFER_DESC bd = {};
+        bd.ByteWidth = sizeof(HdBodySeen);
+        bd.Usage = D3D11_USAGE_DEFAULT;
+        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        return SUCCEEDED(dev->CreateBuffer(&bd, nullptr, &body_cb));
+    }
+
+    bool card_solid(const HdSolid& s) override {
+        Solid& b = card_solids[s.id];
+        if (b.made == s.made && s.changed.empty()) return b.points;
+        if (!vs_solid || !body_layout || !body_cb_made()) return false;
+        D3D11_BUFFER_DESC bd = {};
+        if (!order_ib) {
+            bd.ByteWidth = (UINT)(HdCard::ORDER * sizeof(u16) * 2);
+            bd.Usage = D3D11_USAGE_DYNAMIC;
+            bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+            bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+            if (FAILED(dev->CreateBuffer(&bd, nullptr, &order_ib))) return false;
+            order_at = 0;
+        }
+        if (b.made != s.made) {
+            release(b.points); release(b.order);
+            b.made = s.made;
+            s.changed.clear();
+            bd = {};
+            bd.Usage = D3D11_USAGE_DEFAULT;
+            bd.ByteWidth = (UINT)(s.points.size() * sizeof(HdBodyPoint));
+            bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+            D3D11_SUBRESOURCE_DATA from = {s.points.data(), 0, 0};
+            if (FAILED(dev->CreateBuffer(&bd, &from, &b.points))) { b.points = nullptr; return false; }
+            if (s.order.empty()) return true;
+            bd.ByteWidth = (UINT)(s.order.size() * sizeof(u32));
+            bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+            from.pSysMem = s.order.data();
+            if (FAILED(dev->CreateBuffer(&bd, &from, &b.order))) release(b.points);
+            return b.points;
+        }
+        if (b.points) for (const HdSolid::Part& p : s.changed) {
+            const D3D11_BOX box = {p.from * (UINT)sizeof(HdBodyPoint), 0, 0, (p.from + p.n) * (UINT)sizeof(HdBodyPoint), 1, 1};
+            ctx->UpdateSubresource(b.points, 0, &box, s.points.data() + p.from, 0, 0);
+        }
+        s.changed.clear();
+        return b.points;
     }
 
     // a batch's part of a buffer that is written from its start to its end like vb (`most`: how many it takes); where it is, or ~0u
@@ -751,7 +832,7 @@ struct D3DRenderer : HwRenderer {
         return start;
     }
 
-    struct Sent { UINT tris = ~0u, models = ~0u; };
+    struct Sent { UINT tris = ~0u, models = ~0u, order = ~0u; };
     Sent card_send() { // what this batch's ground and models need, and where they are
         card_upload(card_points, card.to_points, card.new_points.data());
         card_upload(card_corners, card.to_corners, card.new_corners.data());
@@ -759,6 +840,7 @@ struct D3DRenderer : HwRenderer {
         Sent sent;
         sent.tris = to_ring(card_tris, card_at, HdCard::TRIS * 2, card.tris);
         sent.models = to_ring(model_vb, model_at, HdCard::MODELS * 2, card.models);
+        sent.order = to_ring(order_ib, order_at, HdCard::ORDER * 2, card.order);
         return sent;
     }
 
@@ -772,20 +854,28 @@ struct D3DRenderer : HwRenderer {
     void card_input(HdCard::How how) {
         const bool ground = how == HdCard::GROUND, model = how == HdCard::MODEL;
         ctx->IASetInputLayout(ground ? card_layout : model ? model_layout : body_layout);
-        ctx->VSSetShader(ground ? vs_ground : model ? vs_model : vs_body, nullptr, 0);
+        ctx->VSSetShader(ground ? vs_ground : model ? vs_model : how == HdCard::BODY ? vs_body : vs_solid, nullptr, 0);
         ctx->VSSetConstantBuffers(1, 1, ground ? &card_cb : model ? &model_cb : &body_cb);
         const UINT stride = ground ? sizeof(HdCard::Tri) : sizeof(HdVertex), offset = 0;
-        if (how != HdCard::BODY) ctx->IASetVertexBuffers(ground ? 1 : 0, 1, ground ? &card_tris : &model_vb, &stride, &offset);
+        if (ground || model) ctx->IASetVertexBuffers(ground ? 1 : 0, 1, ground ? &card_tris : &model_vb, &stride, &offset);
     }
 
     // what of the card's own comes before vertex `until` of the batch
     void card_draw(const Sent& sent, size_t& next, size_t until) {
         if (next >= card.draws.size() || card.draws[next].before > until) return;
         const HdCard::Draw* was = nullptr;
+        bool pictured = false; // the backdrop's picture is in the icons' place
+        auto picture = [&](bool on) {
+            if (on == pictured) return;
+            pictured = on;
+            ctx->PSSetShaderResources(2, 1, on ? &back_srv : &icon_srv);
+            ctx->PSSetSamplers(0, 1, on ? &back_smp : &icon_smp);
+        };
         for (; next < card.draws.size() && card.draws[next].before <= until; next++) {
             const HdCard::Draw& d = card.draws[next];
             const HdCard::Draw* const like = was && was->how == d.how ? was : nullptr;
             if (!like) card_input(d.how);
+            picture(d.picture);
             if (!was || was->kind != d.kind || (d.kind && (was->mode != d.mode || was->over != d.over))) {
                 batch_mode = d.mode; batch_over = d.over; // blend_source(), blend_target()
                 const float to = blend_target(), bf[4] = {to, to, to, 1.0f};
@@ -807,6 +897,11 @@ struct D3DRenderer : HwRenderer {
             } else if (d.how == HdCard::MODEL) {
                 if (!like || memcmp(&like->moved, &d.moved, sizeof d.moved)) ctx->UpdateSubresource(model_cb, 0, nullptr, &d.moved, 0, 0);
                 if (sent.models != ~0u) ctx->Draw(d.n, sent.models + d.first);
+            } else if (d.how == HdCard::SOLID) {
+                const Solid& b = card_solids[d.pic];
+                if (!like || like->pic != d.pic || like->fixed != d.fixed) card_shape(b.points, sizeof(HdBodyPoint), d.fixed ? b.order : order_ib, d.fixed ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT);
+                if (!like || like->body != d.body) ctx->UpdateSubresource(body_cb, 0, nullptr, &card.bodies[d.body], 0, 0);
+                if (d.fixed || sent.order != ~0u) ctx->DrawIndexed(d.n, (d.fixed ? 0 : sent.order) + d.first, 0);
             } else {
                 const Body& b = card_bodies[d.pic];
                 const HdBodySeen& s = card.bodies[d.body];
@@ -816,12 +911,13 @@ struct D3DRenderer : HwRenderer {
                 ctx->DrawIndexed(end - from, from, 0);
             }
         }
+        picture(false);
         batch_input();
     }
-    void card_shape(ID3D11Buffer* points, UINT stride, ID3D11Buffer* corners) {
+    void card_shape(ID3D11Buffer* points, UINT stride, ID3D11Buffer* corners, DXGI_FORMAT size = DXGI_FORMAT_R16_UINT) {
         const UINT offset = 0;
         ctx->IASetVertexBuffers(0, 1, &points, &stride, &offset);
-        ctx->IASetIndexBuffer(corners, DXGI_FORMAT_R16_UINT, 0);
+        ctx->IASetIndexBuffer(corners, size, 0);
     }
 
     void flush() override {
@@ -832,7 +928,7 @@ struct D3DRenderer : HwRenderer {
         bind_target();
         batch_input();
         ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        ctx->PSSetShader(MS > 1 && aa_per_sample(settings_aa(g_settings)) ? ps_sample : ps, nullptr, 0);
+        ctx->PSSetShader(batch_shader(), nullptr, 0);
         ctx->PSSetShaderResources(0, 1, &copy_srv);
         const bool back = batch_back && back_srv && back_smp;
         ctx->PSSetShaderResources(2, 1, back ? &back_srv : &icon_srv);
@@ -1103,4 +1199,8 @@ Renderer* renderer_create_d3d11(u16* vram) {
     return new D3DRenderer(vram);
 }
 
-Renderer* renderer_create_hardware(u16* vram) { return g_settings.renderer == 1 ? renderer_create_d3d11(vram) : nullptr; }
+Renderer* renderer_create_hardware(u16* vram) {
+    if (g_settings.renderer != 1) return nullptr;
+    if (Renderer* r = platform_d3d12_renderer(vram)) return r;
+    return renderer_create_d3d11(vram);
+}

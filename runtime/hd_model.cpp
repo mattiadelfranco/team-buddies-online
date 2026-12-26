@@ -4,11 +4,13 @@
 // The routines that write a model's faces are hooked (hd_source.cpp): which model it is (by a hash of its data), the
 // matrix it is seen with, the light, the palette. The buddies are hd_buddy.cpp's.
 #include "hd_buddy.h"
+#include "hd_kept.h"
 #include "hd_world.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <deque>
 #include <functional>
 #include <map>
 #include <string>
@@ -46,7 +48,7 @@ struct Seen {
 };
 std::vector<Seen> s_built, s_sent;
 struct Limb { u32 lo, hi; double at[3]; bool trunk; int age; };
-std::unordered_map<int, std::vector<HdVertex>> s_turrets; // those of this list, drawn
+std::unordered_map<int, HdShown> s_turrets; // those of this list, drawn
 std::vector<Limb> s_limbs; // every part of every model, for who sits in a turret
 Seen s_open;
 bool s_on;
@@ -202,7 +204,7 @@ bool all_white(u16 clut) { // hit: every colour of the palette is white for a mo
 }
 // A turret: the barrel comes out of the body, and one that points down goes through the base too. Of the three parts none is before
 // another as a whole, so the barrel is cut by the planes of the other two.
-void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVertex>& out, const std::vector<HdVertex>* stuck = nullptr, const Seen* barrel = nullptr, const Seen* base = nullptr, const double* eye = nullptr) { // eye: the faces seen from there, wherever the camera is
+void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out, const std::vector<HdVertex>* stuck = nullptr, const Seen* barrel = nullptr, const Seen* base = nullptr) {
     HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
     const u16* p = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
     Rgb team = TEAMS[0], cloth, band; // the team with a colour of its own in the palette
@@ -221,41 +223,18 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, std::vector<HdVe
     if (s.pole) cloth = band = {(p[9] & 31) * 255 / 31.f, (p[9] >> 5 & 31) * 255 / 31.f, (p[9] >> 10 & 31) * 255 / 31.f};
     const Rgb* two[2] = {&cloth, &band};
     for (int i = 0; i < 2; i++) { v.team[i][0] = two[i]->r; v.team[i][1] = two[i]->g; v.team[i][2] = two[i]->b; }
-    if (eye) std::copy(eye, eye + 3, v.eye); else if (!eye_of(s, v.eye)) return;
+    if (!eye_of(s, v.eye)) return;
     std::vector<HdVertex> tris, under;
     if (barrel) {
-        draw_arm(*barrel, line_w, HdPacket::WHOLE, tris);
+        HdShown alone;
+        draw_arm(*barrel, line_w, HdPacket::WHOLE, alone);
+        hd_solid_all(alone, tris);
+        if (!alone.seen.empty()) { out.rides = (int)out.seen.size(); out.seen.push_back(alone.seen[0]); }
         if (base) hd_arm_under(s.arm, v, tris, under);
         if (!under.empty()) draw_arm(*base, line_w, HdPacket::WHOLE, out, &under); // it lies under the body, and the camera is above
         stuck = &tris;
     }
-    const size_t had = out.size();
-    if (!hd_arm_draw(s.arm, v, out, stuck)) out.resize(had);
-}
-
-// Where a base's triangles of now were in the game's frame before, for the pictures in between: which of them are seen changes all the
-// time, so two frames cannot be put together by their number.
-std::vector<HdVertex> s_was;
-void place_before(const Seen& s, float line_w, HdPacket::Turn turn, size_t count) {
-    static std::vector<Seen> now, before;
-    static u64 when = 0;
-    if (g_dbg_frames != when) { before.clear(); if (g_dbg_frames - when < 8) before.swap(now); now.clear(); when = g_dbg_frames; }
-    if (now.size() < 256) now.push_back(s);
-    double best = 1500, eye[3]; // farther is a cut, or the other half's view
-    const Seen* then = nullptr;
-    for (const Seen& p : before) {
-        if (p.object != s.object || p.model != s.model || p.h != s.h || p.wide != s.wide) continue;
-        const double d = std::hypot(p.at[0] - s.at[0], p.at[1] - s.at[1], p.at[2] - s.at[2]);
-        if (d < best) { best = d; then = &p; }
-    }
-    s_was.clear();
-    if (!then || !eye_of(s, eye)) return;
-    Seen p = s;
-    std::copy(&then->m[0][0], &then->m[0][0] + 9, &p.m[0][0]);
-    std::copy(then->at, then->at + 3, p.at);
-    p.ox = then->ox; p.oy = then->oy;
-    draw_arm(p, line_w, turn, s_was, nullptr, nullptr, nullptr, eye);
-    if (s_was.size() != count) s_was.clear();
+    hd_arm_draw(s.arm, v, out, stuck);
 }
 } // namespace
 
@@ -275,13 +254,10 @@ std::vector<HdLimb> hd_model_limbs(int turret) {
 }
 bool hd_model_joined(int which) { return which > 0 && hd_model_arm(which) == HdArm::STUCK && hd_model_arm(which - 1) == HdArm::LAST; }
 
-const HdVertex* hd_model_was() { return s_was.empty() ? nullptr : s_was.data(); }
-
-// a weapon or a thing as triangles on the screen, those turned away left out
-const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn) {
-    static std::vector<HdVertex> out;
+// a weapon or a thing, the faces turned away left out
+const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn) {
+    static HdShown out;
     out.clear();
-    s_was.clear();
     if (which < 0 || which >= (int)s_sent.size()) return out;
     s_sent[(size_t)which].drawn = view;
     const Seen& s = s_sent[(size_t)which];
@@ -289,12 +265,18 @@ const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, Hd
         const bool turret = which + 1 < (int)s_sent.size() && hd_model_joined(which + 1);
         if (turret) s_sent[(size_t)which + 1].drawn = view;
         const bool hood = turn == HdPacket::NEAR_SIDE && hd_model_arm(which) == HdArm::LAST;
-        std::vector<HdVertex>* kept = turret && !hood ? &s_turrets[which] : nullptr; // the shades around it draw it again
+        HdShown* kept = turret && !hood ? &s_turrets[which] : nullptr; // the shades around it draw it again
         if (kept && !kept->empty()) return *kept;
         draw_arm(s, line_w, hood ? HdPacket::WHOLE : turn, out, nullptr, turret ? &s_sent[(size_t)which + 1] : nullptr, turret && which > 0 && hd_model_arm(which - 1) == HdArm::AMID ? &s_sent[(size_t)which - 1] : nullptr);
-        if (hood) { HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {}, 0, false, HdPacket::WHOLE, {}}; if (!eye_of(s, v.eye) || !hd_arm_hood(s.arm, v, out)) out.clear(); }
+        if (hood) { // cut: worked out here
+            HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {}, 0, false, HdPacket::WHOLE, {}};
+            std::vector<HdVertex> all;
+            hd_solid_all(out, all);
+            out.runs.clear(); out.order.clear(); out.v.clear();
+            if (eye_of(s, v.eye) && hd_arm_hood(s.arm, v, all)) { out.begin(nullptr, 0); out.v.swap(all); out.end(); }
+            out.rides = out.empty() ? -1 : (int)out.seen.size() - 1; // its body came last
+        }
         if (kept) *kept = out;
-        if (g_interp_on && hd_arm_world(s.arm)) place_before(s, line_w, turn, out.size());
         return out;
     }
     return out;
@@ -322,7 +304,7 @@ namespace {
 struct Dot { V3 p; Rgb c; };
 struct Picture { std::vector<std::vector<Dot>> all; std::map<std::array<int, 6>, HdPiece> pieces; }; // convex figures (x, y), a colour at each point
 std::map<std::array<int, 8>, int> s_which; // kind, light and colours -> number
-std::vector<Picture> s_pictures;
+std::deque<Picture> s_pictures; // the renderer keeps the address of a piece in one until its batch is drawn (HdJob)
 
 // plain colours and black lines, as in the mock-up; borders as on the ground for what lies on it
 struct Canvas {
@@ -873,13 +855,24 @@ const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]) {
     HdPiece& o = p.pieces[{uv[0][0], uv[0][1], uv[1][0], uv[1][1], uv[2][0], uv[2][1]}];
     if (o.made) return o;
     o.made = true;
+    static u32 pieces = 0;
+    o.which = 4 * HD_PICTURE + pieces++; // behind the ground's, four for each square
+    const float bx = (float)(uv[1][0] - uv[0][0]), by = (float)(uv[1][1] - uv[0][1]), cx = (float)(uv[2][0] - uv[0][0]), cy = (float)(uv[2][1] - uv[0][1]), det = bx * cy - by * cx;
     V3 t[3];
     for (int k = 0; k < 3; k++) t[k] = {uv[k][0] * 64 / 63.f, uv[k][1] * 64 / 63.f, 0};
     for (const auto& q : p.all) {
         const std::vector<Dot> c = cut(q, t);
         if (c.size() < 3) continue;
-        o.shapes.push_back({(u16)o.pts.size(), (u16)c.size()});
-        for (const Dot& v : c) o.pts.push_back({v.p.x * 63 / 64.f, v.p.y * 63 / 64.f, (u8)std::clamp(v.c.r, 0.f, 255.f), (u8)std::clamp(v.c.g, 0.f, 255.f), (u8)std::clamp(v.c.b, 0.f, 255.f)});
+        auto put = [&](const Dot& v) {
+            const float dx = v.p.x * 63 / 64.f - (float)uv[0][0], dy = v.p.y * 63 / 64.f - (float)uv[0][1];
+            o.pts.push_back({(dx * cy - dy * cx) / det, (bx * dy - by * dx) / det, (u8)std::clamp(v.c.r, 0.f, 255.f), (u8)std::clamp(v.c.g, 0.f, 255.f), (u8)std::clamp(v.c.b, 0.f, 255.f)});
+        };
+        for (size_t k = 1; k + 1 < c.size(); k += HD_SHAPE_MOST - 2) { // as many as are drawn of one, each from the first point on
+            const size_t end = std::min(c.size(), k + HD_SHAPE_MOST - 1);
+            o.shapes.push_back({(u16)o.pts.size(), (u16)(end - k + 1)});
+            put(c[0]);
+            for (size_t i = k; i < end; i++) put(c[i]);
+        }
     }
     return o;
 }

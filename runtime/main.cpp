@@ -8,6 +8,7 @@
 #include "platform_compat.h"
 #endif
 #include "ai_upscale.h"
+#include "hd_buddy.h"
 #include "psx.h"
 #include "texpack.h"
 #include <fstream>
@@ -222,6 +223,7 @@ int main(int argc, char** argv) {
     icon_atlas_build(); // keyboard / Xbox button glyphs
     g_renderer = renderer_create_hardware(gpu_vram());
     if (!g_renderer) g_renderer = renderer_create_software(gpu_vram());
+    else if (settings_hd(g_settings)) hd_buddy_ahead();
     netplay_start(argc, argv, exe); // --host / --join ...: the waiting room opens while the game boots
     discord_start();
 

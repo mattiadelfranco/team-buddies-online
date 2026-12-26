@@ -181,6 +181,7 @@ struct GpuDrawState {
     s16 hd_under = -1;     // ... the square of the ground under a pad's picture, the vertices' r = their corners of it
     s16 hd_tile = -1;      // the HD trial (hd_world.h): a square of the ground, its vertices' u = their corners of it
     s16 hd_obj = 0;        // the model it is part of, 0 none
+    u32 hd_line = 0x0E0D0D; // the colour of the line around it, 0 none (in-between frames)
     float hd_net = 0;      // how far the moving light on the ground's liquids is (hd_net.cpp)
     bool w2m = false;      // w2c is the middle of a marker over a unit and moves with it (in-between frames)
 };
@@ -194,6 +195,7 @@ struct VertexF {             // sub-pixel position, for in-between frames
 struct HdVertex { float x, y, w; u8 r, g, b; };  // the HD trial's own shapes: triangles of plain colours
 struct HdBackVertex { float x, y, w, u, v; u8 rgb[3]; s8 cell; }; // the HD trial's backdrop: triangles, cell of its picture (-1 plain colours)
 struct HdBuddy; // hd_buddy.h
+struct HdShown; // hd_kept.h
 struct Renderer {
     virtual ~Renderer() {}
     virtual void triangle(const Vertex* v, int flags, const GpuDrawState& st) = 0;
@@ -213,6 +215,9 @@ struct Renderer {
     virtual bool hd_buddy(const HdBuddy& b, float dx, float dy, const GpuDrawState& st) { return false; } // a part of one (hd_buddy.h); false: nothing of it is seen
     virtual bool hd_back_picture(const u32* rgba, int w, int h) { return false; } // the backdrop's picture; false: cannot draw it
     virtual void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) {}
+    virtual void hd_ahead(size_t points, size_t corners) {} // a map with so much ground begins
+    virtual void hd_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
+    virtual void hd_back_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr = 0x0E0D0D) {}
     virtual bool wide2d() const { return false; } // draws GpuDrawState::w2k (widescreen 2D)
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.

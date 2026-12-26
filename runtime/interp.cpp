@@ -54,6 +54,7 @@ struct Extra {
     int match;                // the same in the previous frame, -1 = none
     float over = 0;           // as in Renderer::hd_model
     std::vector<HdVertex> was; // on the ground: where it was then (its pieces are not the same in two frames)
+    HdShown shown;            // a thing that keeps its shape, in place of v
 };
 
 struct Frame {
@@ -685,9 +686,16 @@ void match_extras(const Frame& A, Frame& B) {
         b.match = -1;
         for (int i = 0; i < (int)A.extras.size() && b.was.empty(); i++) {
             const Extra& a = A.extras[i];
-            if (taken[i] || !a.was.empty() || a.back != b.back || a.cam.strip != b.cam.strip || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
+            if (taken[i] || !a.was.empty() || a.back != b.back || a.cam.strip != b.cam.strip || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.shown.empty() != b.shown.empty() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
             if (b.back) { b.match = i; taken[i] = true; break; }
             float most = 0;
+            if (!b.shown.empty()) {
+                if (a.shown.runs[0].solid != b.shown.runs[0].solid || a.shown.seen.size() != b.shown.seen.size()) continue;
+                const HdBodySeen& p = a.shown.seen[0], & q = b.shown.seen[0];
+                if (p.m[2][3] < 16 || q.m[2][3] < 16) continue;
+                auto middle = [](const HdBodySeen& s, int r) { return s.screen[r] + s.m[r][3] * s.screen[2] / s.m[2][3] * (r ? 1 : s.screen[3]); };
+                most = std::hypot(middle(p, 0) - middle(q, 0), middle(p, 1) - middle(q, 1));
+            }
             for (size_t k = 0; k < b.v.size() && most < MAX_MOVE; k += 7) most = std::max(most, std::hypot(a.v[k].x - b.v[k].x, a.v[k].y - b.v[k].y));
             if (most < MAX_MOVE) pairs.push_back({most, i, j});
         }
@@ -707,6 +715,15 @@ void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx,
         HdView cam = b.cam;
         if (a) for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) cam.m[r][c] = a->cam.m[r][c] + (b.cam.m[r][c] - a->cam.m[r][c]) * t;
         hd_back_draw(cam, b.ox + dx, b.oy + dy, st);
+        return;
+    }
+    if (!b.shown.empty()) {
+        if (!a) { g_renderer->hd_shown(b.shown, b.ox + dx, b.oy + dy, st); return; }
+        static HdShown mid;
+        mid = b.shown;
+        for (size_t k = 0; k < mid.seen.size(); k++) mid.seen[k] = hd_seen_between(a->shown.seen[k], b.shown.seen[k], t);
+        if (mid.rides >= 0 && !mid.v.empty()) hd_seen_ride(b.shown.seen[(size_t)mid.rides], mid.seen[(size_t)mid.rides], mid.v.data(), mid.v.size());
+        g_renderer->hd_shown(mid, b.ox + dx, b.oy + dy, st);
         return;
     }
     static std::vector<HdVertex> v;
@@ -756,13 +773,14 @@ void draw(const Frame& A, const Frame& B, float t) {
     const float iy = hd_ink() * dd.h / 240.f;
     const float ix = iy * dd.w * 3 / (dd.h * 4.f) * (g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.f : 1.f);
     auto ink = [&](const Prim& b, const GpuDrawState& st) {
+        if (!b.st.hd_line) return;
         VertexF v[4];
         for (int k = 0; k < b.n; k++) {
             float mx, my;
             move(b.dx[k], b.dy[k], mx, my);
             v[k] = VertexF{b.v[k].x + b.v[k].px + mx + dx, b.v[k].y + b.v[k].py + my + dy, 0, 0, 0, 0, 0};
         }
-        if (!too_big(b.v[0], b.v[1], b.v[2])) g_renderer->hd_ink(v, b.n, ix, iy, st);
+        if (!too_big(b.v[0], b.v[1], b.v[2])) g_renderer->hd_ink(v, b.n, ix, iy, st, b.st.hd_line);
     };
     size_t extra = 0;
     for (const Prim& b : B.prims) {
@@ -892,11 +910,14 @@ void interp_rec_fill(int x, int y, int w, int h, u32 color) {
 }
 
 void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& st) {
-    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), true, false, ox, oy, st, cam, {}, -1});
+    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), true, false, ox, oy, st, cam, {}, -1, 0, {}, {}});
 }
 
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over, const HdVertex* was) {
-    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), false, semi, ox, oy, st, {}, v, -1, over, was ? std::vector<HdVertex>(was, was + v.size()) : std::vector<HdVertex>()});
+    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), false, semi, ox, oy, st, {}, v, -1, over, was ? std::vector<HdVertex>(was, was + v.size()) : std::vector<HdVertex>(), {}});
+}
+void interp_rec_shown(const HdShown& s, float ox, float oy, const GpuDrawState& st) {
+    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), false, false, ox, oy, st, {}, {}, -1, 0, {}, s});
 }
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st) { interp_rec_model(v, ox, oy, st, false); }
 

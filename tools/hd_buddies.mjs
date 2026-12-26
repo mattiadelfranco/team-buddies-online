@@ -86,7 +86,7 @@ const KINDS = ['trooper', 'hurt', 'commando', 'ninja', 'medic', 'stealth', 'supe
 const FACES = ['calm', 'smirk', 'happy', 'focus', 'angry', 'scream', 'pain', 'sad', 'worry', 'laugh', 'cold', 'effort', 'sleep', 'ko'];
 const BLINKS = ['calm', 'smirk', 'happy', 'focus']; // the faces at rest, with the eyes shut for a moment
 const names = [...FACES, ...BLINKS.map(b => b + '_blink')];
-const face = n => { const b = n.endsWith('_blink'), f = FACE[n.replace('_blink', '')]; return b ? { ...f, e: { k: 'down', ry: 60, v: (f.e.v || .565) - .012 } } : f; };
+const face = n => { const b = n.endsWith('_blink'), f = FACE[n.replace('_blink', '')]; return b ? { ...f, e: { k: 'down', ry: 60, v: (f.e.v || .585) - .012, x: f.e.x } } : f; };
 const opTable = new Map, ops = [], pics = [];
 let npts = 0;
 const picture = draw => {

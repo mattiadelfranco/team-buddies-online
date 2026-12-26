@@ -778,7 +778,12 @@ struct HwRenderer : Renderer {
     // its corners' mix, in perspective when the corners have it. No texture: sharp at any size
     void hd_square(const VertexF* v, const GpuDrawState& st) {
         const int c[3] = {v[0].u, v[1].u, v[2].u};
-        const HdPiece& piece = hd_ground_piece(st.hd_tile, c[0], c[1], c[2]);
+        const float* burnt[3]; // by corner; null where nothing on the map is
+        for (int k = 0; k < 3; k++) burnt[k] = hd_ground_burnt(st.hd_tile, c[k]);
+        hd_piece(v, st, hd_ground_piece(st.hd_tile, c[0], c[1], c[2]), c, burnt, (size_t)st.hd_tile * 4 + (size_t)(6 - c[0] - c[1] - c[2]));
+    }
+    // c: which corners of its square the triangle has; left: what is left there of the colours, null: all; which: as HdCard::put()
+    void hd_piece(const VertexF* v, const GpuDrawState& st, const HdPiece& piece, const int (&c)[3], const float* const (&left)[3], size_t which) {
         const float x0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), x1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
         const float y0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), y1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
         prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
@@ -789,24 +794,23 @@ struct HwRenderer : Renderer {
         GpuDrawState s = st;
         s.dither = false;
         const float over = 1 / det; // of a square's corners: 1 or -1
-        const float* burnt[3]; // by corner; null where nothing on the map is
-        bool scorched = false;
-        for (int k = 0; k < 3; k++) { burnt[k] = hd_ground_burnt(st.hd_tile, c[k]); scorched = scorched || (burnt[k] && std::min(burnt[k][0], std::min(burnt[k][1], burnt[k][2])) < 1); }
+        bool changed = false;
+        for (const float* l : left) changed = changed || (l && (l[0] != 1 || l[1] != 1 || l[2] != 1));
         hd_net_points(piece);
         if (!piece.fan) return;
-        if (card_holds(piece, (size_t)st.hd_tile * 4 + (size_t)(6 - c[0] - c[1] - c[2]))) {
+        if (card_holds(piece, which)) {
             HdCard::Tri t = {};
-            t.corners = (u32)(c[0] | c[1] << 2 | c[2] << 4 | (scorched ? 64 : 0));
+            t.corners = (u32)(c[0] | c[1] << 2 | c[2] << 4 | (changed ? 64 : 0));
             t.attr = hv(0, 0, 0, 0, 0, 0, 0, 0, s).a1;
             for (int k = 0; k < 3; k++) {
                 t.at[k] = {v[k].x, v[k].y, v[k].w};
-                for (int i = 0; i < 3; i++) t.burnt[k][i] = burnt[k] ? burnt[k][i] : 1;
+                for (int i = 0; i < 3; i++) t.burnt[k][i] = left[k] ? left[k][i] : 1;
             }
             card.tris.push_back(t);
             HdCard::Draw& d = card_among(HdCard::GROUND);
             d.first = (u32)card.tris.size() - 1;
             d.what = piece.card;
-            d.net = st.hd_net;
+            d.net = piece.nets.empty() && card.draws.size() > 1 && (&d)[-1].how == HdCard::GROUND ? (&d)[-1].net : st.hd_net; // nothing of it moves: as before it
             return;
         }
         if (!hd_jobs.empty() && hd_jobs_net != st.hd_net) hd_wait(); // one net of light for all that wait
@@ -824,16 +828,17 @@ struct HwRenderer : Renderer {
         for (int k = 0; k < 3; k++) { j.x[k] = v[k].x; j.y[k] = v[k].y; j.w[k] = v[k].w; }
         j.ax = ax; j.az = az; j.bx = bx; j.bz = bz; j.cx = cx; j.cz = cz; j.over = over;
         j.like = hv(0, 0, 0, 0, 0, 0, 0, 0, s); // its corners differ in place and colour only
-        j.scorched = scorched;
-        if (scorched) for (int k = 0; k < 3; k++) std::copy(burnt[k], burnt[k] + 3, j.burnt[k]);
+        j.scorched = changed;
+        if (changed) for (int k = 0; k < 3; k++) for (int i = 0; i < 3; i++) j.burnt[k][i] = left[k] ? left[k][i] : 1;
         batch.resize(j.at + piece.fan);
     }
 
     // The ground in the card's memory (hd_card.h). A renderer that can makes the buffers and draws card.draws among the batch.
     HdCard card;
-    virtual bool card_make() { return false; } // one more page
+    virtual bool card_make(bool ahead) { return false; } // one more page; ahead: not in a battle, so there is time
     virtual bool card_models() { return false; } // room for card.models
     virtual bool card_body(int pic) { return false; } // that body is there, put there now if need be
+    virtual bool card_solid(const HdSolid& s) { return false; } // that solid is there as it is now, put there now if need be
 
     HdCard::Draw& card_among(HdCard::How how) { // one more thing to draw, after what is in the batch now
         HdCard::Draw d = {};
@@ -844,16 +849,23 @@ struct HwRenderer : Renderer {
         return card.draws.back();
     }
 
-    void card_page() { // somewhere to put a piece
-        if (card.may_grow()) {
-            if (card_make()) {
-                card.add_page();
-                if (const size_t n = card.count(); !(n & (n - 1))) plog("hd: %.1f MB on the graphics card for the ground\n", (double)n * HdCard::POINTS * 18 / 1048576);
-                return;
-            }
-            plog("hd: no more memory on the graphics card for the ground\n");
-            card.full = true;
+    bool card_grow(bool ahead = false) {
+        if (!card.may_grow()) return false;
+        if (card_make(ahead)) {
+            card.add_page();
+            if (const size_t n = card.count(); !(n & (n - 1))) plog("hd: %.1f MB on the graphics card for the ground\n", (double)n * HdCard::POINTS * 18 / 1048576);
+            return true;
         }
+        plog("hd: no more memory on the graphics card for the ground\n");
+        card.full = true;
+        return false;
+    }
+    void hd_ahead(size_t points, size_t corners) override { // a page takes 5 ms on some drivers: not in the middle of the battle
+        const size_t need = std::max(points * 9 / 8 / HdCard::POINTS, corners * 9 / 8 / (HdCard::POINTS * 3)) + 1;
+        if (HdCard::on()) while (card.count() < std::min<size_t>(need, 16) && card_grow(true)) {}
+    }
+    void card_page() { // somewhere to put a piece
+        if (card.next_page() || (card_grow() && card.next_page())) return;
         if (card.empty()) return; // not even one
         const u32 page = card.oldest();
         if (card.page_in_batch(page)) flush();
@@ -910,7 +922,7 @@ struct HwRenderer : Renderer {
                 p[k].y = (w0 * j.y[0] + w1 * j.y[1] + w2 * j.y[2]) / w;
                 p[k].color = q.r | (q.g << 8) | (q.b << 16) | 0xFF000000u;
                 if (j.scorched) {
-                    const auto left = [&](int i, u8 to) { return (u32)(to * ((1 - b1 - b2) * j.burnt[0][i] + b1 * j.burnt[1][i] + b2 * j.burnt[2][i]) + 0.5f); };
+                    const auto left = [&](int i, u8 to) { return (u32)std::clamp(to * ((1 - b1 - b2) * j.burnt[0][i] + b1 * j.burnt[1][i] + b2 * j.burnt[2][i]) + 0.5f, 0.f, 255.f); };
                     p[k].color = left(0, q.r) | (left(1, q.g) << 8) | (left(2, q.b) << 16) | 0xFF000000u;
                 }
                 p[k].w = w;
@@ -1012,35 +1024,12 @@ struct HwRenderer : Renderer {
             if (uv[a][0] == uv[0][0] && uv[a][1] == uv[0][1]) uv[a][0]++;
             uv[b][uv[a][0] == uv[0][0] ? 0 : 1]++;
         }
-        const float bx = (float)(uv[1][0] - uv[0][0]), by = (float)(uv[1][1] - uv[0][1]), cx = (float)(uv[2][0] - uv[0][0]), cy = (float)(uv[2][1] - uv[0][1]), det = bx * cy - by * cx;
-        if (det == 0) return;
+        if (!((uv[1][0] - uv[0][0]) * (uv[2][1] - uv[0][1]) - (uv[1][1] - uv[0][1]) * (uv[2][0] - uv[0][0]))) return;
         const HdPiece& piece = hd_picture_piece(st.hd_tile - HD_PICTURE, uv);
-        const float x0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), x1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
-        const float y0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), y1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
-        size_t corners = 0;
-        for (const HdShape& sh : piece.shapes) corners += (size_t)std::max(std::min<int>(sh.n, 40) - 2, 0) * 3;
-        const bool stream = corners && card_room(corners);
-        prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
-        GpuDrawState s = st;
-        s.dither = false;
-        HdVertex* to = stream ? card_take(corners, 0, 0, s) : nullptr;
-        HdVertex at[40];
-        HwVertex p[40];
-        for (const HdShape& sh : piece.shapes) {
-            const int n = std::min<int>(sh.n, 40);
-            for (int k = 0; k < n; k++) {
-                const HdPoint& q = piece.pts[(size_t)sh.first + k];
-                const float dx = q.x - uv[0][0], dy = q.z - uv[0][1], b1 = (dx * cy - dy * cx) / det, b2 = (bx * dy - by * dx) / det, b0 = 1 - b1 - b2;
-                const float w0 = b0 * v[0].w, w1 = b1 * v[1].w, w2 = b2 * v[2].w, w = w0 + w1 + w2, l = (b0 * v[0].g + b1 * v[1].g + b2 * v[2].g) / 240.f;
-                auto lit = [l](u8 c) { return (u8)std::clamp(c * l + 0.5f, 0.f, 255.f); };
-                at[k] = {(w0 * v[0].x + w1 * v[1].x + w2 * v[2].x) / w, (w0 * v[0].y + w1 * v[1].y + w2 * v[2].y) / w, w, lit(q.r), lit(q.g), lit(q.b)};
-                if (stream) continue;
-                p[k] = hv(at[k].x, at[k].y, at[k].r, at[k].g, at[k].b, 0, 0, 0, s);
-                p[k].w = w;
-            }
-            if (!stream) hd_fan(p, n);
-            else for (int k = 2; k < n; k++) { *to++ = at[0]; *to++ = at[k - 1]; *to++ = at[k]; }
-        }
+        float light[3][3];
+        const float* left[3];
+        for (int k = 0; k < 3; k++) { std::fill(light[k], light[k] + 3, v[k].g / 240.f); left[k] = light[k]; }
+        hd_piece(v, st, piece, {0, 1, 2}, left, piece.which);
     }
 
     void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi, float over) override {
@@ -1066,26 +1055,101 @@ struct HwRenderer : Renderer {
         }
     }
 
-    bool hd_buddy(const HdBuddy& b, float dx, float dy, const GpuDrawState& st) override {
-        static std::vector<HdVertex> v;
-        HdBody body;
-        const int pic = hd_buddy_pic(b);
-        if (!hd_buddy_draw(b, v, HdCard::on() && pic >= 0 && card_body(pic) ? &body : nullptr)) {
-            if (!v.empty()) hd_model(v.data(), (int)v.size(), dx, dy, st, false, 0);
-            return !v.empty();
-        }
-        if (body.at) hd_model(v.data(), (int)body.at, dx, dy, st, false, 0);
-        prepare(0, st, 0, (int)std::floor(body.x0 + dx), (int)std::floor(body.y0 + dy), (int)std::ceil(body.x1 + dx), (int)std::ceil(body.y1 + dy));
+    struct SolidDrawn { u32 batch, made; };
+    std::unordered_map<u32, SolidDrawn> solids_drawn; // by HdSolid::id: the last batch that draws it, and as what
+    u32 seen_batch = 0;                       // in card.bodies, from seen_at on: how the thing now drawn is seen
+    size_t seen_at = 0;
+
+    // A run of a thing whose corners lie on the card (hd_kept.h), for the state prepare() is given here. false: not this one
+    bool hd_card_run(const HdShown& o, const HdShown::Run& r, const int (&box)[4], float dx, float dy, const GpuDrawState& st) {
+        if (!HdCard::on() || (!r.fixed && r.n > HdCard::ORDER)) return false;
+        SolidDrawn& last = solids_drawn[r.solid->id];
+        if (last.batch == card.now() && (last.made != r.solid->made || !r.solid->changed.empty())) flush(); // what is waiting is to be drawn as it was
+        if (!card_solid(*r.solid)) return false;
+        if (!r.fixed && card.order.size() + r.n > HdCard::ORDER) flush();
+        prepare(0, st, 0, box[0], box[1], box[2], box[3]);
         GpuDrawState s = st;
         s.dither = false;
-        body.seen.screen[0] += dx; body.seen.screen[1] += dy;
-        body.seen.how[0] = hv(0, 0, 0, 0, 0, 0, 0, 0, s).a1;
-        HdCard::Draw& d = card_among(HdCard::BODY);
-        d.pic = (u32)pic;
-        d.body = (u32)card.bodies.size();
-        card.bodies.push_back(body.seen);
-        if (body.at < v.size()) hd_model(v.data() + body.at, (int)(v.size() - body.at), dx, dy, st, false, 0);
+        if (seen_batch != card.now()) {
+            seen_batch = card.now();
+            seen_at = card.bodies.size();
+            const u32 how = hv(0, 0, 0, 0, 0, 0, 0, 0, s).a1;
+            for (const HdBodySeen& q : o.seen) {
+                card.bodies.push_back(q);
+                card.bodies.back().screen[0] += dx; card.bodies.back().screen[1] += dy;
+                card.bodies.back().how[0] = how;
+            }
+        }
+        last = {card.now(), r.solid->made};
+        HdCard::Draw& d = card_among(HdCard::SOLID);
+        d.pic = r.solid->id;
+        d.body = (u32)seen_at + r.seen;
+        d.first = r.fixed ? r.first : (u32)card.order.size();
+        d.n = r.n;
+        d.fixed = r.fixed;
+        d.picture = r.fixed && (r.solid->points[r.solid->order[r.first]].slot & 7) == SOLID_PICTURE;
+        if (!r.fixed) card.order.insert(card.order.end(), o.order.begin() + r.first, o.order.begin() + r.first + r.n);
         return true;
+    }
+
+    void hd_shown_run(const HdShown& o, const HdShown::Run& r, float dx, float dy, const GpuDrawState& st) {
+        static std::vector<HdVertex> v;
+        if (!r.solid) { hd_model(o.v.data() + r.first, (int)r.n, dx, dy, st, false, 0); return; }
+        float f[4];
+        if (hd_solid_box(*r.solid, o.seen[r.seen], f) && f[2] - f[0] <= 2048 && f[3] - f[1] <= 2048) { // as hd_model() does
+            const int box[4] = {(int)std::floor(f[0] + dx), (int)std::floor(f[1] + dy), (int)std::ceil(f[2] + dx), (int)std::ceil(f[3] + dy)};
+            if (hd_card_run(o, r, box, dx, dy, st)) return;
+        }
+        v.clear();
+        hd_solid_run(o, r, v);
+        hd_model(v.data(), (int)v.size(), dx, dy, st, false, 0);
+    }
+    void hd_shown(const HdShown& o, float dx, float dy, const GpuDrawState& st) override {
+        seen_batch = 0;
+        for (const HdShown::Run& r : o.runs) hd_shown_run(o, r, dx, dy, st);
+    }
+
+    bool hd_buddy(const HdBuddy& b, float dx, float dy, const GpuDrawState& st) override {
+        static HdShown o;
+        HdBody body;
+        const int pic = hd_buddy_pic(b);
+        const bool card_has = hd_buddy_draw(b, o, HdCard::on() && pic >= 0 && card_body(pic) ? &body : nullptr);
+        seen_batch = 0;
+        for (size_t k = 0; k <= o.runs.size(); k++) {
+            if (card_has && k == body.at) {
+                prepare(0, st, 0, (int)std::floor(body.x0 + dx), (int)std::floor(body.y0 + dy), (int)std::ceil(body.x1 + dx), (int)std::ceil(body.y1 + dy));
+                GpuDrawState s = st;
+                s.dither = false;
+                body.seen.screen[0] += dx; body.seen.screen[1] += dy;
+                body.seen.how[0] = hv(0, 0, 0, 0, 0, 0, 0, 0, s).a1;
+                HdCard::Draw& d = card_among(HdCard::BODY);
+                d.pic = (u32)pic;
+                d.body = (u32)card.bodies.size();
+                card.bodies.push_back(body.seen);
+            }
+            if (k < o.runs.size()) hd_shown_run(o, o.runs[k], dx, dy, st);
+        }
+        return card_has || !o.empty();
+    }
+
+    // the backdrop (hd_back.cpp), all of it on the card or, worked out here, through hd_back()
+    void hd_back_shown(const HdShown& o, float dx, float dy, const GpuDrawState& st) override {
+        const int box[4] = {st.clip_x1, st.clip_y1, st.clip_x2, st.clip_y2};
+        static std::vector<HdVertex> v;
+        static std::vector<HdBackVertex> q;
+        seen_batch = 0;
+        for (const HdShown::Run& r : o.runs) {
+            if (hd_card_run(o, r, box, dx, dy, st)) continue;
+            v.clear(); q.clear();
+            hd_solid_run(o, r, v);
+            for (size_t k = 0; k < v.size(); k++) {
+                const HdBodyPoint& p = r.solid->points[r.solid->order[r.first + k]];
+                const bool pic = (p.slot & 7) == SOLID_PICTURE;
+                q.push_back({v[k].x, v[k].y, v[k].w, (float)p.out[0] / 32767, (float)p.out[1] / 32767, {v[k].r, v[k].g, v[k].b}, (s8)(pic ? p.rgb[0] : -1)});
+                if (pic) std::fill(q.back().rgb, q.back().rgb + 3, (u8)255);
+            }
+            hd_back(q.data(), (int)q.size(), dx, dy, st);
+        }
     }
 
     // the backdrop: plain colours, or the picture hd_back_picture() was given, drawn through the shader's way for button

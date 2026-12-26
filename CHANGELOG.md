@@ -13,6 +13,9 @@
   Windows' text enlarged, everything is drawn a little smaller so that it fits.
 - Launcher: links to the website and to the code on GitHub, the game's and the level editor's, in the menu at the left.
 - Launcher: a map of yours can be sent to the Community from the Maps page (*Share*).
+- Windows: the game can draw with **SDL on Direct3D 12** (BETA), the same way of drawing as on Mac and Linux. Direct3D 11 stays the
+  default: switch in the launcher's Graphics tab, Graphics system (Windows 10 or later). If it does not start, the game goes
+  back to Direct3D 11 by itself.
 
 ### Changed
 - Online: everyone needs this version, older ones cannot join it (PROTO 36).
@@ -28,8 +31,14 @@
   picture. Battles with much ground on the screen, four views and high frame rates gain the most.
 - HD graphics: the buddies' bodies are kept there too and turned and lit by the graphics card, and weapons, vehicles, bases and
   effects are sent to it in less than half the space. Battles with many buddies on the screen gain the most.
+- HD graphics: weapons, turrets, bases, power-ups, the buddies' hands, feet and hats and the backdrop are kept there as well; for a
+  picture only how they are seen is worked out on the processor.
+- Fewer late pictures in a battle: the graphics card's programs, its memory for the ground and the buddies' faces are made ready before
+  it begins, and the big words (READY, GO, YOU WIN) are painted on a thread of their own.
 
 ### Fixed
+- HD graphics with a frame rate above the original: hanging trees (Japanese maps) turned black in every other picture, and the line
+  around the crowns of trees changed its colour.
 - Online, between two battles: the host's *Next battle* in the launcher did nothing, the room stayed where it was. The battle picked
   there starts again for everyone.
 - Launcher, Community: the text of the sign-in was cut at its end.
