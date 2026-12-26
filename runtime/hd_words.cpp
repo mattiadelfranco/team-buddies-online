@@ -11,8 +11,15 @@
 #include "rec.h"
 #include "region.h"
 #include <algorithm>
-#include <chrono>
+#include <atomic>
 #include <cmath>
+#include <condition_variable>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <thread>
+
+extern u64 g_dbg_frames; // sched.cpp: vblanks
 
 namespace {
 
@@ -204,12 +211,13 @@ void hd_words_frame() {
 // ---------------------------------------------------------------- over the picture
 namespace {
 
-struct Slot { FpsOverlay o; VecPic p; std::vector<u32> px; std::string key; float dx = 0, dy = 0, alpha = 1; bool used = false; }; // px: faded
+struct Drawn { VecPic p; float dx = 0, dy = 0; std::atomic<bool> ready{false}; }; // dx, dy: where the picture's corner goes from the word's place
+struct Slot { FpsOverlay o; std::shared_ptr<Drawn> d; std::vector<u32> px; std::string key, place; float alpha = 1; bool used = false; u64 shown = 0; }; // px: faded; place: of the word in the picture; shown: the vblank it was last in one
 const int BOXES = 2;
 Slot s_slot[HD_WORDS];
 
 // drawn round (0, 0) in a picture of its own: where that picture's corner goes from there
-void paint(Slot& t, const Word& w, float u, float h, float room) {
+void paint(Drawn& t, const Word& w, float u, float h, float room) {
     if (w.box) {
         t.p.size((int)std::ceil(w.wide * SX * u), (int)std::ceil(h));
         t.dx = -t.p.w / 2.f;
@@ -244,10 +252,10 @@ void paint(Slot& t, const Word& w, float u, float h, float room) {
     // texts and buttons, one after the other as the game has them
     struct Part { float x; const HdMenuText* t; const HdMenuPic* q; float w; };
     std::vector<Part> v;
-    std::vector<HdMenuPic> pics = w.pics;
+    std::vector<HdMenuPic> pics = w.pics; // hd_front_button()'s
     float total = 0, gap = 12 * u;
     for (const HdMenuText& q : w.parts) v.push_back({q.x, &q, nullptr, vec_text_width(q.s, h / 0.71f)});
-    for (HdMenuPic& q : pics) { hd_front_button(q); q.h = 0; v.push_back({q.x, nullptr, &q, hd_button(t.p, u, q, 0, 0)}); q.h = 1; }
+    for (HdMenuPic& q : pics) { q.h = 0; v.push_back({q.x, nullptr, &q, hd_button(t.p, u, q, 0, 0)}); q.h = 1; }
     std::sort(v.begin(), v.end(), [](const Part& a, const Part& b) { return a.x < b.x; });
     for (const Part& q : v) total += q.w;
     total += gap * (float)(v.size() - 1);
@@ -263,12 +271,36 @@ void paint(Slot& t, const Word& w, float u, float h, float room) {
     }
 }
 
+// A large word takes up to 14 ms: a thread of its own paints them (the menus' does the same, hd_front.cpp)
+struct Painter {
+    struct Job { std::shared_ptr<Drawn> d; Word w; float u, h, room; };
+    std::mutex mx;
+    std::condition_variable cv;
+    std::deque<Job> jobs;
+    Painter() { std::thread([this] { run(); }).detach(); }
+    void ask(Job j) {
+        { std::lock_guard<std::mutex> g(mx); jobs.push_back(std::move(j)); }
+        cv.notify_one();
+    }
+    void run() {
+        std::unique_lock<std::mutex> g(mx);
+        for (;;) {
+            cv.wait(g, [&] { return !jobs.empty(); });
+            const Job j = std::move(jobs.front());
+            jobs.pop_front();
+            g.unlock();
+            if (j.d.use_count() > 1) paint(*j.d, j.w, j.u, j.h, j.room); // else no longer wanted
+            j.d->ready.store(true, std::memory_order_release);
+            g.lock();
+        }
+    }
+};
+
 } // namespace
 
 void hd_words_overlays(int px0, int py0, double vw, double vh, const FpsOverlay** out) {
     for (Slot& t : s_slot) t.used = false;
     const float u = (float)vh / 1080;
-    const auto begun = std::chrono::steady_clock::now();
     for (const Word& w : s_shown) {
         const float X = px0 + w.at[0] * (float)vw, W = w.at[2] * (float)vw, edge = 20 * u;
         // the game's place round the middle of its view, however wide that is
@@ -281,34 +313,50 @@ void hd_words_overlays(int px0, int py0, double vw, double vh, const FpsOverlay*
         key += w.s;
         for (const HdMenuText& q : w.parts) { key += q.s; put(q.x); }
         for (const HdMenuPic& q : w.pics) { put(q.n); put(q.x); put(g_input_device); }
+        std::string place;
+        for (const float v : {w.x, w.y, w.at[0], w.at[1]}) place.append((const char*)&v, sizeof v);
         Slot* t = nullptr;
         auto fits = [&](const Slot& q) { return !q.used && (&q < s_slot + BOXES) == w.box; }; // drawn in the slots' order: plates first
         for (Slot& q : s_slot) if (fits(q) && q.key == key) { t = &q; break; }
         if (!t) {
             for (Slot& q : s_slot) if (fits(q) && (!t || (q.key.empty() && !t->key.empty()))) t = &q;
             if (!t || room <= 0) continue;
-            if (std::chrono::steady_clock::now() - begun > std::chrono::milliseconds(3)) continue; // the rest a picture later: no late frame
             const Slot* same = nullptr; // another view's
             for (const Slot& q : s_slot) if (&q != t && q.key == key) same = &q;
             t->key = key;
-            if (same) { t->p = same->p; t->dx = same->dx; t->dy = same->dy; }
-            else paint(*t, w, u, h, room);
-            t->alpha = 1;
-            t->o.version++;
+            if (same) t->d = same->d;
+            else {
+                t->d = std::make_shared<Drawn>();
+                Word o = w;
+                for (HdMenuPic& q : o.pics) hd_front_button(q);
+                if (w.world) { paint(*t->d, o, u, h, room); t->d->ready = true; } // a small number, which goes with its thing
+                else {
+                    static Painter* const painter = new Painter; // never freed: its thread runs until the program ends
+                    painter->ask({t->d, std::move(o), u, h, room});
+                }
+            }
+            t->place.clear();
         }
         t->used = true;
+        if (!t->d->ready.load(std::memory_order_acquire)) { // what stood there until now stays until it is painted; not a word of long ago
+            for (Slot& q : s_slot) if (!q.used && g_dbg_frames - q.shown <= 4 && q.place == place) { q.used = true; q.shown = g_dbg_frames; out[&q - s_slot] = &q.o; break; }
+            continue;
+        }
+        if (t->place.empty()) { t->alpha = 1; t->o.version++; } // the first time
+        t->place = place;
+        const VecPic& p = t->d->p;
         if (t->alpha != w.alpha) { // premultiplied: all four parts
             t->alpha = w.alpha;
-            t->px = t->p.px;
+            t->px = p.px;
             const u32 a = (u32)(w.alpha * 256);
             for (u32& q : t->px) q = ((q & 0xFF00FF) * a >> 8 & 0xFF00FF) | ((q >> 8 & 0xFF00FF) * a & 0xFF00FF00);
             t->o.version++;
         }
-        t->o.rgba = t->alpha == 1 ? t->p.px.data() : t->px.data();
-        t->o.w = t->p.w;
-        t->o.h = t->p.h;
-        t->o.x = (int)std::lround(x + t->dx);
-        t->o.y = (int)std::lround(y + t->dy);
-        if (t->p.w > 0 && t->p.h > 0) out[t - s_slot] = &t->o;
+        t->o.rgba = t->alpha == 1 ? p.px.data() : t->px.data();
+        t->o.w = p.w;
+        t->o.h = p.h;
+        t->o.x = (int)std::lround(x + t->d->dx);
+        t->o.y = (int)std::lround(y + t->d->dy);
+        if (p.w > 0 && p.h > 0) { out[t - s_slot] = &t->o; t->shown = g_dbg_frames; }
     }
 }

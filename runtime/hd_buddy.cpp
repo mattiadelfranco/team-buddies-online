@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <future>
 #include <unordered_map>
 
 extern u64 g_dbg_frames; // sched.cpp: vblanks
@@ -239,15 +240,17 @@ const Grid& grid() {
 
 struct Bit { u16 cell, n; u32 first; };   // a convex piece of an area within one cell
 struct Area { bool made = false, whole = false; std::vector<Bit> bits; std::vector<std::array<float, 2>> at; }; // at: within the cell, 0..1
+std::future<void> s_ahead; // hd_buddy_ahead()'s thread: until it is done area() is its alone
+void ahead_done() { if (s_ahead.valid()) s_ahead.get(); }
 const Area& area(int op) {
-    static std::vector<Area> all(std::size(OPS));
+    static std::vector<Area>& all = *new std::vector<Area>(std::size(OPS)); // never freed, as s_shapes
     Area& a = all[(size_t)op];
     if (a.made) return a;
     a.made = true;
     const Grid& g = grid();
     const PaintOp& o = OPS[op];
     using P = std::array<float, 2>;
-    static std::vector<P> p, q;
+    static std::vector<P>& p = *new std::vector<P>, & q = *new std::vector<P>;
     auto half = [](int k, float at, float keep) { // the part of p where keep * (p[k] - at) >= 0
         q.clear();
         for (size_t i = 0; i < p.size(); i++) {
@@ -282,9 +285,10 @@ const Area& area(int op) {
 }
 
 // ---------------------------------------------------------------- things worn, hands, feet: flat faces
-struct Thing { u32 colour; float low; std::vector<V3> v, out; std::vector<std::array<int, 3>> t; std::vector<V3> n; };
+struct Thing { u32 colour; float low; std::vector<V3> v, out; std::vector<std::array<int, 3>> t; std::vector<V3> n; u16 ink, seen, back; }; // ink: where its corners begin among its Things'; seen, back: its triangles', three each
+struct Things { std::vector<Thing> all; HdSolid solid; };
 template <class F> Thing thing(const Solid& s, float low, F place) {
-    Thing o{s.colour, low, {}, {}, {}, {}};
+    Thing o{s.colour, low, {}, {}, {}, {}, 0, 0, 0};
     for (u32 i = 0; i < s.nv; i++) o.v.push_back(place(&SOLID_V[(s.v + i) * 3]));
     o.out.assign(o.v.size(), {0, 0, 0});
     V3 mid{0, 0, 0};
@@ -302,23 +306,45 @@ template <class F> Thing thing(const Solid& s, float low, F place) {
     for (V3& n : o.out) n = unit(n);
     return o;
 }
-const std::vector<Thing>& worn(int look) {
-    static std::vector<Thing> all[KIND_PICS + 1];
-    std::vector<Thing>& a = all[look];
-    if (a.empty()) for (int i = 0; i < WORN_OF[look][1]; i++) { const Solid& s = WORN[WORN_OF[look][0] + i]; a.push_back(thing(s, s.low, from_drawing)); }
+void finish(Things& o, bool worn) { // its corners for the graphics card: colour 1 is what the game gives hands and feet, 2 the team's
+    auto s = [](V3 a) { return std::array<float, 3>{a.x, a.y, a.z}; };
+    auto put = [&](V3 at, V3 n, V3 out, Rgb c, float low, int kind) {
+        const auto p = s(at), q = s(n), r = s(out);
+        o.solid.points.push_back(solid_point({p[0], p[1], p[2]}, {q[0], q[1], q[2]}, {r[0], r[1], r[2]}, {(u8)c.r, (u8)c.g, (u8)c.b}, low, kind));
+    };
+    for (Thing& t : o.all) {
+        const int kind = !worn ? SOLID_CLOTH : t.colour == 0x1000000 ? SOLID_CLOTH + 1 : SOLID_OWN;
+        const Rgb c = kind == SOLID_OWN ? rgb(t.colour) : Rgb{255, 255, 255};
+        t.ink = (u16)o.solid.points.size();
+        for (size_t i = 0; i < t.v.size(); i++) put(t.v[i], {0, 0, 0}, t.out[i], {13, 13, 14}, 0, SOLID_INK);
+        t.seen = (u16)o.solid.points.size();
+        for (size_t i = 0; i < t.t.size(); i++) for (int k : t.t[i]) put(t.v[(size_t)k], t.n[i], {0, 0, 0}, c, t.low, kind);
+        t.back = (u16)o.solid.points.size();
+        if (worn) for (size_t i = 0; i < t.t.size(); i++) for (int k : t.t[i]) put(t.v[(size_t)k], t.n[i], {0, 0, 0}, c, t.low, kind | SOLID_DARK);
+    }
+    o.solid.done();
+}
+const Things& worn(int look) {
+    static Things all[KIND_PICS + 1];
+    Things& a = all[look];
+    if (a.solid.made) return a;
+    for (int i = 0; i < WORN_OF[look][1]; i++) { const Solid& s = WORN[WORN_OF[look][0] + i]; a.all.push_back(thing(s, s.low, from_drawing)); }
+    finish(a, true);
     return a;
 }
-const std::vector<Thing>& limb(HdBuddy::Part part) {
-    static std::vector<Thing> all[HdBuddy::HIDDEN];
-    std::vector<Thing>& a = all[part];
-    if (!a.empty()) return a;
+const Things& limb(HdBuddy::Part part) {
+    static Things all[HdBuddy::HIDDEN];
+    Things& o = all[part];
+    std::vector<Thing>& a = o.all;
+    if (o.solid.made) return o;
     if (part == HdBuddy::HAND || part == HdBuddy::HAND_LEFT) { // its fingers towards x, its thumb towards -y
         const float g = part == HdBuddy::HAND ? 16.f : -16.f;
         a.push_back(thing(PALM, .80f, [g](const float* p) { return V3{42 + p[1] * UNIT, -4 - p[0] * UNIT, g + p[2] * UNIT}; }));
         a.push_back(thing(THUMB, .80f, [g](const float* p) {
             const float c = std::cos(-.62f), s = std::sin(-.62f), x = p[0] * c - p[1] * s + .31f, y = p[0] * s + p[1] * c + .06f, z = p[2] + .08f;
             return V3{42 + y * UNIT, -4 - x * UNIT, g + z * UNIT}; }));
-        return a;
+        finish(o, false);
+        return o;
     }
     const bool left = part == HdBuddy::BOOT_LEFT || part == HdBuddy::BOOT_FAR_LEFT, far_ = part == HdBuddy::BOOT_FAR || part == HdBuddy::BOOT_FAR_LEFT;
     a.push_back(thing(BOOT_SOLE, .45f, [=](const float* p) {
@@ -334,7 +360,8 @@ const std::vector<Thing>& limb(HdBuddy::Part part) {
         for (int c = 0; c < 3; c++) o[c] = HEEL[left][0][c] * w[0] + HEEL[left][1][c] * w[1] + HEEL[left][2][c] * w[2];
         return V3{o[0], o[1], o[2]};
     }));
-    return a;
+    finish(o, false);
+    return o;
 }
 
 // ---------------------------------------------------------------- drawing
@@ -407,23 +434,35 @@ bool view_of(const HdBuddy& b, View& v) {
     return v.at[2] > 16;
 }
 
+// how its things are seen
+HdBodySeen things_seen(const View& v, const HdBuddy& b) {
+    HdBodySeen s = {};
+    for (int r = 0; r < 3; r++) { for (int c = 0; c < 3; c++) s.m[r][c] = (float)v.m[r][c]; s.m[r][3] = (float)v.at[r]; s.row[r] = v.row[r]; }
+    s.screen[0] = v.ox; s.screen[1] = v.oy; s.screen[2] = v.h; s.screen[3] = v.wide;
+    s.row[3] = std::max(v.k, 0.f);
+    s.eye[3] = b.frozen && !b.white ? .46f : 0;
+    s.light[0] = v.light.x; s.light[1] = v.light.y; s.light[2] = v.light.z; s.light[3] = b.white;
+    for (int i = 0; i < 3; i++) { s.cloth[0][i] = (float)(b.colour >> 8 * i & 255); s.cloth[1][i] = TEAMS[b.team][0][i]; }
+    return s;
+}
+
 // things, the farthest first, each with the line around it. body: only what is before the body's side (1) or behind it (-1)
-bool put_things(const View& v, const std::vector<const Thing*>& all, int body, const HdBuddy& b, std::vector<HdVertex>& out) {
-    struct Far_ { float d; int i; };
-    std::vector<Far_> order;
-    for (size_t i = 0; i < all.size(); i++) { float d = 0; for (V3 p : all[i]->v) d += v.lift(p).w; order.push_back({d / (float)all[i]->v.size(), (int)i}); }
-    std::stable_sort(order.begin(), order.end(), [](const Far_& x, const Far_& y) { return x.d > y.d; });
-    static std::vector<HdVertex> at, big;
-    static std::vector<Far_> faces;
+void put_things(const View& v, const std::vector<const Things*>& sets, int body, HdShown& out) {
+    struct Far_ { float d; const Thing* t; const HdSolid* s; };
+    struct Near_ { float d; int i; };
+    static std::vector<Far_> order;
+    static std::vector<float> deep;
+    static std::vector<Near_> faces;
     static std::vector<int> back; // painted first: folds of a thin thing leave no gaps
+    order.clear();
+    for (const Things* a : sets) for (const Thing& t : a->all) { float d = 0; for (V3 p : t.v) d += v.lift(p).w; order.push_back({d / (float)t.v.size(), &t, &a->solid}); }
+    std::stable_sort(order.begin(), order.end(), [](const Far_& x, const Far_& y) { return x.d > y.d; });
+    const HdSolid* was = nullptr;
     for (const Far_& f : order) {
-        const Thing& t = *all[(size_t)f.i];
-        at.resize(t.v.size()); big.resize(t.v.size());
-        for (size_t i = 0; i < t.v.size(); i++) {
-            const View::Seen p = v.lift(t.v[i]), q = v.lift(t.v[i] + t.out[i] * v.k);
-            if (p.w < 16 || q.w < 16) return false;
-            at[i] = v.place(p); big[i] = v.place(q); ink(big[i]);
-        }
+        const Thing& t = *f.t;
+        if (f.s != was) out.begin(was = f.s, 0);
+        deep.clear();
+        for (V3 p : t.v) deep.push_back(v.lift(p).w);
         auto here = [&](const std::array<int, 3>& c) {
             if (!body) return true;
             const V3 mid = (t.v[(size_t)c[0]] + t.v[(size_t)c[1]] + t.v[(size_t)c[2]]) * (1 / 3.f);
@@ -433,24 +472,17 @@ bool put_things(const View& v, const std::vector<const Thing*>& all, int body, c
         for (size_t i = 0; i < t.t.size(); i++) {
             const auto& c = t.t[i];
             if (!here(c)) continue;
-            if (dot(t.n[i], v.eye - t.v[(size_t)c[0]]) > 0) faces.push_back({at[(size_t)c[0]].w + at[(size_t)c[1]].w + at[(size_t)c[2]].w, (int)i});
+            if (dot(t.n[i], v.eye - t.v[(size_t)c[0]]) > 0) faces.push_back({deep[(size_t)c[0]] + deep[(size_t)c[1]] + deep[(size_t)c[2]], (int)i});
             else {
-                if (v.k > 0) for (int k : c) out.push_back(big[(size_t)k]);
+                if (v.k > 0) for (int k : c) out.order.push_back((u16)(t.ink + k));
                 if (body) back.push_back((int)i);
             }
         }
-        std::stable_sort(faces.begin(), faces.end(), [](const Far_& x, const Far_& y) { return x.d > y.d; });
-        Rgb c = t.colour == 0x1000000 ? Rgb{(float)TEAMS[b.team][0][0], (float)TEAMS[b.team][0][1], (float)TEAMS[b.team][0][2]} : rgb(t.colour);
-        if (!body) c = rgb((b.colour & 255) << 16 | (b.colour & 0xFF00) | (b.colour >> 16 & 255)); // hands, feet
-        else if (b.white) c = {255, 255, 255};
-        if (b.frozen && !b.white) c = mix(c, {191, 230, 250}, .46f);
-        for (int i : back) for (int k : t.t[(size_t)i]) { HdVertex o = at[(size_t)k]; paint(o, c, t.low); out.push_back(o); }
-        for (const Far_& q : faces) {
-            const float l = v.lit(t.n[(size_t)q.i], t.low);
-            for (int k : t.t[(size_t)q.i]) { HdVertex o = at[(size_t)k]; paint(o, c, l); out.push_back(o); }
-        }
+        std::stable_sort(faces.begin(), faces.end(), [](const Near_& x, const Near_& y) { return x.d > y.d; });
+        for (int i : back) for (int k = 0; k < 3; k++) out.order.push_back((u16)(t.back + i * 3 + k));
+        for (const Near_& q : faces) for (int k = 0; k < 3; k++) out.order.push_back((u16)(t.seen + q.i * 3 + k));
     }
-    return true;
+    out.end();
 }
 
 Rgb face_colour(float y, bool cold) { // the helmet's shade on the top of the face
@@ -460,6 +492,7 @@ Rgb face_colour(float y, bool cold) { // the helmet's shade on the top of the fa
 }
 
 bool put_body(const View& v, const HdBuddy& b, std::vector<HdVertex>& out) {
+    ahead_done();
     const Grid& g = grid();
     const int N = LINE * (ROWS + 1);
     static View::Seen c[LINE * (ROWS + 1)];
@@ -556,7 +589,7 @@ void put_sign(const View& v, int pic, float right, float up, float side, std::ve
 
 int hd_buddy_pic(const HdBuddy& b) { return b.part == HdBuddy::BODY ? b.look * MOODS + b.mood : -1; }
 
-HdBodyShape hd_buddy_shape(int pic) { // what put_body() reads, in its order
+static HdBodyShape make_shape(int pic) { // what put_body() reads, in its order
     HdBodyShape o;
     const Grid& g = grid();
     auto whole = [](float k) { return (s16)std::lround(std::clamp(k, -1.f, 1.f) * 32767); };
@@ -599,29 +632,48 @@ HdBodyShape hd_buddy_shape(int pic) { // what put_body() reads, in its order
     return o;
 }
 
-bool hd_buddy_draw(const HdBuddy& b, std::vector<HdVertex>& out, HdBody* body) {
+static HdBodyShape* const s_shapes = new HdBodyShape[KIND_PICS * MOODS]; // never freed: the thread may still be at it when the program ends
+const HdBodyShape& hd_buddy_shape(int pic) {
+    ahead_done();
+    HdBodyShape& s = s_shapes[pic];
+    if (s.points.empty()) s = make_shape(pic);
+    return s;
+}
+void hd_buddy_ahead() {
+    static bool begun;
+    if (begun) return;
+    begun = true;
+    s_ahead = std::async(std::launch::async, [] { for (int i = 0; i < KIND_PICS * MOODS; i++) s_shapes[i] = make_shape(i); });
+}
+
+bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body) {
     out.clear();
     View v;
     if (b.part == HdBuddy::NONE || b.part == HdBuddy::HIDDEN || !view_of(b, v)) return false;
-    std::vector<const Thing*> things;
-    if (b.part != HdBuddy::BODY) {
-        for (const Thing& t : limb(b.part)) things.push_back(&t);
-        if (!put_things(v, things, 0, b, out)) out.clear();
-        return false;
-    }
-    for (const Thing& t : worn(b.look)) things.push_back(&t);
-    if (b.frozen) for (const Thing& t : worn(ICE)) things.push_back(&t);
+    out.seen.push_back(things_seen(v, b));
+    std::vector<const Things*> things = {b.part == HdBuddy::BODY ? &worn(b.look) : &limb(b.part)};
+    if (b.part == HdBuddy::BODY && b.frozen) things.push_back(&worn(ICE));
+    for (const Things* t : things) if (!t->all.empty() && !hd_solid_ahead(t->solid, out.seen[0])) return false;
+    if (b.part != HdBuddy::BODY) { put_things(v, things, 0, out); return false; }
     const bool card = body && body_seen(v, b, *body);
-    auto middle = [&] { if (card) body->at = out.size(); return card || put_body(v, b, out); };
-    if (!put_things(v, things, -1, b, out) || !middle() || !put_things(v, things, 1, b, out)) { out.clear(); return false; }
+    put_things(v, things, -1, out);
+    if (card) body->at = out.runs.size();
+    else {
+        out.begin(nullptr, 0);
+        if (!put_body(v, b, out.v)) { out.clear(); return false; }
+        out.end();
+    }
+    put_things(v, things, 1, out);
+    out.begin(nullptr, 0);
     if (b.asleep) for (int i = 0; i < 2; i++) { // one after the other, up and away
         const float t = std::fmod(b.clock / 2.4f + (float)i * .5f, 1.f), size = std::min(1.f, std::min(t, 1 - t) * 6);
-        put_sign(v, ASLEEP, .50f + .62f * t, .05f + .70f * t, (.34f + .26f * t) * size, out);
+        put_sign(v, ASLEEP, .50f + .62f * t, .05f + .70f * t, (.34f + .26f * t) * size, out.v);
     }
     if (b.heal > 0) {
         static const float AT[3][3] = {{-1.15f, .10f, .38f}, {1.12f, .22f, .46f}, {.10f, .36f, .36f}};
         const float size = std::min(1.f, std::min(b.heal, 1 - b.heal) * 8);
-        for (const float (&p)[3] : AT) put_sign(v, HEALED, p[0], p[1] + .35f * b.heal, p[2] * size, out);
+        for (const float (&p)[3] : AT) put_sign(v, HEALED, p[0], p[1] + .35f * b.heal, p[2] * size, out.v);
     }
+    out.end();
     return card;
 }

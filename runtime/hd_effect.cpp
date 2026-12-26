@@ -7,6 +7,7 @@
 // explosions, the sight's ring) is cut into the ground's squares, each piece drawn right after its square, so that hills and models cover it as they do the
 // ground.
 // European build: where things are in memory is in NOTE-EFFETTI.md on the branch hd-tutto.
+#include "hd_kept.h"
 #include "hd_solid.h"
 #include "hd_paint.h"
 #include "hd_world.h"
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <functional>
+#include <deque>
 #include <map>
 #include <unordered_map>
 
@@ -137,7 +139,7 @@ void part(int how, float a = 1) { // from here on: 0 plain, 1 added, 2 taken awa
     s_how = how; s_cover = a;
     if (s_lay) return;
     const int n = (int)s_out.size();
-    if (!s_parts.empty()) { s_parts.back().n = n - s_parts.back().from; if (!s_parts.back().n) s_parts.pop_back(); }
+    if (!s_parts.empty() && s_parts.back().solid < 0) { s_parts.back().n = n - s_parts.back().from; if (!s_parts.back().n) s_parts.pop_back(); }
     s_parts.push_back({n, 0, how, a, false});
 }
 void paint(HdVertex& o, Rgb c) { auto u = [](float v) { return (u8)std::clamp(v + 0.5f, 0.f, 255.f); }; o.r = u(c.r); o.g = u(c.g); o.b = u(c.b); }
@@ -266,27 +268,65 @@ struct Pose {
     V3 to(V3 a) const { return p + out(a) * k; }
     V3 from(V3 w) const { const V3 a = (w - p) * (1 / k); return {dot(a, x), dot(a, y), dot(a, z)}; }
 };
+struct Kept { HdSolid solid; std::vector<std::vector<u16>> lines; }; // for the graphics card: three corners for each of its triangles, then its hulls'
+const Kept& kept(const Solid& s) {
+    static std::map<const Solid*, Kept> all;
+    Kept& k = all[&s];
+    if (k.solid.made) return k;
+    auto put = [&](V3 p, V3 n, V3 out, Rgb c, float low, int kind) {
+        k.solid.points.push_back(solid_point({p.x, p.y, p.z}, {n.x, n.y, n.z}, {out.x, out.y, out.z}, {(u8)(c.r + .5f), (u8)(c.g + .5f), (u8)(c.b + .5f)}, low, kind));
+    };
+    const Rgb ink = {13, 13, 14};
+    for (const Tri& t : s.t) for (int c = 0; c < 3; c++) put(t.p[c], unit(t.n[c]), {0, 0, 0}, t.ink ? ink : s.parts[(size_t)t.part].c, t.ink ? 1 : s.parts[(size_t)t.part].low, t.ink ? SOLID_OWN | SOLID_DARK : SOLID_OWN);
+    for (const Hull& h : s.hulls) {
+        const size_t from = k.solid.points.size();
+        for (size_t i = 0; i < h.p.size(); i++) put(h.p[i], {0, 0, 0}, h.out[i], ink, 0, SOLID_INK);
+        k.lines.emplace_back();
+        for (const auto& t : h.t) for (int c : t) k.lines.back().push_back((u16)(from + (size_t)c));
+    }
+    k.solid.done();
+    return k;
+}
+std::deque<HdShown> s_solids; // of the parts
 void solid(const View& v, const Solid& s, const Pose& at) {
     const V3 eye = at.from(v.eye);
     const float w = v.line(at.p, hd_ink()) / at.k;
-    const Rgb ink = {13, 13, 14};
-    for (const Hull& h : s.hulls) // the line around all of it
-        for (size_t i = 0; i < h.t.size(); i++) {
-            const auto& t = h.t[i];
-            const V3 a = h.p[(size_t)t[0]] + h.out[(size_t)t[0]] * w;
-            if (dot(h.face[i], eye - a) >= 0) continue;
-            tri(v, at.to(a), ink, at.to(h.p[(size_t)t[1]] + h.out[(size_t)t[1]] * w), ink, at.to(h.p[(size_t)t[2]] + h.out[(size_t)t[2]] * w), ink);
-        }
+    const Kept& k = kept(s);
+    HdBodySeen seen = {};
+    const V3 axes[3] = {at.x, at.y, at.z};
+    for (int r = 0; r < 3; r++) {
+        double l = 0;
+        const double row[3] = {v.m[r][0], -v.m[r][1], v.m[r][2]}; // the world's height runs down
+        for (int c = 0; c < 3; c++) { const double q = (row[0] * axes[c].x + row[1] * axes[c].y + row[2] * axes[c].z) * at.k; seen.m[r][c] = (float)q; l += q * q; }
+        seen.m[r][3] = (float)(row[0] * at.p.x + row[1] * at.p.y + row[2] * at.p.z + v.t[r]);
+        seen.row[r] = (float)(1 / std::sqrt(l + 1e-12));
+        const double len_ = std::sqrt(row[0] * row[0] + row[1] * row[1] + row[2] * row[2] + 1e-12);
+        seen.light[r] = (float)((row[0] * LIGHT.x + row[1] * LIGHT.y + row[2] * LIGHT.z) / len_);
+    }
+    seen.screen[0] = v.ox; seen.screen[1] = v.oy; seen.screen[2] = v.h; seen.screen[3] = v.wide;
+    seen.row[3] = w;
+    if (!hd_solid_ahead(k.solid, seen)) return;
+    part(0);
+    s_solids.emplace_back();
+    HdShown& o = s_solids.back();
+    o.seen.push_back(seen);
+    o.begin(&k.solid, 0);
+    for (size_t j = 0; j < s.hulls.size(); j++) { // the line around all of it
+        const Hull& h = s.hulls[j];
+        for (size_t i = 0; i < h.t.size(); i++)
+            if (dot(h.face[i], eye - h.p[(size_t)h.t[i][0]] - h.out[(size_t)h.t[i][0]] * w) < 0) o.order.insert(o.order.end(), &k.lines[j][i * 3], &k.lines[j][i * 3] + 3);
+    }
     static std::vector<int> order;
     order.clear();
     s.order(eye, order);
     for (int i : order) {
         const Tri& t = s.t[(size_t)i];
-        if ((dot(t.face, eye - t.p[0]) > 0) == t.ink) continue;
-        Rgb c[3] = {ink, ink, ink};
-        if (!t.ink) for (int k = 0; k < 3; k++) { const Part& q = s.parts[(size_t)t.part]; c[k] = bright(q.c, q.low + (1.03f - q.low) * smooth(-.35f, .85f, dot(at.out(unit(t.n[k])), LIGHT))); }
-        tri(v, at.to(t.p[0]), c[0], at.to(t.p[1]), c[1], at.to(t.p[2]), c[2]);
+        if ((dot(t.face, eye - t.p[0]) > 0) != t.ink) for (int c = 0; c < 3; c++) o.order.push_back((u16)(i * 3 + c));
     }
+    o.end();
+    s_parts.back().n = 1; // so that part() keeps it
+    s_parts.back().solid = (int)s_solids.size() - 1;
+    s_parts.push_back({(int)s_out.size(), 0, 0, 1, false});
 }
 
 V3 on_ground(float x, float z) { return {x, ground(x, z) + 3, z}; }
@@ -1542,8 +1582,10 @@ bool hd_fx_due(u32 addr, bool before) {
     return (!s_after.empty() && s_after.count(addr)) || (!s_pieces.empty() && s_pieces.count(addr));
 }
 
+const HdShown& hd_fx_solid(int which) { return s_solids[(size_t)which]; }
+
 const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVertex*& v, const HdVertex*& was) {
-    s_out.clear(); s_parts.clear(); s_was.clear();
+    s_out.clear(); s_parts.clear(); s_was.clear(); s_solids.clear();
     const View* soft_of = nullptr;
     if (auto p = s_pieces.find(addr); !before && p != s_pieces.end())
         for (const Flat& t : p->second) {

@@ -1,7 +1,7 @@
 // hd_card.h - what of the HD look the graphics card works out from its own memory, drawn among the ordinary batch.
 // The ground: each painted piece of a square goes there once, when it is first seen; per picture and triangle only the three
 // corners the game has worked out follow, and vs_ground (gpu.hlsl) does there what HwRenderer::hd_job() does on the processor.
-// Buddies' bodies are there as well (vs_body); other models follow anew for every picture (vs_model).
+// Buddies' bodies are there as well (vs_body), and things of flat faces that keep their shape (vs_solid, hd_kept.h); other models follow anew for every picture (vs_model).
 // This is what is kept where; gpu_hw.h fills it, the renderers draw it.
 // TB_HD_CARD=0 (test aid): worked out on the processor, as where the card has no room for it.
 #pragma once
@@ -21,14 +21,15 @@ struct HdCard {
     // what the triangles of one picture of the liquids share: gpu.hlsl's Ground
     struct Shared { float net[(HD_NETS + 3) / 4 * 4], at[4], tone[4]; };
     static_assert(sizeof(Shared) == 75 * 16, "gpu.hlsl's Ground");
-    enum How : u8 { GROUND, MODEL, BODY };
+    enum How : u8 { GROUND, MODEL, BODY, SOLID };
     struct Draw { // drawn before that vertex of the batch
         How how; size_t before; int x0, y0, x1, y1; // the scissor
-        u32 first, n;                    // GROUND: its triangle, MODEL: its vertices, BODY: its corners
+        u32 first, n;                    // GROUND: its triangle, MODEL: its vertices, SOLID: its corners
         HdPlace what; float net;         // GROUND
         int kind, mode; float over;      // MODEL: as HwBatch's Run
         struct Moved { float x, y; u32 attr, none; } moved; // MODEL: gpu.hlsl's Model
-        u32 pic, body;                   // BODY: hd_buddy_pic(), and its place among bodies
+        u32 pic, body;                   // BODY: hd_buddy_pic(), SOLID: HdSolid::id; and its place among bodies
+        bool fixed, picture;             // SOLID: its corners are the solid's own `order`, not among these here; it has the backdrop's picture
     };
 
     // Pages of so many points (12 bytes each) and thrice as many corners of triangles (2 bytes): 4.5 MB. More ground seen is one
@@ -42,7 +43,9 @@ struct HdCard {
     // given them, instead of the 40 of HwVertex. vs_model adds what they share.
     static const size_t MODELS = 1u << 17; // vertices in one batch
     std::vector<HdVertex> models;
-    std::vector<HdBodySeen> bodies;    // buddies' bodies (hd_buddy.h), which lie on the card since each was first seen
+    std::vector<HdBodySeen> bodies;    // how buddies' bodies (hd_buddy.h) and solids are seen, which lie on the card since each was first seen
+    static const size_t ORDER = 1u << 18; // corners in one batch
+    std::vector<u16> order;            // which corners of the solids, one triangle after the other
     std::vector<HdPoint> new_points;   // painted since the last batch, and their corners: what goes where there
     std::vector<u16> new_corners;
     struct Part { u32 page, to, n; };  // so many of them, one after the other, go there
@@ -61,7 +64,12 @@ struct HdCard {
     bool may_grow() const { return !full && pages.size() < PAGES; }
     bool empty() const { return pages.empty(); }
     size_t count() const { return pages.size(); }
-    void add_page() { open = (u32)pages.size(); pages.push_back({++ages}); }
+    void add_page() { pages.push_back({++ages}); }
+    bool next_page() { // one made and not begun yet
+        if (open + 1 >= pages.size() || pages[open + 1].points) return pages.size() == 1 && !pages[0].points;
+        open++;
+        return true;
+    }
     // No more pages: the one not drawn for longest is begun again. In this batch: that is to be drawn first.
     u32 oldest() const { return (u32)(std::min_element(pages.begin(), pages.end(), [](const Page& a, const Page& b) { return a.batch < b.batch; }) - pages.begin()); }
     bool page_in_batch(u32 page) const { return pages[page].batch == batch; }
@@ -91,7 +99,8 @@ struct HdCard {
     }
     void drawn(size_t which) { places[which].batch = pages[places[which].page].batch = batch; }
     void uploaded() { new_points.clear(); new_corners.clear(); to_points.clear(); to_corners.clear(); }
-    void sent() { draws.clear(); tris.clear(); models.clear(); bodies.clear(); batch++; }
+    void sent() { draws.clear(); tris.clear(); models.clear(); bodies.clear(); order.clear(); batch++; }
+    u32 now() const { return batch; }
 
     static Shared shared(float at) {
         Shared s = {};

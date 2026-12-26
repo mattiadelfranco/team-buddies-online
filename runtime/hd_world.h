@@ -43,8 +43,7 @@ struct HdLimb { u32 lo, hi; double up; bool seated; }; // a part of any model: i
 std::vector<HdLimb> hd_model_limbs(int turret);
 bool hd_model_joined(int which); // a barrel: it is drawn with its body, which is `which` - 1
 void hd_model_sent();
-const HdVertex* hd_model_was(); // where the triangles hd_model_draw() just gave were a frame before, for the pictures in between; null: not known
-const std::vector<HdVertex>& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE); // triangles on the screen, and a line around it
+const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE); // its faces, and a line around it
 
 // hd_arms.cpp: weapons and other things as the port's own drawings (TB_HD_ARMS names their file)
 struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; };
@@ -52,7 +51,7 @@ HdArm hd_arm_when(int which);
 bool hd_arm_world(int which);                // a base of one world
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 // stuck: another one's triangles as this gave them; they are cut where they go through this one, and each piece drawn at its place
-bool hd_arm_draw(int which, const HdArmView& view, std::vector<HdVertex>& out, const std::vector<HdVertex>* stuck = nullptr);
+bool hd_arm_draw(int which, const HdArmView& view, HdShown& out, const std::vector<HdVertex>* stuck = nullptr);
 void hd_arm_under(int which, const HdArmView& view, std::vector<HdVertex>& tris, std::vector<HdVertex>& under); // those under a turret's body go there
 bool hd_arm_hood(int which, const HdArmView& view, std::vector<HdVertex>& tris); // only what is in front of who sits in it stays; false: from there it hides nothing of them
 double hd_arm_up(int which, const double (&at)[3]);
@@ -71,7 +70,6 @@ void hd_back_map();                            // a view begins: another map tak
 bool hd_back_strip();                          // ...with the strip under the rim drawn anew (fascia-vr.png in the TB_HD folder)
 bool hd_back_own();                            // this map keeps the game's own sky, strip under the rim and wave there
 bool hd_back_on();                             // the picture is there and the renderer draws it
-void hd_back_shapes(const HdView& cam, const double (&box)[4], std::vector<HdBackVertex>& wall, std::vector<HdBackVertex>& back, std::vector<HdBackVertex>& front); // drawn: back, wall, front
 const HdView* hd_src_back(u32 addr);           // this packet is the first of a view: its backdrop comes before it
 bool hd_src_hidden(u32 addr);                  // the game's own backdrop: not drawn
 void gpu_hd_back(const HdView& cam);           // gpu.cpp
@@ -80,6 +78,7 @@ void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st)
 // interp.cpp, for the in-between frames
 void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& st);
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over = 0, const HdVertex* was = nullptr); // was: where the same places were in the frame before
+void interp_rec_shown(const HdShown& s, float ox, float oy, const GpuDrawState& st);
 struct HdBuddy;                // hd_buddy.h
 const HdBuddy* hd_model_shown(int which, float line_w, int view); // how it is seen now, null: nothing to draw
 
@@ -88,8 +87,11 @@ struct HdPoint { float x, z; u8 r, g, b, net = 0; }; // net: what of a liquid mo
 struct HdShape { u16 first, n; };              // a convex polygon: points first .. first + n - 1
 const int HD_SHAPE_MOST = 32;                  // of a ground shape's points that are drawn
 struct HdPlace { u32 made = 0, page = 0, points = 0, first = 0, n = 0; }; // where the graphics card has a piece (hd_card.h): its first point, its corners; painted anew: not there
-struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false, stale = false; mutable std::vector<u32> nets; mutable u32 fan = 0; mutable bool known = false; mutable std::vector<HdPoint> lit; mutable float lit_at = -1; mutable bool lighting = false; mutable HdPlace card; }; // nets, fan: what hd_net_points() works out of it as painted (known); lit: its points on a liquid as they are at lit_at (lighting: being worked out)
+struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false, stale = false; mutable std::vector<u32> nets; mutable u32 fan = 0; mutable bool known = false; mutable std::vector<HdPoint> lit; mutable float lit_at = -1; mutable bool lighting = false; mutable HdPlace card; u32 which = 0; }; // which: of a face with a picture, its place among all of the map's pieces for hd_card.h; nets, fan: what hd_net_points() works out of it as painted (known); lit: its points on a liquid as they are at lit_at (lighting: being worked out)
 bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's (the game's tables in RAM)
+// Told when a new map's ground is worked out, with how many points and corners of triangles it has. Null: nobody (the level editor has
+// that file without the rest of the game).
+extern void (*g_hd_land_made)(size_t points, size_t corners);
 bool hd_ground_virtual();                     // a virtual map: pads in the game's own colours
 bool hd_ground_has(int tile);                  // false: the game's own picture stays (pads)
 void hd_src_find_trees(const std::function<void(float, float, float)>& found); // all of a new map's, with the size below
@@ -125,7 +127,7 @@ bool hd_picture_widens(int n);                 // plain because the face covers 
 bool hd_picture_scenery(int n);               // of the things on the maps: not a vehicle's, a crate's or a pad's
 bool hd_picture_half(int n); // it holds 128 x 128 texels, at half the size
 bool hd_picture_open(int n, int v);            // in this row it has nothing between its shapes, and lines of its own around them;
-const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]);
+const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]); // its points lie as in a square whose corners 0, 1 and 2 are the face's
 void hd_model_camera(const HdCamera& c);                   // the view drawn from here on
 float hd_picture_light(const HdVertex (&q)[3], int game);  // on a face by three of its corners; the game's light when they do not tell
 bool hd_model_glow(float x, float y, float size);
@@ -134,7 +136,8 @@ std::vector<int> hd_model_over(const HdVertex (&q)[4], int view);
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders
 
 // hd_effect.cpp: power-ups, shield, sight, explosions, smoke, dust, in place of the game's packets for them (HdPacket::fx)
-struct HdEffectPart { int from, n, how; float a; bool ground; }; // vertices; 0 plain, 1 added, 2 taken away, 3 see-through, `a` of it covers, 4 what is there times it
+struct HdEffectPart { int from, n, how; float a; bool ground; int solid = -1; }; // vertices; 0 plain, 1 added, 2 taken away, 3 see-through, `a` of it covers, 4 what is there times it; solid: not vertices but hd_fx_solid()'s
+const HdShown& hd_fx_solid(int which);       // one of those hd_fx_draw() just gave
 void hd_fx_view(bool on);
 void hd_fx_object(u32 object, int number);     // an object is drawn, as model `number`
 void hd_fx_forget(u32 lo, u32 hi);

@@ -630,6 +630,11 @@ void gpu_hd_fx(u32 addr, bool before) {
         ds.texpage = (u16)((st.texpage & ~0x60) | (p.how == 1 ? 1 : 2) << 5);
         const bool semi = p.how == 1 || p.how == 2;
         const float over = p.how == 3 ? p.a : p.how == 4 ? -1.f : 0;
+        if (p.solid >= 0) {
+            g_renderer->hd_shown(hd_fx_solid(p.solid), (float)s_offx, (float)s_offy, ds);
+            if (g_interp_on) interp_rec_shown(hd_fx_solid(p.solid), (float)s_offx, (float)s_offy, ds);
+            continue;
+        }
         g_renderer->hd_model(v + p.from, p.n, (float)s_offx, (float)s_offy, ds, semi, over);
         if (g_interp_on) interp_rec_model({v + p.from, v + p.from + p.n}, (float)s_offx, (float)s_offy, ds, semi, over, p.ground ? was + p.from : nullptr);
     }
@@ -878,17 +883,19 @@ void gpu_hd_back(const HdView& cam) {
     if (g_interp_on) interp_rec_back(cam, (float)s_offx, (float)s_offy, st);
 }
 
-static void hd_model_out(const std::vector<HdVertex>& v, bool semi = false, const HdVertex* was = nullptr) {
+static void hd_model_out(const std::vector<HdVertex>& v, bool semi = false) {
     if (v.empty()) return;
     g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, st, semi);
-    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, semi, 0, was);
+    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, semi);
 }
 
 static void hd_shape(int which, int view, const GpuDrawState& ds, HdPacket::Turn turn = HdPacket::WHOLE) { // a weapon or a part of a buddy
     if (hd_model_arm(which) == HdArm::NO) hd_buddy(which, view, ds);
     else {
-        const std::vector<HdVertex>& v = hd_model_draw(which, hd_ink() * gpu_display().h / 240.f, view, turn);
-        hd_model_out(v, false, hd_model_was());
+        const HdShown& s = hd_model_draw(which, hd_ink() * gpu_display().h / 240.f, view, turn);
+        if (s.empty()) return;
+        g_renderer->hd_shown(s, (float)s_offx, (float)s_offy, st);
+        if (g_interp_on) interp_rec_shown(s, (float)s_offx, (float)s_offy, st);
     }
 }
 
@@ -1018,6 +1025,7 @@ static void draw_polygon() {
     if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
     s16 hd_tile = -1, hd_obj = 0, hd_under = -1;
     int hd_plain = LOOK_NONE;
+    u32 hd_line = 0x0E0D0D;
     bool hd_burnt = false;
     HdTrim trim = TRIM_NONE;
     bool plant = false;
@@ -1085,6 +1093,7 @@ static void draw_polygon() {
             }
             if (h.ink == h.obj) hd_ink_model(h.obj, st);
             else hd_ink_model(h.ink, st, false, 1.4f); // a vehicle's part
+            if (tex && hd_src_plant(h.obj) && hd_picture_open(hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false), box[3])) hd_line = 0; // as hd_hangs()
             int p = h.look || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
             if (p >= 0 && box[1] == box[3] && box[2] - box[0] > 8 && hd_picture_widens(p)) { // one row of it all across: two texels high, not into the next figure
                 const int to = (box[1] & 31) == 31 ? -1 : 1;
@@ -1164,6 +1173,7 @@ static void draw_polygon() {
     if (hd_tile >= 0) ds.hd_net = hd_net_at();
     ds.hd_under = hd_under;
     ds.hd_obj = hd_obj;
+    ds.hd_line = hd_plain == LOOK_CROWN && hd_line ? 0x144006 : hd_line;
     ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
     if (tex) {
         int u0 = 255, v0 = 255, u1 = 0, v1 = 0, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);
