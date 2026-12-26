@@ -9,6 +9,9 @@
   base is being hit. Where there is no base to lose, as in the missions, it is not there.
 - Mouse: a click on a buddy's bar, at the top right, steers that buddy at once, instead of going through them one by one. The bar
   under the pointer is outlined in yellow, and the click does not shoot.
+- Windows: the game can draw with **SDL on Direct3D 12** (BETA), the same way of drawing as on Mac and Linux. Direct3D 11 stays the
+  default: switch in the launcher's Graphics tab, Graphics system (Windows 10 or later). If it does not start, the game goes
+  back to Direct3D 11 by itself.
 
 ### Changed
 - Online: everyone needs this version, older ones cannot join it (PROTO 36).

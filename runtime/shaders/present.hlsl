@@ -1,6 +1,7 @@
 // present.hlsl - the last draw of a frame: a region of the picture into the window's viewport (aspect, filtering).
-// One source for Direct3D 11 (platform.cpp, from present_hlsl.inc) and SDL GPU (sdl/sdl_present.cpp, SPIR-V
-// from sdl/shaders_spirv.inc); run tools/build_shaders.py after editing.
+// One source for Direct3D 11 (platform.cpp, from present_hlsl.inc) and SDL GPU (sdl/sdl_present.cpp: SPIR-V
+// from sdl/shaders_spirv.inc for Vulkan, DXBC from sdl/shaders_d3d12.inc for Direct3D 12, built with SDL_D3D12 defined);
+// run tools/build_shaders.py after editing.
 #ifdef __spirv__
 #define SLOT(n) [[vk::combinedImageSampler]] [[vk::binding(n, 2)]]
 #define CBUFFER [[vk::binding(0, 1)]] cbuffer
@@ -8,7 +9,14 @@
 #define SLOT(n)
 #define CBUFFER cbuffer
 #endif
-CBUFFER C : register(b0) { float4 uvrect; };
+#ifdef SDL_D3D12
+#define FRAG , space2
+#define UBO , space1
+#else
+#define FRAG
+#define UBO
+#endif
+CBUFFER C : register(b0 UBO) { float4 uvrect; };
 struct VO { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
 VO vs_main(uint id : SV_VertexID) {
     VO o;
@@ -17,8 +25,8 @@ VO vs_main(uint id : SV_VertexID) {
     o.uv = lerp(uvrect.xy, uvrect.zw, p);
     return o;
 }
-SLOT(0) Texture2D tex : register(t0);
-SLOT(0) SamplerState smp : register(s0);
+SLOT(0) Texture2D tex : register(t0 FRAG);
+SLOT(0) SamplerState smp : register(s0 FRAG);
 float4 ps_main(VO i) : SV_Target {
     float w, h;
     tex.GetDimensions(w, h);

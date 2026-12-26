@@ -1199,4 +1199,8 @@ Renderer* renderer_create_d3d11(u16* vram) {
     return new D3DRenderer(vram);
 }
 
-Renderer* renderer_create_hardware(u16* vram) { return g_settings.renderer == 1 ? renderer_create_d3d11(vram) : nullptr; }
+Renderer* renderer_create_hardware(u16* vram) {
+    if (g_settings.renderer != 1) return nullptr;
+    if (Renderer* r = platform_d3d12_renderer(vram)) return r;
+    return renderer_create_d3d11(vram);
+}

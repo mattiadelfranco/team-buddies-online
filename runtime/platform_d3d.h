@@ -6,6 +6,9 @@
 #include <d3d11.h>
 #include <d3dcompiler.h>
 
+// the SDL GPU renderer on Direct3D 12 (graphics_api), or nullptr: not chosen, or it did not work and Direct3D 11 is up
+struct Renderer;
+Renderer* platform_d3d12_renderer(unsigned short* vram);
 ID3D11Device* d3d_device();
 ID3D11DeviceContext* d3d_context();
 ID3DBlob* d3d_compile(const char* src, const char* entry, const char* target);

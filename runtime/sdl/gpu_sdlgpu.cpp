@@ -1033,9 +1033,7 @@ Renderer* renderer_create_sdlgpu(u16* vram) {
     if (!sdl_gpu()) return nullptr;
     SdlGpuRenderer* r = new SdlGpuRenderer(vram);
     if (r->ok) return r;
-    plog("gpu: no hardware renderer on this GPU, using the software renderer\n");
+    plog("gpu: no hardware renderer on this GPU\n");
     delete r;
     return nullptr;
 }
-
-Renderer* renderer_create_hardware(u16* vram) { return g_settings.renderer == 1 ? renderer_create_sdlgpu(vram) : nullptr; }
