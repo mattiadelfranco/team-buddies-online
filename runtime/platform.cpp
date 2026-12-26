@@ -1,8 +1,10 @@
-// platform.cpp - Win32 window, Direct3D 11 presentation (or SDL GPU's on Direct3D 12, sdl/), keyboard (+ SDL3 controllers, gamepad.cpp), XAudio2.
+// platform.cpp - Win32 window, keyboard (+ SDL3 controllers, gamepad.cpp), XAudio2; SDL draws into the window (sdl/): SDL GPU on
+// Direct3D 12 or Vulkan, or a plain picture on a PC with neither.
 // What the Linux (SDL3) platform layer shares with this one is in platform_common.cpp: logging, screenshots,
 // frame pacing, input and the hotkeys.
-#include "platform_d3d.h"
-#include <bcrypt.h>
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
 #include <dxgi1_6.h>
 #include <xaudio2.h>
 #include <mmdeviceapi.h>
@@ -11,18 +13,15 @@
 #include <timeapi.h>
 #include "platform_common.h"
 #include "sdl/sdl_platform.h"
-#include <cmath>
+#include <ctime>
 #include <string>
 #include <vector>
 
-#pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
-#pragma comment(lib, "d3dcompiler.lib")
 #pragma comment(lib, "xaudio2.lib")
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "winmm.lib")
-#pragma comment(lib, "bcrypt.lib")
 
 // ---------------------------------------------------------------- window
 static HWND s_hwnd;
@@ -57,9 +56,9 @@ void plat_yield() { YieldProcessor(); }
 // can block for seconds
 void plat_debug_out(const char* s) { if (IsDebuggerPresent()) OutputDebugStringA(s); }
 void plat_error_box(const char* s) { MessageBoxA(nullptr, s, "Team Buddies", MB_OK | MB_ICONERROR); }
-static void d3d12_works();
+static void graphics_work();
 void plat_exit(int code) {
-    if (!code) d3d12_works(); // the player closed the game before it had shown enough frames
+    if (!sdl_lost()) graphics_work(); // an end before TRIAL_FRAMES that the graphics are not to blame for
     ExitProcess(code);
 }
 bool plat_focused() { return s_focus; }
@@ -92,15 +91,12 @@ bool plat_mouse(int& x, int& y, bool& left) {
     return true;
 }
 
-static void resize_swapchain();
-static void set_exclusive(bool on);
-static bool s_exclusive;          // DXGI exclusive fullscreen requested (display = fullscreen)
-static bool s_reenter_exclusive;  // regained focus: DXGI left exclusive mode on alt-tab
+static void set_screen_mode(bool on);
 static int s_full_mode = DISPLAY_BORDERLESS; // what F11 switches to: borderless or exclusive
 
 static void set_fullscreen(bool on) {
     if (on == s_fullscreen) return;
-    if (!on && s_exclusive) set_exclusive(false);
+    if (!on) set_screen_mode(false);
     s_fullscreen = on;
     if (on) {
         GetWindowRect(s_hwnd, &s_saved_rect);
@@ -109,7 +105,7 @@ static void set_fullscreen(bool on) {
         SetWindowLongPtr(s_hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE);
         SetWindowPos(s_hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
                      mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-        if (s_full_mode == DISPLAY_FULLSCREEN) set_exclusive(true);
+        if (s_full_mode == DISPLAY_FULLSCREEN) set_screen_mode(true);
     } else {
         SetWindowLongPtr(s_hwnd, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
         SetWindowPos(s_hwnd, nullptr, s_saved_rect.left, s_saved_rect.top, s_saved_rect.right - s_saved_rect.left,
@@ -132,7 +128,7 @@ void platform_get_window_size(int& w, int& h) {
 static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_CLOSE: platform_request_quit(); return 0;
-    case WM_SIZE: resize_swapchain(); return 0;
+    case WM_SIZE: return 0; // SDL sees it too, before this
     case WM_DPICHANGED: // moved to a screen with other scaling (game.manifest: per monitor): the size Windows gives
         if (!s_fullscreen) {
             const RECT* r = (const RECT*)l;
@@ -142,7 +138,6 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     case WM_ACTIVATE:
         s_focus = LOWORD(w) != WA_INACTIVE;
-        if (s_focus && s_exclusive) s_reenter_exclusive = true; // handled on the next present, outside the message
         return 0;
     case WM_SYSKEYDOWN:
         if (w == VK_RETURN && (l & (1 << 29))) { platform_toggle_fullscreen(); return 0; }
@@ -166,98 +161,8 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProc(h, m, w, l);
 }
 
-// ---------------------------------------------------------------- d3d11
-static ID3D11Device* s_dev;
-static ID3D11DeviceContext* s_ctx;
-static IDXGISwapChain1* s_swap;
-static UINT s_swap_flags;   // DXGI_SWAP_CHAIN_FLAG_*: the same at creation and in every ResizeBuffers
-static bool s_tearing;      // vsync off may tear (DXGI 1.5 and the driver allow it; VRR in a window)
-static HANDLE s_frame_wait; // the swap chain's frame latency object: waited for once after each Present
-static ID3D11RenderTargetView* s_rtv;
-static ID3D11VertexShader* s_vs;
-static ID3D11PixelShader* s_ps;
-static ID3D11SamplerState* s_point, * s_linear;
-static ID3D11Buffer* s_cb;
-static ID3D11Texture2D* s_sw_tex;
-static ID3D11ShaderResourceView* s_sw_srv;
-static int s_sw_w, s_sw_h;
-// movies with fmv_filter = sharp (present.hlsl ps_fmv_*): the frame deblocked at its own size (0), scaled to the
-// size it takes in the window (1), sharpened (2)
-static ID3D11PixelShader* s_ps_fmv[3];
-static ID3D11Texture2D* s_fmv_tex[3];
-static ID3D11ShaderResourceView* s_fmv_srv[3];
-static ID3D11RenderTargetView* s_fmv_rtv[3];
-static int s_fmv_w[3], s_fmv_h[3];
-static bool s_show_exact; // the picture is already at its size in the window: sampled 1:1 with the point sampler
-static ID3D11PixelShader* s_ps_overlay;   // the chips over the picture
-static ID3D11BlendState* s_blend_premul;
-struct OverlayTex { ID3D11Texture2D* tex; ID3D11ShaderResourceView* srv; int w, h; unsigned version; };
-static OverlayTex s_ov[11 + HUD_OVERLAYS]; // the nicknames (6), the FPS counter, the notices, the ping, the pause menu, the build boxes, the HUD
-const char* present_backend() { return sdl_gpu() ? sdl_backend() : "DX11"; }
-// The FPS counter's GPU time: two timestamp queries around everything drawn between two presents, read back a
-// few frames later without waiting for the GPU. -1 until a frame was read (or the driver has no such queries).
-struct GpuTimer { ID3D11Query* disjoint, * t0, * t1; int state; }; // state 0 free, 1 open (this frame), 2 waiting
-static GpuTimer s_gpu_timer[4];
-static int s_gpu_open = -1;        // the slot this frame runs in
-static bool s_gpu_timer_off;       // the queries could not be made
-static long long s_gpu_sum_us;     // frames read since the counter last asked
-static int s_gpu_n, s_gpu_last_us = -1;
-
-static void gpu_timer_read() {
-    for (GpuTimer& q : s_gpu_timer) {
-        if (q.state != 2) continue;
-        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj;
-        UINT64 a, b;
-        if (s_ctx->GetData(q.disjoint, &dj, sizeof dj, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) continue;
-        if (s_ctx->GetData(q.t0, &a, sizeof a, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) continue;
-        if (s_ctx->GetData(q.t1, &b, sizeof b, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) continue;
-        q.state = 0;
-        if (dj.Disjoint || !dj.Frequency || b < a) continue;
-        const double us = (double)(b - a) * 1e6 / (double)dj.Frequency;
-        if (us > 1e6) continue; // spans a pause (minimized, a load): not a frame
-        s_gpu_sum_us += (long long)us;
-        s_gpu_n++;
-    }
-}
-
-// right before Present: this frame's drawing ends here
-static void gpu_timer_end() {
-    if (s_gpu_open < 0) return;
-    GpuTimer& q = s_gpu_timer[s_gpu_open];
-    s_ctx->End(q.t1);
-    s_ctx->End(q.disjoint);
-    q.state = 2;
-    s_gpu_open = -1;
-}
-
-// right after Present: the next frame's drawing starts here (skipped while every slot still waits for the GPU)
-static void gpu_timer_begin() {
-    if (s_gpu_timer_off || (!g_settings.show_fps && !timing_on())) return;
-    gpu_timer_read();
-    for (int i = 0; i < 4; i++) {
-        GpuTimer& q = s_gpu_timer[i];
-        if (q.state) continue;
-        if (!q.disjoint) {
-            D3D11_QUERY_DESC dj = {D3D11_QUERY_TIMESTAMP_DISJOINT, 0}, ts = {D3D11_QUERY_TIMESTAMP, 0};
-            if (FAILED(s_dev->CreateQuery(&dj, &q.disjoint)) || FAILED(s_dev->CreateQuery(&ts, &q.t0)) ||
-                FAILED(s_dev->CreateQuery(&ts, &q.t1))) {
-                s_gpu_timer_off = true;
-                return;
-            }
-        }
-        s_ctx->Begin(q.disjoint);
-        s_ctx->End(q.t0);
-        q.state = 1;
-        s_gpu_open = i;
-        return;
-    }
-}
-
-int present_gpu_us() {
-    if (sdl_gpu()) return -1; // SDL GPU has no timer queries
-    if (s_gpu_n) { s_gpu_last_us = (int)(s_gpu_sum_us / s_gpu_n); s_gpu_sum_us = 0; s_gpu_n = 0; }
-    return s_gpu_last_us;
-}
+// ---------------------------------------------------------------- the picture
+const char* present_backend() { return sdl_backend(); }
 
 // video memory this process holds on the adapter the game draws with (dedicated memory); -1: DXGI cannot say
 static IDXGIAdapter3* s_adapter3;
@@ -266,142 +171,18 @@ int present_vram_mb() {
     if (!s_adapter3 || FAILED(s_adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info))) return -1;
     return (int)(info.CurrentUsage >> 20);
 }
-
-ID3D11Device* d3d_device() { return s_dev; }
-ID3D11DeviceContext* d3d_context() { return s_ctx; }
-
-// tools/build_shaders.py precompiles the shaders with the same flags (fxc /O3): change both together
-ID3DBlob* d3d_compile(const char* src, const char* entry, const char* target) {
-    ID3DBlob* code = nullptr, * err = nullptr;
-    HRESULT hr = D3DCompile(src, strlen(src), nullptr, nullptr, nullptr, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &err);
-    if (FAILED(hr)) fatal("shader compile failed (%s): %s", entry, err ? (const char*)err->GetBufferPointer() : "?");
-    if (err) err->Release();
-    return code;
+double sdl_vram_budget() {
+    DXGI_QUERY_VIDEO_MEMORY_INFO info;
+    return s_adapter3 && SUCCEEDED(s_adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info)) ? (double)info.Budget : 0;
 }
 
-static bool sha256_hex(const void* data, size_t len, char out[65]) {
-    BCRYPT_ALG_HANDLE alg = nullptr;
-    BCRYPT_HASH_HANDLE h = nullptr;
-    unsigned char d[32];
-    bool ok = BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0)) &&
-              BCRYPT_SUCCESS(BCryptCreateHash(alg, &h, nullptr, 0, nullptr, 0, 0)) &&
-              BCRYPT_SUCCESS(BCryptHashData(h, (PUCHAR)data, (ULONG)len, 0)) &&
-              BCRYPT_SUCCESS(BCryptFinishHash(h, d, sizeof d, 0));
-    if (h) BCryptDestroyHash(h);
-    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
-    for (int i = 0; ok && i < 32; i++) snprintf(out + i * 2, 3, "%02x", d[i]);
-    return ok;
-}
-
-const DxbcSet* d3d_dxbc(const DxbcSet* set, const char* hlsl, const char* what) {
-    const char* force = getenv("TB_SHADER_SOURCE");
-    char sha[65] = "";
-    const char* why = !set ? "none in this build"
-                    : force && *force == '1' ? "TB_SHADER_SOURCE=1"
-                    : !sha256_hex(hlsl, strlen(hlsl), sha) ? "no SHA-256"
-                    : strcmp(sha, set->hlsl_sha256) ? "made from other HLSL" : nullptr;
-    if (why) plog("shaders: compiling the %s shaders (precompiled ones: %s)\n", what, why);
-    else plog("shaders: %s shaders precompiled\n", what);
-    return why ? nullptr : set;
-}
-
-ID3DBlob* d3d_shader(const DxbcSet* set, const char* hlsl, const char* entry, const char* target, const char* prefix) {
-    for (size_t i = 0; set && i < set->count; i++) {
-        const DxbcBlob& d = set->blobs[i];
-        if (strcmp(d.entry, entry) || strcmp(d.target, target) || strcmp(d.prefix, prefix)) continue;
-        ID3DBlob* b = nullptr;
-        if (FAILED(D3DCreateBlob(d.size, &b))) break;
-        memcpy(b->GetBufferPointer(), d.code, d.size);
-        return b;
-    }
-    if (set) plog("shaders: %s (%s) not precompiled, compiling it\n", entry, target);
-    return d3d_compile((std::string(prefix) + hlsl).c_str(), entry, target);
-}
-
-static const char* k_present_hlsl =
-#include "shaders/present_hlsl.inc"
-    ;
-// the same shaders precompiled (tools/build_shaders.py, with the Windows SDK's fxc); without them, or when they were
-// made from other HLSL, they are compiled at start
-#if __has_include("shaders/present_dxbc.inc")
-#include "shaders/present_dxbc.inc"
-static const DxbcSet* const k_present_dxbc = &k_dxbc_present;
-#else
-static const DxbcSet* const k_present_dxbc = nullptr;
-#endif
-
-// the driver was reset or updated, or the GPU went away: the player is told instead of a freeze or a crash
-[[noreturn]] static void device_lost() {
-    fatal("The graphics device was lost (driver reset or GPU removed, reason %08lX).\nPlease restart the game.",
-          (unsigned long)s_dev->GetDeviceRemovedReason());
-}
-// a swap chain call that failed: a lost device ends the game, anything else is logged (once per call)
-static void d3d_failed(HRESULT hr, const char* what) {
-    if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET || FAILED(s_dev->GetDeviceRemovedReason()))
-        device_lost();
-    log_once(what, "display: %s failed (%08lX)\n", what, (unsigned long)hr);
-}
-
-// false: no back buffer to draw into (d3d_show tries again each frame)
-static bool create_rtv() {
-    ID3D11Texture2D* bb = nullptr;
-    HRESULT hr = s_swap->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&bb);
-    if (SUCCEEDED(hr)) {
-        hr = s_dev->CreateRenderTargetView(bb, nullptr, &s_rtv);
-        bb->Release();
-    }
-    if (FAILED(hr)) {
-        s_rtv = nullptr;
-        d3d_failed(hr, "the back buffer");
-        return false;
-    }
-    return true;
-}
-
-static void resize_swapchain() {
-    if (!s_swap) return;
-    if (s_rtv) { s_rtv->Release(); s_rtv = nullptr; }
-    s_ctx->OMSetRenderTargets(0, nullptr, nullptr);
-    const HRESULT hr = s_swap->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, s_swap_flags);
-    if (FAILED(hr)) d3d_failed(hr, "resizing the swap chain"); // the buffers keep their size
-    create_rtv();
-}
-
-// fullscreen_resolution: that mode of the window's monitor, at the desktop's refresh rate when the monitor
-// has it at that size, else the highest; false = no choice made or no such mode (the desktop's mode stays)
-static bool chosen_mode(DXGI_MODE_DESC& out) {
-    const int w = g_settings.fullscreen_w, h = g_settings.fullscreen_h;
-    if (w <= 0 || h <= 0) return false;
-    IDXGIOutput* o = nullptr;
-    if (FAILED(s_swap->GetContainingOutput(&o))) return false;
-    std::vector<DXGI_MODE_DESC> modes;
-    UINT n = 0;
-    if (SUCCEEDED(o->GetDisplayModeList(DXGI_FORMAT_R8G8B8A8_UNORM, 0, &n, nullptr)) && n) {
-        modes.resize(n);
-        if (FAILED(o->GetDisplayModeList(DXGI_FORMAT_R8G8B8A8_UNORM, 0, &n, modes.data()))) n = 0;
-        modes.resize(n);
-    }
-    o->Release();
-    const long desk = platform_refresh_hz();
-    double best = -1;
-    for (const DXGI_MODE_DESC& m : modes) {
-        if ((int)m.Width != w || (int)m.Height != h || !m.RefreshRate.Denominator) continue;
-        double hz = (double)m.RefreshRate.Numerator / m.RefreshRate.Denominator;
-        double score = std::lround(hz) == desk ? 1e6 + hz : hz;
-        if (score > best) { best = score; out = m; }
-    }
-    if (best < 0) plog("display: the monitor has no %dx%d mode, fullscreen keeps the desktop's\n", w, h);
-    return best >= 0;
-}
-
-// Direct3D 12 through SDL has no exclusive fullscreen: the borderless window, on a screen switched to
+// display = fullscreen: SDL GPU has no exclusive mode on Windows, so it is the borderless window, on a screen switched to
 // fullscreen_resolution when one is chosen (Windows switches it back by itself if the game goes away)
 static void set_screen_mode(bool on) {
     static wchar_t device[CCHDEVICENAME]; // the screen switched, "" for none
     MONITORINFOEXW mi = {};
     mi.cbSize = sizeof mi;
     const HMONITOR mon = MonitorFromWindow(s_hwnd, MONITOR_DEFAULTTONEAREST);
-    s_exclusive = on;
     if (!on) {
         if (device[0]) ChangeDisplaySettingsExW(device, nullptr, nullptr, 0, nullptr);
         device[0] = 0;
@@ -428,85 +209,92 @@ static void set_screen_mode(bool on) {
                      mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED);
 }
 
-// exclusive fullscreen at the desktop's own mode or fullscreen_resolution; falls back to borderless if DXGI refuses
-static void set_exclusive(bool on) {
-    if (sdl_gpu()) { set_screen_mode(on); return; }
-    if (!s_swap) return;
-    HRESULT hr = s_swap->SetFullscreenState(on ? TRUE : FALSE, nullptr);
-    if (FAILED(hr) && on) { plog("display: exclusive fullscreen refused (%08lX), staying borderless\n", (unsigned long)hr); on = false; }
-    s_exclusive = on;
-    DXGI_MODE_DESC m;
-    if (on && chosen_mode(m)) {
-        // in exclusive mode ResizeTarget switches the screen to that mode; WM_SIZE then resizes the buffers
-        hr = s_swap->ResizeTarget(&m);
-        if (FAILED(hr)) plog("display: %ux%u refused (%08lX), fullscreen keeps the desktop's mode\n", m.Width, m.Height, (unsigned long)hr);
-        else plog("display: fullscreen %ux%u at %.2f Hz\n", m.Width, m.Height, (double)m.RefreshRate.Numerator / m.RefreshRate.Denominator);
-    }
-    resize_swapchain();
-}
-
-// ---------------------------------------------------------------- Direct3D 12, through SDL GPU (graphics_api)
-// SDL draws into the game's own window; its input, sound and messages stay the ones of this file. When it does not
-// start, or the start before this one ended before D3D12_FRAMES frames (a driver that crashed or hung),
-// the game goes back to Direct3D 11 and stays there until the player chooses again.
+// ---------------------------------------------------------------- SDL draws into the game's own window
+// Its input, sound and messages stay the ones of this file. What SDL draws with is the first of these that works; a
+// start that ended before TRIAL_FRAMES frames (a driver that crashed or hung) makes the next one begin a step further.
+enum { GPU_D3D12, GPU_VULKAN, GPU_PLAIN, GPU_STEPS }; // plain: no hardware renderer, only the software one's picture
+static const char* const k_steps[GPU_STEPS] = {"d3d12", "vulkan", "plain"};
 static SDL_Window* s_sdl_window; // s_hwnd, wrapped
 SDL_Window* sdl_window() { return s_sdl_window; }
 
-static const int D3D12_FRAMES = 120;
-static bool s_d3d12_trial; // the file below is there, for this start
-static std::string d3d12_trial_path() { return g_ini_path + ".d3d12"; } // holds the number of the process that is trying
+static const int TRIAL_FRAMES = 120;
+static const long long TRIAL_AGAIN = 7 * 24 * 3600; // after a week the first step gets another chance (a new driver)
+static int s_step;                 // what this start draws with
+static long long s_step_since;     // when an earlier start failed and left s_step to this one (0: none did)
+static bool s_trial;               // the file below holds this process, for this start
+static std::string trial_path() { return g_ini_path + ".gpu"; } // "step process since"; process 0: that step works
 
-static void d3d12_works() {
-    if (s_d3d12_trial) remove(d3d12_trial_path().c_str());
-    s_d3d12_trial = false;
-}
-
-// true when an earlier start died while trying (one of another game that is starting right now does not count)
-static bool d3d12_died() {
-    FILE* f = fopen(d3d12_trial_path().c_str(), "r");
-    if (!f) return false;
-    unsigned long pid = 0;
-    const bool read = fscanf(f, "%lu", &pid) == 1;
-    fclose(f);
-    if (!read || pid == GetCurrentProcessId()) return true;
-    const HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, pid);
-    const bool runs = p && WaitForSingleObject(p, 0) == WAIT_TIMEOUT;
-    if (p) CloseHandle(p);
-    return !runs;
-}
-
-static void d3d12_give_up(const char* why) {
-    plog("gpu: Direct3D 12 not used (%s), back to Direct3D 11\n", why);
-    if (sdl_gpu()) sdl_present_shutdown();
-    if (s_sdl_window) { SDL_DestroyWindow(s_sdl_window); s_sdl_window = nullptr; } // the window itself stays
-    g_sync_interval_max = 4; // DXGI's again
-    s_d3d12_trial = true;
-    d3d12_works(); // the file goes, also one of the start before
-    g_settings.graphics_api = GRAPHICS_D3D11;
-    settings_save(g_ini_path);
-    notice_show("Back to Direct3D 11\nDirect3D 12 did not start on this PC.", 10);
-}
-
-static bool d3d12_init() {
-    static const char* const force = getenv("TB_GPU_API"); // test harness: d3d11, d3d12
-    const bool want = force ? !strcmp(force, "d3d12") : g_settings.graphics_api == GRAPHICS_D3D12;
-    if (!want || g_settings.renderer != 1) return false;
-    if (d3d12_died()) { d3d12_give_up("the game stopped while starting with it"); return false; }
-    if (FILE* f = fopen(d3d12_trial_path().c_str(), "w")) {
-        fprintf(f, "%lu\n", GetCurrentProcessId());
+static void trial_write(int step, unsigned long pid) {
+    if (FILE* f = fopen(trial_path().c_str(), "w")) {
+        fprintf(f, "%d %lu %lld\n", step, pid, s_step_since);
         fclose(f);
-        s_d3d12_trial = true;
     }
-    SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1"); // as with Direct3D 11: SDL would hold it off
-    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) { d3d12_give_up(SDL_GetError()); return false; }
+}
+
+static void graphics_work() {
+    if (!s_trial) return;
+    s_trial = false;
+    if (s_step_since) trial_write(s_step, 0);
+    else remove(trial_path().c_str());
+}
+
+// the step to begin with, from the file an earlier start left
+static int trial_read() {
+    FILE* f = fopen(trial_path().c_str(), "r");
+    if (!f) return GPU_D3D12;
+    int step = 0;
+    unsigned long pid = 0;
+    long long since = 0;
+    const bool read = fscanf(f, "%d %lu %lld", &step, &pid, &since) == 3 && step >= 0 && step < GPU_STEPS;
+    fclose(f);
+    const long long now = (long long)time(nullptr);
+    if (!read || (since && (now < since || now - since > TRIAL_AGAIN))) return GPU_D3D12;
+    if (pid && pid != GetCurrentProcessId()) { // one that is starting right now, a second game, does not count
+        const HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, pid);
+        const bool runs = p && WaitForSingleObject(p, 0) == WAIT_TIMEOUT;
+        if (p) CloseHandle(p);
+        if (runs) pid = 0;
+    }
+    if (pid) {
+        plog("gpu: the game stopped while starting with %s\n", k_steps[step]);
+        step = std::min(step + 1, (int)GPU_PLAIN);
+        since = now;
+    }
+    s_step_since = since;
+    return step;
+}
+
+// what is drawn with from here on: `step`, or the first after it that works
+static bool graphics_start(int step) {
+    static const char* const fail = getenv("TB_GPU_FAIL"); // test harness: the steps that do not work, "d3d12,vulkan"
+    for (; step < GPU_STEPS; step++) {
+        s_step = step;
+        s_trial = true;
+        trial_write(step, GetCurrentProcessId());
+        if (fail && strstr(fail, k_steps[step])) plog("gpu: %s fails (TB_GPU_FAIL)\n", k_steps[step]);
+        else if (step == GPU_PLAIN) { if (sdl_plain_init()) return true; }
+        else {
+            sdl_present_init(step == GPU_D3D12);
+            if (sdl_gpu()) return true;
+        }
+        plog("gpu: %s not used\n", k_steps[step]);
+    }
+    return false;
+}
+
+static bool graphics_init() {
+    SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1"); // SDL would hold it off
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) return false;
     const SDL_PropertiesID p = SDL_CreateProperties();
     SDL_SetPointerProperty(p, SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER, s_hwnd);
     s_sdl_window = SDL_CreateWindowWithProperties(p);
     SDL_DestroyProperties(p);
-    if (!s_sdl_window) { d3d12_give_up(SDL_GetError()); return false; }
-    static const char* const fail = getenv("TB_GPU_FAIL"); // test harness: "device", "renderer"
-    if (!fail || strcmp(fail, "device")) sdl_present_init(true);
-    if (!sdl_gpu()) { d3d12_give_up("no device"); return false; }
+    if (!s_sdl_window) return false;
+    int first = trial_read();
+    if (const char* force = getenv("TB_GPU_API")) // test harness: one of k_steps to begin with
+        for (int i = 0; i < GPU_STEPS; i++)
+            if (!strcmp(force, k_steps[i])) first = i;
+    if (!graphics_start(first)) return false;
     // the FPS counter's video memory: the adapter SDL chooses too
     IDXGIFactory6* f6 = nullptr;
     if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory6), (void**)&f6))) {
@@ -516,424 +304,32 @@ static bool d3d12_init() {
     return true;
 }
 
-static bool d3d_init();
-Renderer* platform_d3d12_renderer(u16* vram) {
-    if (!sdl_gpu()) return nullptr;
-    static const char* const fail = getenv("TB_GPU_FAIL");
-    if (!fail || strcmp(fail, "renderer"))
-        if (Renderer* r = renderer_create_sdlgpu(vram)) return r;
-    d3d12_give_up("no renderer");
-    if (s_adapter3) { s_adapter3->Release(); s_adapter3 = nullptr; }
-    if (!d3d_init()) fatal("Direct3D 11 is not available");
+Renderer* renderer_create_hardware(u16* vram) {
+    if (g_settings.renderer != 1) return nullptr;
+    while (sdl_gpu()) {
+        static const char* const fail = getenv("TB_GPU_FAIL"); // "renderer": SDL GPU starts, its renderer does not
+        if (!fail || !strstr(fail, "renderer"))
+            if (Renderer* r = renderer_create_sdlgpu(vram)) return r;
+        plog("gpu: no renderer with %s\n", k_steps[s_step]);
+        sdl_present_shutdown();
+        if (!graphics_start(s_step + 1)) fatal("Windows gives the game no way to draw into its window (%s).", SDL_GetError());
+    }
+    if (s_step == GPU_PLAIN) notice_show("Simple graphics\nNeither Direct3D 12 nor Vulkan starts on this PC. A newer graphics driver may help.", 10);
     return nullptr;
 }
 
-static bool d3d_init() {
-    D3D_FEATURE_LEVEL fl = D3D_FEATURE_LEVEL_11_0;
-    UINT flags = 0;
-    // laptops with two GPUs: ask for the high-performance one (falls back to the default adapter)
-    IDXGIAdapter1* pick = nullptr;
-    IDXGIFactory6* f6 = nullptr;
-    if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory6), (void**)&f6))) {
-        f6->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, __uuidof(IDXGIAdapter1), (void**)&pick);
-        f6->Release();
-    }
-    HRESULT hr = D3D11CreateDevice(pick, pick ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, &fl, 1,
-                                   D3D11_SDK_VERSION, &s_dev, nullptr, &s_ctx);
-    if (FAILED(hr) && pick) hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, &fl, 1, D3D11_SDK_VERSION, &s_dev, nullptr, &s_ctx);
-    if (pick) pick->Release();
-    if (FAILED(hr)) return false;
-    IDXGIDevice* dxdev;
-    IDXGIAdapter* adapter;
-    IDXGIFactory2* factory;
-    s_dev->QueryInterface(__uuidof(IDXGIDevice), (void**)&dxdev);
-    // one frame in flight: a present shows up at the next refresh, so in-between frames land when they were meant to
-    IDXGIDevice1* dxdev1 = nullptr;
-    if (SUCCEEDED(dxdev->QueryInterface(__uuidof(IDXGIDevice1), (void**)&dxdev1))) { dxdev1->SetMaximumFrameLatency(1); dxdev1->Release(); }
-    dxdev->GetAdapter(&adapter);
-    DXGI_ADAPTER_DESC ad;
-    if (SUCCEEDED(adapter->GetDesc(&ad))) {
-        plog("gpu: %ls\n", ad.Description);
-        char name[256] = "";
-        WideCharToMultiByte(CP_UTF8, 0, ad.Description, -1, name, sizeof name - 1, nullptr, nullptr);
-        timing_gpu(name);
-    }
-    adapter->QueryInterface(__uuidof(IDXGIAdapter3), (void**)&s_adapter3); // the FPS counter's video memory
-    adapter->GetParent(__uuidof(IDXGIFactory2), (void**)&factory);
-    DXGI_SWAP_CHAIN_DESC1 sd = {};
-    sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    sd.SampleDesc.Count = 1;
-    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    // three: with one frame waiting for the next refresh (vsync), the GPU can still draw the next one; with two
-    // it would wait for the flip, and the emulator's own GPU work behind it (unlocked frame rate)
-    sd.BufferCount = 3;
-    sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-    IDXGIFactory5* f5 = nullptr;
-    BOOL tear = FALSE;
-    if (SUCCEEDED(factory->QueryInterface(__uuidof(IDXGIFactory5), (void**)&f5))) {
-        if (FAILED(f5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &tear, sizeof tear))) tear = FALSE;
-        f5->Release();
-    }
-    s_tearing = tear != FALSE;
-    s_swap_flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
-    if (s_tearing) s_swap_flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
-    sd.Flags = s_swap_flags;
-    hr = factory->CreateSwapChainForHwnd(s_dev, s_hwnd, &sd, nullptr, nullptr, &s_swap);
-    if (FAILED(hr)) { // as before: no flags
-        s_swap_flags = sd.Flags = 0;
-        s_tearing = false;
-        hr = factory->CreateSwapChainForHwnd(s_dev, s_hwnd, &sd, nullptr, nullptr, &s_swap);
-    }
-    factory->MakeWindowAssociation(s_hwnd, DXGI_MWA_NO_ALT_ENTER);
-    factory->Release();
-    adapter->Release();
-    dxdev->Release();
-    if (FAILED(hr)) return false;
-    // one frame in flight: the next frame's work starts when the frame before is shown (waited for after Present)
-    IDXGISwapChain2* sc2 = nullptr;
-    if ((s_swap_flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) &&
-        SUCCEEDED(s_swap->QueryInterface(__uuidof(IDXGISwapChain2), (void**)&sc2))) {
-        sc2->SetMaximumFrameLatency(1);
-        s_frame_wait = sc2->GetFrameLatencyWaitableObject();
-        sc2->Release();
-    }
-    if (s_frame_wait) WaitForSingleObjectEx(s_frame_wait, 100, TRUE); // its first signal: the first frame may start
-    plog("display: tearing with vsync off %s, frame latency %s\n", s_tearing ? "allowed" : "not available",
-         s_frame_wait ? "waitable" : "device");
-    if (!create_rtv()) return false;
-    const DxbcSet* pre = d3d_dxbc(k_present_dxbc, k_present_hlsl, "present");
-    ID3DBlob* vs = d3d_shader(pre, k_present_hlsl, "vs_main", "vs_5_0");
-    ID3DBlob* ps = d3d_shader(pre, k_present_hlsl, "ps_main", "ps_5_0");
-    ID3DBlob* po = d3d_shader(pre, k_present_hlsl, "ps_overlay", "ps_5_0");
-    s_dev->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &s_vs);
-    s_dev->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &s_ps);
-    s_dev->CreatePixelShader(po->GetBufferPointer(), po->GetBufferSize(), nullptr, &s_ps_overlay);
-    vs->Release();
-    ps->Release();
-    po->Release();
-    static const char* const fmv_entry[3] = {"ps_fmv_deblock", "ps_fmv_scale", "ps_fmv_sharpen"};
-    for (int i = 0; i < 3; i++) { // without them movies are shown as with fmv_filter = off
-        ID3DBlob* b = d3d_shader(pre, k_present_hlsl, fmv_entry[i], "ps_5_0");
-        if (FAILED(s_dev->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &s_ps_fmv[i])))
-            s_ps_fmv[i] = nullptr;
-        b->Release();
-    }
-    D3D11_BLEND_DESC bl = {};
-    bl.RenderTarget[0].BlendEnable = TRUE;
-    bl.RenderTarget[0].SrcBlend = bl.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
-    bl.RenderTarget[0].DestBlend = bl.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
-    bl.RenderTarget[0].BlendOp = bl.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-    bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-    s_dev->CreateBlendState(&bl, &s_blend_premul);
-    D3D11_SAMPLER_DESC smp = {};
-    smp.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
-    smp.AddressU = smp.AddressV = smp.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-    smp.MaxLOD = D3D11_FLOAT32_MAX;
-    s_dev->CreateSamplerState(&smp, &s_point);
-    smp.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
-    s_dev->CreateSamplerState(&smp, &s_linear);
-    D3D11_BUFFER_DESC bd = {};
-    bd.ByteWidth = 16;
-    bd.Usage = D3D11_USAGE_DEFAULT;
-    bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-    s_dev->CreateBuffer(&bd, nullptr, &s_cb);
-    return true;
-}
-
-static void capture_backbuffer() {
-    ID3D11Texture2D* bb = nullptr;
-    const HRESULT hr = s_swap->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&bb);
-    if (FAILED(hr)) { d3d_failed(hr, "the screenshot's back buffer"); return; }
-    D3D11_TEXTURE2D_DESC td;
-    bb->GetDesc(&td);
-    td.Usage = D3D11_USAGE_STAGING;
-    td.BindFlags = 0;
-    td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    td.MiscFlags = 0;
-    ID3D11Texture2D* st = nullptr;
-    if (SUCCEEDED(s_dev->CreateTexture2D(&td, nullptr, &st))) {
-        s_ctx->CopyResource(st, bb);
-        D3D11_MAPPED_SUBRESOURCE m;
-        if (SUCCEEDED(s_ctx->Map(st, 0, D3D11_MAP_READ, 0, &m))) {
-            shot_save((const u8*)m.pData, td.Width, td.Height, m.RowPitch);
-            s_ctx->Unmap(st, 0);
-        }
-        st->Release();
-    }
-    bb->Release();
-}
-
-// a chip over the window: the FPS counter in the top-left corner (show_fps), the notices at the top
-static void draw_overlay(const FpsOverlay* o, OverlayTex& t) {
-    if (!o || !s_ps_overlay || !s_blend_premul) return;
-    if (!t.tex || t.w != o->w || t.h != o->h) {
-        if (t.srv) t.srv->Release();
-        if (t.tex) t.tex->Release();
-        t.srv = nullptr;
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = o->w;
-        td.Height = o->h;
-        td.MipLevels = 1;
-        td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        D3D11_SUBRESOURCE_DATA init = {o->rgba, (UINT)o->w * 4, 0};
-        if (FAILED(s_dev->CreateTexture2D(&td, &init, &t.tex))) { t.tex = nullptr; return; }
-        s_dev->CreateShaderResourceView(t.tex, nullptr, &t.srv);
-        t.w = o->w;
-        t.h = o->h;
-        t.version = o->version;
-    }
-    if (!t.srv) return;
-    if (t.version != o->version) {
-        s_ctx->UpdateSubresource(t.tex, 0, nullptr, o->rgba, o->w * 4, 0);
-        t.version = o->version;
-    }
-    D3D11_VIEWPORT vp = {(float)o->x, (float)o->y, (float)o->w, (float)o->h, 0, 1};
-    s_ctx->RSSetViewports(1, &vp);
-    float rect[4] = {0, 0, 1, 1};
-    s_ctx->UpdateSubresource(s_cb, 0, nullptr, rect, 0, 0);
-    s_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-    s_ctx->IASetInputLayout(nullptr);
-    s_ctx->VSSetShader(s_vs, nullptr, 0);
-    s_ctx->VSSetConstantBuffers(0, 1, &s_cb);
-    s_ctx->PSSetShader(s_ps_overlay, nullptr, 0);
-    s_ctx->PSSetShaderResources(0, 1, &t.srv);
-    s_ctx->PSSetSamplers(0, 1, &s_point);
-    s_ctx->OMSetBlendState(s_blend_premul, nullptr, 0xFFFFFFFF);
-    s_ctx->OMSetDepthStencilState(nullptr, 0);
-    s_ctx->RSSetState(nullptr);
-    s_ctx->Draw(4, 0);
-    ID3D11ShaderResourceView* none = nullptr;
-    s_ctx->PSSetShaderResources(0, 1, &none);
-    s_ctx->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
-}
-
-void d3d_present_texture(ID3D11ShaderResourceView* srv, float u0, float v0, float u1, float v1, int src_w, int src_h, int native_h, bool enabled) {
-    g_sync_interval = 1;
-    d3d_show(srv, u0, v0, u1, v1, src_w, src_h, native_h, enabled);
-    platform_frame_pace();
-    platform_pump();
-}
-
-// the last picture shown, for platform_reshow (the texture keeps it while no frame runs)
-static struct { ID3D11ShaderResourceView* srv; float u0, v0, u1, v1; int w, h, native_h; bool enabled, exact, set; } s_last;
-static bool s_reshow, s_reshow_shot;
-
-bool d3d_show(ID3D11ShaderResourceView* srv, float u0, float v0, float u1, float v1, int src_w, int src_h, int native_h, bool enabled) {
-    if (!s_reshow) s_last = {srv, u0, v0, u1, v1, src_w, src_h, native_h, enabled, s_show_exact, true};
-    if (s_reenter_exclusive && s_focus) {
-        s_reenter_exclusive = false;
-        BOOL fs = FALSE;
-        if (SUCCEEDED(s_swap->GetFullscreenState(&fs, nullptr)) && !fs) set_exclusive(true);
-    }
-    int ww, wh;
-    platform_get_window_size(ww, wh);
-    if (ww <= 0 || wh <= 0) return false; // minimized: nothing to draw
-    if (!s_rtv && !create_rtv()) return false;
-    update_widescreen_factor(ww, wh);
-    update_screen_scale(ww, wh);
-    float black[4] = {0, 0, 0, 1};
-    s_ctx->OMSetRenderTargets(1, &s_rtv, nullptr);
-    s_ctx->ClearRenderTargetView(s_rtv, black);
-    if (enabled && srv && src_w > 0 && src_h > 0) {
-        double vw, vh;
-        picture_size(ww, wh, native_h, vw, vh);
-        D3D11_VIEWPORT vp = {(float)std::floor((ww - vw) / 2), (float)std::floor((wh - vh) / 2), (float)vw, (float)vh, 0, 1};
-        s_ctx->RSSetViewports(1, &vp);
-        float rect[4] = {u0, v0, u1, v1};
-        s_ctx->UpdateSubresource(s_cb, 0, nullptr, rect, 0, 0);
-        s_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-        s_ctx->IASetInputLayout(nullptr);
-        s_ctx->VSSetShader(s_vs, nullptr, 0);
-        s_ctx->VSSetConstantBuffers(0, 1, &s_cb);
-        s_ctx->PSSetShader(s_ps, nullptr, 0);
-        s_ctx->PSSetShaderResources(0, 1, &srv);
-        ID3D11SamplerState* smp = g_settings.bilinear && !s_show_exact ? s_linear : s_point;
-        s_ctx->PSSetSamplers(0, 1, &smp);
-        s_ctx->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
-        s_ctx->OMSetDepthStencilState(nullptr, 0);
-        s_ctx->RSSetState(nullptr);
-        s_ctx->Draw(4, 0);
-        ID3D11ShaderResourceView* none = nullptr;
-        s_ctx->PSSetShaderResources(0, 1, &none);
-    }
-    const FpsOverlay* hud[HUD_OVERLAYS] = {};
-    hud_modern_overlays(ww, wh, hud);
-    const FpsOverlay* tags[6] = {};
-    nametag_overlays(ww, wh, tags);
-    for (int i = 0; i < 6; i++) draw_overlay(tags[i], s_ov[i]); // under the HUD
-    for (int i = 0; i < HUD_OVERLAYS; i++) draw_overlay(hud[i], s_ov[11 + i]);
-    draw_overlay(fps_overlay(ww, wh), s_ov[6]);
-    draw_overlay(notice_overlay(ww, wh), s_ov[7]);
-    draw_overlay(ping_overlay(ww, wh), s_ov[8]);
-    draw_overlay(online_pause_overlay(ww, wh), s_ov[9]);
-    draw_overlay(build_hud_overlay(ww, wh), s_ov[10]);
-    if (s_reshow ? s_reshow_shot : shot_due()) capture_backbuffer();
-    gpu_timer_end();
-    LARGE_INTEGER p0, p1;
-    QueryPerformanceCounter(&p0);
-    const bool tear = !g_settings.vsync && s_tearing && !s_exclusive; // invalid in exclusive fullscreen
-    HRESULT pr = s_swap->Present(g_settings.vsync ? g_sync_interval : 0, tear ? DXGI_PRESENT_ALLOW_TEARING : 0);
-    if (pr == DXGI_ERROR_INVALID_CALL && tear) {
-        plog("display: present with tearing refused, vsync off no longer tears\n");
-        s_tearing = false;
-    }
-    if (s_frame_wait) WaitForSingleObjectEx(s_frame_wait, 100, TRUE); // once per Present, or latency creeps up
-    QueryPerformanceCounter(&p1);
-    g_present_wait = p1.QuadPart - p0.QuadPart;
-    g_present_waited += g_present_wait;
-    if (pr == DXGI_ERROR_DEVICE_REMOVED || pr == DXGI_ERROR_DEVICE_RESET) device_lost(); // driver crash or update
-    gpu_timer_begin();
-    if (!s_reshow) fps_frame_presented();
-    return true;
-}
-
 void platform_reshow(bool shot) {
-    if (sdl_gpu()) { sdl_reshow(shot); return; }
-    if (!s_last.set) return;
-    const long long wait = g_present_wait; // the pacing reads the real presents' only
-    s_reshow = true;
-    s_reshow_shot = shot;
-    s_show_exact = s_last.exact;
-    d3d_show(s_last.srv, s_last.u0, s_last.v0, s_last.u1, s_last.v1, s_last.w, s_last.h, s_last.native_h,
-             s_last.enabled);
-    s_show_exact = false;
-    s_reshow = false;
-    g_present_wait = wait;
+    if (sdl_gpu()) sdl_reshow(shot);
+    else sdl_plain_reshow(shot);
 }
 
-// a CPU-made picture into s_sw_tex
-static void sw_upload(const u32* rgba, int w, int h, int stride) {
-    if (w != s_sw_w || h != s_sw_h || !s_sw_tex) {
-        if (s_sw_srv) s_sw_srv->Release();
-        if (s_sw_tex) s_sw_tex->Release();
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = w;
-        td.Height = h;
-        td.MipLevels = 1;
-        td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DYNAMIC;
-        td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        td.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-        s_dev->CreateTexture2D(&td, nullptr, &s_sw_tex);
-        s_dev->CreateShaderResourceView(s_sw_tex, nullptr, &s_sw_srv);
-        s_sw_w = w;
-        s_sw_h = h;
-    }
-    D3D11_MAPPED_SUBRESOURCE m;
-    if (SUCCEEDED(s_ctx->Map(s_sw_tex, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-        for (int y = 0; y < h; y++) memcpy((u8*)m.pData + y * m.RowPitch, rgba + y * stride, w * 4);
-        s_ctx->Unmap(s_sw_tex, 0);
-    }
-}
-
-// the same through SDL GPU (Direct3D 12); false: not in use
-static bool sdl_image(const u32* rgba, int w, int h, int stride, bool enabled, bool movie) {
-    if (!sdl_present_image(rgba, w, h, stride, enabled, movie)) return false;
+static void present_image(const u32* rgba, int w, int h, int stride, bool enabled, bool movie) {
+    if (!sdl_present_image(rgba, w, h, stride, enabled, movie)) sdl_plain_image(rgba, w, h, stride, enabled);
     platform_frame_pace();
     platform_pump();
-    return true;
 }
-
-void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled) {
-    if (sdl_image(rgba, w, h, stride, enabled, false)) return;
-    sw_upload(rgba, w, h, stride);
-    d3d_present_texture(s_sw_srv, 0, 0, 1, 1, w, h, h, enabled);
-}
-
-static bool fmv_target(int i, int w, int h) {
-    if (s_fmv_tex[i] && s_fmv_w[i] == w && s_fmv_h[i] == h) return true;
-    if (s_fmv_rtv[i]) s_fmv_rtv[i]->Release();
-    if (s_fmv_srv[i]) s_fmv_srv[i]->Release();
-    if (s_fmv_tex[i]) s_fmv_tex[i]->Release();
-    s_fmv_rtv[i] = nullptr;
-    s_fmv_srv[i] = nullptr;
-    s_fmv_tex[i] = nullptr;
-    s_fmv_w[i] = s_fmv_h[i] = 0;
-    D3D11_TEXTURE2D_DESC td = {};
-    td.Width = w;
-    td.Height = h;
-    td.MipLevels = 1;
-    td.ArraySize = 1;
-    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_DEFAULT;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-    HRESULT hr = s_dev->CreateTexture2D(&td, nullptr, &s_fmv_tex[i]);
-    if (SUCCEEDED(hr)) hr = s_dev->CreateShaderResourceView(s_fmv_tex[i], nullptr, &s_fmv_srv[i]);
-    if (SUCCEEDED(hr)) hr = s_dev->CreateRenderTargetView(s_fmv_tex[i], nullptr, &s_fmv_rtv[i]);
-    if (FAILED(hr)) {
-        if (s_fmv_srv[i]) s_fmv_srv[i]->Release();
-        if (s_fmv_tex[i]) s_fmv_tex[i]->Release();
-        s_fmv_srv[i] = nullptr;
-        s_fmv_tex[i] = nullptr;
-        s_fmv_rtv[i] = nullptr;
-        log_once("gpu fmv", "gpu: no movie filter texture %dx%d (%08lX)\n", w, h, (unsigned long)hr);
-        return false;
-    }
-    s_fmv_w[i] = w;
-    s_fmv_h[i] = h;
-    return true;
-}
-
-static void fmv_pass(int i, ID3D11ShaderResourceView* src) {
-    s_ctx->OMSetRenderTargets(1, &s_fmv_rtv[i], nullptr);
-    D3D11_VIEWPORT vp = {0, 0, (float)s_fmv_w[i], (float)s_fmv_h[i], 0, 1};
-    s_ctx->RSSetViewports(1, &vp);
-    s_ctx->PSSetShader(s_ps_fmv[i], nullptr, 0);
-    s_ctx->PSSetShaderResources(0, 1, &src);
-    s_ctx->Draw(4, 0);
-    ID3D11ShaderResourceView* none = nullptr;
-    s_ctx->PSSetShaderResources(0, 1, &none);
-}
-
-// fmv_filter = sharp: the movie frame in s_sw_tex (w x h) through the three passes at the size the picture takes
-// in the window; nullptr (shown as it is) when the filter is off, missing, or the picture is not drawn larger
-static ID3D11ShaderResourceView* fmv_filter(int w, int h, int& ow, int& oh) {
-    if (!g_settings.fmv_sharp || !s_ps_fmv[0] || !s_ps_fmv[1] || !s_ps_fmv[2] || !s_sw_srv) return nullptr;
-    int ww, wh;
-    platform_get_window_size(ww, wh);
-    if (ww <= 0 || wh <= 0) return nullptr;
-    double vw, vh;
-    picture_size(ww, wh, h, vw, vh);
-    ow = std::min((int)std::lround(vw), 16384);
-    oh = std::min((int)std::lround(vh), 16384);
-    if (ow <= w && oh <= h) return nullptr;
-    if (!fmv_target(0, w, h) || !fmv_target(1, ow, oh) || !fmv_target(2, ow, oh)) return nullptr;
-    float rect[4] = {0, 0, 1, 1};
-    s_ctx->UpdateSubresource(s_cb, 0, nullptr, rect, 0, 0);
-    s_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-    s_ctx->IASetInputLayout(nullptr);
-    s_ctx->VSSetShader(s_vs, nullptr, 0);
-    s_ctx->VSSetConstantBuffers(0, 1, &s_cb);
-    s_ctx->PSSetSamplers(0, 1, &s_point);
-    s_ctx->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
-    s_ctx->OMSetDepthStencilState(nullptr, 0);
-    s_ctx->RSSetState(nullptr);
-    fmv_pass(0, s_sw_srv);
-    fmv_pass(1, s_fmv_srv[0]);
-    fmv_pass(2, s_fmv_srv[1]);
-    return s_fmv_srv[2];
-}
-
-void platform_present_movie(const u32* rgba, int w, int h, int stride, bool enabled) {
-    if (sdl_image(rgba, w, h, stride, enabled, true)) return;
-    sw_upload(rgba, w, h, stride);
-    int ow = 0, oh = 0;
-    ID3D11ShaderResourceView* f = enabled ? fmv_filter(w, h, ow, oh) : nullptr;
-    if (!f) {
-        d3d_present_texture(s_sw_srv, 0, 0, 1, 1, w, h, h, enabled);
-        return;
-    }
-    s_show_exact = true;
-    d3d_present_texture(f, 0, 0, 1, 1, ow, oh, h, enabled);
-    s_show_exact = false;
-}
+void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled) { present_image(rgba, w, h, stride, enabled, false); }
+void platform_present_movie(const u32* rgba, int w, int h, int stride, bool enabled) { present_image(rgba, w, h, stride, enabled, true); }
 
 void platform_show_window() {
     if (!s_hwnd) return;
@@ -952,8 +348,7 @@ void platform_hide_window() {
 }
 
 void platform_hold_frame() {
-    if (sdl_gpu()) sdl_submit(false);
-    else s_ctx->Flush(); // the frame's drawing goes to the GPU as a present would send it
+    sdl_submit(false); // the frame's drawing goes to the GPU as a present would send it
     platform_frame_pace();
     platform_pump();
 }
@@ -1029,7 +424,7 @@ void platform_set_title(const char* text) { if (s_hwnd) SetWindowTextA(s_hwnd, t
 
 bool platform_pump() {
     static int frames = 0;
-    if (s_d3d12_trial && ++frames > D3D12_FRAMES) d3d12_works();
+    if (s_trial && ++frames > TRIAL_FRAMES) graphics_work();
     MSG msg;
     while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) {
         TranslateMessage(&msg);
@@ -1310,16 +705,14 @@ bool platform_init() {
     s_hwnd = CreateWindowA("TeamBuddiesWnd", "Team Buddies", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                            r.right - r.left, r.bottom - r.top, nullptr, nullptr, wc.hInstance, nullptr);
     if (!s_hwnd) return false;
-    // test harness: TB_HIDDEN runs without showing the window (no focus taken), without sound and at low CPU
-    // and GPU priority, so a test doesn't disturb whoever is using the PC
+    // test harness: TB_HIDDEN runs without showing the window (no focus taken), without sound and at low
+    // priority, so a test doesn't disturb whoever is using the PC
     const bool hidden = hidden_run();
     if (!hidden) size_for_dpi(); // hidden test runs keep window_width x window_height pixels
     if (hidden) SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
     else if (!launcher_background()) ShowWindow(s_hwnd, SW_SHOW); // --background: shown when the match begins
-    if (!d3d12_init() && !d3d_init()) fatal("Direct3D 11 is not available");
+    if (!graphics_init()) fatal("Windows gives the game no way to draw into its window (%s).", SDL_GetError());
     if (hidden) {
-        IDXGIDevice* dx = nullptr;
-        if (s_dev && SUCCEEDED(s_dev->QueryInterface(__uuidof(IDXGIDevice), (void**)&dx))) { dx->SetGPUThreadPriority(-7); dx->Release(); }
         plog("hidden test run: no window, no sound, low priority\n");
     } else if (g_settings.display != DISPLAY_WINDOW && !launcher_background()) { // --background: at the match
         s_full_mode = g_settings.display;
@@ -1331,13 +724,10 @@ bool platform_init() {
 }
 
 void platform_shutdown() {
-    d3d12_works();
-    if (sdl_gpu()) {
-        set_screen_mode(false);
-        sdl_present_shutdown();
-    }
-    if (s_exclusive && s_swap) s_swap->SetFullscreenState(FALSE, nullptr); // DXGI requires leaving exclusive mode first
-    if (s_frame_wait) { CloseHandle(s_frame_wait); s_frame_wait = nullptr; }
+    graphics_work();
+    set_screen_mode(false);
+    sdl_present_shutdown();
+    sdl_plain_shutdown();
     if (s_src) s_src->DestroyVoice();
     if (s_master) s_master->DestroyVoice();
     if (s_xa) s_xa->Release();

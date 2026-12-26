@@ -1,4 +1,4 @@
-The xBR texture filter in runtime/gpu_d3d11.cpp is a port of:
+The xBR texture filter in runtime/shaders/gpu.hlsl is a port of:
 
 Hyllian's xBR-lv2 Shader
 

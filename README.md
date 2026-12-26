@@ -60,8 +60,8 @@ The **HUD** puts health above ammo at the bottom left and the timer at the top, 
 **HD graphics (BETA)** draw the ground, the scenery, the crates, the vehicles, the weapons and the effects in a new look. They are
 off at first: the switch is at the bottom of the launcher. Players with and without them can share a room.
 
-The hardware renderer uses Direct3D 11 on Windows and Vulkan on Linux and macOS; a software renderer (the one used
-without Vulkan drivers) draws the original picture.
+The hardware renderer uses Direct3D 12 on Windows (Vulkan where the graphics card lacks it) and Vulkan on Linux and
+macOS; a software renderer (the one used without either) draws the original picture.
 
 ## Supported disc
 
@@ -84,7 +84,7 @@ To build it yourself instead:
 
 | System | Build with | To play |
 |---|---|---|
-| **Windows** | `build.bat`, Visual Studio 2022 Build Tools (C++) | Windows 10/11 64-bit, a Direct3D 11 graphics card |
+| **Windows** | `build.bat`, Visual Studio 2022 Build Tools (C++) | Windows 10/11 64-bit, a graphics card with Direct3D 12 or Vulkan (without one, the original picture only) |
 | **Linux**<br>(experimental) | `./build.sh`, GCC or Clang and SDL 3.4 | x86-64, X11 or Wayland; Vulkan drivers for the hardware renderer |
 | **Mac**<br>(experimental) | `./build_mac.sh`, Apple clang, SDL 3.4 and MoltenVK | Apple Silicon (M1 or later), macOS 26 or newer |
 

@@ -72,28 +72,15 @@ rc() {
         /fo "$1" -- "${1%.res}.rc")
 }
 
-# the precompiled Direct3D shaders must be made from the HLSL the game embeds (as build.bat checks); the Direct3D 12
-# ones must be there, the game cannot compile those itself
+# the precompiled Direct3D 12 shaders must be made from the HLSL at hand (as build.bat checks)
 shaders() {
     for s in gpu present; do
         u=$(echo "$s" | tr a-z A-Z)
-        hs=$(sed -n "s/^#define ${u}_HLSL_SHA256 \"\\(.*\\)\"/\\1/p" "$ROOT/runtime/shaders/${s}_hlsl.inc")
-        if [ -f "$ROOT/runtime/shaders/${s}_dxbc.inc" ]; then
-            ds=$(sed -n "s/^#define ${u}_DXBC_SHA256 \"\\(.*\\)\"/\\1/p" "$ROOT/runtime/shaders/${s}_dxbc.inc")
-            if [ "$ds" != "$hs" ]; then
-                echo "error: runtime/shaders/${s}_dxbc.inc was not made from the HLSL in runtime/shaders/${s}_hlsl.inc"
-                echo "       run tools/build_shaders.py (it needs fxc.exe from the Windows SDK), then build again"
-                exit 1
-            fi
-        else
-            echo "note: no runtime/shaders/${s}_dxbc.inc, the game compiles those shaders at start"
-        fi
-        ds=none
-        [ ! -f "$ROOT/runtime/sdl/shaders_d3d12.inc" ] ||
-            ds=$(sed -n "s/^#define ${u}_D3D12_SHA256 \"\\(.*\\)\"/\\1/p" "$ROOT/runtime/sdl/shaders_d3d12.inc")
-        if [ "$ds" != "$hs" ]; then
-            echo "error: runtime/sdl/shaders_d3d12.inc is missing or was not made from the HLSL in runtime/shaders/${s}_hlsl.inc"
-            echo "       run tools/build_shaders.py, then build again"
+        hs=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], encoding="utf-8").read().encode()).hexdigest())' \
+            "$ROOT/runtime/shaders/$s.hlsl")
+        if ! grep -q "^#define ${u}_D3D12_SHA256 \"$hs\"" "$ROOT/runtime/sdl/shaders_d3d12.inc"; then
+            echo "error: runtime/sdl/shaders_d3d12.inc is missing or was not made from runtime/shaders/$s.hlsl"
+            echo "       run tools/build_shaders.py (it needs fxc.exe from the Windows SDK), then build again"
             exit 1
         fi
     done
@@ -130,8 +117,9 @@ if [ "$MODE" != launcher ]; then
     echo "=== compiling runtime"
     rm -f "$OBJ/"*.obj
     set --
-    # with the SDL GPU renderer of Linux and macOS, which draws with Direct3D 12 here (the setting graphics_api)
-    for f in "$ROOT/runtime/"*.cpp "$ROOT/runtime/sdl/gpu_sdlgpu.cpp" "$ROOT/runtime/sdl/sdl_present.cpp"; do
+    # with the SDL GPU renderer of Linux and macOS, which draws with Direct3D 12 here, or else Vulkan
+    for f in "$ROOT/runtime/"*.cpp "$ROOT/runtime/sdl/gpu_sdlgpu.cpp" "$ROOT/runtime/sdl/sdl_present.cpp" \
+        "$ROOT/runtime/sdl/sdl_plain.cpp"; do
         [ "$(basename "$f")" = recomp.cpp ] || set -- "$@" "$f"
     done
     compile "$OBJ" "$@"

@@ -8,7 +8,7 @@
 #                         (the pre-push hook and CI), and the boundaries of tools/arch_policy.json (tools/check_arch.py,
 #                         with its tests)
 # fast looks at the staged files in a commit (CHECK_FILES=staged, the hook's default) or at every tracked file
-# (CHECK_FILES=all, the default otherwise). CXX (default c++) and JOBS can be set. The four Windows-only runtime files
+# (CHECK_FILES=all, the default otherwise). CXX (default c++) and JOBS can be set. The three Windows-only runtime files
 # are left out, as in build.sh: CI compiles them on Windows.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -54,19 +54,17 @@ for f in tools/*.py; do
 done
 
 echo "=== shader includes match the HLSL"
-# build.bat makes the same comparison; the hash is the one tools/build_shaders.py writes (the text with \n line ends)
+# the hash is the one tools/build_shaders.py writes (the text with \n line ends)
 "$PYTHON" - <<'EOF' || fail "shader includes out of date: run tools/build_shaders.py"
 import hashlib, re, sys
 ok = True
 for name in ("gpu", "present"):
     sha = hashlib.sha256(open("runtime/shaders/%s.hlsl" % name, encoding="utf-8").read().encode("utf-8")).hexdigest()
-    for kind, path in (("hlsl", "runtime/shaders/%s_hlsl.inc" % name), ("dxbc", "runtime/shaders/%s_dxbc.inc" % name),
-                       ("d3d12", "runtime/sdl/shaders_d3d12.inc")):
-        inc = open(path, encoding="utf-8").read()
-        m = re.search(r'#define %s_%s_SHA256 "([0-9a-f]+)"' % (name.upper(), kind.upper()), inc)
-        if not m or m.group(1) != sha:
-            print("%s was not made from runtime/shaders/%s.hlsl" % (path, name))
-            ok = False
+    path = "runtime/sdl/shaders_d3d12.inc"
+    m = re.search(r'#define %s_D3D12_SHA256 "([0-9a-f]+)"' % name.upper(), open(path, encoding="utf-8").read())
+    if not m or m.group(1) != sha:
+        print("%s was not made from runtime/shaders/%s.hlsl" % (path, name))
+        ok = False
 sys.exit(0 if ok else 1)
 EOF
 
@@ -127,11 +125,11 @@ check() {
 check recomp "" recomp/recomp.cpp recomp/make_game.cpp
 check server "" server/tbmatch.cpp
 
-# the Windows-only parts (Win32, Direct3D 11) are replaced by runtime/sdl, as in build.sh and build_mac.sh
+# the Windows-only parts (Win32) are replaced by runtime/sdl, as in build.sh and build_mac.sh
 set --
 for f in runtime/*.cpp runtime/sdl/*.cpp; do
     case "$(basename "$f")" in
-    platform.cpp | gpu_d3d11.cpp | icon_atlas.cpp | netplay_ui.cpp) ;;
+    platform.cpp | icon_atlas.cpp | netplay_ui.cpp) ;;
     *) set -- "$@" "$f" ;;
     esac
 done

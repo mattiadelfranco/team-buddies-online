@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed
+- Windows: the game always draws with **SDL on Direct3D 12** now, the same way of drawing as on Mac and Linux; the Direct3D 11
+  renderer and the *Graphics system* choice in the launcher are gone. Where Direct3D 12 does not start the game goes on by itself with
+  Vulkan, with the same picture and HD. A PC with neither shows the original picture, without high resolution and HD, and says so.
+- Windows: on a graphics card with little memory the resolution and the anti-aliasing are lowered to what fits, as Direct3D 11 did.
+- `timing.txt` and the FPS counter no longer have the graphics card's own time, which SDL does not report.
+
 ### Fixed
 - Story: the missions that count something (*That's Rubbish* and seven more) show their counter again, with a picture of what they
   count. Its number was written over the ammunition's, which looked as if it never ran down.
