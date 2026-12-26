@@ -291,7 +291,8 @@ void build_hud_input() {
     }
     // the command goes out as this frame's input of this machine's pad
     if (s_cmd) {
-        g_pads[0].buttons = (u16)((g_pads[0].buttons & ~(DPAD | SHAPES)) | DPAD | (s_cmd << 12));
+        // without SELECT, the mark of a buddy pick (buddy_pick.cpp)
+        g_pads[0].buttons = (u16)((g_pads[0].buttons & ~(DPAD | SHAPES | PAD_SELECT)) | DPAD | (s_cmd << 12));
         plog("build hud: command %d sent (item now %d%s)\n", s_cmd, item, free ? ", free build" : "");
         s_cmd = 0;
     }

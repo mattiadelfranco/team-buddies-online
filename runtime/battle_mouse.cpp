@@ -174,6 +174,7 @@ void battle_mouse_apply() {
     for (int p = 0; p < 8; p++) {
         const u16 w = (u16)((g_pads[p].rx << 8 | g_pads[p].ry) ^ 0x8080);
         s_word[p] = here && (w & AIM_SET) ? w : 0;
+        if (!here && next_battle_pad(g_pads[p])) continue; // online_menu.cpp reads it
         g_pads[p].rx = g_pads[p].ry = 0x80;
     }
     s_aimed = s_faked = 0;
