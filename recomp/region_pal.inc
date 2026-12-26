@@ -126,8 +126,11 @@ static Patch k_patches[] = {
     // the end of a battle and its set-up stop the motors of four pads
     {"GAME", 0x800F0C08u, nullptr, "if (g_six) six_motors_off();"},
     {"ENG", 0x800A4BECu, nullptr, "if (g_six) six_motors_off();"},
-    // a crate with a buddy: the 24 places for units (below) are shared by five or six teams
-    {"ENG", 0x800738F0u, nullptr, "if (g_six && !six_room(c->r[17])) c->r[3] = 0;"},
+    // a crate with a buddy: the battle's most buddies a team, 4 in the game (six.cpp team_room); the places for units (below)
+    // are shared by five or six teams
+    {"ENG", 0x800738F0u, nullptr, "c->r[3] = team_room(c->r[17], mem_read32(c->r[2] + 84u));"},
+    // how many buddies a computer's team has, as it weighs what to build: at 4 it wants no more
+    {"GAME", 0x800CA498u, nullptr, "c->r[5] = team_known(c->r[5]);"},
     // a team filled up (BOMB-BALL: 3 at the start and after a goal) gets its share of the 24 places at most, and no unit
     // comes out of an object (ENG 80064B18) when no place is left
     {"ENG", 0x80079F7Cu, "c->r[5] + 0u", "(g_six ? six_fill(c) : c->r[5] + 0u)"},
@@ -212,30 +215,32 @@ static Patch k_patches[] = {
     // at SIX_UNITS (runtime/rec.h), 24 places: six teams of four. Every function that finds a unit from its place number
     // (unit = 80110058 + place * 932) gets the new address; the list gets 24 places, the units 8 more colour tables
     // (CLUTs), and the loops that make and unmake them at the start and end of the game run over 24.
-    {"ENG", 0x8008BAF0u, "c->r[2] + 9452u", "(g_six ? SIX_UNITS : c->r[2] + 9452u)"},
-    {"ENG", 0x8008C24Cu, "c->r[2] + 9452u", "(g_six ? SIX_UNITS : c->r[2] + 9452u)"},
-    {"GAME", 0x800E3474u, "c->r[2] + 9452u", "(g_six ? SIX_UNITS : c->r[2] + 9452u)"},
-    {"GAME", 0x800E3670u, "c->r[4] + 9452u", "(g_six ? SIX_UNITS : c->r[4] + 9452u)"},
-    {"GAME", 0x800E3920u, "c->r[3] + 9452u", "(g_six ? SIX_UNITS : c->r[3] + 9452u)"},
-    {"GAME", 0x800E39E4u, "c->r[2] + 9452u", "(g_six ? SIX_UNITS : c->r[2] + 9452u)"},
-    {"GAME", 0x800E3DD8u, "c->r[3] + 9452u", "(g_six ? SIX_UNITS : c->r[3] + 9452u)"},
-    {"GAME", 0x800E40BCu, "c->r[2] + 9452u", "(g_six ? SIX_UNITS : c->r[2] + 9452u)"},
-    {"GAME", 0x800E42E0u, "c->r[2] + 9452u", "(g_six ? SIX_UNITS : c->r[2] + 9452u)"},
-    {"GAME", 0x800E4334u, "c->r[2] + 9452u", "(g_six ? SIX_UNITS : c->r[2] + 9452u)"},
-    {"TUTO", 0x8011C340u, "c->r[2] + 9452u", "(g_six ? SIX_UNITS : c->r[2] + 9452u)"},
-    {"TUTO", 0x8011C4ECu, "c->r[2] + 9452u", "(g_six ? SIX_UNITS : c->r[2] + 9452u)"},
-    {"TUTO", 0x8011D35Cu, "c->r[2] + 9452u", "(g_six ? SIX_UNITS : c->r[2] + 9452u)"},
-    {"TUTO", 0x8011D67Cu, "c->r[2] + 9452u", "(g_six ? SIX_UNITS : c->r[2] + 9452u)"},
-    {"GAME", 0x800E3414u, "0x10u", "(g_six ? SIX_UNIT_PLACES : 0x10u)"},
-    {"GAME", 0x800E3464u, "0x21u", "((g_six ? SIX_UNIT_PLACES : 0x10u) + 8u + NPC_PLACES)"},   // and the placed units' (below)
-    {"GAME", 0x800E346Cu, "0xFu", "(g_six ? SIX_UNIT_PLACES - 1u : 0xFu)"},
-    {"GAME", 0x800E42E4u, "0xFu", "(g_six ? SIX_UNIT_PLACES - 1u : 0xFu)"},
-    {"GAME", 0x800E4340u, "14912u", "(g_six ? SIX_UNIT_PLACES * 932u : 14912u)"},
+    {"ENG", 0x8008BAF0u, "c->r[2] + 9452u", "(units_moved() ? units_at() : c->r[2] + 9452u)"},
+    {"ENG", 0x8008C24Cu, "c->r[2] + 9452u", "(units_moved() ? units_at() : c->r[2] + 9452u)"},
+    {"GAME", 0x800E3474u, "c->r[2] + 9452u", "(units_moved() ? units_at() : c->r[2] + 9452u)"},
+    {"GAME", 0x800E3670u, "c->r[4] + 9452u", "(units_moved() ? units_at() : c->r[4] + 9452u)"},
+    {"GAME", 0x800E3920u, "c->r[3] + 9452u", "(units_moved() ? units_at() : c->r[3] + 9452u)"},
+    {"GAME", 0x800E39E4u, "c->r[2] + 9452u", "(units_moved() ? units_at() : c->r[2] + 9452u)"},
+    {"GAME", 0x800E3DD8u, "c->r[3] + 9452u", "(units_moved() ? units_at() : c->r[3] + 9452u)"},
+    {"GAME", 0x800E40BCu, "c->r[2] + 9452u", "(units_moved() ? units_at() : c->r[2] + 9452u)"},
+    {"GAME", 0x800E42E0u, "c->r[2] + 9452u", "(units_moved() ? units_at() : c->r[2] + 9452u)"},
+    {"GAME", 0x800E4334u, "c->r[2] + 9452u", "(units_moved() ? units_at() : c->r[2] + 9452u)"},
+    {"TUTO", 0x8011C340u, "c->r[2] + 9452u", "(units_moved() ? units_at() : c->r[2] + 9452u)"},
+    {"TUTO", 0x8011C4ECu, "c->r[2] + 9452u", "(units_moved() ? units_at() : c->r[2] + 9452u)"},
+    {"TUTO", 0x8011D35Cu, "c->r[2] + 9452u", "(units_moved() ? units_at() : c->r[2] + 9452u)"},
+    {"TUTO", 0x8011D67Cu, "c->r[2] + 9452u", "(units_moved() ? units_at() : c->r[2] + 9452u)"},
+    {"GAME", 0x800E3414u, "0x10u", "(units_moved() ? units_places() : 0x10u)"},
+    {"GAME", 0x800E3464u, "0x21u", "((units_moved() ? units_places() : 0x10u) + 8u + NPC_PLACES)"},   // and the placed units' (below)
+    {"GAME", 0x800E346Cu, "0xFu", "(units_moved() ? units_places() - 1u : 0xFu)"},
+    {"GAME", 0x800E42E4u, "0xFu", "(units_moved() ? units_places() - 1u : 0xFu)"},
+    {"GAME", 0x800E4340u, "14912u", "(units_moved() ? units_places() * 932u : 14912u)"},
     // online: the radar's mark functions (entry hooks below) before they return
     {"ENG", 0x8008B50Cu, nullptr, "online_radar_mark_end();"},
     {"ENG", 0x8008B7D4u, nullptr, "online_radar_mark_end();"},
     // the mouse aims (battle_mouse.cpp): a buddy that walks almost straight ahead does not look as if he walked backwards
     {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
+    // a player goes on to his next buddy (ENG 800A0454, s3 the player): the one whose pod was clicked (buddy_pick.cpp)
+    {"ENG", 0x800A04E0u, nullptr, "c->r[16] = buddy_pick_next(c->r[19], c->r[16]);"},
     // the menus the port draws (hd_front.cpp): their frame begins, and is built, before it is sent
     {"MNU", 0x800C5C50u, nullptr, "hd_front_begin();"},
     {"MNU", 0x800C5D54u, nullptr, "hd_front_end();"},
@@ -418,6 +423,8 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8007B2A0u, "if (g_six) six_kill_reset();"},
     {"ENG", 0x800A4568u, "if (g_six) six_humans(c);"},
     {"ENG", 0x800A4CECu, "if (g_six) six_pad_index(c);"},
+    // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
+    {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
     {"GAME", 0x800E3650u, "if (g_six) six_unit();"},
     {"GAME", 0x800F09E0u, "if (g_six && six_not_over(c)) return;"}, // a Death Match ends with one team left
     // online TEAM SELECT: no strength stars (full strength for all); with 5 or 6 players the screen's panels and
@@ -490,7 +497,7 @@ static Hook k_call_hooks[] = {
     // the mouse aims (battle_mouse.cpp): a view's camera is set; a player's unit has read its pad; it has
     // moved and its pose is next; the target found for it
     {"ENG", 0x800A5A60u, "mouse_aim_view(c->r[19]);"},
-    {"ENG", 0x80055BD8u, "mouse_aim_unit(c->r[17]);"},
+    {"ENG", 0x80055BD8u, "buddy_pick_unit(c->r[17]); mouse_aim_unit(c->r[17]);"},
     {"ENG", 0x80056558u, "c->r[19] &= mouse_aim_pose(c->r[17]);"},
     {"ENG", 0x8005A45Cu, "c->r[2] = mouse_aim_target(c->r[16], c->r[2]);"},
     // a vehicle came out of a crate: a turret gets the team of who broke it (turret_kit.cpp)

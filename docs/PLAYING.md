@@ -145,7 +145,8 @@ the controllers go to the others; with one for each, player 1 has both the keybo
 teams*: how many (*Auto* fills the map). A map has room for as many teams as it has bases, players and computer teams
 together: 2 to 4 on the game's own maps, up to 6 on a custom level whose maker placed that many. Then the battle type,
 map (the ones with enough bases), limit and toys (*Map's default*: the ones made for that map, or those of the
-world it is from), and *Start battle*: the game opens
+world it is from), *Max buddies* (the most a team can have: 4 as in the original, 5 or 6; it starts at what the
+map says) and *Start battle*: the game opens
 straight in it, the screen split between the players, and the page comes back when the battle ends.
 
 ## Online play (2-6 players)
@@ -175,7 +176,7 @@ Command line: `--quick [port]`, `--room [port]`, `--listed [port]`, `--code <COD
 `--exit-after-session` (leaving the waiting room or the session closes the game instead of restarting it offline).
 
 The waiting room shows in the launcher (the game runs it unseen): the room code, the players, quick chat, and for
-the host the battle (type, map, limit and toys, the maps that fit the room's players), the rules (radar, the
+the host the battle (type, map, limit, toys and the most buddies a team can have, the maps that fit the room's players), the rules (radar, the
 others' health and buddies) and *Start match*. Every player's game then goes through BATTLE SELECT and TEAM SELECT
 by itself and opens in the battle. After the battle (and its results) the game window goes away and the launcher
 shows the room again: the host picks the next battle and presses *Next battle*, and every game opens straight in

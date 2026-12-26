@@ -708,7 +708,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ONL_ROOM = 810, // + 0..11: the listed rooms' Join buttons
     ID_ONL_START = 830, ID_ONL_LEAVE, ID_ONL_EMOTE, // ID_ONL_EMOTE + 0..3: quick chat
     ID_ONL_CHAT = 836, ID_ONL_SEND,                   // the room's typed chat
-    ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, // the host's battle and rules
+    ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, ID_BT_BUDDIES, // the host's battle and rules
     ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_SOLO, ID_SOLO_CPUS, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE, ID_TOYS_CLOSE,
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY, ID_ED_AI,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
@@ -2028,8 +2028,9 @@ static bool story_level(int m) {
 }
 static const int kLimitPoints = 4;   // the last of the limits: a score to reach, not a time
 static const int kToysMap = 25;   // the map's own toys, past the game's 25 choices (runtime/psx.h TOYS_MAP)
-struct BattlePick { int type = 0, map = 0, limit = 1, toys = kToysMap; };
+struct BattlePick { int type = 0, map = 0, limit = 1, toys = kToysMap, buddies = 0; }; // buddies: the most a team can have, 0 as the map says
 static BattlePick s_pick;
+static int s_pick_map_buddies;     // what the map said when they were picked
 static unsigned long long s_pick_at;
 
 static std::wstring map_name(int m) {
@@ -2270,6 +2271,17 @@ static std::wstring toys_name(int choice) {
     const BattleCatalog& c = room_battles();
     return choice == kToysMap ? L"Map's default" : choice >= 0 && choice < (int)c.toys.size() ? plat::from_utf8(c.toys[choice]) : L"";
 }
+// the most buddies a team can have on a map: a custom level may say 5 or 6
+static int map_buddies(int map) {
+    for (const auto& b : room_battles().buddies) if (b.first == map) return std::clamp(b.second, 4, 6);
+    return 4;
+}
+// ... in the battle: what was picked, as long as the map does not say another number than the one it was picked on
+static int pick_buddies() {
+    const int own = map_buddies(s_pick.map);
+    if (own != s_pick_map_buddies) { s_pick_map_buddies = own; s_pick.buddies = 0; }
+    return s_pick.buddies ? s_pick.buddies : own;
+}
 // how long a limit is, or the score it stands for: "SHORT  5:00"
 static std::wstring limit_name(int limit, int type) {
     const BattleCatalog& c = room_battles();
@@ -2374,7 +2386,7 @@ static void pick_send(const BattleCatalog& c, int players, int cpus) {
             if (map_fits(c, m, s_pick.type, players)) { s_pick.map = m; break; }
     const bool ok = map_fits(c, s_pick.map, s_pick.type, players);
     char line[64];
-    if (ok) snprintf(line, sizeof line, "battle %d %d %d %d %d", s_pick.type, s_pick.map, s_pick.limit, s_pick.toys, cpus);
+    if (ok) snprintf(line, sizeof line, "battle %d %d %d %d %d %d", s_pick.type, s_pick.map, s_pick.limit, s_pick.toys, cpus, pick_buddies());
     else snprintf(line, sizeof line, "battle off"); // no map of that type for this many: the players pick in the game
     if (s_pick_sent != line || plat::ticks_ms() - s_pick_at > 2000) {
         room_link_send(line);
@@ -2395,17 +2407,19 @@ static void rules_send(bool now = false) {
 }
 
 // the second row: the host's rules for the match (online_radar, online_stats, online_referee in the ini)
+static const float kBuddiesW = 84;   // Max buddies, at the end of this row (page_battle draws it)
 static void page_rules(Rc r, const RoomView& v) {
     using namespace ui;
+    if (v.host || (v.between && v.me == 0)) r.w -= kBuddiesW + 12;
     if (!v.host) {
         text(L"The host also decides what the radar shows and whether the player list shows everyone's health and buddies.",
              {r.x, r.y + 8, r.w, 40}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
         return;
     }
-    const float gap = 12, w = (r.w - 3 * gap) / 4;
+    const float gap = 12, w = 160, sw = 142, on_off = 84, rx = r.x + w + sw + 2 * gap, hx = rx + on_off + gap, hw = r.r() - hx;
     const bool live = v.stage == 4 || v.stage == 3 || v.stage == 2 || v.stage == 1;
     text(L"Radar", {r.x, r.y, w, 18}, F_LABEL_SMALL, col::on_surface_variant);
-    text(L"Others' health and buddies", {r.x + w + gap, r.y, 2 * w, 18}, F_LABEL_SMALL, col::on_surface_variant);
+    text(L"Others' health and buddies", {r.x + w + gap, r.y, sw + gap, 18}, F_LABEL_SMALL, col::on_surface_variant);
     // the order on screen: the default first
     static const int k_radar[] = {1, 2, 0};
     std::vector<std::wstring> radar = {L"Map and bases", L"Everything", L"Off"};
@@ -2414,13 +2428,13 @@ static void page_rules(Rc r, const RoomView& v) {
     if (dropdown(ID_BT_RADAR, {r.x, r.y + 20, w, 40}, radar, rv, live)) { g_settings.online_radar = k_radar[rv]; save(); }
     std::vector<std::wstring> stats = {L"Hidden", L"Shown"};
     int sv = g_settings.online_stats ? 1 : 0;
-    if (dropdown(ID_BT_STATS, {r.x + w + gap, r.y + 20, w, 40}, stats, sv, live)) { g_settings.online_stats = sv == 1; save(); }
+    if (dropdown(ID_BT_STATS, {r.x + w + gap, r.y + 20, sw, 40}, stats, sv, live)) { g_settings.online_stats = sv == 1; save(); }
     // the match server as input referee: on by default; off, the players' games agree among themselves (with it every
     // frame waits for the server, and a player ~300 ms away is dropped)
-    text(L"Server referee", {r.x + 2 * (w + gap), r.y, w, 18}, F_LABEL_SMALL, col::on_surface_variant);
+    text(L"Server referee", {rx, r.y, on_off, 18}, F_LABEL_SMALL, col::on_surface_variant);
     std::vector<std::wstring> referee = {L"Off", L"On"};
     int fv = g_settings.online_referee ? 1 : 0;
-    if (dropdown(ID_BT_REFEREE, {r.x + 2 * (w + gap), r.y + 20, w, 40}, referee, fv, live)) {
+    if (dropdown(ID_BT_REFEREE, {rx, r.y + 20, on_off, 40}, referee, fv, live)) {
         g_settings.online_referee = fv == 1;
         save();
     }
@@ -2431,8 +2445,8 @@ static void page_rules(Rc r, const RoomView& v) {
     const std::wstring hint = g_settings.online_referee
                                   ? L"Referee on: every frame waits for the server, far players get dropped"
                                   : k_radar_sub[std::clamp(g_settings.online_radar, 0, 2)];
-    const float hy = std::max(r.y, std::min(r.y + 14, r.y + r.h - text_height(hint, F_BODY_SMALL, w)));
-    text(hint, {r.x + 3 * (w + gap), hy, w, r.y + r.h - hy}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
+    const float hy = std::max(r.y, std::min(r.y + 14, r.y + r.h - text_height(hint, F_BODY_SMALL, hw)));
+    text(hint, {hx, hy, hw, r.y + r.h - hy}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
     rules_send();
 }
 
@@ -2452,6 +2466,7 @@ static void page_battle(Rc r, const RoomView& v) {
             if (v.pick[4] == kToysMap) what += L"  \u00B7  Map's default toys";
             else if (c.have && v.pick[4] >= 0 && v.pick[4] < 25) what += L"  \u00B7  " + plat::from_utf8(c.toys[v.pick[4]]);
             if (v.pick[5] > 0) what += L"  \u00B7  " + std::to_wstring(v.pick[5]) + (v.pick[5] == 1 ? L" computer team" : L" computer teams");
+            if (v.pick[6] > 4) what += L"  \u00B7  Up to " + std::to_wstring(v.pick[6]) + L" buddies a team";
             text(what, {r.x, r.y + 26, r.w, 26}, F_TITLE, col::on_surface);
             text(L"The host's choice so far.", {r.x, r.y + 56, r.w, 20}, F_BODY_SMALL, col::on_surface_variant);
             return;
@@ -2505,8 +2520,14 @@ static void page_battle(Rc r, const RoomView& v) {
     text(toys_name(s_pick.toys), {at[3].x + 14, at[3].y, at[3].w - 48, at[3].h}, F_BODY, col::on_surface);
     icon(ic::chevron, {at[3].r() - 36, at[3].y, 24, at[3].h}, col::on_surface);
     if (live && clicked(ID_BT_TOYS, at[3])) { s_toys_open = true; s_toys_scroll = 0; close_popup(); }
+    // the most buddies a team can have, at the end of the row below: the map's own number, until another is picked
+    const Rc bud = {r.r() - kBuddiesW, r.y + (v.solo ? 112 : 108), kBuddiesW, 40};
+    text(L"Max buddies", {bud.x, bud.y - 20, bud.w, 18}, F_LABEL_SMALL, col::on_surface_variant);
+    std::vector<std::wstring> most = {L"4", L"5", L"6"};
+    int mi = pick_buddies() - 4;
+    if (dropdown(ID_BT_BUDDIES, bud, most, mi, live)) s_pick.buddies = 4 + mi;
     if (v.solo) { // a room online has the host's rules there
-        const ToyAt over = toys_row({r.x, r.y + 92, r.w, 58}, toys_of(s_pick.toys, s_pick.map), 40, true);
+        const ToyAt over = toys_row({r.x, r.y + 92, r.w - kBuddiesW - gap, 58}, toys_of(s_pick.toys, s_pick.map), 40, true);
         text(over.toy >= 0 ? toy_words(over) : L"What the crates make: on red with normal crates, on blue with mega ones.",
              {r.x, r.y + 154, r.w, 18}, F_BODY_SMALL, col::on_surface_variant);
     }
@@ -4194,6 +4215,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
             room_battles_feed(("TBTOYS 1 " + sets + "0:0;6:1;48:1;49:42,117,39,113,28,104,40,114,30,106,9,26").c_str());
             room_battles_feed(("TBNAMES 1 " + names).c_str());
         }
+        room_battles_feed("TBBUDDIES 1 49:5;");
         room_battles_feed("TBPACKS 1 48=Flat_Quarry/test.big-flat-quarry|49=Red_Quarry/test.red-quarry|");
         s_page = 5;
         s_room = true;
