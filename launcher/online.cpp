@@ -404,6 +404,10 @@ void room_battles_feed(const char* line) { // test harness (the launcher's snaps
 }
 std::string room_bye() { return s_bye; }
 const std::vector<RoomChat>& room_chat() { return s_chat; }
+void room_chat_feed(int player, int kind, const char* text) {
+    if (player < 0) s_chat.clear();
+    else s_chat.push_back({player, kind, text});
+}
 bool room_chat_new() { const bool n = s_chat_new; s_chat_new = false; return n; }
 
 int room_link_open() {

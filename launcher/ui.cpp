@@ -47,6 +47,10 @@ unsigned detail::icon_glyph(unsigned c) {
         {0xE70D, 0xE5CF}, {0xE70E, 0xE5CE}, {0xE73E, 0xE668}, {0xE921, 0xE15B}, {0xE8BB, 0xE5CD}, {0xE72C, 0xF053},
         {0xE8B7, 0xE2C8}, {0xE7BA, 0xF083}, {0xE765, 0xE312}, {0xE946, 0xE88E}, {0xE896, 0xF090}, {0xE895, 0xE627}, {0xE70F, 0xF097},
         {0xE735, 0xE65F},
+        {0xE7C1, 0xF889}, {0xE9E9, 0xE429}, {0xE716, 0xF233}, {0xE8BD, 0xE8AF}, {0xE707, 0xE55B}, {0xE916, 0xE425},
+        {0xE7B8, 0xF720}, {0xE99A, 0xF06C}, {0xE81D, 0xF04E}, {0xE890, 0xE8F4}, {0xEA18, 0xE90E}, {0xE8C8, 0xE14D},
+        {0xF3B1, 0xE9BA}, {0xE945, 0xEA0B}, {0xE8D7, 0xE73C}, {0xE774, 0xE80B}, {0xE72E, 0xE899}, {0xE724, 0xE163},
+        {0xE8FA, 0xE7F0}, {0xE922, 0xE3C6}, {0xE923, 0xE3E0}, {0xE77B, 0xF0D3}, {0xE734, 0xF09A}, {0xE823, 0xE88B},
         {0x2190, 0xE5C4}, {0x2191, 0xE5D8}, {0x2192, 0xE5C8}, {0x2193, 0xE5DB}};
     for (const auto& m : map)
         if (m.from == c) return m.to;
@@ -118,7 +122,7 @@ static bool button(int id, Rc r, const std::wstring& label, wchar_t glyph, bool 
     } else state_layer(r, id, fg, rad);
     const Font tf = big ? F_HEAD : bg ? F_BUTTON : F_LABEL;
     const float gs = big ? 22.0f : 18.0f; // the glyph's box
-    float tw = text_width(label, tf), gw = glyph ? gs + 8 : 0;
+    float tw = text_width(label, tf), gw = glyph ? gs + (label.empty() ? 0 : 8) : 0;
     float x = face.x + (face.w - tw - gw) / 2;
     if (glyph) icon(glyph, {x, face.y, gs, face.h}, fg, big ? F_ICON_LARGE : F_ICON);
     text(label, {x + gw, face.y, tw + 2, face.h}, tf, fg);
@@ -195,12 +199,26 @@ bool segmented(int id, Rc r, const std::vector<std::wstring>& items, int& v, boo
 bool popup_open() { return s_pop.open; }
 void close_popup() { s_pop.open = false; }
 
+// the choice made in id's menu since the last frame
+static bool menu_result(int id, const std::vector<std::wstring>& items, int& v) {
+    if (s_pop.result_id != id) return false;
+    s_pop.result_id = 0;
+    if (s_pop.result < 0 || s_pop.result >= (int)items.size() || s_pop.result == v) return false;
+    v = s_pop.result;
+    return true;
+}
+static void open_menu(int id, Rc r, const std::vector<std::wstring>& items, int v) {
+    s_pop.open = s_pop.fresh = true;
+    s_pop.id = id;
+    s_pop.anchor = r;
+    s_pop.items = items;
+    s_pop.selected = v;
+    s_pop.scroll = -1;
+    request_frame();
+}
+
 bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool enabled) {
-    bool changed = false;
-    if (s_pop.result_id == id) {
-        if (s_pop.result >= 0 && s_pop.result < (int)items.size() && s_pop.result != v) { v = s_pop.result; changed = true; }
-        s_pop.result_id = 0;
-    }
+    const bool changed = menu_result(id, items, v);
     const float alpha = enabled ? 1.0f : 0.5f;
     const u32 ink = 0xFF1C1406;
     bool open = s_pop.open && s_pop.id == id;
@@ -214,17 +232,34 @@ bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool
     Rc cv = {r.r() - 36, r.y, 24, r.h};
     if (k > 0.5f) icon(ic::chevron_up, cv, col::alpha(ink, alpha));
     else icon(ic::chevron, cv, col::alpha(ink, alpha));
-    if (enabled && clicked(id, r)) {
-        s_pop.open = s_pop.fresh = true;
-        s_pop.id = id;
-        s_pop.anchor = r;
-        s_pop.items = items;
-        s_pop.selected = v;
-        s_pop.scroll = -1;
-        request_frame();
-    }
+    if (enabled && clicked(id, r)) open_menu(id, r, items, v);
     return changed;
 }
+
+// ---------------------------------------------------------------- a setting's tile
+static void choice_face(Rc r, wchar_t glyph, const std::wstring& name, const std::wstring& value, bool enabled, bool open, bool plain) {
+    const float a = enabled || plain ? 1.0f : 0.5f;
+    if (plain) fill(r, col::surface_low, 10);
+    else if (enabled) look::field(r, open);
+    else { fill(r, col::alpha(col::on_surface, 0.06f), 10); stroke(r, col::alpha(col::on_surface, 0.25f), 10, 2); }
+    if (enabled && !plain && !open && hovered(r)) fill(r.inset(2, 2), 0xFFFFF2D2, 8);
+    icon(glyph, {r.x + 10, r.y, 24, r.h}, col::alpha(col::on_surface_variant, a), F_ICON_LARGE);
+    const float x = r.x + 42, w = r.w - 42 - (plain ? 8 : 28), y = r.y + (r.h - 38) / 2;
+    text(name, {x, y, w, 17}, F_LABEL_SMALL, col::alpha(col::on_surface_variant, a));
+    text(value, {x, y + 17, w, 21}, F_LABEL, col::alpha(0xFF1C1406, a));
+    if (!plain) icon(open ? ic::chevron_up : ic::chevron, {r.r() - 28, r.y, 20, r.h}, col::alpha(0xFF1C1406, a));
+}
+bool choice(int id, Rc r, wchar_t glyph, const std::wstring& name, const std::vector<std::wstring>& items, int& v, bool enabled) {
+    const bool changed = menu_result(id, items, v);
+    choice_face(r, glyph, name, v >= 0 && v < (int)items.size() ? items[v] : L"", enabled, s_pop.open && s_pop.id == id, false);
+    if (enabled && clicked(id, r)) open_menu(id, r, items, v);
+    return changed;
+}
+bool choice_button(int id, Rc r, wchar_t glyph, const std::wstring& name, const std::wstring& value, bool enabled) {
+    choice_face(r, glyph, name, value, enabled, false, false);
+    return enabled && clicked(id, r);
+}
+void choice_fixed(Rc r, wchar_t glyph, const std::wstring& name, const std::wstring& value) { choice_face(r, glyph, name, value, true, false, true); }
 
 void popups() {
     if (!s_pop.open) return;

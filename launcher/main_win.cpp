@@ -2,7 +2,9 @@
 // own title bar, drawn by ui_d2d.cpp; the launcher itself is app.cpp.
 #include "plat.h"
 #include "keys.h"
+#include "settings.h"
 #include "ui.h"
+#include "window_size.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -22,10 +24,12 @@
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 static const wchar_t* kClass = L"TeamBuddiesLauncher";
-static const float kWinW = 1040, kWinH = 680, kTitleH = 36; // DIPs
+static const float kTitleH = 36; // DIPs
 static const UINT WM_APP_MSG = WM_APP + 1;                 // wParam: AppMsg, lParam: its argument
 
 static HWND s_hwnd;
+static float s_zoom = 1;           // on top of the screen's scale, on a screen too small (window_size.h)
+static bool s_opened;               // on screen: from here on a new size is the player's
 static HANDLE s_mutex;
 static HANDLE s_game;
 static int s_show = SW_SHOWNORMAL; // how the launcher was asked to show (its restart after an update does the same)
@@ -138,6 +142,8 @@ void redraw() { if (s_hwnd) InvalidateRect(s_hwnd, nullptr, FALSE); }
 void set_timer(int id, int ms) { if (s_hwnd) SetTimer(s_hwnd, (UINT_PTR)id, (UINT)ms, nullptr); }
 void kill_timer(int id) { if (s_hwnd) KillTimer(s_hwnd, (UINT_PTR)id); }
 void minimize() { ShowWindow(s_hwnd, SW_MINIMIZE); }
+bool maximized() { return s_hwnd && IsZoomed(s_hwnd); }
+void maximize() { ShowWindow(s_hwnd, maximized() ? SW_RESTORE : SW_MAXIMIZE); }
 void close() { PostMessageW(s_hwnd, WM_CLOSE, 0, 0); }
 void post(int msg, int arg) { PostMessageW(s_hwnd, WM_APP_MSG, (WPARAM)msg, (LPARAM)arg); }
 static DWORD WINAPI thread_main(void* fn) {
@@ -358,20 +364,64 @@ static void track_leave() {
     TrackMouseEvent(&t);
 }
 
+// the size for the monitor the window is on (mon), at its dpi; sets the zoom
+static winsize::Fit fit_monitor(HMONITOR mon, UINT dpi) {
+    MONITORINFO mi = {sizeof mi};
+    GetMonitorInfoW(mon, &mi);
+    const float k = 96.0f / (float)dpi;
+    const winsize::Fit f = winsize::fit((float)(mi.rcWork.right - mi.rcWork.left) * k, (float)(mi.rcWork.bottom - mi.rcWork.top) * k,
+                                        (float)g_settings.launcher_width, (float)g_settings.launcher_height);
+    s_zoom = f.zoom;
+    return f;
+}
+static void keep_size() { // the size as the player left it
+    if (IsIconic(s_hwnd)) return;
+    RECT r;
+    GetWindowRect(s_hwnd, &r);
+    const float k = 1 / ui::pixel_scale();
+    app_window_size((int)std::lround((float)(r.right - r.left) * k), (int)std::lround((float)(r.bottom - r.top) * k), plat::maximized());
+}
+
 static WPARAM s_taken; // the key the Buttons tab took last, until it is let go
 
 static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    float scale = 96.0f / (float)std::max<UINT>(96, GetDpiForWindow(h));
+    const float scale = 1 / ui::pixel_scale();
+    static RECT s_sizing; // the window when its border or title was taken
     switch (m) {
     case WM_NCCALCSIZE:
-        if (w) return 0; // the whole window is client area; DWM keeps the shadow and rounded corners
+        if (w) { // the whole window is client area; DWM keeps the shadow and rounded corners
+            if (IsZoomed(h)) { // a maximized window hangs over the screen by its border
+                const UINT dpi = GetDpiForWindow(h);
+                const int edge = GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi), bx = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + edge,
+                          by = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + edge;
+                InflateRect(&((NCCALCSIZE_PARAMS*)l)->rgrc[0], -bx, -by);
+            }
+            return 0;
+        }
         break;
     case WM_NCHITTEST: {
         POINT p = {(short)LOWORD(l), (short)HIWORD(l)};
         ScreenToClient(h, &p);
         float x = p.x * scale, y = p.y * scale;
-        if (y < kTitleH && x < ui::W - 100) return HTCAPTION;
+        if (!IsZoomed(h)) {
+            static const LRESULT k_side[3][3] = {{HTTOPLEFT, HTTOP, HTTOPRIGHT}, {HTLEFT, HTCLIENT, HTRIGHT}, {HTBOTTOMLEFT, HTBOTTOM, HTBOTTOMRIGHT}};
+            const winsize::Side s = winsize::side(x, y, ui::W, ui::H);
+            if (s.x || s.y) return k_side[s.y + 1][s.x + 1];
+        }
+        if (y < kTitleH && x < ui::W - 148) return HTCAPTION;
         return HTCLIENT;
+    }
+    case WM_GETMINMAXINFO: {
+        MINMAXINFO* mm = (MINMAXINFO*)l;
+        mm->ptMinTrackSize = {(LONG)std::lround(winsize::kMinW / scale), (LONG)std::lround(winsize::kMinH / scale)};
+        return 0;
+    }
+    case WM_ENTERSIZEMOVE: GetWindowRect(h, &s_sizing); return 0;
+    case WM_EXITSIZEMOVE: {
+        RECT r;
+        GetWindowRect(h, &r);
+        if (r.right - r.left != s_sizing.right - s_sizing.left || r.bottom - r.top != s_sizing.bottom - s_sizing.top) keep_size();
+        return 0;
     }
     case WM_PAINT: {
         PAINTSTRUCT ps;
@@ -381,11 +431,17 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_ERASEBKGND: return 1;
-    case WM_SIZE: ui::on_resize(); InvalidateRect(h, nullptr, FALSE); return 0;
+    case WM_SIZE:
+        ui::on_resize();
+        InvalidateRect(h, nullptr, FALSE);
+        if (s_opened && (w == SIZE_MAXIMIZED || (w == SIZE_RESTORED && g_settings.launcher_maximized)))
+            app_window_size(g_settings.launcher_width, g_settings.launcher_height, w == SIZE_MAXIMIZED);
+        return 0;
     case WM_DPICHANGED: {
-        ui::set_dpi((float)HIWORD(w));
-        RECT* r = (RECT*)l;
-        SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        const RECT r = *(RECT*)l;
+        fit_monitor(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), HIWORD(w));
+        ui::set_dpi((float)HIWORD(w) * s_zoom);
+        SetWindowPos(h, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
         return 0;
     }
     case WM_MOUSEMOVE:
@@ -514,9 +570,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     typedef HRESULT(WINAPI * GetDpiForMonitor_t)(HMONITOR, int, UINT*, UINT*);
     if (HMODULE sh = LoadLibraryW(L"shcore.dll"))
         if (auto f = (GetDpiForMonitor_t)GetProcAddress(sh, "GetDpiForMonitor")) f(mon, 0, &dpi, &dpiy);
-    int ww = (int)(kWinW * dpi / 96), wh = (int)(kWinH * dpi / 96);
+    const winsize::Fit fit = fit_monitor(mon, dpi);
+    const float px = (float)dpi / 96 * s_zoom;
+    const int ww = (int)std::lround(fit.w * px), wh = (int)std::lround(fit.h * px);
     int x = mi.rcWork.left + (mi.rcWork.right - mi.rcWork.left - ww) / 2, y = mi.rcWork.top + (mi.rcWork.bottom - mi.rcWork.top - wh) / 2;
-    s_hwnd = CreateWindowExW(0, kClass, L"Team Buddies", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, x, y, ww, wh, nullptr, nullptr, inst, nullptr);
+    s_hwnd = CreateWindowExW(0, kClass, L"Team Buddies", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME, x, y, ww, wh, nullptr, nullptr, inst, nullptr);
     if (!s_hwnd) return 1;
     DragAcceptFiles(s_hwnd, TRUE);
     BOOL dark = TRUE;
@@ -530,6 +588,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         MessageBoxW(nullptr, L"Direct2D is not available on this PC.", L"Team Buddies", MB_ICONERROR);
         return 1;
     }
+    ui::set_dpi((float)dpi * s_zoom);
     if (shot_dir) {
         std::wstring d = shot_dir;
         if (!d.empty() && d.back() != L'\\' && d.back() != L'/') d += L'\\';
@@ -537,7 +596,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         ui::shutdown();
         return 0;
     }
-    ShowWindow(s_hwnd, show);
+    ShowWindow(s_hwnd, g_settings.launcher_maximized && show == SW_SHOWNORMAL ? SW_MAXIMIZE : show);
+    s_opened = true;
     app_start();
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0)) {

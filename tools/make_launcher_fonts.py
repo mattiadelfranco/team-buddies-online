@@ -23,7 +23,9 @@ TEXT = list(range(0x20, 0x7F)) + list(range(0xA0, 0x100)) + list(range(0x2010, 0
 # icons by name, in the order of launcher/ui.cpp's table (icon_glyph)
 ICONS = ["play_arrow", "settings", "article", "album", "sports_esports", "save", "expand_more", "expand_less", "check",
          "remove", "close", "restart_alt", "folder_open", "warning", "keyboard", "info", "download", "sync", "edit", "auto_awesome",
-         "arrow_back", "arrow_upward", "arrow_forward", "arrow_downward"]
+         "arrow_back", "arrow_upward", "arrow_forward", "arrow_downward",
+         "swords", "tune", "groups", "forum", "map", "timer", "deployed_code", "smart_toy", "radar", "visibility", "gavel", "content_copy",
+         "logout", "bolt", "key", "public", "lock", "send", "group_add", "crop_square", "filter_none", "person", "star", "hourglass_empty"]
 
 
 def cut(font, unicodes, path):

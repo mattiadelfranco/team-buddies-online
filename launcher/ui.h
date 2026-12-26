@@ -35,6 +35,10 @@ const wchar_t play = 0xE768, settings = 0xE713, notes = 0xE8A5, disc = 0xE958, g
 const wchar_t chevron = 0xE70D, check = 0xE73E, minimize = 0xE921, close = 0xE8BB, reset = 0xE72C, folder = 0xE8B7;
 const wchar_t warning = 0xE7BA, keyboard = 0xE765, info = 0xE946, download = 0xE896, sync = 0xE895, chevron_up = 0xE70E;
 const wchar_t edit = 0xE70F, sparkle = 0xE735; 
+const wchar_t battle = 0xE7C1, rules = 0xE9E9, players = 0xE716, chat = 0xE8BD, map = 0xE707, timer = 0xE916, crate = 0xE7B8;
+const wchar_t robot = 0xE99A, radar = 0xE81D, eye = 0xE890, referee = 0xEA18, copy = 0xE8C8, leave = 0xF3B1, bolt = 0xE945;
+const wchar_t key = 0xE8D7, globe = 0xE774, lock = 0xE72E, send = 0xE724, group_add = 0xE8FA, maximize = 0xE922, restore = 0xE923;
+const wchar_t person = 0xE77B, star = 0xE734, hourglass = 0xE823;
 } // namespace ic
 
 namespace ui {
@@ -93,6 +97,11 @@ bool icon_button(int id, Rc r, wchar_t glyph, u32 hover_bg = 0);
 bool toggle(int id, Rc r, bool& v, bool enabled = true);                 // M3 switch, 52x32
 bool segmented(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool enabled = true);
 bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool enabled = true);
+// one setting as a tile: its glyph, its name over its value; a press opens the menu. Without items it is a button (true:
+// pressed) showing value; fixed: only to read
+bool choice(int id, Rc r, wchar_t glyph, const std::wstring& name, const std::vector<std::wstring>& items, int& v, bool enabled = true);
+bool choice_button(int id, Rc r, wchar_t glyph, const std::wstring& name, const std::wstring& value, bool enabled = true);
+void choice_fixed(Rc r, wchar_t glyph, const std::wstring& name, const std::wstring& value);
 bool slider(int id, Rc r, int& v, int lo, int hi, bool enabled = true);
 float segmented_width(const std::vector<std::wstring>& items);
 void popups();                // call last: draws the open dropdown menu and handles its clicks
