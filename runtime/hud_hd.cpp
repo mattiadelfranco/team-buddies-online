@@ -44,7 +44,7 @@ void eyes(VecPic& p, VecAt at, bool dead = false) {
 }
 
 // a buddy as a capsule 74 x 128, his team's colour up to `full` of its height, the emptied part dark
-void capsule(VecPic& p, float x, float y, float k, const Shades& t, float full) {
+void capsule(VecPic& p, float x, float y, float k, const Shades& t, float full, u32 edge = INK) {
     static const char* const BODY = "M0 37A37 37 0 0 1 74 37V91A37 37 0 0 1 0 91Z";
     full = std::clamp(full, 0.f, 1.f);
     const VecAt at{x, y, k};
@@ -58,7 +58,7 @@ void capsule(VecPic& p, float x, float y, float k, const Shades& t, float full) 
         const float v = 128 * (1 - full), end = std::max({0.f, 37 - v, v - 91}), half = std::sqrt(std::max(0.f, 37 * 37 - end * end));
         if (full < 0.99f) vec_rect(p, x + (37 - half) * k, below.y0 - 2 * k, 2 * half * k, 4 * k, 0, INK);
     }
-    vec_path(p, BODY, at, VEC_NONE, INK, 5);
+    vec_path(p, BODY, at, VEC_NONE, edge, 5);
     eyes(p, {x + 37 * k, y + 56 * k, 0.92f * k}, full <= 0);
 }
 
@@ -163,6 +163,16 @@ void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team) {
         q.ink("M12 12H88V88H12Z", 0xCE2C22);
         q.ink("M31 31H69V69H31Z", 0xEEBA1E);
         break;
+    case HD_BASE: {
+        const Shades t = team_of(team);
+        q.ink("M16 44H84V93H16Z", 0xF0E6CC);
+        q.fill("M72 47H81.5V90.5H72Z", 0xC9B88E);
+        q.ink("M39 93V68A11 11 0 0 1 61 68V93Z", 0x5E3410, 4);
+        q.ink("M50 8L96 50H4Z", t.base);
+        q.line("M50 17L23 42", t.light, 6);
+        q.line("M22 44.5H79", t.deep, 5);
+        break;
+    }
     case HD_CROSS:
         q.ink("M36 10H64V36H90V64H64V90H36V64H10V36H36Z", 0xE0281E);
         q.line("M43 18H50M18 43V50", 0xFF9C7C, 5);
@@ -227,12 +237,13 @@ void hd_counters(VecPic& p, float u, const HdCounter* c, int n) {
         if (!c[i].on) continue;
         if (c[i].icon != HD_NONE) {
             static VecPic pic[HD_ICONS]; // kept: only the number changes
+            static int team[HD_ICONS];
             VecPic& q = pic[c[i].icon];
             const int side = (int)std::ceil(84 * u);
             const float z = c[i].pulse;
-            if (z != 1) { hd_icon(p, c[i].icon, 42 * (1 - z) * u, (y + 1 + 42 * (1 - z)) * u, 84 * z * u); }
+            if (z != 1) { hd_icon(p, c[i].icon, 42 * (1 - z) * u, (y + 1 + 42 * (1 - z)) * u, 84 * z * u, c[i].team); }
             else {
-            if (q.w != side) { q.size(side, side); hd_icon(q, c[i].icon, 0, 0, 84 * u); }
+            if (q.w != side || team[c[i].icon] != c[i].team) { team[c[i].icon] = c[i].team; q.size(side, side); hd_icon(q, c[i].icon, 0, 0, 84 * u, c[i].team); }
             vec_paste(p, q, 0, (int)std::lround((y + 1) * u));
             }
         }
@@ -287,18 +298,18 @@ void hd_players(VecPic& p, float u, const std::vector<HdRow>& rows) {
 }
 
 void hd_pods(VecPic& p, float u, const std::vector<HdPod>& pods) {
-    p.size(pods.empty() ? 0 : (int)std::ceil((92 * (float)pods.size() - 6) * u), (int)std::ceil(168 * u));
+    p.size(pods.empty() ? 0 : (int)std::ceil((HD_POD_STEP * (float)pods.size() + 2) * u), (int)std::ceil(168 * u));
     float x = 3;
     for (const HdPod& q : pods) {
         if (q.puff >= 0) { // three rings of smoke going apart, thinner as they go
             const float t = std::min(q.puff, 1.f), a = 1 - t * 0.8f;
             for (const auto& o : {std::pair<float, float>{-16, -20}, {17, -6}, {-8, 18}})
                 vec_circle(p, (x + 37 + o.first * (1 + t * 0.4f)) * u, (67 + o.second * (1 + t * 0.6f)) * u, (20 + 4 * t) * u, 0xF4F4EE, INK, 5 * u, a);
-            x += 92;
+            x += HD_POD_STEP;
             continue;
         }
         static const Shades FLASH = {0xD8DCE0, 0xFFFFFF, 0xFFFFFF};
-        capsule(p, x * u, 3 * u, u, q.hit ? FLASH : team_of(q.team), q.hit ? 1 : q.full);
+        capsule(p, x * u, 3 * u, u, q.hit ? FLASH : team_of(q.team), q.hit ? 1 : q.full, q.hot ? 0xFFD84A : INK);
         if (q.toy >= 0 && hd_item(p, q.toy, q.sprite, q.crc, (x + 15) * u, 75 * u, 44 * u, q.team)) {}
         else if (q.item != HD_NONE) hd_icon(p, q.item, (x + 15) * u, 75 * u, 44 * u, q.team);
         else if (q.item_px && q.item_w > 0 && q.item_h > 0) {
@@ -306,12 +317,12 @@ void hd_pods(VecPic& p, float u, const std::vector<HdPod>& pods) {
             vec_image(p, q.item_px, q.item_w, q.item_h, (x + 37 - w / 2) * u, (98 - h / 2) * u, w * u, h * u);
         }
         if (q.badge != HD_NONE) hd_icon(p, q.badge, (x + 33) * u, 0, 50 * u); // on its shoulder
-        if (q.steered) {
+        if (q.steered || q.hot) { // white: who the click would steer
             Pen m{p, {x * u, 3 * u, u}};
-            m.ink("M37 136L58 160H16Z", 0xF6C81C);
-            m.fill("M37 146L46 156H28Z", 0xE0281E);
+            m.ink("M37 136L58 160H16Z", q.steered ? 0xF6C81C : WHITE);
+            if (q.steered) m.fill("M37 146L46 156H28Z", 0xE0281E);
         }
-        x += 92;
+        x += HD_POD_STEP;
     }
 }
 

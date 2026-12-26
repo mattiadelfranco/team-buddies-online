@@ -11,6 +11,7 @@
 //   80079510  the pods; 80079A14 a pod, 8007A044 the badge on it
 //   ENG 800A6CB4 (Europe)  Domination's markers, one for each zone (800A6E60 in split screen)
 //   80091B3C  a counter, 8009200C its icon; 8009268C the teams' scores
+// The base's health, below the two counters, is the port's own: the game shows none (base_left).
 #include "hud_views.h"
 #include "region.h"
 #include "rec.h"
@@ -32,7 +33,7 @@ const u32 PLAYING_TEAMS = ra(0x800BE814u); // how many teams the game's own scor
 const u32 UNIT_MARK = ra(0x8008960Cu), UNIT_MARK_MAP = ra(0x80089D0Cu); // where the unit loops' marks return to
 const int BOMB_BALL = 4;
 
-struct Pod { HdPod p; int toy = -1; };
+struct Pod { HdPod p; int toy = -1, place = -1; }; // place: in its team's list (team +56)
 struct Bar { int x, h; float full; };
 struct Counter { bool on = false; std::string text; int icon = 0; float pulse = 1; };
 struct View {
@@ -47,6 +48,8 @@ struct View {
     bool free_build = false;
     std::vector<Bar> bars;                  // four missions' health bars, where the pods would be
     Counter count[2];
+    int base = -1, base_team = 0;           // what is left of the player's base, -1 none; its colour
+    float base_pulse = 1;
     std::vector<HdScore> scores;
     HdIcon zone_icon = HD_KEY;
     std::vector<int> zones;                 // Domination's, from the top: their owner's colour
@@ -71,6 +74,17 @@ bool base_hit(u32 unit) { // the player's own base was hit less than 200 ticks a
     if (!unit || mem_read32(CFG + 20)) return false;
     const u32 team = mem_read32(unit + 792), base = team ? mem_read32(team + 216) : 0;
     return base && mem_read32(CLOCK) - mem_read32(base + 320) < 200;
+}
+
+// what is left of a team's base, as the game counts it (GAME 800E5564 finds the building of each pad, ENG 80091130 hits it):
+// the pad (team +216) has the building at +312 and at +308 whether it is lost; the building's health is +176 less +178, as
+// a unit's. -1: no base (the missions), or one nothing can hurt (+184: the bits that ENG 80091174 leaves alone)
+int base_left(u32 team) {
+    const u32 pad = team ? mem_read32(team + 216) : 0, b = pad ? mem_read32(pad + 312) : 0;
+    if (!b) return -1;
+    if (mem_read32(pad + 308)) return 0;
+    if (mem_read32(b + 184) & 0x100B0) return -1;
+    return std::max(0, rs16(b + 176) - rs16(b + 178));
 }
 
 // a mark: shape 0 dot, 1 base, 2 base destroyed, 3 small square; colour: a team's, 3 also nobody's, 9 white
@@ -131,6 +145,13 @@ void hud_view_enter(int src, u32 a0) {
     View* v = open();
     if (!v) return;
     if (src == HUD_SRC_RADAR) v->alarm = base_hit(mem_read32(a0));
+    if (src == HUD_SRC_STATS) { // a0: the counter; its unit's team
+        const u32 unit = mem_read32(a0), team = unit ? mem_read32(unit + 792) : 0;
+        v->base = base_left(team);
+        if (team) v->base_team = (int)mem_read32(team);
+        // hit just now: as an icon of the game's that warns
+        if (v->base > 0 && base_hit(unit)) v->base_pulse = 0.82f + 0.18f * std::fabs(std::sin((float)(mem_read32(CLOCK) % 1000) * 0.0628318f));
+    }
     if (src == HUD_SRC_ICON) {
         s_widget = a0;
         s_badge = -1;
@@ -183,7 +204,9 @@ void hud_src_pod(u32 widget, u32 unit) {
     if (!v || v->pods.size() >= 32) return;
     static const HdIcon SIGNS[] = {HD_CAR, HD_CROSS, HD_CARRY, HD_ORDER, HD_HAMMER, HD_LOW_AMMO, HD_TURRET};
     Pod q;
-    q.p.team = (int)mem_read32(mem_read32(unit + 792));
+    const u32 team = mem_read32(unit + 792);
+    q.p.team = (int)mem_read32(team);
+    for (int i = 0; i < 8; i++) if (mem_read32(team + 56 + 4 * i) == unit) q.place = i;
     const int full = mem_read16(unit + 176), hurt = mem_read16(unit + 178);
     q.p.full = full > 0 ? std::clamp((float)(full - hurt) / (float)full, 0.f, 1.f) : 0;
     q.p.steered = mem_read32(widget + 8) == unit;
@@ -271,6 +294,7 @@ struct Slot { // an overlay, drawn again only when what it shows changed
 };
 const int VIEW_SLOTS = 6; // radar, pods, what is built, counters, scores, zones; after the 4 views' the map and the timer
 Slot s_slot[HUD_VIEW_OVERLAYS];
+int s_rows = 2;
 int s_layout; // of the frame shown, as View::layout
 float unit_of(float u0, int layout, float view_h) { // split screen: smaller, but not as small as the view
     return layout ? std::max(0.5f * u0, u0 * view_h * (layout == 1 ? 1.7f : 1.25f)) : u0;
@@ -290,6 +314,7 @@ std::map<int, BuildIcon> s_toys; // the pods' pictures, read when a pod is drawn
 
 } // namespace
 
+int hud_view_rows() { return s_rows; }
 float hud_view_boxes_unit(double vh) { return unit_of(hud_hd_unit(vh), s_shown.empty() ? 0 : s_layout, 0.5f); }
 
 void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer, const FpsOverlay** out) {
@@ -327,13 +352,15 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
         float edge = left ? X0 + 34 * u : X1 - 34 * u; // where the next piece beside the pods goes
         if (v.sent >> HUD_SRC_PODS & 1 && !v.pods.empty()) {
             Slot& s = s_slot[slot + 1];
+            const int hot = boxes ? buddy_pick_hot() : -1;
             Key k;
-            k << u;
-            for (const Pod& q : v.pods) k << q.p.team << q.p.full << q.p.steered << q.p.hit << q.p.puff << q.p.badge << q.toy;
+            k << u << hot;
+            for (const Pod& q : v.pods) k << q.place << q.p.team << q.p.full << q.p.steered << q.p.hit << q.p.puff << q.p.badge << q.toy;
             if (changed(s, k)) {
                 std::vector<HdPod> pods;
                 for (const Pod& q : v.pods) {
                     pods.push_back(q.p);
+                    pods.back().hot = q.place >= 0 && q.place == hot && !q.p.steered && q.p.puff < 0;
                     if (q.toy < 0) continue;
                     BuildIcon& pic = s_toys[q.toy];
                     if (!build_hud_toy_picture(q.toy, pic)) continue;
@@ -352,6 +379,15 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             put(slot + 1, x, Y0 + 34 * u);
             edge = left ? x + s.p.w - 9 * u : x + 3 * u;
             if (boxes) { // below zero: at the pods' right
+                BuddyPods here;
+                for (const Pod& q : v.pods) {
+                    const float px = std::round(x) + (float)here.n * HD_POD_STEP * u;
+                    here.x[here.n] = (int)std::lround(px), here.w[here.n] = (int)std::lround(px + HD_POD_STEP * u) - here.x[here.n];
+                    here.y[here.n] = (int)std::lround(Y0 + 34 * u), here.h[here.n] = s.p.h;
+                    here.place[here.n] = q.p.puff < 0 ? q.place : -1;
+                    if (++here.n == BuddyPods::MOST) break;
+                }
+                buddy_pick_pods(here);
                 const float top = (float)((Y0 + 34 * u - py0) / vh), at = (float)((edge - px0) / vw);
                 build_hud_anchor(left ? -at : at, top, top);
             }
@@ -410,7 +446,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             Slot& s = s_slot[slot + 3];
             Key k;
             k << u;
-            HdCounter c[2];
+            HdCounter c[3];
             for (int i = 0; i < 2; i++) {
                 c[i].on = v.count[i].on;
                 c[i].text = v.count[i].text;
@@ -419,7 +455,14 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                 k << c[i].on << c[i].icon << c[i].pulse;
                 k.text(c[i].text);
             }
-            if (changed(s, k)) { hd_counters(s.p, u, c, 2); s.o.version++; }
+            c[2].on = v.base >= 0;
+            c[2].text = std::to_string(v.base);
+            c[2].icon = HD_BASE;
+            c[2].pulse = v.base_pulse;
+            c[2].team = v.base_team;
+            k << v.base << c[2].pulse << c[2].team;
+            if (views == 1) s_rows = 2 + c[2].on;
+            if (changed(s, k)) { hd_counters(s.p, u, c, 3); s.o.version++; }
             put(slot + 3, right ? X1 - 34 * u - s.p.w : X0 + 34 * u, Y1 - 34 * u - s.p.h);
         }
         if (v.sent >> HUD_SRC_SCORES & 1) {
@@ -432,10 +475,11 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
         }
         if (v.sent >> HUD_SRC_ZONES & 1 && !v.zones.empty()) { // below the radar; in two views, too low for that, beside it; without one, below the scores
             Slot& s = s_slot[slot + 5];
+            const int rows = v.base >= 0 ? 3 : 2;
             const bool below = left || right, beside = layout == 1;
             const float top = beside ? 34 * u : below ? (34 + 168 + 14 + 14) * u + (out[slot + 4] ? out[slot + 4]->h : 0) : (28 + 2 * 122 + 26) * u;
             const float side = layout ? 64 : 60; // as long as they stay above the counters, and at the left above the MENU button, in the picture's units
-            const float room = Y1 - Y0 - top - (beside ? 34 * u : right ? (34 + 2 * 88 + 24) * u : (34 + 2 * 88 + 24 + 60) * u0);
+            const float room = Y1 - Y0 - top - (beside ? 34 * u : right ? (34 + rows * 88 + 24) * u : (34 + rows * 88 + 24 + 60) * u0);
             const float step = std::min((side + 8) * u, room / v.zones.size());
             Key k;
             k << u << step << v.zone_icon;

@@ -133,7 +133,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     over its own memory (model_places.cpp); a map's vehicles past the 18th are left out, not set up at address 0;
 //     an empty car on skis has no turning sound any more (recomp/region_pal.inc: GAME 800F4B8C): the sounds that play are
 //     in every machine's memory
-const u16 PROTO = 35; // 4: the frames of a load take no input (netplay_sync);
+// 36: a click on a buddy's pod steers him: its command in a player's input, which every machine carries out (buddy_pick.cpp)
+const u16 PROTO = 36; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

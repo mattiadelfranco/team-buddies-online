@@ -660,14 +660,14 @@ static void wheel_tick() {
 }
 static bool wheel_held(int d) { return s_wheel_left[d] > WHEEL_DOWN_FRAMES; }
 
-// A mouse button pressed while the pointer is on the HUD's own buttons (MENU, the build boxes) is a click on them,
+// A mouse button pressed while the pointer is on the HUD's own buttons (MENU, the build boxes, the pods) is a click on them,
 // not a pad button: it presses nothing until it is let go, wherever the pointer goes meanwhile. The wheel is not
 // affected. Read once a frame (poll_input), before the bindings.
 static bool s_mouse_on_hud[6], s_mouse_held_prev[6]; // mouse button 1-5 went down over the HUD's buttons
 static void mouse_hud_tick() {
     int x = -1, y = -1;
     bool left = false;
-    const bool over = hud_mouse(x, y, left) && (menu_button_under(x, y) || build_hud_under(x, y));
+    const bool over = hud_mouse(x, y, left) && (menu_button_under(x, y) || build_hud_under(x, y) || buddy_pick_under(x, y));
     for (int m = 1; m <= 5; m++) {
         const int k = key_by_mouse(m);
         const bool held = k >= 0 && plat_key(k);
@@ -846,9 +846,11 @@ void poll_input() {
     online_pause_input(); // online battle: START opens this machine's own menu, the game never pauses
     battle_mouse_input(); // a double click on a crate breaks it; where the mouse aims goes out in the right stick
     build_hud_input(); // the build boxes: a pick goes out as this machine's pad input
+    buddy_pick_input(); // a click on a buddy's pod: the same
     launcher_link_input(); // between battles: the host's next battle goes out as this frame's input
     netplay_sync(); // online: replaces the pads with both players' input for this frame
     battle_mouse_apply(); // where every player's mouse aims
+    buddy_pick_apply(); // a click on a pod, of any player: before the build boxes', which have their mark in common
     build_hud_apply(); // a pick in the build boxes, of any player: done for its team, taken off its pad
     launcher_link_tick();
     discord_tick();
