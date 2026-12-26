@@ -732,6 +732,19 @@ struct Sheets {
         g.rect(0, 38, 64, 1, by(pale, 0.7f)); g.rect(0, 39, 64, 1.4f, pale); g.rect(0, 40.2f, 64, 24, wall);
         for (float x : {12.f, 32.f, 52.f}) { g.fig(gate(x, 9.6f, 42.4f, 65), ink); g.fig(gate(x, 8.7f, 43.3f, 65), night); }
     }
+    void plaque() { // the one the player uncovers: a gold rail, red curtains in folds
+        const Rgb stone = at(2, 60), red = at(3, 48), fold = at(10, 48), gold = at(10, 37), shine = at(10, 36), groove = at(1, 48);
+        within(0, 32, 32, 64, [&] {
+            g.rect(0, 32, 32, 32, stone); g.rect(1.2f, 38, 29.6f, 18.6f, ink); g.rect(1.2f, 56.4f, 29.6f, 0.8f, groove);
+            for (int side = 0; side < 2; side++) {
+                const float x = side ? 16.25f : 2;
+                g.rect(x, 38, 13.75f, 17.4f, red);
+                for (float k : {3.1f, 6.9f, 10.7f}) g.fig({{x + k - 0.5f, 38}, {x + k + 0.7f, 38}, {x + k + 1.1f, 55.4f}, {x + k - 0.9f, 55.4f}}, fold);
+            }
+            shade(2, 30, 38, 40.2f, mix(red, ink, 0.6f), fold);
+            g.rect(0.6f, 34.4f, 30.8f, 4.8f, ink); g.rect(1.4f, 35.2f, 29.2f, 3.2f, gold); g.rect(1.4f, 35.5f, 29.2f, 0.9f, shine);
+        });
+    }
     void hut() { // ribs, a frame, an edge and rafters, a post
         const Rgb deep = at(2, 35), rib = at(2, 37), pale = at(2, 38), frame = at(12, 50), slot = at(14, 40), core = at(15, 36), band = at(23, 40), edge = at(24, 40), raft = at(29, 37), stone = at(18, 58);
         within(0, 32, 32, 64, [&] {
