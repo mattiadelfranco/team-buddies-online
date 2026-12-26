@@ -435,6 +435,8 @@ static Hook k_entry_hooks[] = {
     // the menus the port draws (hd_front.cpp): what a frame of the front end draws (with the two above)
     {"MNU", 0x800CD160u, "hd_front_wide(c);"},
     {"MNU", 0x800C9938u, "hd_front_bar(c);"},
+    // TEAM EDIT: the name typed on the keyboard (team_name.cpp)
+    {"MNU", 0x800C6B7Cu, "team_name_frame(c);"},
     {"ROT", 0x800CE03Cu, "hd_page_title(c->r[4]);"},
     {"MNU", 0x800C4C6Cu, "hd_page_title(c->r[4]);"},
     {"ROT", 0x800CE708u, "hd_page_picture(c, 0x800CFDFCu);"},

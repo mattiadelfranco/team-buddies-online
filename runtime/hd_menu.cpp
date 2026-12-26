@@ -422,9 +422,9 @@ void team_name(Sheet& s, const HdMenuText& t) {
     const bool chosen = t.typed & HD_NAME_CHOSEN;
     arrow(s, false, mx - w / 2 - 50, my, chosen);
     arrow(s, true, mx + w / 2 + 50, my, chosen);
-    if (!(t.typed & HD_NAME_MARK) || t.s.empty()) return;
+    if (!(t.typed & HD_NAME_MARK)) return;
     const float all = vec_text_width(t.s, size), k = std::min(1.f, room / std::max(1.f, all));
-    const float last = std::max(20.f, vec_text_width(t.s.substr(t.s.size() - 1), size) * k), x = mx + all * k / 2 - last;
+    const float last = std::max(20.f, vec_text_width(t.s.substr(t.s.empty() ? 0 : t.s.size() - 1), size) * k), x = mx + (t.s.empty() ? last : all * k) / 2 - last;
     vec_rect(s.p, s.X(x - 3), (my + 26) * s.u, (last + 6) * s.u, 12 * s.u, 4 * s.u, INK);
     vec_rect(s.p, s.X(x), (my + 29) * s.u, last * s.u, 6 * s.u, 2 * s.u, YELLOW);
 }

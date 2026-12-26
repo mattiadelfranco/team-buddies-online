@@ -595,6 +595,23 @@ std::string page_of(const HdMenu& m, int w, int h) { // the same screen, whateve
     return std::to_string(w) + "x" + std::to_string(h) + "/" + std::to_string(m.state) + "/" + std::to_string(m.title) + "/" + std::to_string(m.lang) + "/" + m.name;
 }
 
+// TEAM EDIT's name on the keyboard (team_name.cpp): the keys that type it in the place of the pad's buttons, and what typing
+// is called in that of CONFIRM, the game's word for one more letter
+void typing_keys(HdMenu& m) {
+    static const char* const type[3] = {"TYPE", "SCRIVI", "ESCRIBE"};
+    if (g_input_device != DEV_KEYBOARD) return;
+    if (std::none_of(m.texts.begin(), m.texts.end(), [](const HdMenuText& t) { return t.typed & HD_NAME_CHOSEN; })) return;
+    float at = -1;
+    for (HdMenuPic& q : m.pics) {
+        if (q.n == 246) { q.key = "A - Z"; at = q.y + q.h; }
+        else if (q.n == 249) q.key = "ESC";
+        else if (q.n == 250) q.key = "BKSP";
+        else if (q.n == 251) q.key = "SPACE";
+        else if (q.n == 252) q.key = "ENTER";
+    }
+    for (HdMenuText& t : m.texts) if (!t.typed && std::fabs(t.y - at) < 4) t.s = type[m.lang >= 0 && m.lang < 3 ? m.lang : 0];
+}
+
 std::string key_of(const HdMenu& m, int w, int h) {
     std::string k;
     auto put = [&](const auto& v) { k.append((const char*)&v, sizeof v); };
@@ -638,6 +655,7 @@ void ask(const Frame& f, int ww, int wh) { // 0: the size of the last time
     if (!ww || !t.started) return;
     HdMenu m = f.m;
     for (HdMenuPic& q : m.pics) if ((q.n >= 246 && q.n < 254) || q.n == 280 || q.n == 281) hd_front_button(q);
+    if (m.state == TEAM_EDIT) typing_keys(m);
     if (m.state == HD_PARK) { beside(m, f.blocks, ww, wh); lift(m); }
     std::string k = key_of(m, ww, wh);
     if (k == s_asked) return;
