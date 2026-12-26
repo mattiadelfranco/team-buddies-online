@@ -9,6 +9,7 @@
 .githooks/* text eol=lf
 tools/appimage/* text eol=lf
 *.png binary
+*.mp3 binary
 *.ico binary
 *.dll binary
 *.lib binary

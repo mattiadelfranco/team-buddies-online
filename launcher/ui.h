@@ -40,6 +40,7 @@ const wchar_t robot = 0xE99A, radar = 0xE81D, eye = 0xE890, referee = 0xEA18, co
 const wchar_t key = 0xE8D7, globe = 0xE774, lock = 0xE72E, send = 0xE724, group_add = 0xE8FA, maximize = 0xE922, restore = 0xE923;
 const wchar_t person = 0xE77B, star = 0xE734, hourglass = 0xE823;
 const wchar_t remove = 0xE74D, upload = 0xE898, image = 0xE8B9, add_file = 0xE8E5, search = 0xE721, code = 0xE943, external = 0xE8A7, back = 0x2190;
+const wchar_t sound = 0xE767, sound_off = 0xE74F;
 } // namespace ic
 
 namespace ui {

@@ -7,6 +7,7 @@
 namespace winsize {
 const float kMinW = 1040, kMinH = 680; // what every page fits in
 const float kOpenW = 1100, kOpenH = 820;
+const float kTitleButtons = 268;        // the title bar's right end, for its buttons (app.cpp, title_bar): the rest moves the window
 const float kEdge = 6;                 // how deep the border that resizes is
 
 struct Fit { float zoom, w, h; }; // zoom: on top of the screen's scale; w, h: the window, in zoomed DIPs

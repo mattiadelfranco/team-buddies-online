@@ -408,7 +408,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
             const winsize::Side s = winsize::side(x, y, ui::W, ui::H);
             if (s.x || s.y) return k_side[s.y + 1][s.x + 1];
         }
-        if (y < kTitleH && x < ui::W - 148) return HTCAPTION;
+        if (y < kTitleH && x < ui::W - winsize::kTitleButtons) return HTCAPTION;
         return HTCLIENT;
     }
     case WM_GETMINMAXINFO: {
