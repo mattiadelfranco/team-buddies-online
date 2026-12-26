@@ -6,14 +6,15 @@ float hud_hd_unit(double picture_h); // window pixels a unit of the drawings: 10
 
 enum HdIcon { HD_NONE = -1, HD_HEART, HD_SHELL, HD_GUN, HD_BAZOOKA, HD_GRENADE, HD_TANK, HD_BUDDY, HD_SUPER_BUDDY, HD_CRATE, HD_GLOBE, HD_NO, HD_CHECK,
               HD_CAR, HD_HAMMER, HD_ORDER, HD_CARRY, HD_CROSS, HD_LOW_AMMO, HD_TURRET, // from HD_CAR on: the pods' badges (HD_CARRY: the red square)
-              HD_KEY, HD_ANKH, HD_BIN, HD_LANTERN, HD_ICONS }; // Domination's zones by map, in their team's colour (HD_GREY: nobody's)
+              HD_KEY, HD_ANKH, HD_BIN, HD_LANTERN, // Domination's zones by map, in their team's colour (HD_GREY: nobody's)
+              HD_BASE, HD_ICONS };                  // a team's base, its roof in the team's colour
 void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team = 0); // a square of size pixels
 
 // a plate as the ground's painted patches: a deep line, a thread of light at the top left, an even fill
 enum HdPlate { PLATE_NIGHT, PLATE_GOLD, PLATE_GRASS, PLATE_RED };
 void hd_plate(VecPic& p, float x, float y, float w, float h, float r, float u, HdPlate kind, float alpha = 1);
 
-struct HdCounter { bool on = false; std::string text; HdIcon icon = HD_NONE; const u32* game = nullptr; float pulse = 1; };
+struct HdCounter { bool on = false; std::string text; HdIcon icon = HD_NONE; const u32* game = nullptr; float pulse = 1; int team = 0; };
 // game: 32 x 32 texels; pulse: the icon's size while it warns, up to 1 (still)
 void hd_counters(VecPic& p, float u, const HdCounter* c, int n);
 void hd_timer(VecPic& p, float u, const std::string& text);
@@ -27,6 +28,7 @@ struct HdPod {
     int team = 0;
     float full = 1;           // health, 0 to 1 (0: dead, its eyes crossed)
     bool steered = false;
+    bool hot = false;         // under the pointer: a click steers him (buddy_pick.cpp)
     bool hit = false;         // the white flash
     float puff = -1;          // gone up in a puff: 0 just now to 1 over; the capsule is not drawn
     HdIcon badge = HD_NONE;
@@ -37,6 +39,7 @@ struct HdPod {
     const char* sprite = nullptr;
     u32 crc = 0;
 };
+const float HD_POD_STEP = 84; // units from a capsule to the next
 void hd_pods(VecPic& p, float u, const std::vector<HdPod>& pods); // the first at the left; the last capsule's right edge is 9 units from the picture's
 
 struct HdScore { int team, score; bool mine; };
