@@ -16,6 +16,8 @@
 - Windows: the game can draw with **SDL on Direct3D 12** (BETA), the same way of drawing as on Mac and Linux. Direct3D 11 stays the
   default: switch in the launcher's Graphics tab, Graphics system (Windows 10 or later). If it does not start, the game goes
   back to Direct3D 11 by itself.
+- Launcher: the game's menu music plays while it is open, read from your own disc. *Music on* at the top right switches it off, and
+  the launcher remembers it. It stops by itself when a battle or the story begins and comes back when you do.
 
 ### Changed
 - Online: everyone needs this version, older ones cannot join it (PROTO 36).
