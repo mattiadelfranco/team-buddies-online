@@ -142,7 +142,8 @@ the disc (below).
 The game runs unattended with test-only environment variables (listed in `CHANGELOG.md`): `TB_INPUT` plays a
 scripted pad (`700=start;712=;...`: pressed at vblank 700, released at 712), `TB_FRAMES` quits after that many
 vblanks, `TB_SHOT_AT` / `TB_SHOT_DIR` save screenshots, `TB_HIDDEN` runs without a window or sound, `TB_TURBO`
-fast-forwards. With `log_level = 2` the log has a RAM fingerprint per second: emulation must stay deterministic,
+fast-forwards. On Windows `TB_GPU_API` (`d3d11`, `d3d12`) goes over the setting `graphics_api`, and `TB_GPU_FAIL` (`device`,
+`renderer`) makes the start of Direct3D 12 fail there, to see the game go back to 11. With `log_level = 2` the log has a RAM fingerprint per second: emulation must stay deterministic,
 so the same input gives the same fingerprints whatever the graphics settings.
 
 ## Release package
