@@ -323,15 +323,53 @@ Solid make(int which) {
         add(s, lathe(half_ring(.8f, 8), 16), ST, .45f);
         add(s, lathe({{0, -.16f}, {.83f, -.16f}, {.83f, .16f}, {0, .16f}}, 20), RD, .48f);
         break;
-    case BELL: {
-        add(s, lathe({{0, -.62f}, {.86f, -.62f}, {.80f, -.40f}, {.56f, -.12f}, {.48f, .38f}, {.28f, .68f}, {0, .76f}}, 16), Y, .45f);
-        add(s, lathe({{0, -.70f}, {.90f, -.70f}, {.90f, -.52f}, {0, -.52f}}, 16), O, .48f);
-        add(s, lathe(half_ring(.2f, 5), 8), DK, .5f, {0, -.82f, 0});
-        std::vector<P2> p;
-        arc(p, .17f, 0, .07f, 0, 2 * PI, 6);
-        add(s, lathe(p, 12), O, .5f, {0, .86f, 0}, {PI / 2, 0, 0});
+    case BANANA_SKIN:
+        for (int i = 0; i < 4; i++) {
+            const V3 r = {0, (float)i * PI / 2 + .4f, 0};
+            add(s, slab_mesh({{0, .5f}, {.2f, .36f}, {.42f, -.06f}, {.72f, -.4f}, {1.08f, -.5f}, {1.02f, -.68f}, {.62f, -.7f}, {.24f, -.42f}, {0, .04f}}, .44f, .1f), Y, .45f, {0, 0, 0}, r);
+            add(s, slab_mesh({{.3f, -.3f}, {.64f, -.6f}, {1, -.62f}, {.98f, -.72f}, {.6f, -.77f}, {.22f, -.46f}}, .26f, .02f), 0xfff0b4, .6f, {0, 0, 0}, r, 1, false);
+        }
+        add(s, lathe({{0, .3f}, {.24f, .3f}, {.13f, .78f}, {.13f, .98f}, {0, .98f}}, 8), Y, .45f);
+        add(s, lathe({{0, .94f}, {.15f, .94f}, {.15f, 1.06f}, {0, 1.06f}}, 8), 0x5a3a14, .5f);
+        break;
+    case DROPPINGS: {
+        const unsigned c = 0x9c7a24;
+        const Mesh roll = lathe(half_ring(1, 8), 20, true);
+        auto coil = [&](float wide, float high, V3 at, float lean) {
+            Mesh m = roll;
+            for (V3& p : m.p) p = {p.x * wide, p.y * high, p.z * wide};
+            for (V3& n : m.n) n = unit({n.x / wide, n.y / high, n.z / wide});
+            add(s, m, c, .45f, at, {0, 0, lean});
+        };
+        coil(.98f, .36f, {0, -.6f, 0}, 0);
+        coil(.72f, .32f, {.04f, -.16f, 0}, .1f);
+        coil(.46f, .28f, {.02f, .22f, 0}, -.12f);
+        add(s, lathe({{0, -.1f}, {.27f, -.06f}, {.24f, .16f}, {.12f, .44f}, {0, .62f}}, 14, true), c, .45f, {.08f, .4f, 0}, {0, 0, -.35f});
         break;
     }
+    case NEWSPAPERS: { // open sheets, one on the other
+        static const float TURNS[5] = {.1f, -.22f, .3f, -.08f, .2f};
+        for (int i = 0; i < 5; i++) {
+            const V3 at = {i % 2 ? .06f : -.05f, -.72f + .3f * (float)i, 0}, r = {0, TURNS[i], 0};
+            add(s, slab_mesh({{-.84f, 0}, {-.42f, .17f}, {0, .04f}, {.42f, .17f}, {.84f, 0}, {.84f, .19f}, {.42f, .36f}, {0, .23f}, {-.42f, .36f}, {-.84f, .19f}}, 1.24f, .02f), i % 2 ? 0xdfe6e2 : WH, .6f, at, r);
+        }
+        const Mat top = turn(0, TURNS[4], 0);
+        for (int half = 0; half < 4; half++) for (int i = 0; i < 4; i++) { // the print: four columns, each on its slope
+            const float x = -.63f + .42f * (float)half, y = .275f + (half == 1 || half == 2 ? .025f : 0);
+            const float slope = std::atan2(half == 1 || half == 2 ? .13f : .17f, .42f) * (half % 2 ? -1.f : 1.f);
+            add(s, box(.3f, .03f, i ? .07f : .16f), i ? 0x9aa4a4 : DK, .8f, V3{-.05f, .48f, 0} + by(top, {x, y, -.4f + .27f * (float)i}), {0, TURNS[4], slope}, 1, false);
+        }
+        break;
+    }
+    case CAN: // trodden on in the middle, its open end to the front
+        add(s, lathe({{0, -.98f}, {.44f, -.98f}, {.54f, -.86f}, {.54f, -.3f}, {.42f, -.06f}, {0, -.06f}}, 16), Y, .45f);
+        add(s, lathe({{0, -.08f}, {.42f, -.08f}, {.50f, .16f}, {0, .16f}}, 16), WH, .6f);
+        add(s, lathe({{0, .14f}, {.50f, .14f}, {.56f, .3f}, {.56f, .78f}, {0, .78f}}, 16), Y, .45f);
+        add(s, lathe({{0, .76f}, {.6f, .76f}, {.6f, .9f}, {.48f, .96f}, {0, .96f}}, 16), ST, .5f);
+        add(s, slab_mesh({{-.18f, .3f}, {.18f, .3f}, {.09f, .06f}, {.09f, -.06f}, {.18f, -.3f}, {-.18f, -.3f}, {-.09f, -.06f}, {-.09f, .06f}}, .04f, .01f), DK, .8f, {0, .97f, 0}, {PI / 2, 0, 0}, 1, false);
+        turn_all(s, 1.05f, 0, 0);
+        turn_all(s, 0, -.7f, 0);
+        break;
     case STAR: add(s, star(5, .42f, .19f, .15f), 0xffcc1c, .5f); break;
     case SPIKE: add(s, star(2, 1, .34f, .26f), 0xeefcff, .62f); break;
     case BOLT: add(s, slab_mesh(times({{.12f, .5f}, {-.24f, -.02f}, {-.03f, -.02f}, {-.12f, -.5f}, {.24f, .06f}, {.03f, .06f}}, 1.6f), .22f, .05f), 0xa8e4ff, .62f); break;

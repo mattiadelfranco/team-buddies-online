@@ -369,7 +369,7 @@ u64 gpu_flips();                      // frames the game has shown so far (its d
 bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3D (shown at 4:3)
 // hud_source.cpp: which of the battle HUD's pieces the packet going to the GPU is (HUD_SRC_*, rec.h),
 // set by sched.cpp around each packet of a list; gpu.cpp leaves such a primitive out
-extern int g_hud_src, g_hud_src_kind; // g_hud_src_kind: a counter's, 0 health, 1 ammo
+extern int g_hud_src, g_hud_src_kind; // g_hud_src_kind: a counter's, 0 health, 1 ammo, 3 a mission's
 extern int g_hud_mark; // the packet is part of a marker over a unit (the target ring): which one, 0 none. Drawn, as the world's
 bool hud_src_open(); // a piece of the HUD is being drawn
 int hud_src_packet(u32 addr);
@@ -382,8 +382,8 @@ void hd_over_list_end();
 void gpu_hd_model(const std::vector<HdVertex>& v); // draws them where the list is now, in its drawing area
 bool online_radar_mark_hidden(); // the radar mark the game is about to draw is one online_radar_mark leaves out
 bool online_split_whole();       // online: a match of several views, each machine showing its own whole
-// hud_modern.cpp: the text of a counter as the game formatted it: 0 health, 1 ammo, 2 the match timer
-void hud_modern_text(int which, const char* text);
+// hud_modern.cpp: the text of a counter, or of the match timer, as the game formatted it
+void hud_modern_text(bool timer, const char* text);
 // build_hud.cpp: its boxes are shown (hud_views.cpp then does not draw what the team builds); where the pods'
 // top left is (below zero: their top right, the boxes go there), fractions of the picture
 bool build_hud_boxes_shown();
