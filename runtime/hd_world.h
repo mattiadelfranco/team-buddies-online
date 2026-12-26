@@ -31,6 +31,7 @@ const std::vector<u32>& hd_src_after(u32 addr);
 const std::vector<u32>& hd_src_before(u32 addr); // a see-through model's last packet: all its others, which it waits for...
 const u32* hd_src_veil(u32 addr);                 // ...its first and last one, for each of them; null: not of such a model
 bool hd_src_veiled(int which);                    // hd_model_of() of one
+bool hd_src_middle(int obj, float& x, float& y); // where its packets lie, in their coordinates
 const std::vector<u32>& hd_src_model(int obj); // that model's packets, in the order they are drawn
 extern const u8 k_hd_corners[8][4];            // per order: the corner of the square of each vertex (bit 0 x + 1, bit 1 z + 1)
 
@@ -147,6 +148,7 @@ void hd_fx_object(u32 object, int number);     // an object is drawn, as model `
 void hd_fx_forget(u32 lo, u32 hi);
 void hd_fx_edge(u32 wave);                     // something has hit the map's rim: the game's record of it
 void hd_fx_edge_end();
+void hd_fx_item_part();                       // a model begins: a weapon's ring, drawn before it, is over
 void hd_fx_list();                             // a list goes out...
 int hd_fx_packet(u32 addr);                    // ...with these packets (the view's number, 0: none of them)...
 void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after, const std::function<u32(const std::vector<int>&)>& first_of); // ...and no more
