@@ -151,6 +151,10 @@ bool pack_fixed_starts() {
     const u32 k = s_pack_pick.load(std::memory_order_relaxed);
     return k && k <= s_packs.size() && s_packs[k - 1].map.fixed_starts;
 }
+int pack_team_max() {
+    const u32 k = s_pack_pick.load(std::memory_order_relaxed);
+    return k && k <= s_packs.size() ? s_packs[k - 1].map.team_max : 0;
+}
 const std::vector<std::pair<int, int>>* pack_big_pad() {
     const u32 k = s_pack_pick.load(std::memory_order_relaxed);
     return k && k <= s_packs.size() && s_packs[k - 1].map.big_pads ? &s_packs[k - 1].map.crates : nullptr;
@@ -1236,6 +1240,7 @@ int cd_map_pictures(const std::string& dir) {
     return n;
 }
 
+int cd_pack_team_max(u32 file) { const Pack* p = pack_of(file); return p ? p->map.team_max : 0; }
 std::string cd_pack_id(u32 file) { const Pack* p = pack_of(file); return p ? p->map.id : ""; }
 // a file of the disc copied as it is to path (streamed: BUDDIES.DAT is ~190 MB); false if it is not there or cannot be
 // written

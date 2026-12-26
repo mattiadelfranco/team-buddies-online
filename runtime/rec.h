@@ -297,6 +297,17 @@ REC_API void six_motors_off();
 REC_API bool six_room(u32 team);
 // with g_six the units live at SIX_UNITS, SIX_UNIT_PLACES of them, 932 bytes each (six.cpp; recomp.cpp patches)
 const u32 SIX_UNITS = 0x80004000u, SIX_UNIT_PLACES = 24;
+// the most buddies a team can have in this battle, 4 as in the game to 6 (six.cpp). Past 4 the units live at MORE_UNITS, after
+// WATCHED_PLACES: six teams of six, and their ghosts
+REC_API extern s32 g_team_max;
+const u32 MORE_UNITS = PORT_RAM + 0x60000, MORE_UNIT_PLACES = 48;
+inline bool units_moved() { return g_six || g_team_max > 4; }
+inline u32 units_at() { return g_team_max > 4 ? MORE_UNITS : SIX_UNITS; }
+inline u32 units_places() { return g_team_max > 4 ? MORE_UNIT_PLACES : SIX_UNIT_PLACES; }
+REC_API void team_max_battle(u32 begins);
+REC_API u32 team_room(u32 team, u32 have);   // may a team of so many have one more?
+// what a computer's team is told of its size: the game's own weights stop it at 4, so 3 while there is room for more
+inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 3 : 4; }
 REC_API u32 six_fill(CPU* c);
 REC_API bool six_full();
 REC_API u32 six_groups(u32 n);
@@ -428,6 +439,7 @@ REC_API bool extra_on();
 REC_API u32 extra_index();   // 0: none, 1: Four Fords, 2: the 48th map
 REC_API bool pack_on();      // a custom level (maps/*.tbmap) is picked
 REC_API bool pack_two_teams();      // ... made from a map with first units for two teams (BUDDIES.DAT entry 956)
+int pack_team_max();                // ... and its "buddies": the most a team can have, 0 not said
 REC_API bool pack_fixed_starts();   // ... and it says "starts": "fixed": team n starts at base n (six.cpp: bases_online)
 REC_API u64 extra_level_hash();
 // a custom level's placed vehicles (placed_tank.cpp), by the last field of their record in the PND's list: PLACED_TOYS

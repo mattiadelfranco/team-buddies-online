@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- **Max buddies**: a team can have up to 5 or 6 buddies instead of 4. Offline Battle has the choice, and so does the host of a room
+  online; a custom level can propose its own number. The computer's teams build up to it too. It stays 4 unless you change it.
 - The battle's HUD shows how much health your base has left, below your buddy's health and ammo. The little house pulses while the
   base is being hit. Where there is no base to lose, as in the missions, it is not there.
 - Mouse: a click on a buddy's bar, at the top right, steers that buddy at once, instead of going through them one by one. The bar
@@ -15,6 +17,10 @@
   picture. Battles with much ground on the screen, four views and high frame rates gain the most.
 - HD graphics: the buddies' bodies are kept there too and turned and lit by the graphics card, and weapons, vehicles, bases and
   effects are sent to it in less than half the space. Battles with many buddies on the screen gain the most.
+
+### Fixed
+- Online, between two battles: the host's *Next battle* in the launcher did nothing, the room stayed where it was. The battle picked
+  there starts again for everyone.
 
 ## 0.18.1 - 2026-12-25
 

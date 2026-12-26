@@ -47,7 +47,7 @@ struct RoomView {
     bool host = false, quick = false, can_start = false, playing = false, solo = false; // solo: the Offline Battle's room
     bool battle = false, between = false; // in a battle (the game's window up); back at BATTLE SELECT after one
     int players = 0;                       // the session's players (the waiting room's count before it)
-    int pick[6] = {};                      // the host's battle so far: on, type, map, limit, toys, computer teams
+    int pick[7] = {};                      // the host's battle so far: on, type, map, limit, toys, computer teams, buddies
     int pads = 0;                          // solo: the controllers the game sees
     int count = 0, me = 0, slots = 6, percent = 0;
     int slot[6] = {}, ping[6] = {-1, -1, -1, -1, -1, -1}; // LobbySlot: 0 empty, 1 joining, 2 in, 3 ready; ms
@@ -70,9 +70,10 @@ struct BattleCatalog {
     std::vector<Toy> toy_names;                 // by toy (TBNAMES)
     struct Custom { int map; std::string name, id; };
     std::vector<Custom> custom; // the custom levels' maps (TBPACKS): index, name (UTF-8), id
+    std::vector<std::pair<int, int>> buddies;   // the maps that say the most buddies a team can have (TBBUDDIES): index, 4 to 6
 };
 const BattleCatalog& room_battles();
-void room_battles_feed(const char* line); // test harness: TBMAPS / TBTEXT / TBPACKS / TBTOYS / TBNAMES as the game sends them
+void room_battles_feed(const char* line); // test harness: TBMAPS / TBTEXT / TBPACKS / TBBUDDIES / TBTOYS / TBNAMES as the game sends them
 int room_link_open();                 // a local port for the game's --control; 0: none
 bool room_link_poll(RoomView& v);     // the newest state line, if any came (true)
 void room_link_send(const char* cmd); // "start", "leave", "emote N"

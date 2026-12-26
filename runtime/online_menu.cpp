@@ -822,6 +822,7 @@ bool quick_pre(CPU* c) {
         w16(BS_LIMIT, (u16)std::clamp(g_quick.limit, 0, 4));
         w16(BS_TOYS, (u16)map_toys((u32)q.map, (u32)std::clamp(g_quick.toys, 0, TOYS_MAP)));
         w16(BS_GHOSTS, 0);
+        team_max_pick(q.map, g_quick.buddies);
         w8(BS_HELP + extra_file((u32)q.map), 0);   // no help screen in the way (it waits for its own button)
         if ((s16)r16(BS_COUNTDOWN) >= 0) { // started: from here the player's own buttons
             q.done = true;
@@ -841,6 +842,10 @@ bool quick_pre(CPU* c) {
 
 void flow_pre(CPU* c) {
     if (quick_pre(c)) return;
+    if (r32(HOME_FN) == HOME_SIG0 && r32(HOME_FN + 4) == HOME_SIG1 && r32(MNU_RUN) == 1) {   // the menus: is it still the battle
+        const u32 state = r32(MNU_STATE);                                                     // the launcher's buddies are for?
+        if (state == 0 || state == 2) team_max_menu(state ? (s16)r16(BS_MAP) : -1);
+    }
     f.nswaps = 0;
     f.draw = DRAW_NONE;
     if (r32(HOME_FN) != HOME_SIG0 || r32(HOME_FN + 4) != HOME_SIG1 || r32(MNU_RUN) != 1 || !netplay_active()) {
@@ -878,10 +883,11 @@ void flow_pre(CPU* c) {
     online_series_menus();
 
     // between battles the host's launcher sends the next battle as one frame of the host's input: the right stick at
-    // 0x5A, 0xA5 (no hand holds it there), the left stick type << 6 | map and limit << 5 | toys, the buttons the computer teams. Every game reads it
+    // 0x5A, 0xA5 to 0xA8 with the buddies (no hand holds it there), the left stick type << 6 | map and limit << 5 | toys, the buttons the computer teams. Every game reads it
     // from the session's input on the same frame; the pad then reads as untouched.
-    if (f.phase == P_BATTLE && g_pads[0].rx == 0x5A && g_pads[0].ry == 0xA5) {
-        f.next = BattleSetup{1, (u8)(g_pads[0].lx >> 6), (u8)(g_pads[0].lx & 63), (u8)(g_pads[0].ly >> 5), (u8)(g_pads[0].ly & 31), (u8)(g_pads[0].buttons & 7)};
+    if (f.phase == P_BATTLE && next_battle_pad(g_pads[0])) {
+        const int more = g_pads[0].ry - 0xA5;
+        f.next = BattleSetup{1, (u8)(g_pads[0].lx >> 6), (u8)(g_pads[0].lx & 63), (u8)(g_pads[0].ly >> 5), (u8)(g_pads[0].ly & 31), (u8)(g_pads[0].buttons & 7), (u8)(more ? more + 3 : 0)};
         g_pads[0].buttons = 0;
         g_pads[0].lx = g_pads[0].ly = g_pads[0].rx = g_pads[0].ry = 0x80;
     }
@@ -1036,8 +1042,9 @@ void flow_pre(CPU* c) {
         w16(BS_LIMIT, bs.limit);
         w16(BS_TOYS, (u16)map_toys(bs.map, bs.toys));
         w16(BS_GHOSTS, 0);
+        team_max_pick(bs.map, bs.buddies);
         f.setup_done = true;
-        plog("online menu: the battle from the launcher (type %d, map %d, limit %d, toys %d, computer teams %d)\n", bs.type, bs.map, bs.limit, bs.toys, bs.cpus);
+        plog("online menu: the battle from the launcher (type %d, map %d, limit %d, toys %d, computer teams %d, buddies %d)\n", bs.type, bs.map, bs.limit, bs.toys, bs.cpus, bs.buddies);
         in[0].edge |= PAD_CROSS;
     }
     for (int p = 0; p < n; p++) // triangle (BACK, which did nothing here): DISBAND / LEAVE THE PARTY
@@ -1307,7 +1314,7 @@ void online_menu_frame(CPU* c) {
 QuickBattle g_quick;
 int g_pad_first = 0;
 
-// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map]:
+// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map] [buddies=4-6|map]:
 // map N is BATTLE SELECT's (0-47), anything else a custom level's id
 bool quick_battle_args(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
@@ -1323,6 +1330,7 @@ bool quick_battle_args(int argc, char** argv) {
             else if (key == "cpus") g_quick.cpus = v == "auto" ? -1 : atoi(v.c_str());
             else if (key == "limit") g_quick.limit = atoi(v.c_str());
             else if (key == "toys") g_quick.toys = num ? atoi(v.c_str()) : TOYS_MAP;
+            else if (key == "buddies") g_quick.buddies = num ? std::clamp(atoi(v.c_str()), 4, 6) : 0;
         }
         plog("quick battle: asked for (%d players, map %s, type %d, computer teams %d)\n", g_quick.players,
              g_quick.map_id.empty() ? std::to_string(g_quick.map).c_str() : g_quick.map_id.c_str(), g_quick.type, g_quick.cpus);
