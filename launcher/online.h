@@ -82,4 +82,5 @@ std::string room_bye();               // why the game's session ended, as it sai
 // the room's chat as the game passes it on (TBCHAT): who (0..5), kind (0 typed, 1 quick chat), the text (ASCII)
 struct RoomChat { int player = 0, kind = 0; std::string text; };
 const std::vector<RoomChat>& room_chat(); // oldest first, the last 50 (cleared when a game is started)
+void room_chat_feed(int player, int kind, const char* text); // test harness: a line as if the game sent it; player -1: none any more
 bool room_chat_new();                     // a line came since the last call

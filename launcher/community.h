@@ -30,7 +30,7 @@ struct Mine {                  // a map of the signed-in author, as its newest v
     bool hd = false;
     bool withdrawn = false, published = false;  // published: a version of it is in the catalogue
 };
-struct Ask {                   // what Explore shows
+struct Ask {                   // what Get maps shows
     std::string text, mode;    // mode: "" all
     std::string graphics;      // sd, hd; "" both
     bool popular = false;
@@ -106,4 +106,5 @@ void review_drop();
 
 void check_revoked();          // levels found harmful after they were approved: out of maps/ (once a run)
 void feed(const View& v);      // test harness: a view as if the server had answered
+void feed_got(const std::string& key); // and a map as if it had been got from here
 } // namespace community

@@ -40,6 +40,8 @@ void redraw();
 void set_timer(int id, int ms); // repeats: app_timer(id) until kill_timer
 void kill_timer(int id);
 void minimize();
+void maximize();                // or back to the size it had
+bool maximized();
 void close();                   // asks: app_can_close() decides
 void post(int msg, int arg);    // from any thread: app_message(msg, arg) on the window's thread
 bool run_thread(void (*fn)());  // detached worker
@@ -83,6 +85,7 @@ struct AppStart {
 void app_init(const AppStart& s);
 void app_start();          // the window is up: first update check, cleanup after an update
 void app_draw();
+void app_window_size(int w, int h, bool maximized); // the player changed it (DIPs; maximized: w and h are not looked at)
 void app_timer(int id);
 void app_message(int msg, int arg);
 void app_activated();      // the window came to the front

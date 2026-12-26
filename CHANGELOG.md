@@ -9,6 +9,10 @@
   base is being hit. Where there is no base to lose, as in the missions, it is not there.
 - Mouse: a click on a buddy's bar, at the top right, steers that buddy at once, instead of going through them one by one. The bar
   under the pointer is outlined in yellow, and the click does not shoot.
+- Launcher: the window opens taller, can be resized from its borders and maximized, and keeps its size. On a small screen, or with
+  Windows' text enlarged, everything is drawn a little smaller so that it fits.
+- Launcher: links to the website and to the code on GitHub, the game's and the level editor's, in the menu at the left.
+- Launcher: a map of yours can be sent to the Community from the Maps page (*Share*).
 - Windows: the game can draw with **SDL on Direct3D 12** (BETA), the same way of drawing as on Mac and Linux. Direct3D 11 stays the
   default: switch in the launcher's Graphics tab, Graphics system (Windows 10 or later). If it does not start, the game goes
   back to Direct3D 11 by itself.
@@ -16,6 +20,13 @@
 ### Changed
 - Online: everyone needs this version, older ones cannot join it (PROTO 36).
 - The buddies' bars at the top right are closer to each other.
+- Launcher: the waiting room online is in sections with icons: the players on top with their buddies, the battle and the match's
+  rules in two tabs, a larger chat beside them, the way out and Start always at the top right. **Offline Battle** has the same order, and
+  shows what the crates hold.
+- Launcher: the Online page's ways to play are three cards, and the rooms in the list have a row each.
+- Launcher: **Maps** keeps the ways to make a map together, and lists your maps apart from the downloaded ones. **Community** is now
+  *Get maps*, *Downloaded* (play, update or remove what you got) and *Share yours*, with the steps to share a map and what was
+  already sent apart from what was not.
 - HD graphics: the ground is kept in the graphics card's memory and worked out there, instead of on the processor for every
   picture. Battles with much ground on the screen, four views and high frame rates gain the most.
 - HD graphics: the buddies' bodies are kept there too and turned and lit by the graphics card, and weapons, vehicles, bases and
@@ -30,6 +41,7 @@
   around the crowns of trees changed its colour.
 - Online, between two battles: the host's *Next battle* in the launcher did nothing, the room stayed where it was. The battle picked
   there starts again for everyone.
+- Launcher, Community: the text of the sign-in was cut at its end.
 
 ## 0.18.1 - 2026-12-25
 

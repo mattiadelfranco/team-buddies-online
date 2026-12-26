@@ -165,6 +165,9 @@ void settings_load(const std::string& path) {
     }
     B("fast_loading", s.fast_loading);
     B("check_updates", s.check_updates);
+    I("launcher_width", s.launcher_width);
+    I("launcher_height", s.launcher_height);
+    B("launcher_maximized", s.launcher_maximized);
     if (kv.count("update_skip")) s.update_skip = kv["update_skip"];
     B("discord_presence", s.discord);
     if (kv.count("button_icons")) {
@@ -335,6 +338,9 @@ bool settings_save(const std::string& path) {
         f << "fast_loading = " << b(s.fast_loading) << "\n";
         f << "; the launcher looks for a newer release on GitHub when it opens\n";
         f << "check_updates = " << b(s.check_updates) << "\n";
+        f << "; the launcher's window as it was left (0: its own size)\n";
+        f << "launcher_width = " << s.launcher_width << "\nlauncher_height = " << s.launcher_height << "\n";
+        f << "launcher_maximized = " << b(s.launcher_maximized) << "\n";
         f << "; a version the launcher's update pop-up was told to skip (a newer one asks again)\n";
         f << "update_skip = " << s.update_skip << "\n";
         f << "; Discord Rich Presence: what you're playing shows on your Discord profile (needs the Discord app)\n";

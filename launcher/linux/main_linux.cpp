@@ -2,6 +2,8 @@
 // ui_soft.cpp), and the system calls of plat.h on POSIX; the launcher itself is app.cpp, shared with Windows.
 #include "../plat.h"
 #include "keys.h"
+#include "settings.h"
+#include "../window_size.h"
 #include "../ui.h"
 #include "platform_compat.h"
 #include "sdl/app_icon.h"
@@ -40,10 +42,12 @@ __asm__(".section .rodata\n.balign 16\n.globl tb_changelog\n.hidden tb_changelog
 #endif
 extern "C" const char tb_changelog[], tb_changelog_end[];
 
-static const float kWinW = 1040, kWinH = 680, kTitleH = 36; // DIPs
+static const float kTitleH = 36; // DIPs
 
 static SDL_Window* s_window;
 static float s_scale = 1, s_density = 1; // DIPs to pixels; window coordinates to pixels
+static unsigned long long s_resized_at;  // the size changed then and is not written yet, 0: it is
+static int s_fit_w, s_fit_h;             // the size fit_window gave it: not the player's
 static bool s_running = true, s_dirty = true, s_hidden;
 static unsigned long long s_last_frame;
 static Uint32 s_ev_app, s_ev_disc, s_ev_show; // posted app messages; a file dialog's answer; opened again
@@ -180,6 +184,12 @@ void redraw() { s_dirty = true; }
 void set_timer(int id, int ms) { s_timers[id] = {std::max(ms, 1), SDL_GetTicks() + (unsigned)std::max(ms, 1)}; }
 void kill_timer(int id) { s_timers.erase(id); }
 void minimize() { if (s_window) SDL_MinimizeWindow(s_window); }
+bool maximized() { return s_window && (SDL_GetWindowFlags(s_window) & SDL_WINDOW_MAXIMIZED); }
+void maximize() {
+    if (!s_window) return;
+    if (maximized()) SDL_RestoreWindow(s_window);
+    else SDL_MaximizeWindow(s_window);
+}
 void close() {
     if (app_can_close()) s_running = false;
 }
@@ -403,18 +413,53 @@ static float dip(float window_coord) { return window_coord * s_density / s_scale
 
 static SDL_HitTestResult SDLCALL hit_test(SDL_Window*, const SDL_Point* p, void*) {
     const float x = dip((float)p->x), y = dip((float)p->y);
-    return y < kTitleH && x < ui::W - 100 ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
+#ifndef __APPLE__ // there the system has the border of a resizable window
+    if (!plat::maximized()) {
+        static const SDL_HitTestResult k_side[3][3] = {
+            {SDL_HITTEST_RESIZE_TOPLEFT, SDL_HITTEST_RESIZE_TOP, SDL_HITTEST_RESIZE_TOPRIGHT},
+            {SDL_HITTEST_RESIZE_LEFT, SDL_HITTEST_NORMAL, SDL_HITTEST_RESIZE_RIGHT},
+            {SDL_HITTEST_RESIZE_BOTTOMLEFT, SDL_HITTEST_RESIZE_BOTTOM, SDL_HITTEST_RESIZE_BOTTOMRIGHT}};
+        const winsize::Side s = winsize::side(x, y, ui::W, ui::H);
+        if (s.x || s.y) return k_side[s.y + 1][s.x + 1];
+    }
+#endif
+    return y < kTitleH && x < ui::W - 148 ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
 }
 
-// the window at kWinW x kWinH DIPs for the screen it is on
-static void fit_window(bool center) {
-    float sc = SDL_GetWindowDisplayScale(s_window), dn = SDL_GetWindowPixelDensity(s_window);
+// the window for the screen it is on: at the size it was left at (window_size.h)
+static void fit_window(bool first) {
+    const float sc = SDL_GetWindowDisplayScale(s_window), dn = SDL_GetWindowPixelDensity(s_window);
     s_scale = sc > 0 ? sc : 1;
     s_density = dn > 0 ? dn : 1;
+    SDL_Rect work = {};
+    SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(s_window), &work);
+    const float k = s_density / s_scale;
+    const winsize::Fit f = winsize::fit((float)work.w * k, (float)work.h * k, (float)g_settings.launcher_width, (float)g_settings.launcher_height);
+    s_scale *= f.zoom;
     ui::set_dpi(96 * s_scale);
-    SDL_SetWindowSize(s_window, (int)std::lround(kWinW * s_scale / s_density), (int)std::lround(kWinH * s_scale / s_density));
-    if (center) SDL_SetWindowPosition(s_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    const auto units = [](float dips) { return (int)std::lround(dips * s_scale / s_density); };
+    SDL_SetWindowMinimumSize(s_window, units(winsize::kMinW), units(winsize::kMinH));
+    s_fit_w = units(f.w);
+    s_fit_h = units(f.h);
+    if (!plat::maximized()) SDL_SetWindowSize(s_window, s_fit_w, s_fit_h);
+    if (first) SDL_SetWindowPosition(s_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    if (first && g_settings.launcher_maximized) SDL_MaximizeWindow(s_window);
     s_dirty = true;
+}
+
+static void keep_size() { // the size as the player left it, once they are done with it
+    s_resized_at = 0;
+    int w = 0, h = 0;
+    SDL_GetWindowSize(s_window, &w, &h);
+    const bool max = plat::maximized(), ours = std::abs(w - s_fit_w) <= 1 && std::abs(h - s_fit_h) <= 1;
+    if (max || !ours) app_window_size((int)std::lround(dip((float)w)), (int)std::lround(dip((float)h)), max);
+    else app_window_size(g_settings.launcher_width, g_settings.launcher_height, false);
+}
+
+// while the border is dragged the system may keep the event loop to itself (macOS): the picture follows from here
+static bool SDLCALL live_resize(void*, SDL_Event* e) {
+    if (e->type == SDL_EVENT_WINDOW_EXPOSED && e->window.data1 && !s_hidden) app_draw();
+    return true;
 }
 
 static void handle(const SDL_Event& e) {
@@ -426,7 +471,9 @@ static void handle(const SDL_Event& e) {
         s_dirty = true;
         break;
     case SDL_EVENT_WINDOW_EXPOSED:
-    case SDL_EVENT_WINDOW_RESIZED:
+    case SDL_EVENT_WINDOW_MAXIMIZED:
+    case SDL_EVENT_WINDOW_RESTORED:
+    case SDL_EVENT_WINDOW_RESIZED: s_resized_at = SDL_GetTicks(); s_dirty = true; break;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: s_dirty = true; break;
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED: fit_window(false); break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED: app_activated(); break;
@@ -616,7 +663,7 @@ int main(int argc, char** argv) {
     s_ev_disc = s_ev_app + 1;
     s_ev_show = s_ev_app + 2;
     app_init(st);
-    s_window = SDL_CreateWindow("Team Buddies", (int)kWinW, (int)kWinH, SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    s_window = SDL_CreateWindow("Team Buddies", (int)winsize::kMinW, (int)winsize::kMinH, SDL_WINDOW_BORDERLESS | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!s_window || !ui::init(s_window)) {
         fprintf(stderr, "TeamBuddiesLauncher: couldn't open the window (%s)\n", SDL_GetError());
         SDL_Quit();
@@ -625,6 +672,7 @@ int main(int argc, char** argv) {
     tb_set_app_icon(s_window); // cosmetic: the window opens with the default icon if it fails
     fit_window(true);
     SDL_SetWindowHitTest(s_window, hit_test, nullptr);
+    SDL_AddEventWatch(live_resize, nullptr);
     SDL_ShowWindow(s_window);
     listen_for_show();
     app_start();
@@ -633,6 +681,7 @@ int main(int argc, char** argv) {
         long long wait = -1;
         for (auto& t : s_timers) wait = wait < 0 ? (long long)(t.second.next - std::min(t.second.next, now)) : std::min(wait, (long long)(t.second.next - std::min(t.second.next, now)));
         const unsigned long long frame_ms = 1000 / (unsigned long long)std::clamp(plat::monitor_hz(), 30, 240);
+        if (s_resized_at) wait = wait < 0 ? 500 : std::min(wait, 500LL);
         if (s_dirty && !s_hidden) {
             const long long left = (long long)(s_last_frame + frame_ms) - (long long)now;
             wait = wait < 0 ? std::max(0LL, left) : std::min(wait, std::max(0LL, left));
@@ -644,12 +693,15 @@ int main(int argc, char** argv) {
         }
         run_timers();
         now = SDL_GetTicks();
+        if (s_resized_at && now >= s_resized_at + 500) keep_size();
         if (s_running && s_dirty && !s_hidden && now >= s_last_frame + frame_ms) {
             s_dirty = false;
             s_last_frame = now;
             app_draw(); // ui::end_frame marks the next frame while something animates
         }
     }
+    if (s_resized_at) keep_size();
+    SDL_RemoveEventWatch(live_resize, nullptr);
     ui::shutdown(); // the renderer before its window
     SDL_DestroyWindow(s_window);
     app_shutdown();
