@@ -32,6 +32,9 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x800889C4u, "hd_fx_wave_end"},
     {"ENG", 0x800892E0u, "hd_fx_beam_end"},
     {"ENG", 0x8009A620u, "hd_fx_shots_end"},
+    {"ENG", 0x8008A570u, "hd_fx_piece_end"},
+    {"ENG", 0x8009A238u, "hd_fx_piece_end"},
+    {"ENG", 0x8009A820u, "hd_fx_piece_end"},
 };
 
 // More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -407,6 +410,9 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8008E858u, "hd_over_puff(c); hd_fx_puff(c);"},
     {"ENG", 0x8008CC70u, "hd_over_say(c);"},
     {"ENG", 0x800892E0u, "hd_fx_beam(c);"},
+    {"ENG", 0x8008A570u, "hd_fx_shard(c);"},
+    {"ENG", 0x8009A238u, "hd_fx_dart(c);"},
+    {"ENG", 0x8009A820u, "hd_fx_banner(c);"},
     {"GAME", 0x800E75A4u, "hd_fx_landed(c->r[4]);"},
     // the terrain's parser (a0 = the .PND): the map's size, before anything is laid out by it (map_size.cpp)
     {"ENG", 0x800A7FBCu, "map_size_level(c);"},

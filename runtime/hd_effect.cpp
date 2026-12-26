@@ -80,7 +80,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, EDGE, AURA, GLOW, SPARKLE, SCRAP, DROP, SPRAY, RING, HEAL, FLAME, HALO, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, EDGE, AURA, GLOW, SPARKLE, SCRAP, DROP, SPRAY, RING, HEAL, FLAME, HALO, SHARD, BIT, BANNER, DART, THROWER, BURST, POP, RISEN, PICTURE, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -92,6 +92,8 @@ struct Fx {
     float high = 0;
     V3 to{};                 // where it flies; a beam: its end
     V3 up{};                 // a ring: its other way out
+    V3 over{};               // a flag: across it
+    int step = 0;            // a shard: how long it has flown
     int seed = 0;            // smoke: its own shape, the same as long as it lives
     u32 lo = 0, hi = 0;
     int obj = 0;             // drawn round that model: its number (hd_source.cpp)
@@ -1030,6 +1032,225 @@ void draw_heal(const Fx& f) { // PU_HEART that goes up as a heart is taken: one 
         if (r) tri(f.view, at(i, R[r]), c0, at(i + 1, R[r + 1]), d1, at(i + 1, R[r]), c1);
     }
 }
+// ---- pieces that fly: angular lumps with the models' line round them
+struct Lump { V3 p[8]; int n; int burnt = 0; }; // the first so many corners are black
+void draw_lump(const View& v, const Lump& l, Rgb c) { // the faces of its hull: each three corners with all the others on one side
+    V3 mid{};
+    for (int i = 0; i < l.n; i++) mid = mid + l.p[i] * (1 / (float)l.n);
+    const float w = v.line(mid, hd_ink());
+    const Rgb ink = {13, 13, 14};
+    for (int pass = 0; pass < 2; pass++) for (int i = 0; i < l.n; i++) for (int j = i + 1; j < l.n; j++) for (int k = j + 1; k < l.n; k++) {
+        V3 n = unit(cross(l.p[j] - l.p[i], l.p[k] - l.p[i]));
+        if (dot(n, l.p[i] - mid) < 0) n = n * -1;
+        bool out = false;
+        for (int o = 0; o < l.n && !out; o++) out = o != i && o != j && o != k && dot(n, l.p[o] - l.p[i]) > 1e-3f;
+        if (out || (dot(n, v.eye - l.p[i]) > 0) != (pass == 1)) continue; // the line is the far side, grown
+        auto at = [&](int q) { return pass ? l.p[q] : l.p[q] + unit(l.p[q] - mid) * (w * 1.25f); };
+        const float light = .5f + .5f * dot(n, LIGHT);
+        const Rgb f = pass ? mix({c.r * .52f, c.g * .52f, c.b * .55f}, bright(c, 1.18f), smooth(.12f, .92f, light)) : ink;
+        auto of = [&](int q) { return pass && q < l.burnt ? mix(f, {38, 34, 34}, .82f) : f; };
+        tri(v, at(i), of(i), at(j), of(j), at(k), of(k));
+    }
+}
+Rgb of_lump(Rgb c) { return {std::max(c.r, 44.f), std::max(c.g, 40.f), std::max(c.b, 40.f)}; } // a burnt one still shows its sides
+// a disc of haze: `c` in the middle, `rim` at its edge, how much of it covers
+void haze(const View& v, V3 p, float r, Rgb c, Rgb rim, float cover) {
+    static const float FAR_[5] = {0, .38f, .66f, .87f, 1}, COVER[5] = {1, .92f, .56f, .17f, 0};
+    const int SIDES = 18;
+    const V3 e = unit(v.eye - p), u = unit(cross(e, {0, 1, 0.01f})) * r, w = unit(cross(u, e)) * r;
+    if (off_screen(v, p + u + w) & off_screen(v, p + u - w) & off_screen(v, p - u + w) & off_screen(v, p - u - w)) return;
+    auto at = [&](int i, int k) { const float g = (float)(k % SIDES) * TAU / SIDES; return soft(v, p + (u * std::cos(g) + w * std::sin(g)) * FAR_[i], layer(mix(c, rim, FAR_[i]), cover * COVER[i])); };
+    for (int i = 0; i < 4; i++) for (int k = 0; k < SIDES; k++) {
+        s_soft.insert(s_soft.end(), {at(i, k), at(i + 1, k), at(i + 1, k + 1)});
+        if (i) s_soft.insert(s_soft.end(), {at(i, k), at(i + 1, k + 1), at(i, k + 1)});
+    }
+    soft_out();
+}
+void draw_shard(const Fx& f) { // of what blew up: the game's own corners, turned as it turns them, with a trail that cools
+    static const Rgb HOT_[5] = {hex(0xffe08a), hex(0xffb648), hex(0xf08a3a), hex(0xb08468), hex(0x8c8480)}, EDGE_[5] = {hex(0xff9a2a), hex(0xe8641c), hex(0xb0583a), hex(0x8a7a70), hex(0x7c7672)};
+    for (int i = std::min(f.step, 5) - 1; i >= 0; i--) haze(f.view, f.at - f.to * (float)(i + 1) - V3{0, 16.f * (float)(i + 1), 0}, (250 - 32 * (float)i) * .5f, HOT_[i], EDGE_[i], .62f - .10f * (float)i);
+    const int s = f.seed;
+    auto by = [&](int shift, int mask) { return (float)(s >> shift & mask); };
+    Lump l{{{32 - by(7, 63), 128 + by(0, 127), 32 + by(4, 63)}, {-32 - by(6, 63), 128 + by(4, 127), -32 - by(3, 63)}, {32 + by(5, 63), 128 + by(8, 127), -32 - by(2, 63)},
+            {-32 - by(4, 63), -128 - by(1, 127), 32 + by(7, 63)}, {32 - by(5, 63), -128 - by(2, 127), -32 - by(8, 63)}, {32 + by(6, 63), -128 - by(3, 127), 32 + by(9, 63)}}, 6, 3};
+    const float n = (float)f.step, x = (n * 256 + (float)s) * TAU / 4096, y = (n * 64 + (float)s * 16) * TAU / 4096, z = (n * 128 + (float)s * 256) * TAU / 4096;
+    for (int i = 0; i < 6; i++) {
+        V3 p = l.p[i];
+        p = {p.x * std::cos(z) - p.y * std::sin(z), p.x * std::sin(z) + p.y * std::cos(z), p.z};
+        p = {p.x * std::cos(y) + p.z * std::sin(y), p.y, p.z * std::cos(y) - p.x * std::sin(y)};
+        l.p[i] = f.at + V3{p.x, p.y * std::cos(x) - p.z * std::sin(x), p.y * std::sin(x) + p.z * std::cos(x)};
+    }
+    part(0);
+    draw_lump(f.view, l, of_lump({(float)(f.what & 255), (float)(f.what >> 8 & 255), (float)(f.what >> 16 & 255)}));
+}
+void draw_bit(const Fx& f) { // BUD_BIT: a lump in the buddy's colour, or burnt
+    const Facing a = facing(f);
+    if (unseen(f, a, f.size)) return;
+    const V3 e = unit(f.view.eye - f.at);
+    Rnd q(f.seed);
+    Lump l{{}, 8};
+    for (int i = 0; i < 8; i++) {
+        const float g = ((float)(i % 4) + (i < 4 ? 0 : .5f) + (q() - .5f) * .5f) * TAU / 4, r = f.size * (.66f + .24f * q());
+        l.p[i] = f.at + a.u * (r * std::cos(g)) + a.w * (r * .84f * std::sin(g)) + e * (f.size * (i < 4 ? .34f : -.30f));
+    }
+    part(0);
+    draw_lump(f.view, l, of_lump(lit(f, 1)));
+}
+void draw_banner(const Fx& f) { // a base's flag: the game's cloth and wave, without its corners. to: up the pole, up: away from it, seed: the clock
+    const int N = 20, M = 6;
+    static V3 p[N + 1][M + 1], n[N + 1][M + 1];
+    const V3 along = unit(f.up), side = f.over;
+    auto at = [&](float j, float i) { // j of 7 away from the pole, i of 2 up it
+        const float turn = std::sin((((float)f.seed + j * 2) * 128 + ((float)f.seed + i) * 60) * TAU / 4096) * PI / 8, r = 60 + 50 * j;
+        return f.at + f.to * (f.size + 140 * i) + (along * std::cos(turn) + side * std::sin(turn)) * r;
+    };
+    V3 mid{};
+    for (int j = 0; j <= N; j++) for (int i = 0; i <= M; i++) {
+        const float x = 7 * (float)j / N, y = 2 * (float)i / M;
+        p[j][i] = at(x, y);
+        n[j][i] = unit(cross(at(x + .1f, y) - at(x - .1f, y), at(x, y + .1f) - at(x, y - .1f)));
+        if (dot(n[j][i], f.view.eye - p[j][i]) < 0) n[j][i] = n[j][i] * -1;
+        mid = mid + p[j][i] * (1.f / ((N + 1) * (M + 1)));
+    }
+    part(0);
+    const float w = f.view.line(mid, hd_ink());
+    const Rgb ink = {13, 13, 14}, c = lit(f, .43f);
+    auto line = [&](V3 a, V3 b) {
+        const V3 d = unit(b - a) * w, s = unit(cross(b - a, f.view.eye - a)) * w;
+        tri(f.view, a - d - s, ink, a - d + s, ink, b + d + s, ink);
+        tri(f.view, a - d - s, ink, b + d + s, ink, b + d - s, ink);
+    };
+    for (int j = 0; j < N; j++) { line(p[j][0], p[j + 1][0]); line(p[j][M], p[j + 1][M]); }
+    for (int i = 0; i < M; i++) { line(p[0][i], p[0][i + 1]); line(p[N][i], p[N][i + 1]); }
+    auto shade_ = [&](int j, int i) { const float l = .5f + .5f * dot(n[j][i], LIGHT); return mix({c.r * .58f, c.g * .58f, c.b * .62f}, bright(c, 1.12f), smooth(.18f, .88f, l)); };
+    // the far part first where it folds over itself
+    const bool away = len(f.view.eye - p[N][M / 2]) > len(f.view.eye - p[0][M / 2]);
+    for (int k = 0; k < N; k++) for (int i = 0; i < M; i++) {
+        const int j = away ? N - 1 - k : k;
+        tri(f.view, p[j][i], shade_(j, i), p[j + 1][i], shade_(j + 1, i), p[j + 1][i + 1], shade_(j + 1, i + 1));
+        tri(f.view, p[j][i], shade_(j, i), p[j + 1][i + 1], shade_(j + 1, i + 1), p[j][i + 1], shade_(j, i + 1));
+    }
+}
+void draw_dart(const Fx& f) { // a needle, a poison dart: a streak of light with a white heart, widest near its front
+    const V3 d = f.to - f.at, side = unit(cross(d, f.view.eye - f.at)) * f.size;
+    if (len(d) < 1) return;
+    static const float R[5] = {0, .30f, .55f, .80f, 1.10f}, LIT[5] = {0, .9f, .62f, .24f, 0};
+    const Rgb c = {(float)(f.what & 255), (float)(f.what >> 8 & 255), (float)(f.what >> 16 & 255)};
+    const V3 front = f.at + d * .82f;
+    auto rim = [&](int k, float r) { // a kite with round shoulders
+        const float a = (float)k * TAU / 16, x = std::cos(a), y = std::sin(a);
+        return front + d * ((x > 0 ? .18f : .82f) * x * r) + side * (std::copysign(std::pow(std::fabs(y), x > 0 ? 1.f : 1.7f), y) * r);
+    };
+    part(1);
+    for (int i = 0; i < 4; i++) for (int k = 0; k < 16; k++) {
+        const Rgb in = i ? Rgb{c.r * LIT[i], c.g * LIT[i], c.b * LIT[i]} : Rgb{255, 255, 255}, out = {c.r * LIT[i + 1], c.g * LIT[i + 1], c.b * LIT[i + 1]};
+        tri(f.view, rim(k, R[i]), in, rim(k, R[i + 1]), out, rim(k + 1, R[i + 1]), out);
+        if (i) tri(f.view, rim(k, R[i]), in, rim(k + 1, R[i + 1]), out, rim(k + 1, R[i]), in);
+    }
+}
+void draw_thrower(const Fx& f) { // the flamethrower's jet: blue where it leaves, then yellow with a red border, thin where it ends
+    const int N = 26;
+    static const float ACROSS[7] = {-1, -.70f, -.36f, 0, .36f, .70f, 1}, COVER[7] = {0, .50f, .92f, 1, .92f, .50f, 0};
+    const V3 d = f.to - f.at, side = unit(cross(d, f.view.eye - f.at));
+    if (len(d) < 1) return;
+    static SoftVertex g[N + 1][7];
+    for (int i = 0; i <= N; i++) {
+        const float t = (float)i / N, s = t * 8, run = s - (float)(g_dbg_frames % 4000) * .5f;
+        const float k = 2 + 1.6f * std::sin(run * TAU / 8), wide = 1.5f * f.size * lin(s < 1 ? lin(.10f, .5f, s) : lin(.5f, 2.3f, std::min(1.f, (s - 1) / 5)), (k + 1 + std::min(s, 5.f)) / 4, smooth(.5f, 4, s) * .5f);
+        const float sway = f.size * .22f * smooth(.1f, .8f, t) * std::sin(run * TAU / 5.3f), cover = smooth(0, .03f, t) * (1 - smooth(.80f, 1, t)) * lin(.72f, .88f, smooth(.1f, .4f, t));
+        const float hot = smooth(.10f, .26f, t), old = smooth(.55f, 1, t);
+        for (int q = 0; q < 7; q++) {
+            const float in = COVER[q] * COVER[q];
+            const Rgb flame = mix(mix({255, 112, 14}, {226, 58, 10}, old), mix({255, 240, 150}, {255, 176, 48}, old), in);
+            Soft p = layer(mix(mix({40, 96, 255}, {190, 220, 255}, in), flame, hot), cover * COVER[q]);
+            p.a *= .80f; // the rest is added light
+            g[i][q] = soft(f.view, f.at + d * t + side * (sway + wide * ACROSS[q]), p);
+        }
+    }
+    for (int i = 0; i < N; i++) for (int q = 0; q < 6; q++) s_soft.insert(s_soft.end(), {g[i][q], g[i + 1][q], g[i + 1][q + 1], g[i][q], g[i + 1][q + 1], g[i][q + 1]});
+    soft_out();
+}
+void draw_burst(const Fx& f) { // GR_BURST: light and dust thrown up from a hit on the ground
+    const Facing a = facing(f);
+    if (unseen(f, a, f.size)) return;
+    const float cover = .80f * std::min(1.f, lit(f, .5f).r / 128);
+    const V3 foot = f.at - a.w * (.78f * f.size);
+    static const float R[5] = {0, .30f, .58f, .82f, 1}, COVER[5] = {1, .85f, .50f, .18f, 0};
+    const int N = 20;
+    auto at = [&](int i, int k) {
+        const float g = lin(-62, 62, (float)k / N) * PI / 180, r = R[i] * f.size * (1.62f - .22f * std::fabs(std::sin(g * 4.1f + (float)f.seed)) - .28f * std::fabs(std::sin(g)));
+        const float edge = 1 - smooth(.72f, 1, std::fabs((float)k / N - .5f) * 2);
+        return soft(f.view, foot + a.u * (r * std::sin(g)) + a.w * (r * std::cos(g)), layer(mix({255, 238, 170}, {226, 178, 84}, R[i]), cover * COVER[i] * edge));
+    };
+    for (int i = 0; i < 4; i++) for (int k = 0; k < N; k++) {
+        s_soft.insert(s_soft.end(), {at(i, k), at(i + 1, k), at(i + 1, k + 1)});
+        if (i) s_soft.insert(s_soft.end(), {at(i, k), at(i + 1, k + 1), at(i, k + 1)});
+    }
+    soft_out();
+}
+void draw_pop(const Fx& f) { // POP: five arcs between five points, bright inside and gone at both borders
+    const Facing a = facing(f);
+    if (unseen(f, a, f.size)) return;
+    part(f.heat == 2 ? 2 : 1);
+    const int N = 10;
+    static const float OFF[4] = {-.13f, -.055f, .055f, .13f}, LIT[4] = {0, .8f, .8f, 0};
+    auto at = [&](int side, int k, int b) {
+        const float t = (float)k / N, g0 = PI / 2 + (float)side * TAU / 5, g1 = g0 + TAU / 5, thin = 1 - .75f * std::fabs(2 * t - 1);
+        const float x = lin(std::cos(g0), std::cos(g1), t), y = lin(std::sin(g0), std::sin(g1), t), r = 1 - .30f * (1 - (2 * t - 1) * (2 * t - 1)), k_ = f.size * (r + OFF[b] * thin);
+        return f.at + a.u * (x * k_) + a.w * (y * k_);
+    };
+    for (int s = 0; s < 5; s++) for (int k = 0; k < N; k++) for (int b = 0; b < 3; b++) {
+        tri(f.view, at(s, k, b), lit(f, LIT[b]), at(s, k, b + 1), lit(f, LIT[b + 1]), at(s, k + 1, b + 1), lit(f, LIT[b + 1]));
+        tri(f.view, at(s, k, b), lit(f, LIT[b]), at(s, k + 1, b + 1), lit(f, LIT[b + 1]), at(s, k + 1, b), lit(f, LIT[b]));
+    }
+}
+void draw_risen(const Fx& f) { // what was taken goes up: the same solid as on the ground, smaller as the game's fades
+    const float a = std::atan2(f.view.eye.x - f.at.x, f.at.z - f.view.eye.z), k = f.size * .92f * smooth(0, .55f, lit(f, .5f).g / 128 + lit(f, .5f).r / 128);
+    if (k < 3) return;
+    haze(f.view, f.at, k * 1.9f, hex(0xfff6d0), of_item(f.seed), .40f);
+    part(0);
+    solid(f.view, power_up(f.seed), {f.at, k, std::cos(a), std::sin(a)});
+}
+
+// ---- drawings that face the camera, with a line around them: capsules and discs, all their lines first
+struct Stroke { float x0, y0, x1, y1, r0, r1; Rgb c; bool line; }; // in halves of the picture, y up
+void draw_strokes(const Fx& f, const Stroke* s, int n) {
+    const Facing a = facing(f);
+    if (unseen(f, a, f.size * 1.1f)) return;
+    const float w = f.view.line(f.at, hd_ink()) / f.size;
+    part(0);
+    for (int pass = 0; pass < 2; pass++) for (int i = 0; i < n; i++) {
+        const Stroke& q = s[i];
+        if (!pass && !q.line) continue;
+        const float g = std::atan2(q.y1 - q.y0, q.x1 - q.x0), grow = pass ? 0 : w;
+        auto at = [&](int k) {
+            const bool end = k < 9;
+            const float t = g + (end ? -PI / 2 : PI / 2) + (float)(k % 9) * PI / 8, r = (end ? q.r1 : q.r0) + grow;
+            return f.at + a.u * (((end ? q.x1 : q.x0) + r * std::cos(t)) * f.size) + a.w * (((end ? q.y1 : q.y0) + r * std::sin(t)) * f.size);
+        };
+        const V3 mid = f.at + a.u * ((q.x0 + q.x1) / 2 * f.size) + a.w * ((q.y0 + q.y1) / 2 * f.size);
+        const Rgb c = pass ? q.c : Rgb{13, 13, 14};
+        for (int k = 0; k < 18; k++) tri(f.view, mid, c, at(k), c, at((k + 1) % 18), c);
+    }
+}
+const Rgb BONE = hex(0xece8de), BONE_LOW = hex(0xb9b3a8), HOLE = hex(0x1c1a1e);
+const Stroke SKELETON[] = {
+    {-.42f, .20f, -.80f, .66f, .07f, .07f, BONE_LOW, true}, {-.86f, .62f, -.86f, .62f, .10f, .10f, BONE, true}, {-.74f, .76f, -.74f, .76f, .10f, .10f, BONE, true},
+    {.42f, .20f, .80f, .66f, .07f, .07f, BONE_LOW, true}, {.86f, .62f, .86f, .62f, .10f, .10f, BONE, true}, {.74f, .76f, .74f, .76f, .10f, .10f, BONE, true},
+    {-.36f, -.46f, -.78f, -.78f, .07f, .07f, BONE_LOW, true}, {-.86f, -.74f, -.86f, -.74f, .10f, .10f, BONE, true}, {-.74f, -.86f, -.74f, -.86f, .10f, .10f, BONE, true},
+    {.36f, -.46f, .78f, -.78f, .07f, .07f, BONE_LOW, true}, {.86f, -.74f, .86f, -.74f, .10f, .10f, BONE, true}, {.74f, -.86f, .74f, -.86f, .10f, .10f, BONE, true},
+    {0, -.02f, 0, -.56f, .10f, .10f, BONE_LOW, true}, {-.34f, -.10f, .34f, -.10f, .085f, .085f, BONE, true}, {-.38f, -.32f, .38f, -.32f, .085f, .085f, BONE, true}, {-.28f, -.54f, .28f, -.54f, .085f, .085f, BONE, true},
+    {-.10f, .50f, .10f, .50f, .40f, .40f, BONE, true}, {-.17f, .18f, .17f, .18f, .12f, .12f, BONE, true}, {-.12f, .60f, .02f, .66f, .20f, .16f, hex(0xffffff), false},
+    {-.20f, .44f, -.20f, .48f, .12f, .12f, HOLE, false}, {.20f, .44f, .20f, .48f, .12f, .12f, HOLE, false}, {0, .27f, 0, .29f, .045f, .045f, HOLE, false},
+    {-.10f, .10f, -.10f, .16f, .014f, .014f, HOLE, false}, {0, .10f, 0, .16f, .014f, .014f, HOLE, false}, {.10f, .10f, .10f, .16f, .014f, .014f, HOLE, false}};
+const Stroke CHOP[] = {{-.80f, -.78f, -.20f, -.16f, .09f, .15f, hex(0xf0e6dc), true}, {-.86f, -.68f, -.86f, -.68f, .12f, .12f, hex(0xf0e6dc), true}, {-.12f, -.08f, .30f, .30f, .34f, .56f, hex(0xe98c9a), true},
+                       {-.02f, .02f, .32f, .32f, .24f, .42f, hex(0xc84a5e), false}, {.30f, .34f, .40f, .42f, .17f, .17f, hex(0xf6e4c8), false}, {.34f, .37f, .36f, .39f, .08f, .08f, hex(0xc8a878), false}};
+const Stroke WOOL[] = {{-.44f, -.30f, -.44f, -.30f, .36f, .36f, hex(0xd8d6d2), true}, {.42f, -.32f, .42f, -.32f, .38f, .38f, hex(0xd8d6d2), true}, {0, -.42f, 0, -.42f, .36f, .36f, hex(0xd8d6d2), true},
+                       {-.36f, .24f, -.36f, .24f, .40f, .40f, hex(0xf4f2ee), true}, {.32f, .28f, .32f, .28f, .42f, .42f, hex(0xf4f2ee), true}, {0, .06f, 0, .06f, .44f, .44f, hex(0xfaf9f6), true},
+                       {-.42f, .34f, -.36f, .40f, .14f, .14f, hex(0xffffff), false}, {.28f, .42f, .34f, .46f, .16f, .16f, hex(0xffffff), false},
+                       {-.50f, -.42f, -.44f, -.40f, .10f, .10f, hex(0xc83a3a), false}, {.10f, -.56f, .18f, -.54f, .10f, .10f, hex(0xc83a3a), false}, {.52f, -.12f, .56f, -.08f, .08f, .08f, hex(0xc83a3a), false}};
+const Stroke GLOBE[] = {{0, 0, 0, 0, .90f, .90f, hex(0x2a6cf0), true}, {-.20f, .26f, -.10f, .34f, .46f, .40f, hex(0x5a96ff), false}, {.10f, .50f, .34f, .30f, .20f, .26f, hex(0x54b83a), false}, {.22f, .06f, .30f, -.34f, .24f, .14f, hex(0x54b83a), false},
+                        {-.56f, .10f, -.50f, -.18f, .14f, .20f, hex(0x54b83a), false}, {-.30f, -.62f, -.18f, -.66f, .10f, .08f, hex(0x54b83a), false}};
 void draw_ring(const Fx& f, bool front) { // round a body, across it: the half behind it, or before it
     const int n = 40;
     const V3 e = f.view.eye - f.at;
@@ -1287,6 +1508,12 @@ void hd_fx_sprite(CPU* c) { // a sprite at a place: told by the picture, the way
         s_now.obj = s_unit;
         return;
     }
+    if (s_view && !s_open && c->r[6] == 3 && c->r[7] == 1 && (s32)c->r[5] == -300) { // a thrown thing's light
+        open(GLOW, at_pos(c->r[4]));
+        s_now.size = 150;
+        s_now.what = (int)(mem_read32(c->r[29] + 16) & 0xFFFFFF);
+        return;
+    }
     if (!s_view || s_open || c->r[6] != 3 || c->r[7] != 1 || (s32)c->r[5] < 600) return;
     const u32 col = mem_read32(c->r[29] + 16);
     open(DOME, at_pos(c->r[4]) + V3{0, -300, 0});
@@ -1441,14 +1668,21 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
     if (pic == 85) small = HEAL;
     if (pic == 9) small = DROP; // water
     if (pic == 10) small = SPRAY;
-    if (small != LEFT_OUT && (mem_read8(r + 18) & 2 || pic == 5)) {
+    if (pic == 6) small = POP;
+    if (pic == 87) small = BIT; // of a buddy
+    if (pic == 88) small = BURST;
+    if (pic == 42 || pic == 89 || pic == 90 || pic == 41) small = PICTURE; // the bones of one struck by lightning, a sheep's wool and chops, all things to build
+    static const s8 RISES[13] = {AMMO_CACHE, BASE_REPAIR, -1, JET_PACK, ROUND, PUMPED_UP, RANDOM, ROCKET_BOOTS, SHIELD, -1, TELEPORTER, SUPER_VISION, GUN_FRENZY}; // from 71 on
+    const int risen = pic == 84 ? AMMO : pic >= 71 && pic <= 83 ? RISES[pic - 71] : -1;
+    if (risen >= 0) small = RISEN;
+    if (small != LEFT_OUT && (mem_read8(r + 18) & 2 || pic == 5 || pic > 40)) {
         const u32 how = mem_read8(r + 19);
         open(small, at_pos(r));
         s_now.size = wide * .5f;
         s_now.what = (int)(how == 3 ? col >> 2 & 0x3F3F3F : col & 0xFFFFFF);
         s_now.heat = !(mem_read8(r + 18) & 2) ? 0.f : how == 2 ? 2.f : 1.f;
         s_now.t = (float)mem_read16(r + 16) * TAU / 4096;
-        s_now.seed = (int)(r >> 2 & 255) + 3;
+        s_now.seed = small == RISEN ? risen : small == PICTURE ? (int)pic : (int)(r >> 2 & 255) + 3;
         if (const float x = (float)(s16)mem_read16(r + 20), y = (float)(s16)mem_read16(r + 22) / 1.5f; x != 0 || y != 0) { // beside its place, as seen
             const float turned = s_now.t;
             s_now.t = 0;
@@ -1471,12 +1705,43 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
 }
 void hd_fx_puff_end(CPU*) { if (s_open && (s_now.obj == 0 || s_now.kind == FLAME)) close(); }
 
+void hd_fx_shard(CPU* c) { // of a building, a tree, a vehicle that blew up
+    const u32 r = c->r[4];
+    if (!s_view || s_open) return;
+    open(SHARD, at_pos(r));
+    s_now.to = at_pos(r + 20);
+    s_now.what = (int)(mem_read32(r + 8) & 0xFFFFFF);
+    s_now.step = mem_read16(r + 12); s_now.seed = mem_read16(r + 14);
+    s_now.size = 280;
+}
+void hd_fx_dart(CPU* c) { // place a0, speed a1, item a2
+    if (!s_view) return;
+    if (s_open && s_now.kind == SHOT) close();
+    if (s_open) return;
+    const V3 p = at_pos(c->r[4]), v = at_pos(c->r[5]) * (1.f / 16);
+    open(DART, p - v);
+    s_now.to = p + v;
+    s_now.size = .45f * (c->r[6] == 18 ? 220.f : c->r[6] == 63 ? 350.f : c->r[6] == 22 ? 120.f : 150.f);
+    s_now.what = c->r[6] == 18 || c->r[6] == 63 ? 0x40FF40 : c->r[6] == 22 ? 0x2060FF : 0x30E0FF;
+}
+void hd_fx_banner(CPU* c) { // a flag's cloth: colour a0, how high on the pole a1; the GTE holds its model's place
+    if (!s_view || s_open) return;
+    const View v = view_now();
+    const V3 o = of_part(v, {0, 0, 0});
+    open(BANNER, o);
+    s_now.to = of_part(v, {1, 0, 0}) - o; s_now.up = of_part(v, {0, 1, 0}) - o; s_now.over = of_part(v, {0, 0, 1}) - o;
+    s_now.size = (float)((s32)(c->r[5] * 650) >> 12);
+    s_now.what = (int)(c->r[4] & 0xFFFFFF);
+    s_now.seed = (int)(mem_read32(ra(0x800C0464u)) & 0xFFFF);
+}
+void hd_fx_piece_end(CPU*) { if (s_open && (s_now.kind == SHARD || s_now.kind == DART || s_now.kind == BANNER)) close(); }
+
 void hd_fx_beam(CPU* c) { // from one place, or a thing that moves, to another
-    static const s8 WHICH[9] = {LASER, FREEZE, LIGHTNING, GREEN, -1, FREEZE, GREEN, PULSE, FREEZE}, LIFE[9] = {6, 20, 8, 8, 1, 4, 5, 8, 14}; // 4: the flamethrower's
+    static const s8 WHICH[9] = {LASER, FREEZE, LIGHTNING, GREEN, -1, FREEZE, GREEN, PULSE, FREEZE}, LIFE[9] = {6, 20, 8, 8, 1, 4, 5, 8, 14}; // 4: the flamethrower's, a drawing of its own
     const u32 r = c->r[4], kind = mem_read16(r + 14), n = mem_read16(r + 12);
-    if (!s_view || s_open || !n || kind > 8 || WHICH[kind] < 0) return;
+    if (!s_view || s_open || !n || kind > 8) return;
     const u32 follow = mem_read32(r + 8);
-    open(BEAM, at_pos(follow ? mem_read32(follow) : r));
+    open(kind == 4 ? THROWER : BEAM, at_pos(follow ? follow : r));
     s_now.to = at_pos(r + 20);
     if (kind == 1 || kind == 8) s_now.to = s_now.at + (s_now.to - s_now.at) * std::min(1.f, (float)n / (kind == 1 ? 16 : 6)); // it reaches out
     s_now.what = WHICH[kind];
@@ -1485,7 +1750,7 @@ void hd_fx_beam(CPU* c) { // from one place, or a thing that moves, to another
     s_now.heat = t < .5f ? 1 : std::clamp(1 - (t - .5f) * (t - .5f) * 4, .15f, 1.f);
     if (kind == 2 || kind == 3 || kind == 7) s_now.seed = (int)(r >> 5 & 63) + (int)n * 7 + 1;
 }
-void hd_fx_beam_end(CPU*) { if (s_open && s_now.kind == BEAM) close(); }
+void hd_fx_beam_end(CPU*) { if (s_open && (s_now.kind == BEAM || s_now.kind == THROWER)) close(); }
 void hd_fx_shots_end(CPU*) { if (s_open && s_now.kind == SHOT) close(); }
 
 void hd_fx_landed(u32 crate) { // a crate comes to rest on the ground
@@ -1599,8 +1864,9 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
         }
         if (f.age != 100) continue;
         if (f.kind == EDGE || (f.kind == SIGHT && f.what & 8)) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
-        const float r = f.kind == BEAM ? len(f.to - f.at) * .5f : f.kind == ITEM ? 150 : f.kind == WAVE ? f.size * f.heat * .5f : f.kind == BLAST || f.kind == SMOKE ? f.size * .85f : f.size * 1.1f;
-        const V3 mid = f.kind == BEAM ? (f.at + f.to) * .5f : f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
+        const bool line = f.kind == BEAM || f.kind == THROWER || f.kind == DART;
+        const float r = line ? len(f.to - f.at) * .5f : f.kind == BANNER ? 330 : f.kind == ITEM ? 150 : f.kind == WAVE ? f.size * f.heat * .5f : f.kind == BLAST || f.kind == SMOKE ? f.size * .85f : f.size * 1.1f;
+        const V3 mid = line ? (f.at + f.to) * .5f : f.kind == BANNER ? f.at + f.to * (f.size + 140) + f.up * 235 : f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
         HdVertex o;
         if (f.view.place(mid, o)) {
             const float w = r / f.view.line(mid, 1) * (float)gpu_display().h / 240;
@@ -1674,6 +1940,22 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case HEAL: draw_heal(f); break;
             case RING: draw_ring(f, k.how != BEHIND); break;
             case FLAME: draw_flame(f); break;
+            case SHARD: draw_shard(f); break;
+            case BIT: draw_bit(f); break;
+            case BANNER: draw_banner(f); break;
+            case DART: draw_dart(f); break;
+            case THROWER: draw_thrower(f); break;
+            case BURST: draw_burst(f); break;
+            case POP: draw_pop(f); break;
+            case RISEN: draw_risen(f); break;
+            case PICTURE:
+                switch (f.seed) {
+                case 42: draw_strokes(f, SKELETON, (int)std::size(SKELETON)); break;
+                case 89: draw_strokes(f, WOOL, (int)std::size(WOOL)); break;
+                case 90: draw_strokes(f, CHOP, (int)std::size(CHOP)); break;
+                default: draw_strokes(f, GLOBE, (int)std::size(GLOBE)); break;
+                }
+                break;
             case LEFT_OUT: break;
             }
         }
