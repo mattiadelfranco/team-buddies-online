@@ -190,6 +190,17 @@ void platform_present_movie(const u32* rgba, int w, int h, int stride, bool enab
 
 void platform_reshow(bool shot) { sdl_reshow(shot); }
 
+Renderer* renderer_create_hardware(u16* vram) {
+    if (g_settings.renderer != 1) return nullptr;
+    Renderer* r = renderer_create_sdlgpu(vram);
+    if (!r) plog("gpu: using the software renderer\n");
+    return r;
+}
+// SDL GPU has no timer queries and does not report video memory: the FPS counter leaves both out
+int present_gpu_us() { return -1; }
+int present_vram_mb() { return -1; }
+const char* present_backend() { return sdl_backend(); }
+
 void platform_show_window() {
     if (!s_window) return;
     SDL_ShowWindow(s_window);

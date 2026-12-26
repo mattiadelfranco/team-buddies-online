@@ -1,10 +1,13 @@
-// sdl_present.cpp - SDL GPU presenter: the GPU device (Vulkan), the window's swapchain and the last draw of a
+// sdl_present.cpp - SDL GPU presenter: the GPU device (Vulkan; Direct3D 12 in the Windows game), the window's swapchain and the last draw of a
 // frame (present.hlsl: a region of the picture into the window's viewport). The renderer records into the frame's
 // command buffer (sdl_cmd), which is submitted here. Hidden test runs have no window: the frame is then drawn
 // only when a screenshot is due, into a texture that is read back.
 #include "sdl_platform.h"
 #include "../platform_common.h"
 #include "shaders_spirv.inc"
+#ifdef _WIN32
+#include "shaders_d3d12.inc"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -23,13 +26,11 @@ static SDL_GPUTexture* s_image;        // CPU-made pictures (software renderer, 
 static SDL_GPUTransferBuffer* s_image_up;
 static int s_image_w, s_image_h;
 static SDL_GPUGraphicsPipeline* s_pipe_ov_window, * s_pipe_ov_shot; // the FPS counter's chip (premultiplied alpha)
-struct OverlayTex { SDL_GPUTexture* tex; SDL_GPUTransferBuffer* up; int w, h; unsigned version; };
+namespace { struct OverlayTex { SDL_GPUTexture* tex; SDL_GPUTransferBuffer* up; int w, h; unsigned version; }; } // platform.cpp has another
 static const int OV_N = 11 + HUD_OVERLAYS;
 static OverlayTex s_ov[OV_N]; // over the picture: the nicknames (6), the HUD (HUD_OVERLAYS), the FPS counter, the notices, the ping, the online pause menu, the build boxes
-// SDL GPU has no timer queries and does not report video memory: the FPS counter leaves both out
-int present_gpu_us() { return -1; }
-int present_vram_mb() { return -1; }
-const char* present_backend() { return "VULKAN"; } // SDL GPU with SPIR-V shaders: Vulkan (MoltenVK on a Mac)
+static bool s_d3d12;                   // the device is Direct3D 12's, not Vulkan's (MoltenVK on a Mac)
+const char* sdl_backend() { return s_d3d12 ? "DX12" : "VULKAN"; }
 // movies with fmv_filter = sharp (present.hlsl ps_fmv_*): s_image deblocked at its own size (0), scaled to its size
 // in the window (1), sharpened (2); each pass draws its whole RGBA target, and the last is shown 1:1
 static SDL_GPUGraphicsPipeline* s_pipe_fmv[3];
@@ -64,7 +65,14 @@ void sdl_submit(bool wait) {
     SDL_GPUCommandBuffer* cmd = s_cmd;
     s_cmd = nullptr;
     SDL_GPUFence* f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
-    if (!f) { log_once("gpu submit", "gpu: submit failed (%s)\n", SDL_GetError()); return; }
+    if (!f) {
+        // Direct3D 12 only refuses one when the device is gone (driver reset or update): nothing would be drawn any more
+        if (s_d3d12)
+            fatal("The graphics device was lost (%s).\nPlease restart the game. If it happens again, choose Direct3D 11 as "
+                  "the graphics system in the launcher.", SDL_GetError());
+        log_once("gpu submit", "gpu: submit failed (%s)\n", SDL_GetError());
+        return;
+    }
     if (wait) {
         SDL_WaitForGPUFences(s_gpu, true, &f, 1);
         SDL_ReleaseGPUFence(s_gpu, f);
@@ -86,6 +94,15 @@ SDL_GPUShader* sdl_shader(const char* name) {
         ci.code = (const Uint8*)s.code;
         ci.entrypoint = s.entry;
         ci.format = SDL_GPU_SHADERFORMAT_SPIRV;
+#ifdef _WIN32
+        if (s_d3d12) {
+            ci.code = nullptr;
+            for (const D3d12Shader& d : k_d3d12)
+                if (!strcmp(d.name, name)) { ci.code = d.code; ci.code_size = d.size; }
+            if (!ci.code) break;
+            ci.format = SDL_GPU_SHADERFORMAT_DXBC;
+        }
+#endif
         ci.stage = s.vertex ? SDL_GPU_SHADERSTAGE_VERTEX : SDL_GPU_SHADERSTAGE_FRAGMENT;
         ci.num_samplers = (Uint32)s.samplers;
         ci.num_uniform_buffers = (Uint32)s.uniforms;
@@ -130,7 +147,7 @@ static SDL_GPUSampler* make_sampler(SDL_GPUFilter filter) {
 }
 
 // vsync on: every frame shown, at a refresh. Off: the newest frame at each refresh without tearing (as DXGI's
-// flip model in a window does), else right away.
+// flip model in a window does), else right away; on Direct3D 12 right away first, as platform.cpp does on 11.
 static void apply_present_mode() {
     const int want = settings_vsync(g_settings) ? 1 : 0;
     if (!s_claimed || want == s_vsync) return;
@@ -138,7 +155,8 @@ static void apply_present_mode() {
     SDL_Window* w = sdl_window();
     SDL_GPUPresentMode m = SDL_GPU_PRESENTMODE_VSYNC;
     if (!want) {
-        if (SDL_WindowSupportsGPUPresentMode(s_gpu, w, SDL_GPU_PRESENTMODE_MAILBOX)) m = SDL_GPU_PRESENTMODE_MAILBOX;
+        if (s_d3d12 && SDL_WindowSupportsGPUPresentMode(s_gpu, w, SDL_GPU_PRESENTMODE_IMMEDIATE)) m = SDL_GPU_PRESENTMODE_IMMEDIATE;
+        else if (SDL_WindowSupportsGPUPresentMode(s_gpu, w, SDL_GPU_PRESENTMODE_MAILBOX)) m = SDL_GPU_PRESENTMODE_MAILBOX;
         else if (SDL_WindowSupportsGPUPresentMode(s_gpu, w, SDL_GPU_PRESENTMODE_IMMEDIATE)) m = SDL_GPU_PRESENTMODE_IMMEDIATE;
     }
     if (SDL_SetGPUSwapchainParameters(s_gpu, w, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, m))
@@ -186,9 +204,19 @@ void sdl_present_shutdown() {
     s_vsync = -1;
 }
 
-void sdl_present_init() {
+void sdl_present_init(bool d3d12) {
     g_sync_interval_max = 1; // a swapchain presents at the next refresh at most: no "every Nth refresh"
-    s_gpu = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, nullptr);
+    s_d3d12 = d3d12;
+    if (d3d12) {
+        const SDL_PropertiesID p = SDL_CreateProperties();
+        SDL_SetStringProperty(p, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, "direct3d12");
+        SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXBC_BOOLEAN, true);
+        SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, false); // on unless told: slow, and its asserts stop the game
+        // Intel's graphics of about 2013-2015 too: allowed with at most 8 storage resources, and there are none here
+        SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_D3D12_ALLOW_FEWER_RESOURCE_SLOTS_BOOLEAN, true);
+        s_gpu = SDL_CreateGPUDeviceWithProperties(p);
+        SDL_DestroyProperties(p);
+    } else s_gpu = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, nullptr);
     if (!s_gpu) { plog("gpu: no SDL GPU device (%s)\n", SDL_GetError()); return; }
     SDL_PropertiesID props = SDL_GetGPUDeviceProperties(s_gpu);
     timing_gpu(SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "?"));
@@ -409,13 +437,17 @@ bool sdl_show(SDL_GPUTexture* tex, int tex_w, int tex_h, float u0, float v0, flo
         SDL_GPUTexture* swap = nullptr;
         Uint32 sw = 0, sh = 0;
 #ifdef __APPLE__
+        const bool drawing_first = !shot;
+#else
+        const bool drawing_first = !shot && s_d3d12;
+#endif
         // MoltenVK waits for a free drawable in the submit that draws to the swapchain. With the whole frame in that
-        // submit the GPU idles meanwhile and macOS keeps its clock low, so the frame's drawing goes out first.
-        if (!shot) {
+        // submit the GPU idles meanwhile and macOS keeps its clock low, so the frame's drawing goes out first. On
+        // Direct3D 12 the GPU itself waits there, for the back buffer to leave the screen: the same.
+        if (drawing_first) {
             sdl_submit(false);
             cmd = sdl_cmd();
         }
-#endif
         const long long t0 = plat_ticks();
         // waits while the frame before is still queued (vsync), as DXGI's Present does
         if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, sdl_window(), &swap, &sw, &sh))
