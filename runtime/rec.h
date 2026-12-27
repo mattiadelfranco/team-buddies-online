@@ -389,6 +389,7 @@ REC_API void hd_front_text(CPU* c);
 REC_API void team_name_frame(CPU* c);
 // the same for a mission's words and the park (HD_BRIEFING, HD_PARK), and for the loading pictures
 REC_API void hd_page_title(u32 index);
+REC_API void hd_page_wrap(CPU* c);
 REC_API void hd_page_briefing(CPU* c);
 REC_API void hd_page_park(u32 names); // the font of the names
 REC_API void hd_page_end();
@@ -399,15 +400,18 @@ REC_API void hd_page_prompt(CPU* c);
 REC_API void hd_page_turn(CPU* c, int part);
 REC_API void hd_page_medal(CPU* c);
 REC_API void hd_page_medal_end();
-REC_API void hd_load_begin(int map);
+REC_API void hd_load_begin(int map, bool mission = false);
 REC_API void hd_load_bar(int target);
-REC_API void hd_load_end();
+REC_API void hd_load_end(CPU* c, u32 vsync); // vsync: the game's VSync
 REC_API void hud_src_map();
 REC_API void hud_src_bar(CPU* c); // a mission's health bar
 REC_API void hud_src_map_mark(CPU* c);
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
 REC_API void hd_src_view();
 REC_API void hd_src_view_end(CPU* c);
+REC_API void hd_src_park();
+REC_API void hd_src_park_end();
+REC_API void hd_src_prop();
 REC_API void hd_src_square(u32 entry, u32 packet);
 REC_API void hd_src_object(u32 object);
 REC_API void hd_src_part();
@@ -431,6 +435,8 @@ REC_API void hd_fx_sight_end(CPU* c);
 REC_API void hd_fx_wave(CPU* c);
 REC_API void hd_fx_wave_end(CPU* c);
 REC_API void hd_fx_puff(CPU* c);
+REC_API void hd_fx_chosen(u32 corners);
+REC_API void hd_fx_chosen_end(CPU*);
 REC_API void hd_fx_puff_end(CPU* c);
 REC_API void hd_fx_beam(CPU* c);
 REC_API void hd_fx_beam_end(CPU* c);

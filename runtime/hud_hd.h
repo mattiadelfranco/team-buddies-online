@@ -86,11 +86,13 @@ struct HdMenuBar { float x, y, w, h, value; };                                  
 // screens of the other overlays, numbers of the port's own: a mission's words (GET READY too), the park and the awards (only
 // the words, over the game's 3D scene) and a loading picture
 enum { HD_BRIEFING = 100, HD_PARK, HD_LOADING };
+constexpr float HD_BRIEFING_SIZE = 40, HD_BRIEFING_WIDE = 1110; // its letters and its lines, 1440 to the screen
 struct HdMenu {
     int state = -1;           // the game's number of the screen (800D18B4) or one of those; -1: another one, text only
     int title = -1;           // HD_BRIEFING, HD_LOADING: the number of its title's words (hd_menu_words.inc)
     std::string name;         // HD_LOADING: the map, when there is one
     float win[4] = {};        // HD_BRIEFING: the window its words scroll in (x, y, w, h)
+    int task = -1;            // HD_LOADING: the mission whose tasks are listed (hd_tasks.inc)
     int lang = 0;             // 0 English, 1 Italian, 2 Spanish
     std::vector<HdMenuPic> pics;
     std::vector<HdMenuText> texts;
@@ -104,6 +106,7 @@ void hd_menu_levels();                      // reads those names, the first time
 std::string hd_two_lines(std::string s);
 float hd_button(VecPic& p, float u, const HdMenuPic& q, float x, float y); // one of its buttons round x, y; returns its width in pixels; h 0: only that
 void hd_menu(VecPic& p, int w, int h, const HdMenu& m); // the window's size; call it when something changed, not each frame
+bool hd_menu_dark(const HdMenu& m); // its ground is black
 // hd_medal.cpp: the story's medals, in the game's order: complete, all of it, wrong brothers, sheep sucker, mad mechs, pound, moon, incomplete
 bool hd_medal(VecPic& p, int n, float x, float y, float size);
 void hd_boss(VecPic& p, float u, const std::string& word, const std::vector<float>& bosses, const std::vector<float>& others); // a mission's boss, or two, how full from 0 to 1, and the smaller ones with it

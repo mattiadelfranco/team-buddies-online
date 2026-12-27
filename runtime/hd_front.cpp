@@ -316,6 +316,28 @@ void hd_page_title(u32 index) {
     s_title = 1000 + (int)(index & 0xFFFF);
 }
 
+// a mission's words (a1) are about to be broken in lines of a2: a paragraph ends in "\r\n", and here always leaves an empty
+// line; the lines are as long as the port's letters let them. Online the text stays the game's: it scrolls by its lines
+void hd_page_wrap(CPU* c) {
+    if (netplay_active() || !hd_menu_word(s_title, 0)) return;
+    std::string t;
+    for (u32 s = c->r[5]; mem_read8(s) && t.size() < 8192; s++) t += (char)mem_read8(s);
+    auto blank = [&](size_t a) { while (a < t.size() && (t[a] == ' ' || t[a] == '\r')) a++; return a >= t.size() || t[a] == '\n'; };
+    size_t start = 0, space = std::string::npos;
+    for (size_t i = 0; i < t.size(); i++) {
+        if (t[i] == '\n') {
+            if (i > start && t[i - 1] == '\r' && !blank(start) && !blank(i + 1)) t[i - 1] = '\n';
+            start = i + 1, space = std::string::npos;
+        } else if (t[i] == ' ') space = i;
+        else if (t[i] > ' ' && space != std::string::npos && vec_text_width(t.substr(start, i + 1 - start), HD_BRIEFING_SIZE) > HD_BRIEFING_WIDE) {
+            t[space] = '\n';
+            start = space + 1, space = std::string::npos;
+        }
+    }
+    for (size_t i = 0; i < t.size(); i++) mem_write8(c->r[5] + (u32)i, (u8)t[i]);
+    c->r[6] = 0x7FFF;
+}
+
 void hd_page_briefing(CPU* c) { // its window: s16 x, y, w, h on the routine's stack
     if (!hd_menu_word(s_title, 0) || !page_begin(HD_BRIEFING)) { s_page = 0; return; }
     s_built.m.title = s_title;
@@ -455,14 +477,23 @@ void hd_page_prompt(CPU* c) {
     left_out(lo, lo + 24);
 }
 
-// ENG 8008EF48, a picture: its middle x, y (half of a2 above, a2 wide to each side), a3 the sprite: 16 to 23 the medals
+// ENG 8008EF48, a picture: its middle x, y (half of a2 above, a2 wide to each side), a3 the sprite, its colour on the stack:
+// 9 to 15 what a mission's numbers count, 16 to 23 the medals, 33 to 41 the lessons of the training, 25 to 32 the frame round
+// the chosen one, in pieces, before that
 void hd_page_medal(CPU* c) {
+    static float frame[2]; // the frame's middle
     s_medal_lo = 0;
     const u32 n = c->r[7] & 0xFFFF;
-    if (s_page != HD_PARK || n < 16 || n > 23) return;
+    if (s_page != HD_PARK || n < 9 || n == 12 || n > 41 || n == 24) return;
     s_medal_lo = prim_pos();
     const float size = (float)(s32)c->r[6], x = (float)(s16)c->r[4], y = (float)(s16)c->r[5];
-    s_built.m.pics.push_back({(int)n + 284, x - size, y - size / 2, 2 * size, size});
+    if (n == 25) frame[0] = x + 48, frame[1] = y + 20;
+    if (n >= 25 && n < 33) return;
+    int pic = (int)n + 284;
+    float to = x;
+    if (n >= 33) pic = (int)n - 33 + ((mem_read32(c->r[29] + 20) & 255) < 0x60 ? 330 : 320), to += 8; // the three rows of them in the middle of the screen
+    else if (n < 16) pic = (n == 9 ? 2 : (int)n - 10) + (frame[0] == x && frame[1] == y ? 350 : 340);
+    s_built.m.pics.push_back({pic, to - size, y - size / 2, 2 * size, size});
 }
 void hd_page_medal_end() {
     if (s_medal_lo) left_out(s_medal_lo, prim_pos());
@@ -486,7 +517,7 @@ namespace { void ask(const Frame& f, int ww, int wh); }
 extern u64 g_dbg_frames;
 
 // LOADING (map -1) or a battle's: painted from here on, before the disc has given the game's own
-void hd_load_begin(int map) {
+void hd_load_begin(int map, bool mission) {
     s_loading = false;
     hd_menu_levels();
     s_load = Frame();
@@ -494,7 +525,10 @@ void hd_load_begin(int map) {
     m.state = HD_LOADING;
     m.title = 1100;
     m.lang = lang_now();
-    if (map >= 0) {
+    if (mission) { // its tasks; the lessons have none
+        m.task = map < 32 ? map : -1;
+        m.title = map < 32 ? 1000 + map : 1102;
+    } else if (map >= 0) {
         const int cover = cd_map_cover((u32)map, m.name);
         if (const char* t = cover < 0 ? nullptr : hd_menu_word(15 + cover, m.lang)) m.name = t;
         if (m.name.empty() && pack_on()) return; // a picture its author drew: the game shows it
@@ -507,7 +541,30 @@ void hd_load_begin(int map) {
 }
 
 void hd_load_bar(int target) { if (s_loading) s_load.m.bars[0].value = std::clamp(target / 224.f, 0.f, 1.f); }
-void hd_load_end() { if (s_loading) s_load_over = 1; } // the game's picture stays until it shows the next frame
+
+// the disc is done; the game's picture stays until it shows the next frame. A mission's tasks stay until a button is
+// pressed: the load may have taken a second. The game waits where it is, frame by frame in its own VSync
+void hd_load_end(CPU* c, u32 vsync) {
+    if (!s_loading) return;
+    HdMenu& m = s_load.m;
+    if (m.task >= 0 && !netplay_active()) {
+        m.bars.clear();
+        m.pics.push_back({246, 0, 0, 0, 0});
+        platform_loading_reset(); // at normal pace
+        for (bool held = true;;) { // a button held since before counts once let go
+            const u16 now = (g_pads[0].buttons | g_pads[1].buttons) & (PAD_CROSS | PAD_START);
+            if (now && !held) break;
+            held = now != 0;
+            s_load_since = g_dbg_frames;
+            const CPU saved = *c;
+            c->r[4] = 0;
+            c->r[31] = 0;
+            rt_call(c, vsync);
+            *c = saved;
+        }
+    }
+    s_load_over = 1;
+}
 
 // ---------------------------------------------------------------- the lists (hud_source.cpp)
 bool hd_front_packet(u32 addr) {
@@ -616,7 +673,7 @@ std::string key_of(const HdMenu& m, int w, int h) {
     std::string k;
     auto put = [&](const auto& v) { k.append((const char*)&v, sizeof v); };
     auto text = [&](const std::string& s) { k += s; k += '\0'; };
-    put(w); put(h); put(m.state); put(m.lang); put(m.sel); put(m.title); put(m.win); put(m.ask); text(m.name);
+    put(w); put(h); put(m.state); put(m.lang); put(m.sel); put(m.title); put(m.task); put(m.win); put(m.ask); text(m.name);
     for (const HdMenuPic& q : m.pics) { put(q.n); put(q.x); put(q.y); put(q.crc); put(q.px); text(q.key); text(q.name); }
     for (const HdMenuText& t : m.texts) { text(t.s); put(t.x); put(t.y); put(t.w); put(t.selected); put(t.colour); put(t.align); put(t.typed); }
     for (const HdMenuBar& b : m.bars) { put(b.x); put(b.y); put(b.value); }
@@ -635,7 +692,7 @@ struct Painter {
     bool started = false, due = false, done = false;
     int w = 0, h = 0, ground_w = 0, ground_h = 0; // the ground's: asked for
     bool ground_due = false;
-    std::shared_ptr<const VecPic> ground;
+    std::shared_ptr<const VecPic> ground[2]; // the menus' own, black
     Frame job;
     std::string job_key, done_key, done_page;
     bool done_park = false;
@@ -680,12 +737,16 @@ void paint() {
             t.ground_due = false;
             const int w = t.ground_w, h = t.ground_h;
             lock.unlock();
-            auto g = std::make_shared<VecPic>();
-            HdMenu bare; // HOME's: no panel
-            bare.state = 0;
-            hd_menu(*g, w, h, bare);
+            std::shared_ptr<const VecPic> both[2];
+            for (int dark = 0; dark < 2; dark++) {
+                auto g = std::make_shared<VecPic>();
+                HdMenu bare; // no panel
+                bare.state = dark ? 0 : 1; // HOME, TEAM_SELECT
+                hd_menu(*g, w, h, bare);
+                both[dark] = g;
+            }
             lock.lock();
-            t.ground = g;
+            for (int dark = 0; dark < 2; dark++) t.ground[dark] = both[dark];
             t.cv_ground.notify_all();
             continue;
         }
@@ -762,17 +823,18 @@ const FpsOverlay* hd_front_overlay(int ww, int wh) {
     const VecPic* show = &p;
     if (!ready || p.w != ww || p.h != wh) {
         // the first picture of all may be a menu (skip_intro), or the window changed size: one short wait
-        const auto here = [&] { return t.ground && t.ground->w == ww && t.ground->h == wh; };
+        const std::shared_ptr<const VecPic>& its = t.ground[hd_menu_dark(f.m)];
+        const auto here = [&] { return its && its->w == ww && its->h == wh; };
         if (!here()) {
             const long long t0 = plat_ticks();
             t.cv_ground.wait_for(g, std::chrono::milliseconds(150), here);
             if (told) plog("hd menu: waited %.1f ms for the ground\n", (double)(plat_ticks() - t0) * 1000 / (double)plat_tick_hz());
         }
-        if (!t.ground || t.ground->w != ww || t.ground->h != wh) {
+        if (!its || its->w != ww || its->h != wh) {
             if (told) plog("hd menu: no ground yet, the game's own picture\n");
             return nullptr;
         }
-        if (bare != t.ground) { bare = t.ground; o.version++; since = plat_ticks(); }
+        if (bare != its) { bare = its; o.version++; since = plat_ticks(); }
         show = bare.get();
     } else if (bare) {
         if (told) plog("hd menu: ground alone for %.1f ms\n", (double)(plat_ticks() - since) * 1000 / (double)plat_tick_hz());

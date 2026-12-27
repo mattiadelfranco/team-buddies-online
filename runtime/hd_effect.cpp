@@ -80,7 +80,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, EDGE, AURA, GLOW, SPARKLE, SCRAP, DROP, SPRAY, RING, HEAL, FLAME, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, EDGE, AURA, GLOW, SPARKLE, SCRAP, DROP, SPRAY, RING, HEAL, FLAME, CHOSEN, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -867,6 +867,7 @@ void draw_aura(const Fx& f) { // the light behind a Mega buddy: the shape of the
 
 // ---- lights and small pieces: what = the game's colour (blue high), heat 2: taken away instead of added, t = turned by so much
 Rgb lit(const Fx& f, float k) { k *= 2; return {std::min(255.f, (float)(f.what & 255) * k), std::min(255.f, (float)(f.what >> 8 & 255) * k), std::min(255.f, (float)(f.what >> 16 & 255) * k)}; }
+const int PARTY = 1 << 24;
 struct Facing { V3 u, w; }; // to the right and up, as the picture is seen
 Facing facing(const Fx& f) {
     const V3 e = unit(f.view.eye - f.at);
@@ -942,12 +943,58 @@ void draw_sparkle(const Fx& f) { // SPARK: a small star of four straight points 
 void draw_scrap(const Fx& f) { // STAR_2: a star of five straight points, one colour
     const Facing a = facing(f);
     if (unseen(f, a, f.size)) return;
+    if (f.what & PARTY) { // the story map's, when a crate is chosen: see-through, what is behind stays in sight
+        const bool gold = f.what & 0xFF00;
+        const Rgb light = hex(gold ? 0xfff07a : 0xffc860), dark = hex(gold ? 0xffdc30 : 0xffae38), rim = hex(0xfffbe8);
+        const float size = f.size * .8f, line = std::min(f.view.line(f.at, .7f), size * .08f);
+        auto at = [&](int q, float less) { const float g = PI / 2 + (float)q * PI / 5, r = q % 2 ? size * .5f - less * 1.25f : size * .98f - less * 2.2f; return f.at + a.u * (r * std::cos(g)) + a.w * (r * std::sin(g)); };
+        part(3, .36f);
+        for (int i = 0; i < 10; i++) { const Rgb c = i % 2 ? light : dark; tri(f.view, f.at, c, at(i, line), c, at(i + 1, line), c); }
+        part(3, .5f); // beside it, not under it
+        for (int i = 0; i < 10; i++) { tri(f.view, at(i, 0), rim, at(i + 1, 0), rim, at(i, line), rim); tri(f.view, at(i + 1, 0), rim, at(i + 1, line), rim, at(i, line), rim); }
+        return;
+    }
     part(f.heat == 2 ? 2 : f.heat == 0 ? 0 : 1);
     for (int i = 0; i < 10; i++) {
         auto at = [&](int q) { const float g = PI / 2 + (float)q * PI / 5, r = f.size * (q % 2 ? .47f : .98f); return f.at + a.u * (r * std::cos(g)) + a.w * (r * std::sin(g)); };
         auto c = [&](int q) { return lit(f, q % 2 ? .92f : .72f); };
         tri(f.view, f.at, lit(f, 1), at(i), c(i), at(i + 1), c(i + 1));
     }
+}
+void draw_chosen(const Fx& f) { // round the story map's chosen crate, on the picture itself: four round corners
+    const float px = (float)gpu_display().w / 1440 * f.view.wide, py = (float)gpu_display().h / 1080; // drawn as 1440 x 1080
+    const float w = (f.to.x - f.at.x) / px, h = (f.to.y - f.at.y) / py, r = std::min({34.f, w * .25f, h * .25f}), arm = std::max(r, std::min({92.f, w * .3f, h * .3f}));
+    part(0);
+    auto line = [&](float width, Rgb c, float off) {
+        for (int k = 0; k < 4; k++) {
+            const float sx = k & 1 ? -1.f : 1.f, sy = k & 2 ? -1.f : 1.f;
+            // its middle from one end to the other, and which way is out there, both turned to the top left corner
+            struct Step { float x, y, nx, ny; };
+            std::vector<Step> way = {{0, arm, -1, 0}};
+            for (int i = 0; i <= 12; i++) { const float a = PI / 2 * (float)i / 12, u = std::cos(a), v = std::sin(a); way.push_back({r - r * u, r - r * v, -u, -v}); }
+            way.push_back({arm, 0, 0, -1});
+            auto at = [&](float x, float y) {
+                HdVertex o{};
+                o.x = (sx > 0 ? f.at.x : f.to.x) + (sx * x + off) * px; o.y = (sy > 0 ? f.at.y : f.to.y) + (sy * y + off) * py; o.w = f.high;
+                paint(o, c);
+                return o;
+            };
+            const float q = width / 2;
+            for (size_t i = 0; i + 1 < way.size(); i++) {
+                const Step &a = way[i], &b = way[i + 1];
+                const HdVertex a0 = at(a.x + a.nx * q, a.y + a.ny * q), a1 = at(a.x - a.nx * q, a.y - a.ny * q), b0 = at(b.x + b.nx * q, b.y + b.ny * q), b1 = at(b.x - b.nx * q, b.y - b.ny * q);
+                tri(a0, a1, b0); tri(a1, b1, b0);
+            }
+            for (int end = 0; end < 2; end++) for (int i = 0; i < 12; i++) {
+                auto round = [&](int n) { const float a = PI * (float)n / 12, u = q * std::cos(a), v = q * std::sin(a); return end ? at(arm + v, u) : at(u, arm + v); };
+                tri(end ? at(arm, 0) : at(0, arm), round(i), round(i + 1));
+            }
+        }
+    };
+    line(34, hex(0x0d0d0e), 0);
+    line(22, hex(0xe58a0a), 0);
+    line(17, hex(0xffd84a), -1.5f);
+    line(4, hex(0xfff3b0), -5);
 }
 void draw_drop(const Fx& f) { // TEAR_LEF: a drop, its point to the right of the picture
     const Facing a = facing(f);
@@ -1418,6 +1465,7 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
         open(small, at_pos(r));
         s_now.size = wide * .5f;
         s_now.what = (int)(how == 3 ? col >> 2 & 0x3F3F3F : col & 0xFFFFFF);
+        if (small == SCRAP && hd_src_park_now()) s_now.what |= PARTY;
         s_now.heat = !(mem_read8(r + 18) & 2) ? 0.f : how == 2 ? 2.f : 1.f;
         s_now.t = (float)mem_read16(r + 16) * TAU / 4096;
         s_now.seed = (int)(r >> 2 & 255) + 3;
@@ -1442,6 +1490,22 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
     if (s_now.heat == 0 && !s_now.what && most > 2 * least) s_now.to = V3{(float)(col & 255), (float)(col >> 8 & 255), (float)(col >> 16 & 255)} * (1 / (float)most); // poison
 }
 void hd_fx_puff_end(CPU*) { if (s_open && (s_now.obj == 0 || s_now.kind == FLAME)) close(); }
+
+void hd_fx_chosen(u32 corners) { // ROT 800C6964, the frame round the chosen crate: the eight corners of the crate, in the world
+    if (!s_view || s_open) return;
+    const View v = view_now();
+    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, w = 0;
+    for (u32 k = 0; k < 8; k++) {
+        HdVertex o{};
+        if (!v.place(at_pos(corners + k * 8), o)) return;
+        x0 = std::min(x0, o.x); x1 = std::max(x1, o.x); y0 = std::min(y0, o.y); y1 = std::max(y1, o.y);
+        w = o.w;
+    }
+    open(CHOSEN, {x0 - 14 * v.wide, y0 - 6, 0}); // the middle of the line; the game's own frame is 24 and 12 away
+    s_now.to = {x1 + 14 * v.wide, y1 + 6, 0};
+    s_now.high = w;
+}
+void hd_fx_chosen_end(CPU*) { if (s_open && s_now.kind == CHOSEN) close(); }
 
 void hd_fx_beam(CPU* c) { // from one place, or a thing that moves, to another
     static const s8 WHICH[9] = {LASER, FREEZE, LIGHTNING, GREEN, -1, FREEZE, GREEN, PULSE, FREEZE}, LIFE[9] = {6, 20, 8, 8, 1, 4, 5, 8, 14}; // 4: the flamethrower's
@@ -1557,7 +1621,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             continue;
         }
         if (f.age != 100) continue;
-        if (f.kind == EDGE || (f.kind == SIGHT && f.what & 8)) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
+        if (f.kind == EDGE || f.kind == CHOSEN || (f.kind == SIGHT && f.what & 8)) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
         const float r = f.kind == BEAM ? len(f.to - f.at) * .5f : f.kind == ITEM ? 150 : f.kind == WAVE ? f.size * f.heat * .5f : f.kind == BLAST || f.kind == SMOKE ? f.size * .85f : f.size * 1.1f;
         const V3 mid = f.kind == BEAM ? (f.at + f.to) * .5f : f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
         HdVertex o;
@@ -1627,6 +1691,7 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case GLOW: draw_glow(f); break;
             case SPARKLE: draw_sparkle(f); break;
             case SCRAP: draw_scrap(f); break;
+            case CHOSEN: draw_chosen(f); break;
             case DROP: draw_drop(f); break;
             case SPRAY: draw_spray(f); break;
             case HEAL: draw_heal(f); break;
