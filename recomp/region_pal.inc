@@ -426,6 +426,7 @@ static Patch k_patches[] = {
     {"ENG", 0x80055678u, "c->r[2]", "big_pad_toy(c->r[2])"},
     // the map's size in the place of the game's 64 x 64 (runtime/map_size.cpp)
 #include "map_size.inc"
+#include "powerup.inc"
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
