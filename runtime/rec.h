@@ -563,7 +563,9 @@ REC_API void maps_table();         // MNU 800CC0E4: the map table loaded; the co
 // a weapon's or a shot's record with a weapon set's numbers (weapon_set.cpp): the game reads one at a time
 const u32 WEAPON_SET_RECORD = PORT_RAM + 0x38000;
 REC_API void weapon_set_weapon(CPU* c);   // GAME 801044B4
+REC_API void weapon_set_weapon_end(CPU* c);   // and its end
 REC_API void weapon_set_shot(CPU* c);     // GAME 80107588
+REC_API void weapon_set_thrown(CPU* c);   // GAME 8010BA54
 REC_API void weapon_set_sound(CPU* c);    // SYS 8004033C
 REC_API void weapon_set_sound_load(CPU* c);   // SYS 8003F8A0
 REC_API void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)

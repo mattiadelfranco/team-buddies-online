@@ -16,7 +16,9 @@
 namespace {
 
 const int WEAPONS = 89, SHOTS = 82, WEAPON_WORDS = 25, SHOT_WORDS = 27, CLASS = SHOT_WORDS;   // CLASS: the shot's class word
-const int SOUND = -2;   // not a number of the record: the weapon whose sounds this one has (weapon_set_sound)
+// not numbers of the record: the weapon whose sounds this one has (weapon_set_sound), and two things the game decides by
+// the weapon's number when it makes it for a battle (weapon_set_weapon_end)
+const int SOUND = -2, LASTING = -3, UPGRADED = -4, THROWN = -5;   // THROWN: weapon_set_thrown
 const u32 MAX_SET_BYTES = 1u << 20;
 
 struct Field { const char* name; int word, low, high; };
@@ -28,6 +30,8 @@ const Field k_weapon[] = {
     {"shot", 11, 0, SHOTS - 1},          {"lock_min_distance", 14, 0, 32767}, {"lock_max_distance", 15, 0, 32767},
     {"shots_per_trigger", 20, 1, 16},    {"fire_on_release", 21, 0, 1},      {"recoil", 22, 0, 511},
     {"ai_value", 23, 0, 32767},          {"ai_distance", 24, 0, 32767},      {"sounds_like", SOUND, 0, WEAPONS - 1},
+    {"lasting_sound", LASTING, 0, 1},    {"upgraded", UPGRADED, 0, 1},
+    {"thrown", THROWN, 0, 1},
 };
 // a shot's record
 const Field k_shot[] = {
@@ -187,6 +191,30 @@ void weapon_set_weapon(CPU* c) {
     if (!changes) return;
     changed(c->r[5], WEAPON_SET_RECORD, WEAPON_WORDS, *changes);
     c->r[5] = WEAPON_SET_RECORD;
+}
+
+// The end of GAME 801044B4 (a2 the weapon as the battle has it): two of its marks at +66 are the game's choice by the
+// weapon's number, 0x10 for a weapon that is an upgraded one (its shots are marked so) and 0x20 for a sound that lasts
+// while it fires. The set's word for them.
+void weapon_set_weapon_end(CPU* c) {
+    const u32 weapon = c->r[6];
+    const std::vector<Change>* changes = changes_of(false, (int)mem_read16(weapon + 6));
+    if (!changes) return;
+    u16 marks = mem_read16(weapon + 66);
+    for (const Change& ch : *changes) {
+        const u16 bit = ch.word == UPGRADED ? 0x10 : ch.word == LASTING ? 0x20 : 0;
+        marks = ch.value ? marks | bit : marks & (u16)~bit;
+    }
+    mem_write16(weapon + 66, marks);
+}
+
+// GAME 8010BA54, where a shot leaves (s4 the weapon, v0 its number): the game throws the shots of some weapons, the
+// grenades' and the like, at the weapon's own angle whatever the aim's height, and picks them by number. v0 becomes
+// the grenades' number for a weapon the set has thrown, and one that is not thrown for a weapon it has not.
+void weapon_set_thrown(CPU* c) {
+    const std::vector<Change>* changes = changes_of(false, (int)mem_read16(c->r[20] + 6));
+    if (!changes) return;
+    for (const Change& ch : *changes) if (ch.word == THROWN) c->r[2] = ch.value ? 2u : 0u;
 }
 
 // GAME 80107588 (a0 the shot, a1 its record in PROJECTILES.BIN, a2 its class word): the same for a shot

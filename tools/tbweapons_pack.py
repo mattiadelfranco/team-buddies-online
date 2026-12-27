@@ -17,7 +17,7 @@ WEAPON_FIELDS = {
     "launch_speed": (0, 32767), "launch_elevation": (-4096, 4096), "shot": (0, SHOTS - 1),
     "lock_min_distance": (0, 32767), "lock_max_distance": (0, 32767), "shots_per_trigger": (1, 16),
     "fire_on_release": (0, 1), "recoil": (0, 511), "ai_value": (0, 32767), "ai_distance": (0, 32767),
-    "sounds_like": (0, 88),
+    "sounds_like": (0, 88), "lasting_sound": (0, 1), "upgraded": (0, 1), "thrown": (0, 1),
 }
 SHOT_FIELDS = {
     "class": (1, 7), "acceleration": (-32768, 32767), "gravity": (-32768, 32767), "homing_turn": (0, 32767),
