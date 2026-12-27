@@ -72,14 +72,16 @@ inline void hmac(const uint8_t key[32], const void* data, size_t n, uint8_t out[
     b.end(out);
 }
 
-// the nickname a pass is for; false: not a good pass (forged, or out of date)
-inline bool open(const uint8_t key[32], const uint8_t p[tbm::PASS_BYTES], uint64_t now, char (&name)[tbm::NAME_LEN]) {
+// the nickname and the account a pass is for; false: not a good pass (forged, or out of date)
+inline bool open(const uint8_t key[32], const uint8_t p[tbm::PASS_BYTES], uint64_t now, char (&name)[tbm::NAME_LEN],
+                 uint32_t* account = nullptr) {
     uint8_t mac[32], d = 0;
     hmac(key, p, 25, mac);
     for (int i = 0; i < 16; i++) d |= (uint8_t)(mac[i] ^ p[25 + i]); // constant time
     if (d || p[0] != 1) return false;
     const uint32_t until = (uint32_t)p[1] | (uint32_t)p[2] << 8 | (uint32_t)p[3] << 16 | (uint32_t)p[4] << 24;
     if (now >= until) return false;
+    if (account) *account = (uint32_t)p[5] | (uint32_t)p[6] << 8 | (uint32_t)p[7] << 16 | (uint32_t)p[8] << 24;
     memcpy(name, p + 9, tbm::NAME_LEN);
     tbm::name_clean(name);
     return name[0] != 0;

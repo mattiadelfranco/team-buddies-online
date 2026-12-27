@@ -11,7 +11,8 @@
 // spoofed members); keyed MACs on every member message; per-IP token buckets; fixed caps on every
 // table; keyed hashing for client-chosen keys; malformed input dropped silently; single-threaded.
 // State is memory only, except the 32-byte key in TBMATCH_KEY_FILE (cookies survive a restart).
-// Logs carry counts only, never addresses, tickets or keys.
+// Logs carry counts only, never addresses, tickets or keys. The last rooms and who was in them are kept in memory for the
+// project's panel (HISTORY), which alone can ask for them.
 //
 // Build (Linux): g++ -std=c++17 -O2 -Wall -Wextra -static -o tbmatch tbmatch.cpp
 // Run:           TBMATCH_KEY_FILE=/data/tbmatch.key tbmatch [--port 7847]
@@ -30,6 +31,7 @@
 #include <cstring>
 #include <ctime>
 #include <fcntl.h>
+#include <map>
 #include <netinet/in.h>
 #include <poll.h>
 #include <string>
@@ -58,6 +60,7 @@ const uint64_t MEMBER_TIMEOUT_MS = TBM_MEMBER_TIMEOUT_MS; // lobby: silent membe
 const uint64_t RELAY_IDLE_MS = TBM_RELAY_IDLE_MS;         // started room dropped when idle
 const uint64_t LOBBY_MAX_MS = TBM_LOBBY_MAX_MS;           // lobby (and its code) hard lifetime
 const uint64_t COOKIE_EPOCH_MS = 30000;                   // cookie valid 1-2 epochs
+const size_t HISTORY_ROOMS = 2 * 4096;                    // rooms remembered; those open are 4096 at most
 const uint64_t HOUSE_MS = 250, STATS_MS = 60000;
 const size_t MAX_ROOMS = 4096;
 const int MAX_MEMBERS_PER_IP = 16; // generous: CGNAT puts many players behind one IP
@@ -155,6 +158,7 @@ struct Bucket {
 struct Member {
     bool used = false;
     NamedMember who = {};  // IDENT: who plays (id 0: it did not say)
+    uint32_t account = 0;  // with who, a registered player's
     uint64_t ticket = 0;
     Endpoint pub;          // last address seen from it (validated by cookie)
     uint32_t count_ip = 0; // the IP its per-IP count was charged to
@@ -171,6 +175,7 @@ struct Member {
 
 struct RoomS {
     uint32_t id = 0;
+    uint32_t hist = 0; // its number in the history
     char code[CODE_LEN] = {};
     bool is_public = false;
     uint8_t state = ROOM_LOBBY;
@@ -330,6 +335,141 @@ void send_names_to(const RoomS& r, int s) {
     send_pkt(n, r.m[s].pub);
 }
 
+// ---------------------------------------------------------------- history (HISTORY, HISTORY_PAGE)
+struct HistPerson {
+    HistoryPerson p = {};
+    int slot = 0;
+};
+struct Hist {
+    uint64_t change = 0; // its place in g_hist_order: the last change has the highest
+    HistoryRoom r = {};
+    std::vector<HistPerson> people;
+};
+std::unordered_map<uint32_t, Hist> g_hist; // by number
+std::map<uint64_t, uint32_t> g_hist_order; // change -> number
+uint64_t g_hist_boot = 0, g_hist_change = 0;
+uint32_t g_hist_n = 0;
+
+// the clock's time `ago` ms ago, never 0
+uint32_t wall(uint64_t ago = 0) { return (uint32_t)std::max<time_t>(1, time(nullptr) - (time_t)(ago / 1000)); }
+
+void hist_changed(Hist& h) {
+    g_hist_order.erase(h.change);
+    h.change = ++g_hist_change;
+    g_hist_order[h.change] = h.r.n;
+}
+uint32_t hist_open(uint8_t mode) {
+    if (g_hist.size() >= HISTORY_ROOMS)
+        for (auto it = g_hist_order.begin(); it != g_hist_order.end(); ++it) { // the oldest that is closed
+            if (!g_hist[it->second].r.ended) continue;
+            g_hist.erase(it->second);
+            g_hist_order.erase(it);
+            break;
+        }
+    Hist& h = g_hist[++g_hist_n];
+    h.r.n = g_hist_n;
+    h.r.opened = wall();
+    h.r.mode = mode;
+    hist_changed(h);
+    return g_hist_n;
+}
+Hist* hist_of(const RoomS& r) {
+    auto it = g_hist.find(r.hist);
+    return it == g_hist.end() ? nullptr : &it->second;
+}
+HistPerson* hist_person(Hist& h, int slot) {
+    for (HistPerson& p : h.people)
+        if (p.slot == slot && !p.p.left) return &p;
+    return nullptr;
+}
+void hist_came(const RoomS& r, int slot) {
+    Hist* h = hist_of(r);
+    if (!h) return;
+    if (h->people.size() >= (size_t)HISTORY_PEOPLE)
+        for (auto it = h->people.begin(); it != h->people.end(); ++it)
+            if (it->p.left) { // there is one: a room holds fewer
+                h->people.erase(it);
+                break;
+            }
+    HistPerson p;
+    p.slot = slot;
+    p.p.came = wall();
+    h->people.push_back(p);
+    hist_changed(*h);
+}
+void hist_named(const RoomS& r, int slot) {
+    Hist* h = hist_of(r);
+    HistPerson* p = h ? hist_person(*h, slot) : nullptr;
+    if (!p) return;
+    p->p.account = r.m[slot].account;
+    p->p.flags = r.m[slot].who.flags;
+    memcpy(p->p.name, r.m[slot].who.name, NAME_LEN);
+    for (auto it = h->people.begin(); it != h->people.end(); ++it) // it was here before, and came back
+        if (it->p.left && it->p.name[0] && it->p.account == p->p.account && !memcmp(it->p.name, p->p.name, NAME_LEN)) {
+            p->p.came = it->p.came;
+            h->people.erase(it);
+            break;
+        }
+    hist_changed(*h);
+}
+void hist_gone(const RoomS& r, int slot, uint8_t why, uint64_t t) {
+    Hist* h = hist_of(r);
+    HistPerson* p = h ? hist_person(*h, slot) : nullptr;
+    if (!p) return; // the referee said it first
+    p->p.gone = why;
+    p->p.left = wall(t - std::min(t, r.m[slot].last));
+    hist_changed(*h);
+}
+void hist_close(const RoomS& r, uint8_t end, uint64_t t) {
+    Hist* h = hist_of(r);
+    if (!h) return;
+    for (int i = 0; i < ROOM_SLOTS; i++)
+        if (r.m[i].used) hist_gone(r, i, end == END_SILENT ? GONE_SILENT : GONE_CLOSED, t);
+    h->r.end = end;
+    h->r.ended = wall(t - std::min(t, r.active));
+    hist_changed(*h);
+}
+
+void on_history(const uint8_t* buf, const Endpoint& from, uint64_t t) {
+    HistoryReq q;
+    memcpy(&q, buf, sizeof q);
+    uint8_t mac[32], d = 0;
+    if (!g_have_pass_key) return void(g_st.bad_mac++);
+    pass::hmac(g_pass_key, buf, offsetof(HistoryReq, mac), mac);
+    for (int i = 0; i < HISTORY_MAC; i++) d |= (uint8_t)(mac[i] ^ q.mac[i]); // constant time
+    if (d) return void(g_st.bad_mac++);
+    if (!cookie_ok(from, q.cookie, t)) return send_cookie(q.ticket, from, t); // a copied request is no use elsewhere
+    uint8_t out[MAX_DATAGRAM];
+    HistoryPage page;
+    init(page, T_HISTORY_PAGE);
+    page.ticket = q.ticket;
+    page.boot = g_hist_boot;
+    page.upto = q.boot == g_hist_boot ? q.after : 0;
+    page.now = wall();
+    size_t n = sizeof page;
+    for (auto it = g_hist_order.upper_bound(page.upto); it != g_hist_order.end(); ++it) {
+        const Hist& h = g_hist[it->second];
+        if (n + sizeof h.r + h.people.size() * sizeof(HistoryPerson) + HISTORY_MAC > sizeof out) {
+            page.more = 1;
+            break;
+        }
+        HistoryRoom r = h.r;
+        r.people = (uint8_t)h.people.size();
+        memcpy(out + n, &r, sizeof r);
+        n += sizeof r;
+        for (const HistPerson& p : h.people) {
+            memcpy(out + n, &p.p, sizeof p.p);
+            n += sizeof p.p;
+        }
+        page.upto = it->first;
+        page.count++;
+    }
+    memcpy(out, &page, sizeof page);
+    pass::hmac(g_pass_key, out, n, mac);
+    memcpy(out + n, mac, HISTORY_MAC);
+    send_raw(out, n + HISTORY_MAC, from);
+}
+
 // ---------------------------------------------------------------- rooms and members
 void forget_member(Member& m) {
     auto it = g_ip_members.find(m.count_ip);
@@ -338,21 +478,22 @@ void forget_member(Member& m) {
     m = Member();
 }
 
-void delete_room(uint32_t id) {
+void delete_room(uint32_t id, uint8_t end, uint64_t t) {
     auto it = g_rooms.find(id);
     if (it == g_rooms.end()) return;
+    hist_close(it->second, end, t);
     for (Member& m : it->second.m)
         if (m.used) forget_member(m);
     g_codes.erase(code_key(it->second.code));
     g_rooms.erase(it);
 }
 
-void close_room(uint32_t id, uint8_t reason) { // tells every remaining member, then deletes
+void close_room(uint32_t id, uint8_t reason, uint8_t end, uint64_t t) { // tells every remaining member, then deletes
     auto it = g_rooms.find(id);
     if (it == g_rooms.end()) return;
     for (const Member& m : it->second.m)
         if (m.used) send_error(m.ticket, reason, m.pub);
-    delete_room(id);
+    delete_room(id, end, t);
 }
 
 // Removes slot s. The room may be deleted: callers must not touch r afterwards.
@@ -360,20 +501,21 @@ void remove_member(RoomS& r, int s, uint64_t t, bool tell_removed) {
     Member& m = r.m[s];
     if (!m.used) return;
     if (tell_removed) send_error(m.ticket, ERR_NOT_MEMBER, m.pub);
+    hist_gone(r, s, tell_removed ? GONE_SILENT : GONE_LEFT, t);
     forget_member(m);
     uint32_t id = r.id;
     if (r.state == ROOM_LOBBY && s == 0) {
-        close_room(id, ERR_ROOM_CLOSED);
+        close_room(id, ERR_ROOM_CLOSED, tell_removed ? END_HOST_SILENT : END_LEFT, t);
         return;
     }
     if (r.count() == 0) {
-        delete_room(id);
+        delete_room(id, END_LEFT, t);
         return;
     }
     room_changed(r, t);
 }
 
-RoomS* create_room(bool is_public, uint64_t build, uint64_t disc, uint64_t t) {
+RoomS* create_room(uint8_t mode, uint64_t build, uint64_t disc, uint64_t t) {
     if (g_rooms.size() >= MAX_ROOMS) return nullptr;
     RoomS r;
     for (int a = 0; a < 16 && !r.id; a++) {
@@ -389,11 +531,12 @@ RoomS* create_room(bool is_public, uint64_t build, uint64_t disc, uint64_t t) {
         have_code = !g_codes.count(code_key(r.code));
     }
     if (!r.id || !have_code || !random_bytes(r.nonce, sizeof r.nonce)) return nullptr;
-    r.is_public = is_public;
+    r.is_public = mode != MODE_CREATE;
     r.build = build;
     r.disc = disc;
     r.created = r.active = t;
     g_codes[code_key(r.code)] = r.id;
+    r.hist = hist_open(mode);
     g_st.rooms_made++;
     return &(g_rooms[r.id] = r);
 }
@@ -414,6 +557,7 @@ int add_member(RoomS& r, uint64_t ticket, const Endpoint& from, const Addr4& lan
     g_tickets[ticket] = r.id;
     g_ip_members[from.ip]++;
     r.active = t;
+    hist_came(r, s);
     return s;
 }
 
@@ -472,10 +616,10 @@ void on_find(const uint8_t* buf, const Endpoint& from, uint64_t t) {
             if (self) continue;
             if (!r || n > r->count() || (n == r->count() && c.created < r->created)) r = &c;
         }
-        if (!r) r = create_room(true, f.build, f.disc, t);
+        if (!r) r = create_room(MODE_QUICK, f.build, f.disc, t);
         if (!r) return send_error(f.ticket, ERR_BUSY, from);
     } else if (f.mode == MODE_CREATE || f.mode == MODE_PUBLIC) { // PUBLIC: LIST shows it, QUICK may fill it
-        r = create_room(f.mode == MODE_PUBLIC, f.build, f.disc, t);
+        r = create_room(f.mode, f.build, f.disc, t);
         if (!r) return send_error(f.ticket, ERR_BUSY, from);
     } else {
         Bucket& jb = g_joinfail[limit_slot(from.ip)];
@@ -511,7 +655,7 @@ void on_find(const uint8_t* buf, const Endpoint& from, uint64_t t) {
 
     int s = add_member(*r, f.ticket, from, f.lan, t);
     if (s < 0) {
-        if (r->count() == 0) delete_room(r->id);
+        if (r->count() == 0) delete_room(r->id, END_LEFT, t);
         return send_error(f.ticket, ERR_BUSY, from);
     }
     send_joined(*r, s, t);
@@ -674,7 +818,14 @@ void on_about(uint8_t* buf, const Endpoint& from, uint64_t t) {
     memcpy(&q, buf, sizeof q);
     int s;
     RoomS* r = auth_member(buf, sizeof q, offsetof(AboutReq, mac), q.ticket, q.cookie, q.room, q.slot, from, t, &s);
-    if (r && s == 0) r->about = about_clean(q.about); // the host's alone: the room is its game's
+    if (!r || s != 0) return; // the host's alone: the room is its game's
+    const About a = about_clean(q.about);
+    if (!memcmp(&a, &r->about, sizeof a)) return;
+    r->about = a;
+    if (Hist* h = hist_of(*r)) {
+        h->r.about = a;
+        hist_changed(*h);
+    }
 }
 
 void on_ident(uint8_t* buf, const Endpoint& from, uint64_t t) {
@@ -686,17 +837,23 @@ void on_ident(uint8_t* buf, const Endpoint& from, uint64_t t) {
     NamedMember w = {};
     w.id = q.id;
     w.flags = NAME_KNOWN;
+    uint32_t account = 0;
     for (int i = 0; i < ROOM_SLOTS; i++) // an id is its first game's: nobody puts a name on another player
         if (i != s && r->m[i].used && r->m[i].who.id == q.id) return send_names_to(*r, s);
-    if (g_have_pass_key && pass::open(g_pass_key, q.pass, (uint64_t)time(nullptr), w.name)) w.flags |= NAME_REGISTERED;
+    if (g_have_pass_key && pass::open(g_pass_key, q.pass, (uint64_t)time(nullptr), w.name, &account)) w.flags |= NAME_REGISTERED;
     else {
         memcpy(w.name, q.name, sizeof w.name);
         name_clean(w.name);
         // the pass was good once and is out of date now: the player is still who it was
-        if (r->m[s].who.id == q.id && (r->m[s].who.flags & NAME_REGISTERED)) w = r->m[s].who;
+        if (r->m[s].who.id == q.id && (r->m[s].who.flags & NAME_REGISTERED)) {
+            w = r->m[s].who;
+            account = r->m[s].account;
+        }
     }
     const bool changed = memcmp(&w, &r->m[s].who, sizeof w) != 0;
     r->m[s].who = w;
+    r->m[s].account = account;
+    if (changed) hist_named(*r, s);
     for (int i = 0; i < ROOM_SLOTS; i++)
         if (r->m[i].used && (changed || i == s)) send_names_to(*r, i);
 }
@@ -715,6 +872,10 @@ void on_member_req(uint8_t type, uint8_t* buf, const Endpoint& from, uint64_t t)
         if (r->count() < 2) return send_error(q.ticket, ERR_NEED_PLAYERS, from);
         r->state = ROOM_STARTED; // code stays mapped so late joiners hear ROOM_STARTED
         g_st.starts++;
+        if (Hist* h = hist_of(*r)) {
+            h->r.started = wall();
+            hist_changed(*h);
+        }
         return room_changed(*r, t);
     }
     // T_RELAY_BIND: the cookie proved this address, the MAC proved the member
@@ -858,6 +1019,7 @@ void ref_out(const RoomS& r, Ref& f, int k, RefOutWhy why) {
     f.p[k].gone = true;
     f.p[k].why = why;
     f.p[k].loading = false;
+    if (f.p[k].member >= 0) hist_gone(r, f.p[k].member, (uint8_t)(GONE_REFEREE + why), now_ms());
     log_line("referee room %08x: player %d out at frame %u (%s)", r.id, k + 1, f.frame,
              (size_t)why < sizeof text / sizeof *text ? text[why] : "?");
     // tell it now too: a game that stood still finds it waiting when it goes on, even if the room has closed
@@ -953,6 +1115,10 @@ void on_ref(RoomS& r, int slot, uint32_t pkt, const uint8_t* b, size_t n) {
             it->second.players = o.players;
             it->second.opened = now;
             g_st.ref_rooms++;
+            if (Hist* h = hist_of(r)) {
+                h->r.referee = o.players;
+                hist_changed(*h);
+            }
             log_line("referee room %08x: opened for %d players%s", r.id, o.players, g_ref_free ? " (free clock)" : "");
         }
         RefOk ok;
@@ -1197,6 +1363,9 @@ void handle_packet(uint8_t* buf, size_t n, const Endpoint& from, uint64_t t) {
     case T_ABOUT:
         if (n == sizeof(AboutReq)) return on_about(buf, from, t);
         break;
+    case T_HISTORY:
+        if (n == sizeof(HistoryReq)) return on_history(buf, from, t);
+        break;
     case T_IDENT:
         if (n == sizeof(Ident)) return on_ident(buf, from, t);
         break;
@@ -1223,13 +1392,13 @@ void housekeeping(uint64_t t) {
         if (it == g_rooms.end()) continue;
         RoomS& r = it->second;
         if (r.state == ROOM_STARTED) {
-            if (t - r.active > RELAY_IDLE_MS) delete_room(id);
+            if (t - r.active > RELAY_IDLE_MS) delete_room(id, END_SILENT, t);
             continue;
         }
         if (t - r.created > LOBBY_MAX_MS) {
             for (const Member& m : r.m) // why first; older games skip this code and act on ROOM_CLOSED
                 if (m.used) send_error(m.ticket, ERR_LOBBY_EXPIRED, m.pub);
-            close_room(id, ERR_ROOM_CLOSED);
+            close_room(id, ERR_ROOM_CLOSED, END_EXPIRED, t);
             continue;
         }
         if (r.m[0].used && t - r.m[0].last > MEMBER_TIMEOUT_MS) {
@@ -1453,6 +1622,7 @@ int main(int argc, char** argv) {
     uint8_t master[32];
     if (!load_key(master)) return 1;
     load_pass_key();
+    if (!random_bytes(&g_hist_boot, sizeof g_hist_boot)) return 1;
     memcpy(g_kcookie, master, 16);
     memcpy(g_khash, master + 16, 16);
     memset(master, 0, sizeof master);
