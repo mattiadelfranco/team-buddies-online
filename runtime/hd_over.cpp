@@ -30,7 +30,7 @@ struct Camera { // the view's, as the game has set the GTE
 Camera camera_now() {
     Camera v;
     for (int k = 0; k < 9; k++) v.m[k / 3][k % 3] = (double)(s16)mem_read16(0x1F800384u + (u32)k * 2) / 4096;
-    for (int k = 0; k < 3; k++) v.t[k] = (s32)mem_read32(0x1F800398u + (u32)k * 4);
+    for (int k = 0; k < 3; k++) v.t[k] = pgxp_word(0x1F800398u + (u32)k * 4);
     v.ox = (float)((s32)gte_read_ctrl(24) / 65536.0);
     v.oy = (float)((s32)gte_read_ctrl(25) / 65536.0);
     v.h = (float)(gte_read_ctrl(26) & 0xFFFF);
