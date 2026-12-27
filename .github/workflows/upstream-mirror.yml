@@ -1,0 +1,82 @@
+# Copies what happens upstream into this fork, for whoever cannot read the upstream repository directly (cloud
+# sessions): its main mirrored on the branch upstream-main (force-pushed here, never edited by hand), and its pull
+# requests, issues, releases and recent commits, with their last comments, on the branch upstream-meta (README.md to
+# read, snapshot.json for scripts, one commit each time something changed; tools/upstream_snapshot.py). main is not
+# touched. Hourly, by hand (Run workflow), and once when this file or the script changes on main.
+name: Upstream mirror
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/upstream-mirror.yml
+      - tools/upstream_snapshot.py
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upstream-mirror
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: LostTheCodeInside/team-buddies-revival-pc
+
+jobs:
+  main:
+    # only in a fork: upstream itself has nothing to copy
+    if: github.repository != 'LostTheCodeInside/team-buddies-revival-pc'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: upstream main onto upstream-main
+        env:
+          ORIGIN: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          up=$(git ls-remote "https://github.com/$UPSTREAM.git" refs/heads/main | cut -f1)
+          [ -n "$up" ] || { echo "upstream has no main"; exit 1; }
+          ours=$(git ls-remote "$ORIGIN" refs/heads/upstream-main | cut -f1)
+          echo "upstream main $up, upstream-main here ${ours:-none}"
+          [ "$up" != "$ours" ] || exit 0
+          git init -q mirror && cd mirror
+          git fetch -q --no-tags "https://github.com/$UPSTREAM.git" main
+          if ! git push -q --force "$ORIGIN" "$up:refs/heads/upstream-main"; then
+            # a push that brings workflow files GITHUB_TOKEN may not write is refused; the fork shares upstream's
+            # objects, so the ref alone can be moved
+            echo "git push refused, moving the ref with the API"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/upstream-main" -f sha="$up" -F force=true \
+              || gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/heads/upstream-main -f sha="$up"
+          fi
+
+  meta:
+    if: github.repository != 'LostTheCodeInside/team-buddies-revival-pc'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: src
+          sparse-checkout: tools/upstream_snapshot.py
+          sparse-checkout-cone-mode: false
+      - name: pull requests, issues, releases onto upstream-meta
+        env:
+          ORIGIN: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git init -q meta && cd meta
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch -q --depth 1 "$ORIGIN" upstream-meta 2>/dev/null; then
+            git checkout -q -B upstream-meta FETCH_HEAD
+          else
+            git symbolic-ref HEAD refs/heads/upstream-meta
+          fi
+          python3 ../src/tools/upstream_snapshot.py "$UPSTREAM" .
+          git add -A
+          if git diff --cached --quiet; then echo "nothing new upstream"; exit 0; fi
+          git commit -q -m "Upstream as seen at $(date -u '+%Y-%m-%d %H:%M UTC')"
+          git push -q "$ORIGIN" HEAD:refs/heads/upstream-meta
