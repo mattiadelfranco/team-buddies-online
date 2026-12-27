@@ -41,11 +41,15 @@
 //                        player's. Sent to everyone when it changes. What the players tell each other proves nothing.
 //   LIST_HOSTS c->s 110  LIST_ALL's request again, for the hosts' names. Answered with HOSTS alone.
 //   HOSTS      s->c 279  the host of each room of ROOMS_ALL (the same rooms, found by their code), as NAMES says it.
+//   HISTORY    maps server->s 54   the rooms that changed since the last one it had, private ones too. Never from a game:
+//                        its MAC is made with the key of pass.h, which no game has; anything else gets no answer.
+//   HISTORY_PAGE s->maps server    those rooms, as many as one datagram holds: see "history" below.
 //   LIST/ROOMS and FIND mode PUBLIC came later at the same VERSION: an older server drops them (no reply).
 //   OTHERS came later still: an older server never sends it.
 //   ABOUT, ROOM_ABOUT, LIST_ALL and ROOMS_ALL came last, at the same VERSION too: an older server drops them (ask with
 //   LIST as well until ROOMS_ALL comes), and an older game's room has no About (proto 0).
 //   IDENT, NAMES, LIST_HOSTS and HOSTS came after those, at the same VERSION: without an answer everyone is a guest.
+//   HISTORY and HISTORY_PAGE too: no game sends or gets them.
 //
 // TICKET, COOKIE, MEMBER KEY
 //   ticket: random nonzero u64 the game picks per search. Every server reply echoes it; ignore
@@ -122,6 +126,8 @@ enum Type : uint8_t {
     T_NAMES,
     T_LIST_HOSTS,
     T_HOSTS,
+    T_HISTORY,
+    T_HISTORY_PAGE,
 };
 
 enum Mode : uint8_t { MODE_QUICK = 1, MODE_CREATE, MODE_JOIN, MODE_PUBLIC };
@@ -346,6 +352,60 @@ struct Hosts {
     NamedHost r[LIST_ROOMS];
 };
 
+// ---------------------------------------------------------------- history
+// Who played and when, for the project's own panel (team-buddies-maps, app/Match/History.php reads these bytes). The
+// server keeps the last rooms in memory, open and closed; the maps server asks every minute and keeps them. No room
+// code (it would let its reader into an open room) and no address is in it. One restart of this server = one `boot`.
+const int HISTORY_MAC = 16;      // HMAC-SHA256(the key of pass.h, everything before it), cut
+const int HISTORY_PEOPLE = 16;   // in one room's record: with those who left before the start (the oldest go first)
+enum HistoryEnd : uint8_t {      // why a room closed
+    END_OPEN = 0,
+    END_LEFT,                    // everyone left; before the start, the host did
+    END_HOST_SILENT,             // before the start: the host's game went silent
+    END_EXPIRED,                 // it never started in time
+    END_SILENT,                  // started, then nothing came any more: with no referee, that says nothing of its length
+};
+enum HistoryGone : uint8_t {     // why a player left; the referee's reason is GONE_REFEREE + RefOutWhy
+    GONE_NO = 0,
+    GONE_LEFT,
+    GONE_SILENT,
+    GONE_CLOSED,                 // the room closed
+    GONE_REFEREE = 16,
+};
+struct HistoryReq {
+    Header h;
+    uint64_t ticket;
+    uint64_t cookie;
+    uint64_t boot;               // of the last answer, 0 none: another than this one's = from the start
+    uint64_t after;              // the last answer's upto
+    uint8_t mac[HISTORY_MAC];
+};
+struct HistoryPage {
+    Header h;
+    uint64_t ticket;
+    uint64_t boot;
+    uint64_t upto;               // the next request's `after`
+    uint32_t now;                // seconds since 1970, as all the times below
+    uint8_t more;                // 1: ask again now
+    uint8_t count;               // records that follow; then the MAC (HISTORY_MAC bytes)
+};
+struct HistoryRoom {             // a room as it is now: a later record of the same n takes its place
+    uint32_t n;                  // its number in this boot, from 1
+    uint32_t opened, started, ended; // 0: not yet
+    uint8_t mode;                // Mode it was made with: QUICK, CREATE (private) or PUBLIC
+    uint8_t end;                 // HistoryEnd
+    uint8_t referee;             // the players of the referee's battle, 0: none was asked for
+    About about;                 // what its host runs
+    uint8_t people;              // HistoryPerson that follow
+};
+struct HistoryPerson {
+    uint32_t account;            // a registered player's, 0: a guest
+    uint8_t flags;               // NameFlags
+    uint8_t gone;                // HistoryGone
+    uint32_t came, left;         // left 0: still there
+    char name[NAME_LEN];
+};
+
 // ---------------------------------------------------------------- input referee
 // A battle may ask the server to be its input referee. The messages below are the payload of RELAY_DATA sent to, or
 // coming from, member REF_MEMBER (so the relay's MAC, replay window and limits apply; a server without a referee
@@ -440,6 +500,12 @@ static_assert(sizeof(RoomsAll) <= 3 * sizeof(ListAll), "amplification");
 static_assert(sizeof(Ident) == 96, "wire size");
 static_assert(sizeof(Names) == 144, "wire size");
 static_assert(sizeof(Hosts) == 279, "wire size");
+static_assert(sizeof(HistoryReq) == 54, "wire size");
+static_assert(sizeof(HistoryPage) == 36, "wire size");
+static_assert(sizeof(HistoryRoom) == 35, "wire size");
+static_assert(sizeof(HistoryPerson) == 30, "wire size");
+static_assert(sizeof(HistoryPage) + sizeof(HistoryRoom) + HISTORY_PEOPLE * sizeof(HistoryPerson) + HISTORY_MAC <= MAX_DATAGRAM,
+              "one record always fits");
 static_assert(sizeof(Names) <= 3 * sizeof(Ident) && sizeof(Hosts) <= 3 * sizeof(ListAll), "amplification");
 static_assert(sizeof(RoomAbout) + sizeof(Error) <= 3 * sizeof(Find), "amplification"); // both answer one FIND
 // ROOM answers HEARTBEAT and goes only to addresses that passed the cookie check
