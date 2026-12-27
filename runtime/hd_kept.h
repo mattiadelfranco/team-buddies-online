@@ -39,8 +39,9 @@ struct HdShown {
     std::vector<u16> order;
     std::vector<HdVertex> v;
     int rides = -1;                              // the one of `seen` v goes along with, -1: none
+    u32 who = 0;                                 // whose it is, so that pieces of it find it again in the picture before; 0: nobody's
     bool empty() const { return runs.empty(); }
-    void clear() { runs.clear(); seen.clear(); order.clear(); v.clear(); rides = -1; }
+    void clear() { runs.clear(); seen.clear(); order.clear(); v.clear(); rides = -1; who = 0; }
     void begin(const HdSolid* s, u32 how) { end(); runs.push_back({s, how, (u32)(s ? order.size() : v.size()), 0, false}); } // what is put in order, or in v, from here on
     void end() {
         if (runs.empty()) return;
