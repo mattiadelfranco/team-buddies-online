@@ -44,12 +44,15 @@
 //   HISTORY    maps server->s 54   the rooms that changed since the last one it had, private ones too. Never from a game:
 //                        its MAC is made with the key of pass.h, which no game has; anything else gets no answer.
 //   HISTORY_PAGE s->maps server    those rooms, as many as one datagram holds: see "history" below.
+//   REJOIN     c->s 43   a player whose game was closed or lost its connection takes its seat back in a started room whose
+//                        referee keeps seats (REF_KEEP). Answered with JOINED: the same seat, a new key.
 //   LIST/ROOMS and FIND mode PUBLIC came later at the same VERSION: an older server drops them (no reply).
 //   OTHERS came later still: an older server never sends it.
 //   ABOUT, ROOM_ABOUT, LIST_ALL and ROOMS_ALL came last, at the same VERSION too: an older server drops them (ask with
 //   LIST as well until ROOMS_ALL comes), and an older game's room has no About (proto 0).
 //   IDENT, NAMES, LIST_HOSTS and HOSTS came after those, at the same VERSION: without an answer everyone is a guest.
 //   HISTORY and HISTORY_PAGE too: no game sends or gets them.
+//   REJOIN and REF_KEEP as well: an older server drops them (ask with the short REF_OPEN then), an older game never asks.
 //
 // TICKET, COOKIE, MEMBER KEY
 //   ticket: random nonzero u64 the game picks per search. Every server reply echoes it; ignore
@@ -81,6 +84,11 @@
 //      RELAY_DATA sent, never reset (64-packet replay window). Room is dropped 60 s after the last
 //      relay/bind/heartbeat once started.
 //   5. ERROR NOT_MEMBER or ROOM_CLOSED at any time: the room is gone, back to the menu.
+//   6. Back to a seat (a room with REF_KEEP): a game that still runs only binds again (RELAY_BIND) and goes on with REF_IN
+//      from the frame it is at. One that was closed sends REJOIN with the ticket, room, slot and key it had saved and a
+//      random nonzero nonce, every 500 ms (same nonce) until JOINED; it saves the new key, binds, and its RELAY_DATA seq
+//      and its inputs' counter start again. The key it had is good for another REJOIN until the new one is first used.
+//      ERROR NOT_MEMBER: no seat there any more.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -128,6 +136,7 @@ enum Type : uint8_t {
     T_HOSTS,
     T_HISTORY,
     T_HISTORY_PAGE,
+    T_REJOIN,
 };
 
 enum Mode : uint8_t { MODE_QUICK = 1, MODE_CREATE, MODE_JOIN, MODE_PUBLIC };
@@ -212,6 +221,15 @@ struct MemberReq {     // START, LEAVE, RELAY_BIND
     uint64_t cookie;
     uint32_t room;
     uint8_t slot;
+    uint64_t mac;
+};
+struct Rejoin {        // REJOIN: a MemberReq that carries a nonce; the MAC is made with the key of the last JOINED
+    Header h;
+    uint64_t ticket;
+    uint64_t cookie;
+    uint32_t room;
+    uint8_t slot;
+    uint64_t nonce;    // random, not 0: the same in every retry of one return
     uint64_t mac;
 };
 struct MemberInfo {
@@ -423,7 +441,8 @@ const int REF_FRAMES_MAX = 12;   // decided frames in one REF_FRAME
 const uint32_t REF_CLIENT_HOLD = 64;
 const int REF_REPEAT = 15;       // ticks a missing input is replaced by the last one before the player is idle
 const uint32_t REF_TICK_US = 16683;
-enum RefType : uint8_t { REF_OPEN = 1, REF_OK, REF_IN, REF_FRAME, REF_BYE };
+enum RefType : uint8_t { REF_OPEN = 1, REF_OK, REF_IN, REF_FRAME, REF_BYE, REF_SEATS };
+enum RefOpenFlags : uint8_t { REF_KEEP = 1 }; // seats are kept, see RefSeats
 enum RefInFlags : uint8_t { REF_LOADING = 1 };            // the game is in a load: hold the clock
 // OUT: you were dropped. VOTE: on a desync this server drops the players outside a strict majority (servers
 // before it send 0: then a desync ends the match for everyone, as before)
@@ -440,6 +459,35 @@ struct RefOk {
     uint8_t type;
     uint8_t players;
     uint32_t tick_us;
+};
+struct RefOpenEx {     // REF_OPEN with flags; answered by RefOkEx. An older server drops it: ask again with RefOpen
+    uint8_t type;
+    uint8_t players;
+    uint8_t flags;     // RefOpenFlags
+};
+struct RefOkEx {
+    uint8_t type;
+    uint8_t players;
+    uint32_t tick_us;
+    uint8_t flags;     // those the server grants
+};
+// With REF_KEEP a player who goes silent, falls behind or loads for too long is not out: its seat is kept until it says
+// goodbye (REF_BYE, LEAVE) or the room ends. Meanwhile its input is "idle" in the decided frames, the same on every machine.
+// The server holds the last frames (2 minutes): a game that comes back within them runs what it missed and plays again
+// once it is level. While nobody is heard the clock stands; after 60 s with nobody who can go on, everyone is out.
+enum SeatState : uint8_t {
+    SEAT_HERE = 1,
+    SEAT_AWAY,         // nothing comes from it
+    SEAT_CATCHING,     // heard, and running the frames it missed: its inputs do not count yet
+    SEAT_LOST,         // heard, but the frames it needs are no longer held
+    SEAT_OUT,          // for good (REF_OUT)
+};
+struct RefSeats {      // server -> game, with REF_KEEP: at every change and once a second. For people, not for the game's rules
+    uint8_t type;
+    uint8_t players;
+    uint8_t seat[REF_PLAYERS]; // SeatState, 0 past `players`
+    uint32_t oldest;   // the first decided frame still held
+    uint32_t next;     // the next frame to decide
 };
 struct RefIn {         // game -> server: once per frame run, and as a keep-alive while it waits or loads
     uint8_t type;
@@ -485,6 +533,8 @@ static_assert(sizeof(Joined) == 64, "wire size");
 static_assert(sizeof(Error) == 15, "wire size");
 static_assert(sizeof(Heartbeat) == 41, "wire size");
 static_assert(sizeof(MemberReq) == 35, "wire size");
+static_assert(sizeof(Rejoin) == 43 && sizeof(Joined) <= 3 * sizeof(Rejoin), "wire size, amplification");
+static_assert(sizeof(RefOpenEx) == 3 && sizeof(RefOkEx) == 7 && sizeof(RefSeats) == 16, "wire size");
 static_assert(sizeof(Room) == 113, "wire size");
 static_assert(sizeof(RelayOk) == 27, "wire size");
 static_assert(sizeof(RelayData) == 24, "wire size");
