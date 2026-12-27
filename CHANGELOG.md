@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The game starts in the **language chosen in the launcher**, also with a story saved in another one: the save's language took its
+  place. With three or four local players it no longer goes to English either. Online: every player needs this version.
+
 ## 0.19.0 - 2026-12-27
 
 ### Added
