@@ -159,7 +159,7 @@ Rgb ramp(const Rgb (&c)[4], float t) { return t < .33f ? mix(c[0], c[1], smooth(
 struct Rnd { int s; explicit Rnd(int n) : s(n * 9301 + 7) {} float operator()() { s = (s * 9301 + 49297) % 233280; return (float)s / 233280; } }; // the drawings' own
 
 const Rgb FIRE[4] = {hex(0xc22a08), hex(0xf4681a), hex(0xffb01e), hex(0xfff0a2)}, EARTH[4] = {hex(0x8a7564), hex(0xb9a690), hex(0xddcfb8), hex(0xfff5e0)},
-          CLOUD[4] = {hex(0x8f8a86), hex(0xc3bdb6), hex(0xe6e0d6), hex(0xfffaf0)}, SOOT[4] = {hex(0x3a3634), hex(0x5a5552), hex(0x78726e), hex(0x989088)},
+          CLOUD[4] = {hex(0x8f8a86), hex(0xc3bdb6), hex(0xe6e0d6), hex(0xfffaf0)}, SOOT[4] = {hex(0x0e0d0d), hex(0x1c1a19), hex(0x2e2b29), hex(0x46423f)},
           HOT[4] = {hex(0xffa51c), hex(0xffc22e), hex(0xffdc5c), hex(0xfff3b0)}, SAND[4] = {hex(0xa8743e), hex(0xd2a062), hex(0xecc68c), hex(0xfff0cc)};
 
 // balls that touch, as one body: a dark line and a light band around all of them, then each ball where it is outside the others
@@ -561,7 +561,7 @@ void draw_scorch(const Fx& f) {
 
 float puff_size(const Fx& f) { return f.size; }
 void draw_smoke(const Fx& f) {
-    const float a = .50f * std::pow(1 - f.t, 1.2f), t = f.high > 0 ? .5f : f.t, k = f.size * .95f;
+    const float a = f.what ? .85f * (1 - f.t) : .50f * std::pow(1 - f.t, 1.2f), t = f.high > 0 ? .5f : f.t, k = f.size * .95f;
     if (a < .01f || k < 4) return;
     Rnd q(f.seed);
     std::vector<Ball> l;
@@ -575,7 +575,7 @@ void draw_smoke(const Fx& f) {
     for (int i = 0; i < 4; i++) { const float w = .10f + .12f * (float)i, k1 = 150 + 32 * (float)i; gas[i] = {k1 * lin(f.to.x, 1, w), k1 * lin(f.to.y, 1, w), k1 * lin(f.to.z, 1, w)}; }
     veil(f.view, f.at, widest(f.at, l), l, 32, [&](float s, float light) {
         if (tint) return veiled(gas, gas[0], a, s, light);
-        return f.heat > 0 ? veiled(FLAME, hex(0xd8480c), a * 1.3f, s, light) : veiled(f.what ? SOOT : CLOUD, hex(f.what ? 0x3a3634 : 0xb8b2aa), a, s, light);
+        return f.heat > 0 ? veiled(FLAME, hex(0xd8480c), a * 1.3f, s, light) : veiled(f.what ? SOOT : CLOUD, hex(f.what ? 0x0e0d0d : 0xb8b2aa), a, s, light);
     });
 }
 
@@ -1692,10 +1692,10 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
     }
     if (pic > 1) return;
     open(SMOKE, at_pos(r));
-    s_now.size = wide * (kind == ra(0x80053B34u) ? .7f : 0.36f);
     s_now.high = kind == ra(0x80053B34u); // it has its size from the start
     s_now.seed = (int)(r >> 2 & 255) + 3;
-    s_now.what = mem_read8(r + 19) == 2;
+    s_now.what = mem_read8(r + 19) == 2; // it darkens what is behind it: a damaged vehicle's, as a warning
+    s_now.size = wide * (s_now.high > 0 ? .7f : s_now.what ? .60f : .36f);
     s_now.t = 1 - std::min(1.f, (float)std::max({col & 255, col >> 8 & 255, col >> 16 & 255}) / (s_now.what ? 80 : 128));
     s_now.heat = !s_now.what && (col & 255) > 2 * (col >> 16 & 255) ? 1.f : 0.f;
     const int most = (int)std::max({col & 255, col >> 8 & 255, col >> 16 & 255}), least = (int)std::min({col & 255, col >> 8 & 255, col >> 16 & 255});
