@@ -14,8 +14,8 @@
   (ammo, rate of fire, damage, blast, range), another weapon's sounds and another shot's effects; a toy can become another
   weapon with a name of its own, and a weapon can look like another one or like one the game never used. For Offline Battle
   (`weapon_set` in `teambuddies.ini`); a custom level can bring its own in its `.tbmap`; online the host's set is everyone's. A set can
-  also give a weapon **its own colours** and **its own 3D model** (`tools/hd_arm_obj.py` makes one from an OBJ file). Sets are played with the **HD graphics** only: with them off the game keeps its own weapons,
-  and a room that plays with a set takes only players who have them on. No page in the launcher yet. Online: every player needs
+  also give a weapon **its own colours** and **its own 3D model** (`tools/hd_arm_obj.py` makes one from an OBJ file). Sets are played with the **HD graphics** only: the launcher asks to turn them
+  on before such a battle, and an online room starts once every player has them on. No page in the launcher yet. Online: every player needs
   this version.
 
 ### Changed

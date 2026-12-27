@@ -136,9 +136,10 @@ name of its own in the place of one of the game's weapon toys.
 
 ## Using one
 
-- A set needs the HD graphics. With them off the game reads no set and says so when the battle starts; online, a
-  player without them is not let into a room that plays with a set (the host's, or a custom level's own), and cannot
-  host a level that has one.
+- A set needs the HD graphics. The launcher asks to turn them on before a battle with custom weapons (a set, or a
+  custom level's own), and the running game turns them on at once (`hd` on the launcher's link). Online a player who has
+  them off stays in the room, marked for everyone, and the host cannot start until all have them on. A battle started
+  by hand with a set and without them does not begin.
 - `weapon_set = <path to the file>` in `teambuddies.ini`, or the `TB_WEAPONS` variable for one run.
 - `python3 tools/tbweapons_pack.py <folder> <out.tbweapons>` packs a folder with the two files;
   `--check <file.tbweapons>` reads one back and says what it changes.

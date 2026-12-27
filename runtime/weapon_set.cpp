@@ -67,7 +67,7 @@ Toys s_toys, s_level_toys, s_session_toys;   // of the three sets
 using Colors = std::map<int, WeaponLook>;
 const size_t COLORS = 32, MODELS = 8, MODEL_BYTES = 64 * 1024;
 Colors s_colors, s_level_colors, s_session_colors;   // of the three sets
-bool s_wants_hd, s_level_wants_hd;        // the set of the settings, the level's, is left out: the HD graphics are off
+bool s_on, s_session_on;                  // there is a set of the settings, of the online session
 std::vector<u8> s_numbers;                // the weapons.json of the set of the settings, for an online session
 std::string s_name;
 
@@ -233,8 +233,7 @@ bool read_set(const std::vector<u8>& bytes, Changes& weapons, Changes& shots, st
     return read_numbers(*numbers, weapons, shots, err, toys, colors);
 }
 
-// A weapon set is played with the HD graphics only: what it makes of a weapon's look is drawn there alone.
-bool hd() { return settings_hd(g_settings); }
+
 
 // the record at `from` (words of 4 bytes) as the set has it, at `to`
 void changed(u32 from, u32 to, int words, const std::vector<Change>& changes) {
@@ -260,15 +259,10 @@ void weapon_set_init() {
     s_toys.clear();
     s_colors.clear();
     s_numbers.clear();
-    s_wants_hd = false;
+    s_on = false;
     const char* env = getenv("TB_WEAPONS");
     const std::string path = env && *env ? env : g_settings.weapon_set;
     if (path.empty()) return;
-    if (!hd()) {
-        s_wants_hd = true;
-        plog("weapons: %s not used: a weapon set needs the HD graphics, which are off\n", path.c_str());
-        return;
-    }
     std::vector<u8> bytes;
     if (FILE* f = fopen(path.c_str(), "rb")) {
         u8 buf[65536];
@@ -287,6 +281,7 @@ void weapon_set_init() {
         plog("weapons: %s not used: %s\n", path.c_str(), err.c_str());
         return;
     }
+    s_on = true;
     plog("weapons: set \"%s\" (%s): %zu weapons, %zu shots changed, %zu weapons with a look of their own\n", s_name.c_str(), path.c_str(),
          s_weapons.size(), s_shots.size(), s_colors.size());
     if (s_numbers.size() > WEAPON_SET_MAX_NUMBERS) {
@@ -308,7 +303,8 @@ void weapon_set_session(const std::vector<u8>& numbers) {
     s_session_toys.clear();
     s_session_colors.clear();
     std::string err;
-    if (numbers.empty() || !hd()) return;   // without the HD graphics this machine is not let into such a room (netplay.cpp)
+    s_session_on = false;
+    if (numbers.empty()) return;
     if (!read_numbers(numbers, s_session_weapons, s_session_shots, err, &s_session_toys, &s_session_colors)) {   // checked in the waiting room already
         s_session_weapons.clear();
         s_session_shots.clear();
@@ -316,6 +312,7 @@ void weapon_set_session(const std::vector<u8>& numbers) {
         s_session_colors.clear();
         return;
     }
+    s_session_on = true;
     plog("weapons: the session's weapon set, the host's: %zu weapons, %zu shots changed\n", s_session_weapons.size(), s_session_shots.size());
 }
 
@@ -327,13 +324,7 @@ void weapon_set_level(const std::vector<u8>& numbers, const std::string& level) 
     s_level_toys.clear();
     s_level_colors.clear();
     s_level = false;
-    s_level_wants_hd = false;
     if (numbers.empty()) return;
-    if (!hd()) {   // the level with the game's weapons; online this machine is kept out of its room (netplay.cpp)
-        s_level_wants_hd = true;
-        plog("weapons: %s: its weapon set is not used: it needs the HD graphics, which are off\n", level.c_str());
-        return;
-    }
     std::string err;
     if (!read_numbers(numbers, s_level_weapons, s_level_shots, err, &s_level_toys, &s_level_colors)) {
         s_level_weapons.clear();
@@ -368,8 +359,13 @@ static const Toys* toys_now() {
 // picture) makes the game's table of toys. A weapon toy of the game's becomes the set's weapon, with its picture.
 void weapon_set_toys(CPU* c) {
     folders_back();   // a battle begins: the index as the game has it
-    if (s_level_wants_hd || (s_wants_hd && g_quick.on && !netplay_active()))
-        notice_show("Custom weapons need the HD graphics: this battle has the game's own", 12);
+    // A set is played with the HD graphics alone: what it makes of a weapon's look is drawn there. The launcher asks
+    // for them before such a battle, and online no START comes while a player has them off (netplay.cpp). A battle
+    // started by hand without them does not begin.
+    if (!netplay_active() && (s_level || (g_quick.on && s_on)) && !settings_hd(g_settings)) {
+        plog("weapons: a battle with a weapon set needs the HD graphics, which are off: not started\n");
+        platform_request_quit();
+    }
     const Toys* toys = toys_now();
     if (!toys) return;
     const u32 count = mem_read32(c->r[4]);
@@ -515,3 +511,5 @@ const WeaponLook* weapon_set_look(u32 mesh) {
     const auto it = from->find(weapon_of_mesh(mesh));
     return it == from->end() ? nullptr : &it->second;
 }
+
+bool weapon_set_on() { return s_on; }

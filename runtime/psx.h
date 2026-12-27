@@ -569,6 +569,8 @@ struct LobbyInfo {
     std::string name[6];                // nicknames ("" = none chosen, or not known yet)
     bool reg[6] = {};                   // registered (NetPlayer.reg)
     bool can_start = false;             // the host may press START
+    bool custom = false;                // the battle to come has custom weapons (a weapon set): played with the HD graphics alone
+    bool no_hd[6] = {};                 // that player has them off: no START until all have them on
 };
 LobbyInfo netplay_lobby();     // a copy, any time
 void netplay_lobby_start();    // the host: START

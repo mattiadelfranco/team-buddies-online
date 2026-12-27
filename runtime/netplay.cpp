@@ -148,8 +148,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     another weapon's sounds, a sound that lasts, shots that are thrown, another shot's effects
 // 42: the host's weapon set is the session's on every machine (Lobby / Ready / Start .wset, sent as the custom level is)
 // 43: a weapon set changes toys too (the weapon a toy is, its picture, its name) and the folder a weapon looks like
-// 44: a weapon set is played with the HD graphics alone, and gives a weapon's HD drawing its colours and a drawing of its own ("hd_colors", "hd_models"): the
-//     versions before refuse a set with them, and let a player without the HD graphics into its room
+// 44: a weapon set gives a weapon's HD drawing its colours and a drawing of its own ("hd_colors", "hd_models"), and is
+//     played with the HD graphics alone: no START while a player has them off (Ready.no_hd, Lobby.custom and .no_hd)
 const u16 PROTO = 44; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
@@ -206,13 +206,15 @@ struct Need { Hdr h; u8 bits[CHUNKS / 8]; };
 // for the room as it is now
 // pack: the host's custom level (Lobby) that this client has, 0 none
 // wset: the host's weapon set (Lobby) that this client has, 0 none
-struct Ready { Hdr h; u8 delay, direct; u16 rtt_host; u16 rtt[MAX_PLAYERS]; u16 rev; u64 pack; u64 wset; };
+// no_hd: the room's battle has custom weapons (Lobby.custom) and this client's HD graphics are off
+struct Ready { Hdr h; u8 delay, direct; u16 rtt_host; u16 rtt[MAX_PLAYERS]; u16 rev; u64 pack; u64 wset; u8 no_hd; };
 struct LobbyEntry { u32 id; NetAddr pub, lan; };
 // p[0] is the host; name[k]: player k's nickname, as in its HELLO
 // battle: the battle the host has picked in the launcher so far (as Start.battle), for the others' launchers
 // pack: the custom level the host starts with (its .tbmap's hash, cdrom.cpp), 0 none; pack_bytes: its file's size
 struct Lobby { Hdr h; u8 you, count; LobbyEntry p[MAX_PLAYERS]; u16 rev; char name[MAX_PLAYERS][NAME_BYTES]; u64 pack; u32 pack_bytes;
-             u8 battle[9]; u8 slots; u64 wset; u32 wset_bytes; };   // wset: the host's weapon set (its numbers' hash, weapon_set.cpp), 0 none
+             u8 battle[9]; u8 slots; u64 wset; u32 wset_bytes;      // wset: the host's weapon set (its numbers' hash, weapon_set.cpp), 0 none
+             u8 custom, no_hd; };   // custom: the battle has custom weapons, the host's set or the level's own; no_hd: bit k, player k has the HD graphics off
 // a client asks for the chunks of the host's custom level, or of its weapon set, it lacks: first, and bit i = chunk first + i
 struct PackNeed { Hdr h; u64 pack; u32 first; u8 bits[32]; };
 struct PackChunk { Hdr h; u64 pack; u32 index; u16 len; u8 data[CHUNK]; };
@@ -1202,10 +1204,6 @@ void set_title(const char* fmt, ...) {
     s_title = b;
 }
 
-// A weapon set, the host's or a custom level's own, is played with the HD graphics alone (weapon_set.cpp): a machine
-// without them stays out of such a room, or it would play another battle than the others.
-const char* const NEEDS_HD = "This room plays with custom weapons, which need the HD graphics. Turn them on in Settings to join.";
-
 // the lobby failed: the waiting room shows why
 void fail(const char* msg) {
     plog("netplay: %s\n", msg);
@@ -1324,17 +1322,13 @@ bool host_session(int port, int forced_delay, u64 disc) {
     for (;;) {
         const u32 now = now_ms();
         int count = 1, ready = 1;
-        bool can_start = false;
+        bool can_start = false, custom = false;
+        u8 no_hd = 0;
         if (const u64 want = s_battle_pick.on ? cd_pack_hash(s_battle_pick.map) : 0; want != pack) {
             pack = want;
             if (pack && !cd_pack_file(pack, pack_file)) {
                 plog("netplay: the battle's custom level is gone or changed since the game started: not sent\n");
                 pack = 0;
-            }
-            if (pack && cd_pack_weapons(pack) && !settings_hd(g_settings)) {   // its weapons are played with the HD graphics alone
-                fail("This level has its own weapons, which need the HD graphics. Turn them on in Settings, or pick another level.");
-                bye_all();
-                return false;
             }
             if (!pack) pack_file.clear();
             else plog("netplay: the battle is on a custom level: %zu bytes for the players that lack it\n", pack_file.size());
@@ -1343,7 +1337,11 @@ bool host_session(int port, int forced_delay, u64 disc) {
             count = 1;
             ready = 1;
             for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used) { count++; ready += cl[k].ready; }
-            can_start = count >= 2 && ready == count;
+            // custom weapons are played with the HD graphics alone: no START while a player, or this machine, has them off
+            custom = wset || (pack && cd_pack_weapons(pack));
+            no_hd = custom && !settings_hd(g_settings) ? 1 : 0;
+            if (custom) for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used && cl[k].ready && cl[k].r.no_hd) no_hd |= (u8)(1 << k);
+            can_start = count >= 2 && ready == count && !no_hd;
             if (can_start && count > 4) { // the game's own maps have four bases at most: a custom level with enough, or no start
                 const BattleSetup b = netplay_battle_pick();
                 can_start = b.on && launcher_battle_fits(b, count);
@@ -1361,7 +1359,9 @@ bool host_session(int port, int forced_delay, u64 disc) {
             L.count = count;
             L.me = 0;
             L.can_start = can_start;
+            L.custom = custom;
             for (int k = 0; k < MAX_PLAYERS; k++) {
+                L.no_hd[k] = (no_hd >> k) & 1;
                 L.slot[k] = k == 0 ? LOBBY_SLOT_READY : k >= count ? LOBBY_SLOT_EMPTY : cl[k].ready ? LOBBY_SLOT_READY : LOBBY_SLOT_JOINING;
                 L.ping[k] = k > 0 && k < count && cl[k].ready && cl[k].r.rtt_host != NO_RTT ? cl[k].r.rtt_host : -1;
             }
@@ -1521,6 +1521,8 @@ bool host_session(int port, int forced_delay, u64 disc) {
             lb.pack_bytes = (u32)pack_file.size();
             lb.wset = wset;
             lb.wset_bytes = (u32)wset_file.size();
+            lb.custom = custom;
+            lb.no_hd = no_hd;
             for (int k = 1; k < count; k++) {
                 lb.p[k].id = cl[k].id;
                 lb.p[k].pub = to_net(cl[k].addr);
@@ -1737,6 +1739,8 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     s_rx_pack.clear();
     // the host's weapon set (Lobby.wset), in chunks the same way
     u64 wset = 0, wset_have = 0;
+    bool custom = false;     // the room's battle has custom weapons (Lobby.custom)
+    u8 others_no_hd = 0;     // and those players have the HD graphics off (Lobby.no_hd)
     std::vector<u8> wset_buf;
     std::vector<bool> wset_got;
     size_t wset_missing = 0;
@@ -1773,7 +1777,9 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             L.me = phase == 0 ? -1 : me;
             L.percent = getting ? (int)((pack_got.size() - pack_missing) * 100 / pack_got.size()) : (CHUNKS - missing) * 100 / CHUNKS;
             L.can_start = false;
+            L.custom = custom;
             for (int k = 0; k < MAX_PLAYERS; k++) {
+                L.no_hd[k] = custom && (k == me ? !settings_hd(g_settings) : (others_no_hd >> k) & 1);
                 L.slot[k] = k >= L.count ? LOBBY_SLOT_EMPTY : k == 0 ? LOBBY_SLOT_READY : k != me ? LOBBY_SLOT_IN
                           : phase == 2 ? LOBBY_SLOT_READY : LOBBY_SLOT_JOINING;
                 L.ping[k] = k == me && L.count && best < NO_RTT ? (int)best : -1;
@@ -1837,6 +1843,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             init_hdr(r, P_READY);
             r.pack = pack_have;
             r.wset = wset_have;
+            r.no_hd = custom && !settings_hd(g_settings);
             r.delay = (u8)(forced_delay > 0 ? forced_delay : 0);
             r.rev = lobby_rev;
             r.rtt_host = (u16)(best < NO_RTT ? best : NO_RTT - 1);
@@ -1980,7 +1987,6 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                         fail("The host's custom level is damaged or not safe to load.");
                         return false;
                     }
-                    if (!m.weapons.empty() && !settings_hd(g_settings)) { fail(NEEDS_HD); return false; }
                     pack_have = pack;
                     s_rx_pack = pack_buf;
                     plog("netplay: the host's custom level is here (%zu bytes)\n", pack_buf.size());
@@ -1998,10 +2004,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                     pack_got.clear();
                     pack_missing = 0;
                     s_rx_pack.clear();
-                    if (pack && cd_has_pack(pack)) {
-                        if (cd_pack_weapons(pack) && !settings_hd(g_settings)) { fail(NEEDS_HD); return false; }
-                        pack_have = pack;
-                    }
+                    if (pack && cd_has_pack(pack)) pack_have = pack;
                     else if (pack && lb.pack_bytes && lb.pack_bytes <= tbmap::MAX_PACKAGE_BYTES) {
                         pack_buf.assign(lb.pack_bytes, 0);
                         pack_got.assign((lb.pack_bytes + CHUNK - 1) / CHUNK, false);
@@ -2009,7 +2012,8 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                         plog("netplay: the host's battle is on a custom level this machine lacks: getting it (%u bytes)\n", lb.pack_bytes);
                     }
                 }
-                if (lb.wset && !settings_hd(g_settings)) { fail(NEEDS_HD); return false; }
+                custom = lb.custom != 0;
+                others_no_hd = lb.no_hd;
                 if (lb.wset != wset) { // the host's weapon set: to get
                     wset = lb.wset;
                     wset_have = 0;
