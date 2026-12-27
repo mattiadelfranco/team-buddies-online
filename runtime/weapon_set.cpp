@@ -39,11 +39,14 @@ const Field k_shot[] = {
 };
 
 struct Change { int word; s32 value; };   // word -1: a shot's count of children (the high half of word 25)
-std::map<int, std::vector<Change>> s_weapons, s_shots;
+using Changes = std::map<int, std::vector<Change>>;
+Changes s_weapons, s_shots;               // the set of the settings
+Changes s_level_weapons, s_level_shots;   // the set of the level that is picked
+bool s_level;                             // that level has one
 std::string s_name;
 
-bool read_records(const tbmap::Json* list, const Field* fields, size_t count, int records, const char* what,
-                  std::map<int, std::vector<Change>>& out, std::string& err) {
+bool read_records(const tbmap::Json* list, const Field* fields, size_t count, int records, const char* what, Changes& out,
+                  std::string& err) {
     if (!list) return true;
     if (list->kind != tbmap::Json::OBJ) { err = std::string("\"") + what + "\" is not an object"; return false; }
     for (const auto& [key, rec] : list->obj) {
@@ -67,7 +70,7 @@ bool read_records(const tbmap::Json* list, const Field* fields, size_t count, in
 }
 
 // a shot that frees others must not, through them, free itself: the game would never stop making shots
-bool children_end(const std::map<int, std::vector<Change>>& shots, std::string& err) {
+bool children_end(const Changes& shots, std::string& err) {
     std::map<int, int> child;
     for (const auto& [id, changes] : shots)
         for (const Change& c : changes) if (c.word == 25) child[id] = c.value;
@@ -81,8 +84,15 @@ bool children_end(const std::map<int, std::vector<Change>>& shots, std::string& 
     return true;
 }
 
-bool read_set(const std::vector<u8>& bytes, std::map<int, std::vector<Change>>& weapons, std::map<int, std::vector<Change>>& shots,
-              std::string& name, std::string& err) {
+// weapons.json: the numbers a set changes
+bool read_numbers(const std::vector<u8>& numbers, Changes& weapons, Changes& shots, std::string& err) {
+    tbmap::Json w;
+    if (!tbmap::json_read(std::string(numbers.begin(), numbers.end()), w) || w.kind != tbmap::Json::OBJ) { err = "weapons.json is not JSON"; return false; }
+    return read_records(w.get("weapons"), k_weapon, sizeof k_weapon / sizeof k_weapon[0], WEAPONS, "weapons", weapons, err) &&
+           read_records(w.get("shots"), k_shot, sizeof k_shot / sizeof k_shot[0], SHOTS, "shots", shots, err) && children_end(shots, err);
+}
+
+bool read_set(const std::vector<u8>& bytes, Changes& weapons, Changes& shots, std::string& name, std::string& err) {
     if (bytes.size() > MAX_SET_BYTES) { err = "larger than 1 MB"; return false; }
     std::vector<std::pair<std::string, std::vector<u8>>> files;
     if (!tbmap::unzip(bytes, files, err)) return false;
@@ -93,14 +103,12 @@ bool read_set(const std::vector<u8>& bytes, std::map<int, std::vector<Change>>& 
         if (f.first == "weapons.json") numbers = &f.second;
     }
     if (!manifest || !numbers) { err = "no manifest.json or no weapons.json"; return false; }
-    tbmap::Json m, w;
+    tbmap::Json m;
     if (!tbmap::json_read(std::string(manifest->begin(), manifest->end()), m) || m.kind != tbmap::Json::OBJ) { err = "manifest.json is not JSON"; return false; }
     const tbmap::Json* format = m.get("format");
     if (!format || format->kind != tbmap::Json::NUM || format->num != 1) { err = "a format this version does not read"; return false; }
     if (const tbmap::Json* n = m.get("name"); n && n->kind == tbmap::Json::STR) name = n->str.substr(0, 64);
-    if (!tbmap::json_read(std::string(numbers->begin(), numbers->end()), w) || w.kind != tbmap::Json::OBJ) { err = "weapons.json is not JSON"; return false; }
-    return read_records(w.get("weapons"), k_weapon, sizeof k_weapon / sizeof k_weapon[0], WEAPONS, "weapons", weapons, err) &&
-           read_records(w.get("shots"), k_shot, sizeof k_shot / sizeof k_shot[0], SHOTS, "shots", shots, err) && children_end(shots, err);
+    return read_numbers(*numbers, weapons, shots, err);
 }
 
 // the record at `from` (words of 4 bytes) as the set has it, at `to`
@@ -116,7 +124,7 @@ void changed(u32 from, u32 to, int words, const std::vector<Change>& changes) {
 } // namespace
 
 bool weapon_set_check(const std::vector<u8>& bytes, std::string& err) {
-    std::map<int, std::vector<Change>> weapons, shots;
+    Changes weapons, shots;
     std::string name;
     return read_set(bytes, weapons, shots, name, err);
 }
@@ -145,25 +153,48 @@ void weapon_set_init() {
     plog("weapons: set \"%s\" (%s): %zu weapons, %zu shots changed\n", s_name.c_str(), path.c_str(), s_weapons.size(), s_shots.size());
 }
 
-// The set is for the battles the launcher starts on this PC (Offline Battle). Not the story, which stays the game's;
-// not online: every machine there must read the same numbers, and the set is this machine's alone.
-static bool set_on() { return g_quick.on && !netplay_active(); }
+// A custom level's own set (its weapons.json) is that level's on every machine, online too: the level's file is the same
+// for all of them. Empty: the level has none. A set the game refuses leaves the game's weapons, with a line in the log.
+void weapon_set_level(const std::vector<u8>& numbers, const std::string& level) {
+    s_level_weapons.clear();
+    s_level_shots.clear();
+    s_level = false;
+    if (numbers.empty()) return;
+    std::string err;
+    if (!read_numbers(numbers, s_level_weapons, s_level_shots, err)) {
+        s_level_weapons.clear();
+        s_level_shots.clear();
+        plog("weapons: %s: its weapon set is not used: %s\n", level.c_str(), err.c_str());
+    } else plog("weapons: %s: its own weapon set, %zu weapons, %zu shots changed\n", level.c_str(), s_level_weapons.size(), s_level_shots.size());
+    s_level = true;   // the level's word on weapons: the set of the settings stays out of its battles, refused or not
+}
+
+// The numbers a battle is played with. A level's own set first. Else the set of the settings, in the battles the
+// launcher starts on this PC (Offline Battle): not in the story, which stays the game's, and not online, where every
+// machine must read the same numbers and that set is this machine's alone.
+static const std::vector<Change>* changes_of(bool shot, int id) {
+    const Changes* from = s_level ? (shot ? &s_level_shots : &s_level_weapons)
+                        : g_quick.on && !netplay_active() ? (shot ? &s_shots : &s_weapons) : nullptr;
+    if (!from) return nullptr;
+    const auto it = from->find(id);
+    return it == from->end() ? nullptr : &it->second;
+}
 
 // GAME 801044B4 (a0 the weapon, a1 its record in WEAPONS.BIN): the record with the set's numbers
 void weapon_set_weapon(CPU* c) {
-    const auto it = s_weapons.find((int)c->r[4]);
-    if (it == s_weapons.end() || !set_on()) return;
-    changed(c->r[5], WEAPON_SET_RECORD, WEAPON_WORDS, it->second);
+    const std::vector<Change>* changes = changes_of(false, (int)c->r[4]);
+    if (!changes) return;
+    changed(c->r[5], WEAPON_SET_RECORD, WEAPON_WORDS, *changes);
     c->r[5] = WEAPON_SET_RECORD;
 }
 
 // GAME 80107588 (a0 the shot, a1 its record in PROJECTILES.BIN, a2 its class word): the same for a shot
 void weapon_set_shot(CPU* c) {
-    const auto it = s_shots.find((int)c->r[4]);
-    if (it == s_shots.end() || !set_on()) return;
-    changed(c->r[5], WEAPON_SET_RECORD, SHOT_WORDS, it->second);
+    const std::vector<Change>* changes = changes_of(true, (int)c->r[4]);
+    if (!changes) return;
+    changed(c->r[5], WEAPON_SET_RECORD, SHOT_WORDS, *changes);
     mem_write32(WEAPON_SET_RECORD + 4 * CLASS, mem_read32(c->r[6]));
-    for (const Change& ch : it->second) if (ch.word == CLASS) mem_write32(WEAPON_SET_RECORD + 4 * CLASS, (u32)ch.value);
+    for (const Change& ch : *changes) if (ch.word == CLASS) mem_write32(WEAPON_SET_RECORD + 4 * CLASS, (u32)ch.value);
     c->r[5] = WEAPON_SET_RECORD;
     c->r[6] = WEAPON_SET_RECORD + 4 * CLASS;
 }

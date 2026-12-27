@@ -90,3 +90,6 @@ A shot whose children lead back to it refuses the set.
   `--check <file.tbweapons>` reads one back and says what it changes.
 - The set is for the battles the launcher starts on this PC (Offline Battle). The story is played with the game's
   own weapons, and so are online battles: a set is one machine's, and every machine must compute the same battle.
+- A custom level may bring its own set: the same `weapons.json` at the top of its `.tbmap`
+  ([TBMAP_FORMAT.md](TBMAP_FORMAT.md)). Its battles are played with it on every machine, online too, whatever set
+  the settings name.
