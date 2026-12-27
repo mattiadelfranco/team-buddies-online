@@ -197,6 +197,13 @@ u32 hd_buddy_ridden() { return s_ridden; }
 
 const u8 (&hd_buddy_team(int colour))[2][3] { return TEAMS[colour]; }
 
+int hd_buddy_group() {
+    const u32 u = s_unit.unit;
+    if (u >= units() && (u - units()) / UNIT_SIZE < 64) // in a vehicle or at a turret, which has its address on one of its seats
+        if (const u32 in = mem_read32(u + 808); (in & 0x1FFFFF) > 0xFFFF && !(in & 3)) for (u32 k = 436; k <= 452; k += 4) if (((mem_read32((in | 0x80000000u) + k) ^ u) & 0x1FFFFFFF) == 0) return 0;
+    return u ? s_unit.group : 0;
+}
+
 HdBuddy hd_buddy_part(u32 hash) {
     static const std::unordered_map<u32, HdBuddy::Part> K = {
         {0x58A7154Fu, HdBuddy::BODY}, {0x2126A4A5u, HdBuddy::BODY},                   // near and far
@@ -618,6 +625,46 @@ void put_sign(const View& v, int pic, float right, float up, float side, std::ve
     }
 }
 } // namespace
+
+bool hd_buddy_round(const HdBuddy& b, HdRound& o) {
+    View v;
+    double back[3][3];
+    if (b.part == HdBuddy::NONE || b.part == HdBuddy::HIDDEN || b.at[2] < 16 || !view_of(b, v) || !turned_back(v.m, back)) return false;
+    o.body = b.part == HdBuddy::BODY;
+    o.n = 0;
+    if (!o.body) for (const Thing& t : limb(b.part).all) {
+        if (t.on || o.n == 2) continue;
+        float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+        for (V3 p : t.v) { const float q[3] = {p.x, p.y, p.z}; for (int k = 0; k < 3; k++) { lo[k] = std::min(lo[k], q[k]); hi[k] = std::max(hi[k], q[k]); } }
+        for (int k = 0; k < 3; k++) { o.mid[o.n][k] = (lo[k] + hi[k]) / 2; o.half[o.n][k] = (hi[k] - lo[k]) / 2; }
+        o.n++;
+    }
+    o.eye[0] = v.eye.x; o.eye[1] = v.eye.y; o.eye[2] = v.eye.z;
+    for (int r = 0; r < 3; r++) { o.at[r] = (float)v.at[r]; for (int c = 0; c < 3; c++) { o.back[r][c] = (float)back[r][c]; o.m[r][c] = (float)v.m[r][c]; } }
+    return true;
+}
+
+bool HdRound::before(const float (&at)[3], float& by) const {
+    float d[3], from = 1e9f, to = -1e9f; // of the way from the camera to that place: where it goes into the thing and out
+    for (int r = 0; r < 3; r++) d[r] = back[r][0] * at[0] + back[r][1] * at[1] + back[r][2] * at[2];
+    auto egg = [&](const float (&mid)[3], const float (&half)[3]) {
+        float a = 0, h = 0, q = -1;
+        for (int k = 0; k < 3; k++) { const float e = (eye[k] - mid[k]) / half[k], w = d[k] / half[k]; a += w * w; h += e * w; q += e * e; }
+        q = h * h - a * q;
+        if (q <= 0 || a <= 0) return;
+        from = std::min(from, (-h - std::sqrt(q)) / a); to = std::max(to, (-h + std::sqrt(q)) / a);
+    };
+    if (body) {
+        egg({HIGH, 0, 0}, {R, R, R}); egg({LOW, 0, 0}, {.72f * R, R, R});
+        const float a = d[1] * d[1] + d[2] * d[2], h = eye[1] * d[1] + eye[2] * d[2], q = h * h - a * (eye[1] * eye[1] + eye[2] * eye[2] - R * R);
+        if (q > 0 && a > 0) for (float t : {(-h - std::sqrt(q)) / a, (-h + std::sqrt(q)) / a})
+            if (const float x = eye[0] + t * d[0]; x >= LOW && x <= HIGH) { from = std::min(from, t); to = std::max(to, t); }
+    }
+    for (int i = 0; i < n; i++) egg(mid[i], half[i]);
+    if (from > to) return false;
+    by = (from - 1) * at[2];
+    return true;
+}
 
 int hd_buddy_pic(const HdBuddy& b) { return b.part == HdBuddy::BODY ? b.look * MOODS + b.mood : -1; }
 
