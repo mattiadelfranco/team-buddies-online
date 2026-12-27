@@ -458,7 +458,9 @@ void paint_base(Canvas g, Rgb cloth, Rgb band) {
 
 // Most vehicles share four pictures of 64 x 64: what they roll on, the hull, the guns, lights and grilles; some have one more. Painted like the
 // crates: plain colours, black lines, the shapes where the game has them.
-enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE, SNOWMAN, TRUNK, FUNGUS, WINDMILL, TROUGH, DOGHOUSE, BUS_STOP, BENCH, PARK_BIN, BIN_OVER, TENT, SPADE, HANGAR, MECH_HALL, GINGER_HOUSE, POLE, SCIENTIST, BUS, BIPLANE, GOAL, OBELISK, SPHINX, ANKH, PAGODA, HUT, LANTERN, PLAQUE, TOTEM, MARBLE, STONE_BUDDY, PHOENIX, REACTOR, NUCLEAR, BEACON, BEACON_2, CAGE, ROBOT_EYES, ROBOT_LEFT, ROBOT_RIGHT, ROBOT_VENTS, CONSOLE, BASE, TOWER_TOP, TOWER_ROOF, TOWER_WALL, TOWER_DOOR, SAND_FORT, SNOW_FORT, GRASS_FORT, PAGODA_FORT, STATION };
+enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE, SNOWMAN, TRUNK, FUNGUS, WINDMILL, TROUGH, DOGHOUSE, BUS_STOP, BENCH, PARK_BIN, BIN_OVER, TENT, SPADE, HANGAR, MECH_HALL, GINGER_HOUSE, POLE, SCIENTIST, BUS, BIPLANE, GOAL, OBELISK, SPHINX, ANKH, PAGODA, HUT, LANTERN, PLAQUE, TOTEM, MARBLE, STONE_BUDDY, PHOENIX, REACTOR, NUCLEAR, BEACON, BEACON_2, CAGE, ROBOT_EYES, ROBOT_LEFT, ROBOT_RIGHT, ROBOT_VENTS, CONSOLE, BASE, TOWER_TOP, TOWER_ROOF, TOWER_WALL, TOWER_DOOR, SAND_FORT, SNOW_FORT, GRASS_FORT, PAGODA_FORT, STATION,
+             A_DOG, A_DOG_TEAM, A_DOG_TARGET, A_LION, A_PIG, A_PIG_TEAM, A_CAT, A_WOLF, A_RAM, A_SHEEP, A_SHEEP_TEAM, A_CAMEL, A_BULL, A_HORSE,
+             A_LIZARD, A_SEAL, A_ELEPHANT, A_BEAR, A_MONKEY, A_PENGUIN, A_PENGUIN_TEAM, A_PUFFIN, A_HOOLEY, A_BARREL, A_GENERAL, A_GHOST, A_BADDIE};
 struct Paints { Rgb hull, panel; }; // panel: the second colour
 const Rgb K_STEEL = {118, 124, 138}, K_STEEL_LIGHT = {178, 184, 198}, K_RUBBER = {54, 55, 62}, K_CREAM = {238, 236, 228};
 void arrow_down(Canvas g, float x, float y) { // its tip at x, y
@@ -577,6 +579,7 @@ void paint_sign(Canvas g) { // a white board, what it points to on it (a crate),
     g.rect(12.2f, 12.2f, 11.6f, 11.6f, K_INK); g.rect(13.2f, 13.2f, 9.6f, 9.6f, {238, 186, 30});
 }
 #include "hd_sheets.h"
+#include "hd_animals.h"
 Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points of the picture, whatever its palette
     const u16* vr = gpu_vram();
     const int tx = (s.page & 15) * 64, ty = (s.page >> 4 & 1) * 256;
@@ -598,7 +601,12 @@ Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points o
                                                     {0x85D9E3FDu, TOTEM}, {0xE915ED78u, MARBLE}, {0xF42DBBD1u, STONE_BUDDY}, {0x4624E968u, PHOENIX}, {0xDD756A70u, REACTOR}, {0x20CB7A64u, NUCLEAR}, {0x1DA8FE37u, BEACON}, {0x98376ED8u, BEACON_2},
                                                     {0x437F18E7u, CAGE}, {0x77299769u, ROBOT_EYES}, {0x8DFC6BB0u, ROBOT_LEFT}, {0xC7EB64BCu, ROBOT_RIGHT}, {0xF0237655u, ROBOT_VENTS}, {0xFCCBC9F6u, CONSOLE}, {0xC2041644u, BASE}, {0x52DB4508u, TOWER_TOP},
                                                     {0xD781A429u, TOWER_ROOF}, {0x043A572Bu, TOWER_WALL}, {0xBDAE0E0Cu, TOWER_DOOR}, {0x589838B7u, SAND_FORT}, {0x1A562E05u, SNOW_FORT}, {0xC6DC7E6Bu, GRASS_FORT}, {0xA9523B16u, PAGODA_FORT}, {0x8DE1029Cu, STATION},
-                                                    {0xBC8BA558u, HUT}, {0xE0BBC06Du, GOAL}, {0x1B7BF6B1u, GOAL}, {0x74BDC578u, GOAL}, {0x963271ACu, GOAL}, {0xB077FD2Eu, PHOENIX}, {0xEA0974BAu, PLAQUE}};
+                                                    {0xBC8BA558u, HUT}, {0xE0BBC06Du, GOAL}, {0x1B7BF6B1u, GOAL}, {0x74BDC578u, GOAL}, {0x963271ACu, GOAL}, {0xB077FD2Eu, PHOENIX}, {0xEA0974BAu, PLAQUE},
+                                                    // the animals, and the characters that have a body of their own (hd_animals.h)
+                                                    {0xB4AE3E6Cu, A_DOG}, {0x491CA631u, A_DOG_TEAM}, {0xAAAE62F7u, A_DOG_TARGET}, {0xDAF4F72Cu, A_LION}, {0xE021498Au, A_PIG}, {0x8817F56Du, A_PIG_TEAM}, {0xEB2D6FF8u, A_CAT}, {0x7E2FBA84u, A_WOLF},
+                                                    {0x592A91DFu, A_RAM}, {0x58452361u, A_SHEEP}, {0x70638796u, A_SHEEP_TEAM}, {0x4D9E9A64u, A_CAMEL}, {0xD9B9B8E4u, A_BULL}, {0x8B6D407Cu, A_HORSE}, {0x4B49E202u, A_LIZARD}, {0xB0DA2F01u, A_SEAL},
+                                                    {0xCA853304u, A_ELEPHANT}, {0x0E38AB37u, A_BEAR}, {0x94298AA7u, A_BEAR}, {0xFA2C7D78u, A_MONKEY}, {0xA1DFAD2Fu, A_PENGUIN}, {0x1F512384u, A_PENGUIN_TEAM}, {0x8F187A8Du, A_PUFFIN}, {0x8E2E2E56u, A_HOOLEY},
+                                                    {0xD5400023u, A_BARREL}, {0x92E3C30Eu, A_GENERAL}, {0xD119D482u, A_GHOST}, {0xE85AE115u, A_BADDIE}};
     for (const auto& k : SCENERY) if (k.first == h) return k.second;
     return h == 0xFFA45EA9u ? ROLL : h == 0x684F947Eu ? HULL : h == 0x46BDD059u ? GUN : h == 0xD2527A9Cu ? LAMPS : NO_SHEET;
 }
@@ -664,7 +672,7 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     u32 key = 2166136261u;
     bool flash = true; // hit: all white for a moment
     for (int k = 0; k < 16; k++) { key = (key ^ palette[k]) * 16777619u; if (k & 1) flash = flash && (palette[k] & 0x6318) == 0x6318; }
-    const bool own = hd_ground_virtual(), plain = !w || !h || (w <= 8 && h <= 8 && !(sheet == BIPLANE && x0 >= 32 && y1 <= 32)) || (sheet == SKULL && h <= 2);
+    const bool own = hd_ground_virtual(), plain = !w || !h || (w <= (sheet < A_DOG ? 8 : 2) && h <= (sheet < A_DOG ? 8 : 2) && !(sheet == BIPLANE && x0 >= 32 && y1 <= 32)) || (sheet == SKULL && h <= 2);
     const bool end = sheet == BENCH && x0 == 62;
     const float glow = sheet == FIR || sheet == SNOWMAN || flash ? 1 : sheet == TRUNK ? 0.46f : 0.88f; // the game's light on them is never full; snow stays white
     const Rgb one = plain ? by(texel(s, (x0 + x1) / 2, (y0 + y1) / 2), glow) : Rgb{};
@@ -673,7 +681,7 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     if (n < 0 || s_pictures.size() == had) return n;
     s_scenery.insert(n);
     Canvas g{s_pictures.back(), 0, 0};
-    Sheets q{g, [&](float x, float y) { return by(texel(s, (int)x, (int)y), glow); }, flash ? K_WHITE : K_INK};
+    Animals q{{g, [&](float x, float y) { return by(texel(s, (int)x, (int)y), glow); }, flash ? K_WHITE : K_INK}};
     if (plain) { g.rect(-1, -1, 66, 66, one); s_one_colour.insert(n); if (sheet > FARMHOUSE) s_widens.insert(n); }
     else if (sheet == PALM) q.palm();
     else if (sheet == FIR) q.fir();
@@ -734,6 +742,33 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     else if (sheet == GRASS_FORT) q.grass_fort();
     else if (sheet == PAGODA_FORT) q.pagoda_fort();
     else if (sheet == STATION) q.station();
+    else if (sheet == A_DOG) q.dog(false, false);
+    else if (sheet == A_DOG_TEAM) q.dog(true, false);
+    else if (sheet == A_DOG_TARGET) q.dog(false, true);
+    else if (sheet == A_LION) q.lion();
+    else if (sheet == A_PIG) q.pig(false);
+    else if (sheet == A_PIG_TEAM) q.pig(true);
+    else if (sheet == A_CAT) q.cat();
+    else if (sheet == A_WOLF) q.wolf();
+    else if (sheet == A_RAM) q.ram();
+    else if (sheet == A_SHEEP) q.sheep(false);
+    else if (sheet == A_SHEEP_TEAM) q.sheep(true);
+    else if (sheet == A_CAMEL) q.camel();
+    else if (sheet == A_BULL) q.bull();
+    else if (sheet == A_HORSE) q.horse();
+    else if (sheet == A_LIZARD) q.lizard();
+    else if (sheet == A_SEAL) q.seal();
+    else if (sheet == A_ELEPHANT) q.elephant();
+    else if (sheet == A_BEAR) q.bear();
+    else if (sheet == A_MONKEY) q.monkey();
+    else if (sheet == A_PENGUIN) q.penguin(false);
+    else if (sheet == A_PENGUIN_TEAM) q.penguin(true);
+    else if (sheet == A_PUFFIN) q.puffin();
+    else if (sheet == A_HOOLEY) q.hooley();
+    else if (sheet == A_BARREL) q.barrel();
+    else if (sheet == A_GENERAL) q.general();
+    else if (sheet == A_GHOST) q.ghost();
+    else if (sheet == A_BADDIE) q.baddie();
     else return -1;
     if (sheet >= BLOSSOM && sheet <= WILLOW && !plain) s_gaps[n] = {sheet == WILLOW ? 1 : 40, 63};
     if (sheet == BENCH && !plain) s_gaps[n] = {0, 63};

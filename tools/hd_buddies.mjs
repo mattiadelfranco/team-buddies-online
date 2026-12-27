@@ -82,7 +82,8 @@ src = src.replace(/const surf=[^\n]*\n/, m => m); if (!/const surf=/.test(src)) 
 const { PIC, FACE, WEAR, slit, palmG, thumbG, bootG, TEAM, loft, ring, surf, INK } = new Function('T', 'part', 'lit', src + '\nreturn {PIC,FACE,WEAR,slit,palmG,thumbG,bootG,TEAM,loft,ring,surf,INK};')(T, (geo, mat) => ({ geo, mat, position: new V3, rotation: new V3, scale: new V3(1, 1, 1), children: [] }), o => o);
 
 // ------------------------------------------------------------ all pictures
-const KINDS = ['trooper', 'hurt', 'commando', 'ninja', 'medic', 'stealth', 'superb', 'cyborg'];
+const KINDS = ['trooper', 'hurt', 'commando', 'ninja', 'medic', 'stealth', 'superb', 'cyborg', // and the characters of the maps and missions
+  'eskimo', 'legion', 'farmer', 'shepherd', 'yeti', 'baywatch', 'tarzan', 'hiker', 'hostage', 'scientist', 'alien'];
 const FACES = ['calm', 'smirk', 'happy', 'focus', 'angry', 'scream', 'pain', 'sad', 'worry', 'laugh', 'cold', 'effort', 'sleep', 'ko'];
 const BLINKS = ['calm', 'smirk', 'happy', 'focus']; // the faces at rest, with the eyes shut for a moment
 const names = [...FACES, ...BLINKS.map(b => b + '_blink')];

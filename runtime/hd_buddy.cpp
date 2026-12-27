@@ -60,13 +60,24 @@ int look_of(u32 kind) {
     case 5: case 39: return K_SUPERB;
     case 31: case 38: return K_CYBORG;
     case 33: case 37: return K_NINJA;
+    case 6: return K_ESKIMO;
+    case 7: return K_LEGION;
+    case 8: return K_FARMER;
+    case 9: return K_SHEPHERD;
+    case 10: return K_YETI;
+    case 11: case 30: return K_BAYWATCH;
+    case 12: return K_TARZAN;
+    case 16: return K_HIKER;
+    case 35: return K_HOSTAGE;
+    case 44: case 51: case 56: return K_SCIENTIST; // 44: in the ice
+    case 53: return K_ALIEN;
     }
     return -1;
 }
 u8 rest_of(int look) {
     switch (look) {
     case K_COMMANDO: case K_SUPERB: case K_MEDIC: return F_SMIRK;
-    case K_NINJA: return F_FOCUS;
+    case K_NINJA: case K_SCIENTIST: return F_FOCUS;
     }
     return F_CALM;
 }
@@ -105,9 +116,13 @@ bool hd_buddies() {
 
 void hd_buddy_unit(u32 u) {
     s_unit = HdBuddy();
-    if (!hd_buddies() || u < units() || (u - units()) % UNIT_SIZE || (u - units()) / UNIT_SIZE >= 64) return;
+    if (!hd_buddies() || !u) return;
+    // the maps' and missions' characters are in tables of their own, whose records begin as these do; other objects have no such pointers, or none of the parts
+    const bool ours = u >= units() && (u - units()) / UNIT_SIZE < 64;
+    if (ours && (u - units()) % UNIT_SIZE) return;
+    auto known = [ours](u32 a) { return ours ? a != 0 : (a & 0x7FE00000) == 0 && (a & 0x1FFFFF) > 0xFFFF && !(a & 3); };
     const u32 kind_at = mem_read32(u + 284), team_at = mem_read32(u + 792);
-    if (!kind_at || !team_at) return;
+    if (!known(kind_at) || !known(team_at)) return;
     const u32 kind = mem_read32(kind_at), team = mem_read32(team_at), marks = mem_read32(u + 200), state = mem_read32(u + 264);
     int look = look_of(kind);
     if (look < 0 || team > 9) return;
@@ -122,7 +137,7 @@ void hd_buddy_unit(u32 u) {
         if (fresh) m.speed = 0; else m.speed += (std::hypot(x - m.x, z - m.z) / (float)passed - m.speed) * .3f;
         m.x = x; m.z = z;
     }
-    const bool dying = state & 0x100, frozen = mem_read32(u + 80) & 0x400, burning = (marks & 0x30000) == 0x10000, killed_cold = dying && (marks & 0x30000) == 0x20000;
+    const bool dying = state & 0x100, frozen = kind == 44 || mem_read32(u + 80) & 0x400, burning = (marks & 0x30000) == 0x10000, killed_cold = dying && (marks & 0x30000) == 0x20000;
     if (mem_read8(u + 77) == 1 && mem_read8(u + 76)) m.hit = now + PAIN;
     if (health > m.health && !dying) m.healed = now + RELIEF;
     m.health = health;
@@ -174,11 +189,15 @@ const u8 (&hd_buddy_team(int colour))[2][3] { return TEAMS[colour]; }
 HdBuddy hd_buddy_part(u32 hash) {
     static const std::unordered_map<u32, HdBuddy::Part> K = {
         {0x58A7154Fu, HdBuddy::BODY}, {0x2126A4A5u, HdBuddy::BODY},                   // near and far
+        {0x069D5D9Au, HdBuddy::BODY}, {0x0C26CA43u, HdBuddy::BODY},                   // the legionnaire's, the hiker's
         {0x3341D8B1u, HdBuddy::HAND}, {0xE0AFB759u, HdBuddy::HAND_LEFT}, {0xA682F90Eu, HdBuddy::HAND}, {0x8DFFB259u, HdBuddy::HAND_LEFT},
         {0xC5B1B13Fu, HdBuddy::HIDDEN}, {0x6A7A588Cu, HdBuddy::HIDDEN},               // the fingers
         {0xC9389BBEu, HdBuddy::HIDDEN}, {0x796131BAu, HdBuddy::HIDDEN},               // the heels
+        {0x0D49FFEEu, HdBuddy::HIDDEN},
         {0xE2C37105u, HdBuddy::BOOT}, {0x0F655184u, HdBuddy::BOOT_LEFT},
         {0xAEA6E7EBu, HdBuddy::BOOT_FAR}, {0xB6AF6DF9u, HdBuddy::BOOT_FAR_LEFT},      // whole, where the heel is
+        {0xB41B5740u, HdBuddy::HAND}, {0x28413590u, HdBuddy::HAND_LEFT}, {0xCBCDE85Cu, HdBuddy::BOOT}, {0x945AF377u, HdBuddy::BOOT_LEFT}, // the hiker's own
+        {0x836956C5u, HdBuddy::HIDDEN}, {0x18E15095u, HdBuddy::HIDDEN}, {0x189C3C8Eu, HdBuddy::HIDDEN}, {0xEEDE5566u, HdBuddy::HIDDEN},
     };
     if (!s_unit.unit) return HdBuddy();
     auto k = K.find(hash);
