@@ -1159,7 +1159,8 @@ static void page_story() {
     if (button_hero(ID_PLAY, {pc.x + 20, pc.y + 66, 148, 46}, L"Play", ic::play, can_play && !s_disc.old && (s_disc.state == 1 || s_disc.state == 2))) play();
     text_fit(hint, {pc.x + 20, pc.y + 38, x0 - pc.x - 40, 22}, F_BODY_SMALL, col::on_surface_variant);
     { // the only game that has them: battles, offline and online, never show the intro
-        const Rc ir = {pc.x + 192, pc.y + 66, std::min(x0 - pc.x - 212, 280.0f), 46};
+        const Rc ib = {pc.x + 180, pc.y + 64, std::min(x0 - pc.x - 196, 310.0f), 50}, ir = {ib.x + 14, ib.y + 2, ib.w - 26, 46};
+        fill(ib, col::surface_low, 12);
         text(L"Intro movies", {ir.x, ir.y + 3, ir.w - 64, 22}, F_LABEL, col::on_surface);
         text_fit(L"Logos, movies and title first", {ir.x, ir.y + 23, ir.w - 64, 20}, F_BODY_SMALL, col::on_surface_variant);
         bool intro = !g_settings.skip_intro;
