@@ -11,6 +11,7 @@
 #include "http.h"
 #include "update.h"
 #include "update_impl.h"
+#include "words.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -216,12 +217,12 @@ bool unzip(const std::wstring& zip, const std::wstring& dest, std::wstring& err)
     wchar_t sys[MAX_PATH];
     UINT n = GetSystemDirectoryW(sys, MAX_PATH);
     std::wstring tar = std::wstring(sys, n) + L"\\tar.exe";
-    if (!n || !exists(tar)) { err = L"Windows has no tar.exe to unpack it"; return false; }
+    if (!n || !exists(tar)) { err = T(L"Windows has no tar.exe to unpack it"); return false; }
     std::wstring cmd = L"\"" + tar + L"\" -xf \"" + zip + L"\" -C \"" + dest + L"\"";
     STARTUPINFOW si = {sizeof si};
     PROCESS_INFORMATION pi = {};
     if (!CreateProcessW(tar.c_str(), &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, dest.c_str(), &si, &pi)) {
-        err = L"couldn't start tar.exe";
+        err = T(L"couldn't start tar.exe");
         return false;
     }
     DWORD code = 1;
@@ -229,7 +230,7 @@ bool unzip(const std::wstring& zip, const std::wstring& dest, std::wstring& err)
     else TerminateProcess(pi.hProcess, 1);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    if (code != 0) err = L"couldn't unpack the package";
+    if (code != 0) err = T(L"couldn't unpack the package");
     return code == 0;
 }
 
@@ -295,7 +296,7 @@ bool swap_in(const std::wstring& dir, const std::wstring& staging, std::vector<s
     // every new file on the disk before the first rename (nothing is replaced yet if one fails)
     for (const std::wstring& rel : files)
         if (!flushed(staging + rel)) {
-            err = GetLastError() == ERROR_DISK_FULL ? std::wstring(L"the disk is full") : L"couldn't write " + rel;
+            err = GetLastError() == ERROR_DISK_FULL ? std::wstring(T(L"the disk is full")) : TF(L"couldn't write {0}", {rel});
             return false;
         }
     struct Done { std::wstring target; bool had; };
@@ -314,7 +315,7 @@ bool swap_in(const std::wstring& dir, const std::wstring& staging, std::vector<s
         if (had && !keep_old(target, old)) {
             const bool full = GetLastError() == ERROR_DISK_FULL;
             undo();
-            err = full ? std::wstring(L"the disk is full") : L"couldn't replace " + rel + L" (is it open?)";
+            err = full ? std::wstring(T(L"the disk is full")) : TF(L"couldn't replace {0} (is it open?)", {rel});
             return false;
         }
         if (!move_in(staged, target, old)) {
@@ -322,7 +323,7 @@ bool swap_in(const std::wstring& dir, const std::wstring& staging, std::vector<s
             if (had && exists(target)) DeleteFileW(old.c_str());
             else if (had) MoveFileExW(old.c_str(), target.c_str(), 0);
             undo();
-            err = L"couldn't replace " + rel;
+            err = TF(L"couldn't replace {0}", {rel});
             return false;
         }
         done.push_back({target, had});
@@ -339,17 +340,17 @@ bool update_latest(std::wstring& tag, std::wstring& err, std::string* notes, con
     DWORD status = 0;
     const std::wstring latest = std::wstring(L"/repos/") + kRepo + L"/releases/latest";
     if (!http_get(api_host(), latest, API_JSON, 1 << 20, status, &body)) {
-        err = L"couldn't reach GitHub";
+        err = T(L"couldn't reach GitHub");
         return false;
     }
     if (status == 404) return true; // nothing released yet
     if (status != 200) {
-        err = status == 403 || status == 429 ? L"GitHub is limiting requests, try again later" : L"GitHub answered " + std::to_wstring(status);
+        err = status == 403 || status == 429 ? T(L"GitHub is limiting requests, try again later") : TF(L"GitHub answered {0}", {std::to_wstring(status)});
         return false;
     }
     std::wstring t = widen_utf8(json_field(body, "tag_name"));
     if (!valid_tag(t)) {
-        err = L"GitHub's answer named no version";
+        err = T(L"GitHub's answer named no version");
         return false;
     }
     if (notes) { // what changed since this build: the CHANGELOG at that tag, as the Patch notes page shows it
@@ -369,12 +370,12 @@ bool update_latest(std::wstring& tag, std::wstring& err, std::string* notes, con
 bool update_install(const std::wstring& dir, const std::wstring& tag, UpdateProgress& progress, std::wstring& err) {
     progress.phase = UPH_DOWNLOAD;
     progress.done = progress.total = 0;
-    if (!valid_tag(tag)) { err = L"the release's name is not a version"; return false; }
+    if (!valid_tag(tag)) { err = T(L"the release's name is not a version"); return false; }
     const std::wstring ver = without_v(tag), work = dir + L"update\\", staging = work + L"files\\";
     const std::string zip_name = "TeamBuddies-" + ascii(ver) + "-win.zip"; // valid_tag: plain ASCII
     const std::wstring zip = work + widen_utf8(zip_name);
     remove_tree(dir + L"update");
-    if (!CreateDirectoryW(work.c_str(), nullptr)) { err = L"can't write to the game folder"; return false; }
+    if (!CreateDirectoryW(work.c_str(), nullptr)) { err = T(L"can't write to the game folder"); return false; }
 
     // the signed list of hashes first: nothing big is fetched for a release that isn't ours
     const Host web = web_host();
@@ -382,21 +383,21 @@ bool update_install(const std::wstring& dir, const std::wstring& tag, UpdateProg
     std::string sums, sig;
     DWORD status = 0;
     if (!http_get(web, base + L"SHA256SUMS.txt", false, 64 << 10, status, &sums) || status != 200) {
-        err = status == 404 ? L"the release has no SHA256SUMS.txt" : L"couldn't download the release";
+        err = status == 404 ? T(L"the release has no SHA256SUMS.txt") : T(L"couldn't download the release");
         return false;
     }
     if (!http_get(web, base + L"SHA256SUMS.txt.sig", false, 4 << 10, status, &sig) || status != 200) {
-        err = status == 404 ? L"the release is not signed" : L"couldn't download the release";
+        err = status == 404 ? T(L"the release is not signed") : T(L"couldn't download the release");
         return false;
     }
-    if (!signature_ok(sums, sig)) { err = L"the release's signature is not valid"; return false; }
+    if (!signature_ok(sums, sig)) { err = T(L"the release's signature is not valid"); return false; }
     const std::string want = listed_hash(sums, zip_name);
-    if (want.empty()) { err = L"the release has no Windows package"; return false; }
+    if (want.empty()) { err = T(L"the release has no Windows package"); return false; }
     update_log(L"signature ok, %S %S", zip_name.c_str(), want.c_str());
 
     // the package, hashed as it arrives
     HANDLE f = CreateFileW((zip + L".part").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE) { err = L"can't write to the game folder"; return false; }
+    if (f == INVALID_HANDLE_VALUE) { err = T(L"can't write to the game folder"); return false; }
     BCRYPT_ALG_HANDLE alg = nullptr;
     BCRYPT_HASH_HANDLE hash = nullptr;
     bool fetched = BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) == 0 &&
@@ -407,21 +408,21 @@ bool update_install(const std::wstring& dir, const std::wstring& tag, UpdateProg
     if (hash) BCryptDestroyHash(hash);
     if (alg) BCryptCloseAlgorithmProvider(alg, 0);
     CloseHandle(f);
-    if (!fetched) { err = L"couldn't download the release"; return false; }
-    if (!hashed || hex(digest, 32) != want) { err = L"the download is damaged (not the signed file)"; return false; }
-    if (!MoveFileExW((zip + L".part").c_str(), zip.c_str(), MOVEFILE_REPLACE_EXISTING)) { err = L"can't write to the game folder"; return false; }
+    if (!fetched) { err = T(L"couldn't download the release"); return false; }
+    if (!hashed || hex(digest, 32) != want) { err = T(L"the download is damaged (not the signed file)"); return false; }
+    if (!MoveFileExW((zip + L".part").c_str(), zip.c_str(), MOVEFILE_REPLACE_EXISTING)) { err = T(L"can't write to the game folder"); return false; }
 
     // unpack it, and look at every file before anything is replaced
     progress.phase = UPH_CHECK;
-    if (!CreateDirectoryW(staging.c_str(), nullptr)) { err = L"can't write to the game folder"; return false; }
+    if (!CreateDirectoryW(staging.c_str(), nullptr)) { err = T(L"can't write to the game folder"); return false; }
     if (!unzip(zip, work + L"files", err)) return false;
     std::vector<std::wstring> files;
-    if (!list_files(staging, L"", files)) { err = L"the package holds something other than files"; return false; }
+    if (!list_files(staging, L"", files)) { err = T(L"the package holds something other than files"); return false; }
     for (const std::wstring& rel : files)
-        if (!allowed(rel)) { err = L"the package holds an unexpected file: " + rel; return false; }
+        if (!allowed(rel)) { err = TF(L"the package holds an unexpected file: {0}", {rel}); return false; }
     for (const wchar_t* need : {L"TeamBuddiesEU.exe", L"TeamBuddiesLauncher.exe", L"CHANGELOG.md", L"maker\\make_game.exe", L"maker\\id.txt"})
         if (std::none_of(files.begin(), files.end(), [&](const std::wstring& r) { return _wcsicmp(r.c_str(), need) == 0; })) {
-            err = std::wstring(L"the package has no ") + need;
+            err = TF(L"the package has no {0}", {need});
             return false;
         }
     std::string notes;
@@ -432,10 +433,10 @@ bool update_install(const std::wstring& dir, const std::wstring& tag, UpdateProg
         fclose(cf);
     }
     const std::wstring packaged = widen_utf8(changelog_version(notes));
-    if (packaged != ver) { err = L"the package is version " + (packaged.empty() ? L"?" : packaged) + L", not " + ver; return false; }
+    if (packaged != ver) { err = TF(L"the package is version {0}, not {1}", {packaged.empty() ? L"?" : packaged, ver}); return false; }
 
     int gate = UPG_IDLE;
-    if (!progress.gate.compare_exchange_strong(gate, UPG_REPLACING)) { err = L"the launcher was closed"; return false; }
+    if (!progress.gate.compare_exchange_strong(gate, UPG_REPLACING)) { err = T(L"the launcher was closed"); return false; }
     progress.phase = UPH_REPLACE;
     const bool swapped = swap_in(dir, staging, files, err);
     progress.gate = UPG_IDLE;
@@ -450,16 +451,16 @@ bool editor_latest(std::wstring& tag, std::wstring& err) {
     DWORD status = 0;
     const std::wstring latest = std::wstring(L"/repos/") + kEditorRepo + L"/releases/latest";
     if (!http_get(api_host(), latest, API_JSON, 1 << 20, status, &body)) {
-        err = L"couldn't reach GitHub";
+        err = T(L"couldn't reach GitHub");
         return false;
     }
     if (status == 404) return true; // nothing released yet
     if (status != 200) {
-        err = status == 403 || status == 429 ? L"GitHub is limiting requests, try again later" : L"GitHub answered " + std::to_wstring(status);
+        err = status == 403 || status == 429 ? T(L"GitHub is limiting requests, try again later") : TF(L"GitHub answered {0}", {std::to_wstring(status)});
         return false;
     }
     std::wstring t = widen_utf8(json_field(body, "tag_name"));
-    if (!valid_tag(t)) { err = L"GitHub's answer named no version"; return false; }
+    if (!valid_tag(t)) { err = T(L"GitHub's answer named no version"); return false; }
     tag = t;
     return true;
 }
@@ -467,27 +468,27 @@ bool editor_latest(std::wstring& tag, std::wstring& err) {
 bool editor_download(const std::wstring& tag, const std::wstring& path, UpdateProgress& progress, std::wstring& err) {
     progress.phase = UPH_DOWNLOAD;
     progress.done = progress.total = 0;
-    if (!valid_tag(tag)) { err = L"the release's name is not a version"; return false; }
+    if (!valid_tag(tag)) { err = T(L"the release's name is not a version"); return false; }
     const std::string name = editor_package(tag);
     const Host web = web_host();
     const std::wstring base = std::wstring(L"/") + kEditorRepo + L"/releases/download/" + tag + L"/";
     std::string sums;
     DWORD status = 0;
     if (!http_get(web, base + L"SHA256SUMS.txt", false, 64 << 10, status, &sums) || status != 200) {
-        err = status == 404 ? L"the release has no SHA256SUMS.txt" : L"couldn't download the editor";
+        err = status == 404 ? T(L"the release has no SHA256SUMS.txt") : T(L"couldn't download the editor");
         return false;
     }
     std::string sig;
     if (!http_get(web, base + L"SHA256SUMS.txt.sig", false, 4 << 10, status, &sig) || status != 200) {
-        err = status == 404 ? L"the editor's release is not signed" : L"couldn't download the editor";
+        err = status == 404 ? T(L"the editor's release is not signed") : T(L"couldn't download the editor");
         return false;
     }
-    if (!signature_ok(sums, sig, k_editor_key)) { err = L"the editor's signature is not valid"; return false; }
+    if (!signature_ok(sums, sig, k_editor_key)) { err = T(L"the editor's signature is not valid"); return false; }
     const std::string want = listed_hash(sums, name);
-    if (want.empty()) { err = L"the editor's release has nothing for this system"; return false; }
+    if (want.empty()) { err = T(L"the editor's release has nothing for this system"); return false; }
     const std::wstring part = path + L".part";
     HANDLE f = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE) { err = L"can't write to the game folder"; return false; }
+    if (f == INVALID_HANDLE_VALUE) { err = T(L"can't write to the game folder"); return false; }
     BCRYPT_ALG_HANDLE alg = nullptr;
     BCRYPT_HASH_HANDLE hash = nullptr;
     bool fetched = BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) == 0 &&
@@ -498,9 +499,9 @@ bool editor_download(const std::wstring& tag, const std::wstring& path, UpdatePr
     if (hash) BCryptDestroyHash(hash);
     if (alg) BCryptCloseAlgorithmProvider(alg, 0);
     CloseHandle(f);
-    if (!fetched) { DeleteFileW(part.c_str()); err = L"couldn't download the editor"; return false; }
-    if (!hashed || hex(digest, 32) != want) { DeleteFileW(part.c_str()); err = L"the download is damaged (not the listed file)"; return false; }
-    if (!MoveFileExW(part.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) { err = L"can't write to the game folder"; return false; }
+    if (!fetched) { DeleteFileW(part.c_str()); err = T(L"couldn't download the editor"); return false; }
+    if (!hashed || hex(digest, 32) != want) { DeleteFileW(part.c_str()); err = T(L"the download is damaged (not the listed file)"); return false; }
+    if (!MoveFileExW(part.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) { err = T(L"can't write to the game folder"); return false; }
     update_log(L"editor %ls downloaded (%S)", tag.c_str(), want.c_str());
     return true;
 }

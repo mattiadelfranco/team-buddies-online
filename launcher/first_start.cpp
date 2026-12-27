@@ -2,6 +2,7 @@
 #include "first_start.h"
 #include "look.h"
 #include "plat.h"
+#include "words.h"
 #include "ui.h"
 #include <algorithm>
 #include <cmath>
@@ -74,24 +75,24 @@ void stop() {
 struct Words { const wchar_t *title, *what; bool other_disc; };
 Words words() {
     if (s_err_kind == L"DISC")
-        return {L"This copy of the disc can't be used", L"The game's files on it are damaged or were changed. Make a new copy of your disc, or choose another one.", true};
+        return {T(L"This copy of the disc can't be used"), T(L"The game's files on it are damaged or were changed. Make a new copy of your disc, or choose another one."), true};
     if (s_err_kind == L"SPACE")
-        return {L"Not enough room on the disk", L"Making the game needs about 300 MB, most of it only for a few minutes. Free some space, then try again.", false};
+        return {T(L"Not enough room on the disk"), T(L"Making the game needs about 300 MB, most of it only for a few minutes. Free some space, then try again."), false};
     if (s_err_kind == L"WRITE")
-        return {L"This folder can't be written to", L"Move the whole Team Buddies folder somewhere of yours, like Documents or the desktop, and open the launcher there.", false};
+        return {T(L"This folder can't be written to"), T(L"Move the whole Team Buddies folder somewhere of yours, like Documents or the desktop, and open the launcher there."), false};
     if (s_err_kind == L"TOOLS")
-        return {L"A part of Team Buddies is missing or blocked", L"An antivirus may have stopped it, or the folder wasn't unpacked whole. Unpack the download again; if it happens again, "
-                                                                 L"allow this folder in your antivirus.", false};
-    return {L"The game couldn't be made", L"Try again: it goes on from where it stopped. If it stops again, copy the report and paste it on our Discord.", false};
+        return {T(L"A part of Team Buddies is missing or blocked"), T(L"An antivirus may have stopped it, or the folder wasn't unpacked whole. Unpack the download again; if it happens again, "
+                                                                 L"allow this folder in your antivirus."), false};
+    return {T(L"The game couldn't be made"), T(L"Try again: it goes on from where it stopped. If it stops again, copy the report and paste it on our Discord."), false};
 }
 
 std::wstring time_left() {
-    if (!s_since || s_pct <= s_since_pct + 3) return L"From half a minute to a few minutes, only once";
+    if (!s_since || s_pct <= s_since_pct + 3) return T(L"From half a minute to a few minutes, only once");
     const double secs = (double)(plat::ticks_ms() - s_since) / 1000 / (s_pct - s_since_pct) * (100 - s_pct);
-    if (secs < 20 && s_pct >= 70) return L"Almost there";
-    if (secs < 40) return L"Less than a minute left";
-    if (secs < 75) return L"About a minute left";
-    return L"About " + std::to_wstring((int)std::ceil(secs / 60)) + L" minutes left";
+    if (secs < 20 && s_pct >= 70) return T(L"Almost there");
+    if (secs < 40) return T(L"Less than a minute left");
+    if (secs < 75) return T(L"About a minute left");
+    return TF(L"About {0} minutes left", {std::to_wstring((int)std::ceil(secs / 60))});
 }
 
 void report() {
@@ -118,7 +119,7 @@ float column() { return std::min(620.0f, ui::W - 120); }
 // the three steps along the top: done, now, to come
 void steps(int now) {
     using namespace ui;
-    const wchar_t* names[] = {L"Your disc", L"Making the game", L"Play"};
+    const wchar_t* names[] = {T(L"Your disc"), T(L"Making the game"), T(L"Play")};
     const float w = 190, x0 = (W - 3 * w) / 2, y = 122;
     for (int i = 0; i < 3; i++) {
         const float cx = x0 + w * i + w / 2;
@@ -202,11 +203,11 @@ FirstStartAsk first_start_draw(int& language) {
     steps(s_page == PG_READY ? 2 : s_page == PG_MAKING || s_page == PG_FAILED ? 1 : 0);
     const float top = 192;
     if (s_page == PG_DISC) {
-        float y = heading(top, L"Which disc do you have?", L"Team Buddies plays from a copy of your own PlayStation disc. Choose its .cue file, or drop it on this window.");
+        float y = heading(top, T(L"Which disc do you have?"), T(L"Team Buddies plays from a copy of your own PlayStation disc. Choose its .cue file, or drop it on this window."));
         const Rc drop = centred(y, column(), 150);
         look::board(drop, 18);
-        if (button_hero(ID_FS_CHOOSE, {drop.x + drop.w / 2 - 130, drop.y + 28, 260, 56}, L"Choose the disc", ic::disc) || enter) ask = FS_CHOOSE_DISC;
-        text(L"The .cue sits next to a big .bin file: keep the two together", {drop.x + 16, drop.y + 102, drop.w - 32, 22}, F_BODY_SMALL, col::on_surface_variant, A_CENTER);
+        if (button_hero(ID_FS_CHOOSE, {drop.x + drop.w / 2 - 130, drop.y + 28, 260, 56}, T(L"Choose the disc"), ic::disc) || enter) ask = FS_CHOOSE_DISC;
+        text(T(L"The .cue sits next to a big .bin file: keep the two together"), {drop.x + 16, drop.y + 102, drop.w - 32, 22}, F_BODY_SMALL, col::on_surface_variant, A_CENTER);
         y = drop.b() + 20;
         look::use_night();
         if (!s_bad.empty()) {
@@ -217,49 +218,49 @@ FirstStartAsk first_start_draw(int& language) {
             text(s_bad, {c.x + 56, c.y + 14, w - 80, 22}, F_BUTTON, col::error);
             text(s_bad_why, {c.x + 56, c.y + 38, w - 80, th + 2}, F_BODY, col::on_surface, A_LEFT, true);
         } else
-            text(L"The disc that works: the European one in English, Spanish and Italian (SCES-02986)", centred(y, column(), 22), F_BODY_SMALL, col::on_surface_variant, A_CENTER);
+            text(T(L"The disc that works: the European one in English, Spanish and Italian (SCES-02986)"), centred(y, column(), 22), F_BODY_SMALL, col::on_surface_variant, A_CENTER);
     } else if (s_page == PG_CONFIRM) {
-        float y = heading(top, L"Found your disc", L"The game is made from it on this computer, once. Nothing is downloaded or installed.");
+        float y = heading(top, T(L"Found your disc"), T(L"The game is made from it on this computer, once. Nothing is downloaded or installed."));
         const Rc c = centred(y, column(), 156);
         look::board(c, 18);
         look::art("story", {c.x + 18, c.y + 18, 58, 58});
         text(s_disc.title, {c.x + 88, c.y + 22, c.w - 110, 26}, F_TITLE_LARGE, col::on_surface);
-        text(L"English, Italian and Spanish \u00B7 " + s_disc.detail, {c.x + 88, c.y + 50, c.w - 110, 22}, F_BODY_SMALL, col::on_surface_variant);
-        const std::vector<std::wstring> names = {L"English", L"Italian", L"Spanish"};
+        text(T(L"English, Italian and Spanish") + (L" \u00B7 " + s_disc.detail), {c.x + 88, c.y + 50, c.w - 110, 22}, F_BODY_SMALL, col::on_surface_variant);
+        const std::vector<std::wstring> names = {L"English", L"Italiano", L"Espa\u00F1ol"};
         int v = std::clamp(language, 0, 2);
         const float sw = segmented_width(names);
-        text(L"Play in", {c.x + 88, c.y + 100, 120, 24}, F_TITLE, col::on_surface);
+        text(T(L"Play in"), {c.x + 88, c.y + 100, 120, 24}, F_TITLE, col::on_surface);
         if (segmented(ID_FS_LANG, {c.r() - 22 - sw, c.y + 92, sw, 40}, names, v)) language = v;
         y = c.b() + 28;
         look::use_night();
-        if (button_hero(ID_FS_MAKE, centred(y, 260, 56), L"Make the game", ic::play) || enter) {
+        if (button_hero(ID_FS_MAKE, centred(y, 260, 56), T(L"Make the game"), ic::play) || enter) {
             language = std::clamp(language, 0, 2);
             s_again = false;
             make();
         }
-        if (button_text(ID_FS_OTHER, centred(y + 68, 200, 40), L"Choose another disc")) ask = FS_CHOOSE_DISC;
+        if (button_text(ID_FS_OTHER, centred(y + 68, 200, 40), T(L"Choose another disc"))) ask = FS_CHOOSE_DISC;
     } else if (s_page == PG_MAKING) {
-        float y = heading(top, s_again ? L"Updating your game" : L"Making your game", L"You can use the computer meanwhile. If you close this, it goes on next time.");
+        float y = heading(top, s_again ? T(L"Updating your game") : T(L"Making your game"), T(L"You can use the computer meanwhile. If you close this, it goes on next time."));
         const Rc bar = centred(y + 16, column(), 12);
         const float share = anim(ID_FS_BAR, (float)s_pct / 100, 6);
         look::bar(bar, 0, share);
         text(std::to_wstring(s_pct) + L"%", {bar.x, bar.y + 26, 100, 24}, F_TITLE, col::on_surface);
         text(time_left(), {bar.x + 100, bar.y + 26, bar.w - 100, 24}, F_BODY, col::on_surface_variant, A_RIGHT);
-        if (button_text(ID_FS_CANCEL, centred(bar.y + 84, 140, 40), L"Stop")) { stop(); s_page = PG_CONFIRM; }
+        if (button_text(ID_FS_CANCEL, centred(bar.y + 84, 140, 40), T(L"Stop"))) { stop(); s_page = PG_CONFIRM; }
     } else if (s_page == PG_FAILED) {
         const Words w = words();
         const float y = heading(top, w.title, w.what) + 12;
-        const bool again = w.other_disc ? button_hero(ID_FS_OTHER, centred(y, 260, 56), L"Choose another disc", ic::disc)
-                                        : button_hero(ID_FS_RETRY, centred(y, 260, 56), L"Try again", ic::reset);
+        const bool again = w.other_disc ? button_hero(ID_FS_OTHER, centred(y, 260, 56), T(L"Choose another disc"), ic::disc)
+                                        : button_hero(ID_FS_RETRY, centred(y, 260, 56), T(L"Try again"), ic::reset);
         if (again || enter) { if (w.other_disc) ask = FS_CHOOSE_DISC; else make(); }
-        if (button_text(ID_FS_COPY, centred(y + 68, 220, 40), s_copied ? L"Report copied" : L"Copy the report", s_copied ? ic::check : (wchar_t)0)) report();
-        if (button_text(ID_FS_HELP, centred(y + 112, 220, 40), L"Get help on Discord")) ask = FS_HELP;
-        if (!w.other_disc && button_text(ID_FS_OTHER, centred(y + 156, 220, 40), L"Choose another disc")) ask = FS_CHOOSE_DISC;
+        if (button_text(ID_FS_COPY, centred(y + 68, 220, 40), s_copied ? T(L"Report copied") : T(L"Copy the report"), s_copied ? ic::check : (wchar_t)0)) report();
+        if (button_text(ID_FS_HELP, centred(y + 112, 220, 40), T(L"Get help on Discord"))) ask = FS_HELP;
+        if (!w.other_disc && button_text(ID_FS_OTHER, centred(y + 156, 220, 40), T(L"Choose another disc"))) ask = FS_CHOOSE_DISC;
     } else {
-        const float y = heading(top, L"Ready to play!", L"To choose the disc again later, press Change disc at the bottom.") + 12;
+        const float y = heading(top, T(L"Ready to play!"), T(L"To choose the disc again later, press Change disc at the bottom.")) + 12;
         const Rc a = {W / 2 - 270, y, 260, 56}, b = {W / 2 + 10, y, 260, 56};
-        if (button_hero(ID_FS_ONLINE, a, L"Play online", ic::game) || enter) { s_open = false; ask = FS_ONLINE; }
-        if (button_tonal(ID_FS_STORY, b, L"Story Mode", ic::play)) { s_open = false; ask = FS_STORY; }
+        if (button_hero(ID_FS_ONLINE, a, T(L"Play online"), ic::game) || enter) { s_open = false; ask = FS_ONLINE; }
+        if (button_tonal(ID_FS_STORY, b, T(L"Story Mode"), ic::play)) { s_open = false; ask = FS_STORY; }
     }
     return ask;
 }

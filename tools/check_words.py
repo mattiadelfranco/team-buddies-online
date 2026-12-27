@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""The launcher's words (launcher/words.h): each one in T(), TF() or N_() has its Italian and its Spanish in
+launcher/words.inc, with the same {0}, {1}..., the same line breaks and the same spaces at its ends; and words.inc has none that
+the code no longer uses. Standard library only: python3 tools/check_words.py"""
+import re
+import sys
+from pathlib import Path
+
+LAUNCHER = Path(__file__).resolve().parent.parent / "launcher"
+ONE = r'L"(?:[^"\\\n]|\\.)*"'
+LITERAL = ONE + r"(?:\s*" + ONE + ")*"  # C++ joins neighbours
+USE = re.compile(r"\b(?:T|TF|N_)\(\s*(" + LITERAL + ")")
+ROW = re.compile(r"^(W|SAID)\((" + ONE + "), (" + ONE + "), (" + ONE + r")\)$")
+
+
+def text(literal):
+    return "".join(re.findall(r'L"((?:[^"\\]|\\.)*)"', literal))
+
+
+def shape(s):
+    """What a translation keeps: its {0}s, its line breaks, its spaces at the ends."""
+    return sorted(set(re.findall(r"\{\d\}", s))), s.count("\\n"), len(s) - len(s.lstrip(" ")), len(s) - len(s.rstrip(" "))
+
+
+def main():
+    bad, rows, used = [], {}, {}
+    for n, line in enumerate((LAUNCHER / "words.inc").read_text(encoding="utf-8").splitlines(), 1):
+        if not line or line.startswith("//"):
+            continue
+        row = ROW.match(line)
+        if not row:
+            bad.append(f"words.inc:{n}: not W(L\"...\", L\"...\", L\"...\") on one line")
+            continue
+        english, *others = (text(row[k]) for k in (2, 3, 4))
+        if english in rows:
+            bad.append(f"words.inc:{n}: twice: {english}")
+        rows[english] = (n, row[1])
+        for other in others:
+            if not other.strip() or shape(other) != shape(english):
+                bad.append(f"words.inc:{n}: not the same {{0}}, \\n or spaces at the ends: {other}")
+    for path in sorted(LAUNCHER.rglob("*.cpp")):
+        source = path.read_text(encoding="utf-8")
+        for use in USE.finditer(source):
+            where = f"{path.relative_to(LAUNCHER)}:{source.count(chr(10), 0, use.start()) + 1}"
+            used.setdefault(text(use[1]), where)
+    bad += [f"{where}: no translation in words.inc: {english}" for english, where in used.items() if english not in rows]
+    bad += [f"words.inc:{n}: no longer in the code: {english}" for english, (n, kind) in rows.items()
+            if kind == "W" and english not in used]
+    for line in bad:
+        print(line)
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

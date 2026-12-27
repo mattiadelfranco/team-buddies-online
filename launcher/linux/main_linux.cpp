@@ -1,6 +1,7 @@
 // main_linux.cpp - TeamBuddiesLauncher on Linux and macOS: an SDL3 window with the launcher's own title bar (drawn by
 // ui_soft.cpp), and the system calls of plat.h on POSIX; the launcher itself is app.cpp, shared with Windows.
 #include "../plat.h"
+#include "../words.h"
 #include "keys.h"
 #include "settings.h"
 #include "../window_size.h"
@@ -260,30 +261,36 @@ static void SDLCALL dialog_done(void*, const char* const* files, int) {
 void choose_disc() {
     // the game opens the .cue, which lists the disc's track files; a .bin picked instead leads to it, and
     // for the others app_disc_chosen says what to do, which an empty folder would not
-    static const SDL_DialogFileFilter filters[] = {{"Team Buddies disc image (*.cue)", "cue;bin;zip;7z;rar;iso;img;chd"}};
+    static std::string name;
+    static SDL_DialogFileFilter filters[] = {{"", "cue;bin;zip;7z;rar;iso;img;chd"}};
     if (s_dialog_open.exchange(true)) return; // one at a time
     s_dialog_kind = 0;
+    name = to_utf8(T(L"Team Buddies disc image (*.cue)"));
+    filters[0].name = name.c_str();
     static SDL_PropertiesID props;
     if (!props) {
         props = SDL_CreateProperties();
         SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, (void*)filters);
         SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 1);
-        SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, "Choose the .cue file of your Team Buddies disc (Europe, SCES-02986)");
     }
+    SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, to_utf8(T(L"Choose the .cue file of your Team Buddies disc (Europe, SCES-02986)")).c_str());
     SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, s_window);
     SDL_ShowFileDialogWithProperties(SDL_FILEDIALOG_OPENFILE, dialog_done, nullptr, props);
 }
 void choose_map() {
-    static const SDL_DialogFileFilter filters[] = {{"Team Buddies custom level (*.tbmap)", "tbmap"}};
+    static std::string name;
+    static SDL_DialogFileFilter filters[] = {{"", "tbmap"}};
     if (s_dialog_open.exchange(true)) return;
     s_dialog_kind = 1;
+    name = to_utf8(T(L"Team Buddies custom level (*.tbmap)"));
+    filters[0].name = name.c_str();
     static SDL_PropertiesID props;
     if (!props) {
         props = SDL_CreateProperties();
         SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, (void*)filters);
         SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 1);
-        SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, "Add a custom level (.tbmap)");
     }
+    SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, to_utf8(T(L"Add a custom level (.tbmap)")).c_str());
     SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, s_window);
     SDL_ShowFileDialogWithProperties(SDL_FILEDIALOG_OPENFILE, dialog_done, nullptr, props);
 }
@@ -541,18 +548,18 @@ static void handle(const SDL_Event& e) {
             else if (!path.empty()) app_disc_chosen(plat::from_utf8(path));
             else if (s_dialog_kind == 1)
                 SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Team Buddies",
-                                         ("No file chooser could be opened (" + error + "). Put the .tbmap file in the "
-                                          "maps folder next to the game instead (Open folder).").c_str(), s_window);
+                                         plat::to_utf8(TF(L"No file chooser could be opened ({0}). Put the .tbmap file in the maps folder next to the game instead (Open folder).",
+                                                          {plat::from_utf8(error)})).c_str(), s_window);
             else
 #ifdef __APPLE__
                 SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Team Buddies",
-                                         ("No file chooser could be opened (" + error + "). Put the disc image's path in "
-                                          "teambuddies.ini instead: disc = /path/to/Team Buddies.cue").c_str(),
+                                         plat::to_utf8(TF(L"No file chooser could be opened ({0}). Put the disc image's path in teambuddies.ini instead: disc = /path/to/Team Buddies.cue",
+                                                          {plat::from_utf8(error)})).c_str(),
                                          s_window);
 #else
                 SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Team Buddies",
-                                         ("No file chooser could be opened (" + error + "). Install zenity or a desktop portal, "
-                                          "or put the disc image's path in teambuddies.ini: disc = /path/to/Team Buddies.cue").c_str(),
+                                         plat::to_utf8(TF(L"No file chooser could be opened ({0}). Install zenity or a desktop portal, or put the disc image's path in teambuddies.ini: disc = /path/to/Team Buddies.cue",
+                                                          {plat::from_utf8(error)})).c_str(),
                                          s_window);
 #endif
             s_dirty = true;

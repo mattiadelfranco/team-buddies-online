@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+- The **launcher in Italian and Spanish**: *Language* (Settings, Game) is now one setting for the launcher and the game, and the
+  launcher changes at once. *Ask every time* is gone from it. The patch notes, the names of maps and weapons and the level editor stay in English.
+
 ### Fixed
 - The game starts in the **language chosen in the launcher**, also with a story saved in another one: the save's language took its
   place. With three or four local players it no longer goes to English either. Online: every player needs this version.
