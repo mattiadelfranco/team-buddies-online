@@ -140,7 +140,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 37: with up to 5 or 6 buddies a team the computers go on building past the fourth (rec.h: team_known): other decisions
 // 38: the language of a story's save no longer replaces the session's English (recomp/region_pal.inc: SYS 8003C4C8), which it
 //     did for a host who had played the story in Italian or Spanish
-const u16 PROTO = 38; // 4: the frames of a load take no input (netplay_sync);
+// 39: no team has strength stars (online_menu.cpp: NO_STARS): with five each, all damage to buddies was divided by six
+const u16 PROTO = 39; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

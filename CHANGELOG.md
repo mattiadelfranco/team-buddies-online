@@ -12,6 +12,9 @@
   Mode apart, with links to the website and the Discord server. The time goes on from the launcher to the game and back.
 
 ### Fixed
+- **Weapons do all their damage again** in Offline Battle and online: every team was given the game's five strength stars, which
+  divide by six what hits its buddies, so most bullets took a single point. Teams 5 and 6 had no stars and fell six times as fast as
+  the others. Online: every player needs this version.
 - The game starts in the **language chosen in the launcher**, also with a story saved in another one: the save's language took its
   place. With three or four local players it no longer goes to English either. Online: every player needs this version.
 - **Offline Battle** no longer waits for ever when the intro movies are on: only Story Mode has them, and their switch, *Intro movies*,

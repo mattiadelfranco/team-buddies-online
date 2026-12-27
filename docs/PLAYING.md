@@ -201,8 +201,8 @@ seconds.
 - *Battle Select* opens by itself. Player 1 picks the battle type, map, limit and toys while the others watch,
   then presses *NEXT*. Every map, battle type, toy and option is open online, whatever your story progress (your
   save is not changed).
-- *Team Select*: everyone picks a colour (left/right) and presses *READY*. There are no strength stars: every team
-  plays at full strength. When everyone is ready, player 1 presses *START*; *BACK* returns to Battle Select.
+- *Team Select*: everyone picks a colour (left/right) and presses *READY*. There are no strength stars: weapons do
+  all their damage to every team. When everyone is ready, player 1 presses *START*; *BACK* returns to Battle Select.
   *Computer teams* in the room says how many join the players, as many as the map has bases for. When the battle is
   picked in the game, player 1's Square on the team screen adds them one by one (after the last one: none again).
   A player who leaves turns into a computer team from the next battle.
