@@ -6,12 +6,18 @@
 - The **launcher in Italian and Spanish**: *Language* (Settings, Game) is now one setting for the launcher and the game, and the
   launcher changes at once. During online play the port's notices and the match's menu are in it too. *Ask every time* is gone
   from it. The patch notes, the names of maps and weapons and the level editor stay in English.
+- **Strength stars** in the launcher, for Offline Battle and rooms online: a handicap to even out a match. Each team gets 0 to 5, and
+  the pop-up says what each number does, from full damage down to a sixth. The host gives them and everyone in the room sees them. All
+  teams start with none. Online: every player needs this version.
 
 ### Changed
 - **Discord status**: it says *Team Buddies Online*, starts when the launcher opens and tells an online room, Offline Battle and Story
   Mode apart, with links to the website and the Discord server. The time goes on from the launcher to the game and back.
 
 ### Fixed
+- **Weapons do all their damage again** in Offline Battle and online: every team was given the game's five strength stars, which
+  divide by six what hits its buddies, so most bullets took a single point. Teams 5 and 6 had no stars and fell six times as fast as
+  the others. Online: every player needs this version.
 - The game starts in the **language chosen in the launcher**, also with a story saved in another one: the save's language took its
   place. With three or four local players it no longer goes to English either. Online: every player needs this version.
 - **Offline Battle** no longer waits for ever when the intro movies are on: only Story Mode has them, and their switch, *Intro movies*,

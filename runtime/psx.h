@@ -295,7 +295,7 @@ struct PadState {
 };
 // between battles the host's next battle is a frame of its pad, told by its right stick (launcher_link_input); its
 // second byte is A5 and the buddies: 0 the map's own, else 4 to 6 less 3
-inline bool next_battle_pad(const PadState& p) { return p.rx == 0x5A && p.ry >= 0xA5 && p.ry <= 0xA8; }
+inline bool next_battle_pad(const PadState& p) { return p.rx == 0x5A && p.ry >= 0xA5 && p.ry <= 0xA9; } // 0xA9: its stars, a frame before it
 extern PadState g_pads[8];   // players 1-4: port 1 (a pad, or the multitap's slots); 5-8: a second multitap in port 2 (g_six)
 // While the online screens steer the game's menus (online_menu.cpp), the game's pad reads get these buttons with
 // the sticks centred in place of g_pads; frames counts down once an online frame.
@@ -471,12 +471,16 @@ void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto);
 // the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it
 // with START): BATTLE SELECT's rows as the game keeps them (online_menu.cpp BS_*); on = 0: picked in BATTLE SELECT
 const int TOYS_MAP = 25;   // past the TOYS row's 25 choices: the map's own toys (cdrom.cpp map_toys)
-struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 6, 0 the map's own
+struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; u16 stars = 0; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 6, 0 the map's own; stars: team_star
+// The strength stars of a battle's teams, 0 to 5 each, as one number: team 0's + 6 * team 1's + 36 * team 2's ... (below 6^6).
+// What hits a team's buddies does 1 / (stars + 1) of its damage, a point at least (ENG 8005B54C)
+const int STARS_END = 46656;
+inline int team_star(u32 stars, int team) { while (team-- > 0) stars /= 6; return (int)(stars % 6); }
 // --battle-now (online_menu.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
 // asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id (cdrom.cpp); type 0-3 (Death Match,
 // Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-5 (0 only with
-// two players or more; no more than the map has bases for), -1 as many as the map holds; buddies as in BattleSetup
-struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP, buddies = 0; std::string map_id; };
+// two players or more; no more than the map has bases for), -1 as many as the map holds; buddies and stars as in BattleSetup
+struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP, buddies = 0, stars = 0; std::string map_id; };
 extern QuickBattle g_quick;
 extern int g_pad_first;    // the player of the first controller: 0 (with the keyboard), 1 when the battle has one player
                            // more than there are controllers, so the keyboard plays alone

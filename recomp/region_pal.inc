@@ -133,6 +133,8 @@ static Patch k_patches[] = {
     // a crate with a buddy: the battle's most buddies a team, 4 in the game (six.cpp team_room); the places for units (below)
     // are shared by five or six teams
     {"ENG", 0x800738F0u, nullptr, "c->r[3] = team_room(c->r[17], mem_read32(c->r[2] + 84u));"},
+    // the strength stars of a team whose buddy is hit: the game has them for four teams
+    {"ENG", 0x8005B5A0u, nullptr, "c->r[2] = team_stars(mem_read16(c->r[4] + 52u), c->r[2]);"},
     // how many buddies a team has, as each of them weighs what to do: at 4 they want no more
     {"GAME", 0x800CA498u, nullptr, "c->r[5] = team_known(c->r[5]);"},
     // a team filled up (BOMB-BALL: 3 at the start and after a goal) gets its share of the 24 places at most, and no unit
@@ -457,7 +459,7 @@ static Hook k_entry_hooks[] = {
     {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
     {"GAME", 0x800E3650u, "if (g_six) six_unit();"},
     {"GAME", 0x800F09E0u, "if (g_six && six_not_over(c)) return;"}, // a Death Match ends with one team left
-    // online TEAM SELECT: no strength stars (full strength for all); with 5 or 6 players the screen's panels and
+    // online TEAM SELECT: no strength stars (none for all); with 5 or 6 players the screen's panels and
     // arrows make way for the port's six (online_menu.cpp: flow_draw)
     {"MNU", 0x800CB008u, "if (online_no_stars()) return;"},
     {"MNU", 0x800CD06Cu, "if (online_ts_hide(c->r[31])) return; hd_front_picture(c);"},
