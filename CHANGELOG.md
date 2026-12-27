@@ -28,6 +28,9 @@
 - Tutorial: the instructions' letters are smaller, with air between the lines, and the button at the end stays inside the box.
 
 ### Fixed
+- **Max buddies** at 5 or 6: the computer's teams, and yours when it builds by itself, fill up about as often as they do with 4.
+  From three buddies on they hardly built any more, a buddy on guard in a vehicle never went back to building, and a weapon
+  nobody finished could hold a team up for minutes. With 4 nothing changes. Online everyone needs this version.
 - Story: on a wide screen the level selection's sky no longer turns into black bars now and then, and the frame round the chosen
   crate and the lessons' pictures stay still.
 - The battle's menu in the story and in local battles was shown at less than half the screen's rate, so moving through it
