@@ -240,6 +240,7 @@ bool start_game(const std::wstring& exe, const std::wstring& dir, const std::vec
     if (HANDLE t = CreateThread(nullptr, 0, wait_game, s_game, 0, nullptr)) CloseHandle(t);
     return true;
 }
+void stop_game() { if (s_game) TerminateProcess(s_game, 1); }
 void hide_window() { ShowWindow(s_hwnd, SW_HIDE); }
 int run_wait(const std::wstring& exe, const std::wstring& dir, const std::vector<std::string>& args) {
     std::wstring cmd = command_line(exe, args);

@@ -97,6 +97,11 @@ void sdl_submit(bool wait) {
         }
         s_flight[s_flight_n++] = f;
     }
+    if (s_flight_n == 0 || !SDL_QueryGPUFence(s_gpu, s_flight[0])) return;
+    // On Vulkan SDL takes back what a submit used (its command buffer, the memory of its uniforms and descriptors) when
+    // a frame goes to the window or a fence is waited for, not when one is only asked about: a game that waits unseen
+    // would grow by some 100 MB a second. This one is done, so there is nothing to wait for.
+    SDL_WaitForGPUFences(s_gpu, true, s_flight, 1);
     while (s_flight_n > 0 && SDL_QueryGPUFence(s_gpu, s_flight[0])) flight_pop(); // the ones done
 }
 
@@ -218,6 +223,39 @@ void sdl_present_shutdown() {
     s_vsync = -1;
 }
 
+// the window's swapchain and the pipelines that draw to it
+static bool claim_window() {
+    SDL_Window* w = sdl_window();
+    if (!SDL_ClaimWindowForGPUDevice(s_gpu, w)) {
+        plog("gpu: the window has no swapchain (%s)\n", SDL_GetError());
+        return false;
+    }
+    s_claimed = true;
+#ifdef __APPLE__
+    // SDL sizes the swapchain by the frames in flight (at least 2 images). In fullscreen macOS shows the
+    // drawables straight on the display and holds both of 2 for ~2 vblanks, so with 1 in flight every
+    // acquire waits 2 vblanks: 30 fps, half speed. 3 in flight = 3 images; the game's own timer still paces.
+    SDL_SetGPUAllowedFramesInFlight(s_gpu, 3);
+#else
+    // one frame in flight, as with DXGI: the picture shown is the newest one drawn
+    SDL_SetGPUAllowedFramesInFlight(s_gpu, 1);
+#endif
+    apply_present_mode();
+    SDL_GPUShader* vs = sdl_shader("vs_present");
+    SDL_GPUShader* ps = sdl_shader("ps_present");
+    SDL_GPUShader* po = sdl_shader("ps_overlay");
+    const SDL_GPUTextureFormat fmt = SDL_GetGPUSwapchainTextureFormat(s_gpu, w);
+    if (vs && ps) s_pipe_window = present_pipeline(vs, ps, fmt);
+    if (vs && po) s_pipe_ov_window = present_pipeline(vs, po, fmt, true);
+    for (SDL_GPUShader* s : {vs, ps, po}) if (s) SDL_ReleaseGPUShader(s_gpu, s);
+    return s_pipe_window != nullptr;
+}
+
+void sdl_present_window() {
+    if (!s_gpu || s_claimed || !sdl_window()) return;
+    if (!claim_window()) fatal("The graphics card can't draw in the game's window (%s).", SDL_GetError());
+}
+
 void sdl_present_init(bool d3d12) {
     g_sync_interval_max = 1; // a swapchain presents at the next refresh at most: no "every Nth refresh"
     s_d3d12 = d3d12;
@@ -236,36 +274,22 @@ void sdl_present_init(bool d3d12) {
     timing_gpu(SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "?"));
     plog("gpu: %s (%s, %s)\n", SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "?"), SDL_GetGPUDeviceDriver(s_gpu),
          SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING, SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING, "?")));
-    SDL_Window* w = sdl_window();
-    if (w) {
-        if (!SDL_ClaimWindowForGPUDevice(s_gpu, w)) {
-            plog("gpu: the window has no swapchain (%s)\n", SDL_GetError());
-            sdl_present_shutdown();
-            return;
-        }
-        s_claimed = true;
-#ifdef __APPLE__
-        // SDL sizes the swapchain by the frames in flight (at least 2 images). In fullscreen macOS shows the
-        // drawables straight on the display and holds both of 2 for ~2 vblanks, so with 1 in flight every
-        // acquire waits 2 vblanks: 30 fps, half speed. 3 in flight = 3 images; the game's own timer still paces.
-        SDL_SetGPUAllowedFramesInFlight(s_gpu, 3);
+    // --background: the window has nothing to show yet and gets its swapchain with sdl_present_window. On Windows at
+    // once all the same: platform.cpp tries the next way of drawing when it does not work
+#ifdef _WIN32
+    const bool later = false;
 #else
-        // one frame in flight, as with DXGI: the picture shown is the newest one drawn
-        SDL_SetGPUAllowedFramesInFlight(s_gpu, 1);
+    const bool later = launcher_background();
 #endif
-        apply_present_mode();
+    if (sdl_window() && !later && !claim_window()) {
+        sdl_present_shutdown();
+        return;
     }
     SDL_GPUShader* vs = sdl_shader("vs_present");
     SDL_GPUShader* ps = sdl_shader("ps_present");
     SDL_GPUShader* po = sdl_shader("ps_overlay");
-    if (vs && ps) {
-        if (s_claimed) s_pipe_window = present_pipeline(vs, ps, SDL_GetGPUSwapchainTextureFormat(s_gpu, w));
-        s_pipe_shot = present_pipeline(vs, ps, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
-    }
-    if (vs && po) { // without them the game runs on, only the FPS counter is missing
-        if (s_claimed) s_pipe_ov_window = present_pipeline(vs, po, SDL_GetGPUSwapchainTextureFormat(s_gpu, w), true);
-        s_pipe_ov_shot = present_pipeline(vs, po, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, true);
-    }
+    if (vs && ps) s_pipe_shot = present_pipeline(vs, ps, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    if (vs && po) s_pipe_ov_shot = present_pipeline(vs, po, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, true); // without it only the FPS counter is missing
     const char* const fmv_ps[3] = {"ps_fmv_deblock", "ps_fmv_scale", "ps_fmv_sharpen"};
     for (int i = 0; i < 3 && vs; i++) // without them movies are shown as with fmv_filter = off
         if (SDL_GPUShader* f = sdl_shader(fmv_ps[i])) {
@@ -277,7 +301,7 @@ void sdl_present_init(bool d3d12) {
     if (po) SDL_ReleaseGPUShader(s_gpu, po);
     s_point = make_sampler(SDL_GPU_FILTER_NEAREST);
     s_linear = make_sampler(SDL_GPU_FILTER_LINEAR);
-    if (!s_pipe_shot || (s_claimed && !s_pipe_window) || !s_point || !s_linear) {
+    if (!s_pipe_shot || !s_point || !s_linear) {
         plog("gpu: presenter not available (%s)\n", SDL_GetError());
         sdl_present_shutdown();
     }

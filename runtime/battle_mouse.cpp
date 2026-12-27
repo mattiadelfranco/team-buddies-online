@@ -125,7 +125,7 @@ u16 aim_word(bool open) {
     const bool have = hud_mouse(mx, my, left);
     if (platform_pad_used()) s_mouse = false;
     if (have && !open) {
-        if (s_mouse_x >= 0 && (std::abs(mx - s_mouse_x) + std::abs(my - s_mouse_y) > 1 || left)) s_mouse = true;
+        if (!platform_pad_used() && s_mouse_x >= 0 && (std::abs(mx - s_mouse_x) + std::abs(my - s_mouse_y) > 1 || left)) s_mouse = true;
         s_mouse_x = mx;
         s_mouse_y = my;
     }

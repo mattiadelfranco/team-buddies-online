@@ -3,11 +3,15 @@
 ## Unreleased
 
 ### Changed
+- Launcher: the website's logo, and the buddies as they are in HD now: the original faces, the game's team colours, new shoes.
 - Windows: the game always draws with **SDL on Direct3D 12** now, the same way of drawing as on Mac and Linux; the Direct3D 11
   renderer and the *Graphics system* choice in the launcher are gone. Where Direct3D 12 does not start the game goes on by itself with
   Vulkan, with the same picture and HD. A PC with neither shows the original picture, without high resolution and HD, and says so.
 - Windows: on a graphics card with little memory the resolution and the anti-aliasing are lowered to what fits, as Direct3D 11 did.
 - `timing.txt` and the FPS counter no longer have the graphics card's own time, which SDL does not report.
+- Boss missions: the boss's health is a larger bar with a skull and the word *BOSS*, and in *Mad Mechs* the mechs' own are smaller below
+  it. It was a thin upright bar that nothing told apart.
+- Tutorial: the instructions' letters are smaller, with air between the lines, and the button at the end stays inside the box.
 
 ### Fixed
 - The battle's menu in the story and in local battles was shown at less than half the screen's rate, so moving through it
@@ -15,6 +19,10 @@
 - Story: the missions that count something (*That's Rubbish* and seven more) show their counter again, with a picture of what they
   count. Its number was written over the ammunition's, which looked as if it never ran down.
 - HD graphics: the rubbish of *That's Rubbish* is four different things again, as in the original, instead of four bells.
+- HD graphics: a buddy who gives an order flashes in the order's colour again, as in the original: red to attack, green to defend,
+  yellow to build. It was always white, like a hit.
+- Going from the controller to the mouse in the middle of a battle: moving the mouse is enough for the buttons on the screen to become
+  the mouse's and the keyboard's, and for the mouse to aim steadily. A key had to be pressed first.
 
 ## 0.18.2 - 2026-12-26
 

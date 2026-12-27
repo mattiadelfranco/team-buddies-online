@@ -58,6 +58,7 @@ void choose_map();              // the same for a custom level (.tbmap): app_map
 // hide_window)
 bool start_game(const std::wstring& exe, const std::wstring& dir, const std::vector<std::string>& args, std::wstring& err,
                 bool hide = true);
+void stop_game();               // ends the game that does not answer, its session's end comes as for any other
 void hide_window();             // the launcher out of the way while the game shows (game_ended brings it back)
 void show_window();             // and back in front while the game runs on unseen (between battles)
 int run_wait(const std::wstring& exe, const std::wstring& dir, const std::vector<std::string>& args); // exit code, -1 not run

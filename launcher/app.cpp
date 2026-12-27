@@ -496,11 +496,13 @@ static void start(const std::vector<std::string>& args, bool hide) {
     ui::close_popup();
 }
 
+static bool s_stopped;      // the room's game was ended from here: it did not answer
 static bool s_solo_again;   // the solo room's battle ended (not left): its room opens again
 static void solo_go();
 static std::string s_solo_want; // a custom level the solo room opens with (the Maps page's Play), by id
 static void game_exited(int code) {
     s_game = false;
+    if (s_stopped) { s_stopped = false; code = 0; }
     std::string bye; // an online session from here: why it ended, as the game said
     if (s_room) { room_link_poll(s_rv); bye = room_bye(); }
     room_ended();
@@ -817,7 +819,7 @@ static void nav() {
     }
     look::land(at, kNavW, kFooterH); // the page's ground comes out to its item
     look::use_night();
-    look::art("logo", {20, 18, 208, 78});
+    look::art("logo", {12, 6, 224, 98});
     line(32, rects[4].y - 5.5f - 2 * roomy, kNavW - 32, rects[4].y - 5.5f - 2 * roomy, col::outline_variant, 2);
     for (int i = 0; i < 7; i++) {
         const Item& it = items[i];
@@ -1960,6 +1962,15 @@ static void room_ended() {
     plat::kill_timer(TIMER_ROOM);
 }
 
+static unsigned long long s_room_at; // the room's game was started then
+static bool room_silent() { return s_room && !s_rv.heard && plat::ticks_ms() - s_room_at > 20000; } // it boots in a few seconds
+static void room_leave() {
+    s_solo_again = false;
+    if (s_rv.heard) { room_link_send("leave"); return; }
+    s_stopped = true; // it has not said where it listens: nothing sent would reach it
+    plat::stop_game();
+}
+
 static std::string s_pass_sent;
 static void room_tick() {
     if (!s_room) return;
@@ -1970,6 +1981,7 @@ static void room_tick() {
         room_link_send("leave");
     }
     if (!room_link_poll(s_rv)) {
+        if (room_silent()) plat::redraw();
         if (room_chat_new()) plat::redraw(); // a chat line came on its own
         return;
     }
@@ -1996,6 +2008,7 @@ static void online_go(std::vector<std::string> args) {
     args.push_back("--control");
     args.push_back(std::to_string(port));
     s_room = true;
+    s_room_at = plat::ticks_ms();
     s_pass_sent = "?"; // this game has not heard it
     s_room_listed = std::find(args.begin(), args.end(), "--listed") != args.end();
     s_rv = RoomView();
@@ -2038,6 +2051,7 @@ static void solo_go() {
     const int port = room_link_open();
     if (!port) { snack(L"The battle's room needs a local port, and none could be opened."); return; }
     s_room = true;
+    s_room_at = plat::ticks_ms();
     s_rv = RoomView();
     s_rv.solo = true; // no chat box before its first state line
     s_solo_sent.clear();
@@ -2495,6 +2509,7 @@ static std::wstring room_status(const RoomView& v) {
     case 6: return L"Leaving...";
     case 7: return v.error.empty() ? std::wstring(L"The room is gone.") : plat::from_utf8(v.error);
     }
+    if (!v.heard && room_silent()) return L"The game doesn't answer. Go back and try again.";
     return !v.heard ? L"Starting the game in the background..." : v.playing ? L"Match in progress." : L"Starting the match...";
 }
 
@@ -2587,6 +2602,7 @@ static void battle_section(Rc r, const RoomView& v) {
         icon(ic::battle, {r.x, r.y + r.h / 2 - 34, r.w, 24}, col::on_surface_variant, F_ICON_LARGE);
         text(s, {r.x + 20, r.y + r.h / 2 - 4, r.w - 40, 24}, F_BODY, col::on_surface_variant, A_CENTER);
     };
+    if (!v.heard) { wait(room_silent() ? L"Still the same? Send us teambuddies.log on Discord." : L"Waiting for the game..."); return; }
     if (!room_picks(v)) { // the host's choice so far, as its game told the others'
         if (!v.pick[0] || v.pick[1] < 0 || v.pick[1] > 3) { wait(host_name(v) + L" is picking the battle."); return; }
         battle_map(map, v.pick[2], false);
@@ -2847,8 +2863,7 @@ static void room_actions(float right, float y, const RoomView& v) {
         right -= 168 + 12;
     }
     if (button_outlined(ID_ONL_LEAVE, {right - 112, y + 3, 112, 42}, v.solo || v.stage == 7 ? L"Back" : L"Leave", v.solo ? ic::back : ic::leave, v.stage != 6)) {
-        s_solo_again = false;
-        room_link_send("leave");
+        room_leave();
     }
 }
 
@@ -4964,7 +4979,7 @@ bool app_can_close() {
 }
 
 void app_shutdown() {
-    if (s_room && !s_rv.playing) room_link_send("leave"); // a room's game waits unseen: without the launcher nobody could end it
+    if (s_room && !s_rv.playing) room_leave(); // a room's game waits unseen: without the launcher nobody could end it
     ed_stop(); // the editor's server goes with the launcher
     music_stop();
     first_start_stop(); // and a game being made: the next start goes on with it

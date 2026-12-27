@@ -9,6 +9,7 @@ struct HdBuddy {
     Part part = NONE;
     u8 look = 0, mood = 0, team = 0;       // hd_buddy_shapes.inc
     bool white = false, frozen = false, holds = false, asleep = false;
+    u8 flash[3] = {255, 255, 255};         // white: the light on it, which is a colour when it gives an order
     u32 unit = 0;
     int group = 0;                         // of the parts drawn together
     float lean[3] = {0, 0, 1};             // forwards, to its right, stretch: radians, radians, times
