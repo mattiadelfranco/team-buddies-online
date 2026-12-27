@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0 - 2026-12-27
 
 ### Added
 - Story: the **loading screen of a mission** is redrawn, in English, Italian and Spanish, and waits with a *Continue* button, so that
