@@ -31,7 +31,6 @@ const std::vector<u32>& hd_src_after(u32 addr);
 const std::vector<u32>& hd_src_before(u32 addr); // a see-through model's last packet: all its others, which it waits for...
 const u32* hd_src_veil(u32 addr);                 // ...its first and last one, for each of them; null: not of such a model
 bool hd_src_veiled(int which);                    // hd_model_of() of one
-bool hd_src_middle(int obj, float& x, float& y); // where its packets lie, in their coordinates
 const std::vector<u32>& hd_src_model(int obj); // that model's packets, in the order they are drawn
 extern const u8 k_hd_corners[8][4];            // per order: the corner of the square of each vertex (bit 0 x + 1, bit 1 z + 1)
 

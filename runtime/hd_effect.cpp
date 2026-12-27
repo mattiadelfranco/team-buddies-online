@@ -519,30 +519,15 @@ void tubes(const View& v, const std::vector<Tube>& all, int n, const Paint& colo
 const float ITEM_K = 122; // the game's icon is 256 high
 float turning() { return (float)(g_dbg_frames % 400) * TAU / 400; }
 
-// the light around what can be picked up, in place of the game's hard white ring: soft, it swells and sinks
-float glowing(const Fx& f) { return .5f + .5f * std::sin((float)(g_dbg_frames % 100) * TAU / 100 + (f.at.x + f.at.z) * .004f); }
-void draw_halo(const Fx& f, Rgb c, float size, float cover) {
-    static const float FAR_[8] = {0, .30f, .44f, .56f, .68f, .80f, .91f, 1}, COVER[8] = {1, 1, .86f, .62f, .38f, .18f, .05f, 0};
-    const int SIDES = 32;
-    const float b = glowing(f), r = size * (.94f + .10f * b);
-    const V3 e = unit(f.view.eye - f.at), u = unit(cross(e, {0, 1, 0.01f})) * r, w = unit(cross(u, e)) * r;
-    if (off_screen(f.view, f.at + u + w) & off_screen(f.view, f.at + u - w) & off_screen(f.view, f.at - u + w) & off_screen(f.view, f.at - u - w)) return;
-    cover *= .82f + .18f * b;
-    auto at = [&](int i, int k) {
-        const float g = (float)(k % SIDES) * TAU / SIDES;
-        return soft(f.view, f.at + (u * std::cos(g) + w * std::sin(g)) * FAR_[i], layer(mix(c, hex(0xffffff), .55f * (1 - FAR_[i])), cover * COVER[i]));
-    };
-    for (int i = 0; i < 7; i++) for (int k = 0; k < SIDES; k++) {
-        s_soft.insert(s_soft.end(), {at(i, k), at(i + 1, k), at(i + 1, k + 1)});
-        if (i) s_soft.insert(s_soft.end(), {at(i, k), at(i + 1, k + 1), at(i, k + 1)});
-    }
-    soft_out();
+// round what can be picked up, in place of the game's hard white ring: one that lies on the ground, with a soft light inside; it swells and sinks
+void draw_halo(const Fx& f, Rgb c, float size) {
+    const float b = .5f + .5f * std::sin((float)(g_dbg_frames % 100) * TAU / 100 + (f.at.x + f.at.z) * .004f), ring = size * (.95f + .05f * b);
+    draw_mark(f.view, f.at, {ring, c, .34f + .12f * b, ring, 17, mix(c, hex(0xffffff), .45f), .88f + .12f * b});
 }
 const Rgb OF_WEAPON = hex(0xffe9a0);
 Rgb of_item(int what) { return what == HEART || what == BASE_REPAIR ? hex(0xff9fb0) : what == SHIELD || what == TELEPORTER || what == SUPER_VISION ? hex(0x9fe4ff) : hex(0xffe27a); }
 
 void draw_item(const Fx& f) {
-    draw_halo(f, of_item(f.what), 300, .74f);
     // it turns before the camera, slower while its front is seen (big slap's back is a star like any other)
     const float t = turning(), a = std::atan2(f.view.eye.x - f.at.x, f.at.z - f.view.eye.z) + t - .7f * std::sin(t);
     part(0);
@@ -1351,7 +1336,8 @@ std::unordered_map<u32, std::vector<Flat>> s_pieces; // by the packet of their s
 
 void lay(const Fx& f) { // the part of it on the ground
     switch (f.kind) {
-    case ITEM: shade(f.view, f.at + V3{30, 0, -6}, 158, 140); break;
+    case HALO: draw_halo(f, OF_WEAPON, 310); break;
+    case ITEM: draw_halo(f, of_item(f.what), 240); shade(f.view, f.at + V3{30, 0, -6}, 158, 140); break;
     case DOME: draw_dome_foot(f); break;
     case SIGHT: draw_sight_ring(f); break;
     case BLAST: if (f.at.y - ground(f.at.x, f.at.z) < f.size) draw_scorch(f); break; // in the air: no mark
@@ -1462,8 +1448,7 @@ void hd_fx_item(u32 object) { // a thing lying on the ground, with an icon (not 
     close();
     const u32 what = mem_read32(object + 184);
     if (mem_read32(what + 4) != 0) { // a weapon: the game's ring comes first, then its model
-        open(HALO, at_pos(object + 8) + V3{0, 170, 0});
-        s_now.obj = s_unit;
+        open(HALO, at_pos(object + 8));
         return;
     }
     static const s8 WHICH[23] = {HEART, AMMO, SPEED_UP, GUN_FRENZY, PUMPED_UP, AMMO_CACHE, SHIELD, JET_PACK, ROCKET_BOOTS, ROUND, BASE_REPAIR, TELEPORTER, GUN_FRENZY, SUPER_VISION, -1, -1, -1, BIG_SLAP, -1, -1, -1, RANDOM, BANANA_SKIN};
@@ -1839,19 +1824,6 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             else if (f.age == 100) s_after[f.last].push_back({i, WHOLE});
             continue;
         }
-        if (f.kind == HALO) { // under the weapon
-            const auto p = first_last(f.obj);
-            if (f.age != 100 || !p.first) continue;
-            float x, y;
-            HdVertex o;
-            if (hd_src_middle(f.obj, x, y) && f.view.place(f.at, o)) { // models do not lie round their object's place
-                const Facing a = facing(f);
-                const float k = f.view.line(f.at, 1) * 240 / (float)gpu_display().h;
-                f.at = f.at + a.u * ((x - o.x) / f.view.wide * k) + a.w * ((o.y - y) * k);
-            }
-            s_before[p.first].push_back({i, BEHIND});
-            continue;
-        }
         if (f.kind == AURA) {
             if (const auto p = first_last(f.obj); p.first) { f.age = 100; s_before[p.first].push_back({i, BEHIND}); }
             else if (f.age == 100) s_after[f.last].push_back({i, WHOLE});
@@ -1872,7 +1844,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             const float w = r / f.view.line(mid, 1) * (float)gpu_display().h / 240;
             f.last = after(f.last, {(int)(o.x - w * f.view.wide), (int)(o.y - w), (int)(o.x + w * f.view.wide), (int)(o.y + w)});
         }
-        if (f.kind != SIGHT || (f.what & 1)) due(i);
+        if (f.kind != HALO && (f.kind != SIGHT || (f.what & 1))) due(i);
         s_flat.clear();
         s_lay = true;
         lay(f);
@@ -1917,7 +1889,6 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             const Fx& f = s_sent[(size_t)k.fx];
             switch (f.kind) {
             case ITEM: draw_item(f); break;
-            case HALO: draw_halo(f, OF_WEAPON, 330, .66f); break;
             case DOME: draw_dome(f); break;
             case SIGHT: if (f.what & 8) draw_sight_over(f); else draw_sight_pointer(f); break;
             case BLAST: draw_blast(f); break;
@@ -1956,7 +1927,7 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
                 default: draw_strokes(f, GLOBE, (int)std::size(GLOBE)); break;
                 }
                 break;
-            case LEFT_OUT: break;
+            case HALO: case LEFT_OUT: break; // the ring is on the ground
             }
         }
     part(0);

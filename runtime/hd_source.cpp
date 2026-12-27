@@ -743,14 +743,6 @@ const u32* hd_src_veil(u32 addr) {
 }
 bool hd_src_veiled(int which) { return s_veiled.count(which) != 0; }
 
-bool hd_src_middle(int obj, float& x, float& y) {
-    const auto m = s_models.find(obj);
-    if (m == s_models.end() || m->second.empty()) return false;
-    Box b;
-    for (u32 a : m->second) grow(b, a);
-    x = (float)(b.x0 + b.x1) / 2; y = (float)(b.y0 + b.y1) / 2;
-    return b.x1 >= b.x0;
-}
 const std::vector<u32>& hd_src_model(int obj) { return s_models[obj]; }
 
 // One return hook a routine: the ends of the HD look's and of the HUD's or the marks' (recomp/region_pal.inc)
