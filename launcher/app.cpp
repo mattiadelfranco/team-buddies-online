@@ -2542,8 +2542,8 @@ static void stars_draw() {
     look::board(p, 20);
     text(T(L"Strength stars"), {p.x + 28, p.y + 16, pw - 110, 32}, F_TITLE_LARGE, col::on_surface);
     if (icon_button(ID_STARS_CLOSE, {p.r() - 60, p.y + 16, 44, 44}, ic::close) || in.escape || !s_room || v.playing) { s_stars_open = false; request_frame(); return; }
-    text(pick ? T(L"A handicap, to even out a match: the more stars a team has, the less damage its buddies take. Give some to who is new to the game, or to the computer for a harder battle.")
-              : T(L"A handicap, to even out a match: the more stars a team has, the less damage its buddies take. The host gives them."),
+    text(pick ? T(L"The more stars a team has, the less damage its buddies take. Their own shots stay just as strong. Give some to who is new to the game, or to the computer for a harder battle.")
+              : T(L"The more stars a team has, the less damage its buddies take. Their own shots stay just as strong. The host gives them, to even out a match."),
          {p.x + 28, p.y + 54, pw - 56, 42}, F_BODY, col::on_surface_variant, A_LEFT, true);
     const float star = 34, sx = p.x + 250, dx = sx + 6 * (star + 4) + 22;
     text(T(L"Stars"), {sx, p.y + 114, 200, 18}, F_LABEL_SMALL, col::on_surface_variant);
