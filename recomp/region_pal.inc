@@ -457,7 +457,7 @@ static Hook k_entry_hooks[] = {
     {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
     {"GAME", 0x800E3650u, "if (g_six) six_unit();"},
     {"GAME", 0x800F09E0u, "if (g_six && six_not_over(c)) return;"}, // a Death Match ends with one team left
-    // online TEAM SELECT: no strength stars (full strength for all); with 5 or 6 players the screen's panels and
+    // online TEAM SELECT: no strength stars (none for all); with 5 or 6 players the screen's panels and
     // arrows make way for the port's six (online_menu.cpp: flow_draw)
     {"MNU", 0x800CB008u, "if (online_no_stars()) return;"},
     {"MNU", 0x800CD06Cu, "if (online_ts_hide(c->r[31])) return; hd_front_picture(c);"},
