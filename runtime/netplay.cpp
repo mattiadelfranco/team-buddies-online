@@ -148,7 +148,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     another weapon's sounds, a sound that lasts, shots that are thrown, another shot's effects
 // 42: the host's weapon set is the session's on every machine (Lobby / Ready / Start .wset, sent as the custom level is)
 // 43: a weapon set changes toys too (the weapon a toy is, its picture, its name) and the folder a weapon looks like
-const u16 PROTO = 43; // 4: the frames of a load take no input (netplay_sync);
+// 44: a weapon set is played with the HD graphics alone, and gives a weapon's HD drawing its colours ("hd_colors"): the
+//     versions before refuse a set with them, and let a player without the HD graphics into its room
+const u16 PROTO = 44; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -1200,6 +1202,10 @@ void set_title(const char* fmt, ...) {
     s_title = b;
 }
 
+// A weapon set, the host's or a custom level's own, is played with the HD graphics alone (weapon_set.cpp): a machine
+// without them stays out of such a room, or it would play another battle than the others.
+const char* const NEEDS_HD = "This room plays with custom weapons, which need the HD graphics. Turn them on in Settings to join.";
+
 // the lobby failed: the waiting room shows why
 void fail(const char* msg) {
     plog("netplay: %s\n", msg);
@@ -1324,6 +1330,11 @@ bool host_session(int port, int forced_delay, u64 disc) {
             if (pack && !cd_pack_file(pack, pack_file)) {
                 plog("netplay: the battle's custom level is gone or changed since the game started: not sent\n");
                 pack = 0;
+            }
+            if (pack && cd_pack_weapons(pack) && !settings_hd(g_settings)) {   // its weapons are played with the HD graphics alone
+                fail("This level has its own weapons, which need the HD graphics. Turn them on in Settings, or pick another level.");
+                bye_all();
+                return false;
             }
             if (!pack) pack_file.clear();
             else plog("netplay: the battle is on a custom level: %zu bytes for the players that lack it\n", pack_file.size());
@@ -1969,6 +1980,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                         fail("The host's custom level is damaged or not safe to load.");
                         return false;
                     }
+                    if (!m.weapons.empty() && !settings_hd(g_settings)) { fail(NEEDS_HD); return false; }
                     pack_have = pack;
                     s_rx_pack = pack_buf;
                     plog("netplay: the host's custom level is here (%zu bytes)\n", pack_buf.size());
@@ -1986,7 +1998,10 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                     pack_got.clear();
                     pack_missing = 0;
                     s_rx_pack.clear();
-                    if (pack && cd_has_pack(pack)) pack_have = pack;
+                    if (pack && cd_has_pack(pack)) {
+                        if (cd_pack_weapons(pack) && !settings_hd(g_settings)) { fail(NEEDS_HD); return false; }
+                        pack_have = pack;
+                    }
                     else if (pack && lb.pack_bytes && lb.pack_bytes <= tbmap::MAX_PACKAGE_BYTES) {
                         pack_buf.assign(lb.pack_bytes, 0);
                         pack_got.assign((lb.pack_bytes + CHUNK - 1) / CHUNK, false);
@@ -1994,6 +2009,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                         plog("netplay: the host's battle is on a custom level this machine lacks: getting it (%u bytes)\n", lb.pack_bytes);
                     }
                 }
+                if (lb.wset && !settings_hd(g_settings)) { fail(NEEDS_HD); return false; }
                 if (lb.wset != wset) { // the host's weapon set: to get
                     wset = lb.wset;
                     wset_have = 0;

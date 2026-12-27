@@ -7,6 +7,7 @@
 // from where the camera is it gives the faces from far to near.
 #include "hd_kept.h"
 #include "hd_world.h"
+#include "weapon_set.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -312,6 +313,34 @@ int hd_arm_of(u32 hash, u32 mesh) {
         first = i->second;
     }
     return plain >= 0 ? plain : first;
+}
+
+// The drawing in the colours the battle's weapon set gives the weapon this mesh is of (weapon_set_colors): a copy of
+// it, made once for each such set of colours. A team's colours stay the team's.
+int hd_arm_painted(int which, u32 mesh) {
+    static std::unordered_map<u64, int> s_painted;
+    const std::vector<std::pair<u32, u32>>* colors = which >= 0 && !s_arms[(size_t)which].world ? weapon_set_colors(mesh) : nullptr;
+    if (!colors) return which;
+    u64 key = 14695981039346656037ull ^ (u64)which;
+    for (const auto& [from, to] : *colors) key = ((key ^ from) * 1099511628211ull ^ to) * 1099511628211ull;
+    if (const auto had = s_painted.find(key); had != s_painted.end()) return had->second;
+    if (s_painted.size() >= 1024) return which;   // more looks than any battle has: the drawing as it is
+    Arm a = s_arms[(size_t)which];
+    a.solid = {};
+    a.order.clear();
+    bool any = false;
+    for (Look& l : a.looks) {
+        if (l.team) continue;
+        for (const auto& [from, to] : *colors) if (from == ((u32)l.r << 16 | (u32)l.g << 8 | l.b)) {
+            l.r = (u8)(to >> 16); l.g = (u8)(to >> 8); l.b = (u8)to;
+            any = true;
+            break;
+        }
+    }
+    const int painted = any ? (int)s_arms.size() : which;
+    if (any) s_arms.push_back(std::move(a));
+    s_painted.insert({key, painted});
+    return painted;
 }
 
 bool hd_hill_own(int which, int u0, int v0, int u1, int v1) { const HillLook* h = hill_look(s_arms[(size_t)which].hash); return h && hill_own(*h, u0, v0, u1, v1); }

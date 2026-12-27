@@ -48,3 +48,4 @@
 {"SQUARE: COMPUTER TEAMS", "QUADRATO: SQUADRE DEL COMPUTER", "CUADRADO: EQUIPOS DEL ORDENADOR"},
 {"THIS MAP HAS {} BASES", "QUESTA MAPPA HA {} BASI", "ESTE MAPA TIENE {} BASES"},
 {"THIS MAP DOES NOT HAVE A BASE FOR EVERYONE", "QUESTA MAPPA NON HA UNA BASE PER TUTTI", "ESTE MAPA NO TIENE UNA BASE PARA TODOS"},
+{"Custom weapons need the HD graphics: this battle has the game's own", "Le armi personalizzate richiedono la grafica HD: questa battaglia usa quelle del gioco", "Las armas personalizadas necesitan los gráficos HD: esta batalla usa las del juego"},
