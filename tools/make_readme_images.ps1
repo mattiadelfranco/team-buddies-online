@@ -1,5 +1,5 @@
 # Draws the README's download buttons and feature tiles (docs\images\*.svg). logo.png and banner.png are not made here.
-# Everything is this project's own drawing (the crate was the first app icon), nothing comes from the game.
+# Everything is this project's own drawing (the crate of tools\make_icon.ps1), nothing comes from the game.
 # Letters are turned into outlines of the launcher's Roboto (launcher\linux\fonts, SIL OFL 1.1), because an SVG shown
 # as a picture cannot load fonts.
 $ErrorActionPreference = "Stop"
@@ -61,7 +61,7 @@ function Test-Round([double]$px, [double]$py, [double]$x, [double]$y, [double]$w
     ($px - $cx) * ($px - $cx) + ($py - $cy) * ($py - $cy) -le $r * $r
 }
 
-# The crate's colour at a point of its 256x256 drawing.
+# The crate's colour at a point of its 256x256 drawing (tools\make_icon.ps1).
 function Get-CrateColor($c, [double]$px, [double]$py) {
     if (Test-Round $px $py 60 58 128 124 14) {
         # distance to the brace, the line (60,182)-(188,58), 22 wide
