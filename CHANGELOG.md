@@ -28,6 +28,9 @@
 - Tutorial: the instructions' letters are smaller, with air between the lines, and the button at the end stays inside the box.
 
 ### Fixed
+- The computer's buddies no longer walk for ever against a tree or a house, most of all on big maps: they look for a way round
+  what is in front of them. One with a long-range weapon no longer stands still on its way to attack, either.
+  Everyone in an online room needs this version.
 - Story: on a wide screen the level selection's sky no longer turns into black bars now and then, and the frame round the chosen
   crate and the lessons' pictures stay still.
 - The battle's menu in the story and in local battles was shown at less than half the screen's rate, so moving through it

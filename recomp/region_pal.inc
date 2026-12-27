@@ -165,10 +165,26 @@ static Patch k_patches[] = {
     // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream, the ticks to the next
     {"ENG", 0x80070668u, nullptr, "c->r[2] = zone_budget(c->r[2]);"},
     {"GAME", 0x800EA1E0u, nullptr, "c->r[2] = zone_wait(c->r[18], c->r[20], c->r[2]);"},
+    // a computer's buddy against something too tall to hop over. The steps aside (count 30 on) were only for a thing that has
+    // a box: at a tree, or at a house when its box comes first, it stood there, the count began again and it pushed for ever.
+    // And with nothing pressed after them (54 to 65) the count never got to 66, where it gives the goal up: it does at 54
+    {"GAME", 0x800D0640u, nullptr, "mem_write32(mem_read32(c->r[18] + 36u) + 44u, 30u);"},
+    {"GAME", 0x800D06A8u, "c->r[16] < 0x42u", "c->r[16] < 0x36u"},
+    {"GAME", 0x800D06CCu, "0u + 0u", "c->r[3] ? 0u : ai_gave_up(c->r[17])"},
+    {"GAME", 0x800D386Cu, nullptr, "if (ai_detour(c->r[20], c->r[21], c->r[22], c->r[29] + 48u)) { c->r[16] = c->r[29] + 48u; c->r[17] = 0u; c->r[6] = c->r[22]; goto L_800D3938; }"},
+    {"GAME", 0x800D3954u, nullptr, "if (!c->r[17]) { c->r[4] = c->r[19]; f_GAME_800D354C(c); c->r[5] = ai_passes(c->r[2]); }"},   // that one straight
+    // the count started again too when a buddy pressed against the thing slowed down so much that it no longer meant to walk
+    {"GAME", 0x800D6F50u, "c->r[2] < c->r[16]", "c->r[2] < (c->r[16] < 40u && mem_read32(mem_read32(mem_read32(c->r[18]) + 36u) + 44u) >= 30u ? 40u : c->r[16])"},
+    // On its way to attack (113, 125) a buddy walks until its weapon reaches the goal (128; 210 after 130). The places to pass
+    // on the way round something were given the same end: with a long weapon it was there before the first step, and it stood making
+    // the same plan over and over. They are to be walked to, as on any other way (98, 122)
+    {"GAME", 0x800D352Cu, "0x7Du", "98u"},
+    {"GAME", 0x800D3E80u, nullptr, "c->r[5] = ai_passes(c->r[5]);"},
+    {"GAME", 0x800D3F50u, nullptr, "c->r[5] = ai_passes(c->r[5]);"},
     // a custom level can have more things than the game has places for models (model_places.cpp)
     {"ENG", 0x800ADA58u, nullptr, "model_places();"},
     // nor for what others may watch: the lists laid out, then each use of the three tables that go with them
-    {"ENG", 0x80074C60u, nullptr, "watched_places();"},
+    {"ENG", 0x80074C60u, nullptr, "watched_places(); ai_detour_reset();"},
     {"ENG", 0x80074CF0u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
     {"ENG", 0x80074D9Cu, nullptr, "c->r[3] = watched_table(c->r[3]);"},
     {"ENG", 0x80074E3Cu, nullptr, "c->r[4] = watched_table(c->r[4]);"},

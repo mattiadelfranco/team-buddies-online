@@ -343,6 +343,15 @@ REC_API u32 team_room(u32 team, u32 have);   // may a team of so many have one m
 // what a computer's team is told of its size: the game's own weights stop it at 4, so 3 while there is room for more
 inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 3 : 4; }
 REC_API u32 six_fill(CPU* c);
+// the computer's buddies that got stuck, after MORE_UNITS: 96 places of 16 bytes (ai_detour.cpp)
+const u32 AI_STUCK = PORT_RAM + 0x6B000;
+REC_API void ai_detour_reset();      // a battle is being laid out
+REC_API u32 ai_gave_up(u32 unit);    // GAME 800D0528: the steps aside did not free it. Always 0, the routine's answer
+// GAME 800D36A4: unit walks from a point to another. The first place to go to round what is in the way is written at out
+// (x, y, z), which is returned; 0: as the game does
+REC_API u32 ai_detour(u32 unit, u32 from, u32 to, u32 out);
+// how to walk to a place that is only passed: as to any other, not until a weapon reaches it
+inline u32 ai_passes(u32 walk) { return walk == 128 || walk == 210 ? 122 : walk; }
 REC_API bool six_full();
 REC_API u32 six_groups(u32 n);
 REC_API bool six_dropped(u32 group);
