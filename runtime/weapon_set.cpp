@@ -51,6 +51,8 @@ using Changes = std::map<int, std::vector<Change>>;
 Changes s_weapons, s_shots;               // the set of the settings
 Changes s_level_weapons, s_level_shots;   // the set of the level that is picked
 bool s_level;                             // that level has one
+Changes s_session_weapons, s_session_shots;   // the set of the online session: the host's
+std::vector<u8> s_numbers;                // the weapons.json of the set of the settings, for an online session
 std::string s_name;
 
 bool read_records(const tbmap::Json* list, const Field* fields, size_t count, int records, const char* what, Changes& out,
@@ -100,7 +102,8 @@ bool read_numbers(const std::vector<u8>& numbers, Changes& weapons, Changes& sho
            read_records(w.get("shots"), k_shot, sizeof k_shot / sizeof k_shot[0], SHOTS, "shots", shots, err) && children_end(shots, err);
 }
 
-bool read_set(const std::vector<u8>& bytes, Changes& weapons, Changes& shots, std::string& name, std::string& err) {
+bool read_set(const std::vector<u8>& bytes, Changes& weapons, Changes& shots, std::string& name, std::string& err,
+              std::vector<u8>* kept = nullptr) {
     if (bytes.size() > MAX_SET_BYTES) { err = "larger than 1 MB"; return false; }
     std::vector<std::pair<std::string, std::vector<u8>>> files;
     if (!tbmap::unzip(bytes, files, err)) return false;
@@ -116,6 +119,7 @@ bool read_set(const std::vector<u8>& bytes, Changes& weapons, Changes& shots, st
     const tbmap::Json* format = m.get("format");
     if (!format || format->kind != tbmap::Json::NUM || format->num != 1) { err = "a format this version does not read"; return false; }
     if (const tbmap::Json* n = m.get("name"); n && n->kind == tbmap::Json::STR) name = n->str.substr(0, 64);
+    if (kept) *kept = *numbers;
     return read_numbers(*numbers, weapons, shots, err);
 }
 
@@ -140,6 +144,7 @@ bool weapon_set_check(const std::vector<u8>& bytes, std::string& err) {
 void weapon_set_init() {
     s_weapons.clear();
     s_shots.clear();
+    s_numbers.clear();
     const char* env = getenv("TB_WEAPONS");
     const std::string path = env && *env ? env : g_settings.weapon_set;
     if (path.empty()) return;
@@ -152,13 +157,38 @@ void weapon_set_init() {
     }
     std::string err;
     if (bytes.empty()) err = "cannot be read";
-    if (!err.empty() || !read_set(bytes, s_weapons, s_shots, s_name, err)) {
+    if (!err.empty() || !read_set(bytes, s_weapons, s_shots, s_name, err, &s_numbers)) {
         s_weapons.clear();
         s_shots.clear();
+        s_numbers.clear();
         plog("weapons: %s not used: %s\n", path.c_str(), err.c_str());
         return;
     }
     plog("weapons: set \"%s\" (%s): %zu weapons, %zu shots changed\n", s_name.c_str(), path.c_str(), s_weapons.size(), s_shots.size());
+    if (s_numbers.size() > WEAPON_SET_MAX_NUMBERS) {
+        s_numbers.clear();
+        plog("weapons: its weapons.json is more than an online session carries: online battles keep the game's weapons\n");
+    }
+}
+
+const std::vector<u8>& weapon_set_numbers() { return s_numbers; }
+
+bool weapon_set_numbers_ok(const std::vector<u8>& numbers, std::string& err) {
+    Changes weapons, shots;
+    return read_numbers(numbers, weapons, shots, err);
+}
+
+void weapon_set_session(const std::vector<u8>& numbers) {
+    s_session_weapons.clear();
+    s_session_shots.clear();
+    std::string err;
+    if (numbers.empty()) return;
+    if (!read_numbers(numbers, s_session_weapons, s_session_shots, err)) {   // checked in the waiting room already
+        s_session_weapons.clear();
+        s_session_shots.clear();
+        return;
+    }
+    plog("weapons: the session's weapon set, the host's: %zu weapons, %zu shots changed\n", s_session_weapons.size(), s_session_shots.size());
 }
 
 // A custom level's own set (its weapons.json) is that level's on every machine, online too: the level's file is the same
@@ -177,12 +207,13 @@ void weapon_set_level(const std::vector<u8>& numbers, const std::string& level) 
     s_level = true;   // the level's word on weapons: the set of the settings stays out of its battles, refused or not
 }
 
-// The numbers a battle is played with. A level's own set first. Else the set of the settings, in the battles the
-// launcher starts on this PC (Offline Battle): not in the story, which stays the game's, and not online, where every
-// machine must read the same numbers and that set is this machine's alone.
+// The numbers a battle is played with. A level's own set first. Else, online, the session's: the host's, the same on
+// every machine. Else the set of the settings, in the battles the launcher starts on this PC (Offline Battle): not in
+// the story, which stays the game's.
 static const std::vector<Change>* changes_of(bool shot, int id) {
     const Changes* from = s_level ? (shot ? &s_level_shots : &s_level_weapons)
-                        : g_quick.on && !netplay_active() ? (shot ? &s_shots : &s_weapons) : nullptr;
+                        : netplay_active() ? (shot ? &s_session_shots : &s_session_weapons)
+                        : g_quick.on ? (shot ? &s_shots : &s_weapons) : nullptr;
     if (!from) return nullptr;
     const auto it = from->find(id);
     return it == from->end() ? nullptr : &it->second;

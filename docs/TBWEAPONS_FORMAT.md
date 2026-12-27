@@ -97,7 +97,9 @@ A shot whose children lead back to it refuses the set.
 - `python3 tools/tbweapons_pack.py <folder> <out.tbweapons>` packs a folder with the two files;
   `--check <file.tbweapons>` reads one back and says what it changes.
 - The set is for the battles the launcher starts on this PC (Offline Battle). The story is played with the game's
-  own weapons, and so are online battles: a set is one machine's, and every machine must compute the same battle.
+  own weapons.
+- Online, the host's set is the session's: its `weapons.json` (256 KB at most) goes to every player in the waiting
+  room, and every machine plays with it. A player's own set stays out of a session it does not host.
 - A custom level may bring its own set: the same `weapons.json` at the top of its `.tbmap`
   ([TBMAP_FORMAT.md](TBMAP_FORMAT.md)). Its battles are played with it on every machine, online too, whatever set
-  the settings name.
+  the settings or the host name.
