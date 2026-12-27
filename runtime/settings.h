@@ -79,6 +79,7 @@ struct Settings {
     int launcher_width = 0, launcher_height = 0; // the launcher's window as it was left, 0: its own size
     bool launcher_maximized = false;
     bool launcher_music = true; // the launcher plays its song (its title bar's button)
+    std::string weapon_set;    // a weapon set's file (.tbweapons, weapon_set.h) the battles off line are played with; empty: the game's own
     std::string update_skip;   // a release's tag the launcher's update pop-up was told to skip ("v0.3.0")
     bool discord = true;       // Discord Rich Presence: what you're playing shows on your Discord profile
     int log_level = 1;

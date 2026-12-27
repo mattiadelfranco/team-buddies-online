@@ -143,7 +143,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 39: no team has strength stars (online_menu.cpp: NO_STARS): with five each, all damage to buddies was divided by six
 // 40: the host gives the teams strength stars in the launcher (BattleSetup.stars, in Lobby, Start and, between battles, in a
 //     frame of the host's input), and teams 5 and 6 have theirs (rec.h: team_stars)
-const u16 PROTO = 40; // 4: the frames of a load take no input (netplay_sync);
+// 41: a custom level may bring its own weapon set (weapons.json, weapon_set.cpp): other numbers for weapons and shots,
+//     another weapon's sounds, a sound that lasts, shots that are thrown, another shot's effects
+const u16 PROTO = 41; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

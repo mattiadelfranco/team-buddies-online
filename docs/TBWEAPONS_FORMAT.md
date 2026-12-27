@@ -1,0 +1,103 @@
+# The .tbweapons format (weapon sets)
+
+A `.tbweapons` file is one weapon set for the PC port: the author's own numbers for the game's weapons and for the
+shots they fire. It stands on its own, apart from any level: the game plays the battles the launcher starts on this PC with the set
+the settings name. This page is the reference for whoever writes or reads one: `tools/tbweapons_pack.py` here and the
+game (`runtime/weapon_set.cpp`).
+
+Format version: **1**.
+
+Nothing of the disc is in a set: it holds only the numbers it changes, by name. The game starts from the tables on
+the player's own disc (`WEAPONS.BIN` and `PROJECTILES.BIN` of the config bundle in BUDDIES.DAT) and puts the set's
+numbers in their place when it reads a weapon or a shot for a battle. Nothing in a set runs as code.
+
+## The archive
+
+```
+my-set.tbweapons               a zip archive (stored or deflated), at most 1 MB
+├── manifest.json              what the set is
+└── weapons.json               the numbers it changes
+```
+
+Any other file is left alone: room for later formats (icons, models, sounds).
+
+## manifest.json
+
+```json
+{ "format": 1, "name": "Heavy bazookas", "author": "someone" }
+```
+
+`format` must be 1. `name` (at most 64 bytes are kept) is what the log shows; `author` is free.
+
+## weapons.json
+
+```json
+{
+  "weapons": { "15": { "start_ammo": 200, "ammo_per_shot": 1 } },
+  "shots":   { "9":  { "damage": 30, "blast_radius": 900 } }
+}
+```
+
+`weapons` is keyed by the weapon's number in `WEAPONS.BIN` (0 to 88), `shots` by the shot's number in
+`PROJECTILES.BIN` (0 to 81). A weapon or a shot that is not named, and a field that is not named, stays the
+game's. Every value is a whole number in the field's range; a name or a value outside this page refuses the whole
+set, with a line in the log (`weapons: ... not used: ...`).
+
+Times are in game ticks, 25 a second. Angles count 4096 to a full turn. Distances are the game's own units.
+
+### A weapon's fields
+
+| Field | Range | What it is |
+| --- | --- | --- |
+| `start_ammo` | 0 to 9999 | ammunition it comes with |
+| `ammo_per_shot` | 0 to 9999 | ammunition a shot takes |
+| `ticks_between_shots` | 0 to 2000 | time between two shots of a burst |
+| `pause_after_burst` | 0 to 2000 | time after a burst |
+| `spread` | 0 to 4096 | how far a shot may leave the aim |
+| `shots_per_burst` | 0 to 1000 | shots in a burst |
+| `ai_range` | 0 to 32767 | how far the computer's Buddies use it from |
+| `launch_speed` | 0 to 32767 | the shot's speed as it leaves |
+| `launch_elevation` | -4096 to 4096 | the angle it leaves at, upwards |
+| `shot` | 0 to 81 | the shot it fires |
+| `lock_min_distance`, `lock_max_distance` | 0 to 32767 | how near and how far the aim locks |
+| `shots_per_trigger` | 1 to 16 | shots that leave at once (a shotgun's pellets) |
+| `fire_on_release` | 0 or 1 | it fires when the button is let go |
+| `recoil` | 0 to 511 | how hard it pushes its Buddy back |
+| `ai_value`, `ai_distance` | 0 to 32767 | how much the computer wants it, and from how far it likes to use it |
+| `sounds_like` | 0 to 88 | the weapon whose sounds this one has: its shot, the sound that lasts while it fires, its hit |
+| `lasting_sound` | 0 or 1 | 1: its sound goes on while it fires and fades when it stops (a flame thrower's); 0: one sound a shot |
+| `upgraded` | 0 or 1 | 1: its shots are marked as those of an upgraded weapon |
+| `thrown` | 0 or 1 | 1: its shots leave the way grenades do, at the weapon's own angle (`launch_elevation`) whatever the aim's height |
+
+`sounds_like`: which sound variant plays is drawn from the game's
+random numbers, so a set with other sounds may play a battle out differently, the same on every machine.
+
+### A shot's fields
+
+| Field | Range | What it is |
+| --- | --- | --- |
+| `class` | 1 to 7 | 1 a beam or jet, 2 flies straight, 3 thrown with a fuse, 4 seeks its target, 6 frees other shots, 7 a patch on the ground |
+| `damage` | 0 to 255 | what a hit takes |
+| `blast_radius` | 0 to 32767 | how far the blast reaches; under 65 only what it hits |
+| `fuse_ticks` | -30 to 32767 | time until it goes off; -30 none |
+| `range` | 0 to 32767 | how far it flies |
+| `acceleration`, `max_speed` | see the code | its speed |
+| `gravity`, `bounce` | see the code | how it falls and bounces |
+| `homing_turn`, `homing_speed`, `seek_distance`, `seek_cone`, `retarget_ticks` | see the code | how a seeking shot finds and follows a target |
+| `temperature` | -32768 to 32767 | above 0 it burns, below 0 it freezes |
+| `knockback` | 0 to 511 | how hard it pushes what it hits |
+| `child_shot`, `child_count` | 0 to 81, 0 to 8 | the shots it frees when it goes off, and how many |
+| `trail_like`, `launch_effect_like`, `end_effect_like` | 0 to 81 | the shot whose effect it has: what it leaves behind as it flies, what shows where it leaves the weapon, what shows where it ends. The game picks the three by the shot's number |
+
+A shot whose children lead back to it refuses the set.
+
+## Using one
+
+- `weapon_set = <path to the file>` in `teambuddies.ini`, or the `TB_WEAPONS` variable for one run.
+- `python3 tools/tbweapons_pack.py <folder> <out.tbweapons>` packs a folder with the two files;
+  `--check <file.tbweapons>` reads one back and says what it changes.
+- The set is for the battles the launcher starts on this PC (Offline Battle). The story is played with the game's
+  own weapons, and so are online battles: a set is one machine's, and every machine must compute the same battle.
+- A custom level may bring its own set: the same `weapons.json` at the top of its `.tbmap`
+  ([TBMAP_FORMAT.md](TBMAP_FORMAT.md)). Its battles are played with it on every machine, online too, whatever set
+  the settings name.

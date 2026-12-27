@@ -8,6 +8,7 @@
 #include "level_gen.h"
 #include "tbmap.h"
 #include "texpack.h"
+#include "weapon_set.h"
 #include "files.h"
 #include "menu_music.h"
 #include "mp3.h"
@@ -332,6 +333,7 @@ static void pack_pick(u32 k) {
         }
         plog("cd: %s not picked\n", p.map.name.c_str());
         texpack::set_level({});
+        weapon_set_level({}, "");
     }
     if (k) {
         Pack& p = s_packs[k - 1];
@@ -344,6 +346,7 @@ static void pack_pick(u32 k) {
         }
         plog("cd: %s picked (%s, in place of map %d, %zu entries)\n", p.map.name.c_str(), p.map.file.c_str(), p.map.base, p.served.size());
         texpack::set_level(p.map.textures);
+        weapon_set_level(p.map.weapons, p.map.name);
     }
 }
 
@@ -1314,6 +1317,7 @@ void cd_session_pack(u64 hash, std::vector<u8>&& got, bool end) {
     s_pack_pick = 0;   // the machine starts again: its RAM (the game's index) is new, nothing to put back
     s_pack_toys = true;
     texpack::set_level({});
+    weapon_set_level({}, "");
     if (!got.empty() && !pack_by_hash(hash)) {
         Pack p;
         std::string err;

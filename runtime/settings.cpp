@@ -169,6 +169,7 @@ void settings_load(const std::string& path) {
     B("launcher_maximized", s.launcher_maximized);
     B("launcher_music", s.launcher_music);
     if (kv.count("update_skip")) s.update_skip = kv["update_skip"];
+    if (kv.count("weapon_set")) s.weapon_set = kv["weapon_set"];
     B("discord_presence", s.discord);
     if (kv.count("button_icons")) {
         const std::string& v = kv["button_icons"];
@@ -342,6 +343,7 @@ bool settings_save(const std::string& path) {
         f << "launcher_music = " << b(s.launcher_music) << "\n";
         f << "; a version the launcher's update pop-up was told to skip (a newer one asks again)\n";
         f << "update_skip = " << s.update_skip << "\n";
+        f << "weapon_set = " << s.weapon_set << "\n";
         f << "; Discord Rich Presence: what you're playing shows on your Discord profile (needs the Discord app)\n";
         f << "discord_presence = " << b(s.discord) << "\n";
         f << "; button prompts: auto (follow the device in use), playstation, xbox or keyboard\n";

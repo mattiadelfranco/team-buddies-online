@@ -79,6 +79,7 @@ struct Map {
     std::vector<std::pair<std::string, std::vector<u8>>> units;  // format 2: units/ST*.BIN, unit stats by file name
     std::vector<u32> loading;  // format 2: loading.png's pixels (RGBA8), loading_w x loading_h; empty none
     int loading_w = 0, loading_h = 0;
+    std::vector<u8> weapons;   // weapons.json: the level's own weapon set (docs/TBWEAPONS_FORMAT.md, read by weapon_set.cpp); empty none
     int music = -1;            // format 2: the battle music, one of the game's 8 tracks (TEAMBUDG.XA's channels); -1 the base map's
     std::vector<u8> song;      // music.mp3: the level's own battle music, in place of the track above; empty none
     std::vector<u8> level;     // the BIND

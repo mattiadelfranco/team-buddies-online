@@ -23,6 +23,7 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8009F798u, "hd_all_sight_end"},
     {"ENG", 0x80094E9Cu, "hd_over_bar_end"},
     // and the effects (hd_effect.cpp): sprite, ring, wave, beam, what flies
+    {"GAME", 0x801044B4u, "weapon_set_weapon_end"},   // a weapon made for a battle: the marks a weapon set gives it
     {"ENG", 0x800A2EF0u, "hd_word_screen_end"},
     {"TUTO", 0x8011C468u, "hd_word_screen_end"},
     {"ENG", 0x800B04D0u, "hd_word_box_end"},
@@ -72,6 +73,16 @@ static Patch k_patches[] = {
     // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
     {"MNU", 0x800CE5D8u, nullptr, "six_menu_maps(); maps_table();"},
     {"SYS", 0x8003D25Cu, nullptr, "cd_dat_load(c->r[16]);"},   // 8003C4E0 loads BUDDIES.DAT entry s0 (cdrom.cpp)
+    // a weapon set's numbers (weapon_set.cpp): the record a weapon (a0, a1) or a shot (a0, a1, a2) is made from
+    {"GAME", 0x801044B4u, nullptr, "weapon_set_weapon(c);"},
+    {"GAME", 0x80107588u, nullptr, "weapon_set_shot(c);"},
+    {"GAME", 0x8010BA54u, nullptr, "weapon_set_thrown(c);"},   // the number (v0) that says a weapon's shots are thrown
+    // the number of the shot whose effect a shot has: as it flies (v1), where it leaves (a0), where it ends (v1)
+    {"GAME", 0x8010BE04u, nullptr, "weapon_set_trail(c);"},
+    {"ENG", 0x800859BCu, nullptr, "weapon_set_launch_effect(c);"},
+    {"GAME", 0x8010C83Cu, nullptr, "weapon_set_end_effect(c);"},
+    {"SYS", 0x8004033Cu, nullptr, "weapon_set_sound(c);"},   // the weapon (a3) whose sounds are played
+    {"SYS", 0x8003F8A0u, "c->r[2] =", "weapon_set_sound_load(c); c->r[2] ="},   // and loaded for the battle (v1)
     // the map's bases and the teams' first units: copies with a base and a row for every team (also on Battle Hill
     // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
     {"GAME", 0x800E5424u, nullptr, "if (g_six || six_hill()) six_bases(c);"},
