@@ -1,4 +1,4 @@
-// music.h - the launcher's song (art/song.mp3, built in). A thread of its own decodes it and hands it to SDL's audio;
+// music.h - the launcher's song (hd/music-menu.mp3, the game's menus' too, built in). A thread of its own decodes it and hands it to SDL's audio;
 // on a PC without sound there is silence and the launcher is as it was.
 #pragma once
 

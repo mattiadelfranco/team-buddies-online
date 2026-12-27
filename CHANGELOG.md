@@ -17,6 +17,8 @@
 - The training's nine lessons, the numbers of a finished mission and their frame have new pictures, also with the HD graphics off.
 
 ### Changed
+- **New music**, composed for this project by mattiadelfranco: one song for the menus, which the launcher plays too, and one for the
+  story's level selection. They start again without a pause, where the disc's stopped for seven seconds, and follow the same volumes.
 - Launcher: the website's logo, and the buddies as they are in HD now: the original faces, the game's team colours, new shoes.
 - Windows: the game always draws with **SDL on Direct3D 12** now, the same way of drawing as on Mac and Linux; the Direct3D 11
   renderer and the *Graphics system* choice in the launcher are gone. Where Direct3D 12 does not start the game goes on by itself with

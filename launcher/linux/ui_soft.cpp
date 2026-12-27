@@ -33,20 +33,20 @@ TB_INCBIN(tb_font_text, TB_FONT_DIR "/Signika-Regular.ttf")
 TB_INCBIN(tb_font_strong, TB_FONT_DIR "/Signika-SemiBold.ttf")
 TB_INCBIN(tb_font_head, TB_FONT_DIR "/LilitaOne-Regular.ttf")
 TB_INCBIN(tb_font_icons, TB_FONT_DIR "/MaterialSymbols.ttf")
-// the pictures of launcher/art and the song, each followed by a label at its end
+// the pictures of launcher/art and the song (the game's menus', hd/), each followed by a label at its end
 #ifdef __APPLE__
-#define ART_FILE(name, ext) __asm__(".section __TEXT,__const\n_tb_art_" #name ":\n.incbin \"" TB_FONT_DIR "/../../art/" #name ext "\"\n_tb_art_end_" #name \
+#define ART_FILE(name, path) __asm__(".section __TEXT,__const\n_tb_art_" #name ":\n.incbin \"" TB_FONT_DIR "/../../" path "\"\n_tb_art_end_" #name \
                           ":\n.byte 0\n.globl _tb_art_" #name "\n.private_extern _tb_art_" #name "\n.globl _tb_art_end_" #name                         \
                           "\n.private_extern _tb_art_end_" #name "\n.previous\n");
 #else
-#define ART_FILE(name, ext) __asm__(".section .rodata\ntb_art_" #name ":\n.incbin \"" TB_FONT_DIR "/../../art/" #name ext "\"\ntb_art_end_" #name          \
+#define ART_FILE(name, path) __asm__(".section .rodata\ntb_art_" #name ":\n.incbin \"" TB_FONT_DIR "/../../" path "\"\ntb_art_end_" #name          \
                           ":\n.byte 0\n.globl tb_art_" #name "\n.hidden tb_art_" #name "\n.globl tb_art_end_" #name "\n.hidden tb_art_end_" #name \
                           "\n.previous\n");
 #endif
-#define ART(name) ART_FILE(name, ".png")
+#define ART(name) ART_FILE(name, "art/" #name ".png")
 #include "../art_files.inc"
 #undef ART
-ART_FILE(song, ".mp3")
+ART_FILE(song, "../hd/music-menu.mp3")
 #define ART(name) extern "C" const unsigned char tb_art_##name[], tb_art_end_##name[];
 #include "../art_files.inc"
 ART(song)

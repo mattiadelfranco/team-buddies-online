@@ -9,6 +9,7 @@
 #include "tbmap.h"
 #include "texpack.h"
 #include "files.h"
+#include "menu_music.h"
 #include "mp3.h"
 #include <atomic>
 #include <chrono>
@@ -1438,24 +1439,43 @@ static std::deque<PendingInt> s_queue;
 
 // ---------------------------------------------------------------- audio (XA + CD-DA), 44.1 kHz stereo ring
 static std::mutex s_audio_mtx;
-static std::deque<s16> s_audio; // interleaved L/R
+struct AudioFrame { s16 l, r; MenuSong song; };
+static std::deque<AudioFrame> s_audio;
+static MenuSong s_audio_song;   // what the sector being decoded belongs to (menu_song)
 
 static void audio_push(s16 l, s16 r) {
-    s_audio.push_back(l);
-    s_audio.push_back(r);
-    if (s_audio.size() > 44100 * 2) { s_audio.pop_front(); s_audio.pop_front(); }
+    s_audio.push_back({l, r, s_audio_song});
+    if (s_audio.size() > 44100) s_audio.pop_front();
 }
 
-void cd_get_audio(s16* out, int frames) {
+// The song a sector of TEAMBUDM.XA belongs to: track 0 plays in the menus and over a mission's words, track 6 in the
+// story's level selection. A new story comes there from the words with track 0 still on: that is the selection's too.
+static bool s_song_park;        // the level selection was drawn since the game last chose a track
+void cd_story_map() { s_song_park = true; }
+static MenuSong menu_song(u32 lba, u8 chan) {
+    static u32 at = 0, sectors = 0;
+    static bool found = false;
+    if (u32 size = 0; !found) { found = true; if (cd_find_file("TEAMBUDM.XA", at, size)) sectors = (size + 2047) / 2048; }
+    if (lba < at || lba >= at + sectors || (chan != 0 && chan != 6)) return SONG_NONE;
+    return chan == 6 || s_song_park ? SONG_WORLDS : SONG_MENU;
+}
+
+void cd_get_audio(s16* out, s32* heard, int frames) {
+    // the drive is on a song's track, also past its end: the disc's have 7 seconds without a sound before they start again
+    const MenuSong on = s_reading && (s_mode & 0x48) == 0x48 ? menu_song(s_pos, s_filter_chan) : SONG_NONE;
     std::lock_guard<std::mutex> lk(s_audio_mtx);
     for (int i = 0; i < frames; i++) {
-        s16 l = 0, r = 0;
-        if (s_audio.size() >= 2) { l = s_audio.front(); s_audio.pop_front(); r = s_audio.front(); s_audio.pop_front(); }
-        if (s_muted) { l = r = 0; }
-        int ol = (l * s_pvol_ll + r * s_pvol_rl) >> 7;
-        int orr = (l * s_pvol_lr + r * s_pvol_rr) >> 7;
-        out[i * 2] = (s16)std::clamp(ol, -32768, 32767);
-        out[i * 2 + 1] = (s16)std::clamp(orr, -32768, 32767);
+        AudioFrame f = {0, 0, on};
+        const bool given = !s_audio.empty();
+        if (given) { f = s_audio.front(); s_audio.pop_front(); }
+        s32 hl = f.l, hr = f.r;
+        menu_music_frame(f.song, given, hl, hr);
+        if (s_muted) { f.l = f.r = 0; hl = hr = 0; }
+        out[i * 2] = (s16)std::clamp((f.l * s_pvol_ll + f.r * s_pvol_rl) >> 7, -32768, 32767);
+        out[i * 2 + 1] = (s16)std::clamp((f.l * s_pvol_lr + f.r * s_pvol_rr) >> 7, -32768, 32767);
+        // not cut to 16 bits: the game's volumes, which come after, make room for a song louder than that
+        heard[i * 2] = (hl * s_pvol_ll + hr * s_pvol_rl) >> 7;
+        heard[i * 2 + 1] = (hl * s_pvol_lr + hr * s_pvol_rr) >> 7;
     }
 }
 
@@ -1682,7 +1702,11 @@ static void ev_read(int) {
         }
         if (!(s_mode & 0x08) || (sub[0] == s_filter_file && sub[1] == chan)) {
             if (battle_music && song_for(k)) song_decode(raw);   // its own music.mp3
-            else xa_decode(raw);
+            else {
+                s_audio_song = menu_song(lba, chan);
+                xa_decode(raw);
+                s_audio_song = SONG_NONE;
+            }
         }
         return;
     }
@@ -1776,7 +1800,7 @@ static void command(u8 cmd) {
     case 0x0B: s_muted = true; push_int(3, {stat()}, ACK); break;
     case 0x0C: s_muted = false; push_int(3, {stat()}, ACK); break;
     case 0x0D:
-        if (p.size() >= 2) { s_filter_file = p[0]; s_filter_chan = p[1]; }
+        if (p.size() >= 2) { s_filter_file = p[0]; s_filter_chan = p[1]; s_song_park = false; }
         push_int(3, {stat()}, ACK);
         break;
     case 0x0E: if (!p.empty()) s_mode = p[0]; push_int(3, {stat()}, ACK); break;

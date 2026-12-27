@@ -393,6 +393,7 @@ static int thing_of(u32 object) {
 
 // The story map (ROT 800C6234): models in a view of its own, without the ground's squares
 void hd_src_park() {
+    cd_story_map(); // its music
     s_view = hd_on();
     if (s_view) forget_old();
     s_park = s_park_now = true;

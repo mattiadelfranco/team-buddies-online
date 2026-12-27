@@ -244,9 +244,11 @@ static s32 cubic(const Voice& v, s32 frac) {
 void spu_tick(int samples) {
     static std::vector<s16> out;
     static std::vector<s16> cd;
+    static std::vector<s32> heard;
     out.resize(samples * 2);
     cd.resize(samples * 2);
-    cd_get_audio(cd.data(), samples);
+    heard.resize(samples * 2);
+    cd_get_audio(cd.data(), heard.data(), samples);
     u16 cnt = spucnt();
     u32 pmon = R(0x190) | ((u32)R(0x192) << 16);
     u32 non = R(0x194) | ((u32)R(0x196) << 16);
@@ -312,8 +314,8 @@ void spu_tick(int samples) {
         s_capture_pos = (s_capture_pos + 2) & 0x3FF;
         if (cnt & 1) {
             s32 xl = (cl * (s16)R(0x1B0)) >> 15, xr = (cr * (s16)R(0x1B2)) >> 15;
-            l += xl * music / 100;
-            r += xr * music / 100;
+            l += (s32)(((s64)heard[n * 2] * (s16)R(0x1B0)) >> 15) * music / 100;
+            r += (s32)(((s64)heard[n * 2 + 1] * (s16)R(0x1B2)) >> 15) * music / 100;
             if (cnt & 4) { rl += xl; rr += xr; }
         }
         // reverb at 22.05 kHz
