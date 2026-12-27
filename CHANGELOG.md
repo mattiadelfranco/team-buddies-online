@@ -20,6 +20,8 @@
   opening as far as its rim. In the robots they were still the original's, and in the others the body hung over the hull.
 - HD graphics: pads of 3 x 3 crates have their arrows, squares and lamps in HD, crates 3 long are in HD on every side, and so are the
   pictures of what only those pads make.
+- Linux: when nothing was drawn for 3 seconds, as in a long loading on a busy PC, the check that notes it in the log could **stop the
+  game for ever**. The same went for a crash, which could leave the game standing instead of closing it.
 
 ## 0.19.0 - 2026-12-27
 
