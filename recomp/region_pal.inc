@@ -77,6 +77,10 @@ static Patch k_patches[] = {
     {"GAME", 0x801044B4u, nullptr, "weapon_set_weapon(c);"},
     {"GAME", 0x80107588u, nullptr, "weapon_set_shot(c);"},
     {"GAME", 0x8010BA54u, nullptr, "weapon_set_thrown(c);"},   // the number (v0) that says a weapon's shots are thrown
+    // the number of the shot whose effect a shot has: as it flies (v1), where it leaves (a0), where it ends (v1)
+    {"GAME", 0x8010BE04u, nullptr, "weapon_set_trail(c);"},
+    {"ENG", 0x800859BCu, nullptr, "weapon_set_launch_effect(c);"},
+    {"GAME", 0x8010C83Cu, nullptr, "weapon_set_end_effect(c);"},
     {"SYS", 0x8004033Cu, nullptr, "weapon_set_sound(c);"},   // the weapon (a3) whose sounds are played
     {"SYS", 0x8003F8A0u, "c->r[2] =", "weapon_set_sound_load(c); c->r[2] ="},   // and loaded for the battle (v1)
     // the map's bases and the teams' first units: copies with a base and a row for every team (also on Battle Hill

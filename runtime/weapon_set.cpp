@@ -19,6 +19,8 @@ const int WEAPONS = 89, SHOTS = 82, WEAPON_WORDS = 25, SHOT_WORDS = 27, CLASS = 
 // not numbers of the record: the weapon whose sounds this one has (weapon_set_sound), and two things the game decides by
 // the weapon's number when it makes it for a battle (weapon_set_weapon_end)
 const int SOUND = -2, LASTING = -3, UPGRADED = -4, THROWN = -5;   // THROWN: weapon_set_thrown
+// and of a shot: the shots whose effects it has, which the game picks by the shot's number (weapon_set_effect)
+const int TRAIL = -6, LAUNCH = -7, END = -8;
 const u32 MAX_SET_BYTES = 1u << 20;
 
 struct Field { const char* name; int word, low, high; };
@@ -41,6 +43,7 @@ const Field k_shot[] = {
     {"range", 11, 0, 32767},             {"seek_distance", 12, 0, 32767},    {"seek_cone", 13, 0, 4096},
     {"retarget_ticks", 14, 0, 32767},    {"max_speed", 17, 0, 32767},        {"temperature", 22, -32768, 32767},
     {"knockback", 24, 0, 511},           {"child_shot", 25, 0, SHOTS - 1},   {"child_count", -1, 0, 8},
+    {"trail_like", TRAIL, 0, SHOTS - 1}, {"launch_effect_like", LAUNCH, 0, SHOTS - 1}, {"end_effect_like", END, 0, SHOTS - 1},
 };
 
 struct Change { int word; s32 value; };   // word -1: a shot's count of children (the high half of word 25); SOUND
@@ -227,6 +230,17 @@ void weapon_set_shot(CPU* c) {
     c->r[5] = WEAPON_SET_RECORD;
     c->r[6] = WEAPON_SET_RECORD + 4 * CLASS;
 }
+
+// The effects of a shot are the game's choice by the shot's number, in three places that have just read it: v1 at GAME
+// 8010BE04, what a shot leaves behind as it flies; a0 at ENG 800859BC, what shows where it leaves the weapon; v1 at
+// GAME 8010C83C, what shows where it ends. The set gives a shot the number of the shot whose effect it has.
+static void effect_of(u32& number, int which) {
+    if (const std::vector<Change>* changes = changes_of(true, (int)number))
+        for (const Change& ch : *changes) if (ch.word == which) { number = (u32)ch.value; return; }
+}
+void weapon_set_trail(CPU* c) { effect_of(c->r[3], TRAIL); }
+void weapon_set_launch_effect(CPU* c) { effect_of(c->r[4], LAUNCH); }
+void weapon_set_end_effect(CPU* c) { effect_of(c->r[3], END); }
 
 // The weapon whose sounds a weapon has: another one's when the set says so
 static u32 sounds_of(u32 weapon) {

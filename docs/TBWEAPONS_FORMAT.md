@@ -87,6 +87,7 @@ random numbers, so a set with other sounds may play a battle out differently, th
 | `temperature` | -32768 to 32767 | above 0 it burns, below 0 it freezes |
 | `knockback` | 0 to 511 | how hard it pushes what it hits |
 | `child_shot`, `child_count` | 0 to 81, 0 to 8 | the shots it frees when it goes off, and how many |
+| `trail_like`, `launch_effect_like`, `end_effect_like` | 0 to 81 | the shot whose effect it has: what it leaves behind as it flies, what shows where it leaves the weapon, what shows where it ends. The game picks the three by the shot's number |
 
 A shot whose children lead back to it refuses the set.
 

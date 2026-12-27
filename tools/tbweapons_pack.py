@@ -25,6 +25,7 @@ SHOT_FIELDS = {
     "blast_radius": (0, 32767), "range": (0, 32767), "seek_distance": (0, 32767), "seek_cone": (0, 4096),
     "retarget_ticks": (0, 32767), "max_speed": (0, 32767), "temperature": (-32768, 32767), "knockback": (0, 511),
     "child_shot": (0, SHOTS - 1), "child_count": (0, 8),
+    "trail_like": (0, SHOTS - 1), "launch_effect_like": (0, SHOTS - 1), "end_effect_like": (0, SHOTS - 1),
 }
 MAX_BYTES = 1 << 20
 
