@@ -2614,7 +2614,10 @@ static void battle_section(Rc r, const RoomView& v) {
         toys_tile(at(0, 2, true), v.pick[4], v.pick[2], false);
         return;
     }
-    if (!c.have) { wait(L"Reading the game's battles..."); return; }
+    if (!c.have) { // its main menu has them, a few seconds after its first line
+        wait(plat::ticks_ms() - s_room_at > 40000 ? L"Still the same? Send us teambuddies.log on Discord." : L"Reading the game's battles...");
+        return;
+    }
     const bool live = room_live(v);
     const int humans = v.solo ? solo_humans(v) : room_players(v), cpus = v.solo ? solo_cpus(v) : room_cpus(v),
               players = v.solo ? solo_teams(v) : humans + cpus;

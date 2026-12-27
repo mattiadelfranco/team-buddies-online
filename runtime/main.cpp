@@ -232,7 +232,8 @@ int main(int argc, char** argv) {
     discord_start();
 
     // --battle-now: straight into a battle on this PC (online_menu.cpp), the intro unseen like skip_intro
-    if (quick_battle_args(argc, argv) || g_settings.skip_intro) platform_restart_hide(); // logos and movies run unseen
+    // --background: whatever the setting says, as its title screen, unseen, would wait for a START nobody can press
+    if (quick_battle_args(argc, argv) || g_settings.skip_intro || launcher_background()) platform_restart_hide(); // logos and movies run unseen
     power_on(exe);
     plog("starting game\n");
     for (;;) {
