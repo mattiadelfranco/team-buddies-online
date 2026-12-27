@@ -565,8 +565,8 @@ REC_API void extra_off();
 REC_API void extra_label(CPU* c);
 REC_API void bases_online(CPU* c);
 REC_API void bases_online_end(CPU* c);
-// the European disc's language screen (LNG), from the recompiler's entry hook: the language to take without showing
-// it (its screen's order: 0 English, 1 Italian, 2 Spanish), -1 = show it (platform_common.cpp)
+// the language set for the European disc, from the recompiler's hooks (recomp/region_pal.inc: SYS): 0 English, 1 Italian, 2 Spanish,
+// whatever a story's save says; -1: the save's, or else the game's language screen (platform_common.cpp)
 REC_API int rt_language();
 // online TEAM SELECT (online_menu.cpp), from the recompiler's entry hooks: the stars, and what makes way for six panels
 REC_API bool online_no_stars();

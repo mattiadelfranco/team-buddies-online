@@ -1,6 +1,7 @@
 // main_win.cpp - TeamBuddiesLauncher.exe's window and system calls on Windows (plat.h): a Win32 window with its
 // own title bar, drawn by ui_d2d.cpp; the launcher itself is app.cpp.
 #include "plat.h"
+#include "words.h"
 #include "keys.h"
 #include "settings.h"
 #include "ui.h"
@@ -192,7 +193,7 @@ void choose_disc() {
     ofn.lpstrFilter = L"Team Buddies disc image (*.cue)\0*.cue;*.bin;*.zip;*.7z;*.rar;*.iso;*.img;*.chd\0"; // the .cue lists the track files (.bin)
     ofn.lpstrFile = buf;
     ofn.nMaxFile = MAX_PATH;
-    ofn.lpstrTitle = L"Choose the .cue file of your Team Buddies disc (Europe, SCES-02986)";
+    ofn.lpstrTitle = T(L"Choose the .cue file of your Team Buddies disc (Europe, SCES-02986)");
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     if (GetOpenFileNameW(&ofn)) app_disc_chosen(buf); // the dialog is modal: the answer is there when it returns
 }
@@ -203,7 +204,7 @@ void choose_map() {
     ofn.lpstrFilter = L"Team Buddies custom level (*.tbmap)\0*.tbmap\0";
     ofn.lpstrFile = buf;
     ofn.nMaxFile = MAX_PATH;
-    ofn.lpstrTitle = L"Add a custom level (.tbmap)";
+    ofn.lpstrTitle = T(L"Add a custom level (.tbmap)");
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     if (GetOpenFileNameW(&ofn)) app_map_chosen(buf);
 }
@@ -231,7 +232,7 @@ bool start_game(const std::wstring& exe, const std::wstring& dir, const std::vec
     STARTUPINFOW si = {sizeof si};
     PROCESS_INFORMATION pi = {};
     if (!CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, FALSE, 0, nullptr, dir.c_str(), &si, &pi)) {
-        err = L"Windows error " + std::to_wstring(GetLastError());
+        err = TF(L"Windows error {0}", {std::to_wstring(GetLastError())});
         return false;
     }
     CloseHandle(pi.hThread);
@@ -586,7 +587,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     DwmSetWindowAttribute(s_hwnd, 34 /* DWMWA_BORDER_COLOR */, &border, sizeof border);
     SetWindowPos(s_hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
     if (!ui::init(s_hwnd)) {
-        MessageBoxW(nullptr, L"Direct2D is not available on this PC.", L"Team Buddies", MB_ICONERROR);
+        MessageBoxW(nullptr, T(L"Direct2D is not available on this PC."), L"Team Buddies", MB_ICONERROR);
         return 1;
     }
     ui::set_dpi((float)dpi * s_zoom);

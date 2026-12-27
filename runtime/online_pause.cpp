@@ -93,9 +93,9 @@ std::vector<int> rows_of(int mode, bool ask, bool mouse) {
 bool mouse_rows() { return s_mode == M_ONLINE || s_player == 0; } // the mouse is player 1's
 bool slider(int r) { return r == R_EFFECTS || r == R_MUSIC || r == R_SPEECH; }
 bool choice(int r) { return r == R_CAMERA || r == R_AUTOSWITCH || r == R_CONTROLS || r == R_VIBRATION || r == R_AIM || r == R_ASSIST || r == R_AIM_MOVE; }
-// the language of the menu's words, by the disc's own order: 0 English, 1 Italian, 2 Spanish (the launcher's setting; in
-// English when the disc's own screen asks, and online, as the game is there)
-int language() { return strcmp(game_code(), "SCES-02986") ? 0 : std::max(0, rt_language()); }
+// the language of the menu's words, by the disc's own order: 0 English, 1 Italian, 2 Spanish (the launcher's setting, also online,
+// where the game itself runs in English; in English when the disc's own screen asks)
+int language() { return strcmp(game_code(), "SCES-02986") ? 0 : std::max(0, g_settings.language); }
 // (accented() puts the accents)
 const char* in(int lang, const char* en, const char* it, const char* es) { return lang == 1 ? it : lang == 2 ? es : en; }
 const char* row_text(int r, const View& v) {
@@ -113,7 +113,7 @@ const char* row_text(int r, const View& v) {
     case R_ASSIST: return in(l, "AIM ASSIST", "MIRA ASSISTITA", "AYUDA AL APUNTAR");
     case R_AIM_MOVE: return in(l, "MOVE TOWARDS AIM", "MUOVI VERSO MIRA", "MOVER HACIA LA MIRA");
     case R_EXIT: return in(l, "EXIT GAME", "ESCI DAL GIOCO", "SALIR DEL JUEGO");
-    case R_LEAVE: return "LEAVE MATCH"; // online only
+    case R_LEAVE: return in(l, "LEAVE MATCH", "LASCIA LA PARTITA", "DEJAR LA PARTIDA"); // online only
     case R_NO: return "NO";
     default: return in(l, "YES", "SI", "SI");
     }
@@ -131,7 +131,7 @@ void titles(const View& v, const char*& title, const char*& sub) {
     const int l = v.lang;
     if (!v.ask) {
         title = "MENU";
-        sub = v.mode == M_ONLINE ? "THE MATCH GOES ON"
+        sub = v.mode == M_ONLINE ? in(l, "THE MATCH GOES ON", "LA PARTITA CONTINUA", "LA PARTIDA CONTINUA")
               : v.mode == M_SOLO ? in(l, "THE BATTLE GOES ON", "LA BATTAGLIA CONTINUA", "LA BATALLA CONTINUA")
                                  : in(l, "THE GAME WAITS", "IL GIOCO ASPETTA", "EL JUEGO ESPERA");
     } else if (v.mode != M_ONLINE) {
@@ -139,8 +139,8 @@ void titles(const View& v, const char*& title, const char*& sub) {
         sub = v.mode == M_SOLO ? in(l, "BACK TO THE LAUNCHER", "SI TORNA AL LAUNCHER", "VUELVES AL LAUNCHER")
                                : in(l, "THE BATTLE ENDS HERE", "LA BATTAGLIA FINISCE QUI", "LA BATALLA ACABA AQUI");
     } else {
-        title = v.host ? "END THE MATCH?" : "LEAVE THE MATCH?";
-        sub = v.host ? "YOU HOST: IT ENDS FOR EVERYONE" : "THE OTHERS PLAY ON";
+        title = v.host ? in(l, "END THE MATCH?", "CHIUDI LA PARTITA?", "ACABAR LA PARTIDA?") : in(l, "LEAVE THE MATCH?", "LASCI LA PARTITA?", "DEJAR LA PARTIDA?");
+        sub = v.host ? in(l, "YOU HOST: IT ENDS FOR EVERYONE", "OSPITI TU: FINISCE PER TUTTI", "ERES EL ANFITRION: ACABA PARA TODOS") : in(l, "THE OTHERS PLAY ON", "GLI ALTRI CONTINUANO", "LOS DEMAS SIGUEN");
     }
 }
 
@@ -249,7 +249,9 @@ std::string accented(const char* s, int lang) {
     static const char* const k_words[][3] = {{"SI", "S\xCC", "S\xCD"}, {"CAMARA", nullptr, "C\xC1MARA"}, {"MUSICA", nullptr, "M\xDASICA"},
                                              {"VIBRACION", nullptr, "VIBRACI\xD3N"}, {"APUNTAR CON RATON", nullptr, "APUNTAR CON RAT\xD3N"},
                                              {"CAMBIO AUTOMATICO", nullptr, "CAMBIO AUTOM\xC1TICO"},
-                                             {"LA BATALLA ACABA AQUI", nullptr, "LA BATALLA ACABA AQU\xCD"}, {"SALIR DEL JUEGO?", nullptr, "\xBFSALIR DEL JUEGO?"}};
+                                             {"LA BATALLA ACABA AQUI", nullptr, "LA BATALLA ACABA AQU\xCD"}, {"SALIR DEL JUEGO?", nullptr, "\xBFSALIR DEL JUEGO?"},
+                                             {"ACABAR LA PARTIDA?", nullptr, "\xBF""ACABAR LA PARTIDA?"}, {"DEJAR LA PARTIDA?", nullptr, "\xBF""DEJAR LA PARTIDA?"},
+                                             {"ERES EL ANFITRION: ACABA PARA TODOS", nullptr, "ERES EL ANFITRI\xD3N: ACABA PARA TODOS"}, {"LOS DEMAS SIGUEN", nullptr, "LOS DEM\xC1S SIGUEN"}};
     if (lang > 0)
         for (const auto& w : k_words) if (!strcmp(s, w[0]) && w[lang]) return w[lang];
     return s;

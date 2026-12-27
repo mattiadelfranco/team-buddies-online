@@ -23,6 +23,7 @@ static void closesocket(SOCKET s) { close(s); }
 #include "community.h"
 #include "http.h"
 #include "plat.h"
+#include "words.h"
 #include "recipe.h"
 #include "../runtime/settings.h"
 #include <algorithm>
@@ -47,7 +48,7 @@ typedef tbmap::Json Json;
 const char* const kServer = "https://maps.tbonline.it";
 const size_t kAnswer = 4u << 20;              // a JSON answer, at most
 const int kSignInSeconds = 300;               // how long the browser may take
-const wchar_t* const kNoAnswer = L"The maps server isn't answering. Try again in a while.";
+const wchar_t* const kNoAnswer = N_(L"The maps server isn't answering. Try again in a while.");
 
 std::mutex s_mutex;                           // what follows
 View s_view;
@@ -187,10 +188,10 @@ bool ask(const char* method, const std::string& url, const std::string& token, c
     json = Json();
     const bool whole = !strcmp(method, "PUT") ? send_file(method, url, token, body, kAnswer, r, nullptr) : http::send(method, url, token, body, body_json, kAnswer, r);
     status = r.status;
-    if (!whole || !tbmap::json_read(r.body, json)) { status = 0; err = kNoAnswer; return false; }
+    if (!whole || !tbmap::json_read(r.body, json)) { status = 0; err = T(kNoAnswer); return false; }
     if (status >= 200 && status < 300) return true;
-    err = status == 429 ? L"Too many requests. Wait a minute and try again." : status >= 500 ? L"The maps server has a problem. Try again in a while." : plain(json.get("message"), 200);
-    if (err.empty()) err = kNoAnswer;
+    err = status == 429 ? T(L"Too many requests. Wait a minute and try again.") : status >= 500 ? T(L"The maps server has a problem. Try again in a while.") : said(plain(json.get("message"), 200));
+    if (err.empty()) err = T(kNoAnswer);
     return false;
 }
 
@@ -220,9 +221,9 @@ void forget_sign_in() {
 // ask() as the author; a sign-in the server no longer knows is forgotten
 bool ask_signed(const char* method, const std::string& path, const std::string& body, Json& json, int& status, std::wstring& err, bool body_json = false) {
     const std::string t = token();
-    if (t.empty()) { err = L"Sign in first."; return false; }
+    if (t.empty()) { err = T(L"Sign in first."); return false; }
     if (ask(method, api(path), t, body, body_json, json, status, err)) return true;
-    if (status == 401) { forget_sign_in(); err = L"You were signed out. Sign in again."; }
+    if (status == 401) { forget_sign_in(); err = T(L"You were signed out. Sign in again."); }
     return false;
 }
 
@@ -308,7 +309,7 @@ bool put(const Bytes& package, const std::string& key, const std::wstring& inste
     }
     if (!instead_of.empty()) std::filesystem::rename(fs(dir + instead_of), fs(dir + instead_of + L".bak"), ec);
     if (ec || !write_file(dir + file, package.data(), package.size())) {
-        err = L"Couldn't write to the maps folder";
+        err = T(L"Couldn't write to the maps folder");
         return false;
     }
     got_set(key, sha(package.data(), package.size()));
@@ -327,7 +328,7 @@ struct Track { // the disc, open while a level is made
         f = path.empty() ? nullptr : plat::open_file(path, "rb");
         std::string e;
         disc = recipe::Disc(f);
-        if (!f || !disc.open(e)) { err = L"Choose your Team Buddies disc first, down in the corner"; return false; }
+        if (!f || !disc.open(e)) { err = T(L"Choose your Team Buddies disc first, down in the corner"); return false; }
         source = [this](recipe::u32 n, Bytes& out) { return disc.read(n, out); };
         return true;
     }
@@ -402,16 +403,16 @@ std::wstring do_get(const Entry& want, const std::wstring& instead_of) { // what
     Json j;
     int status;
     std::wstring err;
-    if (!ask("GET", api("maps/" + want.id), "", "", false, j, status, err)) return status == 404 ? L"This map is no longer in the catalogue" : err;
+    if (!ask("GET", api("maps/" + want.id), "", "", false, j, status, err)) return status == 404 ? T(L"This map is no longer in the catalogue") : err;
     Entry e; // as it is now: a newer version may be out
-    if (!entry(j, e) || e.key != want.key) return kNoAnswer;
+    if (!entry(j, e) || e.key != want.key) return T(kNoAnswer);
     { Lock l(s_mutex); s_view.total = e.recipe_size + e.media_size; }
     Track disc;
     if (!disc.open(err)) return err;
     http::Reply r;
     if (!send_file("GET", api("maps/" + e.id + "/versions/" + std::to_string(e.version) + "/recipe"), "", "", recipe::MAX_RECIPE_BYTES, r, &s_done) || r.status != 200)
-        return kNoAnswer;
-    if (sha(r.body.data(), r.body.size()) != e.recipe) return L"The map didn't arrive whole. Try again.";
+        return T(kNoAnswer);
+    if (sha(r.body.data(), r.body.size()) != e.recipe) return T(L"The map didn't arrive whole. Try again.");
     bool answered = true;
     const recipe::Fetch fetch = [&](const recipe::Media& m, Bytes& out) {
         http::Reply f;
@@ -422,12 +423,12 @@ std::wstring do_get(const Entry& want, const std::wstring& instead_of) { // what
     Bytes package;
     std::string why;
     if (!recipe::build(Bytes(r.body.begin(), r.body.end()), disc.source, fetch, package, why))
-        return answered ? L"The map couldn't be put together: " + plat::from_utf8(why) : std::wstring(kNoAnswer);
+        return answered ? TF(L"The map couldn't be put together: {0}", {said(why)}) : std::wstring(T(kNoAnswer));
     tbmap::Map m;
     if (sha(package.data(), package.size()) != e.package || !tbmap::parse(package, "", m, why) || m.id != e.key)
-        return L"The map is not the one that was approved: it was left out";
+        return T(L"The map is not the one that was approved: it was left out");
     if (!put(package, e.key, instead_of, err)) return err;
-    return L"Got " + e.name + L": play it here, or from Maps";
+    return TF(L"Got {0}: play it here, or from Maps", {e.name});
 }
 
 // ---------------------------------------------------------------- the account
@@ -507,7 +508,7 @@ struct Listener { // 127.0.0.1, any port: the browser brings the sign-in's code 
 
 std::wstring do_sign_in(int run) { // what to say when it did not work; "" signed in, or cancelled
     Listener in;
-    if (!in.open()) return L"Couldn't start the sign-in";
+    if (!in.open()) return T(L"Couldn't start the sign-in");
     std::random_device rd; // the system's generator on every platform the launcher runs on
     u8 secret[32];
     for (int i = 0; i < 32; i += 4) { const unsigned v = rd(); memcpy(secret + i, &v, 4); }
@@ -521,12 +522,12 @@ std::wstring do_sign_in(int run) { // what to say when it did not work; "" signe
     std::string code;
     while (code.empty()) {
         if (s_sign_run != run) return L"";
-        if (std::chrono::steady_clock::now() > until) return L"The sign-in took too long. Try again.";
+        if (std::chrono::steady_clock::now() > until) return T(L"The sign-in took too long. Try again.");
         if (!Listener::ready(in.s, 250)) continue;
         const std::string q = in.query();
-        if (q == "error=blocked") return L"This account is blocked";
+        if (q == "error=blocked") return T(L"This account is blocked");
         if (q == "error=cancelled") return L"";
-        if (q.rfind("error=", 0) == 0) return L"Discord didn't answer. Try again.";
+        if (q.rfind("error=", 0) == 0) return T(L"Discord didn't answer. Try again.");
         if (q.rfind("code=", 0) == 0 && q.size() == 5 + 48 && q.find_first_not_of(kId, 5) == std::string::npos) code = q.substr(5);
     }
     Json j;
@@ -535,7 +536,7 @@ std::wstring do_sign_in(int run) { // what to say when it did not work; "" signe
     if (!ask("POST", api("auth/token"), "", "{\"code\":\"" + code + "\",\"verifier\":\"" + verifier + "\"}", true, j, status, err)) return err;
     const Json* t = j.get("token");
     if (!t || t->kind != Json::STR || t->str.empty() || t->str.size() > 256 ||
-        std::any_of(t->str.begin(), t->str.end(), [](char c) { return c <= ' ' || c > '~'; })) return kNoAnswer;
+        std::any_of(t->str.begin(), t->str.end(), [](char c) { return c <= ' ' || c > '~'; })) return T(kNoAnswer);
     if (s_sign_run != run) return L"";
     const bool kept = plat::write_secret(token_path(), t->str);
     {
@@ -544,7 +545,7 @@ std::wstring do_sign_in(int run) { // what to say when it did not work; "" signe
         s_view.signed_in = true;
         s_view.who = plain(j.get("name"), 64);
         take_nick(j);
-        if (!kept) s_news = L"Signed in, until the launcher closes: the sign-in couldn't be saved";
+        if (!kept) s_news = T(L"Signed in, until the launcher closes: the sign-in couldn't be saved");
     }
     refresh_mine();
     return L"";
@@ -599,13 +600,13 @@ std::wstring do_make(const std::wstring& file, const std::wstring& name) {
     std::wstring path, err;
     { Lock l(s_mutex); path = s_files.maps + file; }
     Bytes b;
-    if (!read_file(path, b, tbmap::MAX_PACKAGE_BYTES)) return L"The map can't be read";
+    if (!read_file(path, b, tbmap::MAX_PACKAGE_BYTES)) return T(L"The map can't be read");
     Track disc;
     if (!disc.open(err)) return err;
     recipe::Made made;
     tbmap::Map m;
     std::string why;
-    if (!tbmap::parse(b, "", m, why) || !recipe::make(b, disc.source, made, why)) return L"This map can't be shared: " + plat::from_utf8(why);
+    if (!tbmap::parse(b, "", m, why) || !recipe::make(b, disc.source, made, why)) return TF(L"This map can't be shared: {0}", {said(why)});
     Share s;
     s.key = m.id;
     s.name = name;
@@ -644,20 +645,20 @@ std::wstring do_send() {
         Json j;
         int status = 0;
         std::wstring err;
-        if (ask_signed("POST", path, body, j, status, err)) return name + L" was sent: you'll see here when it's checked";
+        if (ask_signed("POST", path, body, j, status, err)) return TF(L"{0} was sent: you'll see here when it's checked", {name});
         const Json* missing = j.get("missing");
         if (status != 409 || !missing) return err;
         for (const Json& x : missing->arr) {
             const std::string s = word(&x, kHex, 64, 64);
             const auto f = std::find_if(media.begin(), media.end(), [&](const auto& m) { return m.first == s; });
-            if (f == media.end()) return kNoAnswer;
+            if (f == media.end()) return T(kNoAnswer);
             Json a;
             if (!ask_signed("PUT", "media/" + s, std::string(f->second.begin(), f->second.end()), a, status, err)) return err;
             s_done += (long long)f->second.size();
             changed();
         }
     }
-    return kNoAnswer;
+    return T(kNoAnswer);
 }
 
 // ---------------------------------------------------------------- who approves
@@ -667,13 +668,13 @@ std::wstring do_review(const std::wstring& path) {
     std::vector<std::pair<std::string, Bytes>> files;
     std::string why;
     std::wstring err;
-    if (!read_file(path, b, tbmap::MAX_PACKAGE_BYTES + (1u << 20)) || !tbmap::unzip(b, files, why)) return L"This file to check can't be read";
+    if (!read_file(path, b, tbmap::MAX_PACKAGE_BYTES + (1u << 20)) || !tbmap::unzip(b, files, why)) return T(L"This file to check can't be read");
     const auto find = [&](const std::string& n) -> const Bytes* {
         for (const auto& f : files) if (f.first == n) return &f.second;
         return nullptr;
     };
     const Bytes* rec = find("recipe.tbrecipe");
-    if (!rec) return L"This file to check can't be read";
+    if (!rec) return T(L"This file to check can't be read");
     Track disc;
     if (!disc.open(err)) return err;
     const recipe::Fetch fetch = [&](const recipe::Media& m, Bytes& out) {
@@ -689,8 +690,8 @@ std::wstring do_review(const std::wstring& path) {
         r.name = plat::from_utf8(m.name);
         r.author = plat::from_utf8(m.author);
         r.key = m.id;
-        if (!recipe::is_clean(*rec, disc.source, fetch, why)) r.problem = L"It holds data of the disc, or it wasn't made by the launcher: " + plat::from_utf8(why);
-    } else r.problem = L"It can't be put together: " + plat::from_utf8(why);
+        if (!recipe::is_clean(*rec, disc.source, fetch, why)) r.problem = TF(L"It holds data of the disc, or it wasn't made by the launcher: {0}", {said(why)});
+    } else r.problem = TF(L"It can't be put together: {0}", {said(why)});
     Lock l(s_mutex);
     s_review_package = std::move(package);
     s_view.review = r;
@@ -720,7 +721,7 @@ void do_revoked() {
         std::string key;
         { Lock l(s_mutex); for (const auto& g : s_got) if (g.second == s) key = g.first; s_maps_changed = true; }
         if (!key.empty()) got_set(key, "");
-        news(L"A map was taken down from the community and turned off: " + f);
+        news(TF(L"A map was taken down from the community and turned off: {0}", {f}));
     }
 }
 } // namespace
@@ -773,7 +774,7 @@ void report(const std::string& id, const std::string& reason) {
         Json j;
         int status;
         std::wstring err;
-        news(ask("POST", api("maps/" + id + "/reports"), "", "{\"reason\":\"" + reason + "\"}", true, j, status, err) ? L"Thank you: someone will look at it" : err);
+        news(ask("POST", api("maps/" + id + "/reports"), "", "{\"reason\":\"" + reason + "\"}", true, j, status, err) ? T(L"Thank you: someone will look at it") : err);
     });
 }
 
@@ -809,7 +810,7 @@ void delete_account() {
         std::wstring err;
         const bool ok = ask_signed("DELETE", "me", "", j, status, err);
         if (ok) forget_sign_in();
-        job_end(ok ? L"Your account and its maps are gone from the server" : err);
+        job_end(ok ? T(L"Your account and its maps are gone from the server") : err);
     });
 }
 void set_nick(const std::string& nick) { // settings_nickname's letters, and of those the page's: nothing to escape
@@ -892,7 +893,7 @@ void withdraw(const std::string& id) {
         int status;
         std::wstring err;
         const bool ok = ask_signed("DELETE", "maps/" + id, "", j, status, err);
-        job_end(ok ? L"The map is no longer in the catalogue" : err);
+        job_end(ok ? T(L"The map is no longer in the catalogue") : err);
         refresh_mine();
     });
 }
@@ -911,7 +912,7 @@ void review_try(const std::wstring& instead_of) {
         name = s_view.review.name;
         s_view.review_ready = false;
     }
-    news(put(package, key, instead_of, err) ? name + L" is in Maps: play it from there" : err);
+    news(put(package, key, instead_of, err) ? TF(L"{0} is in Maps: play it from there", {name}) : err);
 }
 void review_drop() {
     Lock l(s_mutex);

@@ -2,7 +2,8 @@
 # check.sh - the repository's checks, the same in the Git hooks and in CI; none of them needs the disc image.
 #   tools/check.sh fast   seconds: nothing from the game in the commit, shell and Python syntax, shader includes
 #                         made from the HLSL at hand, the agent contract files (present, AGENTS.md under 4 KiB,
-#                         the paths they name exist) (the pre-commit hook)
+#                         the paths they name exist), the launcher's words in every language (tools/check_words.py)
+#                         (the pre-commit hook)
 #   tools/check.sh full   fast, then every C++ source the Linux and macOS builds compile (recompiler, server, runtime,
 #                         launcher), syntax only and with warnings as errors
 #                         (the pre-push hook and CI), and the boundaries of tools/arch_policy.json (tools/check_arch.py,
@@ -91,6 +92,9 @@ for doc in ("AGENTS.md", "CONTEXT.md"):
 sys.exit(0 if ok else 1)
 PY
 
+echo "=== the launcher's words, in every language"
+"$PYTHON" -B tools/check_words.py || fail "launcher/words.inc"
+
 if [ "$MODE" = fast ]; then
     [ "$FAILED" = 0 ] && echo "=== fast: ok" || echo "=== fast: FAILED"
     exit "$FAILED"
@@ -142,7 +146,7 @@ check "runtime without the game's code" "-DTB_ENGINE -Ithird_party/SDL3/include 
 check "the game's code library" "-ffreestanding -nostdinc -Iruntime/module/include -Iruntime -I$TMP/module" runtime/module/module.cpp
 
 check launcher "-Ithird_party/SDL3/include -Ilauncher -Iruntime -Ithird_party/stb -DTB_FONT_DIR=\"fonts\" -DTB_CHANGELOG=\"CHANGELOG.md\"" \
-    launcher/app.cpp launcher/ui.cpp launcher/look.cpp launcher/update_common.cpp launcher/online.cpp launcher/first_start.cpp launcher/recipe.cpp launcher/community.cpp launcher/community_page.cpp launcher/account_page.cpp launcher/music.cpp launcher/linux/*.cpp runtime/settings.cpp runtime/tbmap.cpp runtime/tbmap_level.cpp runtime/mp3.cpp runtime/discord_ipc.cpp runtime/sdl/app_icon.cpp
+    launcher/app.cpp launcher/ui.cpp launcher/look.cpp launcher/update_common.cpp launcher/online.cpp launcher/first_start.cpp launcher/recipe.cpp launcher/community.cpp launcher/community_page.cpp launcher/account_page.cpp launcher/music.cpp launcher/words.cpp launcher/linux/*.cpp runtime/settings.cpp runtime/tbmap.cpp runtime/tbmap_level.cpp runtime/mp3.cpp runtime/discord_ipc.cpp runtime/sdl/app_icon.cpp
 
 echo "=== architecture boundaries (tools/arch_policy.json)"
 "$PYTHON" -B -m unittest discover -s tools/tests -q 2>&1 | tail -n 1 | grep -qx OK \

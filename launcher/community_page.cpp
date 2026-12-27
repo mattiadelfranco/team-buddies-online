@@ -3,6 +3,7 @@
 #include "community.h"
 #include "look.h"
 #include "plat.h"
+#include "words.h"
 #include <algorithm>
 #include <cmath>
 #include <cwchar>
@@ -16,12 +17,12 @@ enum { ID_CM = 20000, ID_CM_TAB, ID_CM_SEARCH, ID_CM_MODE, ID_CM_SORT, ID_CM_MOR
        ID_CM_SIGN, ID_CM_NO, ID_CM_YES, ID_CM_WHY, ID_CM_BAR, ID_CM_CLEAR, ID_CM_GRAPHICS, ID_CM_MAKE,
        ID_CM_ROW = 21000 }; // + 4 * row: its button, a second one, the row
 
-const std::vector<std::wstring> kModes = {L"All modes", L"Death Match", L"Bomb Ball", L"Domination", L"Capture"};
+const std::vector<const wchar_t*> kModes = {N_(L"All modes"), N_(L"Death Match"), N_(L"Bomb Ball"), N_(L"Domination"), N_(L"Capture")};
 const char* const kModeKeys[] = {"", "deathmatch", "bombball", "domination", "capture"};
-const std::vector<std::wstring> kGraphics = {L"All graphics", L"SD graphics", L"HD graphics"};
+const std::vector<const wchar_t*> kGraphics = {N_(L"All graphics"), N_(L"SD graphics"), N_(L"HD graphics")};
 const char* const kGraphicsKeys[] = {"", "sd", "hd"};
-const std::vector<std::wstring> kSorts = {L"Newest", L"Most downloaded"};
-const std::vector<std::wstring> kReasons = {L"It doesn't work", L"It uses someone else's pictures or music", L"It's offensive", L"Something else"};
+const std::vector<const wchar_t*> kSorts = {N_(L"Newest"), N_(L"Most downloaded")};
+const std::vector<const wchar_t*> kReasons = {N_(L"It doesn't work"), N_(L"It uses someone else's pictures or music"), N_(L"It's offensive"), N_(L"Something else")};
 const char* const kReasonKeys[] = {"broken", "copyright", "offensive", "other"};
 
 int s_tab;                     // 0 Get maps, 1 Downloaded, 2 Share yours
@@ -51,7 +52,7 @@ void search(const char* mode, const char* graphics, bool popular) {
 std::wstring modes(const CommunityApp& a, const Entry& e) {
     std::wstring s;
     for (int i = 1; i < 5; i++)
-        if (std::find(e.modes.begin(), e.modes.end(), kModeKeys[i]) != e.modes.end()) s += (s.empty() ? L"" : L", ") + kModes[(size_t)i];
+        if (std::find(e.modes.begin(), e.modes.end(), kModeKeys[i]) != e.modes.end()) s += (s.empty() ? L"" : L", ") + std::wstring(T(kModes[(size_t)i]));
     return s.empty() && e.base >= 0 ? a.base_type(e.base) : s;
 }
 std::wstring count(int n, const wchar_t* one, const wchar_t* more) { return std::to_wstring(n) + (n == 1 ? one : more); }
@@ -88,12 +89,12 @@ float act_button(const CommunityApp& a, const View& v, const Entry& e, int id, R
     using namespace ui;
     if (v.job == community::GETTING && v.job_key == e.key) {
         const Rc b = {r.r() - 104, r.y, 104, r.h};
-        text(L"Getting it", {b.x, b.y + b.h / 2 - 18, b.w, 18}, F_BODY_SMALL, col::on_surface_variant);
+        text(T(L"Getting it"), {b.x, b.y + b.h / 2 - 18, b.w, 18}, F_BODY_SMALL, col::on_surface_variant);
         bar({b.x, b.y + b.h / 2 + 6, b.w, 4}, v);
         return b.w;
     }
     const Act what = act_of(a, e);
-    const wchar_t* label = what == A_PLAY ? L"Play" : what == A_UPDATE ? L"Update" : big ? L"Get this map" : L"Get";
+    const wchar_t* label = what == A_PLAY ? T(L"Play") : what == A_UPDATE ? T(L"Update") : big ? T(L"Get this map") : T(L"Get");
     const wchar_t glyph = what == A_PLAY ? ic::play : ic::download;
     const float w = text_width(label, F_LABEL) + 26 + 48;
     const Rc b = {big ? r.x : r.r() - w, r.y, w, r.h};
@@ -161,29 +162,29 @@ void explore(const CommunityApp& a, const View& v) {
     look::field(box, s_typing);
     const bool typed = !s_text.empty() || s_typing;
     icon(ic::search, {box.x + 10, box.y, 24, box.h}, col::on_surface_variant);
-    text(typed ? plat::from_utf8(s_text) + (s_typing ? L"|" : L"") : L"Name or author", {box.x + 40, box.y, box.w - 40 - (s_text.empty() ? 8 : 44), box.h}, F_BODY,
+    text(typed ? plat::from_utf8(s_text) + (s_typing ? L"|" : L"") : T(L"Name or author"), {box.x + 40, box.y, box.w - 40 - (s_text.empty() ? 8 : 44), box.h}, F_BODY,
          typed ? col::on_surface : col::on_surface_variant);
     if (!s_text.empty() && icon_button(ID_CM_CLEAR, {box.r() - 44, box.y, 44, 44}, ic::close)) {
         s_text.clear();
         again();
     }
-    if (dropdown(ID_CM_MODE, {box.r() + 12, y, mode_w, 44}, kModes, mode)) again();
-    if (dropdown(ID_CM_GRAPHICS, {box.r() + 24 + mode_w, y, graphics_w, 44}, kGraphics, graphics)) again();
-    if (dropdown(ID_CM_SORT, {box.r() + 36 + mode_w + graphics_w, y, sort_w, 44}, kSorts, sort)) again();
+    if (dropdown(ID_CM_MODE, {box.r() + 12, y, mode_w, 44}, TV(kModes), mode)) again();
+    if (dropdown(ID_CM_GRAPHICS, {box.r() + 24 + mode_w, y, graphics_w, 44}, TV(kGraphics), graphics)) again();
+    if (dropdown(ID_CM_SORT, {box.r() + 36 + mode_w + graphics_w, y, sort_w, 44}, TV(kSorts), sort)) again();
     y += 58;
     look::use_ground();
     if (!a.can_make) {
-        note({x, y, w, 44}, L"Choose your Team Buddies disc, down in the corner, to get maps: each one is put together from it.");
+        note({x, y, w, 44}, T(L"Choose your Team Buddies disc, down in the corner, to get maps: each one is put together from it."));
         y += 56;
     }
     if (v.maps.empty()) {
         const Rc r = {x, y, w, 110};
         if (!v.error.empty()) {
-            nothing(r, L"No maps to show", v.error);
-            if (button_tonal(ID_CM_AGAIN, {x + w / 2 - 70, y + 124, 140, 40}, L"Try again", ic::sync)) community::list(s_asked);
-        } else if (v.loading || !v.asked) text(L"Asking the maps server\u2026", {x, y, w, 40}, F_BODY, col::on_surface_variant);
-        else if (s_asked.text.empty() && s_asked.mode.empty() && s_asked.graphics.empty()) nothing(r, L"No maps yet", L"Be the first: send one of yours from Share yours.");
-        else nothing(r, L"No map like that", L"Try another name, all modes or all graphics.");
+            nothing(r, T(L"No maps to show"), v.error);
+            if (button_tonal(ID_CM_AGAIN, {x + w / 2 - 70, y + 124, 140, 40}, T(L"Try again"), ic::sync)) community::list(s_asked);
+        } else if (v.loading || !v.asked) text(T(L"Asking the maps server\u2026"), {x, y, w, 40}, F_BODY, col::on_surface_variant);
+        else if (s_asked.text.empty() && s_asked.mode.empty() && s_asked.graphics.empty()) nothing(r, T(L"No maps yet"), T(L"Be the first: send one of yours from Share yours."));
+        else nothing(r, T(L"No map like that"), T(L"Try another name, all modes or all graphics."));
         return;
     }
     const Rc view = {x, y, w, bottom - y - 12};
@@ -204,13 +205,13 @@ void explore(const CommunityApp& a, const View& v) {
         const bool here = local(a, e.key) != nullptr;
         picture(a, {r.x + 12, r.y + 10, ph * 4 / 3, ph}, e.base, here ? e.key : "", e.name);
         a.fit(e.name, {tx, r.y + 5, tw, 24}, F_TITLE, col::on_surface);
-        a.fit(modes(a, e) + L"  \u00B7  by " + e.author, {tx, r.y + 29, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
-        a.fit((e.base >= 0 ? L"Based on " + a.map_name(e.base) + L"  \u00B7  " : L"") + count(e.downloads, L" download", L" downloads"),
+        a.fit(modes(a, e) + T(L"  \u00B7  by ") + e.author, {tx, r.y + 29, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
+        a.fit((e.base >= 0 ? TF(L"Based on {0}", {a.map_name(e.base)}) + L"  \u00B7  " : L"") + count(e.downloads, T(L" download"), T(L" downloads")),
               {tx, r.y + 48, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
         if (hovered(view) && clicked(id + 2, open)) { s_open = e.id; s_typing = false; request_frame(); }
     }
     look::use_ground();
-    if (v.more && button_text(ID_CM_MORE, {x + w / 2 - 80, view.y + row_h * (float)v.maps.size() - s_scroll, 160, 40}, v.loading ? L"Asking\u2026" : L"Show more", 0, !v.loading))
+    if (v.more && button_text(ID_CM_MORE, {x + w / 2 - 80, view.y + row_h * (float)v.maps.size() - s_scroll, 160, 40}, v.loading ? T(L"Asking\u2026") : T(L"Show more"), 0, !v.loading))
         community::list_more();
     pop_clip();
 }
@@ -218,7 +219,7 @@ void explore(const CommunityApp& a, const View& v) {
 void map_page(const CommunityApp& a, const View& v, const Entry& e) {
     using namespace ui;
     const float x = a.page.x, w = a.page.w;
-    if (button_text(ID_CM_BACK, {x - 16, 32, 200, 36}, L"Back to the maps", ic::back) || in.escape) { s_open.clear(); request_frame(); return; }
+    if (button_text(ID_CM_BACK, {x - 16, 32, 200, 36}, T(L"Back to the maps"), ic::back) || in.escape) { s_open.clear(); request_frame(); return; }
     const CommunityMap* here = local(a, e.key);
     const float pw = 320, ph = 240, tx = x + pw + 28, tw = w - pw - 28;
     fill({x - 3, 81, pw + 6, ph + 6}, kInk, 11);
@@ -227,48 +228,48 @@ void map_page(const CommunityApp& a, const View& v, const Entry& e) {
     if (!here && e.base >= 0) { // its own is made when it is put together
         const Rc c = {x + 8, 84 + ph - 34, pw - 16, 26};
         fill(c, col::surface, 8);
-        a.fit(L"The game's map it is based on", {c.x + 10, c.y + 4, c.w - 20, 18}, F_LABEL_SMALL, col::on_surface);
+        a.fit(T(L"The game's map it is based on"), {c.x + 10, c.y + 4, c.w - 20, 18}, F_LABEL_SMALL, col::on_surface);
     }
     look::use_ground();
     float y = 80;
     const float nh = std::min(text_height(e.name, F_HEADLINE, tw), 88.0f);
     a.fit(e.name, {tx, y, tw, nh}, F_HEADLINE, col::on_surface);
     y += nh + 2;
-    a.fit(L"by " + e.author + L"  \u00B7  version " + std::to_wstring(e.version) + (e.date.empty() ? L"" : L"  \u00B7  " + plat::from_utf8(e.date)), {tx, y, tw, 22}, F_BODY, col::on_surface_variant);
+    a.fit(TF(L"by {0}  \u00B7  version {1}", {e.author, std::to_wstring(e.version)}) + (e.date.empty() ? L"" : L"  \u00B7  " + plat::from_utf8(e.date)), {tx, y, tw, 22}, F_BODY, col::on_surface_variant);
     y += 34;
     const float cw = graphics_chip(tx + text_width(e.hd ? L"HD" : L"SD", F_LABEL_SMALL) + 20, y + 10, e.hd);
-    a.fit(e.hd ? L"Made for the HD graphics. It plays without them too." : L"Made for the original graphics", {tx + cw + 8, y, tw - cw - 8, 20}, F_BODY_SMALL, col::on_surface);
+    a.fit(e.hd ? T(L"Made for the HD graphics. It plays without them too.") : T(L"Made for the original graphics"), {tx + cw + 8, y, tw - cw - 8, 20}, F_BODY_SMALL, col::on_surface);
     y += 26;
-    const std::wstring size = size_of(e.media_size + e.recipe_size) + L"  \u00B7  " + count(e.downloads, L" download", L" downloads");
+    const std::wstring size = size_of(e.media_size + e.recipe_size) + L"  \u00B7  " + count(e.downloads, T(L" download"), T(L" downloads"));
     const auto fact = [&](wchar_t glyph, const std::wstring& s) {
         icon(glyph, {tx, y, 20, 20}, col::on_surface);
         a.fit(s, {tx + 28, y, tw - 28, 20}, F_BODY_SMALL, col::on_surface);
         y += 23;
     };
     fact(ic::battle, modes(a, e));
-    if (e.base >= 0) fact(ic::map, L"Based on " + a.map_name(e.base));
-    if (e.media_size) fact(ic::image, L"Has its own pictures or music");
+    if (e.base >= 0) fact(ic::map, TF(L"Based on {0}", {a.map_name(e.base)}));
+    if (e.media_size) fact(ic::image, T(L"Has its own pictures or music"));
     fact(ic::download, size);
     y = std::max(y + 14, 284.0f);
     const float bw = act_button(a, v, e, ID_CM_GET, {tx, y, tw, 40}, true);
     const bool getting = v.job == community::GETTING && v.job_key == e.key;
-    if (button_text(ID_CM_REPORT, {getting ? tx : tx + bw + 8, y, 90, 40}, L"Report")) {
+    if (button_text(ID_CM_REPORT, {getting ? tx : tx + bw + 8, y, 90, 40}, T(L"Report"))) {
         s_dialog = D_REPORT;
         s_reason = 0;
         s_about = e.id;
         s_about_name = e.name;
     }
     y = 344;
-    if (!a.can_make) { note({x, y, w, 44}, L"Choose your Team Buddies disc, down in the corner, to get this map: it is put together from it."); y += 56; }
+    if (!a.can_make) { note({x, y, w, 44}, T(L"Choose your Team Buddies disc, down in the corner, to get this map: it is put together from it.")); y += 56; }
     else if (here && community::got(e.key).empty() && !here->host) {
-        note({x, y, w, 44}, L"You have a map of your own with this id. Play starts yours.");
-        if (button_text(ID_CM_ROW - 1, {x + w - 170, y + 4, 160, 36}, L"Get this one", 0, v.job == community::NONE)) { s_dialog = D_REPLACE; s_about = e.id; s_about_name = e.name; }
+        note({x, y, w, 44}, T(L"You have a map of your own with this id. Play starts yours."));
+        if (button_text(ID_CM_ROW - 1, {x + w - 170, y + 4, 160, 36}, T(L"Get this one"), 0, v.job == community::NONE)) { s_dialog = D_REPLACE; s_about = e.id; s_about_name = e.name; }
         y += 56;
     }
-    const std::wstring says = e.description.empty() ? L"The author wrote nothing about it." : e.description;
+    const std::wstring says = e.description.empty() ? T(L"The author wrote nothing about it.") : e.description;
     const Rc c = {x, y, w, std::min(a.page.b() - y - 16, text_height(says, F_BODY, w - 40) + 60)};
     look::board(c);
-    head(c.x + 18, c.y + 12, ic::chat, L"What the author says");
+    head(c.x + 18, c.y + 12, ic::chat, T(L"What the author says"));
     a.fit(says, {c.x + 20, c.y + 42, c.w - 40, c.h - 56}, F_BODY, col::on_surface);
 }
 
@@ -279,8 +280,8 @@ void downloaded(const CommunityApp& a, const View& v) {
     std::vector<const CommunityMap*> rows;
     for (const CommunityMap& m : a.maps) if (!community::got(m.id).empty()) rows.push_back(&m);
     if (rows.empty()) {
-        nothing({x, y, w, 110}, L"Nothing downloaded yet", L"The maps you get from the Community show here, ready to play.");
-        if (button_tonal(ID_CM_MAKE, {x + w / 2 - 80, y + 124, 160, 40}, L"Get maps", ic::download)) { s_tab = 0; request_frame(); }
+        nothing({x, y, w, 110}, T(L"Nothing downloaded yet"), T(L"The maps you get from the Community show here, ready to play."));
+        if (button_tonal(ID_CM_MAKE, {x + w / 2 - 80, y + 124, 160, 40}, T(L"Get maps"), ic::download)) { s_tab = 0; request_frame(); }
         return;
     }
     const Rc view = {x, y, w, a.page.b() - y - 12};
@@ -300,7 +301,7 @@ void downloaded(const CommunityApp& a, const View& v) {
         right -= 6;
         const auto e = std::find_if(v.maps.begin(), v.maps.end(), [&](const Entry& o) { return o.key == m.id; });
         if (e != v.maps.end() && act_of(a, *e) == A_UPDATE) right -= act_button(a, v, *e, id + 2, {right - 160, by, 160, 40}, false) + 8;
-        if (button_tonal(id, {right - 104, by, 104, 40}, L"Play", ic::play, a.can_play)) a.play(m.id);
+        if (button_tonal(id, {right - 104, by, 104, 40}, T(L"Play"), ic::play, a.can_play)) a.play(m.id);
         right -= 104 + 10;
         const float ph = r.h - 20, tx = r.x + 12 + ph * 4 / 3 + 18, tw = right - tx;
         picture(a, {r.x + 12, r.y + 8, ph * 4 / 3, ph}, m.base, m.id, m.name);
@@ -316,30 +317,30 @@ void my_maps(const CommunityApp& a, const View& v) {
     const float x = a.page.x, w = a.page.w;
     float y = 122;
     if (!v.signed_in || (v.mine.empty() && !v.mine_loading)) { // how it goes, until one was sent
-        static const struct { wchar_t glyph; const wchar_t *title, *sub; } k_steps[] = {{ic::edit, L"1. Make it", L"In Maps, or bring a file."},
-            {ic::upload, L"2. Send it", L"From this page."}, {ic::check, L"3. It's checked", L"Then everyone can get it."}};
+        static const struct { wchar_t glyph; const wchar_t *title, *sub; } k_steps[] = {{ic::edit, N_(L"1. Make it"), N_(L"In Maps, or bring a file.")},
+            {ic::upload, N_(L"2. Send it"), N_(L"From this page.")}, {ic::check, N_(L"3. It's checked"), N_(L"Then everyone can get it.")}};
         look::board({x, y, w, 76});
         for (int i = 0; i < 3; i++) {
             const float sx = x + 20 + (float)i * (w - 24) / 3;
             icon(k_steps[i].glyph, {sx, y + 12, 28, 46}, col::on_surface, F_ICON_LARGE);
-            text(k_steps[i].title, {sx + 40, y + 12, (w - 24) / 3 - 44, 22}, F_BUTTON, col::on_surface);
-            text(k_steps[i].sub, {sx + 40, y + 35, (w - 24) / 3 - 44, 20}, F_BODY_SMALL, col::on_surface_variant);
+            text(T(k_steps[i].title), {sx + 40, y + 12, (w - 24) / 3 - 44, 22}, F_BUTTON, col::on_surface);
+            text(T(k_steps[i].sub), {sx + 40, y + 35, (w - 24) / 3 - 44, 20}, F_BODY_SMALL, col::on_surface_variant);
         }
         look::use_ground();
         y += 88;
     }
     if (!v.signed_in) {
-        const std::wstring says = v.signing_in ? L"Discord asks whether Team Buddies Online may know your name and email. When it's done, come back here."
-            : L"With your Discord account, in your browser. Players see your nickname on your maps, or your Discord name until you pick one.\n\n"
-              L"Your email is only for writing to you about them: nobody else sees it, and you can delete the account whenever you want. Getting and playing maps needs no account.";
+        const std::wstring says = v.signing_in ? T(L"Discord asks whether Team Buddies Online may know your name and email. When it's done, come back here.")
+            : T(L"With your Discord account, in your browser. Players see your nickname on your maps, or your Discord name until you pick one.\n\n"
+              L"Your email is only for writing to you about them: nobody else sees it, and you can delete the account whenever you want. Getting and playing maps needs no account.");
         const float sh = text_height(says, F_BODY, w - 48);
         const Rc c = {x, y, w, sh + 54 + 76};
         look::board(c);
-        text(v.signing_in ? L"Go on in your browser" : L"Sign in to share your maps", {c.x + 24, c.y + 20, c.w - 48, 28}, F_TITLE_LARGE, col::on_surface);
+        text(v.signing_in ? T(L"Go on in your browser") : T(L"Sign in to share your maps"), {c.x + 24, c.y + 20, c.w - 48, 28}, F_TITLE_LARGE, col::on_surface);
         text(says, {c.x + 24, c.y + 54, c.w - 48, sh + 1}, F_BODY, col::on_surface_variant, A_LEFT, true);
         const Rc b = {c.x + 24, c.b() - 62, 210, 40};
-        if (v.signing_in) { if (button_text(ID_CM_SIGN, {b.x - 12, b.y, 100, 40}, L"Cancel")) community::sign_in_cancel(); }
-        else if (button_filled(ID_CM_SIGN, b, L"Sign in with Discord")) community::sign_in();
+        if (v.signing_in) { if (button_text(ID_CM_SIGN, {b.x - 12, b.y, 100, 40}, T(L"Cancel"))) community::sign_in_cancel(); }
+        else if (button_filled(ID_CM_SIGN, b, T(L"Sign in with Discord"))) community::sign_in();
         return;
     }
     const bool idle = v.job == community::NONE;
@@ -351,7 +352,7 @@ void my_maps(const CommunityApp& a, const View& v) {
     }
     if (!v.mine_error.empty()) {
         note({x, y, w, 44}, v.mine_error);
-        if (button_text(ID_CM_AGAIN, {x + w - 120, y + 4, 110, 36}, L"Try again", 0, !v.mine_loading)) community::refresh_mine();
+        if (button_text(ID_CM_AGAIN, {x + w - 120, y + 4, 110, 36}, T(L"Try again"), 0, !v.mine_loading)) community::refresh_mine();
         y += 56;
     }
     // what was shared, the newest first, then the levels on this machine that were not
@@ -363,10 +364,10 @@ void my_maps(const CommunityApp& a, const View& v) {
         if (!shared && !m.host && community::got(m.id).empty()) rows.push_back({nullptr, &m});
     }
     if (rows.empty()) {
-        if (v.mine_loading) text(L"Asking the maps server\u2026", {x, y, w, 40}, F_BODY, col::on_surface_variant);
+        if (v.mine_loading) text(T(L"Asking the maps server\u2026"), {x, y, w, 40}, F_BODY, col::on_surface_variant);
         else {
-            nothing({x, y, w, 110}, L"No maps to share yet", L"The ones you make in Maps show here, ready to be sent.");
-            if (button_tonal(ID_CM_MAKE, {x + w / 2 - 80, y + 124, 160, 40}, L"Go to Maps", ic::map)) a.make();
+            nothing({x, y, w, 110}, T(L"No maps to share yet"), T(L"The ones you make in Maps show here, ready to be sent."));
+            if (button_tonal(ID_CM_MAKE, {x + w / 2 - 80, y + 124, 160, 40}, T(L"Go to Maps"), ic::map)) a.make();
         }
         return;
     }
@@ -382,7 +383,7 @@ void my_maps(const CommunityApp& a, const View& v) {
         const Row& o = rows[i];
         if (i == 0 || i == sent) {
             look::use_ground();
-            head(x, at + 3, i < sent ? ic::globe : ic::upload, i < sent ? L"Sent" : L"Not sent yet");
+            head(x, at + 3, i < sent ? ic::globe : ic::upload, i < sent ? T(L"Sent") : T(L"Not sent yet"));
             at += head_h;
         }
         const Rc r = {x, at, w, row_h - 8};
@@ -394,21 +395,21 @@ void my_maps(const CommunityApp& a, const View& v) {
         float right = r.r() - 16;
         const float mid = r.y + r.h / 2;
         const std::string state = o.mine ? o.mine->withdrawn ? "withdrawn" : o.mine->state : "";
-        std::wstring detail = o.map ? o.map->detail : L"Not on this computer";
+        std::wstring detail = o.map ? o.map->detail : T(L"Not on this computer");
         const bool sending = v.job == community::SENDING && o.map && v.job_key == o.map->id;
         if (sending) {
-            text(L"Sending", {right - 120, mid - 18, 120, 18}, F_BODY_SMALL, col::on_surface_variant);
+            text(T(L"Sending"), {right - 120, mid - 18, 120, 18}, F_BODY_SMALL, col::on_surface_variant);
             bar({right - 120, mid + 6, 120, 4}, v);
             right -= 132;
         } else {
             if (o.mine && state != "withdrawn" && state != "revoked" && (o.mine->published || state == "pending")) {
-                const float tw = text_width(L"Take down", F_LABEL) + 32;
+                const float tw = text_width(T(L"Take down"), F_LABEL) + 32;
                 right -= tw;
-                if (button_text(id + 1, {right, mid - 20, tw, 40}, L"Take down", 0, idle)) { s_dialog = D_WITHDRAW; s_about = o.mine->id; s_about_name = name; }
+                if (button_text(id + 1, {right, mid - 20, tw, 40}, T(L"Take down"), 0, idle)) { s_dialog = D_WITHDRAW; s_about = o.mine->id; s_about_name = name; }
                 right -= 4;
             }
             if (o.map) {
-                const wchar_t* label = !o.mine ? L"Share" : state == "rejected" || state == "withdrawn" ? L"Send again" : L"Send update";
+                const wchar_t* label = !o.mine ? T(L"Share") : state == "rejected" || state == "withdrawn" ? T(L"Send again") : T(L"Send update");
                 const float bw = text_width(label, F_BUTTON) + 66;
                 right -= bw;
                 const Rc b = {right, mid - 20, bw, 40};
@@ -419,14 +420,14 @@ void my_maps(const CommunityApp& a, const View& v) {
         }
         if (o.mine) {
             float cw = 0;
-            if (state == "pending") chip(right, mid, L"Being checked", col::tertiary_container, col::on_tertiary_container, cw);
-            else if (state == "approved") chip(right, mid, L"Published", 0xFFD9EFB4, col::success, cw);
-            else if (state == "rejected") chip(right, mid, L"Not accepted", col::error_container, col::on_error_container, cw);
-            else if (state == "revoked") chip(right, mid, L"Taken down", col::error_container, col::on_error_container, cw);
-            else chip(right, mid, L"Not shared", col::surface_highest, col::on_surface_variant, cw);
+            if (state == "pending") chip(right, mid, T(L"Being checked"), col::tertiary_container, col::on_tertiary_container, cw);
+            else if (state == "approved") chip(right, mid, T(L"Published"), 0xFFD9EFB4, col::success, cw);
+            else if (state == "rejected") chip(right, mid, T(L"Not accepted"), col::error_container, col::on_error_container, cw);
+            else if (state == "revoked") chip(right, mid, T(L"Taken down"), col::error_container, col::on_error_container, cw);
+            else chip(right, mid, T(L"Not shared"), col::surface_highest, col::on_surface_variant, cw);
             right -= cw + 10;
-            detail = L"Version " + std::to_wstring(o.mine->version) + (o.mine->hd ? L"  \u00B7  HD" : L"  \u00B7  SD") + L"  \u00B7  " + count(o.mine->downloads, L" download", L" downloads");
-            if (state == "pending" && o.mine->published) detail += L"  \u00B7  the version before stays up";
+            detail = TF(L"Version {0}", {std::to_wstring(o.mine->version)}) + (o.mine->hd ? L"  \u00B7  HD" : L"  \u00B7  SD") + L"  \u00B7  " + count(o.mine->downloads, T(L" download"), T(L" downloads"));
+            if (state == "pending" && o.mine->published) detail += T(L"  \u00B7  the version before stays up");
             if ((state == "rejected" || state == "revoked") && !o.mine->reason.empty()) detail = o.mine->reason;
         }
         const float ph = r.h - 20, tx = r.x + 12 + ph * 4 / 3 + 18, tw = right - tx - 4;
@@ -470,8 +471,8 @@ void community_draw(const CommunityApp& a) {
         if (e != v.maps.end()) { map_page(a, v, *e); return; }
         s_open.clear();
     }
-    a.header(L"Community", s_tab == 2 ? L"Send the maps you made to everyone." : s_tab ? L"The maps you got from here." : L"Maps other players made, all checked.");
-    const std::vector<std::wstring> tabs = {L"Get maps", L"Downloaded", L"Share yours"};
+    a.header(T(L"Community"), s_tab == 2 ? T(L"Send the maps you made to everyone.") : s_tab ? T(L"The maps you got from here.") : T(L"Maps other players made, all checked."));
+    const std::vector<std::wstring> tabs = {T(L"Get maps"), T(L"Downloaded"), T(L"Share yours")};
     const float tw = segmented_width(tabs);
     if (segmented(ID_CM_TAB, {a.page.r() - tw, 72, tw, 40}, tabs, s_tab)) {
         s_typing = false;
@@ -502,11 +503,11 @@ void community_dialog(const CommunityApp& a) {
     const View v = community::view();
     if (v.review_ready) { // who approves dropped a file from the panel on the window
         const community::Review& r = v.review;
-        const std::wstring what = r.name.empty() ? L"" : r.name + L" by " + r.author + L"\n\n";
-        const int say = question(r.problem.empty() ? L"Nothing wrong found" : L"Don't approve this map",
-                                 what + (r.problem.empty() ? L"It holds no data of the game's disc, only what its author made. Play it, and look at its pictures and listen to its music "
-                                                             L"in the panel, before you approve it." : r.problem),
-                                 r.playable ? L"Put it in Maps" : L"", L"Close");
+        const std::wstring what = r.name.empty() ? L"" : r.name + T(L" by ") + r.author + L"\n\n";
+        const int say = question(r.problem.empty() ? T(L"Nothing wrong found") : T(L"Don't approve this map"),
+                                 what + (r.problem.empty() ? T(L"It holds no data of the game's disc, only what its author made. Play it, and look at its pictures and listen to its music "
+                                                             L"in the panel, before you approve it.") : r.problem),
+                                 r.playable ? T(L"Put it in Maps") : L"", T(L"Close"));
         const CommunityMap* here = local(a, r.key);
         if (say > 0) community::review_try(here && community::got(r.key).empty() ? here->file : L"");
         if (say < 0) community::review_drop();
@@ -514,13 +515,13 @@ void community_dialog(const CommunityApp& a) {
     }
     if (v.share_ready) {
         const community::Share& s = v.share;
-        std::wstring b = L"What is sent, " + size_of(s.bytes) + L": what you changed in the level";
-        if (s.pictures) b += L", " + count(s.pictures, L" picture", L" pictures");
-        if (s.song) b += L", your music";
-        b += L". Nothing of the game's disc goes with it.";
-        if (s.left_out) b += L" Its own unit files (units/) are not shared yet: others play it with the game's.";
-        b += L"\n\nShare only pictures and music that you made or may give away. Someone checks the map before others see it.";
-        const int say = question(L"Share " + s.name + L"?", b, L"Send it", L"Cancel");
+        std::wstring b = TF(L"What is sent, {0}: what you changed in the level", {size_of(s.bytes)});
+        if (s.pictures) b += L", " + count(s.pictures, T(L" picture"), T(L" pictures"));
+        if (s.song) b += T(L", your music");
+        b += T(L". Nothing of the game's disc goes with it.");
+        if (s.left_out) b += T(L" Its own unit files (units/) are not shared yet: others play it with the game's.");
+        b += T(L"\n\nShare only pictures and music that you made or may give away. Someone checks the map before others see it.");
+        const int say = question(TF(L"Share {0}?", {s.name}), b, T(L"Send it"), T(L"Cancel"));
         if (say > 0) community::share_send();
         if (say < 0) community::share_drop();
         return;
@@ -528,7 +529,7 @@ void community_dialog(const CommunityApp& a) {
     int say = 0;
     if (s_dialog == D_REPORT) {
         float y = 0;
-        say = question(L"Report " + s_about_name, L"What is wrong with it?", L"Send", L"Cancel", 4 * 40 + 8, &y);
+        say = question(TF(L"Report {0}", {s_about_name}), T(L"What is wrong with it?"), T(L"Send"), T(L"Cancel"), 4 * 40 + 8, &y);
         const float x = std::round((W - 520) / 2) + 24;
         for (int i = 0; i < 4; i++) {
             const Rc r = {x, y + 40 * (float)i, 472, 38};
@@ -536,20 +537,20 @@ void community_dialog(const CommunityApp& a) {
             circle(r.x + 18, r.y + 19, 9, kInk);
             circle(r.x + 18, r.y + 19, 7, i == s_reason ? col::on : 0xFFFFFFFF);
             if (i == s_reason) circle(r.x + 18, r.y + 19, 3.5f, kInk);
-            text(kReasons[(size_t)i], {r.x + 40, r.y, r.w - 48, r.h}, F_BODY, col::on_surface);
+            text(T(kReasons[(size_t)i]), {r.x + 40, r.y, r.w - 48, r.h}, F_BODY, col::on_surface);
             if (clicked(ID_CM_ROW + 900000 + i, r)) s_reason = i;
         }
         if (say > 0) community::report(s_about, kReasonKeys[s_reason]);
     } else if (s_dialog == D_REPLACE) {
-        say = question(L"Put it in place of yours?", L"The game shows one map of each id. Yours is kept in the maps folder with .bak at the end of its name.", L"Get this one", L"Cancel");
+        say = question(T(L"Put it in place of yours?"), T(L"The game shows one map of each id. Yours is kept in the maps folder with .bak at the end of its name."), T(L"Get this one"), T(L"Cancel"));
         if (say > 0)
             for (const Entry& e : v.maps)
                 if (e.id == s_about) { const CommunityMap* here = local(a, e.key); community::get(e, here ? here->file : L""); }
     } else if (s_dialog == D_WITHDRAW) {
-        say = question(L"Take " + s_about_name + L" down?", L"It leaves the catalogue. Those who have it already keep it, and you can send it again later.", L"Take it down", L"Cancel");
+        say = question(TF(L"Take {0} down?", {s_about_name}), T(L"It leaves the catalogue. Those who have it already keep it, and you can send it again later."), T(L"Take it down"), T(L"Cancel"));
         if (say > 0) community::withdraw(s_about);
     } else if (s_dialog == D_REMOVE) {
-        say = question(L"Remove " + s_about_name + L"?", L"It goes away from this computer. You can get it again from the Community.", L"Remove it", L"Cancel");
+        say = question(TF(L"Remove {0}?", {s_about_name}), T(L"It goes away from this computer. You can get it again from the Community."), T(L"Remove it"), T(L"Cancel"));
         if (say > 0) a.remove(s_about_file, s_about_name);
     }
     if (say) { s_dialog = D_NONE; request_frame(); }

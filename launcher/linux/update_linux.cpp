@@ -13,6 +13,7 @@
 #include "../update.h"
 #include "../update_impl.h"
 #include "../plat.h"
+#include "../words.h"
 #include <algorithm>
 #include <cerrno>
 #include <cstdarg>
@@ -47,10 +48,10 @@ using plat::to_utf8;
 // the package of this system in a release, TeamBuddies-<version>-<kPackage>.tar.xz
 #ifdef __APPLE__
 const char* const kPackage = "macos-arm64";
-const wchar_t* const kNoPackage = L"the release has no macOS package";
+const wchar_t* const kNoPackage = N_(L"the release has no macOS package");
 #else
 const char* const kPackage = "linux-x86_64";
-const wchar_t* const kNoPackage = L"the release has no Linux package";
+const wchar_t* const kNoPackage = N_(L"the release has no Linux package");
 #endif
 
 // ---------------------------------------------------------------- libcurl (only what is used; values from curl.h)
@@ -129,10 +130,10 @@ void load_libs() {
 bool libs(std::wstring& err) {
     std::call_once(s_libs_once, load_libs);
 #ifdef __APPLE__
-    if (!s_curl.ok) { err = L"the system's libcurl could not be loaded"; return false; }
+    if (!s_curl.ok) { err = T(L"the system's libcurl could not be loaded"); return false; }
 #else
-    if (!s_curl.ok) { err = L"libcurl is not installed (the system's libcurl4 package)"; return false; }
-    if (!s_crypto.ok) { err = L"OpenSSL's libcrypto is not installed"; return false; }
+    if (!s_curl.ok) { err = T(L"libcurl is not installed (the system's libcurl4 package)"); return false; }
+    if (!s_crypto.ok) { err = T(L"OpenSSL's libcrypto is not installed"); return false; }
 #endif
     return true;
 }
@@ -446,10 +447,10 @@ std::string read_small(const std::string& path, size_t cap) {
 // unpacks the archive into dest with the system's tar (GNU tar and bsdtar both refuse absolute names and "..")
 bool untar(const std::string& archive, const std::string& dest, std::wstring& err) {
     const char* tar = access("/usr/bin/tar", X_OK) == 0 ? "/usr/bin/tar" : access("/bin/tar", X_OK) == 0 ? "/bin/tar" : nullptr;
-    if (!tar) { err = L"the system has no tar to unpack it"; return false; }
+    if (!tar) { err = T(L"the system has no tar to unpack it"); return false; }
     const char* argv[] = {tar, "-xf", archive.c_str(), "-C", dest.c_str(), "--no-same-owner", "--no-same-permissions", nullptr};
     pid_t pid = 0;
-    if (posix_spawn(&pid, tar, nullptr, nullptr, const_cast<char* const*>(argv), environ) != 0) { err = L"couldn't start tar"; return false; }
+    if (posix_spawn(&pid, tar, nullptr, nullptr, const_cast<char* const*>(argv), environ) != 0) { err = T(L"couldn't start tar"); return false; }
     int st = 0;
     bool done = false;
     for (int i = 0; i < 120 * 20 && !done; i++) { // two minutes
@@ -460,7 +461,7 @@ bool untar(const std::string& archive, const std::string& dest, std::wstring& er
     }
     if (!done) { kill(pid, SIGKILL); waitpid(pid, &st, 0); }
     const bool ok = done && WIFEXITED(st) && WEXITSTATUS(st) == 0;
-    if (!ok) err = L"couldn't unpack the package";
+    if (!ok) err = T(L"couldn't unpack the package");
     return ok;
 }
 
@@ -540,14 +541,14 @@ bool swap_in(const std::string& dir, const std::string& staging, std::vector<std
         if (had && !keep_old(target, old)) {
             const int e = errno;
             undo();
-            err = L"couldn't replace " + from_utf8(rel) + L" (" + from_utf8(strerror(e)) + L")";
+            err = TF(L"couldn't replace {0}", {from_utf8(rel)}) + L" (" + from_utf8(strerror(e)) + L")";
             return false;
         }
         if (rename(staged.c_str(), target.c_str()) != 0) {
             const int e = errno;
             if (had) put_back(target, old);
             undo();
-            err = L"couldn't replace " + from_utf8(rel) + L" (" + from_utf8(strerror(e)) + L")";
+            err = TF(L"couldn't replace {0}", {from_utf8(rel)}) + L" (" + from_utf8(strerror(e)) + L")";
             return false;
         }
         done.push_back({target, had});
@@ -566,17 +567,17 @@ bool update_latest(std::wstring& tag, std::wstring& err, std::string* notes, con
     std::string body;
     long status = 0;
     if (!http_get(api_base() + "/repos/" + to_utf8(kRepo) + "/releases/latest", API_JSON, 1 << 20, status, &body)) {
-        err = L"couldn't reach GitHub";
+        err = T(L"couldn't reach GitHub");
         return false;
     }
     if (status == 404) return true; // nothing released yet
     if (status != 200) {
-        err = status == 403 || status == 429 ? L"GitHub is limiting requests, try again later" : L"GitHub answered " + std::to_wstring(status);
+        err = status == 403 || status == 429 ? T(L"GitHub is limiting requests, try again later") : TF(L"GitHub answered {0}", {std::to_wstring(status)});
         return false;
     }
     const std::wstring t = from_utf8(json_field(body, "tag_name"));
     if (!valid_tag(t)) {
-        err = L"GitHub's answer named no version";
+        err = T(L"GitHub's answer named no version");
         return false;
     }
     if (notes) { // what changed since this build: the CHANGELOG at that tag, as the Patch notes page shows it
@@ -596,70 +597,70 @@ bool update_latest(std::wstring& tag, std::wstring& err, std::string* notes, con
 bool update_install(const std::wstring& wdir, const std::wstring& wtag, UpdateProgress& progress, std::wstring& err) {
     progress.phase = UPH_DOWNLOAD;
     progress.done = progress.total = 0;
-    if (!valid_tag(wtag)) { err = L"the release's name is not a version"; return false; }
+    if (!valid_tag(wtag)) { err = T(L"the release's name is not a version"); return false; }
     if (!libs(err)) return false;
     const std::string dir = to_utf8(wdir), tag = ascii(wtag), ver = ascii(without_v(wtag)); // valid_tag: plain ASCII
     const std::string work = dir + "update/", unpacked = work + "files/";
     const std::string top = "TeamBuddies-" + ver + "-" + kPackage, name = top + ".tar.xz", archive = work + name;
     remove_tree(dir + "update");
-    if (mkdir(work.c_str(), 0755) != 0) { err = L"can't write to the game folder"; return false; }
+    if (mkdir(work.c_str(), 0755) != 0) { err = T(L"can't write to the game folder"); return false; }
 
     // the signed list of hashes first: nothing big is fetched for a release that isn't ours
     const std::string base = web_base() + "/" + to_utf8(kRepo) + "/releases/download/" + tag + "/";
     std::string sums, sig;
     long status = 0;
     if (!http_get(base + "SHA256SUMS.txt", false, 64 << 10, status, &sums) || status != 200) {
-        err = status == 404 ? L"the release has no SHA256SUMS.txt" : L"couldn't download the release";
+        err = status == 404 ? T(L"the release has no SHA256SUMS.txt") : T(L"couldn't download the release");
         return false;
     }
     if (!http_get(base + "SHA256SUMS.txt.sig", false, 4 << 10, status, &sig) || status != 200) {
-        err = status == 404 ? L"the release is not signed" : L"couldn't download the release";
+        err = status == 404 ? T(L"the release is not signed") : T(L"couldn't download the release");
         return false;
     }
-    if (!signature_ok(sums, sig)) { err = L"the release's signature is not valid"; return false; }
+    if (!signature_ok(sums, sig)) { err = T(L"the release's signature is not valid"); return false; }
     const std::string want = listed_hash(sums, name);
-    if (want.empty()) { err = kNoPackage; return false; }
+    if (want.empty()) { err = T(kNoPackage); return false; }
     update_log(L"signature ok, %ls %ls", from_utf8(name).c_str(), from_utf8(want).c_str());
 
     // the package, hashed as it arrives
     FILE* f = fopen((archive + ".part").c_str(), "wbe");
-    if (!f) { err = L"can't write to the game folder"; return false; }
+    if (!f) { err = T(L"can't write to the game folder"); return false; }
     Sha256 hash;
     const bool fetched = hash.ok && http_get(base + name, false, 512ll << 20, status, nullptr, f, &hash, &progress) && status == 200;
     const bool written = fflush(f) == 0 && fsync(fileno(f)) == 0;
     fclose(f);
-    if (!fetched || !written) { err = L"couldn't download the release"; return false; }
-    if (hash.hex_digest() != want) { err = L"the download is damaged (not the signed file)"; return false; }
-    if (rename((archive + ".part").c_str(), archive.c_str()) != 0) { err = L"can't write to the game folder"; return false; }
+    if (!fetched || !written) { err = T(L"couldn't download the release"); return false; }
+    if (hash.hex_digest() != want) { err = T(L"the download is damaged (not the signed file)"); return false; }
+    if (rename((archive + ".part").c_str(), archive.c_str()) != 0) { err = T(L"can't write to the game folder"); return false; }
 
     // unpack it, and look at every file before anything is replaced
     progress.phase = UPH_CHECK;
-    if (mkdir(unpacked.c_str(), 0755) != 0) { err = L"can't write to the game folder"; return false; }
+    if (mkdir(unpacked.c_str(), 0755) != 0) { err = T(L"can't write to the game folder"); return false; }
     if (!untar(archive, unpacked, err)) return false;
     std::vector<std::string> all;
-    if (!list_tree(unpacked, "", all)) { err = L"the package holds something other than files"; return false; }
+    if (!list_tree(unpacked, "", all)) { err = T(L"the package holds something other than files"); return false; }
     std::vector<std::string> files;
     for (const std::string& rel : all) {
-        if (rel.compare(0, top.size() + 1, top + "/") != 0) { err = L"the package holds an unexpected file: " + from_utf8(rel); return false; }
+        if (rel.compare(0, top.size() + 1, top + "/") != 0) { err = TF(L"the package holds an unexpected file: {0}", {from_utf8(rel)}); return false; }
         files.push_back(rel.substr(top.size() + 1));
     }
     const std::string staging = unpacked + top + "/";
     for (const std::string& rel : files)
-        if (!allowed(rel)) { err = L"the package holds an unexpected file: " + from_utf8(rel); return false; }
+        if (!allowed(rel)) { err = TF(L"the package holds an unexpected file: {0}", {from_utf8(rel)}); return false; }
     for (const char* need : {"TeamBuddiesEU", "TeamBuddiesLauncher", "CHANGELOG.md", "maker/make_game", "maker/id.txt"})
         if (std::find(files.begin(), files.end(), need) == files.end()) {
-            err = L"the package has no " + from_utf8(need);
+            err = TF(L"the package has no {0}", {from_utf8(need)});
             return false;
         }
     const std::string packaged = changelog_version(read_small(staging + "CHANGELOG.md", 1 << 20));
-    if (packaged != ver) { err = L"the package is version " + (packaged.empty() ? std::wstring(L"?") : from_utf8(packaged)) + L", not " + from_utf8(ver); return false; }
+    if (packaged != ver) { err = TF(L"the package is version {0}, not {1}", {packaged.empty() ? std::wstring(L"?") : from_utf8(packaged), from_utf8(ver)}); return false; }
     for (const std::string& rel : files) {
         chmod((staging + rel).c_str(), program(rel) ? 0755 : 0644);
         sync_file(staging + rel);
     }
 
     int gate = UPG_IDLE;
-    if (!progress.gate.compare_exchange_strong(gate, UPG_REPLACING)) { err = L"the launcher was closed"; return false; }
+    if (!progress.gate.compare_exchange_strong(gate, UPG_REPLACING)) { err = T(L"the launcher was closed"); return false; }
     progress.phase = UPH_REPLACE;
     const bool swapped = swap_in(dir, staging, files, err);
     progress.gate = UPG_IDLE;
@@ -674,16 +675,16 @@ bool editor_latest(std::wstring& tag, std::wstring& err) {
     std::string body;
     long status = 0;
     if (!http_get(api_base() + "/repos/" + to_utf8(kEditorRepo) + "/releases/latest", API_JSON, 1 << 20, status, &body)) {
-        err = L"couldn't reach GitHub";
+        err = T(L"couldn't reach GitHub");
         return false;
     }
     if (status == 404) return true; // nothing released yet
     if (status != 200) {
-        err = status == 403 || status == 429 ? L"GitHub is limiting requests, try again later" : L"GitHub answered " + std::to_wstring(status);
+        err = status == 403 || status == 429 ? T(L"GitHub is limiting requests, try again later") : TF(L"GitHub answered {0}", {std::to_wstring(status)});
         return false;
     }
     const std::wstring t = from_utf8(json_field(body, "tag_name"));
-    if (!valid_tag(t)) { err = L"GitHub's answer named no version"; return false; }
+    if (!valid_tag(t)) { err = T(L"GitHub's answer named no version"); return false; }
     tag = t;
     return true;
 }
@@ -691,33 +692,33 @@ bool editor_latest(std::wstring& tag, std::wstring& err) {
 bool editor_download(const std::wstring& wtag, const std::wstring& wpath, UpdateProgress& progress, std::wstring& err) {
     progress.phase = UPH_DOWNLOAD;
     progress.done = progress.total = 0;
-    if (!valid_tag(wtag)) { err = L"the release's name is not a version"; return false; }
+    if (!valid_tag(wtag)) { err = T(L"the release's name is not a version"); return false; }
     if (!libs(err)) return false;
     const std::string path = to_utf8(wpath), name = editor_package(wtag);
     const std::string base = web_base() + "/" + to_utf8(kEditorRepo) + "/releases/download/" + ascii(wtag) + "/";
     std::string sums;
     long status = 0;
     if (!http_get(base + "SHA256SUMS.txt", false, 64 << 10, status, &sums) || status != 200) {
-        err = status == 404 ? L"the release has no SHA256SUMS.txt" : L"couldn't download the editor";
+        err = status == 404 ? T(L"the release has no SHA256SUMS.txt") : T(L"couldn't download the editor");
         return false;
     }
     std::string sig;
     if (!http_get(base + "SHA256SUMS.txt.sig", false, 4 << 10, status, &sig) || status != 200) {
-        err = status == 404 ? L"the editor's release is not signed" : L"couldn't download the editor";
+        err = status == 404 ? T(L"the editor's release is not signed") : T(L"couldn't download the editor");
         return false;
     }
-    if (!signature_ok(sums, sig, k_editor_key)) { err = L"the editor's signature is not valid"; return false; }
+    if (!signature_ok(sums, sig, k_editor_key)) { err = T(L"the editor's signature is not valid"); return false; }
     const std::string want = listed_hash(sums, name);
-    if (want.empty()) { err = L"the editor's release has nothing for this system"; return false; }
+    if (want.empty()) { err = T(L"the editor's release has nothing for this system"); return false; }
     FILE* f = fopen((path + ".part").c_str(), "wbe");
-    if (!f) { err = L"can't write to the game folder"; return false; }
+    if (!f) { err = T(L"can't write to the game folder"); return false; }
     Sha256 hash;
     const bool fetched = hash.ok && http_get(base + name, false, 512ll << 20, status, nullptr, f, &hash, &progress) && status == 200;
     const bool written = fflush(f) == 0;
     fclose(f);
-    if (!fetched || !written) { unlink((path + ".part").c_str()); err = L"couldn't download the editor"; return false; }
-    if (hash.hex_digest() != want) { unlink((path + ".part").c_str()); err = L"the download is damaged (not the listed file)"; return false; }
-    if (rename((path + ".part").c_str(), path.c_str()) != 0) { err = L"can't write to the game folder"; return false; }
+    if (!fetched || !written) { unlink((path + ".part").c_str()); err = T(L"couldn't download the editor"); return false; }
+    if (hash.hex_digest() != want) { unlink((path + ".part").c_str()); err = T(L"the download is damaged (not the listed file)"); return false; }
+    if (rename((path + ".part").c_str(), path.c_str()) != 0) { err = T(L"can't write to the game folder"); return false; }
     update_log(L"editor %ls downloaded (%ls)", wtag.c_str(), from_utf8(want).c_str());
     return true;
 }
