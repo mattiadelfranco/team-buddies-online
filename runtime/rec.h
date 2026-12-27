@@ -341,9 +341,10 @@ inline u32 units_places() { return g_team_max > 4 ? MORE_UNIT_PLACES : SIX_UNIT_
 REC_API void team_max_battle(u32 begins);
 REC_API u32 team_room(u32 team, u32 have);   // may a team of so many have one more?
 // what the minds of a team's buddies (a computer's, and a player's own that build by themselves) are told of its size. The
-// game's weights are for 4: from 3 on building comes last and who guards in a vehicle never returns to it, at 4 it ends. So they
-// hear how far the team is from its limit: 3 with one place left, 2 with more. With 4 it is the game's own number
-inline u32 team_known(u32 n) { return n < 3 ? n : n + 2 > (u32)g_team_max ? n + 4 - (u32)g_team_max : 2; }
+// game's weights are for 4: from 3 on building comes last, who guards in a vehicle never returns to it, and a weapon nobody
+// finishes stays ordered; at 4 it ends. So with a larger limit a team of 3 or more hears 1, the size that builds most, until it
+// is full. With 4 it is the game's own number
+inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 1 : 4; }
 REC_API u32 six_fill(CPU* c);
 REC_API bool six_full();
 REC_API u32 six_groups(u32 n);
