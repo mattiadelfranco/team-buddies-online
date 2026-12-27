@@ -10,6 +10,7 @@ struct HdBuddy {
     u8 look = 0, mood = 0, team = 0;       // hd_buddy_shapes.inc
     bool white = false, frozen = false, holds = false, asleep = false;
     u8 flash[3] = {255, 255, 255};         // white: the light on it, which is a colour when it gives an order
+    float rim = 0;                         // in a vehicle: how high on the body its opening is, what is below is not drawn; 0: all of it is
     u32 unit = 0;
     int group = 0;                         // of the parts drawn together
     float lean[3] = {0, 0, 1};             // forwards, to its right, stretch: radians, radians, times
@@ -24,6 +25,7 @@ struct HdBuddy {
 bool hd_buddies();                               // they are asked for
 void hd_buddy_unit(u32 object);                  // the parts that follow are of this unit; 0 or no unit: none
 const u8 (&hd_buddy_team(int colour))[2][3];     // a team's cloth and the darker one: 0 blue, brown, green, grey, orange, pink, purple, red, 8 yellow
+u32 hd_buddy_ridden();                           // the vehicle being drawn when somebody is in it, or that of the unit being drawn; 0: none
 HdBuddy hd_buddy_part(u32 hash);                 // what a model is in it; NONE: the game draws it
 // A body kept in the graphics card's memory (hd_card.h), one for each look with each face: a line around it, then what is painted.
 // vs_body (gpu.hlsl) turns it as put_body() does on the processor.
