@@ -487,6 +487,7 @@ static void seen_around(const HdView& cam, const double (&box)[4], HdShown& out)
 
 void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st) {
     static std::vector<HdBackVertex> back;
+    if (cam.islands) { hd_sky_draw(cam, ox, oy, st); return; }
     if (cam.own) {
         if (cam.cell[0] <= 0) return;
         own_sky(cam, back);

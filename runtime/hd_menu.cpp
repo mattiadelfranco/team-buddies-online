@@ -3,9 +3,13 @@
 // places) is drawn here again over the whole window: the painted ground behind, cards and plates like the battle HUD's,
 // the port's own drawings, and the words of the game's pictures in the port's letters. The places, the choices and the
 // input stay the game's. Lengths are in units: 1080 are the window's height, a menu is 1440 of them wide.
+#include "hd_world.h"
 #include "hud_hd.h"
+#include "tbmap.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <fstream>
 #include <functional>
 #include <iterator>
 #include <map>
@@ -22,6 +26,9 @@ enum { HOME = 0, TEAM_SELECT = 1, BATTLE_SELECT = 2, GAME_SELECT = 5, TEAM_EDIT 
 struct Word { int n; const char* t[3]; };
 const Word k_words[] = {
 #include "hd_menu_words.inc"
+};
+const char* const k_tasks[32][3] = {
+#include "hd_tasks.inc"
 };
 
 // the levels' names on the player's disc, in the three languages (cd_level_titles), and the ones on BATTLE SELECT's cards
@@ -197,7 +204,50 @@ void fill(Sheet& s, float w, float h, u32 sky, u32 ground, u32 edge, float at) {
     vec_rect(s.p, s.X(0), (TOP + h * at) * s.u, w * s.u, 6 * s.u, 0, edge);
 }
 
+// the pictures of three of HOME's buttons, rendered by tools/home_art.cpp; without the file, the plain drawing below
+const tbmap::Image* home_picture(int n) {
+    static const char* const NAME[4] = {"menu-single.png", nullptr, "menu-options.png", "menu-control.png"};
+    static tbmap::Image img[4];
+    static bool read[4];
+    if (n > 3 || !NAME[n]) return nullptr;
+    if (!read[n]) {
+        read[n] = true;
+        std::ifstream f(hd_file(NAME[n]), std::ios::binary);
+        const std::vector<u8> png((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        if (png.empty() || !tbmap::png_read(png.data(), png.size(), img[n], 4096)) { img[n] = {}; plog("menu: no %s\n", NAME[n]); }
+    }
+    return img[n].w > 0 ? &img[n] : nullptr;
+}
+// it covers the card, its middle in the card's; every pixel the mean of those that fall on it
+void picture(Sheet& s, const tbmap::Image& m, float w, float h) {
+    const float x0 = s.X(0), y0 = TOP * s.u, W = w * s.u, H = h * s.u, k = std::min((float)m.w / W, (float)m.h / H);
+    const float ox = ((float)m.w - W * k) / 2, oy = ((float)m.h - H * k) / 2;
+    auto spread = [](float a, float b, int n, std::vector<std::pair<int, float>>& o) {
+        o.clear();
+        if (b - a < 1) { const float c = (a + b) / 2 - .5f, f = c - std::floor(c); const int i = (int)std::floor(c); o = {{std::clamp(i, 0, n - 1), 1 - f}, {std::clamp(i + 1, 0, n - 1), f}}; return; }
+        for (int i = std::max((int)std::floor(a), 0); i < n && (float)i < b; i++) o.push_back({i, (std::min(b, (float)i + 1) - std::max(a, (float)i)) / (b - a)});
+    };
+    std::vector<std::vector<std::pair<int, float>>> cols;
+    const int xa = std::max((int)std::floor(x0), 0), xb = std::min((int)std::ceil(x0 + W), s.p.w), ya = std::max((int)std::floor(y0), 0), yb = std::min((int)std::ceil(y0 + H), s.p.h);
+    for (int x = xa; x < xb; x++) spread(ox + ((float)x - x0) * k, ox + ((float)x + 1 - x0) * k, m.w, cols.emplace_back());
+    std::vector<std::pair<int, float>> rows;
+    for (int y = ya; y < yb; y++) {
+        spread(oy + ((float)y - y0) * k, oy + ((float)y + 1 - y0) * k, m.h, rows);
+        for (int x = xa; x < xb; x++) {
+            float c[3] = {}, all = 0;
+            for (const auto& a : rows) for (const auto& b : cols[(size_t)(x - xa)]) {
+                const u32 q = m.rgba[(size_t)a.first * (size_t)m.w + (size_t)b.first]; const float t = a.second * b.second;
+                all += t; for (int i = 0; i < 3; i++) c[i] += t * (float)(q >> (i * 8) & 255);
+            }
+            u32 o = 0xFF000000u;
+            for (int i = 0; i < 3 && all > 0; i++) o |= (u32)std::lround(c[i] / all) << (i * 8);
+            s.p.px[(size_t)y * (size_t)s.p.w + (size_t)x] = o;
+        }
+    }
+}
+
 void home_scene(Sheet& s, int n, float w, float h) { // 0 single, 1 multi, 2 options, 3 control, 4 medals
+    if (const tbmap::Image* m = home_picture(n)) { picture(s, *m, w, h); return; }
     const float y = TOP, m = w / 2;
     if (n < 2) {
         fill(s, w, h, 0x4BBBE0, 0x3D8F2C, 0x8FD45C, 0.5f);
@@ -317,14 +367,120 @@ void loading_scene(Sheet& s) { // buddies at a pile of crates
     hd_buddy(s.p, s.X(790), 460 * s.u, 1.75f * s.u, 0);
 }
 
+// the nine lessons, in the game's order: crates and shooting, what crates make, more crates, driving, aiming, fighting hand to
+// hand, bases and flags, the binoculars, a team's orders
+void lesson_scene(Sheet& s, int n, float w, float h) {
+    static const u32 back[9][2] = {{0x5CB8F0, 0x86D2FA}, {0xF7A428, 0xFFC25A}, {0xE85C4C, 0xF88674}, {0x5CB84A, 0x86D272}, {0xF0C030, 0xFFDC68}, {0xF08838, 0xFFAC64}, {0xEE7C9C, 0xFCA4BC}, {0xA06CE0, 0xC096F6}, {0x34B4A4, 0x66D4C4}};
+    vec_rect(s.p, s.X(0), TOP * s.u, w * s.u, h * s.u, 0, back[n][0]);
+    vec_circle(s.p, s.X(w / 2), (TOP + h * 0.46f) * s.u, h * 0.47f * s.u, back[n][1]);
+    const float cx = w / 2, cy = TOP + h / 2;
+    auto star = [&](float x, float y, float k, u32 c) { s.path("M0 -30L9 -10H31L14 4L20 26L0 13L-20 26L-14 4L-31 -10H-9Z", x, y, k, c, INK, 9); };
+    auto toy = [&](int id, float x, float y, float size) { hd_item(s.p, id, nullptr, 0, s.X(x - size / 2), (y - size / 2) * s.u, size * s.u); };
+    auto buddy = [&](float x, float top, float k, int team) { hd_buddy(s.p, s.X(x - 70 * k), top * s.u, k * s.u, team); };
+    switch (n) {
+    case 0:
+        stack(s, cx - 30, cy + 2, 34, 1, 1, 2);
+        s.path("M-26 -9H6A20 9 0 0 1 6 9H-26Z", cx + 34, cy - 16, 1, 0xFFD03A); s.path("M-26 -9H6A20 9 0 0 1 6 9H-26Z", cx + 34, cy + 22, 1, 0xFFD03A);
+        break;
+    case 1:
+        stack(s, cx - 38, cy + 2, 30, 1, 1, 1);
+        s.path("M-13 -7H1V-17L17 0L1 17V7H-13Z", cx, cy + 4, 0.9f, WHITE);
+        toy(3, cx + 40, cy + 2, 50);
+        break;
+    case 2: stack(s, cx, cy + 3, 29, 2, 2, 2); break;
+    case 3: toy(3, cx, cy, 104); break;
+    case 4:
+        s.path("M0 34C-48 2 -36 -30 -14 -30C-6 -30 0 -24 0 -18C0 -24 6 -30 14 -30C36 -30 48 2 0 34Z", cx, cy + 2, 0.9f, 0xE8362A);
+        vec_circle(s.p, s.X(cx), cy * s.u, 45 * s.u, VEC_NONE, INK, 15 * s.u); vec_circle(s.p, s.X(cx), cy * s.u, 45 * s.u, VEC_NONE, WHITE, 7 * s.u);
+        s.path("M-4 -57H4V-26H-4Z M-4 26H4V57H-4Z M-57 -4H-26V4H-57Z M26 -4H57V4H26Z", cx, cy, 1, WHITE, INK, 4);
+        break;
+    case 5:
+        buddy(cx - 38, cy - 38, 0.42f, 4); buddy(cx + 38, cy - 38, 0.42f, 2);
+        star(cx, cy - 8, 0.8f, 0xFFE24A);
+        break;
+    case 6:
+        s.path("M-4 -52H4V48H-4Z", cx - 30, cy, 1, 0xE8EAEE); s.path("M0 -22C16 -32 28 -12 56 -22V20C28 30 16 10 0 20Z", cx - 26, cy - 26, 1, 0x46B03A);
+        buddy(cx + 34, cy - 26, 0.42f, 0);
+        break;
+    case 7:
+        s.path("M-34 -20H-12L-4 -8H4L12 -20H34L48 16A20 20 0 0 1 8 22V10H-8V22A20 20 0 0 1 -48 16Z", cx, cy + 2, 1.05f, 0x4A4E58);
+        for (float e : {-1.f, 1.f}) { vec_circle(s.p, s.X(cx + e * 29.5f), (cy + 21) * s.u, 14 * s.u, 0x8FE0FF, INK, 4 * s.u); vec_circle(s.p, s.X(cx + e * 29.5f - 5), (cy + 16) * s.u, 4 * s.u, WHITE); }
+        for (float e : {-1.f, 1.f}) for (float f : {-1.f, 1.f}) for (int k = 0; k < 2; k++) {
+            char d[80]; snprintf(d, sizeof d, "M%g %gH%gV%g", e * 60, f * 26, e * 60, f * 48);
+            snprintf(d, sizeof d, "M%g %gV%gH%g", e * 60, f * 28, f * 50, e * 40);
+            s.path(d, cx, cy, 1, VEC_NONE, k ? WHITE : INK, k ? 5.f : 11.f);
+        }
+        break;
+    default: for (const auto& q : {std::array<float, 2>{0, -52}, {-42, -34}, {42, -34}, {0, -14}}) buddy(cx + q[0], cy + q[1], 0.36f, 2);
+    }
+}
+
+// what a mission's numbers count, in the game's order: the memory card, the own ones lost, bases, enemies, bystanders, things destroyed
+void count_scene(Sheet& s, int n, float w, float h) {
+    static const u32 back[6][2] = {{0x5CB8F0, 0x86D2FA}, {0x5CB84A, 0x86D272}, {0xF7A428, 0xFFC25A}, {0xA06CE0, 0xC096F6}, {0x34B4A4, 0x66D4C4}, {0xEE7C9C, 0xFCA4BC}};
+    vec_rect(s.p, s.X(0), TOP * s.u, w * s.u, h * s.u, 0, back[n][0]);
+    vec_circle(s.p, s.X(w / 2), (TOP + h * 0.46f) * s.u, h * 0.47f * s.u, back[n][1]);
+    const float cx = w / 2, cy = TOP + h / 2, left = cx - 14; // a number stands at the right, below
+    switch (n) {
+    case 0:
+        s.path("M-30 -44H22L34 -32V44H-30Z", cx, cy, 1, 0xB9BFC7); s.path("M-20 2H24V34H-20Z", cx, cy, 1, 0xF4F6F8, INK, 4);
+        s.path("M-12 -18L2 -32L16 -18Z", cx, cy, 1, 0x6C727C, INK, 4);
+        break;
+    case 1:
+        for (const auto& q : {std::array<float, 2>{-22, -18}, {20, -22}, {-4, 20}}) {
+            s.path("M0 -4C-14 -8 -20 -26 -4 -27C0 -27 0 -27 4 -27C20 -26 14 -8 0 -4Z M4 0C8 -14 26 -20 27 -4C27 0 27 0 27 4C26 20 8 14 4 0Z M0 4C14 8 20 26 4 27C0 27 0 27 -4 27C-20 26 -14 8 0 4Z M-4 0C-8 14 -26 20 -27 4C-27 0 -27 0 -27 -4C-26 -20 -8 -14 -4 0Z", left + q[0], cy + q[1], 0.92f, 0xE8362A, INK, 4);
+            vec_circle(s.p, s.X(left + q[0]), (cy + q[1]) * s.u, 7 * s.u, 0x2A2C32);
+        }
+        break;
+    case 2:
+        s.path("M-34 -2H34V40H-34Z", left, cy, 1, 0x3E8CE0); s.path("M-44 2L0 -40L44 2Z", left, cy, 1, 0x2F6CC0);
+        s.path("M-10 14H10V40H-10Z", left, cy, 1, 0x1E3A6C, INK, 4);
+        s.path("M-4 -40L8 -22L-6 -10L8 6L0 14", left + 16, cy, 1, VEC_NONE, INK, 5);
+        break;
+    case 3:
+        s.path("M-44 34H44V46H-44Z", left, cy, 1, 0x8A5A2C); s.path("M-30 36V-10A30 32 0 0 1 30 -10V36Z", left, cy, 1, 0xB9BFC7);
+        s.text("RIP", left, cy + 2, 32, 50, 0x3A3D42, 0);
+        break;
+    case 4:
+        s.path("M-44 34H44V46H-44Z", left, cy, 1, 0x5C9A34); s.path("M-9 -46H9V36H-9Z", left, cy, 1, 0xB56A2E); s.path("M-34 -26H34V-8H-34Z", left, cy, 1, 0xCE8444);
+        break;
+    default:
+        s.path("M-44 34H44V46H-44Z", left, cy, 1, 0x5C9A34); s.path("M-24 36L-17 -6L-8 4L0 -14L9 2L18 -8L24 36Z", left, cy, 1, 0x9A5A2A);
+        s.path("M0 8C-12 0 -14 -14 0 -26C14 -14 12 0 0 8Z", left - 32, cy - 12, 0.9f, 0x46B03A, INK, 5); s.path("M0 8C-12 0 -14 -14 0 -26C14 -14 12 0 0 8Z", left + 30, cy - 16, 0.9f, 0x46B03A, INK, 5);
+        s.path("M0 8C-12 0 -14 -14 0 -26C14 -14 12 0 0 8Z", left, cy - 24, 0.9f, 0x6CCB4E, INK, 5);
+    }
+}
+
+} // namespace
+
+// on black: the story's first screens, a mission's words, the loading pictures
+bool hd_menu_dark(const HdMenu& m) {
+    return m.state == HOME || m.state == GAME_SELECT || m.state == TEAM_EDIT || m.state == HD_LOADING || (m.state == HD_BRIEFING && m.win[1] < 80);
+}
+
+namespace {
 void ground(VecPic& p, int w, int h, const HdMenu& m, float u, float ox) {
     static VecPic s;
-    static int state = -99;
+    static int state = -99, task = -1;
     static float win = -1; // the window's top: GET READY's is lower
-    if (s.w != w || s.h != h || state != m.state || win != m.win[1]) {
+    if (s.w != w || s.h != h || state != m.state || win != m.win[1] || task != m.task) {
         state = m.state;
         win = m.win[1];
+        task = m.task;
         s.size(w, h);
+        if (hd_menu_dark(m)) { // a window hardly lighter
+            Sheet c{s, u, ox};
+            auto window = [&](float x, float y, float bw, float bh) {
+                vec_rect(s, ox + x * u, y * u, bw * u, bh * u, 26 * u, 0x34383D);
+                vec_rect(s, ox + (x + 3) * u, (y + 3) * u, (bw - 6) * u, (bh - 6) * u, 23 * u, 0x121417);
+            };
+            vec_rect(s, 0, 0, (float)w, (float)h, 0, 0x000000);
+            if (m.state == HD_BRIEFING) window(m.win[0] * SX - 20, m.win[1] * SY - 22, m.win[2] * SX + 40, m.win[3] * SY + 44);
+            else if (m.state == GAME_SELECT) window(150 * SX, 66 * SY, 340 * SX, 90 * SY);
+            else if (m.state == HD_LOADING && m.task < 0) loading_scene(c);
+            p = s;
+            return;
+        }
         vec_rect(s, 0, 0, (float)w, (float)h, 0, 0x7DAB3E);
         const float right = w / u;
         const struct { float x, y, w, h; } patch[] = {{-60, -60, 560, 420}, {right - 500, 620, 620, 560}, {right - 680, -80, 420, 250}, {-80, 800, 470, 380}};
@@ -336,10 +492,8 @@ void ground(VecPic& p, int w, int h, const HdMenu& m, float u, float ox) {
             for (int i = 1; i < 6; i++) vec_rect(s, c.X(400 * SX), (44 + i * 29.6f) * SY * u, 200 * SX * u, 3 * u, 0, 0x2F7A45);
         }        else if (m.state == OPTIONS) box(166, 12, 460, 200);
         else if (m.state == CONTROL) box(105, 57, 527, 172);
-        else if (m.state == GAME_SELECT) box(150, 66, 340, 90);
         else if (m.state < 0) box(16, 24, 608, 208);
-        else if (m.state == HD_LOADING) loading_scene(c);
-        else if (m.state == HD_BRIEFING) c.plate(m.win[0] * SX - 20, m.win[1] * SY - 10, m.win[2] * SX + 40, m.win[3] * SY + 20, 26, PLATE_NIGHT, 0.95f);
+        else if (m.state == HD_BRIEFING) c.plate(m.win[0] * SX - 20, m.win[1] * SY - 22, m.win[2] * SX + 40, m.win[3] * SY + 44, 26, PLATE_NIGHT, 0.95f);
     }
     p = s;
 }
@@ -376,7 +530,7 @@ void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
         const bool dim = q.n >= 5;
         t = word(q.n % 5, m.lang);
         if (dim) s.plate(x - 13, y - 13, w + 26, h + 26, 38, PLATE_NIGHT);
-        stamp(s, key, x, y, w, h, [&](Sheet& b) { card(b, w, h, [&](Sheet& c) { home_scene(c, q.n % 5, w, h); }, t ? t : "", 74, dim); });
+        stamp(s, key, x, y, w, h, [&](Sheet& b) { card(b, w, h, [&](Sheet& c) { home_scene(c, q.n % 5, w, h); }, t ? t : "", t && lines_of(t).size() > 1 ? 48 : 64, dim); });
     } else if (q.n >= 10 && q.n < 14) { // the battle's kind: always in the largest one's box, 128 x 32
         const float bw = 148 * SX, bh = 32 * SY, cx = m.state == BATTLE_SELECT ? 248 * SX : mx; // over the map's card
         stamp(s, key, cx - bw / 2, y, bw, bh, [&](Sheet& b) {
@@ -401,6 +555,14 @@ void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
         if (q.px) vec_image(s.p, q.px, q.pw, q.ph, s.X(mx - side / 2), (my - side / 2) * s.u, side * s.u, side * s.u);
     } else if (q.n >= 238 && q.n < 246) { // the screen's name
         if (t) stamp(s, key, 32, 56, 236, 112, [&](Sheet& b) { b.plate(0, TOP, 236, lines_of(t).size() > 1 ? 112.f : 92.f, 26, PLATE_RED); b.words(t, 118, TOP + (lines_of(t).size() > 1 ? 56 : 46), lines_of(t).size() > 1 ? 48 : 56, 204); });
+    } else if (q.n >= 320 && q.n < 360) { // a lesson of the training, from 330 on one that is not chosen; what is counted, from 350 on the chosen one
+        const float cw = 152, ch = 126;
+        const bool dim = q.n >= 330 && q.n < 340, chosen = q.n < 330 || q.n >= 350;
+        if (chosen) s.plate(mx - cw / 2 - 15, my - ch / 2 - 15, cw + 30, ch + 30, 36, PLATE_GOLD);
+        stamp(s, "tile" + std::to_string(q.n < 350 ? q.n : q.n - 10), mx - cw / 2, my - ch / 2, cw, ch, [&](Sheet& b) {
+            card(b, cw, ch, [&](Sheet& c) { if (q.n < 340) lesson_scene(c, q.n % 10, cw, ch); else count_scene(c, q.n % 10, cw, ch); }, "", 0, false);
+            if (dim) for (u32& o : b.p.px) { const u32 a = o >> 24; o = a << 24 | ((o >> 16 & 255) * 60 / 100 + 34 * a / 1000) << 16 | ((o >> 8 & 255) * 56 / 100) << 8 | (o & 255) * 56 / 100; }
+        });
     } else if (q.n >= 300 && q.n < 308) { // a medal
         const float side = std::min(w, h);
         hd_medal(s.p, q.n - 300, s.X(mx - side / 2), (my - side / 2) * s.u, side * s.u);
@@ -449,7 +611,7 @@ void line(Sheet& s, const HdMenuText& t, int state, float win_x) {
         const float w = std::min(room, vec_text_width(t.s, size)) + 56;
         s.plate(mx - w / 2, my - 31, w, 62, 22, PLATE_NIGHT);
     } else if (state == TEAM_SELECT) size = 38, room = 330, my -= 9;
-    else if (state == HD_BRIEFING) size = 40, room = t.scroll ? 1080.f : 2 * (win_x * SX - 32 - mx);
+    else if (state == HD_BRIEFING) size = HD_BRIEFING_SIZE, room = t.scroll ? HD_BRIEFING_WIDE + 10 : 2 * (win_x * SX - 32 - mx);
     else if (state == HD_PARK && t.y > 225) room = std::min(room, 290.f); // the row of buttons
     else if (state == GAME_SELECT) size = 60, room = 640;
     else if (state == TEAM_EDIT) { // what is wrong with the name
@@ -465,6 +627,53 @@ void line(Sheet& s, const HdMenuText& t, int state, float win_x) {
     const float tw = std::min(room, vec_text_width(t.s, size));
     if (align) mx = align < 0 ? edge + tw / 2 : edge - tw / 2;
     s.text(t.s, mx, my, size, room, t.selected ? YELLOW : t.colour);
+}
+
+// a mission's tasks on a plate, each in as many lines as it takes; the extra ones smaller and set in, as in the game's picture
+void tasks(Sheet& s, const char* all, float top, float bottom) {
+    struct Row { std::string s; bool extra, first; };
+    const float wide = 1060;
+    std::vector<Row> rows;
+    float size = 62, high = 0;
+    auto step = [&](const Row& r) { return size * (r.extra ? 0.8f : 1) * 1.12f; };
+    auto gap = [&](size_t i) { return i && rows[i].first ? size * 0.5f : 0; };
+    for (;; size *= 0.95f) {
+        rows.clear();
+        for (std::string t : lines_of(all)) {
+            const bool extra = t[0] == '-';
+            if (extra) t.erase(0, 1);
+            const float room = wide - (extra ? 60 : 0), z = size * (extra ? 0.8f : 1);
+            std::string l;
+            bool first = true;
+            for (size_t a = 0, b; a < t.size(); a = b + 1) {
+                b = std::min(t.find(' ', a), t.size());
+                const std::string w = t.substr(a, b - a);
+                if (!l.empty() && vec_text_width(l + " " + w, z) > room) { rows.push_back({l, extra, first}); first = false; l.clear(); }
+                l += (l.empty() ? "" : " ") + w;
+            }
+            rows.push_back({l, extra, first});
+        }
+        high = 0;
+        for (size_t i = 0; i < rows.size(); i++) high += gap(i) + step(rows[i]);
+        if (high <= bottom - top - 80 || size < 20) break;
+    }
+    float most = 0; // the longest line: the lot is in the middle by it
+    for (const Row& r : rows) most = std::max(most, (r.extra ? 60 : 0) + vec_text_width(r.s, r.extra ? size * 0.8f : size));
+    const float left = 720 - (most - size * 0.6f) / 2, tall = std::max(high + 100, 240.f);
+    s.plate(720 - 640, (top + bottom - tall) / 2, 1280, tall, 34, PLATE_NIGHT, 0.95f);
+    float y = (top + bottom - high) / 2;
+    for (size_t i = 0; i < rows.size(); i++) {
+        const Row& r = rows[i];
+        const float z = size * (r.extra ? 0.8f : 1), x = left + (r.extra ? 60 : 0), my = y + gap(i) + step(r) / 2;
+        if (r.first) {
+            const float k = z * 0.3f, bx = s.X(x - z * 0.62f), by = my * s.u;
+            vec_circle(s.p, bx, by, (k + 9) * s.u, INK);
+            vec_circle(s.p, bx, by, (k + 5) * s.u, GOLD);
+            vec_circle(s.p, bx, by, k * s.u, r.extra ? 0x1C8C9A : 0xD8202A);
+        }
+        s.text(r.s, x + 14 + vec_text_width(r.s, z) / 2, my, z, wide, r.extra ? 0xD5E6C8 : WHITE);
+        y += gap(i) + step(r);
+    }
 }
 
 } // namespace
@@ -485,7 +694,7 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
     if (m.sel[2] > 0) s.plate(m.sel[0] * SX - 16, m.sel[1] * SY - 14 + down, m.sel[2] * SX + 32, m.sel[3] * SY + 28 - down, 40, PLATE_GOLD);
     const bool ask = m.ask[2] > 0;
     const size_t pics = ask ? m.ask_pics : m.pics.size(), texts = ask ? m.ask_texts : m.texts.size();
-    for (size_t i = 0; i < pics; i++) if (m.pics[i].n < 256 || m.pics[i].n > 257) picture(s, m.pics[i], m);
+    if (m.state != HD_LOADING) for (size_t i = 0; i < pics; i++) if (m.pics[i].n < 256 || m.pics[i].n > 257) picture(s, m.pics[i], m);
     for (size_t i = 0; i < pics; i++) if (m.pics[i].n == 256 || m.pics[i].n == 257) picture(s, m.pics[i], m);
     for (const HdMenuBar& b : m.bars) {
         const float x = b.x * SX, y = b.y * SY + b.h * SY / 2 - 20, bw = b.w * SX;
@@ -513,13 +722,23 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
         for (HdMenuText t : m.texts)
             if (t.scroll && t.y + t.h > m.win[1] - 4 && t.y < m.win[1] + m.win[3] + 4) {
                 // a line is drawn once and laid down where it has scrolled to
-                const float lx = t.x * SX, ly = (t.y - m.win[1]) * SY, lw = t.w * SX, lh = t.h * SY;
+                const float lx = t.x * SX + 16, ly = (t.y - m.win[1]) * SY, lw = t.w * SX, lh = t.h * SY;
                 t.y = TOP / SY;
                 t.x = 0;
                 stamp(c, "line/" + t.s + (t.selected ? "*" : "") + std::to_string(t.align) + "/" + std::to_string((int)lw) + "/" + std::to_string(t.colour), lx, ly, lw, lh,
                       [&](Sheet& b) { line(b, t, m.state, m.win[0]); });
             }
         vec_paste(p, cut, 0, top);
+    } else if (m.state == HD_LOADING && m.task >= 0) {
+        if (title) s.words(vec_text_width(title, 128) > 1240 ? hd_two_lines(title) : title, 720, 150, 128, 1240, YELLOW);
+        tasks(s, k_tasks[m.task][m.lang > 0 && m.lang < 3 ? m.lang : 0], 300, 900);
+        if (!m.pics.empty()) { // ready: the button that goes on
+            const char* t = word(1101, m.lang);
+            const float tw = vec_text_width(t, 58), bw = hd_button(p, 1, m.pics[0], 0, 0), x = 720 - (bw + 18 + tw) / 2;
+            s.plate(x - 34, 938, bw + 18 + tw + 68, 100, 30, PLATE_GOLD);
+            button(s, m.pics[0], x + bw / 2, 988);
+            s.text(t, x + bw + 18 + tw / 2, 988, 58, tw + 1);
+        }
     } else if (m.state == HD_LOADING) {
         if (title) s.words(title, 720, 150, 170, 1200, YELLOW);
         if (!m.name.empty()) s.words(m.name, 720, 330, 84, 1200);

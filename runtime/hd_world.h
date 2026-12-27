@@ -16,13 +16,14 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdCamera { bool known = false; double x = 0, z = 0, m[3][4] = {}; }; // rows: x * w, y * w, w; columns: x and z from here, height, 1
-struct HdPacket { int tile, order; int obj; int look = 0; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool pad = false, strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE } turn = NONE; bool fx = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
+struct HdPacket { int tile, order; int obj; int look = 0; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool pad = false, strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE, NEAR_OPEN, COLLAR, BED, APRON, MOUND } turn = NONE; bool fx = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the square: x, y, w
 HdPacket hd_src_packet(u32 addr);
 enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK }; // scenery drawn in plain colours
 void hd_crown(float x, float y, u8 (&rgb)[3]); // a crown's colour at a point of its box on the screen
 void hd_plain_face(int look, bool little, int light, u8 (&rgb)[3], int obj = 0); // such a face's one colour; little: it shows a few texels only; obj: the tree, for its wood
 enum HdOnCrown { ON_CROWN_NOTHING, ON_CROWN_APPLES, ON_CROWN_LEMONS, ON_CROWN_FLOWERS, ON_CROWN_CAP }; // cap: the paler top of the park's trees, in petals
+bool hd_src_park_now();       // the story map is on, not a battle
 bool hd_src_plant(int obj);  // a plant that keeps the game's picture (palm, fir, cactus...), by its model's number
 int hd_src_fruit(int obj);   // HdOnCrown, of a standing tree by its model's number
 bool hd_src_ink_due(int obj);  // true once per model and list
@@ -34,20 +35,35 @@ extern const u8 k_hd_corners[8][4];            // per order: the corner of the s
 // hd_model.cpp: the models drawn as round shapes of the port's own; all of one at its last (nearest) packet
 void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object); // its faces are written from here on...
 void hd_model_close(u32 pos);                                        // ...to here
+void hd_model_spot(u32 lo, u32 hi); // of the story map: a part that another routine draws; where it is
 void hd_model_forget(u32 lo, u32 hi);
 void hd_model_list();          // a list goes out
 int hd_model_of(u32 addr);     // the model this packet is a face of, -1
-enum class HdArm { NO, AMID, BELT, LAST, STUCK }; // when it is drawn: in the middle of the game's faces, in two halves around a body, after them all (a turret's body), as one with the body before it (its barrel)
+enum class HdArm { NO, FIRST, AMID, BELT, LAST, STUCK, GROUND }; // when it is drawn: before all else that stands on it, in the middle of the game's faces, in two halves around a body, after them all (a turret's body), as one with the body before it (its barrel)
 HdArm hd_model_arm(int which); // ... is one of hd_arms.cpp's
 struct HdLimb { u32 lo, hi; double up; bool seated; }; // a part of any model: its packets; its height in a turret; the trunk of a buddy sitting there
 std::vector<HdLimb> hd_model_limbs(int turret);
 bool hd_model_joined(int which); // a barrel: it is drawn with its body, which is `which` - 1
 void hd_model_sent();
+bool hd_model_near(int which); // of the islands: the one looked at
+bool hd_model_hill(u32 addr, bool& sunk); // a face of the hill in the middle of an island; sunk: of its foot, in the island's hole
+enum HdHillFace { HILL_GROUND, HILL_KEPT, HILL_UNDER, HILL_WATER, HILL_RAISED }; // drawn here; the game's own, over the ground, or before it; its water; RAISED + n: a mound's
+int hd_model_hill_face(int which, u32 addr); // which: the hill
+bool hd_model_water(u32 addr);
+bool hd_model_bowl(u32 addr); // a landing pad's, which reaches down into the hill
+bool hd_model_hill_far(int which, int mound); // that mound is behind the hill's middle
+bool hd_model_hill_part(u32 addr); // of the hill, or stands on it
+bool hd_model_flies(int which);           // the hill is above that island's hole, or below it
+int hd_model_stands(int which, u32 addr); // what that packet is of: 1 over or under that island's hole, 2 on its near half, 0
 const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE); // its faces, and a line around it
 
 // hd_arms.cpp: weapons and other things as the port's own drawings (TB_HD_ARMS names their file)
 struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; };
 HdArm hd_arm_when(int which);
+// GROUND: the hill in the middle of an island (hd_hill.h). WHOLE: with its side, FAR_SIDE: without; BED: what is under its water; MOUND + n: one of those on it
+bool hd_hill_own(int which, int u0, int v0, int u1, int v1); // faces with that piece of the picture are the ground's, drawn here
+bool hd_hill_low(int which);                                 // the others lie lower than the ground
+int hd_hill_mounds(int which, const std::function<bool(int n, const std::array<std::array<float, 3>, 4>& at)>& is, int only = -1); // the mound with such a face; only: of that one
 bool hd_arm_world(int which);                // a base of one world
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 // stuck: another one's triangles as this gave them; they are cut where they go through this one, and each piece drawn at its place
@@ -62,6 +78,7 @@ struct HdView {
     bool own = false;                          // no backdrop of ours: the game's own sky, `sky` in 8 x 8 cells of that size, 0: it draws none
     int cell[2] = {};
     u32 sky[81] = {};
+    bool islands = false;                      // the story map's: its sky (hd_sky.cpp)
     bool strip = false;                        // only the bushes below the rim, where the game draws its strip: over the ground's far side
 };
 const int HD_BACK_COLUMNS = 10;                // the picture is read in 10 x 2 cells (the shader's, made for the button prompts)
@@ -73,6 +90,7 @@ bool hd_back_on();                             // the picture is there and the r
 const HdView* hd_src_back(u32 addr);           // this packet is the first of a view: its backdrop comes before it
 bool hd_src_hidden(u32 addr);                  // the game's own backdrop: not drawn
 void gpu_hd_back(const HdView& cam);           // gpu.cpp
+void hd_sky_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st);
 void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st); // ox, oy: the view's place in video memory
 
 // interp.cpp, for the in-between frames
@@ -125,7 +143,8 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
 bool hd_picture_plain(int n);                  // one colour all over: any corners of it will do
 bool hd_picture_widens(int n);                 // plain because the face covers one line of its sheet, which may be drawn wider
 bool hd_picture_scenery(int n);               // of the things on the maps: not a vehicle's, a crate's or a pad's
-bool hd_picture_half(int n); // it holds 128 x 128 texels, at half the size
+bool hd_picture_half(int n);
+void hd_picture_across(int n, int count, int* u, const int* v); // where in the picture a polygon's corners lie, across // it holds 128 x 128 texels, at half the size
 bool hd_picture_open(int n, int v);            // in this row it has nothing between its shapes, and lines of its own around them;
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]); // its points lie as in a square whose corners 0, 1 and 2 are the face's
 void hd_model_camera(const HdCamera& c);                   // the view drawn from here on

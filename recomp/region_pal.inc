@@ -18,6 +18,7 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8009725Cu, "hd_src_far_end"},
     {"ENG", 0x800891CCu, "hd_src_rim_wave_end"},
     {"ENG", 0x8008CC70u, "hd_over_say_end"},
+    {"ROT", 0x800C6964u, "hd_fx_chosen_end"},
     {"ENG", 0x8008E858u, "hd_all_puff_end"},
     {"ENG", 0x8009F798u, "hd_all_sight_end"},
     {"ENG", 0x80094E9Cu, "hd_over_bar_end"},
@@ -245,6 +246,8 @@ static Patch k_patches[] = {
     {"MNU", 0x800C5C50u, nullptr, "hd_front_begin();"},
     {"MNU", 0x800C5D54u, nullptr, "hd_front_end();"},
     // a mission's words and GET READY (the same routine in both overlays), the park; the loading pictures' bar
+    {"ROT", 0x800CD948u, nullptr, "hd_page_wrap(c);"},
+    {"MNU", 0x800C4578u, nullptr, "hd_page_wrap(c);"},
     {"ROT", 0x800CDBA4u, nullptr, "hd_page_briefing(c);"},
     {"ROT", 0x800CE00Cu, nullptr, "hd_page_end();"},
     {"MNU", 0x800C47D4u, nullptr, "hd_page_briefing(c);"},
@@ -252,6 +255,7 @@ static Patch k_patches[] = {
     {"ROT", 0x800C4A80u, nullptr, "hd_page_park(mem_read32(0x800CFC44u));"},
     {"ROT", 0x800C4AF8u, nullptr, "hd_page_end();"},
     {"ROT", 0x800C6718u, nullptr, "hd_page_prompt(c);"},
+    {"ROT", 0x800C6E44u, nullptr, "hd_fx_chosen(c->r[29]);"},
     {"ROT", 0x800C8148u, nullptr, "hd_page_turn(c, 1);"},
     {"ROT", 0x800C8158u, nullptr, "hd_page_turn(c, 2);"},
     {"ENG", 0x8008F170u, nullptr, "hd_page_medal_end();"},
@@ -279,6 +283,7 @@ static Patch k_patches[] = {
     {"ENG", 0x8009459Cu, nullptr, "hud_src_leave(HUD_SRC_TIMER);"},
     {"ENG", 0x8009FD64u, nullptr, "hud_src_leave(HUD_SRC_MARK);"},
     {"ENG", 0x800A0A94u, nullptr, "hud_src_leave(HUD_SRC_MARK);"},
+    {"ROT", 0x800C6574u, nullptr, "hd_src_park_end();"},
     {"ENG", 0x8009456Cu, nullptr, "hud_src_text(c->r[29] + 24u);"},
     {"ENG", 0x80094444u, nullptr, "hud_src_text(c->r[16] + 40u);"},
     // Placed units (PLD block 6): the pool of buddies, humans and mechs a level places (types 7, 8, 10, 13, 18, 35,
@@ -454,8 +459,8 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8008EF48u, "hd_page_medal(c);"},
     // LOADING; a level's picture (8004D8C8, the level: +6 its map, +28 0 a battle); the bar goes
     {"SYS", 0x8003A6CCu, "hd_load_begin(-1);"},
-    {"SYS", 0x8003ABB8u, "if (!mem_read32(0x8004D8E4u)) hd_load_begin((int)mem_read16(0x8004D8CEu));"},
-    {"SYS", 0x8003B070u, "hd_load_end();"},
+    {"SYS", 0x8003ABB8u, "hd_load_begin((int)mem_read16(0x8004D8CEu), mem_read32(0x8004D8E4u) != 0);"},
+    {"SYS", 0x8003B070u, "hd_load_end(c, 0x800205ACu);"},
     // online: a mark on the radar (2 players, 3 or more); the other players' units are left out (online_view.cpp)
     {"ENG", 0x8008AFC8u, "online_radar_mark(c->r[31], c->r[7]); hud_src_radar_mark(c);"},
     {"ENG", 0x8008B518u, "online_radar_mark(c->r[31], c->r[5]); hud_src_map_mark(c);"},
@@ -484,6 +489,10 @@ static Hook k_entry_hooks[] = {
     // markers over units, drawn as the world's: the target ring, the health bar beside a unit
     {"ENG", 0x8009F798u, "hud_src_enter(HUD_SRC_MARK, c->r[4]);"},
     {"ENG", 0x800A069Cu, "hud_src_enter(HUD_SRC_MARK, c->r[4]);"},
+    {"ROT", 0x800C6234u, "hd_src_park();"},
+    {"ROT", 0x800CA604u, "hd_src_prop();"},
+    {"ROT", 0x800C682Cu, "hd_src_prop();"},
+    {"ROT", 0x800C9A0Cu, "hd_src_prop();"},
     // the language screen (LNG's main, called by the boot): with a language set (rt_language) it is not shown; the
     // choice goes where that screen keeps it (the word its last store writes), and is its answer too
     {"LNG", 0x800C4250u, "if (rt_language() >= 0) { c->r[2] = (u32)rt_language(); mem_write32(0x8004CEF8u, c->r[2]); return; }"},
