@@ -232,8 +232,10 @@ int main(int argc, char** argv) {
     discord_start();
 
     // --battle-now: straight into a battle on this PC (online_menu.cpp), the intro unseen like skip_intro
-    // --background: whatever the setting says, as its title screen, unseen, would wait for a START nobody can press
-    if (quick_battle_args(argc, argv) || g_settings.skip_intro || launcher_background()) platform_restart_hide(); // logos and movies run unseen
+    // only the story has the intro, if the player wants it: a battle's game never does (from the launcher it runs unseen,
+    // where the title would wait for a START nobody can press)
+    const bool battle = quick_battle_args(argc, argv) || launcher_background() || netplay_lobby().stage != LOBBY_OFF;
+    if (battle || g_settings.skip_intro) platform_restart_hide(); // logos and movies run unseen
     power_on(exe);
     plog("starting game\n");
     for (;;) {
