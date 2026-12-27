@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Discord status**: it says *Team Buddies Online*, starts when the launcher opens and tells an online room, Offline Battle and Story
+  Mode apart, with links to the website and the Discord server. The time goes on from the launcher to the game and back.
+
 ## 0.19.0 - 2026-12-27
 
 ### Added

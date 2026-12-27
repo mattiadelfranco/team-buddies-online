@@ -229,7 +229,7 @@ int main(int argc, char** argv) {
         g_renderer = renderer_create_software(gpu_vram());
     } else if (settings_hd(g_settings)) hd_buddy_ahead();
     netplay_start(argc, argv, exe); // --host / --join ...: the waiting room opens while the game boots
-    discord_start();
+    discord_start(argc, argv);
 
     // --battle-now: straight into a battle on this PC (online_menu.cpp), the intro unseen like skip_intro
     if (quick_battle_args(argc, argv) || g_settings.skip_intro) platform_restart_hide(); // logos and movies run unseen
