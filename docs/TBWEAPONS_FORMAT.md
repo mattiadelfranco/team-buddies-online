@@ -64,6 +64,11 @@ Times are in game ticks, 25 a second. Angles count 4096 to a full turn. Distance
 | `fire_on_release` | 0 or 1 | it fires when the button is let go |
 | `recoil` | 0 to 511 | how hard it pushes its Buddy back |
 | `ai_value`, `ai_distance` | 0 to 32767 | how much the computer wants it, and from how far it likes to use it |
+| `sounds_like` | 0 to 88 | the weapon whose sounds this one has: its shot, the sound that lasts while it fires, its hit |
+
+`sounds_like`: the game still decides by the weapon's own number whether its sound lasts while it fires (a flame thrower's) or is
+one a shot. Give a lasting sound to a weapon that has one of its own. Which sound variant plays is drawn from the game's
+random numbers, so a set with other sounds may play a battle out differently, the same on every machine.
 
 ### A shot's fields
 

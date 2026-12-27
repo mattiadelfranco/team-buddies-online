@@ -564,6 +564,8 @@ REC_API void maps_table();         // MNU 800CC0E4: the map table loaded; the co
 const u32 WEAPON_SET_RECORD = PORT_RAM + 0x38000;
 REC_API void weapon_set_weapon(CPU* c);   // GAME 801044B4
 REC_API void weapon_set_shot(CPU* c);     // GAME 80107588
+REC_API void weapon_set_sound(CPU* c);    // SYS 8004033C
+REC_API void weapon_set_sound_load(CPU* c);   // SYS 8003F8A0
 REC_API void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)
 REC_API u32 extra_type(u32 file, u32 type);
 REC_API u32 extra_last(u32 type);

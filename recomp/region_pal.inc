@@ -75,6 +75,8 @@ static Patch k_patches[] = {
     // a weapon set's numbers (weapon_set.cpp): the record a weapon (a0, a1) or a shot (a0, a1, a2) is made from
     {"GAME", 0x801044B4u, nullptr, "weapon_set_weapon(c);"},
     {"GAME", 0x80107588u, nullptr, "weapon_set_shot(c);"},
+    {"SYS", 0x8004033Cu, nullptr, "weapon_set_sound(c);"},   // the weapon (a3) whose sounds are played
+    {"SYS", 0x8003F8A0u, "c->r[2] =", "weapon_set_sound_load(c); c->r[2] ="},   // and loaded for the battle (v1)
     // the map's bases and the teams' first units: copies with a base and a row for every team (also on Battle Hill
     // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
     {"GAME", 0x800E5424u, nullptr, "if (g_six || six_hill()) six_bases(c);"},

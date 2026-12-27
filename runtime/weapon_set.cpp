@@ -16,6 +16,7 @@
 namespace {
 
 const int WEAPONS = 89, SHOTS = 82, WEAPON_WORDS = 25, SHOT_WORDS = 27, CLASS = SHOT_WORDS;   // CLASS: the shot's class word
+const int SOUND = -2;   // not a number of the record: the weapon whose sounds this one has (weapon_set_sound)
 const u32 MAX_SET_BYTES = 1u << 20;
 
 struct Field { const char* name; int word, low, high; };
@@ -26,7 +27,7 @@ const Field k_weapon[] = {
     {"ai_range", 8, 0, 32767},           {"launch_speed", 9, 0, 32767},      {"launch_elevation", 10, -4096, 4096},
     {"shot", 11, 0, SHOTS - 1},          {"lock_min_distance", 14, 0, 32767}, {"lock_max_distance", 15, 0, 32767},
     {"shots_per_trigger", 20, 1, 16},    {"fire_on_release", 21, 0, 1},      {"recoil", 22, 0, 511},
-    {"ai_value", 23, 0, 32767},          {"ai_distance", 24, 0, 32767},
+    {"ai_value", 23, 0, 32767},          {"ai_distance", 24, 0, 32767},      {"sounds_like", SOUND, 0, WEAPONS - 1},
 };
 // a shot's record
 const Field k_shot[] = {
@@ -38,7 +39,7 @@ const Field k_shot[] = {
     {"knockback", 24, 0, 511},           {"child_shot", 25, 0, SHOTS - 1},   {"child_count", -1, 0, 8},
 };
 
-struct Change { int word; s32 value; };   // word -1: a shot's count of children (the high half of word 25)
+struct Change { int word; s32 value; };   // word -1: a shot's count of children (the high half of word 25); SOUND
 using Changes = std::map<int, std::vector<Change>>;
 Changes s_weapons, s_shots;               // the set of the settings
 Changes s_level_weapons, s_level_shots;   // the set of the level that is picked
@@ -117,7 +118,7 @@ void changed(u32 from, u32 to, int words, const std::vector<Change>& changes) {
     for (const Change& c : changes) {
         if (c.word == 25) mem_write32(to + 100, (mem_read32(to + 100) & 0xFFFF0000u) | (u32)c.value);
         else if (c.word == -1) mem_write32(to + 100, (mem_read32(to + 100) & 0xFFFFu) | (u32)c.value << 16);
-        else if (c.word < words) mem_write32(to + 4 * (u32)c.word, (u32)c.value);
+        else if (c.word >= 0 && c.word < words) mem_write32(to + 4 * (u32)c.word, (u32)c.value);
     }
 }
 
@@ -198,3 +199,18 @@ void weapon_set_shot(CPU* c) {
     c->r[5] = WEAPON_SET_RECORD;
     c->r[6] = WEAPON_SET_RECORD + 4 * CLASS;
 }
+
+// The weapon whose sounds a weapon has: another one's when the set says so
+static u32 sounds_of(u32 weapon) {
+    if (const std::vector<Change>* changes = changes_of(false, (int)weapon))
+        for (const Change& ch : *changes) if (ch.word == SOUND) return (u32)ch.value;
+    return weapon;
+}
+
+// SYS 8004033C (a3 the weapon): every sound of a weapon, the shot's, the one that lasts while it fires, the hit's, is
+// chosen there by the weapon's number alone.
+void weapon_set_sound(CPU* c) { c->r[7] = sounds_of(c->r[7] & 0xFFFFu); }
+
+// SYS 8003F8A0: a battle loads the sounds of its weapons only. v1 is where the game reads which sounds weapon a1
+// needs, in the table at a3 of a byte a weapon: those of the weapon it sounds like.
+void weapon_set_sound_load(CPU* c) { c->r[3] = c->r[7] + sounds_of(c->r[5]); }
