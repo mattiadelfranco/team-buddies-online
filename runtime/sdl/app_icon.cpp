@@ -1,7 +1,7 @@
 // The app icon on the SDL windows of the game and the launcher: the Dock and the app switcher on macOS, the title
 // bar and the task switcher on Linux. Windows already takes it from the .exe's resource.
-// The source is the largest PNG image of runtime/app.ico, built in as app_icon.inc; after app.ico changes, write
-// the .inc again with tools/make_icon.ps1 -IncOnly.
+// The source is the largest PNG image of runtime/app.ico, built in as app_icon.inc; to change it, write
+// both again with tools/make_icon.py.
 #include "app_icon.h"
 
 #include <cstddef>
