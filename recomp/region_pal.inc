@@ -175,6 +175,9 @@ static Patch k_patches[] = {
     {"GAME", 0x800D3954u, nullptr, "if (!c->r[17]) { c->r[4] = c->r[19]; f_GAME_800D354C(c); c->r[5] = ai_passes(c->r[2]); }"},   // that one straight
     // the count started again too when a buddy pressed against the thing slowed down so much that it no longer meant to walk
     {"GAME", 0x800D6F50u, "c->r[2] < c->r[16]", "c->r[2] < (c->r[16] < 40u && mem_read32(mem_read32(mem_read32(c->r[18]) + 36u) + 44u) >= 30u ? 40u : c->r[16])"},
+    // nor did it count at all while the buddy slid down a slope it can't climb, or stepped aside and back at a house
+    {"GAME", 0x800D6FDCu, "mem_write32((c->r[3] + 44u), 0u)", "mem_write32((c->r[3] + 44u), ai_walks(c->r[17], 0u))"},
+    {"GAME", 0x800D6FC0u, nullptr, "c->r[3] = ai_walks(c->r[17], c->r[3]);"},
     // On its way to attack (113, 125) a buddy walks until its weapon reaches the goal (128; 210 after 130). The places to pass
     // on the way round something were given the same end: with a long weapon it was there before the first step, and it stood making
     // the same plan over and over. They are to be walked to, as on any other way (98, 122)

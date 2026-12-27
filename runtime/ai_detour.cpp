@@ -20,6 +20,7 @@ const u32 SECTORS = ra(0x800B2A00u), SECTOR_SIZE = 108;   // a block of 8 x 8 ti
 const u32 LIST_SCENERY = 6, LIST_LINES = 9;               // those the game's ray looks at
 const u32 LINE_SHAPES = ra(0x800BFED8u);                  // -> the .CL2's shapes, 20 bytes each, their corners first
 const u32 VERTICES = ra(0x800BB3E4u);                     // -> the ground's corners, 8 bytes each, their height (down) first
+const u32 TILES = ra(0x800BB3F4u);                        // -> the ground's tiles, 16 bytes each
 const u32 UNIT_TOUCHED = 180, UNIT_TARGET = 288 + 204;    // the thing it bumps into, the crate it goes for
 const u32 THING_BODY = 104;
 const s32 CELL = 128, HALF = 32, SIDE = 2 * HALF + 1;     // 4096 units each way, 8 tiles
@@ -30,8 +31,11 @@ const s32 EASY = RADIUS + 16;
 const u32 AHEAD = 3;         // cells: a goal is reached when it is about one away
 const u32 USES = 8;          // how many goals after getting stuck are looked for here
 const u32 STANDING = 4;      // so many plans made on one spot and it only plans
-const u32 PLACES = 96;       // {buddy, goals left to look for here, where it last made a plan, how many it made there} each
-const u32 PLACE_SIZE = 16;
+const u32 LONG = 25;         // thoughts of a buddy that walks, 4 seconds, and still within NO_WAY of one spot: it gets nowhere
+const s32 NO_WAY = 400;
+const s32 NEAR = 4 * CELL;   // a goal so near is not worth a search: two that wait for each other would circle for ever
+const u32 PLACES = 96;       // {buddy, goals left to look for here, where it last made a plan, how many it made there,
+const u32 PLACE_SIZE = 32;   //  where it began to get nowhere, for how long; 8 bytes free} each
 
 const s32 WEDGED = 3;        // so many cells round it a thing is no wall: it is pressed into its corner and must get out
 enum { FREE, SLOW, THING, LINE };
@@ -104,20 +108,25 @@ void mark_line(u32 line) {
     }
 }
 
-// the ground's height at a point, between the four corners round it
+// the ground's height at a point. A tile is two triangles, cut from its first corner to the last or between the other two
 s32 ground(s32 x, s32 z) {
     const s32 fx = std::min((s32)g_map_w * 512 - 1, std::max(0, x + (s32)MAP_HX)), fz = std::min((s32)g_map_h * 512 - 1, std::max(0, z + (s32)MAP_HZ));
-    const u32 a = mem_read32(VERTICES) + (u32)(fz >> 9) * MAP_VROW + (u32)(fx >> 9) * 8;
-    const s32 u = fx & 511, v = fz & 511;
-    const s32 far_side = s16_at(a) * (512 - u) + s16_at(a + 8) * u, near_side = s16_at(a + MAP_VROW) * (512 - u) + s16_at(a + MAP_VROW + 8) * u;
-    return ((far_side >> 9) * (512 - v) + (near_side >> 9) * v) >> 9;
+    const u32 at = mem_read32(VERTICES) + (u32)(fz >> 9) * MAP_VROW + (u32)(fx >> 9) * 8;
+    const s32 a = s16_at(at), b = s16_at(at + 8), c = s16_at(at + MAP_VROW), d = s16_at(at + MAP_VROW + 8), u = fx & 511, v = fz & 511;
+    s32 rise;
+    if (mem_read16(mem_read32(TILES) + (u32)(fz >> 9) * MAP_TROW + (u32)(fx >> 9) * 16 + 10) & 2)
+        rise = u + v < 512 ? (b - a) * u + (c - a) * v : (d - a) * 512 + (c - d) * (512 - u) + (b - d) * (512 - v);
+    else
+        rise = u > v ? (b - a) * u + (d - b) * v : (c - a) * v + (d - c) * u;
+    return a + (rise >> 9);
 }
 
 // is the ground from one cell to the one beside it too steep to climb? Seen in battles: up to 1.6 they get up, from 1.8 on
-// they slide back. Down they go anywhere
+// they slide back, also when they take it slantwise. Down they go anywhere
 bool steep(s32 from, s32 to) {
-    const bool slanted = from % SIDE != to % SIDE && from / SIDE != to / SIDE;
-    return g.y[from] - g.y[to] > (slanted ? CELL * 24 / 10 : CELL * 17 / 10);
+    const s32 most = CELL * 17 / 10, beside = from - from % SIDE + to % SIDE;   // from's row, to's column
+    if (g.y[from] - g.y[beside] > most || g.y[beside] - g.y[to] > most) return true;
+    return beside != from && beside != to && g.y[from] - g.y[to] > CELL * 24 / 10;
 }
 
 void fill(u32 unit) {
@@ -173,15 +182,34 @@ void ai_detour_reset() {
 }
 
 u32 ai_gave_up(u32 unit) {
-    if (const u32 p = place_of(unit)) mem_write32(p + 4, USES);
+    if (const u32 p = place_of(unit)) {
+        mem_write32(p + 4, USES);
+        mem_write32(p + 20, 0);
+    }
     return 0;
+}
+
+u32 ai_walks(u32 unit, u32 count) {
+    const u32 p = place_of(unit);
+    if (!p) return count;
+    const u32 n = mem_read32(p + 20);
+    if (!n || std::abs(s16_at(unit + 8) - s16_at(p + 16)) + std::abs(s16_at(unit + 12) - s16_at(p + 18)) > NO_WAY) {
+        mem_write16(p + 16, mem_read16(unit + 8));
+        mem_write16(p + 18, mem_read16(unit + 12));
+        mem_write32(p + 20, 1);
+        return count;
+    }
+    if (n >= LONG) return std::max(count, 54u);
+    mem_write32(p + 20, n + 1);
+    return count;
 }
 
 u32 ai_detour(u32 unit, u32 from, u32 to, u32 out) {
     const u32 p = place_of(unit);
     if (!p) return 0;
+    mem_write32(p + 20, 0);
     const s32 tx = s16_at(to), tz = s16_at(to + 4);
-    if (std::abs(tx - s16_at(from)) + std::abs(tz - s16_at(from + 4)) < 2 * CELL) return 0;   // it is where it wants to be
+    if (std::abs(tx - s16_at(from)) + std::abs(tz - s16_at(from + 4)) < NEAR) return 0;
     const u32 here = mem_read16(from) | (u32)mem_read16(from + 4) << 16, last_here = mem_read32(p + 8);
     if (std::abs((s16)here - (s16)last_here) + std::abs((s16)(here >> 16) - (s16)(last_here >> 16)) < CELL) {
         const u32 plans = mem_read32(p + 12) + 1;
