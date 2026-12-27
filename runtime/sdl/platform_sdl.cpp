@@ -196,9 +196,9 @@ Renderer* renderer_create_hardware(u16* vram) {
     if (!r) plog("gpu: using the software renderer\n");
     return r;
 }
-// SDL GPU has no timer queries and does not report video memory: the FPS counter leaves both out
-int present_gpu_us() { return -1; }
+// SDL GPU does not report video memory: the FPS counter leaves it out
 int present_vram_mb() { return -1; }
+double sdl_vram_budget() { return 0; }
 const char* present_backend() { return sdl_backend(); }
 
 void platform_show_window() {

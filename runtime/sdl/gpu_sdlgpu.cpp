@@ -1,5 +1,5 @@
-// gpu_sdlgpu.cpp - hardware renderer on the SDL GPU API (Vulkan): the backend of gpu_hw.h, as gpu_d3d11.cpp is
-// for Direct3D 11, with the same shaders (gpu.hlsl, as SPIR-V). SDL GPU works in passes: each draw or copy here
+// gpu_sdlgpu.cpp - hardware renderer on the SDL GPU API (Vulkan, Direct3D 12 on Windows): the backend
+// of gpu_hw.h, with the shaders of gpu.hlsl. SDL GPU works in passes: each draw or copy here
 // records a pass of its own into the frame's command buffer (sdl_cmd). A multisampled target cannot be sampled or
 // copied, so it is resolved into its single-sample copy by an empty render pass.
 #include "sdl_platform.h"
@@ -341,18 +341,31 @@ struct SdlGpuRenderer : HwRenderer {
         const double per_sample = 1024.0 * S * 512.0 * S * 4;
         MS = samples;
         while (MS > 1 && (per_sample * MS > 512.0 * 1024 * 1024 || !SDL_GPUTextureSupportsSampleCount(dev, RGBA8, sample_count(MS)))) MS /= 2;
+        // and all of them within 40% of the video memory this process may use (the rest: the game's other textures, the
+        // screen, other programs): fewer samples first, then a lower resolution. TB_GPU_BUDGET_MB: what a small card gets
+        const char* forced = getenv("TB_GPU_BUDGET_MB");
+        const double budget = forced && atoi(forced) > 0 ? atoi(forced) * 1048576.0 : sdl_vram_budget(), most = budget * 0.4;
+        auto bytes = [&] { return 1024.0 * S * 512.0 * S * 4 * (MS + 1) * 2; }; // rt and copy, twice: irt later
+        if (budget > 0) {
+            while (MS > 1 && bytes() > most) MS /= 2;
+            while (S > 1 && bytes() > most) S--;
+            plog("hardware renderer: video memory budget %.0f MB, render targets up to %.0f MB\n", budget / 1048576, most / 1048576);
+        }
         // multisampled: SDL samples only its resolved copy
         auto make_rt = [&] { return make_texture(1024 * S, 512 * S, RGBA8, MS, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | (MS == 1 ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0)); };
-        while (!(rt = make_rt())) { // out of video memory: fewer samples
-            if (MS == 1) fatal("cannot create %dx VRAM render target", S);
-            MS /= 2;
+        auto make_copy = [&] { return make_texture(1024 * S, 512 * S, RGBA8, 1, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER); };
+        while (!(rt = make_rt()) || !(copy = make_copy())) { // out of video memory: fewer samples, then a lower resolution
+            release(dev, rt);
+            if (MS > 1) MS /= 2;
+            else if (S > 1) S--;
+            else fatal("cannot create the VRAM render target");
         }
-        copy = make_texture(1024 * S, 512 * S, RGBA8, 1, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-        if (!copy) fatal("cannot create %dx VRAM copy", S);
         clear(rt);
-        if (MS > 1) plog("hardware renderer: %dx internal resolution (%dx%d VRAM), %d samples%s\n", S, 1024 * S, 512 * S, MS,
+        char asked[40] = "";
+        if (S < scale) snprintf(asked, sizeof asked, " (%dx asked: video memory)", scale);
+        if (MS > 1) plog("hardware renderer: %dx internal resolution%s (%dx%d VRAM), %d samples%s\n", S, asked, 1024 * S, 512 * S, MS,
                          MS < samples ? " (fewer than asked: GPU or memory)" : "");
-        else plog("hardware renderer: %dx internal resolution (%dx%d VRAM)\n", S, 1024 * S, 512 * S);
+        else plog("hardware renderer: %dx internal resolution%s (%dx%d VRAM)\n", S, asked, 1024 * S, 512 * S);
         make_pipes();
     }
 

@@ -1,5 +1,5 @@
 // gpu.cpp - GPU command processor (GP0/GP1), VRAM transfers and display state.
-// Drawing is delegated to a Renderer (software reference or Direct3D 11 with upscaling).
+// Drawing is delegated to a Renderer (software reference or SDL GPU with upscaling).
 #include "psx.h"
 #include "hd_buddy.h"
 #include "hd_world.h"

@@ -3,7 +3,7 @@
 // Top left, the FPS counter (show_fps, Shift+F10), one line: what draws the window, the frames presented per
 // second (in-between frames included) and the time one of them took, measured over half-second windows; then
 // the GPU's time for a frame, this process's memory and the video memory in use, each only where the
-// presenter can say (present_gpu_us, present_vram_mb).
+// presenter can say (present_vram_mb).
 // Top right, online, the ping chip (show_ping): this machine's round trip to each other player, a line a player.
 #include "platform_common.h"
 #include "hud_hd.h"
@@ -41,7 +41,7 @@ struct Rate {
 
 static Rate s_presents;
 static int s_fps = -1, s_hundredths = 0; // -1: not measured yet
-static int s_gpu_us = -1, s_ram_mb = -1, s_vram_mb = -1; // read with the rate, twice a second; -1: not known
+static int s_ram_mb = -1, s_vram_mb = -1; // read with the rate, twice a second; -1: not known
 int platform_private_mb();
 
 void fps_game_frame() {} // the game's own rate is no longer shown
@@ -56,7 +56,6 @@ void fps_frame_presented() {
     const int r = s_presents.take(now, hz, hundredths);
     if (r >= 0) { s_fps = r; s_hundredths = hundredths; }
     if (!g_settings.show_fps) return;
-    s_gpu_us = present_gpu_us();
     s_ram_mb = platform_private_mb();
     s_vram_mb = present_vram_mb();
 }
@@ -108,7 +107,6 @@ const FpsOverlay* fps_overlay(int window_w, int window_h) {
     const auto more = [&](const char* f, int v0, int v1) {   // a value the backend could not give is left out
         if (n > 0 && n < (int)sizeof b) n += snprintf(b + n, sizeof b - (size_t)n, f, v0, v1);
     };
-    if (s_gpu_us >= 0) more(" GPU %d.%02dMS", std::min(s_gpu_us / 1000, 9999), s_gpu_us % 1000 / 10);
     if (s_ram_mb >= 0) more(" RAM %dMB", std::min(s_ram_mb, 999999), 0);
     if (s_vram_mb >= 0) more(" VRAM %dMB", std::min(s_vram_mb, 999999), 0);
     const float unit = chip_unit(window_h);

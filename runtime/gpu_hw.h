@@ -1,4 +1,4 @@
-// gpu_hw.h - what the hardware renderers share (Direct3D 11: gpu_d3d11.cpp, SDL GPU: sdl/gpu_sdlgpu.cpp): the
+// gpu_hw.h - the hardware renderer's part that knows no graphics API (the rest: sdl/gpu_sdlgpu.cpp): the
 // vertex and constant layouts of gpu.hlsl, batching of PS1 primitives, the CPU copy of VRAM, dirty tiles and the
 // HD letter atlas's layout. A backend supplies the render targets and the drawing.
 #pragma once
@@ -31,7 +31,7 @@ struct HwVertex {
     u32 xc;  // xBR cache: the primitive's cell in the atlas, x | y << 14 (flag 128)
     float w = 1.f; // perspective (PGXP): the vertex shader multiplies the position by it
 };
-static_assert(sizeof(HwVertex) == 40, "the vertex layouts of gpu_sdlgpu.cpp and gpu_d3d11.cpp");
+static_assert(sizeof(HwVertex) == 40, "the vertex layout of gpu_sdlgpu.cpp");
 
 struct DrawCB {
     s32 pass_mode;
@@ -89,7 +89,7 @@ struct HwRenderer : Renderer {
     int S = 1;
     int MS = 1;                    // samples per pixel of the render target (MSAA / SSAA)
     int want_ms = 1;               // what the setting asked for when it was made (the GPU may give fewer)
-    int want_s = 1;                // the same for S (Direct3D 11 may make it smaller: video memory)
+    int want_s = 1;                // the same for S (may be smaller: video memory)
     // HD letters (hd_text.cpp): reconstructions packed in rows of equal height, uploaded when first drawn. The
     // atlas is GLYPH_ATLAS wide and starts GLYPH_FIRST high (the game's menus fill about a quarter of the
     // square); it doubles in height, letters kept where they are, before a new row comes within GLYPH_EDGE of
