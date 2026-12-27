@@ -129,7 +129,7 @@ static Patch k_patches[] = {
     // a crate with a buddy: the battle's most buddies a team, 4 in the game (six.cpp team_room); the places for units (below)
     // are shared by five or six teams
     {"ENG", 0x800738F0u, nullptr, "c->r[3] = team_room(c->r[17], mem_read32(c->r[2] + 84u));"},
-    // how many buddies a computer's team has, as it weighs what to build: at 4 it wants no more
+    // how many buddies a team has, as each of them weighs what to do: at 4 they want no more
     {"GAME", 0x800CA498u, nullptr, "c->r[5] = team_known(c->r[5]);"},
     // a team filled up (BOMB-BALL: 3 at the start and after a goal) gets its share of the 24 places at most, and no unit
     // comes out of an object (ENG 80064B18) when no place is left

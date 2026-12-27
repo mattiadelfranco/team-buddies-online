@@ -14,6 +14,9 @@
 - Tutorial: the instructions' letters are smaller, with air between the lines, and the button at the end stays inside the box.
 
 ### Fixed
+- **Max buddies** at 5 or 6: the computer's teams, and yours when it builds by itself, make the fifth and the sixth buddy more often.
+  From three buddies on they hardly built any more, as if 4 were still the most, and a buddy on guard in a vehicle never went
+  back to building. With 4 nothing changes. Online everyone needs this version.
 - The battle's menu in the story and in local battles was shown at less than half the screen's rate, so moving through it
   looked choppy on any PC; it now follows the screen, and a change no longer paints its whole panel again.
 - Story: the missions that count something (*That's Rubbish* and seven more) show their counter again, with a picture of what they
