@@ -53,6 +53,7 @@ struct Span { u32 lo, hi; int obj; int age; int look; int ink; int view; }; // i
 std::unordered_map<u32, Square> s_built; // squares written and not sent yet, by packet
 std::vector<Span> s_spans;               // parts of models, the same
 bool s_view;                             // inside a view's drawing
+bool s_park;                             // ... the story map's (ROT 800C6234), which has no ground of squares and no rim
 enum { THING_OTHER, THING_TREE, THING_STUMP, THING_ROCK, THING_SNOW_ROCK, THING_PLANT };
 int s_thing;                             // what the model is
 u32 s_trunk_mesh;                        // a tree's
@@ -328,8 +329,11 @@ static void forget_old() {
     u = {at, at};
 }
 
+static bool s_park_now;
+bool hd_src_park_now() { return s_park_now; }
 void hd_src_view() {
     s_view = hd_on();
+    s_park_now = false;
     if (s_view) forget_old();
     hd_fx_view(true);
     s_views++;
@@ -385,6 +389,32 @@ static int thing_of(u32 object) {
         return THING_PLANT;
     }
     return is("FRN_B_ROCK") ? THING_ROCK : is("FRN_SNOW_ROCK") ? THING_SNOW_ROCK : THING_OTHER;
+}
+
+// The story map (ROT 800C6234): models in a view of its own, without the ground's squares
+void hd_src_park() {
+    s_view = hd_on();
+    if (s_view) forget_old();
+    s_park = s_park_now = true;
+    hd_fx_view(true); // the stars of a crate that is chosen
+    s_views++;
+    s_obj = s_depth = 0;
+    hd_buddy_unit(0);
+    // The sky comes in 16 parts, and the game leaves out those its own 4:3 picture would not show: in 16:9 they are seen
+    if (g_gpu_widescreen_hack) mem_write16(0x1F800380u, 0xFFFF);
+}
+void hd_src_park_end() {
+    s_park = false;
+    hd_fx_view(false);
+    if (s_view) s_used[mem_read32(DRAW_BUF)].hi = prim_pos();
+    s_view = false;
+}
+void hd_src_prop() { // a medal, a crate, an island or one of the things that stand on it
+    if (!s_view) return;
+    s_depth = 0;
+    s_obj_at = 0;
+    s_obj = s_ink = s_next_obj = s_next_obj % 0x7FFF + 1;
+    s_vehicle = false; s_look = LOOK_NONE; s_thing = THING_OTHER;
 }
 
 static Tree tree_of(u32 object, int thing) { return {hd_mid() + (s16)mem_read16(object + 8) / 512.f, hd_mid() + (s16)mem_read16(object + 12) / 512.f, thing == THING_TREE ? 1.f : 0.45f}; }
@@ -445,6 +475,7 @@ void hd_src_part_end(CPU*) {
     if (!s_view || !s_obj || s_depth <= 0 || --s_depth) return;
     const u32 hi = prim_pos();
     if (hi <= s_open || s_spans.size() >= 8192) return;
+    if (s_park) hd_model_spot(s_open, hi);
     if (!s_spans.empty() && s_spans.back().ink == s_ink && s_spans.back().look == s_look && s_spans.back().hi == s_open) s_spans.back().hi = hi;
     else s_spans.push_back({s_open, hi, s_obj, 0, s_look, s_ink, s_views});
 }
@@ -467,9 +498,7 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
 
 // The game's camera for the view: the matrix its routines load next (scratchpad), the screen's middle and distance in the
 // GTE. As rtp() of gte.cpp computes with it, before anything is rounded.
-void hd_src_rim() {
-    if (!s_view || !hd_back_on()) return;
-    hd_back_map();
+static HdView& read_camera() {
     const u32 at = 0x1F800384u;
     double rot[3][4];
     for (int r = 0; r < 3; r++) {
@@ -478,14 +507,19 @@ void hd_src_rim() {
     }
     const double h = gte_read_ctrl(26) & 0xFFFF, mid[2] = {(s32)gte_read_ctrl(24) / 65536.0, (s32)gte_read_ctrl(25) / 65536.0};
     const double wide = g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.0 : 1;
+    while (s_rims.size() > 16) s_rims.erase(s_rims.begin());
     HdView& v = s_rims[s_views];
     for (int c = 0; c < 4; c++) {
         v.m[0][c] = (rot[0][c] * h * wide + rot[2][c] * mid[0]) / 4096;
         v.m[1][c] = (rot[1][c] * h + rot[2][c] * mid[1]) / 4096;
         v.m[2][c] = rot[2][c] / 4096;
     }
-    v.own = hd_back_own();
-    while (s_rims.size() > 16) s_rims.erase(s_rims.begin());
+    return v;
+}
+void hd_src_rim() {
+    if (!s_view || !hd_back_on()) return;
+    hd_back_map();
+    read_camera().own = hd_back_own();
 }
 
 // Where a unit or a shot hits the map's rim the game draws rings on the plane of that side, taking colour away from what is
@@ -499,6 +533,12 @@ static void far_begins() {
 }
 
 void hd_src_sky() { // the game's sky of shaded cells: on a map that keeps it, its colours are noted and the port draws them
+    if (s_park) { // the story map has nothing else behind it
+        if (!s_view) return;
+        read_camera().islands = true;
+        s_far_open = prim_pos();
+        return;
+    }
     if (auto v = s_rims.find(s_views); s_view && hd_back_on() && hd_back_own() && v != s_rims.end()) {
         const u32 at = 0x1F80037Cu, colours = ra(0x800C00E8u);
         for (u32 k = 0; k < 2; k++) v->second.cell[k] = ((s16)mem_read16(at + 120 + k * 2) + 6) / 8;
@@ -543,16 +583,18 @@ void hd_src_list(u32 addr) {
     s_veils.clear();
     s_veiled.clear();
     hd_fx_list();
-    if (s_built.empty() && s_spans.empty()) return;
+    if (s_built.empty() && s_spans.empty() && s_far.empty()) return;
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
     if (HdCard::on()) {
         hd_buddy_ahead(); // HD graphics turned on since the start
         g_hd_land_made = [](size_t points, size_t corners) { g_renderer->hd_ahead(points, corners); };
     }
-    const bool ground = hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
+    const bool ground = !s_built.empty() && hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES));
     hd_model_list();
     std::unordered_map<int, std::vector<Drawn>> faces; // a model's packets, but for the see-through ones
     std::vector<Entry> order;
+    std::vector<u32> sunk_ones; // the faces of its foot
+    u32 hill = 0; // the last one of the hill in the middle of the story map's island
     std::unordered_map<int, u32> tiles; // the packet of a square, by view
     std::unordered_map<u32, size_t> effects; // where in `order` an effect's packets lie
     std::map<int, std::vector<u32>> seen; // the ground's packets by view
@@ -591,6 +633,7 @@ void hd_src_list(u32 addr) {
                     s_list[addr].model = m;
                     if (m >= 0) faces[m].push_back({order.size(), addr});
                     order.push_back({addr, s->obj});
+                    if (bool sunk; hd_model_hill(addr, sunk)) { if (sunk) sunk_ones.push_back(addr); else hill = addr; }
                 } else {
                     auto f = std::upper_bound(s_far.begin(), s_far.end(), addr, [](u32 a, const Far& b) { return a < b.lo; });
                     if (f != s_far.begin() && addr < (--f)->hi) {
@@ -619,14 +662,82 @@ void hd_src_list(u32 addr) {
     }
     // the port's drawing goes where the model's last face went; a weapon's, which lies between a head and a hand, in the middle
     // and what goes around a body in two halves, before it and after
+    bool flies = false;
+    // the hill's ground, drawn whole where the first of its faces went: after what is under it (its ponds), before all that stands on it
+    for (auto& m : faces) {
+        if (hd_model_arm(m.first) != HdArm::GROUND) continue;
+        bool high = true;
+        int island = -1;
+        for (const auto& o : faces) if (hd_model_arm(o.first) == HdArm::FIRST && hd_model_near(o.first)) island = o.first;
+        if (island >= 0) high = hd_model_flies(island);
+        std::vector<Drawn> own;
+        std::vector<u32> under, over;
+        std::map<int, std::vector<u32>> mounds;
+        for (const Drawn& d : m.second) {
+            const int what = hd_model_hill_face(m.first, d.addr);
+            if (what == HILL_KEPT || what == HILL_UNDER) { s_list[d.addr].model = -1; if (what == HILL_UNDER) under.push_back(d.addr); continue; }
+            if (what >= HILL_RAISED) mounds[what - HILL_RAISED].push_back(d.addr);
+            own.push_back(d);
+        }
+        if (own.size() < 2) { m.second.clear(); continue; }
+        size_t from = own[0].order;
+        u32 anchor = own[0].addr;
+        if (island >= 0 && faces[island].front().order > from) { from = faces[island].front().order; anchor = faces[island].front().addr; } // the island is under it
+        std::vector<u32> water;
+        for (size_t i = 0; i < order.size(); i++) {
+            const u32 a = order[i].addr;
+            if (hd_model_water(a)) water.push_back(a);
+            else if (i < from && order[i].obj != 0 && hd_model_of(a) != m.first && hd_model_of(a) != island && hd_model_hill_part(a) && std::find(under.begin(), under.end(), a) == under.end()) over.push_back(a);
+        }
+        auto after = [&](u32 a) { if (a != anchor && s_held.insert(a).second) s_after[anchor].push_back(a); };
+        after(own[0].addr);
+        s_list[own[0].addr].turn = HdPacket::BED;
+        for (u32 a : water) after(a);
+        for (u32 a : under) after(a);
+        const u32 top = own[1].addr;
+        after(top);
+        if (!high && island >= 0 && faces[island].size() > 2) { const u32 a = faces[island][2].addr; s_list[a].turn = HdPacket::COLLAR; after(a); }
+        for (u32 a : over) after(a);
+        s_list[top].turn = high ? HdPacket::WHOLE : HdPacket::FAR_SIDE;
+        for (const auto& q : mounds) if (const u32 at = hd_model_hill_far(m.first, q.first) ? q.second.front() : q.second.back(); at != own[0].addr && at != top) s_list[at].turn = (HdPacket::Turn)(HdPacket::MOUND + q.first);
+        if (high && own.size() > 2) for (size_t i = order.size(); i-- > 0;) if (const u32 a = order[i].addr, front = own[2].addr; hd_model_bowl(a)) { // the pad's bowl ends under the ground before it
+            if (!s_list[front].turn && a != front && !s_held.count(front)) { s_list[front].turn = HdPacket::APRON; s_held.insert(front); s_after[a].push_back(front); }
+            break;
+        }
+        if (hill) for (size_t i = order.size(); i-- > 0;) if (bool sunk; !s_held.count(order[i].addr) && hd_model_hill(order[i].addr, sunk)) { hill = order[i].addr; break; }
+        m.second.clear();
+    }
     for (const auto& m : faces) {
+        if (m.second.empty()) continue;
         const std::vector<Drawn>& f = m.second;
         if (hd_model_joined(m.first) && faces.count(m.first - 1)) continue;
         const HdArm arm = hd_model_arm(m.first);
-        if (arm == HdArm::BELT && f.size() > 1) { s_list[f.front().addr].turn = HdPacket::FAR_SIDE; s_list[f.back().addr].turn = HdPacket::NEAR_SIDE; }
-        else s_list[arm != HdArm::NO && arm != HdArm::LAST ? f[f.size() / 2].addr : f.back().addr].turn = HdPacket::WHOLE;
+        if (arm == HdArm::FIRST && hill && f.size() > 1 && hd_model_near(m.first) && hd_model_flies(m.first)) {
+            // the hill goes through the hole: all of the island, what is over the hole or under it, the island's near half, what stands on that
+            flies = true;
+            const size_t from = f.front().order;
+            size_t to = from;
+            std::vector<int> stands(order.size());
+            for (size_t i = 0; i < order.size(); i++) {
+                if (order[i].obj == order[from].obj) continue; // the island's own
+                if ((stands[i] = hd_model_stands(m.first, order[i].addr)) == 1 && !s_held.count(order[i].addr)) to = std::max(to, i);
+            }
+            const auto later = [&](size_t i, size_t than) { if (s_held.insert(order[i].addr).second) s_after[order[than].addr].push_back(order[i].addr); };
+            for (size_t i = 0; i < from; i++) if (stands[i] == 1) later(i, from);
+            s_list[f.front().addr].turn = HdPacket::FAR_SIDE;
+            s_list[f[1].addr].turn = HdPacket::NEAR_OPEN;
+            later(f[1].order, to);
+            for (size_t i = 0; i < to; i++) if (stands[i] == 2) later(i, to);
+        } else if (arm == HdArm::FIRST && hill && f.size() > 1 && hd_model_near(m.first)) { // its collar: the near half when the hill is there
+            s_list[f.front().addr].turn = HdPacket::FAR_SIDE;
+            s_list[f[1].addr].turn = HdPacket::NEAR_SIDE;
+            s_held.insert(f[1].addr);
+            s_after[hill].push_back(f[1].addr);
+        } else if (arm == HdArm::BELT && f.size() > 1) { s_list[f.front().addr].turn = HdPacket::FAR_SIDE; s_list[f.back().addr].turn = HdPacket::NEAR_SIDE; }
+        else s_list[arm == HdArm::FIRST ? f.front().addr : arm != HdArm::NO && arm != HdArm::LAST ? f[f.size() / 2].addr : f.back().addr].turn = HdPacket::WHOLE;
         if (arm == HdArm::LAST) hold_rider(order, m.first, f);
     }
+    if (!flies) s_hidden.insert(sunk_ones.begin(), sunk_ones.end());
     hd_model_sent();
     if (ground)
         for (auto t = s_trees.begin(); t != s_trees.end();) {

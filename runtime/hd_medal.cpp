@@ -21,9 +21,10 @@ bool hd_medal(VecPic& p, int n, float x, float y, float size) {
         fill("M34 58A6 9 0 1 1 46 58A6 9 0 1 1 34 58Z M54 58A6 9 0 1 1 66 58A6 9 0 1 1 54 58Z", INK);
         fill("M40 58L32 50V61Z M60 58L52 50V61Z", WHITE);
         break;
-    case 1: // the same, angry, a spade on the forehead
+    case 1: // the same, a spade on the forehead
         ink("M19 48H81A31 31 0 0 1 19 48Z", WHITE);
-        fill("M30 51L47 59V68H36C32 64 30 58 30 51Z M70 51L53 59V68H64C68 64 70 58 70 51Z", INK);
+        fill("M34 60A6 8.5 0 1 1 46 60A6 8.5 0 1 1 34 60Z M54 60A6 8.5 0 1 1 66 60A6 8.5 0 1 1 54 60Z", INK);
+        fill("M40 60L32 52V63Z M60 60L52 52V63Z", WHITE);
         fill("M50 18C54 25 62 28 62 35C62 41 55 42 52 38L55 45H45L48 38C45 42 38 41 38 35C38 28 46 25 50 18Z", INK);
         break;
     case 2: // a propeller from the front, its pilot and an arrow from below

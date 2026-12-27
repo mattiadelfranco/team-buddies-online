@@ -825,9 +825,9 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, fl
     const float iy = thick * hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
     if (iy <= 0 && !crown) return;
     if (due) w2_flush(true);
-    const bool plant = hd_src_plant(obj);
+    const bool plant = hd_src_plant(obj) || hd_src_park_now();
     for (u32 addr : hd_src_model(obj)) {
-        if (hd_src_packet(addr).model >= 0) continue; // drawn as a shape of the port's own, with its own line
+        if (hd_src_packet(addr).model >= 0 || hd_src_hidden(addr)) continue; // drawn as a shape of the port's own, with its own line
         const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
         auto word = [&](u32 k) { return mem_read32(0x80000000u | (addr + 4 + k * 4)); };
         for (u32 i = 0; i < cnt;) {
@@ -1103,7 +1103,7 @@ static void draw_polygon() {
             }
             if (h.ink == h.obj) hd_ink_model(h.obj, st);
             else hd_ink_model(h.ink, st, false, 1.4f); // a vehicle's part
-            if (tex && hd_src_plant(h.obj) && hd_picture_open(hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false), box[3])) hd_line = 0; // as hd_hangs()
+            if (tex && (hd_src_plant(h.obj) || hd_src_park_now()) && hd_picture_open(hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false), box[3])) hd_line = 0; // as hd_hangs()
             int p = h.look || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
             if (p < 0 && !h.look && tex) for (int side = 0; side < 2; side++) { // up to the next picture's first texel: this one's last
                 int &from = box[side], &to = box[side + 2];
@@ -1135,7 +1135,12 @@ static void draw_polygon() {
                 HdVertex q[3];
                 for (int k = 0; k < 3; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw, 0, 0, 0};
                 const float l = hd_picture_light(q, v[0].g);
-                for (int k = 0; k < n; k++) { v[k].u = hd_picture_half(p) ? (v[k].u & 127) / 2 : v[k].u & 63; v[k].v = hd_picture_half(p) ? (v[k].v & 127) / 2 : v[k].v & 63; v[k].g = (u8)std::min(255.f, 240 * l + 0.5f); } // 240: as painted
+                float each[4] = {l, l, l, l};
+                if (hd_src_park_now()) for (int k = 0; k < n; k++) each[k] = hd_picture_light(q, v[k].g); // the light is the game's there, corner by corner
+                int across[4], down[4];
+                for (int k = 0; k < n; k++) { across[k] = v[k].u & 63; down[k] = v[k].v & 63; }
+                hd_picture_across(p, n, across, down);
+                for (int k = 0; k < n; k++) { v[k].u = hd_picture_half(p) ? (v[k].u & 127) / 2 : across[k]; v[k].v = hd_picture_half(p) ? (v[k].v & 127) / 2 : v[k].v & 63; v[k].g = (u8)std::min(255.f, 240 * each[k] + 0.5f); } // 240: as painted
                 if (!hd_picture_plain(p) && hd_picture_scenery(p)) for (int t = 0; t < n - 2; t++) { // corners in one line of the picture: one of them a texel aside, or nothing is drawn there
                     int k = n == 4 ? 3 * t : 0, a = 1, b = 2; // the corner the other half does not share; of a triangle, the one across from the longest side
                     auto far = [&](int i, int j) { return std::abs(v[i].u - v[j].u) + std::abs(v[i].v - v[j].v); };
