@@ -24,6 +24,29 @@ class DrawingTest(unittest.TestCase):
         self.assertEqual([round(v) for v in hi], [40, 10, 10])
         self.assertEqual(struct.unpack_from("<H", record, 10)[0], 0)   # no marks but the game's own
 
+    def test_painted_by_a_picture(self):
+        import zlib
+        rows = b"".join(b"\0" + (bytes((255, 0, 0)) * 4 if y < 2 else bytes((0, 0, 255)) * 4) for y in range(4))
+        chunk = lambda k, b: struct.pack(">I", len(b)) + k + b + struct.pack(">I", zlib.crc32(k + b))
+        png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 4, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "p.png"), "wb") as f:
+                f.write(png)
+            with open(os.path.join(d, "q.obj"), "w") as f:
+                f.write("v 0 0 0\nv 4 0 0\nv 4 4 0\nv 0 4 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nf 1/1 2/2 3/3 4/4\n")
+            picture, tris = t.read_png(os.path.join(d, "p.png")), []
+            t.read_obj(os.path.join(d, "q.obj"), tris)
+            with open(os.path.join(d, "bare.obj"), "w") as f:
+                f.write("v 0 0 0\nv 4 0 0\nv 4 4 0\nf 1 2 3\n")
+            with self.assertRaises(ValueError):
+                t.read_obj(os.path.join(d, "bare.obj"), [])
+        self.assertEqual(picture[:2], (4, 4))
+        parts = dict(t.painted(tris, picture, 1, 8))
+        self.assertEqual(sorted(parts), ["#0000ff", "#ff0000"])   # the top half of the picture is red: v from below
+        self.assertTrue(all(v[1] >= 2 for tri in parts["#ff0000"] for v in tri))
+        self.assertEqual(len(t.few([(0, 0, 0), (10, 0, 0), (200, 0, 0), (210, 0, 0)], 2)), 4)
+        self.assertEqual(len(set(t.few([(0, 0, 0), (10, 0, 0), (200, 0, 0), (210, 0, 0)], 2).values())), 2)
+
     def test_no_faces(self):
         with self.assertRaises(ValueError):
             t.drawing([], 1, ([0, 0, 0], [1, 1, 1]))
