@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Added
+- Story: the **loading screen of a mission** is redrawn, in English, Italian and Spanish, and waits with a *Continue* button, so that
+  its objectives can be read however fast the mission loads.
+- HD graphics: the story's **level selection** is in HD: round islands, medals, the scenery and the training's crate, over a sky
+  with a sea of clouds.
+- New pictures on the home screen's buttons, rendered in 3D after the original ones: the story's world, two buddies, one behind the pad.
+- HD graphics: the level selection's islands have their hole, and the hill with its trees comes down into it.
+- HD graphics: the ground of those eight hills is redrawn, round and soft, with ponds, dunes and icing that drips down its side.
+- The story's first screens (home, game select, team edit) and the loading pictures are on black.
+- HD graphics: the frame round the level selection's chosen crate is new, and follows it without a jump; the stars that burst from
+  a crate when it is chosen are in HD, light and see-through.
+- Story: a **mission's words** are on black, with an empty line between their paragraphs and lines as wide as their window.
+- The training's nine lessons, the numbers of a finished mission and their frame have new pictures, also with the HD graphics off.
+
 ### Changed
 - Launcher: the website's logo, and the buddies as they are in HD now: the original faces, the game's team colours, new shoes.
 - Windows: the game always draws with **SDL on Direct3D 12** now, the same way of drawing as on Mac and Linux; the Direct3D 11
@@ -17,10 +31,13 @@
 - **Max buddies** at 5 or 6: the computer's teams, and yours when it builds by itself, make the fifth and the sixth buddy more often.
   From three buddies on they hardly built any more, as if 4 were still the most, and a buddy on guard in a vehicle never went
   back to building. With 4 nothing changes. Online everyone needs this version.
+- Story: on a wide screen the level selection's sky no longer turns into black bars now and then, and the frame round the chosen
+  crate and the lessons' pictures stay still.
 - The battle's menu in the story and in local battles was shown at less than half the screen's rate, so moving through it
   looked choppy on any PC; it now follows the screen, and a change no longer paints its whole panel again.
 - Story: the missions that count something (*That's Rubbish* and seven more) show their counter again, with a picture of what they
   count. Its number was written over the ammunition's, which looked as if it never ran down.
+- The gold medal with the spade no longer has angry eyes, on the medals of the park and on the awards after a mission.
 - HD graphics: the rubbish of *That's Rubbish* is four different things again, as in the original, instead of four bells.
 - HD graphics: a buddy who gives an order flashes in the order's colour again, as in the original: red to attack, green to defend,
   yellow to build. It was always white, like a hit.
