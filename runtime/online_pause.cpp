@@ -265,8 +265,15 @@ void draw_menu(const View& v, int ww, int wh) {
     const float u = L.unit / 4.5f, k = (float)L.unit; // u: the plates' unit
     const int w = L.box.w, h = L.box.h;
     VecPic& p = s_pic;
-    p.size(w, h);
-    hd_plate(p, 0, 0, (float)w, (float)h, 26 * u, u, PLATE_NIGHT, 0.95f);
+    // the panel under the rows is most of the menu's pixels and the same whatever is chosen: painted once for a size
+    static VecPic panel;
+    static float panel_u = 0;
+    if (panel.w != w || panel.h != h || panel_u != u) {
+        panel.size(w, h);
+        hd_plate(panel, 0, 0, (float)w, (float)h, 26 * u, u, PLATE_NIGHT, 0.95f);
+        panel_u = u;
+    }
+    p = panel;
     const char *title, *sub;
     titles(v, title, sub);
     hd_line(p, accented(title, v.lang), w / 2.f, (PAD_Y + 3.5f) * k, 9 * k, w - 2 * PAD_X * k, 0, 0xFFD84A);
@@ -509,6 +516,7 @@ void online_pause_input() {
     publish();
     if (s_open && s_mode == M_WAIT) { // the game waits: no frame runs until the menu closes
         s_holding = true;
+        long long next_show = plat_ticks();
         while (s_open && !platform_quit_requested()) {
             platform_watchdog_alive();
             if (!platform_pump_messages()) { platform_request_quit(); break; }
@@ -526,7 +534,11 @@ void online_pause_input() {
             menu_step(n, e, m, x, y, c, d);
             publish();
             platform_reshow(shot_due());
-            plat_sleep_ms(15);
+            // as often as the screen shows a picture, like the game: with vsync the present has waited for it, else the rest
+            // of a refresh is slept here (a fixed sleep on top of that wait showed the menu at half the screen's rate)
+            const long long now_t = plat_ticks(), period = plat_tick_hz() / std::clamp(platform_refresh_hz(), 50, 240);
+            next_show = std::max(next_show + period, now_t - period);
+            if (next_show > now_t) plat_sleep_us((next_show - now_t) * 1000000 / plat_tick_hz());
         }
         s_holding = false;
         now = 0;
