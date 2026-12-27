@@ -57,7 +57,7 @@ struct RoomView {
     // custom weapons (a weapon set, or a level's own) are played with the HD graphics alone
     bool custom = false;      // the battle to come has them
     int no_hd[6] = {};        // that player has the HD graphics off: no start until all have them on
-    bool hd = true, can_hd = true; // this game has them on; it can turn them on as it runs ("hd": the hardware renderer draws it)
+    bool hd = true, can_hd = true; // this game has them on; it can turn them on as it runs ("hd"); false: no hardware renderer starts on this PC
 };
 // BATTLE SELECT's choices as the game sends them (TBMAPS, TBTEXT): each map's records (battle type as the records
 // hold it, most players), and the words of the limits and the toys in the game's own text
