@@ -13,26 +13,30 @@ import sys
 import zipfile
 
 WEAPONS, SHOTS = 89, 82
+NEW = 4  # the new weapons, shots and toys a set has room for: their numbers follow the game's
+FREE = {"weapons": (29, 34, 35, 47), "shots": (35, 44, 45, 71), "toys": (36, 45, 49, 55)}  # the game's places they are kept at
 WEAPON_FIELDS = {
     "start_ammo": (0, 9999), "ammo_per_shot": (0, 9999), "ticks_between_shots": (0, 2000),
     "pause_after_burst": (0, 2000), "spread": (0, 4096), "shots_per_burst": (0, 1000), "ai_range": (0, 32767),
-    "launch_speed": (0, 32767), "launch_elevation": (-4096, 4096), "shot": (0, SHOTS - 1),
+    "launch_speed": (0, 32767), "launch_elevation": (-4096, 4096), "shot": (0, SHOTS + NEW - 1),
     "lock_min_distance": (0, 32767), "lock_max_distance": (0, 32767), "shots_per_trigger": (1, 16),
     "fire_on_release": (0, 1), "recoil": (0, 511), "ai_value": (0, 32767), "ai_distance": (0, 32767),
     "sounds_like": (0, 88), "lasting_sound": (0, 1), "upgraded": (0, 1), "thrown": (0, 1), "model_folder": (0, 61),
+    "like": (0, WEAPONS - 1),
 }
 SHOT_FIELDS = {
     "class": (1, 7), "acceleration": (-32768, 32767), "gravity": (-32768, 32767), "homing_turn": (0, 32767),
     "homing_speed": (0, 32767), "bounce": (0, 32767), "damage": (0, 255), "fuse_ticks": (-30, 32767),
     "blast_radius": (0, 32767), "range": (0, 32767), "seek_distance": (0, 32767), "seek_cone": (0, 4096),
     "retarget_ticks": (0, 32767), "max_speed": (0, 32767), "temperature": (-32768, 32767), "knockback": (0, 511),
-    "child_shot": (0, SHOTS - 1), "child_count": (0, 8),
+    "child_shot": (0, SHOTS + NEW - 1), "child_count": (0, 8),
     "trail_like": (0, SHOTS - 1), "launch_effect_like": (0, SHOTS - 1), "end_effect_like": (0, SHOTS - 1),
+    "like": (0, SHOTS - 1),
 }
 COLORS = 32  # "hd_colors": the most colours of a weapon's HD drawing a set changes
 MODELS, MODEL_BYTES = 8, 64 * 1024  # "hd_models": the most drawings of its own a weapon has, and a drawing's bytes
 TOYS = 180
-TOY_NUMBERS = {"weapon": (0, WEAPONS - 1), "icon": (36, 62)}
+TOY_NUMBERS = {"weapon": (0, WEAPONS + NEW - 1), "icon": (36, 62)}
 MAX_BYTES = 1 << 20
 
 
@@ -53,10 +57,12 @@ def check_records(records, fields, count, what, colors=False):
     if not isinstance(records, dict):
         raise ValueError('"%s" is not an object' % what)
     for key, record in records.items():
-        if not key.isdigit() or int(key) >= count:
+        if not key.isdigit() or int(key) >= count + NEW or int(key) in FREE[what]:
             raise ValueError("%s: no number %s" % (what, key))
         if not isinstance(record, dict):
             raise ValueError("%s %s is not an object" % (what, key))
+        if (int(key) >= count) != ("like" in record):
+            raise ValueError('%s %s: %s' % (what, key, 'a new one needs "like"' if int(key) >= count else '"like" is for a new one, from %d' % count))
         for name, value in record.items():
             if colors and name == "hd_colors":
                 if not isinstance(value, dict) or len(value) > COLORS or not all(is_color(a) and is_color(b) for a, b in value.items()):
@@ -71,6 +77,8 @@ def check_records(records, fields, count, what, colors=False):
             low, high = fields[name]
             if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
                 raise ValueError('%s %s: "%s" must be a whole number from %d to %d' % (what, key, name, low, high))
+            if name in ("shot", "child_shot") and value in FREE["shots"]:
+                raise ValueError('%s %s: "%s": no shot %d' % (what, key, name, value))
 
 
 def check(manifest, numbers):
@@ -93,10 +101,14 @@ def check(manifest, numbers):
     if not isinstance(toys, dict):
         raise ValueError('"toys" is not an object')
     for key, toy in toys.items():
-        if not key.isdigit() or int(key) >= TOYS:
+        if not key.isdigit() or int(key) >= TOYS + NEW or int(key) in FREE["toys"]:
             raise ValueError("toys: no number %s" % key)
         if not isinstance(toy, dict):
             raise ValueError("toys %s is not an object" % key)
+        if int(key) >= TOYS and not ("weapon" in toy and "name_en" in toy):
+            raise ValueError('toys %s: a new toy needs "weapon" and "name_en"' % key)
+        if toy.get("weapon") in FREE["weapons"]:
+            raise ValueError('toys %s: "weapon" must be a weapon\'s number, from 0 to 92' % key)
         for name, value in toy.items():
             if name in TOY_NUMBERS:
                 low, high = TOY_NUMBERS[name]
