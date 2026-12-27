@@ -39,6 +39,7 @@ Rgb deep(Rgb c, float k = 1) { auto f = [k](float v) { v /= 255; return 255 * k 
 struct Seen {
     bool pole = false, near_ = false; u32 object = 0; int team = -1; int arm = -1; // hd_arms.cpp's
     HdBuddy buddy;
+    u32 ridden = 0; int view = 0; // the vehicle it is of or in, and which view it is in
     int age = 0, drawn = 0; // where on the screen its view is, 0: not yet
     u32 lo = 0, hi = 0, model = 0, col = 0;
     u16 clut = 0, page = 0; int u = 0, v = 0;
@@ -51,6 +52,8 @@ bool hd_model_disc(const Seen& s) { return s.arm >= 0 && hd_arm_when(s.arm) == H
 struct Limb { u32 lo, hi; double at[3]; bool trunk; int age; bool water = false, bowl = false; };
 std::unordered_map<int, HdShown> s_turrets; // those of this list, drawn
 std::vector<Limb> s_limbs; // every part of every model, for who sits in a turret
+struct Hull { u32 model, ridden; int view, age; double m[3][3], at[3]; };
+std::vector<Hull> s_hulls; // the parts of vehicles that somebody is in
 Seen s_open;
 bool s_on;
 
@@ -147,6 +150,13 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) 
     s.pole = hash == 0x6F32AFB5u; // a base's flag
     if (s.arm >= 0 && hd_arm_world(s.arm)) { s.object = object; s.team = team_of_base(object); }
     if (s_limbs.size() < 4096) s_limbs.push_back({pos, pos, {s.at[0], s.at[1], s.at[2]}, buddy.part == HdBuddy::BODY, 0, hash == 0x6B7365CEu || hash == 0x3B5C3A05u || hash == 0xDF3DC8B5u, hash == 0x5618E8C5u});
+    s.view = hd_src_views();
+    s.ridden = hd_buddy_ridden();
+    if (s.ridden && !buddy.part && s_hulls.size() < 1024) {
+        Hull h{model, s.ridden, s.view, 0, {}, {}};
+        for (int r = 0; r < 3; r++) { h.at[r] = s.at[r]; for (int c = 0; c < 3; c++) h.m[r][c] = s.m[r][c]; }
+        s_hulls.push_back(h);
+    }
     s_hill_open = hill_of(hash);
     if (s_hill_open) {
         Hill h;
@@ -185,6 +195,56 @@ void hd_model_forget(u32 lo, u32 hi) { // the packets there are written over
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](const Seen& s) { return s.lo >= lo && s.lo < hi; }), s_built.end());
     s_limbs.erase(std::remove_if(s_limbs.begin(), s_limbs.end(), [&](const Limb& l) { return l.lo >= lo && l.lo < hi; }), s_limbs.end());
 }
+// How high the opening that a body comes out of is on it: where the body's middle goes through a face of the vehicle, the highest.
+// The game sorts the faces of the two, and its body goes down into the hull; the port's, in one piece, ends at the rim.
+static float rim_of(const Seen& body) {
+    double best = 0;
+    for (const Hull& h : s_hulls) {
+        if (h.ridden != body.ridden || h.view != body.view) continue;
+        double back[3][3], from[3], along[3];
+        const double (&m)[3][3] = h.m;
+        const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+        if (std::fabs(det) < 1e-9) continue;
+        for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) {
+            const int a = (c + 1) % 3, e = (c + 2) % 3, d = (r + 1) % 3, f = (r + 2) % 3;
+            back[r][c] = (m[a][d] * m[e][f] - m[a][f] * m[e][d]) / det;
+        }
+        for (int r = 0; r < 3; r++) {
+            from[r] = along[r] = 0;
+            for (int c = 0; c < 3; c++) { from[r] += back[r][c] * (body.at[c] - h.at[c]); along[r] += back[r][c] * body.m[c][0]; }
+        }
+        double corner[64][3] = {};
+        auto face = [&](int i, int j, int k) {
+            double p[3], q[3], n[3], o[3];
+            for (int r = 0; r < 3; r++) { p[r] = corner[j][r] - corner[i][r]; q[r] = corner[k][r] - corner[i][r]; o[r] = from[r] - corner[i][r]; }
+            for (int r = 0; r < 3; r++) n[r] = along[(r + 1) % 3] * q[(r + 2) % 3] - along[(r + 2) % 3] * q[(r + 1) % 3];
+            const double d = p[0] * n[0] + p[1] * n[1] + p[2] * n[2];
+            if (std::fabs(d) < 1e-6) return;
+            const double u = (o[0] * n[0] + o[1] * n[1] + o[2] * n[2]) / d;
+            for (int r = 0; r < 3; r++) n[r] = o[(r + 1) % 3] * p[(r + 2) % 3] - o[(r + 2) % 3] * p[(r + 1) % 3];
+            const double v = (along[0] * n[0] + along[1] * n[1] + along[2] * n[2]) / d, x = (q[0] * n[0] + q[1] * n[1] + q[2] * n[2]) / d;
+            if (u < 0 || v < 0 || u + v > 1) return;
+            if (x < 250) best = std::max(best, x);
+        };
+        u32 a = h.model; // as the game reads it (ENG 800AFBF8)
+        for (int guard = 0; guard < 4096; guard++) {
+            const u32 w = mem_read32(a);
+            if (!w) break;
+            const int f[4] = {(int)(w & 63), (int)(w >> 6 & 63), (int)(w >> 12 & 63), (int)(w >> 18 & 63)};
+            if (!(w >> 31)) {
+                static const u32 AT[3][3] = {{4, 6, 36}, {8, 10, 16}, {12, 14, 18}};
+                for (int k = 0; k < 3; k++) for (int r = 0; r < 3; r++) corner[f[k]][r] = (s16)mem_read16(a + AT[k][r]);
+                a += 40;
+                continue;
+            }
+            face(f[0], f[1], f[2]);
+            if (f[3]) face(f[1], f[2], f[3]);
+            a += w >> 30 & 1 ? 12 : 4;
+        }
+    }
+    return best > 0 ? (float)(std::lround(best / 4) * 4) : 0.f;
+}
+
 void hd_model_list() { // a list goes out: which of the models noted are in it is asked packet by packet
     s_sent.clear();
     s_turrets.clear();
@@ -192,9 +252,13 @@ void hd_model_list() { // a list goes out: which of the models noted are in it i
     std::sort(s_sent.begin(), s_sent.end(), [](const Seen& a, const Seen& b) { return a.lo < b.lo; });
     std::unordered_map<int, const Seen*> bodies; // hands move with theirs
     for (const Seen& s : s_sent) if (s.buddy.part == HdBuddy::BODY) bodies[s.buddy.group] = &s;
+    if (!s_hulls.empty()) {
+        for (Seen& s : s_sent) if (s.buddy.part == HdBuddy::BODY && s.ridden) s.buddy.rim = rim_of(s);
+    }
     for (Seen& s : s_sent) {
         auto b = bodies.find(s.buddy.group);
         if (b == bodies.end()) continue;
+        s.buddy.rim = b->second->buddy.rim;
         for (int r = 0; r < 3; r++) { s.buddy.bat[r] = b->second->at[r]; for (int c = 0; c < 3; c++) s.buddy.bm[r][c] = b->second->m[r][c]; }
     }
 }
@@ -305,6 +369,7 @@ int hd_model_stands(int which, u32 addr) {
     return 0;
 }
 void hd_model_sent() {
+    s_hulls.erase(std::remove_if(s_hulls.begin(), s_hulls.end(), [](Hull& h) { return ++h.age > 2; }), s_hulls.end());
     s_hills.erase(std::remove_if(s_hills.begin(), s_hills.end(), [](Hill& h) { return ++h.age > 2; }), s_hills.end());
     std::unordered_map<u32, bool> gone;
     for (const Seen& s : s_sent) if (s.age == 100) gone[s.lo] = true;
@@ -526,6 +591,25 @@ void paint_pad(Canvas g, Rgb border, Rgb square, float lamp, float round) { // a
     g.soft(42.6f, 42.6f, 9.8f, 9.8f, 2.4f, deep);
     if (lamp > 0) { const float r = std::min(lamp, 4.f); g.disc(47.5f, 47.5f, r, {24, 96, 6}); g.disc(47.5f, 47.5f, r * 0.72f, {122, 214, 100}); }
     g.arrow(48, 17, 3.1415927f, border); g.arrow(17, 48, 1.5707963f, border); g.arrow(19, 19, 2.3561945f, border);
+}
+// A ninth of a pad of 3 x 3 crates: `part` as hd_pad_part() tells it, the others are these turned over
+void paint_wide_pad(Canvas g, int part, Rgb border, Rgb square, float lamp, float round) {
+    const Rgb deep = mix(by(square, 0.16f), K_INK, 0.3f), line = Canvas::line_of(square);
+    const float side = 98 / 3.f;
+    g.iced(0.5f, 0.5f, 191, 191, round, border, 1);
+    g.soft(46.5f, 46.5f, 99, 99, 9, line);
+    for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) {
+        const float x = 47 + side * (float)i, y = 47 + side * (float)j, m = side / 2;
+        g.iced(x, y, side, side, 8, square, 0.5f);
+        g.band(x + m - 7.5f, y + m - 7.5f, 15, 15, 4.5f, 0, 1.6f, [&](int, float f) { return mix(square, Canvas::light_of(square), 0.8f * std::clamp(-f, 0.f, 1.f)); });
+        g.soft(x + m - 6.3f, y + m - 6.3f, 12.6f, 12.6f, 3.5f, line);
+        g.soft(x + m - 4.9f, y + m - 4.9f, 9.8f, 9.8f, 2.4f, deep);
+        if (lamp > 0) { const float r = std::min(lamp, 4.f); g.disc(x + m, y + m, r, {24, 96, 6}); g.disc(x + m, y + m, r * 0.72f, {122, 214, 100}); }
+    }
+    for (int i = 0; i < 3; i++) { const float x = 47 + side * ((float)i + 0.5f); g.arrow(x, 27, 3.1415927f, border); g.arrow(27, x, 1.5707963f, border); }
+    g.arrow(28, 28, 2.3561945f, border);
+    const float dx = part ? 64.f : 0.f, dy = part == 2 ? 64.f : 0.f;
+    for (auto& figure : g.to.all) for (Dot& d : figure) { d.p.x -= dx; d.p.y -= dy; }
 }
 void paint_bomb_pad(Canvas g) { // each of its squares the same: a grey ball with its knob on yellow and black stripes
     const Rgb black = {40, 40, 44}, yellow = {238, 196, 34}, grey = {150, 152, 158};
@@ -1032,8 +1116,11 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
     }
     if (pad) {
         if (u1 - u0 != 63 || v1 - v0 != 63) return -1;
-        const Rgb edge = texel(s, u0 + 1, v0 + 1);
-        if (const Rgb ball = texel(s, u0 + 32, v0 + 16); std::max({edge.r, edge.g, edge.b}) < 16 && ball.r > 100 && ball.r == ball.g && ball.g == ball.b) { // the pad that makes bombs, of no team
+        bool lit = false;
+        const int part = hd_pad_part(page, u0, v0, lit); // of 3 x 3 crates
+        const u16 ground = gpu_vram()[(clut >> 6 & 511) * 1024 + ((clut & 63) * 16 + 4 & 1023)]; // in all of those the border's colour is number 4: the middle shows none of it
+        const Rgb edge = part >= 0 ? Rgb{(ground & 31) * 255 / 31.f, (ground >> 5 & 31) * 255 / 31.f, (ground >> 10 & 31) * 255 / 31.f} : texel(s, u0 + 1, v0 + 1);
+        if (const Rgb ball = texel(s, u0 + 32, v0 + 16); part < 0 && std::max({edge.r, edge.g, edge.b}) < 16 && ball.r > 100 && ball.r == ball.g && ball.g == ball.b) { // the pad that makes bombs, of no team
             n = number(3, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), {}, {});
             if (n >= 0 && s_pictures.size() > had) paint_bomb_pad({s_pictures.back(), lx, ly});
             return n;
@@ -1047,9 +1134,14 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         int lamp = 0; // the light in the holes: the game has a picture for each of its sizes
         for (int u = 40; u < 56; u++) { const Rgb c = texel(s, u0 + u, v0 + 48); lamp += c.g > c.r + 40 && c.g > c.b + 40; }
         { const float k = 1 / std::max(0.01f, std::hypot(lx, ly)); lx *= k; ly *= k; }
+        if (part >= 0) {
+            n = number(-1 - part * 2 - lit, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), square, border);
+            if (n >= 0 && s_pictures.size() > had) paint_wide_pad({s_pictures.back(), lx, ly}, part, border, square, lit ? 4.f : 0.f, own ? 3.f : 22.f);
+            return n;
+        }
         n = number(16 + lamp, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), square, border);
         if (n >= 0 && s_pictures.size() > had) paint_pad({s_pictures.back(), lx, ly}, border, square, (float)lamp / 2, own ? 3.f : 22.f);
-    } else if ((page & 0x1F) == 0x0D && u0 >= 64 && v0 >= 64 && u1 <= 127 && v1 <= 127 && u1 - u0 > 24 && v1 - v0 > 24) { // a big crate's face comes in quarters
+    } else if ((page & 0x1F) == 0x0D && u0 >= 64 && v0 >= 64 && u1 <= 127 && v1 <= 127 && u1 - u0 > 19 && v1 - v0 > 19) { // a big crate's face comes in quarters, or in thirds along a side of 3 crates
         const Rgb c = texel(s, 96, 68), p = texel(s, 96, 96);
         const bool glass = c.b > c.r + 40, space = glass && p.r > 200 && p.g < 40, spent = glass && p.r < 90 && std::fabs(p.r - p.b) < 12; // that world's: dark glass, a red middle or a grey one
         if (!space && !spent && (p.r < 200 || p.g < 180 || p.b > 40)) return -1;
