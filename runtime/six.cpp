@@ -1221,7 +1221,11 @@ void six_menu_maps() {
 
 // ENG 8006D3C8, before a placed unit (PLD block 6) gets its place: is a pool full, the list of units or the placed
 // units' (NPC_UNITS, rec.h)? Each list: u32 places, u32 in use. Then the unit is left out, as the game does no check.
-bool unit_pools_full() {
+bool unit_pools_full(u32 type) {
+    if (animals_full(type)) {
+        plog("level: a placed unit is left out, there is no place for another animal\n");
+        return true;
+    }
     const u32 lists[2] = {UNITS, UNITS + 0x18};
     for (u32 l : lists)
         if (mem_read32(l + 4) >= mem_read32(l)) {
