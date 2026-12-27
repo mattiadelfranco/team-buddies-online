@@ -205,6 +205,7 @@ void platform_show_window() {
     if (!s_window) return;
     SDL_ShowWindow(s_window);
     SDL_RaiseWindow(s_window);
+    sdl_present_window();
     if (g_settings.display != DISPLAY_WINDOW) { // fullscreen waited for the window to show
         s_full_mode = g_settings.display;
         set_fullscreen(true);

@@ -8,6 +8,7 @@
 SDL_Window* sdl_window();   // nullptr in hidden test runs (not on Windows: there the game's own window, wrapped)
 SDL_GPUDevice* sdl_gpu();   // nullptr when no GPU device could be made (frames are then sdl_plain's, or only screenshots)
 void sdl_present_init(bool d3d12 = false); // else Vulkan; sdl_gpu() is nullptr after it when that did not work
+void sdl_present_window();  // the window shows for the first time (--background): from here on it is drawn to
 const char* sdl_backend();  // "VULKAN", "DX12"
 bool sdl_lost();            // the game ends because the GPU device went away
 double sdl_vram_budget();   // the video memory this process may use, in bytes; 0: not known (each platform layer)
