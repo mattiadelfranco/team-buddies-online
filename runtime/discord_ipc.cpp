@@ -28,9 +28,9 @@
 #include "platform_compat.h"
 #endif
 
-// the Discord application (discord.com/developers/applications): its name is what Discord shows where it does not
-// look at the activity's own
-static const char k_app_id[] = "1566311231785009192";
+// the project's Discord application (discord.com/developers/applications), the one the launcher's sign-in uses too: its
+// name is what Discord shows where it does not look at the activity's own
+static const char k_app_id[] = "1585370043951353889";
 static const char k_name[] = "Team Buddies Online";
 static const char k_site[] = "https://www.tbonline.it";
 static const char k_server[] = "https://discord.gg/WtsFn2d9ad"; // README.md and the launcher have it too
