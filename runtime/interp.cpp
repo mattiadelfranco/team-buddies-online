@@ -692,7 +692,7 @@ void match_extras(const Frame& A, Frame& B) {
             if (b.back) { b.match = i; taken[i] = true; break; }
             float most = 0;
             if (!b.shown.empty()) {
-                if (a.shown.runs[0].solid != b.shown.runs[0].solid || a.shown.seen.size() != b.shown.seen.size()) continue;
+                if (a.shown.who != b.shown.who || (!b.shown.who && a.shown.runs[0].solid != b.shown.runs[0].solid) || a.shown.seen.size() != b.shown.seen.size()) continue;
                 const HdBodySeen& p = a.shown.seen[0], & q = b.shown.seen[0];
                 if (p.m[2][3] < 16 || q.m[2][3] < 16) continue;
                 auto middle = [](const HdBodySeen& s, int r) { return s.screen[r] + s.m[r][3] * s.screen[2] / s.m[2][3] * (r ? 1 : s.screen[3]); };
@@ -704,7 +704,7 @@ void match_extras(const Frame& A, Frame& B) {
     }
     std::stable_sort(pairs.begin(), pairs.end(), [](const Pair& p, const Pair& q) { return p.far < q.far; });
     for (const Pair& p : pairs)
-        if (!taken[p.a] && B.extras[p.b].match < 0) { B.extras[p.b].match = p.a; taken[p.a] = true; }
+        if (!taken[p.a] && B.extras[p.b].match < 0) { B.extras[p.b].match = p.a; taken[p.a] = !B.extras[p.b].shown.who; } // pieces of one thing all move as it did
 }
 
 void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx, int dy) {

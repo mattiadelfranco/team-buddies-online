@@ -197,8 +197,8 @@ std::string state_line() {
     std::string s = head;
     // the battle so far: this machine's choice when it hosts, else what the host's Lobby said
     const BattleSetup b = L.host || (netplay_active() && netplay_local_slot() == 0) ? netplay_battle_pick() : netplay_room_battle();
-    char pick[80];
-    snprintf(pick, sizeof pick, " pick=%d,%d,%d,%d,%d,%d,%d", b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies);
+    char pick[96];
+    snprintf(pick, sizeof pick, " pick=%d,%d,%d,%d,%d,%d,%d,%d", b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, b.stars);
     s += pick;
     s += " slot=";
     for (int k = 0; k < 6; k++) s += std::to_string(L.slot[k]) + (k < 5 ? "," : "");
@@ -235,11 +235,12 @@ void command(const std::string& c) {
         g_quick.limit = b.limit;
         g_quick.toys = b.toys;
         g_quick.buddies = b.buddies;
+        g_quick.stars = b.stars;
         g_quick.cpus = s_solo_cpus;
         g_quick.players = s_solo_players;
         s_solo_state = 1;
-        plog("launcher: offline battle: %d players, map %d, type %d, limit %d, toys %d, computer teams %d\n", g_quick.players,
-             g_quick.map, g_quick.type, g_quick.limit, g_quick.toys, g_quick.cpus);
+        plog("launcher: offline battle: %d players, map %d, type %d, limit %d, toys %d, computer teams %d, stars %d\n", g_quick.players,
+             g_quick.map, g_quick.type, g_quick.limit, g_quick.toys, g_quick.cpus, g_quick.stars);
     } else if (c.compare(0, 7, "humans ") == 0) s_solo_players = std::clamp(atoi(c.c_str() + 7), 1, 4);
     else if (c.compare(0, 5, "cpus ") == 0) s_solo_cpus = std::clamp(atoi(c.c_str() + 5), -1, 5);
     else if (c == "leave" && s_solo) platform_request_quit();
@@ -252,10 +253,10 @@ void command(const std::string& c) {
     else if (c == "next") s_next = s_between && netplay_local_slot() == 0; // only the host's counts
     else if (c == "battle off") netplay_set_battle(BattleSetup{});
     else if (c.compare(0, 7, "battle ") == 0) {
-        int t = 0, m = 0, l = 1, y = 0, n = 0, u = 0; // n: computer teams, online; u: buddies (an older launcher sends fewer numbers: none, the map's)
-        if (sscanf(c.c_str() + 7, "%d %d %d %d %d %d", &t, &m, &l, &y, &n, &u) >= 4 && t >= 0 && t < 4 && m >= 0 && m < 64 &&   // 48 on: custom levels
-            l >= 0 && l < 5 && y >= 0 && y <= TOYS_MAP && n >= 0 && n < 5 && (u == 0 || (u >= 4 && u <= 6)))
-            netplay_set_battle(BattleSetup{1, (u8)t, (u8)m, (u8)l, (u8)y, (u8)n, (u8)u});
+        int t = 0, m = 0, l = 1, y = 0, n = 0, u = 0, s = 0; // n: computer teams, online; u: buddies; s: the teams' stars (an older launcher sends fewer numbers: none, the map's, none)
+        if (sscanf(c.c_str() + 7, "%d %d %d %d %d %d %d", &t, &m, &l, &y, &n, &u, &s) >= 4 && t >= 0 && t < 4 && m >= 0 && m < 64 &&   // 48 on: custom levels
+            l >= 0 && l < 5 && y >= 0 && y <= TOYS_MAP && n >= 0 && n < 5 && (u == 0 || (u >= 4 && u <= 6)) && s >= 0 && s < STARS_END)
+            netplay_set_battle(BattleSetup{1, (u8)t, (u8)m, (u8)l, (u8)y, (u8)n, (u8)u, (u16)s});
     } else if (c.compare(0, 6, "rules ") == 0) {
         int r = 1, s = 0, f = 1; // f: the server as input referee (an older launcher sends two numbers: on)
         if (sscanf(c.c_str() + 6, "%d %d %d", &r, &s, &f) >= 2 && r >= 0 && r <= 2 && s >= 0 && s <= 1)
@@ -300,17 +301,27 @@ void launcher_link_bye(const char* why) {
 }
 
 void launcher_link_input() {
+    static BattleSetup b;       // its stars go out a frame before the rest
+    static bool stars_out;
     if (!s_next) return;
-    s_next = false;
-    const BattleSetup b = netplay_battle_pick();
-    if (!b.on || !netplay_active()) return;
+    if (!stars_out) b = netplay_battle_pick();
+    if (!b.on || !netplay_active()) { s_next = stars_out = false; return; }
     PadState& p = g_pads[0];
+    p.rx = 0x5A;
+    if (b.stars && !stars_out) {
+        stars_out = true;
+        p.buttons = 0;
+        p.lx = (u8)(b.stars >> 8);
+        p.ly = (u8)b.stars;
+        p.ry = 0xA9;
+        return;
+    }
+    s_next = stars_out = false;
     p.buttons = b.cpus;
     p.lx = (u8)(b.type << 6 | (b.map & 63));
     p.ly = (u8)(b.limit << 5 | (b.toys & 31));
-    p.rx = 0x5A;
     p.ry = (u8)(0xA5 + (b.buddies ? b.buddies - 3 : 0));
-    plog("launcher: the next battle (type %d, map %d, limit %d, toys %d, computer teams %d, buddies %d) goes out with this frame\n", b.type, b.map, b.limit, b.toys, b.cpus, b.buddies);
+    plog("launcher: the next battle (type %d, map %d, limit %d, toys %d, computer teams %d, buddies %d, stars %d) goes out with this frame\n", b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, b.stars);
 }
 
 bool launcher_solo() { return s_solo; }

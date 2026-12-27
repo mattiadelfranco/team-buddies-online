@@ -896,10 +896,10 @@ static void hd_model_out(const std::vector<HdVertex>& v, bool semi = false) {
     if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, semi);
 }
 
-static void hd_shape(int which, int view, const GpuDrawState& ds, HdPacket::Turn turn = HdPacket::WHOLE) { // a weapon or a part of a buddy
+static void hd_shape(int which, int view, const GpuDrawState& ds, HdPacket::Turn turn = HdPacket::WHOLE, int cut = -1) { // a weapon or a part of a buddy
     if (hd_model_arm(which) == HdArm::NO) hd_buddy(which, view, ds);
     else {
-        const HdShown& s = hd_model_draw(which, hd_ink() * gpu_display().h / 240.f, view, turn);
+        const HdShown& s = hd_model_draw(which, hd_ink() * gpu_display().h / 240.f, view, turn, cut);
         if (s.empty()) return;
         g_renderer->hd_shown(s, (float)s_offx, (float)s_offy, st);
         if (g_interp_on) interp_rec_shown(s, (float)s_offx, (float)s_offy, st);
@@ -1056,7 +1056,7 @@ static void draw_polygon() {
             const std::vector<HdVertex>& m = hd_model_shade(q);
             w2_flush(true);
             hd_model_out(m, true);
-            for (int i : hd_model_over(q, hd_view)) if (!hd_src_veiled(i)) hd_shape(i, hd_view, st);
+            for (const HdTurn& t : hd_model_over(q, hd_view)) if (!hd_src_veiled(t.which)) hd_shape(t.which, hd_view, st, t.turn, t.cut);
             return;
         }
         if (h.tile < 0 && !h.obj && tex && !semi && quad && (st.texpage & 0x1F) == 0x0B && box[2] - box[0] == 31 && box[3] - box[1] == 31) { // a falling leaf
@@ -1098,7 +1098,12 @@ static void draw_polygon() {
         } else if (h.obj && !semi) {
             hd_obj = (s16)h.obj;
             if (h.model >= 0) {
-                if (h.turn) { w2_flush(true); hd_shape(h.model, hd_view, st, h.turn); }
+                if (h.turn) {
+                    w2_flush(true);
+                    const std::vector<HdTurn>& own = hd_src_turns(g_gpu_packet);
+                    if (own.empty()) hd_shape(h.model, hd_view, st, h.turn);
+                    for (const HdTurn& t : own) hd_shape(t.which, hd_view, st, t.turn, t.cut);
+                }
                 return;
             }
             if (h.ink == h.obj) hd_ink_model(h.obj, st);

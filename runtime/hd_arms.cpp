@@ -39,6 +39,7 @@ struct Arm {
     std::vector<u8> foot;                   // 1 + the mound that this face lies around
     struct Mound { int which, n; std::array<std::array<float, 3>, 4> at; }; // a face of the game's that belongs to one of its mounds
     std::vector<Mound> mound;
+    std::vector<HdArmDot> dots;
     HdSolid solid; std::vector<u16> order;  // for the graphics card: made when it is first drawn
 };
 std::vector<Arm> s_arms;
@@ -342,6 +343,28 @@ bool hd_arm_hood(int which, const HdArmView& v, std::vector<HdVertex>& tris) {
     return !tris.empty();
 }
 
+const std::vector<HdArmDot>& hd_arm_dots(int which) {
+    Arm& a = s_arms[(size_t)which];
+    if (!a.dots.empty()) return a.dots;
+    float all = 0;
+    for (int pass = 0; pass < 2; pass++) for (const Face& f : a.faces) for (u32 k = 2; k < f.n; k++) {
+        const Corner& c = a.corners[a.index[f.first]];
+        const float *p = c.p, *q = a.corners[a.index[f.first + k - 1]].p, *r = a.corners[a.index[f.first + k]].p;
+        const float u[3] = {q[0] - p[0], q[1] - p[1], q[2] - p[2]}, w[3] = {r[0] - p[0], r[1] - p[1], r[2] - p[2]};
+        float n[3] = {u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]};
+        const float twice = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        if (!pass) { all += twice; continue; }
+        if (twice <= 0) continue;
+        const float way = n[0] * c.n[0] + n[1] * c.n[1] + n[2] * c.n[2] < 0 ? -1 / twice : 1 / twice;
+        const int many = std::max(1, (int)(twice / all * 300 + .5f));
+        for (int i = 0; i < many; i++) {
+            float s = std::fmod(.5f + .7548777f * (float)i, 1.f), t = std::fmod(.5f + .5698403f * (float)i, 1.f); // evenly over the triangle
+            if (many == 1) s = t = 1 / 3.f; else if (s + t > 1) { s = 1 - s; t = 1 - t; }
+            a.dots.push_back({{p[0] + s * u[0] + t * w[0], p[1] + s * u[1] + t * w[1], p[2] + s * u[2] + t * w[2]}, {n[0] * way, n[1] * way, n[2] * way}, twice / 2 / (float)many});
+        }
+    }
+    return a.dots;
+}
 double hd_arm_up(int which, const double (&at)[3]) { const float (&u)[4] = s_arms[(size_t)which].under; return -(u[0] * at[0] + u[1] * at[1] + u[2] * at[2]); }
 
 bool hd_arm_draw(int which, const HdArmView& v, HdShown& out, const std::vector<HdVertex>* stuck) {
