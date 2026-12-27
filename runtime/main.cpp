@@ -10,6 +10,7 @@
 #include "ai_upscale.h"
 #include "hd_buddy.h"
 #include "psx.h"
+#include "weapon_set.h"
 #include "texpack.h"
 #include <fstream>
 #include <sstream>
@@ -171,6 +172,7 @@ int main(int argc, char** argv) {
     bios_init();
     cards_open_own();
     texpack::init(g_base_dir);   // texture pictures: textures/ next to the game
+    weapon_set_init();           // the weapon set of the settings, if any
 
     if (!cd_open(g_settings.disc)) fatal("Cannot open the disc image:\n%s", g_settings.disc.c_str());
     if (strcmp(game_code(), "SCES-02986") != 0)   // a generated/ folder of another disc: region_pal.inc's addresses are not its

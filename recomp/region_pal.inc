@@ -72,6 +72,9 @@ static Patch k_patches[] = {
     // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
     {"MNU", 0x800CE5D8u, nullptr, "six_menu_maps(); maps_table();"},
     {"SYS", 0x8003D25Cu, nullptr, "cd_dat_load(c->r[16]);"},   // 8003C4E0 loads BUDDIES.DAT entry s0 (cdrom.cpp)
+    // a weapon set's numbers (weapon_set.cpp): the record a weapon (a0, a1) or a shot (a0, a1, a2) is made from
+    {"GAME", 0x801044B4u, nullptr, "weapon_set_weapon(c);"},
+    {"GAME", 0x80107588u, nullptr, "weapon_set_shot(c);"},
     // the map's bases and the teams' first units: copies with a base and a row for every team (also on Battle Hill
     // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
     {"GAME", 0x800E5424u, nullptr, "if (g_six || six_hill()) six_bases(c);"},

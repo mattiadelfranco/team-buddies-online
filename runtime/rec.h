@@ -556,6 +556,10 @@ REC_API u32 extra_file(u32 file);
 u32 map_toys(u32 file, u32 toys);   // the TOYS row for a battle on this map (cdrom.cpp)
 REC_API u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT reads for file (a custom level's own, in MAPS_TABLE)
 REC_API void maps_table();         // MNU 800CC0E4: the map table loaded; the copy with the custom levels' battles
+// a weapon's or a shot's record with a weapon set's numbers (weapon_set.cpp): the game reads one at a time
+const u32 WEAPON_SET_RECORD = PORT_RAM + 0x38000;
+REC_API void weapon_set_weapon(CPU* c);   // GAME 801044B4
+REC_API void weapon_set_shot(CPU* c);     // GAME 80107588
 REC_API void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)
 REC_API u32 extra_type(u32 file, u32 type);
 REC_API u32 extra_last(u32 type);

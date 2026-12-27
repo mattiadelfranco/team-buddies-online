@@ -1,0 +1,169 @@
+// weapon_set.cpp - a weapon set (weapon_set.h): the numbers of WEAPONS.BIN and PROJECTILES.BIN that a .tbweapons file
+// changes, given to the game when it reads a weapon's or a shot's record for a battle.
+//
+// The game keeps both files as records of 32-bit numbers (25 a weapon, 27 a shot and a class word after the last
+// shot) and turns the ones a battle needs into its own structures (GAME 801044B4, 80107588). The set names the numbers
+// it changes; the record the game reads is then a copy with them, in the port's memory. Nothing of the disc is in a set.
+#include "weapon_set.h"
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include "rec.h"
+#include "settings.h"
+#include "tbmap.h"
+
+namespace {
+
+const int WEAPONS = 89, SHOTS = 82, WEAPON_WORDS = 25, SHOT_WORDS = 27, CLASS = SHOT_WORDS;   // CLASS: the shot's class word
+const u32 MAX_SET_BYTES = 1u << 20;
+
+struct Field { const char* name; int word, low, high; };
+// a weapon's record; the names are those of docs/TBWEAPONS_FORMAT.md
+const Field k_weapon[] = {
+    {"start_ammo", 1, 0, 9999},          {"ammo_per_shot", 2, 0, 9999},      {"ticks_between_shots", 3, 0, 2000},
+    {"pause_after_burst", 4, 0, 2000},   {"spread", 5, 0, 4096},             {"shots_per_burst", 7, 0, 1000},
+    {"ai_range", 8, 0, 32767},           {"launch_speed", 9, 0, 32767},      {"launch_elevation", 10, -4096, 4096},
+    {"shot", 11, 0, SHOTS - 1},          {"lock_min_distance", 14, 0, 32767}, {"lock_max_distance", 15, 0, 32767},
+    {"shots_per_trigger", 20, 1, 16},    {"fire_on_release", 21, 0, 1},      {"recoil", 22, 0, 511},
+    {"ai_value", 23, 0, 32767},          {"ai_distance", 24, 0, 32767},
+};
+// a shot's record
+const Field k_shot[] = {
+    {"class", CLASS, 1, 7},              {"acceleration", 1, -32768, 32767}, {"gravity", 3, -32768, 32767},
+    {"homing_turn", 4, 0, 32767},        {"homing_speed", 5, 0, 32767},      {"bounce", 7, 0, 32767},
+    {"damage", 8, 0, 255},               {"fuse_ticks", 9, -30, 32767},      {"blast_radius", 10, 0, 32767},
+    {"range", 11, 0, 32767},             {"seek_distance", 12, 0, 32767},    {"seek_cone", 13, 0, 4096},
+    {"retarget_ticks", 14, 0, 32767},    {"max_speed", 17, 0, 32767},        {"temperature", 22, -32768, 32767},
+    {"knockback", 24, 0, 511},           {"child_shot", 25, 0, SHOTS - 1},   {"child_count", -1, 0, 8},
+};
+
+struct Change { int word; s32 value; };   // word -1: a shot's count of children (the high half of word 25)
+std::map<int, std::vector<Change>> s_weapons, s_shots;
+std::string s_name;
+
+bool read_records(const tbmap::Json* list, const Field* fields, size_t count, int records, const char* what,
+                  std::map<int, std::vector<Change>>& out, std::string& err) {
+    if (!list) return true;
+    if (list->kind != tbmap::Json::OBJ) { err = std::string("\"") + what + "\" is not an object"; return false; }
+    for (const auto& [key, rec] : list->obj) {
+        char* end = nullptr;
+        const long id = strtol(key.c_str(), &end, 10);
+        if (key.empty() || *end || id < 0 || id >= records) { err = std::string(what) + ": no number " + key; return false; }
+        if (rec.kind != tbmap::Json::OBJ) { err = std::string(what) + " " + key + " is not an object"; return false; }
+        for (const auto& [name, v] : rec.obj) {
+            const Field* f = nullptr;
+            for (size_t i = 0; i < count; i++) if (name == fields[i].name) f = &fields[i];
+            if (!f) { err = std::string(what) + " " + key + ": no field \"" + name + "\""; return false; }
+            if (v.kind != tbmap::Json::NUM || v.num != (double)(long)v.num || v.num < f->low || v.num > f->high) {
+                err = std::string(what) + " " + key + ": \"" + name + "\" must be a whole number from " + std::to_string(f->low) +
+                      " to " + std::to_string(f->high);
+                return false;
+            }
+            out[(int)id].push_back({f->word, (s32)v.num});
+        }
+    }
+    return true;
+}
+
+// a shot that frees others must not, through them, free itself: the game would never stop making shots
+bool children_end(const std::map<int, std::vector<Change>>& shots, std::string& err) {
+    std::map<int, int> child;
+    for (const auto& [id, changes] : shots)
+        for (const Change& c : changes) if (c.word == 25) child[id] = c.value;
+    for (const auto& [id, to] : child) {
+        int at = to;
+        for (int steps = 0; child.count(at); steps++) {
+            if (at == id || steps > SHOTS) { err = "shots " + std::to_string(id) + ": its children come back to it"; return false; }
+            at = child[at];
+        }
+    }
+    return true;
+}
+
+bool read_set(const std::vector<u8>& bytes, std::map<int, std::vector<Change>>& weapons, std::map<int, std::vector<Change>>& shots,
+              std::string& name, std::string& err) {
+    if (bytes.size() > MAX_SET_BYTES) { err = "larger than 1 MB"; return false; }
+    std::vector<std::pair<std::string, std::vector<u8>>> files;
+    if (!tbmap::unzip(bytes, files, err)) return false;
+    const std::vector<u8>* manifest = nullptr;
+    const std::vector<u8>* numbers = nullptr;
+    for (const auto& f : files) {
+        if (f.first == "manifest.json") manifest = &f.second;
+        if (f.first == "weapons.json") numbers = &f.second;
+    }
+    if (!manifest || !numbers) { err = "no manifest.json or no weapons.json"; return false; }
+    tbmap::Json m, w;
+    if (!tbmap::json_read(std::string(manifest->begin(), manifest->end()), m) || m.kind != tbmap::Json::OBJ) { err = "manifest.json is not JSON"; return false; }
+    const tbmap::Json* format = m.get("format");
+    if (!format || format->kind != tbmap::Json::NUM || format->num != 1) { err = "a format this version does not read"; return false; }
+    if (const tbmap::Json* n = m.get("name"); n && n->kind == tbmap::Json::STR) name = n->str.substr(0, 64);
+    if (!tbmap::json_read(std::string(numbers->begin(), numbers->end()), w) || w.kind != tbmap::Json::OBJ) { err = "weapons.json is not JSON"; return false; }
+    return read_records(w.get("weapons"), k_weapon, sizeof k_weapon / sizeof k_weapon[0], WEAPONS, "weapons", weapons, err) &&
+           read_records(w.get("shots"), k_shot, sizeof k_shot / sizeof k_shot[0], SHOTS, "shots", shots, err) && children_end(shots, err);
+}
+
+// the record at `from` (words of 4 bytes) as the set has it, at `to`
+void changed(u32 from, u32 to, int words, const std::vector<Change>& changes) {
+    for (int i = 0; i < words; i++) mem_write32(to + 4 * (u32)i, mem_read32(from + 4 * (u32)i));
+    for (const Change& c : changes) {
+        if (c.word == 25) mem_write32(to + 100, (mem_read32(to + 100) & 0xFFFF0000u) | (u32)c.value);
+        else if (c.word == -1) mem_write32(to + 100, (mem_read32(to + 100) & 0xFFFFu) | (u32)c.value << 16);
+        else if (c.word < words) mem_write32(to + 4 * (u32)c.word, (u32)c.value);
+    }
+}
+
+} // namespace
+
+bool weapon_set_check(const std::vector<u8>& bytes, std::string& err) {
+    std::map<int, std::vector<Change>> weapons, shots;
+    std::string name;
+    return read_set(bytes, weapons, shots, name, err);
+}
+
+void weapon_set_init() {
+    s_weapons.clear();
+    s_shots.clear();
+    const char* env = getenv("TB_WEAPONS");
+    const std::string path = env && *env ? env : g_settings.weapon_set;
+    if (path.empty()) return;
+    std::vector<u8> bytes;
+    if (FILE* f = fopen(path.c_str(), "rb")) {
+        u8 buf[65536];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof buf, f)) > 0 && bytes.size() <= MAX_SET_BYTES) bytes.insert(bytes.end(), buf, buf + n);
+        fclose(f);
+    }
+    std::string err;
+    if (bytes.empty()) err = "cannot be read";
+    if (!err.empty() || !read_set(bytes, s_weapons, s_shots, s_name, err)) {
+        s_weapons.clear();
+        s_shots.clear();
+        plog("weapons: %s not used: %s\n", path.c_str(), err.c_str());
+        return;
+    }
+    plog("weapons: set \"%s\" (%s): %zu weapons, %zu shots changed\n", s_name.c_str(), path.c_str(), s_weapons.size(), s_shots.size());
+}
+
+// The set is for the battles the launcher starts on this PC (Offline Battle). Not the story, which stays the game's;
+// not online: every machine there must read the same numbers, and the set is this machine's alone.
+static bool set_on() { return g_quick.on && !netplay_active(); }
+
+// GAME 801044B4 (a0 the weapon, a1 its record in WEAPONS.BIN): the record with the set's numbers
+void weapon_set_weapon(CPU* c) {
+    const auto it = s_weapons.find((int)c->r[4]);
+    if (it == s_weapons.end() || !set_on()) return;
+    changed(c->r[5], WEAPON_SET_RECORD, WEAPON_WORDS, it->second);
+    c->r[5] = WEAPON_SET_RECORD;
+}
+
+// GAME 80107588 (a0 the shot, a1 its record in PROJECTILES.BIN, a2 its class word): the same for a shot
+void weapon_set_shot(CPU* c) {
+    const auto it = s_shots.find((int)c->r[4]);
+    if (it == s_shots.end() || !set_on()) return;
+    changed(c->r[5], WEAPON_SET_RECORD, SHOT_WORDS, it->second);
+    mem_write32(WEAPON_SET_RECORD + 4 * CLASS, mem_read32(c->r[6]));
+    for (const Change& ch : it->second) if (ch.word == CLASS) mem_write32(WEAPON_SET_RECORD + 4 * CLASS, (u32)ch.value);
+    c->r[5] = WEAPON_SET_RECORD;
+    c->r[6] = WEAPON_SET_RECORD + 4 * CLASS;
+}
