@@ -29,6 +29,8 @@ const float SX = 1440 / 640.f, SY = 1080 / 256.f; // units (1080: the picture's 
 
 u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
+const int TUTORIAL_WIDE = 616;                        // the tutorial's box: its rows are only 12 pixels apart
+const float TUTORIAL_SIZE = 0.74f, BUTTON_ROOM = 11; // of its letters, for air between those rows; from a button's middle to the box's foot
 const float PROMPT_FOOT = 228; // online, the middle of the results' button line
 
 struct Word {
@@ -206,6 +208,14 @@ void hd_words_list_end() {
 void hd_words_frame() {
     s_shown.swap(s_next);
     s_next.clear();
+    for (const Word& b : s_shown) {
+        if (!b.box || b.wide != TUTORIAL_WIDE) continue;
+        for (Word& w : s_shown) {
+            if (w.box || w.big || w.world || std::fabs(w.y - b.y) > b.h / 2) continue;
+            w.h *= TUTORIAL_SIZE;
+            if (!w.pics.empty()) w.y = std::min(w.y, b.y + b.h / 2 - BUTTON_ROOM);
+        }
+    }
 }
 
 // ---------------------------------------------------------------- over the picture

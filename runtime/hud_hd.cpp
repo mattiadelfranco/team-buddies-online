@@ -258,6 +258,14 @@ void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team) {
         q.fill("M31 41L20 31V43Z M69 41L58 31V43Z", WHITE);
         q.ink("M33 56C42 51 58 51 67 56L50 92Z", 0xF6D21C, 4);
         break;
+    case HD_SKULL:
+        q.ink("M50 5C78 5 95 23 95 46C95 60 88 68 77 73V93H23V73C12 68 5 60 5 46C5 23 22 5 50 5Z", WHITE);
+        q.line("M16 42A34 30 0 0 1 40 15", 0xFFFFFF, 6);
+        q.line("M88 52A34 30 0 0 1 72 68", 0xC9CED6, 5);
+        q.fill("M17 48A14 15 0 1 1 45 48A14 15 0 1 1 17 48Z M55 48A14 15 0 1 1 83 48A14 15 0 1 1 55 48Z M50 58L57 71H43Z", INK);
+        q.fill("M27 49A5 5 0 1 1 37 49A5 5 0 1 1 27 49Z M63 49A5 5 0 1 1 73 49A5 5 0 1 1 63 49Z", 0xDE3E20);
+        q.line("M37 80V93M50 80V93M63 80V93", INK, 5);
+        break;
     case HD_CHECK: q.ink("M16 54L30 40L44 54L74 20L88 34L44 82Z", 0x7CF06A); break;
     default: break;
     }
@@ -488,15 +496,25 @@ void hd_buddy(VecPic& p, float x, float y, float k, int team, bool dim) {
     q.ink("M4 92A17 17 0 1 1 38 92A17 17 0 1 1 4 92Z M102 92A17 17 0 1 1 136 92A17 17 0 1 1 102 92Z", dim ? 0xB4B6BA : WHITE);
 }
 
-void hd_level(VecPic& p, float u, float w, float h, float full) {
-    p.size((int)std::ceil(w * u), (int)std::ceil(h * u));
-    full = std::clamp(full, 0.f, 1.f);
-    vec_rect(p, 0, 0, w * u, h * u, w * u / 2, INK);
-    vec_rect(p, 5 * u, 5 * u, (w - 10) * u, (h - 10) * u, (w - 10) * u / 2, 0x3A1412);
-    const float fh = (h - 10) * full;
-    if (fh < 1) return;
-    vec_rect(p, 5 * u, (h - 5 - fh) * u, (w - 10) * u, fh * u, std::min(w - 10, fh) * u / 2, 0xDE3E20);
-    if (fh > 24) vec_rect(p, 10 * u, (h + 5 - fh) * u, 5 * u, (fh - 20) * u, 2.5f * u, 0xFF9A76);
+void hd_boss(VecPic& p, float u, const std::string& word, const std::vector<float>& bosses, const std::vector<float>& others) {
+    const float X = 92, W = 292, TALL = 38, SMALL = 22, GAP = 8; // the bars: beside the skull, under the word
+    const int across = 4;
+    const float small = (W - GAP * (across - 1)) / across, below = 42 + (float)bosses.size() * (TALL + GAP);
+    const int rows = ((int)others.size() + across - 1) / across;
+    p.size((int)std::ceil((X + W) * u) + 1, (int)std::ceil(std::max(84.f, below + (float)rows * (SMALL + GAP)) * u) + 1);
+    hd_icon(p, HD_SKULL, 0, 0, 82 * u);
+    text(p, word, X + 4, 31, 36, u, WHITE);
+    auto bar = [&](float x, float y, float w, float h, float full) {
+        full = std::clamp(full, 0.f, 1.f);
+        vec_rect(p, x * u, y * u, w * u, h * u, h * u / 2, INK);
+        vec_rect(p, (x + 5) * u, (y + 5) * u, (w - 10) * u, (h - 10) * u, (h - 10) * u / 2, 0x3A1412);
+        const float fw = (w - 10) * full;
+        if (fw < 1) return;
+        vec_rect(p, (x + 5) * u, (y + 5) * u, fw * u, (h - 10) * u, std::min(h - 10, fw) * u / 2, 0xDE3E20);
+        if (fw > 24) vec_rect(p, (x + 15) * u, (y + 5 + (h - 10) * .18f) * u, (fw - 20) * u, (h - 10) * .22f * u, (h - 10) * .11f * u, 0xFF9A76);
+    };
+    for (size_t i = 0; i < bosses.size(); i++) bar(X, 42 + (float)i * (TALL + GAP), W, TALL, bosses[i]);
+    for (size_t i = 0; i < others.size(); i++) bar(X + (float)(i % across) * (small + GAP), below + (float)(i / across) * (SMALL + GAP), small, SMALL, others[i]);
 }
 
 u32 hd_team_colour(int team) { return team_of(team).base; }
