@@ -344,6 +344,10 @@ REC_API u32 team_room(u32 team, u32 have);   // may a team of so many have one m
 // game's weights are for 4: from 3 on building comes last, who guards in a vehicle never returns to it, and a weapon nobody
 // finishes stays ordered; at 4 it ends. So with a larger limit a team of 3 or more hears 1, the size that builds most, until it
 // is full. With 4 it is the game's own number
+// ENG 8005B54C: the strength stars of the team whose buddy is hit. The game keeps those of four teams, with other things
+// after them (own: what it read there); teams 5 and 6 have theirs here (online_menu.cpp)
+REC_API extern u8 g_more_stars[2];
+inline u32 team_stars(u32 team, u32 own) { return team < 4 ? own : team < 6 ? g_more_stars[team - 4] : 0; }
 inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 1 : 4; }
 REC_API u32 six_fill(CPU* c);
 // the computer's buddies that got stuck, after MORE_UNITS: 96 places of 32 bytes (ai_detour.cpp)
