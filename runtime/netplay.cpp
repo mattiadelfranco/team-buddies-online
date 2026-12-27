@@ -76,6 +76,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include <vector>
 #include "psx.h"
 #include "tbmap.h"
+#include "weapon_set.h"
 #include "region.h"
 #include "platform_common.h"
 #include "../server/tbmatch_proto.h"
@@ -145,7 +146,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     frame of the host's input), and teams 5 and 6 have theirs (rec.h: team_stars)
 // 41: a custom level may bring its own weapon set (weapons.json, weapon_set.cpp): other numbers for weapons and shots,
 //     another weapon's sounds, a sound that lasts, shots that are thrown, another shot's effects
-const u16 PROTO = 41; // 4: the frames of a load take no input (netplay_sync);
+// 42: the host's weapon set is the session's on every machine (Lobby / Ready / Start .wset, sent as the custom level is)
+const u16 PROTO = 42; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -200,14 +202,15 @@ struct Need { Hdr h; u8 bits[CHUNKS / 8]; };
 // (up by one whenever a player comes, goes or moves up): the host counts a READY, and a client takes START, only
 // for the room as it is now
 // pack: the host's custom level (Lobby) that this client has, 0 none
-struct Ready { Hdr h; u8 delay, direct; u16 rtt_host; u16 rtt[MAX_PLAYERS]; u16 rev; u64 pack; };
+// wset: the host's weapon set (Lobby) that this client has, 0 none
+struct Ready { Hdr h; u8 delay, direct; u16 rtt_host; u16 rtt[MAX_PLAYERS]; u16 rev; u64 pack; u64 wset; };
 struct LobbyEntry { u32 id; NetAddr pub, lan; };
 // p[0] is the host; name[k]: player k's nickname, as in its HELLO
 // battle: the battle the host has picked in the launcher so far (as Start.battle), for the others' launchers
 // pack: the custom level the host starts with (its .tbmap's hash, cdrom.cpp), 0 none; pack_bytes: its file's size
 struct Lobby { Hdr h; u8 you, count; LobbyEntry p[MAX_PLAYERS]; u16 rev; char name[MAX_PLAYERS][NAME_BYTES]; u64 pack; u32 pack_bytes;
-             u8 battle[9]; u8 slots; };
-// a client asks for the chunks of the host's custom level it lacks: first, and bit i = chunk first + i
+             u8 battle[9]; u8 slots; u64 wset; u32 wset_bytes; };   // wset: the host's weapon set (its numbers' hash, weapon_set.cpp), 0 none
+// a client asks for the chunks of the host's custom level, or of its weapon set, it lacks: first, and bit i = chunk first + i
 struct PackNeed { Hdr h; u64 pack; u32 first; u8 bits[32]; };
 struct PackChunk { Hdr h; u64 pack; u32 index; u16 len; u8 data[CHUNK]; };
 // relay[a]: bit b = players a and b reach each other only through the host
@@ -215,7 +218,7 @@ struct PackChunk { Hdr h; u64 pack; u32 index; u16 len; u8 data[CHUNK]; };
 // battle: the battle the host picked in the launcher (BattleSetup: on, type, map, limit, toys, computer teams, buddies, stars in two bytes)
 // rules: the host's MatchRules (radar | stats << 2)
 // pack: the custom level the battle is on (every machine has it by then), 0 none
-struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref; u8 battle[9]; u8 rules; u64 pack; };
+struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref; u8 battle[9]; u8 rules; u64 pack; u64 wset; };   // wset: the weapon set the session is played with, 0 none
 // t: sender's clock (0 in an answer), t_echo: the t this answers; heard: the sender gets the receiver's punches
 struct Punch { Hdr h; u32 id; u8 slot, heard; u32 t, t_echo; };
 // kind: why the sender is gone (the waiting room's byes are a bare Hdr: read as BYE_LEFT)
@@ -378,6 +381,7 @@ static bool s_rules_picked;       // the launcher sent them (else the referee is
 static MatchRules s_rules;        // the session's
 static u64 s_session_pack;        // the session's custom level (Start.pack), 0 none
 static std::vector<u8> s_rx_pack; // a client: that level's file as it came from the host (empty: it had it)
+static std::vector<u8> s_session_wset;   // the session's weapon set (the host's numbers, Start.wset), empty: none
 static u32 s_exit_at = 0; // a session that ended mid-game: the game closes at this now_ms() (0: not due)
 int s_ghosts = 0;               // a session that ended in mid-match: the pads of players 2 to this stay plugged in (keep_ghosts)
 bool s_settings_applied = false; // s_saved_* hold this machine's own settings
@@ -1306,6 +1310,10 @@ bool host_session(int port, int forced_delay, u64 disc) {
     // the players that lack it (P_PACKNEED / P_PACK); Start waits until every player has it
     u64 pack = 0;
     std::vector<u8> pack_file;
+    // the host's weapon set, the same way: every machine plays the session with its numbers
+    const std::vector<u8>& wset_file = weapon_set_numbers();
+    const u64 wset = wset_file.empty() ? 0 : fnv(wset_file.data(), wset_file.size());
+    if (wset) plog("netplay: this machine's weapon set is the session's: %zu bytes for the other players\n", wset_file.size());
     for (;;) {
         const u32 now = now_ms();
         int count = 1, ready = 1;
@@ -1425,18 +1433,19 @@ bool host_session(int port, int forced_delay, u64 disc) {
                 send_cards(read_pkt<Need>(buf, n), from);
             } else if (type == P_PACKNEED && n >= (int)sizeof(PackNeed)) {
                 const PackNeed pn = read_pkt<PackNeed>(buf, n);
-                if (!pack || pn.pack != pack) continue;
+                const std::vector<u8>* file = pack && pn.pack == pack ? &pack_file : wset && pn.pack == wset ? &wset_file : nullptr;
+                if (!file) continue;
                 int sent = 0;
                 for (u32 i = 0; i < 256 && sent < 64; i++) {
                     if (!(pn.bits[i / 8] & (1 << (i % 8)))) continue;
                     const size_t at = (size_t)(pn.first + i) * CHUNK;
-                    if (at >= pack_file.size()) break;
+                    if (at >= file->size()) break;
                     PackChunk c;
                     init_hdr(c, P_PACK);
-                    c.pack = pack;
+                    c.pack = pn.pack;
                     c.index = pn.first + i;
-                    c.len = (u16)std::min<size_t>(CHUNK, pack_file.size() - at);
-                    memcpy(c.data, &pack_file[at], c.len);
+                    c.len = (u16)std::min<size_t>(CHUNK, file->size() - at);
+                    memcpy(c.data, file->data() + at, c.len);
                     send_to(c, from);
                     sent++;
                 }
@@ -1498,6 +1507,8 @@ bool host_session(int port, int forced_delay, u64 disc) {
             lb.pack = pack;
             lb.slots = (u8)cap;
             lb.pack_bytes = (u32)pack_file.size();
+            lb.wset = wset;
+            lb.wset_bytes = (u32)wset_file.size();
             for (int k = 1; k < count; k++) {
                 lb.p[k].id = cl[k].id;
                 lb.p[k].pub = to_net(cl[k].addr);
@@ -1519,7 +1530,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
         if (start_at) {
             bool all_direct = true, current = true; // current: every READY is about the room as it is now
             for (int a = 1; a < count; a++) {
-                if (cl[a].r.rev != rev || cl[a].r.pack != pack) current = false;   // ... and has the custom level
+                if (cl[a].r.rev != rev || cl[a].r.pack != pack || cl[a].r.wset != wset) current = false;   // ... and has the custom level and the weapon set
                 for (int b = a + 1; b < count; b++)
                     if (!((cl[a].r.direct >> b) & 1) || !((cl[b].r.direct >> a) & 1)) all_direct = false;
             }
@@ -1603,6 +1614,8 @@ bool host_session(int port, int forced_delay, u64 disc) {
     }
     s_session_pack = pack;
     s_start_pkt.pack = pack;
+    s_start_pkt.wset = wset;
+    s_session_wset = wset_file;
     if (pack) s_battle.map = (u8)cd_session_pack_file(); // the session's BATTLE SELECT has that level alone, there
     const u8 bp[9] = {s_battle.on, s_battle.type, s_battle.map, s_battle.limit, s_battle.toys, s_battle.cpus, s_battle.buddies,
                       (u8)s_battle.stars, (u8)(s_battle.stars >> 8)};
@@ -1710,6 +1723,13 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     size_t pack_missing = 0;
     u32 pack_last = 0;
     s_rx_pack.clear();
+    // the host's weapon set (Lobby.wset), in chunks the same way
+    u64 wset = 0, wset_have = 0;
+    std::vector<u8> wset_buf;
+    std::vector<bool> wset_got;
+    size_t wset_missing = 0;
+    u32 wset_last = 0;
+    s_session_wset.clear();
     memset(have, 0, sizeof have);
     Start st = {};
     auto send_punch = [&](int j, const sockaddr_in& to, u32 t, u32 t_echo) {
@@ -1790,10 +1810,21 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 if (!pack_got[pn.first + i]) pn.bits[i / 8] |= (u8)(1 << (i % 8));
             send_to(pn, host);
             pack_last = now;
+        } else if (phase == 2 && wset && wset_have != wset && wset_missing && now - wset_last > need_every) {
+            PackNeed pn;
+            init_hdr(pn, P_PACKNEED);
+            pn.pack = wset;
+            pn.first = 0;
+            while (pn.first < wset_got.size() && wset_got[pn.first]) pn.first++;
+            for (u32 i = 0; i < 256 && pn.first + i < wset_got.size(); i++)
+                if (!wset_got[pn.first + i]) pn.bits[i / 8] |= (u8)(1 << (i % 8));
+            send_to(pn, host);
+            wset_last = now;
         } else if (phase == 2 && now - last_send > 100) {
             Ready r;
             init_hdr(r, P_READY);
             r.pack = pack_have;
+            r.wset = wset_have;
             r.delay = (u8)(forced_delay > 0 ? forced_delay : 0);
             r.rev = lobby_rev;
             r.rtt_host = (u16)(best < NO_RTT ? best : NO_RTT - 1);
@@ -1901,6 +1932,28 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 }
             } else if (type == P_PACK && n >= (int)sizeof(PackChunk)) {
                 const PackChunk c = read_pkt<PackChunk>(buf, n);
+                if (wset && c.pack == wset) { // a chunk of the host's weapon set
+                    if (wset_have == wset || c.index >= wset_got.size() || wset_got[c.index]) continue;
+                    const size_t at = (size_t)c.index * CHUNK;
+                    if (c.len > CHUNK || at + c.len > wset_buf.size()) continue;
+                    memcpy(&wset_buf[at], c.data, c.len);
+                    wset_got[c.index] = true;
+                    if (--wset_missing) continue;
+                    std::string err;
+                    if (fnv(wset_buf.data(), wset_buf.size()) != wset) { // damaged on the way: again
+                        std::fill(wset_got.begin(), wset_got.end(), false);
+                        wset_missing = wset_got.size();
+                    } else if (!weapon_set_numbers_ok(wset_buf, err)) { // checked here: a session without it would drift apart
+                        plog("netplay: the host's weapon set is refused: %s\n", err.c_str());
+                        fail("The host's weapon set is damaged or not one this version reads.");
+                        return false;
+                    } else {
+                        wset_have = wset;
+                        s_session_wset = wset_buf;
+                        plog("netplay: the host's weapon set is here (%zu bytes)\n", wset_buf.size());
+                    }
+                    continue;
+                }
                 if (!pack || c.pack != pack || pack_have == pack || c.index >= pack_got.size() || pack_got[c.index]) continue;
                 const size_t at = (size_t)c.index * CHUNK;
                 if (c.len > CHUNK || at + c.len > pack_buf.size()) continue;
@@ -1938,6 +1991,20 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                         pack_got.assign((lb.pack_bytes + CHUNK - 1) / CHUNK, false);
                         pack_missing = pack_got.size();
                         plog("netplay: the host's battle is on a custom level this machine lacks: getting it (%u bytes)\n", lb.pack_bytes);
+                    }
+                }
+                if (lb.wset != wset) { // the host's weapon set: to get
+                    wset = lb.wset;
+                    wset_have = 0;
+                    wset_buf.clear();
+                    wset_got.clear();
+                    wset_missing = 0;
+                    s_session_wset.clear();
+                    if (wset && lb.wset_bytes && lb.wset_bytes <= WEAPON_SET_MAX_NUMBERS) {
+                        wset_buf.assign(lb.wset_bytes, 0);
+                        wset_got.assign((lb.wset_bytes + CHUNK - 1) / CHUNK, false);
+                        wset_missing = wset_got.size();
+                        plog("netplay: the host plays with a weapon set: getting it (%u bytes)\n", lb.wset_bytes);
                     }
                 }
                 if (lb.count < 1 || lb.count > MAX_PLAYERS || lb.you < 1 || lb.you >= lb.count) continue;
@@ -2011,6 +2078,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     s_battle = BattleSetup{(u8)(st.battle[0] != 0), st.battle[1], st.battle[2], st.battle[3], st.battle[4], st.battle[5], st.battle[6],
                            (u16)(st.battle[7] | st.battle[8] << 8)};
     s_session_pack = st.pack;
+    if (!st.wset || fnv(s_session_wset.data(), s_session_wset.size()) != st.wset) s_session_wset.clear();   // START came only once it was here
     if (st.pack) plog("netplay: the battle is on the host's custom level\n");
     if (s_battle.on) plog("netplay: the host's battle: type %d, map %d, limit %d, toys %d\n", s_battle.type, s_battle.map, s_battle.limit, s_battle.toys);
     s_rules = MatchRules{(u8)(std::min)(st.rules & 3, 2), (u8)(st.rules >> 2 & 1)};
@@ -3212,6 +3280,7 @@ void netplay_machine_reset() {
                 }
         }
         s_rx_cards = std::vector<u8>();
+        weapon_set_session(s_session_wset);   // the host's weapon set, on every machine
         cd_session_pack(s_session_pack, std::move(s_rx_pack), false); // BATTLE SELECT: the session's custom level alone
         s_rx_pack.clear();
         publish([](LobbyInfo& L) { L = LobbyInfo{}; });
@@ -3223,6 +3292,8 @@ void netplay_machine_reset() {
         s_battle = BattleSetup{};
         s_rules = MatchRules{};
         s_session_pack = 0;
+        s_session_wset.clear();
+        weapon_set_session({});
         cd_session_pack(0, {}, true); // every custom level of this machine again
         if (s_exit_after) { plog("netplay: the session is over: back to the launcher\n"); platform_request_quit(); }
         if (online_menu_reopen_pending()) platform_restart_hide(); // back to the main menu, unseen
