@@ -63,9 +63,9 @@ struct Toy { int weapon = -1, icon = -1; std::string name[3]; };
 using Toys = std::map<int, Toy>;
 const int TOYS = 180, NAME_LETTERS = 28;   // a name's 32 bytes in the game: "_C", the name, a line's end, a zero
 Toys s_toys, s_level_toys, s_session_toys;   // of the three sets
-// "hd_colors" of a weapon: in the HD look's drawings of it, these colours (0xRRGGBB) become those
-using Colors = std::map<int, std::vector<std::pair<u32, u32>>>;
-const size_t COLORS = 32;
+// "hd_colors" and "hd_models" of a weapon: what the HD look draws of it (WeaponLook)
+using Colors = std::map<int, WeaponLook>;
+const size_t COLORS = 32, MODELS = 8, MODEL_BYTES = 64 * 1024;
 Colors s_colors, s_level_colors, s_session_colors;   // of the three sets
 bool s_wants_hd, s_level_wants_hd;        // the set of the settings, the level's, is left out: the HD graphics are off
 std::vector<u8> s_numbers;                // the weapons.json of the set of the settings, for an online session
@@ -88,6 +88,36 @@ bool read_colors(const tbmap::Json& v, const std::string& of, std::vector<std::p
     return ok;
 }
 
+// the bytes base64 text stands for; false: not base64
+bool base64(const std::string& text, std::vector<u8>& out) {
+    static const std::string k_digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t n = text.size();
+    while (n && text[n - 1] == '=') n--;
+    if (text.size() % 4 || text.size() - n > 2) return false;
+    u32 bits = 0;
+    int have = 0;
+    for (size_t i = 0; i < n; i++) {
+        const size_t d = k_digits.find(text[i]);
+        if (d == std::string::npos) return false;
+        bits = bits << 6 | (u32)d;
+        if ((have += 6) >= 8) out.push_back((u8)(bits >> (have -= 8)));
+    }
+    return true;
+}
+
+// "hd_models": by the hash of the game's mesh (eight hex digits), a drawing as base64. hd_arms.cpp reads the drawing.
+bool read_models(const tbmap::Json& v, const std::string& of, std::map<u32, std::vector<u8>>& out, std::string& err) {
+    bool ok = v.kind == tbmap::Json::OBJ && v.obj.size() <= MODELS;
+    if (ok) for (const auto& [hash, drawing] : v.obj) {
+        std::vector<u8> bytes;
+        if (hash.size() != 8 || hash.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos || drawing.kind != tbmap::Json::STR ||
+            drawing.str.size() > MODEL_BYTES * 4 / 3 + 4 || !base64(drawing.str, bytes) || bytes.empty() || bytes.size() > MODEL_BYTES) { ok = false; break; }
+        out[(u32)strtoul(hash.c_str(), nullptr, 16)] = std::move(bytes);
+    }
+    if (!ok) err = of + ": \"hd_models\" must be up to " + std::to_string(MODELS) + " drawings of at most 64 KB, each \"a mesh's hash\": \"base64\"";
+    return ok;
+}
+
 bool read_records(const tbmap::Json* list, const Field* fields, size_t count, int records, const char* what, Changes& out,
                   std::string& err, Colors* colors = nullptr) {
     if (!list) return true;
@@ -99,7 +129,11 @@ bool read_records(const tbmap::Json* list, const Field* fields, size_t count, in
         if (rec.kind != tbmap::Json::OBJ) { err = std::string(what) + " " + key + " is not an object"; return false; }
         for (const auto& [name, v] : rec.obj) {
             if (colors && name == "hd_colors") {
-                if (!read_colors(v, std::string(what) + " " + key, (*colors)[(int)id], err)) return false;
+                if (!read_colors(v, std::string(what) + " " + key, (*colors)[(int)id].colors, err)) return false;
+                continue;
+            }
+            if (colors && name == "hd_models") {
+                if (!read_models(v, std::string(what) + " " + key, (*colors)[(int)id].models, err)) return false;
                 continue;
             }
             const Field* f = nullptr;
@@ -253,7 +287,7 @@ void weapon_set_init() {
         plog("weapons: %s not used: %s\n", path.c_str(), err.c_str());
         return;
     }
-    plog("weapons: set \"%s\" (%s): %zu weapons, %zu shots changed, %zu weapons in other colours\n", s_name.c_str(), path.c_str(),
+    plog("weapons: set \"%s\" (%s): %zu weapons, %zu shots changed, %zu weapons with a look of their own\n", s_name.c_str(), path.c_str(),
          s_weapons.size(), s_shots.size(), s_colors.size());
     if (s_numbers.size() > WEAPON_SET_MAX_NUMBERS) {
         s_numbers.clear();
@@ -475,7 +509,7 @@ static int weapon_of_mesh(u32 mesh) {
     return -1;
 }
 
-const std::vector<std::pair<u32, u32>>* weapon_set_colors(u32 mesh) {
+const WeaponLook* weapon_set_look(u32 mesh) {
     const Colors* from = s_level ? &s_level_colors : netplay_active() ? &s_session_colors : g_quick.on ? &s_colors : nullptr;
     if (!from || from->empty()) return nullptr;
     const auto it = from->find(weapon_of_mesh(mesh));

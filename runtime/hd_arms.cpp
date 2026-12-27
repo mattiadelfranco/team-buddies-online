@@ -315,23 +315,37 @@ int hd_arm_of(u32 hash, u32 mesh) {
     return plain >= 0 ? plain : first;
 }
 
-// The drawing in the colours the battle's weapon set gives the weapon this mesh is of (weapon_set_colors): a copy of
-// it, made once for each such set of colours. A team's colours stay the team's.
+// The drawing as the battle's weapon set has it for the weapon this mesh is of (weapon_set_look): the set's own in its
+// place, where it brings one for this mesh, and in the set's colours. A copy, made once for each such look. A team's
+// colours stay the team's. A drawing of a set comes from another player's machine online: read() checks all of it.
 int hd_arm_painted(int which, u32 mesh) {
     static std::unordered_map<u64, int> s_painted;
-    const std::vector<std::pair<u32, u32>>* colors = which >= 0 && !s_arms[(size_t)which].world ? weapon_set_colors(mesh) : nullptr;
-    if (!colors) return which;
+    const WeaponLook* look = which >= 0 && !s_arms[(size_t)which].world ? weapon_set_look(mesh) : nullptr;
+    if (!look) return which;
+    const auto own = look->models.find(s_arms[(size_t)which].hash);
     u64 key = 14695981039346656037ull ^ (u64)which;
-    for (const auto& [from, to] : *colors) key = ((key ^ from) * 1099511628211ull ^ to) * 1099511628211ull;
+    for (const auto& [from, to] : look->colors) key = ((key ^ from) * 1099511628211ull ^ to) * 1099511628211ull;
+    if (own != look->models.end()) for (const u8 b : own->second) key = (key ^ b) * 1099511628211ull;
     if (const auto had = s_painted.find(key); had != s_painted.end()) return had->second;
     if (s_painted.size() >= 1024) return which;   // more looks than any battle has: the drawing as it is
     Arm a = s_arms[(size_t)which];
     a.solid = {};
     a.order.clear();
     bool any = false;
+    if (own != look->models.end()) {
+        Reader r{own->second};
+        Arm mine;
+        const u16 flags = own->second.size() > 11 ? (u16)(own->second[10] | own->second[11] << 8) : 0xFFFF;
+        if (!(flags & ~1) && read(r, mine) && r.at == own->second.size() && !mine.nodes.empty() && !mine.faces.empty()) {
+            a.halo = mine.halo;
+            a.looks = std::move(mine.looks); a.corners = std::move(mine.corners); a.faces = std::move(mine.faces);
+            a.nodes = std::move(mine.nodes); a.index = std::move(mine.index);
+            any = true;
+        } else plog("hd arms: the weapon set's drawing for mesh %08X is not one: the port's own stays\n", a.hash);
+    }
     for (Look& l : a.looks) {
         if (l.team) continue;
-        for (const auto& [from, to] : *colors) if (from == ((u32)l.r << 16 | (u32)l.g << 8 | l.b)) {
+        for (const auto& [from, to] : look->colors) if (from == ((u32)l.r << 16 | (u32)l.g << 8 | l.b)) {
             l.r = (u8)(to >> 16); l.g = (u8)(to >> 8); l.b = (u8)to;
             any = true;
             break;

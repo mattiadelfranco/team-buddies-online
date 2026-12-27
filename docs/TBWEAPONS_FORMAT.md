@@ -84,6 +84,20 @@ becomes. Every part of the drawing in that colour changes: in hand, on the back,
 not have changes nothing; the parts in a team's colour stay the team's. The colours a drawing has are in `hd/hd_arms.dat`
 (`tools/hd_arms.py` packs it). They change the picture only, not the battle.
 
+### A weapon's own model
+
+```json
+{ "weapons": { "15": { "hd_models": { "0563BC16": "FrxjBQAA..." } } } }
+```
+
+`hd_models` puts drawings of the set's own in place of the port's HD drawings of the weapon: up to 8, each named by the
+hash of the game's mesh it stands for (eight hex digits, as `hd/hd_arms.dat` has it: a weapon has one mesh in hand, and may
+have others on the back and for its shot) and given as base64, at most 64 KB. A drawing is a record of `hd/hd_arms.dat`
+(`runtime/hd_arms.cpp` reads it): flat colours, corners, and its faces in a tree that orders them from any side. It lies in
+the mesh's own axes, so the game moves it as it moves the weapon. `python3 tools/hd_arm_obj.py model.obj <hash>` makes one
+from a Wavefront OBJ file, a part in one colour for each material, laid where the port's drawing lies. `hd_colors` applies
+to it too. A drawing the game cannot read leaves the port's own, with a line in the log. Picture only, as the colours.
+
 `sounds_like`: which sound variant plays is drawn from the game's
 random numbers, so a set with other sounds may play a battle out differently, the same on every machine.
 

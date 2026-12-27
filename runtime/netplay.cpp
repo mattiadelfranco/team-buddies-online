@@ -148,7 +148,7 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     another weapon's sounds, a sound that lasts, shots that are thrown, another shot's effects
 // 42: the host's weapon set is the session's on every machine (Lobby / Ready / Start .wset, sent as the custom level is)
 // 43: a weapon set changes toys too (the weapon a toy is, its picture, its name) and the folder a weapon looks like
-// 44: a weapon set is played with the HD graphics alone, and gives a weapon's HD drawing its colours ("hd_colors"): the
+// 44: a weapon set is played with the HD graphics alone, and gives a weapon's HD drawing its colours and a drawing of its own ("hd_colors", "hd_models"): the
 //     versions before refuse a set with them, and let a player without the HD graphics into its room
 const u16 PROTO = 44; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
