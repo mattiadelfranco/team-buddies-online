@@ -125,6 +125,8 @@ void close() {
 std::unordered_map<u32, int> s_drawn;    // the view's objects, their numbers
 enum State { BURNS = 1, STUNNED = 2, FROZEN = 4 };
 std::map<u32, int> s_states;             // units seen so, by the sprites the game gives them
+struct Round { float high, wide; };
+std::map<u32, Round> s_rounds;           // of those stunned: how high over its feet the game's stars go round it, and how far out
 struct Landing { u32 crate; u64 since; };
 std::vector<Landing> s_landings;
 const int DUST_TIME = 34; // vblanks
@@ -599,17 +601,17 @@ void draw_stars(const Fx& f, bool front) {
     part(0);
     for (int i = 0; i < 5; i++) {
         const float a = (float)i * TAU / 5 + t, y = yaw + .35f * std::sin(a);
-        const V3 o = {std::cos(a) * 1.02f * k, 0, std::sin(a) * 1.02f * k};
+        const V3 o = {std::cos(a) * f.t, 0, std::sin(a) * f.t};
         if ((o.x * e.x + o.z * e.z >= 0) != front) continue;
-        solid(f.view, power_up(STAR), {f.at + o + V3{0, k * (3.65f + .10f * std::sin(a * 2)), 0}, k * f.heat, std::cos(y), std::sin(y)});
+        solid(f.view, power_up(STAR), {f.at + o + V3{0, f.high + .10f * k * std::sin(a * 2), 0}, k * f.heat, std::cos(y), std::sin(y)});
     }
 }
 
 void draw_ice(const Fx& f) { // a clear block with flat sides
     static const float R[4][2] = {{1.55f, -.02f}, {1.72f, .5f}, {1.5f, 2.5f}, {.95f, 3.75f}};
     const float k = f.size;
-    auto at = [&](int r, int i) { const float a = -((float)(i & 7) + .5f) * PI / 4, q = R[r][0] * (i & 1 ? 1.06f : .96f) * k; return f.at + V3{q * std::cos(a), R[r][1] * k, q * std::sin(a)}; };
-    const V3 mid = f.at + V3{0, 1.9f * k, 0};
+    auto at = [&](int r, int i) { const float a = -((float)(i & 7) + .5f) * PI / 4, q = R[r][0] * (i & 1 ? 1.06f : .96f) * k; return f.at + V3{q * std::cos(a), R[r][1] * k * f.heat, q * std::sin(a)}; };
+    const V3 mid = f.at + V3{0, 1.9f * k * f.heat, 0};
     bool seen[4][8];
     auto face = [&](std::initializer_list<V3> p) {
         const V3* q = p.begin();
@@ -1399,11 +1401,21 @@ void hd_fx_view(bool on) {
             f.view = view_now(); f.views = s_views; f.obj = d->second;
             f.at = at_pos(u.first + 8);
             const u32 box = u.first + 104;
-            f.size = 135 * (mem_read32(box + 16) == 1 ? 1.f : std::clamp((float)(s16)mem_read16(box + 52) / 170, 1.f, 4.f)); // a vehicle is larger
+            const bool lies = mem_read32(box + 16) == 3; // an animal, a vehicle: a box, not as tall as it is long
+            const float across = (float)std::max((s16)mem_read16(box + 48), (s16)mem_read16(box + 52));
             for (int k = 1; k < 3; k++) {
                 if (!(u.second & 1 << k)) continue;
                 f.kind = k == 1 ? STARS : ICE;
-                f.heat = k == 1 ? std::clamp((float)mem_read16(u.first + 852) / 12, .1f, 1.f) : 1;
+                f.size = lies && k == 1 ? 175 : 135;
+                if (k == 1) {
+                    f.heat = std::clamp((float)mem_read16(u.first + 852) / 12, .1f, 1.f);
+                    const auto o = lies ? s_rounds.find(u.first) : s_rounds.end();
+                    f.high = o == s_rounds.end() ? 3.65f * f.size : o->second.high;
+                    f.t = o == s_rounds.end() ? 1.02f * f.size : o->second.wide * .85f;
+                } else {
+                    f.heat = 1;
+                    if (lies) f.size = std::max(1.f, across * .36f), f.heat = (float)(s16)mem_read16(box + 50) * 1.1f / (3.75f * f.size);
+                }
                 if (s_built.size() < 1024) s_built.push_back(f);
             }
         }
@@ -1411,7 +1423,7 @@ void hd_fx_view(bool on) {
     s_view = on && hd_on();
     s_open = g_pgxp_skip = false;
     if (on) {
-        s_views++; s_drawn.clear(); s_states.clear();
+        s_views++; s_drawn.clear(); s_states.clear(); s_rounds.clear();
         s_unit = 0;
         s_cameras[s_views] = view_now();
         while (s_cameras.size() > 16) s_cameras.erase(s_cameras.begin());
@@ -1622,6 +1634,7 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
             return;
         }
         s_states[unit_] |= state;
+        if (state == STUNNED) s_rounds[unit_] = {at_pos(r).y - at_pos(unit_ + 8).y, (float)(s16)mem_read16(r + 36)};
         open(LEFT_OUT, {0, 0, 0});
         return;
     }
