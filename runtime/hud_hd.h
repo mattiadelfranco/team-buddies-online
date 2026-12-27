@@ -9,6 +9,7 @@ enum HdIcon { HD_NONE = -1, HD_HEART, HD_SHELL, HD_GUN, HD_BAZOOKA, HD_GRENADE, 
               HD_KEY, HD_ANKH, HD_BIN, HD_LANTERN, // Domination's zones by map, in their team's colour (HD_GREY: nobody's)
               HD_BASE,                              // a team's base, its roof in the team's colour
               HD_RUBBISH, HD_MEDAL, HD_SHIRT, HD_PIG, HD_ALIEN, HD_PENGUIN, HD_ORANGE_FACE, HD_WHITE_FACE, // what missions count
+              HD_SKULL,                             // a mission's boss
               HD_ICONS };
 void hd_icon(VecPic& p, HdIcon i, float x, float y, float size, int team = 0); // a square of size pixels
 
@@ -78,7 +79,9 @@ struct HdMenuPic {
     const u32* px = nullptr;  // the game's picture, for one the port has no drawing of
     int pw = 0, ph = 0;
 };
-struct HdMenuText { std::string s; float x, y, w, h; bool selected = false; u32 colour = 0xFFFFFF; int align = 0; bool scroll = false; }; // the letters' box; align: -1 left, 1 right; scroll: cut at HdMenu::win
+struct HdMenuText { std::string s; float x, y, w, h; bool selected = false; u32 colour = 0xFFFFFF; int align = 0; bool scroll = false;
+                    int typed = 0; }; // the letters' box; align: -1 left, 1 right; scroll: cut at HdMenu::win; typed: the name on TEAM EDIT, see HD_NAME
+enum { HD_NAME = 1, HD_NAME_CHOSEN = 2, HD_NAME_MARK = 4 };                                             // it is the row in use; its last letter is marked now
 struct HdMenuBar { float x, y, w, h, value; };                                                       // 0 to 1
 // screens of the other overlays, numbers of the port's own: a mission's words (GET READY too), the park and the awards (only
 // the words, over the game's 3D scene) and a loading picture
@@ -103,7 +106,7 @@ float hd_button(VecPic& p, float u, const HdMenuPic& q, float x, float y); // on
 void hd_menu(VecPic& p, int w, int h, const HdMenu& m); // the window's size; call it when something changed, not each frame
 // hd_medal.cpp: the story's medals, in the game's order: complete, all of it, wrong brothers, sheep sucker, mad mechs, pound, moon, incomplete
 bool hd_medal(VecPic& p, int n, float x, float y, float size);
-void hd_level(VecPic& p, float u, float w, float h, float full); // a mission's upright health bar, w x h units, from the bottom up
+void hd_boss(VecPic& p, float u, const std::string& word, const std::vector<float>& bosses, const std::vector<float>& others); // a mission's boss, or two, how full from 0 to 1, and the smaller ones with it
 
 // hd_say.cpp: the battle's big words (GO!!, YOU LOSE), a letter each: its middle, its height (a capital's) and its turn, in pixels
 struct HdLetter { char c; float x, y, h, turn = 0, wide = 1; };

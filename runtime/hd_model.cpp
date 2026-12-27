@@ -124,7 +124,7 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) 
     s.clut = (u16)(clut >> 16); s.page = (u16)page; s.u = clut & 255; s.v = clut >> 8 & 255;
     auto half = [](u32 reg, int k) { const u32 w = gte_read_ctrl(reg + (u32)k / 2); return (double)(s16)(k & 1 ? w >> 16 : w); };
     for (int k = 0; k < 9; k++) s.m[k / 3][k % 3] = half(0, k) / 4096;
-    for (int k = 0; k < 3; k++) s.at[k] = (s32)gte_read_ctrl(5 + (u32)k);
+    for (int k = 0; k < 3; k++) s.at[k] = gte_fine_tr(k);
     s.light = unit({(float)half(8, 0), (float)half(8, 1), (float)half(8, 2)});
     s.ox = (float)((s32)gte_read_ctrl(24) / 65536.0); s.oy = (float)((s32)gte_read_ctrl(25) / 65536.0);
     s.h = (float)(gte_read_ctrl(26) & 0xFFFF);
@@ -138,13 +138,13 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) 
     if (s_limbs.size() < 4096) s_limbs.push_back({pos, pos, {s.at[0], s.at[1], s.at[2]}, buddy.part == HdBuddy::BODY, 0});
     if (s.arm < 0 && !buddy.part) return;
     s_open = s;
-    s_on = g_pgxp_skip = true;
+    s_on = true;
 }
 
 void hd_model_close(u32 pos) {
     if (!s_limbs.empty() && s_limbs.back().hi == s_limbs.back().lo && pos > s_limbs.back().lo) s_limbs.back().hi = pos;
     if (!s_on) return;
-    s_on = g_pgxp_skip = false;
+    s_on = false;
     s_open.hi = pos;
     if (pos > s_open.lo && s_built.size() < 2048) s_built.push_back(s_open);
 }
@@ -197,7 +197,7 @@ bool eye_of(const Seen& s, double (&eye)[3]) { // where the camera is, from the 
     }
     return true;
 }
-bool all_white(u16 clut) { // hit: every colour of the palette is white for a moment
+bool all_white(u16 clut) { // hit, or giving an order: every colour of the palette is white for a moment
     const u16* p = gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16;
     for (int i = 1; i < 16; i++) if ((p[i] & 0x7FFF) != 0x7FFF) return false;
     return true;
@@ -293,6 +293,8 @@ const HdBuddy* hd_model_shown(int which, float line_w, int view) {
     b.ox = s.ox; b.oy = s.oy; b.h = s.h; b.wide = s.wide; b.line = line_w;
     b.light[0] = s_light.x; b.light[1] = s_light.y; b.light[2] = s_light.z;
     b.white = b.part == HdBuddy::BODY && all_white(s.clut);
+    // the light says which: white for a hit, red to attack, green to defend, yellow to build (800BCB74); 0x80 of it is a colour in full
+    if (b.white) for (int i = 0; i < 3; i++) b.flash[i] = (u8)std::min((s.col >> 8 * i & 255) * 255 / 128, 255u);
     b.colour = s.col == 0xB2B2B2 ? 0xFFFFFF : s.col == 0x191919 ? 0x2A2626 : s.col;
     return &b;
 }

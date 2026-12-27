@@ -33,9 +33,11 @@ const u32 DRAW_BUF = ra(0x80042F50u);       // hud_source.cpp's
 const u32 STATE = ra(0x800CF3C0u), PICTURES = ra(0x800CDBC0u), FONT_SMALL = ra(0x800CF3A8u);
 const u32 TS_SEATS = ra(0x800CF320u);       // TEAM SELECT: 24 bytes each, first its s16 x, y (online_menu.cpp)
 const u32 TS_CURSOR = ra(0x800CF380u);      // the seat in use
+const u32 TEAM_NAME = ra(0x800CFA24u);      // TEAM EDIT: the name being written, up to 8 letters
+const u32 MENU_CLOCK = ra(0x800CF3B8u);     // the menus' frames
 const u32 LANGUAGE = ra(0x8004A9C4u);       // the choice of the language screen
 const u32 TEXT_FN = ra(0x800CB4B8u), TEXT_SIZE = 0x89C;
-const int TEAM_SELECT = 1, CUSTOM_MAP = 35; // the picture cdrom.cpp makes for the name of a map of the players' own
+const int TEAM_SELECT = 1, TEAM_EDIT = 6, CUSTOM_MAP = 35; // the picture cdrom.cpp makes for the name of a map of the players' own
 
 u32 s_buffer;                  // the buffer it is built in, 0: none
 
@@ -239,6 +241,15 @@ void hd_front_text(CPU* c) {
     else if (r < 0x50 && g < 0x50 && b < 0x50) t.colour = 0x9AA29C; // not to be had now
     auto advance = [&](u8 ch) { const int i = mem_read8(glyphs + ch); return i ? mem_read8(glyphs + 8u * (u32)i + 258) + gap : 0; };
     u32 s = c->r[7];
+    if (s == TEAM_NAME && s_built.m.state == TEAM_EDIT) { // all of it, spaces too; the game marks the last letter (8) with a line that blinks
+        t.typed = HD_NAME | (flags & 8 ? HD_NAME_CHOSEN | (mem_read32(MENU_CLOCK) & 16 ? HD_NAME_MARK : 0) : 0);
+        t.x = (float)(s16)c->r[5];
+        t.y = (float)(s16)c->r[6];
+        t.w = 0;
+        for (int i = 0; i < 12 && mem_read8(s + i); i++) t.s += (char)mem_read8(s + i);
+        s_built.m.texts.push_back(t);
+        return;
+    }
     float left = 0;
     for (int line = 0; line < 12; line++) {
         int w = 0, n = 0;
@@ -584,13 +595,30 @@ std::string page_of(const HdMenu& m, int w, int h) { // the same screen, whateve
     return std::to_string(w) + "x" + std::to_string(h) + "/" + std::to_string(m.state) + "/" + std::to_string(m.title) + "/" + std::to_string(m.lang) + "/" + m.name;
 }
 
+// TEAM EDIT's name on the keyboard (team_name.cpp): the keys that type it in the place of the pad's buttons, and what typing
+// is called in that of CONFIRM, the game's word for one more letter
+void typing_keys(HdMenu& m) {
+    static const char* const type[3] = {"TYPE", "SCRIVI", "ESCRIBE"};
+    if (g_input_device != DEV_KEYBOARD) return;
+    if (std::none_of(m.texts.begin(), m.texts.end(), [](const HdMenuText& t) { return t.typed & HD_NAME_CHOSEN; })) return;
+    float at = -1;
+    for (HdMenuPic& q : m.pics) {
+        if (q.n == 246) { q.key = "A - Z"; at = q.y + q.h; }
+        else if (q.n == 249) q.key = "ESC";
+        else if (q.n == 250) q.key = "BKSP";
+        else if (q.n == 251) q.key = "SPACE";
+        else if (q.n == 252) q.key = "ENTER";
+    }
+    for (HdMenuText& t : m.texts) if (!t.typed && std::fabs(t.y - at) < 4) t.s = type[m.lang >= 0 && m.lang < 3 ? m.lang : 0];
+}
+
 std::string key_of(const HdMenu& m, int w, int h) {
     std::string k;
     auto put = [&](const auto& v) { k.append((const char*)&v, sizeof v); };
     auto text = [&](const std::string& s) { k += s; k += '\0'; };
     put(w); put(h); put(m.state); put(m.lang); put(m.sel); put(m.title); put(m.win); put(m.ask); text(m.name);
     for (const HdMenuPic& q : m.pics) { put(q.n); put(q.x); put(q.y); put(q.crc); put(q.px); text(q.key); text(q.name); }
-    for (const HdMenuText& t : m.texts) { text(t.s); put(t.x); put(t.y); put(t.w); put(t.selected); put(t.colour); put(t.align); }
+    for (const HdMenuText& t : m.texts) { text(t.s); put(t.x); put(t.y); put(t.w); put(t.selected); put(t.colour); put(t.align); put(t.typed); }
     for (const HdMenuBar& b : m.bars) { put(b.x); put(b.y); put(b.value); }
     return k;
 }
@@ -627,6 +655,7 @@ void ask(const Frame& f, int ww, int wh) { // 0: the size of the last time
     if (!ww || !t.started) return;
     HdMenu m = f.m;
     for (HdMenuPic& q : m.pics) if ((q.n >= 246 && q.n < 254) || q.n == 280 || q.n == 281) hd_front_button(q);
+    if (m.state == TEAM_EDIT) typing_keys(m);
     if (m.state == HD_PARK) { beside(m, f.blocks, ww, wh); lift(m); }
     std::string k = key_of(m, ww, wh);
     if (k == s_asked) return;

@@ -680,6 +680,7 @@ static void mouse_hud_tick() {
 // ("Wheel" is also the wheel's click, unless that has an action of its own)
 bool bind_key_held(int a) {
     for (int k : g_settings.bind.key[a]) {
+        if (team_name_key(k)) continue;
         const int m = key_mouse(k);
         if (m >= 1 && m <= 5 && s_mouse_on_hud[m]) continue;
         if (m == 6 ? wheel_held(0) || wheel_held(1) || (s_wheel_click && !s_mouse_on_hud[2]) : m == 7 ? wheel_held(0) : m == 8 ? wheel_held(1) : k >= 0 && plat_key(k))
@@ -701,19 +702,34 @@ int platform_input_frame() { return s_input_frame; }
 static bool s_pad_used;
 bool platform_pad_used() { return s_pad_used; }
 
+// The mouse aims without a button being pressed, so moving it counts as using it: some way within half a second, which
+// a mouse at rest on a shaking desk does not go.
+static bool mouse_moved() {
+    const int FAR_ENOUGH = 16, FRAMES = 30;
+    static int from_x = -1, from_y = -1, left = 0;
+    int x = -1, y = -1;
+    bool down = false;
+    if (!hud_mouse(x, y, down)) { from_x = -1; return false; }
+    const bool moved = from_x >= 0 && std::abs(x - from_x) + std::abs(y - from_y) > FAR_ENOUGH;
+    if (from_x < 0 || moved || --left <= 0) { from_x = x; from_y = y; left = FRAMES; }
+    return moved;
+}
+
 void poll_input() {
     for (int p = 0; p < 8; p++) { g_pads[p].buttons = 0; g_pads[p].connected = false; g_pads[p].lx = g_pads[p].ly = g_pads[p].rx = g_pads[p].ry = 0x80; }
     g_pads[0].connected = true; // keyboard is always player 1
     const bool focus = plat_focused();
     wheel_tick();
     mouse_hud_tick();
+    bool typed;
+    g_pads[0].buttons |= team_name_poll(focus, typed);
     if (focus) {
         for (int a = 0; a < BA_FAST; a++) if (bind_key_held(a)) g_pads[0].buttons |= bind_bit(a);
     }
     // button prompts follow whichever device was used last (or the ini choice)
     static u16 prev_kb = 0;
     const u16 kb = g_pads[0].buttons; // keyboard only, controllers are added below
-    bool kb_used = (kb & ~prev_kb) != 0;
+    const bool kb_used = mouse_moved() || typed || (kb & ~prev_kb) != 0;
     prev_kb = kb;
     // controllers (SDL3); the first one shares player 1 with the keyboard (or is player 2: g_pad_first)
     int pad_family = gamepad_poll(g_pad_first);
