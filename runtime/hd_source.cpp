@@ -190,11 +190,9 @@ void hold_models(const std::vector<Entry>& order, const std::unordered_map<int, 
     for (const Wait& w : waits) if (w.at) s_holds.push_back({w.first, w.last, w.at, w.box, w.obj});
 }
 
-// The camera of every view. A corner's place on the screen is known more finely than its pixel only by that pixel
-// (PGXP), so where two share one it may be the other's, and where it is not known at all the corner jumps from pixel to
-// pixel: what is painted on the ground then swims while the camera moves. But between the map and the screen lies one
-// linear map. Least squares over the corners seen, then again without those that do not fit; every corner of the ground
-// is placed by it.
+// The camera of every view. Between the map and the screen lies one linear map: least squares over the corners seen
+// (each known as finely as RTPS / RTPT worked it out, PGXP by address), then again without any that does not fit; every
+// corner of the ground is placed by it, also those not seen or not known.
 std::vector<HdCamera> s_cameras(8);
 double height(int x, int z) { return (s16)mem_read16(mem_read32(VERTICES) + (u32)(z * (hd_side() + 1) + x) * 8) / 64.0; }
 struct Known { double at[4], to[3]; };
@@ -246,8 +244,9 @@ void find_cameras(const std::map<int, std::vector<u32>>& seen) {
             const u32 per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1), n = cmd & 8 ? 4 : 3;
             for (u32 k = 0; k < n; k++) {
                 const u32 xy = mem_read32(0x80000000u | (addr + 8 + k * per * 4)), key = (xy & 0x7FF) | ((xy >> 16) & 0x7FF) << 11;
-                const PgxpEntry& p = g_pgxp_tab[pgxp_slot(key)];
-                if (p.key != key || p.w <= 0 || g_gte_frame - p.gen > 1) continue;
+                const PgxpFine* f = pgxp_at(addr + 8 + k * per * 4, xy);
+                if (!f) continue;
+                const PgxpFine& p = *f;
                 const int c = k_hd_corners[h.order][k], x = h.tile % hd_side() + (c & 1), z = h.tile / hd_side() + (c >> 1);
                 if (!corners.insert(z * (hd_side() + 1) + x).second) continue;
                 const double y = height(x, z);
@@ -262,7 +261,18 @@ void find_cameras(const std::map<int, std::vector<u32>>& seen) {
         s_cameras[view] = cam;
         if (cam.known) for (u32 addr : s.second) s_list[addr].cam = &s_cameras[view];
         static const bool measure = getenv("TB_HD_MEASURE") != nullptr;
-        if (measure) plog("cam view %d corners %d known %d fits %d\n", (int)view, (int)corners.size(), (int)known.size(), (int)cam.known);
+        if (measure) {
+            std::vector<double> off;
+            if (cam.known) for (const Known& p : known) {
+                double v[3];
+                for (int r = 0; r < 3; r++) v[r] = cam.m[r][0] * p.at[0] + cam.m[r][1] * p.at[1] + cam.m[r][2] * p.at[2] + cam.m[r][3];
+                if (v[2] > 0) off.push_back(std::hypot(v[0] / v[2] - p.to[0] / p.to[2], v[1] / v[2] - p.to[1] / p.to[2]));
+            }
+            std::sort(off.begin(), off.end());
+            const size_t n = off.size();
+            plog("cam view %d corners %d known %d fits %d off p50 %.3f p90 %.3f p99 %.3f max %.3f\n", (int)view, (int)corners.size(), (int)known.size(), (int)cam.known,
+                 n ? off[n / 2] : 0, n ? off[n * 9 / 10] : 0, n ? off[n * 99 / 100] : 0, n ? off[n - 1] : 0);
+        }
         view++;
     }
 }
@@ -464,7 +474,7 @@ void hd_src_rim() {
     double rot[3][4];
     for (int r = 0; r < 3; r++) {
         for (int c = 0; c < 3; c++) rot[r][c] = (s16)mem_read16(at + (u32)(r * 3 + c) * 2) / 4096.0;
-        rot[r][3] = (s32)mem_read32(at + 20 + (u32)r * 4);
+        rot[r][3] = pgxp_word(at + 20 + (u32)r * 4);
     }
     const double h = gte_read_ctrl(26) & 0xFFFF, mid[2] = {(s32)gte_read_ctrl(24) / 65536.0, (s32)gte_read_ctrl(25) / 65536.0};
     const double wide = g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.0 : 1;
@@ -486,7 +496,6 @@ void hd_src_rim_wave_end(CPU*) { hd_fx_edge_end(); }
 
 static void far_begins() {
     s_far_open = s_view && hd_back_on() ? prim_pos() : 0;
-    g_pgxp_skip = s_far_open != 0;
 }
 
 void hd_src_sky() { // the game's sky of shaded cells: on a map that keeps it, its colours are noted and the port draws them
@@ -510,7 +519,6 @@ void hd_src_far_end(CPU*) {
     if (s_far_open && hi > s_far_open && s_far.size() < 4096) s_far.push_back({s_far_open, hi, s_views, 0, s_far_strip, s_far_rim});
     s_far_strip = s_far_rim = false;
     s_far_open = 0;
-    g_pgxp_skip = false;
 }
 
 const HdView* hd_src_back(u32 addr) {

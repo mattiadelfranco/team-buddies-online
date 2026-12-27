@@ -48,6 +48,8 @@ static u32 s_field;
 
 // command assembly
 static u32 s_cmd[64];
+static u32 s_cmd_at[64]; // where in RAM each word came from, 0 not known
+u32 g_gpu_word_at;
 static int s_cmd_len, s_cmd_need;
 static bool s_polyline;
 
@@ -243,8 +245,8 @@ static void set_texpage(u32 v) {
 // game draws in 2D came out a third too wide. Frames without 3D (menus, loading screens, movies) are shown at 4:3 in
 // the middle of the picture (gpu_frame_flat, picture_size). In 3D frames the hardware renderer narrows the HUD by the
 // same factor (GpuDrawState::w2k about w2c). A polygon or line is the 3D world's when two or more of its vertices are
-// screen positions RTPS / RTPT produced lately (gte.cpp marks them; one alone can be a HUD corner that lands on a
-// mark); the rest, and every rectangle, is 2D. 2D primitives drawn one after another that touch (a string, an icon
+// screen positions RTPS / RTPT produced, carried into its packet (Vertex::gte, PGXP by address; one alone is a mark
+// the game put around a projected point); the rest, and every rectangle, is 2D. 2D primitives drawn one after another that touch (a string, an icon
 // with its number) form a group. Groups are held until it is
 // known what they are: when the 3D world goes on drawing in the same area they belong to it (shadows, sprites) and
 // are narrowed about their own middle; otherwise (the frame ends, anything else is drawn) they are the HUD and keep
@@ -260,10 +262,6 @@ static std::vector<W2Group> s_w2g;         // their groups
 static int s_w2_flat_run, s_w2_vbl;        // frames in a row without 3D; vblanks since the last frame
 static bool s_w2_flat;                     // the frame shown has no 3D
 
-static bool w2_marked(s32 x, s32 y) {
-    const u32 k = ((u32)x & 0x7FF) | ((u32)y & 0x7FF) << 11;
-    return ((g_gte_marks[0][k >> 6] | g_gte_marks[1][k >> 6]) >> (k & 63)) & 1;
-}
 static bool w2_frame3d() { return g_gte_mark_n[0] + g_gte_mark_n[1] >= 64; } // 3D for this frame or the last one
 
 // a frame shown (or 4 vblanks without one: screens drawn in place): whether it had 3D, and the older marks make room
@@ -275,7 +273,6 @@ static void w2_flip() {
     s_w2_flat_run = w2_frame3d() ? 0 : s_w2_flat_run + 1;
     s_w2_flat = s_w2_flat_run >= 2; // two in a row: one odd frame does not switch
     g_gte_mark_cur ^= 1;
-    memset(g_gte_marks[g_gte_mark_cur], 0, sizeof g_gte_marks[0]);
     g_gte_mark_n[g_gte_mark_cur] = 0;
 }
 
@@ -424,7 +421,7 @@ static void w2_submit(const W2Prim& p) {
     }
     int marked = 0; // the 3D world's own primitive: two or more vertices from RTPS / RTPT
     if (live && p.kind != W2_RECT && !g_gpu_flat2d)
-        for (int k = 0; k < p.n && marked < 2; k++) marked += w2_marked(p.v[k].x - s_offx, p.v[k].y - s_offy);
+        for (int k = 0; k < p.n && marked < 2; k++) marked += p.v[k].gte;
     const bool world = marked >= 2 && !g_hud_mark; // a marker's corners may land on marks: it keeps its own middle
     const bool same = !s_w2.empty() && ds.clip_x1 == s_w2[0].ds.clip_x1 && ds.clip_x2 == s_w2[0].ds.clip_x2 &&
                       ds.clip_y1 == s_w2[0].ds.clip_y1 && ds.clip_y2 == s_w2[0].ds.clip_y2;
@@ -460,7 +457,6 @@ static void w2_vblank() {
     const bool on = g_settings.widescreen_2d;
     if (on != g_wide2d) {
         g_wide2d = on;
-        memset(g_gte_marks, 0, sizeof g_gte_marks);
         g_gte_mark_n[0] = g_gte_mark_n[1] = 0;
         s_w2_flat_run = 0;
         s_w2_flat = false;
@@ -471,15 +467,15 @@ static void w2_vblank() {
 
 // PGXP: vertices at a screen position RTPS / RTPT gave lately take their sub-pixel place; with all of them found the
 // polygon also gets perspective. One found alone is not trusted (a 2D corner that happens to sit on a 3D vertex).
-static void pgxp_apply(Vertex* v, int n) {
-    const PgxpEntry* e[4] = {};
+// at: the RAM address each corner's position came from (0 not known), xy: that word. A corner whose word was carried
+// there from RTPS / RTPT is the 3D world's (Vertex::gte) and, with fine, takes its fine place; with all of them known
+// the polygon also gets perspective. One alone is not moved: the game put the other corners around it with sums of
+// whole pixels (a mark over a unit).
+static void pgxp_apply(Vertex* v, int n, const u32* at, const u32* xy, bool fine) {
+    const PgxpFine* e[4] = {};
     int found = 0;
-    for (int k = 0; k < n; k++) {
-        const u32 key = ((u32)(v[k].x - s_offx) & 0x7FF) | ((u32)(v[k].y - s_offy) & 0x7FF) << 11;
-        const PgxpEntry& p = g_pgxp_tab[pgxp_slot(key)];
-        if (p.key == key && p.w > 0 && g_gte_frame - p.gen <= 1) { e[k] = &p; found++; }
-    }
-    if (found < 2) return;
+    for (int k = 0; k < n; k++) if (at[k] && (e[k] = pgxp_at(at[k], xy[k]))) { v[k].gte = true; found++; }
+    if (!fine || found < 2) return;
     for (int k = 0; k < n; k++) {
         if (!e[k]) continue;
         v[k].px = e[k]->dx;
@@ -845,12 +841,14 @@ static void hd_ink_model(int obj, const GpuDrawState& ds, bool crown = false, fl
             if (crown && wanted) wanted = hd_src_packet(addr).look == LOOK_CROWN;
             if (wanted) {
                 Vertex v[4] = {};
+                u32 at[4], xys[4];
                 for (int k = 0; k < n; k++) {
                     const u32 xy = word(i + 1 + (u32)k * per);
+                    at[k] = addr + 4 + (i + 1 + (u32)k * per) * 4; xys[k] = xy;
                     v[k].x = sx11(xy) + s_offx;
                     v[k].y = sx11(xy >> 16) + s_offy;
                 }
-                if (g_pgxp) pgxp_apply(v, n);
+                pgxp_apply(v, n, at, xys, g_pgxp);
                 s32 x0 = v[0].x, x1 = x0, y0 = v[0].y, y1 = y0;
                 VertexF f[4];
                 for (int k = 0; k < n; k++) {
@@ -1015,8 +1013,10 @@ static void draw_polygon() {
     int i = 1;
     u32 col0 = s_cmd[0] & 0xFFFFFF;
     u32 uvw[4] = {0, 0, 0, 0};
+    u32 xy_at[4] = {}, xy_w[4] = {};
     for (int k = 0; k < n; k++) {
         if (k > 0 && gouraud) col0 = s_cmd[i++] & 0xFFFFFF;
+        xy_at[k] = s_cmd_at[i]; xy_w[k] = s_cmd[i];
         u32 xy = s_cmd[i++];
         v[k].x = sx11(xy) + s_offx;
         v[k].y = sx11(xy >> 16) + s_offy;
@@ -1031,7 +1031,7 @@ static void draw_polygon() {
     }
     if (g_gpu_skip_draw) return; // online: another player's view (the state above is still set, as the game expects)
     if (g_hud_src) return; // a piece of the battle HUD the port draws itself (hud_source.cpp)
-    if (g_pgxp && !g_gpu_flat2d) pgxp_apply(v, n);
+    pgxp_apply(v, n, xy_at, xy_w, g_pgxp && !g_gpu_flat2d);
     s16 hd_tile = -1, hd_obj = 0, hd_under = -1;
     int hd_plain = LOOK_NONE;
     u32 hd_line = 0x0E0D0D;
@@ -1264,7 +1264,7 @@ static void draw_rect() {
     if (!text_take(p)) w2_submit(p);
 }
 
-static void draw_line_seg(u32 c0, u32 xy0, u32 c1, u32 xy1, bool semi, bool gouraud) {
+static void draw_line_seg(u32 c0, u32 xy0, u32 c1, u32 xy1, bool semi, bool gouraud, u32 at0, u32 at1) {
     text_flush();
     if (g_gpu_skip_draw || g_hud_src) return;
     Vertex a, b;
@@ -1274,6 +1274,7 @@ static void draw_line_seg(u32 c0, u32 xy0, u32 c1, u32 xy1, bool semi, bool gour
     if (!gouraud) c1 = c0;
     b.r = (u8)c1; b.g = (u8)(c1 >> 8); b.b = (u8)(c1 >> 16);
     a.u = a.v = b.u = b.v = 0;
+    a.gte = at0 && pgxp_at(at0, xy0); b.gte = at1 && pgxp_at(at1, xy1);
     if (std::abs(a.x - b.x) >= 1024 || std::abs(a.y - b.y) >= 512) return;
     GpuDrawState ds = st;
     ds.dither = (s_e1 & 0x200) && gouraud;
@@ -1312,8 +1313,8 @@ static void exec_command() {
     if (c >= 0x60 && c < 0x80) { draw_rect(); return; }
     if (c >= 0x40 && c < 0x60) {
         bool g = c & 0x10, semi = c & 0x02;
-        if (g) draw_line_seg(s_cmd[0], s_cmd[1], s_cmd[2], s_cmd[3], semi, true);
-        else draw_line_seg(s_cmd[0], s_cmd[1], s_cmd[0], s_cmd[2], semi, false);
+        if (g) draw_line_seg(s_cmd[0], s_cmd[1], s_cmd[2], s_cmd[3], semi, true, s_cmd_at[1], s_cmd_at[3]);
+        else draw_line_seg(s_cmd[0], s_cmd[1], s_cmd[0], s_cmd[2], semi, false, s_cmd_at[1], s_cmd_at[2]);
         return;
     }
     switch (c) {
@@ -1399,6 +1400,9 @@ void gpu_gp0(u32 w) {
         if (s_up_n >= s_up_total) finish_upload();
         return;
     }
+    const u32 w_at = g_gpu_word_at;
+    if (w_at) g_gpu_word_at += 4;
+    if (s_cmd_len < 64) s_cmd_at[s_cmd_len] = w_at;
     if (s_cmd_len == 0) {
         s_cmd[0] = w;
         s_cmd_len = 1;
@@ -1419,13 +1423,13 @@ void gpu_gp0(u32 w) {
         if (g) {
             if (s_cmd_len >= 4 && (s_cmd_len % 2) == 0) {
                 int n = s_cmd_len;
-                draw_line_seg(s_cmd[n - 4], s_cmd[n - 3], s_cmd[n - 2], s_cmd[n - 1], c & 0x02, true);
+                draw_line_seg(s_cmd[n - 4], s_cmd[n - 3], s_cmd[n - 2], s_cmd[n - 1], c & 0x02, true, 0, 0);
                 if (s_cmd_len >= 62) { s_cmd[0] = (s_cmd[n - 2] & 0xFFFFFF) | (s_cmd[0] & 0xFF000000); s_cmd[1] = s_cmd[n - 1]; s_cmd_len = 2; }
             }
         } else {
             if (s_cmd_len >= 3) {
                 int n = s_cmd_len;
-                draw_line_seg(s_cmd[0], s_cmd[n - 2], s_cmd[0], s_cmd[n - 1], c & 0x02, false);
+                draw_line_seg(s_cmd[0], s_cmd[n - 2], s_cmd[0], s_cmd[n - 1], c & 0x02, false, 0, 0);
                 if (s_cmd_len >= 62) { s_cmd[1] = s_cmd[n - 1]; s_cmd_len = 2; }
             }
         }

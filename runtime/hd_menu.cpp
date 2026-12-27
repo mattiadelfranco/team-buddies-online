@@ -344,6 +344,16 @@ void ground(VecPic& p, int w, int h, const HdMenu& m, float u, float ox) {
     p = s;
 }
 
+const char* const ARROW_LEFT = "M-24 0L18 -32V32Z";
+const char* const ARROW_RIGHT = "M24 0L-18 -32V32Z";
+
+void arrow(Sheet& s, bool right, float x, float y, bool chosen) {
+    const char* d = right ? ARROW_RIGHT : ARROW_LEFT;
+    if (!chosen) { s.path(d, x, y, 1, GOLD, INK, 7); return; }
+    s.path(d, x, y, 1, VEC_NONE, INK, 22);
+    s.path(d, x, y, 1, 0xFFEC8A, 0xE0281E, 12);
+}
+
 const float PROMPT_X = 116, PROMPT_ROOM = 212; // the buttons and their words at the left: a column clear of every panel
 bool prompt(float middle, float y) { return middle < 100 && y >= 50; }
 
@@ -395,19 +405,33 @@ void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
         const float side = std::min(w, h);
         hd_medal(s.p, q.n - 300, s.X(mx - side / 2), (my - side / 2) * s.u, side * s.u);
     } else if ((q.n >= 246 && q.n < 254) || q.n == 280 || q.n == 281) button(s, q, mx, my);
-    else if (q.n == 254 || q.n == 255) s.path(q.n == 254 ? "M-24 0L18 -32V32Z" : "M24 0L-18 -32V32Z", mx, my, 1, GOLD, INK, 7);
-    else if (q.n == 256 || q.n == 257) {
-        s.path(q.n == 256 ? "M-24 0L18 -32V32Z" : "M24 0L-18 -32V32Z", mx, my, 1, VEC_NONE, INK, 22);
-        s.path(q.n == 256 ? "M-24 0L18 -32V32Z" : "M24 0L-18 -32V32Z", mx, my, 1, 0xFFEC8A, 0xE0281E, 12);
-    } else if (q.n == 275 || q.n == 276)
+    else if (q.n >= 254 && q.n < 258) arrow(s, q.n & 1, mx, my, q.n >= 256);
+    else if (q.n == 275 || q.n == 276)
         s.path("M0 -30L9 -10H31L14 4L20 26L0 13L-20 26L-14 4L-31 -10H-9Z", mx, my, 1, q.n == 276 ? 0xF7DC00 : 0x33503A, INK, 6);
     else if (q.n == 278 || q.n == 279) s.path(q.n == 278 ? "M0 -22L30 16H-30Z" : "M0 22L30 -16H-30Z", mx, my, 1, GOLD, INK, 7);
     else if (q.n >= 258 && q.n < 266) {} // the gold frame's pieces: HdMenu::sel
     else if (q.px) vec_image(s.p, q.px, q.pw, q.ph, s.X(x), y * s.u, w * s.u, h * s.u);
 }
 
+// TEAM EDIT's name: a box that stays where it is whatever is written, the last letter marked, and beside it the arrows of
+// the keys that change that letter
+void team_name(Sheet& s, const HdMenuText& t) {
+    const float mx = t.x * SX, my = (t.y + t.h / 2) * SY, w = 510, room = w - 70, size = 54;
+    s.plate(mx - w / 2, my - 44, w, 88, 26, PLATE_NIGHT);
+    s.text(t.s, mx, my, size, room);
+    const bool chosen = t.typed & HD_NAME_CHOSEN;
+    arrow(s, false, mx - w / 2 - 50, my, chosen);
+    arrow(s, true, mx + w / 2 + 50, my, chosen);
+    if (!(t.typed & HD_NAME_MARK)) return;
+    const float all = vec_text_width(t.s, size), k = std::min(1.f, room / std::max(1.f, all));
+    const float last = std::max(20.f, vec_text_width(t.s.substr(t.s.empty() ? 0 : t.s.size() - 1), size) * k), x = mx + (t.s.empty() ? last : all * k) / 2 - last;
+    vec_rect(s.p, s.X(x - 3), (my + 26) * s.u, (last + 6) * s.u, 12 * s.u, 4 * s.u, INK);
+    vec_rect(s.p, s.X(x), (my + 29) * s.u, last * s.u, 6 * s.u, 2 * s.u, YELLOW);
+}
+
 // a line of the screen's text: in the game's place, but as large and as wide as this drawing has room for
 void line(Sheet& s, const HdMenuText& t, int state, float win_x) {
+    if (t.typed) { team_name(s, t); return; }
     const float left = t.x * SX, right = (t.x + t.w) * SX, middle = t.x + t.w / 2;
     float mx = middle * SX, my = (t.y + t.h / 2) * SY, size = std::clamp(t.h * SY * 1.35f, 34.f, 64.f), room = std::max(t.w * SX * 1.1f, 60.f);
     int align = t.align;
@@ -428,7 +452,7 @@ void line(Sheet& s, const HdMenuText& t, int state, float win_x) {
     else if (state == HD_BRIEFING) size = 40, room = t.scroll ? 1080.f : 2 * (win_x * SX - 32 - mx);
     else if (state == HD_PARK && t.y > 225) room = std::min(room, 290.f); // the row of buttons
     else if (state == GAME_SELECT) size = 60, room = 640;
-    else if (state == TEAM_EDIT) {
+    else if (state == TEAM_EDIT) { // what is wrong with the name
         size = 54, room = 440;
         const float w = std::max(396.f, std::min(room, vec_text_width(t.s, size)) + 70);
         s.plate(mx - w / 2, my - 44, w, 88, 26, PLATE_NIGHT);

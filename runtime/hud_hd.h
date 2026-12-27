@@ -78,7 +78,9 @@ struct HdMenuPic {
     const u32* px = nullptr;  // the game's picture, for one the port has no drawing of
     int pw = 0, ph = 0;
 };
-struct HdMenuText { std::string s; float x, y, w, h; bool selected = false; u32 colour = 0xFFFFFF; int align = 0; bool scroll = false; }; // the letters' box; align: -1 left, 1 right; scroll: cut at HdMenu::win
+struct HdMenuText { std::string s; float x, y, w, h; bool selected = false; u32 colour = 0xFFFFFF; int align = 0; bool scroll = false;
+                    int typed = 0; }; // the letters' box; align: -1 left, 1 right; scroll: cut at HdMenu::win; typed: the name on TEAM EDIT, see HD_NAME
+enum { HD_NAME = 1, HD_NAME_CHOSEN = 2, HD_NAME_MARK = 4 };                                             // it is the row in use; its last letter is marked now
 struct HdMenuBar { float x, y, w, h, value; };                                                       // 0 to 1
 // screens of the other overlays, numbers of the port's own: a mission's words (GET READY too), the park and the awards (only
 // the words, over the game's 3D scene) and a loading picture

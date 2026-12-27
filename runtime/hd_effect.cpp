@@ -56,7 +56,7 @@ View view_now() {
     View v;
     auto half = [](int k) { return (double)(s16)mem_read16(0x1F800384u + (u32)k * 2) / 4096; };
     for (int k = 0; k < 9; k++) v.m[k / 3][k % 3] = half(k);
-    for (int k = 0; k < 3; k++) v.t[k] = (s32)mem_read32(0x1F800398u + (u32)k * 4);
+    for (int k = 0; k < 3; k++) v.t[k] = pgxp_word(0x1F800398u + (u32)k * 4);
     v.ox = (float)((s32)gte_read_ctrl(24) / 65536.0); v.oy = (float)((s32)gte_read_ctrl(25) / 65536.0);
     v.h = (float)(gte_read_ctrl(26) & 0xFFFF);
     v.wide = g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.f : 1.f;
@@ -112,12 +112,12 @@ std::map<int, View> s_cameras; // of the last views
 void open(Kind k, V3 at) {
     s_now = Fx{};
     s_now.kind = k; s_now.view = view_now(); s_now.views = s_views; s_now.at = at; s_now.lo = prim_pos();
-    s_open = g_pgxp_skip = true;
+    s_open = true;
     s_cameras[s_views] = s_now.view;
 }
 void close() {
     if (!s_open) return;
-    s_open = g_pgxp_skip = false;
+    s_open = false;
     s_now.hi = prim_pos();
     if (s_now.hi > s_now.lo && s_built.size() < 1024) s_built.push_back(s_now);
 }
@@ -1458,7 +1458,7 @@ void hd_fx_view(bool on) {
         }
     }
     s_view = on && hd_on();
-    s_open = g_pgxp_skip = false;
+    s_open = false;
     if (on) {
         s_views++; s_drawn.clear(); s_states.clear(); s_rounds.clear();
         s_unit = 0;
@@ -1512,7 +1512,7 @@ void hd_fx_item_end() { if (s_view) close(); }
 static V3 of_part(const View& v, V3 p) { // a place in the part being drawn, whose matrix the GTE holds, as one in the world
     double c[3], o[3];
     auto turn = [](int k) { return (double)(s16)(gte_read_ctrl(k / 2) >> (k % 2 * 16)) / 4096; };
-    for (int r = 0; r < 3; r++) c[r] = turn(r * 3) * p.x + turn(r * 3 + 1) * p.y + turn(r * 3 + 2) * p.z + (s32)gte_read_ctrl(5 + r) - v.t[r];
+    for (int r = 0; r < 3; r++) c[r] = turn(r * 3) * p.x + turn(r * 3 + 1) * p.y + turn(r * 3 + 2) * p.z + gte_fine_tr(r) - v.t[r];
     const double (&m)[3][3] = v.m;
     const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
     if (std::fabs(det) < 1e-9) return {0, 0, 0};

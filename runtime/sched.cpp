@@ -352,7 +352,9 @@ static void dma_run(int n) {
             const u32* veil = hd_src_veil(at);
             if (veil && veil[0] == at) gpu_hd_veil(true);     // a see-through model: all of it as one
             if (hd_fx_due(at, true)) gpu_hd_fx(at, true);    // the HD look's effects (hd_effect.cpp)
+            g_gpu_word_at = at + 4;
             if (cnt) gpu_dma_write(buf.data(), (int)cnt);
+            g_gpu_word_at = 0;
             if (veil && veil[1] == at) gpu_hd_veil(false);
             if (hd_fx_due(at, false)) gpu_hd_fx(at, false);
             g_gpu_packet = 0;

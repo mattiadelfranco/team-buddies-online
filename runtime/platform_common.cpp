@@ -680,6 +680,7 @@ static void mouse_hud_tick() {
 // ("Wheel" is also the wheel's click, unless that has an action of its own)
 bool bind_key_held(int a) {
     for (int k : g_settings.bind.key[a]) {
+        if (team_name_key(k)) continue;
         const int m = key_mouse(k);
         if (m >= 1 && m <= 5 && s_mouse_on_hud[m]) continue;
         if (m == 6 ? wheel_held(0) || wheel_held(1) || (s_wheel_click && !s_mouse_on_hud[2]) : m == 7 ? wheel_held(0) : m == 8 ? wheel_held(1) : k >= 0 && plat_key(k))
@@ -707,13 +708,15 @@ void poll_input() {
     const bool focus = plat_focused();
     wheel_tick();
     mouse_hud_tick();
+    bool typed;
+    g_pads[0].buttons |= team_name_poll(focus, typed);
     if (focus) {
         for (int a = 0; a < BA_FAST; a++) if (bind_key_held(a)) g_pads[0].buttons |= bind_bit(a);
     }
     // button prompts follow whichever device was used last (or the ini choice)
     static u16 prev_kb = 0;
     const u16 kb = g_pads[0].buttons; // keyboard only, controllers are added below
-    bool kb_used = (kb & ~prev_kb) != 0;
+    bool kb_used = typed || (kb & ~prev_kb) != 0;
     prev_kb = kb;
     // controllers (SDL3); the first one shares player 1 with the keyboard (or is player 2: g_pad_first)
     int pad_family = gamepad_poll(g_pad_first);
