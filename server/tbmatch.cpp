@@ -425,7 +425,7 @@ void hist_close(const RoomS& r, uint8_t end, uint64_t t) {
     if (!h) return;
     for (int i = 0; i < ROOM_SLOTS; i++)
         if (r.m[i].used) hist_gone(r, i, end == END_SILENT ? GONE_SILENT : GONE_CLOSED, t);
-    h->r.end = end;
+    h->r.end = h->r.started && r.state == ROOM_LOBBY ? END_ADDRESS : end;
     h->r.ended = wall(t - std::min(t, r.active));
     hist_changed(*h);
 }
@@ -869,7 +869,15 @@ void on_member_req(uint8_t type, uint8_t* buf, const Endpoint& from, uint64_t t)
     if (type == T_START) {
         if (s != 0) return send_error(q.ticket, ERR_NOT_HOST, from);
         if (r->state == ROOM_STARTED) return send_room_to(*r, s, t); // retry: ROOM lost
-        if (r->count() < 2) return send_error(q.ticket, ERR_NEED_PLAYERS, from);
+        if (r->count() < 2) { // the others joined the host by address: a match all the same, which only the history hears of
+            Hist* h = hist_of(*r);
+            if (h && !h->r.started) {
+                g_st.starts++;
+                h->r.started = wall();
+                hist_changed(*h);
+            }
+            return send_error(q.ticket, ERR_NEED_PLAYERS, from);
+        }
         r->state = ROOM_STARTED; // code stays mapped so late joiners hear ROOM_STARTED
         g_st.starts++;
         if (Hist* h = hist_of(*r)) {

@@ -204,6 +204,18 @@ class History(unittest.TestCase):
         self.assertEqual([(r["mode"], r["started"], r["end"], [w[3] for w in r["who"]]) for _, r in sorted(rooms.items())],
                          [(QUICK, False, 2, [2]), (PRIVATE, True, 4, [2, 2])])
 
+    def test_a_match_with_players_who_joined_by_address(self):
+        host = self.open(Game, PRIVATE)
+        host.ident(11, b"Mario")
+        host.say(START)
+        self.assertEqual(host.until(ERROR)[-1], 11)   # as before: ERR_NEED_PLAYERS, and the game plays on without the server
+        host.say(START)
+        panel = self.open(Panel)
+        time.sleep(0.1)
+        self.assertEqual([(r["started"], r["ended"], r["end"]) for r in panel.ask().values()], [(True, False, 0)])
+        time.sleep(2.2)
+        self.assertEqual([(r["started"], r["end"], [w[0] for w in r["who"]]) for r in panel.ask().values()], [(True, 5, ["Mario"])])
+
     def test_many_rooms_take_many_pages(self):
         for i in range(30):
             self.open(Game, PRIVATE)
