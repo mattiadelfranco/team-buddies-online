@@ -744,7 +744,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_RENDERER = 40, ID_SCALE, ID_TRUECOLOR, ID_TEXFILTER, ID_VSYNC, ID_FRAMERATE, ID_AA, ID_RECOMMEND,
     ID_AICLEAR = 49,
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE,
-    ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
+    ID_INTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_DISCORD_LINK = 86, ID_FACEBOOK_LINK,
@@ -1191,6 +1191,14 @@ static void page_story() {
                                              : L"The keyboard's ready, and so is " + s_pads[0] + L".";
     if (button_hero(ID_PLAY, {pc.x + 20, pc.y + 66, 148, 46}, L"Play", ic::play, can_play && !s_disc.old && (s_disc.state == 1 || s_disc.state == 2))) play();
     text_fit(hint, {pc.x + 20, pc.y + 38, x0 - pc.x - 40, 22}, F_BODY_SMALL, col::on_surface_variant);
+    { // the only game that has them: battles, offline and online, never show the intro
+        const Rc ib = {pc.x + 180, pc.y + 64, std::min(x0 - pc.x - 196, 310.0f), 50}, ir = {ib.x + 14, ib.y + 2, ib.w - 26, 46};
+        fill(ib, col::surface_low, 12);
+        text(L"Intro movies", {ir.x, ir.y + 3, ir.w - 64, 22}, F_LABEL, col::on_surface);
+        text_fit(L"Logos, movies and title first", {ir.x, ir.y + 23, ir.w - 64, 20}, F_BODY_SMALL, col::on_surface_variant);
+        bool intro = !g_settings.skip_intro;
+        if (toggle(ID_INTRO, ir, intro)) { g_settings.skip_intro = !intro; save(); }
+    }
     look::art("crates_pile", {x0, pc.y - 16, 172, 130});
 
     // saves: the strip opens the savedata folder
@@ -1286,7 +1294,7 @@ static void reset_tab() {
     case 0: s.renderer = d.renderer; s.scale = d.scale; s.anti_aliasing = d.anti_aliasing; s.frame_rate = d.frame_rate; s.true_color = d.true_color; s.texture_filter = d.texture_filter; break;
     case 1: s.display = d.display; s.window_w = d.window_w; s.window_h = d.window_h; s.fullscreen_w = d.fullscreen_w; s.fullscreen_h = d.fullscreen_h; s.aspect = d.aspect; s.bilinear = d.bilinear; s.widescreen = d.widescreen; s.vsync = d.vsync; s.show_fps = d.show_fps; s.hud_scale = d.hud_scale; break;
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them
-        s.skip_intro = d.skip_intro; s.language = d.language; s.volume = d.volume;
+        s.language = d.language; s.volume = d.volume;
         s.check_updates = d.check_updates; s.discord = d.discord; break;
     case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick;
             s.mouse_aim = d.mouse_aim; s.aim_assist = d.aim_assist; s.move_to_aim = d.move_to_aim; break;
@@ -1572,7 +1580,7 @@ static void page_settings() {
     bool hw = s.renderer == 1;
     const bool hd = settings_hd(s); // what was made for the original's pixels is not offered then (settings_aa and the like)
     const bool ai_row = !hd || s_aic_bytes > 0;
-    s_rows = s_tab == 0 ? (hd ? 5 + ai_row : 7) : s_tab == 1 ? 8 : 6; // Graphics has 7 rows (HD: 5 or 6), Display 8
+    s_rows = s_tab == 0 ? (hd ? 5 + ai_row : 7) : s_tab == 1 ? 8 : s_tab == 2 ? 5 : 6; // Graphics has 7 rows (HD: 5 or 6), Display 8, Game 5
     switch (s_tab) {
     case 0: {
         std::vector<std::wstring> ren = {L"Hardware", L"Software"};
@@ -1746,21 +1754,17 @@ static void page_settings() {
         Rc dr = row(0, L"Disc image",
                     g_settings.disc.empty() ? L"Not picked yet" : plat::from_ini_path(g_settings.disc), 128);
         if (button_tonal(ID_DISC_ROW, {dr.x, dr.y + 4, dr.w, 40}, L"Choose", ic::folder)) choose_disc();
-        if (toggle(ID_SKIPINTRO,
-                   row(1, L"Skip intro movies", L"Straight to the main menu, no logos, movies or title screen", 52),
-                   s.skip_intro))
-            save();
         { // the European disc's language screen, answered before it shows (rt_language in the game)
             static const std::vector<std::wstring> langs = {L"Ask every time", L"English", L"Italiano", L"Espa\u00F1ol"};
             int v = std::clamp(s.language + 1, 0, 3);
-            if (dropdown(ID_LANGUAGE, row(2, L"Language (European disc)", L"The game starts in it, no language screen", 200),
+            if (dropdown(ID_LANGUAGE, row(1, L"Language (European disc)", L"The game starts in it, no language screen", 200),
                          langs, v)) {
                 s.language = v - 1;
                 save();
             }
         }
         // CPU speed (cpu_cycles_per_instruction) and smooth sound are set in the ini only
-        Rc vr = row(3, L"Volume", L"Music, voices and effects. 100% is how the game shipped.", 280);
+        Rc vr = row(2, L"Volume", L"Music, voices and effects. 100% is how the game shipped.", 280);
         int vol = s.volume;
         Rc track = {vr.x + 10, vr.y, vr.w - 70, vr.h};
         if (slider(ID_VOLUME, track, vol, 0, 200)) { s.volume = vol; request_frame(); }
@@ -1770,11 +1774,11 @@ static void page_settings() {
         if (!held(ID_VOLUME) && saved_volume != s.volume) { if (saved_volume >= 0) save(); saved_volume = s.volume; } // one write per drag
         text(std::to_wstring(s.volume) + L"%", {vr.r() - 48, vr.y, 48, vr.h}, F_LABEL, col::on_surface, A_RIGHT);
         if (toggle(ID_UPDATE_AUTO,
-                   row(4, L"Check for updates", L"Has a look on GitHub for a new version when the launcher opens", 52),
+                   row(3, L"Check for updates", L"Has a look on GitHub for a new version when the launcher opens", 52),
                    s.check_updates))
             save();
         if (toggle(ID_DISCORD,
-                   row(5, L"Discord status",
+                   row(4, L"Discord status",
                        L"Shows your Discord friends what you're playing, from when the launcher opens", 52),
                    s.discord))
             save();
@@ -2648,7 +2652,10 @@ static void battle_section(Rc r, const RoomView& v) {
         toys_tile(at(0, 2, true), v.pick[4], v.pick[2], false);
         return;
     }
-    if (!c.have) { wait(L"Reading the game's battles..."); return; }
+    if (!c.have) { // its main menu has them, a few seconds after its first line
+        wait(plat::ticks_ms() - s_room_at > 40000 ? L"Still the same? Send us teambuddies.log on Discord." : L"Reading the game's battles...");
+        return;
+    }
     const bool live = room_live(v);
     const int humans = v.solo ? solo_humans(v) : room_players(v), cpus = v.solo ? solo_cpus(v) : room_cpus(v),
               players = v.solo ? solo_teams(v) : humans + cpus;
