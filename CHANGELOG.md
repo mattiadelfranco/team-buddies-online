@@ -10,6 +10,11 @@
   the pop-up says what each number does, from full damage down to a sixth. The host gives them and everyone in the room sees them. All
   teams start with none. Online: every player needs this version.
 
+- **Weapon sets** (`.tbweapons`, docs/TBWEAPONS_FORMAT.md): a file with your own numbers for the game's weapons and their shots
+  (ammo, rate of fire, damage, blast, range), another weapon's sounds and another shot's effects. For Offline Battle
+  (`weapon_set` in `teambuddies.ini`); a custom level can bring its own in its `.tbmap`; online the host's set is everyone's. No page
+  in the launcher yet. Online: every player needs this version.
+
 ### Changed
 - **Discord status**: it says *Team Buddies Online*, starts when the launcher opens and tells an online room, Offline Battle and Story
   Mode apart, with links to the website and the Discord server. The time goes on from the launcher to the game and back.
