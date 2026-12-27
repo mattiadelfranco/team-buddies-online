@@ -129,6 +129,7 @@ u32 gpu_read_data();
 void gpu_dma_write(const u32* words, int n);
 void gpu_vblank();
 u16* gpu_vram();
+bool gpu_go_hardware(); // from the software renderer to the hardware one as the game runs; false: there is none
 // when VRAM's own copy (gpu_vram) was last written: the renderer tells of every rectangle it changes; a stamp taken before a
 // rectangle was read is still at least gpu_vram_changed() of it for as long as its words are the same
 void gpu_vram_touch(int x, int y, int w, int h);

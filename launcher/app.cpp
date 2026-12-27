@@ -976,8 +976,11 @@ static void hd_switch(Rc r) {
     const Rc b = {x + nw + 8, r.y + 7, text_width(beta, F_LABEL_SMALL) + 14, 18};
     fill(b, col::primary, 6);
     text(beta, b, F_LABEL_SMALL, col::on_primary, A_CENTER);
-    const bool later = (s_game || s_room) && !(s_room && s_rv.solo); // the Offline Battle's room starts again with it (room_tick)
-    text(later ? s_room ? T(L"Counts from your next room") : T(L"Counts from the next game you start") : on ? T(L"The new look is on") : T(L"Try the new look, still in the works"),
+    // a waiting room with custom weapons, and this game without the look they need: it takes it at once (below)
+    const bool now = !on && s_room && s_rv.heard && s_rv.custom && s_rv.can_hd && !s_rv.playing && !s_rv.hd;
+    const bool has = on && s_room && s_rv.heard && s_rv.hd;
+    const bool later = (s_game || s_room) && !(s_room && s_rv.solo) && !has; // the Offline Battle's room starts again with it (room_tick)
+    text(now ? T(L"This room needs it: on at once") : later ? s_room ? T(L"Counts from your next room") : T(L"Counts from the next game you start") : on ? T(L"The new look is on") : T(L"Try the new look, still in the works"),
          {x, r.y + 27, r.w - 14 - 72, 20}, F_BODY_SMALL, col::on_surface_variant);
     if (!toggle(ID_HD, {r.r() - 12 - 54, r.y, 54, r.h}, on)) return;
     const bool renderer = on && s.renderer != 1;
@@ -3057,13 +3060,27 @@ static void room_start(const RoomView& v) {
 static bool s_hd_ask;      // it is open
 static bool s_hd_asked;    // it was shown for the room as it is: not again until the weapons or the HD graphics change
 static bool s_hd_entry;    // it asks at the door: the room had such weapons when this player came (No leaves it)
+static bool s_hd_yes;      // Yes was said in a room online: the game's word on it is awaited
+static bool s_hd_could;    // the game could turn them on, as far as it knew
 static bool s_hd_free;     // this room was seen without the need: from then on it is no longer the door
 static void hd_ask_open() { s_hd_ask = true; ui::close_popup(); ui::request_frame(); }
 static void hd_ask_tick(const RoomView& v) {
     const bool need = s_room && hd_needed(v) && (v.stage == 4 || v.stage == 3);
+    if (!s_room) s_hd_yes = false;
+    else if (s_hd_yes && v.hd) { s_hd_yes = false; snack(T(L"HD graphics are on.")); }
     if (!s_room) s_hd_free = false;
     else if (v.heard && v.stage == 4 && !hd_needed(v)) s_hd_free = true;
-    if (!need) { s_hd_asked = false; if (!s_room || !hd_needed(v)) s_hd_ask = false; return; }
+    if (!need) { s_hd_asked = s_hd_could = false; if (!s_room || !hd_needed(v)) s_hd_ask = false; return; }
+    const bool failed = s_hd_could && !v.can_hd; // it tried just now, and no hardware renderer starts here: say so
+    s_hd_could = v.can_hd;
+    if (failed) {
+        s_hd_yes = false;
+        s_hd_asked = true;
+        g_settings.hd_graphics = false; // the switch says what is so
+        save();
+        hd_ask_open();
+        return;
+    }
     if (!v.solo && !s_hd_asked) { s_hd_asked = true; s_hd_entry = !s_hd_free && !v.host; s_hd_free = true; hd_ask_open(); }
 }
 static void hd_ask_draw() {
@@ -3073,12 +3090,13 @@ static void hd_ask_draw() {
     const RoomView& v = s_rv;
     const bool door = s_hd_entry && !v.solo;
     const std::wstring title = T(L"HD graphics needed");
-    const std::wstring body = !v.can_hd ? T(L"This battle has custom weapons, drawn only in the HD look. The game is running with the software renderer, which can't draw it: go back, turn on HD graphics below and start again.")
+    const std::wstring body = !v.can_hd ? T(L"This battle has custom weapons, drawn only in the HD look, and this PC's graphics can't draw it. A newer graphics driver may help. Battles with the game's own weapons work as always.")
                             : v.solo ? T(L"This battle has custom weapons, with their own shapes and colours. They are drawn only in the HD look (BETA), so the battle starts once it is on.")
                             : v.host ? T(L"The battle you picked has custom weapons, drawn only in the HD look (BETA). The match can start once everyone has it on.")
                                      : TF(L"{0} picked custom weapons, drawn only in the HD look (BETA). The match can start once everyone has it on.", {host_name(v)});
-    const std::wstring yes = !v.can_hd ? T(L"OK") : v.solo ? T(L"Turn on HD and play") : door ? T(L"Turn on HD and join") : T(L"Turn on HD and stay");
-    const std::wstring no = v.solo ? T(L"Cancel") : door ? T(L"Leave the room") : T(L"Stay without HD");
+    const bool go = !v.can_hd && !v.solo && !v.host; // a guest who can't have them holds the room up: the way out first
+    const std::wstring yes = go ? T(L"Leave the room") : !v.can_hd ? T(L"OK") : v.solo ? T(L"Turn on HD and play") : door ? T(L"Turn on HD and join") : T(L"Turn on HD and stay");
+    const std::wstring no = v.solo ? T(L"Cancel") : door && !go ? T(L"Leave the room") : T(L"Stay without HD");
     const float pad = 24, dw = std::min(520.0f, W - 48), nw = dw - 2 * pad, bh = text_height(body, F_BODY, nw);
     const float dh = pad + 24 + 16 + 30 + 12 + bh + 24 + 40 + pad;
     const Rc d = {std::round((W - dw) / 2), std::round((H - dh) / 2 + (1 - t) * 24), dw, dh};
@@ -3094,12 +3112,12 @@ static void hd_ask_draw() {
     y += bh + 24;
     const Rc ry = {d.r() - pad - (text_width(yes, F_LABEL) + 48), y, text_width(yes, F_LABEL) + 48, 40};
     const Rc rn = {ry.x - 8 - (text_width(no, F_LABEL) + 24), y, text_width(no, F_LABEL) + 24, 40};
-    const bool said_no = v.can_hd && button_text(ID_HD_ASK_NO, rn, no);
+    const bool said_no = (v.can_hd || go) && button_text(ID_HD_ASK_NO, rn, no);
     const bool said_yes = button_filled(ID_HD_ASK_YES, ry, yes);
     modal_drawing(false);
     if (said_no || in.escape || (said_yes && !v.can_hd)) {
         s_hd_ask = false;
-        if (said_no && door) room_leave(); // at the door, No is not coming in
+        if (go ? said_yes : said_no && door) room_leave(); // at the door, No is not coming in
         request_frame();
         return;
     }
@@ -3111,7 +3129,7 @@ static void hd_ask_draw() {
     save();
     room_link_send("hd");
     if (v.solo) room_start(v);
-    else snack(T(L"HD graphics are on."));
+    else s_hd_yes = true;
     request_frame();
 }
 
