@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- HD graphics: a buddy in a vehicle or at a turret is in HD, at the wheel, at the gun and on the other seats, and comes out of the
+  opening as far as its rim. In the robots they were still the original's, and in the others the body hung over the hull.
+- HD graphics: pads of 3 x 3 crates have their arrows, squares and lamps in HD, crates 3 long are in HD on every side, and so are the
+  pictures of what only those pads make.
+
 ## 0.19.0 - 2026-12-27
 
 ### Added

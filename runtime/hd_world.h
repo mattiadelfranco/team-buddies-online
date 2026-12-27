@@ -19,6 +19,7 @@ struct HdCamera { bool known = false; double x = 0, z = 0, m[3][4] = {}; }; // r
 struct HdPacket { int tile, order; int obj; int look = 0; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool pad = false, strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE, NEAR_OPEN, COLLAR, BED, APRON, MOUND } turn = NONE; bool fx = false, veil = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the square: x, y, w
 HdPacket hd_src_packet(u32 addr);
+int hd_src_views();           // views drawn so far, the one being drawn among them
 enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK }; // scenery drawn in plain colours
 void hd_crown(float x, float y, u8 (&rgb)[3]); // a crown's colour at a point of its box on the screen
 void hd_plain_face(int look, bool little, int light, u8 (&rgb)[3], int obj = 0); // such a face's one colour; little: it shows a few texels only; obj: the tree, for its wood
@@ -115,6 +116,7 @@ bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's
 // that file without the rest of the game).
 extern void (*g_hd_land_made)(size_t points, size_t corners);
 bool hd_ground_virtual();                     // a virtual map: pads in the game's own colours
+int hd_pad_part(u32 page, int u0, int v0, bool& lit); // of a pad of 3 x 3 crates: 0 its corner, 1 a side's middle, 2 its middle; -1: another picture
 bool hd_ground_has(int tile);                  // false: the game's own picture stays (pads)
 void hd_src_find_trees(const std::function<void(float, float, float)>& found); // all of a new map's, with the size below
 void hd_ground_tree(float x, float z, float size); // a tree seen there and how large its shadow is: 1, a stump's, 0 none
