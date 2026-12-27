@@ -573,3 +573,5 @@ const WeaponLook* weapon_set_look(u32 mesh, int held) {
 }
 
 bool weapon_set_on() { return s_on; }
+
+int weapon_set_place(int weapon) { return weapon >= WEAPONS && weapon < WEAPONS + NEW ? k_new_weapons[weapon - WEAPONS] : weapon; }

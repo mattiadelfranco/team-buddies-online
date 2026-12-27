@@ -170,6 +170,8 @@ Only a toy that is a weapon in the game can be changed; the others are left as t
   them off stays in the room, marked for everyone, and the host cannot start until all have them on. A battle started
   by hand with a set and without them does not begin.
 - `weapon_set = <path to the file>` in `teambuddies.ini`, or the `TB_WEAPONS` variable for one run.
+- To try a weapon at once: `--battle-now ... give=<weapon>` (0 to 92) starts a battle on this PC with that weapon in the
+  hands of player 1's Buddies. The weapon has to be one the battle loads: a toy of the battle's crates must be it.
 - `python3 tools/tbweapons_pack.py <folder> <out.tbweapons>` packs a folder with the two files;
   `--check <file.tbweapons>` reads one back and says what it changes.
 - The set is for the battles the launcher starts on this PC (Offline Battle). The story is played with the game's
