@@ -20,6 +20,7 @@ struct HdPacket { int tile, order; int obj; int look = 0; const HdCamera* cam = 
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the square: x, y, w
 HdPacket hd_src_packet(u32 addr);
 int hd_src_views();           // views drawn so far, the one being drawn among them
+const std::vector<struct HdTurn>& hd_src_turns(u32 addr); // what the port draws where that packet is
 enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK }; // scenery drawn in plain colours
 void hd_crown(float x, float y, u8 (&rgb)[3]); // a crown's colour at a point of its box on the screen
 void hd_plain_face(int look, bool little, int light, u8 (&rgb)[3], int obj = 0); // such a face's one colour; little: it shows a few texels only; obj: the tree, for its wood
@@ -49,6 +50,10 @@ struct HdLimb { u32 lo, hi; double up; bool seated; }; // a part of any model: i
 std::vector<HdLimb> hd_model_limbs(int turret);
 bool hd_model_joined(int which); // a barrel: it is drawn with its body, which is `which` - 1
 void hd_model_sent();
+// The game sorts faces by their distance, the port's drawings of a buddy's body and hands and of what they hold are few and whole: which is before which is
+// worked out from their shapes, and a weapon that is both before a body or a hand and behind it is drawn in pieces.
+struct HdTurn { int which; size_t at; HdPacket::Turn turn; int cut = -1; }; // at: the place in the list, by its packets; cut: which piece, -1: all of it
+void hd_model_order(std::vector<HdTurn>& turns); // moves and cuts those; of two at one place the first is drawn first
 bool hd_model_near(int which); // of the islands: the one looked at
 bool hd_model_hill(u32 addr, bool& sunk); // a face of the hill in the middle of an island; sunk: of its foot, in the island's hole
 enum HdHillFace { HILL_GROUND, HILL_KEPT, HILL_UNDER, HILL_WATER, HILL_RAISED }; // drawn here; the game's own, over the ground, or before it; its water; RAISED + n: a mound's
@@ -59,7 +64,7 @@ bool hd_model_hill_far(int which, int mound); // that mound is behind the hill's
 bool hd_model_hill_part(u32 addr); // of the hill, or stands on it
 bool hd_model_flies(int which);           // the hill is above that island's hole, or below it
 int hd_model_stands(int which, u32 addr); // what that packet is of: 1 over or under that island's hole, 2 on its near half, 0
-const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE); // its faces, and a line around it
+const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE, int cut = -1); // its faces, and a line around it
 
 // hd_arms.cpp: weapons and other things as the port's own drawings (TB_HD_ARMS names their file)
 struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; };
@@ -75,6 +80,8 @@ bool hd_arm_draw(int which, const HdArmView& view, HdShown& out, const std::vect
 void hd_arm_under(int which, const HdArmView& view, std::vector<HdVertex>& tris, std::vector<HdVertex>& under); // those under a turret's body go there
 bool hd_arm_hood(int which, const HdArmView& view, std::vector<HdVertex>& tris); // only what is in front of who sits in it stays; false: from there it hides nothing of them
 double hd_arm_up(int which, const double (&at)[3]);
+struct HdArmDot { float at[3], n[3], area; };
+const std::vector<HdArmDot>& hd_arm_dots(int which); // spread over all its faces, each for as much of them
 
 // hd_back.cpp: what lies beyond the map's rim, in place of the game's own
 struct HdView {
@@ -157,7 +164,7 @@ void hd_model_camera(const HdCamera& c);                   // the view drawn fro
 float hd_picture_light(const HdVertex (&q)[3], int game);  // on a face by three of its corners; the game's light when they do not tell
 bool hd_model_glow(float x, float y, float size);
 const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]);
-std::vector<int> hd_model_over(const HdVertex (&q)[4], int view);
+std::vector<HdTurn> hd_model_over(const HdVertex (&q)[4], int view);
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders
 
 // hd_effect.cpp: power-ups, shield, sight, explosions, smoke, dust, in place of the game's packets for them (HdPacket::fx)
