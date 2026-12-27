@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Tells whether two builds of the game play the same battle: the rewrite's proof that a change kept the rules as they were.
+
+  same_run.py GAME_A GAME_B DISC [--battle "players=1 cpus=3 map=6"] [--frames 7000]
+              [--set-a KEY=VALUE ...] [--set-b KEY=VALUE ...] [--env-a NAME=VALUE ...] [--env-b NAME=VALUE ...]
+              [--skip FROM-TO ...] [--lasting 50] [--keep FOLDER]
+
+GAME_A and GAME_B are two game programs (the same one twice with --set-b is fine), DISC the disc image. Each runs the
+battle unseen, with no one at the pads, and writes a fingerprint of every 64 KB of its RAM at every step of the rules
+(runtime/bench.cpp, TB_BENCH). The two are compared step by step: a vblank comes at another moment of the game's work as
+soon as a build runs another number of instructions, a step does not.
+--set-a and --set-b add lines to that side's teambuddies.ini, --env-a and --env-b variables to its environment.
+A few places hold when something happened, not what the rules worked out (the libraries' counters and drawing lists in
+the main program, a few words of SYS, what old calls left under the stack pointer): they are left out, and --skip leaves out more (hex addresses, the end excluded).
+A difference gone again within --lasting steps is counted and not held against the build (a picture that moves with the
+vblank count); one that stays is. Then both battles run once more to that step and the addresses that differ are
+printed.
+Ends with 0 when the battles are the same, 1 when they are not, 2 when a run failed. The folder of the runs is kept
+with --keep, in a temporary place otherwise.
+"""
+import argparse, os, shutil, struct, subprocess, sys, tempfile
+
+MAGIC = b"TBBENCH1"
+# SCES-02986. The main program (libraries: vblank and line counters, the CD's and the sound's state, the lists of what
+# to draw) and a few words of SYS: all that differed, over 3000 steps of a battle, between a console's CPU at half, at its
+# own and at twice its speed, while every other byte of the 16 MB stayed the same.
+SKIP = [(0x80010000, 0x80038F80), (0x80043D0C, 0x80043D10), (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84),
+        (0x80049050, 0x80049084), (0x8004D950, 0x8004D954)]
+DEAD_STACK = 0x10000  # runtime/bench.cpp: so much under the stack pointer is no one's
+INI = ["renderer = software", "resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3", "hd_graphics = false",
+       "language = english", "window_width = 640", "window_height = 480", "frame_rate = original"]
+
+
+def read_bench(path):
+    """A run's steps: (block size, [(step, vblank, (a fingerprint per block), stack pointer)])."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:8] != MAGIC:
+        raise ValueError("%s: not a file of fingerprints" % path)
+    block, blocks = struct.unpack_from("<II", data, 8)
+    size, steps = 16 + 8 * blocks, []
+    for at in range(16, len(data) - size + 1, size):
+        step, vblank, sp = struct.unpack_from("<III", data, at)
+        steps.append((step, vblank, struct.unpack_from("<%dQ" % blocks, data, at + 16), sp))
+    return block, steps
+
+
+def compare(a, b, lasting):
+    """Where two runs differ: (steps in both, first step of a difference that stays or None, its blocks, passing ones).
+
+    A block that differs at a step and is the same again within `lasting` steps is a passing difference; one that still
+    differs then, or at the last step both runs have, stays."""
+    n = min(len(a), len(b))
+    passing, since = 0, {}  # since: block -> the step it began to differ at
+    for k in range(n):
+        pa, pb = a[k][2], b[k][2]
+        if pa == pb:
+            passing += len(since)
+            since = {}
+            continue
+        now = {i for i in range(len(pa)) if pa[i] != pb[i]}
+        for i in [i for i in since if i not in now]:
+            del since[i]
+            passing += 1
+        for i in now:
+            since.setdefault(i, k)
+        old = [i for i in since if k - since[i] >= lasting]
+        if old:
+            first = min(since[i] for i in old)
+            return n, first, sorted(i for i in since if since[i] <= first + lasting), passing
+    if since:
+        first = min(since.values())
+        return n, first, sorted(since), passing
+    return n, None, [], passing
+
+
+def ranges(a, b, skip, gap=16):
+    """The address ranges where two RAM dumps differ, the skipped places left out, close ones joined."""
+    out = []
+    for at in range(0, min(len(a), len(b)), 4):
+        if a[at:at + 4] == b[at:at + 4]:
+            continue
+        addr = 0x80000000 + at
+        if any(lo <= addr < hi for lo, hi in skip):
+            continue
+        if out and addr - out[-1][1] <= gap:
+            out[-1][1] = addr + 4
+        else:
+            out.append([addr, addr + 4])
+    return [(lo, hi) for lo, hi in out]
+
+
+def parse_skip(words):
+    out = []
+    for w in words:
+        lo, hi = w.split("-")
+        out.append((int(lo, 16), int(hi, 16)))
+    return out
+
+
+def run(game, disc, folder, battle, frames, ini, env, skip, dump=None):
+    """One unseen battle; the path of its file of fingerprints."""
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "teambuddies.ini"), "w") as f:
+        f.write("\n".join(INI + ini) + "\n")
+    e = dict(os.environ)
+    if sys.platform.startswith("linux"):
+        e.setdefault("SDL_VIDEODRIVER", "offscreen")
+        e.setdefault("SDL_AUDIODRIVER", "dummy")
+    bench = os.path.join(folder, "bench.bin")
+    e.update({"TB_HIDDEN": "1", "TB_TURBO": "1", "TB_FRAMES": str(frames), "TB_BENCH": bench,
+              "TB_BENCH_SKIP": ",".join("%08X-%08X" % s for s in skip),
+              "TB_INI": os.path.join(folder, "teambuddies.ini"), "TB_CARD_DIR": folder,
+              "TB_LOG": os.path.join(folder, "log.txt"), "TB_SHOT_DIR": folder})
+    if dump is not None:
+        e["TB_BENCH_DUMP"] = str(dump)
+    for pair in env:
+        name, _, value = pair.partition("=")
+        e[name] = value
+    with open(os.path.join(folder, "out.txt"), "w") as out:
+        code = subprocess.call([os.path.abspath(game), os.path.abspath(disc), "--battle-now"] + battle.split(),
+                               cwd=folder, env=e, stdout=out, stderr=subprocess.STDOUT)
+    if code != 0 or not os.path.exists(bench):
+        raise RuntimeError("%s ended with %d: see %s" % (game, code, folder))
+    return bench
+
+
+def main(argv):
+    p = argparse.ArgumentParser(description="Tells whether two builds of the game play the same battle.")
+    p.add_argument("game_a")
+    p.add_argument("game_b")
+    p.add_argument("disc")
+    p.add_argument("--battle", default="players=1 cpus=3 map=6")
+    p.add_argument("--frames", type=int, default=7000)
+    p.add_argument("--set-a", action="append", default=[])
+    p.add_argument("--set-b", action="append", default=[])
+    p.add_argument("--env-a", action="append", default=[])
+    p.add_argument("--env-b", action="append", default=[])
+    p.add_argument("--skip", action="append", default=[])
+    p.add_argument("--lasting", type=int, default=50)
+    p.add_argument("--keep")
+    o = p.parse_args(argv)
+    skip = SKIP + parse_skip(o.skip)
+    folder = o.keep or tempfile.mkdtemp(prefix="same_run_")
+    sides = [(o.game_a, [s.replace("=", " = ", 1) for s in o.set_a], o.env_a),
+             (o.game_b, [s.replace("=", " = ", 1) for s in o.set_b], o.env_b)]
+    try:
+        runs = []
+        for name, (game, ini, env) in zip("ab", sides):
+            runs.append(read_bench(run(game, o.disc, os.path.join(folder, name), o.battle, o.frames, ini, env, skip)))
+        (block, a), (_, b) = runs
+        if not a or not b:
+            raise RuntimeError("no step of a battle in %d frames" % o.frames)
+        n, first, blocks, passing = compare(a, b, o.lasting)
+        print("steps: %d and %d, %d compared; first step at vblank %d and %d" % (len(a), len(b), n, a[0][1], b[0][1]))
+        if passing:
+            print("differences that went away again: %d" % passing)
+        if first is None:
+            print("SAME: every step left the same memory")
+            return 0
+        print("DIFFERENT from step %d (vblank %d and %d), in %d blocks of %d KB: %s" % (
+            first, a[first][1], b[first][1], len(blocks), block // 1024,
+            " ".join("%08X" % (0x80000000 + i * block) for i in blocks[:16])))
+        dumps = []
+        for name, (game, ini, env) in zip("ab", sides):
+            sub = os.path.join(folder, name + "_dump")
+            run(game, o.disc, sub, o.battle, a[first][1] + 400, ini, env, skip, dump=first)
+            with open(os.path.join(sub, "step.bin"), "rb") as f:
+                dumps.append(f.read())
+        dead = [(sp - DEAD_STACK, sp) for sp in (a[first][3], b[first][3])]  # as runtime/bench.cpp leaves it out
+        found = ranges(dumps[0], dumps[1], skip + dead)
+        for lo, hi in found[:40]:
+            print("  %08X-%08X  %d bytes" % (lo, hi, hi - lo))
+        if len(found) > 40:
+            print("  and %d more ranges" % (len(found) - 40))
+        return 1
+    except (RuntimeError, ValueError, OSError) as e:
+        print("same_run: %s" % e, file=sys.stderr)
+        return 2
+    finally:
+        if not o.keep:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
