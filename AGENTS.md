@@ -1,6 +1,7 @@
 # Team Buddies native port — contract for AI agents
 
-Read `CONTEXT.md` next: where code goes and who owns what. Keep this file under 4 KiB (`tools/check.sh` fails above).
+Read `CONTEXT.md` next: where code goes and who owns what. Then `docs/upstream-rules.md`: the upstream maintainer's
+rules (PRs, PROTO, tbmatch, formats), kept here too. Keep this file under 4 KiB (`tools/check.sh` fails above).
 
 ## Stack
 - C++17: MSVC (VS 2022 Build Tools) on Windows, GCC or Clang on Linux, Apple clang on macOS. SDL3 3.4 (`third_party/SDL3`).
@@ -24,7 +25,8 @@ Read `CONTEXT.md` next: where code goes and who owns what. Keep this file under 
   a normal build (move a real find into `extra_seeds_pal.txt`), keep `-fwrapv -fno-strict-aliasing` and macOS's
   `-ffp-contract=off`.
 - A change that alters what the peers compute or send bumps `PROTO` in `runtime/netplay.cpp` with a comment line
-  saying why, like the ones there; a change to the server's messages bumps `VERSION` in `server/tbmatch_proto.h`.
+  saying why, like the ones there; a change to the server's messages bumps `VERSION` in `server/tbmatch_proto.h`;
+  `server/` is live upstream: ask the maintainer before changing it.
 - A runtime file that is Windows-only must be left out in `build.sh`, `build_mac.sh` and `build.bat` (`sdl`).
 - After editing `runtime/shaders/*.hlsl`, run `python tools/build_shaders.py` and commit its outputs.
 - `.bat`, `.cmd`, `.ps1`, `.rc` stay CRLF; `.sh` and `.githooks/*` stay LF (`.gitattributes`).

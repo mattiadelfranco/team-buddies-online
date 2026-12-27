@@ -40,3 +40,4 @@ How the build works: `docs/BUILDING.md`.
 - Game RAM addresses as named constants: the top of `runtime/six.cpp` and `runtime/online_view.cpp`.
 - A platform split: `runtime/platform.cpp` and `runtime/sdl/platform_sdl.cpp`, shared parts in `platform_common.cpp`.
 - A build script: `build.sh` (usage header, overridable variables, `set -eu`).
+- What the upstream maintainer asks of every change (tbmatch, PROTO, file formats, PR size): `docs/upstream-rules.md`.
