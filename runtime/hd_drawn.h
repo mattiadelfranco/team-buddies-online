@@ -88,7 +88,8 @@ template <class L> void draw(Painter& p, const Drawn* t, const Drawn* end, const
             box(-a, a, -b, -b + 1.3f * px, flat({240, 242, 246}));
             break;
         }
-        case 'a': case 'h': { // cut at 45 degrees above; a house's door, whose picture has a whole storey in a third of its height, round
+        case 'a': case 'h': { // cut at 45 degrees above; a house's door, whose picture has a whole storey in a third of its height, round, and so is a mouth
+            // wider than one square: its curve reaches from its side to the square's far edge, level with the squares between
             const bool mouth = t->what == 'h', door = b < 0.15f;
             foot = mouth && !door ? 1.07f : 1;
             const float r = std::min(a, 0.17f);
@@ -96,6 +97,11 @@ template <class L> void draw(Painter& p, const Drawn* t, const Drawn* end, const
             if (door) {
                 q = {at(a, b), at(-a, b)};
                 for (int k = 0; k <= 8; k++) { const float e = turn * (4 + k * 0.5f) / 8; q.push_back(at(a * std::cos(e), b * (0.55f * (1 + std::sin(e)) - 1))); }
+            }
+            if (mouth && a > 0.75f && m.x > a) {
+                q = {at(a, -b), at(a, b), at(-a, b)};
+                const float in = 1 - (m.x - a), up = std::min(in * 1.05f, 2 * b);
+                for (int k = 0; k <= 10; k++) q.push_back(at(in - a - in * std::cos(turn * (float)k / 40), up - b - up * std::sin(turn * (float)k / 40)));
             }
             put(q, [&](V2 e) { return mouth ? mix({14, 9, 12}, {50, 34, 30}, smooth(-0.4f, 1.f, across(e))) : c; });
             foot = 1;

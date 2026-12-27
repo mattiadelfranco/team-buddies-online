@@ -218,6 +218,7 @@ struct Renderer {
     virtual void hd_ahead(size_t points, size_t corners) {} // a map with so much ground begins
     virtual void hd_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_back_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
+    virtual void hd_veil(bool begin, const GpuDrawState& st) {} // what is drawn between the two calls is seen through, as one: half of it, half of what was there
     virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr = 0x0E0D0D) {}
     virtual bool wide2d() const { return false; } // draws GpuDrawState::w2k (widescreen 2D)
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.
@@ -241,6 +242,7 @@ void interp_rec_line(const Vertex& a, const Vertex& b, int flags, const GpuDrawS
 void interp_rec_fill(int x, int y, int w, int h, u32 color);
 // the HD trial's own, drawn anew in every picture
 void interp_rec_buddy(const HdBuddy& b, int offx, int offy, const GpuDrawState& st);
+void interp_rec_veil(bool begin, const GpuDrawState& st);
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st); // hd_model's, moved by ox, oy
 void interp_flip(const DisplayInfo& d);    // the game showed a new frame (display start changed)
 bool interp_present(const DisplayInfo& d);  // at vblank: true if an in-between frame was shown
