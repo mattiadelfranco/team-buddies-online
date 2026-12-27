@@ -903,10 +903,28 @@ void disc(const Fx& f, const Facing& a, float r, const float* far_, const float*
         if (i) tri(f.view, at(i, s), in, at(i + 1, s + 1), out, at(i, s + 1), in);
     }
 }
+// Blue light added to green ground looks green: such a light covers what is behind it, white in the middle
+bool cold(int colour) { const int blue = colour >> 16 & 255; return blue > 1.3f * (float)(colour & 255) && blue * 1.2f >= (float)(colour >> 8 & 255); }
+Soft cold_lit(const Fx& f, float k) {
+    const Rgb c = lit(f, .5f);
+    const float most = std::max({c.r, c.g, c.b, 1.f});
+    const float up = 255 / most;
+    const Rgb hue = mix({c.r * up, c.g * up, c.b * up}, {120, 190, 255}, .5f);
+    return layer(mix(hue, {255, 255, 255}, smooth(.6f, 1, k)), 1.3f * k * std::min(1.f, 2 * most / 255));
+}
+void cold_disc(const Fx& f, const Facing& a, float r, const float* far_, const float* bright_, int n, int sides) {
+    for (int i = 0; i + 1 < n; i++) for (int s = 0; s < sides; s++) {
+        auto at = [&](int ring, int q) { const float g = (float)q * TAU / (float)sides; return soft(f.view, f.at + (a.u * std::cos(g) + a.w * std::sin(g)) * (r * far_[ring]), cold_lit(f, bright_[ring])); };
+        s_soft.insert(s_soft.end(), {at(i, s), at(i + 1, s), at(i + 1, s + 1)});
+        if (i) s_soft.insert(s_soft.end(), {at(i, s), at(i + 1, s + 1), at(i, s + 1)});
+    }
+    soft_out();
+}
 void draw_glow(const Fx& f) { // PUFF: a round light, bright for half of its way
     static const float FAR_[7] = {0, .30f, .48f, .62f, .76f, .89f, 1}, LIT[7] = {1, .95f, .80f, .58f, .30f, .09f, 0};
     const Facing a = facing(f);
     if (unseen(f, a, f.size)) return;
+    if (f.heat == 1 && cold(f.what)) { cold_disc(f, a, f.size, FAR_, LIT, 7, 24); return; }
     part(f.heat == 2 ? 2 : 1);
     disc(f, a, f.size, FAR_, LIT, 7, 1, 24);
 }
@@ -943,10 +961,16 @@ void draw_sparkle(const Fx& f) { // SPARK: a small star of four straight points 
     static const float FAR_[4] = {0, .30f, .62f, 1}, LIT[4] = {.50f, .34f, .10f, 0};
     const Facing a = facing(f);
     if (unseen(f, a, f.size)) return;
+    auto at = [&](int q) { const float g = (float)q * PI / 4, r = f.size * (q % 2 ? .20f : q % 4 == 0 ? .52f : .80f); return f.at + a.u * (r * std::cos(g)) + a.w * (r * std::sin(g)); };
+    if (f.heat == 1 && cold(f.what)) {
+        cold_disc(f, a, f.size * .72f, FAR_, LIT, 4, 12);
+        for (int i = 0; i < 8; i++) s_soft.insert(s_soft.end(), {soft(f.view, f.at, cold_lit(f, 1)), soft(f.view, at(i), cold_lit(f, i % 2 ? .8f : .4f)), soft(f.view, at(i + 1), cold_lit(f, i % 2 ? .4f : .8f))});
+        soft_out();
+        return;
+    }
     part(f.heat == 2 ? 2 : 1);
     disc(f, a, f.size * .72f, FAR_, LIT, 4, 1, 12);
     for (int i = 0; i < 8; i++) {
-        auto at = [&](int q) { const float g = (float)q * PI / 4, r = f.size * (q % 2 ? .20f : q % 4 == 0 ? .52f : .80f); return f.at + a.u * (r * std::cos(g)) + a.w * (r * std::sin(g)); };
         auto c = [&](int q) { return lit(f, q % 2 ? .55f : .12f); };
         tri(f.view, f.at, lit(f, 1), at(i), c(i), at(i + 1), c(i + 1));
     }
@@ -1276,18 +1300,29 @@ void draw_muzzle(const Fx& f) { // a star of straight sides that faces the camer
         }
     };
     part(0);
-    star(f.at, .8f * f.size, hex(0xff8f1c), hex(0x8a1c06), hex(0xffc24e));
-    star(f.at + e * (.3f * f.size), .42f * f.size, hex(0xffe27a), hex(0xd2500c), hex(0xfff6c8));
+    const bool blue = f.what; // the electro gun's
+    star(f.at, .8f * f.size, hex(blue ? 0x7fd2f8 : 0xff8f1c), hex(blue ? 0x14507e : 0x8a1c06), hex(blue ? 0xc4ecff : 0xffc24e));
+    star(f.at + e * (.3f * f.size), .42f * f.size, hex(blue ? 0xf4fdff : 0xffe27a), hex(blue ? 0x3c9ad6 : 0xd2500c), hex(blue ? 0xffffff : 0xfff6c8));
 }
 
-enum { LASER, FREEZE, LIGHTNING, GREEN, PULSE };
+enum { LASER, FREEZE, LIGHTNING, GREEN, PULSE, STREAK };
 void draw_beam(const Fx& f) { // a rod with the borders of a patch; lightning is the same rod in straight pieces
-    static const Rgb C[5][3] = {{hex(0x8c0a78), hex(0xff48dc), hex(0xffd6f8)}, {hex(0x1666a4), hex(0x6fd0f4), hex(0xf2fdff)}, {hex(0x0a3f9c), hex(0x48a8ff), hex(0xecfaff)},
+    static const Rgb C[5][3] = {{hex(0x8c0a78), hex(0xff48dc), hex(0xffd6f8)}, {hex(0x1666a4), hex(0x6fd0f4), hex(0xf2fdff)}, {hex(0x14599c), hex(0x86d6fc), hex(0xf6fdff)},
                                 {hex(0x1b6a12), hex(0x5fd02c), hex(0xd4ff9a)}, {hex(0x8a2404), hex(0xff7a1c), hex(0xffe6a0)}};
-    const Rgb (&c)[3] = C[f.what];
     const float r = f.size * f.heat;
     if (r < 2 || len(f.to - f.at) < 1) return;
     const V3 d = unit(f.to - f.at), side = unit(cross(d, f.view.eye - f.at));
+    if (f.what == STREAK) { // where a ninja's hands went: a white line that fades
+        static const float ACROSS[5] = {-1, -.45f, 0, .45f, 1}, WHITE[5] = {0, .92f, 1, .92f, 0};
+        for (int k = 0; k < 4; k++) {
+            auto at = [&](V3 q, int i) { return soft(f.view, q + side * (r * ACROSS[i]), layer({255, 255, 255}, WHITE[i] * f.heat)); };
+            const SoftVertex a = at(f.at, k), b = at(f.to, k), c_ = at(f.to, k + 1), e = at(f.at, k + 1);
+            s_soft.insert(s_soft.end(), {a, b, c_, a, c_, e});
+        }
+        soft_out();
+        return;
+    }
+    const Rgb (&c)[3] = C[f.what];
     std::vector<V3> p = {f.at};
     if (f.seed) {
         Rnd q(f.seed);
@@ -1393,6 +1428,8 @@ void hd_fx_view(bool on) {
             }
         }
     if (s_view && !on) { // its units are all drawn, and so are the sprites that tell how they are
+        for (Fx& f : s_built) if (f.kind == MUZZLE) // the game's orange flash is white and blue under the sparks of lightning
+            f.what = std::any_of(s_built.begin(), s_built.end(), [&](const Fx& b) { return b.kind == BEAM && b.what == LIGHTNING && b.views == f.views && len(b.at - f.at) < 300; });
         for (Fx& f : s_built) if (f.kind == FLAME && f.views == s_views) { const auto d = s_drawn.find((u32)f.obj); f.obj = d == s_drawn.end() ? 0 : d->second; }
         for (const auto& u : s_states) {
             const auto d = s_drawn.find(u.first);
@@ -1735,7 +1772,7 @@ void hd_fx_banner(CPU* c) { // a flag's cloth: colour a0, how high on the pole a
 void hd_fx_piece_end(CPU*) { if (s_open && (s_now.kind == SHARD || s_now.kind == DART || s_now.kind == BANNER)) close(); }
 
 void hd_fx_beam(CPU* c) { // from one place, or a thing that moves, to another
-    static const s8 WHICH[9] = {LASER, FREEZE, LIGHTNING, GREEN, -1, FREEZE, GREEN, PULSE, FREEZE}, LIFE[9] = {6, 20, 8, 8, 1, 4, 5, 8, 14}; // 4: the flamethrower's, a drawing of its own
+    static const s8 WHICH[9] = {LASER, FREEZE, LIGHTNING, GREEN, -1, FREEZE, STREAK, PULSE, FREEZE}, LIFE[9] = {6, 20, 8, 8, 1, 4, 5, 8, 14}; // 4: the flamethrower's, a drawing of its own
     const u32 r = c->r[4], kind = mem_read16(r + 14), n = mem_read16(r + 12);
     if (!s_view || s_open || !n || kind > 8) return;
     const u32 follow = mem_read32(r + 8);
@@ -1746,6 +1783,7 @@ void hd_fx_beam(CPU* c) { // from one place, or a thing that moves, to another
     s_now.size = (float)mem_read16(r + 16) * .4f;
     const float t = (float)n / (float)LIFE[kind];
     s_now.heat = t < .5f ? 1 : std::clamp(1 - (t - .5f) * (t - .5f) * 4, .15f, 1.f);
+    if (kind == 6) s_now.heat = std::max(0.f, 1 - (float)(n - 1) / 6);
     if (kind == 2 || kind == 3 || kind == 7) s_now.seed = (int)(r >> 5 & 63) + (int)n * 7 + 1;
 }
 void hd_fx_beam_end(CPU*) { if (s_open && (s_now.kind == BEAM || s_now.kind == THROWER)) close(); }
