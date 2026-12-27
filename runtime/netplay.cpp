@@ -147,7 +147,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 41: a custom level may bring its own weapon set (weapons.json, weapon_set.cpp): other numbers for weapons and shots,
 //     another weapon's sounds, a sound that lasts, shots that are thrown, another shot's effects
 // 42: the host's weapon set is the session's on every machine (Lobby / Ready / Start .wset, sent as the custom level is)
-const u16 PROTO = 42; // 4: the frames of a load take no input (netplay_sync);
+// 43: a weapon set changes toys too (the weapon a toy is, its picture, its name) and the folder a weapon looks like
+const u16 PROTO = 43; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

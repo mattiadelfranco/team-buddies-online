@@ -68,6 +68,7 @@ Times are in game ticks, 25 a second. Angles count 4096 to a full turn. Distance
 | `lasting_sound` | 0 or 1 | 1: its sound goes on while it fires and fades when it stops (a flame thrower's); 0: one sound a shot |
 | `upgraded` | 0 or 1 | 1: its shots are marked as those of an upgraded weapon |
 | `thrown` | 0 or 1 | 1: its shots leave the way grenades do, at the weapon's own angle (`launch_elevation`) whatever the aim's height |
+| `model_folder` | 0 to 61 | the folder of the game's files it looks like: its model in hand, its Buddy's poses, its toy's files. A weapon's own is the first number of its record; the game uses no weapon for folders 1, 5 (a bow), 8, 22, 26, 57 and 61 |
 
 `sounds_like`: which sound variant plays is drawn from the game's
 random numbers, so a set with other sounds may play a battle out differently, the same on every machine.
@@ -90,6 +91,20 @@ random numbers, so a set with other sounds may play a battle out differently, th
 | `trail_like`, `launch_effect_like`, `end_effect_like` | 0 to 81 | the shot whose effect it has: what it leaves behind as it flies, what shows where it leaves the weapon, what shows where it ends. The game picks the three by the shot's number |
 
 A shot whose children lead back to it refuses the set.
+
+### A toy's fields
+
+`"toys"`, beside `"weapons"` and `"shots"`: the toys that crates make, by the toy's number (0 to 179). Only a toy that is
+a weapon in the game can be changed; the others are left as they are.
+
+| Field | Range | What it is |
+| --- | --- | --- |
+| `weapon` | 0 to 88 | the weapon the toy is |
+| `icon` | 36 to 62 | its picture, among the game's pictures of weapon toys |
+| `name_en`, `name_it`, `name_es` | 1 to 28 plain letters, digits or signs | its name in the game's three languages; a language left out keeps the game's name |
+
+So a weapon no toy gives in the game (29, 34, 35, 47), with the set's numbers, sounds and effects, becomes a toy with a
+name of its own in the place of one of the game's weapon toys.
 
 ## Using one
 
