@@ -29,4 +29,4 @@ struct WeaponLook {
     std::vector<std::pair<u32, u32>> colors;   // "hd_colors": a colour of the port's drawing (0xRRGGBB), and what it becomes
     std::map<u32, std::vector<u8>> models;     // "hd_models": by the hash of a mesh, the set's own drawing in its place (a record of hd_arms.dat)
 };
-const WeaponLook* weapon_set_look(u32 mesh);
+const WeaponLook* weapon_set_look(u32 mesh, int held);

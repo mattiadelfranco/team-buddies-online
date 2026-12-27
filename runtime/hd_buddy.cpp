@@ -37,6 +37,19 @@ Rgb rgb(u32 c) { return {(float)(c >> 16 & 255), (float)(c >> 8 & 255), (float)(
 constexpr u32 UNITS = ra(0x80110058u), UNIT_SIZE = 0x3A4;
 constexpr u32 ROW = UNITS & 0xFFF;
 u32 units() { return units_moved() ? units_at() : UNITS; } // with more teams or buddies than the game has they are elsewhere (six.cpp)
+} // namespace
+// A unit has what is in its hands at +188; that thing has its weapon at +192, as the battle made it (GAME 801044B4),
+// with its number at +6
+int hd_buddy_weapon(u32 object) {
+    if (object < units() || (object - units()) / UNIT_SIZE >= 64 || (object - units()) % UNIT_SIZE) return -1;
+    auto place = [](u32 a) { a &= 0x1FFFFFu; return a >= 0x10000u && a <= 0x1FFF00u && !(a & 3) ? 0x80000000u | a : 0u; };
+    const u32 held = place(mem_read32(object + 188));
+    const u32 weapon = held ? place(mem_read32(held + 192)) : 0;
+    if (!weapon) return -1;
+    const u16 id = mem_read16(weapon + 6);
+    return id < 89 ? (int)id : -1;
+}
+namespace {
 constexpr bool KNOWN = ROW == 0x4EC; // the fields and shapes below were read on SCES-02986, the one table with that row
 const int HELD = 12, PAIN = 30, RELIEF = 60, FIERCE = 40, SHUT = 8, LONG_IDLE = 720; // vblanks: a face at least, hit, healed, after a shot, eyes shut, nothing done
 

@@ -491,8 +491,10 @@ void weapon_set_sound_load(CPU* c) { c->r[3] = c->r[7] + sounds_of(c->r[5]); }
 
 // The weapon a mesh that is drawn belongs to, -1 none. The game keeps what it loaded of each folder of its files in one
 // piece, a model's meshes after the folder's record: the table at ENG 800C05D8 has the records, the one at 800C0A60 + 16
-// each weapon's place in it (ENG 800AD988 goes that way to give a weapon's model its palette).
-static int weapon_of_mesh(u32 mesh) {
+// each weapon's place in it (ENG 800AD988 goes that way to give a weapon's model its palette). Two weapons with one
+// folder ("model_folder") share one record: then it is `held`, the weapon of the unit that is drawn, if it is one of
+// them, and else none of them, the game's own look.
+static int weapon_of_mesh(u32 mesh, int held) {
     static const u32 RECORDS = ra(0x800BE0E4u), KINDS = ra(0x800BE56Cu);
     const u32 RAM = 0x1FFFFFu, places = (KINDS - RECORDS) / 4, of_weapons = mem_read32(KINDS + 16);
     u32 best = 0;
@@ -500,15 +502,20 @@ static int weapon_of_mesh(u32 mesh) {
     for (u32 i = 0; i < places; i++)
         if (const u32 r = mem_read32(RECORDS + 4 * i) & RAM; r && r <= mesh && r > best) best = r;
     if (!best || !of_weapons) return -1;
+    int one = -1, many = 0;
     for (int id = 0; id < WEAPONS; id++)
-        if (const s16 at = (s16)mem_read16(of_weapons + 2 * (u32)id); at >= 0 && (u32)at < places && (mem_read32(RECORDS + 4 * (u32)at) & RAM) == best) return id;
-    return -1;
+        if (const s16 at = (s16)mem_read16(of_weapons + 2 * (u32)id); at >= 0 && (u32)at < places && (mem_read32(RECORDS + 4 * (u32)at) & RAM) == best) {
+            if (id == held) return id;
+            one = id;
+            many++;
+        }
+    return many == 1 ? one : -1;
 }
 
-const WeaponLook* weapon_set_look(u32 mesh) {
+const WeaponLook* weapon_set_look(u32 mesh, int held) {
     const Colors* from = s_level ? &s_level_colors : netplay_active() ? &s_session_colors : g_quick.on ? &s_colors : nullptr;
     if (!from || from->empty()) return nullptr;
-    const auto it = from->find(weapon_of_mesh(mesh));
+    const auto it = from->find(weapon_of_mesh(mesh, held));
     return it == from->end() ? nullptr : &it->second;
 }
 
