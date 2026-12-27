@@ -136,6 +136,7 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 36: a battle can have up to 5 or 6 buddies a team (six.cpp: g_team_max): the launcher's battle says so (BattleSetup.buddies, in
 //     Lobby.battle and Start.battle; between battles the right stick of the host's frame), else a custom level's "buddies";
 //     a click on a buddy's pod steers him: its command in a player's input, which every machine carries out (buddy_pick.cpp)
+// 37: the computer's buddies find their way round what they are stuck at (ai_detour.cpp, recomp/region_pal.inc): other walks
 // 37: with up to 5 or 6 buddies a team the computers go on building past the fourth (rec.h: team_known): other decisions
 const u16 PROTO = 37; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
