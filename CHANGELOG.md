@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+- **Discord status**: it says *Team Buddies Online*, starts when the launcher opens and tells an online room, Offline Battle and Story
+  Mode apart, with links to the website and the Discord server. The time goes on from the launcher to the game and back.
+
 ### Fixed
 - HD graphics: a buddy in a vehicle or at a turret is in HD, at the wheel, at the gun and on the other seats, and comes out of the
   opening as far as its rim. In the robots they were still the original's, and in the others the body hung over the hull.

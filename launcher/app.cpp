@@ -14,6 +14,7 @@
 #include "account_page.h"
 #include "first_start.h"
 #include "music.h"
+#include "discord_ipc.h"
 #include "tbmap.h"
 #include "window_size.h"
 #include <SDL3/SDL.h>
@@ -437,6 +438,7 @@ void app_disc_chosen(const std::wstring& picked) {
 static void start(const std::vector<std::string>& args, bool hide = true);
 static void play() { start({}); }
 static void room_ended();
+static bool level_editor_open();
 // the waiting room of the ONLINE page's game (s_room) as it sent it last
 static RoomView s_rv;
 static bool s_room_listed;       // it is a public room of this launcher's (--listed): others find it in the list
@@ -465,6 +467,35 @@ static void music_follow() {
                0.5f * std::min(g_settings.volume, 100) / 100); // the game's own level is for a game
 }
 
+// The Discord status (runtime/discord_ipc.h) while the launcher shows; while a game does, it is the game's own (runtime/discord.cpp),
+// whose time goes on from this one's (--since). A room's game that waits unseen leaves it here, as the song.
+static long long s_since; // the launcher opened then; 0: no status in this run (test harness)
+static void discord_status(std::string& what, std::string& more) {
+    const auto of = [](int n, int most) { return std::to_string(n) + " of " + std::to_string(most) + " players"; };
+    if (s_room && s_rv.solo) { what = "Offline Battle"; more = "Getting a battle ready"; }
+    else if (s_room) { // never the room's code: a private room stays private
+        what = s_rv.quick ? "Online, Quick Match" : "In an online room";
+        if (s_rv.between) more = "Between two battles, " + std::to_string(s_rv.players) + " players";
+        else if (s_rv.stage == 4) more = "Waiting to start, " + of(s_rv.count, s_rv.slots);
+        else if (s_rv.stage == 5) more = "The battle is starting";
+        else more = s_rv.quick ? "Looking for players" : "Connecting";
+    } else if (level_editor_open()) { what = "In the level editor"; more = "Making a map"; }
+    else {
+        what = "In the launcher";
+        if (first_start_on()) more = "Getting the game ready";
+        else if (s_page == 3) more = "Looking at the online rooms";
+        else if (s_page == 4 || s_page == 6) more = "Browsing the maps";
+    }
+}
+static void discord_follow() {
+    if (!s_since) return;
+    if (!g_settings.discord || (s_game && (!s_room || s_rv.playing))) { discord_ipc_hide(); return; }
+    std::string what, more;
+    discord_status(what, more);
+    discord_ipc_show(what, more);
+    discord_ipc_log(); // the launcher keeps no log of it
+}
+
 // args: the ONLINE page's room to go to (none: the game as usual); hide: the launcher hides at once
 static void start(const std::vector<std::string>& args, bool hide) {
     if (s_game) return;
@@ -486,6 +517,7 @@ static void start(const std::vector<std::string>& args, bool hide) {
     plat::text_input(false);
     std::vector<std::string> all = args; // online, the game's room says which version it is
     if (!s_version.empty()) { all.push_back("--version"); all.push_back(plat::to_utf8(s_version)); }
+    if (s_since) { all.push_back("--since"); all.push_back(std::to_string(s_since)); }
     if (!plat::start_game(exe, s_dir, all, err, hide)) {
         snack(L"Couldn't start the game (" + err + L").");
         SDL_InitSubSystem(SDL_INIT_GAMEPAD);
@@ -493,6 +525,7 @@ static void start(const std::vector<std::string>& args, bool hide) {
     }
     s_game = true;
     music_follow();
+    discord_follow();
     ui::close_popup();
 }
 
@@ -1746,7 +1779,7 @@ static void page_settings() {
             save();
         if (toggle(ID_DISCORD,
                    row(4, L"Discord status",
-                       L"Shows your Discord friends you're playing, and whether it's menus or a battle", 52),
+                       L"Shows your Discord friends what you're playing, from when the launcher opens", 52),
                    s.discord))
             save();
         break;
@@ -1999,6 +2032,7 @@ static void room_tick() {
     if (s_rv.playing) plat::hide_window();      // the match's window is up
     else if (s_rv.between) plat::show_window(); // a battle is over: the next one is picked here
     music_follow();
+    discord_follow();
     if (s_rv.solo && s_rv.playing) s_solo_again = true; // when the battle ends the game ends: the room comes back
     plat::redraw();
 }
@@ -3271,6 +3305,7 @@ void app_file_dropped(const std::wstring& path) {
 // The editor knows the European disc's numbering: SCES-02986 only, for now.
 enum EdState { ED_IDLE, ED_INSTALLING, ED_PREPARING, ED_STARTING, ED_RUNNING, ED_FAILED };
 static int s_ed = ED_IDLE;
+static bool level_editor_open() { return s_ed == ED_RUNNING && s_page == 4; } // its page has been opened, and the player has not gone on to another here
 static std::atomic<int> s_ed_work{0};       // the worker: 1 running, 2 done, 3 failed
 static std::mutex s_ed_mutex;                // s_ed_step, s_ed_err while the worker runs
 static std::wstring s_ed_step, s_ed_err;
@@ -4207,6 +4242,7 @@ static bool draw_first_start() {
 
 static void draw() {
     music_follow();
+    discord_follow();
     if (!ui::begin_frame()) return;
     if (draw_first_start()) return;
     pics_tick({});   // the maps' pictures, made once a launcher run
@@ -4895,6 +4931,11 @@ void app_init(const AppStart& st) {
 
 void app_start() {
     tell_first_start(false);
+    if (getenv("TB_DISCORD_PIPE") || !(getenv("TB_INI") || getenv("TB_HIDDEN"))) { // as the game: test runs leave the real one alone
+        s_since = plat::now_seconds();
+        discord_ipc_start(s_since);
+        discord_follow();
+    }
     plat::set_timer(TIMER_MUSIC, 300);
     plat::set_timer(TIMER_POLL, 1500); // controllers and memory cards (and the files an update left)
     // test harness: TB_EDITOR_TEST=new:<map> (the Maps page's From a game map on one of the game's maps), empty (Empty map), ai (Create with AI) or a .tbmap

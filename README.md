@@ -53,7 +53,7 @@ menu links to it too.
 | <img src="docs/images/tile-framerate.svg" width="36" alt=""><br>**Frame&nbsp;rate** | 60 fps or more (up to 500, or your monitor's rate) at the game's own speed<br><sub>PlayStation: 30 fps in battle</sub> |
 | <img src="docs/images/tile-loading.svg" width="36" alt=""><br>**Loading** | Straight to the main menu, and loading screens that run as fast as the PC allows, online too<br><sub>PlayStation: up to 12 seconds</sub> |
 | <img src="docs/images/tile-saves.svg" width="36" alt=""><br>**Saves** | Files, kept apart for each disc, with the previous version of each<br><sub>PlayStation: memory card</sub> |
-| <img src="docs/images/tile-discord.svg" width="36" alt=""><br>**Discord** | Your status shows where you are: menus, story map, battle |
+| <img src="docs/images/tile-discord.svg" width="36" alt=""><br>**Discord** | Your status shows what you are playing, from when the launcher opens |
 
 The **HUD** puts health above ammo at the bottom left and the timer at the top, drawn anew at your screen's resolution.
 

@@ -229,7 +229,7 @@ int main(int argc, char** argv) {
         g_renderer = renderer_create_software(gpu_vram());
     } else if (settings_hd(g_settings)) hd_buddy_ahead();
     netplay_start(argc, argv, exe); // --host / --join ...: the waiting room opens while the game boots
-    discord_start();
+    discord_start(argc, argv);
 
     // --battle-now: straight into a battle on this PC (online_menu.cpp), the intro unseen like skip_intro
     // only the story has the intro, if the player wants it: a battle's game never does (from the launcher it runs unseen,
