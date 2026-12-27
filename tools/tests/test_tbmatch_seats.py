@@ -1,6 +1,8 @@
-"""server/tbmatch.cpp's kept seats (REF_KEEP): players fall silent, come back, are closed and take their seat again."""
+"""server/tbmatch.cpp's kept seats (REF_KEEP): players fall silent, come back, are closed and take their seat again, fall out
+of step and get the match from another player."""
 import concurrent.futures
 import os
+import random
 import socket
 import struct
 import subprocess
@@ -11,8 +13,11 @@ import unittest
 from test_tbmatch_history import (BIND, COOKIE, CXX, ERROR, IDENT, JOIN, JOINED, KEY, LEAVE, PRIVATE, RELAY, ROOT, START, Game,
                                   Panel, head, siphash)
 
-REJOIN = 27
-OPEN, OK, IN, FRAME, BYE, SEATS = 1, 2, 3, 4, 5, 6
+REJOIN, SYNC_DATA = 27, 28
+OPEN, OK, IN, FRAME, BYE, SEATS, SYNC, STATE = 1, 2, 3, 4, 5, 6, 7, 8
+THE_START, THE_MATCH = 1, 2
+WANT, WAIT, DONE, FAILED = 1, 2, 3, 4
+NO_FRAME = 0xFFFFFFFF
 KEEP, LOADING = 1, 1
 HERE, AWAY, CATCHING, LOST, OUT = 1, 2, 3, 4, 5
 F_OUT = 4
@@ -28,19 +33,85 @@ class Player(Game):
         self.need, self.count, self.speed, self.frames, self.seats, self.out = 0, 0, 5, {}, None, None
         self.quiet = self.loading = self.closed = False
         self.ok, self.ran, self.pad, self.errors = None, [], 0, []
+        # the match it is in, as its fingerprint says; what it lacks (REF_SYNC_STATE); how it sends the match, in pieces
+        self.world, self.want, self.sync, self.syncs = 1, 0, None, []
+        self.pieces, self.piece, self.loss, self.mute, self.cannot = 20, 100, 0, False, False
 
     def restart(self):                          # the program was closed: all it knows is what it had saved
         self.need, self.count, self.seq, self.frames, self.ran, self.seats = 0, 0, 0, {}, [], None
+        self.sync = None
+
+    def closed_long_ago(self):                  # as restart, in a battle whose first frames are no longer held
+        self.restart()
+        self.need, self.world, self.want = NO_FRAME, 0, THE_START
+
+    def tell(self, state, kind, number=0, need=0):
+        self.referee(struct.pack("<BBBBII", STATE, self.slot[0], state, kind, number, need))
+
+    def give(self, member, body):               # SYNC_DATA
+        self.seq += 1
+        p = head(SYNC_DATA) + self.room + self.slot + bytes([member]) + struct.pack("<I", self.seq)
+        if random.random() >= self.loss:
+            self.s.send(p + struct.pack("<Q", siphash(self.key, p + bytes(8) + body)) + body)
+
+    def take_sync(self, b):                     # REF_SYNC
+        kind, on, sender, to, sender_member, to_member, number, after, rate = struct.unpack("<BBBBBBIIH", b[1:])
+        assert rate == 512
+        if not on:
+            self.sync = None
+        elif not self.sync or self.sync["id"] != number:
+            self.syncs.append((kind, sender, to))
+            mine = sender == self.slot[0]
+            self.sync = {"id": number, "kind": kind, "after": after, "mine": mine, "peer": to_member if mine else sender_member,
+                         "have": {}, "queue": [], "asked": 0, "frame": None}
+
+    def step_sync(self):
+        y, now = self.sync, time.monotonic()
+        if not y:
+            if self.want:
+                self.tell(WANT, self.want)
+        elif y["mine"]:
+            if self.cannot:
+                self.tell(FAILED, y["kind"], y["id"])
+            elif not self.mute and (y["kind"] == THE_START or self.need > y["after"]):
+                y["frame"] = y["frame"] or self.need
+                for i in y["queue"][:6]:
+                    self.give(y["peer"], struct.pack("<IIII", i, self.pieces, y["frame"], self.world) + bytes(self.piece))
+                del y["queue"][:6]
+        elif len(y["have"]) == self.pieces:
+            if y["kind"] == THE_START:
+                self.tell(DONE, y["kind"], y["id"])
+                self.want = THE_MATCH
+            else:
+                self.need, self.world = y["have"][0]
+                self.tell(DONE, y["kind"], y["id"], self.need)
+                self.want, self.frames, self.ran = 0, {}, []
+            self.sync = None
+        elif now - y["asked"] > 0.15:
+            y["asked"] = now
+            self.give(y["peer"], bytes(i for i in range(self.pieces) if i not in y["have"]))
+
+    def take_data(self, b):                     # SYNC_DATA: a piece, or the pieces that are missing
+        y = self.sync
+        if y and y["mine"]:
+            y["queue"] = list(b)
+        elif y:
+            i, _, frame, world = struct.unpack_from("<IIII", b)
+            y["have"][i] = (frame, world)
 
     def take(self, p):
         if p[5] == ERROR:
             self.errors.append(p[14])
-        if p[5] != RELAY or p[10] != 0xFE:
+        if p[5] not in (RELAY, SYNC_DATA) or random.random() < self.loss:
             return
         mac, clear = p[16:24], p[:16] + bytes(8) + p[24:]
         assert struct.pack("<Q", siphash(self.key, clear)) == mac
         b = p[24:]
-        if b[0] == OK:
+        if p[5] == SYNC_DATA:
+            self.take_data(b)
+        elif b[0] == SYNC:
+            self.take_sync(b)
+        elif b[0] == OK:
             self.ok = b
         elif b[0] == SEATS:
             assert len(b) == 16
@@ -67,11 +138,13 @@ class Player(Game):
                 break
             self.ran.append((self.need, self.frames.pop(self.need)))
             self.need += 1
+        self.step_sync()
         self.count += 1
+        mark = 0 if self.need == NO_FRAME else self.need // 30 * 30
         one = struct.pack("<HBBBB", self.pad, 128, 128, 128, 128)
         n = min(self.count, 8)
         self.referee(struct.pack("<BBBBIIIHIQ", IN, self.slot[0], n, LOADING if self.loading else 0, self.count, self.need,
-                                 int(time.monotonic() * 1000) & 0xFFFFFFFF, 20, 0, 0) + one * n)
+                                 int(time.monotonic() * 1000) & 0xFFFFFFFF, 20, mark, self.world if mark else 0) + one * n)
 
     def idle(self, player):                     # the frames it ran in which that player's input was idle
         return [f for f, d in self.ran if d[1] >> player & 1]
@@ -281,6 +354,83 @@ class Seats(unittest.TestCase):
         self.run_for([a], 1)
         self.assertEqual((a.seats, a.need), (None, at))                  # the battle is over: no answer
         self.assertEqual(a.rejoin(9), ERROR)
+
+    def level(self, g, seconds=6):             # until all of them play again
+        for p in g:
+            p.seats = None
+        self.run_for(g, seconds, lambda: all(p.seats == [HERE] * len(g) for p in g))
+        self.assertEqual([p.seats for p in g], [[HERE] * len(g)] * len(g))
+        self.run_for(g, 0.7)
+        self.assertEqual({p.world for p in g}, {1})
+        for p in g[1:]:
+            self.same(g[0], p)
+            self.assertEqual(g[0].pads(p.slot[0])[g[0].need - 1], p.pad)
+
+    def apart(self, g, p, world=9):            # p's game differs, until the server says so
+        p.world, p.want, p.seats = world, THE_MATCH, None
+        self.run_for(g, 3, lambda: p.syncs or p.out)
+
+    def scene_a_desync_of_two(self):
+        a, b = g = self.battle()
+        self.apart(g, b)
+        self.level(g)
+        self.assertEqual((a.syncs, b.syncs), ([(THE_MATCH, 0, 1)], [(THE_MATCH, 0, 1)]))
+        self.assertEqual((a.out, b.out), (None, None))
+
+    def scene_a_desync_where_the_majority_is_right(self):
+        a, b, c = g = self.battle(3)
+        self.apart(g, a)                                                 # the host is the one outside
+        self.level(g)
+        self.assertEqual([y[2] for y in a.syncs], [0])
+
+    def scene_a_player_who_always_differs_is_out(self):
+        a, b = g = self.battle()
+        for _ in range(3):
+            b.syncs = []
+            self.apart(g, b)
+            self.level(g)
+        b.syncs = []
+        self.apart(g, b)
+        self.assertEqual((b.syncs, b.out), ([], 7))
+
+    def scene_a_game_closed_long_ago_gets_the_match(self):
+        a, b, c = g = self.battle(3)
+        b.quiet = True
+        self.run_for(g, HELD / 60 + 0.5)
+        b.closed_long_ago()
+        b.quiet = False
+        self.assertEqual(b.rejoin(5), JOINED)
+        b.say(BIND)
+        time.sleep(0.05)
+        self.level(g)
+        self.assertEqual([y[0] for y in b.syncs], [THE_START, THE_MATCH])
+
+    def scene_the_sender_can_t_or_drops_out(self):
+        a, b, c, d = g = self.battle(4)
+        a.cannot = b.mute = True
+        self.apart(g, d)
+        self.run_for(g, 8, lambda: d.world == 1)
+        self.assertEqual(d.world, 1)
+        self.assertEqual(d.syncs[-1], (THE_MATCH, 2, 3))
+        self.level(g)
+
+    def scene_lost_packets_and_inputs_meanwhile(self):
+        a, b = g = self.battle()
+        a.pieces, a.piece, a.speed = 180, 1000, 5
+        b.pieces = a.pieces
+        a.loss = b.loss = 0.05
+        self.apart(g, b)
+        at = a.need
+        self.run_for(g, 10, lambda: b.world == 1)
+        self.assertEqual(b.world, 1)
+        self.assertLess(len([f for f in a.idle(0) if f >= at]), 5)      # the sender goes on playing
+        self.level(g)
+
+    def scene_nobody_sends_data_without_a_sync(self):
+        a, b = g = self.battle()
+        b.take_data = lambda _: self.fail("it came through")
+        a.give(1, b"x" * 50)
+        self.run_for(g, 0.3)
 
     def scene_a_load_that_lasts_does_not_stop_the_others_for_ever(self):
         a, b = self.battle()

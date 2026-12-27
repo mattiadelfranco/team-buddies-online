@@ -936,6 +936,16 @@ const int REF_VOTE_KEEP = 8;                    // fingerprints kept per player 
 const uint32_t REF_WIN = 48; // < REF_CLIENT_HOLD (tbmatch_proto.h): the game drops frames past that
 static_assert(REF_WIN < REF_CLIENT_HOLD && REF_WIN >= (uint32_t)REF_FRAMES_MAX, "REF_WIN out of range");
 const uint64_t REF_GOBACK_MIN_MS = 100, REF_GOBACK_PAD_MS = 50, REF_GOBACK_NO_RTT_MS = 300;
+// REF_SYNC: one at a time in a room, SYNC_ROOMS that send at the same time on the whole server
+const size_t SYNC_ROOMS = 4;
+const uint16_t SYNC_RATE = 512;                 // KB/s
+const double SYNC_BPS = 1.1 * SYNC_RATE * 1024, SYNC_BPS_BURST = 256 * 1024; // a little over: the sender's clock is not ours
+const double SYNC_BACK_BPS = 32 * 1024, SYNC_BACK_BPS_BURST = 64 * 1024;     // from the receiver
+const uint64_t SYNC_STILL_US = 5 * 1000000ull;  // nothing from the sender: another one
+const uint64_t SYNC_LONGEST_US = 60 * 1000000ull; // ... nor may the pieces take longer
+const uint64_t SYNC_TELL_US = 500000;
+const int REALIGN_MAX = 3;                      // times a player is realigned ...
+const uint64_t REALIGN_US = 5 * 60 * 1000000ull; // ... within this long; then it is out
 bool g_ref_free = false; // test only: tick as soon as every player has an input (no clock)
 
 struct RefPlayer {
@@ -944,6 +954,9 @@ struct RefPlayer {
     bool away = false, catching = false, lost = false; // REF_KEEP, see SeatState
     bool fresh = false;   // its game came back with REJOIN: its next word says where it is
     uint8_t seat = 0;     // SeatState as last sent
+    uint8_t want = 0;     // SyncKind it asked for
+    uint8_t tried = 0;    // bit k: player k could not send it
+    uint64_t realigned[REALIGN_MAX] = {}; // when it was, the oldest first
     uint8_t why = REF_WHY_UNKNOWN; // with gone
     int qn = 0, rep = REF_REPEAT;
     uint8_t q[REF_QUEUE][REF_INPUT] = {};
@@ -959,6 +972,14 @@ struct RefPlayer {
     int vn = 0;
     bool plays() const { return !gone && !away && !catching && !lost; }
 };
+struct Sync {
+    uint32_t id = 0;      // 0: none
+    uint8_t kind = 0;
+    int from = 0, to = 0; // players
+    uint32_t after = 0;
+    uint64_t told = 0, alive = 0, moving = 0; // moving: when the first piece came (0: none yet)
+    Bucket data, back;
+};
 struct Ref {
     int players = 0;
     bool running = false;
@@ -969,6 +990,8 @@ struct Ref {
     bool split_logged = false; // a desync without a majority was logged (once a room)
     uint32_t tx[ROOM_SLOTS] = {}; // sequence of what it sends, per member
     uint64_t opened = 0, next = 0, hold = 0;
+    Sync sync;
+    uint32_t syncs = 0;
     RefPlayer p[REF_PLAYERS];
     std::vector<RefDecided> ring = std::vector<RefDecided>(REF_RING);
     uint32_t held() const { return (uint32_t)ring.size(); }
@@ -1013,7 +1036,7 @@ void ref_frames(const RoomS& r, Ref& f, int k, uint64_t now) { // the decided fr
     h.next = f.frame;
     h.echo = p.echo;
     uint32_t first = p.need, count = 0;
-    if (p.gone || p.fresh || f.frame - first > f.held()) first = f.frame; // (also need > frame: a game cannot be ahead)
+    if (p.gone || p.fresh || p.lost || f.frame - first > f.held()) first = f.frame; // (also need > frame: a game cannot be ahead)
     else { // go-back-N, see REF_WIN
         uint32_t c = p.sent_hi;
         if (c - p.need > REF_WIN) c = p.need; // behind need (wraps to large) or stale
@@ -1057,6 +1080,8 @@ void ref_out(const RoomS& r, Ref& f, int k, RefOutWhy why) {
 // The desync vote: at the newest frame every player still in has a fingerprint for, a strict majority of them
 // with the same value wins and the others are out (REF_WHY_DESYNC). No strict majority (2 players, 2 against 2):
 // nobody is dropped here; the games see the mismatch themselves and end as before.
+// With REF_KEEP a player outside is realigned instead, and without a majority the first one's game is the good one.
+void ref_realign(const RoomS& r, Ref& f, int k, uint64_t now);
 void ref_vote(const RoomS& r, Ref& f) {
     uint32_t at = 0;
     int live = 0;
@@ -1090,15 +1115,21 @@ void ref_vote(const RoomS& r, Ref& f) {
         if (n > best_n) { best_n = n; best = k; }
     }
     if (best_n == live) return; // all the same
-    if (best_n * 2 <= live) {
+    if (best_n * 2 <= live && f.keep) {
+        for (best = 0; !f.p[best].plays() || f.p[best].member < 0;) best++;
+        log_line("referee room %08x: desync at fingerprint frame %u with no majority: player %d's game counts", r.id, at, best + 1);
+    } else if (best_n * 2 <= live) {
         if (f.split_logged) return;
         f.split_logged = true;
         log_line("referee room %08x: desync at fingerprint frame %u with no majority: the games end it", r.id, at);
         return;
+    } else log_line("referee room %08x: desync at fingerprint frame %u: %d of %d agree", r.id, at, best_n, live);
+    const uint64_t now = now_us();
+    for (int k = 0; k < f.players; k++) {
+        if (!f.p[k].plays() || f.p[k].member < 0 || v[k] == v[best]) continue;
+        if (f.keep) ref_realign(r, f, k, now);
+        else ref_out(r, f, k, REF_WHY_DESYNC);
     }
-    log_line("referee room %08x: desync at fingerprint frame %u: %d of %d agree", r.id, at, best_n, live);
-    for (int k = 0; k < f.players; k++)
-        if (f.p[k].plays() && f.p[k].member >= 0 && v[k] != v[best]) ref_out(r, f, k, REF_WHY_DESYNC);
 }
 
 // ---- REF_KEEP: seats
@@ -1114,6 +1145,23 @@ void ref_idle(RefPlayer& p) { // from here on its input is idle, until it plays 
     p.rep = REF_REPEAT;
     p.loading = false;
     p.behind = 0;
+}
+
+void ref_no_hash(RefPlayer& p) { // its fingerprints so far are of a game it no longer has
+    p.hash_frame = 0;
+    p.hash = 0;
+    p.vn = 0;
+}
+
+void ref_realign(const RoomS& r, Ref& f, int k, uint64_t now) {
+    RefPlayer& p = f.p[k];
+    if (p.realigned[0] && now - p.realigned[0] < REALIGN_US) return ref_out(r, f, k, REF_WHY_DESYNC);
+    memmove(p.realigned, p.realigned + 1, sizeof p.realigned - sizeof *p.realigned);
+    p.realigned[REALIGN_MAX - 1] = now;
+    p.lost = true;
+    ref_idle(p);
+    ref_no_hash(p);
+    log_line("referee room %08x: player %d needs the others' match", r.id, k + 1);
 }
 
 // a player's word came: whether it plays again. Nothing it sent before counts
@@ -1152,6 +1200,125 @@ void ref_seats(const RoomS& r, Ref& f, uint64_t now) {
             ref_send(r, f.p[k].member, ++f.tx[f.p[k].member], &s, sizeof s);
 }
 
+// ---- REF_SYNC: a player gets the match from another one
+void sync_tell(const RoomS& r, Ref& f, bool on, uint64_t now) {
+    Sync& y = f.sync;
+    RefSync s;
+    s.type = REF_SYNC;
+    s.kind = y.kind;
+    s.on = on;
+    s.from = (uint8_t)y.from;
+    s.to = (uint8_t)y.to;
+    s.from_member = (uint8_t)f.p[y.from].member;
+    s.to_member = (uint8_t)f.p[y.to].member;
+    s.id = y.id;
+    s.after = y.after;
+    s.rate = SYNC_RATE;
+    for (int k : {y.from, y.to}) ref_send(r, f.p[k].member, ++f.tx[f.p[k].member], &s, sizeof s);
+    y.told = now;
+}
+
+void sync_end(const RoomS& r, Ref& f, const char* how, uint64_t now) {
+    log_line("referee room %08x: sync %u, player %d to %d: %s", r.id, f.sync.id, f.sync.from + 1, f.sync.to + 1, how);
+    sync_tell(r, f, false, now);
+    f.sync = Sync();
+}
+
+size_t syncs_moving() { // rooms
+    size_t n = 0;
+    for (const auto& kv : g_refs) n += kv.second.sync.moving != 0;
+    return n;
+}
+
+void ref_sync(const RoomS& r, Ref& f, uint64_t now) {
+    Sync& y = f.sync;
+    if (y.id) {
+        const RefPlayer &a = f.p[y.from], &b = f.p[y.to];
+        const bool still = now - y.alive > SYNC_STILL_US || (y.moving && now - y.moving > SYNC_LONGEST_US);
+        if (b.gone || b.away) sync_end(r, f, "the receiver is gone", now);
+        else if (!a.plays() || still) {
+            f.p[y.to].tried |= (uint8_t)(1u << y.from);
+            sync_end(r, f, still ? "nothing comes" : "the sender dropped out", now);
+        } else if (now - y.told > SYNC_TELL_US) sync_tell(r, f, true, now);
+        return;
+    }
+    if (syncs_moving() >= SYNC_ROOMS) return;
+    for (int k = 0; k < f.players; k++) {
+        RefPlayer& p = f.p[k];
+        if (!p.want || p.gone || p.away) continue;
+        int best = -1;
+        bool any = false;
+        for (int j = 0; j < f.players; j++) {
+            const RefPlayer& a = f.p[j];
+            if (j == k || !a.plays() || a.member < 0 || now - a.heard > REF_HEARD_US) continue;
+            any = true;
+            if (!((p.tried >> j) & 1) && (best < 0 || a.rtt < f.p[best].rtt)) best = j;
+        }
+        if (best < 0) {
+            if (any) p.tried = 0; // everyone was: from the start
+            continue;
+        }
+        y.id = ++f.syncs;
+        y.kind = p.want;
+        y.from = best;
+        y.to = k;
+        y.after = f.frame;
+        y.alive = now;
+        log_line("referee room %08x: sync %u, player %d to %d: the %s", r.id, y.id, best + 1, k + 1,
+                 y.kind == SYNC_START ? "start" : "match");
+        return sync_tell(r, f, true, now);
+    }
+}
+
+void on_sync_state(const RoomS& r, Ref& f, int slot, uint32_t pkt, const uint8_t* b, size_t n, uint64_t now) {
+    RefSyncState s;
+    if (n != sizeof s) return void(g_st.malformed++);
+    memcpy(&s, b, sizeof s);
+    if (!f.keep || s.player >= f.players || f.p[s.player].member != slot || s.kind < SYNC_START || s.kind > SYNC_MATCH)
+        return void(g_st.malformed++);
+    RefPlayer& p = f.p[s.player];
+    Sync& y = f.sync;
+    if (p.gone) return;
+    p.heard = now;
+    if (s.state == SYNC_WANT) {
+        if (p.lost || p.fresh) p.want = s.kind;
+        return;
+    }
+    if (!y.id || s.id != y.id || s.kind != y.kind) return; // one that is over
+    if (s.state == SYNC_WAIT && (s.player == y.from || s.player == y.to)) y.alive = now;
+    if (s.state == SYNC_FAILED && (s.player == y.from || s.player == y.to)) {
+        f.p[y.to].tried |= (uint8_t)(1u << y.from);
+        sync_end(r, f, s.player == y.from ? "the sender can't" : "the receiver can't use it", now);
+    }
+    if (s.state != SYNC_DONE || s.player != y.to) return;
+    if (y.kind == SYNC_MATCH) {
+        if (f.frame - s.need >= f.held() - REF_FRAMES_MAX) return sync_end(r, f, "it came too late", now); // asked for again
+        p.lost = p.fresh = false;
+        p.catching = true;
+        p.need = p.sent_hi = s.need;
+        p.moved = now;
+        p.pkt_init = true; // what it sent before this counts no more
+        p.pkt = pkt;
+        ref_idle(p);
+        ref_no_hash(p);
+    }
+    p.want = p.tried = 0;
+    sync_end(r, f, "done", now);
+}
+
+// May this SYNC_DATA go from one member to the other?
+bool sync_pass(uint32_t room, int from, int to, size_t n, uint64_t t) {
+    auto it = g_refs.find(room);
+    if (it == g_refs.end() || !it->second.sync.id) return false;
+    Sync& y = it->second.sync;
+    const int a = it->second.p[y.from].member, b = it->second.p[y.to].member;
+    if (from == b && to == a) return y.back.take(SYNC_BACK_BPS, SYNC_BACK_BPS_BURST, t, (double)n);
+    if (from != a || to != b || !y.data.take(SYNC_BPS, SYNC_BPS_BURST, t, (double)n)) return false;
+    y.alive = now_us();
+    if (!y.moving) y.moving = y.alive;
+    return true;
+}
+
 // Who is away or has lost its place, and whether the clock may run: somebody who holds the game must be there.
 bool ref_keep(const RoomS& r, Ref& f, uint64_t now) {
     bool heard = false;
@@ -1160,6 +1327,7 @@ bool ref_keep(const RoomS& r, Ref& f, uint64_t now) {
         if (p.gone) continue;
         if (!p.away && now - p.heard > REF_SILENT_US) {
             p.away = true;
+            p.want = 0;
             ref_idle(p);
             log_line("referee room %08x: player %d is away at frame %u: its seat is kept", r.id, k + 1, f.frame);
         }
@@ -1213,11 +1381,11 @@ void on_rejoin(uint8_t* buf, const Endpoint& from, uint64_t t) {
         m.bound = m.seq_init = false;
         if (p) {
             p->pkt_init = false;
-            p->seq = p->echo = p->hash_frame = 0;
-            p->hash = 0;
-            p->vn = 0;
+            p->seq = p->echo = 0;
+            ref_no_hash(*p);
             p->rtt = 0xFFFF;
             p->lost = false;
+            p->want = p->tried = 0;
             p->fresh = p->catching = true;
             ref_idle(*p);
         }
@@ -1301,6 +1469,7 @@ void on_ref(RoomS& r, int slot, uint32_t pkt, const uint8_t* b, size_t n) {
         if (n != 2 || b[1] >= f.players || f.p[b[1]].member != slot) return void(g_st.malformed++);
         return ref_out(r, f, b[1], REF_WHY_LEFT);
     }
+    if (b[0] == REF_SYNC_STATE) return on_sync_state(r, f, slot, pkt, b, n, now);
     if (b[0] != REF_IN || n < sizeof in) return void(g_st.malformed++);
     memcpy(&in, b, sizeof in);
     if (in.count > REF_IN_MAX || n != sizeof in + (size_t)in.count * REF_INPUT || in.player >= f.players)
@@ -1336,14 +1505,14 @@ void on_ref(RoomS& r, int slot, uint32_t pkt, const uint8_t* b, size_t n) {
         p.pkt_init = true;
         p.pkt = pkt;
         if (p.fresh) { // a game that was closed: where it starts from
-            p.lost = f.frame - in.need >= f.held() - REF_FRAMES_MAX;
+            p.lost = in.need == REF_NO_FRAME || f.frame - in.need >= f.held() - REF_FRAMES_MAX;
             if (!p.lost) {
                 p.fresh = false;
                 p.need = p.sent_hi = in.need;
                 p.moved = now;
             }
         }
-        if (in.need - p.need < 0x80000000u && f.frame - in.need < 0x80000000u) {
+        if (!p.lost && in.need != REF_NO_FRAME && in.need - p.need < 0x80000000u && f.frame - in.need < 0x80000000u) {
             if (in.need != p.need || !p.moved) p.moved = now;
             p.need = in.need;
         }
@@ -1351,7 +1520,7 @@ void on_ref(RoomS& r, int slot, uint32_t pkt, const uint8_t* b, size_t n) {
         p.echo = in.clock;
         p.echo_at = now;
         p.rtt = in.rtt;
-        if (in.hash_frame - p.hash_frame < 0x80000000u) {
+        if (!p.lost && in.hash_frame - p.hash_frame < 0x80000000u) {
             const bool fresh = in.hash_frame != p.hash_frame;
             p.hash_frame = in.hash_frame;
             p.hash = in.hash;
@@ -1406,6 +1575,7 @@ uint64_t ref_service() {
         }
         if (f.keep) {
             const bool go = ref_keep(r, f, now);
+            ref_sync(r, f, now);
             ref_seats(r, f, now);
             if (!go) { // nobody to play for: the clock stands
                 f.next = now;
@@ -1488,8 +1658,9 @@ void on_relay_data(uint8_t* buf, size_t n, const Endpoint& from, uint64_t t) {
     memcpy(&d, buf, sizeof d);
     const uint32_t room_id = d.room; // aligned copy (see on_find)
     auto it = g_rooms.find(room_id);
+    const bool sync = d.h.type == T_SYNC_DATA; // a limit of its own, sync_pass
     const bool ref = d.to == REF_MEMBER; // to the input referee, not to a member
-    if (d.h.version != VERSION || it == g_rooms.end() || d.from >= ROOM_SLOTS || (!ref && d.to >= ROOM_SLOTS) ||
+    if (d.h.version != VERSION || it == g_rooms.end() || d.from >= ROOM_SLOTS || ((!ref || sync) && d.to >= ROOM_SLOTS) ||
         d.from == d.to) {
         g_st.relay_drop++;
         return;
@@ -1507,8 +1678,8 @@ void on_relay_data(uint8_t* buf, size_t n, const Endpoint& from, uint64_t t) {
         return;
     }
     const bool host = d.from == 0;
-    const bool metered = !(ref && g_ref_free); // tests: the free clock runs as fast as the games send
-    if (!seq_accept(a, d.seq) ||
+    const bool metered = !sync && !(ref && g_ref_free); // tests: the free clock runs as fast as the games send
+    if (!seq_accept(a, d.seq) || (sync && !sync_pass(room_id, d.from, d.to, n, t)) ||
         (metered &&
          (!a.pps.take(host ? RELAY_HOST_PPS : RELAY_PPS, host ? RELAY_HOST_PPS_BURST : RELAY_PPS_BURST, t) ||
           !a.bps.take(host ? RELAY_HOST_BPS : RELAY_BPS, host ? RELAY_HOST_BPS_BURST : RELAY_BPS_BURST, t,
@@ -1531,7 +1702,7 @@ void handle_packet(uint8_t* buf, size_t n, const Endpoint& from, uint64_t t) {
     Header h;
     memcpy(&h, buf, sizeof h);
     if (h.magic != MAGIC) return void(g_st.malformed++);
-    if (h.type == T_RELAY_DATA) { // per-member limits, checked inside
+    if (h.type == T_RELAY_DATA || h.type == T_SYNC_DATA) { // per-member limits, checked inside
         if (n < sizeof(RelayData) || n > sizeof(RelayData) + MAX_RELAY_PAYLOAD) return void(g_st.malformed++);
         return on_relay_data(buf, n, from, t);
     }
