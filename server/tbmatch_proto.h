@@ -46,6 +46,9 @@
 //   HISTORY_PAGE s->maps server    those rooms, as many as one datagram holds: see "history" below.
 //   REJOIN     c->s 43   a player whose game was closed or lost its connection takes its seat back in a started room whose
 //                        referee keeps seats (REF_KEEP). Answered with JOINED: the same seat, a new key.
+//   SYNC_DATA  c<->s 24 + payload (0..1200): as RELAY_DATA (the same seq), between the two players of a REF_SYNC and while
+//                        it lasts: a piece of the match for the one who lacks it, or that one's word on what is missing.
+//                        The server never looks inside; it has a rate of its own, so nobody's inputs wait for it.
 //   LIST/ROOMS and FIND mode PUBLIC came later at the same VERSION: an older server drops them (no reply).
 //   OTHERS came later still: an older server never sends it.
 //   ABOUT, ROOM_ABOUT, LIST_ALL and ROOMS_ALL came last, at the same VERSION too: an older server drops them (ask with
@@ -137,6 +140,7 @@ enum Type : uint8_t {
     T_HISTORY,
     T_HISTORY_PAGE,
     T_REJOIN,
+    T_SYNC_DATA,
 };
 
 enum Mode : uint8_t { MODE_QUICK = 1, MODE_CREATE, MODE_JOIN, MODE_PUBLIC };
@@ -441,7 +445,7 @@ const int REF_FRAMES_MAX = 12;   // decided frames in one REF_FRAME
 const uint32_t REF_CLIENT_HOLD = 64;
 const int REF_REPEAT = 15;       // ticks a missing input is replaced by the last one before the player is idle
 const uint32_t REF_TICK_US = 16683;
-enum RefType : uint8_t { REF_OPEN = 1, REF_OK, REF_IN, REF_FRAME, REF_BYE, REF_SEATS };
+enum RefType : uint8_t { REF_OPEN = 1, REF_OK, REF_IN, REF_FRAME, REF_BYE, REF_SEATS, REF_SYNC, REF_SYNC_STATE };
 enum RefOpenFlags : uint8_t { REF_KEEP = 1 }; // seats are kept, see RefSeats
 enum RefInFlags : uint8_t { REF_LOADING = 1 };            // the game is in a load: hold the clock
 // OUT: you were dropped. VOTE: on a desync this server drops the players outside a strict majority (servers
@@ -479,7 +483,8 @@ enum SeatState : uint8_t {
     SEAT_HERE = 1,
     SEAT_AWAY,         // nothing comes from it
     SEAT_CATCHING,     // heard, and running the frames it missed: its inputs do not count yet
-    SEAT_LOST,         // heard, but the frames it needs are no longer held
+    SEAT_LOST,         // heard, but it needs the match from another player (REF_SYNC): the frames it lacks are no longer
+                       // held, its game was closed, or it differs from the others' (a desync)
     SEAT_OUT,          // for good (REF_OUT)
 };
 struct RefSeats {      // server -> game, with REF_KEEP: at every change and once a second. For people, not for the game's rules
@@ -488,6 +493,37 @@ struct RefSeats {      // server -> game, with REF_KEEP: at every change and onc
     uint8_t seat[REF_PLAYERS]; // SeatState, 0 past `players`
     uint32_t oldest;   // the first decided frame still held
     uint32_t next;     // the next frame to decide
+};
+// How a player in SEAT_LOST gets the match again. It says what it lacks with REF_SYNC_STATE, every 500 ms until REF_SYNC
+// comes: a game that was closed first SYNC_START (what the match was started with), then, once it stands in the same battle,
+// SYNC_MATCH (the match as it is); one that differs from the others SYNC_MATCH at once. The server picks who sends it: the
+// player with the best connection of those who play. REF_SYNC goes to both, twice a second until it is over. They pass the
+// thing in SYNC_DATA, in their own format. The sender takes the match after frame `after`; where it can't yet (no battle
+// runs) it says SYNC_WAIT once a second; so does the receiver while it loads what came. At the end the receiver says SYNC_DONE, with the first decided frame it needs, and
+// catches up; SYNC_FAILED from either one, 5 s without a piece or a sender who drops out: another player sends it.
+// It is over with REF_SYNC on = 0, or when none came for 2 s.
+// On a desync those outside the majority are SEAT_LOST; with no majority, those who differ from the first player who plays.
+// The fourth time within 5 minutes the player is out (REF_WHY_DESYNC).
+const uint32_t REF_NO_FRAME = 0xFFFFFFFF; // RefIn.need of a game that was closed and has no match yet
+enum SyncKind : uint8_t { SYNC_START = 1, SYNC_MATCH };
+enum SyncState : uint8_t { SYNC_WANT = 1, SYNC_WAIT, SYNC_DONE, SYNC_FAILED };
+struct RefSync {       // server -> the two games
+    uint8_t type;
+    uint8_t kind;      // SyncKind
+    uint8_t on;        // 1; 0 = this one is over
+    uint8_t from, to;  // players
+    uint8_t from_member, to_member; // the same as members, for SYNC_DATA
+    uint32_t id;       // not 0
+    uint32_t after;    // SYNC_MATCH: a decided frame
+    uint16_t rate;     // KB/s (1024 bytes, headers too) the sender must stay under
+};
+struct RefSyncState {  // game -> server
+    uint8_t type;
+    uint8_t player;    // who says it
+    uint8_t state;     // SyncState
+    uint8_t kind;      // SyncKind
+    uint32_t id;       // RefSync.id; 0 with SYNC_WANT
+    uint32_t need;     // SYNC_DONE of a SYNC_MATCH
 };
 struct RefIn {         // game -> server: once per frame run, and as a keep-alive while it waits or loads
     uint8_t type;
@@ -535,6 +571,7 @@ static_assert(sizeof(Heartbeat) == 41, "wire size");
 static_assert(sizeof(MemberReq) == 35, "wire size");
 static_assert(sizeof(Rejoin) == 43 && sizeof(Joined) <= 3 * sizeof(Rejoin), "wire size, amplification");
 static_assert(sizeof(RefOpenEx) == 3 && sizeof(RefOkEx) == 7 && sizeof(RefSeats) == 16, "wire size");
+static_assert(sizeof(RefSync) == 17 && sizeof(RefSyncState) == 12, "wire size");
 static_assert(sizeof(Room) == 113, "wire size");
 static_assert(sizeof(RelayOk) == 27, "wire size");
 static_assert(sizeof(RelayData) == 24, "wire size");
