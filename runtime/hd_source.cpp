@@ -341,6 +341,7 @@ void hd_src_view() {
     hd_buddy_unit(0);
 }
 
+int hd_src_views() { return s_views; }
 void hd_src_view_end(CPU*) {
     if (s_view) s_used[mem_read32(DRAW_BUF)].hi = prim_pos();
     s_view = false;
