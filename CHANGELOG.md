@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0 - 2026-12-27
 
 ### Added
 - Story: the **loading screen of a mission** is redrawn, in English, Italian and Spanish, and waits with a *Continue* button, so that
@@ -15,10 +15,14 @@
   a crate when it is chosen are in HD, light and see-through.
 - Story: a **mission's words** are on black, with an empty line between their paragraphs and lines as wide as their window.
 - The training's nine lessons, the numbers of a finished mission and their frame have new pictures, also with the HD graphics off.
+- HD graphics: what was still low resolution is in HD: hidden buddies and vehicles, animals, the characters of maps and missions, the
+  pieces of an explosion and the missions' objects. Weapons and power-ups on the ground lie in a ring of light.
+- Story: the name in **TEAM EDIT** can be typed on the keyboard, up to 8 characters.
 
 ### Changed
 - **New music**, composed for this project by mattiadelfranco: one song for the menus, which the launcher plays too, and one for the
   story's level selection. They start again without a pause, where the disc's stopped for seven seconds, and follow the same volumes.
+- HD graphics: weapon beams are see-through trails of light in the original's colours: the laser is red, the wave white and magenta.
 - Launcher: the website's logo, and the buddies as they are in HD now: the original faces, the game's team colours, new shoes.
 - Windows: the game always draws with **SDL on Direct3D 12** now, the same way of drawing as on Mac and Linux; the Direct3D 11
   renderer and the *Graphics system* choice in the launcher are gone. Where Direct3D 12 does not start the game goes on by itself with
@@ -30,6 +34,13 @@
 - Tutorial: the instructions' letters are smaller, with air between the lines, and the button at the end stays inside the box.
 
 ### Fixed
+- **Offline Battle**: the game that waits unseen for its battle no longer takes more and more memory on Linux, which could end it. When
+  it does not answer, the launcher says so after 20 seconds and *Back* closes it. On some Linux PCs the page waited for ever; this may
+  be the cure, but it could not be tried on one of them.
+- Textures and 3D models no longer tremble while the camera moves.
+- Story: in TEAM EDIT the name's box no longer moves to the right, and the letter being chosen is marked again.
+- HD graphics: the shoes, the characters' faces, the hills of *Piggy in the Middle*, the caves of *Country Vile*, the stars round a
+  stunned buddy, the smoke of damaged vehicles, the Ninja's trails and the electro gun look like the original's again.
 - The computer's buddies no longer walk for ever against a tree or a house, most of all on big maps: they look for a way round
   what is in front of them. One with a long-range weapon no longer stands still on its way to attack, either.
   Everyone in an online room needs this version.
