@@ -302,7 +302,7 @@ const Area& area(int op) {
 }
 
 // ---------------------------------------------------------------- things worn, hands, feet: flat faces
-struct Thing { u32 colour; float low; std::vector<V3> v, out; std::vector<std::array<int, 3>> t; std::vector<V3> n; u16 ink, seen, back; }; // ink: where its corners begin among its Things'; seen, back: its triangles', three each
+struct Thing { u32 colour; float low; std::vector<V3> v, out; std::vector<std::array<int, 3>> t; std::vector<V3> n; u16 ink, seen, back; bool on = false; }; // on: it lies on the one before it. ink: where its corners begin among its Things'; seen, back: its triangles', three each
 struct Things { std::vector<Thing> all; HdSolid solid; };
 template <class F> Thing thing(const Solid& s, float low, F place) {
     Thing o{s.colour, low, {}, {}, {}, {}, 0, 0, 0};
@@ -330,7 +330,7 @@ void finish(Things& o, bool worn) { // its corners for the graphics card: colour
         o.solid.points.push_back(solid_point({p[0], p[1], p[2]}, {q[0], q[1], q[2]}, {r[0], r[1], r[2]}, {(u8)c.r, (u8)c.g, (u8)c.b}, low, kind));
     };
     for (Thing& t : o.all) {
-        const int kind = !worn ? SOLID_CLOTH : t.colour == 0x1000000 ? SOLID_CLOTH + 1 : SOLID_OWN;
+        const int kind = !worn && !t.on ? SOLID_CLOTH : t.colour == 0x1000000 ? SOLID_CLOTH + 1 : SOLID_OWN;
         const Rgb c = kind == SOLID_OWN ? rgb(t.colour) : Rgb{255, 255, 255};
         t.ink = (u16)o.solid.points.size();
         for (size_t i = 0; i < t.v.size(); i++) put(t.v[i], {0, 0, 0}, t.out[i], {13, 13, 14}, 0, SOLID_INK);
@@ -364,7 +364,7 @@ const Things& limb(HdBuddy::Part part) {
         return o;
     }
     const bool left = part == HdBuddy::BOOT_LEFT || part == HdBuddy::BOOT_FAR_LEFT, far_ = part == HdBuddy::BOOT_FAR || part == HdBuddy::BOOT_FAR_LEFT;
-    a.push_back(thing(BOOT_SOLE, .45f, [=](const float* p) {
+    auto place = [=](const float* p) {
         V3 q = {42 + p[2] * UNIT, 30 - p[1] * UNIT, (left ? -2.f : 2.f) + p[0] * UNIT};
         if (!far_) return q;
         // from where the toes are to where the heel is, standing
@@ -376,7 +376,11 @@ const Things& limb(HdBuddy::Part part) {
         for (int r = 0; r < 3; r++) w[r] = TOES[left][r][0] * v[0] + TOES[left][r][1] * v[1] + TOES[left][r][2] * v[2] + OFF[left][r];
         for (int c = 0; c < 3; c++) o[c] = HEEL[left][0][c] * w[0] + HEEL[left][1][c] * w[1] + HEEL[left][2][c] * w[2];
         return V3{o[0], o[1], o[2]};
-    }));
+    };
+    a.push_back(thing(SOLE, .45f, place));
+    a.push_back(thing(BOOT, .45f, place));
+    a.push_back(thing(GLINT, GLINT.low, place));
+    a.back().on = true;
     finish(o, false);
     return o;
 }
@@ -472,7 +476,7 @@ void put_things(const View& v, const std::vector<const Things*>& sets, int body,
     static std::vector<Near_> faces;
     static std::vector<int> back; // painted first: folds of a thin thing leave no gaps
     order.clear();
-    for (const Things* a : sets) for (const Thing& t : a->all) { float d = 0; for (V3 p : t.v) d += v.lift(p).w; order.push_back({d / (float)t.v.size(), &t, &a->solid}); }
+    for (const Things* a : sets) for (const Thing& t : a->all) { float d = 0; for (V3 p : t.v) d += v.lift(p).w; order.push_back({t.on ? order.back().d : d / (float)t.v.size(), &t, &a->solid}); }
     std::stable_sort(order.begin(), order.end(), [](const Far_& x, const Far_& y) { return x.d > y.d; });
     const HdSolid* was = nullptr;
     for (const Far_& f : order) {
@@ -491,7 +495,7 @@ void put_things(const View& v, const std::vector<const Things*>& sets, int body,
             if (!here(c)) continue;
             if (dot(t.n[i], v.eye - t.v[(size_t)c[0]]) > 0) faces.push_back({deep[(size_t)c[0]] + deep[(size_t)c[1]] + deep[(size_t)c[2]], (int)i});
             else {
-                if (v.k > 0) for (int k : c) out.order.push_back((u16)(t.ink + k));
+                if (v.k > 0 && !t.on) for (int k : c) out.order.push_back((u16)(t.ink + k));
                 if (body) back.push_back((int)i);
             }
         }
