@@ -1278,7 +1278,20 @@ void draw_ring(const Fx& f, bool front) { // round a body, across it: the half b
     }
 }
 
+enum { LASER, FREEZE, LIGHTNING, GREEN, PULSE, STREAK };
+const Rgb BEAMS[5][2] = {{hex(0xff1c0c), hex(0xffc8a8)}, {hex(0x4a96ff), hex(0xe2f2ff)}, {hex(0x3c9cff), hex(0xeefaff)}, {hex(0x4cdc20), hex(0xe4ffc0)}, {hex(0xe838f0), hex(0xfff0ff)}}; // the glow, the thread
 void draw_muzzle(const Fx& f) { // a star of straight sides that faces the camera
+    if (f.what) { // a beam leaves here: a round light of its colours, no star
+        static const float FAR_[6] = {0, .20f, .38f, .58f, .80f, 1}, COVER[6] = {.95f, .85f, .55f, .26f, .08f, 0}, HEART[6] = {1, .8f, .25f, 0, 0, 0};
+        const Facing a = facing(f);
+        auto at = [&](int ring, int q) { const float g = (float)q * TAU / 24; return soft(f.view, f.at + (a.u * std::cos(g) + a.w * std::sin(g)) * (f.size * 1.1f * FAR_[ring]), layer(mix(BEAMS[f.what - 1][0], BEAMS[f.what - 1][1], HEART[ring]), COVER[ring])); };
+        for (int i = 0; i < 5; i++) for (int q = 0; q < 24; q++) {
+            s_soft.insert(s_soft.end(), {at(i, q), at(i + 1, q), at(i + 1, q + 1)});
+            if (i) s_soft.insert(s_soft.end(), {at(i, q), at(i + 1, q + 1), at(i, q + 1)});
+        }
+        soft_out();
+        return;
+    }
     const V3 e = unit(f.view.eye - f.at), u = unit(cross(e, {0, 1, 0.01f})), w = cross(u, e);
     const float turn = (float)(f.seed % 7) * .15f;
     auto star = [&](V3 p, float r, Rgb fill, Rgb dark, Rgb light) {
@@ -1300,18 +1313,14 @@ void draw_muzzle(const Fx& f) { // a star of straight sides that faces the camer
         }
     };
     part(0);
-    const bool blue = f.what; // the electro gun's
-    star(f.at, .8f * f.size, hex(blue ? 0x7fd2f8 : 0xff8f1c), hex(blue ? 0x14507e : 0x8a1c06), hex(blue ? 0xc4ecff : 0xffc24e));
-    star(f.at + e * (.3f * f.size), .42f * f.size, hex(blue ? 0xf4fdff : 0xffe27a), hex(blue ? 0x3c9ad6 : 0xd2500c), hex(blue ? 0xffffff : 0xfff6c8));
+    star(f.at, .8f * f.size, hex(0xff8f1c), hex(0x8a1c06), hex(0xffc24e));
+    star(f.at + e * (.3f * f.size), .42f * f.size, hex(0xffe27a), hex(0xd2500c), hex(0xfff6c8));
 }
 
-enum { LASER, FREEZE, LIGHTNING, GREEN, PULSE, STREAK };
-void draw_beam(const Fx& f) { // a rod with the borders of a patch; lightning is the same rod in straight pieces
-    static const Rgb C[5][3] = {{hex(0x8c0a78), hex(0xff48dc), hex(0xffd6f8)}, {hex(0x1666a4), hex(0x6fd0f4), hex(0xf2fdff)}, {hex(0x14599c), hex(0x86d6fc), hex(0xf6fdff)},
-                                {hex(0x1b6a12), hex(0x5fd02c), hex(0xd4ff9a)}, {hex(0x8a2404), hex(0xff7a1c), hex(0xffe6a0)}};
-    const float r = f.size * f.heat;
-    if (r < 2 || len(f.to - f.at) < 1) return;
-    const V3 d = unit(f.to - f.at), side = unit(cross(d, f.view.eye - f.at));
+void draw_beam(const Fx& f) { // a trail of light: a bright thread in a glow that lets the ground through, gone softly at its ends
+    const float r = f.size * f.heat, far_ = len(f.to - f.at);
+    if (r < 2 || far_ < 1) return;
+    const V3 d = (f.to - f.at) * (1 / far_), side = unit(cross(d, f.view.eye - f.at));
     if (f.what == STREAK) { // where a ninja's hands went: a white line that fades
         static const float ACROSS[5] = {-1, -.45f, 0, .45f, 1}, WHITE[5] = {0, .92f, 1, .92f, 0};
         for (int k = 0; k < 4; k++) {
@@ -1322,23 +1331,30 @@ void draw_beam(const Fx& f) { // a rod with the borders of a patch; lightning is
         soft_out();
         return;
     }
-    const Rgb (&c)[3] = C[f.what];
-    std::vector<V3> p = {f.at};
-    if (f.seed) {
-        Rnd q(f.seed);
-        for (int i = 1; i < 7; i++) p.push_back(f.at + (f.to - f.at) * ((float)i / 7) + side * ((i % 2 ? 1.f : -1.f) * f.size * (1.6f + q() * 2.4f)));
-    }
-    p.push_back(f.to);
-    std::vector<Tube> all;
-    for (size_t i = 1; i < p.size(); i++) {
-        Tube t;
-        t.axis = unit(p[i] - p[i - 1]);
-        for (int k = 0; k <= 4; k++) { const float a = (float)k * PI / 8; t.c.push_back(p[i - 1] - t.axis * (r * std::cos(a))); t.r.push_back(std::max(.02f * r, r * std::sin(a))); }
-        for (int k = 4; k >= 0; k--) { const float a = (float)k * PI / 8; t.c.push_back(p[i] + t.axis * (r * std::cos(a))); t.r.push_back(std::max(.02f * r, r * std::sin(a))); }
-        all.push_back(t);
-    }
-    part(0);
-    tubes(f.view, all, 14, [&](V3 at, V3 n) { return mix(c[1], c[2], smooth(.72f, .90f, dot(n, unit(f.view.eye - at)))); }, c[0], c[2], 6, 2.6f);
+    const Rgb (&c)[2] = BEAMS[f.what];
+    static const float ACROSS[9] = {-1, -.62f, -.34f, -.16f, 0, .16f, .34f, .62f, 1}, COVER[9] = {0, .20f, .52f, .90f, 1, .90f, .52f, .20f, 0}, HEART[9] = {0, 0, .10f, .80f, 1, .80f, .10f, 0, 0};
+    const int N = 28;
+    auto strand = [&](int seed, float wide, float bright, float white) {
+        V3 mid[N + 1];
+        float off[8] = {};
+        if (seed) { Rnd q(seed); for (int i = 1; i < 7; i++) off[i] = (i % 2 ? 1.f : -1.f) * f.size * (1.6f + q() * 2.4f); }
+        for (int i = 0; i <= N; i++) { const int k = std::min(i / 4, 6); mid[i] = f.at + (f.to - f.at) * ((float)i / N) + side * lin(off[k], off[k + 1], (float)(i - 4 * k) / 4); }
+        static SoftVertex g[N + 1][9];
+        for (int i = 0; i <= N; i++) {
+            const float t = (float)i / N, end = std::min(.30f, 3 * r / far_), fade = smooth(0, end * .3f, t) * (1 - smooth(1 - end, 1, t));
+            const float flow = .90f + .10f * std::sin((t * far_ / (9 * r) - (float)(g_dbg_frames % 4000) * .11f) * TAU);
+            const V3 out = unit(cross(mid[std::min(i + 1, N)] - mid[std::max(i - 1, 0)], f.view.eye - mid[i])) * (r * wide * lin(.45f, 1, fade));
+            for (int q = 0; q < 9; q++) {
+                Soft p = layer(mix(c[0], c[1], white * HEART[q]), COVER[q] * fade * flow * bright * lin(.35f, 1, f.heat));
+                p.a *= lin(.90f, .60f, white * HEART[q]); // the rest is added light
+                g[i][q] = soft(f.view, mid[i] + out * ACROSS[q], p);
+            }
+        }
+        for (int i = 0; i < N; i++) for (int q = 0; q < 8; q++) s_soft.insert(s_soft.end(), {g[i][q], g[i + 1][q], g[i + 1][q + 1], g[i][q], g[i + 1][q + 1], g[i][q + 1]});
+    };
+    if (f.seed) strand(f.seed + 31, 1.6f, .50f, .25f);
+    strand(f.seed, 2.6f, .92f, f.seed ? 1 : f.what == LASER ? .3f : .8f);
+    soft_out();
 }
 
 // The map's rim hit by a unit or a shot: one thin ring on the plane of that side, as wide as the middle of the game's band,
@@ -1428,8 +1444,10 @@ void hd_fx_view(bool on) {
             }
         }
     if (s_view && !on) { // its units are all drawn, and so are the sprites that tell how they are
-        for (Fx& f : s_built) if (f.kind == MUZZLE) // the game's orange flash is white and blue under the sparks of lightning
-            f.what = std::any_of(s_built.begin(), s_built.end(), [&](const Fx& b) { return b.kind == BEAM && b.what == LIGHTNING && b.views == f.views && len(b.at - f.at) < 300; });
+        for (Fx& f : s_built) if (f.kind == MUZZLE) { // where a beam leaves, the game's orange flash is of the beam's light
+            const auto b = std::find_if(s_built.begin(), s_built.end(), [&](const Fx& o) { return o.kind == BEAM && o.what != STREAK && o.views == f.views && len(o.at - f.at) < 300; });
+            f.what = b == s_built.end() ? 0 : b->what + 1;
+        }
         for (Fx& f : s_built) if (f.kind == FLAME && f.views == s_views) { const auto d = s_drawn.find((u32)f.obj); f.obj = d == s_drawn.end() ? 0 : d->second; }
         for (const auto& u : s_states) {
             const auto d = s_drawn.find(u.first);
