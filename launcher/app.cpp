@@ -768,6 +768,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_STARS_ROW = 1210, // + 6 * the team + the stars, 0 to 5
     ID_TOYS_TILE = 1100, // + choice: the toys picker's tiles
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
+    ID_HD_ASK = 920, ID_HD_ASK_YES, ID_HD_ASK_NO, // the pop-up that asks for the HD graphics (custom weapons)
     ID_HD = 910, ID_ROOM_TAB = 912, ID_MAX = 916, ID_MUSIC,                                                          // the footer's HD switch
 };
 
@@ -986,6 +987,7 @@ static void hd_switch(Rc r) {
     if (smooth) s.anti_aliasing = recommended_aa();
     if (on) s.aa_chosen = true;
     s_hd_touched = s_game;
+    if (on && s_room && s_rv.heard && s_rv.custom && s_rv.can_hd && !s_rv.playing) { room_link_send("hd"); s_hd_touched = false; } // the waiting game takes them at once
     save();
     const std::wstring msaa = L"MSAA " + std::to_wstring(aa_samples(s.anti_aliasing)) + L"x";
     if (renderer) snack(smooth ? TF(L"HD graphics need the hardware renderer: it's on too, with {0}.", {msaa}) : T(L"HD graphics need the hardware renderer: it's on too."));
@@ -2665,6 +2667,8 @@ static bool room_live(const RoomView& v) { return v.solo ? v.stage == 4 : (v.sta
 static bool room_no_server(const RoomView& v) {
     return v.host && !v.solo && !v.quick && v.stage == 4 && v.count <= 1 && v.code.empty() && !v.error.empty();
 }
+// Custom weapons (a weapon set, or a level's own) are played with the HD graphics alone, and this game has them off
+static bool hd_needed(const RoomView& v) { return v.heard && v.custom && !v.playing && v.me >= 0 && v.me < 6 && v.no_hd[v.me]; }
 static std::wstring host_name(const RoomView& v) { return v.name[0].empty() ? T(L"the host") : plat::from_utf8(v.name[0]); }
 static std::wstring room_status(const RoomView& v) {
     if (v.between) return v.me == 0 ? T(L"Battle over. Pick the next one, or leave.") : TF(L"Battle over. {0} picks the next one.", {host_name(v)});
@@ -2674,6 +2678,9 @@ static std::wstring room_status(const RoomView& v) {
     case 3: return T(L"Getting the host's memory cards: ") + std::to_wstring(v.percent) + L"%";
     case 8: return T(L"Getting the host's map: ") + std::to_wstring(v.percent) + L"%";
     case 4:
+        if (hd_needed(v)) return T(L"Custom weapons: HD graphics needed to play.");
+        if (v.custom && v.host && !v.solo) for (int k = 1; k < 6; k++) if (v.slot[k] && v.no_hd[k])
+            return TF(L"{0} needs to turn on HD graphics.", {v.name[k].empty() ? TF(L"Player {0}", {std::to_wstring(k + 1)}) : plat::from_utf8(v.name[k])});
         if (v.solo) return T(L"Pick who plays and the battle, then start.");
         if (!v.host) return TF(L"Waiting for {0} to start.", {host_name(v)});
         if (v.can_start) return T(L"Everyone's ready. Start when you like.");
@@ -3001,7 +3008,8 @@ static std::vector<Seat> room_seats(const RoomView& v) {
         s.tag_ink = v.reg[k] ? col::success : col::on_surface_variant;
         s.good = k == 0 || st == 3;
         s.glyph = k == 0 ? ic::star : st == 3 ? ic::check : st == 2 ? ic::person : ic::sync;
-        s.state = st == 1 ? T(L"Joining...") : k == v.me ? k ? T(L"You") : T(L"You, host") : k == 0 ? T(L"Host") : v.ping[k] >= 0 ? std::to_wstring(v.ping[k]) + L" ms" : st == 3 ? T(L"Ready") : T(L"In");
+        if (v.custom && !v.between && st > 1 && v.no_hd[k]) { s.good = false; s.glyph = ic::warning; }
+        s.state = v.custom && !v.between && st > 1 && v.no_hd[k] ? T(L"Needs HD") : st == 1 ? T(L"Joining...") : k == v.me ? k ? T(L"You") : T(L"You, host") : k == 0 ? T(L"Host") : v.ping[k] >= 0 ? std::to_wstring(v.ping[k]) + L" ms" : st == 3 ? T(L"Ready") : T(L"In");
         all.push_back(s);
     }
     return all;
@@ -3033,6 +3041,80 @@ static void seats_strip(Rc r, const std::vector<Seat>& seats, u32 shadow) {
     }
 }
 
+static void room_start(const RoomView& v) {
+    // the battle for the room as it is now (someone may just have come)
+    pick_send(room_battles(), v.solo ? solo_teams(v) : room_players(v) + room_cpus(v), v.solo ? 0 : room_cpus(v));
+    rules_send(true);
+    if (v.solo) solo_send(v, true);
+    if (!s_pick_sent.empty()) room_link_send(s_pick_sent.c_str()); // the battle first: it goes with START
+    room_link_send("start");
+}
+
+// The pop-up that asks for the HD graphics: a battle with custom weapons is played with them alone, and they never come
+// on by themselves. In Offline Battle it opens at Start battle; in a room online when this player is the one without
+// them, once each time that begins (coming in, or the host picking such weapons). Yes turns them on in the settings
+// and in the game as it runs ("hd" on the room's link).
+static bool s_hd_ask;      // it is open
+static bool s_hd_asked;    // it was shown for the room as it is: not again until the weapons or the HD graphics change
+static bool s_hd_entry;    // it asks at the door: the room had such weapons when this player came (No leaves it)
+static bool s_hd_free;     // this room was seen without the need: from then on it is no longer the door
+static void hd_ask_open() { s_hd_ask = true; ui::close_popup(); ui::request_frame(); }
+static void hd_ask_tick(const RoomView& v) {
+    const bool need = s_room && hd_needed(v) && (v.stage == 4 || v.stage == 3);
+    if (!s_room) s_hd_free = false;
+    else if (v.heard && v.stage == 4 && !hd_needed(v)) s_hd_free = true;
+    if (!need) { s_hd_asked = false; if (!s_room || !hd_needed(v)) s_hd_ask = false; return; }
+    if (!v.solo && !s_hd_asked) { s_hd_asked = true; s_hd_entry = !s_hd_free && !v.host; s_hd_free = true; hd_ask_open(); }
+}
+static void hd_ask_draw() {
+    using namespace ui;
+    const float t = anim(ID_HD_ASK, s_hd_ask ? 1.0f : 0.0f, s_hd_ask ? 14.0f : 1000.0f);
+    if (!s_hd_ask) return;
+    const RoomView& v = s_rv;
+    const bool door = s_hd_entry && !v.solo;
+    const std::wstring title = T(L"HD graphics needed");
+    const std::wstring body = !v.can_hd ? T(L"This battle has custom weapons, drawn only in the HD look. The game is running with the software renderer, which can't draw it: go back, turn on HD graphics below and start again.")
+                            : v.solo ? T(L"This battle has custom weapons, with their own shapes and colours. They are drawn only in the HD look (BETA), so the battle starts once it is on.")
+                            : v.host ? T(L"The battle you picked has custom weapons, drawn only in the HD look (BETA). The match can start once everyone has it on.")
+                                     : TF(L"{0} picked custom weapons, drawn only in the HD look (BETA). The match can start once everyone has it on.", {host_name(v)});
+    const std::wstring yes = !v.can_hd ? T(L"OK") : v.solo ? T(L"Turn on HD and play") : door ? T(L"Turn on HD and join") : T(L"Turn on HD and stay");
+    const std::wstring no = v.solo ? T(L"Cancel") : door ? T(L"Leave the room") : T(L"Stay without HD");
+    const float pad = 24, dw = std::min(520.0f, W - 48), nw = dw - 2 * pad, bh = text_height(body, F_BODY, nw);
+    const float dh = pad + 24 + 16 + 30 + 12 + bh + 24 + 40 + pad;
+    const Rc d = {std::round((W - dw) / 2), std::round((H - dh) / 2 + (1 - t) * 24), dw, dh};
+    look::scrim(t);
+    modal_drawing(true);
+    look::board(d, 20);
+    float y = d.y + pad;
+    icon(ic::info, {d.x, y, d.w, 24}, col::tertiary, F_ICON_LARGE);
+    y += 24 + 16;
+    text(title, {d.x + pad, y, nw, 30}, F_TITLE_LARGE, col::on_surface, A_CENTER);
+    y += 30 + 12;
+    text(body, {d.x + pad, y, nw, bh}, F_BODY, col::on_surface_variant, A_LEFT, true);
+    y += bh + 24;
+    const Rc ry = {d.r() - pad - (text_width(yes, F_LABEL) + 48), y, text_width(yes, F_LABEL) + 48, 40};
+    const Rc rn = {ry.x - 8 - (text_width(no, F_LABEL) + 24), y, text_width(no, F_LABEL) + 24, 40};
+    const bool said_no = v.can_hd && button_text(ID_HD_ASK_NO, rn, no);
+    const bool said_yes = button_filled(ID_HD_ASK_YES, ry, yes);
+    modal_drawing(false);
+    if (said_no || in.escape || (said_yes && !v.can_hd)) {
+        s_hd_ask = false;
+        if (said_no && door) room_leave(); // at the door, No is not coming in
+        request_frame();
+        return;
+    }
+    if (!said_yes) return;
+    s_hd_ask = false;
+    g_settings.hd_graphics = true;
+    g_settings.renderer = 1;
+    s_hd_touched = false; // the game has them too, from now: nothing to put back when it ends
+    save();
+    room_link_send("hd");
+    if (v.solo) room_start(v);
+    else snack(T(L"HD graphics are on."));
+    request_frame();
+}
+
 // Leave and, for who picks the battle, the way on; they end at right. y: the way on's top, 48 high
 static void room_actions(float right, float y, const RoomView& v) {
     using namespace ui;
@@ -3046,12 +3128,8 @@ static void room_actions(float right, float y, const RoomView& v) {
         } else if (button_hero(ID_ONL_START, b, v.solo ? T(L"Start battle") : T(L"Start match"), ic::play,
                                v.can_start && v.stage == 4 && room_battles().have && // not before the battle can be picked: the game would take one of its own
                                    (!v.solo || map_fits(room_battles(), s_pick.map, s_pick.type, solo_teams(v))))) {
-            // the battle for the room as it is now (someone may just have come)
-            pick_send(room_battles(), v.solo ? solo_teams(v) : room_players(v) + room_cpus(v), v.solo ? 0 : room_cpus(v));
-            rules_send(true);
-            if (v.solo) solo_send(v, true);
-            if (!s_pick_sent.empty()) room_link_send(s_pick_sent.c_str()); // the battle first: it goes with START
-            room_link_send("start");
+            if (hd_needed(v)) hd_ask_open(); // Offline Battle: its start asks for them first (online the game allows no start)
+            else room_start(v);
         }
         right -= 168 + 12;
     }
@@ -4407,7 +4485,8 @@ static void draw() {
     if (draw_first_start()) return;
     pics_tick({});   // the maps' pictures, made once a launcher run
     const bool asks = s_page == 6 && community_modal();
-    ui::set_modal(s_dlg || s_picker || s_toys_open || s_stars_open || asks || (s_page == 7 && account_modal()));
+    hd_ask_tick(s_rv);
+    ui::set_modal(s_dlg || s_hd_ask || s_picker || s_toys_open || s_stars_open || asks || (s_page == 7 && account_modal()));
     if (s_page != 3 && !s_room) online_tick(); // the ONLINE page was left: its list and its typing stop
     if (s_page != 1 || s_tab != 4) s_cap_action = -1; // the Buttons tab was left while a key slot waited
     look::set_ground(page_ground());
@@ -4432,6 +4511,7 @@ static void draw() {
     if (asks && !s_dlg) community_dialog(community_app());
     if (s_page == 7 && account_modal() && !s_dlg) account_dialog(account_app());
     ui::modal_drawing(false);
+    if (!s_dlg) hd_ask_draw();
     update_dialog();
     ui::modal_drawing(true); // the title bar's minimize and close work under the pop-up too
     title_bar();
@@ -4665,6 +4745,22 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_rv.can_start = false;
         s_rv.slot[1] = s_rv.slot[2] = 0;
         ui::snapshot(dir + L"launcher_online_room_no_server.png", draw, 2);
+        // custom weapons, and a player without the HD graphics: the host's room, then that player's with the pop-up
+        s_rv.error.clear();
+        s_rv.code = "XNBH7";
+        s_rv.count = 3;
+        s_rv.slot[1] = s_rv.slot[2] = 3;
+        s_rv.name[0] = "Mattia"; s_rv.name[1] = "Marco"; s_rv.name[2] = "Giulia";
+        s_rv.custom = true;
+        s_rv.no_hd[1] = 1;
+        ui::snapshot(dir + L"launcher_online_room_needs_hd.png", draw, 2);
+        s_rv.host = false;
+        s_rv.me = 1;
+        s_rv.hd = false;
+        ui::snapshot(dir + L"launcher_online_room_hd_ask.png", draw, 12);
+        s_hd_entry = true; // the same at the door
+        ui::snapshot(dir + L"launcher_online_room_hd_door.png", draw, 12);
+        s_hd_ask = s_hd_asked = s_hd_entry = s_hd_free = false;
         s_room = false;
         s_rv = RoomView();
     }
@@ -4812,6 +4908,11 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_solo_humans = 3;
         s_solo_cpus = -1;
         ui::snapshot(dir + L"launcher_solo_three.png", draw, 2);
+        s_rv.custom = true; s_rv.no_hd[0] = 1; s_rv.hd = false; // custom weapons and no HD graphics: Start battle asks
+        ui::snapshot(dir + L"launcher_solo_needs_hd.png", draw, 2);
+        hd_ask_open();
+        ui::snapshot(dir + L"launcher_solo_hd_ask.png", draw, 12);
+        s_hd_ask = false; s_rv.custom = false; s_rv.no_hd[0] = 0; s_rv.hd = true;
         s_solo_humans = 1;
         std::vector<int> all;
         for (int m : {0, 6, 8, 11, 17, 21, 25, 31, 46, 47, 48, 49}) all.push_back(m);

@@ -6,6 +6,8 @@
 
 The checks are those of runtime/weapon_set.cpp: the same names and ranges.
 """
+import base64
+import binascii
 import json
 import sys
 import zipfile
@@ -27,12 +29,27 @@ SHOT_FIELDS = {
     "child_shot": (0, SHOTS - 1), "child_count": (0, 8),
     "trail_like": (0, SHOTS - 1), "launch_effect_like": (0, SHOTS - 1), "end_effect_like": (0, SHOTS - 1),
 }
+COLORS = 32  # "hd_colors": the most colours of a weapon's HD drawing a set changes
+MODELS, MODEL_BYTES = 8, 64 * 1024  # "hd_models": the most drawings of its own a weapon has, and a drawing's bytes
 TOYS = 180
 TOY_NUMBERS = {"weapon": (0, WEAPONS - 1), "icon": (36, 62)}
 MAX_BYTES = 1 << 20
 
 
-def check_records(records, fields, count, what):
+def is_color(text):
+    return isinstance(text, str) and len(text) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in text)
+
+
+def is_model(hash_, text):
+    if not isinstance(hash_, str) or len(hash_) != 8 or not is_color(hash_[:6]) or not is_color(hash_[2:]) or not isinstance(text, str):
+        return False
+    try:
+        return 0 < len(base64.b64decode(text, validate=True)) <= MODEL_BYTES
+    except (binascii.Error, ValueError):
+        return False
+
+
+def check_records(records, fields, count, what, colors=False):
     if not isinstance(records, dict):
         raise ValueError('"%s" is not an object' % what)
     for key, record in records.items():
@@ -41,6 +58,14 @@ def check_records(records, fields, count, what):
         if not isinstance(record, dict):
             raise ValueError("%s %s is not an object" % (what, key))
         for name, value in record.items():
+            if colors and name == "hd_colors":
+                if not isinstance(value, dict) or len(value) > COLORS or not all(is_color(a) and is_color(b) for a, b in value.items()):
+                    raise ValueError('%s %s: "hd_colors" must be up to %d colours, each "RRGGBB": "RRGGBB"' % (what, key, COLORS))
+                continue
+            if colors and name == "hd_models":
+                if not isinstance(value, dict) or len(value) > MODELS or not all(is_model(a, b) for a, b in value.items()):
+                    raise ValueError('%s %s: "hd_models" must be up to %d drawings of at most 64 KB, each "a mesh\'s hash": "base64"' % (what, key, MODELS))
+                continue
             if name not in fields:
                 raise ValueError('%s %s: no field "%s"' % (what, key, name))
             low, high = fields[name]
@@ -54,7 +79,7 @@ def check(manifest, numbers):
         raise ValueError("a format this version does not read")
     if not isinstance(numbers, dict):
         raise ValueError("weapons.json is not an object")
-    check_records(numbers.get("weapons", {}), WEAPON_FIELDS, WEAPONS, "weapons")
+    check_records(numbers.get("weapons", {}), WEAPON_FIELDS, WEAPONS, "weapons", colors=True)
     shots = numbers.get("shots", {})
     check_records(shots, SHOT_FIELDS, SHOTS, "shots")
     child = {int(k): v["child_shot"] for k, v in shots.items() if "child_shot" in v}

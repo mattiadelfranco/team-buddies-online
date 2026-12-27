@@ -1,7 +1,7 @@
 # The .tbweapons format (weapon sets)
 
 A `.tbweapons` file is one weapon set for the PC port: the author's own numbers for the game's weapons and for the
-shots they fire. It stands on its own, apart from any level: the game plays the battles the launcher starts on this PC with the set
+shots they fire, and for how the weapons look. It stands on its own, apart from any level: the game plays the battles the launcher starts on this PC with the set
 the settings name. This page is the reference for whoever writes or reads one: `tools/tbweapons_pack.py` here and the
 game (`runtime/weapon_set.cpp`).
 
@@ -70,6 +70,34 @@ Times are in game ticks, 25 a second. Angles count 4096 to a full turn. Distance
 | `thrown` | 0 or 1 | 1: its shots leave the way grenades do, at the weapon's own angle (`launch_elevation`) whatever the aim's height |
 | `model_folder` | 0 to 61 | the folder of the game's files it looks like: its model in hand, its Buddy's poses, its toy's files. A weapon's own is the first number of its record; the game uses no weapon for folders 1, 5 (a bow), 8, 22, 26, 57 and 61 |
 
+### A weapon's colours
+
+A set is played with the **HD graphics** alone (the setting `hd_graphics`): there every weapon is a drawing of the port's
+own, in flat colours, and a set can give it other ones.
+
+```json
+{ "weapons": { "15": { "hd_colors": { "DE2A1E": "1E6BDE", "F6CF12": "3BE05A" } } } }
+```
+
+`hd_colors` names up to 32 colours of the weapon's drawing, each as six hex digits (`RRGGBB`), and the colour each
+becomes. Every part of the drawing in that colour changes: in hand, on the back, on the ground. A colour the drawing does
+not have changes nothing; the parts in a team's colour stay the team's. The colours a drawing has are in `hd/hd_arms.dat`
+(`tools/hd_arms.py` packs it). They change the picture only, not the battle.
+
+### A weapon's own model
+
+```json
+{ "weapons": { "15": { "hd_models": { "0563BC16": "FrxjBQAA..." } } } }
+```
+
+`hd_models` puts drawings of the set's own in place of the port's HD drawings of the weapon: up to 8, each named by the
+hash of the game's mesh it stands for (eight hex digits, as `hd/hd_arms.dat` has it: a weapon has one mesh in hand, and may
+have others on the back and for its shot) and given as base64, at most 64 KB. A drawing is a record of `hd/hd_arms.dat`
+(`runtime/hd_arms.cpp` reads it): flat colours, corners, and its faces in a tree that orders them from any side. It lies in
+the mesh's own axes, so the game moves it as it moves the weapon. `python3 tools/hd_arm_obj.py model.obj <hash>` makes one
+from a Wavefront OBJ file, a part in one colour for each material, laid where the port's drawing lies. `hd_colors` applies
+to it too. A drawing the game cannot read leaves the port's own, with a line in the log. Picture only, as the colours.
+
 `sounds_like`: which sound variant plays is drawn from the game's
 random numbers, so a set with other sounds may play a battle out differently, the same on every machine.
 
@@ -108,6 +136,10 @@ name of its own in the place of one of the game's weapon toys.
 
 ## Using one
 
+- A set needs the HD graphics. The launcher asks to turn them on before a battle with custom weapons (a set, or a
+  custom level's own), and the running game turns them on at once (`hd` on the launcher's link). Online a player who has
+  them off stays in the room, marked for everyone, and the host cannot start until all have them on. A battle started
+  by hand with a set and without them does not begin.
 - `weapon_set = <path to the file>` in `teambuddies.ini`, or the `TB_WEAPONS` variable for one run.
 - `python3 tools/tbweapons_pack.py <folder> <out.tbweapons>` packs a folder with the two files;
   `--check <file.tbweapons>` reads one back and says what it changes.

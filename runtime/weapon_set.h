@@ -1,13 +1,18 @@
 // weapon_set.h - a weapon set (.tbweapons): the player's own numbers for the game's weapons and their shots.
 // Format: docs/TBWEAPONS_FORMAT.md.
 #pragma once
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 #include "psx.h"
 
+// A set is played with the HD graphics alone (settings_hd): the launcher asks for them before a battle with one, and
+// online the host cannot start while a player has them off (netplay.cpp).
 // The set of g_settings.weapon_set (TB_WEAPONS: another file) is read and checked; none, or one that is refused (a
 // line in the log says why), leaves the game's own weapons.
 void weapon_set_init();
+bool weapon_set_on();   // there is one
 // The custom level that is picked has this weapons.json (empty: none), or none is picked any more (cdrom.cpp)
 void weapon_set_level(const std::vector<u8>& numbers, const std::string& level);
 // A set from its bytes, for a check without the game: false with err set when it is not a usable set.
@@ -18,3 +23,10 @@ const u32 WEAPON_SET_MAX_NUMBERS = 256 * 1024;
 const std::vector<u8>& weapon_set_numbers();
 bool weapon_set_numbers_ok(const std::vector<u8>& numbers, std::string& err);
 void weapon_set_session(const std::vector<u8>& numbers);
+// The HD look (hd_arms.cpp): what the battle's set makes of the drawings of the weapon this mesh of the game's is of;
+// null: nothing, the drawings as they are.
+struct WeaponLook {
+    std::vector<std::pair<u32, u32>> colors;   // "hd_colors": a colour of the port's drawing (0xRRGGBB), and what it becomes
+    std::map<u32, std::vector<u8>> models;     // "hd_models": by the hash of a mesh, the set's own drawing in its place (a record of hd_arms.dat)
+};
+const WeaponLook* weapon_set_look(u32 mesh);

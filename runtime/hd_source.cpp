@@ -304,8 +304,7 @@ std::string hd_file(const char* name) {
 // The setting hd_graphics, with the hardware renderer, which alone draws it. A map that is not square keeps the
 // original look: the painters count one side.
 bool hd_on() {
-    static const bool on = g_settings.hd_graphics && g_settings.renderer == 1;
-    return on && MAP_W == MAP_H;
+    return settings_hd(g_settings) && MAP_W == MAP_H;   // the setting can come on while the game runs (launcher_link.cpp: "hd")
 }
 
 float hd_ink() {

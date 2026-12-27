@@ -548,6 +548,7 @@ void netplay_machine_reset(); // during the soft reset: a session starting gets 
 // file, and the session's (or, end, all of them again) at the machine reset; the session's at this file
 u64 cd_pack_hash(u32 file);
 bool cd_has_pack(u64 hash);
+bool cd_pack_weapons(u64 hash);   // that one has a weapon set of its own
 bool cd_pack_file(u64 hash, std::vector<u8>& out);
 void cd_session_pack(u64 hash, std::vector<u8>&& got, bool end);
 u32 cd_session_pack_file();
@@ -568,6 +569,8 @@ struct LobbyInfo {
     std::string name[6];                // nicknames ("" = none chosen, or not known yet)
     bool reg[6] = {};                   // registered (NetPlayer.reg)
     bool can_start = false;             // the host may press START
+    bool custom = false;                // the battle to come has custom weapons (a weapon set): played with the HD graphics alone
+    bool no_hd[6] = {};                 // that player has them off: no START until all have them on
 };
 LobbyInfo netplay_lobby();     // a copy, any time
 void netplay_lobby_start();    // the host: START
