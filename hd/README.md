@@ -10,3 +10,5 @@ Everything here is drawn by this project; no picture, model or code of the game 
   `tools/hd_arms.py`, `tools/hd_bases.py` and `tools/hd_worn.py`. Of the game it holds only a hash of each mesh a drawing replaces, and how the drawing sits on it.
 - `menu-*.png`: the pictures of three of the home screen's buttons, modelled and rendered by `tools/home_art.cpp`; used with the HD
   graphics off too.
+- `music-menu.mp3`, `music-worlds.mp3`: the songs of the menus (and the launcher, which has it built in) and of the story's level
+  selection, composed by mattiadelfranco; played with the HD graphics off too (`runtime/menu_music.cpp`).
