@@ -1,202 +1,235 @@
-<p align="center"><img src="docs/images/banner.png" width="100%" alt="Team Buddies Online: native for Windows, Linux and Mac"></p>
+<p align="center">
+  <a href="https://www.tbonline.it"><img src="docs/images/banner.png" width="100%" alt="Team Buddies, online and level editor: the logo on a camouflage plate and three little robots building with crates"></a>
+</p>
+
+<h3 align="center">Stack crates. Break the pile. Use whatever falls out.</h3>
+
+<p align="center">
+  <em>Team Buddies</em>, the crate-stacking brawl from 2000, now on your PC<br>
+  with online battles, HD graphics and a level editor.
+</p>
+
+<p align="center">
+  <a href="https://github.com/mattiadelfranco/team-buddies-online/releases/latest/download/Team-Buddies-Online-Windows.exe"><img src="docs/images/download-windows.svg" height="48" alt="Download for Windows"></a>
+  <a href="https://github.com/mattiadelfranco/team-buddies-online/releases/latest/download/Team-Buddies-Online-Mac.zip"><img src="docs/images/download-macos.svg" height="48" alt="Download for macOS"></a>
+  <a href="https://github.com/mattiadelfranco/team-buddies-online/releases/latest/download/Team-Buddies-Online-Linux.AppImage"><img src="docs/images/download-linux.svg" height="48" alt="Download for Linux"></a>
+</p>
 
 <p align="center">
   <a href="https://www.tbonline.it">Website</a> ·
-  <a href="#online-play">Online play</a> ·
-  <a href="#getting-started">Getting started</a> ·
-  <a href="#controls">Controls</a> ·
-  <a href="#custom-levels-and-the-level-editor">Custom levels</a> ·
-  <a href="docs/PLAYING.md">Players' guide</a> ·
-  <a href="docs/BUILDING.md">Building</a> ·
-  <a href="CHANGELOG.md">Changes</a> ·
   <a href="https://discord.gg/WtsFn2d9ad">Discord</a> ·
+  <a href="https://www.youtube.com/@teambuddiesonline">YouTube</a> ·
   <a href="https://www.facebook.com/teambuddiesonline">Facebook</a> ·
-  <a href="#credits">Credits</a>
+  <a href="docs/PLAYING.md">Players' guide</a> ·
+  <a href="CHANGELOG.md">Change log</a>
 </p>
-
-**Team Buddies Online** brings *Team Buddies* (PlayStation, 2000) to the PC with online play at its centre: 2 to 6
-players, each with a whole screen, from a launcher that finds the room, sets up the battle and starts everyone together.
-
-It is a native 64-bit program for Windows, Linux and macOS (Apple Silicon), with no emulator and no BIOS file: the game's
-own program is statically recompiled to C++, and native code takes the place of the PlayStation hardware.
-
-It is a fork of
-[LostTheCodeInside/team-buddies-revival-pc](https://github.com/LostTheCodeInside/team-buddies-revival-pc), the port that
-made all of this possible. See [Credits](#credits).
-
-**[Visit the website, tbonline.it](https://www.tbonline.it)** for the downloads, the rooms open right now and the community's newest maps.
-
-**[Join the official Discord server](https://discord.gg/WtsFn2d9ad)** for support, bug reports and news. The launcher's
-menu links to it too.
-
-**[Follow the Facebook page](https://www.facebook.com/teambuddiesonline)** for news about the game and its level editor.
-
-> [!IMPORTANT]
-> Bring your own disc: you need a disc image of the **European** release
-> ([which one](#supported-disc)). Nothing from the game is included.
 
 <p align="center">
-  <img src="docs/images/launcher-online.png" width="49%" alt="The launcher's waiting room: players, rules and chat">
-  <img src="docs/images/launcher-solo.png" width="49%" alt="A battle for two players on one PC, set up in the launcher">
-  <img src="docs/images/launcher-buttons.png" width="49%" alt="Keyboard and mouse buttons, with the Modern and Classic presets">
-  <img src="docs/images/launcher-settings.png" width="49%" alt="Game settings, with the European disc's language">
+  <a href="https://playported.com/ports/4482-team-buddies/"><img src="https://playported.com/badge.svg" alt="Listed on PlayPorted"></a>
 </p>
 
-## Features
+> [!IMPORTANT]
+> **You bring the disc.** Nothing from the game is included: you need an image (`.cue` and `.bin`) of your own copy of the
+> European disc **SCES-02986**, the one in English, Spanish and Italian. No other disc works.
 
-| Feature | In this port (and on the PlayStation) |
-|:---:|---|
-| <img src="docs/images/tile-online.svg" width="36" alt=""><br>**Multiplayer** | [Online](#online-play) for 2–6 players with a whole screen each (experimental), or up to 4 on one PC<br><sub>PlayStation: up to 4 on one TV</sub> |
-| <img src="docs/images/tile-launcher.svg" width="36" alt=""><br>**Launcher** | Online rooms and chat, battles on one PC with friends and computer teams, custom levels, the level editor, settings and saves; it recognises your disc and starts the right game |
-| <img src="docs/images/tile-controllers.svg" width="36" alt=""><br>**Controls** | [WASD and mouse](#controls), or Xbox, DualSense, DualShock 4, Switch Pro and more, with rumble and analog movement; every key and button can be changed |
-| <img src="docs/images/tile-picture.svg" width="36" alt=""><br>**Picture** | 16:9 from the start, 1x–8x or your screen's resolution, FXAA, MSAA and SSAA, xBR and AI texture filters; the HUD, the menus and every letter drawn at your screen's resolution, the HUD as big as you like<br><sub>PlayStation: 320×240, 4:3</sub> |
-| <img src="docs/images/tile-framerate.svg" width="36" alt=""><br>**Frame&nbsp;rate** | 60 fps or more (up to 500, or your monitor's rate) at the game's own speed<br><sub>PlayStation: 30 fps in battle</sub> |
-| <img src="docs/images/tile-loading.svg" width="36" alt=""><br>**Loading** | Straight to the main menu, and loading screens that run as fast as the PC allows, online too<br><sub>PlayStation: up to 12 seconds</sub> |
-| <img src="docs/images/tile-saves.svg" width="36" alt=""><br>**Saves** | Files, kept apart for each disc, with the previous version of each<br><sub>PlayStation: memory card</sub> |
-| <img src="docs/images/tile-discord.svg" width="36" alt=""><br>**Discord** | Your status shows what you are playing, from when the launcher opens |
+## See it move
 
-The **HUD** puts health above ammo at the bottom left and the timer at the top, drawn anew at your screen's resolution.
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=Oa44ON6Heu8"><img src="https://www.tbonline.it/img/trailer.webp" width="80%" alt="Watch the trailer on YouTube: the original graphics on the left, the HD ones on the right"></a>
+</p>
 
-**HD graphics (BETA)** draw the ground, the scenery, the crates, the vehicles, the weapons and the effects in a new look. They are
-off at first: the switch is at the bottom of the launcher. Players with and without them can share a room.
+Crates drop from the sky and your team carries them to its pad. The shape of the pile decides what comes out: a gun,
+grenades, another buddy, a tank. One blue crate in the pile makes it stronger. Then you go and knock on the other
+teams' doors.
 
-The hardware renderer uses Direct3D 12 on Windows (Vulkan where the graphics card lacks it) and Vulkan on Linux and
-macOS; a software renderer (the one used without either) draws the original picture.
+## Play in three steps
 
-## Supported disc
+1. **Download** the one file for your system and open it. There is nothing to install.
+2. **Choose your disc's `.cue`.** The launcher makes the game from it, once; it takes a few minutes at most.
+3. **Pick a battle**: Online, Offline Battle, or the original story.
 
-The European disc **SCES-02986**, in English, Spanish and Italian (the language is picked in the launcher). The launcher makes
-the game from it the first time (a few minutes at most).
-
-The USA disc (SLUS-00869) and the other European one (SCES-01923, in English, French and German) worked up to version 0.17.0
-and are no longer supported. Their saves stay in `savedata`.
-
-## Getting started
-
-1. **Download** the file for your system from the [releases](https://github.com/mattiadelfranco/team-buddies-online/releases):
-   `Team-Buddies-Online-Windows.exe`, `Team-Buddies-Online-Mac.zip` or `Team-Buddies-Online-Linux.AppImage`.
-2. **Open it.** On Linux allow it to run as a program first (its Properties, or `chmod +x`).
-3. **Choose the `.cue`** of your disc: the launcher makes the game from it, once. Then play **Online**, an **Offline Battle** or in **Story Mode**.
-
-The programs are not signed with a Windows or Apple certificate, so the system may ask you to confirm the first time.
-
-To build it yourself instead:
-
-| System | Build with | To play |
-|---|---|---|
-| **Windows** | `build.bat`, Visual Studio 2022 Build Tools (C++) | Windows 10/11 64-bit, a graphics card with Direct3D 12 or Vulkan (without one, the original picture only) |
-| **Linux**<br>(experimental) | `./build.sh`, GCC or Clang and SDL 3.4 | x86-64, X11 or Wayland; Vulkan drivers for the hardware renderer |
-| **Mac**<br>(experimental) | `./build_mac.sh`, Apple clang, SDL 3.4 and MoltenVK | Apple Silicon (M1 or later), macOS 26 or newer |
-
-Every step is in [docs/BUILDING.md](docs/BUILDING.md).
-
-The launcher looks for new versions in this repository's releases and installs only those signed with this project's key.
-
-## Online play
-
-Open the launcher's **Online** page and pick a name:
-
-| Choose | To |
+| | What you need |
 |---|---|
-| **Quick Match** | join a game with other players (up to 6) |
-| **New public room** | make a room that anyone can join |
-| **New private room** | make a room only for those you give its 5-letter code |
-| **A room code** | join a friend's room |
-| **Open rooms** | pick a public room from the list, each with its host's version and disc; the ones you can't join say what to fix |
+| **Windows** | Windows 10 or 11, 64-bit. A graphics card with Direct3D 12 or Vulkan; without one you get the original picture, with no HD |
+| **Mac** (experimental) | Apple Silicon (M1 or later), macOS 26 or newer |
+| **Linux** (experimental) | 64-bit PC, Ubuntu 22.04, Debian 12 or newer, X11 or Wayland, Vulkan drivers. Allow the file to run as a program first |
 
-1. **Waiting room**, in the launcher: who is there, their ping, who is ready, and a chat.
-2. **Battle:** the host picks the type, map, limit and toys. Every map, battle type and toy is open, whatever your story
-   progress, custom levels too: players who lack the host's level get it before the start.
-3. **Rules:** the host decides what the radar shows and whether players see each other's health and buddies.
-4. **Start:** every game opens straight in the battle. When it ends the room is back in the launcher, ready for the
-   next one.
+The programs have no paid Windows or Apple certificate, so the system may ask you to confirm the first time.
 
-In the battle each player's nickname is over the buddy they steer. Opening the pause menu stops only you, not the
-others. If a player leaves, the others play on; if the host leaves, the battle is played to its end and then the session
-is over.
+## Online battles
 
-On the SCES-02986 disc a match runs in English, but each player can read the game's text in their own language.
+<p align="center">
+  <img src="docs/images/launcher-rooms.png" width="49%" alt="The Online page: Quick Match, a room of your own, a friend's code, and the list of open rooms">
+  <img src="docs/images/launcher-online.png" width="49%" alt="A waiting room: four players, the battle's map and toys, and the chat">
+</p>
 
-**The server.** No port forwarding is needed: a matchmaking server connects the players and passes their data along where
-a direct connection fails. The default one is this project's, `server.tbonline.it`; you can run your own
-([server/](server/), the `match_server` setting) or connect by address.
+Press **Quick Match**, type a friend's five-letter code, or open a room of your own. You wait in the launcher, talk, choose
+the battle, and the game opens for everybody at once. Each player has a whole screen.
 
-**The referee.** In a room the server decides every frame's inputs, so one late player does not stop the others, a battle
-can go on without its host, and with three or more players a game that goes out of step drops out alone. The host can
-turn it off (*Server referee*) for players very far from the server.
+- **Up to 4 players** on the game's own maps, **up to 6** on custom maps with a base for everyone. The host can add
+  computer teams.
+- **Custom maps travel by themselves**: whoever lacks the host's map gets it before the start.
+- **No ports to open.** The project's server finds the players and passes their data along where a direct connection fails.
+- **A name of your own**: sign in with Discord to keep a nickname nobody else can take, or just play as a guest.
+- **Someone leaves? Play on.** One slow connection does not stop the others either.
 
-> [!NOTE]
-> Online play is still experimental: expect some connection problems or desyncs. Everyone needs the same disc and the same
-> version of the source, so this version does not play with the original project's releases. More in the [players' guide](docs/PLAYING.md#online-play-2-6-players).
+Online play is still experimental, so expect the odd hiccup. Everyone in a room needs the same version. The rest is in the
+[players' guide](docs/PLAYING.md#online-play-2-6-players).
+
+## Offline, alone or on the sofa
+
+<p align="center">
+  <img src="docs/images/launcher-solo.png" width="70%" alt="Offline Battle: two players and two computer teams, the map, and what its crates hold">
+</p>
+
+**Offline Battle** takes 1 to 4 players on a split screen, computer teams, or both. You see what the crates hold before you
+start. **Story Mode** is the whole original campaign, with your saves kept as plain files.
+
+## Two looks, one game
+
+<p align="center">
+  <img src="https://www.tbonline.it/img/forum/01-battaglia-hd-giungla.jpg" width="49%" alt="A battle in the jungle with the HD graphics on">
+  <img src="https://www.tbonline.it/img/forum/02-boss-hd.jpg" width="49%" alt="A boss mission with the HD graphics on, the boss's health at the top right">
+</p>
+
+**HD graphics (BETA)** redraw the ground, scenery, buddies, vehicles, weapons and effects. They are off until you turn on
+the switch at the bottom of the launcher. They only change the picture, so players with and without them share the same rooms.
+
+With HD on or off, the menus, the letters and the battle display are drawn at your screen's own resolution.
+
+| | In 2000 | Here |
+|---|---|---|
+| **Picture** | 320×240, 4:3 | your screen's resolution, 16:9 or wider |
+| **Frames in battle** | 30 a second | 60 and more, up to 500, at the game's own speed |
+| **Loading** | up to 12 seconds | as fast as your PC |
+| **Players** | 4 on one TV | 6 online, 4 on one PC |
+| **Controls** | one pad each | mouse and keyboard, or almost any pad, with every button yours to change |
+
+## Make your own maps
+
+<p align="center">
+  <img src="docs/images/launcher-maps.png" width="49%" alt="The Maps page: start from a game map, from scratch or with AI, and play what you made">
+  <img src="https://www.tbonline.it/img/forum/08-editor-mappa-hd.jpg" width="49%" alt="The level editor with a desert map in 3D">
+</p>
+
+The [level editor](https://github.com/mattiadelfranco/teambuddies-level-editor) opens from the launcher's **Maps** page, which
+downloads it with everything it needs. Start from one of the game's maps, from flat ground, or tell an AI what you want.
+
+- Maps up to **120×120** tiles (the game's own are 64×64), for up to 6 teams.
+- You decide the crates, what they build, the rules, the turrets, the ground that burns or freezes, and the **music**.
+- The **Community** page has the maps other players shared, each one checked before it shows. Yours can be there too. Only the
+  changes travel: every launcher puts the map together from its owner's disc.
+
+A map is one `.tbmap` file and nothing in it runs as code. See [how to use custom levels](docs/CUSTOM_LEVELS.md) and
+[the format](docs/TBMAP_FORMAT.md).
 
 ## Controls
 
-Keyboard and mouse, as they come (*Modern*):
+<p align="center">
+  <img src="docs/images/launcher-buttons.png" width="70%" alt="The Buttons tab: every key and mouse button, with the Modern and Classic presets">
+</p>
 
-| Action | Keys | Mouse |
+| | Keys | Mouse |
 |---|---|---|
-| Move | W A S D, arrows | |
-| Fire, pick up, throw a crate | F | left button |
-| Break a crate | Left Shift | double click of the right button, back button |
-| Get in or out of a vehicle, taunt | Left Shift | back button |
-| Lock on, walk without turning (hold) | E | right button |
-| Switch buddy | Q | wheel, turned or pressed |
-| Give orders | R | forward button |
-| Jump | Space | |
-| Build | B | the boxes at the top right |
-| Binoculars | V | |
-| Rotate the view | C | |
-| Battle menu | Esc, Enter | the MENU button |
+| Move | `W` `A` `S` `D` or arrows | |
+| Fire, pick up, throw | `F` | left button |
+| Break a crate | `Left Shift` | double right click, back button |
+| Get in or out of a vehicle, taunt | `Left Shift` | back button |
+| Lock on (hold) | `E` | right button |
+| Next buddy | `Q` | wheel |
+| Give orders | `R` | forward button |
+| Jump | `Space` | |
+| Choose what to build | `B` | the boxes at the top right |
+| Binoculars, rotate the view | `V`, `C` | |
+| Menu | `Esc` | the MENU button |
 
-With *Mouse aim* on (it is off by default) your buddy looks where the mouse points, whatever way he walks. *Mouse aim*,
-*Aim assist* and *Move towards aim* are in the battle's menu and in the launcher's Settings, Controls tab.
+Xbox, PlayStation, Switch Pro and most other controllers work as they are. Prefer to aim with the mouse? Turn on *Mouse aim*
+in Settings, Controls.
 
-Two boxes at the top right choose with the mouse what your team builds, and whether it builds freely. The launcher's
-Settings, **Buttons** tab changes every key and controller button, or brings back the port's first keys (*Classic*).
+## New in 0.19.0
 
-## Custom levels and the level editor
+- **New music**, composed for this project, for the menus and the story's level selection.
+- **A redrawn story**: the level selection in HD, new mission screens that wait for you to read them, and mission counters that
+  count again.
+- **Cleverer computer teams**: their buddies find a way round trees and houses, and fill bigger teams.
+- **One way of drawing on every system**: Windows now uses Direct3D 12, or Vulkan where that is missing.
 
-Custom levels are `.tbmap` files in the `maps` folder next to the game. BATTLE SELECT lists them after the game's maps,
-and they work online and against the computer.
+Recent versions also brought the Community page, teams of up to 6 buddies, your base's health in battle, and a launcher
+rebuilt around rooms.
 
-- The launcher's **Maps** page makes, adds, plays, edits and removes them. A `.tbmap` can be dragged onto the window.
-- The **Community** page has the maps other players shared, each one approved before it shows, and shares yours (with a
-  Discord account). Nothing of the game travels: your launcher puts each map together from your own disc.
-- To make one, the page downloads the [level editor](https://github.com/mattiadelfranco/teambuddies-level-editor) with
-  everything it needs and opens it in the browser. Start from one of the game's maps or from an empty one; saving puts
-  the level in the page's list. It needs the SCES-02986 disc, and the launcher asks for editor v0.4.0 or newer.
-- A level can bring its own battles, rules, unit stats, crate zones, textures, loading picture and **music** (a
-  `music.mp3`, played in place of the game's track).
-- Nothing in a level runs as code.
+*Already in the code, for the next version:* the launcher in Italian and Spanish, strength stars to even out a match, and
+weapon sets with your own numbers. Everything is in the [change log](CHANGELOG.md).
 
-More: [docs/CUSTOM_LEVELS.md](docs/CUSTOM_LEVELS.md) (using them) and [docs/TBMAP_FORMAT.md](docs/TBMAP_FORMAT.md) (the
-format, for tools).
+## Good to know
+
+<details>
+<summary><b>Is it an emulator?</b></summary>
+<br>
+
+No. The game's own program is translated to C++ and compiled for your computer, from your disc, and native code does the work
+of the PlayStation's hardware. There is no BIOS file to find.
+</details>
+
+<details>
+<summary><b>I have the USA disc, or SCES-01923</b></summary>
+<br>
+
+They worked up to version 0.17.0 and are no longer supported. Saves you made with them stay in `savedata`.
+</details>
+
+<details>
+<summary><b>How do updates work?</b></summary>
+<br>
+
+The launcher looks at this repository's releases and installs only those signed with the project's key. Settings and saves
+stay as they are.
+</details>
+
+<details>
+<summary><b>It feels slow with HD on</b></summary>
+<br>
+
+Press *Recommended* in Settings, Graphics. HD needs more memory too, up to about 800 MB on the biggest maps.
+</details>
+
+<details>
+<summary><b>Can I run my own online server?</b></summary>
+<br>
+
+Yes: it is in [server/](server/), and `match_server` in `teambuddies.ini` points the game at it. The default is
+`server.tbonline.it`.
+</details>
+
+Something else? Ask on [Discord](https://discord.gg/WtsFn2d9ad), or open an
+[issue](https://github.com/mattiadelfranco/team-buddies-online/issues).
+
+## Build it yourself
+
+| System | Command | Tools |
+|---|---|---|
+| Windows | `build.bat` | Visual Studio 2022 Build Tools (C++) |
+| Linux | `./build.sh` | GCC or Clang, SDL 3.4 |
+| macOS | `./build_mac.sh` | Apple clang, SDL 3.4, MoltenVK |
+
+You need the disc here too. Every step is in [docs/BUILDING.md](docs/BUILDING.md), and [CONTEXT.md](CONTEXT.md) explains what
+each folder is for.
 
 ## Credits
 
-**Team Buddies Online is built on
-[team-buddies-revival-pc](https://github.com/LostTheCodeInside/team-buddies-revival-pc) by
-[LostTheCodeInside](https://github.com/LostTheCodeInside)**, who wrote the recompiler, the native runtime and its
-renderers, the first online play with its matchmaking server, the launcher and the extra maps. This fork starts from its
-version 0.13.0 and keeps its whole history.
+Team Buddies Online is maintained by [Mattia Del Franco](https://github.com/mattiadelfranco).
 
-[Mattia Del Franco](https://github.com/mattiadelfranco) maintains this fork and added the support for the SCES-02986
-disc, online play and battles against the computer from the launcher, the modern HUD, the mouse controls and the new
-battle menu, custom levels and the level editor. Most of this was also contributed back to the original project.
+It is a fork of [team-buddies-revival-pc](https://github.com/LostTheCodeInside/team-buddies-revival-pc) by
+[LostTheCodeInside](https://github.com/LostTheCodeInside), who made the first native port: the recompiler, the runtime and its
+renderers, the first online play with its server, the first launcher and two extra maps. This project started from its version
+0.13.0 and keeps its whole history.
 
-Libraries and other people's work used here (SDL3, MoltenVK, Hyllian's xBR, AMD FSR 1, Roboto and more) are in
-[docs/CREDITS.md](docs/CREDITS.md). *Team Buddies* was made by Psygnosis.
+The libraries, fonts and shaders it uses are in [docs/CREDITS.md](docs/CREDITS.md). *Team Buddies* was made by Psygnosis.
 
 ## Licence and legal notice
 
-[GPL-3.0-or-later](LICENSE), like the original project. Code adapted from other projects keeps its own notice
-(`licenses/`). The original game, its data, names and trademarks belong to their owners and are not covered by this
-licence.
+The code is under [GPL-3.0-or-later](LICENSE), like the project it comes from; code adapted from others keeps its own notice in
+`licenses/`.
 
-- This is a fan project. It is not made, endorsed or supported by the game's developer or publishers, or anyone who holds
-  rights to the game.
-- This repository contains **no game data**: no disc image, no files from the disc, no graphics, sound, music or movies.
-  A game you build holds the game's program translated to native code, and reads everything else from your disc image
-  at every start.
-- To play you need your own copy of the disc.
-- The project sells nothing.
+This is an unofficial fan project, not made, endorsed or supported by the game's developer, publishers or rights holders, and it
+sells nothing. The repository holds no game data: no disc image and no files, graphics, sound, music or movies from the disc. The
+original game, its data, names and trademarks belong to their owners and are not covered by this licence.
