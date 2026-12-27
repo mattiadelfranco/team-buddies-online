@@ -60,6 +60,17 @@ int look_of(u32 kind) {
     case 5: case 39: return K_SUPERB;
     case 31: case 38: return K_CYBORG;
     case 33: case 37: return K_NINJA;
+    case 6: return K_ESKIMO;
+    case 7: return K_LEGION;
+    case 8: return K_FARMER;
+    case 9: return K_SHEPHERD;
+    case 10: return K_YETI;
+    case 11: case 30: return K_BAYWATCH;
+    case 12: return K_TARZAN;
+    case 16: return K_HIKER;
+    case 35: return K_HOSTAGE;
+    case 44: case 51: case 56: return K_SCIENTIST; // 44: in the ice
+    case 53: return K_ALIEN;
     }
     return -1;
 }
@@ -105,13 +116,16 @@ bool hd_buddies() {
 
 void hd_buddy_unit(u32 u) {
     s_unit = HdBuddy();
-    if (!hd_buddies() || u < units() || (u - units()) % UNIT_SIZE || (u - units()) / UNIT_SIZE >= 64) return;
+    if (!hd_buddies() || !u) return;
+    // the maps' and missions' characters are in tables of their own, whose records begin as these do; other objects have no such pointers, or none of the parts
+    const bool ours = u >= units() && (u - units()) / UNIT_SIZE < 64;
+    if (ours && (u - units()) % UNIT_SIZE) return;
+    auto known = [ours](u32 a) { return ours ? a != 0 : (a & 0x7FE00000) == 0 && (a & 0x1FFFFF) > 0xFFFF && !(a & 3); };
     const u32 kind_at = mem_read32(u + 284), team_at = mem_read32(u + 792);
-    if (!kind_at || !team_at) return;
+    if (!known(kind_at) || !known(team_at)) return;
     const u32 kind = mem_read32(kind_at), team = mem_read32(team_at), marks = mem_read32(u + 200), state = mem_read32(u + 264);
     int look = look_of(kind);
     if (look < 0 || team > 9) return;
-    if ((marks & 8) || mem_read16(u + 206) >= 118) return; // seen through: as the game shows it, no more and no less
     const u64 now = g_dbg_frames;
     const int full = (s16)mem_read16(u + 176), health = full - (s16)mem_read16(u + 178);
     Mind& m = s_minds[u];
@@ -123,7 +137,7 @@ void hd_buddy_unit(u32 u) {
         if (fresh) m.speed = 0; else m.speed += (std::hypot(x - m.x, z - m.z) / (float)passed - m.speed) * .3f;
         m.x = x; m.z = z;
     }
-    const bool dying = state & 0x100, frozen = mem_read32(u + 80) & 0x400, burning = (marks & 0x30000) == 0x10000, killed_cold = dying && (marks & 0x30000) == 0x20000;
+    const bool dying = state & 0x100, frozen = kind == 44 || mem_read32(u + 80) & 0x400, burning = (marks & 0x30000) == 0x10000, killed_cold = dying && (marks & 0x30000) == 0x20000;
     if (mem_read8(u + 77) == 1 && mem_read8(u + 76)) m.hit = now + PAIN;
     if (health > m.health && !dying) m.healed = now + RELIEF;
     m.health = health;
@@ -175,11 +189,15 @@ const u8 (&hd_buddy_team(int colour))[2][3] { return TEAMS[colour]; }
 HdBuddy hd_buddy_part(u32 hash) {
     static const std::unordered_map<u32, HdBuddy::Part> K = {
         {0x58A7154Fu, HdBuddy::BODY}, {0x2126A4A5u, HdBuddy::BODY},                   // near and far
+        {0x069D5D9Au, HdBuddy::BODY}, {0x0C26CA43u, HdBuddy::BODY},                   // the legionnaire's, the hiker's
         {0x3341D8B1u, HdBuddy::HAND}, {0xE0AFB759u, HdBuddy::HAND_LEFT}, {0xA682F90Eu, HdBuddy::HAND}, {0x8DFFB259u, HdBuddy::HAND_LEFT},
         {0xC5B1B13Fu, HdBuddy::HIDDEN}, {0x6A7A588Cu, HdBuddy::HIDDEN},               // the fingers
         {0xC9389BBEu, HdBuddy::HIDDEN}, {0x796131BAu, HdBuddy::HIDDEN},               // the heels
+        {0x0D49FFEEu, HdBuddy::HIDDEN},
         {0xE2C37105u, HdBuddy::BOOT}, {0x0F655184u, HdBuddy::BOOT_LEFT},
         {0xAEA6E7EBu, HdBuddy::BOOT_FAR}, {0xB6AF6DF9u, HdBuddy::BOOT_FAR_LEFT},      // whole, where the heel is
+        {0xB41B5740u, HdBuddy::HAND}, {0x28413590u, HdBuddy::HAND_LEFT}, {0xCBCDE85Cu, HdBuddy::BOOT}, {0x945AF377u, HdBuddy::BOOT_LEFT}, // the hiker's own
+        {0x836956C5u, HdBuddy::HIDDEN}, {0x18E15095u, HdBuddy::HIDDEN}, {0x189C3C8Eu, HdBuddy::HIDDEN}, {0xEEDE5566u, HdBuddy::HIDDEN},
     };
     if (!s_unit.unit) return HdBuddy();
     auto k = K.find(hash);
@@ -284,7 +302,7 @@ const Area& area(int op) {
 }
 
 // ---------------------------------------------------------------- things worn, hands, feet: flat faces
-struct Thing { u32 colour; float low; std::vector<V3> v, out; std::vector<std::array<int, 3>> t; std::vector<V3> n; u16 ink, seen, back; }; // ink: where its corners begin among its Things'; seen, back: its triangles', three each
+struct Thing { u32 colour; float low; std::vector<V3> v, out; std::vector<std::array<int, 3>> t; std::vector<V3> n; u16 ink, seen, back; bool on = false; }; // on: it lies on the one before it. ink: where its corners begin among its Things'; seen, back: its triangles', three each
 struct Things { std::vector<Thing> all; HdSolid solid; };
 template <class F> Thing thing(const Solid& s, float low, F place) {
     Thing o{s.colour, low, {}, {}, {}, {}, 0, 0, 0};
@@ -312,7 +330,7 @@ void finish(Things& o, bool worn) { // its corners for the graphics card: colour
         o.solid.points.push_back(solid_point({p[0], p[1], p[2]}, {q[0], q[1], q[2]}, {r[0], r[1], r[2]}, {(u8)c.r, (u8)c.g, (u8)c.b}, low, kind));
     };
     for (Thing& t : o.all) {
-        const int kind = !worn ? SOLID_CLOTH : t.colour == 0x1000000 ? SOLID_CLOTH + 1 : SOLID_OWN;
+        const int kind = !worn && !t.on ? SOLID_CLOTH : t.colour == 0x1000000 ? SOLID_CLOTH + 1 : SOLID_OWN;
         const Rgb c = kind == SOLID_OWN ? rgb(t.colour) : Rgb{255, 255, 255};
         t.ink = (u16)o.solid.points.size();
         for (size_t i = 0; i < t.v.size(); i++) put(t.v[i], {0, 0, 0}, t.out[i], {13, 13, 14}, 0, SOLID_INK);
@@ -346,7 +364,7 @@ const Things& limb(HdBuddy::Part part) {
         return o;
     }
     const bool left = part == HdBuddy::BOOT_LEFT || part == HdBuddy::BOOT_FAR_LEFT, far_ = part == HdBuddy::BOOT_FAR || part == HdBuddy::BOOT_FAR_LEFT;
-    a.push_back(thing(BOOT_SOLE, .45f, [=](const float* p) {
+    auto place = [=](const float* p) {
         V3 q = {42 + p[2] * UNIT, 30 - p[1] * UNIT, (left ? -2.f : 2.f) + p[0] * UNIT};
         if (!far_) return q;
         // from where the toes are to where the heel is, standing
@@ -358,7 +376,11 @@ const Things& limb(HdBuddy::Part part) {
         for (int r = 0; r < 3; r++) w[r] = TOES[left][r][0] * v[0] + TOES[left][r][1] * v[1] + TOES[left][r][2] * v[2] + OFF[left][r];
         for (int c = 0; c < 3; c++) o[c] = HEEL[left][0][c] * w[0] + HEEL[left][1][c] * w[1] + HEEL[left][2][c] * w[2];
         return V3{o[0], o[1], o[2]};
-    }));
+    };
+    a.push_back(thing(SOLE, .45f, place));
+    a.push_back(thing(BOOT, .45f, place));
+    a.push_back(thing(GLINT, GLINT.low, place));
+    a.back().on = true;
     finish(o, false);
     return o;
 }
@@ -454,7 +476,7 @@ void put_things(const View& v, const std::vector<const Things*>& sets, int body,
     static std::vector<Near_> faces;
     static std::vector<int> back; // painted first: folds of a thin thing leave no gaps
     order.clear();
-    for (const Things* a : sets) for (const Thing& t : a->all) { float d = 0; for (V3 p : t.v) d += v.lift(p).w; order.push_back({d / (float)t.v.size(), &t, &a->solid}); }
+    for (const Things* a : sets) for (const Thing& t : a->all) { float d = 0; for (V3 p : t.v) d += v.lift(p).w; order.push_back({t.on ? order.back().d : d / (float)t.v.size(), &t, &a->solid}); }
     std::stable_sort(order.begin(), order.end(), [](const Far_& x, const Far_& y) { return x.d > y.d; });
     const HdSolid* was = nullptr;
     for (const Far_& f : order) {
@@ -473,7 +495,7 @@ void put_things(const View& v, const std::vector<const Things*>& sets, int body,
             if (!here(c)) continue;
             if (dot(t.n[i], v.eye - t.v[(size_t)c[0]]) > 0) faces.push_back({deep[(size_t)c[0]] + deep[(size_t)c[1]] + deep[(size_t)c[2]], (int)i});
             else {
-                if (v.k > 0) for (int k : c) out.order.push_back((u16)(t.ink + k));
+                if (v.k > 0 && !t.on) for (int k : c) out.order.push_back((u16)(t.ink + k));
                 if (body) back.push_back((int)i);
             }
         }

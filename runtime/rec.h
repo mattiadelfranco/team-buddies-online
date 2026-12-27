@@ -444,6 +444,10 @@ REC_API void hd_fx_puff_end(CPU* c);
 REC_API void hd_fx_beam(CPU* c);
 REC_API void hd_fx_beam_end(CPU* c);
 REC_API void hd_fx_shots_end(CPU* c);
+REC_API void hd_fx_shard(CPU* c); // a piece of what blew up, a needle, a flag's cloth
+REC_API void hd_fx_dart(CPU* c);
+REC_API void hd_fx_banner(CPU* c);
+REC_API void hd_fx_piece_end(CPU* c);
 REC_API void hd_fx_landed(u32 crate);
 // hd_over.cpp: a mark over a thing begins and ends: what a talking buddy says; a sprite of the game's list (the button over a
 // vehicle, an order, the item a pad makes); the binoculars' corners; the health of the one a medic or a mechanic aims at

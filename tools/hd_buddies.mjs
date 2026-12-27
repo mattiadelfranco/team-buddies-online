@@ -76,13 +76,14 @@ class Geo { setAttribute(n, a) { this.v = a.a; } setIndex(i) { this.i = [...i]; 
 const T = { Vector3: V3, Group, BufferGeometry: Geo, Float32BufferAttribute: class { constructor(a) { this.a = [...a]; } } };
 let src = fs.readFileSync(SRC, 'utf8').replace(/^import .*$/gm, '').replace(/export const/g, 'const').replace(/export \{.*$/gm, '');
 const cutout = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw Error('not found: ' + a); src = src.slice(0, i) + src.slice(j); };
-cutout('const hullM=', 'const flatten='); cutout('const flatten=', 'const loft='); cutout('const geo=(()', 'const foot='); cutout('const crateT=', 'const surf=' in {} ? '' : '// things worn'); cutout('// o: kind, team', 'const FX=');
+cutout('const hullM=', 'const flatten='); cutout('const flatten=', 'const loft='); cutout('const geo=(()', 'const SHOE='); cutout('const crateT=', 'const surf=' in {} ? '' : '// things worn'); cutout('// o: kind, team', 'const FX=');
 src = src.slice(0, src.indexOf('const FX=')).replace("c===TEAM.yellow[0]?'#f4f4f0':undefined", "'@VEE'").replaceAll("c===TEAM.yellow[0]?'#f4f4f0':undefined", "'@VEE'");
 src = src.replace(/const surf=[^\n]*\n/, m => m); if (!/const surf=/.test(src)) throw Error('surf');
-const { PIC, FACE, WEAR, slit, palmG, thumbG, bootG, TEAM, loft, ring, surf, INK } = new Function('T', 'part', 'lit', src + '\nreturn {PIC,FACE,WEAR,slit,palmG,thumbG,bootG,TEAM,loft,ring,surf,INK};')(T, (geo, mat) => ({ geo, mat, position: new V3, rotation: new V3, scale: new V3(1, 1, 1), children: [] }), o => o);
+const { PIC, FACE, WEAR, slit, palmG, thumbG, bootG, soleG, glintG, TEAM, loft, ring, surf, INK } = new Function('T', 'part', 'lit', src + '\nreturn {PIC,FACE,WEAR,slit,palmG,thumbG,bootG,soleG,glintG,TEAM,loft,ring,surf,INK};')(T, (geo, mat) => ({ geo, mat, position: new V3, rotation: new V3, scale: new V3(1, 1, 1), children: [] }), o => o);
 
 // ------------------------------------------------------------ all pictures
-const KINDS = ['trooper', 'hurt', 'commando', 'ninja', 'medic', 'stealth', 'superb', 'cyborg'];
+const KINDS = ['trooper', 'hurt', 'commando', 'ninja', 'medic', 'stealth', 'superb', 'cyborg', // and the characters of the maps and missions
+  'eskimo', 'legion', 'farmer', 'shepherd', 'yeti', 'baywatch', 'tarzan', 'hiker', 'hostage', 'scientist', 'alien'];
 const FACES = ['calm', 'smirk', 'happy', 'focus', 'angry', 'scream', 'pain', 'sad', 'worry', 'laugh', 'cold', 'effort', 'sleep', 'ko'];
 const BLINKS = ['calm', 'smirk', 'happy', 'focus']; // the faces at rest, with the eyes shut for a moment
 const names = [...FACES, ...BLINKS.map(b => b + '_blink')];
@@ -113,7 +114,7 @@ worn.push([[-76, .70, .46], [-104, .72, .62], [-140, .70, .44], [178, .72, .6], 
 // what is inside the body comes out to its side: all of it is drawn before the body or after it
 const wide = y => { const a = 1.28 - .72, b = -1.28 + .72 * .72, t = y > a ? (y - a) / .72 : y < b ? (b - y) / (.72 * .72) : 0; return .72 * Math.sqrt(Math.max(0, 1 - t * t)); };
 for (const w of worn) for (const o of w) o.v = o.v.map(([x, y, z]) => { const r = Math.hypot(x, z), k = Math.max(1, (wide(y) + .004) / Math.max(r, .001)); return [x * k, y, z * k]; });
-const plain = [palmG, thumbG, bootG].map(g => { const v = []; for (let i = 0; i < g.v.length; i += 3) v.push(g.v.slice(i, i + 3)); return { v, i: g.i }; });
+const plain = [palmG, thumbG, bootG, soleG, glintG].map(g => { const v = []; for (let i = 0; i < g.v.length; i += 3) v.push(g.v.slice(i, i + 3)); return { v, i: g.i, ...(g === glintG && { c: '#e8ecf4', a: .9 }) }; });
 
 // ------------------------------------------------------------ out
 const token = { '@TEAM': 1, '@DARK': 2, '@VEE': 3, '@FACE': 4, '@COLD': 5 };
@@ -144,6 +145,6 @@ static const float SOLID_V[] = {\n${rows(WV, 24)}};
 static const u16 SOLID_I[] = {\n${rows(WI)}};
 static const Solid WORN[] = {\n${rows(WP, 4)}};
 static const u16 WORN_OF[KIND_PICS + 1][2] = {${WK}};
-static const Solid PALM = ${own[0]}, THUMB = ${own[1]}, BOOT_SOLE = ${own[2]};
+static const Solid PALM = ${own[0]}, THUMB = ${own[1]}, BOOT = ${own[2]}, SOLE = ${own[3]}, GLINT = ${own[4]};
 `);
 console.log(`${ops.length} paint ops for ${pics.length} pictures, ${P.length / 2} points, ${I.length / 3} triangles, ${WP.length} solids, ${(fs.statSync(OUT).size / 1024) | 0} KB of text`);

@@ -17,6 +17,7 @@
 #include "hd_world.h"
 #include "region.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <map>
@@ -80,6 +81,9 @@ std::unordered_set<int> s_inked;                        // models whose ink is d
 // would cover ink drawn before the first one. A model's faces wait for the last such square that touches it.
 std::unordered_set<u32> s_held;                         // packets not drawn in their place...
 std::unordered_map<u32, std::vector<u32>> s_after;      // ...but after this packet
+std::unordered_map<u32, std::vector<u32>> s_before;     // see-through models: hd_src_before()
+std::unordered_map<u32, std::array<u32, 2>> s_veils;    // hd_src_veil()
+std::unordered_set<int> s_veiled;
 const std::vector<u32> NONE;
 
 struct Box { int x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20); };
@@ -103,6 +107,20 @@ void grow(Box& b, u32 addr) { // by the polygons of a packet
 
 struct Hold { size_t first, until; u32 last; Box box; int obj; }; // a model that waits: from and to where, its last packet
 std::vector<Hold> s_holds;
+// A model the game draws see-through as a whole (who is hidden, their vehicle): every face half and half with what is behind it
+bool see_through(const std::vector<u32>& packets) {
+    bool some = false;
+    for (u32 addr : packets) {
+        const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
+        if (!cnt) continue;
+        const u32 cmd = mem_read32(0x80000000u | (addr + 4)) >> 24;
+        if ((cmd & 0xE0) != 0x20) continue;
+        if (!(cmd & 2)) return false;
+        if (cmd & 4 && mem_read32(0x80000000u | (addr + 4 + (3 + (cmd >> 4 & 1) + 1) * 4)) >> 21 & 3) return false; // it adds, or takes away
+        some = true;
+    }
+    return some;
+}
 struct Entry { u32 addr; int obj; }; // the list's ground (obj 0) and models, in order
 struct Drawn { size_t order; u32 addr; };
 // Who sits in a turret: the game sorts their faces and its own, and the drawing goes where one of its faces did. Their feet come
@@ -447,6 +465,7 @@ void hd_src_object(u32 object) {
 }
 
 void hd_src_part() {
+    hd_fx_item_part();
     if (!s_view || !s_obj) return;
     if (!s_depth++) s_open = prim_pos();
 }
@@ -560,6 +579,9 @@ void hd_src_list(u32 addr) {
     s_backs.clear();
     s_hidden.clear();
     s_holds.clear();
+    s_before.clear();
+    s_veils.clear();
+    s_veiled.clear();
     hd_fx_list();
     if (s_built.empty() && s_spans.empty() && s_far.empty()) return;
     std::sort(s_spans.begin(), s_spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
@@ -609,7 +631,7 @@ void hd_src_list(u32 addr) {
                     if (s->ink != s->obj) s_models[s->ink].push_back(addr);
                     const int m = hd_model_of(addr);
                     s_list[addr].model = m;
-                    if (m >= 0 && !(mem_read32(0x80000000u | (addr + 4)) >> 24 & 2)) faces[m].push_back({order.size(), addr});
+                    if (m >= 0) faces[m].push_back({order.size(), addr});
                     order.push_back({addr, s->obj});
                     if (bool sunk; hd_model_hill(addr, sunk)) { if (sunk) sunk_ones.push_back(addr); else hill = addr; }
                 } else {
@@ -626,6 +648,17 @@ void hd_src_list(u32 addr) {
         }
         if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
         addr = hdr & RAM_MASK & ~3u;
+    }
+    std::vector<int> veils;
+    for (const auto& m : s_models)
+        if (!m.second.empty() && s_list[m.second.front()].obj == m.first && see_through(m.second)) { // not by the ink of a part
+            veils.push_back(m.first);
+            for (u32 a : m.second) { s_list[a].veil = true; if (s_list[a].model >= 0) s_veiled.insert(s_list[a].model); }
+        }
+    for (auto m = faces.begin(); m != faces.end();) { // else the see-through ones do not count
+        std::vector<Drawn>& f = m->second;
+        if (!s_veiled.count(m->first)) f.erase(std::remove_if(f.begin(), f.end(), [](const Drawn& d) { return mem_read32(0x80000000u | (d.addr + 4)) >> 24 & 2; }), f.end());
+        m = f.empty() ? faces.erase(m) : std::next(m);
     }
     // the port's drawing goes where the model's last face went; a weapon's, which lies between a head and a hand, in the middle
     // and what goes around a body in two halves, before it and after
@@ -715,6 +748,17 @@ void hd_src_list(u32 addr) {
     std::unordered_map<int, size_t> in;
     hd_fx_inside([&](u32 at, int obj) { size_t& i = in[obj]; i = std::max(i, effects[at]); });
     if (hd_ink() > 0) hold_models(order, in);
+    for (int obj : veils) { // all of one at a time, where its last face is: it is drawn whole, then what was there comes through
+        const std::vector<u32>& p = s_models[obj];
+        const u32 last = p.back();
+        for (u32 a : p) {
+            s_veils[a] = {p.front(), last};
+            if (a == last) continue;
+            if (!s_held.insert(a).second) for (auto& w : s_after) w.second.erase(std::remove(w.second.begin(), w.second.end(), a), w.second.end());
+            s_before[last].push_back(a);
+        }
+        for (Hold& h : s_holds) if (h.obj == obj) h.last = last;
+    }
     // a view's first packet may be one of those that wait: the backdrop does not wait with it
     std::unordered_map<u32, HdView> backs;
     for (const auto& b : s_backs) {
@@ -805,6 +849,18 @@ const std::vector<u32>& hd_src_after(u32 addr) {
     auto a = s_after.find(addr);
     return a == s_after.end() ? NONE : a->second;
 }
+
+const std::vector<u32>& hd_src_before(u32 addr) {
+    if (s_before.empty()) return NONE;
+    auto b = s_before.find(addr);
+    return b == s_before.end() ? NONE : b->second;
+}
+const u32* hd_src_veil(u32 addr) {
+    if (s_veils.empty()) return nullptr;
+    auto v = s_veils.find(addr);
+    return v == s_veils.end() ? nullptr : v->second.data();
+}
+bool hd_src_veiled(int which) { return s_veiled.count(which) != 0; }
 
 const std::vector<u32>& hd_src_model(int obj) { return s_models[obj]; }
 

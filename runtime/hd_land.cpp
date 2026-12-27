@@ -2138,8 +2138,8 @@ void paint(int x, int z, int out, HdPiece& piece) {
                 const float left = -bank(-1), right = bank(1);
                 auto at = [&](float across, float down) { return V2{o.x + side.x * across + up.x * (0.35f - down) - x, o.z + side.z * across + up.z * (0.35f - down) - z}; }; // down: from that square's middle
                 auto lit = [&](V2 q) { const float c = (q.x + x - o.x) * side.x + (q.z + z - o.z) * side.z; return calm(at(c, 0.36f)); }; // as where it joins the river
-                auto tone = [&](V2 q, float deep) { return mul(liquid_tone(s.mats[(size_t)r], deep, q.x + x, q.z + z), lit(q) * (0.35f + 0.65f * smooth(-0.75f, -0.35f, -((q.x + x - a - 0.5f) * up.x + (q.z + z - b - 0.5f) * up.z)))); };
-                auto strip = [&](float c, float d, Rgb e) { p.flat({at(c, -0.54f), at(d, -0.54f), at(d, 0.35f), at(c, 0.35f)}, e); };
+                auto tone = [&](V2 q, float deep) { return mix({24, 16, 17}, mul(liquid_tone(s.mats[(size_t)r], deep, q.x + x, q.z + z), lit(q)), smooth(-0.85f, -0.4f, -((q.x + x - a - 0.5f) * up.x + (q.z + z - b - 0.5f) * up.z))); }; // lost in the dark
+                auto strip = [&](float c, float d, Rgb e) { p.flat({at(c, -0.2f), at(d, -0.2f), at(d, 0.35f), at(c, 0.35f)}, e); };
                 for (int way = -1; way < 2; way += 2) { // its banks, down to the foot of the wall
                     const int e = a + (int)side.x * way, f = b + (int)side.z * way;
                     const float edge = way < 0 ? left : right;
