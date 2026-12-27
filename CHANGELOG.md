@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- Launcher: the website's logo, and the buddies as they are in HD now: the original faces, the game's team colours, new shoes.
 - Windows: the game always draws with **SDL on Direct3D 12** now, the same way of drawing as on Mac and Linux; the Direct3D 11
   renderer and the *Graphics system* choice in the launcher are gone. Where Direct3D 12 does not start the game goes on by itself with
   Vulkan, with the same picture and HD. A PC with neither shows the original picture, without high resolution and HD, and says so.

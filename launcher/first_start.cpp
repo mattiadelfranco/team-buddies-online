@@ -198,7 +198,7 @@ FirstStartAsk first_start_draw(int& language) {
     look::art("crates_pile", {18, H - 210, 180, 150});
     look::art(s_page == PG_READY ? "buddy_cheer" : "bot", {W - 188, H - 210, 164, 150});
     look::use_night();
-    look::art("logo", {W / 2 - 120, 10, 240, 88});
+    look::art("logo", {W / 2 - 120, 4, 240, 97});
     steps(s_page == PG_READY ? 2 : s_page == PG_MAKING || s_page == PG_FAILED ? 1 : 0);
     const float top = 192;
     if (s_page == PG_DISC) {

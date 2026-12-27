@@ -819,7 +819,7 @@ static void nav() {
     }
     look::land(at, kNavW, kFooterH); // the page's ground comes out to its item
     look::use_night();
-    look::art("logo", {20, 18, 208, 78});
+    look::art("logo", {12, 6, 224, 98});
     line(32, rects[4].y - 5.5f - 2 * roomy, kNavW - 32, rects[4].y - 5.5f - 2 * roomy, col::outline_variant, 2);
     for (int i = 0; i < 7; i++) {
         const Item& it = items[i];
