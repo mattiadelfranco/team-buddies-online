@@ -197,7 +197,7 @@ bool eye_of(const Seen& s, double (&eye)[3]) { // where the camera is, from the 
     }
     return true;
 }
-bool all_white(u16 clut) { // hit: every colour of the palette is white for a moment
+bool all_white(u16 clut) { // hit, or giving an order: every colour of the palette is white for a moment
     const u16* p = gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16;
     for (int i = 1; i < 16; i++) if ((p[i] & 0x7FFF) != 0x7FFF) return false;
     return true;
@@ -293,6 +293,8 @@ const HdBuddy* hd_model_shown(int which, float line_w, int view) {
     b.ox = s.ox; b.oy = s.oy; b.h = s.h; b.wide = s.wide; b.line = line_w;
     b.light[0] = s_light.x; b.light[1] = s_light.y; b.light[2] = s_light.z;
     b.white = b.part == HdBuddy::BODY && all_white(s.clut);
+    // the light says which: white for a hit, red to attack, green to defend, yellow to build (800BCB74); 0x80 of it is a colour in full
+    if (b.white) for (int i = 0; i < 3; i++) b.flash[i] = (u8)std::min((s.col >> 8 * i & 255) * 255 / 128, 255u);
     b.colour = s.col == 0xB2B2B2 ? 0xFFFFFF : s.col == 0x191919 ? 0x2A2626 : s.col;
     return &b;
 }
