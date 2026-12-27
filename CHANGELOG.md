@@ -10,6 +10,8 @@
 - `timing.txt` and the FPS counter no longer have the graphics card's own time, which SDL does not report.
 
 ### Fixed
+- The battle's menu in the story and in local battles was shown at less than half the screen's rate, so moving through it
+  looked choppy on any PC; it now follows the screen, and a change no longer paints its whole panel again.
 - Story: the missions that count something (*That's Rubbish* and seven more) show their counter again, with a picture of what they
   count. Its number was written over the ammunition's, which looked as if it never ran down.
 - HD graphics: the rubbish of *That's Rubbish* is four different things again, as in the original, instead of four bells.
