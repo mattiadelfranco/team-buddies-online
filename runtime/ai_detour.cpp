@@ -261,6 +261,8 @@ u32 ai_detour(u32 unit, u32 from, u32 to, u32 out) {
     s32 next = way[last];
     for (size_t i = 0; i < last; i++)
         if (clear(start, way[i])) { next = way[i]; break; }
+    // a straight way to the goal is the game's to walk: only so does it end where the buddy's weapon reaches
+    if (next == best && best_far < (s64)CELL * CELL) return 0;
     mem_write16(out, (u16)g.at_x(next));
     mem_write16(out + 2, mem_read16(from + 2));
     mem_write16(out + 4, (u16)g.at_z(next));
