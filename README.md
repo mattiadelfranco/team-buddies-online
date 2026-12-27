@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://www.tbonline.it"><img src="docs/images/banner.png" width="100%" alt="Team Buddies Online: the logo on a camouflage plate, among buddies, a turret and a tank"></a>
+  <a href="https://www.tbonline.it"><img src="docs/images/banner.png" width="100%" alt="Team Buddies, online and level editor: the logo on a camouflage plate and three little robots building with crates"></a>
 </p>
 
 <h3 align="center">Stack crates. Break the pile. Use whatever falls out.</h3>
