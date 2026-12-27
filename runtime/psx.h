@@ -578,7 +578,7 @@ bool netplay_leave(const char* reason = ""); // leave the session: the game rest
 bool netplay_needs_leave();    // a session (or what it left: its settings, the host's cards) is on
 bool netplay_lobby_held();     // a waiting room from the command line is open: the test scripts wait for the session
 // Discord Rich Presence (discord.cpp)
-void discord_start();     // once, after the settings are read
+void discord_start(int argc, char** argv); // once, after the settings are read
 void discord_tick();      // every vblank, on the game thread
 void netplay_sync();      // at every frame boundary, after local input was read into g_pads[0]
 void netplay_shutdown();  // tell the peer, restore local settings

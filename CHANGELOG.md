@@ -7,6 +7,10 @@
   launcher changes at once. During online play the port's notices and the match's menu are in it too. *Ask every time* is gone
   from it. The patch notes, the names of maps and weapons and the level editor stay in English.
 
+### Changed
+- **Discord status**: it says *Team Buddies Online*, starts when the launcher opens and tells an online room, Offline Battle and Story
+  Mode apart, with links to the website and the Discord server. The time goes on from the launcher to the game and back.
+
 ### Fixed
 - The game starts in the **language chosen in the launcher**, also with a story saved in another one: the save's language took its
   place. With three or four local players it no longer goes to English either. Online: every player needs this version.
