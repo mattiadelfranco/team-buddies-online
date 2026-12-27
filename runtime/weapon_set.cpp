@@ -10,6 +10,7 @@
 #include <cstring>
 #include <map>
 #include "rec.h"
+#include "region.h"
 #include "settings.h"
 #include "tbmap.h"
 
@@ -21,6 +22,8 @@ const int WEAPONS = 89, SHOTS = 82, WEAPON_WORDS = 25, SHOT_WORDS = 27, CLASS = 
 const int SOUND = -2, LASTING = -3, UPGRADED = -4, THROWN = -5;   // THROWN: weapon_set_thrown
 // and of a shot: the shots whose effects it has, which the game picks by the shot's number (weapon_set_effect)
 const int TRAIL = -6, LAUNCH = -7, END = -8;
+// and the folder of the game's files a weapon looks like (weapon_set_weapon)
+const int FOLDER = -9, FOLDERS = 62;
 const u32 MAX_SET_BYTES = 1u << 20;
 
 struct Field { const char* name; int word, low, high; };
@@ -34,6 +37,7 @@ const Field k_weapon[] = {
     {"ai_value", 23, 0, 32767},          {"ai_distance", 24, 0, 32767},      {"sounds_like", SOUND, 0, WEAPONS - 1},
     {"lasting_sound", LASTING, 0, 1},    {"upgraded", UPGRADED, 0, 1},
     {"thrown", THROWN, 0, 1},
+    {"model_folder", FOLDER, 0, FOLDERS - 1},
 };
 // a shot's record
 const Field k_shot[] = {
@@ -52,6 +56,12 @@ Changes s_weapons, s_shots;               // the set of the settings
 Changes s_level_weapons, s_level_shots;   // the set of the level that is picked
 bool s_level;                             // that level has one
 Changes s_session_weapons, s_session_shots;   // the set of the online session: the host's
+// A toy, what a crate makes, as the set has it: the weapon it is (-1: the game's), its picture among the game's toy
+// pictures (-1: the game's), its name in the game's three languages (empty: the game's)
+struct Toy { int weapon = -1, icon = -1; std::string name[3]; };
+using Toys = std::map<int, Toy>;
+const int TOYS = 180, NAME_LETTERS = 28;   // a name's 32 bytes in the game: "_C", the name, a line's end, a zero
+Toys s_toys, s_level_toys, s_session_toys;   // of the three sets
 std::vector<u8> s_numbers;                // the weapons.json of the set of the settings, for an online session
 std::string s_name;
 
@@ -94,16 +104,52 @@ bool children_end(const Changes& shots, std::string& err) {
     return true;
 }
 
+// "toys": the toys a set changes. Only the game's weapon toys can be changed (weapon_set_toys), to another weapon.
+bool read_toys(const tbmap::Json* list, Toys& out, std::string& err) {
+    if (!list) return true;
+    if (list->kind != tbmap::Json::OBJ) { err = "\"toys\" is not an object"; return false; }
+    static const char* const k_names[3] = {"name_en", "name_it", "name_es"};
+    for (const auto& [key, rec] : list->obj) {
+        char* end = nullptr;
+        const long id = strtol(key.c_str(), &end, 10);
+        if (key.empty() || *end || id < 0 || id >= TOYS) { err = "toys: no number " + key; return false; }
+        if (rec.kind != tbmap::Json::OBJ) { err = "toys " + key + " is not an object"; return false; }
+        Toy toy;
+        for (const auto& [name, v] : rec.obj) {
+            const bool whole = v.kind == tbmap::Json::NUM && v.num == (double)(long)v.num;
+            int lang = -1;
+            for (int i = 0; i < 3; i++) if (name == k_names[i]) lang = i;
+            if (name == "weapon") {
+                if (!whole || v.num < 0 || v.num >= WEAPONS) { err = "toys " + key + ": \"weapon\" must be a whole number from 0 to 88"; return false; }
+                toy.weapon = (int)v.num;
+            } else if (name == "icon") {
+                if (!whole || v.num < 36 || v.num > 62) { err = "toys " + key + ": \"icon\" must be a whole number from 36 to 62"; return false; }
+                toy.icon = (int)v.num;
+            } else if (lang >= 0) {
+                bool ok = v.kind == tbmap::Json::STR && !v.str.empty() && v.str.size() <= (size_t)NAME_LETTERS;
+                for (const char ch : v.str) if (ch < 32 || ch > 126) ok = false;
+                if (!ok) { err = "toys " + key + ": \"" + name + "\" must be 1 to 28 plain letters, digits or signs"; return false; }
+                toy.name[lang] = v.str;
+            } else { err = "toys " + key + ": no field \"" + name + "\""; return false; }
+        }
+        out[(int)id] = toy;
+    }
+    return true;
+}
+
 // weapons.json: the numbers a set changes
-bool read_numbers(const std::vector<u8>& numbers, Changes& weapons, Changes& shots, std::string& err) {
+bool read_numbers(const std::vector<u8>& numbers, Changes& weapons, Changes& shots, std::string& err, Toys* toys = nullptr) {
+    Toys none;
+    if (!toys) toys = &none;
     tbmap::Json w;
     if (!tbmap::json_read(std::string(numbers.begin(), numbers.end()), w) || w.kind != tbmap::Json::OBJ) { err = "weapons.json is not JSON"; return false; }
     return read_records(w.get("weapons"), k_weapon, sizeof k_weapon / sizeof k_weapon[0], WEAPONS, "weapons", weapons, err) &&
-           read_records(w.get("shots"), k_shot, sizeof k_shot / sizeof k_shot[0], SHOTS, "shots", shots, err) && children_end(shots, err);
+           read_records(w.get("shots"), k_shot, sizeof k_shot / sizeof k_shot[0], SHOTS, "shots", shots, err) && children_end(shots, err) &&
+           read_toys(w.get("toys"), *toys, err);
 }
 
 bool read_set(const std::vector<u8>& bytes, Changes& weapons, Changes& shots, std::string& name, std::string& err,
-              std::vector<u8>* kept = nullptr) {
+              std::vector<u8>* kept = nullptr, Toys* toys = nullptr) {
     if (bytes.size() > MAX_SET_BYTES) { err = "larger than 1 MB"; return false; }
     std::vector<std::pair<std::string, std::vector<u8>>> files;
     if (!tbmap::unzip(bytes, files, err)) return false;
@@ -120,7 +166,7 @@ bool read_set(const std::vector<u8>& bytes, Changes& weapons, Changes& shots, st
     if (!format || format->kind != tbmap::Json::NUM || format->num != 1) { err = "a format this version does not read"; return false; }
     if (const tbmap::Json* n = m.get("name"); n && n->kind == tbmap::Json::STR) name = n->str.substr(0, 64);
     if (kept) *kept = *numbers;
-    return read_numbers(*numbers, weapons, shots, err);
+    return read_numbers(*numbers, weapons, shots, err, toys);
 }
 
 // the record at `from` (words of 4 bytes) as the set has it, at `to`
@@ -144,6 +190,7 @@ bool weapon_set_check(const std::vector<u8>& bytes, std::string& err) {
 void weapon_set_init() {
     s_weapons.clear();
     s_shots.clear();
+    s_toys.clear();
     s_numbers.clear();
     const char* env = getenv("TB_WEAPONS");
     const std::string path = env && *env ? env : g_settings.weapon_set;
@@ -157,9 +204,10 @@ void weapon_set_init() {
     }
     std::string err;
     if (bytes.empty()) err = "cannot be read";
-    if (!err.empty() || !read_set(bytes, s_weapons, s_shots, s_name, err, &s_numbers)) {
+    if (!err.empty() || !read_set(bytes, s_weapons, s_shots, s_name, err, &s_numbers, &s_toys)) {
         s_weapons.clear();
         s_shots.clear();
+        s_toys.clear();
         s_numbers.clear();
         plog("weapons: %s not used: %s\n", path.c_str(), err.c_str());
         return;
@@ -181,11 +229,13 @@ bool weapon_set_numbers_ok(const std::vector<u8>& numbers, std::string& err) {
 void weapon_set_session(const std::vector<u8>& numbers) {
     s_session_weapons.clear();
     s_session_shots.clear();
+    s_session_toys.clear();
     std::string err;
     if (numbers.empty()) return;
-    if (!read_numbers(numbers, s_session_weapons, s_session_shots, err)) {   // checked in the waiting room already
+    if (!read_numbers(numbers, s_session_weapons, s_session_shots, err, &s_session_toys)) {   // checked in the waiting room already
         s_session_weapons.clear();
         s_session_shots.clear();
+        s_session_toys.clear();
         return;
     }
     plog("weapons: the session's weapon set, the host's: %zu weapons, %zu shots changed\n", s_session_weapons.size(), s_session_shots.size());
@@ -196,12 +246,14 @@ void weapon_set_session(const std::vector<u8>& numbers) {
 void weapon_set_level(const std::vector<u8>& numbers, const std::string& level) {
     s_level_weapons.clear();
     s_level_shots.clear();
+    s_level_toys.clear();
     s_level = false;
     if (numbers.empty()) return;
     std::string err;
-    if (!read_numbers(numbers, s_level_weapons, s_level_shots, err)) {
+    if (!read_numbers(numbers, s_level_weapons, s_level_shots, err, &s_level_toys)) {
         s_level_weapons.clear();
         s_level_shots.clear();
+        s_level_toys.clear();
         plog("weapons: %s: its weapon set is not used: %s\n", level.c_str(), err.c_str());
     } else plog("weapons: %s: its own weapon set, %zu weapons, %zu shots changed\n", level.c_str(), s_level_weapons.size(), s_level_shots.size());
     s_level = true;   // the level's word on weapons: the set of the settings stays out of its battles, refused or not
@@ -219,10 +271,75 @@ static const std::vector<Change>* changes_of(bool shot, int id) {
     return it == from->end() ? nullptr : &it->second;
 }
 
+static void folders_back();
+
+// the toys of the set a battle is played with (as changes_of)
+static const Toys* toys_now() {
+    return s_level ? &s_level_toys : netplay_active() ? &s_session_toys : g_quick.on ? &s_toys : nullptr;
+}
+
+// ENG 80073FE4 (a0: TOYS.BIN as the game has just read it, a count and 12 bytes a toy: class, number in its class,
+// picture) makes the game's table of toys. A weapon toy of the game's becomes the set's weapon, with its picture.
+void weapon_set_toys(CPU* c) {
+    folders_back();   // a battle begins: the index as the game has it
+    const Toys* toys = toys_now();
+    if (!toys) return;
+    const u32 count = mem_read32(c->r[4]);
+    for (const auto& [id, toy] : *toys) {
+        const u32 at = c->r[4] + 4 + 12 * (u32)id;
+        if ((u32)id >= count || mem_read32(at) != 2) continue;   // 2: a weapon
+        if (toy.weapon >= 0) mem_write32(at + 4, (u32)toy.weapon);
+        if (toy.icon >= 0) mem_write32(at + 8, (u32)toy.icon);
+    }
+}
+
+// The end of ENG 800742E8, which gives the toys of the battle their names in the game's language, 32 bytes each
+// (+16 of a toy's 24 bytes in the table at ENG 800BE820): the set's names over them.
+void weapon_set_names_end(CPU*) {
+    const Toys* toys = toys_now();
+    if (!toys) return;
+    const u32 table = mem_read32(ra(0x800BC32Cu)), count = mem_read32(ra(0x800BC328u)), setting = mem_read32(ra(0x8004A9C4u));
+    const int lang = setting == 2 || setting == 4 ? 2 : setting == 1 || setting == 3 ? 1 : 0;   // as the routine picks its text
+    if (!table) return;
+    for (const auto& [id, toy] : *toys) {
+        const u32 name = (u32)id < count ? mem_read32(table + 24 * (u32)id + 16) : 0;
+        if (!name || toy.name[lang].empty()) continue;
+        const std::string text = "_C" + toy.name[lang] + "\n";   // as the game's own: its mark for a centred line first
+        for (size_t i = 0; i <= text.size(); i++) mem_write8(name + (u32)i, (u8)text.c_str()[i]);
+    }
+}
+
+// A weapon's model in hand, its Buddy's poses and its toy's files are a folder of BUDDIES.DAT, entry FOLDER_ENTRY + the
+// first number of the weapon's record. The game has more folders than weapons that use them. For a weapon the set gives
+// another folder, the entry of its own in the game's copy of the BUDDIES.DAT index (sector and size, 8 bytes an entry)
+// says where the other one is, until the next battle's toys are read (weapon_set_toys).
+static const u32 DAT_INDEX = ra(0x80043B60u), FOLDER_ENTRY = 1059;
+static std::map<u32, std::pair<u32, u32>> s_folder_was;   // the index entries changed, as the game had them
+
+static void folders_back() {
+    for (const auto& [entry, was] : s_folder_was) {
+        mem_write32(DAT_INDEX + 8 * entry, was.first);
+        mem_write32(DAT_INDEX + 8 * entry + 4, was.second);
+    }
+    s_folder_was.clear();
+}
+
+static void folder_from(u32 own, u32 other) {
+    if (own >= (u32)FOLDERS || own == other) return;
+    const u32 at = DAT_INDEX + 8 * (FOLDER_ENTRY + own), from = DAT_INDEX + 8 * (FOLDER_ENTRY + other);
+    const auto was = s_folder_was.find(FOLDER_ENTRY + other);   // the other one's own place, if it was changed too
+    const u32 sector = was != s_folder_was.end() ? was->second.first : mem_read32(from);
+    const u32 size = was != s_folder_was.end() ? was->second.second : mem_read32(from + 4);
+    s_folder_was.emplace(FOLDER_ENTRY + own, std::make_pair(mem_read32(at), mem_read32(at + 4)));
+    mem_write32(at, sector);
+    mem_write32(at + 4, size);
+}
+
 // GAME 801044B4 (a0 the weapon, a1 its record in WEAPONS.BIN): the record with the set's numbers
 void weapon_set_weapon(CPU* c) {
     const std::vector<Change>* changes = changes_of(false, (int)c->r[4]);
     if (!changes) return;
+    for (const Change& ch : *changes) if (ch.word == FOLDER) folder_from(mem_read32(c->r[5]), (u32)ch.value);
     changed(c->r[5], WEAPON_SET_RECORD, WEAPON_WORDS, *changes);
     c->r[5] = WEAPON_SET_RECORD;
 }

@@ -569,6 +569,8 @@ REC_API void weapon_set_thrown(CPU* c);   // GAME 8010BA54
 REC_API void weapon_set_trail(CPU* c);          // GAME 8010BE04
 REC_API void weapon_set_launch_effect(CPU* c);  // ENG 800859BC
 REC_API void weapon_set_end_effect(CPU* c);     // GAME 8010C83C
+REC_API void weapon_set_toys(CPU* c);        // ENG 80073FE4
+REC_API void weapon_set_names_end(CPU* c);   // the end of ENG 800742E8
 REC_API void weapon_set_sound(CPU* c);    // SYS 8004033C
 REC_API void weapon_set_sound_load(CPU* c);   // SYS 8003F8A0
 REC_API void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)

@@ -23,7 +23,8 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8009F798u, "hd_all_sight_end"},
     {"ENG", 0x80094E9Cu, "hd_over_bar_end"},
     // and the effects (hd_effect.cpp): sprite, ring, wave, beam, what flies
-    {"GAME", 0x801044B4u, "weapon_set_weapon_end"},   // a weapon made for a battle: the marks a weapon set gives it
+    {"GAME", 0x801044B4u, "weapon_set_weapon_end"},
+    {"ENG", 0x800742E8u, "weapon_set_names_end"},   // the toys' names: a weapon set's   // a weapon made for a battle: the marks a weapon set gives it
     {"ENG", 0x800A2EF0u, "hd_word_screen_end"},
     {"TUTO", 0x8011C468u, "hd_word_screen_end"},
     {"ENG", 0x800B04D0u, "hd_word_box_end"},
@@ -81,6 +82,7 @@ static Patch k_patches[] = {
     {"GAME", 0x8010BE04u, nullptr, "weapon_set_trail(c);"},
     {"ENG", 0x800859BCu, nullptr, "weapon_set_launch_effect(c);"},
     {"GAME", 0x8010C83Cu, nullptr, "weapon_set_end_effect(c);"},
+    {"ENG", 0x80073FE4u, nullptr, "weapon_set_toys(c);"},   // TOYS.BIN (a0) with a weapon set's toys
     {"SYS", 0x8004033Cu, nullptr, "weapon_set_sound(c);"},   // the weapon (a3) whose sounds are played
     {"SYS", 0x8003F8A0u, "c->r[2] =", "weapon_set_sound_load(c); c->r[2] ="},   // and loaded for the battle (v1)
     // the map's bases and the teams' first units: copies with a base and a row for every team (also on Battle Hill

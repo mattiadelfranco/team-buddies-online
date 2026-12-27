@@ -17,7 +17,7 @@ WEAPON_FIELDS = {
     "launch_speed": (0, 32767), "launch_elevation": (-4096, 4096), "shot": (0, SHOTS - 1),
     "lock_min_distance": (0, 32767), "lock_max_distance": (0, 32767), "shots_per_trigger": (1, 16),
     "fire_on_release": (0, 1), "recoil": (0, 511), "ai_value": (0, 32767), "ai_distance": (0, 32767),
-    "sounds_like": (0, 88), "lasting_sound": (0, 1), "upgraded": (0, 1), "thrown": (0, 1),
+    "sounds_like": (0, 88), "lasting_sound": (0, 1), "upgraded": (0, 1), "thrown": (0, 1), "model_folder": (0, 61),
 }
 SHOT_FIELDS = {
     "class": (1, 7), "acceleration": (-32768, 32767), "gravity": (-32768, 32767), "homing_turn": (0, 32767),
@@ -27,6 +27,8 @@ SHOT_FIELDS = {
     "child_shot": (0, SHOTS - 1), "child_count": (0, 8),
     "trail_like": (0, SHOTS - 1), "launch_effect_like": (0, SHOTS - 1), "end_effect_like": (0, SHOTS - 1),
 }
+TOYS = 180
+TOY_NUMBERS = {"weapon": (0, WEAPONS - 1), "icon": (36, 62)}
 MAX_BYTES = 1 << 20
 
 
@@ -62,6 +64,24 @@ def check(manifest, numbers):
             if at == first or steps > SHOTS:
                 raise ValueError("shots %d: its children come back to it" % first)
             at, steps = child[at], steps + 1
+    toys = numbers.get("toys", {})
+    if not isinstance(toys, dict):
+        raise ValueError('"toys" is not an object')
+    for key, toy in toys.items():
+        if not key.isdigit() or int(key) >= TOYS:
+            raise ValueError("toys: no number %s" % key)
+        if not isinstance(toy, dict):
+            raise ValueError("toys %s is not an object" % key)
+        for name, value in toy.items():
+            if name in TOY_NUMBERS:
+                low, high = TOY_NUMBERS[name]
+                if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+                    raise ValueError('toys %s: "%s" must be a whole number from %d to %d' % (key, name, low, high))
+            elif name in ("name_en", "name_it", "name_es"):
+                if not isinstance(value, str) or not 1 <= len(value) <= 28 or any(not 32 <= ord(ch) <= 126 for ch in value):
+                    raise ValueError('toys %s: "%s" must be 1 to 28 plain letters, digits or signs' % (key, name))
+            else:
+                raise ValueError('toys %s: no field "%s"' % (key, name))
 
 
 def read(path):

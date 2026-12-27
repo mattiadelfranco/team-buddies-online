@@ -8,7 +8,8 @@ import tbweapons_pack as t
 
 class CheckTest(unittest.TestCase):
     def test_good_set(self):
-        t.check({"format": 1, "name": "x"}, {"weapons": {"15": {"start_ammo": 200}}, "shots": {"9": {"damage": 30}}})
+        t.check({"format": 1, "name": "x"}, {"weapons": {"15": {"start_ammo": 200}}, "shots": {"9": {"damage": 30}},
+                                              "toys": {"45": {"weapon": 29, "icon": 39, "name_en": "CROSSBOW", "name_it": "BALESTRA"}}})
 
     def test_refused(self):
         bad = [
@@ -19,6 +20,10 @@ class CheckTest(unittest.TestCase):
             ({"format": 1}, {"shots": {"1": {"damage": 1.5}}}),
             ({"format": 1}, {"shots": {"1": {"child_shot": 2}, "2": {"child_shot": 1}}}),
             ({"format": 1}, {"shots": {"3": {"child_shot": 3}}}),
+            ({"format": 1}, {"toys": {"180": {"weapon": 1}}}),
+            ({"format": 1}, {"toys": {"45": {"weapon": 89}}}),
+            ({"format": 1}, {"toys": {"45": {"name_en": "A NAME TOO LONG FOR THE GAME!"}}}),
+            ({"format": 1}, {"toys": {"45": {"name_fr": "ARBALETE"}}}),
         ]
         for manifest, numbers in bad:
             with self.assertRaises(ValueError):
