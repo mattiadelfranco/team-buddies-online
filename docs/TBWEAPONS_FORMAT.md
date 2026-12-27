@@ -95,8 +95,9 @@ hash of the game's mesh it stands for (eight hex digits, as `hd/hd_arms.dat` has
 have others on the back and for its shot) and given as base64, at most 64 KB. A drawing is a record of `hd/hd_arms.dat`
 (`runtime/hd_arms.cpp` reads it): flat colours, corners, and its faces in a tree that orders them from any side. It lies in
 the mesh's own axes, so the game moves it as it moves the weapon. `python3 tools/hd_arm_obj.py model.obj <hash>` makes one
-from a Wavefront OBJ file, a part in one colour for each material, laid where the port's drawing lies. `hd_colors` applies
-to it too. A drawing the game cannot read leaves the port's own, with a line in the log. Picture only, as the colours.
+from a Wavefront OBJ file, a part in one colour for each material, laid where the port's drawing lies; with
+`--texture picture.png` it paints the model with a picture by the OBJ's texture coordinates, its faces cut into small ones
+in the picture's colours (the HD look draws flat colours, no pictures). `hd_colors` applies to it too. A drawing the game cannot read leaves the port's own, with a line in the log. Picture only, as the colours.
 
 `sounds_like`: which sound variant plays is drawn from the game's
 random numbers, so a set with other sounds may play a battle out differently, the same on every machine.

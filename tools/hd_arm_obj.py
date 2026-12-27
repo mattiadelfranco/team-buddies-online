@@ -2,14 +2,18 @@
 """Makes a weapon set's own HD drawing of a weapon (docs/TBWEAPONS_FORMAT.md, "hd_models") from a Wavefront OBJ file.
 
   hd_arm_obj.py MODEL.obj HASH [--dat hd/hd_arms.dat] [--axes x,y,z] [--scale 1.0] [--no-ink]
+                [--texture PICTURE.png] [--colors 48]
 
 HASH: the game's mesh the drawing stands for, as hd/hd_arms.dat names it (eight hex digits). The model is laid where the
 port's own drawing for that mesh lies: the middle of its box on the middle of that one's, as large as fits in it.
 --axes says which of the model's axes each of the mesh's three is, with a minus to turn one round (default: the longest
 on the longest, and so on). Each material of the OBJ is a part in one flat colour, its Kd in the MTL file beside it.
+--texture paints the model with a picture (PNG, 8 bits, not interlaced) by the OBJ's own texture coordinates: the HD
+look draws flat colours, so the faces are cut into small ones, each in the picture's colour there, of at most --colors
+colours in all; they are cut as small as the record's size allows.
 Prints the line for "hd_models": the hash and the drawing as base64.
 """
-import base64, json, os, struct, sys
+import base64, json, os, struct, sys, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hd_arms
@@ -38,9 +42,125 @@ def boxes(dat):
     return out
 
 
-def read_obj(path):
-    """[(colour "#rrggbb", [triangle of three (x, y, z)]...)...], a part for each material."""
+def read_png(path):
+    """(width, height, rows of (r, g, b) tuples) of a PNG of 8 bits a channel, not interlaced; alpha is left out."""
+    with open(path, "rb") as f:
+        d = f.read()
+    if d[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("the texture is not a PNG file")
+    at, head, pal, packed_ = 8, None, None, b""
+    while at + 8 <= len(d):
+        n, kind = struct.unpack_from(">I4s", d, at)
+        body = d[at + 8:at + 8 + n]
+        at += 12 + n
+        if kind == b"IHDR":
+            head = struct.unpack(">IIBBBBB", body)
+        elif kind == b"PLTE":
+            pal = [tuple(body[i:i + 3]) for i in range(0, len(body) - 2, 3)]
+        elif kind == b"IDAT":
+            packed_ += body
+        elif kind == b"IEND":
+            break
+    if not head:
+        raise ValueError("the texture has no header")
+    w, h, depth, color, _, _, lace = head
+    if depth != 8 or lace or color not in (0, 2, 3, 4, 6) or not 0 < w <= 1024 or not 0 < h <= 1024:
+        raise ValueError("the texture must be a PNG of 8 bits a channel, not interlaced, 1024 pixels at most")
+    n = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color]
+    try:
+        raw = zlib.decompress(packed_)
+    except zlib.error:
+        raise ValueError("the texture is damaged")
+    if len(raw) < h * (1 + w * n):
+        raise ValueError("the texture is cut short")
+    rows, last = [], bytearray(w * n)
+    for y in range(h):
+        kind, line = raw[y * (1 + w * n)], bytearray(raw[y * (1 + w * n) + 1:(y + 1) * (1 + w * n)])
+        for i in range(len(line)):
+            a = line[i - n] if i >= n else 0
+            b = last[i]
+            c = last[i - n] if i >= n else 0
+            if kind == 1:
+                line[i] = (line[i] + a) & 255
+            elif kind == 2:
+                line[i] = (line[i] + b) & 255
+            elif kind == 3:
+                line[i] = (line[i] + (a + b) // 2) & 255
+            elif kind == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+            elif kind:
+                raise ValueError("the texture is damaged")
+        last = line
+        if color == 3:
+            if not pal or max(line) >= len(pal):
+                raise ValueError("the texture's palette is missing")
+            rows.append([pal[v] for v in line])
+        elif color in (0, 4):
+            rows.append([(line[x * n],) * 3 for x in range(w)])
+        else:
+            rows.append([tuple(line[x * n:x * n + 3]) for x in range(w)])
+    return w, h, rows
+
+
+def few(colors, most):
+    """Each of the colours, as one of at most `most`: the boxes of a median cut, each one's mean."""
+    boxes_ = [sorted(set(colors))]
+    wide = lambda b: max(max(c[j] for c in b) - min(c[j] for c in b) for j in range(3)) if len(b) > 1 else -1
+    while len(boxes_) < most:
+        k = max(range(len(boxes_)), key=lambda i: wide(boxes_[i]))
+        b = boxes_[k]
+        if len(b) < 2:
+            break
+        j = max(range(3), key=lambda j: max(c[j] for c in b) - min(c[j] for c in b))
+        b.sort(key=lambda c: c[j])
+        boxes_[k:k + 1] = [b[:len(b) // 2], b[len(b) // 2:]]
+    out = {}
+    for b in boxes_:
+        mean = tuple(round(sum(c[j] for c in b) / len(b)) for j in range(3))
+        for c in b:
+            out[c] = mean
+    return out
+
+
+def painted(tris, picture, step, most):
+    """The textured triangles [((x, y, z), (u, v)) * 3] as parts in flat colours: cut until no side is longer than `step`
+    pixels of the picture, each piece in the picture's colour at its middle."""
+    w, h, rows = picture
+    at = lambda u, v: rows[min(h - 1, max(0, int((1 - min(max(v, 0), 1)) * h)))][min(w - 1, max(0, int(min(max(u, 0), 1) * w)))]
+    mid = lambda a, b: (tuple((a[0][k] + b[0][k]) / 2 for k in range(3)), tuple((a[1][k] + b[1][k]) / 2 for k in range(2)))
+    long_ = lambda a, b: max(abs(a[1][0] - b[1][0]) * w, abs(a[1][1] - b[1][1]) * h)
+    pieces, todo = [], list(tris)
+    while todo:
+        a, b, c = todo.pop()
+        sides = (long_(a, b), long_(b, c), long_(c, a))
+        k = max(range(3), key=lambda i: sides[i])
+        if sides[k] <= step:
+            pieces.append((at((a[1][0] + b[1][0] + c[1][0]) / 3, (a[1][1] + b[1][1] + c[1][1]) / 3), [a[0], b[0], c[0]]))
+            continue
+        if k == 0:
+            m = mid(a, b)
+            todo += [(a, m, c), (m, b, c)]
+        elif k == 1:
+            m = mid(b, c)
+            todo += [(a, b, m), (a, m, c)]
+        else:
+            m = mid(c, a)
+            todo += [(a, b, m), (m, b, c)]
+        if len(todo) + len(pieces) > 20000:
+            raise ValueError("the model is cut into too many pieces")
+    one = few([c for c, _ in pieces], most)
+    parts = {}
+    for c, t in pieces:
+        parts.setdefault("#%02x%02x%02x" % one[c], []).append(t)
+    return list(parts.items())
+
+
+def read_obj(path, textured=None):
+    """[(colour "#rrggbb", [triangle of three (x, y, z)]...)...], a part for each material. With a list as `textured`,
+    its triangles with their texture coordinates go there: [((x, y, z), (u, v)) * 3]."""
     colors, parts, points, now = {}, {}, [], "#b4b4b4"
+    uvs = []
     folder = os.path.dirname(os.path.abspath(path))
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
@@ -63,11 +183,20 @@ def read_obj(path):
                 now = colors.get(line.split(None, 1)[1].strip(), "#b4b4b4")
             elif w[0] == "v":
                 points.append([float(v) for v in w[1:4]])
+            elif w[0] == "vt":
+                uvs.append([float(v) for v in w[1:3]])
             elif w[0] == "f":
                 ids = [int(v.split("/")[0]) for v in w[1:]]
                 p = [points[i - 1 if i > 0 else i] for i in ids]
                 for k in range(1, len(p) - 1):
                     parts.setdefault(now, []).append([p[0], p[k], p[k + 1]])
+                if textured is not None:
+                    if any(len(v.split("/")) < 2 or not v.split("/")[1] for v in w[1:]):
+                        raise ValueError("the model has faces without texture coordinates: it cannot take a texture")
+                    t = [int(v.split("/")[1]) for v in w[1:]]
+                    q = [(tuple(a), tuple(uvs[i - 1 if i > 0 else i])) for a, i in zip(p, t)]
+                    for k in range(1, len(q) - 1):
+                        textured.append((q[0], q[k], q[k + 1]))
     return list(parts.items())
 
 
@@ -106,7 +235,7 @@ def drawing(parts, mesh, box, axes=None, scale=1.0, ink=True):
 
 
 def main(argv):
-    args, opts = [], {"--dat": os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hd", "hd_arms.dat"), "--axes": None, "--scale": "1"}
+    args, opts = [], {"--dat": os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hd", "hd_arms.dat"), "--axes": None, "--scale": "1", "--texture": None, "--colors": "48"}
     ink, i = True, 1
     while i < len(argv):
         if argv[i] == "--no-ink":
@@ -131,7 +260,22 @@ def main(argv):
         axes = [("xyz".index(a.lstrip("-+")), -1 if a.startswith("-") else 1) for a in names]
         if sorted(a for a, _ in axes) != [0, 1, 2]:
             raise ValueError("--axes names each of x, y and z once")
-    record = drawing(read_obj(args[0]), mesh, box, axes, float(opts["--scale"]), ink)
+    if opts["--texture"]:
+        most = int(opts["--colors"])
+        if not 1 <= most <= 200:
+            raise ValueError("--colors is 1 to 200")
+        tris, picture, record = [], read_png(opts["--texture"]), None
+        read_obj(args[0], tris)
+        step = max(picture[0], picture[1]) / 16.0  # ever coarser until the record fits
+        while record is None:
+            try:
+                record = drawing(painted(tris, picture, step, most), mesh, box, axes, float(opts["--scale"]), ink)
+            except ValueError as e:
+                if ("bytes" not in str(e) and "pieces" not in str(e)) or step > 4 * max(picture[0], picture[1]):
+                    raise
+                step *= 1.4
+    else:
+        record = drawing(read_obj(args[0]), mesh, box, axes, float(opts["--scale"]), ink)
     print(json.dumps({"%08X" % mesh: base64.b64encode(record).decode()}))
     return 0
 
