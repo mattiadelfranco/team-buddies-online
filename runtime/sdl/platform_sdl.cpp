@@ -380,6 +380,9 @@ void platform_start_watchdog() {
         const std::string p = getenv("TB_LOG") ? getenv("TB_LOG") : g_base_dir + "teambuddies.log";
         s_log_fd = open(p.c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0644);
     }
+    // glibc's first backtrace() loads libgcc, which allocates: in a handler that interrupts an allocation it would wait for ever
+    void* first[1];
+    backtrace(first, 1);
     signal(SIGUSR1, on_stack_request);
     for (int sig : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT}) signal(sig, on_crash);
 #endif
