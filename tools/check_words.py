@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The launcher's words (launcher/words.h): each one in T(), TF() or N_() has its Italian and its Spanish in
 launcher/words.inc, with the same {0}, {1}..., the same line breaks and the same spaces at its ends; and words.inc has none that
-the code no longer uses. Standard library only: python3 tools/check_words.py"""
+the code no longer uses. The game's notices (runtime/notice_words.inc) have both too, with as many {}. Standard library only: python3 tools/check_words.py"""
 import re
 import sys
 from pathlib import Path
@@ -46,6 +46,10 @@ def main():
     bad += [f"{where}: no translation in words.inc: {english}" for english, where in used.items() if english not in rows]
     bad += [f"words.inc:{n}: no longer in the code: {english}" for english, (n, kind) in rows.items()
             if kind == "W" and english not in used]
+    for n, line in enumerate((LAUNCHER.parent / "runtime/notice_words.inc").read_text(encoding="utf-8").splitlines(), 1):
+        words = re.fullmatch(r'\{"([^"]+)", "([^"]+)", "([^"]+)"\},', line)
+        if not line.startswith("//") and (not words or len({w.count("{}") for w in words.groups()}) > 1):
+            bad.append(f"notice_words.inc:{n}: not {{English, Italian, Spanish}} with as many {{}} in each")
     for line in bad:
         print(line)
     return 1 if bad else 0

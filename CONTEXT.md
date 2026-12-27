@@ -36,6 +36,7 @@ How the build works: `docs/BUILDING.md`.
 - Code the recompiler missed: a seed line in `extra_seeds_pal.txt`.
 - A setting: `runtime/settings.h` / `settings.cpp`, which the game and the launcher share.
 - Words the launcher shows: `T(L"...")` or `TF` in the code, their Italian and Spanish in `launcher/words.inc` (`words.h`).
+- A notice over the game's picture (`notice_show`): English in the code, Italian and Spanish in `runtime/notice_words.inc`.
 
 ## Reference files
 - Game RAM addresses as named constants: the top of `runtime/six.cpp` and `runtime/online_view.cpp`.
