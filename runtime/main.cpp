@@ -243,7 +243,7 @@ int main(int argc, char** argv) {
     if (battle || g_settings.skip_intro) platform_restart_hide(); // logos and movies run unseen
     power_on(exe);
     plog("starting game\n");
-    ours_log();
+    if (!ours_start()) return 2;
     for (;;) {
         try {
             cpu_run(g_cpu.pc);
