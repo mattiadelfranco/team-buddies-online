@@ -1097,6 +1097,7 @@ REC_API void show_smoke(CPU* c);
 namespace bodies {
 // bodies_life.cpp
 REC_API void heal(CPU* c);
+REC_API void change_whole_life(CPU* c);
 REC_API u32 lose_life(CPU* c);
 REC_API u32 share_of_life(CPU* c);
 REC_API u32 percent_of_life(CPU* c);

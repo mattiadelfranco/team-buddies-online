@@ -8,6 +8,9 @@
 #include "rec.h"
 #include "region.h"
 #include "scene.h"
+#include "scene_check_packets.h"
+#include "scene_crates.h"
+#include "scene_shots.h"
 #include "scene_pose.h"
 #include "teams.h"
 #include "view_frame.h"
@@ -61,6 +64,7 @@ struct View {
     std::map<u32, ThingDrawn> things;        // by address
     u32 thing = 0, first_packet = 0;         // the one being written, 0 none, and where its packets begin
     bool has_mesh = false;
+    std::vector<scene::PlacedMesh> meshes;   // what the port draws of it, asked for before the game does
 };
 View s_view;
 bool s_in_view;
@@ -74,7 +78,18 @@ u32 kind_now() {
     return sector::KINDS;
 }
 
+// The kinds of things of which the port knows what it draws
+std::vector<scene::PlacedMesh> meshes_of(u32 kind, u32 one) {
+    if (kind == KIND_CRATE) return scene::meshes_of_crate(one);
+    if (kind == KIND_TOY) return scene::with_meshes(scene::parts_of_item(one, s_view.scene.camera));
+    if (kind == KIND_SHOT) return scene::with_meshes(scene::parts_of_shot(one));
+    return {};
+}
+
+void compare_faces();
+
 void thing_ends() {
+    if (s_view.thing) compare_faces();
     if (s_view.thing && next_packet() != s_view.first_packet) s_view.things[s_view.thing] = {kind_now(), s_view.has_mesh};
     s_view.thing = 0;
 }
@@ -140,6 +155,19 @@ struct Places {
         return is_beyond ? EXTRA_BEYOND : EXTRA_IN_PICTURE;
     }
 };
+
+Places of_thing(u32 one);
+
+// The faces the game has written of the thing, and those the port has for it
+void compare_faces() {
+    const u32 kind = kind_now();
+    if (kind != KIND_CRATE && kind != KIND_TOY && kind != KIND_SHOT) return;
+    if (kind == KIND_TOY && s_view.meshes.empty()) return;   // it is seen as a picture
+    const std::string what = "face of a " + kind_name(kind);
+    const FacesCompared faces = compare_packets(s_view.first_packet, next_packet(), s_view.meshes, s_view.scene.camera);
+    s_counts[what].times[BOTH] += faces.alike;
+    for (const std::string& face : faces.missing) count(what, MISSING, face + " of " + of_thing(s_view.thing).text);
+}
 
 Places of_square(u32 number) {
     Places places;
@@ -287,6 +315,7 @@ void scene_check_object(u32 object) {
     s_view.thing = object;
     s_view.first_packet = next_packet();
     s_view.has_mesh = false;
+    s_view.meshes = object ? meshes_of(kind_now(), object) : std::vector<scene::PlacedMesh>();
 }
 
 void scene_check_mesh(u32 polygons) {
