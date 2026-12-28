@@ -266,6 +266,14 @@ inline constexpr Field<u32> state{208};           // HAS_FUSE, UPGRADED (fired b
 inline constexpr u32 HAS_FUSE = 4, UPGRADED = 16;
 }
 
+// ------------------------------------------------------------------ an object of the scenery
+// A tree, a rock, a house, a base: what the level's terrain file sets on the map.
+namespace scenery {
+inline constexpr Field<s16> x{8};                 // where it stands, 512 to a square of ground, from the map's middle
+inline constexpr Field<s16> z{12};
+inline constexpr Fields<s16> turned{24, 9};       // the matrix that turns its model, row by row, 4096 is one
+}
+
 // ------------------------------------------------------------------ a type of shot
 // What the battle makes from a row of the disc's PROJECTILES.BIN; every shot of the type points at it.
 namespace shot_type {

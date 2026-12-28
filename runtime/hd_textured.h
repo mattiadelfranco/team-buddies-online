@@ -16,3 +16,5 @@ struct HdPicture {
 
 // Makes `solid` of a record: its outline first (HdSolid::outline), then its faces. false: it is not one, `why` says what is wrong
 bool hd_textured_read(const std::vector<u8>& record, HdSolid& solid, std::string& why);
+// What is drawn of such a solid, whole, as it is `seen`: its outline, if it has a line to show, and its faces
+void hd_textured_show(const HdSolid& solid, const HdBodySeen& seen, HdShown& out);

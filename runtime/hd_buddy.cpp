@@ -153,7 +153,7 @@ void hd_buddy_unit(u32 u) {
     // the maps' and missions' characters are in tables of their own, whose records begin as these do; other objects have no such pointers, or none of the parts
     const bool ours = u >= units() && (u - units()) / UNIT_SIZE < 64;
     if (ours && (u - units()) % UNIT_SIZE) return;
-    auto known = [ours](u32 a) { return ours ? a != 0 : (a & 0x7FE00000) == 0 && (a & 0x1FFFFF) > 0xFFFF && !(a & 3); };
+    auto known = [ours](u32 a) { return ours ? a != 0 : hd_in_ram(a); };
     const u32 kind_at = mem_read32(u + 284), team_at = mem_read32(u + 792);
     if (!known(kind_at) || !known(team_at)) return;
     const u32 kind = mem_read32(kind_at), team = mem_read32(team_at), marks = mem_read32(u + 200), state = mem_read32(u + 264);

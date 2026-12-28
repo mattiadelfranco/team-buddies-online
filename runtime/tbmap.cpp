@@ -501,6 +501,11 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
             if (!ok || f.second.size() > (64u << 10)) { err = "units/" + n + ": not a unit stats file (ST<NAME>.BIN)"; return false; }
             out.units.emplace_back(n, f.second);
         }
+        else if (rel.compare(0, 3, "hd/") == 0) {   // the level's own HD models: hd_scene.cpp reads them, and leaves out what is wrong
+            if (f.second.size() > MAX_HD_BYTES) { err = rel + " is larger than " + std::to_string(MAX_HD_BYTES >> 20) + " MB"; return false; }
+            if (out.hd.size() >= MAX_HD_FILES) { err = "hd/ holds more than " + std::to_string(MAX_HD_FILES) + " files"; return false; }
+            out.hd.emplace_back(rel.substr(3), f.second);
+        }
         else if (rel.compare(0, 6, "level/") == 0 && rel.find('/', 6) == std::string::npos) parts.push_back(f);
         else if (rel.compare(0, 9, "textures/") == 0 && rel.size() == 9 + 20 && rel.compare(25, 4, ".png") == 0) {
             u64 h = 0;

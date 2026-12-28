@@ -40,6 +40,10 @@ const u32 MAX_PACKAGE_BYTES = 32u << 20;    // a .tbmap file, at most
 const u32 PNG_MAX_SIDE = 2048;
 const u64 MAX_LEVEL_PIXELS = 4ull * PNG_MAX_SIDE * PNG_MAX_SIDE;
 
+// The level's own HD models (hd/): so many files at most, each so large. Their pictures count among the level's.
+const size_t MAX_HD_FILES = 256;
+const u32 MAX_HD_BYTES = 8u << 20;
+
 enum Mode : u32 { DEATHMATCH = 1, BOMBBALL = 2, DOMINATION = 4, CAPTURE = 8 };
 
 // format 2: one battle BATTLE SELECT offers on the level (a record of its map table, cdrom.cpp)
@@ -94,6 +98,7 @@ struct Map {
     std::vector<u8> song;      // music.mp3: the level's own battle music, in place of the track above; empty none
     std::vector<u8> level;     // the BIND
     std::vector<std::pair<u64, std::vector<u8>>> textures;   // textures/<16 hex digits>.png: texture pictures (texpack.h)
+    std::vector<std::pair<std::string, std::vector<u8>>> hd;   // hd/: the level's own HD models and the list of where they stand (hd_scene.h)
     u64 hash = 0;              // FNV-1a of the whole .tbmap file: the same package on every machine
 };
 

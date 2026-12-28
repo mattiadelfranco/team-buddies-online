@@ -1884,9 +1884,8 @@ void hd_fx_object(u32 object, int number) { // that crate drawn, as model `numbe
     if (mem_read32(object + 120) == 0) { // rockets, grenades and shells that fly, by their model's name
         static const struct { const char* name; int what; float k; } SHOTS[] = {{"P_BAZOOKA_SHEL", ROCKET, 150}, {"P_MED_ROCKET", ROCKET, 130}, {"P_SMALL_ROCKET", ROCKET, 100},
                                                                                 {"P_GRENADE", GRENADE, 85}, {"P_MED_SHELL", BULLET, 150}, {"P_SMALL_SHELL", BULLET, 110}};
-        auto ram = [](u32 a) { a &= 0x1FFFFFFF; return a >= 0x10000 && a < 0x200000 - 64 && !(a & 3); };
-        const u32 entry = mem_read32(object + 100), model = ram(entry) ? mem_read32(entry) : 0;
-        if (ram(model))
+        const u32 entry = mem_read32(object + 100), model = hd_in_ram(entry) ? mem_read32(entry) : 0;
+        if (hd_in_ram(model))
             for (const auto& s : SHOTS) {
                 size_t k = 0;
                 while (s.name[k] && (char)mem_read8(model + (u32)k) == s.name[k]) k++;
