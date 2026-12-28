@@ -27,10 +27,6 @@ const u32 ENG_GROUND_HEIGHT = ra(0x800A91BCu);    // (a place): the ground's hei
 const u32 ENG_FIRST_AHEAD = ra(0x8005A480u);      // (who looks, how far ...): the first thing in front of it, 0 none
 const u32 ENG_PLACE_IN_BODY = ra(0x800808ACu);    // (a body, a place, 1): a bit for each axis along which the place is within the body
 
-struct Square {
-    u32 x, y, z;   // y is the layer, 0 on the ground
-};
-
 // The game numbers a pad's squares along x, then z, then up.
 Square square_of(u32 number) {
     Square square;
@@ -39,8 +35,6 @@ Square square_of(u32 number) {
     square.z = number / pad::SIDE % pad::SIDE;
     return square;
 }
-
-u32 square_number(u32 x, u32 y, u32 z) { return x + pad::SIDE * z + pad::LAYER * y; }
 
 // The square of the distance on the ground. The game keeps each difference in 16 bits.
 u32 ground_distance_squared(u32 one_place, u32 other_place) {
@@ -70,6 +64,8 @@ Box box_of(u32 sides) {
     return box;
 }
 
+u32 square_number(u32 x, u32 y, u32 z) { return x + pad::SIDE * z + pad::LAYER * y; }
+
 u32 pad_record(u32 number) {
     if (number == crate::NO_PAD) return 0;
     return PADS + number * pad::SIZE;
@@ -93,7 +89,7 @@ void pad_fill(u32 pad, u32 crate, u32 content) {
 void pad_leave(u32 crate) {
     pad_fill(PADS + crate::on_pad(crate) * pad::SIZE, crate, 0);
     crate::on_pad.set(crate, crate::NO_PAD);
-    crate::flags.set(crate, crate::flags(crate) & ~(crate::PUT_ON_PAD | crate::JOINED));
+    crate::flags.set(crate, crate::flags(crate) & ~(crate::PUT_ON_PAD | crate::REFUSED));
 }
 
 bool zone_open(u32 zone) {

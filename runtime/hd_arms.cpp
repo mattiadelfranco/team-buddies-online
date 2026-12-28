@@ -9,6 +9,7 @@
 #include "hd_textured.h"
 #include "hd_world.h"
 #include "hd_buddy.h"
+#include "vehicle_set.h"
 #include "weapon_set.h"
 #include <algorithm>
 #include <cmath>
@@ -331,24 +332,48 @@ static bool hd_arm_textured_as(Arm& a, const WeaponModel& model) { // false: tha
     a.solid = std::move(solid);
     return true;
 }
+// A model of the set's for a part of a new vehicle. The port has no drawing of its own for most of those: this is all there is
+// of it, and where it cannot be drawn the part stays as the vehicle it is like has it.
+int hd_arm_of_vehicle(u32 hash, u32 object) {
+    static std::unordered_map<u64, int> s_made;   // by the model and the mesh; -1: it is not a model
+    const VehicleLook* look = vehicle_look(object);
+    if (!look || look->textured.empty() || !g_renderer->hd_textured()) return -1;
+    const auto own = look->textured.find(hash);
+    if (own == look->textured.end()) return -1;
+    const u64 key = (own->second.key ^ hash) * 1099511628211ull;
+    if (const auto had = s_made.find(key); had != s_made.end()) return had->second;
+    Arm part;
+    part.hash = hash;
+    const bool good = hd_arm_textured_as(part, own->second);
+    const int which = good ? (int)s_arms.size() : -1;
+    if (good) s_arms.push_back(std::move(part));
+    s_made[key] = which;
+    return which;
+}
 bool hd_arm_textured(int which) { return s_arms[(size_t)which].solid.picture != nullptr; }
 
-int hd_arm_painted(int which, u32 mesh, u32 object) {
+int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by) {
     static std::unordered_map<u64, int> s_painted;
-    const WeaponLook* look = which >= 0 && !s_arms[(size_t)which].world ? weapon_set_look(mesh, hd_buddy_weapon(object)) : nullptr;
+    if (which >= 0 && s_arms[(size_t)which].world) return which;
+    const int held = hd_buddy_weapon(object);
+    const WeaponLook* look = held < 0 && fired_by >= 0 ? weapon_set_look_of(fired_by) : weapon_set_look(mesh, held);
     if (!look) return which;
-    const Arm& ports = s_arms[(size_t)which];
+    // A mesh the port has no drawing for is a shot in flight, which the effects draw (hd_effect.cpp): only a drawing of
+    // the set's own for that mesh takes its place, there is nothing to colour.
+    Arm none;
+    none.hash = hash;
+    const Arm& ports = which >= 0 ? s_arms[(size_t)which] : none;
     const auto own = look->models.find(ports.hash);
     // a turret's body and barrel go through one another: they are cut there on the processor, which cannot draw a picture
     const bool alone = ports.when == HdArm::AMID || ports.when == HdArm::BELT;
     const auto textured = alone && g_renderer->hd_textured() ? look->textured.find(ports.hash) : look->textured.end();
-    u64 key = 14695981039346656037ull ^ (u64)which;
+    u64 key = which >= 0 ? 14695981039346656037ull ^ (u64)which : (14695981039346656037ull ^ hash) * 1099511628211ull ^ 0x8000000000000000ull;
     if (textured != look->textured.end()) key = (key ^ textured->second.key) * 1099511628211ull;
     for (const auto& [from, to] : look->colors) key = ((key ^ from) * 1099511628211ull ^ to) * 1099511628211ull;
     if (own != look->models.end()) key = (key ^ own->second.key) * 1099511628211ull;
     if (const auto had = s_painted.find(key); had != s_painted.end()) return had->second;
     if (s_painted.size() >= 1024) return which;   // more looks than any battle has: the drawing as it is
-    Arm a = s_arms[(size_t)which];
+    Arm a = ports;
     a.solid = {};
     a.order.clear();
     bool any = textured != look->textured.end() && hd_arm_textured_as(a, textured->second);
