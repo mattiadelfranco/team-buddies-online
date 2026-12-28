@@ -368,6 +368,7 @@ bool launcher_background();
 void launcher_link_tick();            // every frame, game thread
 bool launcher_solo_battle();          // the launcher's battle of one player against the computer is on (--solo)
 bool launcher_solo();                 // the game runs for the launcher's Offline Battle (--solo)
+void launcher_solo_over();            // the battle is being left: with --solo the game ends with it
 void launcher_solo_pads();            // every frame, after the pads were read: only the battle's players have one
 void launcher_link_input();           // every frame, before netplay_sync: the host's next battle in its own input
 void launcher_link_bye(const char* why); // a session ended: why, for the launcher to say when it shows again
@@ -375,7 +376,7 @@ void platform_reshow(bool shot);      // the last picture again with the chips a
                                       // pacing, not counted); shot: saved as a screenshot (test harness)
 void platform_loading_sound(const s16* stereo, int frames); // fast loading: never through audible sound
 bool platform_loading_frame();        // the frame that begins now is part of a load (the same on every machine online)
-void platform_loading_reset();        // an online session begins: no load is under way
+void platform_loading_reset();        // no load is under way: an online session begins, or the launcher is waited for
 bool platform_loading_hold();         // fast loading: this frame is not shown (the loading screen is, 30 times a second)
 void platform_restart_hide();         // the soft reset that ends a session, and with skip_intro the start of the
                                       // program, run unseen, unpaced and silent...

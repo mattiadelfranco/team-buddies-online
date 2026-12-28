@@ -13,5 +13,7 @@ GamePads pads_of_turn();                             // what the last turn was p
 u32 turns_played();                                  // in this battle, so far
 bool match_is_played();                              // the match loop's next step is a turn: not loading, paused or being left
 
+void motors_off();                                   // of every pad (battle_load.cpp)
+
 // The rules' half of a turn: what match_turn does but for the picture, the sound chip, the music, the pause. It needs OURS_TURN.
 void match_turn_rules(CPU* c, const GamePads& pads);
