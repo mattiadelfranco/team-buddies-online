@@ -35,7 +35,6 @@ const u32 SCREEN_W = ra(0x80046B2Cu), SCREEN_H = ra(0x80046B2Eu);
 const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228;
 const u32 PLAYING_TEAMS = ra(0x800BE814u); // how many teams the game's own scores (80094C28) go through; 800C04B0 can be more: teams that are not in the battle
 const u32 UNIT_MARK = ra(0x8008960Cu), UNIT_MARK_MAP = ra(0x80089D0Cu); // where the unit loops' marks return to
-const int BOMB_BALL = 4;
 
 struct Pod { HdPod p; int toy = -1, place = -1; }; // place: in its team's list (team +56)
 struct Bar { int h; float full; }; // h: the game's height of it
@@ -108,7 +107,7 @@ HdBlip mark(int shape, int colour, bool unit) {
     else if (shape == 2) b.kind = HdBlip::BASE_LOST;
     else if (shape == 3) { b.kind = HdBlip::SQUARE; if (colour == 3 || colour > 8) b.team = HD_GREY; }
     else if (unit) b.kind = HdBlip::BUDDY;
-    else if (colour == 9 && mem_read16(CFG + 18) == BOMB_BALL) b.kind = HdBlip::BALL;
+    else if (colour == 9 && battle_type_has(mem_read16(CFG + 18), battle_trait::BALL)) b.kind = HdBlip::BALL;
     else if (colour == 9 || colour == 7) { b.kind = HdBlip::TARGET; b.team = colour == 9 ? HD_WHITE : HD_RED; }
     else { b.kind = HdBlip::NEUTRAL; b.team = HD_GREY; }
     return b;

@@ -83,7 +83,7 @@ void drop_weapon(CPU* c, u32 buddy) {
 void count_beaten_team(CPU* c, u32 buddy) {
     const u32 team = unit::team(buddy), struck_by = unit::struck_by(buddy);
     if (team::alive(team) != 1 || !struck_by) return;
-    if (setup::battle_type(SETUP) != setup::DOMINATION && setup::map(SETUP) != LAST_UNIT_COUNTS_ON_MAP) return;
+    if (!setup::has(SETUP, battle_trait::HELD_ZONES) && setup::map(SETUP) != LAST_UNIT_COUNTS_ON_MAP) return;
     if (team::number(team) != team::number(struck_by)) call_game(c, ROUTINE_TEAM_BEATEN, team::number(team), team::number(struck_by));
 }
 

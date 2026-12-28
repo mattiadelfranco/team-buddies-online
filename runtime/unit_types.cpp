@@ -144,7 +144,7 @@ bool unit_type_from_disc(CPU* c) {
     set_struggle(type, row);
     set_picture(type, row);
     set_the_rest(type, row);
-    if (setup::battle_type(SETUP) == setup::CAPTURE && is_captured(number)) prepare_for_capture(type, row);
+    if (setup::has(SETUP, battle_trait::CAPTIVES) && is_captured(number)) prepare_for_capture(type, row);
     if (number == unit_type::BOSS && setup::map(SETUP) == BOSS_MAP) prepare_boss(type);
     return true;
 }
