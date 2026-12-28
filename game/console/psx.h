@@ -278,6 +278,7 @@ bool cd_find_file(const char* name, u32& lba, u32& size);
 std::vector<u8> cd_read_file(const char* name);
 // CD-DA / XA output at 44.1 kHz, stereo: as the console has it, and as it is heard (menu_music.h's songs in it), which can pass 16 bits
 void cd_get_audio(s16* out, s32* heard, int frames);
+void cd_file_asked(u32 number);   // the game is about to get this file of the disc's (disc_files.h)
 void cd_story_map();   // the story's level selection is being drawn
 
 // ------------------------------------------------------------------ spu
@@ -383,6 +384,7 @@ void platform_reshow(bool shot);      // the last picture again with the chips a
                                       // pacing, not counted); shot: saved as a screenshot (test harness)
 void platform_loading_sound(const s16* stereo, int frames); // fast loading: never through audible sound
 bool platform_loading_frame();        // the frame that begins now is part of a load (the same on every machine online)
+void platform_file_loaded();          // the game got a file: a load is under way
 void platform_loading_reset();        // no load is under way: an online session begins, or the launcher is waited for
 bool platform_loading_hold();         // fast loading: this frame is not shown (the loading screen is, 30 times a second)
 void platform_restart_hide();         // the soft reset that ends a session, and with skip_intro the start of the
