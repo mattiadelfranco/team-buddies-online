@@ -11,7 +11,7 @@ const u32 ROUTINE_END_THING = ra(0x800758DCu);   // (a thing, free its memory to
 const u32 ROUTINE_LEAVE = ra(0x80075964u);       // (a thing): no list and no one's pointer has it any more
 const u32 ROUTINE_OUT_OF_TOUCH = ra(0x80081BE0u); // (a thing): nothing can touch it any more
 const u32 ROUTINE_FORGET = ra(0x80076954u);      // (a thing, one that ends): it no longer notes that it touched that
-const u32 ROUTINE_BUMPED_BY_CRATE = ra(0x800767FCu);   // (a thing, a crate): what a crate that comes down does to any of them
+const u32 ROUTINE_FLASH_FOR_ORDER = ra(0x800767FCu);   // (a thing, which order, how many steps): it flashes, the way that order has
 
 } // namespace
 
@@ -96,10 +96,10 @@ void forget(CPU* c) {
     shots::call_game(c, ROUTINE_FORGET, one, gone);
 }
 
-// ENG 80092030 (it, a crate): the crate has come down on it
-void bumped_by_crate(CPU* c) {
+// ENG 80092030 (it, which order, how many steps): a player's order is about it, and it flashes to show that
+void is_ordered_about(CPU* c) {
     const u32 one = c->r[4];
-    shots::call_game(c, ROUTINE_BUMPED_BY_CRATE, one, c->r[5]);
+    shots::call_game(c, ROUTINE_FLASH_FOR_ORDER, one, c->r[5], c->r[6]);
     start_moving(one);
 }
 

@@ -31,7 +31,7 @@
     SCENERY(0x8008F9DCu, scenery_ours::leave),
     SCENERY(0x80091DDCu, scenery_ours::tell_points),
     SCENERY(0x80091DF0u, scenery_ours::forget),
-    SCENERY(0x80092030u, scenery_ours::bumped_by_crate),
+    SCENERY(0x80092030u, scenery_ours::is_ordered_about),
     // what is made ready as a level loads (scenery_load.cpp)
     SCENERY(0x800907FCu, scenery_ours::begin_level),
     SCENERY(0x80093A44u, scenery_ours::read_types),

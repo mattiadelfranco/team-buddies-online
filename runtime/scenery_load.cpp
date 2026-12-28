@@ -7,7 +7,8 @@ namespace {
 
 const u32 ROUTINE_MEMORY = ra(0x8003D44Cu);      // (bytes, 0, 0): memory for this battle
 const u32 ROUTINE_BODY_BOX = ra(0x8007EBD0u);    // (a body, -> its three sides)
-const u32 ROUTINE_BODY_OF_MESH = ra(0x800815E8u); // (a thing): the body its model says it has -> 0: it says none
+const u32 ROUTINE_BODY_OF_MESH = ra(0x800815E8u); // (a thing, WHOLE or RUIN): the body that says it has -> 0: it says none
+constexpr u32 WHOLE = 0, RUIN = 1;               // the two shapes a model has, each with the bodies it says
 const u32 ROUTINE_JOIN_SECTOR = ra(0x80075AC8u); // (a thing): its step by its own speed; at rest, it comes into its sector
 const u32 ROUTINE_NEAREST_ZONE = ra(0x800EBF5Cu);   // (-> a place, sensor::Mode, -1: any team's, -1): the nearest of those
 const u32 ROUTINE_PLACE_OF_TOY = ra(0x800EA4DCu); // (toy::kind, toy::number): which pile of the battle gives it, -1 none does
@@ -187,7 +188,7 @@ void measure_body(CPU* c, u32 one) {
     const bool in_the_way_no_more = has(one, scenery::WRECKED) && setup::tutorial(MATCH_SETUP);
     if (has(one, scenery::NOT_THERE) || in_the_way_no_more) make_untouchable(c, one);
     else if (has(one, scenery::BODY_OF_PARTS)) make_body_of_parts(c, one);
-    else if (!shots::call_game(c, ROUTINE_BODY_OF_MESH, one)) make_pillar(c, one);
+    else if (!shots::call_game(c, ROUTINE_BODY_OF_MESH, one, has(one, scenery::WRECKED) ? RUIN : WHOLE)) make_pillar(c, one);
 
     thing::warmth.set(one, (s16)(mem_read32(TEMPERATURE) * A_DEGREE));
     shots::call_game(c, ROUTINE_JOIN_SECTOR, one);

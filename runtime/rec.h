@@ -918,7 +918,7 @@ REC_API u32 tell_sort(CPU* c);
 REC_API void leave(CPU* c);
 REC_API u32 tell_points(CPU* c);
 REC_API void forget(CPU* c);
-REC_API void bumped_by_crate(CPU* c);
+REC_API void is_ordered_about(CPU* c);
 REC_API void begin_level(CPU* c);
 REC_API void read_types(CPU* c);
 REC_API void set_type(CPU* c);

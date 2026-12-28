@@ -249,7 +249,7 @@ bool step(CPU* c, u32 one) {
 
 // What hangs in the air, as the ground under it was dug away, begins to fall. A few things are looked at in each step
 void look_for_hanging(CPU* c) {
-    constexpr u32 A_STEP = 3;
+    constexpr u32 A_STEP = 4;
     constexpr u32 SPARE_PLACES = 10;                 // after the last there are places never used, that the round goes over too
     for (u32 i = 0; i < A_STEP; i++) {
         const u32 all = count(), next = mem_read32(LOOKED_AT) + 1, which = next < all + SPARE_PLACES ? next : 0;

@@ -121,8 +121,9 @@ u32 step_puff(CPU* c) {
 // ---------------------------------------------------------------- stars
 namespace {
 
-// How far the middle of a body is from its top
-s32 half_height(u32 whom) { return abs(physics::top_of(whom + thing::BODY) - thing::y(whom)); }
+// How far the top of a body is from its feet, and from its middle
+s32 height_of(u32 whom) { return abs(physics::top_of(whom + thing::BODY) - thing::y(whom)); }
+s32 half_height(u32 whom) { return abs(physics::top_of(whom + thing::BODY) - body::y(whom + thing::BODY)); }
 
 void begin_star_of(u32 mark, u32 whom, u32 kind, u32 colour, u8 look) {
     constexpr u16 SMALL = 4;
@@ -174,7 +175,7 @@ u32 begin_star(CPU* c) {
     const u32 further = seen_random();              // up to twice as far from it as it is wide
     star::away.set(mark, (s16)((ONE + further) * (u32)physics::radius_of(whom + thing::BODY) >> 12));
     star::angle.set(mark, (s16)seen_random());
-    star::up.set(mark, (s16)(sine((s32)seen_random()) * half_height(whom) >> 13));
+    star::up.set(mark, (s16)(sine((s32)seen_random()) * height_of(whom) >> 13));   // no more than half of it, up or down
     return mark;
 }
 
@@ -215,7 +216,7 @@ u32 begin_seat_mark(CPU* c) {
     constexpr u8 CIRCLE_LOOK = 8, OTHER_LOOK = 98;
     constexpr u32 WORD_48 = 30;                     // nothing is known to read it
     begin(mark, SEAT_MARK, -1);
-    copy_place(mark, vehicle::seat_place(the_vehicle, seat));
+    for (u32 at = 0; at < position::SIZE; at += 4) mem_write32(mark + at, 0);   // its first step puts it over the seat
     seat_mark::vehicle.set(mark, the_vehicle);
     seat_mark::unit.set(mark, buddy);
     seat_mark::seat.set(mark, (s16)seat);
