@@ -113,7 +113,7 @@ void prepare_unit(RoutineCase& test, Legs legs, u32 table) {
     set(test, unit::next_blow, one, (s32)test.random(5));
     set(test, unit::held_since, one, (s32)(mem_read32(STEPS_NOW) - test.random(180)));
     set(test, unit::unseen_steps, one, (s32)test.random(200));
-    set(test, unit::steps_since_flash, one, (s32)test.random(12));
+    set(test, unit::pain_steps, one, (s32)test.random(12));
     set(test, unit::hurt_shown, one, (s32)test.random(5));
     set(test, unit::has_shouted, one, test.chance(50));
     set(test, unit::grabbed, one, test.chance(75) || other == one ? 0 : (s32)other);
@@ -234,8 +234,11 @@ void ghost_and_bodies(RoutineCase& test) {
     if (test.chance(50)) test.set32(END_FLAGS, test.random(65536));
     set(test, unit::state_flags, ghost, (s32)(unit::ALL_SHOWN | (test.chance(80) ? 0 : test.pick({unit::JUST_BORN, unit::DYING}))));
     if (test.chance(30)) set(test, setup::tutorial, SETUP, 1);
-    for (const u32 one : things_of(KIND_UNIT))       // without a view the game writes where nothing is (come_back)
-        if (!unit::view(ghost) && unit::view(one)) set(test, unit::view, ghost, (s32)unit::view(one));
+    u32 its_view = unit::view(ghost);                // without one the game writes where nothing is (come_back)
+    for (const u32 one : things_of(KIND_UNIT))
+        if (!its_view) its_view = unit::view(one);
+    if (!its_view) return test.skip();
+    set(test, unit::view, ghost, (s32)its_view);
     if (body == ghost) return;
     set(test, unit::state_flags, body, (s32)(unit::ALL_SHOWN | test.pick({unit::JUST_BORN, unit::DYING})));
     set_place(test, ghost, unit::x(body) + test.random_between(-450, 450), unit::y(body), unit::z(body) + test.random_between(-450, 450));

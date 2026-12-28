@@ -1,4 +1,4 @@
-// ai.inc - the computer's Buddies: the game's routines that the port's own code stands in for with TB_OURS=ai
+// ai.inc - the computer's Buddies: the game's routines that the port's own code stands in for
 // (runtime/ai.h). Included in k_entry_hooks (region_pal.inc). The questions of the senses have no hook: only the
 // votes ask them. Nor have the routines that only a mind's own code calls: 800CD1CC, 800CD1F0, 800CD4A0, 800CD4B4,
 // 800CD50C, 800CD578, 800CD59C, 800CD5DC, 800CD878. The same for the goals: 800D0818, 800D0878, 800D09EC, 800D0E6C and
@@ -313,6 +313,7 @@
     {"GAME", 0x800C8CC8u, "if (ours_run(c, OURS_AI, 0x800C8CC8u, ai_set_question)) return;"},
     {"GAME", 0x800CEB14u, "if (ours_run(c, OURS_AI, 0x800CEB14u, ai_load_orders)) return;"},
     // the nearest unit (runtime/ai_nearest.cpp)
+    {"ENG", 0x8007B834u, "if (ours_run(c, OURS_AI, 0x8007B834u, ai_make_whole)) return;"},
     {"ENG", 0x8007A280u, "if (ours_run(c, OURS_AI, 0x8007A280u, ai_nearest_of_all)) return;"},
     {"ENG", 0x8007A490u, "if (ours_run(c, OURS_AI, 0x8007A490u, ai_nearest_of_teams)) return;"},
     {"ENG", 0x8007A5C0u, "if (ours_run(c, OURS_AI, 0x8007A5C0u, ai_nearest_of_row)) return;"},

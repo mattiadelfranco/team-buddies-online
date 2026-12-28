@@ -4,13 +4,13 @@
 // At every thought the way it wants to go is compared with where the vehicle goes now: how much of it is ahead and how
 // much to the side. What is pressed for that depends on how the vehicle moves (vehicle::species).
 #include "ai.h"
+#include "units.h"
 
 namespace ai {
 namespace {
 
 namespace routine {
 // the game's routines these call: what each takes, and what it answers
-constexpr u32 NORMALISE = ra(0x8007B834u);          // three numbers: makes them 4096 long, in the same direction
 constexpr u32 SQUARE_ROOT = ra(0x80023180u);
 }
 
@@ -58,8 +58,8 @@ void steer_wheels(const Job& job, u32 its_vehicle, Shares way) {
 
 // GAME 800DC674: one that turns on the spot goes on turning for a while: it steers against that in time
 void steer_spinning(const Job& job, u32 its_vehicle, Shares way) {
-    const s32 gained = vehicle_type::spin_gained(vehicle::type(its_vehicle));
-    const s32 spin = vehicle::spin(its_vehicle);
+    const s32 gained = vehicle_type::hover_turning(vehicle::type(its_vehicle));
+    const s32 spin = hovering::turns_by(its_vehicle);
     // a vehicle of a player's own may gain none: the console divides by 0 without a word, and this is what it gives then
     const s32 BY_ZERO = -1;
     const s32 still_turns = gained ? spin * (spin > 0 ? spin - gained : spin + gained) / (2 * gained) : BY_ZERO;
@@ -103,10 +103,19 @@ void drive_and_stop(const Job& job, Flat way, bool at_once) {
     }
 }
 
+// GAME: ENG 8007B834. Makes a way WHOLE long, in the same direction; one that goes nowhere stays as it is
+void make_whole(CPU* c, u32 way_at) {
+    const Space way = {position::x(way_at), position::y(way_at), position::z(way_at)};
+    const InverseRoot root = inverse_root(c, length_squared(way));
+    position::x.set(way_at, (s16)root.of(way.x));
+    position::y.set(way_at, (s16)root.of(way.y));
+    position::z.set(way_at, (s16)root.of(way.z));
+}
+
 // Writes the direction of a way, WHOLE long
 void write_whole(CPU* c, u32 to, Flat way, s32 up) {
     write_place(to, way.x, up, way.z);
-    call(c, routine::NORMALISE, to);
+    make_whole(c, to);
 }
 
 Flat way_to(const Job& job, u32 what) { return way_between(flat_at(place_of(job.buddy)), flat_at(place_of(what))); }
@@ -203,7 +212,7 @@ void turn_on_the_spot(const Job& job, Flat way) {
 bool points_to(const Job& job, u32 place) {
     const u32 its_vehicle = unit::vehicle(job.buddy);
     const u32 its_type = vehicle::type(its_vehicle);
-    const s32 spin = vehicle_type::fastest_spin(its_type);
+    const s32 spin = vehicle_type::hover_most_turn(its_type);
     const s32 steering = vehicle_type::steering(its_type);
     const s32 a_step = spin < steering ? steering : spin;
     const Shares way = shares_of(job.c, its_vehicle, way_between(flat_at(place_of(its_vehicle)), flat_at(place)));
@@ -211,3 +220,6 @@ bool points_to(const Job& job, u32 place) {
 }
 
 } // namespace ai
+
+// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+void ai_make_whole(CPU* c) { ai::make_whole(c, c->r[4]); }

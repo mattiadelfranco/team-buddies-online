@@ -1,5 +1,6 @@
 // tutorial_commands.cpp - the rewrite's tutorial family: the commands of a lesson's script, one function each. A command
 // whose numbers are not as it wants them is taken for one the game does not know: it does nothing, and ends the step.
+#include "puffs.h"
 #include "tutorial.h"
 
 namespace tutorial {
@@ -20,9 +21,6 @@ const u32 ROUTINE_SET_TEAM = ra(0x8005469Cu);        // (a unit, a team): it is 
 const u32 ROUTINE_ADD_MEMBER = ra(0x80078D34u);      // (a team, a unit)
 const u32 ROUTINE_NEAREST_ROUTE = ra(0x80082088u);   // (-> a place) -> the round that begins nearest to it
 const u32 ROUTINE_BODY_FOLLOWS = ra(0x80081BE8u);    // (a thing): its body goes where it is
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
-const u32 ROUTINE_SHOW_CLOUD = ra(0x80086228u);      // (an effect, -> where, 0, which look, size, 3, colour, colour at its end)
 const u32 SENSORS = ra(0x8011A37Cu);                 // -> the level's sensors
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 STATE_TABLES = ra(0x80119968u);            // for each type of mind, -> its states
@@ -313,27 +311,6 @@ Outcome heal_dog(CPU* c, Turn&) {
     constexpr u32 ALL_ITS_LIFE = 999;
     if (const u32 dog = call_game(c, ROUTINE_FIRST_ANIMAL)) call_game(c, ROUTINE_HEAL, dog, ALL_ITS_LIFE);
     return DONE;
-}
-
-u32 random_number(CPU* c) { return call_game(c, ROUTINE_RANDOM); }
-
-// Yellowish or bluish, each a little different
-u32 colour_of_puff(CPU* c) {
-    constexpr u32 YELLOWISH = 0x80B0B0, BLUISH = 0xB0B080, UP_TO = 0x7F;
-    random_number(c);                                // the game draws one it does not look at
-    if (random_number(c) & 1) return BLUISH | (random_number(c) & UP_TO);
-    return YELLOWISH | (random_number(c) & UP_TO) << 16;
-}
-
-void puffs_at(CPU* c, u32 place) {
-    constexpr u32 PUFFS = 8, LOOK = 6, LEAST_SIZE = 120, KIND = 3, QUARTER = 0x3F3F3F;
-    for (u32 i = 0; i < PUFFS; i++) {
-        const u32 colour = colour_of_puff(c);
-        const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-        const u32 size = (random_number(c) & 0x3F) + LEAST_SIZE;
-        const u32 puff = call_with(c, ROUTINE_SHOW_CLOUD, {effect, place, 0, LOOK, size, KIND, colour, colour >> 2 & QUARTER});
-        if (puff) seen_effect::y.set(puff, (u16)(seen_effect::y(puff) - (random_number(c) & 0x1FF)));
-    }
 }
 
 void give_type(CPU* c, u32 dog, u32 type) {

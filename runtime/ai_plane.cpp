@@ -127,7 +127,7 @@ bool gun_reaches(const Job& job, u32 what) {
     const u32 ANGLE_MASK = 4095, A_LITTLE = 512 * 512;
     const WayDown to = way_down_to(job, place_of(what));
     if (to.down < 0) return false;
-    const u32 angle = vehicle_type::gun_down(vehicle::type(its_plane(job))) & ANGLE_MASK;
+    const u32 angle = vehicle_type::pitch(vehicle::type(its_plane(job))) & ANGLE_MASK;
     const s32 sine = (s16)half_at(SINE_AND_COSINE, 2 * angle), cosine = (s16)half_at(SINE_AND_COSINE, 2 * angle + 1);
     if (!sine) return false;                        // the game would stop here: no plane has its gun level
     const s32 ahead = to.down * cosine / sine;
@@ -264,7 +264,7 @@ u32 is_done(const Job& job) {
     const s32 HARDLY_LEANS = 200;
     switch (job.order()) {
     case GET_AWAY: return has_come_to_step(job, 1280 * 1280);
-    case TURN_TO_ENEMY: return flies_straight_at(job, job.enemy) && vehicle::roll(its_plane(job)) < HARDLY_LEANS;
+    case TURN_TO_ENEMY: return flies_straight_at(job, job.enemy) && vehicle::lean_aside(its_plane(job)) < HARDLY_LEANS;
     case STRAFE: case LET_SHOTS_FALL: case BOMB: return has_passed_or_is_near(job);
     case BOMB_ROUTE: case TURN_ON_THE_SPOT: return !job.enemy;
     case BOMB_ROUTE_AGAIN: {

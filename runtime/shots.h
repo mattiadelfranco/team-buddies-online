@@ -67,10 +67,11 @@ enum Method : u32 {
     MOVE = 12,
     LAUNCH = 14,
     STEP = 15,
+    IS_BLOW = 16,                          // 1: a blow, and not a shot
     FIRST_PLACE = 18,                      // of a blow: where it begins
     TOUCH = 19                             // (HIT_THEM): what a blow or an explosion touches is hit
 };
-u32 call_method(CPU* c, u32 routines, Method method, u32 record, u32 a1 = 0, u32 a2 = 0);
+u32 call_method(CPU* c, u32 routines, Method method, u32 record, u32 a1 = 0, u32 a2 = 0, u32 a3 = 0);
 inline u32 kind_of_thing(CPU* c, u32 one) { return call_method(c, thing::routines(one), KIND, one); }
 
 using ::StackRoom;

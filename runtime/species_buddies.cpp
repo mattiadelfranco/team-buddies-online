@@ -94,9 +94,9 @@ void cyborg_hurt_step(CPU* c) {
     const u32 cyborg = c->r[4];
     const s32 left = life_left(cyborg);
     if (left >= LITTLE_LIFE) return unit::hurt_shown.set(cyborg, 0);
-    unit::steps_since_flash.set(cyborg, unit::steps_since_flash(cyborg) + 1);
-    if (unit::steps_since_flash(cyborg) <= STEPS_BETWEEN) return;
-    unit::steps_since_flash.set(cyborg, 0);
+    unit::pain_steps.set(cyborg, unit::pain_steps(cyborg) + 1);
+    if (unit::pain_steps(cyborg) <= STEPS_BETWEEN) return;
+    unit::pain_steps.set(cyborg, 0);
 
     const StackRoom room(c, position::SIZE);
     const u32 to = room.address();

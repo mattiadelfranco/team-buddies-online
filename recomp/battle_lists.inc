@@ -88,6 +88,7 @@
     {"ENG", 0x800629A4u, "0x46u", "shots_most()"},
     {"ENG", 0x800629DCu, "0x46u", "shots_most()"},
     {"ENG", 0x800647C8u, "0x46u", "shots_most()"},
+    // ours of these, from here to ENG 8006C2A0: throw_blow, runtime/unit_strike.cpp
     {"ENG", 0x80065BA8u, "0x46u", "shots_most()"},
     {"ENG", 0x800691C4u, "0x46u", "shots_most()"},
     {"ENG", 0x800695ACu, "0x46u", "shots_most()"},

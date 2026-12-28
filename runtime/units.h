@@ -28,6 +28,8 @@ inline constexpr Field<u32> SPEND_AMMUNITION{92}; // (how much)
 inline constexpr Field<u32> AIM{148}, BLOW{156}, HOLD_LOAD{172}, HURT_STEP{212};   // (1: it keeps its facing); -> the move of the blow;
 inline constexpr Field<u32> STEER{220}, SIDESTEP{228}, OPEN_CRATE{260};            // what it carries goes along with its hands
 inline constexpr Field<u32> SAY{164};          // (which sound, how loud, 0)
+inline constexpr Field<u32> FIND_BONES{180};   // (): after a new picture
+inline constexpr Field<u32> TAKE_ORDER{196};   // (who gives it, order, vote)
 inline constexpr Field<u32> PUT_DOWN{204}, HOP{244}, LIFT{252}; // a unit's only
 inline constexpr Field<u32> ARRIVE{284};       // a unit's only: a step of its way into the battle; -> 1: it is in it
 inline constexpr Field<u32> OPEN_AS_ANIMAL{284}, TOSS_AS_ANIMAL{292}, SMASH_AS_ANIMAL{300};   // of an animal on two legs only: with a crate
@@ -146,6 +148,7 @@ struct Cloud { u32 look, size, colour, last_colour, unknown = 3; };   // from th
 // -> what is drawn of it, 0 nothing. `speed`: -> where it drifts, 0 nowhere (unit_ground.cpp)
 u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud);
 void follow_in_view(CPU* c, u32 view, u32 one); // a view follows this unit from now on, 0 no one, with all its panels (team_views.cpp)
+void free_picture(CPU* c, u32 picture);         // what a unit is drawn from (figure) is no more (unit_end.cpp)
 void give_view_back(CPU* c, u32 followed);     // the view of its team follows this unit again, with all its panels (unit_hit.cpp)
 
 // ---------------------------------------------------------------- what units of other species do as well (species.h)
