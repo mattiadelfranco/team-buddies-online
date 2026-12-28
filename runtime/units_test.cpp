@@ -203,8 +203,8 @@ void armed_unit(RoutineCase& test) {
     arm(test, buddy);
     set(test, unit::facing, buddy, test.random(4096));
     set(test, unit::walk_angle, buddy, test.chance(20) ? (u32)unit::facing(buddy) : test.random(4096));
-    test.set32(unit::busy.at(buddy, unit::IN_BODY), test.chance(50) ? test.pick({0x800u, 0x1000u, 0x2000u, 0x4000u}) : 0);
-    test.set32(unit::busy.at(buddy, unit::IN_ARMS), test.chance(20) ? unit::ARMS_KEEP_REACH : 0);
+    test.set32(unit::busy.at(buddy, unit::UPPER), test.chance(50) ? test.pick({activity::BLOW_1, activity::BLOW_2, activity::KICK, activity::SHOOT}) : 0);
+    test.set32(unit::busy.at(buddy, unit::LEGS), test.chance(20) ? activity::KICK : 0);
     set_bits(test, unit::state_flags, buddy, {unit::TARGET_STUNNED, unit::TARGET_IN_REACH, unit::AIM_ARRIVED, unit::AIM_POSSIBLE});
     set(test, unit::goal_unit, buddy, test.chance(50) ? test.pick(units) : 0);
     set(test, unit::vehicle, buddy, test.chance(10) ? test.pick(things) : 0);
@@ -372,6 +372,79 @@ void unit_changing_hands(RoutineCase& test) {
     test.argument(1, test.random(3));
 }
 
+// ---------------------------------------------------------------- the moves of its body
+constexpr u32 ALL_ACTIVITIES = 16;                   // the bits of activity
+constexpr s16 MOST_FRAMES = 460;
+
+u32 any_activity(RoutineCase& test) { return test.chance(25) ? 0 : 1u << test.random(ALL_ACTIVITIES); }
+
+u32 any_clip(RoutineCase& test, u32 moves) {
+    u32 one = moveset::chain(moves, test.random(moveset::CATEGORIES));
+    for (u32 further = test.random(4); one && further; further--) one = clip::next(one);
+    return one;
+}
+
+u32 any_gait(RoutineCase& test, u32 moves) {
+    u32 one = moveset::gaits(moves, 0);
+    for (u32 further = test.random(9); one && further; further--) one = gait::next(one);
+    return one;
+}
+
+// A unit in the middle of any two moves, at their edges more often than not
+void moving_unit(RoutineCase& test) {
+    armed_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], type = unit::type(buddy), moves = unit_type::moves(type);
+    const std::vector<u32> weapons = weapons_in_battle();
+    if (weapons.empty() || test.chance(60)) set(test, unit::in_hand, buddy, 0);
+    if (test.chance(70)) set(test, unit::target, buddy, 0);
+    if (test.chance(60)) set(test, unit::grabbed, buddy, 0);
+    if (test.chance(80)) set(test, unit::vehicle, buddy, 0);
+    set(test, unit::control, buddy, 1 + test.random(2));
+    set(test, unit_type::number, type, test.chance(50) ? 1 : test.pick({5u, 33u, 34u, 37u, 39u}));
+    test.set16(unit::holds_up.at(buddy), test.random(2));
+    test.set16(unit::gait_number.at(buddy), test.chance(80) ? 0 : test.pick({1u, 2u, 4u}));
+    if (test.chance(20)) set(test, unit::last_busy, buddy, 0);
+    if (test.chance(20)) set_bits(test, unit::state_flags, buddy, {unit::LOOKS_ABOUT, unit::STUNNED});
+    for (u32 part = 0; part < unit::PARTS; part++) {
+        const u32 its_clip = test.chance(50) ? 0 : any_clip(test, moves), its_gait = its_clip ? 0 : any_gait(test, moves);
+        const bool walks = its_gait && test.chance(80);
+        const s16 first = its_clip ? clip::first(its_clip) : gait::first(its_gait), last = its_clip ? clip::last(its_clip) : gait::last(its_gait);
+        const s16 now = test.chance(70) ? test.pick({first, last}) : (s16)test.random(MOST_FRAMES);
+        test.set32(unit::clip.at(buddy, part), its_clip);
+        test.set32(unit::walk.at(buddy, part), walks ? its_gait : 0);
+        test.set16(unit::frame.at(buddy, part), (u16)now);
+        test.set16(unit::frame_first.at(buddy, part), (u16)first);
+        test.set16(unit::frame_last.at(buddy, part), (u16)(test.chance(80) ? last : first));
+        test.set32(unit::forwards.at(buddy, part), test.chance(80));
+        test.set32(unit::busy.at(buddy, part), walks && test.chance(50) ? test.pick({activity::RUN, activity::SLOW_WALK, activity::RUN_LADEN}) : any_activity(test));
+        test.set32(unit::busy_next.at(buddy, part), any_activity(test));
+    }
+}
+
+void part_of_moving_unit(RoutineCase& test) {
+    moving_unit(test);
+    test.argument(1, test.random(unit::PARTS));
+}
+
+void unit_asked_moves(RoutineCase& test) {
+    moving_unit(test);
+    u32 asked = any_activity(test);
+    while (test.chance(50)) asked |= any_activity(test);
+    test.argument(1, asked);
+}
+
+void any_place_in_moves(RoutineCase& test) {
+    test.argument(0, unit_type::moves(unit::type(test.pick(units_in_battle()))));
+    test.argument(1, test.random(10));
+    test.argument(2, test.random(moveset::CATEGORIES));
+}
+
+void any_place_in_gaits(RoutineCase& test) {
+    any_place_in_moves(test);
+    test.argument(2, test.random(2));
+}
+
 const RoutineTests tests(OURS_UNITS, {
     {"unit_carries", ra(0x800546F8u), ANSWERS, any_unit},
     {"unit_top_speed", ra(0x80054704u), ANSWERS, steered_unit},
@@ -395,6 +468,12 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_equip", ra(0x8005B490u), NO_ANSWER, unit_with_own_things},
     {"unit_press_fire", ra(0x8005504Cu), NO_ANSWER, unit_that_fires},
     {"unit_set_control", ra(0x80057FB4u), NO_ANSWER, unit_changing_hands},
+    {"unit_find_clip", ra(0x80095F4Cu), ANSWERS, any_place_in_moves},
+    {"unit_find_gait", ra(0x80095FC8u), ANSWERS, any_place_in_gaits},
+    {"unit_choose_move", ra(0x8005B5FCu), NO_ANSWER, part_of_moving_unit},
+    {"unit_animate", ra(0x8005C614u), NO_ANSWER, moving_unit},
+    {"unit_ask_moves", ra(0x8005DB3Cu), NO_ANSWER, unit_asked_moves},
+    {"unit_hands_overhead", ra(0x80059784u), NO_ANSWER, moving_unit},
     {"units_first", ra(0x800E38E8u), ANSWERS, any_place_in_list},
     {"units_next", ra(0x800E3D7Cu), ANSWERS, any_place_in_list},
     {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},

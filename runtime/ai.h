@@ -6,6 +6,10 @@
 // a second the mind puts all the ways to the vote (ai_senses.cpp) and, when one has enough points, it changes state and
 // gives itself that way's order (ai_mind.cpp). An order becomes a goal, and a goal may make smaller goals of its own.
 //
+// A goal hangs from the one that made it, beside its brothers, so what a mind is at is a tree. The mind goes down it:
+// it starts the first goal that nothing was done for yet, which makes smaller ones, until one of them does something by
+// itself; that one is asked for a bit more of it at every thought, and when it is done the next begins (ai_goals.cpp).
+//
 // The states, the senses and the orders are tables on the disc (ATTITUDE, PERCEPT and ACTION). Everything lives in the
 // game's memory in the game's own layout, so each routine here can stand in for the game's while others are still its.
 #pragma once
@@ -47,6 +51,17 @@ inline u32 call(CPU* c, u32 routine, u32 a0 = 0, u32 a1 = 0, u32 a2 = 0, u32 a3 
     return c->r[2];
 }
 
+// The same for a routine with two more arguments, which go on the stack.
+inline u32 call_with_six(CPU* c, u32 routine, u32 a0, u32 a1, u32 a2, u32 a3, u32 a4, u32 a5) {
+    const u32 STACK_FOR_CALL = 32; // the room ai::call leaves below the stack pointer
+    const u32 FIFTH = 16;
+    const u32 SIXTH = 20;
+    const u32 stack = c->r[29] - STACK_FOR_CALL;
+    mem_write32(stack + FIFTH, a4);
+    mem_write32(stack + SIXTH, a5);
+    return call(c, routine, a0, a1, a2, a3);
+}
+
 // Calls a method of an object. Its table has 8 bytes for each: what to add to the object's address, and the routine.
 inline u32 method(CPU* c, u32 object, u32 methods_at, u32 number, u32 a1 = 0, u32 a2 = 0) {
     const u32 entry = mem_read32(object + methods_at) + 8 * number;
@@ -82,5 +97,26 @@ bool question_ask(CPU* c, u32 routine, u32 sense, u32 of_mind, u32& points);
 // ai_mind.cpp
 u32 pain_now(u32 of_mind);
 void enemy_forget(CPU* c, u32 of_mind);
+void release_pad(u32 of_mind);
+u32 path_next(u32 of_mind);
+
+// ai_goals.cpp: a goal's life
+inline u32 goal_method(CPU* c, u32 of_goal, u32 number, u32 a1 = 0) { return method(c, of_goal, goal::ROUTINES, number, a1); }
+u32 goal_take_memory(CPU* c);
+void goal_construct(u32 made);
+void goal_begin(u32 made, u32 order, u32 of_mind);
+void goal_put_under(u32 parent, u32 made);
+u32 goal_to_start(u32 from);                    // the one at or below a goal that is to be started, 0 none
+u32 goal_acting(u32 from);                      // ... that does something by itself now
+s32 goals_depth(u32 from);                      // how many goals deep it goes
+void goals_let_go(CPU* c, u32 below);
+
+// ai_goal_make.cpp: from an order to its goal
+u32 goal_make(CPU* c, u32 parent, u32 order);
+u32 goal_make_about(CPU* c, u32 parent, u32 order, u32 about);
+
+// ai_walk.cpp: what the goals share to get somewhere
+void walk_ahead(u32 buddy);
+void walk_aside(u32 buddy, s32 quarter_turn);
 
 } // namespace ai

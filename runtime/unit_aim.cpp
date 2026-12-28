@@ -239,7 +239,7 @@ void hold_still(CPU* c, u32 buddy, u32 weapon) {
 void aim_weapon(CPU* c, u32 buddy, u32 weapon, bool holds_on) {
     const u32 type = weapon::type(weapon), own_type = unit::type(buddy);
     Aim aim = wanted_aim(c, buddy, weapon, holds_on);
-    const bool out_of_reach = aim.distance_squared > (u32)square(reach_of(weapon)) && !(unit::busy(buddy, unit::IN_BODY) & unit::AIM_KEEPS_REACH);
+    const bool out_of_reach = aim.distance_squared > (u32)square(reach_of(weapon)) && !(unit::busy(buddy, unit::UPPER) & activity::BLOWS);
     if (!has_target(buddy) || out_of_reach) set_in_reach(buddy, false);
 
     const Flat step = limit_at(weapon_type::aim_step(type), unit_type::aim_quickness(own_type), MOST_STEP);
