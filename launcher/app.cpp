@@ -2684,10 +2684,10 @@ static std::wstring toys_name(int choice) {
     if (choice == kToysSet) return set_shown_name();
     return choice == kToysMap ? T(L"Map's default") : choice >= 0 && choice < (int)c.toys.size() ? said(c.toys[choice]) : L"";
 }
-// the most buddies a team can have on a map: a custom level may say 5 or 6
+// the most buddies a team can have on a map: a custom level may say more than the game has
 static int map_buddies(int map) {
-    for (const auto& b : room_battles().buddies) if (b.first == map) return std::clamp(b.second, 4, 6);
-    return 4;
+    for (const auto& b : room_battles().buddies) if (b.first == map) return std::clamp(b.second, tbmap::FEWEST_MEMBERS, tbmap::MOST_MEMBERS);
+    return tbmap::FEWEST_MEMBERS;
 }
 // ... in the battle: what was picked, as long as the map does not say another number than the one it was picked on
 static int pick_buddies() {
@@ -3316,7 +3316,7 @@ static void battle_section(Rc r, const RoomView& v) {
     if (!room_picks(v)) { // the host's choice so far, as its game told the others'
         if (!v.pick[0] || v.pick[1] < 0 || v.pick[1] >= tbmap::BATTLE_TYPE_COUNT) { wait(TF(L"{0} is picking the battle.", {host_name(v)})); return; }
         battle_map(map, v.pick[2], false);
-        const int buddies = std::clamp(v.pick[6], 4, 6), cpus = std::max(0, v.pick[5]);
+        const int buddies = std::clamp(v.pick[6], tbmap::FEWEST_MEMBERS, tbmap::MOST_MEMBERS), cpus = std::max(0, v.pick[5]);
         choice_fixed(at(0, 0), ic::battle, T(L"Battle type"), said(tbmap::BATTLE_TYPES[v.pick[1]].title));
         choice_fixed(at(1, 0), ic::timer, T(L"Limit"), c.have ? limit_name(v.pick[3], v.pick[1]) : L"");
         choice_fixed(at(0, 1), ic::group_add, T(L"Max buddies"), TF(L"{0} a team", {std::to_wstring(buddies)}));
@@ -3356,9 +3356,10 @@ static void battle_section(Rc r, const RoomView& v) {
     std::vector<std::wstring> limits;
     for (int i = 0; i < (int)c.limits.size() - (s_pick.type == 0 ? 1 : 0); i++) limits.push_back(limit_name(i, s_pick.type));
     choice(ID_BT_LIMIT, at(1, 0), ic::timer, T(L"Limit"), limits, s_pick.limit, live);
-    std::vector<std::wstring> most = {TF(L"{0} a team", {L"4"}), TF(L"{0} a team", {L"5"}), TF(L"{0} a team", {L"6"})};
-    int mi = pick_buddies() - 4;
-    if (choice(ID_BT_BUDDIES, at(0, 1), ic::group_add, T(L"Max buddies"), most, mi, live)) s_pick.buddies = 4 + mi;
+    std::vector<std::wstring> most;
+    for (int members = tbmap::FEWEST_MEMBERS; members <= tbmap::MOST_MEMBERS; members++) most.push_back(TF(L"{0} a team", {std::to_wstring(members)}));
+    int mi = pick_buddies() - tbmap::FEWEST_MEMBERS;
+    if (choice(ID_BT_BUDDIES, at(0, 1), ic::group_add, T(L"Max buddies"), most, mi, live)) s_pick.buddies = tbmap::FEWEST_MEMBERS + mi;
     std::vector<std::wstring> teams; // offline: first as many as the map holds; a player alone needs one
     const int auto_ = v.solo ? 1 : 0, least = v.solo && humans == 1 ? 1 : 0;
     if (auto_) teams.push_back(T(L"Auto"));

@@ -88,8 +88,9 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // is compiled with this header alone.
 // A family that is finished and proven is on for everyone (OURS_FOR_ALL, below), and never off again. TB_OURS="tutorial"
 // or "all" turns more of them on (test harness).
-// tools/same_run.py GAME GAME DISC --env-b TB_OURS=crates is the proof that a family leaves the memory the game's own
-// leaves; for a change to one that is on for everyone, the game built before it: tools/same_run.py BEFORE AFTER DISC.
+// tools/same_run.py GAME GAME DISC --env-b TB_OURS=tutorial is the proof that a family not yet on for everyone leaves
+// the memory the game's own leaves; for a change to one that is on for everyone, the game built before it:
+// tools/same_run.py BEFORE AFTER DISC. A game does not start with a word in TB_OURS that changes nothing (ours.cpp).
 // tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
 // how to draw their cases in its *_test.cpp (routine_test.h).
 // The game copies places and directions with two bytes nobody filled, so that what an earlier routine left on the stack
@@ -100,7 +101,8 @@ enum : u32 {
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
     OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18,
-    OURS_BODIES = 1 << 19
+    OURS_BODIES = 1 << 19, OURS_MODELS = 1 << 20,
+    OURS_SPECIES = 1 << 21
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -109,7 +111,7 @@ enum : u32 {
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN | OURS_SCENERY | OURS_BODIES;
+    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS | OURS_SPECIES | OURS_GROUND | OURS_START;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
@@ -156,6 +158,8 @@ REC_API void give_place_back(CPU* c);
 REC_API u32 make(CPU* c);
 REC_API u32 make_unused(CPU* c);
 REC_API void end(CPU* c);
+REC_API u32 tell_kind(CPU* c);
+REC_API u32 tell_sort(CPU* c);
 REC_API u32 launch(CPU* c);
 REC_API void forget(CPU* c);
 REC_API void leave_battle(CPU* c);
@@ -283,161 +287,168 @@ REC_API void crate_any_toy(CPU* c);
 REC_API void crate_make_blue(CPU* c);
 
 // units: how a unit on foot moves (units.cpp, unit_*.cpp, recomp/units.inc)
-REC_API bool unit_carries(CPU* c);
-REC_API bool unit_top_speed(CPU* c);
-REC_API bool unit_footing_on_ground(CPU* c);
-REC_API bool unit_footing_in_air(CPU* c);
-REC_API bool unit_no_push(CPU* c);
-REC_API bool unit_jump(CPU* c);
-REC_API bool unit_warmth_kept(CPU* c);
-REC_API bool unit_type_push(CPU* c);
-REC_API bool unit_steer(CPU* c);
-REC_API bool unit_sidestep(CPU* c);
-REC_API bool unit_step(CPU* c);
-REC_API bool unit_pick_target(CPU* c);
-REC_API bool unit_best_target(CPU* c);
-REC_API bool unit_take_target(CPU* c);
-REC_API bool unit_face_target(CPU* c);
-REC_API bool unit_aim(CPU* c);
-REC_API bool unit_look_for_seat(CPU* c);
-REC_API bool unit_get_in(CPU* c);
-REC_API bool unit_get_out(CPU* c);
-REC_API bool unit_equip(CPU* c);
-REC_API bool unit_press_fire(CPU* c);
-REC_API bool unit_set_control(CPU* c);
-REC_API bool unit_find_clip(CPU* c);
-REC_API bool unit_find_gait(CPU* c);
-REC_API bool unit_choose_move(CPU* c);
-REC_API bool unit_animate(CPU* c);
-REC_API bool unit_ask_moves(CPU* c);
-REC_API bool unit_hands_overhead(CPU* c);
-REC_API bool unit_set_holder(CPU* c);
-REC_API bool unit_grab(CPU* c);
-REC_API bool unit_take_harm(CPU* c);
-REC_API bool unit_dizzy_step(CPU* c);
-REC_API bool unit_hold_step(CPU* c);
-REC_API bool unit_life_step(CPU* c);
-REC_API bool unit_throw(CPU* c);
-REC_API bool unit_thrown_step(CPU* c);
-REC_API bool unit_mark_thrown(CPU* c);
-REC_API bool unit_struck(CPU* c);
-REC_API bool unit_strike(CPU* c);
-REC_API bool unit_die(CPU* c);
-REC_API bool unit_hit(CPU* c);
-REC_API bool unit_let_go_when_dizzy(CPU* c);
-REC_API bool unit_stand_idle(CPU* c);
-REC_API bool unit_look_about(CPU* c);
-REC_API bool unit_look_while_waiting(CPU* c);
-REC_API bool unit_sound_steps(CPU* c);
-REC_API bool unit_feel_ground(CPU* c);
-REC_API bool unit_place_load(CPU* c);
-REC_API bool unit_is_at_square(CPU* c);
-REC_API bool unit_round(CPU* c);
-REC_API bool unit_begin(CPU* c);
-REC_API bool unit_find_bones(CPU* c);
-REC_API bool unit_dying_step(CPU* c);
-REC_API bool unit_turn(CPU* c);
-REC_API bool unit_swollen_step(CPU* c);
-REC_API bool unit_type_from_disc(CPU* c);
-REC_API bool unit_set_team(CPU* c);
-REC_API bool unit_end_as_walker(CPU* c);
-REC_API bool unit_pain_step(CPU* c);
-REC_API bool unit_is_on_foot(CPU* c);
-REC_API bool unit_give_order(CPU* c);
-REC_API bool unit_take_order(CPU* c);
-REC_API bool unit_forget_as_walker(CPU* c);
-REC_API bool unit_new_picture(CPU* c);
-REC_API bool unit_idle_move(CPU* c);
-REC_API bool unit_hidden_from(CPU* c);
-REC_API bool unit_say(CPU* c);
-REC_API bool unit_tunnel_ahead(CPU* c);
-REC_API bool unit_nearest_stop(CPU* c);
-REC_API bool unit_next_stop(CPU* c);
-REC_API bool unit_come_back(CPU* c);
-REC_API bool unit_make_bare(CPU* c);
-REC_API bool unit_end(CPU* c);
-REC_API bool unit_kind(CPU* c);
-REC_API bool unit_sort(CPU* c);
-REC_API bool unit_leave(CPU* c);
-REC_API bool unit_forget(CPU* c);
-REC_API bool unit_end_common(CPU* c);
-REC_API bool unit_lift_crate(CPU* c);
-REC_API bool unit_put_down(CPU* c);
-REC_API bool unit_open_crate(CPU* c);
-REC_API bool unit_strike_in_turn(CPU* c);
-REC_API bool unit_hold_up(CPU* c);
-REC_API bool unit_hop(CPU* c);
-REC_API bool unit_begin_robbery(CPU* c);
-REC_API bool unit_rob(CPU* c);
-REC_API bool unit_robbery_step(CPU* c);
-REC_API bool unit_taunt(CPU* c);
-REC_API bool unit_boast(CPU* c);
-REC_API bool unit_boast_of_death(CPU* c);
-REC_API bool unit_take_powerup(CPU* c);
-REC_API bool unit_begin_powerup(CPU* c);
-REC_API bool unit_end_powerup(CPU* c);
-REC_API bool units_colour_tables(CPU* c);
-REC_API bool units_round(CPU* c);
-REC_API bool units_make_all(CPU* c);
-REC_API bool units_begin_lists(CPU* c);
-REC_API bool units_set_edges(CPU* c);
-REC_API bool units_place_for_buddy(CPU* c);
-REC_API bool units_place_for_animal(CPU* c);
-REC_API bool units_place_for_placed(CPU* c);
-REC_API bool units_buddy_is_gone(CPU* c);
-REC_API bool units_animal_is_gone(CPU* c);
-REC_API bool units_placed_is_gone(CPU* c);
-REC_API bool units_return_is_over(CPU* c);
-REC_API bool units_place_for_return(CPU* c);
-REC_API bool units_first(CPU* c);
-REC_API bool units_first_animal(CPU* c);
-REC_API bool units_first_placed(CPU* c);
-REC_API bool units_next(CPU* c);
-REC_API bool units_next_animal(CPU* c);
-REC_API bool units_next_placed(CPU* c);
-REC_API bool units_nearest_buddy(CPU* c);
-REC_API bool unit_types_make(CPU* c);
-REC_API bool unit_types_choose_models(CPU* c);
-REC_API bool unit_type_measure(CPU* c);
+REC_API u32 unit_carries(CPU* c);
+REC_API u32 unit_top_speed(CPU* c);
+REC_API void unit_footing_on_ground(CPU* c);
+REC_API void unit_footing_in_air(CPU* c);
+REC_API void unit_no_push(CPU* c);
+REC_API u32 unit_jump(CPU* c);
+REC_API u32 unit_warmth_kept(CPU* c);
+REC_API u32 unit_type_push(CPU* c);
+REC_API void unit_steer(CPU* c);
+REC_API void unit_sidestep(CPU* c);
+REC_API void unit_step(CPU* c);
+REC_API u32 unit_pick_target(CPU* c);
+REC_API u32 unit_best_target(CPU* c);
+REC_API u32 unit_take_target(CPU* c);
+REC_API u32 unit_face_target(CPU* c);
+REC_API void unit_aim(CPU* c);
+REC_API void unit_look_for_seat(CPU* c);
+REC_API void unit_get_in(CPU* c);
+REC_API void unit_get_out(CPU* c);
+REC_API void unit_equip(CPU* c);
+REC_API void unit_press_fire(CPU* c);
+REC_API void unit_set_control(CPU* c);
+REC_API u32 unit_find_clip(CPU* c);
+REC_API u32 unit_find_gait(CPU* c);
+REC_API void unit_choose_move(CPU* c);
+REC_API void unit_animate(CPU* c);
+REC_API void unit_ask_moves(CPU* c);
+REC_API void unit_hands_overhead(CPU* c);
+REC_API void unit_set_holder(CPU* c);
+REC_API void unit_grab(CPU* c);
+REC_API u32 unit_take_harm(CPU* c);
+REC_API void unit_dizzy_step(CPU* c);
+REC_API void unit_hold_step(CPU* c);
+REC_API void unit_life_step(CPU* c);
+REC_API void unit_throw(CPU* c);
+REC_API void unit_thrown_step(CPU* c);
+REC_API void unit_mark_thrown(CPU* c);
+REC_API void unit_struck(CPU* c);
+REC_API u32 unit_strike(CPU* c);
+REC_API void unit_die(CPU* c);
+REC_API void unit_hit(CPU* c);
+REC_API void unit_let_go_when_dizzy(CPU* c);
+REC_API void unit_stand_idle(CPU* c);
+REC_API void unit_look_about(CPU* c);
+REC_API void unit_look_while_waiting(CPU* c);
+REC_API void unit_sound_steps(CPU* c);
+REC_API void unit_feel_ground(CPU* c);
+REC_API void unit_place_load(CPU* c);
+REC_API u32 unit_is_at_square(CPU* c);
+REC_API void unit_round(CPU* c);
+REC_API u32 unit_begin(CPU* c);
+REC_API void unit_find_bones(CPU* c);
+REC_API void unit_dying_step(CPU* c);
+REC_API void unit_turn(CPU* c);
+REC_API void unit_swollen_step(CPU* c);
+REC_API void unit_type_from_disc(CPU* c);
+REC_API void unit_set_team(CPU* c);
+REC_API void unit_end_as_walker(CPU* c);
+REC_API void unit_pain_step(CPU* c);
+REC_API u32 unit_is_on_foot(CPU* c);
+REC_API u32 unit_give_order(CPU* c);
+REC_API u32 unit_take_order(CPU* c);
+REC_API void unit_forget_as_walker(CPU* c);
+REC_API void unit_new_picture(CPU* c);
+REC_API void unit_idle_move(CPU* c);
+REC_API u32 unit_hidden_from(CPU* c);
+REC_API u32 unit_say(CPU* c);
+REC_API void unit_tunnel_ahead(CPU* c);
+REC_API void unit_nearest_stop(CPU* c);
+REC_API void unit_next_stop(CPU* c);
+REC_API void unit_come_back(CPU* c);
+REC_API u32 unit_make_bare(CPU* c);
+REC_API void unit_end(CPU* c);
+REC_API u32 unit_kind(CPU* c);
+REC_API u32 unit_sort(CPU* c);
+REC_API void unit_leave(CPU* c);
+REC_API void unit_forget(CPU* c);
+REC_API void unit_end_common(CPU* c);
+REC_API u32 unit_lift_crate(CPU* c);
+REC_API u32 unit_put_down(CPU* c);
+REC_API u32 unit_open_crate(CPU* c);
+REC_API u32 unit_strike_in_turn(CPU* c);
+REC_API void unit_hold_up(CPU* c);
+REC_API u32 unit_hop(CPU* c);
+REC_API void unit_begin_robbery(CPU* c);
+REC_API void unit_rob(CPU* c);
+REC_API void unit_robbery_step(CPU* c);
+REC_API void unit_taunt(CPU* c);
+REC_API void unit_boast(CPU* c);
+REC_API void unit_boast_of_death(CPU* c);
+REC_API u32 unit_take_powerup(CPU* c);
+REC_API void unit_begin_powerup(CPU* c);
+REC_API void unit_end_powerup(CPU* c);
+REC_API u32 unit_arrive(CPU* c);
+REC_API void unit_show_outcome(CPU* c);
+REC_API void unit_burst(CPU* c);
+REC_API void unit_fall_step(CPU* c);
+REC_API void unit_pull(CPU* c);
+REC_API void unit_any_stop(CPU* c);
+REC_API u32 units_colour_tables(CPU* c);
+REC_API void units_round(CPU* c);
+REC_API void units_make_all(CPU* c);
+REC_API u32 units_begin_lists(CPU* c);
+REC_API void units_set_edges(CPU* c);
+REC_API u32 units_place_for_buddy(CPU* c);
+REC_API u32 units_place_for_animal(CPU* c);
+REC_API u32 units_place_for_placed(CPU* c);
+REC_API void units_buddy_is_gone(CPU* c);
+REC_API void units_animal_is_gone(CPU* c);
+REC_API void units_placed_is_gone(CPU* c);
+REC_API void units_return_is_over(CPU* c);
+REC_API u32 units_place_for_return(CPU* c);
+REC_API u32 units_first(CPU* c);
+REC_API u32 units_first_animal(CPU* c);
+REC_API u32 units_first_placed(CPU* c);
+REC_API u32 units_next(CPU* c);
+REC_API u32 units_next_animal(CPU* c);
+REC_API u32 units_next_placed(CPU* c);
+REC_API u32 units_nearest_buddy(CPU* c);
+REC_API void unit_types_make(CPU* c);
+REC_API void unit_types_choose_models(CPU* c);
+REC_API void unit_type_measure(CPU* c);
 
 // A place for each family that has no routine yet, so that two families never add theirs at the same line: put the
 // declarations under your family's two lines and keep the blank line after them.
 
 // OURS_AI: how the computer's Buddies think and what they are told to do (recomp/ai.inc, runtime/ai_*.cpp)
 // its routines:
-REC_API bool ai_sense_vote(CPU* c);
-REC_API bool ai_sense_most(CPU* c);
-REC_API bool ai_senses_ready(CPU* c);
-REC_API bool ai_mind_construct_fresh(CPU* c);
-REC_API bool ai_mind_start(CPU* c);
-REC_API bool ai_mind_think(CPU* c);
-REC_API bool ai_mind_choose(CPU* c);
-REC_API bool ai_mind_enter_state(CPU* c);
-REC_API bool ai_mind_give_order(CPU* c);
-REC_API bool ai_mind_give_order_about(CPU* c);
-REC_API bool ai_mind_drop_order(CPU* c);
-REC_API bool ai_mind_construct(CPU* c);
-REC_API bool ai_mind_destroy(CPU* c);
-REC_API bool ai_mind_attach(CPU* c);
-REC_API bool ai_mind_forget_all(CPU* c);
-REC_API bool ai_mind_forget_thing(CPU* c);
-REC_API bool ai_mind_release_pad(CPU* c);
-REC_API bool ai_mind_reach(CPU* c);
-REC_API bool ai_mind_blast_radius(CPU* c);
-REC_API bool ai_mind_path_next(CPU* c);
-REC_API bool ai_mind_path_take(CPU* c);
-REC_API bool ai_mind_path_add(CPU* c);
-REC_API bool ai_mind_path_clear(CPU* c);
-REC_API bool ai_mind_path_goes_through(CPU* c);
-REC_API bool ai_mind_pain_now(CPU* c);
-REC_API bool ai_mind_feel_pain(CPU* c);
-REC_API bool ai_mind_set_point(CPU* c);
-REC_API bool ai_mind_weapon_word_184(CPU* c);
+REC_API u32 ai_sense_vote(CPU* c);
+REC_API u32 ai_sense_most(CPU* c);
+REC_API void ai_senses_ready(CPU* c);
+REC_API u32 ai_mind_construct_fresh(CPU* c);
+REC_API void ai_mind_start(CPU* c);
+REC_API void ai_mind_think(CPU* c);
+REC_API u32 ai_mind_choose(CPU* c);
+REC_API void ai_mind_enter_state(CPU* c);
+REC_API void ai_mind_give_order(CPU* c);
+REC_API void ai_mind_give_order_about(CPU* c);
+REC_API void ai_mind_drop_order(CPU* c);
+REC_API u32 ai_mind_construct(CPU* c);
+REC_API void ai_mind_destroy(CPU* c);
+REC_API void ai_mind_attach(CPU* c);
+REC_API void ai_mind_forget_all(CPU* c);
+REC_API void ai_mind_forget_thing(CPU* c);
+REC_API void ai_mind_release_pad(CPU* c);
+REC_API u32 ai_mind_reach(CPU* c);
+REC_API u32 ai_mind_blast_radius(CPU* c);
+REC_API u32 ai_mind_path_next(CPU* c);
+REC_API u32 ai_mind_path_take(CPU* c);
+REC_API u32 ai_mind_path_add(CPU* c);
+REC_API void ai_mind_path_clear(CPU* c);
+REC_API u32 ai_mind_path_goes_through(CPU* c);
+REC_API u32 ai_mind_pain_now(CPU* c);
+REC_API void ai_mind_feel_pain(CPU* c);
+REC_API void ai_mind_set_point(CPU* c);
+REC_API u32 ai_mind_weapon_word_184(CPU* c);
 enum : u32 { // the things a mind watches, by where their link is in its record (mind, game_records.h)
     AI_WATCH_FRIEND = 200, AI_WATCH_CRATE = 204, AI_WATCH_ENEMY = 208, AI_WATCH_ITEM = 220, AI_WATCH_ATTACKER = 224,
     AI_WATCH_VEHICLE = 228, AI_WATCH_OTHER_CRATE = 232, AI_WATCH_THING_244 = 244, AI_WATCH_THING_248 = 248
 };
-REC_API bool ai_mind_watch(CPU* c, u32 link);
+REC_API void ai_mind_watch(CPU* c, u32 link);
+template <u32 link> static inline void ai_mind_watch(CPU* c) { ai_mind_watch(c, link); }
 REC_API u32 ai_goals_make_list(CPU* c);
 REC_API u32 ai_goals_take_battle_memory(CPU* c);
 REC_API void ai_goals_clear_list(CPU* c);
@@ -885,6 +896,7 @@ REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
 
+REC_API void words_make_ready(CPU* c);       // battle_load.cpp
 REC_API void level_lay_out(CPU* c);          // level_layout.cpp, and the next three
 REC_API void crate_zone_rows_read(CPU* c);
 REC_API void level_hidden_toys_read(CPU* c);
@@ -897,6 +909,9 @@ REC_API void lay_down_the_levels(CPU* c);
 REC_API u32 put(CPU* c);
 REC_API void end(CPU* c);
 REC_API void hit(CPU* c);
+REC_API u32 tell_kind(CPU* c);
+REC_API u32 tell_sort(CPU* c);
+REC_API u32 tell_warmth_kept(CPU* c);
 REC_API void step_all(CPU* c);
 REC_API u32 nearest_between(CPU* c);
 REC_API u32 nearest_of_sorts(CPU* c);
@@ -962,6 +977,30 @@ REC_API void ground_ends_on_way(CPU* c);
 REC_API u32 thing_in_sight(CPU* c);
 }
 
+// OURS_MODELS: the models, the moves and the animations of the ground that a battle reads from the disc
+// its routines (recomp/models.inc, runtime/models_*.cpp, runtime/ground_animations.cpp):
+namespace models {
+REC_API void forget_lists(CPU* c);
+REC_API u32 lay_out_lists(CPU* c);
+REC_API u32 make_room(CPU* c);
+REC_API u32 new_clip(CPU* c);
+REC_API u32 new_gait(CPU* c);
+REC_API void free_gait(CPU* c);
+REC_API void read_moves(CPU* c);
+REC_API void finish_moves(CPU* c);
+REC_API void show_order(CPU* c);
+REC_API u32 read_model(CPU* c);
+REC_API void set_picture_place(CPU* c);
+}
+namespace terrain {
+REC_API void forget_animations(CPU* c);
+REC_API void lay_out_animations(CPU* c);
+REC_API u32 make_room_for_animations(CPU* c);
+REC_API u32 new_animation(CPU* c);
+REC_API u32 empty_animation(CPU* c);
+REC_API void read_animation(CPU* c);
+REC_API u32 start_animation(CPU* c);
+}
 // OURS_GROUND: the ground, a net of squares: how it leans, of what kind it is, what explosions do to it and what moves on it, and
 // the sums with angles that all the battle uses. Its routines (recomp/ground.inc, runtime/ground_*.cpp):
 namespace terrain {
@@ -1060,6 +1099,7 @@ REC_API void show_smoke(CPU* c);
 namespace bodies {
 // bodies_life.cpp
 REC_API void heal(CPU* c);
+REC_API void change_whole_life(CPU* c);
 REC_API u32 lose_life(CPU* c);
 REC_API u32 share_of_life(CPU* c);
 REC_API u32 percent_of_life(CPU* c);
@@ -1101,6 +1141,7 @@ REC_API void whole_step(CPU* c);
 // its routines (recomp/view.inc, runtime/view_*.cpp):
 namespace view_ours {
 REC_API void set_matrices(CPU* c);
+REC_API void share_out_screen(CPU* c);
 REC_API void set_picture(CPU* c);
 REC_API void cut_to_screen(CPU* c);
 REC_API void set_sides(CPU* c);
@@ -1114,12 +1155,18 @@ REC_API u32 is_on_map(CPU* c);
 REC_API u32 is_ground_between(CPU* c);
 REC_API u32 is_in_ground(CPU* c);
 REC_API void step_view(CPU* c);
+REC_API void clear_views(CPU* c);
+REC_API void set_cameras_back(CPU* c);
+REC_API u32 take_camera(CPU* c);
+REC_API void set_mode_of_player(CPU* c);
+REC_API void look_about(CPU* c);
 REC_API void read_controller(CPU* c);
 REC_API void step_motors(CPU* c);
 REC_API u32 keep_to_lesson(CPU* c);
 }
 
-// OURS_LISTS: the lists the things of a battle are kept in, who watches whom, what all things have, and the toys
+// OURS_LISTS: the lists the things of a battle are kept in, who watches whom, what all things have, the toys,
+// and the models they are drawn as;
 // its routines (recomp/lists.inc, runtime/lists_*.cpp):
 namespace lists {
 REC_API void forget_rows(CPU* c);
@@ -1160,6 +1207,124 @@ REC_API void toys_share_icons(CPU* c);
 REC_API void toys_read_names(CPU* c);
 REC_API void toy_tell_name(CPU* c);
 REC_API u32 toy_find(CPU* c);
+REC_API u32 models_read(CPU* c);
+REC_API u32 model_copy(CPU* c);
+REC_API u32 model_add(CPU* c);
+REC_API u32 model_find(CPU* c);
+REC_API u32 model_named(CPU* c);
+REC_API u32 model_number_named(CPU* c);
+REC_API void models_make_row(CPU* c);
+REC_API void models_fill_row(CPU* c);
+REC_API void model_change_colours(CPU* c);
+REC_API void mesh_change_colours(CPU* c);
+REC_API void figures_make_ready(CPU* c);
+REC_API u32 figure_new(CPU* c);
+REC_API void figure_end(CPU* c);
+REC_API void figure_set_model(CPU* c);
+REC_API void figures_begin_program(CPU* c);
+REC_API u32 poses_keep(CPU* c);
+REC_API void bones_take_pose(CPU* c);
+REC_API void pose_of_bone(CPU* c);
+REC_API void bones_make_ready(CPU* c);
+REC_API u32 bones_new(CPU* c);
+REC_API void bones_end(CPU* c);
+REC_API void bones_begin_program(CPU* c);
+}
+
+// OURS_SPECIES: the units that are more than a plain Buddy: some of the Buddies, and the animals
+// its routines (recomp/species.inc, runtime/species_*.cpp):
+namespace species {
+REC_API u32 new_buddy(CPU* c);
+REC_API u32 new_placed_unit(CPU* c);
+REC_API u32 commando_begin(CPU* c);
+REC_API void cyborg_end(CPU* c);
+REC_API u32 cyborg_begin(CPU* c);
+REC_API u32 cyborg_arrive(CPU* c);
+REC_API void cyborg_hurt_step(CPU* c);
+REC_API void ninja_end(CPU* c);
+REC_API u32 ninja_begin(CPU* c);
+REC_API u32 ninja_lift(CPU* c);
+REC_API u32 ninja_strike(CPU* c);
+REC_API u32 ninja_hop(CPU* c);
+REC_API u32 ninja_arrive(CPU* c);
+REC_API void medic_end(CPU* c);
+REC_API u32 medic_begin(CPU* c);
+REC_API u32 medic_strike(CPU* c);
+REC_API void medic_step(CPU* c);
+REC_API void sneak_end(CPU* c);
+REC_API u32 sneak_begin(CPU* c);
+REC_API u32 sneak_arrive(CPU* c);
+REC_API void superbuddy_end(CPU* c);
+REC_API u32 superbuddy_begin(CPU* c);
+REC_API void superbuddy_step(CPU* c);
+REC_API void die_with_weapon(CPU* c);
+REC_API u32 superbuddy_arrive(CPU* c);
+REC_API void superbuddy_hold_load(CPU* c);
+REC_API u32 superbuddy_hop(CPU* c);
+REC_API void ghost_end(CPU* c);
+REC_API u32 ghost_begin(CPU* c);
+REC_API void ghost_step(CPU* c);
+REC_API u32 can_do_nothing(CPU* c);
+REC_API u32 quadruped_make_bare(CPU* c);
+REC_API u32 quadruped_begin(CPU* c);
+REC_API void quadruped_end(CPU* c);
+REC_API u32 answers_unit(CPU* c);
+REC_API u32 sorted_as_ghost(CPU* c);
+REC_API void animal_leaves(CPU* c);
+REC_API void quadruped_step(CPU* c);
+REC_API u32 four_lift(CPU* c);
+REC_API u32 four_put_down(CPU* c);
+REC_API u32 four_use_crate(CPU* c);
+REC_API u32 sniff_crate(CPU* c);
+REC_API u32 toss_crate(CPU* c);
+REC_API u32 smash_crate(CPU* c);
+REC_API void four_step_left(CPU* c);
+REC_API void four_step_right(CPU* c);
+REC_API void four_find_bones(CPU* c);
+REC_API void quadruped_die(CPU* c);
+REC_API void four_puff(CPU* c);
+REC_API void four_burn_fuse(CPU* c);
+REC_API void kicker_end(CPU* c);
+REC_API u32 kicker_begin(CPU* c);
+REC_API void four_step(CPU* c);
+REC_API u32 always_can(CPU* c);
+REC_API u32 four_strike(CPU* c);
+REC_API void four_die(CPU* c);
+REC_API void pack_animal_end(CPU* c);
+REC_API u32 pack_animal_begin(CPU* c);
+REC_API u32 pack_animal_strike(CPU* c);
+REC_API void pack_animal_hold_load(CPU* c);
+REC_API void careful_puncher_end(CPU* c);
+REC_API u32 careful_puncher_begin(CPU* c);
+REC_API u32 two_strike(CPU* c);
+REC_API void puncher_end(CPU* c);
+REC_API u32 puncher_begin(CPU* c);
+REC_API u32 two_strike_loud(CPU* c);
+REC_API u32 house_animal_begin(CPU* c);
+REC_API void house_animal_end(CPU* c);
+REC_API u32 sorted_as_animal(CPU* c);
+REC_API void house_animal_step(CPU* c);
+REC_API void house_animal_hold_load(CPU* c);
+REC_API u32 house_animal_put_down(CPU* c);
+REC_API u32 biped_make_bare(CPU* c);
+REC_API u32 biped_begin(CPU* c);
+REC_API void biped_end(CPU* c);
+REC_API u32 two_lift(CPU* c);
+REC_API u32 two_put_down(CPU* c);
+REC_API u32 two_use_crate(CPU* c);
+REC_API u32 two_open_crate(CPU* c);
+REC_API void two_step_left(CPU* c);
+REC_API void two_step_right(CPU* c);
+REC_API void two_step(CPU* c);
+REC_API void two_die(CPU* c);
+REC_API void house_shakes(CPU* c);
+REC_API void spends_nothing(CPU* c);
+REC_API void house_animal_comes_out(CPU* c);
+REC_API void two_flicker(CPU* c);
+REC_API void two_meet_boss(CPU* c);
+REC_API u32 fighter_begin(CPU* c);
+REC_API void fighter_end(CPU* c);
+REC_API u32 fighter_strike(CPU* c);
 }
 
 // OURS_SCENERY: houses, trees and the teams' bases, and the marks that go with a thing, puffs, stars and glows
@@ -1214,6 +1379,9 @@ REC_API void hangar_steps(CPU* c);
 REC_API void holes_step(CPU* c);
 REC_API void bring_beside(CPU* c);
 REC_API u32 find_with(CPU* c);
+REC_API void comes_in(CPU* c);
+REC_API void goes_out(CPU* c);
+REC_API u32 count_with(CPU* c);
 REC_API u32 first_met(CPU* c);
 REC_API void push_off(CPU* c);
 }
@@ -1261,7 +1429,7 @@ REC_API void mode_turn_objects(CPU* c);
 REC_API void mode_endings(CPU* c);
 REC_API void mode_ending(CPU* c);
 REC_API void match_turn(CPU* c);                     // match_turn.cpp: what the rules run in
-REC_API void level_outlines_read(CPU* c);            // level_ways.cpp, and those up to level_tunnel_middle
+REC_API void level_outlines_read(CPU* c);            // level_ways.cpp, and those up to level_tunnel_nearest
 REC_API void level_rounds_read(CPU* c);
 REC_API void level_lands_read(CPU* c);
 REC_API u32 level_round_numbered(CPU* c);
@@ -1272,6 +1440,7 @@ REC_API u32 level_tunnel_at(CPU* c);
 REC_API u32 level_tunnel_between(CPU* c);
 REC_API void level_tunnel_mouth(CPU* c);
 REC_API void level_tunnel_middle(CPU* c);
+REC_API u32 level_tunnel_nearest(CPU* c);
 REC_API void level_common_read(CPU* c);              // level_start.cpp, and the next three
 REC_API void level_minds_read(CPU* c);
 REC_API void level_powerups_read(CPU* c);
@@ -1615,11 +1784,20 @@ static inline const PgxpFine* fine_at(u32 a, u32 v) {
     const PgxpFine* pg = g_fine_page[s >> 10];
     return pg && pg[s & 1023].gen && pg[s & 1023].value == v ? pg + (s & 1023) : nullptr;
 }
+// The note of a screen position, whatever is in the bits of its word that the console's GPU does not read: the routine that draws
+// a crate (ENG 8009B988) keeps there which sides of the picture a corner is beyond
+constexpr u32 FINE_SCREEN_BITS = 0x07FF07FF; // y, x
+static inline const PgxpFine* fine_screen_at(u32 a, u32 v) {
+    const u32 s = fine_slot(a);
+    if (s >= FINE_WORDS) return nullptr;
+    const PgxpFine* pg = g_fine_page[s >> 10];
+    return pg && pg[s & 1023].gen && !((pg[s & 1023].value ^ v) & FINE_SCREEN_BITS) ? pg + (s & 1023) : nullptr;
+}
 // the value v, which came from the address src, was stored at a
 static inline void fine_copy(u32 a, u32 src, u32 v) {
     const u32 d = fine_slot(a);
     if (d >= FINE_WORDS) return;
-    if (const PgxpFine* f = fine_at(src, v)) { fine_put(d, *f); return; }
+    if (const PgxpFine* f = fine_screen_at(src, v)) { fine_put(d, *f); return; }
     if (PgxpFine* pg = g_fine_page[d >> 10]) pg[d & 1023].gen = 0;
 }
 REC_API void rt_hook_frustum_planes(CPU* c); // after ENG 800AAA14 (the recompiler's return hooks): widescreen side planes
@@ -1644,8 +1822,6 @@ constexpr u32 VIEW_BLOCK_WORDS = 8;
 const u32 VIEW_BLOCKS = PORT_RAM + 0x40000, VIEW_BLOCKS_OF_ALL = VIEW_BLOCKS + VIEW_BLOCK_WORDS * 4, MAP_SECT_BIG = PORT_RAM + 0x41000;
 REC_API void map_size_level(u32 terrain_file);
 REC_API void map_size_reset();
-REC_API void map_ray_reset();
-REC_API bool map_ray_seen(u32 sector);
 namespace view_blocks {
 REC_API u32 words();               // how many this map takes
 REC_API u32 rows_from(u32 z);      // how many rows of blocks the word has that begins at this z
@@ -1689,8 +1865,6 @@ REC_API bool six_hill();
 REC_API void six_more_land(CPU* c);
 REC_API void six_objects(u32 names, u32 models);
 u32 six_added_scenery(u32 number);
-REC_API void six_record(CPU* c);
-REC_API void six_records_end(CPU* c);
 REC_API void six_ground();
 REC_API void six_house(CPU* c);
 REC_API void six_bases(CPU* c);
@@ -1710,7 +1884,7 @@ REC_API u32 six_options(u32 player);
 REC_API void six_options_init();
 REC_API void six_camera_all(u32 mode);
 REC_API void six_motors_off();
-// the most buddies a team can have in this battle, 4 as in the game to 6 (six.cpp)
+// the most buddies a team can have in this battle, 4 as in the game to 12 (tbmap.h, MOST_MEMBERS; six.cpp)
 REC_API extern s32 g_team_max;
 REC_API void team_max_battle(u32 begins);
 inline bool team_has_room(u32 members) { return members < (u32)g_team_max; }
@@ -1879,7 +2053,9 @@ REC_API void hd_src_objects_end(CPU* c); // of some kinds
 REC_API void hd_src_part();
 REC_API void hd_src_part_end(CPU* c);
 REC_API void hd_src_mesh(CPU* c);
-REC_API void hd_src_rim();            // the rim's routine begins: the view's camera is set
+REC_API void hd_src_view_opens();     // the packet that gives a view its part of the screen comes next
+REC_API void hd_src_ground();         // the ground's routine begins: the view's camera is set
+REC_API void hd_src_ground_end(CPU* c);
 REC_API void hd_src_sky();            // the game's sky of shaded cells begins
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
@@ -1890,6 +2066,8 @@ REC_API void hd_fx_item(u32 object);
 REC_API void hd_fx_item_end();
 REC_API void hd_fx_sprite(CPU* c);
 REC_API void hd_fx_sprite_end(CPU* c);
+REC_API void hd_fx_shade(CPU* c);
+REC_API void hd_fx_shade_end(CPU* c);
 REC_API void hd_fx_ring(CPU* c);
 REC_API void hd_fx_ring_end(CPU* c);
 REC_API void hd_fx_sight(CPU* c);
@@ -2027,8 +2205,7 @@ REC_API void weapon_set_weapon_end(CPU* c);   // and its end
 REC_API void weapon_set_shot(CPU* c);     // GAME 80107588
 REC_API void weapon_set_thrown(CPU* c);   // GAME 8010BA54
 REC_API void weapon_set_trail(CPU* c);          // GAME 8010BE04
-REC_API void weapon_set_launch_effect(CPU* c);  // ENG 800859BC
-u32 weapon_set_launch_effect_of(u32 number);      // the same for show_launch (effects_show.cpp): -> the shot whose effect it has
+u32 weapon_set_launch_effect_of(u32 number);    // for show_launch (effects_show.cpp): -> the shot whose effect it has
 REC_API void weapon_set_end_effect(CPU* c);     // GAME 8010C83C
 REC_API void weapon_set_toys(CPU* c);        // ENG 80073FE4
 REC_API void weapon_set_names_end(CPU* c);   // the end of ENG 800742E8

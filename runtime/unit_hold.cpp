@@ -303,23 +303,37 @@ void spin(CPU* c, u32 buddy) {
     set_flags(unit::body_flags, buddy, unit::SPUN);
 }
 
+// ---------------------------------------------------------------- pulled from afar
+// Its picture leans the way it is pulled, and a hard pull moves the unit too
+void pull(CPU* c, u32 buddy, u32 to, u32 strength) {
+    constexpr u32 MOVES_IT = 3801;
+    const auto apart = [](s32 from, s32 place) { return (s32)(s16)map_sub16((u32)from, (u32)place); };   // on a big map it could overflow
+    const s32 x = apart(unit::x(buddy), position::x(to)), y = apart(unit::y(buddy), position::y(to)), z = apart(unit::z(buddy), position::z(to));
+    const Flat away = direction_at(call_game(c, ROUTINE_ANGLE_OF, (u32)x, (u32)z));
+    const s16 lean_x = (s16)(product((s32)strength, away.x) >> 12), lean_z = (s16)(product((s32)strength, away.z) >> 12);
+    unit::lean.set(buddy, unit::LEAN_X, lean_x);
+    unit::lean.set(buddy, unit::LEAN_Z, lean_z);
+    if (strength < MOVES_IT) return;
+    unit::thrown_x.set(buddy, (u16)(unit::thrown_x(buddy) - lean_x));
+    unit::thrown_y.set(buddy, (u16)(unit::thrown_y(buddy) - y));
+    unit::thrown_z.set(buddy, (u16)(unit::thrown_z(buddy) - lean_z));
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------- the routines
 // ENG 8005B09C (unit, another): that one holds it up from now on, 0: it is let go and flies from the hands of the one that did
-bool unit_set_holder(CPU* c) {
+void unit_set_holder(CPU* c) {
     set_holder(c, c->r[4], c->r[5]);
-    return true;
 }
 
 // ENG 8005B35C (unit, another): it catches that one and holds it up, 0: it lets go the one it has
-bool unit_grab(CPU* c) {
+void unit_grab(CPU* c) {
     grab(c, c->r[4], c->r[5]);
-    return true;
 }
 
 // ENG 8005D3F0 (unit, the buttons its player has just pressed): one step of holding up another, or of being held up
-bool unit_hold_step(CPU* c) {
+void unit_hold_step(CPU* c) {
     const u32 buddy = c->r[4], pressed = c->r[5], held = unit::grabbed(buddy);
     if (held && unit::state_flags(held) & unit::DYING) {
         grab(c, buddy, 0);
@@ -331,28 +345,29 @@ bool unit_hold_step(CPU* c) {
     } else if (held && pressed & ~JUMP_BUTTON) {
         unit::held_since.set(buddy, mem_read32(STEPS_NOW));
     }
-    return true;
 }
 
 // ENG 8005E174 (unit, the one it throws): what the throw does to that one, which depends on who throws
-bool unit_throw(CPU* c) {
+void unit_throw(CPU* c) {
     throw_unit(c, c->r[4], c->r[5]);
-    return true;
 }
 
 // ENG 8005E71C (unit, one of unit::THROWN_..., the type of who threw it)
-bool unit_mark_thrown(CPU* c) {
+void unit_mark_thrown(CPU* c) {
     mark_thrown(c, c->r[4], c->r[5], c->r[6]);
-    return true;
 }
 
 // ENG 8005E2FC (unit): one step of what being thrown does to it
-bool unit_thrown_step(CPU* c) {
+void unit_thrown_step(CPU* c) {
     const u32 buddy = c->r[4];
     switch (unit::thrown_how(buddy)) {
     case unit::THROWN_DOWN: hit_ground(c, buddy); break;
     case unit::THROWN_IN_SPARKS: suffer_sparks(c, buddy); break;
     case unit::THROWN_SPINNING: spin(c, buddy); break;
     }
-    return true;
+}
+
+// ENG 8005E780 (unit, -> to where, how hard): something pulls it
+void unit_pull(CPU* c) {
+    pull(c, c->r[4], c->r[5], c->r[6]);
 }

@@ -39,6 +39,7 @@ struct TimingScope { // from here to the end of the block
 
 // ------------------------------------------------------------------ settings (teambuddies.ini)
 #include "settings.h"
+#include "tbmap.h"
 
 // ------------------------------------------------------------------ scheduler (CPU-cycle based)
 enum EventId { EV_VBLANK, EV_TIMER0, EV_TIMER1, EV_TIMER2, EV_CDROM_CMD, EV_CDROM_READ, EV_CDROM_SEEK, EV_SPU, EV_DMA, EV_CARD, EV_MDEC, EV_SIO, EV_COUNT };
@@ -171,7 +172,8 @@ struct Vertex {
 // How a thing of the HD look minds the distance (the depth buffer, sdl/gpu_sdlgpu.cpp): not at all, drawn over what is there; seen
 // only where nothing nearer is; and hiding what is farther away as well
 enum HdDeep : u8 { DEEP_OFF, DEEP_SEEN, DEEP_SOLID };
-const int DEEP_GROUND = 1, DEEP_BUDDY = 0x20000; // GpuDrawState::hd_thing of the ground, of buddies: + its number
+// GpuDrawState::hd_thing of the ground, of what lies on it (pads, shades, marks) and may be behind a hill, of buddies: + its number
+const int DEEP_GROUND = 1, DEEP_ON_GROUND = 3, DEEP_BUDDY = 0x20000;
 
 struct GpuDrawState {
     u16 texpage;           // GP0(E1) style bits 0-11
@@ -239,6 +241,7 @@ struct Renderer {
     virtual bool interp_supported() const { return false; }
     virtual bool interp_ready(const DisplayInfo& d) { return false; } // target available for this display
     virtual bool interp_begin(const DisplayInfo& d) { return false; } // starts from the displayed buffer's pixels
+    virtual void hd_square(const VertexF* v, const GpuDrawState& st) {} // a triangle of the HD ground's square st.hd_tile, v[].u: the square's corners (hd_squares.cpp)
     virtual void interp_tri(const VertexF* v, int flags, const GpuDrawState& st) {}
     virtual void interp_rect(float x, float y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy) {}
     virtual void interp_line(const VertexF& a, const VertexF& b, int flags, const GpuDrawState& st) {}
@@ -310,8 +313,15 @@ struct PadState {
     u8 motor_small, motor_big; // rumble requested by the game
 };
 // between battles the host's next battle is a frame of its pad, told by its right stick (launcher_link_input); its
-// second byte is A5 and the buddies: 0 the map's own, else 4 to 6 less 3
-inline bool next_battle_pad(const PadState& p) { return p.rx == 0x5A && p.ry >= 0xA5 && p.ry <= 0xA9; } // 0xA9: its stars, a frame before it
+// second byte is a sign: STARS for a frame with the teams' stars, which goes before it, or MEMBERS and up for the battle with
+// the most buddies of a team: the map's own, 4, 5 ...
+namespace next_battle {
+inline constexpr u8 MARK = 0x5A, STARS = 0xA4, MEMBERS = 0xA5;
+inline constexpr u8 LAST_SIGN = MEMBERS + 1 + tbmap::MOST_MEMBERS - tbmap::FEWEST_MEMBERS;
+inline u8 sign_of(int buddies) { return (u8)(buddies ? MEMBERS + 1 + buddies - tbmap::FEWEST_MEMBERS : MEMBERS); }
+inline u8 buddies_of(u8 sign) { return (u8)(sign == MEMBERS ? 0 : sign - MEMBERS - 1 + tbmap::FEWEST_MEMBERS); }
+}
+inline bool next_battle_pad(const PadState& p) { return p.rx == next_battle::MARK && p.ry >= next_battle::STARS && p.ry <= next_battle::LAST_SIGN; }
 using AllPads = PadState[8];
 extern AllPads g_pads;   // players 1-4: port 1 (a pad, or the multitap's slots); 5-8: a second multitap in port 2 (g_six)
 // While the online screens steer the game's menus (online_menu.cpp), the game's pad reads get these buttons with
@@ -630,6 +640,7 @@ void draw_probe_step();          // draw_probe.cpp: the same moment (test harnes
 void draw_probe_call(CPU* c, u32 address, void (*routine)(CPU*));   // cpu.cpp: runs it, unless the harness leaves it out
 void picture_for_rules(CPU* c);  // view_blocks.cpp: in place of the picture of a step, only what the rules need of it
 void view_blocks_only(CPU* c);   // view_blocks.cpp: in place of a view's scene, only which blocks of the map it sees
+bool bench_is_beside_effect(u32 where);   // two bytes of RAM (an offset) that the game fills by chance and nothing reads
 bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an offset): it holds when something happened, not what came of it
 void ours_report();              // ours_check.cpp: the game quits, what TB_OURS_CHECK found goes to the log
 u32 ours_families(const char* list); // ours.cpp: the families named in a list like "crates,shots", as bits

@@ -53,7 +53,8 @@ void set_upright_shape(RoutineCase& test, u32 the_body, s32 size) {
     }
 }
 
-// Everything on the map stands in the sector of this body, near it: more than a list has room for
+// A few things stand in the sector of this body, near it, and nothing is anywhere else. They are so few that the lists, in
+// which each can be with every part it has, never get full: the game goes on writing then, and ours stops (TOUCHES_MOST)
 void pile_up(RoutineCase& test, u32 the_body) {
     const u32 its_sector = physics::sector_at(physics::middle_of(the_body));
     if (!its_sector) return test.skip();
@@ -62,6 +63,8 @@ void pile_up(RoutineCase& test, u32 the_body) {
         physics::for_each_in(physics::sector_numbered(i), ALL_KINDS, [&](u32 one) { all.push_back(one); });
         for (u32 kind = 0; kind < sector::KINDS; kind++) test.set32(sector::first.at(physics::sector_numbered(i), kind), 0);
     }
+    constexpr size_t A_FEW = TOUCHES_MOST / 4;
+    all.resize(std::min(all.size(), A_FEW));
     const u32 kind = test.random(sector::KINDS);
     u32 next = 0;
     for (const u32 one : all) {
@@ -72,7 +75,7 @@ void pile_up(RoutineCase& test, u32 the_body) {
     test.set32(sector::first.at(its_sector, kind), next);
 }
 
-// The body of a thing as the second argument, brought near that of another. Some touch much, and then the lists are full
+// The body of a thing as the second argument, brought near that of another. Some touch much
 std::vector<u32> body_among_things(RoutineCase& test) {
     const std::vector<u32> things = different_things(test, 4);
     if (test.skipped()) return things;
@@ -212,7 +215,7 @@ Way any_way(RoutineCase& test, u32 first_argument) {
 void kinds_way_and_thing(RoutineCase& test) {
     const std::vector<u32> things = any_way(test, 1).things;
     if (test.skipped()) return;
-    test.argument(0, any_kinds(test));
+    test.argument(0, any_kinds(test) | (test.chance(30) ? physics::AS_HIGH_AS_IT_IS : 0));
     test.argument(3, test.pick({0u, 0u, things[0]}));
     test.argument(4, (u32)test.pick({-512, -100, 0}));
 }

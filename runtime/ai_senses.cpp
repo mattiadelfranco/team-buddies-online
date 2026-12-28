@@ -235,22 +235,19 @@ void senses_ready(CPU* c) {
 } // namespace ai
 
 // ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
-bool ai_sense_vote(CPU* c) {
+u32 ai_sense_vote(CPU* c) {
     const u32 sense_number = c->r[4];
     const u32 of_mind = c->r[5];
     const u32 to_beat = c->r[6];
     const u32 best_way = c->r[19];
-    c->r[2] = ai::sense_vote(c, sense_number, of_mind, to_beat, best_way == 0 ? ai::TooNear::ASKED : ai::TooNear::IGNORED);
-    return true;
+    return ai::sense_vote(c, sense_number, of_mind, to_beat, best_way == 0 ? ai::TooNear::ASKED : ai::TooNear::IGNORED);
 }
 
-bool ai_sense_most(CPU* c) {
+u32 ai_sense_most(CPU* c) {
     const u32 of_sense = c->r[4];
-    c->r[2] = ai::sense_most(c, of_sense);
-    return true;
+    return ai::sense_most(c, of_sense);
 }
 
-bool ai_senses_ready(CPU* c) {
+void ai_senses_ready(CPU* c) {
     ai::senses_ready(c);
-    return true;
 }

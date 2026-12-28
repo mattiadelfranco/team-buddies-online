@@ -162,6 +162,9 @@ const RoutineTests item_tests(OURS_BATTLE, {
     {"items_hidden_toys", ra(0x800731E8u), NO_ANSWER, crate_to_open},
     {"items_prepare", ra(0x80073498u), NO_ANSWER, nothing_to_draw},
     {"items_end", ra(0x800735E4u), NO_ANSWER, item_to_end},
+    {"items_tell_kind", ra(0x80073548u), ANSWERS, item_to_end},
+    {"items_tell_sort", ra(0x80073550u), ANSWERS, item_to_end},
+    {"items_tell_warmth_kept", ra(0x80073FDCu), ANSWERS, item_to_end},
     {"items_hit", ra(0x80073BDCu), NO_ANSWER, item_to_end},
 });
 

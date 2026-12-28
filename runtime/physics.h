@@ -24,7 +24,7 @@ inline s32 dot(const Vector& a, const Vector& b) {
 inline u32 squared(const Vector& v) { return (u32)dot(v, v); }
 
 // From one place to another, in the 16 bits the game keeps. On a map larger than the game's own the first form stops at
-// their ends (map_sub16, rec.h); the port did not change every routine, so some have the second.
+// their ends (map_sub16, rec.h); the port has that in most routines, not in all.
 inline Vector way_between(const Vector& from, const Vector& to) {
     return {shots::apart(to.x, from.x), shots::apart(to.y, from.y), shots::apart(to.z, from.z)};
 }
@@ -81,6 +81,7 @@ Sectors sectors_around(u32 the_sector);    // it and those next to it, a row of 
 u32 next_sector_along(Vector& place, const Vector& way);
 std::vector<u32> sectors_within(const Vector& place, s32 reach, s32 most);   // those that near a place, no more than `most`
 constexpr u32 LINES_ONLY = 9;              // the place among the kinds of the lines at which the ground ends: no thing is of this kind
+constexpr u32 AS_HIGH_AS_IT_IS = 1u << 31; // among the kinds that ENG 8006E238 looks for: the way keeps the heights of its two ends
 // Gives `look` each thing of these kinds (a bit each) that is in a sector
 template <class Look> void for_each_in(u32 the_sector, u32 kinds, Look look) {
     for (u32 kind = 0; kind < sector::KINDS; kind++) {

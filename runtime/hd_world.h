@@ -1,8 +1,12 @@
 // hd_world.h - trial of the HD look (TB_HD): ground drawn as shapes, ink around the models (hd_source.cpp, hd_ground.cpp)
 #pragma once
 #include "psx.h"
+#include "hd_squares.h"
 #include "scene_camera.h"
+#include "scene_drawing.h"
 #include <functional>
+#include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -19,10 +23,11 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdView;                 // below: a view's camera
-struct HdPacket { int tile, order; int obj; int look = 0; const HdView* cam = nullptr; int model = -1; int ink = 0; bool pad = false, strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE, NEAR_OPEN, COLLAR, BED, APRON, MOUND } turn = NONE; bool fx = false, veil = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
-bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the square: x, y, w
+struct HdPacket { int tile, order; int obj; int look = 0; const HdView* cam = nullptr; int model = -1; int ink = 0; bool strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE, NEAR_OPEN, COLLAR, BED, APRON, MOUND } turn = NONE; bool fx = false, veil = false; }; // a square of the ground with a picture of its own (a pad) and the order of its corners, -1; model number, 0; the view's camera
+bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the pad: x, y, w
 HdPacket hd_src_packet(u32 addr);
 int hd_src_views();           // views drawn so far, the one being drawn among them
+int hd_src_views_of_a_frame(); // a view has the number it had a frame before and these
 std::string hd_src_name(u32 object); // of the model it has, or its sort and kind
 const std::vector<struct HdTurn>& hd_src_turns(u32 addr); // what the port draws where that packet is
 enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK }; // scenery drawn in plain colours
@@ -93,15 +98,19 @@ struct HdArmDot { float at[3], n[3], area; };
 const std::vector<HdArmDot>& hd_arm_dots(int which); // spread over all its faces, each for as much of them
 
 // hd_back.cpp: what lies beyond the map's rim, in place of the game's own
-struct HdStanding { int model; double m[3][4]; }; // one of the level's own HD models (hd_scene.h), and where: from its own axes to the game's units
+struct HdStanding { int model; scene::Place place; }; // one of the level's own HD models (hd_scene.h), and where
 struct HdView : SceneCamera {
+    int number = 0;                            // of the views drawn so far (hd_src_views)
+    std::optional<SceneCamera> before;         // a battle's: this view's camera a frame before; none: the view is new, or its camera is at another place
+    std::shared_ptr<const HdSquares> ground;   // drawn by the port, null: not in this view
+    std::shared_ptr<const scene::Drawing> things; // the port's own from the scene (scene_things.h), null: not a battle's view
     bool backdrop = false;                     // what lies beyond the rim is drawn by the port
     bool own = false;                          // no backdrop of ours: the game's own sky, `sky` in 8 x 8 cells of that size, 0: it draws none
     int cell[2] = {};
     u32 sky[81] = {};
     bool islands = false;                      // the story map's: its sky (hd_sky.cpp)
     std::vector<HdStanding> standing;          // the level's own HD models, in place of objects the game draws in this view
-    bool strip = false;                        // only the bushes below the rim, where the game draws its strip: over the ground's far side
+    bool strip = false;                        // only the bushes below the rim: over the ground's far side
 };
 const int HD_BACK_COLUMNS = 10;                // the picture is read in 10 x 2 cells (the shader's, made for the button prompts)
 int hd_back_world();                           // whose backdrop is shown (hd_paint.h)
@@ -109,9 +118,13 @@ void hd_back_map();                            // a view begins: another map tak
 bool hd_back_strip();                          // ...with the strip under the rim drawn anew (fascia-vr.png in the TB_HD folder)
 bool hd_back_own();                            // this map keeps the game's own sky, strip under the rim and wave there
 bool hd_back_on();                             // the picture is there and the renderer draws it
-const HdView* hd_src_back(u32 addr);           // this packet is the first of a view: its backdrop comes before it
-bool hd_src_hidden(u32 addr);                  // the game's own backdrop: not drawn
-void gpu_hd_back(const HdView& cam);           // gpu.cpp
+const HdView* hd_src_view_at(u32 addr);        // a view begins with this packet: what the port draws of it comes first
+const std::vector<u32>& hd_src_behind(u32 addr); // ... these packets, the game's own backdrop where it is kept, come before the ground of that view
+bool hd_src_hidden(u32 addr);                  // the game's own backdrop and ground: not drawn
+bool hd_src_world_ends(u32 addr);              // ... and this packet is the last of a battle's view that is in the world
+void gpu_hd_backdrop(const HdView& seen);      // gpu.cpp: what the port draws of it, first what lies beyond the map's rim
+void gpu_hd_ground(const HdView& seen);        // ... then the ground, and what lies on it
+void gpu_hd_things(const HdView& seen);        // ... what stands there, after all that the game draws of the world
 void gpu_hd_list();                            // ... a drawing list begins: no view of the HD look yet
 void gpu_hd_veil(bool begin);                 // ... around a see-through model (hd_src_veil)
 void hd_sky_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st);
@@ -119,6 +132,7 @@ void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st)
 
 // interp.cpp, for the in-between frames
 void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& st);
+void interp_rec_squares(const HdStretch& stretch, float ox, float oy, const GpuDrawState& st); // of the ground of the last view that began
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over = 0, const HdVertex* was = nullptr); // was: where the same places were in the frame before
 void interp_rec_shown(const HdShown& s, float ox, float oy, const GpuDrawState& st);
 struct HdBuddy;                // hd_buddy.h
@@ -199,8 +213,11 @@ void hd_fx_edge_end();
 void hd_fx_item_part();                       // a model begins: a weapon's ring, drawn before it, is over
 void hd_fx_list();                             // a list goes out...
 int hd_fx_packet(u32 addr);                    // ...with these packets (the view's number, 0: none of them)...
+// square: the packet that a square of a view is drawn by, 0: the port draws it, and hd_fx_on_square() gives what is laid on it
 void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after, const std::function<u32(const std::vector<int>&)>& first_of); // ...and no more
 void hd_fx_inside(const std::function<void(u32, int)>& wait); // before that: units to be drawn after an effect's packet
 bool hd_fx_due(u32 addr, bool before);         // something is drawn before or after that packet
 const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVertex*& v, const HdVertex*& was); // was: for the parts on the `ground`, which move with it
+const std::vector<HdEffectPart>& hd_fx_on_square(int view, int square, const HdVertex*& v, const HdVertex*& was); // the same for what lies on a square
+bool hd_fx_lies_on(int view, int square);
 void gpu_hd_fx(u32 addr, bool before);         // gpu.cpp
