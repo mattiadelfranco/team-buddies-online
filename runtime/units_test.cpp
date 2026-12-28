@@ -79,7 +79,7 @@ void any_unit(RoutineCase& test) {
     set_any(test, unit_type::jump, type, 200);
     set_any(test, unit_type::push, type, 400);
     set_any(test, unit_type::turn, type, 600);
-    set_any(test, unit_type::swing_kept, type, 4096);
+    set_any(test, unit_type::warmth_kept, type, 4096);
 
     set(test, unit::x, buddy, (u32)test.random_between(-MAP_HALF, MAP_HALF));
     set(test, unit::z, buddy, (u32)test.random_between(-MAP_HALF, MAP_HALF));
@@ -1038,7 +1038,7 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_sidestep", ra(0x8005AEC0u), NO_ANSWER, steered_unit},
     {"unit_no_push", ra(0x8005AFACu), NO_ANSWER, any_unit},
     {"unit_jump", ra(0x8005AFB4u), ANSWERS, any_unit},
-    {"unit_swing_kept", ra(0x8005B074u), ANSWERS, any_unit},
+    {"unit_warmth_kept", ra(0x8005B074u), ANSWERS, any_unit},
     {"unit_type_push", ra(0x8005B088u), ANSWERS, any_unit},
     {"unit_pick_target", ra(0x8005A390u), ANSWERS, armed_unit},
     {"unit_best_target", ra(0x8005A480u), ANSWERS, searching_unit},

@@ -70,7 +70,7 @@ void begin_as_a_unit(u32 the_vehicle) {
     vehicle::effect_flags.set(the_vehicle, 0);
     vehicle::takes_nothing.set(the_vehicle, 0);
     vehicle::unseen_steps.set(the_vehicle, 0);
-    vehicle::word_248.set(the_vehicle, 0);
+    vehicle::tunnel.set(the_vehicle, 0);
     set_straight(vehicle::body_turn, the_vehicle);
     set_straight(vehicle::aim_tilt, the_vehicle);
 }

@@ -186,10 +186,10 @@ bool unit_jump(CPU* c) {
     return true;
 }
 
-// ENG 8005B074 (unit) -> its type's swing_kept
-bool unit_swing_kept(CPU* c) {
+// ENG 8005B074 (unit) -> its type's warmth_kept
+bool unit_warmth_kept(CPU* c) {
     const u32 buddy = c->r[4];
-    c->r[2] = unit_type::swing_kept(unit::type(buddy));
+    c->r[2] = unit_type::warmth_kept(unit::type(buddy));
     return true;
 }
 

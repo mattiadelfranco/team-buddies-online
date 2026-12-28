@@ -125,7 +125,7 @@ void begin_silent(u32 buddy) {
 void clear_the_rest(u32 buddy) {
     unit::half_192.set(buddy, NONE_YET);
     unit::takes_nothing.set(buddy, 0);
-    unit::word_248.set(buddy, 0);
+    unit::tunnel.set(buddy, 0);
     unit::half_680.set(buddy, 0);
     ground_end::shape.set(buddy + unit::FOLLOWS, 0);
     ground_end::direction.set(buddy + unit::FOLLOWS, 0);
