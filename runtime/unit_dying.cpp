@@ -40,14 +40,7 @@ void drop_flag(u32 buddy, u32 flag) { unit::state_flags.set(buddy, unit::state_f
 Space place_of(u32 one) { return {unit::x(one), unit::y(one), unit::z(one)}; }
 
 // ---------------------------------------------------------------- it bursts
-void light_up(CPU* c, u32 buddy, u32 look, u32 size) {
-    constexpr u32 FIFTH = 16;                        // where a routine finds what does not fit in the registers
-    const u32 effect = call_game(c, ROUTINE_NEW_SPARK);
-    mem_write32(c->r[29] - STACK_FOR_CALL + FIFTH, 0);
-    c->r[6] = buddy + unit::BODY + body::POSITION;
-    c->r[7] = size;
-    call_game(c, ROUTINE_MAKE_BURST_OF_LIGHT, effect, look);
-}
+void light_up(CPU* c, u32 buddy, u32 look, u32 size) { show_burst_of_light(c, buddy + unit::BODY + body::POSITION, look, size); }
 
 void burst(CPU* c, u32 buddy) {
     call_game(c, ROUTINE_BURST, buddy);
@@ -183,6 +176,15 @@ void move_hands(u32 buddy) {
 }
 
 }  // namespace
+
+void show_burst_of_light(CPU* c, u32 place, u32 look, u32 size) {
+    constexpr u32 FIFTH = 16;                        // where a routine finds what does not fit in the registers
+    const u32 effect = call_game(c, ROUTINE_NEW_SPARK);
+    mem_write32(c->r[29] - STACK_FOR_CALL + FIFTH, 0);
+    c->r[6] = place;
+    c->r[7] = size;
+    call_game(c, ROUTINE_MAKE_BURST_OF_LIGHT, effect, look);
+}
 
 // ---------------------------------------------------------------- the routine
 // ENG 80062AE4 (a unit that is dying): one step of it. After LAST_STEP of them its place in the list is free

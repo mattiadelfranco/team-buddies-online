@@ -213,7 +213,7 @@ u32 step(CPU* c) {
     if (is_fire(number)) call_game(c, ROUTINE_LEAVE_FIRE, the_shot);
     else if (number == ORB_19 || number == ORB_42) show_orb(c, the_shot);
     if (kind == shot_type::RAY) {
-        clear_flag(shot::body_flags, the_shot, shot::UNKNOWN_10);
+        clear_flag(shot::body_flags, the_shot, shot::SHOWN);
         return call_game(c, ROUTINE_RAY, the_shot);
     }
 
