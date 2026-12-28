@@ -128,7 +128,7 @@ void drop_gravestone(CPU* c) {
     shots::call_game(c, ROUTINE_MEASURE_SCENERY, one);
     scenery::shown_colour.set(one, (s16)colour);
     scenery::own_colour.set(one, (s16)colour);
-    mem_write16(one + thing::SPEED + 2, 0);
+    thing::speed.set(one, 1, 0);
     const u32 ROUTINE_START_MOVING = ra(0x80091A50u);       // (a piece of scenery): it takes a step with the others from now on
     shots::call_game(c, ROUTINE_START_MOVING, one);
 }
