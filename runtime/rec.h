@@ -95,7 +95,7 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
-    OURS_BATTLE = 1 << 10
+    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
@@ -473,6 +473,37 @@ REC_API u32 ai_order_friend_act(CPU* c);
 REC_API u32 ai_order_team_act(CPU* c);
 REC_API u32 ai_keep_attitude_act(CPU* c);
 REC_API u32 ai_drop_attitude_act(CPU* c);
+REC_API void ai_vehicle_begin(CPU* c);
+REC_API u32 ai_vehicle_make_to_place(CPU* c);
+REC_API void ai_vehicle_destroy(CPU* c);
+REC_API u32 ai_vehicle_begin_to_act(CPU* c);
+REC_API u32 ai_vehicle_act(CPU* c);
+REC_API u32 ai_vehicle_is_done(CPU* c);
+REC_API u32 ai_vehicle_is_possible(CPU* c);
+REC_API u32 ai_vehicle_is_stuck(CPU* c);
+REC_API u32 ai_vehicle_get_free(CPU* c);
+REC_API u32 ai_vehicle_finish(CPU* c);
+REC_API void ai_vehicle_turn_begin(CPU* c);
+REC_API u32 ai_vehicle_turn_act(CPU* c);
+REC_API u32 ai_vehicle_turn_is_done(CPU* c);
+REC_API u32 ai_vehicle_turn_is_possible(CPU* c);
+REC_API void ai_fly_begin(CPU* c);
+REC_API u32 ai_fly_make_to_place(CPU* c);
+REC_API u32 ai_fly_act(CPU* c);
+REC_API u32 ai_fly_to_step_act(CPU* c);
+REC_API u32 ai_fly_to_thing(CPU* c);
+REC_API u32 ai_fly_turn_to_angle(CPU* c);
+REC_API u32 ai_fly_is_done(CPU* c);
+REC_API u32 ai_fly_is_possible(CPU* c);
+REC_API u32 ai_sign_act(CPU* c);
+REC_API u32 ai_look_act(CPU* c);
+REC_API u32 ai_tell_friend_act(CPU* c);
+REC_API u32 ai_others_take_enemy_act(CPU* c);
+REC_API u32 ai_others_take_crate_act(CPU* c);
+REC_API u32 ai_others_take_item_act(CPU* c);
+REC_API u32 ai_others_take_vehicle_act(CPU* c);
+REC_API u32 ai_others_take_163_act(CPU* c);
+REC_API u32 ai_others_take_thing_248_act(CPU* c);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // (recomp/weapons.inc, runtime/weapons_*.cpp)
@@ -608,6 +639,7 @@ REC_API bool battle_shuffle(CPU* c);
 REC_API bool battle_chatter(CPU* c);
 REC_API bool battle_last_meeting(CPU* c);
 REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp
+REC_API bool battle_load(CPU* c);            // battle_load.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
 
@@ -643,7 +675,15 @@ REC_API u32 box_and_box(CPU* c);
 REC_API u32 line_meets_body(CPU* c);
 }
 
-// OURS_VIEW: what a view takes in
+// OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)
+namespace tutorial {
+REC_API void begin_lesson(CPU* c);
+REC_API u32 ask(CPU* c);
+REC_API void step(CPU* c);
+REC_API void use_pads(CPU* c);
+}
+
+// OURS_VIEW: what a view takes in, how its camera moves, and what its player's pad says
 // its routines (recomp/view.inc, runtime/view_*.cpp):
 namespace view_ours {
 REC_API void set_matrices(CPU* c);
@@ -652,6 +692,17 @@ REC_API void cut_to_screen(CPU* c);
 REC_API void set_sides(CPU* c);
 REC_API u32 ball_outside(CPU* c);
 REC_API void find_blocks_in_view(CPU* c);
+REC_API void set_camera_mode(CPU* c);
+REC_API void step_camera(CPU* c);
+REC_API void aim_at_face(CPU* c);
+REC_API u32 ground_height(CPU* c);
+REC_API u32 is_on_map(CPU* c);
+REC_API u32 is_ground_between(CPU* c);
+REC_API u32 is_in_ground(CPU* c);
+REC_API void step_view(CPU* c);
+REC_API void read_controller(CPU* c);
+REC_API void step_motors(CPU* c);
+REC_API u32 keep_to_lesson(CPU* c);
 }
 
 // OURS_RULES: the step of a battle's rules and who has won
@@ -1088,6 +1139,7 @@ const u32 ITEM_UNITS = PORT_RAM + 0xA2000, ITEM_COUNT = 192;
 const u32 SMALL_EFFECTS = PORT_RAM + 0xAC000, SMALL_EFFECT_COUNT = 200;
 REC_API u32 vehicle_places();        // 18 or 64
 REC_API u32 vehicles_most();
+REC_API u32 vehicle_size();          // bytes of the record of each: 1540, and 1832 in the mission whose boss is one
 REC_API bool vehicles_full();        // GAME 800F23F4, a vehicle is about to be made: there is no room for it and its guns
 REC_API u32 gun_places();            // the guns mounted on them, two on each at most: 28 or 128
 REC_API u32 guns_most();
@@ -1339,6 +1391,7 @@ REC_API u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT
 REC_API void maps_table();         // MNU 800CC0E4: the map table loaded; the copy with the custom levels' battles
 // a weapon's or a shot's record with a weapon set's numbers (weapon_set.cpp): the game reads one at a time
 const u32 WEAPON_SET_RECORD = PORT_RAM + 0x38000;
+REC_API void weapon_set_crates();          // ENG 800A4858, before anything reads the battle's toys
 REC_API void weapon_set_battle_toys();     // ENG 800A4858, after hidden_toys
 REC_API void weapon_set_weapon(CPU* c);   // GAME 801044B4
 REC_API void weapon_set_weapon_end(CPU* c);   // and its end

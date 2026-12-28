@@ -39,7 +39,7 @@ void a_vehicle(RoutineCase& test) { a_vehicle_of_battle(test); }
 
 // a place somewhere on the map, written where nothing of the battle is
 u32 somewhere(RoutineCase& test) {
-    const u32 at = last_place() + vehicle::SIZE - 8;
+    const u32 at = last_place() + vehicle_size() - 8;
     test.set16(at, (u32)test.random_between(-(s32)MAP_HX, (s32)MAP_HX - 1));
     test.set16(at + 2, (u32)test.random_between(-2000, 500));
     test.set16(at + 4, (u32)test.random_between(-(s32)MAP_HZ, (s32)MAP_HZ - 1));

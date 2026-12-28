@@ -13,7 +13,14 @@
 // The set of g_settings.weapon_set (TB_WEAPONS: another file) is read and checked; none, or one that is refused (a
 // line in the log says why), leaves the game's own weapons.
 void weapon_set_init();
-bool weapon_set_on();   // there is one
+bool weapon_set_on();   // there is one that changes the game (a set can be the crates' recipes alone)
+// Another set in its place while the game waits for a battle: the launcher's choice in a room (launcher_link.cpp).
+void weapon_set_change(const std::string& files);
+// The set's own crate recipes ("crates"): is the battle to come played with them (BattleSetup.toys is TOYS_SET)?
+void weapon_set_crates_picked(bool picked);
+// What the launcher shows of a set's crates: "NAME;TOY,TOY..;TOY=NAME,TOY=NAME", the names in hex, the 12 toys each
+// pile's from red crates, then with a mega one (-1 the map's); empty: the set has no recipes
+std::string weapon_set_words(const std::vector<u8>& numbers);
 // the place in the game's table of weapon number `weapon` of a set: a new one's (89 to 92), or the number itself
 int weapon_set_place(int weapon);
 // The custom level that is picked has this weapons.json (empty: none), or none is picked any more (cdrom.cpp)
@@ -23,7 +30,12 @@ bool weapon_set_check(const std::vector<u8>& bytes, std::string& err);
 // Online, the host's set is the session's on every machine (netplay.cpp): the weapons.json of the set of the settings
 // (empty: none, or more than a session carries), a check of one that came from the host, and the session's (empty: none).
 const u32 WEAPON_SET_MAX_NUMBERS = 1024 * 1024;
-const std::vector<u8>& weapon_set_numbers();
+struct HostSet {                               // for the waiting room's thread
+    u32 change = ~0u;                          // the count of weapon_set_change this one is from
+    std::vector<u8> numbers;
+    bool custom = false;                       // it changes the game: the HD graphics are needed
+};
+bool weapon_set_host(HostSet& set);            // false: the same as the last time
 bool weapon_set_numbers_ok(const std::vector<u8>& numbers, std::string& err);
 void weapon_set_session(const std::vector<u8>& numbers);
 // The toys that give a power-up of the set's (powerup_set.cpp), as the battle's set has them

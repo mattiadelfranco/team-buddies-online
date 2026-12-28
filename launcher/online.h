@@ -6,6 +6,7 @@
 #pragma once
 #include "../server/tbmatch_proto.h"
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -74,8 +75,15 @@ struct BattleCatalog {
     std::vector<Toy> toy_names;                 // by toy (TBNAMES)
     struct Custom { int map; std::string name, id; };
     std::vector<Custom> custom; // the custom levels' maps (TBPACKS): index, name (UTF-8), id
+    std::vector<int> armed;                     // the custom levels with weapons of their own (TBARMED): no player's set there
+    // the set of the room or the session, as the game has it (TBSET): what a guest knows of the host's. Its 12 toys, or 24 with those of the 3 x 3 pads; those
+    // the set names itself by kSetToy + their number; -1 the map's
+    std::string set_name;
+    std::vector<int> set_toys;
+    std::map<int, std::string> set_names;
     std::vector<std::pair<int, int>> buddies;   // the maps that say the most buddies a team can have (TBBUDDIES): index, 4 to 6
 };
+const int kSetToy = 2000;
 const BattleCatalog& room_battles();
 void room_battles_feed(const char* line); // test harness: TBMAPS / TBTEXT / TBPACKS / TBBUDDIES / TBTOYS / TBNAMES as the game sends them
 int room_link_open();                 // a local port for the game's --control; 0: none

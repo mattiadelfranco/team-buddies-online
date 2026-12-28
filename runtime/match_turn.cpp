@@ -22,7 +22,6 @@ enum State : u32 { LOADING, PLAYING, PAUSED, LEAVING };
 const u32 PAUSED_BY_PLAYER = ra(0x800C047Cu);        // 0: a pad is missing
 const u32 PAUSING_VIEW = ra(0x800C0494u);            // -> the view of who paused, 0 no one
 const u32 TURNS_PAUSED = ra(0x800C04ACu);            // the pause counts its own (ENG 800A5800), from 1024 back to 512
-const u32 TURNS_SINCE_END = ra(0x800C047Au);         // u16
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the level's rules decide nothing any more
 
@@ -105,9 +104,9 @@ void run_rules(CPU* c) {
 
 // -> whether the time is up with this turn
 bool count_time() {
-    const s16 left = setup::turns_left(MATCH_SETUP);
+    const s16 left = setup::steps_left(MATCH_SETUP);
     if (left <= 0) return false;
-    setup::turns_left.set(MATCH_SETUP, (s16)(left - 1));
+    setup::steps_left.set(MATCH_SETUP, (s16)(left - 1));
     return left == 1;
 }
 
@@ -116,7 +115,7 @@ void hurry_music(CPU* c) {
     constexpr s16 TURNS_IT_LASTS = 400;
     const u32 SONGS_OF_BATTLES = ra(0x8003A390u);    // the file's name
     constexpr u32 LENGTHS_OF_BATTLES = 1, HURRIED_SONG = 3;
-    if (is_tutorial() || setup::turns_left(MATCH_SETUP) != TURNS_IT_LASTS) return;
+    if (is_tutorial() || setup::steps_left(MATCH_SETUP) != TURNS_IT_LASTS) return;
     call_game(c, ROUTINE_STOP_MUSIC);
     call_game(c, ROUTINE_LOAD_MUSIC, SONGS_OF_BATTLES, LENGTHS_OF_BATTLES);
     call_game(c, ROUTINE_PLAY_MUSIC, HURRIED_SONG);
@@ -245,24 +244,12 @@ void leave_when_over() {
     const bool time_is_up = count_time();
     if (time_is_up && !is_over()) set_end(battle_end::OVER | battle_end::TIME_IS_UP);
     if (!is_over()) return;
-    const u16 turns = mem_read16(TURNS_SINCE_END) + 1;
-    mem_write16(TURNS_SINCE_END, turns);
+    const u16 turns = battle_end::turns(BATTLE_END) + 1;
+    battle_end::turns.set(BATTLE_END, turns);
     if (results_were_seen(turns)) go_to(LEAVING);
 }
 
-// Called from the match loop, rt_call (cpu.cpp) takes a routine for the loop's next step and has it begin: by the return
-// address, which as in the game is another one while the turn calls its own. As long as this lives
-class InsideTheTurn {
-public:
-    explicit InsideTheTurn(CPU* c) : cpu_(c), before_(c->r[31]) { c->r[31] = ra(0x800A5244u); }
-    ~InsideTheTurn() { cpu_->r[31] = before_; }
-    InsideTheTurn(const InsideTheTurn&) = delete;
-    InsideTheTurn& operator=(const InsideTheTurn&) = delete;
-
-private:
-    CPU* cpu_;
-    u32 before_;
-};
+const u32 INSIDE_THE_TURN = ra(0x800A5244u);         // a return address of its own calls
 
 void count_turn() { mem_write32(TURNS, mem_read32(TURNS) + 1); }
 
@@ -270,7 +257,7 @@ void count_turn() { mem_write32(TURNS, mem_read32(TURNS) + 1); }
 
 // ENG 800A512C (): one turn -> 0
 void match_turn(CPU* c) {
-    const InsideTheTurn inside(c);
+    const InsideTheStep step(c, INSIDE_THE_TURN);
     count_turn();
     read_pads(c);
     run_rules(c);
@@ -295,7 +282,7 @@ u32 turns_played() { return mem_read32(TURNS); }
 bool match_is_played() { return mem_read32(MATCH_STATE) == PLAYING && !has_ended(); }
 
 void match_turn_rules(CPU* c, const GamePads& pads) {
-    const InsideTheTurn inside(c);
+    const InsideTheStep step(c, INSIDE_THE_TURN);
     count_turn();
     memcpy(g_ram + (PAD_ROWS & RAM_MASK), pads.bytes, sizeof pads.bytes);
     run_rules(c);

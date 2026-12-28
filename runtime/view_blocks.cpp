@@ -5,6 +5,7 @@
 // They are kept in one way for every size of map: a bit for each block, as many whole rows of blocks as fit in a word.
 // The game had two words for the 64 blocks of its maps, in the scratchpad (1F8003F8) and at 800C0444; nothing looks at
 // those any more, its routines that did come here (recomp/map_size.inc).
+#include "view_camera.h"
 #include "view_frame.h"
 #include "psx.h"
 #include "teams.h"
@@ -14,6 +15,7 @@
 namespace {
 
 using shots::Vector;
+using view_ours::LEAST_X, view_ours::LEAST_Z, view_ours::END_X, view_ours::END_Z;
 
 constexpr u32 WORD_BYTES = 4, BITS_OF_WORD = 32;
 constexpr s32 BLOCK_WIDE = 4096;                 // along x and along z
@@ -25,8 +27,6 @@ u32 rows_in_word() { return BITS_OF_WORD / MAP_BW; }
 const u32 LOWEST_GROUND = ra(0x800BB3E8u), HIGHEST_GROUND = ra(0x800BB3ECu);   // -> s16 for each block, row by row; up is negative
 constexpr s32 HIGHEST_THING = -4480;             // nothing stands or flies above this
 constexpr s32 HALF_DIAGONAL = 2897;              // of a block, seen from above
-// the part of the map that is played on
-const u32 LEAST_X = ra(0x800BE008u), LEAST_Z = ra(0x800BE010u), END_X = ra(0x800BE01Cu), END_Z = ra(0x800BE024u);
 
 constexpr s32 NEAREST = 16, FARTHEST = 2 * 15872;   // what is drawn is so far ahead of the camera
 constexpr u32 TOO_NEAR = 16, TOO_FAR = 32;       // two more bits after those of the sides of the view
@@ -200,12 +200,10 @@ void view_blocks_only(CPU* c) {
 // In place of ENG 800A2EF0, which draws a step of the battle and waits for the screen: every view's camera moves as it does
 // there, for the player's stick means what the camera makes of it, and it is found out which blocks are seen
 void picture_for_rules(CPU* c) {
-    const u32 ROUTINE_MOVE_CAMERA = ra(0x800A3360u); // (the part of the screen, its camera, the view)
     view_blocks::forget_all_views();
     for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) {
         const u32 link = view_link_at(i);
-        c->r[6] = view_link::view(link);
-        call_game(c, ROUTINE_MOVE_CAMERA, view_link::picture(link), view_link::camera(link));
+        view_ours::go_on(c, view_link::picture(link), view_link::camera(link), view_link::view(link), view_ours::NOT_DRAWN);
         c->r[6] = view_link::view(link);
         view_blocks_only(c);
     }

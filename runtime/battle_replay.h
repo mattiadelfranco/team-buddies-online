@@ -5,6 +5,8 @@
 // console as snapshot.h does. It can then be put back as it was before one of the last steps, and the rules of the steps
 // since be played again (match_turn.h), with other pads. No time passes on the console meanwhile.
 //
+// Not for the tutorial, which is never played online: its picture (ENG 8009725C) takes from the rules' random numbers.
+//
 // All of it works at the fixed point alone (snapshot.h): the match is about to run a step.
 #pragma once
 #include "match_turn.h"

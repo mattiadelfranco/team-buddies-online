@@ -8,6 +8,9 @@ namespace {
 
 struct Range { u32 from, to; };                      // addresses; `to` is not in it
 
+// Some pointers of the game leave out the bit that all the addresses here have
+constexpr u32 whole_address(u32 pointer) { return 0x80000000u | pointer; }
+
 // The random numbers' seed lies among the libraries' own words and is the battle's.
 constexpr u32 LIBRARIES_END = ra(0x80038F80u), RANDOM_SEED = ra(0x80013EE0u);
 
@@ -38,20 +41,34 @@ Range counted_by_picture(u32 a_view) { return {a_view + view::PANELS, a_view + v
 // The drawing commands of both pictures, one after the other, in the space the game took for them when the battle was loaded
 Range drawing_commands() {
     const u32 FIRST = ra(0x80043D00u), BYTES_OF_ONE = ra(0x80049084u), PICTURES = 2;
-    const u32 from = 0x80000000u | mem_read32(FIRST);
+    const u32 from = whole_address(mem_read32(FIRST));
     return {from, from + mem_read32(BYTES_OF_ONE) * PICTURES};
 }
 
-Range parachute_of(u32 a_crate) {
-    const u32 height = crate::parachute_y.at(a_crate);
-    return {height, height + (u32)sizeof(s16)};
+template <class T> Range place_of(const Field<T>& field, u32 record) { return {field.at(record), field.at(record) + (u32)sizeof(T)}; }
+
+// What the picture notes in the parts of the models that were loaded with the battle
+void add_notes_in_models(std::vector<Range>& ranges) {
+    const u32 MODEL_COUNT = ra(0x800C05D4u), MODELS = ra(0x800C05D8u);   // u16; -> each model, 0 none
+    for (u32 i = 0; i < mem_read16(MODEL_COUNT); i++) {
+        const u32 a_model = mem_read32(MODELS + i * 4);
+        for (u32 k = 0; a_model && k < model::mesh_count(a_model); k++) {
+            const u32 a_mesh = model::mesh_at(a_model, k), parts = whole_address(mesh::parts(a_mesh));
+            for (s32 number = 0; number < mesh::part_count(a_mesh); number++) {
+                const u32 part = parts + (u32)number * mesh_part::SIZE;
+                ranges.push_back(place_of(mesh_part::palette, part));
+                ranges.push_back(place_of(mesh_part::tint, part));
+            }
+        }
+    }
 }
 
 std::vector<Range> machine_ranges() {
     std::vector<Range> ranges(std::begin(MACHINE), std::end(MACHINE));
     ranges.push_back(drawing_commands());
     for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) ranges.push_back(counted_by_picture(view_at(i)));
-    for (u32 i = 0; i < crates_most(); i++) ranges.push_back(parachute_of(crates_at() + i * crate::SIZE));
+    for (u32 i = 0; i < crates_most(); i++) ranges.push_back(place_of(crate::parachute_y, crates_at() + i * crate::SIZE));
+    add_notes_in_models(ranges);
     std::sort(ranges.begin(), ranges.end(), [](const Range& a, const Range& b) { return a.from < b.from; });
     return ranges;
 }
