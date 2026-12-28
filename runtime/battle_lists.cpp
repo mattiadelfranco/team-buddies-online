@@ -26,6 +26,24 @@ const Moved CRATES = {ra(0x8011603Cu), ra(0x80113BC0u), CRATE_UNITS, CRATE_COUNT
 // The crate zones, and a bigger crate that breaks into small ones, stop five short of a full list. Those places are for what
 // a team makes on its pad: with none left it could make nothing.
 const u32 PLACES_KEPT_FOR_PADS = 5;
+// what lies on the ground to be picked up, and the small effects, for the extended limits alone
+const u32 GAME_ITEMS = 48, GAME_SMALL_EFFECTS = 50;
+const Moved ITEMS = {ra(0x800B5874u), ra(0x800B588Cu), ITEM_UNITS, ITEM_COUNT, 192};
+const Moved SMALL = {ra(0x800BC258u), ra(0x800BC288u), SMALL_EFFECTS, SMALL_EFFECT_COUNT, 32};
+
+// a list whose things the game keeps in memory it takes when a battle starts: a longer one needs no place in PORT_RAM
+struct Taken {
+    u32 list;
+    u32 game_places;
+    u32 more_places;   // with the extended limits
+};
+const Taken LIVE_VEHICLES = {ra(0x8011736Cu), 18, 64};
+const Taken GUNS = {ra(0x801198D8u), 28, 2 * 64};
+const Taken SHOTS = {ra(0x801198F8u), 70, 256};
+const Taken EFFECTS = {ra(0x800BC240u), 120, 512};
+
+const u32 MORE_PICTURE_BYTES = 1024 * 1024;   // the game's 145,600 were short of 3,108 in the fullest battle that was tried
+
 const u32 NPC_LIST = ra(0x8010E6DCu), NPC_SIZE = 904;   // the other placed units, at NPC_UNITS
 const u32 MINDS = ra(0x8010E67Cu);   // what the units' minds have in hand: 960 places the battle takes from the heap
 const u32 MIND_PLACES = 960, MORE_MIND_PLACES = 3840;
@@ -40,6 +58,8 @@ void clear(u32 from, u32 bytes) {
     for (u32 address = from; address < from + bytes; address += 4) mem_write32(address, 0);
 }
 
+u32 places_for_battle(const Taken& t) { return g_battle_more ? t.more_places : t.game_places; }
+
 // an empty list with its three rows after its data (the game's rows are out of a store that has no room for so many)
 void lay_out(const Moved& m) {
     const u32 rows = m.here + m.places * m.size;
@@ -53,7 +73,7 @@ void lay_out(const Moved& m) {
     for (u32 place = 0; place < m.places; place++) mem_write16(free_row + 2 * place, (u16)place);
 }
 
-// The game's places of animals and crates are made when its code is loaded, with their tables of routines; the new ones are
+// The game's places of animals, crates and items are made when its code is loaded, with their tables of routines; the new ones are
 // copies of the first, which no battle with the longer list uses. A pointer into itself is made to point into the copy.
 void copy_first(const Moved& m) {
     for (u32 i = 0; i < m.places; i++) {
@@ -122,6 +142,43 @@ u32 crate_places() {
 u32 crates_at() { return at(CRATES); }
 u32 crates_most() { return list::places(CRATES.list); }
 u32 crates_dropped_most() { return crates_most() - PLACES_KEPT_FOR_PADS; }
+
+// The next ones answer as the game lays out a battle. All of it is after the menus, where g_battle_more is set.
+u32 vehicle_places() { return places_for_battle(LIVE_VEHICLES); }   // GAME 800F22FC, 800F2324
+u32 vehicles_most() { return list::places(LIVE_VEHICLES.list); }
+
+u32 gun_places() { return places_for_battle(GUNS); }           // GAME 80102FD4, 80102FFC
+u32 guns_most() { return list::places(GUNS.list); }
+
+// The game asks this for what the crates give, not for the vehicles a level places, and takes a gun without looking whether
+// one is left. A vehicle has two guns at most.
+bool vehicles_full() { return list::full(LIVE_VEHICLES.list) || list::used(GUNS.list) + 2 > guns_most(); }
+
+u32 shot_places() { return places_for_battle(SHOTS); }         // GAME 80106D84, 80106DAC
+u32 shots_most() { return list::places(SHOTS.list); }
+
+u32 effect_places() { return places_for_battle(EFFECTS); }     // ENG 800841DC, 80084214
+u32 effects_most() { return list::places(EFFECTS.list); }
+
+// ENG 800A45C4: the bytes for one picture's drawing commands, which the game asks for twice and fills without looking at the
+// end. With every list full they are more than it asks for, and ran over the models that come after them.
+u32 picture_bytes(u32 game_bytes) { return g_battle_more ? MORE_PICTURE_BYTES : game_bytes; }
+
+u32 item_places() {   // ENG 800729B0
+    if (!g_battle_more) return GAME_ITEMS;
+    copy_first(ITEMS);
+    return ITEMS.places;
+}
+u32 items_at() { return at(ITEMS); }
+u32 items_most() { return list::places(ITEMS.list); }
+
+u32 small_effect_places() {   // ENG 800841DC
+    if (!g_battle_more) return GAME_SMALL_EFFECTS;
+    copy_first(SMALL);
+    return SMALL.places;
+}
+u32 small_effects_at() { return at(SMALL); }
+u32 small_effects_most() { return list::places(SMALL.list); }
 
 u32 unit_return_places() {
     if (!more_lists()) return 17;
