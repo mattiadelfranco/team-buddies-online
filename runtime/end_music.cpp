@@ -1,6 +1,7 @@
 // end_music.cpp - the music after the end of a battle (end_music.h): a jingle, then the winner's kind of Buddy sings one of
 // its four songs, then nothing.
 #include "end_music.h"
+#include "match_turn.h"
 #include "psx.h"
 #include "region.h"
 #include "shots.h"
@@ -180,8 +181,13 @@ void end_music_step(CPU* c) {
 }
 
 void end_music_play(CPU* c) {
-    constexpr u32 JUST_ORDERED = 1;                  // the turn that gave the order has counted itself
-    if (!sounds_count_steps() || !has_ended() || end_music::turns(END_MUSIC) != JUST_ORDERED) return;
+    static u32 carried_out = 0;                      // the turn that gave the order carried out last, 0 none yet
+    if (!has_ended()) carried_out = 0;
+    if (!sounds_count_steps() || !has_ended()) return;
+    // By its turn, not by its age: turns that are played again can move the end back to an earlier one
+    const u32 given_in = turns_played() - end_music::turns(END_MUSIC);
+    if (given_in == carried_out) return;
+    carried_out = given_in;
     switch (end_music::what(END_MUSIC)) {
     case end_music::JINGLE_FOR_PLAYER: play_jingle(c, true); break;
     case end_music::JINGLE_FOR_NO_PLAYER: play_jingle(c, false); break;
