@@ -228,17 +228,28 @@ static bool sprite_picture(int i, int toy, BuildIcon& out) {
     return build_icon_crop(out);
 }
 
-// a toy's record (24 bytes, the table's address at 800BC32C): +14 its sprite, once the map loaded one
-bool build_hud_toy_picture(int toy, BuildIcon& out) {
+// the sprite of a toy, once the map loaded one; -1: there is no such toy
+static const int TOYS_IN_ALL = 180;
+static int toy_sprite(int toy) {
     const u32 table = mem_read32(ra(0x800BC32Cu));
-    return toy >= 0 && toy < 180 && table && sprite_picture(mem_read16(table + 24u * (u32)toy + 14), toy, out);
+    return toy >= 0 && toy < TOYS_IN_ALL && table ? (int)toy::icon(table + toy::SIZE * (u32)toy) : -1;
+}
+bool build_hud_toy_picture(int toy, BuildIcon& out) {
+    const int its_sprite = toy_sprite(toy);
+    return its_sprite >= 0 && sprite_picture(its_sprite, toy, out);
+}
+// the toy that sprite is of: one the piles build in this battle, or else (what a pad gives by itself) any that has it; -1: none
+static int toy_shown_by(int its_sprite) {
+    const int LAST_ITEM = 31;
+    for (int item = 1; item <= LAST_ITEM; item++) if (item_sprite(item) == its_sprite) return item_toy(item);
+    for (int toy = 0; toy < TOYS_IN_ALL; toy++) if (toy_sprite(toy) == its_sprite) return toy;
+    return -1;
 }
 
-// the picture of sprite i as it goes up from a pad near (x, z), and that pad's team; false: no item has it
+// the picture of sprite i as it goes up from a pad near (x, z), and that pad's team; false: no toy has it
 bool build_hud_rising(int i, int x, int z, BuildIcon& out, int& team) {
-    int item = 1;
-    while (item <= 31 && item_sprite(item) != i) item++;
-    if (item > 31 || !sprite_picture(i, item_toy(item), out)) return false;
+    const int toy = toy_shown_by(i);
+    if (toy < 0 || !sprite_picture(i, toy, out)) return false;
     s64 best = -1;
     for (u32 number = 0; number < MOST_TEAMS; number++) {
         const u32 a_team = team_at(number), its_pad = team::pad(a_team);
