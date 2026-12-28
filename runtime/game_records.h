@@ -65,9 +65,11 @@ inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04;
 inline constexpr u32 ON_THING = 0x40;             // on a crate or a vehicle
 inline constexpr u32 MOVED = 0x80;                // its last step took it somewhere
 inline constexpr u32 SPUN = 0x200;                // stunned, it turns round by itself
+inline constexpr u32 IN_ICE = 0x400;              // frozen in a block of ice
 inline constexpr u32 KNOCKED_OFF = 0x800;         // a blow threw it off its feet
 inline constexpr u32 PLANTED = 0x20000;           // kept on its spot
 inline constexpr u32 LAUNCHED = 0x40000;          // on its way back from a place it cannot be in; its legs do nothing
+inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure::bones)
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<s16> life{176};            // how much it has when unhurt
 inline constexpr Field<s16> hurt{178};            // how much of that it has lost
@@ -109,6 +111,11 @@ inline constexpr Field<u16> top_share{678};
 inline constexpr Field<s16> slope_x{688};         // the ground's normal under it, away from the ground
 inline constexpr Field<s16> slope_y{690};
 inline constexpr Field<s16> slope_z{692};
+inline constexpr Field<s16> frame{708};           // the frame of its animation that is shown
+inline constexpr Fields<u32> busy{736, 2};        // what it is in the middle of, a bit each: 0 nothing, IDLING one of its idle moves
+inline constexpr u32 IDLING = 0x10;
+inline constexpr Field<u32> clip{752};            // -> the move it makes now (clip), 0 none
+inline constexpr Field<u32> walk{760};            // -> the steps it walks with (walk), 0 it does not walk
 inline constexpr Field<u32> control{768};         // who steers it: BY_PLAYER or BY_COMPUTER
 inline constexpr u32 BY_PLAYER = 1, BY_COMPUTER = 2;
 inline constexpr Field<u32> grabbed{776};         // -> the unit it has caught and holds up, 0 none
@@ -121,6 +128,28 @@ inline constexpr Field<u32> struck_by{856};       // -> the team of the last tha
 
 // ------------------------------------------------------------------ a type of unit
 // A row of the disc's BUDDIES.BIN, as the game keeps it: the numbers every unit of that type has.
+// what a unit's picture is drawn from: a matrix for each of its bones
+namespace figure {
+inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
+}
+namespace bone {
+inline constexpr u32 SIZE = 32;
+inline constexpr Fields<s16> turn{0, 9};          // 3 x 3, 4096 = 1
+inline constexpr Fields<s32> place{20, 3};        // in the unit's own axes
+}
+// a move of a unit: the frames it goes through (ENG 80095D64 sets it up)
+namespace clip {
+inline constexpr Field<s16> first{2};             // frame
+inline constexpr Field<s16> last{4};
+inline constexpr Field<u16> flags{8};             // what kind of move it is, a bit each
+inline constexpr u16 JUMP = 0x0004, KICK = 0x0008, IDLE = 0x0010, LOOKOUT = 0x0020, VICTORY = 0x0040, ORDER = 0x0080;
+inline constexpr u16 CELEBRATE = 0x0100, BRAKE = 0x0400, DEFEAT = 0x4000;
+}
+// the steps of a unit that walks: the frames that come round again and again (ENG 80095C74 sets it up)
+namespace walk {
+inline constexpr Field<s16> first{4};             // frame
+inline constexpr Field<s16> last{6};
+}
 namespace unit_type {
 inline constexpr Field<u16> top_speed{8};         // with free hands
 inline constexpr Field<u16> top_speed_carrying{12}; // with a crate or a caught unit
@@ -166,6 +195,7 @@ inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matri
 inline constexpr Field<u32> state{80};
 inline constexpr u32 CARRIED = 0x8;               // a unit holds it
 inline constexpr u32 GONE = 0x1000;               // it is being removed
+inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure::bones)
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<u32> flags{184};
 inline constexpr u32 PUT_ON_PAD = 0x1, JOINED = 0x2;

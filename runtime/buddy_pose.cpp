@@ -8,6 +8,7 @@
 // A unit's own axes: x to its right, y down, z where it looks.
 #include "buddy_pose.h"
 #include "buddy_pack.h"
+#include "game_records.h"
 #include "region.h"
 #include <algorithm>
 #include <cmath>
@@ -18,9 +19,13 @@ extern u64 g_dbg_frames; // sched.cpp: vblanks
 
 namespace {
 
-struct Place { double m[3][3], at[3]; };
-const u64 CHANGE = 8;        // vblanks from one pose to the next
-const float VBLANKS = 2;     // a tick of the game's
+typedef double Matrix[3][3];
+struct Place { Matrix m; double at[3]; }; // how something is turned, and where it is
+
+const u64 CHANGE = 8;             // vblanks from one pose to the next
+const u64 FORGET = 60;            // vblanks: who was not drawn for so long starts afresh
+const float VBLANKS_A_TICK = 2;   // of the game's animations
+const double DEGREE = 3.14159265358979 / 180;
 
 // Standing: where each part is, in the unit's axes. A foot is its toes; its heel, which the port draws whole from afar, is behind.
 const Place REST[BUDDY_PARTS] = {
@@ -30,193 +35,347 @@ const Place REST[BUDDY_PARTS] = {
     {{{.2, 0, -.98}, {0, 1, 0}, {.98, 0, .2}}, {88, -27, 29}},
     {{{-.17, 0, -.985}, {0, 1, 0}, {.985, 0, -.17}}, {-88, -27, 29}},
 };
-const double HEEL[2][3][3] = {{{.18, -.05, -.98}, {.26, .97, 0}, {.95, -.25, .19}}, {{-.17, .02, -.98}, {.23, .97, -.02}, {.96, -.23, -.17}}}; // right, left
+// the right heel and the left one
+const Matrix HEEL[2] = {
+    {{.18, -.05, -.98}, {.26, .97, 0}, {.95, -.25, .19}},
+    {{-.17, .02, -.98}, {.23, .97, -.02}, {.96, -.23, -.17}},
+};
 const double TOES_FROM_HEEL[2][3] = {{11, 15, 62}, {-11, 15, 62}};
 
-void times(const double (&a)[3][3], const double (&b)[3][3], double (&o)[3][3]) { for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) o[r][c] = a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c]; }
-void on_its_side(const double (&a)[3][3], double (&o)[3][3]) { for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) o[r][c] = a[c][r]; }
-Place after(const Place& a, const Place& b) { // b, then a
-    Place o;
-    times(a.m, b.m, o.m);
-    for (int r = 0; r < 3; r++) o.at[r] = a.m[r][0] * b.at[0] + a.m[r][1] * b.at[1] + a.m[r][2] * b.at[2] + a.at[r];
-    return o;
+// ---------------------------------------------------------------- places
+
+double dot_row(const Matrix& a, int row, const double (&v)[3]) {
+    return a[row][0] * v[0] + a[row][1] * v[1] + a[row][2] * v[2];
 }
-Place turn_back(const Place& a) { // of a place that only turns and moves
-    Place o;
-    on_its_side(a.m, o.m);
-    for (int r = 0; r < 3; r++) o.at[r] = -(o.m[r][0] * a.at[0] + o.m[r][1] * a.at[1] + o.m[r][2] * a.at[2]);
-    return o;
+
+void multiply(const Matrix& a, const Matrix& b, Matrix& out) {
+    for (int row = 0; row < 3; row++)
+        for (int col = 0; col < 3; col++)
+            out[row][col] = a[row][0] * b[0][col] + a[row][1] * b[1][col] + a[row][2] * b[2][col];
 }
-// between two places, square again
-Place between(const Place& a, const Place& b, double t) {
-    Place o;
-    for (int r = 0; r < 3; r++) { o.at[r] = a.at[r] + (b.at[r] - a.at[r]) * t; for (int c = 0; c < 3; c++) o.m[r][c] = a.m[r][c] + (b.m[r][c] - a.m[r][c]) * t; }
-    auto column = [&](int c) { return std::sqrt(o.m[0][c] * o.m[0][c] + o.m[1][c] * o.m[1][c] + o.m[2][c] * o.m[2][c]); };
-    const double x = column(0);
-    if (x < .05) return b; // half a turn apart
-    for (int r = 0; r < 3; r++) o.m[r][0] /= x;
-    const double along = o.m[0][0] * o.m[0][1] + o.m[1][0] * o.m[1][1] + o.m[2][0] * o.m[2][1];
-    for (int r = 0; r < 3; r++) o.m[r][1] -= along * o.m[r][0];
-    const double y = column(1);
-    if (y < .05) return b;
-    for (int r = 0; r < 3; r++) o.m[r][1] /= y;
-    for (int r = 0; r < 3; r++) { const int p = (r + 1) % 3, q = (r + 2) % 3; o.m[r][2] = o.m[p][0] * o.m[q][1] - o.m[q][0] * o.m[p][1]; }
-    return o;
+
+void transpose(const Matrix& a, Matrix& out) {
+    for (int row = 0; row < 3; row++)
+        for (int col = 0; col < 3; col++)
+            out[row][col] = a[col][row];
+}
+
+// first `inner`, then `outer`
+Place combined(const Place& outer, const Place& inner) {
+    Place out;
+    multiply(outer.m, inner.m, out.m);
+    for (int row = 0; row < 3; row++) out.at[row] = dot_row(outer.m, row, inner.at) + outer.at[row];
+    return out;
+}
+
+// the way back from a place that turns and moves, and squeezes nothing
+Place inverse(const Place& place) {
+    Place out;
+    transpose(place.m, out.m);
+    for (int row = 0; row < 3; row++) out.at[row] = -dot_row(out.m, row, place.at);
+    return out;
+}
+
+// the way back from the camera, whose rows are as long as the picture is squeezed that way: its transpose over their
+// lengths squared. false: it has none
+bool camera_inverse(const Place& camera, Place& out) {
+    const double NOTHING = 1e-9;
+    double squared[3];
+    for (int row = 0; row < 3; row++) {
+        squared[row] = dot_row(camera.m, row, camera.m[row]);
+        if (squared[row] < NOTHING) return false;
+    }
+    for (int row = 0; row < 3; row++)
+        for (int col = 0; col < 3; col++)
+            out.m[row][col] = camera.m[col][row] / squared[col];
+    for (int row = 0; row < 3; row++) out.at[row] = -dot_row(out.m, row, camera.at);
+    return true;
+}
+
+double column_length(const Matrix& a, int col) {
+    return std::sqrt(a[0][col] * a[0][col] + a[1][col] * a[1][col] + a[2][col] * a[2][col]);
+}
+
+// `share` (0 to 1) of the way between two places. What is between two turns is no turn any more, so its axes are made
+// square to each other again
+Place between(const Place& from, const Place& to, double share) {
+    const double TOO_SHORT = .05; // the two are half a turn apart: there is no way between them
+    Place out;
+    for (int row = 0; row < 3; row++) {
+        out.at[row] = from.at[row] + (to.at[row] - from.at[row]) * share;
+        for (int col = 0; col < 3; col++) out.m[row][col] = from.m[row][col] + (to.m[row][col] - from.m[row][col]) * share;
+    }
+    const double x_length = column_length(out.m, 0);
+    if (x_length < TOO_SHORT) return to;
+    for (int row = 0; row < 3; row++) out.m[row][0] /= x_length;
+    const double along_x = out.m[0][0] * out.m[0][1] + out.m[1][0] * out.m[1][1] + out.m[2][0] * out.m[2][1];
+    for (int row = 0; row < 3; row++) out.m[row][1] -= along_x * out.m[row][0];
+    const double y_length = column_length(out.m, 1);
+    if (y_length < TOO_SHORT) return to;
+    for (int row = 0; row < 3; row++) out.m[row][1] /= y_length;
+    for (int row = 0; row < 3; row++) { // z is what is square to both
+        const int next = (row + 1) % 3, last = (row + 2) % 3;
+        out.m[row][2] = out.m[next][0] * out.m[last][1] - out.m[last][0] * out.m[next][1];
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------- a pack's animation
+
+// the two keys a tick is between; one that comes round again goes on from its last key to its first
+void keys_around(const BuddyAnimation& animation, const std::vector<BuddyKey>& keys, float tick, BuddyKey& from, BuddyKey& to) {
+    size_t next = 0;
+    while (next < keys.size() && keys[next].at <= tick) next++;
+    const bool before_first = next == 0, after_last = next == keys.size();
+    if (!before_first) from = keys[next - 1];
+    else from = animation.loop ? keys.back() : keys.front();
+    if (!after_last) to = keys[next];
+    else to = animation.loop ? keys.front() : keys.back();
+    if (animation.loop && before_first) from.at -= animation.length;
+    if (animation.loop && after_last) to.at += animation.length;
+}
+
+// degrees: forward, to its right, over to its right
+void turn_of(const double (&degrees)[3], Matrix& out) {
+    const double forward = degrees[0] * DEGREE, right = degrees[1] * DEGREE, over = degrees[2] * DEGREE;
+    const Matrix pitch = {{1, 0, 0}, {0, std::cos(forward), std::sin(forward)}, {0, -std::sin(forward), std::cos(forward)}};
+    const Matrix yaw = {{std::cos(right), 0, std::sin(right)}, {0, 1, 0}, {-std::sin(right), 0, std::cos(right)}};
+    const Matrix roll = {{std::cos(over), -std::sin(over), 0}, {std::sin(over), std::cos(over), 0}, {0, 0, 1}};
+    Matrix leaning;
+    multiply(pitch, roll, leaning);
+    multiply(yaw, leaning, out);
 }
 
 // a part's place at a tick of an animation
-Place place_of(const BuddyAnimation& a, int part, float tick) {
-    const std::vector<BuddyKey>& keys = a.parts[part];
-    size_t next = 0;
-    while (next < keys.size() && keys[next].at <= tick) next++;
-    BuddyKey from = keys[next ? next - 1 : a.loop ? keys.size() - 1 : 0], to = keys[next < keys.size() ? next : a.loop ? 0 : keys.size() - 1];
-    if (a.loop && !next) from.at -= a.length;
-    if (a.loop && next == keys.size()) to.at += a.length;
-    float t = to.at > from.at ? std::clamp((tick - from.at) / (to.at - from.at), 0.f, 1.f) : 1;
-    t = t * t * (3 - 2 * t); // slow at each key
-    auto mid = [t](float x, float y) { return (double)(x + (y - x) * t); };
-    const double degree = 3.14159265358979 / 180;
-    const double f = mid(from.turn[0], to.turn[0]) * degree, r = mid(from.turn[1], to.turn[1]) * degree, o = mid(from.turn[2], to.turn[2]) * degree;
-    const double pitch[3][3] = {{1, 0, 0}, {0, std::cos(f), std::sin(f)}, {0, -std::sin(f), std::cos(f)}};
-    const double yaw[3][3] = {{std::cos(r), 0, std::sin(r)}, {0, 1, 0}, {-std::sin(r), 0, std::cos(r)}};
-    const double roll[3][3] = {{std::cos(o), -std::sin(o), 0}, {std::sin(o), std::cos(o), 0}, {0, 0, 1}};
-    double leaning[3][3], turned[3][3];
-    times(pitch, roll, leaning);
-    times(yaw, leaning, turned);
-    Place p;
-    times(turned, REST[part].m, p.m);
-    p.at[0] = REST[part].at[0] + mid(from.move[0], to.move[0]);
-    p.at[1] = REST[part].at[1] - mid(from.move[1], to.move[1]);
-    p.at[2] = REST[part].at[2] + mid(from.move[2], to.move[2]);
-    return p;
+Place place_of(const BuddyAnimation& animation, int part, float tick) {
+    BuddyKey from, to;
+    keys_around(animation, animation.parts[part], tick, from, to);
+    float share = to.at > from.at ? std::clamp((tick - from.at) / (to.at - from.at), 0.f, 1.f) : 1;
+    share = share * share * (3 - 2 * share); // slow at each key
+    double degrees[3], move[3];
+    for (int axis = 0; axis < 3; axis++) {
+        degrees[axis] = from.turn[axis] + (to.turn[axis] - from.turn[axis]) * share;
+        move[axis] = from.move[axis] + (to.move[axis] - from.move[axis]) * share;
+    }
+    Matrix turn;
+    turn_of(degrees, turn);
+    Place place;
+    multiply(turn, REST[part].m, place.m);
+    place.at[0] = REST[part].at[0] + move[0];
+    place.at[1] = REST[part].at[1] - move[1]; // a pack says how far up, the axis goes down
+    place.at[2] = REST[part].at[2] + move[2];
+    return place;
 }
 
-struct Doing { int move = -1; u32 clip = 0; float along = -1; }; // along: how far through it the game is, 0 to 1; -1: it has no say
+// a foot's place, from its toes' to its heel's
+void to_the_heel(int part, bool left, Place& foot) {
+    Matrix from_rest, turn;
+    transpose(REST[part].m, from_rest);
+    multiply(foot.m, from_rest, turn);
+    multiply(turn, HEEL[left], foot.m);
+    for (int row = 0; row < 3; row++) foot.at[row] -= dot_row(turn, row, TOES_FROM_HEEL[left]);
+}
+
+// ---------------------------------------------------------------- what a unit is doing
+
+const float NO_SAY = -1; // the game does not say how far through its move a unit is
+struct Doing {
+    int move = -1;        // a BuddyMove, -1: none a pack can have an animation for
+    u32 clip = 0;         // the game's record of the move
+    float along = NO_SAY; // how far through it the game is, 0 to 1
+};
+
+// what is remembered of a unit from one vblank to the next
 struct Dancer {
-    u64 seen = 0, since = 0, moved = 0;
-    Doing doing;
-    const BuddyAnimation* now = nullptr;
+    u64 seen = 0;                            // vblank: drawn last
+    u64 since = 0;                           // vblank: its animation began, or ended
+    u64 moved = 0;                           // vblank: it was last in another place
     u32 where[2] = {};
-    Place shown[HdBuddy::HIDDEN] = {}, left[HdBuddy::HIDDEN] = {}; // the pose drawn last, and the one a change began with
-    u64 shown_at[HdBuddy::HIDDEN] = {}, left_at[HdBuddy::HIDDEN] = {};
-    Place camera = {};
+    Doing doing;
+    const BuddyAnimation* animation = nullptr;
+    Place shown[HdBuddy::HIDDEN] = {};       // each part's pose drawn last,
+    u64 shown_at[HdBuddy::HIDDEN] = {};      // and when
+    Place left[HdBuddy::HIDDEN] = {};        // each part's pose the last change began with,
+    u64 left_at[HdBuddy::HIDDEN] = {};       // and when, 0: it had none
+    Place camera = {};                       // the body's, for the feet that are drawn after it
     u64 camera_at = 0;
     int camera_group = 0;
 };
 std::unordered_map<u32, Dancer> s_dancers;
 
-bool in_ram(u32 a) { return (a & 0x1FFFFFFF) < 0x1000000 && (a & 0x1FFFFFFF) > 0xFFFF && !(a & 3); }
+bool in_ram(u32 address) {
+    const u32 PHYSICAL = 0x1FFFFFFF, RAM_FROM = 0x10000, RAM_TO = 0x1000000;
+    const u32 at = address & PHYSICAL;
+    return at >= RAM_FROM && at < RAM_TO && !(at & 3);
+}
 
-Doing doing_of(u32 u, bool moved) {
-    Doing d;
-    if (hd_buddy_ridden() || mem_read32(u + 264) & 0x100 || mem_read32(u + 80) & 0x400) return d; // in a vehicle, dying, in the ice
-    const float frame = (float)(s16)mem_read16(u + 708);
-    if (const u32 clip = mem_read32(u + 752); in_ram(clip)) { // ENG 80095D64 made it: its first and last frame, whose, what it is
-        const float first = (float)(s16)mem_read16(clip + 2), last = (float)(s16)mem_read16(clip + 4);
-        const float along = last > first ? std::clamp((frame - first) / (last - first), 0.f, 1.f) : 0;
-        d.clip = clip;
-        switch (mem_read16(clip + 8) & 0x75FE) {
-        case 4: d.move = BUDDY_JUMP; d.along = along; break;
-        case 8: d.move = BUDDY_KICK; d.along = along; break;
-        case 0x80: d.move = BUDDY_ORDER; d.along = along; break;
-        case 0x400: d.move = BUDDY_BRAKE; d.along = along; break;
-        case 0x10: d.move = BUDDY_IDLE; break;
-        case 0x20: d.move = BUDDY_LOOKOUT; break;
-        case 0x40: d.move = BUDDY_VICTORY; break;
-        case 0x100: d.move = BUDDY_CELEBRATE; break;
-        case 0x4000: d.move = BUDDY_DEFEAT; break;
-        }
-        return d;
+// sets the move, and how far through it the game is when that is one it takes the time from
+void doing_a_clip(u32 clip_at, float frame, Doing& doing) {
+    const u16 KINDS = 0x75FE; // the flags that say what kind of move it is
+    const float first = clip::first(clip_at), last = clip::last(clip_at);
+    const float along = last > first ? std::clamp((frame - first) / (last - first), 0.f, 1.f) : 0;
+    doing.clip = clip_at;
+    switch (clip::flags(clip_at) & KINDS) {
+    case clip::JUMP: doing.move = BUDDY_JUMP; doing.along = along; break;
+    case clip::KICK: doing.move = BUDDY_KICK; doing.along = along; break;
+    case clip::ORDER: doing.move = BUDDY_ORDER; doing.along = along; break;
+    case clip::BRAKE: doing.move = BUDDY_BRAKE; doing.along = along; break;
+    case clip::IDLE: doing.move = BUDDY_IDLE; break;
+    case clip::LOOKOUT: doing.move = BUDDY_LOOKOUT; break;
+    case clip::VICTORY: doing.move = BUDDY_VICTORY; break;
+    case clip::CELEBRATE: doing.move = BUDDY_CELEBRATE; break;
+    case clip::DEFEAT: doing.move = BUDDY_DEFEAT; break;
     }
-    if (const u32 walk = mem_read32(u + 760); in_ram(walk)) { // ENG 80095C74: from where to where its steps come round
-        const float first = (float)(s16)mem_read16(walk + 4), n = (float)(s16)mem_read16(walk + 6) - first + 1;
-        d.move = BUDDY_WALK;
-        d.along = n > 1 ? (frame - first) / n - std::floor((frame - first) / n) : 0;
-        return d;
+}
+
+Doing doing_of(u32 buddy, bool moved) {
+    Doing doing;
+    const bool dying = unit::state_flags(buddy) & unit::DYING, in_ice = unit::body_flags(buddy) & unit::IN_ICE;
+    if (hd_buddy_ridden() || dying || in_ice) return doing;
+    const float frame = unit::frame(buddy);
+    if (const u32 clip_at = unit::clip(buddy); in_ram(clip_at)) {
+        doing_a_clip(clip_at, frame, doing);
+        return doing;
     }
-    if (!moved && !((mem_read32(u + 736) | mem_read32(u + 740)) & ~0x10u)) d.move = BUDDY_STILL;
-    return d;
+    if (const u32 walk_at = unit::walk(buddy); in_ram(walk_at)) {
+        const float first = walk::first(walk_at), frames = (float)walk::last(walk_at) - first + 1;
+        const float rounds = (frame - first) / frames;
+        doing.move = BUDDY_WALK;
+        doing.along = frames > 1 ? rounds - std::floor(rounds) : 0;
+        return doing;
+    }
+    const u32 busy = unit::busy(buddy, 0) | unit::busy(buddy, 1);
+    if (!moved && !(busy & ~unit::IDLING)) doing.move = BUDDY_STILL;
+    return doing;
+}
+
+// one of the pack's animations for what the Buddy is doing, null: it has none. Which one is not from the game's random
+// numbers: taking one of those would change the battle
+const BuddyAnimation* pick_animation(const HdBuddy& buddy, int move, u64 now) {
+    std::vector<const BuddyAnimation*> fit;
+    for (const BuddyAnimation& animation : buddy_pack(buddy.pack).animations)
+        if (animation.move == move && animation.looks >> buddy.look & 1) fit.push_back(&animation);
+    if (fit.empty()) return nullptr;
+    const u64 SCATTER = 2654435761u; // Knuth's multiplier
+    return fit[(size_t)((now * SCATTER + buddy.unit) >> 9) % fit.size()];
+}
+
+void tell_animation(const HdBuddy& buddy, const Dancer& dancer, u64 now) { // TB_HD_DUMP
+    static const bool tell = getenv("TB_HD_DUMP") != nullptr;
+    if (!tell) return;
+    const int number = dancer.animation ? (int)(dancer.animation - buddy_pack(buddy.pack).animations.data()) + 1 : 0;
+    plog("pose: %08X move %d animation %d at %llu\n", buddy.unit, dancer.doing.move, number, (unsigned long long)now);
 }
 
 // once a vblank: what the unit is doing now, and which animation that is
-void look_at(Dancer& d, const HdBuddy& b) {
+void look_at(Dancer& dancer, const HdBuddy& buddy) {
     const u64 now = g_dbg_frames;
-    if (d.seen == now) return;
-    const bool fresh = !d.seen || now < d.seen || now - d.seen > 60;
-    if (fresh) d = Dancer();
-    d.seen = now;
-    const u32 where[2] = {mem_read32(b.unit + 8), mem_read32(b.unit + 12)};
-    if (where[0] != d.where[0] || where[1] != d.where[1]) d.moved = now;
-    d.where[0] = where[0]; d.where[1] = where[1];
-    const Doing doing = doing_of(b.unit, !fresh && now - d.moved < CHANGE);
-    const bool same = !fresh && doing.move == d.doing.move && doing.clip == d.doing.clip;
-    d.doing = doing;
+    if (dancer.seen == now) return;
+    const bool fresh = !dancer.seen || now < dancer.seen || now - dancer.seen > FORGET;
+    if (fresh) dancer = Dancer();
+    dancer.seen = now;
+    const u32 where[2] = {mem_read32(unit::x.at(buddy.unit)), mem_read32(unit::z.at(buddy.unit))}; // with their fractions
+    if (where[0] != dancer.where[0] || where[1] != dancer.where[1]) dancer.moved = now;
+    dancer.where[0] = where[0];
+    dancer.where[1] = where[1];
+
+    const Doing doing = doing_of(buddy.unit, !fresh && now - dancer.moved < CHANGE);
+    const bool same = !fresh && doing.move == dancer.doing.move && doing.clip == dancer.doing.clip;
+    dancer.doing = doing;
     if (same) return;
-    std::vector<const BuddyAnimation*> can;
-    for (const BuddyAnimation& a : buddy_pack(b.pack).animations) if (a.move == doing.move && a.looks >> b.look & 1) can.push_back(&a);
-    const BuddyAnimation* was = d.now;
-    d.now = can.empty() ? nullptr : can[(size_t)((now * 2654435761u + b.unit) >> 9) % can.size()]; // not from the game's random numbers
-    static const bool tell = getenv("TB_HD_DUMP") != nullptr;
-    if (tell) plog("pose: %08X move %d animation %d at %llu\n", b.unit, doing.move, d.now ? (int)(d.now - buddy_pack(b.pack).animations.data()) + 1 : 0, (unsigned long long)now);
-    if (!was && !d.now) return;
-    d.since = now;
-    for (int i = 0; i < HdBuddy::HIDDEN; i++) { d.left[i] = d.shown[i]; d.left_at[i] = !fresh && d.shown_at[i] && now - d.shown_at[i] < CHANGE ? now : 0; }
+    const bool had_one = dancer.animation != nullptr;
+    dancer.animation = pick_animation(buddy, doing.move, now);
+    tell_animation(buddy, dancer, now);
+    if (!had_one && !dancer.animation) return;
+    dancer.since = now;
+    for (int part = 0; part < HdBuddy::HIDDEN; part++) {
+        const bool just_shown = !fresh && dancer.shown_at[part] && now - dancer.shown_at[part] < CHANGE;
+        dancer.left[part] = dancer.shown[part];
+        dancer.left_at[part] = just_shown ? now : 0;
+    }
+}
+
+// ---------------------------------------------------------------- the game's pose
+
+// a bone's matrix, false: the unit has none
+bool game_pose(u32 buddy, int bone_number, Place& out) {
+    const u32 skeleton = unit::skeleton(buddy), bones = in_ram(skeleton) ? figure::bones(skeleton) : 0;
+    if (!in_ram(bones)) return false;
+    const u32 bone_at = bones + (u32)bone_number * bone::SIZE;
+    for (u32 k = 0; k < 9; k++) out.m[k / 3][k % 3] = bone::turn(bone_at, k) / 4096.0;
+    for (u32 k = 0; k < 3; k++) out.at[k] = bone::place(bone_at, k);
+    return true;
+}
+
+// by HdBuddy::Part: which of a pack's parts it is, and its bone in the game's skeleton
+const int PART_OF[] = {-1, BUDDY_BODY, BUDDY_RIGHT_HAND, BUDDY_LEFT_HAND, BUDDY_RIGHT_FOOT, BUDDY_LEFT_FOOT, BUDDY_RIGHT_FOOT, BUDDY_LEFT_FOOT};
+const int BONE_OF[] = {-1, 0, 5, 7, 4, 2, 3, 1};
+
+// Takes what the game draws a part through apart, into the camera's half and the pose's. false: it cannot be done
+bool take_apart(const HdBuddy& buddy, Dancer& dancer, const Place& drawn, Place& camera, Place& pose) {
+    const u64 now = g_dbg_frames;
+    const int part = PART_OF[buddy.part];
+    if (!game_pose(buddy.unit, BONE_OF[buddy.part], pose)) return false;
+    if (part < BUDDY_RIGHT_FOOT) {
+        const bool no_pose_yet = pose.at[0] == 0 && pose.at[1] == 0 && pose.at[2] == 0;
+        if (part == BUDDY_BODY && no_pose_yet) return false;
+        camera = combined(drawn, inverse(pose));
+        if (part == BUDDY_BODY) {
+            dancer.camera = camera;
+            dancer.camera_at = now;
+            dancer.camera_group = buddy.group;
+        }
+        return true;
+    }
+    // While it draws the feet of a unit that stands, the game turns them once more, so their bone does not give the camera:
+    // they take the body's, which was drawn just before
+    if (dancer.camera_at != now || dancer.camera_group != buddy.group) return false;
+    camera = dancer.camera;
+    Place from_camera;
+    if (!camera_inverse(camera, from_camera)) return false;
+    pose = combined(from_camera, drawn);
+    return true;
+}
+
+// the pack's pose of a part now
+Place pack_pose(const HdBuddy& buddy, const Dancer& dancer) {
+    const BuddyAnimation& animation = *dancer.animation;
+    const int part = PART_OF[buddy.part];
+    const bool game_has_say = dancer.doing.along >= 0;
+    float tick = game_has_say ? dancer.doing.along * animation.length : (float)(g_dbg_frames - dancer.since) / VBLANKS_A_TICK;
+    if (animation.loop) tick = std::fmod(tick, animation.length);
+    Place place = place_of(animation, part, tick);
+    const bool left_heel = buddy.part == HdBuddy::BOOT_FAR_LEFT;
+    if (buddy.part == HdBuddy::BOOT_FAR || left_heel) to_the_heel(part, left_heel, place);
+    return place;
 }
 
 } // namespace
 
-void buddy_pose(const HdBuddy& b, double (&m)[3][3], double (&at)[3]) {
-    if (buddy_pack(b.pack).animations.empty() || !b.unit || b.part == HdBuddy::NONE || b.part >= HdBuddy::HIDDEN || !hd_buddy_in_battle(b.unit)) return;
-    static const int PART[] = {-1, BUDDY_BODY, BUDDY_RIGHT_HAND, BUDDY_LEFT_HAND, BUDDY_RIGHT_FOOT, BUDDY_LEFT_FOOT, BUDDY_RIGHT_FOOT, BUDDY_LEFT_FOOT};
-    static const int BONE[] = {-1, 0, 5, 7, 4, 2, 3, 1}; // of the game's skeleton
-    const int part = PART[b.part];
-    Dancer& d = s_dancers[b.unit];
-    look_at(d, b);
+void buddy_pose(const HdBuddy& buddy, double (&m)[3][3], double (&at)[3]) {
+    if (buddy_pack(buddy.pack).animations.empty() || !buddy.unit || !hd_buddy_in_battle(buddy.unit)) return;
+    if (buddy.part == HdBuddy::NONE || buddy.part >= HdBuddy::HIDDEN) return;
     const u64 now = g_dbg_frames;
-    // the camera's half: what the game draws the part through, without its pose
-    const u32 poses = mem_read32(b.unit + 100), bones = in_ram(poses) ? mem_read32(poses + 4) : 0;
-    if (!in_ram(bones)) return;
-    const Place drawn = [&] { Place p; for (int r = 0; r < 3; r++) { p.at[r] = at[r]; for (int c = 0; c < 3; c++) p.m[r][c] = m[r][c]; } return p; }();
-    Place game;
-    const u32 bone = bones + (u32)BONE[b.part] * 32;
-    for (int k = 0; k < 9; k++) game.m[k / 3][k % 3] = (s16)mem_read16(bone + (u32)k * 2) / 4096.0;
-    for (int k = 0; k < 3; k++) game.at[k] = (s32)mem_read32(bone + 20 + (u32)k * 4);
-    if (part == BUDDY_BODY && game.at[0] == 0 && game.at[1] == 0 && game.at[2] == 0) return; // a unit whose first pose is still to come
-    Place camera = after(drawn, turn_back(game));
-    if (part >= BUDDY_RIGHT_FOOT) { // the game turns the feet of who stands on the way: the body's camera, drawn just before
-        if (d.camera_at != now || d.camera_group != b.group) return;
-        camera = d.camera;
-        // a row of the camera is as long as the picture is squeezed that way: its inverse is its side view over the lengths squared
-        Place back;
-        double n[3];
-        for (int r = 0; r < 3; r++) n[r] = camera.m[r][0] * camera.m[r][0] + camera.m[r][1] * camera.m[r][1] + camera.m[r][2] * camera.m[r][2];
-        if (n[0] < 1e-9 || n[1] < 1e-9 || n[2] < 1e-9) return;
-        for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) back.m[r][c] = camera.m[c][r] / n[c];
-        for (int r = 0; r < 3; r++) back.at[r] = -(back.m[r][0] * camera.at[0] + back.m[r][1] * camera.at[1] + back.m[r][2] * camera.at[2]);
-        game = after(back, drawn);
-    } else if (part == BUDDY_BODY) { d.camera = camera; d.camera_at = now; d.camera_group = b.group; }
+    const int part = PART_OF[buddy.part];
+    Dancer& dancer = s_dancers[buddy.unit];
+    look_at(dancer, buddy);
 
-    Place to = game;
+    Place drawn, camera, pose;
+    std::copy(&m[0][0], &m[0][0] + 9, &drawn.m[0][0]);
+    std::copy(at, at + 3, drawn.at);
+    if (!take_apart(buddy, dancer, drawn, camera, pose)) return;
+
     const bool hand = part == BUDDY_RIGHT_HAND || part == BUDDY_LEFT_HAND;
-    const bool ours = d.now && !d.now->parts[part].empty() && !(hand && b.holds); // what it holds is where the game's hands are
-    if (ours) {
-        const BuddyAnimation& a = *d.now;
-        float tick = d.doing.along >= 0 ? d.doing.along * a.length : (float)(now - d.since) / VBLANKS;
-        if (a.loop) tick = std::fmod(tick, a.length);
-        to = place_of(a, part, tick);
-        if (b.part == HdBuddy::BOOT_FAR || b.part == HdBuddy::BOOT_FAR_LEFT) { // drawn from the heel
-            const int left = b.part == HdBuddy::BOOT_FAR_LEFT;
-            double rest[3][3], turned[3][3];
-            on_its_side(REST[part].m, rest);
-            times(to.m, rest, turned);
-            times(turned, HEEL[left], to.m);
-            for (int r = 0; r < 3; r++) to.at[r] -= turned[r][0] * TOES_FROM_HEEL[left][0] + turned[r][1] * TOES_FROM_HEEL[left][1] + turned[r][2] * TOES_FROM_HEEL[left][2];
-        }
-    }
-    const bool changing = now - d.since < CHANGE && d.left_at[b.part] == d.since && d.since;
-    if (changing) to = between(d.left[b.part], to, (double)(now - d.since + 1) / (double)(CHANGE + 1));
-    d.shown[b.part] = to; d.shown_at[b.part] = now;
-    if (!ours && !changing) return;
-    const Place o = after(camera, to);
-    for (int r = 0; r < 3; r++) { at[r] = o.at[r]; for (int c = 0; c < 3; c++) m[r][c] = o.m[r][c]; }
+    const bool holding = hand && buddy.holds; // what it holds is where the game's hands are
+    const bool from_pack = dancer.animation && !dancer.animation->parts[part].empty() && !holding;
+    if (from_pack) pose = pack_pose(buddy, dancer);
+    const bool changing = dancer.since && now - dancer.since < CHANGE && dancer.left_at[buddy.part] == dancer.since;
+    if (changing) pose = between(dancer.left[buddy.part], pose, (double)(now - dancer.since + 1) / (double)(CHANGE + 1));
+    dancer.shown[buddy.part] = pose;
+    dancer.shown_at[buddy.part] = now;
+    if (!from_pack && !changing) return; // as the game has it
+
+    const Place out = combined(camera, pose);
+    std::copy(&out.m[0][0], &out.m[0][0] + 9, &m[0][0]);
+    std::copy(out.at, out.at + 3, at);
 }
