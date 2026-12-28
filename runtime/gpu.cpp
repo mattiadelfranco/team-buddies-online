@@ -3,6 +3,7 @@
 #include "psx.h"
 #include "snapshot.h"
 #include "hd_buddy.h"
+#include "hd_scene.h"
 #include "hd_world.h"
 #include <algorithm>
 #include <cmath>
@@ -923,6 +924,7 @@ void gpu_hd_back(const HdView& cam) {
     w2_flush(true);
     if (!cam.strip) s_deep = g_renderer->hd_view();
     hd_back_draw(cam, (float)s_offx, (float)s_offy, st);
+    hd_scene_draw(cam, (float)s_offx, (float)s_offy, st);
     if (g_interp_on) interp_rec_back(cam, (float)s_offx, (float)s_offy, st);
 }
 

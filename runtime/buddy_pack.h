@@ -1,5 +1,6 @@
 // buddy_pack.h - a Buddy pack (.tbbuddy): how Buddies move and look in the HD look, from a file.
-// Format: docs/TBBUDDY_FORMAT.md. A pack changes the picture only: nothing in it reaches the game's memory.
+// Format: docs/TBBUDDY_FORMAT.md. A pack changes the picture only, but for the
+// animations that say they count in the rules (buddy_rules.h).
 #pragma once
 #include <string>
 #include <vector>
@@ -18,6 +19,7 @@ struct BuddyAnimation {
     int move = 0;                         // a BuddyMove
     float length = 0;                     // ticks, 25 a second
     bool loop = false;
+    bool counts = false;                  // in the rules (buddy_rules.h), not only in the picture
     std::vector<BuddyKey> parts[BUDDY_PARTS];   // a part with none stays the game's
 };
 struct BuddyPack { std::string name; std::vector<BuddyAnimation> animations; BuddySkins skins; };

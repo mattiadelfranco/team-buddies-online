@@ -19,6 +19,8 @@ import zlib
 MAX_BYTES, ANIMATIONS, KEYS, LENGTH, MOVE, TURN = 1 << 20, 64, 64, 1500, 1000, 720
 PARTS = ("body", "right_hand", "left_hand", "right_foot", "left_foot")
 MOVES = ("still", "walk", "idle", "lookout", "jump", "kick", "order", "brake", "celebrate", "victory", "defeat")
+RULES_MOVES = ("jump", "kick", "idle", "order", "brake", "celebrate", "victory")  # whose animations can count in the rules
+RULES_LENGTH = 700  # ticks, of all of those together (runtime/buddy_rules.h)
 BUDDIES = ("trooper", "commando", "ninja", "medic", "stealth", "super", "cyborg", "eskimo", "legionnaire", "farmer", "shepherd",
            "yeti", "lifeguard", "tarzan", "hiker", "hostage", "scientist", "alien")
 EXPRESSIONS = ("calm", "smirk", "happy", "focus", "angry", "scream", "pain", "sad", "worry", "laugh", "cold", "effort", "sleep", "ko",
@@ -50,6 +52,16 @@ def check_part(keys, length, of):
             value = key.get(name, [0, 0, 0])
             if not isinstance(value, list) or len(value) != 3 or not all(number(v, -most, most) for v in value):
                 raise ValueError('%s: "%s" must be three numbers from -%d to %d' % (of, name, most, most))
+
+
+def check_rules(animation, of):
+    rules = animation.get("rules", False)
+    if not isinstance(rules, bool):
+        raise ValueError('%s: "rules" must be true or false' % of)
+    if rules and animation["for"] not in RULES_MOVES:
+        raise ValueError('%s: "rules" is for %s' % (of, ", ".join(RULES_MOVES)))
+    if rules and animation.get("loop"):
+        raise ValueError('%s: one with "rules" has no "loop": the move ends with it' % of)
 
 
 def check_buddies(who, of):
@@ -121,7 +133,7 @@ def check(manifest, animations=None, skins=None, pictures=None):
         raise ValueError("animations.json must have 1 to %d animations" % ANIMATIONS)
     for i, animation in enumerate(animations):
         of = "animation %d" % (i + 1)
-        fields(animation, ("buddies", "for", "length", "loop", "parts"), of)
+        fields(animation, ("buddies", "for", "length", "loop", "rules", "parts"), of)
         if animation.get("for") not in MOVES:
             raise ValueError('%s: "for" must name one of the moves' % of)
         check_buddies(animation.get("buddies", ["trooper"]), of)
@@ -129,6 +141,7 @@ def check(manifest, animations=None, skins=None, pictures=None):
             raise ValueError('%s: "length" must be a number from 1 to %d' % (of, LENGTH))
         if not isinstance(animation.get("loop", True), bool):
             raise ValueError('%s: "loop" must be true or false' % of)
+        check_rules(animation, of)
         parts = animation.get("parts")
         if not isinstance(parts, dict) or not parts:
             raise ValueError('%s: no "parts"' % of)
@@ -136,6 +149,9 @@ def check(manifest, animations=None, skins=None, pictures=None):
             if name not in PARTS:
                 raise ValueError('%s: no part "%s"' % (of, name))
             check_part(keys, animation["length"], "%s %s" % (of, name))
+    # the game's frames of each: its length rounded, a half away from 0
+    if sum(max(2, int(a["length"] + 0.5)) for a in animations if a.get("rules")) > RULES_LENGTH:
+        raise ValueError('the animations with "rules" are longer than %d ticks together' % RULES_LENGTH)
 
 
 def read(path):

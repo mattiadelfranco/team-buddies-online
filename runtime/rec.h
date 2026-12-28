@@ -772,6 +772,9 @@ REC_API void weapon_set_toys(CPU* c);        // ENG 80073FE4
 REC_API void weapon_set_names_end(CPU* c);   // the end of ENG 800742E8
 REC_API void weapon_set_sound(CPU* c);    // SYS 8004033C
 REC_API void weapon_set_sound_load(CPU* c);   // SYS 8003F8A0
+// the animations of a Buddy pack that count in the rules (buddy_rules.cpp): their frames, then copies of the records of the moves
+const u32 BUDDY_RULES_STATE = PORT_RAM + 0xDA000, BUDDY_RULES_STATE_BYTES = 0x10000;
+REC_API void buddy_rules_battle();        // ENG 800A4568, a battle has been laid out
 // power-ups made of effects (powerup_set.cpp, recomp/powerup.inc): the effects of up to 256 units, 64 bytes each
 const u32 POWERUP_STATE = PORT_RAM + 0x6C000, POWERUP_STATE_BYTES = 0x4000;
 REC_API extern s32 g_powerups;   // this battle has such power-ups; 0: the game's own rules, and nothing is written

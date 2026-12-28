@@ -206,9 +206,28 @@ inline constexpr Fields<s32> place{20, 3};        // in the unit's own axes
 namespace clip {
 inline constexpr Field<s16> first{2};             // frame
 inline constexpr Field<s16> last{4};
+inline constexpr Field<u16> poses{6};             // the pose file its frames are in, by its place among those in memory
 inline constexpr Field<u16> flags{8};             // what kind of move it is, a bit each
+inline constexpr Field<u32> next{12};             // -> the next clip of the same category, 0 none
+inline constexpr u32 SIZE = 16;
 inline constexpr u16 JUMP = 0x0004, KICK = 0x0008, IDLE = 0x0010, LOOKOUT = 0x0020, VICTORY = 0x0040, ORDER = 0x0080;
 inline constexpr u16 CELEBRATE = 0x0100, BRAKE = 0x0400, DEFEAT = 0x4000;
+}
+// all the moves of a kind of unit (ENG 800958A4 makes one for each). The game asks it for a clip by category and place in
+// the chain (ENG 80095F4C)
+namespace moveset {
+inline constexpr u32 SIZE = 140, CATEGORIES = 12;
+inline constexpr Fields<u32> chain{20, CATEGORIES};      // -> the first clip of each category, 0 none
+inline constexpr Fields<u32> chain_end{68, CATEGORIES};  // -> the last one
+inline constexpr u32 JUMP = 1, KICK = 2, IDLE = 3, VICTORY = 5, ORDER = 6, CELEBRATE = 7, BRAKE = 8;
+}
+// a file of poses (.PAD on the disc): after its head, for each bone its name and a pose for each frame (ENG 800ADD90)
+namespace pose_file {
+inline constexpr u32 MAGIC = 0x30444150;                 // "PAD0"
+inline constexpr Field<u16> frames{4};
+inline constexpr Field<u16> bones{6};
+inline constexpr u32 HEAD = 8, NAME = 32, FRAME = 8;     // bytes
+inline u32 frame_at(u32 file, u32 bone, u32 frame) { return file + HEAD + bone * (NAME + frames(file) * FRAME) + NAME + frame * FRAME; }
 }
 // the steps of a unit that walks: the frames that come round again and again (ENG 80095C74 sets it up)
 namespace gait {
@@ -231,6 +250,7 @@ inline constexpr Field<s16> own_vehicle{50};      // and of vehicles; NOTHING: w
 inline constexpr s16 NOTHING = -1;
 inline constexpr Field<u32> aim_quickness{56};    // how fast it aims, and how far round, of 4096: its weapon's angles
 inline constexpr Field<u32> aim_freedom{60};      // are taken this many times
+inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
 }
 
 // ------------------------------------------------------------------ a unit's mind
@@ -461,6 +481,14 @@ inline constexpr Field<u32> figure{4};            // -> its animated figure, 0 f
 // ------------------------------------------------------------------ an effect that is seen: smoke, a trail, sparks
 namespace seen_effect {
 inline constexpr Field<u32> routines{28};         // -> the table of the game's routines for its kind
+}
+
+// ------------------------------------------------------------------ an object of the scenery
+// A tree, a rock, a house, a base: what the level's terrain file sets on the map.
+namespace scenery {
+inline constexpr Field<s16> x{8};                 // where it stands, 512 to a square of ground, from the map's middle
+inline constexpr Field<s16> z{12};
+inline constexpr Fields<s16> turned{24, 9};       // the matrix that turns its model, row by row, 4096 is one
 }
 
 // ------------------------------------------------------------------ a type of shot
