@@ -21,7 +21,7 @@ namespace {
 const u32 ROW_WORDS = 44, ROW_BYTES = 4 * ROW_WORDS;
 const u32 FOLDERS = 1121;                                 // BUDDIES.DAT: vehicle n's model is in the folder 1121 + n
 const u32 TOY_RECORDS = ra(0x800BC32Cu), TOY_COUNT = ra(0x800BC328u);
-const u32 ROUTINES = ra(0x800C6634u);                     // thing::routines of every vehicle (GAME 800F2B34)
+const u32 VEHICLE_POOL = ra(0x80117EF4u);                 // -> the vehicles of the battle, one after the other
 const u32 LIKE_LAST = 77, LIKE_MECH = 83;                 // 78 to 82 are the missions': their code looks for their numbers
 
 // vehicles whose sounds the game loads by their number (SYS 8003F6BC)
@@ -256,7 +256,10 @@ void vehicle_engine_end(u32 type) {
 u32 vehicle_toy(u32 number) { return number != s_making && has_toy(s_making) ? s_making : number; }
 
 int vehicle_of_object(u32 object) {
-    return thing::routines(object) == ROUTINES ? (int)vehicle_type::number(vehicle::type(object)) : -1;
+    const u32 pool = mem_read32(VEHICLE_POOL);
+    const bool in_pool = pool && object >= pool && object < pool + vehicles_most() * vehicle::SIZE;
+    const u32 type = in_pool ? vehicle::type(object) : 0;
+    return type ? (int)vehicle_type::number(type) : -1;
 }
 
 const VehicleLook* vehicle_look(u32 object) {

@@ -247,6 +247,7 @@ inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
 
 // ------------------------------------------------------------------ a vehicle
 namespace vehicle {
+inline constexpr u32 SIZE = 1540;
 inline constexpr Field<u32> type{424};            // -> its vehicle_type
 inline constexpr Field<u32> driver{436};          // -> the unit in it, 0 none
 }
