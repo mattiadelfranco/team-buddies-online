@@ -8,7 +8,7 @@ u32 ours_families(const char* list) {
         {"vehicles", OURS_VEHICLES}, {"units", OURS_UNITS}, {"teams", OURS_TEAMS}, {"ai", OURS_AI},
         {"physics", OURS_PHYSICS}, {"battle", OURS_BATTLE}, {"view", OURS_VIEW}, {"tutorial", OURS_TUTORIAL},
         {"lists", OURS_LISTS}, {"effects", OURS_EFFECTS}, {"start", OURS_START}, {"types", OURS_TYPES},
-        {"all", ~0u}};
+        {"turn", OURS_TURN}, {"all", ~0u}};
     u32 on = 0;
     for (const char* p = list; p && *p;) {
         const char* end = strchr(p, ',');
