@@ -12,8 +12,8 @@ namespace lists {
 namespace {
 
 const u32 MODEL_COUNT = ra(0x800C05D4u);           // u16
-const u32 MODELS = ra(0x800C05D8u);                // -> each model, by its number; 0 none
-const u32 MODEL_ROWS = ra(0x800C0A60u);            // for each kind of thing -> its row of numbers of models, s16; 0 none
+const u32 MODELS = ra(0x800BE0E4u);                // -> each model, by its number; 0 none
+const u32 MODEL_ROWS = ra(0x800BE56Cu);            // for each kind of thing -> its row of numbers of models, s16; 0 none
 constexpr s16 NO_MODEL = -1;
 
 const u32 ROUTINE_READ_FILE = ra(0x8003D234u);     // (which of the disc's files, at which end of the memory) -> where it will be

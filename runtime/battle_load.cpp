@@ -246,9 +246,21 @@ const u32 READ_SOUNDS = ra(0x8003DA74u), GIVE_TOYS_ICONS = ra(0x800740BCu), READ
 const u32 READ_CLIPS = ra(0x800962ACu);              // the units' moves
 const u32 FINISH_SHOT_TYPES = ra(0x80107180u), FINISH_WEAPON_TYPES = ra(0x8010341Cu), READ_WEAPON_MODELS = ra(0x801031C4u);
 const u32 FINISH_VEHICLE_TYPES = ra(0x800F5D78u), FIND_PROPELLERS = ra(0x800F6870u), READ_POWERUP_MODELS = ra(0x8008364Cu);
-const u32 BEGIN_VOICES = ra(0x800AE10Cu);
+const u32 ROUTINE_READ_WORDS = ra(0x80043860u);      // (): the game's words, in the player's language
+const u32 PAUSE_PAGE = ra(0x800BC2A4u), PAUSE_ROW = ra(0x800BC2A0u);   // where the pause menu is: u32, and u16
 const u32 ROUTINE_FIND_CRATE_PICTURES = ra(0x8009AFB0u); // (how much further on their colours are)
 constexpr u32 FIRST_MAP_OF_OTHER_CRATES = 29, LAST_MAP_OF_OTHER_CRATES = 31, OTHER_CRATE_COLOURS = 3;
+
+} // namespace
+
+// ENG 800AE10C (): the words of the battle are read, and the pause menu will open at its beginning
+void words_make_ready(CPU* c) {
+    mem_write32(PAUSE_PAGE, 0);
+    mem_write16(PAUSE_ROW, 0);
+    call_game(c, ROUTINE_READ_WORDS);
+}
+
+namespace {
 
 void read_models(CPU* c) {
     call_each(c, {READ_SOUNDS, GIVE_TOYS_ICONS});
@@ -258,7 +270,7 @@ void read_models(CPU* c) {
     call_each(c, {READ_CLIPS, FINISH_SHOT_TYPES, FINISH_WEAPON_TYPES, READ_WEAPON_MODELS, FINISH_VEHICLE_TYPES, FIND_PROPELLERS,
                   READ_POWERUP_MODELS});
     bar(c, 10);
-    call_game(c, BEGIN_VOICES);
+    words_make_ready(c);
     const u32 map = setup::map(MATCH_SETUP);
     const bool others = map >= FIRST_MAP_OF_OTHER_CRATES && map <= LAST_MAP_OF_OTHER_CRATES;
     call_game(c, ROUTINE_FIND_CRATE_PICTURES, others ? OTHER_CRATE_COLOURS : 0);

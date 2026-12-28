@@ -154,6 +154,38 @@ void cut_to_screen(CPU* c) { cut_part(c->r[4]); }
 void set_sides(CPU* c) { set_sides_of(c, c->r[4]); }
 void set_picture(CPU* c) { make_ready(c, c->r[4]); }
 
+// ENG 800AD180 (a part of the screen, whether the players share the screen, which of the parts it is): its place on the screen,
+// and how wide and how high its camera sees. Two players have one half over the other, three or four a quarter each. The
+// halves and quarters are a dot short, which stays black between them
+void share_out_screen(CPU* c) {
+    struct Lens { s16 across, down; u32 distance; };
+    constexpr Lens WHOLE{512, 417, 772}, HALF{768, 312, 514}, QUARTER{384, 312, 514};
+    constexpr u32 TWO_PLAYERS = 1, MOST_PLAYERS = 3;          // setup::screens
+    const u32 part = c->r[4], which = c->r[6] & 0xFF;
+    const u32 screens = c->r[5] ? setup::screens(MATCH_SETUP) : (u32)setup::ONE_VIEW;
+    const s32 screen_wide = (s16)mem_read16(SCREEN_WIDE), screen_high = (s16)mem_read16(SCREEN_HIGH);
+    s32 left = 0, top = 0, wide = screen_wide, high = screen_high;
+    Lens lens = WHOLE;
+    if (screens == TWO_PLAYERS) {
+        top = which == 0 ? 0 : screen_high / 2;
+        high = screen_high / 2 - 1;
+        lens = HALF;
+    } else if (screens > TWO_PLAYERS && screens <= MOST_PLAYERS) {
+        left = which % 2 * (screen_wide / 2);
+        top = which / 2 * (screen_high / 2);
+        wide = screen_wide / 2 - 1;
+        high = screen_high / 2 - 1;
+        lens = QUARTER;
+    }
+    view_picture::left.set(part, (s16)left);
+    view_picture::top.set(part, (s16)top);
+    view_picture::wide.set(part, (s16)wide);
+    view_picture::high.set(part, (s16)high);
+    view_picture::angle_across.set(part, lens.across);
+    view_picture::angle_down.set(part, lens.down);
+    view_picture::distance.set(part, lens.distance);
+}
+
 Eye::Eye(u32 the_matrix) {
     for (u32 i = 0; i < matrix::turn.count; i++) turn_[i] = matrix::turn(the_matrix, i);
     for (u32 i = 0; i < matrix::move.count; i++) move_[i] = matrix::move(the_matrix, i);

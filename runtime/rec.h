@@ -882,6 +882,7 @@ REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
 
+REC_API void words_make_ready(CPU* c);       // battle_load.cpp
 REC_API void level_lay_out(CPU* c);          // level_layout.cpp, and the next three
 REC_API void crate_zone_rows_read(CPU* c);
 REC_API void level_hidden_toys_read(CPU* c);
@@ -1091,6 +1092,7 @@ REC_API void whole_step(CPU* c);
 // its routines (recomp/view.inc, runtime/view_*.cpp):
 namespace view_ours {
 REC_API void set_matrices(CPU* c);
+REC_API void share_out_screen(CPU* c);
 REC_API void set_picture(CPU* c);
 REC_API void cut_to_screen(CPU* c);
 REC_API void set_sides(CPU* c);
@@ -1109,7 +1111,8 @@ REC_API void step_motors(CPU* c);
 REC_API u32 keep_to_lesson(CPU* c);
 }
 
-// OURS_LISTS: the lists the things of a battle are kept in, who watches whom, what all things have, and the toys
+// OURS_LISTS: the lists the things of a battle are kept in, who watches whom, what all things have, the toys,
+// and the models they are drawn as;
 // its routines (recomp/lists.inc, runtime/lists_*.cpp):
 namespace lists {
 REC_API void forget_rows(CPU* c);
@@ -1150,6 +1153,28 @@ REC_API void toys_share_icons(CPU* c);
 REC_API void toys_read_names(CPU* c);
 REC_API void toy_tell_name(CPU* c);
 REC_API u32 toy_find(CPU* c);
+REC_API u32 models_read(CPU* c);
+REC_API u32 model_copy(CPU* c);
+REC_API u32 model_add(CPU* c);
+REC_API u32 model_find(CPU* c);
+REC_API u32 model_named(CPU* c);
+REC_API u32 model_number_named(CPU* c);
+REC_API void models_make_row(CPU* c);
+REC_API void models_fill_row(CPU* c);
+REC_API void model_change_colours(CPU* c);
+REC_API void mesh_change_colours(CPU* c);
+REC_API void figures_make_ready(CPU* c);
+REC_API u32 figure_new(CPU* c);
+REC_API void figure_end(CPU* c);
+REC_API void figure_set_model(CPU* c);
+REC_API void figures_begin_program(CPU* c);
+REC_API u32 poses_keep(CPU* c);
+REC_API void bones_take_pose(CPU* c);
+REC_API void pose_of_bone(CPU* c);
+REC_API void bones_make_ready(CPU* c);
+REC_API u32 bones_new(CPU* c);
+REC_API void bones_end(CPU* c);
+REC_API void bones_begin_program(CPU* c);
 }
 
 // OURS_SCENERY: houses, trees and the teams' bases, and the marks that go with a thing, puffs, stars and glows
