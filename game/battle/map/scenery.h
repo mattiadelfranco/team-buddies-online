@@ -39,7 +39,6 @@ const u32 SPECIAL_COUNT = ra(0x800BFF38u), SPECIAL = ra(0x800BFF3Cu);   // those
 const u32 TYPE_COUNT = ra(0x800BFFACu), TYPES = ra(0x800BFFB0u);        // how many types, -> the first
 const u32 SIREN_STEPS = ra(0x800BFF54u);         // for each team: how long the siren of its base has sounded, 0 it does not,
 const u32 SIREN_SOUND = ra(0x800BFF64u);         // -> and its sound, 0 none
-const u32 TEAM_COLOURS = ra(0x8004CF5Eu);        // for each team, the colour it plays with
 
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);        // in steps
 const u32 BATTLE_TIME = ra(0x800C0490u);         // in ms
