@@ -13,6 +13,9 @@
 // stands for in each battle type), and what the toys are ("TBTOYS", "TBNAMES": cdrom.cpp cd_toys_lines). The host's launcher answers with "battle TYPE MAP LIMIT TOYS"
 // (netplay_set_battle: it comes with START) or "battle off", and "rules RADAR STATS REFEREE" (netplay_set_rules: the
 // host's rules for the match, MatchRules; REFEREE 1: the match server as input referee). When a session ends: "TBBYE 1 why".
+// The host's or the solo player's own set, what the crates build and the weapons that needs: "weapons STAMP FILES"
+// (weapon_set_change; another stamp: read again), before its battle goes out with TOYS_SET. What the set of the room
+// is goes back as "TBSET 1 " and weapon_set_words: a guest's launcher has it from there alone.
 // Chat: the launcher sends "chat TEXT" (netplay_chat); what anyone says comes as "TBCHAT 1 PLAYER KIND HEX"
 // (netplay_chat_take: kind 0 typed, 1 quick chat). With a battle from the launcher the window waits for the
 // battle itself (the GAME overlay), not just the first frame of the match.
@@ -115,7 +118,7 @@ std::string maps_lines() {
         m += std::to_string(k) + ":" + recs + ";";
     }
     // the custom levels (cdrom.cpp): their base map's records of the types they offer, and their names
-    std::string names = "TBPACKS 1 ", buddies = "TBBUDDIES 1 ";   // the second: map:most, those that say how many a team can have
+    std::string names = "TBPACKS 1 ", buddies = "TBBUDDIES 1 ", armed = "TBARMED 1 ";   // the last: those with weapons of their own; the second: map:most, those that say how many a team can have
     for (u32 f = cd_session_pack_file();; f++) {
         u32 base, modes;
         std::string name;
@@ -135,6 +138,7 @@ std::string maps_lines() {
         std::string w;
         for (char ch : name) w += ch == ' ' || ch == '|' || ch == '/' || ch == '\n' ? '_' : ch;
         names += std::to_string(f) + "=" + w + "/" + cd_pack_id(f) + "|";   // the id: the map picker's picture
+        if (cd_pack_weapons(cd_pack_hash(f))) armed += (armed.back() == ' ' ? "" : ",") + std::to_string(f);
         if (const int most = cd_pack_team_max(f)) buddies += std::to_string(f) + ":" + std::to_string(most) + ";";
     }
     std::string w = "TBTEXT 1 limits=";
@@ -145,7 +149,7 @@ std::string maps_lines() {
     for (int i = 0; i < 5; i++) w += (i ? "|" : "") + std::to_string(LIMIT_SECONDS[i]);
     w += " points=";
     for (int i = 0; i < 4; i++) w += (i ? "|" : "") + std::to_string(mem_read16(POINTS + 6 * i));
-    return m + "\n" + w + "\n" + names + "\n" + buddies + "\n" + cd_toys_lines();
+    return m + "\n" + w + "\n" + names + "\n" + buddies + "\n" + armed + "\n" + cd_toys_lines();
 }
 
 } // namespace
@@ -278,8 +282,14 @@ void command(const std::string& c) {
     else if (c.compare(0, 7, "battle ") == 0) {
         int t = 0, m = 0, l = 1, y = 0, n = 0, u = 0, s = 0, e = 0; // n: computer teams, online; u: buddies; s: the teams' stars; e: the extended limits (an older launcher sends fewer numbers: none, the map's, none, no)
         if (sscanf(c.c_str() + 7, "%d %d %d %d %d %d %d %d", &t, &m, &l, &y, &n, &u, &s, &e) >= 4 && t >= 0 && t < 4 && m >= 0 && m < 64 &&   // 48 on: custom levels
-            l >= 0 && l < 5 && y >= 0 && y <= TOYS_MAP && n >= 0 && n < 5 && (u == 0 || (u >= 4 && u <= 6)) && s >= 0 && s < STARS_END && e >= 0 && e <= 1)
+            l >= 0 && l < 5 && y >= 0 && y <= TOYS_SET && n >= 0 && n < 5 && (u == 0 || (u >= 4 && u <= 6)) && s >= 0 && s < STARS_END && e >= 0 && e <= 1)
             netplay_set_battle(BattleSetup{1, (u8)t, (u8)m, (u8)l, (u8)y, (u8)n, (u8)u, (u16)s, (u8)e});
+    } else if (c.compare(0, 8, "weapons ") == 0) {
+        static std::string s_read;
+        if (netplay_active() || (s_solo && s_solo_state) || c == s_read) return;
+        s_read = c;
+        const size_t files = c.find(' ', 8);
+        weapon_set_change(files == std::string::npos ? "" : c.substr(files + 1));
     } else if (c.compare(0, 6, "rules ") == 0) {
         int r = 1, s = 0, f = 1; // f: the server as input referee (an older launcher sends two numbers: on)
         if (sscanf(c.c_str() + 6, "%d %d %d", &r, &s, &f) >= 2 && r >= 0 && r <= 2 && s >= 0 && s <= 1)
@@ -411,12 +421,20 @@ void launcher_link_tick() {
     if (!netplay_active() && t - s_maps_ms >= 2000) { // the battles, for the launcher's choice
         s_maps_ms = t;
         const std::string ml = maps_lines();
-        for (size_t at = 0; at < ml.size();) { // one datagram a line: TBMAPS, TBTEXT, TBPACKS, TBBUDDIES, TBTOYS, TBNAMES
+        for (size_t at = 0; at < ml.size();) { // one datagram a line: TBMAPS, TBTEXT, TBPACKS, TBBUDDIES, TBARMED, TBTOYS, TBNAMES
             size_t nl = ml.find('\n', at);
             if (nl == std::string::npos) nl = ml.size();
             sendto(s_sock, ml.data() + at, (int)(nl - at), 0, (const sockaddr*)&s_to, sizeof s_to);
             at = nl + 1;
         }
+    }
+    static long long s_set_ms;
+    if (t - s_set_ms >= 1000) {   // the recipes of the room's set
+        s_set_ms = t;
+        static HostSet own;
+        weapon_set_host(own);
+        const std::string words = "TBSET 1 " + (s_solo ? weapon_set_words(own.numbers) : netplay_room_set());
+        sendto(s_sock, words.data(), (int)words.size(), 0, (const sockaddr*)&s_to, sizeof s_to);
     }
     std::string said; // the chat, as it comes (typed and quick, this player's own too)
     while (netplay_chat_take(said)) {
