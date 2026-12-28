@@ -95,7 +95,7 @@ inline constexpr u32 BALL = 0, PILLAR = 1, LINE = 2, BOX = 3, NONE = 4;   // NON
 inline constexpr u32 OFFSET = 20;                 // where the way from the thing's position to the middle of its shape begins
 inline constexpr Fields<s16> angles{28, 3};       // it is turned by, 4096 to a circle, less the turns that leave its shape as it is
 inline constexpr Field<u16> half_34{34};          // cleared along with the angles
-inline constexpr Field<s16> length{38};           // of a line
+inline constexpr Field<u16> length{38};           // of a line
 inline constexpr u32 FRONT = 40;                  // where the point of a pillar's or a box's outline straight ahead of its middle begins:
 inline constexpr Field<s16> front_x{40};          // where it was before the thing's last step
 inline constexpr Field<s16> front_y{42};
@@ -103,6 +103,7 @@ inline constexpr Field<s16> front_z{44};
 inline constexpr u32 LINE_FROM = 40, LINE_TO = 48;   // where a line's two ends begin, a position each
 inline constexpr u32 LINE_DIRECTION = 56;         // and its direction, 4096 long
 inline constexpr Field<u32> radius_squared{48};   // of a ball and of a pillar
+inline constexpr Fields<u16> box_sides{48, 3};    // width, height and depth: the next three
 inline constexpr Field<u16> box_width{48};
 inline constexpr Field<u16> box_height{50};
 inline constexpr Field<u16> box_depth{52};
@@ -350,6 +351,7 @@ namespace view_picture {
 inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
 }
 namespace camera {
+inline constexpr Field<u32> word_8{8}, word_12{12}, word_20{20}, word_36{36};   // cleared when it is sent to look at a place
 inline constexpr Field<u32> angle{60};              // which of the VIEWS it is seen from, one after the other as its player asks
 inline constexpr u32 VIEWS = 8;
 inline constexpr Field<u32> mode{92};              // how far from its unit it stays, and how high;

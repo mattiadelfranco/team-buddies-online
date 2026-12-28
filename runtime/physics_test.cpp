@@ -1,8 +1,10 @@
 // physics_test.cpp - test harness: the cases on which the routines of physics_*.cpp are compared with the game's own
 // (routine_test.h). Each takes bodies of the battle's things and draws at random what the routine reads.
-#include "game_records.h"
+#include "physics.h"
 #include "region.h"
 #include "routine_test.h"
+
+using shots::Vector;
 
 namespace {
 
@@ -200,6 +202,135 @@ void thing_with_body(RoutineCase& test) {
 
 void nothing(RoutineCase&) {}
 
+// ---------------------------------------------------------------- two bodies
+// A size that makes two bodies near each other touch about half of the times
+void set_usual_shape(RoutineCase& test, u32 the_body, u32 shape) {
+    const auto usual = [&] { return test.chance(3) ? any_size(test) : 2 * test.random(500); };
+    set(test, body::shape, the_body, shape);
+    set_any_angles(test, body::angles.at(the_body, 0));
+    if (test.chance(60)) set(test, body::angles, the_body, 0, 0), set(test, body::angles, the_body, 2, 0);
+    if (shape == body::BOX) {
+        for (u32 i = 0; i < 3; i++) set(test, body::box_sides, the_body, i, test.chance(10) ? 8 * usual() : usual());
+    } else {
+        const u32 radius = usual() / 2;
+        set(test, body::radius, the_body, radius);
+        set(test, body::radius_squared, the_body, radius * radius);
+        set(test, body::pillar_height, the_body, usual());
+    }
+}
+
+// A direction of about 4096, or along a side of the world
+void set_any_direction(RoutineCase& test, u32 at) {
+    if (test.chance(40)) {
+        const u32 along = test.random(3);
+        const s32 way = test.chance(50) ? (s32)ONE : -(s32)ONE;
+        set_vector(test, at, along == 0 ? way : 0, along == 1 ? way : 0, along == 2 ? way : 0);
+    } else {
+        const auto part = [&] { return test.chance(20) ? 0 : test.random_between(-3500, 3500); };
+        const s32 x = part(), y = part(), z = part();
+        set_vector(test, at, x, y, z);
+    }
+}
+
+// The matrix of a thing: of a turn seen from above, or any numbers, so that no two of the nine can be taken for each other
+void set_any_turn(RoutineCase& test, u32 one) {
+    for (u32 i = 0; i < 9; i++)
+        set(test, thing::turned, one, i, (u32)(test.chance(50) ? test.random_between(-2800, 2800) : i % 4 ? 0 : (s32)ONE));
+    set_any_angles(test, one + thing::ANGLES);
+    if (test.chance(40)) set_vector(test, one + thing::ANGLES, 0, 0, 0);
+}
+
+// Two things whose bodies have these shapes, near each other, in either order. -> the first and the second
+std::vector<u32> two_bodies(RoutineCase& test, u32 shape, u32 other_shape) {
+    const std::vector<u32> things = different_things(test, 4);
+    if (test.skipped()) return things;
+    const u32 one = things[0] + thing::BODY, other = things[1] + thing::BODY;
+    set_usual_shape(test, one, shape);
+    set_usual_shape(test, other, other_shape);
+    if (test.chance(30)) {                                       // turned the same
+        const s32 x = any_angle(test), y = test.chance(20) ? 0 : any_angle(test), z = any_angle(test);
+        const bool upright = test.chance(50), flat = test.chance(20);
+        for (const u32 the_body : {one, other})
+            set_vector(test, body::angles.at(the_body, 0), upright ? 0 : x, y, upright || flat ? 0 : z);
+    }
+    const s32 around = test.pick({5, 200, 500, 500, 1000, 4000});
+    const auto near = [&](s32 middle) { return test.chance(2) ? (s32)any_16(test) : test.chance(15) ? middle : middle + test.random_between(-around, around); };
+    set_vector(test, other + body::POSITION, near(body::x(one)), near(body::y(one)), near(body::z(one)));
+    for (u32 i = 0; i < 2; i++) {
+        set_any_turn(test, things[i]);
+        set(test, body::thing, things[i] + thing::BODY, things[i]);
+    }
+    const bool reverse = test.chance(50);
+    test.argument(0, reverse ? other : one);
+    test.argument(1, reverse ? one : other);
+    return things;
+}
+
+// The second of them a line that passes somewhere near the first
+std::vector<u32> body_and_line(RoutineCase& test, u32 shape) {
+    const std::vector<u32> things = two_bodies(test, shape, body::LINE);
+    if (test.skipped()) return things;
+    const u32 the_body = things[0] + thing::BODY, line = things[1] + thing::BODY;
+    const s32 around = test.pick({100, 500, 500, 1500, 5000});
+    const auto near = [&](s32 middle, u32 same) { return test.chance(same) ? middle : middle + test.random_between(-around, around); };
+    const u32 same = test.pick({10, 40, 80, 100});
+    set_vector(test, line + body::LINE_FROM, near(body::x(the_body), same), near(body::y(the_body), 40), near(body::z(the_body), same));
+    set_any_direction(test, line + body::LINE_DIRECTION);
+    const u32 length = test.chance(5) ? 0 : test.chance(5) ? test.random(65536) : test.random(6000);
+    set(test, body::length, line, length);
+    const Fields<s16> direction(body::LINE_DIRECTION, 3), from(body::LINE_FROM, 3);
+    const auto end = [&](u32 i) { return from(line, i) + (s32)((s64)direction(line, i) * length >> 12); };
+    set_vector(test, line + body::LINE_TO, end(0), end(1), end(2));
+    test.argument(2, test.chance(30) ? 0 : things[2] + thing::POSITION);
+    return things;
+}
+
+void two_balls(RoutineCase& test) { two_bodies(test, body::BALL, body::BALL); }
+void ball_and_pillar(RoutineCase& test) { two_bodies(test, body::BALL, body::PILLAR); }
+void ball_and_box(RoutineCase& test) { two_bodies(test, body::BALL, body::BOX); }
+void two_pillars(RoutineCase& test) { two_bodies(test, body::PILLAR, body::PILLAR); }
+void pillar_and_box(RoutineCase& test) { two_bodies(test, body::PILLAR, body::BOX); }
+void two_boxes(RoutineCase& test) { two_bodies(test, body::BOX, body::BOX); }
+// The console's coprocessor is left with the matrix of the pillar's angles, as the game's routine expects by mistake
+// (axis_of, physics_touch_line.cpp). It is worked out under the stack, where nothing is anyone's.
+void load_matrix_of(const Vector& angles) {
+    const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);
+    constexpr u32 UNDER_THE_STACK = 0x400, MATRIX_BYTES = 24, MATRIX_WORDS = 5;
+    const CPU before = g_cpu;
+    const u32 matrix = g_cpu.r[29] - UNDER_THE_STACK, angles_at = matrix + MATRIX_BYTES;
+    shots::write_vector(angles_at, angles);
+    shots::call_game(&g_cpu, ROUTINE_MATRIX_OF_ANGLES, angles_at, matrix);
+    for (u32 i = 0; i < MATRIX_WORDS; i++) gte_write_ctrl(i, mem_read32(matrix + i * 4));
+    g_cpu = before;
+}
+
+// The last angles that the case gives a body
+Vector angles_set(const RoutineCase& test, u32 the_body) {
+    s32 angles[3] = {};
+    for (const RoutineCase::Change& change : test.changes())
+        for (u32 i = 0; i < 3; i++)
+            if (change.address == body::angles.at(the_body, i)) angles[i] = (s16)change.value;
+    return {angles[0], angles[1], angles[2]};
+}
+
+void ball_and_line(RoutineCase& test) { body_and_line(test, body::BALL); }
+void pillar_and_line(RoutineCase& test) {
+    const std::vector<u32> things = body_and_line(test, body::PILLAR);
+    if (!test.skipped()) load_matrix_of(angles_set(test, things[0] + thing::BODY));
+}
+void box_and_line(RoutineCase& test) { body_and_line(test, body::BOX); }
+
+void body_and_two_places(RoutineCase& test) {
+    const std::vector<u32> things = body_and_line(test, test.pick({body::BALL, body::PILLAR, body::BOX, body::BOX, body::NONE}));
+    if (test.skipped()) return;
+    const u32 line = things[1] + thing::BODY;
+    test.argument(0, things[0] + thing::BODY);
+    test.argument(1, line + body::LINE_FROM);
+    test.argument(2, line + body::LINE_TO);
+    test.argument(3, test.chance(30) ? 0 : things[2] + thing::POSITION);
+    load_matrix_of(angles_set(test, things[0] + thing::BODY));
+}
+
 // Names of two letters, so that a short one is in a long one often enough
 void two_names(RoutineCase& test) {
     const std::vector<u32> things = different_things(test, 2);
@@ -234,6 +365,16 @@ const RoutineTests tests(OURS_PHYSICS, {
     {"body_make_single", ra(0x80081BE0u), NO_ANSWER, thing_with_body},
     {"bodies_follow", ra(0x80081BE8u), NO_ANSWER, thing_with_body},
     {"bodies_follow_turned", ra(0x80081CDCu), NO_ANSWER, thing_with_body},
+    {"ball_and_ball", ra(0x8007CC2Cu), ANSWERS, two_balls},
+    {"ball_and_pillar", ra(0x8007F7BCu), ANSWERS, ball_and_pillar},
+    {"ball_and_box", ra(0x8007FA10u), ANSWERS, ball_and_box},
+    {"ball_and_line", ra(0x8007D0C8u), ANSWERS, ball_and_line},
+    {"pillar_and_pillar", ra(0x8007CCD0u), ANSWERS, two_pillars},
+    {"pillar_and_box", ra(0x8007DFC0u), ANSWERS, pillar_and_box},
+    {"pillar_and_line", ra(0x8007FCB8u), ANSWERS, pillar_and_line},
+    {"line_and_box", ra(0x8007D318u), ANSWERS, box_and_line},
+    {"box_and_box", ra(0x8007E664u), ANSWERS, two_boxes},
+    {"line_meets_body", ra(0x80080DE0u), ANSWERS, body_and_two_places},
 });
 
 }  // namespace

@@ -130,9 +130,9 @@ u32 first_song_of_type(u32 type) {
 
 u32 first_song_of_player() {
     const u32 its_team = team_at(0);
-    const u32 place = game_list::first(its_team + team::members.offset);
+    const u32 place = game_list::first(its_team + MEMBERS.places_in_use);
     if (place == game_list::END) return NO_SONG;
-    return first_song_of_type(unit_type::number(unit::type(team::units(its_team, place))));
+    return first_song_of_type(unit_type::number(unit::type(MEMBERS.row(its_team, place))));
 }
 
 // (a colour) -> the people that has it, 0 to 7, in the order of their voices and songs

@@ -8,8 +8,14 @@
 const u32 TEAMS = ra(0x800BAC58u);                   // the teams first, then the level's groups of units
 const u32 GROUP_COUNT = ra(0x800C04B8u);             // how many there are of both
 const u32 TEAM_COUNT = ra(0x800BDFBCu);              // how many teams this battle has, without the groups
+const u32 PLAYING_TEAMS = ra(0x800BE814u);           // of those, the ones that have units from the start, and points
 const u32 PADS = ra(0x801166A0u);
 const u32 MATCH_SETUP = ra(0x8004B394u);             // how the match was set up in the menus (namespace setup)
+
+// Where a team can lose all its units and still play
+inline bool plays_on_without_members() {
+    return setup::has(MATCH_SETUP, battle_trait::NEVER_BEATEN) || setup::map(MATCH_SETUP) == setup::MAP_EMPTY_TEAM_STAYS;
+}
 
 inline u32 teams_in_battle() { return mem_read32(TEAM_COUNT); }
 inline u32 team_at(u32 number) { return TEAMS + number * team::SIZE; }
