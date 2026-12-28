@@ -2133,8 +2133,7 @@ static void solo_go() {
 // in BATTLE SELECT's order and the battle type their maps' records hold; a map fits a type with a record of it for at
 // least the room's players (exactly that many for the Bomb Ball maps, as the game's own map choice does). The maps'
 // names are pictures in the game: these are their titles; one the game has but this table not reads "Map N".
-static const wchar_t* const kBattleTypes[] = {N_(L"Death Match"), N_(L"Bomb Ball"), N_(L"Domination"), N_(L"Capture")};
-static const int kRecordType[] = {1, 4, 3, 2};
+static int record_type(int type) { return (int)tbmap::BATTLE_TYPES[type].record; }
 static const struct { int map; const wchar_t* name; } kMapNames[] = {
     {0, L"Battle Hill"}, {6, L"Quarrelsome Quarry"}, {8, L"Sphinx Jinx"}, {11, L"Flock Rocking Bleats"},
     {17, L"Ice Scream"}, {21, L"Chocks Wahay!"}, {25, L"Temple Tantrum"}, {31, L"Space City"},
@@ -2177,7 +2176,7 @@ static bool map_fits(const BattleCatalog& c, int m, int type, int players) {
     if (m < 0 || m >= (int)c.maps.size()) return false;
     const bool exact = m == 34 || m == 42 || m == 43 || m == 44;
     for (const auto& r : c.maps[m]) {
-        if (r.first != kRecordType[type]) continue;
+        if (r.first != record_type(type)) continue;
         if (exact ? r.second == players : r.second >= players) return true;
     }
     return false;
@@ -2186,7 +2185,7 @@ static int most_teams() {
     const BattleCatalog& c = room_battles();
     int most = 0;
     for (const auto& m : c.maps)
-        for (const auto& r : m) if (r.first == kRecordType[s_pick.type]) most = std::max(most, r.second);
+        for (const auto& r : m) if (r.first == record_type(s_pick.type)) most = std::max(most, r.second);
     return most ? std::min(most, SOLO_TEAMS) : 4;
 }
 // the teams the map picked for an Offline Battle has in its battle of the type picked (a custom level's may be 5 or 6)
@@ -2194,7 +2193,7 @@ static int solo_map_teams() {
     const BattleCatalog& c = room_battles();
     int most = 0;
     if (s_pick.map >= 0 && s_pick.map < (int)c.maps.size())
-        for (const auto& r : c.maps[s_pick.map]) if (r.first == kRecordType[s_pick.type]) most = std::max(most, r.second);
+        for (const auto& r : c.maps[s_pick.map]) if (r.first == record_type(s_pick.type)) most = std::max(most, r.second);
     return most;
 }
 // the host's battle to its game, again every 2 s (the game may have missed one): it goes with START
@@ -2811,10 +2810,10 @@ static void battle_section(Rc r, const RoomView& v) {
     };
     if (!v.heard) { wait(room_silent() ? T(L"Still the same? Send us teambuddies.log on Discord.") : T(L"Waiting for the game...")); return; }
     if (!room_picks(v)) { // the host's choice so far, as its game told the others'
-        if (!v.pick[0] || v.pick[1] < 0 || v.pick[1] > 3) { wait(TF(L"{0} is picking the battle.", {host_name(v)})); return; }
+        if (!v.pick[0] || v.pick[1] < 0 || v.pick[1] >= tbmap::BATTLE_TYPE_COUNT) { wait(TF(L"{0} is picking the battle.", {host_name(v)})); return; }
         battle_map(map, v.pick[2], false);
         const int buddies = std::clamp(v.pick[6], 4, 6), cpus = std::max(0, v.pick[5]);
-        choice_fixed(at(0, 0), ic::battle, T(L"Battle type"), T(kBattleTypes[v.pick[1]]));
+        choice_fixed(at(0, 0), ic::battle, T(L"Battle type"), said(tbmap::BATTLE_TYPES[v.pick[1]].title));
         choice_fixed(at(1, 0), ic::timer, T(L"Limit"), c.have ? limit_name(v.pick[3], v.pick[1]) : L"");
         choice_fixed(at(0, 1), ic::group_add, T(L"Max buddies"), TF(L"{0} a team", {std::to_wstring(buddies)}));
         choice_fixed(at(1, 1), ic::robot, T(L"Computer teams"), cpus ? std::to_wstring(cpus) : T(L"None"));
@@ -2831,7 +2830,7 @@ static void battle_section(Rc r, const RoomView& v) {
     const int humans = v.solo ? solo_humans(v) : room_players(v), cpus = v.solo ? solo_cpus(v) : room_cpus(v),
               players = v.solo ? solo_teams(v) : humans + cpus;
     std::vector<std::wstring> types;
-    for (const wchar_t* t : kBattleTypes) types.push_back(T(t));
+    for (const tbmap::BattleType& type : tbmap::BATTLE_TYPES) types.push_back(said(type.title));
     if (choice(ID_BT_TYPE, at(0, 0), ic::battle, T(L"Battle type"), types, s_pick.type, live)) s_pick.map = -1;
     std::vector<int> maps;
     std::vector<std::string> keys;
@@ -3536,10 +3535,8 @@ static MapRow map_row(const std::wstring& path, const std::wstring& file) {
     r.base_map = m.base;
     if (m.base >= 0) r.base = map_name(m.base);
     r.made_from = m.made_from >= 0 ? map_name(m.made_from) : r.base;
-    static const struct { unsigned bit; const wchar_t* name; } kModes[] = {{tbmap::DEATHMATCH, N_(L"Death Match")},
-        {tbmap::BOMBBALL, N_(L"Bomb Ball")}, {tbmap::DOMINATION, N_(L"Domination")}, {tbmap::CAPTURE, N_(L"Capture")}};
-    for (const auto& k : kModes)
-        if (m.modes & k.bit) r.modes += (r.modes.empty() ? L"" : L", ") + std::wstring(T(k.name));
+    for (const tbmap::BattleType& type : tbmap::BATTLE_TYPES)
+        if (m.modes & type.mode) r.modes += (r.modes.empty() ? L"" : L", ") + said(type.title);
     if (r.ok && r.modes.empty()) r.modes = base_type(m.base); // none asked for: the base map's
     return r;
 }

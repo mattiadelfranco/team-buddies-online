@@ -36,6 +36,8 @@ How the build works: `docs/BUILDING.md`.
 - Code the recompiler missed: a seed line in `extra_seeds_pal.txt`.
 - A field of one of the game's records (unit, team, crate...): a line in `runtime/game_records.h`, read and written by
   its name there; no file keeps an offset of its own.
+- A type of battle: a line in `BATTLE_TYPES` (`runtime/tbmap.h`) and its card in `runtime/battle_types.cpp`. Something the rules of a
+  level can ask or do: an entry in `runtime/rule_operations.cpp`.
 - A setting: `runtime/settings.h` / `settings.cpp`, which the game and the launcher share.
 - Words the launcher shows: `T(L"...")` or `TF` in the code, their Italian and Spanish in `launcher/words.inc` (`words.h`).
 - A notice over the game's picture (`notice_show`): English in the code, Italian and Spanish in `runtime/notice_words.inc`.
