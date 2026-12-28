@@ -99,8 +99,8 @@ Ways ways_between(u32 the_shot, u32 prey) {
     const Vector here = get(shot::place, the_shot);
     const u32 its_body = prey + thing::BODY;
     const Vector there = {body::x(its_body), body::y(its_body), body::z(its_body)};
-    return {{(s16)(here.x - there.x), apart(here.y, there.y), apart(here.z, there.z)},
-            {(s16)(there.x - here.x), apart(there.y, here.y), apart(there.z, here.z)}};
+    return {{apart(here.x, there.x), apart(here.y, there.y), apart(here.z, there.z)},
+            {apart(there.x, here.x), apart(there.y, here.y), apart(there.z, here.z)}};
 }
 
 // near enough to its target to explode; it takes the size of its explosion then

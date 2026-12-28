@@ -305,6 +305,11 @@ void any_seeker(RoutineCase& test) {
         const s32 middle = (s16)mem_read16(near + thing::BODY + body::POSITION + i * 2);
         test.set16(shot::place.at(the_shot, i), (u32)(middle + (test.chance(5) ? 0 : test.random_between(-away, away))));
     }
+    if (MAP_BIG && test.chance(30)) {              // from the far end of a big map: more than 16 bits away
+        const u32 axis = test.pick({0u, 2u});
+        const s32 middle = (s16)mem_read16(near + thing::BODY + body::POSITION + axis * 2), edge = (s32)MAP_HX - 100;
+        test.set16(shot::place.at(the_shot, axis), (u32)(middle > 0 ? -edge : edge));
+    }
     const u32 vehicle_of_it = any_thing(test, KIND_VEHICLE);
     test.set32(shot::owner.at(the_shot), test.pick({any_walker(test), any_walker(test), vehicle_of_it, 0u}));
     test.set32(shot::shooter.at(the_shot), test.chance(50) ? any_walker(test) : 0);

@@ -21,7 +21,11 @@ inline u32 call_game(CPU* c, u32 routine, u32 first = 0, u32 second = 0) {
 // address, then the routine. These are where some of them stand in it.
 namespace own_routine {
 inline constexpr Field<u32> END{12}, KIND{28}, SORT{36}, LEAVE_CONTROL{52}, HIT{60}, TAKE_HARM{76}, HIDDEN_FROM{100}, DIE{108}, TURN{116};
+inline constexpr Field<u32> DYING_STEP{124};
 inline constexpr Field<u32> IDLE_MOVE{132}, NO_PUSH{236};
+inline constexpr Field<u32> NEW_PICTURE{140};  // (): its picture is made anew, as its type now has it
+inline constexpr Field<u32> AIM{148}, BLOW{156}, HOLD_LOAD{172}, HURT_STEP{212};   // (1: it keeps its facing); -> the move of the blow;
+inline constexpr Field<u32> STEER{220}, SIDESTEP{228}, OPEN_CRATE{260};            // what it carries goes along with its hands
 inline constexpr Field<u32> SAY{164};          // (which sound, how loud, 0)
 inline constexpr Field<u32> PUT_DOWN{204}, HOP{244}, LIFT{252}; // a unit's only
 inline constexpr Field<u32> THROW{100};        // a crate's only: (the angle, how fast, how fast upwards)
@@ -75,6 +79,13 @@ inline Flat direction_at(u32 angle) {
 }
 
 struct Space { s32 x, y, z; };                 // the same with its height, up is negative
+
+inline s32 clamp_16(s32 number) { return number > 32767 ? 32767 : number < -32768 ? -32768 : number; }
+
+// A way turned round the upright axis, as the console's coprocessor does it
+inline Space turned(Space way, Flat angle) {
+    return {clamp_16((angle.z * way.x + angle.x * way.z) >> 12), way.y, clamp_16((angle.z * way.z - angle.x * way.x) >> 12)};
+}
 
 // The console squares three numbers of 16 bits; what does not fit is cut off
 inline u32 length_squared(Space way) {
