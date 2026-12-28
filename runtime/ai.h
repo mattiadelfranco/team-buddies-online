@@ -268,6 +268,8 @@ u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths);
 
 // ai_drive.cpp: how a vehicle is driven. Who sits at its wheel has the same pad as on foot.
 inline constexpr s32 WHOLE = 4096;                       // a share of all there is
+inline constexpr u32 AT_THE_STEP = 256 * 256;            // so near (squared) it has come to a place of its path
+inline s32 pace_of(u32 its_vehicle) { return (s16)vehicle::pace(its_vehicle); }
 struct Shares { s32 aside, ahead; };                     // of a way, as share_aside and share_ahead
 Flat made_whole(CPU* c, Flat way);                       // the same way WHOLE long
 Shares shares_of(CPU* c, u32 its_vehicle, Flat way, s32 up = 0);

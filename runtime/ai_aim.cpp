@@ -10,7 +10,6 @@ constexpr u32 LEAST_DISTANCE = ra(0x8010660Cu);     // a weapon in someone's han
 constexpr u32 LINE_MEETS_BODY = ra(0x80080DE0u);    // body, from, to, where to write the place or 0: 1 if it does
 }
 
-
 // ------------------------------------------------------------------ how it fires
 bool far_above(u32 what, u32 buddy) {
     const s32 A_SQUARE = 512;

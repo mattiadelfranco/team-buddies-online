@@ -14,10 +14,7 @@ constexpr u32 NORMALISE = ra(0x8007B834u);          // three numbers: makes them
 constexpr u32 SQUARE_ROOT = ra(0x80023180u);
 }
 
-constexpr u32 AT_THE_STEP = 256 * 256;              // so near (squared) it has come to a place of its path
 constexpr s32 ALL_BUT_AHEAD = 4000;                 // of WHOLE: from that on it goes there
-
-s32 pace_of(u32 its_vehicle) { return (s16)vehicle::pace(its_vehicle); }
 
 void steer(u32 buddy, bool to_the_right) { unit::pad_x.set(buddy, to_the_right ? FULL : -FULL); }
 

@@ -48,10 +48,8 @@ struct Trip {
     u32 number() const { return order_row::number(goal::order_row(of_goal)); }
 };
 
-
 u32 pad_of(u32 buddy) { return team::pad(unit::team(buddy)); }
 u32 base_of(u32 buddy) { return pad::base_thing(pad_of(buddy)); }
-
 
 bool find_way_to(const Trip& trip, u32 place) { return find_way(trip.c, trip.of_goal, trip.buddy, trip.from(), place); }
 

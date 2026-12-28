@@ -49,9 +49,6 @@ constexpr u32 DRIVE_AND_LOOK_AGAIN = 215, DRIVE_THERE = 217, FLY_THERE = 225, LO
 
 constexpr u32 MIDDLE_SQUARE = 4;                    // of a pad's nine
 constexpr u32 NO_SIZE = 0;
-constexpr u32 AT_THE_STEP = 256 * 256;              // so near (squared) it has come to a place of its path
-
-s32 pace_of(u32 its_vehicle) { return (s16)vehicle::pace(its_vehicle); }
 bool drives(u32 buddy) { return unit::state_flags(buddy) & unit::DRIVES; }
 
 // ------------------------------------------------------------------ how long it may take

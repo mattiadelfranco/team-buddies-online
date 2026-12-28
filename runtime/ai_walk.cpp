@@ -528,13 +528,10 @@ u32 ai_unit_within(CPU* c) {
     return within(radius_squared, place, place_of(who));
 }
 
-// GAME 800D180C: whether it has come to the next place of its path; without a path it is where it should be
 u32 ai_next_step_within(CPU* c) {
     const u32 of_mind = goal::mind(c->r[4]);
-    const u32 who = c->r[5];
     const u32 radius_squared = c->r[6];
-    if (mind::path_top(of_mind) < 0) return true;
-    return within(radius_squared, place_of(who), path_next(of_mind));
+    return next_step_within(of_mind, radius_squared);
 }
 
 void ai_step_away_from(CPU* c) {
