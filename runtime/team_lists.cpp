@@ -48,11 +48,6 @@ u32 remove_enemy(CPU* c, u32 a_team, u32 other) {
     return 1;
 }
 
-// Where a team can lose all its units and still play
-bool plays_on_without_members() {
-    return setup::has(MATCH_SETUP, battle_trait::NEVER_BEATEN) || setup::map(MATCH_SETUP) == setup::MAP_EMPTY_TEAM_STAYS;
-}
-
 void nobodys_enemy_any_more(CPU* c, u32 a_team) {
     for (u32 i = 0; i < mem_read32(GROUP_COUNT); i++) remove_enemy(c, team_at(i), a_team);
 }
