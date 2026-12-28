@@ -318,15 +318,22 @@ inline constexpr Field<u32> unit{0};              // -> whom it follows, 0 no on
 inline constexpr Field<u32> camera{4};            // -> its camera
 inline constexpr Field<u32> place{8};             // which of the views it is, as its panels need it
 inline constexpr u32 SIZE = 316;
+inline constexpr Field<u16> player{12};           // whose it is, the number of the team
 inline constexpr Field<u32> wants_next{16};       // 1: it is to follow the next unit of the team: its player asks, or its own is dying
 inline constexpr Field<u32> wait_steps{20};        // for how many steps it does not go on to another unit again
 inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
 inline constexpr u32 TEAM_PANEL = 284;            // and one of another kind
+inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
+inline constexpr Field<s8> word_steps{313};       // for how many pictures it has been there
 }
 // What belongs to a player's part of the screen, a row for each player
 namespace view_link {
 inline constexpr u32 SIZE = 12;
 inline constexpr Field<u32> picture{0}, camera{4}, view{8};   // -> its part of the screen, its camera, its view (view)
+}
+// That part of the screen
+namespace view_picture {
+inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
 }
 namespace camera {
 inline constexpr Field<u32> angle{60};              // which of the VIEWS it is seen from, one after the other as its player asks
@@ -1326,6 +1333,7 @@ inline constexpr Field<u32> versus{108};          // not 0: teams that players s
 // ------------------------------------------------------------------ the end of a battle
 // Which teams the results show as winners, from the fifth on elsewhere (shown_winner_place, rec.h); then how it ended
 namespace battle_end {
+inline constexpr Field<s16> winner{0};            // the first of them, the number of the team
 inline constexpr Field<u32> state{8};
 inline constexpr u32 WINNERS = 0x3F;              // how many they are
 inline constexpr u32 PLAYER_LOST = 0x40, NO_ENEMY_LEFT = 0x80;   // no one had any enemy left

@@ -7,6 +7,7 @@
 // out of the list that holds them, and the same words are drawn over its picture. Everything here only reads the game's memory.
 #include "hd_front.h"
 #include "hud_hd.h"
+#include "hud_results.h"
 #include "platform_common.h"
 #include "rec.h"
 #include "region.h"
@@ -28,6 +29,8 @@ const u32 SCREEN_W = ra(0x80046B2Cu), SCREEN_H = ra(0x80046B2Eu);
 const float SX = 1440 / 640.f, SY = 1080 / 256.f; // units (1080: the picture's height) a pixel of the game's
 
 u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
+
+const u32 LINE_FONT = ra(0x800C0450u);                // -> the letters its lines are written in
 
 const int TUTORIAL_WIDE = 616;                        // the tutorial's box: its rows are only 12 pixels apart
 const float TUTORIAL_SIZE = 0.74f, BUTTON_ROOM = 11; // of its letters, for air between those rows; from a button's middle to the box's foot
@@ -55,7 +58,8 @@ u32 s_view;                         // the view being drawn (s16 x, y, w, h on t
 bool s_world;                       // a number over a thing of the world
 int s_lines;                        // calls left of a text drawn in three (chosen in a menu) or in one
 bool s_chosen;
-Made s_text, s_number, s_box;       // being written: lo 0, none
+Made s_text, s_number, s_box, s_table; // being written: lo 0, none
+bool s_in_table;                    // the game writes the results, the port has read them already
 
 void keep(Made& m, u32 hi) {
     m.hi = hi;
@@ -70,8 +74,58 @@ void place(Word& w, u32 view) {
     if (w.at[2] <= 0 || w.at[3] <= 0) w.at[0] = w.at[1] = 0, w.at[2] = w.at[3] = 1;
 }
 
-bool writing() { return s_at != HD_AT_NONE && !hud_src_open(); }
+bool writing() { return s_at != HD_AT_NONE && !hud_src_open() && !s_in_table; }
 float fade(u32 rgb) { return std::min(1.f, (float)std::max({rgb & 255, rgb >> 8 & 255, rgb >> 16 & 255}) / 0x7F); }
+
+// the lines of one of the game's texts
+void add_text(std::vector<Word>& to, const HdTextAsked& asked, u32 pad, bool chosen) {
+    std::vector<HdMenuText> texts;
+    std::vector<HdMenuPic> pics;
+    hd_text_read(asked, texts, pics, 0xFFFFFF, nullptr, pad);
+    for (HdMenuText& t : texts) { // online: the player's own language
+        std::string k;
+        for (char q : t.s) if (q != ' ') k += q;
+        if (const std::string* own = hd_text_translate(k)) t.s = *own;
+    }
+    const float alpha = fade(asked.rgb);
+    std::vector<float> rows;
+    for (const HdMenuText& t : texts) if (std::find(rows.begin(), rows.end(), t.y) == rows.end()) rows.push_back(t.y);
+    for (float y : rows) {
+        Word w;
+        float x0 = 1e9f, x1 = -1e9f;
+        for (const HdMenuText& t : texts)
+            if (t.y == y) { w.parts.push_back(t); w.align = t.align; x0 = std::min(x0, t.x); x1 = std::max(x1, t.x + t.w); w.h = t.h; }
+        for (const HdMenuPic& q : pics)
+            if (std::fabs(q.y - y) < 4) { w.pics.push_back(q); x0 = std::min(x0, q.x); x1 = std::max(x1, q.x + q.w); }
+        if (w.pics.empty() && w.parts.size() == 1) { w.s = w.parts[0].s; w.parts.clear(); }
+        w.x = w.align < 0 ? x0 : w.align > 0 ? x1 : (x0 + x1) / 2;
+        w.y = y + w.h / 2;
+        w.h *= 0.84f; // without their outline
+        w.alpha = alpha;
+        if (chosen) w.colour = 0xFFD84A;
+        // online each machine shows one view whole, and the results' PRESS X TO CONTINUE, on the split line, would lie on that
+        // view's words: at the foot of the picture
+        if (!w.pics.empty() && s_at == HD_AT_SCREEN && online_split_whole() && std::fabs(y - (float)(mem_read16(SCREEN_H) / 2 - 6)) < 1) w.y = PROMPT_FOOT;
+        place(w, s_view);
+        to.push_back(std::move(w));
+    }
+}
+
+// a number of the game's: where it starts, its colour (the team's, or white: 0x80 is a texel's own)
+Word number_word(int value, int x, int y, u32 rgb) {
+    Word w;
+    w.s = std::to_string(value);
+    const bool small = mem_read16(ra(0x8004B394u)) > 2; // the game's own two sizes
+    const float wide = small ? 8.f : 14.f, high = small ? 10.f : 18.f;
+    w.x = (float)x + wide * (float)w.s.size() / 2;
+    w.y = (float)y + (small ? 5 : 6); // level with the words of its row
+    w.h = high * 0.8f;
+    auto twice = [&](int b) { return std::min(255u, (rgb >> b & 255) * 2); };
+    w.colour = twice(0) << 16 | twice(8) << 8 | twice(16);
+    w.world = s_world;
+    place(w, s_view);
+    return w;
+}
 
 } // namespace
 
@@ -80,7 +134,8 @@ void hd_word_place(int at, u32 view) {
     s_view = at == HD_AT_VIEW ? view : 0;
     s_world = false;
     s_lines = 0;
-    s_text = s_number = s_box = Made{};
+    s_text = s_number = s_box = s_table = Made{};
+    s_in_table = false;
 }
 void hd_word_view_end(CPU*) { hd_word_place(s_at == HD_AT_NONE ? HD_AT_NONE : HD_AT_SCREEN, 0); }
 void hd_word_screen_end(CPU*) { hd_word_place(HD_AT_NONE, 0); }
@@ -115,61 +170,37 @@ void hd_word_text(CPU* c, u32 pad) { // pad: the player's choice of buttons
     s_text.lo = prim_pos();
     const bool chosen = s_lines > 0 && s_chosen;
     if (s_lines > 0 && --s_lines > 0) return; // left out, drawn with the last
-    std::vector<HdMenuText> texts;
-    std::vector<HdMenuPic> pics;
-    hd_text_read(c, texts, pics, 0xFFFFFF, nullptr, pad);
-    for (HdMenuText& t : texts) { // online: the player's own language
-        std::string k;
-        for (char q : t.s) if (q != ' ') k += q;
-        if (const std::string* own = hd_text_translate(k)) t.s = *own;
-    }
-    const float alpha = fade(mem_read32(c->r[29] + 28));
-    std::vector<float> rows;
-    for (const HdMenuText& t : texts) if (std::find(rows.begin(), rows.end(), t.y) == rows.end()) rows.push_back(t.y);
-    for (float y : rows) {
-        Word w;
-        float x0 = 1e9f, x1 = -1e9f;
-        for (const HdMenuText& t : texts)
-            if (t.y == y) { w.parts.push_back(t); w.align = t.align; x0 = std::min(x0, t.x); x1 = std::max(x1, t.x + t.w); w.h = t.h; }
-        for (const HdMenuPic& q : pics)
-            if (std::fabs(q.y - y) < 4) { w.pics.push_back(q); x0 = std::min(x0, q.x); x1 = std::max(x1, q.x + q.w); }
-        if (w.pics.empty() && w.parts.size() == 1) { w.s = w.parts[0].s; w.parts.clear(); }
-        w.x = w.align < 0 ? x0 : w.align > 0 ? x1 : (x0 + x1) / 2;
-        w.y = y + w.h / 2;
-        w.h *= 0.84f; // without their outline
-        w.alpha = alpha;
-        if (chosen) w.colour = 0xFFD84A;
-        // online each machine shows one view whole, and the results' PRESS X TO CONTINUE, on the split line, would lie on that
-        // view's words: at the foot of the picture
-        if (!w.pics.empty() && s_at == HD_AT_SCREEN && online_split_whole() && std::fabs(y - (float)(mem_read16(SCREEN_H) / 2 - 6)) < 1) w.y = PROMPT_FOOT;
-        place(w, s_view);
-        s_text.words.push_back(std::move(w));
-    }
+    add_text(s_text.words, hd_text_asked(c), pad, chosen);
 }
 
 void hd_word_text_end(u32 pos) { keep(s_text, pos); }
 
-// a number: a0 it, its place, on the stack the colour (the team's, or white: 0x80 is a texel's own)
+// a number: a0 it, its place, on the stack the colour
 void hd_word_number(CPU* c) {
     s_number = Made{};
     if (!writing()) return;
-    Word w;
-    w.s = std::to_string((s32)c->r[4]);
-    const bool small = mem_read16(ra(0x8004B394u)) > 2; // the game's own two sizes
-    const float wide = small ? 8.f : 14.f, high = small ? 10.f : 18.f;
-    w.x = (float)(s16)c->r[5] + wide * (float)w.s.size() / 2;
-    w.y = (float)(s16)c->r[6] + (small ? 5 : 6); // level with the words of its row
-    w.h = high * 0.8f;
-    const u32 rgb = mem_read32(c->r[29] + 16);
-    auto twice = [&](int b) { return std::min(255u, (rgb >> b & 255) * 2); };
-    w.colour = twice(0) << 16 | twice(8) << 8 | twice(16);
-    w.world = s_world;
-    place(w, s_view);
     s_number.lo = prim_pos();
-    s_number.words.push_back(std::move(w));
+    s_number.words.push_back(number_word((s32)c->r[4], (s16)c->r[5], (s16)c->r[6], mem_read32(c->r[29] + 16)));
 }
 
 void hd_word_number_end() { keep(s_number, prim_pos()); }
+
+// The table of the results, from here to hd_word_table_end: what the game writes is left out, what the port shows is read
+// from the records
+void hd_word_table(u32 a_view) {
+    s_table = Made{};
+    if (!writing() || !s_view) return;
+    const ResultsTable table = results_table_of(a_view, s_view);
+    s_table.lo = prim_pos();
+    const u32 grey = table.brightness * 0x010101;
+    for (const ResultsText& t : table.texts) add_text(s_table.words, {mem_read32(LINE_FONT), t.x, t.y, t.text, 0, table.high, grey}, 0, false);
+    for (const ResultsNumber& n : table.numbers) s_table.words.push_back(number_word(n.value, n.x, n.y, n.colour));
+    s_in_table = true;
+}
+void hd_word_table_end() {
+    s_in_table = false;
+    keep(s_table, prim_pos());
+}
 
 void hd_word_big(u32 state, u32 packet, u32 height) {
     Word w;
