@@ -5,6 +5,16 @@
 - For the releases after this one: this game can run as their Story Mode, from a folder of its own (`--story`), with the same settings
   and saves. Settings that this version does not know stay in `teambuddies.ini`.
 
+### Fixed
+- The game starts in the **language chosen in the launcher**, also with a story saved in another one: the save's language took its
+  place.
+- HD graphics: a buddy in a vehicle or at a turret is in HD, on every seat, and comes out of the opening as far as its rim.
+- HD graphics: pads of 3 x 3 crates, crates 3 long and the pictures of what only those pads make are in HD.
+- HD graphics: a buddy's **weapon is no longer covered** by its body or its boots when it is before them, and does not show through when
+  it is behind. The same goes for its hands, and for what it has on its back or belt.
+- Linux: when nothing was drawn for 3 seconds, as in a long loading on a busy PC, the check that notes it in the log could **stop the
+  game for ever**. The same went for a crash, which could leave the game standing instead of closing it.
+
 ## 0.19.0 - 2026-12-27
 
 ### Added

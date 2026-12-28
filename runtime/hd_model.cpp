@@ -39,6 +39,8 @@ Rgb deep(Rgb c, float k = 1) { auto f = [k](float v) { v /= 255; return 255 * k 
 struct Seen {
     bool pole = false, near_ = false; u32 object = 0; int team = -1; int arm = -1; // hd_arms.cpp's
     HdBuddy buddy;
+    u32 ridden = 0; int view = 0; // the vehicle it is of or in, and which view it is in
+    int group = 0; u32 unit = 0; // the buddy's whose it is, or who has it
     int age = 0, drawn = 0; // where on the screen its view is, 0: not yet
     u32 lo = 0, hi = 0, model = 0, col = 0;
     u16 clut = 0, page = 0; int u = 0, v = 0;
@@ -51,6 +53,8 @@ bool hd_model_disc(const Seen& s) { return s.arm >= 0 && hd_arm_when(s.arm) == H
 struct Limb { u32 lo, hi; double at[3]; bool trunk; int age; bool water = false, bowl = false; };
 std::unordered_map<int, HdShown> s_turrets; // those of this list, drawn
 std::vector<Limb> s_limbs; // every part of every model, for who sits in a turret
+struct Hull { u32 model, ridden; int view, age; double m[3][3], at[3]; };
+std::vector<Hull> s_hulls; // the parts of vehicles that somebody is in
 Seen s_open;
 bool s_on;
 
@@ -130,7 +134,7 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) 
     static const bool tell = getenv("TB_HD_DUMP") != nullptr;
     if (tell) { static std::map<u32, u32> told; if (told.insert({hash, model}).second) plog("model %08X hash %08X buddy %d\n", model, hash, (int)buddy.part); }
     Seen s;
-    s.buddy = buddy; s.lo = pos; s.model = model; s.col = col & 0xFFFFFF;
+    s.buddy = buddy; s.group = hd_buddy_group(); s.unit = s.group ? object : 0; s.lo = pos; s.model = model; s.col = col & 0xFFFFFF;
     s.clut = (u16)(clut >> 16); s.page = (u16)page; s.u = clut & 255; s.v = clut >> 8 & 255;
     auto half = [](u32 reg, int k) { const u32 w = gte_read_ctrl(reg + (u32)k / 2); return (double)(s16)(k & 1 ? w >> 16 : w); };
     for (int k = 0; k < 9; k++) s.m[k / 3][k % 3] = half(0, k) / 4096;
@@ -147,6 +151,13 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) 
     s.pole = hash == 0x6F32AFB5u; // a base's flag
     if (s.arm >= 0 && hd_arm_world(s.arm)) { s.object = object; s.team = team_of_base(object); }
     if (s_limbs.size() < 4096) s_limbs.push_back({pos, pos, {s.at[0], s.at[1], s.at[2]}, buddy.part == HdBuddy::BODY, 0, hash == 0x6B7365CEu || hash == 0x3B5C3A05u || hash == 0xDF3DC8B5u, hash == 0x5618E8C5u});
+    s.view = hd_src_views();
+    s.ridden = hd_buddy_ridden();
+    if (s.ridden && !buddy.part && s_hulls.size() < 1024) {
+        Hull h{model, s.ridden, s.view, 0, {}, {}};
+        for (int r = 0; r < 3; r++) { h.at[r] = s.at[r]; for (int c = 0; c < 3; c++) h.m[r][c] = s.m[r][c]; }
+        s_hulls.push_back(h);
+    }
     s_hill_open = hill_of(hash);
     if (s_hill_open) {
         Hill h;
@@ -185,6 +196,56 @@ void hd_model_forget(u32 lo, u32 hi) { // the packets there are written over
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](const Seen& s) { return s.lo >= lo && s.lo < hi; }), s_built.end());
     s_limbs.erase(std::remove_if(s_limbs.begin(), s_limbs.end(), [&](const Limb& l) { return l.lo >= lo && l.lo < hi; }), s_limbs.end());
 }
+// How high the opening that a body comes out of is on it: where the body's middle goes through a face of the vehicle, the highest.
+// The game sorts the faces of the two, and its body goes down into the hull; the port's, in one piece, ends at the rim.
+static float rim_of(const Seen& body) {
+    double best = 0;
+    for (const Hull& h : s_hulls) {
+        if (h.ridden != body.ridden || h.view != body.view) continue;
+        double back[3][3], from[3], along[3];
+        const double (&m)[3][3] = h.m;
+        const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+        if (std::fabs(det) < 1e-9) continue;
+        for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) {
+            const int a = (c + 1) % 3, e = (c + 2) % 3, d = (r + 1) % 3, f = (r + 2) % 3;
+            back[r][c] = (m[a][d] * m[e][f] - m[a][f] * m[e][d]) / det;
+        }
+        for (int r = 0; r < 3; r++) {
+            from[r] = along[r] = 0;
+            for (int c = 0; c < 3; c++) { from[r] += back[r][c] * (body.at[c] - h.at[c]); along[r] += back[r][c] * body.m[c][0]; }
+        }
+        double corner[64][3] = {};
+        auto face = [&](int i, int j, int k) {
+            double p[3], q[3], n[3], o[3];
+            for (int r = 0; r < 3; r++) { p[r] = corner[j][r] - corner[i][r]; q[r] = corner[k][r] - corner[i][r]; o[r] = from[r] - corner[i][r]; }
+            for (int r = 0; r < 3; r++) n[r] = along[(r + 1) % 3] * q[(r + 2) % 3] - along[(r + 2) % 3] * q[(r + 1) % 3];
+            const double d = p[0] * n[0] + p[1] * n[1] + p[2] * n[2];
+            if (std::fabs(d) < 1e-6) return;
+            const double u = (o[0] * n[0] + o[1] * n[1] + o[2] * n[2]) / d;
+            for (int r = 0; r < 3; r++) n[r] = o[(r + 1) % 3] * p[(r + 2) % 3] - o[(r + 2) % 3] * p[(r + 1) % 3];
+            const double v = (along[0] * n[0] + along[1] * n[1] + along[2] * n[2]) / d, x = (q[0] * n[0] + q[1] * n[1] + q[2] * n[2]) / d;
+            if (u < 0 || v < 0 || u + v > 1) return;
+            if (x < 250) best = std::max(best, x);
+        };
+        u32 a = h.model; // as the game reads it (ENG 800AFBF8)
+        for (int guard = 0; guard < 4096; guard++) {
+            const u32 w = mem_read32(a);
+            if (!w) break;
+            const int f[4] = {(int)(w & 63), (int)(w >> 6 & 63), (int)(w >> 12 & 63), (int)(w >> 18 & 63)};
+            if (!(w >> 31)) {
+                static const u32 AT[3][3] = {{4, 6, 36}, {8, 10, 16}, {12, 14, 18}};
+                for (int k = 0; k < 3; k++) for (int r = 0; r < 3; r++) corner[f[k]][r] = (s16)mem_read16(a + AT[k][r]);
+                a += 40;
+                continue;
+            }
+            face(f[0], f[1], f[2]);
+            if (f[3]) face(f[1], f[2], f[3]);
+            a += w >> 30 & 1 ? 12 : 4;
+        }
+    }
+    return best > 0 ? (float)(std::lround(best / 4) * 4) : 0.f;
+}
+
 void hd_model_list() { // a list goes out: which of the models noted are in it is asked packet by packet
     s_sent.clear();
     s_turrets.clear();
@@ -192,9 +253,13 @@ void hd_model_list() { // a list goes out: which of the models noted are in it i
     std::sort(s_sent.begin(), s_sent.end(), [](const Seen& a, const Seen& b) { return a.lo < b.lo; });
     std::unordered_map<int, const Seen*> bodies; // hands move with theirs
     for (const Seen& s : s_sent) if (s.buddy.part == HdBuddy::BODY) bodies[s.buddy.group] = &s;
+    if (!s_hulls.empty()) {
+        for (Seen& s : s_sent) if (s.buddy.part == HdBuddy::BODY && s.ridden) s.buddy.rim = rim_of(s);
+    }
     for (Seen& s : s_sent) {
         auto b = bodies.find(s.buddy.group);
         if (b == bodies.end()) continue;
+        s.buddy.rim = b->second->buddy.rim;
         for (int r = 0; r < 3; r++) { s.buddy.bat[r] = b->second->at[r]; for (int c = 0; c < 3; c++) s.buddy.bm[r][c] = b->second->m[r][c]; }
     }
 }
@@ -305,6 +370,7 @@ int hd_model_stands(int which, u32 addr) {
     return 0;
 }
 void hd_model_sent() {
+    s_hulls.erase(std::remove_if(s_hulls.begin(), s_hulls.end(), [](Hull& h) { return ++h.age > 2; }), s_hulls.end());
     s_hills.erase(std::remove_if(s_hills.begin(), s_hills.end(), [](Hill& h) { return ++h.age > 2; }), s_hills.end());
     std::unordered_map<u32, bool> gone;
     for (const Seen& s : s_sent) if (s.age == 100) gone[s.lo] = true;
@@ -389,9 +455,202 @@ std::vector<HdLimb> hd_model_limbs(int turret) {
 }
 bool hd_model_joined(int which) { return which > 0 && hd_model_arm(which) == HdArm::STUCK && hd_model_arm(which - 1) == HdArm::LAST; }
 
+// ---------------------------------------------------------------- what is before what of a buddy and the things it has
+static void place_of(Seen& s) {
+    HdBuddy& b = s.buddy;
+    for (int r = 0; r < 3; r++) { b.at[r] = s.at[r]; for (int c = 0; c < 3; c++) b.m[r][c] = s.m[r][c]; }
+    b.ox = s.ox; b.oy = s.oy; b.h = s.h; b.wide = s.wide;
+}
+namespace {
+using Cut = std::vector<std::array<float, 3>>; // the piece where a * x + b * y + c >= 0 on the screen, for each
+std::vector<Cut> s_cuts;
+std::vector<HdTurn> s_plan; // the parts of buddies in this list, as they are drawn
+// One thing to draw. of: what it covers the round parts with where it is seen, before them (> 0) or behind (< 0), by their numbers
+const int ROUNDS = 5, MOST = 10;
+struct Spot { float x, y, by[ROUNDS]; };
+struct Item { HdTurn t; int round = -1; std::vector<Spot> all; float whole = 0; Cut cut; int cuts = 0; };
+
+// The order that hides the least of what is before and shows the least of what is behind, as near to the game's as it can be;
+// what: the items in it, wrong: how much each of them is still on the wrong side
+float best_order(const std::vector<Item>& items, const float (&rounds)[ROUNDS][ROUNDS], std::vector<int>& what, std::vector<float>& wrong) {
+    const int n = (int)items.size();
+    float w[MOST][MOST] = {}, plain[MOST][MOST] = {}; // [a][b]: the price of a drawn before b
+    for (int a = 0; a < n; a++) for (int b = 0; b < n; b++) {
+        const int ra = items[(size_t)a].round, rb = items[(size_t)b].round;
+        if (a == b) continue;
+        if (ra >= 0 && rb >= 0) plain[a][b] = rounds[ra][rb];
+        else if (rb >= 0) for (const Spot& s : items[(size_t)a].all) plain[a][b] += std::max(s.by[rb], 0.f);
+        else if (ra >= 0) for (const Spot& s : items[(size_t)b].all) plain[a][b] += std::max(-s.by[ra], 0.f);
+        w[a][b] = plain[a][b] + (a > b ? 20 : 0); // they come in the game's order
+    }
+    std::vector<float> least((size_t)1 << n, 1e30f);
+    std::vector<s8> last((size_t)1 << n, -1);
+    least[0] = 0;
+    for (u32 have = 0; have < 1u << n; have++) for (int b = 0; b < n; b++) if (!(have >> b & 1)) {
+        float c = least[have];
+        for (int a = 0; a < n; a++) if (have >> a & 1) c += w[a][b];
+        if (float& o = least[have | 1u << b]; c < o) { o = c; last[have | 1u << b] = (s8)b; }
+    }
+    what.assign((size_t)n, 0);
+    wrong.assign((size_t)n, 0);
+    float all = 0;
+    for (u32 have = (1u << n) - 1, k = (u32)n; k-- > 0;) {
+        const int b = last[have];
+        what[k] = b;
+        have &= ~(1u << b);
+        for (int a = 0; a < n; a++) if (have >> a & 1) { wrong[(size_t)a] += plain[a][b]; wrong[(size_t)b] += plain[a][b]; all += plain[a][b]; }
+    }
+    return all;
+}
+// A thing that is partly on the wrong side wherever it comes is cut in two there, along a straight line on the screen: neither
+// piece's outline lies over the other then. false: no line is of use
+bool halve(const Item& it, const std::vector<Item>& items, const std::vector<int>& what, Item (&o)[2]) {
+    bool after[ROUNDS] = {}, has[ROUNDS] = {};
+    bool past = false;
+    for (int i : what) { if (&items[(size_t)i] == &it) past = true; else if (const int r = items[(size_t)i].round; r >= 0) { has[r] = true; after[r] = !past; } }
+    struct Bad { float x, y, by; };
+    std::vector<Bad> bad; // where it is on the wrong side, and where on the right one (< 0); it does not matter elsewhere
+    float most = 0, least = 1e30f, line[3] = {};
+    for (const Spot& s : it.all) {
+        float by = 0;
+        for (int r = 0; r < ROUNDS; r++) if (has[r]) by += after[r] ? -s.by[r] : s.by[r];
+        if (by != 0) bad.push_back({s.x, s.y, by});
+        most += std::max(by, 0.f);
+    }
+    std::vector<std::pair<float, float>> along(bad.size());
+    for (int k = 0; k < 24; k++) {
+        const float a = std::cos((float)k * .26179939f), b = std::sin((float)k * .26179939f);
+        for (size_t i = 0; i < along.size(); i++) along[i] = {bad[i].x * a + bad[i].y * b, bad[i].by};
+        std::sort(along.begin(), along.end());
+        float c = most; // of what stays; from the far end on they go
+        for (size_t i = along.size(); i-- > 0;) {
+            c -= along[i].second;
+            if (c >= least - 1e-4f * it.whole) continue;
+            least = c;
+            line[0] = a; line[1] = b; line[2] = i ? -(along[i].first + along[i - 1].first) / 2 : 1 - along[i].first;
+        }
+    }
+    if (least > .7f * most) return false;
+    for (int h = 0; h < 2; h++) {
+        o[h] = {it.t, -1, {}, it.whole, it.cut, it.cuts + 1};
+        const float way = h ? -1.f : 1.f;
+        o[h].cut.push_back({way * line[0], way * line[1], way * line[2]});
+    }
+    for (const Spot& s : it.all) o[s.x * line[0] + s.y * line[1] + line[2] < 0].all.push_back(s);
+    return true;
+}
+Item thing_of(const HdTurn& t, const std::vector<HdRound>& parts) {
+    const Seen& s = s_sent[(size_t)t.which];
+    Item o{t};
+    double eye[3];
+    if (parts.empty() || s.at[2] < 16 || !eye_of(s, eye)) return o;
+    for (const HdArmDot& d : hd_arm_dots(s.arm)) {
+        if (t.turn != HdPacket::WHOLE && (d.at[1] * eye[1] + d.at[2] * eye[2] < 0) != (t.turn == HdPacket::FAR_SIDE)) continue; // the other half's
+        const float to[3] = {(float)eye[0] - d.at[0], (float)eye[1] - d.at[1], (float)eye[2] - d.at[2]};
+        const float seen = d.area * (to[0] * d.n[0] + to[1] * d.n[1] + to[2] * d.n[2]) / std::sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
+        if (seen <= 0) continue;
+        float at[3];
+        for (int i = 0; i < 3; i++) at[i] = (float)(s.m[i][0] * d.at[0] + s.m[i][1] * d.at[1] + s.m[i][2] * d.at[2] + s.at[i]);
+        if (at[2] < 16) continue;
+        o.whole += seen;
+        Spot p{s.ox + at[0] * s.h * s.wide / at[2], s.oy + at[1] * s.h / at[2], {}};
+        float by;
+        for (size_t i = 0; i < parts.size(); i++) if (parts[i].before(at, by)) p.by[i] = seen * std::clamp(by / 8, -1.f, 1.f);
+        o.all.push_back(p);
+    }
+    return o;
+}
+} // namespace
+
+void hd_model_order(std::vector<HdTurn>& turns) {
+    s_cuts.clear();
+    s_plan.clear();
+    std::map<int, std::vector<HdTurn>> groups;
+    for (const HdTurn& t : turns) if (const int g = s_sent[(size_t)t.which].group) groups[g].push_back(t);
+    turns.erase(std::remove_if(turns.begin(), turns.end(), [](const HdTurn& t) { return s_sent[(size_t)t.which].group != 0; }), turns.end());
+    for (auto& g : groups) {
+        std::vector<HdTurn>& own = g.second;
+        std::stable_sort(own.begin(), own.end(), [](const HdTurn& a, const HdTurn& b) { return a.at < b.at; });
+        std::vector<HdRound> parts;
+        std::vector<Item> items;
+        std::vector<int> round(own.size(), -1);
+        HdRound r;
+        for (size_t i = 0; i < own.size(); i++) if (Seen& s = s_sent[(size_t)own[i].which]; s.arm < 0 && parts.size() < (size_t)ROUNDS) {
+            place_of(s);
+            if (hd_buddy_round(s.buddy, r)) { round[i] = (int)parts.size(); parts.push_back(r); }
+        }
+        float between[ROUNDS][ROUNDS] = {};
+        for (size_t a = 0; a < parts.size(); a++) if (!parts[a].body) for (size_t b = 0; b < parts.size(); b++) if (parts[b].body || b > a)
+            parts[a].each([&](const float (&at)[3], float much) { float by; if (parts[b].before(at, by)) (by > 0 ? between[a][b] : between[b][a]) += much * std::min(std::fabs(by) / 8, 1.f); });
+        for (size_t i = 0; i < own.size() && items.size() < (size_t)MOST; i++) if (round[i] >= 0) { Item o{own[i]}; o.round = round[i]; items.push_back(o); } else if (s_sent[(size_t)own[i].which].arm >= 0) items.push_back(thing_of(own[i], parts));
+        std::vector<int> what, next;
+        std::vector<float> wrong, then;
+        float all = best_order(items, between, what, wrong);
+        while (items.size() < (size_t)MOST) {
+            int worst = -1;
+            for (size_t i = 0; i < items.size(); i++) if (items[i].round < 0 && items[i].cuts < 3 && wrong[i] > .01f * items[i].whole && (worst < 0 || wrong[i] > wrong[(size_t)worst])) worst = (int)i;
+            if (worst < 0) break;
+            Item half[2];
+            std::vector<Item> more = items;
+            if (halve(items[(size_t)worst], items, what, half)) {
+                more[(size_t)worst] = half[0];
+                more.insert(more.begin() + worst + 1, half[1]);
+                const float now = best_order(more, between, next, then);
+                if (now < all - .3f * wrong[(size_t)worst]) { items.swap(more); what.swap(next); wrong.swap(then); all = now; continue; }
+            }
+            items[(size_t)worst].cuts = 3;
+        }
+        // where they go in the list: the body stays, the others move as little as that order asks for
+        std::vector<HdTurn> o;
+        size_t body = 0;
+        for (int i : what) {
+            Item& it = items[(size_t)i];
+            if (it.round >= 0 && parts[(size_t)it.round].body) body = o.size();
+            if (!it.cut.empty()) { it.t.cut = (int)s_cuts.size(); s_cuts.push_back(it.cut); }
+            o.push_back(it.t);
+        }
+        for (size_t i = body; i-- > 0;) o[i].at = std::min(o[i].at, o[i + 1].at);
+        for (size_t i = body + 1; i < o.size(); i++) o[i].at = std::max(o[i].at, o[i - 1].at);
+        for (const HdTurn& t : own) if (std::none_of(o.begin(), o.end(), [&](const HdTurn& q) { return q.which == t.which && q.turn == t.turn; })) o.push_back(t);
+        turns.insert(turns.end(), o.begin(), o.end());
+        s_plan.insert(s_plan.end(), o.begin(), o.end());
+    }
+}
+
 // a weapon or a thing, the faces turned away left out
-const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn) {
+const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn, int cut) {
     static HdShown out;
+    if (cut >= 0) { // a piece of it: worked out here, and cut on the screen, where w is on a line with the corners' x * w and y * w
+        hd_model_draw(which, line_w, view, turn);
+        std::vector<HdVertex> all, left;
+        hd_solid_all(out, all);
+        for (const auto& c : s_cuts[(size_t)cut]) {
+            left.clear();
+            for (size_t i = 0; i + 2 < all.size(); i += 3) {
+                HdVertex p[4];
+                int n = 0;
+                for (int k = 0; k < 3; k++) {
+                    const HdVertex &a = all[i + (size_t)k], &b = all[i + (size_t)(k + 1) % 3];
+                    const float da = a.x * c[0] + a.y * c[1] + c[2], db = b.x * c[0] + b.y * c[1] + c[2];
+                    if (da >= 0) p[n++] = a;
+                    if ((da >= 0) == (db >= 0)) continue;
+                    const bool turned = da < 0; // the same corner from both sides of the line
+                    const HdVertex &q = turned ? b : a, &r = turned ? a : b;
+                    const float dq = turned ? db : da, dr = turned ? da : db, t = dq / (dq - dr), u = t * q.w / ((1 - t) * r.w + t * q.w); // on the screen; in space
+                    HdVertex o = q;
+                    o.x = q.x + (r.x - q.x) * t; o.y = q.y + (r.y - q.y) * t; o.w = q.w + (r.w - q.w) * u;
+                    for (u8 HdVertex::* h : {&HdVertex::r, &HdVertex::g, &HdVertex::b}) o.*h = (u8)((float)(q.*h) + ((float)(r.*h) - (float)(q.*h)) * u + .5f);
+                    p[n++] = o;
+                }
+                for (int k = 2; k < n; k++) { left.push_back(p[0]); left.push_back(p[k - 1]); left.push_back(p[k]); }
+            }
+            all.swap(left);
+        }
+        out.runs.clear(); out.order.clear(); out.v.clear();
+        if (!all.empty()) { out.begin(nullptr, 0); out.v.swap(all); out.end(); }
+        out.rides = out.empty() || out.seen.empty() ? -1 : 0;
+        return out;
+    }
     out.clear();
     if (which < 0 || which >= (int)s_sent.size()) return out;
     s_sent[(size_t)which].drawn = view;
@@ -411,6 +670,7 @@ const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn t
             if (eye_of(s, v.eye) && hd_arm_hood(s.arm, v, all)) { out.begin(nullptr, 0); out.v.swap(all); out.end(); }
             out.rides = out.empty() ? -1 : (int)out.seen.size() - 1; // its body came last
         }
+        if (s.group && s.unit) out.who = s.unit ^ (u32)(s.arm + 1) << 2;
         if (kept) *kept = out;
         return out;
     }
@@ -424,8 +684,8 @@ const HdBuddy* hd_model_shown(int which, float line_w, int view) {
     s.drawn = view;
     HdBuddy& b = s.buddy;
     if (b.part == HdBuddy::HIDDEN) return nullptr;
-    for (int r = 0; r < 3; r++) { b.at[r] = s.at[r]; for (int c = 0; c < 3; c++) b.m[r][c] = s.m[r][c]; }
-    b.ox = s.ox; b.oy = s.oy; b.h = s.h; b.wide = s.wide; b.line = line_w;
+    place_of(s);
+    b.line = line_w;
     b.light[0] = s_light.x; b.light[1] = s_light.y; b.light[2] = s_light.z;
     b.white = b.part == HdBuddy::BODY && all_white(s.clut);
     // the light says which: white for a hit, red to attack, green to defend, yellow to build (800BCB74); 0x80 of it is a colour in full
@@ -526,6 +786,25 @@ void paint_pad(Canvas g, Rgb border, Rgb square, float lamp, float round) { // a
     g.soft(42.6f, 42.6f, 9.8f, 9.8f, 2.4f, deep);
     if (lamp > 0) { const float r = std::min(lamp, 4.f); g.disc(47.5f, 47.5f, r, {24, 96, 6}); g.disc(47.5f, 47.5f, r * 0.72f, {122, 214, 100}); }
     g.arrow(48, 17, 3.1415927f, border); g.arrow(17, 48, 1.5707963f, border); g.arrow(19, 19, 2.3561945f, border);
+}
+// A ninth of a pad of 3 x 3 crates: `part` as hd_pad_part() tells it, the others are these turned over
+void paint_wide_pad(Canvas g, int part, Rgb border, Rgb square, float lamp, float round) {
+    const Rgb deep = mix(by(square, 0.16f), K_INK, 0.3f), line = Canvas::line_of(square);
+    const float side = 98 / 3.f;
+    g.iced(0.5f, 0.5f, 191, 191, round, border, 1);
+    g.soft(46.5f, 46.5f, 99, 99, 9, line);
+    for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) {
+        const float x = 47 + side * (float)i, y = 47 + side * (float)j, m = side / 2;
+        g.iced(x, y, side, side, 8, square, 0.5f);
+        g.band(x + m - 7.5f, y + m - 7.5f, 15, 15, 4.5f, 0, 1.6f, [&](int, float f) { return mix(square, Canvas::light_of(square), 0.8f * std::clamp(-f, 0.f, 1.f)); });
+        g.soft(x + m - 6.3f, y + m - 6.3f, 12.6f, 12.6f, 3.5f, line);
+        g.soft(x + m - 4.9f, y + m - 4.9f, 9.8f, 9.8f, 2.4f, deep);
+        if (lamp > 0) { const float r = std::min(lamp, 4.f); g.disc(x + m, y + m, r, {24, 96, 6}); g.disc(x + m, y + m, r * 0.72f, {122, 214, 100}); }
+    }
+    for (int i = 0; i < 3; i++) { const float x = 47 + side * ((float)i + 0.5f); g.arrow(x, 27, 3.1415927f, border); g.arrow(27, x, 1.5707963f, border); }
+    g.arrow(28, 28, 2.3561945f, border);
+    const float dx = part ? 64.f : 0.f, dy = part == 2 ? 64.f : 0.f;
+    for (auto& figure : g.to.all) for (Dot& d : figure) { d.p.x -= dx; d.p.y -= dy; }
 }
 void paint_bomb_pad(Canvas g) { // each of its squares the same: a grey ball with its knob on yellow and black stripes
     const Rgb black = {40, 40, 44}, yellow = {238, 196, 34}, grey = {150, 152, 158};
@@ -1032,8 +1311,11 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
     }
     if (pad) {
         if (u1 - u0 != 63 || v1 - v0 != 63) return -1;
-        const Rgb edge = texel(s, u0 + 1, v0 + 1);
-        if (const Rgb ball = texel(s, u0 + 32, v0 + 16); std::max({edge.r, edge.g, edge.b}) < 16 && ball.r > 100 && ball.r == ball.g && ball.g == ball.b) { // the pad that makes bombs, of no team
+        bool lit = false;
+        const int part = hd_pad_part(page, u0, v0, lit); // of 3 x 3 crates
+        const u16 ground = gpu_vram()[(clut >> 6 & 511) * 1024 + (((clut & 63) * 16 + 4) & 1023)]; // in all of those the border's colour is number 4: the middle shows none of it
+        const Rgb edge = part >= 0 ? Rgb{(ground & 31) * 255 / 31.f, (ground >> 5 & 31) * 255 / 31.f, (ground >> 10 & 31) * 255 / 31.f} : texel(s, u0 + 1, v0 + 1);
+        if (const Rgb ball = texel(s, u0 + 32, v0 + 16); part < 0 && std::max({edge.r, edge.g, edge.b}) < 16 && ball.r > 100 && ball.r == ball.g && ball.g == ball.b) { // the pad that makes bombs, of no team
             n = number(3, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), {}, {});
             if (n >= 0 && s_pictures.size() > had) paint_bomb_pad({s_pictures.back(), lx, ly});
             return n;
@@ -1047,9 +1329,14 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         int lamp = 0; // the light in the holes: the game has a picture for each of its sizes
         for (int u = 40; u < 56; u++) { const Rgb c = texel(s, u0 + u, v0 + 48); lamp += c.g > c.r + 40 && c.g > c.b + 40; }
         { const float k = 1 / std::max(0.01f, std::hypot(lx, ly)); lx *= k; ly *= k; }
+        if (part >= 0) {
+            n = number(-1 - part * 2 - lit, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), square, border);
+            if (n >= 0 && s_pictures.size() > had) paint_wide_pad({s_pictures.back(), lx, ly}, part, border, square, lit ? 4.f : 0.f, own ? 3.f : 22.f);
+            return n;
+        }
         n = number(16 + lamp, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), square, border);
         if (n >= 0 && s_pictures.size() > had) paint_pad({s_pictures.back(), lx, ly}, border, square, (float)lamp / 2, own ? 3.f : 22.f);
-    } else if ((page & 0x1F) == 0x0D && u0 >= 64 && v0 >= 64 && u1 <= 127 && v1 <= 127 && u1 - u0 > 24 && v1 - v0 > 24) { // a big crate's face comes in quarters
+    } else if ((page & 0x1F) == 0x0D && u0 >= 64 && v0 >= 64 && u1 <= 127 && v1 <= 127 && u1 - u0 > 19 && v1 - v0 > 19) { // a big crate's face comes in quarters, or in thirds along a side of 3 crates
         const Rgb c = texel(s, 96, 68), p = texel(s, 96, 96);
         const bool glass = c.b > c.r + 40, space = glass && p.r > 200 && p.g < 40, spent = glass && p.r < 90 && std::fabs(p.r - p.b) < 12; // that world's: dark glass, a red middle or a grey one
         if (!space && !spent && (p.r < 200 || p.g < 180 || p.b > 40)) return -1;
@@ -1177,7 +1464,7 @@ bool hd_model_glow(float x, float y, float size) {
 }
 
 // the parts of a unit already drawn when its shade comes: they go over it again
-std::vector<int> hd_model_over(const HdVertex (&q)[4], int view) {
+std::vector<HdTurn> hd_model_over(const HdVertex (&q)[4], int view) {
     std::vector<int> o;
     float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
     for (const HdVertex& v : q) { x0 = std::min(x0, v.x); x1 = std::max(x1, v.x); y0 = std::min(y0, v.y); y1 = std::max(y1, v.y); }
@@ -1191,7 +1478,14 @@ std::vector<int> hd_model_over(const HdVertex (&q)[4], int view) {
         if (o.empty() || o.back() != one) o.push_back(one);
     }
     std::stable_sort(o.begin(), o.end(), [](int a, int b) { return s_sent[(size_t)a].at[2] > s_sent[(size_t)b].at[2]; });
-    return o;
+    std::vector<HdTurn> turns;
+    std::unordered_set<int> done; // a buddy's all at once
+    for (int i : o) {
+        const int g = s_sent[(size_t)i].group;
+        if (!g) turns.push_back({i, 0, HdPacket::WHOLE});
+        else if (done.insert(g).second) for (const HdTurn& t : s_plan) if (s_sent[(size_t)t.which].group == g && std::find(o.begin(), o.end(), t.which) != o.end()) turns.push_back(t);
+    }
+    return turns;
 }
 
 // the shade under a unit or a crate, for the game's blot of 32 texels: the mock-up's soft round one, a little away from the light

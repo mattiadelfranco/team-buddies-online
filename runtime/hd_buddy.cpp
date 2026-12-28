@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <future>
+#include <map>
 #include <unordered_map>
 
 extern u64 g_dbg_frames; // sched.cpp: vblanks
@@ -49,6 +50,7 @@ struct Mind { // what is remembered of a unit
 };
 std::unordered_map<u32, Mind> s_minds;
 HdBuddy s_unit; // the one being drawn, without its part
+u32 s_ridden;   // hd_buddy_ridden()
 int s_groups;
 
 int look_of(u32 kind) {
@@ -116,7 +118,14 @@ bool hd_buddies() {
 
 void hd_buddy_unit(u32 u) {
     s_unit = HdBuddy();
+    s_ridden = 0;
     if (!hd_buddies() || !u) return;
+    // who is in a vehicle has its address, and it has theirs: at the wheel, at the gun and on its other seats
+    auto a_unit = [](u32 a) { return a >= units() && (a - units()) / UNIT_SIZE < 64 && (a - units()) % UNIT_SIZE == 0; };
+    auto seated = [](u32 vehicle, u32 unit) { for (u32 k = 436; k <= 452; k += 4) if (((mem_read32(vehicle + k) ^ unit) & 0x1FFFFFFF) == 0) return true; return false; };
+    if (a_unit(u)) {
+        if (const u32 in = mem_read32(u + 808) | 0x80000000u; (in & 0x1FFFFF) > 0xFFFF && !(in & 3) && seated(in, u)) s_ridden = in;
+    } else for (u32 k = 436; k <= 452; k += 4) if (const u32 rider = mem_read32(u + k) | 0x80000000u; a_unit(rider) && ((mem_read32(rider + 808) ^ u) & 0x1FFFFFFF) == 0) { s_ridden = u | 0x80000000u; u = rider; break; } // a robot draws them as a part of it
     // the maps' and missions' characters are in tables of their own, whose records begin as these do; other objects have no such pointers, or none of the parts
     const bool ours = u >= units() && (u - units()) / UNIT_SIZE < 64;
     if (ours && (u - units()) % UNIT_SIZE) return;
@@ -184,7 +193,16 @@ void hd_buddy_unit(u32 u) {
     if (tell && (fresh || m.since == now)) plog("buddy %d kind %u team %u mood %d at %llu health %d/%d idle %d speed %.1f\n", (int)((u - units()) / UNIT_SIZE), kind, team, m.mood, (unsigned long long)now, health, full, (int)(now - m.busy), m.speed);
 }
 
+u32 hd_buddy_ridden() { return s_ridden; }
+
 const u8 (&hd_buddy_team(int colour))[2][3] { return TEAMS[colour]; }
+
+int hd_buddy_group() {
+    const u32 u = s_unit.unit;
+    if (u >= units() && (u - units()) / UNIT_SIZE < 64) // in a vehicle or at a turret, which has its address on one of its seats
+        if (const u32 in = mem_read32(u + 808); (in & 0x1FFFFF) > 0xFFFF && !(in & 3)) for (u32 k = 436; k <= 452; k += 4) if (((mem_read32((in | 0x80000000u) + k) ^ u) & 0x1FFFFFFF) == 0) return 0;
+    return u ? s_unit.group : 0;
+}
 
 HdBuddy hd_buddy_part(u32 hash) {
     static const std::unordered_map<u32, HdBuddy::Part> K = {
@@ -341,11 +359,11 @@ void finish(Things& o, bool worn) { // its corners for the graphics card: colour
     }
     o.solid.done();
 }
-const Things& worn(int look) {
-    static Things all[KIND_PICS + 1];
-    Things& a = all[look];
+const Things& worn(int look, float rim = 0) { // from the rim up
+    static std::map<std::pair<int, int>, Things>& all = *new std::map<std::pair<int, int>, Things>; // never freed, as s_shapes
+    Things& a = all[{look, (int)rim}];
     if (a.solid.made) return a;
-    for (int i = 0; i < WORN_OF[look][1]; i++) { const Solid& s = WORN[WORN_OF[look][0] + i]; a.all.push_back(thing(s, s.low, from_drawing)); }
+    for (int i = 0; i < WORN_OF[look][1]; i++) { const Solid& s = WORN[WORN_OF[look][0] + i]; bool some = rim <= 0; for (u32 k = 0; k < s.nv; k++) some |= from_drawing(&SOLID_V[(s.v + k) * 3]).x > rim; if (some) a.all.push_back(thing(s, s.low, [rim](const float* p) { V3 q = from_drawing(p); q.x = std::max(q.x, rim); return q; })); }
     finish(a, true);
     return a;
 }
@@ -519,13 +537,13 @@ bool put_body(const View& v, const HdBuddy& b, std::vector<HdVertex>& out) {
     static View::Seen c[LINE * (ROWS + 1)];
     static float l[LINE * (ROWS + 1)];
     static bool seen[AROUND * ROWS];
-    for (int i = 0; i < N; i++) { c[i] = v.lift(g.p[i]); if (c[i].w < 16) return false; l[i] = v.lit(g.n[i], .84f); }
+    for (int i = 0; i < N; i++) { V3 p = g.p[i]; p.x = std::max(p.x, b.rim); c[i] = v.lift(p); if (c[i].w < 16) return false; l[i] = v.lit(g.n[i], .84f); }
     for (int i = 0; i < AROUND * ROWS; i++) seen[i] = dot(g.face[i], v.eye - g.p[i / AROUND * LINE + i % AROUND]) > 0;
     auto quad = [&](const HdVertex (&q)[4]) { for (int k : {0, 1, 2, 1, 3, 2}) out.push_back(q[k]); };
     if (v.k > 0) for (int j = 0; j < ROWS; j++) for (int i = 0; i < AROUND; i++) { // its far side, grown
         if (seen[j * AROUND + i]) continue;
         HdVertex q[4];
-        for (int k = 0; k < 4; k++) { const int n = (j + (k >> 1)) * LINE + i + (k & 1); q[k] = v.place(v.lift(g.p[n] + g.n[n] * v.k)); ink(q[k]); }
+        for (int k = 0; k < 4; k++) { const int n = (j + (k >> 1)) * LINE + i + (k & 1); V3 p = g.p[n] + g.n[n] * v.k; if (b.rim > 0) p.x = std::max(p.x, b.rim - v.k); q[k] = v.place(v.lift(p)); ink(q[k]); }
         quad(q);
     }
     const u16 (&pic)[2] = PICS[b.look * MOODS + b.mood];
@@ -608,6 +626,46 @@ void put_sign(const View& v, int pic, float right, float up, float side, std::ve
 }
 } // namespace
 
+bool hd_buddy_round(const HdBuddy& b, HdRound& o) {
+    View v;
+    double back[3][3];
+    if (b.part == HdBuddy::NONE || b.part == HdBuddy::HIDDEN || b.at[2] < 16 || !view_of(b, v) || !turned_back(v.m, back)) return false;
+    o.body = b.part == HdBuddy::BODY;
+    o.n = 0;
+    if (!o.body) for (const Thing& t : limb(b.part).all) {
+        if (t.on || o.n == 2) continue;
+        float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+        for (V3 p : t.v) { const float q[3] = {p.x, p.y, p.z}; for (int k = 0; k < 3; k++) { lo[k] = std::min(lo[k], q[k]); hi[k] = std::max(hi[k], q[k]); } }
+        for (int k = 0; k < 3; k++) { o.mid[o.n][k] = (lo[k] + hi[k]) / 2; o.half[o.n][k] = (hi[k] - lo[k]) / 2; }
+        o.n++;
+    }
+    o.eye[0] = v.eye.x; o.eye[1] = v.eye.y; o.eye[2] = v.eye.z;
+    for (int r = 0; r < 3; r++) { o.at[r] = (float)v.at[r]; for (int c = 0; c < 3; c++) { o.back[r][c] = (float)back[r][c]; o.m[r][c] = (float)v.m[r][c]; } }
+    return true;
+}
+
+bool HdRound::before(const float (&at)[3], float& by) const {
+    float d[3], from = 1e9f, to = -1e9f; // of the way from the camera to that place: where it goes into the thing and out
+    for (int r = 0; r < 3; r++) d[r] = back[r][0] * at[0] + back[r][1] * at[1] + back[r][2] * at[2];
+    auto egg = [&](const float (&mid)[3], const float (&half)[3]) {
+        float a = 0, h = 0, q = -1;
+        for (int k = 0; k < 3; k++) { const float e = (eye[k] - mid[k]) / half[k], w = d[k] / half[k]; a += w * w; h += e * w; q += e * e; }
+        q = h * h - a * q;
+        if (q <= 0 || a <= 0) return;
+        from = std::min(from, (-h - std::sqrt(q)) / a); to = std::max(to, (-h + std::sqrt(q)) / a);
+    };
+    if (body) {
+        egg({HIGH, 0, 0}, {R, R, R}); egg({LOW, 0, 0}, {.72f * R, R, R});
+        const float a = d[1] * d[1] + d[2] * d[2], h = eye[1] * d[1] + eye[2] * d[2], q = h * h - a * (eye[1] * eye[1] + eye[2] * eye[2] - R * R);
+        if (q > 0 && a > 0) for (float t : {(-h - std::sqrt(q)) / a, (-h + std::sqrt(q)) / a})
+            if (const float x = eye[0] + t * d[0]; x >= LOW && x <= HIGH) { from = std::min(from, t); to = std::max(to, t); }
+    }
+    for (int i = 0; i < n; i++) egg(mid[i], half[i]);
+    if (from > to) return false;
+    by = (from - 1) * at[2];
+    return true;
+}
+
 int hd_buddy_pic(const HdBuddy& b) { return b.part == HdBuddy::BODY ? b.look * MOODS + b.mood : -1; }
 
 static HdBodyShape make_shape(int pic) { // what put_body() reads, in its order
@@ -672,12 +730,12 @@ bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body) {
     View v;
     if (b.part == HdBuddy::NONE || b.part == HdBuddy::HIDDEN || !view_of(b, v)) return false;
     out.seen.push_back(things_seen(v, b));
-    std::vector<const Things*> things = {b.part == HdBuddy::BODY ? &worn(b.look) : &limb(b.part)};
-    if (b.part == HdBuddy::BODY && b.frozen) things.push_back(&worn(ICE));
+    std::vector<const Things*> things = {b.part == HdBuddy::BODY ? &worn(b.look, b.rim) : &limb(b.part)};
+    if (b.part == HdBuddy::BODY && b.frozen) things.push_back(&worn(ICE, b.rim));
     for (const Things* t : things) if (!t->all.empty() && !hd_solid_ahead(t->solid, out.seen[0])) return false;
     if (b.part != HdBuddy::BODY) { put_things(v, things, 0, out); return false; }
     const bool lit = b.white && std::min({b.flash[0], b.flash[1], b.flash[2]}) < 255; // in a colour: on the processor, the card has only white
-    const bool card = body && !lit && body_seen(v, b, *body);
+    const bool card = body && !lit && b.rim <= 0 && body_seen(v, b, *body);
     put_things(v, things, -1, out);
     if (card) body->at = out.runs.size();
     else {

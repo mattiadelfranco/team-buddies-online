@@ -1,6 +1,7 @@
 // hd_buddy.h - trial of the HD look (TB_HD_BUDDIES=0 leaves the game's own): the buddies, drawn by hd_buddy.cpp
 #pragma once
 #include "hd_kept.h"
+#include <cmath>
 #include <vector>
 
 // one part of a buddy as it is seen in one picture: all that drawing it needs, so that one can be drawn between two
@@ -10,6 +11,7 @@ struct HdBuddy {
     u8 look = 0, mood = 0, team = 0;       // hd_buddy_shapes.inc
     bool white = false, frozen = false, holds = false, asleep = false;
     u8 flash[3] = {255, 255, 255};         // white: the light on it, which is a colour when it gives an order
+    float rim = 0;                         // in a vehicle: how high on the body its opening is, what is below is not drawn; 0: all of it is
     u32 unit = 0;
     int group = 0;                         // of the parts drawn together
     float lean[3] = {0, 0, 1};             // forwards, to its right, stretch: radians, radians, times
@@ -24,6 +26,8 @@ struct HdBuddy {
 bool hd_buddies();                               // they are asked for
 void hd_buddy_unit(u32 object);                  // the parts that follow are of this unit; 0 or no unit: none
 const u8 (&hd_buddy_team(int colour))[2][3];     // a team's cloth and the darker one: 0 blue, brown, green, grey, orange, pink, purple, red, 8 yellow
+u32 hd_buddy_ridden();                           // the vehicle being drawn when somebody is in it, or that of the unit being drawn; 0: none
+int hd_buddy_group();                            // HdBuddy::group of the unit being drawn, 0: none, or it is in a vehicle, whose sides are among its parts
 HdBuddy hd_buddy_part(u32 hash);                 // what a model is in it; NONE: the game draws it
 // A body kept in the graphics card's memory (hd_card.h), one for each look with each face: a line around it, then what is painted.
 // vs_body (gpu.hlsl) turns it as put_body() does on the processor.
@@ -35,4 +39,25 @@ const HdBodyShape& hd_buddy_shape(int pic);
 void hd_buddy_ahead(); // all of them, on a thread of its own while the game starts: some take 4 ms
 // in the order it is drawn. body: not among them if the card can draw it (true, and *body says how)
 bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body = nullptr);
+// A body, a hand or a boot as smooth round things, to know what is before it and what behind
+struct HdRound {
+    bool body;
+    int n = 0;                                   // a limb's eggs, their middles and halves along the part's axes
+    float mid[2][3], half[2][3], eye[3], back[3][3], m[3][3], at[3];
+    // looked at from the camera towards this place in the view: how far before the thing's near side it is (> 0), or behind that (< 0),
+    // in the view's measure. false: the thing is not in that direction
+    bool before(const float (&at)[3], float& by) const;
+    // calls do_(place in the view, how much of the thing it stands for) all over the side of a limb that is seen
+    template <class F> void each(F do_) const {
+        for (int i = 0; i < n; i++) for (int k = 0; k < 16; k++) { // evenly over a ball
+            const float z = 1 - (2 * (float)k + 1) / 16, r = std::sqrt(1 - z * z), a = 2.3999632f * (float)k, u[3] = {r * std::cos(a), r * std::sin(a), z};
+            float p[3], to = 0, c[3];
+            for (int q = 0; q < 3; q++) { p[q] = mid[i][q] + half[i][q] * u[q]; to += (eye[q] - p[q]) * u[q] / half[i][q]; }
+            if (to <= 0) continue;
+            for (int q = 0; q < 3; q++) c[q] = m[q][0] * p[0] + m[q][1] * p[1] + m[q][2] * p[2] + at[q];
+            if (c[2] >= 16) do_(c, .39f * half[i][1] * half[i][2]);
+        }
+    }
+};
+bool hd_buddy_round(const HdBuddy& b, HdRound& o); // its place filled in; false: none of these, or it is not seen
 HdBuddy hd_buddy_between(const HdBuddy& a, const HdBuddy& b, float t);

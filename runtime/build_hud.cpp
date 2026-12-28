@@ -104,10 +104,14 @@ bool sprite(int i, Sprite& s) {
     return true;
 }
 
-// the sprite of an item's picture (items 1-11), -1 if none
+// 1 to 11, and 19 to 31 on pads of 3 x 3 squares: what the piles only they hold make (big_pad.cpp)
+bool item_known(int item) { return (item >= 1 && item <= 11) || (item >= 19 && item < 19 + (int)big_pad_more()); }
+u32 item_record(int item) { return mem_read32(big_pad_toy(ITEM_PICS + 4u * (u32)(item - 1))); }
+
+// the sprite of an item's picture, -1 if none
 int item_sprite(int item) {
-    if (item < 1 || item > 11) return -1;
-    const u32 rec = mem_read32(ITEM_PICS + 4u * (u32)(item - 1));
+    if (!item_known(item)) return -1;
+    const u32 rec = item_record(item);
     if (!rec || (rec & 0x1FFFFFu) >= RAM_BYTES) return -1;
     return mem_read16((0x80000000u | (rec & 0x1FFFFFu)) + 14);
 }
@@ -123,8 +127,8 @@ bool sprite_name_is(int i, const char* name) {
 
 // which toy's record (24 bytes each, their address at 800BC32C; +14 the sprite) an item's picture is, -1 if none
 int item_toy(int item) {
-    if (item < 1 || item > 11) return -1;
-    const u32 rec = mem_read32(ITEM_PICS + 4u * (u32)(item - 1)) & 0x1FFFFFu, table = mem_read32(ra(0x800BC32Cu)) & 0x1FFFFFu;
+    if (!item_known(item)) return -1;
+    const u32 rec = item_record(item) & 0x1FFFFFu, table = mem_read32(ra(0x800BC32Cu)) & 0x1FFFFFu;
     return rec >= table && table && (rec - table) % 24 == 0 && (rec - table) / 24 < 180 ? (int)((rec - table) / 24) : -1;
 }
 
@@ -235,8 +239,8 @@ bool build_hud_toy_picture(int toy, BuildIcon& out) {
 // the picture of sprite i as it goes up from a pad near (x, z), and that pad's team; false: no item has it
 bool build_hud_rising(int i, int x, int z, BuildIcon& out, int& team) {
     int item = 1;
-    while (item <= 11 && item_sprite(item) != i) item++;
-    if (item > 11 || !sprite_picture(i, item_toy(item), out)) return false;
+    while (item <= 31 && item_sprite(item) != i) item++;
+    if (item > 31 || !sprite_picture(i, item_toy(item), out)) return false;
     s64 best = -1;
     for (u32 t = TEAMS; t < TEAMS + 6 * 228; t += 228) {
         const u32 base = mem_read32(t + 216);

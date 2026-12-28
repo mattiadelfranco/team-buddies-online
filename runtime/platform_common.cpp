@@ -372,7 +372,7 @@ bool platform_loading_hold() {
 // skipped (taps of Start, whatever the setting). RESTART_MOST frames at most: past them the game shows as it is.
 // With skip_intro the start of the program runs the same way (main.cpp), up to HOME: no logo or movie is seen, the
 // window is black for a moment and then shows the main menu. The European disc asks for the language on the way
-// (the LNG overlay) unless language picks one (rt_language): that screen waits for the player, so it is shown, at
+// (the LNG overlay) unless language picks one or a save has one (rt_language): that screen waits for the player, so it is shown, at
 // the game's pace and with the pads.
 static const int RESTART_MOST = 3000;
 static int s_restart_left;     // frames still to run unseen (0: not hiding)

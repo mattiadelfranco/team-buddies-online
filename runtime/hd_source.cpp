@@ -75,6 +75,7 @@ int s_depth;
 u32 s_open;
 
 std::unordered_map<u32, HdPacket> s_list;               // the list going out
+std::unordered_map<u32, std::vector<HdTurn>> s_turns;   // what is drawn where that packet is
 std::unordered_map<int, std::vector<u32>> s_models;
 std::unordered_set<int> s_inked;                        // models whose ink is drawn
 // The game sorts faces by distance, so squares of the ground under a model come between its far and its near faces, and
@@ -341,6 +342,7 @@ void hd_src_view() {
     hd_buddy_unit(0);
 }
 
+int hd_src_views() { return s_views; }
 void hd_src_view_end(CPU*) {
     if (s_view) s_used[mem_read32(DRAW_BUF)].hi = prim_pos();
     s_view = false;
@@ -573,6 +575,7 @@ bool hd_src_hidden(u32 addr) { return !s_hidden.empty() && s_hidden.count(addr);
 void hd_src_list(u32 addr) {
     if (!hd_on()) return;
     s_list.clear();
+    s_turns.clear();
     s_models.clear();
     s_inked.clear();
     s_held.clear();
@@ -708,6 +711,7 @@ void hd_src_list(u32 addr) {
         if (hill) for (size_t i = order.size(); i-- > 0;) if (bool sunk; !s_held.count(order[i].addr) && hd_model_hill(order[i].addr, sunk)) { hill = order[i].addr; break; }
         m.second.clear();
     }
+    std::vector<HdTurn> turns;
     for (const auto& m : faces) {
         if (m.second.empty()) continue;
         const std::vector<Drawn>& f = m.second;
@@ -734,10 +738,12 @@ void hd_src_list(u32 addr) {
             s_list[f[1].addr].turn = HdPacket::NEAR_SIDE;
             s_held.insert(f[1].addr);
             s_after[hill].push_back(f[1].addr);
-        } else if (arm == HdArm::BELT && f.size() > 1) { s_list[f.front().addr].turn = HdPacket::FAR_SIDE; s_list[f.back().addr].turn = HdPacket::NEAR_SIDE; }
-        else s_list[arm == HdArm::FIRST ? f.front().addr : arm != HdArm::NO && arm != HdArm::LAST ? f[f.size() / 2].addr : f.back().addr].turn = HdPacket::WHOLE;
+        } else if (arm == HdArm::BELT && f.size() > 1) { turns.push_back({m.first, f.front().order, HdPacket::FAR_SIDE}); turns.push_back({m.first, f.back().order, HdPacket::NEAR_SIDE}); }
+        else turns.push_back({m.first, (arm == HdArm::FIRST ? f.front() : arm != HdArm::NO && arm != HdArm::LAST ? f[f.size() / 2] : f.back()).order, HdPacket::WHOLE});
         if (arm == HdArm::LAST) hold_rider(order, m.first, f);
     }
+    hd_model_order(turns);
+    for (const HdTurn& t : turns) { const u32 a = order[t.at].addr; s_list[a].turn = t.turn; s_turns[a].push_back(t); }
     if (!flies) s_hidden.insert(sunk_ones.begin(), sunk_ones.end());
     hd_model_sent();
     if (ground)
@@ -806,6 +812,11 @@ void hd_src_list(u32 addr) {
     s_far.erase(std::remove_if(s_far.begin(), s_far.end(), [](Far& s) { return ++s.age > 2; }), s_far.end());
 }
 
+const std::vector<HdTurn>& hd_src_turns(u32 addr) {
+    static const std::vector<HdTurn> none;
+    const auto t = s_turns.find(addr);
+    return t == s_turns.end() ? none : t->second;
+}
 HdPacket hd_src_packet(u32 addr) {
     if (!s_list.empty()) {
         auto p = s_list.find(addr);
