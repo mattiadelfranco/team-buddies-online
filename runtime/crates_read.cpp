@@ -27,12 +27,20 @@ const u32 ENG_GROUND_HEIGHT = ra(0x800A91BCu);    // (a place): the ground's hei
 const u32 ENG_FIRST_AHEAD = ra(0x8005A480u);      // (who looks, how far ...): the first thing in front of it, 0 none
 const u32 ENG_PLACE_IN_BODY = ra(0x800808ACu);    // (a body, a place, 1): a bit for each axis along which the place is within the body
 
-// The game numbers a pad's squares along x, then z, then up.
+// The game numbers a pad's squares along x, then z, then up. A mistake of the game's, kept: a computer's buddy may ask for a
+// number below 0. What the game works out then does not fit the byte it has for each of the three, and they run into each
+// other: a square far off the pad, but always the same one.
 Square square_of(u32 number) {
+    constexpr u32 LOW_16_BITS = 0xFFFF, BYTE = 0xFF;
+    const u32 y = number / pad::LAYER & LOW_16_BITS;
+    const u32 in_layer = number - y * pad::LAYER;
+    const u32 z = in_layer / pad::SIDE & LOW_16_BITS;
+    const u32 x = in_layer - z * pad::SIDE;
+    const u32 together = x | y << 8 | z << 16;
     Square square;
-    square.x = number % pad::SIDE;
-    square.y = number / pad::LAYER;
-    square.z = number / pad::SIDE % pad::SIDE;
+    square.x = together & BYTE;
+    square.y = together >> 8 & BYTE;
+    square.z = together >> 16 & BYTE;
     return square;
 }
 
@@ -245,8 +253,8 @@ void crate_square_middle(CPU* c) {
 // GAME 800E942C: the crate on a pad's square. Takes the pad and the square's number. Gives the crate, 0 when it is free.
 void crate_on_square(CPU* c) {
     const u32 pad = c->r[4];
-    const u32 number = c->r[5];
-    c->r[2] = pad::places(pad, number);
+    const Square square = square_of(c->r[5]);
+    c->r[2] = pad::places(pad, square_number(square.x, square.y, square.z));
 }
 
 // GAME 800E9AC8: how high a buddy stands on the crates of a pad. Takes the pad and a place over it. Gives the height.
