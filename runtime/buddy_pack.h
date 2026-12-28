@@ -7,7 +7,6 @@
 #include "buddy_skin.h"
 #include "psx.h"
 
-enum BuddyPartName { BUDDY_BODY, BUDDY_RIGHT_HAND, BUDDY_LEFT_HAND, BUDDY_RIGHT_FOOT, BUDDY_LEFT_FOOT, BUDDY_PARTS };
 // What a Buddy is doing, as the game has it (buddy_pose.cpp)
 enum BuddyMove {
     BUDDY_STILL, BUDDY_WALK, BUDDY_IDLE, BUDDY_LOOKOUT, BUDDY_JUMP, BUDDY_KICK, BUDDY_ORDER, BUDDY_BRAKE, BUDDY_CELEBRATE,

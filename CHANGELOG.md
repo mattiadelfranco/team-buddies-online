@@ -25,12 +25,14 @@
   this version.
 - **HD models in custom levels** (docs/TBMAP_FORMAT.md, `hd/`): a level can bring 3D models of its own with a picture on them, made in
   Blender or another program (`tools/hd_scene_model.py` reads GLB and OBJ), in place of its trees, houses and rocks or as
-  decorations. Seen with the **HD graphics**; they change the picture only, so they are not solid. The level editor does not show them yet.
+  decorations, up to 8192 of them. Seen with the **HD graphics**; they change the picture only, so they are not solid. The level editor does not
+  show them yet.
 - **Buddy packs** (`.tbbuddy`, docs/TBBUDDY_FORMAT.md): a file with animations of your own for how Buddies stand, walk, jump, kick or
   celebrate, for all kinds or some, seen with the **HD graphics** (`buddy_pack` in `teambuddies.ini`). They change the picture only, on
   your PC, unless one says otherwise: battles play out the same, also online. No page in the launcher yet. A pack can also give a kind of Buddy a **look of its
   own**: a PNG for its clothes, as detailed as a photo, which keep each team's colour where the picture says so, others for its expressions, and what it wears
-  (`tools/tbbuddy_pack.py --template` writes a picture to start from). Online each player's team shows in that player's own pack, which
+  (`tools/tbbuddy_pack.py --template` writes a picture to start from). Its body, hands and feet can also be **3D models of your own** with a picture
+  on them, made in Blender or another program (`tools/tbbuddy_model.py`). Online each player's team shows in that player's own pack, which
   the waiting room passes round (up to 256 KB). An animation can also **count in the rules** (`"rules": true`): a jump, a kick or another
   move then takes as long as it does, with and without the HD graphics; online the host's count for everyone. Online: every player
   needs this version.
