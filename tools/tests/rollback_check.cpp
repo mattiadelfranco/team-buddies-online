@@ -1,6 +1,6 @@
-// rollback_check.cpp - runtime/rollback.h with a made-up game on machines that are far from their server.
+// rollback_check.cpp - game/online/rollback.h with a made-up game on machines that are far from their server.
 // Run by test_rollback.py.
-#include "../../runtime/rollback.h"
+#include "game/online/rollback.h"
 #include <algorithm>
 #include <cstdio>
 #include <map>

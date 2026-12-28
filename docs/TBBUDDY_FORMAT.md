@@ -1,7 +1,7 @@
 # The .tbbuddy format (Buddy packs)
 
 A `.tbbuddy` file changes how Buddies move and look in the **HD look** of the PC port. This page is the reference for whoever writes or
-reads one: `tools/tbbuddy_pack.py` here and the game (`runtime/buddy_pack.cpp`, `runtime/buddy_pose.cpp`, `runtime/buddy_skin.cpp`).
+reads one: `tools/tbbuddy_pack.py` here and the game (`game/hd/buddies/buddy_pack.cpp`, `game/hd/buddies/buddy_pose.cpp`, `game/hd/buddies/buddy_skin.cpp`).
 
 Format version: **1**.
 

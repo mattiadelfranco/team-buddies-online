@@ -1,4 +1,4 @@
-// hd_buddies.mjs <buddy.js> <out.inc>: the HD buddies' pictures and the things they wear, for runtime/hd_buddy.cpp,
+// hd_buddies.mjs <buddy.js> <out.inc>: the HD buddies' pictures and the things they wear, for game/hd/buddies/hd_buddy.cpp,
 // from the drawings' own code. Its canvas calls are run against a recorder: every fill and stroke becomes triangles on
 // the picture (2048 x 1024, the body unrolled), in the order they are painted; equal ones are kept once, so kinds and
 // teams share their faces. Colours that depend on the team stay names.

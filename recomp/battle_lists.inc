@@ -1,4 +1,4 @@
-    // Lists with more places on a custom level or with the extended limits (runtime/battle_lists.cpp).
+    // Lists with more places on a custom level or with the extended limits (game/battle/memory/battle_lists.cpp).
     // --- a unit's pose (figure): how many, and where they are in the one routine that gives one
     {"ENG", 0x800ADF80u, "0x2Cu", "figure_places()"},
     {"ENG", 0x800ADFB4u, "c->r[4] + 2692u", "figures_at()"},
@@ -69,7 +69,7 @@
     {"ENG", 0x800629A4u, "0x46u", "shots_most()"},
     {"ENG", 0x800629DCu, "0x46u", "shots_most()"},
     {"ENG", 0x800647C8u, "0x46u", "shots_most()"},
-    // ours of these, from here to ENG 8006C2A0: throw_blow, runtime/unit_strike.cpp
+    // ours of these, from here to ENG 8006C2A0: throw_blow, game/battle/buddies/unit_strike.cpp
     {"ENG", 0x80065BA8u, "0x46u", "shots_most()"},
     {"ENG", 0x800691C4u, "0x46u", "shots_most()"},
     {"ENG", 0x800695ACu, "0x46u", "shots_most()"},

@@ -6,11 +6,12 @@
 
 Three kinds of rule:
   includes        the files matched by "sources" may #include "..." only files under "allowed" (path prefixes);
-                  a quoted include is looked up next to the file, then in "search" (the builds' -I folders)
+                  a quoted include is looked up next to the file, then in "search" (the builds' -I folders); "exempt" files
+                  are not looked at
   guarded_headers outside "exempt" files, the system headers in "headers" (<...>) only inside an #if/#ifdef
                   whose condition names one of "guards" (and not in its #else)
   addresses       game RAM and code addresses (literals from "low" up to "high") in "sources" only as ra(literal),
-                  except in "exempt" files; active only when "requires" exists (runtime/region.h, the European build)
+                  except in "exempt" files; active only when "requires" exists (game/recompiled/region.h, the European build)
 A violation listed in the policy's "baseline" (rule id -> list of "file: what") is reported as known, not as a
 failure; a baseline entry no longer found fails, so the baseline only shrinks. Only the standard library is used.
 """
@@ -80,6 +81,8 @@ def strip_comments_and_strings(text):
 def check_includes(root, rule):
     found = []
     for rel in files_matching(root, rule["sources"]):
+        if any(fnmatch.fnmatchcase(rel, p) for p in rule.get("exempt", [])):
+            continue
         here = os.path.dirname(rel)
         for line in read(root, rel).splitlines():
             m = INCLUDE_RE.match(line)

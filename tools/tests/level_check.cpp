@@ -1,10 +1,10 @@
-// level_check.cpp - runs the custom levels' checks (runtime/tbmap_level.cpp) on files, without the game:
-//   c++ -std=c++17 -O1 -fsanitize=address,undefined -Iruntime -o /tmp/level_check tools/tests/level_check.cpp
-//       runtime/tbmap.cpp runtime/tbmap_level.cpp
+// level_check.cpp - runs the custom levels' checks (shared/tbmap_level.cpp) on files, without the game:
+//   c++ -std=c++17 -O1 -fsanitize=address,undefined -I. -o /tmp/level_check tools/tests/level_check.cpp
+//       shared/tbmap.cpp shared/tbmap_level.cpp
 //   level_check <file>...              each a .tbmap, a level's BIND or, with a name ending in .script, a mission script
 //   level_check --fuzz <n> <file>...   and n damaged copies of each: none may crash the checks
 // Prints a line for each file that is refused; the exit status is 1 when there is one.
-#include "tbmap.h"
+#include "shared/tbmap.h"
 
 #include <cstdio>
 #include <cstdlib>
