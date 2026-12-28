@@ -87,7 +87,7 @@ void look_about(CPU* c) {
     s32 share = 1, of = 1;
     if (square > limit * limit) {
         share = (s32)limit;
-        of = (s32)maths::square_root(square);
+        of = maths::square_root(square);
     }
     camera::about_x.set(one, (s16)(x * share / of));
     camera::about_z.set(one, (s16)(z * share / of));

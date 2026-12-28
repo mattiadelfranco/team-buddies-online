@@ -520,7 +520,7 @@ void leap(CPU* c) {
     if ((s32)call_game(c, ROUTINE_GROUND_HEIGHT, goal) < vector_at(to).y)
         mem_write16(goal + 2, (u16)call_game(c, ROUTINE_GROUND_HEIGHT, goal));
     const s32 x = (s16)(boss::leaps_to(the_boss, 0) - thing::x(the_boss)), z = (s16)(boss::leaps_to(the_boss, 2) - thing::z(the_boss));
-    if ((s32)maths::square_root(x * x + z * z) < SHORTEST) {
+    if (maths::square_root(x * x + z * z) < SHORTEST) {
         boss::leaping.set(the_boss, HAS_LANDED);
         return;
     }

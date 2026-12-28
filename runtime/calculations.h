@@ -11,24 +11,26 @@ namespace maths {
 struct Vector { s32 x, y, z; };
 
 // ---- roots
-u32 square_root(u32 number);               // up to one part in 128 too small: only the first eight digits of the number count
-u32 square_root_of_share(u32 share);       // the same, of a number in which ONE stands for 1, as in the answer
+// Of a number below 0 there is none, and they give 0. The console's looked such a number up in front of its table, and found 0 there
+// most times and something without a meaning now and then
+s32 square_root(s32 number);               // up to one part in 128 too small: only the first eight digits of the number count
+s32 square_root_of_share(s32 share);       // the same, of a number in which ONE stands for 1, as in the answer
 
-// ONE / the square root of a number, as factor >> shift: what a direction is multiplied by to be ONE long. Of 0 there is none:
+// ONE / the square root of a number, as factor >> shift: what a direction is multiplied by to be ONE long. Of 0 there is none either:
 // both are 0, and so is the direction.
 struct InverseRoot {
     s32 factor;
     u32 shift;
     s32 of(s32 part) const { return (s32)((u32)part * (u32)factor) >> shift; }   // the low 32 bits of the product count
 };
-InverseRoot inverse_root(u32 number);
+InverseRoot inverse_root(s32 number);
 
 // ---- angles
 // The angle of a direction on the ground, -2048 to 2048: 0 along z, a quarter turn, 1024, along x. Of no direction, 0
 s32 angle_of(s32 x, s32 z);
 
 // ---- directions
-// The same direction, ONE long. The sum of the squares of its sides has to fit in 32 bits
+// The same direction, ONE long. The sum of the squares of its sides has to fit in 31 bits
 Vector with_length_one(const Vector& direction);
 
 // Three directions, each of them a row

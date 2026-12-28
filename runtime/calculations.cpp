@@ -61,9 +61,10 @@ constexpr auto INVERSE_ROOTS = make_inverse_roots();
 constexpr auto ANGLES = make_angles();
 
 // ---------------------------------------------------------------- roots
-// A number as (1 to almost 4) * 4 to the power of `fours`. Not of 0
+// A number above 0 as (1 to almost 4) * 4 to the power of `fours`
 struct Scaled { u32 place, fours; };       // place: in the tables of roots
-Scaled scaled(u32 number) {
+Scaled scaled(s32 above_0) {
+    const u32 number = (u32)above_0;
     u32 fours = 0;
     while (number >> 2 * fours >= 4) fours++;
     const u32 DIGITS_AFTER_FIRST = 6;      // FIRST_LEADING is 1 followed by so many
@@ -86,21 +87,21 @@ s32 light_along(const Vector& a, const Vector& b, s32 already = 0) {
 
 }
 
-u32 square_root(u32 number) {
-    if (!number) return 0;
+s32 square_root(s32 number) {
+    if (number <= 0) return 0;
     const Scaled its = scaled(number);
-    return (u32)ROOTS.of[its.place] << its.fours >> 12;
+    return (s32)((u32)ROOTS.of[its.place] << its.fours >> 12);
 }
 
-u32 square_root_of_share(u32 share) {
-    if (!share) return 0;
+s32 square_root_of_share(s32 share) {
+    if (share <= 0) return 0;
     constexpr u32 FOURS_IN_ONE = 6;        // ONE is 4 to that power
     const Scaled its = scaled(share);
-    return (u32)ROOTS.of[its.place] << its.fours >> FOURS_IN_ONE;
+    return (s32)((u32)ROOTS.of[its.place] << its.fours >> FOURS_IN_ONE);
 }
 
-InverseRoot inverse_root(u32 number) {
-    if (!number) return {0, 0};
+InverseRoot inverse_root(s32 number) {
+    if (number <= 0) return {0, 0};
     const Scaled its = scaled(number);
     return {INVERSE_ROOTS.of[its.place], its.fours};
 }

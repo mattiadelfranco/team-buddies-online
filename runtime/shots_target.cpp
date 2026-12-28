@@ -76,7 +76,7 @@ u32 score_of(u32 the_shot, u32 one) {
     if (distance_squared == 0) return WORST_SCORE;
     const s32 ahead = along(direction_of(way), get(shot::heading, the_shot));
     if (!in_cone(type, ahead)) return WORST_SCORE;
-    const s32 distance = (s32)maths::square_root(distance_squared);
+    const s32 distance = maths::square_root(distance_squared);
     if (distance > shot_type::seek_distance(type)) return WORST_SCORE;
     return (u32)(distance + (ONE - ahead) * 4);
 }

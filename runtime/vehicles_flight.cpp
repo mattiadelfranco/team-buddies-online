@@ -172,7 +172,7 @@ s32 lean_aside_wanted(u32 the_vehicle, s32 how_far) {
 // What it had of speed over the ground is now that way where it looks
 void go_where_it_looks(u32 the_vehicle) {
     const Vector velocity = velocity_of(the_vehicle), ahead = axis_of(the_vehicle, AHEAD), force = shots::get(vehicle::force, the_vehicle);
-    const s32 speed = (s32)maths::square_root(velocity.x * velocity.x + velocity.z * velocity.z);
+    const s32 speed = maths::square_root(velocity.x * velocity.x + velocity.z * velocity.z);
     shots::set(vehicle::force, the_vehicle, {force.x - velocity.x, force.y, force.z - velocity.z});
     push(the_vehicle, maths::with_length_one({ahead.x, 0, ahead.z}), speed);
 }

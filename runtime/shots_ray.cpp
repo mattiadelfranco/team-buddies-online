@@ -79,7 +79,7 @@ void use_up_range(u32 ray, u32 prey) {
     const Vector here = get(shot::place, ray);
     const u32 its_body = prey + thing::BODY;
     const s32 x = apart(here.x, body::x(its_body)), y = apart(here.y, body::y(its_body)), z = apart(here.z, body::z(its_body));
-    const s32 length = (s32)maths::square_root(x * x + y * y + z * z);
+    const s32 length = maths::square_root(x * x + y * y + z * z);
     shot::range_left.set(ray, shot::range_left(ray) - std::max(length, SHORTEST));
 }
 

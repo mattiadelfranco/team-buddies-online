@@ -253,7 +253,7 @@ void aim_at(CPU* c, u32 the_turret, u32 goal) {
     const u32 type_of_gun = weapon::type(vehicle::weapon(the_turret));
     Vector way = {shots::apart(thing::x(goal), thing::x(the_turret)), shots::apart(thing::y(goal), thing::y(the_turret)),
                   shots::apart(thing::z(goal), thing::z(the_turret))};
-    const s32 distance = (s32)maths::square_root((u32)(way.x * way.x) + (u32)(way.z * way.z));
+    const s32 distance = maths::square_root((u32)(way.x * way.x) + (u32)(way.z * way.z));
     if (unmanned && !shot_type::beam(weapon_type::shot(type_of_gun))) aim_ahead(c, the_turret, goal, distance, way);
     if (!way.x && !way.z) way.x = 1;
 

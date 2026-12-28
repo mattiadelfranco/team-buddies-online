@@ -29,7 +29,7 @@ constexpr u32 ANGLES = 1 << ground_square::ANGLE_BITS, ANGLE_UNIT = 4096 / ANGLE
 Vector square_to(u32 the_square, Triangle which) {
     const s32 up = ground_square::upright(the_square, which) * UPRIGHT_UNIT;
     if (up == STRAIGHT_UP) return {0, -up, 0};
-    const s32 aside = (s32)maths::square_root(shots::ONE * shots::ONE - up * up);
+    const s32 aside = maths::square_root(shots::ONE * shots::ONE - up * up);
     const s32 angle = (s32)((u32)(ground_square::shape(the_square) >> ground_square::ANGLE_SHIFT[which]) % ANGLES * ANGLE_UNIT);
     return {shots::sine(angle) * aside >> 12, -up, shots::cosine(angle) * aside >> 12};
 }

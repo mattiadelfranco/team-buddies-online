@@ -97,10 +97,10 @@ s32 speed_to_reach(CPU* c, u32 owner, u32 target, s32 tilt, s32 fastest) {
     const Vector from = vector_at(owner + unit::POSITION), to = vector_at(target + unit::POSITION);
     const s32 x = apart(to.x, from.x), z = apart(to.z, from.z);
     const s32 distance_squared = (s32)((u32)(x * x) + (u32)(z * z));
-    const s32 up_or_down = (s32)maths::square_root(distance_squared) * sine(tilt) + (to.y - from.y) * cosine(tilt);
+    const s32 up_or_down = maths::square_root(distance_squared) * sine(tilt) + (to.y - from.y) * cosine(tilt);
     const s32 under_the_line = divided(c, up_or_down, cosine(tilt));
     if (under_the_line <= 0) return fastest;
-    const s32 needed = (s32)maths::square_root(divided(c, (s32)((u32)distance_squared * PULL_OF_GROUND), under_the_line));
+    const s32 needed = maths::square_root(divided(c, (s32)((u32)distance_squared * PULL_OF_GROUND), under_the_line));
     return std::min(fastest, needed);
 }
 

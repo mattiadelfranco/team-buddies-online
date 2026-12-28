@@ -146,8 +146,8 @@ void throw_off(CPU* c, u32 one, const Way& way, s32 length) {
     set_flag(thing::body_flags, one, unit::IN_AIR | unit::JUMPED);
     const Direction there = direction_at(maths::angle_of(way.x, way.z));
     const s32 rise = (length + way.height) >> 4;
-    const s32 square = rise ? (way.length_squared >> 4) * 7 / rise : 0;
-    const s32 pace = (s32)maths::square_root(square);
+    const s32 square = rise ? (way.length_squared >> 4) * 7 / rise : 0;   // below 0, the other end is too high: it stays where it is
+    const s32 pace = maths::square_root(square);
     thing::speed.set(one, 0, (s16)(there.x * pace >> SPEED_SHIFT));
     thing::speed.set(one, 1, (s16)(-pace << SPEED_SHIFT));
     thing::speed.set(one, 2, (s16)(there.z * pace >> SPEED_SHIFT));
@@ -178,7 +178,7 @@ bool step_thrown(CPU* c, u32 one, u32 end) {
     const Vector there = middle_of(c, other_end_of(end));
     Way way = {(s16)(there.x - thing::x(one)), (s16)(there.z - thing::z(one)), (s16)((there.y - thing::y(one)) * 2), 0};
     way.length_squared = way.x * way.x + way.z * way.z;
-    const s32 length = (s32)maths::square_root(way.length_squared);
+    const s32 length = maths::square_root(way.length_squared);
     if (!(thing::body_flags(one) & unit::LAUNCHED)) throw_off(c, one, way, length);
     set_flag(thing::body_flags, one, unit::LAUNCHED);
     if (!is_heavy(one)) {

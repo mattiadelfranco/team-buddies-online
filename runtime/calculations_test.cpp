@@ -106,17 +106,17 @@ bool is_at(u32 address, const Vector& v) {
 
 // ---------------------------------------------------------------- the comparisons
 constexpr u64 MILLION = 1000000, ALL_NUMBERS = 1ull << 32;
-constexpr u64 ALL_POSITIVE = 1ull << 31;   // from there on the console's roots read past the ends of their tables
+constexpr u64 ALL_POSITIVE = 1ull << 31;   // a number below 0 has no root (calculations.h)
 
 void compare_roots(CPU* c, FILE* report) {
     const Original root(c, SQUARE_ROOT), root_of_share(c, SQUARE_ROOT_OF_SHARE), inverse(c, INVERSE_ROOT);
-    compare(report, "square_root", ALL_POSITIVE, [&](u64 i) { return root((u32)i) == maths::square_root((u32)i); });
-    compare(report, "square_root_of_share", ALL_POSITIVE, [&](u64 i) { return root_of_share((u32)i) == maths::square_root_of_share((u32)i); });
+    compare(report, "square_root", ALL_POSITIVE, [&](u64 i) { return root((u32)i) == (u32)maths::square_root((s32)i); });
+    compare(report, "square_root_of_share", ALL_POSITIVE, [&](u64 i) { return root_of_share((u32)i) == (u32)maths::square_root_of_share((s32)i); });
     const StackRoom room(c, 8);
     const u32 factor_at = room.address(), shift_at = factor_at + 4;
     compare(report, "inverse_root", ALL_POSITIVE, [&](u64 i) {
         const bool found = (s32)inverse((u32)i, factor_at, shift_at) > 0;
-        const maths::InverseRoot ours = maths::inverse_root((u32)i);
+        const maths::InverseRoot ours = maths::inverse_root((s32)i);
         return found ? ours.factor == (s32)mem_read32(factor_at) && ours.shift == mem_read32(shift_at) : i == 0 && !ours.factor && !ours.shift;
     });
 }

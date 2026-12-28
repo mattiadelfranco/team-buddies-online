@@ -56,7 +56,7 @@ Vector minus(const Vector& a, const Vector& b) { return {(s16)(a.x - b.x), (s16)
 Vector way_between(const Vector& from, const Vector& to) {
     return {shots::apart(to.x, from.x), shots::apart(to.y, from.y), shots::apart(to.z, from.z)};
 }
-s32 length(const Vector& v) { return (s32)maths::square_root(v.x * v.x + v.y * v.y + v.z * v.z); }
+s32 length(const Vector& v) { return maths::square_root(v.x * v.x + v.y * v.y + v.z * v.z); }
 
 Vector normal_of_ground(CPU* c, const Vector& place) {
     const StackRoom room(c, 8);
