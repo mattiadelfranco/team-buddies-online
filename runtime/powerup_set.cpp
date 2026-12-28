@@ -1,16 +1,18 @@
 // powerup_set.cpp - power-ups made of effects: each is a list of effects with a strength and a time of its own, and a unit
 // has several at once.
 //
-// The game gives a unit one place for a power-up that lasts (+820 the toy, -1 none; +822 the ticks left, 25 a second), and
-// each power-up is a piece of its code (ENG 80060760, by the toy's number). That stays as it is. Beside it the effects of
-// these power-ups are kept in the port's memory (POWERUP_STATE, rec.h), and where the game asks a unit's place for one of
-// its own power-ups (recomp/powerup.inc) an effect of the same kind answers too: so a unit can have a shield and be faster.
-// The other effects are numbers: speed, damage taken, time between shots, life each second.
+// The game gives a unit one place for a power-up that lasts (unit::powerup, the toy it came from, and
+// unit::powerup_ticks), and each power-up is a piece of its code (ENG 80060760, by the toy's number). That stays as it is.
+// Beside it the effects of these power-ups are kept in the port's memory (POWERUP_STATE, rec.h), and where the game asks a
+// unit's place for one of its own power-ups (recomp/powerup.inc) an effect of the same kind answers too: so a unit can
+// have a shield and be faster. The other effects are numbers: speed, damage taken, time between shots, life each second.
 //
-// All that changes is in the game's memory and in whole numbers. Without such a power-up in the battle nothing is written.
+// Online every machine must work out the same, so all that changes is in the game's memory and in whole numbers. Without
+// such a power-up in the battle nothing is written.
 #include "powerup_set.h"
 #include <algorithm>
 #include <cstdlib>
+#include "game_records.h"
 #include "psx.h"
 #include "rec.h"
 #include "region.h"
@@ -20,180 +22,342 @@ s32 g_powerups = 0;
 
 namespace {
 
-const u32 UNIT_LIFE = 176, UNIT_HURT = 178, UNIT_FLAGS = 200, UNIT_KIND = 768, UNIT_TEAM = 792, UNIT_TOY = 820, UNIT_LEFT = 822;
-const u32 TEAM_UNITS = 56, TEAM_PLACES = 6, TEAM_BASE = 216, BASE_LIFE = 312;
-const u32 COMPUTER = 2;             // UNIT_KIND
-const int SECOND = 25;              // ticks
-const u32 ENDLESS = 0xFFFF;         // ticks left: until the unit dies
+// ------------------------------------------------------------------ the kinds of effect
+// Those that the game's own power-ups have too go by the number of that power-up's toy, so that a question of the game's
+// code ("has it the shield, 68?") finds them. The others have the numbers below, which no such toy has.
+enum EffectKind : u32 {
+    NO_EFFECT = 0,
+    SPEED = 1,             // percent more
+    DAMAGE_TAKEN = 2,      // percent more
+    RELOAD = 3,            // percent more time between shots
+    LIFE_PER_SECOND = 4,   // points
+    HEAL = 5,              // points, at once
+    AMMO = 6,              // rounds, at once
+    BASE_LIFE = 7,         // points for the team's base, at once
+    FREEZE = 8,            // at once
+    TELEPORT = 9,          // at once
+};
 
-// the kinds of effect; from 64 on they are the game's own power-ups, by the toy's number
-enum Kind { SPEED = 1, DAMAGE, RELOAD, LIFE, HEAL, AMMO, BASE, FREEZE, TELEPORT, FRENZY = 65, SHIELD = 68 };
-struct Name {
+// how a kind is written in a weapons.json
+struct EffectName {
     const char* name;
-    int kind;
-    const char* amount;             // the field of its strength, null: it has none
-    int low, high;
-    bool lasts;
+    u32 kind;
+    const char* amount;    // the field that holds its strength, null: it has none
+    int lowest, highest;   // what that field may be
+    bool lasts;            // it may have "seconds"
 };
-const Name k_names[] = {
-    {"speed", SPEED, "percent", -90, 200, true},          {"damage_taken", DAMAGE, "percent", -100, 400, true},
-    {"reload", RELOAD, "percent", -90, 400, true},        {"life_per_second", LIFE, "points", -1000, 1000, true},
-    {"heal", HEAL, "points", 1, 9999, false},             {"ammo", AMMO, "points", 1, 500, false},
-    {"base_life", BASE, "points", 1, 9999, false},        {"freeze", FREEZE, nullptr, 0, 0, false},
-    {"teleport", TELEPORT, nullptr, 0, 0, false},         {"fast_feet", 64, nullptr, 0, 0, true},
-    {"frenzy", FRENZY, nullptr, 0, 0, true},              {"shield", SHIELD, nullptr, 0, 0, true},
-    {"jet_pack", 69, nullptr, 0, 0, true},                {"rocket_boots", 70, nullptr, 0, 0, true},
-    {"super_vision", 75, nullptr, 0, 0, true},            {"phreak", 79, nullptr, 0, 0, true},
-    {"fishy", 80, nullptr, 0, 0, true},                   {"heavy_boots", 81, nullptr, 0, 0, true},
+const EffectName EFFECT_NAMES[] = {
+    {"speed", SPEED, "percent", -90, 200, true},
+    {"damage_taken", DAMAGE_TAKEN, "percent", -100, 400, true},
+    {"reload", RELOAD, "percent", -90, 400, true},
+    {"life_per_second", LIFE_PER_SECOND, "points", -1000, 1000, true},
+    {"heal", HEAL, "points", 1, 9999, false},
+    {"ammo", AMMO, "points", 1, 500, false},
+    {"base_life", BASE_LIFE, "points", 1, 9999, false},
+    {"freeze", FREEZE, nullptr, 0, 0, false},
+    {"teleport", TELEPORT, nullptr, 0, 0, false},
+    {"fast_feet", toy::FAST_FEET, nullptr, 0, 0, true},
+    {"frenzy", toy::GUN_FRENZY, nullptr, 0, 0, true},
+    {"shield", toy::SHIELD, nullptr, 0, 0, true},
+    {"jet_pack", toy::JET_PACK, nullptr, 0, 0, true},
+    {"rocket_boots", toy::ROCKET_BOOTS, nullptr, 0, 0, true},
+    {"super_vision", toy::SUPER_VISION, nullptr, 0, 0, true},
+    {"phreak", toy::PHREAK, nullptr, 0, 0, true},
+    {"fishy", toy::FISHY, nullptr, 0, 0, true},
+    {"heavy_boots", toy::HEAVY_BOOTS, nullptr, 0, 0, true},
 };
 
-using Effect = PowerupEffect;
-const int FIRST = 23, LAST = 255;   // the disc's power-ups are 0 to 22
+const int FIRST_NEW_POWERUP = 23, LAST_NEW_POWERUP = 255;   // the disc's are 0 to 22
+const int LONGEST_SECONDS = 1000;
+const int TICKS_PER_SECOND = 25;
+const u32 UNTIL_DEATH = 0xFFFF;                             // as the ticks left: they are not counted down
 
-std::map<int, PowerupToy> s_toys;   // the battle's, by the toy that gives one
+// ------------------------------------------------------------------ the game's routines used here
+const u32 GIVE_LIFE = ra(0x80075FD0u);         // (thing, points)
+const u32 GIVE_AMMO = ra(0x80077BD4u);         // (unit, rounds)
+const u32 CHILL = ra(0x80076714u);             // (unit, points below 0, 0): colder by so much, until it is a block of ice
+const u32 SET_ATTITUDE = ra(0x800CCD58u);      // (mind, attitude, how strongly)
+const u32 PLAY_SOUND = ra(0x800402E0u);        // (sound, position, volume)
 
-// A unit's record in POWERUP_STATE: u32 the unit, u32 free, then its effects: u8 kind (0 none), u8 the toy it came from, s16 the
-// strength, u16 the ticks left, u16 the ticks to the next second
-const u32 RECORD = 64, RECORDS = POWERUP_STATE_BYTES / RECORD, HEAD = 8, EFFECT = 8, EFFECTS = (RECORD - HEAD) / EFFECT;
+const u32 POWERUP_SOUND = 11, FULL_VOLUME = 4095;
+const s32 POWERUP_CHILL = -300;                // the game's freeze gives it twice
+const u32 POWERUP_ATTITUDE_STRENGTH = 75;
 
-bool whole(const tbmap::Json* v, int low, int high) {
-    return v && v->kind == tbmap::Json::NUM && v->num == (double)(long)v->num && v->num >= low && v->num <= high;
+std::map<int, PowerupToy> s_toys;              // the battle's toys that give one of these power-ups, by number
+
+// ------------------------------------------------------------------ the effects a unit has, in POWERUP_STATE
+// A unit's record: the unit, a word not used, then a row of effects. A record whose unit is 0 is free.
+namespace record {
+const u32 SIZE = 64, FIRST_EFFECT = 8;
+constexpr Field<u32> unit{0};
 }
-
-bool read_effect(const tbmap::Json& e, const std::string& of, Effect& out, std::string& err) {
-    const tbmap::Json* what = e.get("effect");
-    const Name* n = nullptr;
-    if (what && what->kind == tbmap::Json::STR) for (const Name& k : k_names) if (what->str == k.name) n = &k;
-    if (!n) { err = of + ": an effect without an \"effect\" this version knows"; return false; }
-    out.kind = n->kind;
-    for (const auto& [name, v] : e.obj) {
-        if (name == "effect") continue;
-        if (n->amount && name == n->amount) {
-            if (!whole(&v, n->low, n->high)) {
-                err = of + ": \"" + name + "\" of " + n->name + " must be a whole number from " + std::to_string(n->low) + " to " + std::to_string(n->high);
-                return false;
-            }
-            out.amount = (int)v.num;
-        } else if (n->lasts && name == "seconds") {
-            if (!whole(&v, 1, 1000)) { err = of + ": \"seconds\" must be a whole number from 1 to 1000"; return false; }
-            out.ticks = (u32)v.num * SECOND;
-        } else if (name == "for") {
-            if (v.kind != tbmap::Json::STR || (v.str != "self" && v.str != "team")) { err = of + ": \"for\" must be \"self\" or \"team\""; return false; }
-            out.team = v.str == "team";
-        } else { err = of + ": " + n->name + " has no field \"" + name + "\""; return false; }
-    }
-    if (n->amount && !e.get(n->amount)) { err = of + ": " + n->name + " needs \"" + n->amount + "\""; return false; }
-    if (n->lasts && !out.ticks) out.ticks = ENDLESS;
-    return true;
+namespace effect {
+const u32 SIZE = 8;
+constexpr Field<u8> kind{0};                   // NO_EFFECT: this place is free
+constexpr Field<u8> toy{1};                    // the toy it came from
+constexpr Field<s16> amount{2};
+constexpr Field<u16> ticks_left{4};
+constexpr Field<u16> ticks_to_second{6};       // for what happens once a second
 }
+const u32 RECORDS = POWERUP_STATE_BYTES / record::SIZE;
+const u32 EFFECTS_PER_UNIT = (record::SIZE - record::FIRST_EFFECT) / effect::SIZE;
 
-bool number_of(const std::string& key, int low, int high, int& out) {
-    char* end = nullptr;
-    const long n = strtol(key.c_str(), &end, 10);
-    if (key.empty() || *end || n < low || n > high) return false;
-    out = (int)n;
-    return true;
-}
+// the places for effects of a unit's record, to go through with a for; none when the unit has no record (0)
+struct EffectPlaces {
+    struct Place {
+        u32 address;
+        u32 operator*() const { return address; }
+        void operator++() { address += effect::SIZE; }
+        bool operator!=(const Place& other) const { return address != other.address; }
+    };
+    u32 unit_record;
+    Place begin() const { return {unit_record ? unit_record + record::FIRST_EFFECT : 0}; }
+    Place end() const { return {unit_record ? unit_record + record::SIZE : 0}; }
+};
 
-bool in_ram(u32 a) { return a >= 0x80000000u && a < 0x80000000u + RAM_BYTES && !(a & 3); }
-
+// the record of a unit, 0 when it has none; of unit 0: the first free one
 u32 record_of(u32 unit) {
-    for (u32 i = 0; i < RECORDS; i++) if (mem_read32(POWERUP_STATE + i * RECORD) == unit) return POWERUP_STATE + i * RECORD;
+    for (u32 i = 0; i < RECORDS; i++) {
+        const u32 at = POWERUP_STATE + i * record::SIZE;
+        if (record::unit(at) == unit) return at;
+    }
     return 0;
 }
 
-// the ticks left of the longest effect of a kind, 0: the unit has none
-u32 left(u32 unit, u32 kind) {
-    const u32 r = record_of(unit);
-    u32 most = 0;
-    if (r) for (u32 e = r + HEAD; e < r + RECORD; e += EFFECT) if (mem_read8(e) == kind) most = std::max(most, (u32)mem_read16(e + 4));
-    return most;
+void clear(u32 address, u32 bytes) {
+    for (u32 i = 0; i < bytes; i += 4) mem_write32(address + i, 0);
 }
 
-// what a unit's effects of a kind add up to
-s32 sum(u32 unit, u32 kind) {
-    const u32 r = record_of(unit);
-    s32 n = 0;
-    if (r) for (u32 e = r + HEAD; e < r + RECORD; e += EFFECT) if (mem_read8(e) == kind) n += (s16)mem_read16(e + 2);
-    return n;
+// how long the longest effect of a kind still lasts on a unit, 0: it has none
+u32 longest_left(u32 unit, u32 kind) {
+    u32 longest = 0;
+    for (const u32 place : EffectPlaces{record_of(unit)})
+        if (effect::kind(place) == kind) longest = std::max<u32>(longest, effect::ticks_left(place));
+    return longest;
 }
 
-void clear(u32 at, u32 bytes) { for (u32 i = 0; i < bytes; i += 4) mem_write32(at + i, 0); }
-
-void give(CPU* c, u32 fn, u32 a0, u32 a1, u32 a2) {
-    const CPU keep = *c;
-    c->r[4] = a0;
-    c->r[5] = a1;
-    c->r[6] = a2;
-    c->r[29] -= 64;
-    rt_call(c, fn);
-    *c = keep;
+// what the effects of a kind on a unit add up to
+s32 total_amount(u32 unit, u32 kind) {
+    s32 total = 0;
+    for (const u32 place : EffectPlaces{record_of(unit)})
+        if (effect::kind(place) == kind) total += effect::amount(place);
+    return total;
 }
 
-// An effect that lasts begins on a unit. The same one from the same toy starts again; with no place left the one nearest
-// its end makes way.
-void begin(CPU* c, u32 unit, u32 toy, const Effect& effect) {
-    u32 r = record_of(unit);
-    if (!r && !(r = record_of(0))) return;
-    mem_write32(r, unit);
-    u32 at = 0;
-    for (u32 e = r + HEAD; e < r + RECORD; e += EFFECT) if (mem_read8(e) == (u32)effect.kind && mem_read8(e + 1) == toy) at = e;
-    if (!at) {
-        at = r + HEAD;
-        for (u32 e = at; e < r + RECORD; e += EFFECT) if (mem_read16(e + 4) < mem_read16(at + 4)) at = e;   // a free one has 0
+// ------------------------------------------------------------------ reading a weapons.json
+bool is_whole(const tbmap::Json& value, int lowest, int highest) {
+    if (value.kind != tbmap::Json::NUM) return false;
+    if (value.num != (double)(long)value.num) return false;
+    return value.num >= lowest && value.num <= highest;
+}
+
+const EffectName* effect_named(const tbmap::Json* name) {
+    if (!name || name->kind != tbmap::Json::STR) return nullptr;
+    for (const EffectName& known : EFFECT_NAMES)
+        if (name->str == known.name) return &known;
+    return nullptr;
+}
+
+// One field of an effect, other than its name. An error's text is what is wrong, without where; empty: none.
+std::string read_effect_field(const EffectName& known, const std::string& field, const tbmap::Json& value, PowerupEffect& out) {
+    if (known.amount && field == known.amount) {
+        if (!is_whole(value, known.lowest, known.highest))
+            return "\"" + field + "\" of " + known.name + " must be a whole number from " + std::to_string(known.lowest) + " to " +
+                   std::to_string(known.highest);
+        out.amount = (int)value.num;
+        return "";
     }
-    mem_write8(at, (u8)effect.kind);
-    mem_write8(at + 1, (u8)toy);
-    mem_write16(at + 2, (u16)effect.amount);
-    mem_write16(at + 4, (u16)effect.ticks);
-    mem_write16(at + 6, SECOND);
-    // as ENG 80060EF0 does for these two: a computer's buddy goes on the attack
-    if ((effect.kind == SHIELD || effect.kind == FRENZY) && mem_read32(unit + UNIT_KIND) == COMPUTER) {
-        give(c, ra(0x800CCD58u), unit + 288, 3, 75);
-        mem_write32(unit + 288 + 40, 3);
+    if (known.lasts && field == "seconds") {
+        if (!is_whole(value, 1, LONGEST_SECONDS)) return "\"seconds\" must be a whole number from 1 to " + std::to_string(LONGEST_SECONDS);
+        out.ticks = (u32)value.num * TICKS_PER_SECOND;
+        return "";
+    }
+    if (field == "for") {
+        const bool team = value.kind == tbmap::Json::STR && value.str == "team";
+        const bool self = value.kind == tbmap::Json::STR && value.str == "self";
+        if (!team && !self) return "\"for\" must be \"self\" or \"team\"";
+        out.team = team;
+        return "";
+    }
+    return std::string(known.name) + " has no field \"" + field + "\"";
+}
+
+// one of the "effects" of a power-up; the error's text is as above
+std::string read_effect(const tbmap::Json& json, PowerupEffect& out) {
+    const EffectName* known = effect_named(json.get("effect"));
+    if (!known) return "an effect without an \"effect\" this version knows";
+    out.kind = (int)known->kind;
+    for (const auto& [field, value] : json.obj) {
+        if (field == "effect") continue;
+        const std::string wrong = read_effect_field(*known, field, value, out);
+        if (!wrong.empty()) return wrong;
+    }
+    if (known->amount && !json.get(known->amount)) return std::string(known->name) + " needs \"" + known->amount + "\"";
+    if (known->lasts && !out.ticks) out.ticks = UNTIL_DEATH;
+    return "";
+}
+
+// a power-up's number, the key it has in "powerups"
+bool read_powerup_number(const std::string& key, int& out) {
+    char* end = nullptr;
+    const long number = strtol(key.c_str(), &end, 10);
+    if (key.empty() || *end || number < FIRST_NEW_POWERUP || number > LAST_NEW_POWERUP) return false;
+    out = (int)number;
+    return true;
+}
+
+// ------------------------------------------------------------------ giving effects to a unit
+bool in_ram(u32 address) { return address >= 0x80000000u && address < 0x80000000u + RAM_BYTES && !(address & 3); }
+
+// calls a routine of the game in the middle of another one, which finds its registers as they were
+void call_game(CPU* c, u32 routine, u32 first, u32 second, u32 third) {
+    const u32 STACK_ROOM = 64;   // the caller's own words at its stack pointer stay out of the routine's way
+    const CPU before = *c;
+    c->r[4] = first;
+    c->r[5] = second;
+    c->r[6] = third;
+    c->r[29] -= STACK_ROOM;
+    rt_call(c, routine);
+    *c = before;
+}
+
+// The place for a new effect in a unit's record: that of the same effect from the same toy, which so starts again, or
+// else the one nearest its end. A free place has no ticks left, so it comes first.
+u32 place_for(u32 unit_record, u32 toy, u32 kind) {
+    u32 nearest_end = unit_record + record::FIRST_EFFECT;
+    u32 same = 0;
+    for (const u32 place : EffectPlaces{unit_record}) {
+        if (effect::kind(place) == kind && effect::toy(place) == toy) same = place;
+        if (effect::ticks_left(place) < effect::ticks_left(nearest_end)) nearest_end = place;
+    }
+    return same ? same : nearest_end;
+}
+
+// an effect that lasts begins on a unit
+void begin_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
+    u32 unit_record = record_of(unit);
+    if (!unit_record) unit_record = record_of(0);
+    if (!unit_record) return;
+    record::unit.set(unit_record, unit);
+
+    const u32 kind = (u32)given.kind;
+    const u32 place = place_for(unit_record, toy, kind);
+    effect::kind.set(place, (u8)kind);
+    effect::toy.set(place, (u8)toy);
+    effect::amount.set(place, (s16)given.amount);
+    effect::ticks_left.set(place, (u16)given.ticks);
+    effect::ticks_to_second.set(place, TICKS_PER_SECOND);
+
+    // a computer's buddy that feels strong goes on the attack, as with the game's own two (ENG 80060EF0)
+    const bool strong = kind == toy::SHIELD || kind == toy::GUN_FRENZY;
+    if (strong && unit::control(unit) == unit::BY_COMPUTER) {
+        const u32 its_mind = unit + unit::MIND;
+        call_game(c, SET_ATTITUDE, its_mind, mind::ON_THE_ATTACK, POWERUP_ATTITUDE_STRENGTH);
+        mind::attitude_given.set(its_mind, mind::ON_THE_ATTACK);
     }
 }
 
-void apply(CPU* c, u32 unit, u32 toy, const Effect& effect) {
-    switch (effect.kind) {
-    case HEAL: give(c, ra(0x80075FD0u), unit, (u32)effect.amount, 0); break;
-    case AMMO: give(c, ra(0x80077BD4u), unit, (u32)effect.amount, 0); break;
-    case BASE: {   // as the game's own (80060A24): what stands at the team's base has the life
-        const u32 team = mem_read32(unit + UNIT_TEAM), base = in_ram(team) ? mem_read32(team + TEAM_BASE) : 0;
-        const u32 thing = in_ram(base) ? mem_read32(base + BASE_LIFE) : 0;
-        if (in_ram(thing)) give(c, ra(0x80075FD0u), thing, (u32)effect.amount, 0);
+// as the game's own (ENG 80060A34): what stands at the team's base has the base's life
+void heal_base(CPU* c, u32 unit, u32 points) {
+    const u32 team = unit::team(unit);
+    const u32 pad = in_ram(team) ? team::pad(team) : 0;
+    const u32 base_thing = in_ram(pad) ? pad::base_thing(pad) : 0;
+    if (in_ram(base_thing)) call_game(c, GIVE_LIFE, base_thing, points, 0);
+}
+
+void give_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
+    const u32 amount = (u32)given.amount;
+    switch (given.kind) {
+    case HEAL:
+        call_game(c, GIVE_LIFE, unit, amount, 0);
         break;
-    }
-    case FREEZE:   // twice, as the game's own (80060B04)
-        for (int i = 0; i < 2; i++) give(c, ra(0x80076714u), unit, (u32)-300, 0);
+    case AMMO:
+        call_game(c, GIVE_AMMO, unit, amount, 0);
         break;
-    case TELEPORT:   // as the game's own (80060ABC)
-        mem_write32(unit + 252, 0);
-        mem_write32(unit + UNIT_FLAGS, mem_read32(unit + UNIT_FLAGS) | 2);
+    case BASE_LIFE:
+        heal_base(c, unit, amount);
         break;
-    default: begin(c, unit, toy, effect);
+    case FREEZE:     // twice, as the game's own (ENG 80060B14)
+        call_game(c, CHILL, unit, (u32)POWERUP_CHILL, 0);
+        call_game(c, CHILL, unit, (u32)POWERUP_CHILL, 0);
+        break;
+    case TELEPORT:   // as the game's own (ENG 80060AF0): the unit's next steps do the rest
+        unit::leaving_steps.set(unit, 0);
+        unit::effect_flags.set(unit, unit::effect_flags(unit) | unit::TELEPORTS);
+        break;
+    default:
+        begin_effect(c, unit, toy, given);
     }
 }
+
+// the same effect for the others of the unit's team
+void give_effect_to_mates(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
+    const u32 team = unit::team(unit);
+    if (!in_ram(team)) return;
+    for (u32 i = 0; i < team::UNIT_PLACES; i++) {
+        const u32 mate = team::units(team, i);
+        if (mate != unit && in_ram(mate) && unit::team(mate) == team) give_effect(c, mate, toy, given);
+    }
+}
+
+// ------------------------------------------------------------------ a step of the rules
+// Life that comes or goes once a second. It can hurt but not kill: a point of life stays.
+void life_per_second_step(u32 unit, u32 place) {
+    const u16 wait = (u16)(effect::ticks_to_second(place) - 1);
+    if (wait) {
+        effect::ticks_to_second.set(place, wait);
+        return;
+    }
+    effect::ticks_to_second.set(place, TICKS_PER_SECOND);
+    const s32 life = unit::life(unit), hurt = unit::hurt(unit);
+    if (hurt >= life) return;   // it is dying
+    unit::hurt.set(unit, (s16)std::clamp(hurt - effect::amount(place), 0, life - 1));
+}
+
+// one step less for an effect; false: that was its last
+bool count_down(u32 place) {
+    const u32 ticks_left = effect::ticks_left(place);
+    if (ticks_left == UNTIL_DEATH) return true;
+    if (ticks_left <= 1) {
+        clear(place, effect::SIZE);
+        return false;
+    }
+    effect::ticks_left.set(place, (u16)(ticks_left - 1));
+    return true;
+}
+
+// so many percent of a number of the game's; 100 leaves it as it is
+s32 percent_of(s32 number, s32 percent) { return number * percent / 100; }
 
 } // namespace
 
-// "powerups": by number, each with its "effects"
-bool powerups_read(const tbmap::Json* list, std::map<int, Powerup>& out, std::string& err) {
-    if (!list) return true;
-    if (list->kind != tbmap::Json::OBJ) { err = "\"powerups\" is not an object"; return false; }
-    for (const auto& [key, rec] : list->obj) {
-        int id;
-        const std::string of = "powerups " + key;
-        if (!number_of(key, FIRST, LAST, id)) { err = "powerups: no number " + key; return false; }
-        const tbmap::Json* effects = rec.get("effects");
-        if (rec.obj.size() != 1 || !effects || effects->kind != tbmap::Json::ARR || effects->arr.empty() || effects->arr.size() > EFFECTS) {
-            err = of + ": it must have \"effects\", a list of 1 to " + std::to_string(EFFECTS);
+// "powerups" of a weapons.json: by number, each with its "effects"
+bool powerups_read(const tbmap::Json* section, std::map<int, Powerup>& out, std::string& err) {
+    if (!section) return true;
+    if (section->kind != tbmap::Json::OBJ) {
+        err = "\"powerups\" is not an object";
+        return false;
+    }
+    for (const auto& [key, powerup] : section->obj) {
+        int number;
+        if (!read_powerup_number(key, number)) {
+            err = "powerups: no number " + key;
             return false;
         }
-        for (const tbmap::Json& e : effects->arr) {
-            Effect effect;
-            if (!read_effect(e, of, effect, err)) return false;
-            out[id].push_back(effect);
+        const tbmap::Json* effects = powerup.get("effects");
+        const bool is_list = effects && effects->kind == tbmap::Json::ARR;
+        if (powerup.obj.size() != 1 || !is_list || effects->arr.empty() || effects->arr.size() > EFFECTS_PER_UNIT) {
+            err = "powerups " + key + ": it must have \"effects\", a list of 1 to " + std::to_string(EFFECTS_PER_UNIT);
+            return false;
+        }
+        for (const tbmap::Json& json : effects->arr) {
+            PowerupEffect given;
+            const std::string wrong = read_effect(json, given);
+            if (!wrong.empty()) {
+                err = "powerups " + key + ": " + wrong;
+                return false;
+            }
+            out[number].push_back(given);
         }
     }
     return true;
@@ -208,90 +372,96 @@ void powerup_battle() {
 }
 
 int powerup_look(int toy) {
-    const auto it = s_toys.find(toy);
-    return it == s_toys.end() ? toy : it->second.look;
+    const auto found = s_toys.find(toy);
+    return found == s_toys.end() ? toy : found->second.look;
 }
 
-// ENG 80060864: the unit (s1) takes a power-up, the toy s3. True: it is one of these and has done its work; what is left
-// to the game is the sparkle with the toy's picture.
+// ENG 80060864: a unit (s1) takes a power-up, the toy whose number is in s3. True: it is one of these and has done its
+// work; what is left to the game is the sparkle with the toy's picture.
 bool powerup_take(CPU* c) {
     if (!g_powerups) return false;
-    const u32 unit = c->r[17], toy = c->r[19];
-    const auto it = s_toys.find((int)toy);
-    if (it == s_toys.end()) return false;
-    const u32 team = mem_read32(unit + UNIT_TEAM);
-    for (const Effect& effect : it->second.effects) {
-        apply(c, unit, toy, effect);
-        if (effect.team && in_ram(team)) for (u32 i = 0; i < TEAM_PLACES; i++) {
-            const u32 other = mem_read32(team + TEAM_UNITS + 4 * i);
-            if (other != unit && in_ram(other) && mem_read32(other + UNIT_TEAM) == team && effect.kind != BASE) apply(c, other, toy, effect);
-        }
+    const u32 unit = c->r[17];
+    const u32 toy = c->r[19];
+    const auto found = s_toys.find((int)toy);
+    if (found == s_toys.end()) return false;
+
+    for (const PowerupEffect& given : found->second.effects) {
+        give_effect(c, unit, toy, given);
+        // the team has one base: its life comes once, not once for each buddy
+        if (given.team && given.kind != BASE_LIFE) give_effect_to_mates(c, unit, toy, given);
     }
-    give(c, ra(0x800402E0u), 11, unit + 8, 4095);   // the sound of a power-up
+    call_game(c, PLAY_SOUND, POWERUP_SOUND, unit::x.at(unit), FULL_VOLUME);
     plog("powerups: unit %08X takes toy %u\n", unit, toy);
     return true;
 }
 
-// ENG 8005F8E0: a unit's tick, where the game counts its own power-up down
+// ENG 8005F8E0: a unit's step, where the game counts its own power-up down
 void powerup_tick(u32 unit) {
-    const u32 r = g_powerups ? record_of(unit) : 0;
-    if (!r) return;
-    bool any = false;
-    for (u32 e = r + HEAD; e < r + RECORD; e += EFFECT) {
-        const u32 kind = mem_read8(e), ticks = mem_read16(e + 4);
-        if (!kind) continue;
-        if (kind == LIFE) {
-            const u32 wait = mem_read16(e + 6) - 1u;
-            mem_write16(e + 6, (u16)(wait ? wait : SECOND));
-            // it can hurt but not kill: a point of life stays
-            const s32 full = (s16)mem_read16(unit + UNIT_LIFE), hurt = (s16)mem_read16(unit + UNIT_HURT);
-            if (!wait && hurt < full) mem_write16(unit + UNIT_HURT, (u16)std::clamp(hurt - (s16)mem_read16(e + 2), 0, full - 1));
-        }
-        if (ticks == ENDLESS || ticks > 1) {
-            if (ticks != ENDLESS) mem_write16(e + 4, (u16)(ticks - 1));
-            any = true;
-        } else clear(e, EFFECT);
+    if (!g_powerups) return;
+    const u32 unit_record = record_of(unit);
+    if (!unit_record) return;
+    bool some_left = false;
+    for (const u32 place : EffectPlaces{unit_record}) {
+        const u32 kind = effect::kind(place);
+        if (kind == NO_EFFECT) continue;
+        if (kind == LIFE_PER_SECOND) life_per_second_step(unit, place);
+        if (count_down(place)) some_left = true;
     }
-    if (!any) mem_write32(r, 0);
+    if (!some_left) record::unit.set(unit_record, 0);
 }
 
-// a unit begins (ENG 8005F110) or dies (ENG 80076D90, GAME 80105000)
+// a unit begins (ENG 8005F110) or dies (ENG 80076D90, GAME 80105000): it has no effects
 void powerup_drop(u32 unit) {
-    if (const u32 r = g_powerups ? record_of(unit) : 0) clear(r, RECORD);
+    if (!g_powerups) return;
+    if (const u32 unit_record = record_of(unit)) clear(unit_record, record::SIZE);
 }
 
-u32 powerup_among(u32 unit, u32 own, u32 a, u32 b, u32 d) {
-    if (own == a || own == b || own == d) return own;
-    for (const u32 toy : {a, b, d}) if (toy && left(unit, toy)) return toy;
+// The game looks for one of up to three of its power-ups (0: no toy) on a unit whose own place holds `own`. Gives that
+// back when it is one of them, or else the first that an effect stands for.
+u32 powerup_among(u32 unit, u32 own, u32 first, u32 second, u32 third) {
+    if (own == first || own == second || own == third) return own;
+    for (const u32 toy : {first, second, third})
+        if (toy && longest_left(unit, toy)) return toy;
     return own;
 }
 
+// for how many steps a unit still has the power-up of this toy, its own or an effect
 u32 powerup_ticks(u32 unit, u32 toy) {
-    return mem_read16(unit + UNIT_TOY) == toy ? mem_read16(unit + UNIT_LEFT) : left(unit, toy);
+    const bool own = (u16)unit::powerup(unit) == toy;
+    return own ? unit::powerup_ticks(unit) : longest_left(unit, toy);
 }
 
+// a unit's top speed with its effects: never below a tenth, or it would stand still for good
 u32 powerup_speed_of(u32 unit, u32 speed) {
-    return (u32)std::min<s32>((s32)speed * std::max(100 + sum(unit, SPEED), 10) / 100, 0xFFFF);
+    const s32 percent = std::max(100 + total_amount(unit, SPEED), 10);
+    return (u32)std::min(percent_of((s32)speed, percent), 0xFFFF);
 }
 
+// the steps until its weapon shoots again: at least one, and never below a tenth of the game's
 u32 powerup_reload_of(u32 unit, u32 ticks) {
-    const s32 n = (s32)ticks * std::max(100 + sum(unit, RELOAD), 10) / 100;
-    return (u32)std::clamp(n, 1, 0xFFFF);
+    const s32 percent = std::max(100 + total_amount(unit, RELOAD), 10);
+    return (u32)std::clamp(percent_of((s32)ticks, percent), 1, 0xFFFF);
 }
 
+// The damage of a hit on it. At -100 percent a hit does nothing; above that it takes a point at least.
 u32 powerup_damage_of(u32 unit, u32 damage) {
-    const s32 percent = std::max(100 + sum(unit, DAMAGE), 0);
-    return percent ? std::max((u32)((u64)damage * (u32)percent / 100), 1u) : 0;
+    const s32 percent = std::max(100 + total_amount(unit, DAMAGE_TAKEN), 0);
+    if (!percent) return 0;
+    const u32 taken = (u32)((u64)damage * (u32)percent / 100);   // 64 bits: a kill at once is a very large number
+    return std::max(taken, 1u);
 }
 
+// for its sign in the HUD: the toy of the effect that lasts longest, -1 none or while the sign blinks off
 int powerup_toy_shown(u32 unit) {
-    const u32 r = g_powerups ? record_of(unit) : 0;
-    int toy = -1;
-    u32 most = 0;
-    if (r) for (u32 e = r + HEAD; e < r + RECORD; e += EFFECT)
-        if (mem_read16(e + 4) > most && (mem_read16(e + 4) & 0xFFE1)) {   // it blinks near its end, as the game's
-            most = mem_read16(e + 4);
-            toy = mem_read8(e + 1);
+    if (!g_powerups) return -1;
+    int shown = -1;
+    u32 longest = 0;
+    for (const u32 place : EffectPlaces{record_of(unit)}) {
+        const u32 ticks_left = effect::ticks_left(place);
+        if (ticks_left > longest && powerup_sign_shows(ticks_left)) {
+            longest = ticks_left;
+            shown = effect::toy(place);
         }
-    return toy;
+    }
+    return shown;
 }
