@@ -373,9 +373,28 @@ REC_API bool unit_take_powerup(CPU* c);
 REC_API bool unit_begin_powerup(CPU* c);
 REC_API bool unit_end_powerup(CPU* c);
 REC_API bool units_colour_tables(CPU* c);
-REC_API bool units_first(CPU* c);
-REC_API bool units_next(CPU* c);
 REC_API bool units_round(CPU* c);
+REC_API bool units_make_all(CPU* c);
+REC_API bool units_begin_lists(CPU* c);
+REC_API bool units_set_edges(CPU* c);
+REC_API bool units_place_for_buddy(CPU* c);
+REC_API bool units_place_for_animal(CPU* c);
+REC_API bool units_place_for_placed(CPU* c);
+REC_API bool units_buddy_is_gone(CPU* c);
+REC_API bool units_animal_is_gone(CPU* c);
+REC_API bool units_placed_is_gone(CPU* c);
+REC_API bool units_return_is_over(CPU* c);
+REC_API bool units_place_for_return(CPU* c);
+REC_API bool units_first(CPU* c);
+REC_API bool units_first_animal(CPU* c);
+REC_API bool units_first_placed(CPU* c);
+REC_API bool units_next(CPU* c);
+REC_API bool units_next_animal(CPU* c);
+REC_API bool units_next_placed(CPU* c);
+REC_API bool units_nearest_buddy(CPU* c);
+REC_API bool unit_types_make(CPU* c);
+REC_API bool unit_types_choose_models(CPU* c);
+REC_API bool unit_type_measure(CPU* c);
 
 // A place for each family that has no routine yet, so that two families never add theirs at the same line: put the
 // declarations under your family's two lines and keep the blank line after them.
@@ -1832,11 +1851,7 @@ REC_API bool big_pad_red(u32 order);
 REC_API bool big_pad_done(CPU* c);
 REC_API u32 big_pad_break(u32 unit, u32 crate);
 REC_API bool big_pad_put(CPU* c);
-// The types of unit that the rules send are got ready with those the level places (sent_units.cpp). The game lists the types
-// on its stack, where there is room for so many (recomp/region_pal.inc: GAME 800E2BB8)
-const u32 UNIT_TYPES_LISTED = 64;
-REC_API u32 sent_units_list(u32 list, u32 count);
-REC_API void sent_units_models();
+// The units that the rules send (sent_units.cpp)
 REC_API bool sent_unit_left_out(u32 type);
 REC_API u32 sent_unit_group(u32 type, u32 index);
 const u32 TYPES_WITH_MOVES = PORT_RAM + 0x71000;     // u32 each: up to 62, every type there is
