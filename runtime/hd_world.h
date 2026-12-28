@@ -88,6 +88,9 @@ int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
                                              // `which` -1, a mesh without a drawing (a shot in flight, fired by that weapon or -1): the set's own for it, or -1
 int hd_arm_of_vehicle(u32 hash, u32 object); // the weapon set's own model for that mesh of a new vehicle's, -1
+// What those drawings take from the palette of the mesh they stand for: its team's colours, 0 to 255, and whether it is all white
+struct HdPaletteTint { float cloth[3], band[3]; bool is_white; };
+HdPaletteTint hd_palette_tint(u16 palette);
 bool hd_arm_textured(int which);             // it has a picture on it: it cannot be cut, and needs not be
 // stuck: another one's triangles as this gave them; they are cut where they go through this one, and each piece drawn at its place
 bool hd_arm_draw(int which, const HdArmView& view, HdShown& out, const std::vector<HdVertex>* stuck = nullptr);

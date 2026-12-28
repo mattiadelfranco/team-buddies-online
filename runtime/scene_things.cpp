@@ -5,12 +5,14 @@
 #include "scene_effects.h"
 #include "scene_mesh_look.h"
 #include "scene_scenery.h"
+#include "scene_vehicles.h"
 
 namespace scene {
 
 void add_things(const Scene& scene, Drawing& drawing) {
     forget_unseen_meshes();
     add_scenery(scene, drawing);
+    add_vehicles(scene, drawing);
     add_effects(scene, drawing);
 }
 

@@ -15,25 +15,10 @@ namespace {
 using Vector = std::array<float, 3>;
 
 // ---------------------------------------------------------------- the solid of a mesh
-// The triangles of a face, by its corners' numbers, all going around the same way
+// The triangles of a face, by its corners' numbers. The disc's faces are seen from the side where these go around as
+// HdSolid::one_sided says; their corners' normals do not tell it: on a sharp edge some point away from their own face
 struct Triangle { u32 corners[3]; };
-constexpr Triangle TRIANGLES[2] = {{{0, 1, 2}}, {{2, 1, 3}}};
-
-// The disc's faces are seen from the side their corners' normals point to; a, b, c go around as HdSolid::one_sided says
-Triangle seen_from_outside(Triangle triangle, const PaintedFace& face) {
-    const PaintedFace::Corner &a = face.corners[triangle.corners[0]], &b = face.corners[triangle.corners[1]], &c = face.corners[triangle.corners[2]];
-    float along[2][3], outwards = 0;
-    for (u32 i = 0; i < 3; i++) {
-        along[0][i] = b.at[i] - a.at[i];
-        along[1][i] = c.at[i] - a.at[i];
-    }
-    for (u32 i = 0; i < 3; i++) {
-        const u32 next = (i + 1) % 3, last = (i + 2) % 3;
-        outwards += (along[0][next] * along[1][last] - along[0][last] * along[1][next]) * (a.normal[i] + b.normal[i] + c.normal[i]);
-    }
-    if (outwards < 0) std::swap(triangle.corners[1], triangle.corners[2]);
-    return triangle;
-}
+constexpr Triangle TRIANGLES[2] = {{{0, 2, 1}}, {{2, 3, 1}}};
 
 HdBodyPoint point_of(const PaintedFace::Corner& corner, const PaintedFace& face, const Paintings& paintings) {
     constexpr float WHOLE = 32767;             // of the picture's width or height
@@ -60,7 +45,7 @@ std::unique_ptr<HdSolid> solid_of(const Mesh& mesh, const Look& look, const Mesh
         const u32 first = (u32)points.size();
         for (const PaintedFace::Corner& corner : face.corners) points.push_back(point_of(corner, face, paintings));
         for (u32 number = 0; number + 2 < face.corners.size(); number++) {
-            for (const u32 corner : seen_from_outside(TRIANGLES[number], face).corners) {
+            for (const u32 corner : TRIANGLES[number].corners) {
                 order.push_back(first + corner);
                 if (face.is_outlined) outlines[face.line].push_back(face.corners[corner].at);
             }

@@ -315,7 +315,7 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
     scene::add_things(scene, *things);
     s_drawn_from_memory.clear();
     for (const scene::Thing& one : scene.things)
-        if (one.kind == KIND_SCENERY) s_drawn_from_memory.insert(one.at & RAM_MASK);
+        if (one.kind == KIND_SCENERY || one.kind == KIND_VEHICLE) s_drawn_from_memory.insert(one.at & RAM_MASK);
     noted.seen.things = things;
 }
 

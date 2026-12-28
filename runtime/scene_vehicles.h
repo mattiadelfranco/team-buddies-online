@@ -5,6 +5,12 @@
 
 namespace scene {
 
+struct Scene;
+class Drawing;
+
+// All that is drawn of them, for scene_things.cpp
+void add_vehicles(const Scene& scene, Drawing& drawing);
+
 // The parts of a vehicle's model, and the head of who rides it where the vehicle itself shows that: on a walker
 std::vector<PlacedPart> parts_of_vehicle(u32 one);
 
