@@ -57,6 +57,7 @@ inline constexpr Field<s16> x{8};               // where it stands, 512 to a squ
 inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
 inline constexpr Field<u16> heading{62};          // the angle it moves at
+inline constexpr Field<u32> sector{84};           // -> the sector of the map it is in (sector), 0 none
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
 inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure), 0 none
 inline constexpr u32 BODY = 104;                  // where its body begins
@@ -293,10 +294,15 @@ inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
 namespace scenery {
 inline constexpr Field<u32> flags{184};
 inline constexpr u32 BASE = 0x01;                 // a team's base
+inline constexpr u32 BASE_SIGN = 0x10;            // what stands by a base and shows its team's colour
+inline constexpr u32 NO_TEAM_COLOUR = 0x4400;     // either: a base that does not show it
 inline constexpr u32 NO_TARGET = 0xB0;            // any of these: nobody aims at it
 inline constexpr u32 UNKNOWN_20 = 0x20;           // of those: a blow that spares scenery spares it whatever its type says
 inline constexpr Field<u32> base{188};            // -> the base it is part of, 0 none
 inline constexpr Field<u32> type{224};            // -> its type (scenery_type)
+inline constexpr u32 SIZE = 244;
+inline constexpr Field<s16> shown_colour{70};     // the colour of a team, on what shows one
+inline constexpr Field<s16> own_colour{72};
 }
 namespace scenery_type {
 inline constexpr Field<u32> flags{8};
@@ -391,6 +397,7 @@ inline constexpr u32 SPEED = 52;                  // where its speed begins, thr
 inline constexpr Field<s16> speed_x{52};          // falls a 64th of it
 inline constexpr Field<s16> speed_y{54};
 inline constexpr Field<s16> speed_z{56};
+inline constexpr Field<s16> place{74};            // its number in the list
 inline constexpr Field<s16> push{68};             // how fast it moves over the ground by itself, along its heading
 inline constexpr Field<u32> state{80};
 inline constexpr u32 LOOSE = 0x4;                 // it falls or flies: no one can take it
@@ -484,7 +491,8 @@ inline constexpr Field<u32> weapon{192};          // -> the weapon (namespace we
 namespace pad {
 inline constexpr u32 SIZE = 328;
 inline constexpr u32 SIDE = 3, LAYER = SIDE * SIDE, SQUARES = LAYER * SIDE;   // the game's own pads use 2 x 2 of them
-inline constexpr Field<s16> x{184};
+inline constexpr u32 POSITION = 8;                // where the position of its middle begins
+inline constexpr Field<s16> x{184};               // its first corner, and its sides
 inline constexpr Field<s16> z{186};
 inline constexpr Field<s16> width{188};
 inline constexpr Field<s16> depth{190};
@@ -493,6 +501,7 @@ inline constexpr Field<u32> last_put{300};        // the battle's clock when a c
 inline constexpr Field<u16> half_304{304};
 inline constexpr Field<u32> off{308};             // not 0: nothing can be stacked on it now
 inline constexpr Field<u32> base_thing{312};      // -> what stands at the team's base and has the base's life
+inline constexpr Field<u32> base_sign{316};       // -> what stands by the base and shows the team's colour too
 inline constexpr Field<u32> event_at{320};        // when something last happened to it that its team should see, 0 never
 inline constexpr Field<u32> team{324};            // -> the team it is of
 }
@@ -774,6 +783,7 @@ inline constexpr Field<u32> type{184};            // -> its type's record, which
 namespace setup {
 inline constexpr Field<s16> battle_type{18};
 enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
+inline constexpr Field<u32> tutorial{20};         // not 0: two pads without bases and no mission, as the tutorial has
 inline constexpr Field<s16> points_limit{40};     // the points that win, below 0 none
 }
 

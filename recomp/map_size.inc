@@ -245,10 +245,10 @@
     {"ENG", 0x800830F4u, "16256u", "(MAP_HZ - 128u)"},   // centre z
     // --- map size: p-game begin
     // Crate zone cells (PLD s3, s13): a u16 index = hz*2W + hx; world = (h - W or H)*256 + 128.
-    {"GAME", 0x800E4ACCu, "& 0x7Fu", "% (MAP_W * 2u)"},   // special crate: hx = index % 2W
-    {"GAME", 0x800E4AD0u, "64u", "MAP_W"},   // x = (hx - W)*256 + 128
-    {"GAME", 0x800E4AE0u, ">> 7", "/ (MAP_W * 2u)"},   // hz = index / 2W
-    {"GAME", 0x800E4AE4u, "64u", "MAP_H"},   // z = (hz - H)*256 + 128
+    {"GAME", 0x800E4ACCu, "& 0x7Fu", "% (MAP_W * 2u)"},   // special crate: hx = index % 2W, also in runtime/crates_zones.cpp, middle_of_map_square
+    {"GAME", 0x800E4AD0u, "64u", "MAP_W"},   // x = (hx - W)*256 + 128, also there
+    {"GAME", 0x800E4AE0u, ">> 7", "/ (MAP_W * 2u)"},   // hz = index / 2W, also there
+    {"GAME", 0x800E4AE4u, "64u", "MAP_H"},   // z = (hz - H)*256 + 128, also there
     {"GAME", 0x800E9DA0u, "& 0x7Fu", "% (MAP_W * 2u)"},   // zone centre: hx = index % 2W
     {"GAME", 0x800E9DA4u, "64u", "MAP_W"},   // x = (hx - W)*256 + 128
     {"GAME", 0x800E9DD4u, ">> 7", "/ (MAP_W * 2u)"},   // hz = index / 2W
@@ -586,14 +586,14 @@
     {"GAME", 0x800E4148u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},
     {"GAME", 0x800E4160u, "c->r[2] - c->r[4]", "map_sub16(c->r[2], c->r[4])"},
     {"GAME", 0x800E4164u, "c->r[3] - c->r[5]", "map_sub16(c->r[3], c->r[5])"},
-    {"GAME", 0x800E4D04u, "c->r[8] - c->r[2]", "map_sub16(c->r[8], c->r[2])"},
-    {"GAME", 0x800E4D24u, "c->r[7] - c->r[2]", "map_sub16(c->r[7], c->r[2])"},
-    {"GAME", 0x800E4D44u, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},
-    {"GAME", 0x800E4E4Cu, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},
-    {"GAME", 0x800E4E6Cu, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},
-    {"GAME", 0x800E4E80u, "c->r[5] - c->r[3]", "map_sub16(c->r[5], c->r[3])"},
-    {"GAME", 0x800E5680u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},
-    {"GAME", 0x800E56A0u, "c->r[5] - c->r[3]", "map_sub16(c->r[5], c->r[3])"},
+    {"GAME", 0x800E4D04u, "c->r[8] - c->r[2]", "map_sub16(c->r[8], c->r[2])"},   // also in runtime/crates_step.cpp, distance_squared
+    {"GAME", 0x800E4D24u, "c->r[7] - c->r[2]", "map_sub16(c->r[7], c->r[2])"},   // also there
+    {"GAME", 0x800E4D44u, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},   // also there
+    {"GAME", 0x800E4E4Cu, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},   // also in runtime/crates_read.cpp, ground_distance_squared
+    {"GAME", 0x800E4E6Cu, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},   // also there
+    {"GAME", 0x800E4E80u, "c->r[5] - c->r[3]", "map_sub16(c->r[5], c->r[3])"},   // also there
+    {"GAME", 0x800E5680u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},   // also in runtime/crates_setup.cpp, nearest_scenery
+    {"GAME", 0x800E56A0u, "c->r[5] - c->r[3]", "map_sub16(c->r[5], c->r[3])"},   // also there
     {"GAME", 0x800EE590u, "c->r[5] - c->r[2]", "map_sub16(c->r[5], c->r[2])"},
     {"GAME", 0x800F0424u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},
     {"GAME", 0x800F0438u, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},

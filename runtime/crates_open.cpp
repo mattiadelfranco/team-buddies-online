@@ -35,7 +35,6 @@ const u32 ENG_HIDDEN_TOYS_OUT = ra(0x800731E8u);  // (for which unit, place, how
 const u32 ENG_COUNT_FOR_TEAM = ra(0x8007AA5Cu);   // (team, what, how many)
 const u32 ENG_SHOT_ENDS_ON = ra(0x8008591Cu);     // (kind of thing, shot): the sparks of a shot that hit one of that kind
 const u32 GAME_MISSION_ORDER = ra(0x800E4FA8u);   // (): the shape of the pile whose toy a mission's black crate gives
-const u32 GAME_CRATE_PLACE_TAKE = ra(0x800E2280u);   // (): a free place of the list, which is taken from now on
 const u32 SYS_SOUND = ra(0x800402E0u);            // (sound, place, loudness)
 const u32 FULL_LOUDNESS = 4095;
 const u32 SOUND_PUT_DOWN = 5;
@@ -268,7 +267,7 @@ void hidden_toy_out(CPU* c, u32 place) {
 
 u32 one_more_crate(CPU* c) {
     if (game_list::used(LIST) >= crates_dropped_most()) return 0;
-    return begin(c, call_game(c, GAME_CRATE_PLACE_TAKE, 0), true);
+    return begin(c, take_place(c), true);
 }
 
 // A crate of the pile, or what comes in its place when the battle has too many crates.

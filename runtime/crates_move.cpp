@@ -505,6 +505,29 @@ void fall_or_fly(CPU* c, u32 crate, bool slid) {
 }
 } // namespace
 
+namespace crates {
+void move(CPU* c, u32 crate) {
+    const s16 push_off_pad = 10;
+    mem_write32(crate + crate::POSITION_BEFORE, mem_read32(crate + crate::POSITION));
+    mem_write32(crate + crate::POSITION_BEFORE + 4, mem_read32(crate + crate::POSITION + 4));
+    const bool refused = crate::flags(crate) & crate::REFUSED;
+    const bool slid = crate::push(crate) != 0;
+    if (refused) set_state(crate, crate::LOOSE, 0);
+    call_game(c, ENG_THING_MOVES, crate);
+    if (crate::flags(crate) & crate::GIVES_NOTHING) burst_near_ground(c, crate);
+    if (crate::flags(crate) & crate::TUMBLES) tumble(crate);
+    if (crate::flags(crate) & crate::REFUSED) crate::push.set(crate, push_off_pad);
+    for (u32 way = 0; way < 3; way++) spring_back(crate, way);
+
+    const u32 state = crate::state(crate);
+    if (state & crate::CARRIED) look_ahead_of_holder(c, crate);
+    else if (state & crate::IN_VEHICLE) follow_vehicle(c, crate);
+    else fall_or_fly(c, crate, slid);
+    call_game(c, ENG_ON_SQUARE, crate, 0);
+    if (crate::flags(crate) & crate::PUT_ON_PAD) join_neighbours(c, crate);
+}
+} // namespace crates
+
 // GAME 800E7008: the step of a crate that a vehicle has taken along: it follows, in a row with the others. Takes the crate.
 void crate_follow_vehicle(CPU* c) {
     const u32 crate = c->r[4];
@@ -527,24 +550,7 @@ void crate_swing_down(CPU* c) {
 // GAME 800E7A4C: a crate's step. Takes the crate.
 void crate_move(CPU* c) {
     const u32 crate = c->r[4];
-    const s16 push_off_pad = 10;
-    mem_write32(crate + crate::POSITION_BEFORE, mem_read32(crate + crate::POSITION));
-    mem_write32(crate + crate::POSITION_BEFORE + 4, mem_read32(crate + crate::POSITION + 4));
-    const bool refused = crate::flags(crate) & crate::REFUSED;
-    const bool slid = crate::push(crate) != 0;
-    if (refused) set_state(crate, crate::LOOSE, 0);
-    call_game(c, ENG_THING_MOVES, crate);
-    if (crate::flags(crate) & crate::GIVES_NOTHING) burst_near_ground(c, crate);
-    if (crate::flags(crate) & crate::TUMBLES) tumble(crate);
-    if (crate::flags(crate) & crate::REFUSED) crate::push.set(crate, push_off_pad);
-    for (u32 way = 0; way < 3; way++) spring_back(crate, way);
-
-    const u32 state = crate::state(crate);
-    if (state & crate::CARRIED) look_ahead_of_holder(c, crate);
-    else if (state & crate::IN_VEHICLE) follow_vehicle(c, crate);
-    else fall_or_fly(c, crate, slid);
-    call_game(c, ENG_ON_SQUARE, crate, 0);
-    if (crate::flags(crate) & crate::PUT_ON_PAD) join_neighbours(c, crate);
+    move(c, crate);
 }
 
 // GAME 800E8EDC: a crate that a vehicle has taken along stops when it moves into another one of the row. Takes the two.

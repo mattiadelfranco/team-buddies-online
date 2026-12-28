@@ -29,9 +29,16 @@ void pad_fill(u32 pad, u32 crate, u32 content);    // every square of the pad th
 void pad_leave(u32 crate);
 void zone_forget(CPU* c, u32 crate);               // the crate no longer lies in the drop zone it fell in
 bool zone_open(u32 zone);                          // may crates still fall there?
+void zone_begin(u32 zone, u32 squares, u32 count);   // out of its squares: where they are, how many
+void zone_step(CPU* c, u32 zone, u32 at_a_time);
 u32 toy_of_pile(u32 pile_kind, bool blue);         // the record of the toy it gives
 u32 begin(CPU* c, u32 place, bool in_battle);      // makes a crate in a place of the list
 void make_blue(CPU* c, u32 crate);
+void make_black(CPU* c, u32 crate);                // a mission's
+u32 take_place(CPU* c);                            // a free place of the list, for begin; 0 when it is full
+void give_back_place(CPU* c, u32 crate);
+void move(CPU* c, u32 crate);                      // its step
+void out_of_vehicle(CPU* c, u32 crate);
 void fall_from_sky(CPU* c, u32 crate);             // it begins to, from where it is
 void pad_scatter_above(CPU* c, u32 pad, u32 pile);  // what stands on top of the pile flies off
 u32 pile_kind(u32 sides);                          // which toy a red pile of these sides gives, for toy_of_pile
@@ -47,6 +54,7 @@ u32 call_game(CPU* c, u32 routine, u32 first, u32 second = 0, u32 third = 0, u32
 
 // Things have some routines each kind has its own version of: the thing's table says which. These are places in the table.
 enum Method : u32 {
+    METHOD_END = 8,                                // (its memory too): the thing ends
     METHOD_KIND = 24,                              // (): what it is, a ThingKind (game_records.h)
     METHOD_SET_HOLDER = 88,                        // (holder): a unit takes it, 0 lets it go
     METHOD_THROW = 96,                             // (direction, speed, speed down): it flies off

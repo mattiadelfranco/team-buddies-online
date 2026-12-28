@@ -28,7 +28,6 @@ const u32 ENG_CRATE_LOOK = ra(0x80096D48u);       // (which look): where it is k
 const u32 ENG_BONES_END = ra(0x800AE058u);        // (bones): their place can be taken again
 const u32 ENG_FIGURE_END = ra(0x800ADAB0u);       // (figure): the same
 const u32 EXE_RANDOM = ra(0x80020984u);
-const u32 GAME_CRATE_PLACE_FREE = ra(0x800E47B0u);   // (crate): its place in the list can be taken again
 const u32 RETURN_ADDRESS = ra(0x800E4B20u);       // any address of the game's code: the routines called come back to C++
 
 // The game writes these as two words: the unused two bytes after the third number are cleared as well.
@@ -124,6 +123,17 @@ u32 begin(CPU* c, u32 place, bool in_battle) {
     return crate;
 }
 
+void make_black(CPU* c, u32 crate) { set_colour(c, crate, crate::BLACK, LOOK_BLACK); }
+
+void out_of_vehicle(CPU* c, u32 crate) {
+    const u32 vehicle = crate::vehicle(crate);
+    clear_vector(crate + crate::SPEED);
+    if (vehicle) call_game(c, ENG_UNLINK, crate, vehicle);
+    crate::vehicle.set(crate, 0);
+    body::shape.set(crate + crate::BODY, body::PILLAR);
+    crate::state.set(crate, (crate::state(crate) & ~crate::IN_VEHICLE) | crate::LOOSE);
+}
+
 void make_blue(CPU* c, u32 crate) {
     set_colour(c, crate, crate::BLUE, LOOK_BLUE);
     count_blue(1);
@@ -166,7 +176,7 @@ void crate_end(CPU* c) {
     end_figure(c, crate);
     leave_all(c, crate);
     call_game(c, ENG_THING_END, crate, 0);
-    if (place_too) call_game(c, GAME_CRATE_PLACE_FREE, crate);
+    if (place_too) give_back_place(c, crate);
 }
 
 // GAME 800E6838: undoes everything that ties a crate to the rest of the battle. Takes the crate.
@@ -216,18 +226,13 @@ void crate_into_vehicle(CPU* c) {
 // GAME 800E6C58: a vehicle lets a crate go: it stops where it is and falls. Takes the crate.
 void crate_out_of_vehicle(CPU* c) {
     const u32 crate = c->r[4];
-    const u32 vehicle = crate::vehicle(crate);
-    clear_vector(crate + crate::SPEED);
-    if (vehicle) call_game(c, ENG_UNLINK, crate, vehicle);
-    crate::vehicle.set(crate, 0);
-    body::shape.set(crate + crate::BODY, body::PILLAR);
-    crate::state.set(crate, (crate::state(crate) & ~crate::IN_VEHICLE) | crate::LOOSE);
+    out_of_vehicle(c, crate);
 }
 
 // GAME 800E9120: makes a crate black: one a mission drops, which is kicked open where it lies. Takes the crate.
 void crate_make_black(CPU* c) {
     const u32 crate = c->r[4];
-    set_colour(c, crate, crate::BLACK, LOOK_BLACK);
+    make_black(c, crate);
 }
 
 // GAME 800E9160: makes a crate blue. Takes the crate. One that is blue already is counted again: the game's own mistake.
