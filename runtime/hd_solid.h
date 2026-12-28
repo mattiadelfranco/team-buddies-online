@@ -1,5 +1,6 @@
 // hd_solid.h - trial of the HD look (TB_HD): vectors, and the power-ups as solids (hd_solid.cpp) for hd_effect.cpp
 #pragma once
+#include "hd_kept.h"
 #include <array>
 #include <cmath>
 #include <vector>
@@ -35,6 +36,9 @@ Solid slab(const std::vector<P2>& outline, float depth, float bevel);
 enum Power { SPEED_UP, GUN_FRENZY, PUMPED_UP, AMMO_CACHE, SHIELD, JET_PACK, ROCKET_BOOTS, BIG_SLAP, BASE_REPAIR, TELEPORTER, SUPER_VISION, RANDOM, HEART, AMMO, ROUND,
     BANANA_SKIN, DROPPINGS, NEWSPAPERS, CAN, // the rubbish of That's Rubbish, in the order the game counts it
     STAR, SPIKE, BOLT, ROCKET, GRENADE, BULLET, POWERS }; // and what effects have: 1 high the first ones
+// What is drawn of a solid, which has to outlive that, `seen` like that and looked at from `eye` in its own axes: a line round all
+// of it, then its faces from far to near. false: some of it is not before the camera, and nothing is
+bool solid_show(const Solid& solid, const HdBodySeen& seen, V3 eye, HdShown& shown);
 const Solid& power_up(int which); // about 2 units high, its middle at 0, its front to +z, up +y
 
 } // namespace hd
