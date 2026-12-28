@@ -24,7 +24,8 @@ scene::PlacedMesh picture_of(const scene::Propeller& propeller) {
         mesh.corners.push_back({{is_right ? reach : -reach, is_low ? reach : -reach, 0}, {}});
     }
     mesh.faces.push_back(face);
-    const scene::Look look = {picture_place::page(picture), picture_place::palette(picture), (u8)picture_place::x(picture), (u8)picture_place::y(picture), 0, false};
+    constexpr u16 MIXES_ADDING = 0x20;                     // how it would be mixed if it were seen through; the game always says it
+    const scene::Look look = {(u16)(picture_place::page(picture) | MIXES_ADDING), picture_place::palette(picture), (u8)picture_place::x(picture), (u8)picture_place::y(picture), 0, false};
     return {{propeller.vehicle, 0}, propeller.place, mesh, look};
 }
 
