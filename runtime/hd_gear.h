@@ -1,5 +1,5 @@
 // hd_gear.h - the HD look of what a battle's things wear and fire: the special boots, the big missiles; the metal of the stealth
-// bomber; and the panes of the lantern that is out. Drawn like the rest of hd_sheets.h: plain shapes, where the game's picture has them, in the colours `at` reads there.
+// bomber; the panes of the lantern that is out, the planks of the Japanese bridge, the dummy to shoot at. Drawn like the rest of hd_sheets.h: plain shapes, where the game's picture has them, in the colours `at` reads there.
 // Included by hd_model.cpp after hd_animals.h.
 struct Gear : Animals {
     // an arrow: its tip, the way it points (a step of 1), how far back its head and its shaft go
@@ -126,5 +126,37 @@ struct Gear : Animals {
         g.rect(15, 3, 2, 26, ink);
         g.rect(0, 0, 32, 3, ink); g.rect(0, 0, 32, 2.2f, low); g.rect(0, 0, 32, 1.1f, rail);
         g.rect(0, 29, 32, 3, ink); g.rect(0, 29.8f, 32, 2.2f, low); g.rect(0, 29.8f, 32, 1.1f, rail);
+    }
+    void bridge() { // planks across it, each lit at its far edge
+        const Rgb plank = at(7, 6), edge = at(1, 6), light = at(5, 2), gap = at(5, 11);
+        const float PLANK = 11, GAP = 2, WIDE = 15;
+        g.rect(0, 0, 32, 32, gap);
+        for (float y = GAP; y < 32; y += PLANK) {
+            g.rect(0, y, WIDE, PLANK - GAP, edge);
+            g.rect(1.2f, y, WIDE - 2.4f, PLANK - GAP - 0.8f, plank);
+            g.rect(1.2f, y, WIDE - 2.4f, 1, light);
+            g.rect(0, y + PLANK - GAP - 0.4f, WIDE, 0.8f, ink);
+        }
+    }
+    void target() { // a commando of cloth: spots, a patch with eyes; below, its face, the red scarf,
+        // the belt; at both ends the pack, which goes around its back
+        const Rgb cloth = at(2, 8), spot = at(15, 4), white = at(40, 20), red = at(31, 44), gold = at(31, 52), pupil = at(14, 25);
+        g.rect(0, 0, 64, 64, cloth);
+        for (const auto& [x, y, r] : {std::array<float, 3>{15.5f, 4.4f, 2.7f}, {24.5f, 8, 2.8f}, {8.5f, 8, 3}, {16.5f, 12.5f, 3.4f}, {26.5f, 14.5f, 2.6f},
+                                      {8, 17, 2.6f}, {4, 23.5f, 2.6f}, {23, 19, 2.4f}, {27.5f, 27, 2.6f}, {16, 56.5f, 2.6f}, {24, 60, 3.4f}, {37, 58, 3.4f}}) g.disc(x, y, r, spot);
+        lined({{14.5f, 20.6f}, {21.4f, 27}, {16.4f, 31}, {9.6f, 25}}, 0.7f, white);
+        for (const auto& [x, y] : {std::array<float, 2>{14.2f, 25}, {17.4f, 28}}) g.disc(x, y, 2, pupil);
+
+        g.rect(32, 0, 32, 32, white);
+        for (float x : {38.5f, 43.5f}) g.fig(oval(x, 4, 1.3f, 2.4f), ink);
+        g.rect(13, 34, 37, 9, ink);
+        g.fig({{24, 35.6f}, {40, 35.6f}, {44, 42}, {20, 42}}, white);
+        for (float x : {28.6f, 34.6f}) g.fig(oval(x, 38.6f, 1.6f, 2.6f), ink);
+        g.rect(8, 42, 48, 1.4f, ink);
+        lined({{27.4f, 43}, {36, 43}, {33, 47}, {32.8f, 50.4f}, {30.4f, 50.4f}, {30.2f, 47}}, 0.7f, red);
+        g.rect(0, 50, 64, 3, ink);
+        for (float x : {0.f, 56.f}) { g.rect(x, 40, 8, 17.6f, ink); g.rect(x, 46, 8, 1.6f, at(4, 46)); }
+        g.soft(27.6f, 49.4f, 7.6f, 4.8f, 1.2f, ink);
+        g.soft(28.4f, 50.2f, 6, 3.2f, 0.8f, gold);
     }
 };
