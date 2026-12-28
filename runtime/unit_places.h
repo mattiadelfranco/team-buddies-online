@@ -12,21 +12,19 @@ struct UnitPlaces {
 
     u32 at(u32 place) const { return first + place * size; }
     u32 next(u32 place) const { return game_list::next(list, place); }
+    u32 place_of(u32 one) const { return (one - first) / size; }
+    bool holds(u32 address) const { return address >= first && place_of(address) < count; }   // of one of them, or in the middle of it
+    bool begins_at(u32 address) const { return holds(address) && (address - first) % size == 0; }
 };
 
 inline constexpr u32 PLACED_UNIT_BYTES = 904, ANIMAL_BYTES = 960;
 
-inline UnitPlaces buddy_places() {
-    constexpr u32 PLACES_BY_GAME = 16;
-    const u32 LIST = ra(0x8010C230u), PLACES_OF_GAME = ra(0x80110058u);
-    if (units_moved()) return {LIST, units_at(), unit::SIZE, units_places()};
-    return {LIST, PLACES_OF_GAME, unit::SIZE, PLACES_BY_GAME};
-}
+inline UnitPlaces buddy_places() { return {ra(0x8010C230u), TEAM_UNITS, unit::SIZE, TEAM_UNIT_PLACES}; }
 inline UnitPlaces placed_unit_places() { return {ra(0x8010E6DCu), NPC_UNITS, PLACED_UNIT_BYTES, NPC_PLACES}; }
 inline UnitPlaces animal_unit_places() { return {ra(0x8010E6F4u), animals_at(), ANIMAL_BYTES, animals_now()}; }
 // The animals that are made with the battle's code; a battle with more of them has copies of the first (battle_lists.cpp)
 inline UnitPlaces animals_of_game() { return {ra(0x8010E6F4u), ra(0x8010E724u), ANIMAL_BYTES, 8}; }
-inline UnitPlaces return_places() { return {ra(0x8010E70Cu), unit_returns_at(), unit_return::SIZE, unit_return_places()}; }
+inline UnitPlaces return_places() { return {ra(0x8010E70Cu), unit_returns_at(), unit_return::SIZE, unit_returns_most()}; }
 
 // The first unit in use, 0 none
 inline u32 first_of(const UnitPlaces& places) {

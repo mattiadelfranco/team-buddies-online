@@ -7,7 +7,6 @@
 
 namespace ai_test {
 
-inline constexpr u32 UNITS_OF_GAME = ra(0x80110058u), UNITS_BY_GAME = 16;
 inline constexpr u32 VEHICLES_IN_USE = ra(0x8011736Cu), VEHICLES = ra(0x80117EF4u);   // a list; -> the vehicles
 
 // What s3 holds while a mind carries out an order: an address, any one (TooNear, ai.h)
@@ -30,11 +29,9 @@ inline bool in_its_team(u32 buddy) {
 
 // A unit that is gone keeps its type and its team for a while, but its mind is no longer one: its team has let it go
 inline std::vector<u32> units_in_battle() {
-    const u32 first = units_moved() ? units_at() : UNITS_OF_GAME;
-    const u32 places = units_moved() ? units_places() : UNITS_BY_GAME;
     std::vector<u32> units;
-    for (u32 i = 0; i < places; i++) {
-        const u32 buddy = first + i * unit::SIZE;
+    for (u32 i = 0; i < TEAM_UNIT_PLACES; i++) {
+        const u32 buddy = TEAM_UNITS + i * unit::SIZE;
         if (unit::type(buddy) && unit::team(buddy) && in_its_team(buddy)) units.push_back(buddy);
     }
     return units;
@@ -130,12 +127,12 @@ inline u32 any_special_crate(RoutineCase& test) {
 
 // A unit the team has to bring home, 0 none: ENG 8007A74C finds that among the groups of animals, which come after the teams
 inline u32 any_treasure(RoutineCase& test, u32 of_team, const std::vector<u32>& units) {
-    const u32 GROUP_COUNT = ra(0x800C04B8u), GROUPS_BY_GAME = 8, FIRST_PLACE = 0;
+    const u32 GROUP_COUNT = ra(0x800C04B8u), FIRST_PLACE = 0;
     if (team::number(of_team) >= TEAMS_BY_GAME) return 0;
     const u32 group = team_at(TEAMS_BY_GAME + team::number(of_team)), treasured = test.pick(units);
     const u32 its_members = team::members.at(group);
     if (!game_list::next_row(its_members)) return 0;
-    test.set32(GROUP_COUNT, GROUPS_BY_GAME);
+    test.set32(GROUP_COUNT, TEAM_PLACES);
     set(test, game_list::first, its_members, FIRST_PLACE);
     test.set16(game_list::next_row(its_members) + 2 * FIRST_PLACE, game_list::END);
     test.set32(team::units.at(group, FIRST_PLACE), treasured);
