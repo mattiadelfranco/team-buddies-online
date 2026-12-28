@@ -330,6 +330,9 @@ u32 chase(int i, u32 n, u32 other) {
     return b;
 }
 
+// whether the battle's type has this (battle_trait)
+bool type_has(u32 trait) { return battle_type_has(mem_read16(CFG + 18), trait); }
+
 } // namespace
 
 // The team colours are 0 to 8; TEAM SELECT never gives 3, the grey of a team that is off.
@@ -1111,7 +1114,7 @@ void six_kill_reset() { for (u32 i = 0; i < 64; i += 4) mem_write32(KILLS + i, 0
 // and 6 in KILLS) and the same choice: three rounds, each gives the highest score above 5000 of all awards and teams to
 // that team (its first free slot of three at +38) and takes that award from the others.
 void six_awards(u32 n) {
-    if (n < 2 || !mem_read16(CFG + 18)) return;
+    if (n < 2 || type_has(battle_trait::IS_MISSION)) return;
     if (n > 6) n = 6;
     auto f = [](u32 t, u32 at) { return (u32)mem_read16(KILL_ROWS + t * 44 + at); };
     auto kills = [&](u32 t, u32 v) { return v < 4 ? f(t, v * 2) : (u32)mem_read16(KILLS + t * 8 + (v & 3) * 2); };
@@ -1165,10 +1168,10 @@ void six_camera_all(u32 mode) { for (u32 p = 4; p < 6; p++) mem_write8(OPTIONS6 
 // GAME 800EE6E0, ENG 800A2658: the game stops the motors of pads 1 to 4
 void six_motors_off() { for (u32 p = 4; p < 6; p++) { mem_write8(PADS + p * 16 + 12, 0); mem_write8(PADS + p * 16 + 13, 0); } }
 
-// In every battle but Death Match a team left without a unit gets one again (ENG 800A457C): its place is kept. but: a
-// team not to count (0: none).
+// In the battles that no team is out of (all but Death Match) a team left without a unit gets one again (ENG 800A457C):
+// its place is kept. but: a team not to count (0: none).
 u32 kept_places(u32 but) {
-    if (mem_read16(CFG + 18) == 1) return 0;   // CFG +18: the battle type, 1 Death Match
+    if (!type_has(battle_trait::NEVER_BEATEN) && !type_has(battle_trait::IS_MISSION)) return 0;
     u32 k = 0;
     for (u32 i = 0; i < (u32)teams(); i++) {
         const u32 at = TEAMS + i * TEAM_SIZE;
@@ -1199,11 +1202,12 @@ bool six_full() {
     return full;
 }
 
-// ENG 8006D0B8, the teams of a level: CAPTURE (CFG +18 = 2) adds the level's neutral groups (four) after the teams.
+// ENG 8006D0B8, the teams of a level: a battle with captives (CAPTURE) adds the level's neutral groups (four) after
+// the teams.
 // With g_six they start at team 6 and the table of teams holds eight, so two of them: six_groups(n) is the number of
 // groups the game sets up out of n, and six_dropped(g) skips the level's entries of the others (recomp.cpp patches).
 const u32 SIX_GROUPS = 2;
-static bool capture() { return mem_read16(CFG + 18) == 2; }
+static bool capture() { return type_has(battle_trait::CAPTIVES); }
 u32 six_groups(u32 n) { return capture() && n > SIX_GROUPS ? SIX_GROUPS : n; }
 bool six_dropped(u32 group) { return capture() && group >= SIX_GROUPS; }
 // GAME 800EA498, a unit in a zone: the zone's list of teams (+68) and its mask (+6) use the four-player numbers of
@@ -1259,7 +1263,7 @@ bool six_room(u32 t) {
         single |= i != t && n == 1;
         places += mem_read32(at + 16) ? 1 : n < 2 ? 2 - n : 0;
     }
-    if (single && mem_read16(CFG + 18) == 1 && mem_read32(GHOSTS)) places++;   // CFG +18: the battle type, 1 Death Match
+    if (single && type_has(battle_trait::GHOSTS) && mem_read32(GHOSTS)) places++;
     return own <= (u32)g_team_max && places <= units_places();
 }
 u32 team_room(u32 t, u32 have) { return have < (u32)g_team_max && (!g_six || six_room(t)); }
