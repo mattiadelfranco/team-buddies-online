@@ -112,12 +112,7 @@ void start_engine(CPU* c, u32 the_vehicle) {
 void give_weapon(CPU* c, u32 the_vehicle, const Field<u32>& which, s32 number) {
     if (number < 0) return;
     if (game_list::places(WEAPONS) == game_list::used(WEAPONS)) return;
-    const u32 its_weapon = call_game(c, ROUTINE_MAKE_WEAPON, call_game(c, ROUTINE_NEW_WEAPON, weapon::SIZE), 1);
-    which.set(the_vehicle, its_weapon);
-    call_game(c, ROUTINE_GIVE_WEAPON, its_weapon, the_vehicle);
-    call_game(c, ROUTINE_WEAPON_BECOMES, its_weapon, mem_read32(WEAPON_TYPES + 4 * (u32)number), 0);
-    const u32 its_type = weapon::type(its_weapon);        // a vehicle makes no move to shoot
-    weapon_type::flags.set(its_type, weapon_type::flags(its_type) & ~weapon_type::WAITS_FOR_MOVE);
+    which.set(the_vehicle, new_weapon(c, the_vehicle, (u32)number));
 }
 
 // On some vehicles the gunner, or who rides along, looks backwards
@@ -158,7 +153,7 @@ void begin_the_rest(u32 the_vehicle) {
     vehicle::recoil_steps.set(the_vehicle, 0);
     vehicle::recoil_size.set(the_vehicle, 0);
     for (u32 i = 0; i < 3; i++) vehicle::recoil.set(the_vehicle, i, 0);
-    vehicle::half_556.set(the_vehicle, 0);
+    vehicle::kick.set(the_vehicle, 0);
     vehicle::which_weapon.set(the_vehicle, 0);
     vehicle::gunner_ready.set(the_vehicle, 0);
     vehicle::grounded_steps.set(the_vehicle, 0);
@@ -276,8 +271,8 @@ u32 make(CPU* c) {
     vehicle::crates.set(the_vehicle, 0);
     for (u32 i = 0; i < CRATES_CLEARED; i++) vehicle::crate_at.set(the_vehicle, i, 0);
     vehicle::weapon_facing.set(the_vehicle, 0);
-    vehicle::half_370.set(the_vehicle, 0);
-    vehicle::half_372.set(the_vehicle, 0);
+    vehicle::propeller_turned.set(the_vehicle, 0);
+    vehicle::propeller_speed.set(the_vehicle, 0);
     give_shape(c, the_vehicle);
     begin_the_rest(the_vehicle);
     return the_vehicle;
@@ -353,7 +348,7 @@ u32 nearest_of_species(CPU* c) {
         const u32 its_species = 1u << (vehicle::species(one) & 31);
         if (one == but || !(species & its_species)) return false;
         if (vehicle::riders(one) && !manned_too) return false;
-        return its_species != 1u << vehicle::TURRET || !vehicle::word_564(one);
+        return its_species != 1u << vehicle::TURRET || !vehicle::unmanned(one);
     });
 }
 
@@ -403,6 +398,23 @@ u32 hidden_from(CPU* c) {
 // GAME 800F5B5C. in: a vehicle. out: how much of its speed is left after a step on the ground, of 4096
 u32 friction(CPU* c) {
     return vehicle_type::friction(vehicle::type(c->r[4]));
+}
+
+u32 new_weapon(CPU* c, u32 the_vehicle, u32 number) {
+    const u32 its_weapon = call_game(c, ROUTINE_MAKE_WEAPON, call_game(c, ROUTINE_NEW_WEAPON, weapon::SIZE), 1);
+    call_game(c, ROUTINE_GIVE_WEAPON, its_weapon, the_vehicle);
+    call_game(c, ROUTINE_WEAPON_BECOMES, its_weapon, mem_read32(WEAPON_TYPES + 4 * number), 0);
+    const u32 its_type = weapon::type(its_weapon);        // a vehicle makes no move to shoot
+    weapon_type::flags.set(its_type, weapon_type::flags(its_type) & ~weapon_type::WAITS_FOR_MOVE);
+    return its_weapon;
+}
+
+void end_as(CPU* c, u32 its_routines, u32 routine) {
+    const u32 ROUTINE_GIVE_PLACE_BACK = ra(0x800F2740u);     // (a vehicle): `give_place_back`
+    const u32 the_vehicle = c->r[4], flags = c->r[5];
+    vehicle::routines.set(the_vehicle, its_routines);
+    call_game(c, routine, the_vehicle, 0);
+    if (flags & shots::FREE_ITS_PLACE) call_game(c, ROUTINE_GIVE_PLACE_BACK, the_vehicle);
 }
 
 }
