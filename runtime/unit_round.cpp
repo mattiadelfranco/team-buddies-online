@@ -505,8 +505,7 @@ void one_round(CPU* c, u32 buddy) {
 
 // ---------------------------------------------------------------- the routine
 // ENG 80055600 (unit): all it does in one step of the rules, except for what it bumps into (ENG 8005F4E8, which calls this)
-bool unit_round(CPU* c) {
+void unit_round(CPU* c) {
     one_round(c, c->r[4]);
     mouse_aim_unit_end(c);                           // a routine of ours has to do itself what the port hooks to its end
-    return true;
 }

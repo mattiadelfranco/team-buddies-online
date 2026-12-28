@@ -237,7 +237,6 @@ void take_turn(CPU* c, u32 buddy) {
 }  // namespace
 
 // ENG 8005F4E8 (unit): its turn in a step of the rules
-bool unit_turn(CPU* c) {
+void unit_turn(CPU* c) {
     take_turn(c, c->r[4]);
-    return true;
 }
