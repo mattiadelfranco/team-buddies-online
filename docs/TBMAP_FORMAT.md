@@ -245,9 +245,6 @@ The game makes simpler versions of a model of more than 1,000 triangles itself, 
 they differ by less than a pixel: there is no need to bring any. If all models together are too much for the graphics card's memory,
 the pictures and shapes that take most of it are made half as fine until they fit; none is left out.
 
-The game makes simpler versions of a model of more than 1,000 triangles itself, and draws those where the model is seen so small that
-they differ by less than a pixel: there is no need to bring any.
-
 ## Format 2: the level's own settings
 
 `"format": 2` and any of these; whatever is left out stays the base map's.
