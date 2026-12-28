@@ -1,6 +1,7 @@
 // ground_squares.cpp - the rewrite, family OURS_GROUND: what is asked of the ground (ground.h): which way it leans, whether it is
 // too steep to stand on, of what kind it is, and what stands nearest.
 #include "ground.h"
+#include "game/battle/maths/calculations.h"
 #include "game/battle/buddies/units.h"
 #include <algorithm>
 
@@ -25,21 +26,19 @@ constexpr s32 UPRIGHT_UNIT = 16;                // what one of ground_square::up
 constexpr s32 STRAIGHT_UP = 255 * UPRIGHT_UNIT; // the most it can say: then the direction leans nowhere
 constexpr u32 ANGLES = 1 << ground_square::ANGLE_BITS, ANGLE_UNIT = 4096 / ANGLES;
 
-Vector square_to(CPU* c, u32 the_square, Triangle which) {
+Vector square_to(u32 the_square, Triangle which) {
     const s32 up = ground_square::upright(the_square, which) * UPRIGHT_UNIT;
     if (up == STRAIGHT_UP) return {0, -up, 0};
-    const u32 ROUTINE_SQUARE_ROOT = ra(0x80023180u);   // (a number)
-    const s32 aside = (s32)shots::call_game(c, ROUTINE_SQUARE_ROOT, (u32)(shots::ONE * shots::ONE - up * up));
+    const s32 aside = maths::square_root(shots::ONE * shots::ONE - up * up);
     const s32 angle = (s32)((u32)(ground_square::shape(the_square) >> ground_square::ANGLE_SHIFT[which]) % ANGLES * ANGLE_UNIT);
     return {shots::sine(angle) * aside >> 12, -up, shots::cosine(angle) * aside >> 12};
 }
 
-void keep_direction(CPU* c, u32 the_square, Triangle which, s32 upwards, s32 x, s32 z) {
+void keep_direction(u32 the_square, Triangle which, s32 upwards, s32 x, s32 z) {
     const u32 most = shots::ONE - 1;
     ground_square::upright.set(the_square, which, (u8)(std::min((u32)upwards, most) / UPRIGHT_UNIT));
     if (!x && !z) return;
-    const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);      // (x, z) -> the angle of that direction
-    const u32 angle = shots::call_game(c, ROUTINE_ANGLE_OF, (u32)x, (u32)z) / ANGLE_UNIT % ANGLES;
+    const u32 angle = maths::angle_of(x, z) / ANGLE_UNIT % ANGLES;
     const u32 shift = ground_square::ANGLE_SHIFT[which];
     ground_square::shape.set(the_square, (u16)((ground_square::shape(the_square) & ~((ANGLES - 1) << shift)) | angle << shift));
 }
@@ -82,7 +81,7 @@ constexpr s32 TOO_STEEP = 880;
 void direction_at(CPU* c) {
     const s32 x = (s32)c->r[4], z = (s32)c->r[5];
     const u32 the_square = square(square_with(x, z));
-    write_vector(c->r[6], square_to(c, the_square, triangle_under(the_square, x, z)));
+    write_vector(c->r[6], square_to(the_square, triangle_under(the_square, x, z)));
 }
 
 // ENG 800A9858 (x, z): whether no one can stand there

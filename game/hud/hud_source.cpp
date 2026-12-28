@@ -30,6 +30,7 @@
 #include "game/recompiled/rec.h"
 #include "hud_views.h"
 #include "game/menus/hd_front.h"
+#include "game/menus/loading_screen.h"
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -120,6 +121,7 @@ void hud_src_text(u32 str) {
 
 // the list goes out (sched.cpp): which piece each packet is, while it is sent
 int hud_src_packet(u32 addr) {
+    loading_screen_list();
     if (hd_front_packet(addr) || hd_words_packet(addr)) return HUD_SRC_PAGE;
     for (Span& s : s_whole)
         if (!s.sent && addr >= s.lo && addr < s.hi) {

@@ -3,6 +3,7 @@
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
 #include "shots.h"
+#include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
 #include <cstdlib>
@@ -13,7 +14,6 @@ namespace {
 // ---- the game's routines used here, with what they take
 const u32 ROUTINE_POINTS_AT = ra(0x800725A4u);     // (a record, a thing): the record is to hear when the thing ends
 const u32 ROUTINE_NO_LONGER = ra(0x80074B50u);     // the same two: it need not any more
-const u32 ROUTINE_SQUARE_ROOT = ra(0x80023180u);   // (a number)
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
 const u32 ROUTINE_FIND_ON_LINE = ra(0x8006E120u);  // (kinds of thing, from where, to where, a thing to pass by): a thing or 0
 const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);     // (a body, where its middle comes)
@@ -39,7 +39,6 @@ constexpr u32 FIRE_11 = 11, VIOLET = 40, WIDE_68 = 68, DOWNWARDS = 76;
 u32 number_of(u32 the_shot) { return shot_type::number(shot::type(the_shot)) & 0xFFFF; }
 void hit(CPU* c, u32 one, u32 the_shot) { call_method(c, thing::routines(one), IS_HIT, one, the_shot); }
 void show(CPU* c, u32 which, u32 place_at) { call_game(c, ROUTINE_SHOW, which, place_at, 0); }
-
 
 void show_bolt(CPU* c, u32 from, u32 to, u32 width, u32 look, u32 unknown = 0) {
     const u32 effect = call_game(c, ROUTINE_NEW_SPARK);
@@ -75,12 +74,12 @@ u32 next_struck(CPU* c, u32 ray) {
 }
 
 // A leap uses up its length, and never less than this
-void use_up_range(CPU* c, u32 ray, u32 prey) {
+void use_up_range(u32 ray, u32 prey) {
     constexpr s32 SHORTEST = 500;
     const Vector here = get(shot::place, ray);
     const u32 its_body = prey + thing::BODY;
     const s32 x = apart(here.x, body::x(its_body)), y = apart(here.y, body::y(its_body)), z = apart(here.z, body::z(its_body));
-    const s32 length = (s32)call_game(c, ROUTINE_SQUARE_ROOT, (u32)(x * x + y * y + z * z));
+    const s32 length = maths::square_root(x * x + y * y + z * z);
     shot::range_left.set(ray, shot::range_left(ray) - std::max(length, SHORTEST));
 }
 
@@ -107,14 +106,14 @@ void show_hurt(CPU* c, u32 one) {
     };
     const u32 first = glow(42, 0x808080, 580, (u32)-1, 1);
     glow(3, 0xA04040, 500, 1, 2);
-    if (first) seen_effect::turn.set(first, (s16)(256 - (random_number(c) & 511)));
+    if (first) seen_effect::turn.set(first, (s16)(256 - (random_number() & 511)));
 }
 
 s32 life_left(u32 one) { return (s16)(thing::life(one) - thing::hurt(one)); }
 
 void strike(CPU* c, u32 ray, u32 prey) {
     const s32 life_before = life_left(prey);
-    use_up_range(c, ray, prey);
+    use_up_range(ray, prey);
     const u32 number = number_of(ray);
     show_leap(c, shot::place.at(ray, 0), prey + thing::BODY + body::POSITION, number);
     hit(c, prey, ray);
@@ -175,7 +174,7 @@ void turn_to_target(CPU* c, u32 beam) {
     const Vector here = get(shot::place, beam);
     const u32 its_body = unit::target(who) + thing::BODY;
     const Vector way = {apart(body::x(its_body), here.x), apart(body::y(its_body), here.y), apart(body::z(its_body), here.z)};
-    write_direction(c, way, shot::heading.at(beam, 0));
+    write_direction(way, shot::heading.at(beam, 0));
 }
 
 // The first thing on its way, 0 none
@@ -313,7 +312,7 @@ u32 step_ray(CPU* c) {
 
     const u32 prey = shot::prey(ray);                      // the game does not ask whether that was its end
     const Vector here = get(shot::place, ray);
-    write_direction(c, {apart(unit::x(prey), here.x), apart(unit::y(prey), here.y), apart(unit::z(prey), here.z)},
+    write_direction({apart(unit::x(prey), here.x), apart(unit::y(prey), here.y), apart(unit::z(prey), here.z)},
                     shot::heading.at(ray, 0));
     copy_place(shot::place.at(ray, 0), prey + thing::BODY + body::POSITION);
     return 1;

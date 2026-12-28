@@ -4,6 +4,7 @@
 // The frames count in the rules: a move ends when its last frame has been shown, and where the hands are says where the
 // crate is. Which frames a move has comes from its clip or gait (game_records.h), which a Buddy pack may have changed.
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
 #include "units.h"
 #include <initializer_list>
 
@@ -24,7 +25,6 @@ namespace {
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu);   // (-> a place) -> the ground's height there
 const u32 ROUTINE_WEAPON_READY = ra(0x80105A04u);    // (what is in a hand) -> not 0: it could shoot now
 const u32 ROUTINE_POSE = ra(0x800ADD90u);            // (a pose file, a frame, -> the first bone's matrix, which bones)
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
 const u32 POSE_FILES = ra(0x800BFFECu);              // -> each pose file in memory
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 
@@ -591,7 +591,7 @@ void unit_idle_move(CPU* c) {
     for (u32 part = 0; part < unit::PARTS; part++) unit::walk.set(buddy, part, 0);
     if (now && clip::flags(now) & clip::IDLE) return;
 
-    const u32 moves = unit_type::moves(unit::type(buddy)), number = call_game(c, ROUTINE_RANDOM);
+    const u32 moves = unit_type::moves(unit::type(buddy)), number = maths::random_number();
     const u32 idle_moves = moveset::clips(moves, moveset::IDLE);
     begin_idle(buddy, idle_moves ? find_clip(moves, number % idle_moves, moveset::IDLE) : 0);
 }

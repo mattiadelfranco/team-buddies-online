@@ -135,7 +135,7 @@ void jump_and_throw(const Task& task, bool towards_its_point) {
     if (!is_time_to_throw(task)) return;
     if (towards_its_point) {
         const Flat to = flat_at(task.of_mind + mind::POINT);
-        walk_along(task.c, task.buddy, way_between_on_a_small_map(flat_at(place_of(task.buddy)), to));
+        walk_along(task.buddy, way_between_on_a_small_map(flat_at(place_of(task.buddy)), to));
     }
     press(task.buddy, unit::USE_BUTTON);
 }
@@ -153,10 +153,10 @@ void act(const Task& task) {
         return walk_past(task.c, task.of_mind, task.its_crate);
     case WALK_UP_TO_CRATE:
         release_pad(task.of_mind);
-        return walk_to(task.c, task.buddy, task.its_crate);
+        return walk_to(task.buddy, task.its_crate);
     case THROW_AT_CRATE:
         release_pad(task.of_mind);
-        walk_to(task.c, task.buddy, task.its_crate);
+        walk_to(task.buddy, task.its_crate);
         press(task.buddy, THROW_BUTTON);
         break;
     case FIND_TOY: find_toy(task); break;

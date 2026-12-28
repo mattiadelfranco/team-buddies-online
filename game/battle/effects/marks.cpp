@@ -295,7 +295,7 @@ void begin_glow(CPU* c, u32 mark, u32 whom, const Glow& glow, u32 offset_at) {
     }
     if (glow.begins_anywhere && glow.first_look != glow.last_look) {
         const u32 pictures = glow::last_look(mark) - glow::first_look(mark);
-        seen_effect::look.set(mark, (u8)(glow.first_look + ((random_number(c) & 0xFFF) * pictures >> 12)));
+        seen_effect::look.set(mark, (u8)(glow.first_look + ((random_number() & 0xFFF) * pictures >> 12)));
     }
     seen_effect::turn.set(mark, 0);
 }

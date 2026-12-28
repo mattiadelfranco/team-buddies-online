@@ -40,7 +40,7 @@ s32 radius_of(u32 the_body);               // how far it reaches along the groun
 s16 top_of(u32 the_body);                  // how high its highest place is, up is negative; 0 for a line and without a shape,
 s16 bottom_of(u32 the_body);               // and its lowest: 0 for a line, its middle without a shape
 void make_new(u32 the_body);               // a ball of no size, no one's
-void set_box(CPU* c, u32 box, u32 width, u32 height, u32 depth);
+void set_box(u32 box, u32 width, u32 height, u32 depth);
 // v turned as the body's thing is
 inline Vector turned_like_its_thing(u32 the_body, const Vector& v) {
     return shots::turned(thing::turned, body::thing(the_body), v, {0, 0, 0});
@@ -50,7 +50,7 @@ constexpr u32 WITHIN_X = 1, WITHIN_Y = 2, WITHIN_Z = 4;
 constexpr u32 ALONG_THE_GROUND = WITHIN_X | WITHIN_Z;
 u32 what_holds(u32 whole, u32 place, bool look_at_parts, u32 answer_of_line);
 constexpr u32 INSIDE = ALONG_THE_GROUND | WITHIN_Y;
-Line line_between(CPU* c, const Vector& from, const Vector& to);
+Line line_between(const Vector& from, const Vector& to);
 Line line_of(u32 the_body);                // that of a body of shape LINE
 
 // ---- whether two bodies touch, one routine for each two shapes; the order of the two does not matter
@@ -60,7 +60,7 @@ bool ball_touches_box(u32 ball, u32 box);
 bool pillar_touches_pillar(u32 one, u32 other);
 bool pillar_touches_box(u32 pillar, u32 box);
 bool box_touches_box(u32 one, u32 other);                           // physics_touch_boxes.cpp
-bool line_touches_ball(CPU* c, const Line& line, u32 ball);         // physics_touch_line.cpp
+bool line_touches_ball(const Line& line, u32 ball);         // physics_touch_line.cpp
 Vector mistaken_way_aside(const Vector& way, const Vector& direction);   // `way` without its part along the direction, almost
 bool line_touches_pillar(CPU* c, const Line& line, u32 pillar);
 bool line_touches_box(const Line& line, u32 box, u32 write_place_at);   // where it enters the box, unless that is 0

@@ -5,7 +5,7 @@ A rock is a block with a few flat sides (Stone), its edges soft. A mushroom is a
 import math
 
 from shapes.nature_parts import Stone, at_height, bough, bows, hole, limb, round_thing, side, sized, spot
-from shapes.palette import CARROT, EYE, FUNGI, EYE_GLINT, GREY_ROCK, ROCK, SNOW, SOIL, SPADE, SPADE_GRIP, SPADE_WOOD, flat
+from shapes.palette import CARROT, EYE, EYE_GLINT, FUNGI, GREY_ROCK, ROCK, SNOW, SOIL, SPADE, SPADE_GRIP, SPADE_WOOD, flat
 from shapes.solid import MIDDLE, part, rod
 
 UPRIGHT = ((0, 1, 0.025), (-1, 0, 0), (0, 0.025, -1))  # how these meshes lie: they lean a little

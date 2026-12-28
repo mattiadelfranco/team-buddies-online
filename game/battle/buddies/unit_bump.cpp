@@ -1,6 +1,7 @@
 // unit_bump.cpp - the rewrite's units family: what a unit's body is in after its step. It comes to stand on that thing
 // or is put back beside it, and lands on another unit's head to that one's harm.
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/calculations.h"
 #include "units.h"
 
 namespace {
@@ -13,7 +14,6 @@ const u32 ROUTINE_OPEN_CRATE = ra(0x800E6CB4u);      // (a crate, who opened it)
 const u32 ROUTINE_SET_TOUCHED = ra(0x80075788u);     // (a unit, a thing or 0): unit::touched, with its ties
 const u32 ROUTINE_ROLL_OVER = ra(0x800787D4u);       // (a unit, whom it comes down on): the push both take from it
 const u32 ROUTINE_SLIDE_OFF = ra(0x8009205Cu);       // (scenery, -> a place on it, -> the speed to add to, -> the speed it has)
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);        // (x, z) -> the angle of that direction
 const u32 ROUTINE_EDGE_AT = ra(0x80080F24u);         // (a body, an angle) -> how far its edge is from its middle that way
 const u32 ROUTINE_BODY_FOLLOWS = ra(0x80081BE8u);    // (a unit): its body goes where it is
 const u32 ROUTINE_TIE = ra(0x800725A4u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
@@ -128,7 +128,7 @@ void slide_off(CPU* c, u32 buddy, u32 thing) {
 // It comes to touch the thing from the side it is on; where that is off the map, from the next side that is not
 void put_beside(CPU* c, u32 buddy, u32 other_body) {
     clear_vector(unit::thrown_x.at(buddy));
-    u32 angle = call_game(c, ROUTINE_ANGLE_OF, (u32)(unit::x(buddy) - body::x(other_body)), (u32)(unit::z(buddy) - body::z(other_body)));
+    u32 angle = maths::angle_of(unit::x(buddy) - body::x(other_body), unit::z(buddy) - body::z(other_body));
     const u32 its_way = (u32)(s32)(s16)angle;
     s32 apart = (s32)call_game(c, ROUTINE_EDGE_AT, other_body, its_way);
     apart += (s32)call_game(c, ROUTINE_EDGE_AT, buddy + unit::BODY, its_way) + GAP;

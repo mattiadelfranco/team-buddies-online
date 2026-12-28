@@ -1,25 +1,25 @@
 """Trees, palms, cactuses. A crown and its trunk are two parts; a tree that has burnt down is a stump, which many kinds share.
 
 Three sizes of one kind are one model, larger or smaller. The trees with fruit share their meshes too: which fruit is on one, the
-name of its model says ("named").
+name of its model says (`only`).
 """
 import math
 
 from shapes.nature_parts import (at_height, bough, bows, broad_leaf, button, drape, flower, hat, length, on_the_way, round_thing, side, sized, spot_on, tile,
                                  wrapped)
 from shapes.palette import (APPLE, BLOSSOM, BLOSSOM_DEEP, CACTUS, CHARRED, CUT_WOOD, FIR, FLOWER_HEART, INK, LEAVES, LEAVES_PALE, LEMON, LOG, PALM_EDGE, PALM_LEAF, PALM_WOOD,
-                            PETAL, SNOW, WILLOW, WILLOW_DEEP, WOOD, flat)
+                            PETAL, SNOW, WILLOW, WILLOW_DEEP, TRUNK, flat)
 from shapes.solid import MIDDLE, part, rounded, slab, turned_on
 
 UPRIGHT = ((0, 1, 0.025), (-1, 0, 0), (0, 0.025, -1))  # how the meshes of what grows lie: they lean a little
 TURN = math.tau
 
 
-def grown(mesh, height, pieces, **named):
-    return part(mesh, (0, height, 0) if isinstance(height, int) else height, pieces, turn=UPRIGHT, **named)
+def grown(mesh, height, pieces, **only):
+    return part(mesh, (0, height, 0) if isinstance(height, int) else height, pieces, turn=UPRIGHT, **only)
 
 
-def trunk(height, foot, top, look=WOOD):
+def trunk(height, foot, top, look=TRUNK):
     """Up into the crown a little, so that nothing shows between the two"""
     return bough(look, [((0, 0, 0), foot), ((0, height * 0.45, 4), (foot + top) / 2 * 0.94), ((0, height + 20, 8), top)], 14, 0)
 
@@ -77,8 +77,8 @@ def fruit_tree(size, trunk_mesh, crown_mesh):
     base = round(560 * size)
     parts = {"trunk": grown(trunk_mesh, 0, sized([trunk(560, 192, 118)], size))}
     for name, on in (("apples", fruit(APPLE)), ("lemons", fruit(LEMON)), ("flowers", flowers())):
-        named = {"apples": "APPL", "lemons": "LEMO", "flowers": "FLOW"}[name]
-        parts["crown with " + name] = grown(crown_mesh, base, sized([round_thing(LEAVES, (0, 0, 13), CROWN_WITH_FRUIT, 24), *on], size), named=(CROWN_AFTER_NAME - len("INF_TREE_"), named))
+        letters = {"apples": "APPL", "lemons": "LEMO", "flowers": "FLOW"}[name]
+        parts["crown with " + name] = grown(crown_mesh, base, sized([round_thing(LEAVES, (0, 0, 13), CROWN_WITH_FRUIT, 24), *on], size), only=(letters, CROWN_AFTER_NAME - len("INF_TREE_")))
     return parts
 
 
@@ -88,7 +88,7 @@ def fir(size, mesh):
     needles = side([(296, 90), (455, 272), (800, 262), (1440, 10)], 60, 3)
     snow = at_height(needles, 760)
     return {"tree": grown(mesh, 0, sized([
-        round_thing(WOOD, (0, 0, 4), foot, 14), wrapped(flat(SNOW), (0, 0, 4), foot, lambda a: at_height(foot, 14), bows(6, 0.36, -0.14, 1), columns=36),
+        round_thing(TRUNK, (0, 0, 4), foot, 14), wrapped(flat(SNOW), (0, 0, 4), foot, lambda a: at_height(foot, 14), bows(6, 0.36, -0.14, 1), columns=36),
         round_thing(FIR, (0, 0, 10), needles, 18), wrapped(flat(SNOW), (0, 0, 10), needles, bows(6, snow, 0.12, 0.8), lambda a: 1)], size))}
 
 
@@ -98,7 +98,7 @@ def japanese(trunk_mesh, crown_mesh, at, crown, top, foot, lean, hangs):
     is under the crown's edge, made of these measures and the crown's line"""
     (x, z), floor, low, high, wide = crown
     line = drape([(low - 30, wide), (low + (high - low) * 0.8, wide * 0.62), (high, wide * 0.2)], wide * 0.3, 3)
-    stem = bough(WOOD, [((0, 0, 0), foot), ((lean[0] * 0.4, top * 0.5, lean[1] * 0.4), foot * 0.72), ((lean[0], top + 60, lean[1]), foot * 0.5)], 12, 0)
+    stem = bough(TRUNK, [((0, 0, 0), foot), ((lean[0] * 0.4, top * 0.5, lean[1] * 0.4), foot * 0.72), ((lean[0], top + 60, lean[1]), foot * 0.5)], 12, 0)
     return {"trunk": grown(trunk_mesh, 0, [stem]), "crown": grown(crown_mesh, at, hangs((x, z), floor, low, high, wide, line))}
 
 
@@ -216,7 +216,7 @@ def stump(size, height, foot, top):
     """Burnt: dark from above, in points"""
     line = side([(0, foot), (height, top)], 12)
     middle = at_height(line, height * 0.5)
-    pieces = [round_thing(WOOD, (0, 0, 2), line, 14), wrapped(flat(CHARRED), (0, 0, 2), line, bows(7, middle, 0.1, 1), lambda a: 1, 4, 42)]
+    pieces = [round_thing(TRUNK, (0, 0, 2), line, 14), wrapped(flat(CHARRED), (0, 0, 2), line, bows(7, middle, 0.1, 1), lambda a: 1, 4, 42)]
     return sized(pieces, size)
 
 
