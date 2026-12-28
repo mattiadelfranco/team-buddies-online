@@ -18,6 +18,13 @@ inline u32 unit_type_of(u32 number) { return mem_read32(UNIT_TYPES + number * 4)
 const u32 FIRST_UNIT_POSES = ra(0x800BCB1Cu);      // those of the moves file
 const u32 FIRST_WEAPON_POSES = ra(0x800BCB24u);
 
+inline void copy_words(u32 to, u32 from, u32 bytes) {
+    for (u32 i = 0; i < bytes; i += 4) mem_write32(to + i, mem_read32(from + i));
+}
+
+// ---- the picture of a part of a model: 0 none; and its colours, 0 without (models_meshes.cpp)
+void put_picture(u32 part, u32 picture, u32 palette);
+
 // ---- the lists of all clips and gaits (models_clips.cpp)
 u32 take_clip();                                   // -> one that was free, with nothing after it
 u32 take_gait();

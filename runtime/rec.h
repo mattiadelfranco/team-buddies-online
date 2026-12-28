@@ -111,7 +111,7 @@ enum : u32 {
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS | OURS_SPECIES | OURS_START;
+    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS | OURS_SPECIES | OURS_GROUND | OURS_START;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
@@ -413,39 +413,40 @@ REC_API bool unit_type_measure(CPU* c);
 
 // OURS_AI: how the computer's Buddies think and what they are told to do (recomp/ai.inc, runtime/ai_*.cpp)
 // its routines:
-REC_API bool ai_sense_vote(CPU* c);
-REC_API bool ai_sense_most(CPU* c);
-REC_API bool ai_senses_ready(CPU* c);
-REC_API bool ai_mind_construct_fresh(CPU* c);
-REC_API bool ai_mind_start(CPU* c);
-REC_API bool ai_mind_think(CPU* c);
-REC_API bool ai_mind_choose(CPU* c);
-REC_API bool ai_mind_enter_state(CPU* c);
-REC_API bool ai_mind_give_order(CPU* c);
-REC_API bool ai_mind_give_order_about(CPU* c);
-REC_API bool ai_mind_drop_order(CPU* c);
-REC_API bool ai_mind_construct(CPU* c);
-REC_API bool ai_mind_destroy(CPU* c);
-REC_API bool ai_mind_attach(CPU* c);
-REC_API bool ai_mind_forget_all(CPU* c);
-REC_API bool ai_mind_forget_thing(CPU* c);
-REC_API bool ai_mind_release_pad(CPU* c);
-REC_API bool ai_mind_reach(CPU* c);
-REC_API bool ai_mind_blast_radius(CPU* c);
-REC_API bool ai_mind_path_next(CPU* c);
-REC_API bool ai_mind_path_take(CPU* c);
-REC_API bool ai_mind_path_add(CPU* c);
-REC_API bool ai_mind_path_clear(CPU* c);
-REC_API bool ai_mind_path_goes_through(CPU* c);
-REC_API bool ai_mind_pain_now(CPU* c);
-REC_API bool ai_mind_feel_pain(CPU* c);
-REC_API bool ai_mind_set_point(CPU* c);
-REC_API bool ai_mind_weapon_word_184(CPU* c);
+REC_API u32 ai_sense_vote(CPU* c);
+REC_API u32 ai_sense_most(CPU* c);
+REC_API void ai_senses_ready(CPU* c);
+REC_API u32 ai_mind_construct_fresh(CPU* c);
+REC_API void ai_mind_start(CPU* c);
+REC_API void ai_mind_think(CPU* c);
+REC_API u32 ai_mind_choose(CPU* c);
+REC_API void ai_mind_enter_state(CPU* c);
+REC_API void ai_mind_give_order(CPU* c);
+REC_API void ai_mind_give_order_about(CPU* c);
+REC_API void ai_mind_drop_order(CPU* c);
+REC_API u32 ai_mind_construct(CPU* c);
+REC_API void ai_mind_destroy(CPU* c);
+REC_API void ai_mind_attach(CPU* c);
+REC_API void ai_mind_forget_all(CPU* c);
+REC_API void ai_mind_forget_thing(CPU* c);
+REC_API void ai_mind_release_pad(CPU* c);
+REC_API u32 ai_mind_reach(CPU* c);
+REC_API u32 ai_mind_blast_radius(CPU* c);
+REC_API u32 ai_mind_path_next(CPU* c);
+REC_API u32 ai_mind_path_take(CPU* c);
+REC_API u32 ai_mind_path_add(CPU* c);
+REC_API void ai_mind_path_clear(CPU* c);
+REC_API u32 ai_mind_path_goes_through(CPU* c);
+REC_API u32 ai_mind_pain_now(CPU* c);
+REC_API void ai_mind_feel_pain(CPU* c);
+REC_API void ai_mind_set_point(CPU* c);
+REC_API u32 ai_mind_weapon_word_184(CPU* c);
 enum : u32 { // the things a mind watches, by where their link is in its record (mind, game_records.h)
     AI_WATCH_FRIEND = 200, AI_WATCH_CRATE = 204, AI_WATCH_ENEMY = 208, AI_WATCH_ITEM = 220, AI_WATCH_ATTACKER = 224,
     AI_WATCH_VEHICLE = 228, AI_WATCH_OTHER_CRATE = 232, AI_WATCH_THING_244 = 244, AI_WATCH_THING_248 = 248
 };
-REC_API bool ai_mind_watch(CPU* c, u32 link);
+REC_API void ai_mind_watch(CPU* c, u32 link);
+template <u32 link> static inline void ai_mind_watch(CPU* c) { ai_mind_watch(c, link); }
 REC_API u32 ai_goals_make_list(CPU* c);
 REC_API u32 ai_goals_take_battle_memory(CPU* c);
 REC_API void ai_goals_clear_list(CPU* c);
@@ -893,6 +894,7 @@ REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
 
+REC_API void words_make_ready(CPU* c);       // battle_load.cpp
 REC_API void level_lay_out(CPU* c);          // level_layout.cpp, and the next three
 REC_API void crate_zone_rows_read(CPU* c);
 REC_API void level_hidden_toys_read(CPU* c);
@@ -1136,6 +1138,7 @@ REC_API void whole_step(CPU* c);
 // its routines (recomp/view.inc, runtime/view_*.cpp):
 namespace view_ours {
 REC_API void set_matrices(CPU* c);
+REC_API void share_out_screen(CPU* c);
 REC_API void set_picture(CPU* c);
 REC_API void cut_to_screen(CPU* c);
 REC_API void set_sides(CPU* c);
@@ -1159,7 +1162,8 @@ REC_API void step_motors(CPU* c);
 REC_API u32 keep_to_lesson(CPU* c);
 }
 
-// OURS_LISTS: the lists the things of a battle are kept in, who watches whom, what all things have, and the toys
+// OURS_LISTS: the lists the things of a battle are kept in, who watches whom, what all things have, the toys,
+// and the models they are drawn as;
 // its routines (recomp/lists.inc, runtime/lists_*.cpp):
 namespace lists {
 REC_API void forget_rows(CPU* c);
@@ -1200,6 +1204,28 @@ REC_API void toys_share_icons(CPU* c);
 REC_API void toys_read_names(CPU* c);
 REC_API void toy_tell_name(CPU* c);
 REC_API u32 toy_find(CPU* c);
+REC_API u32 models_read(CPU* c);
+REC_API u32 model_copy(CPU* c);
+REC_API u32 model_add(CPU* c);
+REC_API u32 model_find(CPU* c);
+REC_API u32 model_named(CPU* c);
+REC_API u32 model_number_named(CPU* c);
+REC_API void models_make_row(CPU* c);
+REC_API void models_fill_row(CPU* c);
+REC_API void model_change_colours(CPU* c);
+REC_API void mesh_change_colours(CPU* c);
+REC_API void figures_make_ready(CPU* c);
+REC_API u32 figure_new(CPU* c);
+REC_API void figure_end(CPU* c);
+REC_API void figure_set_model(CPU* c);
+REC_API void figures_begin_program(CPU* c);
+REC_API u32 poses_keep(CPU* c);
+REC_API void bones_take_pose(CPU* c);
+REC_API void pose_of_bone(CPU* c);
+REC_API void bones_make_ready(CPU* c);
+REC_API u32 bones_new(CPU* c);
+REC_API void bones_end(CPU* c);
+REC_API void bones_begin_program(CPU* c);
 }
 
 // OURS_SPECIES: the units that are more than a plain Buddy: some of the Buddies, and the animals
