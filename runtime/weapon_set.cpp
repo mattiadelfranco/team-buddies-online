@@ -79,6 +79,8 @@ struct Toy {
     std::string name[3];
     bool fresh = false;         // a new toy
     std::vector<u32> picture;   // "icon_png": its own picture for the HD look, ICON_SIDE squared, colours times alpha; empty none
+    Powerup powerup;            // it gives this one of the set's power-ups, no weapon
+    int like = -1;              // and has the picture of this toy, one of the game's power-ups
 };
 const int ICON_SIDE = 64;
 const size_t ICON_BYTES = 16 * 1024;
@@ -225,8 +227,12 @@ bool read_picture(const tbmap::Json& v, std::vector<u32>& out) {
     return true;
 }
 
-// "toys": the toys a set changes. Only the game's weapon toys can be changed (weapon_set_toys), to another weapon.
-bool read_toys(const tbmap::Json* list, Toys& out, std::string& err) {
+// the game's toys that are power-ups; 82 is a weapon, 84 the rubbish of a mission
+bool powerup_toy(int id) { return id >= 62 && id <= 83 && id != 82; }
+
+// "toys": the toys a set changes. One of the game's weapon toys can be another weapon (weapon_set_toys); any toy can give
+// one of the set's power-ups.
+bool read_toys(const tbmap::Json* list, const std::map<int, Powerup>& powerups, Toys& out, std::string& err) {
     if (!list) return true;
     if (list->kind != tbmap::Json::OBJ) { err = "\"toys\" is not an object"; return false; }
     static const char* const k_names[3] = {"name_en", "name_it", "name_es"};
@@ -245,6 +251,13 @@ bool read_toys(const tbmap::Json* list, Toys& out, std::string& err) {
             if (name == "weapon") {
                 toy.weapon = !whole || v.num < 0 || v.num >= WEAPONS + NEW ? -1 : place_of((int)v.num, WEAPONS, k_new_weapons);
                 if (toy.weapon < 0) { err = "toys " + key + ": \"weapon\" must be a weapon's number, from 0 to 92"; return false; }
+            } else if (name == "powerup") {
+                const auto p = whole ? powerups.find((int)v.num) : powerups.end();
+                if (p == powerups.end()) { err = "toys " + key + ": \"powerup\" is not one of \"powerups\""; return false; }
+                toy.powerup = p->second;
+            } else if (name == "like") {
+                if (!whole || !powerup_toy((int)v.num)) { err = "toys " + key + ": \"like\" must be one of the game's power-up toys, 62 to 81 or 83"; return false; }
+                toy.like = (int)v.num;
             } else if (name == "icon") {
                 if (!whole || v.num < 36 || v.num > 62) { err = "toys " + key + ": \"icon\" must be a whole number from 36 to 62"; return false; }
                 toy.icon = (int)v.num;
@@ -257,7 +270,11 @@ bool read_toys(const tbmap::Json* list, Toys& out, std::string& err) {
                 toy.name[lang] = v.str;
             } else { err = "toys " + key + ": no field \"" + name + "\""; return false; }
         }
-        if (toy.fresh && (toy.weapon < 0 || toy.name[0].empty())) { err = "toys " + key + ": a new toy needs \"weapon\" and \"name_en\""; return false; }
+        const bool gives = !toy.powerup.empty();
+        if (toy.fresh && ((toy.weapon < 0 && !gives) || toy.name[0].empty())) { err = "toys " + key + ": a new toy needs \"weapon\" or \"powerup\", and \"name_en\""; return false; }
+        if (gives && (toy.weapon >= 0 || toy.icon >= 0)) { err = "toys " + key + ": with \"powerup\" it has no \"weapon\" and no \"icon\""; return false; }
+        if (gives && toy.like < 0 && !powerup_toy(at)) { err = "toys " + key + ": with \"powerup\" it needs \"like\""; return false; }
+        if (!gives && toy.like >= 0) { err = "toys " + key + ": \"like\" goes with \"powerup\""; return false; }
         out[at] = toy;
     }
     return true;
@@ -272,9 +289,11 @@ bool read_numbers(const std::vector<u8>& numbers, Changes& weapons, Changes& sho
     if (!colors) colors = &plain;
     tbmap::Json w;
     if (!tbmap::json_read(std::string(numbers.begin(), numbers.end()), w) || w.kind != tbmap::Json::OBJ) { err = "weapons.json is not JSON"; return false; }
-    return read_records(w.get("weapons"), k_weapon, sizeof k_weapon / sizeof k_weapon[0], WEAPONS, k_new_weapons, "weapons", weapons, err, colors) &&
+    std::map<int, Powerup> powerups;
+    return powerups_read(w.get("powerups"), powerups, err) &&
+           read_records(w.get("weapons"), k_weapon, sizeof k_weapon / sizeof k_weapon[0], WEAPONS, k_new_weapons, "weapons", weapons, err, colors) &&
            read_records(w.get("shots"), k_shot, sizeof k_shot / sizeof k_shot[0], SHOTS, k_new_shots, "shots", shots, err) && children_end(shots, err) &&
-           read_toys(w.get("toys"), *toys, err);
+           read_toys(w.get("toys"), powerups, *toys, err);
 }
 
 bool read_set(const std::vector<u8>& bytes, Changes& weapons, Changes& shots, std::string& name, std::string& err,
@@ -452,10 +471,19 @@ void weapon_set_toys(CPU* c) {
     const u32 count = mem_read32(c->r[4]);
     for (const auto& [id, toy] : *toys) {
         const u32 at = c->r[4] + 4 + 12 * (u32)id;
+        if (toy.like >= 0 && (u32)id < count && (u32)toy.like < count)   // class, number in it and picture of the power-up it is like
+            for (u32 i = 0; i < 12; i += 4) mem_write32(at + i, mem_read32(c->r[4] + 4 + 12 * (u32)toy.like + i));
         if ((u32)id >= count || mem_read32(at) != 2) continue;   // 2: a weapon; the new toys' places are weapons' too
         if (toy.weapon >= 0) mem_write32(at + 4, (u32)toy.weapon);
         if (toy.icon >= 0) mem_write32(at + 8, (u32)toy.icon);
     }
+}
+
+std::map<int, PowerupToy> weapon_set_powerups() {
+    std::map<int, PowerupToy> out;
+    if (const Toys* toys = toys_now())
+        for (const auto& [id, toy] : *toys) if (!toy.powerup.empty()) out[id] = {toy.powerup, toy.like >= 0 ? toy.like : id};
+    return out;
 }
 
 // The end of ENG 800742E8, which gives the toys of the battle their names in the game's language, 32 bytes each
