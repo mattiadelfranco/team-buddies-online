@@ -35,6 +35,8 @@ constexpr s16 TOY_SPEED = 64, TOY_JET_PACK = 69, TOY_ROCKET_BOOTS = 70, TOY_PHRE
 const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);  // (x, z) -> the angle of that direction
 const u32 ROUTINE_GROUND_AT = ra(0x800AC6C4u); // (-> a place) -> the kind of ground there, with flags above it
 
+const u32 ROUTINE_INVERSE_ROOT = ra(0x80022BACu); // (n, -> factor, -> shift) -> -1 if n is 0
+
 s32 steered_angle(CPU* c, u32 buddy) {
     const u32 angle = call_game(c, ROUTINE_ANGLE_OF, (u32)(s32)unit::walk_x(buddy), (u32)(s32)unit::walk_z(buddy));
     return (s32)angle & ANGLE_MASK;
@@ -83,7 +85,18 @@ u32 speed_by_hands(u32 buddy) {
 
 }  // namespace
 
-// ---------------------------------------------------------------- what the unit's step uses too (units.h)
+// ---------------------------------------------------------------- what the other files use too (units.h)
+InverseRoot inverse_root(CPU* c, u32 number) {
+    constexpr u32 ROOM = 8;                          // on the stack, for the two answers
+    c->r[29] -= ROOM;
+    const u32 factor_at = c->r[29], shift_at = factor_at + 4;
+    c->r[6] = shift_at;
+    const bool found = (s32)call_game(c, ROUTINE_INVERSE_ROOT, number, factor_at) >= 0;
+    const InverseRoot root = {(s32)mem_read32(factor_at), mem_read32(shift_at) & 31};
+    c->r[29] += ROOM;
+    return found ? root : InverseRoot{0, 0};
+}
+
 u32 top_speed_of(u32 buddy) {
     u32 speed = speed_by_hands(buddy);
     if (unit::buttons_held(buddy) & unit::WALK_SLOWLY) speed /= 2;

@@ -171,9 +171,11 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     effects and 200 small ones (battle_lists.cpp)
 // 54: a weapon set gives a weapon a model with a picture on it ("hd_textured"), which a machine before that refuses
 // 55: a toy of a weapon set can have a picture of its own ("icon_png"): a set with one is refused by the builds before
-// 56: several weapon sets on at once become one (weapon_set_init), and the new weapons of a set that is not a level's come
+// 56: with the extended limits the CPU is twice as fast as it was while the battle runs (sched.cpp)
+// 57: a weapon set has power-ups made of effects, and toys that give them ("powerups", powerup_set.cpp)
+// 58: several weapon sets on at once become one (weapon_set_init), and the new weapons of a set that is not a level's come
 //     from the battle's piles of two crates and of four in a square (weapon_set_battle_toys)
-const u16 PROTO = 56; // 4: the frames of a load take no input (netplay_sync);
+const u16 PROTO = 58; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

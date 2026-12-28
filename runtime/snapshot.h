@@ -1,0 +1,86 @@
+// snapshot.h - a battle as bytes: everything the emulated console holds, kept so that it can be put back.
+//
+// Each module of the console has a function that goes through its state value by value (cpu_snap, mem_snap...). The
+// same function saves and loads: it hands every value to a Snap, which copies it out of the module when saving and
+// back into it when loading. One list of values for both directions, so the two can never disagree.
+//
+// A snapshot is taken and put back at one moment only, the fixed point: the match is about to run a step of its rules
+// (online_view.cpp, view_match_step). The game's own code is then always in the same place, so nothing of the host's
+// stack has to be kept: putting a snapshot back there is the battle going on from the step the snapshot was taken at.
+// It can be put back only in the battle it was taken in (same program, same level loaded, same teams).
+//
+// Not kept: the memory cards (a battle does not use them), a custom level's own song (it plays on from where it is),
+// what the sound device still has to play, the notes for fine screen positions (they are checked against the value
+// before use). What is seen comes back with the picture memory.
+#pragma once
+#include "psx.h"
+#include <deque>
+#include <type_traits>
+#include <vector>
+
+struct Snap {
+    std::vector<u8>& bytes;
+    const bool loading;
+    size_t next = 0;    // loading: where the next value is read
+    bool ok = true;     // loading: false once the bytes ran out or a section was not the one expected
+
+    Snap(std::vector<u8>& the_bytes, bool is_loading) : bytes(the_bytes), loading(is_loading) {}
+
+    // size bytes at data: written to the snapshot, or read back from it
+    void raw(void* data, size_t size);
+
+    // one value, or an array of them, that is plain bytes (no pointer, no container)
+    template <class T> void value(T& v) {
+        static_assert(std::is_trivially_copyable<T>::value && !std::is_pointer<T>::value, "plain bytes only");
+        raw(&v, sizeof v);
+    }
+
+    // a row of plain values whose length changes
+    template <class T> void list(std::vector<T>& v) {
+        static_assert(std::is_trivially_copyable<T>::value && !std::is_pointer<T>::value, "plain bytes only");
+        u32 count = (u32)v.size();
+        value(count);
+        if (loading) {
+            if (!ok || (size_t)count * sizeof(T) > bytes.size() - next) { ok = false; return; }
+            v.resize(count);
+        }
+        if (count) raw(v.data(), (size_t)count * sizeof(T));
+    }
+
+    template <class T> void queue(std::deque<T>& d) {
+        std::vector<T> row(d.begin(), d.end());
+        list(row);
+        if (loading && ok) d.assign(row.begin(), row.end());
+    }
+
+    // four letters before a module's values: loading stops at the first module whose letters are not there
+    void section(const char* four_letters);
+};
+
+// each module's values, in the order they are kept
+void cpu_snap(Snap& s);
+void mem_snap(Snap& s);
+void sched_snap(Snap& s);   // the events, interrupts, timers and DMA
+void gte_snap(Snap& s);
+void sio_snap(Snap& s);
+void bios_snap(Snap& s);
+void spu_snap(Snap& s);
+void gpu_snap(Snap& s);
+void cd_snap(Snap& s);
+void mdec_snap(Snap& s);
+void pad_tape_snap(Snap& s); // test harness: where a played file of pads is
+
+// True while the match is at its fixed point: only then do the two below work.
+bool snapshot_possible();
+// The battle as it is now, into bytes (what they held before is dropped). False: not at the fixed point.
+bool snapshot_save(std::vector<u8>& bytes);
+// The battle as the bytes have it. False: not at the fixed point, or the bytes are not a snapshot of this program;
+// the battle is then left as it was only if the bytes were refused before the first value (their head).
+bool snapshot_load(std::vector<u8>& bytes);
+// online_view.cpp, first thing in view_match_step: the fixed point lasts until that function returns.
+// TB_SNAP_TEST="step,steps" (test harness) takes a snapshot at that step and puts it back so many steps later: the
+// battle then plays those steps a second time, and tools/same_run.py --snapshot tells whether it played them the same.
+struct SnapshotFixedPoint {
+    SnapshotFixedPoint();
+    ~SnapshotFixedPoint();
+};

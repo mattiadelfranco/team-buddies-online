@@ -1,5 +1,6 @@
 // spu.cpp - Sound Processing Unit: 24 ADPCM voices, ADSR, reverb, CD audio mixing.
 #include "psx.h"
+#include "snapshot.h"
 #include <algorithm>
 #include <cmath>
 
@@ -403,4 +404,24 @@ void spu_dma_read(u8* dst, u32 bytes) {
         dst[i + 1] = (u8)(v >> 8);
         s_xfer_addr = (s_xfer_addr + 2) & 0x7FFFF;
     }
+}
+
+// snapshot.h: the sound chip: its memory, its registers and where each of its 24 voices is in its sample
+void spu_snap(Snap& s) {
+    s.section("SPU ");
+    s.value(s_ram);
+    s.value(s_reg);
+    s.value(s_v);
+    s.value(s_endx);
+    s.value(s_xfer_addr);
+    s.value(s_capture_pos);
+    s.value(s_noise);
+    s.value(s_noise_cnt);
+    s.value(s_rev_addr);
+    s.value(s_rev_l_in);
+    s.value(s_rev_r_in);
+    s.value(s_rev_out_l);
+    s.value(s_rev_out_r);
+    s.value(s_rev_phase);
+    s.value(s_irq_flag);
 }

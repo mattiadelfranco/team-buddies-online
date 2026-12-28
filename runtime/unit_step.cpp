@@ -16,7 +16,6 @@ constexpr s32 KEPT_SLIDING = 125, KEPT_OVER_GROUND = 625; // those two speeds as
 constexpr s32 WHOLE = 4096;                          // a share: all of it
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_INVERSE_ROOT = ra(0x80022BACu);    // (n, -> factor, -> shift) -> -1 if n is 0; 4096 / root of n = factor >> shift
 const u32 ROUTINE_NEW_EDGE_GLOW = ra(0x800843E4u);   // () -> a free place for the glow, 0 none
 const u32 ROUTINE_SHOW_EDGE_GLOW = ra(0x80087264u);  // (the place, x, y, z, its size)
 constexpr u32 EDGE_GLOW_SIZE = 1024;
@@ -41,16 +40,8 @@ void set_speed(u32 buddy, Flat speed) {
 
 // The same direction with a length of 4096
 Flat direction_of(CPU* c, Flat way) {
-    constexpr u32 ROOM = 8;                          // on the stack, for the two answers
-    c->r[29] -= ROOM;
-    const u32 factor_at = c->r[29], shift_at = factor_at + 4;
-    c->r[6] = shift_at;
-    const s32 found = (s32)call_game(c, ROUTINE_INVERSE_ROOT, (u32)dot(way, way), factor_at);
-    const s32 factor = (s32)mem_read32(factor_at);
-    const u32 shift = mem_read32(shift_at) & 31;
-    c->r[29] += ROOM;
-    if (found < 0) return {0, 0};
-    return {product(way.x, factor) >> shift, product(way.z, factor) >> shift};
+    const InverseRoot root = inverse_root(c, (u32)dot(way, way));
+    return {root.of(way.x), root.of(way.z)};
 }
 
 bool leaves_ground(u32 buddy) { return unit::body_flags(buddy) & (unit::IN_AIR | unit::JUMPED); }
