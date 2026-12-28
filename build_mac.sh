@@ -118,6 +118,7 @@ install_name_tool -change "$(otool -L "$OUT/$GAME" | awk '/libSDL3/ {print $1; e
 for f in libSDL3.0.dylib libMoltenVK.dylib "$GAME"; do codesign --force --sign - "$OUT/$f"; done
 if [ "$MODE" = engine ]; then # what makes $GAME.code on the player's Mac (tools/package_maker.sh)
     for f in recomp make_game; do $CXX $MINOS $CFLAGS -w "$ROOT/recomp/$f.cpp" -o "$OUT/$f"; done
+    $CXX $MINOS $CFLAGS "$ROOT/converter/"*.cpp -o "$OUT/convert_disc"
 fi
 # the HD look's own files (the setting hd_graphics) beside the game
 mkdir -p "$OUT/hd"

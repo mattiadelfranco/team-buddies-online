@@ -57,27 +57,6 @@ template <size_t K> char kind_of(const CellKind (&cells)[K], u64 hash, char none
     const CellKind* p = std::lower_bound(cells, e, hash, [](const CellKind& c, u64 h) { return c.hash < h; });
     return p != e && p->hash == hash ? p->kind : none;
 }
-// the pictures a pad of 3 x 3 crates is made of (the level editor's: tools/tb_padart.py, _big_cells()), by what they show: the
-// pad's corner, a side's middle, its middle; the lamps off or lit
-struct PadCell { u64 hash; u8 part; bool lit; };
-const PadCell k_pad_cells[] = {
-    {0x0568391288E45F75ull, 2, false}, // middle
-    {0x206EC2A2D68889CDull, 1, true}, // side
-    {0x2D7F2932F7693AA9ull, 1, true}, // side
-    {0x434AF6EA07877A45ull, 2, false}, // middle
-    {0x4A86994D01183770ull, 0, false}, // corner
-    {0x4C8277A096E0F869ull, 1, false}, // side
-    {0x4EBBDE60242F061Bull, 0, true}, // corner
-    {0x5773945C4FE339B8ull, 0, true}, // corner
-    {0x78A3681602A24E55ull, 2, true}, // middle
-    {0x82EA265A222A5389ull, 1, true}, // side
-    {0xAF4804532CC886C5ull, 2, true}, // middle
-    {0xD0E42886B895ADB2ull, 0, true}, // corner
-    {0xD87794299CF45635ull, 1, false}, // side
-    {0xE5BBD3DFD754E235ull, 2, true}, // middle
-    {0xFDFFE6A5138605DEull, 0, false}, // corner
-};
-const PadCell* pad_cell(u64 hash) { for (const PadCell& c : k_pad_cells) if (c.hash == hash) return &c; return nullptr; }
 bool is(char k, const char* of) { return k && std::strchr(of, k); }
 const char *const NATURAL = "RTMSICH", *const BUILT = "BbOVptNXKjQmauY";
 
@@ -229,7 +208,7 @@ const Look& read_look(int px, int py, u16 clut) { // the 64 x 64 square at that 
     Look& l = it->second;
     if (was) *was = {&l, read_at};
     if (!fresh) return l;
-    l.kind = pad_cell(h) ? 'A' : kind_of(k_cells, h, '?');
+    l.kind = hd_pad_cell(h) ? 'A' : kind_of(k_cells, h, '?');
     l.thing = kind_of(k_things, h, ' ');
     l.shape = kind_of(k_rocks, h, ' ');
     l.palette = hc;
@@ -2583,15 +2562,6 @@ void size_now() {
 }
 } // namespace
 
-int hd_pad_part(u32 page, int u0, int v0, bool& lit) {
-    const int px = (int)(page & 15) * 64 + (u0 & 192) / 4, py = (int)(page >> 4 & 1) * 256 + (v0 & 192);
-    const u16* vr = gpu_vram();
-    u64 h = 0xCBF29CE484222325ull;
-    for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) h = (h ^ (vr[((py + v) & 511) * 1024 + ((px + u / 4) & 1023)] >> ((u & 3) * 4) & 15)) * 0x100000001B3ull;
-    const PadCell* c = pad_cell(h);
-    if (c) lit = c->lit;
-    return c ? c->part : -1;
-}
 void (*g_hd_land_made)(size_t points, size_t corners);
 bool hd_land_ready(u32 tiles, u32 vertices) {
     size_now();

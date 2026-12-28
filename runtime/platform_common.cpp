@@ -819,7 +819,7 @@ void poll_input() {
     }
     // a waiting room opened from the command line (--host, --join ...) holds the test scripts below at frame 0: they
     // are the session's, which starts with the game at power-on again
-    // so do a session's unseen first frames (no picture, so no screenshot count either): frame 0 is BATTLE SELECT
+    // so do a session's unseen first frames (no picture, so no screenshot count either): frame 0 is the first battle's
     if (!netplay_lobby_held() && !netplay_warping()) frame++;
     static int quit_at = getenv("TB_FRAMES") ? atoi(getenv("TB_FRAMES")) : 0;
     if (quit_at > 0 && frame >= quit_at) s_quit = true;

@@ -144,16 +144,16 @@ THINGS = [("binoculars", "62F7DD62", binoculars), ("pump", "7F8DBB61", pump), ("
           ("jet pack", "B670AEDE", jet_pack), ("goggles", "582B0D76", goggles)]
 
 
-def main(arms, out):
+def main(arms, out, things=THINGS):
     new = []
-    for name, mesh, draw in THINGS:
+    for name, mesh, draw in things:
         place = {"hash": mesh, "at": 0, "tag": "00000000", "R": [[1, 0, 0], [0, 1, 0], [0, 0, 1]], "o": [0, 0, 0], "S": [1 / hd_arms.UNIT] * 3}
         text, data = hd_arms.packed(name, place, 0, hd_arms.placed(draw(), place), tries=60)
         print(text)
         new.append(data)
     old, kept, at = open(arms, "rb").read(), [], 8
     assert old[:4] == b"TBHA"
-    ours = {int(t[1], 16) for t in THINGS}
+    ours = {int(t[1], 16) for t in things}
     for _ in range(struct.unpack_from("<I", old, 4)[0]):  # as read() in runtime/hd_arms.cpp
         start = at
         flags, looks, corners, nodes = struct.unpack_from("<4H", old, at + 10)
