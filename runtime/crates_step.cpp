@@ -50,9 +50,9 @@ bool end_when_over(CPU* c, u32 crate) {
 
 // One of the squares at random. The flag that a crate is due is only set where there are some; without any the console
 // would take the random number as it is, for it does not stop at a division by zero.
-u32 any_black_square(CPU* c) {
+u32 any_black_square() {
     const u32 count = mem_read16(BLACK_SQUARE_COUNT);
-    const u32 number = random_number(c);
+    const u32 number = random_number();
     return mem_read16(mem_read32(BLACK_SQUARES) + 2 * (count ? number % count : number));
 }
 
@@ -61,7 +61,7 @@ void drop_black_one(CPU* c) {
     const s16 height = -4000;
     const s16 speed_at_first = 1920;
     const u16 radius = 192;
-    const u32 square = any_black_square(c);
+    const u32 square = any_black_square();
     const u32 crate = begin(c, take_place(c), true);
     if (!crate) return;
 
@@ -237,7 +237,7 @@ void fly_from_lost_holder(CPU* c, u32 crate) {
     const u32 speed = 30;
     const u32 speed_down = (u32)-60;
     crate::holder.set(crate, 0);
-    call_method(c, crate, METHOD_THROW, random_number(c) % full_turn, speed, speed_down);
+    call_method(c, crate, METHOD_THROW, random_number() % full_turn, speed, speed_down);
 }
 } // namespace
 
@@ -334,7 +334,7 @@ void crate_black_opened(CPU* c) {
     if (mem_read16(BLACK_SQUARE_COUNT)) mem_write32(BLACK_DUE, 1);
     mem_write16(BLACK_WAIT, steps_to_the_next);
     mem_write32(BLACK_CRATE, 0);
-    const u32 which = random_number(c) & 1;
+    const u32 which = random_number() & 1;
     c->r[2] = mem_read32(BLACK_SHAPES + 4 * which);
 }
 

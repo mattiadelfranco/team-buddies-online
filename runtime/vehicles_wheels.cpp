@@ -9,6 +9,7 @@
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "vehicles.h"
+#include "calculations.h"
 
 namespace vehicles_ours {
 using shots::along;
@@ -41,8 +42,6 @@ const u32 ROUTINE_STEP_SOUNDS = ra(0x800F5880u);  // (a vehicle)
 const u32 ROUTINE_TRAIL_OF_WHEELS = ra(0x800FAB40u); // (a vehicle): what its wheels throw up
 const u32 ROUTINE_ON_SQUARE = ra(0x80075994u);    // (a thing, 0): notes which square of ground it is on now
 const u32 ROUTINE_OFF_SQUARE = ra(0x80075A48u);   // (a thing): the same for one beyond the edge of the map
-const u32 ROUTINE_ROOT = ra(0x80023180u);         // (a number): its square root
-const u32 ROUTINE_UNIT_LENGTH = ra(0x80022C7Cu);  // (three numbers, where to): the same direction, 4096 long
 const u32 ROUTINE_MATRIX = ra(0x800B1190u);       // (three angles, where the matrix goes)
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu); // (a place): the ground's height there
 const u32 ROUTINE_GROUND_NORMAL = ra(0x800A9794u); // (x, z, where to): the direction square to the ground
@@ -57,15 +56,8 @@ Vector minus(const Vector& a, const Vector& b) { return {(s16)(a.x - b.x), (s16)
 Vector way_between(const Vector& from, const Vector& to) {
     return {shots::apart(to.x, from.x), shots::apart(to.y, from.y), shots::apart(to.z, from.z)};
 }
-s32 length(CPU* c, const Vector& v) { return (s32)call_game(c, ROUTINE_ROOT, (u32)(v.x * v.x + v.y * v.y + v.z * v.z)); }
+s32 length(const Vector& v) { return (s32)maths::square_root(v.x * v.x + v.y * v.y + v.z * v.z); }
 
-Vector to_unit_length(CPU* c, const Vector& v) {
-    const StackRoom room(c, 2 * 8);
-    const u32 written_at = room.address() + 8;
-    write_vector(room.address(), v);
-    call_game(c, ROUTINE_UNIT_LENGTH, room.address(), written_at);
-    return vector_at(written_at);
-}
 Vector normal_of_ground(CPU* c, const Vector& place) {
     const StackRoom room(c, 8);
     call_game(c, ROUTINE_GROUND_NORMAL, (u32)place.x, (u32)place.z, room.address());
@@ -88,11 +80,11 @@ void set_flag(u32 the_vehicle, u32 wheel, u16 flag, bool on) {
 
 // ---------------------------------------------------------------- the parts of make_moving()
 // how far each wheel is from each other in its model: the springs keep them so
-void measure_gaps(CPU* c, u32 the_vehicle, u32 type) {
+void measure_gaps(u32 the_vehicle, u32 type) {
     const auto wheel = [type](u32 which) { return vector_at(vehicle_type::wheel_at(type, which)); };
     for (u32 i = 0; i < vehicle::MOST_WHEELS; i++)
         for (u32 j = 0; j < vehicle::MOST_WHEELS; j++)
-            vehicle::wheel_gap.set(the_vehicle, vehicle::MOST_WHEELS * i + j, (s16)length(c, way_between(wheel(j), wheel(i))));
+            vehicle::wheel_gap.set(the_vehicle, vehicle::MOST_WHEELS * i + j, (s16)length(way_between(wheel(j), wheel(i))));
 }
 
 void place_wheels(u32 the_vehicle, u32 type, const Vector& place) {
@@ -300,14 +292,14 @@ Vector force_on_ground(CPU* c, u32 the_vehicle, u32 wheel, const Vector& place, 
 }
 
 // Springs between every two wheels, which also slow them down as they come closer or part
-void pull_together(CPU* c, u32 the_vehicle, Vector (&forces)[vehicle::MOST_WHEELS], u32 wheels) {
+void pull_together(u32 the_vehicle, Vector (&forces)[vehicle::MOST_WHEELS], u32 wheels) {
     constexpr s32 STRENGTH = 16, SLOWS_BY = 25;          // of a unit of length; of 256
     const auto place = [the_vehicle](u32 wheel) { return vector_at(vehicle::wheel_place(the_vehicle, wheel)); };
     const auto speed = [the_vehicle](u32 wheel) { return vector_at(vehicle::wheel_speed(the_vehicle, wheel)); };
     for (u32 i = 0; i + 1 < wheels; i++)
         for (u32 j = i + 1; j < wheels; j++) {
-            const Vector way = minus(place(i), place(j)), direction = to_unit_length(c, way);
-            const s32 too_long = length(c, way) - vehicle::wheel_gap(the_vehicle, vehicle::MOST_WHEELS * i + j);
+            const Vector way = minus(place(i), place(j)), direction = maths::with_length_one(way);
+            const s32 too_long = length(way) - vehicle::wheel_gap(the_vehicle, vehicle::MOST_WHEELS * i + j);
             const s32 parting = (s16)along(minus(speed(i), speed(j)), direction);
             const s16 pull = (s16)((s16)(-too_long * STRENGTH) - (parting * SLOWS_BY >> 8));
             forces[i] = plus(forces[i], scaled(direction, pull));
@@ -341,7 +333,7 @@ u32 make_moving(CPU* c) {
     vehicle::wheels.set(the_vehicle, (u16)wheels);
     vehicle::share_of_wheel.set(the_vehicle, (u16)(ONE / wheels));
     vehicle::wheels_down.set(the_vehicle, (u16)wheels);
-    measure_gaps(c, the_vehicle, type);
+    measure_gaps(the_vehicle, type);
     place_wheels(the_vehicle, type, vector_at(place));
     stand_straight_and_still(the_vehicle);
     copy_place(vehicle::middle.at(the_vehicle, 0), place);
@@ -420,7 +412,7 @@ void move_wheels(CPU* c) {
         forces[wheel] = force_everywhere(the_vehicle, place);
         if (has_flag(the_vehicle, wheel, vehicle::ON_GROUND)) forces[wheel] = force_on_ground(c, the_vehicle, wheel, place, forces[wheel]);
     }
-    pull_together(c, the_vehicle, forces, wheels);
+    pull_together(the_vehicle, forces, wheels);
 
     clear_position(vehicle::force.at(the_vehicle, 0));
     clear_position(vehicle::turning_force.at(the_vehicle, 0));

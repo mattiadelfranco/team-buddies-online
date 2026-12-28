@@ -1,6 +1,7 @@
 // unit_rob.cpp - the rewrite's units family: thieves. Some units take the weapon of whom they strike, a few steps after the
 // blow and only from in front of them; from who has a worse one than theirs they take ammunition instead.
 #include "game_records.h"
+#include "calculations.h"
 #include "units.h"
 #include <algorithm>
 #include <cstdlib>
@@ -9,7 +10,6 @@ namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_TIE = ra(0x80074B30u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);        // (x, z) -> the angle of that direction
 const u32 ROUTINE_WEAPON_NUMBER = ra(0x80105BA4u);   // (a weapon) -> which weapon of the game it is
 const u32 ROUTINE_GIVE_WEAPON = ra(0x80077C00u);     // (a unit, the weapon's number, not 0: a used one, 1: the one it has just goes)
 const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it dies) -> the item that lies there now, 0 none
@@ -78,11 +78,11 @@ void rob(CPU* c, u32 robbed, u32 thief) {
 }
 
 // The thief looks at it from near
-bool can_reach(CPU* c, u32 thief, u32 robbed) {
+bool can_reach(u32 thief, u32 robbed) {
     const auto from_thief = [&](const Field<s16>& along) { return (s32)(s16)map_sub16((u16)along(robbed), (u16)along(thief)); };
     const Space way = {from_thief(unit::x), from_thief(unit::y), from_thief(unit::z)};
     if (length_squared(way) > NEAR_SQUARED) return false;
-    const s32 angle = (s32)call_game(c, ROUTINE_ANGLE_OF, (u32)way.x, (u32)way.z) & ANGLE_MASK;
+    const s32 angle = maths::angle_of(way.x, way.z) & ANGLE_MASK;
     return std::abs(angle - unit::facing(thief)) < IN_FRONT;   // the game does not see that a whole turn is none
 }
 
@@ -110,7 +110,7 @@ bool unit_rob(CPU* c) {
 bool unit_robbery_step(CPU* c) {
     const u32 robbed = c->r[4], thief = unit::robbed_by(robbed);
     if (mem_read32(STEPS_NOW) - unit::robbed_since(robbed) < STEPS_TO_ROB) return true;
-    if (can_reach(c, thief, robbed)) rob(c, robbed, thief);
+    if (can_reach(thief, robbed)) rob(c, robbed, thief);
     call_game(c, ROUTINE_UNTIE, robbed, thief);
     unit::robbed_by.set(robbed, 0);
     return true;

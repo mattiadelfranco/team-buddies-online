@@ -1,6 +1,7 @@
 // ai_route.cpp - the closed lines of places the computer's units follow (route, game_records.h): the outline of each
 // thing that is in the way, which a unit goes round by, and the rounds the level's units make (ai.h).
 #include "ai.h"
+#include "random_numbers.h"
 
 namespace ai {
 namespace {
@@ -9,7 +10,6 @@ namespace routine {
 // the game's routines these call: what each takes, and what it answers
 constexpr u32 LINE_MEETS_BODY = ra(0x80080DE0u);    // body, from, to, where to write the place: 1 if it does
 constexpr u32 PLACE_IN_BODY = ra(0x800808ACu);      // body, place, 1: a bit for each axis along which it is within
-constexpr u32 RANDOM = ra(0x80020984u);             // one of the game's random numbers
 }
 
 constexpr u32 NONE = 0xFFFF;                        // where the game keeps the number of a point: no point
@@ -174,10 +174,10 @@ bool place_of_point(u32 of_route, u32 number, u32 to) {
 }
 
 // Any point but the one it is at; `by` on from that one
-s16 random_point(CPU* c, u32 of_route, u32 number_at, s16 by) {
+s16 random_point(u32 of_route, u32 number_at, s16 by) {
     const s32 count = route::count(of_route);
     if (count == 0) return 0; // the game stops here
-    const s16 any = (s16)((s32)call(c, routine::RANDOM) % count);
+    const s16 any = (s16)((s32)maths::random_number() % count);
     const s16 number = any == (s32)mem_read16(number_at) ? (s16)(any + by) : any;
     if (number >= count) return 0;
     return number < 0 ? (s16)(count - 1) : number;
@@ -185,7 +185,7 @@ s16 random_point(CPU* c, u32 of_route, u32 number_at, s16 by) {
 
 // GAME 800CE9B0: the point after the one a unit is at, by the kind of round it makes. Writes its number, and which way
 // to go on.
-u32 next_of_round(CPU* c, u32 of_route, u32 number_at, u32 by_at) {
+u32 next_of_round(u32 of_route, u32 number_at, u32 by_at) {
     s16 by = (s16)mem_read16(by_at);
     s16 number = (s16)(mem_read16(number_at) + by);
     const s32 count = route::count(of_route);
@@ -200,7 +200,7 @@ u32 next_of_round(CPU* c, u32 of_route, u32 number_at, u32 by_at) {
         number = (s16)(number + 2 * by);
         break;
     case route::AT_RANDOM:
-        number = random_point(c, of_route, number_at, by);
+        number = random_point(of_route, number_at, by);
         break;
     }
     mem_write16(number_at, (u16)number);
@@ -265,5 +265,5 @@ u32 ai_route_next_of_round(CPU* c) {
     const u32 of_route = c->r[4];
     const u32 number_at = c->r[5];
     const u32 by_at = c->r[6];
-    return next_of_round(c, of_route, number_at, by_at);
+    return next_of_round(of_route, number_at, by_at);
 }

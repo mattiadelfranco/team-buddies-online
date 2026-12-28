@@ -55,9 +55,9 @@ void burn(CPU* c, u32 one) {
     // a place at the edge of its body, at any height; drawn by chance in every step, also when no flame comes of it
     const u32 its_body = one + thing::BODY;
     const s32 radius = (s16)(call_game(c, ra(0x80081428u), its_body) + OUT_OF_BODY);
-    const Direction way = direction_at(random_number(c));
+    const Direction way = direction_at(random_number());
     const s32 top = physics::top_of(its_body);
-    const s32 height = (s32)(random_number(c) & ANGLE_MASK);
+    const s32 height = (s32)(random_number() & ANGLE_MASK);
     const Vector at_edge = {radius * way.x >> 12, (s16)((top - thing::y(one)) * height >> 12), radius * way.z >> 12};
 
     const u32 lost = thing::burnt(one) / A_POINT;

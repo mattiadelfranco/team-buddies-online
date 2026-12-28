@@ -2,14 +2,14 @@
 // down. A weapon or a power-up lies on the ground as an item. A vehicle or a Buddy takes its place in the battle at once,
 // and when there is no room for it power-ups fly out instead. And which small power-ups a loose crate hides.
 #include "game_records.h"
+#include "calculations.h"
+#include "random_numbers.h"
 #include "stack_room.h"
 #include "teams.h"
 #include "units.h"
 
 namespace {
 
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);        // (along x, along z): the angle of that direction
 const u32 ROUTINE_TOY = ra(0x8007409Cu);             // (toy::row) -> the toy
 const u32 ROUTINE_TELL_NAME = ra(0x800744E8u);       // (a toy, whether as a hint): shows a player its name, the first time only
 const u32 ROUTINE_TOY_COMES_OUT = ra(0x800704B4u);   // (a toy, for which unit, -> a place) -> the item it is, 0 none
@@ -43,9 +43,9 @@ void scatter_powerups(CPU* c, u32 place, u32 count) {
     constexpr u32 FULL_CIRCLE = 4096;
     constexpr u16 SPEED = 30;
     constexpr s32 FIRST_RISE = 75, RISE_MORE = 32, RISE_UNIT = 64;
-    const u32 first_angle = call_game(c, ROUTINE_RANDOM);
+    const u32 first_angle = maths::random_number();
     for (u32 i = 0; i < count; i++) {
-        const u32 which = call_game(c, ROUTINE_RANDOM) & 1 ? toy::FIRST_POWERUP : toy::FIRST_POWERUP + 1;
+        const u32 which = maths::random_number() & 1 ? toy::FIRST_POWERUP : toy::FIRST_POWERUP + 1;
         const u32 toy = call_game(c, ROUTINE_TOY, which);
         c->r[6] = place;
         const u32 one = call_game(c, ROUTINE_TOY_COMES_OUT, toy, 0);
@@ -79,13 +79,13 @@ void weapon_lies(CPU* c, const Toy& it) {
     item::flags.set(it.item, item::GIVES_WEAPON);
 }
 
-void powerup_lies(CPU* c, const Toy& it) {
+void powerup_lies(const Toy& it) {
     constexpr u16 STEPS = 400;
     lie_down(it, STEPS);
     thing::skeleton.set(it.item, 0);
     if (toy::row(it.toy) != toy::BELL) return;
     item::steps_left.set(it.item, item::FOR_EVER);
-    const u32 colour = call_game(c, ROUTINE_RANDOM) & item::BELL_COLOUR;
+    const u32 colour = maths::random_number() & item::BELL_COLOUR;
     item::flags.set(it.item, (u16)(item::flags(it.item) | colour));
 }
 
@@ -113,9 +113,9 @@ u32 new_member(CPU* c, const Toy& it, u32 a_team) {
 }
 
 // Half a square away from the place, so that the new one has room
-void step_back_from(CPU* c, u32 one, u32 place) {
+void step_back_from(u32 one, u32 place) {
     constexpr u32 STEP_SHIFT = 4;                    // 4096 >> 4 is 256, and 512 are a square
-    const u32 angle = call_game(c, ROUTINE_ANGLE_OF, (u32)(thing::x(one) - position::x(place)), (u32)(thing::z(one) - position::z(place)));
+    const u32 angle = maths::angle_of(thing::x(one) - position::x(place), thing::z(one) - position::z(place));
     const Flat away = direction_at(angle);
     thing::x.set(one, (s16)(thing::x(one) + (away.x >> STEP_SHIFT)));
     thing::z.set(one, (s16)(thing::z(one) + (away.z >> STEP_SHIFT)));
@@ -135,7 +135,7 @@ void buddy_comes(CPU* c, const Toy& it) {
     const u32 a_team = unit::team(it.who);
     if (!team_has_room(team::alive(a_team))) return scatter_powerups(c, it.place, POWERUPS_INSTEAD);
     const u32 one = new_member(c, it, a_team);
-    step_back_from(c, it.who, it.place);
+    step_back_from(it.who, it.place);
     if (setup::tutorial(MATCH_SETUP)) return;
     look_at_new_member(c, it.who, one);
     if (team::number(a_team) < setup::players(MATCH_SETUP)) call_game(c, ROUTINE_TELL_NAME, it.toy, 0);
@@ -147,7 +147,7 @@ bool comes_out(CPU* c, const Toy& it) {
     item::type.set(it.item, it.toy);
     item::flags.set(it.item, 0);
     switch (toy::kind(it.toy)) {
-    case toy::POWERUP: powerup_lies(c, it); return true;
+    case toy::POWERUP: powerup_lies(it); return true;
     case toy::WEAPON: weapon_lies(c, it); return true;
     case toy::VEHICLE: vehicle_comes(c, it); return false;
     case toy::BUDDY: buddy_comes(c, it); return false;
@@ -173,7 +173,7 @@ Needs needs_of(CPU* c, u32 who) {
 // A heart or ammunition, the more likely the more it is needed
 u32 draw_hidden_toy(CPU* c, const Needs& needs) {
     constexpr u32 HIDDEN_PILE = (u32)-2, EVEN_CHANCE = 250;   // so much for each, whatever is needed
-    const u32 drawn = call_game(c, ROUTINE_RANDOM) % (needs.life + needs.ammunition + 2 * EVEN_CHANCE);
+    const u32 drawn = maths::random_number() % (needs.life + needs.ammunition + 2 * EVEN_CHANCE);
     return call_game(c, ROUTINE_TOY_OF_PILE, HIDDEN_PILE, drawn >= needs.life + EVEN_CHANCE);
 }
 

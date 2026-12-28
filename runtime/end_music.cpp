@@ -71,7 +71,7 @@ Song choose_song(CPU* c) {
     constexpr u32 NOT_A_SONG = 31, QUARTER = 64;
     Song song = first_song(c);
     if (song.number == NO_SONG) return song;
-    song.number += (random_number(c) & 0xFF) / QUARTER;
+    song.number += (random_number() & 0xFF) / QUARTER;
     if (song.number == NOT_A_SONG) song.number--;
     return song;
 }

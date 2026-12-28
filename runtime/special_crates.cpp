@@ -2,6 +2,7 @@
 // is one, and a mission's script brings such crates too. Each is a crate with a fuse: once lit it burns down, and the crate
 // bursts. When one comes, and what a goal is worth, is in battle_ball.cpp.
 #include "physics.h"
+#include "random_numbers.h"
 #include "shots.h"
 #include "teams.h"
 
@@ -33,7 +34,6 @@ const u32 ROUTINE_MAKE_DRAWN = ra(0x800ADAD8u);      // (that record, which kind
 const u32 ROUTINE_FREE_FIGURE = ra(0x800AE058u);     // (an animated figure)
 const u32 ROUTINE_FREE_DRAWN = ra(0x800ADAB0u);      // (what was drawn for a thing)
 
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
 const u32 ROUTINE_FIRST_UNIT = ra(0x800E38E8u), ROUTINE_NEXT_UNIT = ra(0x800E3D7Cu);   // of all; after the last the first again
 const u32 ROUTINE_MIND_SEES = ra(0x800CD3D4u);       // (a mind, a crate)
@@ -84,7 +84,7 @@ void bounce(CPU* c, u32 ball) {
     const u32 place = place_of(ball);
     crate::speed_y.set(ball, (s16)(-(crate::speed_y(ball) * 1024) >> 12));
     crate::y.set(ball, (s16)call_game(c, ROUTINE_GROUND_HEIGHT, place));
-    const u32 chance = call_game(c, ROUTINE_RANDOM);
+    const u32 chance = maths::random_number();
     const Flat turn = direction_at((chance & (2 * MOST_TURN - 1)) - MOST_TURN);
     const s32 speed_z = crate::speed_z(ball);
     const s16 speed_x = (s16)((product(turn.z, crate::speed_x(ball)) - product(turn.x, speed_z)) >> 12);

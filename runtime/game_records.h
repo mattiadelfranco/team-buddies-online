@@ -1171,7 +1171,9 @@ inline u32 zone_rows(u32 file) { return toys(file) + toy_count(counts(file)) * 4
 
 // what lights the map: from where each of three lights comes, the light in the shade, then the three colours
 namespace lights {
+inline constexpr Fields<s16> towards{0, 9};       // where each light is, x, y and z
 inline constexpr Fields<u16> shade{18, 3};
+inline constexpr Fields<s16> colours{24, 9};      // red of each light, then green, then blue: shares of 4096
 }
 
 // ------------------------------------------------------------------ a toy

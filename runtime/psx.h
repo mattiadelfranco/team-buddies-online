@@ -635,6 +635,7 @@ bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an
 void ours_report();              // ours_check.cpp: the game quits, what TB_OURS_CHECK found goes to the log
 u32 ours_families(const char* list); // ours.cpp: the families named in a list like "crates,shots", as bits
 void routine_test_step();        // routine_test.cpp: TB_ROUTINE_TEST compares each routine of ours with the game's (test harness)
+void calculations_test_step();   // calculations_test.cpp: TB_CALCULATIONS_TEST compares maths:: with the console's library (test harness)
 bool ours_start();               // ours.cpp: logs the families that run as the port's own code; false when this game cannot run the test asked of it
 void pad_tape();                 // pad_tape.cpp: TB_REC keeps every change of a pad in a file, TB_PLAY plays one (test harness)
 void pad_tape_step();            //   the match is about to run its next step: a change is told by the step it came at

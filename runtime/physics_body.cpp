@@ -4,6 +4,7 @@
 // Each routine here stands for one of the game's (recomp/physics.inc) and leaves the same memory, the game's mistakes
 // included: online play and the recorded results depend on every number.
 #include "physics.h"
+#include "calculations.h"
 #include "region.h"
 #include <algorithm>
 #include <cstdlib>
@@ -20,7 +21,6 @@ constexpr u32 FULL_TURN_MASK = 4095, HALF_TURN_MASK = 2047, QUARTER_TURN_MASK = 
 constexpr s32 HALF_TURN = 2048, QUARTER_TURN = 1024, THREE_QUARTERS = 3072;
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);                    // (x, z) -> the angle of that direction, 0 straight ahead along z
 const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);            // (-> three angles, -> the 3 x 3 matrix to make of them)
 
 // ---------------------------------------------------------------- small helpers
@@ -99,8 +99,8 @@ u32 part_holds(u32 part, u32 place, u32 answer_before) {
 }
 
 // ---------------------------------------------------------------- its sides and its angles
-void swap_width_and_depth(CPU* c, u32 box) {
-    set_box(c, box, body::box_depth(box), body::box_height(box), body::box_width(box));
+void swap_width_and_depth(u32 box) {
+    set_box(box, body::box_depth(box), body::box_height(box), body::box_width(box));
 }
 
 // Takes such turns off the angles that leave the shape as it is: the next angle only when nothing is left of the one before
@@ -114,7 +114,7 @@ void take_off_turns(u32 the_body, u32 mask, u32 how_many_angles) {
 
 // ENG 800806FC and 8008073C: a cube looks the same after a quarter of a turn, another box after half of one. A box that lies
 // on its side is made into one that does not, with its width and its depth in each other's place.
-void simplify_box(CPU* c, u32 box) {
+void simplify_box(u32 box) {
     const u32 width = body::box_width(box);
     if (width == body::box_height(box) && width == body::box_depth(box)) {
         take_off_turns(box, QUARTER_TURN_MASK, 3);
@@ -124,12 +124,12 @@ void simplify_box(CPU* c, u32 box) {
     if (body::angles(box, 0) || body::angles(box, 1)) return;
     const s32 angle = body::angles(box, 2);
     if (angle >= THREE_QUARTERS) {
-        swap_width_and_depth(c, box);             // a mistake of the game's, kept: the angle stays as it is
+        swap_width_and_depth(box);             // a mistake of the game's, kept: the angle stays as it is
     } else if (angle >= HALF_TURN) {
         body::angles.set(box, 2, (s16)(angle - HALF_TURN));
     } else if (angle >= QUARTER_TURN) {
         body::angles.set(box, 2, (s16)(angle - QUARTER_TURN));
-        swap_width_and_depth(c, box);
+        swap_width_and_depth(box);
     }
 }
 
@@ -141,7 +141,7 @@ void simplify_pillar(u32 pillar) {
     if (angle >= HALF_TURN) body::angles.set(pillar, 2, (s16)(angle - HALF_TURN));
 }
 
-void turn_part(CPU* c, u32 part, u32 angles) {
+void turn_part(u32 part, u32 angles) {
     const u32 shape = body::shape(part);
     if (shape == body::BALL) return;
     const Vector wanted = less_whole_turns(vector_at(angles));
@@ -151,7 +151,7 @@ void turn_part(CPU* c, u32 part, u32 angles) {
     shots::write_vector(own_angles, wanted);
     body::half_34.set(part, 0);
     if (shape == body::PILLAR) simplify_pillar(part);
-    if (shape == body::BOX) simplify_box(c, part);
+    if (shape == body::BOX) simplify_box(part);
 }
 
 // ENG 8008100C: the point of its outline straight ahead of its middle. It is worked out before the body moves.
@@ -165,13 +165,13 @@ void find_front(u32 the_body) {
 }
 
 // Every part of a thing's body goes where the thing is now, turned as it is
-void follow(CPU* c, u32 one, u32 angles, u32 matrix) {
+void follow(u32 one, u32 angles, u32 matrix) {
     const u32 its_body = one + thing::BODY;
     const Vector place = vector_at(one + thing::POSITION);
     find_front(its_body);
     for (u32 part = its_body; part; part = body::next(part)) {
         const Vector middle = turned_and_moved(matrix, vector_at(part + body::OFFSET), place);
-        turn_part(c, part, angles);
+        turn_part(part, angles);
         shots::write_vector(part + body::POSITION, middle);
         mem_write16(part + body::POSITION + position::half_6.offset, 0);   // the game copies two bytes there that it never filled
     }
@@ -180,11 +180,11 @@ void follow(CPU* c, u32 one, u32 angles, u32 matrix) {
 }  // namespace
 
 // ENG 80081164. The game also works out the direction of the corner here, and does nothing with it
-void set_box(CPU* c, u32 box, u32 width, u32 height, u32 depth) {
+void set_box(u32 box, u32 width, u32 height, u32 depth) {
     body::box_width.set(box, (u16)width);
     body::box_height.set(box, (u16)height);
     body::box_depth.set(box, (u16)depth);
-    body::box_corner.set(box, (u16)call_game(c, ROUTINE_ANGLE_OF, width, depth));
+    body::box_corner.set(box, (u16)maths::angle_of(width, depth));
 }
 
 s32 radius_of(u32 the_body) {
@@ -231,9 +231,9 @@ u32 what_holds(u32 whole, u32 place, bool look_at_parts, u32 answer_of_line) {
     return answer;
 }
 
-Line line_between(CPU* c, const Vector& from, const Vector& to) {
+Line line_between(const Vector& from, const Vector& to) {
     const Vector way = way_between_on_a_small_map(from, to);
-    const Vector direction = shots::direction_of(c, way);
+    const Vector direction = shots::direction_of(way);
     return {from, to, direction, (u16)shots::along(way, direction)};
 }
 
@@ -261,10 +261,7 @@ u32 body_begin(CPU* c) {
 
 // ENG 8007CDA4 (a body it does not look at, -> a vector, where to): writes the vector's direction, 4096 long; of none, 0
 void direction(CPU* c) {
-    const Vector way = vector_at(c->r[5]);
-    const u32 to = c->r[6];
-    if (way.x || way.y || way.z) shots::write_direction(c, way, to);
-    else shots::write_vector(to, {0, 0, 0});
+    shots::write_vector(c->r[6], shots::direction_of(vector_at(c->r[5])));
 }
 
 // ENG 800808AC (body, -> a place, whether to look at its parts): -> what_holds
@@ -313,7 +310,7 @@ u32 body_has_shape(CPU* c) {
 void body_set_box(CPU* c) {
     const u32 box = c->r[4];
     const u32 sides = c->r[5];
-    set_box(c, box, mem_read16(sides), mem_read16(sides + 2), mem_read16(sides + 4));
+    set_box(box, mem_read16(sides), mem_read16(sides + 2), mem_read16(sides + 4));
 }
 
 // ENG 800811F4 (body, -> where it begins, -> where it ends): makes the body a line
@@ -323,7 +320,7 @@ void body_set_line(CPU* c) {
     const u32 to = c->r[6];
     copy_position(line + body::LINE_FROM, from);
     copy_position(line + body::LINE_TO, to);
-    const Line made = line_between(c, vector_at(from), vector_at(to));
+    const Line made = line_between(vector_at(from), vector_at(to));
     const auto middle = [](s32 first, s32 last) { return (first + last) >> 1; };
     shots::write_vector(line + body::POSITION, {middle(made.from.x, made.to.x), middle(made.from.y, made.to.y),
                                                 middle(made.from.z, made.to.z)});
@@ -332,7 +329,7 @@ void body_set_line(CPU* c) {
 }
 
 // ENG 80081318 (body, -> three angles): turns it that way
-void body_turn(CPU* c) { turn_part(c, c->r[4], c->r[5]); }
+void body_turn(CPU* c) { turn_part(c->r[4], c->r[5]); }
 
 // ENG 80081428 (body): -> how far it reaches from its middle along the ground, 1 without a shape
 u32 body_radius(CPU* c) { return (u32)radius_of(c->r[4]); }
@@ -343,7 +340,7 @@ void body_make_single(CPU* c) { body::next.set(c->r[4] + thing::BODY, 0); }
 // ENG 80081BE8 (thing): its body goes along with it
 void bodies_follow(CPU* c) {
     const u32 one = c->r[4];
-    follow(c, one, one + thing::ANGLES, thing::turned.at(one, 0));
+    follow(one, one + thing::ANGLES, thing::turned.at(one, 0));
 }
 
 // ENG 80081CDC (thing, -> three angles): the same for a thing that is turned by other angles than its own
@@ -353,7 +350,7 @@ void bodies_follow_turned(CPU* c) {
     constexpr u32 MATRIX_BYTES = 24;
     const StackRoom matrix(c, MATRIX_BYTES);
     call_game(c, ROUTINE_MATRIX_OF_ANGLES, angles, matrix.address());
-    follow(c, one, angles, matrix.address());
+    follow(one, angles, matrix.address());
 }
 
 }  // namespace physics

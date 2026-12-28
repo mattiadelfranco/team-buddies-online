@@ -4,6 +4,7 @@
 // At every thought the way it wants to go is compared with where the vehicle goes now: how much of it is ahead and how
 // much to the side. What is pressed for that depends on how the vehicle moves (vehicle::species).
 #include "ai.h"
+#include "calculations.h"
 #include "units.h"
 
 namespace ai {
@@ -11,7 +12,6 @@ namespace {
 
 namespace routine {
 // the game's routines these call: what each takes, and what it answers
-constexpr u32 SQUARE_ROOT = ra(0x80023180u);
 }
 
 constexpr s32 ALL_BUT_AHEAD = 4000;                 // of WHOLE: from that on it goes there
@@ -91,7 +91,7 @@ void drive_and_stop(const Job& job, Flat way, bool at_once) {
     if (pace <= 0) return;
     const s32 braking = braking_distance(its_vehicle);
     const Flat step = way_between(flat_at(place_of(job.buddy)), flat_at(path_next(job.of_mind)));
-    const u32 distance = call(job.c, routine::SQUARE_ROOT, (u32)dot(step, step));
+    const u32 distance = maths::square_root(dot(step, step));
     if (at_once || distance < (u32)(braking + pace)) {
         let_go_of_gas(job.buddy);
         push_back(job.buddy);
@@ -104,18 +104,18 @@ void drive_and_stop(const Job& job, Flat way, bool at_once) {
 }
 
 // GAME: ENG 8007B834. Makes a way WHOLE long, in the same direction; one that goes nowhere stays as it is
-void make_whole(CPU* c, u32 way_at) {
+void make_whole(u32 way_at) {
     const Space way = {position::x(way_at), position::y(way_at), position::z(way_at)};
-    const InverseRoot root = inverse_root(c, length_squared(way));
+    const maths::InverseRoot root = maths::inverse_root(length_squared(way));
     position::x.set(way_at, (s16)root.of(way.x));
     position::y.set(way_at, (s16)root.of(way.y));
     position::z.set(way_at, (s16)root.of(way.z));
 }
 
 // Writes the direction of a way, WHOLE long
-void write_whole(CPU* c, u32 to, Flat way, s32 up) {
+void write_whole(u32 to, Flat way, s32 up) {
     write_place(to, way.x, up, way.z);
-    make_whole(c, to);
+    make_whole(to);
 }
 
 Flat way_to(const Job& job, u32 what) { return way_between(flat_at(place_of(job.buddy)), flat_at(place_of(what))); }
@@ -142,14 +142,14 @@ void rock(const Job& job, u32 its_vehicle) {
 Flat made_whole(CPU* c, Flat way) {
     const s32 LEVEL = 0;
     const StackRoom direction(c, position::SIZE);
-    write_whole(c, direction.address(), way, LEVEL);
+    write_whole(direction.address(), way, LEVEL);
     return flat_at(direction.address());
 }
 
 Shares shares_of(CPU* c, u32 its_vehicle, Flat way, s32 up) {
     const StackRoom room(c, position::SIZE);
     const u32 direction = room.address();
-    write_whole(c, direction, way, up);
+    write_whole(direction, way, up);
     return {share_aside(its_vehicle, direction), share_ahead(its_vehicle, direction)};
 }
 
@@ -222,4 +222,4 @@ bool points_to(const Job& job, u32 place) {
 } // namespace ai
 
 // ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
-void ai_make_whole(CPU* c) { ai::make_whole(c, c->r[4]); }
+void ai_make_whole(CPU* c) { ai::make_whole(c->r[4]); }

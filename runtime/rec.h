@@ -2157,7 +2157,7 @@ REC_API u32 big_pad_reach(u32 crate, u32 axis);
 REC_API bool big_pad_apart(u32 a, u32 b, u32 side);
 REC_API bool big_pad_join(CPU* c, u32 crate);
 // ... the computer's teams build on them (big_pad_ai.cpp)
-REC_API u32 big_pad_order(CPU* c, u32 team, u32 order);
+REC_API u32 big_pad_order(u32 team, u32 order);
 REC_API u32 big_pad_known(u32 order);
 REC_API bool big_pad_shape(CPU* c);
 REC_API u32 big_pad_weapon(u32 weapon);

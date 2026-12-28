@@ -1,5 +1,7 @@
 // unit_swollen.cpp - the rewrite's units family: a unit that was pumped up, while the air goes out of it again.
 #include "game_records.h"
+#include "calculations.h"
+#include "random_numbers.h"
 #include "stack_room.h"
 #include "units.h"
 #include <algorithm>
@@ -7,8 +9,6 @@
 namespace {
 
 const u32 ROUTINE_HEIGHT_UNDER = ra(0x800A91BCu);    // (-> a place) -> the ground's height there
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);        // (x, z) -> the angle of that direction
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
 const u32 ROUTINE_BODY_SIZE = ra(0x8007EBD0u);       // (a body, its three sides): of a box
 
 constexpr u32 WHOLE = 4096;                          // of unit::swollen: as much again
@@ -44,22 +44,22 @@ void push_it(u32 buddy, Flat push) {
 }
 
 // An angle near the one it moves at, up to half of `spread` to each side
-u32 angle_about(CPU* c, u32 buddy, u32 spread) {
-    const u32 chance = call_game(c, ROUTINE_RANDOM);
-    const u32 moves_at = call_game(c, ROUTINE_ANGLE_OF, (u32)(s32)unit::speed_x(buddy), (u32)(s32)unit::speed_z(buddy));
+u32 angle_about(u32 buddy, u32 spread) {
+    const u32 chance = maths::random_number();
+    const u32 moves_at = maths::angle_of(unit::speed_x(buddy), unit::speed_z(buddy));
     return chance % spread + moves_at - spread / 2;
 }
 
 // It drifts: slowed down when it is fast, moved on when it is slow, anywhere when it is at rest
-void drift(CPU* c, u32 buddy) {
+void drift(u32 buddy) {
     const s32 along_x = unit::speed_x(buddy) >> 6, along_z = unit::speed_z(buddy) >> 6;
     if (along_x * along_x + along_z * along_z > FAST_SQUARED) {
-        const Flat way = direction_at(angle_about(c, buddy, 1024));
+        const Flat way = direction_at(angle_about(buddy, 1024));
         push_it(buddy, {-(way.x * DRIFT >> 10), -(way.z * DRIFT >> 10)});
         return;
     }
     const bool at_rest = !unit::speed_x(buddy) && !unit::speed_z(buddy);
-    const Flat way = direction_at(at_rest ? call_game(c, ROUTINE_RANDOM) : angle_about(c, buddy, 512));
+    const Flat way = direction_at(at_rest ? maths::random_number() : angle_about(buddy, 512));
     push_it(buddy, {way.x * DRIFT >> 8, way.z * DRIFT >> 8});
 }
 
@@ -88,6 +88,6 @@ bool unit_swollen_step(CPU* c) {
     }
     unit::push.set(buddy, 0);
     hover(c, buddy);
-    drift(c, buddy);
+    drift(buddy);
     return true;
 }

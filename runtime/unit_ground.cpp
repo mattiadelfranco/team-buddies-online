@@ -1,5 +1,6 @@
 // unit_ground.cpp - the rewrite's units family: what the ground under a unit's feet does to it, shows and sounds like.
 #include "game_records.h"
+#include "random_numbers.h"
 #include "units.h"
 
 namespace {
@@ -12,7 +13,6 @@ const u32 ROUTINE_SHOW_CLOUD = ra(0x80086228u);      // (an effect, -> where, ->
 const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, degrees, 0): halfway from its warmth to that;
                                                      // (a thing, 64ths of a degree, 1): so much is added
 const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);      // (a thing): it was invisible and comes in sight in a ring of puffs
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
 const u32 FEET_DOWN = ra(0x8005196Cu);               // in which frames of a walk each foot comes down, three rows (foot_row)
 const u32 LAVA_TEMPERATURE = ra(0x800B57F0u);        // in degrees
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
@@ -39,7 +39,7 @@ constexpr u32 SPARKS_OFF_THING = 5;
 bool is_off_ground(u32 buddy) { return unit::body_flags(buddy) & (unit::IN_AIR | unit::JUMPED); }
 bool moves(u32 buddy) { return unit::speed_x(buddy) || unit::speed_y(buddy) || unit::speed_z(buddy); }
 bool burns(u32 buddy) { return unit::warmth(buddy) > BURNS; }
-u32 random_below(CPU* c, u32 power_of_two) { return call_game(c, ROUTINE_RANDOM) & (power_of_two - 1); }
+u32 random_below(u32 power_of_two) { return maths::random_number() & (power_of_two - 1); }
 
 void show_at_feet(CPU* c, u32 buddy, u32 effect) {
     c->r[6] = 0;
@@ -69,7 +69,7 @@ void sound_steps(CPU* c, u32 buddy, s16 one_foot, s16 other_foot) {
 // Only the Fishy power-up leaves drops on dry ground
 void on_lawn(CPU* c, u32 buddy) {
     if ((s16)powerup_slot(buddy, TOY_FISHY) != TOY_FISHY || is_off_ground(buddy) || !moves(buddy)) return;
-    if (random_below(c, 4) == 0) show_at_feet(c, buddy, SHOW_DROPS);
+    if (random_below(4) == 0) show_at_feet(c, buddy, SHOW_DROPS);
 }
 
 // On some maps this kind of ground is not wet, and puts no fire out
@@ -81,7 +81,7 @@ bool is_really_water() {
 void in_water(CPU* c, u32 buddy) {
     if (is_off_ground(buddy)) return;
     if (is_really_water() && burns(buddy)) {
-        if (random_below(c, 4) == 0) show_at_feet(c, buddy, SHOW_STEAM);
+        if (random_below(4) == 0) show_at_feet(c, buddy, SHOW_STEAM);
         cool(c, buddy, WATER_COOLS);
     }
     if (!moves(buddy)) return;
@@ -99,7 +99,7 @@ void in_mud(CPU* c, u32 buddy) {
     if (is_off_ground(buddy)) return;
     if (moves(buddy)) show_at_feet(c, buddy, SHOW_DROPS);
     if (burns(buddy)) {
-        if (random_below(c, 2)) show_at_feet(c, buddy, SHOW_STEAM);
+        if (random_below(2)) show_at_feet(c, buddy, SHOW_STEAM);
         cool(c, buddy, MUD_COOLS);
     }
     call_game(c, ROUTINE_SHOW_AGAIN, buddy);
@@ -127,21 +127,21 @@ void burn_feet(CPU* c, u32 buddy) {
 }
 
 constexpr u32 PUFF = 6;                              // a look of a cloud
-u32 cloud_size(CPU* c) { return 70 + random_below(c, 64); }
+u32 cloud_size() { return 70 + random_below(64); }
 
 // Red with more or less green, a quarter as bright at its end
 void show_flame(CPU* c, u32 buddy) {
     constexpr u32 RED = 0xC0, DARK = 0x3F30;
-    const u32 colour = RED + (random_below(c, 128) << 8);
+    const u32 colour = RED + (random_below(128) << 8);
     const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    show_cloud(c, effect, unit::x.at(buddy), 0, {PUFF, cloud_size(c), colour, colour >> 2 & DARK});
+    show_cloud(c, effect, unit::x.at(buddy), 0, {PUFF, cloud_size(), colour, colour >> 2 & DARK});
 }
 
 void show_poison(CPU* c, u32 buddy) {
     constexpr u32 PURPLE = 0x306030, DARK_PURPLE = 0x0C180C;
     constexpr Field<u8> look{19};                    // of an effect
     const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    const u32 shown = show_cloud(c, effect, unit::x.at(buddy), 0, {PUFF, cloud_size(c), PURPLE, DARK_PURPLE});
+    const u32 shown = show_cloud(c, effect, unit::x.at(buddy), 0, {PUFF, cloud_size(), PURPLE, DARK_PURPLE});
     if (shown) look.set(shown, 2);
 }
 

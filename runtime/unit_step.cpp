@@ -2,6 +2,7 @@
 // every step of the rules it turns the unit, works out its speed from its legs, the ground and what others did to it,
 // and moves it. Its height is not touched here: the unit's round does that after the step.
 #include "game_records.h"
+#include "calculations.h"
 #include "units.h"
 #include <algorithm>
 
@@ -31,8 +32,8 @@ void set_speed(u32 buddy, Flat speed) {
 }
 
 // The same direction with a length of 4096
-Flat direction_of(CPU* c, Flat way) {
-    const InverseRoot root = inverse_root(c, (u32)dot(way, way));
+Flat direction_of(Flat way) {
+    const maths::InverseRoot root = maths::inverse_root(dot(way, way));
     return {root.of(way.x), root.of(way.z)};
 }
 
@@ -116,7 +117,7 @@ void throw_over_ground(u32 buddy) {
 }
 
 // On a slope too steep to stand on: it is pushed down, cannot climb, and takes off when it gets too fast
-void slide(CPU* c, u32 buddy) {
+void slide(u32 buddy) {
     const Flat slope = {unit::slope_x(buddy), unit::slope_z(buddy)};   // the way down
     Flat speed = speed_of(buddy);
     set_speed(buddy, {speed.x + slope.x / 2, speed.z + slope.z / 2});
@@ -127,7 +128,7 @@ void slide(CPU* c, u32 buddy) {
         if (unit::body_flags(buddy) & unit::ON_THING) {
             clear_vector(unit::speed_x.at(buddy));
         } else {                                      // takes away the part of its speed that climbs
-            const Flat straight_down = direction_of(c, slope);
+            const Flat straight_down = direction_of(slope);
             down = dot(speed, straight_down) >> 12;
             set_speed(buddy, {speed.x - (product(straight_down.x, down) >> 12), speed.z - (product(straight_down.z, down) >> 12)});
         }
@@ -140,8 +141,8 @@ void slide(CPU* c, u32 buddy) {
 }
 
 // Whatever drives it, a unit has a greatest speed. Answers the direction it goes in.
-Flat limit_speed(CPU* c, u32 buddy) {
-    const Flat speed = speed_of(buddy), direction = direction_of(c, speed);
+Flat limit_speed(u32 buddy) {
+    const Flat speed = speed_of(buddy), direction = direction_of(speed);
     const bool sliding = unit::state_flags(buddy) & unit::SLIDING;
     const s32 kept = sliding ? KEPT_SLIDING : KEPT_OVER_GROUND;
     if ((u32)dot(speed, speed) > (sliding ? MOST_SLIDING : MOST_OVER_GROUND))
@@ -220,8 +221,8 @@ bool unit_step(CPU* c) {
     const Flat way = direction_at(unit::walk_angle(buddy));
     if (!(unit::body_flags(buddy) & unit::LAUNCHED)) walk(buddy, way);
     throw_over_ground(buddy);
-    if (unit::state_flags(buddy) & unit::SLIDING) slide(c, buddy);
-    const Flat direction = limit_speed(c, buddy);
+    if (unit::state_flags(buddy) & unit::SLIDING) slide(buddy);
+    const Flat direction = limit_speed(buddy);
     move(buddy, way, direction);
     stay_on_map(c, buddy);
     return true;

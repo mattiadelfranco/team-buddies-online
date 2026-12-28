@@ -10,6 +10,7 @@
 #pragma once
 #include "game_records.h"
 #include "psx.h"
+#include "random_numbers.h"
 #include "region.h"
 #include "stack_room.h"
 
@@ -66,8 +67,7 @@ u32 call_method(CPU* c, u32 thing, Method method, u32 first = 0, u32 second = 0,
 
 using ::StackRoom;
 
-// The game's random numbers, 0 to 32767.
-u32 random_number(CPU* c);
+using maths::random_number;
 
 // A direction over the ground; for both 4096 stands for 1.
 struct Direction {

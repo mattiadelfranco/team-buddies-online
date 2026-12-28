@@ -3,6 +3,7 @@
 // set's own power-ups are in powerup_set.cpp.
 #include "game_records.h"
 #include "powerup_set.h"
+#include "random_numbers.h"
 #include "stack_room.h"
 #include "units.h"
 #include <algorithm>
@@ -21,7 +22,6 @@ const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);    // (a mind, an attitude, fo
 const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud) -> it (played_sound)
 const u32 ROUTINE_STOP_SOUND = ra(0x8003E4B4u);
 const u32 ROUTINE_IS_IN_VIEW = ra(0x8008E7E8u);      // (-> a place) -> whether a player sees it
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);
 const u32 ROUTINE_UNTIE = ra(0x80074B50u);           // (who points, at what)
 const u32 POWERUP_COUNT = ra(0x800BFEF0u), POWERUPS = ra(0x800BFEF4u);   // the disc's table: -> its rows (powerup_row)
 const u32 SURPRISES = ra(0x800B29F8u);               // eight toys, a byte each: what a question mark can turn out to be
@@ -259,9 +259,9 @@ void count_for_rules(CPU* c, u32 lying) {
         call_game(c, ROUTINE_COUNT_ITEM, one, lying);
 }
 
-u32 toy_of_surprise(CPU* c) {
+u32 toy_of_surprise() {
     constexpr u32 SURPRISES_BY_GAME = 8;
-    return mem_read8(SURPRISES + (call_game(c, ROUTINE_RANDOM) & (SURPRISES_BY_GAME - 1)));
+    return mem_read8(SURPRISES + (maths::random_number() & (SURPRISES_BY_GAME - 1)));
 }
 
 u32 strength_of(u32 number) {
@@ -278,7 +278,7 @@ bool unit_take_powerup(CPU* c) {
     if (is_players(buddy)) count_for_rules(c, lying);
     u32 taken = item::type(lying), its_toy = toy::row(taken);
     if (its_toy == QUESTION_MARK) {
-        its_toy = toy_of_surprise(c);
+        its_toy = toy_of_surprise();
         taken = call_game(c, ROUTINE_TOY, its_toy);
     }
     const u32 number = toy::number(taken);

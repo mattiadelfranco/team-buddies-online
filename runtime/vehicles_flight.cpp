@@ -6,6 +6,7 @@
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "vehicles.h"
+#include "calculations.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -36,8 +37,6 @@ const u32 ROUTINE_FLY_AEROPLANE = ra(0x800FC988u), ROUTINE_FLY_HELICOPTER = ra(0
 const u32 ROUTINE_COME_BACK = ra(0x800FD66Cu), ROUTINE_COME_BACK_SLOWLY = ra(0x80100CF0u); // (a vehicle): `come_back...`
 const u32 ROUTINE_STOP_TURNING = ra(0x800FD308u); // (a vehicle): `stop_turning_in_air`; 8010098C is the same
 const u32 ROUTINE_BODY_MIDDLE = ra(0x8007E978u);  // (a body, the way from its thing's place to its middle)
-const u32 ROUTINE_UNIT_LENGTH = ra(0x80022C7Cu);  // (three numbers, where to): the same direction, 4096 long
-const u32 ROUTINE_ROOT = ra(0x80023180u);         // (a number): its square root
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu); // (a place): the ground's height there
 
 s32 gravity() { return (s16)mem_read16(GRAVITY); }
@@ -171,14 +170,11 @@ s32 lean_aside_wanted(u32 the_vehicle, s32 how_far) {
 }
 
 // What it had of speed over the ground is now that way where it looks
-void go_where_it_looks(CPU* c, u32 the_vehicle) {
-    const StackRoom room(c, position::SIZE);
+void go_where_it_looks(u32 the_vehicle) {
     const Vector velocity = velocity_of(the_vehicle), ahead = axis_of(the_vehicle, AHEAD), force = shots::get(vehicle::force, the_vehicle);
-    const s32 speed = (s32)call_game(c, ROUTINE_ROOT, (u32)(velocity.x * velocity.x + velocity.z * velocity.z));
-    write_vector(room.address(), {ahead.x, 0, ahead.z});
-    call_game(c, ROUTINE_UNIT_LENGTH, room.address(), room.address());
+    const s32 speed = (s32)maths::square_root(velocity.x * velocity.x + velocity.z * velocity.z);
     shots::set(vehicle::force, the_vehicle, {force.x - velocity.x, force.y, force.z - velocity.z});
-    push(the_vehicle, vector_at(room.address()), speed);
+    push(the_vehicle, maths::with_length_one({ahead.x, 0, ahead.z}), speed);
 }
 
 // ---------------------------------------------------------------- the parts of fly_helicopter()
@@ -323,7 +319,7 @@ void fly_aeroplane(CPU* c) {
         if (is_below_top(the_vehicle, type)) lift_aeroplane(the_vehicle, aside);
     }
     straighten_front(the_vehicle, type);
-    if (vehicle::driving_speed(the_vehicle) > 0) go_where_it_looks(c, the_vehicle);
+    if (vehicle::driving_speed(the_vehicle) > 0) go_where_it_looks(the_vehicle);
     stay_below_top(the_vehicle, type, aside, forwards);
     call_game(c, ROUTINE_STOP_TURNING, the_vehicle);
 
@@ -431,7 +427,7 @@ void come_back_slowly(CPU* c) {
 // GAME 800FD308 and 8010098C: its wheels keep nothing of a turn around its middle. in: the vehicle
 void stop_turning_in_air(CPU* c) {
     const u32 the_vehicle = c->r[4];
-    take_turning(c, the_vehicle, {axis_of(the_vehicle, ACROSS), axis_of(the_vehicle, DOWN), axis_of(the_vehicle, AHEAD)});
+    take_turning(the_vehicle, {axis_of(the_vehicle, ACROSS), axis_of(the_vehicle, DOWN), axis_of(the_vehicle, AHEAD)});
 }
 
 // GAME 800FD574 and 80100BF8 (STAY_ON_MAP): in the air nothing stops it at the edge of the map, but it is known which side it
@@ -461,7 +457,7 @@ void turn_radius_in_air(CPU* c) {
         call_game(c, ROUTINE_TURN_RADIUS, the_vehicle);
         return;
     }
-    const s32 chord = chord_of(c, vehicle_type::roll(type) * vehicle_type::turns_by_roll(type) >> 12);
+    const s32 chord = chord_of(vehicle_type::roll(type) * vehicle_type::turns_by_roll(type) >> 12);
     vehicle::turning_radius.set(the_vehicle, chord > 0 ? (s16)((s16)vehicle::pace(the_vehicle) / chord << SPEED_SHIFT) : 0);
 }
 

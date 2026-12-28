@@ -92,9 +92,9 @@ bool smoke_on(CPU* c, u32 one) {
     const u32 its_body = one + thing::BODY;
     const StackRoom room(c, position::SIZE);
     const u32 at = room.address();
-    random_number(c);                                // the game draws one it does not look at
+    random_number();                                // the game draws one it does not look at
     const auto aside = [&] {                         // up to half as far as it reaches, to one side
-        const s32 share = (s32)(random_number(c) & 0x7FF);
+        const s32 share = (s32)(random_number() & 0x7FF);
         return share * physics::radius_of(its_body) >> 12;
     };
     const s32 x = thing::x(one) + aside(), z = thing::z(one) + aside();
@@ -128,20 +128,20 @@ void shake(CPU* c, u32 one, s32 life) {
     thing::z.set(one, on_a_square(thing::z(one)));
     thing::y.set(one, ground_height(c, one + thing::POSITION));
     const auto move = [&](const Field<s16>& side, u32 most) {
-        side.set(one, (s16)(side(one) - (s32)(most / 2) + (s32)(random_number(c) & most)));
+        side.set(one, (s16)(side(one) - (s32)(most / 2) + (s32)(random_number() & most)));
     };
     if (life < NEAR_ITS_END) {
         move(thing::x, 31);
         move(thing::z, 31);
-        thing::y.set(one, (s16)(thing::y(one) - (s32)(random_number(c) & 15)));
+        thing::y.set(one, (s16)(thing::y(one) - (s32)(random_number() & 15)));
     } else if (life < BADLY) {
         move(thing::x, 15);
         move(thing::z, 15);
     }
 }
 
-s32 random_below(CPU* c, s32 number) {
-    const s32 drawn = (s32)random_number(c);
+s32 random_below(s32 number) {
+    const s32 drawn = (s32)random_number();
     return number ? drawn % number : 0;
 }
 
@@ -152,9 +152,9 @@ void smoke_from_a_wall(CPU* c, u32 one) {
     constexpr s32 UP = 512;
     const StackRoom room(c, position::SIZE);
     const s32 reach = reach_ahead(c, one + thing::BODY);
-    const bool wall_along_z = random_number(c) & 1;
-    const s32 out = random_number(c) & 1 ? reach : -reach;
-    const s32 along = random_below(c, 2 * reach) - reach;
+    const bool wall_along_z = random_number() & 1;
+    const s32 out = random_number() & 1 ? reach : -reach;
+    const s32 along = random_below(2 * reach) - reach;
     write_vector(room.address(), {thing::x(one) + (wall_along_z ? out : along), thing::y(one) - UP,
                                   thing::z(one) + (wall_along_z ? along : out)});
     show_smoke(c, room.address());
@@ -164,8 +164,8 @@ void smoke_from_the_top(CPU* c, u32 one) {
     const u32 its_body = one + thing::BODY;
     const StackRoom room(c, position::SIZE);
     const s32 reach = reach_ahead(c, its_body), half = reach >> 1;
-    const s32 x = thing::x(one) + random_below(c, reach) - half;
-    const s32 z = thing::z(one) + random_below(c, reach) - half;
+    const s32 x = thing::x(one) + random_below(reach) - half;
+    const s32 z = thing::z(one) + random_below(reach) - half;
     write_vector(room.address(), {x, physics::top_of(its_body), z});
     show_smoke(c, room.address());
 }
@@ -174,8 +174,8 @@ void smoke_from_the_top(CPU* c, u32 one) {
 void smoke_from_base(CPU* c, u32 one, s32 life) {
     const u32 wall_bits = life < VERY_BADLY ? 2 : 3;
     const u32 top_bits = life < NEAR_ITS_END ? 2 : life < VERY_BADLY ? 7 : 0;
-    if ((random_number(c) & wall_bits) == wall_bits) smoke_from_a_wall(c, one);
-    if (top_bits && (random_number(c) & top_bits) == top_bits) smoke_from_the_top(c, one);
+    if ((random_number() & wall_bits) == wall_bits) smoke_from_a_wall(c, one);
+    if (top_bits && (random_number() & top_bits) == top_bits) smoke_from_the_top(c, one);
 }
 
 // How loud a siren is that has sounded for so many steps: it swells, holds and dies away

@@ -6,6 +6,7 @@
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "vehicles.h"
+#include "calculations.h"
 #include <algorithm>
 
 namespace vehicles_ours {
@@ -29,7 +30,6 @@ constexpr u32 WALKER = 4;                         // its species
 const u32 ROUTINE_POINTS_AT = ra(0x80074B30u);    // (a thing, another): the first is told when the second is no more
 const u32 ROUTINE_NO_LONGER = ra(0x80074B50u);    // the same two: it need not be told any more
 const u32 ROUTINE_TELL_NAME = ra(0x800744E8u);    // (a toy, whether as a hint): shows a player its name, the first time only
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);     // (x, z): the angle of that direction
 const u32 ROUTINE_CRATE_INTO = ra(0x800E6B64u);   // (a crate, a vehicle)
 const u32 ROUTINE_CRATE_OUT = ra(0x800E6C58u);    // (a crate)
 const u32 ROUTINE_WHICH_SEAT = ra(0x800F3170u);   // (a vehicle, a unit): the seat it has
@@ -100,18 +100,18 @@ bool look_at(CPU* c, u32 the_vehicle, u32 seat, s32 angle) {
 }
 
 // The angle in the world of what a computer's unit is after, 0 when it is after no one
-u32 angle_of_goal(CPU* c, u32 rider) {
+u32 angle_of_goal(u32 rider) {
     const u32 goal = unit::goal_unit(rider);
     if (!goal) return 0;
     const Vector there = vector_at(goal + unit::POSITION), here = vector_at(rider + unit::POSITION);
-    return call_game(c, ROUTINE_ANGLE_OF, (u32)shots::apart(there.x, here.x), (u32)shots::apart(there.z, here.z)) & ANGLE_MASK;
+    return maths::angle_of(shots::apart(there.x, here.x), shots::apart(there.z, here.z)) & ANGLE_MASK;
 }
 
 // A computer's unit turns to what it is after, as fast as its weapon lets it. The shorter way round may lead through the
 // angles its seat does not let it look at: then it goes the other way.
 void aim_by_computer(CPU* c, u32 the_vehicle, u32 seat, u32 rider) {
     constexpr s32 ALL_BUT_THERE = 10;
-    const u32 goal = angle_of_goal(c, rider);
+    const u32 goal = angle_of_goal(rider);
     const u32 facing = vehicle::seat_facing(the_vehicle, seat);
     const u32 facing_in_world = (thing::facing(the_vehicle) + facing) & ANGLE_MASK;
     s32 way = half_round_of(c, the_vehicle, (s32)(goal - facing_in_world));
@@ -206,7 +206,7 @@ void place_rider(CPU* c, u32 the_vehicle, u32 seat, u32 rider) {
     }
     constexpr u32 AHEAD_X = 2, AHEAD_Z = 8;              // of its rotation: the direction it looks in
     const s32 ahead_x = (s16)unit::turned(rider, AHEAD_X), ahead_z = (s16)unit::turned(rider, AHEAD_Z);
-    thing::facing.set(rider, (u16)call_game(c, ROUTINE_ANGLE_OF, (u32)ahead_x, (u32)ahead_z));
+    thing::facing.set(rider, (u16)maths::angle_of(ahead_x, ahead_z));
 }
 
 }

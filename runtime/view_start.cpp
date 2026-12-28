@@ -1,6 +1,7 @@
 // view_start.cpp - the rewrite, family OURS_VIEW: the views and cameras before a battle, each camera as its player has chosen
 // it, and how far a player has turned one away from the unit (camera::LOOKS_ABOUT).
 #include "teams.h"
+#include "calculations.h"
 #include "view_camera.h"
 
 namespace view_ours {
@@ -14,7 +15,6 @@ u32 view_count() { return g_six ? 6 : 4; }
 const u32 ROUTINE_CLEAR_PANEL = ra(0x80093BD4u);  // (one of the game's own panels of a view)
 const u32 ROUTINE_SET_PANEL_KIND = ra(0x80093D98u);   // (a panel, what it shows)
 const u32 ROUTINE_CLEAR_TEAM_PANEL = ra(0x8007B910u); // (the panel of another kind)
-const u32 ROUTINE_SQUARE_ROOT = ra(0x80023180u);  // (a number)
 
 void clear_view(CPU* c, u32 a_view) {
     constexpr u32 KINDS[view::PANEL_COUNT] = {1, 0, 3, 4};
@@ -87,7 +87,7 @@ void look_about(CPU* c) {
     s32 share = 1, of = 1;
     if (square > limit * limit) {
         share = (s32)limit;
-        of = (s32)shots::call_game(c, ROUTINE_SQUARE_ROOT, square);
+        of = (s32)maths::square_root(square);
     }
     camera::about_x.set(one, (s16)(x * share / of));
     camera::about_z.set(one, (s16)(z * share / of));

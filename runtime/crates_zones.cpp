@@ -19,9 +19,9 @@ u32 square_in_zone(u32 zone, u32 index) { return mem_read16(zone::squares(zone) 
 
 // A zone without squares is a level's mistake. The console does not stop at a division by zero, it leaves the number as it is,
 // and the crate falls wherever the memory there says.
-u32 any_square(CPU* c, u32 zone) {
+u32 any_square(u32 zone) {
     const u32 count = zone::square_count(zone);
-    const u32 number = random_number(c);
+    const u32 number = random_number();
     return square_in_zone(zone, count ? number % count : number);
 }
 
@@ -47,7 +47,7 @@ void slow_down_at_the_end(u32 zone, u32 colour) {
 void drop_one(CPU* c, u32 zone, u32 colour) {
     const s32 height = -4000;
     zone::fallen.set(zone, colour, (u16)(zone::fallen(zone, colour) + 1));
-    const u32 square = any_square(c, zone);
+    const u32 square = any_square(zone);
     if (game_list::used(LIST) >= crates_dropped_most()) return;
     const u32 crate = begin(c, take_place(c), true);
     if (!crate) return;

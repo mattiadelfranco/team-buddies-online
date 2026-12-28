@@ -16,6 +16,7 @@
 #include "psx.h"
 #include "battle_setup.h"
 #include "game_records.h"
+#include "random_numbers.h"
 #include "region.h"
 #include "hd_front.h"
 #include "platform_common.h"
@@ -473,7 +474,6 @@ const u32 MNU_RUN = ra(0x800CF3BCu);       // 1 = the menus run (0 start, 2 leav
 const u32 SETTINGS = ra(0x8004B394u);      // s8 +120.. pad of player 1..4 (8 and up: none); the battle at +76, +100..+108
 const u32 OPTIONS = ra(0x8004A9C4u);       // namespace options
 const u32 NEXT_VBLANK = ra(0x800205ACu);   // (0): waits for it
-const u32 RANDOM_NUMBER = ra(0x800209DCu);
 const u32 READ_MAPS = ra(0x800CE5B4u);     // (): the table of the maps to choose from, off the disc
 const u32 READ_TEXTS = ra(0x80043860u);    // (): the game's words
 const u32 HEAP_MARK = ra(0x8003D754u), HEAP_BACK = ra(0x8003D7B4u);   // (0 from below, 1 from above): what is taken from here on
@@ -1335,7 +1335,7 @@ bool battle_start(CPU* c) {
         call_game(c, NEXT_VBLANK);
     }
     quick_start();
-    call_game(c, RANDOM_NUMBER);                     // the menus take one: the battle's begin after it
+    maths::random_number();                     // the menus take one: the battle's begin after it
     for (u32 end : {1u, 0u}) call_game(c, HEAP_BACK, end);
     c->r[2] = A_BATTLE_FOLLOWS;
     return true;

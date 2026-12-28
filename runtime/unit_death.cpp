@@ -1,5 +1,6 @@
 // unit_death.cpp - the rewrite's units family: a unit's death, and what falls from its hands.
 #include "game_records.h"
+#include "random_numbers.h"
 #include "units.h"
 
 namespace {
@@ -10,7 +11,6 @@ const u32 ROUTINE_BOAST_OF_DEATH = ra(0x80061B20u);  // (a unit, with which voic
 const u32 ROUTINE_IS_GOING_ON = ra(0x800F29ECu);     // (a number of the mission's) -> 0: no
 const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);      // (a thing): it was invisible and comes in sight in a ring of puffs
 const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it dies)
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
 const u32 ROUTINE_TOY_FOR = ra(0x800EA494u);         // (which one, 1) -> the toy
 const u32 ROUTINE_TOY_COMES_OUT = ra(0x800704B4u);   // (toy, for which unit, -> where): the thing it made, 0 when there was no room
 const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
@@ -62,7 +62,7 @@ void throw_out_ammo_box(CPU* c, u32 buddy) {
     c->r[6] = unit::x.at(buddy);
     const u32 box = call_game(c, ROUTINE_TOY_COMES_OUT, toy, 0);
     if (!box) return;
-    unit::walk_angle.set(box, (u16)(call_game(c, ROUTINE_RANDOM) & ANGLE_MASK));   // it flies as anything that moves does
+    unit::walk_angle.set(box, (u16)(maths::random_number() & ANGLE_MASK));   // it flies as anything that moves does
     unit::pace.set(box, BOX_PACE);
     unit::speed_y.set(box, (s16)BOX_UPWARDS);
 }
@@ -76,7 +76,7 @@ void drop_weapon(CPU* c, u32 buddy) {
     }
     call_game(c, ROUTINE_LET_WEAPON_GO, buddy, 1);
     if (unit::ammo(buddy) < AMMO_IN_A_BOX / 2) return;
-    call_game(c, ROUTINE_RANDOM);                    // the game draws a number here and does not use it
+    maths::random_number();                    // the game draws a number here and does not use it
     for (s32 boxes = 0; boxes < (unit::ammo(buddy) + AMMO_IN_A_BOX / 2) / AMMO_IN_A_BOX; boxes++) throw_out_ammo_box(c, buddy);
 }
 

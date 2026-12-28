@@ -1,6 +1,7 @@
 // timed_powerups.cpp - the rewrite's rules family: the power-ups that come by themselves. A level lists places on its map;
 // the settings of the battle say how many timers there are, what each may bring and in which of the places, and how often.
 #include "level_parts.h"
+#include "random_numbers.h"
 #include "teams.h"
 #include <algorithm>
 
@@ -12,7 +13,6 @@ const u32 STOPPED = ra(0x800BC23Cu);                 // not 0: no power-up comes
 const u32 CLOCK = ra(0x800BFEF8u);                   // in steps, since the level was read
 constexpr u32 STEPS_IN_A_SECOND = 25;
 
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);
 const u32 ROUTINE_TOY_NUMBERED = ra(0x8007409Cu);    // (which) -> toy
 const u32 ROUTINE_EFFECT_AT = ra(0x80084868u);       // (which, -> a place, -> a box or 0)
 const u32 ROUTINE_PUT_ITEM = ra(0x800729E0u);        // (toy, for which unit or 0, -> a place) -> item, 0: there was no room
@@ -41,8 +41,8 @@ void bring(CPU* c, u32 toy, u32 at, bool once) {
 void time_is_up(CPU* c, u32 timer) {
     const u32 toys = powerup_timer::toy_count(timer), places = powerup_timer::place_count(timer);
     if (!toys || !places) return;
-    const u32 toy = powerup_timer::toys(timer, call_game(c, ROUTINE_RANDOM) % toys);
-    const u32 at = powerup_timer::places(timer, call_game(c, ROUTINE_RANDOM) % places);
+    const u32 toy = powerup_timer::toys(timer, maths::random_number() % toys);
+    const u32 at = powerup_timer::places(timer, maths::random_number() % places);
     bring(c, toy, at, powerup_timer::starts(timer) == powerup_timer::ends(timer));
 }
 

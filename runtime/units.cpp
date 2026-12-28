@@ -7,6 +7,7 @@
 //
 // The game's numbers: 4096 angles to a turn; a share where 4096 is all of it; places in map units, 512 to a tile.
 #include "psx.h"
+#include "calculations.h"
 #include "region.h"
 #include "game_records.h"
 #include "units.h"
@@ -32,13 +33,11 @@ constexpr u32 FISHY_MOST_GRIP = 350;   // and on any other it slips
 constexpr s16 TOY_SPEED = 64, TOY_JET_PACK = 69, TOY_ROCKET_BOOTS = 70, TOY_PHREAK = 79, TOY_FISHY = 80, TOY_HEAVY_BOOTS = 81;
 
 // ---------------------------------------------------------------- the game's routines and tables used here
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);  // (x, z) -> the angle of that direction
 const u32 ROUTINE_GROUND_AT = ra(0x800AC6C4u); // (-> a place) -> the kind of ground there, with flags above it
 
-const u32 ROUTINE_INVERSE_ROOT = ra(0x80022BACu); // (n, -> factor, -> shift) -> -1 if n is 0
 
-s32 steered_angle(CPU* c, u32 buddy) {
-    const u32 angle = call_game(c, ROUTINE_ANGLE_OF, (u32)(s32)unit::walk_x(buddy), (u32)(s32)unit::walk_z(buddy));
+s32 steered_angle(u32 buddy) {
+    const u32 angle = maths::angle_of(unit::walk_x(buddy), unit::walk_z(buddy));
     return (s32)angle & ANGLE_MASK;
 }
 
@@ -86,17 +85,6 @@ u32 speed_by_hands(u32 buddy) {
 }  // namespace
 
 // ---------------------------------------------------------------- what the other files use too (units.h)
-InverseRoot inverse_root(CPU* c, u32 number) {
-    constexpr u32 ROOM = 8;                          // on the stack, for the two answers
-    c->r[29] -= ROOM;
-    const u32 factor_at = c->r[29], shift_at = factor_at + 4;
-    c->r[6] = shift_at;
-    const bool found = (s32)call_game(c, ROUTINE_INVERSE_ROOT, number, factor_at) >= 0;
-    const InverseRoot root = {(s32)mem_read32(factor_at), mem_read32(shift_at) & 31};
-    c->r[29] += ROOM;
-    return found ? root : InverseRoot{0, 0};
-}
-
 u32 top_speed_of(u32 buddy) {
     u32 speed = speed_by_hands(buddy);
     if (unit::buttons_held(buddy) & unit::WALK_SLOWLY) speed /= 2;
@@ -208,7 +196,7 @@ bool unit_type_push(CPU* c) {
 // ENG 8005AD74 (unit): steered, it walks the way it is steered and turns to look there
 bool unit_steer(CPU* c) {
     const u32 buddy = c->r[4];
-    const s32 wanted = steered_angle(c, buddy);
+    const s32 wanted = steered_angle(buddy);
     const s32 most = unit_type::turn(unit::type(buddy));
     unit::walk_angle.set(buddy, (u32)wanted);
     unit::facing_wanted.set(buddy, (u32)wanted);
@@ -224,7 +212,7 @@ bool unit_steer(CPU* c) {
 // its units by where they look, a pad by the map.
 bool unit_sidestep(CPU* c) {
     const u32 buddy = c->r[4];
-    s32 angle = steered_angle(c, buddy);
+    s32 angle = steered_angle(buddy);
     if (unit::control(buddy) == unit::BY_COMPUTER) angle = (unit::facing(buddy) + angle) & ANGLE_MASK;
     unit::walk_angle.set(buddy, (u32)angle);
     set_push(buddy);

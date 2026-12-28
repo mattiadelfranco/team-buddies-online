@@ -12,7 +12,9 @@
 //   species_two_legs.cpp     and those on two
 //   species_house.cpp        those of the latter that live in a house
 #pragma once
+#include "calculations.h"
 #include "game_records.h"
+#include "random_numbers.h"
 #include "region.h"
 #include "shots.h"
 #include "stack_room.h"
@@ -20,10 +22,10 @@
 
 namespace species {
 
-using shots::set_flag;
+using maths::random_number;
+using maths::Vector;
 using shots::clear_flag;
-using shots::Vector;
-using shots::random_number;
+using shots::set_flag;
 
 // ---------------------------------------------------------------- calling the game's routines
 // The registers stay as they were
@@ -50,7 +52,6 @@ const u32 ROUTINE_FIND_CLIP = ra(0x80095F4Cu);        // (moves, which of them, 
 const u32 ROUTINE_BACK_IN_PLACE = ra(0x80076970u);    // (a unit): if it was launched it is not any more
 const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);       // (a thing): it was invisible and comes in sight in a ring of puffs
 const u32 ROUTINE_WEAPON_READY = ra(0x80105A04u);     // (what is in a hand) -> not 0: it could shoot now
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);         // (x, z) -> the angle of that direction
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);    // (-> a place) -> how high the ground is there
 const u32 ROUTINE_POSE_OF_BONE = ra(0x800ADED8u);     // (a pose file, a frame, -> its angles and its place, a bone)
 const u32 ROUTINE_SOUND = ra(0x800402E0u);            // (which, -> where, how loud) -> that sound

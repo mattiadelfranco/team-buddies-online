@@ -1,5 +1,6 @@
 // unit_crates.cpp - the rewrite's units family: a unit lifts the crate in front of it, puts it down, or opens it.
 #include "game_records.h"
+#include "random_numbers.h"
 #include "stack_room.h"
 #include "teams.h"
 #include "units.h"
@@ -15,7 +16,6 @@ const u32 ROUTINE_LET_CRATE_GO = ra(0x800E69D0u);    // (the crate, -> where) ->
 const u32 ROUTINE_OPEN_CRATE = ra(0x800E6CB4u);      // (the crate, who opened it)
 const u32 ROUTINE_PUT_DOWN_AT = ra(0x800ABA10u);     // (a unit, -> the place its load would come down at)
 const u32 ROUTINE_TIE = ra(0x80074B30u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr s32 AS_HIGH_AS_IT = 512;                   // a crate no further up or down than this can be lifted,
@@ -79,8 +79,8 @@ bool may_open(u32 buddy, u32 the_crate) {
 // What joins no pile is not opened but kicked away: the ball, and its fuse burns from then on
 void kick_away(CPU* c, u32 buddy, u32 the_crate) {
     constexpr u32 MOST = 63, LEAST_UPWARDS = 3;
-    const u32 speed = call_game(c, ROUTINE_RANDOM) & MOST;
-    const s32 upwards = -(s32)((call_game(c, ROUTINE_RANDOM) + LEAST_UPWARDS) & MOST);   // which can still be none
+    const u32 speed = maths::random_number() & MOST;
+    const s32 upwards = -(s32)((maths::random_number() + LEAST_UPWARDS) & MOST);   // which can still be none
     c->r[6] = speed;
     c->r[7] = (u32)upwards;
     call_own(c, the_crate, own_routine::THROW, (u16)unit::facing(buddy));

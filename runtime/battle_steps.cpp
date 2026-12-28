@@ -2,13 +2,13 @@
 // once for every step of the rules; and with them two things that belong to no one else, what the units say by
 // themselves and the meeting that ends a mission.
 #include "game_records.h"
+#include "random_numbers.h"
 #include "teams.h"
 #include "units.h"
 #include <utility>
 
 namespace {
 
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);
 const u32 ROUTINE_LEVEL_PART = ra(0x800ABD04u);      // (part) -> what the level says there
 
 // ---------------------------------------------------------------- what is made ready for a battle
@@ -65,13 +65,13 @@ const u32 PHRASE_PLACE = ra(0x8004A660u);            // s16: where in that order
 constexpr u32 PHRASE_COUNT = 7;
 
 // The numbers below `count` in an order drawn at random, one byte each; the first is not the one that was last before
-void shuffle(CPU* c, u32 row, u32 count) {
+void shuffle(u32 row, u32 count) {
     constexpr u32 MOST = 24;                         // the game's own room for them
     const u8 last_before = mem_read8(row + count - 1);
     u8 left[MOST];
     for (u32 i = 0; i < count; i++) left[i] = (u8)i;
     for (u32 i = 0; i < count; i++) {
-        const u32 still = count - i, drawn = (call_game(c, ROUTINE_RANDOM) & 0xFF) * still >> 8;
+        const u32 still = count - i, drawn = (maths::random_number() & 0xFF) * still >> 8;
         mem_write8(row + i, left[drawn]);
         for (u32 k = drawn; k + 1 < still; k++) left[k] = left[k + 1];
     }
@@ -91,11 +91,11 @@ u32 who_speaks(u32 a_team) {
     return first == game_list::END ? 0 : MEMBERS.row(a_team, first);
 }
 
-u32 next_phrase(CPU* c) {
+u32 next_phrase() {
     u32 place = mem_read16(PHRASE_PLACE) + 1u;
     if ((s16)place >= (s16)PHRASE_COUNT) {
         place = 0;
-        shuffle(c, PHRASE_ORDER, PHRASE_COUNT);
+        shuffle(PHRASE_ORDER, PHRASE_COUNT);
     }
     mem_write16(PHRASE_PLACE, (u16)place);
     return mem_read16(PHRASES + 2 * mem_read8(PHRASE_ORDER + (s16)place));
@@ -163,7 +163,7 @@ bool battle_step(CPU* c) {
 
 // SYS 8004054C (a row of bytes, how many)
 bool battle_shuffle(CPU* c) {
-    shuffle(c, c->r[4], c->r[5]);
+    shuffle(c->r[4], c->r[5]);
     return true;
 }
 
@@ -174,7 +174,7 @@ bool battle_chatter(CPU* c) {
     const u32 speaker = who_speaks(team_at(0));
     if (!speaker) return true;
     mem_write16(LAST_SPEAKER, type_number_of(speaker));
-    say(c, speaker, next_phrase(c));
+    say(c, speaker, next_phrase());
     return true;
 }
 

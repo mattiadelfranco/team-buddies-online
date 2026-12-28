@@ -1,6 +1,8 @@
 // unit_hold.cpp - the rewrite's units family: a unit that catches another and holds it up, how that one gets free, and what
 // becomes of it when it is thrown.
 #include "game_records.h"
+#include "calculations.h"
+#include "random_numbers.h"
 #include "units.h"
 #include <cstdlib>
 
@@ -9,12 +11,10 @@ namespace {
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_TIE = ra(0x800725A4u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
 const u32 ROUTINE_IS_ALLY = ra(0x800799C0u);         // (a team, a unit) -> not 0: the unit is of a team on its side
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);        // (x, z) -> the angle of that direction
 const u32 ROUTINE_BACK_IN_PLACE = ra(0x80076970u);   // (a unit): if it was launched it is not any more
 const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);      // (a thing): it was invisible and comes in sight in a ring of puffs
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu);   // (-> a place) -> the ground's height there
 const u32 ROUTINE_BODY_SIZE = ra(0x80081428u);       // (a body) -> how big it is across
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // () -> a free place for a spark, 0 none
 const u32 ROUTINE_SHOW_SPARK = ra(0x80087574u);      // (a spark, -> from where, -> to where, how bright, how long, 0)
 const u32 ROUTINE_CLEAR_MIND = ra(0x800CCED8u);      // (a mind, 1: its paths too)
@@ -163,7 +163,7 @@ void break_free(CPU* c, u32 buddy) {
 }
 
 void struggle_of_computer(CPU* c, u32 buddy) {
-    const bool lucky = (call_game(c, ROUTINE_RANDOM) & ANGLE_MASK) < LUCKY_BELOW;
+    const bool lucky = (maths::random_number() & ANGLE_MASK) < LUCKY_BELOW;
     if (!lucky || unit::state_flags(buddy) & unit::STUNNED) return;
     grab(c, unit::held_by(buddy), 0);
     set_flags(unit::state_flags, buddy, 0, unit::CAUGHT);
@@ -204,10 +204,10 @@ void mark_thrown(CPU* c, u32 buddy, u32 how, u32 by_type) {
 }
 
 // A superbuddy gives it a push of its own besides
-void push_away(CPU* c, u32 thrower, u32 thrown) {
+void push_away(u32 thrower, u32 thrown) {
     const s16 x = (s16)map_sub16((u16)unit::x(thrown), (u16)unit::x(thrower));
     const s16 z = (s16)map_sub16((u16)unit::z(thrown), (u16)unit::z(thrower));
-    const Flat away = direction_at(call_game(c, ROUTINE_ANGLE_OF, (u32)(s32)x, (u32)(s32)z));
+    const Flat away = direction_at(maths::angle_of(x, z));
     const s32 strength = unit_type::blow_damage(unit::type(thrower));
     unit::thrown_x.set(thrown, (u16)(unit::thrown_x(thrown) + (product(strength, away.x) >> 6)));
     unit::thrown_z.set(thrown, (u16)(unit::thrown_z(thrown) + (product(strength, away.z) >> 6)));
@@ -229,7 +229,7 @@ void throw_unit(CPU* c, u32 thrower, u32 thrown) {
         how = unit::THROWN_IN_SPARKS;
         break;
     case SUPERBUDDY: case OTHER_SUPERBUDDY:
-        push_away(c, thrower, thrown);
+        push_away(thrower, thrown);
         how = unit::THROWN_SPINNING;
         break;
     }
@@ -263,8 +263,8 @@ void show_spark(CPU* c, u32 buddy) {
     const s32 radius = (s16)(call_game(c, ROUTINE_BODY_SIZE, buddy + unit::BODY) + AROUND);
     c->r[29] -= 2 * position::SIZE;
     const u32 from = c->r[29], to = from + position::SIZE;
-    const u32 angle = call_game(c, ROUTINE_RANDOM) & ANGLE_MASK;
-    const u32 other_angle = angle + (call_game(c, ROUTINE_RANDOM) & NARROW);
+    const u32 angle = maths::random_number() & ANGLE_MASK;
+    const u32 other_angle = angle + (maths::random_number() & NARROW);
     const u32 spark = call_game(c, ROUTINE_NEW_SPARK);
     write_spark_end(to, buddy, radius, angle, TO_HEIGHT);
     write_spark_end(from, buddy, radius, other_angle, FROM_HEIGHT);
@@ -305,11 +305,11 @@ void spin(CPU* c, u32 buddy) {
 
 // ---------------------------------------------------------------- pulled from afar
 // Its picture leans the way it is pulled, and a hard pull moves the unit too
-void pull(CPU* c, u32 buddy, u32 to, u32 strength) {
+void pull(u32 buddy, u32 to, u32 strength) {
     constexpr u32 MOVES_IT = 3801;
     const auto apart = [](s32 from, s32 place) { return (s32)(s16)map_sub16((u32)from, (u32)place); };   // on a big map it could overflow
     const s32 x = apart(unit::x(buddy), position::x(to)), y = apart(unit::y(buddy), position::y(to)), z = apart(unit::z(buddy), position::z(to));
-    const Flat away = direction_at(call_game(c, ROUTINE_ANGLE_OF, (u32)x, (u32)z));
+    const Flat away = direction_at(maths::angle_of(x, z));
     const s16 lean_x = (s16)(product((s32)strength, away.x) >> 12), lean_z = (s16)(product((s32)strength, away.z) >> 12);
     unit::lean.set(buddy, unit::LEAN_X, lean_x);
     unit::lean.set(buddy, unit::LEAN_Z, lean_z);
@@ -375,6 +375,6 @@ bool unit_thrown_step(CPU* c) {
 
 // ENG 8005E780 (unit, -> to where, how hard): something pulls it
 bool unit_pull(CPU* c) {
-    pull(c, c->r[4], c->r[5], c->r[6]);
+    pull(c->r[4], c->r[5], c->r[6]);
     return true;
 }

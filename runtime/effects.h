@@ -12,12 +12,14 @@
 #pragma once
 #include "game_records.h"
 #include "psx.h"
+#include "random_numbers.h"
 #include "region.h"
 #include "shots.h"
 
 namespace effects {
 
-using shots::call_game, shots::cosine, shots::random_number, shots::sine, shots::StackRoom, shots::Vector, shots::vector_at,
+using maths::random_number;
+using shots::call_game, shots::cosine, shots::sine, shots::StackRoom, shots::Vector, shots::vector_at,
     shots::write_vector;
 
 constexpr u32 PLACE_BYTES = 8;                     // a place is three numbers of 16 bits, and two bytes that no one looks at
@@ -83,7 +85,7 @@ u32 make_feather_at(CPU* c, u32 effect, u32 at, const Vector& direction, u32 siz
 // What a burst looks like, by its number in the game: LASTING throws small bursts around itself, FADING throws sparks
 enum BurstLook : u32 { MARK = 0, BURST_1 = 1, SHORT_3 = 3, BURST_4 = 4, LASTING = 5, SHORT_6 = 6, FADING = 7 };
 // `above`: how much higher than the place
-u32 make_mark_at(CPU* c, u32 effect, u32 at, u32 size, s32 above);
+u32 make_mark_at(u32 effect, u32 at, u32 size, s32 above);
 u32 make_burst_at(u32 effect, u32 look, u32 at, u32 size, s32 above);
 u32 make_edge_glow_at(u32 effect, const Vector& place, u32 size);
 

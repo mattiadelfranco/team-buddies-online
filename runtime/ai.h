@@ -231,8 +231,8 @@ bool next_step_within(u32 of_mind, u32 radius_squared);  // whether it has come 
 inline constexpr s16 FULL = 127;                         // a stick pushed as far as it goes
 inline constexpr s32 HARDLY_ANY_WAY = 42;                // less than that is not worth pushing it
 void push_stick(u32 buddy, Flat direction, s32 from);    // along each axis it goes further than `from`
-void walk_along(CPU* c, u32 buddy, Flat way);
-void walk_to(CPU* c, u32 buddy, u32 to, bool away = false);
+void walk_along(u32 buddy, Flat way);
+void walk_to(u32 buddy, u32 to, bool away = false);
 bool faces_thing(u32 who, u32 other, bool away = false);
 bool faces_place(u32 who, u32 place);
 inline void press(u32 buddy, u32 buttons) { unit::buttons_held.set(buddy, unit::buttons_held(buddy) | buttons); }
@@ -244,7 +244,7 @@ void walk_aside(u32 buddy, s32 quarter_turn);
 // ai_way.cpp: finds the way: makes the goals to walk it, below `of_goal`. False when there is none.
 bool find_way(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to);
 struct Sides { u32 left, right; };              // the two places beside a thing in the way
-Flat direction_of(CPU* c, Flat way);             // the same way 4096 long
+Flat direction_of(Flat way);             // the same way 4096 long
 bool two_sides(CPU* c, u32 what, const Sides& sides, u32 from, Flat direction);
 bool take_side(u32 from, const Sides& sides, bool left_free, bool right_free, u32 to);
 bool stands_inside(CPU* c, u32 buddy, u32 what);

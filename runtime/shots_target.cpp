@@ -3,6 +3,7 @@
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
 #include "shots.h"
+#include "calculations.h"
 #include "region.h"
 #include "team_table.h"
 #include <algorithm>
@@ -15,7 +16,6 @@ namespace {
 const u32 ROUTINE_SECTOR_OF = ra(0x8006C3B8u);     // (-> a place, 0): -> its sector, 0 off the map
 const u32 ROUTINE_SECTORS_AROUND = ra(0x8006C948u); // (-> a sector, -> a list): how many it put there: it and those next to it
 const u32 ROUTINE_IS_ALLY = ra(0x800799C0u);       // (a team, a unit): 1 if the unit is in a team on its side
-const u32 ROUTINE_SQUARE_ROOT = ra(0x80023180u);   // (a number)
 const u32 ROUTINE_POINTS_AT = ra(0x800725A4u);     // (a record, a thing): the record is to hear when the thing ends
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
 const u32 ROUTINE_IS_STEEP = ra(0x800A9858u);      // (x, z): 1 where the square of ground is too steep to go up
@@ -69,14 +69,14 @@ bool in_cone(u32 type, s32 ahead) {
 }
 
 // How well a thing suits a shot, or WORST_SCORE if it is out of what the shot finds
-u32 score_of(CPU* c, u32 the_shot, u32 one) {
+u32 score_of(u32 the_shot, u32 one) {
     const u32 type = shot::type(the_shot);
     const Vector way = way_to(the_shot, one);
     const s32 distance_squared = way.x * way.x + way.y * way.y + way.z * way.z;
     if (distance_squared == 0) return WORST_SCORE;
-    const s32 ahead = along(direction_of(c, way), get(shot::heading, the_shot));
+    const s32 ahead = along(direction_of(way), get(shot::heading, the_shot));
     if (!in_cone(type, ahead)) return WORST_SCORE;
-    const s32 distance = (s32)call_game(c, ROUTINE_SQUARE_ROOT, (u32)distance_squared);
+    const s32 distance = (s32)maths::square_root(distance_squared);
     if (distance > shot_type::seek_distance(type)) return WORST_SCORE;
     return (u32)(distance + (ONE - ahead) * 4);
 }
@@ -92,7 +92,7 @@ bool may_be_sought(CPU* c, u32 the_shot, u32 one) {
 Found best_of_list(CPU* c, u32 the_shot, u32 first, Found best) {
     for (u32 one = first; one; one = thing::next_in_sector(one)) {
         if (!may_be_sought(c, the_shot, one)) continue;
-        const u32 score = score_of(c, the_shot, one);
+        const u32 score = score_of(the_shot, one);
         if (score < best.score) best = {one, score};
     }
     return best;
@@ -245,7 +245,7 @@ u32 player_as_prey(CPU* c) {
     const u32 the_shot = c->r[4];
     const u32 player = team::units(team_at(0), 0);
     if (!player) return 0;
-    if ((random_number(c) & FULL_ROUND_MASK) >= ONE_IN_FOUR) return player;
+    if ((random_number() & FULL_ROUND_MASK) >= ONE_IN_FOUR) return player;
     const Vector here = get(shot::place, the_shot);
     const s32 x = apart(unit::x(player), here.x), z = apart(unit::z(player), here.z);
     const u32 distance = shot_type::seek_distance(shot::type(the_shot));

@@ -8,6 +8,7 @@
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "vehicles.h"
+#include "calculations.h"
 #include "team_table.h"
 
 namespace vehicles_ours {
@@ -45,8 +46,6 @@ const u32 ROUTINE_IS_ENEMY = ra(0x80079874u);     // (a team, a unit): whether i
 const u32 ROUTINE_POINTS_AT = ra(0x80074B30u);    // (a thing, another): the first is told when the second is no more
 const u32 ROUTINE_NO_LONGER = ra(0x80074B50u);    // the same two: it need not be told any more
 const u32 ROUTINE_LINE_MEETS_BODY = ra(0x80080DE0u); // (a body, from, to, 0): whether that line goes through it
-const u32 ROUTINE_ROOT = ra(0x80023180u);         // (a number): its square root
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);     // (x, z): the angle of that direction
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (a place): the ground's height there
 const u32 ROUTINE_SCENERY_LEFT = ra(0x80093158u); // (a mark): how many things of the scenery with it still stand
 const u32 ROUTINE_BODY_MIDDLE = ra(0x8007E978u);  // (a body, the way from its thing's place to its middle)
@@ -200,7 +199,7 @@ void choose_target(CPU* c, u32 the_turret) {
     }
     const s32 its_team = turret::team(the_turret);
     u32 target = call_game(c, ROUTINE_NEAREST_ENEMY, the_turret, its_team < 0 ? 0 : team_at((u32)its_team));
-    const u32 by_chance = shots::random_number(c) & BY_CHANCE;
+    const u32 by_chance = shots::random_number() & BY_CHANCE;
     turret::waits.set(the_turret, (u16)(by_chance + (target ? AT_LEAST : AT_LEAST_ALONE)));
     if (target && shots::kind_of_thing(c, target) == KIND_UNIT && unit::vehicle(target)) target = unit::vehicle(target);
     turret::target.set(the_turret, target);
@@ -254,15 +253,15 @@ void aim_at(CPU* c, u32 the_turret, u32 goal) {
     const u32 type_of_gun = weapon::type(vehicle::weapon(the_turret));
     Vector way = {shots::apart(thing::x(goal), thing::x(the_turret)), shots::apart(thing::y(goal), thing::y(the_turret)),
                   shots::apart(thing::z(goal), thing::z(the_turret))};
-    const s32 distance = (s32)call_game(c, ROUTINE_ROOT, (u32)(way.x * way.x) + (u32)(way.z * way.z));
+    const s32 distance = (s32)maths::square_root((u32)(way.x * way.x) + (u32)(way.z * way.z));
     if (unmanned && !shot_type::beam(weapon_type::shot(type_of_gun))) aim_ahead(c, the_turret, goal, distance, way);
     if (!way.x && !way.z) way.x = 1;
 
     const s32 step = turn_step(the_turret);
-    const s32 heading = (s32)call_game(c, ROUTINE_ANGLE_OF, (u32)way.x, (u32)way.z);
+    const s32 heading = maths::angle_of(way.x, way.z);
     thing::heading.set(the_turret, (u16)a_step_nearer((s16)thing::heading(the_turret), heading, step, step));
 
-    s32 tilt = (s32)call_game(c, ROUTINE_ANGLE_OF, (u32)-way.y, (u32)distance) & ANGLE_MASK;
+    s32 tilt = maths::angle_of(-way.y, distance) & ANGLE_MASK;
     if (tilt > STEEPEST && tilt < STEEPEST_UP) tilt = tilt <= HALF_ROUND ? STEEPEST : STEEPEST_UP;
     vehicle::tilt.set(the_turret, (s16)a_step_nearer(vehicle::tilt(the_turret), tilt, step, step >> 2));
 

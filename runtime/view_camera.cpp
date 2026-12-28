@@ -2,6 +2,7 @@
 // at (its focus) and wants to be so far behind that, so high over it and on a certain side of it; a step brings it a part
 // of the way there. The rules ask what a view sees and a shaking camera takes random numbers, so online play depends on it.
 #include "view_camera.h"
+#include "calculations.h"
 #include "psx.h"
 #include "units.h"
 #include "view_frame.h"
@@ -12,7 +13,6 @@ namespace {
 
 using shots::Vector;
 
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);     // (x, z) -> the angle of that direction
 const u32 PAD_OF_PLAYER_1 = ra(0x8004A904u);      // u32, PAD_UP and the like
 constexpr s32 WHOLE_TURN = 4096;
 constexpr s32 VIEW_APART = WHOLE_TURN / camera::VIEWS;
@@ -197,26 +197,26 @@ void go_at_once(u32 the_camera, u32 followed, const Vector& to) {
 }
 
 // Its eye and its angles, from what it looks at and how far from that it is
-void put_eye(CPU* c, u32 the_camera) {
+void put_eye(u32 the_camera) {
     const u32 eye = the_camera + camera::POSITION;
     shots::copy_place(the_camera + camera::LAST_POSITION, eye);
     shots::copy_place(the_camera + camera::LAST_ANGLES, camera::angles.at(the_camera, 0));
     const s32 up = camera::up(the_camera), back = camera::back(the_camera);
     const u32 turn = (u32)camera::turn(the_camera);
     shots::write_vector(eye, kept_negatable(turned_and_moved({0, up, -back}, turn, shots::vector_at(the_camera + camera::FOCUS))));
-    const u32 tilt = shots::call_game(c, ROUTINE_ANGLE_OF, (u32)up, (u32)back);
+    const u32 tilt = maths::angle_of(up, back);
     camera::tilt.set(the_camera, (s32)tilt);
     shots::set(camera::angles, the_camera, {(s32)tilt, (s32)turn, 0});
 }
 
-void shake(CPU* c, u32 the_camera) {
+void shake(u32 the_camera) {
     constexpr s32 PART_OF_ANGLE = 2;              // as a shift
     const u16 steps = camera::shaking_steps(the_camera);
     if (!steps) return;
     camera::shaking_steps.set(the_camera, (u16)(steps - 1));
     const s32 size = (s16)camera::shaking(the_camera);
     if (!size) return;
-    const auto either_way = [&] { return (s32)shots::random_number(c) % size - size / 2; };
+    const auto either_way = [&] { return (s32)shots::random_number() % size - size / 2; };
     const u32 eye = the_camera + camera::POSITION;
     for (const Field<s16>& number : {position::x, position::y, position::z}) number.set(eye, (s16)(number(eye) + either_way()));
     camera::angles.set(the_camera, 2, (s16)(camera::angles(the_camera, 2) + (either_way() >> PART_OF_ANGLE)));
@@ -239,9 +239,9 @@ void move_camera(CPU* c, u32 the_camera, u32 followed, Picture picture) {
     if (to.moves) {
         if (camera::flags(the_camera) & camera::GOES_AT_ONCE) go_at_once(the_camera, followed, to.focus);
         else glide(the_camera, to.focus);
-        put_eye(c, the_camera);
+        put_eye(the_camera);
     }
-    shake(c, the_camera);
+    shake(the_camera);
     find_matrices(c, the_camera);
 }
 

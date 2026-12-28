@@ -147,9 +147,9 @@ void fall(CPU* c, u32 puddle) {
 
 // Where the next flame is, at random within the puddle: written on the stack. out: its address
 u32 place_for_flame(CPU* c, u32 puddle, const PlaceWords& middle) {
-    const u32 direction = SINE_AND_COSINE + (random_number(c) & ONE_TURN_MASK) * 4;
+    const u32 direction = SINE_AND_COSINE + (random_number() & ONE_TURN_MASK) * 4;
     const s32 radius = (s32)call_game(c, ROUTINE_BODY_RADIUS, puddle + thing::BODY);
-    const s32 away = radius * (s32)(random_number(c) & ONE_TURN_MASK) >> 12;
+    const s32 away = radius * (s32)(random_number() & ONE_TURN_MASK) >> 12;
     const u32 at = c->r[29] - SCRATCH;
     write_words(at, middle);
     const Vector from = vector_at(at);
@@ -161,7 +161,7 @@ u32 place_for_flame(CPU* c, u32 puddle, const PlaceWords& middle) {
 // red to yellow for one that burns, blue to light blue for one that freezes; it gets smaller in the puddle's last steps
 void show_puddle_flame(CPU* c, u32 puddle, u32 at) {
     constexpr u32 BURNING = 0x0000C0, FREEZING = 0xC00000, LOOK = 6;
-    const u32 green = random_number(c) & 127;
+    const u32 green = random_number() & 127;
     const u32 colour = (burns(puddle) ? BURNING : FREEZING) | green << 8;
     const s32 left = steps_left(puddle);
     const s32 size = left < 16 ? 64 : left <= 100 ? left * 4 : 400;

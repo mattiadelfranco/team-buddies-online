@@ -1,5 +1,6 @@
 // unit_birth.cpp - the rewrite's units family: a new unit, before it is given its type, its team and its place.
 #include "game_records.h"
+#include "random_numbers.h"
 #include "units.h"
 
 namespace {
@@ -20,7 +21,6 @@ const u32 ROUTINE_JOIN_AS_PLACED = ra(0x800E31FCu);  // (a unit, the number of a
 const u32 ROUTINE_NEAREST_ROUTE = ra(0x80082088u);   // (-> a place) -> the round that begins nearest to it
 const u32 ROUTINE_FREE_RETURN = ra(0x800E38C0u);     // (a unit_return): its place in the list can be taken again
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
 const u32 ROUTINE_FLASH = ra(0x80076790u);           // (a thing, 0 it does not, 0)
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 ROUTINES_OF_A_BUDDY = ra(0x80051E34u);     // the table of routines (own_routine) of a unit of the teams
@@ -202,16 +202,16 @@ bool note_bone(u32 buddy, u32 part, u32 number, BoneUse use) {
 }
 
 // ---------------------------------------------------------------- coming back
-u32 random_below(CPU* c, u32 power_of_two) { return call_game(c, ROUTINE_RANDOM) & (power_of_two - 1); }
+u32 random_below(u32 power_of_two) { return maths::random_number() & (power_of_two - 1); }
 
 // A puff, blue or yellow, somewhere over the place it stands at
 void show_puff_of_return(CPU* c, u32 buddy) {
     constexpr u32 PUFF = 6, BLUE = 0xB0B080, YELLOW = 0x80B0B0, DARK = 0x3F3F3F;
-    call_game(c, ROUTINE_RANDOM);                    // the game draws a number here and does not use it
-    const u32 colour = random_below(c, 2) ? BLUE | random_below(c, 128) : YELLOW | random_below(c, 128) << 16;
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT), size = 120 + random_below(c, 64);
+    maths::random_number();                    // the game draws a number here and does not use it
+    const u32 colour = random_below(2) ? BLUE | random_below(128) : YELLOW | random_below(128) << 16;
+    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT), size = 120 + random_below(64);
     const u32 shown = show_cloud(c, effect, unit::x.at(buddy), 0, {PUFF, size, colour, colour >> 2 & DARK});
-    if (shown) position::y.set(shown, (s16)(position::y(shown) - random_below(c, 512)));
+    if (shown) position::y.set(shown, (s16)(position::y(shown) - random_below(512)));
 }
 
 void copy_place(u32 to, u32 from) {

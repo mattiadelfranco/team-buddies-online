@@ -3,6 +3,7 @@
 // each in a move of its own that goes on and on.
 #include "game_records.h"
 #include "physics.h"
+#include "random_numbers.h"
 #include "teams.h"
 #include "units.h"
 
@@ -24,7 +25,6 @@ const u32 ROUTINE_CAMERA_OPTION = ra(0x80043A94u);   // (camera::mode, a player 
 const u32 ROUTINE_FIRST_IN_LINE = ra(0x8006E238u);   // (kinds, from, to, a thing to ignore; how high) -> the first thing between
 const u32 ROUTINE_NEW_MARK = ra(0x80084314u);        // () -> a free place for a mark on the screen, 0 none
 const u32 ROUTINE_SHOW_PAIN = ra(0x8008D1DCu);       // (a mark, a unit, which of the four round its head, how much of it)
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
 const u32 LAST_PLACE = ra(0x800B5804u);              // s16: which of the places in LEVEL_PLACES the end is seen at
 constexpr u32 LEVEL_PLACES = 4;                      // a part of the level: how many, then a position each
 
@@ -136,9 +136,9 @@ u32 sad_move(CPU* c, u32 buddy) {
 }
 
 // -> 0: it has none
-u32 glad_move(CPU* c, u32 buddy) {
+u32 glad_move(u32 buddy) {
     const u32 moves = unit_type::moves(unit::type(buddy)), how_many = moveset::clips(moves, moveset::VICTORY);
-    return how_many ? find_clip(moves, call_game(c, ROUTINE_RANDOM) % how_many, moveset::VICTORY) : 0;
+    return how_many ? find_clip(moves, maths::random_number() % how_many, moveset::VICTORY) : 0;
 }
 
 // Whom the camera shows: the unit its team's player had; when the computer plays alone, whoever has a view
@@ -162,7 +162,7 @@ bool is_in_the_middle(u32 buddy, u16 kind) {
 
 void show_feelings(CPU* c, u32 buddy, const Outcome& outcome) {
     if (is_in_the_middle(buddy, outcome.kind)) return;
-    const u32 its_move = outcome.category == moveset::DEFEAT ? sad_move(c, buddy) : glad_move(c, buddy);
+    const u32 its_move = outcome.category == moveset::DEFEAT ? sad_move(c, buddy) : glad_move(buddy);
     if (!its_move) return;
     play_whole_body(buddy, its_move);
     if (unit::state_flags(buddy) & unit::HELPLESS) return;

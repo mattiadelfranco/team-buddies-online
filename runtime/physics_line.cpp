@@ -163,7 +163,7 @@ u32 nearest_in_sector(CPU* c, u32 the_sector, const Search& search) {
         Vector from = search.from, to = search.to;
         if (search.height) from.y = to.y = (s16)(position::y(one + thing::POSITION) + *search.height);
         const u32 distance_of_this = squared(way_between_on_a_small_map(search.from, middle_of(one + thing::BODY)));
-        if (distance_of_this >= distance_squared || !line_touches_thing(c, line_between(c, from, to), one)) return;
+        if (distance_of_this >= distance_squared || !line_touches_thing(c, line_between(from, to), one)) return;
         nearest = one;
         distance_squared = distance_of_this;
     };
