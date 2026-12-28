@@ -59,6 +59,8 @@ inline constexpr Field<s16> speed_z{56};
 inline constexpr Field<u16> walk_angle{62};       // the angle it walks at: while it aims, not the one it looks at
 inline constexpr Field<u32> body_flags{80};       // how it stands: IN_AIR, JUMPED, ON_THING (on a crate or a vehicle)
 inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04, ON_THING = 0x40;
+inline constexpr u32 IN_ICE = 0x400;              // of body_flags: frozen in a block of ice
+inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure::bones)
 inline constexpr Field<s16> life{176};            // how much it has when unhurt
 inline constexpr Field<s16> hurt{178};            // how much of that it has lost
 inline constexpr Field<u32> touched{180};         // -> the thing it bumps into, 0 none
@@ -68,7 +70,7 @@ inline constexpr u32 KEEP_PUSH = 0x04;
 inline constexpr Field<s16> facing_sine{256};     // of its facing, 4096 = 1
 inline constexpr Field<s16> facing_cosine{258};
 inline constexpr Field<u32> state_flags{264};     // SLIDING: on a slope too steep to stand on; GONE: dead or dying, the game passes over it
-inline constexpr u32 SLIDING = 0x80, GONE = 0x300, QUICK = 0x08000000; // QUICK: a quarter faster
+inline constexpr u32 SLIDING = 0x80, DYING = 0x100, GONE = 0x300, QUICK = 0x08000000; // QUICK: a quarter faster
 inline constexpr Field<u16> thrown_x{276};        // a speed given from outside, added to its own at its next step
 inline constexpr Field<u16> thrown_y{278};
 inline constexpr Field<u16> thrown_z{280};
@@ -94,6 +96,11 @@ inline constexpr Field<u16> top_share{678};
 inline constexpr Field<s16> slope_x{688};         // the ground's normal under it, pointing down
 inline constexpr Field<s16> slope_y{690};
 inline constexpr Field<s16> slope_z{692};
+inline constexpr Field<s16> frame{708};           // the frame of its animation that is shown
+inline constexpr Fields<u32> busy{736, 2};        // what it is in the middle of, a bit each: 0 nothing, IDLING one of its idle moves
+inline constexpr u32 IDLING = 0x10;
+inline constexpr Field<u32> clip{752};            // -> the move it makes now (clip), 0 none
+inline constexpr Field<u32> walk{760};            // -> the steps it walks with (walk), 0 it does not walk
 inline constexpr Field<u32> control{768};         // who steers it: BY_PLAYER or BY_COMPUTER
 inline constexpr u32 BY_PLAYER = 1, BY_COMPUTER = 2;
 inline constexpr Field<u32> grabbed{776};         // -> the unit it has caught and holds up, 0 none
@@ -105,6 +112,28 @@ inline constexpr Field<u16> powerup_ticks{822};   // how long that power-up stil
 
 // ------------------------------------------------------------------ a type of unit
 // A row of the disc's BUDDIES.BIN, as the game keeps it: the numbers every unit of that type has.
+// what a unit's picture is drawn from: a matrix for each of its bones
+namespace figure {
+inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
+}
+namespace bone {
+inline constexpr u32 SIZE = 32;
+inline constexpr Fields<s16> turn{0, 9};          // 3 x 3, 4096 = 1
+inline constexpr Fields<s32> place{20, 3};        // in the unit's own axes
+}
+// a move of a unit: the frames it goes through (ENG 80095D64 sets it up)
+namespace clip {
+inline constexpr Field<s16> first{2};             // frame
+inline constexpr Field<s16> last{4};
+inline constexpr Field<u16> flags{8};             // what kind of move it is, a bit each
+inline constexpr u16 JUMP = 0x0004, KICK = 0x0008, IDLE = 0x0010, LOOKOUT = 0x0020, VICTORY = 0x0040, ORDER = 0x0080;
+inline constexpr u16 CELEBRATE = 0x0100, BRAKE = 0x0400, DEFEAT = 0x4000;
+}
+// the steps of a unit that walks: the frames that come round again and again (ENG 80095C74 sets it up)
+namespace walk {
+inline constexpr Field<s16> first{4};             // frame
+inline constexpr Field<s16> last{6};
+}
 namespace unit_type {
 inline constexpr Field<u16> top_speed{8};         // with free hands
 inline constexpr Field<u16> top_speed_carrying{12}; // with a crate or a caught unit
