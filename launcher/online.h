@@ -85,7 +85,8 @@ struct BattleCatalog {
 };
 const int kSetToy = 2000;
 const BattleCatalog& room_battles();
-void room_battles_feed(const char* line); // test harness: TBMAPS / TBTEXT / TBPACKS / TBBUDDIES / TBTOYS / TBNAMES as the game sends them
+void room_battles_reset();                // none known
+void room_battles_feed(const char* line); // a line as the game sends them, from its file battles.txt too: TBMAPS / TBTEXT / TBPACKS / TBBUDDIES / TBTOYS / TBNAMES
 int room_link_open();                 // a local port for the game's --control; 0: none
 bool room_link_poll(RoomView& v);     // the newest state line, if any came (true)
 void room_link_send(const char* cmd); // "start", "leave", "emote N"

@@ -3,6 +3,7 @@
 #include "rec.h"
 #include "snapshot.h"
 #include "region.h"
+#include "battle_list.h"
 #include "psx.h"
 #include "hd_front.h"
 #include "hd_scene.h"
@@ -573,6 +574,14 @@ static bool dat_entry(u32 n, std::vector<u8>& out) {
         memcpy(&out[o], raw + 24, std::min<u32>(2048, size - o));
     }
     return true;
+}
+
+// what BATTLE SELECT loads its maps from (maps_table)
+std::vector<u8> cd_battle_table() {
+    static const u32 BATTLE_TABLE_ENTRY = 4;
+    std::vector<u8> table;
+    if (!dat_entry(BATTLE_TABLE_ENTRY, table)) table.clear();
+    return table;
 }
 
 // the script of a battle's mission as the picked level has it: its own (rules/<type>.bin), else the disc's; empty when
@@ -1197,7 +1206,8 @@ static int toy_pictures(const std::string& dir) {
 // --map-pictures DIR (the launcher's map picker): each map from above as DIR/map_<n>.png (BATTLE SELECT's 0..47) and
 // DIR/custom_<id>.png, 160 x 120; maps whose level does not draw are left out. Each map's cover, its loading picture
 // (the game's art with the map's name; a custom level's loading.png), as DIR/cover_<n>.png and DIR/cover_custom_<id>.png,
-// 160 x 128. The toys, the port's own drawings (hd_items.cpp), as DIR/toy_<id>.png. Returns how many were written.
+// 160 x 128. The toys, the port's own drawings (hd_items.cpp), as DIR/toy_<id>.png. The battles to choose from and what the
+// crates make in them, as the launcher reads them from a room's game, as DIR/battles.txt. Returns how many were written.
 int cd_map_pictures(const std::string& dir) {
     make_dirs(dir);
     // the custom levels' pictures of an earlier run go: a level removed, or changed so that it has no cover or does
@@ -1239,8 +1249,8 @@ int cd_map_pictures(const std::string& dir) {
         return false;
     };
     int n = toy_pictures(dir);
-    if (FILE* f = fopen((dir + PATH_SEP + "toys.txt").c_str(), "wb")) {   // and what they are, for the launcher's sets
-        const std::string lines = cd_toys_lines();
+    if (FILE* f = fopen((dir + PATH_SEP + "battles.txt").c_str(), "wb")) {   // and the battles there are, with what the toys are
+        const std::string lines = battle_list_lines() + "\n" + cd_toys_lines();
         fwrite(lines.data(), 1, lines.size(), f);
         fclose(f);
     }
@@ -1263,7 +1273,7 @@ int cd_map_pictures(const std::string& dir) {
     return n;
 }
 
-int cd_pack_team_max(u32 file) { const Pack* p = pack_of(file); return p ? p->map.team_max : 0; }
+const tbmap::Map* cd_custom_level(u32 file) { const Pack* p = pack_of(file); return p ? &p->map : nullptr; }
 std::string cd_pack_id(u32 file) { const Pack* p = pack_of(file); return p ? p->map.id : ""; }
 // a file of the disc copied as it is to path (streamed: BUDDIES.DAT is ~190 MB); false if it is not there or cannot be
 // written
@@ -1300,15 +1310,6 @@ int cd_pack_file_by_id(const std::string& id) {
     for (u32 i = 0; i < s_view.size(); i++)
         if (s_packs[s_view[i]].map.id == id) return (int)(EXTRA_FILE + s_extras + i);
     return -1;
-}
-// the package at a BATTLE SELECT file: its base map, its modes (tbmap::Mode bits, 0 all) and name; false none
-bool cd_pack_info(u32 file, u32& base, u32& modes, std::string& name) {
-    const Pack* p = pack_of(file);
-    if (!p) return false;
-    base = (u32)p->map.base;
-    modes = p->map.modes;
-    name = p->map.name;
-    return true;
 }
 static const Pack* pack_by_hash(u64 hash) {
     for (const Pack& p : s_packs) if (p.map.hash == hash) return &p;
