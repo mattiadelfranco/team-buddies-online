@@ -503,6 +503,7 @@ void hd_src_object(u32 object) {
     if (s_obj && (s_thing == THING_OTHER || s_thing == THING_PLANT) && s_plant) s_plants.insert(s_obj); else s_plants.erase(s_obj);
     note_paint(object);
     replace_object(object);
+    if (s_drawn_by_port.count(object & RAM_MASK)) s_replaced.insert(s_obj);
     if (s_thing == THING_TREE && s_fruit) s_fruits[s_obj] = s_fruit; else if (s_obj) s_fruits.erase(s_obj);
     if (s_thing == THING_TREE || s_thing == THING_STUMP)
         s_trees[object] = tree_of(object, s_thing);
