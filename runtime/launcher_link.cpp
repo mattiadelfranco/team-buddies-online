@@ -265,7 +265,7 @@ void command(const std::string& c) {
         plog("launcher: offline battle: %d players, map %d, type %d, limit %d, toys %d, computer teams %d, stars %d\n", g_quick.players,
              g_quick.map, g_quick.type, g_quick.limit, g_quick.toys, g_quick.cpus, g_quick.stars);
     } else if (c.compare(0, 7, "humans ") == 0) s_solo_players = std::clamp(atoi(c.c_str() + 7), 1, 4);
-    else if (c.compare(0, 5, "cpus ") == 0) s_solo_cpus = std::clamp(atoi(c.c_str() + 5), -1, 5);
+    else if (c.compare(0, 5, "cpus ") == 0) s_solo_cpus = std::clamp(atoi(c.c_str() + 5), -1, tbmap::MOST_TEAMS - 1);
     else if (c == "leave" && s_solo) platform_request_quit();
     else if (c == "start") netplay_lobby_start();
     else if (c == "leave") {
@@ -278,8 +278,8 @@ void command(const std::string& c) {
     else if (c.compare(0, 7, "battle ") == 0) {
         int t = 0, m = 0, l = 1, y = 0, n = 0, u = 0, s = 0, e = 0; // n: computer teams, online; u: buddies; s: the teams' stars; e: the extended limits (an older launcher sends fewer numbers: none, the map's, none, no)
         if (sscanf(c.c_str() + 7, "%d %d %d %d %d %d %d %d", &t, &m, &l, &y, &n, &u, &s, &e) >= 4 && t >= 0 && t < 4 && m >= 0 && m < 64 &&   // 48 on: custom levels
-            l >= 0 && l < 5 && y >= 0 && y <= TOYS_MAP && n >= 0 && n < 5 && (u == 0 || (u >= 4 && u <= 6)) && s >= 0 && s < STARS_END && e >= 0 && e <= 1)
-            netplay_set_battle(BattleSetup{1, (u8)t, (u8)m, (u8)l, (u8)y, (u8)n, (u8)u, (u16)s, (u8)e});
+            l >= 0 && l < 5 && y >= 0 && y <= TOYS_MAP && n >= 0 && n < tbmap::MOST_TEAMS - 1 && (u == 0 || (u >= 4 && u <= 6)) && s >= 0 && s < STARS_END && e >= 0 && e <= 1)
+            netplay_set_battle(BattleSetup{1, (u8)t, (u8)m, (u8)l, (u8)y, (u8)n, (u8)u, (u32)s, (u8)e});
     } else if (c.compare(0, 6, "rules ") == 0) {
         int r = 1, s = 0, f = 1; // f: the server as input referee (an older launcher sends two numbers: on)
         if (sscanf(c.c_str() + 6, "%d %d %d", &r, &s, &f) >= 2 && r >= 0 && r <= 2 && s >= 0 && s <= 1)
@@ -333,7 +333,7 @@ void launcher_link_input() {
     p.rx = 0x5A;
     if (b.stars && !stars_out) {
         stars_out = true;
-        p.buttons = 0;
+        p.buttons = (u16)(b.stars >> 16);
         p.lx = (u8)(b.stars >> 8);
         p.ly = (u8)b.stars;
         p.ry = 0xA9;

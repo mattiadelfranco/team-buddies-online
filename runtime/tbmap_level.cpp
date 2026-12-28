@@ -21,7 +21,6 @@ const int GRID_MIN = 16, GRID_MAX = 120;
 bool grid_side(int v) { return v >= GRID_MIN && v <= GRID_MAX && v % 8 == 0; }
 const u32 UNIT_TYPES = 62, STATICS = 188, TOYS = 180;
 const u32 VEHICLES = 84 + 64;   // the game's, then the most new ones of the level's weapon set (vehicle_set.h)
-const int MAX_TEAMS = 6;
 
 // a part of a file: reads outside it give 0 and set bad, so a walk can check once at its end
 struct Span {
@@ -340,7 +339,7 @@ struct Check {
         if (placed > 64) return no(what + ": too many vehicles and turrets");
         for (u32 i = 0; i < placed; i++, o += 20) {
             const u32 which = s.r16(o + 18);
-            if (!near_map(s.i16(o + 4), s.i16(o + 8)) || s.r16(o + 10) >= STATICS || s.r16(o + 16) > (u32)MAX_TEAMS ||
+            if (!near_map(s.i16(o + 4), s.i16(o + 8)) || s.r16(o + 10) >= STATICS || s.r16(o + 16) > (u32)MOST_TEAMS ||
                 !(which <= 1 || (which >= 256 && which < 256 + VEHICLES)))
                 return no(what + ": vehicle or turret " + num(i) + " is off the map or not one of the game's");
         }
@@ -372,7 +371,7 @@ struct Check {
         const bool no_sensor = sensor_a == -1;
         if ((u32)operation >= NEW_OPERATION + NEW_OPERATIONS) return false;
         if (!no_sensor && (u32)sensor_a >= sensors) return false;
-        return team == ZONE_OWNER ? !no_sensor : team < (u32)MAX_TEAMS;
+        return team == ZONE_OWNER ? !no_sensor : team < (u32)MOST_TEAMS;
     }
 
     static constexpr s32 SCRIPT_RECORDS = 2048;   // the most of a script, and the most of its records done at the start

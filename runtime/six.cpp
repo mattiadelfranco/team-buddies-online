@@ -4,9 +4,10 @@
 // With g_six on, the recompiled code (recomp.cpp: k_patches, k_moves) uses larger copies of the short tables in RAM the
 // game never touches, loops over six where it looped over four, and calls the functions below. With g_six off the
 // game runs as it was written: nothing here is called and no address changes.
-//   80004000 the units: 24 places of 932 bytes (SIX_UNITS; the game's own 16 places at 80110058 stay unused)
+//   80004000 the units: 24 places of 932 bytes (SIX_UNITS; the game's own 16 places at 80110058 stay unused); with more than
+//            six teams, or more than four Buddies a team, they are at MORE_UNITS (rec.h)
 //   8000A000 bases: u32 count, then 8 bytes each (the map's own, then one for every further team)
-//   8000A200 the teams' first units: the level's row, with a slot for every team
+//   8000A200 the teams' first units: the level's row, with a slot for every team (80009760 with seven or eight teams)
 //   8000A400 players (316 bytes each)      8000AC00 cameras      8000AF00 views
 //   8000B000 per view 12 bytes: view, camera, player              8000B080 kill rows
 //   8000B300 kills of teams 5 to 8 as victims: u16 [killer team][victim - 4]
@@ -16,16 +17,20 @@
 //   8000C400 the level's list of crate drop zones with the added bases' zones at its end
 //   8000CC00 the crate settings of the battle type, with rows for the added zones: 40 bytes each
 // A battle has as many teams as its map has bases, at most (its record in BATTLE SELECT's list; a custom level's by its
-// own bases, cdrom.cpp maps_table): online_menu.cpp and launcher_link.cpp see to it. So five and six teams play on custom
+// own bases, cdrom.cpp maps_table): online_menu.cpp and launcher_link.cpp see to it. So five teams and more play on custom
 // levels with that many, and no base is added; adding them (homes, the map variants) is left to the test harness below.
 // g_six must not change while a match runs: it is set at the machine reset that starts or ends an online session
-// (six_session), on with 5 or 6 players, or a battle on this PC with 5 or 6 teams, 1 to 4 players and computer teams
+// (six_session), on with 5 or 6 players, or a battle on this PC with 5 to 8 teams, 1 to 4 players and computer teams
 // (six_offline, online_menu.cpp quick_resolve): there the players, their views and pads stay the game's own (s_mixed).
-// Online with 2 to 4 players and computer teams up to 5 or 6 it is the same battle, but no reset lies between the menus
+// Online with 2 to 4 players and computer teams up to 5 to 8 it is the same battle, but no reset lies between the menus
 // and the match: every machine turns g_six on as the menus leave for it, and off when they are back (six_online_teams).
 // With 5 or 6 players online: their pads are in a second multitap in port 2 (sio.cpp), pad slots 4 and 5.
 // The menus before the match know four players; six_humans makes the match one of all the session's players,
 // a team each.
+// Seven and eight teams: the game's table of teams has eight places, and the units that a level places are teams of their own
+// (groups) in the places after the players' and the computer's: from place 6 on with up to six teams, one place is left with
+// seven, none with eight. The groups without a place stay out with their units (six_no_group). Capture cannot do without two of
+// them, its captives, and has six teams at most (tbmap.h most_teams).
 // A battle's most buddies a team (g_team_max): 4 in the game, up to 6 here, the places a team has for its members. The
 // battle's own choice (battle_pick: the launcher's), else the custom level's ("buddies"), else 4. With 5 or 6 the units
 // move to MORE_UNITS (rec.h), with any number of teams; with 4 the game runs as it was written.
@@ -43,6 +48,7 @@
 #include "region.h"
 #include "psx.h"
 #include "platform_common.h"
+#include "tbmap.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -54,6 +60,7 @@ static const bool s_env = [] { const char* e = getenv("TB_SIX"); return e && *e 
 bool g_six = s_env;
 int g_six_pick[2] = {-1, -1};
 s32 g_team_max = 4;
+bool g_more_units = false;
 s32 g_battle_more = 0;
 extern u64 g_dbg_frames;
 
@@ -63,6 +70,8 @@ const u32 CFG = ra(0x8004B394u);    // match setup: u16 +0 views, +2 human playe
 const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228;   // +0 colour, +16 lost, +84 in the battle
 const u32 BASES = 0x8000A000u, SPAWN = 0x8000A200u, HUMANS = 0x8000A400u, HUMAN_SIZE = 316, KILLS = 0x8000B300u;
 const u32 KILL_ROWS = 0x8000B080u;   // the game's kill rows (800B9B6C) for six teams (recomp.cpp k_moves)
+// SPAWN has room for six teams of four; more teams have theirs in the free place between the units and BASES
+const u32 SPAWN_MORE = SIX_UNITS + SIX_UNIT_PLACES * 932;
 const u32 OPTIONS = ra(0x8004A9C4u), OPTIONS6 = 0x8000B340u;   // a player: u32 +12 button layout, +28 vibration, u8 +80 +84 camera
 const u32 GROUND = ra(0x800BB3F4u), FRAMES = ra(0x800BB3FCu), ANIMS = ra(0x800BB400u), ANIM_COUNT = ra(0x800BB404u), PAD_FRAMES = 0x8000B400u;
 const u32 PADS = ra(0x8004A904u), PAD_STATUS = ra(0x8004A994u), PAD_FLAGS = ra(0x8004A98Cu);   // 16 bytes a pad; a byte a pad
@@ -79,7 +88,7 @@ int s_hill_teams;   // this level is a custom one for more teams than its map ha
 int s_mixed;        // the teams of a battle with more than the game has and its players as the menus set them (six_offline,
                     // six_online_teams), 0 without one
 int s_mixed_next;   // the same from the next machine reset on
-int s_more;         // 5 players online: the teams of the battle with a computer team (6), 0 without one
+int s_more;         // 5 or 6 players online: the teams of the battle with computer teams (6 to 8), 0 without one
 int s_small;        // the players of an online session of 2 to 4, 0 without one (computer teams: 3 or 4 teams with 2)
 
 int env_count(const char* name, int max) {
@@ -89,6 +98,8 @@ int env_count(const char* name, int max) {
 }
 int teams() { static const int n = env_count("TB_SIX_TEAMS", 8); return s_session ? std::max(s_session, s_more) : s_mixed ? s_mixed : s_hill_teams ? s_hill_teams : n; }
 int humans() { static const int n = env_count("TB_SIX_HUMANS", 6); return s_session ? s_session : s_mixed ? (int)mem_read16(CFG + 2) : n; }
+// more teams than leave the level's groups their places from 6 on
+bool more_than_six() { return g_six && teams() > 6; }
 // one player and no battle of ours: the story, the attract mode, the menus: as the game has it
 bool one_player() { return mem_read16(CFG + 2) < 2 && !s_mixed; }
 
@@ -358,10 +369,10 @@ void six_session(int players) {
     if (s_session) plog("six: a session of %d players\n", s_session);
 }
 
-// online_menu.cpp, a battle on this PC with more teams than the game has, five or six (0: it is over), before the machine
+// online_menu.cpp, a battle on this PC with more teams than the game has, five to eight (0: it is over), before the machine
 // reset that comes with it
 void six_offline(int teams) {
-    s_mixed_next = teams >= 5 && teams <= 6 ? teams : 0;
+    s_mixed_next = teams >= 5 && teams <= tbmap::MOST_TEAMS ? teams : 0;
     if (s_mixed_next) plog("six: %d teams on this PC\n", s_mixed_next);
 }
 
@@ -386,6 +397,7 @@ void team_max_battle(u32 begins) {
     if (!begins) return;
     const int own = pack_team_max();
     g_team_max = s_team_max ? s_team_max : own ? own : 4;
+    g_more_units = g_team_max > 4 || more_than_six();
     if (g_team_max != 4) plog("six: at most %d buddies a team in this battle\n", (int)g_team_max);
 }
 
@@ -393,9 +405,9 @@ void team_max_battle(u32 begins) {
 // computer teams (online_menu.cpp); 0: the menus are back. No reset: the table of players is the one of the moved tables
 // that the menus and a match share, so it goes along; the others are made anew by every match.
 void six_online_teams(int teams) {
-    s_more = s_session && teams > s_session && teams <= 6 ? teams : 0;
+    s_more = s_session && teams > s_session && teams <= tbmap::MOST_TEAMS ? teams : 0;
     if (!s_small) return;
-    const int want = teams >= 5 && teams <= 6 ? teams : 0;
+    const int want = teams >= 5 && teams <= tbmap::MOST_TEAMS ? teams : 0;
     if (want == s_mixed) return;
     const u32 own = ra(0x800BA764u);   // the game's four players
     if (!s_mixed || !want)
@@ -932,9 +944,10 @@ void six_spawn(CPU* c) {
     const u32 re = a + 8 + row * 8, sl = a + 8 + rows * 8, rec = sl + n2 * 8;
     const u32 have = mem_read32(re), idx = mem_read32(re + 4);
     const u32 t = teams();
-    mem_write32(SPAWN, 1); mem_write32(SPAWN + 4, t);
-    mem_write32(SPAWN + 8, t); mem_write32(SPAWN + 12, 0);
-    const u32 nsl = SPAWN + 16, nrec = nsl + t * 8;
+    const u32 to = more_than_six() ? SPAWN_MORE : SPAWN;
+    mem_write32(to, 1); mem_write32(to + 4, t);
+    mem_write32(to + 8, t); mem_write32(to + 12, 0);
+    const u32 nsl = to + 16, nrec = nsl + t * 8;
     u32 first = 0;
     for (u32 i = 0; i < t; i++) {
         const u32 s = sl + (idx + (have ? i % have : 0)) * 8, cnt = mem_read32(s), f = mem_read32(s + 4);
@@ -943,7 +956,7 @@ void six_spawn(CPU* c) {
             for (u32 b = 0; b < 16; b += 4) mem_write32(nrec + (first + k) * 16 + b, mem_read32(rec + (f + k) * 16 + b));
         first += cnt;
     }
-    c->r[17] = SPAWN; c->r[16] = 0;
+    c->r[17] = to; c->r[16] = 0;
 }
 
 // ENG 8006EC10: the teams keep their order (the game's shuffle table knows four)
@@ -1109,18 +1122,18 @@ void six_kill(CPU* c) { if (c->r[16] >= 4) c->r[3] = KILLS + c->r[5] * 8 + (c->r
 u32 six_kills(CPU* c) { return c->r[16] >= 4 ? mem_read16(KILLS + c->r[22] * 8 + (c->r[16] & 3) * 2) : mem_read16(c->r[17]); }
 void six_kill_reset() { for (u32 i = 0; i < 64; i += 4) mem_write32(KILLS + i, 0); }
 
-// ENG 80078600, the awards at the end of a battle, for five or six teams: the game's own has arrays of four in its
+// ENG 80078600, the awards at the end of a battle, for five to eight teams: the game's own has arrays of four in its
 // frame. The same scores out of the kill rows (KILL_ROWS: 44 bytes a team, u16; +0 the kills of teams 1-4, victims 5
-// and 6 in KILLS) and the same choice: three rounds, each gives the highest score above 5000 of all awards and teams to
+// to 8 in KILLS) and the same choice: three rounds, each gives the highest score above 5000 of all awards and teams to
 // that team (its first free slot of three at +38) and takes that award from the others.
 void six_awards(u32 n) {
     if (n < 2 || type_has(battle_trait::IS_MISSION)) return;
-    if (n > 6) n = 6;
+    if (n > tbmap::MOST_TEAMS) n = tbmap::MOST_TEAMS;
     auto f = [](u32 t, u32 at) { return (u32)mem_read16(KILL_ROWS + t * 44 + at); };
     auto kills = [&](u32 t, u32 v) { return v < 4 ? f(t, v * 2) : (u32)mem_read16(KILLS + t * 8 + (v & 3) * 2); };
     for (u32 t = 0; t < n; t++)
         for (u32 k = 0; k < 3; k++) mem_write16(KILL_ROWS + t * 44 + 38 + k * 2, 0xFFFF);
-    u32 score[11][6] = {};   // u32: the game's sums wrap the same way, and are compared signed
+    u32 score[11][tbmap::MOST_TEAMS] = {};   // u32: the game's sums wrap the same way, and are compared signed
     for (u32 t = 0; t < n; t++) {
         u32 all = 0, others = 0;
         for (u32 v = 0; v < n; v++) { all += kills(t, v); if (v != t) others += kills(t, v); }
@@ -1204,15 +1217,22 @@ bool six_full() {
 
 // ENG 8006D0B8, the teams of a level: a battle with captives (CAPTURE) adds the level's neutral groups (four) after
 // the teams.
-// With g_six they start at team 6 and the table of teams holds eight, so two of them: six_groups(n) is the number of
-// groups the game sets up out of n, and six_dropped(g) skips the level's entries of the others (recomp.cpp patches).
-const u32 SIX_GROUPS = 2;
+// With g_six they start at team 6 (six_first_group) and the table of teams holds eight, so two of them: six_groups(n) is the
+// number of groups the game sets up out of n, and six_dropped(g) skips the level's entries of the others (recomp.cpp patches).
+// With more than six teams the places that are left count in every type of battle.
+const u32 SIX_GROUPS = 2, TEAM_PLACES = 8;
 static bool capture() { return type_has(battle_trait::CAPTIVES); }
-u32 six_groups(u32 n) { return capture() && n > SIX_GROUPS ? SIX_GROUPS : n; }
-bool six_dropped(u32 group) { return capture() && group >= SIX_GROUPS; }
+u32 six_rows() { return more_than_six() ? TEAM_PLACES : 6; }
+u32 six_first_group() { return more_than_six() ? (u32)teams() : 6; }
+bool six_no_group(u32 group) { return more_than_six() && six_first_group() + group >= TEAM_PLACES; }
+u32 six_groups(u32 n) {
+    if (more_than_six()) return std::min(n, TEAM_PLACES - six_first_group());
+    return capture() && n > SIX_GROUPS ? SIX_GROUPS : n;
+}
+bool six_dropped(u32 group) { return six_no_group(group) || (capture() && group >= SIX_GROUPS); }
 // GAME 800EA498, a unit in a zone: the zone's list of teams (+68) and its mask (+6) use the four-player numbers of
 // the neutral teams (4 to 7). With g_six they are 6 and 7: the number the zone is checked with is the one they have
-// with four players. The players' teams are turned away before (zone +84 = 6: team below the player count).
+// with four players (Capture has no more than six teams). The players' teams are turned away before (zone +84 = 6: team below the player count).
 u32 six_zone_team(u32 t) { return capture() && t >= 6 && t < 8 ? t - 2 : t; }
 
 // MNU 800CC0C0, BATTLE SELECT's list of maps is in (file 2): for each map from +4 a u16 count and a u16 first record,

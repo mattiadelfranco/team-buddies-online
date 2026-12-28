@@ -55,14 +55,14 @@ static Patch k_patches[] = {
     {"ENG", 0x80099F48u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x8009A654u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
-    // neutral teams start at 6 instead of 4
-    {"ENG", 0x8006F634u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006F7BCu, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006FA40u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006FA80u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006F7E8u, "- 11044u", "- (g_six ? 10588u : 11044u)"},
-    {"ENG", 0x8006F874u, "- 11044u", "- (g_six ? 10588u : 11044u)"},
-    {"ENG", 0x8006F7ECu, "- 912u", "- (g_six ? 1368u : 912u)"},
+    // neutral teams start at 6 instead of 4, or after the seventh or eighth team
+    {"ENG", 0x8006F634u, "+ 4u", "+ (g_six ? six_first_group() : 4u)"},
+    {"ENG", 0x8006F7BCu, "+ 4u", "+ (g_six ? six_first_group() : 4u)"},
+    {"ENG", 0x8006FA40u, "+ 4u", "+ (g_six ? six_first_group() : 4u)"},
+    {"ENG", 0x8006FA80u, "+ 4u", "+ (g_six ? six_first_group() : 4u)"},
+    {"ENG", 0x8006F7E8u, "- 11044u", "- (g_six ? 11956u - six_first_group() * 228u : 11044u)"},
+    {"ENG", 0x8006F874u, "- 11044u", "- (g_six ? 11956u - six_first_group() * 228u : 11044u)"},
+    {"ENG", 0x8006F7ECu, "- 912u", "- (g_six ? six_first_group() * 228u : 912u)"},
     // CAPTURE: two neutral groups (six.cpp six_groups): the count the teams are set up with, the loop over the groups,
     // the units of the level kept (groups below this number), and the other kinds' entries of the groups left out
     {"ENG", 0x8006F62Cu, "(u32)mem_read16(c->r[22])", "(g_six ? six_groups(mem_read16(c->r[22])) : (u32)mem_read16(c->r[22]))"},
@@ -112,14 +112,14 @@ static Patch k_patches[] = {
     {"ENG", 0x800A1C90u, "0x4u", "(g_six ? 0x6u : 0x4u)"},
     {"ENG", 0x800ACCD8u, "0x2Du", "(g_six ? 0x3Fu : 0x2Du)"},
     {"ENG", 0x800A7278u, "0x4u", "(g_six ? 0x6u : 0x4u)"},
-    {"ENG", 0x8007A8F4u, "< 4)", "< (g_six ? 6 : 4))"},
-    {"ENG", 0x8007A970u, "< 4)", "< (g_six ? 6 : 4))"},
-    {"ENG", 0x8007AA6Cu, "< 4)", "< (g_six ? 6 : 4))"},
-    {"ENG", 0x8007B348u, "< 4)", "< (g_six ? 6 : 4))"},
-    // a kill row holds four victims: teams 5 and 6 as victims have a table of their own
+    {"ENG", 0x8007A8F4u, "< 4)", "< (g_six ? (s32)six_rows() : 4))"},
+    {"ENG", 0x8007A970u, "< 4)", "< (g_six ? (s32)six_rows() : 4))"},
+    {"ENG", 0x8007AA6Cu, "< 4)", "< (g_six ? (s32)six_rows() : 4))"},
+    {"ENG", 0x8007B348u, "< 4)", "< (g_six ? (s32)six_rows() : 4))"},
+    // a kill row holds four victims: teams 5 to 8 as victims have a table of their own
     {"ENG", 0x8007A9A0u, "c->r[2] =", "if (g_six) six_kill(c); c->r[2] ="},
     {"ENG", 0x800A6738u, "(u32)mem_read16(c->r[17])", "(g_six ? six_kills(c) : (u32)mem_read16(c->r[17]))"},
-    // the awards: the game's hold four teams, six.cpp's six
+    // the awards: the game's hold four teams, six.cpp's eight
     {"ENG", 0x8007AB94u, "c->r[29] = c->r[29] - 224u;", "if (g_six) { six_awards(c->r[4]); return; } c->r[29] = c->r[29] - 224u;"},
     // pads
     {"SYS", 0x800417A4u, "c->r[2] =", "if (g_six) six_pads(); c->r[2] ="},
@@ -344,9 +344,9 @@ static Patch k_patches[] = {
     {"GAME", 0x800E35A4u, "0x8u", "(NPC_PLACES - 1u)"},
     {"GAME", 0x800E42C0u, "0x8u", "(NPC_PLACES - 1u)"},
     {"GAME", 0x800E4384u, "c->r[4] + 8136u", "c->r[4] + NPC_PLACES * 904u"},
-    // ... and when a pool is full all the same, the unit is left out (the game would take the full pool's 0x8000 for a
+    // ... and when a pool is full all the same, or the teams took its group's place (six.cpp), the unit is left out (the game would take the full pool's 0x8000 for a
     // place), and a unit type's 9th spawn point is not written past its 8 (into the type's objective list)
-    {"ENG", 0x8006F8F4u, "c->r[4] = c->r[6] + 0u;", "if (unit_pools_full(c->r[6])) { c->r[17] = c->r[17] + 8u; goto L_8006FA8C; } c->r[4] = c->r[6] + 0u;"},
+    {"ENG", 0x8006F8F4u, "c->r[4] = c->r[6] + 0u;", "if ((g_six && six_no_group(mem_read8(c->r[17] + 2u))) || unit_pools_full(c->r[6])) { c->r[17] = c->r[17] + 8u; goto L_8006FA8C; } c->r[4] = c->r[6] + 0u;"},
     {"ENG", 0x8006F9E8u, "c->r[2] = (u32)mem_read16((c->r[18] + 98u));", "if (mem_read16(c->r[18] + 98u) >= 8u) goto L_8006FA20; c->r[2] = (u32)mem_read16((c->r[18] + 98u));"},
     // GAME 800E06F4, the units a level needs, before it loads: a list of 20 on the stack, one entry per placed unit and
     // no check. The frame is 88 bytes bigger, so the list holds 64 (the saved registers move up).

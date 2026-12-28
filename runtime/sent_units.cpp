@@ -29,8 +29,8 @@ std::set<u32> types_sent() {
     return types;
 }
 
-// The level's first group of units, which every battle has. All the teams are its enemies unless the script says otherwise
-u32 first_group() { return g_six ? 6 : 4; }
+// The level's first group of units, which every battle of up to seven teams has. All the teams are its enemies unless the script says otherwise
+u32 first_group() { return g_six ? six_first_group() : 4; }
 
 u32 units_alive(u32 group) { return team::alive(TEAMS + group * team::SIZE); }
 }  // namespace
@@ -56,8 +56,9 @@ void sent_units_models() {
     }
 }
 
-// GAME 800EEB08, before it makes a unit that a rule sends: must it do without? The game asked neither question
-bool sent_unit_left_out(u32 type) { return !can_be_placed(type) || placed_units_full(type); }
+// GAME 800EEB08, before it makes a unit that a rule sends: must it do without? The game asked none of these
+// questions. Eight teams leave no place for a group it could join
+bool sent_unit_left_out(u32 type) { return !can_be_placed(type) || (g_six && six_no_group(0)) || placed_units_full(type); }
 
 // GAME 800EEB08: the group that a unit sent by a rule joins. The game takes the first of its type's groups with fewer than
 // four units alive. A type the level places none of has no groups, and it was given to the first team; and with four in each

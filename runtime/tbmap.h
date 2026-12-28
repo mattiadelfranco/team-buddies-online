@@ -63,6 +63,11 @@ inline constexpr BattleType BATTLE_TYPES[] = {
 };
 inline constexpr int BATTLE_TYPE_COUNT = (int)(sizeof BATTLE_TYPES / sizeof *BATTLE_TYPES);
 
+// The most teams of a battle, players and computer teams together: the game's table of teams has eight places. Capture
+// needs two of them for the captives, who are teams of their own
+const int MOST_TEAMS = 8, MOST_TEAMS_CAPTURE = 6;
+inline constexpr int most_teams(u32 mode) { return mode == CAPTURE ? MOST_TEAMS_CAPTURE : MOST_TEAMS; }
+
 // the mode with that name, or of the battle type the game numbers so; 0: there is none
 inline u32 mode_of_key(const std::string& key) {
     for (const BattleType& type : BATTLE_TYPES) if (key == type.key) return type.mode;
@@ -81,7 +86,7 @@ inline const BattleType& type_of_mode(u32 mode) {
 // format 2: one battle BATTLE SELECT offers on the level (a record of its map table, cdrom.cpp)
 struct Battle {
     u32 mode = 0;              // one Mode
-    int players = 4;           // the most players (2 to 6)
+    int players = 4;           // the most teams, players and computer teams together (2 to most_teams)
     int rules = -1;            // the game's map (0-45) whose battle of this type gives the rules (its mission script);
                                // -1: the base map's, else the first of the game's maps that has the type
 };

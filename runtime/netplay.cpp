@@ -202,7 +202,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 72: on a map bigger than 64 x 64 a computer finds a place for the turrets it builds (turret_kit.cpp)
 // 73: a level's rules can send units in every type of battle, of any type and number (sent_units.cpp)
 // 74: a level's rules can give points to any team and wait for a team's points (rule_operations.cpp)
-const u16 PROTO = 74; // 4: the frames of a load take no input (netplay_sync);
+// 75: a battle can have seven and eight teams, players and computer teams together, and a team's strength stars come for all
+//     eight (BattleSetup.stars in three bytes); a level made for more than six teams is refused by older builds (six.cpp, tbmap.h)
+const u16 PROTO = 75; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -264,12 +266,13 @@ struct Need { Hdr h; u8 bits[CHUNKS / 8]; };
 // no_hd: the room's battle has custom weapons (Lobby.custom) and this client's HD graphics are off
 struct Ready { Hdr h; u8 delay, direct; u16 rtt_host; u16 rtt[MAX_PLAYERS]; u16 rev; u64 pack; u64 wset; u8 no_hd;
              u64 look; u32 look_bytes; u64 looks; u64 moves; }; // look: this player's Buddy pack (buddy_share.h), 0 none; looks: looks_hash() of the Lobby's that it is done with
+using BattleBytes = std::array<u8, 11>;   // a battle's setup as the packets have it (battle_from, battle_bytes)
 struct LobbyEntry { u32 id; NetAddr pub, lan; };
 // p[0] is the host; name[k]: player k's nickname, as in its HELLO
 // battle: the battle the host has picked in the launcher so far (as Start.battle), for the others' launchers
 // pack: the custom level the host starts with (its .tbmap's hash, cdrom.cpp), 0 none; pack_bytes: its file's size
 struct Lobby { Hdr h; u8 you, count; LobbyEntry p[MAX_PLAYERS]; u16 rev; char name[MAX_PLAYERS][NAME_BYTES]; u64 pack; u32 pack_bytes;
-             u8 battle[10]; u8 slots; u64 wset; u32 wset_bytes;      // wset: the host's weapon set (its numbers' hash, weapon_set.cpp), 0 none
+             BattleBytes battle; u8 slots; u64 wset; u32 wset_bytes;      // wset: the host's weapon set (its numbers' hash, weapon_set.cpp), 0 none
              u8 custom, no_hd;      // custom: the battle has custom weapons, the host's set or the level's own; no_hd: bit k, player k has the HD graphics off
              u64 look[MAX_PLAYERS]; u32 look_bytes[MAX_PLAYERS];     // the players' Buddy packs that the host has by now: hash (0 none) and size
              u64 moves; u32 moves_bytes; };                          // the host's animations that count in the rules (buddy_rules_file), 0 none
@@ -278,10 +281,10 @@ struct PackNeed { Hdr h; u64 pack; u32 first; u8 bits[32]; };
 struct PackChunk { Hdr h; u64 pack; u32 index; u16 len; u8 data[CHUNK]; };
 // relay[a]: bit b = players a and b reach each other only through the host
 // ref: the match server decides the inputs (ref_sync), the delay is not used
-// battle: the battle the host picked in the launcher (BattleSetup: on, type, map, limit, toys, computer teams, buddies, stars in two bytes, extended limits)
+// battle: the battle the host picked in the launcher (BattleSetup: on, type, map, limit, toys, computer teams, buddies, stars in three bytes, extended limits)
 // rules: the host's MatchRules (radar | stats << 2)
 // pack: the custom level the battle is on (every machine has it by then), 0 none
-struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref; u8 battle[10]; u8 rules; u64 pack; u64 wset; u64 moves; };   // wset, moves: the weapon set and the animations the session is played with, 0 none
+struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref; BattleBytes battle; u8 rules; u64 pack; u64 wset; u64 moves; };   // wset, moves: the weapon set and the animations the session is played with, 0 none
 // t: sender's clock (0 in an answer), t_echo: the t this answers; heard: the sender gets the receiver's punches
 struct Punch { Hdr h; u32 id; u8 slot, heard; u32 t, t_echo; };
 // kind: why the sender is gone (the waiting room's byes are a bare Hdr: read as BYE_LEFT)
@@ -500,13 +503,11 @@ u64 build_id() {
     for (int i = 0; i < g_rec_func_count; i += 7) h = fnv(&g_rec_funcs[i].addr, 4, h);
     return fnv(&g_rec_func_count, sizeof g_rec_func_count, h);
 }
-// a battle's setup as the packets have it
-using BattleBytes = std::array<u8, 10>;
 BattleSetup battle_from(const u8* b) {
-    return BattleSetup{(u8)(b[0] != 0), b[1], b[2], b[3], b[4], b[5], b[6], (u16)(b[7] | b[8] << 8), (u8)(b[9] != 0)};
+    return BattleSetup{(u8)(b[0] != 0), b[1], b[2], b[3], b[4], b[5], b[6], (u32)b[7] | (u32)b[8] << 8 | (u32)b[9] << 16, (u8)(b[10] != 0)};
 }
 BattleBytes battle_bytes(const BattleSetup& b) {
-    return {b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, (u8)b.stars, (u8)(b.stars >> 8), b.more};
+    return {b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, (u8)b.stars, (u8)(b.stars >> 8), (u8)(b.stars >> 16), b.more};
 }
 
 u64 ram_hash() {
@@ -1748,9 +1749,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
                 lb.p[k].lan = cl[k].lan;
                 memcpy(lb.name[k], cl[k].name, NAME_BYTES);
             }
-            const BattleSetup b = netplay_battle_pick();
-            const u8 bp[10] = {b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, (u8)b.stars, (u8)(b.stars >> 8), b.more};
-            memcpy(lb.battle, bp, sizeof bp);
+            lb.battle = battle_bytes(netplay_battle_pick());
             for (int k = 1; k < count; k++) { lb.you = (u8)k; send_to(lb, cl[k].addr); }
             u32 ids[MAX_PLAYERS] = {};
             for (int k = 0; k < count && k < MAX_PLAYERS; k++) ids[k] = lb.p[k].id;
@@ -1852,7 +1851,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     s_start_pkt.rev = rev;
     s_start_pkt.ref = s_ref_want;
     s_battle = netplay_battle_pick();
-    s_battle.cpus = (u8)std::clamp<int>(s_battle.cpus, 0, MAX_PLAYERS - s_players);
+    s_battle.cpus = (u8)std::clamp<int>(s_battle.cpus, 0, tbmap::MOST_TEAMS - s_players);
     while (s_battle.cpus && !launcher_battle_fits(s_battle, s_players + s_battle.cpus)) s_battle.cpus--;
     if (s_battle.on && !launcher_battle_fits(s_battle, s_players + s_battle.cpus)) { // someone came in after the launcher's choice
         plog("netplay: the battle from the launcher (type %d, map %d) is not for %d players and %d computer teams: they pick it in the game\n",
@@ -1867,9 +1866,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     s_session_moves = moves_file;
     for (int k = 0; k < MAX_PLAYERS; k++) s_session_look[k] = looks.pack(look[k]);
     if (pack) s_battle.map = (u8)cd_session_pack_file(); // the session's BATTLE SELECT has that level alone, there
-    const u8 bp[10] = {s_battle.on, s_battle.type, s_battle.map, s_battle.limit, s_battle.toys, s_battle.cpus, s_battle.buddies,
-                      (u8)s_battle.stars, (u8)(s_battle.stars >> 8), s_battle.more};
-    memcpy(s_start_pkt.battle, bp, sizeof bp);
+    s_start_pkt.battle = battle_bytes(s_battle);
     if (s_battle.on) plog("netplay: the battle from the launcher: type %d, map %d, limit %d, toys %d\n", s_battle.type, s_battle.map, s_battle.limit, s_battle.toys);
     { std::lock_guard<std::mutex> lk(s_pick_mtx); s_rules = s_rules_pick; }
     s_start_pkt.rules = (u8)(s_rules.radar | s_rules.stats << 2);
@@ -2319,7 +2316,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 }
                 {
                     std::lock_guard<std::mutex> lk(s_pick_mtx);
-                    s_room_battle = battle_from(lb.battle);
+                    s_room_battle = battle_from(lb.battle.data());
                 }
                 if (lb.you != me) plog("netplay: you are player %d now\n", lb.you + 1);
                 me = lb.you;
@@ -2380,7 +2377,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     memcpy(s_relay, st.relay, sizeof s_relay);
     s_delay = st.delay;
     s_ref_want = st.ref != 0;
-    s_battle = battle_from(st.battle);
+    s_battle = battle_from(st.battle.data());
     s_session_pack = st.pack;
     for (int k = 0; k < MAX_PLAYERS; k++) s_session_look[k] = looks.pack(look[k]);
     if (!st.wset || fnv(s_session_wset.data(), s_session_wset.size()) != st.wset) s_session_wset.clear();   // START came only once it was here

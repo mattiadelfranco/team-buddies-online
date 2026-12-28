@@ -1096,7 +1096,7 @@ static void cd_packs() {
 
 // ---- online (netplay.cpp): the host's custom level travels to the players, and a session sees that one alone
 u64 cd_pack_hash(u32 file) { const Pack* p = pack_of(file); return p ? p->map.hash : 0; }
-// the most teams any map here holds: four on the game's own, or a custom level's bases (six at most)
+// the most teams any map here holds: four on the game's own, or a custom level's bases (tbmap::MOST_TEAMS)
 int cd_most_teams() {
     int most = 4;
     for (const Pack& p : s_packs)

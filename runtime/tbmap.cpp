@@ -683,8 +683,8 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
             if (!bt.mode) { err = "manifest.json: a battle's \"type\" must be deathmatch, bombball, domination or capture"; return false; }
             if (out.modes & bt.mode) { err = "manifest.json: two battles of the same type"; return false; }
             if (const Json* pl = b.get("players")) {
-                if (!whole_in(*pl, 2, 6)) {
-                    err = "manifest.json: a battle's \"players\" must be 2 to 6";
+                if (!whole_in(*pl, 2, MOST_TEAMS)) {
+                    err = "manifest.json: a battle's \"players\" must be 2 to " + std::to_string(MOST_TEAMS);
                     return false;
                 }
                 bt.players = (int)pl->num;
@@ -736,8 +736,8 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
     }
     // the PLD, the fourth file: u32 +8 where block 0, the bases, starts; their count is 8 further on
     const u8* pld = &out.level[rd32(&out.level[8 + 40 * 3 + 32])];
-    out.bases = (int)std::min(rd32(pld + rd32(pld + 8) + 8), 8u);
-    for (Battle& b : out.battles) b.players = std::min(b.players, std::max(out.bases, 2));
+    out.bases = (int)std::min(rd32(pld + rd32(pld + 8) + 8), (u32)MOST_TEAMS);
+    for (Battle& b : out.battles) b.players = std::min({b.players, std::max(out.bases, 2), most_teams(b.mode)});
     if (loading) {   // the loading picture: made a TIM when the disc's size is known (cdrom.cpp)
         Image img;
         if (!png_read(loading->data(), loading->size(), img) || img.w < 1 || img.h < 1) { err = "loading.png is not a PNG this game reads"; return false; }

@@ -89,7 +89,7 @@ void give_weapon(CPU* c, u32 one, u32 number) {
 
 // The groups come after the teams; in a battle of more than four teams they begin further on, and Capture has fewer
 // (six.cpp)
-u32 first_group() { return g_six ? 6 : 4; }
+u32 first_group() { return g_six ? six_first_group() : 4; }
 u32 groups_of(u32 count) { return g_six ? six_groups(count) : count; }
 
 // Three more teams, on the same side against player 1
@@ -170,6 +170,7 @@ void place_or_note_unit(CPU* c, u32 row) {
     if (!comes_another_way(type)) {
         const bool has_captives = setup::has(MATCH_SETUP, battle_trait::CAPTIVES);
         if (has_captives && group >= groups_of(mem_read32(PLAYING_TEAMS))) return;
+        if (g_six && six_no_group(group)) return;            // six.cpp: the teams took its place
         if (unit_pools_full(type)) return;                   // six.cpp: the game itself did not look
         place_unit(c, row);
     }

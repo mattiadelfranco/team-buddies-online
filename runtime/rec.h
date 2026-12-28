@@ -922,15 +922,21 @@ REC_API void six_options_init();
 REC_API void six_camera_all(u32 mode);
 REC_API void six_motors_off();
 REC_API bool six_room(u32 team);
+// Seven and eight teams. The game's table has eight places, for the teams and after them the level's groups of units: from
+// place 6 on with five and six teams, and what more teams leave over
+REC_API u32 six_rows();          // the teams that something is counted for: 6, or 8 with more teams
+REC_API u32 six_first_group();   // the place of the level's first group
+REC_API bool six_no_group(u32 group);   // seven or eight teams left no place for this group: its units stay out
 // with g_six the units live at SIX_UNITS, SIX_UNIT_PLACES of them, 932 bytes each (six.cpp; recomp.cpp patches)
 const u32 SIX_UNITS = 0x80004000u, SIX_UNIT_PLACES = 24;
 // the most buddies a team can have in this battle, 4 as in the game to 6 (six.cpp). Past 4 the units live at MORE_UNITS, after
-// WATCHED_PLACES: six teams of six, and their ghosts
+// WATCHED_PLACES: six teams of six, and their ghosts, or eight teams (six_room keeps their places)
 REC_API extern s32 g_team_max;
+REC_API extern bool g_more_units;   // the units of this battle live there: more than 4 Buddies a team, or more than 6 teams
 const u32 MORE_UNITS = PORT_RAM + 0x60000, MORE_UNIT_PLACES = 48;
-inline bool units_moved() { return g_six || g_team_max > 4; }
-inline u32 units_at() { return g_team_max > 4 ? MORE_UNITS : SIX_UNITS; }
-inline u32 units_places() { return g_team_max > 4 ? MORE_UNIT_PLACES : SIX_UNIT_PLACES; }
+inline bool units_moved() { return g_six || g_more_units; }
+inline u32 units_at() { return g_more_units ? MORE_UNITS : SIX_UNITS; }
+inline u32 units_places() { return g_more_units ? MORE_UNIT_PLACES : SIX_UNIT_PLACES; }
 REC_API void team_max_battle(u32 begins);
 REC_API u32 team_room(u32 team, u32 have);   // may a team of so many have one more?
 // what the minds of a team's buddies (a computer's, and a player's own that build by themselves) are told of its size. The
@@ -938,9 +944,9 @@ REC_API u32 team_room(u32 team, u32 have);   // may a team of so many have one m
 // finishes stays ordered; at 4 it ends. So with a larger limit a team of 3 or more hears 1, the size that builds most, until it
 // is full. With 4 it is the game's own number
 // ENG 8005B54C: the strength stars of the team whose buddy is hit. The game keeps those of four teams, with other things
-// after them (own: what it read there); teams 5 and 6 have theirs here (online_menu.cpp)
-REC_API extern u8 g_more_stars[2];
-inline u32 team_stars(u32 team, u32 own) { return team < 4 ? own : team < 6 ? g_more_stars[team - 4] : 0; }
+// after them (own: what it read there); teams 5 to 8 have theirs here (online_menu.cpp)
+REC_API extern u8 g_more_stars[4];
+inline u32 team_stars(u32 team, u32 own) { return team < 4 ? own : team < 8 ? g_more_stars[team - 4] : 0; }
 inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 1 : 4; }
 REC_API u32 six_fill(CPU* c);
 // the battle has the extended limits (BattleSetup.more): the lists below are the long ones on any map. Set in the menus on every

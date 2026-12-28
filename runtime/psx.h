@@ -484,14 +484,14 @@ void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto);
 // the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it
 // with START): BATTLE SELECT's rows as the game keeps them (online_menu.cpp BS_*); on = 0: picked in BATTLE SELECT
 const int TOYS_MAP = 25;   // past the TOYS row's 25 choices: the map's own toys (cdrom.cpp map_toys)
-struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; u16 stars = 0; u8 more = 0; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 6, 0 the map's own; stars: team_star; more: 1 the extended limits (rec.h: g_battle_more), 0 the game's own
-// The strength stars of a battle's teams, 0 to 5 each, as one number: team 0's + 6 * team 1's + 36 * team 2's ... (below 6^6).
+struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; u32 stars = 0; u8 more = 0; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 6, 0 the map's own; stars: team_star; more: 1 the extended limits (rec.h: g_battle_more), 0 the game's own
+// The strength stars of a battle's teams, 0 to 5 each, as one number: team 0's + 6 * team 1's + 36 * team 2's ... (below 6^8).
 // What hits a team's buddies does 1 / (stars + 1) of its damage, a point at least (ENG 8005B54C)
-const int STARS_END = 46656;
+const int STARS_END = 1679616;
 inline int team_star(u32 stars, int team) { while (team-- > 0) stars /= 6; return (int)(stars % 6); }
 // --battle-now (online_menu.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
 // asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id (cdrom.cpp); type 0-3 (Death Match,
-// Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-5 (0 only with
+// Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-7 (0 only with
 // two players or more; no more than the map has bases for), -1 as many as the map holds; buddies, stars and more as in BattleSetup
 struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP, buddies = 0, stars = 0, more = 0,
                      give = -1,  // the weapon player 1's Buddies have in hand from the start, -1 none
@@ -502,7 +502,7 @@ extern int g_pad_first;    // the player of the first controller: 0 (with the ke
                            // more than there are controllers, so the keyboard plays alone
 bool quick_battle_args(int argc, char** argv); // true when the command line asks for one (g_quick set)
 int cd_pack_file_by_id(const std::string& id);   // BATTLE SELECT's file of the custom level with this id, -1 none
-int cd_most_teams();                           // the most teams any map here holds, the custom levels' too: 4 to 6
+int cd_most_teams();                           // the most teams any map here holds, the custom levels' too: 4 to 8
 std::string cd_toys_lines();                  // what each choice of toys makes, for the launcher (cdrom.cpp)
 std::string cd_pack_id(u32 file);              // the custom level's id at a BATTLE SELECT file, "" none
 int cd_pack_team_max(u32 file);                // its "buddies", the most a team can have, 0 not said or no custom level

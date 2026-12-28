@@ -1,5 +1,6 @@
 // team_counts.cpp - what the battle counts for each team, and the awards the results give out of those numbers.
 // ENG 8007A8C4-8007B2A0, hooked in recomp/teams.inc. The records are team_count in game_records.h.
+#include "tbmap.h"
 #include "teams.h"
 
 using namespace team_count;
@@ -8,10 +9,10 @@ namespace {
 
 const u32 ROUTINE_ADD = ra(0x8007AA5Cu);             // team_count_up, below
 
-inline u32 most_teams() { return g_six ? MOST_TEAMS : TEAMS_BY_GAME; }
+inline u32 most_teams() { return g_six ? six_rows() : TEAMS_BY_GAME; }
 
-// Where it is counted how many Buddies of `victim` a team has killed. The record holds four teams, the fifth and sixth
-// are elsewhere. In a battle of four a Buddy of one of the level's groups would be counted over what follows: the game
+// Where it is counted how many Buddies of `victim` a team has killed. The record holds four teams, the fifth to the
+// eighth are elsewhere. In a battle of four a Buddy of one of the level's groups would be counted over what follows: the game
 // does not look, and has no such Buddies
 u32 kills_at(u32 team, u32 victim) {
     if (!g_six || victim < TEAMS_BY_GAME) return kills.at(counts_of(team), victim);
@@ -32,7 +33,7 @@ enum Award : u32 {
 constexpr s32 LEAST_SCORE = 5000;                    // an award goes only to a score above it
 
 struct Scores {
-    u32 of[AWARDS][MOST_TEAMS];                      // u32: the sums go round as the game's do, and are compared as s32
+    u32 of[AWARDS][tbmap::MOST_TEAMS];                      // u32: the sums go round as the game's do, and are compared as s32
 };
 
 void score_team(Scores& scores, u32 team, u32 teams) {

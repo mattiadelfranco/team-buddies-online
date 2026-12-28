@@ -470,7 +470,6 @@ const u32 SETTINGS = ra(0x8004B394u);      // s8 +120.. pad of player 1..4 (8 an
 const u32 TS_FN = ra(0x800C76A0u);         // TEAM SELECT (1 = open)
 const u32 TS_SLOTS = ra(0x800CF320u);      // 24 bytes a team: +0 x, +2 y, +4 row (1 colour), +12 colour, +14 0 off 1 CPU 2 player,
                                       // +18 strength, 0-5 stars: what hits the team's buddies is divided by the stars + 1
-const int SIX_TEAMS = 6;
 const int TS_TEAMS = 4;               // the teams the screen has; players 5 and 6 (g_six) are the port's own, beside it
 const int TS_GREY = 3;                // the colour of a slot that is off (six_colour never gives it)
 const int FLOW_MAX = 6;
@@ -519,7 +518,7 @@ struct Flow {
     bool setup_done = false; // the battle picked in the launcher (netplay_battle) is in BATTLE SELECT's rows
     bool launcher = false;   // the session's battles come from the launcher: TEAM SELECT goes by itself
     u32 stars = 0;           // the teams' strength stars in the battle picked in the launcher (team_star)
-    u16 next_stars = 0;      // those of the host's next battle: its input says them a frame before the rest
+    u32 next_stars = 0;      // those of the host's next battle: its input says them a frame before the rest
     BattleSetup current;     // the battle the launcher picked last, which is the one that runs once the menus are left; on = 0: that
                              // one was picked by hand
     BattleSetup next;        // between battles: the host's next battle, from its input (launcher_link_input)
@@ -594,7 +593,7 @@ bool six_players() { return g_six && !six_mixed_teams(); }
 // the most computer teams beside n players in the battle picked: the map's bases say. More than four teams need the CPU
 // time five or six players get (SIX_CPI), which a session's setting may not give: it stays the same from its start
 int flow_room(int n) {
-    const int most = std::min(f.most, n > TS_TEAMS || g_settings.cpu_cpi <= 1.0 ? SIX_TEAMS : TS_TEAMS);
+    const int most = std::min(f.most, n > TS_TEAMS || g_settings.cpu_cpi <= 1.0 ? tbmap::MOST_TEAMS : TS_TEAMS);
     return std::max(0, most - n);
 }
 void flow_reset() { f = Flow(); g_pad_override = PadOverride{}; }
@@ -762,7 +761,7 @@ void quick_resolve() {
     for (int k = 0; k < TYPES && q.type < 0; k++) if (most[k] >= humans) q.type = k;
     if (q.type < 0) { q.type = 0; most[0] = std::max(2, humans); plog("quick battle: map %d has no battle for %d players: Death Match\n", q.map, humans); }
     const int room = most[q.type] - humans;
-    const int cpus = std::clamp(g_quick.cpus >= 0 ? std::min(g_quick.cpus, room) : room, humans > 1 ? 0 : 1, SIX_TEAMS - humans);
+    const int cpus = std::clamp(g_quick.cpus >= 0 ? std::min(g_quick.cpus, room) : room, humans > 1 ? 0 : 1, tbmap::MOST_TEAMS - humans);
     // more teams than the game has (six.cpp, g_six): the menus know four, the match gets the others. It is set at a
     // machine reset, unseen as the way through the menus is
     q.six = humans + cpus > TS_TEAMS ? humans + cpus : 0;
@@ -775,8 +774,8 @@ void quick_resolve() {
          cpus, most[q.type]);
 }
 
-// the strength stars of teams 5 and 6, which the screen has no slot for
-void more_stars(u32 stars) { for (int i = 0; i < 2; i++) g_more_stars[i] = (u8)team_star(stars, TS_TEAMS + i); }
+// the strength stars of teams 5 to 8, which the screen has no slot for
+void more_stars(u32 stars) { for (int i = 0; i < tbmap::MOST_TEAMS - TS_TEAMS; i++) g_more_stars[i] = (u8)team_star(stars, TS_TEAMS + i); }
 
 bool quick_pre(CPU* c) {
     if (q.done && six_mixed_teams() && !netplay_active()) {   // back in the menus after it: the game's own four again
@@ -898,11 +897,11 @@ void flow_pre(CPU* c) {
 
     // between battles the host's launcher sends the next battle as one frame of the host's input: the right stick at
     // 0x5A, 0xA5 to 0xA8 with the buddies (no hand holds it there), the left stick type << 6 | map and limit << 5 | toys, the buttons the computer teams and, + 8, the extended limits;
-    // a frame before it, when a team has stars, 0xA9 and the stars in the left stick. Every game reads it
+    // a frame before it, when a team has stars, 0xA9 and the stars in the left stick and, above 16 bits, the buttons. Every game reads it
     // from the session's input on the same frame; the pad then reads as untouched.
     if (f.phase == P_BATTLE && next_battle_pad(g_pads[0])) {
         const int more = g_pads[0].ry - 0xA5;
-        if (more == 4) f.next_stars = (u16)((g_pads[0].lx << 8 | g_pads[0].ly) % STARS_END);
+        if (more == 4) f.next_stars = ((u32)g_pads[0].buttons << 16 | (u32)g_pads[0].lx << 8 | g_pads[0].ly) % STARS_END;
         else {
             f.next = BattleSetup{1, (u8)(g_pads[0].lx >> 6), (u8)(g_pads[0].lx & 63), (u8)(g_pads[0].ly >> 5), (u8)(g_pads[0].ly & 31),
                                  (u8)(g_pads[0].buttons & 7), (u8)(more ? more + 3 : 0), f.next_stars, (u8)(g_pads[0].buttons >> 3 & 1)};
@@ -1032,7 +1031,7 @@ void flow_pre(CPU* c) {
             notice_show(note, 3);
             plog("online menu: computer teams %d\n", f.cpus);
         }
-        else if ((in[0].edge & PAD_SQUARE) && n < SIX_TEAMS) {
+        else if ((in[0].edge & PAD_SQUARE) && n < tbmap::MOST_TEAMS) {
             char note[48];
             snprintf(note, sizeof note, "THIS MAP HAS %d BASES", f.most);
             notice_show(note, 3);
@@ -1338,10 +1337,10 @@ void online_menu_frame(CPU* c) {
 }
 
 QuickBattle g_quick;
-u8 g_more_stars[2];
+u8 g_more_stars[4];
 int g_pad_first = 0;
 
-// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map] [buddies=4-6|map] [stars=N, psx.h team_star] [more=0-1] [give=weapon] [ride=vehicle]:
+// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-7] [limit=0-4] [toys=0-24|map] [buddies=4-6|map] [stars=N, psx.h team_star] [more=0-1] [give=weapon] [ride=vehicle]:
 // map N is BATTLE SELECT's (0-47), anything else a custom level's id
 bool quick_battle_args(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
