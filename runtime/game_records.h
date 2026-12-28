@@ -746,6 +746,7 @@ namespace placed_vehicle_row {
 inline constexpr u32 SIZE = 8;
 inline constexpr Field<s16> x{0}, z{2};
 inline constexpr Field<u16> turned{4};            // the angle; on a custom level over its 12 bits the base it names, 1 to 6, 0 none
+inline constexpr u32 BASE_SHIFT = 12;
 inline constexpr Field<s16> number{6};            // of the vehicle (vehicle::number)
 }
 
@@ -2196,8 +2197,9 @@ inline constexpr Field<u32> mark{0};
 inline constexpr u32 MARK = 0x444E4942;           // "BIND"
 inline constexpr Field<u32> count{4};
 inline constexpr u32 ROWS = 8, ROW_BYTES = 40;
-inline constexpr Field<u32> begins{32};           // of a row: how far into the file
-inline u32 part(u32 file, u32 number) { return file + begins(file + ROWS + number * ROW_BYTES); }
+inline constexpr Field<u32> begins{32}, bytes{36};   // of a row: how far into the file, how long
+inline u32 row(u32 file, u32 number) { return file + ROWS + number * ROW_BYTES; }
+inline u32 part(u32 file, u32 number) { return file + begins(row(file, number)); }
 }
 
 // ------------------------------------------------------------------ how a match was set up in the menus
@@ -2313,7 +2315,36 @@ inline constexpr Field<u32> front{120};           // -> the list of those that a
 
 // One of the game's pictures, which it finds by their names
 namespace named_picture {
+inline constexpr u32 SIZE = 24;
+inline constexpr Field<s16> x{8}, y{10};          // where it is in the console's video memory, in words of it and in lines
 inline constexpr Field<u8> high{14};              // in pixels; its name is at the start
+}
+
+namespace palette {
+inline constexpr Field<s16> x{0}, y{2};           // where in the video memory
+inline constexpr Field<u16> number{8};            // the same in one number, as the console wants it
+}
+
+// ------------------------------------------------------------------ a level's files
+// The terrain's file: a piece of scenery, or a vehicle that the level wants
+namespace scenery_in_file {
+inline constexpr u32 SIZE = 20, NAME_BYTES = 32;  // NAME_BYTES: of each model, before the pieces
+inline constexpr Field<u16> model{0};             // which of the names
+inline constexpr Field<s16> x{4}, y{6}, z{8};     // from a corner of the map, 8 to a square; y is up, unlike in the battle
+inline constexpr Field<s16> type{10};             // of the scenery (scenery_type)
+inline constexpr Field<s16> tilt{12};
+inline constexpr Field<u16> turned{14};
+inline constexpr Field<u16> base{16}, vehicle{18};   // of a vehicle, on a custom level (placed_tank.cpp); else nothing or an angle
+}
+// and a square of the ground, or, the first 12 bytes alone, one of the pictures that a square shows in turn
+namespace square_in_file {
+inline constexpr u32 SIZE = 28, FRAME_SIZE = 12;
+inline constexpr Field<u16> picture_x{0};
+inline constexpr u32 NO_PICTURE = 0xFFFF;
+inline constexpr Field<u8> picture_y{2};
+inline constexpr Fields<s8> side{3, 4};           // from there to the corner far along x: across, down; and to the one far along z
+inline constexpr Field<u8> palette_row{7};
+inline constexpr Field<u16> shape{24};            // as ground_square's, of which the folds count
 }
 
 // ------------------------------------------------------------------ the rules of a match
