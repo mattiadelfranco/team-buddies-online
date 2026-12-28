@@ -17,13 +17,11 @@ const u32 ROUTINE_EQUIP = ra(0x8005B490u);       // (a unit): what its type come
 const u32 ROUTINE_SET_TEAM = ra(0x8005469Cu);    // (a unit, a team): it is that team's, and stands on its pad
 const u32 ROUTINE_ADD_MEMBER = ra(0x80078D34u);  // (a team, a unit)
 const u32 STATE_TABLES = ra(0x80119968u);        // for each type of mind, -> its states
-const u32 ROUTINE_SHOW_CLOUD = ra(0x80086228u);  // (an effect, -> where, 0, which look, size, 3, colour, colour at its end)
 const u32 ROUTINE_TAKE_SHOT = ra(0x80106E34u);   // (): a free place in the list of shots, 0 none
 const u32 ROUTINE_MAKE_PUDDLE = ra(0x8010E1A0u); // (that place, 1): a shot of the kind that lies on the ground
 const u32 PUDDLE_OF_FIRE = ra(0x8011A7B8u);      // -> its type (shot_type)
 const u32 ROUTINE_MAKE_BOLT = ra(0x80087574u);   // (a small effect, from where, to where, its width, how it looks, 1)
 const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);   // (a body, where its middle comes)
-const u32 ROUTINE_MAKE_BURST_OF_LIGHT = ra(0x800871F0u); // (a small effect, how it looks, -> its place, its size, 0)
 
 constexpr s32 UNITS_OF_A_GROUP = 4;              // it builds no more for a group with so many
 constexpr u32 RECIPE = 11, CRATES_OF_A_UNIT = 8; // what comes down, and how many crates that is
@@ -149,11 +147,11 @@ void send_out_units(CPU* c, u32 one) {
 
 // ---------------------------------------------------------------- the holes where its turrets were
 void smoke_from_hole(CPU* c, u32 hole) {
-    constexpr u32 LOOKS[] = {4, 6}, SIZE = 64, KIND = 3, COLOUR = 192, COLOUR_AT_END = 48;
-    for (const u32 look : LOOKS) {
-        const u32 cloud = shots::call_game(c, ROUTINE_NEW_EFFECT);
-        shots::call_game(c, ROUTINE_SHOW_CLOUD, {cloud, hole, 0, look, SIZE, KIND, COLOUR, COLOUR_AT_END});
-    }
+    constexpr s32 SIZE = 64;
+    constexpr u8 PICTURE = 3;
+    constexpr u32 RED = 192, RED_LOSS = 48;
+    for (const u32 kind : {effects::EVERY_WAY, effects::SPLASH})
+        effects::make_cloud_at(effects::take_effect(c), hole, 0, {kind, SIZE, PICTURE, RED, RED_LOSS});
 }
 
 // A puddle of fire that lands beyond the hole, as seen from the middle, and a bolt that shows where from
@@ -171,7 +169,7 @@ void spit_fire(CPU* c, u32 one, u32 hole) {
     const u32 lands = room.address();
     write_vector(lands, {from.x + (out_x * share >> 12), 0, from.z + (out_z * share >> 12)});
     position::y.set(lands, ground_height(c, lands));
-    shots::call_game(c, ROUTINE_MAKE_BOLT, {shots::call_game(c, ROUTINE_NEW_SMALL_EFFECT), hole, lands, BOLT_WIDTH, BOLT_LOOK, 1});
+    shots::call_game(c, ROUTINE_MAKE_BOLT, {effects::take_small_effect(c), hole, lands, BOLT_WIDTH, BOLT_LOOK, 1});
 
     copy_place(shot::place.at(puddle, 0), lands);
     shots::set(shot::velocity, puddle, {0, PACE, 0});
@@ -210,8 +208,7 @@ s32 angle_between(CPU* c, u32 from, u32 to) {
 
 void show_light(CPU* c, u32 one) {
     constexpr u32 LOOK = 2, SIZE = 2000;
-    const u32 light = shots::call_game(c, ROUTINE_NEW_SMALL_EFFECT);
-    shots::call_game(c, ROUTINE_MAKE_BURST_OF_LIGHT, {light, LOOK, one + thing::BODY + body::POSITION, SIZE, 0});
+    effects::make_burst_at(effects::take_small_effect(c), LOOK, one + thing::BODY + body::POSITION, SIZE, 0);
 }
 
 void put_wheels_under(u32 the_vehicle) {

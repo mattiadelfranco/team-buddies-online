@@ -6,6 +6,7 @@
 // moves, swings, burns or is hurt is in a chain and gets a step. Broken, it stays as a wreck if its model has a second mesh,
 // or it is gone.
 #pragma once
+#include "effects.h"
 #include "game_records.h"
 #include "physics.h"
 #include "region.h"
@@ -49,8 +50,6 @@ const u32 ROUTINE_TURN_BODY = ra(0x80081318u);       // (a body, -> three angles
 const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u); // (-> three angles, -> the 3 x 3 matrix to make of them)
 const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);        // (x, z): the angle of that direction
 const u32 ROUTINE_SHOW = ra(0x80084868u);            // (which of the ready-made effects, -> a place, -> its speed or 0)
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // (): the record of a new effect, 0 when there are too many
-const u32 ROUTINE_NEW_SMALL_EFFECT = ra(0x800843E4u);   // (): the same for a small one
 const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud): the sound, 0 none
 const u32 ROUTINE_STOP_SOUND = ra(0x8003E4B4u);
 const u32 ROUTINE_POINTS_AT = ra(0x80074B30u);       // (a thing, another): the first is told when the second is no more

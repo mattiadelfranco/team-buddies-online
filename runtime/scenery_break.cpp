@@ -7,7 +7,6 @@ namespace {
 
 const u32 ROUTINE_COUNT_WRECK = ra(0x8007AA14u); // (a team or 0, a thing it has broken)
 const u32 ROUTINE_COME_OUT = ra(0x8006BCC0u);    // (a unit that is in a thing of the scenery)
-const u32 ROUTINE_PUFF = ra(0x80087178u);        // (a small effect, -> a place, how wide, how much higher)
 const u32 ROUTINE_FLYING_SPARK = ra(0x800874C0u); // (a small effect, a place, its colour): it flies off upwards, anywhere
 const u32 ROUTINE_CHANGE_SECTOR = ra(0x80075994u); // (a thing, OUT_OF_ALL or 0): it is in the sector where it stands, or in none
 const u32 ROUTINE_MAKE_CRATER = ra(0x800AC1F0u); // (-> a place, how wide, how deep, how much it hurts)
@@ -42,13 +41,13 @@ u32 colour_of(u16 in_palette) {                  // 5 bits of each there, red lo
 void burst(CPU* c, u32 one) {
     constexpr u32 SIZE_OF_A_SPLINTER = 256;
     const u32 size = scenery_type::blast(scenery::type(one));
-    shots::call_game(c, ROUTINE_PUFF, shots::call_game(c, ROUTINE_NEW_SMALL_EFFECT), one + thing::POSITION, size & 0xFFFF, size / 2);
+    effects::make_mark_at(c, effects::take_small_effect(c), one + thing::POSITION, size, (s32)size / 2);
 
     u16 colours[SPLINTER_COLOURS];
     splinter_colours(one, colours);
     for (u32 i = 0; i < size / SIZE_OF_A_SPLINTER; i++) {
         const u32 colour = colour_of(colours[random_number(c) % SPLINTER_COLOURS]);
-        const u32 splinter = shots::call_game(c, ROUTINE_NEW_SMALL_EFFECT);
+        const u32 splinter = effects::take_small_effect(c);
         shots::call_game(c, ROUTINE_FLYING_SPARK, splinter, one + thing::BODY + body::POSITION, colour);
     }
 }

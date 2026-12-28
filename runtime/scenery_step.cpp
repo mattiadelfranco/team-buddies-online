@@ -109,12 +109,12 @@ bool smoke_on(CPU* c, u32 one) {
     glow.steps_a_look = 1;
     glow.colour = 0x808080;
     glow.size = (u32)left;
-    glow.mixing = 1;
+    glow.blend = seen_effect::ADDED;
     glow.lasts = 30;
     glow.begins_anywhere = true;
     const Vector smoke = shots::vector_at(at);
     write_vector(at, {smoke.x - thing::x(one), smoke.y - thing::y(one) - ABOVE_IT, smoke.z - thing::z(one)});
-    marks::begin_glow(c, shots::call_game(c, ROUTINE_NEW_EFFECT), one, glow, at);
+    marks::begin_glow(c, effects::take_effect(c), one, glow, at);
     return true;
 }
 

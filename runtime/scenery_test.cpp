@@ -443,10 +443,10 @@ void rising_to_step(RoutineCase& test) {
     test.argument(0, A_MARK);
     set(test, rising_mark::whom, A_MARK, followed(test));
     set(test, rising_mark::way, A_MARK, A_WAY);
-    set(test, rising_way::rises, A_WAY, test.random(40));
-    set(test, rising_way::largest, A_WAY, test.random(600));
-    set(test, rising_way::grows, A_WAY, test.random(40));
-    set(test, rising_way::fades, A_WAY, test.random(0x40404));
+    set(test, puff_course::rise, A_WAY, test.random(40));
+    set(test, puff_course::last_size, A_WAY, test.random(600));
+    set(test, puff_course::size_step, A_WAY, test.random(40));
+    set(test, puff_course::colour_loss, A_WAY, test.random(0x40404));
     set(test, seen_effect::size, A_MARK, test.random(600));
     set(test, seen_effect::colour, A_MARK, test.random(0x808080));
 }

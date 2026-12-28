@@ -107,7 +107,7 @@ void show_hurt(CPU* c, u32 one) {
     };
     const u32 first = glow(42, 0x808080, 580, (u32)-1, 1);
     glow(3, 0xA04040, 500, 1, 2);
-    if (first) seen_effect::turned.set(first, (s16)(256 - (random_number(c) & 511)));
+    if (first) seen_effect::turn.set(first, (s16)(256 - (random_number(c) & 511)));
 }
 
 s32 life_left(u32 one) { return (s16)(thing::life(one) - thing::hurt(one)); }
@@ -162,8 +162,8 @@ void show_miss(CPU* c, u32 ray) {
         const u32 flame = call_game(c, ROUTINE_MAKE_FLAME,
                                     {effect, shot::place.at(ray, 0), 0, LOOK, SIZE, UNKNOWN_4, COLOUR, END_COLOUR});
         if (!flame) return;
-        for (u32 i = 0; i < 3; i++) seen_effect::halves_32.set(flame, i, 0);
-        seen_effect::half_46.set(flame, 0);
+        for (u32 i = 0; i < 3; i++) seen_effect::speed.set(flame, i, 0);
+        seen_effect::gravity.set(flame, 0);
     }
 }
 

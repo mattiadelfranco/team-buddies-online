@@ -1,5 +1,6 @@
 // battle_load.cpp - the rewrite's battle family: a battle is loaded. All it needs is read from the disc, the level is laid
 // out, and everything that counts, moves or is drawn is set back to its start. The bar on the screen goes on meanwhile.
+#include "battle_setup_test.h"
 #include "big_word.h"
 #include "game_records.h"
 #include "teams.h"
@@ -138,13 +139,44 @@ void motors_off() {
     if (g_six) six_motors_off();
 }
 
-// ---------------------------------------------------------------- the pictures and lists every battle has
+// ---------------------------------------------------------------- room for all a battle holds
+const u32 FORGET_UNIT_TYPES = ra(0x800C8444u);       // (): no type of unit is in this battle yet
+const u32 ROUTINE_READ_LEVEL = ra(0x80083304u);      // (the map): what the level's file says of the whole battle
+const u32 ROUTINE_BEGIN_STORE = ra(0x80074870u);     // (bytes): the store the rows of every list come from,
+const u32 TRIM_STORE = ra(0x800748D4u);              // (): and what is left of it goes back
+const u32 ROUTINE_KEEP_FOR_BATTLE = ra(0x8003D868u); // (which end of the memory): what has been taken there stays,
+const u32 ROUTINE_LET_GO_AGAIN = ra(0x8003D89Cu);    // (which end of the memory): and from now on it no longer does
+const u32 LIST_PICTURES = ra(0x800ADF6Cu), LIST_MODELS = ra(0x800ADA40u), LIST_WATCHERS = ra(0x80074BC4u);
+const u32 LIST_UNITS = ra(0x800E3400u), LIST_CRATES = ra(0x800E449Cu), LIST_CLIPS = ra(0x800960B4u);
+const u32 LIST_WEAPONS = ra(0x80102FD4u), LIST_SHOTS = ra(0x80106D84u), LIST_GOALS = ra(0x800CEC94u);
+const u32 LIST_VEHICLES = ra(0x800F22FCu), LIST_EFFECTS = ra(0x800841DCu), LIST_SPECIAL_CRATES = ra(0x800EA830u);
+const u32 LIST_TOYS_OUT = ra(0x800729B0u);
+const u32 ROUTINE_BEGIN_TEAM = ra(0x80078A7Cu);      // (its record, its number)
+const u32 BEGIN_COUNTS = ra(0x8007B2A0u);            // (): what each player's team has done
+const u32 BEGIN_SECTORS = ra(0x8006C32Cu), BEGIN_SCENERY = ra(0x800907FCu);
+
+// Each kind of thing gets its list, all empty; the teams and the groups of the level too. The order counts: it is that of
+// their rows in the memory
+void make_lists(CPU* c) {
+    constexpr u32 STORE_BYTES = 12000;
+    call_game(c, FORGET_UNIT_TYPES);
+    call_game(c, ROUTINE_READ_LEVEL, setup::map(MATCH_SETUP));
+    call_game(c, ROUTINE_BEGIN_STORE, STORE_BYTES);
+    call_game(c, ROUTINE_KEEP_FOR_BATTLE, FIRST_END);
+    call_each(c, {LIST_PICTURES, LIST_MODELS, LIST_WATCHERS, LIST_UNITS, LIST_CRATES, LIST_CLIPS, LIST_WEAPONS, LIST_SHOTS, LIST_GOALS,
+                  LIST_VEHICLES, LIST_EFFECTS, LIST_SPECIAL_CRATES});
+    for (u32 number = 0; number < TEAM_PLACES; number++) call_game(c, ROUTINE_BEGIN_TEAM, team_at(number), number);
+    call_each(c, {LIST_TOYS_OUT, BEGIN_COUNTS});
+    call_game(c, ROUTINE_LET_GO_AGAIN, FIRST_END);
+    call_each(c, {TRIM_STORE, BEGIN_SECTORS, BEGIN_SCENERY});
+}
+
+// ---------------------------------------------------------------- the pictures every battle has
 const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
 const u32 ROUTINE_READ_PICTURES = ra(0x800A35ECu);   // (options::language): the pictures of the screen, those with words in it
 const u32 FIND_DIGITS = ra(0x80094DECu), FIND_BUBBLES = ra(0x8007BA00u), FIND_TARGETS = ra(0x8009F6B4u);   // among those pictures
 const u32 FIND_RADAR = ra(0x8008C728u), FIND_DEMO_SIGN = ra(0x8008F7E0u);
 const u32 READ_TUTORIAL = ra(0x8011B22Cu), BEGIN_TUTORIAL = ra(0x8011B444u);
-const u32 MAKE_LISTS = ra(0x800A68D4u);              // (): room for each kind of thing a battle holds
 const u32 ROUTINE_READ_GROUND = ra(0x800A7CECu);     // (a file): the map's ground and what stands on it
 const u32 MAKE_BATTLE_READY = ra(0x800A69D0u);       // battle_steps.cpp
 constexpr u32 VIEWS_WITH_RADAR = 2;                  // at most
@@ -263,7 +295,6 @@ void play_music(CPU* c) {
     call_game(c, ROUTINE_PLAY_MUSIC, music.song, 1);
 }
 
-const u32 ROUTINE_KEEP_FOR_BATTLE = ra(0x8003D868u); // (which end of the memory): what has been taken there stays
 constexpr u32 VBLANKS_FOR_A_PICTURE = 2;            // 25 pictures a second
 
 void start_the_clock(CPU* c) {
@@ -317,6 +348,7 @@ u32 name_of_counted_picture() {
 
 // ENG 800A4568 () -> 0: a battle is loaded
 bool battle_load(CPU* c) {
+    battle_setup_check();
     const InsideTheStep step(c, ra(0x800A4594u));
     begin_loading_picture(c);
     begin_counting(c);
@@ -325,7 +357,7 @@ bool battle_load(CPU* c) {
     {
         const ForAWhile memory(c);
         bar(c, 20);
-        call_game(c, MAKE_LISTS);
+        make_lists(c);
     }
     first_colours();
     bar(c, 20);

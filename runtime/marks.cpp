@@ -3,9 +3,11 @@
 // the battle's random numbers, and the list they are in is as long for everyone.
 //
 // When the list of effects is full there is no place for a new one. The game then began it at address 0; ours do nothing.
+#include "effects.h"
 #include "marks.h"
 #include "physics.h"
 #include "region.h"
+#include <algorithm>
 
 namespace marks {
 namespace {
@@ -17,37 +19,19 @@ const u32 NO_KIND = ra(0x80053D9Cu);               // what an effect is of befor
 const u32 STAR_ROUND_HEAD = ra(0x80053CC4u), PUFF = ra(0x80053C9Cu), STAR = ra(0x80053CECu);
 const u32 SEAT_MARK = ra(0x80053D14u), RISING_MARK = ra(0x80053D3Cu), GLOW = ra(0x80053D64u);
 
-const u32 ROUTINE_GIVE_PLACE_BACK = ra(0x80084440u);   // (an effect): its place in the list is free
 const u32 VIEW_NOW = ra(0x800C04B4u);              // -> the view whose turn it is (view)
-const u32 SEEN_RANDOM = ra(0x800BC8C8u);           // the last random number of those that only effects draw
 
 constexpr u32 GOES_ON = 1, IS_OVER = 0;            // what a step answers
 constexpr u32 GREY = 0x808080;                     // a picture in its own colours
 
 bool is_gone(u32 whom) { return watcher::number(whom) == watcher::NO_NUMBER; }
 
-// What every mark begins with
-void begin(u32 mark, u32 kind, s32 mixing) {
-    using namespace seen_effect;
-    constexpr u8 PLAIN = 0x2C;
-    half_22.set(mark, 0);
-    aside.set(mark, 0);
-    look_flags.set(mark, mixing < 0 ? PLAIN : PLAIN | SEE_THROUGH);
-    seen_effect::mixing.set(mark, (u8)(mixing < 0 ? 0 : mixing));
-    byte_27.set(mark, 1);
-    routines.set(mark, kind);
-}
-
-// The effects' own random numbers
-u32 seen_random() {
-    const u32 next = mem_read32(SEEN_RANDOM) * 6251 + 0x27BCF;
-    mem_write32(SEEN_RANDOM, next);
-    return next & 0xFFF;
-}
+// The effects' own random numbers, 0 to 4095
+u32 seen_random() { return effects::seen_chance() & 0xFFF; }
 
 void end(CPU* c, u32 mark, u32 flags) {
     seen_effect::routines.set(mark, NO_KIND);
-    if (flags & FREE_ITS_PLACE) call_game(c, ROUTINE_GIVE_PLACE_BACK, mark);
+    if (flags & effects::FREE_ITS_PLACE) effects::give_back_effect(c, mark);
 }
 
 } // namespace
@@ -79,8 +63,7 @@ u32 begin_puff(CPU* c) {
     if (!mark) return mark;
     constexpr u32 COLOUR = 0x805030;
     constexpr u8 LOOK = 9;
-    begin(mark, PUFF, 1);
-    copy_place(mark, whom + thing::POSITION);
+    effects::begin_any(mark, whom + thing::POSITION, seen_effect::ADDED, PUFF);
     seen_effect::colour.set(mark, COLOUR);
     seen_effect::look.set(mark, LOOK);
     seen_effect::size.set(mark, 0);
@@ -89,7 +72,7 @@ u32 begin_puff(CPU* c) {
     puff::grows.set(mark, (u16)grows);
     if (way < std::size(WAYS)) {
         const Way& w = WAYS[way];
-        seen_effect::turned.set(mark, w.turned);
+        seen_effect::turn.set(mark, w.turned);
         puff::aside.set(mark, w.aside);
         puff::up.set(mark, w.up);
         puff::speed_aside.set(mark, w.speed_aside);
@@ -111,7 +94,7 @@ u32 step_puff(CPU* c) {
     puff::steps.set(mark, (u16)(steps + 1));
     copy_place(mark, whom + thing::POSITION);
     const s32 aside = puff::aside(mark), up = puff::up(mark);
-    seen_effect::aside.set(mark, (s16)aside);
+    seen_effect::drawn_aside.set(mark, 0, (s16)aside);
     seen_effect::y.set(mark, (u16)(seen_effect::y(mark) + up));
     puff::aside.set(mark, (s16)(aside + puff::speed_aside(mark)));
     puff::up.set(mark, (s16)(up + puff::speed_up(mark)));
@@ -127,8 +110,7 @@ s32 half_height(u32 whom) { return abs(physics::top_of(whom + thing::BODY) - bod
 
 void begin_star_of(u32 mark, u32 whom, u32 kind, u32 colour, u8 look) {
     constexpr u16 SMALL = 4;
-    begin(mark, kind, 1);
-    copy_place(mark, whom + thing::BODY + body::POSITION);
+    effects::begin_any(mark, whom + thing::BODY + body::POSITION, seen_effect::ADDED, kind);
     seen_effect::colour.set(mark, colour);
     seen_effect::look.set(mark, look);
     seen_effect::size.set(mark, SMALL);
@@ -215,8 +197,8 @@ u32 begin_seat_mark(CPU* c) {
     constexpr u16 CIRCLE = 0x2000;
     constexpr u8 CIRCLE_LOOK = 8, OTHER_LOOK = 98;
     constexpr u32 WORD_48 = 30;                     // nothing is known to read it
-    begin(mark, SEAT_MARK, -1);
-    for (u32 at = 0; at < position::SIZE; at += 4) mem_write32(mark + at, 0);   // its first step puts it over the seat
+    effects::begin_any(mark, mark, effects::HIDES_WHAT_IS_BEHIND, SEAT_MARK);
+    effects::put_place(mark, {0, 0, 0});            // its first step puts it over the seat
     seat_mark::vehicle.set(mark, the_vehicle);
     seat_mark::unit.set(mark, buddy);
     seat_mark::seat.set(mark, (s16)seat);
@@ -227,7 +209,7 @@ u32 begin_seat_mark(CPU* c) {
     seen_effect::look.set(mark, circle ? CIRCLE_LOOK : OTHER_LOOK);
     seen_effect::colour.set(mark, GREY);
     seen_effect::size.set(mark, 256);
-    seen_effect::turned.set(mark, 0);
+    seen_effect::turn.set(mark, 0);
     seat_mark::word_48.set(mark, WORD_48);
     return mark;
 }
@@ -256,15 +238,15 @@ u32 step_seat_mark(CPU* c) {
 u32 step_rising_mark(CPU* c) {
     const u32 mark = c->r[4], way = rising_mark::way(mark), whom = rising_mark::whom(mark);
     rising_mark::steps.set(mark, (u16)(rising_mark::steps(mark) + 1));
-    rising_mark::up.set(mark, (s16)(rising_mark::up(mark) - rising_way::rises(way)));
+    rising_mark::up.set(mark, (s16)(rising_mark::up(mark) - puff_course::rise(way)));
     if (is_gone(whom)) return IS_OVER;
 
-    seen_effect::x.set(mark, (s16)(thing::x(whom) + rising_mark::aside(mark)));
+    seen_effect::x.set(mark, (u16)(thing::x(whom) + rising_mark::aside(mark)));
     seen_effect::y.set(mark, (u16)(thing::y(whom) + rising_mark::up(mark)));
-    seen_effect::z.set(mark, (s16)(thing::z(whom) + rising_mark::ahead(mark)));
+    seen_effect::z.set(mark, (u16)(thing::z(whom) + rising_mark::ahead(mark)));
     const u32 size = seen_effect::size(mark);
-    if ((s16)size < rising_way::largest(way)) seen_effect::size.set(mark, (u16)(size + rising_way::grows(way)));
-    const u32 colour = seen_effect::colour(mark), fades = rising_way::fades(way);
+    if ((s16)size < puff_course::last_size(way)) seen_effect::size.set(mark, (u16)((s32)size + puff_course::size_step(way)));
+    const u32 colour = seen_effect::colour(mark), fades = puff_course::colour_loss(way);
     if (fades >= colour) return IS_OVER;
     seen_effect::colour.set(mark, (colour - fades) & 0xFFFFFF);
     return GOES_ON;
@@ -276,8 +258,8 @@ namespace {
 // Scenery that a blow has bent takes along what glows on it, the more the higher that is
 void bend_along(u32 mark, u32 whom) {
     const s32 up = glow::offset(mark, 1);
-    seen_effect::x.set(mark, (s16)(seen_effect::x(mark) + (scenery::bend(whom, 0) * up >> 12)));
-    seen_effect::z.set(mark, (s16)(seen_effect::z(mark) + (scenery::bend(whom, 1) * up >> 12)));
+    seen_effect::x.set(mark, (u16)(seen_effect::x(mark) + (scenery::bend(whom, 0) * up >> 12)));
+    seen_effect::z.set(mark, (u16)(seen_effect::z(mark) + (scenery::bend(whom, 1) * up >> 12)));
 }
 
 void put_by_offset(u32 mark, u32 whom) {
@@ -298,7 +280,7 @@ void show_next_picture(u32 mark) {
 
 void begin_glow(CPU* c, u32 mark, u32 whom, const Glow& glow, u32 offset_at) {
     if (!mark) return;
-    begin(mark, GLOW, glow.mixing);
+    effects::begin_any(mark, whom ? whom + thing::POSITION : offset_at, glow.blend, GLOW);
     glow::whom.set(mark, whom);
     seen_effect::look.set(mark, (u8)glow.first_look);
     glow::first_look.set(mark, (u16)(glow.first_look & 0xFF));
@@ -310,9 +292,7 @@ void begin_glow(CPU* c, u32 mark, u32 whom, const Glow& glow, u32 offset_at) {
     seen_effect::colour.set(mark, glow.colour);
     seen_effect::size.set(mark, (u16)glow.size);
     set(glow::offset, mark, {0, 0, 0});
-    if (!whom) {
-        copy_place(mark, offset_at);                // it is of no one: that is where it stays
-    } else {
+    if (whom) {                                     // that of no one stays where `offset_at` says
         if (offset_at) copy_place(glow::offset.at(mark, 0), offset_at);
         put_by_offset(mark, whom);
         if (kind_of_thing(c, whom) == KIND_SCENERY) bend_along(mark, whom);
@@ -321,7 +301,7 @@ void begin_glow(CPU* c, u32 mark, u32 whom, const Glow& glow, u32 offset_at) {
         const u32 pictures = glow::last_look(mark) - glow::first_look(mark);
         seen_effect::look.set(mark, (u8)(glow.first_look + ((random_number(c) & 0xFFF) * pictures >> 12)));
     }
-    seen_effect::turned.set(mark, 0);
+    seen_effect::turn.set(mark, 0);
 }
 
 // ENG 8008E3D8 (a mark, whom it stays with or 0, its first look, its colour, and on the stack: its size, how it mixes, how long it
@@ -333,7 +313,7 @@ u32 make_glow(CPU* c) {
     glow.first_look = c->r[6] & 0xFF;
     glow.colour = c->r[7];
     glow.size = on_stack(4) & 0xFFFF;
-    glow.mixing = (s8)on_stack(5);
+    glow.blend = std::max((s32)(s8)on_stack(5), effects::HIDES_WHAT_IS_BEHIND);
     glow.lasts = (s16)on_stack(6);
     glow.last_look = on_stack(7) & 0xFF;
     glow.steps_a_look = on_stack(8) & 0xFF;

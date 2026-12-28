@@ -12,7 +12,7 @@ struct Glow {
     u32 steps_a_look;
     u32 colour;                            // blue, green and red, a byte each, from the third
     u32 size;
-    s32 mixing;                            // how what is behind it shows through (seen_effect::mixing), below 0 it does not
+    s32 blend;                             // how it mixes with what is behind it (seen_effect::blend), below 0 not at all
     s32 lasts;                             // steps, 0 for as long as the thing
     bool begins_anywhere;                  // with one of its pictures by chance, not with the first
 };
