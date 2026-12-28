@@ -601,6 +601,7 @@ extern bool g_gpu_flat2d;        // polygons being sent are the port's own 2D dr
                                  // still on in-between frames
 void view_match_step();          // rt_call: the match loop is about to run its next step
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
+void ours_log();                 // ours.cpp: the families of routines that TB_OURS turns to the port's own code
 void view_build_begin(u32 view); // rt_call: around the two functions that build a view's primitives
 void view_build_end();
 bool view_list_begin();          // dma_run, a GPU list: true = ask view_packet() for each packet
