@@ -158,6 +158,27 @@ REC_API bool units_first(CPU* c);
 REC_API bool units_next(CPU* c);
 REC_API bool units_round(CPU* c);
 
+// A place for each family that has no routine yet, so that two families never add theirs at the same line: put the
+// declarations under your family's two lines and keep the blank line after them.
+
+// OURS_AI: how the computer's Buddies think and what they are told to do (recomp/ai.inc, runtime/ai_*.cpp)
+// its routines:
+
+// OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
+// its routines:
+
+// OURS_VEHICLES: what a vehicle does, driven or empty
+// its routines:
+
+// OURS_TEAMS: a team's members, score and what the screen says of them
+// its routines:
+
+// OURS_PHYSICS: what moves and hits what, and how it bounces
+// its routines:
+
+// OURS_RULES: the step of a battle's rules and who has won
+// its routines:
+
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 
