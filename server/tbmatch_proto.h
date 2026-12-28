@@ -49,6 +49,11 @@
 //   SYNC_DATA  c<->s 24 + payload (0..1200): as RELAY_DATA (the same seq), between the two players of a REF_SYNC and while
 //                        it lasts: a piece of the match for the one who lacks it, or that one's word on what is missing.
 //                        The server never looks inside; it has a rate of its own, so nobody's inputs wait for it.
+//   BATTLE     c->s 108  what is played in a started room, for the project's own statistics: its map, its type of battle and
+//                        whether it still runs. From one player, every 10 s and when it changes; no answer. It also keeps
+//                        the room of a match that sends the server nothing else.
+//   BATTLES    maps server->s 54   as HISTORY: the battles that changed since the last one it had.
+//   BATTLES_PAGE s->maps server    those battles: see "history" below.
 //   LIST/ROOMS and FIND mode PUBLIC came later at the same VERSION: an older server drops them (no reply).
 //   OTHERS came later still: an older server never sends it.
 //   ABOUT, ROOM_ABOUT, LIST_ALL and ROOMS_ALL came last, at the same VERSION too: an older server drops them (ask with
@@ -56,6 +61,7 @@
 //   IDENT, NAMES, LIST_HOSTS and HOSTS came after those, at the same VERSION: without an answer everyone is a guest.
 //   HISTORY and HISTORY_PAGE too: no game sends or gets them.
 //   REJOIN and REF_KEEP as well: an older server drops them (ask with the short REF_OPEN then), an older game never asks.
+//   BATTLE, BATTLES and BATTLES_PAGE too: an older server drops them, and an older game's matches have no battles.
 //   REF_TIMED_INPUTS came last: a server before it grants REF_KEEP alone, and the inputs then go without their frames.
 //
 // TICKET, COOKIE, MEMBER KEY
@@ -142,6 +148,9 @@ enum Type : uint8_t {
     T_HISTORY_PAGE,
     T_REJOIN,
     T_SYNC_DATA,
+    T_BATTLE,
+    T_BATTLES,
+    T_BATTLES_PAGE,
 };
 
 enum Mode : uint8_t { MODE_QUICK = 1, MODE_CREATE, MODE_JOIN, MODE_PUBLIC };
@@ -310,6 +319,33 @@ struct AboutReq {      // ABOUT: a MemberReq that carries it
     About about;
     uint64_t mac;
 };
+// The match's battle now, or its last one while the players are in the menus.
+const int LEVEL_ID = 64;                    // the most characters of a custom level's id
+const uint8_t MAP_CUSTOM = 0xFF;
+enum BattleState : uint8_t {
+    BATTLE_RUNS = 0,
+    BATTLE_PLAYED,     // to its end
+    BATTLE_CUT,        // left before
+    BATTLE_NONE        // none yet: the rest says nothing
+};
+struct BattleSeen {
+    uint8_t state;     // BattleState
+    uint8_t type;      // as the game's records number it: 1 Death Match, 2 Capture, 3 Domination, 4 Bomb Ball
+    uint8_t map;       // the game's map, or MAP_CUSTOM: `level` says which
+    uint8_t players;   // people in it
+    uint8_t computers; // teams the computer plays
+    char level[LEVEL_ID]; // the custom level's id, zero-filled
+};
+struct BattleReq {     // BATTLE: a MemberReq that carries it
+    Header h;
+    uint64_t ticket;
+    uint64_t cookie;
+    uint32_t room;
+    uint8_t slot;
+    uint32_t begin;    // the match's frame it began at: what tells a battle from the next on the same map
+    BattleSeen battle;
+    uint64_t mac;
+};
 enum SameFlags : uint8_t { SAME_BUILD = 1, SAME_DISC = 2 }; // the room's fingerprints and the asking game's
 struct RoomAbout {
     Header h;
@@ -428,6 +464,14 @@ struct HistoryPerson {
     uint8_t gone;                // HistoryGone
     uint32_t came, left;         // left 0: still there
     char name[NAME_LEN];
+};
+// The battles played in those rooms, asked for apart (BATTLES is a HistoryReq and BATTLES_PAGE a HistoryPage, with places of
+// their own for `after` and `upto`): a panel and a server of which only one knows them still agree on the rest.
+struct HistoryBattle {           // a later record of the same n takes its place
+    uint32_t n;                  // its number in this boot, from 1
+    uint32_t room;               // HistoryRoom.n
+    uint32_t started, seen;      // by this server's clock; seen: the last word of it, its end when it no longer runs
+    BattleSeen battle;           // still "runs" in a room that ended: it was cut with it
 };
 
 // ---------------------------------------------------------------- input referee
@@ -608,6 +652,8 @@ static_assert(sizeof(HistoryReq) == 54, "wire size");
 static_assert(sizeof(HistoryPage) == 36, "wire size");
 static_assert(sizeof(HistoryRoom) == 35, "wire size");
 static_assert(sizeof(HistoryPerson) == 30, "wire size");
+static_assert(sizeof(BattleReq) == 108, "wire size");
+static_assert(sizeof(HistoryBattle) == 85, "wire size");
 static_assert(sizeof(HistoryPage) + sizeof(HistoryRoom) + HISTORY_PEOPLE * sizeof(HistoryPerson) + HISTORY_MAC <= MAX_DATAGRAM,
               "one record always fits");
 static_assert(sizeof(Names) <= 3 * sizeof(Ident) && sizeof(Hosts) <= 3 * sizeof(ListAll), "amplification");
