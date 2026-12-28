@@ -47,7 +47,7 @@ u32 record_of(u32 number) {
 }
 
 bool list_is_full() {
-    return list::used(LIST) >= shots_most();
+    return game_list::used(LIST) >= shots_most();
 }
 
 // ---- making
@@ -162,10 +162,10 @@ u32 make_and_launch(CPU* c) {
 // GAME 80106F58: the round of all the shots, once for every step of the rules. One whose step says that it is over is
 // ended and its place is free.
 void step_all(CPU* c) {
-    u32 number = list::first(LIST);
-    while (number != list::END) {
+    u32 number = game_list::first(LIST);
+    while (number != game_list::END) {
         const u32 the_shot = record_of(number);
-        number = list::next(LIST, number);   // before the step, which may free the place
+        number = game_list::next(LIST, number);   // before the step, which may free the place
         const bool goes_on = call_method(c, shot::routines(the_shot), STEP, the_shot);
         if (!goes_on) call_method(c, shot::routines(the_shot), END, the_shot, END_FOR_GOOD);
     }
