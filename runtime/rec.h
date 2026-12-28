@@ -169,7 +169,7 @@ REC_API void crate_out_of_vehicle(CPU* c);
 REC_API void crate_make_black(CPU* c);
 REC_API void crate_make_blue(CPU* c);
 
-// units: how a unit on foot moves (units.cpp, unit_step.cpp, unit_list.cpp, recomp/units.inc)
+// units: how a unit on foot moves (units.cpp, unit_*.cpp, recomp/units.inc)
 REC_API bool unit_carries(CPU* c);
 REC_API bool unit_top_speed(CPU* c);
 REC_API bool unit_footing_on_ground(CPU* c);
@@ -181,6 +181,11 @@ REC_API bool unit_type_push(CPU* c);
 REC_API bool unit_steer(CPU* c);
 REC_API bool unit_sidestep(CPU* c);
 REC_API bool unit_step(CPU* c);
+REC_API bool unit_pick_target(CPU* c);
+REC_API bool unit_best_target(CPU* c);
+REC_API bool unit_take_target(CPU* c);
+REC_API bool unit_face_target(CPU* c);
+REC_API bool unit_aim(CPU* c);
 REC_API bool units_first(CPU* c);
 REC_API bool units_next(CPU* c);
 REC_API bool units_round(CPU* c);

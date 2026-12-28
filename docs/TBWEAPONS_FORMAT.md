@@ -206,6 +206,16 @@ Only a toy that is a weapon in the game can be changed; the others are left as t
 
 ## Using one
 
+- Several sets can be on at once: `weapon_set` in `teambuddies.ini` (and `TB_WEAPONS`) takes file names separated by
+  `;`, and a name without a folder is a file of `weapons/` beside the game, where the launcher keeps them. The game
+  makes one set of them: the new weapons, shots and toys of each file get the next free numbers in the order of the
+  list (a battle has room for four new weapons in all: a file that needs more than are left is not used, with a line in
+  the log), and a number of the game's that two files change has the later file's fields over the earlier one's.
+- In a battle with the player's set, or online the host's, the new weapons come from the battle's piles of crates that
+  build a weapon: the first from two crates side by side, the second from four in a square, the third and the fourth
+  from those piles with a mega crate among them. One crate, the Buddies' piles and the cube of eight stay the battle's.
+  A level with its own set says in its `crates` what gives them.
+
 - A set needs the HD graphics. The launcher asks to turn them on before a battle with custom weapons (a set, or a
   custom level's own), and the running game turns them on at once (`hd` on the launcher's link). Online a player who has
   them off stays in the room, marked for everyone, and the host cannot start until all have them on. A battle started
