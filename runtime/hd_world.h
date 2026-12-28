@@ -123,7 +123,8 @@ const HdBuddy* hd_model_shown(int which, float line_w, int view); // how it is s
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
 struct HdPoint { float x, z; u8 r, g, b, net = 0; }; // net: what of a liquid moves there: 1 .. 127 how much of the net of light, from HD_GLINT on where along a stroke
 struct HdShape { u16 first, n; };              // a convex polygon: points first .. first + n - 1
-const int HD_SHAPE_MOST = 32;                  // of a ground shape's points that are drawn
+// Drawn as a fan of triangles around its first point, as many as it takes: how many corners they have together
+inline u32 hd_fan_corners(const HdShape& shape) { return shape.n < 3 ? 0 : (shape.n - 2u) * 3; }
 struct HdPlace { u32 made = 0, page = 0, points = 0, first = 0, n = 0; }; // where the graphics card has a piece (hd_card.h): its first point, its corners; painted anew: not there
 struct HdPiece { std::vector<HdPoint> pts; std::vector<HdShape> shapes; bool made = false, stale = false; mutable std::vector<u32> nets; mutable u32 fan = 0; mutable bool known = false; mutable std::vector<HdPoint> lit; mutable float lit_at = -1; mutable bool lighting = false; mutable HdPlace card; u32 which = 0; }; // which: of a face with a picture, its place among all of the map's pieces for hd_card.h; nets, fan: what hd_net_points() works out of it as painted (known); lit: its points on a liquid as they are at lit_at (lighting: being worked out)
 bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's (the game's tables in RAM)
