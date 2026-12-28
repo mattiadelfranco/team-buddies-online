@@ -476,15 +476,20 @@ inline constexpr Field<u16> shaking{118};         // and how much
 namespace figure {
 inline constexpr Field<u32> model{0};             // -> the model it draws, 0 none
 inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
+inline constexpr Field<u16> place{8};             // which of the battle's figures it is
+inline constexpr u32 SIZE = 12;
 }
 // a model: the shape of what is drawn, before it is turned and put in its place
 namespace model {
 inline constexpr u32 NAME = 0;                    // where its name begins, letters up to a 0. What a thing of the scenery is goes by it
+inline constexpr u32 NAME_BYTES = 32;
+inline constexpr u32 HEAD = 36;                   // bytes, and after them a word for each mesh
 inline constexpr Field<u16> mesh_count{32};       // scenery has more than one: whole and wrecked
 inline constexpr Field<u32> mesh{36};             // -> its mesh, the first one,
 inline u32 mesh_at(u32 a_model, u32 number) { return mem_read32(mesh.at(a_model) + number * 4); }   // -> any of them
 }
 namespace mesh {
+inline constexpr u32 SIZE = 68;                   // without its parts, which come after it
 inline constexpr u32 MIDDLE = 44;                 // where the middle of the whole begins, a position
 inline constexpr Field<s16> part_count{2};
 inline constexpr Field<u16> radius{4};            // of the ball round the whole, by which a view leaves it out
@@ -495,11 +500,12 @@ inline constexpr Fields<s16> least{60, 3};        // and the least far
 namespace mesh_part {
 inline constexpr u32 SIZE = 116;
 inline constexpr Fields<s16> middle{8, 3};        // in the bone's own axes
-inline constexpr Field<u16> half_50{50};          // 0 for a part that never stands for a shape of the body
+inline constexpr Field<u16> half_50{50};          // 0 for a part that never stands for a shape of the body, nor changes its colours
 inline constexpr Fields<s16> most{52, 3};         // the furthest it goes along x, y and z,
 inline constexpr Fields<s16> least{60, 3};        // and the least far
-inline constexpr Field<u16> palette{68};          // its colours. The picture chooses them for a vehicle's tracks, which run
+inline constexpr Field<u16> picture_place{68};    // where in its page the picture begins: how far across in the low byte, how far down in the high. A vehicle's tracks run by it
 inline constexpr Field<u16> picture_palette{70};  // where in the video memory the palette of its picture is, 0 it has no picture
+inline constexpr Field<u16> picture_page{72};     // the page of the video memory its picture is in
 inline constexpr Field<u16> tint{74};             // not 0: the next picture draws it in another tint, and clears this
 inline constexpr Field<u32> plain_colour{76};     // its colour without a picture: red, green and blue, 8 bits each, red lowest
 inline constexpr u32 NAME = 84;                   // where the name of its bone begins, letters up to a 0
@@ -508,6 +514,12 @@ namespace bone {
 inline constexpr u32 SIZE = 32;
 inline constexpr Fields<s16> turn{0, 9};          // 3 x 3, 4096 = 1
 inline constexpr Fields<s32> place{20, 3};        // in the unit's own axes
+}
+// room for the bones of one animated figure
+namespace bone_row {
+inline constexpr u32 BONES = 10;
+inline constexpr Field<u16> place{320};           // which of the battle's rows it is
+inline constexpr u32 SIZE = 324;
 }
 // what a part of a unit is doing (unit::busy): one of these bits, or none
 namespace activity {
@@ -1620,7 +1632,7 @@ inline u32 seat_at(u32 type, u32 seat) { return type + SEATS_AT + 8 * seat; }
 inline constexpr Fields<s16> track_parts{180, 2};  // the parts of its model that are its tracks, -1 none
 inline constexpr Fields<s16> wheel_parts{184, 4};  // and its wheels
 inline constexpr Field<s16> handles_part{194};     // and what who drives it holds; set only if its model has one
-inline constexpr Fields<u16> track_palettes{196, 2};  // the colours its tracks have in its model (mesh_part::palette)
+inline constexpr Fields<u16> track_pictures{196, 2};  // where the pictures of its tracks begin in its model (mesh_part::picture_place)
 inline constexpr Field<s16> gun_part{192};        // the part of its model that turns with who sits at the gun, -1 none does
 // Where who sits in a seat looks at rest, and where they cannot look: from one angle round to another. They are angles
 // from the vehicle's own; two alike leave the whole round free
@@ -2262,7 +2274,13 @@ inline constexpr Field<u32> front{120};           // -> the list of those that a
 
 // One of the game's pictures, which it finds by their names
 namespace named_picture {
-inline constexpr Field<u8> high{14};              // in pixels; its name is at the start
+inline constexpr u32 NAME_BYTES = 8;              // its name is at the start
+inline constexpr Field<u16> across{8};            // where it begins in the video memory, in dots of 16 bits,
+inline constexpr Field<u8> down{10};              // and in its page
+inline constexpr Field<u8> high{14};              // in pixels
+inline constexpr Field<u16> page{16};             // of the video memory
+inline constexpr Field<u32> depth{20};            // in its two lowest bits: four of its dots in one of 16 bits, two or one
+inline constexpr u32 DEPTH_BITS = 3;
 }
 
 // ------------------------------------------------------------------ the rules of a match

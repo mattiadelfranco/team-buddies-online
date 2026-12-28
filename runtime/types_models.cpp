@@ -84,7 +84,7 @@ void look_at_part(u32 type, u32 number, u32 part, u32 place, Found& found) {
     } else if (begins(name, "track")) {
         const u32 track = place_in_name(name);
         vehicle_type::track_parts.set(type, track, (s16)place);
-        vehicle_type::track_palettes.set(type, track, mesh_part::palette(part));
+        vehicle_type::track_pictures.set(type, track, mesh_part::picture_place(part));
         found.body.take_in(part);
     } else if (begins(name, "wheel")) {
         vehicle_type::wheel_parts.set(type, place_in_name(name), (s16)place);
