@@ -31,12 +31,12 @@ u32 some_time_ago(RoutineCase& test) {
 void any_numbers_of_unit(RoutineCase& test, u32 buddy, const std::vector<u32>& units) {
     set(test, unit::ammo, buddy, test.random(200));
     set(test, unit::stunned, buddy, test.chance(50) ? 0 : test.random(130));
-    set(test, unit::knocked_down, buddy, test.chance(80) ? 0 : test.random(100));
+    set(test, unit::swollen, buddy, test.chance(80) ? 0 : test.random(100));
     set(test, unit::warmth, buddy, (u32)test.random_between(-9000, 5000));
     set(test, unit::hurt, buddy, test.random((u32)unit::life(buddy) + 1));
     set(test, unit::buttons_held, buddy, test.random(65536));
     set(test, unit::ground, buddy, test.random(65536));
-    set(test, unit::half_848, buddy, test.random(3));
+    set(test, unit::gait_number, buddy, test.random(3));
     set(test, unit::word_564, buddy, test.random(3));
     set(test, body::shape, buddy + unit::BODY, test.random(body::NONE + 1));
     set(test, unit::held_by, buddy, test.chance(40) ? test.pick(units) : 0);

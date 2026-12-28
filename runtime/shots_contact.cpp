@@ -1,6 +1,7 @@
-// shots_contact.cpp - the rewrite, family OURS_SHOTS: whom a blow, an explosion and a puddle touch, and their steps.
-// None of them flies: a blow goes with the hand or the foot that strikes, an explosion lasts one step, and a puddle lies
-// on the ground until it has burnt out (what each is: shots_life.cpp).
+// shots_contact.cpp - the rewrite, family OURS_SHOTS: what a shot touches as it flies, whom a blow, an explosion and a
+// puddle touch, and the steps of these three. None of the three flies: a blow goes with the hand or the foot that
+// strikes, an explosion lasts one step, and a puddle lies on the ground until it has burnt out (what each is:
+// shots_life.cpp).
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
 #include "shots.h"
@@ -185,6 +186,56 @@ void burn(CPU* c, u32 puddle) {
     if (!burns(puddle)) show_puddle_flame(c, puddle, flame_at);   // ice shows two
 }
 
+// ---- a shot against what it flies into
+// the height of a body's upper end; up is negative
+s32 top_of(u32 the_body) {
+    switch (body::shape(the_body)) {
+    case body::BALL: return (s16)(body::y(the_body) - body::radius(the_body));
+    case body::PILLAR: return (s16)(body::y(the_body) - body::pillar_height(the_body) / 2);
+    case body::BOX: return (s16)(body::y(the_body) - body::box_height(the_body) / 2);
+    default: return 0;
+    }
+}
+
+// What a shot goes through: for its first steps who fired it and what that had locked on, and always the vehicle its
+// owner sits in
+bool goes_through(CPU* c, u32 the_shot, u32 one) {
+    constexpr u32 JUST_FIRED = 26;                 // steps
+    const u32 who = shot::owner(the_shot);
+    if ((one == who || one == shot::locked(the_shot)) && shot::age(the_shot) < JUST_FIRED) return true;
+    return who && kind_of_thing(c, who) == KIND_UNIT && kind_of_thing(c, one) == KIND_VEHICLE && unit::vehicle(who) == one;
+}
+
+// It lies on top of a thing, or jumps off it as it would off the ground
+void land_on(u32 the_shot, u32 the_body) {
+    shot::place.set(the_shot, 1, (s16)(top_of(the_body) - 1));
+    const s32 thrown_back = shot::velocity(the_shot, 1) * shot_type::bounce(shot::type(the_shot));
+    shot::velocity.set(the_shot, 1, (s16)(-abs(thrown_back) >> 12));
+}
+
+}
+
+// GAME 8010B484: what a shot touches where it is. One without an explosion hits it here; the others at their end.
+// in: the shot. out: 1 if it touches anything
+u32 shot_touches(CPU* c) {
+    const u32 the_shot = c->r[4];
+    const Touched touched(c, ALL_THINGS, the_shot);
+    bool has_touched = false;
+    u32 lands_on = 0;                              // -> the body of the last thing it came down on
+    for (u32 i = 0; i < touched.count(); i++) {
+        const u32 one = touched[i];
+        if (goes_through(c, the_shot, one)) continue;
+        const u32 type = shot::type(the_shot);
+        if (shot_type::reach(type) <= SMALLEST_REACH && (shot_type::flags(type) & shot_type::ENDS_ON_TOUCH)) hit(c, one, the_shot);
+        has_touched = true;
+        const u32 its_body = one + thing::BODY;
+        if (top_of(its_body) >= shot::last_place(the_shot, 1)) lands_on = its_body;   // it was above it a step ago
+    }
+    if (!has_touched) return 0;
+    if (shot::state(the_shot) & shot::HAS_FUSE) set_flag(shot::state, the_shot, shot::FUSE_BURNS);
+    set_flag(shot::body_flags, the_shot, shot::FALLS);
+    if (lands_on) land_on(the_shot, lands_on);
+    return 1;
 }
 
 // GAME 8010D2F4: the damage a blow does: its striker's own. An upgraded one does 5 more.
@@ -204,7 +255,7 @@ u32 sort_of_second_blow(CPU*) { return 2; }
 u32 sort_of_third_blow(CPU*) { return 3; }
 
 // GAME 8010D334: a unit strikes a blow.
-// in: the blow, who strikes, the bone it strikes with, which of its two moves is the blow (unit::IN_BODY, IN_ARMS)
+// in: the blow, who strikes, the bone it strikes with, which of its two moves is the blow (unit::UPPER, LEGS)
 void strike(CPU* c) {
     const u32 blow = c->r[4];
     const u32 striker = c->r[5];
@@ -268,7 +319,7 @@ u32 step_blow(CPU* c) {
     const bool has_hit = touch(c, blow);
     const u32 striker = shot::owner(blow);
     const u32 its_move = (u32)(s32)shot::striking_move(blow);
-    if (has_hit || unit::frame(striker, its_move) == unit::last_frame(striker, its_move)) {
+    if (has_hit || unit::frame(striker, its_move) == unit::frame_last(striker, its_move)) {
         clear_flag(shot::state, blow, shot::GOING);
         const bool person = call_method(c, unit::routines(striker), PERSON, striker) == 1;
         if (person && !unit::grabbed(striker)) grab_in_front(c, striker);

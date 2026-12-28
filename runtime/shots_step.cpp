@@ -19,7 +19,6 @@ const u32 ROUTINE_ENTER_SECTOR = ra(0x80075994u);  // (a thing, 0): it is in the
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);     // (): the record of a small effect, 0 when there are too many
 const u32 ROUTINE_MAKE_BURST_OF_LIGHT = ra(0x800871F0u); // (a small effect, how it looks, -> its place, its size, 0)
 const u32 ROUTINE_MAKE_CRATER = ra(0x800AC1F0u);   // (-> a place, how wide, how deep, how much it hurts)
-const u32 ROUTINE_SOUND = ra(0x8004033Cu);         // (which of a weapon's sounds, -> a place, how loud, the weapon)
 const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);     // (a body, where its middle comes)
 const u32 ROUTINE_POINTS_AT = ra(0x800725A4u);     // (a record, a thing): the record is to hear when the thing ends
 // ours, each of them a routine of the game's too
@@ -157,11 +156,6 @@ void show_end(CPU* c, u32 the_shot, u32 number) {
     }
 }
 
-void sound_of_end(CPU* c, u32 the_shot) {
-    constexpr u32 SOUND_OF_HIT = 2, LOUDEST = 4095;
-    call_game(c, ROUTINE_SOUND, SOUND_OF_HIT, shot::place.at(the_shot, 0), LOUDEST, shot::weapon(the_shot));
-}
-
 // the more damage, the deeper; only the strongest shots hurt with it
 void make_crater(CPU* c, u32 the_shot, u32 reach) {
     constexpr u32 STRONG = 15, STRONGEST = 30;
@@ -194,11 +188,11 @@ void end_with_all(CPU* c, u32 the_shot, u32 number) {
     show_end(c, the_shot, number);
     const u32 reach = shot_type::reach(shot::type(the_shot));
     if (reach <= SMALLEST_REACH) {
-        sound_of_end(c, the_shot);
+        play_sound(c, SOUND_OF_HIT, the_shot);
     } else {
         if (has_type_flag(the_shot, shot_type::MAKES_CRATER)) make_crater(c, the_shot, reach);
         const bool only_ran_out = range_is_over(the_shot) && has_type_flag(the_shot, shot_type::ENDS_WITH_RANGE);
-        if (!only_ran_out) sound_of_end(c, the_shot);
+        if (!only_ran_out) play_sound(c, SOUND_OF_HIT, the_shot);
         make_explosion(c, the_shot, reach);
     }
     if (shot_type::kind(shot::type(the_shot)) == shot_type::FUSED) clear_flag(shot::state, the_shot, shot::GOING);

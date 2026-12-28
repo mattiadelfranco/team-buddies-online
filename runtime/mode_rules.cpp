@@ -163,7 +163,7 @@ void do_action(u32 some_condition) {
 // GAME 800ECDF0: what being counted does to a unit: a zone heals it (or hurts it); one type of unit stands still
 void mark_counted(u32 some_sensor, u32 some_unit) {
     if (sensor::mode(some_sensor) == sensor::HEALTH_ZONE) {
-        add(unit::healing, some_unit, sensor::strength(some_sensor));
+        add(unit::life_to_come, some_unit, sensor::strength(some_sensor));
         return;
     }
     if (mem_read32(unit::type(some_unit)) != TYPE_THAT_STOPS) return;

@@ -20,10 +20,6 @@ constexpr u32 NO_AMMUNITION_SOUND = 12, LOUDEST = 4095;
 constexpr u32 THROW_SPEED = 80;
 constexpr s32 THROW_UPWARDS = -60;
 
-// the moves these begin, in the bits of unit::busy
-constexpr u16 MOVE_LIFT = 0x0020;                    // it picks up what it now carries
-constexpr u16 MOVE_BLOW = 0x1000;                    // a placed unit's: it strikes instead
-
 // how the computer fights with a unit
 constexpr u32 PLAIN_ATTITUDE = 0, PLAYERS_ATTITUDE = 5, ARMAGEDDON_ATTITUDE = 6;
 constexpr u32 ATTITUDE_LASTS = 75;                     // three seconds
@@ -74,7 +70,7 @@ bool lacks_ammunition(u32 buddy) {
 u16 press_with_free_hands(CPU* c, u32 buddy) {
     if (!unit::grabbed(buddy) && !(unit::state(buddy) & unit::LOOKS_AHEAD) && call_own(c, buddy, own_routine::LIFT)) {
         use_up_press(buddy);
-        return unit::carries(buddy) ? MOVE_LIFT : MOVE_BLOW;
+        return unit::carries(buddy) ? activity::LIFT : activity::BLOW_2;   // a placed unit strikes instead
     }
     if (unit::grabbed(buddy)) {
         throw_held_unit(c, buddy);
@@ -126,7 +122,7 @@ void give_to_player(CPU* c, u32 buddy) {
 }  // namespace
 
 // ---------------------------------------------------------------- the routines
-// ENG 8005504C (unit, -> the moves of this step, 16 bits): its button for shots was pressed. What the press does besides
+// ENG 8005504C (unit, -> what it is to do in this step, activity in 16 bits): its button for shots was pressed. What the press does besides
 // shooting: a vehicle's gun, throwing or putting down what it carries, picking up a crate, throwing the unit it holds up.
 bool unit_press_fire(CPU* c) {
     const u32 buddy = c->r[4], moves = c->r[5];

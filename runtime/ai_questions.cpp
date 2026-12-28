@@ -206,7 +206,7 @@ Answer presses_button_6(const Asker& me) { return unit::buttons_held(me.unit()) 
 Answer ground_kind(const Asker& me) { return unit::ground(me.unit()) & 31; }
 
 // GAME 800CBB1C
-Answer half_848(const Asker& me) { return unit::half_848(me.unit()); }
+Answer half_848(const Asker& me) { return unit::gait_number(me.unit()); }
 
 // ENG 8006EC58: a number the physics keeps for a body, for the whole of it (0) or for what lies on it (1)
 u32 load_on(const Asker& me, u32 body) {
@@ -416,7 +416,7 @@ Answer wanted_vehicle_stands_still(const Asker& me) {
 bool enemy_lost(const Asker& me, u32 enemy) {
     const u32 kind = kind_of(me, enemy);
     if (kind != KIND_UNIT && kind != KIND_VEHICLE) return false;
-    if (kind == KIND_UNIT && unit::knocked_down(enemy) != 0) return true;
+    if (kind == KIND_UNIT && unit::swollen(enemy) != 0) return true;
     return !can_be_seen(me, enemy, me.unit());
 }
 

@@ -160,6 +160,9 @@ inline constexpr u32 DYING = 0x100, REMOVED = 0x200; // the two of GONE: it play
 inline constexpr u32 LEGS_SHOWN = 0x400, ARMS_SHOWN = 0x800, HEAD_SHOWN = 0x1000; // which parts of it are drawn: in most
 inline constexpr u32 ALL_SHOWN = 0x1C00;          // vehicles only its head. Without its arms it cannot use its weapon
 inline constexpr u32 CAUGHT = 0x2000;             // another unit holds it up
+inline constexpr u32 LOOKS_ABOUT = 0x8000;        // its player holds L1: it stands, and the pad turns the view instead
+inline constexpr u32 HELPLESS = 0x01000000;       // it does nothing it is asked, neither by its player nor by the computer
+inline constexpr u32 UNHARMED = 0x02000000;       // nothing takes life from it
 inline constexpr u32 STUNNED = 0x04000000;        // too many blows
 inline constexpr u32 QUICK = 0x08000000;          // a quarter faster
 inline constexpr u32 STEPLESS = 0x10000000;       // takes no step of its own; nothing in the battle's code sets it
@@ -184,37 +187,50 @@ inline constexpr Field<s16> pad_x{594};           // the same direction as the p
 inline constexpr Field<s16> pad_z{596};
 inline constexpr Field<u8> byte_598{598};         // two more values of its pad, not known which
 inline constexpr Field<u8> byte_599{599};
+inline constexpr Field<u32> last_press{600};      // the step its player last pressed a button
+inline constexpr Field<u32> struggle{604};        // how far it has got in freeing itself, a press of a button each
 inline constexpr Field<u16> state{608};           // LOOKS_AHEAD: with no target left, it has turned back to where it walks
 inline constexpr u16 PRESS_USED = 0x04;           // the button it fires with has done something else: no shot of it
 inline constexpr u16 LOOKS_AHEAD = 0x08;
 inline constexpr Field<u32> target{616};          // -> its target
 inline constexpr Field<u32> aim_returns{620};     // 1: it has no target any more and its aim is on its way back to straight ahead
+inline constexpr Fields<u32> bones{632, 2};       // which bones each part of it has (UPPER, LEGS), a bit each
 inline constexpr Fields<u16> striking_bones{640, 4}; // the bones it strikes with: two hands, two feet
 inline constexpr Field<u16> holds_up{648};        // not 0: what it carries is up over its head, no more on its way there
+inline constexpr Field<u16> back_bone{650};       // which of its bones is its back
+inline constexpr Field<u32> last_busy{656};       // the step of the rules it last did anything, for its idle moves
+inline constexpr Field<u32> held_since{660};      // the step it was last caught or let go, or caught another
 inline constexpr Field<s16> push{664};            // what its next step adds to its speed, along walk_angle
 inline constexpr Field<u16> ground{666};          // the kind of ground under it, 0-8
-inline constexpr Field<u16> knocked_down{668};    // knocked down
+inline constexpr Field<u16> swollen{668};         // how much bigger than usual it has been pumped up, 4096 = as much again
 inline constexpr Field<u16> grip{672};            // how that ground takes it: how well its feet hold,
 inline constexpr Field<u16> push_share{674};      // and how much is left of its push, of its brakes
 inline constexpr Field<u16> brake_share{676};     // and of its top speed, of 4096
 inline constexpr Field<u16> top_share{678};
+inline constexpr Field<u16> hurt_shown{682};      // for how many steps it still counts as just hurt
 inline constexpr Field<s16> slope_x{688};         // the ground's normal under it, away from the ground
 inline constexpr Field<s16> slope_y{690};
 inline constexpr Field<s16> slope_z{692};
-inline constexpr Fields<s16> frame{708, 2};       // the frame that is shown of its two moves: IN_BODY and IN_ARMS below
-inline constexpr Fields<s16> last_frame{716, 2};  // and the one each of them ends with
-inline constexpr Fields<u32> busy{736, 2};        // what it is in the middle of, a bit each: 0 nothing, IDLING one of its idle moves
-inline constexpr u32 IDLING = 0x10;
-inline constexpr u32 IN_BODY = 0, IN_ARMS = 1;    // the first is of the whole body, the second of what its arms do meanwhile
-inline constexpr u32 BODY_KEEPS_REACH = 0x5800, ARMS_KEEP_REACH = 0x2000; // moves in which a target that was in reach stays so
-inline constexpr u32 AIM_KEEPS_REACH = 0x3800;    // the same as the aim asks it, of the body
-inline constexpr Field<u32> clip{752};            // -> the move it makes now (clip), 0 none
-inline constexpr Field<u32> walk{760};            // -> the steps it walks with (gait), 0 it does not walk
+// Its body moves in two parts, each with a move of its own at a time: below, a row of two is one for each of these
+inline constexpr u32 UPPER = 0, LEGS = 1;         // its back, hands and eyes; its heels and toes
+inline constexpr u32 PARTS = 2;
+inline constexpr Fields<s16> frame{708, PARTS};   // the frame of its move that is shown
+inline constexpr Fields<s16> frame_first{712, PARTS};   // the frame this move began with
+inline constexpr Fields<s16> frame_last{716, PARTS};    // the one it ends with; played backwards, that is the earlier one
+inline constexpr Fields<u32> forwards{728, PARTS};      // 1: its frames go up, 0: down
+inline constexpr Fields<u32> busy{736, PARTS};    // what it is in the middle of (activity), 0 nothing
+inline constexpr Fields<u32> busy_next{744, PARTS};     // and what it does as soon as it can, 0 nothing asked
+inline constexpr Fields<u32> clip{752, PARTS};    // -> the move it makes now (clip), 0 none
+inline constexpr Fields<u32> walk{760, PARTS};    // -> the steps it walks with (gait), 0 it does not walk
 inline constexpr Field<u32> control{768};         // who steers it: BY_PLAYER or BY_COMPUTER
 inline constexpr u32 BY_PLAYER = 1, BY_COMPUTER = 2;
 inline constexpr Field<u32> grabbed{776};         // -> the unit it has caught and holds up, 0 none
 inline constexpr Field<u32> held_by{780};         // -> the unit that has caught it, 0 none
 inline constexpr Field<u32> team{792};            // -> its team
+inline constexpr Field<u32> thrown_how{796};      // what being thrown does to it (THROWN_...), 0 nothing more
+inline constexpr u32 THROWN_DOWN = 1, THROWN_IN_SPARKS = 2, THROWN_SPINNING = 4;
+inline constexpr Field<u32> thrown_since{800};    // the step it was thrown
+inline constexpr Field<u32> thrown_by_type{804};  // the type of the unit that threw it, its place in the table of types
 inline constexpr Field<u32> vehicle{808};         // -> the vehicle it is in, 0 on foot
 inline constexpr Field<u32> near_vehicle{812};    // -> the vehicle it would get into now, 0 none
 inline constexpr Field<s8> near_seat{816};        // and on which of its seats, NO_SEAT
@@ -222,10 +238,13 @@ inline constexpr Field<s8> seat_wanted{817};      // the computer's: 0 it wants 
 inline constexpr s8 NO_SEAT = -1;
 inline constexpr Field<s16> powerup{UNIT_POWERUP};       // the power-up it has, as its toy's number
 inline constexpr Field<u16> powerup_ticks{UNIT_POWERUP_TICKS}; // how long that power-up still lasts, in steps of the rules
-inline constexpr Field<u16> half_848{848};        // set when it is hit
 inline constexpr u32 SHOT_ENDED_AT = 824;         // where the place begins at which the last shot of it ended,
 inline constexpr Field<u32> shot_ended{832};      // and at which step of the battle
-inline constexpr Field<u16> healing{850};         // life the zones it stands in give it at this step, below 0 take
+inline constexpr Field<u16> gait_number{848};     // which of its gaits it runs with: 0, or HOLDING_GAIT with a unit held up
+inline constexpr u16 HOLDING_GAIT = 2, LEGS_LEAD_GAIT = 4;   // with LEGS_LEAD_GAIT its back goes with its legs; nothing sets it
+inline constexpr Field<s16> life_to_come{850};    // life on its way to it, below 0 away from it, in 64ths
+inline constexpr Field<u16> stunned_steps{852};   // for how many steps it is still stunned
+inline constexpr Field<u16> dizzy{854};           // what the blows have added up to; at its type's stun_limit it is stunned
 inline constexpr Field<u32> struck_by{856};       // -> the team of the last that hit it, for the count of who killed whom
 inline constexpr Field<u32> word_860{860};        // cleared when its mind lets go of an order
 inline constexpr Field<u8> byte_880{880};         // copied into the places a mind walks to, no more is known of it
@@ -257,6 +276,19 @@ inline constexpr u32 SIZE = 32;
 inline constexpr Fields<s16> turn{0, 9};          // 3 x 3, 4096 = 1
 inline constexpr Fields<s32> place{20, 3};        // in the unit's own axes
 }
+// what a part of a unit is doing (unit::busy): one of these bits, or none
+namespace activity {
+inline constexpr u32 RUN = 0x0001, SLOW_WALK = 0x0002, SET_OFF = 0x0004, PULL_UP = 0x0008;   // from standing, and back to it
+inline constexpr u32 IDLE = 0x0010;               // one of its idle moves
+inline constexpr u32 LIFT = 0x0020;               // it picks up a crate
+inline constexpr u32 STAND_LADEN = 0x0040, RUN_LADEN = 0x0080;  // with something in its arms or over its head
+inline constexpr u32 LADEN_1 = 0x0100, LADEN_2 = 0x0200, LADEN_3 = 0x0400;     // three more moves with it, of two clips each
+inline constexpr u32 BLOW_1 = 0x0800, BLOW_2 = 0x1000, KICK = 0x2000;          // it strikes; the kick is its legs'
+inline constexpr u32 SHOOT = 0x4000, JUMP = 0x8000;
+inline constexpr u32 LADEN_MOVES = LADEN_1 | LADEN_2 | LADEN_3, BLOWS = BLOW_1 | BLOW_2 | KICK;
+inline constexpr u32 LADEN = LIFT | STAND_LADEN | RUN_LADEN | LADEN_MOVES;
+inline constexpr u32 ATTACKS_ABOVE = BLOW_1 | BLOW_2 | SHOOT;  // begun, a target that was in reach stays so; so does it with a kick
+}
 // a move of a unit: the frames it goes through (ENG 80095D64 sets it up)
 namespace clip {
 inline constexpr Field<s16> first{2};             // frame
@@ -266,15 +298,16 @@ inline constexpr Field<u16> flags{8};             // what kind of move it is, a 
 inline constexpr Field<u32> next{12};             // -> the next clip of the same category, 0 none
 inline constexpr u32 SIZE = 16;
 inline constexpr u16 JUMP = 0x0004, KICK = 0x0008, IDLE = 0x0010, LOOKOUT = 0x0020, VICTORY = 0x0040, ORDER = 0x0080;
-inline constexpr u16 CELEBRATE = 0x0100, BRAKE = 0x0400, DEFEAT = 0x4000;
+inline constexpr u16 CELEBRATE = 0x0100, BRAKE = 0x0400, REPEATS = 0x0800, DEFEAT = 0x4000;
 }
 // all the moves of a kind of unit (ENG 800958A4 makes one for each). The game asks it for a clip by category and place in
 // the chain (ENG 80095F4C)
 namespace moveset {
 inline constexpr u32 SIZE = 140, CATEGORIES = 12;
+inline constexpr Fields<u32> gaits{4, 2};         // -> the first gait of each of two sorts, 0 none
 inline constexpr Fields<u32> chain{20, CATEGORIES};      // -> the first clip of each category, 0 none
 inline constexpr Fields<u32> chain_end{68, CATEGORIES};  // -> the last one
-inline constexpr u32 JUMP = 1, KICK = 2, IDLE = 3, VICTORY = 5, ORDER = 6, CELEBRATE = 7, BRAKE = 8;
+inline constexpr u32 LADEN = 0, JUMP = 1, KICK = 2, IDLE = 3, LOOKOUT = 4, VICTORY = 5, ORDER = 6, CELEBRATE = 7, BRAKE = 8, DEATH = 9;
 }
 // a file of poses (.PAD on the disc): after its head, for each bone its name and a pose for each frame (ENG 800ADD90)
 namespace pose_file {
@@ -284,14 +317,21 @@ inline constexpr Field<u16> bones{6};
 inline constexpr u32 HEAD = 8, NAME = 32, FRAME = 8;     // bytes
 inline u32 frame_at(u32 file, u32 bone, u32 frame) { return file + HEAD + bone * (NAME + frames(file) * FRAME) + NAME + frame * FRAME; }
 }
-// the steps of a unit that walks: the frames that come round again and again (ENG 80095C74 sets it up)
+// the steps of a unit that walks: a few frames to begin, those that come round again and again, a few to end (ENG 80095C74)
 namespace gait {
-inline constexpr Field<s16> first{4};             // frame
+inline constexpr Field<s16> begin{2};             // frame
+inline constexpr Field<s16> first{4};             // of those that come round
 inline constexpr Field<s16> last{6};
+inline constexpr Field<s16> end{8};
+inline constexpr Field<u16> poses{10};            // the pose file, as in clip
+inline constexpr Field<u16> flags{12};
+inline constexpr u16 STEPS_OUT = 0x0001;          // stopped before its last frame, it plays its end
+inline constexpr Field<u32> next{16};             // -> the next gait of the same sort, 0 none
 }
 namespace unit_type {
 inline constexpr Field<u32> number{0};            // which row
 inline constexpr u32 BOSS = 35;                   // the story's big enemy
+inline constexpr Field<u32> never_grabs{4};      // not 0: it catches no other unit
 inline constexpr Field<u16> top_speed{8};         // with free hands
 inline constexpr Field<u16> top_speed_carrying{12}; // with a crate or a caught unit
 inline constexpr Field<u16> top_speed_heavy{16};  // with a heavy crate
@@ -300,7 +340,7 @@ inline constexpr Field<u16> push{24};             // how fast it gathers speed
 inline constexpr Field<u16> brake{26};            // how fast it loses it
 inline constexpr Field<u16> turn{28};             // the most it turns in a step
 inline constexpr Field<u16> swing_kept{30};       // how much of a swing up and down is left a step later, of 4096
-inline constexpr Field<u16> blow_damage{34};      // of its bare hands
+inline constexpr Field<u16> blow_damage{34};      // of its bare hands; and what being thrown by it does to a unit, life or speed
 inline constexpr Field<u32> sneaks{44};           // not 0: it can make itself invisible
 inline constexpr Field<s16> own_weapon{48};       // what each of its type comes with, a number of the tables of weapons
 inline constexpr Field<s16> own_vehicle{50};      // and of vehicles; NOTHING: without
@@ -308,6 +348,12 @@ inline constexpr s16 NOTHING = -1;
 inline constexpr Field<u32> aim_quickness{56};    // how fast it aims, and how far round, of 4096: its weapon's angles
 inline constexpr Field<u32> aim_freedom{60};      // are taken this many times
 inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
+inline constexpr Field<u16> stun_limit{76};       // so much of unit::dizzy stuns it,
+inline constexpr Field<u16> stun_steps{78};       // for so many steps;
+inline constexpr Field<u32> stun_recovery{80};    // so much of it wears off in a step
+inline constexpr Field<u32> throw_strength{84};   // how fast what it held up flies away
+inline constexpr Field<u16> struggle_pause{92};   // whom it holds must press a button again within so many steps,
+inline constexpr Field<u16> struggle_presses{94}; // and one of this type is free after so many presses
 }
 
 // ------------------------------------------------------------------ a piece of scenery
@@ -334,9 +380,12 @@ inline constexpr Field<u32> team{324};            // -> whose it is
 namespace weapon {
 inline constexpr u32 BARRELS = 5;
 inline constexpr u32 TURN = 24;                   // where its rotation begins, a 3 x 3 matrix
+inline constexpr Field<u32> flags{80};
+inline constexpr u32 SHOWN = 0x10;                // it is drawn
 inline constexpr Field<u32> model{100};           // -> its model
 inline constexpr Field<u32> word_184{184};
 inline constexpr Field<u32> type{192};            // -> the numbers of its type (weapon_type)
+inline constexpr Fields<s16> muzzle{196, 3};      // where its next shot comes out, in the world
 inline constexpr Field<u32> game_number{220};     // which weapon of the game it is
 inline constexpr Fields<u16> barrels{224, BARRELS}; // the parts of its model that shots come out of
 inline constexpr Field<u16> barrel{234};          // which of them is next
@@ -350,6 +399,8 @@ inline constexpr Field<u16> between_shots{10};    // steps
 inline constexpr Field<u16> between_bursts{12};
 inline constexpr Field<u16> burst{16};            // shots in a burst
 inline constexpr Field<u16> ammo_a_shot{18};
+inline constexpr Field<u16> shot_speed{22};       // how fast its shots leave
+inline constexpr Field<u32> tilt{24};             // the angle they leave at, up from where it looks
 inline constexpr Field<u32> shot{28};             // -> the type of its shots (shot_type)
 inline constexpr Field<u32> lock_least{36};       // so near, a target is in reach whatever its direction (lock_min_distance)
 inline constexpr Field<u32> lock_most{40};        // and so far it can be aimed at (lock_max_distance)
@@ -360,6 +411,8 @@ inline constexpr Field<u16> targets{60};          // what it aims at by itself:
 inline constexpr u16 BASES = 0x003, CRATES = 0x004, TOYS = 0x008, VEHICLES = 0x010, UNITS = 0x020, SHOTS = 0x100;
 inline constexpr Field<u16> flags{66};
 inline constexpr u16 FROM_THE_MUZZLE = 0x04;      // it is aimed along the line from its muzzle; the others straight ahead only
+inline constexpr Field<u32> walk{68};             // -> how a unit runs with it (gait), 0 as without
+inline constexpr Field<u32> shoot{72};            // -> how it shoots with it (clip); the next clip is how it holds it
 inline constexpr Field<u16> value{80};            // how much the computer likes it
 inline constexpr Field<u32> best_distance{84};    // from where the computer likes to use it
 }
@@ -541,8 +594,11 @@ inline constexpr u32 RAMS = 1, RAMS_HARD = 2;
 inline constexpr Field<u16> health{432};
 inline constexpr Field<u32> driver{436};          // -> units, 0 no one
 inline constexpr Field<u32> gunner{440};
-inline constexpr Fields<u32> seats{444, MOST_SEATS}; // -> the unit on each seat, 0 none; the driver's is the first
+inline constexpr Fields<u32> seats{444, 9};
+inline constexpr Fields<u16> seat_facing{480, 9}; // the angle who sits in each looks at, from the vehicle's own
+inline constexpr Field<u16> weapon_facing{498};   // and that of its own weapons
 inline constexpr Field<u32> weapon{516};          // -> its own weapon, 0 none
+inline constexpr Field<u32> second_weapon{520};
 inline constexpr Field<u16> time_left{532};
 inline constexpr Field<u32> word_564{564};
 inline constexpr Field<u16> front_turned{1048};   // of one with four wheels: how far its front is turned from where it looks
@@ -671,6 +727,8 @@ inline constexpr u32 NOT_INTERRUPTED = 2000;      // a weight: no vote takes a m
 // What all the vehicles of one kind in a battle have in common: made from a row of VEHICLES.BIN and from the model.
 namespace vehicle_type {
 inline constexpr Field<u16> seats{124};
+inline constexpr Field<u32> weapon_turns{128};    // not 0: its weapon turns on its mount
+inline constexpr Field<u32> second_weapon_turns{132};
 inline constexpr Field<s16> gunner_seat{136};
 inline constexpr Field<s16> shot_sound{192};      // the sound of its gun, -1 none
 inline constexpr Field<s16> engine_sound{256};    // -1 none
@@ -722,10 +780,11 @@ inline constexpr Field<u32> state{208};           // the flags below
 inline constexpr u32 HAS_FUSE = 1, FUSE_BURNS = 2, HAS_RANGE = 4;
 inline constexpr u32 GOING = 8;                   // it has not come to its end
 inline constexpr u32 UPGRADED = 16;               // fired by a weapon that was upgraded
+inline constexpr u32 BETTER_WEAPON = 32;          // its weapon is the better one of two (weapon_set_weapon_end); its smoke looks another way
 inline constexpr Field<u32> prey{212};            // -> what it seeks
 inline constexpr Field<u32> owner{216};           // -> who its hits count for, and whom it does not hit
 inline constexpr Field<u32> locked{220};          // -> what who fired it had locked on
-inline constexpr Field<u32> shooter{224};         // -> who fired it
+inline constexpr Field<u32> shooter{224};         // -> who fired it; for a ray, what it struck last
 inline constexpr Field<u32> trail{228};           // -> the effect it draws behind itself, 0 for none
 inline constexpr Field<u16> age{232};             // steps since it was made
 inline constexpr Field<u16> weapon{234};          // the number of the weapon that fired it
@@ -744,6 +803,9 @@ inline constexpr Field<u32> figure{4};            // -> its animated figure, 0 f
 namespace seen_effect {
 inline constexpr Field<u16> size{8};
 inline constexpr Field<u32> colour{12};           // blue, green and red, a byte each, from the third
+inline constexpr Field<s16> half_16{16};          // a glow around a hurt unit begins with one by chance
+inline constexpr Fields<s16> halves_32{32, 3};    // these four are cleared for the flash of a ray that struck nothing
+inline constexpr Field<s16> half_46{46};
 inline constexpr Field<u32> routines{28};         // -> the table of the game's routines for its kind
 }
 
@@ -761,7 +823,8 @@ namespace shot_type {
 inline constexpr u32 SIZE = 80;
 inline constexpr Field<u32> number{0};            // which row
 inline constexpr Field<u8> kind{5};               // how it behaves: RAY and those after it
-inline constexpr u32 RAY = 1, STRAIGHT = 2, FUSED = 3, SEEKER = 4, CLUSTER = 6;   // CLUSTER: it bursts as it comes down
+inline constexpr u32 RAY = 1, STRAIGHT = 2, FUSED = 3, SEEKER = 4;
+inline constexpr u32 CLUSTER = 6, PUDDLE = 7;     // CLUSTER: it bursts as it comes down
 inline constexpr Field<u8> damage{6};
 inline constexpr Field<u16> top_speed{8};
 inline constexpr Field<u16> speed_gain{10};       // in a step
@@ -790,7 +853,8 @@ inline constexpr Field<u32> seeks_aside{56};      // 1: it finds all that is not
 inline constexpr Field<s16> temperature{62};      // above 0 it burns, below 0 it freezes
 inline constexpr Field<u32> keeps_level{64};      // 1: it does not turn around its own path
 inline constexpr Field<u16> push{68};             // how hard it throws what it hits
-inline constexpr Field<s16> children{72};         // how many other shots it bursts into
+inline constexpr Field<s16> child{70};            // the row of the shots it bursts into, below 0 it does not
+inline constexpr Field<s16> children{72};         // how many of them
 }
 
 // ------------------------------------------------------------------ a list of places
