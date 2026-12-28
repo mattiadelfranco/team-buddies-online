@@ -517,6 +517,7 @@ int cd_pack_file_by_id(const std::string& id);   // BATTLE SELECT's file of the 
 int cd_most_teams();                           // the most teams any map here holds, the custom levels' too: 4 to 6
 std::string cd_toys_lines();                  // what each choice of toys makes, for the launcher (cdrom.cpp)
 namespace tbmap { struct Map; }
+int cd_made_from(u32 file);                      // the disc's map that one of the port's own two is made from, -1: it is none of them
 const tbmap::Map* cd_custom_level(u32 file);    // the custom level at a BATTLE SELECT file, null none
 std::vector<u8> cd_battle_table();              // the battles of the disc's maps, as it has them (battle_list.cpp)
 std::string cd_pack_id(u32 file);              // the custom level's id at a BATTLE SELECT file, "" none
