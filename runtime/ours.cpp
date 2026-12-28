@@ -6,7 +6,8 @@ u32 ours_families(const char* list) {
     static const struct { const char* name; u32 bit; } names[] = {
         {"rules", OURS_RULES}, {"crates", OURS_CRATES}, {"shots", OURS_SHOTS}, {"weapons", OURS_WEAPONS},
         {"vehicles", OURS_VEHICLES}, {"units", OURS_UNITS}, {"teams", OURS_TEAMS}, {"ai", OURS_AI},
-        {"physics", OURS_PHYSICS}, {"battle", OURS_BATTLE}, {"view", OURS_VIEW}, {"tutorial", OURS_TUTORIAL}, {"all", ~0u}};
+        {"physics", OURS_PHYSICS}, {"battle", OURS_BATTLE}, {"view", OURS_VIEW}, {"tutorial", OURS_TUTORIAL},
+        {"lists", OURS_LISTS}, {"all", ~0u}};
     u32 on = 0;
     for (const char* p = list; p && *p;) {
         const char* end = strchr(p, ',');
