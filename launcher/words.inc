@@ -298,6 +298,8 @@ W(L"Has a look on GitHub for a new version when the launcher opens", L"All'apert
 W(L"Discord status", L"Stato su Discord", L"Estado en Discord")
 W(L"Shows your Discord friends what you're playing, from when the launcher opens", L"Mostra ai tuoi amici su Discord a cosa giochi, da quando si apre il launcher", L"Muestra a tus amigos de Discord a qué juegas, desde que se abre el launcher")
 W(L"Auto", L"Auto", L"Auto")
+W(L"{0} (no animals or guards on the map)", L"{0} (niente animali né guardie sulla mappa)", L"{0} (sin animales ni guardias en el mapa)")
+W(L"{0} (fewer animals and guards on the map)", L"{0} (meno animali e guardie sulla mappa)", L"{0} (menos animales y guardias en el mapa)")
 W(L"Button prompts", L"Tasti a schermo", L"Botones en pantalla")
 W(L"Auto goes with whatever you touched last", L"Auto segue quello che hai usato per ultimo", L"Auto sigue lo último que has tocado")
 W(L"Vibration", L"Vibrazione", L"Vibración")

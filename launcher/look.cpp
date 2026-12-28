@@ -14,9 +14,9 @@ u32 primary, on_primary, primary_side, primary_container, on_primary_container, 
 }
 
 namespace look {
-static const char* const kBuddies[6] = {"buddy_yellow", "buddy_blue", "buddy_red", "buddy_green", "buddy_purple", "buddy_orange"};
-const u32 kTeam[6] = {0xFFEEBA1E, 0xFF386EB6, 0xFFDE3E20, 0xFF7FAE3E, 0xFF9238C0, 0xFFEE7F1C};
-const u32 kTeamInk[6] = {0xFF8A5F00, 0xFF2460BE, 0xFFB82A12, 0xFF3F7414, 0xFF7E2BA8, 0xFFB04F00};
+static const char* const kBuddies[TEAMS] = {"buddy_yellow", "buddy_blue", "buddy_red", "buddy_green", "buddy_purple", "buddy_orange", "buddy_brown", "buddy_pink"};
+const u32 kTeam[TEAMS] = {0xFFEEBA1E, 0xFF386EB6, 0xFFDE3E20, 0xFF7FAE3E, 0xFF9238C0, 0xFFEE7F1C, 0xFFA8623C, 0xFFF4707A};
+const u32 kTeamInk[TEAMS] = {0xFF8A5F00, 0xFF2460BE, 0xFFB82A12, 0xFF3F7414, 0xFF7E2BA8, 0xFFB04F00, 0xFF6E3A24, 0xFFAE3A44};
 
 namespace {
 const u32 kCream = 0xFFFFF9E8, kCreamSide = 0xFFCBB27A;
@@ -263,14 +263,14 @@ void seat(Rc r, int team, bool on) {
         return;
     }
     ui::fill(r, ui::kInk, 11);
-    ui::fill(r.inset(2, 2), kTeam[team % 6], 9);
+    ui::fill(r.inset(2, 2), kTeam[team % TEAMS], 9);
     ui::fill({r.x + 10, r.y + 2, r.w - 12, r.h - 4}, 0xFFFFFFFF, 9);
 }
 
 // ---------------------------------------------------------------- pictures
 // Kept at three times the size they show at or more; each size drawn is made once, averaging, in the window's own pixels.
 void buddy(int s, Rc r, u32 empty) {
-    if (s >= 0) art(kBuddies[s % 6], r);
+    if (s >= 0) art(kBuddies[s % TEAMS], r);
     else art("buddy_none", r, 0.5f, empty ? empty : col::on_surface);
 }
 void art(const char* name, Rc r, float alpha, u32 tint) {

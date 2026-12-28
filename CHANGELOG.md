@@ -9,6 +9,9 @@
 - **Strength stars** in the launcher, for Offline Battle and rooms online: a handicap to even out a match. Each team gets 0 to 5, and
   the pop-up says what each number does, from full damage down to a sixth. The host gives them and everyone in the room sees them. All
   teams start with none. Online: every player needs this version.
+- **Battles of up to eight teams**, players and computer teams together, on custom levels with that many bases (*Computer teams* in
+  Offline Battle and in rooms online; six of them people). Capture has six at most. The seventh and eighth team take the places of the
+  animals and guards the level puts on the map. Online: every player needs this version.
 - **Battle limits** in the launcher, for Offline Battle and rooms online: *Original* keeps the game's own, *Extended* leaves room
   for up to 200 crates on the map instead of 45, 64 vehicles and turrets instead of 18, 256 shots in the air instead of 70, 192
   things on the ground to pick up instead of 48, and more smoke and sparks, without slowing the battle down. The host picks. How

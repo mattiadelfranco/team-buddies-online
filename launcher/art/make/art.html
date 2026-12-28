@@ -20,7 +20,7 @@ const paper=()=>{const K=kit();K.box(2,2.6,.16,C.white,0,0,0);for(const[y,w,c]of
 const L={logo:[logo,900,470,{el:9,az:-5,ink:2.6,fov:20}],bot:[()=>{const b=bot();b.rotation.y=-.25;b.userData.head.rotation.y=.12;return b},480,480,{el:10,az:0,ink:2.4}],
  online:[pair],offline:[ICONS.pad],maps:[ICONS.map],community:[ICONS.parcel],story:[ICONS.disc],settings:[gear],notes:[paper],empty:[()=>patch('grass',false,false),0,0,{el:36,az:-30}],ai:[ICONS.fast],
  'crates-red':[()=>pile(1,1,1,'red'),0,0,{az:-32}],'crates-pile':[()=>{const g=new T.Group(),a=pile(2,1,1,'red'),b=pile(1,1,1,'blue'),c=pile(1,1,1,'red');b.position.set(-.35,1.0,0);b.rotation.y=.25;c.position.set(1.75,0,.35);c.rotation.y=-.5;g.add(a,b,c);return g},420,330,{az:-22,el:18,ink:2.2}]};
-for(const[t,f,k]of[['yellow','happy'],['blue','calm','commando'],['red','laugh'],['green','happy','medic'],['purple','evil','ninja'],['orange','wink']])L['buddy-'+t]=[team(t,f,{yaw:-.14}),260,300,{el:17,az:0,ink:2.2}];
+for(const[t,f,k]of[['yellow','happy'],['blue','calm','commando'],['red','laugh'],['green','happy','medic'],['purple','evil','ninja'],['orange','wink'],['brown','calm'],['pink','laugh']])L['buddy-'+t]=[team(t,f,{yaw:-.14}),260,300,{el:17,az:0,ink:2.2}];
 L['buddy-cheer']=[team('yellow','laugh',{up:'cheer',yaw:-.2}),330,360,{el:17,az:0,ink:2.2}];
 window.out={};for(const[n,[m,w,h,o]]of Object.entries(L)){try{out[n]=shot(m,w||160,h||160,o)}catch(e){console.log(n,e.message)}}window.done=1;
 </script>
