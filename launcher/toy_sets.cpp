@@ -14,9 +14,10 @@ static bool read_set(const std::wstring& path, ToySet& set) {
     tbmap::Json j;
     if (!tbmap::json_read(text, j)) return false;
     const tbmap::Json *format = j.get("format"), *name = j.get("name"), *crates = j.get("crates");
-    if (!format || format->num != 1 || !name || name->kind != tbmap::Json::STR || !crates || crates->arr.size() != 6) return false;
+    if (!format || format->num != 1 || !name || name->kind != tbmap::Json::STR || !crates || (crates->arr.size() != 6 && crates->arr.size() != 12)) return false;
     set.name = name->str.substr(0, kSetName);
-    for (size_t i = 0; i < 12; i++) {
+    set.toys.fill(kAsTheMap);
+    for (size_t i = 0; i < 2 * crates->arr.size(); i++) {
         const tbmap::Json& pair = crates->arr[i / 2];
         if (pair.arr.size() != 2) return false;
         const tbmap::Json& toy = pair.arr[i % 2];
@@ -61,7 +62,7 @@ bool set_write(const std::wstring& dir, ToySet& set) {
         set.file = file;
     }
     std::string text = "{\"format\": 1, \"name\": " + quoted(set.name) + ", \"crates\": [";
-    for (size_t i = 0; i < 12; i++) {
+    for (size_t i = 0; i < set.toys.size(); i++) {
         const std::string& toy = set.toys[i];
         const std::string word = toy.find('#') == std::string::npos ? toy : quoted(toy);
         text += (i % 2 ? ", " : i ? ", [" : "[") + word + (i % 2 ? "]" : "");

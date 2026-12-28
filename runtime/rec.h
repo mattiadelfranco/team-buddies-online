@@ -690,7 +690,7 @@ REC_API void step(CPU* c);
 REC_API void use_pads(CPU* c);
 }
 
-// OURS_VIEW: what a view takes in, and how its camera moves
+// OURS_VIEW: what a view takes in, how its camera moves, and what its player's pad says
 // its routines (recomp/view.inc, runtime/view_*.cpp):
 namespace view_ours {
 REC_API void set_matrices(CPU* c);
@@ -706,6 +706,10 @@ REC_API u32 ground_height(CPU* c);
 REC_API u32 is_on_map(CPU* c);
 REC_API u32 is_ground_between(CPU* c);
 REC_API u32 is_in_ground(CPU* c);
+REC_API void step_view(CPU* c);
+REC_API void read_controller(CPU* c);
+REC_API void step_motors(CPU* c);
+REC_API u32 keep_to_lesson(CPU* c);
 }
 
 // OURS_RULES: the step of a battle's rules and who has won

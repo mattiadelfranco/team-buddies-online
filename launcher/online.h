@@ -76,7 +76,7 @@ struct BattleCatalog {
     struct Custom { int map; std::string name, id; };
     std::vector<Custom> custom; // the custom levels' maps (TBPACKS): index, name (UTF-8), id
     std::vector<int> armed;                     // the custom levels with weapons of their own (TBARMED): no player's set there
-    // the set of the room or the session, as the game has it (TBSET): what a guest knows of the host's. Its 12 toys, those
+    // the set of the room or the session, as the game has it (TBSET): what a guest knows of the host's. Its 12 toys, or 24 with those of the 3 x 3 pads; those
     // the set names itself by kSetToy + their number; -1 the map's
     std::string set_name;
     std::vector<int> set_toys;

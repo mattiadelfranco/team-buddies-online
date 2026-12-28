@@ -153,6 +153,7 @@ inline constexpr u32 UNKNOWN_100 = 0x100;         // cleared while it teleports
 inline constexpr u32 SPUN = 0x200;                // stunned, it turns round by itself
 inline constexpr u32 IN_ICE = 0x400;              // frozen in a block of ice
 inline constexpr u32 KNOCKED_OFF = 0x800;         // a blow threw it off its feet
+inline constexpr u32 COMES_DOWN = 0x4000;         // a teleport or a launching pad lets it fall over the place it was sent to
 inline constexpr u32 PLANTED = 0x20000;           // kept on its spot
 inline constexpr u32 LAUNCHED = 0x40000;          // on its way back from a place it cannot be in; its legs do nothing
 inline constexpr Field<u32> physics{84};          // -> what the game's physics keeps for it
@@ -339,14 +340,31 @@ inline constexpr Field<u32> camera{4};            // -> its camera
 inline constexpr Field<u32> place{8};             // which of the views it is, as its panels need it
 inline constexpr u32 SIZE = 316;
 inline constexpr Field<u16> player{12};           // whose it is, the number of the team
-inline constexpr Field<u16> pad{14};              // which of the 8 pads its player has
+inline constexpr Field<u16> pad{14};              // which of the 8 pads its player has (controller)
 inline constexpr Field<u32> wants_next{16};       // 1: it is to follow the next unit of the team: its player asks, or its own is dying
 inline constexpr Field<u32> wait_steps{20};        // for how many steps it does not go on to another unit again
+inline constexpr Field<u32> buttons{24};           // -> which button of the pad stands for which of the game's own, a u16 each
 inline constexpr Field<u16> panel_y{26};          // of one of its panels: how high it is on the screen
 inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
 inline constexpr u32 TEAM_PANEL = 284;            // and one of another kind
 inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
 inline constexpr Field<s8> word_steps{313};       // for how many pictures it has been there
+}
+// What a unit is told to do, by its player's pad or by its mind: a part of the unit (unit::buttons_held and the like), which
+// the game's routines take by itself
+namespace orders {
+inline constexpr Field<u16> buttons_held{10};     // in the game's own bits
+inline constexpr Field<s16> walk_x{14}, walk_z{16};   // where to, in the world,
+inline constexpr Field<s16> pad_x{18}, pad_z{20};     // and as the pad has it
+}
+// One of the console's pads, as it was last read and as its motors are to run
+namespace controller {
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<u32> buttons{0};           // those held, in the console's own bits
+inline constexpr Field<s32> small_motor_steps{4}; // for how many steps the small motor goes on,
+inline constexpr Field<s32> big_motor_force{8};   // and how hard the big one shakes, less with every step
+inline constexpr Field<u8> small_motor{12}, big_motor{13};   // what the pad is sent of them
+inline constexpr Field<u8> stick_x{14}, stick_y{15};         // the left stick, 0 to 255 each: to the right, and down
 }
 // What belongs to a player's part of the screen, a row for each player
 namespace view_link {
