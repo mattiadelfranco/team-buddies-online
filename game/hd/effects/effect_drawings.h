@@ -2,7 +2,8 @@
 // where it is, how large, and how far its life is, and adds its shapes (effect_shapes.h). What an effect of the battle is drawn
 // as is told in scene_effects.cpp.
 //
-// Files: effect_drawings_clouds.cpp (smoke, explosions, waves, jets), effect_drawings_sprites.cpp (what faces the camera, what goes round a unit).
+// Files: effect_drawings_clouds.cpp (smoke, explosions, waves, jets), effect_drawings_sprites.cpp (what faces the camera, stars
+// and ice round a unit), effect_drawings_units.cpp (the other lights round a unit).
 #pragma once
 #include "effect_shapes.h"
 
@@ -87,5 +88,11 @@ void add_flame(Shapes& shapes, const Flame& flame);
 struct Dizzy { V3 at; float size, height, radius, share; };   // share: how large its stars are, less as it wakes
 void add_stars_round(Shapes& shapes, const Dizzy& dizzy);
 void add_ice_block(Shapes& shapes, V3 at, float size, float tall);
+struct Shield { V3 at; float size; bool is_hit; };  // at: its foot, in the middle
+void add_shield(Shapes& shapes, const Shield& shield);
+void add_shield_foot(Shapes& ground, const Shield& shield);
+void add_rays(Shapes& shapes, V3 at, float size, Rgb colour);   // colour: as Sprite has it
+struct LightRing { V3 at, one_way, other_way; Rgb colour; };    // the ways from its middle to its edge, a quarter of a turn apart
+void add_ring_of_light(Shapes& shapes, const LightRing& ring);
 
 } // namespace effect_drawings
