@@ -89,7 +89,7 @@ Seat nearest_seat(CPU* c, u32 buddy) {
 
     const u32 first_vehicle = mem_read32(VEHICLES_AT);
     for (u32 place = game_list::first(VEHICLES); place != game_list::END; place = game_list::next(VEHICLES, place)) {
-        const u32 one = first_vehicle + place * vehicle::SIZE;
+        const u32 one = first_vehicle + place * vehicle_size();
         const s32 distance = (s32)distance_squared(place_of(one), place_of(buddy));   // with its sign, as the game compares it
         if (distance < NEAR_ENOUGH * NEAR_ENOUGH && can_be_got_into(one, buddy)) look_at_seats(one, buddy, best);
     }
