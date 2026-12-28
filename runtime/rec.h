@@ -473,8 +473,27 @@ REC_API u32 fire(CPU* c);
 REC_API u32 may_fire(CPU* c);
 }
 
-// OURS_VEHICLES: what a vehicle does, driven or empty
-// its routines:
+// OURS_VEHICLES (recomp/vehicles_ours.inc, runtime/vehicles_*.cpp): what a vehicle or a turret does, driven or empty
+namespace vehicles_ours {
+// vehicles_life.cpp
+REC_API u32 create(CPU* c);
+REC_API u32 take_place(CPU* c);
+REC_API u32 make(CPU* c);
+REC_API void give_place_back(CPU* c);
+REC_API void end(CPU* c);
+REC_API void leave_battle(CPU* c);
+REC_API void forget(CPU* c);
+REC_API void step_all(CPU* c);
+REC_API u32 nearest(CPU* c);
+REC_API u32 nearest_of_species(CPU* c);
+REC_API u32 is_there_one(CPU* c);
+REC_API u32 which_seat(CPU* c);
+REC_API u32 which_crate(CPU* c);
+REC_API u32 taken_seats(CPU* c);
+REC_API u32 empty_seats(CPU* c);
+REC_API u32 hidden_from(CPU* c);
+REC_API u32 friction(CPU* c);
+}
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
 // its routines (team_*.cpp, recomp/teams.inc):

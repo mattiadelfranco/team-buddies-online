@@ -1340,7 +1340,7 @@ QuickBattle g_quick;
 u8 g_more_stars[2];
 int g_pad_first = 0;
 
-// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map] [buddies=4-6|map] [stars=N, psx.h team_star] [more=0-1] [give=weapon]:
+// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map] [buddies=4-6|map] [stars=N, psx.h team_star] [more=0-1] [give=weapon] [ride=vehicle]:
 // map N is BATTLE SELECT's (0-47), anything else a custom level's id
 bool quick_battle_args(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
@@ -1357,6 +1357,7 @@ bool quick_battle_args(int argc, char** argv) {
             else if (key == "limit") g_quick.limit = atoi(v.c_str());
             else if (key == "toys") g_quick.toys = num ? atoi(v.c_str()) : TOYS_MAP;
             else if (key == "give") g_quick.give = num ? std::clamp(atoi(v.c_str()), 0, 92) : -1;   // 89 to 92: a weapon set's new ones
+            else if (key == "ride") g_quick.ride = num ? atoi(v.c_str()) : -1;
             else if (key == "stars") g_quick.stars = num ? std::clamp(atoi(v.c_str()), 0, STARS_END - 1) : 0;
             else if (key == "more") g_quick.more = v == "1";
             else if (key == "buddies") g_quick.buddies = num ? std::clamp(atoi(v.c_str()), 4, 6) : 0;
