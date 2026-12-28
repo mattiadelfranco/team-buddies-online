@@ -954,7 +954,7 @@ void gpu_hd_ground(const HdView& seen) {
     w2_flush(true);
     hd_model_camera(seen);
     hd_ground_of_view(seen);
-    if (seen.things) seen.things->show_on_ground((float)s_offx, (float)s_offy, st);
+    if (seen.things) seen.things->show_on_ground(seen.before ? &*seen.before : nullptr, (float)s_offx, (float)s_offy, st);
     if (!seen.backdrop || seen.own) return;
     HdView strip = seen;
     strip.strip = true;
