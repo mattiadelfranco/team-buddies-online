@@ -31,6 +31,11 @@ s32 sine(s32 angle);
 s32 cosine(s32 angle);
 s32 along(const Vector& v, const Vector& direction);   // the length of v along a direction
 Vector turned_around(const Vector& v, s32 angle);      // as seen from above
+Vector scaled(const Vector& v, s32 share);
+// v turned by a 3 x 3 matrix of a record and then moved
+Vector turned(const Fields<s16>& matrix, u32 record, const Vector& v, const Vector& moved);
+Vector square(const Vector& a, const Vector& b);       // the vector square to two others; 0 for two alike
+Vector direction_of(CPU* c, const Vector& v);          // v itself when it is zero
 // Writes the direction of v at `to`, or nothing when v is zero
 void write_direction(CPU* c, const Vector& v, u32 to);
 
@@ -48,6 +53,7 @@ enum Method : u32 {
     KIND = 3,                              // what it is: a unit, a crate ... (ThingKind, units.h)
     PERSON = 4,                            // of a unit: 1 for all that walk
     IS_HIT = 7,                            // (what hits it)
+    TOUCHES = 11,                          // whether it touches anything where it is, which is hit then
     MOVE = 12,
     LAUNCH = 14,
     STEP = 15,
@@ -56,6 +62,35 @@ enum Method : u32 {
 };
 u32 call_method(CPU* c, u32 routines, Method method, u32 record, u32 a1 = 0, u32 a2 = 0);
 inline u32 kind_of_thing(CPU* c, u32 one) { return call_method(c, thing::routines(one), KIND, one); }
+
+// Room on the game's stack for as long as this lives
+class StackRoom {
+public:
+    StackRoom(CPU* c, u32 bytes) : cpu_(c), before_(c->r[29]) { c->r[29] -= bytes; }
+    ~StackRoom() { cpu_->r[29] = before_; }
+    StackRoom(const StackRoom&) = delete;
+    u32 address() const { return cpu_->r[29]; }
+
+private:
+    CPU* cpu_;
+    u32 before_;
+};
+
+// ---- how far an explosion reaches
+constexpr u32 SMALLEST_REACH = 64;         // none is smaller
+inline u32 blast_reach(u32 type) { const u32 reach = shot_type::reach(type); return reach > SMALLEST_REACH ? reach : SMALLEST_REACH; }
+inline u32 upgraded_reach(u32 reach) { return (reach + reach / 2) & 0xFFFF; }   // that of an upgraded weapon
+inline void set_reach(u32 the_shot, u32 reach) {
+    shot::reach.set(the_shot, (u16)reach);
+    shot::reach_squared.set(the_shot, reach * reach);
+}
+
+// ---- what is seen (shots_motion.cpp)
+u32 random_number(CPU* c);                 // 0 to 32767
+// A flame at the place whose address is `at`. A colour is blue, green and red, a byte each, from the highest; at its end
+// it has a quarter of it, of which `end_mask` leaves some bits
+void show_flame(CPU* c, u32 at, u32 look, u32 size, u32 colour, u32 end_mask);
+constexpr u32 QUARTERED = 0x3F3F3F;        // for end_mask: all that is left of a quarter of a colour
 
 // what TOUCH is given to hit what it finds; with anything else it finds things and does nothing to them
 constexpr u32 HIT_THEM = 1;
