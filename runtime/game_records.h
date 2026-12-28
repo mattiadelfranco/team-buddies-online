@@ -49,6 +49,7 @@ template <class T> struct Fields {
 // ------------------------------------------------------------------ a thing
 // Whatever stands in a battle, a unit, a crate, a vehicle, a house, begins alike.
 namespace thing {
+inline constexpr u32 SIZE = 184;                 // of what all of them have; most go on with more of their own
 inline constexpr Field<u32> link{0};              // its place in the game's list of who watches what, NOT_LINKED once it has ended
 inline constexpr u32 NOT_LINKED = ~0u;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its type
@@ -62,17 +63,44 @@ inline constexpr u32 POSITION = 8;              // where those three begin
 inline constexpr u32 ANGLES = 16;                // where the three angles it is turned by begin, `facing` the second
 inline constexpr Field<u16> facing{18};         // the angle it looks at, 4096 to a turn
 inline constexpr Fields<s16> turned{24, 9};     // the same as a 3 x 3 matrix, 4096 = 1
+inline constexpr u32 LAST_PLACE = 44;            // where the position begins that it had before its last step,
+inline constexpr u32 SPEED = 52;                 // how fast it goes along x, y and z,
+inline constexpr u32 HEADINGS = 60;              // and the three angles it moves at, `heading` the second
 inline constexpr Field<u16> heading{62};          // the angle it moves at
+inline constexpr Field<u16> pace{68};             // how fast it goes along that
+inline constexpr Field<u16> own_colour{70}, colour{72};   // that of its team, and the one its picture has
+inline constexpr Field<u8> byte_76{76};
 inline constexpr Field<u8> flash{77};             // the way it flashes, 0 not; ORDERED: an order is about it
 inline constexpr u8 ORDERED = 2;
+inline constexpr Field<u32> body_flags{80};       // how it stands and moves
+inline constexpr u32 IN_BATTLE = 0x10;            // it is drawn, and others can watch it (watcher)
 inline constexpr Field<u32> sector{84};           // -> the sector of the map it is in (sector), 0 none
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
 inline constexpr Field<u32> previous_in_sector{92};
 inline constexpr Field<u32> outline{96};         // -> the route round it for whom it is in the way, 0 none
 inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure), 0 none
 inline constexpr u32 BODY = 104;                  // where its body begins
+inline constexpr Field<s32> warmth{168};          // in 64ths of a degree
+inline constexpr Field<u32> word_172{172};
 inline constexpr Field<s16> life{176};            // how much it has when unhurt
 inline constexpr Field<s16> hurt{178};            // how much of that it has lost
+inline constexpr Field<u32> touched{180};         // -> the thing it bumps into, 0 none
+}
+
+// Who can watch a thing and be watched: all things, and the minds of the computer's units. When a thing is no more, the ones
+// that watch it are told, so that none keeps its address. A thing's record begins with these two.
+namespace watcher {
+inline constexpr Field<u32> number{0};            // its place among all of them (lists_watch.cpp)
+inline constexpr u32 NO_NUMBER = 0xFFFFFFFFu;     // it is not one of them yet, or no longer
+inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its type
+}
+// One link of a chain of those that something watches, or that watch it
+namespace watch_link {
+inline constexpr u32 SIZE = 20;
+inline constexpr Field<u32> next{0}, previous{4};   // -> links, 0 none (list_ends)
+inline constexpr Field<u32> routines{8};          // -> a table of the game's for links, which nothing calls
+inline constexpr Field<u32> times{12};            // how many times it was asked to watch that one
+inline constexpr Field<u32> other{16};            // -> who watches, or what is watched
 }
 
 enum ThingKind : u32 {                         // what it says it is (its own routine for it); a sector keeps a list of each (sector::first)
@@ -448,7 +476,9 @@ inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
 }
 // a model: the shape of what is drawn, before it is turned and put in its place
 namespace model {
-inline constexpr Field<u32> mesh{36};             // -> its mesh
+inline constexpr Field<u16> mesh_count{32};       // scenery has more than one: whole and wrecked
+inline constexpr Field<u32> mesh{36};             // -> its mesh, the first one,
+inline u32 mesh_at(u32 a_model, u32 number) { return mem_read32(mesh.at(a_model) + number * 4); }   // -> any of them
 }
 namespace mesh {
 inline constexpr Field<s16> part_count{2};
@@ -459,6 +489,8 @@ inline constexpr u32 SIZE = 116;
 inline constexpr Fields<s16> middle{8, 3};        // in the bone's own axes
 inline constexpr Fields<s16> most{52, 3};         // the furthest it goes along x, y and z,
 inline constexpr Fields<s16> least{60, 3};        // and the least far
+inline constexpr Field<u16> palette{68};          // its colours. The picture chooses them for a vehicle's tracks, which run
+inline constexpr Field<u16> tint{74};             // not 0: the next picture draws it in another tint, and clears this
 inline constexpr u32 NAME = 84;                   // where the name of its bone begins, letters up to a 0
 }
 namespace bone {
@@ -581,7 +613,7 @@ inline constexpr u32 PLACED_AT = 100, MOST_PLACED = 8;  // and where: a position
 inline constexpr Field<u16> half_164{164};
 inline constexpr Fields<u16> groups{166, 4};       // the numbers of the groups that have units of it,
 inline constexpr Field<u16> group_count{174};      // and how many groups that are
-inline constexpr Field<u16> half_176{176};
+inline constexpr Field<s16> half_176{176};         // the toys with this number have the icon of the toy that gives this unit, -1 none
 inline constexpr Field<s16> model{178};           // which model it is drawn with, NOTHING: the one with its own number
 inline constexpr Field<u32> body_shape{180};      // the shape of its body (body::shape), NONE: no unit of it has been measured yet;
 inline constexpr Fields<s16> body_size{184, 2};   // of a pillar the radius and the height, of a box how wide and how high
@@ -838,6 +870,7 @@ inline constexpr Field<u8> pad_y{201};
 inline constexpr Field<u8> pad_z{202};
 inline constexpr Field<u32> pad_square{200};      // the three in one word, pad_x the lowest byte
 inline constexpr Field<s16> landing_x{204};       // where its parachute takes it
+inline constexpr Field<s16> parachute_y{206};     // how high its parachute hangs: the picture works it out and only the picture asks
 inline constexpr Field<s16> landing_z{208};
 inline constexpr Field<u16> swing_angle{212};     // under its parachute it swings: where in the swing it is, 4096 to a round,
 inline constexpr Field<u16> swing{214};           // and how wide, less and less near the ground
@@ -881,7 +914,10 @@ inline constexpr u32 FIRST_POWERUP = 62, LAST_POWERUP = 83;
 inline constexpr u32 FAST_FEET = 64, GUN_FRENZY = 65, SHIELD = 68, JET_PACK = 69, ROCKET_BOOTS = 70, SUPER_VISION = 75;
 inline constexpr u32 BELL = 84;                    // what is to be fetched in some battles, of one of four colours
 inline constexpr u32 PHREAK = 79, FISHY = 80, HEAVY_BOOTS = 81;
+inline constexpr Field<u16> picture{12};           // the picture for it on the disc, NO_PICTURE none
+inline constexpr u16 NO_PICTURE = 0xFFFF;
 inline constexpr Field<u16> icon{14};              // its picture over the pile that gives it
+inline constexpr Field<u32> name{16};               // -> what it is called, 0 none
 inline constexpr Field<u32> name_shown{20};        // 1: a player has been told its name, which happens once in a mission
 }
 
@@ -1350,6 +1386,7 @@ inline constexpr Field<u16> turn_step{254};       // how far a player turns the 
 inline constexpr u32 GUN_AT = 258;                // where in its model the gun is fixed, a position
 inline constexpr Field<s16> engine_sound{256};    // -1 none
 inline constexpr Field<u32> species{296};         // what sort of vehicle it is, 1 to 12: vehicle::TURRET is one
+inline constexpr u32 BOMBER = 74;                 // the number of the plane that flies low and drops black crates
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 inline constexpr Field<u32> sneaks{304};          // not 0: it can make itself invisible
 inline constexpr Field<u32> toy{308};             // -> the toy that gives it
@@ -1358,6 +1395,7 @@ inline constexpr Field<u16> acceleration{318};    // and how much faster it gets
 inline constexpr Field<s16> steering{320};        // how far its front turns in a step
 inline constexpr Field<s16> braking{322};         // how much slower the brakes make it in a step
 inline constexpr Field<u16> life{330};
+inline constexpr Field<u16> gun_down{346};        // of one that flies: the angle its gun points down at
 inline constexpr Field<s16> cruising_height{348}; // of one that flies: how high above 0 the computer keeps it, more or less
 inline constexpr Field<s16> fastest_spin{368};    // of one that turns on the spot, in a step,
 inline constexpr Field<s16> spin_gained{370};     // and how much of that it gains or loses in one

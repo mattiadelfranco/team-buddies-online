@@ -4,6 +4,7 @@
 #include "psx.h"
 #include "region.h"
 #include "units.h"
+#include "stack_room.h"
 
 const u32 TEAMS = ra(0x800BAC58u);                   // the teams first, then the level's groups of units
 const u32 GROUP_COUNT = ra(0x800C04B8u);             // how many there are of both
@@ -47,20 +48,6 @@ inline u32 counts_of(u32 number) { return (g_six ? 0x8000B080u : ra(0x800BC060u)
 bool is_shown_as_winner(u32 number);                 // team_end.cpp: the results name this team among the winners
 
 u32 kills_at(u32 team, u32 victim);                   // team_counts.cpp: where the kills of one of them among the other are counted
-
-// Room on the game's stack for as long as this lives
-class StackRoom {
-public:
-    StackRoom(CPU* c, u32 bytes) : cpu_(c), before_(c->r[29]) { c->r[29] -= bytes; }
-    ~StackRoom() { cpu_->r[29] = before_; }
-    StackRoom(const StackRoom&) = delete;
-    StackRoom& operator=(const StackRoom&) = delete;
-    u32 address() const { return cpu_->r[29]; }
-
-private:
-    CPU* cpu_;
-    u32 before_;
-};
 
 // While a routine that the match loop calls runs. rt_call (cpu.cpp) knows the loop's own calls, each of which begins a step,
 // by their return address: here, as in the game, the calls inside the step have another

@@ -16,6 +16,7 @@
 #include "game_records.h"
 #include "rec.h"
 #include "region.h"
+#include "stack_room.h"
 
 namespace ai {
 
@@ -87,18 +88,7 @@ inline u32 scenery_left(CPU* c, u32 mark) { return call(c, ra(0x80093158u), mark
 // Memory that is the battle's until it ends; the name is for the game's own lists of what it is for
 inline u32 take_battle_memory(CPU* c, u32 bytes, u32 name = 0) { return call(c, ra(0x8003D44Cu), bytes, 0, name); }
 
-// Room on the game's stack for what one of its routines writes, while this lives.
-class StackRoom {
-public:
-    StackRoom(CPU* cpu, u32 bytes) : c(cpu), size(bytes) { c->r[29] -= size; }
-    ~StackRoom() { c->r[29] += size; }
-    StackRoom(const StackRoom&) = delete;
-    StackRoom& operator=(const StackRoom&) = delete;
-    u32 address() const { return c->r[29]; }
-private:
-    CPU* const c;
-    const u32 size;
-};
+using ::StackRoom;
 
 // What one of the game's routines keeps in the register s3, while this lives. Only can_hit (ai_aim.cpp) looks at it, by
 // a fault of the game's, so only the routines that may ask that further down say what theirs would have there.
@@ -149,9 +139,12 @@ u32 attack_reach(u32 of_mind);                  // from how far it attacks
 u32 blast_radius(u32 of_mind);                  // how wide its shots burst
 u32 weapon_word_184(u32 of_mind);
 
-// ai_nearest.cpp: the nearest unit of the teams in a row, whose places in use `list` has; 0 none
-inline constexpr u32 ANY_SORT = ~0u;
-u32 nearest_of_teams(CPU* c, u32 buddy, u32 row, u32 list, u32 sort);
+// ai_nearest.cpp: the unit nearest to a buddy, 0 none
+inline constexpr u32 ANY_SORT = ~0u, ANY_TYPE = ~0u;
+u32 nearest_of_all(CPU* c, u32 buddy, u32 sort, u32 type);              // of the battle, friend or not
+u32 nearest_of_teams(CPU* c, u32 buddy, u32 row, u32 list, u32 sort);   // of the teams in a row, whose places in use `list` has
+u32 nearest_of_units(CPU* c, u32 buddy, u32 row, u32 list);             // of the units in one
+u32 nearest_treasured(CPU* c, u32 own_team, u32 place);                 // of those another team has to guard or to bring home
 
 // ai_pad.cpp
 void build_next_item(CPU* c, u32 of_team, u32 buddy);   // what comes after the one its team builds; the buddy says it
@@ -188,6 +181,7 @@ s16 top_of(u32 its_body);                       // how high it is; up is negativ
 
 // ai_goal_make.cpp: from an order to its goal
 u32 behind_two_pointers(u32 memory);            // -> the goal there: writes the pointers to it that the sorts with vehicles begin with
+inline u32 goal_behind(u32 memory) { return mem_read32(mem_read32(memory)); }   // the goal behind those
 u32 goal_make(CPU* c, u32 parent, u32 order);
 u32 goal_make_before(CPU* c, u32 waiting, u32 order);
 u32 goal_make_about(CPU* c, u32 parent, u32 order, u32 about);
