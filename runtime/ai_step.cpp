@@ -17,7 +17,6 @@ constexpr u32 PLACE_IN_BODY = ra(0x800808ACu);      // body, place, 0: a bit for
 constexpr u32 HAS_SHAPE = ra(0x80081124u);          // body, shape: it, or a part of it, has that shape
 constexpr u32 AREA_MIDDLE = ra(0x800830C4u);        // area, where to write it
 constexpr u32 GROUND_IS_STEEP = ra(0x800A9858u);    // x, z
-constexpr u32 ON_THE_MAP = ra(0x800ABCBCu);         // place
 }
 
 constexpr u32 METHODS_WITH_PLACE = ra(0x800C4FFCu); // the table of the second kind's routines
@@ -80,7 +79,7 @@ bool hops_up_slope(const Walk& walk) {
     const StackRoom next(walk.c, position::SIZE);
     position::x.set(next.address(), (u32)(unit::x(buddy) + (unit::speed_x(buddy) >> STEP_SHIFT)));
     position::z.set(next.address(), (u32)(unit::z(buddy) + (unit::speed_z(buddy) >> STEP_SHIFT)));
-    if (!call(walk.c, routine::ON_THE_MAP, next.address())) return false;
+    if (!on_the_map(walk.c, next.address())) return false;
     const Flat there = flat_at(next.address());
     if (!call(walk.c, routine::GROUND_IS_STEEP, (u32)there.x, (u32)there.z)) return false;
     if (unit::stands_on(buddy) || unit::body_flags(buddy) & (unit::IN_AIR | unit::JUMPED)) return false;
@@ -159,7 +158,7 @@ bool is_blocked(const Walk& walk, u32 direction) {
     position::x.set(there, (u32)(position::x(here) + (position::x(direction) >> HALF_SQUARE_SHIFT)));
     position::y.set(there, (u32)(position::y(here) + (position::y(direction) >> HALF_SQUARE_SHIFT)));
     position::z.set(there, (u32)(position::z(here) + (position::z(direction) >> HALF_SQUARE_SHIFT)));
-    if (!call(walk.c, routine::ON_THE_MAP, there)) return true;
+    if (!on_the_map(walk.c, there)) return true;
     const u32 what = first_in_line(walk.c, walk.of_goal, here, there, KINDS, HEIGHT, NOTHING_IGNORED);
     if (what && !touches(walk.c, walk.buddy, what)) return true;
     return mem_read32(LEDGE_CROSSED) != 0;

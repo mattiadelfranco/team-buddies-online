@@ -473,6 +473,37 @@ REC_API u32 ai_order_friend_act(CPU* c);
 REC_API u32 ai_order_team_act(CPU* c);
 REC_API u32 ai_keep_attitude_act(CPU* c);
 REC_API u32 ai_drop_attitude_act(CPU* c);
+REC_API void ai_vehicle_begin(CPU* c);
+REC_API u32 ai_vehicle_make_to_place(CPU* c);
+REC_API void ai_vehicle_destroy(CPU* c);
+REC_API u32 ai_vehicle_begin_to_act(CPU* c);
+REC_API u32 ai_vehicle_act(CPU* c);
+REC_API u32 ai_vehicle_is_done(CPU* c);
+REC_API u32 ai_vehicle_is_possible(CPU* c);
+REC_API u32 ai_vehicle_is_stuck(CPU* c);
+REC_API u32 ai_vehicle_get_free(CPU* c);
+REC_API u32 ai_vehicle_finish(CPU* c);
+REC_API void ai_vehicle_turn_begin(CPU* c);
+REC_API u32 ai_vehicle_turn_act(CPU* c);
+REC_API u32 ai_vehicle_turn_is_done(CPU* c);
+REC_API u32 ai_vehicle_turn_is_possible(CPU* c);
+REC_API void ai_fly_begin(CPU* c);
+REC_API u32 ai_fly_make_to_place(CPU* c);
+REC_API u32 ai_fly_act(CPU* c);
+REC_API u32 ai_fly_to_step_act(CPU* c);
+REC_API u32 ai_fly_to_thing(CPU* c);
+REC_API u32 ai_fly_turn_to_angle(CPU* c);
+REC_API u32 ai_fly_is_done(CPU* c);
+REC_API u32 ai_fly_is_possible(CPU* c);
+REC_API u32 ai_sign_act(CPU* c);
+REC_API u32 ai_look_act(CPU* c);
+REC_API u32 ai_tell_friend_act(CPU* c);
+REC_API u32 ai_others_take_enemy_act(CPU* c);
+REC_API u32 ai_others_take_crate_act(CPU* c);
+REC_API u32 ai_others_take_item_act(CPU* c);
+REC_API u32 ai_others_take_vehicle_act(CPU* c);
+REC_API u32 ai_others_take_163_act(CPU* c);
+REC_API u32 ai_others_take_thing_248_act(CPU* c);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // (recomp/weapons.inc, runtime/weapons_*.cpp)
