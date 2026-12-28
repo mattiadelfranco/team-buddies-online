@@ -188,8 +188,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 61: a new vehicle of a weapon set has colours, models and an engine's sound of its own, which the builds before refuse
 // 62: a player who is out of step gets the match from another one (REF_SYNC, a snapshot of it), which one before this
 //     neither sends nor takes
-// 63: a player whose game was closed comes back (--rejoin): the match from another player says which battle it is of
-const u16 PROTO = 63; // 4: the frames of a load take no input (netplay_sync);
+// 63: what a body touches is listed up to 32 things (TOUCHES_MOST), which a pile of crates went past, into the caller's memory
+// 64: a player whose game was closed comes back (--rejoin): the match from another player says which battle it is of
+const u16 PROTO = 64; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

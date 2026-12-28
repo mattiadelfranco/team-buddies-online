@@ -4,74 +4,15 @@
 //
 // The questions have no routine of their own that can be called in both ways: they are asked through a vote, by a sense
 // whose question is changed for the case.
-#include "ai.h"
-#include "routine_test.h"
+#include "ai_test.h"
 
 namespace {
+using namespace ai_test;
 
 constexpr u32 VOTE = ra(0x800C8C50u);               // sense's number, mind, points to beat
 constexpr u32 SENSES = ra(0x8010E65Cu), SENSE_COUNT = ra(0x8010E660u);
-constexpr u32 UNITS_OF_GAME = ra(0x80110058u), UNITS_BY_GAME = 16;
-constexpr u32 VEHICLES_IN_USE = ra(0x8011736Cu), VEHICLES = ra(0x80117EF4u);   // a list; -> the vehicles
-constexpr u32 VEHICLE_SIZE = 1540;
-constexpr u32 TEAMS = ra(0x800BAC58u), TEAMS_BY_GAME = 4;
 constexpr u32 NO_POINT = ra(0x8010E674u);
 constexpr u32 BASES_ARE_SAFE = ra(0x8004D8DCu);
-
-template <class T> void set(RoutineCase& test, const Field<T>& field, u32 record, u32 value) {
-    if constexpr (sizeof(T) == 2) test.set16(record + field.offset, value);
-    else test.set32(record + field.offset, value);
-}
-
-// ------------------------------------------------------------------ what is in the battle
-bool in_its_team(u32 buddy) {
-    bool found = false;
-    ai::each_member(unit::team(buddy), [&](u32 member) {
-        found = member == buddy;
-        return !found;
-    });
-    return found;
-}
-
-// A unit that is gone keeps its type and its team for a while, but its mind is no longer one: its team has let it go
-std::vector<u32> units_in_battle() {
-    const u32 first = units_moved() ? units_at() : UNITS_OF_GAME;
-    const u32 places = units_moved() ? units_places() : UNITS_BY_GAME;
-    std::vector<u32> units;
-    for (u32 i = 0; i < places; i++) {
-        const u32 buddy = first + i * unit::SIZE;
-        if (unit::type(buddy) && unit::team(buddy) && in_its_team(buddy)) units.push_back(buddy);
-    }
-    return units;
-}
-
-std::vector<u32> vehicles_in_battle() {
-    std::vector<u32> vehicles;
-    for (u32 i = game_list::first(VEHICLES_IN_USE); i != game_list::END; i = game_list::next(VEHICLES_IN_USE, i))
-        vehicles.push_back(mem_read32(VEHICLES) + i * VEHICLE_SIZE);
-    return vehicles;
-}
-
-std::vector<u32> crates_in_battle() {
-    std::vector<u32> crates;
-    for (u32 i = 0; i < crates_most(); i++) {
-        const u32 place = crates_at() + i * crate::SIZE;
-        if (crate::sides(place) != crate::NO_CRATE) crates.push_back(place);
-    }
-    return crates;
-}
-
-std::vector<u32> pads_in_battle() {
-    std::vector<u32> pads;
-    for (u32 i = 0; i < TEAMS_BY_GAME; i++)
-        if (team::pad(TEAMS + i * team::SIZE)) pads.push_back(team::pad(TEAMS + i * team::SIZE));
-    return pads;
-}
-
-// one of these things, now and then none
-u32 one_or_none(RoutineCase& test, const std::vector<u32>& things) {
-    return things.empty() || test.chance(10) ? 0 : test.pick(things);
-}
 
 // what a mind may have for its enemy
 u32 any_enemy(RoutineCase& test, const std::vector<u32>& units) {
@@ -106,7 +47,7 @@ void any_numbers_of_unit(RoutineCase& test, u32 buddy, const std::vector<u32>& u
 }
 
 void any_numbers_of_vehicle(RoutineCase& test, u32 its_vehicle, u32 buddy, const std::vector<u32>& units) {
-    set(test, vehicle::damage, its_vehicle, test.random(300));
+    set(test, vehicle::crates, its_vehicle, test.random(300));
     set(test, vehicle::time_left, its_vehicle, test.random(3000));
     set(test, vehicle::word_564, its_vehicle, test.random(2));
     set(test, vehicle::pace, its_vehicle, test.random(3));
@@ -119,7 +60,7 @@ void any_numbers_of_vehicle(RoutineCase& test, u32 its_vehicle, u32 buddy, const
     const u32 kind = vehicle::type(its_vehicle);
     set(test, vehicle_type::shot_sound, kind, (u32)test.random_between(-1, 1));
     set(test, vehicle_type::gunner_seat, kind, test.random(3));
-    set(test, vehicle_type::life, kind, test.chance(20) ? 0 : test.random(500));
+    set(test, vehicle_type::most_crates, kind, test.chance(20) ? 0 : test.random(500));
 }
 
 void any_numbers_of_crate(RoutineCase& test, u32 its_crate, u32 buddy) {
@@ -349,7 +290,7 @@ const RoutineTests tests(OURS_AI, {
     {"enemy_there", VOTE, ANSWERS, question<ra(0x800CA1C4u)>},
     {"enemy_is_a_turret_564", VOTE, ANSWERS, question<ra(0x800CA2ACu)>},
     {"point_near", VOTE, ANSWERS, question<ra(0x800CA33Cu)>},
-    {"vehicle_damage", VOTE, ANSWERS, question<ra(0x800CA3B0u)>},
+    {"crates_carried", VOTE, ANSWERS, question<ra(0x800CA3B0u)>},
     {"drives", VOTE, ANSWERS, question<ra(0x800CA400u)>},
     {"team_building", VOTE, ANSWERS, question<ra(0x800CA44Cu)>},
     {"team_members", VOTE, ANSWERS, question<ra(0x800CA480u)>},
@@ -410,7 +351,7 @@ const RoutineTests tests(OURS_AI, {
     {"weapon_value", VOTE, ANSWERS, question<ra(0x800CB950u)>},
     {"weapon_best_distance", VOTE, ANSWERS, question<ra(0x800CB9C4u)>},
     {"luck", VOTE, ANSWERS, question<ra(0x800CBA38u)>},
-    {"vehicle_health", VOTE, ANSWERS, question<ra(0x800CBA68u)>},
+    {"room_for_crates", VOTE, ANSWERS, question<ra(0x800CBA68u)>},
     {"vehicle_species", VOTE, ANSWERS, question<ra(0x800CBAD8u)>},
     {"half_848", VOTE, ANSWERS, question<ra(0x800CBB1Cu)>},
     {"point_there", VOTE, ANSWERS, question<ra(0x800CBB48u)>},

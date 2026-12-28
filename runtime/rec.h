@@ -167,6 +167,13 @@ REC_API u32 best_in_sector(CPU* c);
 REC_API u32 find_prey(CPU* c);
 REC_API u32 player_as_prey(CPU* c);
 REC_API void meet_ground(CPU* c);
+// shots_flight.cpp, shots_step.cpp
+REC_API void seek(CPU* c);
+REC_API u32 stay_on_map(CPU* c);
+REC_API void move(CPU* c);
+REC_API void place_body(CPU* c);
+REC_API void leave_fire(CPU* c);
+REC_API u32 step(CPU* c);
 }
 
 // crates: what the crates do (crates.h, recomp/crates.inc)
@@ -226,6 +233,12 @@ REC_API bool unit_best_target(CPU* c);
 REC_API bool unit_take_target(CPU* c);
 REC_API bool unit_face_target(CPU* c);
 REC_API bool unit_aim(CPU* c);
+REC_API bool unit_look_for_seat(CPU* c);
+REC_API bool unit_get_in(CPU* c);
+REC_API bool unit_get_out(CPU* c);
+REC_API bool unit_equip(CPU* c);
+REC_API bool unit_press_fire(CPU* c);
+REC_API bool unit_set_control(CPU* c);
 REC_API bool units_first(CPU* c);
 REC_API bool units_next(CPU* c);
 REC_API bool units_round(CPU* c);
@@ -268,6 +281,50 @@ enum : u32 { // the things a mind watches, by where their link is in its record 
     AI_WATCH_VEHICLE = 228, AI_WATCH_OTHER_CRATE = 232, AI_WATCH_THING_244 = 244, AI_WATCH_THING_248 = 248
 };
 REC_API bool ai_mind_watch(CPU* c, u32 link);
+REC_API u32 ai_goals_make_list(CPU* c);
+REC_API u32 ai_goals_take_battle_memory(CPU* c);
+REC_API void ai_goals_clear_list(CPU* c);
+REC_API u32 ai_goal_take_memory(CPU* c);
+REC_API void ai_goal_begin(CPU* c);
+REC_API u32 ai_goal_construct(CPU* c);
+REC_API u32 ai_goal_construct_and_begin(CPU* c);
+REC_API void ai_goal_destroy(CPU* c);
+REC_API u32 ai_goal_says_no(CPU* c);
+REC_API u32 ai_goal_says_yes(CPU* c);
+REC_API u32 ai_goal_begin_to_act(CPU* c);
+REC_API u32 ai_goal_root_begin_to_act(CPU* c);
+REC_API u32 ai_goal_start(CPU* c);
+REC_API u32 ai_goal_step(CPU* c);
+REC_API u32 ai_goal_make_parts(CPU* c);
+REC_API u32 ai_goal_get_free(CPU* c);
+REC_API u32 ai_goal_to_start(CPU* c);
+REC_API u32 ai_goal_acting(CPU* c);
+REC_API u32 ai_goal_finish(CPU* c);
+REC_API u32 ai_goal_note_the_time(CPU* c);
+REC_API u32 ai_goal_make_about(CPU* c);
+REC_API u32 ai_goal_make_on_the_way(CPU* c);
+REC_API u32 ai_goal_make(CPU* c);
+REC_API void ai_walk_ahead(CPU* c);
+REC_API u32 ai_faces_thing(CPU* c);
+REC_API u32 ai_faces_place(CPU* c);
+REC_API void ai_walk_to(CPU* c);
+REC_API void ai_walk_to_pad_square(CPU* c);
+REC_API void ai_walk_along(CPU* c);
+REC_API void ai_facing_of(CPU* c);
+REC_API u32 ai_stand_beside(CPU* c);
+REC_API u32 ai_nearest_thing(CPU* c);
+REC_API u32 ai_first_in_line(CPU* c);
+REC_API u32 ai_thing_at(CPU* c);
+REC_API void ai_pad_square_middle(CPU* c);
+REC_API u32 ai_places_within(CPU* c);
+REC_API u32 ai_unit_within(CPU* c);
+REC_API u32 ai_next_step_within(CPU* c);
+REC_API void ai_step_away_from(CPU* c);
+REC_API u32 ai_time_to_place(CPU* c);
+REC_API u32 ai_time_to_next_step(CPU* c);
+REC_API u32 ai_share_aside(CPU* c);
+REC_API u32 ai_share_ahead(CPU* c);
+REC_API u32 ai_would_touch_body(CPU* c);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // its routines:
@@ -617,6 +674,9 @@ REC_API u32 effects_most();
 REC_API u32 small_effect_places();   // 50 or SMALL_EFFECT_COUNT
 REC_API u32 small_effects_most();
 REC_API u32 small_effects_at();
+// ENG 8006CA58, 8006CD34, 8006D21C and 8006DAAC list what a body touches in a room of 32 pointers on their caller's stack. They
+// wrote on past it when more crates than that lay on top of each other, and the caller went on with what was there.
+const u32 TOUCHES_MOST = 32;
 REC_API u32 picture_bytes(u32 game_bytes); // the memory for one picture's drawing commands
 REC_API u32 unit_return_places();
 REC_API u32 unit_returns_at();
