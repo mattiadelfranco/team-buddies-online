@@ -58,8 +58,8 @@ void steer_wheels(const Job& job, u32 its_vehicle, Shares way) {
 
 // GAME 800DC674: one that turns on the spot goes on turning for a while: it steers against that in time
 void steer_spinning(const Job& job, u32 its_vehicle, Shares way) {
-    const s32 gained = vehicle_type::spin_gained(vehicle::type(its_vehicle));
-    const s32 spin = vehicle::spin(its_vehicle);
+    const s32 gained = vehicle_type::hover_turning(vehicle::type(its_vehicle));
+    const s32 spin = hovering::turns_by(its_vehicle);
     // a vehicle of a player's own may gain none: the console divides by 0 without a word, and this is what it gives then
     const s32 BY_ZERO = -1;
     const s32 still_turns = gained ? spin * (spin > 0 ? spin - gained : spin + gained) / (2 * gained) : BY_ZERO;
@@ -212,7 +212,7 @@ void turn_on_the_spot(const Job& job, Flat way) {
 bool points_to(const Job& job, u32 place) {
     const u32 its_vehicle = unit::vehicle(job.buddy);
     const u32 its_type = vehicle::type(its_vehicle);
-    const s32 spin = vehicle_type::fastest_spin(its_type);
+    const s32 spin = vehicle_type::hover_most_turn(its_type);
     const s32 steering = vehicle_type::steering(its_type);
     const s32 a_step = spin < steering ? steering : spin;
     const Shares way = shares_of(job.c, its_vehicle, way_between(flat_at(place_of(its_vehicle)), flat_at(place)));

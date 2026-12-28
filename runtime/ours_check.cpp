@@ -5,6 +5,8 @@
 // TB_OURS_CHECK=n: at the first n calls of each routine ours runs, everything is put back, the game's own runs, and what
 // the two leave is compared: RAM, the registers a routine must give back as they were, the result. The battle goes on
 // from what the game's own left. What differs goes to the log, and how much was checked when the game quits.
+// What ours calls while it is compared is not compared by itself. TB_OURS_CHECK_ONLY=800F8190,800F8C48 leaves out all but
+// those routines, so that one that others of ours call can be looked at alone.
 #include "psx.h"
 #include "region.h"
 #include <algorithm>
@@ -133,8 +135,16 @@ void check(CPU* c, u32 routine, const std::function<void()>& run_ours, bool has_
 
 const u32 s_calls_checked = getenv("TB_OURS_CHECK") ? (u32)atoi(getenv("TB_OURS_CHECK")) : 0;
 
+// The routines TB_OURS_CHECK_ONLY names; with none named, all
+bool is_to_be_checked(u32 routine) {
+    static const std::string only = getenv("TB_OURS_CHECK_ONLY") ? getenv("TB_OURS_CHECK_ONLY") : "";
+    char address[16];
+    snprintf(address, sizeof address, "%08X", routine);
+    return only.empty() || only.find(address) != std::string::npos;
+}
+
 void run(CPU* c, u32 routine, const std::function<void()>& run_ours, bool has_result) {
-    if (!s_checking && s_counts[routine].calls < s_calls_checked) check(c, routine, run_ours, has_result);
+    if (!s_checking && is_to_be_checked(routine) && s_counts[routine].calls < s_calls_checked) check(c, routine, run_ours, has_result);
     else run_ours();
 }
 
