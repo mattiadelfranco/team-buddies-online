@@ -312,7 +312,7 @@ void count_vehicle(u32 some_sensor, u32 some_vehicle) {
     const u32 type = (u16)vehicle_type::number(vehicle::type(some_vehicle));
     if (!is_listed(some_sensor, sensor::vehicles_listed, sensor::vehicles, type)) return;
     const bool by_health = sensor::mode(some_sensor) == sensor::VEHICLE_HEALTH;
-    add(sensor::vehicles_in, some_sensor, by_health ? vehicle::health(some_vehicle) : 1);
+    add(sensor::vehicles_in, some_sensor, by_health ? vehicle::riders(some_vehicle) : 1);
 }
 
 // GAME 800EC4F4
