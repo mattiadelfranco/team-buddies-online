@@ -60,6 +60,8 @@
     // a blow stuns nobody, and a dizzy unit holds on less
     {"ENG", 0x80059E90u, "mem_read16", "type_if_no_stuns"},
     {"ENG", 0x80062604u, "mem_read16", "type_if_no_stuns"},
+    // the Buddies a team starts with: three to play with the ball, two where there are captives, or else the level's own
+    {"ENG", 0x8007085Cu, "mem_read16", "type_if_ball_or_captives"},
     // the ball: its places, model, sound and marks, and the computers' minds that play it. In the second of these places the code
     // goes on to look for captives with the same number
     {"ENG", 0x8006FE30u, "mem_read16", "type_if_ball"},
