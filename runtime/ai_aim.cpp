@@ -6,7 +6,6 @@ namespace {
 
 namespace routine {
 // the game's routines these call: what each takes, and what it answers
-constexpr u32 CARRIES = ra(0x800546F8u);            // unit: what it carries, 0 nothing
 constexpr u32 LEAST_DISTANCE = ra(0x8010660Cu);     // a weapon in someone's hands: nearer it can't be used, or hurts its owner too
 constexpr u32 LINE_MEETS_BODY = ra(0x80080DE0u);    // body, from, to, where to write the place or 0: 1 if it does
 }
@@ -14,8 +13,6 @@ constexpr u32 LINE_MEETS_BODY = ra(0x80080DE0u);    // body, from, to, where to 
 constexpr u32 STEERED_WEAPON = ra(0x8011A68Cu);     // -> the weapon whose shots their gunner steers, 0 none in this battle
 
 // ------------------------------------------------------------------ how it fires
-u32 sort_of(CPU* c, u32 what) { return method(c, what, thing::routines.offset, thing::SORT); }
-
 bool far_above(u32 what, u32 buddy) {
     const s32 A_SQUARE = 512;
     return thing::y(what) < unit::y(buddy) - A_SQUARE;
@@ -28,6 +25,8 @@ void begin_strafing(u32 of_mind) {
     mind::strafe_left.set(of_mind, FIRST_TURN);
     mind::strafe_full.set(of_mind, EACH_TURN);
 }
+
+} // namespace
 
 // GAME 800CDBE8: chooses how its unit is to fire at the mind's enemy, by what that is. In a vehicle there is only one
 // choice, for the one whose shots are steered.
@@ -59,6 +58,8 @@ void choose_firing(CPU* c, u32 of_mind) {
     }
 }
 
+namespace {
+
 // One thought's worth of strafing: gives back how it fires, with the side it goes to now
 u32 strafe(u32 of_mind, u32 firing) {
     const s16 FULL = 127; // a stick pushed as far as it goes
@@ -89,6 +90,8 @@ u32 jump_and_fire(u32 buddy, u32 firing) {
     return firing | mind::FIRED_IN_THIS_JUMP;
 }
 
+} // namespace
+
 // GAME 800CDD3C: presses the pad's buttons for one thought of firing. Who carries something has no hand for a
 // weapon: whatever was chosen, it jumps and presses the button on its way down.
 //
@@ -98,14 +101,14 @@ void press_to_fire(CPU* c, u32 of_mind) {
     const u32 WAY = 0xFFFF; // without its flags
     const u32 buddy = mind::unit(of_mind);
     u32 firing = mind::firing(of_mind);
-    if (call(c, routine::CARRIES, buddy) && (firing & WAY) != mind::JUMPS) firing = mind::CARRIES;
+    if (what_it_carries(c, buddy) && (firing & WAY) != mind::JUMPS) firing = mind::CARRIES;
 
     switch (firing & WAY) {
     case mind::STRAFES:
         firing = strafe(of_mind, firing);
         break;
     case mind::CARRIES:
-        if (!call(c, routine::CARRIES, buddy)) choose_firing(c, of_mind);
+        if (!what_it_carries(c, buddy)) choose_firing(c, of_mind);
         firing = jump_and_fire(buddy, firing);
         break;
     case mind::JUMPS:
@@ -121,6 +124,8 @@ void press_to_fire(CPU* c, u32 of_mind) {
     }
     mind::firing.set(of_mind, firing);
 }
+
+namespace {
 
 // ------------------------------------------------------------------ whether it can hit
 // The weapon it would use: what it holds, or that of its vehicle; 0 bare hands

@@ -54,6 +54,8 @@
   round (a hand over a boot, a laser behind a machine). It takes some more memory on the graphics card.
 - **Discord status**: it says *Team Buddies Online*, starts when the launcher opens and tells an online room, Offline Battle and Story
   Mode apart, with links to the website and the Discord server. The time goes on from the launcher to the game and back.
+- **Online matches count which maps are played**: the match server hears a battle's map, its type, how many play it and how long it
+  lasts, for a list of the most played maps. It hears nothing else of the battle, and the game plays the same without it.
 
 ### Fixed
 - **Trees, rocks and flying shots of large custom levels** are drawn in HD like those of the game's own maps: they had kept the game's

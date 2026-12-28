@@ -12,7 +12,6 @@ namespace routine {
 // the game's routines these call: what each takes, and what it answers
 constexpr u32 AREA_AHEAD = ra(0x8005D96Cu);         // unit, distance: the area it would come into, 0 none
 constexpr u32 STEP_LENGTH = ra(0x80075F88u);        // unit: how far its last step took it, along x and z together
-constexpr u32 THINGS_TOUCH = ra(0x800760A4u);       // unit, thing: so near that they touch
 constexpr u32 MEMBER_AT_POINT = ra(0x80079EB8u);    // team, place, unit: another member that has this place in mind, 0 none
 constexpr u32 PLACE_IN_BODY = ra(0x800808ACu);      // body, place, 0: a bit for each axis along which it is within
 constexpr u32 HAS_SHAPE = ra(0x80081124u);          // body, shape: it, or a part of it, has that shape
@@ -162,7 +161,7 @@ bool is_blocked(const Walk& walk, u32 direction) {
     position::z.set(there, (u32)(position::z(here) + (position::z(direction) >> HALF_SQUARE_SHIFT)));
     if (!call(walk.c, routine::ON_THE_MAP, there)) return true;
     const u32 what = first_in_line(walk.c, walk.of_goal, here, there, KINDS, HEIGHT, NOTHING_IGNORED);
-    if (what && !call(walk.c, routine::THINGS_TOUCH, walk.buddy, what)) return true;
+    if (what && !touches(walk.c, walk.buddy, what)) return true;
     return mem_read32(LEDGE_CROSSED) != 0;
 }
 

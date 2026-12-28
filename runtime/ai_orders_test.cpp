@@ -16,12 +16,6 @@ const std::vector<u32> k_step = {41, 41, 49, 50, 51, 53, 71, 72, 199, 200, 201, 
 
 s16 random_direction(RoutineCase& test) { return (s16)test.random_between(-4096, 4096); }
 
-void put_near(RoutineCase& test, u32 place, u32 other, s32 around) {
-    set(test, position::x, place, (u32)(position::x(other) + test.random_between(-around, around)));
-    set(test, position::y, place, (u32)(position::y(other) + test.random_between(-around, around)));
-    set(test, position::z, place, (u32)(position::z(other) + test.random_between(-around, around)));
-}
-
 // Anywhere on a map of the usual size, in its walls too, or just off it
 void put_anywhere(RoutineCase& test, u32 place) {
     const s32 A_LITTLE_OFF_THE_MAP = 16500;
@@ -34,54 +28,6 @@ void put_in_corner(RoutineCase& test, u32 place) {
     const s32 EDGE = 16384, AROUND = 200;
     set(test, position::x, place, (u32)(test.pick({-EDGE, EDGE - AROUND}) + test.random_between(-AROUND, AROUND)));
     set(test, position::z, place, (u32)(test.pick({-EDGE, EDGE - AROUND}) + test.random_between(-AROUND, AROUND)));
-}
-
-void now_and_then_flip(RoutineCase& test, const Field<u32>& field, u32 record, std::initializer_list<u32> bits) {
-    u32 value = field(record);
-    for (const u32 bit : bits)
-        if (test.chance(20)) value ^= bit;
-    set(test, field, record, value);
-}
-
-// How the unit moves, and what it has and is near
-void any_unit(RoutineCase& test, u32 of_mind) {
-    const u32 buddy = mind::unit(of_mind);
-    const std::vector<u32> units = units_in_battle(), vehicles = vehicles_in_battle(), crates = crates_in_battle();
-    const u32 its_vehicle = one_or_none(test, vehicles);
-    set(test, unit::vehicle, buddy, test.chance(30) ? its_vehicle : 0);
-    set(test, unit::carries, buddy, test.chance(30) ? one_or_none(test, crates) : 0);
-    set(test, unit::grabbed, buddy, test.chance(20) ? one_or_none(test, units) : 0);
-    set(test, unit::stands_on, buddy, test.chance(20) ? one_or_none(test, crates) : 0);
-    set(test, unit::speed_x, buddy, (u32)test.random_between(-A_FEW_SQUARES, A_FEW_SQUARES));
-    set(test, unit::speed_y, buddy, (u32)test.random_between(-A_FEW_SQUARES, A_FEW_SQUARES));
-    set(test, unit::speed_z, buddy, (u32)test.random_between(-A_FEW_SQUARES, A_FEW_SQUARES));
-    set(test, unit::pace, buddy, (u32)test.random_between(-20, 200));
-    set(test, unit::walk_x, buddy, (u32)test.pick({-127, 0, 127}));
-    set(test, unit::walk_z, buddy, (u32)test.pick({-127, 0, 127}));
-    set(test, unit::ground, buddy, test.random(9));
-    if (test.chance(50)) put_near(test, buddy + unit::LAST_PLACE, buddy + unit::POSITION, 60);
-    now_and_then_flip(test, unit::body_flags, buddy, {unit::IN_AIR, unit::JUMPED});
-    now_and_then_flip(test, unit::effect_flags, buddy, {unit::IN_AREA, unit::TELEPORTS});
-    if (test.chance(5)) set(test, unit::effect_flags, buddy, unit::effect_flags(buddy) | unit::JUST_SENT);
-    if (its_vehicle) set(test, vehicle::crates, its_vehicle, test.random(3));
-}
-
-// Everything the orders may be about, each now and then not there; the game's memory has it only when the case runs
-struct Aims {
-    u32 enemy, friend_unit, crate;
-    bool all_there() const { return enemy && friend_unit && crate; }
-};
-Aims any_aims(RoutineCase& test, u32 of_mind) {
-    const std::vector<u32> units = units_in_battle(), vehicles = vehicles_in_battle(), crates = crates_in_battle();
-    const Aims aims = {one_or_none(test, units), one_or_none(test, units), one_or_none(test, crates)};
-    set(test, mind::enemy, of_mind, aims.enemy);
-    set(test, mind::friend_unit, of_mind, aims.friend_unit);
-    set(test, mind::vehicle, of_mind, one_or_none(test, vehicles));
-    set(test, mind::crate, of_mind, aims.crate);
-    set(test, mind::other_crate, of_mind, one_or_none(test, crates));
-    set(test, mind::pad_square, of_mind, test.chance(20) ? NO_SQUARE : test.random(SQUARES_OF_PAD));
-    set(test, mind::pad_place, of_mind, test.random(pad::SQUARES));
-    return aims;
 }
 
 // The ground there is a wall, two cells of a quarter square of it, on a map of the usual size
@@ -106,11 +52,6 @@ void any_crate_state(RoutineCase& test, u32 what) {
 
 void any_crates(RoutineCase& test) {
     for (const u32 what : crates_in_battle()) any_crate_state(test, what);
-}
-
-void set_number(RoutineCase& test, u32 one, const std::vector<u32>& numbers) {
-    if (!goal::order_row(one)) return test.skip();
-    set(test, order_row::number, goal::order_row(one), test.pick(numbers));
 }
 
 // ------------------------------------------------------------------ what it has in its hands

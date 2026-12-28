@@ -9,9 +9,7 @@ namespace {
 
 namespace routine {
 // the game's routines these call: what each takes, and what it answers
-constexpr u32 STANDS_AT_SQUARE = ra(0x8005A31Cu);   // unit, square: it is in front of that square of its pad
 constexpr u32 STEP_LENGTH = ra(0x80075F88u);        // unit: how far its last step took it, along x and z together
-constexpr u32 THINGS_TOUCH = ra(0x800760A4u);       // unit, thing: so near that they touch
 constexpr u32 CHOOSE_SQUARE = ra(0x80079370u);      // team, unit, mind: which square to fill, and from where: tells the mind
 constexpr u32 GROUND_KIND = ra(0x800AC6C4u);        // place: the kind of ground there, with flags above it
 constexpr u32 CRATE_HALF_SIZE = ra(0x800E8B94u);    // crate, where to write it, 1: how far a pile reaches from its middle
@@ -213,7 +211,7 @@ u32 is_possible(const Task& task) {
     const u32 its_vehicle = unit::vehicle(task.buddy);
     switch (task.order()) {
     case GO_FOR_CRATE: case WALK_UP_TO_CRATE: return task.its_crate && !is_carried(task.its_crate);
-    case PUT_DOWN: return square != NO_SQUARE && call(task.c, routine::STANDS_AT_SQUARE, task.buddy, square);
+    case PUT_DOWN: return square != NO_SQUARE && stands_at_square(task.c, task.buddy, square);
     case TAKE_CRATE: return can_take_crate(task);
     case THROW_AT_CRATE: return !unit::carries(task.buddy);
     case EMPTY_ITS_HANDS: return its_vehicle ? vehicle::crates(its_vehicle) : true;
@@ -231,7 +229,7 @@ bool is_stuck(const Task& task) {
     switch (task.order()) {
     case PUT_DOWN: return true;
     case WALK_UP_TO_CRATE:
-        if (call(task.c, routine::THINGS_TOUCH, task.buddy, task.its_crate)) return true;
+        if (touches(task.c, task.buddy, task.its_crate)) return true;
         mind::stuck.set(task.of_mind, 0);
         return false;
     }
@@ -250,7 +248,7 @@ void walk_away_from(u32 buddy, u32 place) {
 u32 get_free(const Task& task) {
     const s32 STEPS_BACK_FROM = 4, GIVES_UP_AT = 13;
     const s32 stuck = (s32)mind::stuck(task.of_mind);
-    if (task.order() == WALK_UP_TO_CRATE && call(task.c, routine::THINGS_TOUCH, task.buddy, task.its_crate)) {
+    if (task.order() == WALK_UP_TO_CRATE && touches(task.c, task.buddy, task.its_crate)) {
         walk_away_from(task.buddy, task.its_crate + crate::POSITION);
         return true;
     }

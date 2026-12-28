@@ -12,7 +12,7 @@
 // table; keyed hashing for client-chosen keys; malformed input dropped silently; single-threaded.
 // State is memory only, except the 32-byte key in TBMATCH_KEY_FILE (cookies survive a restart).
 // Logs carry counts only, never addresses, tickets or keys. The last rooms and who was in them are kept in memory for the
-// project's panel (HISTORY), which alone can ask for them.
+// project's panel (HISTORY), which alone can ask for them; so are the battles they played (BATTLE, BATTLES).
 //
 // Build (Linux): g++ -std=c++17 -O2 -Wall -Wextra -static -o tbmatch tbmatch.cpp
 // Run:           TBMATCH_KEY_FILE=/data/tbmatch.key tbmatch [--port 7847]
@@ -60,6 +60,8 @@ const uint64_t MEMBER_TIMEOUT_MS = TBM_MEMBER_TIMEOUT_MS; // lobby: silent membe
 const uint64_t RELAY_IDLE_MS = TBM_RELAY_IDLE_MS;         // started room dropped when idle
 const uint64_t LOBBY_MAX_MS = TBM_LOBBY_MAX_MS;           // lobby (and its code) hard lifetime
 const uint64_t COOKIE_EPOCH_MS = 30000;                   // cookie valid 1-2 epochs
+const size_t HISTORY_BATTLES = 8192;                      // battles remembered, of all rooms
+const int ROOM_BATTLES = 500;                             // and at most so many of one room
 const size_t HISTORY_ROOMS = 2 * 4096;                    // rooms remembered; those open are 4096 at most
 const uint64_t HOUSE_MS = 250, STATS_MS = 60000;
 const size_t MAX_ROOMS = 4096;
@@ -179,9 +181,12 @@ struct Member {
 struct RoomS {
     uint32_t id = 0;
     uint32_t hist = 0; // its number in the history
+    uint32_t battle = 0, battle_begin = 0; // the last battle's number there, and the frame it began at
+    int battles = 0;
     char code[CODE_LEN] = {};
     bool is_public = false;
     uint8_t state = ROOM_LOBBY;
+    bool by_address = false; // it started with its host alone: the others joined the host by address
     uint16_t rev = 0;
     uint64_t build = 0, disc = 0;
     About about = {}; // what its host runs, as it said (ABOUT); proto 0: it did not
@@ -428,27 +433,129 @@ void hist_close(const RoomS& r, uint8_t end, uint64_t t) {
     if (!h) return;
     for (int i = 0; i < ROOM_SLOTS; i++)
         if (r.m[i].used) hist_gone(r, i, end == END_SILENT ? GONE_SILENT : GONE_CLOSED, t);
-    h->r.end = h->r.started && r.state == ROOM_LOBBY ? END_ADDRESS : end;
+    h->r.end = r.by_address ? END_ADDRESS : end;
     h->r.ended = wall(t - std::min(t, r.active));
     hist_changed(*h);
 }
 
-void on_history(const uint8_t* buf, const Endpoint& from, uint64_t t) {
-    HistoryReq q;
+// ---- the battles played in the rooms (BATTLE, BATTLES, BATTLES_PAGE)
+struct Battle {
+    uint64_t change = 0; // as Hist's, in g_battle_order
+    HistoryBattle b = {};
+};
+std::unordered_map<uint32_t, Battle> g_battles; // by number
+std::map<uint64_t, uint32_t> g_battle_order;    // change -> number
+uint64_t g_battle_change = 0;
+uint32_t g_battle_n = 0;
+
+void battle_changed(Battle& b) {
+    g_battle_order.erase(b.change);
+    b.change = ++g_battle_change;
+    g_battle_order[b.change] = b.b.n;
+}
+Battle* battle_of(const RoomS& r) {
+    auto it = g_battles.find(r.battle);
+    return it == g_battles.end() ? nullptr : &it->second;
+}
+bool same_battle(const BattleSeen& a, const BattleSeen& b) {
+    return a.type == b.type && a.map == b.map && !memcmp(a.level, b.level, LEVEL_ID);
+}
+// Who says it may change in the middle of a battle (a player who left), and one who came back in it has another `begin`:
+// a battle that runs is the same one until it is said to be over, or another map is played.
+void battle_seen(RoomS& r, uint32_t begin, const BattleSeen& now) {
+    Battle* b = battle_of(r);
+    const bool runs = b && b->b.battle.state == BATTLE_RUNS;
+    if (!b || (runs ? !same_battle(b->b.battle, now) : begin > r.battle_begin)) {
+        if (r.battles >= ROOM_BATTLES) return;
+        if (runs) {
+            b->b.battle.state = BATTLE_CUT;
+            battle_changed(*b);
+        }
+        if (g_battles.size() >= HISTORY_BATTLES) { // the one that changed longest ago
+            g_battles.erase(g_battle_order.begin()->second);
+            g_battle_order.erase(g_battle_order.begin());
+        }
+        r.battles++;
+        r.battle = ++g_battle_n;
+        r.battle_begin = begin;
+        b = &g_battles[r.battle];
+        b->b.n = r.battle;
+        b->b.room = r.hist;
+        b->b.started = wall();
+    } else if (!runs) {
+        return; // over: said again from the menus
+    }
+    b->b.seen = wall();
+    b->b.battle = now;
+    battle_changed(*b);
+}
+BattleSeen battle_clean(BattleSeen b) { // what goes on to the panel is an id's characters, zero-filled
+    bool end = b.map != MAP_CUSTOM;
+    for (char& c : b.level) {
+        end = end || !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_');
+        if (end) c = 0;
+    }
+    return b;
+}
+
+// The maps server's requests alone have this MAC. A copied one is no use from elsewhere: it gets a cookie.
+bool from_panel(const uint8_t* buf, HistoryReq& q, const Endpoint& from, uint64_t t) {
     memcpy(&q, buf, sizeof q);
-    uint8_t mac[32], d = 0;
-    if (!g_have_pass_key) return void(g_st.bad_mac++);
-    pass::hmac(g_pass_key, buf, offsetof(HistoryReq, mac), mac);
-    for (int i = 0; i < HISTORY_MAC; i++) d |= (uint8_t)(mac[i] ^ q.mac[i]); // constant time
-    if (d) return void(g_st.bad_mac++);
-    if (!cookie_ok(from, q.cookie, t)) return send_cookie(q.ticket, from, t); // a copied request is no use elsewhere
-    uint8_t out[MAX_DATAGRAM];
+    uint8_t mac[32], d = 1;
+    if (g_have_pass_key) {
+        pass::hmac(g_pass_key, buf, offsetof(HistoryReq, mac), mac);
+        d = 0;
+        for (int i = 0; i < HISTORY_MAC; i++) d |= (uint8_t)(mac[i] ^ q.mac[i]); // constant time
+    }
+    if (d) {
+        g_st.bad_mac++;
+        return false;
+    }
+    if (cookie_ok(from, q.cookie, t)) return true;
+    send_cookie(q.ticket, from, t);
+    return false;
+}
+HistoryPage page_for(const HistoryReq& q, uint8_t type) {
     HistoryPage page;
-    init(page, T_HISTORY_PAGE);
+    init(page, type);
     page.ticket = q.ticket;
     page.boot = g_hist_boot;
     page.upto = q.boot == g_hist_boot ? q.after : 0;
     page.now = wall();
+    return page;
+}
+void send_page(const HistoryPage& page, uint8_t* out, size_t n, const Endpoint& from) { // out: room for the page and the MAC
+    uint8_t mac[32];
+    memcpy(out, &page, sizeof page);
+    pass::hmac(g_pass_key, out, n, mac);
+    memcpy(out + n, mac, HISTORY_MAC);
+    send_raw(out, n + HISTORY_MAC, from);
+}
+
+void on_battles(const uint8_t* buf, const Endpoint& from, uint64_t t) {
+    HistoryReq q;
+    if (!from_panel(buf, q, from, t)) return;
+    uint8_t out[MAX_DATAGRAM];
+    HistoryPage page = page_for(q, T_BATTLES_PAGE);
+    size_t n = sizeof page;
+    for (auto it = g_battle_order.upper_bound(page.upto); it != g_battle_order.end(); ++it) {
+        if (n + sizeof(HistoryBattle) + HISTORY_MAC > sizeof out) {
+            page.more = 1;
+            break;
+        }
+        memcpy(out + n, &g_battles[it->second].b, sizeof(HistoryBattle));
+        n += sizeof(HistoryBattle);
+        page.upto = it->first;
+        page.count++;
+    }
+    send_page(page, out, n, from);
+}
+
+void on_history(const uint8_t* buf, const Endpoint& from, uint64_t t) {
+    HistoryReq q;
+    if (!from_panel(buf, q, from, t)) return;
+    uint8_t out[MAX_DATAGRAM];
+    HistoryPage page = page_for(q, T_HISTORY_PAGE);
     size_t n = sizeof page;
     for (auto it = g_hist_order.upper_bound(page.upto); it != g_hist_order.end(); ++it) {
         const Hist& h = g_hist[it->second];
@@ -467,10 +574,7 @@ void on_history(const uint8_t* buf, const Endpoint& from, uint64_t t) {
         page.upto = it->first;
         page.count++;
     }
-    memcpy(out, &page, sizeof page);
-    pass::hmac(g_pass_key, out, n, mac);
-    memcpy(out + n, mac, HISTORY_MAC);
-    send_raw(out, n + HISTORY_MAC, from);
+    send_page(page, out, n, from);
 }
 
 // ---------------------------------------------------------------- rooms and members
@@ -835,6 +939,15 @@ void on_about(uint8_t* buf, const Endpoint& from, uint64_t t) {
     }
 }
 
+void on_battle(uint8_t* buf, const Endpoint& from, uint64_t t) {
+    BattleReq q;
+    memcpy(&q, buf, sizeof q);
+    int s;
+    RoomS* r = auth_member(buf, sizeof q, offsetof(BattleReq, mac), q.ticket, q.cookie, q.room, q.slot, from, t, &s);
+    if (!r || r->state != ROOM_STARTED || q.battle.state >= BATTLE_NONE) return;
+    battle_seen(*r, q.begin, battle_clean(q.battle));
+}
+
 void on_ident(uint8_t* buf, const Endpoint& from, uint64_t t) {
     Ident q;
     memcpy(&q, buf, sizeof q);
@@ -875,22 +988,17 @@ void on_member_req(uint8_t type, uint8_t* buf, const Endpoint& from, uint64_t t)
     if (type == T_LEAVE) return remove_member(*r, s, t, false);
     if (type == T_START) {
         if (s != 0) return send_error(q.ticket, ERR_NOT_HOST, from);
-        if (r->state == ROOM_STARTED) return send_room_to(*r, s, t); // retry: ROOM lost
-        if (r->count() < 2) { // the others joined the host by address: a match all the same, which only the history hears of
-            Hist* h = hist_of(*r);
-            if (h && !h->r.started) {
-                g_st.starts++;
-                h->r.started = wall();
-                hist_changed(*h);
-            }
-            return send_error(q.ticket, ERR_NEED_PLAYERS, from);
-        }
+        if (r->state == ROOM_STARTED && !r->by_address) return send_room_to(*r, s, t); // retry: ROOM lost
+        if (r->by_address) return send_error(q.ticket, ERR_NEED_PLAYERS, from);
+        // a match all the same when the others joined the host by address, but only the history hears of it
+        r->by_address = r->count() < 2;
         r->state = ROOM_STARTED; // code stays mapped so late joiners hear ROOM_STARTED
         g_st.starts++;
         if (Hist* h = hist_of(*r)) {
             h->r.started = wall();
             hist_changed(*h);
         }
+        if (r->by_address) return send_error(q.ticket, ERR_NEED_PLAYERS, from);
         return room_changed(*r, t);
     }
     // T_RELAY_BIND: the cookie proved this address, the MAC proved the member
@@ -1829,6 +1937,12 @@ void handle_packet(uint8_t* buf, size_t n, const Endpoint& from, uint64_t t) {
         break;
     case T_HISTORY:
         if (n == sizeof(HistoryReq)) return on_history(buf, from, t);
+        break;
+    case T_BATTLES:
+        if (n == sizeof(HistoryReq)) return on_battles(buf, from, t);
+        break;
+    case T_BATTLE:
+        if (n == sizeof(BattleReq)) return on_battle(buf, from, t);
         break;
     case T_IDENT:
         if (n == sizeof(Ident)) return on_ident(buf, from, t);

@@ -1,0 +1,169 @@
+// ai_team_orders.cpp - the goals with which a mind gives an order, to itself or to its team (sorts 23, 46, 118, 175, 176,
+// 239 and 240; ai.h). Each is over with its first bit.
+//
+// The Buddy a player steers has a mind too: that is how the player's orders reach the others.
+#include "ai.h"
+
+namespace ai {
+namespace {
+
+namespace routine {
+// the game's routines these call: what each takes, and what it answers
+constexpr u32 NEW_EFFECT = ra(0x80084314u);         // (): the record of a new effect, 0 when there are too many
+constexpr u32 MAKE_ORDER_MARK = ra(0x8008C87Cu);    // record, team, place, -1, thing, height, order: the mark over it
+constexpr u32 COUNT_ORDER = ra(0x8007AB04u);        // team, order: for the awards at the end
+}
+
+constexpr u32 SOUNDS_TO_SAY = ra(0x8010E69Cu);      // u16 for each thing an order may have said
+constexpr u32 LOUDEST = 4095;
+constexpr u32 LOOK_FOR_A_PLACE = 145;               // the order when no one is left to help
+constexpr s32 VOTE_OF_AN_ORDER = 75;                // the points an order from someone is held with
+
+// ------------------------------------------------------------------ to itself
+// What a unit in some states looks like it is at: one of the flags LOOK_OF_A_JOB covers in its state_flags
+constexpr u32 LOOK_OF_A_JOB = 0x00780000;
+u32 look_in_state(u32 state) {
+    switch (state) {
+    case 46: case 112: case 113: case 115: case 131: return 0x00080000;
+    case 45: return 0x00100000;
+    case 106: return 0x00200000;
+    case 75: return 0x00400000;
+    default: return 0;
+    }
+}
+
+// GAME 800D94CC: into another state, whose number is where other orders have their time
+void change_state(const Job& job) {
+    const u32 state = order_row::time(goal::order_row(job.of_goal));
+    const u32 other_flags = unit::state_flags(job.buddy) & ~LOOK_OF_A_JOB;
+    unit::gait_number.set(job.buddy, 0);
+    unit::state_flags.set(job.buddy, other_flags | look_in_state(state));
+    mind::attitude_given.set(job.of_mind, 0);
+    enter_state(job.buddy + unit::MIND, state, VOTE_OF_AN_ORDER);
+}
+
+// GAME 800D967C: the same for the number of what it says
+void say(const Job& job) {
+    const u32 which = (u16)order_row::time(goal::order_row(job.of_goal));
+    method(job.c, job.buddy, unit::routines.offset, unit::SAY, half_at(SOUNDS_TO_SAY, which), LOUDEST, 0);
+}
+
+// ------------------------------------------------------------------ to whom it goes with
+// GAME 800D97D4: the first other member of the computer's that no one has given an attitude yet, 0 none
+u32 free_member(u32 buddy) {
+    u32 found = 0;
+    each_member(unit::team(buddy), [&](u32 member) {
+        const bool is_free = member != buddy && unit::control(member) != unit::BY_PLAYER && !mind::attitude_given(member + unit::MIND);
+        if (is_free) found = member;
+        return !is_free;
+    });
+    return found;
+}
+
+// GAME 800D98A8: with no one to go with it makes a smaller goal, and is to be started again when that is over
+u32 go_with_free_member(const Job& job) {
+    const u32 member = free_member(job.buddy);
+    if (!member) {
+        goal_make(job.c, job.of_goal, LOOK_FOR_A_PLACE);
+        goal::flags.set(job.of_goal, goal::flags(job.of_goal) | goal::TO_START);
+        return true;
+    }
+    watch(job.c, job.of_mind, mind::friend_unit, member);
+    return goal_finish_well(job.c, job.of_goal);
+}
+
+// ------------------------------------------------------------------ to its team
+// The mark over what an order is about: a new one takes the place of the last
+void mark_enemy(const Job& job, u32 order) {
+    const u32 MARK_ROUTINES = 28, END = 1, AT_ONCE = 3;
+    const u32 HEIGHT = 256, UNKNOWN_MINUS_1 = ~0u;
+    const u32 its_team = unit::team(job.buddy);
+    const u32 last_mark = team::order_mark(its_team);
+    if (last_mark) method(job.c, last_mark, MARK_ROUTINES, END, AT_ONCE);
+    const u32 made = call(job.c, routine::NEW_EFFECT);
+    const u32 mark = call_with_more(job.c, routine::MAKE_ORDER_MARK, made, its_team, job.enemy + thing::POSITION, UNKNOWN_MINUS_1,
+                                     job.enemy, HEIGHT, order);
+    team::order_mark.set(its_team, mark);
+    method(job.c, job.enemy, thing::routines.offset, thing::POINTED_OUT, order, 0);
+    call(job.c, routine::COUNT_ORDER, its_team, order);
+}
+
+// Only a player is shown what the order is about
+void show_order(const Job& job, u32 order) {
+    if (unit::control(job.buddy) == unit::BY_PLAYER && job.enemy) mark_enemy(job, order);
+}
+
+void give_order(const Job& job, u32 whom, u32 order) {
+    method(job.c, job.buddy, unit::routines.offset, unit::TAKE_ORDER, whom, order, (u32)VOTE_OF_AN_ORDER);
+}
+
+// GAME 800D997C: to its friend, and to all who sit in a vehicle with that one
+void order_friend(const Job& job, u32 order) {
+    show_order(job, order);
+    if (!mind::friend_unit(job.of_mind)) return;
+    give_order(job, mind::friend_unit(job.of_mind), order);
+    const u32 whose_friend = mind::friend_unit(job.of_mind);
+    const u32 its_vehicle = unit::vehicle(whose_friend);
+    if (!its_vehicle) return;
+    for (u32 seat = 0; seat < vehicle::MOST_SEATS; seat++) {
+        const u32 rider = vehicle::seats(its_vehicle, seat);
+        if (rider && rider != whose_friend && rider != job.buddy) give_order(job, rider, order);
+    }
+}
+
+// GAME 800D9C20
+void order_team(const Job& job, u32 order) {
+    show_order(job, order);
+    each_member(unit::team(job.buddy), [&](u32 member) {
+        if (member != job.buddy) give_order(job, member, order);
+        return true;
+    });
+}
+
+} // namespace
+} // namespace ai
+
+// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+using namespace ai;
+
+u32 ai_state_act(CPU* c) {
+    const Job job = {c, c->r[4]};
+    change_state(job);
+    return goal_finish_well(c, job.of_goal);
+}
+
+u32 ai_say_act(CPU* c) {
+    const Job job = {c, c->r[4]};
+    say(job);
+    return goal_finish_well(c, job.of_goal);
+}
+
+u32 ai_free_member_act(CPU* c) { return go_with_free_member({c, c->r[4]}); }
+
+// GAME 800D9B30: the order to give is where other orders have their time
+u32 ai_order_friend_act(CPU* c) {
+    const Job job = {c, c->r[4]};
+    order_friend(job, order_row::time(goal::order_row(job.of_goal)));
+    return goal_finish_well(c, job.of_goal);
+}
+
+// GAME 800D9BD0
+u32 ai_order_team_act(CPU* c) {
+    const Job job = {c, c->r[4]};
+    order_team(job, order_row::time(goal::order_row(job.of_goal)));
+    return goal_finish_well(c, job.of_goal);
+}
+
+// GAME 800D9DE4: the state it is in becomes the attitude it was given, as if from outside
+u32 ai_keep_attitude_act(CPU* c) {
+    const Job job = {c, c->r[4]};
+    mind::attitude_given.set(job.of_mind, mind::state(job.buddy + unit::MIND));
+    return goal_finish_well(c, job.of_goal);
+}
+
+// GAME 800D9E8C
+u32 ai_drop_attitude_act(CPU* c) {
+    const Job job = {c, c->r[4]};
+    mind::attitude_given.set(job.of_mind, 0);
+    return goal_finish_well(c, job.of_goal);
+}

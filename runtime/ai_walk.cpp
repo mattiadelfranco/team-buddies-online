@@ -160,6 +160,8 @@ void pad_square_middle(CPU* c, u32 to, u32 buddy, u32 square) {
 
 namespace {
 
+} // namespace
+
 // GAME 800D0C3C: walks to the square of the pad it has in mind
 void walk_to_pad_square(CPU* c, u32 of_goal, u32 buddy) {
     const StackRoom square(c, position::SIZE);
@@ -177,13 +179,12 @@ void step_away_from(u32 of_goal, u32 other) {
 }
 
 // ------------------------------------------------------------------ what is around
-} // namespace
 
 // GAME 800D1558: the first thing of these kinds in the line between two places, 0 none. `ignored`: one that doesn't
 // count; when it is 0, the crate the mind keeps apart. Where the ground ends on the way the answer is 0 as well.
 u32 first_in_line(CPU* c, u32 of_goal, u32 from, u32 to, u32 kinds, u32 height, u32 ignored) {
     const u32 passed_over = ignored ? ignored : mind::other_crate(goal::mind(of_goal));
-    const u32 found = call_with_six(c, routine::FIRST_IN_LINE, kinds, from, to, passed_over, height, 0);
+    const u32 found = call_with_more(c, routine::FIRST_IN_LINE, kinds, from, to, passed_over, height, 0);
     if (!mem_read32(LEDGE_CROSSED)) return found;
     call(c, routine::LEDGE_IN_LINE, from, to);
     return 0;

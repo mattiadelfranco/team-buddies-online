@@ -442,6 +442,34 @@ REC_API u32 ai_step_act(CPU* c);
 REC_API u32 ai_step_is_done(CPU* c);
 REC_API u32 ai_step_is_possible(CPU* c);
 REC_API u32 ai_step_is_stuck(CPU* c);
+REC_API void ai_turn_begin(CPU* c);
+REC_API u32 ai_turn_act(CPU* c);
+REC_API u32 ai_turn_is_done(CPU* c);
+REC_API u32 ai_turn_is_possible(CPU* c);
+REC_API u32 ai_turn_is_stuck(CPU* c);
+REC_API u32 ai_turn_get_free(CPU* c);
+REC_API void ai_take_over_begin(CPU* c);
+REC_API u32 ai_take_over_is_possible(CPU* c);
+REC_API u32 ai_take_over_act(CPU* c);
+REC_API void ai_skill_begin(CPU* c);
+REC_API u32 ai_skill_begin_to_act(CPU* c);
+REC_API u32 ai_skill_is_possible(CPU* c);
+REC_API u32 ai_skill_is_done(CPU* c);
+REC_API u32 ai_skill_act(CPU* c);
+REC_API void ai_fight_begin(CPU* c);
+REC_API u32 ai_fight_act(CPU* c);
+REC_API u32 ai_fight_is_done(CPU* c);
+REC_API u32 ai_fight_is_possible(CPU* c);
+REC_API u32 ai_fight_is_stuck(CPU* c);
+REC_API u32 ai_fight_get_free(CPU* c);
+REC_API u32 ai_state_act(CPU* c);
+REC_API u32 ai_say_act(CPU* c);
+REC_API u32 ai_goal_act_nothing(CPU* c);
+REC_API u32 ai_free_member_act(CPU* c);
+REC_API u32 ai_order_friend_act(CPU* c);
+REC_API u32 ai_order_team_act(CPU* c);
+REC_API u32 ai_keep_attitude_act(CPU* c);
+REC_API u32 ai_drop_attitude_act(CPU* c);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // (recomp/weapons.inc, runtime/weapons_*.cpp)
