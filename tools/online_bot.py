@@ -76,8 +76,9 @@ def main():
     p.add_argument("--loss", type=int, default=0, metavar="PERCENT", help="how much of what it sends gets lost")
     p.add_argument("--log", metavar="FILE", help="keep the bot's log there")
     o = p.parse_args()
-    if hasattr(signal, "SIGHUP"):            # its terminal window is closed: the same as Ctrl+C
-        signal.signal(signal.SIGHUP, signal.default_int_handler)
+    for name in ("SIGHUP", "SIGTERM"):       # its terminal window is closed, or it is told to end: the same as Ctrl+C
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), signal.default_int_handler)
     game, disc = os.path.abspath(o.game), os.path.abspath(o.disc)
     for path in (game, disc):
         if not os.path.isfile(path):
