@@ -96,7 +96,7 @@ enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
-    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16
+    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -930,6 +930,29 @@ REC_API u32 thing_on_line(CPU* c);
 REC_API u32 first_on_way(CPU* c);
 REC_API void ground_ends_on_way(CPU* c);
 REC_API u32 thing_in_sight(CPU* c);
+}
+
+// OURS_GROUND: the ground, a net of squares: how it leans, of what kind it is, what explosions do to it and what moves on it, and
+// the sums with angles that all the battle uses. Its routines (recomp/ground.inc, runtime/ground_*.cpp):
+namespace terrain {
+REC_API void direction_at(CPU* c);
+REC_API u32 is_too_steep(CPU* c);
+REC_API u32 kind_of_ground(CPU* c);
+REC_API void keep_on_map(CPU* c);
+REC_API void set_part_in_use(CPU* c);
+REC_API void place_beside(CPU* c);
+REC_API u32 part_of_level_at(CPU* c);
+REC_API u32 nearest_scenery(CPU* c);
+REC_API void keep_square(CPU* c);
+REC_API void make_crater(CPU* c);
+REC_API void step_moving_squares(CPU* c);
+REC_API void colour_pad(CPU* c);
+REC_API void step_lava(CPU* c);
+REC_API void drop_gravestone(CPU* c);
+REC_API u32 matrix_of_angles(CPU* c);
+REC_API u32 matrix_of_angles_y_last(CPU* c);
+REC_API void stretch_matrix(CPU* c);
+REC_API void take_away_along(CPU* c);
 }
 
 // OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)
