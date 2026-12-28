@@ -9,6 +9,7 @@
 #include "psx.h"
 #include "region.h"
 #include "teams.h"
+#include "unit_places.h"
 #include "units.h"
 #include <initializer_list>
 
@@ -20,7 +21,6 @@ const u32 BATTLE_STATE = ra(0x800BDF8Cu);            // RUNS and those after it,
 const u32 STEPS_IN_STATE = ra(0x800C04ACu);          // and for how many steps it has been so
 enum BattleState : u32 { RUNS = 1, STANDS_STILL = 2, IS_LEFT = 3 };
 const u32 UNIT_LIST = ra(0x8010C230u);               // the teams' units, namespace game_list
-const u32 FIRST_UNIT_PLACE = ra(0x80110058u);        // where they are, when the battle has no more than the game's own
 const u32 SCENERY = ra(0x800BB40Cu);                 // -> the first thing of the scenery,
 const u32 SCENERY_COUNT = ra(0x800BE000u);           // and how many there are, s16
 const u32 OPEN_LEAST_X = ra(0x800BE008u), OPEN_LEAST_Z = ra(0x800BE010u);   // the part of the map that is in use now: only
@@ -61,9 +61,8 @@ u32 call_with(CPU* c, u32 routine, std::initializer_list<u32> arguments);   // t
 
 // Does something with each unit of the teams. A unit may leave the battle meanwhile
 template <class What> void for_each_unit(What what) {
-    const u32 first_place = units_moved() ? units_at() : FIRST_UNIT_PLACE;
-    for (u32 place = game_list::first(UNIT_LIST); place != game_list::END; place = game_list::next(UNIT_LIST, place))
-        what(first_place + place * unit::SIZE);
+    const UnitPlaces units = buddy_places();
+    for (u32 place = game_list::first(units.list); place != game_list::END; place = units.next(place)) what(units.at(place));
 }
 
 // The scenery, thing after thing: for (const u32 one : AllScenery())

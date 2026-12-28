@@ -4,12 +4,15 @@
 #pragma once
 #include "game_records.h"
 #include "region.h"
+#include "tbmap.h"
 
 inline constexpr u32 TEAM_TABLE = PORT_RAM + 0xFC000;   // in memory of the port's own: up to 8 KB
-inline constexpr u32 TEAM_PLACES = 8;                // the teams first, then the level's groups of units
 inline constexpr u32 TEAMS_BY_GAME = 4, MOST_TEAMS = 6;   // in a battle: the game's own four, or with the port's (six.cpp)
+// The teams first, then the level's groups of units: a place for all that a level is let through with
+inline constexpr u32 TEAM_PLACES = MOST_TEAMS + tbmap::MOST_GROUPS;
 
 static_assert(TEAM_PLACES * team::SIZE <= 0x2000);
+static_assert(team::ALLY_PLACES >= TEAM_PLACES, "a team cannot know all the others: the game's lists do not look whether they are full");
 
 inline constexpr u32 team_at(u32 number) { return TEAM_TABLE + number * team::SIZE; }
 

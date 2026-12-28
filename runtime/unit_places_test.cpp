@@ -44,12 +44,23 @@ template <UnitPlaces (*units)()> void one_place_free_at_least(RoutineCase& test)
     put_in_use(test, units(), test.random(units().count));
 }
 
+// Of those that wait to come back something is noted, and it must still be there after another joins them
+void a_place_to_wait(RoutineCase& test) {
+    constexpr u32 TYPES = 62;
+    const UnitPlaces waiting = return_places();
+    for (u32 one : put_in_use(test, waiting, test.random(waiting.count))) {
+        set(test, unit_return::type, one, 1 + test.random(TYPES - 1));
+        set(test, unit_return::when, one, test.random(1000));
+        set(test, unit_return::team, one, test.random(TEAM_PLACES));
+    }
+}
+
 // Its type may come back after some time, and there is a place to wait for that
 template <UnitPlaces (*units)()> void one_that_is_gone(RoutineCase& test) {
     any_in_use<units>(test);
     const u32 one = g_cpu.r[4];
     if (!one) return test.skip();
-    one_place_free_at_least<return_places>(test);
+    a_place_to_wait(test);
     const std::vector<u32> buddies = units_in_battle();
     if (buddies.empty()) return test.skip();
     const u32 like = test.pick(buddies), type = unit::type(like);
@@ -108,7 +119,7 @@ const RoutineTests tests(OURS_UNITS, {
     {"units_place_for_buddy", ra(0x800E3650u), ANSWERS, one_place_free_at_least<buddy_places>},
     {"units_place_for_animal", ra(0x800E36A4u), ANSWERS, one_place_free_at_least<animal_unit_places>},
     {"units_place_for_placed", ra(0x800E36E8u), ANSWERS, one_place_free_at_least<placed_unit_places>},
-    {"units_place_for_return", ra(0x800E3734u), ANSWERS, one_place_free_at_least<return_places>},
+    {"units_place_for_return", ra(0x800E3734u), ANSWERS, a_place_to_wait},
     {"units_buddy_is_gone", ra(0x800E3770u), NO_ANSWER, one_that_is_gone<buddy_places>},
     {"units_animal_is_gone", ra(0x800E3798u), NO_ANSWER, one_that_is_gone<animal_unit_places>},
     {"units_placed_is_gone", ra(0x800E382Cu), NO_ANSWER, one_that_is_gone<placed_unit_places>},
