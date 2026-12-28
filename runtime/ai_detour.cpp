@@ -6,6 +6,7 @@
 // much larger as the buddy is wide. The same for one that stands still because each plan it makes only leads to another:
 // the game's ways round a thing and along a cliff can put the next goal where the buddy already is.
 // Only integers and the game's memory: every peer of an online match finds the same way.
+#include "game_records.h"
 #include "rec.h"
 #include "region.h"
 #include <algorithm>
@@ -21,7 +22,6 @@ const u32 LIST_SCENERY = 6, LIST_LINES = 9;               // those the game's ra
 const u32 LINE_SHAPES = ra(0x800BFED8u);                  // -> the .CL2's shapes, 20 bytes each, their corners first
 const u32 VERTICES = ra(0x800BB3E4u);                     // -> the ground's corners, 8 bytes each, their height (down) first
 const u32 TILES = ra(0x800BB3F4u);                        // -> the ground's tiles, 16 bytes each
-const u32 UNIT_TOUCHED = 180, UNIT_TARGET = 288 + 204;    // the thing it bumps into, the crate it goes for
 const u32 THING_BODY = 104;
 const s32 CELL = 128, HALF = 32, SIDE = 2 * HALF + 1;     // 4096 units each way, 8 tiles
 const s32 HOP = 768;         // what is taller than this above the buddy can't be hopped over (as in GAME 800D0528)
@@ -144,8 +144,8 @@ void fill(u32 unit) {
             for (u32 o = mem_read32(lists + 4 * LIST_SCENERY); o; o = mem_read32(o + 88)) mark_thing(o, y);
             for (u32 l = mem_read32(lists + 4 * LIST_LINES); l; l = mem_read32(l)) mark_line(mem_read32(l + 12));
         }
-    const u32 touched = mem_read32(unit + UNIT_TOUCHED);
-    if (touched && touched != mem_read32(unit + UNIT_TARGET)) mark_thing(touched, y);
+    const u32 touched = unit::touched(unit);
+    if (touched && touched != unit::goal_crate(unit)) mark_thing(touched, y);
 }
 
 // what a step to a cell costs, times what the same step costs in the open; 0: it can't be taken
