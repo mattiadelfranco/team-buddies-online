@@ -104,10 +104,8 @@ static Patch k_patches[] = {
     {"ENG", 0x800A49B8u, "0x2u", "(g_six ? 0x6u : 0x2u)"},
     {"ENG", 0x800A49D0u, "mem_write32(", "if (!g_six) mem_write32("},
     // loops over players, cameras, views and kill rows
-    {"ENG", 0x8009F690u, "0x4u", "(g_six ? 0x6u : 0x4u)"},
     {"ENG", 0x800A0B5Cu, "0x3u", "(g_six ? 0x5u : 0x3u)"},
     {"ENG", 0x800A1C90u, "0x4u", "(g_six ? 0x6u : 0x4u)"},
-    {"ENG", 0x800ACCD8u, "0x2Du", "(g_six ? 0x3Fu : 0x2Du)"},
     {"ENG", 0x800A7278u, "0x4u", "(g_six ? 0x6u : 0x4u)"},
     {"ENG", 0x8007A8F4u, "< 4)", "< (g_six ? 6 : 4))"},
     {"ENG", 0x8007A970u, "< 4)", "< (g_six ? 6 : 4))"},
@@ -343,13 +341,9 @@ static Patch k_patches[] = {
     {"MNU", 0x800C6160u, "+ 4u", "+ (c->r[18] == 2u ? 8u : 4u)"},
     // a turret built from crates (turret_kit.cpp): a kit is drawn as the turret in small
     {"ENG", 0x800998E8u, nullptr, "if (turret_kit_draw(c)) goto L_80099974;"},
-    // and the toys after the 18 places of the battle's list, theirs and the hidden crates' (battle_toys.cpp): found, loaded
+    // and the toys after the 18 places of the battle's list, theirs and the hidden crates' (battle_toys.cpp): found, given a type
     {"ENG", 0x80074200u, "c->r[2]", "battle_toy(c->r[2])"},
     {"ENG", 0x800742ACu, "0x12u", "0x12u + battle_toys_more()"},
-    {"ENG", 0x800A41B8u, "c->r[2]", "battle_toy(c->r[2])"},
-    {"ENG", 0x800A41FCu, "0x12u", "0x12u + battle_toys_more()"},
-    {"ENG", 0x800A42FCu, "c->r[2]", "battle_toy(c->r[2])"},
-    {"ENG", 0x800A4350u, "0x12u", "0x12u + battle_toys_more()"},
     {"GAME", 0x800E2CECu, "0x11u", "0x11u + battle_toys_more()"},
     {"GAME", 0x800E2D18u, "c->r[2]", "battle_toy(c->r[2])"},
     {"GAME", 0x800E3F44u, "0x11u", "0x11u + battle_toys_more()"},
@@ -429,7 +423,6 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn(c);"},
     {"ENG", 0x8007B2A0u, "if (g_six) six_kill_reset();"},
     {"ENG", 0x800A4568u, "if (g_six) six_humans(c);"},
-    {"ENG", 0x800A4CECu, "if (g_six) six_pad_index(c);"},
     // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
     {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
     {"GAME", 0x800F09E0u, "if (g_six && six_not_over(c)) return;"}, // a Death Match ends with one team left
