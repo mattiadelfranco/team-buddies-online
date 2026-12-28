@@ -43,7 +43,6 @@ const u32 ROUTINE_FILL = ra(0x80079F40u);
 const u32 ROUTINE_ADD_FIRST_UNIT = ra(0x80070970u);
 const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
 const u32 ROUTINE_FIND_TOY = ra(0x80074584u);        // (toy::kind, which of that kind) -> the toy (toy), 0 none
-const u32 PAD_COUNT = ra(0x8011669Cu);
 const u32 LIST_OF_CRATES = ra(0x8011603Cu);          // namespace game_list
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 STATE_TABLES = ra(0x80119968u);            // for each type of mind, -> its states
@@ -198,7 +197,7 @@ void begin_lone_team(CPU* c) {
 u32 draw_order(CPU* c) {
     if (!setup::has(MATCH_SETUP, battle_trait::SHUFFLED_TEAMS)) return 0;
     const u32 drawn = call_game(c, ROUTINE_RANDOM);
-    if (mem_read32(PAD_COUNT) < 4) return ORDERS_OF_TWO + 4 * (drawn & 1);
+    if (pads_in_battle() < 4) return ORDERS_OF_TWO + 4 * (drawn & 1);
     return ORDERS_OF_FOUR + 4 * (u32)((s32)drawn % 24);
 }
 
@@ -386,7 +385,7 @@ bool team_begin_battle(CPU* c) {
     }
     const u32 rows = file + first_units::ROWS, slots = rows + first_units::rows(file) * first_run::SIZE;
     const u32 units = slots + first_units::slots(file) * first_run::SIZE, row = rows + row_number * first_run::SIZE;
-    const u32 pads = mem_read32(PAD_COUNT);
+    const u32 pads = pads_in_battle();
     if (first_run::count(row) > pads) first_run::count.set(row, pads);
     mem_write32(TEAM_COUNT, first_run::count(row));
     call_game(c, ROUTINE_TAKE_PADS);

@@ -18,7 +18,6 @@ using Marks = std::vector<RadarMark>;
 const u32 BALLS = ra(0x80119590u), BALL_LIST = ra(0x80119574u);   // special crates, the ball is one
 const u32 VEHICLES = ra(0x80117EF4u), VEHICLE_LIST = ra(0x8011736Cu), VEHICLE_BYTES = ra(0x8011A38Cu);
 const u32 RULES = ra(0x8011A384u), RULE_LIST = ra(0x801197C0u);
-const u32 PAD_COUNT = ra(0x8011669Cu);
 const u32 SCENERY = ra(0x800BD900u);                 // -> the first of the scenery,
 const u32 SCENERY_COUNT = ra(0x800C04F4u);           // s16: and how much there is
 
@@ -147,7 +146,7 @@ bool is_in_tutorials_part(u32 a_pad) {
 }
 
 void add_bases(Marks& marks) {
-    for (u32 i = 0; i < mem_read32(PAD_COUNT); i++) {
+    for (u32 i = 0; i < pads_in_battle(); i++) {
         const u32 a_pad = pad_at(i);
         if (!is_a_teams(a_pad) || (setup::tutorial(MATCH_SETUP) && !is_in_tutorials_part(a_pad))) continue;
         const HdBlip::Kind kind = pad::off(a_pad) ? HdBlip::BASE_LOST : HdBlip::BASE;
@@ -184,7 +183,7 @@ Marks marks_of_map() {
         for_each_placed([&](u32 one) { marks.push_back(mark_of_placed(one)); });
     }
     if (setup::has(MATCH_SETUP, battle_trait::HELD_ZONES)) add_painted(marks);
-    for (u32 i = 0; i < mem_read32(PAD_COUNT); i++) {
+    for (u32 i = 0; i < pads_in_battle(); i++) {
         const u32 a_pad = pad_at(i);
         if (pad::team(a_pad)) marks.push_back({HdBlip::BASE, colour_of(pad::team(a_pad)), pad::x(a_pad), pad::z(a_pad), false});
     }

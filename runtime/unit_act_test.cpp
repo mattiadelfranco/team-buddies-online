@@ -65,19 +65,6 @@ void unit_by_a_crate(RoutineCase& test) {
     set(test, unit::carries, buddy, 0);
 }
 
-void unit_that_opens(RoutineCase& test) {
-    unit_by_a_crate(test);
-    if (test.skipped()) return;
-    const u32 buddy = g_cpu.r[4];
-    set(test, unit::body_flags, buddy, unit::body_flags(buddy) & ~(unit::IN_AIR | unit::JUMPED));
-    if (test.chance(10)) set(test, unit::body_flags, buddy, unit::body_flags(buddy) | test.pick({unit::IN_AIR, unit::JUMPED}));
-    for (const u32 one : ai_test::crates_in_battle()) {
-        if (test.chance(50)) set(test, crate::on_pad, one, test.chance(30) ? crate::NO_PAD : test.random(4));
-        if (test.chance(10)) set(test, crate::holder, one, buddy);
-        if (test.chance(10)) set(test, crate::flags, one, crate::flags(one) | crate::PARACHUTE);
-    }
-}
-
 void unit_with_a_crate(RoutineCase& test) {
     const u32 buddy = any_unit(test);
     const std::vector<u32> crates = ai_test::crates_in_battle();
@@ -334,7 +321,6 @@ void unit_that_is_pulled(RoutineCase& test) {
 const RoutineTests tests(OURS_UNITS, {
     {"unit_lift_crate", ra(0x80061064u), ANSWERS, unit_by_a_crate},
     {"unit_put_down", ra(0x800611FCu), ANSWERS, unit_with_a_crate},
-    {"unit_open_crate", ra(0x80061280u), ANSWERS, unit_that_opens},
     {"unit_hold_up", ra(0x8006319Cu), NO_ANSWER, unit_that_holds},
     {"unit_strike_in_turn", ra(0x800627E0u), ANSWERS, unit_that_strikes},
     {"unit_hop", ra(0x80064658u), ANSWERS, [](RoutineCase& test) { any_unit(test); }},

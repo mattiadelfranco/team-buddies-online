@@ -1,6 +1,7 @@
 // six.cpp - more than four players or teams in a match (switch g_six).
 //
-// The game has room for 8 teams and 8 bases, but only 4 players, cameras and views, and a map brings 2 to 4 bases.
+// The game has room for 8 teams, and the port's tables for 12 teams and bases (team_table.h, pad_table.h), but only 4
+// players, cameras and views, and a map brings 2 to 4 bases.
 // With g_six on, the recompiled code (recomp.cpp: k_patches, k_moves) uses larger copies of the short tables in RAM the
 // game never touches, loops over six where it looped over four, and calls the functions below. With g_six off the
 // game runs as it was written: nothing here is called and no address changes.
@@ -41,6 +42,7 @@
 #include "region.h"
 #include "psx.h"
 #include "platform_common.h"
+#include "pad_table.h"
 #include "team_table.h"
 #include <algorithm>
 #include <cctype>
@@ -66,7 +68,6 @@ const u32 GROUND = ra(0x800BB3F4u), FRAMES = ra(0x800BB3FCu), ANIMS = ra(0x800BB
 const u32 PADS = ra(0x8004A904u), PAD_STATUS = ra(0x8004A994u), PAD_FLAGS = ra(0x8004A98Cu);   // 16 bytes a pad; a byte a pad
 const u32 MATCH_STEP = ra(0x800BDF98u);   // how many steps of the battle there have been
 const u32 OBJECTS = ra(0x800BB40Cu), OBJECT_COUNT = ra(0x800BE000u), OBJECT_SIZE = 244, SECTIONS = ra(0x800BE004u), RECORDS = 0x8000C000u;
-const u32 BASE = ra(0x801166A0u), BASE_SIZE = 328;
 const u32 HEIGHTS = ra(0x800BB3E4u);   // the ground's vertices: 65 x 65, 8 bytes each, s16 +0 height
 const u32 UNITS = ra(0x8010C230u);   // the list of units (buddies and ghosts): u32 +4 in use
 int s_team_max = 0, s_team_max_map = -1;   // battle_pick: 0 none
@@ -278,7 +279,7 @@ int homes(int x, int z, Home* h, int* houses, int* like = nullptr, int* side = n
 u32 base_list(u32 low) { const u32 s = mem_read32(SECTIONS) + low; return s + mem_read32(s); }
 
 int s_zones, s_own_zones, s_like;   // the added drop zones of this level, the level's own, the one the added ones work as
-int s_houses, s_own_objects, s_home_of[8];   // the added houses of this level, the level's own objects, a base's house
+int s_houses, s_own_objects, s_home_of[PAD_PLACES];   // the added houses of this level, the level's own objects, a base's house
 u32 s_resume;
 s16 s_h0[65 * 65];   // map variant: the level's heights before the variant's (six_ground keeps the objects' height above
 bool s_h0_ok;        // the ground) and the map's own houses and flag poles that move: their object and where they were
@@ -785,7 +786,7 @@ void six_ground() {
 }
 // GAME 800E3214: the house (s4) and the flag pole (s6) the game found for base s3
 void six_house(CPU* c) {
-    const int k = c->r[19] < 8 ? s_home_of[c->r[19]] : -1;
+    const int k = c->r[19] < PAD_PLACES ? s_home_of[c->r[19]] : -1;
     if (k >= 0) { c->r[20] = object(s_own_objects + k * 2); c->r[22] = object(s_own_objects + k * 2 + 1); }
     else if (const MapVariant* v = variant(); v && c->r[19] < v->own && c->r[19] < 4) {   // the ones laid out for it
         const s16* p = v->idx[c->r[19]];
@@ -797,8 +798,8 @@ void six_house(CPU* c) {
 void six_bases(CPU* c) {
     const u32 a = c->r[21];
     const u32 n = mem_read32(a);
-    s16 p[8][4] = {};
-    for (u32 i = 0; i < n && i < 8; i++)
+    s16 p[PAD_PLACES][4] = {};
+    for (u32 i = 0; i < n && i < PAD_PLACES; i++)
         for (int k = 0; k < 4; k++) p[i][k] = (s16)mem_read16(a + 4 + i * 8 + k * 2);
     Home h[HOMES];
     int houses = 0;
@@ -807,12 +808,12 @@ void six_bases(CPU* c) {
         for (u32 i = 0; i < n && i < v->own && i < 6; i++) { p[i][0] = v->base[i][0]; p[i][1] = v->base[i][1]; }
     // a map without a row: the map's own bases in their order around the middle; an added base goes between two that
     // are next to each other (not two across the map: between those is the middle, the ball's spot in BOMB-BALL)
-    u32 ring[8] = {};
-    if (n && n <= 8) {
+    u32 ring[PAD_PLACES] = {};
+    if (n && n <= PAD_PLACES) {
         int cx = 0, cz = 0;
         for (u32 i = 0; i < n; i++) cx += p[i][0], cz += p[i][1];
         cx /= (int)n; cz /= (int)n;
-        int angle[8];
+        int angle[PAD_PLACES];
         for (u32 i = 0; i < n; i++) {   // an integer pseudo-angle (0..4096), the same on every machine
             const int dx = p[i][0] - cx, dz = p[i][1] - cz, s = (dx < 0 ? -dx : dx) + (dz < 0 ? -dz : dz);
             const int t = s ? dx * 1024 / s : 0;
@@ -832,7 +833,7 @@ void six_bases(CPU* c) {
         p[i][0] = (s16)x; p[i][1] = (s16)y; p[i][2] = p[i][3] = 512;
     }
     const u32 t = n > (u32)teams() ? n : (u32)teams();
-    for (int k = 0; k < s_houses && n + k < 8; k++) s_home_of[n + k] = k;
+    for (int k = 0; k < s_houses && n + k < PAD_PLACES; k++) s_home_of[n + k] = k;
     if (const char* w = getenv("TB_SIX_SWAP")) {
         const u32 f = (u32)atoi(w);
         for (u32 q = 0; q < 2 && n + q < t && f + q < n; q++) {
@@ -840,11 +841,11 @@ void six_bases(CPU* c) {
             s_home_of[f + q] = s_home_of[n + q]; s_home_of[n + q] = -1;
         }
     }
-    for (int i = 0; i < 8; i++)   // taken: the game gives a base the nearest free house
+    for (u32 i = 0; i < PAD_PLACES; i++)   // taken: the game gives a base the nearest free house
         if (s_home_of[i] >= 0)
-            for (int k = 0; k < 2; k++) mem_write32(object(s_own_objects + s_home_of[i] * 2 + k) + 188, BASE + (u32)i * BASE_SIZE);
+            for (int k = 0; k < 2; k++) scenery::base.set(object(s_own_objects + s_home_of[i] * 2 + k), pad_at(i));
     mem_write32(BASES, t);
-    for (u32 i = 0; i < t && i < 8; i++) {
+    for (u32 i = 0; i < t && i < PAD_PLACES; i++) {
         for (int k = 0; k < 4; k++) mem_write16(BASES + 4 + i * 8 + k * 2, (u16)p[i][k]);
         plog("six: base %u at %d,%d%s\n", i, p[i][0], p[i][1], i < n ? "" : " (added)");
         if (i >= n) { base_flat(p[i]); base_pad(i - n, p[0], p[i]); }
@@ -971,8 +972,8 @@ void six_perm(CPU* c) { c->r[21] = 0; }
 // Test harness, hidden runs only (TB_HIDDEN): TB_BASES=<number> draws with that seed instead, TB_BASES=2,0,1 gives
 // team 1 base 2, team 2 base 0, team 3 base 1 (a different base for every team, else it is drawn as usual).
 namespace {
-const u32 BASE_COUNT = ra(0x8011669Cu), TEAM_COUNT = ra(0x800BDFBCu);
-const u32 ORDER = 0x8000A1F0u;     // 8 bytes: team -> base, s5 of the loop
+const u32 TEAM_COUNT = ra(0x800BDFBCu);
+const u32 ORDER = 0x8000A1F0u;     // a byte for each of PAD_PLACES: team -> base, s5 of the loop
 const u32 NO_HOUSE = 0x8000A100u;  // what the loop colours for a base without a house or a flag pole (+70, +72)
 u32 s_no_house;                    // the bases that got NO_HOUSE (bit a base), for bases_online_end
 
@@ -986,9 +987,9 @@ bool forced(u32 bases, u32 teams, u8* order, u32* seed) {
     static const char* const e = hidden_run() ? getenv("TB_BASES") : nullptr;
     if (!e || !*e) return false;
     if (!strchr(e, ',')) { *seed = (u32)strtoul(e, nullptr, 10); return false; }
-    u8 o[8];   // order is only written when the whole list is good: the draw below needs it untouched
+    u8 o[PAD_PLACES];   // order is only written when the whole list is good: the draw below needs it untouched
     u32 n = 0, used = 0;
-    for (const char* s = e; *s && n < 8; n++) {
+    for (const char* s = e; *s && n < PAD_PLACES; n++) {
         char* end;
         const unsigned long b = strtoul(s, &end, 10);
         if (end == s || b >= bases || ((used >> b) & 1)) { n = 0; break; }
@@ -1009,7 +1010,7 @@ bool forced(u32 bases, u32 teams, u8* order, u32* seed) {
 
 // ENG 8006EC18, before the loop over the teams (v1 = their count)
 void bases_online(CPU* c) {
-    const u32 bases = mem_read32(BASE_COUNT), teams = mem_read32(TEAM_COUNT);
+    const u32 bases = pads_in_battle(), teams = mem_read32(TEAM_COUNT);
     s_no_house = 0;
     const bool level_order = pack_fixed_starts();
     if (!netplay_active()) {   // only for level_order
@@ -1017,12 +1018,12 @@ void bases_online(CPU* c) {
         plog("bases: %u teams, %u bases: the level's order\n", teams, bases);
         return;
     }
-    if (bases < 2 || bases > 8 || teams < 1 || teams > bases) {
+    if (bases < 2 || bases > PAD_PLACES || teams < 1 || teams > bases) {
         plog("bases: %u teams, %u bases: the game's own order\n", teams, bases);
         return;
     }
-    u8 order[8];
-    for (u32 i = 0; i < 8; i++) order[i] = (u8)i;
+    u8 order[PAD_PLACES];
+    for (u32 i = 0; i < PAD_PLACES; i++) order[i] = (u8)i;
     u32 seed = mix(netplay_frame() * 0x9E3779B1u + 0x7F4A7C15u);
     const bool fixed = level_order || forced(bases, teams, order, &seed);
     if (!fixed) {
@@ -1033,15 +1034,15 @@ void bases_online(CPU* c) {
             const u8 t = order[i]; order[i] = order[j]; order[j] = t;
         }
     }
-    for (u32 i = 0; i < 8; i++) mem_write8(ORDER + i, order[i]);
+    for (u32 i = 0; i < PAD_PLACES; i++) mem_write8(ORDER + i, order[i]);
     c->r[21] = ORDER;
-    char s[160];
+    char s[320];
     int n = 0;
-    for (u32 i = 0; i < teams && n < 120; i++) {
-        const u32 b = BASE + order[i] * BASE_SIZE;
-        n += snprintf(s + n, sizeof s - n, " %u:%u@%d,%d", i + 1, order[i], (s16)mem_read16(b + 184), (s16)mem_read16(b + 186));
-        for (u32 k = 312; k <= 316; k += 4)
-            if (!mem_read32(b + k)) { mem_write32(b + k, NO_HOUSE); s_no_house |= 1u << order[i]; }
+    for (u32 i = 0; i < teams && n < 280; i++) {
+        const u32 base = pad_at(order[i]);
+        n += snprintf(s + n, sizeof s - n, " %u:%u@%d,%d", i + 1, order[i], pad::x(base), pad::z(base));
+        for (const Field<u32>& thing : {pad::base_thing, pad::base_sign})
+            if (!thing(base)) { thing.set(base, NO_HOUSE); s_no_house |= 1u << order[i]; }
     }
     plog("bases: frame %u, %s %08X, %u of %u bases, team:base@x,z%s%s\n", netplay_frame(), level_order ? "the level's order" : fixed ? "TB_BASES" : "seed", seed,
          teams, bases, s, s_no_house ? " (some without a house)" : "");
@@ -1049,10 +1050,10 @@ void bases_online(CPU* c) {
 
 // ENG 8006ED48, after the loop: a base without a house or a flag pole has none again
 void bases_online_end(CPU*) {
-    for (u32 i = 0; i < 8; i++)
+    for (u32 i = 0; i < PAD_PLACES; i++)
         if ((s_no_house >> i) & 1)
-            for (u32 k = 312; k <= 316; k += 4)
-                if (mem_read32(BASE + i * BASE_SIZE + k) == NO_HOUSE) mem_write32(BASE + i * BASE_SIZE + k, 0);
+            for (const Field<u32>& thing : {pad::base_thing, pad::base_sign})
+                if (thing(pad_at(i)) == NO_HOUSE) thing.set(pad_at(i), 0);
     s_no_house = 0;
 }
 

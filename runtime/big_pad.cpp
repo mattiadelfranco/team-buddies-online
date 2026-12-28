@@ -9,6 +9,7 @@
 #include <cstring>
 #include <vector>
 #include "game_records.h"
+#include "pad_table.h"
 #include "psx.h"
 #include "rec.h"
 #include "region.h"
@@ -24,7 +25,7 @@ const u32 MORE_PLACES = NEW_PILES + MEGA;
 const u32 BIGGEST_OLD = 10;                              // the place of the toy of 2 x 2 x 2 crates
 const u32 MAX_BUDDIES = 12;                              // the toys of buddies the game's list of what to load has room for
 
-const u32 PADS = ra(0x801166A0u), PAD_COUNT = ra(0x8011669Cu), PAD_BYTES = 328, NO_PAD = 0xFACEFACEu;
+const u32 NO_PAD = 0xFACEFACEu;
 const u32 PAD_X = 184, PAD_Z = 186, PAD_W = 188, PAD_D = 190, PAD_GRID = 192, PAD_OFF = 308;
 const int SQUARE = 256, BIG = 3 * SQUARE, HALF = 128;
 const u32 FACING = 18, X = 8, Z = 12;   // of a unit; X and Z of a crate too
@@ -86,8 +87,8 @@ int beside(int v, int from, int to) {
 // where a crate let go at x, z comes to stand: a pad's square, or the ground's, which never half covers a pad
 void settle(int& x, int& z) {
     const int gx = ground_grid(x), gz = ground_grid(z);
-    for (u32 i = 0, n = mem_read32(PAD_COUNT); i < n; i++) {
-        const u32 pad = PADS + i * PAD_BYTES;
+    for (u32 i = 0, n = pads_in_battle(); i < n; i++) {
+        const u32 pad = pad_at(i);
         const int px = at16(pad + PAD_X), pz = at16(pad + PAD_Z);
         if (mem_read32(pad + PAD_OFF)) continue;
         const bool in_x = x >= px && x < px + BIG, in_z = z >= pz && z < pz + BIG;
@@ -206,7 +207,7 @@ bool big_pad_apart(u32 a, u32 b, u32 side) {
 // that go round a crate in the middle, say), they all become one: true, the pile is no more or has changed
 bool big_pad_join(CPU* c, u32 crate) {
     if (!big_pad() || (mem_read32(crate + FLAGS) & GOES)) return false;
-    const u32 pad = PADS + mem_read32(crate + ON_PAD) * PAD_BYTES;
+    const u32 pad = pad_at(mem_read32(crate + ON_PAD));
     const Pile p = pile_at(crate);
     std::vector<u32> crates, all;
     Pile b{};
