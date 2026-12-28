@@ -3,6 +3,7 @@
 //
 // The routines that write a model's faces are hooked (hd_source.cpp): which model it is (by a hash of its data), the
 // matrix it is seen with, the light, the palette. The buddies are hd_buddy.cpp's.
+#include "buddy_pose.h"
 #include "hd_buddy.h"
 #include "hd_kept.h"
 #include "hd_world.h"
@@ -139,6 +140,7 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) 
     auto half = [](u32 reg, int k) { const u32 w = gte_read_ctrl(reg + (u32)k / 2); return (double)(s16)(k & 1 ? w >> 16 : w); };
     for (int k = 0; k < 9; k++) s.m[k / 3][k % 3] = half(0, k) / 4096;
     for (int k = 0; k < 3; k++) s.at[k] = gte_fine_tr(k);
+    buddy_pose(buddy, s.m, s.at);
     s.light = unit({(float)half(8, 0), (float)half(8, 1), (float)half(8, 2)});
     s.ox = (float)((s32)gte_read_ctrl(24) / 65536.0); s.oy = (float)((s32)gte_read_ctrl(25) / 65536.0);
     s.h = (float)(gte_read_ctrl(26) & 0xFFFF);

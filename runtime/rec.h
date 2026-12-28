@@ -594,6 +594,18 @@ REC_API void weapon_set_toys(CPU* c);        // ENG 80073FE4
 REC_API void weapon_set_names_end(CPU* c);   // the end of ENG 800742E8
 REC_API void weapon_set_sound(CPU* c);    // SYS 8004033C
 REC_API void weapon_set_sound_load(CPU* c);   // SYS 8003F8A0
+// vehicles beside the disc's 84 (vehicle_set.cpp): their types' addresses in the battle, and the row one is made from
+const u32 VEHICLES_DISC = 84, VEHICLES_NEW = 64;
+const u32 VEHICLE_TYPES = PORT_RAM + 0x72000, VEHICLE_ROW = VEHICLE_TYPES + 4 * VEHICLES_NEW;   // 64 words, then 44
+REC_API u32 vehicle_count();                         // 84 and the new ones
+REC_API u32 vehicle_like(u32 number);                // the disc's vehicle it is made from; itself for the disc's
+REC_API u32 vehicle_folder(u32 folder);              // a model's folder in BUDDIES.DAT, for a new one that of the vehicle it is like
+REC_API u32 vehicle_slot(u32 slot, u32 table);       // where a type's address is, from its place in the game's table
+REC_API u32 vehicle_number(u32 type);                // a type's own number: its +300 is that of the vehicle it is like
+REC_API void vehicle_types_clear();                  // GAME 800F6B44
+REC_API void vehicle_row(CPU* c);                    // GAME 800F6E58
+REC_API u32 vehicle_toy(u32 number);                 // ... whose toy the type names: its own if it has one
+REC_API void vehicle_sounds(CPU* c);                 // SYS 8003F6BC
 REC_API void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)
 REC_API u32 extra_type(u32 file, u32 type);
 REC_API u32 extra_last(u32 type);

@@ -17,6 +17,9 @@
   also give a weapon **its own colours** and **its own 3D model** (`tools/hd_arm_obj.py` makes one from an OBJ file). Sets are played with the **HD graphics** only: the launcher asks to turn them
   on before such a battle (also when the game runs with the software renderer, without a restart), and an online room starts once every player has them on. No page in the launcher yet. Online: every player needs
   this version.
+- **Buddy packs** (`.tbbuddy`, docs/TBBUDDY_FORMAT.md): a file with animations of your own for how Buddies stand, walk, jump, kick or
+  celebrate, for all kinds or some, seen with the **HD graphics** (`buddy_pack` in `teambuddies.ini`). They change the picture only, on
+  your PC: battles play out the same, also online. No page in the launcher yet.
 
 ### Changed
 - **Discord status**: it says *Team Buddies Online*, starts when the launcher opens and tells an online room, Offline Battle and Story
