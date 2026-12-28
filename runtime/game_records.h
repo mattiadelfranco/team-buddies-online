@@ -50,16 +50,25 @@ namespace unit {
 inline constexpr u32 SIZE = 932;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its type
 inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
+inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
 inline constexpr Field<s16> facing{18};           // the angle it looks at
 inline constexpr Field<s16> facing_wanted{22};    // the angle it is turning to, a step at a time; aiming sets both at once
-inline constexpr Field<s16> speed_x{52};          // the speed of its own legs and of its jump
+inline constexpr Field<s16> speed_x{52};          // its speed: in a step it goes a 64th of this
 inline constexpr Field<s16> speed_y{54};
 inline constexpr Field<s16> speed_z{56};
 inline constexpr Field<u16> walk_angle{62};       // the angle it walks at: while it aims, not the one it looks at
-inline constexpr Field<u32> body_flags{80};       // how it stands: IN_AIR, JUMPED, ON_THING (on a crate or a vehicle)
-inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04, ON_THING = 0x40;
-inline constexpr u32 IN_ICE = 0x400;              // of body_flags: frozen in a block of ice
+inline constexpr Field<s16> pace{68};             // how fast it really went along walk_angle in its last step
+inline constexpr Field<u16> list_place{74};       // its place in the game's list of units
+inline constexpr Field<u32> body_flags{80};       // how it stands and moves:
+inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04;
+inline constexpr u32 ON_THING = 0x40;             // on a crate or a vehicle
+inline constexpr u32 MOVED = 0x80;                // its last step took it somewhere
+inline constexpr u32 SPUN = 0x200;                // stunned, it turns round by itself
+inline constexpr u32 IN_ICE = 0x400;              // frozen in a block of ice
+inline constexpr u32 KNOCKED_OFF = 0x800;         // a blow threw it off its feet
+inline constexpr u32 PLANTED = 0x20000;           // kept on its spot
+inline constexpr u32 LAUNCHED = 0x40000;          // on its way back from a place it cannot be in; its legs do nothing
 inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure::bones)
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<s16> life{176};            // how much it has when unhurt
@@ -71,7 +80,12 @@ inline constexpr u32 KEEP_PUSH = 0x04;
 inline constexpr Field<s16> facing_sine{256};     // of its facing, 4096 = 1
 inline constexpr Field<s16> facing_cosine{258};
 inline constexpr Field<u32> state_flags{264};     // SLIDING: on a slope too steep to stand on; GONE: dead or dying, the game passes over it
-inline constexpr u32 SLIDING = 0x80, DYING = 0x100, GONE = 0x300, QUICK = 0x08000000; // QUICK: a quarter faster
+inline constexpr u32 SLIDING = 0x80, GONE = 0x300;
+inline constexpr u32 DYING = 0x100, REMOVED = 0x200; // the two of GONE: it plays its end; its place in the list is to be freed
+inline constexpr u32 CAUGHT = 0x2000;             // another unit holds it up
+inline constexpr u32 STUNNED = 0x04000000;        // too many blows
+inline constexpr u32 QUICK = 0x08000000;          // a quarter faster
+inline constexpr u32 STEPLESS = 0x10000000;       // takes no step of its own; nothing in the battle's code sets it
 inline constexpr Field<u16> thrown_x{276};        // a speed given from outside, added to its own at its next step
 inline constexpr Field<u16> thrown_y{278};
 inline constexpr Field<u16> thrown_z{280};
@@ -94,7 +108,7 @@ inline constexpr Field<u16> grip{672};            // how that ground takes it: h
 inline constexpr Field<u16> push_share{674};      // and how much is left of its push, of its brakes
 inline constexpr Field<u16> brake_share{676};     // and of its top speed, of 4096
 inline constexpr Field<u16> top_share{678};
-inline constexpr Field<s16> slope_x{688};         // the ground's normal under it, pointing down
+inline constexpr Field<s16> slope_x{688};         // the ground's normal under it, away from the ground
 inline constexpr Field<s16> slope_y{690};
 inline constexpr Field<s16> slope_z{692};
 inline constexpr Field<s16> frame{708};           // the frame of its animation that is shown
@@ -109,6 +123,7 @@ inline constexpr Field<u32> team{792};            // -> its team
 inline constexpr Field<u32> vehicle{808};         // -> the vehicle it is in, 0 on foot
 inline constexpr Field<s16> powerup{820};         // the power-up it has, as its toy's number
 inline constexpr Field<u16> powerup_ticks{822};   // how long that power-up still lasts, in steps of the rules
+inline constexpr Field<u32> struck_by{856};       // -> the team of the last that hit it, for the count of who killed whom
 }
 
 // ------------------------------------------------------------------ a type of unit
@@ -141,6 +156,7 @@ inline constexpr Field<u16> top_speed_carrying{12}; // with a crate or a caught 
 inline constexpr Field<u16> top_speed_heavy{16};  // with a heavy crate
 inline constexpr Field<s16> jump{20};             // how hard it jumps
 inline constexpr Field<u16> push{24};             // how fast it gathers speed
+inline constexpr Field<u16> brake{26};            // how fast it loses it
 inline constexpr Field<u16> turn{28};             // the most it turns in a step
 inline constexpr Field<u16> swing_kept{30};       // how much of a swing up and down is left a step later, of 4096
 }
@@ -179,6 +195,7 @@ inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matri
 inline constexpr Field<u32> state{80};
 inline constexpr u32 CARRIED = 0x8;               // a unit holds it
 inline constexpr u32 GONE = 0x1000;               // it is being removed
+inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure::bones)
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<u32> flags{184};
 inline constexpr u32 PUT_ON_PAD = 0x1, JOINED = 0x2;
