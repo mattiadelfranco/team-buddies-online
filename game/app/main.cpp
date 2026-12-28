@@ -236,7 +236,7 @@ int main(int argc, char** argv) {
     discord_start(argc, argv);
 
     pad_tape_args(argc, argv);
-    quick_battle_args(argc, argv); // --battle-now: a battle on this PC (battle_start.cpp)
+    quick_battle_args(argc, argv); // --battle-now: a battle on this PC (offline_battle.cpp)
     platform_restart_hide();       // only the story shows the logos and the movies
     power_on(exe);
     plog("starting game\n");

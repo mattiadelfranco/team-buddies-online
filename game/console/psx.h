@@ -498,7 +498,7 @@ struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, c
 // What hits a team's buddies does 1 / (stars + 1) of its damage, a point at least (ENG 8005B54C)
 const int STARS_END = 46656;
 inline int team_star(u32 stars, int team) { while (team-- > 0) stars /= 6; return (int)(stars % 6); }
-// --battle-now (battle_start.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
+// --battle-now (offline_battle.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
 // asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id (cdrom.cpp); type 0-3 (Death Match,
 // Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-5 (0 only with
 // two players or more; no more than the map has bases for), -1 as many as the map holds; buddies, stars and more as in BattleSetup

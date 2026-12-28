@@ -62,7 +62,7 @@ static void sock_close(LinkSock s) { close(s); }
 #endif
 
 namespace {
-// --solo: the launcher's Offline Battle, a battle on this PC (battle_start.cpp: g_quick). Its state line is a room of one
+// --solo: the launcher's Offline Battle, a battle on this PC (offline_battle.cpp: g_quick). Its state line is a room of one
 // that can start, with the controllers plugged in (pads=N); "humans N" sets its players (1-4, as many as the
 // keyboard and the controllers can seat), "cpus N" the computer teams (-1: as many as the map holds), "start" the
 // battle (the window shows once it has loaded); when the battle is over the game ends, and the launcher's room starts another one.

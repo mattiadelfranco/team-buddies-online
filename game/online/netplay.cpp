@@ -2989,7 +2989,7 @@ void pass_pause(u32 out, u32 next) {
 
 // After a session ended by itself the game goes on offline. In a match the other players' pads stay plugged in with
 // nothing pressed: a pad that goes away stops the match (CONTROLLER REMOVED) until it is back, which it never is. This
-// machine's pad stays that of its own team. Once that match is over the machine starts again (battle_start.cpp), with the
+// machine's pad stays that of its own team. Once that match is over the machine starts again (offline_battle.cpp), with the
 // others unplugged and this machine as player 1.
 void keep_ghosts() {
     if (!s_ghosts) return;
@@ -3010,7 +3010,7 @@ void end_session(const char* why, const char* peer_why, u8 kind = BYE_LEFT) {
     if (peer_why) send_bye(peer_why, kind);
     else if (s_ref.on && s_active) ref_bye();   // no one left to tell but the server: it frees the room at once
     // between battles nothing would go on offline: this machine leaves too, as a player who left (the game restarts with its
-    // own settings and cards). In mid-battle it does when that is over (battle_start.cpp). The waiting screen says why
+    // own settings and cards). In mid-battle it does when that is over (offline_battle.cpp). The waiting screen says why
     const bool party = s_active && (session_arrives() || session_between_battles());
     if (s_active) s_ghosts = s_players;
     forget_saved_session();

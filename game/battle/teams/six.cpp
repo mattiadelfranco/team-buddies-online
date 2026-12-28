@@ -19,7 +19,7 @@
 // levels with that many, and no base is added; adding them (homes, the map variants) is left to the test harness below.
 // g_six must not change while a match runs: it is set at the machine reset that starts or ends an online session
 // (six_session), on with 5 or 6 players, or a battle on this PC with 5 to 12 teams, 1 to 4 players and computer teams
-// (six_offline, battle_start.cpp quick_resolve): there the players, their views and pads stay the game's own (s_mixed).
+// (six_offline, offline_battle.cpp quick_resolve): there the players, their views and pads stay the game's own (s_mixed).
 // Online with 2 to 4 players and computer teams, 5 to 12 teams in all, it is the same battle, but no reset lies before
 // the match: every machine turns g_six on as it begins, and off when it is over (six_online_teams).
 // With 5 or 6 players online: their pads are in a second multitap in port 2 (sio.cpp), pad slots 4 and 5.
@@ -363,7 +363,7 @@ void six_session(int players) {
     if (s_session) plog("six: a session of %d players\n", s_session);
 }
 
-// battle_start.cpp, a battle on this PC with more teams than the game has (0: it is over), before the machine
+// offline_battle.cpp, a battle on this PC with more teams than the game has (0: it is over), before the machine
 // reset that comes with it
 void six_offline(int teams) {
     s_mixed_next = more_than_the_game_has(teams) ? teams : 0;

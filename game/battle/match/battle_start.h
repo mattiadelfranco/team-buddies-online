@@ -1,5 +1,5 @@
 // battle_start.h - a battle begins without the game's menus (battle_start.cpp): what the battles of this PC and those of an
-// online session (session_battle.cpp) have in common.
+// online session have in common.
 #pragma once
 #include "battle_setup.h"
 #include "game/console/psx.h"
@@ -18,3 +18,4 @@ std::vector<BattleTeam> teams_of(int players, int computers, u32 stars);
 void next_frame(CPU* c);                             // the game stands still until the next vblank is over
 
 void session_battle_start(CPU* c);                   // in a session: waits for the battle of its host, then writes it
+void offline_battle_start(CPU* c);                   // on this PC: waits for the battle asked for (game/app/offline_battle.cpp)

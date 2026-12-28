@@ -100,6 +100,7 @@ void session_battle_start(CPU* c) {
     next_frame(c);                                   // from here on the frames are the session's own, with everyone's pads
     const int players = players_of_session();
     const BattleSetup battle = first ? netplay_battle() : wait_for_host(c, players);
+    waiting_screen_gone();
 
     s_now.players = players;
     s_now.battle = battle;
