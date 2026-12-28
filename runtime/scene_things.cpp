@@ -6,6 +6,7 @@
 #include "scene_drawing.h"
 #include "scene_dust.h"
 #include "scene_effects.h"
+#include "scene_figures.h"
 #include "scene_items.h"
 #include "scene_mesh_look.h"
 #include "scene_next_crate.h"
@@ -14,13 +15,14 @@
 namespace scene {
 
 bool port_draws(const Thing& thing) {
-    if (thing.kind == KIND_UNIT) return is_buddy(thing.at);
+    if (thing.kind == KIND_UNIT) return is_buddy(thing.at) || is_figure(thing.at);
     return thing.kind == KIND_CRATE || thing.kind == KIND_TOY || thing.kind == KIND_SHOT;
 }
 
 void add_things(const Scene& scene, Drawing& drawing) {
     forget_unseen_meshes();
     add_buddies(scene, drawing);
+    add_figures(scene, drawing);
     add_crates(scene, drawing);
     add_dust(scene, drawing);
     add_items(scene, drawing);

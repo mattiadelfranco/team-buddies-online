@@ -220,8 +220,7 @@ seconds.
 - A map has room for as many players as it has bases, computer teams included: 2 on Battle Hill, 4 at most on the
   game's other maps, up to 6 on a custom level with that many. A room takes a 5th and a 6th player only when its host has
   such a level, and starts only on a map with a base for everyone.
-- With 5 or 6 players every battle type can be played (Capture with two neutral teams instead of four). Players
-  5 and 6 have their own colours, and every team can have up to four buddies.
+- With 5 or 6 players every battle type can be played. Players 5 and 6 have their own colours.
 - The two boxes at the top right, left of your team's pods (where the game shows its build icon), give your team its
   build instructions with the mouse, as L2 does on the pad. The right one shows the game's picture of what the team
   builds now (a crate when nothing); a click opens a row of every picture the map has, and a click on one sets it

@@ -1,23 +1,13 @@
 // team_counts.cpp - what the battle counts for each team, and the awards the results give out of those numbers.
 // ENG 8007A8C4-8007B2A0, hooked in recomp/teams.inc. The records are team_count in game_records.h.
 #include "teams.h"
+#include <algorithm>
 
 using namespace team_count;
-
-// Where it is counted how many Buddies of `victim` a team has killed. The record holds four teams, the fifth and sixth
-// are elsewhere. In a battle of four a Buddy of one of the level's groups would be counted over what follows: the game
-// does not look, and has no such Buddies
-u32 kills_at(u32 team, u32 victim) {
-    if (!g_six || victim < TEAMS_BY_GAME) return kills.at(counts_of(team), victim);
-    constexpr u32 LATE_KILLS = 0x8000B300u, SIZE_OF_LATE = 8;    // six.cpp, KILLS
-    return LATE_KILLS + team * SIZE_OF_LATE + (victim - TEAMS_BY_GAME) * 2;
-}
 
 namespace {
 
 const u32 ROUTINE_ADD = ra(0x8007AA5Cu);             // team_count_up, below
-
-inline u32 most_teams() { return g_six ? MOST_TEAMS : TEAMS_BY_GAME; }
 
 void count_up(CPU* c, u32 team, u32 what) {
     c->r[6] = 1;
@@ -32,15 +22,15 @@ enum Award : u32 {
 constexpr s32 LEAST_SCORE = 5000;                    // an award goes only to a score above it
 
 struct Scores {
-    u32 of[AWARDS][MOST_TEAMS];                      // u32: the sums go round as the game's do, and are compared as s32
+    u32 of[AWARDS][TEAMS];                           // u32: the sums go round as the game's do, and are compared as s32
 };
 
 void score_team(Scores& scores, u32 team, u32 teams) {
     const u32 counts = counts_of(team);
     const auto how_many = [counts](Counted what) { return (u32)counted(counts, what); };
     u32 all_kills = 0;
-    for (u32 victim = 0; victim < teams; victim++) all_kills += mem_read16(kills_at(team, victim));
-    const u32 kills_of_own = mem_read16(kills_at(team, team)), kills_of_others = all_kills - kills_of_own;
+    for (u32 victim = 0; victim < teams; victim++) all_kills += kills(counts, victim);
+    const u32 kills_of_own = kills(counts, team), kills_of_others = all_kills - kills_of_own;
 
     const u32 harms_its_own = 400 * how_many(HARM_TO_OWN_SIDE) + 2000 * kills_of_own;
     scores.of[HARMS_ITS_OWN][team] = harms_its_own;
@@ -86,14 +76,14 @@ bool team_count_death(CPU* c) {
     const u32 dead = c->r[4], killer = c->r[5];
     if (!dead) return true;
     const u32 victim = team::number(unit::team(dead));
-    if (victim < most_teams()) {
+    if (victim < TEAMS) {
         const u32 counts = counts_of(victim);
         counted.set(counts, LOST, (u16)(counted(counts, LOST) + 1));
     }
     if (!killer) return true;
     if (call_own(c, dead, own_routine::SORT) == SORT_BUDDY) {
         const u32 by = team::number(killer);
-        if (by < most_teams()) mem_write16(kills_at(by, victim), (u16)(mem_read16(kills_at(by, victim)) + 1));
+        if (by < TEAMS && victim < TEAMS) kills.set(counts_of(by), victim, (u16)(kills(counts_of(by), victim) + 1));
     } else {
         const bool ghost = call_own(c, dead, own_routine::SORT) == thing::GHOST;
         count_up(c, killer, ghost ? GHOSTS_KILLED : OTHERS_KILLED);
@@ -111,7 +101,7 @@ bool team_count_wreck(CPU* c) {
 // the longest counts
 bool team_count_up(CPU* c) {
     const u32 a_team = c->r[4], what = c->r[5], how_many = c->r[6];
-    if (!a_team || team::number(a_team) >= most_teams()) return true;
+    if (!a_team || team::number(a_team) >= TEAMS) return true;
     const u32 counts = counts_of(team::number(a_team)), before = counted(counts, what);
     const u32 longest = (s32)how_many < (s32)before ? before : how_many;
     counted.set(counts, what, (u16)(what == LONGEST_LIFE ? longest : before + how_many));
@@ -131,7 +121,7 @@ bool team_count_order(CPU* c) {
 // ENG 8007AB94 (how many teams), as the battle is over: each team's awards for the results. Three are given, each to the
 // highest score that is left; a mission has none
 bool team_give_awards(CPU* c) {
-    const u32 teams = c->r[4] < most_teams() ? c->r[4] : most_teams();
+    const u32 teams = std::min(c->r[4], TEAMS);
     if (teams < 2 || setup::has(MATCH_SETUP, battle_trait::IS_MISSION)) return true;
     Scores scores = {};
     for (u32 team = 0; team < teams; team++) {
@@ -145,11 +135,10 @@ bool team_give_awards(CPU* c) {
 
 // ENG 8007B2A0: nothing counted and no awards, as a battle starts
 bool team_counts_begin(CPU*) {
-    if (g_six) six_kill_reset();
-    for (u32 team = 0; team < most_teams(); team++) {
+    for (u32 team = 0; team < TEAMS; team++) {
         const u32 counts = counts_of(team);
         for (u32 what = 0; what < COUNTED_THINGS; what++) counted.set(counts, what, 0);
-        for (u32 victim = 0; victim < TEAMS_BY_GAME; victim++) kills.set(counts, victim, 0);
+        for (u32 victim = 0; victim < TEAMS; victim++) kills.set(counts, victim, 0);
         for (u32 place = 0; place < AWARD_PLACES; place++) awards.set(counts, place, NO_AWARD);
     }
     return true;
