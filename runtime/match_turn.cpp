@@ -42,11 +42,10 @@ const u32 ROUTINE_RULES = ra(0x800A6A8Cu);           // (): one step of them
 const u32 ROUTINE_PICTURE = ra(0x800A2EF0u);         // (): draws every view and waits for the screen
 const u32 ROUTINE_SOUNDS = ra(0x8003DEC4u);          // (): their step, sound_steps.cpp
 const u32 ROUTINE_MUTE_SOUNDS = ra(0x8003F35Cu);     // ()
-const u32 ROUTINE_TIME_LIMIT = ra(0x80043608u);      // () -> 1: the time is up. Near the end it makes the music hurry
 
 // ---- the music, from the disc
 const u32 ROUTINE_STOP_MUSIC = ra(0x8003E9CCu);      // ()
-const u32 ROUTINE_LOAD_MUSIC = ra(0x8003E7C0u);      // (its file's name, 0)
+const u32 ROUTINE_LOAD_MUSIC = ra(0x8003E7C0u);      // (its file's name, which of the lists of songs' lengths is this file's)
 const u32 ROUTINE_PLAY_MUSIC = ra(0x8003E838u);      // (which song of the file, 0)
 
 bool is_tutorial() { return setup::tutorial(MATCH_SETUP) != 0; }
@@ -99,6 +98,28 @@ void run_rules(CPU* c) {
     call_game(c, ROUTINE_MOVE_GROUND);
     if (is_map_with_lava()) call_game(c, ROUTINE_MAKE_BUBBLES);
     if (mem_read32(MATCH_STATE) != PAUSED) call_game(c, ROUTINE_RULES);
+}
+
+// ---------------------------------------------------------------- the time limit
+// SYS 80043608 did both at once. They are two here, for a turn that is played again counts and starts no music.
+
+// -> whether the time is up with this turn
+bool count_time() {
+    const s16 left = setup::turns_left(MATCH_SETUP);
+    if (left <= 0) return false;
+    setup::turns_left.set(MATCH_SETUP, (s16)(left - 1));
+    return left == 1;
+}
+
+// Shortly before the time is up the music is another one, which hurries
+void hurry_music(CPU* c) {
+    constexpr s16 TURNS_IT_LASTS = 400;
+    const u32 SONGS_OF_BATTLES = ra(0x8003A390u);    // the file's name
+    constexpr u32 LENGTHS_OF_BATTLES = 1, HURRIED_SONG = 3;
+    if (is_tutorial() || setup::turns_left(MATCH_SETUP) != TURNS_IT_LASTS) return;
+    call_game(c, ROUTINE_STOP_MUSIC);
+    call_game(c, ROUTINE_LOAD_MUSIC, SONGS_OF_BATTLES, LENGTHS_OF_BATTLES);
+    call_game(c, ROUTINE_PLAY_MUSIC, HURRIED_SONG);
 }
 
 // ---------------------------------------------------------------- the song after the end
@@ -216,12 +237,12 @@ bool results_were_seen(u32 turns) {
     return turns > RESULTS_MOST_TURNS || (turns > RESULTS_LEAST_TURNS && a_player_goes_on());
 }
 
-void leave_when_over(CPU* c) {
+void leave_when_over() {
     if (is_tutorial()) {
         if (battle_end::state(BATTLE_END) & battle_end::TUTORIAL_IS_DONE) go_to(LEAVING);
         return;
     }
-    const bool time_is_up = call_game(c, ROUTINE_TIME_LIMIT) == 1;
+    const bool time_is_up = count_time();
     if (time_is_up && !is_over()) set_end(battle_end::OVER | battle_end::TIME_IS_UP);
     if (!is_over()) return;
     const u16 turns = mem_read16(TURNS_SINCE_END) + 1;
@@ -257,7 +278,8 @@ void match_turn(CPU* c) {
     pause_if_asked(c);
     step_end_music(c);
     call_game(c, ROUTINE_SOUNDS);
-    leave_when_over(c);
+    leave_when_over();
+    hurry_music(c);
     c->r[2] = 0;
 }
 
@@ -279,5 +301,5 @@ void match_turn_rules(CPU* c, const GamePads& pads) {
     run_rules(c);
     picture_for_rules(c);
     sounds_count();
-    leave_when_over(c);
+    leave_when_over();
 }

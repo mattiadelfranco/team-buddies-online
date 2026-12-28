@@ -9,21 +9,21 @@ namespace {
 struct Range { u32 from, to; };                      // addresses; `to` is not in it
 
 // The random numbers' seed lies among the libraries' own words and is the battle's.
-constexpr u32 LIBRARIES = ra(0x80010000u), RANDOM_SEED = ra(0x80013EE0u), LIBRARIES_END = ra(0x80038F80u);
+constexpr u32 LIBRARIES_END = ra(0x80038F80u), RANDOM_SEED = ra(0x80013EE0u);
 
 constexpr Range MACHINE[] = {
-    {0x80000000u, 0x8000A000u},                      // the console's kernel; six.cpp keeps things of the battle after it
-    {LIBRARIES, RANDOM_SEED},
+    {0x80000000u, SIX_UNITS},                        // the console's kernel. Six teams have their units and more after it
+    {0x8000D000u, RANDOM_SEED},                      // the stack of the interrupts (bios.cpp), and from 80010000 the libraries
     {RANDOM_SEED + 4, LIBRARIES_END},
-    {ra(0x80043D0Cu), ra(0x80043D0Cu) + 4},          // times of the vblanks and of the pictures
-    {ra(0x80048A4Cu), ra(0x80048A4Cu) + 8},
-    {ra(0x80048A80u), ra(0x80048A80u) + 4},
-    // the drawing, measured for the scene and for the HUD: the edges are wider than what is written
-    {ra(0x80049050u), ra(0x80049200u)},              // the two pictures: their state, where the next command goes
-    {ra(0x8004D950u), ra(0x8004FA00u)},              // lists of what is drawn
-    {ra(0x800514B4u), ra(0x800514BCu)},
-    {ra(0x80051940u), ra(0x80051960u)},              // letters and figures
-    {ra(0x8011A000u), ra(0x80168000u)},              // the drawing commands of both pictures
+    {ra(0x80043CFCu), ra(0x80043D10u)},              // which of the two pictures is being made, and where its commands begin
+    {ra(0x800478FCu), ra(0x80047900u)},              // the music: how long the songs of its file are,
+    {ra(0x80047960u), ra(0x80047972u)},              // what the CD was asked for, and what it answered
+    {ra(0x80048A48u), ra(0x80048A84u)},
+    {ra(0x8004A658u), ra(0x8004A65Au)},              // how long the song is when its file does not say
+    {ra(0x80049050u), ra(0x80049198u)},              // the two pictures: their state, where the next command goes, the vblanks
+    {ra(0x8004CCD8u), ra(0x8004CD2Cu)},              // the pads as they answer, and what their motors are told
+    {ra(0x8004CEB8u), ra(0x8004CED8u)},              // which pads there are
+    {ra(0x8004D950u), ra(0x80051954u)},              // the drawing commands put in order, 2048 rows of them
 };
 
 // What the game itself uses in a battle on any map of its own (ours_check.cpp)
@@ -35,9 +35,23 @@ constexpr Range STACK_AND_PORT = {PORT_RAM - STACK_BYTES, 0x80000000u + RAM_BYTE
 // The panels of a view count up to the numbers they show, and its big word how long it has been there: the picture does it
 Range counted_by_picture(u32 a_view) { return {a_view + view::PANELS, a_view + view::SIZE}; }
 
+// The drawing commands of both pictures, one after the other, in the space the game took for them when the battle was loaded
+Range drawing_commands() {
+    const u32 FIRST = ra(0x80043D00u), BYTES_OF_ONE = ra(0x80049084u), PICTURES = 2;
+    const u32 from = 0x80000000u | mem_read32(FIRST);
+    return {from, from + mem_read32(BYTES_OF_ONE) * PICTURES};
+}
+
+Range parachute_of(u32 a_crate) {
+    const u32 height = crate::parachute_y.at(a_crate);
+    return {height, height + (u32)sizeof(s16)};
+}
+
 std::vector<Range> machine_ranges() {
     std::vector<Range> ranges(std::begin(MACHINE), std::end(MACHINE));
+    ranges.push_back(drawing_commands());
     for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) ranges.push_back(counted_by_picture(view_at(i)));
+    for (u32 i = 0; i < crates_most(); i++) ranges.push_back(parachute_of(crates_at() + i * crate::SIZE));
     std::sort(ranges.begin(), ranges.end(), [](const Range& a, const Range& b) { return a.from < b.from; });
     return ranges;
 }

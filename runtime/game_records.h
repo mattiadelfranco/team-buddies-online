@@ -765,6 +765,7 @@ inline constexpr Field<u8> pad_y{201};
 inline constexpr Field<u8> pad_z{202};
 inline constexpr Field<u32> pad_square{200};      // the three in one word, pad_x the lowest byte
 inline constexpr Field<s16> landing_x{204};       // where its parachute takes it
+inline constexpr Field<s16> parachute_y{206};     // how high its parachute hangs: the picture works it out and only the picture asks
 inline constexpr Field<s16> landing_z{208};
 inline constexpr Field<u16> swing_angle{212};     // under its parachute it swings: where in the swing it is, 4096 to a round,
 inline constexpr Field<u16> swing{214};           // and how wide, less and less near the ground
@@ -1412,6 +1413,7 @@ inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(
 inline constexpr Field<u32> tutorial{20};         // not 0: two pads without bases and no mission, as the tutorial has
 inline constexpr Field<u32> story{28};            // not 0: the story is played: what is won is kept (progress), and on four of
                                                    // the maps the enemies of player 1 begin as units of another type
+inline constexpr Field<s16> turns_left{32};        // until the time is up, 0 when the battle has no limit
 inline constexpr Field<u32> all_points{36};       // not 0: points count too that no rule of the level gave
 inline constexpr Field<s16> points_limit{40};     // the points that win, below 0 none
 inline constexpr Fields<u16> colours{42, 4};      // the colour each of the first four teams plays with
