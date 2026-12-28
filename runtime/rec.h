@@ -92,7 +92,8 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // built with RECOMP_FLAGS=--clear-frames: every routine's place on the stack is then zeros when it starts.
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
-    OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8
+    OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8,
+    OURS_VIEW = 1 << 9
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
@@ -619,6 +620,17 @@ REC_API void bodies_follow(CPU* c);
 REC_API void bodies_follow_turned(CPU* c);
 }
 
+// OURS_VIEW: what a view takes in
+// its routines (recomp/view.inc, runtime/view_*.cpp):
+namespace view_ours {
+REC_API void set_matrices(CPU* c);
+REC_API void set_picture(CPU* c);
+REC_API void cut_to_screen(CPU* c);
+REC_API void set_sides(CPU* c);
+REC_API u32 ball_outside(CPU* c);
+REC_API void find_blocks_in_view(CPU* c);
+}
+
 // OURS_RULES: the step of a battle's rules and who has won
 // its routines (mode_rules.cpp, recomp/mode_rules.inc):
 REC_API void mode_condition(CPU* c);
@@ -916,23 +928,26 @@ REC_API extern u32 g_map_w, g_map_h;           // tiles
 #define MAP_TROW (g_map_w * 16u)
 #define MAP_BIG (g_map_w != 64u || g_map_h != 64u)
 #define MAP_NS (MAP_BW * MAP_BH)                // the objects' sectors, one a block (64)
-// On a map of another size the port keeps in its own RAM what the game holds in 64 bits or 64 records: the mask of
-// the blocks in view and the one of all views (8 words each: a block a bit, 32 / MAP_BW rows of blocks a word, the
-// game's own layout at 8 x 8), and the table of the sectors (108 bytes each, at the most 15 x 15)
-const u32 MAP_VIS = PORT_RAM + 0x40000, MAP_VIS_ALL = MAP_VIS + 32, MAP_SECT_BIG = PORT_RAM + 0x41000;
+// The blocks in view and those of all the views together (view_blocks.cpp): a bit a block, 32 / MAP_BW rows of blocks a
+// word. On a map of another size than 64 x 64 the table of the sectors is here too, 108 bytes each, at the most 15 x 15.
+constexpr u32 VIEW_BLOCK_WORDS = 8;
+const u32 VIEW_BLOCKS = PORT_RAM + 0x40000, VIEW_BLOCKS_OF_ALL = VIEW_BLOCKS + VIEW_BLOCK_WORDS * 4, MAP_SECT_BIG = PORT_RAM + 0x41000;
 REC_API void map_size_level(CPU* c);
 REC_API void map_size_reset();
-REC_API u32 map_vis_words();
-REC_API u32 map_vis_rows(u32 z);
-REC_API u32 map_vis_any();
-REC_API void map_vis_union();
-REC_API void map_vis_clear();
-REC_API void map_vis_restore();
-REC_API u32 map_vis_count();
-REC_API u32 map_vis_nth(u32 n);
-REC_API u32 map_vis_point(u32 place);
 REC_API void map_ray_reset();
 REC_API bool map_ray_seen(u32 sector);
+namespace view_blocks {
+REC_API u32 words();               // how many this map takes
+REC_API u32 rows_from(u32 z);      // how many rows of blocks the word has that begins at this z
+REC_API bool any();                // whether one is in view
+REC_API u32 count();
+REC_API u32 number_of(u32 which);  // the which-th of those in view, from 0: its row * MAP_BW + its column
+REC_API bool holds(u32 place);     // whether the block of the position at this address is in view
+REC_API void set_each(bool seen);
+REC_API void forget_all_views();   // the picture begins,
+REC_API void add_to_all_views();   // a view's blocks were found,
+REC_API void give_all_views();     // and the last view is done: from here on those of all of them are in view
+}
 // the difference of two places, which the game's code cuts to 16 bits: a 64 x 64 map is 32768 units wide and it fits;
 // on a bigger one two places can be further apart, and the difference is held at the most 16 bits take, so that
 // what is far stays far, on the right side

@@ -347,8 +347,16 @@ inline constexpr Field<u32> picture{0}, camera{4}, view{8};   // -> its part of 
 // That part of the screen
 namespace view_picture {
 inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
+inline constexpr Field<s16> shown_left{8}, shown_top{10}, shown_wide{12}, shown_high{14};   // what of it is on the screen
+inline constexpr Field<u32> shown_size{12};       // the last two at once
+inline constexpr Field<s16> angle_across{16}, angle_down{18};   // how wide and how high the camera sees
+inline constexpr Field<u32> distance{20};         // from the eye to the picture, in pixels
+inline constexpr Field<u32> flags{24};
+inline constexpr u32 OFF_SCREEN = 0x1;            // nothing of it is on the screen
 }
 namespace camera {
+inline constexpr u32 POSITION = 0;                // where its eye is
+inline constexpr Fields<s16> angles{8, 3};
 inline constexpr Field<u32> angle{60};              // which of the VIEWS it is seen from, one after the other as its player asks
 inline constexpr u32 VIEWS = 8;
 inline constexpr Field<u32> mode{92};              // how far from its unit it stays, and how high;
@@ -667,6 +675,20 @@ inline constexpr Fields<u16> counted{8, COUNTED_THINGS};
 inline constexpr u32 AWARD_PLACES = 3;
 inline constexpr u16 NO_AWARD = 0xFFFF;
 inline constexpr Fields<u16> awards{38, AWARD_PLACES};   // what the results give it
+}
+
+// ------------------------------------------------------------------ what a camera sees with
+// How to turn and move a place, as the console's geometry unit takes it
+namespace matrix {
+inline constexpr u32 SIZE = 32;
+inline constexpr Fields<s16> turn{0, 9};          // row by row, 4096 is 1
+inline constexpr Fields<s32> move{20, 3};
+}
+// One side of what a view sees, as the direction square to it that points inside, 4096 long
+namespace view_side {
+inline constexpr u32 SIZE = 8;
+inline constexpr Field<s16> x{0}, y{2};
+inline constexpr Field<u32> z{4};                 // of which only the lower half counts
 }
 
 // ------------------------------------------------------------------ a position
