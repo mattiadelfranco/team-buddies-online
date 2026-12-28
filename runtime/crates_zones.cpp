@@ -14,7 +14,6 @@ using namespace crates;
 namespace {
 const u32 LIST = ra(0x8011603Cu);                 // of the crates in the battle (namespace game_list)
 const u32 STEP_NOW = ra(0x800BDF98u);             // the battle's steps so far
-const u32 GAME_CRATE_PLACE_TAKE = ra(0x800E2280u);   // (): a free place of the list, which is taken from now on
 
 u32 square_in_zone(u32 zone, u32 index) { return mem_read16(zone::squares(zone) + 2 * index); }
 
@@ -50,7 +49,7 @@ void drop_one(CPU* c, u32 zone, u32 colour) {
     zone::fallen.set(zone, colour, (u16)(zone::fallen(zone, colour) + 1));
     const u32 square = any_square(c, zone);
     if (game_list::used(LIST) >= crates_dropped_most()) return;
-    const u32 crate = begin(c, call_game(c, GAME_CRATE_PLACE_TAKE, 0), true);
+    const u32 crate = begin(c, take_place(c), true);
     if (!crate) return;
 
     const Ground middle = middle_of_map_square(square);
@@ -95,15 +94,8 @@ Ground middle_of_map_square(u32 number) {
     middle.z = ((s32)(number / row) - (s32)MAP_H) * SQUARE + SQUARE / 2;
     return middle;
 }
-} // namespace crates
 
-// GAME 800E9D58: makes a zone out of its squares: where its middle is, how far it reaches, no crate in it yet.
-// Takes the zone, where its squares are, how many.
-// Port change inside: maps larger than the game's (MAP_W, MAP_H).
-void crate_zone_begin(CPU* c) {
-    const u32 zone = c->r[4];
-    const u32 squares = c->r[5];
-    const u32 count = c->r[6] & 0xFFFF;
+void zone_begin(u32 zone, u32 squares, u32 count) {
     const u32 place = zone + zone::POSITION;
     const u16 most_at_first = 5;
     zone::squares.set(zone, squares);
@@ -131,6 +123,32 @@ void crate_zone_begin(CPU* c) {
     zone::reach.set(zone, (s16)std::max(half_x, half_z));
 }
 
+void zone_step(CPU* c, u32 zone, u32 at_a_time) {
+    for (u32 colour = 0; colour < zone::COLOURS; colour++) {
+        const bool dropping = is_dropping(zone, colour);
+        zone::dropping.set(zone, colour, dropping);
+        if (!dropping) continue;
+        const u32 steps_left = zone_wait(zone, colour, zone::steps_left(zone, colour));
+        if (steps_left) {
+            zone::steps_left.set(zone, colour, (u16)(steps_left - 1));
+        } else {
+            drop(c, zone, at_a_time, colour);
+            zone::steps_left.set(zone, colour, zone::pause(zone, colour));
+        }
+    }
+}
+} // namespace crates
+
+// GAME 800E9D58: makes a zone out of its squares: where its middle is, how far it reaches, no crate in it yet.
+// Takes the zone, where its squares are, how many.
+// Port change inside: maps larger than the game's (MAP_W, MAP_H).
+void crate_zone_begin(CPU* c) {
+    const u32 zone = c->r[4];
+    const u32 squares = c->r[5];
+    const u32 count = c->r[6] & 0xFFFF;
+    zone_begin(zone, squares, count);
+}
+
 // GAME 800E9E58: drops crates in a zone, as many as asked while there is room. Takes the zone, how many, the colour (0 red,
 // 1 blue).
 // Port changes inside: maps larger than the game's (MAP_W, MAP_H); up to 195 crates with the extended limits
@@ -147,16 +165,5 @@ void crate_zone_drop(CPU* c) {
 void crate_zone_step(CPU* c) {
     const u32 zone = c->r[4];
     const u32 at_a_time = c->r[5] & 0xFFFF;
-    for (u32 colour = 0; colour < zone::COLOURS; colour++) {
-        const bool dropping = is_dropping(zone, colour);
-        zone::dropping.set(zone, colour, dropping);
-        if (!dropping) continue;
-        const u32 steps_left = zone_wait(zone, colour, zone::steps_left(zone, colour));
-        if (steps_left) {
-            zone::steps_left.set(zone, colour, (u16)(steps_left - 1));
-        } else {
-            drop(c, zone, at_a_time, colour);
-            zone::steps_left.set(zone, colour, zone::pause(zone, colour));
-        }
-    }
+    zone_step(c, zone, at_a_time);
 }
