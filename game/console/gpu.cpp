@@ -702,11 +702,11 @@ template <class W> static bool hd_hangs(W word, u32 i, int n, u32 per) {
     return hd_picture_open(hd_picture_of(word(i + 2 + per) >> 16, word(i + 2) >> 16, box[0], box[1], box[2], box[3], false), box[3]);
 }
 
-static void hd_ink_model(int obj, const GpuDrawState& state, float thick = 1) {
+static void hd_ink_model(int obj, const GpuDrawState& state) {
     const GpuDrawState ds = hd_deep(state, DEEP_SEEN, DEEP_MODEL + obj);
     if (!hd_src_ink_due(obj)) return;
     const DisplayInfo d = gpu_display();
-    const float iy = thick * hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
+    const float iy = hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
     if (iy <= 0) return;
     w2_flush(true);
     for (u32 addr : hd_src_model(obj)) {
@@ -920,17 +920,15 @@ static void draw_polygon() {
                 }
                 return;
             }
-            if (h.ink == h.obj) hd_ink_model(h.obj, st);
-            else hd_ink_model(h.ink, st, 1.4f); // a vehicle's part
+            hd_ink_model(h.obj, st);
             if (tex && hd_src_park_now() && hd_picture_open(hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false), box[3])) hd_line = 0; // as hd_hangs()
-            const HdPaint paint = hd_src_paint(h.obj);
-            int p = !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false, 0, 0, paint);
+            int p = !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
             if (p < 0 && tex) for (int side = 0; side < 2; side++) { // up to the next picture's first texel: this one's last
                 int &from = box[side], &to = box[side + 2];
                 if ((to & 63) || to - from > 64 || to == from) continue;
                 for (int k = 0; k < n; k++) { u8& c = side ? v[k].v : v[k].u; if (c == to) c--; }
                 to--;
-                p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false, 0, 0, paint);
+                p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
             }
             if (p >= 0 && box[1] == box[3] && box[2] - box[0] > 8 && hd_picture_widens(p)) { // one row of it all across: two texels high, not into the next figure
                 const int to = (box[1] & 31) == 31 ? -1 : 1;

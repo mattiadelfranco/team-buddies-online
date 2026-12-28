@@ -82,7 +82,7 @@ View view_now() {
 V3 at_pos(u32 a) { return {(float)(s16)mem_read16(a), (float)-(s16)mem_read16(a + 2), (float)(s16)mem_read16(a + 4)}; }
 float ground(float x, float z) { return -hd_ground_height(x, z); } // up is more
 
-enum Kind { SIGHT, AURA, RING, CHOSEN, PROPELLER, SHADE, SHINE, LEFT_OUT, LEFT_OUT_THING };   // SHINE: a spot of light the port's buddies do not have
+enum Kind { SIGHT, AURA, RING, CHOSEN, SHADE, SHINE, LEFT_OUT, LEFT_OUT_THING };   // SHINE: a spot of light the port's buddies do not have
 struct Fx {
     Kind kind;
     View view;
@@ -585,63 +585,6 @@ void draw_ring(const Fx& f, bool front) { // round a body, across it: the half b
     }
 }
 
-// A vehicle's propeller, flat as the game has it: three blades and the hub. Turning slowly it is solid, with thin blades and the
-// ink of the models round it; turning fast its blades are wide smears of green that let the ground through.
-struct BladeRow { float out, half, cover; }; // of a blade from the hub to its tip: how far, half as wide as that, how much it covers
-const int BLADES = 3, HUB_SIDES = 16;
-const float HUB_WIDE = .16f;
-V3 on_propeller(const Fx& f, float x, float y) { return f.at + f.to * x + f.up * y; } // y runs down the picture
-V3 on_blade(const Fx& f, float first, int which, float out, float across) {
-    const float turn = first + (float)which * TAU / BLADES;
-    return on_propeller(f, out * std::cos(turn) - across * std::sin(turn), out * std::sin(turn) + across * std::cos(turn));
-}
-V3 on_hub(const Fx& f, float wide, int k) { return on_propeller(f, wide * std::cos((float)k * TAU / HUB_SIDES), wide * std::sin((float)k * TAU / HUB_SIDES)); }
-
-void draw_propeller_slow(const Fx& f) {
-    static const BladeRow ROWS[] = {{.10f, .08f, 1}, {.30f, .115f, 1}, {.60f, .135f, 1}, {.82f, .12f, 1}, {.93f, .08f, 1}, {.97f, .03f, 1}};
-    const Rgb INK = hex(0x0e0d0d), LOW = hex(0x84a414), LIT = hex(0xa8d024), HUB = hex(0x465e08), HUB_LIT = hex(0x64840c);
-    const float FIRST = -78 * PI / 180, ink = f.view.line(f.at, hd_ink()) / f.size;
-    auto blades = [&](float grow, Rgb left, Rgb right) {
-        for (int b = 0; b < BLADES; b++) for (size_t i = 0; i + 1 < std::size(ROWS); i++) {
-            const BladeRow &r = ROWS[i], &o = ROWS[i + 1];
-            const float tip = i + 2 == std::size(ROWS) ? grow : 0;
-            for (float side : {-1.f, 1.f}) {
-                const Rgb c = side < 0 ? left : right;
-                const V3 in = on_blade(f, FIRST, b, r.out, 0), out = on_blade(f, FIRST, b, o.out + tip, 0);
-                const V3 edge = on_blade(f, FIRST, b, r.out, side * (r.half + grow)), far_ = on_blade(f, FIRST, b, o.out + tip, side * (o.half + grow));
-                tri(f.view, in, c, out, c, far_, c);
-                tri(f.view, in, c, far_, c, edge, c);
-            }
-        }
-    };
-    auto hub = [&](float wide, Rgb c) { for (int k = 0; k < HUB_SIDES; k++) tri(f.view, f.at, c, on_hub(f, wide, k), c, on_hub(f, wide, k + 1), c); };
-    part(0);
-    blades(ink, INK, INK);
-    blades(0, LOW, LIT);
-    hub(HUB_WIDE + ink, INK);
-    hub(HUB_WIDE, HUB);
-    hub(HUB_WIDE * .6f, HUB_LIT);
-}
-
-void draw_propeller_fast(const Fx& f) {
-    static const BladeRow ROWS[] = {{.12f, .11f, .80f}, {.35f, .19f, .78f}, {.62f, .28f, .62f}, {.84f, .32f, .40f}, {.97f, .27f, 0}};
-    const Rgb LIT = hex(0xe0f870), DEEP = hex(0xb0d848), HUB = hex(0xd0ec5c);
-    const float FIRST = -20 * PI / 180, HUB_COVER = .70f;
-    static const struct { float side, cover; } ACROSS[] = {{-1, 0}, {-.45f, .85f}, {0, 1}, {.45f, .85f}, {1, 0}};
-    for (int b = 0; b < BLADES; b++) for (size_t i = 0; i + 1 < std::size(ROWS); i++) {
-        const float share = (float)i / (float)(std::size(ROWS) - 1), next = (float)(i + 1) / (float)(std::size(ROWS) - 1);
-        auto at = [&](const BladeRow& r, float along, size_t k) { return soft(f.view, on_blade(f, FIRST, b, r.out, ACROSS[k].side * r.half), layer(mix(LIT, DEEP, along), ACROSS[k].cover * r.cover)); };
-        for (size_t k = 0; k + 1 < std::size(ACROSS); k++) {
-            const SoftVertex in = at(ROWS[i], share, k), out = at(ROWS[i + 1], next, k), far_ = at(ROWS[i + 1], next, k + 1), edge = at(ROWS[i], share, k + 1);
-            s_soft.insert(s_soft.end(), {in, out, far_, in, far_, edge});
-        }
-    }
-    soft_out();
-    for (int k = 0; k < HUB_SIDES; k++)
-        s_soft.insert(s_soft.end(), {soft(f.view, f.at, layer(HUB, HUB_COVER)), soft(f.view, on_hub(f, HUB_WIDE, k), layer(HUB, HUB_COVER)), soft(f.view, on_hub(f, HUB_WIDE, k + 1), layer(HUB, HUB_COVER))});
-    soft_out();
-}
-
 // what is drawn after a packet: the effect itself, or what of it lies on the ground
 enum { WHOLE = 0, BEHIND = 1 };
 struct Due { int fx, how; };
@@ -725,20 +668,6 @@ static V3 of_part(const View& v, V3 p) { // a place in the part being drawn, who
     return {(float)o[0], (float)-o[1], (float)o[2]};
 }
 static V3 way_in_part(const View& v, V3 p) { return of_part(v, p) - of_part(v, {0, 0, 0}); } // a way in the part being drawn
-void hd_fx_propeller(CPU* c) { // ENG 8009C3B8, once the GTE holds its place: the corners of its picture on the stack, s1 not 0 when it turns fast
-    if (!s_view || s_open) return;
-    const u32 CORNERS = 48, corners = c->r[29] + CORNERS; // four, of 8 bytes
-    auto corner_at = [&](u32 k) { const V3 p = at_pos(corners + k * 8); return V3{p.x, -p.y, p.z}; };
-    const View v = view_now();
-    open(PROPELLER, of_part(v, {0, 0, 0}));
-    s_now.to = way_in_part(v, (corner_at(1) - corner_at(0)) * .5f);
-    s_now.up = way_in_part(v, (corner_at(2) - corner_at(0)) * .5f);
-    s_now.over = s_unit_mid;
-    s_now.size = len(s_now.to);
-    s_now.what = c->r[17] != 0; // fast
-    s_now.obj = s_unit;
-}
-void hd_fx_propeller_end(CPU*) { if (s_open && s_now.kind == PROPELLER) close(); }
 
 void hd_fx_sprite(CPU* c) { // a sprite at a place: told by the picture, the way it is laid on and its size (below 0: put behind its place)
     if (s_view && !s_open && s_unit && (c->r[6] & 0xFFFF) == 4 && c->r[7] == 1 && (s32)c->r[5] == -650) { // a Mega buddy's light, or a Gun Frenzy's or Big Slap's
@@ -900,7 +829,7 @@ int hd_fx_packet(u32 addr) { // one of an effect's: the port draws it
 // How much nearer than its place it counts: one that is drawn flat, facing the camera, stands for something round
 float reach_of(const Fx& f) {
     constexpr float ASLANT = 2;                // the ground it stands on is seen aslant: more of it is before the drawing than half its height
-    return f.kind == PROPELLER ? 0 : ASLANT * f.size;
+    return ASLANT * f.size;
 }
 
 // all packets are known: `first_last` gives those of a model
@@ -916,14 +845,6 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last) {
                 s_before[p.first].push_back({i, BEHIND});
                 s_after[p.second].push_back({i, WHOLE});
             } else if (f.age == 100) s_after[f.last].push_back({i, WHOLE});
-            continue;
-        }
-        if (f.kind == PROPELLER) { // before the whole vehicle or after it
-            const auto p = f.obj ? first_last(f.obj) : std::pair<u32, u32>{0, 0};
-            if (!p.first) { if (f.age == 100) s_after[f.last].push_back({i, WHOLE}); continue; }
-            f.age = 100;
-            if (len(f.view.eye - f.at) > len(f.view.eye - f.over)) s_before[p.first].push_back({i, BEHIND});
-            else s_after[p.second].push_back({i, WHOLE});
             continue;
         }
         if (f.kind == AURA) {
@@ -1009,7 +930,6 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             const size_t drawn = s_out.size();
             switch (f.kind) {
             case SIGHT: if (f.what & 8) draw_sight_over(f); else draw_sight_pointer(f); break;
-            case PROPELLER: if (f.what) draw_propeller_fast(f); else draw_propeller_slow(f); break;
             case AURA: draw_aura(f); break;
             case CHOSEN: draw_chosen(f); break;
             case RING: draw_ring(f, k.how != BEHIND); break;
