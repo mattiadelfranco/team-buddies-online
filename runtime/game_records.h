@@ -166,6 +166,7 @@ inline constexpr u32 HELPLESS = 0x01000000;       // it does nothing it is asked
 inline constexpr u32 UNHARMED = 0x02000000;       // nothing takes life from it
 inline constexpr u32 STUNNED = 0x04000000;        // too many blows
 inline constexpr u32 QUICK = 0x08000000;          // a quarter faster
+inline constexpr u32 IN_LAVA = 0x20000000;        // it has cried out at the lava it stands in
 inline constexpr u32 STEPLESS = 0x10000000;       // takes no step of its own; nothing in the battle's code sets it
 inline constexpr Field<u16> thrown_x{276};        // a speed given from outside, added to its own at its next step
 inline constexpr Field<u16> thrown_y{278};
@@ -181,6 +182,8 @@ inline constexpr Field<u16> buttons_held{586};    // its player's buttons, in th
 inline constexpr u16 JUMP_BUTTON = 0x0001;
 inline constexpr u16 KEEP_FACING = 0x0008;        // R1: it goes on looking where it looks while it walks elsewhere
 inline constexpr u16 WALK_SLOWLY = 0x0400;        // L1: at half its speed
+inline constexpr u16 LOOK_ABOUT = 0x0100;         // as long as it is held
+inline constexpr u16 NEXT_VIEW = 0x0010;          // its camera goes to the next place round it
 inline constexpr Field<u16> buttons_pressed{588}; // those of them that were not held the step before
 inline constexpr Field<s16> walk_x{590};          // the direction it is told to walk, in the world
 inline constexpr Field<s16> walk_z{592};
@@ -196,6 +199,7 @@ inline constexpr u16 LOOKS_AHEAD = 0x08;
 inline constexpr Field<u32> view{612};             // -> the view that follows it (view), 0 none
 inline constexpr Field<u32> target{616};          // -> its target
 inline constexpr Field<u32> aim_returns{620};     // 1: it has no target any more and its aim is on its way back to straight ahead
+inline constexpr Fields<u32> hands{624, 2};         // -> what keeps where each of its hands is, a thing::x and the rest
 inline constexpr Fields<u32> bones{632, 2};       // which bones each part of it has (UPPER, LEGS), a bit each
 inline constexpr Fields<u16> striking_bones{640, 4}; // the bones it strikes with: two hands, two feet
 inline constexpr Field<u16> holds_up{648};        // not 0: what it carries is up over its head, no more on its way there
@@ -269,6 +273,10 @@ inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life a
 inline constexpr u32 TEAM_PANEL = 284;            // and one of another kind
 }
 namespace camera {
+inline constexpr Field<u32> angle{60};              // which of the VIEWS it is seen from, one after the other as its player asks
+inline constexpr u32 VIEWS = 8;
+inline constexpr Field<u32> flags{100};
+inline constexpr u32 LOOKS_ABOUT = 0x2;            // it is turned away from its unit by its player
 inline constexpr Field<u16> shaking_steps{116};   // for how many steps the picture shakes,
 inline constexpr Field<u16> shaking{118};         // and how much
 }
@@ -368,6 +376,7 @@ inline constexpr Field<u32> sneaks{44};           // not 0: it can make itself i
 inline constexpr Field<s16> own_weapon{48};       // what each of its type comes with, a number of the tables of weapons
 inline constexpr Field<s16> own_vehicle{50};      // and of vehicles; NOTHING: without
 inline constexpr s16 NOTHING = -1;
+inline constexpr Field<u32> look_distance{52};     // how far its player can look about
 inline constexpr Field<u32> aim_quickness{56};    // how fast it aims, and how far round, of 4096: its weapon's angles
 inline constexpr Field<u32> aim_freedom{60};      // are taken this many times
 inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
@@ -910,6 +919,8 @@ inline constexpr Field<u32> type{184};            // -> its type's record, which
 // ------------------------------------------------------------------ how a match was set up in the menus
 namespace setup {
 inline constexpr Field<u16> map{6};                // the number of the battle's map
+inline constexpr Field<u32> screens{8};             // how the screen is shared out; ONE_VIEW: it is not
+inline constexpr u32 ONE_VIEW = 0;
 inline constexpr Field<s16> battle_type{18};
 enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
 inline constexpr Field<s16> points_limit{40};     // the points that win, below 0 none

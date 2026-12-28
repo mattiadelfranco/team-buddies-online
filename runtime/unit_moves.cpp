@@ -565,6 +565,21 @@ bool unit_ask_moves(CPU* c) {
     return true;
 }
 
+// ENG 800626C8 (unit): it stands with nothing to do, in the first of its idle moves
+bool unit_stand_idle(CPU* c) {
+    const u32 buddy = c->r[4], idle = moveset::chain(unit_type::moves(unit::type(buddy)), moveset::IDLE);
+    for (u32 part = 0; part < unit::PARTS; part++) {
+        unit::walk.set(buddy, part, 0);
+        unit::clip.set(buddy, part, idle);
+        unit::busy_next.set(buddy, part, idle ? activity::IDLE : 0);
+        unit::frame.set(buddy, part, idle ? clip::first(idle) : NO_FRAME);
+        unit::frame_first.set(buddy, part, idle ? clip::first(idle) : 0);
+        unit::frame_last.set(buddy, part, idle ? clip::last(idle) : 0);
+    }
+    unit::last_busy.set(buddy, mem_read32(STEPS_NOW));
+    return true;
+}
+
 // ENG 80059784 (unit): with its load up over its head, its hands are there at once
 bool unit_hands_overhead(CPU* c) {
     const u32 buddy = c->r[4], UP = 1;

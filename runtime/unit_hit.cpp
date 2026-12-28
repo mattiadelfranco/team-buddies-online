@@ -8,7 +8,7 @@ namespace {
 const u32 ROUTINE_FLASH = ra(0x80076790u);           // (a thing, 1, 0)
 const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);      // (a thing): it was invisible and comes in sight in a ring of puffs
 const u32 ROUTINE_SET_ENDING = ra(0x80078A50u);      // (a thing, how it would go if it died now: 0 or ENDS_IN_PIECES)
-const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, by how many degrees, 0), below 0 colder, until it is a block of ice
+const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, degrees, 0): halfway from its warmth to that; a cold one becomes a block of ice
 const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
 const u32 ROUTINE_COUNT_FOR_TEAM = ra(0x8007AA5Cu);  // (a team, what, how many): for the numbers at the battle's end
 const u32 ROUTINE_SHOT_ENDS_ON = ra(0x8008591Cu);    // (a kind of thing, a shot): the sparks of a shot on one of that kind
@@ -51,7 +51,7 @@ constexpr s32 COLD_TAKES = 75;                       // of unit::life_to_come
 constexpr s32 PAIN_LASTS = 1000;                     // on the minds' clock
 constexpr u32 PUMPED_FULL = 3072;                    // of unit::swollen: the next shot bursts it
 constexpr u32 DIZZY_A_LIFE = 64;
-constexpr s16 BATTLE_WITHOUT_STUNS = 4;              // setup::battle_type; there a unit lets go less easily, too
+constexpr s16 BATTLE_WITHOUT_STUNS = setup::BOMB_BALL; // there a unit lets go less easily, too
 constexpr u32 HARM_TO_OWN_SIDE = 14;                 // one of the counts of a team
 constexpr u32 RAM_HARD_HARM = 40;
 constexpr s32 RUN_OVER_UPWARDS = -8960, RUN_OVER_SPEED = 35;
