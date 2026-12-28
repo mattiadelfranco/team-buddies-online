@@ -7,6 +7,17 @@
 #include "units.h"
 #include <initializer_list>
 
+// The clip at a place of its category's chain. Where there is none the category's first, or else the first idle move;
+// only of the deaths there may be none
+u32 find_clip(u32 moves, u32 place, u32 category) {
+    u32 found = moveset::chain(moves, category);
+    for (; found && place; place--) found = clip::next(found);
+    if (place) found = 0;
+    if (found || category == moveset::DEATH) return found;
+    const u32 first = moveset::chain(moves, category);
+    return first ? first : moveset::chain(moves, moveset::IDLE);
+}
+
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
@@ -38,19 +49,6 @@ constexpr u32 GAIT_BACKWARDS = 1, GAIT_LADEN = 2, GAIT_FLYING = 6, GAIT_FLYING_L
 constexpr s16 NO_FRAME = -1;
 
 // ---------------------------------------------------------------- finding a move
-}  // namespace
-
-u32 find_clip(u32 moves, u32 place, u32 category) {
-    u32 found = moveset::chain(moves, category);
-    for (; found && place; place--) found = clip::next(found);
-    if (place) found = 0;
-    if (found || category == moveset::DEATH) return found;
-    const u32 first = moveset::chain(moves, category);
-    return first ? first : moveset::chain(moves, moveset::IDLE);
-}
-
-namespace {
-
 u32 find_gait(u32 moves, u32 place, u32 sort) {
     u32 found = moveset::gaits(moves, sort);
     for (; found && place; place--) found = gait::next(found);

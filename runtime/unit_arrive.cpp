@@ -24,10 +24,10 @@ void drop_flags(const Field<u32>& flags, u32 buddy, u32 gone) { flags.set(buddy,
 // It calls out once, as its dance has just begun
 void call_out(CPU* c, u32 buddy) {
     const u32 its_clip = unit::clip(buddy, unit::UPPER);
-    if (unit::has_greeted(buddy) || !its_clip || !(clip::flags(its_clip) & clip::CELEBRATE)) return;
+    if (unit::has_shouted(buddy) || !its_clip || !(clip::flags(its_clip) & clip::CELEBRATE)) return;
     if (unit::frame(buddy, unit::UPPER) - (u16)clip::first(its_clip) < FRAME_OF_VOICE) return;
     say(c, buddy, GREETING_VOICE);
-    unit::has_greeted.set(buddy, 1);
+    unit::has_shouted.set(buddy, 1);
 }
 
 bool greets(u32 buddy) {

@@ -237,7 +237,7 @@ void unit_that_arrives(RoutineCase& test) {
     if (test.chance(10)) test.set16(setup::players.at(SETUP), 0);
     set(test, unit::state_flags, buddy, unit::state_flags(buddy) | unit::JUST_BORN | (test.chance(75) ? unit::HELPLESS : 0));
     set(test, unit::vehicle, buddy, 0);
-    set(test, unit::has_greeted, buddy, test.random(2));
+    set(test, unit::has_shouted, buddy, test.random(2));
     set(test, unit::speed_y, buddy, (u32)(test.chance(80) ? test.random(500) : -(s32)test.random(500)));
     if (test.chance(80)) set(test, unit::y, buddy, 200);          // under the ground, so it has come down
     set(test, mind::dances_until, buddy + unit::MIND, test.chance(40) ? 0 : mem_read32(CLOCK) + test.random(20) - 10);

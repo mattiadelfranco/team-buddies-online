@@ -1,7 +1,7 @@
     // scenery.inc - the rewrite, family OURS_SCENERY: the routines of the scenery (houses, trees, the teams' bases) and of the
     // marks that go with a thing that the port has its own code for (runtime/scenery_*.cpp, runtime/marks.cpp). Part of
-    // k_entry_hooks (region_pal.inc). Not here: what only the story has, which the 0.19 engine runs (ENG 80091FC4, 80091FEC,
-    // 80093158), what only draws, and three routines of the views (ENG 80093BD4, 80093C4C, 80093C90).
+    // k_entry_hooks (region_pal.inc). Not here: what only draws, and three routines of the game's own panels (ENG 80093BD4,
+    // 80093C4C, 80093C90).
 #define SCENERY(address, mine) {"ENG", address, "if (ours_run(c, OURS_SCENERY, " #address ", " #mine ")) return;"}
     // puffs, stars, the mark over a free seat and glows, which go with a thing (marks.cpp)
     SCENERY(0x8008D1DCu, marks::begin_puff),
@@ -62,7 +62,10 @@
     SCENERY(0x800929D4u, scenery_ours::holes_step),
     SCENERY(0x800931C8u, scenery_ours::bring_beside),
     // what is asked about it (scenery_find.cpp)
+    SCENERY(0x80091FC4u, scenery_ours::comes_in),
+    SCENERY(0x80091FECu, scenery_ours::goes_out),
     SCENERY(0x80093038u, scenery_ours::find_with),
+    SCENERY(0x80093158u, scenery_ours::count_with),
     SCENERY(0x80091C64u, scenery_ours::first_met),
     SCENERY(0x8009205Cu, scenery_ours::push_off),
 #undef SCENERY

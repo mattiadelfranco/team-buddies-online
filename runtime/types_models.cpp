@@ -34,9 +34,9 @@ struct Extent {
     }
     // Some parts were drawn lying on their side
     void take_in(u32 part) {
-        const Vector most = shots::get(mesh_part::most, part), least = shots::get(mesh_part::least, part);
-        if (mesh_part::half_50(part)) take_in({most.x, least.y, most.z}, {least.x, most.y, least.z});
-        else take_in({most.z, -most.x, most.y}, {least.z, -least.x, least.y});
+        const Vector foot = shots::get(mesh_part::low_corner, part), top = shots::get(mesh_part::high_corner, part);
+        if (mesh_part::half_50(part)) take_in({foot.x, top.y, foot.z}, {top.x, foot.y, top.z});
+        else take_in({foot.z, -foot.x, foot.y}, {top.z, -top.x, top.y});
     }
     Vector size() const { return {std::abs(high.x - low.x), std::abs(high.y - low.y), std::abs(high.z - low.z)}; }
     Vector middle() const { return {(low.x + high.x) >> 1, (low.y + high.y) >> 1, (low.z + high.z) >> 1}; }
@@ -84,7 +84,7 @@ void look_at_part(u32 type, u32 number, u32 part, u32 place, Found& found) {
     } else if (begins(name, "track")) {
         const u32 track = place_in_name(name);
         vehicle_type::track_parts.set(type, track, (s16)place);
-        vehicle_type::track_palettes.set(type, track, mesh_part::palette(part));
+        vehicle_type::track_pictures.set(type, track, mesh_part::picture_begins(part));
         found.body.take_in(part);
     } else if (begins(name, "wheel")) {
         vehicle_type::wheel_parts.set(type, place_in_name(name), (s16)place);
