@@ -206,7 +206,7 @@ seconds.
   with stars takes less damage: half with one, a sixth with five. Every map, battle type and toy is open online,
   whatever your story progress (your save is not changed). The game's own Battle Select and Team Select are not shown.
 - A room opened with F9 or the command line has no battle picked: it plays a Death Match on the first map with a base
-  for everyone, and plays it again when it is over.
+  for everyone, and plays it again when it is over. The waiting room says so.
 - A player who leaves turns into a computer team from the next battle (with 2 to 4 players).
 - When the host leaves between two battles the session ends for everyone.
 - The host's analog stick setting counts for everyone.

@@ -428,6 +428,12 @@ void draw_room(Prims& p, Game& g, const LobbyInfo& L) {
         g.text(FONT8, 320, 210, printable(f8, "L1 GG   R1 WAIT   L2 GO   R2 THANKS").c_str(), F_CENTRED, GREY);
 }
 
+// A host whose room is not the launcher's has no way to choose the battle here
+void say_where_battles_are_chosen(const LobbyInfo& L) {
+    if (!L.host || L.stage != LOBBY_WAITING || launcher_background()) return;
+    notice_status("To choose the battle, open the room from the launcher\nFrom here it is a Death Match on the first map with room for everyone");
+}
+
 bool main_loop_flip(CPU* c) {
     const u32 sp = c->r[29];
     if (r32(sp + 20) != RA_FLIP1) return false;
@@ -477,6 +483,7 @@ void online_menu_frame(CPU* c) {
         plog("online menu: back on the main menu after the restart\n");
     }
     if (!s_room) return;
+    say_where_battles_are_chosen(L);
     Prims p;
     if (!p.begin()) return;
     const u32 env = p.rec + 56; // the flip put the draw env packet first: sentinel -> env -> the table
