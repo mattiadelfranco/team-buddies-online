@@ -45,16 +45,24 @@ struct Count { u32 calls = 0, different = 0; };
 std::map<u32, Count> s_counts;
 bool s_checking = false;   // a routine of ours called by one that is being checked just runs
 
+// Whether an address is under the stack pointer, where what a routine that is over kept is no one's
+bool on_dead_stack(u32 address, u32 stack, u32 above = 0) {
+    const u32 at = address & RAM_MASK;
+    return at + DEAD_STACK >= stack && at < stack + above;
+}
+
 // the first word that differs between memory kept and memory at hand, as text; empty: none
 std::string first_difference(const std::vector<u8>& kept, u32 offset, u32 stack) {
     if (memcmp(kept.data(), g_ram + offset, kept.size()) == 0) return "";
     for (u32 i = 0; i < kept.size(); i += 4) {
         const u32 at = offset + i;
-        const bool on_dead_stack = at + DEAD_STACK >= stack && at < stack + ARGUMENT_BYTES;
         u32 ours_left, game_left;
         memcpy(&ours_left, &kept[i], 4);
         memcpy(&game_left, g_ram + at, 4);
-        if (ours_left == game_left || on_dead_stack || at == (STACK_KEPT_AT & RAM_MASK)) continue;
+        if (ours_left == game_left || on_dead_stack(at, stack, ARGUMENT_BYTES)) continue;
+        if (at == (STACK_KEPT_AT & RAM_MASK)) continue;
+        // the libraries keep where numbers were that their caller had on the stack: gone, wherever that was
+        if (on_dead_stack(ours_left, stack) && on_dead_stack(game_left, stack)) continue;
         char text[80];
         snprintf(text, sizeof text, "at %08X ours %08X, the game's %08X", 0x80000000u + at, ours_left, game_left);
         return text;
