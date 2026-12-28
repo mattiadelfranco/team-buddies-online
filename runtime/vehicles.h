@@ -27,6 +27,8 @@ enum Method : u32 {
     USES_AMMO = 11,
     HIDDEN_FROM = 12,                            // (a unit, whether only its own looks count)
     STEP = 13,                                   // -> 0: it is no more
+    SOUND_OF_ENGINE = 15,
+    SHOT_PUSHES = 17,                            // its own shot pushes it back
     BEFORE_STEPS = 18                            // the step before all of them take one
 };
 inline u32 call_method(CPU* c, u32 one, Method method, u32 a1 = 0, u32 a2 = 0) {
@@ -43,6 +45,15 @@ template <class Do> void each(Do&& what) {
         what(one);
     }
 }
+
+const u32 BATTLE_CLOCK = ra(0x800C048Cu);        // in steps
+const u32 EFFECTS_VOLUME = ra(0x8004CF56u);      // s16, of 4096: how loud the settings want sounds
+
+// ---- the game's routines that more than one file calls
+const u32 ROUTINE_STOP_SOUND = ra(0x8003E4B4u);
+const u32 ROUTINE_START_SOUND = ra(0x800401ECu); // (a sound's number, a place, how loud): the sound, 0 none
+const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);  // (a thing): what made it invisible is over
+const u32 ROUTINE_SOUND_OF_TURNING = ra(0x800F59E4u); // (a vehicle): `sound_of_turning`
 
 // which seat of a vehicle a unit has, NO_SEAT none
 constexpr s32 NO_SEAT = -1;

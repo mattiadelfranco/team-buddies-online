@@ -377,9 +377,14 @@ static int button_of(u8 k, u32 pad) {
     return -1;
 }
 
-void hd_text_read(CPU* c, std::vector<HdMenuText>& texts, std::vector<HdMenuPic>& pics, u32 white, const float* scroll_x, u32 pad) {
-    const u32 font = c->r[4], glyphs = mem_read32(font), sp = c->r[29], rgb = mem_read32(sp + 28);
-    const int x0 = (s16)c->r[5], top = (s16)mem_read16(sp + 16), bottom = (s16)mem_read16(sp + 20);
+HdTextAsked hd_text_asked(const CPU* c) {
+    const u32 sp = c->r[29];
+    return {c->r[4], (s16)c->r[5], (s16)c->r[6], c->r[7], (s16)mem_read16(sp + 16), (s16)mem_read16(sp + 20), mem_read32(sp + 28)};
+}
+
+void hd_text_read(const HdTextAsked& asked, std::vector<HdMenuText>& texts, std::vector<HdMenuPic>& pics, u32 white, const float* scroll_x, u32 pad) {
+    const u32 glyphs = mem_read32(asked.font), rgb = asked.rgb;
+    const int x0 = asked.x, top = asked.top, bottom = asked.bottom;
     auto glyph = [&](u8 ch) { return glyphs + 256 + 8u * mem_read8(glyphs + ch); };
     const u32 a = glyph('A');
     const int row = mem_read8(a + 3), under = (s8)mem_read8(a + 5), next = mem_read8(glyph(' ') + 4);
@@ -389,8 +394,8 @@ void hd_text_read(CPU* c, std::vector<HdMenuText>& texts, std::vector<HdMenuPic>
     if (r > 0x70 && g > 0x70 && b > 0x70) t.colour = white;
     else if (std::max({r, g, b}) - std::min({r, g, b}) > 0x20) t.colour = (u32)std::min(r * 2, 255) << 16 | (u32)std::min(g * 2, 255) << 8 | (u32)std::min(b * 2, 255);
     else t.colour = 0x9AA29C;
-    u32 s = c->r[7];
-    float y = (float)(s16)c->r[6];
+    u32 s = asked.text;
+    float y = (float)asked.y;
     for (int line = 0; line < 40 && mem_read8(s); line++) {
         int n = 0;
         while (n < 400 && mem_read8(s + n) && mem_read8(s + n) != '\n') n++;
@@ -446,7 +451,7 @@ void hd_page_text(CPU* c) {
     if (!s_page) return;
     s_text_lo = prim_pos();
     s_built.blocks.push_back(s_built.m.texts.size());
-    hd_text_read(c, s_built.m.texts, s_built.m.pics, s_page == HD_PARK && c->r[4] == s_names ? 0xFFD84A : 0xFFFFFF, s_page == HD_BRIEFING ? s_built.m.win : nullptr);
+    hd_text_read(hd_text_asked(c), s_built.m.texts, s_built.m.pics, s_page == HD_PARK && c->r[4] == s_names ? 0xFFD84A : 0xFFFFFF, s_page == HD_BRIEFING ? s_built.m.win : nullptr);
 }
 
 void hd_page_text_end(u32 pos) { // pos: where its last primitive ends

@@ -11,7 +11,8 @@
 // The routines (USA build, ENG overlay; region_pal.inc has the European ones):
 //   80079510  the build icon left of the team's pods (the item's picture, the free build globe, the turn between
 //             them), calling 80079A14 for each pod (the capsule, its fill as far as the buddy's health, what is drawn
-//             in it, the marker under the one steered): HUD_SRC_ICON, and HUD_SRC_PODS inside it
+//             in it, the marker under the one steered): HUD_SRC_ICON, and HUD_SRC_PODS inside it. These are only left out:
+//             the port reads what it shows there from the team's records (hud_team.cpp)
 //   80091B3C  a HUD counter, health, ammo or what a mission counts (a widget: +0 the unit, +32 its kind): HUD_SRC_STATS; inside it
 //             8009200C draws its icon (HUD_SRC_STATS_ICON) and 80091F58 its number
 //   80091F58  a number or the match timer (sprintf into its frame at sp+24, then drawn as text): HUD_SRC_TIMER when
@@ -50,10 +51,29 @@ int s_depth;
 
 struct Span { u32 lo, hi; int src, kind; bool sent; int age; int view; }; // kind: a counter's; a marker's number; view: hud_view_now
 std::vector<Span> s_spans;  // of the lists built and not sent yet
+std::vector<Span> s_whole;  // the same of whole views, the world too
+int s_open_view = -1;       // the view being built, -1 none
+u32 s_view_from;            // and where its first packet goes
+
+void keep_unsent(std::vector<Span>& spans) {
+    std::vector<Span> keep;
+    for (Span& s : spans) if (!s.sent && ++s.age < 3) keep.push_back(s);
+    spans.swap(keep);
+}
 
 } // namespace
 
 bool hud_src_open() { return s_depth > 0; }
+
+void hud_src_view_opens() {
+    s_open_view = hud_view_now();
+    s_view_from = prim_pos();
+}
+void hud_src_view_end() {
+    const u32 to = prim_pos();
+    if (s_open_view >= 0 && to > s_view_from && s_whole.size() < 64) s_whole.push_back({s_view_from, to, HUD_SRC_NONE, 0, false, 0, s_open_view});
+    s_open_view = -1;
+}
 
 void hud_src_enter(int src, u32 a0) {
     if (src == HUD_SRC_ICON) s_depth = 0; // the outermost: a fresh start, should a return have been missed
@@ -101,6 +121,11 @@ void hud_src_text(u32 str) {
 // the list goes out (sched.cpp): which piece each packet is, while it is sent
 int hud_src_packet(u32 addr) {
     if (hd_front_packet(addr) || hd_words_packet(addr)) return HUD_SRC_PAGE;
+    for (Span& s : s_whole)
+        if (!s.sent && addr >= s.lo && addr < s.hi) {
+            s.sent = true;
+            if (!g_gpu_skip_draw) hud_view_reaches_screen(s.view);
+        }
     int src = HUD_SRC_NONE;
     u32 best = ~0u;
     int view = -1;
@@ -121,7 +146,6 @@ void hud_src_list_end() {
     hd_front_list_end();
     hd_words_list_end();
     // spans of this list are done; those of the next one, built meanwhile in the other buffer, wait for it
-    std::vector<Span> keep;
-    for (Span& s : s_spans) if (!s.sent && ++s.age < 3) keep.push_back(s);
-    s_spans.swap(keep);
+    keep_unsent(s_spans);
+    keep_unsent(s_whole);
 }

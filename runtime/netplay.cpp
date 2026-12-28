@@ -202,7 +202,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 72: on a map bigger than 64 x 64 a computer finds a place for the turrets it builds (turret_kit.cpp)
 // 73: a level's rules can send units in every type of battle, of any type and number (sent_units.cpp)
 // 74: a level's rules can give points to any team and wait for a team's points (rule_operations.cpp)
-const u16 PROTO = 74; // 4: the frames of a load take no input (netplay_sync);
+// 75: the same as 68 where a computer walks to a friend, or asks whether it looks at a place, along z (recomp/map_size.inc)
+const u16 PROTO = 75; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
