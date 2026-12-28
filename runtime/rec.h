@@ -1043,6 +1043,7 @@ REC_API u32 toy_find(CPU* c);
 // OURS_TYPES: the types of the vehicles, weapons and shots a battle needs, made ready as it is loaded
 // its routines (recomp/types.inc, runtime/types_*.cpp):
 namespace types {
+REC_API u32 find_vehicle_type(CPU* c);
 REC_API void list_vehicles(CPU* c);
 REC_API void list_weapons(CPU* c);
 REC_API void list_shots(CPU* c);
@@ -1054,7 +1055,9 @@ REC_API void find_propellers(CPU* c);
 REC_API void set_weapon_colours(CPU* c);
 REC_API void set_weapon_moves(CPU* c);
 REC_API void begin_vehicle_list(CPU* c);
-REC_API void end_vehicle_list(CPU* c);
+REC_API void begin_weapon_list(CPU* c);
+REC_API void begin_shot_list(CPU* c);
+REC_API void end_list(CPU* c);
 REC_API void weapons_list(CPU* c);
 REC_API void weapons_memory(CPU* c);
 REC_API void shots_list(CPU* c);
