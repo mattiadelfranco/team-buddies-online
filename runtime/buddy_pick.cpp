@@ -148,7 +148,7 @@ static void give_ride(u32 u) {
     if (unit::vehicle(u) || unit::carries(u) || !(unit::body_flags(u) & unit::ON_FOOT) || (mem_read32(u + UNIT_FLAGS2) & GONE)) return;
     const u32 VEHICLES = ra(0x8011736Cu), RECORDS_AT = ra(0x80117EF4u), DRIVERS_SEAT = 0;
     for (u32 place = game_list::first(VEHICLES); place != game_list::END; place = game_list::next(VEHICLES, place)) {
-        const u32 one = mem_read32(RECORDS_AT) + place * vehicle::SIZE;
+        const u32 one = mem_read32(RECORDS_AT) + place * vehicle_size();
         if (vehicle::number(one) != (u32)g_quick.ride || vehicle::riders(one)) continue;
         call_between(ra(0x80057CC0u), u, one, DRIVERS_SEAT, 0);
         plog("ride: a Buddy of player 1 into vehicle %d at %08X\n", g_quick.ride, one);

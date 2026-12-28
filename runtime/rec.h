@@ -1096,6 +1096,7 @@ const u32 ITEM_UNITS = PORT_RAM + 0xA2000, ITEM_COUNT = 192;
 const u32 SMALL_EFFECTS = PORT_RAM + 0xAC000, SMALL_EFFECT_COUNT = 200;
 REC_API u32 vehicle_places();        // 18 or 64
 REC_API u32 vehicles_most();
+REC_API u32 vehicle_size();          // bytes of the record of each: 1540, and 1832 in the mission whose boss is one
 REC_API bool vehicles_full();        // GAME 800F23F4, a vehicle is about to be made: there is no room for it and its guns
 REC_API u32 gun_places();            // the guns mounted on them, two on each at most: 28 or 128
 REC_API u32 guns_most();

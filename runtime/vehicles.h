@@ -35,7 +35,7 @@ inline u32 call_method(CPU* c, u32 one, Method method, u32 a1 = 0, u32 a2 = 0) {
     return shots::call_method(c, thing::routines(one), (shots::Method)method, one, a1, a2);
 }
 
-inline u32 record_of(u32 place) { return mem_read32(RECORDS_AT) + place * vehicle::SIZE; }
+inline u32 record_of(u32 place) { return mem_read32(RECORDS_AT) + place * vehicle_size(); }
 
 // The vehicles of the battle, one after the other. The next one is looked up first: this one may end meanwhile
 template <class Do> void each(Do&& what) {
