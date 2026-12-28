@@ -865,7 +865,7 @@ REC_API bool team_open(CPU* c);
 REC_API bool team_keep_result(CPU* c);
 REC_API bool team_no_player_left(CPU* c);
 
-// OURS_START: how a battle begins, without the game's menus (online_menu.cpp), and the loop that plays it until it is left
+// OURS_START: how a battle begins, without the game's menus (battle_start.cpp), and the loop that plays it until it is left
 // (match_turn.cpp); recomp/battle_start.inc
 REC_API bool battle_start(CPU* c);
 REC_API bool match_play(CPU* c);
@@ -1719,7 +1719,7 @@ inline bool team_has_room(u32 members) { return members < (u32)g_team_max; }
 // finishes stays ordered; at 4 it ends. So with a larger limit a team of 3 or more hears 1, the size that builds most, until it
 // is full. With 4 it is the game's own number
 // ENG 8005B54C: the strength stars of the team whose buddy is hit. The game keeps those of four teams, with other things
-// after them (own: what it read there); teams 5 and 6 have theirs here (online_menu.cpp)
+// after them (own: what it read there); teams 5 and 6 have theirs here (battle_start.cpp)
 REC_API extern u8 g_more_stars[2];
 inline u32 team_stars(u32 team, u32 own) { return team < 4 ? own : team < 6 ? g_more_stars[team - 4] : 0; }
 inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 1 : 4; }
@@ -2110,9 +2110,6 @@ REC_API void bases_online_end(CPU* c);
 // the language set for the European disc, from the recompiler's hooks (recomp/region_pal.inc: SYS): 0 English, 1 Italian, 2 Spanish,
 // whatever a story's save says; -1: the save's, or else the game's language screen (platform_common.cpp)
 REC_API int rt_language();
-// online TEAM SELECT (online_menu.cpp), from the recompiler's entry hooks: the stars, and what makes way for six panels
-REC_API bool online_no_stars();
-REC_API bool online_ts_hide(u32 ra);
 
 // ------------------------------------------------------------------ control flow
 REC_API void rt_call(CPU* c, u32 addr);                 // indirect / cross-overlay call
