@@ -94,7 +94,7 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // built with RECOMP_FLAGS=--clear-frames: every routine's place on the stack is then zeros when it starts.
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
-    OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_BATTLE = 1 << 10
+    OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_TUTORIAL = 1 << 9, OURS_BATTLE = 1 << 10
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
@@ -637,6 +637,14 @@ REC_API u32 pillar_and_line(CPU* c);
 REC_API u32 line_and_box(CPU* c);
 REC_API u32 box_and_box(CPU* c);
 REC_API u32 line_meets_body(CPU* c);
+}
+
+// OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)
+namespace tutorial {
+REC_API void begin_lesson(CPU* c);
+REC_API u32 ask(CPU* c);
+REC_API void step(CPU* c);
+REC_API void use_pads(CPU* c);
 }
 
 // OURS_RULES: the step of a battle's rules and who has won
