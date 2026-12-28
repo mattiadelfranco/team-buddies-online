@@ -244,7 +244,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 103: houses, trees, the bases and the marks round a thing run through the port's own code too (ours.cpp, OURS_FOR_ALL)
 // 104: START says whether the battles wait for the others' pads (StartRef), and so does a match that is given again
 // 105: the settings and the script of a battle's map are read by the port's own code too (level_layout.cpp, mode_load.cpp)
-const u16 PROTO = 105; // 4: the frames of a load take no input (netplay_sync);
+// 106: how things move, are hurt, warm up and go through tunnels runs through the port's own code too (rec.h,
+// OURS_FOR_ALL): it draws from the battle's chance
+const u16 PROTO = 106; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

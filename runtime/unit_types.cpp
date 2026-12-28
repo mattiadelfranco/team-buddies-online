@@ -36,7 +36,7 @@ void set_speeds(u32 type, u32 row) {
     unit_type::push.set(type, (u16)unit_row::push(row));
     unit_type::brake.set(type, (u16)unit_row::brake(row));
     unit_type::turn.set(type, (u16)unit_row::turn(row));
-    unit_type::swing_kept.set(type, (u16)unit_row::swing_kept(row));
+    unit_type::warmth_kept.set(type, (u16)unit_row::warmth_kept(row));
 }
 
 void set_fighting(u32 type, u32 row) {
@@ -100,8 +100,8 @@ void prepare_for_capture(u32 type, u32 row) {
 // On one map of the story the big enemy comes down as it does on no other
 void prepare_boss(u32 type) {
     constexpr s32 MORE = 248, MOST = 4000;
-    const s32 kept = unit_type::swing_kept(type);
-    unit_type::swing_kept.set(type, (u16)(kept + std::min(kept + MORE, MOST)));
+    const s32 kept = unit_type::warmth_kept(type);
+    unit_type::warmth_kept.set(type, (u16)(kept + std::min(kept + MORE, MOST)));
 }
 
 // ---------------------------------------------------------------- a table of colours for each unit
