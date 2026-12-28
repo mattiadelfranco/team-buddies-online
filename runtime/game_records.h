@@ -633,6 +633,7 @@ inline constexpr u32 BASE_SIGN = 0x10;            // what stands by a base and s
 inline constexpr u32 NO_TEAM_COLOUR = 0x4400;     // either: a base that does not show it
 inline constexpr u32 NO_TARGET = 0xB0;            // any of these: nobody aims at it
 inline constexpr u32 SWITCHED_OFF = 0x20;         // of those: a rule of the level did it; a blow that spares scenery spares it too
+inline constexpr u32 ON_SHARED_MAP = 0x10000;     // the map of three or four views shows it, like a base
 inline constexpr Field<u16> tilt{16};             // it is turned by about the axis along x: half a turn, it lies on its other side,
 inline constexpr Field<s16> height_turned{154};   // and then stands so much higher
 inline constexpr Field<u32> base{188};            // -> the base it is part of, 0 none

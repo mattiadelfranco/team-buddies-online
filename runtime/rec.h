@@ -1267,11 +1267,15 @@ enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_IC
 REC_API void hud_src_enter(int src, u32 a0);
 REC_API void hud_src_leave(int src);
 REC_API void hud_src_text(u32 str);
-// hud_views.cpp: a view begins, with its camera and its player's view record (0 none); a mark on the round
-// radar; the map of 3 or 4 views begins, a mark on it
+// hud_views.cpp: a view begins, with its camera and its player's view record (0 none)
 REC_API void hud_src_view(u32 picture, u32 camera, u32 view);
-REC_API void hud_src_radar_mark(CPU* c);
-REC_API void hud_src_zone(u32 colour, u32 sprite); // Domination: the marker of a zone
+// the same file: the game comes to its radar, its map of three or four views, its scores and its signs of Domination's
+// zones, and the port reads from the records what is to be seen there. True: the game has nothing to draw
+REC_API bool hud_radar(CPU* c);
+REC_API bool hud_map(CPU* c);
+REC_API bool hud_scores(CPU* c);
+REC_API bool hud_zones(CPU* c);
+REC_API bool hud_zones_of_view(CPU* c);
 // hd_words.cpp: a routine that writes in a battle begins (HD_AT_*), HD_AT_VIEW with the view; its texts, numbers, big word
 enum { HD_AT_NONE, HD_AT_VIEW, HD_AT_SCREEN };
 REC_API void hd_word_place(int at, u32 view);
@@ -1314,9 +1318,7 @@ REC_API void hd_page_medal_end();
 REC_API void hd_load_begin(int map, bool mission = false);
 REC_API void hd_load_bar(int target);
 REC_API void hd_load_end(CPU* c, u32 vsync); // vsync: the game's VSync
-REC_API void hud_src_map();
 REC_API void hud_src_bar(CPU* c); // a mission's health bar
-REC_API void hud_src_map_mark(CPU* c);
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
 REC_API void hd_src_view();
 REC_API void hd_src_view_end(CPU* c);
@@ -1555,9 +1557,6 @@ REC_API int rt_language();
 // online TEAM SELECT (online_menu.cpp), from the recompiler's entry hooks: the stars, and what makes way for six panels
 REC_API bool online_no_stars();
 REC_API bool online_ts_hide(u32 ra);
-// online, the radar without the other players' units (online_view.cpp), from the recompiler's hooks
-REC_API void online_radar_mark(u32 ra, u32 pos);
-REC_API void online_radar_mark_end();
 
 // ------------------------------------------------------------------ control flow
 REC_API void rt_call(CPU* c, u32 addr);                 // indirect / cross-overlay call

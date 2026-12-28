@@ -278,9 +278,6 @@ static Patch k_patches[] = {
     {"GAME", 0x800E346Cu, "0xFu", "(units_moved() ? units_places() - 1u : 0xFu)"},
     {"GAME", 0x800E42E4u, "0xFu", "(units_moved() ? units_places() - 1u : 0xFu)"},
     {"GAME", 0x800E4340u, "14912u", "(units_moved() ? units_places() * 932u : 14912u)"},
-    // online: the radar's mark functions (entry hooks below) before they return
-    {"ENG", 0x8008B50Cu, nullptr, "online_radar_mark_end();"},
-    {"ENG", 0x8008B7D4u, nullptr, "online_radar_mark_end();"},
     // the mouse aims (battle_mouse.cpp): a buddy that walks almost straight ahead does not look as if he walked backwards
     {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
     // a player goes on to his next buddy (ENG 800A0454, s3 the player): the one whose pod was clicked (buddy_pick.cpp)
@@ -532,21 +529,17 @@ static Hook k_entry_hooks[] = {
     {"SYS", 0x8003A6CCu, "hd_load_begin(-1);"},
     {"SYS", 0x8003ABB8u, "hd_load_begin((int)mem_read16(0x8004D8CEu), mem_read32(0x8004D8E4u) != 0);"},
     {"SYS", 0x8003B070u, "hd_load_end(c, 0x800205ACu);"},
-    // online: a mark on the radar (2 players, 3 or more); the other players' units are left out (online_view.cpp)
-    {"ENG", 0x8008AFC8u, "online_radar_mark(c->r[31], c->r[7]); hud_src_radar_mark(c);"},
-    {"ENG", 0x8008B518u, "online_radar_mark(c->r[31], c->r[5]); hud_src_map_mark(c);"},
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
     // (hud_source.cpp: their primitives are found by these, the port draws its own)
     {"ENG", 0x8007BAA4u, "hud_src_enter(HUD_SRC_ICON, c->r[4]);"},
     {"ENG", 0x8007BFA8u, "hud_src_enter(HUD_SRC_PODS, c->r[4]);"},
     // of every view (hud_views.cpp): the round radar, the map of 3 or 4 views, the teams' scores
-    {"ENG", 0x8008B7E0u, "hud_src_enter(HUD_SRC_RADAR, c->r[4]);"},
-    {"ENG", 0x8008C1F0u, "hud_src_map(); hud_src_enter(HUD_SRC_MAP, 0);"},
-    {"ENG", 0x80094C28u, "hud_src_enter(HUD_SRC_SCORES, c->r[4]);"},
+    {"ENG", 0x8008B7E0u, "if (hud_radar(c)) return; hud_src_enter(HUD_SRC_RADAR, c->r[4]);"},
+    {"ENG", 0x8008C1F0u, "if (hud_map(c)) return; hud_src_enter(HUD_SRC_MAP, 0);"},
+    {"ENG", 0x80094C28u, "if (hud_scores(c)) return; hud_src_enter(HUD_SRC_SCORES, c->r[4]);"},
     // Domination's markers at the left: one view, split screen; one marker
-    {"ENG", 0x800A6CB4u, "hud_src_enter(HUD_SRC_ZONES, 0);"},
-    {"ENG", 0x800A6E60u, "hud_src_enter(HUD_SRC_ZONES, 0);"},
-    {"ENG", 0x800A701Cu, "hud_src_zone(c->r[7], mem_read32(0x800C04A4u));"},
+    {"ENG", 0x800A6CB4u, "if (hud_zones(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
+    {"ENG", 0x800A6E60u, "if (hud_zones_of_view(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
     // the upright health bars of missions 4, 14, 22 and 30, in the pods' place, and the routine that draws one
     {"ENG", 0x8009542Cu, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095534u, "hud_src_enter(HUD_SRC_BARS, 0);"},
