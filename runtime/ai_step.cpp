@@ -115,7 +115,7 @@ void walk_to_next_place(const Walk& walk) {
 // GAME 800D6370. The port made only x of this one ready for a larger map.
 void walk_to_thing(const Walk& walk, u32 what) {
     const Flat from = flat_at(place_of(walk.buddy)), to = flat_at(place_of(what));
-    walk_straight(walk, {way_between(from, to).x, way_between_on_a_small_map(from, to).z});
+    walk_straight(walk, way_between(from, to));
 }
 
 // GAME 800D62D4: what the stick says is meant as seen by its unit, who looks at its enemy: turned to be so on the map

@@ -172,7 +172,9 @@ void goal_unit_other_and_away(RoutineCase& test) {
 void goal_unit_and_place(RoutineCase& test) {
     const u32 one = goal_and_its_unit(test);
     if (test.skipped()) return;
-    test.argument(2, any_place(test, one, A_FEW_SQUARES));
+    const u32 place = any_place(test, one, A_FEW_SQUARES);
+    if (test.chance(30)) at_the_two_ends(test, mind::unit(goal::mind(one)) + unit::POSITION, place);
+    test.argument(2, place);
 }
 
 void goal_and_place(RoutineCase& test) {
