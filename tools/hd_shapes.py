@@ -4,7 +4,7 @@
   hd_shapes.py [GROUP...]        without a name: all of them
 
 Each group is a file of Python in tools/shapes/models, whose MODELS say for each part which mesh of the disc's it stands for. The
-format is that of hd_arms.dat (runtime/hd_arms.cpp). What has no model is drawn as before from the disc.
+format is that of hd_arms.dat (game/hd/models/hd_arms.cpp). What has no model is drawn as before from the disc.
 
 The originals' shape is kept: the same outline, sizes and main parts, simple, with round edges and flat colours of our palette.
 Built from the pieces of tools/shapes/solid.py, never from the disc's points. What the rules measure stays the game's: where a

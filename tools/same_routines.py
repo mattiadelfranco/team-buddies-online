@@ -7,7 +7,7 @@
 
 FAMILY is a name of TB_OURS (units, crates ...). The battle runs unseen; at each of the steps every routine of the
 families is called many times, the fields it reads drawn at random, first the game's own and then ours
-(runtime/routine_test.cpp; the cases are in the family's *_test.cpp). What they must leave the same: the memory, the
+(game/tests/routine_test.cpp; the cases are in the family's *_test.cpp). What they must leave the same: the memory, the
 scratchpad, the registers a caller counts on and the answer. tools/same_run.py is the first proof, a whole battle.
 --no-drawing leaves out what only the game's drawing uses, as in tools/same_run.py: the port does not draw what it draws
 by itself already, the words of a battle's end for one.

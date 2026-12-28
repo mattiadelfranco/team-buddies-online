@@ -1,4 +1,4 @@
-    // The rewrite: the port's own crate routines in the game's place (runtime/crates*.cpp), while their family is on
+    // The rewrite: the port's own crate routines in the game's place (game/battle/crates/crates*.cpp), while their family is on
     // (rec.h, ours). Part of k_entry_hooks (region_pal.inc), after the port's other hooks: those come first.
     {"GAME", 0x800E449Cu, "if (ours(OURS_CRATES)) { crate_list_begin(c); return; }"},
     {"GAME", 0x800E44C4u, "if (ours(OURS_CRATES)) { crate_sky_begin(c); return; }"},
