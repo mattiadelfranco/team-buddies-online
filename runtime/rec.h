@@ -1848,6 +1848,13 @@ REC_API void hd_fx_shard(CPU* c); // a piece of what blew up, a needle, a flag's
 REC_API void hd_fx_dart(CPU* c);
 REC_API void hd_fx_banner(CPU* c);
 REC_API void hd_fx_piece_end(CPU* c);
+REC_API void hd_fx_rim_light(CPU* c);  // the game's wave of light at the rim, a crate missing on a pad, a shot drawn as a line
+REC_API void hd_fx_next_crate(CPU* c);
+REC_API void hd_fx_next_crate_end();
+REC_API void hd_fx_tracer(CPU* c);
+REC_API void hd_fx_tracer_end(CPU* c);
+REC_API void hd_fx_propeller(CPU* c);
+REC_API void hd_fx_propeller_end(CPU* c);
 REC_API void hd_fx_landed(u32 crate);
 // hd_over.cpp: a mark over a thing begins and ends: what a talking buddy says; a sprite of the game's list (the button over a
 // vehicle, an order, the item a pad makes); the binoculars' corners; the health of the one a medic or a mechanic aims at
