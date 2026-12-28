@@ -124,7 +124,7 @@ void step_back_from(CPU* c, u32 one, u32 place) {
 void look_at_new_member(CPU* c, u32 opener, u32 one) {
     if (unit::control(opener) != unit::BY_PLAYER || !(unit_type::flags_68(unit::type(one)) & unit_type::GREETS)) return;
     if (!setup::has(MATCH_SETUP, battle_trait::IS_MISSION)) return;
-    call_game(c, ROUTINE_SET_CAMERA_MODE, view::camera(unit::view(opener)), camera::STAYS_AS_IT_IS);
+    call_game(c, ROUTINE_SET_CAMERA_MODE, view::camera(unit::view(opener)), camera::LOOKS_AT_FACE);
     follow_in_view(c, unit::view(opener), one);
 }
 

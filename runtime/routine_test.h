@@ -38,6 +38,9 @@ private:
     std::vector<Change> changes_;
 };
 
+// So many of the battle's things, no two of them the same; the case is skipped when there are not enough
+std::vector<u32> different_things(RoutineCase& test, u32 how_many);
+
 enum RoutineAnswer { ANSWERS, NO_ANSWER };        // whether what the routine leaves in v0 is its answer, or what happened to be there
 
 // Whether the camera a routine leaves in the geometry unit's control registers is compared too, with what is noted of
