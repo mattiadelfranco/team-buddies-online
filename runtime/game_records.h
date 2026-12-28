@@ -61,6 +61,8 @@ inline constexpr u32 ANGLES = 16;                // where the three angles it is
 inline constexpr Field<u16> facing{18};         // the angle it looks at, 4096 to a turn
 inline constexpr Fields<s16> turned{24, 9};     // the same as a 3 x 3 matrix, 4096 = 1
 inline constexpr Field<u16> heading{62};          // the angle it moves at
+inline constexpr Field<u8> flash{77};             // the way it flashes, 0 not; ORDERED: an order is about it
+inline constexpr u8 ORDERED = 2;
 inline constexpr Field<u32> sector{84};           // -> the sector of the map it is in (sector), 0 none
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
 inline constexpr Field<u32> outline{96};         // -> the route round it for whom it is in the way, 0 none
@@ -340,6 +342,7 @@ inline constexpr Field<u16> player{12};           // whose it is, the number of 
 inline constexpr Field<u16> pad{14};              // which of the 8 pads its player has
 inline constexpr Field<u32> wants_next{16};       // 1: it is to follow the next unit of the team: its player asks, or its own is dying
 inline constexpr Field<u32> wait_steps{20};        // for how many steps it does not go on to another unit again
+inline constexpr Field<u16> panel_y{26};          // of one of its panels: how high it is on the screen
 inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
 inline constexpr u32 TEAM_PANEL = 284;            // and one of another kind
 inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
@@ -575,15 +578,18 @@ inline constexpr u32 SWITCHED_OFF = 0x20;         // of those: a rule of the lev
 inline constexpr Field<u16> tilt{16};             // it is turned by about the axis along x: half a turn, it lies on its other side,
 inline constexpr Field<s16> height_turned{154};   // and then stands so much higher
 inline constexpr Field<u32> base{188};            // -> the base it is part of, 0 none
+inline constexpr Fields<s16> lean{214, 2};         // how a blow has pushed it over, along x and z
 inline constexpr Field<u32> type{224};            // -> its type (scenery_type)
 inline constexpr u32 SIZE = 244;
 inline constexpr Field<s16> shown_colour{70};     // the colour of a team, on what shows one
 inline constexpr Field<s16> own_colour{72};
 }
 namespace scenery_type {
+inline constexpr Field<u32> number{4};
 inline constexpr Field<u32> flags{8};
 inline constexpr u32 PRICKS = 0x01;               // a unit pumped up to the full bursts on it
 inline constexpr u32 UNKNOWN_08 = 0x08;           // a blow that spares scenery does not spare this
+inline constexpr u32 UNHARMED = 0x20;             // nothing hurts it
 }
 
 // what a base is to its team
@@ -871,6 +877,15 @@ inline constexpr Field<u32> base_thing{312};      // -> what stands at the team'
 inline constexpr Field<u32> base_sign{316};       // -> what stands by the base and shows the team's colour too
 inline constexpr Field<u32> event_at{320};        // when something last happened to it that its team should see, 0 never
 inline constexpr Field<u32> team{324};            // -> the team it is of
+}
+
+// The pads as the level lists them
+namespace level_pads {
+inline constexpr Field<u32> count{0};
+inline constexpr u32 ROWS = 4, ROW_BYTES = 8;
+inline u32 pad(u32 pads, u32 number) { return pads + ROWS + number * ROW_BYTES; }
+inline constexpr Field<s16> x{0};                 // of a row: the pad's first corner
+inline constexpr Field<s16> z{2};
 }
 
 // The battle's special crate, the black one a mission sends. It is kept apart from the others, in a longer record.
@@ -1240,6 +1255,7 @@ inline constexpr Field<u32> figure{4};            // -> its animated figure, 0 f
 
 // ------------------------------------------------------------------ an effect that is seen: smoke, a trail, sparks
 namespace seen_effect {
+inline constexpr Field<u16> y{2};                 // where it is, up is negative
 inline constexpr Field<u16> size{8};
 inline constexpr Field<u32> colour{12};           // blue, green and red, a byte each, from the third
 inline constexpr Field<s16> half_16{16};          // a glow around a hurt unit begins with one by chance
@@ -1250,6 +1266,11 @@ inline constexpr u8 UNKNOWN_02 = 0x02;            // the boss's sparks do withou
 inline constexpr Field<u8> look{26};              // which picture
 inline constexpr Field<s16> half_38{38};          // by chance in most sparks, as it seems how fast they turn
 inline constexpr Field<u32> routines{28};         // -> the table of the game's routines for its kind
+}
+
+// The mark over what a player's order is about
+namespace order_mark {
+inline constexpr Field<u32> team{48};             // -> whose order it is, 0 no one's any more
 }
 
 // ------------------------------------------------------------------ an object of the scenery
@@ -1509,6 +1530,35 @@ inline constexpr Field<u8> enemies_killed{1}, own_killed{2};
 inline constexpr Field<u8> scenery_wrecked{3};    // by whatever team
 inline constexpr Field<u8> killed_by_enemies{5}, bases_wrecked{7};
 inline constexpr Field<u32> seconds{8}, best_seconds{12};
+}
+
+// ------------------------------------------------------------------ a lesson of the tutorial
+// What the tutorial keeps of the lesson it is in: one record. Its script is a text, commands and their numbers one after the
+// other; TUTO 8011AD58 reads the next one of them into `word` and `numbers`.
+namespace lesson {
+inline constexpr Field<s32> text{0};              // the text that is shown, 0 or less: none
+inline constexpr Field<u32> buttons{4};           // the buttons that do something, a bit each
+inline constexpr u32 ALWAYS_THERE = 0x10;         // of them: the one a lesson begins with
+inline constexpr Field<u32> directions{8};        // 1: the pad's directions do something
+inline constexpr Field<u32> script{12};           // -> what comes next in the script
+inline constexpr u32 WORD = 20;                   // where the command that is carried out begins, a text that ends with 0
+inline constexpr Field<u32> begins{100};          // -> where in the script this lesson begins
+inline constexpr Fields<s16> numbers{116, 8};     // what stood after the command,
+inline constexpr Field<u32> number_count{132};    // and how many of them
+inline constexpr Field<s32> steps_left{136};      // of the clock the script winds up
+// a bright ring with the screen dark around it, which points at what a text is about
+inline constexpr Field<s32> ring_x{140}, ring_y{144};
+inline constexpr Field<s32> darkness{148};        // of the screen around it, up to 255
+inline constexpr Field<s32> ring_size{152};
+inline constexpr Field<u32> ring_at{156};         // what it points at, 0 nothing (tutorial_ring.cpp)
+inline constexpr Field<u32> texts_shown{160};     // a bit for each text that is shown only once and has been
+}
+
+// ------------------------------------------------------------------ the picture that is being put together
+namespace picture {
+inline constexpr Field<u32> next_packet{0};       // -> where the next thing to draw is written
+inline constexpr Field<u32> packets{4};           // how many there are
+inline constexpr Field<u32> front{120};           // -> the list of those that are drawn over everything else
 }
 
 // ------------------------------------------------------------------ the rules of a match
