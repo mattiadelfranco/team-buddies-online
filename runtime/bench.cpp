@@ -2,7 +2,9 @@
 // tools/same_run.py compares between two builds of the game. A vblank comes at another moment of the game's work as
 // soon as a build runs a different number of instructions, so two builds are compared step by step, not vblank by
 // vblank. Nothing here runs unless TB_BENCH is set.
+#include "game_records.h"
 #include "psx.h"
+#include "region.h"
 #include <string>
 #include <vector>
 
@@ -30,6 +32,16 @@ u64 fingerprint(const u8* p) {
     for (u32 i = 0; i < BLOCK; i += 8) { u64 w; memcpy(&w, p + i, 8); h = (h ^ w) * 1099511628211ull; }
     return h;
 }
+
+// The place of an effect is three numbers of 16 bits in two words. What the game copies with the third lay beside it on
+// the stack of whoever made the effect: nothing reads it, and a routine of ours leaves 0 there.
+const u32 EFFECTS_AT = ra(0x800BFF00u);   // -> the record of the first
+const u32 BESIDE_PLACE = seen_effect::z.at(0) + 2;
+}
+
+bool bench_is_beside_effect(u32 where) {
+    const u32 first = mem_read32(EFFECTS_AT) & RAM_MASK;
+    return first && where >= first && where < first + effects_most() * seen_effect::SIZE && (where - first) % seen_effect::SIZE == BESIDE_PLACE;
 }
 
 bool bench_leaves_out(u32 where) {
@@ -65,6 +77,11 @@ void bench_step() {
     const u32 sp = g_cpu.r[29] & RAM_MASK;
     std::vector<Skip> out = skip;
     out.push_back({sp > DEAD_STACK ? sp - DEAD_STACK : 0, sp});
+    if (const u32 effects = mem_read32(EFFECTS_AT) & RAM_MASK)
+        for (u32 i = 0; i < effects_most(); i++) {
+            const u32 beside = effects + i * seen_effect::SIZE + BESIDE_PLACE;
+            out.push_back({beside, beside + 2});
+        }
     static u8 copy[BLOCK];
     u64 prints[BLOCKS];
     for (u32 b = 0; b < BLOCKS; b++) {

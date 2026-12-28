@@ -154,8 +154,8 @@ bool line_touches_thing(CPU* c, const Line& line, u32 one) {
 }
 
 // ENG 8006EE2C: the nearest of what a sector has on the way, 0 nothing. An end of the ground can be the nearest, and the answer
-// is then its ground_line. Near is by the middle of a thing. The game can also be told to look for one kind of thing more
-// closely, and never is.
+// is then its ground_line. Near is by the middle of a thing. The game can also be told to look for one sort of thing among the
+// kinds, and never is.
 u32 nearest_in_sector(CPU* c, u32 the_sector, const Search& search) {
     u32 nearest = 0, distance_squared = FARTHEST;
     const auto look_at_thing = [&](u32 one) {
@@ -208,12 +208,13 @@ u32 thing_on_line(CPU* c) {
     return 0;
 }
 
-// ENG 8006E238 (kinds, -> from, -> to, a thing to ignore or 0, how high over the things it runs): -> the nearest thing on the
-// way in the first sector that has one, 0 none. It goes along the way sector by sector, with those next to each. What it met
+// ENG 8006E238 (kinds, -> from, -> to, a thing to ignore or 0, how high over the things it runs unless the kinds say
+// AS_HIGH_AS_IT_IS): -> the nearest thing on the way in the first sector that has one, 0 none. It goes along the way sector by sector, with those next to each. What it met
 // of the ends of the ground is noted for the computer (GROUND_END)
 u32 first_on_way(CPU* c) {
     constexpr u32 FIFTH = 4;                                     // the fifth argument is on the stack
-    const Search search = {c->r[4], vector_at(c->r[5]), vector_at(c->r[6]), c->r[7], (s32)mem_read32(c->r[29] + 4 * FIFTH)};
+    Search search = {c->r[4], vector_at(c->r[5]), vector_at(c->r[6]), c->r[7], (s32)mem_read32(c->r[29] + 4 * FIFTH)};
+    if (search.kinds & AS_HIGH_AS_IT_IS) search.height.reset();
     mem_write32(GROUND_END_MET, 0);
     mem_write32(GROUND_SHAPE_MET, 0);
     ground_end::shape.set(GROUND_END, 0);
