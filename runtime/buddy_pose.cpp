@@ -238,7 +238,7 @@ Doing doing_of(u32 buddy, bool moved) {
         return doing;
     }
     if (const u32 walk_at = unit::walk(buddy); in_ram(walk_at)) {
-        const float first = walk::first(walk_at), frames = (float)walk::last(walk_at) - first + 1;
+        const float first = gait::first(walk_at), frames = (float)gait::last(walk_at) - first + 1;
         const float rounds = (frame - first) / frames;
         doing.move = BUDDY_WALK;
         doing.along = frames > 1 ? rounds - std::floor(rounds) : 0;

@@ -62,6 +62,32 @@ class SameRun(unittest.TestCase):
         self.assertEqual(same_run.ranges(a, b, [(0x80000014, 0x80000018)], gap=8),
                          [(0x80000004, 0x8000000C), (0x80000028, 0x8000002C)])
 
+    def test_monkey_tape(self):
+        tape = same_run.monkey_tape(7, 500)
+        self.assertEqual(tape, same_run.monkey_tape(7, 500))
+        self.assertNotEqual(tape, same_run.monkey_tape(8, 500))
+        lines = tape.splitlines()
+        self.assertEqual(lines[0], "TBPADS1")
+        last = 0
+        for line in lines[1:]:
+            step, frames, pad, on, buttons = line.split()[:5]
+            self.assertEqual((frames, pad, on), ("0", "0", "1"))
+            self.assertEqual(int(buttons, 16) & 0x000F, 0)  # no START, no SELECT
+            self.assertGreater(int(step), 0)  # the game plays a file from the first step of the rules on
+            self.assertGreaterEqual(int(step), last)
+            last = int(step)
+        self.assertLess(last, 500)
+
+    def test_tape_battle(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "tape.txt")
+            with open(path, "w") as f:
+                f.write("TBPADS1\nbattle players=2 map=17\n0 0 0 1 0000 80 80 80 80\n")
+            self.assertEqual(same_run.tape_battle(path), "players=2 map=17")
+            with open(path, "w") as f:
+                f.write("TBPADS1\nbattle\n0 0 0 1 0000 80 80 80 80\n")
+            self.assertIsNone(same_run.tape_battle(path))
+
     def test_parse_skip(self):
         self.assertEqual(same_run.parse_skip(["80012000-80013000"]), [(0x80012000, 0x80013000)])
 

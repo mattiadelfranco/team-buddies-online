@@ -176,6 +176,27 @@ REC_API bool units_first(CPU* c);
 REC_API bool units_next(CPU* c);
 REC_API bool units_round(CPU* c);
 
+// A place for each family that has no routine yet, so that two families never add theirs at the same line: put the
+// declarations under your family's two lines and keep the blank line after them.
+
+// OURS_AI: how the computer's Buddies think and what they are told to do (recomp/ai.inc, runtime/ai_*.cpp)
+// its routines:
+
+// OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
+// its routines:
+
+// OURS_VEHICLES: what a vehicle does, driven or empty
+// its routines:
+
+// OURS_TEAMS: a team's members, score and what the screen says of them
+// its routines:
+
+// OURS_PHYSICS: what moves and hits what, and how it bounces
+// its routines:
+
+// OURS_RULES: the step of a battle's rules and who has won
+// its routines:
+
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 
@@ -698,6 +719,7 @@ REC_API u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT
 REC_API void maps_table();         // MNU 800CC0E4: the map table loaded; the copy with the custom levels' battles
 // a weapon's or a shot's record with a weapon set's numbers (weapon_set.cpp): the game reads one at a time
 const u32 WEAPON_SET_RECORD = PORT_RAM + 0x38000;
+REC_API void weapon_set_battle_toys();     // ENG 800A4858, after hidden_toys
 REC_API void weapon_set_weapon(CPU* c);   // GAME 801044B4
 REC_API void weapon_set_weapon_end(CPU* c);   // and its end
 REC_API void weapon_set_shot(CPU* c);     // GAME 80107588

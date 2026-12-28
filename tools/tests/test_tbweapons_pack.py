@@ -26,7 +26,7 @@ class CheckTest(unittest.TestCase):
             ({"format": 1}, {"shots": {"1": {"hd_colors": {"DE2A1E": "1E6BDE"}}}}),
             ({"format": 1}, {"weapons": {"1": {"hd_models": {"0563BC16": "not base64!"}}}}),
             ({"format": 1}, {"weapons": {"1": {"hd_models": {"bazooka": "AAEC"}}}}),
-            ({"format": 1}, {"weapons": {"1": {"hd_models": {"0563BC16": "A" * 4 * 22000}}}}),
+            ({"format": 1}, {"weapons": {"1": {"hd_models": {"0563BC16": "A" * 4 * 66000}}}}),
             ({"format": 1}, {"shots": {"1": {"damage": 256}}}),
             ({"format": 1}, {"shots": {"1": {"damage": 1.5}}}),
             ({"format": 1}, {"shots": {"1": {"child_shot": 2}, "2": {"child_shot": 1}}}),
