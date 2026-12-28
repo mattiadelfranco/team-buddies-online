@@ -5,10 +5,11 @@ name of its model says ("named").
 """
 import math
 
-from shapes.nature_parts import at_height, bough, bows, button, drape, hat, length, on_the_way, round_thing, side, sized, spot, wrapped
-from shapes.palette import (APPLE, BLOSSOM, BLOSSOM_DEEP, CACTUS, CHARRED, CUT_WOOD, FIR, FLOWER_HEART, LEAVES, LEAVES_PALE, LEMON, LOG, PALM_EDGE, PALM_LEAF, PALM_WOOD,
+from shapes.nature_parts import (at_height, bough, bows, broad_leaf, button, drape, flower, hat, length, on_the_way, round_thing, side, sized, spot_on, tile,
+                                 wrapped)
+from shapes.palette import (APPLE, BLOSSOM, BLOSSOM_DEEP, CACTUS, CHARRED, CUT_WOOD, FIR, FLOWER_HEART, INK, LEAVES, LEAVES_PALE, LEMON, LOG, PALM_EDGE, PALM_LEAF, PALM_WOOD,
                             PETAL, SNOW, WILLOW, WILLOW_DEEP, WOOD, flat)
-from shapes.solid import MIDDLE, part, slab, turned_on
+from shapes.solid import MIDDLE, part, rounded, slab, turned_on
 
 UPRIGHT = ((0, 1, 0.025), (-1, 0, 0), (0, 0.025, -1))  # how the meshes of what grows lie: they lean a little
 TURN = math.tau
@@ -41,22 +42,31 @@ def round_tree(size, trunk_mesh, crown_mesh):
 
 
 # ---------------------------------------------------------------- fruit and flowers
-CROWN_WITH_FRUIT = side([(548, 420), (640, 580), (1080, 616), (1440, 480), (1664, 120)], 330, 4)
+CROWN_WITH_FRUIT = side([(548, 420), (640, 580), (1080, 616), (1430, 530), (1664, 270)], 300, 4)
 ROUND_IT = [(k / 4 + turn, height) for k in range(4) for turn, height in ((-0.052, 1290), (0.063, 1090), (-0.098, 1000), (-0.045, 750), (0.055, 780))]  # five on each quarter
 
 
 def fruit(look):
-    return [button(look, (0, 0, 13), CROWN_WITH_FRUIT, TURN * turn, at_height(CROWN_WITH_FRUIT, height), 112, 112, 84, 12, 14) for turn, height in ROUND_IT]
+    """Whole balls, and a dark ring where each touches the leaves"""
+    pieces, shade = [], [(128 * math.cos(TURN * k / 12), 128 * math.sin(TURN * k / 12)) for k in range(12)]
+    for turn, height in ROUND_IT:
+        at = (0, 0, 13), CROWN_WITH_FRUIT, TURN * turn, at_height(CROWN_WITH_FRUIT, height)
+        pieces += [tile(flat(INK), *at, shade, 20, 6), button(look, *at, 112, 112, 112, 12, -40, (-0.7,))]
+    return pieces
 
 
 def flowers():
-    out = []
+    """Three petals with a dark line around each, and a yellow heart"""
+    out, at = [], ((0, 0, 13), CROWN_WITH_FRUIT)
+    petal = [(74 * math.cos(TURN * k / 10), 60 * math.sin(TURN * k / 10)) for k in range(10)]
     for turn, height in ROUND_IT:
-        middle = at_height(CROWN_WITH_FRUIT, height)
+        middle, tilt = at_height(CROWN_WITH_FRUIT, height), turn * 1.7 * TURN
         for k in range(3):
-            a = TURN * (k / 3 + turn * 1.7)
-            out.append(button(PETAL, (0, 0, 13), CROWN_WITH_FRUIT, TURN * turn + math.cos(a) * 0.12, middle + math.sin(a) * 0.044, 66, 66, 24, 9, 4))
-        out.append(button(FLOWER_HEART, (0, 0, 13), CROWN_WITH_FRUIT, TURN * turn, middle, 40, 40, 44, 8, 4))
+            a = TURN * k / 3 + tilt
+            put = lambda grow: [(math.cos(a) * (88 + u * grow) - math.sin(a) * v * grow, math.sin(a) * (88 + u * grow) + math.cos(a) * v * grow) for u, v in petal]
+            out += [tile(flat(INK), *at, TURN * turn, middle, put(1.22), 8, 6), tile(PETAL, *at, TURN * turn, middle, put(1), 26, 11)]
+        heart = flower(48, 1, 0, 10)
+        out += [tile(flat(INK), *at, TURN * turn, middle, [(u * 1.3, v * 1.3) for u, v in heart], 28, 24), tile(FLOWER_HEART, *at, TURN * turn, middle, heart, 46, 29)]
     return out
 
 
@@ -93,26 +103,44 @@ def japanese(trunk_mesh, crown_mesh, at, crown, top, foot, lean, hangs):
 
 
 def blossoms(middle, floor, low, high, wide, line):
-    """Under the green, bunches of flowers that end in points"""
-    x, z = middle
-    drop = low - floor
-    curtain = drape([(floor, wide * 0.95), (low - 10, wide * 0.93)], 8)
-    bunches, whole = 9, length(curtain)
-    pieces = [hat(WILLOW, (x, 0, z), line, bows(bunches, 0.16, 0.16, 0.8), 14, 45, 4),
-              hat(BLOSSOM_DEEP, (x, 0, z), curtain, bows(bunches, 0.32, 0.26, 1.2), 12, 45, 2)]
-    for k in range(bunches):
-        for across, down in ((-0.3, 0.1), (0.0, 0.14), (0.3, 0.1), (-0.17, 0.27), (0.16, 0.26), (0.0, 0.4)):
-            turn, at = TURN * (k + 0.5 + across) / bunches, (drop * (1 - 2 * down) + 10) / whole
-            pieces += [button(look, (x, 0, z), curtain, turn, at, size, size, out, sides) for look, size, out, sides in ((BLOSSOM, wide * 0.13, 26, 8), (flat(WILLOW_DEEP), wide * 0.05, 34, 5))]
+    """Under the green, which ends in bows, flowers side by side; bunches of them hang down in points"""
+    (x, z), drop, size, bunches, each = middle, low - floor + 10, wide * 0.142, 7, 3
+    curtain = drape([(floor, wide * 0.94), (low + 10, wide * 0.93)], 8)
+    whole = length(curtain)
+    hung = drop / whole                          # how much of its line is what hangs, the rest is hidden under the green
+    pieces = [hat(WILLOW, (x, 0, z), line, bows(9, 0.13, 0.13, 0.7), 14, 54, 4),
+              hat(BLOSSOM_DEEP, (x, 0, z), curtain, bows(bunches, hung * 0.62, hung * 0.5, 1.4), 12, 42, 3)]
+    rows = [(0.86, 0, (0, 1, 2)), (0.61, 0.5, (0, 1, 2)), (0.36, 0, (1, 2)), (0.13, 0.5, (1,))]  # how high, how far aside, which of each bunch
+    for (up, aside, places), over in zip(rows, (30, 20, 10, 0)):  # each row over the next one, with a dark line around its flowers
+        for bunch in range(bunches):
+            for place in places:
+                turn = TURN * (bunch + (place + aside) / each) / bunches
+                lay = lambda look, outline, high, edge: tile(look, (x, 0, z), curtain, turn, hung * up, outline, high + over, edge + over)
+                pieces += [lay(flat(BLOSSOM_DEEP), flower(size * 1.2, 5, 0.3, 3, up * 5 + place), 6, 4),
+                           lay(flat(BLOSSOM), flower(size, 5, 0.36, 3, up * 5 + place), 24, 10), lay(flat(WILLOW_DEEP), flower(size * 0.36, 1, 0, 7), 32, 27)]
     return pieces
 
 
 def willow(middle, floor, low, high, wide, line):
-    """Two layers of hanging twigs, the lighter one shorter"""
-    x, z = middle
-    over = drape([(floor + (low - floor) * 0.22, wide * 0.98), (low, wide), (low + (high - low) * 0.8, wide * 0.62), (high, wide * 0.2)], wide * 0.25, 2)
-    under = drape([(floor, wide * 0.93), (low, wide * 0.9), (low + 20, wide * 0.7)], 10)
-    return [hat(WILLOW, (x, 0, z), over, bows(11, 0.36, 0.34, 1.3), 14, 66, 4), hat(WILLOW_DEEP, (x, 0, z), under, bows(11, 0.62, 0.6, 1.1, 0.28), 12, 66, 3)]
+    """Rows of long leaves over each other on something dark, which ends in hanging twigs"""
+    (x, z), twigs = middle, 12
+    skin = drape([(floor, wide * 0.95), (low, wide), (low + (high - low) * 0.8, wide * 0.62), (high, wide * 0.12)], wide * 0.25, 2)
+    whole, tall = length(skin), wide * 0.34
+    edge = bows(twigs, 0.42, 0.41, 0.55)
+    pieces = [hat(WILLOW_DEEP, (x, 0, z), skin, edge, 12, 78, 3)]
+    rows = round(whole * 0.94 / (tall * 0.6))
+    for row in range(rows):
+        at = 0.05 + 0.9 * row / (rows - 1)
+        out = spot_on(skin, at)[0][1]
+        count = twigs * (3 if out > wide * 0.7 else 2 if out > wide * 0.35 else 1)
+        for k in range(count):
+            turn = TURN * (k + (row % 2) / 2) / count
+            if at - tall * 0.42 / whole < edge(turn) - 0.03:
+                continue
+            half = min(wide * 0.07, out * math.pi / count * 0.82)
+            leaf = [(half * u, tall * v) for u, v in ((0, -0.5), (0.62, -0.3), (0.95, 0), (0.7, 0.36), (0, 0.5), (-0.7, 0.36), (-0.95, 0), (-0.62, -0.3))]
+            pieces.append(tile(WILLOW, (x, 0, z), skin, turn, at, leaf, 20, 7))
+    return pieces
 
 
 # ---------------------------------------------------------------- palms
@@ -127,13 +155,23 @@ def palm_stem(top, sway):
     return [stem, *bands]
 
 
+LEAF_LINE = [p for p, _ in rounded([(0, 288), (225, 250), (430, -10), (492, -322)], 130, 2, ends=True)]  # the middle of a palm's leaf
+
+
 def palm_crown(size, lean):
-    """Five broad leaves that hang down from the top; the original's middle is at 0"""
-    line = drape([(-315, 496), (0, 460), (190, 320), (290, 90)], 150, 2)
-    first = 0.35                                 # where the first leaf points
-    edge = lambda a: 0.34 * (1 - abs(math.cos((a - first) * 5 / 2)) ** 1.5)
-    pieces = [hat(PALM_EDGE, MIDDLE, line, edge, 14, 50)]
-    pieces += [spot(flat(PALM_LEAF), MIDDLE, line, first + TURN * k / 5, 0.42, 165, 215, 14, 4, 12) for k in range(5)]
+    """Five broad leaves side by side that hang down from the top, each dark with a light middle; the original's middle is at 0"""
+    def half(share):                             # as wide as a fifth of the whole at first, then to a point
+        return 330 * min(share / 0.5, 1) ** 0.9 * (1 - max(share - 0.5, 0) / 0.5) ** 0.85
+
+    def light(share):
+        s = (share - 0.05) / 0.71
+        return 0.84 * 330 * min(max(s, 0), 1) ** 0.8 * (1 - min(max(s, 0), 1) ** 3) ** 0.5
+
+    pieces = []
+    for k in range(5):
+        turn = 0.35 + TURN * k / 5
+        pieces += [broad_leaf(PALM_EDGE, MIDDLE, LEAF_LINE, half, turn, 16, 6, 0.13),
+                   broad_leaf(flat(PALM_LEAF), MIDDLE, LEAF_LINE, light, turn, 0, 6, 0.1, 7, (0.05, 0.76))]
     return sized([p.turned("x", lean) for p in pieces], size)
 
 

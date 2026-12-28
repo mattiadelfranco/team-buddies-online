@@ -5,7 +5,7 @@ A rock is a block with a few flat sides (Stone), its edges soft. A mushroom is a
 import math
 
 from shapes.nature_parts import Stone, at_height, bough, bows, hole, limb, round_thing, side, sized, spot
-from shapes.palette import CARROT, EYE, FUNGI, GLINT, GREY_ROCK, ROCK, SNOW, SOIL, SPADE, SPADE_GRIP, SPADE_WOOD, flat
+from shapes.palette import CARROT, EYE, FUNGI, EYE_GLINT, GREY_ROCK, ROCK, SNOW, SOIL, SPADE, SPADE_GRIP, SPADE_WOOD, flat
 from shapes.solid import MIDDLE, part, rod
 
 UPRIGHT = ((0, 1, 0.025), (-1, 0, 0), (0, 0.025, -1))  # how these meshes lie: they lean a little
@@ -38,7 +38,7 @@ def snow_buddy():
     def eye(turn, height, size):
         up = at_height(line, height)
         pieces.append(spot(flat(EYE), MIDDLE, line, ahead + turn, up, size * 0.86, size))
-        pieces.append(spot(flat(GLINT), MIDDLE, line, ahead + turn - size * 0.0026, up + size * 0.00072, size * 0.26, size * 0.32, 8, 1, 9))
+        pieces.append(spot(flat(EYE_GLINT), MIDDLE, line, ahead + turn - size * 0.0026, up + size * 0.00072, size * 0.26, size * 0.32, 8, 1, 9))
 
     for way in (-1, 1):
         eye(way * 0.33, 272, 32)

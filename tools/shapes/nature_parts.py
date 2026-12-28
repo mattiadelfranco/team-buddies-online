@@ -117,15 +117,15 @@ def hat(look, at, line, edge, thick=16, columns=40, steps=4):
     return Piece(look, joined(over) + joined(inside) + joined(rim))
 
 
-def button(look, at, line, turn, along, wide, tall, out, sides=10, low=0.0):
-    """A thing like half a ball on a round thing: a fruit, a petal. wide, tall: half its size; out: how far it stands out; low: how
-    far below the skin its edge is"""
+def button(look, at, line, turn, along, wide, tall, out, sides=10, low=0.0, more=()):
+    """A thing like half a ball on a round thing: the heart of a flower. wide, tall: half its size; out: how far it stands out; low: how
+    far below the skin its edge is; more: rows of the ball's other half, as angles below 0"""
     middle, up = in_world(at, turn, *spot_on(line, along))
     right = (-math.sin(turn), 0, math.cos(turn))
     ahead = cross(up, right)
     place = lambda u, v, w: tuple(middle[i] + right[i] * u + ahead[i] * v + up[i] * w for i in range(3))
     rows = []
-    for bend in (0.0, 0.62, 1.15):
+    for bend in (*more, 0.0, 0.62, 1.15):
         c, s = math.cos(bend), math.sin(bend)
         row = []
         for k in range(sides):
@@ -133,6 +133,26 @@ def button(look, at, line, turn, along, wide, tall, out, sides=10, low=0.0):
             row.append((place(u, v, out * s - low), norm([right[i] * u / wide ** 2 + ahead[i] * v / tall ** 2 + up[i] * s / out for i in range(3)])))
         rows.append(row)
     return Piece(look, joined([*rows, [(place(0, 0, out - low), up)] * sides]))
+
+
+def tile(look, at, line, turn, along, outline, out, low=0.0):
+    """A thin thing that lies on a round thing, higher in its middle: a petal, a leaf. outline: [(to the right, up along the line)...]
+    around its middle; out, low: how high its middle and its edge are over the skin"""
+    middle, up = in_world(at, turn, *spot_on(line, along))
+    right = (-math.sin(turn), 0, math.cos(turn))
+    ahead = cross(up, right)
+    if ahead[1] < 0:
+        ahead = tuple(-a for a in ahead)
+    place = lambda u, v, w: tuple(middle[i] + right[i] * u + ahead[i] * v + up[i] * w for i in range(3))
+    rim = [(place(u, v, low), norm([up[i] + 0.5 * (right[i] * u + ahead[i] * v) / math.hypot(u, v) for i in range(3)])) for u, v in outline]
+    return Piece(look, joined([rim, [(place(0, 0, out), up)] * len(rim)]))
+
+
+def flower(size, petals, deep=0.3, steps=4, turn=0.0):
+    """The outline of a flower; deep: how far in it goes between two petals"""
+    count = petals * steps
+    ring = [(size * (1 - deep * (1 - abs(math.sin(math.pi * k / steps)) ** 0.7)), math.tau * k / count + turn) for k in range(count)]
+    return [(r * math.cos(a), r * math.sin(a)) for r, a in ring]
 
 
 def spot(look, at, line, turn, along, wide, tall, sides=12, rings=3, lift=LIFT):
@@ -150,6 +170,46 @@ def spot(look, at, line, turn, along, wide, tall, sides=12, rings=3, lift=LIFT):
 
 def length(line):
     return sum(math.dist(a[0], b[0]) for a, b in zip(line, line[1:]))
+
+
+# ---------------------------------------------------------------- broad leaves
+def broad_leaf(look, middle, line, half, turn, thick, columns=6, sag=0.0, lift=0.0, ends=(0, 1)):
+    """A leaf that hangs down from the top of a palm. line: [(how far out, how high)...] of its middle from the top to its point;
+    half(share): half its width there; sag: how far its sides hang below its middle, of its width; ends: from where to where along it"""
+    lengths = places([(p, None) for p in line])
+
+    def at(share, side):
+        k = max(i for i in range(len(line) - 1) if lengths[i] <= share or not i)
+        s = (share - lengths[k]) / (lengths[k + 1] - lengths[k])
+        (a, b), (c, d) = line[k], line[k + 1]
+        wide = half(share)
+        out, across, high = a + (c - a) * s, side * wide, b + (d - b) * s - sag * wide * side * side
+        co, si = math.cos(turn), math.sin(turn)
+        return middle[0] + out * co - across * si, middle[1] + high, middle[2] + out * si + across * co
+
+    def skin(share, side):
+        """(corner, normal) on its upper face"""
+        e = 0.03
+        down = sub(at(min(share + e, 1), side), at(max(share - e, 0), side))
+        if half(share) > 1:
+            over = sub(at(share, min(side + e, 1)), at(share, max(side - e, -1)))
+        else:
+            over = (-math.sin(turn), 0, math.cos(turn))
+        way = norm(cross(down, over))
+        return at(share, side), way if way[1] > 0 or dot(way, (math.cos(turn), 0, math.sin(turn))) > 0 else tuple(-w for w in way)
+
+    moved = lambda c, by: tuple(p + w * by for p, w in zip(*c))
+    shares = [ends[0] + (ends[1] - ends[0]) * s for s in (0, 0.14, 0.3, 0.44, 0.58, 0.72, 0.86, 0.95, 1)]
+    grid = [[skin(share, 2 * k / columns - 1) for k in range(columns + 1)] for share in shares]
+    over = [[(moved(c, lift), c[1]) for c in row] for row in grid]
+    if not thick:
+        return Piece(look, joined(over, False))
+    under = [[(moved(c, -thick), tuple(-w for w in c[1])) for c in row] for row in grid]
+    rim = []
+    for k, way in ((0, -1), (columns, 1)):
+        side = (-math.sin(turn) * way, 0, math.cos(turn) * way)
+        rim += joined([[(row[k][0], side) for row in over], [(row[k][0], side) for row in under]], False)
+    return Piece(look, joined(over, False) + joined(under, False) + rim)
 
 
 # ---------------------------------------------------------------- things that bend
