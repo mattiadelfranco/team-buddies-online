@@ -428,7 +428,7 @@ void hist_close(const RoomS& r, uint8_t end, uint64_t t) {
     if (!h) return;
     for (int i = 0; i < ROOM_SLOTS; i++)
         if (r.m[i].used) hist_gone(r, i, end == END_SILENT ? GONE_SILENT : GONE_CLOSED, t);
-    h->r.end = end;
+    h->r.end = h->r.started && r.state == ROOM_LOBBY ? END_ADDRESS : end;
     h->r.ended = wall(t - std::min(t, r.active));
     hist_changed(*h);
 }
@@ -876,7 +876,15 @@ void on_member_req(uint8_t type, uint8_t* buf, const Endpoint& from, uint64_t t)
     if (type == T_START) {
         if (s != 0) return send_error(q.ticket, ERR_NOT_HOST, from);
         if (r->state == ROOM_STARTED) return send_room_to(*r, s, t); // retry: ROOM lost
-        if (r->count() < 2) return send_error(q.ticket, ERR_NEED_PLAYERS, from);
+        if (r->count() < 2) { // the others joined the host by address: a match all the same, which only the history hears of
+            Hist* h = hist_of(*r);
+            if (h && !h->r.started) {
+                g_st.starts++;
+                h->r.started = wall();
+                hist_changed(*h);
+            }
+            return send_error(q.ticket, ERR_NEED_PLAYERS, from);
+        }
         r->state = ROOM_STARTED; // code stays mapped so late joiners hear ROOM_STARTED
         g_st.starts++;
         if (Hist* h = hist_of(*r)) {
@@ -946,6 +954,58 @@ const uint64_t SYNC_LONGEST_US = 60 * 1000000ull; // ... nor may the pieces take
 const uint64_t SYNC_TELL_US = 500000;
 const int REALIGN_MAX = 3;                      // times a player is realigned ...
 const uint64_t REALIGN_US = 5 * 60 * 1000000ull; // ... within this long; then it is out
+// A player's inputs that say which frame they are for (REF_TIMED).
+struct TimedInputs {
+    struct Slot { bool filled = false; uint32_t frame = 0; uint8_t input[REF_INPUT] = {}; };
+    Slot slots[REF_TIMED_AHEAD];    // the input for frame n is in slot n % REF_TIMED_AHEAD
+    bool any = false;               // `newest` and `input` hold something
+    uint32_t newest = 0;            // of the frames decided so far, the latest one it sent an input for
+    uint8_t input[REF_INPUT] = {};  // ... and that input: it is repeated while there is no newer one
+
+    void clear() { *this = TimedInputs(); }
+
+    // An input for `frame` came, `next` is the next frame to decide. True: a late one, newer than what is being repeated.
+    bool take(uint32_t frame, uint32_t next, const uint8_t* bytes) {
+        if (frame - next < REF_TIMED_AHEAD) {
+            Slot& slot = slots[frame % REF_TIMED_AHEAD];
+            slot.filled = true;
+            slot.frame = frame;
+            memcpy(slot.input, bytes, REF_INPUT);
+            return false;
+        }
+        const bool late = next - frame <= REF_TIMED_AHEAD;
+        if (!late || (any && (frame == newest || frame - newest >= 0x80000000u))) return false;
+        repeat_from(frame, bytes);
+        return true;
+    }
+
+    bool has(uint32_t frame) const {
+        const Slot& slot = slots[frame % REF_TIMED_AHEAD];
+        return slot.filled && slot.frame == frame;
+    }
+
+    // `frame` is decided: true if it had an input, which is the one to repeat from here on
+    bool use(uint32_t frame) {
+        if (!has(frame)) return false;
+        repeat_from(frame, slots[frame % REF_TIMED_AHEAD].input);
+        return true;
+    }
+
+    // how many frames from `next` on its inputs reach
+    uint32_t reach(uint32_t next) const {
+        for (uint32_t n = REF_TIMED_AHEAD; n > 0; n--)
+            if (has(next + n - 1)) return n;
+        return 0;
+    }
+
+private:
+    void repeat_from(uint32_t frame, const uint8_t* bytes) {
+        any = true;
+        newest = frame;
+        memcpy(input, bytes, REF_INPUT);
+    }
+};
+
 bool g_ref_free = false; // test only: tick as soon as every player has an input (no clock)
 
 struct RefPlayer {
@@ -961,6 +1021,8 @@ struct RefPlayer {
     int qn = 0, rep = REF_REPEAT;
     uint8_t q[REF_QUEUE][REF_INPUT] = {};
     uint8_t last[REF_INPUT] = {};
+    bool timed = false;   // its inputs say their frames (REF_TIMED): they are in timed_inputs, not in q
+    TimedInputs timed_inputs;
     uint32_t seq = 0;     // newest input counter queued
     uint32_t need = 0, pkt = 0, echo = 0, hash_frame = 0;
     uint32_t sent_hi = 0; // delivery: frames before this went out at least once
@@ -971,6 +1033,7 @@ struct RefPlayer {
     uint64_t vh[REF_VOTE_KEEP] = {};
     int vn = 0;
     bool plays() const { return !gone && !away && !catching && !lost; }
+    bool has_input(uint32_t frame) const { return timed ? timed_inputs.has(frame) : qn > 0; }
 };
 struct Sync {
     uint32_t id = 0;      // 0: none
@@ -984,6 +1047,7 @@ struct Ref {
     int players = 0;
     bool running = false;
     bool keep = false;    // REF_KEEP
+    bool timed = false;   // REF_TIMED_INPUTS
     uint64_t seats_at = 0, alone = 0; // REF_KEEP: when REF_SEATS last went out; since when nobody can go on (0: somebody can)
     uint32_t frame = 0;   // next frame to decide
     uint32_t voted = 0;   // newest fingerprint frame the vote looked at
@@ -1029,7 +1093,7 @@ void ref_frames(const RoomS& r, Ref& f, int k, uint64_t now) { // the decided fr
     h.players = (uint8_t)f.players;
     h.flags = (uint8_t)((f.running ? REF_RUNNING : 0) | (f.hold ? REF_HELD : 0) | (p.gone ? REF_OUT : 0) |
                         (g_ref_free ? REF_FREE : 0) | REF_VOTE);
-    h.queue = (uint8_t)p.qn;
+    h.queue = (uint8_t)(p.timed ? p.timed_inputs.reach(f.frame) : (uint32_t)p.qn);
     h.why = p.gone ? p.why : (uint8_t)REF_WHY_UNKNOWN;
     const uint64_t held = (now - p.echo_at) / 100;
     h.hold = held < 0xFFFF ? (uint16_t)held : 0xFFFF;
@@ -1142,6 +1206,7 @@ void ref_left(const RoomS& r, int slot) { // LEAVE: the seat is given up (withou
 
 void ref_idle(RefPlayer& p) { // from here on its input is idle, until it plays again
     p.qn = 0;
+    p.timed_inputs.clear();
     p.rep = REF_REPEAT;
     p.loading = false;
     p.behind = 0;
@@ -1412,7 +1477,9 @@ void ref_tick(Ref& f) { // decide one frame
             d.gone |= (uint8_t)(1u << k);
             continue;
         }
-        if (p.qn > 0) {
+        if (p.timed && p.timed_inputs.use(f.frame)) {
+            p.rep = 0;
+        } else if (!p.timed && p.qn > 0) {
             memcpy(p.last, p.q[0], REF_INPUT);
             memmove(p.q[0], p.q[1], (size_t)(REF_QUEUE - 1) * REF_INPUT);
             p.qn--;
@@ -1423,11 +1490,52 @@ void ref_tick(Ref& f) { // decide one frame
             d.idle |= (uint8_t)(1u << k);
             continue;
         }
+        if (p.timed && p.timed_inputs.any) memcpy(p.last, p.timed_inputs.input, REF_INPUT);
         memcpy(d.in[k], p.last, REF_INPUT);
     }
     f.ring[f.frame % f.held()] = d;
     f.frame++;
     g_st.ref_frames++;
+}
+
+// the inputs of a packet that take the next free frames, in the order they were made
+void ref_queue_inputs(RefPlayer& p, const RefIn& in, const uint8_t* inputs) {
+    const uint32_t fresh = in.seq - p.seq; // inputs not queued yet
+    if (fresh != 0 && fresh < 0x80000000u) {
+        const uint32_t take = p.plays() ? std::min<uint32_t>(fresh, in.count) : 0;
+        const uint8_t* src = inputs + (size_t)(in.count - take) * REF_INPUT;
+        for (uint32_t i = 0; i < take; i++) {
+            if (p.qn == REF_QUEUE) { // guard only: a game holds samples back long before this
+                memmove(p.q[0], p.q[1], (size_t)(REF_QUEUE - 1) * REF_INPUT);
+                p.qn--;
+                g_st.ref_overflow++;
+            }
+            memcpy(p.q[p.qn++], src + (size_t)i * REF_INPUT, REF_INPUT);
+        }
+        p.seq = in.seq;
+    }
+}
+
+// the inputs of a packet that say which frames they are for (REF_TIMED)
+void ref_timed_inputs(const Ref& f, RefPlayer& p, const RefIn& in, const uint8_t* inputs) {
+    for (uint32_t i = 0; i < in.count; i++) {
+        const uint32_t frame = in.seq - in.count + 1 + i;
+        if (p.timed_inputs.take(frame, f.frame, inputs + (size_t)i * REF_INPUT)) p.rep = 0; // late, but the player is there
+    }
+}
+
+// The inputs of a REF_IN. A packet that others overtook does not change the kind back.
+void ref_inputs(const Ref& f, RefPlayer& p, const RefIn& in, uint32_t pkt, const uint8_t* inputs) {
+    const bool timed = (in.flags & REF_TIMED) != 0;
+    if (timed != p.timed) {
+        const bool overtaken = p.pkt_init && pkt - p.pkt >= 0x80000000u;
+        if (overtaken) return;
+        p.timed = timed;
+        p.qn = 0;
+        p.timed_inputs.clear();
+    }
+    if (!timed) ref_queue_inputs(p, in, inputs);
+    else if (p.plays()) ref_timed_inputs(f, p, in, inputs);
 }
 
 void on_ref(RoomS& r, int slot, uint32_t pkt, const uint8_t* b, size_t n) {
@@ -1445,20 +1553,21 @@ void on_ref(RoomS& r, int slot, uint32_t pkt, const uint8_t* b, size_t n) {
             it->second.players = o.players;
             it->second.opened = now;
             it->second.keep = (o.flags & REF_KEEP) != 0;
+            it->second.timed = (o.flags & REF_TIMED_INPUTS) != 0;
             if (it->second.keep) it->second.ring.resize(REF_RING_KEEP);
             g_st.ref_rooms++;
             if (Hist* h = hist_of(r)) {
                 h->r.referee = o.players;
                 hist_changed(*h);
             }
-            log_line("referee room %08x: opened for %d players%s%s", r.id, o.players, it->second.keep ? ", seats kept" : "",
-                     g_ref_free ? " (free clock)" : "");
+            log_line("referee room %08x: opened for %d players%s%s%s", r.id, o.players, it->second.keep ? ", seats kept" : "",
+                     it->second.timed ? ", inputs with their frames" : "", g_ref_free ? " (free clock)" : "");
         }
         RefOkEx ok;
         ok.type = REF_OK;
         ok.players = (uint8_t)it->second.players;
         ok.tick_us = REF_TICK_US;
-        ok.flags = it->second.keep ? REF_KEEP : 0;
+        ok.flags = (uint8_t)((it->second.keep ? REF_KEEP : 0) | (it->second.timed ? REF_TIMED_INPUTS : 0));
         static_assert(offsetof(RefOkEx, flags) == sizeof(RefOk), "RefOkEx is RefOk and the flags");
         return ref_send(r, 0, ++it->second.tx[0], &ok, n == sizeof(RefOpen) ? sizeof(RefOk) : sizeof ok);
     }
@@ -1472,7 +1581,8 @@ void on_ref(RoomS& r, int slot, uint32_t pkt, const uint8_t* b, size_t n) {
     if (b[0] == REF_SYNC_STATE) return on_sync_state(r, f, slot, pkt, b, n, now);
     if (b[0] != REF_IN || n < sizeof in) return void(g_st.malformed++);
     memcpy(&in, b, sizeof in);
-    if (in.count > REF_IN_MAX || n != sizeof in + (size_t)in.count * REF_INPUT || in.player >= f.players)
+    const bool timed = (in.flags & REF_TIMED) != 0;
+    if (in.count > REF_IN_MAX || n != sizeof in + (size_t)in.count * REF_INPUT || in.player >= f.players || (timed && !f.timed))
         return void(g_st.malformed++);
     RefPlayer& p = f.p[in.player];
     if (p.member < 0) {
@@ -1487,20 +1597,7 @@ void on_ref(RoomS& r, int slot, uint32_t pkt, const uint8_t* b, size_t n) {
         return;
     }
     p.heard = now;
-    const uint32_t fresh = in.seq - p.seq; // inputs not queued yet
-    if (fresh != 0 && fresh < 0x80000000u) {
-        const uint32_t take = p.plays() ? std::min<uint32_t>(fresh, in.count) : 0;
-        const uint8_t* src = b + sizeof in + (size_t)(in.count - take) * REF_INPUT;
-        for (uint32_t i = 0; i < take; i++) {
-            if (p.qn == REF_QUEUE) { // guard only: a game holds samples back long before this
-                memmove(p.q[0], p.q[1], (size_t)(REF_QUEUE - 1) * REF_INPUT);
-                p.qn--;
-                g_st.ref_overflow++;
-            }
-            memcpy(p.q[p.qn++], src + (size_t)i * REF_INPUT, REF_INPUT);
-        }
-        p.seq = in.seq;
-    }
+    ref_inputs(f, p, in, pkt, b + sizeof in);
     if (!p.pkt_init || (pkt - p.pkt != 0 && pkt - p.pkt < 0x80000000u)) { // the newest packet's word counts
         p.pkt_init = true;
         p.pkt = pkt;
@@ -1597,7 +1694,7 @@ uint64_t ref_service() {
             if (!p.plays()) continue;
             loading |= p.loading;
             playing++;
-            ready &= p.qn > 0;
+            ready &= p.has_input(f.frame);
         }
         if (loading) {
             if (!f.hold) f.hold = now;

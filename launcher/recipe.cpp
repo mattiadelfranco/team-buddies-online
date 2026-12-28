@@ -138,10 +138,12 @@ std::vector<u8> zip(const std::vector<File>& files) {
 }
 
 // the files a recipe carries, in the only order it may: manifest.json, level.bind, then the battles' scripts
-const char* const k_files[] = {"manifest.json", "level.bind", "rules/deathmatch.bin", "rules/bombball.bin",
-                               "rules/domination.bin", "rules/capture.bin"};
-const u32 k_modes[] = {0, 0, tbmap::DEATHMATCH, tbmap::BOMBBALL, tbmap::DOMINATION, tbmap::CAPTURE};
-const size_t FILES = sizeof k_files / sizeof *k_files;
+// in the order of tbmap::BATTLE_TYPES
+const size_t FIRST_SCRIPT = 2, FILES = FIRST_SCRIPT + (size_t)tbmap::BATTLE_TYPE_COUNT;
+std::string file_name(size_t file) {
+    if (file < FIRST_SCRIPT) return file ? "level.bind" : "manifest.json";
+    return std::string("rules/") + tbmap::BATTLE_TYPES[file - FIRST_SCRIPT].key + ".bin";
+}
 u32 most_bytes(size_t file) { return file == 1 ? tbmap::MAX_LEVEL_BYTES : file ? 256u << 10 : 64u << 10; }
 
 // ---------------------------------------------------------------- pictures and music
@@ -438,7 +440,7 @@ bool make(const std::vector<u8>& package, const Source& disc, Made& out, std::st
     std::string top;
     for (const auto& f : all) {
         const size_t name = f.first.find_last_of('/') + 1;
-        if (lower(f.first.substr(name)) == k_files[0]) { top = f.first.substr(0, name); break; }
+        if (lower(f.first.substr(name)) == file_name(0)) { top = f.first.substr(0, name); break; }
     }
     auto named = [&](const char* name) {
         std::vector<u8> d;
@@ -446,11 +448,11 @@ bool make(const std::vector<u8>& package, const Source& disc, Made& out, std::st
         return d;
     };
     std::vector<File> files(2);
-    files[0] = {k_files[0], named(k_files[0])};
-    files[1] = {k_files[1], m.level};
-    for (size_t i = 2; i < FILES; i++)
+    files[0] = {file_name(0), named("manifest.json")};
+    files[1] = {file_name(1), m.level};
+    for (size_t i = FIRST_SCRIPT; i < FILES; i++)
         for (const auto& r : m.rules)
-            if (r.first == k_modes[i]) { files.push_back({k_files[i], r.second}); break; }
+            if (r.first == tbmap::BATTLE_TYPES[i - FIRST_SCRIPT].mode) { files.push_back({file_name(i), r.second}); break; }
     if (!m.units.empty()) out.left_out.push_back("units/");
 
     // its pictures and its music, clean, in the recipe's order
@@ -479,7 +481,8 @@ bool make(const std::vector<u8>& package, const Source& disc, Made& out, std::st
     std::vector<u8> own, body, list;
     std::vector<u32> used;
     for (const File& f : files) {
-        const size_t i = (size_t)(std::find_if(k_files, k_files + FILES, [&](const char* n) { return f.name == n; }) - k_files);
+        size_t i = 0;
+        while (i < FILES && f.name != file_name(i)) i++;
         if (f.data.size() > most_bytes(i)) { err = f.name + " is too big"; return false; }
         std::vector<Finder::Op> ops;
         if (i) ops = finder.ops(f.data, own);
@@ -631,7 +634,7 @@ bool build(const std::vector<u8>& recipe, const Source& disc, const Fetch& fetch
     std::vector<File> files;
     size_t own = 0;
     for (const Parsed::Out& f : r.files) {
-        File made{k_files[f.which], {}};
+        File made{file_name(f.which), {}};
         for (const Piece& p : f.pieces) {
             const std::vector<u8>& from = p.source == OWN ? r.own : src[p.source];
             const size_t at = p.source == OWN ? own : p.at;

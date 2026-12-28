@@ -494,7 +494,9 @@ inline int team_star(u32 stars, int team) { while (team-- > 0) stars /= 6; retur
 // Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-5 (0 only with
 // two players or more; no more than the map has bases for), -1 as many as the map holds; buddies, stars and more as in BattleSetup
 struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP, buddies = 0, stars = 0, more = 0,
-                     give = -1; std::string map_id; }; // give: the weapon player 1's Buddies have in hand from the start, -1 none
+                     give = -1,  // the weapon player 1's Buddies have in hand from the start, -1 none
+                     ride = -1; // the number of the vehicle they are put into, -1 none
+                     std::string map_id; };
 extern QuickBattle g_quick;
 extern int g_pad_first;    // the player of the first controller: 0 (with the keyboard), 1 when the battle has one player
                            // more than there are controllers, so the keyboard plays alone
@@ -615,6 +617,8 @@ extern bool g_gpu_flat2d;        // polygons being sent are the port's own 2D dr
                                  // still on in-between frames
 void view_match_step();          // rt_call: the match loop is about to run its next step
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
+void draw_probe_step();          // draw_probe.cpp: the same moment (test harness: what the drawing of a view writes, a view left out)
+void draw_probe_call(CPU* c, u32 address, void (*routine)(CPU*));   // cpu.cpp: runs it, unless the harness leaves it out
 bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an offset): it holds when something happened, not what came of it
 void ours_report();              // ours_check.cpp: the game quits, what TB_OURS_CHECK found goes to the log
 u32 ours_families(const char* list); // ours.cpp: the families named in a list like "crates,shots", as bits

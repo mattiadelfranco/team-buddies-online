@@ -154,6 +154,7 @@ s32 total(u32 some_sensor) {
 // comparison fail.
 bool condition_holds(u32 some_condition) {
     using namespace condition;
+    if (is_new_operation(some_condition)) return new_operation_holds(some_condition);
     if (always_true(some_condition)) return true;
     const u32 a = sensor_a(some_condition);
     const u32 b = sensor_b(some_condition);
@@ -180,6 +181,7 @@ bool condition_holds(u32 some_condition) {
 // switched on.
 void do_action(u32 some_condition) {
     using namespace condition;
+    if (is_new_operation(some_condition)) return new_operation_act(some_condition);
     const u32 a = sensor_a(some_condition);
     const u32 what = operation(some_condition);
     const s32 number = value(some_condition);
@@ -310,7 +312,7 @@ void count_vehicle(u32 some_sensor, u32 some_vehicle) {
     const u32 type = (u16)vehicle_type::number(vehicle::type(some_vehicle));
     if (!is_listed(some_sensor, sensor::vehicles_listed, sensor::vehicles, type)) return;
     const bool by_health = sensor::mode(some_sensor) == sensor::VEHICLE_HEALTH;
-    add(sensor::vehicles_in, some_sensor, by_health ? vehicle::health(some_vehicle) : 1);
+    add(sensor::vehicles_in, some_sensor, by_health ? vehicle::riders(some_vehicle) : 1);
 }
 
 // GAME 800EC4F4

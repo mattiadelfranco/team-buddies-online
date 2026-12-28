@@ -352,6 +352,7 @@ static Patch k_patches[] = {
     // no check. The frame is 88 bytes bigger, so the list holds 64 (the saved registers move up).
     {"GAME", 0x800E2BB8u, "- 80u", "- 168u"},
     {"GAME", 0x800E2EB8u, "+ 80u", "+ 168u"},
+    {"GAME", 0x800E2DCCu, "c->r[17]", "(c->r[17] = sent_units_list(c->r[18], c->r[17]))"},   // and those that its rules send
     {"GAME", 0x800E2BBCu, "+ 72u", "+ 160u"},
     {"GAME", 0x800E2BC4u, "+ 60u", "+ 148u"},
     {"GAME", 0x800E2BCCu, "+ 64u", "+ 152u"},
@@ -445,6 +446,7 @@ static Patch k_patches[] = {
 static Hook k_entry_hooks[] = {
 #include "shots.inc"
 #include "weapons.inc"
+#include "vehicles_ours.inc"
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
     // over things (hd_over.cpp)

@@ -56,6 +56,7 @@
 //   IDENT, NAMES, LIST_HOSTS and HOSTS came after those, at the same VERSION: without an answer everyone is a guest.
 //   HISTORY and HISTORY_PAGE too: no game sends or gets them.
 //   REJOIN and REF_KEEP as well: an older server drops them (ask with the short REF_OPEN then), an older game never asks.
+//   REF_TIMED_INPUTS came last: a server before it grants REF_KEEP alone, and the inputs then go without their frames.
 //
 // TICKET, COOKIE, MEMBER KEY
 //   ticket: random nonzero u64 the game picks per search. Every server reply echoes it; ignore
@@ -386,6 +387,7 @@ enum HistoryEnd : uint8_t {      // why a room closed
     END_HOST_SILENT,             // before the start: the host's game went silent
     END_EXPIRED,                 // it never started in time
     END_SILENT,                  // started, then nothing came any more: with no referee, that says nothing of its length
+    END_ADDRESS,                 // started with players who joined the host by address: the server saw neither them nor the end
 };
 enum HistoryGone : uint8_t {     // why a player left; the referee's reason is GONE_REFEREE + RefOutWhy
     GONE_NO = 0,
@@ -446,8 +448,23 @@ const uint32_t REF_CLIENT_HOLD = 64;
 const int REF_REPEAT = 15;       // ticks a missing input is replaced by the last one before the player is idle
 const uint32_t REF_TICK_US = 16683;
 enum RefType : uint8_t { REF_OPEN = 1, REF_OK, REF_IN, REF_FRAME, REF_BYE, REF_SEATS, REF_SYNC, REF_SYNC_STATE };
-enum RefOpenFlags : uint8_t { REF_KEEP = 1 }; // seats are kept, see RefSeats
-enum RefInFlags : uint8_t { REF_LOADING = 1 };            // the game is in a load: hold the clock
+enum RefOpenFlags : uint8_t {
+    REF_KEEP = 1,        // seats are kept, see RefSeats
+    REF_TIMED_INPUTS = 2 // a game may say which frame each input is for (REF_TIMED)
+};
+enum RefInFlags : uint8_t {
+    REF_LOADING = 1,     // the game is in a load: hold the clock
+    REF_TIMED = 2,       // seq is a frame, see below
+};
+// Inputs with a frame (REF_TIMED, only when REF_OK granted REF_TIMED_INPUTS). A game with rollback has already used its own
+// inputs when it sends them, so it says for which decided frames they are: RefIn.seq is then the frame of the newest input,
+// and the `count` inputs are those of the frames seq-count+1 .. seq. The server takes an input for its frame and for no
+// other, up to REF_TIMED_AHEAD frames ahead. A frame whose input is not here in time gets the player's newest input for a
+// frame before it (REF_REPEAT times, then idle): one that comes late still counts from the next frame to decide on.
+// RefFrame.queue says how far ahead the server holds inputs, so the game knows whether it is early enough: the frames from
+// the next one to decide to the newest one it has an input for. A game may change between the two kinds from packet to
+// packet (between battles it does); seq as a counter then goes on from where it was.
+const uint32_t REF_TIMED_AHEAD = 64;
 // OUT: you were dropped. VOTE: on a desync this server drops the players outside a strict majority (servers
 // before it send 0: then a desync ends the match for everyone, as before)
 enum RefFrameFlags : uint8_t { REF_RUNNING = 1, REF_HELD = 2, REF_OUT = 4, REF_FREE = 8, REF_VOTE = 16 };
@@ -530,7 +547,7 @@ struct RefIn {         // game -> server: once per frame run, and as a keep-aliv
     uint8_t player;    // 0..players-1
     uint8_t count;     // inputs that follow, 0..REF_IN_MAX: counters seq-count+1 .. seq
     uint8_t flags;
-    uint32_t seq;      // counter of the newest input (the first one is 1)
+    uint32_t seq;      // counter of the newest input (the first one is 1); with REF_TIMED the frame it is for
     uint32_t need;     // first decided frame this game does not have yet
     uint32_t clock;    // sender's clock in ms, echoed in REF_FRAME
     uint16_t rtt;      // its round trip to the server in ms (0xFFFF = not known)
@@ -548,7 +565,7 @@ struct RefFrame {      // server -> game
     uint8_t count;     // decided frames that follow, 0..REF_FRAMES_MAX: frames first .. first+count-1
     uint8_t players;
     uint8_t flags;
-    uint8_t queue;     // inputs of the receiver the server still holds
+    uint8_t queue;     // inputs of the receiver the server still holds; with REF_TIMED how far ahead they reach
     uint8_t why;       // RefOutWhy, with REF_OUT
     uint16_t hold;     // 0.1 ms between the server getting `echo` and sending this (0xFFFF = too long)
     uint32_t first;

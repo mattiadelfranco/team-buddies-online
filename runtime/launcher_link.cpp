@@ -43,6 +43,7 @@
 #include "region.h"
 #include "platform_common.h"
 #include "settings.h"
+#include "tbmap.h"
 #include "weapon_set.h"
 
 #ifdef _WIN32
@@ -123,11 +124,10 @@ std::string maps_lines() {
         (void)base;
         const u32 n = mem_read16(t + 4 + 4 * at_map), first = mem_read16(t + 6 + 4 * at_map);
         if (n == 0 || n > 8 || (a + (first + n) * 4) >= RAM_BYTES - 0x1000) continue;
-        static const u32 kBit[5] = {0, 1, 8, 4, 2};   // record type -> tbmap::Mode bit (DM, Capture, Domination, Bomb Ball)
         std::string recs;
         for (u32 r = 0; r < n; r++) {
             const u32 at = t + (first + r) * 4, type = mem_read8(at + 1);
-            if (modes && (type >= 5 || !(modes & kBit[type]))) continue;
+            if (modes && !(modes & tbmap::mode_of_record(type))) continue;
             recs += (recs.empty() ? "" : ",") + std::to_string(type) + "/" + std::to_string(mem_read8(at));
         }
         if (recs.empty()) continue;
@@ -156,13 +156,12 @@ std::string maps_lines() {
 // Bomb Ball maps). A record's most players are the map's bases. No maps in memory: nothing to check against, it goes as
 // picked.
 bool launcher_battle_fits(const BattleSetup& b, int players) {
-    static const int k_record_type[4] = {1, 4, 3, 2};
-    if (!b.on || b.type > 3) return true;
+    if (!b.on || b.type >= tbmap::BATTLE_TYPE_COUNT) return true;
     const u32 a = mem_read32(MAP_FILE) & RAM_MASK;
     if (!a || a >= RAM_BYTES - 0x1000) return true;
     const u32 t = 0x80000000u | a, file = extra_rec(b.map), n = mem_read16(t + 4 + 4 * file), first = mem_read16(t + 6 + 4 * file);
     if (n == 0 || n > 8 || (a + (first + n) * 4) >= RAM_BYTES - 0x1000) return true; // not the table (yet): as picked
-    const int type = k_record_type[b.type];
+    const int type = (int)tbmap::BATTLE_TYPES[b.type].record;
     const bool exact = b.map == 34 || b.map == 42 || b.map == 43 || b.map == 44;
     for (u32 r = 0; r < n; r++) {
         const u32 at = t + (first + r) * 4;

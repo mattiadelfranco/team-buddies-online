@@ -3,6 +3,7 @@
 #include "community.h"
 #include "look.h"
 #include "plat.h"
+#include "tbmap.h"
 #include "words.h"
 #include <algorithm>
 #include <cmath>
@@ -17,8 +18,14 @@ enum { ID_CM = 20000, ID_CM_TAB, ID_CM_SEARCH, ID_CM_MODE, ID_CM_SORT, ID_CM_MOR
        ID_CM_SIGN, ID_CM_NO, ID_CM_YES, ID_CM_WHY, ID_CM_BAR, ID_CM_CLEAR, ID_CM_GRAPHICS, ID_CM_MAKE,
        ID_CM_ROW = 21000 }; // + 4 * row: its button, a second one, the row
 
-const std::vector<const wchar_t*> kModes = {N_(L"All modes"), N_(L"Death Match"), N_(L"Bomb Ball"), N_(L"Domination"), N_(L"Capture")};
-const char* const kModeKeys[] = {"", "deathmatch", "bombball", "domination", "capture"};
+// the choices of the battle type's list: 0 all of them, then each of tbmap::BATTLE_TYPES
+const int MODE_CHOICES = 1 + tbmap::BATTLE_TYPE_COUNT;
+std::string mode_key(int choice) { return choice ? tbmap::BATTLE_TYPES[choice - 1].key : ""; }
+std::vector<std::wstring> mode_names() {
+    std::vector<std::wstring> names = {T(L"All modes")};
+    for (const tbmap::BattleType& type : tbmap::BATTLE_TYPES) names.push_back(said(type.title));
+    return names;
+}
 const std::vector<const wchar_t*> kGraphics = {N_(L"All graphics"), N_(L"SD graphics"), N_(L"HD graphics")};
 const char* const kGraphicsKeys[] = {"", "sd", "hd"};
 const std::vector<const wchar_t*> kSorts = {N_(L"Newest"), N_(L"Most downloaded")};
@@ -40,7 +47,7 @@ std::string s_about;           // what the question is about: a map's id
 std::wstring s_about_file;     // D_REMOVE: its file in maps/
 std::wstring s_about_name;
 
-void search(const char* mode, const char* graphics, bool popular) {
+void search(const std::string& mode, const char* graphics, bool popular) {
     s_asked.text = s_text;
     s_asked.mode = mode;
     s_asked.graphics = graphics;
@@ -51,8 +58,8 @@ void search(const char* mode, const char* graphics, bool popular) {
 
 std::wstring modes(const CommunityApp& a, const Entry& e) {
     std::wstring s;
-    for (int i = 1; i < 5; i++)
-        if (std::find(e.modes.begin(), e.modes.end(), kModeKeys[i]) != e.modes.end()) s += (s.empty() ? L"" : L", ") + std::wstring(T(kModes[(size_t)i]));
+    for (const tbmap::BattleType& type : tbmap::BATTLE_TYPES)
+        if (std::find(e.modes.begin(), e.modes.end(), type.key) != e.modes.end()) s += (s.empty() ? L"" : L", ") + said(type.title);
     return s.empty() && e.base >= 0 ? a.base_type(e.base) : s;
 }
 std::wstring count(int n, const wchar_t* one, const wchar_t* more) { return std::to_wstring(n) + (n == 1 ? one : more); }
@@ -151,11 +158,11 @@ void explore(const CommunityApp& a, const View& v) {
     const float x = a.page.x, w = a.page.w, bottom = a.page.b();
     float y = 122;
     int mode = 0, graphics = 0, sort = s_asked.popular ? 1 : 0;
-    for (int i = 0; i < 5; i++) if (s_asked.mode == kModeKeys[i]) mode = i;
+    for (int i = 0; i < MODE_CHOICES; i++) if (s_asked.mode == mode_key(i)) mode = i;
     for (int i = 0; i < 3; i++) if (s_asked.graphics == kGraphicsKeys[i]) graphics = i;
     const float sort_w = 172, mode_w = 136, graphics_w = 140;
     const Rc box = {x, y, w - sort_w - mode_w - graphics_w - 36, 44};
-    const auto again = [&] { search(kModeKeys[mode], kGraphicsKeys[graphics], sort == 1); };
+    const auto again = [&] { search(mode_key(mode), kGraphicsKeys[graphics], sort == 1); };
     if (clicked(ID_CM_SEARCH, box)) { s_typing = true; request_frame(); } // the next frame has the keys come here
     else if (in.pressed && !hovered(box)) s_typing = false;
     look::use_board();
@@ -168,7 +175,7 @@ void explore(const CommunityApp& a, const View& v) {
         s_text.clear();
         again();
     }
-    if (dropdown(ID_CM_MODE, {box.r() + 12, y, mode_w, 44}, TV(kModes), mode)) again();
+    if (dropdown(ID_CM_MODE, {box.r() + 12, y, mode_w, 44}, mode_names(), mode)) again();
     if (dropdown(ID_CM_GRAPHICS, {box.r() + 24 + mode_w, y, graphics_w, 44}, TV(kGraphics), graphics)) again();
     if (dropdown(ID_CM_SORT, {box.r() + 36 + mode_w + graphics_w, y, sort_w, 44}, TV(kSorts), sort)) again();
     y += 58;
