@@ -23,9 +23,15 @@
     BATTLE(0x80073498u, items::prepare),
     BATTLE(0x800735E4u, items::end),
     BATTLE(0x80073BDCu, items::hit),
+    // the words and the pause menu (runtime/battle_load.cpp)
+    BATTLE(0x800AE10Cu, words_make_ready),
     // what the levels' settings say of the map (runtime/level_layout.cpp)
     BATTLE(0x800702F4u, level_lay_out),
     BATTLE(0x8007057Cu, crate_zone_rows_read),
     BATTLE(0x800713B4u, level_hidden_toys_read),
     BATTLE(0x800717A0u, level_places_choose),
+    // what an item on the ground answers (runtime/battle_items.cpp)
+    BATTLE(0x80073548u, items::tell_kind),
+    BATTLE(0x80073550u, items::tell_sort),
+    BATTLE(0x80073FDCu, items::tell_warmth_kept),
 #undef BATTLE
