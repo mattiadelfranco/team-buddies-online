@@ -81,6 +81,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include <thread>
 #include <vector>
 #include "game/console/psx.h"
+#include "game/battle/maths/random_numbers.h"
 #include "shared/tbmap.h"
 #include "game/battle/weapons/weapon_set.h"
 #include "game/battle/buddies/buddy_rules.h"
@@ -4756,7 +4757,7 @@ void test_desync() {
     static u32 at = getenv("TB_NET_DESYNC") ? (u32)atoi(getenv("TB_NET_DESYNC")) : 0;
     if (!at || s_slot != 1 || s_frame < at) return;
     at = 0;
-    g_ram[ra(0x80013EE0u) & RAM_MASK] ^= 0x5A;
+    g_ram[maths::RANDOM_SEED & RAM_MASK] ^= 0x5A;
 }
 
 void steps_begin() {

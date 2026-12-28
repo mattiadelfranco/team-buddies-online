@@ -26,7 +26,6 @@ const u32 ENG_ON_SQUARE = ra(0x80075994u);        // (thing, leave): which thing
 const u32 ENG_BODY_MOVE = ra(0x80080EF4u);        // (body, position): its middle is there now
 const u32 ENG_BONES_END = ra(0x800AE058u);        // (bones): their place can be taken again
 const u32 ENG_FIGURE_END = ra(0x800ADAB0u);       // (figure): the same
-const u32 EXE_RANDOM = ra(0x80020984u);
 const u32 RETURN_ADDRESS = ra(0x800E4B20u);       // any address of the game's code: the routines called come back to C++
 
 // The game writes these as two words: the unused two bytes after the third number are cleared as well.
@@ -80,8 +79,6 @@ Direction direction_at(u32 angle) {
     const u32 at = sines_and_cosines + 4 * (angle % full_turn);
     return {(s16)mem_read16(at), (s16)mem_read16(at + 2)};
 }
-
-u32 random_number(CPU* c) { return call_game(c, EXE_RANDOM, 0); }
 
 // An entry of the table is two words: how far into the record the routine expects its thing, then the routine.
 u32 call_method(CPU* c, u32 thing, Method method, u32 first, u32 second, u32 third) {

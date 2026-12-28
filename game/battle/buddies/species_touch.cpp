@@ -1,6 +1,7 @@
 // species_touch.cpp - the rewrite, family OURS_SPECIES: what an animal has walked into after its step. It comes to stand on
 // that thing, or is put back beside it. Buddies do the same in a way of their own (unit_bump.cpp).
 #include "species.h"
+#include "game/battle/maths/calculations.h"
 #include <cstdlib>
 
 namespace species {
@@ -70,7 +71,7 @@ bool is_free_of_edges(Spot spot) { return std::abs(spot.x) <= MAP_HX && std::abs
 // last the game means the side across from that, but always comes to the angle 0
 bool find_side(CPU* c, u32 one, u32 thing, Spot& spot) {
     constexpr u32 A_QUARTER = 1024;
-    const u32 came_from = ask(c, ROUTINE_ANGLE_OF, (u32)(unit::x(one) - thing::x(thing)), (u32)(unit::z(one) - thing::z(thing)));
+    const u32 came_from = maths::angle_of(unit::x(one) - thing::x(thing), unit::z(one) - thing::z(thing));
     for (const u32 angle : {(u32)(s32)(s16)came_from, (came_from + A_QUARTER) & ANGLE_MASK, 0u}) {
         const Flat way = direction_at(angle);
         const s32 distance = room_between(c, one, thing + thing::BODY, angle);
@@ -101,7 +102,7 @@ void go_beside(CPU* c, u32 one, u32 thing, Found& found) {
 // ---------------------------------------------------------------- on two legs
 void go_beside_body(CPU* c, u32 one, u32 other_body) {
     clear_vector(unit::thrown_x.at(one));
-    const u32 angle = ask(c, ROUTINE_ANGLE_OF, (u32)(unit::x(one) - body::x(other_body)), (u32)(unit::z(one) - body::z(other_body)));
+    const u32 angle = maths::angle_of(unit::x(one) - body::x(other_body), unit::z(one) - body::z(other_body));
     const s32 distance = room_between(c, one, other_body, (u32)(s32)(s16)angle);
     const Flat way = direction_at(angle);
     unit::x.set(one, so_far_from(body::x(other_body), way.x, distance));

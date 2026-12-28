@@ -1,6 +1,7 @@
 // level_layout.cpp - the rewrite's battle family: the row that a battle's map has in the levels' settings (level_row). How
 // strongly things fall there, how warm it is, how often crates and power-ups come, what its hidden crates hold.
 #include "level_parts.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
 #include <algorithm>
 
@@ -21,7 +22,6 @@ const u32 ROUTINE_READ_ZONES = ra(0x8007057Cu);      // (how many, the first one
 const u32 ROUTINE_READ_HIDDEN_TOYS = ra(0x800713B4u);    // (level_row): level_hidden_toys_read, below
 const u32 ROUTINE_CHOOSE_PLACES = ra(0x800717A0u);   // (): level_places_choose, below
 const u32 ROUTINE_TOY_NUMBERED = ra(0x8007409Cu);    // (toy::row) -> the toy
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);
 const u32 ROUTINE_FILL_SCENERY = ra(0x800935D0u);    // (): what is hidden in the scenery becomes toys of this battle
 const u32 ROUTINE_BEGIN_BACKDROP = ra(0x80097090u);  // (the world): the colours behind the map
 constexpr u32 WORLD_SHIFT = 2;                       // a world has four maps
@@ -154,5 +154,5 @@ void level_places_choose(CPU* c) {
     constexpr u32 HOW_MANY = 4;
     const u32 count = level_part::count(part_of_level(c, level_part::PLACES));
     if (!count) return;
-    for (u32 i = 0; i < HOW_MANY; i++) mem_write16(CHOSEN + i * 2, (u16)(call_game(c, ROUTINE_RANDOM) % count));
+    for (u32 i = 0; i < HOW_MANY; i++) mem_write16(CHOSEN + i * 2, (u16)(maths::random_number() % count));
 }

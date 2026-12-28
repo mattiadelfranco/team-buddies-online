@@ -1,6 +1,7 @@
 // ai_walk.cpp - what the goals share to get somewhere: which way to press the pad, whether something is near, faced or in
 // the way, and where to stand beside it (ai.h). A place is the address of a `position`; the ground is x and z.
 #include "ai.h"
+#include "game/battle/maths/calculations.h"
 #include "game/battle/physics/physics.h"
 
 namespace ai {
@@ -8,7 +9,6 @@ namespace {
 
 namespace routine {
 // the game's routines these call: what each takes, and what it answers
-constexpr u32 ANGLE_OF = ra(0x80022E5Cu);           // x, z: the angle of that direction
 constexpr u32 SECTOR_OF = ra(0x8006C3B8u);          // place, 0: the sector it is in, 0 when that is none
 constexpr u32 SECTORS_AROUND = ra(0x8006C948u);     // sector, where to list them: how many
 constexpr u32 BODIES_TOUCHED = ra(0x8006CD34u);     // kinds, body, where to list them, 1: how many the body is in
@@ -109,10 +109,10 @@ void push_stick(u32 buddy, Flat direction, s32 from) {
 }
 
 // GAME 800D0D88 with 800D0E6C: the stick in the one of its eight directions that is nearest to a way
-void walk_along(CPU* c, u32 buddy, Flat way) {
+void walk_along(u32 buddy, Flat way) {
     const u32 ANGLES = 4096, EIGHTH = ANGLES / 8;
     static const Flat k_directions[8] = {{0, 1}, {1, 1}, {1, 0}, {1, -1}, {0, -1}, {-1, -1}, {-1, 0}, {-1, 1}};
-    const u32 angle = call(c, routine::ANGLE_OF, (u32)way.x, (u32)way.z) % ANGLES;
+    const u32 angle = maths::angle_of(way.x, way.z) % ANGLES;
     const u32 nearest = (angle + EIGHTH / 2) / EIGHTH % 8;
     unit::word_580.set(buddy, FULL);
     push_stick(buddy, k_directions[nearest], 0);
@@ -130,12 +130,12 @@ bool hangs_over(u32 buddy, Flat way, s32 height) {
 } // namespace
 
 // GAME 800D0B50: walks to a thing, or away from it
-void walk_to(CPU* c, u32 buddy, u32 to, bool away) {
+void walk_to(u32 buddy, u32 to, bool away) {
     const u32 from = away ? to : buddy;
     const u32 until = away ? buddy : to;
     const Flat way = way_between(flat_at(place_of(from)), flat_at(place_of(until)));
     const s32 height = (s16)map_sub16((u32)thing::y(until), (u32)thing::y(from));
-    if (!hangs_over(buddy, way, height)) walk_along(c, buddy, way);
+    if (!hangs_over(buddy, way, height)) walk_along(buddy, way);
 }
 
 // GAME 800D1758: the middle of a square of its team's pad
@@ -149,7 +149,7 @@ void walk_to_pad_square(CPU* c, u32 of_goal, u32 buddy) {
     pad_square_middle(c, square.address(), buddy, mind::pad_square(goal::mind(of_goal)));
     const Flat way = way_between_on_a_small_map(flat_at(place_of(buddy)), flat_at(square.address()));
     const s32 height = (s16)(position::y(square.address()) - unit::y(buddy));
-    if (!hangs_over(buddy, way, height)) walk_along(c, buddy, way);
+    if (!hangs_over(buddy, way, height)) walk_along(buddy, way);
 }
 
 // GAME 800D188C: steps back from a thing it stands too near to
@@ -404,7 +404,7 @@ void ai_walk_to(CPU* c) {
     const u32 buddy = c->r[5];
     const u32 to = c->r[6];
     const bool away = c->r[7] != 0;
-    walk_to(c, buddy, to, away);
+    walk_to(buddy, to, away);
 }
 
 void ai_walk_to_pad_square(CPU* c) {
@@ -416,7 +416,7 @@ void ai_walk_to_pad_square(CPU* c) {
 void ai_walk_along(CPU* c) {
     const u32 of_goal = c->r[4];
     const u32 way = c->r[5];
-    walk_along(c, mind::unit(goal::mind(of_goal)), flat_at(way));
+    walk_along(mind::unit(goal::mind(of_goal)), flat_at(way));
 }
 
 // GAME 800D0EDC: where a unit looks, as a direction of length 4096

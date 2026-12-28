@@ -2,13 +2,13 @@
 // after the other, and what lies ahead of it.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/map/level_parts.h"
+#include "game/battle/maths/random_numbers.h"
 #include "units.h"
 
 namespace {
 
 const u32 ROUTINE_TUNNEL_BETWEEN = ra(0x80082C28u);  // (x and z of a half square, x and z of another) -> an open tunnel in the box
                                                      // between them, 0 none
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
 
 constexpr s32 ONE_SQUARE = 512;                      // map units
 constexpr s32 HALF_SQUARE = ONE_SQUARE / 2;
@@ -78,7 +78,7 @@ void unit_next_stop(CPU* c) {
 // point's x as its z too, and no height
 void unit_any_stop(CPU* c) {
     const u32 buddy = c->r[4], where_to_write = c->r[5], its_route = unit::route(buddy);
-    const u32 chosen = call_game(c, ROUTINE_RANDOM) % route::count(its_route);
+    const u32 chosen = maths::random_number() % route::count(its_route);
     const u16 x = route_point::x(place_of_route(its_route, chosen));
     position::x.set(where_to_write, (s16)x);
     position::z.set(where_to_write, (s16)x);

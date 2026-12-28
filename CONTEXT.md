@@ -50,6 +50,8 @@ How the build works: `docs/BUILDING.md`.
 - Code the recompiler missed: a seed line in `extra_seeds_pal.txt`.
 - A field of one of the game's records (unit, team, crate...): a line in `game/battle/memory/game_records.h`, read and written by
   its name there; no file keeps an offset of its own.
+- A root, an angle, a direction or a number by chance for the rules: `game/battle/maths/calculations.h` and `random_numbers.h` (`maths::`), called
+  directly. Whole numbers only.
 - A type of battle: a line in `BATTLE_TYPES` (`shared/tbmap.h`) and its card in `game/battle/rules/battle_types.cpp`. Something the rules of a
   level can ask or do: an entry in `game/battle/rules/rule_operations.cpp`.
 - A thing the HD look draws in a battle: placed in the world, not on the screen, and added to `scene::Drawing` (`game/hd/scene/scene_drawing.h`);

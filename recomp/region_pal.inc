@@ -338,7 +338,7 @@ static Patch k_patches[] = {
     {"ENG", 0x80090934u, nullptr, "splinter_colours_at(c->r[19], c->r[29] + 16u);"},
     // the computer's teams build the big piles (big_pad_ai.cpp): the order the table of states gives, or made blue; the
     // order and a buddy's weapon as its conditions read them; a buddy's joy at the toy
-    {"GAME", 0x800D58B4u, "c->r[2]", "big_pad_order(c, c->r[4], c->r[2])"},
+    {"GAME", 0x800D58B4u, "c->r[2]", "big_pad_order(c->r[4], c->r[2])"},
     {"GAME", 0x800D58A8u, nullptr, "if (big_pad_red(c->r[3])) c->r[5] = 0;"},
     {"GAME", 0x800CA464u, nullptr, "c->r[5] = big_pad_known(c->r[5]);"},
     {"GAME", 0x800CA688u, nullptr, "c->r[5] = big_pad_weapon(c->r[5]);"},
