@@ -411,7 +411,7 @@ inline constexpr Field<u32> can_carry{900};       // not 0: it can pick up a cra
 namespace view {
 inline constexpr Field<u32> unit{0};              // -> whom it follows, 0 no one
 inline constexpr Field<u32> camera{4};            // -> its camera
-inline constexpr Field<u32> place{8};             // which of the views it is, as its panels need it
+inline constexpr Field<u32> picture{8};           // -> its part of the screen (view_picture)
 inline constexpr u32 SIZE = 316;
 inline constexpr Field<u16> player{12};           // whose it is, the number of the team
 inline constexpr Field<u16> pad{14};              // which of the 8 pads its player has (controller)
@@ -451,7 +451,11 @@ namespace view_link {
 inline constexpr u32 SIZE = 12;
 inline constexpr Field<u32> picture{0}, camera{4}, view{8};   // -> its part of the screen, its camera, its view (view)
 }
-// That part of the screen
+// A box on the screen, in pixels
+namespace screen_box {
+inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
+}
+// The part of the screen that a view has
 namespace view_picture {
 inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
 inline constexpr Field<s16> shown_left{8}, shown_top{10}, shown_wide{12}, shown_high{14};   // what of it is on the screen
@@ -460,6 +464,8 @@ inline constexpr Field<s16> angle_across{16}, angle_down{18};   // how wide and 
 inline constexpr Field<u32> distance{20};         // from the eye to the picture, in pixels
 inline constexpr Field<u32> flags{24};
 inline constexpr u32 OFF_SCREEN = 0x1;            // nothing of it is on the screen
+inline constexpr Field<u32> step{28}, draw{32};   // -> the routines that go on by one picture, and draw it
+inline constexpr u32 SIZE = 36;
 }
 namespace camera {
 inline constexpr u32 SIZE = 120;
@@ -514,6 +520,10 @@ inline constexpr Field<u32> model{0};             // -> the model it draws, 0 no
 inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
 inline constexpr Field<u16> place{8};             // which of the battle's figures it is
 inline constexpr u32 SIZE = 12;
+}
+// the kinds of things that are drawn as a model, each of which says which one of its kind it is
+namespace model_kind {
+inline constexpr u32 UNIT = 0, WORN = 1, HELD_IN_MOVES = 2, VEHICLE = 3, WEAPON = 4, SHOT = 5;
 }
 // a model: the shape of what is drawn, before it is turned and put in its place
 namespace model {
@@ -689,6 +699,7 @@ inline constexpr u32 MAGIC = 0x30444150;                 // "PAD0"
 inline constexpr Field<u16> frames{4};
 inline constexpr Field<u16> bones{6};
 inline constexpr u32 HEAD = 8, NAME = 32, FRAME = 8;     // bytes
+inline u32 bytes(u32 file) { return HEAD + bones(file) * (NAME + frames(file) * FRAME); }
 inline u32 frame_at(u32 file, u32 bone, u32 frame) { return file + HEAD + bone * (NAME + frames(file) * FRAME) + NAME + frame * FRAME; }
 }
 // the steps of a unit that walks: a few frames to begin, those that come round again and again, a few to end (ENG 80095C74)
@@ -757,7 +768,8 @@ inline constexpr Field<u8> route{164};             // the number of the round it
 inline constexpr Field<u16> route_and_next{164};
 inline constexpr Fields<u16> groups{166, 4};       // the numbers of the groups that have units of it,
 inline constexpr Field<u16> group_count{174};      // and how many groups that are
-inline constexpr Field<s16> half_176{176};         // the toys with this number have the icon of the toy that gives this unit, -1 none
+inline constexpr Field<s16> alike{176};            // another type that looks the same: it holds the same in its moves, and what gives it has the same
+                                                   // icon. NOTHING: none
 inline constexpr Field<s16> model{178};           // which model it is drawn with, NOTHING: the one with its own number
 inline constexpr Field<u32> body_shape{180};      // the shape of its body (body::shape), NONE: no unit of it has been measured yet;
 inline constexpr Fields<s16> body_size{184, 4};   // of a pillar the radius, the height and how far up its middle is; of a box how wide,
@@ -773,7 +785,7 @@ inline constexpr Field<u32> half_36{0}, life{4}, jump{8}, half_22{12}, aim_quick
 inline constexpr Field<u32> top_speed_carrying{44}, half_14{48}, top_speed_heavy{52}, half_18{56}, brake{60}, push{64}, top_speed{68};
 inline constexpr Field<u32> half_10{72}, sneaks{80}, own_weapon{84}, own_vehicle{88}, never_grabs{92}, warmth_kept{96}, look_distance{100};
 inline constexpr Field<u32> throw_strength{104}, struggle_presses{108}, struggle_pause{112}, stun_limit{116}, stun_steps{120};   // 0: the usual
-inline constexpr Field<u16> half_176{124}, model{126};
+inline constexpr Field<u16> alike{124}, model{126};
 }
 
 // ------------------------------------------------------------------ a piece of scenery
@@ -913,7 +925,8 @@ inline constexpr Field<u16> waits{260};           // countdown and pause togethe
 namespace weapon_type {
 inline constexpr u32 SIZE = 92;
 inline constexpr Field<u16> half_0{0}, half_2{2}; // cleared as it is made; nothing is known to read them
-inline constexpr Field<u16> folder{4};            // the folder of the game's files with what it looks like
+inline constexpr Field<u16> folder{4};            // the folder of the game's files with what it looks like, NO_FOLDER none
+inline constexpr u16 NO_FOLDER = 0xFFFF;
 inline constexpr Field<u16> reach{8};             // from how far the computer uses it, 0: as its shot says
 inline constexpr Field<u16> between_bursts{10};   // steps from the last shot of a burst, on top of those below
 inline constexpr Field<u16> between_shots{12};    // steps from any shot
@@ -947,7 +960,8 @@ inline constexpr Field<s16> shot_frame{76};       // the frame of that move when
 inline constexpr Field<u16> hold{78};             // which way it is held, one of 14: each has moves of its own
 inline constexpr Field<u16> value{80};            // how much the computer likes it
 inline constexpr Field<u32> best_distance{84};    // from where the computer likes to use it
-inline constexpr Field<u32> model{88};            // -> its model, 0 until it is read
+inline constexpr Field<u32> model{88};            // -> its model; before that is read WANTED: the battle needs it, or 0
+inline constexpr u32 WANTED = 1;
 }
 // A row of that file: 25 numbers of 32 bits. What has the name of a field of the type above goes there
 namespace weapon_row {
@@ -1858,10 +1872,12 @@ inline constexpr Field<s16> hover_most_turn{368}, hover_turning{370}, hover_turn
 inline constexpr Field<s16> base_turn_step{320};  // of a turret: the angle it turns by in a step, that of its weapon
 inline constexpr Field<u16> life{330};
 inline constexpr Field<s16> weapon{374};          // the number of the weapon it comes with; another in it is its second
-inline constexpr Field<s16> second_weapon{376};   // and of that second one; -1 it has none
+inline constexpr Field<s16> second_weapon{376};   // and of that second one; NO_WEAPON: it has none
+inline constexpr s16 NO_WEAPON = -1;
 inline constexpr Field<s16> third_weapon{378};    // one more that the battle gets ready for it, -1 none
 inline constexpr Field<u16> half_326{326}, half_332{332}, half_380{380};   // as its row says, and nothing is known to read them
-inline constexpr Field<u32> model{384};           // -> its model, 0 until it is read
+inline constexpr Field<u32> model{384};           // -> its model; before it is ready WANTED: it has been read, or 0
+inline constexpr u32 WANTED = 1;
 inline constexpr Field<u16> ram_force{388};       // how hard it hits what it runs into: the life a unit loses
 inline constexpr Field<u16> blast_radius{390};    // how far the blast reaches when it blows up; that hits as hard as it rams
 inline constexpr Field<u16> most_crates{392};     // how many crates it can carry, 0 none
@@ -2109,7 +2125,9 @@ inline constexpr Field<u16> reach{22};            // the radius of its explosion
 inline constexpr Field<u16> bounce{24};           // share of its speed downwards that it keeps, upwards, when it touches the ground; 0 it does not bounce
 inline constexpr Field<u16> fuse{26};             // steps before it explodes; for a puddle, that it lasts
 inline constexpr Field<u32> has_fuse{28};
-inline constexpr Field<u16> half_44{44}, half_60{60};   // as its row says, and nothing is known to read them
+inline constexpr Field<s16> looks{44};            // as its row says; NO_LOOKS: it has no model
+inline constexpr s16 NO_LOOKS = -1;
+inline constexpr Field<u16> half_60{60};          // as its row says, and nothing is known to read it
 inline constexpr Field<s32> palettes_on{76};       // its colours: so many palettes after those of its model
 inline constexpr Field<u16> half_46{46}, half_48{48};   // the debris' type alone sets them (types_needed.cpp)
 inline constexpr Field<u32> flags{32};            // what it does on its way:
@@ -2138,7 +2156,7 @@ inline constexpr Field<s16> children{72};         // how many of them
 // kind of each shot, a word. What has the name of a field of the type above goes there
 namespace shot_row {
 inline constexpr u32 SIZE = 108;
-inline constexpr Field<u32> half_44{0}, speed_gain{4}, drag{8}, gravity{12}, speed_loss{16}, bend{20}, lightness{24}, bounce{28};
+inline constexpr Field<u32> looks{0}, speed_gain{4}, drag{8}, gravity{12}, speed_loss{16}, bend{20}, lightness{24}, bounce{28};
 inline constexpr Field<u32> damage{32};
 inline constexpr Field<s32> fuse{36};              // below 0 it has none
 inline constexpr Field<u32> reach{40}, range{44}, seek_distance{48}, seek_cone{52}, choose_every{56}, top_speed{68}, flags{72};
@@ -2340,7 +2358,7 @@ namespace parted_file {
 inline constexpr Field<u32> mark{0};
 inline constexpr u32 MARK = 0x444E4942;           // "BIND"
 inline constexpr Field<u32> count{4};
-inline constexpr u32 ROWS = 8, ROW_BYTES = 40;
+inline constexpr u32 ROWS = 8, ROW_BYTES = 40, NAME_BYTES = 32;   // a row begins with the name, letters up to a 0
 inline constexpr Field<u32> begins{32}, bytes{36};   // of a row: how far into the file, how long
 inline u32 row(u32 file, u32 number) { return file + ROWS + number * ROW_BYTES; }
 inline u32 part(u32 file, u32 number) { return file + begins(row(file, number)); }
@@ -2374,6 +2392,7 @@ inline constexpr Fields<u16> stars{50, 4};        // and how strong it is
 inline constexpr Field<u32> cheats{60};           // for the Buddies that players steer:
 inline constexpr u32 NO_SLIDING = 0x02000000, FULL_AMMUNITION = 0x20000000, ALWAYS_HEALTHY = 0x40000000, BASE_UNHURT = 0x80000000;
 inline constexpr Field<u32> bells{72};             // not 0: with `story`, bells may lie on the ground (toy::BELL)
+inline constexpr Field<u32> dress{76};             // not 0: units of some types wear their other clothes, the first, the second ...
 inline constexpr Field<u16> map_of_result{88};     // the results are about this map; and the texts they show:
 inline constexpr Field<u16> end_text{90};         // of the way it ended,
 inline constexpr Field<u16> prize_text{92};       // of what winning opened, and of what a bonus goal opened
@@ -2472,6 +2491,7 @@ inline constexpr u32 DEPTH = 3, COLOURS_16 = 0, COLOURS_256 = 1, COLOURS_ALL = 2
 }
 // what the picture of a drawing command needs, as the game keeps it beside a thing: 8 bytes
 namespace picture_place {
+inline constexpr u32 SIZE = 8;
 inline constexpr Field<u16> palette{0}, page{2}, x{4}, y{6};
 }
 
