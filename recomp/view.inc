@@ -1,6 +1,7 @@
     // view.inc - the rewrite, family OURS_VIEW: the routines of a view and its camera that the port has its own code for
     // (runtime/view_*.cpp). Part of k_entry_hooks (region_pal.inc).
-#define VIEW(address, mine) {"ENG", address, "if (ours_run(c, OURS_VIEW, " #address ", view_ours::" #mine ")) return;"}
+#define VIEW_OF(overlay, address, mine) {overlay, address, "if (ours_run(c, OURS_VIEW, " #address ", view_ours::" #mine ")) return;"}
+#define VIEW(address, mine) VIEW_OF("ENG", address, mine)
     VIEW(0x800A1CDCu, set_matrices),
     VIEW(0x800ACE5Cu, set_picture),
     VIEW(0x800ACD2Cu, cut_to_screen),
@@ -14,4 +15,9 @@
     VIEW(0x800ABCBCu, is_on_map),
     VIEW(0x800AC7B8u, is_ground_between),
     VIEW(0x800ACABCu, is_in_ground),
+    VIEW(0x800A5898u, step_view),
+    VIEW(0x8009FDC8u, read_controller),
+    VIEW(0x800A0078u, step_motors),
+    VIEW_OF("TUTO", 0x8011ABACu, keep_to_lesson),
 #undef VIEW
+#undef VIEW_OF
