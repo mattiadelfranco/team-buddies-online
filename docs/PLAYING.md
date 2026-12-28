@@ -23,9 +23,8 @@ Everything the game writes stays in its folder: `teambuddies.ini`, `teambuddies.
 `screenshots\`, `aicache\`. The launcher offers new versions; you can also unpack one over the old one by hand.
 Settings and saves are kept.
 
-Battle Select's Death Match list ends with Four Fords and The Great Flood, two maps the game builds when it starts
-from the disc's own art (2-4 players offline, up to 6 online). If they can't be built, the list has the game's own
-maps only.
+The launcher's Death Match maps include Four Fords and The Great Flood, two maps the game builds when it starts
+from the disc's own art (2-4 players). If they can't be built, the list has the game's own maps only.
 
 ## Saves
 
