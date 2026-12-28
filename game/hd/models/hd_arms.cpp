@@ -406,6 +406,7 @@ static int hd_arm_in_colours(u32 hash, const VehicleLook& look) {
     const auto [made, fresh] = s_made.insert({{ports, look.hull, look.panel}, -1});
     if (!fresh) return made->second;
     Arm a = s_arms[(size_t)ports];
+    a.solid = {};
     a.of_teams.clear();
     for (Look& l : a.looks) {
         const int to = l.paint == PAINT_PANEL ? look.panel : l.paint == NOT_PAINTED ? -1 : look.hull;
