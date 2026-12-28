@@ -140,6 +140,26 @@ REC_API void end_third_blow(CPU* c);
 REC_API u32 make_third_blow(CPU* c);
 REC_API void end_blast(CPU* c);
 REC_API u32 make_blast(CPU* c);
+REC_API void forget_striker(CPU* c);
+REC_API u32 launch_blast(CPU* c);
+REC_API void end_puddle(CPU* c);
+REC_API u32 make_puddle(CPU* c);
+REC_API u32 launch_puddle(CPU* c);
+// shots_contact.cpp
+REC_API u32 blow_damage(CPU* c);
+REC_API void strike(CPU* c);
+REC_API void first_place(CPU* c);
+REC_API u32 step_blow(CPU* c);
+REC_API void move_blow(CPU* c);
+REC_API u32 sort_of_blow(CPU* c);
+REC_API u32 blow_touches(CPU* c);
+REC_API void spark(CPU* c);
+REC_API u32 sort_of_second_blow(CPU* c);
+REC_API u32 third_blow_touches(CPU* c);
+REC_API u32 sort_of_third_blow(CPU* c);
+REC_API u32 step_blast(CPU* c);
+REC_API u32 blast_touches(CPU* c);
+REC_API u32 step_puddle(CPU* c);
 }
 
 // crates: what the crates do (crates.h, recomp/crates.inc)
@@ -167,6 +187,19 @@ REC_API void crate_picked_up(CPU* c);
 REC_API void crate_into_vehicle(CPU* c);
 REC_API void crate_out_of_vehicle(CPU* c);
 REC_API void crate_make_black(CPU* c);
+REC_API void crate_zone_begin(CPU* c);
+REC_API void crate_zone_drop(CPU* c);
+REC_API void crate_zone_step(CPU* c);
+REC_API void crate_put_on_pad(CPU* c);
+REC_API void crate_join_neighbours(CPU* c);
+REC_API void crate_join_two(CPU* c);
+REC_API void crate_scatter_above(CPU* c);
+REC_API void crate_pad_destroyed(CPU* c);
+REC_API void crate_put_down(CPU* c);
+REC_API void crate_open(CPU* c);
+REC_API void crate_throw(CPU* c);
+REC_API void crate_hit(CPU* c);
+REC_API void crate_break_up(CPU* c);
 REC_API void crate_make_blue(CPU* c);
 
 // units: how a unit on foot moves (units.cpp, unit_*.cpp, recomp/units.inc)
@@ -195,6 +228,39 @@ REC_API bool units_round(CPU* c);
 
 // OURS_AI: how the computer's Buddies think and what they are told to do (recomp/ai.inc, runtime/ai_*.cpp)
 // its routines:
+REC_API bool ai_sense_vote(CPU* c);
+REC_API bool ai_sense_most(CPU* c);
+REC_API bool ai_senses_ready(CPU* c);
+REC_API bool ai_mind_construct_fresh(CPU* c);
+REC_API bool ai_mind_start(CPU* c);
+REC_API bool ai_mind_think(CPU* c);
+REC_API bool ai_mind_choose(CPU* c);
+REC_API bool ai_mind_enter_state(CPU* c);
+REC_API bool ai_mind_give_order(CPU* c);
+REC_API bool ai_mind_give_order_about(CPU* c);
+REC_API bool ai_mind_drop_order(CPU* c);
+REC_API bool ai_mind_construct(CPU* c);
+REC_API bool ai_mind_destroy(CPU* c);
+REC_API bool ai_mind_attach(CPU* c);
+REC_API bool ai_mind_forget_all(CPU* c);
+REC_API bool ai_mind_forget_thing(CPU* c);
+REC_API bool ai_mind_release_pad(CPU* c);
+REC_API bool ai_mind_reach(CPU* c);
+REC_API bool ai_mind_blast_radius(CPU* c);
+REC_API bool ai_mind_path_next(CPU* c);
+REC_API bool ai_mind_path_take(CPU* c);
+REC_API bool ai_mind_path_add(CPU* c);
+REC_API bool ai_mind_path_clear(CPU* c);
+REC_API bool ai_mind_path_goes_through(CPU* c);
+REC_API bool ai_mind_pain_now(CPU* c);
+REC_API bool ai_mind_feel_pain(CPU* c);
+REC_API bool ai_mind_set_point(CPU* c);
+REC_API bool ai_mind_weapon_word_184(CPU* c);
+enum : u32 { // the things a mind watches, by where their link is in its record (mind, game_records.h)
+    AI_WATCH_FRIEND = 200, AI_WATCH_CRATE = 204, AI_WATCH_ENEMY = 208, AI_WATCH_ITEM = 220, AI_WATCH_ATTACKER = 224,
+    AI_WATCH_VEHICLE = 228, AI_WATCH_OTHER_CRATE = 232, AI_WATCH_THING_244 = 244, AI_WATCH_THING_248 = 248
+};
+REC_API bool ai_mind_watch(CPU* c, u32 link);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // its routines:
@@ -209,7 +275,21 @@ REC_API bool units_round(CPU* c);
 // its routines:
 
 // OURS_RULES: the step of a battle's rules and who has won
-// its routines:
+// its routines (mode_rules.cpp, recomp/mode_rules.inc):
+REC_API void mode_condition(CPU* c);
+REC_API void mode_action(CPU* c);
+REC_API void mode_sensors(CPU* c);
+REC_API void mode_map_sensor(CPU* c);
+REC_API void mode_count_vehicles(CPU* c);
+REC_API void mode_count_items(CPU* c);
+REC_API void mode_count_unit(CPU* c);
+REC_API void mode_count_vehicle(CPU* c);
+REC_API void mode_count_item(CPU* c);
+REC_API void mode_zone_sensor(CPU* c);
+REC_API void mode_rules(CPU* c);
+REC_API void mode_run_rule(CPU* c);
+REC_API void mode_endings(CPU* c);
+REC_API void mode_ending(CPU* c);
 
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
@@ -708,8 +788,8 @@ REC_API void placed_tanks();
 REC_API bool turret_kit(u32 crate);
 REC_API u32 turret_kit_open(u32 crate, u32 flags);
 REC_API u32 turret_kit_item(u32 crate, u32 item);
-REC_API bool turret_kit_pack(CPU* c);
-REC_API bool turret_place(CPU* c);
+REC_API bool turret_kit_pack(CPU* c, u32 crate, u32 toy, u32 who);
+REC_API bool turret_place(CPU* c, u32 crate, u32 toy, u32 who, u32& place);
 REC_API bool turret_kit_draw(CPU* c);
 REC_API void turret_team(CPU* c);
 REC_API bool turret_toy(u32 toy);     // a toy that is a turret; a computer's team may build one more (big_pad_ai.cpp)
@@ -728,7 +808,7 @@ REC_API bool big_pad_aim(CPU* c);
 REC_API void big_pad_settle(u32 at, u32& rx, u32& rz);
 REC_API u32 big_pad_reach(u32 crate, u32 axis);
 REC_API bool big_pad_apart(u32 a, u32 b, u32 side);
-REC_API bool big_pad_join(CPU* c);
+REC_API bool big_pad_join(CPU* c, u32 crate);
 // ... the computer's teams build on them (big_pad_ai.cpp)
 REC_API u32 big_pad_order(CPU* c, u32 team, u32 order);
 REC_API u32 big_pad_known(u32 order);
@@ -822,6 +902,8 @@ REC_API u32 vehicle_slot(u32 slot, u32 table);       // where a type's address i
 REC_API u32 vehicle_number(u32 type);                // a type's own number: its +300 is that of the vehicle it is like
 REC_API void vehicle_types_clear();                  // GAME 800F6B44
 REC_API void vehicle_row(CPU* c);                    // GAME 800F6E58
+REC_API void vehicle_engine(u32 type);               // GAME 800F737C, its engine's sound; and its end
+REC_API void vehicle_engine_end(u32 type);
 REC_API u32 vehicle_toy(u32 number);                 // ... whose toy the type names: its own if it has one
 REC_API void vehicle_sounds(CPU* c);                 // SYS 8003F6BC
 REC_API void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)

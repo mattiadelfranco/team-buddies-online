@@ -32,6 +32,13 @@ u64 fingerprint(const u8* p) {
 }
 }
 
+bool bench_leaves_out(u32 where) {
+    static const std::vector<Skip> skip = skips();
+    for (const Skip& s : skip)
+        if (where >= s.from && where < s.to) return true;
+    return false;
+}
+
 // online_view.cpp, view_match_step: the match is about to run its next step
 void bench_step() {
     static const char* const path = getenv("TB_BENCH");

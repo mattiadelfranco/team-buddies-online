@@ -160,6 +160,136 @@ void shot_that_forgets(RoutineCase& test) {
     test.argument(1, one);
 }
 
+// ---- whom a blow, an explosion and a puddle touch
+
+// one of those who walk in the battle, 0 when the ones tried are not there
+u32 any_walker(RoutineCase& test) {
+    constexpr u32 PLACES = 16, TRIES = 20;
+    const u32 first = units_moved() ? units_at() : ra(0x80110058u);
+    for (u32 i = 0; i < TRIES; i++) {
+        const u32 one = first + test.random(PLACES) * unit::SIZE;
+        if (unit::type(one) && unit::skeleton(one) && !(unit::state_flags(one) & unit::GONE)) return one;
+    }
+    return 0;
+}
+
+// a vehicle, a crate, a piece of scenery ... that stands on the map, 0 for none of that kind
+u32 any_thing(RoutineCase& test, ThingKind kind) {
+    constexpr u32 SECTORS = 64, SECTOR_BYTES = 108;   // of a map of the game's own size
+    const u32 SECTORS_AT = ra(0x800B2A00u);
+    std::vector<u32> things;
+    for (u32 i = 0; i < SECTORS; i++)
+        for (u32 one = sector::first(SECTORS_AT + i * SECTOR_BYTES, kind); one; one = thing::next_in_sector(one))
+            things.push_back(one);
+    return things.empty() ? 0 : test.pick(things);
+}
+
+// the ground at a place becomes water, for this case only
+void put_water_at(RoutineCase& test, s32 x, s32 z) {
+    constexpr u32 WATER = 3, SIDE = 128;              // a kind of ground for each quarter of a square, a byte
+    const u32 kinds = mem_read32(ra(0x800BB3F8u));
+    const u32 at = kinds + (u32)((z + (s32)MAP_HX) >> 8) * SIDE + (u32)((x + (s32)MAP_HX) >> 8);
+    test.set16(at & ~1u, WATER << 8 | WATER);
+}
+
+// the made-up record touches this one: it is where its body is, or next to it
+void put_against(RoutineCase& test, u32 one) {
+    const u32 the_shot = made_up_shot(), body_of_it = one + thing::BODY;
+    const u32 reach = 100 + test.random(600);
+    const s32 middle[3] = {body::x(body_of_it), body::y(body_of_it), body::z(body_of_it)};
+    for (u32 i = 0; i < 3; i++) {
+        const u32 at = (u32)(middle[i] + test.random_between(-100, 100));
+        test.set16(shot::place.at(the_shot, i), at);
+        test.set16(shot::hits_at.at(the_shot, i), at);
+    }
+    test.set32(shot::shape.at(the_shot), shot::SPHERE);
+    test.set16(shot::reach.at(the_shot), reach);
+    test.set32(shot::reach_squared.at(the_shot), reach * reach);
+    test.set32(shot::thing.at(the_shot), shot::UNKNOWN);
+    test.set32(shot::square.at(the_shot), 0);
+}
+
+// in: a blow of one unit on another, HIT_THEM or not
+void blow_of(RoutineCase& test, u32 routines) {
+    any_shot(test);
+    const u32 blow = made_up_shot(), striker = any_walker(test), struck = any_walker(test);
+    if (!striker || !struck) return test.skip();
+    const u32 other = any_thing(test, test.pick({KIND_CRATE, KIND_VEHICLE, KIND_SCENERY, KIND_SCENERY}));
+    const bool on_other = other && test.chance(50);
+    put_against(test, on_other ? other : struck);
+    if (on_other && test.chance(60)) {             // wide, so that it touches others with it
+        test.set32(shot::reach_squared.at(blow), 1000 * 1000);
+        test.set16(shot::reach.at(blow), 1000);
+    }
+    if (test.chance(10)) test.set16(unit::x.at(striker), test.chance(50) ? MAP_HX - 4 : 4 - MAP_HX);   // it strikes off the map
+    test.set32(shot::routines.at(blow), routines);
+    test.set32(shot::owner.at(blow), striker);
+    test.set32(shot::striking_bone.at(blow), unit::striking_bones(striker, test.random(4)));
+    test.set16(shot::striking_move.at(blow), test.random(2));
+    test.set32(shot::state.at(blow), test.pick({0u, shot::GOING, shot::GOING | shot::UPGRADED}));
+    // the types of unit whose blows are special, and one of the usual ones
+    if (test.chance(70))
+        test.set32(unit_type::number.at(unit::type(striker)), test.pick({0u, 5u, 9u, 17u, 20u, 31u, 33u, 36u, 37u, 38u, 39u}));
+    if (test.chance(50)) test.set32(unit::state_flags.at(struck), unit::state_flags(struck) | unit::STUNNED);
+    if (test.chance(30)) test.set32(unit::held_by.at(struck), any_walker(test));
+    if (test.chance(50)) test.set16(unit::last_frame.at(striker, test.random(2)), (u32)unit::frame(striker, 0));
+    test.argument(1, test.chance(90) ? shots::HIT_THEM : test.random(3));
+}
+void any_blow(RoutineCase& test) { blow_of(test, ra(0x800C81E4u)); }
+void any_third_blow(RoutineCase& test) { blow_of(test, ra(0x800C8084u)); }
+
+// in: the blow, who strikes, a bone, which move
+void blow_to_strike(RoutineCase& test) {
+    any_blow(test);
+    const u32 striker = any_walker(test);
+    if (!striker) return test.skip();
+    test.argument(1, striker);
+    test.argument(2, unit::striking_bones(striker, test.random(4)));
+    test.argument(3, test.random(2));
+}
+
+// in: the blow, a unit it strikes sparks from
+void blow_on_thing(RoutineCase& test) {
+    any_blow(test);
+    test.argument(1, any_walker(test));
+}
+
+// in: an explosion among the units, HIT_THEM or not
+void any_blast(RoutineCase& test) {
+    any_blow(test);
+    const u32 blast = made_up_shot();
+    test.set32(shot::routines.at(blast), ra(0x800C833Cu));
+    test.set32(shot::owner.at(blast), any_shooter(test));
+    test.set32(shot::shooter.at(blast), 0);
+    test.set32(shot::locked.at(blast), test.chance(30) ? any_walker(test) : 0);
+    test.set16(shot_type::temperature.at(made_up_type()), (u32)any_number(test, 100));
+}
+
+// a puddle on the ground or above it, new, burning or at its end
+void any_puddle(RoutineCase& test) {
+    any_blast(test);
+    const u32 puddle = made_up_shot(), type = made_up_type();
+    test.set32(shot::routines.at(puddle), ra(0x800C8294u));
+    test.set16(shot_type::reach.at(type), 50 + test.random(500));
+    test.set16(shot_type::fuse.at(type), 1 + test.random(200));
+    test.set16(shot::age.at(puddle), test.random(220));
+    test.set32(shot::trail.at(puddle), test.chance(50) ? made_up_vectors() : 0);
+    test.set16(shot::place.at(puddle, 1), (u32)test.random_between(-600, 200));   // up is negative
+    if (test.chance(50)) {                         // anywhere on the map: water too
+        const s32 side = 60 * 256;
+        test.set16(shot::place.at(puddle, 0), (u32)test.random_between(-side, side));
+        test.set16(shot::place.at(puddle, 2), (u32)test.random_between(-side, side));
+    }
+    if (test.chance(30)) {
+        const s32 x = test.random_between(-8000, 8000), z = test.random_between(-8000, 8000);
+        test.set16(shot::place.at(puddle, 0), (u32)x);
+        test.set16(shot::place.at(puddle, 2), (u32)z);
+        test.set16(shot::place.at(puddle, 1), 2000);   // under the ground, so that it is down
+        put_water_at(test, x, z);
+    }
+    for (u32 i = 0; i < 3; i++) test.set16(shot::velocity.at(puddle, i), (u32)any_number(test, 60));
+}
+
 // what the battle has at this step
 void nothing_to_prepare(RoutineCase&) {}
 
@@ -195,6 +325,25 @@ const RoutineTests tests(OURS_SHOTS, {
     {"make_third_blow", ra(0x8010DD74u), ANSWERS, any_place},
     {"end_blast", ra(0x8010DF10u), NO_ANSWER, shot_to_end},
     {"make_blast", ra(0x8010DF64u), ANSWERS, any_place},
+    {"forget_striker", ra(0x8010DBCCu), NO_ANSWER, shot_that_forgets},
+    {"launch_blast", ra(0x8010DFE0u), ANSWERS, shot_to_launch},
+    {"end_puddle", ra(0x8010E104u), NO_ANSWER, shot_to_end},
+    {"make_puddle", ra(0x8010E1A0u), ANSWERS, any_place},
+    {"launch_puddle", ra(0x8010E1E0u), ANSWERS, shot_to_launch},
+    {"blow_damage", ra(0x8010D2F4u), ANSWERS, any_blow},
+    {"strike", ra(0x8010D334u), NO_ANSWER, blow_to_strike},
+    {"first_place", ra(0x8010D39Cu), NO_ANSWER, any_blow},
+    {"step_blow", ra(0x8010D5A0u), ANSWERS, any_blow},
+    {"move_blow", ra(0x8010D704u), NO_ANSWER, any_blow},
+    {"sort_of_blow", ra(0x8010D8F0u), ANSWERS, any_blow},
+    {"blow_touches", ra(0x8010D8F8u), ANSWERS, any_blow},
+    {"spark", ra(0x8010DC0Cu), NO_ANSWER, blow_on_thing},
+    {"sort_of_second_blow", ra(0x8010DD18u), ANSWERS, any_blow},
+    {"third_blow_touches", ra(0x8010DDA8u), ANSWERS, any_third_blow},
+    {"sort_of_third_blow", ra(0x8010DF08u), ANSWERS, any_blow},
+    {"step_blast", ra(0x8010E010u), ANSWERS, any_blast},
+    {"blast_touches", ra(0x8010E04Cu), ANSWERS, any_blast},
+    {"step_puddle", ra(0x8010E298u), ANSWERS, any_puddle},
 });
 
 }

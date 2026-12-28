@@ -7,6 +7,7 @@
 #include "hd_buddy.h"
 #include "hd_kept.h"
 #include "hd_world.h"
+#include "vehicle_set.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -14,6 +15,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -68,6 +70,22 @@ u32 hash_of(u32 a) {
         if (!w) break;
     }
     return h;
+}
+// each corner of a mesh, as the game reads it (ENG 800AFBF8): three come at once, for the faces after them
+template <class Each> void each_corner(u32 mesh, const Each& each) {
+    static const u32 PLACE[3][3] = {{4, 6, 36}, {8, 10, 16}, {12, 14, 18}};   // of x, y and z of the three
+    const u32 CORNERS_BYTES = 40, TWO_WORDS = 12, ONE_WORD = 4;
+    u32 at = mesh;
+    for (int guard = 0; guard < 4096; guard++) {
+        const u32 word = mem_read32(at);
+        if (!word) return;
+        if (word >> 31) {   // a face
+            at += word >> 30 & 1 ? TWO_WORDS : ONE_WORD;
+            continue;
+        }
+        for (const auto& place : PLACE) each({(s16)mem_read16(at + place[0]), (s16)mem_read16(at + place[1]), (s16)mem_read16(at + place[2])});
+        at += CORNERS_BYTES;
+    }
 }
 Rgb texel(const Seen& s, int u, int v) { // of the picture it is drawn with, now
     const u16* vr = gpu_vram();
@@ -136,11 +154,26 @@ struct Hill { u32 lo = 0, hi = 0; float at[2][16][2] = {}; int age = 0; double f
 static std::vector<Hill> s_hills;
 static bool s_hill_open;
 
+// For who makes a model for a vehicle (tools/hd_textured_obj.py): the hash of each of its meshes and the box it lies in
+static void tell_vehicle_part(int number, u32 mesh, u32 hash) {
+    static std::set<std::pair<int, u32>> told;
+    if (!told.insert({number, hash}).second) return;
+    int lowest[3] = {32767, 32767, 32767}, highest[3] = {-32768, -32768, -32768};
+    each_corner(mesh, [&](const int (&corner)[3]) {
+        for (int k = 0; k < 3; k++) {
+            lowest[k] = std::min(lowest[k], corner[k]);
+            highest[k] = std::max(highest[k], corner[k]);
+        }
+    });
+    plog("hd: vehicle %d mesh %08X box %d,%d,%d,%d,%d,%d\n", number, hash, lowest[0], lowest[1], lowest[2], highest[0], highest[1], highest[2]);
+}
+
 void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) {
     s_on = false;
     const u32 hash = hash_of(model);
     const HdBuddy buddy = hd_buddy_part(hash);
     static const bool tell = getenv("TB_HD_DUMP") != nullptr;
+    if (const int number = tell ? vehicle_of_object(object) : -1; number >= 0) tell_vehicle_part(number, model, hash);
     if (tell) { static std::map<u32, u32> told; if (told.insert({hash, model}).second) plog("model %08X hash %08X buddy %d\n", model, hash, (int)buddy.part); }
     Seen s;
     s.buddy = buddy; s.group = hd_buddy_group(); s.unit = s.group ? object : 0; s.lo = pos; s.model = model; s.col = col & 0xFFFFFF;
@@ -156,7 +189,12 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) 
     // the game squeezes the picture through the matrix, a row for each direction: the rows' lengths say how much
     auto len = [&](int r) { return (float)std::sqrt(s.m[r][0] * s.m[r][0] + s.m[r][1] * s.m[r][1] + s.m[r][2] * s.m[r][2]); };
     if (len(2) > 0) s_eye = {s.ox, s.oy, s.h * s.wide * len(0) / len(2), s.h * len(1) / len(2)};
-    s.arm = hd_arm_painted(hd_arm_of(hash, model), model, object);
+    s.arm = hd_arm_of_vehicle(hash, object);
+    if (s.arm < 0) {
+        const int ports = hd_arm_of(hash, model);
+        s.arm = hd_arm_painted(ports, model, object, hash, hd_fx_shot_weapon());
+        if (s.arm != ports && hd_fx_shot_weapon() >= 0) hd_fx_shot_own();   // a shot in flight with a look of its set: that is drawn, not the effects' own
+    }
     s.near_ = hash == 0xC26660ABu;
     s.pole = hash == 0x6F32AFB5u; // a base's flag
     if (s.arm >= 0 && hd_arm_world(s.arm)) { s.object = object; s.team = team_of_base(object); }
@@ -1308,7 +1346,7 @@ bool hd_picture_half(int n) { return s_half.count(n) != 0; }
 bool hd_picture_open(int n, int v) { const auto g = s_gaps.find(n); return g != s_gaps.end() && (v & 63) >= g->second[0] && (v & 63) <= g->second[1]; }
 
 // the picture for a face drawn with this page, palette and part of the page; -1: the game's own stays
-int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx, float ly) {
+int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx, float ly, HdPaint own) {
     Seen s;
     s.page = (u16)page; s.clut = (u16)clut;
     auto is = [](Rgb c, int r, int g, int b) { return std::fabs(c.r - r) + std::fabs(c.g - g) + std::fabs(c.b - b) < 24; };
@@ -1403,6 +1441,12 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         p.hull = olive ? Rgb{170, 174, 38} : softer(game);
         if (flash) p.hull = K_WHITE;
         p.panel = olive || flash || sheet < LAMPS ? Rgb{p.hull.r * 0.56f, p.hull.g * 0.62f, p.hull.b * 0.86f + 12} : softer(other);
+        const auto rgb = [](int c) { return Rgb{(float)(c >> 16 & 255), (float)(c >> 8 & 255), (float)(c & 255)}; };
+        if (own.hull >= 0 && !flash) {   // the second colour goes with the first where the picture shows none of its own
+            p.hull = rgb(own.hull);
+            if (olive || sheet < LAMPS) p.panel = by(p.hull, 0.6f);
+        }
+        if (own.panel >= 0 && !flash) p.panel = rgb(own.panel);
         const bool cockpit = sheet == LAMPS && (u0 & 63) == 15 && (u1 & 63) == 24 && (v0 & 63) == 39 && (v1 & 63) == 50;
         n = number(cockpit ? 396 : 8 + sheet + (cx ? 40 : 0) + (cy ? 80 : 0), flash, p.hull, p.panel);
         if (n >= 0 && s_pictures.size() > had) {
@@ -1444,12 +1488,8 @@ const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]) {
             const float dx = v.p.x * 63 / 64.f - (float)uv[0][0], dy = v.p.y * 63 / 64.f - (float)uv[0][1];
             o.pts.push_back({(dx * cy - dy * cx) / det, (bx * dy - by * dx) / det, (u8)std::clamp(v.c.r, 0.f, 255.f), (u8)std::clamp(v.c.g, 0.f, 255.f), (u8)std::clamp(v.c.b, 0.f, 255.f)});
         };
-        for (size_t k = 1; k + 1 < c.size(); k += HD_SHAPE_MOST - 2) { // as many as are drawn of one, each from the first point on
-            const size_t end = std::min(c.size(), k + HD_SHAPE_MOST - 1);
-            o.shapes.push_back({(u16)o.pts.size(), (u16)(end - k + 1)});
-            put(c[0]);
-            for (size_t i = k; i < end; i++) put(c[i]);
-        }
+        o.shapes.push_back({(u16)o.pts.size(), (u16)c.size()});
+        for (const Dot& corner : c) put(corner);
     }
     return o;
 }
