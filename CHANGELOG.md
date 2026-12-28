@@ -18,6 +18,11 @@
   on before such a battle (also when the game runs with the software renderer, without a restart), and an online room starts once every player has them on. No page in the launcher yet. Online: every player needs
   this version.
 
+- Online, a player whose **connection fails for less than two minutes** keeps the place in the match: the others play on, and
+  once it is back that player's game catches up in a few seconds and plays again. Both sides are told on the screen. The game
+  must stay open, and the room be made through the match server. Before, ten seconds were enough to be out. Online: every
+  player needs this version.
+
 ### Changed
 - **Discord status**: it says *Team Buddies Online*, starts when the launcher opens and tells an online room, Offline Battle and Story
   Mode apart, with links to the website and the Discord server. The time goes on from the launcher to the game and back.
