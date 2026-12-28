@@ -56,12 +56,12 @@ Square square_of(u32 number) {
     return square;
 }
 
-Field<u32> pad_square(u32 x, u32 y, u32 z) { return pad::squares.at(x + pad::SIDE * z + pad::LAYER * y); }
+u32 square_number(u32 x, u32 y, u32 z) { return x + pad::SIDE * z + pad::LAYER * y; }
 
 // The square of the distance on the ground. The game keeps each difference in 16 bits.
 u32 ground_distance_squared(u32 one_place, u32 other_place) {
-    const s32 along_x = (s16)(place::x(one_place) - place::x(other_place));
-    const s32 along_z = (s16)(place::z(one_place) - place::z(other_place));
+    const s32 along_x = (s16)(position::x(one_place) - position::x(other_place));
+    const s32 along_z = (s16)(position::z(one_place) - position::z(other_place));
     return (u32)(along_x * along_x) + (u32)(along_z * along_z);
 }
 
@@ -88,7 +88,7 @@ Box box_of(u32 sides) {
 
 u32 pad_record(u32 number) {
     if (number == crate::NO_PAD) return 0;
-    return PADS + number * pad::BYTES;
+    return PADS + number * pad::SIZE;
 }
 
 void pad_fill(u32 pad, u32 crate, u32 content) {
@@ -103,23 +103,23 @@ void pad_fill(u32 pad, u32 crate, u32 content) {
     for (u32 x = first_x; x < end_x; x++)
         for (u32 y = first_y; y < end_y; y++)
             for (u32 z = first_z; z < end_z; z++)
-                pad_square(x, y, z).set(pad, content);
+                pad::places.set(pad, square_number(x, y, z), content);
 }
 
 void pad_leave(u32 crate) {
-    pad_fill(PADS + crate::pad(crate) * pad::BYTES, crate, 0);
-    crate::pad.set(crate, crate::NO_PAD);
-    crate::look.set(crate, crate::look(crate) & ~(crate::LOOK_ON_PAD | crate::LOOK_JOINED));
+    pad_fill(PADS + crate::on_pad(crate) * pad::SIZE, crate, 0);
+    crate::on_pad.set(crate, crate::NO_PAD);
+    crate::flags.set(crate, crate::flags(crate) & ~(crate::PUT_ON_PAD | crate::JOINED));
 }
 
 bool zone_open(u32 zone) {
-    if (zone::off(zone)) return false;
+    if (zone::closed(zone)) return false;
     const s32 now = (s32)mem_read32(STEP_NOW);
     for (u32 colour = 0; colour < zone::COLOURS; colour++) {
-        const s32 end = zone::to.at(colour)(zone);
-        const bool begun = zone::from.at(colour)(zone) < now;
+        const s32 end = zone::to(zone, colour);
+        const bool begun = zone::from(zone, colour) < now;
         const bool over = end >= 0 && end <= now;
-        if (begun && !over && zone::most.at(colour)(zone)) return true;
+        if (begun && !over && zone::most(zone, colour)) return true;
     }
     return false;
 }
@@ -159,18 +159,18 @@ void crate_zone_nearest(CPU* c) {
     u32 nearest = 0;
     u32 nearest_distance = 0xFFFFFFFF;
     for (u32 i = 0; i < count; i++) {
-        const u32 zone = first_zone + i * zone::BYTES;
-        const u32 waiting = zone::waiting.at(0)(zone) + zone::waiting.at(1)(zone);
+        const u32 zone = first_zone + i * zone::SIZE;
+        const u32 waiting = zone::waiting(zone, 0) + zone::waiting(zone, 1);
         if (!waiting || !zone_open(zone)) continue;
-        const u32 distance = ground_distance_squared(from_place, zone + zone::PLACE);
+        const u32 distance = ground_distance_squared(from_place, zone + zone::POSITION);
         if (distance < nearest_distance) {
             nearest_distance = distance;
             nearest = zone;
         }
     }
     if (nearest)
-        for (u32 i = 0; i < place::BYTES; i += 4)
-            mem_write32(found_place + i, mem_read32(nearest + zone::PLACE + i));
+        for (u32 i = 0; i < position::SIZE; i += 4)
+            mem_write32(found_place + i, mem_read32(nearest + zone::POSITION + i));
     c->r[2] = nearest;
 }
 
@@ -179,9 +179,9 @@ void crate_count_loose(CPU* c) {
     const u32 next_table = list_next_table(LIST);
     u32 loose = 0;
     for (u32 number = list_first(LIST); number != LIST_END; number = mem_read16(next_table + 2 * number)) {
-        const u32 crate = crate_list() + number * CRATE_BYTES;
-        const bool on_pad = crate::pad(crate) != crate::NO_PAD;
-        const bool taken = crate::state(crate) & (crate::STATE_HELD | crate::STATE_GONE);
+        const u32 crate = crate_list() + number * crate::SIZE;
+        const bool on_pad = crate::on_pad(crate) != crate::NO_PAD;
+        const bool taken = crate::state(crate) & (crate::CARRIED | crate::GONE);
         if (!on_pad && !taken) loose++;
     }
     c->r[2] = loose;
@@ -210,19 +210,19 @@ void crate_size(CPU* c) {
     const bool half = c->r[6] != 0;
     const Box box = box_of(crate::sides(crate));
     const int square = half ? SQUARE / 2 : SQUARE;
-    place::x.set(size_at, (s16)(box.wide * square));
-    place::y.set(size_at, (s16)(box.high * square));
-    place::z.set(size_at, (s16)(box.deep * square));
+    position::x.set(size_at, (s16)(box.wide * square));
+    position::y.set(size_at, (s16)(box.high * square));
+    position::z.set(size_at, (s16)(box.deep * square));
 }
 
 // GAME 800E91B0: the pad a crate stands on. Takes the crate. Gives the pad's record, 0 when it stands on none.
 void crate_pad_of(CPU* c) {
     const u32 crate = c->r[4];
-    c->r[2] = pad_record(crate::pad(crate));
+    c->r[2] = pad_record(crate::on_pad(crate));
 }
 
-// GAME 800E91EC: would a computer's buddy that goes straight on meet this crate first? Also yes when what it meets first
-// stands over the crate, seen from above. Takes the crate and the buddy. Gives 1 or 0.
+// GAME 800E91EC: is this crate the first thing in front of a computer's buddy, and is the buddy up against it?
+// Also yes when what is first stands over the crate, seen from above. Takes the crate and the buddy. Gives 1 or 0.
 void crate_first_ahead(CPU* c) {
     const u32 crate = c->r[4];
     const u32 buddy = c->r[5];
@@ -231,7 +231,6 @@ void crate_first_ahead(CPU* c) {
     const u32 HOW_WIDE = 900;
     const u32 LOOK_FOR = 2;                          // the kinds of things that count
     const u32 OVER_IT = 1 | 4;                       // within the body along x, and along z (2 would be its height)
-    constexpr Field<u32> aimed_at{180};              // of a buddy: the thing it is about to act on
 
     // The routine that looks ahead takes seven arguments: from the fifth on they are on the stack, 16 bytes up.
     c->r[29] = stack - 48;
@@ -242,9 +241,9 @@ void crate_first_ahead(CPU* c) {
 
     bool meets_it = false;
     if (first == crate) {
-        meets_it = first && aimed_at(buddy) == crate;
+        meets_it = first && unit::touched(buddy) == crate;
     } else if (first) {
-        const u32 bits = call_game(c, ENG_PLACE_IN_BODY, crate + crate::BODY, first + crate::PLACE, 1);
+        const u32 bits = call_game(c, ENG_PLACE_IN_BODY, crate + crate::BODY, first + crate::POSITION, 1);
         meets_it = (bits & OVER_IT) == OVER_IT;
     }
     c->r[29] = stack;
@@ -257,27 +256,27 @@ void crate_square_middle(CPU* c) {
     const u32 pad = c->r[4];
     const u32 middle = c->r[5];
     const Square square = square_of(c->r[6]);
-    place::y.set(middle, 0);
-    place::x.set(middle, (s16)(pad::x(pad) + (int)square.x * SQUARE + SQUARE / 2));
-    place::z.set(middle, (s16)(pad::z(pad) + (int)square.z * SQUARE + SQUARE / 2));
+    position::y.set(middle, 0);
+    position::x.set(middle, (s16)(pad::x(pad) + (int)square.x * SQUARE + SQUARE / 2));
+    position::z.set(middle, (s16)(pad::z(pad) + (int)square.z * SQUARE + SQUARE / 2));
 }
 
 // GAME 800E942C: the crate on a pad's square. Takes the pad and the square's number. Gives the crate, 0 when it is free.
 void crate_on_square(CPU* c) {
     const u32 pad = c->r[4];
-    const Square square = square_of(c->r[5]);
-    c->r[2] = pad_square(square.x, square.y, square.z)(pad);
+    const u32 number = c->r[5];
+    c->r[2] = pad::places(pad, number);
 }
 
 // GAME 800E9AC8: how high a buddy stands on the crates of a pad. Takes the pad and a place over it. Gives the height.
 void crate_top(CPU* c) {
     const u32 pad = c->r[4];
     const u32 at_place = c->r[5];
-    const u32 x = (u16)((place::x(at_place) - pad::x(pad)) / SQUARE);
-    const u32 z = (u16)((place::z(at_place) - pad::z(pad)) / SQUARE);
+    const u32 x = (u16)((position::x(at_place) - pad::x(pad)) / SQUARE);
+    const u32 z = (u16)((position::z(at_place) - pad::z(pad)) / SQUARE);
     // the lowest crate is taken for granted: the count begins at one even where the ground is bare
     u32 crates_high = 1;
-    while (crates_high < pad::SIDE && pad_square(x, crates_high, z)(pad)) crates_high++;
+    while (crates_high < pad::SIDE && pad::places(pad, square_number(x, crates_high, z))) crates_high++;
     const u32 ground = call_game(c, ENG_GROUND_HEIGHT, at_place);
     c->r[2] = (u32)(s32)(s16)(ground - crates_high * SQUARE);
 }
@@ -287,8 +286,8 @@ void crate_blue_on_pad(CPU* c) {
     const u32 pad = c->r[4];
     bool blue = false;
     for (u32 i = 0; i < pad::SQUARES && !blue; i++) {
-        const u32 crate = pad::squares.at(i)(pad);
-        if (crate) blue = (crate::look(crate) & crate::LOOK_COLOURS) == crate::LOOK_BLUE;
+        const u32 crate = pad::places(pad, i);
+        if (crate) blue = (crate::flags(crate) & crate::COLOURS) == crate::BLUE;
     }
     c->r[2] = blue;
 }
@@ -298,7 +297,7 @@ void crate_squares_taken(CPU* c) {
     const u32 pad = c->r[4];
     u32 taken = 0;
     for (u32 i = 0; i < pad::SQUARES; i++)
-        if (pad::squares.at(i)(pad)) taken++;
+        if (pad::places(pad, i)) taken++;
     c->r[2] = taken;
 }
 

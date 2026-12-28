@@ -3,7 +3,6 @@
 #pragma once
 #include "rec.h"
 
-const u32 CRATE_BYTES = 240;
-u32 crate_list();         // the crates, CRATE_BYTES each
+u32 crate_list();         // the crates, crate::SIZE bytes each (game_records.h)
 u32 crate_places();       // how many there is room for
 u32 crate_drop_limit();   // with this many on the map no more fall
