@@ -162,9 +162,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     (battle_toys.cpp)
 // 49: with a match server that keeps seats (tbmatch_proto.h: REF_KEEP) a player whose connection fails for less than two
 //     minutes is not out: every machine waits that long for the server, and plays on while a seat is only empty
-// 50: the players' Buddy packs go round in the waiting room (Ready .look, .look_bytes and .looks, Lobby .look and .look_bytes): each
+// 50: with the extended limits the map has room for 200 crates instead of 45, and the CPU is faster while the battle runs
+// 51: the players' Buddy packs go round in the waiting room (Ready .look, .look_bytes and .looks, Lobby .look and .look_bytes): each
 //     player's team shows in that player's looks. They change nothing that is computed: START waits for them LOOK_WAIT at most
-const u16 PROTO = 50; // 4: the frames of a load take no input (netplay_sync);
+const u16 PROTO = 51; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
