@@ -35,11 +35,12 @@ import argparse, os, random, shutil, struct, subprocess, sys, tempfile
 MAGIC = b"TBBENCH1"
 # SCES-02986. The main program (libraries: vblank and line counters, the CD's and the sound's state, the lists of what
 # to draw) and a few words of SYS: all that differed, over 3000 steps of a battle, between a console's CPU at half, at its
-# own and at twice its speed, while every other byte of the 16 MB stayed the same.
+# own and at twice its speed, while every other byte of the 16 MB stayed the same. 80049190 is how many vblanks the picture
+# before took, which only four views on a map of 120 x 120 showed.
 # The seed of the random numbers lies among the libraries' words and is the rules': it is compared.
 RANDOM_SEED = 0x80013EE0
 SKIP = [(0x80010000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D0C, 0x80043D10), (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84),
-        (0x80049050, 0x80049084), (0x8004D950, 0x8004D954)]
+        (0x80049050, 0x80049084), (0x80049190, 0x80049194), (0x8004D950, 0x8004D954)]
 DEAD_STACK = 0x10000  # runtime/bench.cpp: so much under the stack pointer is no one's
 INI = ["renderer = software", "resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3", "hd_graphics = false",
        "language = english", "window_width = 640", "window_height = 480", "frame_rate = original"]
