@@ -26,8 +26,6 @@ const u32 ROUTINE_CRY_OUT = ra(0x800619ECu);         // (a unit, the voice of wh
 const u32 ROUTINE_BACK_IN_PLACE = ra(0x80076970u);   // (a unit): if it was launched it is not any more
 const u32 ROUTINE_UNIT_IN_VIEW = ra(0x80079E54u);    // (a team) -> its unit that a view follows, 0 none
 const u32 ROUTINE_CLEAR_VIEW = ra(0x800A0AA0u);      // (a view)
-const u32 ROUTINE_PANEL_OF = ra(0x80093C90u);        // (a panel, a unit, which view)
-const u32 ROUTINE_TEAM_PANEL_OF = ra(0x8007BA7Cu);   // (a panel, its view, a unit, which view)
 const u32 USUAL_TEMPERATURE = ra(0x800B57C8u);       // in degrees
 const u32 MIND_CLOCK = ra(0x800BDF9Cu);              // the clock minds go by
 const u32 TEAMS_THAT_SCORE = ra(0x800BE814u);        // how many; the others are not played by anyone
@@ -50,7 +48,6 @@ constexpr s32 COLD_TAKES = 75;                       // of unit::life_to_come
 constexpr s32 PAIN_LASTS = 1000;                     // on the minds' clock
 constexpr u32 PUMPED_FULL = 3072;                    // of unit::swollen: the next shot bursts it
 constexpr u32 DIZZY_A_LIFE = 64;
-constexpr u32 HARM_TO_OWN_SIDE = 14;                 // one of the counts of a team
 constexpr u32 RAM_HARD_HARM = 40;
 constexpr s32 RUN_OVER_UPWARDS = -8960, RUN_OVER_SPEED = 35;
 constexpr u32 BALL_HARM = 30, BALL_WARMS = 200;
@@ -156,7 +153,7 @@ void hurt_by_shot(CPU* c, u32 buddy, const Shot& shot, u32 owner_team, Outcome& 
         outcome.in_pieces = false;
     } else if (owner_team == unit::team(buddy)) {
         c->r[6] = 1;
-        call_game(c, ROUTINE_COUNT_FOR_TEAM, owner_team, HARM_TO_OWN_SIDE);
+        call_game(c, ROUTINE_COUNT_FOR_TEAM, owner_team, team_count::HARM_TO_OWN_SIDE);
     }
     if (type && shot_type::temperature(type) != usual_temperature()) feel_temperature(c, buddy, shot_type::temperature(type));
     call_game(c, ROUTINE_FEEL_PAIN, its_mind, (u32)shot.harm);
@@ -353,17 +350,7 @@ void let_go_when_dizzy(CPU* c, u32 buddy) {
 void give_view_back(CPU* c, u32 followed) {
     const u32 its_view = unit::view(followed);
     call_game(c, ROUTINE_CLEAR_VIEW, its_view);
-    view::unit.set(its_view, followed);
-    if (kind_of(c, followed) != KIND_UNIT) return;
-    const auto set_panel = [&](u32 which) {
-        c->r[6] = view::place(its_view);
-        call_game(c, ROUTINE_PANEL_OF, its_view + view::PANELS + which * view::PANEL_BYTES, followed);
-    };
-    for (u32 which = 0; which < view::PANEL_COUNT - 1; which++) set_panel(which);
-    c->r[6] = followed;
-    c->r[7] = view::place(its_view);
-    call_game(c, ROUTINE_TEAM_PANEL_OF, its_view + view::TEAM_PANEL, its_view);
-    set_panel(view::PANEL_COUNT - 1);
+    follow_in_view(c, its_view, followed);
 }
 
 // ---------------------------------------------------------------- the routines

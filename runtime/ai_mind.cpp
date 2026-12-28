@@ -309,7 +309,7 @@ void start(CPU* c, u32 of_mind, u32 buddy) {
 // GAME 800CDBBC
 u32 weapon_word_184(u32 of_mind) {
     const u32 held = unit::in_hand(mind::unit(of_mind));
-    return held ? weapon::word_184(held) : 0;
+    return held ? weapon::muzzle_out(held) : 0;
 }
 
 // GAME 800CD66C: from how far it attacks

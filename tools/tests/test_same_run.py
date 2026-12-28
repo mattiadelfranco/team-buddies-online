@@ -106,6 +106,17 @@ class SameRun(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             same_run.carried_on(a, b[:3], 8, 3)
 
+    def test_not_started(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = os.path.join(folder, "log.txt")
+            with open(log, "w") as f:
+                f.write("rewrite: families 004 run as the port's own code (TB_OURS)\n")
+            self.assertIsNone(same_run.not_started(log))
+            with open(log, "a") as f:
+                f.write("weapons: a battle with a weapon set needs the HD graphics, which are off: not started\n")
+            self.assertIn("HD graphics", same_run.not_started(log))
+            self.assertIsNone(same_run.not_started(os.path.join(folder, "none.txt")))
+
     def test_parse_skip(self):
         self.assertEqual(same_run.parse_skip(["80012000-80013000"]), [(0x80012000, 0x80013000)])
 

@@ -446,13 +446,65 @@ REC_API u32 safe_distance(CPU* c);
 REC_API void forget(CPU* c);
 REC_API void take_hold(CPU* c);
 REC_API u32 seconds_left(CPU* c);
+REC_API void place_muzzle(CPU* c);
+REC_API void pull_in(CPU* c);
+REC_API void show_sucked_in(CPU* c);
+REC_API void show_ready(CPU* c);
+REC_API void step_all(CPU* c);
+REC_API u32 step(CPU* c);
+REC_API u32 fire(CPU* c);
+REC_API u32 may_fire(CPU* c);
 }
 
 // OURS_VEHICLES: what a vehicle does, driven or empty
 // its routines:
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
-// its routines:
+// its routines (team_*.cpp, recomp/teams.inc):
+REC_API bool team_place_level_units(CPU* c);
+REC_API bool team_begin_battle(CPU* c);
+REC_API bool team_add_first_unit(CPU* c);
+REC_API bool team_take_pads(CPU* c);
+REC_API bool team_all_against_all(CPU* c);
+REC_API bool team_carry_out_order(CPU* c);
+REC_API bool team_begin(CPU* c);
+REC_API bool team_take_pad(CPU* c);
+REC_API bool team_set_pad(CPU* c);
+REC_API bool team_add_points(CPU* c);
+REC_API bool team_make(CPU* c);
+REC_API bool team_add_member(CPU* c);
+REC_API bool team_remove_member(CPU* c);
+REC_API bool team_add_enemy(CPU* c);
+REC_API bool team_remove_enemy(CPU* c);
+REC_API bool team_add_ally(CPU* c);
+REC_API bool team_first_member(CPU* c);
+REC_API bool team_next_member(CPU* c);
+REC_API bool team_member_place(CPU* c);
+REC_API bool team_unit_is_enemy(CPU* c);
+REC_API bool team_vehicle_is_enemy(CPU* c);
+REC_API bool team_base_is_enemy(CPU* c);
+REC_API bool team_unit_is_ally(CPU* c);
+REC_API bool team_vehicle_is_ally(CPU* c);
+REC_API bool team_base_is_ally(CPU* c);
+REC_API bool team_has_unit(CPU* c);
+REC_API bool team_has_vehicle(CPU* c);
+REC_API bool team_has_base(CPU* c);
+REC_API bool team_set_free_build(CPU* c);
+REC_API bool team_member_of_computer(CPU* c);
+REC_API bool team_member_of_player(CPU* c);
+REC_API bool team_member_in_view(CPU* c);
+REC_API bool team_member_bound_for(CPU* c);
+REC_API bool team_fill(CPU* c);
+REC_API bool team_first_of_its_group(CPU* c);
+REC_API bool team_count_death(CPU* c);
+REC_API bool team_count_wreck(CPU* c);
+REC_API bool team_count_up(CPU* c);
+REC_API bool team_count_order(CPU* c);
+REC_API bool team_give_awards(CPU* c);
+REC_API bool team_counts_begin(CPU* c);
+REC_API bool team_views_leave(CPU* c);
+REC_API bool team_views_step(CPU* c);
+REC_API bool team_in_the_lead(CPU* c);
 
 // OURS_PHYSICS: what moves and hits what, and how it bounces
 // its routines:

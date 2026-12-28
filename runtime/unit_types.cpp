@@ -77,7 +77,7 @@ void set_the_rest(u32 type, u32 row) {
     unit_type::word_72.set(type, 0);
     unit_type::word_88.set(type, WHOLE);
     unit_type::half_96.set(type, 0xFFFF);
-    unit_type::half_98.set(type, 0);
+    unit_type::placed.set(type, 0);
     unit_type::half_164.set(type, 0);
     unit_type::group_count.set(type, 0);
 }

@@ -10,8 +10,6 @@
 namespace weapons {
 namespace {
 
-const u32 LIST = ra(0x801198D8u);
-const u32 RECORDS_AT = ra(0x8011A520u);           // -> the record of the first place
 const u32 WEAPON_ROUTINES = ra(0x800C7A6Cu);
 
 // ---- the game's routines used here, with what they take
@@ -24,7 +22,6 @@ const u32 ROUTINE_END_THING = ra(0x800758DCu);    // (a record, flags)
 const u32 ROUTINE_THING_LEAVES = ra(0x80075964u); // (a record): off the ground's square, and no one points at it any more
 const u32 ROUTINE_FREE_FIGURE = ra(0x800AE058u);  // (an animated figure)
 const u32 ROUTINE_FREE_DRAWN = ra(0x800ADAB0u);   // (what was drawn for a thing)
-const u32 ROUTINE_STOP_SOUND = ra(0x8003E4B4u);   // (a sound that goes on)
 
 void clear_weapon(u32 the_weapon) {
     weapon::type.set(the_weapon, 0);
@@ -86,7 +83,7 @@ u32 make(CPU* c) {
     weapon::model.set(the_weapon, 0);
     weapon::pause.set(the_weapon, 0);
     weapon::fires.set(the_weapon, 0);
-    weapon::word_240.set(the_weapon, 0);
+    weapon::last_shot.set(the_weapon, 0);
     weapon::long_sound.set(the_weapon, 0);
     weapon::sound_ends.set(the_weapon, 0);
     weapon::flags.set(the_weapon, weapon::flags(the_weapon) | weapon::SHOWN | weapon::UNKNOWN_08);
@@ -98,7 +95,7 @@ u32 make(CPU* c) {
 void end(CPU* c) {
     const u32 the_weapon = c->r[4], flags = c->r[5];
     weapon::routines.set(the_weapon, WEAPON_ROUTINES);
-    if (const u32 sound = weapon::long_sound(the_weapon)) call_game(c, ROUTINE_STOP_SOUND, sound);
+    stop_sound(c, the_weapon);
     stop_drawing(c, the_weapon);
     weapon::owner.set(the_weapon, 0);
     call_game(c, ROUTINE_THING_LEAVES, the_weapon);
