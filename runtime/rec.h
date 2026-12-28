@@ -808,6 +808,39 @@ REC_API void mode_turn_objects(CPU* c);
 REC_API void mode_endings(CPU* c);
 REC_API void mode_ending(CPU* c);
 REC_API void match_turn(CPU* c);                     // match_turn.cpp: what the rules run in
+REC_API void level_outlines_read(CPU* c);            // level_ways.cpp, and those up to level_tunnel_middle
+REC_API void level_rounds_read(CPU* c);
+REC_API void level_lands_read(CPU* c);
+REC_API u32 level_round_numbered(CPU* c);
+REC_API u32 level_round_nearest(CPU* c);
+REC_API u32 level_land_crossed(CPU* c);
+REC_API void level_tunnels_read(CPU* c);
+REC_API u32 level_tunnel_at(CPU* c);
+REC_API u32 level_tunnel_between(CPU* c);
+REC_API void level_tunnel_mouth(CPU* c);
+REC_API void level_tunnel_middle(CPU* c);
+REC_API void level_common_read(CPU* c);              // level_start.cpp, and the next three
+REC_API void level_minds_read(CPU* c);
+REC_API void level_powerups_read(CPU* c);
+REC_API void level_worn_models_read(CPU* c);
+REC_API void timed_powerups_begin(CPU* c);           // timed_powerups.cpp
+REC_API void timed_powerups_read(CPU* c);
+REC_API void timed_powerups_step(CPU* c);
+REC_API void special_crate_record(CPU* c);           // special_crates.cpp, and the rest of these
+REC_API void special_crates_begin(CPU* c);
+REC_API void special_crates_wait(CPU* c);
+REC_API void special_crate_first(CPU* c);
+REC_API void special_crate_time(CPU* c);
+REC_API void special_crate_team(CPU* c);
+REC_API void special_crate_take(CPU* c);
+REC_API void special_crate_free(CPU* c);
+REC_API void special_crate_begin(CPU* c);
+REC_API void special_crate_end(CPU* c);
+REC_API void special_crate_put(CPU* c);
+REC_API void special_crate_throw(CPU* c);
+REC_API void special_crate_set_holder(CPU* c);
+REC_API void special_crate_step(CPU* c);
+REC_API void special_crate_tell_minds(CPU* c);
 
 // Lists of a match's rules that the game has room for four in (recomp/mode_limits.inc). The first four stay where they were,
 // so that a match which needs no more is the same as ever; the others have their place here. offset: in bytes from the list
