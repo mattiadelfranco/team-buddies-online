@@ -73,6 +73,9 @@ const u32 HEIGHTS = ra(0x800BB3E4u);   // the ground's vertices: 65 x 65, 8 byte
 const u32 UNITS = ra(0x8010C230u);   // the list of units (buddies and ghosts): u32 +4 in use
 int s_team_max = 0, s_team_max_map = -1;   // battle_pick: 0 none
 const u32 GHOSTS = ra(0x8004AA6Cu);  // the battle's GHOSTS (a Death Match's lives, 0 = OFF), as BATTLE SELECT's START set it
+// The step in which the tests' TB_SIX_BUDDIES and TB_SIX_KILL last did something: with the battle's memory, for the battle can
+// go back to an earlier step
+const u32 LAST_CRATE_STEP = PORT_RAM + 0xEE000, LAST_KILL_STEP = LAST_CRATE_STEP + 4;
 const u32 ZONES = 0x8000C400u, ZONES_SIZE = 0x800, CRATES = 0x8000CC00u, CRATES_ROW = 40, MAX_ZONES = 16;
 const int PAD_OF[6] = {0, 4, 1, 2, 3, 5};   // test harness: player -> pad slot (players 1 and 2 keep the real pads)
 int s_session;   // the players of the online session (5 or 6), 0 without one
@@ -1227,10 +1230,9 @@ bool placed_units_full(u32 type) {
 // test harness, TB_SIX_BUDDIES=n: every n steps the next team's steered or first member opens a crate with a buddy in it
 const u32 s_buddies = [] { const char* e = getenv("TB_SIX_BUDDIES"); return e ? (u32)atoi(e) : 0u; }();
 static void buddies(CPU* c) {
-    static u32 was;
     const u32 now = mem_read32(ra(0x800BDF98u)), items = mem_read32(ra(0x800BC328u)), item = mem_read32(ra(0x800BC32Cu));   // steps
-    if (now == was || now % s_buddies) return;
-    was = now;
+    if (now == mem_read32(LAST_CRATE_STEP) || now % s_buddies) return;
+    mem_write32(LAST_CRATE_STEP, now);
     const u32 t = now / s_buddies % (u32)teams(), a_team = team_at(t);
     const u32 first = game_list::first(team::members.at(a_team));
     const u32 who = team::steered(a_team) ? team::steered(a_team) : first == game_list::END ? 0 : team::units(a_team, first);
@@ -1252,10 +1254,9 @@ static void buddies(CPU* c) {
 // test harness, TB_SIX_KILL=n: every n steps a unit of the next team of the first three dies (and what else there is of it)
 const u32 s_kill = [] { const char* e = getenv("TB_SIX_KILL"); return e ? (u32)atoi(e) : 0u; }();
 static void kill() {
-    static u32 was;
     const u32 now = mem_read32(MATCH_STEP);
-    if (now == was || now % s_kill) return;
-    was = now;
+    if (now == mem_read32(LAST_KILL_STEP) || now % s_kill) return;
+    mem_write32(LAST_KILL_STEP, now);
     const u32 t = now / s_kill % 3u, a_team = team_at(t), n = team::alive(a_team);
     if (!n || team::lost(a_team)) return;
     const u32 u = team::units(a_team, now / s_kill / 3u % n);
