@@ -875,6 +875,58 @@ REC_API void special_crate_throw(CPU* c);
 REC_API void special_crate_set_holder(CPU* c);
 REC_API void special_crate_step(CPU* c);
 REC_API void special_crate_tell_minds(CPU* c);
+REC_API void mode_conditions_memory(CPU* c);  // mode_lists.cpp, and the rest of these
+REC_API void mode_conditions_list(CPU* c);
+REC_API void mode_condition_take(CPU* c);
+REC_API void mode_clocks_in_steps(CPU* c);
+REC_API void mode_sensors_memory(CPU* c);
+REC_API void mode_sensors_list(CPU* c);
+REC_API void mode_sensor_take(CPU* c);
+REC_API void mode_sensor_first(CPU* c);
+REC_API void mode_sensor_next_of(CPU* c);
+REC_API void mode_sensor_first_of(CPU* c);
+REC_API void mode_rule_record(CPU* c);
+REC_API void mode_rules_memory(CPU* c);
+REC_API void mode_rules_list(CPU* c);
+REC_API void mode_rule_take(CPU* c);
+REC_API void mode_rule_free(CPU* c);
+REC_API void mode_rule_end(CPU* c);
+REC_API void mode_rule_first(CPU* c);
+REC_API void mode_rule_next(CPU* c);
+REC_API void mode_ending_clear(CPU* c);
+REC_API void mode_endings_memory(CPU* c);
+REC_API void mode_endings_list(CPU* c);
+REC_API void mode_ending_take(CPU* c);
+REC_API void mode_ending_free(CPU* c);
+REC_API void mode_ending_end(CPU* c);
+REC_API void mode_vehicles_list(CPU* c);
+REC_API void mode_vehicles_memory(CPU* c);
+REC_API void mode_sensor_read(CPU* c);        // mode_script.cpp, and the rest of these
+REC_API void mode_sensor_read_lists(CPU* c);
+REC_API void mode_zone_sensor_read(CPU* c);
+REC_API void mode_zone_sensor_read_lists(CPU* c);
+REC_API void mode_counter_new(CPU* c);
+REC_API void mode_clock_new(CPU* c);
+REC_API void mode_rule_read(CPU* c);
+REC_API void mode_rule_read_lists(CPU* c);
+REC_API void mode_ending_read(CPU* c);
+REC_API void mode_ending_no_units(CPU* c);
+REC_API void mode_ending_time(CPU* c);
+REC_API void mode_limit_reached(CPU* c);
+REC_API void mode_ending_spent(CPU* c);
+REC_API void mode_nearest_crate_zone(CPU* c);  // mode_deeds.cpp, and the rest of these
+REC_API void mode_switch_crate_zones(CPU* c);
+REC_API void mode_rule_forget(CPU* c);
+REC_API void mode_send_units(CPU* c);
+REC_API void mode_bring_vehicles(CPU* c);
+REC_API void mode_take_unit_away(CPU* c);
+REC_API void mode_drop_black_crates(CPU* c);
+REC_API void mode_paint_for_nobody(CPU* c);
+REC_API void mode_show_owner(CPU* c);
+REC_API void mode_hand_zones_over(CPU* c);
+REC_API void mode_give_first_zones(CPU* c);
+REC_API void mode_nearest_zone_of(CPU* c);
+REC_API void mode_count_not_of(CPU* c);
 
 // Lists of a match's rules that the game has room for four in (recomp/mode_limits.inc). The first four stay where they were,
 // so that a match which needs no more is the same as ever; the others have their place here. offset: in bytes from the list
