@@ -1,6 +1,7 @@
 // sched.cpp - event scheduler, interrupt controller, root counters and DMA.
 #include "psx.h"
 #include "hd_world.h"
+#include <algorithm>
 #include <chrono>
 
 // ---------------------------------------------------------------- scheduler
@@ -11,12 +12,29 @@ struct Ev {
 };
 static Ev s_ev[EV_COUNT];
 
+// A battle with the extended limits can have so many crates and shots that the console's CPU needs three or four frames for a
+// step of the game instead of two, and all of it slows down. There an instruction takes at most this many cycles.
+const double EXTENDED_LIMITS_CPI = 0.25;
+static bool s_extended_limits = false;
+static double s_clock_ahead = 0;   // what the clock would lose or gain when an instruction starts to take another time
+
 static inline double cpi() {
-    const double v = g_settings.cpu_cpi > 0.1 ? g_settings.cpu_cpi : 2.0;
-    return six_mixed_teams() && v > 1.0 ? 1.0 : v;   // five and six teams: more to work out than the console's CPU could (as online, SIX_CPI)
+    double cycles = g_settings.cpu_cpi > 0.1 ? g_settings.cpu_cpi : 2.0;
+    if (six_mixed_teams()) cycles = std::min(cycles, 1.0);   // five and six teams: more to work out than the console's CPU could (as online, SIX_CPI)
+    if (s_extended_limits) cycles = std::min(cycles, EXTENDED_LIMITS_CPI);
+    return cycles;
 }
 
-u64 cpu_now() { return (u64)((double)g_cycles * cpi()); }
+u64 cpu_now() { return (u64)((double)g_cycles * cpi() + s_clock_ahead); }
+
+// six.cpp, in the menus: the next battle has the extended limits or not. The clock goes on from where it is: the disc drive
+// and the timers wait for times that they have worked out already.
+void sched_extended_limits(bool on) {
+    if (on == s_extended_limits) return;
+    const double before = (double)g_cycles * cpi();
+    s_extended_limits = on;
+    s_clock_ahead += before - (double)g_cycles * cpi();
+}
 
 static void recompute_next() {
     u64 n = g_cycles + 1000000;
@@ -34,6 +52,7 @@ void sched_init() {
     g_next_event = 0;
     g_istat = g_imask = 0;
     g_dbg_frames = 0;
+    s_clock_ahead = 0;
 }
 
 void sched_set(int id, u64 cyc, EventFn fn) {

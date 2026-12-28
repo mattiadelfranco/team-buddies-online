@@ -19,7 +19,7 @@ const u32 X = 8, Z = 12, HELD = 572, CONTROL = 768, BY_PLAYER = 1, TEAM = 792, L
 const u32 AGENT_FACE = 20, AGENT_FILLS = 24, AGENT_STAND = 236;   // of a buddy's mind: two squares of the pad, a place
 const u32 PADS = ra(0x801166A0u), PAD_COUNT = ra(0x8011669Cu), PAD_BYTES = 328;
 const u32 PAD_X = 184, PAD_Z = 186, GRID = 192, PAD_OFF = 308, PAD_TEAM = 324;
-const u32 CRATES = ra(0x80113BC0u), CRATE_PLACES = 45, CRATE_BYTES = 240;
+const u32 CRATE_BYTES = 240;
 const u32 STATE = 80, NOT_FREE = 0x100C, FLAGS = 184, BLUE = 0x40, NOT_PLAIN = 0x88, SHAPE = 192, ONE_CRATE = 21;
 const u32 ON_PAD = 196, PLACE = 200, NO_PAD = 0xFACEFACEu;
 const u32 TOYS = ra(0x80117E94u), CLASS = 4, VEHICLE = 1, WEAPON = 2;   // the battle's toys; a toy's class, 3: a buddy
@@ -94,8 +94,8 @@ int crates_around(u32 team, u32 pad) {
     int all = 0, own = 0, pads = 0, held = 0;
     const u32 n = mem_read32(PAD_COUNT);
     for (u32 i = 0; i < n; i++) pads += !mem_read32(PADS + i * PAD_BYTES + PAD_OFF);
-    for (u32 i = 0; i < CRATE_PLACES; i++) {
-        const u32 e = CRATES + i * CRATE_BYTES;
+    for (u32 i = 0, most = crates_most(), crates = crates_at(); i < most; i++) {
+        const u32 e = crates + i * CRATE_BYTES;
         if (mem_read16(e + SHAPE) != ONE_CRATE || (mem_read32(e + STATE) & NOT_FREE) || mem_read32(e + ON_PAD) != NO_PAD ||
             (mem_read32(e + FLAGS) & NOT_PLAIN)) continue;
         const int x = at16(e + X), z = at16(e + Z);

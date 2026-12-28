@@ -330,6 +330,12 @@ u32 chase(int i, u32 n, u32 other) {
     return b;
 }
 
+// the next battle has the extended limits: longer lists, and a CPU fast enough for what is in them
+void set_battle_more(bool more) {
+    g_battle_more = more;
+    sched_extended_limits(more);
+}
+
 } // namespace
 
 // The team colours are 0 to 8; TEAM SELECT never gives 3, the grey of a team that is off.
@@ -345,7 +351,7 @@ int six_colour(u32 used, int want, int dir) {
 void six_session(int players) {
     g_six_pick[0] = g_six_pick[1] = -1;
     s_team_max = 0;
-    g_battle_more = 0;
+    set_battle_more(false);
     s_session = players >= 5 && players <= 6 ? players : 0;
     if (players > 0) s_mixed_next = 0;
     s_mixed = s_mixed_next;
@@ -371,9 +377,13 @@ void battle_pick(int map, int most, bool more) {
     s_team_max = most >= 4 && most <= 6 ? most : 0;
     s_team_max_map = map;
     if (more && !g_battle_more) plog("six: the next battle has the extended limits\n");
-    g_battle_more = more;
+    set_battle_more(more);
 }
-void battle_menu(int map) { if (map != s_team_max_map) s_team_max = g_battle_more = 0; }
+void battle_menu(int map) {
+    if (map == s_team_max_map) return;
+    s_team_max = 0;
+    set_battle_more(false);
+}
 // GAME 800E4230: the battle's lists of units are about to be made (1), or unmade (0) where they were made
 void team_max_battle(u32 begins) {
     if (!begins) return;
