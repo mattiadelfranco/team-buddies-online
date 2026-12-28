@@ -358,7 +358,7 @@ u32 name_of_counted_picture() {
 }  // namespace
 
 // ENG 800A4568 () -> 0: a battle is loaded
-bool battle_load(CPU* c) {
+u32 battle_load(CPU* c) {
     const InsideTheStep step(c, ra(0x800A4594u));
     begin_loading_picture(c);
     begin_counting(c);
@@ -402,6 +402,5 @@ bool battle_load(CPU* c) {
     mem_write32(COUNTED_PICTURE, call_game(c, ROUTINE_FIND_PICTURE, name_of_counted_picture(), 1));
     mem_write32(SONG_IS_CHOSEN, 0);
     call_game(c, FINISH_LOADING);
-    c->r[2] = 0;
-    return true;
+    return 0;
 }
