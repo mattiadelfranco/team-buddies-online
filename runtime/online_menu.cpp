@@ -961,15 +961,15 @@ void flow_pre(CPU* c) {
     online_series_menus();
 
     // between battles the host's launcher sends the next battle as one frame of the host's input: the right stick at
-    // 0x5A, 0xA5 to 0xA8 with the buddies (no hand holds it there), the left stick type << 6 | map and limit << 5 | toys, the buttons the computer teams and, + 8, the extended limits;
-    // a frame before it, when a team has stars, 0xA9 and the stars in the left stick. Every game reads it
+    // next_battle::MARK and a sign (psx.h; no hand holds it there), the left stick type << 6 | map and limit << 5 | toys, the buttons the computer teams and, + 8, the extended limits;
+    // a frame before it, when a team has stars, the sign STARS and the stars in the left stick. Every game reads it
     // from the session's input on the same frame; the pad then reads as untouched.
     if (f.phase == P_BATTLE && next_battle_pad(g_pads[0])) {
-        const int more = g_pads[0].ry - 0xA5;
-        if (more == 4) f.next_stars = (u16)((g_pads[0].lx << 8 | g_pads[0].ly) % STARS_END);
+        const u8 sign = g_pads[0].ry;
+        if (sign == next_battle::STARS) f.next_stars = (u16)((g_pads[0].lx << 8 | g_pads[0].ly) % STARS_END);
         else {
             f.next = BattleSetup{1, (u8)(g_pads[0].lx >> 6), (u8)(g_pads[0].lx & 63), (u8)(g_pads[0].ly >> 5), (u8)(g_pads[0].ly & 31),
-                                 (u8)(g_pads[0].buttons & 7), (u8)(more ? more + 3 : 0), f.next_stars, (u8)(g_pads[0].buttons >> 3 & 1)};
+                                 (u8)(g_pads[0].buttons & 7), next_battle::buddies_of(sign), f.next_stars, (u8)(g_pads[0].buttons >> 3 & 1)};
             f.next_stars = 0;
         }
         g_pads[0].buttons = 0;
@@ -1429,7 +1429,7 @@ QuickBattle g_quick;
 u8 g_more_stars[2];
 int g_pad_first = 0;
 
-// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map] [buddies=4-6|map] [stars=N, psx.h team_star] [more=0-1] [give=weapon] [ride=vehicle]:
+// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map] [buddies=4-12|map] [stars=N, psx.h team_star] [more=0-1] [give=weapon] [ride=vehicle]:
 // map N is BATTLE SELECT's (0-47), anything else a custom level's id
 bool quick_battle_args(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
@@ -1449,7 +1449,7 @@ bool quick_battle_args(int argc, char** argv) {
             else if (key == "ride") g_quick.ride = num ? atoi(v.c_str()) : -1;
             else if (key == "stars") g_quick.stars = num ? std::clamp(atoi(v.c_str()), 0, STARS_END - 1) : 0;
             else if (key == "more") g_quick.more = v == "1";
-            else if (key == "buddies") g_quick.buddies = num ? std::clamp(atoi(v.c_str()), 4, 6) : 0;
+            else if (key == "buddies") g_quick.buddies = num ? std::clamp(atoi(v.c_str()), tbmap::FEWEST_MEMBERS, tbmap::MOST_MEMBERS) : 0;
         }
         plog("quick battle: asked for (%d players, map %s, type %d, computer teams %d)\n", g_quick.players,
              g_quick.map_id.empty() ? std::to_string(g_quick.map).c_str() : g_quick.map_id.c_str(), g_quick.type, g_quick.cpus);

@@ -81,7 +81,7 @@ struct BattleCatalog {
     std::string set_name;
     std::vector<int> set_toys;
     std::map<int, std::string> set_names;
-    std::vector<std::pair<int, int>> buddies;   // the maps that say the most buddies a team can have (TBBUDDIES): index, 4 to 6
+    std::vector<std::pair<int, int>> buddies;   // the maps that say the most buddies a team can have (TBBUDDIES): index, number
 };
 const int kSetToy = 2000;
 const BattleCatalog& room_battles();

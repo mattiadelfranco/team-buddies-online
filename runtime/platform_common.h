@@ -97,7 +97,7 @@ bool hud_window(int& w, int& h);                                 // the window's
 
 // --- buddy_pick.cpp: a click on a buddy's pod, at the top right of the battle's HUD, steers him ---
 struct BuddyPods { // the pods as last drawn, in window pixels; place: the buddy's in his team's list, -1 nobody to click
-    static const int MOST = 8;
+    static const int MOST = 16;
     int n = 0, x[MOST], y[MOST], w[MOST], h[MOST], place[MOST];
 };
 void buddy_pick_input();                                         // every frame, before netplay_sync: the local pad

@@ -1876,7 +1876,7 @@ REC_API u32 six_options(u32 player);
 REC_API void six_options_init();
 REC_API void six_camera_all(u32 mode);
 REC_API void six_motors_off();
-// the most buddies a team can have in this battle, 4 as in the game to 6 (six.cpp)
+// the most buddies a team can have in this battle, 4 as in the game to 12 (tbmap.h, MOST_MEMBERS; six.cpp)
 REC_API extern s32 g_team_max;
 REC_API void team_max_battle(u32 begins);
 inline bool team_has_room(u32 members) { return members < (u32)g_team_max; }
