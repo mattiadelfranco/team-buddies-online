@@ -1,0 +1,130 @@
+// battle_lists.cpp - more room in the lists of a battle's things that the game fills without looking whether they are full.
+// Past the last place the game writes over what comes after the list: a custom level with ten animals stayed black, and
+// with more than 44 units (buddies, animals, humans and mechs together) the game closed. On a custom level these lists are
+// longer, those at a fixed address in the port's own RAM; so are the figures' when the buddies are more than the game's 16.
+// In any other battle they stay as the game has them. The rest of the port's lists: model_places.cpp, NPC_UNITS (rec.h).
+#include "rec.h"
+#include "region.h"
+
+namespace {
+// a list: how many places, how many in use, the first in use, then -> its next, previous and free ones (u16 a place)
+const u32 NEXT = 12, PREVIOUS = 16, FREE = 20;
+struct Moved { u32 list, game, here, places, size; };   // its data in the game, in PORT_RAM; how many there, bytes each
+const Moved FIGURES = {ra(0x800BE72Cu), ra(0x800C0A84u), FIGURE_PLACES, FIGURE_COUNT, 324};   // a unit's pose, one each
+const Moved ANIMALS = {ra(0x8010E6F4u), ra(0x8010E724u), ANIMAL_UNITS, ANIMAL_PLACES, 960};
+const Moved RETURNS = {ra(0x8010E70Cu), ra(0x80115F2Cu), UNIT_RETURNS, UNIT_RETURN_COUNT, 16};   // placed units to come back
+// who watches what (ENG 80075084): two heads at most for each thing that is watched, and a link each way
+const Moved HEADS = {ra(0x800B7CBCu), ra(0x800BA254u), LINK_HEADS, LINK_HEAD_COUNT, 8};
+const Moved LINKS = {ra(0x800B7CA4u), ra(0x800B7CD4u), LINK_PLACES, LINK_COUNT, 20};
+const u32 NPC_LIST = ra(0x8010E6DCu), NPC_SIZE = 904;   // the other placed units, at NPC_UNITS
+const u32 MINDS = ra(0x8010E67Cu);   // what the units' minds have in hand: 960 places the battle takes from the heap
+const u32 MIND_PLACES = 960, MORE_MIND_PLACES = 3840;
+const u32 PLACED_MAKERS = ra(0x80053378u), MAKE_ANIMAL = ra(0x800714C0u), MAKE_OTHER = ra(0x80071500u);   // ENG 80071440
+const u32 UNIT_TYPES = ra(0x80119B00u);
+// a team, or a level's group of placed units: its six units, then the list of those places
+const u32 GROUP_UNITS = 56, GROUP_LIST = 80, NONE = 0xFFFF;
+const u32 UNIT_ROUTINES = 4, UNIT_GROUP = 792;   // in a unit: -> its table of routines, -> its group
+const u32 LEAVING = ra(0x80051C94u);   // the table of a unit that is being unmade
+
+bool moved(const Moved& m) { return mem_read32(m.list) == m.places; }
+u32 at(const Moved& m) { return moved(m) ? m.here : m.game; }
+void clear(u32 from, u32 bytes) { for (u32 a = from; a < from + bytes; a += 4) mem_write32(a, 0); }
+
+// an empty list with its three rows after its data (the game's rows are out of a store that has no room for so many)
+void lay_out(const Moved& m) {
+    const u32 rows = m.here + m.places * m.size, row = m.places * 2;
+    clear(m.here, m.places * m.size + 3 * row);
+    mem_write32(m.list, m.places);
+    mem_write32(m.list + NEXT, rows);
+    mem_write32(m.list + PREVIOUS, rows + row);
+    mem_write32(m.list + FREE, rows + 2 * row);
+    for (u32 i = 0; i < m.places; i++) mem_write16(rows + 2 * row + 2 * i, (u16)i);
+}
+
+bool in_group(u32 group, u32 unit) {
+    for (u32 p = mem_read32(group + GROUP_LIST + 8); p != NONE; p = mem_read16(mem_read32(group + GROUP_LIST + NEXT) + p * 2))
+        if (mem_read32(group + GROUP_UNITS + p * 4) == unit) return true;
+    return false;
+}
+// the first unit of a pool that belongs to the group and is not in its list; 0: none
+u32 left_over(u32 group, u32 pool, u32 units, u32 size) {
+    for (u32 p = mem_read32(pool + 8); p != NONE; p = mem_read16(mem_read32(pool + NEXT) + p * 2)) {
+        const u32 u = units + p * size;
+        if (mem_read32(u + UNIT_GROUP) == group && mem_read32(u + UNIT_ROUTINES) != LEAVING && !in_group(group, u)) return u;
+    }
+    return 0;
+}
+} // namespace
+
+u32 figure_places() {
+    if (!pack_on() && !units_moved()) return 44;
+    clear(FIGURES.here, FIGURES.places * FIGURES.size);
+    return FIGURES.places;
+}
+u32 figures_at() { return at(FIGURES); }
+
+// The game's eight are made when its code is loaded, with their tables of routines; the new ones are copies of the first,
+// which no battle of a custom level uses. A pointer into itself is made to point into the copy.
+u32 animal_places() {
+    if (!pack_on()) return 8;
+    for (u32 i = 0; i < ANIMALS.places; i++)
+        for (u32 o = 0; o < ANIMALS.size; o += 4) {
+            const u32 v = mem_read32(ANIMALS.game + o), to = ANIMALS.here + i * ANIMALS.size;
+            mem_write32(to + o, v - ANIMALS.game < ANIMALS.size ? v - ANIMALS.game + to : v);
+        }
+    return ANIMALS.places;
+}
+u32 animals_at() { return at(ANIMALS); }
+u32 animals_now() { return mem_read32(ANIMALS.list); }
+
+u32 unit_return_places() {
+    if (!pack_on()) return 17;
+    clear(RETURNS.here, RETURNS.places * RETURNS.size);
+    return RETURNS.places;
+}
+u32 unit_returns_at() { return at(RETURNS); }
+
+void link_places() {
+    if (!pack_on()) return;
+    lay_out(HEADS);
+    lay_out(LINKS);
+    const u32 routines = mem_read32(LINKS.game + 8);   // every link's table of routines
+    for (u32 i = 0; i < LINKS.places; i++) mem_write32(LINKS.here + i * LINKS.size + 8, routines);
+}
+u32 link_heads_at() { return at(HEADS); }
+u32 links_at() { return at(LINKS); }
+
+u32 mind_places() { return pack_on() ? MORE_MIND_PLACES : MIND_PLACES; }
+u32 mind_bytes(u32 size) { return mem_read32(MINDS) * size; }
+
+bool animals_full(u32 type) {
+    const u32 maker = type - 7 < 51 ? mem_read32(PLACED_MAKERS + (type - 7) * 4) : MAKE_OTHER;
+    if (maker == MAKE_OTHER) {   // its kind says: 1 an animal
+        const u32 kind = mem_read32(mem_read32(UNIT_TYPES + type * 4) + 64);
+        if ((mem_read16(kind + 2) & 0xFFF7) != 1) return false;
+    } else if (maker != MAKE_ANIMAL) return false;
+    return mem_read32(ANIMALS.list + 4) >= mem_read32(ANIMALS.list);
+}
+
+// The list of a group has six places, and a level can put more units in one. The seventh and those after it took places
+// that are not there: the list lost its units, and from the tenth on it could go round for ever. They stay out of it...
+bool group_full(u32 group) { return mem_read32(group + GROUP_LIST + 4) >= mem_read32(group + GROUP_LIST); }
+
+// ... until one that is in it goes: then the next comes in, so a group is empty only when all its units are gone
+u32 group_count(u32 group) {
+    const u32 list = group + GROUP_LIST;
+    if (pack_on() && !group_full(group)) {
+        u32 u = left_over(group, ANIMALS.list, animals_at(), ANIMALS.size);
+        if (!u) u = left_over(group, NPC_LIST, NPC_UNITS, NPC_SIZE);
+        if (u) {
+            const u32 used = mem_read32(list + 4), first = mem_read32(list + 8), p = mem_read16(mem_read32(list + FREE) + used * 2);
+            mem_write16(mem_read32(list + NEXT) + p * 2, (u16)first);
+            mem_write16(mem_read32(list + PREVIOUS) + p * 2, (u16)NONE);
+            if (first != NONE) mem_write16(mem_read32(list + PREVIOUS) + first * 2, (u16)p);
+            mem_write32(list + 8, p);
+            mem_write32(list + 4, used + 1);
+            mem_write32(group + GROUP_UNITS + p * 4, u);
+        }
+    }
+    return mem_read32(list + 4);
+}

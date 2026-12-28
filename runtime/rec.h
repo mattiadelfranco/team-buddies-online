@@ -74,7 +74,7 @@ REC_API void zones_levels(CPU* c);   // USA ENG 8006DDC8 (a0 the map's record, a
 void zones_own(bool own);                                     // this battle's level has them (zones_levels)
 REC_API u32 zone_budget(u32 budget);                          // the most crates a stream drops
 REC_API u32 zone_wait(u32 zone, u32 stream, u32 ticks);       // ticks to its next crate, 0 now
-REC_API bool unit_pools_full();   // ENG 8006D3C8: no place for one more placed unit (it is left out, as when a pool is full)
+REC_API bool unit_pools_full(u32 type);   // ENG 8006D3C8: no place for one more placed unit of this type (it is left out, as when a pool is full)
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 
@@ -350,6 +350,27 @@ REC_API extern u8 g_more_stars[2];
 inline u32 team_stars(u32 team, u32 own) { return team < 4 ? own : team < 6 ? g_more_stars[team - 4] : 0; }
 inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 1 : 4; }
 REC_API u32 six_fill(CPU* c);
+// the lists a custom level has more places in (battle_lists.cpp). Figures: every unit there can be (48, 24 and 32) and more
+const u32 FIGURE_PLACES = PORT_RAM + 0x8C000, FIGURE_COUNT = 160;
+const u32 ANIMAL_UNITS = PORT_RAM + 0x9A000, ANIMAL_PLACES = 32;
+const u32 UNIT_RETURNS = PORT_RAM + 0xAB000, UNIT_RETURN_COUNT = NPC_PLACES + ANIMAL_PLACES;
+const u32 LINK_HEADS = PORT_RAM + 0xAE000, LINK_HEAD_COUNT = 2 * WATCHED_COUNT;
+const u32 LINK_PLACES = PORT_RAM + 0xC0000, LINK_COUNT = 4096;
+REC_API u32 figure_places();   // ENG 800ADF6C, a battle is being laid out: how many
+REC_API u32 figures_at();
+REC_API u32 animal_places();   // GAME 800E3400, the same
+REC_API u32 animals_at();
+REC_API u32 animals_now();     // how many places this battle has
+REC_API u32 unit_return_places();
+REC_API u32 unit_returns_at();
+REC_API void link_places();    // ENG 80074BC4: the game has just laid out its own
+REC_API u32 link_heads_at();
+REC_API u32 links_at();
+REC_API u32 mind_places();
+REC_API u32 mind_bytes(u32 size);
+REC_API bool group_full(u32 group);     // ENG 80078D34, a unit joins a group
+REC_API u32 group_count(u32 group);     // ENG 80078D8C, one has left it: how many are in its list
+bool animals_full(u32 type);   // is a placed unit of this type an animal, and no place left for one?
 // the computer's buddies that got stuck, after MORE_UNITS: 96 places of 32 bytes (ai_detour.cpp)
 const u32 AI_STUCK = PORT_RAM + 0x6B000;
 REC_API void ai_detour_reset();      // a battle is being laid out
@@ -573,6 +594,40 @@ REC_API void weapon_set_toys(CPU* c);        // ENG 80073FE4
 REC_API void weapon_set_names_end(CPU* c);   // the end of ENG 800742E8
 REC_API void weapon_set_sound(CPU* c);    // SYS 8004033C
 REC_API void weapon_set_sound_load(CPU* c);   // SYS 8003F8A0
+// power-ups made of effects (powerup_set.cpp, recomp/powerup.inc): the effects of up to 256 units, 64 bytes each
+const u32 POWERUP_STATE = PORT_RAM + 0x6C000, POWERUP_STATE_BYTES = 0x4000;
+REC_API extern s32 g_powerups;   // this battle has such power-ups; 0: the game's own rules, and nothing is written
+REC_API void powerup_battle();
+REC_API bool powerup_take(CPU* c);
+REC_API void powerup_tick(u32 unit);
+REC_API void powerup_drop(u32 unit);
+REC_API u32 powerup_among(u32 unit, u32 own, u32 a, u32 b, u32 d);
+REC_API u32 powerup_ticks(u32 unit, u32 toy);
+REC_API u32 powerup_speed_of(u32 unit, u32 speed);
+REC_API u32 powerup_reload_of(u32 unit, u32 ticks);
+REC_API u32 powerup_damage_of(u32 unit, u32 damage);
+int powerup_toy_shown(u32 unit);   // for its sign in the HUD: the toy whose effect lasts longest, -1 none
+// the unit's power-up (+820) and its ticks (+822) as the game asks for them, when it looks for the toys a, b and d
+inline u16 powerup_slot(u32 unit, u32 a, u32 b = 0, u32 d = 0) {
+    const u16 own = mem_read16(unit + 820);
+    return g_powerups ? (u16)powerup_among(unit, own, a, b, d) : own;
+}
+inline u16 powerup_left(u32 unit, u32 toy) { return g_powerups ? (u16)powerup_ticks(unit, toy) : mem_read16(unit + 822); }
+inline u32 powerup_speed(u32 unit, u32 speed) { return g_powerups ? powerup_speed_of(unit, speed) : speed; }
+inline u16 powerup_reload(u32 unit, u32 ticks) { return (u16)(g_powerups && ticks ? powerup_reload_of(unit, ticks) : ticks); }
+inline u32 powerup_damage(u32 unit, u32 damage) { return g_powerups && damage ? powerup_damage_of(unit, damage) : damage; }
+// vehicles beside the disc's 84 (vehicle_set.cpp): their types' addresses in the battle, and the row one is made from
+const u32 VEHICLES_DISC = 84, VEHICLES_NEW = 64;
+const u32 VEHICLE_TYPES = PORT_RAM + 0x72000, VEHICLE_ROW = VEHICLE_TYPES + 4 * VEHICLES_NEW;   // 64 words, then 44
+REC_API u32 vehicle_count();                         // 84 and the new ones
+REC_API u32 vehicle_like(u32 number);                // the disc's vehicle it is made from; itself for the disc's
+REC_API u32 vehicle_folder(u32 folder);              // a model's folder in BUDDIES.DAT, for a new one that of the vehicle it is like
+REC_API u32 vehicle_slot(u32 slot, u32 table);       // where a type's address is, from its place in the game's table
+REC_API u32 vehicle_number(u32 type);                // a type's own number: its +300 is that of the vehicle it is like
+REC_API void vehicle_types_clear();                  // GAME 800F6B44
+REC_API void vehicle_row(CPU* c);                    // GAME 800F6E58
+REC_API u32 vehicle_toy(u32 number);                 // ... whose toy the type names: its own if it has one
+REC_API void vehicle_sounds(CPU* c);                 // SYS 8003F6BC
 REC_API void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)
 REC_API u32 extra_type(u32 file, u32 type);
 REC_API u32 extra_last(u32 type);
