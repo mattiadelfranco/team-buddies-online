@@ -169,7 +169,7 @@ inline constexpr Field<u32> colour{0};
 inline constexpr Field<u32> build_item{4};        // the item its build boxes have picked (build_hud.cpp)
 inline constexpr Field<u16> number{52};
 inline constexpr Fields<u32> units{56, UNIT_PLACES};   // -> its members, 0 a free place
-inline constexpr Field<u32> members{80};          // the list (namespace list) of the places of `units` in use
+inline constexpr Field<u32> members{80};          // the list (namespace game_list) of the places of `units` in use
 inline constexpr Fields<u32> allies{160, ALLY_PLACES}; // -> the teams on its side, 0 none
 inline constexpr Field<u32> pad{216};             // -> its stacking pad
 inline constexpr Field<u32> free_build{220};       // not 0: it builds freely, no item picked
@@ -324,7 +324,7 @@ inline constexpr Field<u16> push{68};             // how hard it throws what it 
 // ------------------------------------------------------------------ a list of places
 // How the game keeps nearly everything that comes and goes in a battle: a fixed number of places, and three rows of u16
 // with one number for each place. The things themselves lie elsewhere, in the order of the places.
-namespace list {
+namespace game_list {
 inline constexpr u32 SIZE = 24;
 inline constexpr u32 END = 0xFFFF;                // in `first` and in the rows: no place
 inline constexpr Field<u32> places{0};            // how many there are
