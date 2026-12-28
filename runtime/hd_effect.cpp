@@ -80,7 +80,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, EDGE, AURA, GLOW, SPARKLE, SCRAP, DROP, SPRAY, RING, HEAL, FLAME, HALO, SHARD, BIT, BANNER, DART, THROWER, BURST, POP, RISEN, PICTURE, CHOSEN, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, BLAST, SMOKE, DUST, STARS, ICE, WAVE, SHOT, FIREBALL, MUZZLE, BEAM, EDGE, AURA, GLOW, SPARKLE, SCRAP, DROP, SPRAY, RING, HEAL, FLAME, HALO, SHARD, BIT, BANNER, DART, THROWER, BURST, POP, RISEN, PICTURE, CHOSEN, RIM_LIGHT, NEXT_CRATE, TRACER, PROPELLER, LEFT_OUT };
 struct Fx {
     Kind kind;
     View view;
@@ -1428,6 +1428,127 @@ void draw_edge(const Fx& f) {
     }
 }
 
+// The game's own wave, on a virtual map's rim, whose look stays the game's, and flat over any ground: one band that adds its
+// colour to what is behind it or takes it away, nothing inside and most at its outer edge.
+void draw_rim_light(const Fx& f) {
+    const int n = 96;
+    const float inner = f.size, outer = f.high;
+    const V3 flat[3][2] = {{{1, 0, 0}, {0, 1, 0}}, {{0, 0, 1}, {0, 1, 0}}, {{1, 0, 0}, {0, 0, 1}}}; // the two ways of each plane
+    const V3 (&way)[2] = flat[f.seed];
+    auto at = [&](float r, int k) { // what would be under the ground's edge lies on it
+        const float a = (float)k * TAU / n;
+        V3 p = f.at + way[0] * (r * std::cos(a)) + way[1] * (r * std::sin(a));
+        p.y = std::max(p.y, ground(p.x, p.z));
+        return p;
+    };
+    const Rgb none = {0, 0, 0}, full = lit(f, .5f);
+    const int TAKEN_AWAY = 2; // the game's number for it, and part()'s; 1 is added in both
+    part(f.heat == TAKEN_AWAY ? TAKEN_AWAY : 1);
+    for (int k = 0; k < n; k++) {
+        tri(f.view, at(inner, k), none, at(outer, k), full, at(outer, k + 1), full);
+        tri(f.view, at(inner, k), none, at(outer, k + 1), full, at(inner, k + 1), none);
+    }
+}
+
+// A crate still missing from what a pad is asked to build: a box of the team's colour seen through, with a paler line along
+// the edges that no other box of the same thing touches.
+struct Side { int axis; bool far_; }; // of a box: across which of its three ways, and at which end of it
+const Side BOX_SIDES[6] = {{0, false}, {0, true}, {1, false}, {1, true}, {2, false}, {2, true}};
+int side_bit(int axis, bool far_) { return 1 << (axis * 2 + far_); }
+void draw_next_crate(const Fx& f) {
+    const float COVER = .42f, LINE_COVER = .60f, LINE_WIDE = 1.1f; // lines of 240
+    const V3 way[3] = {f.to, f.up, f.over}, middle = f.at + (f.to + f.up + f.over) * .5f;
+    const Rgb body = lit(f, .5f), pale = mix(body, {255, 255, 255}, .45f);
+    const float line = f.view.line(middle, LINE_WIDE) / len(f.to);
+    for (const Side& s : BOX_SIDES) {
+        if (!(f.seed & side_bit(s.axis, s.far_))) continue;
+        const int across = (s.axis + 1) % 3, along = (s.axis + 2) % 3;
+        const V3 out = way[s.axis] * (s.far_ ? 1.f : -1.f), from = s.far_ ? f.at + way[s.axis] : f.at;
+        if (dot(out, f.view.eye - from) <= 0) continue; // its back
+        auto quad = [&](float u0, float v0, float u1, float v1, Rgb c) {
+            auto at = [&](float u, float v) { return from + way[across] * u + way[along] * v; };
+            tri(f.view, at(u0, v0), c, at(u1, v0), c, at(u1, v1), c);
+            tri(f.view, at(u0, v0), c, at(u1, v1), c, at(u0, v1), c);
+        };
+        const float light = .80f + .25f * std::max(0.f, dot(unit(out), LIGHT));
+        part(3, COVER);
+        quad(0, 0, 1, 1, bright(body, light));
+        part(3, LINE_COVER);
+        if (f.seed & side_bit(across, false)) quad(0, 0, line, 1, pale);
+        if (f.seed & side_bit(across, true)) quad(1 - line, 0, 1, 1, pale);
+        if (f.seed & side_bit(along, false)) quad(0, 0, 1, line, pale);
+        if (f.seed & side_bit(along, true)) quad(0, 1 - line, 1, 1, pale);
+    }
+}
+
+void draw_tracer(const Fx& f) { // a shot without a model: a thin dark red line from where it is to where it was, where it is gone
+    const Rgb RED = hex(0xb01408);
+    const float WIDE = .9f, COVER = .95f; // half of it, in lines of 240
+    const V3 way = f.to - f.at;
+    if (len(way) < 1) return;
+    const V3 side = unit(cross(way, f.view.eye - f.at));
+    auto at = [&](V3 p, float across, float cover) { return soft(f.view, p + side * (across * f.view.line(p, WIDE)), layer(RED, cover)); };
+    for (float edge : {-1.f, 1.f}) s_soft.insert(s_soft.end(), {at(f.at, 0, COVER), at(f.at, edge, 0), at(f.to, 0, 0)});
+    soft_out();
+}
+
+// A vehicle's propeller, flat as the game has it: three blades and the hub. Turning slowly it is solid, with thin blades and the
+// ink of the models round it; turning fast its blades are wide smears of green that let the ground through.
+struct BladeRow { float out, half, cover; }; // of a blade from the hub to its tip: how far, half as wide as that, how much it covers
+const int BLADES = 3, HUB_SIDES = 16;
+const float HUB_WIDE = .16f;
+V3 on_propeller(const Fx& f, float x, float y) { return f.at + f.to * x + f.up * y; } // y runs down the picture
+V3 on_blade(const Fx& f, float first, int which, float out, float across) {
+    const float turn = first + (float)which * TAU / BLADES;
+    return on_propeller(f, out * std::cos(turn) - across * std::sin(turn), out * std::sin(turn) + across * std::cos(turn));
+}
+V3 on_hub(const Fx& f, float wide, int k) { return on_propeller(f, wide * std::cos((float)k * TAU / HUB_SIDES), wide * std::sin((float)k * TAU / HUB_SIDES)); }
+
+void draw_propeller_slow(const Fx& f) {
+    static const BladeRow ROWS[] = {{.10f, .08f, 1}, {.30f, .115f, 1}, {.60f, .135f, 1}, {.82f, .12f, 1}, {.93f, .08f, 1}, {.97f, .03f, 1}};
+    const Rgb INK = hex(0x0e0d0d), LOW = hex(0x84a414), LIT = hex(0xa8d024), HUB = hex(0x465e08), HUB_LIT = hex(0x64840c);
+    const float FIRST = -78 * PI / 180, ink = f.view.line(f.at, hd_ink()) / f.size;
+    auto blades = [&](float grow, Rgb left, Rgb right) {
+        for (int b = 0; b < BLADES; b++) for (size_t i = 0; i + 1 < std::size(ROWS); i++) {
+            const BladeRow &r = ROWS[i], &o = ROWS[i + 1];
+            const float tip = i + 2 == std::size(ROWS) ? grow : 0;
+            for (float side : {-1.f, 1.f}) {
+                const Rgb c = side < 0 ? left : right;
+                const V3 in = on_blade(f, FIRST, b, r.out, 0), out = on_blade(f, FIRST, b, o.out + tip, 0);
+                const V3 edge = on_blade(f, FIRST, b, r.out, side * (r.half + grow)), far_ = on_blade(f, FIRST, b, o.out + tip, side * (o.half + grow));
+                tri(f.view, in, c, out, c, far_, c);
+                tri(f.view, in, c, far_, c, edge, c);
+            }
+        }
+    };
+    auto hub = [&](float wide, Rgb c) { for (int k = 0; k < HUB_SIDES; k++) tri(f.view, f.at, c, on_hub(f, wide, k), c, on_hub(f, wide, k + 1), c); };
+    part(0);
+    blades(ink, INK, INK);
+    blades(0, LOW, LIT);
+    hub(HUB_WIDE + ink, INK);
+    hub(HUB_WIDE, HUB);
+    hub(HUB_WIDE * .6f, HUB_LIT);
+}
+
+void draw_propeller_fast(const Fx& f) {
+    static const BladeRow ROWS[] = {{.12f, .11f, .80f}, {.35f, .19f, .78f}, {.62f, .28f, .62f}, {.84f, .32f, .40f}, {.97f, .27f, 0}};
+    const Rgb LIT = hex(0xe0f870), DEEP = hex(0xb0d848), HUB = hex(0xd0ec5c);
+    const float FIRST = -20 * PI / 180, HUB_COVER = .70f;
+    static const struct { float side, cover; } ACROSS[] = {{-1, 0}, {-.45f, .85f}, {0, 1}, {.45f, .85f}, {1, 0}};
+    for (int b = 0; b < BLADES; b++) for (size_t i = 0; i + 1 < std::size(ROWS); i++) {
+        const float share = (float)i / (float)(std::size(ROWS) - 1), next = (float)(i + 1) / (float)(std::size(ROWS) - 1);
+        auto at = [&](const BladeRow& r, float along, size_t k) { return soft(f.view, on_blade(f, FIRST, b, r.out, ACROSS[k].side * r.half), layer(mix(LIT, DEEP, along), ACROSS[k].cover * r.cover)); };
+        for (size_t k = 0; k + 1 < std::size(ACROSS); k++) {
+            const SoftVertex in = at(ROWS[i], share, k), out = at(ROWS[i + 1], next, k), far_ = at(ROWS[i + 1], next, k + 1), edge = at(ROWS[i], share, k + 1);
+            s_soft.insert(s_soft.end(), {in, out, far_, in, far_, edge});
+        }
+    }
+    soft_out();
+    for (int k = 0; k < HUB_SIDES; k++)
+        s_soft.insert(s_soft.end(), {soft(f.view, f.at, layer(HUB, HUB_COVER)), soft(f.view, on_hub(f, HUB_WIDE, k), layer(HUB, HUB_COVER)), soft(f.view, on_hub(f, HUB_WIDE, k + 1), layer(HUB, HUB_COVER))});
+    soft_out();
+}
+
 // what is drawn after a packet: the effect itself, or what of it lies on the ground
 enum { WHOLE = 0, BEHIND = 1 };
 struct Due { int fx, how; };
@@ -1555,7 +1676,13 @@ void hd_fx_edge(u32 r) {
     s_now.t = std::min(1.f, (float)step / 10.7f); // its colour, 128 - 12 a step, is gone then
     s_now.what = mem_read16(r + 14);              // the plane: 0 along x, 1 along z
 }
-void hd_fx_edge_end() { if (s_open && (s_now.kind == EDGE || s_now.kind == LEFT_OUT)) close(); }
+void hd_fx_rim_light(CPU* c) { // ENG 800891CC, the game's own wave of light: what hd_fx_edge() does not draw
+    const u32 r = c->r[4], plane = mem_read16(r + 14); // 0 along x, 1 along z, 2 flat
+    const u32 FLAT = 2;
+    if (!s_view || s_open || plane > FLAT || (plane < FLAT && !hd_back_own())) return;
+    open(RIM_LIGHT, at_pos(r)); // hd_fx_ring() has the rest
+}
+void hd_fx_edge_end() { if (s_open && (s_now.kind == EDGE || s_now.kind == RIM_LIGHT || s_now.kind == LEFT_OUT)) close(); }
 
 void hd_fx_item(u32 object) { // a thing lying on the ground, with an icon (not a weapon)
     if (!s_view) return;
@@ -1587,6 +1714,48 @@ static V3 of_part(const View& v, V3 p) { // a place in the part being drawn, who
     }
     return {(float)o[0], (float)-o[1], (float)o[2]};
 }
+static V3 way_in_part(const View& v, V3 p) { return of_part(v, p) - of_part(v, {0, 0, 0}); } // a way in the part being drawn
+// ENG 8009C6F4, what a pad is to build next: a box where a crate is missing. s4, s5, t7: which one, along x, from the top down
+// and along z; the stack holds how many there are each way and the team's colour, the GTE the pad's place
+void hd_fx_next_crate(CPU* c) {
+    if (!s_view || s_open) return;
+    const float CRATE = 256;
+    const u32 sp = c->r[29], COUNTS = 104, COLOUR = 212;
+    const u32 which[3] = {c->r[20], c->r[21], c->r[15]};
+    const View v = view_now();
+    open(NEXT_CRATE, of_part(v, V3{(float)which[0], (float)which[1], (float)which[2]} * CRATE));
+    s_now.to = way_in_part(v, {CRATE, 0, 0}); s_now.up = way_in_part(v, {0, CRATE, 0}); s_now.over = way_in_part(v, {0, 0, CRATE});
+    s_now.what = (int)(mem_read32(sp + COLOUR) & 0xFFFFFF);
+    s_now.size = CRATE;
+    for (u32 axis = 0; axis < 3; axis++) { // its sides that no other box covers
+        if (which[axis] == 0) s_now.seed |= side_bit((int)axis, false);
+        if (which[axis] + 1 == mem_read16(sp + COUNTS + axis * 2)) s_now.seed |= side_bit((int)axis, true);
+    }
+}
+void hd_fx_next_crate_end() { if (s_open && s_now.kind == NEXT_CRATE) close(); }
+
+void hd_fx_tracer(CPU* c) { // ENG 8009C2B4, a line from a0 to a1: a shot without a model
+    if (!s_view || s_open) return;
+    open(TRACER, at_pos(c->r[4]));
+    s_now.to = at_pos(c->r[5]);
+}
+void hd_fx_tracer_end(CPU*) { if (s_open && s_now.kind == TRACER) close(); }
+
+void hd_fx_propeller(CPU* c) { // ENG 8009C3B8, once the GTE holds its place: the corners of its picture on the stack, s1 not 0 when it turns fast
+    if (!s_view || s_open) return;
+    const u32 CORNERS = 48, corners = c->r[29] + CORNERS; // four, of 8 bytes
+    auto corner_at = [&](u32 k) { const V3 p = at_pos(corners + k * 8); return V3{p.x, -p.y, p.z}; };
+    const View v = view_now();
+    open(PROPELLER, of_part(v, {0, 0, 0}));
+    s_now.to = way_in_part(v, (corner_at(1) - corner_at(0)) * .5f);
+    s_now.up = way_in_part(v, (corner_at(2) - corner_at(0)) * .5f);
+    s_now.over = s_unit_mid;
+    s_now.size = len(s_now.to);
+    s_now.what = c->r[17] != 0; // fast
+    s_now.obj = s_unit;
+}
+void hd_fx_propeller_end(CPU*) { if (s_open && s_now.kind == PROPELLER) close(); }
+
 void hd_fx_sprite(CPU* c) { // a sprite at a place: told by the picture, the way it is laid on and its size (below 0: put behind its place)
     if (s_view && !s_open && s_unit && (c->r[6] & 0xFFFF) == 4 && c->r[7] == 1 && (s32)c->r[5] == -650) { // a Mega buddy's light, or a Gun Frenzy's or Big Slap's
         const View v = view_now();
@@ -1607,6 +1776,11 @@ void hd_fx_sprite(CPU* c) { // a sprite at a place: told by the picture, the way
         s_now.obj = s_unit;
         return;
     }
+    const u32 SHINE = 75, PUFF_PICTURE = 3; // ENG 80097814: a spot of light on a buddy's body, which the port's buddies do not have
+    if (s_view && !s_open && s_unit && c->r[6] == PUFF_PICTURE && c->r[7] == 1 && c->r[5] == SHINE) {
+        open(LEFT_OUT, {0, 0, 0});
+        return;
+    }
     if (s_view && !s_open && c->r[6] == 3 && c->r[7] == 1 && (s32)c->r[5] == -300) { // a thrown thing's light
         open(GLOW, at_pos(c->r[4]));
         s_now.size = 150;
@@ -1619,8 +1793,15 @@ void hd_fx_sprite(CPU* c) { // a sprite at a place: told by the picture, the way
     s_now.size = 385 + (float)(c->r[5] - 600) * 0.06f;
     s_now.heat = (col & 0xFFFFFF) == 0x707070 ? 1.f : 0.f; // hit
 }
-void hd_fx_sprite_end(CPU*) { if (s_open && (s_now.kind == DOME || s_now.kind == AURA || s_now.kind == GLOW)) close(); }
+void hd_fx_sprite_end(CPU*) { if (s_open && (s_now.kind == DOME || s_now.kind == AURA || s_now.kind == GLOW || s_now.kind == LEFT_OUT)) close(); }
 void hd_fx_ring(CPU* c) { // from radius a0 to a1, colours a2 and a3: the one that runs along a Gun Frenzy's or a Big Slap's body
+    if (s_open && s_now.kind == RIM_LIGHT) { // of a wave of light, as the game draws it: added or taken away, on one of the planes
+        s_now.size = (float)c->r[4]; s_now.high = (float)c->r[5];
+        s_now.what = (int)(c->r[7] & 0xFFFFFF);
+        s_now.seed = (int)mem_read32(c->r[29] + 16);
+        s_now.heat = (float)mem_read32(c->r[29] + 20);
+        return;
+    }
     if (!s_view || s_open || !s_unit || c->r[4] != 180 || c->r[5] != 240 || mem_read32(c->r[29] + 16) != 1) return;
     const View v = view_now();
     const u32 at = mem_read32(c->r[29] + 24);
@@ -1775,7 +1956,8 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
     static const s8 RISES[13] = {AMMO_CACHE, BASE_REPAIR, -1, JET_PACK, ROUND, PUMPED_UP, RANDOM, ROCKET_BOOTS, SHIELD, -1, TELEPORTER, SUPER_VISION, GUN_FRENZY}; // from 71 on
     const int risen = pic == 84 ? AMMO : pic >= 71 && pic <= 83 ? RISES[pic - 71] : -1;
     if (risen >= 0) small = RISEN;
-    if (small != LEFT_OUT && (mem_read8(r + 18) & 2 || pic == 5 || pic > 40)) {
+    const bool light = pic == 3 || pic == 4; // a glow, a spark: added light also where the game draws them solid
+    if (small != LEFT_OUT && (mem_read8(r + 18) & 2 || light || pic == 5 || pic > 40)) {
         const u32 how = mem_read8(r + 19);
         open(small, at_pos(r));
         s_now.size = wide * .5f;
@@ -1954,6 +2136,14 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             } else if (f.age == 100) s_after[f.last].push_back({i, WHOLE});
             continue;
         }
+        if (f.kind == PROPELLER) { // before the whole vehicle or after it
+            const auto p = f.obj ? first_last(f.obj) : std::pair<u32, u32>{0, 0};
+            if (!p.first) { if (f.age == 100) s_after[f.last].push_back({i, WHOLE}); continue; }
+            f.age = 100;
+            if (len(f.view.eye - f.at) > len(f.view.eye - f.over)) s_before[p.first].push_back({i, BEHIND});
+            else s_after[p.second].push_back({i, WHOLE});
+            continue;
+        }
         if (f.kind == FLAME) {
             const auto p = f.obj ? first_last(f.obj) : std::pair<u32, u32>{0, 0};
             if (p.first) { f.age = 100; if (f.what) s_after[p.second].push_back({i, WHOLE}); else s_before[p.first].push_back({i, BEHIND}); }
@@ -1971,8 +2161,8 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             continue;
         }
         if (f.age != 100) continue;
-        if (f.kind == EDGE || f.kind == CHOSEN || (f.kind == SIGHT && f.what & 8)) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
-        const bool line = f.kind == BEAM || f.kind == THROWER || f.kind == DART;
+        if (f.kind == EDGE || f.kind == RIM_LIGHT || f.kind == NEXT_CRATE || f.kind == CHOSEN || (f.kind == SIGHT && f.what & 8)) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
+        const bool line = f.kind == BEAM || f.kind == THROWER || f.kind == DART || f.kind == TRACER;
         const float r = line ? len(f.to - f.at) * .5f : f.kind == BANNER ? 330 : f.kind == ITEM ? 150 : f.kind == WAVE ? f.size * f.heat * .5f : f.kind == BLAST || f.kind == SMOKE ? f.size * .85f : f.size * 1.1f;
         const V3 mid = line ? (f.at + f.to) * .5f : f.kind == BANNER ? f.at + f.to * (f.size + 140) + f.up * 235 : f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
         HdVertex o;
@@ -2038,6 +2228,10 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case MUZZLE: draw_muzzle(f); break;
             case BEAM: draw_beam(f); break;
             case EDGE: draw_edge(f); break;
+            case RIM_LIGHT: draw_rim_light(f); break;
+            case NEXT_CRATE: draw_next_crate(f); break;
+            case TRACER: draw_tracer(f); break;
+            case PROPELLER: if (f.what) draw_propeller_fast(f); else draw_propeller_slow(f); break;
             case AURA: draw_aura(f); break;
             case GLOW: draw_glow(f); break;
             case SPARKLE: draw_sparkle(f); break;

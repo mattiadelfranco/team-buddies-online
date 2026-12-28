@@ -44,7 +44,6 @@ void show_outcome(CPU* c, u32 ghost) {
 // -> a new Buddy of the same type as the one it found, 0 none. Of one that is dying the body stays; one that is arriving
 // must be at the first frame of its jump out of the crate, and is gone
 u32 take_body(CPU* c, u32 found) {
-    if (g_six && six_full()) return 0;                // there is no room for one more: it goes on looking
     const u16 type = (u16)type_number(found);
     if (!(unit::state_flags(found) & unit::JUST_BORN)) return ask(c, ROUTINE_NEW_BUDDY, type);
     const u32 its_clip = unit::clip(found, unit::UPPER);
