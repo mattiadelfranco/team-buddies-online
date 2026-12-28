@@ -193,8 +193,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 64: more than four teams can win (with six level at the end of a Death Match the match never ended), and a level can have more
 //     than four start actions (recomp/mode_limits.inc)
 // 65: a player whose game was closed comes back (--rejoin): the match from another player says which battle it is of
-// 66: a zone keeps more than 12 units it counted, and a place can lie in more than two zones (recomp/mode_limits.inc)
-const u16 PROTO = 66; // 4: the frames of a load take no input (netplay_sync);
+// 66: a weapon set's shots have "seek_slowdown" and "seek_turn", names an older version refuses the set for
+// 67: a zone keeps more than 12 units it counted, and a place can lie in more than two zones (recomp/mode_limits.inc)
+const u16 PROTO = 67; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
