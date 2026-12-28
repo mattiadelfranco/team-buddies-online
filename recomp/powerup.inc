@@ -10,6 +10,8 @@
     {"ENG", 0x8005B564u, nullptr, "c->r[16] = powerup_damage(c->r[17], c->r[16]);"},
     {"GAME", 0x80104D18u, "mem_read16((c->r[7] + 12u))", "powerup_reload(mem_read32(c->r[17] + 212u), mem_read16((c->r[7] + 12u)))"},
     {"GAME", 0x801058D8u, "(u16)c->r[2]", "(u16)powerup_reload(c->r[5], (u16)c->r[2])"},
+    // The toys, by number: 64 fast feet, 65 gun frenzy, 68 shield, 69 jet pack, 70 rocket boots, 75 super vision, 79 phreak,
+    // 80 fishy, 81 heavy boots. In a unit +820 is the toy of its power-up, +822 the ticks it still has it.
     // where the rules ask a unit's place for one of the game's power-ups: an effect of that kind answers too
     {"ENG", 0x800547F8u, "mem_read16((c->r[16] + 820u))", "powerup_slot(c->r[16], 64u, 79u)"},
     {"ENG", 0x80054B34u, "mem_read16((c->r[16] + 820u))", "powerup_slot(c->r[16], 80u)"},
