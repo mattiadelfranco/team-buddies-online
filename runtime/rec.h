@@ -95,7 +95,7 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
-    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13
+    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py, a game

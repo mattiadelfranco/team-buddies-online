@@ -15,7 +15,7 @@
 // Emulated time does not move while the port calls the game's functions.
 #include "psx.h"
 #include "battle_setup.h"
-#include "battle_setup_test.h"
+#include "game_records.h"
 #include "region.h"
 #include "hd_front.h"
 #include "platform_common.h"
@@ -470,6 +470,7 @@ bool main_loop_flip(CPU* c) {
 // which reads the pads first: what is pressed is the session's shared input, so every machine does the same.
 const u32 MNU_RUN = ra(0x800CF3BCu);       // 1 = the menus run (0 start, 2 leaving)
 const u32 SETTINGS = ra(0x8004B394u);      // s8 +120.. pad of player 1..4 (8 and up: none); the battle at +76, +100..+108
+const u32 OPTIONS = ra(0x8004A9C4u);       // namespace options
 const u32 TS_FN = ra(0x800C76A0u);         // TEAM SELECT (1 = open)
 const u32 TS_SLOTS = ra(0x800CF320u);      // 24 bytes a team: +0 x, +2 y, +4 row (1 colour), +12 colour, +14 0 off 1 CPU 2 player,
                                       // +18 strength, 0-5 stars: what hits the team's buddies is divided by the stars + 1
@@ -799,20 +800,41 @@ u32 mission_of(int map, int type) {
     return 0;
 }
 
-// The battle asked for, with the teams as TEAM SELECT has them
-BattleRequest quick_request() {
+// The teams, each with a colour of its own: the players' first choice is the one they had last on TEAM SELECT
+std::vector<BattleTeam> quick_teams() {
+    std::vector<BattleTeam> teams;
+    u32 taken = 0;
+    for (int i = 0; i < g_quick.players + q.cpus; i++) {
+        const bool player = i < g_quick.players;
+        const int colour = six_colour(taken, player ? options::team_colours(OPTIONS, i) : i, 1);
+        taken |= 1u << colour;
+        teams.push_back({player ? BattleTeam::PLAYER : BattleTeam::COMPUTER, (u16)colour, (u16)team_star(g_quick.stars, i)});
+    }
+    return teams;
+}
+
+BattleRequest quick_battle() {
     BattleRequest battle;
-    battle.map = extra_file((u32)q.map);
+    battle.map = map_pick((u32)q.map);
     battle.row = (u32)q.map;
     battle.type = (u32)q.type;
     battle.mission = mission_of(q.map, q.type);
     battle.length = (u32)std::clamp(g_quick.limit, 0, 4);
     battle.toys = map_toys((u32)q.map, (u32)std::clamp(g_quick.toys, 0, TOYS_SET));
-    for (int i = 0; i < g_quick.players + q.cpus; i++) {
-        const u32 slot = TS_SLOTS + 24 * i;
-        battle.teams.push_back({i < g_quick.players ? BattleTeam::PLAYER : BattleTeam::COMPUTER, r16(slot + 12), r16(slot + 18)});
-    }
+    battle.teams = quick_teams();
     return battle;
+}
+
+// Family OURS_START: from the main menu straight into the battle, without TEAM SELECT and BATTLE SELECT
+void quick_start() {
+    constexpr u32 LEAVING = 2;                       // of MNU_RUN: the menus end, and a battle follows
+    battle_setup_write(quick_battle());
+    more_stars(g_quick.stars);
+    battle_pick(q.map, g_quick.buddies, g_quick.more != 0);
+    w32(MNU_RUN, LEAVING);
+    q.done = true;
+    plog("quick battle: started by the port\n");
+    platform_restart_shown();                        // the unseen way here ends with it
 }
 
 bool quick_pre(CPU* c) {
@@ -829,6 +851,11 @@ bool quick_pre(CPU* c) {
     if (q.done || !g_quick.on || netplay_active() || netplay_lobby().stage != LOBBY_OFF) return false;
     if (r32(HOME_FN) != HOME_SIG0 || r32(HOME_FN + 4) != HOME_SIG1 || r32(MNU_RUN) != 1) return false;
     if (!q.resolved) quick_resolve();
+    if (ours(OURS_START)) {
+        const bool reset_comes = six_mixed_teams() != q.six;   // quick_resolve asked for it: the battle starts after it
+        if (!reset_comes) quick_start();
+        return true;
+    }
     const int humans = g_quick.players;
     const int state = (int)r32(MNU_STATE);
     Keys out[FLOW_MAX] = {};
@@ -877,7 +904,6 @@ bool quick_pre(CPU* c) {
         w8(BS_HELP + extra_file((u32)q.map), 0);   // no help screen in the way (it waits for its own button)
         if ((s16)r16(BS_COUNTDOWN) >= 0) { // started: from here the player's own buttons
             q.done = true;
-            if (battle_setup_is_checked()) battle_setup_asked(quick_request());
             plog("quick battle: started\n");
             platform_restart_shown(); // it left HOME before a frame of it was seen: the unseen way here ends with it
             return false;
