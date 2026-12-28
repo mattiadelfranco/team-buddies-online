@@ -255,6 +255,123 @@ void aiming_unit(RoutineCase& test) {
     set(test, unit_type::aim_freedom, unit::type(buddy), test.random(8192));
 }
 
+// ---------------------------------------------------------------- vehicles and the button for shots
+const u32 VEHICLES = ra(0x8011736Cu), VEHICLES_AT = ra(0x80117EF4u);
+
+std::vector<u32> vehicles_in_battle() {
+    std::vector<u32> vehicles;
+    for (u32 place = game_list::first(VEHICLES); place != game_list::END; place = game_list::next(VEHICLES, place))
+        vehicles.push_back(mem_read32(VEHICLES_AT) + place * vehicle::SIZE);
+    return vehicles;
+}
+
+void put_on_seat(RoutineCase& test, u32 the_vehicle, u32 seat, u32 buddy) {
+    test.set32(vehicle::riders.at(the_vehicle, seat), buddy);
+    if (seat == 0) set(test, vehicle::driver, the_vehicle, buddy);
+}
+
+void seats_near(RoutineCase& test, u32 the_vehicle, u32 buddy) {
+    place_near(test, the_vehicle, buddy);
+    const u32 type = vehicle::type(the_vehicle), seats = test.chance(50) ? 1 + test.random(vehicle::MOST_SEATS) : vehicle_type::seats(type);
+    set(test, vehicle_type::seats, type, seats);
+    for (u32 seat = 0; seat < seats; seat++) {
+        const u32 place = vehicle::seat_place(the_vehicle, seat);
+        set(test, position::x, place, (u32)(unit::x(buddy) + test.random_between(-NEAR_BY, NEAR_BY)));
+        set(test, position::y, place, (u32)unit::y(buddy));
+        set(test, position::z, place, (u32)(unit::z(buddy) + test.random_between(-NEAR_BY, NEAR_BY)));
+        put_on_seat(test, the_vehicle, seat, test.chance(30) ? test.pick(units_in_battle()) : 0);
+    }
+}
+
+// A unit on foot with a few vehicles around it; it may bump into one
+void unit_near_vehicles(RoutineCase& test) {
+    any_unit(test);
+    const std::vector<u32> vehicles = vehicles_in_battle();
+    if (test.skipped() || vehicles.empty()) {
+        test.skip();
+        return;
+    }
+    const u32 buddy = g_cpu.r[4], near = test.pick(vehicles);
+    for (u32 i = 0; i < 3; i++) seats_near(test, test.pick(vehicles), buddy);
+    if (test.chance(20)) test.set16(vehicle::flags.at(near), test.pick({0u, 1u, 4u}));
+    set(test, unit::touched, buddy, test.chance(50) ? 0 : test.chance(70) ? near : test.pick(units_in_battle()));
+    set(test, unit::near_vehicle, buddy, test.chance(50) ? 0 : near);
+    test.set16(unit::near_seat.at(buddy), test.random(3) | (test.random(4) - 1) << 8);   // and the one wanted, the next byte
+    set(test, unit::control, buddy, 1 + test.random(2));
+    const u32 player = mem_read32(ra(0x800BDFBCu) + 4);
+    if (test.chance(50)) test.set32(player, buddy);
+    test.set32(ra(0x800B28ECu), test.chance(50) ? buddy : 0);
+}
+
+void unit_told_a_seat(RoutineCase& test) {
+    unit_near_vehicles(test);
+    if (test.skipped()) return;
+    const u32 the_vehicle = test.pick(vehicles_in_battle());
+    if (test.chance(20)) set(test, vehicle::species, the_vehicle, vehicle::TWO_WHEELS);
+    if (test.chance(20)) set(test, vehicle::number, the_vehicle, 74);
+    if (test.chance(20)) set(test, unit_type::number, unit::type(g_cpu.r[4]), test.pick({5u, 39u}));
+    set(test, unit::vehicle, g_cpu.r[4], 0);
+    test.argument(1, the_vehicle);
+    test.argument(2, test.random(vehicle_type::seats(vehicle::type(the_vehicle))));
+}
+
+void unit_in_vehicle(RoutineCase& test) {
+    unit_near_vehicles(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], the_vehicle = test.pick(vehicles_in_battle());
+    put_on_seat(test, the_vehicle, test.random(vehicle_type::seats(vehicle::type(the_vehicle))), buddy);
+    set(test, unit::vehicle, buddy, the_vehicle);
+    set(test, body::shape, the_vehicle + thing::BODY, test.pick({0u, 1u, 3u, 4u}));
+    if (test.chance(20)) set_bits(test, unit::effect_flags, buddy, {unit::OUT_OF_SIGHT});
+    set(test, unit_type::sneaks, unit::type(buddy), test.random(2));
+    if (test.chance(30)) set(test, unit::x, buddy, test.pick({(u32)-16384, 16383u, (u32)-20000, 20000u}));
+    if (test.chance(30)) set(test, unit::z, buddy, test.pick({(u32)-16384, 16383u, (u32)-20000, 20000u}));
+}
+
+void unit_with_own_things(RoutineCase& test) {
+    if (test.chance(30)) unit_in_vehicle(test);
+    else any_unit(test);
+    if (test.skipped()) return;
+    const u32 type = unit::type(g_cpu.r[4]);
+    const std::vector<u32> weapons = weapons_in_battle(), vehicles = vehicles_in_battle();
+    const u32 weapon = weapons.empty() || test.chance(30) ? 0xFFFF : weapon::number(weapon::type(test.pick(weapons)));
+    const u32 its_vehicle = vehicles.empty() || test.chance(30) ? 0xFFFF : vehicle::number(test.pick(vehicles));
+    test.set32(unit_type::own_weapon.at(type), weapon | its_vehicle << 16);
+}
+
+void unit_that_fires(RoutineCase& test) {
+    if (test.chance(20)) unit_in_vehicle(test);
+    else armed_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], moves = g_cpu.r[29] + 16;
+    std::vector<u32> crates;                         // only one that is there has routines to be called
+    for (u32 i = 0; i < crates_most(); i++)
+        if (crate::sides(crates_at() + i * crate::SIZE) != crate::NO_CRATE) crates.push_back(crates_at() + i * crate::SIZE);
+    const u32 carried = crates.empty() || test.chance(60) ? 0 : test.pick(crates), other = test.pick(units_in_battle());
+    set(test, unit::carries, buddy, carried);
+    set(test, unit::grabbed, buddy, test.chance(60) || other == buddy ? 0 : other);
+    if (test.chance(80) && !carried) set(test, unit::vehicle, buddy, 0);
+    set(test, unit::state, buddy, test.random(32));
+    set(test, unit::ammunition, buddy, test.random(3));
+    set_bits(test, unit::state_flags, buddy, {unit::ARMS_SHOWN});
+    if (carried) set_bits(test, crate::flags, carried, {crate::BALL});
+    if (test.chance(50)) place_near(test, crates_at() + test.random(crates_most()) * crate::SIZE, buddy);
+    test.set16(moves, test.random(4));
+    test.argument(1, moves);
+}
+
+void unit_changing_hands(RoutineCase& test) {
+    armed_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4];
+    const std::vector<u32> weapons = weapons_in_battle();
+    const u32 weapon = weapons.empty() || test.chance(30) ? 0 : test.pick(weapons);
+    set(test, unit::in_hand, buddy, weapon);
+    set(test, unit::control, buddy, test.random(3));
+    if (weapon && test.chance(30)) set(test, weapon::number, weapon::type(weapon), 11);
+    test.argument(1, test.random(3));
+}
+
 const RoutineTests tests(OURS_UNITS, {
     {"unit_carries", ra(0x800546F8u), ANSWERS, any_unit},
     {"unit_top_speed", ra(0x80054704u), ANSWERS, steered_unit},
@@ -272,6 +389,12 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_take_target", ra(0x800592ECu), ANSWERS, unit_told_a_target},
     {"unit_face_target", ra(0x8005AA00u), ANSWERS, armed_unit},
     {"unit_aim", ra(0x80058254u), NO_ANSWER, aiming_unit},
+    {"unit_look_for_seat", ra(0x80057690u), NO_ANSWER, unit_near_vehicles},
+    {"unit_get_in", ra(0x80057CC0u), NO_ANSWER, unit_told_a_seat},
+    {"unit_get_out", ra(0x80057D94u), NO_ANSWER, unit_in_vehicle},
+    {"unit_equip", ra(0x8005B490u), NO_ANSWER, unit_with_own_things},
+    {"unit_press_fire", ra(0x8005504Cu), NO_ANSWER, unit_that_fires},
+    {"unit_set_control", ra(0x80057FB4u), NO_ANSWER, unit_changing_hands},
     {"units_first", ra(0x800E38E8u), ANSWERS, any_place_in_list},
     {"units_next", ra(0x800E3D7Cu), ANSWERS, any_place_in_list},
     {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},
