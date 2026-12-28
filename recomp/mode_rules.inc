@@ -37,6 +37,19 @@
     RULES("ENG", 0x80082C28u, level_tunnel_between),
     RULES("ENG", 0x80082FB8u, level_tunnel_mouth),
     RULES("ENG", 0x800830C4u, level_tunnel_middle),
+    // a level's script is loaded (runtime/mode_load.cpp). ENG 80072464 is a part of these; 80071AEC and 80071EFC, for records
+    // that only the story's missions have, stay the game's own
+    RULES("ENG", 0x8006FDA8u, mode_script_load),
+    RULES("ENG", 0x80071830u, mode_load_rule),
+    RULES("ENG", 0x80071920u, mode_load_type_change),
+    RULES("ENG", 0x80071984u, mode_load_sensor),
+    RULES("ENG", 0x80071A94u, mode_load_condition),
+    RULES("ENG", 0x80071C04u, mode_load_ending),
+    RULES("ENG", 0x8007206Cu, mode_load_ground_animation),
+    RULES("ENG", 0x800720B8u, mode_load_scenery_change),
+    RULES("ENG", 0x800721ECu, mode_load_steam),
+    RULES("ENG", 0x800728F8u, mode_condition_on_counter),
+    RULES("ENG", 0x80072954u, mode_condition_on_clock),
     // the levels' common file (runtime/level_start.cpp)
     RULES("ENG", 0x80083304u, level_common_read),
     RULES("ENG", 0x800834BCu, level_minds_read),

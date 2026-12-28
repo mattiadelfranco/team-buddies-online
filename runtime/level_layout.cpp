@@ -55,13 +55,13 @@ const u32 ZONES = ra(0x80117794u);                   // -> the first zone
 const u32 ROUTINE_DROP = ra(0x800E9E58u);            // (a zone, how many crates, zone::RED or BLUE)
 
 // As long as the settings say nothing more of a zone, its crates come one after the other without an end
-void begin_zones(u32 most) {
-    constexpr u32 PAUSE_AT_MOST = 4;
+void begin_zones(u32 pause) {
+    constexpr u32 SHORTEST = 4;
     const u32 zones = mem_read32(ZONES);
     for (u32 i = 0; i < mem_read16(ZONE_COUNT); i++) {
         const u32 one = zones + i * zone::SIZE;
         for (u32 colour = 0; colour < zone::COLOURS; colour++) {
-            zone::pause.set(one, colour, (u16)std::min(most, PAUSE_AT_MOST));
+            zone::pause.set(one, colour, (u16)std::max(pause, SHORTEST));
             zone::supply.set(one, colour, zone::NO_END);
             zone::dropping.set(one, colour, 1);
             zone::from.set(one, colour, zone::NO_END);

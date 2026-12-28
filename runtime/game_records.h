@@ -396,6 +396,9 @@ inline constexpr Field<u32> second_word_picture{308};
 inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
 inline constexpr Field<s8> word_steps{313};       // for how many pictures it has been there
 }
+namespace view_panel {                             // one of its panels
+inline constexpr Field<s16> wanted{14};           // of a counter: out of how many
+}
 // What a unit is told to do, by its player's pad or by its mind: a part of the unit (unit::buttons_held and the like), which
 // the game's routines take by itself
 namespace orders {
@@ -651,6 +654,7 @@ inline constexpr u32 BASE_SIGN = 0x10;            // what stands by a base and s
 inline constexpr u32 NO_TEAM_COLOUR = 0x4400;     // either: a base that does not show it
 inline constexpr u32 NO_TARGET = 0xB0;            // any of these: nobody aims at it
 inline constexpr u32 SWITCHED_OFF = 0x20;         // of those: a rule of the level did it; a blow that spares scenery spares it too
+inline constexpr u32 GIVEN_COLOUR = 0x200;        // the level's script gave it its colour
 inline constexpr u32 HAS_TURRETS = 0x400;         // on the map of three teams
 inline constexpr u32 ON_SHARED_MAP = 0x10000;     // the map of three or four views shows it, like a base
 inline constexpr Field<u16> tilt{16};             // it is turned by about the axis along x: half a turn, it lies on its other side,
@@ -2345,7 +2349,41 @@ inline constexpr Field<u32> mission_count{80};
 // The script itself, as the file has it: its head, and those of its records. A record's lists stand behind its head, one after
 // the other in the order of their counts here
 namespace script_head {
+inline constexpr u32 BEGINS = 16;                 // where, in the file
+inline constexpr Field<u16> rule_count{0}, sensor_count{4}, condition_count{6};
+inline constexpr Field<s16> won_count{8}, lost_count{10};     // the endings that say who wins, and those that say who loses
+inline constexpr Field<u16> ground_animation_count{18};
+inline constexpr Field<s16> steam_count{22};
+inline constexpr Field<s16> record_count{24};
+inline constexpr Field<s16> start_action_count{26};
 inline constexpr Field<u32> milliseconds{28};     // until time is up
+inline constexpr Field<s16> shown_sensor{32};     // the one whose count is on the screen, below 0 none,
+inline constexpr Field<s16> shown_goal{34};       // and out of how many
+inline constexpr Field<u32> powerups_come{36};    // 0: none comes by itself
+inline u32 start_actions(u32 head) { return head + 40; }     // the numbers of the conditions that are done at once, a word each
+}
+// Of the records that no other place here describes: behind the number of its sort
+namespace type_change_in_file {                   // a number of a type of unit
+inline constexpr u32 SIZE = 12;
+inline constexpr Field<u32> type{0};
+inline constexpr Field<u16> half_96{4};           // unit_type::half_96
+}
+namespace condition_in_file {
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<u32> sensor_a{0}, operation{4};
+inline constexpr Field<s32> value{8};
+inline constexpr Field<u32> sensor_b{12};         // of the sensors the numbers, ~0 none
+}
+namespace scenery_change_in_file {                // of what stands at a place: both below 0 to leave them as they are
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<s32> colour{0}, life{4};
+inline constexpr Field<u32> x{8}, z{12};
+}
+namespace steam_in_file {
+inline constexpr Field<u16> pairs{2};             // so many pairs of words more than in
+inline constexpr Field<u32> words{4};             // how long the rest is
+inline constexpr u32 LINE = 8;                    // where that begins:
+inline constexpr Field<u32> one_x{0}, one_z{4}, other_x{8}, other_z{12};     // the ends of the line
 }
 namespace sensor_in_file {
 inline constexpr Field<u32> mode{4}, who{8};
@@ -2361,8 +2399,10 @@ namespace rule_in_file {
 inline constexpr Field<u32> mode{0};
 inline constexpr Field<u8> crate_zone_count{4}, place_unit_count{6}, unit_count{7}, condition_count{8}, object_count{9};
 inline constexpr Field<u8> vehicle_count{10}, black_crate_count{11}, animation_count{12}, ready_count{13}, strength_count{14};
+inline constexpr Field<u8> unknown_count{15};     // words that nothing is known to read
 inline constexpr Field<u16> owner_points{16}, other_points{18};
 inline constexpr Field<u8> sent_vehicle_count{20};
+inline constexpr Field<u32> sent_vehicles{20};    // the same number, as the length of the record goes by it
 inline constexpr u32 LISTS = 24;                  // in the order of mode_rule_read_lists (mode_script.cpp)
 }
 namespace ending_in_file {
