@@ -35,8 +35,8 @@ constexpr Range BY_THE_GAME = {0x80000000u, 0x80400000u};
 constexpr u32 STACK_BYTES = 0x10000;
 constexpr Range STACK_AND_PORT = {PORT_RAM - STACK_BYTES, 0x80000000u + RAM_BYTES};
 
-// The panels of a view count up to the numbers they show, and its big word how long it has been there: the picture does it
-Range counted_by_picture(u32 a_view) { return {a_view + view::PANELS, a_view + view::SIZE}; }
+// The panels of a view count up to the numbers they show, and the picture does it
+Range counted_by_picture(u32 a_view) { return {a_view + view::PANELS, view::word_picture.at(a_view)}; }
 
 // The drawing commands of both pictures, one after the other, in the space the game took for them when the battle was loaded
 Range drawing_commands() {

@@ -231,6 +231,11 @@ void ghost_and_bodies(RoutineCase& test) {
     prepare_unit(test, NO_ANIMAL, GHOST);
     if (test.skipped()) return;
     const u32 ghost = g_cpu.r[4], body = test.pick(units_on(NO_ANIMAL));
+    std::vector<u32> weapons;                        // a ghost always has one: the game asks it whether it can shoot
+    for (const u32 one : things_of(KIND_UNIT))
+        if (unit::in_hand(one)) weapons.push_back(unit::in_hand(one));
+    if (weapons.empty()) return test.skip();
+    set(test, unit::in_hand, ghost, (s32)test.pick(weapons));
     if (test.chance(50)) test.set32(END_FLAGS, test.random(65536));
     set(test, unit::state_flags, ghost, (s32)(unit::ALL_SHOWN | (test.chance(80) ? 0 : test.pick({unit::JUST_BORN, unit::DYING}))));
     if (test.chance(30)) set(test, setup::tutorial, SETUP, 1);

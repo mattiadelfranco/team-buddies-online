@@ -19,13 +19,12 @@ so that it plays those steps a second time; they are compared with side a's, whi
 --snapshot-file tries it between two runs: side a writes its snapshot of STEP to a file and plays on, side b, another
 run of the same battle, puts that file back at its own step AT; b's steps from there are compared with a's from STEP.
 --rollback tries what an online battle does when the others' pads come late (runtime/battle_replay.h): before every step,
-side b goes back STEPS steps (8 at most) and plays their rules again unseen; side a never does. On both sides the sounds are
-counted in steps.
+side b goes back STEPS steps (8 at most) and plays their rules again unseen; side a never does.
 A few places hold when something happened, not what the rules worked out (the libraries' counters and drawing lists in
 the main program, a few words of SYS, what old calls left under the stack pointer): they are left out, and --skip leaves out more (hex addresses, the end excluded).
 --no-drawing leaves out what only the game's drawing uses. The port's own code (runtime/ours.cpp) does not draw what the
-port draws by itself, the panels over the scene and the big words, so against the game's own routines (--env-a
-TB_OURS=none) the lists of what to draw differ and the rules must not.
+port draws by itself, the panels over the scene and the big words, so against a build where the game drew them the
+lists of what to draw differ and the rules must not.
 A difference gone again within --lasting steps is counted and not held against the build (a picture that moves with the
 vblank count); one that stays is. Then both battles run once more to that step and the addresses that differ are
 printed.
@@ -47,10 +46,12 @@ MAGIC = b"TBBENCH1"
 # ones it calls stand higher on it than under the game's own.
 # 8000D000-80010000 is the stack of the interrupts (runtime/machine_memory.cpp): what they left there, no one reads.
 # 800BD8D4 is the vblank at which the music of a battle began again.
+# 80F75200 is BATTLE_LIST (runtime/rec.h), what the game's routines of a battle's types use when their stack is too short for
+# a list of kinds: no one reads it afterwards, and the port's own code (runtime/types_needed.cpp) does not need it.
 RANDOM_SEED = 0x80013EE0
 SKIP = [(0x8000D000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D04, 0x80043D08), (0x80043D0C, 0x80043D10),
         (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84), (0x80049050, 0x80049084), (0x80049190, 0x80049194),
-        (0x8004D950, 0x8004D954), (0x800BD8D4, 0x800BD8D8), (0x8000001C, 0x80000020)]
+        (0x8004D950, 0x8004D954), (0x800BD8D4, 0x800BD8D8), (0x8000001C, 0x80000020), (0x80F75200, 0x80F75400)]
 # --no-drawing: the lists of what to draw and the packets in them (the second place is theirs with the extended limits),
 # where the next packet goes, and in the record of each view what its panels remember of the last picture: the game's four
 # views, and the six of a battle of more teams, elsewhere (runtime/teams.h, view_at)
@@ -263,7 +264,6 @@ def main(argv):
         if snapshot:
             sides[1] = (sides[1][0], sides[1][1], ["TB_SNAP_TEST=%d,%d" % tuple(snapshot)] + sides[1][2])
         if o.rollback:
-            sides = [(game, ini, ["TB_SOUND_STEPS=1"] + env) for game, ini, env in sides]
             sides[1] = (sides[1][0], sides[1][1], ["TB_ROLLBACK_TEST=%d" % o.rollback] + sides[1][2])
         in_file = [int(n) for n in o.snapshot_file.split(",")] if o.snapshot_file else None
         if in_file:

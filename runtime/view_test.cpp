@@ -126,9 +126,8 @@ void any_ball(RoutineCase& test) {
 
 // ---------------------------------------------------------------- the camera and the ground
 constexpr s32 SQUARE = 512;
-// The two bytes after a place, which the game copies along and never reads: what was on its stack, or 0 in a build whose
-// recompiler was told --clear-frames. Ours leaves them alone, so they begin as 0. Such a build is needed as well for the
-// modes that leave the camera to look at whatever the stack has.
+// The two bytes after a place, which the game copies along and never reads: 0, as its place on the stack begins (recomp.cpp,
+// clear_frame). Ours leaves them alone, so they begin as 0.
 constexpr u32 AFTER_PLACE = 6;
 
 // Every square near a place folded and as high at its corners as chance has it

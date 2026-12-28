@@ -42,6 +42,8 @@
     LISTS(0x800758DCu, thing_end),
     LISTS(0x80075964u, thing_leaves),
     // the table of toys (lists_toys.cpp)
+    LISTS(0x80073FE4u, toys_read),
+    LISTS(0x8007409Cu, toy_numbered),
     LISTS(0x800740BCu, toys_choose_icons),
     LISTS(0x800741A0u, toys_share_icons),
     LISTS(0x800742E8u, toys_read_names),
