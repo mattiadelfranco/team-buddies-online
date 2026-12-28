@@ -24,7 +24,6 @@ constexpr u32 AREA_LETS_IN = ra(0x800ECE48u);       // area, type of unit: 1 if 
 constexpr u32 SEAT_OF = ra(0x800F3170u);            // vehicle, unit: the seat it is in, -1 none
 constexpr u32 VEHICLE_CARRIES = ra(0x80102EC8u);    // vehicle: what it carries of its own, 0 nothing
 constexpr u32 EMPTY_SEATS = ra(0x800F5B70u);        // vehicle: how many
-constexpr u32 ENEMY_CAN_BE_HIT = ra(0x800CDF60u);   // mind: whether it could hit its enemy from here
 constexpr u32 PAD_CRATES = ra(0x800E9CA0u);         // base: how many crates lie on its pad
 constexpr u32 NEAREST_UNIT_OF = ra(0x8007A490u);    // unit, teams, their list, kind: the nearest unit of those teams
 constexpr u32 FIRST_UNIT = ra(0x800E3960u);         // the first unit of the battle, 0 none
@@ -462,7 +461,8 @@ Answer enemy_is_a_turret_564(const Asker& me) {
 
 // GAME 800CB378 (GAME 800CDF60): whether it could hit its enemy from where it is
 Answer enemy_can_be_hit(const Asker& me) {
-    return mind::enemy(me.mind) ? call(me.c, routine::ENEMY_CAN_BE_HIT, me.mind) : 0;
+    const u32 ALL_OF_ITS_REACH = 0;
+    return mind::enemy(me.mind) ? can_hit(me.c, me.mind, ALL_OF_ITS_REACH) : 0;
 }
 
 // GAME 800CAEF8: how stunned its enemy is, once it is out of sight. A ghost does not care.

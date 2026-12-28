@@ -23,6 +23,8 @@ namespace ai {
 constexpr u32 CLOCK = ra(0x800BDF9Cu);          // the battle's clock, in thousandths of a second
 
 inline u32 now() { return mem_read32(CLOCK); }
+// a routine's argument after its first four, which are in registers
+inline u32 argument_on_stack(CPU* c, u32 number) { return mem_read32(c->r[29] + 4 * number); }
 inline u32 half_at(u32 table, u32 i) { return mem_read16(table + 2 * i); }
 inline u32 word_at(u32 table, u32 i) { return mem_read32(table + 4 * i); }
 
@@ -82,6 +84,21 @@ private:
     const u32 size;
 };
 
+// What one of the game's routines keeps in the register s3, while this lives. Only can_hit (ai_aim.cpp) looks at it, by
+// a fault of the game's, so only the routines that may ask that further down say what theirs would have there.
+class LeftForAim {
+public:
+    LeftForAim(CPU* cpu, u32 value) : c(cpu), before(c->r[S3]) { c->r[S3] = value; }
+    ~LeftForAim() { c->r[S3] = before; }
+    LeftForAim(const LeftForAim&) = delete;
+    LeftForAim& operator=(const LeftForAim&) = delete;
+    static constexpr u32 AN_ADDRESS = 0x80000000; // which one does not matter: it is not 0
+private:
+    static constexpr u32 S3 = 19;
+    CPU* const c;
+    const u32 before;
+};
+
 // ------------------------------------------------------------------ what the files of the family give one another
 // ai_senses.cpp
 u32 sense_ask(CPU* c, u32 sense, u32 of_mind);                          // the points of a sense's answer
@@ -99,6 +116,7 @@ u32 pain_now(u32 of_mind);
 void enemy_forget(CPU* c, u32 of_mind);
 void release_pad(u32 of_mind);
 u32 path_next(u32 of_mind);
+u32 attack_reach(u32 of_mind);                  // from how far it attacks
 
 // ai_goals.cpp: a goal's life
 inline u32 goal_method(CPU* c, u32 of_goal, u32 number, u32 a1 = 0) { return method(c, of_goal, goal::ROUTINES, number, a1); }
@@ -118,5 +136,8 @@ u32 goal_make_about(CPU* c, u32 parent, u32 order, u32 about);
 // ai_walk.cpp: what the goals share to get somewhere
 void walk_ahead(u32 buddy);
 void walk_aside(u32 buddy, s32 quarter_turn);
+
+// ai_aim.cpp: whether it could hit its enemy from here
+u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths);
 
 } // namespace ai

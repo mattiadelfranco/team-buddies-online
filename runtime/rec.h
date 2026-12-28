@@ -331,6 +331,17 @@ REC_API u32 ai_time_to_next_step(CPU* c);
 REC_API u32 ai_share_aside(CPU* c);
 REC_API u32 ai_share_ahead(CPU* c);
 REC_API u32 ai_would_touch_body(CPU* c);
+REC_API void ai_choose_firing(CPU* c);
+REC_API void ai_press_to_fire(CPU* c);
+REC_API u32 ai_hits_from(CPU* c);
+REC_API u32 ai_can_hit(CPU* c);
+REC_API u32 ai_route_join_round(CPU* c);
+REC_API u32 ai_route_join_along(CPU* c);
+REC_API u32 ai_route_step_round(CPU* c);
+REC_API u32 ai_route_follow(CPU* c);
+REC_API u32 ai_route_shorter_way(CPU* c);
+REC_API u32 ai_route_place_of_point(CPU* c);
+REC_API u32 ai_route_next_of_round(CPU* c);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // its routines:

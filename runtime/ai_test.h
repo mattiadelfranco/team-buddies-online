@@ -65,4 +65,11 @@ inline u32 one_or_none(RoutineCase& test, const std::vector<u32>& things) {
     return things.empty() || test.chance(10) ? 0 : test.pick(things);
 }
 
+// From how far the computer attacks with it, and how near is too near
+inline void any_distances_of_weapon(RoutineCase& test, u32 held) {
+    const u32 kind = weapon::type(held), FARTHEST = 60000;
+    set(test, weapon_type::reach, kind, test.random(FARTHEST));
+    set(test, weapon_type::lock_least, kind, test.random(FARTHEST));
+}
+
 } // namespace ai_test

@@ -52,13 +52,20 @@ void round_of(CPU* c, u32 one, u32 dying) {
 }
 
 // `dying` says which flags tell that a unit's death has begun: a Buddy's removal is one, the others' is not
+//
+// The game's round keeps the list's address in s3, and by a fault of its own the computer's aim looks at that register
+// (GAME 800CDF60, ai_aim.cpp), so it is there in ours too.
 void round_of_list(CPU* c, u32 list, u32 first_unit, u32 unit_bytes, u32 dying) {
+    const u32 S3 = 19;
+    const u32 before = c->r[S3];
+    c->r[S3] = first_unit;
     u32 place = LIST_FIRST(list);
     while (place != LIST_END) {
         const u32 one = first_unit + place * unit_bytes;
         place = next_in(list, place);                // before its turn, which may free its place
         round_of(c, one, dying);
     }
+    c->r[S3] = before;
 }
 
 void bring_back_the_dead(CPU* c) {
