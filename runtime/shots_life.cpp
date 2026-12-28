@@ -47,7 +47,7 @@ u32 record_of(u32 number) {
 }
 
 bool list_is_full() {
-    return list::used(LIST) >= shot::PLACES;
+    return list::used(LIST) >= shots_most();
 }
 
 // ---- making
@@ -93,18 +93,18 @@ void give_back(CPU* c, u32 the_shot) {
 void stop_drawing(CPU* c, u32 the_shot) {
     const u32 model = shot::model(the_shot);
     if (model) {
-        const u32 figure = drawn::figure(model);
-        drawn::mesh.set(model, 0);
+        const u32 figure = drawn_thing::figure(model);
+        drawn_thing::mesh.set(model, 0);
         if (figure) {
             call_game(c, ROUTINE_FREE_FIGURE, figure);
-            drawn::figure.set(model, 0);
+            drawn_thing::figure.set(model, 0);
         }
         call_game(c, ROUTINE_FREE_DRAWN, model);
         shot::model.set(the_shot, 0);
     }
     const u32 trail = shot::trail(the_shot);
     if (trail) {
-        call_method(c, effect::routines(trail), END, trail, END_FOR_GOOD);
+        call_method(c, seen_effect::routines(trail), END, trail, END_FOR_GOOD);
         shot::trail.set(the_shot, 0);
     }
 }
@@ -128,11 +128,11 @@ void light_fuse(u32 the_shot, u32 type) {
     set_flag(shot::state, the_shot, waits_for_ground ? shot::HAS_FUSE : shot::HAS_FUSE | shot::FUSE_BURNS);
 }
 
-// One that gains speed is slowed so that it stops gaining after as many steps as the drag allows; the others have the
-// drag of their type.
+// For one that gains speed, the faster it may go the less the air slows it; the others have the drag of their type.
+// (The game stops with an error for one that gains speed and has no top speed: no weapon has such a shot.)
 s32 drag_of(u32 type) {
-    const s32 speed_gain = (s16)shot_type::speed_gain(type);
-    if (speed_gain) return std::min(ONE / speed_gain, ONE);
+    const s32 top_speed = shot_type::top_speed(type);
+    if (shot_type::speed_gain(type) && top_speed) return ONE / top_speed;
     return std::min<s32>(shot_type::drag(type), ONE);
 }
 

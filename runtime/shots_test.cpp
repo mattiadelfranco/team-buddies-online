@@ -13,9 +13,9 @@ constexpr u32 FIRST_VECTOR = 0, SECOND_VECTOR = 8, WRITTEN_VECTOR = 16;   // wit
 
 u32 place_in_list(u32 number) { return mem_read32(ra(0x8011A690u)) + number * shot::SIZE; }
 // the last three: the game takes places from the first on
-u32 made_up_shot() { return place_in_list(shot::PLACES - 3); }
-u32 made_up_type() { return place_in_list(shot::PLACES - 2); }
-u32 made_up_vectors() { return place_in_list(shot::PLACES - 1); }
+u32 made_up_shot() { return place_in_list(shots_most() - 3); }
+u32 made_up_type() { return place_in_list(shots_most() - 2); }
+u32 made_up_vectors() { return place_in_list(shots_most() - 1); }
 u32 made_up_model() { return made_up_vectors(); }
 
 // Mostly what a battle has, often one of those the code decides by (nothing, next to nothing), now and then any that fits
@@ -120,6 +120,7 @@ void any_place(RoutineCase& test) {
 void shot_to_launch(RoutineCase& test) {
     any_shot(test);
     const u32 type = made_up_type();
+    test.set16(shot_type::top_speed.at(type), 1 + test.random(1000));
     test.set16(shot_type::drag.at(type), test.random(2 * ONE));
     test.set16(shot_type::range.at(type), (u32)any_number(test, 4000));
     test.set16(shot_type::fuse.at(type), test.random(200));
@@ -143,9 +144,9 @@ void shot_to_end(RoutineCase& test) {
     test.set32(shot::thing.at(the_shot), shot::UNKNOWN);
     test.set32(shot::square.at(the_shot), 0);
     test.set32(shot::trail.at(the_shot), 0);
-    test.set16(shot::number.at(the_shot), test.random(shot::PLACES));
+    test.set16(shot::number.at(the_shot), test.random(shots_most()));
     test.set32(shot::model.at(the_shot), test.chance(50) ? model : 0);
-    test.set32(drawn::figure.at(model), 0);
+    test.set32(drawn_thing::figure.at(model), 0);
     test.set16(model + 8, test.random(4));         // its number in the list of what is drawn
     test.argument(1, test.random(4));
 }

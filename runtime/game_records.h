@@ -248,7 +248,7 @@ inline constexpr Field<u32> base_thing{312};      // -> what stands at the team'
 // What a weapon sends out, from when it is fired until it hits: a bullet, a rocket, a grenade, the puddle it leaves.
 // A direction or a share of something is a whole number, 4096 standing for one; y grows downward.
 namespace shot {
-inline constexpr u32 SIZE = 236, PLACES = 70;
+inline constexpr u32 SIZE = 236;                  // how many there may be: shots_most() (rec.h)
 inline constexpr Field<u32> thing{0};             // its number among all the things of the battle, UNKNOWN for one the battle does not know of
 inline constexpr u32 UNKNOWN = 0xFFFFFFFFu;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its kind: a shot, a blow, a blast
@@ -261,7 +261,7 @@ inline constexpr Field<s16> number{74};           // its own place in the list o
 inline constexpr Field<u32> body_flags{80};       // FALLS: gravity pulls it
 inline constexpr u32 FALLS = 4;
 inline constexpr Field<u32> square{84};           // -> the square of ground it is over, 0 for none
-inline constexpr Field<u32> model{100};           // -> what is drawn for it (drawn), 0 for one that is not seen
+inline constexpr Field<u32> model{100};           // -> what is drawn for it (drawn_thing), 0 for one that is not seen
 inline constexpr Field<u32> shape{120};           // what it hits with; SPHERE for all that are launched
 inline constexpr u32 SPHERE = 0;
 inline constexpr Field<u32> reach_squared{152};   // the sphere it hits with: its radius times itself
@@ -287,13 +287,13 @@ inline constexpr Field<u16> weapon{234};          // the number of the weapon th
 }
 
 // ------------------------------------------------------------------ what is drawn for a thing
-namespace drawn {
+namespace drawn_thing {
 inline constexpr Field<u32> mesh{0};
 inline constexpr Field<u32> figure{4};            // -> its animated figure, 0 for a thing that does not move by itself
 }
 
 // ------------------------------------------------------------------ an effect that is seen: smoke, a trail, sparks
-namespace effect {
+namespace seen_effect {
 inline constexpr Field<u32> routines{28};         // -> the table of the game's routines for its kind
 }
 
