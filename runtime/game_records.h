@@ -1864,7 +1864,8 @@ inline constexpr Field<u16> teams{4};              // so many teams were asked f
 inline constexpr Field<u16> map{6};                // the number of the battle's map
 inline constexpr Field<u32> screens{8};             // how the screen is shared out; ONE_VIEW: it is not
 inline constexpr u32 ONE_VIEW = 0;
-inline constexpr Field<u32> word_12{12};           // NONE: the units of a player alone begin as the level says
+inline constexpr Field<u32> word_12{12};           // NONE: the units of a player alone begin as the level says; else FIRST_TOYS
+inline constexpr u32 FIRST_TOYS = 41;              // and which choice of toys the crates make
 inline constexpr u32 NONE = ~0u;
 inline constexpr Field<u16> mission{16};           // the number of its mission script
 inline constexpr Field<s16> battle_type{18};
@@ -1886,8 +1887,14 @@ inline constexpr Field<u16> map_of_result{88};     // the results are about this
 inline constexpr Field<u16> end_text{90};         // of the way it ended,
 inline constexpr Field<u16> prize_text{92};       // of what winning opened, and of what a bonus goal opened
 inline constexpr Field<u16> bonus_prize_text{94};
-inline constexpr Field<u16> chosen_map{102};       // the row of BATTLE SELECT's maps the players chose, a custom level's too
+inline constexpr Field<u16> chosen_type{100};      // what the players chose, each as the row of its list on BATTLE SELECT: the type,
+inline constexpr Field<u16> chosen_map{102};       // the map, a custom level's too,
+inline constexpr Field<u16> chosen_toys{104};      // what the crates make,
+inline constexpr Field<u16> chosen_length{106};    // and how long it goes on
 inline constexpr Field<u32> versus{108};          // not 0: teams that players set up; 0: a mission of the story
+inline constexpr Fields<u8> played_by{112, 4};     // whose each of the first four teams is: 0 no one's, 1 the computer's, 2 a player's
+inline constexpr Fields<u8> pads{120, 4};          // the place of each player's pad, NO_PAD: there is none
+inline constexpr u8 NO_PAD = 40;
 }
 
 // ------------------------------------------------------------------ the end of a battle
