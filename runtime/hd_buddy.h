@@ -1,5 +1,6 @@
 // hd_buddy.h - trial of the HD look (TB_HD_BUDDIES=0 leaves the game's own): the buddies, drawn by hd_buddy.cpp
 #pragma once
+#include "buddy_skin.h"
 #include "hd_kept.h"
 #include <cmath>
 #include <string>
@@ -31,6 +32,7 @@ u32 hd_buddy_ridden();                           // the vehicle being drawn when
 int hd_buddy_weapon(u32 object);                 // the number of the weapon that unit holds, -1: not a unit, or none
 bool hd_buddy_in_battle(u32 object);              // it is one of the battle's units, not a character of a map or a mission
 u32 hd_buddy_look(const std::string& name);      // a kind of Buddy by its name in docs/TBBUDDY_FORMAT.md: a bit for each HdBuddy::look it has, 0: none
+int hd_buddy_mood(const std::string& name);       // an expression by its name there: HdBuddy::mood, -1: none
 int hd_buddy_group();                            // HdBuddy::group of the unit being drawn, 0: none, or it is in a vehicle, whose sides are among its parts
 HdBuddy hd_buddy_part(u32 hash);                 // what a model is in it; NONE: the game draws it
 // A body kept in the graphics card's memory (hd_card.h), one for each look with each face: a line around it, then what is painted.
@@ -40,6 +42,7 @@ struct HdBodyShape { std::vector<HdBodyPoint> points; std::vector<u16> corners; 
 struct HdBody { HdBodySeen seen; size_t at; float x0, y0, x1, y1; }; // at: before that run of the rest; within it on the screen
 int hd_buddy_pic(const HdBuddy& b);              // which of the bodies, -1: it is no body
 const HdBodyShape& hd_buddy_shape(int pic);
+int hd_buddy_pieces(const BuddyTile& t);         // how many a pack's area is cut into on the body
 void hd_buddy_ahead(); // all of them, on a thread of its own while the game starts: some take 4 ms
 // in the order it is drawn. body: not among them if the card can draw it (true, and *body says how)
 bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body = nullptr);

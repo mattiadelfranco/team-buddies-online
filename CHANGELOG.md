@@ -20,7 +20,9 @@
   this version.
 - **Buddy packs** (`.tbbuddy`, docs/TBBUDDY_FORMAT.md): a file with animations of your own for how Buddies stand, walk, jump, kick or
   celebrate, for all kinds or some, seen with the **HD graphics** (`buddy_pack` in `teambuddies.ini`). They change the picture only, on
-  your PC: battles play out the same, also online. No page in the launcher yet.
+  your PC: battles play out the same, also online. No page in the launcher yet. A pack can also give a kind of Buddy a **look of its
+  own**: a PNG for its clothes, which keep each team's colour where the picture says so, others for its expressions, and what it wears
+  (`tools/tbbuddy_pack.py --template` writes a picture to start from).
 
 ### Changed
 - **Discord status**: it says *Team Buddies Online*, starts when the launcher opens and tells an online room, Offline Battle and Story

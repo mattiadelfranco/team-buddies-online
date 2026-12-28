@@ -1,20 +1,28 @@
 #!/usr/bin/env python3
 """Packs and checks Buddy packs (.tbbuddy, docs/TBBUDDY_FORMAT.md) for the PC port.
 
-  tbbuddy_pack.py FOLDER OUT.tbbuddy     pack FOLDER's manifest.json and animations.json
+  tbbuddy_pack.py FOLDER OUT.tbbuddy     pack FOLDER's manifest.json, animations.json, skins.json and its pictures
   tbbuddy_pack.py --check FILE.tbbuddy   read one back and say what it has
+  tbbuddy_pack.py --template KIND[:EXPRESSION] OUT.png   the port's own picture of a kind of Buddy, to paint over: its
+                                         clothes, with a hole where the face shows through; or one of its expressions
 
 The checks are those of runtime/buddy_pack.cpp.
 """
 import json
+import os
+import re
+import struct
 import sys
 import zipfile
+import zlib
 
 MAX_BYTES, ANIMATIONS, KEYS, LENGTH, MOVE, TURN = 1 << 20, 64, 64, 1500, 1000, 720
 PARTS = ("body", "right_hand", "left_hand", "right_foot", "left_foot")
 MOVES = ("still", "walk", "idle", "lookout", "jump", "kick", "order", "brake", "celebrate", "victory", "defeat")
 BUDDIES = ("trooper", "commando", "ninja", "medic", "stealth", "super", "cyborg", "eskimo", "legionnaire", "farmer", "shepherd",
            "yeti", "lifeguard", "tarzan", "hiker", "hostage", "scientist", "alien")
+EXPRESSIONS = ("calm", "smirk", "happy", "focus", "angry", "scream", "pain", "sad", "worry", "laugh", "cold", "effort", "sleep", "ko",
+               "calm_blink", "smirk_blink", "happy_blink", "focus_blink")
 
 
 def number(value, low, high):
@@ -44,10 +52,64 @@ def check_part(keys, length, of):
                 raise ValueError('%s: "%s" must be three numbers from -%d to %d' % (of, name, most, most))
 
 
-def check(manifest, animations):
-    """Raises ValueError for a pack the game would refuse."""
+def check_buddies(who, of):
+    if not isinstance(who, list) or not who:
+        raise ValueError('%s: "buddies" must be a list of kinds of Buddy' % of)
+    for name in who:
+        if name not in BUDDIES:
+            raise ValueError('%s: no kind of Buddy "%s"' % (of, name))
+
+
+def check_picture(name, pictures, of):
+    data = pictures.get(name) if isinstance(name, str) else None
+    if data is None:
+        raise ValueError('%s: no picture "%s" in the pack' % (of, name))
+    ok = len(data) > 33 and data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR"
+    if ok:
+        w, h, depth, kind, _, _, lace = struct.unpack(">IIBBBBB", data[16:29])
+        ok = w in (256, 512, 1024, 2048) and h == w // 2 and not lace and kind in (0, 2, 3, 4, 6) and (depth == 8 or (kind == 3 and depth in (1, 2, 4)))
+    if not ok:
+        raise ValueError("%s: %s must be a PNG of 256x128, 512x256, 1024x512 or 2048x1024, 8 bits a channel, not interlaced" % (of, name))
+
+
+def check_skins(skins, pictures):
+    if not isinstance(skins, list) or not 1 <= len(skins) <= 32:
+        raise ValueError("skins.json is not a list of 1 to 32 skins")
+    done = set()
+    for i, skin in enumerate(skins):
+        of = "skin %d" % (i + 1)
+        fields(skin, ("buddies", "picture", "expressions", "worn"), of)
+        who = skin.get("buddies")
+        check_buddies(who, of)
+        if done & set(who):
+            raise ValueError("%s: a kind of Buddy has two skins" % of)
+        done |= set(who)
+        if len(skin) < 2:
+            raise ValueError("%s changes nothing" % of)
+        if "picture" in skin:
+            check_picture(skin["picture"], pictures, of)
+        moods = skin.get("expressions", {"calm": None})
+        if not isinstance(moods, dict) or not moods:
+            raise ValueError('%s: "expressions" must be an object of pictures' % of)
+        for name, picture in moods.items():
+            if name not in EXPRESSIONS:
+                raise ValueError('%s: no expression "%s"' % (of, name))
+            if "expressions" in skin:
+                check_picture(picture, pictures, of)
+        if not isinstance(skin.get("worn", True), bool) and skin["worn"] not in BUDDIES:
+            raise ValueError('%s: "worn" must be true, false or a kind of Buddy' % of)
+
+
+def check(manifest, animations=None, skins=None, pictures=None):
+    """Raises ValueError for a pack the game would refuse. None: the pack has no such file."""
     if not isinstance(manifest, dict) or manifest.get("format") != 1:
         raise ValueError("a format this version does not read")
+    if animations is None and skins is None:
+        raise ValueError("no animations.json and no skins.json")
+    if skins is not None:
+        check_skins(skins, pictures or {})
+    if animations is None:
+        return
     if not isinstance(animations, list) or not 1 <= len(animations) <= ANIMATIONS:
         raise ValueError("animations.json must have 1 to %d animations" % ANIMATIONS)
     for i, animation in enumerate(animations):
@@ -55,12 +117,7 @@ def check(manifest, animations):
         fields(animation, ("buddies", "for", "length", "loop", "parts"), of)
         if animation.get("for") not in MOVES:
             raise ValueError('%s: "for" must name one of the moves' % of)
-        who = animation.get("buddies", ["trooper"])
-        if not isinstance(who, list) or not who:
-            raise ValueError('%s: "buddies" must be a list of kinds of Buddy' % of)
-        for name in who:
-            if name not in BUDDIES:
-                raise ValueError('%s: no kind of Buddy "%s"' % (of, name))
+        check_buddies(animation.get("buddies", ["trooper"]), of)
         if not number(animation.get("length"), 1, LENGTH):
             raise ValueError('%s: "length" must be a number from 1 to %d' % (of, LENGTH))
         if not isinstance(animation.get("loop", True), bool):
@@ -75,33 +132,108 @@ def check(manifest, animations):
 
 
 def read(path):
+    """A pack's manifest, animations, skins (None: not in it) and pictures by name."""
     with open(path, "rb") as f:
         if len(f.read(MAX_BYTES + 1)) > MAX_BYTES:
             raise ValueError("larger than 1 MB")
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
-        if "manifest.json" not in names or "animations.json" not in names:
-            raise ValueError("no manifest.json or no animations.json")
-        if any(z.getinfo(n).file_size > MAX_BYTES for n in names):
-            raise ValueError("a file in it is too big")
-        return json.loads(z.read("manifest.json")), json.loads(z.read("animations.json"))
+        if sum(z.getinfo(n).file_size for n in names) > MAX_BYTES:
+            raise ValueError("larger than 1 MB once unpacked")
+        have = lambda n: json.loads(z.read(n)) if n in names else None
+        return have("manifest.json"), have("animations.json"), have("skins.json"), {n: z.read(n) for n in names if n.endswith(".png")}
+
+
+def read_folder(path):
+    def have(name):
+        if not os.path.exists(os.path.join(path, name)):
+            return None
+        with open(os.path.join(path, name), encoding="utf-8") as f:
+            return json.load(f)
+    pictures = {}
+    for name in sorted(os.listdir(path)):
+        if name.endswith(".png"):
+            with open(os.path.join(path, name), "rb") as f:
+                pictures[name] = f.read()
+    return have("manifest.json"), have("animations.json"), have("skins.json"), pictures
+
+
+# ---- templates: the port's own drawings, from runtime/hd_buddy_shapes.inc
+TEAM, TEAM_DARK, FACE = 0x1000000, 0x2000000, 0x4000000
+
+
+def shapes():
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "hd_buddy_shapes.inc"), encoding="utf-8") as f:
+        text = f.read()
+    body = lambda name: re.search(re.escape(name) + r"\[[^=]*\] = \{(.*?)\};", text, re.S).group(1)
+    numbers = lambda name: [int(v) for v in re.findall(r"\d+", body(name))]
+    records = lambda name: [[int(v, 0) for v in r.split(",")] for r in re.findall(r"\{([^{}]+)\}", body(name))]
+    return numbers("OP_P"), numbers("OP_I"), records("OPS"), numbers("PIC_OPS"), records("PICS")
+
+
+def template(kind, expression=None, wide=1024):
+    """Rows of (r, g, b, a): what all of a kind's expressions have in common, or what one has of its own."""
+    points, index, ops, order, pics = shapes()
+    at = 0 if kind == "trooper" else BUDDIES.index(kind) + 1  # after the trooper comes the hurt one, which has no name of its own
+    moods = [order[a:a + n] for a, n in pics[at * len(EXPRESSIONS):(at + 1) * len(EXPRESSIONS)]]
+    common = set(moods[0]).intersection(*moods) | {o for m in moods for o in m if ops[o][0] >= FACE}  # the skin: a cold one has its own
+    paint = [o for o in moods[EXPRESSIONS.index(expression or "calm")] if (o in common) != bool(expression)]
+    rows = [[(0, 0, 0, 0)] * wide for _ in range(wide // 2)]
+    for o in paint:
+        colour, p, _, i, n = ops[o]
+        rgba = {TEAM: (255, 0, 255, 255), TEAM_DARK: (128, 0, 128, 255), 0x3000000: (247, 220, 0, 255)}.get(colour, (colour >> 16 & 255, colour >> 8 & 255, colour & 255, 255))
+        if colour >= FACE:
+            rgba = (0, 0, 0, 0)
+        for t in range(i, i + n, 3):
+            c = [(points[(p + k) * 2] * wide / 16384, points[(p + k) * 2 + 1] * wide / 16384) for k in index[t:t + 3]]
+            for y in range(max(0, int(min(q[1] for q in c))), min(wide // 2, int(max(q[1] for q in c)) + 1)):
+                xs = []
+                for (ax, ay), (bx, by) in zip(c, c[1:] + c[:1]):
+                    if (ay <= y + .5) != (by <= y + .5):
+                        xs.append(ax + (bx - ax) * (y + .5 - ay) / (by - ay))
+                if len(xs) == 2:
+                    a, b = max(0, int(min(xs) + .5)), min(wide, int(max(xs) + .5))
+                    if b > a:
+                        rows[y][a:b] = [rgba] * (b - a)
+    return rows
+
+
+def png(rows):
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    head = struct.pack(">IIBBBBB", len(rows[0]), len(rows), 8, 6, 0, 0, 0)
+    raw = b"".join(b"\0" + bytes(v for p in row for v in p) for row in rows)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
 
 
 def main(argv):
     if len(argv) == 3 and argv[1] == "--check":
-        manifest, animations = read(argv[2])
-        check(manifest, animations)
-        print('"%s": %d animations (%s)' % (manifest.get("name", ""), len(animations), ", ".join(a["for"] for a in animations)))
+        manifest, animations, skins, pictures = read(argv[2])
+        check(manifest, animations, skins, pictures)
+        print('"%s": %d animations (%s), %d skins (%s)' % (manifest.get("name", ""), len(animations or []), ", ".join(a["for"] for a in animations or []),
+                                                          len(skins or []), ", ".join(b for s in skins or [] for b in s["buddies"])))
+        return 0
+    if len(argv) == 4 and argv[1] == "--template":
+        kind, _, expression = argv[2].partition(":")
+        if kind not in BUDDIES or (expression and expression not in EXPRESSIONS):
+            raise ValueError("kinds: %s; expressions: %s" % (", ".join(BUDDIES), ", ".join(EXPRESSIONS)))
+        data = png(template(kind, expression))
+        with open(argv[3], "wb") as f:
+            f.write(data)
+        print("wrote", argv[3])
         return 0
     if len(argv) == 3:
-        with open(argv[1] + "/manifest.json", encoding="utf-8") as f:
-            manifest = json.load(f)
-        with open(argv[1] + "/animations.json", encoding="utf-8") as f:
-            animations = json.load(f)
-        check(manifest, animations)
+        manifest, animations, skins, pictures = read_folder(argv[1])
+        check(manifest, animations, skins, pictures)
         with zipfile.ZipFile(argv[2], "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=1))
-            z.writestr("animations.json", json.dumps(animations, indent=1))
+            if animations is not None:
+                z.writestr("animations.json", json.dumps(animations, indent=1))
+            if skins is not None:
+                z.writestr("skins.json", json.dumps(skins, indent=1))
+                used = {s.get("picture") for s in skins} | {p for s in skins for p in s.get("expressions", {}).values()}
+                for name in sorted(used - {None}):
+                    z.writestr(name, pictures[name])
+        read(argv[2])
         print("wrote", argv[2])
         return 0
     print(__doc__)

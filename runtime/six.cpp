@@ -27,7 +27,7 @@
 // The menus before the match know four players; six_humans makes the match one of all the session's players,
 // a team each.
 // A battle's most buddies a team (g_team_max): 4 in the game, up to 6 here, the places a team has for its members. The
-// battle's own choice (team_max_pick: the launcher's), else the custom level's ("buddies"), else 4. With 5 or 6 the units
+// battle's own choice (battle_pick: the launcher's), else the custom level's ("buddies"), else 4. With 5 or 6 the units
 // move to MORE_UNITS (rec.h), with any number of teams; with 4 the game runs as it was written.
 //
 // A custom level made from a map for two teams, with 3 or 4 bases (six_hill_level, six_hill; g_six stays off): its teams 3
@@ -54,6 +54,7 @@ static const bool s_env = [] { const char* e = getenv("TB_SIX"); return e && *e 
 bool g_six = s_env;
 int g_six_pick[2] = {-1, -1};
 s32 g_team_max = 4;
+s32 g_battle_more = 0;
 extern u64 g_dbg_frames;
 
 namespace {
@@ -69,7 +70,7 @@ const u32 OBJECTS = ra(0x800BB40Cu), OBJECT_COUNT = ra(0x800BE000u), OBJECT_SIZE
 const u32 BASE = ra(0x801166A0u), BASE_SIZE = 328;
 const u32 HEIGHTS = ra(0x800BB3E4u);   // the ground's vertices: 65 x 65, 8 bytes each, s16 +0 height
 const u32 UNITS = ra(0x8010C230u);   // the list of units (buddies and ghosts): u32 +4 in use
-int s_team_max = 0, s_team_max_map = -1;   // team_max_pick: 0 none
+int s_team_max = 0, s_team_max_map = -1;   // battle_pick: 0 none
 const u32 GHOSTS = ra(0x8004AA6Cu);  // the battle's GHOSTS (a Death Match's lives, 0 = OFF), as BATTLE SELECT's START set it
 const u32 ZONES = 0x8000C400u, ZONES_SIZE = 0x800, CRATES = 0x8000CC00u, CRATES_ROW = 40, MAX_ZONES = 16;
 const int PAD_OF[6] = {0, 4, 1, 2, 3, 5};   // test harness: player -> pad slot (players 1 and 2 keep the real pads)
@@ -344,6 +345,7 @@ int six_colour(u32 used, int want, int dir) {
 void six_session(int players) {
     g_six_pick[0] = g_six_pick[1] = -1;
     s_team_max = 0;
+    g_battle_more = 0;
     s_session = players >= 5 && players <= 6 ? players : 0;
     if (players > 0) s_mixed_next = 0;
     s_mixed = s_mixed_next;
@@ -363,13 +365,15 @@ void six_offline(int teams) {
 int six_mixed_teams() { return s_mixed; }
 
 // online_menu.cpp, from the menus: the launcher's battle on BATTLE SELECT's map `map` has at most `most` buddies a team, 4 to
-// 6 (0: the map's own). It counts while that map is picked: team_max_menu, every frame of the menus (-1: not in BATTLE
+// 6 (0: the map's own), and the extended limits or not. Both count while that map is picked: battle_menu, every frame of the menus (-1: not in BATTLE
 // SELECT but on the main menu, the way to a story mission). Online every machine does both on the same frame.
-void team_max_pick(int map, int most) {
+void battle_pick(int map, int most, bool more) {
     s_team_max = most >= 4 && most <= 6 ? most : 0;
     s_team_max_map = map;
+    if (more && !g_battle_more) plog("six: the next battle has the extended limits\n");
+    g_battle_more = more;
 }
-void team_max_menu(int map) { if (map != s_team_max_map) s_team_max = 0; }
+void battle_menu(int map) { if (map != s_team_max_map) s_team_max = g_battle_more = 0; }
 // GAME 800E4230: the battle's lists of units are about to be made (1), or unmade (0) where they were made
 void team_max_battle(u32 begins) {
     if (!begins) return;

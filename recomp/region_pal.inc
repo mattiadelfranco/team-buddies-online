@@ -423,6 +423,7 @@ static Patch k_patches[] = {
     {"GAME", 0x800D58A8u, nullptr, "if (big_pad_red(c->r[3])) c->r[5] = 0;"},
     {"GAME", 0x800CA464u, nullptr, "c->r[5] = big_pad_known(c->r[5]);"},
     {"GAME", 0x800CA688u, nullptr, "c->r[5] = big_pad_weapon(c->r[5]);"},
+#include "powerup.inc"
     {"ENG", 0x80055678u, "c->r[2]", "big_pad_toy(c->r[2])"},
     // the map's size in the place of the game's 64 x 64 (runtime/map_size.cpp)
 #include "map_size.inc"
