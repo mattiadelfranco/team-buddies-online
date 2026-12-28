@@ -2058,9 +2058,7 @@ namespace options {
 inline constexpr Field<u16> language{0};
 inline constexpr Field<s16> other_music{100};     // not 0: the battles' songs come from the second file of them
 inline constexpr Fields<u16> team_colours{102, 4}; // the teams as TEAM SELECT had them last: their colours,
-inline constexpr Fields<u8> team_names{110, 4, 13}; // the first letter of each name, which ends with a 0,
 inline constexpr Fields<u8> team_stars{162, 4};    // and how strong they are
-inline constexpr u32 NAME_BYTES = 13;
 }
 
 // Which teams the results show as winners, from the fifth on elsewhere (shown_winner_place, rec.h); then how it ended
