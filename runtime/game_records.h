@@ -55,7 +55,8 @@ inline constexpr u32 NOT_LINKED = ~0u;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its type
 // some of their numbers in it: KIND answers with a ThingKind, SORT with the Sort the computer goes by
 enum Routine : u32 { KIND = 3, SORT = 4, POINTED_OUT = 8, HIDDEN_FROM = 12 };   // POINTED_OUT: an order is about it, it blinks
-enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, GHOST = 7, ANIMAL = 8, STRUCTURE = 6, BUILT = 10, PAD = 11 };   // STRUCTURE: some of the scenery
+// STRUCTURE is some of the scenery
+enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, ITEM = 5, STRUCTURE = 6, GHOST = 7, ANIMAL = 8, BUILT = 10, PAD = 11 };
 inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
 inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
@@ -604,6 +605,8 @@ inline constexpr u32 SIZE = 140, CATEGORIES = 12;
 inline constexpr Field<u16> poses{0};             // the pose file of its moves, by its place among those in memory
 inline constexpr Field<u16> flags{2};             // the sort of body they are for, and
 inline constexpr u32 MOVES_OF_THE_FIRST = 8;      // it has no moves of its own but those of type 1
+inline constexpr u32 ANIMAL_BODY = 1, OTHER_BODY = 2, BUDDY_BODY = 4;   // the sorts
+inline u32 body_sort(u32 moves) { return flags(moves) & ~MOVES_OF_THE_FIRST; }
 inline constexpr u32 GAIT_SORTS = 2;
 inline constexpr Fields<u32> gaits{4, GAIT_SORTS};   // -> the first gait of each of two sorts, 0 none,
 inline constexpr Fields<u32> last_gait{12, GAIT_SORTS};   // and the last one
