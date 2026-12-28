@@ -13,6 +13,7 @@
 // The rules see all of this: it draws numbers by chance and its order counts. The records are in game_records.h (thing,
 // unit, tunnel).
 #pragma once
+#include "game/battle/maths/calculations.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
@@ -49,10 +50,7 @@ inline s32 ground_height(CPU* c, u32 place) { return (s32)call_game(c, ROUTINE_G
 
 // A direction over the ground, 4096 long
 struct Direction { s32 x, z; };
-inline Direction direction_at(u32 angle) {
-    const u32 table = ra(0x80014E9Cu) + (angle & ANGLE_MASK) * 4;     // two numbers for each angle
-    return {(s16)mem_read16(table), (s16)mem_read16(table + 2)};
-}
+inline Direction direction_at(u32 angle) { return {maths::sine((s32)angle), maths::cosine((s32)angle)}; }
 
 inline void add_to(const Field<s16>& field, u32 record, s32 more) { field.set(record, (s16)(field(record) + more)); }
 

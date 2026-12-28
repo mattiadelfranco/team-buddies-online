@@ -39,8 +39,8 @@ inline void clear_flag(const Field<u32>& flags, u32 record, u32 flag) { flags.se
 
 // ---- directions and angles (shots_motion.cpp). A direction is 4096 long, a turn is 4096 to a round
 constexpr s32 ONE = 4096;
-s32 sine(s32 angle);
-s32 cosine(s32 angle);
+using maths::cosine;
+using maths::sine;
 s32 along(const Vector& v, const Vector& direction);   // the length of v along a direction
 Vector turned_around(const Vector& v, s32 angle);      // as seen from above
 Vector scaled(const Vector& v, s32 share);

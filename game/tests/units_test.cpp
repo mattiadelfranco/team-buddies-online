@@ -1,5 +1,6 @@
 // units_test.cpp - test harness: the cases on which the routines of units.cpp and unit_*.cpp are compared with the game's own
 // (routine_test.h). Each takes a unit of the battle and draws at random what the routine reads.
+#include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
 #include "game/battle/memory/game_records.h"
@@ -242,8 +243,8 @@ void aiming_unit(RoutineCase& test) {
     const u32 buddy = g_cpu.r[4];
     test.argument(1, test.random(2));
     const s32 tilt = test.random_between(-900, 900);
-    const u32 sine_and_cosine = mem_read32(ra(0x80014E9Cu) + ((u32)tilt & 4095) * 4);
-    test.set32(unit::tilt_sine.at(buddy), sine_and_cosine);
+    set(test, unit::tilt_sine, buddy, maths::sine(tilt));
+    set(test, unit::tilt_cosine, buddy, maths::cosine(tilt));
     if (test.chance(10)) set_any(test, unit::tilt_sine, buddy, 4096);
     set(test, unit_type::aim_quickness, unit::type(buddy), test.random(8192));
     set(test, unit_type::aim_freedom, unit::type(buddy), test.random(8192));

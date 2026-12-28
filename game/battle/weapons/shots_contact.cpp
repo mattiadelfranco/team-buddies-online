@@ -5,6 +5,7 @@
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
 #include "shots.h"
+#include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
 #include <cstdlib>
@@ -26,7 +27,6 @@ const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);  // (a body)
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
 const u32 ROUTINE_MAKE_SPARK = ra(0x80087574u);   // (a small effect, from where, to where, its size, ...)
 const u32 ROUTINE_SHOW = ra(0x80084868u);         // (which of the ready-made effects, -> a place, -> a direction or 0)
-const u32 SINE_AND_COSINE = ra(0x80014E9Cu);      // for each of 4096 angles two s16, 4096 = 1
 
 constexpr u32 ONE_TURN_MASK = 4095;
 
@@ -147,14 +147,14 @@ void fall(CPU* c, u32 puddle) {
 
 // Where the next flame is, at random within the puddle: written on the stack. out: its address
 u32 place_for_flame(CPU* c, u32 puddle, const PlaceWords& middle) {
-    const u32 direction = SINE_AND_COSINE + (random_number() & ONE_TURN_MASK) * 4;
+    const s32 direction = (s32)(random_number() & ONE_TURN_MASK);
     const s32 radius = (s32)call_game(c, ROUTINE_BODY_RADIUS, puddle + thing::BODY);
     const s32 away = radius * (s32)(random_number() & ONE_TURN_MASK) >> 12;
     const u32 at = c->r[29] - SCRATCH;
     write_words(at, middle);
     const Vector from = vector_at(at);
-    write_vector(at, {from.x + (away * (s16)mem_read16(direction) >> 12), from.y,
-                      from.z + (away * (s16)mem_read16(direction + 2) >> 12)});
+    write_vector(at, {from.x + (away * maths::sine(direction) >> 12), from.y,
+                      from.z + (away * maths::cosine(direction) >> 12)});
     return at;
 }
 
