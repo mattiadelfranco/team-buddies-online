@@ -20,4 +20,15 @@
     PHYSICS(0x80081BE0u, body_make_single),
     PHYSICS(0x80081BE8u, bodies_follow),
     PHYSICS(0x80081CDCu, bodies_follow_turned),
+    // whether two bodies touch, by their shapes (physics_touch.cpp, physics_touch_boxes.cpp, physics_touch_line.cpp)
+    PHYSICS(0x8007CC2Cu, ball_and_ball),
+    PHYSICS(0x8007F7BCu, ball_and_pillar),
+    PHYSICS(0x8007FA10u, ball_and_box),
+    PHYSICS(0x8007D0C8u, ball_and_line),
+    PHYSICS(0x8007CCD0u, pillar_and_pillar),
+    PHYSICS(0x8007DFC0u, pillar_and_box),
+    PHYSICS(0x8007FCB8u, pillar_and_line),
+    PHYSICS(0x8007D318u, line_and_box),
+    PHYSICS(0x8007E664u, box_and_box),
+    PHYSICS(0x80080DE0u, line_meets_body),
 #undef PHYSICS
