@@ -4,9 +4,10 @@
 // both must hold the same battle. Nothing here runs unless one of these is set:
 //
 //   TB_DRAW_WRITES=FILE  which places of RAM each of the two routines changes (a table, written anew every 100 steps)
-//   TB_DRAW_SKIP=WHAT[,STEP]  leaves a routine out from that step of the rules on: "scene", "hud" or "both". With
-//                        tools/same_run.py GAME GAME DISC --env-b TB_DRAW_SKIP=scene the rules say themselves whether
-//                        they miss it.
+//   TB_DRAW_SKIP=WHAT[,STEP]  leaves a routine out from that step of the rules on: "scene", "scene-bare", "hud" or
+//                        "both". With tools/same_run.py GAME GAME DISC --env-b TB_DRAW_SKIP=scene the rules say
+//                        themselves whether they miss it. "scene" still finds the blocks in view, which the rules need
+//                        (view_blocks.cpp); "scene-bare" and "both" leave out that too.
 #include "psx.h"
 #include "region.h"
 #include <map>
@@ -99,7 +100,11 @@ void write_report(const char* path) {
 }
 
 // ---------------------------------------------------------------- a routine left out
-struct Skip { bool left_out[ROUTINE_COUNT] = {}; u32 from_step = 0; };
+struct Skip {
+    bool left_out[ROUTINE_COUNT] = {};
+    bool finds_blocks = false;   // in place of the scene
+    u32 from_step = 0;
+};
 
 Skip read_skip() {
     Skip skip;
@@ -109,9 +114,10 @@ Skip read_skip() {
     const size_t comma = all.find(',');
     const std::string what = all.substr(0, comma);
     if (comma != std::string::npos) skip.from_step = (u32)strtoul(all.c_str() + comma + 1, nullptr, 10);
-    skip.left_out[ROUTINE_SCENE] = what == "scene" || what == "both";
+    skip.finds_blocks = what == "scene";
+    skip.left_out[ROUTINE_SCENE] = skip.finds_blocks || what == "scene-bare" || what == "both";
     skip.left_out[ROUTINE_HUD] = what == "hud" || what == "both";
-    plog("draw probe: scene %s, hud %s from step %u on\n", skip.left_out[ROUTINE_SCENE] ? "left out" : "drawn", skip.left_out[ROUTINE_HUD] ? "left out" : "drawn", skip.from_step);
+    plog("draw probe: scene %s, hud %s from step %u on\n", skip.finds_blocks ? "left out but for the blocks in view" : skip.left_out[ROUTINE_SCENE] ? "left out" : "drawn", skip.left_out[ROUTINE_HUD] ? "left out" : "drawn", skip.from_step);
     return skip;
 }
 
@@ -132,7 +138,10 @@ void draw_probe_call(CPU* c, u32 address, void (*routine)(CPU*)) {
     static const Skip skip = read_skip();
     if (address != SCENE && address != HUD) { routine(c); return; }
     const Routine which = address == SCENE ? ROUTINE_SCENE : ROUTINE_HUD;
-    if (skip.left_out[which] && s_step >= skip.from_step) return;
+    if (skip.left_out[which] && s_step >= skip.from_step) {
+        if (which == ROUTINE_SCENE && skip.finds_blocks) view_blocks_only(c);
+        return;
+    }
     if (!writes_path()) { routine(c); return; }
     static Before before;
     remember(before);
