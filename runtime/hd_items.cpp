@@ -3,6 +3,7 @@
 // sprite where one id has another picture on some maps. Drawn in a square of 100 as SVG paths, in plain
 // colours inside black ink like the other icons (hud_hd.cpp); a mega version has the same picture in a white rim.
 #include "hud_hd.h"
+#include "weapon_set.h"
 #include <cstring>
 #include <utility>
 
@@ -148,6 +149,11 @@ bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool 
 }
 
 bool hd_item(VecPic& p, int toy, const char* sprite, u32 crc, float x, float y, float size, int team) {
+    int side = 0;
+    if (const u32* own = weapon_set_toy_picture(toy, side)) {   // the picture a weapon set gives this toy
+        vec_image(p, own, side, side, x, y, size, size);
+        return true;
+    }
     if (toy == 91) { // two pictures, two names
         if (sprite && !strncmp(sprite, "ANKH", 4)) return hd_picture(p, "ankh", x, y, size);
         hd_icon(p, HD_BUDDY, x, y, size, team);

@@ -342,6 +342,16 @@ inline constexpr Field<u32> kind{4};              // 1 a vehicle, 2 a weapon, 3 
 inline constexpr Field<u32> number{8};            // which one of that kind
 }
 
+// ------------------------------------------------------------------ a weapon, and one in a Buddy's hands
+// A weapon as the battle made it from a row of the disc's WEAPONS.BIN (GAME 801044B4): one for each kind the battle
+// has. What a Buddy holds (unit::in_hand) is a thing of its own, which points at the weapon it is.
+namespace weapon {
+inline constexpr Field<u16> number{6};            // which weapon of the game's table, 0 to 88
+}
+namespace held_thing {
+inline constexpr Field<u32> weapon{192};          // -> the weapon (namespace weapon) this thing in a hand is
+}
+
 // ------------------------------------------------------------------ a stacking pad
 // The square by a team's base where its crates are stacked into things: 3 x 3 places, 3 high.
 namespace pad {
