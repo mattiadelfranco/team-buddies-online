@@ -59,7 +59,7 @@ void any_numbers_of_vehicle(RoutineCase& test, u32 its_vehicle, u32 buddy, const
     for (u32 seat = 0; seat < vehicle::seats.count; seat++)
         test.set32(its_vehicle + vehicle::seats.offset + 4 * seat, test.chance(20) ? test.pick(units) : 0);
     const u32 kind = vehicle::type(its_vehicle);
-    set(test, vehicle_type::shot_sound, kind, (u32)test.random_between(-1, 1));
+    set(test, vehicle_type::gun_part, kind, (u32)test.random_between(-1, 1));
     set(test, vehicle_type::gunner_seat, kind, test.random(3));
     set(test, vehicle_type::most_crates, kind, test.chance(20) ? 0 : test.random(500));
 }

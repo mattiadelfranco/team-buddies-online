@@ -475,6 +475,22 @@ REC_API u32 taken_seats(CPU* c);
 REC_API u32 empty_seats(CPU* c);
 REC_API u32 hidden_from(CPU* c);
 REC_API u32 friction(CPU* c);
+// vehicles_seats.cpp
+REC_API void seat_taken(CPU* c);
+REC_API void seat_left(CPU* c);
+REC_API void place_seats(CPU* c);
+REC_API void place_riders(CPU* c);
+REC_API u32 half_round(CPU* c);
+REC_API u32 can_look(CPU* c);
+REC_API u32 pick_up(CPU* c);
+REC_API void drop_crates(CPU* c);
+// vehicles_guns.cpp
+REC_API void step_gun(CPU* c);
+REC_API void begin_to_shoot(CPU* c);
+REC_API void stop_shooting(CPU* c);
+REC_API void step_weapons(CPU* c);
+REC_API void step_sounds(CPU* c);
+REC_API void sound_of_turning(CPU* c);
 }
 
 // OURS_TEAMS: a team's members, score and what the screen says of them

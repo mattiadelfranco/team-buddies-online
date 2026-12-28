@@ -307,7 +307,7 @@ Answer sits_at_the_gun(const Asker& me) {
     const u32 its_vehicle = me.vehicle();
     if (!its_vehicle) return 0;
     const u32 kind = vehicle::type(its_vehicle);
-    if (vehicle_type::shot_sound(kind) < 0) return 2;
+    if (vehicle_type::gun_part(kind) < 0) return 2;
     const s32 seat = (s32)call(me.c, routine::SEAT_OF, its_vehicle, me.unit());
     return seat == vehicle_type::gunner_seat(kind) ? 1 : 2;
 }
