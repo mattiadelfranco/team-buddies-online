@@ -1,5 +1,11 @@
     // teams.inc - the rewrite's teams family: a team's members, enemies, allies and points (runtime/team_*.cpp; rec.h, "the rewrite"). Part
     // of k_entry_hooks (region_pal.inc). With the family off the game's own code runs.
+    {"ENG", 0x8006F5E4u, "if (ours(OURS_TEAMS) && team_place_level_units(c)) return;"},
+    {"ENG", 0x8007075Cu, "if (ours(OURS_TEAMS) && team_begin_battle(c)) return;"},
+    {"ENG", 0x80070970u, "if (ours(OURS_TEAMS) && team_add_first_unit(c)) return;"},
+    {"ENG", 0x80071078u, "if (ours(OURS_TEAMS) && team_take_pads(c)) return;"},
+    {"ENG", 0x800712A4u, "if (ours(OURS_TEAMS) && team_all_against_all(c)) return;"},
+    {"ENG", 0x80071C8Cu, "if (ours(OURS_TEAMS) && team_carry_out_order(c)) return;"},
     {"ENG", 0x80078A7Cu, "if (ours(OURS_TEAMS) && team_begin(c)) return;"},
     {"ENG", 0x80078AF8u, "if (ours(OURS_TEAMS) && team_take_pad(c)) return;"},
     {"ENG", 0x80078B4Cu, "if (ours(OURS_TEAMS) && team_set_pad(c)) return;"},
@@ -27,5 +33,8 @@
     {"ENG", 0x80079DECu, "if (ours(OURS_TEAMS) && team_member_of_player(c)) return;"},
     {"ENG", 0x80079E54u, "if (ours(OURS_TEAMS) && team_member_in_view(c)) return;"},
     {"ENG", 0x80079EB8u, "if (ours(OURS_TEAMS) && team_member_bound_for(c)) return;"},
+    {"ENG", 0x80079F40u, "if (ours(OURS_TEAMS) && team_fill(c)) return;"},
     {"ENG", 0x8007A74Cu, "if (ours(OURS_TEAMS) && team_first_of_its_group(c)) return;"},
+    {"ENG", 0x800A0130u, "if (ours(OURS_TEAMS) && team_views_leave(c)) return;"},
+    {"ENG", 0x800A0454u, "if (ours(OURS_TEAMS) && team_views_step(c)) return;"},
     {"ENG", 0x800A6C58u, "if (ours(OURS_TEAMS) && team_in_the_lead(c)) return;"},

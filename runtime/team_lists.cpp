@@ -21,7 +21,6 @@ const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect
 const u32 ROUTINE_SHOW_ICON = ra(0x80086228u);       // (an effect, -> a place, 0, its kind, size, icon, colour, 0)
 const u32 TEAM_ROUTINES = ra(0x800536D8u);           // the game's table of a team's routines
-const u32 PADS = ra(0x801166A0u);
 
 constexpr u32 WORD_12_AT_START = ~0u;
 constexpr s16 HALF_40_AT_START = -4096;
@@ -119,7 +118,7 @@ bool team_begin(CPU* c) {
 
 // ENG 80078AF8 (the team, the number of a pad): the pad becomes the team's
 bool team_take_pad(CPU* c) {
-    const u32 a_team = c->r[4], a_pad = PADS + c->r[5] * pad::SIZE;
+    const u32 a_team = c->r[4], a_pad = pad_at(c->r[5]);
     team::pad.set(a_team, a_pad);
     give_pad(c, a_team, a_pad);
     return true;

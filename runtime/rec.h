@@ -460,6 +460,12 @@ REC_API u32 may_fire(CPU* c);
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
 // its routines (team_*.cpp, recomp/teams.inc):
+REC_API bool team_place_level_units(CPU* c);
+REC_API bool team_begin_battle(CPU* c);
+REC_API bool team_add_first_unit(CPU* c);
+REC_API bool team_take_pads(CPU* c);
+REC_API bool team_all_against_all(CPU* c);
+REC_API bool team_carry_out_order(CPU* c);
 REC_API bool team_begin(CPU* c);
 REC_API bool team_take_pad(CPU* c);
 REC_API bool team_set_pad(CPU* c);
@@ -487,7 +493,10 @@ REC_API bool team_member_of_computer(CPU* c);
 REC_API bool team_member_of_player(CPU* c);
 REC_API bool team_member_in_view(CPU* c);
 REC_API bool team_member_bound_for(CPU* c);
+REC_API bool team_fill(CPU* c);
 REC_API bool team_first_of_its_group(CPU* c);
+REC_API bool team_views_leave(CPU* c);
+REC_API bool team_views_step(CPU* c);
 REC_API bool team_in_the_lead(CPU* c);
 
 // OURS_PHYSICS: what moves and hits what, and how it bounces

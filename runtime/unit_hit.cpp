@@ -26,8 +26,6 @@ const u32 ROUTINE_CRY_OUT = ra(0x800619ECu);         // (a unit, the voice of wh
 const u32 ROUTINE_BACK_IN_PLACE = ra(0x80076970u);   // (a unit): if it was launched it is not any more
 const u32 ROUTINE_UNIT_IN_VIEW = ra(0x80079E54u);    // (a team) -> its unit that a view follows, 0 none
 const u32 ROUTINE_CLEAR_VIEW = ra(0x800A0AA0u);      // (a view)
-const u32 ROUTINE_PANEL_OF = ra(0x80093C90u);        // (a panel, a unit, which view)
-const u32 ROUTINE_TEAM_PANEL_OF = ra(0x8007BA7Cu);   // (a panel, its view, a unit, which view)
 const u32 USUAL_TEMPERATURE = ra(0x800B57C8u);       // in degrees
 const u32 MIND_CLOCK = ra(0x800BDF9Cu);              // the clock minds go by
 const u32 TEAMS_THAT_SCORE = ra(0x800BE814u);        // how many; the others are not played by anyone
@@ -353,17 +351,7 @@ void let_go_when_dizzy(CPU* c, u32 buddy) {
 void give_view_back(CPU* c, u32 followed) {
     const u32 its_view = unit::view(followed);
     call_game(c, ROUTINE_CLEAR_VIEW, its_view);
-    view::unit.set(its_view, followed);
-    if (kind_of(c, followed) != KIND_UNIT) return;
-    const auto set_panel = [&](u32 which) {
-        c->r[6] = view::place(its_view);
-        call_game(c, ROUTINE_PANEL_OF, its_view + view::PANELS + which * view::PANEL_BYTES, followed);
-    };
-    for (u32 which = 0; which < view::PANEL_COUNT - 1; which++) set_panel(which);
-    c->r[6] = followed;
-    c->r[7] = view::place(its_view);
-    call_game(c, ROUTINE_TEAM_PANEL_OF, its_view + view::TEAM_PANEL, its_view);
-    set_panel(view::PANEL_COUNT - 1);
+    follow_in_view(c, its_view, followed);
 }
 
 // ---------------------------------------------------------------- the routines
