@@ -610,6 +610,9 @@ REC_API u32 effects_most();
 REC_API u32 small_effect_places();   // 50 or SMALL_EFFECT_COUNT
 REC_API u32 small_effects_most();
 REC_API u32 small_effects_at();
+// ENG 8006D21C lists what a body touches, in two rooms that its callers keep on the stack: 32 pointers in each, and it wrote
+// on past them when more crates than that lay on top of each other.
+const u32 TOUCHES_MOST = 32;
 REC_API u32 picture_bytes(u32 game_bytes); // the memory for one picture's drawing commands
 REC_API u32 unit_return_places();
 REC_API u32 unit_returns_at();

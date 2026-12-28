@@ -111,3 +111,8 @@
     {"GAME", 0x8010CE44u, "0x46u", "shots_most()"},
     // --- the memory for the drawing commands of a picture
     {"ENG", 0x800A45C4u, "c->r[4] | 0x38C0u", "picture_bytes(c->r[4] | 0x38C0u)"},
+    // --- what a body touches (the four places where the routine notes one): no more than its callers have room for
+    {"ENG", 0x8006D4C0u, nullptr, "if (c->r[21] >= TOUCHES_MOST) goto L_8006DA44;"},
+    {"ENG", 0x8006D670u, nullptr, "if (c->r[21] >= TOUCHES_MOST) goto L_8006D688;"},
+    {"ENG", 0x8006D844u, nullptr, "if (c->r[21] >= TOUCHES_MOST) goto L_8006D85C;"},
+    {"ENG", 0x8006DA0Cu, nullptr, "if (c->r[21] >= TOUCHES_MOST) goto L_8006DA24;"},
