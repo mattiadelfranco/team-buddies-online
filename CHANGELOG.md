@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Added
-- **New 3D models of our own** for the HD look, as simple as the originals but with round edges: the baby tank, the motorbike and the jeep. They are as large as
+- **New 3D models of our own** for the HD look, as simple as the originals but with round edges: all the tanks, the motorbike and the jeep. They are as large as
   before and drive the same.
 - **Story Mode is a game of its own**: it opens the game as it was in 0.19, with its menus, its look and your saves, while Online and
   Offline Battle run in the new one. The first time, battles are ready first and the story gets ready in the background: its page
