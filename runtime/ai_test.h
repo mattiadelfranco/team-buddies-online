@@ -117,6 +117,15 @@ inline u32 any_special_crate(RoutineCase& test) {
     return SPECIAL_CRATES;
 }
 
+// On a map larger than the game's own, two places farther apart along z than 16 bits can say
+inline void at_the_two_ends(RoutineCase& test, u32 one, u32 other) {
+    if (!MAP_BIG) return;
+    const s32 SOME_SQUARES = 4096;
+    const s32 end = test.chance(50) ? (s32)MAP_HZ : -(s32)MAP_HZ, inwards = end > 0 ? -1 : 1;
+    set(test, position::z, one, (u32)(end + inwards * (s32)test.random(SOME_SQUARES)));
+    set(test, position::z, other, (u32)(-end - inwards * (s32)test.random(SOME_SQUARES)));
+}
+
 // ai_goals_test.cpp
 u32 any_goal(RoutineCase& test);                                // in a0, its unit in any state; 0 when there is none
 std::vector<u32> things_in_battle();
