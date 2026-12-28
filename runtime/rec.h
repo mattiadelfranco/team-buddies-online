@@ -105,7 +105,7 @@ enum : u32 {
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN | OURS_SCENERY;
+    OURS_TURN | OURS_SCENERY | OURS_START;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
