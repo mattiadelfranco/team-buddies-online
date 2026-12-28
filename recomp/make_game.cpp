@@ -4,8 +4,11 @@
 //   maker/bin/                            LLVM's clang and lld (nothing of the system's: no SDK, no compiler)
 //   maker/src/                            what the recompiled code includes (tools/package_maker.sh)
 //   maker/id.txt                          names this version of all of that: <game>.code.id says which one made the library
-// usage: make_game <disc .cue> <the game's folder> TeamBuddiesEU
-// It works in <folder>/making/ and keeps what is done there, so a stopped run goes on where it was. Output, for the
+// usage: make_game <disc .cue> <the launcher's folder> TeamBuddiesEU | story
+// TeamBuddiesEU is the battles' game, this version's. story is Story Mode's, the 0.19 engine (the branch stable-0.19): its
+// program, with a recompiler and sources of its own, comes in the release as one archive, maker/story.tar.xz or .zip
+// (tools/package_story.sh there), and is unpacked into <folder>/story/ first; it uses the compiler of maker/bin too.
+// It works in <folder>/making/ (making-story/) and keeps what is done there, so a stopped run goes on where it was. Output, for the
 // launcher: "PROGRESS <percent> <step>" and, before it fails (exit 1), "ERROR <DISC, SPACE, WRITE, TOOLS or BUILD> <text>".
 #include <algorithm>
 #include <atomic>
@@ -118,9 +121,19 @@ static int run(const Args& a, const fs::path& dir, const fs::path& log) {
 #endif
 }
 
-static int make(const fs::path& self, const fs::path& cue, const fs::path& dest, const std::string& game) {
-    const fs::path maker = self.parent_path(), src = maker / "src", work = dest / "making", gen = work / "code", obj = work / "obj";
-    if (game != "TeamBuddiesEU") fail("BUILD", "unknown game " + game);
+static const std::string GAME = "TeamBuddiesEU"; // the program's name, of either game: its library is GAME.code
+static const uint64_t ROOM = 300ull << 20;       // what making a game takes on the disk, most of it only meanwhile
+
+static void need_room(const fs::path& folder) {
+    std::error_code e;
+    const fs::space_info room = fs::space(folder, e);
+    if (!e && room.available < ROOM) fail("SPACE", "less than 300 MB free");
+}
+
+// One game's code library, <dest>/<GAME>.code. tools: the release's maker/, with the compiler; kit: the folder with the
+// game's own recompiler, sources and id.txt; work: where the pieces are made.
+static void make_code(const fs::path& tools, const fs::path& kit, const fs::path& cue, const fs::path& dest, const fs::path& work) {
+    const fs::path src = kit / "src", gen = work / "code", obj = work / "obj";
 #ifdef _WIN32
     const std::string exe = ".exe", linker = "lld-link.exe";
     const Args target = {"--target=x86_64-pc-windows-msvc"};
@@ -131,20 +144,19 @@ static int make(const fs::path& self, const fs::path& cue, const fs::path& dest,
     const std::string exe, linker = "ld.lld";
     const Args target = {"--target=x86_64-unknown-linux-gnu", "-fPIC", "-fno-semantic-interposition"};
 #endif
-    const fs::path clang = maker / "bin" / ("clang" + exe), lld = maker / "bin" / linker, recomp = maker / ("recomp" + exe);
+    const fs::path clang = tools / "bin" / ("clang" + exe), lld = tools / "bin" / linker, recomp = kit / ("recomp" + exe);
     std::error_code e;
-    for (const fs::path& p : {clang, lld, recomp, src / "rec.h", maker / "id.txt"})
-        if (!fs::exists(p, e)) fail("TOOLS", "missing maker/" + p.lexically_relative(maker).generic_string());
-    const std::string id = read_all(maker / "id.txt");
+    for (const fs::path& p : {clang, lld, recomp, src / "rec.h", kit / "id.txt"})
+        if (!fs::exists(p, e)) fail("TOOLS", "missing " + p.lexically_relative(tools.parent_path()).generic_string());
+    const std::string id = read_all(kit / "id.txt");
 
     progress(1, "Getting ready");
     fs::create_directories(gen, e);
     fs::create_directories(obj, e);
     if (!write_all(work / "probe", "x")) fail("WRITE", "can't write in the game's folder");
     fs::remove(work / "probe", e);
-    const fs::space_info room = fs::space(work, e);
-    if (!e && room.available < 300ull << 20) fail("SPACE", "less than 300 MB free");
-    const std::string was = read_all(work / "game.txt"), now = game + "\n" + id;
+    need_room(work);
+    const std::string was = read_all(work / "game.txt"), now = GAME + "\n" + id;
     if (was != now) { // another disc's or another version's half-done work
         for (const fs::path& d : {gen, obj}) { fs::remove_all(d, e); fs::create_directories(d, e); }
         write_all(work / "game.txt", now);
@@ -248,7 +260,7 @@ static int make(const fs::path& self, const fs::path& cue, const fs::path& dest,
     if (bad) fail(bad == 2 ? "TOOLS" : "BUILD", bad == 2 ? "the compiler didn't start" : "the compiler stopped");
 
     progress(97, "Putting it together");
-    const fs::path out = work / (game + ".code");
+    const fs::path out = work / (GAME + ".code");
     Args a = {lld};
 #ifdef _WIN32
     for (const char* f : {"/nologo", "/dll", "/noentry", "/nodefaultlib", "/machine:x64", "/Brepro"}) a.push_back(f);
@@ -257,15 +269,15 @@ static int make(const fs::path& self, const fs::path& cue, const fs::path& dest,
 #elif defined __APPLE__
     for (const char* f : {"-arch", "arm64", "-platform_version", "macos", "26.0", "26.0", "-dylib", "-undefined", "dynamic_lookup", "-adhoc_codesign", "-install_name"})
         a.push_back(f);
-    for (const fs::path& p : {fs::path(game + ".code"), fs::path("-o"), out}) a.push_back(p);
+    for (const fs::path& p : {fs::path(GAME + ".code"), fs::path("-o"), out}) a.push_back(p);
 #else
     for (const char* f : {"-shared", "-Bsymbolic", "--eh-frame-hdr", "--build-id=none", "-soname"}) a.push_back(f);
-    for (const fs::path& p : {fs::path(game + ".code"), fs::path("-o"), out}) a.push_back(p);
+    for (const fs::path& p : {fs::path(GAME + ".code"), fs::path("-o"), out}) a.push_back(p);
 #endif
     std::sort(jobs.begin(), jobs.end(), [](const Job& x, const Job& y) { return x.obj < y.obj; });
     for (const Job& j : jobs) a.push_back(j.obj);
 #ifdef _WIN32
-    a.push_back(src / (game + ".lib"));
+    a.push_back(src / (GAME + ".lib"));
 #elif defined __APPLE__
     a.push_back(src / "libSystem.tbd");
 #endif
@@ -273,11 +285,71 @@ static int make(const fs::path& self, const fs::path& cue, const fs::path& dest,
     if (rc != 0) fail(rc < 0 ? "TOOLS" : "BUILD", "the linker stopped");
 
     // the id goes away first and comes back last: a library with its id is a whole one
-    const fs::path final = dest / (game + ".code"), final_id = dest / (game + ".code.id");
+    const fs::path final = dest / (GAME + ".code"), final_id = dest / (GAME + ".code.id");
     fs::remove(final_id, e);
     fs::rename(out, final, e);
     if (e || !write_all(final_id, id)) fail("WRITE", "can't put the game in its folder");
     fs::remove_all(work, e);
+}
+
+#ifdef _WIN32
+static const char* const STORY_ARCHIVE = "story.zip";
+#else
+static const char* const STORY_ARCHIVE = "story.tar.xz";
+#endif
+
+// Unpacks an archive with the system's own tar, as the updater does (launcher/update.cpp, launcher/linux/update_linux.cpp).
+static void unpack(const fs::path& archive, const fs::path& folder, const fs::path& log) {
+#ifdef _WIN32
+    wchar_t system[MAX_PATH];
+    GetSystemDirectoryW(system, MAX_PATH);
+    const fs::path tar = fs::path(system) / "tar.exe";
+#else
+    const fs::path tar = fs::exists("/usr/bin/tar") ? "/usr/bin/tar" : "/bin/tar";
+#endif
+    const int rc = run({tar, "-xf", archive, "-C", folder}, folder, log);
+    if (rc != 0) fail(rc < 0 ? "TOOLS" : "WRITE", "the story's files couldn't be unpacked");
+}
+
+// Story Mode's game, <dest>/story/. The archive's id comes last into the folder, as pack.id: with it all of it is there.
+static void make_story(const fs::path& maker, const fs::path& cue, const fs::path& dest) {
+    const fs::path archive = maker / STORY_ARCHIVE, story = dest / "story", work = dest / "making-story";
+    const std::string pack = read_all(maker / "story.id"), code = GAME + ".code", code_id = code + ".id";
+    std::error_code e;
+    if (pack.empty() || !fs::exists(archive, e)) fail("TOOLS", std::string("missing maker/") + STORY_ARCHIVE);
+#ifndef _WIN32
+    if (nice(10) < 0) {} // it works behind the player's back: whatever else runs goes first (on Windows run() sees to it)
+#endif
+
+    if (read_all(work / "pack.id") != pack) { // not unpacked yet by a run that was stopped
+        progress(1, "Unpacking the story's game");
+        const fs::path fresh = dest / "story.new";
+        fs::remove_all(fresh, e);
+        fs::create_directories(fresh, e);
+        if (!fs::exists(fresh, e)) fail("WRITE", "can't write in the game's folder");
+        need_room(fresh);
+        unpack(archive, fresh, dest / "story-unpack.log");
+        fs::remove(dest / "story-unpack.log", e);
+        // a correction that leaves the game's code alone: the code made before is still good
+        if (read_all(story / code_id) == read_all(fresh / "maker" / "id.txt")) {
+            fs::rename(story / code, fresh / code, e);
+            if (!e) fs::rename(story / code_id, fresh / code_id, e);
+        }
+        fs::remove_all(story, e); // nothing of the player's is in it: saves and settings are in dest
+        fs::rename(fresh, story, e);
+        if (e) fail("WRITE", "can't put the story's game in its folder");
+        fs::create_directories(work, e);
+        if (!write_all(work / "pack.id", pack)) fail("WRITE", "can't write in the game's folder");
+    }
+    if (read_all(story / code_id) != read_all(story / "maker" / "id.txt")) make_code(maker, story / "maker", cue, story, work);
+    if (!write_all(story / "pack.id", pack)) fail("WRITE", "can't write in the story's folder");
+    fs::remove_all(work, e);
+}
+
+static int make(const fs::path& maker, const fs::path& cue, const fs::path& dest, const std::string& game) {
+    if (game == "story") make_story(maker, cue, dest);
+    else if (game == GAME) make_code(maker, maker, cue, dest, dest / "making");
+    else fail("BUILD", "unknown game " + game);
     progress(100, "Ready");
     return 0;
 }
@@ -290,9 +362,9 @@ int wmain(int argc, wchar_t** argv) {
 int main(int argc, char** argv) {
     const fs::path self = fs::absolute(argv[0]);
 #endif
-    if (argc != 4) { fprintf(stderr, "usage: make_game <disc .cue> <the game's folder> <game>\n"); return 2; }
+    if (argc != 4) { fprintf(stderr, "usage: make_game <disc .cue> <the launcher's folder> TeamBuddiesEU | story\n"); return 2; }
     try {
-        return make(self, fs::absolute(argv[1]), fs::absolute(argv[2]), fs::path(argv[3]).string());
+        return make(self.parent_path(), fs::absolute(argv[1]), fs::absolute(argv[2]), fs::path(argv[3]).string());
     } catch (const std::exception& x) { // a file that went away, a full disk
         fail("WRITE", x.what());
     }

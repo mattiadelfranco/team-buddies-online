@@ -331,10 +331,7 @@ int six_colour(u32 used, int want, int dir); // the team colour nearest to want,
 extern int g_six_pick[2];        // the colours players 5 and 6 picked on the team screen (-1: none yet)
 u32 sio_read(u32 off);
 void sio_write(u32 off, u32 v);
-void card_init(const std::string& root, const std::string& legacy_dir); // savedata root; folder of old cardN.mcd
-void card_vblank(); // writes saves back once the game has stopped writing
-void card_flush();  // at exit and at a soft reset: every save written (waits for the I/O thread)
-void card_quit();   // closing the window: card_flush without a card the game wrote in the last few frames
+void card_init(const std::string& root); // the savedata folder: its saves are read, never written
 bool card_read_frame(int slot, int frame, u8* out128);
 bool card_write_frame(int slot, int frame, const u8* in128);
 bool card_present(int slot);
@@ -482,7 +479,6 @@ int gamepad_count();               // the controllers plugged in
 void gamepad_close_ranks();        // the players of the controllers from the first on, none left out for one unplugged
 const std::vector<u8>& card_image(int slot);
 void card_replace(int slot, const u8* data128k);
-bool card_borrowed(); // this run plays on the host's cards (an online client): what it saves is not kept
 
 // ------------------------------------------------------------------ online play (netplay.cpp)
 bool netplay_start(int argc, char** argv, const std::vector<u8>& exe); // --host / --join ...: opens the waiting room (true)
