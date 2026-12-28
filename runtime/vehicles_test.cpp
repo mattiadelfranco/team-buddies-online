@@ -772,6 +772,133 @@ void moving_into_things(RoutineCase& test) {
     test.set16(thing::y.at(one), (u32)(thing::y(other) + test.random_between(-100, 100)));
 }
 
+// ---------------------------------------------------------------- each species that moves
+// how fast it goes, near the speeds where its engine or its brake takes over
+void any_driving_speed(RoutineCase& test, u32 one) {
+    const u32 type = vehicle::type(one);
+    const s32 most = vehicle_type::speed(type) * 64, back = -vehicle_type::reverse_speed(type) * 64, slowing = vehicle_type::slowing(type);
+    test.set16(vehicle::driving_speed.at(one), (u32)(test.pick({most, back, slowing, -slowing, 0}) + test.pick({-700, -64, -1, 0, 1, 64, 700})));
+}
+u32 any_to_steer(RoutineCase& test) {
+    const u32 one = any_moving(test);
+    if (!one) return 0;
+    any_driving_speed(test, one);
+    set(test, vehicle::controls, one, test.chance(70) ? test.pick({0u, vehicle::GO, vehicle::GO_BACK}) | test.random(16) * vehicle::PAD_LEFT : test.random(256));
+    const s32 most = vehicle_type::most_steering(vehicle::type(one));
+    test.set16(vehicle::front_turned.at(one), any_speed(test, test.chance(50) ? 20 : most ? most : 100));
+    if (test.chance(20)) {
+        set(test, vehicle::number, one, 76);                // the one that does not drive on the ground
+        for (u32 wheel = 0; wheel < vehicle::MOST_WHEELS; wheel++) test.set16(vehicle::wheel_flags.at(one, wheel), test.chance(15) ? vehicle::ON_STEEP : 1);
+    }
+    any_velocity(test, one);
+    return one;
+}
+void moving_to_steer(RoutineCase& test) { any_to_steer(test); }
+void bomber_or_other_to_make(RoutineCase& test) {
+    moving_to_make(test);
+    const u32 TYPES = ra(0x8011A3C0u), SECOND_WEAPON = 81, TYPES_OF_WEAPONS = ra(0x8011A528u);
+    const u32 like = any_vehicle(test), armed = any_unit(test);
+    if (!like || !armed || test.chance(60)) return;
+    test.argument(1, vehicles_ours::BOMBER);
+    test.set32(TYPES + 4 * vehicles_ours::BOMBER, vehicle::type(like));
+    test.set32(TYPES_OF_WEAPONS + 4 * SECOND_WEAPON, weapon::type(unit::in_hand(armed)));
+}
+void tracks_that_sound(RoutineCase& test) {
+    const u32 one = any_moving(test);
+    if (!one) return;
+    for (const u32 other : ai_test::vehicles_in_battle())    // any sound that is being played will do
+        if (vehicle::engine_sound(other)) set(test, vehicle::engine_sound, one, vehicle::engine_sound(other));
+    if (test.chance(15)) set(test, vehicle::engine_sound, one, 0);
+    for (u32 side = 0; side < 2; side++) test.set16(tracked::speed.at(one, side), any_speed(test, test.chance(50) ? 9000 : 32000));
+}
+void moving_that_turns(RoutineCase& test) {
+    const u32 one = any_moving(test);
+    if (one && test.chance(20)) set(test, vehicle_type::steering, vehicle::type(one), test.random(2));
+}
+
+void moving_that_glides(RoutineCase& test) {
+    const u32 one = any_to_steer(test);
+    if (!one) return;
+    const s32 most = vehicle_type::hover_most_turn(vehicle::type(one));
+    if (!most) {                                            // no type that glides
+        set(test, vehicle_type::hover_most_turn, vehicle::type(one), 100);
+        set(test, vehicle_type::hover_turning, vehicle::type(one), 9);
+        set(test, vehicle_type::hover_turning_back, vehicle::type(one), 6);
+    }
+    test.set16(hovering::turns_by.at(one), any_speed(test, test.chance(50) ? 12 : 110));
+}
+
+// a vehicle with legs in any of their moves: whatever it is, it has room for them
+u32 any_walker(RoutineCase& test) {
+    const u32 one = any_moving(test);
+    if (!one) return 0;
+    for (const walker::Part part : {walker::LEGS, walker::KICKING_LEG}) {
+        const u32 move = test.random(11), first = mem_read16(ra(0x80119858u) + 4 * move), last = mem_read16(ra(0x80119858u) + 4 * move + 2);
+        test.set32(walker::moves.at(one, part), move);
+        test.set16(walker::frame.at(one, part), test.pick({first, last, first + test.random(last - first + 1)}));
+        test.set32(walker::goes_on.at(one, part), test.random(2));
+        test.set32(walker::forwards.at(one, part), test.random(2));
+    }
+    set(test, walker::getting_up, one, test.random(5));
+    set(test, walker::kicks, one, test.random(2));
+    set(test, walker::has_hit, one, test.chance(20));
+    set(test, walker::foot_is_out, one, test.random(2));
+    set(test, walker::driven_steps, one, test.pick({0u, 0u, 3u, 14u, 15u}));
+    set(test, vehicle::driver, one, test.chance(70) ? any_unit(test) : 0);
+    return one;
+}
+void walker_to_end(RoutineCase& test) {
+    if (any_walker(test)) test.argument(1, test.random(4));
+}
+void walker_on_its_way(RoutineCase& test) {
+    const u32 one = any_walker(test), driver = test.chance(70) ? any_unit(test) : 0;
+    if (!one) return;
+    set(test, vehicle::driver, one, driver);
+    if (test.chance(50)) test.set32(walker::moves.at(one, walker::LEGS), test.pick({walker::STANDS, walker::SETS_OFF, walker::WALKS, walker::GETS_UP}));
+    if (test.chance(40)) test.set16(walker::frame.at(one, walker::LEGS), test.pick({1u, 18u, 20u, 28u, 38u, 48u}));
+    if (test.chance(20)) test.set16(walker::frame.at(one, walker::KICKING_LEG), 61);
+    if (test.chance(50)) set(test, vehicle::controls, one, test.random(2) * vehicle::HAND_BRAKE);
+    if (test.chance(50)) test.set16(vehicle::driving_speed.at(one), test.random(80));
+    test.set16(hovering::turns_by.at(one), test.random(14));
+    if (driver) set(test, unit::buttons_held, driver, test.random(2) * unit::FIRE_BUTTON);
+    test.set32(ra(0x8011989Cu), test.pick({1u, ~0u, 0u}));  // 0 and all bits: the other kick, which the game never comes to
+}
+void walker_that_begins_a_move(RoutineCase& test) {
+    if (!any_walker(test)) return;
+    test.argument(1, test.random(11));
+    test.argument(2, test.random(2));
+    test.argument(3, test.random(2));
+    test.argument(4, test.random(2));
+}
+void walker_that_kicks(RoutineCase& test) {
+    const u32 one = any_walker(test);
+    if (!one) return;
+    if (!vehicle::weapon(one)) return test.skip();          // a walker always has one
+    struct { u32 move, from, to; } const KICKS[] = {{6, 60, 65}, {6, 63, 63}, {7, 75, 81}, {9, 117, 121}, {10, 144, 149}};
+    const auto& kick = KICKS[test.random(5)];
+    if (test.chance(85)) {
+        test.set32(walker::moves.at(one, walker::KICKING_LEG), kick.move);
+        test.set16(walker::frame.at(one, walker::KICKING_LEG), kick.from + test.random(kick.to - kick.from + 1));
+    }
+    const u32 near = test.chance(50) ? any_unit(test) : any_vehicle(test);
+    for (u32 foot = 0; foot < 3; foot++) {
+        const u32 place = one + vehicle::LEG_PLACES + position::SIZE * foot;
+        test.set16(place, (u32)(thing::x(near) + test.random_between(-300, 300)));
+        test.set16(place + 2, (u32)(thing::y(near) + test.random_between(-1500, 1500)));
+        test.set16(place + 4, (u32)(thing::z(near) + test.random_between(-300, 300)));
+    }
+}
+void walker_to_make(RoutineCase& test) {
+    moving_to_make(test);
+    const u32 like = any_vehicle(test), TYPES = ra(0x8011A3C0u);
+    for (const u32 one : ai_test::vehicles_in_battle())
+        if (vehicle::number(one) == 26) {                   // the walker, where the battle has one
+            test.argument(1, 26);
+            return;
+        }
+    if (like) test.set32(TYPES + 4 * 26, vehicle::type(like));
+}
+
 const RoutineTests tests(OURS_VEHICLES, {
     {"create", ra(0x800F23F4u), ANSWERS, vehicle_to_create},
     {"take_place", ra(0x800F2768u), ANSWERS, any_count},
@@ -837,6 +964,35 @@ const RoutineTests tests(OURS_VEHICLES, {
     {"push_all", ra(0x800FB4ECu), NO_ANSWER, moving_to_push},
     {"untangle", ra(0x800FB6C8u), NO_ANSWER, moving_in_a_tangle},
     {"stay_off_things", ra(0x800F9F00u), NO_ANSWER, moving_into_things},
+    {"make_four_wheels", ra(0x800FBA64u), ANSWERS, moving_to_make},
+    {"end_four_wheels", ra(0x800FBAC8u), NO_ANSWER, moving_to_end},
+    {"steer_four_wheels", ra(0x800FBB1Cu), NO_ANSWER, moving_to_steer},
+    {"turn_radius_of_wheels", ra(0x800FBE34u), NO_ANSWER, moving},
+    {"make_two_wheels", ra(0x800FBE84u), ANSWERS, moving_to_make},
+    {"end_two_wheels", ra(0x800FBED8u), NO_ANSWER, moving_to_end},
+    {"steer_two_wheels", ra(0x800FBF2Cu), NO_ANSWER, moving_to_steer},
+    {"find_axes_of_two_wheels", ra(0x800FBF5Cu), NO_ANSWER, moving},
+    {"make_tracked", ra(0x800FC0A0u), ANSWERS, bomber_or_other_to_make},
+    {"end_tracked", ra(0x800FC174u), NO_ANSWER, moving_to_end},
+    {"steer_tracks", ra(0x800FC1C8u), NO_ANSWER, moving_to_steer},
+    {"turn_radius_of_tracks", ra(0x800FC520u), NO_ANSWER, moving_that_turns},
+    {"sound_of_tracks", ra(0x800FC5B0u), NO_ANSWER, tracks_that_sound},
+    {"make_hover", ra(0x800FDAB8u), ANSWERS, moving_to_make},
+    {"end_hover", ra(0x800FDB08u), NO_ANSWER, moving_to_end},
+    {"steer_hover", ra(0x800FDB5Cu), NO_ANSWER, moving_that_glides},
+    {"stop_turning", ra(0x800FDDD0u), NO_ANSWER, moving_that_glides},
+    {"make_saucer", ra(0x800FD818u), ANSWERS, moving_to_make},
+    {"end_saucer", ra(0x800FD8A0u), NO_ANSWER, moving_to_end},
+    {"steer_saucer", ra(0x800FD8F4u), NO_ANSWER, moving_that_glides},
+    {"float_over_ground", ra(0x800FDA00u), NO_ANSWER, moving_that_glides},
+    {"make_walker", ra(0x800FDFECu), ANSWERS, walker_to_make},
+    {"end_walker", ra(0x800FE1ACu), NO_ANSWER, walker_to_end},
+    {"steer_walker", ra(0x800FE214u), NO_ANSWER, moving_that_glides},
+    {"walker_stays_on_ground", ra(0x800FE234u), NO_ANSWER, moving},
+    {"move_legs", ra(0x800FE49Cu), NO_ANSWER, walker_on_its_way},
+    {"begin_move", ra(0x800FE7C8u), NO_ANSWER, walker_that_begins_a_move},
+    {"step_moves", ra(0x800FE85Cu), NO_ANSWER, walker_on_its_way},
+    {"step_kick", ra(0x800FEA10u), NO_ANSWER, walker_that_kicks},
 });
 
 }

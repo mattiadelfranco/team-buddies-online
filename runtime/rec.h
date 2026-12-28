@@ -655,6 +655,38 @@ REC_API void push_all(CPU* c);
 REC_API void untangle(CPU* c);
 // vehicles_touch.cpp
 REC_API void stay_off_things(CPU* c);
+// vehicles_drive.cpp
+REC_API u32 make_four_wheels(CPU* c);
+REC_API void end_four_wheels(CPU* c);
+REC_API void steer_four_wheels(CPU* c);
+REC_API void turn_radius_of_wheels(CPU* c);
+REC_API u32 make_two_wheels(CPU* c);
+REC_API void end_two_wheels(CPU* c);
+REC_API void steer_two_wheels(CPU* c);
+REC_API void find_axes_of_two_wheels(CPU* c);
+REC_API u32 make_tracked(CPU* c);
+REC_API void end_tracked(CPU* c);
+REC_API void steer_tracks(CPU* c);
+REC_API void turn_radius_of_tracks(CPU* c);
+REC_API void sound_of_tracks(CPU* c);
+// vehicles_hover.cpp
+REC_API u32 make_hover(CPU* c);
+REC_API void end_hover(CPU* c);
+REC_API void steer_hover(CPU* c);
+REC_API void stop_turning(CPU* c);
+REC_API u32 make_saucer(CPU* c);
+REC_API void end_saucer(CPU* c);
+REC_API void steer_saucer(CPU* c);
+REC_API void float_over_ground(CPU* c);
+// vehicles_walker.cpp
+REC_API u32 make_walker(CPU* c);
+REC_API void end_walker(CPU* c);
+REC_API void steer_walker(CPU* c);
+REC_API void walker_stays_on_ground(CPU* c);
+REC_API void move_legs(CPU* c);
+REC_API void begin_move(CPU* c);
+REC_API void step_moves(CPU* c);
+REC_API void step_kick(CPU* c);
 }
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
