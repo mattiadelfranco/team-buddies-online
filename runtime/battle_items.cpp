@@ -259,6 +259,16 @@ void hit(CPU* c) {
     call_own(c, one, own_routine::END, END_FOR_GOOD);
 }
 
+// What the others ask of anything they meet (thing::Routine), answered for an item
+// ENG 80073548 () -> what sort of record it is
+u32 tell_kind(CPU*) { return KIND_TOY; }
+
+// ENG 80073550 () -> what the computer takes it for
+u32 tell_sort(CPU*) { return thing::ITEM; }
+
+// ENG 80073FDC () -> how much of its warmth it keeps: it has none
+u32 tell_warmth_kept(CPU*) { return 0; }
+
 // ENG 80072AC4 (): a step of all that lies there
 void step_all(CPU* c) {
     // the one after it is read last: what an item does in its step can add others

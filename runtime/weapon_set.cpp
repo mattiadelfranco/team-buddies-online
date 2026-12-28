@@ -966,7 +966,6 @@ u32 weapon_set_launch_effect_of(u32 number) {
     effect_of(number, LAUNCH);
     return number;
 }
-void weapon_set_launch_effect(CPU* c) { c->r[4] = weapon_set_launch_effect_of(c->r[4]); }
 void weapon_set_end_effect(CPU* c) { effect_of(c->r[3], END); }
 
 // The weapon whose sounds a weapon has: another one's when the set says so
