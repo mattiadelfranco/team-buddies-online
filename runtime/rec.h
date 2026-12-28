@@ -974,6 +974,13 @@ REC_API u32 matrix_of_angles(CPU* c);
 REC_API u32 matrix_of_angles_y_last(CPU* c);
 REC_API void stretch_matrix(CPU* c);
 REC_API void take_away_along(CPU* c);
+REC_API void read_level(CPU* c);
+REC_API void read_terrain(CPU* c);
+REC_API void read_kinds(CPU* c);
+REC_API void measure_blocks(CPU* c);
+REC_API void fold_squares(CPU* c);
+REC_API void direct_squares(CPU* c);
+REC_API void light_corners(CPU* c);
 }
 
 // OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)
@@ -1574,7 +1581,7 @@ REC_API extern u32 g_map_w, g_map_h;           // tiles
 // word. On a map of another size than 64 x 64 the table of the sectors is here too, 108 bytes each, at the most 15 x 15.
 constexpr u32 VIEW_BLOCK_WORDS = 8;
 const u32 VIEW_BLOCKS = PORT_RAM + 0x40000, VIEW_BLOCKS_OF_ALL = VIEW_BLOCKS + VIEW_BLOCK_WORDS * 4, MAP_SECT_BIG = PORT_RAM + 0x41000;
-REC_API void map_size_level(CPU* c);
+REC_API void map_size_level(u32 terrain_file);
 REC_API void map_size_reset();
 REC_API void map_ray_reset();
 REC_API bool map_ray_seen(u32 sector);
@@ -1619,7 +1626,8 @@ REC_API void six_session(int players);
 REC_API bool six_hill_level();   // Battle Hill online with 3 or 4 teams (s_small): the added bases' hooks run with these too
 REC_API bool six_hill();
 REC_API void six_more_land(CPU* c);
-REC_API void six_objects(CPU* c);
+REC_API void six_objects(u32 names, u32 models);
+u32 six_added_scenery(u32 number);
 REC_API void six_record(CPU* c);
 REC_API void six_records_end(CPU* c);
 REC_API void six_ground();

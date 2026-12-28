@@ -66,6 +66,7 @@ const u32 KILL_ROWS = 0x8000B080u;   // the game's kill rows (800B9B6C) for six 
 const u32 OPTIONS = ra(0x8004A9C4u), OPTIONS6 = 0x8000B340u;   // a player: u32 +12 button layout, +28 vibration, u8 +80 +84 camera
 const u32 GROUND = ra(0x800BB3F4u), FRAMES = ra(0x800BB3FCu), ANIMS = ra(0x800BB400u), ANIM_COUNT = ra(0x800BB404u), PAD_FRAMES = 0x8000B400u;
 const u32 PADS = ra(0x8004A904u), PAD_STATUS = ra(0x8004A994u), PAD_FLAGS = ra(0x8004A98Cu);   // 16 bytes a pad; a byte a pad
+const u32 MATCH_STEP = ra(0x800BDF98u);   // how many steps of the battle there have been
 const u32 OBJECTS = ra(0x800BB40Cu), OBJECT_COUNT = ra(0x800BE000u), OBJECT_SIZE = 244, SECTIONS = ra(0x800BE004u), RECORDS = 0x8000C000u;
 const u32 BASE = ra(0x801166A0u), BASE_SIZE = 328;
 const u32 HEIGHTS = ra(0x800BB3E4u);   // the ground's vertices: 65 x 65, 8 bytes each, s16 +0 height
@@ -667,14 +668,14 @@ void six_more_land(CPU* c) {
     c->lo = lo;
 }
 
-// ENG 800A5BC0, the level's objects: their count (v0) has been stored; the names of the models (a0 of them, 32 bytes
-// each) and the records follow at s2 + 4. A map has a house and a flag pole for each of its own bases: an added base
+// ENG 800A5BC0, the level's objects: their count has been stored; the names of the models (32 bytes each) and the
+// records follow. A map has a house and a flag pole for each of its own bases: an added base
 // gets copies of them at its own place, after the level's own objects.
-void six_objects(CPU* c) {
+void six_objects(u32 names, u32 models) {
     s_houses = 0; s_resume = 0;
-    s_own_objects = (int)(c->r[2] & 0xFFFF);
+    s_own_objects = (int)mem_read16(OBJECT_COUNT);
     for (int& k : s_home_of) k = -1;
-    const u32 models = c->r[4], names = c->r[18] + 4, recs = names + models * 32;
+    const u32 recs = names + models * 32;
     s_nmoved = 0;
     if (const MapVariant* v = variant(); v && models <= 256)   // the map's own houses and flag poles, in the level's records
         for (int b = 0; b < v->own && b < 4; b++)
@@ -727,6 +728,9 @@ void six_objects(CPU* c) {
     mem_write16(OBJECT_COUNT, (u16)(s_own_objects + n * 2));
 }
 // ENG 800A5CB8 and 800A5DF4, the loop over the records (s2; s3 = its index): the added ones, then on in the level's data
+u32 six_added_scenery(u32 number) {   // where the record of the level's piece of scenery `number` is, 0: in its file
+    return s_houses && (int)number >= s_own_objects ? RECORDS + (number - (u32)s_own_objects) * 20 : 0;
+}
 void six_record(CPU* c) { if (s_houses && (int)c->r[19] == s_own_objects) { s_resume = c->r[18]; c->r[18] = RECORDS; } }
 void six_records_end(CPU* c) { if (s_resume) { c->r[18] = s_resume; s_resume = 0; } }
 // Four Fords: an added house stands on ground made flat under it (5 x 5 vertices, 2048 wide), at the height most of
@@ -1079,7 +1083,7 @@ void six_pads() {
     static u32 was[6];
     if (s_session || s_mixed || !s_match_at || g_dbg_frames > s_match_at + 10) return;   // a session has real pads
     const bool autop = e && (*e == '1' || *e == '2');
-    const u32 n = (u32)(g_dbg_frames / 2);
+    const u32 n = mem_read32(MATCH_STEP);
     for (int i = e && *e == '2' ? 0 : 2; i < humans(); i++) {
         const u32 a = PADS + PAD_OF[i] * 16;
         u32 b = 0;
@@ -1305,7 +1309,7 @@ static void buddies(CPU* c) {
 const u32 s_kill = [] { const char* e = getenv("TB_SIX_KILL"); return e ? (u32)atoi(e) : 0u; }();
 static void kill() {
     static u32 was;
-    const u32 now = mem_read32(ra(0x800BDF98u));
+    const u32 now = mem_read32(MATCH_STEP);
     if (now == was || now % s_kill) return;
     was = now;
     const u32 t = now / s_kill % 3u, a_team = team_at(t), n = team::alive(a_team);

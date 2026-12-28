@@ -55,9 +55,7 @@ IntoGround directions_into(const Heights& heights, u32 shape) {
 }
 
 // ---------------------------------------------------------------- the kinds of ground
-// Four to a square, row by row from the map's least x and z
 u32 kind_at(const Vector& place) {
-    const u32 KINDS = ra(0x800BB3F8u);                 // -> a byte each
     const s32 column = from_edge_x(place.x) / HALF_SQUARE, row = from_edge_z(place.z) / HALF_SQUARE;
     if (column < 0 || column >= (s32)MAP_W * 2 || row < 0 || row >= (s32)MAP_H * 2) return 0;
     return mem_read8(mem_read32(KINDS) + (u32)row * MAP_W * 2 + (u32)column);
@@ -119,11 +117,13 @@ void keep_on_map(CPU* c) {
     write_vector(c->r[4], {std::clamp(place.x, -most_x, most_x), place.y, std::clamp(place.z, -most_z, most_z)});
 }
 
-// ENG 800AB26C (column, row, end column, end row): the part of the map in use from now on, in blocks of 8 squares
-void set_part_in_use(CPU* c) {
+// ENG 800AB26C (column, row, end column, end row)
+void set_part_in_use(CPU* c) { use_part(c, (s16)c->r[4], (s16)c->r[5], (s16)c->r[6], (s16)c->r[7]); }
+
+void use_part(CPU* c, s32 column, s32 row, s32 end_column, s32 end_row) {
     constexpr s32 BLOCK = 8 * SQUARE;
-    const auto edge = [&](u32 argument, u32 half_the_map) { return (s16)c->r[argument] * BLOCK - (s32)half_the_map; };
-    const s32 least_x = edge(4, MAP_HX), least_z = edge(5, MAP_HZ), end_x = edge(6, MAP_HX), end_z = edge(7, MAP_HZ);
+    const s32 least_x = column * BLOCK - (s32)MAP_HX, least_z = row * BLOCK - (s32)MAP_HZ;
+    const s32 end_x = end_column * BLOCK - (s32)MAP_HX, end_z = end_row * BLOCK - (s32)MAP_HZ;
     mem_write16(LEAST_X, (u16)least_x);
     mem_write16(LEAST_Z, (u16)least_z);
     mem_write16(END_X, (u16)end_x);

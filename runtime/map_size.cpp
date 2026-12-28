@@ -10,11 +10,11 @@
 u32 g_map_w = 64, g_map_h = 64;
 static const u32 SECT_BYTES = 108;
 
-// ENG 800A7FBC, the terrain's parser, at its entry: a0 = the .PND file ("PSM0", models, objects, then the corners a
+// ENG 800A7FBC, the terrain's parser, at its entry: the .PND file ("PSM0", models, objects, then the corners a
 // row at +8 and the rows of them at +10, one more than the tiles). Custom levels were checked when they were picked
 // (tbmap_level.cpp); anything else than a size the code can run is played as 64 x 64, as the game would.
-void map_size_level(CPU* c) {
-    const u32 w = (u32)mem_read16(c->r[4] + 8) - 1, h = (u32)mem_read16(c->r[4] + 10) - 1;
+void map_size_level(u32 terrain_file) {
+    const u32 w = (u32)mem_read16(terrain_file + 8) - 1, h = (u32)mem_read16(terrain_file + 10) - 1;
     const bool ok = w >= 16 && w <= 120 && h >= 16 && h <= 120 && !(w & 7) && !(h & 7);
     if (!ok) plog("map size: a terrain of %u x %u tiles is played as 64 x 64\n", w, h);
     g_map_w = ok ? w : 64;
