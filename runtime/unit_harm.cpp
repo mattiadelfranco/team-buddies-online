@@ -10,6 +10,8 @@ const u32 ROUTINE_UNTIE = ra(0x80074B50u);           // (who points, at what)
 const u32 ROUTINE_BACK_IN_PLACE = ra(0x80076970u);   // (a unit): if it was launched it is not any more
 const u32 ROUTINE_NEW_MARK = ra(0x80084314u);        // () -> a free place for a mark on the screen, 0 none
 const u32 ROUTINE_SHOW_STAR = ra(0x8008DAC0u);       // (a mark, a unit, at what angle round its head)
+const u32 ROUTINE_SHOW_PAIN = ra(0x8008D1DCu);       // (a mark, a unit, which of the four round its head, how much of it)
+const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is decided
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 
 // ---------------------------------------------------------------- the game's numbers
@@ -18,6 +20,11 @@ constexpr s32 LIFE_UNIT = 64;                        // of unit::life_to_come
 constexpr u32 STARS_EVERY = 6;                       // steps
 constexpr u32 STARS_APART = 682;                     // six round its head, and a seventh just before the first again
 constexpr u32 LET_FALL_SPEED = 80;
+constexpr s32 LITTLE_LIFE = 50;                      // with less than this left it shows its pain,
+constexpr u32 PAIN_EVERY = 17;                       // so many steps apart
+constexpr u32 PAIN_MARKS = 4;
+constexpr s32 PAIN_MOST = 31;                        // of ROUTINE_SHOW_PAIN
+constexpr u32 PAIN_VOICE = 47;
 
 // Some types get better by themselves -> life in a step, in 64ths
 s32 own_recovery(u32 type) {
@@ -65,6 +72,16 @@ void stay_stunned(CPU* c, u32 buddy) {
     }
 }
 
+void show_pain(CPU* c, u32 buddy, s32 life_left) {
+    const u16 how_much = (u16)(PAIN_MOST - (life_left >> 1));
+    for (u32 which = 0; which < PAIN_MARKS; which++) {
+        const u32 mark = call_game(c, ROUTINE_NEW_MARK);
+        c->r[6] = which;
+        c->r[7] = how_much;
+        call_game(c, ROUTINE_SHOW_PAIN, mark, buddy);
+    }
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------- the routines
@@ -107,5 +124,21 @@ bool unit_life_step(CPU* c) {
         call_own(c, buddy, own_routine::TAKE_HARM, 1);
         unit::life_to_come.set(buddy, (s16)(unit::life_to_come(buddy) + LIFE_UNIT));
     }
+    return true;
+}
+
+// ENG 80056978 (unit): one step of having little life left: now and then it moans, and marks of pain fly from its head
+bool unit_pain_step(CPU* c) {
+    const u32 buddy = c->r[4];
+    const s32 life_left = (s16)(unit::life(buddy) - unit::hurt(buddy));
+    if (life_left >= LITTLE_LIFE || unit::state_flags(buddy) & unit::DYING || mem_read32(RULES_ARE_DONE)) {
+        unit::hurt_shown.set(buddy, 0);
+        return true;
+    }
+    unit::pain_steps.set(buddy, (u16)(unit::pain_steps(buddy) + 1));
+    if (unit::pain_steps(buddy) < PAIN_EVERY) return true;
+    show_pain(c, buddy, life_left);
+    unit::pain_steps.set(buddy, 0);
+    say(c, buddy, PAIN_VOICE);
     return true;
 }

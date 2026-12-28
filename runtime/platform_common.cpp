@@ -1,6 +1,7 @@
 // platform_common.cpp - the part of the platform layer that is the same on Windows and Linux (platform_common.h):
 // logging, screenshots, the picture's aspect, frame pacing, input and the hotkeys.
 #include "platform_common.h"
+#include "hd_left.h"
 #include "snapshot.h"
 #include "files.h"
 #include <algorithm>
@@ -626,6 +627,7 @@ void platform_quit_if_requested() {
     gamepad_shutdown(); // stops rumble
     card_quit(); // a save the game finished in its last half second is on disk too (not one it is still writing)
     ours_report();
+    hd_left_report();
     plog("quit\n");
     plat_exit(0);
 }

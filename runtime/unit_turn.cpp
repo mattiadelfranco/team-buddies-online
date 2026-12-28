@@ -11,7 +11,7 @@ const u32 ROUTINE_COUNT_FOR_TEAM = ra(0x8007AA5Cu);  // (a team, what, how many)
 const u32 ROUTINE_RANDOM = ra(0x80020984u);          // ()
 const u32 ROUTINE_MOVE_SOUND = ra(0x8003E494u);      // (a sound, a place): it is heard from there now
 const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it does so itself)
-const u32 ROUTINE_ROB = ra(0x80065088u);             // (a unit): the weapon of unit::robs is struck away, if it is near and in front
+const u32 ROUTINE_ROB = ra(0x80065088u);             // (a unit): unit::robbed_by gets its weapon, if it is near and looks at it
 const u32 ROUTINE_NEAREST_VEHICLE = ra(0x800F27D0u); // (-> a place, 0) -> the nearest vehicle
 const u32 ROUTINE_LOAD_OF_VEHICLE = ra(0x80102EC8u); // (a vehicle) -> what it carries of its own, 0 nothing
 const u32 ROUTINE_HOLD_CAUGHT = ra(0x8006319Cu);     // (a unit): the one it holds up goes along with its hands
@@ -208,7 +208,7 @@ void take_turn(CPU* c, u32 buddy) {
     carry_shield_sound(c, buddy);
     grow_older(buddy);
     throw_weapon_away(c, buddy);
-    if (unit::robs(buddy)) call_game(c, ROUTINE_ROB, buddy);
+    if (unit::robbed_by(buddy)) call_game(c, ROUTINE_ROB, buddy);
     if (is_taken_along(c, buddy)) return;
     call_game(c, ROUTINE_HOLD_CAUGHT, buddy);
     if (unit::effect_flags(buddy) & unit::TELEPORTS) {

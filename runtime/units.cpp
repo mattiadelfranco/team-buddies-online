@@ -186,6 +186,11 @@ bool unit_jump(CPU* c) {
     return true;
 }
 
+// ENG 80064658 (a unit of the teams) -> the same: it jumps as any unit does
+bool unit_hop(CPU* c) {
+    return unit_jump(c);
+}
+
 // ENG 8005B074 (unit) -> its type's warmth_kept
 bool unit_warmth_kept(CPU* c) {
     const u32 buddy = c->r[4];
