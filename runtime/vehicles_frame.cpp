@@ -23,6 +23,7 @@ namespace {
 const u32 ROUTINE_ANGLES_OF_TURN = ra(0x800F9B1Cu); // (a vehicle, a rotation, where to): `angles_of_turn`
 const u32 ROUTINE_PUSH = ra(0x800FB4ECu);         // (a vehicle, how hard, from where): `push_all`
 const u32 ROUTINE_LENGTH_TO_ONE = ra(0x800F3854u); // (anything, three s32): `set_length_to_one`
+const u32 ROUTINE_UNIT_LENGTH = ra(0x80022C7Cu);  // (three numbers, where to): the same direction, 4096 long
 const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);     // (x, z): the angle of that direction
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
 const u32 ROUTINE_MAKE_RIM_SPARK = ra(0x80087264u); // (a small effect, x, y, z, its size): it lights the edge of the map
@@ -120,6 +121,22 @@ Edges edges_for_wheels() {
     constexpr s32 SHORT_OF_EDGE = 200;
     const auto edge = [](u32 at, s32 further_in) { return (s32)(s16)(mem_read16(at) + further_in); };
     return {edge(MAP_LEAST_X, SHORT_OF_EDGE), edge(MAP_MOST_X, -SHORT_OF_EDGE), edge(MAP_LEAST_Z, SHORT_OF_EDGE), edge(MAP_MOST_Z, -SHORT_OF_EDGE)};
+}
+
+void take_turning(CPU* c, u32 the_vehicle, std::initializer_list<Vector> axes) {
+    const Vector middle = shots::get(vehicle::middle, the_vehicle), velocity = vector_at(the_vehicle + vehicle::VELOCITY);
+    const StackRoom room(c, position::SIZE);
+    const u32 from_middle = room.address();
+    for (u32 wheel = 0; wheel + 1 < vehicle::wheels(the_vehicle); wheel++) {
+        const u32 its_speed = vehicle::wheel_speed(the_vehicle, wheel);
+        write_vector(from_middle, minus(place_of_wheel(the_vehicle, wheel), middle));
+        call_game(c, ROUTINE_UNIT_LENGTH, from_middle, from_middle);
+        const Vector own_speed = in_16_bits(minus(vector_at(its_speed), velocity));
+        for (const Vector& axis : axes) {
+            const Vector around = square_to_both(axis, vector_at(from_middle));
+            write_vector(its_speed, plus(vector_at(its_speed), scaled(around, (s16)-along(own_speed, around))));
+        }
+    }
 }
 
 void set_axes(u32 the_vehicle, const Vector& across, const Vector& down, const Vector& ahead) {
