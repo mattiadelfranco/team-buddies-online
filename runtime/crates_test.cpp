@@ -7,7 +7,7 @@
 using namespace crates;
 
 namespace {
-const u32 LIST = ra(0x8011603Cu);                // of the crates (namespace list)
+const u32 LIST = ra(0x8011603Cu);                // of the crates (namespace game_list)
 const u32 PADS = ra(0x801166A0u);
 const u32 ZONE_COUNT = ra(0x80117790u);          // u16
 const u32 ZONE_LIST = ra(0x80117794u);           // the address of the first zone

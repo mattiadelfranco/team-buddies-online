@@ -12,7 +12,7 @@
 using namespace crates;
 
 namespace {
-const u32 LIST = ra(0x8011603Cu);                 // of the crates in the battle (namespace list)
+const u32 LIST = ra(0x8011603Cu);                 // of the crates in the battle (namespace game_list)
 const u32 STEP_NOW = ra(0x800BDF98u);             // the battle's steps so far
 const u32 GAME_CRATE_PLACE_TAKE = ra(0x800E2280u);   // (): a free place of the list, which is taken from now on
 
@@ -49,7 +49,7 @@ void drop_one(CPU* c, u32 zone, u32 colour) {
     const s32 height = -4000;
     zone::fallen.set(zone, colour, (u16)(zone::fallen(zone, colour) + 1));
     const u32 square = any_square(c, zone);
-    if (list::used(LIST) >= crates_dropped_most()) return;
+    if (game_list::used(LIST) >= crates_dropped_most()) return;
     const u32 crate = begin(c, call_game(c, GAME_CRATE_PLACE_TAKE, 0), true);
     if (!crate) return;
 
