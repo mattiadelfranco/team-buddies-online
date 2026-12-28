@@ -14,7 +14,6 @@ constexpr u32 BODIES_TOUCHED = ra(0x8006CD34u);     // kinds, body, where to lis
 constexpr u32 FIRST_IN_LINE = ra(0x8006E238u);      // kinds, from, to, a thing to ignore, height: the first thing between
 constexpr u32 LEDGE_IN_LINE = ra(0x8006E4C4u);      // from, to: looks at where the ground ends
 constexpr u32 PLACE_IN_BODY = ra(0x800808ACu);      // body, place, 1: a bit for each axis along which it is within
-constexpr u32 ON_THE_MAP = ra(0x800ABCBCu);         // place
 constexpr u32 BRING_ONTO_THE_MAP = ra(0x800ABE48u); // place
 constexpr u32 GROUND_KIND = ra(0x800AC6C4u);        // place: the kind of ground there, with flags above it
 constexpr u32 PAD_SQUARE_MIDDLE = ra(0x800E939Cu);  // pad, where to write it, which square
@@ -36,7 +35,6 @@ constexpr u32 BOX_AND_BOX = ra(0x8007E664u);
 
 constexpr u32 SINE_AND_COSINE = ra(0x80014E9Cu);    // for each angle two s16, 4096 = 1
 constexpr u32 FACED_FROM = ra(0x800153EEu);         // s16, a cosine: a thing is faced when it is no further off than that
-constexpr u32 GROUND_IN_THE_WAY = ra(0x80119AF0u);  // 1: it was the ground, in the last thing_at
 
 } // namespace
 
@@ -102,8 +100,6 @@ bool within(u32 radius_squared, u32 a, u32 b) {
     return (u32)dot(way, way) < radius_squared;
 }
 
-namespace {
-
 // GAME 800D1938: how many thoughts it is given to walk from one place to the other: one for each unit of the way, along x
 // and then along z
 s16 time_to_walk(u32 from, u32 to) {
@@ -112,8 +108,6 @@ s16 time_to_walk(u32 from, u32 to) {
     const s32 time = size_of(way.x) + size_of(way.z) + LEAST;
     return (s16)(time < MOST ? time : MOST);
 }
-
-} // namespace
 
 // ------------------------------------------------------------------ the pad
 void push_stick(u32 buddy, Flat direction, s32 from) {
@@ -157,10 +151,6 @@ void walk_to(CPU* c, u32 buddy, u32 to, bool away) {
 void pad_square_middle(CPU* c, u32 to, u32 buddy, u32 square) {
     call(c, routine::PAD_SQUARE_MIDDLE, team::pad(unit::team(buddy)), to, square);
 }
-
-namespace {
-
-} // namespace
 
 // GAME 800D0C3C: walks to the square of the pad it has in mind
 void walk_to_pad_square(CPU* c, u32 of_goal, u32 buddy) {
@@ -247,7 +237,7 @@ bool can_stand_at(CPU* c, u32 of_goal, u32 place, const Beside& wanted) {
     const u32 IN_THE_WAY = kind_bit(KIND_CRATE) | kind_bit(KIND_SCENERY) | kind_bit(THE_GROUND);
     const u32 EYES = (u32)-512; // so high above the ground, up is negative
     const u32 NONE_IGNORED = 0;
-    if (!call(c, routine::ON_THE_MAP, place)) return false;
+    if (!on_the_map(c, place)) return false;
     const u32 between = first_in_line(c, of_goal, place, wanted.target, IN_THE_WAY, EYES, wanted.ignored);
     if (between && between != wanted.ignored) return false;
     if (mem_read32(LEDGE_CROSSED)) return false;
@@ -303,7 +293,7 @@ bool stand_beside(CPU* c, u32 of_goal, u32 to, const Beside& wanted) {
             way = {(s16)-way.x, (s16)-way.z};
         }
     }
-    if (!call(c, routine::ON_THE_MAP, to)) call(c, routine::BRING_ONTO_THE_MAP, to);
+    if (!on_the_map(c, to)) call(c, routine::BRING_ONTO_THE_MAP, to);
     return found;
 }
 
@@ -343,6 +333,8 @@ s32 no_more_than_one(s32 share) {
     return share > ONE ? ONE : share < -ONE ? -ONE : share;
 }
 
+} // namespace
+
 // GAME 800D1A2C: how much of a way is to the side of where it goes, below 0 on the one and above on the other, 4096 = 1
 s32 share_aside(u32 its_vehicle, u32 way) {
     const Flat ahead = direction_at(heading_of(its_vehicle));
@@ -354,6 +346,8 @@ s32 share_aside(u32 its_vehicle, u32 way) {
 s32 share_ahead(u32 its_vehicle, u32 way) {
     return no_more_than_one(dot(flat_at(way), direction_at(heading_of(its_vehicle))) >> 12);
 }
+
+namespace {
 
 // The game's routine that says whether a body of the first shape touches one of the second, 0: they never do. Shape 2
 // has no name of its own: nothing is known to have it.
@@ -383,21 +377,21 @@ u32 touch_routine(u32 first, u32 second) {
     }
 }
 
+} // namespace
+
 // GAME 800D1BE0: whether a body would touch another if it were at this place
-u32 would_touch_body(CPU* c, u32 moved, u32 other, u32 place) {
+bool would_touch_body(CPU* c, u32 moved, u32 other, u32 place) {
     const u32 touch = touch_routine(body::shape(moved), body::shape(other));
-    if (!touch) return 0;
+    if (!touch) return false;
     const u32 its_place = moved + body::POSITION;
     const u32 first_half = position::first_half(its_place);
     const u32 second_half = position::second_half(its_place);
     copy_place(its_place, place);
-    const u32 touches = call(c, touch, moved, other);
+    const bool touches = call(c, touch, moved, other) != 0;
     position::first_half.set(its_place, first_half);
     position::second_half.set(its_place, second_half);
     return touches;
 }
-
-} // namespace
 
 // GAME 800D0950: whether a unit faces a thing, or, turned about, whether it faces away from it
 bool faces_thing(u32 who, u32 other, bool away) {
@@ -405,6 +399,9 @@ bool faces_thing(u32 who, u32 other, bool away) {
     const Flat other_place = flat_at(place_of(other));
     return faces(who, away ? way_between(other_place, its_place) : way_between(its_place, other_place));
 }
+
+// GAME 800D0AFC
+bool faces_place(u32 who, u32 place) { return faces(who, way_between(flat_at(place_of(who)), flat_at(place))); }
 
 // GAME 800D180C: without a path it is where it should be
 bool next_step_within(u32 of_mind, u32 radius_squared) {
@@ -431,10 +428,6 @@ void walk_aside(u32 buddy, s32 quarter_turn) {
 // The game gives all of them the goal in a0, also those that have no use for it.
 using namespace ai;
 
-namespace {
-// the arguments after the fourth are on the stack
-}
-
 void ai_walk_ahead(CPU* c) { walk_ahead(c->r[5]); }
 
 u32 ai_faces_thing(CPU* c) {
@@ -444,13 +437,10 @@ u32 ai_faces_thing(CPU* c) {
     return faces_thing(who, other, away);
 }
 
-// GAME 800D0AFC
 u32 ai_faces_place(CPU* c) {
     const u32 who = c->r[5];
     const u32 place = c->r[6];
-    const Flat from = flat_at(place_of(who));
-    const Flat to = flat_at(place);
-    return faces(who, way_between(from, to));
+    return faces_place(who, place);
 }
 
 void ai_walk_to(CPU* c) {

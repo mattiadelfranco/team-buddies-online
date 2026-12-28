@@ -22,6 +22,8 @@ namespace ai {
 // ------------------------------------------------------------------ the game's data
 constexpr u32 CLOCK = ra(0x800BDF9Cu);          // the battle's clock, in thousandths of a second
 
+constexpr u32 STEERED_WEAPON = ra(0x8011A68Cu); // -> the weapon whose shots their gunner steers, 0 none in this battle
+
 inline u32 now() { return mem_read32(CLOCK); }
 // a routine's argument after its first four, which are in registers
 inline u32 argument_on_stack(CPU* c, u32 number) { return mem_read32(c->r[29] + 4 * number); }
@@ -78,6 +80,8 @@ inline u32 what_it_carries(CPU* c, u32 buddy) { return call(c, ra(0x800546F8u), 
 inline void take_target(CPU* c, u32 buddy, u32 what) { call(c, ra(0x800592ECu), buddy, what); }              // aims at it from now on
 inline bool stands_at_square(CPU* c, u32 buddy, u32 square) { return call(c, ra(0x8005A31Cu), buddy, square) != 0; }   // of its pad, in front of it
 inline bool touches(CPU* c, u32 buddy, u32 what) { return call(c, ra(0x800760A4u), buddy, what) != 0; }      // stands so near that they touch
+inline u32 half_width(CPU* c, u32 what) { return call(c, ra(0x80080F24u), what + thing::BODY, 0) & 0xFFFF; }          // how far it reaches from its middle
+inline bool on_the_map(CPU* c, u32 place) { return call(c, ra(0x800ABCBCu), place) != 0; }
 inline u32 scenery_left(CPU* c, u32 mark) { return call(c, ra(0x80093158u), mark); }                         // how much with that mark still stands
 
 // Room on the game's stack for what one of its routines writes, while this lives.
@@ -169,9 +173,11 @@ struct Job {
     u32 sort() const { return order_row::sort(goal::order_row(of_goal)); }
 };
 inline void goal_started(u32 one) { goal::flags.set(one, goal::flags(one) & ~goal::TO_START); }
+inline void goal_to_start_again(u32 one) { goal::flags.set(one, goal::flags(one) | goal::TO_START); }
 s16 top_of(u32 its_body);                       // how high it is; up is negative
 
 // ai_goal_make.cpp: from an order to its goal
+u32 behind_two_pointers(u32 memory);            // -> the goal there: writes the pointers to it that the sorts with vehicles begin with
 u32 goal_make(CPU* c, u32 parent, u32 order);
 u32 goal_make_before(CPU* c, u32 waiting, u32 order);
 u32 goal_make_about(CPU* c, u32 parent, u32 order, u32 about);
@@ -182,9 +188,6 @@ void go_make(CPU* c, u32 memory, u32 order, u32 of_mind);
 void go_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place);
 u32 make_with_place(CPU* c, u32 memory, u32 methods, u32 order, u32 of_mind, u32 place, u32 least_time);
 void go_beside_pad(CPU* c, u32 of_goal, u32 buddy);      // makes the goal to step off its team's pad
-
-// ai_way.cpp: finds the way: makes the goals to walk it, below `of_goal`. False when there is none.
-bool find_way(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to);
 
 // ai_route.cpp: the point of a route to go to first, 0 none
 u32 join_round(CPU* c, u32 of_route, u32 from, u32 to, u32 what, u32 near, u32 away);
@@ -211,6 +214,7 @@ bool within(u32 radius_squared, u32 a, u32 b);
 void pad_square_middle(CPU* c, u32 to, u32 buddy, u32 square);
 u32 first_in_line(CPU* c, u32 of_goal, u32 from, u32 to, u32 kinds, u32 height, u32 ignored);
 u32 thing_at(CPU* c, u32 buddy, u32 place, u32 kinds, u32 ignored);
+inline constexpr u32 GROUND_IN_THE_WAY = ra(0x80119AF0u);  // 1: it was the ground, in the last thing_at
 
 // What stand_beside looks for
 struct Beside {
@@ -222,6 +226,10 @@ struct Beside {
 };
 
 bool stand_beside(CPU* c, u32 of_goal, u32 to, const Beside& wanted);
+s16 time_to_walk(u32 from, u32 to);                      // from one place to the other, in thoughts
+bool would_touch_body(CPU* c, u32 moved, u32 other, u32 place);  // two bodies, if the first were at that place
+s32 share_aside(u32 its_vehicle, u32 way);               // how much of a way is to the side of where a vehicle goes, 4096 = 1
+s32 share_ahead(u32 its_vehicle, u32 way);               // ... and ahead
 
 u32 nearest_thing(CPU* c, u32 buddy, u32 kinds, u32 first, u32 second, u32 distance);
 bool next_step_within(u32 of_mind, u32 radius_squared);  // whether it has come to the next place of its path
@@ -232,15 +240,52 @@ void push_stick(u32 buddy, Flat direction, s32 from);    // along each axis it g
 void walk_along(CPU* c, u32 buddy, Flat way);
 void walk_to(CPU* c, u32 buddy, u32 to, bool away = false);
 bool faces_thing(u32 who, u32 other, bool away = false);
+bool faces_place(u32 who, u32 place);
 inline void press(u32 buddy, u32 buttons) { unit::buttons_held.set(buddy, unit::buttons_held(buddy) | buttons); }
 void walk_to_pad_square(CPU* c, u32 of_goal, u32 buddy); // the one it has in mind
 void step_away_from(u32 of_goal, u32 other);
 void walk_ahead(u32 buddy);
 void walk_aside(u32 buddy, s32 quarter_turn);
 
+// ai_way.cpp: finds the way: makes the goals to walk it, below `of_goal`. False when there is none.
+bool find_way(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to);
+struct Sides { u32 left, right; };              // the two places beside a thing in the way
+Flat direction_of(CPU* c, Flat way);             // the same way 4096 long
+bool two_sides(CPU* c, u32 what, const Sides& sides, u32 from, Flat direction);
+bool take_side(u32 from, const Sides& sides, bool left_free, bool right_free, u32 to);
+bool stands_inside(CPU* c, u32 buddy, u32 what);
+void clear_place(u32 place);
+void write_place(u32 to, s32 x, s32 y, s32 z);
+u32 join_ledge(CPU* c, u32 buddy, u32 from, u32 near, u32 away);   // the point to go to first along where the ground ends, 0 none
+
+// ai_vehicle_way.cpp: the same in a vehicle
+bool find_way_to_drive(const Job& job, u32 to);
+
 // ai_aim.cpp: how it fires, and whether it could hit its enemy from here
 void choose_firing(CPU* c, u32 of_mind);
 void press_to_fire(CPU* c, u32 of_mind);
 u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths);
+
+// ai_drive.cpp: how a vehicle is driven. Who sits at its wheel has the same pad as on foot.
+inline constexpr s32 WHOLE = 4096;                       // a share of all there is
+struct Shares { s32 aside, ahead; };                     // of a way, as share_aside and share_ahead
+Flat made_whole(CPU* c, Flat way);                       // the same way WHOLE long
+Shares shares_of(CPU* c, u32 its_vehicle, Flat way, s32 up = 0);
+Flat way_to_step(u32 of_mind);                           // from its unit to the next place of its path
+void hold_gas(u32 buddy);
+void let_go_of_gas(u32 buddy);
+void push_back(u32 buddy);                               // the stick: it brakes, goes back; one that flies climbs
+void drive_along(const Job& job, Flat way);
+void drive_to_step(const Job& job);
+void drive_to(const Job& job, u32 what);
+void drive_and_stop_at_step(const Job& job, bool at_once);
+void drive_and_stop_by(const Job& job, u32 what, bool at_once);
+void turn_on_the_spot(const Job& job, Flat way);
+bool points_to(const Job& job, u32 place);               // its vehicle does
+
+// ai_fly.cpp: the same for one that flies, which never stops
+void fly_to(const Job& job, u32 place);
+void fly_round(const Job& job, u32 what);                // 0 nothing: just round
+bool turn_to_angle(u32 buddy, u32 its_vehicle, s32 angle, s32 pitch);    // pushes the stick; true when it looks there
 
 } // namespace ai
