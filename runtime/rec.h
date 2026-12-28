@@ -625,6 +625,36 @@ REC_API void set_length_to_one(CPU* c);
 REC_API void smoke(CPU* c);
 REC_API void is_hit(CPU* c);
 REC_API void sound_of_engine(CPU* c);
+// vehicles_turret.cpp
+REC_API u32 make_turret(CPU* c);
+REC_API void end_turret(CPU* c);
+REC_API void turret_forgets(CPU* c);
+REC_API void turret_is_hit(CPU* c);
+REC_API u32 nearest_enemy(CPU* c);
+REC_API u32 step_turret(CPU* c);
+REC_API void steer_turret(CPU* c);
+// vehicles_wheels.cpp
+REC_API u32 make_moving(CPU* c);
+REC_API void end_moving(CPU* c);
+REC_API u32 step_moving(CPU* c);
+REC_API void turn_gun(CPU* c);
+REC_API void move_wheels(CPU* c);
+REC_API void stay_on_ground(CPU* c);
+// vehicles_frame.cpp
+REC_API void find_turn(CPU* c);
+REC_API void find_axes(CPU* c);
+REC_API void find_axes_of_walker(CPU* c);
+REC_API void fall_asleep(CPU* c);
+REC_API void stay_on_map(CPU* c);
+REC_API void angles_of_turn(CPU* c);
+REC_API void trail_of_wheels(CPU* c);
+REC_API void middle_of_front(CPU* c);
+REC_API void count_steep_wheels(CPU* c);
+REC_API void kick_back(CPU* c);
+REC_API void push_all(CPU* c);
+REC_API void untangle(CPU* c);
+// vehicles_touch.cpp
+REC_API void stay_off_things(CPU* c);
 }
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
@@ -702,7 +732,6 @@ REC_API bool battle_ball_in_goal(CPU* c);
 // its routines (recomp/physics.inc, runtime/physics_*.cpp):
 namespace physics {
 REC_API u32 body_begin(CPU* c);
-REC_API void body_end(CPU* c);
 REC_API void direction(CPU* c);
 REC_API u32 body_holds(CPU* c);
 REC_API void body_move(CPU* c);
@@ -713,11 +742,15 @@ REC_API void body_set_box(CPU* c);
 REC_API void body_set_line(CPU* c);
 REC_API void body_turn(CPU* c);
 REC_API u32 body_radius(CPU* c);
-REC_API u32 body_of_level(CPU* c);
-REC_API u32 name_within(CPU* c);
 REC_API void body_make_single(CPU* c);
 REC_API void bodies_follow(CPU* c);
 REC_API void bodies_follow_turned(CPU* c);
+REC_API u32 level_bodies_begin(CPU* c);
+REC_API void level_bodies_shrink(CPU* c);
+REC_API u32 body_of_level(CPU* c);
+REC_API void body_end(CPU* c);
+REC_API u32 name_within(CPU* c);
+REC_API u32 body_of_mesh(CPU* c);
 REC_API u32 ball_and_ball(CPU* c);
 REC_API u32 ball_and_pillar(CPU* c);
 REC_API u32 ball_and_box(CPU* c);
@@ -741,6 +774,8 @@ REC_API void sector_add_line(CPU* c);
 REC_API void sector_add(CPU* c);
 REC_API void sector_remove(CPU* c);
 REC_API u32 sector_count(CPU* c);
+REC_API u32 nearest_in_sector(CPU* c);
+REC_API u32 nearest_scenery_in_sector(CPU* c);
 REC_API void thing_change_sector(CPU* c);
 REC_API void thing_change_to_nearest_sector(CPU* c);
 REC_API u32 things_touched(CPU* c);

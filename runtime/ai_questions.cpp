@@ -434,7 +434,7 @@ Answer enemy_is_a_player(const Asker& me) {
 Answer enemy_is_a_turret_564(const Asker& me) {
     const u32 enemy = mind::enemy(me.mind);
     const bool turret = enemy && sort_of(me, enemy) == thing::VEHICLE && vehicle::species(enemy) == vehicle::TURRET;
-    return turret && vehicle::word_564(enemy) != 0;
+    return turret && vehicle::unmanned(enemy) != 0;
 }
 
 // GAME 800CB378 (GAME 800CDF60): whether it could hit its enemy from where it is

@@ -153,6 +153,18 @@ u32 find_near(u32 place, u32 (*find)(u32 the_sector, u32 place)) {
     return found;
 }
 
+// The nearest thing to a place along the ground, while it is being found
+struct Nearest {
+    u32 thing = 0, distance_squared = ~0u;
+    void look_at(u32 one, const Vector& place) {
+        Vector way = way_between(vector_at(one + thing::POSITION), place);
+        way.y = 0;
+        if (squared(way) >= distance_squared) return;
+        thing = one;
+        distance_squared = squared(way);
+    }
+};
+
 // ENG 8006F568: how much of a sector's scenery the computer counts
 u32 counted_scenery(u32 the_sector) {
     constexpr u32 NO_NUMBER = 0xFFFFFFFFu;                       // nothing in a battle is known to have it
@@ -314,6 +326,34 @@ void thing_change_sector(CPU* c) {
     } else if (const u32 to = sector_at(vector_at(one + thing::POSITION))) {
         change_sector(c, one, to);
     }
+}
+
+// ENG 8006F38C (sector, a bit for each ThingKind, -> a place, where to write how far): -> the thing of these kinds nearest to
+// the place, 0 none. How far is squared, along the ground, and with none the largest number there is
+u32 nearest_in_sector(CPU* c) {
+    const u32 the_sector = c->r[4], kinds = c->r[5], how_far = c->r[7];
+    const Vector place = vector_at(c->r[6]);
+    Nearest nearest;
+    for_each_in(the_sector, kinds, [&](u32 one) { nearest.look_at(one, place); });
+    mem_write32(how_far, nearest.distance_squared);
+    return nearest.thing;
+}
+
+// ENG 8006F454 (sector, bits, -> a place, where how far is, where the nearest is): the same for scenery whose type has all these
+// bits and that can be aimed at. It goes on from the nearest one that is there already, of another sector
+u32 nearest_scenery_in_sector(CPU* c) {
+    constexpr u32 FIFTH = 4;                                     // the fifth argument is on the stack
+    const u32 the_sector = c->r[4], bits = c->r[5], how_far = c->r[7];
+    const u32 which = mem_read32(c->r[29] + 4 * FIFTH);
+    const Vector place = vector_at(c->r[6]);
+    Nearest nearest = {mem_read32(which), mem_read32(how_far)};
+    for_each_in(the_sector, 1u << KIND_SCENERY, [&](u32 one) {
+        if (scenery::flags(one) & scenery::NO_TARGET) return;
+        if ((scenery_type::flags(scenery::type(one)) & bits) == bits) nearest.look_at(one, place);
+    });
+    mem_write32(which, nearest.thing);
+    mem_write32(how_far, nearest.distance_squared);
+    return nearest.thing;
 }
 
 // ENG 80075A48 (thing): the same, but off the map it is in the nearest sector

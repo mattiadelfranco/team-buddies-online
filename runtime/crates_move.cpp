@@ -326,7 +326,7 @@ void turn_back_up(CPU* c, u32 crate, u32 other, u32 kind) {
     if (kind == KIND_VEHICLE && vehicle::number(other) == vehicle::FLINGS_CRATES) {
         const u32 quarter_turn = 1024;
         crate::speed_y.set(crate, BOUNCE_SPEED);
-        thing::heading.set(crate, (u16)((vehicle::gun_angle(other) + quarter_turn) % FULL_TURN));
+        thing::heading.set(crate, (u16)((vehicle::facing(other) + quarter_turn) % FULL_TURN));
         return;
     }
     const s32 as_fast_up = std::max(-std::abs((s32)crate::speed_y(crate)), fastest_up);
