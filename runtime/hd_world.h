@@ -102,6 +102,7 @@ bool hd_back_on();                             // the picture is there and the r
 const HdView* hd_src_back(u32 addr);           // this packet is the first of a view: its backdrop comes before it
 bool hd_src_hidden(u32 addr);                  // the game's own backdrop: not drawn
 void gpu_hd_back(const HdView& cam);           // gpu.cpp
+void gpu_hd_list();                            // ... a drawing list begins: no view of the HD look yet
 void gpu_hd_veil(bool begin);                 // ... around a see-through model (hd_src_veil)
 void hd_sky_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st);
 void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st); // ox, oy: the view's place in video memory
@@ -164,6 +165,8 @@ const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]); // its points lie
 void hd_model_camera(const HdCamera& c);                   // the view drawn from here on
 float hd_picture_light(const HdVertex (&q)[3], int game);  // on a face by three of its corners; the game's light when they do not tell
 bool hd_model_glow(float x, float y, float size);
+int hd_model_group(int which); // the buddy whose it is, 0 none
+bool hd_model_shade_far(HdVertex (&q)[4]); // how far away each corner is
 const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]);
 std::vector<HdTurn> hd_model_over(const HdVertex (&q)[4], int view);
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders

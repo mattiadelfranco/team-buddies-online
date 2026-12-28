@@ -120,6 +120,24 @@ REC_API void send_off(CPU* c);
 REC_API void add_push(CPU* c);
 }
 
+// crates: what the crates do (crates.h, recomp/crates.inc)
+REC_API void crate_order_box(CPU* c);
+REC_API void crate_zone_nearest(CPU* c);
+REC_API void crate_count_loose(CPU* c);
+REC_API void crate_pad_leave(CPU* c);
+REC_API void crate_pad_fill(CPU* c);
+REC_API void crate_size(CPU* c);
+REC_API void crate_pad_of(CPU* c);
+REC_API void crate_first_ahead(CPU* c);
+REC_API void crate_square_middle(CPU* c);
+REC_API void crate_on_square(CPU* c);
+REC_API void crate_top(CPU* c);
+REC_API void crate_blue_on_pad(CPU* c);
+REC_API void crate_squares_taken(CPU* c);
+REC_API void crate_zone_open(CPU* c);
+REC_API void crate_toy(CPU* c);
+REC_API void crate_toy_place(CPU* c);
+
 // units: how a unit on foot moves (units.cpp, recomp/units.inc)
 REC_API bool unit_carries(CPU* c);
 REC_API bool unit_top_speed(CPU* c);

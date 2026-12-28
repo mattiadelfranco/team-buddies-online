@@ -29,6 +29,8 @@ struct HdCard {
         int kind, mode; float over;      // MODEL: as HwBatch's Run
         struct Moved { float x, y; u32 attr, none; } moved; // MODEL: gpu.hlsl's Model
         u32 pic, body;                   // BODY: hd_buddy_pic(), SOLID: HdSolid::id; and its place among bodies
+        HdDeep deep; int thing;          // GpuDrawState's
+        bool whole;                      // GROUND: its shapes cover all of the triangle
         bool fixed, picture;             // SOLID: its corners are the solid's own `order`, not among these here; it has the backdrop's picture
     };
 
