@@ -123,13 +123,13 @@ u32 make_feather_at(CPU* c, u32 effect, u32 at, const Vector& direction, u32 siz
     constexpr u8 PICTURE_OF_IT = 32;
     if (!effect) return 0;
     begin_any(effect, at, HIDES_WHAT_IS_BEHIND, FEATHER_ROUTINES);
-    feather_effect::swing.set(effect, random_number(c) & (shots::ONE - 1));
+    feather_effect::swing.set(effect, random_number() & (shots::ONE - 1));
     seen_effect::size.set(effect, (u16)size);
     seen_effect::colour.set(effect, GREY);
     seen_effect::turn.set(effect, 0);
     seen_effect::look.set(effect, PICTURE_OF_IT);
     feather_effect::ground.set(effect, (s32)call_game(c, ROUTINE_GROUND_HEIGHT, effect));
-    const auto by_chance = [c](s32 way) { return (s16)((way >> 8) + (s32)(random_number(c) & 15) - 8); };
+    const auto by_chance = [](s32 way) { return (s16)((way >> 8) + (s32)(random_number() & 15) - 8); };
     seen_effect::speed.set(effect, 0, by_chance(direction.x));
     seen_effect::speed.set(effect, 1, by_chance(direction.y));
     seen_effect::speed.set(effect, 2, by_chance(direction.z));
@@ -195,11 +195,11 @@ u32 make_spark_at(CPU* c, u32 effect, u32 at, const Vector& speed, u32 size) {
     spark_effect::landed.set(effect, 0);
     seen_effect::size.set(effect, (u16)size);
     seen_effect::colour.set(effect, COLOUR_OF_IT);
-    seen_effect::turn.set(effect, (s16)(random_number(c) & (shots::ONE - 1)));
+    seen_effect::turn.set(effect, (s16)(random_number() & (shots::ONE - 1)));
     seen_effect::look.set(effect, PLAIN_SPARK);
     spark_effect::ground.set(effect, (s32)call_game(c, ROUTINE_GROUND_HEIGHT, effect) - HIGHEST_GROUND);
     write_vector(seen_effect::speed.at(effect, 0), speed);
-    seen_effect::turn_speed.set(effect, (s16)(32 - (s32)(random_number(c) & 63)));
+    seen_effect::turn_speed.set(effect, (s16)(32 - (s32)(random_number() & 63)));
     return effect;
 }
 

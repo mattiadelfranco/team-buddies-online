@@ -18,7 +18,7 @@ void cry(CPU* c, u32 one) {
     if (species == QUIET) cries.chance = 5;
     if (species == unit_type::BOSS) cries.chance = 0;
     if (species == unit_type::BOSS && setup::map(SETUP) == BOSS_MISSION_MAP) cries = {500, 6500};
-    if ((random_number(c) & 0xFFF) >= cries.chance) return;
+    if ((random_number() & 0xFFF) >= cries.chance) return;
     ask_own(c, one, own_routine::SAY, ANIMAL_CRY, cries.loudness);
 }
 

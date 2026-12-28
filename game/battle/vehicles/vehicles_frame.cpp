@@ -4,6 +4,7 @@
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "vehicles.h"
+#include "game/battle/maths/calculations.h"
 
 namespace vehicles_ours {
 using shots::along;
@@ -23,8 +24,6 @@ namespace {
 const u32 ROUTINE_ANGLES_OF_TURN = ra(0x800F9B1Cu); // (a vehicle, a rotation, where to): `angles_of_turn`
 const u32 ROUTINE_PUSH = ra(0x800FB4ECu);         // (a vehicle, how hard, from where): `push_all`
 const u32 ROUTINE_LENGTH_TO_ONE = ra(0x800F3854u); // (anything, three s32): `set_length_to_one`
-const u32 ROUTINE_UNIT_LENGTH = ra(0x80022C7Cu);  // (three numbers, where to): the same direction, 4096 long
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);     // (x, z): the angle of that direction
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
 const u32 ROUTINE_MAKE_RIM_SPARK = ra(0x80087264u); // (a small effect, x, y, z, its size): it lights the edge of the map
 const u32 ROUTINE_GROUND_KIND = ra(0x800AC6C4u);  // (a place): the kind of ground there, with flags above it
@@ -40,8 +39,6 @@ Vector place_of_wheel(u32 the_vehicle, u32 wheel) { return vector_at(vehicle::wh
 Vector minus(const Vector& a, const Vector& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 Vector plus(const Vector& a, const Vector& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 Vector in_16_bits(const Vector& v) { return {(s16)v.x, (s16)v.y, (s16)v.z}; }   // as the game keeps most of them
-
-s32 angle_of(CPU* c, s32 x, s32 z) { return (s16)call_game(c, ROUTINE_ANGLE_OF, (u32)x, (u32)z); }
 
 // ---------------------------------------------------------------- the parts of find_axes() and find_axes_of_walker()
 struct Sides { Vector to_the_right, to_the_front; };
@@ -123,17 +120,14 @@ Edges edges_for_wheels() {
     return {edge(MAP_LEAST_X, SHORT_OF_EDGE), edge(MAP_MOST_X, -SHORT_OF_EDGE), edge(MAP_LEAST_Z, SHORT_OF_EDGE), edge(MAP_MOST_Z, -SHORT_OF_EDGE)};
 }
 
-void take_turning(CPU* c, u32 the_vehicle, std::initializer_list<Vector> axes) {
+void take_turning(u32 the_vehicle, std::initializer_list<Vector> axes) {
     const Vector middle = shots::get(vehicle::middle, the_vehicle), velocity = vector_at(the_vehicle + vehicle::VELOCITY);
-    const StackRoom room(c, position::SIZE);
-    const u32 from_middle = room.address();
     for (u32 wheel = 0; wheel + 1 < vehicle::wheels(the_vehicle); wheel++) {
         const u32 its_speed = vehicle::wheel_speed(the_vehicle, wheel);
-        write_vector(from_middle, minus(place_of_wheel(the_vehicle, wheel), middle));
-        call_game(c, ROUTINE_UNIT_LENGTH, from_middle, from_middle);
+        const Vector from_middle = maths::with_length_one(in_16_bits(minus(place_of_wheel(the_vehicle, wheel), middle)));
         const Vector own_speed = in_16_bits(minus(vector_at(its_speed), velocity));
         for (const Vector& axis : axes) {
-            const Vector around = square_to_both(axis, vector_at(from_middle));
+            const Vector around = square_to_both(axis, from_middle);
             write_vector(its_speed, plus(vector_at(its_speed), scaled(around, (s16)-along(own_speed, around))));
         }
     }
@@ -193,16 +187,16 @@ void angles_of_turn(CPU* c) {
         return Vector{number(0), number(1), number(2)};
     };
     const Vector ahead = axis(2), across = axis(0);
-    const s32 facing = angle_of(c, ahead.x, ahead.z);
+    const s32 facing = maths::angle_of(ahead.x, ahead.z);
     // as it would be if it looked straight ahead
     const auto looking_ahead = [facing](const Vector& v) {
         const s32 s = sine(-facing), k = cosine(-facing);
         return Vector{(k * v.x + s * v.z) >> 12, v.y, (k * v.z - s * v.x) >> 12};
     };
     const Vector ahead_now = looking_ahead(ahead), across_now = looking_ahead(across);
-    const s16 forwards = (s16)-angle_of(c, ahead_now.y, ahead_now.z);
+    const s16 forwards = (s16)-maths::angle_of(ahead_now.y, ahead_now.z);
     const s32 across_y = (cosine(-forwards) * across_now.y - sine(-forwards) * across_now.z) >> 12;   // and if it did not lean forwards
-    write_vector(angles, {forwards, facing, angle_of(c, across_y, across_now.x)});
+    write_vector(angles, {forwards, facing, maths::angle_of(across_y, across_now.x)});
 }
 
 // GAME 800FAC88: half way between its two front wheels. in: the vehicle, nothing, where to

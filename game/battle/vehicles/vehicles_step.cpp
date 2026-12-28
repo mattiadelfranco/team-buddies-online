@@ -6,9 +6,11 @@
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "vehicles.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/maths/random_numbers.h"
 
 namespace vehicles_ours {
-using shots::random_number;
+using maths::random_number;
 using shots::set_flag;
 using shots::StackRoom;
 
@@ -56,7 +58,6 @@ const u32 ROUTINE_BLAST_MARK = ra(0x80087178u);   // (a small effect, a place, i
 const u32 ROUTINE_FLYING_SPARK = ra(0x800874C0u); // (a small effect, a place, its colour): it flies off upwards, anywhere
 const u32 ROUTINE_CRATER = ra(0x800AC1F0u);       // (a place, how wide, how deep, how much it hurts)
 const u32 ROUTINE_SPARKS_OF_SHOT = ra(0x8008591Cu); // (a kind of thing, a shot): what is seen of a shot on one of that kind
-const u32 ROUTINE_INVERSE_ROOT = ra(0x80022BACu); // (a number, where to write a factor and where a shift)
 
 constexpr u32 COUNTS_WRECKS = 79, SHOT_DOWN_IN_MISSION = 82, TAKES_CREW_ALONG = 74, SHIELDED_IN_MISSION = 8;   // vehicles, by number
 constexpr s32 A_DEGREE = 64;                      // of vehicle::warmth
@@ -162,7 +163,7 @@ void throw_sparks(CPU* c, u32 the_vehicle) {
     constexpr u32 SPARKS = 6, COLOUR = 0x204020, ANY_GREEN = 0x70;
     for (u32 i = 0; i < SPARKS; i++) {
         const u32 spark = call_game(c, ROUTINE_NEW_SPARK);
-        const u32 colour = COLOUR + ((random_number(c) & ANY_GREEN) << 8);
+        const u32 colour = COLOUR + ((random_number() & ANY_GREEN) << 8);
         call_game(c, ROUTINE_FLYING_SPARK, spark, the_vehicle + vehicle::BODY + body::POSITION, colour);
     }
 }
@@ -191,11 +192,8 @@ bool can_be_hurt(u32 the_vehicle) {
 
 void flash(CPU* c, u32 the_vehicle) { call_game(c, ROUTINE_FLASH, the_vehicle, 1, 1); }
 
-// A vehicle hits others only while it says how hard: when it blows up, and where a walker sets its foot down
 void rammed(CPU* c, u32 the_vehicle, u32 by) {
-    constexpr u32 HARD = 40;
-    const u32 harm = vehicle::ramming(by) == vehicle::RAMS_HARD ? HARD : vehicle_type::ram_force(vehicle::type(by));
-    call_method(c, the_vehicle, LOSES_LIFE, harm);
+    call_method(c, the_vehicle, LOSES_LIFE, harm_of_ramming(by));
     flash(c, the_vehicle);
 }
 
@@ -302,11 +300,8 @@ void set_length_to_one(CPU* c) {
         const s32 part = (s16)mem_read32(at + 4 * i);
         squared += (u32)(part * part);
     }
-    const StackRoom room(c, 2 * 4);
-    const u32 factor_at = room.address(), shift_at = factor_at + 4;
-    call_game(c, ROUTINE_INVERSE_ROOT, squared, factor_at, shift_at);
-    const u32 factor = mem_read32(factor_at), shift = mem_read32(shift_at) & 31;
-    for (u32 i = 0; i < 3; i++) mem_write32(at + 4 * i, (u32)((s32)(mem_read32(at + 4 * i) * factor) >> shift));
+    const maths::InverseRoot root = maths::inverse_root(squared);
+    for (u32 i = 0; i < 3; i++) mem_write32(at + 4 * i, (u32)root.of((s32)mem_read32(at + 4 * i)));
 }
 
 // GAME 800F50EC: the less life it has left the more it smokes, somewhere within its box. Without any it also shakes.
@@ -318,22 +313,22 @@ void smoke(CPU* c) {
     const s32 left = (s32)call_game(c, ROUTINE_LIFE_LEFT, the_vehicle);
     if (left >= SMOKES_BELOW) return;
     if (left <= 0) {
-        const auto shaken = [c] { return (s16)((random_number(c) & SHAKES_BY) - SHAKES_BY); };
+        const auto shaken = [] { return (s16)((random_number() & SHAKES_BY) - SHAKES_BY); };
         vehicle::shaken.set(the_vehicle, 0, shaken());
         vehicle::shaken.set(the_vehicle, 2, shaken());
     }
     const u32 now_and_then = left < ALWAYS_BELOW ? 0 : left < MORE_BELOW ? 2 : 3;
-    if ((random_number(c) & now_and_then) != now_and_then) return;
+    if ((random_number() & now_and_then) != now_and_then) return;
 
     const StackRoom room(c, 8);
     const u32 place = room.address();
     copy_place(place, the_vehicle + vehicle::POSITION);
     const s32 width = vehicle_type::box(type, 0), length = vehicle_type::length(type);
     const auto move = [place](u32 axis, s32 by) { mem_write16(place + 2 * axis, (u16)(mem_read16(place + 2 * axis) + by)); };
-    if (width) move(0, (s32)random_number(c) % width - (width >> 1));
+    if (width) move(0, (s32)random_number() % width - (width >> 1));
     if (length) {
-        move(1, -((s32)random_number(c) % length));      // the game takes its length for its height too
-        move(2, (s32)random_number(c) % length - (length >> 1));
+        move(1, -((s32)random_number() % length));      // the game takes its length for its height too
+        move(2, (s32)random_number() % length - (length >> 1));
     }
     call_game(c, ROUTINE_SHOW, SMOKE, place, 0);
 }
@@ -358,6 +353,12 @@ void is_hit(CPU* c) {
         break;
     default: break;
     }
+}
+
+u32 harm_of_ramming(u32 the_vehicle) {
+    constexpr u32 HARD = 40;
+    rely_on(vehicle::ramming(the_vehicle) != 0, "a vehicle hits others only while it says that it rams");
+    return vehicle::ramming(the_vehicle) == vehicle::RAMS_HARD ? HARD : vehicle_type::ram_force(vehicle::type(the_vehicle));
 }
 
 void play_engine(CPU* c, u32 the_vehicle, s32 effort) {

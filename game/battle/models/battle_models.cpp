@@ -253,7 +253,8 @@ void read_vehicle(CPU* c, u32 number, u32 toy) {
     read_file(c, vehicle_folder(FIRST_FOLDER + number), VehicleFile{call_game(c, ROUTINE_VEHICLE_TYPE, number), toy});
 }
 
-// Those the crates give, those the map has, and those the script of a map brings
+// Those the crates give, those the map has, and then all the others the battle has a type of (types_needed.cpp): the game
+// named these by the maps of the story that bring them
 void read_vehicles(CPU* c) {
     each_toy_of_battle([c](u32 one) {
         if (toy::kind(one) == toy::VEHICLE) read_vehicle(c, toy::number(one), one);
@@ -266,9 +267,8 @@ void read_vehicles(CPU* c) {
         if (first == i) read_vehicle(c, (u16)placed(i), 0);
     }
 
-    constexpr struct { u32 map, vehicle; } BROUGHT[] = {{22, 79}, {22, 83}, {30, 81}, {28, 82}};
-    for (const auto& one : BROUGHT)
-        if (setup::map(MATCH_SETUP) == one.map) read_vehicle(c, one.vehicle, 0);
+    for (u32 number = 0; number < vehicle_count(); number++)
+        if (const u32 type = types::vehicle_type_of(number); type && vehicle_type::model(type) != vehicle_type::WANTED) read_vehicle(c, number, 0);
 }
 
 // The rows, with no model in them yet, and the binoculars

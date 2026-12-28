@@ -219,7 +219,7 @@ void goal_that_fights(RoutineCase& test) {
     if (test.skipped() || !who.aims.enemy) return test.skip();
     any_state_of_enemy(test, who.aims.enemy);
     set_sort(test, who.of_goal, k_fights);
-    test.left_in_s3(NOT_IN_A_VOTE);
+    test.left_by_caller(RoutineCase::S3, NOT_IN_A_VOTE);
 }
 
 // The guns of a vehicle are for one that sits in it

@@ -1,5 +1,5 @@
 """What drives on wheels or on snow. The motorbike and the jeep have a few small things that the originals do not have."""
-from shapes.palette import BRASS, BRIGHT_YELLOW, BUS_RED, DARK, GLASS, HULL, LAMP, PALE, PANEL, RED, RUBBER, STEEL, TAIL_LAMP, TYRE, WHITE, flat
+from shapes.palette import BRASS, BRIGHT_RED, BRIGHT_YELLOW, BUS_RED, DARK, ENAMEL, GLASS, HULL, LAMP, PALE, PANEL, RUBBER, STEEL, TAIL_LAMP, TYRE, flat
 from shapes.signs import lettering, on_side, window
 from shapes.solid import MIDDLE, block, both, part, rect, rod, slab, turned_on
 from shapes.vehicle_parts import opening, wheel
@@ -92,7 +92,7 @@ def ski(x):
     tip = slab(PANEL, "x", [(632, 0), (700, 0), (800, 58), (830, 133), (772, 124), (700, 88), (632, 88)], x - 76, x + 76, 30, 40)
     band = block(DARK, (x - 78, x + 78), (-1, 91), (622, 640), 6)
     marks = []
-    for look, more, high in ((DARK, 9, 89.5), (WHITE, 0, 91)):       # the arrow, and the same a little bigger under it for its edge
+    for look, more, high in ((DARK, 9, 89.5), (ENAMEL, 0, 91)):       # the arrow, and the same a little bigger under it for its edge
         shaft, head = 26 + more, 54 + 1.6 * more
         arrow = [(x - shaft, 350 - more), (x + shaft, 350 - more), (x + shaft, 470 - more), (x + head, 470 - more),
                  (x, 566 + 1.6 * more), (x - head, 470 - more), (x - shaft, 470 - more)]
@@ -113,7 +113,7 @@ def snowmobile():
 
 def white_cart(top):
     """The flat white body of the golf cart and the moon buggy, with the step on its front"""
-    return [block(WHITE, (-213, 213), (84, top), (-146, 440), 22), block(WHITE, (-107, 107), (top - 66, top + 1), (400, 505), 14)]
+    return [block(ENAMEL, (-213, 213), (84, top), (-146, 440), 22), block(ENAMEL, (-107, 107), (top - 66, top + 1), (400, 505), 14)]
 
 
 def cart_wheel(x, y, z, r, half):
@@ -123,7 +123,7 @@ def cart_wheel(x, y, z, r, half):
 def golf_cart():
     roof = [(-146, 236), (-32, 553), (108, 553), (165, 492), (142, 478), (92, 516), (0, 516), (-100, 236)]
     lining = [(-112, 236), (-6, 528), (96, 528), (122, 500), (112, 484), (24, 484), (-70, 236)]
-    body = [*white_cart(252), opening((0, 252, 239), 126), slab(BRIGHT_YELLOW, "x", roof, -213, 213, 10, 14), slab(WHITE, "x", lining, -204, 204, 8, 10)]
+    body = [*white_cart(252), opening((0, 252, 239), 126), slab(BRIGHT_YELLOW, "x", roof, -213, 213, 10, 14), slab(ENAMEL, "x", lining, -204, 204, 8, 10)]
     out = {"body": part(0xE7AF7639, MIDDLE, body, turn=ASKEW)}
     for name, mesh, x, z in (("front left", 0x2976A6EA, -291, 323), ("front right", 0xB322C7EC, 291, 323),
                              ("rear right", 0x7263D393, 291, 0), ("rear left", 0xD209B56C, -291, 0)):
@@ -133,10 +133,10 @@ def golf_cart():
 
 def moon_buggy():
     fin = [(-119, 240), (-119, 446), (-96, 446), (96, 240)]
-    body = [*white_cart(258), slab(WHITE, "x", fin, -40, 40, 12, 14)]
+    body = [*white_cart(258), slab(ENAMEL, "x", fin, -40, 40, 12, 14)]
     # the dish, made around z and then tilted up: a thin bowl and the spike in its middle
-    bowl = turned_on(RED, "z", MIDDLE, [(-84, 52), (0, 184), (6, 170), (-66, 44)], 6)
-    spike = turned_on(RED, "z", MIDDLE, [(-72, 40), (140, 9)], 6, 18)
+    bowl = turned_on(BRIGHT_RED, "z", MIDDLE, [(-84, 52), (0, 184), (6, 170), (-66, 44)], 6)
+    spike = turned_on(BRIGHT_RED, "z", MIDDLE, [(-72, 40), (140, 9)], 6, 18)
     dish = [p.turned("x", 43).moved(0, 520, -46) for p in (bowl, spike)]
     out = {"body": part(0xE7665260, MIDDLE, body, turn=ASKEW), "dish": part(0x8963CDC9, (0, 475, -114), dish, turn=LEANING)}
     for name, mesh, x, z, turn in (("front left", 0x6B1D01D5, -294, 327, ((0.025, 1, 0), (0.025, -0.001, -1), (0.999, -0.025, 0.025))),
@@ -155,7 +155,7 @@ def bulldozer():
         return [slab(flat(look), "z", bent, *z, 0, 24), slab(flat(look), "x", rect(*z, low, low + 120), 170, side, 0, 24)]
     for k in range(3):
         z = 256 + 107 * k
-        hood += both(*over_edge(DARK, (z, z + 107), 86, 92, 2), *over_edge(WHITE, (z + 12, z + 95), 100, 106, 5))
+        hood += both(*over_edge(DARK, (z, z + 107), 86, 92, 2), *over_edge(ENAMEL, (z + 12, z + 95), 100, 106, 5))
     for look, half, back, low, out in ((DARK, 92, 392, 64, 2), (GLASS, 68, 416, 64, 5)):      # the windscreen, from the top down the front
         bent = [(back, 500), (back, 512 + out), (665 + out, 512 + out), (665 + out, low + 10), (650, low + 10), (650, 500)]
         hood.append(slab(flat(look), "x", bent, -half, half, 0, 24))

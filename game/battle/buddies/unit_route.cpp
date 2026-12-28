@@ -2,13 +2,13 @@
 // after the other, and what lies ahead of it.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/map/level_parts.h"
+#include "game/battle/maths/random_numbers.h"
 #include "units.h"
 
 namespace {
 
 const u32 ROUTINE_TUNNEL_BETWEEN = ra(0x80082C28u);  // (x and z of a half square, x and z of another) -> an open tunnel in the box
                                                      // between them, 0 none
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
 
 constexpr s32 ONE_SQUARE = 512;                      // map units
 constexpr s32 HALF_SQUARE = ONE_SQUARE / 2;
@@ -48,11 +48,11 @@ u32 half_square(s32 place, s32 half_of_map) { return (u16)((place + half_of_map)
 
 // ---------------------------------------------------------------- the routines
 // ENG 8005DE30 (unit, -> where to write the place): the point of its route it begins with, the nearest that it is not at
-// already. When it is near to all of them there is none, the place is 0, and the unit notes the number its caller was
-// counting with: the game has set none.
+// already. When it is near to all of them there is none: the place is 0, and its round begins with the first point. There
+// the game forgot to set a number, and noted whatever its caller was counting with.
 void unit_nearest_stop(CPU* c) {
     const u32 buddy = c->r[4], where_to_write = c->r[5], its_route = unit::route(buddy);
-    u32 chosen = c->r[23], least = NOTHING_NEARER;
+    u32 chosen = 0, least = NOTHING_NEARER;
     clear_vector(where_to_write);
     for (u32 number = 0; number < route::count(its_route); number++) {
         const u32 point = place_of_route(its_route, number);
@@ -78,7 +78,7 @@ void unit_next_stop(CPU* c) {
 // point's x as its z too, and no height
 void unit_any_stop(CPU* c) {
     const u32 buddy = c->r[4], where_to_write = c->r[5], its_route = unit::route(buddy);
-    const u32 chosen = call_game(c, ROUTINE_RANDOM) % route::count(its_route);
+    const u32 chosen = maths::random_number() % route::count(its_route);
     const u16 x = route_point::x(place_of_route(its_route, chosen));
     position::x.set(where_to_write, (s16)x);
     position::z.set(where_to_write, (s16)x);

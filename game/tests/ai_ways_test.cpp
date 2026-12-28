@@ -43,7 +43,7 @@ u32 mind_with_an_enemy(RoutineCase& test) {
     const u32 its_vehicle = test.chance(30) ? one_or_none(test, vehicles) : 0;
     const u32 weapon_of_vehicle = test.chance(70) ? unit::in_hand(test.pick(units)) : 0;
     test.argument(0, of_mind);
-    test.left_in_s3(test.random(2));
+    test.left_by_caller(RoutineCase::S3, NOT_IN_A_VOTE);
     set(test, mind::enemy, of_mind, enemy);
     set(test, unit::vehicle, buddy, its_vehicle);
     const u32 held = test.chance(70) ? unit::in_hand(test.pick(units)) : 0;

@@ -178,11 +178,11 @@ LineAndBody line_first(CPU* c) {
 
 // ENG 8007D0C8. A mistake of the game's, kept: what it means to ask is whether the nearest place is on the line at all, and it
 // compares how far aside the ball is with the length of the line. Near the line's end it never looks.
-bool line_touches_ball(CPU* c, const Line& line, u32 ball) {
+bool line_touches_ball(const Line& line, u32 ball) {
     const s32 radius = radius_of(ball);
     const Vector way = way_between_on_a_small_map(line.from, middle_of(ball));
     if (squared(way) <= (u32)product(radius, radius)) return true;
-    const s32 aside = along_axis(way, shots::direction_of(c, mistaken_way_aside(way, line.direction)));
+    const s32 aside = along_axis(way, shots::direction_of(mistaken_way_aside(way, line.direction)));
     return abs(aside) <= radius && aside <= line.length;
 }
 
@@ -202,7 +202,7 @@ bool line_touches_pillar(CPU* c, const Line& line, u32 pillar) {
         // it runs along the axis. A mistake of the game's, kept: it touches only if it begins just as high as the middle
         return !start_height && squared(start) <= (u32)product(radius, radius);
     }
-    const Vector across_direction = shots::direction_of(c, across);
+    const Vector across_direction = shots::direction_of(across);
     if (!slope) return level_line_touches_pillar(line, pillar, start, axis);
 
     const s32 whole = (s32)((u32)product(abs(slope), line.length) >> 12);
@@ -238,7 +238,7 @@ bool line_touches_box(const Line& line, u32 box, u32 write_place_at) {
 
 bool line_touches(CPU* c, const Line& line, u32 the_body, u32 write_place_at) {
     switch (body::shape(the_body)) {
-    case body::BALL:   return line_touches_ball(c, line, the_body);
+    case body::BALL:   return line_touches_ball(line, the_body);
     case body::PILLAR: return line_touches_pillar(c, line, the_body);
     case body::BOX:    return line_touches_box(line, the_body, write_place_at);
     default:           return false;
@@ -248,7 +248,7 @@ bool line_touches(CPU* c, const Line& line, u32 the_body, u32 write_place_at) {
 // ---------------------------------------------------------------- the game's routines
 u32 ball_and_line(CPU* c) {
     const LineAndBody both = line_first(c);
-    return line_touches_ball(c, line_of(both.line), both.other);
+    return line_touches_ball(line_of(both.line), both.other);
 }
 
 u32 pillar_and_line(CPU* c) {
@@ -265,7 +265,7 @@ u32 line_and_box(CPU* c) {
 // ENG 80080DE0 (body, -> where a line begins, -> where it ends, where to write the place at which it enters a box, or 0):
 // -> 1 if the line touches the body. Only a box writes the place
 u32 line_meets_body(CPU* c) {
-    const Line line = line_between(c, shots::vector_at(c->r[5]), shots::vector_at(c->r[6]));
+    const Line line = line_between(shots::vector_at(c->r[5]), shots::vector_at(c->r[6]));
     return line_touches(c, line, c->r[4], c->r[7]);
 }
 

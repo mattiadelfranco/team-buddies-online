@@ -55,10 +55,10 @@ def made(group):
     drawings, lines = {}, []
     for model, make in importlib.import_module("shapes.models." + group).MODELS.items():
         for name, (place, pieces) in make().items():
-            drawing, triangles = solid.packed(pieces, place)
-            assert stands_for(drawing) not in drawings, "two models for the mesh %08X" % place["mesh"]
-            drawings[stands_for(drawing)] = drawing
-            lines.append("%-36s %08X %5d triangles %7d bytes" % (model + ", " + name, place["mesh"], triangles, len(drawing)))
+            mesh, key = place["mesh"], (place["mesh"], place.get("only"))
+            assert key not in drawings, "two models for the mesh %08X" % mesh
+            drawings[key], triangles = solid.packed(pieces, place)
+            lines.append("%-36s %08X %5d triangles %7d bytes" % (model + ", " + name, mesh, triangles, len(drawings[key])))
     return b"TBHA" + struct.pack("<I", len(drawings)) + b"".join(drawings.values()), lines
 
 
