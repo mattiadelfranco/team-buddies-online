@@ -22,7 +22,6 @@ constexpr u32 SECTORS_AROUND = ra(0x8006C948u);     // sector, where to list the
 constexpr u32 SCENERY_AROUND = ra(0x8006E73Cu);     // sector: how much of the scenery in it and next to it counts
 constexpr u32 AREA_LETS_IN = ra(0x800ECE48u);       // area, type of unit: 1 if that type may be in it
 constexpr u32 SEAT_OF = ra(0x800F3170u);            // vehicle, unit: the seat it is in, -1 none
-constexpr u32 VEHICLE_CARRIES = ra(0x80102EC8u);    // vehicle: what it carries of its own, 0 nothing
 constexpr u32 EMPTY_SEATS = ra(0x800F5B70u);        // vehicle: how many
 constexpr u32 PAD_CRATES = ra(0x800E9CA0u);         // base: how many crates lie on its pad
 constexpr u32 FIRST_UNIT = ra(0x800E3960u);         // the first unit of the battle, 0 none
@@ -340,10 +339,11 @@ Answer vehicle_armed(const Asker& me) {
     return its_vehicle && unit::in_hand(its_vehicle);
 }
 
-// GAME 800CC2C4: 100 when its vehicle carries something of its own (GAME 80102EC8)
+// GAME 800CC2C4: 100 when its vehicle has caught someone, which only the story's boss can. The game asks it of any vehicle, and
+// this does too: the record of another one is shorter, and what is read then is of whatever comes after it
 Answer vehicle_carries(const Asker& me) {
     const u32 its_vehicle = me.vehicle();
-    return its_vehicle && call(me.c, routine::VEHICLE_CARRIES, its_vehicle) ? PERCENT : 0;
+    return its_vehicle && boss::caught(its_vehicle) ? PERCENT : 0;
 }
 
 // ------------------------------------------------------------------ about the vehicle it would like to have

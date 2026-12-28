@@ -261,9 +261,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     it is left, its pause and its end (match_turn.cpp, OURS_START)
 // 116: online battles no longer wait for the others' pads, and the fingerprint two players compare is over all the memory the battle
 //     took (machine_memory.h); a team can have up to twelve Buddies, which brings the extended limits
-// 117: the fingerprint of a battle leaves out whether a part of a model was last drawn seen through, which each picture settles anew
+// 117: what a shot answers when it is asked what it is runs through the port's own code too (shots_life.cpp)
+// 118: the fingerprint of a battle leaves out whether a part of a model was last drawn seen through, which each picture settles anew
 //      (machine_memory.cpp)
-const u16 PROTO = 117; // 4: the frames of a load take no input (netplay_sync);
+const u16 PROTO = 118; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
