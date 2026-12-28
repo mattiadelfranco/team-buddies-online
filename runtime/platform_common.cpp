@@ -1,6 +1,7 @@
 // platform_common.cpp - the part of the platform layer that is the same on Windows and Linux (platform_common.h):
 // logging, screenshots, the picture's aspect, frame pacing, input and the hotkeys.
 #include "platform_common.h"
+#include "snapshot.h"
 #include "files.h"
 #include <algorithm>
 #include <chrono>
@@ -300,6 +301,14 @@ void platform_loading_reset() {
     s_load_quiet = LOAD_HOLD;
     s_load_solo = LOAD_SOLO_MOST;
     s_load_flips = gpu_flips();
+}
+
+// Which frames are a load's is part of the battle: online they take no decided frame.
+void platform_loading_snap(Snap& s) {
+    s.section("LOAD");
+    s.value(s_load_quiet);
+    s.value(s_load_solo);
+    s.value(s_load_flips);
 }
 
 // the sound of this frame, as the game made it (spu.cpp)

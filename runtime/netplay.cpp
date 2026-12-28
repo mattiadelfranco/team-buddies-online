@@ -57,6 +57,7 @@ typedef int SOCKET;
 const SOCKET INVALID_SOCKET = -1;
 #define closesocket close
 #endif
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <cstdarg>
@@ -82,6 +83,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "buddy_share.h"
 #include "region.h"
 #include "platform_common.h"
+#include "files.h"
 #include "match_pieces.h"
 #include "pack_bytes.h"
 #include "snapshot.h"
@@ -189,7 +191,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 63: what a body touches is listed up to 32 things (TOUCHES_MOST), which a pile of crates went past, into the caller's memory
 // 64: more than four teams can win (with six level at the end of a Death Match the match never ended), and a level can have more
 //     than four start actions (recomp/mode_limits.inc)
-const u16 PROTO = 64; // 4: the frames of a load take no input (netplay_sync);
+// 65: a player whose game was closed comes back (--rejoin): the match from another player says which battle it is of
+const u16 PROTO = 65; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -422,6 +425,7 @@ bool s_party_over = false;      // the session ended in BATTLE SELECT or TEAM SE
 // --exit-after-session (the launcher's ONLINE page starts the game so): leaving the waiting room or the session closes
 // the game instead of restarting it offline, and the launcher shows again
 static bool s_exit_after = false;
+static bool s_returned = false;  // --rejoin: the session that begins is the one this game was in when it was closed
 static BattleSetup s_battle_pick; // the host's choice from the launcher, for START (s_pick_mtx: game and lobby thread)
 static BattleSetup s_room_battle; // a client: the host's choice as its Lobby said (s_pick_mtx)
 static std::mutex s_pick_mtx;
@@ -486,6 +490,15 @@ u64 build_id() {
     for (int i = 0; i < g_rec_func_count; i += 7) h = fnv(&g_rec_funcs[i].addr, 4, h);
     return fnv(&g_rec_func_count, sizeof g_rec_func_count, h);
 }
+// a battle's setup as the packets have it
+using BattleBytes = std::array<u8, 10>;
+BattleSetup battle_from(const u8* b) {
+    return BattleSetup{(u8)(b[0] != 0), b[1], b[2], b[3], b[4], b[5], b[6], (u16)(b[7] | b[8] << 8), (u8)(b[9] != 0)};
+}
+BattleBytes battle_bytes(const BattleSetup& b) {
+    return {b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, (u8)b.stars, (u8)(b.stars >> 8), b.more};
+}
+
 u64 ram_hash() {
     u64 h = 1469598103934665603ull;
     for (u32 i = 0; i < RAM_BYTES; i += 8) { u64 w; memcpy(&w, g_ram + i, 8); h = (h ^ w) * 1099511628211ull; }
@@ -879,6 +892,9 @@ struct RefSession {
 RefSession s_ref;
 // the match from another player (below, REF_SYNC): what comes for it
 void sync_reset();
+bool returning(); // this game was closed and comes back: it has no match yet
+void return_begin();
+void forget_saved_session();
 void sync_told(const u8* packet);
 void sync_packet(int from_member, const u8* packet, size_t size);
 enum RefAnswer { REF_NONE, REF_PLAIN, REF_KEEPS }; // no referee, one that drops the absent, one that keeps their seats
@@ -944,7 +960,7 @@ void ref_seats(const u8* packet) {
     s_ref.seats_frame = seats.next;
     s_ref.heard_at = now_ms();
     if (seats.next - s_ref.server_next < 0x80000000u) s_ref.server_next = seats.next;
-    s_ref.own_seat_lost = seats.seat[s_slot] == tbm::SEAT_LOST;
+    s_ref.own_seat_lost = seats.seat[s_slot] == tbm::SEAT_LOST || returning();
     for (int j = 0; j < s_players; j++) {
         const u8 before = s_ref.seat[j];
         s_ref.seat[j] = seats.seat[j];
@@ -2293,8 +2309,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 }
                 {
                     std::lock_guard<std::mutex> lk(s_pick_mtx);
-                    s_room_battle = BattleSetup{(u8)(lb.battle[0] != 0), lb.battle[1], lb.battle[2], lb.battle[3], lb.battle[4], lb.battle[5], lb.battle[6],
-                                                (u16)(lb.battle[7] | lb.battle[8] << 8), (u8)(lb.battle[9] != 0)};
+                    s_room_battle = battle_from(lb.battle);
                 }
                 if (lb.you != me) plog("netplay: you are player %d now\n", lb.you + 1);
                 me = lb.you;
@@ -2355,8 +2370,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     memcpy(s_relay, st.relay, sizeof s_relay);
     s_delay = st.delay;
     s_ref_want = st.ref != 0;
-    s_battle = BattleSetup{(u8)(st.battle[0] != 0), st.battle[1], st.battle[2], st.battle[3], st.battle[4], st.battle[5], st.battle[6],
-                           (u16)(st.battle[7] | st.battle[8] << 8), (u8)(st.battle[9] != 0)};
+    s_battle = battle_from(st.battle);
     s_session_pack = st.pack;
     for (int k = 0; k < MAX_PLAYERS; k++) s_session_look[k] = looks.pack(look[k]);
     if (!st.wset || fnv(s_session_wset.data(), s_session_wset.size()) != st.wset) s_session_wset.clear();   // START came only once it was here
@@ -2386,7 +2400,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
 }
 
 // ---------------------------------------------------------------- matchmaking
-enum { M_HOST = 1, M_JOIN, M_QUICK, M_ROOM, M_CODE };
+enum { M_HOST = 1, M_JOIN, M_QUICK, M_ROOM, M_CODE, M_REJOIN };
 
 // --quick / --room / --code: the server puts this machine in a room; the room's member 0 hosts, the others join it
 bool match_session(int mode, const std::string& code, const std::string& server, int port, int delay, u64 disc) {
@@ -2471,6 +2485,125 @@ bool match_session(int mode, const std::string& code, const std::string& server,
     plog("netplay: room %s (%s), member %d\n", s_mm.code, s_mm.quick ? "Quick Match" : "code", s_mm.slot);
     s_host_note.clear();
     return s_mm.slot == 0 ? host_session(port, delay, disc) : join_session("", delay, disc);
+}
+
+// ---------------------------------------------------------------- back to the match after the game was closed
+// A session with kept seats is written to a file when it begins and the file goes when it ends or the player leaves.
+// A game that was closed otherwise (a crash, a power cut) finds it there: started with --rejoin, it takes its seat in
+// the room back, begins the session as it did the first time, goes to the battle the others are in and gets their
+// match (REF_SYNC, below).
+const u32 REJOIN_EVERY_MS = 500;              // the server is asked for the seat this often
+const size_t SAVED_SESSION_MOST = 64u << 20;  // more than two memory cards, a weapon set and a Buddy pack's moves take
+
+std::string saved_session_path() { return g_ini_path + ".match"; }
+
+void saved_session_snap(Snap& s) {
+    s.section("SESS");
+    u64 build = build_id(), disc = s_disc;
+    s.value(build);
+    s.value(disc);
+    if (build != build_id() || disc != s_disc) s.ok = false; // another version of the game, or another disc
+    s.section("ROOM");
+    s.value(s_mm.server);
+    s.value(s_mm.ticket);
+    s.value(s_mm.room);
+    s.value(s_mm.slot);
+    s.value(s_mm.key);
+    s.value(s_mm.code);
+    s.value(s_mm.quick);
+    s.value(s_mm.id);
+    s.section("PLAY");
+    s.value(s_slot);
+    s.value(s_players);
+    s.value(s_delay);
+    s.value(s_names);
+    s.value(s_regs);
+    s.value(s_battle);
+    s.value(s_rules);
+    s.value(s_session);
+    s.value(s_session_pack);
+    s.list(s_session_wset);
+    s.list(s_session_moves);
+    s.section("CARD");
+    s.list(s_rx_cards);
+    s.list(s_snap_card[0]);
+    s.list(s_snap_card[1]);
+}
+
+void save_session() {
+    std::vector<u8> bytes;
+    Snap s(bytes, false);
+    saved_session_snap(s);
+    bytes = pack_bytes(bytes);
+    const std::string path = saved_session_path(), part = path + ".part";
+    FILE* f = fopen(part.c_str(), "wb");
+    const bool written = f && fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    if (f) fclose(f);
+    if (!written || !file_move(part, path)) plog("netplay: the session could not be saved: no way back if the game is closed\n");
+}
+
+void forget_saved_session() {
+    if (file_exists(saved_session_path())) file_delete(saved_session_path());
+}
+
+bool load_session() {
+    FILE* f = fopen(saved_session_path().c_str(), "rb");
+    if (!f) return false;
+    std::vector<u8> packed, bytes;
+    u8 part[4096];
+    while (const size_t n = fread(part, 1, sizeof part, f)) packed.insert(packed.end(), part, part + n);
+    fclose(f);
+    if (!unpack_bytes(packed, bytes, SAVED_SESSION_MOST)) return false;
+    Snap s(bytes, true);
+    saved_session_snap(s);
+    const bool cards = s_slot == 0 || s_rx_cards.size() == (size_t)CARD_BYTES * 2;
+    return s.ok && s_players >= 2 && s_players <= MAX_PLAYERS && s_slot >= 0 && s_slot < s_players && cards;
+}
+
+// The lobby thread of --rejoin: the seat in the room, and with it all a session needs to begin.
+bool rejoin_session() {
+    s_mm = {};
+    if (!load_session()) {
+        forget_saved_session();
+        fail("There is no match to go back to.");
+        return false;
+    }
+    if (!open_socket(0)) { fail("Cannot open a UDP socket."); return false; }
+    s_mm.on = true;
+    std::random_device random;
+    tbm::Rejoin ask;
+    mm_hdr(ask, tbm::T_REJOIN);
+    ask.ticket = s_mm.ticket;
+    ask.room = s_mm.room;
+    ask.slot = s_mm.slot;
+    ask.nonce = ((u64)random() << 32 | random()) | 1;
+    const u32 began = now_ms();
+    u32 asked = began - REJOIN_EVERY_MS;
+    u8 buf[2048];
+    sockaddr_in from;
+    while (!s_mm.joined) {
+        const u32 now = now_ms();
+        if (now - asked >= REJOIN_EVERY_MS || ask.cookie != s_mm.cookie) { // at once with the cookie it asked for
+            ask.cookie = s_mm.cookie;
+            ask.mac = 0;
+            const u64 mac = tbm::packet_mac(s_mm.key, &ask, sizeof ask, offsetof(tbm::Rejoin, mac));
+            ask.mac = mac;
+            mm_raw(&ask, sizeof ask);
+            asked = now;
+        }
+        while (recv_one(buf, sizeof buf, from)) {} // the answer is taken on the way in (mm_packet)
+        if (s_mm.error == tbm::ERR_NOT_MEMBER) {
+            forget_saved_session();
+            fail("The match is over, or your place in it is gone.");
+            return false;
+        }
+        if (now - began > FIND_WAIT) { fail("The match server does not answer. Try again."); return false; }
+        if (!lobby_wait(20)) return false;
+    }
+    plog("netplay: back in room %s as player %d of %d\n", s_mm.code, s_slot + 1, s_players);
+    s_ref_want = s_returned = true;
+    for (int& look : s_session_look) look = BUDDY_PACK_NONE; // the others' packs went round in the waiting room only
+    return true;
 }
 
 // ---------------------------------------------------------------- per frame
@@ -2719,6 +2852,7 @@ void end_session(const char* why, const char* peer_why, u8 kind = BYE_LEFT) {
     // so does a client that the host's DISBAND finds a screen behind (it has not run the host's yes yet)
     const bool party = s_active && (online_flow_party() || (s_slot != 0 && !strcmp(why, PARTY_CLOSED)));
     if (s_active) s_ghosts = s_players;
+    forget_saved_session();
     s_active = false;
     keep_ghosts();   // this frame's pads too
     s_warp = false;
@@ -3269,6 +3403,7 @@ static void lobby_thread(int mode, std::string target, std::string server, int p
     t_lobby = true;
     const bool ok = mode == M_HOST ? host_session(port, delay, s_disc)
                   : mode == M_JOIN ? join_session(target, delay, s_disc)
+                  : mode == M_REJOIN ? rejoin_session()
                   : match_session(mode, target, server, port, delay, s_disc);
     if (!ok) {
         end_net();
@@ -3312,6 +3447,7 @@ static void activate() {
     s_warp = true;
     ref_reset(s_ref_want && s_mm.on && s_mm.joined);
     sync_reset();
+    if (s_returned) return_begin();
     if (s_ref.on) s_mm.relayed = true; // the binding is kept alive (mm_tick)
     memset(s_ping_n, 0, sizeof s_ping_n);
     memset(s_ping_asked, 0, sizeof s_ping_asked);
@@ -3377,6 +3513,7 @@ static Plan parse_args(int argc, char** argv) {
             mode = a == "--host" ? M_HOST : a == "--room" ? M_ROOM : M_QUICK;
             if (has_port) port = atoi(argv[++i]);
         }
+        else if (a == "--rejoin") mode = M_REJOIN;
         else if (a == "--join" && i + 1 < argc) { mode = M_JOIN; target = argv[++i]; }
         else if (a == "--code" && i + 1 < argc) {
             mode = M_CODE;
@@ -3427,7 +3564,7 @@ static void start_lobby(const Plan& p) {
         L.slots = p.mode == M_QUICK ? tbm::QUICK_SLOTS : MAX_PLAYERS;
         L.quick = p.mode == M_QUICK;
     });
-    static const char* const names[] = {"", "host", "join", "quick match", "room", "room code"};
+    static const char* const names[] = {"", "host", "join", "quick match", "room", "room code", "back to the match"};
     plog("netplay: waiting room (%s)\n", names[p.mode]);
     s_worker = std::thread(lobby_thread, p.mode, p.target, p.server, p.port, p.delay);
 }
@@ -3532,6 +3669,7 @@ bool netplay_leave(const char* reason) {
         if (reason && !strcmp(reason, PARTY_CLOSED)) // as when the other side's BYE comes first (end_session)
             plog("netplay: session ended: %s\n", s_slot == 0 ? "you disbanded the party" : PARTY_CLOSED);
         send_bye(reason ? reason : "");
+        forget_saved_session();
         s_active = false;
     }
     plog("netplay: left the session: the game restarts offline\n");
@@ -3566,6 +3704,7 @@ void netplay_machine_reset() {
                     plog("netplay: card %d changed in the waiting room: the session uses it as the players got it\n", k + 1);
                 }
         }
+        if (s_ref_want && s_mm.on) save_session();
         s_rx_cards = std::vector<u8>();
         weapon_set_session(s_session_wset);   // the host's weapon set, on every machine
         buddy_rules_session(&s_session_moves);
@@ -3713,7 +3852,7 @@ void ref_send(bool load) {
     in.count = (u8)std::min<u32>(s_ref.seq, tbm::REF_IN_MAX);
     in.flags = load ? tbm::REF_LOADING : 0;
     in.seq = s_ref.seq;
-    in.need = s_ref.need;
+    in.need = returning() ? tbm::REF_NO_FRAME : s_ref.need;
     in.clock = now_ms();
     in.rtt = (u16)std::min<u32>(s_ref.rtt, 0xFFFF);
     in.hash_frame = s_last_hash_frame;
@@ -3824,13 +3963,19 @@ const u32 SYNC_FORGET_MS = 2000;        // the server says REF_SYNC twice a seco
 const u32 FIXED_POINT_MS = 3000;        // a running battle comes to its fixed point well within this
 const u32 TAKE_MATCH_MS = 120000;       // all tries together; the server gives one try a minute at most
 const u32 MATCH_BYTES_MOST = 24u << 20; // no snapshot is longer (snapshot.cpp)
+const u32 RETURN_MS = 90000;            // a game that was closed: from its menus into the battle
 
 struct MatchHead {                      // before the packed snapshot
+    BattleBytes setup;                  // the battle it is of, for a game that was closed
+    u8 unused[6];                       // 0
     u64 battle;                         // SyncSession::battle of the machine that sends it
     u64 ram;                            // the RAM's fingerprint in the snapshot
 };
 struct SyncSession {
     u64 battle = 0;                     // this battle's name: the RAM's fingerprint at its first step, alike everywhere
+    bool returns = false;               // this game was closed: it has no match yet
+    bool knows_battle = false;          // ... but has been told which battle the others are in
+    u8 kind = tbm::SYNC_MATCH;          // what is passed in the RefSync below: a tbm::SyncKind
     u32 id = 0;                         // the RefSync this machine takes part in (0: none)
     u32 newest_id = 0;                  // of all so far: a late packet must not start an old one again
     bool gives = false;                 // it sends the match (else it gets it)
@@ -3847,11 +3992,19 @@ struct SyncSession {
 };
 SyncSession s_sync;
 void sync_reset() { s_sync = SyncSession(); }
+bool returning() { return s_sync.returns; }
+void return_begin() {
+    s_returned = false;
+    s_sync.returns = true;
+    s_ref.keep = s_ref.own_seat_lost = true;
+}
 
 // the session goes on without this transfer; what lasts longer than one stays
 void sync_over() {
     SyncSession next;
     next.battle = s_sync.battle;
+    next.returns = s_sync.returns;
+    next.knows_battle = s_sync.knows_battle;
     next.newest_id = s_sync.newest_id;
     next.lost_at = s_sync.lost_at;
     s_sync = std::move(next);
@@ -3867,16 +4020,18 @@ void sync_told(const u8* packet) {
     const u32 now = now_ms();
     if (told.id == s_sync.id) s_sync.heard_at = now;
     const bool for_this_machine = told.from == s_slot || told.to == s_slot;
-    if (!told.on || told.kind != tbm::SYNC_MATCH || !for_this_machine || told.id <= s_sync.newest_id) return;
+    if (!told.on || !for_this_machine || told.id <= s_sync.newest_id) return;
     sync_over();
     s_sync.id = s_sync.newest_id = told.id;
+    s_sync.kind = told.kind;
     s_sync.gives = told.from == s_slot;
     s_sync.other_member = s_sync.gives ? told.to_member : told.from_member;
     s_sync.after = told.after;
     s_sync.bytes_per_second = told.rate * 1024u;
     s_sync.heard_at = now;
     s_sync.receiver.start(told.id, now);
-    plog("netplay: sync %u: this machine %s the match, player %d %s it\n", told.id, s_sync.gives ? "sends" : "gets",
+    plog("netplay: sync %u: this machine %s the %s, player %d %s it\n", told.id, s_sync.gives ? "sends" : "gets",
+         told.kind == tbm::SYNC_START ? "battle's name" : "match",
          (s_sync.gives ? told.to : told.from) + 1, s_sync.gives ? "gets" : "sends");
 }
 
@@ -3901,7 +4056,8 @@ void sync_say(tbm::SyncState state) {
     word.type = tbm::REF_SYNC_STATE;
     word.player = (u8)s_slot;
     word.state = state;
-    word.kind = tbm::SYNC_MATCH;
+    const bool wants_battle = s_sync.returns && !s_sync.knows_battle;
+    word.kind = state != tbm::SYNC_WANT ? s_sync.kind : wants_battle ? tbm::SYNC_START : tbm::SYNC_MATCH;
     word.id = state == tbm::SYNC_WANT ? 0 : s_sync.id;
     word.need = s_ref.need;
     send_raw(&word, sizeof word, virt(tbm::REF_MEMBER));
@@ -3933,9 +4089,15 @@ void sync_give() {
 void give_match() {
     const bool late_enough = (s32)(s_ref.need - s_sync.after) > 0;
     if (!s_sync.gives || s_sync.given || !late_enough) return;
+    const BattleBytes setup = battle_bytes(online_flow_battle());
+    if (s_sync.kind == tbm::SYNC_START) {
+        s_sync.given = true;
+        s_sync.sender.start(s_sync.id, std::vector<u8>(setup.begin(), setup.end()), s_sync.bytes_per_second, now_ms());
+        return;
+    }
     std::vector<u8> match;
     if (!snapshot_save(match)) return;
-    const MatchHead head = {s_sync.battle, ram_hash()};
+    const MatchHead head = {setup, {}, s_sync.battle, ram_hash()};
     plog("netplay: sync %u: the match as it is before decided frame %u\n", s_sync.id, s_ref.need);
     s_sync.given = true;
     s_sync.packing = std::async(std::launch::async, [head, plain = std::move(match)] {
@@ -3962,7 +4124,8 @@ bool put_match_in() {
     MatchHead head;
     if (block.size() < sizeof head) return false;
     memcpy(&head, block.data(), sizeof head);
-    if (head.battle != s_sync.battle) {
+    const bool same_battle = s_sync.returns ? head.setup == battle_bytes(s_battle) : head.battle == s_sync.battle;
+    if (!same_battle) {
         plog("netplay: sync %u: the others are in another battle\n", s_sync.id);
         return false;
     }
@@ -3971,8 +4134,22 @@ bool put_match_in() {
     if (!unpack_bytes(small, match, MATCH_BYTES_MOST)) return false;
     if (!snapshot_load(match) || ram_hash() != head.ram) return false;
     forget_own_match();
+    s_sync.battle = head.battle;
+    s_sync.returns = false;
     plog("netplay: sync %u: the match is in, from frame %u (%u to catch up)\n", s_sync.id, s_ref.need,
          s_ref.server_next - s_ref.need);
+    return true;
+}
+
+// A game that was closed: the battle the others are in came. False: it is not one it could go to by itself.
+bool learn_battle() {
+    const std::vector<u8>& block = s_sync.receiver.block();
+    if (block.size() != sizeof(BattleBytes)) return false;
+    const BattleSetup setup = battle_from(block.data());
+    if (!setup.on) return false;
+    s_battle = setup;
+    s_sync.knows_battle = true;
+    plog("netplay: the others are in a battle of type %d on map %d\n", setup.type, setup.map);
     return true;
 }
 
@@ -3983,20 +4160,22 @@ bool take_pieces() {
     const u32 now = now_ms();
     const bool say = now - s_sync.said_at > SYNC_SAY_MS;
     if (s_sync.id && !s_sync.taken && s_sync.receiver.complete()) {
-        s_sync.taken = put_match_in();
+        s_sync.taken = s_sync.kind == tbm::SYNC_START ? learn_battle() : put_match_in();
         sync_say(s_sync.taken ? tbm::SYNC_DONE : tbm::SYNC_FAILED);
         return s_sync.taken;
     }
+    if (say && s_sync.returns) ref_send(false); // the server gives a seat back on an input packet's word
     if (say) sync_say(s_sync.taken ? tbm::SYNC_DONE : tbm::SYNC_WANT); // it also tells that this machine is here
     MissingPacket report;
     if (s_sync.id && s_sync.receiver.report_due(report, now)) sync_send(&report, sizeof report);
     return true;
 }
 
-// ... until the server gives the seat back, or it is of no use.
+// ... until the server gives the seat back, or it is of no use. A game that was closed first gets the battle's name.
 void take_match() {
     const u32 began = now_ms();
-    while (s_ref.own_seat_lost) {
+    const bool wants_battle = s_sync.returns && !s_sync.knows_battle;
+    while (s_ref.own_seat_lost && !(wants_battle && s_sync.knows_battle)) {
         receive();
         if (!s_active) return;
         if (s_ref.out) { ref_dropped(); return; }
@@ -4020,7 +4199,13 @@ void lost_seat_frame() {
         s_sync.lost_at = std::max<u32>(now, 1);
         plog("netplay: this machine's seat is lost at frame %u: it needs the others' match\n", s_ref.need);
     }
-    if (now - s_sync.lost_at > FIXED_POINT_MS) {
+    if (s_sync.returns && !s_sync.knows_battle) {
+        take_match();
+        if (!s_sync.knows_battle) return;
+    }
+    if (s_sync.returns && now - s_ref.sent_at > SYNC_SAY_MS) ref_send(false); // this machine is here
+    s_ref.rush = s_sync.returns;        // the way through the menus: unseen and as fast as it goes
+    if (now - s_sync.lost_at > (s_sync.returns ? RETURN_MS : FIXED_POINT_MS)) {
         leave_lost_seat();
         return;
     }
@@ -4035,7 +4220,10 @@ void lost_seat_frame() {
 
 void netplay_fixed_point(bool first_step) {
     if (!s_active || !s_ref.on) return;
-    if (first_step) s_sync.battle = ram_hash();
+    if (first_step) { // the level is loaded in it, and with it what the port keeps of a battle outside a snapshot
+        s_sync.battle = ram_hash();
+        return;
+    }
     give_match();
     if (s_ref.own_seat_lost) take_match();
 }
@@ -4049,6 +4237,7 @@ void netplay_snap(Snap& s) {
     s.value(s_gone);
     s.value(s_left);
     s.value(s_from);
+    s.value(g_six_pick);
 }
 
 // One frame of a session with a referee (netplay_sync, after the warp).
@@ -4479,6 +4668,7 @@ void netplay_shutdown() {
     if (!stop_worker()) return;
     if (s_active) {
         send_bye("");
+        forget_saved_session();
         s_active = false;
     }
     restore_settings(); // the session's settings must not reach the ini
