@@ -673,6 +673,21 @@ REC_API u32 pillar_and_line(CPU* c);
 REC_API u32 line_and_box(CPU* c);
 REC_API u32 box_and_box(CPU* c);
 REC_API u32 line_meets_body(CPU* c);
+REC_API void sectors_begin(CPU* c);
+REC_API u32 sector_of_place(CPU* c);
+REC_API u32 sector_nearest(CPU* c);
+REC_API u32 crate_at_place(CPU* c);
+REC_API u32 item_at_place(CPU* c);
+REC_API u32 sector_list_around(CPU* c);
+REC_API void sector_ahead(CPU* c);
+REC_API u32 sector_list_within(CPU* c);
+REC_API u32 scenery_around(CPU* c);
+REC_API void sector_add_line(CPU* c);
+REC_API void sector_add(CPU* c);
+REC_API void sector_remove(CPU* c);
+REC_API u32 sector_count(CPU* c);
+REC_API void thing_change_sector(CPU* c);
+REC_API void thing_change_to_nearest_sector(CPU* c);
 }
 
 // OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)

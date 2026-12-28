@@ -65,6 +65,7 @@ inline constexpr Field<u8> flash{77};             // the way it flashes, 0 not; 
 inline constexpr u8 ORDERED = 2;
 inline constexpr Field<u32> sector{84};           // -> the sector of the map it is in (sector), 0 none
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
+inline constexpr Field<u32> previous_in_sector{92};
 inline constexpr Field<u32> outline{96};         // -> the route round it for whom it is in the way, 0 none
 inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure), 0 none
 inline constexpr u32 BODY = 104;                  // where its body begins
@@ -116,8 +117,20 @@ inline constexpr Field<u16> box_corner{54};       // the angle from straight ahe
 
 // A sector of the map: 8 x 8 squares of ground, with the things that stand there in a list for each kind
 namespace sector {
-inline constexpr u32 KINDS = 26;
+inline constexpr u32 SIZE = 108, KINDS = 12;
+inline constexpr Field<u32> number{0};            // from 0, a row of the map after the other
 inline constexpr Fields<u32> first{4, KINDS};     // -> the first of each kind, 0 none
+inline constexpr Fields<u32> count{52, KINDS};    // how many of each kind
+inline constexpr u32 LINES = 100;                 // where the list begins of the lines in it at which the land ends (list_ends of line_link)
+}
+// A list whose records have the next and the previous one as their first two numbers
+namespace list_ends {
+inline constexpr Field<u32> first{0}, last{4};    // -> records, 0 none
+}
+namespace line_link {
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<u32> next{0}, previous{4};   // -> links, 0 none
+inline constexpr Field<u32> line{12};             // -> one of those lines, the part of it that is in this sector
 }
 
 // ------------------------------------------------------------------ a unit
@@ -155,7 +168,6 @@ inline constexpr u32 IN_ICE = 0x400;              // frozen in a block of ice
 inline constexpr u32 KNOCKED_OFF = 0x800;         // a blow threw it off its feet
 inline constexpr u32 PLANTED = 0x20000;           // kept on its spot
 inline constexpr u32 LAUNCHED = 0x40000;          // on its way back from a place it cannot be in; its legs do nothing
-inline constexpr Field<u32> physics{84};          // -> what the game's physics keeps for it
 inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure::bones)
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 enum Routine : u32 { SAY = 20, TAKE_ORDER = 23 };  // of its table, beyond those of any thing: (sound, how loud, 0); (to whom, order, vote)
@@ -590,6 +602,7 @@ inline constexpr Field<u32> flags{8};
 inline constexpr u32 PRICKS = 0x01;               // a unit pumped up to the full bursts on it
 inline constexpr u32 UNKNOWN_08 = 0x08;           // a blow that spares scenery does not spare this
 inline constexpr u32 UNHARMED = 0x20;             // nothing hurts it
+inline constexpr u32 COUNTED = 0x40;              // the computer counts it when it asks how much stands around it
 }
 
 // what a base is to its team

@@ -115,6 +115,9 @@ class SameRun(unittest.TestCase):
             with open(log, "a") as f:
                 f.write("weapons: a battle with a weapon set needs the HD graphics, which are off: not started\n")
             self.assertIn("HD graphics", same_run.not_started(log))
+            with open(log, "w") as f:
+                f.write("quick battle: no custom level me.big: the first map instead\n")
+            self.assertIn("me.big", same_run.not_started(log))
             self.assertIsNone(same_run.not_started(os.path.join(folder, "none.txt")))
 
     def test_parse_skip(self):
