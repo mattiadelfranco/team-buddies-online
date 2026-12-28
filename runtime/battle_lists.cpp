@@ -6,6 +6,7 @@
 // the port's lists: model_places.cpp, NPC_UNITS (rec.h).
 #include "game_records.h"
 #include "region.h"
+#include "species.h"
 
 namespace {
 struct Moved {
@@ -47,8 +48,6 @@ const u32 MORE_PICTURE_BYTES = 1024 * 1024;   // the game's 145,600 were short o
 const u32 NPC_LIST = ra(0x8010E6DCu), NPC_SIZE = 904;   // the other placed units, at NPC_UNITS
 const u32 MINDS = ra(0x8010E67Cu);   // what the units' minds have in hand: 960 places the battle takes from the heap
 const u32 MIND_PLACES = 960, MORE_MIND_PLACES = 3840;
-const u32 PLACED_MAKERS = ra(0x80053378u), MAKE_ANIMAL = ra(0x800714C0u), MAKE_OTHER = ra(0x80071500u);   // ENG 80071440
-const u32 UNIT_TYPES = ra(0x80119B00u);
 const u32 LEAVING = ra(0x80051C94u);   // the table of a unit that is being unmade
 
 bool moved(const Moved& m) { return game_list::places(m.list) == m.places; }
@@ -201,32 +200,7 @@ u32 links_at() { return at(LINKS); }
 u32 mind_places() { return more_lists() ? MORE_MIND_PLACES : MIND_PLACES; }
 u32 mind_bytes(u32 size) { return game_list::places(MINDS) * size; }
 
-namespace {
-// what the game makes a placed unit of a type with, one of its routine's branches
-u32 placed_maker(u32 type) {
-    const u32 FIRST = 7, LISTED = 51;                        // the types that have a branch of their own
-    return type - FIRST < LISTED ? mem_read32(PLACED_MAKERS + (type - FIRST) * 4) : MAKE_OTHER;
-}
-
-// the others go by the sort of body their moves are for
-enum BodySort : u32 { ANIMAL_BODY = 1, BUDDY_BODY = 2, OTHER_BODY = 4 };
-u32 body_sort(u32 type) {
-    const u32 moves = unit_type::moves(mem_read32(UNIT_TYPES + type * 4));
-    return moveset::flags(moves) & ~moveset::MOVES_OF_THE_FIRST;
-}
-} // namespace
-
-bool animals_full(u32 type) {
-    const u32 maker = placed_maker(type);
-    const bool animal = maker == MAKE_ANIMAL || (maker == MAKE_OTHER && body_sort(type) == ANIMAL_BODY);
-    return animal && game_list::full(ANIMALS.list);
-}
-
-bool can_be_placed(u32 type) {
-    if (placed_maker(type) != MAKE_OTHER) return true;
-    const u32 sort = body_sort(type);
-    return sort == ANIMAL_BODY || sort == BUDDY_BODY || sort == OTHER_BODY;
-}
+bool animals_full(u32 type) { return species::is_placed_as_animal(type) && game_list::full(ANIMALS.list); }
 
 // The list of a group has six places, and a level can put more units in one. The seventh and those after it took places
 // that are not there: the list lost its units, and from the tenth on it could go round for ever. They stay out of it...

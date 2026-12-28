@@ -1107,6 +1107,8 @@ REC_API u32 toy_find(CPU* c);
 // OURS_SPECIES: the units that are more than a plain Buddy: some of the Buddies, and the animals
 // its routines (recomp/species.inc, runtime/species_*.cpp):
 namespace species {
+REC_API u32 new_buddy(CPU* c);
+REC_API u32 new_placed_unit(CPU* c);
 REC_API u32 commando_begin(CPU* c);
 REC_API void cyborg_end(CPU* c);
 REC_API u32 cyborg_begin(CPU* c);
