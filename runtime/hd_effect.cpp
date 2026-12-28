@@ -1567,6 +1567,7 @@ std::map<std::pair<int, int>, std::vector<Flat>> s_on_squares; // ...or, where t
 // The shade under a unit, a crate or a shot, a little away from the light. It covers what the game's does, which lies flat on
 // the picture, half as high as it is wide: each point of it is put on the ground where it is seen
 void draw_shade(const Fx& f) {
+    if (f.size <= 0) return;
     const float r = 0.60f * f.size; // the game's picture leaves a border
     const V3 middle = f.at + unit({-LIGHT.x, 0, -LIGHT.z}) * (0.14f * r), eye = f.view.eye;
     HdVertex seen;
@@ -1823,9 +1824,9 @@ void hd_fx_sprite_end(CPU*) { if (s_open && (s_now.kind == DOME || s_now.kind ==
 void hd_fx_shade(CPU* c) {
     if (!s_view || s_open || hd_src_park_now()) return;
     const u32 thing = c->r[4];                 // -> its place
-    if (hd_src_place_from_scene(thing)) return;
     const V3 over = at_pos(thing), at = {over.x, ground(over.x, over.z), over.z};
     open(SHADE, at);
+    if (hd_src_place_from_scene(thing)) return; // it has its shadow with it (scene_shadow.h): the game's is only left out
     s_now.size = (float)c->r[5];
     const bool has_a_record = thing < c->r[29]; // else its place is a copy on the stack, where another's was a moment ago
     if (!has_a_record) return;
