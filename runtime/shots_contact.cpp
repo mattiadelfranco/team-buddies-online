@@ -226,7 +226,7 @@ u32 sort_of_second_blow(CPU*) { return 2; }
 u32 sort_of_third_blow(CPU*) { return 3; }
 
 // GAME 8010D334: a unit strikes a blow.
-// in: the blow, who strikes, the bone it strikes with, which of its two moves is the blow (unit::IN_BODY, IN_ARMS)
+// in: the blow, who strikes, the bone it strikes with, which of its two moves is the blow (unit::UPPER, LEGS)
 void strike(CPU* c) {
     const u32 blow = c->r[4];
     const u32 striker = c->r[5];
@@ -290,7 +290,7 @@ u32 step_blow(CPU* c) {
     const bool has_hit = touch(c, blow);
     const u32 striker = shot::owner(blow);
     const u32 its_move = (u32)(s32)shot::striking_move(blow);
-    if (has_hit || unit::frame(striker, its_move) == unit::last_frame(striker, its_move)) {
+    if (has_hit || unit::frame(striker, its_move) == unit::frame_last(striker, its_move)) {
         clear_flag(shot::state, blow, shot::GOING);
         const bool person = call_method(c, unit::routines(striker), PERSON, striker) == 1;
         if (person && !unit::grabbed(striker)) grab_in_front(c, striker);

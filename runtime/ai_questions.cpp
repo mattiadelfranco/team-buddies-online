@@ -206,7 +206,7 @@ Answer presses_button_6(const Asker& me) { return unit::buttons_held(me.unit()) 
 Answer ground_kind(const Asker& me) { return unit::ground(me.unit()) & 31; }
 
 // GAME 800CBB1C
-Answer half_848(const Asker& me) { return unit::half_848(me.unit()); }
+Answer half_848(const Asker& me) { return unit::gait_number(me.unit()); }
 
 // ENG 8006EC58: a number the physics keeps for a body, for the whole of it (0) or for what lies on it (1)
 u32 load_on(const Asker& me, u32 body) {

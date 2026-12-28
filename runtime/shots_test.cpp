@@ -234,7 +234,7 @@ void blow_of(RoutineCase& test, u32 routines) {
         test.set32(unit_type::number.at(unit::type(striker)), test.pick({0u, 5u, 9u, 17u, 20u, 31u, 33u, 36u, 37u, 38u, 39u}));
     if (test.chance(50)) test.set32(unit::state_flags.at(struck), unit::state_flags(struck) | unit::STUNNED);
     if (test.chance(30)) test.set32(unit::held_by.at(struck), any_walker(test));
-    if (test.chance(50)) test.set16(unit::last_frame.at(striker, test.random(2)), (u32)unit::frame(striker, 0));
+    if (test.chance(50)) test.set16(unit::frame_last.at(striker, test.random(2)), (u32)unit::frame(striker, 0));
     test.argument(1, test.chance(90) ? shots::HIT_THEM : test.random(3));
 }
 void any_blow(RoutineCase& test) { blow_of(test, ra(0x800C81E4u)); }

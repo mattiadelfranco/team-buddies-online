@@ -95,7 +95,7 @@ void any_numbers_of_unit(RoutineCase& test, u32 buddy, const std::vector<u32>& u
     set(test, unit::hurt, buddy, test.random((u32)unit::life(buddy) + 1));
     set(test, unit::buttons_held, buddy, test.random(65536));
     set(test, unit::ground, buddy, test.random(65536));
-    set(test, unit::half_848, buddy, test.random(3));
+    set(test, unit::gait_number, buddy, test.random(3));
     set(test, unit::word_564, buddy, test.random(3));
     set(test, body::shape, buddy + unit::BODY, test.random(body::NONE + 1));
     set(test, unit::held_by, buddy, test.chance(40) ? test.pick(units) : 0);
