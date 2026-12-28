@@ -131,8 +131,13 @@ front in the middle, the back at the two sides, the top of the head along the up
 
 A pack's pictures are 16 million pixels at most together (eight of 2048x1024).
 
-The HD look paints flat areas, not textures, so a picture becomes areas of one colour, as small as 1/512 of its width.
-Drawings with plain colours stay as they are; one with many small colours (a photo) loses some of them, then its small shapes.
+The graphics card lays the picture on the body as it is, a photo or fine writing too, in the game's light. Smooth edges are fine,
+also between a team's colour and another. The larger the picture the closer one can look: on a screen of 1080 lines a Buddy is
+about 100 pixels wide and shows a third of the picture's width, so 1024x512 is enough. A PNG with a palette is far smaller,
+which counts online (256 KB for the whole pack).
+
+Where the card cannot (`TB_HD_CARD=0`), a picture becomes areas of one colour, as small as 1/512 of its width: one with many
+small colours loses some of them, then its small shapes.
 
 An expression without a picture shows as `calm`'s when there is one, and one with shut eyes as the same with open eyes;
 otherwise it is the port's. Where there is a picture the port's eyes and mouth are not drawn.

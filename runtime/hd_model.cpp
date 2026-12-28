@@ -1446,12 +1446,8 @@ const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]) {
             const float dx = v.p.x * 63 / 64.f - (float)uv[0][0], dy = v.p.y * 63 / 64.f - (float)uv[0][1];
             o.pts.push_back({(dx * cy - dy * cx) / det, (bx * dy - by * dx) / det, (u8)std::clamp(v.c.r, 0.f, 255.f), (u8)std::clamp(v.c.g, 0.f, 255.f), (u8)std::clamp(v.c.b, 0.f, 255.f)});
         };
-        for (size_t k = 1; k + 1 < c.size(); k += HD_SHAPE_MOST - 2) { // as many as are drawn of one, each from the first point on
-            const size_t end = std::min(c.size(), k + HD_SHAPE_MOST - 1);
-            o.shapes.push_back({(u16)o.pts.size(), (u16)(end - k + 1)});
-            put(c[0]);
-            for (size_t i = k; i < end; i++) put(c[i]);
-        }
+        o.shapes.push_back({(u16)o.pts.size(), (u16)c.size()});
+        for (const Dot& corner : c) put(corner);
     }
     return o;
 }

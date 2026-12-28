@@ -227,6 +227,7 @@ struct Renderer {
     virtual void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_ahead(size_t points, size_t corners) {} // a map with so much ground begins
     virtual bool hd_textured() { return false; }  // draws a solid with a picture of its own (hd_textured.h): it has a depth buffer
+    virtual bool hd_painted() { return false; }   // draws a picture over the thing it is painted on (HdSolid::painted), with a depth buffer and without
     virtual void hd_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_back_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_veil(bool begin, const GpuDrawState& st) {} // what is drawn between the two calls is seen through, as one: half of it, half of what was there
@@ -612,6 +613,7 @@ extern bool g_gpu_flat2d;        // polygons being sent are the port's own 2D dr
                                  // still on in-between frames
 void view_match_step();          // rt_call: the match loop is about to run its next step
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
+bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an offset): it holds when something happened, not what came of it
 void ours_report();              // ours_check.cpp: the game quits, what TB_OURS_CHECK found goes to the log
 u32 ours_families(const char* list); // ours.cpp: the families named in a list like "crates,shots", as bits
 void routine_test_step();        // routine_test.cpp: TB_ROUTINE_TEST compares each routine of ours with the game's (test harness)

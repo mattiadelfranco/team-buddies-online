@@ -5,6 +5,7 @@
 // another player's PC, with that player's weapon set: hd_textured_read() trusts nothing in it.
 #pragma once
 #include "hd_kept.h"
+#include "hd_simpler.h"
 #include <string>
 
 // The picture on a solid (HdSolid::picture), as the graphics card takes it
@@ -16,5 +17,8 @@ struct HdPicture {
 
 // Makes `solid` of a record: its outline first (HdSolid::outline), then its faces. false: it is not one, `why` says what is wrong
 bool hd_textured_read(const std::vector<u8>& record, HdSolid& solid, std::string& why);
-// What is drawn of such a solid, whole, as it is `seen`: its outline, if it has a line to show, and its faces
+// Gives such a solid, which has none yet, the simpler versions made from its faces: from its corners in `order` behind HdSolid::outline
+void hd_textured_add(HdSolid& solid, const std::vector<HdSimpler>& simpler);
+// What is drawn of such a solid as it is `seen`: its outline, if it has a line to show, and its faces. Of its versions the
+// simplest that shows no difference there.
 void hd_textured_show(const HdSolid& solid, const HdBodySeen& seen, HdShown& out);

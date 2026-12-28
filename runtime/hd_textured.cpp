@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 
@@ -188,14 +189,57 @@ bool hd_textured_read(const std::vector<u8>& record, HdSolid& solid, std::string
     solid.picture = picture;
     if (model.header.flags & FLAG_OUTLINE) add_outline(model, solid);
     add_faces(model, solid);
+    solid.versions.push_back({0, solid.outline, solid.outline, (u32)solid.order.size() - solid.outline, 0});
     solid.done();
     return true;
 }
 
+void hd_textured_add(HdSolid& solid, const std::vector<HdSimpler>& simpler) {
+    // all outlines come first in `order`, then all faces. A corner's point in the outline is the one at the same place in it
+    const std::vector<u32> outline(solid.order.begin(), solid.order.begin() + solid.outline);
+    const std::vector<u32> faces(solid.order.begin() + solid.outline, solid.order.end());
+    solid.order = outline;
+    for (const HdSimpler& version : simpler) {
+        const u32 first = (u32)solid.order.size();
+        if (!outline.empty()) for (u32 corner : version.corners) solid.order.push_back(outline[corner]);
+        solid.versions.push_back({first, (u32)solid.order.size() - first, 0, (u32)version.corners.size(), version.off});
+    }
+    solid.outline = (u32)solid.order.size();
+    solid.versions[0].faces = solid.outline;
+    solid.order.insert(solid.order.end(), faces.begin(), faces.end());
+    for (size_t i = 0; i < simpler.size(); i++) {
+        solid.versions[i + 1].faces = (u32)solid.order.size();
+        for (u32 corner : simpler[i].corners) solid.order.push_back(faces[corner]);
+    }
+    solid.done();
+}
+
+// How many pixels of the picture that is drawn one unit of the model is wide at most, as it is seen: where its box is nearest
+static float pixels_of_unit(const HdSolid& solid, const HdBodySeen& seen) {
+    float longest = 0, depth = seen.m[2][3];
+    for (int axis = 0; axis < 3; axis++) {
+        const float across = seen.m[0][axis], down = seen.m[1][axis], deep = seen.m[2][axis];
+        longest = std::max(longest, std::sqrt(across * across + down * down + deep * deep));
+        depth += deep * solid.mid[axis] - std::fabs(deep) * solid.half[axis];
+    }
+    if (depth <= 0) return INFINITY;                     // some of it is beside or behind the camera
+    return longest * seen.screen[2] / depth * (float)render_scale();
+}
+
+static const HdSolid::Version& version_for(const HdSolid& solid, const HdBodySeen& seen) {
+    // TB_HD_SIMPLER (test aid): how many pixels a version may be off; 0: always the model as it is
+    static const float MOST_PIXELS = [] { const char* text = getenv("TB_HD_SIMPLER"); return text ? (float)atof(text) : 0.75f; }();
+    const float pixels = pixels_of_unit(solid, seen);
+    size_t best = 0;
+    while (best + 1 < solid.versions.size() && solid.versions[best + 1].off * pixels <= MOST_PIXELS) best++;
+    return solid.versions[best];
+}
+
 void hd_textured_show(const HdSolid& solid, const HdBodySeen& seen, HdShown& out) {
-    const u32 how = (u32)out.seen.size(), corners = (u32)solid.order.size();
+    const u32 how = (u32)out.seen.size();
+    const HdSolid::Version& version = version_for(solid, seen);
     out.seen.push_back(seen);
-    const bool outlined = solid.outline && seen.row[3] > 0;
-    if (outlined) out.runs.push_back({&solid, how, 0, solid.outline, true});
-    out.runs.push_back({&solid, how, solid.outline, corners - solid.outline, true});
+    const bool outlined = version.outline_n && seen.row[3] > 0;
+    if (outlined) out.runs.push_back({&solid, how, version.outline, version.outline_n, true});
+    out.runs.push_back({&solid, how, version.faces, version.faces_n, true});
 }

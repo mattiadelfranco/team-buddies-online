@@ -418,6 +418,14 @@ int pic_of(int pack, int look, int mood) {
     const bool has_look = buddy_pack(pack).skins.looks[look].on;
     return (has_look ? pack : (int)BUDDY_PACK_NONE) * PACK_BODIES + look * MOODS + mood;
 }
+// the picture for that face, by its number in the pack; -1: the port's own drawing. One with shut eyes shows as the same with
+// open eyes, and any as the calm one
+int face_picture(const BuddySkin& skin, int mood) {
+    if (!skin.on) return -1;
+    const int open_eyes = mood >= F_CALM_BLINK ? mood - F_CALM_BLINK : mood;
+    for (int m : {mood, open_eyes, (int)F_CALM}) if (skin.moods[m] >= 0) return skin.moods[m];
+    return -1;
+}
 // all that a body is painted with, in order. The first covers it all
 const std::vector<Paint>& paints(int number) {
     static std::map<int, std::vector<Paint>>& all = *new std::map<int, std::vector<Paint>>;
@@ -428,16 +436,73 @@ const std::vector<Paint>& paints(int number) {
     const int pack = number / PACK_BODIES, pic = number % PACK_BODIES;
     const BuddySkin& skin = buddy_pack(pack).skins.looks[pic / MOODS];
     auto picture = [pack](int k) { return k < 0 ? -1 : pack * PICTURES + k; };
-    const int mood = pic % MOODS;
-    int face = -1;
-    if (skin.on) for (int m : {mood, mood >= F_CALM_BLINK ? mood - F_CALM_BLINK : mood, (int)F_CALM}) if (face < 0) face = skin.moods[m];
+    const int face = face_picture(skin, pic % MOODS);
+    const bool flat = !g_renderer->hd_painted(); // else the pictures are laid on it (hd_buddy_draw)
     for (int k = 0; k < PICS[pic][1]; k++) {
         const int op = PIC_OPS[PICS[pic][0] + k];
-        if (face < 0 || in_every_face(pic / MOODS, op)) o.push_back({OPS[op].colour, &shown(op, skin.on ? picture(skin.picture) : -1)});
+        if (face < 0 || in_every_face(pic / MOODS, op)) o.push_back({OPS[op].colour, &shown(op, skin.on && flat ? picture(skin.picture) : -1)});
     }
-    if (skin.on) for (int p : {picture(skin.picture), picture(face)}) if (p >= 0) o.insert(o.end(), pack_paints(p).begin(), pack_paints(p).end());
+    if (skin.on && flat) for (int p : {picture(skin.picture), picture(face)}) if (p >= 0) o.insert(o.end(), pack_paints(p).begin(), pack_paints(p).end());
     return o;
 }
+// ---------------------------------------------------------------- a pack's pictures laid on the body by the graphics card
+// The body's surface with a picture of a pack on it, from the rim up. Each cell is cut finer than for flat areas: within a
+// triangle the card lays a picture evenly, while a cell is narrower at its top on the round parts
+const int FINER = 2;
+HdSolid paint_solid(const BuddyPicture& picture, int team, float rim) {
+    const float LEAST_LIGHT = .84f; // as for the flat areas
+    const Grid& g = grid();
+    HdSolid solid;
+    solid.picture = buddy_skin_painted(picture, TEAMS[team]);
+    solid.painted = true;
+    const auto add_point = [&](int row, int column, float right, float up) {
+        const int corner = row * LINE + column;
+        const float shares[4] = {(1 - right) * (1 - up), right * (1 - up), (1 - right) * up, right * up};
+        const int corners[4] = {corner, corner + 1, corner + LINE, corner + LINE + 1};
+        V3 at{0, 0, 0}, out{0, 0, 0};
+        for (int k = 0; k < 4; k++) {
+            at = at + g.p[corners[k]] * shares[k];
+            out = out + g.n[corners[k]] * shares[k];
+        }
+        out = unit(out);
+        const float across = ((float)column + right) / AROUND, down = (g.y[row] + (g.y[row + 1] - g.y[row]) * up) / BUDDY_PIC_H;
+        const s16 texture[2] = {(s16)std::lround(across * 32767), (s16)std::lround(down * 32767)};
+        solid.points.push_back(solid_textured_point({std::max(at.x, rim), at.y, at.z}, {out.x, out.y, out.z}, texture, (u8)std::lround(LEAST_LIGHT * 255), 1));
+    };
+    for (int cell = 0; cell < AROUND * ROWS; cell++) {
+        const u32 first = (u32)solid.points.size();
+        for (int up = 0; up <= FINER; up++)
+            for (int right = 0; right <= FINER; right++) add_point(cell / AROUND, cell % AROUND, (float)right / FINER, (float)up / FINER);
+        for (int up = 0; up < FINER; up++) {
+            for (int right = 0; right < FINER; right++) { // two triangles, which go around as their front side says
+                const u32 corner = first + (u32)(up * (FINER + 1) + right), above = corner + FINER + 1;
+                for (u32 k : {corner, corner + 1, above, corner + 1, above + 1, above}) solid.order.push_back(k);
+            }
+        }
+    }
+    solid.done();
+    return solid;
+}
+// ... made when it is first seen. A picture without the team's colours is one for all teams
+const HdSolid& painted(int pack, int picture, int team, float rim) {
+    static std::map<std::array<int, 4>, HdSolid>& all = *new std::map<std::array<int, 4>, HdSolid>; // never freed, as s_shapes
+    const BuddyPicture& of = buddy_pack(pack).skins.pictures[(size_t)picture];
+    const int in_team = of.in_team ? team : 0;
+    const auto [it, made] = all.try_emplace({pack, picture, in_team, (int)rim});
+    if (made) it->second = paint_solid(of, in_team, rim);
+    return it->second;
+}
+// What comes on a body that was just drawn: its skin's picture, then the face's. All white, nothing of them is seen
+void put_paint(const HdBuddy& b, HdShown& out) {
+    const BuddySkin& skin = buddy_pack(b.pack).skins.looks[b.look];
+    if (!skin.on || b.white || !g_renderer->hd_painted()) return;
+    for (int picture : {skin.picture, face_picture(skin, b.mood)}) {
+        if (picture < 0) continue;
+        const HdSolid& solid = painted(b.pack, picture, b.team, b.rim);
+        out.runs.push_back({&solid, 0, 0, (u32)solid.order.size(), true});
+    }
+}
+
 // the look whose hat and things it wears: its skin may ask for another kind's
 int worn_look(const HdBuddy& b) {
     const BuddySkin& skin = buddy_pack(b.pack).skins.looks[b.look];
@@ -883,6 +948,7 @@ bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body) {
         if (!put_body(v, b, out.v)) { out.clear(); return false; }
         out.end();
     }
+    put_paint(b, out);
     put_things(v, things, 1, out);
     if (lit) {
         std::vector<HdVertex> all;
