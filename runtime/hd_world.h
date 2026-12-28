@@ -84,6 +84,7 @@ bool hd_hill_own(int which, int u0, int v0, int u1, int v1); // faces with that 
 bool hd_hill_low(int which);                                 // the others lie lower than the ground
 int hd_hill_mounds(int which, const std::function<bool(int n, const std::array<std::array<float, 3>, 4>& at)>& is, int only = -1); // the mound with such a face; only: of that one
 bool hd_arm_world(int which);                // a base of one world
+void hd_team_of_palette(u16 palette, float (&cloth)[3], float (&band)[3]); // its team's colours, for a thing that has a palette for each (hd_model.cpp)
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
                                              // `which` -1, a mesh without a drawing (a shot in flight, fired by that weapon or -1): the set's own for it, or -1
@@ -190,6 +191,10 @@ bool hd_picture_scenery(int n);               // of the things on the maps: not 
 bool hd_picture_half(int n);
 void hd_picture_across(int n, int count, int* u, const int* v); // where in the picture a polygon's corners lie, across // it holds 128 x 128 texels, at half the size
 bool hd_picture_open(int n, int v);            // in this row it has nothing between its shapes, and lines of its own around them;
+// All it is made of, for who paints it whole (picture_sheet.h): shapes without dents, each over those before it, in texels of its
+// 64 x 64: a face's corner at texel t is at t * HD_PICTURE_TEXEL. One that hd_picture_half() names has twice as many a side
+constexpr float HD_PICTURE_TEXEL = 64 / 63.f;
+std::vector<std::vector<HdPoint>> hd_picture_shapes(int n);
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]); // its points lie as in a square whose corners 0, 1 and 2 are the face's
 void hd_model_light(const double (&world)[3][4], float (&light)[3]); // where the light comes from, for a camera that turns the world so
 void hd_model_camera(const HdView& c);                     // the view drawn from here on

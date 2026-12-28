@@ -19,7 +19,6 @@ const u32 TOYS = ra(0x80117E94u);         // per item a pointer to its record, 0
 const u32 TOY_ITEMS = 18, CLASS_VEHICLE = 1;
 const u32 ITEM_VEHICLE = 10, ITEM_BIG_VEHICLE = 17;         // of the TOYS row's choices, a vehicle in every one
 const u32 ITEM_SPECIAL = 3, ITEM_SPECIAL_END = 5;           // the map's own two, which no crates build
-const u32 BASE = ra(0x801166A0u), BASE_SIZE = 328, BASE_TEAM = 324;   // the bases in the level's order, a pointer to the team of each
 const u32 FIRST_TURRET = 30, TURRETS_END = 46;
 const u32 SCENERY = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);   // -> the level's first thing, and how many (s16)
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
@@ -60,7 +59,7 @@ void placed_tanks() {
 
 u32 placed_team(u32 base, u32 nearest) {
     if (!base) return nearest;
-    const u32 a_team = mem_read32(BASE + (base - 1) * BASE_SIZE + BASE_TEAM);
+    const u32 a_team = pad::team(pad_at(base - 1));   // the bases are in the level's order
     return is_a_team(a_team) ? team::number(a_team) : nearest;   // none: the level has fewer bases
 }
 

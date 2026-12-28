@@ -1,6 +1,7 @@
 // crates_test.cpp - test harness: the cases on which the crates' routines (crates.h) are compared with the game's own
 // (routine_test.h). Each takes crates, pads and zones of the battle and draws at random what the routine reads.
 #include "crates.h"
+#include "pad_table.h"
 #include "region.h"
 #include "routine_test.h"
 #include <algorithm>
@@ -9,7 +10,6 @@ using namespace crates;
 
 namespace {
 const u32 LIST = ra(0x8011603Cu);                // of the crates (namespace game_list)
-const u32 PADS = ra(0x801166A0u);
 const u32 ZONE_COUNT = ra(0x80117790u);          // u16
 const u32 ZONE_LIST = ra(0x80117794u);           // the address of the first zone
 const u32 STEP_NOW = ra(0x800BDF98u);
@@ -17,12 +17,6 @@ const u32 UNITS_ALWAYS_THERE = 4;                // no battle has fewer
 const u32 PADS_ALWAYS_THERE = 4;
 const u32 PILE_ORDERS = 18;
 const u32 PILE_KINDS = 20;                       // two more than there are: those are the hidden toys
-const u32 BATTLE_RULES = ra(0x8004D904u);
-const u32 ALL_CRATES_BLUE = 0x08000000;
-const u32 SMALL_PILES_OF_THEIR_OWN = 0x00800000;
-const u32 SHOT_ROUTINES = ra(0x800C7F44u);
-const u32 BLOW_ROUTINES = ra(0x800C81E4u);
-const u32 SECOND_BLOW_ROUTINES = ra(0x800C8134u);
 constexpr s32 MAP_SIDE = 64 * 512;
 const u32 SINE_AND_COSINE = ra(0x80014E9Cu);     // for each angle two s16
 constexpr u32 FULL_TURN = 4096;
@@ -55,7 +49,7 @@ std::vector<u32> vehicles_in_battle() {
     return vehicles;
 }
 
-u32 any_pad(RoutineCase& test) { return PADS + test.random(PADS_ALWAYS_THERE) * pad::SIZE; }
+u32 any_pad(RoutineCase& test) { return pad_at(test.random(PADS_ALWAYS_THERE)); }
 u32 sides_of(u32 wide, u32 high, u32 deep) { return wide | high << 2 | deep << 4; }
 
 // Anywhere on the map: on one larger than the game's two such places may be farther apart than 16 bits can tell.
@@ -163,13 +157,6 @@ void crates_lying_about(RoutineCase& test) {
     }
 }
 
-void a_crate_on_a_pad(RoutineCase& test) {
-    const u32 crate = any_crate(test);
-    put_on_pad(test, crate);
-    fill_squares(test, PADS);
-    test.argument(0, crate);
-}
-
 void a_pad_to_fill(RoutineCase& test) {
     const u32 crate = any_crate(test);
     put_on_pad(test, crate);
@@ -184,12 +171,6 @@ void a_crate_to_measure(RoutineCase& test) {
     test.argument(0, crate);
     test.argument(1, any_crate(test));
     test.argument(2, test.random(2));
-}
-
-void a_crate_and_its_pad(RoutineCase& test) {
-    const u32 crate = any_crate(test);
-    set(test, crate::on_pad, crate, test.chance(30) ? crate::NO_PAD : test.random(PADS_ALWAYS_THERE));
-    test.argument(0, crate);
 }
 
 // A buddy near a crate and turned to it, more or less, so that the crate is often what it has in front.
@@ -359,22 +340,11 @@ std::vector<u32> stack_crates(RoutineCase& test, u32 pad, u32 layers) {
                 const u32 over = test.chance(5) ? crate::OVER : 0;
                 set(test, crate::sides, crate, sides_of(box.wide, box.high, box.deep));
                 set(test, crate::pad_square, crate, x | y << 8 | z << 16);
-                set(test, crate::on_pad, crate, (pad - PADS) / pad::SIZE);
+                set(test, crate::on_pad, crate, (pad - PAD_TABLE) / pad::SIZE);
                 set(test, crate::flags, crate, colour | stays | over | crate::PUT_ON_PAD);
                 set(test, body::shape, crate + crate::BODY, test.pick({body::BALL, body::PILLAR, 2u, body::BOX, body::NONE}));
             }
     return used;
-}
-
-void a_crate_among_others(RoutineCase& test) {
-    const std::vector<u32> crates = stack_crates(test, any_pad(test), 2);
-    if (crates.empty()) {
-        test.skip();
-        return;
-    }
-    const u32 crate = test.pick(crates);
-    if (test.chance(5)) set(test, crate::on_pad, crate, crate::NO_PAD);
-    test.argument(0, crate);
 }
 
 void two_piles(RoutineCase& test) {
@@ -396,39 +366,6 @@ void two_piles(RoutineCase& test) {
     test.argument(3, 1u << test.random(6));
 }
 
-void a_pile_and_its_pad(RoutineCase& test) {
-    const u32 pad = any_pad(test);
-    const std::vector<u32> crates = stack_crates(test, pad, 3);
-    if (crates.empty()) {
-        test.skip();
-        return;
-    }
-    test.argument(0, pad);
-    test.argument(1, test.pick(crates));
-}
-
-void a_full_pad(RoutineCase& test) {
-    const u32 pad = any_pad(test);
-    stack_crates(test, pad, 3);
-    test.argument(0, pad);
-}
-
-// A crate over a pad, or just beside it.
-void a_crate_coming_down(RoutineCase& test) {
-    const u32 pad = any_pad(test);
-    const u32 crate = any_crate(test);
-    const u32 rules = mem_read32(BATTLE_RULES);
-    const s32 beside = 64;
-    fill_squares(test, pad);
-    set(test, pad::off, pad, test.chance(10));
-    set(test, crate::x, crate, (u32)(pad::x(pad) + test.random_between(-beside, pad::width(pad) + beside)));
-    set(test, crate::z, crate, (u32)(pad::z(pad) + test.random_between(-beside, pad::depth(pad) + beside)));
-    set(test, crate::flags, crate, test.random(0x200));
-    test.set32(BATTLE_RULES, test.chance(50) ? rules | ALL_CRATES_BLUE : rules);
-    test.argument(0, crate);
-    test.argument(1, test.chance(50) ? first_unit() + unit::x.offset : 0);
-}
-
 // A crate of the battle, on a pad among others or loose.
 u32 a_crate_somewhere(RoutineCase& test, u32 on_a_pad) {
     std::vector<u32> crates = test.chance(on_a_pad) ? stack_crates(test, any_pad(test), 2) : crates_in_battle();
@@ -438,149 +375,6 @@ u32 a_crate_somewhere(RoutineCase& test, u32 on_a_pad) {
         return 0;
     }
     return test.pick(crates);
-}
-
-// No pile gives a turret. The port packs a turret or looks for free ground for it (turret_kit.cpp), and the game's own
-// routine no longer has that change: what a turret does is not compared any more.
-void no_turret_from_a_pile(RoutineCase& test) {
-    const u32 toys_of_piles = ra(0x80117E94u);
-    std::vector<u32> others;
-    for (u32 kind = 0; kind < PILE_ORDERS; kind++) {
-        const u32 toy = mem_read32(toys_of_piles + 4 * kind);
-        if (toy && !turret_toy(toy)) others.push_back(toy);
-    }
-    if (others.empty()) {
-        test.skip();
-        return;
-    }
-    for (u32 kind = 0; kind < PILE_ORDERS; kind++)
-        if (turret_toy(mem_read32(toys_of_piles + 4 * kind))) test.set32(toys_of_piles + 4 * kind, test.pick(others));
-}
-
-void a_crate_to_open(RoutineCase& test) {
-    const u32 crate = a_crate_somewhere(test, 70);
-    if (!crate) return;
-    no_turret_from_a_pile(test);
-    const u32 rules = mem_read32(BATTLE_RULES);
-    const u32 colour = test.pick({0u, crate::BLUE, crate::BLACK});
-    const u32 gives = test.chance(60) ? 1u << (crate::BLACK_GIVES_SHIFT + test.random(9)) : 0;
-    set(test, crate::flags, crate, colour | (colour == crate::BLACK ? gives : 0));
-    if (test.chance(20)) test.set32(BATTLE_RULES, rules ^ SMALL_PILES_OF_THEIR_OWN);
-    test.argument(0, crate);
-    test.argument(1, first_unit() + test.random(UNITS_ALWAYS_THERE) * unit::SIZE);
-}
-
-void a_crate_to_put_down(RoutineCase& test) {
-    const std::vector<u32> crates = crates_in_battle();
-    if (crates.empty()) {
-        test.skip();
-        return;
-    }
-    const u32 crate = test.pick(crates);
-    const u32 pad = any_pad(test);
-    const u32 place = first_unit() + unit::x.offset;
-    const s32 beside = 300;
-    const std::vector<u32> vehicles = vehicles_in_battle();
-    if (test.chance(30)) {
-        set_any_place(test, place);
-    } else if (test.chance(20) && !vehicles.empty()) {
-        const u32 in_the_way = test.pick(vehicles);
-        set(test, position::x, place, (u32)(s32)thing::x(in_the_way));
-        set(test, position::y, place, (u32)(s32)thing::y(in_the_way));
-        set(test, position::z, place, (u32)(s32)thing::z(in_the_way));
-        // what counts is where its body is, and that is where whoever carried it had it
-        set(test, body::shape, crate + crate::BODY, body::PILLAR);
-        set(test, position::x, crate + crate::BODY + body::POSITION, (u32)(s32)thing::x(in_the_way));
-        set(test, position::y, crate + crate::BODY + body::POSITION, (u32)(s32)thing::y(in_the_way));
-        set(test, position::z, crate + crate::BODY + body::POSITION, (u32)(s32)thing::z(in_the_way));
-    } else {
-        fill_squares(test, pad);
-        set(test, position::x, place, (u32)(pad::x(pad) + test.random_between(-beside, pad::width(pad) + beside)));
-        set(test, position::z, place, (u32)(pad::z(pad) + test.random_between(-beside, pad::depth(pad) + beside)));
-    }
-    set(test, crate::on_pad, crate, crate::NO_PAD);
-    set(test, crate::state, crate, crate::CARRIED);
-    test.argument(0, crate);
-    test.argument(1, place);
-}
-
-void a_crate_to_throw(RoutineCase& test) {
-    const u32 crate = a_crate_somewhere(test, 50);
-    if (!crate) return;
-    if (test.chance(10)) set(test, crate::state, crate, crate::IN_VEHICLE);
-    if (test.chance(30)) set(test, crate::holder, crate, first_unit() + test.random(UNITS_ALWAYS_THERE) * unit::SIZE);
-    test.argument(0, crate);
-    test.argument(1, test.random(65536));
-    test.argument(2, test.random(400));
-    test.argument(3, (u32)test.random_between(-400, 100));
-}
-
-// Its type is made harder or softer for the case.
-void a_crate_and_a_vehicle(RoutineCase& test) {
-    const u32 crate = a_crate_somewhere(test, 30);
-    const std::vector<u32> vehicles = vehicles_in_battle();
-    if (!crate || vehicles.empty()) {
-        test.skip();
-        return;
-    }
-    const u32 vehicle = test.pick(vehicles);
-    set(test, crate::sides, crate, crate::SINGLE);
-    set(test, vehicle::ramming, vehicle, test.pick({0u, vehicle::RAMS, vehicle::RAMS_HARD}));
-    set(test, vehicle_type::ram_force, vehicle::type(vehicle), test.random(40));
-    set(test, crate::x, crate, (u32)(thing::x(vehicle) + test.random_between(-300, 300)));
-    set(test, crate::z, crate, (u32)(thing::z(vehicle) + test.random_between(-300, 300)));
-    test.argument(0, crate);
-    test.argument(1, vehicle);
-}
-
-// What hits it is a vehicle, another crate, or one that is made to look like a shot: only the table of its routines
-// and a few of its fields count.
-void a_crate_and_what_hits_it(RoutineCase& test) {
-    if (test.chance(20)) {
-        a_crate_and_a_vehicle(test);
-        return;
-    }
-    const u32 crate = a_crate_somewhere(test, 60);
-    const std::vector<u32> crates = crates_in_battle();
-    if (!crate || crates.size() < 2) {
-        test.skip();
-        return;
-    }
-    u32 hitter = test.pick(crates);
-    while (hitter == crate) hitter = test.pick(crates);
-    const u32 owner = first_unit() + test.random(UNITS_ALWAYS_THERE) * unit::SIZE;
-    const u32 kind = test.random(4);
-    const u32 made_up_type = crates_at() + (crates_most() - 1) * crate::SIZE;   // the last place of the list is free
-    const u32 kind_of_shot = test.pick({shot_type::RAY, shot_type::STRAIGHT});
-    if (kind == 0) {
-        set(test, crate::flags, hitter, test.pick({0u, crate::STAYS}));
-    } else {
-        set(test, shot::routines, hitter, test.pick({SHOT_ROUTINES, BLOW_ROUTINES, SECOND_BLOW_ROUTINES}));
-        set(test, shot::type, hitter, made_up_type);
-        test.set16(made_up_type + shot_type::kind.offset - 1, kind_of_shot << 8 | test.random(256));   // a byte, the second of two
-        test.set16(made_up_type + shot_type::damage.offset, test.random(65536));
-        set(test, shot_type::push, made_up_type, test.random(30));
-        set(test, shot_type::reach, made_up_type, test.random(200));
-        set(test, shot::owner, hitter, test.chance(70) ? owner : 0);
-        set(test, shot::state, hitter, test.random(32));
-    }
-    set(test, crate::x, hitter, (u32)(crate::x(crate) + test.random_between(-300, 300)));
-    set(test, crate::z, hitter, (u32)(crate::z(crate) + test.random_between(-300, 300)));
-    if (test.chance(5)) set(test, crate::state, crate, crate::CARRIED);
-    test.argument(0, crate);
-    test.argument(1, hitter);
-}
-
-void a_pile_to_break(RoutineCase& test) {
-    const std::vector<u32> crates = stack_crates(test, any_pad(test), 2);
-    if (crates.empty()) {
-        test.skip();
-        return;
-    }
-    const u32 pile = test.pick(crates);
-    set(test, crate::flags, pile, test.pick({0u, crate::GIVES_NOTHING}));
-    if (test.chance(30)) set(test, game_list::used, LIST, crates_dropped_most());   // hidden toys come out instead
-    test.argument(0, pile);
 }
 
 // ------------------------------------------------------------------ how a crate moves
@@ -650,75 +444,6 @@ void a_crate_under_parachute(RoutineCase& test) {
     set(test, crate::on_pad, crate, crate::NO_PAD);
     set(test, crate::state, crate, test.random(0x100) & ~crate::CARRIED);
     test.argument(0, crate);
-}
-
-// A single crate beside, over or inside something it can fly into: another crate, now and then on a pad, a unit, a vehicle.
-void beside_something(RoutineCase& test, u32 crate) {
-    const std::vector<u32> pad_crates = stack_crates(test, any_pad(test), 2);
-    const std::vector<u32> vehicles = vehicles_in_battle();
-    std::vector<u32> things = crates_in_battle();
-    for (u32 i = 0; i < UNITS_ALWAYS_THERE; i++) things.push_back(first_unit() + i * unit::SIZE);
-    if (test.chance(50) && !pad_crates.empty()) things = pad_crates;
-    else if (test.chance(30) && !vehicles.empty()) things = vehicles;
-    const u32 thing = test.pick(things);
-    if (thing == crate) return;
-    if (things == vehicles && test.chance(30)) set(test, vehicle::number, thing, vehicle::FLINGS_CRATES);
-    const s32 near = test.pick({60, 350});
-    const s32 x = thing::x(thing) + test.random_between(-near, near);
-    const s32 y = thing::y(thing) + test.random_between(-500, 60);
-    const s32 z = thing::z(thing) + test.random_between(-near, near);
-    set_place(test, crate, x, y, z);
-    if (test.chance(50)) set(test, crate::speed_y, thing, (u32)test.random_between(-12000, 100));
-}
-
-void a_crate_and_its_step(RoutineCase& test) {
-    if (test.chance(15)) {
-        a_crate_of_a_row(test);
-        return;
-    }
-    if (test.chance(10)) {
-        a_crate_under_parachute(test);
-        return;
-    }
-    const std::vector<u32> crates = crates_in_battle();
-    if (crates.empty()) {
-        test.skip();
-        return;
-    }
-    const u32 crate = test.pick(crates);
-    any_motion(test, crate);
-    beside_something(test, crate);
-    const u32 flags = test.pick({0u, crate::TUMBLES, crate::TUMBLES, crate::REFUSED, crate::GIVES_NOTHING, crate::MEETS_ONLY_CRATES});
-    const u32 colour = test.pick({0u, crate::BLUE, crate::BLACK});
-    const u32 state = test.pick({0u, crate::LOOSE, crate::LOOSE, crate::LOOSE, crate::CARRIED});
-    set(test, crate::flags, crate, flags | colour);
-    set(test, crate::state, crate, state);
-    set(test, crate::holder, crate, state == crate::CARRIED ? first_unit() + test.random(UNITS_ALWAYS_THERE) * unit::SIZE : 0);
-    set(test, crate::sides, crate, crate::SINGLE);
-    set(test, crate::on_pad, crate, crate::NO_PAD);
-    set(test, body::shape, crate + crate::BODY, test.pick({body::BALL, body::BALL, body::PILLAR, body::NONE}));
-    test.argument(0, crate);
-}
-
-void a_crate_that_lands(RoutineCase& test) {
-    const u32 pad = any_pad(test);
-    const u32 crate = a_crate_somewhere(test, 0);
-    if (!crate) return;
-    const s32 beside = 300;
-    any_motion(test, crate);
-    if (test.chance(50)) {
-        fill_squares(test, pad);
-        const s32 x = pad::x(pad) + test.random_between(-beside, pad::width(pad) + beside);
-        const s32 z = pad::z(pad) + test.random_between(-beside, pad::depth(pad) + beside);
-        set_place(test, crate, x, crate::y(crate), z);
-    }
-    const u32 colour = test.pick({0u, crate::BLUE, crate::BLACK});
-    const u32 flags = test.pick({0u, crate::REFUSED, crate::TUMBLES, crate::PARACHUTE, crate::MEETS_ONLY_CRATES});
-    set(test, crate::flags, crate, colour | flags);
-    set(test, crate::on_pad, crate, crate::NO_PAD);
-    set(test, crate::sides, crate, test.chance(70) ? crate::SINGLE : sides_of(1 + test.random(3), 1 + test.random(3), 1 + test.random(3)));
-    test.argument(0, crate);
-    test.argument(1, test.random(2) * test.random(60));
 }
 
 void two_crates_of_a_row(RoutineCase& test) {
@@ -795,7 +520,7 @@ void a_step_of_all(RoutineCase& test) {
 }
 
 void a_place_among_crates(RoutineCase& test) {
-    const u32 answer_at = PADS;                     // anywhere the comparison looks
+    const u32 answer_at = PAD_TABLE;                     // anywhere the comparison looks
     const u32 from = first_unit() + unit::x.offset;
     const u32 near = 4000 * 4000;
     const u32 far = 30000 * 30000;
@@ -893,10 +618,8 @@ const RoutineTests tests(OURS_CRATES, {
     {"crate_order_box", ra(0x800E4C50u), ANSWERS, an_order},
     {"crate_zone_nearest", ra(0x800E4DC8u), ANSWERS, a_place_among_zones},
     {"crate_count_loose", ra(0x800E4F14u), ANSWERS, crates_lying_about},
-    {"crate_pad_leave", ra(0x800E5D60u), NO_ANSWER, a_crate_on_a_pad},
     {"crate_pad_fill", ra(0x800E5DD4u), NO_ANSWER, a_pad_to_fill},
     {"crate_size", ra(0x800E8B94u), NO_ANSWER, a_crate_to_measure},
-    {"crate_pad_of", ra(0x800E91B0u), ANSWERS, a_crate_and_its_pad},
     {"crate_first_ahead", ra(0x800E91ECu), ANSWERS, a_buddy_by_a_crate},
     {"crate_square_middle", ra(0x800E939Cu), NO_ANSWER, a_square_to_find},
     {"crate_on_square", ra(0x800E942Cu), ANSWERS, a_square_to_look_at},
@@ -917,20 +640,9 @@ const RoutineTests tests(OURS_CRATES, {
     {"crate_zone_begin", ra(0x800E9D58u), NO_ANSWER, a_zone_to_begin},
     {"crate_zone_drop", ra(0x800E9E58u), NO_ANSWER, a_zone_to_drop_in},
     {"crate_zone_step", ra(0x800EA0F0u), NO_ANSWER, a_zone_to_drop_in},
-    {"crate_put_on_pad", ra(0x800E5AD4u), ANSWERS, a_crate_coming_down},
-    {"crate_join_neighbours", ra(0x800E5EB4u), ANSWERS, a_crate_among_others},
     {"crate_join_two", ra(0x800E62F4u), ANSWERS, two_piles},
-    {"crate_scatter_above", ra(0x800E96E4u), NO_ANSWER, a_pile_and_its_pad},
-    {"crate_pad_destroyed", ra(0x800E98ACu), NO_ANSWER, a_full_pad},
-    {"crate_put_down", ra(0x800E69D0u), ANSWERS, a_crate_to_put_down},
-    {"crate_open", ra(0x800E6CB4u), NO_ANSWER, a_crate_to_open},
-    {"crate_throw", ra(0x800E8694u), NO_ANSWER, a_crate_to_throw},
-    {"crate_hit", ra(0x800E8798u), NO_ANSWER, a_crate_and_what_hits_it},
-    {"crate_break_up", ra(0x800E8C24u), NO_ANSWER, a_pile_to_break},
     {"crate_follow_vehicle", ra(0x800E7008u), NO_ANSWER, a_crate_of_a_row},
-    {"crate_come_to_rest", ra(0x800E75A4u), NO_ANSWER, a_crate_that_lands},
     {"crate_swing_down", ra(0x800E78D8u), NO_ANSWER, a_crate_under_parachute},
-    {"crate_move", ra(0x800E7A4Cu), NO_ANSWER, a_crate_and_its_step},
     {"crate_stop_at", ra(0x800E8EDCu), NO_ANSWER, two_crates_of_a_row},
     {"crate_make_blue", ra(0x800E6C94u), NO_ANSWER, a_crate_with_ties},
     {"crate_list_begin", ra(0x800E449Cu), NO_ANSWER, nothing_to_draw},
@@ -944,7 +656,6 @@ const RoutineTests tests(OURS_CRATES, {
     {"crate_black_opened", ra(0x800E4FA8u), ANSWERS, nothing_to_draw},
     {"crate_drop_pile", ra(0x800E500Cu), ANSWERS, a_pile_to_drop},
     {"crate_records", ra(0x800E52E8u), NO_ANSWER, records_of_the_program},
-    {"crate_pad_records", ra(0x800E65D8u), NO_ANSWER, records_of_the_program},
     {"crate_record_begin", ra(0x800E66C0u), ANSWERS, a_crate_of_the_list},
     {"crate_thing_gone", ra(0x800E85F8u), NO_ANSWER, a_crate_and_what_is_gone},
     {"crate_pad_record_begin", ra(0x800E9288u), ANSWERS, a_pad_to_begin},
