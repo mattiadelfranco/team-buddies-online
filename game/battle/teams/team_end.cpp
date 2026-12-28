@@ -1,5 +1,6 @@
 // team_end.cpp - the end of a battle: who has won and who has lost, what their screens show then, and what a mission that
 // was won opens. GAME 800F0114-800F22F8, hooked in recomp/teams.inc. The rules that decide that it ends: mode_rules.cpp.
+#include "game/battle/maths/calculations.h"
 #include "game/hud/big_word.h"
 #include "game/battle/sounds/end_music.h"
 #include "teams.h"
@@ -14,7 +15,6 @@ const u32 MESSAGE = ra(0x800C049Cu);                 // the text on the screen
 const u32 MILLISECONDS = ra(0x800C0490u);            // how long the battle has lasted
 const u32 LIST_OF_UNITS = ra(0x8010C230u);
 const u32 PAD_ROWS = ra(0x8004A904u), PAD_ROW_BYTES = 16, PADS_BY_CONSOLE = 4;
-const u32 SINE_AND_COSINE = ra(0x80014E9Cu);         // for each angle two s16
 const u32 LAST_PLACE = ra(0x800B5804u);              // s16: which of the places in LEVEL_PLACES the end is seen at
 const u32 LEVEL_PLACES = 4;                          // a part of the level (ROUTINE_LEVEL_PART): how many, then a position each
 
@@ -142,8 +142,7 @@ void bring_near(CPU* c, u32 one, u32 middle, u32 angle) {
     c->r[7] = HIGH;
     call_game(c, ROUTINE_PUFF, spark, place);
     const bool alone = game_list::used(LIST_OF_UNITS) == 1;
-    const u32 sine_and_cosine = mem_read32(SINE_AND_COSINE + angle * 4);
-    const s32 aside_x = alone ? 0 : (s32)(sine_and_cosine << 16) >> 17, aside_z = alone ? 0 : (s32)sine_and_cosine >> 17;
+    const s32 aside_x = alone ? 0 : maths::sine((s32)angle) >> 1, aside_z = alone ? 0 : maths::cosine((s32)angle) >> 1;
     position::x.set(place, (s16)(position::x(middle) + aside_x));
     position::y.set(place, position::y(middle));
     position::z.set(place, (s16)(position::z(middle) + aside_z));

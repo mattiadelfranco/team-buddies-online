@@ -132,11 +132,9 @@ Place seen_from_camera(u32 position) {
 
 // The nearer the louder, up to a distance under which it stays the same; the ear on the other side hears less
 Ears loudness_from(u32 position) {
-    constexpr s32 NEAR = 4096, DISTANCE_UNIT = 1 << 14, LOUDEST = 0x2FFF * ONE, ANGLES = 4096;
-    const u32 SINE_AND_COSINE = ra(0x80014E9Cu);
+    constexpr s32 NEAR = 4096, DISTANCE_UNIT = 1 << 14, LOUDEST = 0x2FFF * ONE;
     const Place seen = seen_from_camera(position);
-    const u32 angle = maths::angle_of(seen.x, seen.z) & (ANGLES - 1);
-    const s32 to_the_right = (s16)mem_read16(SINE_AND_COSINE + angle * 4);
+    const s32 to_the_right = maths::sine(maths::angle_of(seen.x, seen.z));
     const s32 squared = (s32)((u32)seen.x * (u32)seen.x + (u32)seen.y * (u32)seen.y + (u32)seen.z * (u32)seen.z);
     const s32 loud = LOUDEST / std::max(squared / DISTANCE_UNIT + ONE / 2, NEAR);
     const s32 far_ear = loud * (ONE - std::abs(to_the_right)) / ONE;
