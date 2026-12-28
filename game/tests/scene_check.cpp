@@ -7,6 +7,7 @@
 #include "scene_check.h"
 #include "scene_check_parts.h"
 #include "game/battle/map/ground.h"
+#include "game/battle/map/ground_look.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/hd/scene/scene.h"
@@ -46,12 +47,17 @@ u32 next_packet() {
 }
 
 // ---------------------------------------------------------------- the view being drawn
-struct SquareDrawn { bool is_folded, has_other_fold; };
+struct SquareDrawn {
+    bool is_folded, has_other_fold;
+    terrain::SquarePicture picture;
+    terrain::SquareLight light;
+};
 struct ThingDrawn { u32 kind; bool has_mesh; };
 
 struct View {
     scene::Scene scene;
-    std::map<u32, SquareDrawn> squares;      // by number
+    std::map<u32, SquareDrawn> squares;      // by number, as they were when the game wrote them
+    std::map<u32, SquareDrawn> at_first;     // the scene's, as they were when the view began: the port draws those
     std::map<u32, ThingDrawn> things;        // by address
     u32 thing = 0, first_packet = 0;         // the one being written, 0 none, and where its packets begin
     bool has_mesh = false;
@@ -250,6 +256,12 @@ void compare_buddy() {
     s_view.parts.clear();
 }
 
+SquareDrawn square_now(u32 number) {
+    const terrain::Cell cell = {(s32)(number % MAP_W), (s32)(number / MAP_W)};
+    const u32 shape = ground_square::shape(terrain::square(cell));
+    return {(shape & ground_square::FOLDED) != 0, (shape & ground_square::OTHER_FOLD) != 0, terrain::picture_of(cell), terrain::light_of(cell)};
+}
+
 void compare_squares() {
     std::map<u32, SquareDrawn> left = s_view.squares;
     for (const scene::Square& square : s_view.scene.squares) {
@@ -260,7 +272,10 @@ void compare_squares() {
             continue;
         }
         const bool is_alike = drawn->second.is_folded == square.is_folded && drawn->second.has_other_fold == square.has_other_fold;
+        const SquareDrawn& at_first = s_view.at_first[square.number];
+        const bool has_same_picture = at_first.picture == drawn->second.picture && at_first.light == drawn->second.light;
         scene_check_count("square", is_alike ? BOTH : DIFFERENT, of_square(square.number).text);
+        scene_check_count("picture of a square", has_same_picture ? BOTH : DIFFERENT, of_square(square.number).text);
         left.erase(drawn);
     }
     for (const auto& [number, square] : left) scene_check_count("square", MISSING, of_square(number).text);
@@ -328,6 +343,7 @@ void scene_check_view_begins(const scene::Scene& scene) {
     if (!is_on()) return;
     s_view = View();
     s_view.scene = scene;
+    for (const scene::Square& square : scene.squares) s_view.at_first[square.number] = square_now(square.number);
     s_scenes++;
     s_parts.view_begins(scene::scenery_of(s_view.scene));
     s_in_view = true;
@@ -343,8 +359,8 @@ void scene_check_view_ends() {
     s_in_view = false;
 }
 
-void scene_check_square(u32 number, bool is_folded, bool has_other_fold) {
-    if (s_in_view) s_view.squares[number] = {is_folded, has_other_fold};
+void scene_check_square(u32 number) {
+    if (s_in_view) s_view.squares[number] = square_now(number);
 }
 
 void scene_check_object(u32 object) {
