@@ -74,7 +74,7 @@ void set_the_rest(u32 type, u32 row) {
     unit_type::half_36.set(type, (u16)unit_row::half_36(row));
     unit_type::in_battle.set(type, 0);
     unit_type::flags_68.set(type, unit_type::GREETS);
-    unit_type::word_72.set(type, 0);
+    unit_type::second_figure.set(type, 0);
     unit_type::word_88.set(type, WHOLE);
     unit_type::comes_back_after.set(type, unit_type::NEVER_BACK);
     unit_type::placed.set(type, 0);
