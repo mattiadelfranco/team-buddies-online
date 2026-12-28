@@ -238,6 +238,7 @@ int main(int argc, char** argv) {
     // --battle-now: straight into a battle on this PC (online_menu.cpp), the intro unseen like skip_intro
     // only the story has the intro, if the player wants it: a battle's game never does (from the launcher it runs unseen,
     // where the title would wait for a START nobody can press)
+    pad_tape_args(argc, argv);
     const bool battle = quick_battle_args(argc, argv) || launcher_background() || netplay_lobby().stage != LOBBY_OFF;
     if (battle || g_settings.skip_intro) platform_restart_hide(); // logos and movies run unseen
     power_on(exe);

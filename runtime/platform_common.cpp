@@ -616,6 +616,7 @@ void platform_quit_if_requested() {
     settings_save(g_ini_path);
     gamepad_shutdown(); // stops rumble
     card_quit(); // a save the game finished in its last half second is on disk too (not one it is still writing)
+    ours_report();
     plog("quit\n");
     plat_exit(0);
 }
@@ -865,6 +866,7 @@ void poll_input() {
     build_hud_input(); // the build boxes: a pick goes out as this machine's pad input
     buddy_pick_input(); // a click on a buddy's pod: the same
     launcher_link_input(); // between battles: the host's next battle goes out as this frame's input
+    pad_tape(); // test harness: this frame's pads to a file (TB_REC), or from one (TB_PLAY)
     netplay_sync(); // online: replaces the pads with both players' input for this frame
     battle_mouse_apply(); // where every player's mouse aims
     buddy_pick_apply(); // a click on a pod, of any player: before the build boxes', which have their mark in common

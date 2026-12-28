@@ -28,6 +28,8 @@ const int FOLDER = -9, FOLDERS = 62;
 // A new weapon, shot or toy, one that takes no place of the game's: its number in a set is past the game's last, and it
 // is kept at a place the game's tables have and no battle of the disc uses. LIKE: the game's one its record starts as.
 const int NEW = tbmap::NEW_TOYS, LIKE = -10;
+// and of a shot: the game's shot whose model it is drawn as while it flies (weapon_set_trail)
+const int MODEL = -11;
 const int k_new_weapons[NEW] = {29, 34, 35, 47}, k_new_shots[NEW] = {35, 44, 45, 71};
 const int k_new_toys[NEW] = {tbmap::toy_place(180), tbmap::toy_place(181), tbmap::toy_place(182), tbmap::toy_place(183)};
 // the place of number `id` of a set (`count` of the game's, then the new ones), -1: one of the new ones' places, not a number
@@ -60,7 +62,7 @@ const Field k_shot[] = {
     {"retarget_ticks", 14, 0, 32767},    {"max_speed", 17, 0, 32767},        {"temperature", 22, -32768, 32767},
     {"knockback", 24, 0, 511},           {"child_shot", 25, 0, SHOTS + NEW - 1},   {"child_count", -1, 0, 8},
     {"trail_like", TRAIL, 0, SHOTS - 1}, {"launch_effect_like", LAUNCH, 0, SHOTS - 1}, {"end_effect_like", END, 0, SHOTS - 1},
-    {"like", LIKE, 0, SHOTS - 1},
+    {"like", LIKE, 0, SHOTS - 1},     {"model_like", MODEL, 0, SHOTS - 1},
 };
 
 struct Change { int word; s32 value; };   // word -1: a shot's count of children (the high half of word 25); SOUND
@@ -77,7 +79,7 @@ const int TOYS = 180, NAME_LETTERS = 28;   // a name's 32 bytes in the game: "_C
 Toys s_toys, s_level_toys, s_session_toys;   // of the three sets
 // "hd_colors" and "hd_models" of a weapon: what the HD look draws of it (WeaponLook)
 using Colors = std::map<int, WeaponLook>;
-const size_t COLORS = 32, MODELS = 8, MODEL_BYTES = 64 * 1024;
+const size_t COLORS = 32, MODELS = 8, MODEL_BYTES = 192 * 1024;
 Colors s_colors, s_level_colors, s_session_colors;   // of the three sets
 bool s_on, s_session_on;                  // there is a set of the settings, of the online session
 std::vector<u8> s_numbers;                // the weapons.json of the set of the settings, for an online session
@@ -126,7 +128,7 @@ bool read_models(const tbmap::Json& v, const std::string& of, std::map<u32, std:
             drawing.str.size() > MODEL_BYTES * 4 / 3 + 4 || !base64(drawing.str, bytes) || bytes.empty() || bytes.size() > MODEL_BYTES) { ok = false; break; }
         out[(u32)strtoul(hash.c_str(), nullptr, 16)] = std::move(bytes);
     }
-    if (!ok) err = of + ": \"hd_models\" must be up to " + std::to_string(MODELS) + " drawings of at most 64 KB, each \"a mesh's hash\": \"base64\"";
+    if (!ok) err = of + ": \"hd_models\" must be up to " + std::to_string(MODELS) + " drawings of at most 192 KB, each \"a mesh's hash\": \"base64\"";
     return ok;
 }
 
@@ -520,7 +522,30 @@ static void effect_of(u32& number, int which) {
         if (const int like = like_of(changes); like >= 0) number = (u32)like;   // a new shot: those of the one it is like
     }
 }
-void weapon_set_trail(CPU* c) { effect_of(c->r[3], TRAIL); }
+// The game's shot whose model in flight shot `shot` has by the set, -1: its own. A new shot: that of the one it is like.
+static int model_of(int shot) {
+    const std::vector<Change>* changes = changes_of(true, shot);
+    if (!changes) return -1;
+    for (const Change& ch : *changes) if (ch.word == MODEL) return ch.value;
+    return like_of(changes);
+}
+
+// The model a shot is drawn as in flight is the game's choice by the shot's number: a table of a place in the list of
+// loaded models for each shot, which the loader of a weapon's folder fills for that weapon's shot (ENG 800A37D0).
+// A shot the set gives another's model gets that one's place, here where one leaves its weapon.
+static const u32 MODEL_RECORDS = ra(0x800BE0E4u), MODEL_KINDS = ra(0x800BE56Cu), KIND_WEAPONS = 16, KIND_SHOTS = 20;
+static void shot_model(int shot) {
+    const int model = model_of(shot);
+    const u32 of_shots = mem_read32(MODEL_KINDS + KIND_SHOTS);
+    if (model < 0 || shot >= SHOTS || !of_shots) return;
+    const s16 place = (s16)mem_read16(of_shots + 2 * (u32)model);
+    if (place > 0) mem_write16(of_shots + 2 * (u32)shot, (u16)place);
+}
+
+void weapon_set_trail(CPU* c) {
+    shot_model((int)c->r[3]);
+    effect_of(c->r[3], TRAIL);
+}
 void weapon_set_launch_effect(CPU* c) { effect_of(c->r[4], LAUNCH); }
 void weapon_set_end_effect(CPU* c) { effect_of(c->r[3], END); }
 
@@ -547,9 +572,9 @@ void weapon_set_sound_load(CPU* c) { c->r[3] = c->r[7] + sounds_of(c->r[5]); }
 // each weapon's place in it (ENG 800AD988 goes that way to give a weapon's model its palette). Two weapons with one
 // folder ("model_folder") share one record: then it is `held`, the weapon of the unit that is drawn, if it is one of
 // them, and else none of them, the game's own look.
-static int weapon_of_mesh(u32 mesh, int held) {
-    static const u32 RECORDS = ra(0x800BE0E4u), KINDS = ra(0x800BE56Cu);
-    const u32 RAM = 0x1FFFFFu, places = (KINDS - RECORDS) / 4, of_weapons = mem_read32(KINDS + 16);
+static int weapon_of_mesh(u32 mesh, int held, const Colors& looks) {
+    static const u32 RECORDS = MODEL_RECORDS, KINDS = MODEL_KINDS;
+    const u32 RAM = 0x1FFFFFu, places = (KINDS - RECORDS) / 4, of_weapons = mem_read32(KINDS + KIND_WEAPONS);
     u32 best = 0;
     mesh &= RAM;
     for (u32 i = 0; i < places; i++)
@@ -562,14 +587,87 @@ static int weapon_of_mesh(u32 mesh, int held) {
             one = id;
             many++;
         }
+    if (many) return many == 1 ? one : -1;
+    // not a weapon's: a shot's model in flight, then, which has the look of the set's weapon that fires a shot with that
+    // model, when a single weapon with a look of its own does
+    const u32 of_shots = mem_read32(KINDS + KIND_SHOTS);
+    for (const auto& [weapon, look] : looks) {
+        const std::vector<Change>* changes = changes_of(false, weapon);
+        if (!changes || !of_shots) continue;
+        for (const Change& ch : *changes) {
+            if (ch.word != 11 || ch.value < 0 || ch.value >= SHOTS) continue;
+            const int model = model_of(ch.value), shot = model < 0 ? ch.value : model;
+            const s16 at = (s16)mem_read16(of_shots + 2 * (u32)shot);
+            if (at > 0 && (u32)at < places && (mem_read32(RECORDS + 4 * (u32)at) & RAM) == best) one = weapon, many++;
+        }
+    }
     return many == 1 ? one : -1;
 }
 
 const WeaponLook* weapon_set_look(u32 mesh, int held) {
     const Colors* from = s_level ? &s_level_colors : netplay_active() ? &s_session_colors : g_quick.on ? &s_colors : nullptr;
     if (!from || from->empty()) return nullptr;
-    const auto it = from->find(weapon_of_mesh(mesh, held));
+    const auto it = from->find(weapon_of_mesh(mesh, held, *from));
     return it == from->end() ? nullptr : &it->second;
+}
+
+// The battle's toys are known and nothing of them is loaded yet (ENG 800A4858, after hidden_toys): the game loads the
+// folders of the weapons its toys are, and makes those weapons. Two more are wanted there: the weapon a trial battle
+// gives (--battle-now give=), and for a shot drawn as another's model a weapon of the game's that fires that other
+// shot, whose folder has the model. Their toys go to places of the list no battle fills; no crate gives them.
+std::vector<u8> cd_config_file(const std::string& name);   // cdrom.cpp
+void weapon_set_battle_toys() {
+    static const u32 LIST = ra(0x80117E94u), LIST_PLACES = 18, FREE[] = {11, 14, 15, 16};   // as hidden_toys.cpp
+    static const u32 TOY_RECORDS = ra(0x800BC32Cu), TOY_BYTES = 24, TOY_CLASS = 4, TOY_INDEX = 8, CLASS_WEAPON = 2;
+    const int given = g_quick.on && !netplay_active() ? weapon_set_place(g_quick.give) : -1;
+    const Changes* shots = s_level ? &s_level_shots : netplay_active() ? &s_session_shots : g_quick.on ? &s_shots : nullptr;
+    bool models = false;
+    if (shots) for (const auto& [id, changes] : *shots) models |= model_of(id) >= 0;
+    if (given < 0 && !models) return;
+    const u32 records = mem_read32(TOY_RECORDS), count = mem_read32(TOY_RECORDS - 4);
+    auto in_battle = [&](int weapon) {
+        for (u32 i = 0; i < LIST_PLACES; i++)
+            if (const u32 toy = mem_read32(LIST + 4 * i); toy && mem_read32(toy + TOY_CLASS) == CLASS_WEAPON && (int)mem_read32(toy + TOY_INDEX) == weapon) return true;
+        return false;
+    };
+    auto add = [&](int weapon) {
+        if (in_battle(weapon)) return true;
+        for (u32 id = 0; records && id < count && id < (u32)TOYS; id++) {
+            const u32 toy = records + id * TOY_BYTES;
+            if (mem_read32(toy + TOY_CLASS) != CLASS_WEAPON || (int)mem_read32(toy + TOY_INDEX) != weapon) continue;
+            for (const u32 place : FREE)
+                if (!mem_read32(LIST + 4 * place)) { mem_write32(LIST + 4 * place, toy); return true; }
+            plog("weapons: no place left in the battle for weapon %d\n", weapon);
+            return false;
+        }
+        return false;   // no toy is that weapon
+    };
+    if (given >= 0 && !add(given)) plog("weapons: give=%d: no toy is that weapon, so the battle does not load it\n", g_quick.give);
+    if (!models) return;
+    // the disc's weapons: the shot each fires (word 11 of its 25) and whether it has a folder (word 0)
+    static const std::vector<u8> disc = cd_config_file("WEAPONS.BIN");
+    if (disc.size() < 4 + 100 * (size_t)WEAPONS) return;
+    auto word = [&](int weapon, int n) { s32 v; memcpy(&v, &disc[4 + 100 * (size_t)weapon + 4 * (size_t)n], 4); return (int)v; };
+    auto shot_of = [&](int weapon) {   // as the battle's set has it
+        const std::vector<Change>* changes = changes_of(false, weapon);
+        const int like = like_of(changes);
+        int shot = word(like < 0 ? weapon : like, 11);
+        if (changes) for (const Change& ch : *changes) if (ch.word == 11) shot = ch.value;
+        return shot;
+    };
+    std::vector<int> wanted;   // the game's shots whose models the battle's weapons need
+    for (int weapon = 0; weapon < WEAPONS; weapon++)
+        if (in_battle(weapon))
+            if (const int model = model_of(shot_of(weapon)); model >= 0) wanted.push_back(model);
+    for (const int model : wanted) {
+        bool there = false;
+        for (int pass = 0; pass < 2 && !there; pass++)   // one of the battle's first, else the first with a toy
+            for (int weapon = 0; weapon < WEAPONS && !there; weapon++) {
+                if (like_of(changes_of(false, weapon)) >= 0 || word(weapon, 0) < 0 || word(weapon, 11) != model || shot_of(weapon) != model) continue;
+                there = pass ? add(weapon) : in_battle(weapon);
+            }
+        if (!there) plog("weapons: no weapon of the game brings the model of shot %d to the battle: its shots are not drawn as it\n", model);
+    }
 }
 
 bool weapon_set_on() { return s_on; }
