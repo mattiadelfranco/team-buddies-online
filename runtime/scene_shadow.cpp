@@ -1,6 +1,7 @@
 // scene_shadow.cpp - soft round shadows on the ground (scene_shadow.h)
 #include "scene_shadow.h"
 #include "shots.h"
+#include <algorithm>
 #include <cmath>
 #include <functional>
 
@@ -62,6 +63,15 @@ V3 on_ground_behind(V3 point, V3 eye, float height) {
     return place(now);
 }
 
+// No farther from the middle than that: seen from low down, or over the edge of a hill, a shadow would have no end. One that is
+// farther than that was not found on the slope it was looked for on, and the ground is taken to be level
+V3 not_far_from(V3 middle, float farthest, V3 found, V3 on_level_ground) {
+    const auto apart = [&](V3 place) { return std::hypot(place.x - middle.x, place.z - middle.z); };
+    if (apart(found) <= farthest) return found;
+    const float share = std::min(1.f, farthest / std::max(apart(on_level_ground), 1.f));
+    return middle + (on_level_ground - middle) * share;
+}
+
 } // namespace
 
 void add_shade(Shapes& shapes, V3 at, float along_x, float along_z) {
@@ -73,6 +83,7 @@ void add_shade(Shapes& shapes, V3 at, float along_x, float along_z) {
 void add_shadow(const Who& who, const shots::Vector& place, float size, const Watcher& watcher, Drawing& drawing, Shade shade) {
     constexpr float DOT_WIDE = 3 / 4.f, DOT_HIGH = 8 / 15.f;    // the game's dots in one of the port's: they are not square
     constexpr float RADIUS = .6f, AWAY_FROM_LIGHT = .14f;       // of the game's picture of it, of the radius
+    constexpr float DEEPEST = 2;                                // of the radius
     const float ground = effect_shapes::ground_under((float)place.x, (float)place.z);
     const float half_wide = RADIUS * size / DOT_WIDE, half_high = RADIUS * size / 2 / DOT_HIGH;
     if (shade == Shade::FULL && is_too_high(-(float)place.y - ground)) return;
@@ -83,7 +94,8 @@ void add_shadow(const Who& who, const shots::Vector& place, float size, const Wa
     Shapes shapes(watcher);
     add_disc(shapes, shade == Shade::FAINT ? FAINT / DARKEST : 1, [&](float far_, float angle) {
         const V3 on_card = middle + card.right * (half_wide * far_ * std::cos(angle)) + card.up * (half_high * far_ * std::sin(angle));
-        return on_ground_behind(on_card, watcher.eye, ground);
+        const V3 on_level_ground = watcher.eye + (on_card - watcher.eye) * ((ground - watcher.eye.y) / (on_card.y - watcher.eye.y));
+        return not_far_from(middle, DEEPEST * half_wide, on_ground_behind(on_card, watcher.eye, ground), on_level_ground);
     });
     u32 part = who.part;
     for (Triangles& triangles : shapes.all) drawing.on_ground({who.at, part++}, std::move(triangles));
