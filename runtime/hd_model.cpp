@@ -168,6 +168,7 @@ static void tell_vehicle_part(int number, u32 mesh, u32 hash) {
     plog("hd: vehicle %d mesh %08X box %d,%d,%d,%d,%d,%d\n", number, hash, lowest[0], lowest[1], lowest[2], highest[0], highest[1], highest[2]);
 }
 
+u32 hd_mesh_hash(u32 mesh) { return hash_of(mesh); }
 void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) {
     s_on = false;
     const u32 hash = hash_of(model);
