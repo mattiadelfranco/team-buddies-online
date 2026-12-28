@@ -17,6 +17,7 @@
 #include "scene_check_vehicles.h"
 #include "game/hd/scene/scene_crates.h"
 #include "game/hd/scene/scene_figures.h"
+#include "game/hd/scene/scene_items.h"
 #include "game/hd/scene/scene_pose.h"
 #include "game/hd/scene/scene_scenery.h"
 #include "game/hd/scene/scene_shots.h"
