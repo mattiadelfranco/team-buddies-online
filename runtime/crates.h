@@ -36,6 +36,10 @@ void fall_from_sky(CPU* c, u32 crate);             // it begins to, from where i
 void pad_scatter_above(CPU* c, u32 pad, u32 pile);  // what stands on top of the pile flies off
 u32 pile_kind(u32 sides);                          // which toy a red pile of these sides gives, for toy_of_pile
 bool put_on_pad(CPU* c, u32 crate, u32& layer);    // false: it is over none, or its place there is full
+void slide_off_pad(u32 crate);                     // it stands on a full place
+void shape_as_box(CPU* c, u32 pile);               // the body of a pile, by its sides
+bool join_neighbours(CPU* c, u32 crate);           // false: nothing fits any more, and it shows what it will give
+s16 top_of(u32 body);                              // the height of its highest point
 void leave_all(CPU* c, u32 crate);                 // no pad, no count of blue crates and no list of the game has it any more
 
 // Calls a routine of the game. What it answers, r2, comes back.
@@ -67,6 +71,12 @@ private:
 
 // The game's random numbers, 0 to 32767.
 u32 random_number(CPU* c);
+
+// A direction over the ground; for both 4096 stands for 1.
+struct Direction {
+    s32 sine, cosine;              // its part along x, and along z
+};
+Direction direction_at(u32 angle);
 
 // A drop zone's squares, and those where a mission's crates fall, are as big as a pad's and cover the map in rows.
 struct Ground {

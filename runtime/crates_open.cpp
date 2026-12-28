@@ -1,7 +1,7 @@
 // crates_open.cpp - the rewrite of the crates (crates.h), fifth part: a crate is put down, thrown, hit and opened.
 //
 // Who carries a crate lets it go at a place: on a pad it takes its square, on plain ground it falls. A crate that is hit
-// slides away or is thrown, by how hard it was hit. A pile on its pad breaks up into single crates when a shot hits it.
+// rocks or is thrown, by how hard it was hit. A pile on its pad breaks up into single crates when a shot hits it.
 // When a crate is opened a toy comes out: a pile gives the one its shape stands for, a black crate what the mission put
 // inside, a loose crate one of the map's two hidden toys (four when it is blue).
 //
@@ -20,7 +20,6 @@ const u32 RULES = ra(0x8004D904u);                // of this battle, a bit each
 const u32 SMALL_PILES_OF_THEIR_OWN = 0x00800000;  // one crate on a pad, and two on top of each other, give other toys
 const u32 LAYER_PUT_AT = ra(0x8011A310u);         // u16: the layer of the crate put down last
 const u32 BLACK_KINDS = ra(0x800B57F4u);          // u8: what a black crate gives, by crate::BLACK_GIVES
-const u32 SINE_AND_COSINE = ra(0x80014E9Cu);      // for each angle two s16, 4096 standing for one
 const u32 FULL_TURN = 4096;
 const u32 BLUE_KINDS = 7;                         // a pile with a blue crate in it is of a kind this much further on
 const u32 HIDDEN_TOY = (u32)-2;                   // for toy_of_pile: no pile
@@ -226,14 +225,12 @@ u32 force_of(CPU* c, u32 hitter, u32 left_in_s2) {
     return std::min(force, most);
 }
 
-// It slides a little. The game adds the part along z to the speed upwards: so does this.
+// It rocks where it stands. The game adds the part along z to its height's number, not to z's: so does this.
 void nudge(u32 crate, u32 direction, s32 force) {
     const s32 share = 64;
-    const u32 sine_and_cosine = SINE_AND_COSINE + 4 * direction;
-    const s32 sine = (s16)mem_read16(sine_and_cosine);
-    const s32 cosine = (s16)mem_read16(sine_and_cosine + 2);
-    crate::thrown_x.set(crate, (s16)(crate::thrown_x(crate) - sine * force / share));
-    crate::thrown_y.set(crate, (s16)(crate::thrown_y(crate) - cosine * force / share));
+    const Direction away = direction_at(direction);
+    crate::lean_speed.set(crate, 0, (s16)(crate::lean_speed(crate, 0) - away.sine * force / share));
+    crate::lean_speed.set(crate, 1, (s16)(crate::lean_speed(crate, 1) - away.cosine * force / share));
 }
 
 void throw_by(CPU* c, u32 crate, u32 direction, u32 force) {
@@ -374,7 +371,7 @@ void crate_throw(CPU* c) {
     crate::flags.set(crate, crate::flags(crate) | crate::TUMBLES);
     crate::state.set(crate, crate::state(crate) | crate::LOOSE);
     call_method(c, crate, METHOD_SET_HOLDER, 0);
-    crate::state.set(crate, (crate::state(crate) | crate::THROWN) & ~crate::CARRIED);
+    crate::state.set(crate, (crate::state(crate) | crate::MOVED) & ~crate::CARRIED);
     if (crate::on_pad(crate) != crate::NO_PAD) pad_leave(crate);
     position::y.set(crate + crate::SPEED, (s16)(speed_down * steps_of_speed));
     thing::heading.set(crate, direction);
@@ -387,7 +384,7 @@ void crate_hit(CPU* c) {
     const u32 hitter = c->r[5];
     const u32 left_in_s2 = c->r[18];
     if (crate::sides(crate) != crate::SINGLE && !breaks_piles(c, hitter)) return;
-    crate::flags.set(crate, crate::flags(crate) & ~crate::UNKNOWN_400);
+    crate::flags.set(crate, crate::flags(crate) & ~crate::MEETS_ONLY_CRATES);
     if (crate::state(crate) & crate::CARRIED) return;
     zone_forget(c, crate);
     const bool by_shot = kind_of(c, hitter) == KIND_SHOT;

@@ -391,6 +391,7 @@ static Patch k_patches[] = {
     {"GAME", 0x800E995Cu, "+ 256u", "+ big_pad_width(512u) / 2u"},
     {"ENG", 0x800ABAA4u, nullptr, "if (big_pad_aim(c)) goto L_800ABC00;"},
     {"ENG", 0x800ABC90u, nullptr, "big_pad_settle(c->r[16], c->r[3], c->r[2]);"},
+    // (the rewrite has the next six in runtime/crates_move.cpp, to_middle_of_square and near_middle_of: change both)
     {"GAME", 0x800E76F8u, nullptr, "big_pad_settle(c->r[17] + 8u, c->r[3], c->r[2]);"},
     {"GAME", 0x800E8048u, nullptr, "big_pad_settle(c->r[19] + 8u, c->r[3], c->r[5]);"},
     {"GAME", 0x800E8060u, "- 256u", "- big_pad_reach(c->r[18], 0u)"},
@@ -465,7 +466,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8008A570u, "hd_fx_shard(c);"},
     {"ENG", 0x8009A238u, "hd_fx_dart(c);"},
     {"ENG", 0x8009A820u, "hd_fx_banner(c);"},
-    {"GAME", 0x800E75A4u, "hd_fx_landed(c->r[4]);"},
+    {"GAME", 0x800E75A4u, "hd_fx_landed(c->r[4]);"},   // also called from runtime/crates_move.cpp, fall_or_fly
     // the terrain's parser (a0 = the .PND): the map's size, before anything is laid out by it (map_size.cpp)
     {"ENG", 0x800A7FBCu, "map_size_level(c);"},
     {"ENG", 0x8006C32Cu, "map_size_reset();"},

@@ -287,6 +287,7 @@
     {"GAME", 0x800EE530u, "0x7Fu", "(MAP_H * 2u - 1u)"},   // z = 256*(2H-1 - hz) - H*256
     {"GAME", 0x800EE53Cu, "16384u", "MAP_HZ"},
     // Crates stay 256 units inside the map (tick 800E7008, thrown 800E7A4C).
+    // (the port has its own version of the next sixteen: keep_on_map in runtime/crates_move.cpp must follow a change here)
     {"GAME", 0x800E753Cu, "-16128", "-(s32)(MAP_HX - 256u)"},   // crate x >= -(half - 256)
     {"GAME", 0x800E7544u, "0xFFFFC100u", "(256u - MAP_HX)"},
     {"GAME", 0x800E7548u, "16129", "(s32)(MAP_HX - 255u)"},   // crate x <= half - 256

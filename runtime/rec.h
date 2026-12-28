@@ -200,6 +200,11 @@ REC_API void crate_open(CPU* c);
 REC_API void crate_throw(CPU* c);
 REC_API void crate_hit(CPU* c);
 REC_API void crate_break_up(CPU* c);
+REC_API void crate_follow_vehicle(CPU* c);
+REC_API void crate_come_to_rest(CPU* c);
+REC_API void crate_swing_down(CPU* c);
+REC_API void crate_move(CPU* c);
+REC_API void crate_stop_at(CPU* c);
 REC_API void crate_make_blue(CPU* c);
 
 // units: how a unit on foot moves (units.cpp, unit_*.cpp, recomp/units.inc)

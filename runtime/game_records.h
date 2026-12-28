@@ -178,6 +178,7 @@ inline constexpr u16 LOOKS_AHEAD = 0x08;
 inline constexpr Field<u32> target{616};          // -> its target
 inline constexpr Field<u32> aim_returns{620};     // 1: it has no target any more and its aim is on its way back to straight ahead
 inline constexpr Fields<u16> striking_bones{640, 4}; // the bones it strikes with: two hands, two feet
+inline constexpr Field<u16> no_room_ahead{648};   // 1: something stands where the crate it carries would be put down
 inline constexpr Field<s16> push{664};            // what its next step adds to its speed, along walk_angle
 inline constexpr Field<u16> ground{666};          // the kind of ground under it, 0-8
 inline constexpr Field<u16> knocked_down{668};    // knocked down
@@ -377,13 +378,24 @@ inline constexpr u32 POSITION = 8;                // where its position begins
 inline constexpr Field<s16> x{8};
 inline constexpr Field<s16> y{10};
 inline constexpr Field<s16> z{12};
-inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matrix, 4096 = 1
-inline constexpr u32 SPEED = 52;                  // where its speed begins, three numbers like a position
-inline constexpr Field<s16> push{68};             // how fast it moves over the ground by itself
+inline constexpr u32 ANGLES = 16;                 // where the angles it is turned by begin: these three
+inline constexpr Field<s16> tilt_x{16};
+inline constexpr Field<s16> facing{18};
+inline constexpr Field<s16> tilt_z{20};
+inline constexpr Fields<s16> turn{24, 9};         // the same as a rotation, a 3 x 3 matrix, 4096 = 1
+inline constexpr u32 POSITION_BEFORE = 44;        // where the position it had before its last step begins
+inline constexpr Field<s16> y_before{46};
+inline constexpr u32 SPEED = 52;                  // where its speed begins, three numbers like a position: in a step it
+inline constexpr Field<s16> speed_x{52};          // falls a 64th of it
+inline constexpr Field<s16> speed_y{54};
+inline constexpr Field<s16> speed_z{56};
+inline constexpr Field<s16> push{68};             // how fast it moves over the ground by itself, along its heading
 inline constexpr Field<u32> state{80};
 inline constexpr u32 LOOSE = 0x4;                 // it falls or flies: no one can take it
 inline constexpr u32 CARRIED = 0x8;               // a unit holds it
-inline constexpr u32 THROWN = 0x80;
+inline constexpr u32 LANDS = 0x40;                // its last step brought it down on something
+inline constexpr u32 MOVED = 0x80;                // its last step took it somewhere
+inline constexpr u32 SPUN = 0x200;                // as unit::SPUN; no routine of the crates sets it, landing ends it
 inline constexpr u32 IN_VEHICLE = 0x1000;
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<u32> flags{184};
@@ -396,7 +408,7 @@ inline constexpr u32 TUMBLES = 0x10;              // it turns over and over as i
 inline constexpr u32 WITH_A_BANG = 0x20;          // an explosion is seen where it was, when it goes
 inline constexpr u32 STAYS = 0x100;               // it is not looked at again after it was put down, and joins nothing
 inline constexpr u32 GIVES_NOTHING = 0x200;       // no toys come out for the crates of its pile there is no room for
-inline constexpr u32 UNKNOWN_400 = 0x400;         // cleared when something hits it
+inline constexpr u32 MEETS_ONLY_CRATES = 0x400;   // a mission's, falling: nothing else stops it, until something hits it
 inline constexpr u32 BLACK_GIVES = 0x1FF000;      // of a mission's black crate: a bit for each toy that may be inside, from
 inline constexpr u32 BLACK_GIVES_SHIFT = 12;      // this one on
 inline constexpr u32 COLOURS = BLUE | BLACK;      // its carrier more; no one can carry a BLACK one, a mission's
@@ -414,12 +426,8 @@ inline constexpr Field<s16> landing_x{204};       // where its parachute takes i
 inline constexpr Field<s16> landing_z{208};
 inline constexpr Field<u16> swing_angle{212};     // under its parachute it swings: where in the swing it is, 4096 to a round,
 inline constexpr Field<u16> swing{214};           // and how wide, less and less near the ground
-inline constexpr Field<s16> slope_x{216};         // the ground's normal under it, pointing down
-inline constexpr Field<s16> slope_y{218};
-inline constexpr Field<s16> slope_z{220};
-inline constexpr Field<s16> thrown_x{222};        // a speed given from outside, added to its own at its next step
-inline constexpr Field<s16> thrown_y{224};
-inline constexpr Field<s16> thrown_z{226};
+inline constexpr Fields<s16> lean{216, 3};        // how it is bent out of shape: which way its top points, and in the second
+inline constexpr Fields<s16> lean_speed{222, 3};  // number how high it is, 4096 = as at rest. It springs back, at this speed
 inline constexpr Field<u32> look{228};            // -> how crates of its colour are drawn
 inline constexpr Field<u32> holder{232};          // -> the unit that carries it, 0 none
 inline constexpr Field<u32> vehicle{236};         // -> the vehicle that has it, 0 none
@@ -498,10 +506,15 @@ inline constexpr Field<u32> steps_left{240};      // until it goes
 // It starts as any thing does: unit::POSITION, unit::life, unit::in_hand.
 namespace vehicle {
 inline constexpr u32 SIZE = 1540;
+inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matrix, 4096 = 1
 inline constexpr Field<u16> pace{68};             // how fast it goes, as a unit's
+inline constexpr Fields<s16> stands_at{336, 3};   // the place its model is turned around
+inline constexpr Field<u32> number{352};          // the disc's number of its type
+inline constexpr u32 FLINGS_CRATES = 73;          // the number of the one that throws off a crate that comes down on it
 inline constexpr Field<u32> species{356};
 inline constexpr u32 TURRET = 8;                  // a species
-inline constexpr Field<u16> damage{386};
+inline constexpr Field<u16> crates{386};          // how many it has taken along
+inline constexpr Fields<u32> crate_at{388, 8};    // -> each of them, the nearest first
 inline constexpr Field<u16> flags{422};           // TIMED: it does not last
 inline constexpr u16 TIMED = 2;
 inline constexpr Field<u32> type{424};            // -> its type (vehicle_type)
@@ -514,6 +527,7 @@ inline constexpr Fields<u32> seats{444, 9};
 inline constexpr Field<u32> weapon{516};          // -> its own weapon, 0 none
 inline constexpr Field<u16> time_left{532};
 inline constexpr Field<u32> word_564{564};
+inline constexpr Field<u16> gun_angle{566};       // the angle its gun looks at
 }
 
 
@@ -621,13 +635,14 @@ inline constexpr u32 NOT_INTERRUPTED = 2000;      // a weight: no vote takes a m
 namespace vehicle_type {
 inline constexpr Field<u16> seats{124};
 inline constexpr Field<s16> gunner_seat{136};
+inline constexpr Field<s16> length{144};
 inline constexpr Field<s16> shot_sound{192};      // the sound of its gun, -1 none
 inline constexpr Field<s16> engine_sound{256};    // -1 none
 inline constexpr Field<u32> species{296};         // what sort of vehicle it is, 1 to 12: vehicle::TURRET is one
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 inline constexpr Field<s16> speed{312};           // a step
 inline constexpr Field<u16> ram_force{388};       // how hard it hits a crate it runs into
-inline constexpr Field<u16> life{392};            // 0: it can't be hurt
+inline constexpr Field<u16> most_crates{392};     // how many crates it can take along
 }
 
 // ------------------------------------------------------------------ a shot

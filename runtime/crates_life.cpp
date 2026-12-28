@@ -73,6 +73,13 @@ u32 call_game(CPU* c, u32 routine, u32 first, u32 second, u32 third, u32 fourth)
     return c->r[2];
 }
 
+Direction direction_at(u32 angle) {
+    const u32 sines_and_cosines = ra(0x80014E9Cu);   // for each angle two s16
+    const u32 full_turn = 4096;
+    const u32 at = sines_and_cosines + 4 * (angle % full_turn);
+    return {(s16)mem_read16(at), (s16)mem_read16(at + 2)};
+}
+
 u32 random_number(CPU* c) { return call_game(c, EXE_RANDOM, 0); }
 
 // An entry of the table is two words: how far into the record the routine expects its thing, then the routine.
@@ -107,12 +114,10 @@ u32 begin(CPU* c, u32 place, bool in_battle) {
     crate::on_pad.set(crate, crate::NO_PAD);
     crate::swing_angle.set(crate, 0);
     crate::swing.set(crate, swing_at_first);
-    crate::slope_x.set(crate, 0);
-    crate::slope_y.set(crate, one);
-    crate::slope_z.set(crate, 0);
-    crate::thrown_x.set(crate, 0);
-    crate::thrown_y.set(crate, 0);
-    crate::thrown_z.set(crate, 0);
+    crate::lean.set(crate, 0, 0);
+    crate::lean.set(crate, 1, one);
+    crate::lean.set(crate, 2, 0);
+    for (u32 way = 0; way < 3; way++) crate::lean_speed.set(crate, way, 0);
     crate::holder.set(crate, 0);
     crate::vehicle.set(crate, 0);
     crate::look.set(crate, call_game(c, ENG_CRATE_LOOK, LOOK_RED));
