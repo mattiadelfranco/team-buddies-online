@@ -1,6 +1,7 @@
 // level_layout.cpp - the rewrite's battle family: the row that a battle's map has in the levels' settings (level_row). How
 // strongly things fall there, how warm it is, how often crates and power-ups come, what its hidden crates hold.
 #include "level_parts.h"
+#include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
 #include <algorithm>
@@ -43,7 +44,6 @@ void light_the_map(CPU* c) {
 
 // ---------------------------------------------------------------- the colours behind the map
 const u32 BACKDROP = ra(0x800C00E8u);                // nine rows of nine: blue, green and red, a byte each, from the third
-const u32 ROUTINE_SQUARE_ROOT = ra(0x80023180u);
 constexpr u32 SIDE = 9;
 constexpr u32 BLUE = 0xFF0000, WHITE = 0xFFFFFF;     // blue is the third byte
 
@@ -70,10 +70,10 @@ u32 between(u32 from, u32 to, s32 share, s32 whole) {
 }
 
 // It bulges: the middle columns get to the horizon's colour higher up than those at the sides
-u32 colour_at(CPU* c, u32 world, s32 column, s32 row) {
+u32 colour_at(u32 world, s32 column, s32 row) {
     constexpr s32 COLUMN_WIDTH = 80, MIDDLE = 320, RADIUS = 420, ROW_HEIGHT = 32, WHITE_AT = 100, HORIZON_AT = 256;
     const s32 aside = column * COLUMN_WIDTH - MIDDLE;
-    const s32 bulge = (s32)call_game(c, ROUTINE_SQUARE_ROOT, (u32)(RADIUS * RADIUS - aside * aside));
+    const s32 bulge = maths::square_root(RADIUS * RADIUS - aside * aside);
     const s32 down = row * ROW_HEIGHT * bulge / RADIUS;
     if (down < WHITE_AT) return between(BLUE, WHITE, down, WHITE_AT);
     return between(WHITE, horizon_of(world), down - WHITE_AT, HORIZON_AT - WHITE_AT);
@@ -173,7 +173,7 @@ void level_backdrop_begin(CPU* c) {
         for (u32 row = 0; row < SIDE; row++) {
             const u32 number = row * SIDE + column;
             // the numbers are in a colour's fourth byte, which nothing is known to read
-            const u32 colour = any_colours ? number << 24 | (call_game(c, ROUTINE_RANDOM) & 0xFFFFFF) : colour_at(c, world, (s32)column, (s32)row);
+            const u32 colour = any_colours ? number << 24 | (maths::random_number() & 0xFFFFFF) : colour_at(world, (s32)column, (s32)row);
             mem_write32(BACKDROP + number * 4, colour);
         }
 }
