@@ -379,6 +379,12 @@ inline u32 start_action_place(u32 list, u32 offset, u32 level_header) {
     const u32 in_file = level_header + LEVEL_START_ACTIONS;
     return match_list_place(list, offset, 4, in_file + MATCH_LIST_ROOM * 4);
 }
+// The zones a place lies in are listed (GAME 800EC824) on the stack of whoever asks, with room for two: from the third on the
+// list goes on here. It is read before anyone asks again
+const u32 MORE_ZONES_HERE = PORT_RAM + 0x7A000;      // u32 each: up to 2048, the most records of a level's script
+inline u32 zone_here_place(u32 list, u32 offset) { return offset < 8 ? list + offset : MORE_ZONES_HERE + (offset - 8); }
+REC_API u32 counted_unit_place(u32 some_sensor, u32 offset);   // where a sensor keeps a unit it counted (mode_rules.cpp)
+REC_API void mode_team_alone(CPU* c);
 
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad

@@ -21,3 +21,18 @@
     {"ENG", 0x800A54B8u, "c->r[7] + c->r[2]", "shown_winner_place(c->r[7], c->r[2])"},
     {"ENG", 0x80063EACu, "c->r[7] + c->r[2]", "shown_winner_place(c->r[7], c->r[2])"},
     {"ENG", 0x80063FA0u, "c->r[7] + c->r[2]", "shown_winner_place(c->r[7], c->r[2])"},
+    // the zones a unit, a vehicle or a shot is in: the third was written over the registers its caller had saved
+    {"GAME", 0x800EC930u, "c->r[2] + c->r[5]", "zone_here_place(c->r[5], c->r[2])"},
+    {"ENG", 0x80056934u, "c->r[19] + c->r[2]", "zone_here_place(c->r[19], c->r[2])"},
+    {"ENG", 0x800762A0u, "c->r[3] - 4u", "zone_here_place(c->r[29] + 48u, c->r[5] << 2)"},
+    {"GAME", 0x800CBDF0u, "c->r[19] + c->r[2]", "zone_here_place(c->r[19], c->r[2])"},
+    {"GAME", 0x800CC1B4u, "c->r[8] + c->r[3]", "zone_here_place(c->r[8], c->r[3])"},
+    {"GAME", 0x800EB0ECu, "c->r[19] + c->r[2]", "zone_here_place(c->r[19], c->r[2])"},
+    {"GAME", 0x800EB134u, "c->r[19] + c->r[17]", "zone_here_place(c->r[19], c->r[17])"},
+    {"GAME", 0x800EB144u, "c->r[19] + c->r[17]", "zone_here_place(c->r[19], c->r[17])"},
+    {"GAME", 0x800F331Cu, "c->r[19] + c->r[2]", "zone_here_place(c->r[19], c->r[2])"},
+    {"GAME", 0x801029A8u, "c->r[22] + c->r[2]", "zone_here_place(c->r[22], c->r[2])"},
+    // the units a sensor counted: the 13th was written over the zone's strength, the 14th over whether it was taken. The
+    // record keeps them from its byte 92 on, which these two add by themselves
+    {"GAME", 0x800ECBF4u, "c->r[16] + c->r[2]", "counted_unit_place(c->r[16], c->r[2]) - 92u"},
+    {"GAME", 0x800EF088u, "c->r[16] + c->r[2]", "counted_unit_place(c->r[16], c->r[2]) - 92u"},
