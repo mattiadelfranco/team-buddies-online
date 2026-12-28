@@ -646,6 +646,7 @@ void online_menu_frame(CPU* c);             // rt_call: DrawOTag of the flip (ra
 void online_flow_pre(CPU* c);               // rt_call: before the menus' frame (f_MNU_800C35B4)
 void online_flow_post(CPU* c);              // and after it
 void online_flow_reset();                   // the machine was reset
+BattleSetup online_flow_battle();           // the launcher's battle that runs (on = 0: one picked by hand runs)
 bool online_flow_idle();                    // not in the menus it runs (the boot, the title, a battle)
 bool online_flow_at_battle();               // BATTLE SELECT was reached
 bool online_flow_party();                   // in BATTLE SELECT or TEAM SELECT of a session (not starting the battle)

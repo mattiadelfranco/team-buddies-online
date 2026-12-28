@@ -70,7 +70,9 @@ void gpu_snap(Snap& s);
 void cd_snap(Snap& s);
 void mdec_snap(Snap& s);
 void pad_tape_snap(Snap& s); // test harness: where a played file of pads is
+void platform_loading_snap(Snap& s); // whether a load is under way
 void netplay_snap(Snap& s); // the session's frame, and who is out of it
+void online_series_snap(Snap& s); // who won the session's battles so far
 
 // True while the match is at its fixed point: only then do the two below work.
 bool snapshot_possible();
