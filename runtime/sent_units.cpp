@@ -56,7 +56,7 @@ u32 sent_unit_group(u32 type, u32 index) {
     const u32 groups = unit_type::group_count(type);
     const bool chosen_well = index < groups || setup::has(SETUP, battle_trait::IS_MISSION);
     if (chosen_well) return unit_type::groups(type, index);
-    if (!groups) return first_group();
+    if (!groups) return FIRST_GROUP;
     u32 emptiest = unit_type::groups(type, 0);
     for (u32 i = 1; i < groups; i++) {
         const u32 group = unit_type::groups(type, i);
