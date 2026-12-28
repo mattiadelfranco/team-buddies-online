@@ -164,6 +164,7 @@ Only a toy that is a weapon in the game can be changed; the others are left as t
 | --- | --- | --- |
 | `weapon` | 0 to 92 | the weapon the toy is |
 | `icon` | 36 to 62 | its picture, among the game's pictures of weapon toys |
+| `icon_png` | base64 of a PNG, 64 x 64 pixels, at most 16 KB | its own picture, with its transparency: the HD look draws it wherever it draws the toy (what a pad is making, over the pad, a Buddy's stored toy). 8 bits a channel, or a palette; not interlaced |
 | `name_en`, `name_it`, `name_es` | 1 to 28 plain letters, digits or signs | its name in the game's three languages; a language left out keeps the game's name |
 
 

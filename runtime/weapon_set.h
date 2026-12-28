@@ -32,3 +32,6 @@ struct WeaponLook {
     std::map<u32, std::vector<u8>> models;     // "hd_models": by the hash of a mesh, the set's own drawing in its place (a record of hd_arms.dat)
 };
 const WeaponLook* weapon_set_look(u32 mesh, int held);
+// The picture the battle's set has for a toy of the game's table ("icon_png"): side x side pixels, RGBA with the
+// colours times the alpha, r in the low byte; null: none, the port's drawing or the game's picture.
+const u32* weapon_set_toy_picture(int toy, int& side);
