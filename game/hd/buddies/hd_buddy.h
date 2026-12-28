@@ -37,6 +37,13 @@ int hd_buddy_look_of(u32 kind);                   // the HdBuddy::look of a kind
 int hd_buddy_mood(const std::string& name);       // an expression by its name there: HdBuddy::mood, -1: none
 int hd_buddy_group();                            // HdBuddy::group of the unit being drawn, 0: none, or it is in a vehicle, whose sides are among its parts
 HdBuddy hd_buddy_part(u32 hash);                 // what a model is in it; NONE: the game draws it
+HdBuddy::Part hd_buddy_part_of(u32 hash);        // which part of a Buddy a mesh is (hd_mesh_hash), NONE: of no Buddy
+// How a unit looks now, all but where its parts are; HdBuddy::unit is 0 when it is no Buddy. Its face and its lean change little by
+// little, so what they were is remembered from one vblank to the next: it may be asked as often as one likes, for a picture only
+HdBuddy hd_buddy_of(u32 unit);
+// How it is lit. light: the game's colour for the part, red lowest, 0x80 a colour in full; all_white: the whole part shows that alone, as
+// one does that is hit
+void hd_buddy_lit(HdBuddy& b, u32 light, bool all_white);
 // A body kept in the graphics card's memory (hd_card.h), one for each look with each face: a line around it, then what is painted.
 // vs_body (gpu.hlsl) turns it as put_body() does on the processor.
 // HdBodyPoint::slot: 0 rgb, 1 to 3 HdBodySeen::cloth, 4 the line
