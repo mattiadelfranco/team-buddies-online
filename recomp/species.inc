@@ -1,6 +1,6 @@
     // species.inc - the rewrite, family OURS_SPECIES: the routines of the units that are more than a plain Buddy (runtime/species_*.cpp),
-    // ENG 80065250-8006C32B. Part of k_entry_hooks (region_pal.inc). They are reached through the tables of routines that each
-    // unit has (own_routine, runtime/units.h); some answer for more than one place of those.
+    // ENG 80065250-8006C32B, 80070E48 and 80071440. Part of k_entry_hooks (region_pal.inc). Nearly all are reached through the
+    // tables of routines that each unit has (own_routine, runtime/units.h); some answer for more than one place of those.
 #define SPECIES(address, mine) {"ENG", address, "if (ours_run(c, OURS_SPECIES, " #address ", species::" #mine ")) return;"}
     // what cyborgs, ninjas, medics and the ones that sneak do, how all of them begin and end (species_buddies.cpp, species_birth.cpp)
     SPECIES(0x80065250u, commando_begin),
@@ -113,4 +113,7 @@
     SPECIES(0x8006BFE8u, fighter_begin),
     SPECIES(0x8006C068u, fighter_end),
     SPECIES(0x8006C100u, fighter_strike),
+    // a new unit of a type (species_new.cpp)
+    SPECIES(0x80070E48u, new_buddy),
+    SPECIES(0x80071440u, new_placed_unit),
 #undef SPECIES
