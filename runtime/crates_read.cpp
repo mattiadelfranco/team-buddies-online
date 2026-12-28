@@ -36,10 +36,11 @@ Square square_of(u32 number) {
     return square;
 }
 
-// The square of the distance on the ground. The game keeps each difference in 16 bits.
+// The square of the distance on the ground. The game keeps each difference in 16 bits. map_sub16: on a map larger than its
+// own they may not fit.
 u32 ground_distance_squared(u32 one_place, u32 other_place) {
-    const s32 along_x = (s16)(position::x(one_place) - position::x(other_place));
-    const s32 along_z = (s16)(position::z(one_place) - position::z(other_place));
+    const s32 along_x = (s16)map_sub16((u16)position::x(one_place), (u16)position::x(other_place));
+    const s32 along_z = (s16)map_sub16((u16)position::z(one_place), (u16)position::z(other_place));
     return (u32)(along_x * along_x) + (u32)(along_z * along_z);
 }
 
@@ -131,6 +132,7 @@ void crate_order_box(CPU* c) {
 // GAME 800E4DC8: the nearest drop zone worth walking to: still open, with a crate lying in it.
 // Takes where to write the middle of the zone, and the place to measure from. Gives the zone, 0 when there is none (and
 // then nothing is written).
+// Port change inside: maps larger than the game's (map_sub16).
 void crate_zone_nearest(CPU* c) {
     const u32 found_place = c->r[4];
     const u32 from_place = c->r[5];

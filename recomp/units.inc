@@ -7,6 +7,7 @@
     {"ENG", 0x80054AECu, "if (ours(OURS_UNITS) && unit_feel_ground(c)) return;"},
     {"ENG", 0x80054F40u, "if (ours(OURS_UNITS) && unit_look_about(c)) return;"},
     {"ENG", 0x8005504Cu, "if (ours(OURS_UNITS) && unit_press_fire(c)) return;"},
+    {"ENG", 0x80055600u, "if (ours(OURS_UNITS) && unit_round(c)) return;"},
     {"ENG", 0x80056AB4u, "if (ours(OURS_UNITS) && unit_step(c)) return;"},
     {"ENG", 0x800574C4u, "if (ours(OURS_UNITS) && unit_footing_on_ground(c)) return;"},
     {"ENG", 0x800575D8u, "if (ours(OURS_UNITS) && unit_footing_in_air(c)) return;"},
