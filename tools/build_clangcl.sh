@@ -135,6 +135,9 @@ if [ "$MODE" != launcher ]; then
         mkdir -p "$OUT/maker-obj"
         compile "$OUT/maker-obj" "$ROOT/recomp/recomp.cpp" "$ROOT/recomp/make_game.cpp"
         for f in recomp make_game; do link "/OUT:$OUT/$f.exe" /SUBSYSTEM:CONSOLE "$OUT/maker-obj/$f.obj"; done
+        mkdir -p "$OUT/converter-obj"
+        compile "$OUT/converter-obj" "$ROOT/converter/"*.cpp
+        link "/OUT:$OUT/convert_disc.exe" /SUBSYSTEM:CONSOLE "$OUT/converter-obj/"*.obj
     fi
     echo "=== done: $OUT/$GAME.exe"
 fi

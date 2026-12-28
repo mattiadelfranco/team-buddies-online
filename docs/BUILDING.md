@@ -97,6 +97,7 @@ Windows builds stop when the Direct3D 12 ones were not made from the HLSL at han
 | Folder | What it is |
 |---|---|
 | `recomp/` | The recompiler: reads the executables from the disc image and writes C++ to `generated/` |
+| `converter/` | `convert_disc`: makes the game's data files (`game_data/`) from the disc, once, on the player's PC |
 | `runtime/` | Native replacement of the PS1 hardware and kernel, renderers, input, audio; the Win32 platform |
 | `runtime/sdl/` | The SDL3 platform (Linux, macOS): window, audio, input, Vulkan presenter and renderer (the Windows game's too, on Direct3D 12), online dialogs, UPnP |
 | `runtime/shaders/` | The renderers' HLSL (`gpu.hlsl`, `present.hlsl`) and what `tools/build_shaders.py` makes of it |
@@ -152,9 +153,9 @@ so the same input gives the same fingerprints whatever the graphics settings.
 ## Release package
 
 No package holds anything from the game. It has the game's program without the game's code (`engine` mode of the
-build scripts, no disc needed), and `maker/`: the recompiler and LLVM's clang and lld, with which the launcher makes
-`<game>.code` from the player's own disc at the first start (`recomp/make_game.cpp`, `launcher/first_start.cpp`), and again
-after an update that changes it (`maker/id.txt`). Players download and install nothing else.
+build scripts, no disc needed), and `maker/`: the converter of the disc's data, the recompiler and LLVM's clang
+and lld, with which the launcher makes `game_data/` and `<game>.code` from the player's own disc at the first start (`recomp/make_game.cpp`, `launcher/first_start.cpp`), and again
+after an update that changes them (`VERSION` in `converter/game_data.h`, `maker/id.txt`). Players download and install nothing else.
 
 **There are two games.** Online and Offline Battle run this branch's program. Story Mode runs the 0.19 game as it was, from the branch
 `stable-0.19`, which only gets corrections; `tools/package_story.sh` there makes its archive, one for each system. The package scripts

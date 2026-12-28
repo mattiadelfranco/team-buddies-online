@@ -13,6 +13,7 @@ void put_pads_of_turn(const GamePads& pads);
 
 u32 turns_played();                                  // in this battle, so far
 bool match_is_played();                              // the match loop's next step is a turn: not loading, paused or being left
+bool match_is_on();                                  // it has been loaded and is not being left
 bool match_is_left();                                // the next step leaves the battle
 bool match_is_decided();                             // it is, and its end is being shown
 

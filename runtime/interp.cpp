@@ -47,7 +47,7 @@ struct Prim {
 // the HD trial: what a view has beyond the map's rim, and shapes of the port's own; drawn before prims[at]
 struct Extra {
     size_t at;
-    bool back, semi;
+    bool back, semi;          // back: a view begins
     float ox, oy;             // the view's place in video memory
     GpuDrawState st;
     HdView cam;               // back
@@ -57,6 +57,8 @@ struct Extra {
     std::vector<HdVertex> was; // on the ground: where it was then (its pieces are not the same in two frames)
     HdShown shown;            // a thing that keeps its shape, in place of v
     s8 veil = 0;              // Renderer::hd_veil() instead: 1 begins, -1 ends
+    HdStretch squares = {};   // of the ground of a view, which is extras[view]; none: something else
+    size_t view = 0;
 };
 
 struct Frame {
@@ -66,10 +68,11 @@ struct Frame {
     void clear() { prims.clear(); extras.clear(); buddies.clear(); }
     int ox = 0, oy = 0, dw = 640, dh = 240; // display rectangle this frame was shown in
     long long c = 0;                        // vblank from which the original game shows it
-    float matched = 0;                      // share of its on-screen primitives found in the frame before it
+    float matched = 0;                      // share of its on-screen primitives, and squares of the ground, found in the frame before it
 };
 
 const size_t MAX_PRIMS = 60000;  // per frame; a runaway frame just stops being recorded
+const size_t MAX_EXTRAS = 4096;
 const float MAX_MOVE = 64;       // native pixels per game frame; anything faster is a cut, not motion
 const float JUMP = 16;           // native pixels in one game frame from standing still in a still picture: a cut
 const float AHEAD_MOST = 4;      // frame_rate_low_latency: native pixels a vertex may be drawn past the game's
@@ -143,9 +146,7 @@ void finalize(Frame& f) {
         p.on_screen = c2x >= f.ox && c1x < f.ox + f.dw && c2y >= f.oy && c1y < f.oy + f.dh;
         u64 h = 0xCBF29CE484222325ull;
         h = fnv(h, (u64)p.kind | (u64)p.n << 8 | (u64)(p.flags & 15) << 16 | (u64)((p.fx ? 1 : 0) | (p.fy ? 2 : 0)) << 24);
-        const bool square = p.st.hd_tile >= 0 && p.st.hd_tile < HD_PICTURE; // of the ground in HD: known by its place and corners, whatever picture the game gives it next
-        if (square) for (int k = 0; k < p.n; k++) h = fnv(h, (u64)p.v[k].u);
-        else if (p.flags & PF_TEXTURED) {
+        if (p.flags & PF_TEXTURED) {
             h = fnv(h, (u64)p.st.texpage | (u64)p.st.clut << 16 | (u64)p.st.tex_mask_x << 32 | (u64)p.st.tex_mask_y << 40 |
                            (u64)p.st.tex_off_x << 48 | (u64)p.st.tex_off_y << 56);
             for (int k = 0; k < p.n; k++) h = fnv(h, (u64)p.v[k].u | (u64)p.v[k].v << 8);
@@ -156,7 +157,7 @@ void finalize(Frame& f) {
         if (!(p.flags & PF_TEXTURED) && p.kind != K_POLY) h = fnv(h, p.color);
         h = fnv(h, (u64)(u16)(c1x - f.ox) | (u64)(u16)(c1y - f.oy) << 16 | (u64)(u16)(c2x - f.ox) << 32 | (u64)(u16)(c2y - f.oy) << 48);
         h = fnv(h, (u8)p.st.icon);
-        if (p.st.hd_tile >= 0) h = fnv(h, (u64)p.st.hd_tile); // a square of the ground, known by its place
+        if (p.st.hd_tile >= 0) h = fnv(h, (u64)p.st.hd_tile); // a picture of the port's own
         p.key = h;
     }
 }
@@ -272,9 +273,71 @@ static void rigid_parts(std::vector<Prim>& B, const std::vector<int>& ob) {
     }
 }
 
+// ---------------------------------------------------------------- views
+// Where a place in the world is seen in a frame, from its display's origin
+HdSeen seen_in(const Frame& frame, const Extra& view, const HdWorldPlace& place) {
+    const HdSeen seen = hd_seen_by(view.cam, place);
+    return {seen.x + view.ox - frame.ox, seen.y + view.oy - frame.oy, seen.w};
+}
+
+struct Motion { float x, y, dx, dy; };   // where it is now, and how far it came since the frame before
+bool is_cut(float dx, float dy) { return std::fabs(dx) > MAX_MOVE || std::fabs(dy) > MAX_MOVE; }
+
+bool is_on_screen(const Frame& frame, const HdSeen& seen) { return seen.w > 0 && seen.x >= 0 && seen.y >= 0 && seen.x < frame.dw && seen.y < frame.dh; }
+
+size_t squares_on_screen(const Frame& frame, const Extra& view) {
+    if (!view.cam.ground) return 0;
+    const std::vector<HdSquare>& squares = view.cam.ground->all;
+    return (size_t)std::count_if(squares.begin(), squares.end(), [&](const HdSquare& square) { return is_on_screen(frame, seen_in(frame, view, hd_middle_of(square))); });
+}
+
+// How the squares of the ground that are seen in both frames moved
+std::vector<Motion> ground_motions(const Frame& A, const Frame& B, const Extra& a, const Extra& b) {
+    std::vector<Motion> motions;
+    if (!b.cam.ground) return motions;
+    for (const HdSquare& square : b.cam.ground->all) {
+        const HdWorldPlace middle = hd_middle_of(square);
+        const HdSeen then = seen_in(A, a, middle), now = seen_in(B, b, middle);
+        if (then.w > 0 && is_on_screen(B, now)) motions.push_back({(float)now.x, (float)now.y, (float)(now.x - then.x), (float)(now.y - then.y)});
+    }
+    return motions;
+}
+
+bool is_another_place(const std::vector<Motion>& motions) { // the camera did not move there, it was put there
+    std::vector<float> dx, dy;
+    for (const Motion& motion : motions) { dx.push_back(motion.dx); dy.push_back(motion.dy); }
+    return is_cut(median(dx), median(dy));
+}
+
+// The ground in all views: how many squares are on the screen, and how those moved that were found in the frame before
+struct GroundFound {
+    size_t on_screen = 0;
+    std::vector<Motion> motions;
+};
+
+// The views of the previous frame, by their place on the screen
+GroundFound match_views(const Frame& A, Frame& B) {
+    GroundFound ground;
+    for (Extra& b : B.extras) {
+        if (!b.back) continue;
+        b.match = -1;
+        if (!b.cam.strip) ground.on_screen += squares_on_screen(B, b);
+        for (size_t i = 0; i < A.extras.size(); i++) {
+            const Extra& a = A.extras[i];
+            if (!a.back || a.cam.strip != b.cam.strip || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
+            const std::vector<Motion> motions = ground_motions(A, B, a, b);
+            if (is_another_place(motions)) break;
+            b.match = (int)i;
+            if (!b.cam.strip) ground.motions.insert(ground.motions.end(), motions.begin(), motions.end());
+            break;
+        }
+    }
+    return ground;
+}
+
 // newest frame -> previous frame, in three passes:
 //  1. anchors: primitives that occur exactly once in both frames. Certain matches, and samples of how each
-//     part of the screen moved.
+//     part of the screen moved, as the squares of the port's own ground are.
 //  2. between consecutive anchors, in the order the game built its packets (its model order, the same from
 //     frame to frame), equal primitives pair up in sequence. This tells apart parts that share a texture,
 //     like a buddy's two feet.
@@ -344,6 +407,11 @@ void match() {
         ncand++;
         if (std::fabs(dx) < 0.5f && std::fabs(dy) < 0.5f) nstill++;
     }
+    const GroundFound ground = match_views(s_prev, s_cur);
+    for (const Motion& motion : ground.motions) {
+        ncand++;
+        if (std::fabs(motion.dx) < 0.5f && std::fabs(motion.dy) < 0.5f) nstill++;
+    }
     const bool still_pic = ncand >= 8 && nstill * 10 >= ncand * 9;
     for (int rb = 0; rb < (int)ob.size(); rb++) {
         Prim& b = B[ob[rb]];
@@ -360,6 +428,14 @@ void match() {
         fdx[c] += dx; fdy[c] += dy; fn[c] += 1;
         all_dx.push_back(dx); all_dy.push_back(dy);
         anchors.push_back({rb, rank_a[i]});
+    }
+    size_t squares_found = 0;
+    for (const Motion& motion : ground.motions) {
+        if (is_cut(motion.dx, motion.dy)) continue;
+        squares_found++;
+        const int c = cell(motion.x, motion.y);
+        fdx[c] += motion.dx; fdy[c] += motion.dy; fn[c] += 1;
+        all_dx.push_back(motion.dx); all_dy.push_back(motion.dy);
     }
     // motion per cell: its own anchors, else the neighbours' (up to two cells away), else the median
     float mdx = median(all_dx), mdy = median(all_dy);
@@ -631,7 +707,9 @@ void match() {
         b.inherit = true;
         b.how = 4;
     }
-    s_matched = ob.empty() ? 0 : (float)matched / ob.size();
+    // The ground is most of the picture: a frame whose few other things are new is still the same place
+    const size_t on_screen = ob.size() + ground.on_screen;
+    s_matched = on_screen ? (float)((size_t)matched + squares_found) / (float)on_screen : 0;
     displacements(s_prev, s_cur);
     rigid_parts(B, ob); // 5.
 
@@ -677,7 +755,7 @@ void match() {
     }
 }
 
-// the previous frame's extras: a view's rim by its turn, a shape by the nearest with as many corners, the closest pairs first
+// the previous frame's extras but for the views (match_views): a shape by the nearest with as many corners, the closest pairs first
 // (else the shadow of a crate that is picked up takes that of the buddy beside it)
 void match_extras(const Frame& A, Frame& B) {
     struct Pair { float far; int a, b; };
@@ -686,11 +764,11 @@ void match_extras(const Frame& A, Frame& B) {
     std::vector<bool> taken(A.extras.size());
     for (int j = 0; j < (int)B.extras.size(); j++) {
         Extra& b = B.extras[j];
+        if (b.back) continue;
         b.match = -1;
-        for (int i = 0; i < (int)A.extras.size() && b.was.empty(); i++) {
+        for (int i = 0; i < (int)A.extras.size() && b.was.empty() && !b.squares.until; i++) {
             const Extra& a = A.extras[i];
-            if (a.veil || b.veil || taken[i] || !a.was.empty() || a.back != b.back || a.cam.strip != b.cam.strip || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.shown.empty() != b.shown.empty() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
-            if (b.back) { b.match = i; taken[i] = true; break; }
+            if (a.veil || b.veil || taken[i] || !a.was.empty() || a.back || a.squares.until || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.shown.empty() != b.shown.empty() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
             float most = 0;
             if (!b.shown.empty()) {
                 if (a.shown.who != b.shown.who || (!b.shown.who && a.shown.runs[0].solid != b.shown.runs[0].solid) || a.shown.seen.size() != b.shown.seen.size()) continue;
@@ -708,6 +786,44 @@ void match_extras(const Frame& A, Frame& B) {
         if (!taken[p.a] && B.extras[p.b].match < 0) { B.extras[p.b].match = p.a; taken[p.a] = !B.extras[p.b].shown.who; } // pieces of one thing all move as it did
 }
 
+HdView camera_between(const HdView& then, const HdView& now, float t) {
+    HdView between = now;
+    for (int row = 0; row < 3; row++)
+        for (int column = 0; column < 4; column++) between.m[row][column] = then.m[row][column] + (now.m[row][column] - then.m[row][column]) * t;
+    return between;
+}
+
+// How far back towards the frame before something is drawn that came (mx, my) from there, at t of the way to where it is.
+// t above 1 (low latency): it moves on past there along its motion, AHEAD_MOST native pixels at most
+struct Step { float x, y; };
+Step step_back(float mx, float my, float t) {
+    const float back = 1 - t;
+    Step step = {mx * back, my * back};
+    const float length2 = step.x * step.x + step.y * step.y;
+    if (back < 0 && length2 > AHEAD_MOST * AHEAD_MOST) {
+        const float k = AHEAD_MOST / std::sqrt(length2);
+        step.x *= k;
+        step.y *= k;
+    }
+    return step;
+}
+
+// A stretch of the ground: each corner moves as those of what stands on it do. One that was or is behind the camera has no
+// place on the screen: there the camera itself moves
+void draw_squares(const Frame& A, const Frame& B, const Extra& stretch, const Extra& view, const GpuDrawState& st, float t, int dx, int dy) {
+    const Extra* const before = view.match >= 0 ? &A.extras[view.match] : nullptr;
+    const HdView between = before ? camera_between(before->cam, view.cam, t) : view.cam;
+    const auto seen_at = [&](const HdWorldPlace& place) {
+        const HdSeen now = hd_seen_by(view.cam, place);
+        if (!before) return now;
+        const HdSeen then = hd_seen_by(before->cam, place);
+        if (then.w <= 0 || now.w <= 0) return hd_seen_by(between, place);
+        const Step step = step_back((float)(then.x - now.x), (float)(then.y - now.y), t);
+        return HdSeen{now.x + step.x, now.y + step.y, now.w};
+    };
+    hd_squares_draw(*view.cam.ground, stretch.squares, seen_at, view.ox + dx, view.oy + dy, st);
+}
+
 void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx, int dy) {
     if (b.st.clip_x2 < B.ox || b.st.clip_x1 >= B.ox + B.dw || b.st.clip_y2 < B.oy || b.st.clip_y1 >= B.oy + B.dh) return;
     GpuDrawState st = b.st;
@@ -715,12 +831,13 @@ void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx,
     st.clip_y1 = (s16)(st.clip_y1 + dy); st.clip_y2 = (s16)(st.clip_y2 + dy);
     if (b.veil) { g_renderer->hd_veil(b.veil > 0, st); return; }
     const Extra* a = b.match >= 0 ? &A.extras[b.match] : nullptr;
+    if (b.squares.until) { draw_squares(A, B, b, B.extras[b.view], st, t, dx, dy); return; }
     if (b.back) {
-        HdView cam = b.cam;
-        if (a) for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) cam.m[r][c] = a->cam.m[r][c] + (b.cam.m[r][c] - a->cam.m[r][c]) * t;
+        const HdView cam = a ? camera_between(a->cam, b.cam, t) : b.cam;
         if (!cam.strip) g_renderer->hd_view();
         hd_back_draw(cam, b.ox + dx, b.oy + dy, st);
         hd_scene_draw(cam, b.ox + dx, b.oy + dy, st);
+        if (cam.things && !cam.strip) cam.things->show_still(cam, b.ox + dx, b.oy + dy, st);
         return;
     }
     if (!b.shown.empty()) {
@@ -757,18 +874,11 @@ bool too_big(const Vertex& a, const Vertex& b, const Vertex& c) { // the GPU dro
 void draw(const Frame& A, const Frame& B, float t) {
     const TimingScope timing(TIME_BETWEEN);
     const int dx = s_cur.ox - B.ox, dy = s_cur.oy - B.oy; // B's buffer -> the one on screen
-    const float back = 1 - t;
     const float tc = std::min(t, 1.0f); // colours never go past B's
-    // t above 1 (low latency): each vertex moves on past B along its motion, AHEAD_MOST native pixels at most
     auto move = [&](float mx, float my, float& ox, float& oy) {
-        ox = mx * back;
-        oy = my * back;
-        const float len2 = ox * ox + oy * oy;
-        if (back < 0 && len2 > AHEAD_MOST * AHEAD_MOST) {
-            const float k = AHEAD_MOST / std::sqrt(len2);
-            ox *= k;
-            oy *= k;
-        }
+        const Step step = step_back(mx, my, t);
+        ox = step.x;
+        oy = step.y;
     };
     // the HD trial: a model's ink comes before its first face (gpu.cpp), here around where its faces are now
     static std::unordered_map<int, std::vector<const Prim*>> models;
@@ -916,17 +1026,26 @@ void interp_rec_fill(int x, int y, int w, int h, u32 color) {
 }
 
 void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& st) {
-    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), true, false, ox, oy, st, cam, {}, -1, 0, {}, {}});
+    if (s_rec.extras.size() < MAX_EXTRAS) s_rec.extras.push_back({s_rec.prims.size(), true, false, ox, oy, st, cam, {}, -1, 0, {}, {}});
+}
+
+void interp_rec_squares(const HdStretch& stretch, float ox, float oy, const GpuDrawState& st) {
+    const auto view = std::find_if(s_rec.extras.rbegin(), s_rec.extras.rend(), [](const Extra& extra) { return extra.back; });
+    if (view == s_rec.extras.rend() || s_rec.extras.size() >= MAX_EXTRAS) return;
+    Extra squares = {s_rec.prims.size(), false, false, ox, oy, st, {}, {}, -1, 0, {}, {}};
+    squares.squares = stretch;
+    squares.view = (size_t)(s_rec.extras.rend() - view) - 1;
+    s_rec.extras.push_back(squares);
 }
 
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over, const HdVertex* was) {
-    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), false, semi, ox, oy, st, {}, v, -1, over, was ? std::vector<HdVertex>(was, was + v.size()) : std::vector<HdVertex>(), {}});
+    if (s_rec.extras.size() < MAX_EXTRAS) s_rec.extras.push_back({s_rec.prims.size(), false, semi, ox, oy, st, {}, v, -1, over, was ? std::vector<HdVertex>(was, was + v.size()) : std::vector<HdVertex>(), {}});
 }
 void interp_rec_veil(bool begin, const GpuDrawState& st) {
     s_rec.extras.push_back({s_rec.prims.size(), false, false, 0, 0, st, {}, {}, -1, 0, {}, {}, (s8)(begin ? 1 : -1)}); // the end of one that began, however many there are
 }
 void interp_rec_shown(const HdShown& s, float ox, float oy, const GpuDrawState& st) {
-    if (s_rec.extras.size() < 4096) s_rec.extras.push_back({s_rec.prims.size(), false, false, ox, oy, st, {}, {}, -1, 0, {}, s});
+    if (s_rec.extras.size() < MAX_EXTRAS) s_rec.extras.push_back({s_rec.prims.size(), false, false, ox, oy, st, {}, {}, -1, 0, {}, s});
 }
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st) { interp_rec_model(v, ox, oy, st, false); }
 
