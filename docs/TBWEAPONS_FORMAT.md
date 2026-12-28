@@ -204,7 +204,7 @@ numbered one after the other from 84.
 
 A vehicle is in a battle when a toy of the battle is it, or when a level places it
 ([TBMAP_FORMAT.md](TBMAP_FORMAT.md)). It starts as the game's vehicle `like` names and stays that one in all that is not a
-field here: its model, seats and guns, how it moves, its sounds, how the computer drives it.
+field here: its model, seats and guns, how it moves, its other sounds, how the computer drives it.
 
 | Field | Range | What it is |
 | --- | --- | --- |
@@ -220,6 +220,19 @@ field here: its model, seats and guns, how it moves, its sounds, how the compute
 | `health` | 1 to 9999 | how much damage it takes (the game's: 50 to 800) |
 | `stealth` | 0 or 1 | 1: it goes out of sight as the stealth tanks do |
 | `blast_damage`, `blast_radius` | 0 to 255, 0 to 32767 | what its explosion takes, and how far it reaches |
+| `engine_like` | 0 to 77, 83 | the game's vehicle whose engine it sounds as |
+| `hd_hull`, `hd_panel` | "RRGGBB" | the HD look's colour of its hull, and the second colour some vehicles have. Without `hd_panel` a hull of another colour has a darker shade of it where the picture shows no second colour. A turret, which the port draws itself, keeps its own |
+| `hd_textured` | up to 8 models | models of the set's own for its parts, below |
+
+The model of a vehicle is in parts: a hull, its wheels or tracks, its gun. `hd_textured` puts a model with a picture on it
+(above, "hd_textured" of a weapon) in the place of any of them, named by the hash of the part's mesh. It moves as that part
+does: wheels turn, a gun aims. The parts that are not named stay as they are, and so do all of them where the graphics card
+has no depth buffer. What the vehicle bumps into, and where a shot hits it, does not change with its look.
+
+With `TB_HD_DUMP=1` the log has a line for each part of the vehicles on screen, `hd: vehicle 14 mesh 1234ABCD box
+-90,-200,-300,40,200,310`: its hash and where its mesh lies (a new vehicle's have the number of the one it is like).
+`python3 tools/hd_textured_obj.py model.obj picture.png 1234ABCD --box=-90,-200,-300,40,200,310` makes the model from an OBJ
+file and a PNG, or from a GLB, laid in that box.
 
 ### A toy's fields
 
