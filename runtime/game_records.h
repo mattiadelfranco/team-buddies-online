@@ -480,7 +480,7 @@ namespace vehicle {
 inline constexpr Field<u16> pace{68};             // how fast it goes, as a unit's
 inline constexpr Field<u32> species{356};
 inline constexpr u32 FOUR_WHEELS = 2, TURRET = 8; // two species
-inline constexpr Field<u16> damage{386};
+inline constexpr Field<u16> crates{386};           // how many crates it carries
 inline constexpr Field<u16> flags{422};           // TIMED: it does not last
 inline constexpr u16 TIMED = 2;
 inline constexpr Field<u32> type{424};            // -> its type (vehicle_type)
@@ -623,7 +623,7 @@ inline constexpr Field<s16> engine_sound{256};    // -1 none
 inline constexpr Field<u32> species{296};         // what sort of vehicle it is, 1 to 12: vehicle::TURRET is one
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 inline constexpr Field<s16> speed{312};           // a step
-inline constexpr Field<u16> life{392};            // 0: it can't be hurt
+inline constexpr Field<u16> most_crates{392};     // how many crates it can carry, 0 none
 }
 
 // ------------------------------------------------------------------ a shot

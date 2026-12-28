@@ -149,7 +149,7 @@ u32 finish(CPU* c, u32 one, u32 well) {
     if (!goal_method(c, parent, goal::IS_POSSIBLE)) return 0;
     if (goal_method(c, parent, goal::IS_DONE)) {
         mark_done(parent);
-        goal_method(c, waiting, goal::FINISH, WELL);
+        goal_method(c, waiting, goal::FINISH, well);
         goal_method(c, parent, goal::FINISH, well);
     }
     return SUCCESS;
