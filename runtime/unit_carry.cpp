@@ -52,7 +52,7 @@ void move_by(u32 thing, Space way) {
     unit::z.set(thing, (s16)(unit::z(thing) + way.z));
 }
 
-// Its load stays where it was in the last step, and its arms are drawn that far away from where their pose has them
+// Over its team's pad its load is held where it would come down, and its arms are drawn that far away from where their pose has them
 void leave_behind(u32 buddy, u32 load) {
     const Space before = place_at(buddy + unit::CARRIED_AT);
     const Space way = {(s16)(before.x - unit::x(load)), (s16)(before.y - unit::y(load)), (s16)(before.z - unit::z(load))};

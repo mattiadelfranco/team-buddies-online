@@ -83,6 +83,7 @@ inline constexpr u32 POSITION = 4;                // where the position of its m
 inline constexpr Field<s16> x{4};
 inline constexpr Field<s16> y{6};
 inline constexpr Field<s16> z{8};
+inline constexpr Field<u32> thing{12};            // -> whose body it is
 inline constexpr Field<u32> shape{16};
 inline constexpr u32 BALL = 0, PILLAR = 1, BOX = 3, NONE = 4;   // NONE: everything goes through it
 inline constexpr u32 OFFSET = 20;                 // where the way from the thing's position to the middle of its shape begins
@@ -149,8 +150,8 @@ inline constexpr Field<u32> effect_flags{200};    // KEEP_PUSH: its next turn le
 inline constexpr u32 KEEP_PUSH = 0x04;
 inline constexpr u32 ENDING = 0x30000;            // these two bits: what is seen of it when it dies, 0 a small burst and debris;
 inline constexpr u32 BURNT = 0x10000, IN_PIECES = 0x20000, UNSEEN = 0x30000;   // black with soot; of ice; nothing, it is just gone
-inline constexpr Field<u8> byte_204{204};
-inline constexpr Field<u16> stunned{206};         // steps it still has no control over itself
+inline constexpr Field<u8> takes_nothing{204};    // for how many steps it does not pick up what lies on the ground
+inline constexpr Field<u16> unseen_steps{206};    // one that sneaks: for how long it has done nothing; from 120 on it is invisible
 inline constexpr u32 TELEPORTS = 0x02;            // it is on its way to another place by the teleport power-up
 inline constexpr u32 OUT_OF_SIGHT = 0x08;         // invisible, by its own nature or in a vehicle that is
 inline constexpr Fields<s16> body_turn{208, 9};   // how its body is turned as it aims, a 3 x 3 matrix, 4096 = 1
@@ -197,6 +198,7 @@ inline constexpr u16 NEXT_BUDDY = 0x0080;         // its player wants to play th
 inline constexpr u16 WALK_SLOWLY = 0x0400;        // L1: at half its speed
 inline constexpr u16 LOOK_ABOUT = 0x0100;         // as long as it is held
 inline constexpr u16 NEXT_VIEW = 0x0010;          // its camera goes to the next place round it
+inline constexpr u16 GET_IN_BUTTON = 0x0800;      // held together with FIRE it drops its weapon
 inline constexpr u16 ACT_BUTTONS = 0x3800;        // any of these: it gets in or out, opens a crate, strikes, taunts
 inline constexpr Field<u16> buttons_pressed{588}; // those of them that were not held the step before
 inline constexpr Field<s16> walk_x{590};          // the direction it is told to walk, in the world
@@ -288,11 +290,12 @@ inline constexpr Field<u32> word_860{860};        // cleared when its mind lets 
 inline constexpr Field<u8> byte_880{880};         // copied into the places a mind walks to, no more is known of it
 inline constexpr Field<u8> byte_882{882};
 inline constexpr Field<u32> word_884{884};
-inline constexpr u32 CARRIED_AT = 888;            // where what it carries was in its last step, a position; all 0 not known
+inline constexpr u32 CARRIED_AT = 888;            // over its team's pad: where what it carries is held, a position; all 0: in its hands
 inline constexpr Field<u32> word_896{896};
 inline constexpr Fields<u32> lost_hands{900, 2};  // dying: -> what each of its hands flies away with, a thing, 0 it has come down
 inline constexpr Field<u16> alive_steps{908};     // how long it has been in the battle, counted once in 32 steps
 inline constexpr Field<u16> scared_steps{910};    // for how many steps it still runs about in fright
+inline constexpr Field<u32> robs{912};            // -> the unit whose weapon it is about to strike out of its hands, 0 none
 inline constexpr Field<u32> last_attacker{920};   // -> the unit that hit it last, 0 none or long ago
 inline constexpr Field<u8> attack_voice{924};     // what that one boasts with (shot_type::voice)
 inline constexpr Field<u8> attack_age{925};       // how many steps ago that was, 255 and more
@@ -442,7 +445,8 @@ inline constexpr Field<u32> look_distance{52};     // how far its player can loo
 inline constexpr Field<u32> aim_quickness{56};    // how fast it aims, and how far round, of 4096: its weapon's angles
 inline constexpr Field<u32> aim_freedom{60};      // are taken this many times
 inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
-inline constexpr Field<u16> half_68{68};
+inline constexpr Field<u16> flags_68{68};
+inline constexpr u16 GREETS = 1;                  // the first of a player's team to arrive dances before it can be steered; then this is cleared
 inline constexpr Field<u32> word_72{72};
 inline constexpr Field<u16> stun_limit{76};       // so much of unit::dizzy stuns it,
 inline constexpr Field<u16> stun_steps{78};       // for so many steps;
@@ -478,6 +482,7 @@ inline constexpr Field<u16> half_176{124}, model{126};
 namespace scenery {
 inline constexpr Field<u32> flags{184};
 inline constexpr u32 BASE = 0x01;                 // a team's base
+inline constexpr u32 SLOPING = 0x06;              // either: its top is a slope that pushes off who stands on it
 inline constexpr u32 BASE_SIGN = 0x10;            // what stands by a base and shows its team's colour
 inline constexpr u32 NO_TEAM_COLOUR = 0x4400;     // either: a base that does not show it
 inline constexpr u32 NO_TARGET = 0xB0;            // any of these: nobody aims at it
@@ -490,6 +495,7 @@ inline constexpr Field<s16> own_colour{72};
 }
 namespace scenery_type {
 inline constexpr Field<u32> flags{8};
+inline constexpr u32 PRICKS = 0x01;               // a unit pumped up to the full bursts on it
 inline constexpr u32 UNKNOWN_08 = 0x08;           // a blow that spares scenery does not spare this
 }
 
@@ -527,6 +533,7 @@ inline constexpr Field<u16> between_shots{10};    // steps
 inline constexpr Field<u16> between_bursts{12};
 inline constexpr Field<u16> burst{16};            // shots in a burst
 inline constexpr Field<u16> ammo_a_shot{18};
+inline constexpr Field<u16> ammunition{20};       // what one more of them brings to who has one already
 inline constexpr Field<u16> shot_speed{22};       // how fast its shots leave
 inline constexpr Field<u32> tilt{24};             // the angle they leave at, up from where it looks
 inline constexpr Field<u32> shot{28};             // -> the type of its shots (shot_type)
@@ -670,7 +677,7 @@ inline constexpr Fields<s32> to{68, COLOURS};     // negative: to the end of the
 namespace toy {
 inline constexpr u32 SIZE = 24;
 inline constexpr Field<u32> kind{4};              // VEHICLE, WEAPON, 3 a Buddy, 0 a power-up
-inline constexpr u32 VEHICLE = 1, WEAPON = 2;
+inline constexpr u32 POWERUP = 0, VEHICLE = 1, WEAPON = 2;
 inline constexpr Field<u32> number{8};            // which one of that kind
 // the toys that are power-ups, by their number; the ones named here last for a while
 inline constexpr u32 FIRST_POWERUP = 62, LAST_POWERUP = 83;
@@ -1077,11 +1084,27 @@ inline bool full(u32 list) { return used(list) >= places(list); }
 // It lies on the ground to be taken: a weapon, a heart.
 namespace item {
 inline constexpr u32 SIZE = 192;
-inline constexpr Field<u32> type{184};            // -> its type's record, which starts with the type's number
+inline constexpr u32 POSITION = 8;
+inline constexpr Field<s16> y{10};                // up is negative
+inline constexpr Field<s16> speed_y{54};
+inline constexpr Field<s16> push{68};
+inline constexpr Field<u32> state{80};
+inline constexpr u32 IN_AIR = 0x4;
+inline constexpr Field<u32> type{184};            // -> what it is, a toy (toy)
+inline constexpr Field<u16> flags{188};
+inline constexpr u16 USED = 0x4;                  // a weapon someone had before: it brings no ammunition
+inline constexpr u16 TAKEN = 0x8;                 // someone has had what is in it; it hops up and is gone in `steps_left`
+inline constexpr Field<u16> steps_left{190};
+}
+
+// ------------------------------------------------------------------ a sound that is being played
+namespace played_sound {
+inline constexpr Field<s16> loudness{10};
 }
 
 // ------------------------------------------------------------------ how a match was set up in the menus
 namespace setup {
+inline constexpr Field<u16> players{2};            // so many teams, the first ones, are played by hand
 inline constexpr Field<u16> map{6};                // the number of the battle's map
 inline constexpr Field<u32> screens{8};             // how the screen is shared out; ONE_VIEW: it is not
 inline constexpr u32 ONE_VIEW = 0;
