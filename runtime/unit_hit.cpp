@@ -48,7 +48,6 @@ constexpr s32 COLD_TAKES = 75;                       // of unit::life_to_come
 constexpr s32 PAIN_LASTS = 1000;                     // on the minds' clock
 constexpr u32 PUMPED_FULL = 3072;                    // of unit::swollen: the next shot bursts it
 constexpr u32 DIZZY_A_LIFE = 64;
-constexpr u32 HARM_TO_OWN_SIDE = 14;                 // one of the counts of a team
 constexpr u32 RAM_HARD_HARM = 40;
 constexpr s32 RUN_OVER_UPWARDS = -8960, RUN_OVER_SPEED = 35;
 constexpr u32 BALL_HARM = 30, BALL_WARMS = 200;
@@ -154,7 +153,7 @@ void hurt_by_shot(CPU* c, u32 buddy, const Shot& shot, u32 owner_team, Outcome& 
         outcome.in_pieces = false;
     } else if (owner_team == unit::team(buddy)) {
         c->r[6] = 1;
-        call_game(c, ROUTINE_COUNT_FOR_TEAM, owner_team, HARM_TO_OWN_SIDE);
+        call_game(c, ROUTINE_COUNT_FOR_TEAM, owner_team, team_count::HARM_TO_OWN_SIDE);
     }
     if (type && shot_type::temperature(type) != usual_temperature()) feel_temperature(c, buddy, shot_type::temperature(type));
     call_game(c, ROUTINE_FEEL_PAIN, its_mind, (u32)shot.harm);

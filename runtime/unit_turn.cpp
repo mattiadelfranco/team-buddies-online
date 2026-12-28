@@ -31,7 +31,6 @@ const u32 LOUDNESS_OF_EFFECTS = ra(0x8004CF56u);     // s16, as the player set i
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 STEPS_A_COUNT = 32;                    // the numbers for the battle's end grow by one in so many
-constexpr u32 COUNT_IN_VEHICLE = 5, COUNT_IN_THE_AIR = 6, COUNT_ALIVE = 10;   // some of the counts of a team
 constexpr u32 FLYING_SPECIES = 1u << 6 | 1u << 7 | 1u << 9 | 1u << 10;   // vehicle::species
 constexpr u32 CHATTERER = 52;                        // a type of unit
 constexpr u32 FIRST_CHATTER = 21, CHATTERS = 3;      // what it says, by chance 3 in 4096 at each step
@@ -54,10 +53,10 @@ void count_for_team(CPU* c, u32 buddy, u32 what, u32 how_many) {
 void count_time(CPU* c, u32 buddy) {
     if (mem_read32(STEPS_NOW) % STEPS_A_COUNT) return;
     unit::alive_steps.set(buddy, unit::alive_steps(buddy) + 1);
-    count_for_team(c, buddy, COUNT_ALIVE, unit::alive_steps(buddy));
+    count_for_team(c, buddy, team_count::LONGEST_LIFE, unit::alive_steps(buddy));
     if (on_foot(buddy)) return;
     const bool flies = FLYING_SPECIES >> (vehicle::species(unit::vehicle(buddy)) & 31) & 1;
-    count_for_team(c, buddy, flies ? COUNT_IN_THE_AIR : COUNT_IN_VEHICLE, 1);
+    count_for_team(c, buddy, flies ? team_count::TIMES_IN_THE_AIR : team_count::TIMES_IN_VEHICLE, 1);
 }
 
 void chatter(CPU* c, u32 buddy) {

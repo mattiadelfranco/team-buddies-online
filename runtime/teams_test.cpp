@@ -6,7 +6,7 @@
 
 namespace {
 
-constexpr u32 PAD_COUNT = 4, BUDDIES_BY_GAME = 16, TEAMS_BY_GAME = 4;
+constexpr u32 PAD_COUNT = 4, BUDDIES_BY_GAME = 16;
 const u32 BUDDIES = ra(0x80110058u);
 
 template <class T> void set(RoutineCase& test, const Field<T>& field, u32 record, u32 value) {
@@ -369,6 +369,54 @@ void units_of_level(RoutineCase& test) {
     }
 }
 
+// ---------------------------------------------------------------- what is counted
+
+void any_counts(RoutineCase& test, u32 most) {
+    for (u32 i = 0; i < TEAMS_BY_GAME; i++)
+        for (u32 at = 0; at < team_count::SIZE; at += 2)
+            test.set16(counts_of(i) + at, test.chance(30) ? 0 : test.random(most));
+}
+
+void death(RoutineCase& test) {
+    const u32 dead = any_buddy(test);
+    any_counts(test, 0x10000);
+    test.argument(0, test.chance(5) ? 0 : dead);
+    test.argument(1, test.chance(20) ? 0 : any_team(test));
+    // It answers what sort it is with a routine of its own: a unit's, a ghost's or an animal's
+    const u32 sorts[] = {ra(0x8005F428u), ra(0x8006776Cu), ra(0x80069E58u)};
+    test.set32(own_routine::SORT.at(SPARE), sorts[test.random(3)]);
+    test.set32(own_routine::SORT.at(SPARE) - 4, 0);
+    set(test, thing::routines, dead, SPARE);
+}
+
+void wreck(RoutineCase& test) {
+    any_counts(test, 0x10000);
+    test.argument(0, test.chance(10) ? 0 : any_team(test));
+    test.argument(1, SPARE);
+    test.set32(scenery::flags.at(SPARE), test.random(256));
+}
+
+void thing_to_count(RoutineCase& test) {
+    any_counts(test, 0x10000);
+    test.argument(0, test.chance(10) ? 0 : any_team(test));
+    test.argument(1, test.random(team_count::COUNTED_THINGS));
+    test.argument(2, test.random(0x10000));
+}
+
+void order_to_count(RoutineCase& test) {
+    any_counts(test, 0x10000);
+    test.argument(0, any_team(test));
+    test.argument(1, test.chance(20) ? 573 : 255 + test.random(20));
+}
+
+void counts_for_awards(RoutineCase& test) {
+    any_counts(test, test.pick({3, 20, 200, 0x10000}));
+    set(test, setup::battle_type, MATCH_SETUP, test.random(5));
+    test.argument(0, test.random(TEAMS_BY_GAME + 1));
+}
+
+void counts_to_clear(RoutineCase& test) { any_counts(test, 0x10000); }
+
 const RoutineTests tests(OURS_TEAMS, {
     {"team_make", ra(0x80078BB8u), ANSWERS, team_alone},
     {"team_begin", ra(0x80078A7Cu), NO_ANSWER, team_and_number},
@@ -404,6 +452,12 @@ const RoutineTests tests(OURS_TEAMS, {
     {"team_all_against_all", ra(0x800712A4u), NO_ANSWER, teams_and_lists},
     {"team_carry_out_order", ra(0x80071C8Cu), NO_ANSWER, order_of_script},
     {"team_fill", ra(0x80079F40u), NO_ANSWER, team_to_fill},
+    {"team_count_death", ra(0x8007A8C4u), NO_ANSWER, death},
+    {"team_count_wreck", ra(0x8007AA14u), NO_ANSWER, wreck},
+    {"team_count_up", ra(0x8007AA5Cu), NO_ANSWER, thing_to_count},
+    {"team_count_order", ra(0x8007AB04u), NO_ANSWER, order_to_count},
+    {"team_give_awards", ra(0x8007AB94u), NO_ANSWER, counts_for_awards},
+    {"team_counts_begin", ra(0x8007B2A0u), NO_ANSWER, counts_to_clear},
     {"team_views_leave", ra(0x800A0130u), NO_ANSWER, any_views_of_small_teams},
     {"team_views_step", ra(0x800A0454u), NO_ANSWER, any_views},
     {"team_in_the_lead", ra(0x800A6C58u), ANSWERS, no_argument},
