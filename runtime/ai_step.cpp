@@ -90,9 +90,9 @@ bool hops_up_slope(const Walk& walk) {
 bool should_jump(const Walk& walk) {
     const u32 HOPPED_ON = 4, HOPPED_ON_TOO = 7, SPRINGS_WELL = 3975;
     const u32 area = call(walk.c, routine::AREA_AHEAD, walk.buddy, HALF_A_SQUARE);
-    if (area && unit::effect_flags(walk.buddy) & unit::IN_AREA) return jumps_over_area(walk, area);
+    if (area && unit::effect_flags(walk.buddy) & unit::MAY_GO_IN) return jumps_over_area(walk, area);
     const u32 ground = unit::ground(walk.buddy);
-    if (ground == HOPPED_ON || ground == HOPPED_ON_TOO) return unit_type::swing_kept(unit::type(walk.buddy)) >= SPRINGS_WELL;
+    if (ground == HOPPED_ON || ground == HOPPED_ON_TOO) return unit_type::warmth_kept(unit::type(walk.buddy)) >= SPRINGS_WELL;
     return hops_up_slope(walk);
 }
 

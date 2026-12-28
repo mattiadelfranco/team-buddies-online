@@ -184,7 +184,7 @@ inline void any_unit(RoutineCase& test, u32 of_mind) {
     set(test, unit::ground, buddy, test.random(9));
     if (test.chance(50)) put_near(test, buddy + unit::LAST_PLACE, buddy + unit::POSITION, 60);
     now_and_then_flip(test, unit::body_flags, buddy, {unit::IN_AIR, unit::JUMPED});
-    now_and_then_flip(test, unit::effect_flags, buddy, {unit::IN_AREA, unit::TELEPORTS});
+    now_and_then_flip(test, unit::effect_flags, buddy, {unit::MAY_GO_IN, unit::TELEPORTS});
     if (test.chance(5)) set(test, unit::effect_flags, buddy, unit::effect_flags(buddy) | unit::JUST_SENT);
     if (its_vehicle) set(test, vehicle::crates, its_vehicle, test.random(3));
 }
