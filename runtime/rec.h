@@ -84,12 +84,25 @@ REC_API bool unit_pools_full(u32 type);   // ENG 8006D3C8: no place for one more
 // is compiled with this header alone.
 // On: TB_OURS="crates,shots" or "all" (test harness). tools/same_run.py GAME GAME DISC --env-b TB_OURS=crates is the
 // proof that a family leaves the memory the game's own leaves.
+// tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
+// how to draw their cases in its *_test.cpp (routine_test.h).
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
+// units: how a unit on foot moves (units.cpp, recomp/units.inc)
+REC_API bool unit_carries(CPU* c);
+REC_API bool unit_top_speed(CPU* c);
+REC_API bool unit_footing_on_ground(CPU* c);
+REC_API bool unit_footing_in_air(CPU* c);
+REC_API bool unit_no_push(CPU* c);
+REC_API bool unit_jump(CPU* c);
+REC_API bool unit_swing_kept(CPU* c);
+REC_API bool unit_type_push(CPU* c);
+REC_API bool unit_steer(CPU* c);
+REC_API bool unit_sidestep(CPU* c);
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 
@@ -379,6 +392,11 @@ REC_API u32 figures_at();
 REC_API u32 animal_places();   // GAME 800E3400, the same
 REC_API u32 animals_at();
 REC_API u32 animals_now();     // how many places this battle has
+const u32 CRATE_UNITS = PORT_RAM + 0x80000, CRATE_COUNT = 200;
+REC_API u32 crate_places();    // GAME 800E449C: how many crates this battle can have on the map, 45 or CRATE_COUNT
+REC_API u32 crates_at();       // where they are, 240 bytes each
+REC_API u32 crates_most();     // how many places there are
+REC_API u32 crates_dropped_most();   // with so many on the map none drops from the sky, 40 in the game
 REC_API u32 unit_return_places();
 REC_API u32 unit_returns_at();
 REC_API void link_places();    // ENG 80074BC4: the game has just laid out its own
@@ -638,6 +656,20 @@ inline u32 powerup_damage(u32 unit, u32 damage) { return g_powerups && damage ? 
 // vehicles beside the disc's 84 (vehicle_set.cpp): their types' addresses in the battle, and the row one is made from
 const u32 VEHICLES_DISC = 84, VEHICLES_NEW = 64;
 const u32 VEHICLE_TYPES = PORT_RAM + 0x72000, VEHICLE_ROW = VEHICLE_TYPES + 4 * VEHICLES_NEW;   // 64 words, then 44
+// a battle with more toys and vehicles than the game's lists hold (battle_toys.cpp): the places the list of toys can have,
+// 13 of them the pads' (BIG_PAD_TOYS); the count and the toys after those; and where the lists made from them are then
+const u32 BATTLE_TOYS = 64, BATTLE_VEHICLES = 32, BATTLE_WEAPONS = 32;
+const u32 MORE_TOYS = PORT_RAM + 0x75000, BATTLE_LIST = PORT_RAM + 0x75200;   // 47 words; 256 numbers of 16 bits
+const u32 MORE_BLOCKS = PORT_RAM + 0x75400, MEMORY_BLOCKS = 512;   // the blocks of the game's memory past its list of 150, 16 bytes each
+REC_API u32 battle_toys_more();        // how many places the list has after the game's 18
+REC_API u32 battle_toy(u32 address);        // where a place of the list is, from its address after the game's own ones
+REC_API void battle_toys_clear();      // the battle's toys were read: none of these yet
+bool battle_toys_add(u32 toy);         // one more place; false: there are 64
+void battle_toys_drop();               // ... and the last one added goes
+u32 battle_toys_of(u32 toy_class);          // how many toys of a class the game's loaders count, for vehicles the placed ones too
+REC_API u32 battle_picture(u32 found, u32 tim, u32 flags);   // SYS 80040BE4, a model's picture (tim), 0 not found loaded: another's record when there is no room
+REC_API u32 memory_block(u32 address);      // SYS 8003D4BC: where what is known of a block is, from its address after the game's own
+REC_API u32 battle_list(u32 frame);       // the frame a routine's list of kinds is in: its own, or for a long one the port's RAM
 REC_API u32 vehicle_count();                         // 84 and the new ones
 REC_API u32 vehicle_like(u32 number);                // the disc's vehicle it is made from; itself for the disc's
 REC_API u32 vehicle_folder(u32 folder);              // a model's folder in BUDDIES.DAT, for a new one that of the vehicle it is like

@@ -9,7 +9,9 @@
 - **Strength stars** in the launcher, for Offline Battle and rooms online: a handicap to even out a match. Each team gets 0 to 5, and
   the pop-up says what each number does, from full damage down to a sixth. The host gives them and everyone in the room sees them. All
   teams start with none. Online: every player needs this version.
-
+- **Battle limits** in the launcher, for Offline Battle and rooms online: *Original* keeps the game's own, *Extended* leaves room
+  for up to 200 crates on the map instead of 45, without slowing the battle down. The host picks. How many crates fall is still up
+  to the map: the game's own maps play as before. Online: every player needs this version.
 - **Weapon sets** (`.tbweapons`, docs/TBWEAPONS_FORMAT.md): a file with your own numbers for the game's weapons and their shots
   (ammo, rate of fire, damage, blast, range), another weapon's sounds and another shot's effects; a toy can become another
   weapon with a name of its own, and a weapon can look like another one or like one the game never used. For Offline Battle
@@ -23,6 +25,11 @@
   your PC: battles play out the same, also online. No page in the launcher yet. A pack can also give a kind of Buddy a **look of its
   own**: a PNG for its clothes, which keep each team's colour where the picture says so, others for its expressions, and what it wears
   (`tools/tbbuddy_pack.py --template` writes a picture to start from).
+
+- Online, a player whose **connection fails for less than two minutes** keeps the place in the match: the others play on, and
+  once it is back that player's game catches up in a few seconds and plays again. Both sides are told on the screen. The game
+  must stay open, and the room be made through the match server. Before, ten seconds were enough to be out. Online: every
+  player needs this version.
 
 ### Changed
 - **HD graphics know how far away things are**: what is nearer hides what is behind it, also when the game draws them the other way

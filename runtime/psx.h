@@ -51,6 +51,7 @@ void sched_cancel(int id);
 bool sched_active(int id);
 u64 sched_remaining(int id);
 u64 cpu_now();             // current time in CPU cycles
+void sched_battle_step();  // a step of a battle: with the extended limits the CPU is faster
 void sched_run();
 
 const u64 CPU_HZ = 33868800;
@@ -610,6 +611,8 @@ extern bool g_gpu_flat2d;        // polygons being sent are the port's own 2D dr
                                  // still on in-between frames
 void view_match_step();          // rt_call: the match loop is about to run its next step
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
+u32 ours_families(const char* list); // ours.cpp: the families named in a list like "crates,shots", as bits
+void routine_test_step();        // routine_test.cpp: TB_ROUTINE_TEST compares each routine of ours with the game's (test harness)
 void ours_log();                 // ours.cpp: the families of routines that TB_OURS turns to the port's own code
 void view_build_begin(u32 view); // rt_call: around the two functions that build a view's primitives
 void view_build_end();

@@ -19,10 +19,9 @@ const u32 TOY_RECORDS = ra(0x800BC32Cu), TOY_BYTES = 24; // TOYS.BIN's records: 
 const u32 SECTIONS = ra(0x800BE004u), HIDDEN = 8;        // the level's PLD: blocks' offsets; u32 count, 8 bytes each (+6 the pick)
 const u32 MISSION = ra(0x8004B394u) + 16;                // the battle's mission, in the match setup
 const u32 PLACED_COUNT = ra(0x800BB408u), PLACED_LIST = ra(0x800BB410u);   // the placed vehicles (placed_tank.cpp)
-const u32 CLASS_VEHICLE = 1, CLASS_BUDDY = 3;
+const u32 CLASS_VEHICLE = 1, CLASS_WEAPON = 2, CLASS_BUDDY = 3;
 const u32 MAP_OWN = 3;                                   // the map's own two toys: places 3 and 4, picks 0 and 1
 const u32 FREE[] = {11, 14, 15, 16, MAP_OWN, MAP_OWN + 1};
-const u32 MAX_VEHICLES = 8;                              // GAME 800F46B0 lists them in an array of 8: with 9 no battle starts
 
 u32 block() {
     const u32 pld = mem_read32(SECTIONS);
@@ -31,8 +30,8 @@ u32 block() {
 u32 toy_record(int id) { return mem_read32(TOY_RECORDS) + (u32)id * TOY_BYTES; }
 
 int place_of(u32 toy) {
-    for (u32 i = 0; i < TOYS_PLACES; i++)
-        if (mem_read32(TOYS + 4 * i) == toy) return (int)i;
+    for (u32 i = 0; i < TOYS_PLACES + battle_toys_more(); i++)
+        if (mem_read32(battle_toy(TOYS + 4 * i)) == toy) return (int)i;
     return -1;
 }
 
@@ -76,24 +75,6 @@ bool rules_pick_map_own(const std::vector<u8>& d) {
     return false;
 }
 
-// the vehicles the battle loads, as the game counts them: every place of the list, then each kind placed on the map
-// that isn't there yet
-u32 vehicles() {
-    std::vector<u32> list;
-    for (u32 i = 0; i < TOYS_PLACES; i++) {
-        const u32 toy = mem_read32(TOYS + 4 * i);
-        if (toy && mem_read32(toy + 4) == CLASS_VEHICLE) list.push_back(mem_read16(toy + 8));
-    }
-    const u32 n = mem_read16(PLACED_COUNT), at = mem_read32(PLACED_LIST);
-    for (u32 i = 0; i < n; i++) {
-        const u32 v = mem_read16(at + 8 * i + 6);
-        bool in = false;
-        for (u32 l : list) in |= l == v;
-        if (!in) list.push_back(v);
-    }
-    return (u32)list.size();
-}
-
 // The host can choose toys the level's maker did not count on: a placed vehicle of a kind there is no room for becomes
 // one the battle has anyway
 void fit_placed() {
@@ -106,7 +87,7 @@ void fit_placed() {
     for (u32 i = 0; i < n; i++) {
         const u32 at = list + 8 * i + 6, v = mem_read16(at);
         if (std::find(kinds.begin(), kinds.end(), v) != kinds.end()) continue;
-        if (kinds.size() < MAX_VEHICLES) { kinds.push_back(v); continue; }
+        if (kinds.size() < BATTLE_VEHICLES) { kinds.push_back(v); continue; }
         plog("placed vehicle %u: no room for kind %u with these toys, kind %u instead\n", i + 1, v, kinds.back());
         mem_write16(at, (u16)kinds.back());
     }
@@ -134,11 +115,13 @@ void hidden_toys() {
         u32 slot = TOYS_PLACES;
         for (u32 f : FREE)
             if (slot == TOYS_PLACES && !mem_read32(TOYS + 4 * f)) slot = f;
-        if (slot == TOYS_PLACES) { plog("hidden crate %u: no place left for toy %d\n", i + 1, id); continue; }
-        mem_write32(TOYS + 4 * slot, toy);
-        if (kind == CLASS_VEHICLE && vehicles() > MAX_VEHICLES) {
-            plog("hidden crate %u: toy %d left out, the battle has %u vehicles already\n", i + 1, id, MAX_VEHICLES);
-            mem_write32(TOYS + 4 * slot, 0);
+        if (slot < TOYS_PLACES) mem_write32(TOYS + 4 * slot, toy);
+        else if (!battle_toys_add(toy)) { plog("hidden crate %u: no place left for toy %d\n", i + 1, id); continue; }
+        const u32 most = kind == CLASS_VEHICLE ? BATTLE_VEHICLES : BATTLE_WEAPONS;
+        if ((kind == CLASS_VEHICLE || kind == CLASS_WEAPON) && battle_toys_of(kind) > most) {
+            plog("hidden crate %u: toy %d left out, the battle has %u of its class already\n", i + 1, id, most);
+            if (slot < TOYS_PLACES) mem_write32(TOYS + 4 * slot, 0);
+            else battle_toys_drop();
         }
     }
 }
