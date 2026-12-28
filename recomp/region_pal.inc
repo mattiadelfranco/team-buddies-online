@@ -66,6 +66,8 @@ static Patch k_patches[] = {
     // CAPTURE: two neutral groups (six.cpp six_groups): the count the teams are set up with, the loop over the groups,
     // the units of the level kept (groups below this number), and the other kinds' entries of the groups left out
     {"ENG", 0x8006F62Cu, "(u32)mem_read16(c->r[22])", "(g_six ? six_groups(mem_read16(c->r[22])) : (u32)mem_read16(c->r[22]))"},
+    // (the look before that loop: with eight teams there is room for no group, and one round would go past the table of teams)
+    {"ENG", 0x8006F7A0u, "(u32)mem_read16(c->r[22])", "(g_six ? six_groups(mem_read16(c->r[22])) : (u32)mem_read16(c->r[22]))"},
     {"ENG", 0x8006F844u, "(u32)mem_read16(c->r[22])", "(g_six ? six_groups(mem_read16(c->r[22])) : (u32)mem_read16(c->r[22]))"},
     {"ENG", 0x8006F8D4u, "mem_read32((c->r[2] - 6124u))", "(g_six ? six_groups(mem_read32((c->r[2] - 6124u))) : mem_read32((c->r[2] - 6124u)))"},
     {"ENG", 0x8006FA2Cu, nullptr, "if (g_six && six_dropped(mem_read8(c->r[17] + 2u))) goto L_8006FA88;"},
