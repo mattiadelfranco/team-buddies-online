@@ -43,7 +43,6 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8009A238u, "hd_fx_piece_end"},
     {"ENG", 0x8009A820u, "hd_fx_piece_end"},
     {"ENG", 0x8009C2B4u, "hd_fx_tracer_end"},
-    {"ENG", 0x8009C3B8u, "hd_fx_propeller_end"},
 };
 
 // More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -63,8 +62,7 @@ static Patch k_patches[] = {
     {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
     // the pause menu's secret word that fulfils the goals gives points to the first team, which the port keeps elsewhere
     {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},
-    // the HD look's effects that begin or end within a routine: a vehicle's propeller, each crate missing on a pad (hd_effect.cpp)
-    {"ENG", 0x8009C55Cu, nullptr, "hd_fx_propeller(c);"},
+    // the HD look's effects that begin or end within a routine: each crate missing on a pad (hd_effect.cpp)
     {"ENG", 0x8009CB14u, nullptr, "hd_fx_next_crate(c);"},
     {"ENG", 0x8009CDECu, nullptr, "hd_fx_next_crate_end();"},
     // neutral teams start at 6 instead of 4

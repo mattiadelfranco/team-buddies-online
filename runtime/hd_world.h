@@ -23,7 +23,7 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdView;                 // below: a view's camera
-struct HdPacket { int tile, order; int obj; int look = 0; const HdView* cam = nullptr; int model = -1; int ink = 0; bool strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE, NEAR_OPEN, COLLAR, BED, APRON, MOUND } turn = NONE; bool fx = false, veil = false; }; // a square of the ground with a picture of its own (a pad) and the order of its corners, -1; model number, 0; the view's camera
+struct HdPacket { int tile, order; int obj; int look = 0; const HdView* cam = nullptr; int model = -1; bool strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE, NEAR_OPEN, COLLAR, BED, APRON, MOUND } turn = NONE; bool fx = false, veil = false; }; // a square of the ground with a picture of its own (a pad) and the order of its corners, -1; model number, 0; the view's camera
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the pad: x, y, w
 HdPacket hd_src_packet(u32 addr);
 int hd_src_views();           // views drawn so far, the one being drawn among them
@@ -183,7 +183,6 @@ void hd_net_light(const HdPiece& piece, float at, const float* table, HdPoint* o
 const int HD_PICTURE = 16384; // above the squares of the largest map (120 x 120)
 const int HD_STRIP = 32000;                    // the strip under a virtual map's rim (hd_back.cpp)
 struct HdPaint { int hull = -1, panel = -1; }; // a vehicle's own colours, 0xRRGGBB; -1: those of the game's picture
-HdPaint hd_src_paint(int obj);               // of the vehicle with that model's number
 int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx = 0, float ly = 0, HdPaint own = {}); // lx, ly: towards the light in a pad's picture
 bool hd_picture_plain(int n);                  // one colour all over: any corners of it will do
 bool hd_picture_widens(int n);                 // plain because the face covers one line of its sheet, which may be drawn wider

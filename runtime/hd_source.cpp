@@ -22,7 +22,6 @@
 #include "scene.h"
 #include "scene_check.h"
 #include "scene_things.h"
-#include "vehicle_set.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -70,7 +69,7 @@ std::unordered_map<u32, HdView> s_begins; // the list going out: the packet each
 std::unordered_map<u32, std::vector<u32>> s_behind; // ...with the packets that come before its ground
 std::unordered_set<u32> s_world_ends;    // ...and the last one of a battle's view that is in the world
 std::unordered_set<u32> s_hidden;
-struct Span { u32 lo, hi; int obj; int age; int look; int ink; int view; }; // ink: the part it is of, for the line around it
+struct Span { u32 lo, hi; int obj; int age; int look; int view; };
 std::unordered_map<u32, Square> s_written; // squares written and not sent yet, by packet: which have a picture of their own is known when the list goes out
 std::vector<Span> s_spans;               // parts of models, the same
 bool s_view;                             // inside a view's drawing
@@ -85,12 +84,9 @@ std::unordered_map<u32, Tree> s_trees;   // those drawn so far, by object
 int s_fruit;                             // what is on the crown of the tree looked at: HdOnCrown
 std::unordered_map<int, int> s_fruits;   // the same by model number
 bool s_plant;                            // the object looked at is a plant in the game's own picture
-std::unordered_map<int, HdPaint> s_paints; // of the new vehicles in colours of their own, by model number
 std::unordered_set<int> s_plants;        // the same by model number
 u32 s_wood;                              // the wood of the tree looked at, standing or burnt down: 0xRRGGBB
 std::unordered_map<int, u32> s_woods;    // the same by model number
-int s_ink;                                // the part of it, for the line around it: a vehicle has one for each, others are all one
-bool s_vehicle;
 u32 s_obj_at;                            // where it is in the game's memory
 int s_obj, s_next_obj;                   // the model being drawn, 0 none; numbers given so far
 int s_depth;
@@ -161,31 +157,6 @@ bool see_through(const std::vector<u32>& packets) {
 }
 struct Entry { u32 addr; int obj; }; // the list's squares that the game draws (obj 0) and models, in order
 struct Drawn { size_t order; u32 addr; };
-// Who sits in a turret: the game sorts their faces and its own, and the drawing goes where one of its faces did. Their feet come
-// before the turret's body; the rest after it; then, seen from the front, the hood once more, with what comes out of it.
-void hold_rider(const std::vector<Entry>& order, int turret, const std::vector<Drawn>& body) {
-    const std::vector<HdLimb> limbs = hd_model_limbs(turret);
-    for (const HdLimb& trunk : limbs) {
-        if (!trunk.seated) continue;
-        int obj = 0;
-        for (const Entry& e : order) if (e.addr >= trunk.lo && e.addr < trunk.hi) { obj = e.obj; break; }
-        if (!obj) continue; // of the next list
-        const Drawn& last = body.back();
-        size_t end = last.order;
-        for (size_t i = 0; i < order.size(); i++) {
-            const u32 a = order[i].addr;
-            if (order[i].obj != obj || std::any_of(limbs.begin(), limbs.end(), [&](const HdLimb& l) { return a >= l.lo && a < l.hi && l.up < trunk.up - 1; })) continue;
-            if (i > last.order) end = i;
-            else if (s_held.insert(a).second) s_after[last.addr].push_back(a);
-        }
-        const u32 spare = body.front().addr; // of the turret's own packets one that draws nothing in its place
-        if (spare == last.addr) return;
-        s_list[spare].turn = HdPacket::NEAR_SIDE;
-        s_held.insert(spare);
-        s_after[order[end].addr].push_back(spare);
-        return;
-    }
-}
 void hold_models(const std::vector<Entry>& order) {
     std::unordered_map<int, std::pair<size_t, size_t>> range; // a model's first and last packet
     for (size_t i = 0; i < order.size(); i++)
@@ -432,8 +403,8 @@ void hd_src_prop() { // a medal, a crate, an island or one of the things that st
     if (!s_view) return;
     s_depth = 0;
     s_obj_at = 0;
-    s_obj = s_ink = s_next_obj = s_next_obj % 0x7FFF + 1;
-    s_vehicle = false; s_look = LOOK_NONE; s_thing = THING_OTHER;
+    s_obj = s_next_obj = s_next_obj % 0x7FFF + 1;
+    s_look = LOOK_NONE; s_thing = THING_OTHER;
 }
 
 static Tree tree_of(u32 object, int thing) { return {hd_mid() + (s16)mem_read16(object + 8) / 512.f, hd_mid() + (s16)mem_read16(object + 12) / 512.f, thing == THING_TREE ? 1.f : 0.45f}; }
@@ -479,12 +450,6 @@ static void replace_object(u32 object) {
     s_standing[s_views].push_back(one);
 }
 
-static void note_paint(u32 object) {
-    s_paints.erase(s_obj);
-    const VehicleLook* look = s_obj ? vehicle_look(object) : nullptr;
-    if (look && (look->hull >= 0 || look->panel >= 0)) s_paints[s_obj] = {look->hull, look->panel};
-}
-
 void hd_src_object(u32 object) {
     if (!s_view) return;
     scene_check_object(object);
@@ -493,14 +458,11 @@ void hd_src_object(u32 object) {
     s_obj = object ? s_next_obj = s_next_obj % 0x7FFF + 1 : 0;
     if (object) hd_fx_object(object, s_obj);
     // an object of the scenery has its own address at +116; its kind is at +184: 0 a tree, 1 a tower, 16 a flag's pole
-    s_ink = s_obj;
     hd_buddy_unit(object);
-    s_vehicle = s_obj && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 100;
     s_look = LOOK_NONE;
     s_thing = s_obj ? thing_of(object) : THING_OTHER;
     if (s_thing == THING_TREE || s_thing == THING_STUMP || s_thing == THING_PLANT) s_woods[s_obj] = s_wood;
     if (s_obj && (s_thing == THING_OTHER || s_thing == THING_PLANT) && s_plant) s_plants.insert(s_obj); else s_plants.erase(s_obj);
-    note_paint(object);
     replace_object(object);
     if (s_drawn_by_port.count(object & RAM_MASK)) s_replaced.insert(s_obj);
     if (s_thing == THING_TREE && s_fruit) s_fruits[s_obj] = s_fruit; else if (s_obj) s_fruits.erase(s_obj);
@@ -524,22 +486,16 @@ void hd_src_part_end(CPU*) {
     const u32 hi = prim_pos();
     if (hi <= s_open || s_spans.size() >= 8192) return;
     if (s_park) hd_model_spot(s_open, hi);
-    if (!s_spans.empty() && s_spans.back().ink == s_ink && s_spans.back().look == s_look && s_spans.back().hi == s_open) s_spans.back().hi = hi;
-    else s_spans.push_back({s_open, hi, s_obj, 0, s_look, s_ink, s_views});
+    if (!s_spans.empty() && s_spans.back().obj == s_obj && s_spans.back().look == s_look && s_spans.back().hi == s_open) s_spans.back().hi = hi;
+    else s_spans.push_back({s_open, hi, s_obj, 0, s_look, s_views});
 }
 
 void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routines leave through another one)
     hd_model_close(prim_pos());
     hd_left_mesh_ends();
-    if (s_view && s_vehicle && s_depth > 0) { // a part of its own from here on
-        const u32 at = prim_pos();
-        if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, LOOK_NONE, s_ink, s_views});
-        s_open = at;
-        s_ink = s_next_obj = s_next_obj % 0x7FFF + 1;
-    }
     if (s_view && s_thing && s_depth > 0) {
         const u32 at = prim_pos();
-        if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, s_look, s_ink, s_views});
+        if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, s_look, s_views});
         s_open = at;
         s_look = s_thing == THING_PLANT ? ((c->r[4] ^ s_stump_mesh) & 0x1FFFFFFF ? LOOK_NONE : LOOK_STUMP) : s_thing == THING_ROCK ? LOOK_ROCK : s_thing == THING_SNOW_ROCK ? LOOK_SNOW_ROCK : s_thing == THING_STUMP ? LOOK_STUMP : ((c->r[4] ^ s_trunk_mesh) & 0x1FFFFFFF) ? LOOK_CROWN : LOOK_TRUNK;
     }
@@ -706,8 +662,6 @@ void hd_src_list(u32 addr) {
                     else {
                         s_list[addr] = {-1, 0, s->obj, s->look};
                         s_models[s->obj].push_back(addr);
-                        s_list[addr].ink = s->ink;
-                        if (s->ink != s->obj) s_models[s->ink].push_back(addr);
                         const int m = hd_model_of(addr);
                         s_list[addr].model = m;
                         if (m >= 0) faces[m].push_back({order.size(), addr});
@@ -802,7 +756,6 @@ void hd_src_list(u32 addr) {
     for (const auto& m : faces) {
         if (m.second.empty()) continue;
         const std::vector<Drawn>& f = m.second;
-        if (hd_model_joined(m.first) && faces.count(m.first - 1)) continue;
         const HdArm arm = hd_model_arm(m.first);
         if (arm == HdArm::FIRST && hill && f.size() > 1 && hd_model_near(m.first) && hd_model_flies(m.first)) {
             // the hill goes through the hole: all of the island, what is over the hole or under it, the island's near half, what stands on that
@@ -826,8 +779,7 @@ void hd_src_list(u32 addr) {
             s_held.insert(f[1].addr);
             s_after[hill].push_back(f[1].addr);
         } else if (arm == HdArm::BELT && f.size() > 1) { turns.push_back({m.first, f.front().order, HdPacket::FAR_SIDE}); turns.push_back({m.first, f.back().order, HdPacket::NEAR_SIDE}); }
-        else turns.push_back({m.first, (arm == HdArm::FIRST ? f.front() : arm != HdArm::NO && arm != HdArm::LAST ? f[f.size() / 2] : f.back()).order, HdPacket::WHOLE});
-        if (arm == HdArm::LAST) hold_rider(order, m.first, f);
+        else turns.push_back({m.first, (arm == HdArm::FIRST ? f.front() : arm != HdArm::NO ? f[f.size() / 2] : f.back()).order, HdPacket::WHOLE});
     }
     hd_model_order(turns);
     for (const HdTurn& t : turns) { const u32 a = order[t.at].addr; s_list[a].turn = t.turn; s_turns[a].push_back(t); }
@@ -918,10 +870,6 @@ void hd_crown(float x, float y, u8 (&rgb)[3]) {
     for (int k = 0; k < 3; k++) rgb[k] = (u8)(C[i - 1][k + 1] + (C[i][k + 1] - C[i - 1][k + 1]) * t + 0.5f);
 }
 
-HdPaint hd_src_paint(int obj) {
-    const auto found = s_paints.find(obj);
-    return found == s_paints.end() ? HdPaint{} : found->second;
-}
 bool hd_src_plant(int obj) { return s_plants.count(obj) != 0; }
 int hd_src_fruit(int obj) { auto f = s_fruits.find(obj); return f == s_fruits.end() ? 0 : f->second; }
 

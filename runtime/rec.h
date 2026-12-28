@@ -2096,8 +2096,6 @@ REC_API void hd_fx_next_crate(CPU* c);   // a crate missing on a pad, a shot dra
 REC_API void hd_fx_next_crate_end();
 REC_API void hd_fx_tracer(CPU* c);
 REC_API void hd_fx_tracer_end(CPU* c);
-REC_API void hd_fx_propeller(CPU* c);
-REC_API void hd_fx_propeller_end(CPU* c);
 REC_API void hd_fx_landed(u32 crate);
 // hd_over.cpp: a mark on the picture begins and ends: the binoculars' corners; the health of the one a medic or a mechanic aims at
 REC_API void hd_over_sight(CPU* c);
