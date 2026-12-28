@@ -1,6 +1,7 @@
 // unit_types_ready.cpp - the rewrite's units family: which types of unit a battle can have. The numbers of each are made
 // before the battle begins (unit_types.cpp), its model and its mind are loaded with it, and its body is measured on the first
 // unit of it.
+#include "hangar.h"
 #include "level_parts.h"
 #include "sent_units.h"
 #include "units.h"
@@ -50,9 +51,10 @@ std::vector<u32> types_of_battle(CPU* c) {
     for (u32 type : types_from_crates())
         if (type != unit_type::BUDDY && type != unit_type::BUDDY_GHOST) types.push_back(type);
     for (u32 type : types_placed(c)) types.push_back(type);
-    std::set<u32> only_sent = types_sent_by_rules();
-    for (u32 type : types) only_sent.erase(type);
-    types.insert(types.end(), only_sent.begin(), only_sent.end());
+    std::set<u32> only_come_later = types_sent_by_rules();
+    for (u32 type : unit_types_of_hangar()) only_come_later.insert(type);
+    for (u32 type : types) only_come_later.erase(type);
+    types.insert(types.end(), only_come_later.begin(), only_come_later.end());
     return types;
 }
 

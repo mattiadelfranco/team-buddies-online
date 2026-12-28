@@ -713,6 +713,7 @@ inline constexpr Field<u32> number{0};            // which row
 inline constexpr u32 BUDDY = 1;                   // the one that a team begins with
 inline constexpr u32 BOSS = 35;                   // the story's big enemy
 inline constexpr u32 BUDDY_GHOST = 34;             // what comes in place of a team's last member
+inline constexpr u32 MECH_LASER = 46, MECH_BOSS = 47, MECH_GATLING = 48;   // a hangar sends out the first and the last; the boss owns it
 inline constexpr Field<u32> never_grabs{4};      // not 0: it catches no other unit; SEES_ALL: no one is invisible to it either
 inline constexpr u32 SEES_ALL = 2;
 inline constexpr Field<u16> top_speed{8};         // with free hands
@@ -1086,7 +1087,7 @@ inline constexpr u32 WITH_A_BANG = 0x20;          // an explosion is seen where 
 inline constexpr u32 STAYS = 0x100;               // it is not looked at again after it was put down, and joins nothing
 inline constexpr u32 GIVES_NOTHING = 0x200;       // no toys come out for the crates of its pile there is no room for
 inline constexpr u32 MEETS_ONLY_CRATES = 0x400;   // a mission's, falling: nothing else stops it, until something hits it
-inline constexpr u32 BLACK_GIVES = 0x1FF000;      // of a mission's black crate: a bit for each toy that may be inside, from
+inline constexpr u32 BLACK_GIVES = 0x3FF000;      // of a mission's black crate: a bit for each toy that may be inside, from
 inline constexpr u32 BLACK_GIVES_SHIFT = 12;      // this one on
 inline constexpr u32 COLOURS = BLUE | BLACK;      // its carrier more; no one can carry a BLACK one, a mission's
 inline constexpr u32 BALL = STAYS;                // so is the ball of a Bomb Ball battle
