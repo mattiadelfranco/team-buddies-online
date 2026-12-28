@@ -4,6 +4,7 @@
 #include "game_records.h"
 #include "region.h"
 #include "routine_test.h"
+#include "team_table.h"
 
 namespace {
 
@@ -12,7 +13,7 @@ const u32 RULES = ra(0x8011A384u), RULE_COUNT = ra(0x8011A380u);
 const u32 ENDINGS = ra(0x801197F0u), ENDING_COUNT = ra(0x801197F4u);
 const u32 VEHICLE_LIST = ra(0x8011736Cu), VEHICLES = ra(0x80117EF4u), VEHICLE_SIZE = ra(0x8011A38Cu);
 const u32 ITEM_LIST = ra(0x800B5874u);
-const u32 TEAMS = ra(0x800BAC58u), GROUP_COUNT = ra(0x800C04B8u);
+const u32 GROUP_COUNT = ra(0x800C04B8u);
 constexpr u32 SENSOR_MODES = 9, KINDS_OF_WHO = 4, TEAMS_OF_A_BATTLE = 4, OTHER_TYPES = 0x40;
 
 using Records = std::vector<u32>;
@@ -46,7 +47,7 @@ Records conditions() {
 
 Records units() {
     Records found;
-    for (const u32 some_team : records(TEAMS, mem_read16(GROUP_COUNT), team::SIZE)) {
+    for (const u32 some_team : records(TEAM_TABLE, mem_read16(GROUP_COUNT), team::SIZE)) {
         const u32 members = team::members.at(some_team);
         for (u32 place = game_list::first(members); place != game_list::END; place = game_list::next(members, place))
             found.push_back(team::units(some_team, place));
@@ -189,7 +190,7 @@ void any_ending(RoutineCase& test) {
     const u32 some_ending = test.pick(all);
     test.argument(0, some_ending);
     any_moment(test);
-    for (const u32 some_team : records(TEAMS, TEAMS_OF_A_BATTLE, team::SIZE)) {
+    for (const u32 some_team : records(TEAM_TABLE, TEAMS_OF_A_BATTLE, team::SIZE)) {
         set(test, team::points, some_team, (u32)test.random_between(-2, 3));
         set(test, team::lost, some_team, test.chance(20) ? 1 : 0);
     }

@@ -5,11 +5,11 @@
 #include "psx.h"
 #include "region.h"
 #include "script_file.h"
+#include "team_table.h"
 #include <set>
 
 namespace {
 const u32 SETUP = ra(0x8004B394u);
-const u32 TEAMS = ra(0x800BAC58u);                   // the records of the teams, and of the groups after them (team)
 const u32 UNIT_TYPES = ra(0x80119B00u), TYPE_COUNT = 62; // -> the numbers of each type (unit_type), 0 when it is not ready
 
 // the types of unit that the rules of the battle about to start send
@@ -32,7 +32,7 @@ std::set<u32> types_sent() {
 // The level's first group of units, which every battle has. All the teams are its enemies unless the script says otherwise
 u32 first_group() { return g_six ? 6 : 4; }
 
-u32 units_alive(u32 group) { return team::alive(TEAMS + group * team::SIZE); }
+u32 units_alive(u32 group) { return team::alive(team_at(group)); }
 }  // namespace
 
 // GAME 800E2BB8, once it has listed the types to get ready: adds those that the rules send and the list lacks. Returns

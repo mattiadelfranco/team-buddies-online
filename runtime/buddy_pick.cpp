@@ -22,7 +22,7 @@
 namespace {
 
 const u32 BATTLE_STATE = ra(0x800BDF8Cu); // 1: running
-const u32 TEAM_UNITS = 56, UNIT_IN_HAND = 188, UNIT_FLAGS2 = 264, UNIT_HELD = 586, UNIT_PRESSED = 588, UNIT_TEAM = 792;
+const u32 UNIT_IN_HAND = 188, UNIT_FLAGS2 = 264, UNIT_HELD = 586, UNIT_PRESSED = 588;
 const u32 GONE = 0x300;       // +264: dead or dying, passed over by the game too
 const u16 NEXT_BUDDY = 0x80;  // the game's bit in +586 and +588
 const u16 DPAD = PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT, SHAPES = PAD_TRIANGLE | PAD_CIRCLE | PAD_CROSS | PAD_SQUARE;
@@ -56,8 +56,8 @@ int pod_at(int x, int y) { // s_mx held; its index, -1 none
 
 // the buddy player p can go on to in that place of his team's list, 0 if none
 u32 buddy_in(int p, int place) {
-    const u32 now = unit_of_player(p), team = now ? mem_read32(now + UNIT_TEAM) : 0;
-    const u32 u = in_ram(team) ? mem_read32(team + TEAM_UNITS + 4 * (u32)place) : 0;
+    const u32 now = unit_of_player(p), team = now ? unit::team(now) : 0;
+    const u32 u = in_ram(team) ? team::units(team, (u32)place) : 0;
     return in_ram(u) && u != now && !(mem_read32(u + UNIT_FLAGS2) & GONE) ? u : 0;
 }
 

@@ -41,7 +41,7 @@ void any_treasures(RoutineCase& test, u32 buddy) {
 // The points of the teams, for the one in the lead. While all have 0 none is, and the game would go round in circles
 // through a list at address 0
 void any_points(RoutineCase& test) {
-    for (u32 i = 0; i < TEAMS_BY_GAME; i++) set(test, team::points, TEAMS + i * team::SIZE, 1 + test.random(5));
+    for (u32 i = 0; i < TEAMS_BY_GAME; i++) set(test, team::points, team_at(i), 1 + test.random(5));
 }
 
 // What it is after may be any thing, even some scenery
