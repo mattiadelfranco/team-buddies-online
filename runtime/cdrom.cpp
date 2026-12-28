@@ -376,17 +376,19 @@ u32 map_toys(u32 file, u32 toys) {
     return toys >= (u32)TOYS_MAP ? world_toys(file) : toys;
 }
 
-// MNU 800C94F0: BATTLE SELECT stores the picked map (c->r[2]) in the game's settings before the battle
-void extra_pick(CPU* c) {
-    const u32 f = c->r[2] & 0xFFFFu, k = is_extra(f) ? f - EXTRA_FILE + 1 : 0, was = s_extra_pick.exchange(k);
+// The next battle is on this one of the maps to choose from -> its number on the disc, a custom level's base map
+u32 map_pick(u32 f) {
+    const u32 k = is_extra(f) ? f - EXTRA_FILE + 1 : 0, was = s_extra_pick.exchange(k);
     if (was && was != k) plog("cd: %s not picked\n", EXTRA_NAME[was - 1]);
     if (k && k != was) plog("cd: %s picked\n", EXTRA_NAME[k - 1]);
-    if (k) c->r[2] = EXTRA_AS;
     const Pack* p = pack_of(f);
     pack_pick(p ? (u32)(p - s_packs.data()) + 1 : 0);
     s_loading_due = p != nullptr;
-    if (p) c->r[2] = (u32)p->map.base;
+    return extra_file(f);
 }
+
+// MNU 800C94F0: BATTLE SELECT stores the picked map (c->r[2]) in the game's settings before the battle
+void extra_pick(CPU* c) { c->r[2] = map_pick(c->r[2] & 0xFFFFu); }
 
 // every other place that stores a map in the game's settings (story, demo, training, reset)
 void extra_off() {

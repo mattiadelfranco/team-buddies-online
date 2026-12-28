@@ -93,7 +93,8 @@ W(L". Put the .cue and its .bin in the same folder, then choose the .cue again."
 W(L"{0} is missing from this folder.", L"{0} manca da questa cartella.", L"Falta {0} en esta carpeta.")
 W(L"Couldn't start the game ({0}).", L"Non riesco ad avviare il gioco ({0}).", L"No se pudo iniciar el juego ({0}).")
 W(L"The online session ended: ", L"La sessione online è finita: ", L"La sesión en línea terminó: ")
-W(L"The game quit with an error (code {0}). teambuddies.log has the details.", L"Il gioco si è chiuso con un errore (codice {0}). I dettagli sono in teambuddies.log.", L"El juego se cerró con un error (código {0}). Los detalles están en teambuddies.log.")
+W(L"The game quit with an error (code {0}). {1} has the details.", L"Il gioco si è chiuso con un errore (codice {0}). I dettagli sono in {1}.", L"El juego se cerró con un error (código {0}). Los detalles están en {1}.")
+W(L"The story can't open this folder: its name has unusual characters. Move Team Buddies to a folder with a plain name.", L"La storia non può aprire questa cartella: il nome ha caratteri insoliti. Sposta Team Buddies in una cartella con un nome semplice.", L"La historia no puede abrir esta carpeta: su nombre tiene caracteres poco comunes. Mueve Team Buddies a una carpeta con un nombre sencillo.")
 W(L"couldn't start the download", L"il download non parte", L"no se pudo iniciar la descarga")
 W(L"Updated. Open the launcher again to use the new version.", L"Aggiornato. Riapri il launcher per usare la nuova versione.", L"Actualizado. Vuelve a abrir el launcher para usar la nueva versión.")
 W(L"built {0} {1} {2}", L"del {1} {0} {2}", L"del {1} {0} {2}")
@@ -168,6 +169,10 @@ W(L"This disc no longer works. You need the European one, SCES-02986: choose it 
 W(L"That doesn't look like Team Buddies. Pick another disc, or hit Play to try it anyway.", L"Non sembra Team Buddies. Scegli un altro disco, o premi Gioca per provarlo lo stesso.", L"No parece Team Buddies. Elige otro disco, o pulsa Jugar para probarlo igualmente.")
 W(L"The disc image isn't where it used to be. Choose it again, down in the corner.", L"L'immagine del disco non è più dov'era. Sceglila di nuovo, qui in basso nell'angolo.", L"La imagen del disco ya no está donde estaba. Elígela otra vez, abajo en la esquina.")
 W(L"Your story, your saves", L"La tua storia, i tuoi salvataggi", L"Tu historia, tus partidas")
+W(L"Getting the story ready", L"Preparo la storia", L"Preparando la historia")
+W(L"Only this once. Online and Offline Battle are ready to play meanwhile.", L"Solo questa volta. Intanto puoi già giocare Online e Battaglia offline.", L"Solo esta vez. Mientras, ya puedes jugar En línea y Batalla offline.")
+W(L"A few minutes left", L"Ancora qualche minuto", L"Quedan unos minutos")
+W(L"Goes on when no game is open", L"Riprende quando nessun gioco è aperto", L"Sigue cuando no haya ningún juego abierto")
 W(L"The keyboard's ready. Plug a controller in whenever you like.", L"La tastiera è pronta. Collega un controller quando vuoi.", L"El teclado está listo. Conecta un mando cuando quieras.")
 W(L"The keyboard's ready, and so is {0}.", L"La tastiera è pronta, e anche {0}.", L"El teclado está listo, y también {0}.")
 W(L"Play", L"Gioca", L"Jugar")
@@ -776,7 +781,7 @@ W(L"Remove {0}?", L"Rimuovere {0}?", L"¿Eliminar {0}?")
 W(L"It goes away from this computer. You can get it again from the Community.", L"Sparisce da questo computer. Puoi scaricarla di nuovo dalla Community.", L"Desaparece de este ordenador. Puedes volver a bajarlo de la Comunidad.")
 W(L"Remove it", L"Rimuovila", L"Eliminarlo")
 
-// first_start.cpp
+// game_maker.cpp
 W(L"This copy of the disc can't be used", L"Questa copia del disco non si può usare", L"Esta copia del disco no se puede usar")
 W(L"The game's files on it are damaged or were changed. Make a new copy of your disc, or choose another one.", L"I file del gioco che contiene sono danneggiati o modificati. Fai una nuova copia del tuo disco, o scegline un'altra.", L"Los archivos del juego que contiene están dañados o se han cambiado. Haz una copia nueva de tu disco, o elige otra.")
 W(L"Not enough room on the disk", L"Non c'è abbastanza spazio sul disco", L"No hay sitio suficiente en el disco")
@@ -787,11 +792,13 @@ W(L"A part of Team Buddies is missing or blocked", L"Una parte di Team Buddies m
 W(L"An antivirus may have stopped it, or the folder wasn't unpacked whole. Unpack the download again; if it happens again, allow this folder in your antivirus.", L"Forse l'ha fermata un antivirus, o la cartella non è stata estratta per intero. Estrai di nuovo il download; se succede ancora, autorizza questa cartella nell'antivirus.", L"Quizá la paró un antivirus, o la carpeta no se descomprimió entera. Descomprime otra vez la descarga; si vuelve a pasar, permite esta carpeta en tu antivirus.")
 W(L"The game couldn't be made", L"Non è stato possibile creare il gioco", L"No se pudo crear el juego")
 W(L"Try again: it goes on from where it stopped. If it stops again, copy the report and paste it on our Discord.", L"Riprova: continua da dove si è fermato. Se si ferma ancora, copia il rapporto e incollalo sul nostro Discord.", L"Inténtalo otra vez: sigue desde donde se paró. Si vuelve a pararse, copia el informe y pégalo en nuestro Discord.")
-W(L"From half a minute to a few minutes, only once", L"Da mezzo minuto a qualche minuto, una volta sola", L"De medio minuto a unos minutos, solo una vez")
 W(L"Almost there", L"Ci siamo quasi", L"Ya casi está")
 W(L"Less than a minute left", L"Meno di un minuto", L"Queda menos de un minuto")
 W(L"About a minute left", L"Circa un minuto", L"Queda un minuto más o menos")
 W(L"About {0} minutes left", L"Circa {0} minuti", L"Quedan unos {0} minutos")
+
+// first_start.cpp
+W(L"From half a minute to a few minutes, only once", L"Da mezzo minuto a qualche minuto, una volta sola", L"De medio minuto a unos minutos, solo una vez")
 W(L"Your disc", L"Il tuo disco", L"Tu disco")
 W(L"Making the game", L"Creo il gioco", L"Crear el juego")
 W(L"Which disc do you have?", L"Quale disco hai?", L"¿Qué disco tienes?")
@@ -813,7 +820,7 @@ W(L"Report copied", L"Rapporto copiato", L"Informe copiado")
 W(L"Copy the report", L"Copia il rapporto", L"Copiar el informe")
 W(L"Get help on Discord", L"Chiedi aiuto su Discord", L"Pide ayuda en Discord")
 W(L"Ready to play!", L"Si può giocare!", L"¡Listo para jugar!")
-W(L"To choose the disc again later, press Change disc at the bottom.", L"Per scegliere di nuovo il disco più avanti, premi Cambia disco in basso.", L"Para volver a elegir el disco más adelante, pulsa Cambiar disco abajo.")
+W(L"Online and Offline Battle are ready now. The story gets ready in the background: its page shows how far it is.", L"Online e Battaglia offline sono già pronte. La storia si prepara in sottofondo: la sua pagina mostra a che punto è.", L"En línea y Batalla offline ya están listas. La historia se prepara en segundo plano: su página muestra cómo va.")
 W(L"Play online", L"Gioca online", L"Jugar en línea")
 
 // linux/update_linux.cpp

@@ -46,7 +46,7 @@ u32 show_spark(CPU* c, u32 place_at, const Vector& way) {
     const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
     const u32 size = SMALLEST + (u32)chance(c, MOST_MORE);
     const u32 spark = call_game(c, ROUTINE_MAKE_SPARK, effect, place_at, room.address(), size);
-    if (spark) seen_effect::look_flags.set(spark, (u8)(seen_effect::look_flags(spark) & ~seen_effect::UNKNOWN_02));
+    if (spark) seen_effect::primitive.set(spark, (u8)(seen_effect::primitive(spark) & ~seen_effect::SEE_THROUGH));
     return spark;
 }
 
@@ -142,7 +142,7 @@ void show_ready(CPU* c) {
         if (!spark) continue;
         seen_effect::look.set(spark, SPARK_LOOK);
         seen_effect::colour.set(spark, GREY);
-        seen_effect::half_38.set(spark, 1);
+        seen_effect::turn_speed.set(spark, 1);
     }
 }
 

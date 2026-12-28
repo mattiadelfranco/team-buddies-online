@@ -14,18 +14,19 @@ START
   2. Run ./TeamBuddiesLauncher from that folder and choose your disc image (the .cue). The launcher
      makes the game from it, once: it takes a few minutes, and nothing is downloaded or installed. It also
      checks for updates and installs them.
-  3. After that ./TeamBuddiesEU also runs directly. It finds the .cue next to it, or asks for it, and remembers the path;
-     ./TeamBuddiesEU "path/to/game.cue" also works. Settings: teambuddies.ini in the same folder (written at
-     the first start) and the hotkeys (PLAYING.md).
+  3. Battles can be played then. Story Mode is a game of its own, made in the background after that: its page in the
+     launcher shows how far it is. Settings: the launcher, teambuddies.ini in the same folder (written at the first
+     start) and the hotkeys (PLAYING.md).
   Needs x86-64 Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later) on X11 or
   Wayland. The hardware renderer draws with Vulkan (Mesa, NVIDIA or AMD drivers); without Vulkan the game
   uses its original 1x software renderer.
 
 FILES
   TeamBuddiesLauncher  disc, settings, patch notes, updates
-  TeamBuddiesEU     the game
+  TeamBuddiesEU     the battles' game; the launcher starts it
   TeamBuddies       the launcher again, for older shortcuts
-  maker/            what makes the game from your disc, with a compiler of its own
+  maker/            what makes the games from your disc, with a compiler of its own
+  story/            Story Mode's game, once the launcher has made it
   libSDL3.so.0      window, sound, controllers and Vulkan (SDL 3)
   PLAYING.md        settings, controls, hotkeys, online play
   CHANGELOG.md      what changed in each version
@@ -34,7 +35,7 @@ FILES
   The game writes teambuddies.ini (settings), teambuddies.log, savedata/ (saves) and screenshots/ into this
   folder. The launcher updates itself and the game (signed downloads from GitHub; needs libcurl, which
   most systems have). To update by hand, unpack a new version over this one: settings and saves are kept.
-  If the game crashes or stalls, the reason is in teambuddies.log; attach it to a bug report.
+  If the game crashes or stalls, the reason is in teambuddies.log (Story Mode: story/teambuddies.log); attach it to a bug report.
 
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or

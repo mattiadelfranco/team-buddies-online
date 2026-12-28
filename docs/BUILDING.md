@@ -81,7 +81,9 @@ go to `savedata/SCES-02986/`) and runs at the PAL rate (the display mode the gam
 
 `GAME` names the game's file, `TeamBuddiesEU` unless set, and the folders of its objects (`obj-TeamBuddiesEU/`,
 `gen-TeamBuddiesEU/`). `extra_seeds_pal.txt` holds the code the recompiler misses. `RECOMP_FLAGS=--no-patches` recompiles a
-disc plain, without any patch table, to study it. The extra maps are built from the disc's archive (`cdrom.cpp`: the level
+disc plain, without any patch table, to study it. A game built whole like this keeps every routine of the game's; the
+players' game (`engine` and its `.code`) leaves out those that a family of the rewrite on for everyone replaces
+(`runtime/rec.h`, `OURS_FOR_ALL`), so the tests that run the game's own beside ours need a whole one. The extra maps are built from the disc's archive (`cdrom.cpp`: the level
 block starts at entry 513) but keep Quarry's loading picture.
 
 **Shaders:** `runtime/shaders/*.hlsl` are the one source of all the renderers. After editing them run
@@ -153,6 +155,15 @@ No package holds anything from the game. It has the game's program without the g
 build scripts, no disc needed), and `maker/`: the recompiler and LLVM's clang and lld, with which the launcher makes
 `<game>.code` from the player's own disc at the first start (`recomp/make_game.cpp`, `launcher/first_start.cpp`), and again
 after an update that changes it (`maker/id.txt`). Players download and install nothing else.
+
+**There are two games.** Online and Offline Battle run this branch's program. Story Mode runs the 0.19 game as it was, from the branch
+`stable-0.19`, which only gets corrections; `tools/package_story.sh` there makes its archive, one for each system. The package scripts
+take it in `STORY=<archive>` and put it whole in `maker/`, with its hash in `maker/story.id`. On the player's PC the launcher has
+`make_game` unpack it into `story/` and make its code in the background, once the battles' game is there (`launcher/story_game.cpp`), and
+starts it as `story/TeamBuddiesEU --story <the launcher's folder>`: the settings and the saves stay where they always were. The story's
+game alone writes the saves; the battles' game reads the player's options from them (`runtime/card.cpp`).
+In a build of one's own without `maker/`, Story Mode works once that branch is built into `story/` beside the launcher
+(`OUT=<build folder>/story` with `./build.sh` or `./build_mac.sh` there).
 
 For each system, build into one folder the game's program and the launcher, then package it:
 

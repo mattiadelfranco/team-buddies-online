@@ -83,7 +83,7 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // arguments from the registers and RAM as the game's does and leaves the same RAM, in the same layout; the game's own
 // runs while its family is off. Declare such a routine here, below, under its family's name: the game's code library
 // is compiled with this header alone.
-// A family that is finished and proven is on for everyone (ours.cpp, OURS_FOR_ALL). TB_OURS="crates,ai" or "all" turns
+// A family that is finished and proven is on for everyone (OURS_FOR_ALL, below). TB_OURS="crates,ai" or "all" turns
 // more of them on (test harness), "none" all of them off, "none,crates" the crates alone.
 // tools/same_run.py GAME GAME DISC --env-b TB_OURS=crates is the proof that a family leaves the memory the game's own
 // leaves; for one that is on for everyone: --env-a TB_OURS=none.
@@ -95,10 +95,26 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
-    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12
+    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14
 };
+// The families that run as the port's own code for everyone. A family comes here when all its routines are written and
+// whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py, a game
+// built with RECOMP_FLAGS=--clear-frames).
+constexpr u32 OURS_FOR_ALL =
+    OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
+    OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES;
+// The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
+// the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
+// compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
+// A game built whole from the disc (build.sh, build_mac.sh, build.bat) keeps every one of them: TB_OURS="none",
+// TB_OURS_CHECK and the routine tests, which run the game's own beside ours, work there only (ours.cpp, ours_start).
+#if defined TB_ENGINE || defined TB_MODULE
+constexpr u32 OURS_WITHOUT_THE_GAMES_OWN = OURS_FOR_ALL;
+#else
+constexpr u32 OURS_WITHOUT_THE_GAMES_OWN = 0;
+#endif
 REC_API extern u32 g_ours;
-static inline bool ours(u32 family) { return (g_ours & family) != 0; }
+static inline bool ours(u32 family) { return (OURS_WITHOUT_THE_GAMES_OWN & family) != 0 || (g_ours & family) != 0; }
 
 // Another form of the hook: "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;". It runs `mine` in the place of the
 // game's routine at that address when the family is on; `mine` gives back what the routine leaves in v0, or nothing.
@@ -316,6 +332,43 @@ REC_API bool unit_dying_step(CPU* c);
 REC_API bool unit_turn(CPU* c);
 REC_API bool unit_swollen_step(CPU* c);
 REC_API bool unit_type_from_disc(CPU* c);
+REC_API bool unit_set_team(CPU* c);
+REC_API bool unit_end_as_walker(CPU* c);
+REC_API bool unit_pain_step(CPU* c);
+REC_API bool unit_is_on_foot(CPU* c);
+REC_API bool unit_give_order(CPU* c);
+REC_API bool unit_take_order(CPU* c);
+REC_API bool unit_forget_as_walker(CPU* c);
+REC_API bool unit_new_picture(CPU* c);
+REC_API bool unit_idle_move(CPU* c);
+REC_API bool unit_hidden_from(CPU* c);
+REC_API bool unit_say(CPU* c);
+REC_API bool unit_tunnel_ahead(CPU* c);
+REC_API bool unit_nearest_stop(CPU* c);
+REC_API bool unit_next_stop(CPU* c);
+REC_API bool unit_come_back(CPU* c);
+REC_API bool unit_make_bare(CPU* c);
+REC_API bool unit_end(CPU* c);
+REC_API bool unit_kind(CPU* c);
+REC_API bool unit_sort(CPU* c);
+REC_API bool unit_leave(CPU* c);
+REC_API bool unit_forget(CPU* c);
+REC_API bool unit_end_common(CPU* c);
+REC_API bool unit_lift_crate(CPU* c);
+REC_API bool unit_put_down(CPU* c);
+REC_API bool unit_open_crate(CPU* c);
+REC_API bool unit_strike_in_turn(CPU* c);
+REC_API bool unit_hold_up(CPU* c);
+REC_API bool unit_hop(CPU* c);
+REC_API bool unit_begin_robbery(CPU* c);
+REC_API bool unit_rob(CPU* c);
+REC_API bool unit_robbery_step(CPU* c);
+REC_API bool unit_taunt(CPU* c);
+REC_API bool unit_boast(CPU* c);
+REC_API bool unit_boast_of_death(CPU* c);
+REC_API bool unit_take_powerup(CPU* c);
+REC_API bool unit_begin_powerup(CPU* c);
+REC_API bool unit_end_powerup(CPU* c);
 REC_API bool units_colour_tables(CPU* c);
 REC_API bool units_first(CPU* c);
 REC_API bool units_next(CPU* c);
@@ -687,6 +740,42 @@ REC_API void move_legs(CPU* c);
 REC_API void begin_move(CPU* c);
 REC_API void step_moves(CPU* c);
 REC_API void step_kick(CPU* c);
+// vehicles_flight.cpp
+REC_API u32 make_aeroplane(CPU* c);
+REC_API void end_aeroplane(CPU* c);
+REC_API void steer_aeroplane(CPU* c);
+REC_API void fly_aeroplane(CPU* c);
+REC_API void move_parts_of_aeroplane(CPU* c);
+REC_API void come_back(CPU* c);
+REC_API u32 make_helicopter(CPU* c);
+REC_API void end_helicopter(CPU* c);
+REC_API void steer_helicopter(CPU* c);
+REC_API void fly_helicopter(CPU* c);
+REC_API void move_parts_of_helicopter(CPU* c);
+REC_API void come_back_slowly(CPU* c);
+REC_API void stop_turning_in_air(CPU* c);
+REC_API void look_for_edge(CPU* c);
+REC_API void turn_radius_in_air(CPU* c);
+REC_API u32 speed_to_lean(CPU* c);
+// vehicles_boss.cpp
+REC_API u32 make_boss(CPU* c);
+REC_API void end_boss(CPU* c);
+REC_API u32 crew_gets_in(CPU* c);
+REC_API void throw_crew_out(CPU* c);
+REC_API void fling_crew(CPU* c);
+REC_API u32 step_boss(CPU* c);
+REC_API void move_legs_of_boss(CPU* c);
+REC_API void begin_move_of_boss(CPU* c);
+REC_API void step_legs_of_boss(CPU* c);
+REC_API void boss_forgets(CPU* c);
+REC_API void leap(CPU* c);
+REC_API void leap_at_unit(CPU* c);
+REC_API void step_leap(CPU* c);
+REC_API void mend(CPU* c);
+REC_API void throw_caught(CPU* c);
+REC_API void announce(CPU* c);
+REC_API u32 who_tells(CPU* c);
+REC_API void tell_of_boss(CPU* c);
 }
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
@@ -702,6 +791,8 @@ REC_API bool team_take_pad(CPU* c);
 REC_API bool team_set_pad(CPU* c);
 REC_API bool team_add_points(CPU* c);
 REC_API bool team_make(CPU* c);
+REC_API bool team_make_all(CPU* c);
+REC_API bool team_give_unit(CPU* c);
 REC_API bool team_add_member(CPU* c);
 REC_API bool team_remove_member(CPU* c);
 REC_API bool team_add_enemy(CPU* c);
@@ -827,6 +918,62 @@ REC_API void begin_lesson(CPU* c);
 REC_API u32 ask(CPU* c);
 REC_API void step(CPU* c);
 REC_API void use_pads(CPU* c);
+}
+
+// OURS_EFFECTS: what is seen of a battle beside its things: smoke, sparks, flashes, craters, bolts (recomp/effects.inc)
+namespace effects {
+// effects_lists.cpp
+REC_API void prepare(CPU* c);
+REC_API u32 lay_out_lists(CPU* c);
+REC_API u32 take_memory(CPU* c);
+REC_API void lay_out_sources(CPU* c);
+REC_API u32 new_effect(CPU* c);
+REC_API u32 new_source(CPU* c);
+REC_API u32 new_small_effect(CPU* c);
+REC_API void free_effect(CPU* c);
+REC_API void free_small_effect(CPU* c);
+REC_API void end_small_effect(CPU* c);
+REC_API void step_all(CPU* c);
+REC_API void stop_steam_sounds(CPU* c);
+REC_API void begin_steam_sounds(CPU* c);
+// effects_steam.cpp
+REC_API void step_source(CPU* c);
+REC_API void begin_steam_sound(CPU* c);
+REC_API void stop_steam_sound(CPU* c);
+// effects_kinds.cpp
+REC_API u32 make_puff(CPU* c);
+REC_API u32 step_puff(CPU* c);
+REC_API void end_puff(CPU* c);
+REC_API u32 make_flash(CPU* c);
+REC_API u32 step_flash(CPU* c);
+REC_API void end_flash(CPU* c);
+REC_API u32 make_feather(CPU* c);
+REC_API u32 step_feather(CPU* c);
+REC_API void end_feather(CPU* c);
+REC_API u32 make_spark(CPU* c);
+REC_API u32 step_spark(CPU* c);
+REC_API void end_spark(CPU* c);
+REC_API void end_cloud(CPU* c);
+// effects_clouds.cpp
+REC_API u32 make_cloud(CPU* c);
+REC_API u32 step_cloud(CPU* c);
+// effects_small.cpp
+REC_API u32 make_mark(CPU* c);
+REC_API u32 make_burst(CPU* c);
+REC_API u32 step_burst(CPU* c);
+REC_API u32 make_edge_glow(CPU* c);
+REC_API u32 make_glow(CPU* c);
+REC_API u32 step_glow(CPU* c);
+REC_API u32 make_piece(CPU* c);
+REC_API u32 step_piece(CPU* c);
+REC_API u32 make_bolt(CPU* c);
+REC_API u32 step_bolt(CPU* c);
+// effects_show.cpp
+REC_API void show(CPU* c);
+REC_API void show_hit(CPU* c);
+REC_API void show_launch(CPU* c);
+REC_API void show_end(CPU* c);
+REC_API void show_smoke(CPU* c);
 }
 
 // OURS_VIEW: what a view takes in, how its camera moves, and what its player's pad says
@@ -1672,6 +1819,7 @@ REC_API void weapon_set_shot(CPU* c);     // GAME 80107588
 REC_API void weapon_set_thrown(CPU* c);   // GAME 8010BA54
 REC_API void weapon_set_trail(CPU* c);          // GAME 8010BE04
 REC_API void weapon_set_launch_effect(CPU* c);  // ENG 800859BC
+u32 weapon_set_launch_effect_of(u32 number);      // the same for show_launch (effects_show.cpp): -> the shot whose effect it has
 REC_API void weapon_set_end_effect(CPU* c);     // GAME 8010C83C
 REC_API void weapon_set_toys(CPU* c);        // ENG 80073FE4
 REC_API void weapon_set_names_end(CPU* c);   // the end of ENG 800742E8

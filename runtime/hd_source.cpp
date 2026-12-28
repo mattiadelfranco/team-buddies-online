@@ -14,6 +14,7 @@
 #include "hd_front.h"
 #include "hd_buddy.h"
 #include "hd_card.h"
+#include "hd_left.h"
 #include "hd_scene.h"
 #include "hd_world.h"
 #include "region.h"
@@ -288,10 +289,12 @@ void hd_src_view() {
     if (s_view) read_camera();
     s_obj = s_depth = 0;
     hd_buddy_unit(0);
+    if (s_view) hd_left_view_begins();
 }
 
 int hd_src_views() { return s_views; }
 void hd_src_view_end(CPU*) {
+    hd_left_view_ends();
     if (s_view) s_used[mem_read32(DRAW_BUF)].hi = prim_pos();
     s_view = false;
     hd_fx_view(false);
@@ -323,6 +326,14 @@ using ModelName = char[33];
 static void name_of(u32 model, ModelName& name) {
     for (u32 k = 0; k < 32; k++) name[k] = (char)mem_read8(model + k);
     name[32] = 0;
+}
+std::string hd_src_name(u32 object) {
+    if (const u32 model = model_of(object)) {
+        ModelName name;
+        name_of(model, name);
+        return name;
+    }
+    return "object of sort " + std::to_string(mem_read32(object + 120)) + ", kind " + std::to_string(mem_read32(object + 184));
 }
 // What it is, by its model's name. A tree that burns down keeps its model and turns from type 3 into type 1
 static int thing_of(u32 object) {
@@ -361,8 +372,10 @@ void hd_src_park() {
     hd_buddy_unit(0);
     // The sky comes in 16 parts, and the game leaves out those its own 4:3 picture would not show: in 16:9 they are seen
     if (g_gpu_widescreen_hack) mem_write16(0x1F800380u, 0xFFFF);
+    if (s_view) hd_left_view_begins();
 }
 void hd_src_park_end() {
+    hd_left_view_ends();
     s_park = false;
     hd_fx_view(false);
     if (s_view) s_used[mem_read32(DRAW_BUF)].hi = prim_pos();
@@ -455,6 +468,7 @@ void hd_src_part() {
 
 void hd_src_part_end(CPU*) {
     hd_model_close(prim_pos());
+    hd_left_mesh_ends();
     if (!s_view || !s_obj || s_depth <= 0 || --s_depth) return;
     const u32 hi = prim_pos();
     if (hi <= s_open || s_spans.size() >= 8192) return;
@@ -465,6 +479,7 @@ void hd_src_part_end(CPU*) {
 
 void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routines leave through another one)
     hd_model_close(prim_pos());
+    hd_left_mesh_ends();
     if (s_view && s_vehicle && s_depth > 0) { // a part of its own from here on
         const u32 at = prim_pos();
         if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, LOOK_NONE, s_ink, s_views});
@@ -477,6 +492,7 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
         s_open = at;
         s_look = s_thing == THING_PLANT ? ((c->r[4] ^ s_stump_mesh) & 0x1FFFFFFF ? LOOK_NONE : LOOK_STUMP) : s_thing == THING_ROCK ? LOOK_ROCK : s_thing == THING_SNOW_ROCK ? LOOK_SNOW_ROCK : s_thing == THING_STUMP ? LOOK_STUMP : ((c->r[4] ^ s_trunk_mesh) & 0x1FFFFFFF) ? LOOK_CROWN : LOOK_TRUNK;
     }
+    hd_left_mesh(c->r[4], s_obj_at);
     if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
 
 void hd_src_rim() {

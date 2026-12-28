@@ -172,6 +172,7 @@ u32 first_on_pad(CPU* c, u32 whose) {
 }
 
 // GAME 800D5954: any other order leaves it with the crate it had in mind
+// big_pad_break: on a big pad the pile it goes to break is not always the one in the corner.
 void choose_which_crate(CPU* c, u32 of_goal) {
     const u32 of_mind = goal::mind(of_goal);
     const u32 buddy = mind::unit(of_mind);
@@ -180,7 +181,7 @@ void choose_which_crate(CPU* c, u32 of_goal) {
     case ONE_OF_ITS_OWN: case A_BLUE_ONE: watch_crate(c, of_mind, choose_crate({c, buddy, true}, order)); break;
     case ANY_CRATE: watch_crate(c, of_mind, choose_crate({c, buddy, false}, order)); break;
     case NO_CRATE: watch_crate(c, of_mind, 0); break;
-    case FIRST_ON_ITS_PAD: watch_crate(c, of_mind, first_on_pad(c, buddy)); break;
+    case FIRST_ON_ITS_PAD: watch_crate(c, of_mind, big_pad_break(buddy, first_on_pad(c, buddy))); break;
     case FIRST_ON_ENEMY_PAD: watch_crate(c, of_mind, first_on_pad(c, mind::enemy(of_mind))); break;
     case THE_BALL_ITSELF: watch_crate(c, of_mind, mem_read32(THE_BALL)); break;
     case THE_BLACK_ONE: watch_crate(c, of_mind, call(c, routine::SPECIAL_CRATE)); break;

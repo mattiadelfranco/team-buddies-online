@@ -954,7 +954,7 @@ void unit_at_its_turn(RoutineCase& test) {
     }
     if (test.chance(15)) unit_that_lands(test, buddy);
     if (test.chance(20)) test.set32(unit::shield_sound.at(buddy), PORT_RAM + 0xFC000);   // nothing is kept there
-    if (test.chance(5)) test.set32(unit::robs.at(buddy), test.pick(units_in_battle()));
+    if (test.chance(5)) test.set32(unit::robbed_by.at(buddy), test.pick(units_in_battle()));
 }
 
 // A place that is given to a new unit still has what the one before left there
@@ -1072,6 +1072,7 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_hit", ra(0x800620D8u), NO_ANSWER, unit_and_what_hits_it},
     {"unit_let_go_when_dizzy", ra(0x800625F4u), NO_ANSWER, unit_in_the_line},
     {"unit_stand_idle", ra(0x800626C8u), NO_ANSWER, moving_unit},
+    {"unit_idle_move", ra(0x8005CB50u), NO_ANSWER, moving_unit},
     {"unit_look_about", ra(0x80054F40u), NO_ANSWER, unit_that_looks},
     {"unit_look_while_waiting", ra(0x800548ACu), NO_ANSWER, unit_that_looks},
     {"unit_sound_steps", ra(0x800549FCu), NO_ANSWER, unit_and_step_sounds},
