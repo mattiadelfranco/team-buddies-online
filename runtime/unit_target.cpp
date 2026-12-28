@@ -202,7 +202,7 @@ Space from_hands_to(CPU* c, u32 buddy, Space to_target) {
 
 Space middle_of_body(u32 one) {
     const u32 its_body = one + thing::BODY, shape = body::shape(its_body);
-    if (shape == body::BOX || shape == body::CYLINDER) return {body::middle_x(its_body), body::middle_y(its_body), body::middle_z(its_body)};
+    if (shape == body::BOX || shape == body::PILLAR) return {body::middle_x(its_body), body::middle_y(its_body), body::middle_z(its_body)};
     return {body::x(its_body), body::y(its_body), body::z(its_body)};
 }
 

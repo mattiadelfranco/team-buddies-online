@@ -72,7 +72,7 @@ s32 top_of(u32 its_body) {
     const s32 y = body::y(its_body);
     switch (body::shape(its_body)) {
     case body::BALL:     return (s16)(y - body::radius(its_body));
-    case body::CYLINDER: return (s16)(y - body::cylinder_height(its_body) / 2);
+    case body::PILLAR: return (s16)(y - body::pillar_height(its_body) / 2);
     case body::BOX:      return (s16)(y - body::box_height(its_body) / 2);
     default:             return 0;
     }

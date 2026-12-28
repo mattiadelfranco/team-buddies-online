@@ -52,22 +52,24 @@ inline constexpr Field<s16> x{8};               // where it stands, 512 to a squ
 inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
+inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure), 0 none
 inline constexpr u32 BODY = 104;                  // where its body begins
 }
 
 // A thing's body: its shape for collisions. `body::x(thing + thing::BODY)`
 namespace body {
-inline constexpr Field<s16> x{4};               // where it is
+inline constexpr u32 POSITION = 4;                // where the position of its middle begins: these three
+inline constexpr Field<s16> x{4};
 inline constexpr Field<s16> y{6};
 inline constexpr Field<s16> z{8};
 inline constexpr Field<u32> shape{16};
-inline constexpr u32 BALL = 0, CYLINDER = 1, BOX = 3;
-inline constexpr Field<s16> middle_x{40};         // a cylinder's or a box's middle
+inline constexpr u32 BALL = 0, PILLAR = 1, BOX = 3, NONE = 4;   // NONE: everything goes through it
+inline constexpr Field<s16> middle_x{40};         // a pillar's or a box's middle, once more
 inline constexpr Field<s16> middle_y{42};
 inline constexpr Field<s16> middle_z{44};
 inline constexpr Field<u16> box_height{50};
-inline constexpr Field<u16> radius{52};           // a ball's or a cylinder's
-inline constexpr Field<u16> cylinder_height{54};
+inline constexpr Field<u16> radius{52};           // a ball's or a pillar's
+inline constexpr Field<u16> pillar_height{54};
 }
 
 // A sector of the map: 8 x 8 squares of ground, with the things that stand there in a list for each kind
@@ -276,20 +278,6 @@ inline constexpr u32 SIZE = 8;                    // the last two bytes are not 
 inline constexpr Field<s16> x{0};
 inline constexpr Field<s16> y{2};
 inline constexpr Field<s16> z{4};
-}
-
-// ------------------------------------------------------------------ a thing
-// What a crate, a unit, a vehicle and the like have in common: each begins with these.
-namespace thing {
-inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its kind
-inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure), 0 none
-}
-
-// A thing's shape for collisions, inside its record.
-namespace body {
-inline constexpr u32 POSITION = 4;                // where the position of its middle begins
-inline constexpr Field<u32> shape{16};
-inline constexpr u32 BALL = 0, PILLAR = 1, BOX = 3, NONE = 4;   // NONE: everything goes through it
 }
 
 // ------------------------------------------------------------------ a crate
