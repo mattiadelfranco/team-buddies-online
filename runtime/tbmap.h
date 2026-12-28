@@ -50,6 +50,14 @@ struct Battle {
                                // -1: the base map's, else the first of the game's maps that has the type
 };
 
+// A weapon set (docs/TBWEAPONS_FORMAT.md) can have toys of its own, numbered after the game's 180: each is kept at the
+// place of a toy no battle of the disc gives. The place of toy number `toy` of a level's lists.
+const int NEW_TOYS = 4;
+inline int toy_place(int toy) {
+    static const int k_places[NEW_TOYS] = {36, 45, 49, 55};
+    return toy >= 180 && toy < 180 + NEW_TOYS ? k_places[toy - 180] : toy;
+}
+
 struct Map {
     std::string file;          // where it was read from
     std::string id, version, name, author, description;
@@ -58,7 +66,9 @@ struct Map {
     u32 modes = 0;             // Mode bits asked for (0: all the base map has); with battles, theirs
     int bases = 0;             // the level's bases (PLD block 0): the most teams of a battle on it
     std::vector<Battle> battles;   // format 2: the battles offered (empty: the base map's)
-    std::vector<std::pair<int, int>> crates;   // format 2: the 6 crates' toys (normal, mega), 0-179 (TOYS.BIN); empty: the game's
+    // format 2: the 6 crates' toys (normal, mega), 0-179 (TOYS.BIN) or a new toy of the level's weapon set, here as its
+    // place (toy_place); empty: the game's
+    std::vector<std::pair<int, int>> crates;
     bool big_pads = false;     // "pad_size": 3: pads of 3 x 3 squares, and crates has 6 more pairs (big_pad.cpp)
     // format 2: the crate zones' settings, a row per zone in PLD block 3's order: [init0, init1, start0, start1, end0,
     // end1, rate0, rate1, max0, max1] (stream 0 normal crates, 1 mega; game ticks); has_zones false: the base map's

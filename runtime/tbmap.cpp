@@ -613,10 +613,10 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
             const Json& pr = cr->arr[i];
             ok = pr.kind == Json::ARR && pr.arr.size() == 2;
             for (size_t k = 0; ok && k < 2; k++)
-                ok = whole_in(pr.arr[k], 0, 179);
-            if (ok) out.crates.emplace_back((int)pr.arr[0].num, (int)pr.arr[1].num);
+                ok = whole_in(pr.arr[k], 0, 179 + NEW_TOYS);
+            if (ok) out.crates.emplace_back(toy_place((int)pr.arr[0].num), toy_place((int)pr.arr[1].num));
         }
-        if (!ok) { err = "manifest.json: \"crates\" must be " + std::to_string(piles) + " pairs of toys [normal, mega], 0 to 179"; return false; }
+        if (!ok) { err = "manifest.json: \"crates\" must be " + std::to_string(piles) + " pairs of toys [normal, mega], 0 to 183"; return false; }
     }
     // format 2: the crate zones' settings, LEVELS.BIN rows (docs/TBMAP_FORMAT.md); a rate of 0 with an end crashes the game
     if (const Json* zs = m.get("zones")) {
@@ -660,10 +660,10 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
     if (const Json* hs = m.get("hidden")) {
         bool ok = hs->kind == Json::ARR && hs->arr.size() <= 255;
         for (size_t i = 0; ok && i < hs->arr.size(); i++) {
-            ok = whole_in(hs->arr[i], -1, 179);
-            if (ok) out.hidden.push_back((int)hs->arr[i].num);
+            ok = whole_in(hs->arr[i], -1, 179 + NEW_TOYS);
+            if (ok) out.hidden.push_back(toy_place((int)hs->arr[i].num));
         }
-        if (!ok) { err = "manifest.json: \"hidden\" must be a list of at most 255 toys, -1 to 179"; return false; }
+        if (!ok) { err = "manifest.json: \"hidden\" must be a list of at most 255 toys, -1 to 183"; return false; }
     }
     // format 2: {"type": "capture", "players": 4, "rules": 6}, one per battle type
     if (const Json* battles = m.get("battles")) {

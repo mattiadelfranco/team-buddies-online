@@ -9,7 +9,11 @@ import tbweapons_pack as t
 class CheckTest(unittest.TestCase):
     def test_good_set(self):
         t.check({"format": 1, "name": "x"}, {"weapons": {"15": {"start_ammo": 200, "hd_colors": {"DE2A1E": "1e6bde"}, "hd_models": {"0563BC16": "AAEC"}}}, "shots": {"9": {"damage": 30}},
-                                              "toys": {"45": {"weapon": 29, "icon": 39, "name_en": "CROSSBOW", "name_it": "BALESTRA"}}})
+                                              "toys": {"40": {"weapon": 7, "icon": 39, "name_en": "CROSSBOW", "name_it": "BALESTRA"}}})
+
+    def test_new_weapon(self):
+        t.check({"format": 1}, {"weapons": {"89": {"like": 15, "shot": 82, "start_ammo": 40}}, "shots": {"82": {"like": 9, "child_shot": 83}, "83": {"like": 2}},
+                                "toys": {"180": {"weapon": 89, "name_en": "BLUE BAZOOKA"}}})
 
     def test_refused(self):
         bad = [
@@ -28,6 +32,14 @@ class CheckTest(unittest.TestCase):
             ({"format": 1}, {"shots": {"1": {"child_shot": 2}, "2": {"child_shot": 1}}}),
             ({"format": 1}, {"shots": {"3": {"child_shot": 3}}}),
             ({"format": 1}, {"toys": {"180": {"weapon": 1}}}),
+            ({"format": 1}, {"toys": {"184": {"weapon": 1, "name_en": "ONE TOO MANY"}}}),
+            ({"format": 1}, {"weapons": {"93": {"like": 15}}}),
+            ({"format": 1}, {"weapons": {"15": {"like": 14}}}),
+            ({"format": 1}, {"weapons": {"29": {"start_ammo": 1}}}),
+            ({"format": 1}, {"weapons": {"1": {"shot": 35}}}),
+            ({"format": 1}, {"shots": {"82": {"damage": 3}}}),
+            ({"format": 1}, {"shots": {"82": {"like": 9, "child_shot": 82}}}),
+            ({"format": 1}, {"toys": {"40": {"weapon": 29}}}),
             ({"format": 1}, {"toys": {"45": {"weapon": 89}}}),
             ({"format": 1}, {"toys": {"45": {"name_en": "A NAME TOO LONG FOR THE GAME!"}}}),
             ({"format": 1}, {"toys": {"45": {"name_fr": "ARBALETE"}}}),
