@@ -19,8 +19,13 @@ constexpr u32 BOSS_VEHICLE = 81;                 // the boss's row among the veh
 
 inline u32 number_of(u32 the_weapon) { return weapon::number(weapon::type(the_weapon)); }
 
-// These four shoot out of the body of who has them: they have no model of their own.
-inline bool is_part_of_body(u32 number) { return number == 37 || number == 40 || number == 86 || number == 87; }
+// These shoot out of the body of who has them, an animal or a monster: they have no model of their own.
+constexpr u32 BODY_WEAPONS[] = {37, 40, 86, 87};
+inline bool is_part_of_body(u32 number) {
+    for (const u32 one : BODY_WEAPONS)
+        if (number == one) return true;
+    return false;
+}
 
 // Whatever was drawn for it is taken off the screen
 void stop_drawing(CPU* c, u32 the_weapon);
