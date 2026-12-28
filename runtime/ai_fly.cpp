@@ -27,9 +27,8 @@ bool is_too_low(u32 its_vehicle) {
 // ------------------------------------------------------------------ a plane
 // One of the planes stays low, and goes up a little further once it has an enemy
 bool has_to_climb(u32 its_vehicle, u32 enemy) {
-    const u32 LOW_PLANE = 74;                       // its row in the game's table of vehicles
     const s32 LOWEST = 768, LOWEST_IN_A_FIGHT = 1536;
-    if (vehicle_type::number(vehicle::type(its_vehicle)) != LOW_PLANE) return is_too_low(its_vehicle);
+    if (vehicle_type::number(vehicle::type(its_vehicle)) != vehicle_type::BOMBER) return is_too_low(its_vehicle);
     const s32 height = -thing::y(its_vehicle);
     return height < LOWEST || (enemy && height < LOWEST_IN_A_FIGHT);
 }
