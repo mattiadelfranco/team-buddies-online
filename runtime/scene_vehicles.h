@@ -23,7 +23,7 @@ struct Propeller {
 };
 Propeller propeller_of(u32 one);
 
-// The darkness of the shadow under a vehicle: 1 is a whole one's, 0 is none, which it has near the ground and high above it
-float shadow_of_vehicle(u32 one);
+// Whether there is a shadow under a vehicle: it has none near the ground and none high above it
+bool has_shadow(u32 one);
 
 }

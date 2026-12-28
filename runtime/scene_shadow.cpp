@@ -74,8 +74,8 @@ V3 not_far_from(V3 middle, float farthest, V3 found, V3 on_level_ground) {
 
 } // namespace
 
-void add_shade(Shapes& shapes, V3 at, float along_x, float along_z, float darkness) {
-    add_disc(shapes, darkness, [&](float far_, float angle) { return V3{at.x + along_x * far_ * std::cos(angle), at.y, at.z + along_z * far_ * std::sin(angle)}; });
+void add_shade(Shapes& shapes, V3 at, float along_x, float along_z) {
+    add_disc(shapes, 1, [&](float far_, float angle) { return V3{at.x + along_x * far_ * std::cos(angle), at.y, at.z + along_z * far_ * std::sin(angle)}; });
 }
 
 // The game's picture of a shadow faces the camera, twice as many dots wide as it is high. The port's is laid on the ground so that

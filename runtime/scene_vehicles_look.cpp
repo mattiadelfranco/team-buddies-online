@@ -112,18 +112,6 @@ void add_propeller(Drawing& drawing, const Watcher& watcher, const Propeller& pr
     for (Triangles& triangles : shapes.all) drawing.see_through({propeller.vehicle, part++}, {middle(0), middle(1), middle(2)}, std::move(triangles));
 }
 
-// ---------------------------------------------------------------- the shadow
-void add_shadow_of_seen(Drawing& drawing, const Watcher& watcher, u32 one) {
-    constexpr float REACH = 250;
-    const float darkness = shadow_of_vehicle(one);
-    if (darkness <= 0) return;
-    const shots::Vector at = shots::vector_at(one + vehicle::BODY + body::POSITION);
-    Shapes shapes(watcher);
-    add_shade(shapes, {(float)at.x, -(float)at.y, (float)at.z}, REACH, REACH, darkness);
-    u32 part = OF_SHADOW;
-    for (Triangles& triangles : shapes.all) drawing.on_ground({one, part++}, std::move(triangles));
-}
-
 // ---------------------------------------------------------------- the model
 // A vehicle of a weapon set can have colours of its own
 MeshStyle style_of(u32 one) {
@@ -170,16 +158,14 @@ void add_vehicle(const Scene& scene, Drawing& drawing, u32 one) {
 } // namespace
 
 void add_vehicles(const Scene& scene, Drawing& drawing) {
-    constexpr float WIDTH_OF_UNSEEN = 500;
+    constexpr float WIDTH_OF_SHADOW = 500;
     const Watcher watcher(scene.camera);
     for (const Thing& thing : scene.things) {
         if (thing.kind != KIND_VEHICLE) continue;
         const u32 one = thing.at;
-        if (thing.is_only_shadow) {
-            add_shadow({one, OF_SHADOW}, shots::vector_at(one + thing::POSITION), WIDTH_OF_UNSEEN, watcher, drawing, Shade::FAINT);
-            continue;
-        }
-        add_shadow_of_seen(drawing, watcher, one);
+        const Shade shade = thing.is_only_shadow ? Shade::FAINT : Shade::FULL;
+        if (thing.is_only_shadow || has_shadow(one)) add_shadow({one, OF_SHADOW}, shots::vector_at(one + thing::POSITION), WIDTH_OF_SHADOW, watcher, drawing, shade);
+        if (thing.is_only_shadow) continue;
         add_vehicle(scene, drawing, one);
         if (const Propeller propeller = propeller_of(one); propeller.vehicle) add_propeller(drawing, watcher, propeller);
     }

@@ -241,17 +241,15 @@ Propeller propeller_of(u32 one) {
     return propeller;
 }
 
-float shadow_of_vehicle(u32 one) {
-    constexpr s32 DARKEST = 40;
+bool has_shadow(u32 one) {
+    constexpr s32 DARKEST = 40;                  // the game's is lighter near the ground and high above it, down to nothing
     constexpr s32 NEAR = 100, HIGH = 200;        // how high its underside is
-    if (vehicle::off_map(one)) return 0;
+    if (vehicle::off_map(one)) return false;
     const u32 its_body = one + vehicle::BODY;
     const s32 height = view_ours::height_under(shots::vector_at(its_body + body::POSITION)) - physics::bottom_of(its_body);
-    if (height < 0) return 0;
-    s32 darkness = DARKEST;
-    if (height > HIGH) darkness -= (height - HIGH) / 64;
-    else if (height < NEAR) darkness -= (NEAR - height) / 2;
-    return (float)std::max(darkness, 0) / DARKEST;
+    if (height < 0) return false;
+    if (height > HIGH) return (height - HIGH) / 64 < DARKEST;
+    return height >= NEAR || (NEAR - height) / 2 < DARKEST;
 }
 
 } // namespace scene
