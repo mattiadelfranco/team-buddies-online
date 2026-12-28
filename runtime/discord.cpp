@@ -4,6 +4,7 @@
 #include "psx.h"
 #include "discord_ipc.h"
 #include "platform_common.h"
+#include "tbmap.h"
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -16,8 +17,7 @@ bool s_story; // the menus were left for story mode's map
 struct Place { std::string details, state; };
 
 const char* battle_type(int t) {
-    static const char* const k[] = {"Death Match", "Bomb Ball", "Domination", "Capture"}; // BattleSetup's order
-    return t >= 0 && t < 4 ? k[t] : "";
+    return t >= 0 && t < tbmap::BATTLE_TYPE_COUNT ? tbmap::BATTLE_TYPES[t].title : "";
 }
 
 // where the player is, from the overlay loaded at the shared address: MNU the menus (team and battle setup

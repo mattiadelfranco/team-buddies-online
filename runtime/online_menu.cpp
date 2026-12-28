@@ -18,6 +18,7 @@
 #include "hd_front.h"
 #include "platform_common.h"
 #include "settings.h"
+#include "tbmap.h"
 #include "../server/tbmatch_proto.h"
 #include <algorithm>
 #include <cctype>
@@ -575,17 +576,17 @@ void flow_off(CPU* c) {
 }
 const u32 MAP_FILE = ra(0x800CDBB4u);      // -> BATTLE SELECT's maps: +4 per map a u16 count and a u16 first record;
                                            // records of 4 bytes (most players, battle type, u16 level)
-const u32 RECORD_TYPE[4] = {1, 4, 3, 2};   // the record type of BS_TYPE 0..3
-// the most teams a map has in a battle of each type (BS_TYPE 0..3), 0: not played on it. That is the bases it has: no
+const int TYPES = tbmap::BATTLE_TYPE_COUNT;   // BS_TYPE is a place in tbmap::BATTLE_TYPES
+// the most teams a map has in a battle of each type, 0: not played on it. That is the bases it has: no
 // battle has more teams (a custom level's records say so too: cdrom.cpp maps_table)
 void map_most(int map, int* most) {
-    for (int k = 0; k < 4; k++) most[k] = 0;
+    for (int k = 0; k < TYPES; k++) most[k] = 0;
     const u32 t = r32(MAP_FILE) | 0x80000000u, file = extra_rec((u32)map);
     if (!(t & RAM_MASK) || (t & RAM_MASK) >= RAM_BYTES - 0x1000) return;
     const u32 n = r16(t + 4 + 4 * file), first = r16(t + 6 + 4 * file);
     for (u32 i = 0; i < n && i < 8; i++) {
         const u32 rec = t + (first + i) * 4, players = r8(rec), type = extra_type((u32)map, r8(rec + 1));
-        for (int k = 0; k < 4; k++) if (type == RECORD_TYPE[k]) most[k] = std::max(most[k], (int)players);
+        for (int k = 0; k < TYPES; k++) if (type == tbmap::BATTLE_TYPES[k].record) most[k] = std::max(most[k], (int)players);
     }
 }
 // five or six players in the session (not the battles where computer teams make up five or six)
@@ -752,13 +753,13 @@ void quick_resolve() {
         if (f < 0) plog("quick battle: no custom level %s: the first map instead\n", g_quick.map_id.c_str());
         q.map = f < 0 ? 0 : f;
     }
-    int most[4];
+    int most[TYPES];
     map_most(q.map, most);
     // a type fits when the map holds the players' teams
     const int humans = g_quick.players;
     q.type = -1;
-    if (g_quick.type >= 0 && g_quick.type < 4 && most[g_quick.type] >= humans) q.type = g_quick.type;
-    for (int k = 0; k < 4 && q.type < 0; k++) if (most[k] >= humans) q.type = k;
+    if (g_quick.type >= 0 && g_quick.type < TYPES && most[g_quick.type] >= humans) q.type = g_quick.type;
+    for (int k = 0; k < TYPES && q.type < 0; k++) if (most[k] >= humans) q.type = k;
     if (q.type < 0) { q.type = 0; most[0] = std::max(2, humans); plog("quick battle: map %d has no battle for %d players: Death Match\n", q.map, humans); }
     const int room = most[q.type] - humans;
     const int cpus = std::clamp(g_quick.cpus >= 0 ? std::min(g_quick.cpus, room) : room, humans > 1 ? 0 : 1, SIX_TEAMS - humans);
@@ -1055,7 +1056,7 @@ void flow_pre(CPU* c) {
     }
     flow_open(c, true); // every frame: the game may make its lists again
     const BattleSetup bs = f.next.on ? f.next : f.setup_done ? BattleSetup{} : netplay_battle();
-    if (bs.on && bs.type < 4 && bs.limit < 5 && bs.toys <= TOYS_MAP) { // the launcher's battle: in the rows, then NEXT as the host
+    if (bs.on && bs.type < TYPES && bs.limit < 5 && bs.toys <= TOYS_MAP) { // the launcher's battle: in the rows, then NEXT as the host
         f.next = BattleSetup{};
         f.current = bs;
         f.launcher = true;
@@ -1074,9 +1075,9 @@ void flow_pre(CPU* c) {
     for (int p = 0; p < n; p++) // triangle (BACK, which did nothing here): DISBAND / LEAVE THE PARTY
         if ((in[p].edge & PAD_TRIANGLE) && !(p > 0 && netplay_player_gone(p))) { flow_ask(c, p); in[p].edge = 0; }
     if (in[0].edge & (PAD_CROSS | PAD_START)) { // NEXT
-        int most[4];
+        int most[TYPES];
         map_most((s16)r16(BS_MAP), most);
-        f.most = most[r16(BS_TYPE) & 3];
+        f.most = most[r16(BS_TYPE) % TYPES];
         if (n > TS_TEAMS && f.most < n) { // the game's own check counts four at most
             notice_show("THIS MAP DOES NOT HAVE A BASE FOR EVERYONE", 4);
             plog("online menu: map %d, type %d: %d teams at most, %d players\n", (s16)r16(BS_MAP), r16(BS_TYPE), f.most, n);
