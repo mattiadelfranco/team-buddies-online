@@ -90,7 +90,7 @@ void add_points(ResultsTable& table, int wide) {
 void add_kills(ResultsTable& table, u32 by, bool above_awards, int wide) {
     const int y = above_awards ? 25 * table.high / 64 : 95 * table.high / 128;
     add_row(table, TEXT_KILLS, wide, y, [by](u32 victim) {
-        return ResultsNumber{(int)mem_read16(kills_at(by, victim)), 0, 0, colour_of(victim)};
+        return ResultsNumber{(int)team_count::kills(counts_of(by), victim), 0, 0, colour_of(victim)};
     });
 }
 
