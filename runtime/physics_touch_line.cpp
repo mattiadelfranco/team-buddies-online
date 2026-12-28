@@ -8,6 +8,18 @@
 #include <utility>
 
 namespace physics {
+// ---------------------------------------------------------------- a line and a ball
+// ENG 800B13D4: what is left of a way without the part that goes along a direction. A mistake of the game's, kept: it writes
+// the x in the place of the z too
+Vector mistaken_way_aside(const Vector& way, const Vector& direction) {
+    const auto within_16_bits = [](s32 number) { return std::clamp(number, -32768, 32767); };
+    const s64 along = (s64)way.x * direction.x + (s64)way.y * direction.y + (s64)way.z * direction.z;
+    const s32 ahead = within_16_bits((s32)(along >> 12));
+    const auto left = [&](s32 whole, s32 share) { return (s16)(whole - within_16_bits(product(share, ahead) >> 12)); };
+    const s32 x = left(way.x, direction.x);
+    return {x, left(way.y, direction.y), x};
+}
+
 namespace {
 
 constexpr s32 ONE = 4096;
@@ -16,17 +28,6 @@ const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);            // (-> three an
 
 s32 along_axis(const Vector& v, const Vector& axis) { return dot(v, axis) >> 12; }
 bool is_zero(const Vector& v) { return !v.x && !v.y && !v.z; }
-
-// ---------------------------------------------------------------- a line and a ball
-// ENG 800B13D4: what is left of a way without the part that goes along a direction. A mistake of the game's, kept: it writes
-// the x in the place of the z too
-Vector mistaken_way_aside(const Vector& way, const Vector& direction) {
-    const auto within_16_bits = [](s32 number) { return std::clamp(number, -32768, 32767); };
-    const s32 ahead = within_16_bits(along_axis(way, direction));
-    const auto left = [&](s32 whole, s32 share) { return (s16)(whole - within_16_bits(product(share, ahead) >> 12)); };
-    const s32 x = left(way.x, direction.x);
-    return {x, left(way.y, direction.y), x};
-}
 
 // ---------------------------------------------------------------- a line and a pillar
 // The way from the bottom of a pillar to its top: up is negative.

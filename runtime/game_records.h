@@ -655,6 +655,8 @@ inline constexpr u32 BASE_SIGN = 0x10;            // what stands by a base and s
 inline constexpr u32 NO_TEAM_COLOUR = 0x4400;     // either: a base that does not show it
 inline constexpr u32 NO_TARGET = 0xB0;            // any of these: nobody aims at it
 inline constexpr u32 SWITCHED_OFF = 0x20;         // of those: a rule of the level did it; a blow that spares scenery spares it too
+inline constexpr u32 GRAVESTONE = 0x80;           // of NO_TARGET too
+inline constexpr u32 FALLS = 0x100;                // it is on its way down
 inline constexpr u32 HAS_TURRETS = 0x400;         // on the map of three teams
 inline constexpr u32 ON_SHARED_MAP = 0x10000;     // the map of three or four views shows it, like a base
 inline constexpr Field<u16> tilt{16};             // it is turned by about the axis along x: half a turn, it lies on its other side,
@@ -1288,6 +1290,44 @@ inline constexpr Field<u32> mouth{12};            // on which side its mouth is,
 inline constexpr u32 SOUTH = 0, EAST = 0x400, NORTH = 0x800, WEST = 0xC00;
 inline constexpr Field<u32> word_16{16}, word_20{20};
 inline constexpr Field<u16> half_24{24};
+}
+
+// ------------------------------------------------------------------ the ground (ground.h)
+// A net of squares 512 wide, row by row, with a height at each corner of them.
+namespace ground_corner_point {
+inline constexpr u32 SIZE = 8;                    // a row has one more of them than squares
+inline constexpr Field<s16> height{0};            // down is more
+inline constexpr Field<u16> flags{2};
+inline constexpr u32 KEEPS_COLOUR = 1, KEEPS_HEIGHT = 2;   // whatever explodes there
+inline constexpr Fields<u8> colour{4, 3};         // what it is lit with: red, green and blue
+}
+namespace ground_square {
+inline constexpr u32 SIZE = 16, CORNERS = 4;
+inline constexpr Field<u16> palette{2}, page{6};  // of its picture
+inline constexpr Fields<u16> picture_at{0, 4, 4}; // and where in it each of its corners is
+inline constexpr Field<u16> shape{10};
+inline constexpr u32 FOLDED = 1;                  // it is two triangles, along the line from its first corner to its last,
+inline constexpr u32 OTHER_FOLD = 2;              // or with this too from the corner far along x to the one far along z
+inline constexpr u32 FOLD = FOLDED | OTHER_FOLD;
+inline constexpr u32 MOVES = 8;                   // its picture does (moving_square)
+inline constexpr u32 ANGLE_BITS = 6;              // which way each triangle leans, of 64, from these bits on:
+inline constexpr u32 ANGLE_SHIFT[2] = {4, 10};
+inline constexpr Fields<u8> upright{14, 2};       // how much of the direction square to each triangle is upwards, of 256
+}
+// A square whose picture moves: it shows its frames, a ground_square each of which only the picture counts, one after the other
+namespace moving_square {
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<u16> square{0};            // its number, row by row
+inline constexpr Field<u16> step{2};              // what is added to `now` for the next frame: a FRAME, or less and some steps to wait
+inline constexpr Field<u16> wait{4};              // the same once more when it has shown them all
+inline constexpr Field<u16> mode{6};
+inline constexpr u32 WAITS_BY_CHANCE = 1;         // up to so long
+inline constexpr u32 TURNS_ROUND = 2;             // it shows them back again, and waits only then
+inline constexpr u32 GOES_ON = 4;                 // without this it stops after the first time
+inline constexpr Field<u16> frames{8};
+inline constexpr Field<u16> now{10};              // the steps until its next frame, with how many are left and which way it goes:
+inline constexpr u32 STEPS = 0xFF, FRAME = 0x100, FRAMES = 0x3F00, BACKWARDS = 0x4000;
+inline constexpr Field<u32> first_frame{12};
 }
 
 // ------------------------------------------------------------------ where the ground ends
