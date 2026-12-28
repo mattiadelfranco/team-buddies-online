@@ -385,6 +385,7 @@ inline constexpr u32 SHOWN = 0x10;                // it is drawn
 inline constexpr Field<u32> model{100};           // -> its model
 inline constexpr Field<u32> word_184{184};
 inline constexpr Field<u32> type{192};            // -> the numbers of its type (weapon_type)
+inline constexpr Fields<s16> muzzle{196, 3};      // where its next shot comes out, in the world
 inline constexpr Field<u32> game_number{220};     // which weapon of the game it is
 inline constexpr Fields<u16> barrels{224, BARRELS}; // the parts of its model that shots come out of
 inline constexpr Field<u16> barrel{234};          // which of them is next
@@ -398,6 +399,8 @@ inline constexpr Field<u16> between_shots{10};    // steps
 inline constexpr Field<u16> between_bursts{12};
 inline constexpr Field<u16> burst{16};            // shots in a burst
 inline constexpr Field<u16> ammo_a_shot{18};
+inline constexpr Field<u16> shot_speed{22};       // how fast its shots leave
+inline constexpr Field<u32> tilt{24};             // the angle they leave at, up from where it looks
 inline constexpr Field<u32> shot{28};             // -> the type of its shots (shot_type)
 inline constexpr Field<u32> lock_least{36};       // so near, a target is in reach whatever its direction (lock_min_distance)
 inline constexpr Field<u32> lock_most{40};        // and so far it can be aimed at (lock_max_distance)
@@ -591,8 +594,11 @@ inline constexpr u32 RAMS = 1, RAMS_HARD = 2;
 inline constexpr Field<u16> health{432};
 inline constexpr Field<u32> driver{436};          // -> units, 0 no one
 inline constexpr Field<u32> gunner{440};
-inline constexpr Fields<u32> seats{444, MOST_SEATS}; // -> the unit on each seat, 0 none; the driver's is the first
+inline constexpr Fields<u32> seats{444, 9};
+inline constexpr Fields<u16> seat_facing{480, 9}; // the angle who sits in each looks at, from the vehicle's own
+inline constexpr Field<u16> weapon_facing{498};   // and that of its own weapons
 inline constexpr Field<u32> weapon{516};          // -> its own weapon, 0 none
+inline constexpr Field<u32> second_weapon{520};
 inline constexpr Field<u16> time_left{532};
 inline constexpr Field<u32> word_564{564};
 inline constexpr Field<u16> front_turned{1048};   // of one with four wheels: how far its front is turned from where it looks
@@ -721,6 +727,8 @@ inline constexpr u32 NOT_INTERRUPTED = 2000;      // a weight: no vote takes a m
 // What all the vehicles of one kind in a battle have in common: made from a row of VEHICLES.BIN and from the model.
 namespace vehicle_type {
 inline constexpr Field<u16> seats{124};
+inline constexpr Field<u32> weapon_turns{128};    // not 0: its weapon turns on its mount
+inline constexpr Field<u32> second_weapon_turns{132};
 inline constexpr Field<s16> gunner_seat{136};
 inline constexpr Field<s16> shot_sound{192};      // the sound of its gun, -1 none
 inline constexpr Field<s16> engine_sound{256};    // -1 none
@@ -772,10 +780,11 @@ inline constexpr Field<u32> state{208};           // the flags below
 inline constexpr u32 HAS_FUSE = 1, FUSE_BURNS = 2, HAS_RANGE = 4;
 inline constexpr u32 GOING = 8;                   // it has not come to its end
 inline constexpr u32 UPGRADED = 16;               // fired by a weapon that was upgraded
+inline constexpr u32 BETTER_WEAPON = 32;          // its weapon is the better one of two (weapon_set_weapon_end); its smoke looks another way
 inline constexpr Field<u32> prey{212};            // -> what it seeks
 inline constexpr Field<u32> owner{216};           // -> who its hits count for, and whom it does not hit
 inline constexpr Field<u32> locked{220};          // -> what who fired it had locked on
-inline constexpr Field<u32> shooter{224};         // -> who fired it
+inline constexpr Field<u32> shooter{224};         // -> who fired it; for a ray, what it struck last
 inline constexpr Field<u32> trail{228};           // -> the effect it draws behind itself, 0 for none
 inline constexpr Field<u16> age{232};             // steps since it was made
 inline constexpr Field<u16> weapon{234};          // the number of the weapon that fired it
@@ -794,6 +803,9 @@ inline constexpr Field<u32> figure{4};            // -> its animated figure, 0 f
 namespace seen_effect {
 inline constexpr Field<u16> size{8};
 inline constexpr Field<u32> colour{12};           // blue, green and red, a byte each, from the third
+inline constexpr Field<s16> half_16{16};          // a glow around a hurt unit begins with one by chance
+inline constexpr Fields<s16> halves_32{32, 3};    // these four are cleared for the flash of a ray that struck nothing
+inline constexpr Field<s16> half_46{46};
 inline constexpr Field<u32> routines{28};         // -> the table of the game's routines for its kind
 }
 
@@ -811,7 +823,8 @@ namespace shot_type {
 inline constexpr u32 SIZE = 80;
 inline constexpr Field<u32> number{0};            // which row
 inline constexpr Field<u8> kind{5};               // how it behaves: RAY and those after it
-inline constexpr u32 RAY = 1, STRAIGHT = 2, FUSED = 3, SEEKER = 4, CLUSTER = 6;   // CLUSTER: it bursts as it comes down
+inline constexpr u32 RAY = 1, STRAIGHT = 2, FUSED = 3, SEEKER = 4;
+inline constexpr u32 CLUSTER = 6, PUDDLE = 7;     // CLUSTER: it bursts as it comes down
 inline constexpr Field<u8> damage{6};
 inline constexpr Field<u16> top_speed{8};
 inline constexpr Field<u16> speed_gain{10};       // in a step
@@ -840,7 +853,8 @@ inline constexpr Field<u32> seeks_aside{56};      // 1: it finds all that is not
 inline constexpr Field<s16> temperature{62};      // above 0 it burns, below 0 it freezes
 inline constexpr Field<u32> keeps_level{64};      // 1: it does not turn around its own path
 inline constexpr Field<u16> push{68};             // how hard it throws what it hits
-inline constexpr Field<s16> children{72};         // how many other shots it bursts into
+inline constexpr Field<s16> child{70};            // the row of the shots it bursts into, below 0 it does not
+inline constexpr Field<s16> children{72};         // how many of them
 }
 
 // ------------------------------------------------------------------ a list of places

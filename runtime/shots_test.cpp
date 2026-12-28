@@ -343,16 +343,33 @@ void sector_to_search(RoutineCase& test) {
     best_so_far(test, sector_at(test.random(SECTORS_TO_SIDE * SECTORS_TO_SIDE)));
 }
 
-// A vehicle for the shots of the mission's boss, whether the battle has one or not: all they ask of it is what it is
-u32 made_up_boss(RoutineCase& test) {
-    constexpr u32 PLACES = 3, TABLE = 200, KIND_ENTRY = 3 * 8;   // it is longer than a shot; its table lies within it
-    const u32 boss = place_in_list(shots_most() - 3 - PLACES);
+// A vehicle where the battle has none on the map: what the shots ask of one, and nothing else
+u32 made_up_vehicle(RoutineCase& test) {
+    constexpr u32 PLACES = 3, TABLE = 560, TYPE = 512;   // it is longer than a shot; its table and its type lie within it
+    const u32 vehicle_at = place_in_list(shots_most() - 3 - PLACES), table = vehicle_at + TABLE;
     const u32 ANSWERS_3 = ra(0x8010DF08u);         // sort_of_third_blow, and KIND_VEHICLE is 3
-    test.set32(thing::routines.at(boss), boss + TABLE);
-    test.set32(boss + TABLE + KIND_ENTRY, 0);
-    test.set32(boss + TABLE + KIND_ENTRY + 4, ANSWERS_3);
+    for (const u32 entry : {shots::KIND, shots::PERSON, shots::IS_HIT}) {
+        test.set32(table + entry * 8, 0);
+        test.set32(table + entry * 8 + 4, ANSWERS_3);
+    }
+    test.set32(thing::routines.at(vehicle_at), table);
+    test.set32(vehicle::type.at(vehicle_at), vehicle_at + TYPE);
+    test.set32(vehicle::gunner.at(vehicle_at), 0);
+    set_vector(test, vehicle_at + thing::BODY + body::POSITION, WHOLE_16_MAX);
+    for (u32 i = 0; i < 9; i++) {
+        test.set16(unit::aim_tilt.at(vehicle_at, i), (u32)any_number(test, ONE));
+        test.set16(unit::body_turn.at(vehicle_at, i), (u32)any_number(test, ONE));
+        test.set32(vehicle::seats.at(vehicle_at, i), 0);
+    }
+    return vehicle_at;
+}
+u32 any_vehicle(RoutineCase& test) {
+    const u32 real = any_thing(test, KIND_VEHICLE);
+    return real ? real : made_up_vehicle(test);
+}
+u32 made_up_boss(RoutineCase& test) {
+    const u32 boss = made_up_vehicle(test);
     test.set32(vehicle::number.at(boss), test.chance(80) ? 81 : 3);
-    test.set32(vehicle::gunner.at(boss), 0);
     return boss;
 }
 
@@ -463,6 +480,135 @@ void shot_with_step(RoutineCase& test) {
     test.set32(shot::trail.at(the_shot), test.chance(40) ? made_up_vectors() : 0);
 }
 
+// ---- a shot that leaves its weapon, that bursts, and the rays
+
+// what someone in the battle has in its hands, 0 when the ones tried have nothing
+u32 any_held_weapon(RoutineCase& test) {
+    for (u32 tries = 0; tries < 20; tries++) {
+        const u32 one = any_walker(test);
+        if (one && unit::in_hand(one)) return unit::in_hand(one);
+    }
+    return 0;
+}
+
+void any_number_of_shot(RoutineCase& test, std::initializer_list<u32> special) {
+    test.set32(shot_type::number.at(made_up_type()), test.chance(80) ? test.pick(special) : test.random(82));
+}
+
+// in: the shot, the angle it leaves at to one side. Fired on foot, from a seat or by a vehicle's own weapon
+void shot_that_leaves(RoutineCase& test) {
+    shot_that_seeks(test);
+    const u32 the_shot = made_up_shot(), type = made_up_type();
+    const u32 held = any_held_weapon(test), walker = any_walker(test), ride = any_vehicle(test);
+    if (!held || !walker) return test.skip();
+    const bool by_vehicle = ride && test.chance(35);
+    const u32 who = by_vehicle ? ride : walker;
+    test.set32(shot::owner.at(the_shot), who);
+    test.set32(unit::in_hand.at(who), held);
+    test.set16(unit::pace.at(who), (u32)any_number(test, 600));
+    if (ride) {
+        test.set16(unit::pace.at(ride), (u32)any_number(test, 600));
+        test.set32(vehicle::weapon.at(ride), test.pick({held, 0u}));
+        test.set32(vehicle::second_weapon.at(ride), test.pick({held, 0u}));
+        test.set32(vehicle_type::weapon_turns.at(vehicle::type(ride)), test.random(2));
+        test.set32(vehicle_type::second_weapon_turns.at(vehicle::type(ride)), test.random(2));
+        test.set16(vehicle::weapon_facing.at(ride), test.random(65536));
+        for (u32 seat = 0; seat < 9; seat++) test.set16(vehicle::seat_facing.at(ride, seat), test.random(65536));
+    }
+    if (!by_vehicle && ride && test.chance(40)) {
+        test.set32(unit::vehicle.at(who), ride);
+        if (test.chance(80)) test.set32(vehicle::seats.at(ride, test.random(9)), who);
+    }
+    const u32 weapon_numbers = weapon::type(held);
+    test.set16(weapon::number.at(weapon_numbers), test.random(89));
+    test.set32(weapon_type::tilt.at(weapon_numbers), (u32)test.random_between(-600, 600));
+    test.set16(weapon_type::shot_speed.at(weapon_numbers), (u32)any_number(test, 800));
+    any_number_of_shot(test, {0u, 1u, 14u, 19u, 23u, 42u, 56u, 61u, 64u, 77u, 3u});
+    const u32 kind = test.pick({shot_type::RAY, shot_type::STRAIGHT, shot_type::SEEKER});
+    test.set16(type + shot_type::kind.offset - 1, kind << 8);
+    test.set32(shot_type::beam.at(type), test.chance(15));
+    test.set16(shot_type::range.at(type), test.random(6000));
+    test.set32(shot::state.at(the_shot), test.random(64));
+    test.argument(1, test.chance(50) ? 0 : (u32)test.random_between(-500, 500));
+}
+
+// one over the ground or in it, that bursts into a few, many or none
+void shot_that_bursts(RoutineCase& test) {
+    any_flying(test);
+    const u32 the_shot = made_up_shot(), type = made_up_type(), child_type = place_in_list(shots_most() - 4), ROW = 5;
+    test.set32(ra(0x8011A698u) + ROW * 4, child_type);
+    test.set16(shot_type::child.at(type), test.chance(90) ? ROW : (u32)-1);
+    test.set16(shot_type::children.at(type), test.pick({0u, 1u, 2u, 3u, 5u, 8u}));
+    test.set16(type + shot_type::kind.offset - 1, (test.chance(60) ? shot_type::CLUSTER : shot_type::STRAIGHT) << 8);
+    test.set32(shot_type::number.at(child_type), test.chance(20) ? 83 : test.random(82));
+    test.set16(child_type + shot_type::kind.offset - 1, (test.chance(30) ? shot_type::PUDDLE : shot_type::STRAIGHT) << 8);
+    test.set16(shot_type::damage.at(child_type), 10);
+    test.set16(shot_type::top_speed.at(child_type), 1 + test.random(700));
+    test.set16(shot_type::speed_gain.at(child_type), test.random(50));
+    test.set16(shot_type::drag.at(child_type), test.random(400));
+    test.set16(shot_type::range.at(child_type), test.chance(30) ? 0 : test.random(3000));
+    test.set16(shot_type::reach.at(child_type), 50 + test.random(400));
+    test.set16(shot_type::fuse.at(child_type), 1 + test.random(100));
+    test.set32(shot_type::has_fuse.at(child_type), test.random(2));
+    test.set32(shot_type::flags.at(child_type), 0);
+    test.set16(shot_type::children.at(child_type), 0);
+    test.set32(shot_type::beam.at(child_type), test.chance(10));
+    test.set32(shot_type::seeks_aside.at(child_type), test.chance(20));
+    test.set16(shot_type::temperature.at(child_type), (u32)test.random_between(-20, 20));
+    test.set16(shot::angles.at(the_shot, 0) + 2, test.random(65536));
+    test.set32(shot::owner.at(the_shot), any_shooter(test));
+    if (test.chance(60)) test.set16(shot::place.at(the_shot, 1), (u32)test.random_between(-3000, 0));
+}
+
+// a ray that finds something to strike, or nothing, now or never yet
+void any_ray(RoutineCase& test) {
+    any_seeker(test);
+    const u32 ray = made_up_shot(), type = made_up_type(), range = 500 + test.random(5000);
+    test.set16(type + shot_type::kind.offset - 1, shot_type::RAY << 8);
+    test.set16(shot_type::damage.at(type), 10);
+    any_number_of_shot(test, {8u, 11u, 40u, 68u, 76u});
+    test.set16(shot_type::range.at(type), range);
+    test.set32(shot::range_left.at(ray), test.chance(60) ? range : test.random(range));
+    if (test.chance(30)) test.set16(shot_type::seek_distance.at(type), 0);   // it finds nothing
+    if (!shot::owner(ray)) test.set32(shot::owner.at(ray), any_walker(test));
+    if (test.chance(20)) test.set16(shot::place.at(ray, test.pick({0u, 2u})), (u32)(test.chance(50) ? MAP_HX - 100 : 100 - MAP_HX));
+    const u32 rider = any_walker(test), ride = any_vehicle(test);
+    if (rider && ride && test.chance(40)) test.set32(unit::vehicle.at(rider), ride);
+}
+
+// a beam at someone, at a thing in its way, or at nothing
+void any_beam(RoutineCase& test) {
+    any_seeker(test);
+    const u32 beam = made_up_shot(), type = made_up_type(), held = any_held_weapon(test), who = any_walker(test);
+    if (!held || !who) return test.skip();
+    test.set32(shot::owner.at(beam), who);
+    test.set32(unit::in_hand.at(who), held);
+    test.set32(unit::target.at(who), test.chance(60) ? any_walker(test) : 0);
+    test.set32(shot::locked.at(beam), test.chance(30) ? any_walker(test) : 0);
+    test.set16(shot::weapon.at(beam), test.random(89));
+    test.set16(shot_type::range.at(type), test.random(8000));
+    test.set16(shot_type::damage.at(type), 10);
+    any_number_of_shot(test, {5u, 62u, 10u, 12u, 37u, 48u, 36u, 77u, 8u});
+    if (test.chance(50)) test.set16(shot::heading.at(beam, 1), (u32)test.random_between(-200, 200));
+}
+
+// a shot against someone or something, that was above it a step ago or not
+void shot_that_touches(RoutineCase& test) {
+    any_flying(test);
+    const u32 the_shot = made_up_shot(), type = made_up_type(), walker = any_walker(test);
+    const u32 other = any_thing(test, test.pick({KIND_CRATE, KIND_VEHICLE, KIND_VEHICLE, KIND_SCENERY}));
+    const u32 struck = other && test.chance(60) ? other : walker;
+    if (!struck) return test.skip();
+    put_against(test, struck);
+    test.set16(shot::last_place.at(the_shot, 1), (u32)test.random_between(-1500, 300));
+    test.set16(shot::age.at(the_shot), test.random(60));
+    test.set32(shot::owner.at(the_shot), test.pick({struck, walker, any_walker(test), 0u}));
+    test.set32(shot::locked.at(the_shot), test.chance(30) ? struck : 0);
+    if (walker && other && test.chance(20)) test.set32(unit::vehicle.at(walker), other);
+    test.set16(shot_type::reach.at(type), test.chance(50) ? test.random(65) : test.random(600));
+    test.set16(shot_type::damage.at(type), 10);
+}
+
 // what the battle has at this step
 void nothing_to_prepare(RoutineCase&) {}
 
@@ -529,6 +675,11 @@ const RoutineTests tests(OURS_SHOTS, {
     {"place_body", ra(0x8010B7E0u), NO_ANSWER, any_flying},
     {"leave_fire", ra(0x8010C2E4u), NO_ANSWER, any_flying},
     {"step", ra(0x80107B3Cu), ANSWERS, shot_with_step},
+    {"leave_weapon", ra(0x8010B81Cu), NO_ANSWER, shot_that_leaves},
+    {"burst", ra(0x8010CBE8u), NO_ANSWER, shot_that_bursts},
+    {"step_ray", ra(0x8010AC74u), ANSWERS, any_ray},
+    {"strike_at_once", ra(0x8010C390u), NO_ANSWER, any_beam},
+    {"shot_touches", ra(0x8010B484u), ANSWERS, shot_that_touches},
 });
 
 }
