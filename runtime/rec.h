@@ -95,7 +95,7 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
-    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11
+    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
@@ -780,6 +780,47 @@ REC_API void step_view(CPU* c);
 REC_API void read_controller(CPU* c);
 REC_API void step_motors(CPU* c);
 REC_API u32 keep_to_lesson(CPU* c);
+}
+
+// OURS_LISTS: the lists the things of a battle are kept in, who watches whom, what all things have, and the toys
+// its routines (recomp/lists.inc, runtime/lists_*.cpp):
+namespace lists {
+REC_API void forget_rows(CPU* c);
+REC_API void store_begin(CPU* c);
+REC_API void store_trim(CPU* c);
+REC_API void lay_out(CPU* c);
+REC_API u32 take_place(CPU* c);
+REC_API void give_back_place(CPU* c);
+REC_API void chain_begin(CPU* c);
+REC_API void chain_put_first(CPU* c);
+REC_API void chain_take_out(CPU* c);
+REC_API u32 watcher_begin(CPU* c);
+REC_API void watcher_end(CPU* c);
+REC_API void watcher_join_anew(CPU* c);
+REC_API void watch(CPU* c);
+REC_API void unwatch(CPU* c);
+REC_API u32 watcher_has_number(CPU* c);
+REC_API u32 watch_make_ready(CPU* c);
+REC_API void watcher_join(CPU* c);
+REC_API void watcher_leave(CPU* c);
+REC_API void watcher_give_back_number(CPU* c);
+REC_API void unwatch_all(CPU* c);
+REC_API void unwatched_by_all(CPU* c);
+REC_API void tell_watchers(CPU* c);
+REC_API void watch_in_chains(CPU* c);
+REC_API void unwatch_wholly(CPU* c);
+REC_API void chain_drop_one(CPU* c);
+REC_API void chain_drop(CPU* c);
+REC_API void watch_begin_program(CPU* c);
+REC_API void set_touched(CPU* c);
+REC_API u32 thing_begin(CPU* c);
+REC_API void thing_end(CPU* c);
+REC_API void thing_leaves(CPU* c);
+REC_API void toys_choose_icons(CPU* c);
+REC_API void toys_share_icons(CPU* c);
+REC_API void toys_read_names(CPU* c);
+REC_API void toy_tell_name(CPU* c);
+REC_API u32 toy_find(CPU* c);
 }
 
 // OURS_RULES: the step of a battle's rules and who has won

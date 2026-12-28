@@ -218,7 +218,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 86: on a map of another size the springs between a vehicle's wheels take the difference of two speeds as the game does
 // (recomp/map_size.inc held it within 16 bits, as if it were one of two places, along y and z only)
 // 87: the same as 68 where a computer asks whether its plane points at its enemy, along z (recomp/map_size.inc)
-const u16 PROTO = 87; // 4: the frames of a load take no input (netplay_sync);
+// 88: the lists of the battle, who watches whom and the table of toys run through the port's own code too (ours.cpp, OURS_FOR_ALL)
+const u16 PROTO = 88; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
