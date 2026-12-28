@@ -268,6 +268,7 @@ void view_match_step() {
     const SnapshotFixedPoint fixed_point;   // a snapshot can be taken or put back until this returns (snapshot.h)
     if (netplay_active()) netplay_fixed_point(!s_series.battle);
     bench_step();
+    draw_probe_step();
     pad_tape_step();
     sched_battle_step();
     routine_test_step();
