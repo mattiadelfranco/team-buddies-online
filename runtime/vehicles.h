@@ -137,6 +137,7 @@ private:
     void walk(u32 the_vehicle) const;
 };
 constexpr Legs LEGS_OF_WALKER{walker::moves, walker::frame, walker::goes_on, walker::forwards, walker::driven_steps, walker::faced_at_brake};
+constexpr Legs LEGS_OF_BOSS{boss::moves, boss::frame, boss::goes_on, boss::forwards, boss::driven_steps, boss::faced_at_brake};
 
 // a body that is a ball or a pillar
 inline void make_round(u32 body, u32 shape, u16 radius) {
