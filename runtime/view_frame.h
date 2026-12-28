@@ -23,4 +23,22 @@ void make_ready(CPU* c, u32 part_of_screen);      // to be drawn in: cut to the 
 // The sides of the view that a ball is wholly outside of, a bit for each Side; its middle is as WORLD_TO_CAMERA gives it
 u32 sides_outside(const shots::Vector& middle, s32 radius);
 
+// One of the two matrices, read once for all the places it is asked about
+class Eye {
+public:
+    explicit Eye(u32 the_matrix);
+    shots::Vector sees(const shots::Vector& place) const;   // where that is from the camera: to the right, down, ahead
+private:
+    s32 turn_[9], move_[3];
+};
+shots::Vector within_16_bits(const shots::Vector& v);       // as the console's geometry unit hands it on
+
+// ---- the blocks of the map, 8 x 8 squares each (view_blocks.cpp)
+enum BlockHeight : u32 { AS_ITS_GROUND = 0, AS_THINGS_OVER_IT = 1 };   // how high a block is taken to be
+struct Blocks {
+    u32 words[VIEW_BLOCK_WORDS] = {};         // as VIEW_BLOCKS keeps them
+    bool has(u32 number) const;               // a row of blocks after the other, MAP_BW of them
+};
+Blocks blocks_seen(BlockHeight height);
+
 }

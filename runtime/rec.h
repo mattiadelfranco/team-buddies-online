@@ -83,10 +83,10 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // arguments from the registers and RAM as the game's does and leaves the same RAM, in the same layout; the game's own
 // runs while its family is off. Declare such a routine here, below, under its family's name: the game's code library
 // is compiled with this header alone.
-// A family that is finished and proven is on for everyone (OURS_FOR_ALL, below). TB_OURS="crates,ai" or "all" turns
-// more of them on (test harness), "none" all of them off, "none,crates" the crates alone.
+// A family that is finished and proven is on for everyone (OURS_FOR_ALL, below), and never off again. TB_OURS="tutorial"
+// or "all" turns more of them on (test harness).
 // tools/same_run.py GAME GAME DISC --env-b TB_OURS=crates is the proof that a family leaves the memory the game's own
-// leaves; for one that is on for everyone: --env-a TB_OURS=none.
+// leaves; for a change to one that is on for everyone, the game built before it: tools/same_run.py BEFORE AFTER DISC.
 // tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
 // how to draw their cases in its *_test.cpp (routine_test.h).
 // The game copies places and directions with two bytes nobody filled, so that what an earlier routine left on the stack
@@ -96,7 +96,7 @@ enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
-    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16
+    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -105,12 +105,12 @@ enum : u32 {
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN;
+    OURS_TURN | OURS_SCENERY;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
-// A game built whole from the disc (build.sh, build_mac.sh, build.bat) keeps every one of them: TB_OURS="none",
-// TB_OURS_CHECK and the routine tests, which run the game's own beside ours, work there only (ours.cpp, ours_start).
+// A game built whole from the disc (build.sh, build_mac.sh, build.bat) keeps every one of them: TB_OURS_CHECK
+// and the routine tests, which run the game's own beside ours, work there only (ours.cpp, ours_start).
 #if defined TB_ENGINE || defined TB_MODULE
 constexpr u32 OURS_WITHOUT_THE_GAMES_OWN = OURS_FOR_ALL;
 #else
@@ -122,11 +122,11 @@ static inline bool ours(u32 family) { return (OURS_WITHOUT_THE_GAMES_OWN & famil
 // Another form of the hook: "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;". It runs `mine` in the place of the
 // game's routine at that address when the family is on; `mine` gives back what the routine leaves in v0, or nothing.
 // With it each call a battle makes can be compared with the game's own (ours_check.cpp, TB_OURS_CHECK).
-REC_API void ours_run_checked(CPU* c, u32 routine, u32 (*mine)(CPU*));
-REC_API void ours_run_checked(CPU* c, u32 routine, void (*mine)(CPU*));
+REC_API void ours_run_checked(CPU* c, u32 family, u32 routine, u32 (*mine)(CPU*));
+REC_API void ours_run_checked(CPU* c, u32 family, u32 routine, void (*mine)(CPU*));
 template <class Result> static inline bool ours_run(CPU* c, u32 family, u32 routine, Result (*mine)(CPU*)) {
     if (!ours(family)) return false;
-    ours_run_checked(c, routine, mine);
+    ours_run_checked(c, family, routine, mine);
     return true;
 }
 
@@ -373,9 +373,28 @@ REC_API bool unit_take_powerup(CPU* c);
 REC_API bool unit_begin_powerup(CPU* c);
 REC_API bool unit_end_powerup(CPU* c);
 REC_API bool units_colour_tables(CPU* c);
-REC_API bool units_first(CPU* c);
-REC_API bool units_next(CPU* c);
 REC_API bool units_round(CPU* c);
+REC_API bool units_make_all(CPU* c);
+REC_API bool units_begin_lists(CPU* c);
+REC_API bool units_set_edges(CPU* c);
+REC_API bool units_place_for_buddy(CPU* c);
+REC_API bool units_place_for_animal(CPU* c);
+REC_API bool units_place_for_placed(CPU* c);
+REC_API bool units_buddy_is_gone(CPU* c);
+REC_API bool units_animal_is_gone(CPU* c);
+REC_API bool units_placed_is_gone(CPU* c);
+REC_API bool units_return_is_over(CPU* c);
+REC_API bool units_place_for_return(CPU* c);
+REC_API bool units_first(CPU* c);
+REC_API bool units_first_animal(CPU* c);
+REC_API bool units_first_placed(CPU* c);
+REC_API bool units_next(CPU* c);
+REC_API bool units_next_animal(CPU* c);
+REC_API bool units_next_placed(CPU* c);
+REC_API bool units_nearest_buddy(CPU* c);
+REC_API bool unit_types_make(CPU* c);
+REC_API bool unit_types_choose_models(CPU* c);
+REC_API bool unit_type_measure(CPU* c);
 
 // A place for each family that has no routine yet, so that two families never add theirs at the same line: put the
 // declarations under your family's two lines and keep the blank line after them.
@@ -793,6 +812,7 @@ REC_API bool team_begin(CPU* c);
 REC_API bool team_take_pad(CPU* c);
 REC_API bool team_set_pad(CPU* c);
 REC_API bool team_add_points(CPU* c);
+REC_API u32 team_first();                             // -> the record of the first team (team_table.h)
 REC_API bool team_make(CPU* c);
 REC_API bool team_make_all(CPU* c);
 REC_API bool team_give_unit(CPU* c);
@@ -841,8 +861,10 @@ REC_API bool team_open(CPU* c);
 REC_API bool team_keep_result(CPU* c);
 REC_API bool team_no_player_left(CPU* c);
 
-// OURS_START: how a battle begins, without the game's menus (online_menu.cpp, recomp/battle_start.inc)
+// OURS_START: how a battle begins, without the game's menus (online_menu.cpp), and the loop that plays it until it is left
+// (match_turn.cpp); recomp/battle_start.inc
 REC_API bool battle_start(CPU* c);
+REC_API bool match_play(CPU* c);
 
 // OURS_BATTLE: what a battle holds is made ready, and the round of it all once a step
 // its routines (battle_steps.cpp, recomp/battle_steps.inc):
@@ -851,12 +873,25 @@ REC_API bool battle_step(CPU* c);
 REC_API bool battle_shuffle(CPU* c);
 REC_API bool battle_chatter(CPU* c);
 REC_API bool battle_last_meeting(CPU* c);
-REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp
+REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp, and the next
+REC_API void battle_hidden_toys_out(CPU* c);
 REC_API bool battle_load(CPU* c);            // battle_load.cpp
 REC_API bool battle_place_vehicles(CPU* c);  // placed_tank.cpp
 REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
+
+namespace items {                            // battle_items.cpp
+REC_API void prepare(CPU* c);
+REC_API u32 lay_out_list(CPU* c);
+REC_API void lay_down_the_levels(CPU* c);
+REC_API u32 put(CPU* c);
+REC_API void end(CPU* c);
+REC_API void hit(CPU* c);
+REC_API void step_all(CPU* c);
+REC_API u32 nearest_between(CPU* c);
+REC_API u32 nearest_of_sorts(CPU* c);
+}
 
 // OURS_PHYSICS: what moves and hits what, and how it bounces
 // its routines (recomp/physics.inc, runtime/physics_*.cpp):
@@ -916,6 +951,29 @@ REC_API u32 thing_on_line(CPU* c);
 REC_API u32 first_on_way(CPU* c);
 REC_API void ground_ends_on_way(CPU* c);
 REC_API u32 thing_in_sight(CPU* c);
+}
+
+// OURS_GROUND: the ground, a net of squares: how it leans, of what kind it is, what explosions do to it and what moves on it, and
+// the sums with angles that all the battle uses. Its routines (recomp/ground.inc, runtime/ground_*.cpp):
+namespace terrain {
+REC_API void direction_at(CPU* c);
+REC_API u32 is_too_steep(CPU* c);
+REC_API u32 kind_of_ground(CPU* c);
+REC_API void keep_on_map(CPU* c);
+REC_API void set_part_in_use(CPU* c);
+REC_API void place_beside(CPU* c);
+REC_API u32 part_of_level_at(CPU* c);
+REC_API u32 nearest_scenery(CPU* c);
+REC_API void keep_square(CPU* c);
+REC_API void make_crater(CPU* c);
+REC_API void step_moving_squares(CPU* c);
+REC_API void colour_pad(CPU* c);
+REC_API void step_lava(CPU* c);
+REC_API void drop_gravestone(CPU* c);
+REC_API u32 matrix_of_angles(CPU* c);
+REC_API u32 matrix_of_angles_y_last(CPU* c);
+REC_API void stretch_matrix(CPU* c);
+REC_API void take_away_along(CPU* c);
 }
 
 // OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)
@@ -1038,6 +1096,8 @@ REC_API void set_touched(CPU* c);
 REC_API u32 thing_begin(CPU* c);
 REC_API void thing_end(CPU* c);
 REC_API void thing_leaves(CPU* c);
+REC_API void toys_read(CPU* c);
+REC_API u32 toy_numbered(CPU* c);
 REC_API void toys_choose_icons(CPU* c);
 REC_API void toys_share_icons(CPU* c);
 REC_API void toys_read_names(CPU* c);
@@ -1045,9 +1105,66 @@ REC_API void toy_tell_name(CPU* c);
 REC_API u32 toy_find(CPU* c);
 }
 
+// OURS_SCENERY: houses, trees and the teams' bases, and the marks that go with a thing, puffs, stars and glows
+// its routines (recomp/scenery.inc, runtime/scenery_*.cpp, runtime/marks.cpp):
+namespace marks {
+REC_API u32 begin_puff(CPU* c);
+REC_API void end_mark(CPU* c);
+REC_API u32 step_puff(CPU* c);
+REC_API void end_star(CPU* c);
+REC_API u32 begin_star(CPU* c);
+REC_API u32 step_star(CPU* c);
+REC_API u32 begin_star_round_head(CPU* c);
+REC_API u32 step_star_round_head(CPU* c);
+REC_API u32 begin_seat_mark(CPU* c);
+REC_API u32 step_seat_mark(CPU* c);
+REC_API u32 step_rising_mark(CPU* c);
+REC_API u32 make_glow(CPU* c);
+REC_API u32 step_glow(CPU* c);
+REC_API void step_nothing(CPU* c);
+}
+namespace scenery_ours {
+REC_API u32 make(CPU* c);
+REC_API void end(CPU* c);
+REC_API u32 tell_kind(CPU* c);
+REC_API u32 tell_sort(CPU* c);
+REC_API void leave(CPU* c);
+REC_API u32 tell_points(CPU* c);
+REC_API void forget(CPU* c);
+REC_API void is_ordered_about(CPU* c);
+REC_API void begin_level(CPU* c);
+REC_API void read_types(CPU* c);
+REC_API void set_type(CPU* c);
+REC_API void measure(CPU* c);
+REC_API void ruin_bases(CPU* c);
+REC_API void set_up_goals(CPU* c);
+REC_API void choose_gifts(CPU* c);
+REC_API void moves(CPU* c);
+REC_API void moves_no_more(CPU* c);
+REC_API void step_all(CPU* c);
+REC_API u32 step_one(CPU* c);
+REC_API void swing_one(CPU* c);
+REC_API u32 spring_one(CPU* c);
+REC_API void is_hit(CPU* c);
+REC_API void breaks(CPU* c);
+REC_API void lets_crates_out(CPU* c);
+REC_API void charger_gone(CPU* c);
+REC_API void chargers_warned(CPU* c);
+REC_API void becomes_hangar(CPU* c);
+REC_API void mount_turrets(CPU* c);
+REC_API void leave_hole(CPU* c);
+REC_API void hangar_steps(CPU* c);
+REC_API void holes_step(CPU* c);
+REC_API void bring_beside(CPU* c);
+REC_API u32 find_with(CPU* c);
+REC_API u32 first_met(CPU* c);
+REC_API void push_off(CPU* c);
+}
+
 // OURS_TYPES: the types of the vehicles, weapons and shots a battle needs, made ready as it is loaded
 // its routines (recomp/types.inc, runtime/types_*.cpp):
 namespace types {
+REC_API u32 find_vehicle_type(CPU* c);
 REC_API void list_vehicles(CPU* c);
 REC_API void list_weapons(CPU* c);
 REC_API void list_shots(CPU* c);
@@ -1059,7 +1176,9 @@ REC_API void find_propellers(CPU* c);
 REC_API void set_weapon_colours(CPU* c);
 REC_API void set_weapon_moves(CPU* c);
 REC_API void begin_vehicle_list(CPU* c);
-REC_API void end_vehicle_list(CPU* c);
+REC_API void begin_weapon_list(CPU* c);
+REC_API void begin_shot_list(CPU* c);
+REC_API void end_list(CPU* c);
 REC_API void weapons_list(CPU* c);
 REC_API void weapons_memory(CPU* c);
 REC_API void shots_list(CPU* c);
@@ -1690,13 +1809,14 @@ REC_API void hd_load_bar(int target);
 REC_API void hd_load_end(CPU* c, u32 vsync); // vsync: the game's VSync
 REC_API void hud_src_bar(CPU* c); // a mission's health bar
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
-REC_API void hd_src_view();
+REC_API void hd_src_view(u32 part_of_screen, u32 view);
 REC_API void hd_src_view_end(CPU* c);
 REC_API void hd_src_park();
 REC_API void hd_src_park_end();
 REC_API void hd_src_prop();
 REC_API void hd_src_square(u32 entry, u32 packet);
 REC_API void hd_src_object(u32 object);
+REC_API void hd_src_objects_end(CPU* c); // of some kinds
 REC_API void hd_src_part();
 REC_API void hd_src_part_end(CPU* c);
 REC_API void hd_src_mesh(CPU* c);
@@ -1813,11 +1933,7 @@ REC_API bool big_pad_red(u32 order);
 REC_API bool big_pad_done(CPU* c);
 REC_API u32 big_pad_break(u32 unit, u32 crate);
 REC_API bool big_pad_put(CPU* c);
-// The types of unit that the rules send are got ready with those the level places (sent_units.cpp). The game lists the types
-// on its stack, where there is room for so many (recomp/region_pal.inc: GAME 800E2BB8)
-const u32 UNIT_TYPES_LISTED = 64;
-REC_API u32 sent_units_list(u32 list, u32 count);
-REC_API void sent_units_models();
+// The units that the rules send (sent_units.cpp)
 REC_API bool sent_unit_left_out(u32 type);
 REC_API u32 sent_unit_group(u32 type, u32 index);
 const u32 TYPES_WITH_MOVES = PORT_RAM + 0x71000;     // u32 each: up to 62, every type there is

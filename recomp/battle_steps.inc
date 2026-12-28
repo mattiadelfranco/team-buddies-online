@@ -1,5 +1,5 @@
     // battle_steps.inc - the rewrite's battle family: what a battle holds is made ready, and the round of it all once a step
-    // (runtime/battle_steps.cpp, battle_toy_out.cpp, battle_ball.cpp, placed_tank.cpp; rec.h, "the rewrite"). Part of k_entry_hooks (region_pal.inc). With the family off the game's own code runs.
+    // (runtime/battle_steps.cpp, battle_items.cpp, battle_toy_out.cpp, battle_ball.cpp, placed_tank.cpp; rec.h, "the rewrite"). Part of k_entry_hooks (region_pal.inc). With the family off the game's own code runs.
     {"ENG", 0x800722A4u, "if (ours(OURS_BATTLE) && battle_last_meeting(c)) return;"},
     {"ENG", 0x80073640u, "if (ours(OURS_BATTLE) && battle_toy_out(c)) return;"},
     {"ENG", 0x800A4568u, "if (ours(OURS_BATTLE) && battle_load(c)) return;"},
@@ -10,3 +10,17 @@
     {"GAME", 0x800ECD10u, "if (ours(OURS_BATTLE) && battle_ball_in_goal(c)) return;"},
     {"SYS", 0x8004054Cu, "if (ours(OURS_BATTLE) && battle_shuffle(c)) return;"},
     {"SYS", 0x800406ACu, "if (ours(OURS_BATTLE) && battle_chatter(c)) return;"},
+#define BATTLE(address, mine) {"ENG", address, "if (ours_run(c, OURS_BATTLE, " #address ", " #mine ")) return;"}
+    // the items (runtime/battle_items.cpp). ENG 80072B84, 80072BAC, 80073528, 800734E0, 800733D8, 80073558, 8007359C, 80073D08 and
+    // 80073FBC are parts of these; 800734BC is for the program's end, which never comes
+    BATTLE(0x80071650u, items::lay_down_the_levels),
+    BATTLE(0x800729B0u, items::lay_out_list),
+    BATTLE(0x800729E0u, items::put),
+    BATTLE(0x80072AC4u, items::step_all),
+    BATTLE(0x80072C18u, items::nearest_between),
+    BATTLE(0x80072D5Cu, items::nearest_of_sorts),
+    BATTLE(0x800731E8u, battle_hidden_toys_out),
+    BATTLE(0x80073498u, items::prepare),
+    BATTLE(0x800735E4u, items::end),
+    BATTLE(0x80073BDCu, items::hit),
+#undef BATTLE

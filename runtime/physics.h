@@ -37,6 +37,8 @@ inline Vector middle_of(u32 the_body) { return shots::vector_at(the_body + body:
 inline Vector angles_of(u32 the_body) { return shots::vector_at(body::angles.at(the_body, 0)); }
 inline bool is_tilted(u32 the_body) { return body::angles(the_body, 0) || body::angles(the_body, 2); }
 s32 radius_of(u32 the_body);               // how far it reaches along the ground
+s16 top_of(u32 the_body);                  // how high its highest place is, up is negative; 0 for a line and without a shape,
+s16 bottom_of(u32 the_body);               // and its lowest: 0 for a line, its middle without a shape
 void make_new(u32 the_body);               // a ball of no size, no one's
 void set_box(CPU* c, u32 box, u32 width, u32 height, u32 depth);
 // v turned as the body's thing is
@@ -59,6 +61,7 @@ bool pillar_touches_pillar(u32 one, u32 other);
 bool pillar_touches_box(u32 pillar, u32 box);
 bool box_touches_box(u32 one, u32 other);                           // physics_touch_boxes.cpp
 bool line_touches_ball(CPU* c, const Line& line, u32 ball);         // physics_touch_line.cpp
+Vector mistaken_way_aside(const Vector& way, const Vector& direction);   // `way` without its part along the direction, almost
 bool line_touches_pillar(CPU* c, const Line& line, u32 pillar);
 bool line_touches_box(const Line& line, u32 box, u32 write_place_at);   // where it enters the box, unless that is 0
 bool line_touches(CPU* c, const Line& line, u32 the_body, u32 write_place_at = 0);   // whatever the shape of the body is

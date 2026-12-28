@@ -472,7 +472,7 @@ bool main_loop_flip(CPU* c) {
 const u32 MNU_RUN = ra(0x800CF3BCu);       // 1 = the menus run (0 start, 2 leaving)
 const u32 SETTINGS = ra(0x8004B394u);      // s8 +120.. pad of player 1..4 (8 and up: none); the battle at +76, +100..+108
 const u32 OPTIONS = ra(0x8004A9C4u);       // namespace options
-const u32 NEXT_PICTURE = ra(0x8001BC08u);  // (0): waits for the screen to be drawn
+const u32 NEXT_VBLANK = ra(0x800205ACu);   // (0): waits for it
 const u32 RANDOM_NUMBER = ra(0x800209DCu);
 const u32 READ_MAPS = ra(0x800CE5B4u);     // (): the table of the maps to choose from, off the disc
 const u32 READ_TEXTS = ra(0x80043860u);    // (): the game's words
@@ -1328,10 +1328,11 @@ bool battle_start(CPU* c) {
     for (u32 end : {0u, 1u}) call_game(c, HEAP_MARK, end);
     for (u32 read : {READ_TEXTS, READ_MAPS}) call_game(c, read);   // the launcher shows some of both while it waits
     platform_restart_shown();                        // nothing to hide: no menu is drawn
+    platform_loading_reset();                        // the wait goes at normal pace: no picture tells that the reading is over
     for (;;) {
         if (g_quick.on && !q.resolved) quick_resolve();
         if (q.resolved && six_mixed_teams() == q.six) break;
-        call_game(c, NEXT_PICTURE);
+        call_game(c, NEXT_VBLANK);
     }
     quick_start();
     call_game(c, RANDOM_NUMBER);                     // the menus take one: the battle's begin after it

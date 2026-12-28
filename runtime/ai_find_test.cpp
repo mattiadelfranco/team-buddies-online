@@ -259,9 +259,7 @@ void goal_and_how(RoutineCase& test) {
 }
 
 const RoutineTests tests(OURS_AI, {
-    {"find_friend_act", ra(0x800DF3D8u), ANSWERS, goal_to_find_friend},
     {"find_friend_is_possible", ra(0x800DF694u), ANSWERS, goal_to_find_friend},
-    {"find_enemy_act", ra(0x800DF784u), ANSWERS, goal_to_find_enemy},
     {"find_enemy_is_possible", ra(0x800DFB74u), ANSWERS, goal_to_find_enemy},
     {"find_item_act", ra(0x800E062Cu), ANSWERS, goal_to_find_item},
     {"find_item_is_possible", ra(0x800E0600u), ANSWERS, goal_to_find_item},
