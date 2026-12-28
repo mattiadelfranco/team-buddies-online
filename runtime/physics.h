@@ -3,6 +3,7 @@
 #pragma once
 #include "game_records.h"
 #include "shots.h"   // vectors, angles, and calling a routine of the game
+#include <vector>
 
 namespace physics {
 
@@ -40,6 +41,11 @@ s32 radius_of(u32 the_body);               // how far it reaches along the groun
 inline Vector turned_like_its_thing(u32 the_body, const Vector& v) {
     return shots::turned(thing::turned, body::thing(the_body), v, {0, 0, 0});
 }
+// Whether a body holds a place: a bit for each side of the world along which the place is within it
+constexpr u32 WITHIN_X = 1, WITHIN_Y = 2, WITHIN_Z = 4;
+constexpr u32 ALONG_THE_GROUND = WITHIN_X | WITHIN_Z;
+u32 what_holds(u32 whole, u32 place, bool look_at_parts, u32 answer_of_line);
+constexpr u32 INSIDE = ALONG_THE_GROUND | WITHIN_Y;
 Line line_between(CPU* c, const Vector& from, const Vector& to);
 Line line_of(u32 the_body);                // that of a body of shape LINE
 
@@ -53,5 +59,29 @@ bool box_touches_box(u32 one, u32 other);                           // physics_t
 bool line_touches_ball(CPU* c, const Line& line, u32 ball);         // physics_touch_line.cpp
 bool line_touches_pillar(CPU* c, const Line& line, u32 pillar);
 bool line_touches_box(const Line& line, u32 box, u32 write_place_at);   // where it enters the box, unless that is 0
+bool line_touches(CPU* c, const Line& line, u32 the_body, u32 write_place_at = 0);   // whatever the shape of the body is
+bool bodies_touch(CPU* c, u32 one, u32 other);                      // physics_meet.cpp; whatever the shapes of the two are
+
+// ---- the sectors of the map, 8 x 8 squares of ground each (physics_sectors.cpp): what stands where, in a list for each kind
+struct Sectors {
+    static constexpr u32 MOST = 9;
+    u32 at[MOST];                          // -> sector
+    u32 count = 0;
+};
+u32 sector_numbered(u32 number);           // a row of the map after the other, MAP_NS of them
+u32 sector_at(const Vector& place);        // 0 off the map
+Sectors sectors_around(u32 the_sector);    // it and those next to it, a row of the map after the other
+// The sector that something moving from `place` along `way` comes to next, 0 when that is off the map or it does not move
+// along the ground. `place` is then where it comes in.
+u32 next_sector_along(Vector& place, const Vector& way);
+std::vector<u32> sectors_within(const Vector& place, s32 reach, s32 most);   // those that near a place, no more than `most`
+constexpr u32 LINES_ONLY = 9;              // the place among the kinds of the lines at which the ground ends: no thing is of this kind
+// Gives `look` each thing of these kinds (a bit each) that is in a sector
+template <class Look> void for_each_in(u32 the_sector, u32 kinds, Look look) {
+    for (u32 kind = 0; kind < sector::KINDS; kind++) {
+        if (!(kinds >> kind & 1)) continue;
+        for (u32 one = sector::first(the_sector, kind); one; one = thing::next_in_sector(one)) look(one);
+    }
+}
 
 }

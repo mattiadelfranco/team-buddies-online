@@ -1,6 +1,7 @@
 // ai_walk.cpp - what the goals share to get somewhere: which way to press the pad, whether something is near, faced or in
 // the way, and where to stand beside it (ai.h). A place is the address of a `position`; the ground is x and z.
 #include "ai.h"
+#include "physics.h"
 
 namespace ai {
 namespace {
@@ -21,16 +22,6 @@ constexpr u32 PAD_SQUARE_MIDDLE = ra(0x800E939Cu);  // pad, where to write it, w
 constexpr u32 NEAREST_CRATE = ra(0x800E4CA8u);
 constexpr u32 NEAREST_TOY = ra(0x80072C18u);
 constexpr u32 NEAREST_SCENERY = ra(0x800ABD20u);
-// two bodies, by their shapes, whether they touch
-constexpr u32 BALL_AND_BALL = ra(0x8007CC2Cu);
-constexpr u32 BALL_AND_PILLAR = ra(0x8007F7BCu);
-constexpr u32 BALL_AND_TWO = ra(0x8007D0C8u);
-constexpr u32 BALL_AND_BOX = ra(0x8007FA10u);
-constexpr u32 PILLAR_AND_PILLAR = ra(0x8007CCD0u);
-constexpr u32 PILLAR_AND_TWO = ra(0x8007FCB8u);
-constexpr u32 PILLAR_AND_BOX = ra(0x8007DFC0u);
-constexpr u32 TWO_AND_BOX = ra(0x8007D318u);
-constexpr u32 BOX_AND_BOX = ra(0x8007E664u);
 }
 
 constexpr u32 SINE_AND_COSINE = ra(0x80014E9Cu);    // for each angle two s16, 4096 = 1
@@ -347,47 +338,13 @@ s32 share_ahead(u32 its_vehicle, u32 way) {
     return no_more_than_one(dot(flat_at(way), direction_at(heading_of(its_vehicle))) >> 12);
 }
 
-namespace {
-
-// The game's routine that says whether a body of the first shape touches one of the second, 0: they never do. Shape 2
-// has no name of its own: nothing is known to have it.
-u32 touch_routine(u32 first, u32 second) {
-    const u32 SHAPE_TWO = 2;
-    switch (first) {
-    case body::BALL:
-        if (second == body::BALL) return routine::BALL_AND_BALL;
-        if (second == body::PILLAR) return routine::BALL_AND_PILLAR;
-        if (second == SHAPE_TWO) return routine::BALL_AND_TWO;
-        return second == body::BOX ? routine::BALL_AND_BOX : 0;
-    case body::PILLAR:
-        if (second == body::BALL) return routine::BALL_AND_PILLAR;
-        if (second == body::PILLAR) return routine::PILLAR_AND_PILLAR;
-        if (second == SHAPE_TWO) return routine::PILLAR_AND_TWO;
-        return second == body::BOX ? routine::PILLAR_AND_BOX : 0;
-    case SHAPE_TWO:
-        if (second == body::BALL) return routine::BALL_AND_TWO;
-        if (second == body::PILLAR) return routine::PILLAR_AND_TWO;
-        return second == body::BOX ? routine::TWO_AND_BOX : 0;
-    case body::BOX:
-        if (second == body::BALL) return routine::BALL_AND_BOX;
-        if (second == body::PILLAR) return routine::PILLAR_AND_BOX;
-        if (second == SHAPE_TWO) return routine::TWO_AND_BOX;
-        return second == body::BOX ? routine::BOX_AND_BOX : 0;
-    default: return 0;
-    }
-}
-
-} // namespace
-
 // GAME 800D1BE0: whether a body would touch another if it were at this place
 bool would_touch_body(CPU* c, u32 moved, u32 other, u32 place) {
-    const u32 touch = touch_routine(body::shape(moved), body::shape(other));
-    if (!touch) return false;
     const u32 its_place = moved + body::POSITION;
     const u32 first_half = position::first_half(its_place);
     const u32 second_half = position::second_half(its_place);
     copy_place(its_place, place);
-    const bool touches = call(c, touch, moved, other) != 0;
+    const bool touches = physics::bodies_touch(c, moved, other);
     position::first_half.set(its_place, first_half);
     position::second_half.set(its_place, second_half);
     return touches;

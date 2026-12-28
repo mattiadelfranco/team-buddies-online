@@ -17,15 +17,14 @@ constexpr u32 HEALTH_PERCENT = ra(0x80076914u);     // thing: its health, in hun
 constexpr u32 BASE_UNDER_CRATE = ra(0x800E91B0u);   // crate: the base whose pad it lies on, 0 none
 constexpr u32 AREAS_AT = ra(0x800EC824u);           // place, where to list them: how many areas it lies in
 constexpr u32 TREASURED_UNIT = ra(0x8007A74Cu);     // team: the unit it has to bring home or to guard, 0 none
-constexpr u32 BODY_LOAD = ra(0x8006EC58u);          // body, 1: a number the physics keeps for what lies on it
-constexpr u32 BODIES_AROUND = ra(0x8006C948u);      // body, where to list them: how many bodies are near it
-constexpr u32 BODY_CROWDING = ra(0x8006E73Cu);      // body: how much is around it
+constexpr u32 THINGS_IN_SECTOR = ra(0x8006EC58u);   // sector, kind: how many things of that kind are in it
+constexpr u32 SECTORS_AROUND = ra(0x8006C948u);     // sector, where to list them: how many, it and those next to it
+constexpr u32 SCENERY_AROUND = ra(0x8006E73Cu);     // sector: how much of the scenery in it and next to it counts
 constexpr u32 AREA_LETS_IN = ra(0x800ECE48u);       // area, type of unit: 1 if that type may be in it
 constexpr u32 SEAT_OF = ra(0x800F3170u);            // vehicle, unit: the seat it is in, -1 none
 constexpr u32 VEHICLE_CARRIES = ra(0x80102EC8u);    // vehicle: what it carries of its own, 0 nothing
 constexpr u32 EMPTY_SEATS = ra(0x800F5B70u);        // vehicle: how many
 constexpr u32 PAD_CRATES = ra(0x800E9CA0u);         // base: how many crates lie on its pad
-constexpr u32 NEAREST_UNIT_OF = ra(0x8007A490u);    // unit, teams, their list, kind: the nearest unit of those teams
 constexpr u32 FIRST_UNIT = ra(0x800E3960u);         // the first unit of the battle, 0 none
 constexpr u32 NEXT_UNIT = ra(0x800E3E54u);          // unit: the one after it, the first again after the last
 constexpr u32 FREE_CRATES = ra(0x800E4F14u);        // how many crates lie on no pad and in no hands
@@ -189,26 +188,22 @@ Answer ground_kind(const Asker& me) { return unit::ground(me.unit()) & 31; }
 // GAME 800CBB1C
 Answer half_848(const Asker& me) { return unit::gait_number(me.unit()); }
 
-// ENG 8006EC58: a number the physics keeps for a body, for the whole of it (0) or for what lies on it (1)
-u32 load_on(const Asker& me, u32 body) {
-    const u32 WHAT_LIES_ON_IT = 1;
-    return call(me.c, routine::BODY_LOAD, body, WHAT_LIES_ON_IT);
-}
+u32 crates_in(const Asker& me, u32 the_sector) { return call(me.c, routine::THINGS_IN_SECTOR, the_sector, KIND_CRATE); }
 
-// GAME 800CA054
-Answer load(const Asker& me) { return load_on(me, unit::physics(me.unit())); }
+// GAME 800CA054: how many crates are in its sector of the map
+Answer crates_near(const Asker& me) { return crates_in(me, thing::sector(me.unit())); }
 
-// GAME 800CA090: the same of all the bodies near its own (ENG 8006C948 lists them)
-Answer load_around(const Asker& me) {
-    const StackRoom bodies(me.c, 64);
-    const u32 count = call(me.c, routine::BODIES_AROUND, unit::physics(me.unit()), bodies.address());
+// GAME 800CA090: the same, with the sectors next to it
+Answer crates_around(const Asker& me) {
+    const StackRoom sectors(me.c, 64);
+    const u32 count = call(me.c, routine::SECTORS_AROUND, thing::sector(me.unit()), sectors.address());
     u32 sum = 0;
-    for (u32 i = 0; i < count; i++) sum += load_on(me, word_at(bodies.address(), i));
+    for (u32 i = 0; i < count; i++) sum += crates_in(me, word_at(sectors.address(), i));
     return sum;
 }
 
-// GAME 800CBCB4 (ENG 8006E73C): how much is around its body
-Answer crowding(const Asker& me) { return call(me.c, routine::BODY_CROWDING, unit::physics(me.unit())); }
+// GAME 800CBCB4: how much scenery is around it, of that which counts
+Answer scenery_around(const Asker& me) { return call(me.c, routine::SCENERY_AROUND, thing::sector(me.unit())); }
 
 // GAME 800CA6A4: whether it is its team's captain. In a team without one, the first that asks becomes it.
 Answer is_captain(const Asker& me) {
@@ -506,11 +501,10 @@ Answer enemy_of_own_team(const Asker& me) {
 
 // GAME 800C9F54 (ENG 8007A490): the nearest unit of the teams against its own
 Answer nearest_enemy_distance(const Asker& me) {
-    const u32 ANY_KIND = ~0u;
     const u32 its_team = me.team();
     const u32 enemies = its_team + team::ENEMIES;
     const u32 in_use = its_team + team::ENEMY_LIST;
-    const u32 nearest = call(me.c, routine::NEAREST_UNIT_OF, me.unit(), enemies, in_use, ANY_KIND);
+    const u32 nearest = nearest_of_teams(me.c, me.unit(), enemies, in_use, ANY_SORT);
     return nearest ? distance_squared(measured_from(me.unit()), nearest + unit::POSITION) : 0;
 }
 
@@ -792,8 +786,8 @@ constexpr Question k_questions[] = {
     {ra(0x800C9EE0u), base_distance},
     {ra(0x800C9F54u), nearest_enemy_distance},
     {ra(0x800C9FF0u), has_ammo_for_a_shot},
-    {ra(0x800CA054u), load},
-    {ra(0x800CA090u), load_around},
+    {ra(0x800CA054u), crates_near},
+    {ra(0x800CA090u), crates_around},
     {ra(0x800CA124u), time_since_hurt},
     {ra(0x800CA15Cu), word_564},
     {ra(0x800CA188u), attacker_distance},
@@ -868,7 +862,7 @@ constexpr Question k_questions[] = {
     {ra(0x800CBB7Cu), warmth},
     {ra(0x800CBBFCu), ground_kind},
     {ra(0x800CBC28u), enemy_warmth},
-    {ra(0x800CBCB4u), crowding},
+    {ra(0x800CBCB4u), scenery_around},
     {ra(0x800CBCF0u), vehicle_company},
     {ra(0x800CBD84u), in_area_for_its_type},
     {ra(0x800CBE58u), vehicle_time_left},

@@ -8,7 +8,6 @@ namespace {
 namespace routine {
 // the game's routines these call: what each takes, and what it answers
 constexpr u32 SECTORS_AROUND = ra(0x8006C948u);     // sector, where to list them: how many
-constexpr u32 PICK_NEXT_ITEM = ra(0x80079BB8u);     // team, unit: from what the team builds to what comes after it
 constexpr u32 BUILD_FREELY = ra(0x80079CC0u);       // team, 1: anything may be put together, 0: only what was picked
 constexpr u32 GROUND_KIND = ra(0x800AC6C4u);        // place: the kind of ground there, with flags above it
 constexpr u32 PAD_OF_CRATE = ra(0x800E91B0u);       // crate: the pad it stands on, 0 none
@@ -66,7 +65,7 @@ void choose_what_to_build(CPU* c, u32 of_goal) {
     switch (order) {
     case BUILD_NOTHING: case BUILD_1: case BUILD_2: case BUILD_3: case BUILD_6: case BUILD_7: case BUILD_11:
         return build(c, of_team, buddy, item_of(order));
-    case BUILD_NEXT: call(c, routine::PICK_NEXT_ITEM, of_team, buddy); break;
+    case BUILD_NEXT: build_next_item(c, of_team, buddy); break;
     case BUILD_ANYTHING: call(c, routine::BUILD_FREELY, of_team, FREELY); break;
     case BUILD_WHAT_WAS_PICKED: call(c, routine::BUILD_FREELY, of_team, AS_PICKED); break;
     case BUILD_IT_IN_BLUE: build_in_blue(c, of_team); break;

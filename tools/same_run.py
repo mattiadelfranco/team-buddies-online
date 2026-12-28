@@ -27,7 +27,7 @@ A difference gone again within --lasting steps is counted and not held against t
 vblank count); one that stays is. Then both battles run once more to that step and the addresses that differ are
 printed.
 Ends with 0 when the battles are the same, 1 when they are not, 2 when a run failed or the game refused to begin the
-battle (its log says "not started"). The folder of the runs is kept
+battle or began it on another map (its log says "not started" or "no custom level"). The folder of the runs is kept
 with --keep, in a temporary place otherwise.
 """
 import argparse, os, random, shutil, struct, subprocess, sys, tempfile
@@ -159,11 +159,12 @@ def parse_skip(words):
 
 def not_started(log):
     """The line of a run's log that says the game refused to begin the battle (a weapon set with the HD graphics off, for
-    one), or None. Such a run still ends well and leaves a few steps behind, the same on both sides."""
+    one), or that it did not find the custom level asked for and took its first map, or None. Such a run
+    still ends well and leaves its steps behind, the same on both sides."""
     try:
         with open(log, errors="replace") as f:
             for line in f:
-                if line.rstrip().endswith(": not started"):
+                if line.rstrip().endswith(": not started") or ": no custom level " in line:
                     return line.strip()
     except OSError:
         pass

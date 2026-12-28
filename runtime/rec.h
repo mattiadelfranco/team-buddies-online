@@ -504,6 +504,18 @@ REC_API u32 ai_others_take_item_act(CPU* c);
 REC_API u32 ai_others_take_vehicle_act(CPU* c);
 REC_API u32 ai_others_take_163_act(CPU* c);
 REC_API u32 ai_others_take_thing_248_act(CPU* c);
+REC_API void ai_load_states(CPU* c);
+REC_API void ai_load_senses(CPU* c);
+REC_API u32 ai_load_senses_of_time(CPU* c);
+REC_API void ai_set_question(CPU* c);
+REC_API void ai_load_orders(CPU* c);
+REC_API u32 ai_nearest_of_all(CPU* c);
+REC_API u32 ai_nearest_of_teams(CPU* c);
+REC_API u32 ai_nearest_of_row(CPU* c);
+REC_API u32 ai_nearest_treasured(CPU* c);
+REC_API u32 ai_empty_square(CPU* c);
+REC_API void ai_choose_square(CPU* c);
+REC_API void ai_build_next_item(CPU* c);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // (recomp/weapons.inc, runtime/weapons_*.cpp)
@@ -571,6 +583,13 @@ REC_API void stop_shooting(CPU* c);
 REC_API void step_weapons(CPU* c);
 REC_API void step_sounds(CPU* c);
 REC_API void sound_of_turning(CPU* c);
+// vehicles_step.cpp
+REC_API u32 step(CPU* c);
+REC_API void blow_up(CPU* c);
+REC_API void set_length_to_one(CPU* c);
+REC_API void smoke(CPU* c);
+REC_API void is_hit(CPU* c);
+REC_API void sound_of_engine(CPU* c);
 }
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
@@ -640,6 +659,7 @@ REC_API bool battle_chatter(CPU* c);
 REC_API bool battle_last_meeting(CPU* c);
 REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp
 REC_API bool battle_load(CPU* c);            // battle_load.cpp
+REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
 
@@ -673,6 +693,29 @@ REC_API u32 pillar_and_line(CPU* c);
 REC_API u32 line_and_box(CPU* c);
 REC_API u32 box_and_box(CPU* c);
 REC_API u32 line_meets_body(CPU* c);
+REC_API void sectors_begin(CPU* c);
+REC_API u32 sector_of_place(CPU* c);
+REC_API u32 sector_nearest(CPU* c);
+REC_API u32 crate_at_place(CPU* c);
+REC_API u32 item_at_place(CPU* c);
+REC_API u32 sector_list_around(CPU* c);
+REC_API void sector_ahead(CPU* c);
+REC_API u32 sector_list_within(CPU* c);
+REC_API u32 scenery_around(CPU* c);
+REC_API void sector_add_line(CPU* c);
+REC_API void sector_add(CPU* c);
+REC_API void sector_remove(CPU* c);
+REC_API u32 sector_count(CPU* c);
+REC_API void thing_change_sector(CPU* c);
+REC_API void thing_change_to_nearest_sector(CPU* c);
+REC_API u32 things_touched(CPU* c);
+REC_API u32 bodies_touched(CPU* c);
+REC_API u32 pairs_touched(CPU* c);
+REC_API u32 things_at_place(CPU* c);
+REC_API u32 thing_on_line(CPU* c);
+REC_API u32 first_on_way(CPU* c);
+REC_API void ground_ends_on_way(CPU* c);
+REC_API u32 thing_in_sight(CPU* c);
 }
 
 // OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)
@@ -1188,16 +1231,20 @@ REC_API void six_unit();
 REC_API bool six_not_over(CPU* c);
 // hud_source.cpp: the battle HUD's routines, hooked at entry (a0) and just before they return (recomp/region_*.inc),
 // and the text a number of it was formatted into
-enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER, HUD_SRC_MARK, HUD_SRC_RADAR, HUD_SRC_MAP, HUD_SRC_SCORES, HUD_SRC_ZONES, HUD_SRC_BARS, HUD_SRC_PAGE };
+enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER, HUD_SRC_MARK, HUD_SRC_RADAR, HUD_SRC_MAP, HUD_SRC_SCORES, HUD_SRC_ZONES, HUD_SRC_BARS, HUD_SRC_WORD, HUD_SRC_PAGE };
 REC_API void hud_src_enter(int src, u32 a0);
 REC_API void hud_src_leave(int src);
 REC_API void hud_src_text(u32 str);
-// hud_views.cpp: a view begins, with its camera and its player's view record (0 none); a mark on the round
-// radar; the map of 3 or 4 views begins, a mark on it
+// hud_views.cpp: a view begins, with its camera and its player's view record (0 none)
 REC_API void hud_src_view(u32 picture, u32 camera, u32 view);
-REC_API void hud_src_radar_mark(CPU* c);
-REC_API void hud_src_zone(u32 colour, u32 sprite); // Domination: the marker of a zone
-// hd_words.cpp: a routine that writes in a battle begins (HD_AT_*), HD_AT_VIEW with the view; its texts, numbers, big word
+// the same file: the game comes to its radar, its map of three or four views, its scores and its signs of Domination's
+// zones, and the port reads from the records what is to be seen there. True: the game has nothing to draw
+REC_API bool hud_radar(CPU* c);
+REC_API bool hud_map(CPU* c);
+REC_API bool hud_scores(CPU* c);
+REC_API bool hud_zones(CPU* c);
+REC_API bool hud_zones_of_view(CPU* c);
+// hd_words.cpp: a routine that writes in a battle begins (HD_AT_*), HD_AT_VIEW with the view; its texts and numbers
 enum { HD_AT_NONE, HD_AT_VIEW, HD_AT_SCREEN };
 REC_API void hd_word_place(int at, u32 view);
 REC_API void hd_word_view_end(CPU* c);
@@ -1211,9 +1258,6 @@ REC_API void hd_word_text(CPU* c, u32 pad);
 REC_API void hd_word_text_end(u32 pos);
 REC_API void hd_word_number(CPU* c);
 REC_API void hd_word_number_end();
-REC_API void hd_word_table(u32 a_view); // the table of a battle's results in the view being drawn, up to its end
-REC_API void hd_word_table_end();
-REC_API void hd_word_big(u32 state, u32 packet, u32 height);
 // hd_front.cpp: a frame of the menus begins and ends; a picture, a wide one, a bar, a line of text
 REC_API void hd_front_begin();
 REC_API void hd_front_end();
@@ -1239,9 +1283,7 @@ REC_API void hd_page_medal_end();
 REC_API void hd_load_begin(int map, bool mission = false);
 REC_API void hd_load_bar(int target);
 REC_API void hd_load_end(CPU* c, u32 vsync); // vsync: the game's VSync
-REC_API void hud_src_map();
 REC_API void hud_src_bar(CPU* c); // a mission's health bar
-REC_API void hud_src_map_mark(CPU* c);
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
 REC_API void hd_src_view();
 REC_API void hd_src_view_end(CPU* c);
@@ -1446,6 +1488,7 @@ const u32 MORE_TOYS = PORT_RAM + 0x75000, BATTLE_LIST = PORT_RAM + 0x75200;   //
 const u32 MORE_BLOCKS = PORT_RAM + 0x75400, MEMORY_BLOCKS = 512;   // the blocks of the game's memory past its list of 150, 16 bytes each
 REC_API u32 battle_toys_more();        // how many places the list has after the game's 18
 REC_API u32 battle_toy(u32 address);        // where a place of the list is, from its address after the game's own ones
+u32 toy_built_by(u32 item);            // the record of the toy that a pile of the kind `item` (from 1) builds in this battle, 0 none
 REC_API void battle_toys_clear();      // the battle's toys were read: none of these yet
 bool battle_toys_add(u32 toy);         // one more place; false: there are 64
 void battle_toys_drop();               // ... and the last one added goes
@@ -1479,9 +1522,6 @@ REC_API int rt_language();
 // online TEAM SELECT (online_menu.cpp), from the recompiler's entry hooks: the stars, and what makes way for six panels
 REC_API bool online_no_stars();
 REC_API bool online_ts_hide(u32 ra);
-// online, the radar without the other players' units (online_view.cpp), from the recompiler's hooks
-REC_API void online_radar_mark(u32 ra, u32 pos);
-REC_API void online_radar_mark_end();
 
 // ------------------------------------------------------------------ control flow
 REC_API void rt_call(CPU* c, u32 addr);                 // indirect / cross-overlay call

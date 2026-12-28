@@ -84,7 +84,7 @@ std::vector<MemoryPart> battle_memory() {
     u32 from = BY_THE_GAME.from;
     for (const Range& machine : machine_ranges()) {
         add(parts, from, machine.from);
-        from = machine.to;
+        from = std::max(from, machine.to);
     }
     add(parts, from, BY_THE_GAME.to);
     add(parts, STACK_AND_PORT.from, STACK_AND_PORT.to);

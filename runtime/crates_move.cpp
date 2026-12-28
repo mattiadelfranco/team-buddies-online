@@ -8,6 +8,7 @@
 // The port's changes to the game's own routines that are part of these: maps larger than the game's (map_size.inc), and
 // on a custom level's pads of 3 x 3 squares, piles three squares wide, which a crate can come down on (big_pad.cpp).
 #include "crates.h"
+#include "physics.h"
 #include "psx.h"
 #include <algorithm>
 #include <cstdlib>
@@ -179,30 +180,6 @@ void stay_behind(u32 crate, u32 vehicle, Vector hook) {
     crate::z.set(crate, (s16)(crate::z(crate) - (-(back * ahead.cosine) >> 12)));
 }
 
-// The routine that tells whether two bodies touch, for each two shapes. Shape 2 is one that crates never have.
-bool bodies_touch(CPU* c, u32 first, u32 other) {
-    const u32 shapes = 4;
-    const u32 ball_and_ball = ra(0x8007CC2Cu);
-    const u32 ball_and_pillar = ra(0x8007F7BCu);
-    const u32 ball_and_two = ra(0x8007D0C8u);
-    const u32 ball_and_box = ra(0x8007FA10u);
-    const u32 pillar_and_pillar = ra(0x8007CCD0u);
-    const u32 pillar_and_two = ra(0x8007FCB8u);
-    const u32 pillar_and_box = ra(0x8007DFC0u);
-    const u32 two_and_box = ra(0x8007D318u);
-    const u32 box_and_box = ra(0x8007E664u);
-    const u32 routines[shapes][shapes] = {
-        {ball_and_ball, ball_and_pillar, ball_and_two, ball_and_box},
-        {ball_and_pillar, pillar_and_pillar, pillar_and_two, pillar_and_box},
-        {ball_and_two, pillar_and_two, 0, two_and_box},
-        {ball_and_box, pillar_and_box, two_and_box, box_and_box}};
-    const u32 shape = body::shape(first);
-    const u32 other_shape = body::shape(other);
-    if (shape >= shapes || other_shape >= shapes) return false;
-    const u32 routine = routines[shape][other_shape];
-    return routine && call_game(c, routine, first, other);
-}
-
 // The crate stops when it moves into another one of the row.
 void stop_at(CPU* c, u32 crate, u32 other) {
     const u32 body = crate + crate::BODY;
@@ -213,7 +190,7 @@ void stop_at(CPU* c, u32 crate, u32 other) {
     const s32 speed_x = crate::speed_x(crate) - crate::speed_x(other);
     const s32 speed_z = crate::speed_z(crate) - crate::speed_z(other);
     const bool comes_nearer = (s32)((u32)product(speed_x, away.sine) + (u32)product(speed_z, away.cosine)) < 0;
-    if (!comes_nearer || !bodies_touch(c, body, other_body)) return;
+    if (!comes_nearer || !physics::bodies_touch(c, body, other_body)) return;
     crate::speed_x.set(crate, 0);
     crate::speed_z.set(crate, 0);
 }

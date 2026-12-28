@@ -211,8 +211,9 @@ bool line_touches_pillar(CPU* c, const Line& line, u32 pillar) {
     // where it passes the axis, seen along the axis. The game compares with the length of the line, not with that part of it
     const s32 ahead = -along_axis(start, across_direction);
     if (ahead < 0 || ahead > line.length) return false;
-    const s32 aside = along_axis(start, shots::square(across_direction, axis));
-    return abs(aside) <= radius;
+    // for an upright pillar the game measures to the other side: one that is just as far as the radius is then rounded otherwise
+    const Vector to_side = is_tilted(pillar) ? shots::square(across_direction, axis) : Vector{-across_direction.z, 0, across_direction.x};
+    return abs(along_axis(start, to_side)) <= radius;
 }
 
 // ENG 8007D318
@@ -232,6 +233,15 @@ bool line_touches_box(const Line& line, u32 box, u32 write_place_at) {
     if (!hit) return false;
     if (write_place_at) shots::write_vector(write_place_at, place_in_world(box, *hit));
     return true;
+}
+
+bool line_touches(CPU* c, const Line& line, u32 the_body, u32 write_place_at) {
+    switch (body::shape(the_body)) {
+    case body::BALL:   return line_touches_ball(c, line, the_body);
+    case body::PILLAR: return line_touches_pillar(c, line, the_body);
+    case body::BOX:    return line_touches_box(line, the_body, write_place_at);
+    default:           return false;
+    }
 }
 
 // ---------------------------------------------------------------- the game's routines
@@ -254,15 +264,8 @@ u32 line_and_box(CPU* c) {
 // ENG 80080DE0 (body, -> where a line begins, -> where it ends, where to write the place at which it enters a box, or 0):
 // -> 1 if the line touches the body. Only a box writes the place
 u32 line_meets_body(CPU* c) {
-    const u32 the_body = c->r[4];
-    const u32 write_place_at = c->r[7];
     const Line line = line_between(c, shots::vector_at(c->r[5]), shots::vector_at(c->r[6]));
-    switch (body::shape(the_body)) {
-    case body::BALL:   return line_touches_ball(c, line, the_body);
-    case body::PILLAR: return line_touches_pillar(c, line, the_body);
-    case body::BOX:    return line_touches_box(line, the_body, write_place_at);
-    default:           return 0;
-    }
+    return line_touches(c, line, c->r[4], c->r[7]);
 }
 
 }  // namespace physics
