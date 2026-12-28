@@ -447,14 +447,18 @@ inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
 // a model: the shape of what is drawn, before it is turned and put in its place
 namespace model {
 inline constexpr Field<u32> mesh{36};             // -> its mesh
+inline constexpr Fields<u32> meshes{36, 2};       // the same, and that of scenery that is switched off
 }
 namespace mesh {
 inline constexpr Field<s16> part_count{2};
 inline constexpr Field<u32> parts{8};             // -> its parts, one for each bone
+inline constexpr Fields<s16> most{52, 3};         // the furthest the whole goes along x, y and z,
+inline constexpr Fields<s16> least{60, 3};        // and the least far
 }
 namespace mesh_part {
 inline constexpr u32 SIZE = 116;
 inline constexpr Fields<s16> middle{8, 3};        // in the bone's own axes
+inline constexpr Field<u16> half_50{50};          // 0 for a part that never stands for a shape of the body
 inline constexpr Fields<s16> most{52, 3};         // the furthest it goes along x, y and z,
 inline constexpr Fields<s16> least{60, 3};        // and the least far
 inline constexpr u32 NAME = 84;                   // where the name of its bone begins, letters up to a 0
