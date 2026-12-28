@@ -478,11 +478,13 @@ inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
 }
 // a model: the shape of what is drawn, before it is turned and put in its place
 namespace model {
+inline constexpr u32 NAME = 0;                    // where its name begins, letters up to a 0. What a thing of the scenery is goes by it
 inline constexpr Field<u16> mesh_count{32};       // scenery has more than one: whole and wrecked
 inline constexpr Field<u32> mesh{36};             // -> its mesh, the first one,
 inline u32 mesh_at(u32 a_model, u32 number) { return mem_read32(mesh.at(a_model) + number * 4); }   // -> any of them
 }
 namespace mesh {
+inline constexpr u32 MIDDLE = 44;                 // where the middle of the whole begins, a position
 inline constexpr Field<s16> part_count{2};
 inline constexpr Field<u16> radius{4};            // of the ball round the whole, by which a view leaves it out
 inline constexpr Field<u32> parts{8};             // -> its parts, one for each bone
@@ -649,40 +651,85 @@ inline constexpr Field<u16> half_176{124}, model{126};
 // ------------------------------------------------------------------ a piece of scenery
 // A house, a tree, a team's base
 namespace scenery {
-inline constexpr Field<u32> flags{184};
-inline constexpr u32 BASE = 0x01;                 // a team's base
-inline constexpr u32 SLOPING = 0x06;              // either: its top is a slope that pushes off who stands on it
-inline constexpr u32 BASE_SIGN = 0x10;            // what stands by a base and shows its team's colour
-inline constexpr u32 NO_TEAM_COLOUR = 0x4400;     // either: a base that does not show it
-inline constexpr u32 NO_TARGET = 0xB0;            // any of these: nobody aims at it
-inline constexpr u32 SWITCHED_OFF = 0x20;         // of those: a rule of the level did it; a blow that spares scenery spares it too
-inline constexpr u32 GRAVESTONE = 0x80;           // of NO_TARGET too
-inline constexpr u32 FALLS = 0x100;                // it is on its way down
-inline constexpr u32 HAS_TURRETS = 0x400;         // on the map of three teams
-inline constexpr u32 ON_SHARED_MAP = 0x10000;     // the map of three or four views shows it, like a base
-inline constexpr Field<u16> tilt{16};             // it is turned by about the axis along x: half a turn, it lies on its other side,
-inline constexpr Field<s16> height_turned{154};   // and then stands so much higher
-inline constexpr Field<u32> base{188};            // -> the base it is part of, 0 none
-inline constexpr Fields<s16> lean{214, 2};         // how a blow has pushed it over, along x and z
-inline constexpr Field<u32> type{224};            // -> its type (scenery_type)
-inline constexpr u32 BOSS_IS_AFTER_IT = 0x4000;   // a word is said when it is lost, in the mission with vehicle::BOSS
-inline constexpr Field<u32> link{0};
-inline constexpr u32 GONE = ~0u;                  // in link: it is no more
 inline constexpr u32 SIZE = 244;
-inline constexpr Field<u32> state{80};            // as a unit's body_flags
-inline constexpr u32 SQUASHED = 0x20000;
-inline constexpr Field<s16> stretched{212};       // how much higher than at rest it is drawn, of 4096, and as much less wide and deep
-inline constexpr Field<s16> half_218{218};        // cleared when the boss treads on it, nothing is known to read it
-inline constexpr Field<s16> shown_colour{70};     // the colour of a team, on what shows one
+inline constexpr u32 GRAVESTONES = 10;             // so many places after the level's own scenery are for them
+inline constexpr Field<s16> smoke_steps{14};       // a wreck: for how many steps it still smokes
+inline constexpr Field<u16> tilt{16};              // it is turned by about the axis along x: half a turn, it lies on its other side,
+inline constexpr Field<s16> height_turned{154};    // and then stands so much higher
+inline constexpr Field<s16> speed_y{54};           // how fast it falls
+inline constexpr Field<s16> shown_colour{70};      // the colour of a team, on what shows one
 inline constexpr Field<s16> own_colour{72};
+inline constexpr Field<u32> flags{184};
+inline constexpr u32 BASE = 0x01;                  // a team's base
+inline constexpr u32 SLOPING = 0x06;               // either: its top is a slope that pushes off who stands on it
+inline constexpr u32 LEANS_ALONG_X = 0x02, LEANS_ALONG_Z = 0x04;   // the two of SLOPING: a blow has set it swinging
+inline constexpr u32 BASE_SIGN = 0x10;             // what stands by a base and shows its team's colour
+inline constexpr u32 WRECKED = 0x20;               // broken: its second mesh is drawn, and a blow that spares scenery spares it
+                                                   // too. A rule of the level can also do it, to a lantern: it is off
+inline constexpr u32 GRAVESTONE = 0x80;            // it came down where a unit died (terrain::drop_gravestone)
+inline constexpr u32 NO_TARGET = 0xB0;             // any of the last three: nobody aims at it
+inline constexpr u32 FALLS = 0x100;
+inline constexpr u32 SHOWS_COLOUR = 0x200;         // its picture is in shown_colour's
+inline constexpr u32 HANGAR = 0x400;               // a base that builds units of its own, as long as it stands
+inline constexpr u32 BODY_OF_PARTS = 0x800;        // its body is as its model says, part by part
+inline constexpr u32 STIFF = 0x1000;               // a blow does not set it swinging
+inline constexpr u32 BLINKS = 0x2000;              // a beacon: it blinks when a unit is sent to it
+inline constexpr u32 CHARGER = 0x4000;             // a base that stands for those of all the teams the computer plays
+inline constexpr u32 NO_TEAM_COLOUR = HANGAR | CHARGER;   // either: a base that does not show it
+inline constexpr u32 GENERATOR = 0x8000;           // it breaks with the noise of a base
+inline constexpr u32 ON_SHARED_MAP = 0x10000;      // a goal: nothing hurts it, and the map of three or four views shows it, like a base
+inline constexpr u32 SORT_13 = 0x20000;            // it answers so to what sort of thing it is; from its type (scenery_type)
+inline constexpr u32 FROM_TYPE_200 = 0x40000;      // from its type too; nothing in these routines looks at it
+inline constexpr u32 SQUASHED = 0x20000;           // this one is of thing::body_flags: something trod on it, and it springs back
+inline constexpr Field<u32> base{188};             // -> the pad of the base it is, or stands by, 0 none
+inline constexpr Field<u32> inhabitant{192};       // -> the unit inside, 0 no one
+inline constexpr Field<u32> attacker{196};         // -> the team that hurt it last, to be told of when it breaks
+inline constexpr Field<u32> previous_moving{200}, next_moving{204};   // -> its neighbours in the chain of what moves, 0 none
+inline constexpr u32 AXES = 3;                     // along x, along z, and
+inline constexpr u32 STRETCHED = 2;                // how much higher than at rest it is, and as much less wide and deep
+inline constexpr Fields<s16> bend{208, AXES};      // how far it is out of shape now, 4096: as far as it is high,
+inline constexpr Fields<s16> lean{214, AXES};      // and how fast that changes: how a blow has pushed it over
+inline constexpr Field<u16> blink_steps{220};
+inline constexpr Field<u16> hidden_crates{222};    // that come out when it breaks
+inline constexpr Field<u32> type{224};             // -> its type (scenery_type)
+// Of a hangar. Its shutter opens for the crates that come down through it, and its door for the units it has made of them
+inline constexpr Fields<u8> shutter_parts{228, 2}, door_parts{230, 2};   // which parts of its model those are
+inline constexpr Field<u32> falling_pile{232};     // -> the crates that are coming down, 0 none
+inline constexpr Field<u16> last_pile{238};        // the battle's clock when the last ones came in
+inline constexpr Field<u16> door_open{240}, shutter_open{242};
 }
+// a type of scenery, a row of the level's STATICS.BIN
 namespace scenery_type {
-inline constexpr Field<u32> number{4};
+inline constexpr u32 SIZE = 72;
+inline constexpr Field<u32> row{0};
+inline constexpr Field<u32> number{4};             // the life it starts with; the lessons tell the types apart by it
 inline constexpr Field<u32> flags{8};
-inline constexpr u32 PRICKS = 0x01;               // a unit pumped up to the full bursts on it
-inline constexpr u32 UNKNOWN_08 = 0x08;           // a blow that spares scenery does not spare this
-inline constexpr u32 UNHARMED = 0x20;             // nothing hurts it
-inline constexpr u32 COUNTED = 0x40;              // the computer counts it when it asks how much stands around it
+inline constexpr u32 PRICKS = 0x01;                // a unit pumped up to the full bursts on it
+inline constexpr u32 HURT_BY_WARMTH = 0x06;        // any of these: only what is warmer or colder than the place hurts it, and
+inline constexpr u32 HURT_BY_HEAT = 0x04;          // without this only what is colder
+inline constexpr u32 SHEDS_LEAVES = 0x08;          // when it is hit; and a blow that spares scenery does not spare it
+inline constexpr u32 UNHARMED = 0x20;              // nothing hurts it
+inline constexpr u32 COUNTED = 0x40;               // the computer counts it when it asks how much stands around it
+inline constexpr u32 FLAG_200 = 0x200, SORT_13 = 0x400;   // what is of this type has scenery::FROM_TYPE_200, SORT_13
+inline constexpr Field<u32> points{12};            // what it answers when the game asks what it is worth
+inline constexpr Field<u32> gives_chance{16};      // of 4096, that it leaves its gifts behind
+inline constexpr Field<u32> gift_count{20};
+inline constexpr u32 GIFTS = 24, GIFT_BYTES = 8;   // where they begin: each
+inline u32 gift(u32 type, u32 number) { return type + GIFTS + number * GIFT_BYTES; }
+inline constexpr Field<u32> blast{64};             // how big a cloud it breaks in
+inline constexpr Field<u32> word_68{68};
+}
+namespace scenery_gift {
+inline constexpr Field<u32> toy{0};                // -> what it is (toy)
+inline constexpr Field<u32> how_many{4};
+}
+// those rows as the file has them
+namespace scenery_file {
+inline constexpr Field<u32> count{4};
+inline constexpr u32 ROWS = 12, ROW_BYTES = 64, GIFT_BYTES = 8;   // after the last row the gifts of all of them
+inline constexpr Field<u32> flags{32}, life{36}, points{40}, gift_count{44}, first_gift{48}, gives_chance{52}, word_68{56}, blast{60};
+inline constexpr Field<u16> toy_row{0};            // of a gift: which of all the toys, and how many
+inline constexpr Field<u32> how_many{4};
 }
 
 // a vehicle or turret that the level places
@@ -1763,6 +1810,46 @@ inline constexpr Field<s32> ground{44};           // the ground's height where i
 namespace spark_effect {
 inline constexpr Field<u32> landed{40};
 inline constexpr Field<s32> ground{44};           // the ground's height under it, as far as it looked
+}
+// The effects that go with a thing (marks.h). A puff of breath or of dust:
+namespace puff {
+inline constexpr Field<u16> steps{32};
+inline constexpr Field<s16> aside{34}, up{36};    // how far from whom it is of
+inline constexpr Field<s16> speed_aside{38}, speed_up{40};
+inline constexpr Field<u16> grows{42};            // by so much a step
+inline constexpr Field<u32> whom{44};             // -> a thing
+}
+// a star around someone's head
+namespace star {
+inline constexpr Field<u16> steps{32};
+inline constexpr Field<s16> angle{34};            // where around whom it is of,
+inline constexpr Field<s16> away{36}, up{38};     // how far from the middle, and how high over the head
+inline constexpr Field<u32> whom{40};             // -> a unit
+}
+// the mark over a seat that a player's unit can get into
+namespace seat_mark {
+inline constexpr Field<u32> vehicle{32}, unit{36};
+inline constexpr Field<s16> seat{40};
+inline constexpr Field<u16> height{42};           // it goes up and down,
+inline constexpr Field<u32> rises{44};            // 1: up now
+inline constexpr Field<u32> word_48{48};
+}
+// a mark that rises from a thing
+namespace rising_mark {
+inline constexpr Field<u16> steps{32};
+inline constexpr Field<u32> way{36};              // -> how it rises, grows and fades (puff_course)
+inline constexpr Field<u32> whom{40};             // -> a thing
+inline constexpr Field<s16> aside{44}, up{46}, ahead{48};   // how far from it
+}
+// a glow that stays with a thing
+namespace glow {
+inline constexpr Field<u32> whom{32};             // -> the thing, 0 it stays where it is
+inline constexpr Fields<s16> offset{36, 3};       // how far from it
+inline constexpr Field<u16> first_look{44}, last_look{46};   // the pictures it goes through,
+inline constexpr Field<u16> steps_a_look{48};     // each for so many steps
+inline constexpr Field<u16> look_steps{50};       // how long it has had this one
+inline constexpr Field<s16> lasts{52};            // so many steps, 0 no end
+inline constexpr Field<u16> age{54};
 }
 
 // ------------------------------------------------------------------ a small effect: what lies on the ground, bursts, bolts

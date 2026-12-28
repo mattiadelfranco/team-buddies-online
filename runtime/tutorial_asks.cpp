@@ -183,7 +183,7 @@ u32 targets_are_destroyed(const Asked&) {
 
 u32 stump_is_left(const Asked&) {
     for (const u32 one : AllScenery())
-        if (scenery::flags(one) & scenery::SWITCHED_OFF && thing::sector(one)) return 1;
+        if (scenery::flags(one) & scenery::WRECKED && thing::sector(one)) return 1;
     return 0;
 }
 
