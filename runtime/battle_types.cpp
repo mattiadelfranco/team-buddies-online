@@ -1,6 +1,7 @@
 // battle_types.cpp - the types of battle: for each a card that says what sets it apart. The game asks its cards
 // (recomp/battle_types.inc) where it used to compare the type's number, so one more type is one more card.
 #include "game_records.h"
+#include "tbmap.h"
 
 namespace {
 
@@ -22,6 +23,7 @@ constexpr Card CARDS[] = {
     {"bomb ball", with(BALL, NO_STUNS, NEVER_BEATEN)},
 };
 static_assert(sizeof CARDS / sizeof *CARDS == setup::BOMB_BALL + 1);
+static_assert(sizeof CARDS / sizeof *CARDS == tbmap::BATTLE_TYPE_COUNT + 1, "the story, and each type that levels and rooms have");
 
 }  // namespace
 

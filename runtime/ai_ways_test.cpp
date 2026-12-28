@@ -1,6 +1,7 @@
 // ai_ways_test.cpp - test harness: the cases on which the routines of ai_aim.cpp and ai_route.cpp are compared with the
 // game's own (routine_test.h).
 #include "ai_test.h"
+#include <algorithm>
 
 namespace {
 using namespace ai_test;
@@ -15,6 +16,20 @@ void place_near(RoutineCase& test, u32 to_write, u32 near, s32 around) {
 }
 
 // ------------------------------------------------------------------ aiming
+// A thing here and an enemy there, with this place halfway
+void on_both_sides(RoutineCase& test, u32 here, u32 enemy, u32 middle) {
+    const s32 FARTHEST = 1500;
+    const s32 across = test.random_between(-FARTHEST, FARTHEST), along = test.random_between(-FARTHEST, FARTHEST);
+    set(test, position::x, here, (u32)(position::x(middle) - across));
+    set(test, position::y, here, (u32)position::y(middle));
+    set(test, position::z, here, (u32)(position::z(middle) - along));
+    for (const u32 there : {enemy + thing::POSITION, enemy + thing::BODY + body::POSITION}) {
+        set(test, position::x, there, (u32)(position::x(middle) + across));
+        set(test, position::y, there, (u32)position::y(middle));
+        set(test, position::z, there, (u32)(position::z(middle) + along));
+    }
+}
+
 // A mind and its enemy, not far from one another, both with anything or nothing in their hands
 u32 mind_with_an_enemy(RoutineCase& test) {
     const std::vector<u32> units = units_in_battle(), vehicles = vehicles_in_battle();
@@ -23,7 +38,8 @@ u32 mind_with_an_enemy(RoutineCase& test) {
         return 0;
     }
     const u32 buddy = test.pick(units), of_mind = buddy + unit::MIND;
-    const u32 enemy = one_or_none(test, test.chance(75) || vehicles.empty() ? units : vehicles);
+    u32 enemy = one_or_none(test, test.chance(75) || vehicles.empty() ? units : vehicles);
+    if (test.chance(20)) enemy = something_there(test);
     const u32 its_vehicle = test.chance(30) ? one_or_none(test, vehicles) : 0;
     const u32 weapon_of_vehicle = test.chance(70) ? unit::in_hand(test.pick(units)) : 0;
     test.argument(0, of_mind);
@@ -48,8 +64,11 @@ u32 mind_with_an_enemy(RoutineCase& test) {
         const s32 AROUND = test.pick({300, 3000, 20000});
         place_near(test, enemy + thing::BODY + body::POSITION, buddy + unit::POSITION, AROUND);
         place_near(test, enemy + thing::POSITION, buddy + unit::POSITION, AROUND);
-        set(test, vehicle::weapon_manned, enemy, test.chance(50) ? unit::in_hand(test.pick(units)) : 0);
+        if (std::find(vehicles.begin(), vehicles.end(), enemy) != vehicles.end()) set(test, vehicle::weapon_manned, enemy, test.chance(50) ? unit::in_hand(test.pick(units)) : 0);
     }
+    if (test.chance(20)) make_ghost(test, std::find(units.begin(), units.end(), enemy) != units.end() ? enemy : buddy);
+    const u32 own_pad = team::pad(unit::team(buddy)), own_base = own_pad ? pad::base_thing(own_pad) : 0;
+    if (own_base && enemy && test.chance(20)) on_both_sides(test, buddy + unit::POSITION, enemy, own_base + thing::POSITION);
     return of_mind;
 }
 

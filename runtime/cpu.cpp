@@ -156,7 +156,7 @@ void rt_call(CPU* c, u32 a) {
         // No demo: the menus' loop (f_SYS_80039BAC) counts the frames without a button press in s0 and, at 1800
         // (30 s), leaves the menus to play a recorded battle. The count starts again on every frame here.
         if (menus && c->r[31] == ra(0x80039C24u)) c->r[16] = 0;
-        fn(c);
+        draw_probe_call(c, a, fn);
         if (menus) online_flow_post(c);
         if (view) view_build_end();
         return;

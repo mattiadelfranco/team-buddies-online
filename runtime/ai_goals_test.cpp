@@ -129,9 +129,14 @@ std::vector<u32> ai_test::things_in_battle() {
     return things;
 }
 
+u32 ai_test::something_there(RoutineCase& test) {
+    const std::vector<u32> scenery = some_scenery(test);
+    return test.pick(scenery.empty() || test.chance(75) ? things_in_battle() : scenery);
+}
+
 // Where the point of a mind is, moved to be near something of the battle, or on it
 u32 ai_test::any_place(RoutineCase& test, u32 of_goal, s32 around) {
-    const u32 near = test.pick(things_in_battle()) + thing::POSITION;
+    const u32 near = something_there(test) + thing::POSITION;
     const u32 point = goal::mind(of_goal) + mind::POINT;
     set(test, position::x, point, position::x(near) + (u32)test.random_between(-around, around));
     set(test, position::y, point, (u32)position::y(near));
@@ -160,7 +165,7 @@ void a_goal_and_its_unit(RoutineCase& test) { goal_and_its_unit(test); }
 void goal_unit_other_and_away(RoutineCase& test) {
     goal_and_its_unit(test);
     if (test.skipped()) return;
-    test.argument(2, test.pick(things_in_battle()));
+    test.argument(2, something_there(test));
     test.argument(3, test.random(2));
 }
 
@@ -188,7 +193,7 @@ void goal_order_and_place(RoutineCase& test) {
 void goal_and_thing(RoutineCase& test) {
     any_goal(test);
     if (test.skipped()) return;
-    test.argument(1, test.pick(things_in_battle()));
+    test.argument(1, something_there(test));
 }
 
 void goal_radius_and_two_places(RoutineCase& test) {
@@ -196,7 +201,7 @@ void goal_radius_and_two_places(RoutineCase& test) {
     if (test.skipped()) return;
     test.argument(1, any_radius_squared(test));
     test.argument(2, any_place(test, one, A_FEW_SQUARES));
-    test.argument(3, test.pick(things_in_battle()) + thing::POSITION);
+    test.argument(3, something_there(test) + thing::POSITION);
 }
 
 void goal_unit_radius_and_place(RoutineCase& test) {
@@ -227,11 +232,11 @@ void goal_and_where_to_stand(RoutineCase& test) {
     if (test.skipped()) return;
     const u32 on_path = goal::mind(one) + mind::PATH;
     const u32 size = on_path + position::SIZE;
-    const u32 target = test.pick(things_in_battle());
+    const u32 target = something_there(test);
     set(test, position::x, size, test.random(1000));
     set(test, position::z, size, test.random(1000));
     test.argument(1, on_path);
-    test.argument(2, test.pick(things_in_battle()));
+    test.argument(2, something_there(test));
     test.argument(3, test.chance(50) ? target + thing::POSITION : any_place(test, one, A_FEW_SQUARES));
     test.argument(4, test.random(1500));
     test.argument(5, test.chance(50) ? target : 0);
@@ -263,7 +268,7 @@ void goal_and_a_line(RoutineCase& test) {
     test.argument(2, any_place(test, one, A_FEW_SQUARES));
     test.argument(3, any_solid_kinds(test));
     test.argument(4, test.pick({0, -256, -512}));
-    test.argument(5, test.chance(50) ? test.pick(things_in_battle()) : 0);
+    test.argument(5, test.chance(50) ? something_there(test) : 0);
     set(test, mind::other_crate, goal::mind(one), one_or_none(test, crates_in_battle()));
 }
 
@@ -274,7 +279,7 @@ void goal_unit_place_and_kinds(RoutineCase& test) {
     if (test.skipped()) return;
     test.argument(2, any_place(test, one, VERY_NEAR));
     test.argument(3, any_solid_kinds(test));
-    test.argument(4, test.chance(50) ? test.pick(things_in_battle()) : 0);
+    test.argument(4, test.chance(50) ? something_there(test) : 0);
     set(test, unit::vehicle, mind::unit(goal::mind(one)), one_or_none(test, vehicles_in_battle()));
 }
 
@@ -300,15 +305,16 @@ void goal_vehicle_and_way(RoutineCase& test) {
 // a goal, two bodies, where the first is to be
 void goal_and_two_bodies(RoutineCase& test) {
     const s32 VERY_NEAR = 700;
+    const u32 SHAPE_TWO = 2; // nothing is known to have it
     const u32 one = any_goal(test);
     if (test.skipped()) return;
-    const u32 first = test.pick(things_in_battle()), second = test.pick(things_in_battle());
+    const u32 first = something_there(test), second = something_there(test);
     const u32 place = any_place(test, one, 0);
     set(test, position::x, place, position::x(second + thing::POSITION) + (u32)test.random_between(-VERY_NEAR, VERY_NEAR));
     set(test, position::y, place, (u32)position::y(second + thing::POSITION));
     set(test, position::z, place, position::z(second + thing::POSITION) + (u32)test.random_between(-VERY_NEAR, VERY_NEAR));
     for (const u32 body_of : {first, second})
-        if (test.chance(30)) set(test, body::shape, body_of + thing::BODY, test.pick({body::BALL, body::PILLAR, body::BOX, body::NONE}));
+        if (test.chance(30)) set(test, body::shape, body_of + thing::BODY, test.pick({body::BALL, body::PILLAR, body::BOX, SHAPE_TWO, body::NONE}));
     test.argument(1, first + thing::BODY);
     test.argument(2, second + thing::BODY);
     test.argument(3, place);

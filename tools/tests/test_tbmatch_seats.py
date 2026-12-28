@@ -142,10 +142,13 @@ class Player(Game):
         self.step_sync()
         self.count += 1
         mark = 0 if self.need == NO_FRAME else self.need // 30 * 30
-        one = struct.pack("<HBBBB", self.pad, 128, 128, 128, 128)
-        n = min(self.count, 8)
-        self.referee(struct.pack("<BBBBIIIHIQ", IN, self.slot[0], n, LOADING if self.loading else 0, self.count, self.need,
-                                 int(time.monotonic() * 1000) & 0xFFFFFFFF, 20, mark, self.world if mark else 0) + one * n)
+        flags, newest, pads = self.inputs()
+        self.referee(struct.pack("<BBBBIIIHIQ", IN, self.slot[0], len(pads), flags | (LOADING if self.loading else 0), newest,
+                                 self.need, int(time.monotonic() * 1000) & 0xFFFFFFFF, 20, mark, self.world if mark else 0) +
+                     b"".join(struct.pack("<HBBBB", pad, 128, 128, 128, 128) for pad in pads))
+
+    def inputs(self):                           # RefIn.flags, RefIn.seq and the buttons of the inputs the packet carries
+        return 0, self.count, [self.pad] * min(self.count, 8)
 
     def idle(self, player):                     # the frames it ran in which that player's input was idle
         return [f for f, d in self.ran if d[1] >> player & 1]
@@ -179,8 +182,9 @@ class Player(Game):
 
 
 @unittest.skipUnless(CXX and os.name == "posix" and os.uname().sysname == "Linux", "tbmatch is built on Linux")
-class Seats(unittest.TestCase):
-    """Every scene_ is a test of its own, with its own server: they mostly wait, so they run side by side."""
+class Battles(unittest.TestCase):
+    """Every scene_ is a test of its own, with its own server: they mostly wait, so they run side by side.
+    The scenes are in the classes made from this one."""
 
     def test_scenes(self):
         def play(name):
@@ -189,7 +193,7 @@ class Seats(unittest.TestCase):
             return result.failures + result.errors
 
         names = [n for n in dir(self) if n.startswith("scene_")]
-        with concurrent.futures.ThreadPoolExecutor(len(names)) as pool:
+        with concurrent.futures.ThreadPoolExecutor(len(names) or 1) as pool:
             bad = [f"{case}\n{trace}" for found in pool.map(play, names) for case, trace in found]
         self.assertFalse(bad, "\n".join(bad))
 
@@ -211,20 +215,20 @@ class Seats(unittest.TestCase):
             return
         self.port = tbmatch_server.start(self, self.exe, os.path.join(self.dir.name, "pass.key"))
 
-    def battle(self, n=2, keep=True):
-        g = [Player(self.port, PRIVATE)]
+    def battle(self, n=2, keep=True, player=Player, flags=KEEP):
+        g = [player(self.port, PRIVATE)]
         for _ in range(n - 1):
-            g.append(Player(self.port, JOIN, g[0].code))
+            g.append(player(self.port, JOIN, g[0].code))
         for i, p in enumerate(g):
             self.addCleanup(lambda p=p: p.s.close())
             p.say(IDENT, struct.pack("<I16s", 11 + i, b"P%d" % i) + bytes(41))
             p.say(BIND)
             p.pad = i + 1
         time.sleep(0.1)
-        g[0].referee(bytes([OPEN, n, KEEP]) if keep else bytes([OPEN, n]))
+        g[0].referee(bytes([OPEN, n, flags]) if keep else bytes([OPEN, n]))
         g[0].say(START)
         self.run_for(g, 0.5)
-        self.assertEqual(g[0].ok, struct.pack("<BBI", OK, n, 16683) + (b"\1" if keep else b""))
+        self.assertEqual(g[0].ok, struct.pack("<BBI", OK, n, 16683) + (bytes([flags]) if keep else b""))
         return g
 
     def run_for(self, players, seconds, until=lambda: False):
@@ -240,6 +244,8 @@ class Seats(unittest.TestCase):
         self.assertTrue(both)
         self.assertEqual([dict(a.ran)[f] for f in sorted(both)], [dict(b.ran)[f] for f in sorted(both)])
 
+
+class Seats(Battles):
     def scene_without_the_flag_a_silent_player_is_out_as_before(self):
         a, b = self.battle(keep=False)
         b.quiet = True

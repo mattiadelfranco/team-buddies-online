@@ -43,6 +43,9 @@ def main():
         for use in USE.finditer(source):
             where = f"{path.relative_to(LAUNCHER)}:{source.count(chr(10), 0, use.start()) + 1}"
             used.setdefault(text(use[1]), where)
+    battle_types = (LAUNCHER.parent / "runtime/tbmap.h").read_text(encoding="utf-8").split("BATTLE_TYPES[] = {")[1].split("};")[0]
+    for title in re.findall(r'\{"([^"]+)"', battle_types):  # said() shows them
+        used.setdefault(title, "../runtime/tbmap.h")
     bad += [f"{where}: no translation in words.inc: {english}" for english, where in used.items() if english not in rows]
     bad += [f"words.inc:{n}: no longer in the code: {english}" for english, (n, kind) in rows.items()
             if kind == "W" and english not in used]
