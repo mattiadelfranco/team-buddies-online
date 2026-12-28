@@ -323,6 +323,17 @@ void forget(CPU* c) {
     vehicle::seats.set(the_vehicle, (u32)seat, 0);
 }
 
+// ------------------------------------------------------------------ what all of them answer
+// GAME 800F5B4C (KIND). out: what sort of record it is
+u32 tell_kind(CPU*) { return KIND_VEHICLE; }
+
+// GAME 800F5B54. out: what the computer takes it for
+u32 tell_sort(CPU*) { return thing::VEHICLE; }
+
+// GAME 800F5BBC, 800F5BC4, 800F5BCC, 800F5D50, 800FBE48, 800FC5A8, 800FDFDC and 800FDFE4: what stands in a species' table for a
+// routine that others have
+void does_nothing(CPU*) {}
+
 // ------------------------------------------------------------------ the step of all
 // GAME 800F25EC: a step of every vehicle in the battle. One that is no more frees its place.
 void step_all(CPU* c) {

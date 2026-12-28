@@ -19,6 +19,17 @@
     VEHICLE(0x800F5B70u, empty_seats),
     VEHICLE(0x800F5A84u, hidden_from),
     VEHICLE(0x800F5B5Cu, friction),
+    VEHICLE(0x800F5B4Cu, tell_kind),
+    VEHICLE(0x800F5B54u, tell_sort),
+    // what only some species do: in the tables of the others (KICKS_BACK, TURN_GUN, USES_AMMO, BEFORE_STEPS, PLACE_PARTS, TURN_RADIUS)
+    VEHICLE(0x800F5BCCu, does_nothing),
+    VEHICLE(0x800F5D50u, does_nothing),
+    VEHICLE(0x800F5BBCu, does_nothing),
+    VEHICLE(0x800F5BC4u, does_nothing),
+    VEHICLE(0x800FBE48u, does_nothing),
+    VEHICLE(0x800FC5A8u, does_nothing),
+    VEHICLE(0x800FDFE4u, does_nothing),
+    VEHICLE(0x800FDFDCu, does_nothing),
     // who and what is on board (vehicles_seats.cpp)
     VEHICLE(0x800F3914u, seat_taken),
     VEHICLE(0x800F3AF4u, seat_left),
@@ -51,6 +62,7 @@
     VEHICLE(0x800FF184u, step_turret),
     VEHICLE(0x800FF4A4u, steer_turret),
     // those that move (vehicles_wheels.cpp)
+    VEHICLE(0x800FB28Cu, before_steps),
     VEHICLE(0x800F75DCu, make_moving),
     VEHICLE(0x800F77F8u, end_moving),
     VEHICLE(0x800F784Cu, step_moving),

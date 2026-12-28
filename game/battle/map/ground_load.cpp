@@ -279,17 +279,17 @@ void load_terrain(CPU* c, u32 terrain_file, u32 tiles_number) {
     shots::call_game(c, ROUTINE_READ_TIMED_POWERUPS);
 }
 
+const u32 WAYS_OF_AREAS = ra(0x800C04D4u);             // for each of the areas -> its area_ways, 0 when it has none
+
 void load_kinds(CPU* c, u32 file, u32 bytes) {
-    const u32 LISTS = ra(0x800C04D4u);                 // -> each of them, 0 when it is empty
-    constexpr u32 LIST_COUNT = 8, HEAD = 4;            // HEAD: how many there are in it, at its start
     const u32 kinds = take(c, bytes, TO_STAY);
     copy_words(kinds, file, bytes / 4);
     mem_write32(KINDS, kinds);
     u32 list = kinds + MAP_W * MAP_H * 4;
-    for (u32 i = 0; i < LIST_COUNT; i++) {
-        const u32 count = mem_read16(list);
-        mem_write32(LISTS + i * 4, count ? list : 0);
-        list += HEAD + count * 4;
+    for (u32 i = 0; i < area_ways::AREAS; i++) {
+        const u32 count = area_ways::count(list);
+        mem_write32(WAYS_OF_AREAS + i * 4, count ? list : 0);
+        list += area_ways::FIRST + count * area_ways::SIZE;
     }
     keep_lava_and_mud();
 }
@@ -298,5 +298,18 @@ void load_kinds(CPU* c, u32 file, u32 bytes) {
 void read_terrain(CPU* c) { load_terrain(c, c->r[4], c->r[5] & 0xFFFF); }
 // ENG 800A8AB0 (-> the file of the kinds of ground, its bytes)
 void read_kinds(CPU* c) { load_kinds(c, c->r[4], c->r[5]); }
+
+// ENG 800A8B6C (an area, another) -> the one to go through from the first to the second, NO_AREA: there is no way
+u32 area_between(CPU* c) {
+    constexpr u32 NO_AREA = 0xFFFF;
+    const u32 from = c->r[4] & 0xFF, to = c->r[5] & 0xFF;
+    const u32 ways = mem_read32(WAYS_OF_AREAS + from * 4);
+    if (!ways) return NO_AREA;
+    for (u32 i = 0; i < area_ways::count(ways); i++) {
+        const u32 way = ways + area_ways::FIRST + i * area_ways::SIZE;
+        if (area_ways::to(way) == to) return area_ways::through(way);
+    }
+    return NO_AREA;
+}
 
 } // namespace terrain

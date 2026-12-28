@@ -307,6 +307,7 @@
     {"GAME", 0x800E27A0u, "if (ours_run(c, OURS_AI, 0x800E27A0u, ai_plane_is_done)) return;"},
     {"GAME", 0x800E1494u, "if ((c->r[5] & 2u) && ours_run(c, OURS_AI, 0x800E1494u, ai_vehicle_destroy)) return;"},
     // the tables, as a battle is loaded (game/battle/ai/ai_tables.cpp)
+    {"GAME", 0x800C8444u, "if (ours_run(c, OURS_AI, 0x800C8444u, ai_forget_states)) return;"},
     {"GAME", 0x800C84D8u, "if (ours_run(c, OURS_AI, 0x800C84D8u, ai_load_states)) return;"},
     {"GAME", 0x800C868Cu, "if (ours_run(c, OURS_AI, 0x800C868Cu, ai_load_senses)) return;"},
     {"GAME", 0x800C88FCu, "if (ours_run(c, OURS_AI, 0x800C88FCu, ai_load_senses_of_time)) return;"},

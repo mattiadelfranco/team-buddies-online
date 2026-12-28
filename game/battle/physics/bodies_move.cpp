@@ -87,7 +87,7 @@ void step_body(CPU* c, u32 one) {
     }
     if (thing::speed(one, 0) || thing::speed(one, 1) || thing::speed(one, 2)) set_flag(thing::body_flags, one, unit::MOVED);
 
-    if (kind_of_thing(c, one) != KIND_FOUR && call_method(c, thing::routines(one), STANDS_ALONE, one))
+    if (kind_of_thing(c, one) != KIND_WEAPON && call_method(c, thing::routines(one), STANDS_ALONE, one))
         call_game(c, ROUTINE_MATRIX_OF_ANGLES, one + thing::ANGLES, thing::turned.at(one, 0));
     call_game(c, ROUTINE_CHANGE_SECTOR, one, 0);
     call_game(c, ROUTINE_BODY_FOLLOWS, one);

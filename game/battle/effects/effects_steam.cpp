@@ -56,6 +56,25 @@ void begin_hissing(CPU* c, u32 source) {
 
 void stop_hissing(CPU* c, u32 source) { call_game(c, ROUTINE_STOP_SOUND, steam_source::sound(source)); }
 
+// ENG 80083D5C (a steam source, -> the line in the level's file) -> the source, which hisses from now on. Its ends lie as high as the
+// ground at the first
+u32 read_source(CPU* c) {
+    const u32 source = c->r[4], line = c->r[5];
+    steam_source::one_end.set(source, 0, (s16)steam_in_file::one_x(line));
+    steam_source::one_end.set(source, 2, (s16)steam_in_file::one_z(line));
+    const s16 ground = (s16)call_game(c, ROUTINE_GROUND_HEIGHT, steam_source::one_end.at(source, 0));
+    steam_source::one_end.set(source, 1, ground);
+    steam_source::other_end.set(source, 0, (s16)steam_in_file::other_x(line));
+    steam_source::other_end.set(source, 1, ground);
+    steam_source::other_end.set(source, 2, (s16)steam_in_file::other_z(line));
+    const s32 angle = (s32)steam_in_file::drifts_to(line);
+    steam_source::drift.set(source, 0, (s16)sine(angle));
+    steam_source::drift.set(source, 1, (s16)cosine(angle));
+    steam_source::word_20.set(source, steam_in_file::word_20(line));
+    begin_hissing(c, source);
+    return source;
+}
+
 // ENG 80083E58: a step of a steam source. in: the source
 void step_source(CPU* c) { give_off_steam(c, c->r[4]); }
 

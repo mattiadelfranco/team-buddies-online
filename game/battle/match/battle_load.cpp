@@ -245,7 +245,7 @@ void read_minds(CPU* c) {
 // ---------------------------------------------------------------- models and effects
 const u32 READ_SOUNDS = ra(0x8003DA74u), GIVE_TOYS_ICONS = ra(0x800740BCu), READ_MODELS = ra(0x800A401Cu);
 const u32 READ_CLIPS = ra(0x800962ACu);              // the units' moves
-const u32 FINISH_SHOT_TYPES = ra(0x80107180u), FINISH_WEAPON_TYPES = ra(0x8010341Cu), READ_WEAPON_MODELS = ra(0x801031C4u);
+const u32 FINISH_WEAPON_TYPES = ra(0x8010341Cu), READ_WEAPON_MODELS = ra(0x801031C4u);
 const u32 FINISH_VEHICLE_TYPES = ra(0x800F5D78u), FIND_PROPELLERS = ra(0x800F6870u), READ_POWERUP_MODELS = ra(0x8008364Cu);
 const u32 ROUTINE_READ_WORDS = ra(0x80043860u);      // (): the game's words, in the player's language
 const u32 PAUSE_PAGE = ra(0x800BC2A4u), PAUSE_ROW = ra(0x800BC2A0u);   // where the pause menu is: u32, and u16
@@ -268,7 +268,7 @@ void read_models(CPU* c) {
     bar(c, 10);
     call_game(c, READ_MODELS);
     bar(c, 10);
-    call_each(c, {READ_CLIPS, FINISH_SHOT_TYPES, FINISH_WEAPON_TYPES, READ_WEAPON_MODELS, FINISH_VEHICLE_TYPES, FIND_PROPELLERS,
+    call_each(c, {READ_CLIPS, FINISH_WEAPON_TYPES, READ_WEAPON_MODELS, FINISH_VEHICLE_TYPES, FIND_PROPELLERS,
                   READ_POWERUP_MODELS});
     bar(c, 10);
     words_make_ready(c);

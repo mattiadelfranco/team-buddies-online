@@ -111,7 +111,7 @@ enum ThingKind : u32 {                         // what it says it is (its own ro
     KIND_CRATE = 1,
     KIND_TOY = 2,                              // what came out of a pile and lies there
     KIND_VEHICLE = 3,
-    KIND_FOUR = 4,                             // asked for in one place (bodies_move.cpp), but nothing is known to answer so
+    KIND_WEAPON = 4,                           // in someone's hands
     KIND_SHOT = 5,
     KIND_SCENERY = 6,                          // houses, trees and the bases
     KIND_SEVEN = 7, KIND_EIGHT = 8,            // the game asks for these two along with the units, but nothing answers so
@@ -158,6 +158,12 @@ inline constexpr Fields<u32> first{4, KINDS};     // -> the first of each kind, 
 inline constexpr Fields<u32> count{52, KINDS};    // how many of each kind
 inline constexpr u32 LINES = 100;                 // where the list begins of the lines in it at which the land ends (list_ends of line_link)
 }
+// The ways out of one of the level's areas of ground, in the file of the kinds of ground: a number of them, then each
+namespace area_ways {
+inline constexpr Field<u16> count{0};
+inline constexpr u32 FIRST = 4, SIZE = 4, AREAS = 8;   // so many areas a level has at most
+inline constexpr Field<u16> to{0}, through{2};    // of each: an area, and the one to go through to get there
+}
 // A list whose records have the next and the previous one as their first two numbers
 namespace list_ends {
 inline constexpr Field<u32> first{0}, last{4};    // -> records, 0 none
@@ -165,6 +171,7 @@ inline constexpr Field<u32> first{0}, last{4};    // -> records, 0 none
 namespace line_link {
 inline constexpr u32 SIZE = 16;
 inline constexpr Field<u32> next{0}, previous{4};   // -> links, 0 none
+inline constexpr Field<u32> routines{8};          // -> the table of its routines
 inline constexpr Field<u32> line{12};             // -> one of those lines, the part of it that is in this sector
 }
 
@@ -368,7 +375,7 @@ inline constexpr Field<u16> stunned_steps{852};   // for how many steps it is st
 inline constexpr Field<u16> dizzy{854};           // what the blows have added up to; at its type's stun_limit it is stunned
 inline constexpr Field<u32> struck_by{856};       // -> the team of the last that hit it, for the count of who killed whom
 inline constexpr u32 FOLLOWS = 860;               // where the end of the ground begins that it walks along (ground_end)
-inline constexpr Field<u32> word_884{884};
+inline constexpr Field<u32> bubble{884};         // -> the mark over its head with what it says (over_head_mark), 0 none
 inline constexpr u32 CARRIED_AT = 888;            // over its team's pad: where what it carries is held, a position; all 0: in its hands
 inline constexpr Field<u32> has_shouted{896};      // of a superbuddy on its way into the battle: 1, once it was high up
 inline constexpr Fields<u32> lost_hands{900, 2};  // dying: -> what each of its hands flies away with, a thing, 0 it has come down
@@ -1360,6 +1367,7 @@ inline constexpr u32 WHEEL_PLACES = 612, WHEEL_SPEEDS = 660, WHEEL_LAST_PLACES =
 inline u32 wheel_place(u32 vehicle, u32 wheel) { return vehicle + WHEEL_PLACES + 8 * wheel; }
 inline u32 wheel_speed(u32 vehicle, u32 wheel) { return vehicle + WHEEL_SPEEDS + 8 * wheel; }     // in 64ths
 inline u32 wheel_last_place(u32 vehicle, u32 wheel) { return vehicle + WHEEL_LAST_PLACES + 8 * wheel; }
+inline constexpr Field<u32> word_776{776};       // cleared before every step; nothing is known to read it
 inline constexpr Fields<s16> wheel_drive{780, 6}; // how hard its engine, or its brake, moves it along the way it points
 inline constexpr Fields<u16> wheel_angle{792, 6}; // where it points, from where the vehicle looks
 inline constexpr Fields<u16> wheel_flags{804, 6};
@@ -2087,18 +2095,22 @@ namespace steam_source {
 inline constexpr u32 SIZE = 32;
 inline constexpr Fields<s16> one_end{0, 3}, other_end{8, 3};
 inline constexpr Fields<s16> drift{16, 2};        // how fast its puffs go east and south at most
+inline constexpr Field<u32> word_20{20};          // from the file; nothing is known to read it
 inline constexpr Field<u32> sound{24};            // the one that plays there, 0 none
 inline constexpr Field<s16> number{28};           // its place in the list of sources
 }
 
-// what a buddy says or was told, over its head: a bubble with an icon in it, or a picture like any other's
+// The mark over a thing's head: what a buddy says, a bubble with an icon in it, or, over what an order is about, the order's
+// picture
 namespace over_head_mark {
+inline constexpr Field<u32> whom{32};             // -> the thing it is over
+inline constexpr Field<s16> swing{36};            // an order's picture goes up and down: how far up it is now,
+inline constexpr Field<s16> highest{38};          // and at most
+inline constexpr Field<u32> rises{40};            // 1: up now
+inline constexpr Field<u16> steps{44};            // it still has
 inline constexpr Field<u16> says{46};             // the icon's number,
-inline constexpr u16 SAYS_NOTHING = 0xFFFF;       // it is a picture
-}
-// The mark over what a player's order is about
-namespace order_mark {
-inline constexpr Field<u32> team{48};             // -> whose order it is, 0 no one's any more
+inline constexpr u16 SAYS_NOTHING = 0xFFFF;       // it is an order's picture
+inline constexpr Field<u32> team{48};             // -> whose order it is, 0 no one's
 }
 
 // ------------------------------------------------------------------ an object of the scenery
@@ -2734,7 +2746,9 @@ namespace steam_in_file {
 inline constexpr Field<u16> pairs{2};             // so many pairs of words more than in
 inline constexpr Field<u32> words{4};             // how long the rest is
 inline constexpr u32 LINE = 8;                    // where that begins:
-inline constexpr Field<u32> one_x{0}, one_z{4}, other_x{8}, other_z{12};     // the ends of the line
+inline constexpr Field<u32> one_x{0}, one_z{4}, other_x{8}, other_z{12};     // the ends of the line,
+inline constexpr Field<u32> drifts_to{16};        // the angle its puffs go off at
+inline constexpr Field<u32> word_20{20};
 }
 namespace sensor_in_file {
 inline constexpr Field<u32> mode{4}, who{8};
