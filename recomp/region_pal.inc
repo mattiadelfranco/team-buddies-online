@@ -100,13 +100,6 @@ static Patch k_patches[] = {
     // of every battle type, 8006ED48 after the loop over the teams
     {"ENG", 0x80071144u, nullptr, "if (netplay_active() || pack_fixed_starts()) bases_online(c);"},
     {"ENG", 0x80071274u, nullptr, "if (netplay_active()) bases_online_end(c);"},
-    // the ground's animation records: room for the pads of 6 added bases (4 records of 16 bytes each)
-    {"ENG", 0x800A862Cu, nullptr, "if (g_six || six_hill()) c->r[4] = c->r[4] + 384u;"},
-    // the level's objects: a house and a flag pole for every added base
-    {"ENG", 0x800A80B4u, nullptr, "if (g_six || six_hill_level()) six_objects(c->r[18] + 4u, c->r[4]);"},
-    {"ENG", 0x800A81ACu, "c->r[16] =", "if (g_six || six_hill()) six_record(c); c->r[16] ="},
-    {"ENG", 0x800A82E8u, "c->r[4] =", "if (g_six || six_hill()) six_records_end(c); c->r[4] ="},
-    {"ENG", 0x800A86F0u, nullptr, "if (g_six || six_hill()) six_ground();"},
     // the count of player teams at a battle's start
     {"ENG", 0x800A49B8u, "0x2u", "(g_six ? 0x6u : 0x2u)"},
     {"ENG", 0x800A49D0u, "mem_write32(", "if (!g_six) mem_write32("},
@@ -216,9 +209,7 @@ static Patch k_patches[] = {
     {"ENG", 0x8007537Cu, nullptr, "c->r[3] = watched_table(c->r[3]);"},
     {"ENG", 0x800753E0u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
     {"ENG", 0x800753F8u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
-    // the PND's placed vehicles: one that follows the toys is marked in the game's list, one the level names is put there (placed_tank.cpp)
-    {"ENG", 0x800A83B0u, nullptr, "placed_vehicle(mem_read16(c->r[18] - 2u), c->r[5] + 6u, c->r[2]);"},
-    // and one more than the vehicles and turrets a battle has room for (18, or 64: battle_lists.cpp) is left out: the game set it up at address 0
+    // of the level's placed vehicles one more than the vehicles and turrets a battle has room for (18, or 64: battle_lists.cpp) is left out: the game set it up at address 0
     // (GAME 800F2768 gives 0 when all are taken). The loader takes the 0 for a vehicle that is not there, but on map 30
     {"GAME", 0x800F244Cu, nullptr, "if (vehicles_full()) c->r[2] = 0u;"},
     {"ENG", 0x800A8920u, "mem_write16(", "if (c->r[7]) mem_write16("},
@@ -230,7 +221,6 @@ static Patch k_patches[] = {
     // by itself beside player 1's base fired at player 1. On a custom level team 1's base counts as the others do, and a
     // record that names a base (its ninth field: 1 to 6) is of the team that starts there (placed_tank.cpp: placed_team); the
     // base waits over the rotation's 12 bits
-    {"ENG", 0x800A8384u, nullptr, "if (pack_on()) mem_write16(c->r[5] + 4u, (u16)(c->r[3] | placed_base(mem_read16(c->r[18] + 16u)) << 12));"},
     {"ENG", 0x800A8838u, nullptr, "if (pack_on()) c->r[2] &= 0xFFFu;"},
     {"ENG", 0x800A8848u, nullptr, "if (pack_on()) c->r[13] = 0u;"},
     {"ENG", 0x800A8900u, nullptr, "if (pack_on()) c->r[4] = placed_team(mem_read16(c->r[16] + 4u) >> 12, c->r[4]);"},
@@ -353,9 +343,7 @@ static Patch k_patches[] = {
     {"MNU", 0x800C6160u, "+ 4u", "+ (c->r[18] == 2u ? 8u : 4u)"},
     // a turret built from crates (turret_kit.cpp): a kit is drawn as the turret in small
     {"ENG", 0x800998E8u, nullptr, "if (turret_kit_draw(c)) goto L_80099974;"},
-    // a custom level's pads of 3 x 3 squares (big_pad.cpp): the ground's tiles under them, a crate's square in the hands
-    {"ENG", 0x800A7B1Cu, nullptr, "c->r[3] = big_pad_tile(c->r[3], c->r[12]);"},
-    {"ENG", 0x800A7B24u, "c->r[2] >> 6", "big_pad_tile(c->r[2] / MAP_W, c->r[11])"},
+    // a custom level's pads of 3 x 3 squares (big_pad.cpp): a crate's square in the hands
     {"ENG", 0x800ABAA4u, nullptr, "if (big_pad_aim(c)) goto L_800ABC00;"},
     {"ENG", 0x800ABC90u, nullptr, "big_pad_settle(c->r[16], c->r[3], c->r[2]);"},
     // and the toys after the 18 places of the battle's list, theirs and the hidden crates' (battle_toys.cpp): found, loaded
@@ -433,10 +421,6 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8009A238u, "hd_fx_dart(c);"},
     {"ENG", 0x8009C2B4u, "hd_fx_tracer(c);"},
     {"ENG", 0x8009A820u, "hd_fx_banner(c);"},
-    // the terrain's parser (a0 = the .PND): the map's size, before anything is laid out by it (map_size.cpp)
-    {"ENG", 0x800A7FBCu, "map_size_level(c->r[4]);"},
-    {"ENG", 0x8006C32Cu, "map_size_reset();"},
-    {"ENG", 0x8006E238u, "map_ray_reset();"},
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
@@ -525,9 +509,6 @@ static Hook k_call_hooks[] = {
     // (rt_language) takes its place
     {"SYS", 0x8003C4C8u, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
     {"ENG", 0x800707A0u, "if (g_six || six_hill()) six_spawn(c);"},
-    // more land (six.cpp, Chocks Wahay! only, g_six or a hidden run's TB_MORE_LAND=1): after the zone map, the cliffs at
-    // the map's edge become ground; the heights' bounds and the light are worked out again
-    {"ENG", 0x800A7F7Cu, "six_more_land(c);"},
     // the battle's toys are known, the vehicles' models not loaded yet: what the crates of the player's own set build,
     // the placed tanks that follow the toys, the
     // toys a custom level has in its hidden crates

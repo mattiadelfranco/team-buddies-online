@@ -244,8 +244,10 @@ std::vector<u32> sectors_within(const Vector& place, s32 reach, s32 most) {
 }
 
 // ---------------------------------------------------------------- the game's routines
-// ENG 8006C32C: before a level is loaded: nothing is anywhere. Those of a map of another size begin with it (map_size.cpp)
+// ENG 8006C32C: before a level is loaded: nothing is anywhere, and the map has the game's size until its terrain says
+// otherwise. The sectors of a map of another size begin with it (map_size.cpp)
 void sectors_begin(CPU*) {
+    map_size_reset();
     for (u32 i = 0; i < COUNT_OF_GAME; i++) make_empty_sector(SECTORS_OF_GAME + i * sector::SIZE, i);
     make_empty(FREE_LINKS);
     for (u32 i = 0; i < LINK_COUNT; i++) put_first(FREE_LINKS, LINKS + i * line_link::SIZE);

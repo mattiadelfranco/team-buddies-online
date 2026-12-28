@@ -1813,8 +1813,6 @@ constexpr u32 VIEW_BLOCK_WORDS = 8;
 const u32 VIEW_BLOCKS = PORT_RAM + 0x40000, VIEW_BLOCKS_OF_ALL = VIEW_BLOCKS + VIEW_BLOCK_WORDS * 4, MAP_SECT_BIG = PORT_RAM + 0x41000;
 REC_API void map_size_level(u32 terrain_file);
 REC_API void map_size_reset();
-REC_API void map_ray_reset();
-REC_API bool map_ray_seen(u32 sector);
 namespace view_blocks {
 REC_API u32 words();               // how many this map takes
 REC_API u32 rows_from(u32 z);      // how many rows of blocks the word has that begins at this z
@@ -1858,8 +1856,6 @@ REC_API bool six_hill();
 REC_API void six_more_land(CPU* c);
 REC_API void six_objects(u32 names, u32 models);
 u32 six_added_scenery(u32 number);
-REC_API void six_record(CPU* c);
-REC_API void six_records_end(CPU* c);
 REC_API void six_ground();
 REC_API void six_house(CPU* c);
 REC_API void six_bases(CPU* c);
