@@ -189,7 +189,6 @@ const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]);
 std::vector<HdTurn> hd_model_over(const HdVertex (&q)[4], int view);
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders
 
-bool hd_over_has(u32 effect);                  // hd_over.cpp: one of the game's effects is a mark over a thing
 
 // hd_effect.cpp: power-ups, shield, sight, explosions, smoke, dust, in place of the game's packets for them (HdPacket::fx)
 struct HdEffectPart { int from, n, how; float a; bool ground; int solid = -1; }; // vertices; 0 plain, 1 added, 2 taken away, 3 see-through, `a` of it covers, 4 what is there times it; solid: not vertices but hd_fx_solid()'s

@@ -2037,6 +2037,11 @@ inline constexpr Field<u32> sound{24};            // the one that plays there, 0
 inline constexpr Field<s16> number{28};           // its place in the list of sources
 }
 
+// what a buddy says or was told, over its head: a bubble with an icon in it, or a picture like any other's
+namespace over_head_mark {
+inline constexpr Field<u16> says{46};             // the icon's number,
+inline constexpr u16 SAYS_NOTHING = 0xFFFF;       // it is a picture
+}
 // The mark over what a player's order is about
 namespace order_mark {
 inline constexpr Field<u32> team{48};             // -> whose order it is, 0 no one's any more

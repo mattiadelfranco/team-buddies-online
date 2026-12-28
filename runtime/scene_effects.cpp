@@ -8,6 +8,7 @@
 #include "effects.h"
 #include "hd_paint.h"
 #include "marks.h"
+#include "scene_marks.h"
 #include "scene_named_picture.h"
 #include <algorithm>
 #include <cmath>
@@ -44,7 +45,7 @@ public:
         for (const Thing& thing : scene.things) kinds_[thing.at] = thing.kind;
     }
     void add_all() {
-        for (const u32 effect : scene_.effects) if (!hd_over_has(effect)) add_effect(effect);
+        for (const u32 effect : scene_.effects) if (!add_mark(effect, watcher_, drawing_)) add_effect(effect);
         for (const u32 effect : scene_.small_effects) add_small_effect(effect);
         add_what_is_round_units();
     }

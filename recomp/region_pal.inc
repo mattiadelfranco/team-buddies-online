@@ -18,9 +18,9 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x80097458u, "hd_src_far_end"},
     {"ENG", 0x8009725Cu, "hd_src_far_end"},
     {"ENG", 0x800891CCu, "hd_fx_effect_end"},
-    {"ENG", 0x8008CC70u, "hd_over_say_end"},
+    {"ENG", 0x8008CC70u, "hd_fx_effect_end"},
     {"ROT", 0x800C6964u, "hd_fx_chosen_end"},
-    {"ENG", 0x8008E858u, "hd_all_puff_end"},
+    {"ENG", 0x8008E858u, "hd_fx_effect_end"},
     {"ENG", 0x8009F798u, "hd_all_sight_end"},
     {"ENG", 0x80094E9Cu, "hd_over_bar_end"},
     // and the effects (hd_effect.cpp): sprite, ring, wave, beam, what flies
@@ -410,7 +410,7 @@ static Hook k_entry_hooks[] = {
 #include "view.inc"
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
-    // over things (hd_over.cpp)
+    // on the picture (hd_over.cpp)
     {"ENG", 0x800A59B8u, "hd_src_view(c->r[4], c->r[6]); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
@@ -426,8 +426,8 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80088398u, "hd_fx_ring(c);"},
     {"ENG", 0x8009F798u, "hd_over_sight(c); hd_fx_sight(c);"},
     {"ENG", 0x800889C4u, "hd_fx_small_effect(c->r[4]);"},
-    {"ENG", 0x8008E858u, "hd_over_puff(c); hd_fx_effect(c->r[4]);"},
-    {"ENG", 0x8008CC70u, "hd_over_say(c);"},
+    {"ENG", 0x8008E858u, "hd_fx_effect(c->r[4]);"},
+    {"ENG", 0x8008CC70u, "hd_fx_effect(c->r[4]);"},
     {"ENG", 0x800892E0u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8008A570u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8009A238u, "hd_fx_dart(c);"},

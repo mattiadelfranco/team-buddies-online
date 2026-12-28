@@ -2047,19 +2047,13 @@ REC_API void hd_fx_tracer_end(CPU* c);
 REC_API void hd_fx_propeller(CPU* c);
 REC_API void hd_fx_propeller_end(CPU* c);
 REC_API void hd_fx_landed(u32 crate);
-// hd_over.cpp: a mark over a thing begins and ends: what a talking buddy says; a sprite of the game's list (the button over a
-// vehicle, an order, the item a pad makes); the binoculars' corners; the health of the one a medic or a mechanic aims at
-REC_API void hd_over_say(CPU* c);
-REC_API void hd_over_say_end(CPU* c);
-REC_API void hd_over_puff(CPU* c);
-REC_API void hd_over_puff_end(CPU* c);
+// hd_over.cpp: a mark on the picture begins and ends: the binoculars' corners; the health of the one a medic or a mechanic aims at
 REC_API void hd_over_sight(CPU* c);
 REC_API void hd_over_sight_end(CPU* c);
 REC_API void hd_over_bar(CPU* c, u32 colours);
 REC_API void hd_over_bar_end(CPU* c);
 // a routine that both the HD look and the marks hook has one return hook: the ends of both (hd_source.cpp)
 REC_API void hd_all_view_end(CPU* c);
-REC_API void hd_all_puff_end(CPU* c);
 REC_API void hd_all_sight_end(CPU* c);
 // battle_mouse.cpp: the mouse aims: a view's camera set; a unit with its pad read, before its pose and at the end of its
 // update; the target the game found for it; the way it walks from where it looks

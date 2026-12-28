@@ -1115,11 +1115,11 @@ void hd_fx_sight_end(CPU*) {
 }
 
 // The game draws one of its effects: the port draws those from the battle's memory (scene_effects.h), so the packets are left out.
-// The marks over things are hd_over.cpp's. The story map, which is no battle's view, keeps the game's
+// The story map, which is no battle's view, keeps the game's
 static void leave_out() { if (s_view && !s_open && hd_src_in_battle_view()) open(LEFT_OUT, {0, 0, 0}); }
 void hd_fx_effect(u32 effect) {
     scene_check_effect(effect);
-    if (!hd_over_has(effect)) leave_out();
+    leave_out();
 }
 void hd_fx_small_effect(u32 effect) {
     scene_check_effect(effect);
