@@ -88,8 +88,9 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // is compiled with this header alone.
 // A family that is finished and proven is on for everyone (OURS_FOR_ALL, below), and never off again. TB_OURS="tutorial"
 // or "all" turns more of them on (test harness).
-// tools/same_run.py GAME GAME DISC --env-b TB_OURS=crates is the proof that a family leaves the memory the game's own
-// leaves; for a change to one that is on for everyone, the game built before it: tools/same_run.py BEFORE AFTER DISC.
+// tools/same_run.py GAME GAME DISC --env-b TB_OURS=tutorial is the proof that a family not yet on for everyone leaves
+// the memory the game's own leaves; for a change to one that is on for everyone, the game built before it:
+// tools/same_run.py BEFORE AFTER DISC. A game does not start with a word in TB_OURS that changes nothing (ours.cpp).
 // tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
 // how to draw their cases in its *_test.cpp (routine_test.h).
 // The game copies places and directions with two bytes nobody filled, so that what an earlier routine left on the stack

@@ -40,6 +40,8 @@ How the build works: `docs/BUILDING.md`.
   its name there; no file keeps an offset of its own.
 - A type of battle: a line in `BATTLE_TYPES` (`runtime/tbmap.h`) and its card in `runtime/battle_types.cpp`. Something the rules of a
   level can ask or do: an entry in `runtime/rule_operations.cpp`.
+- A thing the HD look draws in a battle: placed in the world, not on the screen, and added to `scene::Drawing` (`runtime/scene_drawing.h`);
+  which things a view shows: `runtime/scene.h`.
 - A setting: `runtime/settings.h` / `settings.cpp`, which the game and the launcher share.
 - Words the launcher shows: `T(L"...")` or `TF` in the code, their Italian and Spanish in `launcher/words.inc` (`words.h`).
 - A notice over the game's picture (`notice_show`): English in the code, Italian and Spanish in `runtime/notice_words.inc`.
