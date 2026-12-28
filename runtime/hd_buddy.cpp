@@ -12,6 +12,7 @@
 #include "hd_textured.h"
 #include "hd_world.h"
 #include "region.h"
+#include "team_table.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -136,9 +137,7 @@ bool hd_buddies() {
 static int player_of(u32 team) {
     const int players = buddy_pack_session_players();
     if (!players) return -1;
-    const u32 first_team = ra(0x800BAC58u); // the battle's teams, one after the other
-    const u32 index = ((team | 0x80000000u) - first_team) / team::SIZE;
-    return online_team_player((int)index, players);
+    return online_team_player((int)place_of_team(team | 0x80000000u), players);
 }
 
 void hd_buddy_unit(u32 u) {
@@ -155,9 +154,9 @@ void hd_buddy_unit(u32 u) {
     const bool ours = u >= units() && (u - units()) / UNIT_SIZE < 64;
     if (ours && (u - units()) % UNIT_SIZE) return;
     auto known = [ours](u32 a) { return ours ? a != 0 : hd_in_ram(a); };
-    const u32 kind_at = mem_read32(u + 284), team_at = mem_read32(u + 792);
-    if (!known(kind_at) || !known(team_at)) return;
-    const u32 kind = mem_read32(kind_at), team = mem_read32(team_at), marks = mem_read32(u + 200), state = mem_read32(u + 264);
+    const u32 kind_at = mem_read32(u + 284), its_team = unit::team(u);
+    if (!known(kind_at) || !known(its_team)) return;
+    const u32 kind = mem_read32(kind_at), team = team::colour(its_team), marks = mem_read32(u + 200), state = mem_read32(u + 264);
     int look = look_of(kind);
     if (look < 0 || team > 9) return;
     const u64 now = g_dbg_frames;
@@ -207,7 +206,7 @@ void hd_buddy_unit(u32 u) {
     HdBuddy& b = s_unit;
     b.unit = u; b.group = ++s_groups;
     b.look = (u8)look; b.team = (u8)team;
-    b.pack = (u8)buddy_pack_of(ours ? player_of(team_at) : -1);
+    b.pack = (u8)buddy_pack_of(ours ? player_of(its_team) : -1);
     b.mood = m.mood == rest_of(look) && blinks((u - units()) / UNIT_SIZE, now) ? shut(m.mood) : m.mood;
     b.frozen = frozen || killed_cold;
     b.holds = mem_read32(u + 188) || carries;

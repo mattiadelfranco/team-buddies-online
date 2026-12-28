@@ -4,7 +4,7 @@
 // The game's build instructions are L2's: a tap tells the player's team what to build next, along a fixed chain
 // (NONE, then items 1, 2, 3, 6, 7, 11, then NONE again: the u8 table next[] at 800B9B60, ENG 80077624), and a hold
 // of about 0.8 s turns free build on (the team builds what it needs; ENG 8007772C), which any shorter press turns off.
-// Both are the team's: u32 +4 the item, u32 +220 free build (TEAMS 800BAC58, 228 bytes a team).
+// Both are the team's: team::build_item, team::free_build.
 // Two boxes: the item box shows the picture of what the team builds (the crate when nothing), and a click opens a row
 // of all the pictures, where a click picks that item at once; the globe box shows the game's free build globe,
 // dimmed under a "no" sign while free build is off, and a click turns it on or off. A pick is not a walk of L2 taps:
@@ -25,7 +25,7 @@
 // Shown in a running battle when the player has a team, not while the battle's menu is open nor once the battle has
 // ended (battle_over, online_pause.cpp).
 #include "platform_common.h"
-#include "game_records.h"
+#include "team_table.h"
 #include "tbmap.h"
 #include "rec.h"
 #include "region.h"
@@ -35,9 +35,8 @@
 
 namespace {
 
-const u32 TEAMS = ra(0x800BAC58u), NEXT_ITEM = ra(0x800B9B60u), BATTLE_STATE = ra(0x800BDF8Cu);
+const u32 NEXT_ITEM = ra(0x800B9B60u), BATTLE_STATE = ra(0x800BDF8Cu);
 const u32 SPRITES = ra(0x80049964u), CLUTS = ra(0x8004815Cu);
-const u32 TEAM_ITEM = 4, TEAM_FREE = 220, UNIT_TEAM = 792;
 const int ITEMS[BUILD_ROWS] = {0, 1, 2, 3, 6, 7, 11}; // the chain's order from NONE
 const int SPRITE_GLOBE = 41, SPRITE_CRATE = 58;
 // a command in a pad's bits: all four directions, the command in the shape buttons
@@ -63,8 +62,8 @@ namespace {
 
 // player p's team, 0 if none
 u32 team_of_player(int p) {
-    const u32 u = unit_of_player(p), t = u ? mem_read32(u + UNIT_TEAM) : 0;
-    return in_ram(t) && t >= TEAMS && (t - TEAMS) % 228 == 0 ? t : 0;
+    const u32 u = unit_of_player(p), t = u ? unit::team(u) : 0;
+    return is_a_team(t) ? t : 0;
 }
 
 // a function of the game's, called as the game would (a0, a1), with the CPU as it was kept around it: from the frame's
@@ -241,11 +240,12 @@ bool build_hud_rising(int i, int x, int z, BuildIcon& out, int& team) {
     while (item <= 31 && item_sprite(item) != i) item++;
     if (item > 31 || !sprite_picture(i, item_toy(item), out)) return false;
     s64 best = -1;
-    for (u32 t = TEAMS; t < TEAMS + 6 * 228; t += 228) {
-        const u32 base = mem_read32(t + 216);
-        if (!in_ram(base)) continue;
-        const s64 dx = (s16)mem_read16(base + 8) - x, dz = (s16)mem_read16(base + 12) - z, d = dx * dx + dz * dz;
-        if (best < 0 || d < best) best = d, team = (int)mem_read32(t);
+    for (u32 number = 0; number < MOST_TEAMS; number++) {
+        const u32 a_team = team_at(number), its_pad = team::pad(a_team);
+        if (!in_ram(its_pad)) continue;
+        const u32 middle = its_pad + pad::POSITION;
+        const s64 dx = position::x(middle) - x, dz = position::z(middle) - z, d = dx * dx + dz * dz;
+        if (best < 0 || d < best) best = d, team = (int)team::colour(a_team);
     }
     return true;
 }
@@ -271,8 +271,8 @@ void build_hud_input() {
         publish(false, {});
         return;
     }
-    const int item = (int)mem_read32(team + TEAM_ITEM);
-    const bool free = mem_read32(team + TEAM_FREE) != 0;
+    const int item = (int)team::build_item(team);
+    const bool free = team::free_build(team) != 0;
     read_icons();
     BuildBoxRects r;
     {
@@ -326,19 +326,19 @@ void build_hud_apply() {
             const int to = ITEMS[cmd - CMD_ITEM];
             int from = -1;
             for (int i = 0; i < 32 && from < 0; i++) if ((s8)mem_read8(NEXT_ITEM + (u32)i) == to) from = i;
-            mem_write32(team + TEAM_FREE, 0); // a pick ends free build, as an L2 tap does
+            team::free_build.set(team, 0); // a pick ends free build, as an L2 tap does
             if (from >= 0 && unit) {
-                mem_write32(team + TEAM_ITEM, (u32)from);
+                team::build_item.set(team, (u32)from);
                 game_call(ra(0x80077624u), team, unit);
             }
-            if ((int)mem_read32(team + TEAM_ITEM) != to) { // not the game's way: as the team messages 71-89
-                mem_write32(team + 8, unit);
-                mem_write32(team + TEAM_ITEM, (u32)to);
+            if ((int)team::build_item(team) != to) { // not the game's way: as the team messages 71-89
+                team::captain.set(team, unit);
+                team::build_item.set(team, (u32)to);
             }
             plog("build hud: player %d's team builds item %d\n", p + 1, to);
         } else if (cmd == CMD_FREE_ON || cmd == CMD_FREE_OFF) {
             // as 397 / 398: ENG 8007772C sets +220 and, turning it on, floats the free build globe over the pad
-            if (!game_call(ra(0x8007772Cu), team, cmd == CMD_FREE_ON ? 1u : 0u)) mem_write32(team + TEAM_FREE, cmd == CMD_FREE_ON ? 1 : 0);
+            if (!game_call(ra(0x8007772Cu), team, cmd == CMD_FREE_ON ? 1u : 0u)) team::free_build.set(team, cmd == CMD_FREE_ON ? 1 : 0);
             plog("build hud: player %d's team free build %s\n", p + 1, cmd == CMD_FREE_ON ? "on" : "off");
         }
     }

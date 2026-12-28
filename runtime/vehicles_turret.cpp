@@ -8,6 +8,7 @@
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "vehicles.h"
+#include "team_table.h"
 
 namespace vehicles_ours {
 using shots::ONE;
@@ -22,7 +23,6 @@ const u32 TURRET_ROUTINES = ra(0x800C7274u);      // the table of its species
 const u32 UNSHIELDED_BOX = ra(0x800C7264u);       // GOAL_OF_MISSION without its shield: its three sides,
 const u32 UNSHIELDED_MIDDLE = ra(0x800C726Cu);      // and the way from its place to its middle
 const u32 MATCH_IS_OVER = ra(0x80117364u);        // not 0: no turret looks for anyone any more
-const u32 TEAMS = ra(0x800BAC58u);                // the teams' records (team)
 const u32 GUARDED = ra(0x800BCAD0u);              // -> what the four turrets of number 79 stand around, 0 none
 
 // ---- the game's routines used here, with what they take
@@ -199,7 +199,7 @@ void choose_target(CPU* c, u32 the_turret) {
         turret::target.set(the_turret, 0);
     }
     const s32 its_team = turret::team(the_turret);
-    u32 target = call_game(c, ROUTINE_NEAREST_ENEMY, the_turret, its_team < 0 ? 0 : TEAMS + (u32)its_team * team::SIZE);
+    u32 target = call_game(c, ROUTINE_NEAREST_ENEMY, the_turret, its_team < 0 ? 0 : team_at((u32)its_team));
     const u32 by_chance = shots::random_number(c) & BY_CHANCE;
     turret::waits.set(the_turret, (u16)(by_chance + (target ? AT_LEAST : AT_LEAST_ALONE)));
     if (target && shots::kind_of_thing(c, target) == KIND_UNIT && unit::vehicle(target)) target = unit::vehicle(target);

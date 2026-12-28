@@ -6,6 +6,7 @@
 // screen. Presentation only: nothing emulated reads any of this.
 #include "psx.h"
 #include "region.h"
+#include "game_records.h"
 #include "rec.h"
 #include "platform_common.h"
 #include "hud_hd.h"
@@ -118,13 +119,13 @@ static void ping_text(const NetPlayer& q, std::string& t, u32& c) {
 static void read_team(int k, Row& r) {
     static u32 last_team[6];
     const u32 pl = mem_read32(links() + 12 * k + 8), u = in_ram(pl) ? mem_read32(pl) : 0;
-    u32 team = in_ram(u) ? mem_read32(u + 792) : 0;
+    u32 team = in_ram(u) ? unit::team(u) : 0;
     if (in_ram(team)) last_team[k] = team;
     else team = last_team[k]; // between two buddies: the team it had
     if (!in_ram(team)) return;
     r.known = true;
-    r.colour = (int)(mem_read32(team) & 15);
-    r.buddies = (int)mem_read32(team + 84);
+    r.colour = (int)(team::colour(team) & 15);
+    r.buddies = (int)team::alive(team);
     r.health = in_ram(pl) ? std::max(0, (int)(s16)mem_read16(pl + 0x68)) : 0; // the HUD's own number
 }
 

@@ -655,6 +655,38 @@ REC_API void push_all(CPU* c);
 REC_API void untangle(CPU* c);
 // vehicles_touch.cpp
 REC_API void stay_off_things(CPU* c);
+// vehicles_drive.cpp
+REC_API u32 make_four_wheels(CPU* c);
+REC_API void end_four_wheels(CPU* c);
+REC_API void steer_four_wheels(CPU* c);
+REC_API void turn_radius_of_wheels(CPU* c);
+REC_API u32 make_two_wheels(CPU* c);
+REC_API void end_two_wheels(CPU* c);
+REC_API void steer_two_wheels(CPU* c);
+REC_API void find_axes_of_two_wheels(CPU* c);
+REC_API u32 make_tracked(CPU* c);
+REC_API void end_tracked(CPU* c);
+REC_API void steer_tracks(CPU* c);
+REC_API void turn_radius_of_tracks(CPU* c);
+REC_API void sound_of_tracks(CPU* c);
+// vehicles_hover.cpp
+REC_API u32 make_hover(CPU* c);
+REC_API void end_hover(CPU* c);
+REC_API void steer_hover(CPU* c);
+REC_API void stop_turning(CPU* c);
+REC_API u32 make_saucer(CPU* c);
+REC_API void end_saucer(CPU* c);
+REC_API void steer_saucer(CPU* c);
+REC_API void float_over_ground(CPU* c);
+// vehicles_walker.cpp
+REC_API u32 make_walker(CPU* c);
+REC_API void end_walker(CPU* c);
+REC_API void steer_walker(CPU* c);
+REC_API void walker_stays_on_ground(CPU* c);
+REC_API void move_legs(CPU* c);
+REC_API void begin_move(CPU* c);
+REC_API void step_moves(CPU* c);
+REC_API void step_kick(CPU* c);
 }
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
@@ -1687,6 +1719,9 @@ const u32 MORE_BLOCKS = PORT_RAM + 0x75400, MEMORY_BLOCKS = 512;   // the blocks
 REC_API u32 battle_toys_more();        // how many places the list has after the game's 18
 REC_API u32 battle_toy(u32 address);        // where a place of the list is, from its address after the game's own ones
 u32 toy_built_by(u32 item);            // the record of the toy that a pile of the kind `item` (from 1) builds in this battle, 0 none
+const u32 SPLINTER_COLOURS = 16;       // scenery_colours.cpp: what the splinters of a broken thing of the scenery are coloured with
+void splinter_colours(u32 thing, u16* colours);
+REC_API void splinter_colours_at(u32 thing, u32 at);
 REC_API void battle_toys_clear();      // the battle's toys were read: none of these yet
 bool battle_toys_add(u32 toy);         // one more place; false: there are 64
 void battle_toys_drop();               // ... and the last one added goes
