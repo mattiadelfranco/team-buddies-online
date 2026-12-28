@@ -64,6 +64,7 @@ inline constexpr Field<s16> y{6};
 inline constexpr Field<s16> z{8};
 inline constexpr Field<u32> shape{16};
 inline constexpr u32 BALL = 0, PILLAR = 1, BOX = 3, NONE = 4;   // NONE: everything goes through it
+inline constexpr u32 OFFSET = 20;                 // where the way from the thing's position to the middle of its shape begins
 inline constexpr Field<s16> middle_x{40};         // a pillar's or a box's middle, once more
 inline constexpr Field<s16> middle_y{42};
 inline constexpr Field<s16> middle_z{44};
@@ -294,6 +295,7 @@ namespace team {
 inline constexpr u32 SIZE = 228, UNIT_PLACES = 6, ALLY_PLACES = 8;
 inline constexpr Field<u32> colour{0};
 inline constexpr Field<u32> build_item{4};        // the item its build boxes have picked (build_hud.cpp)
+inline constexpr Field<u32> unknown_8{8};         // cleared together with it when the pad is destroyed
 inline constexpr Field<u16> number{52};
 inline constexpr Fields<u32> units{56, UNIT_PLACES};   // -> its members, 0 a free place
 inline constexpr Field<u32> members{80};          // the list (namespace game_list) of the places of `units` in use
@@ -322,13 +324,15 @@ inline constexpr Field<s16> y{10};
 inline constexpr Field<s16> z{12};
 inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matrix, 4096 = 1
 inline constexpr u32 SPEED = 52;                  // where its speed begins, three numbers like a position
+inline constexpr Field<s16> push{68};             // how fast it moves over the ground by itself
 inline constexpr Field<u32> state{80};
 inline constexpr u32 LOOSE = 0x4;                 // it falls or flies: no one can take it
 inline constexpr u32 CARRIED = 0x8;               // a unit holds it
 inline constexpr u32 IN_VEHICLE = 0x1000;
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<u32> flags{184};
-inline constexpr u32 PUT_ON_PAD = 0x1, JOINED = 0x2;
+inline constexpr u32 PUT_ON_PAD = 0x1;            // it was just put there: is there a pile it can join?
+inline constexpr u32 REFUSED = 0x2;               // it came down on a full place of a pad, and slides off
 inline constexpr u32 OVER = 0x4;                  // the battle's next step removes it
 inline constexpr u32 PARACHUTE = 0x8;             // it comes down slowly, under one
 inline constexpr u32 BLUE = 0x40, BLACK = 0x80;   // its colour, a red one has neither. BLUE is a mega crate, which slows
@@ -342,6 +346,7 @@ inline constexpr u32 NO_PAD = 0xFACEFACEu;
 inline constexpr Field<u8> pad_x{200};            // and the first square it covers there, y the layer
 inline constexpr Field<u8> pad_y{201};
 inline constexpr Field<u8> pad_z{202};
+inline constexpr Field<u32> pad_square{200};      // the three in one word, pad_x the lowest byte
 inline constexpr Field<s16> landing_x{204};       // where its parachute takes it
 inline constexpr Field<s16> landing_z{208};
 inline constexpr Field<u16> swing_angle{212};     // under its parachute it swings: where in the swing it is, 4096 to a round,
@@ -388,6 +393,7 @@ inline constexpr Field<u32> number{8};            // which one of that kind
 inline constexpr u32 FIRST_POWERUP = 62, LAST_POWERUP = 83;
 inline constexpr u32 FAST_FEET = 64, GUN_FRENZY = 65, SHIELD = 68, JET_PACK = 69, ROCKET_BOOTS = 70, SUPER_VISION = 75;
 inline constexpr u32 PHREAK = 79, FISHY = 80, HEAVY_BOOTS = 81;
+inline constexpr Field<u16> icon{14};              // its picture over the pile that gives it
 }
 
 // ------------------------------------------------------------------ a weapon, and one in a Buddy's hands
@@ -410,8 +416,10 @@ inline constexpr Field<s16> z{186};
 inline constexpr Field<s16> width{188};
 inline constexpr Field<s16> depth{190};
 inline constexpr Fields<u32> places{192, SQUARES};   // -> the crate in each, 0 none: x + SIDE * z + LAYER * height
+inline constexpr Field<u32> last_put{300};        // the battle's clock when a crate was last put on it
 inline constexpr Field<u32> off{308};             // not 0: nothing can be stacked on it now
 inline constexpr Field<u32> base_thing{312};      // -> what stands at the team's base and has the base's life
+inline constexpr Field<u32> team{324};            // -> the team it is of
 }
 
 // ------------------------------------------------------------------ a type of vehicle
