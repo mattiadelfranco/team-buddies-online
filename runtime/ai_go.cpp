@@ -19,9 +19,7 @@ constexpr u32 NEXT_POINT = ra(0x8005DF68u);         // the next,
 constexpr u32 RANDOM_POINT = ra(0x8005E098u);       // or any
 constexpr u32 NUMBER_IN_TEAM = ra(0x800791FCu);     // team, unit
 constexpr u32 PLACE_IN_BODY = ra(0x800808ACu);      // body, place, 1: a bit for each axis along which it is within
-constexpr u32 HALF_WIDTH = ra(0x80080F24u);         // body, angle: how far it reaches from its middle
 constexpr u32 GROUND_HEIGHT = ra(0x800AB6B0u);      // place
-constexpr u32 ON_THE_MAP = ra(0x800ABCBCu);         // place
 constexpr u32 NEAREST_ZONE = ra(0x800E4DC8u);       // where to write its middle, place: a drop zone with a crate, 0 none
 constexpr u32 SQUARE_MIDDLE = ra(0x800E939Cu);      // pad, where to write it, which square
 constexpr u32 ZONE_IS_OPEN = ra(0x800EA254u);       // zone
@@ -50,14 +48,8 @@ struct Trip {
     u32 number() const { return order_row::number(goal::order_row(of_goal)); }
 };
 
-
 u32 pad_of(u32 buddy) { return team::pad(unit::team(buddy)); }
 u32 base_of(u32 buddy) { return pad::base_thing(pad_of(buddy)); }
-
-u32 half_width(CPU* c, u32 what) {
-    const u32 NO_ANGLE = 0;
-    return call(c, routine::HALF_WIDTH, what + thing::BODY, NO_ANGLE) & 0xFFFF;
-}
 
 bool find_way_to(const Trip& trip, u32 place) { return find_way(trip.c, trip.of_goal, trip.buddy, trip.from(), place); }
 
@@ -281,7 +273,7 @@ bool is_done(const Trip& trip) {
 bool can_stand_on_path(const Trip& trip) {
     const s32 HIGHEST_HOP = 511; // above the middle of the thing
     const u32 place = path_next(trip.of_mind);
-    if (!call(trip.c, routine::ON_THE_MAP, place)) return false;
+    if (!on_the_map(trip.c, place)) return false;
     const u32 what = thing_at(trip.c, trip.buddy, place, kind_bit(KIND_SCENERY), mind::other_crate(trip.of_mind));
     if (!what) return true;
     if (kind_of(trip.c, what) != KIND_SCENERY) return false;
@@ -307,7 +299,7 @@ bool is_possible(const Trip& trip) {
     case 97: case 98: return can_stand_on_path(trip);
     case 102: return friend_is_near_path(trip);
     case 103: case 110: case 111: case 112: case 655: case 656: return enemy_in_sight(trip.c, trip.of_mind);
-    case 106: return call(trip.c, routine::ON_THE_MAP, path_next(trip.of_mind)) && mind::crate(trip.of_mind);
+    case 106: return on_the_map(trip.c, path_next(trip.of_mind)) && mind::crate(trip.of_mind);
     case 107: case 130: return its_vehicle != 0;
     case 108: return its_vehicle && vehicle_type::seats(vehicle::type(its_vehicle)) >= 2;
     case 114: return base_of(trip.buddy) != 0;

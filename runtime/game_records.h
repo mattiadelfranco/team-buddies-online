@@ -61,6 +61,8 @@ inline constexpr u32 ANGLES = 16;                // where the three angles it is
 inline constexpr Field<u16> facing{18};         // the angle it looks at, 4096 to a turn
 inline constexpr Fields<s16> turned{24, 9};     // the same as a 3 x 3 matrix, 4096 = 1
 inline constexpr Field<u16> heading{62};          // the angle it moves at
+inline constexpr Field<u8> flash{77};             // the way it flashes, 0 not; ORDERED: an order is about it
+inline constexpr u8 ORDERED = 2;
 inline constexpr Field<u32> sector{84};           // -> the sector of the map it is in (sector), 0 none
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
 inline constexpr Field<u32> outline{96};         // -> the route round it for whom it is in the way, 0 none
@@ -191,7 +193,7 @@ inline constexpr u32 AIM_ARRIVED = 0x20;          // it aims where it wants to: 
 inline constexpr u32 AIM_POSSIBLE = 0x40;         // what it wants to aim at is not further round than it can turn its body
 inline constexpr u32 SLIDING = 0x80, GONE = 0x300;
 inline constexpr u32 DYING = 0x100, REMOVED = 0x200; // the two of GONE: it plays its end; its place in the list is to be freed
-inline constexpr u32 SAYS_HURT = 0x10000, SAYS_NO_AMMO = 0x40000;   // its capsule has that sign whatever it has left; nothing is known to set them
+inline constexpr u32 SAYS_HURT = 0x10000, SAYS_NO_AMMO = 0x40000;   // its capsule has that sign whatever it has left: an order of its mind sets them
 inline constexpr u32 LEGS_SHOWN = 0x400, ARMS_SHOWN = 0x800, HEAD_SHOWN = 0x1000; // which parts of it are drawn: in most
 inline constexpr u32 ALL_SHOWN = 0x1C00;          // vehicles only its head. Without its arms it cannot use its weapon
 inline constexpr u32 CAUGHT = 0x2000;             // another unit holds it up
@@ -214,6 +216,7 @@ inline constexpr Field<u32> goal_unit{496};       // -> the unit its mind is goi
 inline constexpr u32 BOUND_FOR = 524;             // where the place its mind walks to begins (position)
 inline constexpr Field<u32> word_564{564};        // only vehicles are known to set it
 inline constexpr Field<u32> carries{572};         // -> what it carries, 0 nothing
+inline constexpr u32 CONTROLS = 576;              // where the part begins that its player or its mind steers it with
 inline constexpr Field<u32> word_580{580};        // set to full when its mind walks it, nothing is known to read it
 inline constexpr Field<u16> buttons_held{586};    // its player's buttons, in the game's own bits; the computer's units have them too
 inline constexpr u16 JUMP_BUTTON = 0x0001;
@@ -224,6 +227,9 @@ inline constexpr u16 WALK_SLOWLY = 0x0400;        // L1: at half its speed
 inline constexpr u16 LOOK_ABOUT = 0x0100;         // as long as it is held
 inline constexpr u16 NEXT_VIEW = 0x0010;          // its camera goes to the next place round it
 inline constexpr u16 GET_IN_BUTTON = 0x0800;      // held together with FIRE it drops its weapon
+inline constexpr u16 CLIMB_BUTTON = 0x0008;       // of the helicopter it flies
+inline constexpr u16 GET_OUT_BUTTON = 0x1000;     // of a vehicle
+inline constexpr u16 GAS_BUTTON = 0x0200;         // the vehicle it drives goes on; with the stick back it brakes, and then goes back
 inline constexpr u16 ACT_BUTTONS = 0x3800;        // any of these: it gets in or out, opens a crate, strikes, taunts
 inline constexpr Field<u16> buttons_pressed{588}; // those of them that were not held the step before
 inline constexpr Field<s16> walk_x{590};          // the direction it is told to walk, in the world
@@ -338,6 +344,7 @@ inline constexpr Field<u16> pad{14};              // which of the 8 pads its pla
 inline constexpr Field<u32> wants_next{16};       // 1: it is to follow the next unit of the team: its player asks, or its own is dying
 inline constexpr Field<u32> wait_steps{20};        // for how many steps it does not go on to another unit again
 inline constexpr Field<u32> buttons{24};           // -> which button of the pad stands for which of the game's own, a u16 each
+inline constexpr Field<u16> panel_y{26};          // of one of its panels: how high it is on the screen
 inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
 inline constexpr u32 TEAM_PANEL = 284;            // and one of another kind
 inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
@@ -589,15 +596,18 @@ inline constexpr u32 SWITCHED_OFF = 0x20;         // of those: a rule of the lev
 inline constexpr Field<u16> tilt{16};             // it is turned by about the axis along x: half a turn, it lies on its other side,
 inline constexpr Field<s16> height_turned{154};   // and then stands so much higher
 inline constexpr Field<u32> base{188};            // -> the base it is part of, 0 none
+inline constexpr Fields<s16> lean{214, 2};         // how a blow has pushed it over, along x and z
 inline constexpr Field<u32> type{224};            // -> its type (scenery_type)
 inline constexpr u32 SIZE = 244;
 inline constexpr Field<s16> shown_colour{70};     // the colour of a team, on what shows one
 inline constexpr Field<s16> own_colour{72};
 }
 namespace scenery_type {
+inline constexpr Field<u32> number{4};
 inline constexpr Field<u32> flags{8};
 inline constexpr u32 PRICKS = 0x01;               // a unit pumped up to the full bursts on it
 inline constexpr u32 UNKNOWN_08 = 0x08;           // a blow that spares scenery does not spare this
+inline constexpr u32 UNHARMED = 0x20;             // nothing hurts it
 }
 
 // what a base is to its team
@@ -887,6 +897,15 @@ inline constexpr Field<u32> event_at{320};        // when something last happene
 inline constexpr Field<u32> team{324};            // -> the team it is of
 }
 
+// The pads as the level lists them
+namespace level_pads {
+inline constexpr Field<u32> count{0};
+inline constexpr u32 ROWS = 4, ROW_BYTES = 8;
+inline u32 pad(u32 pads, u32 number) { return pads + ROWS + number * ROW_BYTES; }
+inline constexpr Field<s16> x{0};                 // of a row: the pad's first corner
+inline constexpr Field<s16> z{2};
+}
+
 // The battle's special crate, the black one a mission sends. It is kept apart from the others, in a longer record.
 namespace special_crate {
 inline constexpr u32 SIZE = 252;
@@ -899,7 +918,7 @@ inline constexpr Field<u32> team{244};            // -> the team it counts for, 
 // ------------------------------------------------------------------ a vehicle
 // It starts as any thing does: unit::POSITION, unit::life, unit::in_hand.
 namespace vehicle {
-inline constexpr u32 SIZE = 1540, MOST_SEATS = 9;
+inline constexpr u32 MOST_SEATS = 9;              // how long the record is: vehicle_size()
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its species
 inline constexpr u32 POSITION = 8, ANGLES = 16;   // where its position begins, and the three angles it is turned by
 inline constexpr u32 LAST_PLACE = 44, VELOCITY = 52;   // and where it was a step ago, and how far it goes in a step
@@ -925,14 +944,17 @@ inline constexpr Fields<s16> stands_at{336, 3};   // the place its model is turn
 inline constexpr Field<u32> number{352};          // which row of the game's table of vehicles
 inline constexpr u32 FLINGS_CRATES = 73;          // the number of the one that throws off a crate that comes down on it
 inline constexpr Field<u32> species{356};         // how it moves; TWO_WHEELS: its driver sits on it in full view
-inline constexpr u32 FOUR_WHEELS = 2, TWO_WHEELS = 3, TURRET = 8;
+inline constexpr u32 TRACKS = 1, FOUR_WHEELS = 2, TWO_WHEELS = 3, WALKER = 4, HOVERCRAFT = 5, PLANE = 6, SAUCER = 7, TURRET = 8;
+inline constexpr u32 HELICOPTER = 9, HELICOPTER_TOO = 10, BOSS = 11;   // of the tenth sort there is none
 inline constexpr Field<u32> off_map{360};         // not 0: beyond the edge of the map, 1 to 4 for the side; its riders do nothing then
+inline constexpr Field<u16> turning_radius{366};  // of the circle it drives or flies when it turns as hard as it can
 inline constexpr Field<u16> half_370{370}, half_372{372};   // of one that flies: how it leans
 inline constexpr Field<u32> engine_sound{376};    // the sound its engine makes, 0 none;
 inline constexpr Field<u16> engine_sound_which{384};   // and what tells that sound from a later one in the same place
 inline constexpr Field<u32> turning_sound{380};   // the sound its gun makes as it turns, 0 none
 inline constexpr Field<u16> crates{386};          // how many crates it has picked up
 inline constexpr Fields<u32> crate_at{388, 8};    // -> each of them, the nearest first
+inline constexpr Field<u32> last_on_slope{412};   // when a wheel of it last stood where the ground is too steep, by the time of the battle
 inline constexpr Field<u16> flags{422};           // TIMED: it does not last
 inline constexpr u16 SHOOTS = 0x01;               // its gunner holds the button
 inline constexpr u16 TIMED = 0x02, WRECKED = 0x04;
@@ -962,6 +984,13 @@ inline constexpr Field<u16> half_556{556};
 inline constexpr Field<u32> grounded_steps{560};  // for how many steps it has had a wheel on the ground
 inline constexpr Field<u32> word_564{564};
 inline constexpr Field<u16> gun_angle{566};       // the angle its gun looks at
+// One that flies has these in the same places, 4096 to a turn
+inline constexpr Field<s16> pitch{564};           // how far its nose is up or down
+inline constexpr Field<u16> heading{566};         // where it flies
+inline constexpr Field<s16> roll{568};            // how far it leans into a turn
+inline constexpr Field<s16> turns{1052};          // how fast that changes `heading`, in 32nds a step
+inline constexpr Field<u16> wheels_down{818};     // how many of its wheels, or of the feet it stands on, touch the ground
+inline constexpr Field<s16> spin{920};            // how fast one turns that can do so on the spot, in a step
 inline constexpr u32 LEG_FRAMES = 924;            // of a walker: how each part of its legs is turned and where it is, 32 bytes each
 inline u32 leg_frame(u32 vehicle, u32 part) { return vehicle + LEG_FRAMES + 32 * part; }
 inline constexpr u32 LEG_PLACES = 1412;           // and three places on them in the world, a position each
@@ -1168,7 +1197,13 @@ inline constexpr Field<u32> species{296};         // what sort of vehicle it is,
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 inline constexpr Field<u32> toy{308};             // -> the toy that gives it
 inline constexpr Field<s16> speed{312};           // a step
+inline constexpr Field<u16> acceleration{318};    // and how much faster it gets in one, in 64ths
+inline constexpr Field<s16> steering{320};        // how far its front turns in a step
+inline constexpr Field<s16> braking{322};         // how much slower the brakes make it in a step
 inline constexpr Field<u16> life{330};
+inline constexpr Field<s16> cruising_height{348}; // of one that flies: how high above 0 the computer keeps it, more or less
+inline constexpr Field<s16> fastest_spin{368};    // of one that turns on the spot, in a step,
+inline constexpr Field<s16> spin_gained{370};     // and how much of that it gains or loses in one
 inline constexpr Field<s16> weapon{374};          // the number of the weapon it comes with; another in it is its second
 inline constexpr Field<s16> second_weapon{376};   // and of that second one; -1 it has none
 inline constexpr Field<u16> ram_force{388};       // how hard it hits what it runs into: the life a unit loses
@@ -1238,6 +1273,7 @@ inline constexpr Field<u32> figure{4};            // -> its animated figure, 0 f
 
 // ------------------------------------------------------------------ an effect that is seen: smoke, a trail, sparks
 namespace seen_effect {
+inline constexpr Field<u16> y{2};                 // where it is, up is negative
 inline constexpr Field<u16> size{8};
 inline constexpr Field<u32> colour{12};           // blue, green and red, a byte each, from the third
 inline constexpr Field<s16> half_16{16};          // a glow around a hurt unit begins with one by chance
@@ -1248,6 +1284,11 @@ inline constexpr u8 UNKNOWN_02 = 0x02;            // the boss's sparks do withou
 inline constexpr Field<u8> look{26};              // which picture
 inline constexpr Field<s16> half_38{38};          // by chance in most sparks, as it seems how fast they turn
 inline constexpr Field<u32> routines{28};         // -> the table of the game's routines for its kind
+}
+
+// The mark over what a player's order is about
+namespace order_mark {
+inline constexpr Field<u32> team{48};             // -> whose order it is, 0 no one's any more
 }
 
 // ------------------------------------------------------------------ an object of the scenery
@@ -1457,6 +1498,8 @@ inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(
 inline constexpr Field<u32> tutorial{20};         // not 0: two pads without bases and no mission, as the tutorial has
 inline constexpr Field<u32> story{28};            // not 0: the story is played: what is won is kept (progress), and on four of
                                                    // the maps the enemies of player 1 begin as units of another type
+inline constexpr Field<s16> steps_left{32};       // until time is up; below 0: it never is
+inline constexpr Field<s16> time_limit{34};       // how many there are of them in a match without a points_limit
 inline constexpr Field<u32> all_points{36};       // not 0: points count too that no rule of the level gave
 inline constexpr Field<s16> points_limit{40};     // the points that win, below 0 none
 inline constexpr Fields<u16> colours{42, 4};      // the colour each of the first four teams plays with
@@ -1472,6 +1515,12 @@ inline constexpr Field<u32> versus{108};          // not 0: teams that players s
 }
 
 // ------------------------------------------------------------------ the end of a battle
+// What the players chose in the game's options
+namespace options {
+inline constexpr Field<u16> language{0};
+inline constexpr Field<s16> other_music{100};     // not 0: the battles' songs come from the second file of them
+}
+
 // Which teams the results show as winners, from the fifth on elsewhere (shown_winner_place, rec.h); then how it ended
 namespace battle_end {
 inline constexpr Field<s16> winner{0};            // the first of them, the number of the team
@@ -1479,6 +1528,10 @@ inline constexpr Field<u32> state{8};
 inline constexpr u32 WINNERS = 0x3F;              // how many they are
 inline constexpr u32 PLAYER_LOST = 0x40, NO_ENEMY_LEFT = 0x80;   // no one had any enemy left
 inline constexpr u32 TIME_IS_UP = 0x1000, OVER = 0x2000, TUTORIAL_IS_DONE = 0x4000;
+inline constexpr Fields<s16> winners{0, 4};       // the first four of them
+inline constexpr Fields<s16> second_list{10, 4};  // emptied like the winners, and nothing read so far looks at it
+inline constexpr s16 NO_TEAM = -1;
+inline constexpr Field<u16> turns{18};            // for how many turns of the match the end has been shown
 }
 
 // What the player of the story has done so far; a save holds it
@@ -1495,6 +1548,35 @@ inline constexpr Field<u8> enemies_killed{1}, own_killed{2};
 inline constexpr Field<u8> scenery_wrecked{3};    // by whatever team
 inline constexpr Field<u8> killed_by_enemies{5}, bases_wrecked{7};
 inline constexpr Field<u32> seconds{8}, best_seconds{12};
+}
+
+// ------------------------------------------------------------------ a lesson of the tutorial
+// What the tutorial keeps of the lesson it is in: one record. Its script is a text, commands and their numbers one after the
+// other; TUTO 8011AD58 reads the next one of them into `word` and `numbers`.
+namespace lesson {
+inline constexpr Field<s32> text{0};              // the text that is shown, 0 or less: none
+inline constexpr Field<u32> buttons{4};           // the buttons that do something, a bit each
+inline constexpr u32 ALWAYS_THERE = 0x10;         // of them: the one a lesson begins with
+inline constexpr Field<u32> directions{8};        // 1: the pad's directions do something
+inline constexpr Field<u32> script{12};           // -> what comes next in the script
+inline constexpr u32 WORD = 20;                   // where the command that is carried out begins, a text that ends with 0
+inline constexpr Field<u32> begins{100};          // -> where in the script this lesson begins
+inline constexpr Fields<s16> numbers{116, 8};     // what stood after the command,
+inline constexpr Field<u32> number_count{132};    // and how many of them
+inline constexpr Field<s32> steps_left{136};      // of the clock the script winds up
+// a bright ring with the screen dark around it, which points at what a text is about
+inline constexpr Field<s32> ring_x{140}, ring_y{144};
+inline constexpr Field<s32> darkness{148};        // of the screen around it, up to 255
+inline constexpr Field<s32> ring_size{152};
+inline constexpr Field<u32> ring_at{156};         // what it points at, 0 nothing (tutorial_ring.cpp)
+inline constexpr Field<u32> texts_shown{160};     // a bit for each text that is shown only once and has been
+}
+
+// ------------------------------------------------------------------ the picture that is being put together
+namespace picture {
+inline constexpr Field<u32> next_packet{0};       // -> where the next thing to draw is written
+inline constexpr Field<u32> packets{4};           // how many there are
+inline constexpr Field<u32> front{120};           // -> the list of those that are drawn over everything else
 }
 
 // ------------------------------------------------------------------ the rules of a match

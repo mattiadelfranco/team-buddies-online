@@ -19,6 +19,7 @@
 #include "platform_common.h"
 #include "settings.h"
 #include "tbmap.h"
+#include "weapon_set.h"
 #include "../server/tbmatch_proto.h"
 #include <algorithm>
 #include <cctype>
@@ -834,7 +835,7 @@ bool quick_pre(CPU* c) {
         w16(BS_TYPE, (u16)q.type);
         w16(BS_MAP, (u16)q.map);
         w16(BS_LIMIT, (u16)std::clamp(g_quick.limit, 0, 4));
-        w16(BS_TOYS, (u16)map_toys((u32)q.map, (u32)std::clamp(g_quick.toys, 0, TOYS_MAP)));
+        w16(BS_TOYS, (u16)map_toys((u32)q.map, (u32)std::clamp(g_quick.toys, 0, TOYS_SET)));
         w16(BS_GHOSTS, 0);
         battle_pick(q.map, g_quick.buddies, g_quick.more != 0);
         w8(BS_HELP + extra_file((u32)q.map), 0);   // no help screen in the way (it waits for its own button)
@@ -1047,7 +1048,10 @@ void flow_pre(CPU* c) {
     // BATTLE SELECT
     if (f.phase == P_GO) { // the teams are ready: start, then nothing until the battle loads
         f.teams = n + f.cpus;
-        if (!flow_rows_are(f.current)) f.current = BattleSetup{};
+        if (!flow_rows_are(f.current)) {
+            f.current = BattleSetup{};
+            weapon_set_crates_picked(false);   // the toys are what BATTLE SELECT's row says
+        }
         f.current.cpus = (u8)f.cpus;
         six_online_teams(f.teams);
         if ((s16)r16(BS_COUNTDOWN) < 0) out[0] = press_start;
@@ -1056,7 +1060,7 @@ void flow_pre(CPU* c) {
     }
     flow_open(c, true); // every frame: the game may make its lists again
     const BattleSetup bs = f.next.on ? f.next : f.setup_done ? BattleSetup{} : netplay_battle();
-    if (bs.on && bs.type < TYPES && bs.limit < 5 && bs.toys <= TOYS_MAP) { // the launcher's battle: in the rows, then NEXT as the host
+    if (bs.on && bs.type < TYPES && bs.limit < 5 && bs.toys <= TOYS_SET) { // the launcher's battle: in the rows, then NEXT as the host
         f.next = BattleSetup{};
         f.current = bs;
         f.launcher = true;
