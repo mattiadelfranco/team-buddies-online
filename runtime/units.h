@@ -20,7 +20,9 @@ inline u32 call_game(CPU* c, u32 routine, u32 first = 0, u32 second = 0) {
 // Each type of thing has a table of its own routines (thing::routines), 8 bytes each: what is added to the thing's
 // address, then the routine. These are where some of them stand in it.
 namespace own_routine {
-inline constexpr Field<u32> END{12}, KIND{28}, SORT{36}, LEAVE_CONTROL{52}, HIDDEN_FROM{100}, DIE{108}, TURN{116}, IDLE_MOVE{132};
+inline constexpr Field<u32> END{12}, KIND{28}, SORT{36}, LEAVE_CONTROL{52}, TAKE_HARM{76}, HIDDEN_FROM{100}, DIE{108}, TURN{116};
+inline constexpr Field<u32> IDLE_MOVE{132}, NO_PUSH{236};
+inline constexpr Field<u32> SAY{164};          // (which sound, how loud, 0)
 inline constexpr Field<u32> PUT_DOWN{204}, HOP{244}, LIFT{252}; // a unit's only
 inline constexpr Field<u32> THROW{100};        // a crate's only: (the angle, how fast, how fast upwards)
 }
