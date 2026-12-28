@@ -195,7 +195,7 @@ void show_fuse(CPU* c, u32 ball) {
     position::half_6.set(at, 0);                     // no one reads it; the game copied along what lay there
     const u32 its_team = special_crate::team(ball);
     if (its_team && setup::has(MATCH_SETUP, battle_trait::BALL)) {
-        const u32 colour = mem_read32(TEAM_COLOURS + team::number(its_team) * 4) & COLOUR;
+        const u32 colour = mem_read32(TEAM_COLOURS + team::colour(its_team) * 4) & COLOUR;
         const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
         const u32 spark = shots::call_game(c, ROUTINE_SHOW_CLOUD, {effect, at, 0, LOOK, SIZE, 3, colour, 0});
         if (!spark) return;

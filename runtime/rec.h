@@ -687,6 +687,42 @@ REC_API void move_legs(CPU* c);
 REC_API void begin_move(CPU* c);
 REC_API void step_moves(CPU* c);
 REC_API void step_kick(CPU* c);
+// vehicles_flight.cpp
+REC_API u32 make_aeroplane(CPU* c);
+REC_API void end_aeroplane(CPU* c);
+REC_API void steer_aeroplane(CPU* c);
+REC_API void fly_aeroplane(CPU* c);
+REC_API void move_parts_of_aeroplane(CPU* c);
+REC_API void come_back(CPU* c);
+REC_API u32 make_helicopter(CPU* c);
+REC_API void end_helicopter(CPU* c);
+REC_API void steer_helicopter(CPU* c);
+REC_API void fly_helicopter(CPU* c);
+REC_API void move_parts_of_helicopter(CPU* c);
+REC_API void come_back_slowly(CPU* c);
+REC_API void stop_turning_in_air(CPU* c);
+REC_API void look_for_edge(CPU* c);
+REC_API void turn_radius_in_air(CPU* c);
+REC_API u32 speed_to_lean(CPU* c);
+// vehicles_boss.cpp
+REC_API u32 make_boss(CPU* c);
+REC_API void end_boss(CPU* c);
+REC_API u32 crew_gets_in(CPU* c);
+REC_API void throw_crew_out(CPU* c);
+REC_API void fling_crew(CPU* c);
+REC_API u32 step_boss(CPU* c);
+REC_API void move_legs_of_boss(CPU* c);
+REC_API void begin_move_of_boss(CPU* c);
+REC_API void step_legs_of_boss(CPU* c);
+REC_API void boss_forgets(CPU* c);
+REC_API void leap(CPU* c);
+REC_API void leap_at_unit(CPU* c);
+REC_API void step_leap(CPU* c);
+REC_API void mend(CPU* c);
+REC_API void throw_caught(CPU* c);
+REC_API void announce(CPU* c);
+REC_API u32 who_tells(CPU* c);
+REC_API void tell_of_boss(CPU* c);
 }
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
