@@ -308,6 +308,7 @@ void scene_check_effect(u32 record) {
 void scene_check_effect_ends() {
     if (s_in_view) s_view.effects.ends(next_packet());
 }
+
 void scene_check_mesh(u32 polygons) {
     if (!s_in_view) return;
     s_view.has_mesh = true;

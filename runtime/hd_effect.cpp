@@ -935,7 +935,7 @@ void hd_fx_view(bool on) {
     s_view = on && hd_on();
     s_open = false;
     if (on) {
-        s_views++; 
+        s_views++;
         s_unit = 0;
         s_cameras[s_views] = view_now();
         while (s_cameras.size() > 16) s_cameras.erase(s_cameras.begin());
