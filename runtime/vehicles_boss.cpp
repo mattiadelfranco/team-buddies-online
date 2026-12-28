@@ -463,7 +463,7 @@ void throw_crew_out(CPU* c) {
     const u32 the_boss = c->r[4], type_of_crew = mem_read32(UNIT_TYPES + 4 * CREW);
     const s32 share = life_left(the_boss) / SHARES;
     const bool is_last = share <= 0 && !boss::can_be_mended(the_boss);
-    if (is_last) unit_type::swing_kept.set(type_of_crew, 0);
+    if (is_last) unit_type::warmth_kept.set(type_of_crew, 0);
     const s16 hurt = (s16)std::max<s32>(share, unit_type::life(type_of_crew));
     if (boss::caught(the_boss) || boss::prey(the_boss)) return;
     if (boss::has_crew(the_boss)) {

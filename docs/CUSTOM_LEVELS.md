@@ -110,8 +110,10 @@ The editor knows the European disc's numbering: the page asks for SCES-02986. `T
 runs From a game map on a BATTLE SELECT map (0-45) or Edit on a package at start for tests (the address goes to
 `TB_UPDATE_LOG` instead of the browser).
 
-**Offline Battle** (a page of its own) and a level's own **Play** (the Maps page) open a room on this PC, with 1 to 4
-players and computer teams (`--solo`, `runtime/launcher_link.cpp`); its Start plays the battle picked there, as
+**Offline Battle** (a page of its own; a level's own **Play**, on the Maps page, opens it on that level) is for 1 to 4
+players on this PC and computer teams. The battles to pick come from the disc and the levels, without a game running
+(`runtime/battle_list.cpp`; the launcher reads them from `battles.txt`, written with the maps' pictures); its Start opens
+the game (`--solo`, `runtime/launcher_link.cpp`) and plays the one picked, as
 `--battle-now players=<1-4> map=<BATTLE SELECT map, or a custom level's id> type=<0-3|auto> cpus=<0-3|auto>
 limit=<0-4> toys=<0-24|map> buddies=<4-6|map>` does (`runtime/online_menu.cpp`: the menus are driven from HOME through TEAM SELECT and BATTLE
 SELECT, then the player plays; after the battle the menus are the game's again).
@@ -126,7 +128,7 @@ emulation serves them from the package (`runtime/cdrom.cpp`, `cd_packs`), four t
 
 The emulated console has 16 MB of RAM (`runtime/rec.h`): the game is told so at start and its heap takes the room
 above the console's 2 MB, so a level can be many MB (a package at most 32 MB, its level 8 MB). 16 MB is the most the
-console's DMA reaches (24-bit addresses). The top 1 MB is the port's.
+console's DMA reaches (24-bit addresses). The top 2 MB are the port's.
 
 A level may place more units than the game had room for: 24 humans and mechs (PLD block 6; the game: 9) and a list of
 64 to load (the game: 20). Past that a unit is left out, where the game showed a black screen.

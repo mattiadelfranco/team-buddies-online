@@ -1,5 +1,5 @@
-// hd_gear.h - the HD look of what a battle's things wear and fire: the special boots, the big missiles; and the panes of the lantern
-// that is out. Drawn like the rest of hd_sheets.h: plain shapes, where the game's picture has them, in the colours `at` reads there.
+// hd_gear.h - the HD look of what a battle's things wear and fire: the special boots, the big missiles; the metal of the stealth
+// bomber; and the panes of the lantern that is out. Drawn like the rest of hd_sheets.h: plain shapes, where the game's picture has them, in the colours `at` reads there.
 // Included by hd_model.cpp after hd_animals.h.
 struct Gear : Animals {
     // an arrow: its tip, the way it points (a step of 1), how far back its head and its shaft go
@@ -42,6 +42,44 @@ struct Gear : Animals {
         g.rect(40, END, 8, 64 - END, dark());
         shade(48, 64, END, 59.5f, at(56, 55), at(56, 59));
         shade(48, 64, 59.5f, 64, at(56, 59), at(56, 63));
+    }
+
+    // The stealth bomber's metal: dark plates with a slanting shine, a round mouth, a line of screws between two gaps, two vents.
+    void stealth_bomber() {
+        const Rgb plate = at(4, 44), shine = at(23, 1), low = at(24, 46), gap = at(33, 58), glint = at(37, 22), vent = at(29, 6);
+        struct Shine { float u0, v0, u1, v1, middle; }; // where, and how far along the slope (x + y) it is the brightest
+        const float HALF = 11, SHARP = 3;           // of a shine: from its middle to the plate, and to its half tone
+        g.rect(0, 0, 64, 64, plate);
+        for (const Shine& s : {Shine{0, 0, 44, 32, 25}, Shine{0, 32, 32, 64, 77}, Shine{34, 21, 44, 64, 75}, Shine{46, 32, 64, 64, 106}})
+            within(s.u0, s.v0, s.u1, s.v1, [&] {
+                auto part = [&](float from, float to, Rgb a, Rgb b) {
+                    g.fill({{from, 0}, {to, 0}, {to - 64, 64}, {from - 64, 64}}, [&](float x, float y) { return mix(a, b, (x + y - from) / (to - from)); });
+                };
+                part(s.middle - HALF, s.middle - SHARP, plate, low);
+                part(s.middle - SHARP, s.middle, low, shine);
+                part(s.middle, s.middle + SHARP, shine, low);
+                part(s.middle + SHARP, s.middle + HALF, low, plate);
+            });
+
+        g.disc(12, 12, 9.4f, ink);
+        const float GAP = 1.8f, SCREWS = 38.5f, SCREW = 2.5f, APART = 8;
+        g.rect(32, 21, GAP, 43, gap);
+        g.rect(43.4f, 34, GAP, 30, ink);
+        g.rect(44, 0, 1, 20, gap);
+        for (float y = 23.5f; y < 56; y += APART) {
+            g.disc(SCREWS, y, SCREW, gap);
+            g.disc(SCREWS, y, SCREW - 0.7f, low);
+            g.rect(SCREWS - 0.4f, y - 1.8f, 0.8f, 3.6f, gap);
+            g.disc(SCREWS - 1.1f, y - 0.9f, 0.6f, glint);
+        }
+
+        lined({{26, 4.8f}, {43, 4.8f}, {34.5f, 13.2f}}, 1.4f, vent);
+        g.fig({{35.6f, 4.8f}, {43, 4.8f}, {34.5f, 13.2f}}, low);
+        g.rect(34, 6, 0.9f, 5, ink);
+        g.rect(50, 2, 8, 9.4f, ink);
+        g.fill(Canvas::box(51.2f, 3.2f, 5.6f, 7.4f), [&](float x, float y) { return mix(vent, shine, (x - 51.2f + y - 3.2f) / 13); });
+        lined({{47.4f, 12}, {60.6f, 12}, {54, 17.6f}}, 1.4f, vent);
+        g.fig({{55, 12}, {60.6f, 12}, {54, 17.6f}}, low);
     }
 
     // One quarter each, drawn in the first

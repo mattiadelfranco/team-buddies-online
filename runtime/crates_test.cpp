@@ -13,7 +13,6 @@ const u32 PADS = ra(0x801166A0u);
 const u32 ZONE_COUNT = ra(0x80117790u);          // u16
 const u32 ZONE_LIST = ra(0x80117794u);           // the address of the first zone
 const u32 STEP_NOW = ra(0x800BDF98u);
-const u32 UNITS_OF_GAME = ra(0x80110058u);        // the game's own list; a battle with more of them has its own
 const u32 UNITS_ALWAYS_THERE = 4;                // no battle has fewer
 const u32 PADS_ALWAYS_THERE = 4;
 const u32 PILE_ORDERS = 18;
@@ -37,7 +36,7 @@ template <class T> void set(RoutineCase& test, const Fields<T>& fields, u32 reco
     set(test, Field<T>(fields.offset + index * (u32)sizeof(T)), record, value);
 }
 
-u32 first_unit() { return units_moved() ? units_at() : UNITS_OF_GAME; }
+u32 first_unit() { return TEAM_UNITS; }
 u32 any_crate(RoutineCase& test) { return crates_at() + test.random(crates_most()) * crate::SIZE; }
 
 std::vector<u32> crates_in_battle() {

@@ -1,5 +1,6 @@
 // unit_hit.cpp - the rewrite's units family: what a hit does to a unit: a shot, a blow, a thrown unit, a vehicle, a ball.
 #include "game_records.h"
+#include "teams.h"
 #include "units.h"
 
 namespace {
@@ -260,7 +261,7 @@ void remember_attacker(CPU* c, u32 buddy, u32 attacker, u32 shot) {
 }
 
 void boast(CPU* c, u32 attacker, u32 buddy) {
-    c->r[6] = setup::colours(SETUP, team::number(unit::team(buddy)));
+    c->r[6] = colour_of_team(team::number(unit::team(buddy)));
     call_game(c, ROUTINE_BOAST, attacker, unit::attack_voice(buddy));
 }
 

@@ -279,11 +279,11 @@ struct Check {
             }
         }
         // block 6, the placed units
-        const u32 units = s.r16(at[6]), sides = s.r16(at[6] + 2);
-        if (units > 64 || 4 + (size_t)units * 8 > at[7] - at[6] || sides > 8) return no(what + ": block 6 has a bad count");
+        const u32 units = s.r16(at[6]), groups = s.r16(at[6] + 2);
+        if (units > 64 || 4 + (size_t)units * 8 > at[7] - at[6] || groups > MOST_GROUPS) return no(what + ": block 6 has a bad count");
         for (u32 i = 0; i < units; i++) {
             const size_t r = at[6] + 4 + 8 * (size_t)i;
-            if (s.r16(r) >= UNIT_TYPES || s.r8(r + 2) >= std::max(sides, 1u) || s.r8(r + 3) > routes || !on_map(s.i16(r + 4), s.i16(r + 6)))
+            if (s.r16(r) >= UNIT_TYPES || s.r8(r + 2) >= std::max(groups, 1u) || s.r8(r + 3) > routes || !on_map(s.i16(r + 4), s.i16(r + 6)))
                 return no(what + ": unit " + num(i + 1) + " is not one of the game's, or off the map");
         }
         return s.bad ? no(what + ": damaged") : true;

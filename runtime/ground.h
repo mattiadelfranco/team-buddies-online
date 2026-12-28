@@ -15,7 +15,8 @@ constexpr s32 SQUARE = 512, HALF_SQUARE = 256;
 // Squares and corners are numbered row by row, from the map's least x and z. A row has one more corner than it has squares
 const u32 CORNERS = ra(0x800BB3E4u), SQUARES = ra(0x800BB3F4u);   // -> the first
 struct Cell { s32 column, row; };
-inline u32 corner(Cell of) { return mem_read32(CORNERS) + (u32)(of.row * (s32)(MAP_W + 1) + of.column) * ground_corner_point::SIZE; }
+inline u32 number_of_corner(Cell of) { return (u32)(of.row * (s32)(MAP_W + 1) + of.column); }
+inline u32 corner(Cell of) { return mem_read32(CORNERS) + number_of_corner(of) * ground_corner_point::SIZE; }
 inline u32 square(Cell of) { return mem_read32(SQUARES) + (u32)(of.row * (s32)MAP_W + of.column) * ground_square::SIZE; }
 
 inline s32 from_edge_x(s32 x) { return x + (s32)MAP_HX; }
@@ -37,7 +38,17 @@ void keep_direction(CPU* c, u32 the_square, Triangle which, s32 upwards, s32 x, 
 struct IntoGround { Vector of[TRIANGLES]; };
 IntoGround directions_into(const Heights& heights, u32 shape);
 
+// The squares that show one picture after another, and the pictures of all of them
+const u32 MOVING_SQUARES = ra(0x800BB400u), MOVING_COUNT = ra(0x800BB404u);   // -> the first (moving_square); how many there are
+const u32 FRAMES_OF_ALL = ra(0x800BB3FCu);                                    // -> the first (ground_square)
+inline u32 frame_numbered(u32 number) { return mem_read32(FRAMES_OF_ALL) + number * ground_square::SIZE; }
+const u32 FIRST_PALETTE = ra(0x800C04BCu);     // the number of the colours of a pad that is team 0's
+
+// The part of the map that is in use from now on, in blocks of 8 squares
+void use_part(CPU* c, s32 column, s32 row, s32 end_column, s32 end_row);
+
 // The number of the kind of ground at a place, 0 off the map
+const u32 KINDS = ra(0x800BB3F8u);             // -> a byte each, four to a square, row by row from the map's least x and z
 u32 kind_at(const Vector& place);
 constexpr u32 LAVA = 4;
 

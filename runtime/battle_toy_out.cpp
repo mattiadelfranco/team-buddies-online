@@ -133,7 +133,7 @@ void buddy_comes(CPU* c, const Toy& it) {
     constexpr u32 POWERUPS_INSTEAD = 4;
     if (!it.who) return;
     const u32 a_team = unit::team(it.who);
-    if (!team_room(team::number(a_team), team::alive(a_team))) return scatter_powerups(c, it.place, POWERUPS_INSTEAD);
+    if (!team_has_room(team::alive(a_team))) return scatter_powerups(c, it.place, POWERUPS_INSTEAD);
     const u32 one = new_member(c, it, a_team);
     step_back_from(c, it.who, it.place);
     if (setup::tutorial(MATCH_SETUP)) return;

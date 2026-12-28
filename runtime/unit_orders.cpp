@@ -1,5 +1,6 @@
 // unit_orders.cpp - the rewrite's units family: the orders a unit takes from another of its side, and short answers
 // about it that the rest of the game asks of any thing.
+#include "bodies.h"
 #include "game_records.h"
 #include "units.h"
 
@@ -9,7 +10,6 @@ const u32 ROUTINE_SHOW_ORDER = ra(0x80096638u);      // (an order, a unit): that
 const u32 ROUTINE_THINK_OF = ra(0x800CCDB8u);        // (a mind, an order, a vote): one more thing it could do, as good as that
 const u32 ROUTINE_OBEY = ra(0x800CCE40u);            // (a mind, an order, who gives it): it does that now
 const u32 ROUTINE_CARRIES = ra(0x800546F8u);         // (a unit) -> not 0: its arms are full
-const u32 ROUTINE_OUT_OF_SIGHT = ra(0x8007848Cu);    // (a thing, who looks) -> not 0: it is invisible to them
 
 constexpr u32 HEARS_NO_ONE = 6;                      // an attitude it can be given
 
@@ -57,8 +57,8 @@ bool unit_hidden_from(CPU* c) {
     const u32 buddy = c->r[4], who_looks = c->r[5];
     const bool even_laden = c->r[6] != 0;
     if (same_team(buddy, who_looks)) c->r[2] = 0;
-    else if (even_laden) call_game(c, ROUTINE_OUT_OF_SIGHT, buddy, who_looks);
-    else c->r[2] = !call_game(c, ROUTINE_CARRIES, buddy) && call_game(c, ROUTINE_OUT_OF_SIGHT, buddy, who_looks);
+    else if (even_laden) c->r[2] = bodies::is_invisible_to(buddy, who_looks);
+    else c->r[2] = !call_game(c, ROUTINE_CARRIES, buddy) && bodies::is_invisible_to(buddy, who_looks);
     return true;
 }
 
