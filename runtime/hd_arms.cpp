@@ -431,17 +431,6 @@ const std::vector<HdArmDot>& hd_arm_dots(int which) {
 }
 double hd_arm_up(int which, const double (&at)[3]) { const float (&u)[4] = s_arms[(size_t)which].under; return -(u[0] * at[0] + u[1] * at[1] + u[2] * at[2]); }
 
-// One with a picture on it: its outline and its faces, whole. Of a belt, drawn in two halves with the body between them, the far one
-// is all of it: the body then hides behind what of it is nearer.
-static void textured_draw(const HdSolid& solid, const HdBodySeen& seen, HdPacket::Turn turn, HdShown& out) {
-    if (turn == HdPacket::NEAR_SIDE) return;
-    const u32 how = (u32)out.seen.size(), corners = (u32)solid.order.size();
-    out.seen.push_back(seen);
-    const bool outlined = solid.outline && seen.row[3] > 0;
-    if (outlined) out.runs.push_back({&solid, how, 0, solid.outline, true});
-    out.runs.push_back({&solid, how, solid.outline, corners - solid.outline, true});
-}
-
 bool hd_arm_draw(int which, const HdArmView& v, HdShown& out, const std::vector<HdVertex>* stuck) {
     Arm& a = s_arms[(size_t)which];
     HdBodySeen seen = {};
@@ -459,7 +448,11 @@ bool hd_arm_draw(int which, const HdArmView& v, HdShown& out, const std::vector<
     seen.eye[0] = halo ? seen.row[3] * 2.3f : 0;
     seen.light[3] = v.flash;
     seen.screen[0] = v.ox; seen.screen[1] = v.oy; seen.screen[2] = v.h; seen.screen[3] = v.wide;
-    if (a.solid.picture) { textured_draw(a.solid, seen, v.turn, out); return true; }
+    if (a.solid.picture) {
+        // of a belt, drawn in two halves with the body between them, the far one is all of it: the body hides behind what is nearer
+        if (v.turn != HdPacket::NEAR_SIDE) hd_textured_show(a.solid, seen, out);
+        return true;
+    }
     if (a.solid.points.empty()) make_solid(a);
     if (!hd_solid_ahead(a.solid, seen)) return false;
     const u32 how = (u32)out.seen.size();

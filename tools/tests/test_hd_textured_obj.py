@@ -6,6 +6,7 @@ import unittest
 import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import hd_model_files
 import hd_textured_obj as t
 
 SQUARE = "v 0 0 0\nv 4 0 0\nv 4 4 0\nv 0 4 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nf 1/1 2/2 3/3 4/4\n"
@@ -26,7 +27,7 @@ class TexturedTest(unittest.TestCase):
             path = os.path.join(folder, "m.obj")
             with open(path, "w") as f:
                 f.write(text)
-            return t.with_normals(t.read_obj(path))
+            return t.with_normals(hd_model_files.read_obj(path))
 
     def test_record(self):
         made = t.record(self.read(SQUARE), HEAD + TAIL)

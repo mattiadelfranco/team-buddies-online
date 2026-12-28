@@ -175,7 +175,7 @@ new shots (82 to 85) and 4 new toys (180 to 183).
 | `like` (a new weapon) | 0 to 88 | the game's weapon it starts as: every number of its record, its folder of files (model in hand, poses, the model of its shot), its sounds, whether it is thrown, upgraded, and has a sound that lasts. Needed. The other fields change it from there |
 | `like` (a new shot) | 0 to 81 | the game's shot it starts as: every number of its record, its class, its three effects. Needed |
 
-- A new toy needs `weapon` (or `powerup`) and `name_en`; a language left out has the English name. A level gives it in its crates by
+- A new toy needs `weapon` (or `powerup`, or `vehicle`, below) and `name_en`; a language left out has the English name. A level gives it in its crates by
   its number (`crates` and `hidden` of [TBMAP_FORMAT.md](TBMAP_FORMAT.md)): the weapon is in the battle only when a
   toy of the battle is it.
 - `shot`, `child_shot` and a toy's `weapon` can name a new one. The game keeps the new ones at places its tables have
@@ -190,21 +190,65 @@ new shots (82 to 85) and 4 new toys (180 to 183).
 - Two weapons with one folder are told apart in a Buddy's hands, where each has its own HD look; on the ground they
   have the game's.
 
+### New vehicles
+
+`"vehicles"`, beside `"weapons"`: vehicles of the set's own, which take the place of none of the game's 84. Up to 64,
+numbered one after the other from 84.
+
+```json
+{
+  "vehicles": { "84": { "like": 0, "top_speed": 7000, "health": 300, "weapon": 89 } },
+  "toys":     { "180": { "vehicle": 84, "name_en": "FAST TANK", "name_it": "CARRO VELOCE" } }
+}
+```
+
+A vehicle is in a battle when a toy of the battle is it, or when a level places it
+([TBMAP_FORMAT.md](TBMAP_FORMAT.md)). It starts as the game's vehicle `like` names and stays that one in all that is not a
+field here: its model, seats and guns, how it moves, its sounds, how the computer drives it.
+
+| Field | Range | What it is |
+| --- | --- | --- |
+| `like` | 0 to 77, 83 | the game's vehicle it starts as, by its number in `VEHICLES.BIN`. Needed |
+| `weapon`, `second_weapon` | 0 to 92 | the weapons of its two guns, by their numbers in `WEAPONS.BIN` or a new one's. Of a vehicle that has no such gun the field is left aside |
+| `top_speed`, `reverse_speed` | 64 to 16383, 0 to 16383 | how fast it goes, forwards and backwards (the game's: up to 9557 and 5461) |
+| `acceleration`, `reverse_acceleration` | 64 to 600000, 0 to 600000 | how soon it gets there (the game's: up to 291271) |
+| `braking` | 0 to 600000 | how hard it brakes |
+| `slowing` | 0 to 600000 | how soon it slows down with no button held |
+| `steering`, `steering_return` | 0 to 1000000 | how fast it turns, or its wheels do; how fast the wheels go back |
+| `wheel_angle` | 0 to 1024 | how far the wheels turn, 4096 to a circle |
+| `turn_acceleration`, `turn_speed` | 0 to 36000, 0 to 2000000 | of hover tanks, saucers and walkers: how soon and how fast they turn |
+| `health` | 1 to 9999 | how much damage it takes (the game's: 50 to 800) |
+| `stealth` | 0 or 1 | 1: it goes out of sight as the stealth tanks do |
+| `blast_damage`, `blast_radius` | 0 to 255, 0 to 32767 | what its explosion takes, and how far it reaches |
+
 ### A toy's fields
 
 `"toys"`, beside `"weapons"` and `"shots"`: the toys that crates make, by the toy's number (0 to 179, or a new one's).
-Only a toy that is a weapon in the game can be changed; the others are left as they are.
+Only a toy that is a weapon or a vehicle in the game can be changed, to another of its kind; the others are left as they are.
 
 | Field | Range | What it is |
 | --- | --- | --- |
 | `weapon` | 0 to 92 | the weapon the toy is |
-| `icon` | 36 to 62 | its picture, among the game's pictures of weapon toys |
+| `vehicle` | 0 to 77, 83, a new one's | or the vehicle it is |
+| `icon` | 36 to 62, a vehicle's 8 to 35 | its picture, among the game's pictures of weapon or vehicle toys. A new toy that is a vehicle and has none gets that of the vehicle it is like |
 | `icon_png` | base64 of a PNG, 64 x 64 pixels, at most 16 KB | its own picture, with its transparency: the HD look draws it wherever it draws the toy (what a pad is making, over the pad, a Buddy's stored toy). 8 bits a channel, or a palette; not interlaced |
 | `powerup`, `like` | see [POWERUPS.md](POWERUPS.md) | instead of a weapon, the toy gives one of the set's power-ups (`"powerups"`), with the picture of one of the game's |
 | `name_en`, `name_it`, `name_es` | 1 to 28 plain letters, digits or signs | its name in the game's three languages; a language left out keeps the game's name |
 
 
 ## Using one
+
+- Several sets can be on at once: `weapon_set` in `teambuddies.ini` (and `TB_WEAPONS`) takes file names separated by
+  `;`, and a name without a folder is a file of `weapons/` beside the game, where the launcher keeps them. The game
+  makes one set of them: the new weapons, shots, toys and vehicles of each file get the next free numbers in the order
+  of the list (a battle has room for four new weapons in all: a file that needs more than are left is not used, with a
+  line in the log), and a number of the game's that two files change has the later file's fields over the earlier one's.
+- In a battle with the player's set, or online the host's, the new weapons come from the battle's piles of crates that
+  build a weapon: the first from two crates side by side, the second from four in a square, the third and the fourth
+  from those piles with a mega crate among them. One crate and the Buddies' piles stay the battle's. New
+  vehicles come from the cube of eight crates: the first from the plain one, the second from the one with a mega crate
+  among them, and any other has no pile.
+  A level with its own set says in its `crates` what gives them.
 
 - A set needs the HD graphics. The launcher asks to turn them on before a battle with custom weapons (a set, or a
   custom level's own), and the running game turns them on at once (`hd` on the launcher's link). Online a player who has

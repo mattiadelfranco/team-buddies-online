@@ -5,9 +5,10 @@ reads one: `tools/tbbuddy_pack.py` here and the game (`runtime/buddy_pack.cpp`, 
 
 Format version: **1**.
 
-A pack changes the picture only. The game goes on with its own poses, which its rules read too (a
-carried crate is where the palms are), so a battle plays out the same with a pack and without, online too. Without the HD
-graphics (`hd_graphics`) a pack does nothing. Nothing of the disc is in one, and nothing in it runs as code.
+A pack changes the picture only, unless an animation says that it [counts in the rules](#animations-that-count-in-the-rules). The
+game goes on with its own poses, which its rules read too (a carried crate is where the palms are), so a battle plays out the
+same with a pack and without, online too. Without the HD graphics (`hd_graphics`) such a pack does nothing. Nothing of the disc
+is in one, and nothing in it runs as code.
 
 ## The archive
 
@@ -44,6 +45,7 @@ line in the log (`buddies: ... not used: ...`).
 | `buddies` | the kinds of Buddy that have it; left out: all. `trooper`, `commando`, `ninja`, `medic`, `stealth`, `super`, `cyborg`, `eskimo`, `legionnaire`, `farmer`, `shepherd`, `yeti`, `lifeguard`, `tarzan`, `hiker`, `hostage`, `scientist`, `alien` |
 | `length` | how long it is, 1 to 1500 ticks, 25 a second offline |
 | `loop` | `true`: it starts again at its end, going from its last keys to its first; `false`: it stays at its last keys. Left out: `true` for `still` and `walk` |
+| `rules` | `true`: it counts in the rules, not only in the picture: see below. Left out: `false` |
 | `parts` | the keys of each part it moves: `body`, `right_hand`, `left_hand`, `right_foot`, `left_foot`. A part left out moves as in the game |
 
 Several animations for the same move and kind: one of them is picked each time.
@@ -75,6 +77,24 @@ What the game decides stays the game's:
 - while a Buddy holds a weapon or carries a crate its hands are where the game has them, so that what it holds stays in them;
 - in a vehicle or at a turret, frozen or dying, it moves as in the game;
 - the characters of maps and missions are not changed.
+
+### Animations that count in the rules
+
+With `"rules": true` an animation takes the place of the game's own move. A step of the rules goes by for each tick of its
+`length`, so a Buddy is busy with a kick of 30 ticks for 30 steps, where the game's takes 5. It is seen without the HD graphics too.
+
+- It is for `jump`, `kick`, `idle`, `order`, `brake`, `celebrate` and `victory`. It has no `loop`.
+- A turn is rounded to 1/256 of a circle and a place to a whole number, as in the game's own poses.
+- Parts left out go through the game's move in the same time.
+- When nothing interrupts a move the game goes through it twice, its own too: the first time the Buddy is busy with it, the second
+  it is free to do something else. An animation that ends where it began looks best.
+- A kind of Buddy has as many different ones at once as the game has for that move: 2 for `jump`, 3 for `victory`, 4 for `idle`,
+  1 for the others (a trooper's; other kinds may have fewer). They are taken in the order of the file.
+- The lengths of all of them together are 700 ticks at most. In a battle there is room for 700 ticks too, and an animation with
+  parts left out needs its length again for each group of kinds that move in a way of their own; what does not fit stays the
+  game's move, with a line in the log.
+- **Online those of the host's pack count, for everybody's Buddies.** The match starts once every player has them. Another
+  player's own are only seen, on that player's team.
 
 ## A skin
 
@@ -128,4 +148,4 @@ otherwise it is the port's. Where there is a picture the port's eyes and mouth a
 - Offline all Buddies show in the pack of this PC. **Online** each player's team shows in that player's pack: the packs go round
   in the waiting room, up to 256 KB each (a larger one is seen on its own PC alone). Computer teams keep the port's own looks. Who
   plays without the HD graphics neither gets nor sees them. A pack that is refused or late (15 seconds after START) is left out;
-  the battle is the same.
+  the battle is the same. Only the host's animations that count in the rules are waited for and needed, without the HD graphics too.
