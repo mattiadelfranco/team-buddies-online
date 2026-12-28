@@ -28,7 +28,7 @@ WEAPON_FIELDS = {
 }
 SHOT_FIELDS = {
     "class": (1, 7), "acceleration": (-32768, 32767), "gravity": (-32768, 32767), "homing_turn": (0, 32767),
-    "homing_speed": (0, 32767), "bounce": (0, 32767), "damage": (0, 255), "fuse_ticks": (-30, 32767),
+    "homing_speed": (0, 32767), "seek_slowdown": (0, 32767), "seek_turn": (0, 32767), "bounce": (0, 32767), "damage": (0, 255), "fuse_ticks": (-30, 32767),
     "blast_radius": (0, 32767), "range": (0, 32767), "seek_distance": (0, 32767), "seek_cone": (0, 4096),
     "retarget_ticks": (0, 32767), "max_speed": (0, 32767), "temperature": (-32768, 32767), "knockback": (0, 511),
     "child_shot": (0, SHOTS + NEW - 1), "child_count": (0, 8),
