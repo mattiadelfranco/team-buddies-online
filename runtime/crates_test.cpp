@@ -35,7 +35,7 @@ u32 any_crate(RoutineCase& test) { return crates_at() + test.random(crates_most(
 
 std::vector<u32> crates_in_battle() {
     std::vector<u32> crates;
-    for (u32 place = list::first(LIST); place != list::END; place = list::next(LIST, place))
+    for (u32 place = game_list::first(LIST); place != game_list::END; place = game_list::next(LIST, place))
         crates.push_back(crates_at() + place * crate::SIZE);
     return crates;
 }
@@ -253,11 +253,11 @@ void a_toy(RoutineCase& test) {
 }
 
 void a_free_place(RoutineCase& test) {
-    if (list::full(LIST)) {
+    if (game_list::full(LIST)) {
         test.skip();
         return;
     }
-    const u32 next_free = mem_read16(list::free_row(LIST) + 2 * list::used(LIST));
+    const u32 next_free = mem_read16(game_list::free_row(LIST) + 2 * game_list::used(LIST));
     test.argument(0, crates_at() + next_free * crate::SIZE);
     test.argument(1, test.random(2));
 }
