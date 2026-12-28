@@ -376,6 +376,7 @@ inline constexpr Field<u32> next{12};             // -> the next clip of the sam
 inline constexpr u32 SIZE = 16;
 inline constexpr u16 JUMP = 0x0004, KICK = 0x0008, IDLE = 0x0010, LOOKOUT = 0x0020, VICTORY = 0x0040, ORDER = 0x0080;
 inline constexpr u16 CELEBRATE = 0x0100, BRAKE = 0x0400, REPEATS = 0x0800, DEFEAT = 0x4000;
+inline constexpr u16 SHOOT = 0x8008;              // both bits
 }
 // all the moves of a kind of unit (ENG 800958A4 makes one for each). The game asks it for a clip by category and place in
 // the chain (ENG 80095F4C)
@@ -516,7 +517,7 @@ inline constexpr Field<u32> flags{80};
 inline constexpr u32 SHOWN = 0x10;                // it is drawn
 inline constexpr u32 UNKNOWN_08 = 0x08;           // every new weapon has it
 inline constexpr Field<u32> model{100};           // -> its model
-inline constexpr Field<u32> word_184{184};
+inline constexpr Field<u32> muzzle_out{184};       // how far its muzzle is from what holds it, along the longer of x and z
 inline constexpr Field<u16> countdown{188};        // steps to its next shot within a burst; of the Armageddon barrel: until it goes off
 inline constexpr Field<u16> pause{190};            // steps to its next burst
 inline constexpr Field<u32> type{192};            // -> the numbers of its type (weapon_type)
@@ -531,20 +532,22 @@ inline constexpr Fields<u16> barrels{224, BARRELS}; // the parts of its model th
 inline constexpr Field<u16> barrel_count{232};
 inline constexpr Field<u16> barrel{234};          // which of them is next
 inline constexpr Field<u16> left_palm{236}, right_palm{238};   // the parts of its model where the hands hold it
-inline constexpr Field<u32> word_240{240};
+inline constexpr Field<u32> last_shot{240};        // the battle's clock when it last shot
 inline constexpr u32 PLACE = 196;                 // where the place begins its shots start from, a position
 inline constexpr Field<u32> held_unit{248};       // -> the unit that the boss's weapon is sucking in, 0 none,
 inline constexpr Field<u32> held_since{252};      // and the battle's clock when it began
 inline constexpr Field<u32> long_sound{244};      // the sound it goes on making as it shoots, 0 none
-inline constexpr Field<u32> sound_ends{256};      // 1: that sound is to end
+inline constexpr Field<u32> sound_ends{256};      // 1: that sound is to fade
+inline constexpr Field<u16> waits{260};           // countdown and pause together: 0, it may shoot
 }
 
 // ------------------------------------------------------------------ a type of weapon
 // Made from a row of the disc's WEAPONS.BIN; the names in brackets are docs/TBWEAPONS_FORMAT.md's.
 namespace weapon_type {
 inline constexpr Field<u16> reach{8};             // from how far the computer uses it, 0: as its shot says
-inline constexpr Field<u16> between_shots{10};    // steps
-inline constexpr Field<u16> between_bursts{12};
+inline constexpr Field<u16> between_bursts{10};   // steps from the last shot of a burst, on top of those below
+inline constexpr Field<u16> between_shots{12};    // steps from any shot
+inline constexpr Field<s16> spread{14};           // SPREADS: the angle its shots leave within
 inline constexpr Field<u16> burst{16};            // shots in a burst
 inline constexpr Field<u16> ammo_a_shot{18};
 inline constexpr Field<u16> ammunition{20};       // what it comes with, and what one more brings to who has one already
@@ -558,11 +561,17 @@ inline constexpr Field<u32> aim_round{48};        // how far round to each side 
 inline constexpr Field<u32> aim_step{52};         // the most its aim turns in one step
 inline constexpr Field<u16> targets{60};          // what it aims at by itself:
 inline constexpr u16 BASES = 0x003, CRATES = 0x004, TOYS = 0x008, VEHICLES = 0x010, UNITS = 0x020, SHOTS = 0x100;
+inline constexpr Field<u16> shots_at_once{62};    // that leave together, a shotgun's; ammo_a_shot is for each
+inline constexpr Field<s16> recoil{64};           // how hard it pushes back who fires it, of 4096
 inline constexpr Field<u16> flags{66};
+inline constexpr u16 SPREADS = 0x01;
 inline constexpr u16 FROM_THE_MUZZLE = 0x04;      // it is aimed along the line from its muzzle; the others straight ahead only
 inline constexpr u16 WAITS_FOR_MOVE = 0x08;       // its shot leaves at a certain frame of the move it is shot with
+inline constexpr u16 BETTER = 0x10;               // the better one of two (shot::BETTER_WEAPON)
+inline constexpr u16 LONG_SOUND = 0x20;           // it makes one sound for as long as it fires, not one for each shot
 inline constexpr Field<u32> walk{68};             // -> how a unit runs with it (gait), 0 as without
 inline constexpr Field<u32> shoot{72};            // -> how it shoots with it (clip); the next clip is how it holds it
+inline constexpr Field<s16> shot_frame{76};       // the frame of that move when the shot leaves
 inline constexpr Field<u16> value{80};            // how much the computer likes it
 inline constexpr Field<u32> best_distance{84};    // from where the computer likes to use it
 }
@@ -774,6 +783,7 @@ inline constexpr Field<u32> gunner{440};
 inline constexpr Fields<u32> seats{444, 9};
 inline constexpr Fields<u16> seat_facing{480, 9}; // the angle who sits in each looks at, from the vehicle's own
 inline constexpr Field<u16> weapon_facing{498};   // and that of its own weapons
+inline constexpr Fields<s16> mount{502, 3};       // where in the world the weapon that turns on it is fixed
 inline constexpr Field<u32> weapon{516};          // -> its own weapon, 0 none
 inline constexpr Field<u32> second_weapon{520};
 inline constexpr Field<u16> time_left{532};
@@ -1013,7 +1023,7 @@ inline constexpr u32 UPGRADED = 16;               // fired by a weapon that was 
 inline constexpr u32 BETTER_WEAPON = 32;          // its weapon is the better one of two (weapon_set_weapon_end); its smoke looks another way
 inline constexpr Field<u32> prey{212};            // -> what it seeks
 inline constexpr Field<u32> owner{216};           // -> who its hits count for, and whom it does not hit
-inline constexpr Field<u32> locked{220};          // -> what who fired it had locked on
+inline constexpr Field<u32> spares{220};          // -> one more that it does not hit as it leaves: what who fired it rides
 inline constexpr Field<u32> shooter{224};         // -> who fired it; for a ray, what it struck last
 inline constexpr Field<u32> trail{228};           // -> the effect it draws behind itself, 0 for none
 inline constexpr Field<u16> age{232};             // steps since it was made
@@ -1036,6 +1046,10 @@ inline constexpr Field<u32> colour{12};           // blue, green and red, a byte
 inline constexpr Field<s16> half_16{16};          // a glow around a hurt unit begins with one by chance
 inline constexpr Fields<s16> halves_32{32, 3};    // these four are cleared for the flash of a ray that struck nothing
 inline constexpr Field<s16> half_46{46};
+inline constexpr Field<u8> look_flags{18};
+inline constexpr u8 UNKNOWN_02 = 0x02;            // the boss's sparks do without it
+inline constexpr Field<u8> look{26};              // which picture
+inline constexpr Field<s16> half_38{38};          // by chance in most sparks, as it seems how fast they turn
 inline constexpr Field<u32> routines{28};         // -> the table of the game's routines for its kind
 }
 

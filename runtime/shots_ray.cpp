@@ -184,7 +184,7 @@ u32 find_struck(CPU* c, u32 beam, u32 start_at) {
     const u32 end_at = room.address();
     const Vector start = vector_at(start_at), way = scaled(get(shot::heading, beam), shot_type::range(shot::type(beam)));
     const Vector end = {start.x + way.x, start.y + way.y, start.z + way.z};
-    const u32 passes_by = shot::locked(beam) ? shot::locked(beam) : shot::owner(beam);
+    const u32 passes_by = shot::spares(beam) ? shot::spares(beam) : shot::owner(beam);
     write_vector(end_at, end);
     const u32 found = call_game(c, ROUTINE_FIND_ON_LINE, STRUCK_BY_RAYS, start_at, end_at, passes_by);
     const u32 number = number_of(beam);

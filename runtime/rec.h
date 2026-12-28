@@ -445,6 +445,14 @@ REC_API u32 safe_distance(CPU* c);
 REC_API void forget(CPU* c);
 REC_API void take_hold(CPU* c);
 REC_API u32 seconds_left(CPU* c);
+REC_API void place_muzzle(CPU* c);
+REC_API void pull_in(CPU* c);
+REC_API void show_sucked_in(CPU* c);
+REC_API void show_ready(CPU* c);
+REC_API void step_all(CPU* c);
+REC_API u32 step(CPU* c);
+REC_API u32 fire(CPU* c);
+REC_API u32 may_fire(CPU* c);
 }
 
 // OURS_VEHICLES: what a vehicle does, driven or empty

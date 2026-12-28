@@ -19,7 +19,6 @@ const u32 BARREL = ra(0x800C7A30u), EYES = ra(0x800C7A38u);
 const u32 RIGHT_PALM = ra(0x800C7A40u), LEFT_PALM = ra(0x800C7A4Cu);
 
 const u32 BOSS_PICTURES = ra(0x8011A390u);         // where on the boss its pictures go, a position each
-const u32 BATTLE_CLOCK = ra(0x800C048Cu);
 
 // ---- the game's routines used here, with what they take
 const u32 ROUTINE_NEW_DRAWN = ra(0x800ADA68u);     // (): the record of what is drawn for a thing
@@ -32,21 +31,9 @@ const u32 ROUTINE_FIND_PALMS = ra(0x8010611Cu);    // (a weapon): `find_palms` b
 const u32 ROUTINE_POINTS_AT = ra(0x80074B30u);     // (a record, a thing): the record is to hear when the thing ends
 const u32 ROUTINE_NO_LONGER = ra(0x80074B50u);     // the same two: it need not any more
 const u32 ROUTINE_CRATES_LEAVE = ra(0x800E490Cu);  // (whether at the next step, whether with explosions): every crate
-const u32 ROUTINE_PLAY_SOUND = ra(0x8004033Cu);    // (which sound of the weapon, where, how loud, the weapon's number): the sound
-const u32 ROUTINE_STOP_SOUND = ra(0x8003E4B4u);    // (a sound that goes on)
 
 constexpr u32 TOY_OF_WEAPON = 2;                   // the kind of toy that a weapon comes out of
-constexpr u32 LOUDEST = 4095;
 constexpr u32 STEPS_A_SECOND = 25;
-
-// ---- the parts of a model
-struct Parts { u32 count, first; };
-
-Parts parts_of(u32 drawn) {
-    const u32 its_mesh = model::mesh(drawn_thing::mesh(drawn));
-    return {(u16)mesh::part_count(its_mesh), mesh::parts(its_mesh)};
-}
-u32 part_at(const Parts& parts, u32 number) { return parts.first + number * mesh_part::SIZE; }
 
 // Whether a part's name begins with the letters of another; without `letters` the whole name must be the same
 bool is_named(u32 part, u32 name, u32 letters = ~0u) {
@@ -191,8 +178,7 @@ void take_hold(CPU* c) {
     if (one && one != weapon::held_unit(the_weapon)) {
         call_game(c, ROUTINE_POINTS_AT, the_weapon, one);
         weapon::held_since.set(the_weapon, mem_read32(BATTLE_CLOCK));
-        weapon::long_sound.set(the_weapon, call_game(c, ROUTINE_PLAY_SOUND, 0, weapon::owner(the_weapon) + unit::POSITION, LOUDEST,
-                                                     number_of(the_weapon)));
+        weapon::long_sound.set(the_weapon, play_sound(c, SOUND_OF_SHOT, the_weapon));
     }
     weapon::held_unit.set(the_weapon, one);
 }
@@ -204,7 +190,7 @@ void forget(CPU* c) {
     if (c->r[5] != weapon::held_unit(the_weapon)) return;
     weapon::held_unit.set(the_weapon, 0);
     call_game(c, ROUTINE_CRATES_LEAVE, 1, 1);
-    if (const u32 sound = weapon::long_sound(the_weapon)) call_game(c, ROUTINE_STOP_SOUND, sound);
+    stop_sound(c, the_weapon);
 }
 
 // GAME 80106928: for the number on the screen while an Armageddon barrel counts down.
