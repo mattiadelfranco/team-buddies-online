@@ -469,6 +469,7 @@ std::vector<Cut> s_cuts;
 std::vector<HdTurn> s_plan; // the parts of buddies in this list, as they are drawn
 // One thing to draw. of: what it covers the round parts with where it is seen, before them (> 0) or behind (< 0), by their numbers
 const int ROUNDS = 5, MOST = 10;
+const int MOST_CUTS = 3; // a thing is cut into pieces no more than so often
 struct Spot { float x, y, by[ROUNDS]; };
 struct Item { HdTurn t; int round = -1; std::vector<Spot> all; float whole = 0; Cut cut; int cuts = 0; };
 
@@ -544,6 +545,7 @@ bool halve(const Item& it, const std::vector<Item>& items, const std::vector<int
 Item thing_of(const HdTurn& t, const std::vector<HdRound>& parts) {
     const Seen& s = s_sent[(size_t)t.which];
     Item o{t};
+    if (hd_arm_textured(s.arm)) o.cuts = MOST_CUTS;
     double eye[3];
     if (parts.empty() || s.at[2] < 16 || !eye_of(s, eye)) return o;
     for (const HdArmDot& d : hd_arm_dots(s.arm)) {
@@ -590,7 +592,7 @@ void hd_model_order(std::vector<HdTurn>& turns) {
         float all = best_order(items, between, what, wrong);
         while (items.size() < (size_t)MOST) {
             int worst = -1;
-            for (size_t i = 0; i < items.size(); i++) if (items[i].round < 0 && items[i].cuts < 3 && wrong[i] > .01f * items[i].whole && (worst < 0 || wrong[i] > wrong[(size_t)worst])) worst = (int)i;
+            for (size_t i = 0; i < items.size(); i++) if (items[i].round < 0 && items[i].cuts < MOST_CUTS && wrong[i] > .01f * items[i].whole && (worst < 0 || wrong[i] > wrong[(size_t)worst])) worst = (int)i;
             if (worst < 0) break;
             Item half[2];
             std::vector<Item> more = items;
@@ -600,7 +602,7 @@ void hd_model_order(std::vector<HdTurn>& turns) {
                 const float now = best_order(more, between, next, then);
                 if (now < all - .3f * wrong[(size_t)worst]) { items.swap(more); what.swap(next); wrong.swap(then); all = now; continue; }
             }
-            items[(size_t)worst].cuts = 3;
+            items[(size_t)worst].cuts = MOST_CUTS;
         }
         // where they go in the list: the body stays, the others move as little as that order asks for
         std::vector<HdTurn> o;
