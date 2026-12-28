@@ -215,7 +215,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 83: and what the piles of the pads of 3 x 3 squares build: "crates" has 6 pairs or 12 (weapon_set.cpp)
 // 84: a team's members, its score and the end of a battle run through the port's own code too (ours.cpp, OURS_FOR_ALL)
 // 85: a battle the launcher picked without a time limit has none, and keeps the toys of the host's set (online_menu.cpp)
-const u16 PROTO = 85; // 4: the frames of a load take no input (netplay_sync);
+// 86: on a map of another size the springs between a vehicle's wheels take the difference of two speeds as the game does
+// (recomp/map_size.inc held it within 16 bits, as if it were one of two places, along y and z only)
+const u16 PROTO = 86; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
