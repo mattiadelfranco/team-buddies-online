@@ -49,7 +49,7 @@ void let_attacker_boast(CPU* c, u32 buddy) {
 // One type of a mission's units does not die while something else goes on
 bool comes_back(CPU* c, u32 buddy) {
     const u32 type = unit::type(buddy);
-    return unit_type::number(type) == COMES_BACK && call_game(c, ROUTINE_IS_GOING_ON, COMES_BACK_WHILE) && unit_type::swing_kept(type);
+    return unit_type::number(type) == COMES_BACK && call_game(c, ROUTINE_IS_GOING_ON, COMES_BACK_WHILE) && unit_type::warmth_kept(type);
 }
 
 void come_back(u32 buddy) {

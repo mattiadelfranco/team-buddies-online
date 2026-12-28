@@ -16,14 +16,13 @@ const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
 constexpr u32 TEAMS_IN_RECORD = 4;                   // of the others each has its own record alone (six.cpp)
 constexpr s16 NONE = -1;                             // of a limit: there is none
 
-constexpr s16 minutes(s16 count) {
-    constexpr s16 STEPS_A_MINUTE = 25 * 60;
-    return (s16)(count * STEPS_A_MINUTE);
-}
+constexpr s16 STEPS_A_SECOND = 25;
+constexpr s16 minutes(s16 count) { return (s16)(count * 60 * STEPS_A_SECOND); }
 
 // How long a battle goes on, in the order of the choices: for a time, or until a team has the points its type asks for
 struct Length { s16 time; bool for_points; };
 constexpr Length LENGTHS[] = {{NONE, false}, {minutes(5), false}, {minutes(10), false}, {minutes(15), false}, {NONE, true}};
+static_assert(sizeof LENGTHS / sizeof *LENGTHS == BATTLE_LENGTHS);
 constexpr u32 FIVE_MINUTES = 1, FOR_POINTS = 4;
 
 // In the order of tbmap::BATTLE_TYPES. A Death Match is not played for points
@@ -91,6 +90,13 @@ void write_choices(const BattleRequest& battle) {
 }
 
 }  // namespace
+
+u32 battle_length_seconds(u32 length) {
+    const s16 time = LENGTHS[length].time;
+    return time == NONE ? 0 : (u32)(time / STEPS_A_SECOND);
+}
+
+u16 battle_points_to_win(u32 type) { return (u16)POINTS_THAT_WIN[type]; }
 
 void battle_setup_write(const BattleRequest& battle) {
     assert(battle.type < (u32)tbmap::BATTLE_TYPE_COUNT && battle.length <= FOR_POINTS);

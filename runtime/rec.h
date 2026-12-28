@@ -96,7 +96,8 @@ enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
-    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18
+    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18,
+    OURS_BODIES = 1 << 19
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -105,7 +106,7 @@ enum : u32 {
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN | OURS_SCENERY | OURS_START;
+    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_START;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
@@ -285,7 +286,7 @@ REC_API bool unit_footing_on_ground(CPU* c);
 REC_API bool unit_footing_in_air(CPU* c);
 REC_API bool unit_no_push(CPU* c);
 REC_API bool unit_jump(CPU* c);
-REC_API bool unit_swing_kept(CPU* c);
+REC_API bool unit_warmth_kept(CPU* c);
 REC_API bool unit_type_push(CPU* c);
 REC_API bool unit_steer(CPU* c);
 REC_API bool unit_sidestep(CPU* c);
@@ -881,6 +882,11 @@ REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
 
+REC_API void level_lay_out(CPU* c);          // level_layout.cpp, and the next three
+REC_API void crate_zone_rows_read(CPU* c);
+REC_API void level_hidden_toys_read(CPU* c);
+REC_API void level_places_choose(CPU* c);
+
 namespace items {                            // battle_items.cpp
 REC_API void prepare(CPU* c);
 REC_API u32 lay_out_list(CPU* c);
@@ -974,6 +980,13 @@ REC_API u32 matrix_of_angles(CPU* c);
 REC_API u32 matrix_of_angles_y_last(CPU* c);
 REC_API void stretch_matrix(CPU* c);
 REC_API void take_away_along(CPU* c);
+REC_API void read_level(CPU* c);
+REC_API void read_terrain(CPU* c);
+REC_API void read_kinds(CPU* c);
+REC_API void measure_blocks(CPU* c);
+REC_API void fold_squares(CPU* c);
+REC_API void direct_squares(CPU* c);
+REC_API void light_corners(CPU* c);
 }
 
 // OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)
@@ -1038,6 +1051,47 @@ REC_API void show_hit(CPU* c);
 REC_API void show_launch(CPU* c);
 REC_API void show_end(CPU* c);
 REC_API void show_smoke(CPU* c);
+}
+
+// OURS_BODIES: how things move, are hurt, warm up and flash, invisible units, tunnels (recomp/bodies.inc)
+namespace bodies {
+// bodies_life.cpp
+REC_API void heal(CPU* c);
+REC_API u32 lose_life(CPU* c);
+REC_API u32 share_of_life(CPU* c);
+REC_API u32 percent_of_life(CPU* c);
+REC_API void use_ammunition(CPU* c);
+REC_API void add_ammunition(CPU* c);
+REC_API void begin_flash(CPU* c);
+REC_API void point_out(CPU* c);
+REC_API u32 step_flash(CPU* c);
+REC_API void launch_over(CPU* c);
+REC_API void note_ending(CPU* c);
+REC_API void forget_touched(CPU* c);
+REC_API u32 always(CPU* c);
+REC_API void drop_bell(CPU* c);
+REC_API void end_armed_thing(CPU* c);
+// bodies_warmth.cpp
+REC_API void warmth_step(CPU* c);
+REC_API void take_heat(CPU* c);
+// bodies_move.cpp
+REC_API void body_step(CPU* c);
+REC_API u32 length_of_step(CPU* c);
+REC_API u32 is_beside(CPU* c);
+REC_API void run_over(CPU* c);
+// bodies_weapon.cpp
+REC_API u32 drop_weapon(CPU* c);
+REC_API void take_weapon(CPU* c);
+REC_API void fire(CPU* c);
+// bodies_unseen.cpp
+REC_API void show_again(CPU* c);
+REC_API u32 fade_away(CPU* c);
+REC_API u32 is_hidden_from(CPU* c);
+// bodies_tunnels.cpp
+REC_API void tunnel_step(CPU* c);
+REC_API void hole_step(CPU* c);
+REC_API u32 enter_tunnel_here(CPU* c);
+REC_API void whole_step(CPU* c);
 }
 
 // OURS_VIEW: what a view takes in, how its camera moves, and what its player's pad says
@@ -1265,6 +1319,17 @@ REC_API void mode_vehicles_list(CPU* c);
 REC_API void mode_vehicles_memory(CPU* c);
 REC_API void mode_sensor_read(CPU* c);        // mode_script.cpp, and the rest of these
 REC_API void mode_sensor_read_lists(CPU* c);
+REC_API void mode_script_load(CPU* c);       // mode_load.cpp, and the next ten
+REC_API void mode_load_rule(CPU* c);
+REC_API void mode_load_type_change(CPU* c);
+REC_API void mode_load_sensor(CPU* c);
+REC_API void mode_load_condition(CPU* c);
+REC_API void mode_load_ending(CPU* c);
+REC_API void mode_load_ground_animation(CPU* c);
+REC_API void mode_load_scenery_change(CPU* c);
+REC_API void mode_load_steam(CPU* c);
+REC_API void mode_condition_on_counter(CPU* c);
+REC_API void mode_condition_on_clock(CPU* c);
 REC_API void mode_zone_sensor_read(CPU* c);
 REC_API void mode_zone_sensor_read_lists(CPU* c);
 REC_API void mode_counter_new(CPU* c);
@@ -1574,7 +1639,7 @@ REC_API extern u32 g_map_w, g_map_h;           // tiles
 // word. On a map of another size than 64 x 64 the table of the sectors is here too, 108 bytes each, at the most 15 x 15.
 constexpr u32 VIEW_BLOCK_WORDS = 8;
 const u32 VIEW_BLOCKS = PORT_RAM + 0x40000, VIEW_BLOCKS_OF_ALL = VIEW_BLOCKS + VIEW_BLOCK_WORDS * 4, MAP_SECT_BIG = PORT_RAM + 0x41000;
-REC_API void map_size_level(CPU* c);
+REC_API void map_size_level(u32 terrain_file);
 REC_API void map_size_reset();
 REC_API void map_ray_reset();
 REC_API bool map_ray_seen(u32 sector);
@@ -1619,7 +1684,8 @@ REC_API void six_session(int players);
 REC_API bool six_hill_level();   // Battle Hill online with 3 or 4 teams (s_small): the added bases' hooks run with these too
 REC_API bool six_hill();
 REC_API void six_more_land(CPU* c);
-REC_API void six_objects(CPU* c);
+REC_API void six_objects(u32 names, u32 models);
+u32 six_added_scenery(u32 number);
 REC_API void six_record(CPU* c);
 REC_API void six_records_end(CPU* c);
 REC_API void six_ground();
