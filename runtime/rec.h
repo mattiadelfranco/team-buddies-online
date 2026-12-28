@@ -74,7 +74,7 @@ REC_API void zones_levels(CPU* c);   // USA ENG 8006DDC8 (a0 the map's record, a
 void zones_own(bool own);                                     // this battle's level has them (zones_levels)
 REC_API u32 zone_budget(u32 budget);                          // the most crates a stream drops
 REC_API u32 zone_wait(u32 zone, u32 stream, u32 ticks);       // ticks to its next crate, 0 now
-REC_API bool unit_pools_full();   // ENG 8006D3C8: no place for one more placed unit (it is left out, as when a pool is full)
+REC_API bool unit_pools_full(u32 type);   // ENG 8006D3C8: no place for one more placed unit of this type (it is left out, as when a pool is full)
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 
@@ -350,6 +350,27 @@ REC_API extern u8 g_more_stars[2];
 inline u32 team_stars(u32 team, u32 own) { return team < 4 ? own : team < 6 ? g_more_stars[team - 4] : 0; }
 inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 1 : 4; }
 REC_API u32 six_fill(CPU* c);
+// the lists a custom level has more places in (battle_lists.cpp). Figures: every unit there can be (48, 24 and 32) and more
+const u32 FIGURE_PLACES = PORT_RAM + 0x8C000, FIGURE_COUNT = 160;
+const u32 ANIMAL_UNITS = PORT_RAM + 0x9A000, ANIMAL_PLACES = 32;
+const u32 UNIT_RETURNS = PORT_RAM + 0xAB000, UNIT_RETURN_COUNT = NPC_PLACES + ANIMAL_PLACES;
+const u32 LINK_HEADS = PORT_RAM + 0xAE000, LINK_HEAD_COUNT = 2 * WATCHED_COUNT;
+const u32 LINK_PLACES = PORT_RAM + 0xC0000, LINK_COUNT = 4096;
+REC_API u32 figure_places();   // ENG 800ADF6C, a battle is being laid out: how many
+REC_API u32 figures_at();
+REC_API u32 animal_places();   // GAME 800E3400, the same
+REC_API u32 animals_at();
+REC_API u32 animals_now();     // how many places this battle has
+REC_API u32 unit_return_places();
+REC_API u32 unit_returns_at();
+REC_API void link_places();    // ENG 80074BC4: the game has just laid out its own
+REC_API u32 link_heads_at();
+REC_API u32 links_at();
+REC_API u32 mind_places();
+REC_API u32 mind_bytes(u32 size);
+REC_API bool group_full(u32 group);     // ENG 80078D34, a unit joins a group
+REC_API u32 group_count(u32 group);     // ENG 80078D8C, one has left it: how many are in its list
+bool animals_full(u32 type);   // is a placed unit of this type an animal, and no place left for one?
 // the computer's buddies that got stuck, after MORE_UNITS: 96 places of 32 bytes (ai_detour.cpp)
 const u32 AI_STUCK = PORT_RAM + 0x6B000;
 REC_API void ai_detour_reset();      // a battle is being laid out

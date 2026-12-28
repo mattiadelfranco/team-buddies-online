@@ -150,9 +150,12 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 43: a weapon set changes toys too (the weapon a toy is, its picture, its name) and the folder a weapon looks like
 // 44: a weapon set gives a weapon's HD drawing its colours and a drawing of its own ("hd_colors", "hd_models"), and is
 //     played with the HD graphics alone: no START while a player has them off (Ready.no_hd, Lobby.custom and .no_hd)
-// 45: a weapon set has new weapons, shots and toys of its own, kept at places of the game's tables no battle uses,
+// 45: a custom level has more places for animals, figures, links and minds (battle_lists.cpp), and leaves out an animal
+//     that finds none; a group of more than six placed units keeps its list whole; the figures move with more than 16
+//     buddies too
+// 46: a weapon set has new weapons, shots and toys of its own, kept at places of the game's tables no battle uses,
 //     and a level's crates give them
-const u16 PROTO = 45; // 4: the frames of a load take no input (netplay_sync);
+const u16 PROTO = 46; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

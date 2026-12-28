@@ -27,6 +27,9 @@
   Mode apart, with links to the website and the Discord server. The time goes on from the launcher to the game and back.
 
 ### Fixed
+- **Custom levels with many animals and units**: a Capture level with ten animals stayed black or stood still at the start, and with
+  more than 44 buddies, animals and other units together the game closed. A level can now have 32 animals; one more is left out. A
+  group of more than six units is whole again. Online: every player needs this version.
 - **Weapons do all their damage again** in Offline Battle and online: every team was given the game's five strength stars, which
   divide by six what hits its buddies, so most bullets took a single point. Teams 5 and 6 had no stars and fell six times as fast as
   the others. Online: every player needs this version.
