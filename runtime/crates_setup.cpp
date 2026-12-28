@@ -2,6 +2,7 @@
 //
 // First the records themselves, when the game's program is loaded. Then what the level says of them: its drop zones, the
 // squares a mission's black crate falls on, its teams' stacking pads, and the toys the piles give in this battle.
+#include "battle_storage.h"
 #include "crates.h"
 #include "psx.h"
 #include "team_table.h"
@@ -45,7 +46,6 @@ const u32 LEVEL_BLACK_SQUARES = 52;
 
 // Routines of the game that are called from here.
 const u32 ENG_LEVEL_PART = ra(0x800ABD04u);       // (part): the address of what the level says there
-const u32 SYS_MEMORY = ra(0x8003D44Cu);           // (bytes, 0, 0): memory for this battle
 const u32 ENG_LIST_BEGIN = ra(0x8007490Cu);       // (list, how many places)
 const u32 ENG_LINKED_BEGIN = ra(0x80074AB0u);     // (thing): what all have that can be linked to others, linked to none
 const u32 ENG_LINKED_NUMBER = ra(0x80074B0Cu);    // (thing): gives it its number among them
@@ -300,7 +300,7 @@ void zone_record_begin(CPU* c, u32 zone) {
 // Memory for the zones, with their number before them. Gives where the first one is.
 u32 zone_records(CPU* c, u32 count) {
     const u32 before_them = 8;
-    const u32 memory = call_game(c, SYS_MEMORY, count * zone::SIZE + before_them, 0, 0);
+    const u32 memory = battle_storage::take(count * zone::SIZE + before_them);
     const u32 first = memory + before_them;
     mem_write32(memory, count);
     for (u32 i = 0; i < count; i++) zone_record_begin(c, first + i * zone::SIZE);

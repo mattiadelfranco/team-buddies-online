@@ -3,6 +3,7 @@
 // the figures and of the rows of bones, are given out by lists (lists_places.cpp). And the files of poses that bones move by.
 //
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
+#include "battle_storage.h"
 #include "lists.h"
 #include "region.h"
 
@@ -16,9 +17,6 @@ constexpr u32 FIGURE_COUNT_OF_GAME = 290;
 const u32 BONE_LIST = ra(0x800BE72Cu);             // game_list; the rows of bones are at figures_at()
 
 const u32 POSE_FILES = ra(0x800BE728u);            // how many are kept
-const u32 ROUTINE_TAKE_MEMORY = ra(0x8003D44Cu);   // (bytes, at which end, its name) -> where it is
-constexpr u32 FOR_BATTLE = 0;
-const u32 NAME_OF_POSES = ra(0x800542B4u);         // a text, by which the game calls what it takes for them
 
 const u32 ROUTINE_UNPACK_POSE = ra(0x800B1778u);   // (a pose's two words, -> three angles, -> a position)
 const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B0E84u);   // (-> three angles, -> the 3 x 3 matrix to make of them)
@@ -97,7 +95,7 @@ void figure_set_model(CPU* c) {
 u32 poses_keep(CPU* c) {
     const u32 file = c->r[4], bytes = c->r[5];
     if (mem_read32(file) != pose_file::MAGIC) return 0;
-    const u32 kept = call_game(c, ROUTINE_TAKE_MEMORY, bytes, FOR_BATTLE, NAME_OF_POSES);
+    const u32 kept = battle_storage::take(bytes);
     for (u32 i = 0; i < bytes / 4; i++) mem_write32(kept + i * 4, mem_read32(file + i * 4));
     mem_write32(POSE_FILES, mem_read32(POSE_FILES) + 1);
     return kept;

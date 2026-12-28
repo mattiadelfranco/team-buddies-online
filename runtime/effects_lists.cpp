@@ -1,5 +1,6 @@
 // effects_lists.cpp - the rewrite, family OURS_EFFECTS: the lists of effects, small effects and steam sources, and the step
 // that all of them take together (effects.h). How many places the lists have is battle_lists.cpp's to say.
+#include "battle_storage.h"
 #include "effects.h"
 
 namespace effects {
@@ -19,8 +20,6 @@ const u32 ROUTINE_LAY_OUT_LIST = ra(0x8007490Cu);  // (a list, how many places)
 const u32 ROUTINE_FORGET_ROWS = ra(0x80074834u);   // (a list): it has no rows yet
 const u32 ROUTINE_TAKE_PLACE = ra(0x800749C4u);    // (a list) -> the number of the place, which is then in use
 const u32 ROUTINE_FREE_PLACE = ra(0x80074A34u);    // (a list, the number of a place)
-const u32 ROUTINE_TAKE_MEMORY = ra(0x8003D44Cu);   // (bytes, 0, -> a name for it): memory for this battle
-const u32 NAME_OF_EFFECTS = ra(0x800537ACu), NAME_OF_SOURCES = ra(0x800537BCu);
 
 // Where the routines stand in a kind's table, which the two lists do not have alike
 constexpr shots::Method EFFECT_STEP = (shots::Method)3, SMALL_EFFECT_STEP = (shots::Method)1;
@@ -112,7 +111,7 @@ u32 lay_out_lists(CPU* c) {
 // out: 1, always
 u32 take_memory(CPU* c) {
     mem_write32(EFFECT_BYTES, seen_effect::SIZE);
-    mem_write32(EFFECTS_AT, call_game(c, ROUTINE_TAKE_MEMORY, effect_places() * seen_effect::SIZE, 0, NAME_OF_EFFECTS));
+    mem_write32(EFFECTS_AT, battle_storage::take(effect_places() * seen_effect::SIZE));
     mem_write16(HALF_800BFF34, 0);
     return 1;
 }
@@ -123,7 +122,7 @@ void lay_out_sources(CPU* c) {
     const u32 how_many = c->r[4];
     call_game(c, ROUTINE_LAY_OUT_LIST, SOURCE_LIST, how_many);
     mem_write32(SOURCE_BYTES, steam_source::SIZE);
-    if (how_many) mem_write32(SOURCES_AT, call_game(c, ROUTINE_TAKE_MEMORY, how_many * steam_source::SIZE, 0, NAME_OF_SOURCES));
+    if (how_many) mem_write32(SOURCES_AT, battle_storage::take(how_many * steam_source::SIZE));
 }
 
 // ENG 80084314: out: the record of a new effect, 0 when there are too many

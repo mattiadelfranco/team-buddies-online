@@ -1,5 +1,6 @@
 // mode_lists.cpp - the rewrite's rules family: where the records of a level's mission script are (mode_rules.cpp tells what
 // they are for). There is an array of each kind, as long as the script asks, and a list of the places of it in use.
+#include "battle_storage.h"
 #include "level_parts.h"
 #include "teams.h"
 
@@ -25,7 +26,6 @@ const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is dec
 const u32 LIMIT_CONDITION = ra(0x801197FCu);         // -> the condition that holds when time or points are up, 0 none
 
 const u32 VEHICLE_LIST = ra(0x80119800u), VEHICLE_RECORDS = ra(0x8011A388u), VEHICLE_SIZE = ra(0x8011A38Cu);
-const u32 NAME_OF_THEIR_MEMORY = ra(0x800C65F4u);    // a text
 const u32 WORD_A518 = ra(0x8011A518u);               // the vehicles' too
 
 const u32 ROUTINE_LAY_OUT_LIST = ra(0x8007490Cu);    // (a list, how many places)
@@ -46,8 +46,8 @@ u32 first_of(const Records& records) {
 }
 
 // Its memory, with how many they are in front. -> the first
-u32 take_counted_memory(CPU* c, const Records& records, u32 count) {
-    const u32 memory = take_memory(c, COUNT_BYTES + count * records.size);
+u32 take_counted_memory(const Records& records, u32 count) {
+    const u32 memory = battle_storage::take(COUNT_BYTES + count * records.size);
     mem_write32(memory, count);
     return memory + COUNT_BYTES;
 }
@@ -69,7 +69,7 @@ void clear_ending(u32 some_ending) {
 void mode_conditions_memory(CPU* c) {
     constexpr s32 NO_VALUE = -1;
     const u32 count = count_given(c);
-    const u32 records = take_memory(c, count * condition::SIZE);
+    const u32 records = battle_storage::take(count * condition::SIZE);
     for (u32 i = 0; i < count; i++) {
         const u32 one = records + i * condition::SIZE;
         condition::sensor_a.set(one, 0);
@@ -108,7 +108,7 @@ void mode_clocks_in_steps(CPU*) {
 // GAME 800EBDE8 (how many)
 void mode_sensors_memory(CPU* c) {
     const u32 count = count_given(c);
-    const u32 records = take_memory(c, count * sensor::SIZE);
+    const u32 records = battle_storage::take(count * sensor::SIZE);
     for (u32 i = 0; i < count; i++) {
         const u32 one = records + i * sensor::SIZE;
         sensor::routines.set(one, SENSOR_ROUTINES);
@@ -170,7 +170,7 @@ void mode_rule_record(CPU* c) {
 // GAME 800ED500 (how many)
 void mode_rules_memory(CPU* c) {
     const u32 count = count_given(c);
-    const u32 records = take_counted_memory(c, RULES, count);
+    const u32 records = take_counted_memory(RULES, count);
     for (u32 i = 0; i < count; i++) {
         c->r[4] = records + i * rule::SIZE;
         mode_rule_record(c);
@@ -229,7 +229,7 @@ void mode_ending_clear(CPU* c) {
 // GAME 800EFF40 (how many)
 void mode_endings_memory(CPU* c) {
     const u32 count = count_given(c);
-    const u32 records = take_counted_memory(c, ENDINGS, count);
+    const u32 records = take_counted_memory(ENDINGS, count);
     for (u32 i = 0; i < count; i++) clear_ending(records + i * ending::SIZE);
     mem_write32(ENDINGS.first, records);
     mem_write16(ENDINGS.count, (u16)count);
@@ -278,7 +278,7 @@ void mode_vehicles_memory(CPU* c) {
     constexpr u32 LONGEST = 1540, LONGEST_OF_THE_BOSS = 1832, MAP_OF_THE_BOSS = 30;
     const u32 size = setup::map(MATCH_SETUP) == MAP_OF_THE_BOSS ? LONGEST_OF_THE_BOSS : LONGEST;
     mem_write32(VEHICLE_SIZE, size);
-    mem_write32(VEHICLE_RECORDS, take_memory(c, size * vehicle_places(), NAME_OF_THEIR_MEMORY));
+    mem_write32(VEHICLE_RECORDS, battle_storage::take(size * vehicle_places()));
     mem_write32(WORD_A518, 0);
     c->r[2] = 1;
 }

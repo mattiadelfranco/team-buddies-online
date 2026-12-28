@@ -3,6 +3,7 @@
 // The game has some forty sorts of goals. Each has a table of routines of its own, with the same ten in it
 // (goal::Routine); those that a sort has no need to do in its own way are here. The routines of a goal are always called
 // through that table, as the game does, because the goal may be of any sort.
+#include "battle_storage.h"
 #include "ai.h"
 
 namespace ai {
@@ -20,7 +21,6 @@ constexpr u32 PLACES_IN_USE = ra(0x8010E67Cu);
 constexpr u32 PLACE_BYTES = ra(0x80119AE8u);
 constexpr u32 PLACES = ra(0x80119AECu);             // -> the first
 constexpr u32 PLACE_AT_HAND = ra(0x80119AE4u);      // u16: the place taken or looked up last
-constexpr u32 NAME_OF_MEMORY = ra(0x800C4780u);
 constexpr Field<u32> LIST_TABLES[] = {Field<u32>{12}, Field<u32>{16}, Field<u32>{20}};   // what LIST_MAKE lays out
 
 constexpr u32 ORDERS = ra(0x80119ADCu);             // -> the rows of the ACTION table
@@ -39,9 +39,9 @@ u32 make_list(CPU* c) {
 }
 
 // GAME 800CECBC: a battle begins. Every place is as large as the largest sort of goal.
-u32 take_memory_for_goals(CPU* c) {
+u32 take_memory_for_goals() {
     mem_write32(PLACE_BYTES, goal::SIZE);
-    const u32 memory = take_battle_memory(c, mind_bytes(goal::SIZE), NAME_OF_MEMORY);
+    const u32 memory = battle_storage::take(mind_bytes(goal::SIZE));
     mem_write32(PLACES, memory);
     return SUCCESS;
 }
@@ -348,7 +348,7 @@ void goals_let_go(CPU* c, u32 below) {
 using namespace ai;
 
 u32 ai_goals_make_list(CPU* c) { return make_list(c); }
-u32 ai_goals_take_battle_memory(CPU* c) { return take_memory_for_goals(c); }
+u32 ai_goals_take_battle_memory(CPU* c) { return take_memory_for_goals(); }
 void ai_goals_clear_list(CPU*) { clear_list(); }
 u32 ai_goal_take_memory(CPU* c) { return goal_take_memory(c); }
 

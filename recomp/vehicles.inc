@@ -14,11 +14,6 @@
     {"GAME", 0x800F5EA8u, nullptr, "c->r[4] = vehicle_like(c->r[30]) - 13u;"},
     {"SYS", 0x8003F79Cu, nullptr, "vehicle_sounds(c);"},
     {"SYS", 0x80040C1Cu, nullptr, "c->r[3] = battle_picture(c->r[3], c->r[17], c->r[18]);"},   // a model's picture (battle_toys.cpp)
-    // the game's memory in more blocks: one taken, given back, made smaller
-    {"SYS", 0x8003D4D0u, "0x96u", "MEMORY_BLOCKS"},
-    {"SYS", 0x8003D4ECu, nullptr, "c->r[2] = memory_block(c->r[2]);"},
-    {"SYS", 0x8003D5F4u, nullptr, "c->r[6] = memory_block(c->r[6]);"},
-    {"SYS", 0x8003D6BCu, nullptr, "c->r[3] = memory_block(c->r[3]);"},
     // the lists of the battle's kinds of vehicles, weapons and shots, on the stack: a long one is elsewhere (battle_toys.cpp)
     {"GAME", 0x800F6BA0u, "c->r[29]", "battle_list(c->r[29])"},
     {"GAME", 0x800F6C30u, "c->r[29]", "battle_list(c->r[29])"},

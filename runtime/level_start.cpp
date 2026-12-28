@@ -1,5 +1,6 @@
 // level_start.cpp - the rewrite's rules family: what the levels' own files say, read as a battle is loaded. The toys and
 // the power-ups, how the computer decides, the scenery, and what the battle's own script asks for.
+#include "battle_storage.h"
 #include "level_parts.h"
 #include "teams.h"
 
@@ -14,11 +15,9 @@ u32 part_named(CPU* c, u32 file, u32 name) {
 }
 
 // ---------------------------------------------------------------- the levels' common file
-const u32 ROUTINE_KEEP_MEMORY = ra(0x8003D754u);     // (which end of it): what is taken there from now on ...
-const u32 ROUTINE_GIVE_MEMORY = ra(0x8003D7B4u);     // (which end of it): ... is free again
 const u32 ROUTINE_READ_FILE = ra(0x8003D234u);       // (which of the disc's files, at which end of the memory) -> where it is
 const u32 ROUTINE_END_LOADING = ra(0x8003D084u);     // (): waits until it is there
-constexpr u32 LAST_END = 1, FILE_COMMON = 954;
+constexpr u32 FILE_COMMON = 954;
 
 // the names of its parts, and who reads each
 const u32 NAME_TOYS = ra(0x80053738u), READ_TOYS = ra(0x80073FE4u);
@@ -73,8 +72,8 @@ u32 new_figure(CPU* c, WornModel model) {
 // ENG 80083304 (which map)
 void level_common_read(CPU* c) {
     const u32 map = c->r[4];
-    call_game(c, ROUTINE_KEEP_MEMORY, LAST_END);
-    const u32 file = call_game(c, ROUTINE_READ_FILE, FILE_COMMON, LAST_END);
+    const battle_storage::ForAWhile memory;
+    const u32 file = call_game(c, ROUTINE_READ_FILE, FILE_COMMON, battle_storage::ABOVE);
     call_game(c, ROUTINE_END_LOADING);
     if (parted_file::mark(file) == parted_file::MARK) {
         read_part(c, file, NAME_TOYS, READ_TOYS);
@@ -91,7 +90,6 @@ void level_common_read(CPU* c) {
         battle_toys_clear();                         // what the port adds to the toys
         big_pad_toys();
     }
-    call_game(c, ROUTINE_GIVE_MEMORY, LAST_END);
 }
 
 // ENG 800834BC (file): a part for each type of unit; those are read whose type is in this battle
@@ -108,7 +106,7 @@ void level_minds_read(CPU* c) {
 void level_powerups_read(CPU* c) {
     const u32 part = c->r[4], count = level_part::count(part);
     const u32 toys = part + level_part::RECORDS, others = toys + count * 4;
-    const u32 rows = take_memory(c, count * powerup_row::SIZE);
+    const u32 rows = battle_storage::take(count * powerup_row::SIZE);
     mem_write32(POWERUPS, rows);
     for (u32 i = 0; i < count; i++) {
         const u32 row = rows + i * powerup_row::SIZE;

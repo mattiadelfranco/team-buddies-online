@@ -1,6 +1,7 @@
 // ground_animations.cpp - the rewrite, family OURS_MODELS: the animations of the ground. A rule of a level's
 // script starts one (mode_rules.cpp), and its squares go from their picture to another, one frame at a time
 // (step_moving_squares, ground_moving.cpp). Started again they go back.
+#include "battle_storage.h"
 #include "ground.h"
 #include "lists.h"
 #include <cstdlib>
@@ -11,7 +12,6 @@ namespace {
 const u32 LIST = ra(0x800BCB2Cu), RECORDS = ra(0x800BCB44u);   // game_list; -> the first
 const u32 MOVING_SQUARES = ra(0x800BB400u), MOVING_COUNT = ra(0x800BB404u);   // -> the first; how many there are
 
-const u32 ROUTINE_TAKE_MEMORY = ra(0x8003D44Cu);   // (bytes, which end of it, a name) -> memory until the battle ends
 const u32 ROUTINE_FORGET_ROWS = ra(0x80074834u);   // (a list): it has no rows yet
 
 void make_empty(u32 one) {
@@ -69,7 +69,7 @@ u32 make_room_for_animations(CPU* c) {
     const u32 count = c->r[4] & 0xFFFF;
     u32 first = 0;
     if (count) {
-        const u32 memory = shots::call_game(c, ROUTINE_TAKE_MEMORY, count * ground_animation::SIZE + COUNT_BYTES);
+        const u32 memory = battle_storage::take(count * ground_animation::SIZE + COUNT_BYTES);
         mem_write32(memory, count);
         first = memory + COUNT_BYTES;
         for (u32 i = 0; i < count; i++) make_empty(first + i * ground_animation::SIZE);

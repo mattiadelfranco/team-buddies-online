@@ -1,5 +1,6 @@
 // battle_load.cpp - the rewrite's battle family: a battle is loaded. All it needs is read from the disc, the level is laid
 // out, and everything that counts, moves or is drawn is set back to its start. The bar on the screen goes on meanwhile.
+#include "battle_storage.h"
 #include "big_word.h"
 #include "game_records.h"
 #include "teams.h"
@@ -11,27 +12,12 @@
 namespace {
 
 // ---------------------------------------------------------------- memory, files and the bar
-const u32 ROUTINE_KEEP_MEMORY = ra(0x8003D754u);     // (which end of it): what is taken there from now on ...
-const u32 ROUTINE_GIVE_MEMORY = ra(0x8003D7B4u);     // (which end of it): ... is free again
 const u32 ROUTINE_READ_FILE = ra(0x8003D0CCu);       // (which of the disc's files, at which end of the memory) -> where it is
 const u32 ROUTINE_END_LOADING = ra(0x8003D084u);     // (): waits until it is there
-constexpr u32 FIRST_END = 0, LAST_END = 1;
 const u32 ROUTINE_GO_ON_WITH_BAR = ra(0x8003B19Cu);  // (how much further)
 
-// What is taken from the last end of the memory goes back when this ends
-class ForAWhile {
-public:
-    explicit ForAWhile(CPU* c) : cpu_(c) { call_game(c, ROUTINE_KEEP_MEMORY, LAST_END); }
-    ~ForAWhile() { call_game(cpu_, ROUTINE_GIVE_MEMORY, LAST_END); }
-    ForAWhile(const ForAWhile&) = delete;
-    ForAWhile& operator=(const ForAWhile&) = delete;
-
-private:
-    CPU* cpu_;
-};
-
 u32 read_file(CPU* c, u32 number) {
-    const u32 file = call_game(c, ROUTINE_READ_FILE, number, LAST_END);
+    const u32 file = call_game(c, ROUTINE_READ_FILE, number, battle_storage::ABOVE);
     call_game(c, ROUTINE_END_LOADING);
     return file;
 }
@@ -64,12 +50,12 @@ void wait_for_screen(CPU* c) {
 }
 
 void begin_loading_picture(CPU* c) {
-    call_game(c, ROUTINE_KEEP_MEMORY, FIRST_END);
+    battle_storage::mark(battle_storage::BELOW);
     call_game(c, ROUTINE_PICTURE_MEMORY, LOADING_PICTURE_BYTES);
     call_game(c, ROUTINE_SHOW_LOADING, 0);
-    call_game(c, ROUTINE_GIVE_MEMORY, FIRST_END);
-    call_game(c, ROUTINE_KEEP_MEMORY, FIRST_END);
-    call_game(c, ROUTINE_KEEP_MEMORY, LAST_END);
+    battle_storage::back_to_mark(battle_storage::BELOW);
+    battle_storage::mark(battle_storage::BELOW);
+    battle_storage::mark(battle_storage::ABOVE);
     call_game(c, ROUTINE_PICTURE_MEMORY, picture_bytes(BATTLE_PICTURE_BYTES));
     wait_for_screen(c);
     mem_write8(VBLANKS_OF_PICTURE, 0);
@@ -148,8 +134,6 @@ const u32 FORGET_UNIT_TYPES = ra(0x800C8444u);       // (): no type of unit is i
 const u32 ROUTINE_READ_LEVEL = ra(0x80083304u);      // (the map): what the level's file says of the whole battle
 const u32 ROUTINE_BEGIN_STORE = ra(0x80074870u);     // (bytes): the store the rows of every list come from,
 const u32 TRIM_STORE = ra(0x800748D4u);              // (): and what is left of it goes back
-const u32 ROUTINE_KEEP_FOR_BATTLE = ra(0x8003D868u); // (which end of the memory): what has been taken there stays,
-const u32 ROUTINE_LET_GO_AGAIN = ra(0x8003D89Cu);    // (which end of the memory): and from now on it no longer does
 const u32 LIST_PICTURES = ra(0x800ADF6Cu), LIST_MODELS = ra(0x800ADA40u), LIST_WATCHERS = ra(0x80074BC4u);
 const u32 LIST_UNITS = ra(0x800E3400u), LIST_CRATES = ra(0x800E449Cu), LIST_CLIPS = ra(0x800960B4u);
 const u32 LIST_WEAPONS = ra(0x80102FD4u), LIST_SHOTS = ra(0x80106D84u), LIST_GOALS = ra(0x800CEC94u);
@@ -166,12 +150,10 @@ void make_lists(CPU* c) {
     call_game(c, FORGET_UNIT_TYPES);
     call_game(c, ROUTINE_READ_LEVEL, setup::map(MATCH_SETUP));
     call_game(c, ROUTINE_BEGIN_STORE, STORE_BYTES);
-    call_game(c, ROUTINE_KEEP_FOR_BATTLE, FIRST_END);
     call_each(c, {LIST_PICTURES, LIST_MODELS, LIST_WATCHERS, LIST_UNITS, LIST_CRATES, LIST_CLIPS, LIST_WEAPONS, LIST_SHOTS, LIST_GOALS,
                   LIST_VEHICLES, LIST_EFFECTS, LIST_SPECIAL_CRATES});
     for (u32 number = 0; number < TEAM_PLACES; number++) call_game(c, ROUTINE_BEGIN_TEAM, team_at(number), number);
     call_each(c, {LIST_TOYS_OUT, BEGIN_COUNTS});
-    call_game(c, ROUTINE_LET_GO_AGAIN, FIRST_END);
     call_each(c, {TRIM_STORE, BEGIN_SECTORS, BEGIN_SCENERY});
 }
 
@@ -201,7 +183,7 @@ void first_colours() {
 
 void read_ground(CPU* c) {
     {
-        const ForAWhile memory(c);
+        const battle_storage::ForAWhile memory;
         call_game(c, ROUTINE_READ_GROUND, FIRST_GROUND_FILE + setup::map(MATCH_SETUP));
     }
     call_game(c, FIND_DEMO_SIGN);
@@ -221,7 +203,7 @@ constexpr u32 FILE_LEVELS = 956, FILE_BALL_MINDS = 958, FIRST_MINDS_FILE = 959;
 
 void read_level(CPU* c) {
     enum Part : u32 { LEVELS, UNITS, VEHICLES, WEAPONS, SHOTS, MOVES };
-    const ForAWhile memory(c);
+    const battle_storage::ForAWhile memory;
     const u32 file = read_file(c, FILE_LEVELS);
     call_game(c, LAY_LEVEL_OUT, setup::map(MATCH_SETUP), parted_file::part(file, LEVELS));
     call_game(c, LIST_UNIT_TYPES, parted_file::part(file, UNITS));
@@ -329,8 +311,6 @@ void play_music(CPU* c) {
 constexpr u32 VBLANKS_FOR_A_PICTURE = 2;            // 25 pictures a second
 
 void start_the_clock(CPU* c) {
-    call_game(c, ROUTINE_KEEP_FOR_BATTLE, FIRST_END);
-    call_game(c, ROUTINE_KEEP_FOR_BATTLE, LAST_END);
     wait_for_screen(c);
     mem_write8(VBLANKS_WANTED, VBLANKS_FOR_A_PICTURE);
     mem_write8(VBLANKS_OF_PICTURE, 0);
@@ -385,7 +365,7 @@ bool battle_load(CPU* c) {
     bar(c, 20);
     read_pictures(c);
     {
-        const ForAWhile memory(c);
+        const battle_storage::ForAWhile memory;
         bar(c, 20);
         make_lists(c);
     }
@@ -394,19 +374,19 @@ bool battle_load(CPU* c) {
     read_ground(c);
     bar(c, 20);
     {
-        const ForAWhile memory(c);
+        const battle_storage::ForAWhile memory;
         call_game(c, MAKE_BATTLE_READY);
     }
     bar(c, 5);
     read_level(c);
     {
-        const ForAWhile memory(c);
+        const battle_storage::ForAWhile memory;
         call_game(c, NAME_TOYS);
         read_minds(c);
     }
     bar(c, 10);
     read_models(c);
-    call_game(c, ROUTINE_GIVE_MEMORY, LAST_END);     // all that was taken there since the loading began
+    battle_storage::back_to_mark(battle_storage::ABOVE);     // all that was taken there since the loading began
     count_teams();
     call_game(c, ROUTINE_END_BAR);
     call_game(c, ROUTINE_WIPE_PICTURES, 0);

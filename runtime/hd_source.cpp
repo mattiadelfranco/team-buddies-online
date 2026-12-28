@@ -12,6 +12,7 @@
 //   800947F4  draws one part of a model; 80098B58 and 800993F0 the crates
 //   80096C1C, 80097234, 800975DC, 800979B0, 800980BC, 800985B4  the heads of the loops over each kind of object: the
 //             object whose parts come next
+#include "battle_storage.h"
 #include "hd_front.h"
 #include "hd_buddy.h"
 #include "hd_card.h"
@@ -39,7 +40,6 @@ const u8 k_hd_corners[8][4] = {
 
 namespace {
 
-const u32 HEAP_UP = ra(0x80046F70u), HEAP_DOWN = ra(0x80046D18u); // -> the ends of the game's memory in use: one part grows from below, one from the top
 const u32 DRAW_BUF = ra(0x80042F50u); // -> the frame buffer record in use; its first word = where the next primitive goes
 const u32 GROUND = ra(0x800BB3F4u);   // -> the tile table: 64 x 64, 16 bytes each, +10 how the square is cut
 const u32 VERTICES = ra(0x800BB3E4u); // -> the ground's vertices
@@ -440,10 +440,10 @@ static Tree tree_of(u32 object, int thing) { return {hd_mid() + (s16)mem_read16(
 void hd_src_find_trees(const std::function<void(float, float, float)>& found) {
     const auto before = std::move(s_trees);
     s_trees.clear();
-    const u32 up = mem_read32(HEAP_UP) & 0x1FFFFFFF, down = mem_read32(HEAP_DOWN) & 0x1FFFFFFF;
+    const battle_storage::Space unused = battle_storage::free_space();
     int n = 0, left = 0;
     for (u32 at = 0x10000; at < (PORT_RAM & RAM_MASK) - 256; at += 4) {
-        if (at >= up && at < down) at = down;
+        if (at >= unused.from && at < unused.to) at = unused.to;
         const u32 own = mem_read32(0x80000000u | (at + 116));
         if ((own & 0x1FFFFFFF) != at) continue;
         const u32 object = 0x80000000u | at;

@@ -3,6 +3,7 @@
 //
 // A clip says a pose file by its place among those in memory. As the moves are read no pose file is there yet, so they count
 // from 0; once the files are read their first one's place is added to each.
+#include "battle_storage.h"
 #include "models.h"
 #include "units.h"
 #include <vector>
@@ -13,11 +14,7 @@ namespace {
 const u32 MOVESETS = ra(0x800BCAE4u);              // -> the first of the battle
 const u32 WEAPON_TYPES = ra(0x8011A528u);          // -> the type (weapon_type) of each weapon, by its number
 
-const u32 ROUTINE_TAKE_MEMORY = ra(0x8003D44Cu);   // (bytes, which end of it, a name) -> memory until the battle ends
-const u32 ROUTINE_KEEP_MEMORY = ra(0x8003D754u);   // (which end of it): what is taken there from now on ...
-const u32 ROUTINE_GIVE_MEMORY = ra(0x8003D7B4u);   // (which end of it): ... is free again
 const u32 ROUTINE_END_LOADING = ra(0x8003D084u);   // (): waits until it is there
-constexpr u32 LAST_END = 1;
 
 // ---------------------------------------------------------------- reading them
 // The category of a clip by the flags that say what kind of move it is
@@ -146,9 +143,8 @@ void count_poses_from(u32 first, u32 buddy_moves) {
 void read_moves(CPU* c) {
     const u32 file = c->r[4];
     const std::vector<u32> types = types_with_moves();
-    const u32 movesets = shots::call_game(c, ROUTINE_TAKE_MEMORY, (u32)types.size() * moveset::SIZE);
+    const u32 movesets = battle_storage::take((u32)types.size() * moveset::SIZE);
     for (u32 at = movesets; at < movesets + types.size() * moveset::SIZE; at += 4) mem_write32(at, 0);
-    shots::call_game(c, ROUTINE_KEEP_MEMORY, LAST_END);
     mem_write32(MOVESETS, movesets);
     shots::call_game(c, ROUTINE_END_LOADING);
 
@@ -162,7 +158,6 @@ void read_moves(CPU* c) {
         if (moveset_row::flags(row) & moveset::MOVES_OF_THE_FIRST) unit_type::moves.set(type, buddy_moves);
         else read_moveset(unit_type::moves(type), file, row, buddy_moves);
     }
-    shots::call_game(c, ROUTINE_GIVE_MEMORY, LAST_END);
     give_moves_of_others();
 }
 

@@ -1,6 +1,7 @@
 // unit_types_ready.cpp - the rewrite's units family: which types of unit a battle can have. The numbers of each are made
 // before the battle begins (unit_types.cpp), its model and its mind are loaded with it, and its body is measured on the first
 // unit of it.
+#include "battle_storage.h"
 #include "hangar.h"
 #include "level_parts.h"
 #include "sent_units.h"
@@ -71,7 +72,7 @@ void unit_types_make(CPU* c) {
     for (u32 type = 0; type < TYPE_COUNT; type++) mem_write32(UNIT_TYPES + 4 * type, 0);
     forget_placed_units(c);
     const std::vector<u32> types = types_of_battle(c);
-    const u32 count = (u32)types.size(), memory = take_memory(c, count * unit_type::SIZE);
+    const u32 count = (u32)types.size(), memory = battle_storage::take(count * unit_type::SIZE);
     mem_write32(TYPES_IN_ONE_PIECE, memory);
     mem_write32(TYPES_READY, count);
     for (u32 i = 0; i < count; i++) mem_write32(UNIT_TYPES + 4 * types[i], memory + i * unit_type::SIZE);

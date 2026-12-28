@@ -1,6 +1,7 @@
 // battle_parts.h - the parts of a file that is made of several (parted_file), as the files of a battle's pictures and models are:
 // what a part is for is said by the last letters of its name, like PARTS.LOD (battle_models.cpp, battle_pictures.cpp).
 #pragma once
+#include "battle_storage.h"
 #include "game_records.h"
 #include "region.h"
 #include "shots.h"
@@ -28,12 +29,10 @@ inline FilePart part_of_file(u32 file, u32 number) {
 template <class Look> void each_part_on_disc(CPU* c, u32 file_number, Look look) {
     const u32 ROUTINE_READ_FILE = ra(0x8003D0CCu);   // (which of the disc's files, at which end of the memory) -> where it is
     const u32 ROUTINE_END_LOADING = ra(0x8003D084u); // (): waits until it is there
-    const u32 ROUTINE_FREE_MEMORY = ra(0x8003D5C4u); // (what was taken last at an end of the memory, which end)
-    constexpr u32 LAST_END = 1;
-    const u32 file = call_game(c, ROUTINE_READ_FILE, file_number, LAST_END);
+    const u32 file = call_game(c, ROUTINE_READ_FILE, file_number, battle_storage::ABOVE);
     call_game(c, ROUTINE_END_LOADING);
     for (u32 number = 0; number < parted_file::count(file); number++) look(part_of_file(file, number));
-    call_game(c, ROUTINE_FREE_MEMORY, file, LAST_END);
+    battle_storage::give_back(file, battle_storage::ABOVE);
 }
 
 // A picture as the disc has it goes into the video memory -> its number among the battle's (named_picture)

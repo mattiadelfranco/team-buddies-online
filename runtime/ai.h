@@ -85,9 +85,6 @@ inline u32 half_width(CPU* c, u32 what) { return call(c, ra(0x80080F24u), what +
 inline bool on_the_map(CPU* c, u32 place) { return call(c, ra(0x800ABCBCu), place) != 0; }
 inline u32 scenery_left(CPU* c, u32 mark) { return call(c, ra(0x80093158u), mark); }                         // how much with that mark still stands
 
-// Memory that is the battle's until it ends; the name is for the game's own lists of what it is for
-inline u32 take_battle_memory(CPU* c, u32 bytes, u32 name = 0) { return call(c, ra(0x8003D44Cu), bytes, 0, name); }
-
 using ::StackRoom;
 
 // Whether a mind that asks if it can hit its enemy (can_hit, ai_aim.cpp) also hears that the enemy is too near for its

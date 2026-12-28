@@ -1,11 +1,11 @@
 // scenery_load.cpp - the rewrite, family OURS_SCENERY: what is made ready as a battle's level loads. The types from the level's
 // file, what each thing is by the name of its model, its body, and whose a base is.
+#include "battle_storage.h"
 #include "scenery.h"
 
 namespace scenery_ours {
 namespace {
 
-const u32 ROUTINE_MEMORY = ra(0x8003D44Cu);      // (bytes, 0, 0): memory for this battle
 const u32 ROUTINE_BODY_BOX = ra(0x8007EBD0u);    // (a body, -> its three sides)
 const u32 ROUTINE_BODY_OF_MESH = ra(0x800815E8u); // (a thing, WHOLE or RUIN): the body that says it has -> 0: it says none
 constexpr u32 WHOLE = 0, RUIN = 1;               // the two shapes a model has, each with the bodies it says
@@ -150,7 +150,7 @@ void begin_level(CPU*) {
 void read_types(CPU* c) {
     const u32 file = c->r[4], types = scenery_file::count(file);
     mem_write32(TYPE_COUNT, types);
-    const u32 first = shots::call_game(c, ROUTINE_MEMORY, types * scenery_type::SIZE);
+    const u32 first = battle_storage::take(types * scenery_type::SIZE);
     mem_write32(TYPES, first);
     const u32 gifts = file + scenery_file::ROWS + types * scenery_file::ROW_BYTES;
     for (u32 i = 0; i < types; i++) {

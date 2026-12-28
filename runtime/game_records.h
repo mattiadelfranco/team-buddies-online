@@ -2366,6 +2366,21 @@ inline u32 row(u32 file, u32 number) { return file + ROWS + number * ROW_BYTES; 
 inline u32 part(u32 file, u32 number) { return file + begins(row(file, number)); }
 }
 
+// The memory for what is loaded with a battle (battle_storage.cpp): how it stands at each of its two ends. Addresses there are
+// without their highest bit
+namespace storage_end {
+inline constexpr Field<u32> at{0};                // from where on nothing is taken, seen from this end
+inline constexpr Field<u16> blocks{4}, marks{6};  // how many of each there are
+}
+namespace storage_block {
+inline constexpr u32 SIZE = 8;
+inline constexpr Field<u32> address{0}, bytes{4};
+}
+namespace marked_end {                            // how its end stood
+inline constexpr u32 SIZE = 8;
+inline constexpr Field<u32> at{0};
+inline constexpr Field<u16> blocks{4};
+}
 // ------------------------------------------------------------------ how a match was set up in the menus
 namespace setup {
 inline constexpr Field<u16> views{0};              // so many teams, the first ones, have a part of the screen
