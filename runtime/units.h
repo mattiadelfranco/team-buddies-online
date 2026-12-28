@@ -144,9 +144,15 @@ void let_target_go(CPU* c, u32 buddy);         // from its next aim on it turns 
 void grab(CPU* c, u32 buddy, u32 other);       // it catches the other, 0 none, and lets go the one it had
 
 // ---------------------------------------------------------------- what is seen of a unit
-struct Cloud { u32 look, size, colour, last_colour, unknown = 3; };   // from the first of these colours it goes to the last as it fades
+struct Cloud {
+    u32 look, size, colour, last_colour;       // from the first of these colours it goes to the last as it fades
+    u32 icon = 3;                              // only a sign shows it; what the game gives with most clouds
+};
 // -> what is drawn of it, 0 nothing. `speed`: -> where it drifts, 0 nowhere (unit_ground.cpp)
 u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud);
+// A sign with this icon (toy::icon) over a place, for whoever sees it. `movement`: one of the ways the game lets a sign
+// drift; `last_colour`: from white it fades to that (unit_ground.cpp)
+void show_sign(CPU* c, u32 place, u32 icon, u32 movement, u32 last_colour);
 void follow_in_view(CPU* c, u32 view, u32 one); // a view follows this unit from now on, 0 no one, with all its panels (team_views.cpp)
 void free_picture(CPU* c, u32 picture);         // what a unit is drawn from (figure) is no more (unit_end.cpp)
 void give_view_back(CPU* c, u32 followed);     // the view of its team follows this unit again, with all its panels (unit_hit.cpp)
@@ -157,6 +163,7 @@ void give_body_size(u32 one);                  // a pillar, as thick and as high
 void give_body(CPU* c, u32 one);               // with its middle that much over its feet (both the same file)
 bool is_late_for_next_blow(u32 one);           // its last one was so long ago that it begins with the first again (unit_strike.cpp)
 void note_time_of_blow(u32 one);
+void hide_weapon(u32 one);                     // what it has in its hands is not seen while it strikes
 void throw_blow(CPU* c, u32 one, u32 bone, u32 its_part);  // the blow is a shot, there is none when the battle has too many;
                                                // `its_part` moves for it, unit::UPPER or LEGS (the same file)
 enum LoadGrip { IN_BOTH_HANDS, IN_ONE_HAND };
@@ -174,4 +181,5 @@ constexpr s32 GAP = 2;                         // left between two bodies when o
 // ---------------------------------------------------------------- parts of a unit's turn
 bool bump_into_things(CPU* c, u32 buddy);      // what its body is in after its step; true: it burst (unit_bump.cpp)
 void hold_load_over_pad(CPU* c, u32 buddy);    // the same file
+void show_edge_glow(CPU* c, s32 x, s32 y, s32 z);   // the edge of the battlefield glows at this place (unit_step.cpp)
 void pick_up_things(CPU* c, u32 buddy);        // the thing that lies where it stands (unit_pick_up.cpp)

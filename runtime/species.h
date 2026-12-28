@@ -78,7 +78,6 @@ void view_goes_back(CPU* c, u32 followed);            // from whom it showed arr
 void view_goes_back_from(CPU* c, u32 arrived, u32 followed);      // if it does show that one
 void put_load_away(CPU* c, u32 one);                  // it does not point at what it carries any more
 u32 pose_file_of(u32 one);                            // the file with all its poses
-void hide_weapon(u32 one);                            // while it strikes
 void show_spark(CPU* c, u32 from, u32 to, u32 size, u32 steps);   // a flash between two places
 
 // ---------------------------------------------------------------- blows

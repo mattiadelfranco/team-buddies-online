@@ -9,6 +9,7 @@
 #endif
 #include "ai_upscale.h"
 #include "hd_buddy.h"
+#include "platform_common.h"
 #include "psx.h"
 #include "weapon_set.h"
 #include "buddy_pack.h"
@@ -87,10 +88,10 @@ static void raise_stack_limit() {
 }
 #endif
 
-// saves: savedata/SCES-02986/*.bin; an old memcards/cardN.mcd is split up once (TB_CARD_DIR: test harness, both)
+// this player's saves, for the options in them: savedata/SCES-02986/*.bin (TB_CARD_DIR: test harness)
 void cards_open_own() {
-    if (const char* cd = getenv("TB_CARD_DIR")) card_init(cd, cd);
-    else card_init(g_base_dir + "savedata", g_base_dir + "memcards");
+    const char* cd = getenv("TB_CARD_DIR");
+    card_init(cd ? cd : g_base_dir + "savedata");
 }
 
 static void ev_spu(int id) {
@@ -108,7 +109,6 @@ static void power_on(const std::vector<u8>& exe) {
 // soft reset (an online session starting or ending): everything as at power-on, in the order of a fresh boot,
 // with the disc, the window and the renderer kept
 static void machine_reset(const std::vector<u8>& exe) {
-    card_flush(); // saves made so far are written before the cards may change
     mem_reset();
     cpu_reset();
     sched_init();
@@ -241,9 +241,10 @@ int main(int argc, char** argv) {
     pad_tape_args(argc, argv);
     const bool battle = quick_battle_args(argc, argv) || launcher_background() || netplay_lobby().stage != LOBBY_OFF;
     if (battle || g_settings.skip_intro) platform_restart_hide(); // logos and movies run unseen
+    if (!battle) notice_show("This is the battles' game: open the launcher to play.\nYour story and its saves are in Story Mode there.", 15);
     power_on(exe);
     plog("starting game\n");
-    ours_log();
+    if (!ours_start()) return 2;
     for (;;) {
         try {
             cpu_run(g_cpu.pc);
@@ -252,7 +253,6 @@ int main(int argc, char** argv) {
             machine_reset(exe);
         }
     }
-    card_flush();
     netplay_shutdown();
     settings_save(ini);
     platform_shutdown();

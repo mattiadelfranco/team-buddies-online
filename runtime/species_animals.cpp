@@ -42,10 +42,6 @@ void put_load_away(CPU* c, u32 one) {
 
 u32 pose_file_of(u32 one) { return mem_read32(POSE_FILES + 4 * moveset::poses(unit_type::moves(unit::type(one)))); }
 
-void hide_weapon(u32 one) {
-    if (const u32 its_weapon = unit::in_hand(one)) clear_flag(weapon::flags, its_weapon, weapon::SHOWN);
-}
-
 void show_spark(CPU* c, u32 from, u32 to, u32 size, u32 steps) {
     const u32 spark = ask(c, ROUTINE_NEW_SPARK);
     shots::call_game(c, ROUTINE_SHOW_SPARK, {spark, from, to, size, steps, 0});

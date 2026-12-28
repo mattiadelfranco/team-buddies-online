@@ -331,10 +331,7 @@ int six_colour(u32 used, int want, int dir); // the team colour nearest to want,
 extern int g_six_pick[2];        // the colours players 5 and 6 picked on the team screen (-1: none yet)
 u32 sio_read(u32 off);
 void sio_write(u32 off, u32 v);
-void card_init(const std::string& root, const std::string& legacy_dir); // savedata root; folder of old cardN.mcd
-void card_vblank(); // writes saves back once the game has stopped writing
-void card_flush();  // at exit and at a soft reset: every save written (waits for the I/O thread)
-void card_quit();   // closing the window: card_flush without a card the game wrote in the last few frames
+void card_init(const std::string& root); // the savedata folder: its saves are read, never written
 bool card_read_frame(int slot, int frame, u8* out128);
 bool card_write_frame(int slot, int frame, const u8* in128);
 bool card_present(int slot);
@@ -482,7 +479,6 @@ int gamepad_count();               // the controllers plugged in
 void gamepad_close_ranks();        // the players of the controllers from the first on, none left out for one unplugged
 const std::vector<u8>& card_image(int slot);
 void card_replace(int slot, const u8* data128k);
-bool card_borrowed(); // this run plays on the host's cards (an online client): what it saves is not kept
 
 // ------------------------------------------------------------------ online play (netplay.cpp)
 bool netplay_start(int argc, char** argv, const std::vector<u8>& exe); // --host / --join ...: opens the waiting room (true)
@@ -508,6 +504,7 @@ extern QuickBattle g_quick;
 extern int g_pad_first;    // the player of the first controller: 0 (with the keyboard), 1 when the battle has one player
                            // more than there are controllers, so the keyboard plays alone
 bool quick_battle_args(int argc, char** argv); // true when the command line asks for one (g_quick set)
+u32 map_pick(u32 row);                          // the next battle is on this one of the maps to choose from -> its number on the disc
 int cd_pack_file_by_id(const std::string& id);   // BATTLE SELECT's file of the custom level with this id, -1 none
 int cd_most_teams();                           // the most teams any map here holds, the custom levels' too: 4 to 6
 std::string cd_toys_lines();                  // what each choice of toys makes, for the launcher (cdrom.cpp)
@@ -633,7 +630,7 @@ bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an
 void ours_report();              // ours_check.cpp: the game quits, what TB_OURS_CHECK found goes to the log
 u32 ours_families(const char* list); // ours.cpp: the families named in a list like "crates,shots", as bits
 void routine_test_step();        // routine_test.cpp: TB_ROUTINE_TEST compares each routine of ours with the game's (test harness)
-void ours_log();                 // ours.cpp: the families of routines that TB_OURS turns to the port's own code
+bool ours_start();               // ours.cpp: logs the families that run as the port's own code; false when this game cannot run the test asked of it
 void pad_tape();                 // pad_tape.cpp: TB_REC keeps every change of a pad in a file, TB_PLAY plays one (test harness)
 void pad_tape_step();            //   the match is about to run its next step: a change is told by the step it came at
 void pad_tape_args(int argc, char** argv); // the battle the command line asks for, for the file's head

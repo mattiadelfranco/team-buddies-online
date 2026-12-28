@@ -369,7 +369,8 @@ inline constexpr Field<u32> has_shouted{896};      // of a superbuddy on its way
 inline constexpr Fields<u32> lost_hands{900, 2};  // dying: -> what each of its hands flies away with, a thing, 0 it has come down
 inline constexpr Field<u16> alive_steps{908};     // how long it has been in the battle, counted once in 32 steps
 inline constexpr Field<u16> scared_steps{910};    // for how many steps it still runs about in fright
-inline constexpr Field<u32> robs{912};            // -> the unit whose weapon it is about to strike out of its hands, 0 none
+inline constexpr Field<u32> robbed_by{912};       // -> the thief that has struck it and is about to have its weapon, 0 none,
+inline constexpr Field<u32> robbed_since{916};    // and since which step of the rules
 inline constexpr Field<u32> last_attacker{920};   // -> the unit that hit it last, 0 none or long ago
 inline constexpr Field<u8> attack_voice{924};     // what that one boasts with (shot_type::voice)
 inline constexpr Field<u8> attack_age{925};       // how many steps ago that was, 255 and more
@@ -800,7 +801,7 @@ inline constexpr Field<u32> builder{48};          // -> the member that last put
 inline constexpr Field<s32> points{36};
 inline constexpr Field<s16> half_40{40};          // -4096 as a battle starts
 inline constexpr Field<s16> ghosts_left{42};      // Deathmatch: in place of the last member that dies a ghost comes, so often; below 0 always
-inline constexpr Field<s16> half_44{44};          // 32000 when its record is made
+inline constexpr Field<s16> last_boast{44};        // when one of it last boasted of a blow, in steps of the rules / 32; 32000 at first
 inline constexpr Field<u16> number{52};
 inline constexpr Fields<u32> units{56, UNIT_PLACES};   // -> its members, 0 a free place
 inline constexpr Field<u32> members{80};          // the list (namespace game_list) of the places of `units` in use
@@ -2010,6 +2011,10 @@ inline constexpr u8 NO_PAD = 40;
 namespace options {
 inline constexpr Field<u16> language{0};
 inline constexpr Field<s16> other_music{100};     // not 0: the battles' songs come from the second file of them
+inline constexpr Fields<u16> team_colours{102, 4}; // the teams as TEAM SELECT had them last: their colours,
+inline constexpr Fields<u8> team_names{110, 4, 13}; // the first letter of each name, which ends with a 0,
+inline constexpr Fields<u8> team_stars{162, 4};    // and how strong they are
+inline constexpr u32 NAME_BYTES = 13;
 }
 
 // Which teams the results show as winners, from the fifth on elsewhere (shown_winner_place, rec.h); then how it ended
@@ -2018,6 +2023,7 @@ inline constexpr Field<s16> winner{0};            // the first of them, the numb
 inline constexpr Field<u32> state{8};
 inline constexpr u32 WINNERS = 0x3F;              // how many they are
 inline constexpr u32 PLAYER_LOST = 0x40, NO_ENEMY_LEFT = 0x80;   // no one had any enemy left
+inline constexpr u32 BELLS = 0xF00, A_BELL = 0x100;   // how many bells players have fetched, up to 15
 inline constexpr u32 TIME_IS_UP = 0x1000, OVER = 0x2000, TUTORIAL_IS_DONE = 0x4000;
 inline constexpr Fields<s16> winners{0, 4};       // the first four of them
 inline constexpr Fields<s16> second_list{10, 4};  // emptied like the winners, and nothing read so far looks at it

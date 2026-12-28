@@ -156,12 +156,13 @@ void in_lava(CPU* c, u32 buddy, bool is_poison) {
 
 }  // namespace
 
+// The game shows clouds and signs with one routine
 u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud) {
     constexpr u32 FIFTH = 16, SIXTH = 20, SEVENTH = 24, EIGHTH = 28, ROOM = 8;   // on the stack, the last two in room of our own
     c->r[29] -= ROOM;
     const u32 stack = c->r[29] - STACK_FOR_CALL;
     mem_write32(stack + FIFTH, cloud.size);
-    mem_write32(stack + SIXTH, cloud.unknown);
+    mem_write32(stack + SIXTH, cloud.icon);
     mem_write32(stack + SEVENTH, cloud.colour);
     mem_write32(stack + EIGHTH, cloud.last_colour);
     c->r[6] = speed;
@@ -169,6 +170,12 @@ u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud) {
     const u32 shown = call_game(c, ROUTINE_SHOW_CLOUD, effect, place);
     c->r[29] += ROOM;
     return shown;
+}
+
+void show_sign(CPU* c, u32 place, u32 icon, u32 movement, u32 last_colour) {
+    constexpr u32 SIGN_SIZE = 256, WHITE = 0xFFFFFF;
+    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
+    show_cloud(c, effect, place, 0, {movement, SIGN_SIZE, WHITE, last_colour, icon});
 }
 
 // ---------------------------------------------------------------- the routines
