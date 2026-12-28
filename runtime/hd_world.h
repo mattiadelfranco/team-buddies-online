@@ -84,6 +84,7 @@ bool hd_hill_own(int which, int u0, int v0, int u1, int v1); // faces with that 
 bool hd_hill_low(int which);                                 // the others lie lower than the ground
 int hd_hill_mounds(int which, const std::function<bool(int n, const std::array<std::array<float, 3>, 4>& at)>& is, int only = -1); // the mound with such a face; only: of that one
 bool hd_arm_world(int which);                // a base of one world
+void hd_team_of_palette(u16 palette, float (&cloth)[3], float (&band)[3]); // its team's colours, for a thing that has a palette for each (hd_model.cpp)
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
                                              // `which` -1, a mesh without a drawing (a shot in flight, fired by that weapon or -1): the set's own for it, or -1

@@ -113,10 +113,21 @@ Rgb8 toned(Rgb8 colour, const MeshStyle& style) {
     return colour;
 }
 
+static const u16* palette_of(const Look& look) {
+    return gpu_vram() + (look.picture_palette >> 6 & 511) * 1024 + (look.picture_palette & 63) * 16;
+}
+
+Rgb8 colour_of_palette(const Look& look, u32 number) {
+    const u16 colour = palette_of(look)[number];
+    Rgb8 rgb;
+    for (u32 i = 0; i < 3; i++) rgb[i] = (u8)((colour >> 5 * i & 31) * 255 / 31);
+    return rgb;
+}
+
 bool is_of_one_colour(const Look& look) {
     constexpr int COLOURS = 16, FIRST = 1, EVERY_OTHER = 2;
     constexpr u16 NEARLY_WHITE = 0x6318;
-    const u16* palette = gpu_vram() + (look.picture_palette >> 6 & 511) * 1024 + (look.picture_palette & 63) * 16;
+    const u16* palette = palette_of(look);
     for (int number = FIRST; number < COLOURS; number += EVERY_OTHER)
         if ((palette[number] & NEARLY_WHITE) != NEARLY_WHITE) return false;
     return true;

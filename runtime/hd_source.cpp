@@ -58,6 +58,7 @@ struct View {
 int s_views; // views drawn so far
 std::map<int, View> s_last_views;        // by number
 std::map<int, std::vector<HdStanding>> s_standing; // the level's own models in place of objects, by view
+std::unordered_set<u32> s_drawn_by_port; // the things of this view that the port draws from the scene (scene_things.h), by where they lie
 std::unordered_set<int> s_replaced;     // those objects, by their number: what the game draws of them is left out
 enum FarKind { FAR_BACKDROP, FAR_KEPT, FAR_STRIP, FAR_GROUND };
 struct Far { u32 lo, hi; int view, age; FarKind kind; };
@@ -314,6 +315,9 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
     const auto things = std::make_shared<scene::Drawing>(scene.camera);
     scene::add_things(scene, *things);
     noted.seen.things = things;
+    s_drawn_by_port.clear();
+    for (const scene::Thing& one : scene.things)
+        if (scene::port_draws(one)) s_drawn_by_port.insert(one.at & RAM_MASK);
 }
 
 static bool s_park_now;
@@ -503,16 +507,10 @@ void hd_src_object(u32 object) {
     if (s_thing == THING_TREE || s_thing == THING_STUMP)
         s_trees[object] = tree_of(object, s_thing);
     else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.size = 0; }
-}
-
-// A thing that the port draws from the battle's memory (scene_views.h): what the game draws of it, up to the next one, is left out
-void hd_src_scene_object(u32 object) {
-    if (!s_view) return;
-    scene_check_object(object);
-    s_depth = 0;
-    s_obj_at = object;
-    s_obj = 0;
-    hd_fx_leave_out_thing();
+    if (s_drawn_by_port.count(object & RAM_MASK)) {
+        s_obj = 0;
+        hd_fx_leave_out_thing();
+    }
 }
 
 void hd_src_objects_end(CPU*) { hd_fx_thing_ends(); scene_check_object(0); }
