@@ -140,7 +140,7 @@ void sensor_and_vehicle(RoutineCase& test) {
     const u32 some_vehicle = test.pick(all);
     any_sensor(test, vehicle_type::number(vehicle::type(some_vehicle)));
     test.argument(1, some_vehicle);
-    set(test, vehicle::health, some_vehicle, count(test));
+    set(test, vehicle::riders, some_vehicle, count(test));
 }
 
 void sensor_and_item(RoutineCase& test) {

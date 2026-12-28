@@ -485,8 +485,8 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
         }
         else if (rel.compare(0, 6, "rules/") == 0) {   // rules/deathmatch.bin ...: the battle's mission script
             const std::string t = rel.substr(6);
-            const u32 mode = t == "deathmatch.bin" ? DEATHMATCH : t == "bombball.bin" ? BOMBBALL : t == "domination.bin" ? DOMINATION
-                             : t == "capture.bin" ? CAPTURE : 0;
+            const bool is_bin = t.size() > 4 && t.compare(t.size() - 4, 4, ".bin") == 0;
+            const u32 mode = is_bin ? mode_of_key(t.substr(0, t.size() - 4)) : 0;
             if (!mode) { err = "rules/" + t + ": the name must be deathmatch, bombball, domination or capture .bin"; return false; }
             if (f.second.size() < 0x38 || f.second.size() > (256u << 10)) { err = "rules/" + t + " is not a mission script"; return false; }
             out.rules.emplace_back(mode, f.second);   // checked below, against the level's size
@@ -577,8 +577,7 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
     if (const Json* mf = m.get("made_from"))   // only shown (the launcher): a value it can't use is left out
         if (whole_in(*mf, 0, 47)) out.made_from = (int)mf->num;
     auto mode_of = [](const Json& v) -> u32 {
-        const std::string s = v.kind == Json::STR ? lower(v.str) : "";
-        return s == "deathmatch" ? DEATHMATCH : s == "bombball" ? BOMBBALL : s == "domination" ? DOMINATION : s == "capture" ? CAPTURE : 0;
+        return v.kind == Json::STR ? mode_of_key(lower(v.str)) : 0;
     };
     if (const Json* modes = m.get("modes")) {
         if (modes->kind != Json::ARR) { err = "manifest.json: \"modes\" must be a list"; return false; }
@@ -731,10 +730,8 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
     if (out.level.size() > MAX_LEVEL_BYTES) { err = "the level is bigger than " + std::to_string(MAX_LEVEL_BYTES >> 20) + " MB"; return false; }
     int map_w = 64, map_h = 64;
     if (!check_level(out.level, err, &map_w, &map_h)) return false;
-    static const char* const k_rules[] = {"deathmatch", "bombball", "domination", "capture"};
     for (const auto& r : out.rules) {
-        const std::string name = std::string("rules/") + (r.first == DEATHMATCH ? k_rules[0] : r.first == BOMBBALL ? k_rules[1]
-                                 : r.first == DOMINATION ? k_rules[2] : k_rules[3]) + ".bin";
+        const std::string name = std::string("rules/") + type_of_mode(r.first).key + ".bin";
         if (!check_script(r.second, name, err, map_w, map_h)) return false;
     }
     // the PLD, the fourth file: u32 +8 where block 0, the bases, starts; their count is 8 further on

@@ -46,6 +46,38 @@ const u32 MAX_HD_BYTES = 8u << 20;
 
 enum Mode : u32 { DEATHMATCH = 1, BOMBBALL = 2, DOMINATION = 4, CAPTURE = 8 };
 
+// The types of battle, once for the game, the rooms, the levels and the launcher, in BATTLE SELECT's order: a room and the
+// launcher name a type by its place here (BattleSetup::type). One more is a line at the end, its card in battle_types.cpp
+// and its title's Italian and Spanish in launcher/words.inc. The game's own BATTLE SELECT has a row of four.
+struct BattleType {
+    const char* title;         // as the launcher and Discord show it, in English
+    const char* key;           // as a level names it: in "modes", "battles" and rules/<key>.bin
+    Mode mode;
+    u32 record;                // the game's number for it: setup::BattleType, and the records of BATTLE SELECT's map table
+};
+inline constexpr BattleType BATTLE_TYPES[] = {
+    {"Death Match", "deathmatch", DEATHMATCH, 1},
+    {"Bomb Ball", "bombball", BOMBBALL, 4},
+    {"Domination", "domination", DOMINATION, 3},
+    {"Capture", "capture", CAPTURE, 2},
+};
+inline constexpr int BATTLE_TYPE_COUNT = (int)(sizeof BATTLE_TYPES / sizeof *BATTLE_TYPES);
+
+// the mode with that name, or of the battle type the game numbers so; 0: there is none
+inline u32 mode_of_key(const std::string& key) {
+    for (const BattleType& type : BATTLE_TYPES) if (key == type.key) return type.mode;
+    return 0;
+}
+inline u32 mode_of_record(u32 record) {
+    for (const BattleType& type : BATTLE_TYPES) if (record == type.record) return type.mode;
+    return 0;
+}
+// a mode's battle type; every mode has one
+inline const BattleType& type_of_mode(u32 mode) {
+    for (const BattleType& type : BATTLE_TYPES) if (mode == type.mode) return type;
+    return BATTLE_TYPES[0];
+}
+
 // format 2: one battle BATTLE SELECT offers on the level (a record of its map table, cdrom.cpp)
 struct Battle {
     u32 mode = 0;              // one Mode
@@ -120,6 +152,9 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
 // script's places are checked against them.
 bool check_level(const std::vector<u8>& level, std::string& err, int* w = nullptr, int* h = nullptr);
 bool check_script(const std::vector<u8>& bytes, const std::string& what, std::string& err, int w = 64, int h = 64);
+// The operations of a script's conditions that the port adds to the game's 21 (rule_operations.cpp): the first one's number
+// and how many. Their value holds a team in its high half: a number, or the owner of sensor A's zone.
+const u32 NEW_OPERATION = 32, NEW_OPERATIONS = 4, ZONE_OWNER = 0xFFFF;
 // A list of a script's rule, sensor or ending longer than the game has room for goes on in more records, the record's
 // parts, after all the others. Where the file says which goes on in which is in the header (+12, 0: nowhere): a count,
 // then for each part its kind (0 a rule, 1 a sensor, 2 an ending), the record before it and its own number in its kind.

@@ -140,7 +140,6 @@ static u32 s_pack_lba;                        // the first sector past the disc 
 static u32 s_music_lba, s_music_sectors;      // TEAMBUDG.XA: the battle music, 8 tracks interleaved (channels 0-7)
 static u8 s_pack_head[24];                    // a data sector's header (Mode 2 Form 1), for the packages' sectors
 static const u32 DAT_INDEX = ra(0x80043B60u);   // SYS: the game's copy of the BUDDIES.DAT index, sector + size per entry
-static const u32 PACK_FILE_TYPES[5] = {0, tbmap::DEATHMATCH, tbmap::CAPTURE, tbmap::DOMINATION, tbmap::BOMBBALL};   // by record type
 
 bool extra_on() { return s_extra_pick.load(std::memory_order_relaxed) != 0; }
 u32 extra_index() { return s_extra_pick.load(std::memory_order_relaxed); }
@@ -192,9 +191,6 @@ u32 extra_file(u32 file) {
 static const u32 MAP_TABLE = ra(0x800CDBB4u);
 static bool s_maps_copied;   // MAP_TABLE is the copy
 static u32 mission_entry(u32 mission);   // BUDDIES.DAT's entry of a battle's mission script
-static u32 record_type(u32 mode) {
-    return mode == tbmap::DEATHMATCH ? 1u : mode == tbmap::CAPTURE ? 2u : mode == tbmap::DOMINATION ? 3u : mode == tbmap::BOMBBALL ? 4u : 0u;
-}
 void maps_table() {
     s_maps_copied = false;
     const u32 a = mem_read32(MAP_TABLE) & RAM_MASK;
@@ -243,7 +239,7 @@ void maps_table() {
             continue;
         }
         for (const tbmap::Battle& b : p.battles) {
-            const u32 type = record_type(b.mode);
+            const u32 type = tbmap::type_of_mode(b.mode).record;
             int ms = mission(b.rules >= 0 ? (u32)b.rules : (u32)p.base, type);
             for (u32 m = 0; ms < 0 && m < maps; m++) ms = mission(m, type);
             if (ms < 0) { plog("cd: %s: no battle of type %u in the game to take the rules from\n", p.name.c_str(), type); continue; }
@@ -265,9 +261,9 @@ void maps_table() {
             if (!e.mode) continue;
             e.entry = 0;
             for (u32 r = 0; r < n && r < 16; r++)
-                if (mem_read8(c + 4 * (first + r) + 1) == record_type(e.mode))
+                if (mem_read8(c + 4 * (first + r) + 1) == tbmap::type_of_mode(e.mode).record)
                     e.entry = mission_entry(mem_read16(c + 4 * (first + r) + 2));
-            if (e.entry) plog("cd: %s: its rules for battle type %u in place of entry %u\n", pk.map.name.c_str(), record_type(e.mode), e.entry);
+            if (e.entry) plog("cd: %s: its rules for battle type %u in place of entry %u\n", pk.map.name.c_str(), tbmap::type_of_mode(e.mode).record, e.entry);
             else plog("cd: %s: rules for a battle type it has not\n", pk.map.name.c_str());
         }
     }
@@ -292,7 +288,7 @@ u32 extra_rec(u32 file) {
 // map's records of the types it offers (0xFF matches no type); a package's own battles (maps_table) all count
 u32 extra_type(u32 file, u32 type) {
     if (const Pack* p = pack_of(file))
-        return !p->map.battles.empty() || !p->map.modes || (type < 5 && (p->map.modes & PACK_FILE_TYPES[type])) ? type : 0xFFu;
+        return !p->map.battles.empty() || !p->map.modes || (p->map.modes & tbmap::mode_of_record(type)) ? type : 0xFFu;
     return is_extra(file) && type != EXTRA_TYPE ? 0xFFu : type;
 }
 
@@ -302,7 +298,7 @@ u32 extra_type(u32 file, u32 type) {
 u32 extra_last(u32 type) {
     for (u32 i = (u32)s_view.size(); g_extra && i-- > 0;) {
         const u32 modes = s_packs[s_view[i]].map.modes;
-        if (!modes || (type < 5 && (modes & PACK_FILE_TYPES[type]))) return EXTRA_FILE + s_extras + i;
+        if (!modes || (modes & tbmap::mode_of_record(type))) return EXTRA_FILE + s_extras + i;
     }
     return g_extra && type == EXTRA_TYPE ? EXTRA_FILE + s_extras - 1 : EXTRA_FILE - 1;
 }
