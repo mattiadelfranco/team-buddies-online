@@ -91,14 +91,14 @@ void count_beaten_team(CPU* c, u32 buddy) {
 
 // ---------------------------------------------------------------- the routine
 // ENG 80061440 (unit): it has no life left. What it held falls, those who did it are told, and its end begins
-bool unit_die(CPU* c) {
+void unit_die(CPU* c) {
     const u32 buddy = c->r[4];
-    if (unit::state_flags(buddy) & unit::DYING) return true;
+    if (unit::state_flags(buddy) & unit::DYING) return;
     if (unit::grabbed(buddy)) grab(c, buddy, 0);
     if (unit::last_attacker(buddy)) let_attacker_boast(c, buddy);
     if (comes_back(c, buddy)) {
         come_back(buddy);
-        return true;
+        return;
     }
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::DYING);
     call_game(c, ROUTINE_SHOW_AGAIN, buddy);
@@ -111,5 +111,4 @@ bool unit_die(CPU* c) {
     say(c, buddy, DEATH_VOICE);
     count_beaten_team(c, buddy);
     call_game(c, ROUTINE_SET_OFF_DEATH, buddy);
-    return true;
 }

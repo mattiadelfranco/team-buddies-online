@@ -222,32 +222,28 @@ void give_own_vehicle(CPU* c, u32 buddy) {
 
 // ---------------------------------------------------------------- the routines
 // ENG 80057690 (unit): notes the vehicle and the seat it could get into from here, and shows the player theirs
-bool unit_look_for_seat(CPU* c) {
+void unit_look_for_seat(CPU* c) {
     const u32 buddy = c->r[4];
     const Seat seat = nearest_seat(c, buddy);
     if (seat.vehicle) mark_for_player(c, buddy, seat);
     unit::near_vehicle.set(buddy, seat.vehicle);
     unit::near_seat.set(buddy, (s8)seat.number);
     if (seat.vehicle) take_seat_wanted(buddy, seat.vehicle);
-    return true;
 }
 
 // ENG 80057CC0 (unit, vehicle, seat)
-bool unit_get_in(CPU* c) {
+void unit_get_in(CPU* c) {
     get_into(c, c->r[4], c->r[5], c->r[6]);
-    return true;
 }
 
 // ENG 80057D94 (unit)
-bool unit_get_out(CPU* c) {
+void unit_get_out(CPU* c) {
     get_out(c, c->r[4]);
-    return true;
 }
 
 // ENG 8005B490 (unit): gives a new unit the weapon and the vehicle its type comes with
-bool unit_equip(CPU* c) {
+void unit_equip(CPU* c) {
     const u32 buddy = c->r[4];
     give_own_weapon(c, buddy);
     give_own_vehicle(c, buddy);
-    return true;
 }

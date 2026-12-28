@@ -62,12 +62,11 @@ void bring_back_the_dead(CPU* c) {
 }  // namespace
 
 // GAME 800E399C (): the round of all units, once a step
-bool units_round(CPU* c) {
+void units_round(CPU* c) {
     if (!mem_read32(NO_CHATTER)) call_game(c, ROUTINE_CHATTER);
     round_of_list(c, buddy_places(), unit::GONE);
     call_game(c, ROUTINE_REPLACE_STEERED);
     round_of_list(c, placed_unit_places(), unit::DYING);
     round_of_list(c, animal_unit_places(), unit::DYING);
     bring_back_the_dead(c);
-    return true;
 }
