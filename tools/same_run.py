@@ -19,13 +19,12 @@ so that it plays those steps a second time; they are compared with side a's, whi
 --snapshot-file tries it between two runs: side a writes its snapshot of STEP to a file and plays on, side b, another
 run of the same battle, puts that file back at its own step AT; b's steps from there are compared with a's from STEP.
 --rollback tries what an online battle does when the others' pads come late (runtime/battle_replay.h): before every step,
-side b goes back STEPS steps (8 at most) and plays their rules again unseen; side a never does. On both sides the sounds are
-counted in steps.
+side b goes back STEPS steps (8 at most) and plays their rules again unseen; side a never does.
 A few places hold when something happened, not what the rules worked out (the libraries' counters and drawing lists in
 the main program, a few words of SYS, what old calls left under the stack pointer): they are left out, and --skip leaves out more (hex addresses, the end excluded).
 --no-drawing leaves out what only the game's drawing uses. The port's own code (runtime/ours.cpp) does not draw what the
-port draws by itself, the panels over the scene and the big words, so against the game's own routines (--env-a
-TB_OURS=none) the lists of what to draw differ and the rules must not.
+port draws by itself, the panels over the scene and the big words, so against a build where the game drew them the
+lists of what to draw differ and the rules must not.
 A difference gone again within --lasting steps is counted and not held against the build (a picture that moves with the
 vblank count); one that stays is. Then both battles run once more to that step and the addresses that differ are
 printed.
@@ -265,7 +264,6 @@ def main(argv):
         if snapshot:
             sides[1] = (sides[1][0], sides[1][1], ["TB_SNAP_TEST=%d,%d" % tuple(snapshot)] + sides[1][2])
         if o.rollback:
-            sides = [(game, ini, ["TB_SOUND_STEPS=1"] + env) for game, ini, env in sides]
             sides[1] = (sides[1][0], sides[1][1], ["TB_ROLLBACK_TEST=%d" % o.rollback] + sides[1][2])
         in_file = [int(n) for n in o.snapshot_file.split(",")] if o.snapshot_file else None
         if in_file:

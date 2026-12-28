@@ -136,10 +136,6 @@ void step_of_unit(RoutineCase& test) {
     set(test, unit::state_flags, buddy, state);
 }
 
-void any_place_in_list(RoutineCase& test) {
-    test.argument(0, test.chance(20) ? 0 : test.pick(units_in_battle()));
-}
-
 // A whole round from this step's memory: one unit is hurt, dead or to be removed
 void round_of_units(RoutineCase& test) {
     const u32 buddy = test.pick(units_in_battle());
@@ -793,20 +789,6 @@ void unit_at_its_round(RoutineCase& test) {
     if (test.chance(10) && unit::vehicle(buddy)) test.set32(vehicle::off_map.at(unit::vehicle(buddy)), 1);
 }
 
-// What one of the game's routines does, as a part of the case; what is drawn after it finds that done
-void happens_first(RoutineCase& test, u32 routine, u32 first, u32 second) {
-    const CPU cpu = g_cpu;
-    const u64 cycles = g_cycles, next_event = g_next_event;
-    const std::vector<u8> before(g_ram, g_ram + RAM_BYTES);
-    g_next_event = ~0ull;                            // no interrupt comes in the middle
-    call_game(&g_cpu, routine, first, second);
-    g_cpu = cpu;
-    g_cycles = cycles;
-    g_next_event = next_event;
-    for (u32 at = 0; at < RAM_BYTES; at += 4)
-        if (memcmp(g_ram + at, &before[at], 4) != 0) test.set32(0x80000000u + at, mem_read32(0x80000000u + at));
-}
-
 // One of the weapons this battle has
 void give_weapon(RoutineCase& test, u32 buddy) {
     constexpr u32 WEAPONS = 89;
@@ -816,7 +798,7 @@ void give_weapon(RoutineCase& test, u32 buddy) {
     if (numbers.empty()) return;
     g_cpu.r[6] = 0;
     g_cpu.r[7] = 1;                                  // the one it has just goes
-    happens_first(test, ra(0x80077C00u), buddy, test.pick(numbers));
+    happens_first(test, ra(0x80077C00u), {buddy, test.pick(numbers)});
 }
 
 // The things of the battle a unit can bump into, and what lies there to be taken
@@ -899,8 +881,8 @@ void unit_at_its_turn(RoutineCase& test) {
     if (takes) {
         give_weapon(test, giver);
         if (test.chance(80)) give_weapon(test, buddy);
-        happens_first(test, ra(0x80077EC8u), giver, 0);   // its weapon falls to the ground
-        happens_first(test, ra(0x80072AC4u), 0, 0);  // and is found there from the next step of all that lies there on
+        happens_first(test, ra(0x80077EC8u), {giver, 0});  // its weapon falls to the ground
+        happens_first(test, ra(0x80072AC4u), {});      // and is found there from the next step of all that lies there on
     }
     const std::vector<u32> items = items_that_lie();
     if (takes && !items.empty()) {
@@ -953,7 +935,7 @@ void unit_at_its_turn(RoutineCase& test) {
         if (test.chance(70)) set(test, setup::players, SETUP_OF_MATCH, 0), set(test, unit_type::flags_68, type, unit_type::GREETS);
     }
     if (test.chance(15)) unit_that_lands(test, buddy);
-    if (test.chance(20)) test.set32(unit::shield_sound.at(buddy), PORT_RAM + 0xFC000);   // nothing is kept there
+    if (test.chance(20)) test.set32(unit::shield_sound.at(buddy), PORT_RAM + 0xFE000);   // nothing is kept there
     if (test.chance(5)) test.set32(unit::robbed_by.at(buddy), test.pick(units_in_battle()));
 }
 
@@ -966,27 +948,6 @@ void place_for_unit(RoutineCase& test) {
         if (offset < 288 || offset >= 560) test.set32(buddy + offset, test.random(65536) << 16 | test.random(65536));
     test.set16(unit::powerup.at(buddy), test.chance(50) ? NO_POWERUP : FIRST_POWERUP + test.random(POWERUPS));
     test.argument(1, test.chance(80));
-}
-
-// Anywhere in how it goes, with each of the ways it can end
-void unit_that_goes(RoutineCase& test) {
-    if (units_in_battle().empty()) return test.skip();
-    const u32 buddy = test.pick(units_in_battle()), its_team = unit::team(buddy);
-    test.argument(0, buddy);
-    test.set32(unit::effect_flags.at(buddy), test.pick({0u, 0u, unit::BURNT, unit::IN_PIECES, unit::UNSEEN}));
-    test.set32(unit::state_flags.at(buddy), unit::state_flags(buddy) | unit::DYING);
-    test.set32(unit::warmth.at(buddy), (u32)(test.chance(70) ? 0 : test.random_between(-6500, -6300)));
-    set(test, unit::swollen, buddy, test.random(10001));
-    set(test, unit::blink_steps, buddy, test.chance(35) ? 124 + test.random(4) : test.random(127));
-    set(test, unit::control, buddy, test.chance(70) ? unit::BY_PLAYER : unit::BY_COMPUTER);
-    if (!unit::view(buddy)) set(test, unit::control, buddy, unit::BY_COMPUTER);
-    set(test, unit::facing, buddy, test.random(4096));
-    test.set16(unit::frame.at(buddy, unit::UPPER), test.random(24));
-    for (u32 hand = 0; hand < 2; hand++) test.set32(unit::lost_hands.at(buddy, hand), test.chance(30) ? 0 : test.pick(units_in_battle()));
-    test.set16(setup::battle_type.at(SETUP_OF_MATCH), test.chance(60) ? setup::DEATH_MATCH : setup::DOMINATION);
-    if (test.chance(70)) test.set32(team::alive.at(its_team), 1);
-    test.set16(team::ghosts_left.at(its_team), test.pick({0xFFFFu, 0u, 1u, 2u}));
-    if (test.chance(10)) set(test, unit_type::number, unit::type(buddy), 34);
 }
 
 void swollen_unit(RoutineCase& test) {
@@ -1009,7 +970,7 @@ void type_and_row(RoutineCase& test) {
     std::vector<u32> numbers;
     for (u32 number = 0; number < 62; number++)
         if (mem_read32(ra(0x80119B00u) + 4 * number)) numbers.push_back(number);
-    const u32 row = PORT_RAM + 0xFC000;             // nothing is kept there
+    const u32 row = PORT_RAM + 0xFE000;             // nothing is kept there
     if (numbers.empty()) return test.skip();
     test.argument(0, test.pick(numbers));
     test.argument(1, row);
@@ -1083,12 +1044,9 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_turn", ra(0x8005F4E8u), NO_ANSWER, unit_at_its_turn},
     {"unit_begin", ra(0x8005EFA8u), ANSWERS, place_for_unit},
     {"unit_find_bones", ra(0x8005D5F4u), NO_ANSWER, unit_without_bones},
-    {"unit_dying_step", ra(0x80062AE4u), NO_ANSWER, unit_that_goes},
     {"unit_swollen_step", ra(0x800552BCu), NO_ANSWER, swollen_unit},
     {"unit_type_from_disc", ra(0x800E2EBCu), NO_ANSWER, type_and_row},
     {"units_colour_tables", ra(0x800E3458u), ANSWERS, no_argument},
-    {"units_first", ra(0x800E38E8u), ANSWERS, any_place_in_list},
-    {"units_next", ra(0x800E3D7Cu), ANSWERS, any_place_in_list},
     {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},
 });
 

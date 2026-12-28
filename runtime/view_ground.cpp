@@ -3,6 +3,7 @@
 //
 // The ground is a net of squares 512 wide with a height at each corner, down is more. A square is flat, or folded along
 // one of its two diagonals.
+#include "ground.h"
 #include "view_camera.h"
 #include "view_frame.h"
 #include "units.h"
@@ -12,41 +13,26 @@ namespace {
 
 using shots::Vector;
 
-const u32 CORNERS = ra(0x800BB3E4u);            // -> 8 bytes each, row by row, a row has one more than squares: first the height, s16
-const u32 SQUARES = ra(0x800BB3F4u);            // -> 16 bytes each, row by row
-constexpr u32 CORNER_BYTES = 8, SQUARE_BYTES = 16;
-constexpr u32 FOLD_OF_SQUARE = 10;              // u16 in a square: how it is folded, one of these,
-constexpr u32 FOLD_BITS = 3;                    // and other bits
-constexpr u32 IS_FOLDED = 1, FOLDED_FROM_FAR_X_TO_FAR_Z = 2;    // without the second: from its first corner to its last
-constexpr s32 WIDE = 512, SQUARE_BITS = 9;
+using terrain::SQUARE;
 
 // The square under a place, and how far into it the place is
-struct Square {
-    u32 fold;
-    s32 first, far_x, far_z, last;              // the heights of its corners: `last` is far along both
+struct Square : terrain::Heights {
+    u32 fold;                                   // of ground_square::FOLD
     s32 into_x, into_z;
 };
 
 Square square_under(const Vector& place) {
-    const u32 x = (u16)(place.x + (s32)MAP_HX);
-    const u32 z = (u16)(place.z + (s32)MAP_HZ);
-    const u32 column = x >> SQUARE_BITS;
-    const u32 row = z >> SQUARE_BITS;
-    const u32 corner = mem_read32(CORNERS) + (u16)(row * (MAP_W + 1) + column) * CORNER_BYTES;
-    const u32 below = corner + (MAP_W + 1) * CORNER_BYTES;
-    const auto height = [](u32 at) { return (s32)(s16)mem_read16(at); };
-    const u32 square = mem_read32(SQUARES) + (row * MAP_W + column) * SQUARE_BYTES;
-    return {mem_read16(square + FOLD_OF_SQUARE) & FOLD_BITS,
-            height(corner), height(corner + CORNER_BYTES), height(below), height(below + CORNER_BYTES),
-            (s32)(x % WIDE), (s32)(z % WIDE)};
+    const u32 x = (u16)terrain::from_edge_x(place.x), z = (u16)terrain::from_edge_z(place.z);
+    const terrain::Cell at = {(s32)(x / SQUARE), (s32)(z / SQUARE)};
+    return {terrain::heights_of(at), ground_square::shape(terrain::square(at)) & ground_square::FOLD, (s32)(x % SQUARE), (s32)(z % SQUARE)};
 }
 
 s32 height_in(const Square& of) {
     // How much it goes down along x and along z, each over a whole square
-    const auto slope = [&](s32 along_x, s32 along_z) { return (along_x * of.into_x + along_z * of.into_z) / WIDE; };
-    if (!(of.fold & IS_FOLDED)) return of.first + slope(of.far_x - of.first, of.far_z - of.first);
-    if (of.fold & FOLDED_FROM_FAR_X_TO_FAR_Z) {
-        if (of.into_x + of.into_z < WIDE) return of.first + slope(of.far_x - of.first, of.far_z - of.first);
+    const auto slope = [&](s32 along_x, s32 along_z) { return (along_x * of.into_x + along_z * of.into_z) / SQUARE; };
+    if (!(of.fold & ground_square::FOLDED)) return of.first + slope(of.far_x - of.first, of.far_z - of.first);
+    if (of.fold & ground_square::OTHER_FOLD) {
+        if (of.into_x + of.into_z < SQUARE) return of.first + slope(of.far_x - of.first, of.far_z - of.first);
         return of.far_z + of.far_x - of.last + slope(of.last - of.far_z, of.last - of.far_x);
     }
     if (of.into_z < of.into_x) return of.first + slope(of.far_x - of.first, of.last - of.far_x);
@@ -73,14 +59,14 @@ constexpr s32 HEAD_ROOM = 256;                  // so far over the first place t
 // The ground's height on the border or the fold itself. A square that is not folded there has none.
 std::optional<s32> height_on(Crossing kind, const Square& of) {
     switch (kind) {
-    case BORDER_ACROSS_X: return of.first + (of.far_z - of.first) * of.into_z / WIDE;
-    case BORDER_ACROSS_Z: return of.first + (of.far_x - of.first) * of.into_x / WIDE;
+    case BORDER_ACROSS_X: return of.first + (of.far_z - of.first) * of.into_z / SQUARE;
+    case BORDER_ACROSS_Z: return of.first + (of.far_x - of.first) * of.into_x / SQUARE;
     case FOLD_ACROSS_SUM:
-        if (of.fold != (IS_FOLDED | FOLDED_FROM_FAR_X_TO_FAR_Z)) return std::nullopt;
-        return of.far_z + (of.far_x - of.far_z) * of.into_x / WIDE;
+        if (of.fold != ground_square::FOLD) return std::nullopt;
+        return of.far_z + (of.far_x - of.far_z) * of.into_x / SQUARE;
     default:
-        if (of.fold != IS_FOLDED) return std::nullopt;
-        return of.first + (of.last - of.first) * of.into_x / WIDE;
+        if (of.fold != ground_square::FOLDED) return std::nullopt;
+        return of.first + (of.last - of.first) * of.into_x / SQUARE;
     }
 }
 
@@ -98,16 +84,16 @@ Vector moved(const Vector& place, const Vector& way) {
 std::optional<Vector> ground_at_crossings(Crossing kind, const Vector& from, const Vector& to) {
     const s32 begin = way_across(kind, from), end = way_across(kind, to);
     if (begin == end) return std::nullopt;
-    const s32 past_last_line = begin & (WIDE - 1);
+    const s32 past_last_line = begin & (SQUARE - 1);
     const bool goes_up = begin < end;
-    const s32 to_first_line = goes_up ? WIDE - past_last_line : past_last_line;
+    const s32 to_first_line = goes_up ? SQUARE - past_last_line : past_last_line;
     const s32 length = abs(end - begin);
     if (length < to_first_line) return std::nullopt;
-    const s32 lines = (length - to_first_line) / WIDE + 1;
+    const s32 lines = (length - to_first_line) / SQUARE + 1;
 
     const Vector way = {shots::apart(to.x, from.x), shots::apart(to.y, from.y), shots::apart(to.z, from.z)};
     const auto part_of_way = [&](s32 part) { return Vector{way.x * part / length, way.y * part / length, way.z * part / length}; };
-    const Vector step = part_of_way(WIDE);
+    const Vector step = part_of_way(SQUARE);
     Vector place = moved({from.x, from.y - HEAD_ROOM, from.z}, part_of_way(to_first_line));
     for (s32 line = 0; line < lines; line++) {
         if (const std::optional<Vector> ground = ground_at(kind, place)) return ground;

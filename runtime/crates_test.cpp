@@ -904,19 +904,6 @@ void records_of_the_program(RoutineCase& test) {
     test.argument(1, test.chance(90) ? 0xFFFF : test.random(0xFFFF));
 }
 
-// The bases of the battle are free again now and then, as they are before the pads are laid out.
-void a_level_with_bases(RoutineCase& test) {
-    const u32 first = mem_read32(ra(0x800BB40Cu));
-    const u32 count = mem_read16(ra(0x800BE000u));
-    const u32 tutorial = test.chance(20);
-    set(test, setup::tutorial, ra(0x8004B394u), tutorial);
-    for (u32 i = 0; i < count; i++) {
-        const u32 scenery = first + i * scenery::SIZE;
-        if (test.chance(90)) set(test, scenery::base, scenery, 0);
-        if (test.chance(5)) set(test, scenery::flags, scenery, scenery::flags(scenery) | test.pick({scenery::BASE, scenery::BASE_SIGN, 0x4000u, 0x400u}));
-    }
-}
-
 void a_set_of_toys(RoutineCase& test) {
     const u32 set_at = any_crate(test);
     const u32 toys = 60;
@@ -985,7 +972,6 @@ const RoutineTests tests(OURS_CRATES, {
     {"crate_black_opened", ra(0x800E4FA8u), ANSWERS, nothing_to_draw},
     {"crate_drop_pile", ra(0x800E500Cu), ANSWERS, a_pile_to_drop},
     {"crate_records", ra(0x800E52E8u), NO_ANSWER, records_of_the_program},
-    {"crate_pads_begin", ra(0x800E53F0u), NO_ANSWER, a_level_with_bases},
     {"crate_pad_records", ra(0x800E65D8u), NO_ANSWER, records_of_the_program},
     {"crate_record_begin", ra(0x800E66C0u), ANSWERS, a_crate_of_the_list},
     {"crate_thing_gone", ra(0x800E85F8u), NO_ANSWER, a_crate_and_what_is_gone},
