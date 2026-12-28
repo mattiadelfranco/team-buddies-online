@@ -182,7 +182,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     from the battle's piles of two crates and of four in a square (weapon_set_battle_toys)
 // 59: animations of the host's Buddy pack that count in the rules are everybody's (buddy_rules.h; Lobby .moves and .moves_bytes,
 //     Ready .moves, Start .moves): START waits until every player has them
-const u16 PROTO = 59; // 4: the frames of a load take no input (netplay_sync);
+// 60: a weapon set has new vehicles (vehicle_set.cpp) and toys that are vehicles, which an older version left out
+// 61: a player who is out of step gets the match from another one (REF_SYNC, a snapshot of it), which one before this
+//     neither sends nor takes
+const u16 PROTO = 61; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -2754,6 +2757,8 @@ void note_upto(int j, const InputPkt& p) {
 
 // how long a mismatch waits for the server's vote (a strict majority stays, the others are dropped)
 const u32 VOTE_WAIT_MS = 2000;
+// ... and with kept seats, where the server always finds one: it waits until the players are level, which takes slow PCs long
+const u32 VOTE_WAIT_KEPT_MS = 60000;
 
 void check_hashes() {
     int in = 0; // players still in, this machine too
@@ -2774,7 +2779,8 @@ void check_hashes() {
                     plog("netplay: fingerprints of players %d and %d differ at frame %u: waiting for the server's "
                          "vote\n", s_slot + 1, j + 1, f);
                 }
-                if ((s32)(now - s_ref.desync_at) < (s32)VOTE_WAIT_MS) continue; // (desync_at may be now + 1)
+                const u32 wait = s_ref.keep ? VOTE_WAIT_KEPT_MS : VOTE_WAIT_MS;
+                if ((s32)(now - s_ref.desync_at) < (s32)wait) continue; // (desync_at may be now + 1)
             }
             char b[128];
             snprintf(b, sizeof b, "desync at frame %u (the games of players %d and %d diverged)", f, s_slot + 1, j + 1);

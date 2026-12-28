@@ -4,7 +4,7 @@
   tbweapons_pack.py FOLDER OUT.tbweapons     pack FOLDER's manifest.json and weapons.json
   tbweapons_pack.py --check FILE.tbweapons   read one back and say what it changes
 
-The checks are those of runtime/weapon_set.cpp: the same names and ranges.
+The checks are those of runtime/weapon_set.cpp and runtime/vehicle_set.cpp: the same names and ranges.
 """
 import base64
 import binascii
@@ -49,6 +49,16 @@ EFFECTS = {
 }
 for _name in ("fast_feet", "frenzy", "shield", "jet_pack", "rocket_boots", "super_vision", "phreak", "fishy", "heavy_boots"):
     EFFECTS[_name] = (None, 0, 0, True)
+VEHICLE_TOY_NUMBERS = {"vehicle": (0, 147), "icon": (8, 35)}
+VEHICLES, NEW_VEHICLES = 84, 64
+LIKE_VEHICLES = (*range(78), 83)  # the game's vehicles a new one can start as: the others are the missions'
+VEHICLE_FIELDS = {
+    "weapon": (0, WEAPONS + NEW - 1), "second_weapon": (0, WEAPONS + NEW - 1), "top_speed": (64, 16383),
+    "reverse_speed": (0, 16383), "acceleration": (64, 600000), "reverse_acceleration": (0, 600000),
+    "braking": (0, 600000), "slowing": (0, 600000), "steering": (0, 1000000), "steering_return": (0, 1000000),
+    "wheel_angle": (0, 1024), "turn_acceleration": (0, 36000), "turn_speed": (0, 2000000), "health": (1, 9999),
+    "stealth": (0, 1), "blast_damage": (0, 255), "blast_radius": (0, 32767),
+}
 MAX_BYTES = 1 << 20
 
 
@@ -94,7 +104,32 @@ def check_records(records, fields, count, what, colors=False):
 
 
 def is_whole(value, low, high):
-    return not isinstance(value, bool) and isinstance(value, int) and low <= value <= high
+    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+
+
+def check_vehicles(vehicles):
+    if not isinstance(vehicles, dict):
+        raise ValueError('"vehicles" is not an object')
+    for key, vehicle in vehicles.items():
+        if not key.isdigit() or not VEHICLES <= int(key) < VEHICLES + NEW_VEHICLES:
+            raise ValueError("vehicles: no number %s" % key)
+        if not isinstance(vehicle, dict):
+            raise ValueError("vehicles %s is not an object" % key)
+        if not is_whole(vehicle.get("like"), 0, VEHICLES - 1) or vehicle["like"] not in LIKE_VEHICLES:
+            raise ValueError('vehicles %s: needs "like", a vehicle of the game\'s from 0 to 77, or 83' % key)
+        for name, value in vehicle.items():
+            if name == "like":
+                continue
+            if name not in VEHICLE_FIELDS:
+                raise ValueError('vehicles %s: no field "%s"' % (key, name))
+            low, high = VEHICLE_FIELDS[name]
+            if not is_whole(value, low, high):
+                raise ValueError('vehicles %s: "%s" must be a whole number from %d to %d' % (key, name, low, high))
+            if name in ("weapon", "second_weapon") and value in FREE["weapons"]:
+                raise ValueError('vehicles %s: "%s": no weapon %d' % (key, name, value))
+    for i, number in enumerate(sorted(int(key) for key in vehicles)):
+        if number != VEHICLES + i:
+            raise ValueError("vehicles %d: the numbers must follow each other from %d" % (number, VEHICLES))
 
 
 def check_powerups(powerups):
@@ -144,6 +179,8 @@ def check(manifest, numbers):
             if at == first or steps > SHOTS:
                 raise ValueError("shots %d: its children come back to it" % first)
             at, steps = child[at], steps + 1
+    vehicles = numbers.get("vehicles", {})
+    check_vehicles(vehicles)
     powerups = numbers.get("powerups", {})
     check_powerups(powerups)
     toys = numbers.get("toys", {})
@@ -154,13 +191,15 @@ def check(manifest, numbers):
             raise ValueError("toys: no number %s" % key)
         if not isinstance(toy, dict):
             raise ValueError("toys %s is not an object" % key)
-        if int(key) >= TOYS and not (("weapon" in toy or "powerup" in toy) and "name_en" in toy):
-            raise ValueError('toys %s: a new toy needs "weapon" or "powerup", and "name_en"' % key)
+        if sum(kind in toy for kind in ("weapon", "vehicle", "powerup")) > 1:
+            raise ValueError('toys %s: it is one of "weapon", "vehicle" and "powerup", not two' % key)
+        if int(key) >= TOYS and not (("weapon" in toy or "vehicle" in toy or "powerup" in toy) and "name_en" in toy):
+            raise ValueError('toys %s: a new toy needs "weapon", "vehicle" or "powerup", and "name_en"' % key)
         if "powerup" in toy:
             if str(toy["powerup"]) not in powerups:
                 raise ValueError('toys %s: "powerup" is not one of "powerups"' % key)
-            if "weapon" in toy or "icon" in toy:
-                raise ValueError('toys %s: with "powerup" it has no "weapon" and no "icon"' % key)
+            if "icon" in toy:
+                raise ValueError('toys %s: with "powerup" it has no "icon"' % key)
             if "like" not in toy and int(key) not in POWERUP_TOYS:
                 raise ValueError('toys %s: with "powerup" it needs "like"' % key)
         elif "like" in toy:
@@ -169,11 +208,14 @@ def check(manifest, numbers):
             raise ValueError('toys %s: "like" must be one of the game\'s power-up toys, 62 to 81 or 83' % key)
         if toy.get("weapon") in FREE["weapons"]:
             raise ValueError('toys %s: "weapon" must be a weapon\'s number, from 0 to 92' % key)
+        fields = VEHICLE_TOY_NUMBERS if "vehicle" in toy else TOY_NUMBERS
         for name, value in toy.items():
-            if name in TOY_NUMBERS:
-                low, high = TOY_NUMBERS[name]
+            if name in fields:
+                low, high = fields[name]
                 if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
                     raise ValueError('toys %s: "%s" must be a whole number from %d to %d' % (key, name, low, high))
+                if name == "vehicle" and value not in LIKE_VEHICLES and str(value) not in vehicles:
+                    raise ValueError('toys %s: "vehicle" must be a vehicle\'s number, from 0 to 77, 83, or one of the set\'s' % key)
             elif name == "icon_png":
                 if not is_icon(value):
                     raise ValueError('toys %s: "icon_png" must be a PNG of 64 x 64 pixels, at most 16 KB, as base64' % key)
@@ -233,8 +275,8 @@ def main(argv):
     if len(argv) == 3 and argv[1] == "--check":
         manifest, numbers = read(argv[2])
         check(manifest, numbers)
-        print('"%s": %d weapons, %d shots changed' % (manifest.get("name", ""), len(numbers.get("weapons", {})),
-                                                       len(numbers.get("shots", {}))))
+        print('"%s": %d weapons, %d shots changed, %d new vehicles' % (manifest.get("name", ""), len(numbers.get("weapons", {})),
+                                                                       len(numbers.get("shots", {})), len(numbers.get("vehicles", {}))))
         return 0
     if len(argv) == 3:
         with open(argv[1] + "/manifest.json", encoding="utf-8") as f:

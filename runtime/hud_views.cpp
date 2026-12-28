@@ -16,6 +16,7 @@
 #include "hud_views.h"
 #include "region.h"
 #include "rec.h"
+#include "game_records.h"
 #include "hud_hd.h"
 #include "powerup_set.h"
 #include "hd_front.h"
@@ -228,11 +229,12 @@ void hud_src_pod(u32 widget, u32 unit) {
     q.p.steered = mem_read32(widget + 8) == unit;
     q.p.hit = mem_read8(unit + 77) == 1;
     q.p.badge = badge >= 0 && badge < 7 ? SIGNS[badge] : HD_NONE;
-    // the toy it holds in store: the surprises (76 to 81) all show the question mark, toy 83
-    if (rs16(unit + 820) >= 0 && (mem_read16(unit + 822) & 0xFFE1)) q.toy = rs16(unit + 820);
+    // the power-up it has: the surprises all show the question mark, whatever they turned out to be
+    const s16 own_powerup = unit::powerup(unit);
+    if (own_powerup >= 0 && powerup_sign_shows(unit::powerup_ticks(unit))) q.toy = own_powerup;
     else q.toy = powerup_toy_shown(unit);
     const int looks_like = powerup_look(q.toy);
-    if (looks_like >= 76 && looks_like <= 81) q.toy = 83;
+    if (looks_like >= FIRST_SURPRISE && looks_like <= LAST_SURPRISE) q.toy = QUESTION_MARK;
     v->pods.insert(v->pods.begin(), q);
 }
 
