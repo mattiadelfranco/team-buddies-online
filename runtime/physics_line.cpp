@@ -243,12 +243,12 @@ u32 first_on_way(CPU* c) {
 // the last end of the same high ground
 void ground_ends_on_way(CPU* c) {
     const Vector from = vector_at(c->r[4]), to = vector_at(c->r[5]);
-    const Vector way = way_between_on_a_small_map(from, to);
+    const Vector way = way_between(from, to);
     for_each_sector_on_way(from, to, way, [&](u32 here) {
         for (u32 link = list_ends::first(here + sector::LINES); link; link = line_link::next(link)) {
             const u32 line = line_link::line(link);
             GroundEnd met = read_ground_end();
-            if (shape_of(line) != met.shape || !look_at_ground_line(line, from, way_between(from, to), met, FIRST_AND_LAST)) continue;
+            if (shape_of(line) != met.shape || !look_at_ground_line(line, from, way, met, FIRST_AND_LAST)) continue;
             write_ground_end(met);
             break;
         }

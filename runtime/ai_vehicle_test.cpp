@@ -36,9 +36,9 @@ void any_type_of_vehicle(RoutineCase& test, u32 its_type, u32 its_species) {
     set(test, vehicle_type::acceleration, its_type, test.random(1000));
     set(test, vehicle_type::steering, its_type, test.pick({0u, 20u, 60u, 200u}));
     set(test, vehicle_type::braking, its_type, test.pick({0u, 40u, 200u, 1000u}));
-    set(test, vehicle_type::cruising_height, its_type, test.random(3000));
-    set(test, vehicle_type::fastest_spin, its_type, test.random(200));
-    set(test, vehicle_type::spin_gained, its_type, test.random(20));
+    set(test, vehicle_type::highest, its_type, test.random(3000));
+    set(test, vehicle_type::hover_most_turn, its_type, test.random(200));
+    set(test, vehicle_type::hover_turning, its_type, test.random(20));
     set(test, vehicle_type::seats, its_type, test.random(4));
     set(test, vehicle_type::most_crates, its_type, test.random(3));
     set(test, vehicle_type::gun_part, its_type, test.pick({(u32)-1, 1u}));
@@ -54,15 +54,15 @@ void any_state_of_vehicle(RoutineCase& test, u32 its_vehicle, u32 buddy) {
     set(test, vehicle::pace, its_vehicle, (u32)test.random_between(-fastest, fastest));
     set(test, vehicle::front_turned, its_vehicle, (u32)test.random_between(-MOST_TURNED, MOST_TURNED));
     set(test, vehicle::turning_radius, its_vehicle, test.random(3000));
-    set(test, vehicle::spin, its_vehicle, (u32)test.random_between(-200, 200));
+    set(test, hovering::turns_by, its_vehicle, (u32)test.random_between(-200, 200));
     set(test, vehicle::last_on_slope, its_vehicle, mem_read32(BATTLE_TIME) - test.random(4 * A_SECOND));
     set(test, vehicle::crates, its_vehicle, test.random(3));
     set(test, vehicle::grounded_steps, its_vehicle, test.random(200));
     set(test, vehicle::wheels_down, its_vehicle, test.random(3));
-    set(test, vehicle::pitch, its_vehicle, (u32)test.random_between(-MOST_TURNED, MOST_TURNED));
-    set(test, vehicle::heading, its_vehicle, test.random(ANGLES));
-    set(test, vehicle::roll, its_vehicle, (u32)test.random_between(-2 * MOST_TURNED, 2 * MOST_TURNED));
-    set(test, vehicle::turns, its_vehicle, (u32)test.random_between(-2 * MOST_TURNED, 2 * MOST_TURNED));
+    set(test, vehicle::lean_forwards, its_vehicle, (u32)test.random_between(-MOST_TURNED, MOST_TURNED));
+    set(test, vehicle::facing, its_vehicle, test.random(ANGLES));
+    set(test, vehicle::lean_aside, its_vehicle, (u32)test.random_between(-2 * MOST_TURNED, 2 * MOST_TURNED));
+    set(test, flying::rolls_by, its_vehicle, (u32)test.random_between(-2 * MOST_TURNED, 2 * MOST_TURNED));
     set(test, vehicle::gunner_ready, its_vehicle, test.random(2));
     set(test, vehicle::riders, its_vehicle, 1 + test.random(2));
     set(test, vehicle::driver, its_vehicle, test.chance(70) ? buddy : 0);
@@ -340,6 +340,17 @@ void goal_that_looks(RoutineCase& test) {
     set_number(test, who.of_goal, k_looks);
 }
 
+// The point of a mind stands for the way
+void any_way(RoutineCase& test) {
+    const u32 one = any_goal(test);
+    if (test.skipped()) return;
+    const s32 longest = test.pick({0, 5, 300, 32767});
+    const u32 way = goal::mind(one) + mind::POINT;
+    for (const Field<s16>& part : {position::x, position::y, position::z})
+        set(test, part, way, (u32)test.random_between(-longest, longest));
+    test.argument(0, way);
+}
+
 // ------------------------------------------------------------------ it flies
 void goal_that_may_fly(RoutineCase& test) { driver_with(test, k_flights, false); }
 
@@ -376,7 +387,7 @@ void any_plane(RoutineCase& test, const Driver& who) {
     const u32 its_type = vehicle::type(who.its_vehicle);
     set(test, vehicle::species, who.its_vehicle, test.pick({vehicle::PLANE, vehicle::PLANE, vehicle::HELICOPTER}));
     set(test, vehicle_type::number, its_type, test.pick(k_planes));
-    set(test, vehicle_type::gun_down, its_type, 1 + test.random(STEEPEST));
+    set(test, vehicle_type::pitch, its_type, 1 + test.random(STEEPEST));
     set(test, vehicle::weapon_manned, who.its_vehicle, unit::in_hand(who.buddy));
     test.set32(WAIT_FOR_CRATE, test.random(3));
     if (test.chance(50)) test.set16(LOWEST_TO_SHOOT, (u32)-(s32)test.random(2000));
@@ -394,7 +405,7 @@ void points_at_enemy(RoutineCase& test, const Driver& who) {
     set(test, position::z, enemy + unit::POSITION, (u32)(thing::z(who.its_vehicle) + z));
     set(test, position::y, who.its_vehicle + thing::POSITION, (u32)thing::y(who.its_vehicle));
     const s32 straight = (s32)std::lround(std::atan2(x, z) * ANGLES / (2 * PI));
-    set(test, vehicle::heading, who.its_vehicle, (u32)(straight + test.random_between(-LITTLE, LITTLE)) % ANGLES);
+    set(test, vehicle::facing, who.its_vehicle, (u32)(straight + test.random_between(-LITTLE, LITTLE)) % ANGLES);
 }
 
 Driver pilot_with_orders(RoutineCase& test, bool all_there) {
@@ -468,6 +479,7 @@ const RoutineTests tests(OURS_AI, {
     {"vehicle_turn_act", ra(0x800DC8BCu), ANSWERS, goal_that_looks},
     {"vehicle_turn_is_done", ra(0x800DCCE4u), ANSWERS, goal_that_looks},
     {"vehicle_turn_is_possible", ra(0x800DCBF8u), ANSWERS, goal_that_may_look},
+    {"make_whole", ra(0x8007B834u), NO_ANSWER, any_way},
     {"fly_begin", ra(0x800DD730u), NO_ANSWER, goal_to_begin},
     {"fly_make_to_place", ra(0x800DE400u), ANSWERS, memory_order_mind_and_place},
     {"fly_destroy", ra(0x800DD5E0u), NO_ANSWER, goal_to_let_go},
