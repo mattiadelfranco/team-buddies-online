@@ -106,11 +106,11 @@ u32 middle_of(u32 buddy) {
     return its_body + (shape == body::BOX || shape == body::PILLAR ? body::middle_x.offset : body::POSITION);
 }
 
-// the control over itself a unit has lost, in hundredths of the 120 steps the longest stun takes
-u32 stun_percent(u32 buddy) {
+// how near a unit that sneaks is to being invisible, in hundredths of the 120 steps that takes
+u32 hidden_percent(u32 buddy) {
     const s32 LONGEST = 120;
     const u32 FRACTION_BITS = 12;
-    const u32 quarter_percent = unit::stunned(buddy) * (PERCENT / 4);
+    const u32 quarter_percent = unit::unseen_steps(buddy) * (PERCENT / 4);
     return (u32)((s32)(quarter_percent << (FRACTION_BITS + 2)) / LONGEST >> FRACTION_BITS);
 }
 
@@ -188,7 +188,7 @@ Answer word_564(const Asker& me) { return unit::word_564(me.unit()); }
 // GAME 800CB010: how stunned it is, once no one sees it
 Answer stunned_unseen(const Asker& me) {
     const u32 buddy = me.unit();
-    return can_be_seen(me, buddy, 0) ? 0 : stun_percent(buddy);
+    return can_be_seen(me, buddy, 0) ? 0 : hidden_percent(buddy);
 }
 
 // GAME 800CB148
@@ -471,7 +471,7 @@ Answer enemy_stunned_unseen(const Asker& me) {
     if (sort_of(me, me.unit()) == thing::GHOST || !enemy) return 0;
     const u32 kind = kind_of(me, enemy);
     if (kind != KIND_UNIT && kind != KIND_VEHICLE) return 0;
-    return can_be_seen(me, enemy, me.unit()) ? 0 : stun_percent(enemy);
+    return can_be_seen(me, enemy, me.unit()) ? 0 : hidden_percent(enemy);
 }
 
 // GAME 800CB0B8

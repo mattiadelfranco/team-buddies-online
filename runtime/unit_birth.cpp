@@ -97,7 +97,7 @@ void begin_without_a_move(u32 buddy) {
 
 void begin_unhurt(u32 buddy) {
     constexpr u8 LONG_AGO = 255;
-    unit::stunned.set(buddy, 0);
+    unit::unseen_steps.set(buddy, 0);
     unit::stunned_steps.set(buddy, 0);
     unit::dizzy.set(buddy, 0);
     unit::blink_steps.set(buddy, 0);
@@ -124,7 +124,7 @@ void begin_silent(u32 buddy) {
 // Nothing is known of what these are for
 void clear_the_rest(u32 buddy) {
     unit::half_192.set(buddy, NONE_YET);
-    unit::byte_204.set(buddy, 0);
+    unit::takes_nothing.set(buddy, 0);
     unit::word_248.set(buddy, 0);
     unit::half_680.set(buddy, 0);
     unit::word_860.set(buddy, 0);

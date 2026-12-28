@@ -309,6 +309,7 @@ REC_API bool unit_round(CPU* c);
 REC_API bool unit_begin(CPU* c);
 REC_API bool unit_find_bones(CPU* c);
 REC_API bool unit_dying_step(CPU* c);
+REC_API bool unit_turn(CPU* c);
 REC_API bool unit_swollen_step(CPU* c);
 REC_API bool unit_type_from_disc(CPU* c);
 REC_API bool units_colour_tables(CPU* c);
@@ -480,6 +481,16 @@ inline u32 start_action_place(u32 list, u32 offset, u32 level_header) {
 // list goes on here. It is read before anyone asks again
 const u32 MORE_ZONES_HERE = PORT_RAM + 0x7A000;      // u32 each: up to 2048, the most records of a level's script
 inline u32 zone_here_place(u32 list, u32 offset) { return offset < 8 ? list + offset : MORE_ZONES_HERE + (offset - 8); }
+// A rule, a sensor or an ending with a longer list than its record has room for goes on in more records, its parts
+// (tbmap.h, split_script). Which goes on in which is kept here while the level is played. Only the port's own engine
+// knows of them, so a level with parts is always run by it.
+const u32 SCRIPT_RECORDS_MOST = 2048;
+const u32 PART_AFTER = PORT_RAM + 0x7C000;           // u16 for each record of each kind: the number of its next part + 1, 0 none
+const u32 SCRIPT_HAS_PARTS = PART_AFTER + 3 * SCRIPT_RECORDS_MOST * 2;     // u32: how many there are
+const u32 FIRST_PART = SCRIPT_HAS_PARTS + 4;         // u32 for each kind: the number of its first part ...
+const u32 PART_COUNT = FIRST_PART + 3 * 4;           // ... and how many follow. After them come the records the game adds
+REC_API u32 script_loaded(u32 level_header);
+REC_API void mode_zones_at(CPU* c);
 REC_API u32 counted_unit_place(u32 some_sensor, u32 offset);   // where a sensor keeps a unit it counted (mode_rules.cpp)
 REC_API void mode_team_alone(CPU* c);
 
@@ -513,6 +524,7 @@ static inline u32 mem_read32(u32 a) {
     if ((p & 0xFFFFFC00) == 0x1F800000) { memcpy(&v, g_scratch + (p & 0x3FC), 4); return v; }
     return io_read32(a);
 }
+static inline bool rules_are_ours() { return ours(OURS_RULES) || mem_read32(SCRIPT_HAS_PARTS) != 0; }
 // debugging aid: writes to [g_watch_lo, g_watch_lo + g_watch_len) are reported (TB_WATCH)
 REC_API extern u32 g_watch_lo, g_watch_len;
 REC_API void watch_hit(u32 a, u32 v, int size);
