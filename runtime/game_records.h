@@ -835,7 +835,8 @@ inline constexpr Field<u32> routines{4};
 inline constexpr Field<u32> unit{8};              // -> whose mind it is
 inline constexpr Field<u32> hurt_at{12};          // when it was last hurt, 0 never
 inline constexpr Field<u32> pain{16};             // how much, of late
-inline constexpr Field<u32> pad_square{20};       // the square of its team's pad it is to go to, ~0 none
+inline constexpr Field<u32> pad_square{20};       // the square of its team's pad it is to go to, ~0 none,
+inline constexpr Field<u32> pad_place{24};        // and the one its crate is to go on from there, as pad::places
 inline constexpr Field<u32> time_28{28};          // when it last carried out orders 6, 7 and 8, 0 never
 inline constexpr Field<u32> time_32{32};
 inline constexpr Field<u32> time_36{36};

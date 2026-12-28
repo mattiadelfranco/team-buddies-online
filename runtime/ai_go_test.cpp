@@ -13,27 +13,25 @@ const std::vector<u32> k_numbers = {1,   59,  81,  97,  98,  99,  100, 101, 102,
                                     112, 113, 114, 115, 116, 117, 118, 125, 130, 134, 404, 405, 406, 407, 419, 420,
                                     457, 611, 628, 629, 630, 655, 656, 105, 700};
 
-// A goal of this sort is behind a word with its address. That is made for any goal here, in the free end of its memory:
-// where such a word is there already it is the same one.
-u32 goal_behind_a_word(RoutineCase& test) {
-    const u32 FREE_END = 40;
-    const u32 one = any_goal(test);
+// A goal of this sort, with an order of this number, if there is a goal at all
+u32 goal_to_go_somewhere(RoutineCase& test, u32 number) {
+    const u32 one = goal_behind_a_word(test);
     if (test.skipped()) return 0;
-    test.set32(one + FREE_END, one);
-    test.argument(0, one + FREE_END);
     set(test, goal::order, one, test.pick(k_numbers));
-    if (goal::order_row(one)) set(test, order_row::number, goal::order_row(one), test.pick(k_numbers));
+    if (goal::order_row(one)) set(test, order_row::number, goal::order_row(one), number);
     return one;
 }
+u32 goal_to_go_somewhere(RoutineCase& test) { return goal_to_go_somewhere(test, test.pick(k_numbers)); }
 
-// Everything the orders may be about, each now and then not there
-void any_aims(RoutineCase& test, u32 of_mind) {
+// Everything the orders may be about, each now and then not there, unless what is_possible makes sure of has to be
+void any_aims(RoutineCase& test, u32 of_mind, bool all_there) {
     const std::vector<u32> units = units_in_battle(), vehicles = vehicles_in_battle(), crates = crates_in_battle();
     const std::vector<u32> routes = routes_in_battle();
     const u32 buddy = mind::unit(of_mind);
-    const u32 its_vehicle = one_or_none(test, vehicles);
-    set(test, mind::enemy, of_mind, one_or_none(test, test.chance(70) || vehicles.empty() ? units : vehicles));
-    set(test, mind::friend_unit, of_mind, one_or_none(test, units));
+    const u32 its_vehicle = all_there && !vehicles.empty() ? test.pick(vehicles) : one_or_none(test, vehicles);
+    const bool a_unit = all_there || test.chance(70) || vehicles.empty();
+    set(test, mind::enemy, of_mind, all_there ? test.pick(units) : one_or_none(test, a_unit ? units : vehicles));
+    set(test, mind::friend_unit, of_mind, all_there ? test.pick(units) : one_or_none(test, units));
     set(test, mind::vehicle, of_mind, its_vehicle);
     set(test, mind::crate, of_mind, one_or_none(test, crates));
     set(test, mind::other_crate, of_mind, one_or_none(test, crates));
@@ -62,8 +60,6 @@ void now_and_then_stuck(RoutineCase& test, u32 buddy) {
     }
 }
 
-u32 number_of(u32 of_goal) { return goal::order_row(of_goal) ? order_row::number(goal::order_row(of_goal)) : 0; }
-
 // The mind's path leads to a place near something
 void any_path(RoutineCase& test, u32 of_goal) {
     const u32 of_mind = goal::mind(of_goal);
@@ -73,25 +69,25 @@ void any_path(RoutineCase& test, u32 of_goal) {
     test.set32(on_path + 4, position::second_half(near));
 }
 
-void goal_to_go(RoutineCase& test) {
-    const u32 one = goal_behind_a_word(test);
+void prepare_to_go(RoutineCase& test, u32 number, bool all_there) {
+    const u32 one = goal_to_go_somewhere(test, number);
     if (test.skipped()) return;
     const u32 of_mind = goal::mind(one);
-    any_aims(test, of_mind);
+    any_aims(test, of_mind, all_there);
     any_path(test, one);
     now_and_then_stuck(test, mind::unit(of_mind));
 }
 
+void goal_to_go(RoutineCase& test) { prepare_to_go(test, test.pick(k_numbers), false); }
+
 // ... that begins: what is_possible makes sure of is there
 void goal_that_begins(RoutineCase& test) {
-    goal_to_go(test);
-    if (test.skipped()) return;
-    const u32 one = mem_read32(g_cpu.r[4]), of_mind = goal::mind(one), number = number_of(one);
+    const u32 number = test.pick(k_numbers);
     const bool wants_round = number == 404 || number == 405 || number == 407;
+    const bool wants_vehicle = number == 107 || number == 108 || number == 130;
     if (wants_round && routes_in_battle().empty()) return test.skip();
-    if (!mind::enemy(of_mind) || number == 115 || number == 117) set(test, mind::enemy, of_mind, test.pick(units_in_battle()));
-    if (!mind::friend_unit(of_mind)) set(test, mind::friend_unit, of_mind, test.pick(units_in_battle()));
-    if ((number == 107 || number == 108 || number == 130) && !mind::vehicle(of_mind)) test.skip();
+    if (wants_vehicle && vehicles_in_battle().empty()) return test.skip();
+    prepare_to_go(test, number, true);
 }
 
 void goal_and_well(RoutineCase& test) {
@@ -101,14 +97,14 @@ void goal_and_well(RoutineCase& test) {
 
 void goal_to_let_go(RoutineCase& test) {
     const u32 ALL_OF_IT = 2;
-    goal_behind_a_word(test);
+    goal_to_go_somewhere(test);
     test.argument(1, ALL_OF_IT | test.random(2));
 }
 
 // memory, that it is all of it, an order, a mind, and for one of the two a place
 void memory_order_and_mind(RoutineCase& test) {
     const u32 IN_ONE_GO = 1;
-    const u32 one = goal_behind_a_word(test);
+    const u32 one = goal_to_go_somewhere(test);
     if (test.skipped()) return;
     const u32 of_mind = goal::mind(one);
     test.argument(0, one - 4);
@@ -121,7 +117,7 @@ void memory_order_and_mind(RoutineCase& test) {
 // ------------------------------------------------------------------ the way
 // a goal, its unit, from where, to where
 u32 goal_unit_and_two_places(RoutineCase& test) {
-    const u32 one = goal_behind_a_word(test);
+    const u32 one = goal_to_go_somewhere(test);
     if (test.skipped()) return 0;
     const u32 buddy = mind::unit(goal::mind(one));
     now_and_then_stuck(test, buddy);
@@ -149,7 +145,7 @@ void goal_and_two_sides(RoutineCase& test) {
 // a goal, a thing, where to write its two sides, from where, the direction
 void goal_thing_and_direction(RoutineCase& test) {
     const s32 ONE = 4096;
-    const u32 one = goal_behind_a_word(test);
+    const u32 one = goal_to_go_somewhere(test);
     if (test.skipped()) return;
     const u32 what = test.pick(things_in_battle());
     const u32 left = goal::mind(one) + mind::PATH, right = left + position::SIZE, direction = right + position::SIZE;
@@ -164,7 +160,7 @@ void goal_thing_and_direction(RoutineCase& test) {
     test.argument(5, direction);
 }
 
-void a_goal(RoutineCase& test) { goal_behind_a_word(test); }
+void a_goal(RoutineCase& test) { goal_to_go_somewhere(test); }
 
 const RoutineTests tests(OURS_AI, {
     {"go_make", ra(0x800D2014u), ANSWERS, memory_order_and_mind},

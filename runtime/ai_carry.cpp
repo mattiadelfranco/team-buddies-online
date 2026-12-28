@@ -176,11 +176,11 @@ bool has_empty_hands(u32 buddy) {
     return !unit::carries(buddy) && !unit::grabbed(buddy);
 }
 
-// The crate is out of its hands, or there is one on that square
+// The crate is out of its hands, or there is one where it was to go
 bool has_put_down(const Task& task) {
     if (!unit::carries(task.buddy)) return true;
     const u32 its_pad = team::pad(unit::team(task.buddy));
-    return call(task.c, routine::CRATE_ON_PAD, its_pad, mind::pad_square(task.of_mind)) != 0;
+    return call(task.c, routine::CRATE_ON_PAD, its_pad, mind::pad_place(task.of_mind)) != 0;
 }
 
 bool has_taken_crate(const Task& task) {

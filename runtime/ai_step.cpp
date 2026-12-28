@@ -36,7 +36,7 @@ enum Sort : u32 {
     TO_FRIEND = 72,
     INTO_ENEMY = 199,
     OUT_OF_BLAST = 200,                             // that is still within reach
-    TO_PLACE_EXACTLY = 201, NEAR_PLACE = 202, SOMEWHAT_NEAR_PLACE = 203, SLOWLY = 204,
+    SOMEWHAT_NEAR_PLACE = 201, NEAR_PLACE = 202, TO_PLACE_EXACTLY = 203, SLOWLY = 204,
     ROLLS_ON = 205,
     TO_VEHICLE = 216,
     AT_RANDOM = 220                                 // for some time; turns where it can't go on
