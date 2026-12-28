@@ -40,36 +40,10 @@ bool is_too_high(float height) {
     return height < 0 || DARKEST - (height - FULL_UP_TO) / ONE_LESS_EVERY < 0;
 }
 
-// Where the line of sight from the eye through a point reaches the ground, whose height is known only under a place. It is looked
-// for by how high the line is over the ground at the last two places tried, as if the ground between them were one slope;
-// `height`: a first guess of the ground's
-V3 on_ground_behind(V3 point, V3 eye, float height) {
-    constexpr int TIMES = 4;
-    constexpr float CLOSE = 1;                     // no one sees less
-    const V3 line = point - eye;
-    const auto at_height = [&](float y) { return (y - eye.y) / line.y; };          // how far along the line, 1 at the point
-    const auto place = [&](float along) { return eye + line * along; };
-    const auto ground = [&](float along) { return effect_shapes::ground_under(place(along).x, place(along).z); };
-    float before = at_height(height), over_before = height - ground(before);
-    float now = at_height(ground(before));
-    for (int time = 0; time < TIMES; time++) {
-        const float over = place(now).y - ground(now);
-        if (std::abs(over) < CLOSE || over == over_before) break;
-        const float next = now - over * (now - before) / (over - over_before);
-        before = now;
-        over_before = over;
-        now = next;
-    }
-    return place(now);
-}
-
-// No farther from the middle than that: seen from low down, or over the edge of a hill, a shadow would have no end. One that is
-// farther than that was not found on the slope it was looked for on, and the ground is taken to be level
-V3 not_far_from(V3 middle, float farthest, V3 found, V3 on_level_ground) {
-    const auto apart = [&](V3 place) { return std::hypot(place.x - middle.x, place.z - middle.z); };
-    if (apart(found) <= farthest) return found;
-    const float share = std::min(1.f, farthest / std::max(apart(on_level_ground), 1.f));
-    return middle + (on_level_ground - middle) * share;
+// No farther from the middle than that: seen from low down a shadow would have no end
+V3 not_far_from(V3 middle, float farthest, V3 place) {
+    const V3 way = place - middle;
+    return middle + way * std::min(1.f, farthest / std::max(std::hypot(way.x, way.z), 1.f));
 }
 
 } // namespace
@@ -78,8 +52,8 @@ void add_shade(Shapes& shapes, V3 at, float along_x, float along_z) {
     add_disc(shapes, 1, [&](float far_, float angle) { return V3{at.x + along_x * far_ * std::cos(angle), at.y, at.z + along_z * far_ * std::sin(angle)}; });
 }
 
-// The game's picture of a shadow faces the camera, twice as many dots wide as it is high. The port's is laid on the ground so that
-// from there it is seen just like that, a little away from the light
+// The game's picture of a shadow faces the camera, twice as many dots wide as it is high. The port's is so on level ground that
+// from there it is seen just like that, a little away from the light; where the ground is not level it falls straight down on it
 void add_shadow(const Who& who, const shots::Vector& place, float size, const Watcher& watcher, Drawing& drawing, Shade shade) {
     constexpr float DOT_WIDE = 3 / 4.f, DOT_HIGH = 8 / 15.f;    // the game's dots in one of the port's: they are not square
     constexpr float RADIUS = .6f, AWAY_FROM_LIGHT = .14f;       // of the game's picture of it, of the radius
@@ -95,7 +69,7 @@ void add_shadow(const Who& who, const shots::Vector& place, float size, const Wa
     add_disc(shapes, shade == Shade::FAINT ? FAINT / DARKEST : 1, [&](float far_, float angle) {
         const V3 on_card = middle + card.right * (half_wide * far_ * std::cos(angle)) + card.up * (half_high * far_ * std::sin(angle));
         const V3 on_level_ground = watcher.eye + (on_card - watcher.eye) * ((ground - watcher.eye.y) / (on_card.y - watcher.eye.y));
-        return not_far_from(middle, DEEPEST * half_wide, on_ground_behind(on_card, watcher.eye, ground), on_level_ground);
+        return not_far_from(middle, DEEPEST * half_wide, on_level_ground);
     });
     u32 part = who.part;
     for (Triangles& triangles : shapes.all) drawing.on_ground({who.at, part++}, std::move(triangles));
