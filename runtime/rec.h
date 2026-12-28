@@ -75,6 +75,21 @@ void zones_own(bool own);                                     // this battle's l
 REC_API u32 zone_budget(u32 budget);                          // the most crates a stream drops
 REC_API u32 zone_wait(u32 zone, u32 stream, u32 ticks);       // ticks to its next crate, 0 now
 REC_API bool unit_pools_full(u32 type);   // ENG 8006D3C8: no place for one more placed unit of this type (it is left out, as when a pool is full)
+
+// ------------------------------------------------------------------ the rewrite
+// Families of the game's routines the port has code of its own for (runtime/ours.cpp). A routine of ours stands behind
+// an entry hook in its family's recomp/*.inc, "if (ours(OURS_CRATES) && crate_fall(c)) return;": it takes its
+// arguments from the registers and RAM as the game's does and leaves the same RAM, in the same layout; the game's own
+// runs while its family is off. Declare such a routine here, below, under its family's name: the game's code library
+// is compiled with this header alone.
+// On: TB_OURS="crates,shots" or "all" (test harness). tools/same_run.py GAME GAME DISC --env-b TB_OURS=crates is the
+// proof that a family leaves the memory the game's own leaves.
+enum : u32 {
+    OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
+    OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8
+};
+REC_API extern u32 g_ours;
+static inline bool ours(u32 family) { return (g_ours & family) != 0; }
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 

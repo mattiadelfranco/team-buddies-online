@@ -13,12 +13,14 @@
 #include "platform_common.h"
 #include "rec.h"
 #include "region.h"
+#include "weapon_set.h"
 #include <mutex>
+#include <map>
 
 namespace {
 
 const u32 BATTLE_STATE = ra(0x800BDF8Cu); // 1: running
-const u32 TEAM_UNITS = 56, UNIT_FLAGS2 = 264, UNIT_HELD = 586, UNIT_PRESSED = 588, UNIT_TEAM = 792;
+const u32 TEAM_UNITS = 56, UNIT_IN_HAND = 188, UNIT_FLAGS2 = 264, UNIT_HELD = 586, UNIT_PRESSED = 588, UNIT_TEAM = 792;
 const u32 GONE = 0x300;       // +264: dead or dying, passed over by the game too
 const u16 NEXT_BUDDY = 0x80;  // the game's bit in +586 and +588
 const u16 DPAD = PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT, SHAPES = PAD_TRIANGLE | PAD_CIRCLE | PAD_CROSS | PAD_SQUARE;
@@ -28,6 +30,10 @@ inline bool in_ram(u32 a) { return a >= 0x80000000u && a < 0x80000000u + RAM_BYT
 
 // every machine's, from the players' inputs: the unit a player asked for and for how many more frames
 struct Want { u32 unit = 0; int frames = 0; } s_want[PLAYERS];
+
+// --battle-now give=: how many ticks player 1 has steered each of his units for; the weapon is given at GIVE_TICK, once
+std::map<u32, int> s_steered;
+const int GIVE_TICK = 30;
 
 // this machine's side
 int s_place = -1; // to send with the next frame's input
@@ -92,6 +98,7 @@ void buddy_pick_input() {
 
 void buddy_pick_apply() {
     const bool battle = in_battle();
+    if (!battle) s_steered.clear();
     for (int p = 0; p < PLAYERS; p++) {
         Want& w = s_want[p];
         if (!battle || (w.frames > 0 && --w.frames == 0)) w = Want{};
@@ -107,8 +114,30 @@ void buddy_pick_apply() {
 }
 
 // ---------------------------------------------------------------- the game's code calls these (recomp/region_pal.inc)
+// the weapon asked for goes into the unit's hands, as the game does it when a Buddy picks one up
+static void give_weapon(u32 u) {
+    if (g_quick.give < 0 || !g_quick.on || netplay_active() || unit_of_player(0) != u) return;
+    int& ticks = s_steered[u];
+    if (ticks > GIVE_TICK || ++ticks <= GIVE_TICK || mem_read32(u + UNIT_IN_HAND)) return;
+    CPU* c = &g_cpu;
+    const CPU keep = *c;
+    c->r[29] -= 128;
+    c->r[4] = u;
+    c->r[5] = (u32)weapon_set_place(g_quick.give);
+    c->r[6] = 0;
+    c->r[7] = 1;
+    c->r[31] = ra(0x80055BD8u);
+    rt_call(c, ra(0x80077C00u));
+    for (int i = 0; i < 32; i++) c->r[i] = keep.r[i];
+    c->hi = keep.hi;
+    c->lo = keep.lo;
+    c->escape = keep.escape;
+    plog("give: weapon %d to a Buddy of player 1, now holding %08X\n", g_quick.give, mem_read32(u + UNIT_IN_HAND));
+}
+
 // a player's unit has read its pad (ENG 800530E4, after 8009D834): the button that goes on to the next buddy, for a pick
 void buddy_pick_unit(u32 u) {
+    give_weapon(u);
     for (int p = 0; p < PLAYERS; p++) {
         Want& w = s_want[p];
         if (!w.unit || unit_of_player(p) != u) continue;

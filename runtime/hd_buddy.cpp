@@ -6,6 +6,7 @@
 // Pictures, faces and things worn come from the drawings (tools/hd_buddies.mjs): a picture is a list of areas painted
 // one over the other on the body unrolled. An area is cut once along a grid of flat cells around the body and kept; all
 // kinds, faces and teams that have it share it.
+#include "buddy_pack.h"
 #include "hd_buddy.h"
 #include "hd_world.h"
 #include "region.h"
@@ -37,6 +38,19 @@ Rgb rgb(u32 c) { return {(float)(c >> 16 & 255), (float)(c >> 8 & 255), (float)(
 constexpr u32 UNITS = ra(0x80110058u), UNIT_SIZE = 0x3A4;
 constexpr u32 ROW = UNITS & 0xFFF;
 u32 units() { return units_moved() ? units_at() : UNITS; } // with more teams or buddies than the game has they are elsewhere (six.cpp)
+} // namespace
+// A unit has what is in its hands at +188; that thing has its weapon at +192, as the battle made it (GAME 801044B4),
+// with its number at +6
+int hd_buddy_weapon(u32 object) {
+    if (object < units() || (object - units()) / UNIT_SIZE >= 64 || (object - units()) % UNIT_SIZE) return -1;
+    auto place = [](u32 a) { a &= 0x1FFFFFu; return a >= 0x10000u && a <= 0x1FFF00u && !(a & 3) ? 0x80000000u | a : 0u; };
+    const u32 held = place(mem_read32(object + 188));
+    const u32 weapon = held ? place(mem_read32(held + 192)) : 0;
+    if (!weapon) return -1;
+    const u16 id = mem_read16(weapon + 6);
+    return id < 89 ? (int)id : -1;
+}
+namespace {
 constexpr bool KNOWN = ROW == 0x4EC; // the fields and shapes below were read on SCES-02986, the one table with that row
 const int HELD = 12, PAIN = 30, RELIEF = 60, FIERCE = 40, SHUT = 8, LONG_IDLE = 720; // vblanks: a face at least, hit, healed, after a shot, eyes shut, nothing done
 
@@ -203,6 +217,12 @@ u32 hd_buddy_look(const std::string& name) {
     return 0;
 }
 
+int hd_buddy_mood(const std::string& name) {
+    static const char* const NAMES[MOODS] = {"calm", "smirk", "happy", "focus", "angry", "scream", "pain", "sad", "worry", "laugh", "cold", "effort", "sleep", "ko", "calm_blink", "smirk_blink", "happy_blink", "focus_blink"};
+    for (int i = 0; i < MOODS; i++) if (name == NAMES[i]) return i;
+    return -1;
+}
+
 const u8 (&hd_buddy_team(int colour))[2][3] { return TEAMS[colour]; }
 
 int hd_buddy_group() {
@@ -327,6 +347,78 @@ const Area& area(int op) {
     return a;
 }
 
+struct Paint { u32 colour; const Area* area; };
+bool in_every_face(int look, int op) { // the look's clothes and skin, not eyes and mouth
+    if (OPS[op].colour >= 0x4000000) return true;
+    for (int m = 0; m < MOODS; m++) { const u16 (&p)[2] = PICS[look * MOODS + m]; if (std::find(PIC_OPS + p[0], PIC_OPS + p[0] + p[1], op) == PIC_OPS + p[0] + p[1]) return false; }
+    return true;
+}
+// a Buddy pack's picture (buddy_skin.h), each of its colours an area
+const std::vector<Paint>& pack_paints(int picture) {
+    static std::map<int, std::vector<Paint>>& all = *new std::map<int, std::vector<Paint>>; // never freed, as s_shapes
+    const auto [it, made] = all.try_emplace(picture);
+    if (!made) return it->second;
+    const Grid& g = grid();
+    const float w = 2048.f / AROUND;
+    std::map<u32, Area*> colours;
+    for (const BuddyTile& t : buddy_pack().skins.pictures[(size_t)picture].tiles) {
+        Area*& a = colours[t.colour];
+        if (!a) { a = new Area; it->second.push_back({t.colour, a}); }
+        for (int j = 0; j < ROWS; j++) {
+            const float from = std::max((float)t.y0, g.y[j + 1]), to = std::min((float)t.y1, g.y[j]), high = g.y[j + 1] - g.y[j];
+            if (to - from < .01f) continue;
+            const float y0 = (from - g.y[j]) / high, y1 = (to - g.y[j]) / high;
+            for (int i = t.x0 / (int)w; i < AROUND && (float)i * w < t.x1; i++) {
+                const float x0 = std::max(t.x0 / w - (float)i, 0.f), x1 = std::min(t.x1 / w - (float)i, 1.f);
+                a->bits.push_back({(u16)(j * AROUND + i), 4, (u32)a->at.size()});
+                a->at.insert(a->at.end(), {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}});
+            }
+        }
+    }
+    return it->second;
+}
+// the port's area without what is wholly under that picture: both together may be more than a body has room for
+const Area& shown(int op, int picture) {
+    static std::map<std::pair<int, int>, Area>& all = *new std::map<std::pair<int, int>, Area>;
+    static std::map<int, std::vector<float>>& covers = *new std::map<int, std::vector<float>>; // how much of each cell it has
+    const Area& a = area(op);
+    if (a.whole || picture < 0) return a;
+    const auto [it, made] = all.try_emplace({op, picture});
+    if (!made) return it->second;
+    std::vector<float>& cover = covers[picture];
+    if (cover.empty()) {
+        cover.assign(AROUND * ROWS, 0);
+        for (const Paint& p : pack_paints(picture)) for (const Bit& b : p.area->bits) { const std::array<float, 2> *q = &p.area->at[b.first]; cover[b.cell] += std::fabs((q[2][0] - q[0][0]) * (q[2][1] - q[0][1])); }
+    }
+    Area& o = it->second;
+    o.made = true;
+    for (const Bit& b : a.bits) if (cover[b.cell] < .999f) {
+        o.bits.push_back({b.cell, b.n, (u32)o.at.size()});
+        o.at.insert(o.at.end(), a.at.begin() + b.first, a.at.begin() + b.first + b.n);
+    }
+    return o;
+}
+// all that a body with this look and face is painted with, in order. The first covers it all
+const std::vector<Paint>& paints(int pic) {
+    static std::map<int, std::vector<Paint>>& all = *new std::map<int, std::vector<Paint>>;
+    const auto [it, made] = all.try_emplace(pic);
+    std::vector<Paint>& o = it->second;
+    if (!made) return o;
+    static_assert(MOODS == BUDDY_MOODS && KIND_PICS <= BUDDY_LOOKS && F_CALM_BLINK + 4 == MOODS, "buddy_skin.h, and the faces with shut eyes last");
+    const BuddySkins& skins = buddy_pack().skins;
+    const BuddySkin& skin = skins.looks[pic / MOODS];
+    const int mood = pic % MOODS;
+    int face = -1;
+    if (skin.on) for (int m : {mood, mood >= F_CALM_BLINK ? mood - F_CALM_BLINK : mood, (int)F_CALM}) if (face < 0) face = skin.moods[m];
+    for (int k = 0; k < PICS[pic][1]; k++) {
+        const int op = PIC_OPS[PICS[pic][0] + k];
+        if (face < 0 || in_every_face(pic / MOODS, op)) o.push_back({OPS[op].colour, &shown(op, skin.on ? skin.picture : -1)});
+    }
+    if (skin.on) for (int p : {skin.picture, face}) if (p >= 0) o.insert(o.end(), pack_paints(p).begin(), pack_paints(p).end());
+    return o;
+}
+int worn_look(int look) { const BuddySkin& s = buddy_pack().skins.looks[look]; return s.on && s.worn != BuddySkin::OWN ? s.worn : look; }
+
 // ---------------------------------------------------------------- things worn, hands, feet: flat faces
 struct Thing { u32 colour; float low; std::vector<V3> v, out; std::vector<std::array<int, 3>> t; std::vector<V3> n; u16 ink, seen, back; bool on = false; }; // on: it lies on the one before it. ink: where its corners begin among its Things'; seen, back: its triangles', three each
 struct Things { std::vector<Thing> all; HdSolid solid; };
@@ -371,7 +463,7 @@ const Things& worn(int look, float rim = 0) { // from the rim up
     static std::map<std::pair<int, int>, Things>& all = *new std::map<std::pair<int, int>, Things>; // never freed, as s_shapes
     Things& a = all[{look, (int)rim}];
     if (a.solid.made) return a;
-    for (int i = 0; i < WORN_OF[look][1]; i++) { const Solid& s = WORN[WORN_OF[look][0] + i]; bool some = rim <= 0; for (u32 k = 0; k < s.nv; k++) some |= from_drawing(&SOLID_V[(s.v + k) * 3]).x > rim; if (some) a.all.push_back(thing(s, s.low, [rim](const float* p) { V3 q = from_drawing(p); q.x = std::max(q.x, rim); return q; })); }
+    for (int i = 0; look >= 0 && i < WORN_OF[look][1]; i++) { const Solid& s = WORN[WORN_OF[look][0] + i]; bool some = rim <= 0; for (u32 k = 0; k < s.nv; k++) some |= from_drawing(&SOLID_V[(s.v + k) * 3]).x > rim; if (some) a.all.push_back(thing(s, s.low, [rim](const float* p) { V3 q = from_drawing(p); q.x = std::max(q.x, rim); return q; })); }
     finish(a, true);
     return a;
 }
@@ -554,17 +646,16 @@ bool put_body(const View& v, const HdBuddy& b, std::vector<HdVertex>& out) {
         for (int k = 0; k < 4; k++) { const int n = (j + (k >> 1)) * LINE + i + (k & 1); V3 p = g.p[n] + g.n[n] * v.k; if (b.rim > 0) p.x = std::max(p.x, b.rim - v.k); q[k] = v.place(v.lift(p)); ink(q[k]); }
         quad(q);
     }
-    const u16 (&pic)[2] = PICS[b.look * MOODS + b.mood];
-    for (int k = 0; k < (b.white ? 1 : pic[1]); k++) {
-        const int op = PIC_OPS[pic[0] + k];
-        const u32 colour = OPS[op].colour;
+    const std::vector<Paint>& painted = paints(b.look * MOODS + b.mood);
+    for (size_t k = 0; k < (b.white ? 1 : painted.size()); k++) {
+        const u32 colour = painted[k].colour;
         const u8 (&team)[2][3] = TEAMS[b.team];
         Rgb plain = colour < 0x1000000 ? rgb(colour) : colour < 0x3000000 ? Rgb{(float)team[(colour >> 24) - 1][0], (float)team[(colour >> 24) - 1][1], (float)team[(colour >> 24) - 1][2]} : colour == 0x3000000 ? rgb(b.team == 8 ? 0xF4F4F0 : 0xF7DC00) : Rgb{255, 255, 255};
         if (b.white) plain = {255, 255, 255};
         const bool shaded = colour >= 0x4000000, cold = colour == 0x5000000;
         auto tint = [&](Rgb q) { return b.frozen && !b.white ? mix(q, {191, 230, 250}, .46f) : q; };
         plain = tint(plain);
-        const Area& a = area(op);
+        const Area& a = *painted[k].area;
         if (a.whole) {
             for (int j = 0; j < ROWS; j++) for (int i = 0; i < AROUND; i++) {
                 if (!seen[j * AROUND + i]) continue;
@@ -674,6 +765,14 @@ bool HdRound::before(const float (&at)[3], float& by) const {
     return true;
 }
 
+int hd_buddy_pieces(const BuddyTile& t) {
+    const Grid& g = grid();
+    const int w = 2048 / AROUND;
+    int rows = 0;
+    for (int j = 0; j < ROWS; j++) rows += std::min((float)t.y1, g.y[j]) - std::max((float)t.y0, g.y[j + 1]) >= .01f;
+    return rows * ((t.x1 - 1) / w - t.x0 / w + 1);
+}
+
 int hd_buddy_pic(const HdBuddy& b) { return b.part == HdBuddy::BODY ? b.look * MOODS + b.mood : -1; }
 
 static HdBodyShape make_shape(int pic) { // what put_body() reads, in its order
@@ -697,12 +796,11 @@ static HdBodyShape make_shape(int pic) { // what put_body() reads, in its order
     };
     cells({13, 13, 14}, 4);
     o.line = (u32)o.corners.size();
-    for (int k = 0; k < PICS[pic][1]; k++) {
-        const int op = PIC_OPS[PICS[pic][0] + k];
-        const u32 colour = OPS[op].colour;
+    for (const Paint& one : paints(pic)) {
+        const u32 colour = one.colour;
         const Rgb plain = colour < 0x1000000 ? rgb(colour) : Rgb{255, 255, 255};
         const int slot = colour >= 0x1000000 && colour <= 0x3000000 ? (int)(colour >> 24) : 0;
-        const Area& a = area(op);
+        const Area& a = *one.area;
         if (a.whole) cells(plain, slot);
         else for (const Bit& s : a.bits) {
             const size_t from = o.points.size();
@@ -713,7 +811,7 @@ static HdBodyShape make_shape(int pic) { // what put_body() reads, in its order
             }
             for (int m = 2; m < n; m++) for (int c : {0, m - 1, m}) o.corners.push_back((u16)(from + (size_t)c));
         }
-        if (!k) o.first = (u32)o.corners.size() - o.line;
+        if (!o.first) o.first = (u32)o.corners.size() - o.line;
     }
     if (o.points.size() > 65536) o = HdBodyShape();
     return o;
@@ -738,7 +836,7 @@ bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body) {
     View v;
     if (b.part == HdBuddy::NONE || b.part == HdBuddy::HIDDEN || !view_of(b, v)) return false;
     out.seen.push_back(things_seen(v, b));
-    std::vector<const Things*> things = {b.part == HdBuddy::BODY ? &worn(b.look, b.rim) : &limb(b.part)};
+    std::vector<const Things*> things = {b.part == HdBuddy::BODY ? &worn(worn_look(b.look), b.rim) : &limb(b.part)};
     if (b.part == HdBuddy::BODY && b.frozen) things.push_back(&worn(ICE, b.rim));
     for (const Things* t : things) if (!t->all.empty() && !hd_solid_ahead(t->solid, out.seen[0])) return false;
     if (b.part != HdBuddy::BODY) { put_things(v, things, 0, out); return false; }

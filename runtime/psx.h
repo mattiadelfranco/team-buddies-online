@@ -482,7 +482,8 @@ inline int team_star(u32 stars, int team) { while (team-- > 0) stars /= 6; retur
 // asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id (cdrom.cpp); type 0-3 (Death Match,
 // Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-5 (0 only with
 // two players or more; no more than the map has bases for), -1 as many as the map holds; buddies, stars and more as in BattleSetup
-struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP, buddies = 0, stars = 0, more = 0; std::string map_id; };
+struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP, buddies = 0, stars = 0, more = 0,
+                     give = -1; std::string map_id; }; // give: the weapon player 1's Buddies have in hand from the start, -1 none
 extern QuickBattle g_quick;
 extern int g_pad_first;    // the player of the first controller: 0 (with the keyboard), 1 when the battle has one player
                            // more than there are controllers, so the keyboard plays alone
@@ -602,6 +603,7 @@ extern bool g_gpu_flat2d;        // polygons being sent are the port's own 2D dr
                                  // still on in-between frames
 void view_match_step();          // rt_call: the match loop is about to run its next step
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
+void ours_log();                 // ours.cpp: the families of routines that TB_OURS turns to the port's own code
 void view_build_begin(u32 view); // rt_call: around the two functions that build a view's primitives
 void view_build_end();
 bool view_list_begin();          // dma_run, a GPU list: true = ask view_packet() for each packet
