@@ -1,4 +1,4 @@
-// scene_things.cpp - see scene_things.h. A line for each family of things
+// scene_things.cpp - the families of things that the port draws from the scene (scene_things.h): a line for each
 #include "scene_things.h"
 #include "scene_effects.h"
 

@@ -206,20 +206,21 @@ bool is_out_of_sight(const HdSolid& model, const HdBodySeen& seen, const Picture
 
 } // namespace
 
-void Drawing::show_solids(float ox, float oy, const GpuDrawState& state) const {
-    const Eye eye = eye_of(camera_);
+void Drawing::show_solids(const SceneCamera& camera, bool only_still, float ox, float oy, const GpuDrawState& state) const {
+    const Eye eye = eye_of(camera);
     const Picture picture = picture_of(ox, oy, state);
-    const Sides sides(eye, camera_, picture);
+    const Sides sides(eye, camera, picture);
     static HdShown shown;                        // kept for its memory only
     for (const Solid& one : solids_) {
+        if (only_still && one.who.at) continue;
         if (one.model->points.empty() || sides.leave_out(*one.model, one.place)) continue;
-        const HdBodySeen seen = seen_by(eye, camera_, one.place);
+        const HdBodySeen seen = seen_by(eye, camera, one.place);
         if (is_out_of_sight(*one.model, seen, picture)) continue;
         shown.clear();
         hd_textured_show(*one.model, seen, shown);
         shown.who = number_of(one.who);
         g_renderer->hd_shown(shown, ox, oy, state);
-        // What does not move is not kept for the frames in between: they draw it anew by their own camera
+        // What does not move is not kept for the frames in between: they draw it anew by their own camera (show_still)
         if (one.who.at && g_interp_on) interp_rec_shown(shown, ox, oy, state);
     }
 }
@@ -318,7 +319,7 @@ void Drawing::pictured(const Who& who, const float (&middle)[3], Pictured pictur
 void Drawing::show_on_ground(float ox, float oy, const GpuDrawState& state) const {
     GpuDrawState deep = state;
     deep.hd_deep = DEEP_SEEN;
-    deep.hd_thing = DEEP_GROUND;
+    deep.hd_thing = DEEP_ON_GROUND;               // a hill before it hides it
     for (const Loose& one : on_ground_) show_loose(one, ox, oy, deep);
 }
 
@@ -327,7 +328,7 @@ void Drawing::show(float ox, float oy, const GpuDrawState& state) const {
     GpuDrawState deep = state;
     deep.hd_deep = DEEP_SOLID;
     deep.hd_thing = 0;                           // each is a thing of its own
-    show_solids(ox, oy, deep);
+    show_solids(camera_, false, ox, oy, deep);
     show_port_models(ox, oy, deep);
     show_power_ups(ox, oy, deep);
     for (const Pictured& one : solid_pictured_) show_pictured(one, ox, oy, deep);
@@ -336,6 +337,14 @@ void Drawing::show(float ox, float oy, const GpuDrawState& state) const {
     for (const Loose& one : see_through_) far_first.push_back(&one);
     std::stable_sort(far_first.begin(), far_first.end(), [](const Loose* one, const Loose* other) { return one->ahead > other->ahead; });
     for (const Loose* one : far_first) show_loose(*one, ox, oy, deep);
+}
+
+void Drawing::show_still(const SceneCamera& between, float ox, float oy, const GpuDrawState& state) const {
+    if (between.reach <= 0) return;
+    GpuDrawState deep = state;
+    deep.hd_deep = DEEP_SOLID;
+    deep.hd_thing = 0;
+    show_solids(between, true, ox, oy, deep);
 }
 
 } // namespace scene

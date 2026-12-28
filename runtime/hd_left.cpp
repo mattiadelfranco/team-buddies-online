@@ -232,10 +232,9 @@ bool hd_left_wrote(u32 address) {
 // ---------------------------------------------------------------- while it is drawn
 void hd_left_polygon(const HdPacket& is, const HdLeftPacket& packet, const GpuDrawState& state, bool anew) {
     if (anew) return;
-    const bool is_ground = is.tile >= 0, is_model = is.obj != 0;
-    if (is_ground && !is.pad) return;        // the port's own ground
+    const bool is_pad = is.tile >= 0, is_model = is.obj != 0;
     if (g_hud_mark) tell(MARK, packet, state);
-    else if (is_ground) tell(PAD, packet, state);
+    else if (is_pad) tell(PAD, packet, state);
     else if (!is_model) tell(LOOSE, packet, state);
     else if (packet.see_through) tell(MODEL_SEE_THROUGH, packet, state);
     else tell(packet.textured ? MODEL_PICTURE : MODEL_COLOUR, packet, state);

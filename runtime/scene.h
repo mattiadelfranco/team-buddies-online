@@ -30,12 +30,8 @@ struct Scene {
     std::vector<u32> small_effects;            // -> each small_effect: waves of explosions, bolts, flying pieces, light at the map's edge
 };
 
-// Whether a thing is invisible to a unit, 0 for anyone. The game's own answer (ENG 8007848C) is not the port's yet, so who
-// asks for a scene brings it along.
-using IsInvisibleTo = bool (*)(u32 one, u32 who);
-
 SceneCamera camera_of(u32 part_of_screen);     // -> view_picture; the matrices are those in the scratchpad (view_frame.h)
 // To be asked once the view's camera has moved and its part of the screen is made ready (view_ours::go_on)
-Scene of_view(u32 part_of_screen, u32 view, IsInvisibleTo is_invisible_to);
+Scene of_view(u32 part_of_screen, u32 view);
 
 }

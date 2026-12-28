@@ -1,5 +1,6 @@
 // scene.cpp - what a view shows (scene.h). It leaves out what the game's drawing leaves out, and for the same reasons.
 #include "scene.h"
+#include "bodies.h"
 #include "effects.h"
 #include "ground.h"
 #include "physics.h"
@@ -88,19 +89,18 @@ constexpr s32 NEAREST = 16;                      // scenery that ends before thi
 struct Viewer {
     Eye eye;
     u32 unit;                                    // the one the view is of, 0 no one
-    IsInvisibleTo is_invisible_to;
 };
 
 bool same_team(u32 one, u32 other) { return one && other && unit::team(one) == unit::team(other); }
 
 // As the thing's own routine answers (thing::HIDDEN_FROM) when what it carries is not to give it away
 bool is_hidden(const Viewer& viewer, ThingKind kind, u32 one) {
-    if (kind == KIND_UNIT) return !same_team(one, viewer.unit) && viewer.is_invisible_to(one, viewer.unit);
+    if (kind == KIND_UNIT) return !same_team(one, viewer.unit) && bodies::is_invisible_to(one, viewer.unit);
     if (kind != KIND_VEHICLE) return false;
     const u32 driver = vehicle::driver(one);
     if (!driver || same_team(driver, viewer.unit)) return false;
     const bool rides_it = viewer.unit && unit::vehicle(viewer.unit) == one;
-    return !rides_it && viewer.is_invisible_to(one, viewer.unit);
+    return !rides_it && bodies::is_invisible_to(one, viewer.unit);
 }
 
 // What is drawn of it, 0 nothing
@@ -178,7 +178,7 @@ SceneCamera camera_of(u32 part_of_screen) {
     return camera;
 }
 
-Scene of_view(u32 part_of_screen, u32 view, IsInvisibleTo is_invisible_to) {
+Scene of_view(u32 part_of_screen, u32 view) {
     Scene scene;
     scene.camera = camera_of(part_of_screen);
     const Blocks blocks = view_ours::blocks_seen(view_ours::AS_ITS_GROUND);
@@ -186,7 +186,7 @@ Scene of_view(u32 part_of_screen, u32 view, IsInvisibleTo is_invisible_to) {
     for (u32 block = 0; block < MAP_NS; block++)
         if (blocks.has(block)) add_squares(scene.squares, edges, block);
     // The game asks of the things by the matrix they are drawn with, though its four sides are not squeezed like that
-    const Viewer viewer = {Eye(view_ours::WORLD_TO_PICTURE), view::unit(view), is_invisible_to};
+    const Viewer viewer = {Eye(view_ours::WORLD_TO_PICTURE), view::unit(view)};
     add_things(scene.things, viewer, blocks, KINDS_NEAR_THE_GROUND);
     add_things(scene.things, viewer, view_ours::blocks_seen(view_ours::AS_THINGS_OVER_IT), KINDS_OVER_IT);
     scene.effects = effects::effects_there_are();

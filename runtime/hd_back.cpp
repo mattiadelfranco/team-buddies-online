@@ -252,7 +252,7 @@ void bush_shape(const Bush& b, HdSolid& o) { // BUSH_POINTS more
     }
 }
 
-void make_strip(const std::vector<Rim>& r) { // the bushes once more, cut along the rim, for where the game draws its strip
+void make_strip(const std::vector<Rim>& r) { // the bushes once more, cut along the rim, to be drawn over the ground
     HdSolid& o = s_around.strip;
     const std::vector<double>& h = s_around.heights;
     o.points.clear(); o.order.clear();
@@ -465,7 +465,7 @@ static void seen_around(const HdView& cam, const double (&box)[4], HdShown& out)
     }
     // where the camera is outside: rows of bushes straight down from the rim, where the game has its strip, each row over the
     // one above it. The first one's tops are behind the ground, which is drawn later, so nothing shows between the two.
-    // cam.strip: once more where the game draws its strip, cut along the rim, over what is seen of the ground from behind
+    // cam.strip: once more when the ground is drawn, cut along the rim, over what is seen of the ground from behind
     if (cam.strip && w.strip_old) make_strip(r);
     auto outside = [&](const Bush& b) { // that side of the upright plane it stands in
         const Clip p = see(b.x, b.z, 0), q = see(b.x + b.dx, b.z + b.dz, 0), t = see(b.x, b.z, 1);
@@ -487,6 +487,7 @@ static void seen_around(const HdView& cam, const double (&box)[4], HdShown& out)
 
 void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st) {
     static std::vector<HdBackVertex> back;
+    if (!cam.backdrop) return;
     if (cam.islands) { hd_sky_draw(cam, ox, oy, st); return; }
     if (cam.own) {
         if (cam.cell[0] <= 0) return;
