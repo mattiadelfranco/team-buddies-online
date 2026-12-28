@@ -96,7 +96,7 @@ enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
-    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18
+    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18, OURS_MODELS = 1 << 19
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -105,7 +105,7 @@ enum : u32 {
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN | OURS_SCENERY;
+    OURS_TURN | OURS_SCENERY | OURS_MODELS;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
@@ -951,6 +951,30 @@ REC_API void ground_ends_on_way(CPU* c);
 REC_API u32 thing_in_sight(CPU* c);
 }
 
+// OURS_MODELS: the models, the moves and the animations of the ground that a battle reads from the disc
+// its routines (recomp/models.inc, runtime/models_*.cpp, runtime/ground_animations.cpp):
+namespace models {
+REC_API void forget_lists(CPU* c);
+REC_API u32 lay_out_lists(CPU* c);
+REC_API u32 make_room(CPU* c);
+REC_API u32 new_clip(CPU* c);
+REC_API u32 new_gait(CPU* c);
+REC_API void free_gait(CPU* c);
+REC_API void read_moves(CPU* c);
+REC_API void finish_moves(CPU* c);
+REC_API void show_order(CPU* c);
+REC_API u32 read_model(CPU* c);
+REC_API void set_picture_place(CPU* c);
+}
+namespace terrain {
+REC_API void forget_animations(CPU* c);
+REC_API void lay_out_animations(CPU* c);
+REC_API u32 make_room_for_animations(CPU* c);
+REC_API u32 new_animation(CPU* c);
+REC_API u32 empty_animation(CPU* c);
+REC_API void read_animation(CPU* c);
+REC_API u32 start_animation(CPU* c);
+}
 // OURS_GROUND: the ground, a net of squares: how it leans, of what kind it is, what explosions do to it and what moves on it, and
 // the sums with angles that all the battle uses. Its routines (recomp/ground.inc, runtime/ground_*.cpp):
 namespace terrain {
@@ -1055,6 +1079,11 @@ REC_API u32 is_on_map(CPU* c);
 REC_API u32 is_ground_between(CPU* c);
 REC_API u32 is_in_ground(CPU* c);
 REC_API void step_view(CPU* c);
+REC_API void clear_views(CPU* c);
+REC_API void set_cameras_back(CPU* c);
+REC_API u32 take_camera(CPU* c);
+REC_API void set_mode_of_player(CPU* c);
+REC_API void look_about(CPU* c);
 REC_API void read_controller(CPU* c);
 REC_API void step_motors(CPU* c);
 REC_API u32 keep_to_lesson(CPU* c);
@@ -1155,6 +1184,9 @@ REC_API void hangar_steps(CPU* c);
 REC_API void holes_step(CPU* c);
 REC_API void bring_beside(CPU* c);
 REC_API u32 find_with(CPU* c);
+REC_API void comes_in(CPU* c);
+REC_API void goes_out(CPU* c);
+REC_API u32 count_with(CPU* c);
 REC_API u32 first_met(CPU* c);
 REC_API void push_off(CPU* c);
 }

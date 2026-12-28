@@ -66,10 +66,10 @@ void make_body_of_parts(CPU* c, u32 one) {
 // As high as its model, and as wide as that is where it is narrower
 void make_pillar(CPU* c, u32 one) {
     const u32 its_body = one + thing::BODY, its_mesh = mesh_of(one);
-    const u32 radius = (u32)std::min(abs(mesh::most(its_mesh, 0)), abs(mesh::most(its_mesh, 2))) & 0xFFFF;
+    const u32 radius = (u32)std::min(abs(mesh::low_corner(its_mesh, 0)), abs(mesh::low_corner(its_mesh, 2))) & 0xFFFF;
     body::radius.set(its_body, (u16)radius);
     body::radius_squared.set(its_body, radius * radius);
-    body::pillar_height.set(its_body, (u16)abs(mesh::least(its_mesh, 1) - mesh::most(its_mesh, 1)));
+    body::pillar_height.set(its_body, (u16)abs(mesh::high_corner(its_mesh, 1) - mesh::low_corner(its_mesh, 1)));
     attach_body(c, one, body::PILLAR);
 }
 
