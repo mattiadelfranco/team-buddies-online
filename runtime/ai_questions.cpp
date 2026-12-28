@@ -103,7 +103,7 @@ u32 base_under(const Asker& me, u32 crate) { return call(me.c, routine::BASE_UND
 u32 middle_of(u32 buddy) {
     const u32 its_body = buddy + unit::BODY;
     const u32 shape = body::shape(its_body);
-    return its_body + (shape == body::BOX || shape == body::PILLAR ? body::middle_x.offset : body::POSITION);
+    return its_body + (shape == body::BOX || shape == body::PILLAR ? body::FRONT : body::POSITION);
 }
 
 // how near a unit that sneaks is to being invisible, in hundredths of the 120 steps that takes
