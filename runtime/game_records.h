@@ -486,6 +486,7 @@ inline u32 mesh_at(u32 a_model, u32 number) { return mem_read32(mesh.at(a_model)
 namespace mesh {
 inline constexpr u32 MIDDLE = 44;                 // where the middle of the whole begins, a position
 inline constexpr Field<s16> part_count{2};
+inline constexpr Field<u16> radius{4};            // of the ball round the whole, by which a view leaves it out
 inline constexpr Field<u32> parts{8};             // -> its parts, one for each bone
 inline constexpr Fields<s16> most{52, 3};         // the furthest the whole goes along x, y and z,
 inline constexpr Fields<s16> least{60, 3};        // and the least far
