@@ -10,8 +10,10 @@
   the pop-up says what each number does, from full damage down to a sixth. The host gives them and everyone in the room sees them. All
   teams start with none. Online: every player needs this version.
 - **Battle limits** in the launcher, for Offline Battle and rooms online: *Original* keeps the game's own, *Extended* leaves room
-  for up to 200 crates on the map instead of 45, without slowing the battle down. The host picks. How many crates fall is still up
-  to the map: the game's own maps play as before. Online: every player needs this version.
+  for up to 200 crates on the map instead of 45, 64 vehicles and turrets instead of 18, 256 shots in the air instead of 70, 192
+  things on the ground to pick up instead of 48, and more smoke and sparks, without slowing the battle down. The host picks. How
+  much of it there is stays up to the map: the game's own maps have as many crates and vehicles as before. Online: every player
+  needs this version.
 - **Weapon sets** (`.tbweapons`, docs/TBWEAPONS_FORMAT.md): a file with your own numbers for the game's weapons and their shots
   (ammo, rate of fire, damage, blast, range), another weapon's sounds and another shot's effects; a toy can become another
   weapon with a name of its own, and a weapon can look like another one or like one the game never used. For Offline Battle
