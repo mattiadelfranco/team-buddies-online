@@ -939,7 +939,7 @@ void unit_at_its_turn(RoutineCase& test) {
         if (test.chance(70)) set(test, setup::players, SETUP_OF_MATCH, 0), set(test, unit_type::flags_68, type, unit_type::GREETS);
     }
     if (test.chance(15)) unit_that_lands(test, buddy);
-    if (test.chance(20)) test.set32(unit::shield_sound.at(buddy), PORT_RAM + 0xFC000);   // nothing is kept there
+    if (test.chance(20)) test.set32(unit::shield_sound.at(buddy), PORT_RAM + 0xFE000);   // nothing is kept there
     if (test.chance(5)) test.set32(unit::robbed_by.at(buddy), test.pick(units_in_battle()));
 }
 
@@ -995,7 +995,7 @@ void type_and_row(RoutineCase& test) {
     std::vector<u32> numbers;
     for (u32 number = 0; number < 62; number++)
         if (mem_read32(ra(0x80119B00u) + 4 * number)) numbers.push_back(number);
-    const u32 row = PORT_RAM + 0xFC000;             // nothing is kept there
+    const u32 row = PORT_RAM + 0xFE000;             // nothing is kept there
     if (numbers.empty()) return test.skip();
     test.argument(0, test.pick(numbers));
     test.argument(1, row);

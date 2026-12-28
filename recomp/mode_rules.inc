@@ -22,7 +22,7 @@
     // the units a match's rules send need their models, as those the level places (sent_units.cpp)
     {"GAME", 0x800E3EE4u, "sent_units_models();"},
     // a turn of the match, which the rules are a part of (runtime/match_turn.cpp)
-    {"ENG", 0x800A512Cu, "if (ours(OURS_RULES)) { match_turn(c); return; }"},
+    {"ENG", 0x800A512Cu, "if (ours(OURS_TURN)) { match_turn(c); return; }"},
     // what a level says of the ways on its map (runtime/level_ways.cpp). ENG 800821A4 and 80082D08 are parts of these that nothing
     // else calls. ENG 80082140 and 80082180 the compiler made, for the start of the program; 80083100 nothing calls
 #define RULES(module, address, mine) {module, address, "if (ours_run(c, OURS_RULES, " #address ", " #mine ")) return;"}

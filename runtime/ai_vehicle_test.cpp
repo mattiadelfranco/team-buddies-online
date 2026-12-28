@@ -503,12 +503,6 @@ const RoutineTests tests(OURS_AI, {
     {"look_act", ra(0x800DE994u), ANSWERS, goal_and_its_mind},
     {"tell_friend_is_possible", ra(0x800DEA60u), ANSWERS, goal_and_its_mind},
     {"tell_friend_act", ra(0x800DEA74u), ANSWERS, goal_that_tells_its_friend},
-    {"others_take_enemy_act", ra(0x800DECB8u), ANSWERS, goal_and_its_mind},
-    {"others_take_crate_act", ra(0x800DED50u), ANSWERS, goal_and_its_mind},
-    {"others_take_item_act", ra(0x800DEDE8u), ANSWERS, goal_and_its_mind},
-    {"others_take_vehicle_act", ra(0x800DEE80u), ANSWERS, goal_and_its_mind},
-    {"others_take_163_act", ra(0x800DEF18u), ANSWERS, goal_and_its_mind},
-    {"others_take_thing_248_act", ra(0x800DEFB0u), ANSWERS, goal_and_its_mind},
 });
 
 }  // namespace

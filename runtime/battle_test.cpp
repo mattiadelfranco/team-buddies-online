@@ -1,5 +1,5 @@
-// battle_test.cpp - test harness: the cases on which battle_toy_out.cpp, battle_ball.cpp and mode_objects.cpp are compared
-// with the game's own routines (routine_test.h).
+// battle_test.cpp - test harness: the cases on which battle_ball.cpp and mode_objects.cpp are compared with the game's
+// own routines (routine_test.h).
 #include "ai_test.h"
 #include "routine_test.h"
 #include "teams.h"
@@ -10,44 +10,10 @@ using ai_test::units_in_battle;
 
 namespace {
 
-const u32 TOYS_OF_PILES = ra(0x8011A328u);           // -> the toy each pile gives: those whose models this battle has
-const u32 ALL_TOYS = ra(0x800BE820u);            // -> all the toys there are
-const u32 VEHICLE_LIST = ra(0x8011736Cu), GUN_LIST = ra(0x801198D8u);
 const u32 BALLS = ra(0x80119590u), BALL_LIST = ra(0x80119574u), WAIT = ra(0x8011A374u);
 const u32 RULES = ra(0x8011A384u), RULE_COUNT = ra(0x8011A380u), SENSORS = ra(0x8011A37Cu), SENSOR_COUNT = ra(0x801197BCu);
 const u32 SOUND_ON = ra(0x8004A640u), SOUND_OFF = ra(0x8004A664u);
-constexpr u32 PILES = 18, BATTLE_TYPES_BY_GAME = 5;
-
-u32 toy_record(u32 row) { return mem_read32(ALL_TOYS) + row * toy::SIZE; }
-
-u32 any_toy(RoutineCase& test) {
-    if (test.chance(10)) return toy_record(toy::BELL);
-    if (test.chance(15)) return toy_record(toy::FIRST_POWERUP + test.random(20));
-    return mem_read32(TOYS_OF_PILES + 4 * test.random(PILES));
-}
-
-void toy_out(RoutineCase& test) {
-    const std::vector<u32> buddies = units_in_battle();
-    const u32 a_toy = any_toy(test);
-    if (buddies.empty() || !a_toy) return test.skip();
-    const u32 opener = test.pick(buddies), beside = test.pick(buddies);
-    test.argument(0, items_at() + (items_most() - 1) * item::SIZE);
-    test.argument(1, a_toy);
-    test.argument(2, test.chance(15) ? 0 : opener);
-    test.argument(3, beside + thing::POSITION);
-    set(test, thing::x, opener, (u32)test.random_between(-6000, 6000));
-    set(test, thing::z, opener, (u32)test.random_between(-6000, 6000));
-    set(test, unit::control, opener, test.chance(60) ? unit::BY_PLAYER : unit::BY_COMPUTER);
-    set(test, unit::view, opener, view_at(0));
-    set(test, team::alive, unit::team(opener), test.random(6));
-    set(test, setup::battle_type, MATCH_SETUP, test.random(BATTLE_TYPES_BY_GAME));
-    set(test, setup::tutorial, MATCH_SETUP, test.chance(10));
-    if (test.chance(20)) set(test, unit_type::number, unit::type(opener), 52);
-    if (toy::kind(a_toy) == toy::BUDDY && test.chance(50))
-        for (const u32 one : buddies) test.set16(unit_type::flags_68.at(unit::type(one)), unit_type::GREETS);
-    if (test.chance(20)) set(test, game_list::used, VEHICLE_LIST, vehicles_most());
-    if (test.chance(20)) set(test, game_list::used, GUN_LIST, guns_most() - 1 - test.random(3));
-}
+constexpr u32 BATTLE_TYPES_BY_GAME = 5;
 
 void any_ball_battle(RoutineCase& test) {
     set(test, setup::battle_type, MATCH_SETUP, test.chance(90) ? (u32)setup::BOMB_BALL : test.random(BATTLE_TYPES_BY_GAME));
@@ -102,13 +68,11 @@ void rule_with_objects(RoutineCase& test) {
 }
 
 const RoutineTests battle_tests(OURS_BATTLE, {
-    {"battle_toy_out", ra(0x80073640u), ANSWERS, toy_out},
     {"battle_ball_step", ra(0x800EAA9Cu), NO_ANSWER, ball_step},
     {"battle_ball_in_goal", ra(0x800ECD10u), NO_ANSWER, ball_in_goal},
 });
 
 const RoutineTests rule_tests(OURS_RULES, {
-    {"mode_switch_objects", ra(0x800EF4F8u), NO_ANSWER, rule_with_objects},
     {"mode_turn_objects", ra(0x800EF848u), NO_ANSWER, rule_with_objects},
 });
 

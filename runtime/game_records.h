@@ -779,7 +779,9 @@ inline constexpr Field<u32> value{92}, best_distance{96};
 
 // ------------------------------------------------------------------ a team
 namespace team {
-inline constexpr u32 SIZE = 228, UNIT_PLACES = 6, ALLY_PLACES = 8;
+inline constexpr u32 UNIT_PLACES = 6;              // the most members a team has
+inline constexpr u32 ALLY_PLACES = 8;              // the most teams it knows: every one of the table (team_table.h)
+// What single routines of the game's own still read is where the game had it
 inline constexpr Field<u32> colour{0};
 inline constexpr Field<u32> build_item{4};        // the item its build boxes have picked (build_hud.cpp)
 inline constexpr Field<u32> captain{8};           // -> the unit the team turns to
@@ -788,22 +790,26 @@ inline constexpr Field<u32> lost{16};             // not 0: it is out of the bat
 inline constexpr Field<u32> word_20{20}, word_24{24};   // cleared as a battle starts
 inline constexpr Field<u32> steered{28};          // -> the member its player steers, 0 none
 inline constexpr Field<u32> order_mark{32};       // -> the mark over what its player's last order is about, 0 none
-inline constexpr Field<u32> builder{48};          // -> the member that last put the crates of something together
 inline constexpr Field<s32> points{36};
 inline constexpr Field<s16> half_40{40};          // -4096 as a battle starts
 inline constexpr Field<s16> ghosts_left{42};      // Deathmatch: in place of the last member that dies a ghost comes, so often; below 0 always
 inline constexpr Field<s16> last_boast{44};        // when one of it last boasted of a blow, in steps of the rules / 32; 32000 at first
+inline constexpr Field<u32> builder{48};          // -> the member that last put the crates of something together
 inline constexpr Field<u16> number{52};
-inline constexpr Fields<u32> units{56, UNIT_PLACES};   // -> its members, 0 a free place
-inline constexpr Field<u32> members{80};          // the list (namespace game_list) of the places of `units` in use
-inline constexpr Field<u32> alive{84};            // how many members are alive
-inline constexpr u32 ENEMIES = 104, ENEMY_LIST = 136; // the teams against it, and the list of those places in use
-inline constexpr Fields<u32> enemies{ENEMIES, ALLY_PLACES};
-inline constexpr Fields<u32> allies{160, ALLY_PLACES}; // -> the teams on its side, 0 none
-inline constexpr u32 ALLY_LIST = 192;             // the list of those places in use
+// The lists (namespace game_list) of the places in use of the three rows further down: its members, the teams against it
+// and those on its side
+inline constexpr Field<u32> members{56};
+inline constexpr Field<u32> alive{members.offset + 4};  // how many members are alive: game_list::used of the first
+inline constexpr u32 ENEMY_LIST = 80, ALLY_LIST = 104;
+inline constexpr Fields<u32> units{128, UNIT_PLACES};   // -> its members, 0 a free place
 inline constexpr Field<u32> pad{216};             // -> its stacking pad
+static_assert(units.offset + 4 * units.count <= pad.offset, "a team's members reach what comes after them");
 inline constexpr Field<u32> free_build{220};      // not 0: it builds freely, no item picked
 inline constexpr Field<u32> routines{224};        // -> the table of the game's routines for a team
+inline constexpr u32 ENEMIES = 228;
+inline constexpr Fields<u32> enemies{ENEMIES, ALLY_PLACES};    // -> the teams against it, 0 none
+inline constexpr Fields<u32> allies{ENEMIES + 4 * ALLY_PLACES, ALLY_PLACES};   // -> the teams on its side, 0 none
+inline constexpr u32 SIZE = allies.offset + 4 * ALLY_PLACES;
 }
 
 // ------------------------------------------------------------------ what a battle counts
