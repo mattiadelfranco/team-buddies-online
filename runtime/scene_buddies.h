@@ -16,6 +16,6 @@ struct BuddyPiece {
 
 bool is_buddy(u32 a_unit);                         // else it has another body, and is drawn in another way
 std::vector<BuddyPiece> pieces_of_buddy(u32 buddy);
-float shadow_of_buddy(u32 buddy);                  // the radius of the shadow under it, 0 it has none
+float shadow_of_buddy(u32 buddy);                  // how wide the shadow under it is, 0 it has none
 
 }

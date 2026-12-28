@@ -150,10 +150,10 @@ std::vector<BuddyPiece> pieces_of_buddy(u32 buddy) {
 }
 
 float shadow_of_buddy(u32 buddy) {
-    constexpr float RADIUS = 300, SWOLLEN_FOR_ONE_MORE = 16;
+    constexpr float WIDTH = 300, SWOLLEN_FOR_ONE_MORE = 16;
     const bool is_flat = unit::lean(buddy, unit::LEAN_UP) < 0;
     if (unit::vehicle(buddy) || is_flat || !(unit::state_flags(buddy) & unit::HEAD_SHOWN)) return 0;
-    return RADIUS + unit::swollen(buddy) / SWOLLEN_FOR_ONE_MORE;
+    return WIDTH + unit::swollen(buddy) / SWOLLEN_FOR_ONE_MORE;
 }
 
 } // namespace scene
