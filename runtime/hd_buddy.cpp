@@ -147,12 +147,12 @@ void hd_buddy_unit(u32 u) {
     auto a_unit = [](u32 a) { return a >= units() && (a - units()) / UNIT_SIZE < 64 && (a - units()) % UNIT_SIZE == 0; };
     auto seated = [](u32 vehicle, u32 unit) { for (u32 k = 436; k <= 452; k += 4) if (((mem_read32(vehicle + k) ^ unit) & 0x1FFFFFFF) == 0) return true; return false; };
     if (a_unit(u)) {
-        if (const u32 in = mem_read32(u + 808) | 0x80000000u; (in & 0x1FFFFF) > 0xFFFF && !(in & 3) && seated(in, u)) s_ridden = in;
-    } else for (u32 k = 436; k <= 452; k += 4) if (const u32 rider = mem_read32(u + k) | 0x80000000u; a_unit(rider) && ((mem_read32(rider + 808) ^ u) & 0x1FFFFFFF) == 0) { s_ridden = u | 0x80000000u; u = rider; break; } // a robot draws them as a part of it
+        if (const u32 in = unit::vehicle(u) | 0x80000000u; (in & 0x1FFFFF) > 0xFFFF && !(in & 3) && seated(in, u)) s_ridden = in;
+    } else for (u32 k = 436; k <= 452; k += 4) if (const u32 rider = mem_read32(u + k) | 0x80000000u; a_unit(rider) && ((unit::vehicle(rider) ^ u) & 0x1FFFFFFF) == 0) { s_ridden = u | 0x80000000u; u = rider; break; } // a robot draws them as a part of it
     // the maps' and missions' characters are in tables of their own, whose records begin as these do; other objects have no such pointers, or none of the parts
     const bool ours = u >= units() && (u - units()) / UNIT_SIZE < 64;
     if (ours && (u - units()) % UNIT_SIZE) return;
-    auto known = [ours](u32 a) { return ours ? a != 0 : (a & 0x7FE00000) == 0 && (a & 0x1FFFFF) > 0xFFFF && !(a & 3); };
+    auto known = [ours](u32 a) { return ours ? a != 0 : hd_in_ram(a); };
     const u32 kind_at = mem_read32(u + 284), team_at = mem_read32(u + 792);
     if (!known(kind_at) || !known(team_at)) return;
     const u32 kind = mem_read32(kind_at), team = mem_read32(team_at), marks = mem_read32(u + 200), state = mem_read32(u + 264);
@@ -240,7 +240,7 @@ const u8 (&hd_buddy_team(int colour))[2][3] { return TEAMS[colour]; }
 int hd_buddy_group() {
     const u32 u = s_unit.unit;
     if (u >= units() && (u - units()) / UNIT_SIZE < 64) // in a vehicle or at a turret, which has its address on one of its seats
-        if (const u32 in = mem_read32(u + 808); (in & 0x1FFFFF) > 0xFFFF && !(in & 3)) for (u32 k = 436; k <= 452; k += 4) if (((mem_read32((in | 0x80000000u) + k) ^ u) & 0x1FFFFFFF) == 0) return 0;
+        if (const u32 in = unit::vehicle(u); (in & 0x1FFFFF) > 0xFFFF && !(in & 3)) for (u32 k = 436; k <= 452; k += 4) if (((mem_read32((in | 0x80000000u) + k) ^ u) & 0x1FFFFFFF) == 0) return 0;
     return u ? s_unit.group : 0;
 }
 

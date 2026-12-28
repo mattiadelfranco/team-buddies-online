@@ -111,11 +111,19 @@ void hd_model_camera(const HdCamera& c) {
     if (tell && told++ % 20000 == 0) plog("axes x %.2f %.2f %.2f up %.2f %.2f %.2f z %.2f %.2f %.2f light %.2f %.2f %.2f\n", s_x.x, s_x.y, s_x.z, s_up.x, s_up.y, s_up.z, s_z.x, s_z.y, s_z.z, s_light.x, s_light.y, s_light.z);
 }
 
+void hd_model_light(const double (&world)[3][4], float (&light)[3]) {
+    const double from[3] = {LIGHT.x, -LIGHT.y, LIGHT.z}; // in the game's world down is more
+    for (int row = 0; row < 3; row++) {
+        const double* r = world[row];
+        const double length = std::sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]); // the picture is squeezed through the matrix
+        light[row] = length > 0 ? (float)((r[0] * from[0] + r[1] * from[1] + r[2] * from[2]) / length) : 0;
+    }
+}
+
 // Whose base it is, by the game's number of the colour (hd_buddy_team); -1: not known. The mountain's has no colour of its team in the palette.
 static int team_of_base(u32 object) {
-    auto in_ram = [](u32 a) { return (a & 0x7FE00000) == 0 && a > 0xFFFF && !(a & 3); }; // the game keeps some without the top bit
-    if (!in_ram(object)) return -1;
-    const u32 side = mem_read32(object + 0xBC), team = in_ram(side) ? mem_read32(side + 0x144) : 0, colour = in_ram(team) ? mem_read32(team) : 9;
+    if (!hd_in_ram(object)) return -1;
+    const u32 side = mem_read32(object + 0xBC), team = hd_in_ram(side) ? mem_read32(side + 0x144) : 0, colour = hd_in_ram(team) ? mem_read32(team) : 9;
     return colour < 9 ? (int)colour : -1;
 }
 

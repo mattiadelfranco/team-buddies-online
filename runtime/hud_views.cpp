@@ -258,7 +258,7 @@ void hud_src_zone(u32 colour, u32 sprite) {
     View* v = open();
     if (!v || v->zones.size() >= 16) return;
     char name[9] = {};
-    for (int i = 0; i < 8 && (sprite & 0x7FE00000) == 0; i++) name[i] = (char)mem_read8(sprite + i);
+    for (int i = 0; i < 8 && (sprite & 0x7FFFFFFF) < RAM_BYTES; i++) name[i] = (char)mem_read8(sprite + i);
     const std::string n = name;
     v->zone_icon = n == "ANKH" ? HD_ANKH : n == "RUBBISH" ? HD_BIN : n == "LANT_ICO" ? HD_LANTERN : HD_KEY;
     v->zones.push_back(colour == 3 || colour > 8 ? HD_GREY : (int)colour);

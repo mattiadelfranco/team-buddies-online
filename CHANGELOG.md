@@ -23,6 +23,9 @@
   **new power-ups** made of effects that combine (docs/POWERUPS.md). Sets are played with the **HD graphics** only: the launcher asks to turn them
   on before such a battle (also when the game runs with the software renderer, without a restart), and an online room starts once every player has them on. No page in the launcher yet. Online: every player needs
   this version.
+- **HD models in custom levels** (docs/TBMAP_FORMAT.md, `hd/`): a level can bring 3D models of its own with a picture on them, made in
+  Blender or another program (`tools/hd_scene_model.py` reads GLB and OBJ), in place of its trees, houses and rocks or as
+  decorations. Seen with the **HD graphics**; they change the picture only, so they are not solid. The level editor does not show them yet.
 - **Buddy packs** (`.tbbuddy`, docs/TBBUDDY_FORMAT.md): a file with animations of your own for how Buddies stand, walk, jump, kick or
   celebrate, for all kinds or some, seen with the **HD graphics** (`buddy_pack` in `teambuddies.ini`). They change the picture only, on
   your PC, unless one says otherwise: battles play out the same, also online. No page in the launcher yet. A pack can also give a kind of Buddy a **look of its
@@ -44,6 +47,8 @@
   Mode apart, with links to the website and the Discord server. The time goes on from the launcher to the game and back.
 
 ### Fixed
+- **Trees, rocks and flying shots of large custom levels** are drawn in HD like those of the game's own maps: they had kept the game's
+  look, and the trees no shadow.
 - **Custom levels with many animals and units**: a Capture level with ten animals stayed black or stood still at the start, and with
   more than 44 buddies, animals and other units together the game closed. A level can now have 32 animals; one more is left out. A
   group of more than six units is whole again. Online: every player needs this version.
