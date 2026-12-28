@@ -489,6 +489,7 @@ void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto);
 // the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it
 // with START): BATTLE SELECT's rows as the game keeps them (online_menu.cpp BS_*); on = 0: picked in BATTLE SELECT
 const int TOYS_MAP = 25;   // past the TOYS row's 25 choices: the map's own toys (cdrom.cpp map_toys)
+const int TOYS_SET = 26;   // and past it: those of the set the battle is played with ("crates", weapon_set.cpp)
 struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; u16 stars = 0; u8 more = 0; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 6, 0 the map's own; stars: team_star; more: 1 the extended limits (rec.h: g_battle_more), 0 the game's own
 // The strength stars of a battle's teams, 0 to 5 each, as one number: team 0's + 6 * team 1's + 36 * team 2's ... (below 6^6).
 // What hits a team's buddies does 1 / (stars + 1) of its damage, a point at least (ENG 8005B54C)
@@ -524,6 +525,7 @@ void netplay_set_rules(const MatchRules& r); // this machine's choice for a room
 MatchRules netplay_rules();                  // the session's (offline: the defaults)
 bool launcher_battle_fits(const BattleSetup& b, int players); // launcher_link.cpp: at START, for the room as it is
 BattleSetup netplay_battle_pick();             // this machine's choice (the solo room's battle, the host's next one)
+std::string netplay_room_set();                // the recipes of the room's or the session's set (weapon_set_words); empty: none
 BattleSetup netplay_room_battle();             // a client in a waiting room: the host's choice so far
 bool netplay_active();
 // the ping chip (display only): this machine's round trip to each other player of the session, in ms (-1 not
