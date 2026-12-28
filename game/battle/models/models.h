@@ -3,13 +3,15 @@
 // the moves of a kind of unit are a moveset, which has chains of clips and of gaits. The rules need both: the box round a
 // model is what others bump into, and a blow lands at a frame of a move.
 #pragma once
+#include "game/battle/maths/calculations.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 
 namespace models {
 
-using shots::random_number, shots::Vector;
+using maths::random_number, maths::Vector;
 
 const u32 UNIT_TYPE_COUNT = ra(0x80119AF4u), UNIT_TYPES = ra(0x80119B00u);   // u32; -> each kind of unit (unit_type), 0 none
 inline u32 unit_type_of(u32 number) { return mem_read32(UNIT_TYPES + number * 4); }

@@ -43,17 +43,17 @@ u32 item_of(u32 order) {
 }
 
 // Its own team turns to who chose. big_pad_order: on a big pad the port may have it build something larger instead.
-void build(CPU* c, u32 of_team, u32 buddy, u32 item) {
+void build(u32 of_team, u32 buddy, u32 item) {
     team::captain.set(of_team, buddy);
-    team::build_item.set(of_team, item ? big_pad_order(c, of_team, item) : 0);
+    team::build_item.set(of_team, item ? big_pad_order(of_team, item) : 0);
 }
 
 // The same pile in blue. big_pad_red: one of the port's own that can become blue.
-void build_in_blue(CPU* c, u32 of_team) {
+void build_in_blue(u32 of_team) {
     const u32 item = team::build_item(of_team);
     if (item == ANYTHING) return;
     const bool is_blue = item >= FIRST_BLUE && item != LAST_RED && !big_pad_red(item);
-    if (!is_blue) team::build_item.set(of_team, big_pad_order(c, of_team, item + BLUE_ITEMS));
+    if (!is_blue) team::build_item.set(of_team, big_pad_order(of_team, item + BLUE_ITEMS));
 }
 
 // GAME 800D574C
@@ -64,11 +64,11 @@ void choose_what_to_build(CPU* c, u32 of_goal) {
     const u32 order = number_of(of_goal);
     switch (order) {
     case BUILD_NOTHING: case BUILD_1: case BUILD_2: case BUILD_3: case BUILD_6: case BUILD_7: case BUILD_11:
-        return build(c, of_team, buddy, item_of(order));
+        return build(of_team, buddy, item_of(order));
     case BUILD_NEXT: build_next_item(c, of_team, buddy); break;
     case BUILD_ANYTHING: call(c, routine::BUILD_FREELY, of_team, FREELY); break;
     case BUILD_WHAT_WAS_PICKED: call(c, routine::BUILD_FREELY, of_team, AS_PICKED); break;
-    case BUILD_IT_IN_BLUE: build_in_blue(c, of_team); break;
+    case BUILD_IT_IN_BLUE: build_in_blue(of_team); break;
     }
 }
 

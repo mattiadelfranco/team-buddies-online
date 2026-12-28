@@ -30,7 +30,7 @@
       "kind": "includes",
       "sources": ["game/battle/*"],
       "search": ["."],
-      "allowed": ["game/battle/", "game/recompiled/", "game/console/", "shared/"]
+      "allowed": ["game/battle/", "game/data/", "game/recompiled/", "game/console/", "shared/"]
     },
     {
       "id": "tests-last",
@@ -40,7 +40,7 @@
       "exempt": ["game/tests/*"],
       "search": [".", "game/recompiled"],
       "generated": ["rec_funcs.h"],
-      "allowed": ["game/app/", "game/battle/", "game/console/", "game/hd/", "game/hud/", "game/menus/", "game/online/", "game/platform/",
+      "allowed": ["game/app/", "game/battle/", "game/console/", "game/data/", "game/hd/", "game/hud/", "game/menus/", "game/online/", "game/platform/",
                   "game/recompiled/", "game/renderer/", "shared/", "server/tbmatch_proto.h", "converter/game_data.h", "third_party/"]
     },
     {

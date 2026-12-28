@@ -33,12 +33,12 @@ u32 grow_older(u32 effect, u32 lifetime) {
 
 // ---------------------------------------------------------------- marks on the ground and bursts of light
 
-u32 make_mark_at(CPU* c, u32 effect, u32 at, u32 size, s32 above) {
+u32 make_mark_at(u32 effect, u32 at, u32 size, s32 above) {
     if (!effect) return 0;
     copy_place(effect, at);
     small_effect::y.set(effect, (u16)(small_effect::y(effect) - above));
     begin_small(effect, BURST_ROUTINES, MARK, size);
-    small_effect::chance.set(effect, (u16)random_number(c));
+    small_effect::chance.set(effect, (u16)random_number());
     return effect;
 }
 
@@ -53,7 +53,7 @@ u32 make_burst_at(u32 effect, u32 look, u32 at, u32 size, s32 above) {
 
 // ENG 80087178: makes the mark an explosion leaves on the ground.
 // in: the small effect, -> its place, its size, how much higher it lies. out: the small effect
-u32 make_mark(CPU* c) { return make_mark_at(c, c->r[4], c->r[5], (u16)c->r[6], (s32)c->r[7]); }
+u32 make_mark(CPU* c) { return make_mark_at(c->r[4], c->r[5], (u16)c->r[6], (s32)c->r[7]); }
 
 // ENG 800871F0: makes a burst of light.
 // in: the small effect, how it looks (BurstLook), -> its place, its size; how much higher it is. out: the small effect
@@ -70,14 +70,14 @@ void throw_burst(CPU* c, u32 burst) {
     constexpr s32 WIDEST = 192, NARROWEST = 60;    // 256 is its size
     const s32 left = (s32)LASTING_STEPS - small_effect::age(burst), size = small_effect::size(burst);
     const s32 reach = size * (left * WIDEST / (s32)LASTING_STEPS + NARROWEST) >> 8;
-    const s32 around = (s32)random_number(c), tilt = (s32)random_number(c);
+    const s32 around = (s32)random_number(), tilt = (s32)random_number();
     const Vector aside = {reach * sine(around) >> 12, -abs(reach * cosine(tilt) >> 12), (reach * cosine(around) >> 12) * sine(tilt) >> 12};
 
     const StackRoom room(c, PLACE_BYTES);
     copy_place(room.address(), burst);
     write_vector(room.address(), sum(vector_at(burst), aside));
-    const u32 look = random_number(c) & 1 ? MARK : BURST_4, effect = take_small_effect(c);
-    const u32 its_size = (u32)size * ((random_number(c) & 31) + 31) >> 8;
+    const u32 look = random_number() & 1 ? MARK : BURST_4, effect = take_small_effect(c);
+    const u32 its_size = (u32)size * ((random_number() & 31) + 31) >> 8;
     make_burst_at(effect, look, room.address(), (u16)its_size, 0);
 }
 
@@ -86,18 +86,18 @@ void throw_sparks(CPU* c, u32 burst) {
     constexpr u32 SPARK_COLOUR = 0x808080;
     constexpr u8 SPARK_PICTURE = 3;
     constexpr s32 SMALLEST = 4;
-    const s32 light = small_effect::size(burst) * small_effect::age(burst) * (s32)(random_number(c) & 0xFF);
+    const s32 light = small_effect::size(burst) * small_effect::age(burst) * (s32)(random_number() & 0xFF);
     const s32 reach = (light >> 8) / 24;
 
     const StackRoom room(c, PLACE_BYTES);
     const u32 at = room.address();
     copy_place(at, burst);
     for (u32 i = 0; i < 2; i++) {
-        const s32 around = (s32)random_number(c), tilt = (s32)random_number(c);
+        const s32 around = (s32)random_number(), tilt = (s32)random_number();
         const Vector aside = {reach * sine(around) >> 12, -(abs(sine(tilt)) >> 5), (reach * cosine(around) >> 12) * sine(tilt) >> 12};
         write_vector(at, sum(vector_at(at), aside));
-        random_number(c);                          // the game draws one only to see that it is not below 0
-        const s32 upwards = -((s32)(random_number(c) & 63) / 4);
+        random_number();                          // the game draws one only to see that it is not below 0
+        const s32 upwards = -((s32)(random_number() & 63) / 4);
         const u32 effect = take_effect(c), size = (u32)(reach / 4 > SMALLEST ? reach / 4 : SMALLEST);
         if (!make_spark_at(c, effect, at, {0, upwards, 0}, size)) continue;
         seen_effect::colour.set(effect, SPARK_COLOUR);
@@ -199,11 +199,11 @@ u32 make_piece(CPU* c) {
     small_effect::age.set(piece, 0);
     small_effect::colour.set(piece, c->r[6]);
     small_effect::routines.set(piece, PIECE_ROUTINES);
-    small_effect::speed.set(piece, 0, (s16)((s32)(random_number(c) & 255) - 128));
-    small_effect::speed.set(piece, 1, (s16)-(s32)(random_number(c) & 127));
-    small_effect::speed.set(piece, 2, (s16)((s32)(random_number(c) & 255) - 128));
-    small_effect::bounces.set(piece, (s16)(random_number(c) & 3));
-    small_effect::look.set(piece, (u16)random_number(c));
+    small_effect::speed.set(piece, 0, (s16)((s32)(random_number() & 255) - 128));
+    small_effect::speed.set(piece, 1, (s16)-(s32)(random_number() & 127));
+    small_effect::speed.set(piece, 2, (s16)((s32)(random_number() & 255) - 128));
+    small_effect::bounces.set(piece, (s16)(random_number() & 3));
+    small_effect::look.set(piece, (u16)random_number());
     return piece;
 }
 
@@ -219,7 +219,7 @@ u32 bounce(CPU* c, u32 piece, s32 ground) {
     small_effect::y.set(piece, (u16)ground);
     small_effect::bounces.set(piece, (s16)(small_effect::bounces(piece) - 1));
     if (small_effect::bounces(piece) == -1) {
-        make_mark_at(c, take_small_effect(c), piece, MARK_SIZE, 0);
+        make_mark_at(take_small_effect(c), piece, MARK_SIZE, 0);
         return 0;
     }
     const Vector speed = vector_at(small_effect::speed.at(piece, 0));
@@ -265,7 +265,7 @@ u32 make_bolt(CPU* c) {
     // drawn as wide in a view of any width
     const s32 seen_width = (s32)width * (s16)mem_read16(DISTANCE_TO_PICTURE) / USUAL_DISTANCE;
     begin_small(bolt, BOLT_ROUTINES, stacked_argument(c, 0), (u32)seen_width);
-    small_effect::chance.set(bolt, (u16)random_number(c));
+    small_effect::chance.set(bolt, (u16)random_number());
     return bolt;
 }
 
@@ -285,9 +285,9 @@ void jump(u32 bolt) {
 void smoke_at_end(CPU* c, u32 bolt) {
     constexpr u8 SMOKE_PICTURE = 3;
     constexpr u32 QUARTER_OF_IT = 0x3F30;          // what of the green and the red is left when a quarter is taken
-    const u32 colour = (random_number(c) & 127) << 8 | 0xC0;
-    const u32 kind = random_number(c) & 1 ? EVERY_WAY : SPLASH, cloud = take_effect(c);
-    const s32 size = (s32)(random_number(c) & 255) + 240;
+    const u32 colour = (random_number() & 127) << 8 | 0xC0;
+    const u32 kind = random_number() & 1 ? EVERY_WAY : SPLASH, cloud = take_effect(c);
+    const s32 size = (s32)(random_number() & 255) + 240;
     make_cloud_at(cloud, small_effect::end.at(bolt, 0), 0, {kind, size, SMOKE_PICTURE, colour, colour >> 2 & QUARTER_OF_IT});
 }
 

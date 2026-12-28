@@ -89,15 +89,13 @@ struct HdMenuText { std::string s; float x, y, w, h; bool selected = false; u32 
 enum { HD_NAME = 1, HD_NAME_CHOSEN = 2, HD_NAME_MARK = 4 };                                             // it is the row in use; its last letter is marked now
 struct HdMenuBar { float x, y, w, h, value; };                                                       // 0 to 1
 // screens of the other overlays, numbers of the port's own: a mission's words (GET READY too), the park and the awards (only
-// the words, over the game's 3D scene) and a loading picture
-enum { HD_BRIEFING = 100, HD_PARK, HD_LOADING };
+// the words, over the game's 3D scene)
+enum { HD_BRIEFING = 100, HD_PARK };
 constexpr float HD_BRIEFING_SIZE = 40, HD_BRIEFING_WIDE = 1110; // its letters and its lines, 1440 to the screen
 struct HdMenu {
     int state = -1;           // the game's number of the screen (800D18B4) or one of those; -1: another one, text only
-    int title = -1;           // HD_BRIEFING, HD_LOADING: the number of its title's words (hd_menu_words.inc)
-    std::string name;         // HD_LOADING: the map, when there is one
+    int title = -1;           // HD_BRIEFING: the number of its title's words (hd_menu_words.inc)
     float win[4] = {};        // HD_BRIEFING: the window its words scroll in (x, y, w, h)
-    int task = -1;            // HD_LOADING: the mission whose tasks are listed (hd_tasks.inc)
     int lang = 0;             // 0 English, 1 Italian, 2 Spanish
     std::vector<HdMenuPic> pics;
     std::vector<HdMenuText> texts;

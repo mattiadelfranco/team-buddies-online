@@ -1,6 +1,7 @@
 // species_house.cpp - the rewrite, family OURS_SPECIES: the animals that live in a house of the level. When the computer
 // tells one to go home it jumps in and is not seen until it is told to come out; the house shakes each time.
 #include "species.h"
+#include "game/battle/maths/calculations.h"
 #include <algorithm>
 
 namespace species {
@@ -43,7 +44,7 @@ void shake_house(CPU* c, u32 one, u32 house) {
     constexpr s32 LEANS = 20, LEANS_MOST = 2048;
     constexpr u32 SPLINTERS = 21, HOW_MANY = 6;
     if (!can_be_lived_in(c, house) || is_swinging(house)) return;
-    const u32 angle = ask(c, ROUTINE_ANGLE_OF, (u32)(thing::x(house) - unit::x(one)), (u32)(thing::z(house) - unit::z(one)));
+    const u32 angle = maths::angle_of(thing::x(house) - unit::x(one), thing::z(house) - unit::z(one));
     const Flat to_house = direction_at(angle);
     const Vector back = {-to_house.x, 0, -to_house.z};
     // the game adds this to a lean it never set
@@ -67,8 +68,8 @@ void shake_house(CPU* c, u32 one, u32 house) {
 }
 
 // ---------------------------------------------------------------- in and out
-void set_off(CPU* c, u32 one, u32 house) {
-    const u32 angle = ask(c, ROUTINE_ANGLE_OF, (u32)(thing::x(house) - unit::x(one)), (u32)(thing::z(house) - unit::z(one)));
+void set_off(u32 one, u32 house) {
+    const u32 angle = maths::angle_of(thing::x(house) - unit::x(one), thing::z(house) - unit::z(one));
     unit::facing.set(one, (s16)angle);
     biped::flags.set(one, biped::flags(one) | biped::AT_HOUSE);
     set_flag(unit::body_flags, one, unit::IN_AIR | unit::JUMPED);
@@ -124,7 +125,7 @@ void house_animal_step(CPU* c) {
         show_with_load(one, true);
         return;
     } else if (is_seen(one)) {
-        if (!is_at_house(one)) set_off(c, one, house);
+        if (!is_at_house(one)) set_off(one, house);
         else if (unit::speed_y(one) >= 0) go_in(c, one, house);
     }
     step_on_two_legs(c, one);
