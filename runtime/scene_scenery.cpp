@@ -2,7 +2,11 @@
 #include "scene_scenery.h"
 #include "game_records.h"
 #include "hd_scene.h"
+#include "hd_buddy.h"
+#include "hd_world.h"
+#include "scene_face_look.h"
 #include "scene_mesh_look.h"
+#include "scene_model_drawing.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -107,6 +111,45 @@ MeshStyle style_of(const std::string& name, u32 part, bool is_wrecked) {
     return style;
 }
 
+// The port has whole models of its own for the bases of the worlds and for the pole of a base's flag; what tells their teams is on
+// them in the colours that the team's Buddies wear
+Tint tint_of(u32 one, const PlacedPart& part, int port_model) {
+    constexpr u32 TEAM_COLOURS = 9, YELLOW = 8;
+    constexpr float DARK_BAND = 0.8f;          // the yellow team's band is brown on a Buddy; on a base it is the cloth's, darker
+    Tint tint;
+    tint.is_white = is_of_one_colour(part.look);
+    hd_team_of_palette(part.look.picture_palette, tint.cloth, tint.band);
+    if (!hd_arm_world(port_model)) return tint;
+    const u32 its_base = scenery::base(one), its_team = its_base ? base::team(its_base) : 0;
+    const u32 colour = its_team ? team::colour(its_team) : TEAM_COLOURS;
+    if (colour >= TEAM_COLOURS) return tint;
+    const u8 (&own)[2][3] = hd_buddy_team((int)colour);
+    for (u32 i = 0; i < 3; i++) {
+        tint.cloth[i] = own[0][i];
+        tint.band[i] = colour == YELLOW ? tint.cloth[i] * DARK_BAND : own[1][i];
+    }
+    return tint;
+}
+
+// The rings of the pole are in a colour of its palette that no other thing has there, and a yellow that no team's is
+Tint tint_of_pole(const PlacedPart& part) {
+    constexpr u32 RINGS = 9;                   // which colour of the palette
+    Tint tint;
+    tint.is_white = is_of_one_colour(part.look);
+    const Rgb8 rings = colour_of_palette(part.look, RINGS);
+    for (u32 i = 0; i < 3; i++) tint.cloth[i] = tint.band[i] = rings[i];
+    return tint;
+}
+
+// false: the port has no model of its own for that part
+bool add_base_or_pole(u32 one, const PlacedPart& part, Drawing& drawing) {
+    constexpr u32 POLE = 0x6F32AFB5;           // hd_mesh_hash()
+    const PortModel port_model = port_model_of(part, NO_WEAPON);
+    if (port_model.number == PortModel::NONE) return false;
+    const bool is_pole = hd_mesh_hash(part.polygons) == POLE;
+    return add_port_model(part, NO_WEAPON, is_pole ? tint_of_pole(part) : tint_of(one, part, port_model.number), drawing);
+}
+
 // Which of the part's own axes stands upright; the wind bends it a little, that does not count. Above is less y
 std::array<float, 3> axis_up(const Place& place) {
     const double (&down)[4] = place.m[1];
@@ -140,6 +183,7 @@ void add_scenery(const Scene& scene, Drawing& drawing) {
             continue;
         }
         for (const PlacedPart& part : parts_of(one.at)) {
+            if (add_base_or_pole(one.at, part, drawing)) continue;
             MeshStyle style = style_of(name, part.who.part, is_wrecked);
             style.up = axis_up(part.place);
             add_mesh(drawing, part, style);
