@@ -51,7 +51,8 @@ struct Arm {
     struct Mound { int which, n; std::array<std::array<float, 3>, 4> at; }; // a face of the game's that belongs to one of its mounds
     std::vector<Mound> mound;
     std::vector<HdArmDot> dots;
-    HdSolid solid; std::vector<u16> order;  // for the graphics card: made when it is first drawn. With a picture on it (HdSolid::picture) it is what is drawn, and the faces above say only about where the thing is
+    std::map<u32, HdSolid> of_teams;        // of a loose one with a team's colour on it: the same in the colour of each team that was drawn, by 0xRRGGBB
+    HdSolid solid; std::vector<u16> order;  // of the others, for the graphics card: made when it is first drawn. With a picture on it (HdSolid::picture) it is what is drawn, and the faces above say only about where the thing is
 };
 std::deque<Arm> s_arms; // what was drawn of one is kept for the in-between frames: they stay where they are as more come
 std::unordered_multimap<u32, int> s_by_hash;
@@ -247,39 +248,55 @@ void make_solid(Arm& a) {
     a.solid.done();
 }
 
-// The same of a loose one, as a model with a picture on it: a row of its colours, and every face lies on the dot of its own
-void make_loose_solid(Arm& a) {
+const u32 NO_TEAM = 0xFFFFFF;                // as HdArmView::team says it: the drawing's own colour stays
+
+// The same of a loose one, as a model with a picture on it: a row of its colours, and every face lies on the dot of its own.
+// cloth: its team's colour, 0xRRGGBB, or NO_TEAM
+HdSolid loose_solid(const Arm& a, u32 cloth) {
+    HdSolid solid;
     auto colours = std::make_shared<HdPicture>();
     colours->w = (int)a.looks.size();
     colours->h = 1;
-    for (const Look& l : a.looks) colours->rgba.push_back(0xFF000000u | (u32)l.b << 16 | (u32)l.g << 8 | l.r);
+    for (const Look& l : a.looks) {
+        const u32 own = (u32)l.r << 16 | (u32)l.g << 8 | l.b, shown = l.team && cloth != NO_TEAM ? cloth : own;
+        colours->rgba.push_back(0xFF000000u | (shown & 255) << 16 | (shown & 0xFF00) | shown >> 16);
+    }
     const u8 BLACK[3] = {14, 13, 13};
     const auto fans = [&](const std::function<u32(const Face&, u16)>& point) {
         for (const Face& f : a.faces) {
             if (point(f, a.index[f.first]) == ~0u) continue;
-            for (u32 k = 2; k < f.n; k++) for (u32 j : {0u, k - 1, k}) a.solid.order.push_back(point(f, a.index[f.first + j]));
+            for (u32 k = 2; k < f.n; k++) for (u32 j : {0u, k - 1, k}) solid.order.push_back(point(f, a.index[f.first + j]));
         }
     };
     std::vector<u32> line(a.corners.size(), ~0u);
     fans([&](const Face& f, u16 c) {
         if (!a.looks[f.look].ink) return ~0u;
         if (line[c] == ~0u) {
-            line[c] = (u32)a.solid.points.size();
-            a.solid.points.push_back(solid_point(a.corners[c].p, a.corners[c].n, a.corners[c].out, BLACK, 1, SOLID_INK));
+            line[c] = (u32)solid.points.size();
+            solid.points.push_back(solid_point(a.corners[c].p, a.corners[c].n, a.corners[c].out, BLACK, 1, SOLID_INK));
         }
         return line[c];
     });
-    a.solid.outline = (u32)a.solid.order.size();
+    solid.outline = (u32)solid.order.size();
     std::unordered_map<u32, u32> had;            // by the corner and the look
     fans([&](const Face& f, u16 c) {
-        const auto [at, fresh] = had.insert({(u32)c << 8 | f.look, (u32)a.solid.points.size()});
+        const auto [at, fresh] = had.insert({(u32)c << 8 | f.look, (u32)solid.points.size()});
         const s16 dot[2] = {(s16)(32767 * (2 * f.look + 1) / (2 * colours->w)), 16383};
-        if (fresh) a.solid.points.push_back(solid_textured_point(a.corners[c].p, a.corners[c].n, dot, a.looks[f.look].low, 1));
+        if (fresh) solid.points.push_back(solid_textured_point(a.corners[c].p, a.corners[c].n, dot, a.looks[f.look].low, 1));
         return at->second;
     });
-    a.solid.versions.push_back({0, a.solid.outline, a.solid.outline, (u32)a.solid.order.size() - a.solid.outline, 0});
-    a.solid.picture = std::move(colours);
-    a.solid.done();
+    solid.versions.push_back({0, solid.outline, solid.outline, (u32)solid.order.size() - solid.outline, 0});
+    solid.picture = std::move(colours);
+    solid.done();
+    return solid;
+}
+
+const HdSolid& loose_solid_of_team(Arm& a, const float (&team)[3]) {
+    const bool has_cloth = std::any_of(a.looks.begin(), a.looks.end(), [](const Look& l) { return l.team != 0; });
+    const u32 cloth = has_cloth ? (u32)team[0] << 16 | (u32)team[1] << 8 | (u32)team[2] : NO_TEAM;
+    const auto [made, fresh] = a.of_teams.try_emplace(cloth);
+    if (fresh) made->second = loose_solid(a, cloth);
+    return made->second;
 }
 
 // Convex pieces of another drawing, in this one's own axes: a tree's planes cut them.
@@ -389,7 +406,7 @@ static int hd_arm_in_colours(u32 hash, const VehicleLook& look) {
     const auto [made, fresh] = s_made.insert({{ports, look.hull, look.panel}, -1});
     if (!fresh) return made->second;
     Arm a = s_arms[(size_t)ports];
-    a.solid = {};
+    a.of_teams.clear();
     for (Look& l : a.looks) {
         const int to = l.paint == PAINT_PANEL ? look.panel : l.paint == NOT_PAINTED ? -1 : look.hull;
         if (to < 0) continue;
@@ -539,12 +556,13 @@ bool hd_arm_draw(int which, const HdArmView& v, HdShown& out, const std::vector<
     const bool halo = a.halo && v.ink > 0;
     seen.row[3] = std::max(v.ink * seen.row[2], 0.f);
     seen.eye[0] = halo ? seen.row[3] * 2.3f : 0;
+    seen.eye[3] = v.cold && !v.flash ? .46f : 0;       // as pale as a Buddy (hd_buddy.cpp)
     seen.light[3] = v.flash;
     seen.screen[0] = v.ox; seen.screen[1] = v.oy; seen.screen[2] = v.h; seen.screen[3] = v.wide;
-    if (a.loose && !a.solid.picture) make_loose_solid(a);
-    if (a.solid.picture) {
+    const HdSolid& pictured = a.loose ? loose_solid_of_team(a, v.team[0]) : a.solid;
+    if (pictured.picture) {
         // of a belt, drawn in two halves with the body between them, the far one is all of it: the body hides behind what is nearer
-        if (v.turn != HdPacket::NEAR_SIDE) hd_textured_show(a.solid, seen, out);
+        if (v.turn != HdPacket::NEAR_SIDE) hd_textured_show(pictured, seen, out);
         return true;
     }
     if (a.solid.points.empty()) make_solid(a);

@@ -1,7 +1,9 @@
 // scene_figures.cpp - the units that have no Buddy's body, as they are drawn (scene_figures.h). The game does it in
 // ENG 8009CFAC, called by ENG 8009916C.
 #include "scene_figures.h"
+#include "hd_buddy.h"
 #include "scene_buddies.h"
+#include "scene_mesh_look.h"
 #include "scene_model_drawing.h"
 #include "scene_pose.h"
 #include "teams.h"
@@ -40,6 +42,23 @@ PlacedPart back_of(u32 one, const Who& who, u32 part, const Place& place) {
     return back;
 }
 
+// The same for a model of the port's
+Tint tint_of_back(u32 one) {
+    Tint tint;
+    tint.is_white = unit::flashes(one);
+    tint.is_cold = is_cold(one);
+    if (!can_be_captured(one)) return tint;
+    const u8 (&of_catcher)[2][3] = hd_buddy_team((int)colour_of_its_catcher(one));
+    std::copy(of_catcher[0], of_catcher[0] + 3, tint.cloth);
+    std::copy(of_catcher[1], of_catcher[1] + 3, tint.band);
+    return tint;
+}
+
+void add_part_of_figure(u32 one, const PlacedPart& part, Drawing& drawing) {
+    const Tint tint = part.who.part == unit::back_bone(one) ? tint_of_back(one) : Tint{};
+    if (!add_port_model(part, NO_WEAPON, tint, drawing)) add_mesh(drawing, part, {});
+}
+
 } // namespace
 
 bool is_figure(u32 one) { return !is_buddy(one); }
@@ -63,7 +82,7 @@ std::vector<PlacedPart> parts_of_figure(u32 one) {
 void add_figures(const Scene& scene, Drawing& drawing) {
     for (const Thing& one : scene.things) {
         if (one.kind != KIND_UNIT || one.is_only_shadow || !is_figure(one.at)) continue;
-        for (const PlacedPart& part : parts_of_figure(one.at)) add_part(part, NO_WEAPON, drawing);
+        for (const PlacedPart& part : parts_of_figure(one.at)) add_part_of_figure(one.at, part, drawing);
     }
 }
 

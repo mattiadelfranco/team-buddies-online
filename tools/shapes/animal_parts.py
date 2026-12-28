@@ -8,7 +8,8 @@ import math
 
 from hd_arms import cross, dot, norm, sub
 from shapes.palette import DARK, WHITE, flat
-from shapes.solid import MIDDLE, Piece, convex_parts, part, rod, slab
+from shapes import solid
+from shapes.solid import MIDDLE, Piece, convex_parts, rod, slab
 
 SHEET = 1.6  # how far one painted sheet lies over the one below it
 
@@ -114,6 +115,47 @@ def piece(look, triangles):
     return Piece(look, [(list(t), n) for t, n in triangles])
 
 
+# ---------------------------------------------------------------- the shades of a comic
+LIGHT = norm((0, 0.99, 0.12))                 # where it comes from: above, and a little ahead
+TONES = ((-9, 0.7, 0), (-0.14, 1, 0), (0.93, 1, 0.22))  # from how much a place faces the light: what is left of the colour, how near white it is
+FLAT = 0.86                                   # the renderer's own light hardly shades them, as it does the Buddies
+
+
+def cut(shape, level, sign):
+    """What of a face looks at the light more (sign 1) or less (-1) than that. shape: [(corner, way out)...]"""
+    kept = []
+    for (p, m), (q, n) in zip(shape, shape[1:] + shape[:1]):
+        s, t = (sign * (dot(LIGHT, w) - level) for w in (m, n))
+        if s >= 0:
+            kept.append((p, m))
+        if s * t < 0:
+            k = s / (s - t)
+            kept.append((tuple(a + (b - a) * k for a, b in zip(p, q)), norm([a + (b - a) * k for a, b in zip(m, n)])))
+    return kept
+
+
+def shaded(piece_):
+    """The piece in flat tones with a sharp edge between them, as in a comic. What is painted on, a team's colour and black have one tone"""
+    look = piece_.look
+    if not look.ink or look.team or max(look.rgb) < 60:
+        return [Piece(look._replace(low=max(look.low, FLAT)), piece_.faces)]
+    out = []
+    for (level, left, white), (above, *_) in zip(TONES, TONES[1:] + ((9,),)):
+        faces = []
+        for corners, ways in piece_.faces:
+            shape = cut(cut(list(zip(corners, ways)), level, 1), above, -1)
+            if len(shape) > 2:
+                faces.append(tuple(map(list, zip(*shape))))
+        if faces:
+            out.append(Piece(look._replace(rgb=tuple(round(v * left + (255 - v) * white) for v in look.rgb), low=FLAT), faces))
+    return out
+
+
+def part(mesh, at, pieces, **place):
+    """A part of an animal: solid.part, shaded"""
+    return solid.part(mesh, at, [q for p in pieces for q in shaded(p)], **place)
+
+
 def tube(look, line, side=(1, 0, 0), sides=14, steps=4):
     """A tube with round ends. line: [(x, y, z, half its width towards `side`, half its thickness across that)...]"""
     line = smooth(line, steps=steps)
@@ -132,16 +174,101 @@ def tube(look, line, side=(1, 0, 0), sides=14, steps=4):
     return piece(look, skin(rings))
 
 
-class Barrel:
+def bent(v, square):
+    """A sine or a cosine of a circle that bulges towards its corners: 2 is a circle, more is squarer"""
+    return math.copysign(abs(v) ** (2 / square), v)
+
+
+class Body:
+    """A round body, and what is painted on it. Each way of painting has a paper: on_...(a point) says where on it that point lies, or None"""
+
+    def __init__(self, look, rings):
+        self.look, self.triangles = look, skin(rings)
+
+    def body(self):
+        return piece(self.look, self.triangles)
+
+    def on_back(self, p, way):
+        """Seen from above: x and z"""
+        return (p[0], p[2]) if way[1] > 0.1 else None
+
+    def painted(self, look, *outlines, layer=1, on=None):
+        """Outlines on a paper, laid on the body. layer: a higher one lies over a lower one"""
+        on = on or self.on_paper
+        shapes = [[outline[k] for k in face] for outline in outlines for face in convex_parts(outline)]
+        boxes = [(min(p[0] for p in s), max(p[0] for p in s), min(p[1] for p in s), max(p[1] for p in s)) for s in shapes]
+        lifted = lambda at, way: tuple(a + w * SHEET * layer for a, w in zip(at, way))
+        faces = []
+        for corners, ways in self.triangles:
+            paper = [on(c, w) for c, w in zip(corners, ways)]
+            if None in paper or abs(sum(paper[k - 1][0] * paper[k][1] - paper[k][0] * paper[k - 1][1] for k in range(3))) < 0.05:
+                continue
+            xs, ys = zip(*paper)
+            if on == self.on_paper and max(xs) - min(xs) > self.WRAPS:   # where the paper's two ends meet
+                continue
+            if any(holds(outline, paper) for outline in outlines):
+                faces.append(([lifted(at, way) for at, way in zip(corners, ways)], ways))
+                continue
+            for shape, (x0, x1, y0, y1) in zip(shapes, boxes):
+                if max(xs) < x0 or min(xs) > x1 or max(ys) < y0 or min(ys) > y1:
+                    continue
+                points = []
+                for p in clipped(paper, shape):
+                    s = shares(p, paper)
+                    at, way = ([sum(k * v[i] for k, v in zip(s, of)) for i in range(3)] for of in (corners, ways))
+                    way = norm(way)
+                    points.append((lifted(at, way), way))
+                if points:
+                    faces.append(([p for p, _ in points], [w for _, w in points]))
+        return Piece(flat(look), faces)
+
+    def lines(self, look, *lines, width=2, layer=2, on=None):
+        return self.painted(look, *(q for line in lines for q in quads(smooth(line, steps=4), width)), layer=layer, on=on)
+
+    def edged(self, look, outline, width, layer=1):
+        """An outline in a colour with a black line around"""
+        return [self.painted(look, outline, layer=layer), self.painted(DARK, *quads(outline + outline[:2], width), layer=layer + 1)]
+
+
+class Upright(Body):
+    """The body of those that stand on two legs: a tall round pillar with round ends. Its paper is what is seen of it from the front, in the game's units"""
+    WRAPS = math.inf
+
+    def __init__(self, look, half, low, top, middle=0, rows=14, sides=22):
+        rings = []
+        for k in range(rows + 1):
+            t = math.pi * k / rows
+            r = half * bent(math.sin(t), 2.9) if 0 < k < rows else 0
+            y = (low + top) / 2 - (top - low) / 2 * bent(math.cos(t), 2.9)
+            rings.append([(r * math.cos(q), y, middle + r * math.sin(q)) for q in (math.tau * s / sides for s in range(sides))])
+        super().__init__(look, rings)
+
+    def on_paper(self, p, way):
+        return (p[0], p[1]) if way[2] > 0.05 else None
+
+    def on_rear(self, p, way):
+        return (p[0], p[1]) if way[2] < -0.05 else None
+
+    def eyes(self, x, y, rx, ry):
+        """Two black eyes, flat on top, whose wedges of light lie on the same side"""
+        out = []
+        for middle in (-x, x):
+            eye = [(px, min(py, y + ry * 0.72)) for px, py in oval(middle, y, rx, ry, 24)]
+            wedge = [(middle - rx * 0.05, y), (middle - rx * 0.96, y - ry * 0.04), (middle - rx * 0.9, y + ry * 0.45)]
+            out += [self.painted(DARK, eye, layer=3), self.painted(WHITE, wedge, layer=4)]
+        return out
+
+
+class Barrel(Body):
     """An animal's body along the z axis: widest below its middle, narrower towards its back, both ends round"""
     WAIST, POLE = 0.36, 0.47  # how high it is widest, and how high its two ends are, of its height
+    WRAPS = 60
 
-    def __init__(self, look, half, low, top, back, front, rows=16, sides=26):
-        self.look, self.half, self.low, self.top = look, half, low, top
+    def __init__(self, look, half, low, top, back, front, rows=14, sides=22):
+        self.half, self.low, self.top = half, low, top
         self.unit = (top - low) / 100
         self.axis = front - half                              # what its face is wrapped around stands here
         high, pole = top - low, low + self.POLE * (top - low)
-        bent = lambda v, square: math.copysign(abs(v) ** (2 / square), v)
         ring = []
         for k in range(sides):
             turn = math.tau * k / sides
@@ -154,41 +281,10 @@ class Barrel:
             z = (back + front) / 2 - (front - back) / 2 * bent(math.cos(t), 3.2)
             r = bent(math.sin(t), 3.2) if 0 < k < rows else 0
             rings.append([(x * r, pole + (y - pole) * r, z) for x, y in ring])
-        self.triangles = skin(rings)
+        super().__init__(look, rings)
 
-    def body(self):
-        return piece(self.look, self.triangles)
-
-    def on_paper(self, p):
+    def on_paper(self, p, way):
         return math.atan2(p[0], p[2] - self.axis) * 50, (p[1] - self.low) / self.unit
-
-    def painted(self, look, *outlines, layer=1):
-        """Outlines on the face's paper, laid on the barrel. layer: a higher one lies over a lower one"""
-        shapes = [[outline[k] for k in face] for outline in outlines for face in convex_parts(outline)]
-        boxes = [(min(p[0] for p in s), max(p[0] for p in s), min(p[1] for p in s), max(p[1] for p in s)) for s in shapes]
-        faces = []
-        for corners, ways in self.triangles:
-            paper = [self.on_paper(c) for c in corners]
-            xs, ys = zip(*paper)
-            if max(xs) - min(xs) > 60:                        # behind the axis, where the paper's two ends meet
-                continue
-            if abs(sum(paper[k - 1][0] * paper[k][1] - paper[k][0] * paper[k - 1][1] for k in range(3))) < 0.05:
-                continue
-            if any(holds(outline, paper) for outline in outlines):
-                faces.append(([tuple(a + w * SHEET * layer for a, w in zip(at, way)) for at, way in zip(corners, ways)], ways))
-                continue
-            for shape, (x0, x1, y0, y1) in zip(shapes, boxes):
-                if max(xs) < x0 or min(xs) > x1 or max(ys) < y0 or min(ys) > y1:
-                    continue
-                points = []
-                for p in clipped(paper, shape):
-                    s = shares(p, paper)
-                    at, way = ([sum(k * v[i] for k, v in zip(s, of)) for i in range(3)] for of in (corners, ways))
-                    way = norm(way)
-                    points.append((tuple(a + w * SHEET * layer for a, w in zip(at, way)), way))
-                if points:
-                    faces.append(([p for p, _ in points], [w for _, w in points]))
-        return Piece(flat(look), faces)
 
     def band(self, look, back, front, layer=1):
         """A strap all around the barrel"""
@@ -208,14 +304,13 @@ class Barrel:
                 faces.append(([tuple(a + w * SHEET * layer for a, w in zip(p[:3], p[3:])) for p in shape], [norm(p[3:]) for p in shape]))
         return Piece(flat(look), faces)
 
-    def lines(self, look, *lines, width=2, layer=2):
-        return self.painted(look, *(q for line in lines for q in quads(smooth(line, steps=4), width)), layer=layer)
-
     # ------------------------------------------------------------ what many faces have
-    def eyes(self, x, y, rx=7.5, ry=14, light=WHITE, layer=3):
-        """Two tall black eyes, each with a wedge of light on its outer side"""
-        eye = [(px, py) for px, py in oval(x, y, rx, ry, 24)]
-        wedge = [(x - rx * 0.1, y - ry * 0.1), (x + rx * 0.98, y - ry * 0.1), (x + rx * 0.82, y + ry * 0.5)]
+    def eyes(self, x, y, rx=7.5, ry=14, light=WHITE, layer=3, lean=0):
+        """Two tall black eyes, each with a wedge of light on its outer side. lean: how far their tops lean outwards, in degrees: angry"""
+        c, s = math.cos(math.radians(lean)), math.sin(math.radians(lean))
+        leaned = lambda outline: [(x + (px - x) * c + (py - y) * s, y - (px - x) * s + (py - y) * c) for px, py in outline]
+        eye = leaned(oval(x, y, rx, ry, 24))
+        wedge = leaned([(x - rx * 0.1, y - ry * 0.1), (x + rx * 0.98, y - ry * 0.1), (x + rx * 0.82, y + ry * 0.5)])
         return [self.painted(DARK, eye, across(eye), layer=layer), self.painted(light, wedge, across(wedge), layer=layer + 1)]
 
     def nose(self, y, rx=13, ry=10):
@@ -227,15 +322,15 @@ class Barrel:
     # The wide smile: from the chin up along the flank, around, and down again behind the jaw
     SMILE = [(0, 22), (24, 23), (44, 26), (58, 31), (74, 43), (90, 59), (101, 63), (109, 56), (107, 42), (102, 33), (106, 16), (108, 0)]
 
-    def jaw(self, look, shade):
-        """The pale jaw under the smile, the shade of the lip on it, and the black line between"""
-        edge = smooth(self.SMILE, steps=3)
+    def jaw(self, look, shade, chin=22, layer=1):
+        """The pale jaw under the smile, the shade of the lip on it, and the black line between. chin: how high the smile is in its middle"""
+        edge = smooth([(x, y + (chin - 22) * max(0, 1 - x / 80)) for x, y in self.SMILE], steps=3)
         lip = [(x, y - 7) for x, y in edge if x < 100]
         half = edge + [(108, -2), (0, -2)]
         band = [q for a, b, c, d in zip(edge, edge[1:], lip[1:], lip) for q in ([a, b, c, d],) if math.dist(a, b) > 0.01]
         both_ = lambda shapes: [s for shape in shapes for s in (shape, across(shape))]
-        return [self.painted(look, *both_([half])), self.painted(shade, *both_(band), layer=2),
-                self.painted(DARK, *both_(quads(edge, 3.4)), layer=3)]
+        return [self.painted(look, *both_([half]), layer=layer), self.painted(shade, *both_(band), layer=layer + 1),
+                self.painted(DARK, *both_(quads(edge, 3.4)), layer=layer + 2)]
 
 
 # ---------------------------------------------------------------- feet
@@ -264,6 +359,17 @@ def paw(mesh, look, x, y, z, toes=None):
     return part(mesh, MIDDLE, [wedge(look, x, y, z), *lines], turn=FOOT)
 
 
-def hoof(mesh, look, x, y, z):
-    """The same the other way round: high at the heel, sloping down to the front"""
-    return part(mesh, MIDDLE, [wedge(look, x, y, z[::-1])], turn=FOOT)
+def hoof(mesh, look, x, y, z, mark=None, narrow=0.58):
+    """The same the other way round: high at the heel, sloping down to the front. mark: the colour of the arch on that slope"""
+    pieces = [wedge(look, x, y, z[::-1], narrow)]
+    if mark:
+        (x0, x1), (y0, y1), (z0, z1) = x, y, z
+        half = (x1 - x0) * 0.17
+        up, back = y1 - y0, (z0 - z1) * 0.66                  # along the slope, from the toe
+        long = math.hypot(up, back)
+        out = norm((0, -back, up))
+        lay = lambda p: ((x0 + x1) / 2 + p[0], y0 + up * p[1] + out[1] * p[2], z1 + back * p[1] + out[2] * p[2])
+        turn = lambda n: (n[0], (n[1] * up + n[2] * -back) / long, (n[1] * back + n[2] * up) / long)
+        arch = [(-half, 0.1), (half, 0.1), (half * 0.95, 0.4), (half * 0.6, 0.55), (0, 0.62), (-half * 0.6, 0.55), (-half * 0.95, 0.4)]
+        pieces.append(slab(flat(mark), "z", arch, -3, 1.5).each(lay, turn))
+    return part(mesh, MIDDLE, pieces, turn=FOOT)

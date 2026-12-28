@@ -252,7 +252,7 @@ void Drawing::show_port_models(float ox, float oy, const GpuDrawState& state) co
         const float (&cloth)[3] = one.tint.cloth, (&band)[3] = one.tint.band;
         const HdArmView view = {turn, at, seen.screen[0], seen.screen[1], seen.screen[2], seen.screen[3], {from[0], from[1], from[2]},
                                 {eye.light[0], eye.light[1], eye.light[2]}, line, one.tint.is_white, HdPacket::WHOLE,
-                                {{cloth[0], cloth[1], cloth[2]}, {band[0], band[1], band[2]}}};
+                                {{cloth[0], cloth[1], cloth[2]}, {band[0], band[1], band[2]}}, one.tint.is_cold};
         shown.clear();
         if (!hd_arm_draw(one.number, view, shown) || shown.empty()) continue;
         shown.who = number_of(one.who);

@@ -10,8 +10,9 @@ from collections import namedtuple
 from hd_arms import cross, dot, norm, sub
 
 # rgb: its colour in the light; low: how much of it is left where it is turned away, 0..1; ink: has it a black line around it;
-# paint: which colour of a vehicle it is, for one that is painted anew (0: none, 1: its hull, 2: the hull's darker one, 3: the panels)
-Look = namedtuple("Look", "rgb low ink paint", defaults=(0,))
+# paint: which colour of a vehicle it is, for one that is painted anew (0: none, 1: its hull, 2: the hull's darker one, 3: the panels);
+# team: a team's own colour takes its place on a thing that belongs to one
+Look = namedtuple("Look", "rgb low ink paint team", defaults=(0, False))
 AXES = {"x": (0, 2, 1), "y": (1, 0, 2), "z": (2, 0, 1)}  # an axis, and the two that an outline across it is drawn in
 
 
@@ -277,5 +278,5 @@ def packed(pieces, place):
             triangles += len(face) - 2
     assert len(looks) < 128 and len(points) < 65536 and count < 65536, "too much for one drawing"
     head = struct.pack("<IH4s4H", place["mesh"], 0, bytes(4), LOOSE, len(looks), len(points), 1)
-    colours = b"".join(struct.pack("<5B", *l.rgb, round(l.low * 255), l.ink | l.paint << 3) for l in looks)
+    colours = b"".join(struct.pack("<5B", *l.rgb, round(l.low * 255), l.ink | l.team << 1 | l.paint << 3) for l in looks)
     return head + colours + b"".join(points) + struct.pack("<4f2h2H", 0, 0, 1, 0, -1, -1, count, 0) + faces, triangles
