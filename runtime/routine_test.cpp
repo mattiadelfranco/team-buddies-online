@@ -251,6 +251,9 @@ std::vector<u32> steps_to_test() {
     return steps;
 }
 
+// Whether a list of names with commas between them has this one
+bool names_one(const char* list, const char* name) { return strstr(("," + std::string(list) + ",").c_str(), ("," + std::string(name) + ",").c_str()); }
+
 void test_families(u32 chosen, u32 step, FILE* report) {
     static const char* const cases_text = getenv("TB_ROUTINE_CASES");
     static const char* const only = getenv("TB_ROUTINE_ONLY");
@@ -259,7 +262,7 @@ void test_families(u32 chosen, u32 step, FILE* report) {
     for (const Family& family : families()) {
         if (!(family.family & chosen)) continue;
         for (const RoutineTest& test : family.tests)
-            if (!only || strcmp(only, test.name) == 0) comparison.run(family.family, test, cases);
+            if (!only || names_one(only, test.name)) comparison.run(family.family, test, cases);
     }
 }
 

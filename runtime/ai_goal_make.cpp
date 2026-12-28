@@ -11,16 +11,16 @@ namespace {
 namespace routine {
 // The game's routines that begin a goal of some sorts: memory, order, mind. What they do beyond goal_begin is mostly to
 // give it more time. They go by the first of the sorts they are for, until they are rewritten and get a better name.
-constexpr u32 BEGIN_7 = ra(0x800D7FDCu);            // ... and whom it is about
+constexpr u32 BEGIN_TAKE_OVER = ra(0x800D7FDCu);            // ... and whom it is about
 constexpr u32 BEGIN_CARRY = ra(0x800D4A68u);
 constexpr u32 BEGIN_43 = ra(0x800DA018u);
 constexpr u32 BEGIN_47 = ra(0x800E1D18u);
 constexpr u32 BEGIN_55 = ra(0x800DD730u);
 constexpr u32 BEGIN_STEP = ra(0x800D6464u);
-constexpr u32 BEGIN_73 = ra(0x800D7AC4u);
-constexpr u32 BEGIN_101 = ra(0x800D8834u);
+constexpr u32 BEGIN_TURN = ra(0x800D7AC4u);
+constexpr u32 BEGIN_FIGHT = ra(0x800D8834u);
 constexpr u32 BEGIN_234 = ra(0x800DC888u);
-constexpr u32 BEGIN_237 = ra(0x800D8198u);
+constexpr u32 BEGIN_SKILL = ra(0x800D8198u);
 constexpr u32 BEGIN_242 = ra(0x800E1204u);
 // These make it in a single go: memory, 1, order, mind, the place it is to go to
 constexpr u32 MAKE_STEP_TO_PLACE = ra(0x800D7750u);
@@ -61,9 +61,9 @@ const Sort k_sorts[] = {
     {BEHIND_TWO_POINTERS, ra(0x800C613Cu), routine::BEGIN_47, {47}},
     {BEHIND_TWO_POINTERS, ra(0x800C577Cu), routine::BEGIN_55, {55, 181, 182, 225}},
     {BEHIND_A_POINTER, ra(0x800C505Cu), routine::BEGIN_STEP, {71, 72, 220}},
-    {AT_START, ra(0x800C511Cu), routine::BEGIN_73, {73, 74, 183, 226, 245, 246}},
+    {AT_START, ra(0x800C511Cu), routine::BEGIN_TURN, {73, 74, 183, 226, 245, 246}},
     {AT_START, ra(0x800C5EFCu), PLAIN_BEGIN, {75, 77, 78, 79, 80, 82, 84, 96, 97, 99, 121, 122, 230}},
-    {AT_START, ra(0x800C51DCu), routine::BEGIN_101, {101, 102, 103, 104, 105, 106, 107, 108, 217, 218, 227}},
+    {AT_START, ra(0x800C51DCu), routine::BEGIN_FIGHT, {101, 102, 103, 104, 105, 106, 107, 108, 217, 218, 227}},
     {AT_START, ra(0x800C54DCu), PLAIN_BEGIN, {118}},
     {AT_START, ra(0x800C589Cu), PLAIN_BEGIN, {160}},
     {AT_START, ra(0x800C5A7Cu), PLAIN_BEGIN, {167}},
@@ -82,7 +82,7 @@ const Sort k_sorts[] = {
     {BEHIND_TWO_POINTERS, ra(0x800C565Cu), routine::BEGIN_234, {234}},
     {AT_START, ra(0x800C583Cu), PLAIN_BEGIN, {235}},
     {AT_START, ra(0x800C57DCu), PLAIN_BEGIN, {236}},
-    {AT_START, ra(0x800C517Cu), routine::BEGIN_237, {237}},
+    {AT_START, ra(0x800C517Cu), routine::BEGIN_SKILL, {237}},
     {AT_START, ra(0x800C4EDCu), PLAIN_BEGIN, {238}},
     {AT_START, ra(0x800C547Cu), PLAIN_BEGIN, {239}},
     {AT_START, ra(0x800C541Cu), PLAIN_BEGIN, {240}},
@@ -152,19 +152,19 @@ u32 make_on_the_way(CPU* c, u32 parent, u32 order, u32 place, bool marked) {
 
     const u32 memory = goal_take_memory(c);
     if (sort == SORT_GO) go_make_to_place(c, memory, order, of_mind, place);
-    else call_with_six(c, maker.routine, memory, IN_ONE_GO, order, of_mind, place, 0);
+    else call_with_more(c, maker.routine, memory, IN_ONE_GO, order, of_mind, place, 0);
     u32 made = mem_read32(memory);
     if (maker.layout == BEHIND_TWO_POINTERS) made = mem_read32(made);
     goal_put_under(parent, made);
     return made;
 }
 
-// GAME 800CF2DC: makes the goal for an order, below another
-u32 goal_make(CPU* c, u32 parent, u32 order) {
-    const u32 IN_ONE_GO = 1;
+namespace {
+
+// The goal for an order, which hangs from nothing yet
+u32 goal_for(CPU* c, u32 of_mind, u32 order) {
     const u32 number = sort_of(order);
     const u32 memory = goal_take_memory(c);
-    const u32 of_mind = goal::mind(parent);
     u32 made = memory;
     if (number == SORT_GO) {
         go_make(c, memory, order, of_mind);
@@ -175,7 +175,22 @@ u32 goal_make(CPU* c, u32 parent, u32 order) {
         goal_construct(memory);
         goal_begin(memory, order, of_mind);
     }
+    return made;
+}
+
+} // namespace
+
+// GAME 800CF2DC: makes the goal for an order, below another
+u32 goal_make(CPU* c, u32 parent, u32 order) {
+    const u32 made = goal_for(c, goal::mind(parent), order);
     goal_put_under(parent, made);
+    return made;
+}
+
+// Makes one that is to be carried out before `waiting`, a brother of it. The game has no routine for this.
+u32 goal_make_before(CPU* c, u32 waiting, u32 order) {
+    const u32 made = goal_for(c, goal::mind(waiting), order);
+    goal_put_before(waiting, made);
     return made;
 }
 
@@ -187,7 +202,7 @@ u32 goal_make_about(CPU* c, u32 parent, u32 order, u32 about) {
     const u32 made = goal_take_memory(c);
     goal_construct(made);
     goal::routines.set(made, METHODS_7);
-    call(c, routine::BEGIN_7, made, order, goal::mind(parent), about);
+    call(c, routine::BEGIN_TAKE_OVER, made, order, goal::mind(parent), about);
     goal_put_under(parent, made);
     return made;
 }
