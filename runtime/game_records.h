@@ -349,6 +349,7 @@ namespace view_picture {
 inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
 }
 namespace camera {
+inline constexpr Field<u32> word_8{8}, word_12{12}, word_20{20}, word_36{36};   // cleared when it is sent to look at a place
 inline constexpr Field<u32> angle{60};              // which of the VIEWS it is seen from, one after the other as its player asks
 inline constexpr u32 VIEWS = 8;
 inline constexpr Field<u32> mode{92};              // how far from its unit it stays, and how high;
