@@ -37,6 +37,8 @@ inline Vector middle_of(u32 the_body) { return shots::vector_at(the_body + body:
 inline Vector angles_of(u32 the_body) { return shots::vector_at(body::angles.at(the_body, 0)); }
 inline bool is_tilted(u32 the_body) { return body::angles(the_body, 0) || body::angles(the_body, 2); }
 s32 radius_of(u32 the_body);               // how far it reaches along the ground
+void make_new(u32 the_body);               // a ball of no size, no one's
+void set_box(CPU* c, u32 box, u32 width, u32 height, u32 depth);
 // v turned as the body's thing is
 inline Vector turned_like_its_thing(u32 the_body, const Vector& v) {
     return shots::turned(thing::turned, body::thing(the_body), v, {0, 0, 0});

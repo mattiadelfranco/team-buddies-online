@@ -483,10 +483,13 @@ inline u32 mesh_at(u32 a_model, u32 number) { return mem_read32(mesh.at(a_model)
 namespace mesh {
 inline constexpr Field<s16> part_count{2};
 inline constexpr Field<u32> parts{8};             // -> its parts, one for each bone
+inline constexpr Fields<s16> most{52, 3};         // the furthest the whole goes along x, y and z,
+inline constexpr Fields<s16> least{60, 3};        // and the least far
 }
 namespace mesh_part {
 inline constexpr u32 SIZE = 116;
 inline constexpr Fields<s16> middle{8, 3};        // in the bone's own axes
+inline constexpr Field<u16> half_50{50};          // 0 for a part that never stands for a shape of the body
 inline constexpr Fields<s16> most{52, 3};         // the furthest it goes along x, y and z,
 inline constexpr Fields<s16> least{60, 3};        // and the least far
 inline constexpr Field<u16> palette{68};          // its colours. The picture chooses them for a vehicle's tracks, which run
