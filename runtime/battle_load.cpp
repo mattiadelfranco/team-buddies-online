@@ -182,28 +182,22 @@ const u32 NAME_TOYS = ra(0x800742E8u);               // ()
 const u32 READ_MINDS = ra(0x800834BCu);              // (a file): how the computer's units think
 constexpr u32 FILE_LEVELS = 956, FILE_BALL_MINDS = 958, FIRST_MINDS_FILE = 959;
 
-// A file of several parts: a row for each says where in the file it begins
-u32 part_of(u32 file, u32 number) {
-    constexpr u32 FIRST_ROW = 8, ROW_BYTES = 40, BEGINS_AT = 32;
-    return file + mem_read32(file + FIRST_ROW + number * ROW_BYTES + BEGINS_AT);
-}
-
 void read_level(CPU* c) {
     enum Part : u32 { LEVELS, UNITS, VEHICLES, WEAPONS, SHOTS, MOVES };
     const ForAWhile memory(c);
     const u32 file = read_file(c, FILE_LEVELS);
-    call_game(c, LAY_LEVEL_OUT, setup::map(MATCH_SETUP), part_of(file, LEVELS));
-    call_game(c, LIST_UNIT_TYPES, part_of(file, UNITS));
+    call_game(c, LAY_LEVEL_OUT, setup::map(MATCH_SETUP), parted_file::part(file, LEVELS));
+    call_game(c, LIST_UNIT_TYPES, parted_file::part(file, UNITS));
     weapon_set_crates();                             // the toys are known, the vehicles' models not loaded yet
     placed_tanks();
     hidden_toys();
     weapon_set_battle_toys();
     big_pad_fit();
-    call_game(c, LIST_VEHICLE_TYPES, part_of(file, VEHICLES));
-    call_game(c, LIST_WEAPON_TYPES, part_of(file, WEAPONS));
-    call_game(c, LIST_SHOT_TYPES, part_of(file, SHOTS));
+    call_game(c, LIST_VEHICLE_TYPES, parted_file::part(file, VEHICLES));
+    call_game(c, LIST_WEAPON_TYPES, parted_file::part(file, WEAPONS));
+    call_game(c, LIST_SHOT_TYPES, parted_file::part(file, SHOTS));
     call_game(c, MARK_UNIT_TYPES);
-    call_game(c, MAKE_MOVES, part_of(file, MOVES));
+    call_game(c, MAKE_MOVES, parted_file::part(file, MOVES));
 }
 
 void read_minds(CPU* c) {
