@@ -3,6 +3,7 @@
 #include "effect_shapes.h"
 #include "ground.h"
 #include "hd_world.h"
+#include "view_camera.h"
 #include <algorithm>
 #include <cmath>
 
@@ -222,14 +223,8 @@ void add_haze(Shapes& shapes, V3 at, float radius, Rgb middle, Rgb rim, float co
 
 // ---------------------------------------------------------------- on the ground
 float ground_under(float x, float z) {
-    const auto into_map = [](float along, float half, u32 squares) { return std::clamp((along + half) / terrain::SQUARE, 0.f, (float)squares - 0.01f); };
-    const float column = into_map(x, (float)MAP_HX, MAP_W), row = into_map(z, (float)MAP_HZ, MAP_H);
-    const s32 first_column = (s32)column, first_row = (s32)row;
-    const float to_east = column - (float)first_column, to_south = row - (float)first_row;
-    const auto height = [&](s32 east, s32 south) {
-        return -(float)ground_corner_point::height(terrain::corner({first_column + east, first_row + south}));
-    };
-    return lin(lin(height(0, 0), height(1, 0), to_east), lin(height(0, 1), height(1, 1), to_east), to_south);
+    const auto on_map = [](float along, s32 half) { return (s32)std::floor(std::clamp(along, (float)-half, (float)(half - 1))); };
+    return -(float)view_ours::height_under({on_map(x, (s32)MAP_HX), 0, on_map(z, (s32)MAP_HZ)});
 }
 
 namespace {
