@@ -20,7 +20,7 @@ extern u64 g_dbg_frames; // sched.cpp: vblanks
 namespace {
 
 typedef double Matrix[3][3];
-struct Place { Matrix m; double at[3]; }; // how something is turned, and where it is
+typedef BuddyPlace Place;
 
 const u64 CHANGE = 8;             // vblanks from one pose to the next
 const u64 FORGET = 60;            // vblanks: who was not drawn for so long starts afresh
@@ -39,6 +39,11 @@ const Place REST[BUDDY_PARTS] = {
 const Matrix HEEL[2] = {
     {{.18, -.05, -.98}, {.26, .97, 0}, {.95, -.25, .19}},
     {{-.17, .02, -.98}, {.23, .97, -.02}, {.96, -.23, -.17}},
+};
+// the fingers of the right hand and of the left one
+const Place FINGERS[2] = {
+    {{{-.91, .41, 0}, {.41, .91, 0}, {0, 0, -1}}, {250, -231, 37}},
+    {{{.91, -.41, 0}, {.41, .91, 0}, {0, 0, 1}}, {-250, -231, 37}},
 };
 const double TOES_FROM_HEEL[2][3] = {{11, 15, 62}, {-11, 15, 62}};
 
@@ -351,6 +356,13 @@ Place pack_pose(const HdBuddy& buddy, const Dancer& dancer) {
 }
 
 } // namespace
+
+void buddy_pose_bones(const BuddyAnimation& animation, int part, float tick, BuddyPlace (&bones)[BUDDY_PART_BONES]) {
+    const bool left = part == BUDDY_LEFT_HAND || part == BUDDY_LEFT_FOOT;
+    bones[0] = bones[1] = place_of(animation, part, tick);
+    if (part == BUDDY_RIGHT_FOOT || part == BUDDY_LEFT_FOOT) to_the_heel(part, left, bones[1]);
+    else if (part != BUDDY_BODY) bones[1] = combined(bones[0], combined(inverse(REST[part]), FINGERS[left])); // they keep their place on the palm
+}
 
 void buddy_pose(const HdBuddy& buddy, double (&m)[3][3], double (&at)[3]) {
     if (buddy_pack(buddy.pack).animations.empty() || !buddy.unit || !hd_buddy_in_battle(buddy.unit)) return;

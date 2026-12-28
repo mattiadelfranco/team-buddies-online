@@ -17,14 +17,13 @@
 // battle's words ("GO!"). A model whose picture finds no room gets one that is there already.
 #include <algorithm>
 #include <vector>
+#include "game_records.h"
 #include "psx.h"
 #include "rec.h"
 #include "region.h"
 
 namespace {
 const u32 TOYS = ra(0x80117E94u), GAME_TOYS = 18;        // the game's list: a pointer to each toy's record, 0 none
-const u32 TOY_CLASS = 4, TOY_INDEX = 8;                  // in a toy's record: what it is, and which one of those
-const u32 CLASS_VEHICLE = 1, CLASS_WEAPON = 2;
 const u32 MORE_TOYS_COUNT = MORE_TOYS;                   // the toys after the pads' ones: how many
 const u32 MORE_TOYS_LIST = MORE_TOYS + 4;                // ... and a pointer to each one's record
 
@@ -95,10 +94,10 @@ u32 battle_toys_of(u32 toy_class) {
     std::vector<u32> kinds;
     const u32 places = GAME_TOYS + battle_toys_more();
     for (u32 i = 0; i < places; i++) {
-        const u32 toy = mem_read32(battle_toy(TOYS + 4 * i));
-        if (toy && mem_read32(toy + TOY_CLASS) == toy_class) kinds.push_back(mem_read16(toy + TOY_INDEX));
+        const u32 record = mem_read32(battle_toy(TOYS + 4 * i));
+        if (record && toy::kind(record) == toy_class) kinds.push_back(toy::number(record));
     }
-    if (toy_class != CLASS_VEHICLE) return (u32)kinds.size();
+    if (toy_class != toy::VEHICLE) return (u32)kinds.size();
     const u32 placed = mem_read16(PLACED_COUNT), list = mem_read32(PLACED_LIST);
     for (u32 i = 0; i < placed; i++) {
         const u32 kind = mem_read16(list + i * PLACED_BYTES + PLACED_KIND);
@@ -108,7 +107,7 @@ u32 battle_toys_of(u32 toy_class) {
 }
 
 u32 battle_list(u32 frame) {
-    const bool long_one = battle_toys_of(CLASS_VEHICLE) > STACK_VEHICLES || battle_toys_of(CLASS_WEAPON) > STACK_WEAPONS;
+    const bool long_one = battle_toys_of(toy::VEHICLE) > STACK_VEHICLES || battle_toys_of(toy::WEAPON) > STACK_WEAPONS;
     return long_one ? BATTLE_LIST - LIST_IN_FRAME : frame;
 }
 

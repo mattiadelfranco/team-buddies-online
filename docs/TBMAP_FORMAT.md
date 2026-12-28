@@ -25,6 +25,9 @@ my-level.tbmap                 a zip archive (stored or deflated)
 │   └── <NAME>.PTH             AI path grid
 ├── textures/                  optional: pictures drawn in place of the game's textures
 │   └── <16 hex digits>.png
+├── hd/                        optional: HD models of the level's own
+│   ├── models.json            what they stand in place of, and where the others stand
+│   └── <name>.tbht
 │                              format 2, all optional:
 ├── rules/<type>.bin           a battle type's own rules (mission script)
 ├── units/ST<NAME>.BIN         unit stats in place of the base map's
@@ -133,7 +136,8 @@ One thing in them is the port's: in the PND's list of placed vehicles and turret
 the vehicle of the TOYS row's choice, or of the package's `crates`. When those build none, and on versions of the port
 before protocol 31, the record's own type is placed, so give it a vehicle's. A last `u16` of 256 + n (n 0 to 83) places
 **vehicle n**, whatever the type (the model's DAT entry less 1120, on the European disc); older versions of the port
-place the type.
+place the type. From protocol 60 n can be a new vehicle of the level's weapon set too (84 to 147,
+[TBWEAPONS_FORMAT.md](TBWEAPONS_FORMAT.md)); when the set has no such vehicle the record's own type is placed.
 
 The `u16` before it, 0 in every level of the game too, is the **team** of a placed turret or vehicle: 1 to 6, the team
 that starts at that base (the n-th pad of PLD block 0). 0 is the team of the nearest base. A turret that fires by itself
@@ -188,6 +192,54 @@ Optional pictures drawn by the hardware renderer in place of the game's texels w
   that cannot be read counts as none (one line in the log).
 
 Pictures change only what is drawn, never the game's memory.
+
+## hd/
+
+Optional 3D models with a picture on them, as round and detailed as their maker likes, for the HD graphics (`runtime/hd_scene.h`). A
+model stands in place of one of the level's own objects, or decorates. **They change what is seen and nothing else**: an object
+is walked into, shot at and burnt as the original that is hidden there, and a decoration is walked through. Battles play out the
+same for who has the HD graphics on and who has not. Without them, or on a graphics card that cannot draw them, the level's own
+objects are seen and the decorations are not. Versions of the game that do not know this folder leave it alone.
+
+`hd/models.json`:
+
+```json
+{
+  "instead_of": [
+    {"object": "FRN_Tree_RoundLarge", "model": "candy-tree", "size": 1.4}
+  ],
+  "placed": [
+    {"model": "tower", "at": [41.5, 33.5], "turn": 30, "shadow": 1},
+    {"model": "candy-tree", "at": [36.5, 34], "size": 0.7}
+  ]
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `object` | in `instead_of`: the name of an object in the level's PND, capitals or not. All objects of that name change. Of a tree only as long as it stands: a burnt one leaves the game's stump |
+| `model` | the file `hd/<model>.tbht`, in small letters |
+| `at` | in `placed`: where, in squares from the map's corner: the two numbers the PND has for an object, divided by 8 |
+| `size` | times the size the model was made in, 0.01 to 64; missing: 1 |
+| `turn` | degrees, -360 to 360, beside how the object it stands for is turned; missing: 0 |
+| `up` | squares above the ground, -64 to 64; missing: 0, its foot on the ground |
+| `shadow` | in `placed`: how large a shadow it throws on the ground, 0 to 1, 1 as a tree's; missing: none |
+
+An object keeps the shadow the game's has. The game draws an object only while its own shape is in the picture: a model much
+larger than what it stands for goes away too early at the picture's edge.
+
+`tools/hd_scene_model.py` makes the `.tbht` from a GLB (as Blender exports it) or an OBJ with its PNG:
+
+```
+python tools/hd_scene_model.py tower.glb my-level/hd/tower.tbht --height 2.6
+```
+
+It is the record of a weapon's `hd_textured` ([TBWEAPONS_FORMAT.md](TBWEAPONS_FORMAT.md)), in the game's units (512 a square) and axes
+(down is more), its origin on the ground.
+
+Limits: 256 files of at most 8 MB each (more: the package is not used); a picture of at most 2048 x 2048, all of the
+models' together 16 million pixels; 1024 decorations. The tool makes models of up to 100,000 triangles. A model or an entry the game
+cannot use is left out with a line in the log, and the level plays without it.
 
 ## Format 2: the level's own settings
 

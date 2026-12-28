@@ -201,7 +201,7 @@ void choose_map() {
     wchar_t buf[MAX_PATH] = L"";
     OPENFILENAMEW ofn = {sizeof ofn};
     ofn.hwndOwner = s_hwnd;
-    ofn.lpstrFilter = L"Team Buddies custom level (*.tbmap)\0*.tbmap\0";
+    ofn.lpstrFilter = L"Team Buddies custom level (*.tbmap)\0*.tbmap;*.tbweapons\0";
     ofn.lpstrFile = buf;
     ofn.nMaxFile = MAX_PATH;
     ofn.lpstrTitle = T(L"Add a custom level (.tbmap)");

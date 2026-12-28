@@ -33,6 +33,7 @@ u32 hd_buddy_ridden();                           // the vehicle being drawn when
 int hd_buddy_weapon(u32 object);                 // the number of the weapon that unit holds, -1: not a unit, or none
 bool hd_buddy_in_battle(u32 object);              // it is one of the battle's units, not a character of a map or a mission
 u32 hd_buddy_look(const std::string& name);      // a kind of Buddy by its name in docs/TBBUDDY_FORMAT.md: a bit for each HdBuddy::look it has, 0: none
+int hd_buddy_look_of(u32 kind);                   // the HdBuddy::look of a kind of unit by its number, -1: it is no Buddy
 int hd_buddy_mood(const std::string& name);       // an expression by its name there: HdBuddy::mood, -1: none
 int hd_buddy_group();                            // HdBuddy::group of the unit being drawn, 0: none, or it is in a vehicle, whose sides are among its parts
 HdBuddy hd_buddy_part(u32 hash);                 // what a model is in it; NONE: the game draws it
