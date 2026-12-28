@@ -99,7 +99,7 @@ static Patch k_patches[] = {
     // the ground's animation records: room for the pads of 6 added bases (4 records of 16 bytes each)
     {"ENG", 0x800A862Cu, nullptr, "if (g_six || six_hill()) c->r[4] = c->r[4] + 384u;"},
     // the level's objects: a house and a flag pole for every added base
-    {"ENG", 0x800A80B4u, nullptr, "if (g_six || six_hill_level()) six_objects(c);"},
+    {"ENG", 0x800A80B4u, nullptr, "if (g_six || six_hill_level()) six_objects(c->r[18] + 4u, c->r[4]);"},
     {"ENG", 0x800A81ACu, "c->r[16] =", "if (g_six || six_hill()) six_record(c); c->r[16] ="},
     {"ENG", 0x800A82E8u, "c->r[4] =", "if (g_six || six_hill()) six_records_end(c); c->r[4] ="},
     {"ENG", 0x800A86F0u, nullptr, "if (g_six || six_hill()) six_ground();"},
@@ -471,7 +471,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8009A820u, "hd_fx_banner(c);"},
     {"GAME", 0x800E75A4u, "hd_fx_landed(c->r[4]);"},   // also called from runtime/crates_move.cpp, fall_or_fly
     // the terrain's parser (a0 = the .PND): the map's size, before anything is laid out by it (map_size.cpp)
-    {"ENG", 0x800A7FBCu, "map_size_level(c);"},
+    {"ENG", 0x800A7FBCu, "map_size_level(c->r[4]);"},
     {"ENG", 0x8006C32Cu, "map_size_reset();"},
     {"ENG", 0x8006E238u, "map_ray_reset();"},
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
