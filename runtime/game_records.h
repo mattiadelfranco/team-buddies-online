@@ -488,7 +488,9 @@ inline constexpr Fields<s16> middle{8, 3};        // in the bone's own axes
 inline constexpr Fields<s16> most{52, 3};         // the furthest it goes along x, y and z,
 inline constexpr Fields<s16> least{60, 3};        // and the least far
 inline constexpr Field<u16> palette{68};          // its colours. The picture chooses them for a vehicle's tracks, which run
+inline constexpr Field<u16> picture_palette{70};  // where in the video memory the palette of its picture is, 0 it has no picture
 inline constexpr Field<u16> tint{74};             // not 0: the next picture draws it in another tint, and clears this
+inline constexpr Field<u32> plain_colour{76};     // its colour without a picture: red, green and blue, 8 bits each, red lowest
 inline constexpr u32 NAME = 84;                   // where the name of its bone begins, letters up to a 0
 }
 namespace bone {
