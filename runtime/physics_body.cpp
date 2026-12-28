@@ -18,14 +18,10 @@ using shots::vector_at;
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 FULL_TURN_MASK = 4095, HALF_TURN_MASK = 2047, QUARTER_TURN_MASK = 1023;   // an angle less whole, half or quarter turns
 constexpr s32 HALF_TURN = 2048, QUARTER_TURN = 1024, THREE_QUARTERS = 3072;
-constexpr u32 LONGEST_NAME = 32;
-constexpr u32 LAST_OF_LEVEL = 1;                                 // body_end's bit: the body goes back to those of the level
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);                    // (x, z) -> the angle of that direction, 0 straight ahead along z
 const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);            // (-> three angles, -> the 3 x 3 matrix to make of them)
-const u32 LEVEL_BODIES_USED = ra(0x800BFEC4u);                   // the bodies the level's things have beyond their own:
-const u32 LEVEL_BODIES = ra(0x800BFEC8u);                        // how many are taken, and -> the first
 
 // ---------------------------------------------------------------- small helpers
 bool less_than_apart(s32 place, s32 middle, s32 distance) { return abs(place - middle) < distance; }
@@ -103,14 +99,6 @@ u32 part_holds(u32 part, u32 place, u32 answer_before) {
 }
 
 // ---------------------------------------------------------------- its sides and its angles
-// ENG 80081164. The game also works out the direction of the corner here, and does nothing with it
-void set_box(CPU* c, u32 box, u32 width, u32 height, u32 depth) {
-    body::box_width.set(box, (u16)width);
-    body::box_height.set(box, (u16)height);
-    body::box_depth.set(box, (u16)depth);
-    body::box_corner.set(box, (u16)call_game(c, ROUTINE_ANGLE_OF, width, depth));
-}
-
 void swap_width_and_depth(CPU* c, u32 box) {
     set_box(c, box, body::box_depth(box), body::box_height(box), body::box_width(box));
 }
@@ -191,6 +179,14 @@ void follow(CPU* c, u32 one, u32 angles, u32 matrix) {
 
 }  // namespace
 
+// ENG 80081164. The game also works out the direction of the corner here, and does nothing with it
+void set_box(CPU* c, u32 box, u32 width, u32 height, u32 depth) {
+    body::box_width.set(box, (u16)width);
+    body::box_height.set(box, (u16)height);
+    body::box_depth.set(box, (u16)depth);
+    body::box_corner.set(box, (u16)call_game(c, ROUTINE_ANGLE_OF, width, depth));
+}
+
 s32 radius_of(u32 the_body) {
     const s32 no_shape = 1;
     switch (body::shape(the_body)) {
@@ -226,9 +222,7 @@ Line line_of(u32 the_body) {
             body::length(the_body)};
 }
 
-// ENG 8007CBAC (body): it begins as a ball of no size, no one's. -> the body
-u32 body_begin(CPU* c) {
-    const u32 the_body = c->r[4];
+void make_new(u32 the_body) {
     body::shape.set(the_body, body::BALL);
     body::radius.set(the_body, 0);
     body::radius_squared.set(the_body, 0);
@@ -237,17 +231,12 @@ u32 body_begin(CPU* c) {
     body::next.set(the_body, 0);
     position::first_half.set(the_body + body::OFFSET, 0);
     position::second_half.set(the_body + body::OFFSET, 0);
-    return the_body;
 }
 
-// ENG 8007CBDC (body, bits): the end of a body. With LAST_OF_LEVEL its place is free again, if it was the last one taken
-void body_end(CPU* c) {
-    const u32 the_body = c->r[4];
-    const u32 bits = c->r[5];
-    if (!(bits & LAST_OF_LEVEL)) return;
-    const u32 used = mem_read32(LEVEL_BODIES_USED);
-    const u32 last = mem_read32(LEVEL_BODIES) + (used - 1) * body::SIZE;
-    if (the_body == last) mem_write32(LEVEL_BODIES_USED, used - 1);
+// ENG 8007CBAC (body): it begins as make_new says. -> the body
+u32 body_begin(CPU* c) {
+    make_new(c->r[4]);
+    return c->r[4];
 }
 
 // ENG 8007CDA4 (a body it does not look at, -> a vector, where to): writes the vector's direction, 4096 long; of none, 0
@@ -327,27 +316,6 @@ void body_turn(CPU* c) { turn_part(c, c->r[4], c->r[5]); }
 
 // ENG 80081428 (body): -> how far it reaches from its middle along the ground, 1 without a shape
 u32 body_radius(CPU* c) { return (u32)radius_of(c->r[4]); }
-
-// ENG 80081508 (): -> a body from those kept for the level's things
-u32 body_of_level(CPU*) {
-    const u32 used = mem_read32(LEVEL_BODIES_USED);
-    mem_write32(LEVEL_BODIES_USED, used + 1);
-    return mem_read32(LEVEL_BODIES) + used * body::SIZE;
-}
-
-// ENG 80081598 (-> a name, -> a longer one of at most 32 letters): -> 1 if the longer one has the name in it. A mistake of
-// the game's, kept: a letter that does not fit is not tried again as the first, so AAB is not found in AAAB
-u32 name_within(CPU* c) {
-    const u32 name = c->r[4];
-    const u32 longer = c->r[5];
-    u32 fitting = 0;                              // letters of the name found so far, one after the other
-    for (u32 i = 0; i < LONGEST_NAME; i++) {
-        const bool fits = mem_read8(name + fitting) == mem_read8(longer + i);
-        fitting = fits ? fitting + 1 : 0;
-        if (fits && !mem_read8(name + fitting)) return 1;
-    }
-    return 0;
-}
 
 // ENG 80081BE0 (thing): its body has no parts beyond the first
 void body_make_single(CPU* c) { body::next.set(c->r[4] + thing::BODY, 0); }

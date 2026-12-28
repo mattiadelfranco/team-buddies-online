@@ -21,6 +21,7 @@ const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect
 const u32 ROUTINE_SHOW_ICON = ra(0x80086228u);       // (an effect, -> a place, 0, its kind, size, icon, colour, 0)
 const u32 TEAM_ROUTINES = ra(0x800536D8u);           // the game's table of a team's routines
+const u32 ROUTINE_MAKE_TEAM = ra(0x80078BB8u);       // (the record of a team): below
 
 constexpr u32 NO_SQUARE = ~0u;
 constexpr s16 HALF_40_AT_START = -4096;
@@ -90,6 +91,17 @@ bool team_make(CPU* c) {
     team::ghosts_left.set(a_team, GHOSTS_FOR_EVER);
     team::half_44.set(a_team, HALF_44_AT_START);
     c->r[2] = a_team;
+    return true;
+}
+
+// ENG 800A722C (1: made, 0: ended, whose records): what the program keeps for good is made as the battle's code is
+// loaded: the records of the teams, and the links of the views, which show nothing yet. Its end leaves nothing to do
+bool team_make_all(CPU* c) {
+    constexpr u32 MADE = 1, OF_THE_BATTLE = 0xFFFF, VIEW_LINKS_BY_GAME = 5;
+    if (c->r[4] != MADE || c->r[5] != OF_THE_BATTLE) return true;
+    for (u32 number = 0; number < TEAM_PLACES; number++) call_game(c, ROUTINE_MAKE_TEAM, team_at(number));
+    for (u32 i = 0; i < (g_six ? MOST_TEAMS + 1 : VIEW_LINKS_BY_GAME); i++)
+        for (const auto& word : {view_link::picture, view_link::camera, view_link::view}) word.set(view_link_at(i), 0);
     return true;
 }
 

@@ -198,11 +198,11 @@ void team_and_place(RoutineCase& test) {
     if (test.skipped()) return;
     test.set32(GROUP_COUNT, TEAMS_BY_GAME + test.random(TEAMS_BY_GAME + 1));
     for (u32 i = 0; i < TEAMS_BY_GAME; i++) {
-        const u32 copied = TEAMS + team::SIZE * test.random(TEAMS_BY_GAME), group = TEAMS + team::SIZE * (TEAMS_BY_GAME + i);
+        const u32 copied = team_at(test.random(TEAMS_BY_GAME)), group = team_at(TEAMS_BY_GAME + i);
         for (u32 word = 0; word < team::SIZE; word += 4) test.set32(group + word, mem_read32(copied + word));
         if (test.chance(20)) set(test, game_list::first, team::members.at(group), game_list::END);
     }
-    test.argument(0, TEAMS + team::SIZE * test.random(TEAMS_BY_GAME));
+    test.argument(0, team_at(test.random(TEAMS_BY_GAME)));
     test.argument(1, buddy + unit::POSITION);
 }
 

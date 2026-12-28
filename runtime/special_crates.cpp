@@ -195,18 +195,18 @@ void show_fuse(CPU* c, u32 ball) {
     position::half_6.set(at, 0);                     // no one reads it; the game copied along what lay there
     const u32 its_team = special_crate::team(ball);
     if (its_team && setup::has(MATCH_SETUP, battle_trait::BALL)) {
-        const u32 colour = mem_read32(TEAM_COLOURS + team::number(its_team) * 4) & COLOUR;
+        const u32 colour = mem_read32(TEAM_COLOURS + team::colour(its_team) * 4) & COLOUR;
         const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
         const u32 spark = shots::call_game(c, ROUTINE_SHOW_CLOUD, {effect, at, 0, LOOK, SIZE, 3, colour, 0});
         if (!spark) return;
-        seen_effect::byte_19.set(spark, 0);
-        seen_effect::half_48.set(spark, 12);
+        seen_effect::blend.set(spark, seen_effect::HALF_OF_EACH);
+        cloud_effect::lifetime.set(spark, 12);
     } else {
         const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
         const u32 spark = shots::call_game(c, ROUTINE_SHOW_CLOUD, {effect, at, 0, LOOK, SIZE, 4, YELLOW, FADES});
         if (!spark) return;
-        seen_effect::half_48.set(spark, 6);
-        seen_effect::half_34.set(spark, (s16)(seen_effect::half_34(spark) / 4));
+        cloud_effect::lifetime.set(spark, 6);
+        seen_effect::speed.set(spark, 1, (s16)(seen_effect::speed(spark, 1) / 4));
     }
 }
 

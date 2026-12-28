@@ -1,4 +1,4 @@
-// ai.inc - the computer's Buddies: the game's routines that the port's own code stands in for with TB_OURS=ai
+// ai.inc - the computer's Buddies: the game's routines that the port's own code stands in for
 // (runtime/ai.h). Included in k_entry_hooks (region_pal.inc). The questions of the senses have no hook: only the
 // votes ask them. Nor have the routines that only a mind's own code calls: 800CD1CC, 800CD1F0, 800CD4A0, 800CD4B4,
 // 800CD50C, 800CD578, 800CD59C, 800CD5DC, 800CD878. The same for the goals: 800D0818, 800D0878, 800D09EC, 800D0E6C and

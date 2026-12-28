@@ -18,12 +18,6 @@ const u32 BUDDY_LIST = ra(0x8010C230u), PLACED_LIST = ra(0x8010E6DCu), ANIMAL_LI
 const u32 BUDDIES_OF_GAME = ra(0x80110058u);         // where the Buddies are, unless the port has moved them
 constexpr u32 PLACED_BYTES = 904, ANIMAL_BYTES = 960;
 
-// a unit that died and is to come back: a place in the list of returns
-namespace unit_return {
-constexpr u32 SIZE = 16;
-constexpr Field<s16> when{4};                        // the battle's clock at which it comes
-}
-
 // ---------------------------------------------------------------- the game's routines and places used here
 constexpr u32 FREE_ITS_PLACE = 3;                    // own_routine::END's second argument: end it and free its place
 const u32 BATTLE_CLOCK = ra(0x800BDF98u);

@@ -428,6 +428,8 @@ static Patch k_patches[] = {
     {"GAME", 0x80103FC0u, "c->r[2]", "battle_toy(c->r[2])"},
     {"SYS", 0x8003ED9Cu, "0x11u", "0x11u + battle_toys_more()"},
     {"SYS", 0x8003EDBCu, "c->r[2]", "battle_toy(c->r[2])"},
+    // a thing of the scenery breaks: its splinters' colours come from its model, not from what is on the screen (scenery_colours.cpp)
+    {"ENG", 0x80090934u, nullptr, "splinter_colours_at(c->r[19], c->r[29] + 16u);"},
     // the computer's teams build the big piles (big_pad_ai.cpp): the order the table of states gives, or made blue; the
     // order and a buddy's weapon as its conditions read them; a buddy's joy at the toy
     {"GAME", 0x800D58B4u, "c->r[2]", "big_pad_order(c, c->r[4], c->r[2])"},
@@ -450,6 +452,7 @@ static Hook k_entry_hooks[] = {
 #include "vehicles_ours.inc"
 #include "physics.inc"
 #include "tutorial.inc"
+#include "effects.inc"
 #include "lists.inc"
 #include "view.inc"
 #include "ai.inc"
@@ -530,7 +533,7 @@ static Hook k_entry_hooks[] = {
     {"SYS", 0x8003B070u, "hd_load_end(c, 0x800205ACu);"},
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
     // (hud_source.cpp: their primitives are found by these, the port draws its own)
-    {"ENG", 0x8007BAA4u, "hud_src_enter(HUD_SRC_ICON, c->r[4]);"},
+    {"ENG", 0x8007BAA4u, "if (ours(OURS_BATTLE)) return; hud_src_enter(HUD_SRC_ICON, c->r[4]);"}, // the port's own box: hud_team.cpp
     {"ENG", 0x8007BFA8u, "hud_src_enter(HUD_SRC_PODS, c->r[4]);"},
     // of every view (hud_views.cpp): the round radar, the map of 3 or 4 views, the teams' scores
     {"ENG", 0x8008B7E0u, "if (hud_radar(c)) return; hud_src_enter(HUD_SRC_RADAR, c->r[4]);"},

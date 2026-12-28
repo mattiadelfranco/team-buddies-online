@@ -22,6 +22,7 @@ struct HdPacket { int tile, order; int obj; int look = 0; const HdCamera* cam = 
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the square: x, y, w
 HdPacket hd_src_packet(u32 addr);
 int hd_src_views();           // views drawn so far, the one being drawn among them
+std::string hd_src_name(u32 object); // of the model it has, or its sort and kind
 const std::vector<struct HdTurn>& hd_src_turns(u32 addr); // what the port draws where that packet is
 enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK }; // scenery drawn in plain colours
 void hd_crown(float x, float y, u8 (&rgb)[3]); // a crown's colour at a point of its box on the screen
@@ -42,6 +43,7 @@ extern const u8 k_hd_corners[8][4];            // per order: the corner of the s
 // hd_model.cpp: the models drawn as round shapes of the port's own; all of one at its last (nearest) packet
 void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object); // its faces are written from here on...
 void hd_model_close(u32 pos);                                        // ...to here
+u32 hd_mesh_hash(u32 mesh);   // by which a model's part is known
 void hd_model_spot(u32 lo, u32 hi); // of the story map: a part that another routine draws; where it is
 void hd_model_forget(u32 lo, u32 hi);
 void hd_model_list();          // a list goes out

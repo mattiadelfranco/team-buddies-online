@@ -3,6 +3,7 @@
 #include "psx.h"
 #include "snapshot.h"
 #include "hd_buddy.h"
+#include "hd_left.h"
 #include "hd_scene.h"
 #include "hd_world.h"
 #include <algorithm>
@@ -1045,6 +1046,21 @@ static void hd_trim(const GpuDrawState& st, HdTrim what, const Vertex* v, const 
     hd_model_out(st, out);
 }
 
+// TB_HD_LEFT (hd_left.cpp): what goes to the renderer now is a packet of the game's, with the HD look on
+static bool hd_left_listens() { return hd_left_on() && g_gpu_packet && hd_on() && g_renderer->hd(); }
+// A polygon does
+static void hd_left_note(const Vertex* v, int n, bool textured, bool see_through, bool anew) {
+    HdLeftPacket packet = {g_gpu_packet, textured, see_through, false, {255, 255, 0, 0}};
+    for (int k = 0; k < n; k++) {
+        packet.in_world = packet.in_world || (v[k].pw > 0 && v[k].pw != 1);
+        packet.box[0] = std::min<int>(packet.box[0], v[k].u);
+        packet.box[1] = std::min<int>(packet.box[1], v[k].v);
+        packet.box[2] = std::max<int>(packet.box[2], v[k].u);
+        packet.box[3] = std::max<int>(packet.box[3], v[k].v);
+    }
+    hd_left_polygon(hd_src_packet(g_gpu_packet), packet, st, anew);
+}
+
 static void draw_polygon() {
     text_flush();
     u32 cmd = s_cmd[0] >> 24;
@@ -1265,6 +1281,7 @@ static void draw_polygon() {
         icons_trace(quad ? "quad" : "tri", x0, y0, x1 - x0, y1 - y0, u0, v0, u1 + 1, v1 + 1, flags, ds);
         if (quad) { icons_apply(ds, u0, v0, u1 - u0, v1 - v0); if (ds.icon < 0) icons_apply(ds, u0, v0, u1 - u0 + 1, v1 - v0 + 1); }
     }
+    if (hd_left_listens()) hd_left_note(v, n, tex, semi, hd_tile >= 0 || (hd_plain != LOOK_NONE && tex) || ds.icon >= 0);
     w2_submit(W2Prim{W2_POLY, (u8)n, false, false, flags, {v[0], v[1], v[2], v[3]}, 0, 0, 0, ds});
     if (trim == TRIM_PETAL || trim == TRIM_SNOW) hd_trim(seen, trim, v, snow);
     if (plant) hd_plant_grey(seen, v, n, grey);
@@ -1324,6 +1341,7 @@ static void draw_rect() {
     }
     if (!tex && gpu_tracing()) plog("  rect color %06X\n", col);
     icons_trace("rect", x, y, w, h, u, vv, u + w, vv + h, flags, ds);
+    if (hd_left_listens()) hd_left_other({g_gpu_packet, tex, semi, false, {u, vv, std::min(u + w - 1, 255), std::min(vv + h - 1, 255)}}, st, ds.icon >= 0 || ds.glyph >= 0);
     const W2Prim p{W2_RECT, 1, ((s_e1 >> 12) & 1) != 0, ((s_e1 >> 13) & 1) != 0, flags, {Vertex{x, y, 0, 0, 0, u, vv}}, w, h, col, ds};
     if (!text_take(p)) w2_submit(p);
 }
@@ -1340,6 +1358,7 @@ static void draw_line_seg(u32 c0, u32 xy0, u32 c1, u32 xy1, bool semi, bool gour
     a.u = a.v = b.u = b.v = 0;
     a.gte = at0 && pgxp_at(at0, xy0); b.gte = at1 && pgxp_at(at1, xy1);
     if (std::abs(a.x - b.x) >= 1024 || std::abs(a.y - b.y) >= 512) return;
+    if (hd_left_listens()) hd_left_other({g_gpu_packet, false, semi, a.gte && b.gte, {}}, st, false);
     GpuDrawState ds = st;
     ds.dither = (s_e1 & 0x200) && gouraud;
     int flags = (semi ? PF_SEMI : 0) | (gouraud ? PF_GOURAUD : 0);

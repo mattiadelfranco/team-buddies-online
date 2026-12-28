@@ -4,6 +4,7 @@
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
 #include "shots.h"
 #include "region.h"
+#include "team_table.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -24,7 +25,6 @@ const u32 ROUTINE_FOLLOW_VELOCITY = ra(0x8010A1D4u); // (a shot): follow_velocit
 const u32 ROUTINE_STOP = ra(0x8010A6D8u);          // (a shot): stop
 
 const u32 MAP_NUMBER = ra(0x8004B394u) + 6;        // 16 bits: which map the battle is on
-const u32 FIRST_TEAM = ra(0x800BAC58u);
 
 constexpr u32 NEVER_A_TARGET = 34;                 // the type of unit that no search finds
 
@@ -243,7 +243,7 @@ u32 find_prey(CPU* c) {
 u32 player_as_prey(CPU* c) {
     constexpr u32 FULL_ROUND_MASK = 4095, ONE_IN_FOUR = 1024;
     const u32 the_shot = c->r[4];
-    const u32 player = team::units(FIRST_TEAM, 0);
+    const u32 player = team::units(team_at(0), 0);
     if (!player) return 0;
     if ((random_number(c) & FULL_ROUND_MASK) >= ONE_IN_FOUR) return player;
     const Vector here = get(shot::place, the_shot);

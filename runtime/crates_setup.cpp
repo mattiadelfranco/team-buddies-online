@@ -4,6 +4,7 @@
 // squares a mission's black crate falls on, its teams' stacking pads, and the toys the piles give in this battle.
 #include "crates.h"
 #include "psx.h"
+#include "team_table.h"
 
 using namespace crates;
 
@@ -26,7 +27,6 @@ const u32 GAME_PILE_KINDS = 18;
 const u32 HIDDEN_TOYS = ra(0x8011A320u);          // the two toys a map hides, which no pile gives
 const u32 SCENERY_LIST = ra(0x800BB40Cu);         // the address of the level's first one
 const u32 SCENERY_COUNT = ra(0x800BE000u);        // u16
-const u32 TEAMS = ra(0x800BAC58u);
 const u32 MATCH_SETUP = ra(0x8004B394u);          // how the match was set up in the menus (namespace setup)
 
 const u32 JOINS = ra(0x80119C2Cu);                // a byte for each two shapes: the axes along which they become one pile
@@ -215,7 +215,7 @@ void pad_begin(CPU* c, u32 number, u32 in_level, bool with_bases) {
     BaseThings things = things_of_base(c, number, pad);
     if (!with_bases) things = {0, 0};
     lay_out_pad(c, pad, things.base, things.sign);
-    const u32 colour = team::colour(TEAMS + number * team::SIZE);
+    const u32 colour = team::colour(team_at(number));
     if (things.base) {
         call_game(c, ENG_ON_SQUARE, pad, 0);
         const bool has_no_colour = scenery::flags(things.base) & scenery::NO_TEAM_COLOUR;
