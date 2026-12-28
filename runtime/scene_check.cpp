@@ -16,6 +16,7 @@
 #include "scene_check_scenery.h"
 #include "scene_check_vehicles.h"
 #include "scene_crates.h"
+#include "scene_figures.h"
 #include "scene_pose.h"
 #include "scene_scenery.h"
 #include "scene_shots.h"
@@ -75,6 +76,7 @@ std::vector<scene::PlacedMesh> meshes_of(u32 kind, u32 one) {
     if (kind == KIND_CRATE) return scene::meshes_of_crate(one);
     if (kind == KIND_TOY) return scene::with_meshes(scene::parts_of_item(one, s_view.scene.camera));
     if (kind == KIND_SHOT) return scene::with_meshes(scene::parts_of_shot(one));
+    if (kind == KIND_UNIT && scene::is_figure(one)) return scene::with_meshes(scene::parts_of_figure(one));
     if (kind == KIND_VEHICLE) return meshes_of_vehicle(one);
     return {};
 }
@@ -179,9 +181,10 @@ Places of_thing(u32 one);
 // The faces the game has written of the thing, and those the port has for it
 void compare_faces() {
     const u32 kind = kind_now();
-    if (kind != KIND_CRATE && kind != KIND_TOY && kind != KIND_SHOT && kind != KIND_VEHICLE) return;
+    const bool is_figure = kind == KIND_UNIT && scene::is_figure(s_view.thing);
+    if (kind != KIND_CRATE && kind != KIND_TOY && kind != KIND_SHOT && kind != KIND_VEHICLE && !is_figure) return;
     if (kind == KIND_TOY && s_view.meshes.empty()) return;   // it is seen as a picture
-    const std::string what = "face of a " + kind_name(kind);
+    const std::string what = is_figure ? "face of a figure of type " + std::to_string(unit_type::number(unit::type(s_view.thing))) : "face of a " + kind_name(kind);
     const FacesCompared faces = compare_packets(s_view.first_packet, next_packet(), s_view.meshes, s_view.scene.camera);
     s_counts[what].times[BOTH] += faces.alike;
     for (const std::string& face : faces.missing) scene_check_count(what, MISSING, face + " of " + of_thing(s_view.thing).text);
