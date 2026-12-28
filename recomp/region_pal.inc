@@ -52,10 +52,10 @@ static Patch k_patches[] = {
     // the HD trial: a square of the ground written, the loops over each kind of object (hd_source.cpp)
     {"ENG", 0x800B1F30u, nullptr, "hd_src_square(c->r[6], c->r[7]);"},
     {"ENG", 0x800991B8u, nullptr, "hd_src_object(c->r[17]);"},
-    {"ENG", 0x800997D0u, nullptr, "hd_src_scene_object(c->r[17]);"},
-    {"ENG", 0x80099B74u, nullptr, "hd_src_scene_object(c->r[16]);"},
-    {"ENG", 0x80099F48u, nullptr, "hd_src_scene_object(c->r[16]);"},
-    {"ENG", 0x8009A654u, nullptr, "hd_src_scene_object(c->r[16]);"},
+    {"ENG", 0x800997D0u, nullptr, "hd_src_object(c->r[17]);"},
+    {"ENG", 0x80099B74u, nullptr, "hd_src_object(c->r[16]);"},
+    {"ENG", 0x80099F48u, nullptr, "hd_src_object(c->r[16]);"},
+    {"ENG", 0x8009A654u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
     // the pause menu's secret word that fulfils the goals gives points to the first team, which the port keeps elsewhere
     {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},

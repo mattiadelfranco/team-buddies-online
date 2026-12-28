@@ -863,7 +863,7 @@ void hd_fx_shade(CPU* c) {
     const u32 thing = c->r[4];                 // -> its place
     const V3 over = at_pos(thing), at = {over.x, ground(over.x, over.z), over.z};
     open(SHADE, at);
-    if (hd_src_drawn_by_port(thing)) return; // it has its shadow with it (scene_shadow.h): the game's is only left out
+    if (hd_src_has_its_shadow(thing)) return; // scene_shadow.h: the game's is only left out
     s_now.size = (float)c->r[5];
     const bool has_a_record = thing < c->r[29]; // else its place is a copy on the stack, where another's was a moment ago
     if (!has_a_record) return;
