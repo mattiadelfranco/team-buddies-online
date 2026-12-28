@@ -368,7 +368,7 @@ void take_set(const std::string& body) { // "NAME;a,b,..;TOY=NAME,TOY=NAME", the
     s_cat.set_names.clear();
     if (parts.size() < 2) return;
     const std::vector<int> toys = numbers(parts[1], ',');
-    if (toys.size() != 12) return;
+    if (toys.size() != 12 && toys.size() != 24) return;
     s_cat.set_name = from_hex(parts[0]);
     if (parts.size() > 2)
         for (const std::string& toy : split(parts[2], ','))

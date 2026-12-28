@@ -19,9 +19,7 @@ using shots::write_vector;
 namespace {
 
 const u32 SETUP = ra(0x8004B394u);                // how the match was set up (setup)
-const u32 TEXTS_AT = ra(0x80046B14u);             // -> the level's texts, the address of each
 const u32 MESSAGE = ra(0x800C049Cu);              // the text on the screen
-const u32 HINT = ra(0x800C0498u), HINT_SINCE = ra(0x800C045Cu);   // a second one, and the battle's clock when it came
 const u32 LEG_POINTS = ra(0x80119818u);           // of a walker: a place in each of four parts of its legs
 const u32 PICTURE_POINTS = ra(0x8011A390u);       // where on the bomber its two flat pictures are, a position each
 const u32 PICTURES_AT = ra(0x8011A3A0u);          // and where in the world
@@ -51,14 +49,13 @@ void tell_name(CPU* c, u32 the_vehicle) {
     constexpr Mission HINT_BELOW = {24, 78, 920}, MESSAGE_ABOVE = {20, 14, 964};
     const u32 toy = vehicle_type::toy(vehicle::type(the_vehicle)), map = setup::map(SETUP), number = vehicle::number(the_vehicle);
     const auto is_first = [&](const Mission& one) { return map == one.map && number == one.number && !toy::name_shown(toy); };
-    const auto text = [](const Mission& one) { return mem_read32(mem_read32(TEXTS_AT) + one.text); };
     if (is_first(HINT_BELOW)) {
         mem_write32(HINT_SINCE, mem_read32(BATTLE_CLOCK));
-        mem_write32(HINT, text(HINT_BELOW));
+        mem_write32(HINT, text_of_level(HINT_BELOW.text));
     }
     if (is_first(MESSAGE_ABOVE)) {
         call_game(c, ROUTINE_TELL_NAME, toy, AS_HINT);
-        mem_write32(MESSAGE, text(MESSAGE_ABOVE));
+        mem_write32(MESSAGE, text_of_level(MESSAGE_ABOVE.text));
         return;
     }
     call_game(c, ROUTINE_TELL_NAME, toy, 0);

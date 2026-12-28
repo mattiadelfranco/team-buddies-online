@@ -268,6 +268,106 @@ void any_mode(RoutineCase& test) {
     test.argument(1, test.random(12));
 }
 
+// ---------------------------------------------------------------- the pad and the whole view
+const u32 ROUTINE_KEEP_TO_LESSON = ra(0x8011ABACu);
+const u32 BUTTONS_OF_LESSON = ra(0x8011E3D4u), LESSON_LETS_WALK = ra(0x8011E3D8u);
+
+bool is_tutorial_loaded() { return rec_lookup(ROUTINE_KEEP_TO_LESSON) != nullptr; }
+
+void set_bytes(RoutineCase& test, const Field<u8>& first, u32 of, u32 one, u32 next) { test.set16(first.at(of), one | next << 8); }
+
+u32 view_of_test() { return view_link::view(view_link_at(0)); }
+
+// Whom the view follows: mostly the unit of its player, else another thing of the battle or no one
+u32 any_followed(RoutineCase& test, u32 of) {
+    if (test.chance(10)) {
+        test.set32(view::unit.at(of), 0);
+        return 0;
+    }
+    const u32 of_player = view::unit(of);
+    const std::vector<u32> others = different_things(test, 1);
+    if (test.skipped()) return 0;
+    const u32 followed = of_player && test.chance(80) ? of_player : others[0];
+    test.set32(view::unit.at(of), followed);
+    return followed;
+}
+
+void any_motors(RoutineCase& test, u32 of, u32 followed) {
+    const u32 VIBRATION = ra(0x8004A9C4u) + 28, CONTROLLERS = ra(0x8004A904u);
+    const u32 pad = CONTROLLERS + view::pad(of) * controller::SIZE;
+    test.set32(VIBRATION + view::player(of) * sizeof(u32), test.chance(80) ? 1 : test.random(3));
+    const auto left = [&] { return test.chance(10) ? (u32)test.random_between(-3, 0) : test.chance(50) ? test.random(8) : test.random(256); };
+    test.set32(controller::small_motor_steps.at(pad), left());
+    test.set32(controller::big_motor_force.at(pad), left());
+    set_bytes(test, controller::small_motor, pad, test.random(2), test.random(256));
+    if (!followed) return;
+    const auto asked = [&] { return test.chance(40) ? 0 : test.chance(50) ? test.random(8) : test.random(256); };
+    set_bytes(test, unit::rumble, followed, asked(), asked());
+}
+
+void any_motors_of_view(RoutineCase& test) {
+    const u32 of = view_of_test();
+    const u32 followed = any_followed(test, of);
+    any_motors(test, of, followed);
+    test.argument(0, of);
+}
+
+void any_lesson(RoutineCase& test) {
+    test.set16(BUTTONS_OF_LESSON, test.random(65536));
+    test.set32(LESSON_LETS_WALK, test.random(2));
+}
+
+void any_controller(RoutineCase& test) {
+    const u32 of = view_of_test(), pad = ra(0x8004A904u) + view::pad(of) * controller::SIZE;
+    const u32 followed = any_followed(test, of);
+    if (test.skipped()) return;
+    any_motors(test, of, followed);
+    test.set32(controller::buttons.at(pad), test.random(65536));
+    const auto way = [&] { return test.chance(40) ? 128 + (u32)test.random_between(-50, 50) : test.random(256); };
+    set_bytes(test, controller::stick_x, pad, way(), way());
+    if (followed) test.set16(unit::scared_steps.at(followed), test.chance(50) ? 0 : test.chance(80) ? test.random(200) : test.random(65536));
+    if (test.chance(10)) test.set32(view::camera.at(of), 0);
+    else test.set16(camera::angles.at(camera_of_test(), 1), any_16(test));
+    test.set32(setup::tutorial.at(MATCH_SETUP), is_tutorial_loaded() && test.chance(70));
+    if (is_tutorial_loaded()) any_lesson(test);
+    const u32 written_to = view::unit(of) ? view::unit(of) : camera_of_test();
+    test.argument(0, of);
+    test.argument(1, test.chance(10) ? 0 : written_to);
+}
+
+void any_lesson_and_buttons(RoutineCase& test) {
+    if (!is_tutorial_loaded()) return test.skip();
+    const u32 buttons = orders::buttons_held.at(view::unit(view_of_test()));
+    any_lesson(test);
+    test.set16(buttons, test.random(65536));
+    test.argument(0, buttons);
+}
+
+void any_step_of_view(RoutineCase& test) {
+    const u32 MATCH_STATE = ra(0x800C0480u), of = view_of_test();
+    any_step_of_camera(test);
+    any_part_of_screen(test);
+    const u32 followed = any_followed(test, of);
+    if (test.skipped()) return;
+    any_motors(test, of, followed);
+    test.set32(MATCH_STATE, 1 + test.random(3));   // it goes on, it is paused, it is being left
+    const bool is_always_followed = camera::mode(camera_of_test()) == camera::LOOKS_AT_FACE;
+    if (is_always_followed && !followed) return test.skip();
+    if (followed) {
+        const std::vector<u32> others = different_things(test, 1);
+        const u32 vehicle = test.chance(50) ? others[0] : 0;
+        test.set32(unit::vehicle.at(followed), vehicle);
+        for (const u32 one : {followed, vehicle})
+            if (one) test.set32(unit::body_flags.at(one), unit::body_flags(one) ^ (test.chance(50) ? unit::COMES_DOWN : 0));
+        test.set32(unit::control.at(followed), test.random(3));
+        test.set16(followed + thing::POSITION + AFTER_PLACE, 0);
+    }
+    if (test.chance(50)) test.set32(camera::mode.at(camera_of_test()), test.pick({camera::FROM_AFAR, camera::AT_THE_GROUND}));
+    test.argument(0, view_link::picture(view_link_at(0)));
+    test.argument(1, camera_of_test());
+    test.argument(2, of);
+}
+
 const RoutineTests tests(OURS_VIEW, {
     {"set_matrices", ra(0x800A1CDCu), NO_ANSWER, any_camera, LEAVES_CAMERA},
     {"set_picture", ra(0x800ACE5Cu), NO_ANSWER, any_part_of_screen, LEAVES_CAMERA},
@@ -282,6 +382,10 @@ const RoutineTests tests(OURS_VIEW, {
     {"is_on_map", ra(0x800ABCBCu), ANSWERS, place_on_map_or_not},
     {"is_ground_between", ra(0x800AC7B8u), ANSWERS, two_places},
     {"is_in_ground", ra(0x800ACABCu), ANSWERS, any_place},
+    {"step_view", ra(0x800A3360u), NO_ANSWER, any_step_of_view, LEAVES_CAMERA},
+    {"read_controller", ra(0x8009FDC8u), NO_ANSWER, any_controller},
+    {"step_motors", ra(0x800A0078u), NO_ANSWER, any_motors_of_view},
+    {"keep_to_lesson", ROUTINE_KEEP_TO_LESSON, ANSWERS, any_lesson_and_buttons},
 });
 
 }  // namespace

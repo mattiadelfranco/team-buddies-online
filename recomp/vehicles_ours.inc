@@ -35,4 +35,11 @@
     VEHICLE(0x800F4E28u, step_weapons),
     VEHICLE(0x800F5880u, step_sounds),
     VEHICLE(0x800F59E4u, sound_of_turning),
+    // the step of all species, hits, and how one blows up (vehicles_step.cpp)
+    VEHICLE(0x800F31C8u, step),
+    VEHICLE(0x800F3440u, blow_up),
+    VEHICLE(0x800F3854u, set_length_to_one),
+    VEHICLE(0x800F50ECu, smoke),
+    VEHICLE(0x800F5288u, is_hit),
+    VEHICLE(0x800F5908u, sound_of_engine),
 #undef VEHICLE
