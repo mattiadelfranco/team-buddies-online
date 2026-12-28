@@ -8,7 +8,7 @@
 #include "region.h"
 #include "shots.h"
 #include "teams.h"
-#include <algorithm>
+#include <iterator>
 
 namespace {
 
@@ -17,10 +17,10 @@ using shots::random_number;
 // ---- what the turn keeps
 const u32 TURNS = ra(0x800C0464u);                   // how many there have been in this battle
 const u32 MATCH_STATE = ra(0x800C0480u);             // what the match loop does next (State)
-enum State : u32 { PLAYING = 0, PAUSED = 2, LEAVING = 3 };
+enum State : u32 { LOADING, PLAYING, PAUSED, LEAVING };
 const u32 PAUSED_BY_PLAYER = ra(0x800C047Cu);        // 0: a pad is missing
 const u32 PAUSING_VIEW = ra(0x800C0494u);            // -> the view of who paused, 0 no one
-const u32 STATE_IS_READY = ra(0x800C04ACu);          // 0: what MATCH_STATE says has just begun
+const u32 TURNS_PAUSED = ra(0x800C04ACu);            // the pause counts its own (ENG 800A5800), from 1024 back to 512
 const u32 TURNS_SINCE_END = ra(0x800C047Au);         // u16
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the level's rules decide nothing any more
@@ -53,7 +53,7 @@ bool has_ended() { return mem_read32(RULES_ARE_DONE) != 0; }
 
 void go_to(State state) {
     mem_write32(MATCH_STATE, state);
-    mem_write32(STATE_IS_READY, 0);
+    mem_write32(TURNS_PAUSED, 0);
 }
 
 // ---------------------------------------------------------------- pausing
@@ -106,13 +106,13 @@ void run_rules(CPU* c) {
 const u32 VBLANKS = ra(0x80049080u);                 // since the console was switched on
 const u32 MUSIC_BEGAN = ra(0x800BD8D4u);             // the vblank it did, of the music that plays now
 const u32 SONG_IS_CHOSEN = ra(0x800C04A8u);
-const u32 SECONDS_OF_MUSIC = ra(0x8004A658u);        // u16: guessed, another number for each file of songs
+const u32 SECTORS_OF_MUSIC = ra(0x8004A658u);        // s16: how many of the disc a song has, -1: its file's own table says
 constexpr u32 JINGLE_VBLANKS = 200, SONG_VBLANKS = 250;
 
-struct SongFile { u32 name; u16 seconds; };
-const SongFile PLAYER_WON = {ra(0x800C6000u), 202};
-const SongFile PLAYER_LOST = {ra(0x800C6000u), 242};
-const SongFile TEAM_WON = {ra(0x800C6000u), 170};
+struct SongFile { u32 name; u16 sectors; };
+const SongFile PLAYER_WON = {ra(0x8005409Cu), 202};
+const SongFile PLAYER_LOST = {ra(0x800540A4u), 242};
+const SongFile TEAM_WON = {ra(0x800540ACu), 170};
 
 constexpr u32 SONGS_OF_A_KIND = 4, NO_SONG = ~0u;
 
@@ -135,9 +135,17 @@ u32 first_song_of_player() {
     return first_song_of_type(unit_type::number(unit::type(team::units(its_team, place))));
 }
 
-u32 first_song_of_colour(CPU* c, u32 colour) {
-    const u32 ROUTINE_PEOPLE_OF_COLOUR = ra(0x8003EBF0u);
-    return call_game(c, ROUTINE_PEOPLE_OF_COLOUR, colour) * SONGS_OF_A_KIND;
+// (a colour) -> the people that has it, 0 to 7, in the order of their voices and songs
+const u32 ROUTINE_PEOPLE_OF_COLOUR = ra(0x8003EBF0u);
+
+// Port change: the setup has colours for four teams, and the game would take the fifth's from what follows them, the first
+// one's stars. A team the menus did not set up has its colour in its own record (six.cpp)
+u32 colour_of(u32 number) {
+    return number < TEAMS_BY_GAME ? setup::colours(MATCH_SETUP, number) : team::colour(team_at(number));
+}
+
+u32 first_song_of_team(CPU* c, u32 number) {
+    return call_game(c, ROUTINE_PEOPLE_OF_COLOUR, colour_of(number)) * SONGS_OF_A_KIND;
 }
 
 struct Song { const SongFile* file; u32 number; };
@@ -146,19 +154,30 @@ Song choose_song(CPU* c) {
     if (!setup::versus(MATCH_SETUP)) return {is_shown_as_winner(0) ? &PLAYER_WON : &PLAYER_LOST, first_song_of_player()};
     const u32 TEAMS_THAT_SCORE = ra(0x800BE814u);
     for (u32 number = 0; number < mem_read32(TEAMS_THAT_SCORE); number++)
-        if (is_shown_as_winner(number)) return {&TEAM_WON, first_song_of_colour(c, setup::colours(MATCH_SETUP, number))};
+        if (is_shown_as_winner(number)) return {&TEAM_WON, first_song_of_team(c, number)};
     return {nullptr, NO_SONG};
 }
 
-void play_song(CPU* c, const Song& song) {
+// Writes the name of the file at `name`: the language chosen on the first screen, 0 to 2 on the European disc, has an
+// ending of its own. The setup's first value, 5, stands for none: the game then takes what was on the stack for a name,
+// here there is none and no song
+void write_name(CPU* c, u32 name, const SongFile& file) {
     const u32 ROUTINE_FORMAT_TEXT = ra(0x800222ECu); // the C library's sprintf
-    const u32 FORMAT_OF_NAME = ra(0x800C6000u), LANGUAGE = ra(0x8004A9C4u);
-    const u32 LANGUAGE_ENDINGS[] = {ra(0x800C6000u), ra(0x800C6000u), ra(0x800C6000u)};
-    constexpr u32 LAST_BUT_ONE = 30, QUARTER = 64, ROOM_FOR_NAME = 64;
-    const u32 which = std::min(song.number + (random_number(c) & 0xFF) / QUARTER, LAST_BUT_ONE);   // the 32nd is not a song
+    const u32 NAME_AND_ENDING = ra(0x800540B4u), LANGUAGE = ra(0x8004A9C4u);
+    const u32 ENDINGS_OF_NAME[] = {ra(0x800540BCu), ra(0x800540C4u), ra(0x800540D0u)};
+    const u32 language = mem_read32(LANGUAGE);
+    mem_write8(name, 0);
+    if (language < std::size(ENDINGS_OF_NAME))
+        shots::call_game(c, ROUTINE_FORMAT_TEXT, name, NAME_AND_ENDING, file.name, ENDINGS_OF_NAME[language]);
+}
+
+void play_song(CPU* c, const Song& song) {
+    constexpr u32 NOT_A_SONG = 31, QUARTER = 64, ROOM_FOR_NAME = 48;
+    u32 which = song.number + (random_number(c) & 0xFF) / QUARTER;
+    if (which == NOT_A_SONG) which--;
     const StackRoom room(c, ROOM_FOR_NAME);
-    shots::call_game(c, ROUTINE_FORMAT_TEXT, room.address(), FORMAT_OF_NAME, song.file->name, LANGUAGE_ENDINGS[mem_read32(LANGUAGE)]);
-    mem_write16(SECONDS_OF_MUSIC, song.file->seconds);
+    write_name(c, room.address(), *song.file);
+    mem_write16(SECTORS_OF_MUSIC, song.file->sectors);
     call_game(c, ROUTINE_STOP_MUSIC);
     call_game(c, ROUTINE_LOAD_MUSIC, room.address());
     call_game(c, ROUTINE_PLAY_MUSIC, which);
@@ -213,6 +232,10 @@ void leave_when_over(CPU* c) {
 
 // ENG 800A512C (): one turn -> 0
 void match_turn(CPU* c) {
+    // Called from the match loop, rt_call (cpu.cpp) takes a routine for the loop's next step and has it begin: by the return
+    // address, which as in the game is another one while the turn calls its own
+    const u32 INSIDE_THE_TURN = ra(0x800A5244u), match_loop = c->r[31];
+    c->r[31] = INSIDE_THE_TURN;
     mem_write32(TURNS, mem_read32(TURNS) + 1);
     read_pads(c);
     run_rules(c);
@@ -221,5 +244,6 @@ void match_turn(CPU* c) {
     step_end_music(c);
     call_game(c, ROUTINE_SOUNDS);
     leave_when_over(c);
+    c->r[31] = match_loop;
     c->r[2] = 0;
 }
