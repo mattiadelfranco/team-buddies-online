@@ -18,6 +18,7 @@
 //      clock is put back. Every machine does this alike (part of the online protocol, netplay.cpp PROTO).
 // Offline nothing changes: without a session the layout and the clock are left alone and no primitive is left out.
 #include "psx.h"
+#include "snapshot.h"
 #include "region.h"
 #include "hd_front.h"
 #include "platform_common.h"
@@ -259,6 +260,7 @@ void online_series_menus() {
 }
 
 void view_match_step() {
+    const SnapshotFixedPoint fixed_point;   // a snapshot can be taken or put back until this returns (snapshot.h)
     bench_step();
     pad_tape_step();
     sched_battle_step();

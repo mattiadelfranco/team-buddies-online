@@ -10,6 +10,7 @@
 // game sends the slot's command, 00h and the parameters), and what comes back is what the pads answered in the
 // previous long access: the multitap buffers the four replies.
 #include "psx.h"
+#include "snapshot.h"
 
 static u16 s_ctrl, s_mode, s_baud;
 static u32 s_stat = 0x5;          // TX ready 1 + TX finished
@@ -299,4 +300,32 @@ void sio_write(u32 off, u32 v) {
         break;
     case 0xE: s_baud = (u16)v; break;
     }
+}
+
+// snapshot.h: the pad port, with the packet a pad or a multitap is in the middle of answering
+void sio_snap(Snap& s) {
+    s.section("SIO ");
+    s.value(s_ctrl);
+    s.value(s_mode);
+    s.value(s_baud);
+    s.value(s_stat);
+    s.value(s_rx);
+    s.value(s_rx_full);
+    s.value(s_ack_pending);
+    s.value(s_ds);
+    s.value(s_active);
+    s.value(s_pos);
+    s.value(s_cmd);
+    s.value(s_data);
+    s.value(s_param);
+    s.value(s_len);
+    s.value(s_tap_slot);
+    s.value(s_tap_req);
+    s.value(s_tap_access);
+    s.value(s_tap_all);
+    s.value(s_blk_cmd);
+    s.value(s_blk_data);
+    s.value(s_blk_param);
+    s.value(s_blk_len);
+    s.value(s_tap_buf);
 }

@@ -9,6 +9,7 @@
 // told by the step and not by the frame: two builds that run a different number of instructions reach the same step
 // at different frames. The file holds what was pressed and nothing of the game.
 #include "psx.h"
+#include "snapshot.h"
 #include <string>
 #include <vector>
 
@@ -27,6 +28,10 @@ struct Change {
 u32 s_step = 0;         // the rules' steps so far
 u32 s_frames = 0;       // the frames since the last one
 std::string s_battle;   // the words --battle-now had, each after a space
+// where a played file is:
+u32 s_next = 0;              // its first change not yet due
+PadState s_now[PADS];        // what it says each pad is now
+bool s_taken[PADS];          // it has spoken of this pad: the real one is left out from then on
 
 // what a person can press: the motors are the game's to turn, not the file's
 bool same_input(const PadState& a, const PadState& b) {
@@ -82,21 +87,18 @@ std::vector<Change> read_tape(const char* path) {
 // TB_PLAY: the pads become what the file says they were at this step
 void play(const char* path) {
     static const std::vector<Change> tape = read_tape(path);
-    static size_t next = 0;        // the first change not yet due
-    static PadState now[PADS];     // what the file says each pad is now
-    static bool taken[PADS];       // the file has spoken of this pad: the real one is left out from then on
-    for (; next < tape.size(); next++) {
-        const Change& change = tape[next];
+    for (; s_next < tape.size(); s_next++) {
+        const Change& change = tape[s_next];
         const bool due = change.step < s_step || (change.step == s_step && change.frames <= s_frames);
         if (!due) break;
-        now[change.pad] = change.state;
-        taken[change.pad] = true;
+        s_now[change.pad] = change.state;
+        s_taken[change.pad] = true;
     }
     for (int pad = 0; pad < PADS; pad++) {
-        if (!taken[pad]) continue;
+        if (!s_taken[pad]) continue;
         const u8 motor_small = g_pads[pad].motor_small;
         const u8 motor_big = g_pads[pad].motor_big;
-        g_pads[pad] = now[pad];
+        g_pads[pad] = s_now[pad];
         g_pads[pad].motor_small = motor_small;
         g_pads[pad].motor_big = motor_big;
     }
@@ -159,4 +161,14 @@ void pad_tape() {
     if (play_path && *play_path) play(play_path);
     if (record_path && *record_path) record(record_path);
     s_frames++;
+}
+
+// snapshot.h: a battle put back to an earlier step is played from that step of the file again
+void pad_tape_snap(Snap& s) {
+    s.section("TAPE");
+    s.value(s_step);
+    s.value(s_frames);
+    s.value(s_next);
+    s.value(s_now);
+    s.value(s_taken);
 }
