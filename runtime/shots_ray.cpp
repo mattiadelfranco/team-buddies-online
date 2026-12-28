@@ -107,7 +107,7 @@ void show_hurt(CPU* c, u32 one) {
     };
     const u32 first = glow(42, 0x808080, 580, (u32)-1, 1);
     glow(3, 0xA04040, 500, 1, 2);
-    if (first) seen_effect::half_16.set(first, (s16)(256 - (random_number(c) & 511)));
+    if (first) seen_effect::turned.set(first, (s16)(256 - (random_number(c) & 511)));
 }
 
 s32 life_left(u32 one) { return (s16)(thing::life(one) - thing::hurt(one)); }

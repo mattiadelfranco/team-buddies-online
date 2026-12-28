@@ -37,6 +37,8 @@ inline Vector middle_of(u32 the_body) { return shots::vector_at(the_body + body:
 inline Vector angles_of(u32 the_body) { return shots::vector_at(body::angles.at(the_body, 0)); }
 inline bool is_tilted(u32 the_body) { return body::angles(the_body, 0) || body::angles(the_body, 2); }
 s32 radius_of(u32 the_body);               // how far it reaches along the ground
+s16 top_of(u32 the_body);                  // how high its highest place is, up is negative; 0 for a line and without a shape,
+s16 bottom_of(u32 the_body);               // and its lowest: 0 for a line, its middle without a shape
 void make_new(u32 the_body);               // a ball of no size, no one's
 void set_box(CPU* c, u32 box, u32 width, u32 height, u32 depth);
 // v turned as the body's thing is

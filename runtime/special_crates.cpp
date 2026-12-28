@@ -199,7 +199,7 @@ void show_fuse(CPU* c, u32 ball) {
         const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
         const u32 spark = shots::call_game(c, ROUTINE_SHOW_CLOUD, {effect, at, 0, LOOK, SIZE, 3, colour, 0});
         if (!spark) return;
-        seen_effect::byte_19.set(spark, 0);
+        seen_effect::mixing.set(spark, 0);
         seen_effect::half_48.set(spark, 12);
     } else {
         const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
