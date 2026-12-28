@@ -1,14 +1,18 @@
 // scene_things.cpp - the families of things that the port draws from the scene (scene_things.h): a line for each
 #include "scene_things.h"
+#include "scene_crates.h"
 #include "scene_dust.h"
 #include "scene_effects.h"
 #include "scene_items.h"
+#include "scene_mesh_look.h"
 #include "scene_next_crate.h"
 #include "scene_shots.h"
 
 namespace scene {
 
 void add_things(const Scene& scene, Drawing& drawing) {
+    forget_unseen_meshes();
+    add_crates(scene, drawing);
     add_dust(scene, drawing);
     add_items(scene, drawing);
     add_shots(scene, drawing);

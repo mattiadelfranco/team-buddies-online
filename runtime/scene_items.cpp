@@ -116,7 +116,7 @@ void add_items(const Scene& scene, Drawing& drawing) {
             add_power_up(thing.at, solid, watcher, drawing);
             add_what_is_under_power_up(on_ground, place_of(thing.at), halo_of(solid));
         } else {
-            for (const PlacedPart& part : parts_of_item(thing.at, scene.camera)) add_port_model(part, NO_WEAPON, {}, drawing);
+            for (const PlacedPart& part : parts_of_item(thing.at, scene.camera)) add_part(part, NO_WEAPON, drawing);
             const bool lies_there = thing::skeleton(thing.at) && !(item::state(thing.at) & item::IN_AIR);
             if (lies_there) add_halo(on_ground, place_of(thing.at), hex(HALO_OF_WEAPON), HALO_ROUND_WEAPON);
         }

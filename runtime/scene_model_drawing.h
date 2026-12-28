@@ -17,5 +17,7 @@ struct PortModel {
 PortModel port_model_of(const PlacedPart& part, int fired_by);
 // false: there is none, and nothing was added
 bool add_port_model(const PlacedPart& part, int fired_by, const Tint& tint, Drawing& drawing);
+// The port's own model, or else the disc's or the level's shape in the port's look (scene_mesh_look.h)
+void add_part(const PlacedPart& part, int fired_by, Drawing& drawing);
 
 }

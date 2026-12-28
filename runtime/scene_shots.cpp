@@ -165,7 +165,7 @@ void add_shots(const Scene& scene, Drawing& drawing) {
         const bool is_of_set = std::any_of(parts.begin(), parts.end(), [&](const PlacedPart& part) { return port_model_of(part, fired_by).is_of_set; });
         const Solid* const solid = is_of_set ? nullptr : solid_of(thing.at);
         if (solid) add_solid(thing.at, *solid, drawing);
-        else for (const PlacedPart& part : parts) add_port_model(part, fired_by, {}, drawing);
+        else for (const PlacedPart& part : parts) add_part(part, fired_by, drawing);
         add_line(thing.at, watcher, drawing);
     }
 }

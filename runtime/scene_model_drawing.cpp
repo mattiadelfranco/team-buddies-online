@@ -1,6 +1,7 @@
 // scene_model_drawing.cpp - puts the parts of a thing's model in what is drawn of a view (scene_model_drawing.h)
 #include "scene_model_drawing.h"
 #include "hd_world.h"
+#include "scene_mesh_look.h"
 
 namespace scene {
 
@@ -16,6 +17,10 @@ bool add_port_model(const PlacedPart& part, int fired_by, const Tint& tint, Draw
     if (model.number == PortModel::NONE) return false;
     drawing.port_model(part.who, part.place, model.number, tint);
     return true;
+}
+
+void add_part(const PlacedPart& part, int fired_by, Drawing& drawing) {
+    if (!add_port_model(part, fired_by, {}, drawing)) add_mesh(drawing, part, {});
 }
 
 } // namespace scene
