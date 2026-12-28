@@ -738,6 +738,8 @@ REC_API bool team_take_pad(CPU* c);
 REC_API bool team_set_pad(CPU* c);
 REC_API bool team_add_points(CPU* c);
 REC_API bool team_make(CPU* c);
+REC_API bool team_make_all(CPU* c);
+REC_API bool team_give_unit(CPU* c);
 REC_API bool team_add_member(CPU* c);
 REC_API bool team_remove_member(CPU* c);
 REC_API bool team_add_enemy(CPU* c);
