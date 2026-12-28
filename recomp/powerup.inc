@@ -1,9 +1,9 @@
-    // --- power-ups made of effects (runtime/powerup_set.cpp): a battle begins, a unit takes one, has its tick, begins, dies
+    // --- power-ups made of effects (runtime/powerup_set.cpp): a battle begins, a unit takes one, has its tick, begins, dies of
+    // the Armageddon barrel
     {"ENG", 0x80074C60u, nullptr, "powerup_battle();"},
     {"ENG", 0x80060864u, nullptr, "if (powerup_take(c)) c->r[3] = 23u;"},   // 23: past the game's own, only the sparkle
     {"ENG", 0x8005F8E0u, "c->r[2] =", "powerup_tick(c->r[30]); c->r[2] ="},
     {"ENG", 0x8005F110u, nullptr, "powerup_drop(c->r[20]);"},
-    {"ENG", 0x80076D90u, nullptr, "powerup_drop(c->r[18]);"},
     {"GAME", 0x80105000u, "c->r[4] =", "powerup_drop(mem_read32(c->r[17] + 212u)); c->r[4] ="},
     // the numbers: speed, damage taken, a weapon's ticks between shots and after a burst (its unit at +212)
     {"ENG", 0x80054820u, nullptr, "c->r[3] = powerup_speed(c->r[16], c->r[3]);"},
@@ -34,8 +34,6 @@
     {"ENG", 0x80060400u, "mem_read16((c->r[30] + 820u))", "powerup_slot(c->r[30], 70u, 69u)"},
     {"ENG", 0x80060404u, "mem_read16((c->r[30] + 820u))", "powerup_slot(c->r[30], 70u, 69u)"},
     {"ENG", 0x80062A6Cu, "mem_read16((c->r[16] + 820u))", "powerup_slot(c->r[16], 65u)"},
-    {"ENG", 0x80076304u, "mem_read16((c->r[19] + 820u))", "powerup_slot(c->r[19], 68u)"},
-    {"ENG", 0x800784B0u, "mem_read16((c->r[5] + 820u))", "powerup_slot(c->r[5], 75u)"},
     {"ENG", 0x8008BB5Cu, "mem_read16((c->r[5] + 820u))", "powerup_slot(c->r[5], 75u)"},
     {"ENG", 0x8008BCF8u, "mem_read16((c->r[5] + 820u))", "powerup_slot(c->r[5], 75u)"},
     {"GAME", 0x80104F38u, "mem_read16((c->r[6] + 820u))", "powerup_slot(c->r[6], 65u)"},

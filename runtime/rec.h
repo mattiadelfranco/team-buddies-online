@@ -378,6 +378,12 @@ REC_API bool unit_boast_of_death(CPU* c);
 REC_API bool unit_take_powerup(CPU* c);
 REC_API bool unit_begin_powerup(CPU* c);
 REC_API bool unit_end_powerup(CPU* c);
+REC_API bool unit_arrive(CPU* c);
+REC_API bool unit_show_outcome(CPU* c);
+REC_API bool unit_burst(CPU* c);
+REC_API bool unit_fall_step(CPU* c);
+REC_API bool unit_pull(CPU* c);
+REC_API bool unit_any_stop(CPU* c);
 REC_API bool units_colour_tables(CPU* c);
 REC_API bool units_round(CPU* c);
 REC_API bool units_make_all(CPU* c);
@@ -2160,8 +2166,7 @@ REC_API void weapon_set_weapon_end(CPU* c);   // and its end
 REC_API void weapon_set_shot(CPU* c);     // GAME 80107588
 REC_API void weapon_set_thrown(CPU* c);   // GAME 8010BA54
 REC_API void weapon_set_trail(CPU* c);          // GAME 8010BE04
-REC_API void weapon_set_launch_effect(CPU* c);  // ENG 800859BC
-u32 weapon_set_launch_effect_of(u32 number);      // the same for show_launch (effects_show.cpp): -> the shot whose effect it has
+u32 weapon_set_launch_effect_of(u32 number);    // for show_launch (effects_show.cpp): -> the shot whose effect it has
 REC_API void weapon_set_end_effect(CPU* c);     // GAME 8010C83C
 REC_API void weapon_set_toys(CPU* c);        // ENG 80073FE4
 REC_API void weapon_set_names_end(CPU* c);   // the end of ENG 800742E8
