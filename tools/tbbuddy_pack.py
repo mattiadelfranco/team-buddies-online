@@ -72,7 +72,7 @@ def check_picture(name, pictures, of):
         raise ValueError("%s: %s must be a PNG of 256x128, 512x256, 1024x512 or 2048x1024, 8 bits a channel, not interlaced" % (of, name))
 
 
-PIXELS = 16 << 20
+PIXELS = 16 << 20  # of all the pictures together (runtime/buddy_skin.cpp)
 
 
 def check_skins(skins, pictures):

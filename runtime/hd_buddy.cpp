@@ -7,6 +7,7 @@
 // one over the other on the body unrolled. An area is cut once along a grid of flat cells around the body and kept; all
 // kinds, faces and teams that have it share it.
 #include "buddy_pack.h"
+#include "game_records.h"
 #include "hd_buddy.h"
 #include "hd_world.h"
 #include "region.h"
@@ -132,9 +133,11 @@ bool hd_buddies() {
 
 // the online session's player whose team this is (the address of its record), -1: the computer's, or there is no session
 static int player_of(u32 team) {
-    const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228; // the battle's teams
     const int players = buddy_pack_session_players();
-    return players ? online_team_player((int)(((team | 0x80000000u) - TEAMS) / TEAM_SIZE), players) : -1;
+    if (!players) return -1;
+    const u32 first_team = ra(0x800BAC58u); // the battle's teams, one after the other
+    const u32 index = ((team | 0x80000000u) - first_team) / team::SIZE;
+    return online_team_player((int)index, players);
 }
 
 void hd_buddy_unit(u32 u) {
@@ -361,7 +364,8 @@ bool in_every_face(int look, int op) { // the look's clothes and skin, not eyes 
     for (int m = 0; m < MOODS; m++) { const u16 (&p)[2] = PICS[look * MOODS + m]; if (std::find(PIC_OPS + p[0], PIC_OPS + p[0] + p[1], op) == PIC_OPS + p[0] + p[1]) return false; }
     return true;
 }
-const int PICTURES = 256; // of a pack at most: a picture's number here is its pack's times this, and its own
+const int PICTURES = 256;                  // of a pack at most: a picture's number here is its pack's times this, and its own
+const int PACK_BODIES = KIND_PICS * MOODS; // a body for every look and face: a body's number is its pack's times this, and its own
 // a Buddy pack's picture (buddy_skin.h), each of its colours an area
 const std::vector<Paint>& pack_paints(int picture) {
     static std::map<int, std::vector<Paint>>& all = *new std::map<int, std::vector<Paint>>; // never freed, as s_shapes
@@ -408,7 +412,10 @@ const Area& shown(int op, int picture) {
     return o;
 }
 // a body by its number: those of a pack's looks have the pack's, all others share the port's own (BUDDY_PACK_NONE)
-int pic_of(int pack, int look, int mood) { return ((buddy_pack(pack).skins.looks[look].on ? pack : (int)BUDDY_PACK_NONE) * KIND_PICS + look) * MOODS + mood; }
+int pic_of(int pack, int look, int mood) {
+    const bool has_look = buddy_pack(pack).skins.looks[look].on;
+    return (has_look ? pack : (int)BUDDY_PACK_NONE) * PACK_BODIES + look * MOODS + mood;
+}
 // all that a body is painted with, in order. The first covers it all
 const std::vector<Paint>& paints(int number) {
     static std::map<int, std::vector<Paint>>& all = *new std::map<int, std::vector<Paint>>;
@@ -416,7 +423,7 @@ const std::vector<Paint>& paints(int number) {
     std::vector<Paint>& o = it->second;
     if (!made) return o;
     static_assert(MOODS == BUDDY_MOODS && KIND_PICS <= BUDDY_LOOKS && F_CALM_BLINK + 4 == MOODS, "buddy_skin.h, and the faces with shut eyes last");
-    const int pack = number / (KIND_PICS * MOODS), pic = number % (KIND_PICS * MOODS);
+    const int pack = number / PACK_BODIES, pic = number % PACK_BODIES;
     const BuddySkin& skin = buddy_pack(pack).skins.looks[pic / MOODS];
     auto picture = [pack](int k) { return k < 0 ? -1 : pack * PICTURES + k; };
     const int mood = pic % MOODS;
@@ -429,7 +436,11 @@ const std::vector<Paint>& paints(int number) {
     if (skin.on) for (int p : {picture(skin.picture), picture(face)}) if (p >= 0) o.insert(o.end(), pack_paints(p).begin(), pack_paints(p).end());
     return o;
 }
-int worn_look(const HdBuddy& b) { const BuddySkin& s = buddy_pack(b.pack).skins.looks[b.look]; return s.on && s.worn != BuddySkin::OWN ? s.worn : b.look; }
+// the look whose hat and things it wears: its skin may ask for another kind's
+int worn_look(const HdBuddy& b) {
+    const BuddySkin& skin = buddy_pack(b.pack).skins.looks[b.look];
+    return skin.on && skin.worn != BuddySkin::OWN ? skin.worn : b.look;
+}
 
 // ---------------------------------------------------------------- things worn, hands, feet: flat faces
 struct Thing { u32 colour; float low; std::vector<V3> v, out; std::vector<std::array<int, 3>> t; std::vector<V3> n; u16 ink, seen, back; bool on = false; }; // on: it lies on the one before it. ink: where its corners begin among its Things'; seen, back: its triangles', three each
@@ -829,12 +840,12 @@ static HdBodyShape make_shape(int pic) { // what put_body() reads, in its order
     return o;
 }
 
-static HdBodyShape* s_shapes[BUDDY_PACKS]; // never freed: the thread may still be at it when the program ends
+static HdBodyShape* s_shapes[BUDDY_PACKS]; // PACK_BODIES of them for each pack that is seen; never freed: the thread may still be at it when the program ends
 const HdBodyShape& hd_buddy_shape(int pic) {
     ahead_done();
-    HdBodyShape*& of = s_shapes[pic / (KIND_PICS * MOODS)];
-    if (!of) of = new HdBodyShape[KIND_PICS * MOODS];
-    HdBodyShape& s = of[pic % (KIND_PICS * MOODS)];
+    HdBodyShape*& pack_shapes = s_shapes[pic / PACK_BODIES];
+    if (!pack_shapes) pack_shapes = new HdBodyShape[PACK_BODIES];
+    HdBodyShape& s = pack_shapes[pic % PACK_BODIES];
     if (s.points.empty()) s = make_shape(pic);
     return s;
 }
@@ -842,9 +853,13 @@ void hd_buddy_ahead() {
     static bool begun;
     if (begun) return;
     begun = true;
-    for (int k : {BUDDY_PACK_OWN, BUDDY_PACK_NONE}) if (!s_shapes[k]) s_shapes[k] = new HdBodyShape[KIND_PICS * MOODS];
+    // only this machine's own: the others' packs come later, and their bodies are made when they are first seen
+    for (int pack : {BUDDY_PACK_OWN, BUDDY_PACK_NONE}) if (!s_shapes[pack]) s_shapes[pack] = new HdBodyShape[PACK_BODIES];
     s_ahead = std::async(std::launch::async, [] {
-        for (int i = 0; i < KIND_PICS * MOODS; i++) { const int pic = pic_of(BUDDY_PACK_OWN, i / MOODS, i % MOODS); s_shapes[pic / (KIND_PICS * MOODS)][i] = make_shape(pic); }
+        for (int body = 0; body < PACK_BODIES; body++) {
+            const int pic = pic_of(BUDDY_PACK_OWN, body / MOODS, body % MOODS);
+            s_shapes[pic / PACK_BODIES][body] = make_shape(pic);
+        }
     });
 }
 
