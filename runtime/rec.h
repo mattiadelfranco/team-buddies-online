@@ -421,6 +421,11 @@ REC_API u32 figures_at();
 REC_API u32 animal_places();   // GAME 800E3400, the same
 REC_API u32 animals_at();
 REC_API u32 animals_now();     // how many places this battle has
+const u32 CRATE_UNITS = PORT_RAM + 0x80000, CRATE_COUNT = 200;
+REC_API u32 crate_places();    // GAME 800E449C: how many crates this battle can have on the map, 45 or CRATE_COUNT
+REC_API u32 crates_at();       // where they are, 240 bytes each
+REC_API u32 crates_most();     // how many places there are
+REC_API u32 crates_dropped_most();   // with so many on the map none drops from the sky, 40 in the game
 REC_API u32 unit_return_places();
 REC_API u32 unit_returns_at();
 REC_API void link_places();    // ENG 80074BC4: the game has just laid out its own
