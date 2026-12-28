@@ -617,6 +617,16 @@ REC_API u32 name_within(CPU* c);
 REC_API void body_make_single(CPU* c);
 REC_API void bodies_follow(CPU* c);
 REC_API void bodies_follow_turned(CPU* c);
+REC_API u32 ball_and_ball(CPU* c);
+REC_API u32 ball_and_pillar(CPU* c);
+REC_API u32 ball_and_box(CPU* c);
+REC_API u32 ball_and_line(CPU* c);
+REC_API u32 pillar_and_pillar(CPU* c);
+REC_API u32 pillar_and_box(CPU* c);
+REC_API u32 pillar_and_line(CPU* c);
+REC_API u32 line_and_box(CPU* c);
+REC_API u32 box_and_box(CPU* c);
+REC_API u32 line_meets_body(CPU* c);
 }
 
 // OURS_RULES: the step of a battle's rules and who has won
