@@ -1,19 +1,13 @@
-// scene_shadow.h - the round shadow that lies on the ground under a thing, the same for all things
+// scene_shadow.h - the soft round shadow under something that is off the ground, or that moves
 #pragma once
-#include "scene.h"
-#include "scene_drawing.h"
-#include "shots.h"
+#include "effect_shapes.h"
+#include "scene_place.h"
 
 namespace scene {
 
-enum class Shade {
-    FULL,                                      // paler the higher the thing is over the ground, and none from some way up
-    FAINT                                      // as pale at any height: of a thing that the one the view is of cannot see
-};
-
-// `at`: where the thing is. width: of the game's own picture of the shadow, 0 it has none
-struct Shadow { shots::Vector at; float width; Shade shade = Shade::FULL; };
-
-void add_shadow(const Scene& scene, Drawing& drawing, const Who& who, const Shadow& shadow);
+// size: of the game's own picture of a shadow for it (ENG 8008EDC0), in its units. Nothing is drawn of one that is too high up
+void add_shadow(const Who& who, const shots::Vector& place, float size, const effect_shapes::Watcher& watcher, Drawing& drawing);
+// On the ground round a place, as far as that to each side of it along x and z
+void add_shade(effect_shapes::Shapes& shapes, effect_shapes::V3 at, float along_x, float along_z);
 
 }

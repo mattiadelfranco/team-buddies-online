@@ -18,7 +18,6 @@ const u32 MOST_POINTS = 1u << 20;      // a record's size stops it long before; 
 const u32 MOST_PICTURE_SIDE = 2048;    // pixels
 const float MOST_REACH = 1e6f;         // a model's own units: far beyond the largest map
 const u32 POINTS_OF_SHORT_CORNERS = 65536; // up to so many points a corner names its point with two bytes, else with four
-const u8 OUTLINE_COLOUR[3] = {14, 13, 13};
 
 // The record as it lies in the file, little-endian, without gaps
 struct Header {
@@ -101,53 +100,6 @@ Vec place_of(const Header& h, const Point& p) {
 }
 Vec normal_of(const Point& p) { return unit({(float)p.normal[0], (float)p.normal[1], (float)p.normal[2]}); }
 
-// The outline is the model's far side, grown and black (hd_kept.h). All faces that meet at a place must move it the same way,
-// also where the picture or the light has a seam and the record has several points there: so the places are joined first.
-void add_outline(const Model& model, HdSolid& solid) {
-    std::map<std::array<u16, 3>, u32> joined;    // a place, and its number among the outline's points
-    std::vector<u32> number(model.points.size());
-    std::vector<Vec> places, way;
-    for (size_t i = 0; i < model.points.size(); i++) {
-        const Point& p = model.points[i];
-        const auto [found, fresh] = joined.insert({{p.at[0], p.at[1], p.at[2]}, (u32)places.size()});
-        if (fresh) places.push_back(place_of(model.header, p));
-        number[i] = found->second;
-    }
-    way.assign(places.size(), {0, 0, 0});
-
-    // each face counts by its angle there: a square of two triangles counts as one
-    std::vector<Vec> facing(model.corners.size() / 3);
-    std::vector<float> angle(model.corners.size(), 0), angles(places.size(), 0);
-    for (size_t face = 0; face < facing.size(); face++) {
-        const u32* c = &model.corners[face * 3];
-        const Vec at[3] = {places[number[c[0]]], places[number[c[1]]], places[number[c[2]]]};
-        facing[face] = unit(cross(at[1] - at[0], at[2] - at[0]));
-        for (int k = 0; k < 3; k++) {
-            const Vec one = unit(at[(k + 1) % 3] - at[k]), other = unit(at[(k + 2) % 3] - at[k]);
-            const float here = std::acos(std::clamp(dot(one, other), -1.f, 1.f));
-            angle[face * 3 + (size_t)k] = here;
-            angles[number[c[k]]] += here;
-            way[number[c[k]]] = way[number[c[k]]] + facing[face] * here;
-        }
-    }
-    for (Vec& w : way) w = unit(w);
-
-    // at an edge the way is longer, so that the line is as thick there as along a face
-    std::vector<float> straight(places.size(), 0);
-    for (size_t k = 0; k < model.corners.size(); k++) {
-        const u32 place = number[model.corners[k]];
-        straight[place] += angle[k] * dot(facing[k / 3], way[place]);
-    }
-    const u32 first = (u32)solid.points.size();
-    for (size_t i = 0; i < places.size(); i++) {
-        const float longer = 1 / std::max(angles[i] > 0 ? straight[i] / angles[i] : 1, 0.5f); // solid_point() takes a way of up to 2
-        const Vec grown = way[i] * longer;
-        solid.points.push_back(solid_point({places[i].x, places[i].y, places[i].z}, {0, 0, 0}, {grown.x, grown.y, grown.z}, OUTLINE_COLOUR, 1, SOLID_INK));
-    }
-    for (u32 corner : model.corners) solid.order.push_back(first + number[corner]);
-    solid.outline = (u32)solid.order.size();
-}
-
 void add_faces(const Model& model, HdSolid& solid) {
     const Header& h = model.header;
     const u32 first = (u32)solid.points.size();
@@ -173,6 +125,74 @@ void wind_by_normals(Model& model) {
 
 } // namespace
 
+// The line is the far side of the shape grown a little. Where the shape is open - a trunk has nothing under it - there is no
+// far side, so for the line it is closed: a face from the middle of the hole to each of its edges
+static void close_holes(std::vector<Vec>& places, std::vector<u32>& corners) {
+    std::map<std::pair<u32, u32>, int> edges;        // from a place to the next around a face
+    for (size_t k = 0; k < corners.size(); k++) edges[{corners[k], corners[k / 3 * 3 + (k + 1) % 3]}]++;
+    std::map<u32, u32> open;                         // the edges with no face on their other side, by where they begin
+    for (const auto& [edge, count] : edges)
+        if (edge.first != edge.second && !edges.count({edge.second, edge.first})) open[edge.first] = edge.second;
+    while (!open.empty()) {
+        std::vector<u32> rim;
+        for (auto next = open.begin(); next != open.end(); next = open.find(rim.back())) {
+            if (rim.empty()) rim.push_back(next->first);
+            rim.push_back(next->second);
+            open.erase(next);
+        }
+        if (rim.size() < 4 || rim.front() != rim.back()) continue; // a lone flat face, or edges that do not go all around
+        Vec middle = {0, 0, 0};
+        for (size_t i = 1; i < rim.size(); i++) middle = middle + places[rim[i]];
+        places.push_back(middle * (1 / (float)(rim.size() - 1)));
+        for (size_t i = 1; i < rim.size(); i++) corners.insert(corners.end(), {rim[i], rim[i - 1], (u32)places.size() - 1});
+    }
+}
+
+// All faces that meet at a place must move it the same way, also where the picture or the light has a seam: so the places are
+// joined first
+void hd_textured_outline(HdSolid& solid, const std::vector<std::array<float, 3>>& corners, const std::array<u8, 3>& colour) {
+    std::map<std::array<float, 3>, u32> joined;  // a place, and its number among the outline's points
+    std::vector<u32> number;
+    std::vector<Vec> places;
+    for (const std::array<float, 3>& corner : corners) {
+        const auto [found, fresh] = joined.insert({corner, (u32)places.size()});
+        if (fresh) places.push_back({corner[0], corner[1], corner[2]});
+        number.push_back(found->second);
+    }
+    close_holes(places, number);
+    std::vector<Vec> way(places.size(), {0, 0, 0});
+
+    // each face counts by its angle there: a square of two triangles counts as one
+    std::vector<Vec> facing(number.size() / 3);
+    std::vector<float> angle(number.size(), 0), angles(places.size(), 0);
+    for (size_t face = 0; face < facing.size(); face++) {
+        const u32* c = &number[face * 3];
+        const Vec at[3] = {places[c[0]], places[c[1]], places[c[2]]};
+        facing[face] = unit(cross(at[1] - at[0], at[2] - at[0]));
+        for (int k = 0; k < 3; k++) {
+            const Vec one = unit(at[(k + 1) % 3] - at[k]), other = unit(at[(k + 2) % 3] - at[k]);
+            const float here = std::acos(std::clamp(dot(one, other), -1.f, 1.f));
+            angle[face * 3 + (size_t)k] = here;
+            angles[c[k]] += here;
+            way[c[k]] = way[c[k]] + facing[face] * here;
+        }
+    }
+    for (Vec& w : way) w = unit(w);
+
+    // at an edge the way is longer, so that the line is as thick there as along a face
+    std::vector<float> straight(places.size(), 0);
+    for (size_t k = 0; k < number.size(); k++) straight[number[k]] += angle[k] * dot(facing[k / 3], way[number[k]]);
+    const u32 before = (u32)solid.points.size();
+    const u8 rgb[3] = {colour[0], colour[1], colour[2]};
+    for (size_t i = 0; i < places.size(); i++) {
+        const float longer = 1 / std::max(angles[i] > 0 ? straight[i] / angles[i] : 1, 0.5f); // solid_point() takes a way of up to 2
+        const Vec grown = way[i] * longer;
+        solid.points.push_back(solid_point({places[i].x, places[i].y, places[i].z}, {0, 0, 0}, {grown.x, grown.y, grown.z}, rgb, 1, SOLID_INK));
+    }
+    for (const u32 place : number) solid.order.push_back(before + place);
+    solid.outline = (u32)solid.order.size();
+}
+
 bool hd_textured_read(const std::vector<u8>& record, HdSolid& solid, std::string& why) {
     Model model;
     if (!parse(record, model, why)) return false;
@@ -187,7 +207,14 @@ bool hd_textured_read(const std::vector<u8>& record, HdSolid& solid, std::string
     wind_by_normals(model);
     solid = {};
     solid.picture = picture;
-    if (model.header.flags & FLAG_OUTLINE) add_outline(model, solid);
+    if (model.header.flags & FLAG_OUTLINE) {
+        std::vector<std::array<float, 3>> corners;
+        for (u32 corner : model.corners) {
+            const Vec at = place_of(model.header, model.points[corner]);
+            corners.push_back({at.x, at.y, at.z});
+        }
+        hd_textured_outline(solid, corners);
+    }
     add_faces(model, solid);
     solid.versions.push_back({0, solid.outline, solid.outline, (u32)solid.order.size() - solid.outline, 0});
     solid.done();

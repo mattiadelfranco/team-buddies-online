@@ -1,6 +1,7 @@
 // scene_drawing.cpp - draws what was gathered of a view (scene_drawing.h)
 #include "scene_drawing.h"
 #include "hd_order.h"
+#include "hd_solid.h"
 #include "hd_textured.h"
 #include "hd_world.h"
 #include <algorithm>
@@ -63,19 +64,39 @@ HdBodySeen seen_by(const Eye& eye, const SceneCamera& camera, const Place& place
     return seen;
 }
 
+// Where the camera is, by the axes of what it sees; false: it sees that squeezed flat, and there is no such place
+bool camera_place(const HdBodySeen& seen, double (&place)[AXES]) {
+    const auto& m = seen.m;
+    const auto minor = [&](u32 row, u32 column) {   // the four numbers in neither, signed
+        const u32 a = (row + 1) % AXES, b = (row + 2) % AXES, c = (column + 1) % AXES, d = (column + 2) % AXES;
+        return (double)m[a][c] * m[b][d] - (double)m[a][d] * m[b][c];
+    };
+    const double volume = m[0][0] * minor(0, 0) + m[0][1] * minor(0, 1) + m[0][2] * minor(0, 2);
+    if (std::fabs(volume) < SMALLEST) return false;
+    for (u32 axis = 0; axis < AXES; axis++) {
+        place[axis] = 0;
+        for (u32 row = 0; row < AXES; row++) place[axis] -= minor(row, axis) / volume * m[row][MOVE];
+    }
+    return true;
+}
+
+double length_of(const Place& place, u32 axis) { return std::hypot(place.m[0][axis], place.m[1][axis], place.m[2][axis]); }
+
 u32 number_of(const Who& who) { return who.at ? who.at ^ (who.part + 1) << 2 : 0; }
 
 // ---------------------------------------------------------------- triangles
 // As the camera's matrix gives a corner: x and y times the distance, and the distance; and what goes along with it, colour first
-struct Seen { double x, y, ahead; double with[5]; };
-constexpr u32 U = 3, V = 4;                      // in `with`, behind the colour's three
+struct Seen { double x, y, ahead; double with[8]; };
+constexpr u32 U = 3, V = 4, PLACE = 5;           // in `with`, behind the colour's three. PLACE: where it is in the world, three
 
 Seen seen_at(const SceneCamera& camera, const float (&place)[AXES]) {
     const auto along = [&](u32 row) {
         const double (&m)[AXES + 1] = camera.m[row];
         return m[0] * place[0] + m[1] * place[1] + m[2] * place[2] + m[MOVE];
     };
-    return {along(0), along(1), along(2), {}};
+    Seen seen = {along(0), along(1), along(2), {}};
+    std::copy(std::begin(place), std::end(place), seen.with + PLACE);
+    return seen;
 }
 Seen seen_by(const SceneCamera& camera, const Corner& corner) {
     Seen seen = seen_at(camera, corner.at);
@@ -119,6 +140,16 @@ u8 whole(double number) { return (u8)(number + 0.5); }
 
 HdVertex plain_vertex(const Seen& seen) {
     return {(float)(seen.x / seen.ahead), (float)(seen.y / seen.ahead), (float)seen.ahead, whole(seen.with[0]), whole(seen.with[1]), whole(seen.with[2])};
+}
+
+// The same corner as the camera of a frame before saw it; one that was behind that camera is taken to have been where it is now
+HdVertex plain_vertex_before(const SceneCamera& before, const Seen& now) {
+    float place[AXES];
+    std::copy_n(now.with + PLACE, AXES, place);
+    Seen then = seen_at(before, place);
+    if (then.ahead * ONE < NEAREST) return plain_vertex(now);
+    std::copy_n(now.with, PLACE, then.with);
+    return plain_vertex(then);
 }
 
 Vertex pictured_vertex(const Seen& seen, float ox, float oy) {
@@ -332,6 +363,27 @@ void Drawing::show_port_models(float ox, float oy, const GpuDrawState& state) co
     }
 }
 
+void Drawing::show_power_ups(float ox, float oy, const GpuDrawState& state) const {
+    const Eye eye = eye_of(camera_);
+    const double* down = eye.m[1];
+    const double down_length = std::sqrt(down[0] * down[0] + down[1] * down[1] + down[2] * down[2]);
+    static HdShown shown;                        // kept for its memory only
+    for (const PowerUp& one : power_ups_) {
+        HdBodySeen seen = seen_by(eye, camera_, one.place);
+        double from[AXES];
+        if (!camera_place(seen, from)) continue;
+        // Their line is as wide as those drawn on the picture, whose lines the camera squeezes
+        const float line = hd_ink() * (float)gpu_display().h / 240;
+        const double wide = line * std::max(seen.m[2][MOVE], NEAREST) / (camera_.reach * down_length), size = length_of(one.place, 0);
+        seen.row[3] = (float)(wide / size);
+        shown.clear();
+        if (!hd::solid_show(hd::power_up(one.which), seen, {(float)from[0], (float)from[1], (float)from[2]}, shown)) continue;
+        shown.who = number_of(one.who);
+        g_renderer->hd_shown(shown, ox, oy, state);
+        if (g_interp_on) interp_rec_shown(shown, ox, oy, state);
+    }
+}
+
 void Drawing::show_buddies(float ox, float oy, const GpuDrawState& state) const {
     const Eye eye = eye_of(camera_);
     GpuDrawState as_one = state;
@@ -358,6 +410,7 @@ void Drawing::show_all_solid(float ox, float oy, const GpuDrawState& state) cons
     deep.hd_thing = 0;                           // each is a thing of its own
     show_solids(camera_, false, ox, oy, deep);
     show_port_models(ox, oy, deep);
+    show_power_ups(ox, oy, deep);
     show_buddies(ox, oy, deep);
     for (const Pictured& one : solid_pictured_) show_pictured(one, ox, oy, deep);
 }
@@ -372,11 +425,15 @@ void Drawing::show_whole(const Drawing& whole, float ox, float oy, const GpuDraw
     veil(false);
 }
 
-void Drawing::show_triangles(const Triangles& triangles, float ox, float oy, const GpuDrawState& state) const {
-    static std::vector<HdVertex> shown;          // kept for its memory only
+void Drawing::show_triangles(const Triangles& triangles, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
+    static std::vector<HdVertex> shown, was;     // kept for their memory only
     shown.clear();
-    each_seen(camera_, triangles.corners, [](const Seen& a, const Seen& b, const Seen& c) {
-        for (const Seen* corner : {&a, &b, &c}) shown.push_back(plain_vertex(*corner));
+    was.clear();
+    each_seen(camera_, triangles.corners, [&](const Seen& a, const Seen& b, const Seen& c) {
+        for (const Seen* corner : {&a, &b, &c}) {
+            shown.push_back(plain_vertex(*corner));
+            if (before) was.push_back(plain_vertex_before(*before, *corner));
+        }
     });
     if (shown.empty()) return;
     const Blend blend = triangles.blend;
@@ -386,7 +443,7 @@ void Drawing::show_triangles(const Triangles& triangles, float ox, float oy, con
     const bool is_mixed = blend == Blend::ADDED || blend == Blend::TAKEN_AWAY;
     const float over = blend == Blend::COVERS ? triangles.share : blend == Blend::TIMES ? -1.f : 0;   // as Renderer::hd_model takes it
     g_renderer->hd_model(shown.data(), (int)shown.size(), ox, oy, mixed, is_mixed, over);
-    if (g_interp_on) interp_rec_model(shown, ox, oy, mixed, is_mixed, over);
+    if (g_interp_on) interp_rec_model(shown, ox, oy, mixed, is_mixed, over, before ? was.data() : nullptr);
 }
 
 void Drawing::show_pictured(const Pictured& pictured, float ox, float oy, const GpuDrawState& state) const {
@@ -402,8 +459,8 @@ void Drawing::show_pictured(const Pictured& pictured, float ox, float oy, const 
     });
 }
 
-void Drawing::show_loose(const Loose& one, float ox, float oy, const GpuDrawState& state) const {
-    if (const Triangles* triangles = std::get_if<Triangles>(&one.what)) show_triangles(*triangles, ox, oy, state);
+void Drawing::show_loose(const Loose& one, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
+    if (const Triangles* triangles = std::get_if<Triangles>(&one.what)) show_triangles(*triangles, before, ox, oy, state);
     else if (const Pictured* pictured = std::get_if<Pictured>(&one.what)) show_pictured(*pictured, ox, oy, state);
     else show_whole(*std::get<Whole>(one.what), ox, oy, state);
 }
@@ -423,11 +480,11 @@ void Drawing::pictured(const Who& who, const float (&middle)[3], Pictured pictur
     else solid_pictured_.push_back(std::move(pictured));
 }
 
-void Drawing::show_on_ground(float ox, float oy, const GpuDrawState& state) const {
+void Drawing::show_on_ground(const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
     GpuDrawState deep = state;
     deep.hd_deep = DEEP_SEEN;
     deep.hd_thing = DEEP_ON_GROUND;               // a hill before it hides it
-    for (const Loose& one : on_ground_) show_loose(one, ox, oy, deep);
+    for (const Loose& one : on_ground_) show_loose(one, before, ox, oy, deep);
 }
 
 void Drawing::show(float ox, float oy, const GpuDrawState& state) const {
@@ -439,7 +496,7 @@ void Drawing::show(float ox, float oy, const GpuDrawState& state) const {
     std::vector<const Loose*> far_first;
     for (const Loose& one : see_through_) far_first.push_back(&one);
     std::stable_sort(far_first.begin(), far_first.end(), [](const Loose* one, const Loose* other) { return one->ahead > other->ahead; });
-    for (const Loose* one : far_first) show_loose(*one, ox, oy, deep);
+    for (const Loose* one : far_first) show_loose(*one, nullptr, ox, oy, deep);
 }
 
 void Drawing::show_still(const SceneCamera& between, float ox, float oy, const GpuDrawState& state) const {

@@ -65,6 +65,9 @@ public:
     void port_model(const Who& who, const Place& place, int number, const Tint& tint) { port_models_.push_back({who, place, number, tint}); }
     // It hides what is behind it
     void buddy(Buddy buddy) { buddies_.push_back(std::move(buddy)); }
+    // One of the solids of the power-ups and of what flies (hd_solid.h: power_up): its place takes it from its own axes, where it is 2
+    // high and up is more; it hides what is behind it
+    void power_up(const Who& who, const Place& place, int which) { power_ups_.push_back({who, place, which}); }
     // What lies on the ground, a shadow or a mark: over the ground and what was laid there before it, under all that stands
     // Its triangles are cut along the squares and their folds (scene::Square): the ground hides what of them dips under it, as a hill
     // before them does
@@ -79,12 +82,14 @@ public:
     void pictured(const Who& who, const float (&middle)[3], Pictured pictured);
 
     // ox, oy: the view's place in video memory. First what lies on the ground, once that is drawn; then all the rest
-    void show_on_ground(float ox, float oy, const GpuDrawState& state) const;
+    // before: this view's camera a frame before, null: not known. By it what lies on the ground moves with it in the frames in between
+    void show_on_ground(const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
     void show(float ox, float oy, const GpuDrawState& state) const;
     // For the frames in between: only what does not move, as a camera on its way to the view's sees it
     void show_still(const SceneCamera& between, float ox, float oy, const GpuDrawState& state) const;
 private:
     struct Solid { Who who; Place place; const HdSolid* model; };
+    struct PowerUp { Who who; Place place; int which; };
     using Whole = std::shared_ptr<const Drawing>;
     struct Loose { Who who; double ahead; std::variant<Triangles, Pictured, Whole> what; };   // ahead: how far before the camera
 
@@ -93,16 +98,18 @@ private:
     void show_all_solid(float ox, float oy, const GpuDrawState& state) const;
     void show_solids(const SceneCamera& camera, bool only_still, float ox, float oy, const GpuDrawState& state) const;
     void show_port_models(float ox, float oy, const GpuDrawState& state) const;
+    void show_power_ups(float ox, float oy, const GpuDrawState& state) const;
     void show_buddies(float ox, float oy, const GpuDrawState& state) const;
     void show_whole(const Drawing& whole, float ox, float oy, const GpuDrawState& state) const;
-    void show_loose(const Loose& one, float ox, float oy, const GpuDrawState& state) const;
-    void show_triangles(const Triangles& triangles, float ox, float oy, const GpuDrawState& state) const;
+    void show_loose(const Loose& one, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
+    void show_triangles(const Triangles& triangles, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
     void show_pictured(const Pictured& pictured, float ox, float oy, const GpuDrawState& state) const;
 
     SceneCamera camera_;
     std::vector<Solid> solids_;
     std::vector<PortModel> port_models_;
     std::vector<Buddy> buddies_;
+    std::vector<PowerUp> power_ups_;
     std::vector<Loose> on_ground_, see_through_;
     std::vector<Pictured> solid_pictured_;
 };

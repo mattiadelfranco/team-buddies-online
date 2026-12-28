@@ -1,84 +1,90 @@
-// scene_shadow.cpp - the shadow under a thing (scene_shadow.h). How dark it is the game says in ENG 8008EDC0; its soft round
-// look and its place, a little away from the light, are the port's.
+// scene_shadow.cpp - soft round shadows on the ground (scene_shadow.h)
 #include "scene_shadow.h"
-#include "hd_squares.h"
-#include "view_camera.h"
-#include <algorithm>
+#include "shots.h"
 #include <cmath>
-#include <iterator>
+#include <functional>
 
 namespace scene {
 namespace {
 
-// How dark it is, of all it can be
-float darkness(const shots::Vector& at, s32 ground, Shade shade) {
-    constexpr s32 DARKEST = 40, FAINT = 12, FADES_FROM = 200, UP_FOR_ONE_LESS = 64;
-    if (shade == Shade::FAINT) return (float)FAINT / DARKEST;
-    const s32 up = ground - at.y;
-    if (up < 0) return 0;
-    const s32 lost = up > FADES_FROM ? (up - FADES_FROM) / UP_FOR_ONE_LESS : 0;
-    return (float)std::max(DARKEST - lost, 0) / DARKEST;
+using effect_shapes::Rgb, effect_shapes::Shapes, effect_shapes::V3, effect_shapes::Watcher;
+
+// A disc whose every corner lies on the ground. `spot`: where the corner is that far from the middle, 1 at the edge, on one of
+// its rays
+void add_disc(Shapes& shapes, const std::function<V3(float far_, float angle)>& spot) {
+    constexpr Rgb TAKEN_AWAY = {52, 58, 40};       // of what is there, where it is darkest
+    constexpr float ABOVE = 3;                     // it lies that high over the ground
+    constexpr int SIDES = 24;
+    constexpr struct { float far_, dark; } RINGS[] = {{0, 1}, {.16f, 1}, {.62f, .655f}, {1, 0}};
+    const auto corner = [&](size_t ring, int side) {
+        const V3 at = spot(RINGS[ring].far_, (float)(side % SIDES) * effect_shapes::TAU / SIDES);
+        return V3{at.x, effect_shapes::ground_under(at.x, at.z) + ABOVE, at.z};
+    };
+    const auto colour = [&](size_t ring) { const float dark = RINGS[ring].dark; return Rgb{TAKEN_AWAY.r * dark, TAKEN_AWAY.g * dark, TAKEN_AWAY.b * dark}; };
+    shapes.begin(Blend::TAKEN_AWAY);
+    for (size_t ring = 0; ring + 1 < std::size(RINGS); ring++) {
+        for (int side = 0; side < SIDES; side++) {
+            const V3 in = corner(ring, side), in_next = corner(ring, side + 1), out = corner(ring + 1, side), out_next = corner(ring + 1, side + 1);
+            shapes.add(in, colour(ring), out, colour(ring + 1), out_next, colour(ring + 1));
+            if (ring) shapes.add(in, colour(ring), out_next, colour(ring + 1), in_next, colour(ring));
+        }
+    }
 }
 
-s32 ground_under(float x, float z) {
-    const s32 half_width = (s32)MAP_HX, half_depth = (s32)MAP_HZ;
-    return view_ours::height_under({std::clamp((s32)std::lround(x), -half_width, half_width - 1), 0,
-                                    std::clamp((s32)std::lround(z), -half_depth, half_depth - 1)});
+// The game takes so much from what is under a shadow, less the higher the thing is, down to nothing
+bool is_too_high(float height) {
+    constexpr float DARKEST = 40, FULL_UP_TO = 200, ONE_LESS_EVERY = 64;
+    return height < 0 || DARKEST - (height - FULL_UP_TO) / ONE_LESS_EVERY < 0;
 }
 
-// Rings around the middle, each a share of the way out, and how dark the shadow is there
-struct Ring { float out, dark; };
-constexpr Ring RINGS[] = {{0, 1}, {0.16f, 1}, {0.62f, 0.655f}, {1, 0}};
-constexpr u32 SIDES = 24;
-
-struct OnLevel { float x, z; };
-
-// The game's shadow is a flat picture that faces the camera, half as high as it is wide. On the ground that is a round as wide,
-// and as deep as it has to be to look half as high from there
-struct Round { float x, z, radius, depth; OnLevel away, across; float dark; };
-
-Round round_seen(const Scene& scene, float x, float z, float height, float radius) {
-    constexpr float HIGH = 0.5f, DEEPEST = 2;    // of its radius; seen from low down it would have no end
-    const HdWorldPlace eye = hd_eye_of(scene.camera);
-    const float to_x = x - (float)eye.x, to_y = height - (float)eye.y, to_z = z - (float)eye.z;
-    const float along = std::max(std::hypot(to_x, to_z), 1.f), down = std::max(to_y, 0.f) / std::hypot(along, to_y);
-    const OnLevel away = {to_x / along, to_z / along};
-    return {x, z, radius, radius * HIGH / std::max(down, HIGH / DEEPEST), away, {away.z, -away.x}, 0};
-}
-
-Corner corner_of(const Round& round, const Ring& ring, u32 side) {
-    constexpr float TURN = 6.2831853f;
-    constexpr float TAKEN[] = {52, 58, 40};      // of red, green and blue, where it is darkest
-    const float angle = TURN * (float)(side % SIDES) / SIDES;
-    const float across = round.radius * ring.out * std::cos(angle), away = round.depth * ring.out * std::sin(angle);
-    const float x = round.x + across * round.across.x + away * round.away.x, z = round.z + across * round.across.z + away * round.away.z;
-    Corner corner = {{x, (float)ground_under(x, z), z}, {}};
-    for (u32 i = 0; i < std::size(TAKEN); i++) corner.rgb[i] = (u8)(TAKEN[i] * round.dark * ring.dark);
-    return corner;
+// Where the line of sight from the eye through a point reaches the ground, whose height is known only under a place. It is looked
+// for by how high the line is over the ground at the last two places tried, as if the ground between them were one slope;
+// `height`: a first guess of the ground's
+V3 on_ground_behind(V3 point, V3 eye, float height) {
+    constexpr int TIMES = 4;
+    constexpr float CLOSE = 1;                     // no one sees less
+    const V3 line = point - eye;
+    const auto at_height = [&](float y) { return (y - eye.y) / line.y; };          // how far along the line, 1 at the point
+    const auto place = [&](float along) { return eye + line * along; };
+    const auto ground = [&](float along) { return effect_shapes::ground_under(place(along).x, place(along).z); };
+    float before = at_height(height), over_before = height - ground(before);
+    float now = at_height(ground(before));
+    for (int time = 0; time < TIMES; time++) {
+        const float over = place(now).y - ground(now);
+        if (std::abs(over) < CLOSE || over == over_before) break;
+        const float next = now - over * (now - before) / (over - over_before);
+        before = now;
+        over_before = over;
+        now = next;
+    }
+    return place(now);
 }
 
 } // namespace
 
-void add_shadow(const Scene& scene, Drawing& drawing, const Who& who, const Shadow& shadow) {
-    constexpr float RADIUS = 0.6f, ASIDE = 0.14f;             // of the width; of the radius
-    constexpr OnLevel FROM_LIGHT = {0.8915f, 0.4529f};      // the light of the HD look (hd_model.cpp) on the level ground
-    const float x = (float)shadow.at.x, z = (float)shadow.at.z, radius = shadow.width * RADIUS;
-    const s32 ground = ground_under(x, z);
-    const float dark = darkness(shadow.at, ground, shadow.shade);
-    if (radius <= 0 || dark <= 0) return;
-    Round round = round_seen(scene, x + FROM_LIGHT.x * ASIDE * radius, z + FROM_LIGHT.z * ASIDE * radius, (float)ground, radius);
-    round.dark = dark;
+void add_shade(Shapes& shapes, V3 at, float along_x, float along_z) {
+    add_disc(shapes, [&](float far_, float angle) { return V3{at.x + along_x * far_ * std::cos(angle), at.y, at.z + along_z * far_ * std::sin(angle)}; });
+}
 
-    Triangles triangles;
-    triangles.blend = Blend::TAKEN_AWAY;
-    for (u32 side = 0; side < SIDES; side++)
-        for (u32 ring = 0; ring + 1 < std::size(RINGS); ring++) {
-            const Corner inner = corner_of(round, RINGS[ring], side), next_inner = corner_of(round, RINGS[ring], side + 1);
-            const Corner outer = corner_of(round, RINGS[ring + 1], side), next_outer = corner_of(round, RINGS[ring + 1], side + 1);
-            triangles.corners.insert(triangles.corners.end(), {inner, outer, next_outer});
-            if (RINGS[ring].out > 0) triangles.corners.insert(triangles.corners.end(), {inner, next_outer, next_inner});
-        }
-    drawing.on_ground(who, std::move(triangles));
+// The game's picture of a shadow faces the camera, twice as many dots wide as it is high. The port's is laid on the ground so that
+// from there it is seen just like that, a little away from the light
+void add_shadow(const Who& who, const shots::Vector& place, float size, const Watcher& watcher, Drawing& drawing) {
+    constexpr float DOT_WIDE = 3 / 4.f, DOT_HIGH = 8 / 15.f;    // the game's dots in one of the port's: they are not square
+    constexpr float RADIUS = .6f, AWAY_FROM_LIGHT = .14f;       // of the game's picture of it, of the radius
+    const float ground = effect_shapes::ground_under((float)place.x, (float)place.z);
+    const float half_wide = RADIUS * size / DOT_WIDE, half_high = RADIUS * size / 2 / DOT_HIGH;
+    if (is_too_high(-(float)place.y - ground)) return;
+    const V3 away = effect_shapes::unit({-effect_shapes::LIGHT.x, 0, -effect_shapes::LIGHT.z}) * (AWAY_FROM_LIGHT * half_wide);
+    const V3 middle = V3{(float)place.x, ground, (float)place.z} + away;
+    if (watcher.eye.y <= ground + half_high) return;           // from so low it is a line
+    const Watcher::Card card = watcher.card_at(middle);
+    Shapes shapes(watcher);
+    add_disc(shapes, [&](float far_, float angle) {
+        const V3 on_card = middle + card.right * (half_wide * far_ * std::cos(angle)) + card.up * (half_high * far_ * std::sin(angle));
+        return on_ground_behind(on_card, watcher.eye, ground);
+    });
+    u32 part = who.part;
+    for (Triangles& triangles : shapes.all) drawing.on_ground({who.at, part++}, std::move(triangles));
 }
 
 } // namespace scene

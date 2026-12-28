@@ -19,6 +19,7 @@ constexpr int SQUARE = 256;        // a crate's side, and a pad's square, in the
 struct Box {
     u32 wide, high, deep;          // in squares
 };
+Box box_of_order(u32 order);        // of the pile a team is to build, one of the game's or of the pads of 3 x 3 squares; nothing wide: none
 struct Square {
     u32 x, y, z;                   // of a pad; y is the layer, 0 on the ground
 };

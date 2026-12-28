@@ -194,8 +194,7 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) 
     s.arm = hd_arm_of_vehicle(hash, object);
     if (s.arm < 0) {
         const int ports = hd_arm_of(hash, model);
-        s.arm = hd_arm_painted(ports, model, object, hash, hd_fx_shot_weapon());
-        if (s.arm != ports && hd_fx_shot_weapon() >= 0) hd_fx_shot_own();   // a shot in flight with a look of its set: that is drawn, not the effects' own
+        s.arm = hd_arm_painted(ports, model, object, hash, -1);
     }
     s.near_ = hash == 0xC26660ABu;
     s.pole = hash == 0x6F32AFB5u; // a base's flag
@@ -1372,6 +1371,16 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         }
     }
     return n;
+}
+
+std::vector<std::vector<HdPoint>> hd_picture_shapes(int n) {
+    std::vector<std::vector<HdPoint>> shapes;
+    const auto whole = [](float colour) { return (u8)std::clamp(colour, 0.f, 255.f); };
+    for (const std::vector<Dot>& figure : s_pictures[(size_t)n].all) {
+        shapes.emplace_back();
+        for (const Dot& corner : figure) shapes.back().push_back({corner.p.x, corner.p.y, whole(corner.c.r), whole(corner.c.g), whole(corner.c.b)});
+    }
+    return shapes;
 }
 
 // the shapes within three points of the picture (texels, from its own corner)

@@ -18,10 +18,10 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x800AA5D0u, "hd_src_far_end"},
     {"ENG", 0x80097458u, "hd_src_far_end"},
     {"ENG", 0x8009725Cu, "hd_src_far_end"},
-    {"ENG", 0x800891CCu, "hd_src_rim_wave_end"},
-    {"ENG", 0x8008CC70u, "hd_over_say_end"},
+    {"ENG", 0x800891CCu, "hd_fx_effect_end"},
+    {"ENG", 0x8008CC70u, "hd_fx_effect_end"},
     {"ROT", 0x800C6964u, "hd_fx_chosen_end"},
-    {"ENG", 0x8008E858u, "hd_all_puff_end"},
+    {"ENG", 0x8008E858u, "hd_fx_effect_end"},
     {"ENG", 0x8009F798u, "hd_all_sight_end"},
     {"ENG", 0x80094E9Cu, "hd_over_bar_end"},
     // and the effects (hd_effect.cpp): sprite, ring, wave, beam, what flies
@@ -36,14 +36,12 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8008EDC0u, "hd_fx_shade_end"},
     {"ENG", 0x8008EE84u, "hd_fx_shade_end"},
     {"ENG", 0x80088398u, "hd_fx_ring_end"},
-    {"ENG", 0x800889C4u, "hd_fx_wave_end"},
-    {"ENG", 0x800892E0u, "hd_fx_beam_end"},
-    {"ENG", 0x8009A620u, "hd_fx_shots_end"},
-    {"ENG", 0x8008A570u, "hd_fx_piece_end"},
-    {"ENG", 0x8009A238u, "hd_fx_piece_end"},
+    {"ENG", 0x800889C4u, "hd_fx_effect_end"},
+    {"ENG", 0x800892E0u, "hd_fx_effect_end"},
+    {"ENG", 0x8008A570u, "hd_fx_effect_end"},
     {"ENG", 0x8009A820u, "hd_fx_piece_end"},
-    {"ENG", 0x8009C2B4u, "hd_fx_tracer_end"},
     {"ENG", 0x8009C3B8u, "hd_fx_propeller_end"},
+    {"ENG", 0x8009C6F4u, "hd_fx_next_crates_end"},
 };
 
 // More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -55,18 +53,15 @@ static Patch k_patches[] = {
     // the HD trial: a square of the ground written, the loops over each kind of object (hd_source.cpp)
     {"ENG", 0x800B1F30u, nullptr, "hd_src_square(c->r[6], c->r[7]);"},
     {"ENG", 0x800991B8u, nullptr, "hd_src_object(c->r[17]);"},
-    {"ENG", 0x800997D0u, nullptr, "hd_src_object(c->r[17]);"},
-    {"ENG", 0x80099B74u, nullptr, "hd_src_object(c->r[16]); hd_fx_item(c->r[16]);"},
-    {"ENG", 0x80099ED4u, nullptr, "hd_fx_item_end();"},
+    {"ENG", 0x800997D0u, nullptr, "hd_src_scene_object(c->r[17]);"},
+    {"ENG", 0x80099B74u, nullptr, "hd_src_scene_object(c->r[16]);"},
     {"ENG", 0x80099F48u, nullptr, "hd_src_object(c->r[16]);"},
-    {"ENG", 0x8009A654u, nullptr, "hd_src_object(c->r[16]);"},
+    {"ENG", 0x8009A654u, nullptr, "hd_src_scene_object(c->r[16]);"},
     {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
     // the pause menu's secret word that fulfils the goals gives points to the first team, which the port keeps elsewhere
     {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},
     // the HD look's effects that begin or end within a routine: a vehicle's propeller, each crate missing on a pad (hd_effect.cpp)
     {"ENG", 0x8009C55Cu, nullptr, "hd_fx_propeller(c);"},
-    {"ENG", 0x8009CB14u, nullptr, "hd_fx_next_crate(c);"},
-    {"ENG", 0x8009CDECu, nullptr, "hd_fx_next_crate_end();"},
     // neutral teams start at 6 instead of 4
     {"ENG", 0x8006F634u, "+ 4u", "+ (g_six ? 6u : 4u)"},
     {"ENG", 0x8006F7BCu, "+ 4u", "+ (g_six ? 6u : 4u)"},
@@ -401,7 +396,7 @@ static Hook k_entry_hooks[] = {
 #include "view.inc"
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
-    // over things (hd_over.cpp)
+    // on the picture (hd_over.cpp)
     {"ENG", 0x800A59B8u, "hd_src_view(c->r[4], c->r[6]); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
@@ -413,20 +408,19 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800AA5D0u, "hd_src_far();"},
     {"ENG", 0x80097458u, "hd_src_sky();"},
     {"ENG", 0x8009725Cu, "hd_src_far();"},
-    {"ENG", 0x800891CCu, "hd_src_rim_wave(c); hd_fx_rim_light(c);"},
+    {"ENG", 0x800891CCu, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8008F188u, "hd_fx_sprite(c);"},
     {"ENG", 0x8008EDC0u, "hd_fx_shade(c);"},
     {"ENG", 0x8008EE84u, "hd_fx_shade(c);"},
     {"ENG", 0x80088398u, "hd_fx_ring(c);"},
     {"ENG", 0x8009F798u, "hd_over_sight(c); hd_fx_sight(c);"},
-    {"ENG", 0x800889C4u, "hd_fx_wave(c);"},
-    {"ENG", 0x8008E858u, "hd_over_puff(c); hd_fx_puff(c);"},
-    {"ENG", 0x8008CC70u, "hd_over_say(c);"},
-    {"ENG", 0x800892E0u, "hd_fx_beam(c);"},
-    {"ENG", 0x8008A570u, "hd_fx_shard(c);"},
-    {"ENG", 0x8009A238u, "hd_fx_dart(c);"},
-    {"ENG", 0x8009C2B4u, "hd_fx_tracer(c);"},
+    {"ENG", 0x800889C4u, "hd_fx_small_effect(c->r[4]);"},
+    {"ENG", 0x8008E858u, "hd_fx_effect(c->r[4]);"},
+    {"ENG", 0x8008CC70u, "hd_fx_effect(c->r[4]);"},
+    {"ENG", 0x800892E0u, "hd_fx_small_effect(c->r[4]);"},
+    {"ENG", 0x8008A570u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8009A820u, "hd_fx_banner(c);"},
+    {"ENG", 0x8009C6F4u, "hd_fx_leave_out_thing();"},
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},

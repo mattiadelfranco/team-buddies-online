@@ -125,6 +125,7 @@ bool hd_src_hidden(u32 addr);                  // the game's own backdrop and gr
 bool hd_src_from_scene(u32 a_thing);       // the port draws it from the battle's memory in this view (scene_things.h)
 bool hd_src_place_from_scene(u32 place);      // the same, asked with the place in its record
 bool hd_src_world_ends(u32 addr);              // ... and this packet is the last of a battle's view that is in the world
+bool hd_src_in_battle_view();                  // the game draws a view of a battle now
 void gpu_hd_backdrop(const HdView& seen);      // gpu.cpp: what the port draws of it, first what lies beyond the map's rim
 void gpu_hd_ground(const HdView& seen);        // ... then the ground, and what lies on it
 void gpu_hd_things(const HdView& seen);        // ... what stands there, after all that the game draws of the world
@@ -192,6 +193,10 @@ bool hd_picture_scenery(int n);               // of the things on the maps: not 
 bool hd_picture_half(int n);
 void hd_picture_across(int n, int count, int* u, const int* v); // where in the picture a polygon's corners lie, across // it holds 128 x 128 texels, at half the size
 bool hd_picture_open(int n, int v);            // in this row it has nothing between its shapes, and lines of its own around them;
+// All it is made of, for who paints it whole (picture_sheet.h): shapes without dents, each over those before it, in texels of its
+// 64 x 64: a face's corner at texel t is at t * HD_PICTURE_TEXEL. One that hd_picture_half() names has twice as many a side
+constexpr float HD_PICTURE_TEXEL = 64 / 63.f;
+std::vector<std::vector<HdPoint>> hd_picture_shapes(int n);
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]); // its points lie as in a square whose corners 0, 1 and 2 are the face's
 void hd_model_light(const double (&world)[3][4], float (&light)[3]); // where the light comes from, for a camera that turns the world so
 void hd_model_camera(const HdView& c);                     // the view drawn from here on
@@ -208,18 +213,13 @@ struct HdEffectPart { int from, n, how; float a; bool ground; int solid = -1; };
 const HdShown& hd_fx_solid(int which);       // one of those hd_fx_draw() just gave
 void hd_fx_view(bool on);
 void hd_fx_object(u32 object, int number);     // an object is drawn, as model `number`
-int hd_shot_fired_by(u32 the_shot);            // hd_buddy.cpp: the number of the weapon that fired this shot
-int hd_fx_shot_weapon();                       // that object is a shot in flight: the number of the weapon that fired it. -1: it is none
-void hd_fx_shot_own();                         // that shot is drawn by another (a weapon set's own drawing): not as the effects' rocket or grenade
+void hd_fx_leave_out_thing();                  // what the game draws from here on is a thing that the port draws from the battle's memory...
+void hd_fx_thing_ends();                       // ...until here
 void hd_fx_forget(u32 lo, u32 hi);
-void hd_fx_edge(u32 wave);                     // something has hit the map's rim: the game's record of it
-void hd_fx_edge_end();
-void hd_fx_item_part();                       // a model begins: a weapon's ring, drawn before it, is over
 void hd_fx_list();                             // a list goes out...
 int hd_fx_packet(u32 addr);                    // ...with these packets (the view's number, 0: none of them)...
 // square: the packet that a square of a view is drawn by, 0: the port draws it, and hd_fx_on_square() gives what is laid on it
-void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after, const std::function<u32(const std::vector<int>&)>& first_of); // ...and no more
-void hd_fx_inside(const std::function<void(u32, int)>& wait); // before that: units to be drawn after an effect's packet
+void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after); // ...and no more
 bool hd_fx_due(u32 addr, bool before);         // something is drawn before or after that packet
 const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVertex*& v, const HdVertex*& was); // was: for the parts on the `ground`, which move with it
 const std::vector<HdEffectPart>& hd_fx_on_square(int view, int square, const HdVertex*& v, const HdVertex*& was); // the same for what lies on a square

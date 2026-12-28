@@ -9,10 +9,12 @@
 #include "rec.h"
 #include "region.h"
 #include "scene.h"
+#include "scene_check_effects.h"
 #include "scene_buddies.h"
 #include "scene_check_packets.h"
 #include "scene_check_vehicles.h"
 #include "scene_crates.h"
+#include "scene_items.h"
 #include "scene_pose.h"
 #include "scene_shots.h"
 #include "teams.h"
@@ -49,6 +51,7 @@ struct View {
     std::map<u32, ThingDrawn> things;        // by address
     u32 thing = 0, first_packet = 0;         // the one being written, 0 none, and where its packets begin
     bool has_mesh = false;
+    EffectsWritten effects;
     std::vector<PartDrawn> parts;            // of it, if it is a Buddy
     std::vector<scene::PlacedMesh> meshes;   // what the port draws of it, asked for before the game does
 };
@@ -276,6 +279,15 @@ void compare_things() {
     for (const auto& [one, drawn] : left) scene_check_count(kind_name(drawn.kind), MISSING, of_thing(one).text);
 }
 
+void compare_all_effects() {
+    for (const EffectCompared& one : compare_effects(s_view.scene, s_view.effects)) {
+        Places places;                       // one of which no more than the border is seen counts as beyond
+        places.text = one.text;
+        places.add(one.place[0], one.place[1], one.place[2]);
+        scene_check_count(one.what, !one.is_in_scene ? MISSING : one.is_written ? BOTH : places.extra(), places.text);
+    }
+}
+
 } // namespace
 
 // ---------------------------------------------------------------- while the game draws
@@ -292,6 +304,7 @@ void scene_check_view_ends() {
     thing_ends();
     compare_squares();
     compare_things();
+    compare_all_effects();
     s_in_view = false;
 }
 
@@ -306,6 +319,14 @@ void scene_check_object(u32 object) {
     s_view.first_packet = next_packet();
     s_view.has_mesh = false;
     s_view.meshes = object ? meshes_of(kind_now(), object) : std::vector<scene::PlacedMesh>();
+}
+
+void scene_check_effect(u32 record) {
+    if (s_in_view) s_view.effects.begins(record, next_packet());
+}
+
+void scene_check_effect_ends() {
+    if (s_in_view) s_view.effects.ends(next_packet());
 }
 
 void scene_check_mesh(u32 polygons) {
