@@ -13,7 +13,7 @@ const u32 ROUTINE_GRAB = ra(0x8005B35Cu);            // (unit, another): that is
 const u32 ROUTINE_TURN_BODY = ra(0x80081318u);       // (a body, three angles)
 const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
 const u32 ROUTINE_CLEAR_MIND = ra(0x800CCED8u);      // (a mind, 1: its paths too)
-const u32 ROUTINE_SET_TEMPER = ra(0x800CCD58u);      // (a mind, a temper, for how many steps)
+const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);      // (a mind, an attitude, for how many steps)
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 NO_AMMUNITION_SOUND = 12, LOUDEST = 4095;
@@ -25,8 +25,8 @@ constexpr u16 MOVE_LIFT = 0x0020;                    // it picks up what it now 
 constexpr u16 MOVE_BLOW = 0x1000;                    // a placed unit's: it strikes instead
 
 // how the computer fights with a unit
-constexpr u32 PLAIN_TEMPER = 0, BOLD_TEMPER = 3, PLAYERS_TEMPER = 5, ARMAGEDDON_TEMPER = 6;
-constexpr u32 TEMPER_LASTS = 75;                     // three seconds
+constexpr u32 PLAIN_ATTITUDE = 0, PLAYERS_ATTITUDE = 5, ARMAGEDDON_ATTITUDE = 6;
+constexpr u32 ATTITUDE_LASTS = 75;                     // three seconds
 constexpr u32 ARMAGEDDON_BARREL = 11;                // the weapon that takes everyone near with it
 constexpr u32 GUN_FRENZY = 65, SHIELD = 68;          // power-ups, as toys
 
@@ -98,29 +98,29 @@ u16 press_with_full_hands(CPU* c, u32 buddy) {
 // ---------------------------------------------------------------- who steers it
 u32 weapon_number(u32 in_hand) { return in_hand ? (u32)weapon::number(weapon::type(in_hand)) : 0xFFFFFFFF; }
 
-u32 temper_for(u32 buddy) {
-    if (weapon_number(unit::in_hand(buddy)) == ARMAGEDDON_BARREL) return ARMAGEDDON_TEMPER;
+u32 attitude_for(u32 buddy) {
+    if (weapon_number(unit::in_hand(buddy)) == ARMAGEDDON_BARREL) return ARMAGEDDON_ATTITUDE;
     const u32 powerup = powerup_slot(buddy, GUN_FRENZY, SHIELD);   // the port keeps more than one (powerup_set.cpp)
-    return powerup == GUN_FRENZY || powerup == SHIELD ? BOLD_TEMPER : PLAIN_TEMPER;
+    return powerup == GUN_FRENZY || powerup == SHIELD ? mind::ON_THE_ATTACK : PLAIN_ATTITUDE;
 }
 
-void set_temper(CPU* c, u32 its_mind, u32 temper) {
-    c->r[6] = TEMPER_LASTS;
-    call_game(c, ROUTINE_SET_TEMPER, its_mind, temper);
+void set_attitude(CPU* c, u32 its_mind, u32 attitude) {
+    c->r[6] = ATTITUDE_LASTS;
+    call_game(c, ROUTINE_SET_ATTITUDE, its_mind, attitude);
 }
 
 void give_to_computer(CPU* c, u32 buddy) {
     const u32 its_mind = buddy + unit::MIND;
     call_game(c, ROUTINE_CLEAR_MIND, its_mind, 1);
-    const u32 temper = temper_for(buddy);
-    set_temper(c, its_mind, temper);
-    if (temper != PLAIN_TEMPER) mind::temper.set(its_mind, temper);
+    const u32 attitude = attitude_for(buddy);
+    set_attitude(c, its_mind, attitude);
+    if (attitude != PLAIN_ATTITUDE) mind::attitude_given.set(its_mind, attitude);
 }
 
 void give_to_player(CPU* c, u32 buddy) {
     const u32 its_mind = buddy + unit::MIND;
     call_game(c, ROUTINE_CLEAR_MIND, its_mind, 1);
-    set_temper(c, its_mind, PLAYERS_TEMPER);
+    set_attitude(c, its_mind, PLAYERS_ATTITUDE);
 }
 
 }  // namespace

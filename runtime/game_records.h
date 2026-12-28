@@ -115,9 +115,11 @@ inline constexpr Field<u16> ammunition{184};      // for the weapon in its hands
 inline constexpr Field<u32> in_hand{188};         // -> the object in its hands, 0 none
 inline constexpr Field<u32> effect_flags{200};    // KEEP_PUSH: its next turn leaves its push as it is
 inline constexpr u32 KEEP_PUSH = 0x04;
+inline constexpr u32 TELEPORTS = 0x02;            // it is on its way to another place by the teleport power-up
 inline constexpr u32 OUT_OF_SIGHT = 0x08;         // invisible, by its own nature or in a vehicle that is
 inline constexpr Fields<s16> body_turn{208, 9};   // how its body is turned as it aims, a 3 x 3 matrix, 4096 = 1
 inline constexpr Fields<s16> aim_tilt{228, 9};    // and how its arms are tilted up or down with it
+inline constexpr Field<u32> leaving_steps{252};   // for how many steps it has been dying or teleporting
 inline constexpr Field<s16> facing_sine{256};     // of its facing, 4096 = 1
 inline constexpr Field<s16> facing_cosine{258};
 inline constexpr Field<s16> tilt_sine{260};       // of the angle its arms are tilted at, downwards
@@ -139,7 +141,7 @@ inline constexpr Field<u16> thrown_x{276};        // a speed given from outside,
 inline constexpr Field<u16> thrown_y{278};
 inline constexpr Field<u16> thrown_z{280};
 inline constexpr Field<u32> type{284};            // -> the numbers of its type (unit_type)
-inline constexpr u32 MIND = 288;                  // where what the computer thinks for it begins (mind)
+inline constexpr u32 MIND = 288;                  // where its mind begins, what the computer thinks for it (mind)
 inline constexpr Field<u32> goal_crate{492};      // -> the crate its mind (the computer's) is going for
 inline constexpr Field<u32> goal_unit{496};       // -> the unit its mind is going for
 inline constexpr Field<u32> carries{572};         // -> what it carries, 0 nothing
@@ -184,10 +186,18 @@ inline constexpr Field<u32> near_vehicle{812};    // -> the vehicle it would get
 inline constexpr Field<s8> near_seat{816};        // and on which of its seats, NO_SEAT
 inline constexpr Field<s8> seat_wanted{817};      // the computer's: 0 it wants to drive, more: to ride along; NO_SEAT: either
 inline constexpr s8 NO_SEAT = -1;
-inline constexpr Field<s16> powerup{820};         // the power-up it has, as its toy's number
-inline constexpr Field<u16> powerup_ticks{822};   // how long that power-up still lasts, in steps of the rules
+inline constexpr Field<s16> powerup{UNIT_POWERUP};       // the power-up it has, as its toy's number
+inline constexpr Field<u16> powerup_ticks{UNIT_POWERUP_TICKS}; // how long that power-up still lasts, in steps of the rules
 inline constexpr Field<u32> struck_by{856};       // -> the team of the last that hit it, for the count of who killed whom
 inline constexpr u32 CARRIED_AT = 888;            // where what it carries was in its last step, a position; all 0 not known
+}
+
+// ------------------------------------------------------------------ a unit's mind
+// The part of a unit's record, from unit::MIND on, with which the computer steers it. An attitude is a row of the game's
+// table of them: how the unit fights.
+namespace mind {
+inline constexpr Field<u32> attitude_given{40};   // the attitude it was given from outside, 0 none: a power-up gives ON_THE_ATTACK
+inline constexpr u32 ON_THE_ATTACK = 3;
 }
 
 // ------------------------------------------------------------------ a type of unit
@@ -253,12 +263,6 @@ inline constexpr Field<u32> aim_freedom{60};      // are taken this many times
 inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
 }
 
-// ------------------------------------------------------------------ a unit's mind
-// What the computer thinks for a unit; it lies inside the unit, at unit::MIND.
-namespace mind {
-inline constexpr Field<u32> temper{40};           // how it fights, a row of the game's table of tempers
-}
-
 // ------------------------------------------------------------------ a vehicle
 namespace vehicle {
 inline constexpr u32 SIZE = 1540, MOST_SEATS = 9;
@@ -273,12 +277,6 @@ inline constexpr u16 WRECKED = 0x04;
 inline constexpr Field<u32> type{424};            // -> the numbers of its type (vehicle_type)
 inline constexpr Field<u32> driver{436};          // -> the unit that drives it, 0 none
 inline constexpr Fields<u32> riders{444, MOST_SEATS}; // -> the unit on each seat, 0 none; the driver's is the first
-}
-// ------------------------------------------------------------------ a type of vehicle
-// Made from a row of the disc's VEHICLES.BIN
-namespace vehicle_type {
-inline constexpr Field<u16> seats{124};
-inline constexpr Field<u32> number{300};          // which row
 }
 
 // ------------------------------------------------------------------ a piece of scenery
@@ -399,11 +397,16 @@ inline constexpr Fields<s32> to{68, COLOURS};     // negative: to the end of the
 }
 
 // ------------------------------------------------------------------ a toy
-// What a pile can turn into: a record of the disc's TOYS.BIN.
+// What a pile can turn into: a record of the game's table of toys, which it makes from the disc's TOYS.BIN (12 bytes each there).
 namespace toy {
-inline constexpr u32 SIZE = 12;
-inline constexpr Field<u32> kind{4};              // 1 a vehicle, 2 a weapon, 3 a Buddy ...
+inline constexpr u32 SIZE = 24;
+inline constexpr Field<u32> kind{4};              // VEHICLE, WEAPON, 3 a Buddy, 0 a power-up
+inline constexpr u32 VEHICLE = 1, WEAPON = 2;
 inline constexpr Field<u32> number{8};            // which one of that kind
+// the toys that are power-ups, by their number; the ones named here last for a while
+inline constexpr u32 FIRST_POWERUP = 62, LAST_POWERUP = 83;
+inline constexpr u32 FAST_FEET = 64, GUN_FRENZY = 65, SHIELD = 68, JET_PACK = 69, ROCKET_BOOTS = 70, SUPER_VISION = 75;
+inline constexpr u32 PHREAK = 79, FISHY = 80, HEAVY_BOOTS = 81;
 }
 
 // ------------------------------------------------------------------ a weapon, and one in a Buddy's hands
@@ -428,6 +431,15 @@ inline constexpr Field<s16> depth{190};
 inline constexpr Fields<u32> places{192, SQUARES};   // -> the crate in each, 0 none: x + SIDE * z + LAYER * height
 inline constexpr Field<u32> off{308};             // not 0: nothing can be stacked on it now
 inline constexpr Field<u32> base_thing{312};      // -> what stands at the team's base and has the base's life
+}
+
+// ------------------------------------------------------------------ a type of vehicle
+// What all the vehicles of one kind in a battle have in common: made from a row of VEHICLES.BIN and from the model.
+namespace vehicle_type {
+inline constexpr Field<u16> seats{124};
+inline constexpr Field<s16> shot_sound{192};      // the sound of its gun, -1 none
+inline constexpr Field<s16> engine_sound{256};    // -1 none
+inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 }
 
 // ------------------------------------------------------------------ a shot
