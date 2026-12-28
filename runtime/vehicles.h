@@ -4,6 +4,7 @@
 #pragma once
 #include "region.h"
 #include "shots.h"
+#include <algorithm>
 
 namespace vehicles_ours {
 using shots::call_game;
@@ -25,15 +26,27 @@ enum Method : u32 {
     IS_HIT = 7,                                  // (what hits it)
     LOSES_LIFE = 9,
     USES_AMMO = 11,
+    THROW = 12,                                  // a crate's, in the same place: (an angle, how fast, how fast upwards)
     HIDDEN_FROM = 12,                            // (a unit, whether only its own looks count)
     STEP = 13,                                   // -> 0: it is no more
     HARM_OF_SHOT = 13,                           // a shot's, in the same place: how much life it takes
+    STEERS = 14,                                 // its controls: the pad's or the computer's
     SOUND_OF_ENGINE = 15,
-    SHOT_PUSHES = 17,                            // its own shot pushes it back
-    BEFORE_STEPS = 18                            // the step before all of them take one
+    KICKS_BACK = 16,                             // its own shot pushes it
+    TURN_GUN = 17,                               // turns what its gunner aims with
+    BEFORE_STEPS = 18,                           // the step before all of them take one
+    MOVE_WHEELS = 19,                            // what acts on them moves them
+    SAY = 20,                                    // a unit's, in the same place: (a sound, how loud, where, 0 at the unit)
+    FIND_TURN = 20,                              // its own place and turn, from those of its wheels
+    FIND_AXES = 21,                              // the turn alone
+    STAY_OFF_THINGS = 22,
+    STAY_ON_GROUND = 23,
+    STAY_ON_MAP = 24,
+    PLACE_PARTS = 25,                            // the parts of its model that move by themselves
+    TURN_RADIUS = 26                             // vehicle::turning_radius, for the computer's driver
 };
-inline u32 call_method(CPU* c, u32 one, Method method, u32 a1 = 0, u32 a2 = 0) {
-    return shots::call_method(c, thing::routines(one), (shots::Method)method, one, a1, a2);
+inline u32 call_method(CPU* c, u32 one, Method method, u32 a1 = 0, u32 a2 = 0, u32 a3 = 0) {
+    return shots::call_method(c, thing::routines(one), (shots::Method)method, one, a1, a2, a3);
 }
 
 // a position, a velocity: the two bytes after its three numbers go with them, as the game clears one
@@ -65,6 +78,25 @@ const u32 ROUTINE_STOP_SOUND = ra(0x8003E4B4u);
 const u32 ROUTINE_START_SOUND = ra(0x800401ECu); // (a sound's number, a place, how loud): the sound, 0 none
 const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);  // (a thing): what made it invisible is over
 const u32 ROUTINE_SOUND_OF_TURNING = ra(0x800F59E4u); // (a vehicle): `sound_of_turning`
+
+u32 new_weapon(CPU* c, u32 the_vehicle, u32 number);     // one more in the battle, the vehicle's
+// How each species ends: as what it is made from, whose routine is given, and then its place in the list is free again
+void end_as(CPU* c, u32 its_routines, u32 routine);
+void play_engine(CPU* c, u32 the_vehicle, s32 effort);   // its engine is heard working so hard, of 4096 (vehicles_step.cpp)
+
+// ---- directions and a vehicle's turn (vehicles_frame.cpp)
+shots::Vector to_length_one(CPU* c, u32 the_vehicle, const shots::Vector& v);    // a direction, 4096 long
+void set_axes(u32 the_vehicle, const shots::Vector& across, const shots::Vector& down, const shots::Vector& ahead);
+
+inline s32 within_16_bits(s64 number) { return (s32)std::clamp<s64>(number, -32768, 32767); }
+// The direction square to two others, 4096 long as they are. The game has the console's unit make it for vehicles, which
+// keeps what is too long at the most that fits; for shots it does not (shots::square)
+shots::Vector square_to_both(const shots::Vector& a, const shots::Vector& b);
+
+void effect_over(CPU* c, u32 which, u32 place);  // dust and the like, a little over a place
+// how far its wheels may go on the map
+struct Edges { s32 least_x, most_x, least_z, most_z; };
+Edges edges_for_wheels();
 
 // which seat of a vehicle a unit has, NO_SEAT none
 constexpr s32 NO_SEAT = -1;

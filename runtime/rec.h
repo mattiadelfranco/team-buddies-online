@@ -545,6 +545,7 @@ REC_API u32 ai_gait_act(CPU* c);
 REC_API u32 ai_flags_act(CPU* c);
 REC_API u32 ai_flags_is_possible(CPU* c);
 REC_API u32 ai_mark_act(CPU* c);
+REC_API void ai_make_whole(CPU* c);
 REC_API void ai_plane_begin(CPU* c);
 REC_API u32 ai_plane_begin_to_act(CPU* c);
 REC_API u32 ai_plane_act(CPU* c);
@@ -624,6 +625,36 @@ REC_API void set_length_to_one(CPU* c);
 REC_API void smoke(CPU* c);
 REC_API void is_hit(CPU* c);
 REC_API void sound_of_engine(CPU* c);
+// vehicles_turret.cpp
+REC_API u32 make_turret(CPU* c);
+REC_API void end_turret(CPU* c);
+REC_API void turret_forgets(CPU* c);
+REC_API void turret_is_hit(CPU* c);
+REC_API u32 nearest_enemy(CPU* c);
+REC_API u32 step_turret(CPU* c);
+REC_API void steer_turret(CPU* c);
+// vehicles_wheels.cpp
+REC_API u32 make_moving(CPU* c);
+REC_API void end_moving(CPU* c);
+REC_API u32 step_moving(CPU* c);
+REC_API void turn_gun(CPU* c);
+REC_API void move_wheels(CPU* c);
+REC_API void stay_on_ground(CPU* c);
+// vehicles_frame.cpp
+REC_API void find_turn(CPU* c);
+REC_API void find_axes(CPU* c);
+REC_API void find_axes_of_walker(CPU* c);
+REC_API void fall_asleep(CPU* c);
+REC_API void stay_on_map(CPU* c);
+REC_API void angles_of_turn(CPU* c);
+REC_API void trail_of_wheels(CPU* c);
+REC_API void middle_of_front(CPU* c);
+REC_API void count_steep_wheels(CPU* c);
+REC_API void kick_back(CPU* c);
+REC_API void push_all(CPU* c);
+REC_API void untangle(CPU* c);
+// vehicles_touch.cpp
+REC_API void stay_off_things(CPU* c);
 }
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
@@ -701,7 +732,6 @@ REC_API bool battle_ball_in_goal(CPU* c);
 // its routines (recomp/physics.inc, runtime/physics_*.cpp):
 namespace physics {
 REC_API u32 body_begin(CPU* c);
-REC_API void body_end(CPU* c);
 REC_API void direction(CPU* c);
 REC_API u32 body_holds(CPU* c);
 REC_API void body_move(CPU* c);
@@ -712,11 +742,15 @@ REC_API void body_set_box(CPU* c);
 REC_API void body_set_line(CPU* c);
 REC_API void body_turn(CPU* c);
 REC_API u32 body_radius(CPU* c);
-REC_API u32 body_of_level(CPU* c);
-REC_API u32 name_within(CPU* c);
 REC_API void body_make_single(CPU* c);
 REC_API void bodies_follow(CPU* c);
 REC_API void bodies_follow_turned(CPU* c);
+REC_API u32 level_bodies_begin(CPU* c);
+REC_API void level_bodies_shrink(CPU* c);
+REC_API u32 body_of_level(CPU* c);
+REC_API void body_end(CPU* c);
+REC_API u32 name_within(CPU* c);
+REC_API u32 body_of_mesh(CPU* c);
 REC_API u32 ball_and_ball(CPU* c);
 REC_API u32 ball_and_pillar(CPU* c);
 REC_API u32 ball_and_box(CPU* c);
@@ -740,6 +774,8 @@ REC_API void sector_add_line(CPU* c);
 REC_API void sector_add(CPU* c);
 REC_API void sector_remove(CPU* c);
 REC_API u32 sector_count(CPU* c);
+REC_API u32 nearest_in_sector(CPU* c);
+REC_API u32 nearest_scenery_in_sector(CPU* c);
 REC_API void thing_change_sector(CPU* c);
 REC_API void thing_change_to_nearest_sector(CPU* c);
 REC_API u32 things_touched(CPU* c);
@@ -875,6 +911,58 @@ REC_API void special_crate_throw(CPU* c);
 REC_API void special_crate_set_holder(CPU* c);
 REC_API void special_crate_step(CPU* c);
 REC_API void special_crate_tell_minds(CPU* c);
+REC_API void mode_conditions_memory(CPU* c);  // mode_lists.cpp, and the rest of these
+REC_API void mode_conditions_list(CPU* c);
+REC_API void mode_condition_take(CPU* c);
+REC_API void mode_clocks_in_steps(CPU* c);
+REC_API void mode_sensors_memory(CPU* c);
+REC_API void mode_sensors_list(CPU* c);
+REC_API void mode_sensor_take(CPU* c);
+REC_API void mode_sensor_first(CPU* c);
+REC_API void mode_sensor_next_of(CPU* c);
+REC_API void mode_sensor_first_of(CPU* c);
+REC_API void mode_rule_record(CPU* c);
+REC_API void mode_rules_memory(CPU* c);
+REC_API void mode_rules_list(CPU* c);
+REC_API void mode_rule_take(CPU* c);
+REC_API void mode_rule_free(CPU* c);
+REC_API void mode_rule_end(CPU* c);
+REC_API void mode_rule_first(CPU* c);
+REC_API void mode_rule_next(CPU* c);
+REC_API void mode_ending_clear(CPU* c);
+REC_API void mode_endings_memory(CPU* c);
+REC_API void mode_endings_list(CPU* c);
+REC_API void mode_ending_take(CPU* c);
+REC_API void mode_ending_free(CPU* c);
+REC_API void mode_ending_end(CPU* c);
+REC_API void mode_vehicles_list(CPU* c);
+REC_API void mode_vehicles_memory(CPU* c);
+REC_API void mode_sensor_read(CPU* c);        // mode_script.cpp, and the rest of these
+REC_API void mode_sensor_read_lists(CPU* c);
+REC_API void mode_zone_sensor_read(CPU* c);
+REC_API void mode_zone_sensor_read_lists(CPU* c);
+REC_API void mode_counter_new(CPU* c);
+REC_API void mode_clock_new(CPU* c);
+REC_API void mode_rule_read(CPU* c);
+REC_API void mode_rule_read_lists(CPU* c);
+REC_API void mode_ending_read(CPU* c);
+REC_API void mode_ending_no_units(CPU* c);
+REC_API void mode_ending_time(CPU* c);
+REC_API void mode_limit_reached(CPU* c);
+REC_API void mode_ending_spent(CPU* c);
+REC_API void mode_nearest_crate_zone(CPU* c);  // mode_deeds.cpp, and the rest of these
+REC_API void mode_switch_crate_zones(CPU* c);
+REC_API void mode_rule_forget(CPU* c);
+REC_API void mode_send_units(CPU* c);
+REC_API void mode_bring_vehicles(CPU* c);
+REC_API void mode_take_unit_away(CPU* c);
+REC_API void mode_drop_black_crates(CPU* c);
+REC_API void mode_paint_for_nobody(CPU* c);
+REC_API void mode_show_owner(CPU* c);
+REC_API void mode_hand_zones_over(CPU* c);
+REC_API void mode_give_first_zones(CPU* c);
+REC_API void mode_nearest_zone_of(CPU* c);
+REC_API void mode_count_not_of(CPU* c);
 
 // Lists of a match's rules that the game has room for four in (recomp/mode_limits.inc). The first four stay where they were,
 // so that a match which needs no more is the same as ever; the others have their place here. offset: in bytes from the list
@@ -1267,6 +1355,8 @@ REC_API void sounds_mute(CPU* c);
 REC_API void sounds_unmute(CPU* c);
 void sounds_count();                                 // the two halves of the step: what the rules see of it ...
 void sounds_play(CPU* c);                            // ... and what the sound chip and the CD are told
+// What is to be heard after the end of the battle (game_records.h, end_music; end_music.cpp): 8 bytes
+const u32 END_MUSIC = PORT_RAM + 0x7F340;
 // the lists that then, or on a custom level, have more places (battle_lists.cpp). Figures: every unit there can be (48, 24 and 32) and more
 const u32 FIGURE_PLACES = PORT_RAM + 0x8C000, FIGURE_COUNT = 160;
 const u32 ANIMAL_UNITS = PORT_RAM + 0x9A000, ANIMAL_PLACES = 32;

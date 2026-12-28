@@ -1,6 +1,7 @@
 // team_end.cpp - the end of a battle: who has won and who has lost, what their screens show then, and what a mission that
 // was won opens. GAME 800F0114-800F22F8, hooked in recomp/teams.inc. The rules that decide that it ends: mode_rules.cpp.
 #include "big_word.h"
+#include "end_music.h"
 #include "teams.h"
 
 namespace {
@@ -32,8 +33,6 @@ const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // () -> room for a small e
 const u32 ROUTINE_PUFF = ra(0x80087178u);            // (that room, a place, how wide, how high)
 const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
 const u32 ROUTINE_CAMERA_OPTION = ra(0x80043A94u);   // (camera::mode, a player or -1 for all): as if chosen in the options
-const u32 ROUTINE_STOP_MUSIC = ra(0x8003E9CCu), ROUTINE_LOAD_MUSIC = ra(0x8003E7C0u);  // (); (its file's name, 1)
-const u32 ROUTINE_PLAY_MUSIC = ra(0x8003E838u);      // (which song of the file, 0)
 const u32 ROUTINE_PROGRESS = ra(0x800431E4u);        // () -> what the story's player has done so far (progress)
 const u32 ROUTINE_MARK_MISSION = ra(0x800430A4u);    // (progress, a mission, 0: it is won, 1: with all it asks for besides)
 const u32 ROUTINE_KEEP_BEST = ra(0x80043048u);       // (the mission's row in there, a mission_result, was it won)
@@ -293,11 +292,7 @@ bool team_show_lost(CPU* c) {
 bool team_play_end_music(CPU* c) {
     const u32 named = c->r[5], players = players_in_battle();
     const bool a_player = players && named & (players < 32 ? (1u << players) - 1 : ~0u);
-    const u32 VBLANKS = ra(0x80049080u), MUSIC_BEGAN = ra(0x800BD8D4u), NAME_OF_FILE = ra(0x800C65E4u);
-    mem_write32(MUSIC_BEGAN, mem_read32(VBLANKS));
-    call_game(c, ROUTINE_STOP_MUSIC);
-    call_game(c, ROUTINE_LOAD_MUSIC, NAME_OF_FILE, 1);
-    call_game(c, ROUTINE_PLAY_MUSIC, a_player ? 1 : 2);
+    end_music_begin(c, a_player);
     return true;
 }
 

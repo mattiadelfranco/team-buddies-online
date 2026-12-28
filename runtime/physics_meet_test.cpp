@@ -4,6 +4,7 @@
 #include "region.h"
 #include "routine_test.h"
 #include "teams.h"
+#include <algorithm>
 
 using shots::Vector;
 
@@ -121,8 +122,8 @@ void place_list_and_thing(RoutineCase& test) {
 }
 
 // ---------------------------------------------------------------- ways
-// One of the corners at which the ground ends, with the shape it is of
-struct Corner { u32 shape = 0, corner = 0; };
+// One of the corners at which the ground ends, with the shape it is of and its place
+struct Corner { u32 shape = 0, corner = 0; Vector place = {0, 0, 0}; };
 Corner any_corner(RoutineCase& test) {
     std::vector<u32> lines;
     for (u32 i = 0; i < MAP_NS; i++)
@@ -130,8 +131,45 @@ Corner any_corner(RoutineCase& test) {
     if (lines.empty()) return {};
     const u32 line = test.pick(lines);
     if (!ground_line::count(line)) return {};
-    return {mem_read32(GROUND_SHAPES) + ground_line::shape(line) * ground_shape::SIZE,
-            line + ground_line::CORNERS + test.random(ground_line::count(line)) * ground_corner::SIZE};
+    const u32 shape = mem_read32(GROUND_SHAPES) + ground_line::shape(line) * ground_shape::SIZE;
+    const u32 corner = line + ground_line::CORNERS + test.random(ground_line::count(line)) * ground_corner::SIZE;
+    return {shape, corner, shots::vector_at(ground_shape::points(shape) + ground_corner::point(corner) * position::SIZE)};
+}
+
+// A square of high ground of our own around a place, for the maps that have none: its record, its corners and the ways off it
+// are where the links that are not in use lie. -> one of the corners
+Corner raise_ground(RoutineCase& test, const Vector& middle) {
+    constexpr u32 CORNERS = 4;
+    const u32 its_sector = physics::sector_at(middle);
+    if (!its_sector) return {};
+    const u32 shape = LINES_FREE, points = shape + 32, outwards = points + CORNERS * position::SIZE;
+    const u32 line = outwards + CORNERS * position::SIZE, links = line + 32;
+    const s32 half = test.pick({500, 3000, 9000});
+    const s32 corner_x[CORNERS] = {-1, 1, 1, -1}, corner_z[CORNERS] = {-1, -1, 1, 1};
+    const s32 out_x[CORNERS] = {0, 1, 0, -1}, out_z[CORNERS] = {-1, 0, 1, 0};
+    const auto on_map = [](s32 v, u32 half_map) { return std::clamp(v, -(s32)half_map, (s32)half_map - 1); };
+    const auto place_of = [&](u32 i) {
+        return Vector{on_map(middle.x + corner_x[i] * half, MAP_HX), 0, on_map(middle.z + corner_z[i] * half, MAP_HZ)};
+    };
+    test.set32(GROUND_SHAPES, shape);
+    set(test, ground_shape::points, shape, points);
+    set(test, ground_shape::outwards, shape, outwards);
+    test.set32(line, CORNERS << 16);                             // ground_line: the first shape, so many corners
+    for (u32 i = 0; i < CORNERS; i++) {
+        set_vector(test, points + i * position::SIZE, place_of(i));
+        set_vector(test, outwards + i * position::SIZE, {out_x[i] * 4096, 0, out_z[i] * 4096});
+        test.set32(line + ground_line::CORNERS + i * ground_corner::SIZE, i | (i + 1) % CORNERS << 8);
+    }
+    const physics::Sectors around = physics::sectors_around(its_sector);
+    for (u32 i = 0; i < around.count; i++) {
+        const u32 link = links + i * line_link::SIZE;
+        set(test, line_link::next, link, 0);
+        set(test, line_link::line, link, line);
+        set(test, list_ends::first, around.at[i] + sector::LINES, link);
+        set(test, list_ends::last, around.at[i] + sector::LINES, link);
+    }
+    const u32 any = test.random(CORNERS);
+    return {shape, line + ground_line::CORNERS + any * ground_corner::SIZE, place_of(any)};
 }
 
 // A tilted pillar and a line are not as in the game (axis_of, physics_touch_line.cpp): none is left in the battle
@@ -144,16 +182,18 @@ void stand_pillars_upright(RoutineCase& test) {
 }
 
 // Two places as the second and third argument, with something between them or not
-std::vector<u32> any_way(RoutineCase& test, u32 first_argument) {
+struct Way { std::vector<u32> things; Corner corner; };
+Way any_way(RoutineCase& test, u32 first_argument) {
     const std::vector<u32> things = different_things(test, 4);
-    if (test.skipped()) return things;
+    if (test.skipped()) return {};
     const u32 from = things[2] + thing::POSITION, to = things[3] + thing::POSITION;
     stand_pillars_upright(test);
     const Vector goal = physics::middle_of(things[0] + thing::BODY);
-    const Corner corner = any_corner(test);
+    Corner corner = any_corner(test);
+    if (!corner.corner) corner = raise_ground(test, goal);
     Vector begins = near(test, goal, test.pick({1500, 6000, 6000, 30000}), 400), ends = near(test, goal, test.pick({300, 6000, 15000}), 400);
     if (corner.corner && test.chance(50)) {
-        const Vector there = shots::vector_at(ground_shape::points(corner.shape) + ground_corner::point(corner.corner) * position::SIZE);
+        const Vector there = corner.place;
         begins = near(test, there, 3000, 0);
         ends = test.chance(50) ? Vector{2 * there.x - begins.x + test.random_between(-300, 300), 0, 2 * there.z - begins.z} : near(test, there, 3000, 0);
         if (test.chance(10)) ends.x = begins.x;
@@ -166,11 +206,11 @@ std::vector<u32> any_way(RoutineCase& test, u32 first_argument) {
     if (test.chance(20)) set(test, body::next, things[0] + thing::BODY, things[1] + thing::BODY);
     test.argument(first_argument, from);
     test.argument(first_argument + 1, to);
-    return things;
+    return {things, corner};
 }
 
 void kinds_way_and_thing(RoutineCase& test) {
-    const std::vector<u32> things = any_way(test, 1);
+    const std::vector<u32> things = any_way(test, 1).things;
     if (test.skipped()) return;
     test.argument(0, any_kinds(test));
     test.argument(3, test.pick({0u, 0u, things[0]}));
@@ -179,9 +219,8 @@ void kinds_way_and_thing(RoutineCase& test) {
 
 // It follows the high ground that is noted, one that the way crosses more often than not
 void way_past_ground_end(RoutineCase& test) {
-    any_way(test, 0);
+    const Corner corner = any_way(test, 0).corner;
     if (test.skipped()) return;
-    const Corner corner = any_corner(test);
     if (!corner.corner) return test.skip();
     set(test, ground_end::shape, GROUND_END, corner.shape);
     set(test, ground_end::from_share, GROUND_END, test.pick({0u, 100u, 600u, 0x7FFFu}));

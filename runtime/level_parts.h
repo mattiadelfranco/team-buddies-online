@@ -15,8 +15,8 @@ const u32 ROUTINE_LEVEL_PART = ra(0x800ABD04u);      // (part) -> what the level
 inline u32 part_of_level(CPU* c, level_part::Part part) { return call_game(c, ROUTINE_LEVEL_PART, part); }
 
 const u32 ROUTINE_TAKE_MEMORY = ra(0x8003D44Cu);     // (bytes, which end of it, a name) -> memory until the battle ends
-inline u32 take_memory(CPU* c, u32 bytes) {
-    c->r[6] = 0;
+inline u32 take_memory(CPU* c, u32 bytes, u32 name = 0) {
+    c->r[6] = name;
     return call_game(c, ROUTINE_TAKE_MEMORY, bytes, 0);
 }
 
