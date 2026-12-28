@@ -659,6 +659,7 @@ REC_API bool battle_chatter(CPU* c);
 REC_API bool battle_last_meeting(CPU* c);
 REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp
 REC_API bool battle_load(CPU* c);            // battle_load.cpp
+REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
 
@@ -1222,7 +1223,7 @@ REC_API void six_unit();
 REC_API bool six_not_over(CPU* c);
 // hud_source.cpp: the battle HUD's routines, hooked at entry (a0) and just before they return (recomp/region_*.inc),
 // and the text a number of it was formatted into
-enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER, HUD_SRC_MARK, HUD_SRC_RADAR, HUD_SRC_MAP, HUD_SRC_SCORES, HUD_SRC_ZONES, HUD_SRC_BARS, HUD_SRC_PAGE };
+enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER, HUD_SRC_MARK, HUD_SRC_RADAR, HUD_SRC_MAP, HUD_SRC_SCORES, HUD_SRC_ZONES, HUD_SRC_BARS, HUD_SRC_WORD, HUD_SRC_PAGE };
 REC_API void hud_src_enter(int src, u32 a0);
 REC_API void hud_src_leave(int src);
 REC_API void hud_src_text(u32 str);
@@ -1235,7 +1236,7 @@ REC_API bool hud_map(CPU* c);
 REC_API bool hud_scores(CPU* c);
 REC_API bool hud_zones(CPU* c);
 REC_API bool hud_zones_of_view(CPU* c);
-// hd_words.cpp: a routine that writes in a battle begins (HD_AT_*), HD_AT_VIEW with the view; its texts, numbers, big word
+// hd_words.cpp: a routine that writes in a battle begins (HD_AT_*), HD_AT_VIEW with the view; its texts and numbers
 enum { HD_AT_NONE, HD_AT_VIEW, HD_AT_SCREEN };
 REC_API void hd_word_place(int at, u32 view);
 REC_API void hd_word_view_end(CPU* c);
@@ -1249,9 +1250,6 @@ REC_API void hd_word_text(CPU* c, u32 pad);
 REC_API void hd_word_text_end(u32 pos);
 REC_API void hd_word_number(CPU* c);
 REC_API void hd_word_number_end();
-REC_API void hd_word_table(u32 a_view); // the table of a battle's results in the view being drawn, up to its end
-REC_API void hd_word_table_end();
-REC_API void hd_word_big(u32 state, u32 packet, u32 height);
 // hd_front.cpp: a frame of the menus begins and ends; a picture, a wide one, a bar, a line of text
 REC_API void hd_front_begin();
 REC_API void hd_front_end();

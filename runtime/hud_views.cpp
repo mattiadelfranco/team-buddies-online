@@ -115,6 +115,7 @@ void hud_src_view(u32 view, u32 its_camera, u32 player) {
     View& v = begin();
     v.team = team_box_of(player, its_camera);
     if (!v.team.empty()) v.comes_with |= 1u << HUD_SRC_PODS;
+    if (player) hd_words_view_begins(s_now, player, view);
     hud_src_view_opens();
     v.layout = (int)mem_read32(CFG + 8);
     const float w = (float)std::max<int>(1, mem_read16(SCREEN_W)), h = (float)std::max<int>(1, mem_read16(SCREEN_H));
@@ -263,6 +264,7 @@ static void show_all_of(int view) {
 void hud_view_reaches_screen(int view) {
     if (view <= s_now - KEPT) return;
     show_all_of(view);
+    hd_words_view_reaches_screen(view);
     s_newest_sent = std::max(s_newest_sent, view);
 }
 
