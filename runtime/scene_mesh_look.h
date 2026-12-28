@@ -2,7 +2,8 @@
 // palette, a solid of the port's with a sheet of our pictures on it, kept as long as it is seen (HdSolid).
 //
 // A face whose picture the port has a drawing of (hd_picture_of) shows that; one of a plain colour is plain; any other - a level
-// can bring its own scenery and vehicles - shows the picture that is there. All have the same light and the same black line.
+// can bring its own scenery and vehicles - shows the picture that is there. A picture that the level brings in place of the disc's
+// comes before all these. All have the same light and the same black line.
 #pragma once
 #include "hd_world.h"
 #include "scene_drawing.h"

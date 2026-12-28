@@ -14,6 +14,7 @@ struct Painting {
     float left = 0, top = 0, width = 1, height = 1;    // the part of it that is wanted, in units of its own
     std::vector<PaintedShape> shapes;                  // each over those before it
     std::shared_ptr<const HdPicture> dots;             // or instead of the shapes: what fills it from side to side
+    float enough_dots = 1e9f;                          // a unit: colours that only fade into each other are as good on a small sheet
 };
 
 class PictureSheet {

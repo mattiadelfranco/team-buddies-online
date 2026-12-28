@@ -67,6 +67,8 @@ const texpack::Image* instead_of(const Reader& reader, const VideoPicture& squar
 
 } // namespace
 
+bool has_picture_instead(const VideoPicture& which) { return instead_of(Reader(which), square_of(which)) != nullptr; }
+
 std::shared_ptr<HdPicture> video_picture(const VideoPicture& which) {
     const Reader reader(which);
     const VideoPicture square = square_of(which);
