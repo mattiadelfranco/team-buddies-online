@@ -74,7 +74,7 @@ void swell_until_it_bursts(CPU* c, u32 buddy) {
 // ---------------------------------------------------------------- it is gone
 bool leaves_a_ghost(u32 buddy) {
     const u32 its_team = unit::team(buddy);
-    return setup::battle_type(SETUP) == setup::DEATH_MATCH && team::alive(its_team) == 1 && unit::control(buddy) == unit::BY_PLAYER;
+    return setup::has(SETUP, battle_trait::GHOSTS) && team::alive(its_team) == 1 && unit::control(buddy) == unit::BY_PLAYER;
 }
 
 // -> false: this team has had all of its ghosts

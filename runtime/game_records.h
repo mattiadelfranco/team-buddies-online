@@ -1140,6 +1140,7 @@ inline constexpr Field<u32> screens{8};             // how the screen is shared 
 inline constexpr u32 ONE_VIEW = 0;
 inline constexpr Field<s16> battle_type{18};
 enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
+inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(setup), trait); } // battle_trait (rec.h)
 inline constexpr Field<u32> tutorial{20};         // not 0: two pads without bases and no mission, as the tutorial has
 inline constexpr Field<s16> points_limit{40};     // the points that win, below 0 none
 inline constexpr Fields<u16> colours{42, 4};      // the colour each of the first four teams plays with
