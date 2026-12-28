@@ -78,7 +78,7 @@ void mind_that_fires(RoutineCase& test) {
     set(test, mind::strafe_full, of_mind, test.random(30));
     const u32 some_weapon = unit::in_hand(test.pick(units_in_battle()));
     test.set32(STEERED_WEAPON, test.chance(80) ? some_weapon : 0);
-    if (some_weapon) set(test, weapon::steered_shot, some_weapon, test.random(2));
+    if (some_weapon) set(test, weapon::held_unit, some_weapon, test.random(2));
 }
 
 // A vote in which every way out asks whether it can hit its enemy: what the vote leaves in s3 decides some of them

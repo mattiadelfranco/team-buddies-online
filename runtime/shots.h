@@ -21,6 +21,12 @@ inline void write_vector(u32 address, const Vector& v) {
     mem_write16(address + 2, (u16)v.y);
     mem_write16(address + 4, (u16)v.z);
 }
+// a place with the two bytes after it, as the game copies one
+inline void copy_place(u32 to, u32 from) {
+    const u32 first = mem_read32(from), second = mem_read32(from + 4);
+    mem_write32(to, first);
+    mem_write32(to + 4, second);
+}
 inline Vector get(const Fields<s16>& field, u32 record) { return vector_at(field.at(record, 0)); }
 inline void set(const Fields<s16>& field, u32 record, const Vector& v) { write_vector(field.at(record, 0), v); }
 

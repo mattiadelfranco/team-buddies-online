@@ -113,7 +113,7 @@ void press_to_fire(CPU* c, u32 of_mind) {
         break;
     case mind::STEERS: {
         const u32 steered = mem_read32(STEERED_WEAPON);
-        if (steered && !weapon::steered_shot(steered)) also_press(buddy, unit::FIRE_BUTTON);
+        if (steered && !weapon::held_unit(steered)) also_press(buddy, unit::FIRE_BUTTON);
         break;
     }
     default:

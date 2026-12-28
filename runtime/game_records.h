@@ -126,6 +126,7 @@ inline constexpr Field<u16> list_place{74};       // its place in the game's lis
 inline constexpr Field<u32> body_flags{80};       // how it stands and moves:
 inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04;
 inline constexpr u32 SHOWN = 0x10;                // it is drawn
+inline constexpr u32 UNKNOWN_08 = 0x08;           // every new weapon has it
 inline constexpr u32 ON_FOOT = 0x20;              // not in a vehicle
 inline constexpr u32 ON_THING = 0x40;             // on a crate or a vehicle
 inline constexpr u32 MOVED = 0x80;                // its last step took it somewhere
@@ -500,21 +501,33 @@ inline constexpr Field<u32> team{324};            // -> whose it is
 
 // ------------------------------------------------------------------ a weapon in someone's hands
 namespace weapon {
-inline constexpr u32 BARRELS = 5;
+inline constexpr u32 SIZE = 264, BARRELS = 4;
+inline constexpr Field<u32> routines{4};           // -> the table of the game's routines for it
+inline constexpr Field<s16> place{74};             // which place of the list of weapons it has
 inline constexpr u32 TURN = 24;                   // where its rotation begins, a 3 x 3 matrix
 inline constexpr Field<u32> flags{80};
 inline constexpr u32 SHOWN = 0x10;                // it is drawn
+inline constexpr u32 UNKNOWN_08 = 0x08;           // every new weapon has it
 inline constexpr Field<u32> model{100};           // -> its model
 inline constexpr Field<u32> word_184{184};
-inline constexpr Field<u16> bits_188{188};         // what may be done with it on the ground, a bit each; not known which
+inline constexpr Field<u16> countdown{188};        // steps to its next shot within a burst; of the Armageddon barrel: until it goes off
+inline constexpr Field<u16> pause{190};            // steps to its next burst
 inline constexpr Field<u32> type{192};            // -> the numbers of its type (weapon_type)
 inline constexpr Fields<s16> muzzle{196, 3};      // where its next shot comes out, in the world
+inline constexpr Field<u16> half_204{204};
+inline constexpr Field<u16> shots_of_burst{206};   // how many it has fired of this burst
+inline constexpr Field<u16> rounds{208};           // the ammunition it brings, until it has an owner to give it to
+inline constexpr Field<u32> owner{212};            // -> the unit or the vehicle whose it is
 inline constexpr Field<u32> fires{216};           // 1: it is about to shoot, as soon as the move for it has come so far
 inline constexpr Field<u32> game_number{220};     // which weapon of the game it is
 inline constexpr Fields<u16> barrels{224, BARRELS}; // the parts of its model that shots come out of
+inline constexpr Field<u16> barrel_count{232};
 inline constexpr Field<u16> barrel{234};          // which of them is next
+inline constexpr Field<u16> left_palm{236}, right_palm{238};   // the parts of its model where the hands hold it
+inline constexpr Field<u32> word_240{240};
 inline constexpr u32 PLACE = 196;                 // where the place begins its shots start from, a position
-inline constexpr Field<u32> steered_shot{248};    // -> the shot of it that its gunner steers now, 0 none
+inline constexpr Field<u32> held_unit{248};       // -> the unit that the boss's weapon is sucking in, 0 none,
+inline constexpr Field<u32> held_since{252};      // and the battle's clock when it began
 inline constexpr Field<u32> long_sound{244};      // the sound it goes on making as it shoots, 0 none
 inline constexpr Field<u32> sound_ends{256};      // 1: that sound is to end
 }
@@ -527,6 +540,7 @@ inline constexpr Field<u16> between_shots{10};    // steps
 inline constexpr Field<u16> between_bursts{12};
 inline constexpr Field<u16> burst{16};            // shots in a burst
 inline constexpr Field<u16> ammo_a_shot{18};
+inline constexpr Field<u16> ammo{20};             // what it comes with (start_ammo)
 inline constexpr Field<u16> shot_speed{22};       // how fast its shots leave
 inline constexpr Field<u32> tilt{24};             // the angle they leave at, up from where it looks
 inline constexpr Field<u32> shot{28};             // -> the type of its shots (shot_type)
@@ -933,6 +947,7 @@ inline constexpr Field<s16> engine_sound{256};    // -1 none
 inline constexpr Field<u32> species{296};         // what sort of vehicle it is, 1 to 12: vehicle::TURRET is one
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 inline constexpr Field<s16> speed{312};           // a step
+inline constexpr Field<s16> weapon{374};          // the number of the weapon it comes with; another in it is its second
 inline constexpr Field<u16> ram_force{388};       // how hard it hits what it runs into: the life a unit loses
 inline constexpr Field<u16> most_crates{392};     // how many crates it can carry, 0 none
 }
