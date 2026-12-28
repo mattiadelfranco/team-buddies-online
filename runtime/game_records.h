@@ -56,6 +56,8 @@ enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, GHOST = 7, ANIMAL = 8, BUILT
 inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
 inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
+inline constexpr u32 POSITION = 8;              // where those three begin
+inline constexpr Field<u16> facing{18};         // the angle it looks at, 4096 to a turn
 inline constexpr Field<u16> heading{62};          // the angle it moves at
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
 inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure), 0 none
@@ -170,7 +172,10 @@ inline constexpr Field<u32> goal_crate{492};      // -> the crate its mind (the 
 inline constexpr Field<u32> goal_unit{496};       // -> the unit its mind is going for
 inline constexpr Field<u32> word_564{564};        // only vehicles are known to set it
 inline constexpr Field<u32> carries{572};         // -> what it carries, 0 nothing
+inline constexpr Field<u32> word_580{580};        // set to full when its mind walks it, nothing is known to read it
 inline constexpr Field<u16> buttons_held{586};    // its player's buttons, in the game's own bits; the computer's units have them too
+inline constexpr u16 JUMP_BUTTON = 0x0001;
+inline constexpr u16 KEEP_FACING = 0x0008;        // R1: it goes on looking where it looks while it walks elsewhere
 inline constexpr u16 WALK_SLOWLY = 0x0400;        // L1: at half its speed
 inline constexpr Field<u16> buttons_pressed{588}; // those of them that were not held the step before
 inline constexpr Field<s16> walk_x{590};          // the direction it is told to walk, in the world
@@ -223,6 +228,7 @@ inline constexpr Field<u32> shot_ended{832};      // and at which step of the ba
 inline constexpr Field<u16> healing{850};         // life the zones it stands in give it at this step, below 0 take
 inline constexpr Field<u32> struck_by{856};       // -> the team of the last that hit it, for the count of who killed whom
 inline constexpr Field<u32> word_860{860};        // cleared when its mind lets go of an order
+inline constexpr Field<u8> byte_880{880};         // copied into the places a mind walks to, no more is known of it
 inline constexpr u32 CARRIED_AT = 888;            // where what it carries was in its last step, a position; all 0 not known
 }
 
@@ -379,10 +385,11 @@ inline constexpr Field<u32> free_build{220};      // not 0: it builds freely, no
 // ------------------------------------------------------------------ a position
 // A point in the world, wherever a record keeps one: a tile of ground is 512 long, a crate 256, up is negative.
 namespace position {
-inline constexpr u32 SIZE = 8;                    // the last two bytes are not used, but the game copies them along
+inline constexpr u32 SIZE = 8;                    // the last two bytes are seldom used, but the game copies them along
 inline constexpr Field<s16> x{0};
 inline constexpr Field<s16> y{2};
 inline constexpr Field<s16> z{4};
+inline constexpr Field<u16> half_6{6};            // in a place a mind walks to: byte_880 of the unit it is for, 0xFFFF none
 inline constexpr Field<u32> first_half{0};        // x and y, z and the rest: to copy one
 inline constexpr Field<u32> second_half{4};
 }
@@ -524,7 +531,7 @@ inline constexpr u32 SEAT_PLACES = 264;           // where the seats are in the 
 inline u32 seat_place(u32 vehicle, u32 seat) { return vehicle + SEAT_PLACES + 8 * seat; }
 inline constexpr Field<u32> number{352};          // which row of the game's table of vehicles
 inline constexpr Field<u32> species{356};         // how it moves; TWO_WHEELS: its driver sits on it in full view
-inline constexpr u32 TWO_WHEELS = 3, TURRET = 8;
+inline constexpr u32 FOUR_WHEELS = 2, TWO_WHEELS = 3, TURRET = 8;
 inline constexpr Field<u16> crates{386};          // how many crates it has picked up
 inline constexpr Field<u16> flags{422};           // TIMED: it does not last
 inline constexpr u16 TIMED = 0x02, WRECKED = 0x04;
@@ -538,6 +545,7 @@ inline constexpr Fields<u32> seats{444, MOST_SEATS}; // -> the unit on each seat
 inline constexpr Field<u32> weapon{516};          // -> its own weapon, 0 none
 inline constexpr Field<u16> time_left{532};
 inline constexpr Field<u32> word_564{564};
+inline constexpr Field<u16> front_turned{1048};   // of one with four wheels: how far its front is turned from where it looks
 }
 
 
@@ -559,8 +567,8 @@ inline constexpr Field<u32> routines{4};
 inline constexpr Field<u32> unit{8};              // -> whose mind it is
 inline constexpr Field<u32> hurt_at{12};          // when it was last hurt, 0 never
 inline constexpr Field<u32> pain{16};             // how much, of late
-inline constexpr Field<u32> word_20{20};
-inline constexpr Field<u32> time_28{28};          // when three things last happened, 0 never
+inline constexpr Field<u32> pad_square{20};       // the square of its team's pad it is to go to, ~0 none
+inline constexpr Field<u32> time_28{28};          // when it last carried out orders 6, 7 and 8, 0 never
 inline constexpr Field<u32> time_32{32};
 inline constexpr Field<u32> time_36{36};
 inline constexpr Field<u32> attitude_given{40};   // the attitude it was given from outside, 0 none: a power-up gives ON_THE_ATTACK
@@ -621,21 +629,40 @@ inline constexpr u32 NOT_KNOWN = ~0u;
 // ------------------------------------------------------------------ a goal
 // An order being carried out. A goal may make goals of its own: they form a tree below the mind's root goal.
 namespace goal {
-inline constexpr Field<u32> older{0};             // -> the goals beside it
+inline constexpr u32 SIZE = 48;                   // what the game sets aside for one, of any sort
+inline constexpr Field<u32> older{0};             // -> the goals beside it, 0 none
 inline constexpr Field<u32> newer{4};
-inline constexpr Field<u32> child{8};             // -> the newest of the goals it has made
-inline constexpr Field<u32> parent{12};
+inline constexpr Field<u32> child{8};             // -> the newest of the goals it has made, the one to carry out first
+inline constexpr Field<u32> parent{12};           // -> the goal that made it; only the newest of its children has it
+inline constexpr u32 LET_GO = ~0u;                // in the four of them: this goal is no more
 inline constexpr Field<u32> routines{16};
 inline constexpr Field<u16> order{20};            // the order it was made from
+inline constexpr Field<u16> place{22};            // its place in the memory for goals
 inline constexpr Field<u32> order_row{24};        // -> that order's row in the table
-inline constexpr Field<u32> flags{28};            // DONE
+inline constexpr Field<u32> flags{28};
+inline constexpr u32 TO_START = 1;                // nothing was done for it yet
 inline constexpr u32 DONE = 2;
-inline constexpr Field<s16> time{32};             // below 0: it is over
+inline constexpr u32 ACTS = 4;                    // it does something by itself, instead of making smaller goals
+inline constexpr Field<s16> time{32};             // how many more times it may try; below 0 it is over
+inline constexpr Field<u32> mind{36};             // -> whose goal it is
 inline constexpr u32 ROUTINES = 16;               // its table of the game's routines, and their numbers there
-enum Routine : u32 { DESTROY = 1, RUN = 8, STEP = 9, CLEAR = 10 };
+enum Routine : u32 {
+    DESTROY = 1,
+    ACT = 2,                                      // does a bit of it; 0: it can't be done
+    BEGIN_TO_ACT = 3,                             // what it does before the first bit
+    IS_DONE = 4, IS_POSSIBLE = 5, IS_STUCK = 6,
+    GET_FREE = 7,                                 // tries to, when it is stuck; 0: it gives up
+    START = 8, STEP = 9,                          // what the mind calls: ai_goals.cpp
+    FINISH = 10                                   // the goal is over: done or not
+};
 }
 
-namespace order_row {
+namespace order_row { // an order: a row of the disc's ACTION table
+inline constexpr u32 SIZE = 20;
+inline constexpr Field<u16> number{0};            // the order's own number
+inline constexpr Field<u16> sort{2};              // the sort of goal that carries it out (ai_goal_make.cpp)
+inline constexpr Field<u16> part_count{4};        // the smaller orders it is made of, 0: its goal acts
+inline constexpr Field<u32> parts{12};            // -> u16 for each, in the order to carry them out
 inline constexpr Field<u32> weight{16};
 inline constexpr u32 NOT_INTERRUPTED = 2000;      // a weight: no vote takes a mind away from such an order
 }
@@ -651,7 +678,7 @@ inline constexpr Field<u32> species{296};         // what sort of vehicle it is,
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 inline constexpr Field<s16> speed{312};           // a step
 inline constexpr Field<u16> ram_force{388};       // how hard it hits a crate it runs into
-inline constexpr Field<u16> life{392};            // 0: it can't be hurt
+inline constexpr Field<u16> most_crates{392};     // how many crates it can carry, 0 none
 }
 
 // ------------------------------------------------------------------ a shot
