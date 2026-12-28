@@ -188,7 +188,7 @@ bool battle_start(CPU* c) {
     platform_loading_reset();                        // the wait goes at normal pace: no picture tells that the reading is over
     if (in_session) session_battle_start(c);
     else quick_start(c);
-    maths::random_number();                        // the menus take one: the battle's begin after it
+    maths::random_number();                          // the menus take one: the battle's begin after it
     for (u32 end : {1u, 0u}) call_game(c, HEAP_BACK, end);
     c->r[2] = A_BATTLE_FOLLOWS;
     return true;
