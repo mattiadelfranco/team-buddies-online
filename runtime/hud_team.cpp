@@ -41,7 +41,7 @@ bool is_at_work(u32 in_hand) {
 // What it said last is still to be heard
 bool is_speaking(u32 one) {
     const u32 said = unit::said(one);
-    return said && (s16)played_sound::which(said) != played_sound::OVER && played_sound::voice(said) == unit::said_which(one);
+    return said && played_sound::pitch(said) != played_sound::OVER && played_sound::serial(said) == unit::said_which(one);
 }
 
 HdIcon sign_of_work(u32 one) {

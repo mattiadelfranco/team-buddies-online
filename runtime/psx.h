@@ -284,6 +284,9 @@ void spu_write(u32 off, u16 v);
 void spu_dma_write(const u8* src, u32 bytes);
 void spu_dma_read(u8* dst, u32 bytes);
 void spu_tick(int samples);
+// how many samples (SPU_RATE a second) pass until a voice started now with the sample at `address` is silent
+constexpr u32 SPU_RATE = 44100, SPU_NEVER_SILENT = 0xFFFFFFFFu;
+u32 spu_samples_until_silent(int voice, u32 address, u32 pitch);
 
 // ------------------------------------------------------------------ mdec
 void mdec_init();
@@ -621,6 +624,7 @@ void view_match_step();          // rt_call: the match loop is about to run its 
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
 void draw_probe_step();          // draw_probe.cpp: the same moment (test harness: what the drawing of a view writes, a view left out)
 void draw_probe_call(CPU* c, u32 address, void (*routine)(CPU*));   // cpu.cpp: runs it, unless the harness leaves it out
+void view_blocks_only(CPU* c);   // view_blocks.cpp: in place of a view's scene, only which blocks of the map it sees
 bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an offset): it holds when something happened, not what came of it
 void ours_report();              // ours_check.cpp: the game quits, what TB_OURS_CHECK found goes to the log
 u32 ours_families(const char* list); // ours.cpp: the families named in a list like "crates,shots", as bits

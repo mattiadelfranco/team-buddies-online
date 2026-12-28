@@ -570,7 +570,26 @@ REC_API bool team_keep_result(CPU* c);
 REC_API bool team_no_player_left(CPU* c);
 
 // OURS_PHYSICS: what moves and hits what, and how it bounces
-// its routines:
+// its routines (recomp/physics.inc, runtime/physics_*.cpp):
+namespace physics {
+REC_API u32 body_begin(CPU* c);
+REC_API void body_end(CPU* c);
+REC_API void direction(CPU* c);
+REC_API u32 body_holds(CPU* c);
+REC_API void body_move(CPU* c);
+REC_API void body_set_offset(CPU* c);
+REC_API u32 body_edge_at(CPU* c);
+REC_API u32 body_has_shape(CPU* c);
+REC_API void body_set_box(CPU* c);
+REC_API void body_set_line(CPU* c);
+REC_API void body_turn(CPU* c);
+REC_API u32 body_radius(CPU* c);
+REC_API u32 body_of_level(CPU* c);
+REC_API u32 name_within(CPU* c);
+REC_API void body_make_single(CPU* c);
+REC_API void bodies_follow(CPU* c);
+REC_API void bodies_follow_turned(CPU* c);
+}
 
 // OURS_RULES: the step of a battle's rules and who has won
 // its routines (mode_rules.cpp, recomp/mode_rules.inc):
@@ -962,6 +981,21 @@ REC_API u32 six_fill(CPU* c);
 // the battle has the extended limits (BattleSetup.more): the lists below are the long ones on any map. Set in the menus on every
 // machine in the same frame, and by nothing until the next menus: never in the story
 REC_API extern s32 g_battle_more;
+// The sounds being played, kept by the port (sound_steps.cpp, recomp/sound_steps.inc): how long each lasts is counted in steps
+// of the battle, for the rules ask whether a sound is still being played, and the sound chip's answer is another one on each
+// machine and when a step is played again
+const u32 PLAYED_SOUNDS = PORT_RAM + 0x7F100;        // the list of them (game_records.h, played_sound): 24 of 24 bytes
+REC_API bool sounds_count_steps();                   // off: the game's own list and routines, which ask the sound chip
+REC_API void sounds_clear(CPU* c);                   // these are its routines; what each is for is in sound_steps.cpp
+REC_API void sounds_prepare(CPU* c);
+REC_API void sound_start(CPU* c);
+REC_API void sound_move(CPU* c);
+REC_API void sound_stop(CPU* c);
+REC_API void sounds_step(CPU* c);
+REC_API void sounds_mute(CPU* c);
+REC_API void sounds_unmute(CPU* c);
+void sounds_count();                                 // the two halves of the step: what the rules see of it ...
+void sounds_play(CPU* c);                            // ... and what the sound chip and the CD are told
 // the lists that then, or on a custom level, have more places (battle_lists.cpp). Figures: every unit there can be (48, 24 and 32) and more
 const u32 FIGURE_PLACES = PORT_RAM + 0x8C000, FIGURE_COUNT = 160;
 const u32 ANIMAL_UNITS = PORT_RAM + 0x9A000, ANIMAL_PLACES = 32;

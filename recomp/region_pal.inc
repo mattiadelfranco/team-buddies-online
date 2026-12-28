@@ -449,6 +449,7 @@ static Hook k_entry_hooks[] = {
 #include "shots.inc"
 #include "weapons.inc"
 #include "vehicles_ours.inc"
+#include "physics.inc"
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
     // over things (hd_over.cpp)
@@ -560,6 +561,7 @@ static Hook k_entry_hooks[] = {
 #include "units.inc"
 #include "teams.inc"
 #include "mode_rules.inc"
+#include "sound_steps.inc"
 };
 static Hook k_call_hooks[] = {
     // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set
