@@ -26,17 +26,6 @@ const u32 HIDDEN_TOY_COUNT = 2;
 const u32 ENG_GROUND_HEIGHT = ra(0x800A91BCu);    // (a place): the ground's height there
 const u32 ENG_FIRST_AHEAD = ra(0x8005A480u);      // (who looks, how far ...): the first thing in front of it, 0 none
 const u32 ENG_PLACE_IN_BODY = ra(0x800808ACu);    // (a body, a place, 1): a bit for each axis along which the place is within the body
-const u32 RETURN_ADDRESS = ra(0x800E4B20u);       // any address of the game's code: these routines come back to C++
-
-u32 call_game(CPU* c, u32 routine, u32 first, u32 second = 0, u32 third = 0, u32 fourth = 0) {
-    c->r[4] = first;
-    c->r[5] = second;
-    c->r[6] = third;
-    c->r[7] = fourth;
-    c->r[31] = RETURN_ADDRESS;
-    rec_lookup(routine)(c);
-    return c->r[2];
-}
 
 struct Square {
     u32 x, y, z;   // y is the layer, 0 on the ground
@@ -175,7 +164,7 @@ void crate_count_loose(CPU* c) {
     for (u32 number = list::first(LIST); number != list::END; number = list::next(LIST, number)) {
         const u32 crate = crates_at() + number * crate::SIZE;
         const bool on_pad = crate::on_pad(crate) != crate::NO_PAD;
-        const bool taken = crate::state(crate) & (crate::CARRIED | crate::GONE);
+        const bool taken = crate::state(crate) & (crate::CARRIED | crate::IN_VEHICLE);
         if (!on_pad && !taken) loose++;
     }
     c->r[2] = loose;

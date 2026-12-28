@@ -9,6 +9,7 @@
 // The hooks that put these routines in the game's place are in recomp/crates.inc.
 #pragma once
 #include "game_records.h"
+#include "region.h"
 
 namespace crates {
 constexpr int SQUARE = 256;        // a crate's side, and a pad's square, in the world's units
@@ -21,6 +22,21 @@ Box box_of(u32 sides);             // from crate::sides, or from an order for a 
 u32 pad_record(u32 number);                        // 0 for NO_PAD
 void pad_fill(u32 pad, u32 crate, u32 content);    // every square of the pad that the crate covers gets this
 void pad_leave(u32 crate);
+void zone_forget(CPU* c, u32 crate);               // the crate no longer lies in the drop zone it fell in
 bool zone_open(u32 zone);                          // may crates still fall there?
 u32 toy_of_pile(u32 pile_kind, bool blue);         // the record of the toy it gives
+void leave_all(CPU* c, u32 crate);                 // no pad, no count of blue crates and no list of the game has it any more
+
+// Calls a routine of the game. What it answers, r2, comes back.
+u32 call_game(CPU* c, u32 routine, u32 first, u32 second = 0, u32 third = 0, u32 fourth = 0);
+
+// Things have some routines each kind has its own version of: the thing's table says which. These are places in the table.
+enum Method : u32 {
+    METHOD_SET_HOLDER = 88                         // (holder): a unit takes it, 0 lets it go
+};
+u32 call_method(CPU* c, u32 thing, Method method, u32 first);
+
+// Two things linked in the game's list of links know of each other: when one goes, the other's pointers to it are cleared.
+const u32 ENG_LINK = ra(0x800725A4u);              // (one, other)
+const u32 ENG_UNLINK = ra(0x80074B50u);            // (one, other)
 } // namespace crates

@@ -56,6 +56,15 @@ HdBodyPoint solid_point(const float (&at)[3], const float (&n)[3], const float (
     return {{at[0], at[1], at[2]}, {s(n[0]), s(n[1]), s(n[2]), 0}, {s(out[0] / 2), s(out[1] / 2), s(out[2] / 2), s(low)}, {rgb[0], rgb[1], rgb[2]}, (u8)kind};
 }
 
+HdBodyPoint solid_textured_point(const float (&at)[3], const float (&n)[3], const s16 (&texture)[2], u8 dimmest, u8 repeats) {
+    const float no_way[3] = {};
+    const u8 instead_of_colour[3] = {dimmest, repeats, 0};
+    HdBodyPoint point = solid_point(at, n, no_way, instead_of_colour, 0, SOLID_TEXTURED);
+    point.out[3] = texture[0];
+    point.face[3] = texture[1];
+    return point;
+}
+
 void HdSolid::done() {
     static u32 ids = 0;
     if (!id) id = ++ids;

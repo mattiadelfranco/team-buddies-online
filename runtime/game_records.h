@@ -178,6 +178,7 @@ inline constexpr Field<u32> struck_by{856};       // -> the team of the last tha
 // A row of the disc's BUDDIES.BIN, as the game keeps it: the numbers every unit of that type has.
 // what a unit's picture is drawn from: a matrix for each of its bones
 namespace figure {
+inline constexpr Field<u32> model{0};             // -> the model it draws, 0 none
 inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
 }
 namespace bone {
@@ -277,6 +278,20 @@ inline constexpr Field<s16> y{2};
 inline constexpr Field<s16> z{4};
 }
 
+// ------------------------------------------------------------------ a thing
+// What a crate, a unit, a vehicle and the like have in common: each begins with these.
+namespace thing {
+inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its kind
+inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure), 0 none
+}
+
+// A thing's shape for collisions, inside its record.
+namespace body {
+inline constexpr u32 POSITION = 4;                // where the position of its middle begins
+inline constexpr Field<u32> shape{16};
+inline constexpr u32 BALL = 0, PILLAR = 1, BOX = 3, NONE = 4;   // NONE: everything goes through it
+}
+
 // ------------------------------------------------------------------ a crate
 // Also a pile, which is one crate several squares big: the crates it was made from are gone. Where the crates are:
 // crates_at (rec.h).
@@ -286,22 +301,37 @@ inline constexpr u32 POSITION = 8;                // where its position begins
 inline constexpr Field<s16> x{8};
 inline constexpr Field<s16> z{12};
 inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matrix, 4096 = 1
+inline constexpr u32 SPEED = 52;                  // where its speed begins, three numbers like a position
 inline constexpr Field<u32> state{80};
+inline constexpr u32 LOOSE = 0x4;                 // it falls or flies: no one can take it
 inline constexpr u32 CARRIED = 0x8;               // a unit holds it
-inline constexpr u32 GONE = 0x1000;               // it is being removed
+inline constexpr u32 IN_VEHICLE = 0x1000;
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<u32> flags{184};
 inline constexpr u32 PUT_ON_PAD = 0x1, JOINED = 0x2;
-inline constexpr u32 COLOURS = 0xC0, BLUE = 0x40; // of the colour bits: none set is a red crate, BLUE a mega one,
-                                                  // which whoever carries it walks slower still with
+inline constexpr u32 OVER = 0x4;                  // the battle's next step removes it
+inline constexpr u32 BLUE = 0x40, BLACK = 0x80;   // its colour, a red one has neither. BLUE is a mega crate, which slows
+inline constexpr u32 COLOURS = BLUE | BLACK;      // its carrier more; no one can carry a BLACK one, a mission's
+inline constexpr Field<u32> zone{188};            // -> the drop zone it fell in, until someone takes it; 0 none
 inline constexpr Field<u16> sides{192};           // squares wide, high and deep, two bits each from the lowest; NO_CRATE
 inline constexpr u16 NO_CRATE = 0;                // this place of the list is free
+inline constexpr u16 SINGLE = 1 | 1 << 2 | 1 << 4;   // one crate, not a pile
 inline constexpr Field<u32> on_pad{196};          // the number of the stacking pad it stands on, NO_PAD on plain ground
 inline constexpr u32 NO_PAD = 0xFACEFACEu;
 inline constexpr Field<u8> pad_x{200};            // and the first square it covers there, y the layer
 inline constexpr Field<u8> pad_y{201};
 inline constexpr Field<u8> pad_z{202};
-inline constexpr Field<u32> holder{232};          // -> what holds it
+inline constexpr Field<u16> swing_angle{212};     // under its parachute it swings: where in the swing it is, 4096 to a round,
+inline constexpr Field<u16> swing{214};           // and how wide, less and less near the ground
+inline constexpr Field<s16> slope_x{216};         // the ground's normal under it, pointing down
+inline constexpr Field<s16> slope_y{218};
+inline constexpr Field<s16> slope_z{220};
+inline constexpr Field<s16> thrown_x{222};        // a speed given from outside, added to its own at its next step
+inline constexpr Field<s16> thrown_y{224};
+inline constexpr Field<s16> thrown_z{226};
+inline constexpr Field<u32> look{228};            // -> how crates of its colour are drawn
+inline constexpr Field<u32> holder{232};          // -> the unit that carries it, 0 none
+inline constexpr Field<u32> vehicle{236};         // -> the vehicle that has it, 0 none
 }
 
 // ------------------------------------------------------------------ a drop zone
