@@ -13,19 +13,19 @@ namespace routine {
 // give it more time. They go by the first of the sorts they are for, until they are rewritten and get a better name.
 constexpr u32 BEGIN_TAKE_OVER = ra(0x800D7FDCu);            // ... and whom it is about
 constexpr u32 BEGIN_CARRY = ra(0x800D4A68u);
-constexpr u32 BEGIN_43 = ra(0x800DA018u);
+constexpr u32 BEGIN_VEHICLE = ra(0x800DA018u);
 constexpr u32 BEGIN_47 = ra(0x800E1D18u);
-constexpr u32 BEGIN_55 = ra(0x800DD730u);
+constexpr u32 BEGIN_FLY = ra(0x800DD730u);
 constexpr u32 BEGIN_STEP = ra(0x800D6464u);
 constexpr u32 BEGIN_TURN = ra(0x800D7AC4u);
 constexpr u32 BEGIN_FIGHT = ra(0x800D8834u);
-constexpr u32 BEGIN_234 = ra(0x800DC888u);
+constexpr u32 BEGIN_VEHICLE_TURN = ra(0x800DC888u);
 constexpr u32 BEGIN_SKILL = ra(0x800D8198u);
 constexpr u32 BEGIN_242 = ra(0x800E1204u);
 // These make it in a single go: memory, 1, order, mind, the place it is to go to
 constexpr u32 MAKE_STEP_TO_PLACE = ra(0x800D7750u);
-constexpr u32 MAKE_52_TO_PLACE = ra(0x800DD234u);
-constexpr u32 MAKE_210_TO_PLACE = ra(0x800DE400u);
+constexpr u32 MAKE_VEHICLE_TO_PLACE = ra(0x800DD234u);
+constexpr u32 MAKE_FLY_TO_PLACE = ra(0x800DE400u);
 }
 
 constexpr u32 ORDERS = ra(0x80119ADCu);             // -> the rows of the ACTION table
@@ -54,12 +54,12 @@ const Sort k_sorts[] = {
     {AT_START, ra(0x800C52FCu), PLAIN_BEGIN, {23}},
     {AT_START, ra(0x800C5E9Cu), PLAIN_BEGIN,
      {42, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 98, 119, 120, 156, 228, 232, 241}},
-    {BEHIND_TWO_POINTERS, ra(0x800C56BCu), routine::BEGIN_43,
+    {BEHIND_TWO_POINTERS, ra(0x800C56BCu), routine::BEGIN_VEHICLE,
      {43, 44, 48, 52, 54, 109, 110, 111, 112, 113, 114, 116, 117, 157, 206, 207, 208, 209, 222, 223, 224}},
     {AT_START, ra(0x800C5E3Cu), PLAIN_BEGIN, {45}},
     {AT_START, ra(0x800C529Cu), PLAIN_BEGIN, {46}},
     {BEHIND_TWO_POINTERS, ra(0x800C613Cu), routine::BEGIN_47, {47}},
-    {BEHIND_TWO_POINTERS, ra(0x800C577Cu), routine::BEGIN_55, {55, 181, 182, 225}},
+    {BEHIND_TWO_POINTERS, ra(0x800C577Cu), routine::BEGIN_FLY, {55, 181, 182, 225}},
     {BEHIND_A_POINTER, ra(0x800C505Cu), routine::BEGIN_STEP, {71, 72, 220}},
     {AT_START, ra(0x800C511Cu), routine::BEGIN_TURN, {73, 74, 183, 226, 245, 246}},
     {AT_START, ra(0x800C5EFCu), PLAIN_BEGIN, {75, 77, 78, 79, 80, 82, 84, 96, 97, 99, 121, 122, 230}},
@@ -79,7 +79,7 @@ const Sort k_sorts[] = {
     {AT_START, ra(0x800C5C5Cu), PLAIN_BEGIN, {184}},
     {AT_START, ra(0x800C5DDCu), PLAIN_BEGIN, {229}},
     {AT_START, ra(0x800C5D7Cu), PLAIN_BEGIN, {233}},
-    {BEHIND_TWO_POINTERS, ra(0x800C565Cu), routine::BEGIN_234, {234}},
+    {BEHIND_TWO_POINTERS, ra(0x800C565Cu), routine::BEGIN_VEHICLE_TURN, {234}},
     {AT_START, ra(0x800C583Cu), PLAIN_BEGIN, {235}},
     {AT_START, ra(0x800C57DCu), PLAIN_BEGIN, {236}},
     {AT_START, ra(0x800C517Cu), routine::BEGIN_SKILL, {237}},
@@ -101,16 +101,23 @@ const Sort* find_sort(u32 number) {
     return nullptr;
 }
 
+} // namespace
+
+u32 behind_two_pointers(u32 memory) {
+    const u32 made = memory + POINTER_BYTES;
+    mem_write32(memory + SECOND_POINTER, made);
+    mem_write32(memory, memory + SECOND_POINTER);
+    return made;
+}
+
+namespace {
+
 // Writes the pointers a layout asks for, and gives the goal behind them
 u32 lay_out(u32 memory, Layout layout) {
     if (layout == AT_START) return memory;
+    if (layout == BEHIND_TWO_POINTERS) return behind_two_pointers(memory);
     const u32 made = memory + POINTER_BYTES;
-    if (layout == BEHIND_A_POINTER) {
-        mem_write32(memory, made);
-    } else {
-        mem_write32(memory + SECOND_POINTER, made);
-        mem_write32(memory, memory + SECOND_POINTER);
-    }
+    mem_write32(memory, made);
     return made;
 }
 
@@ -129,9 +136,9 @@ struct WayMaker {
     Layout layout;
 };
 WayMaker way_maker(u32 sort) {
-    const bool is_like_52 = (sort >= 114 && sort <= 116) || (sort >= 206 && sort <= 209);
-    if (is_like_52 || sort == 52 || sort == 157 || sort == 223) return {routine::MAKE_52_TO_PLACE, BEHIND_TWO_POINTERS};
-    if (sort == 210) return {routine::MAKE_210_TO_PLACE, BEHIND_TWO_POINTERS};
+    const bool is_leg_of_vehicle = (sort >= 114 && sort <= 116) || (sort >= 206 && sort <= 209);
+    if (is_leg_of_vehicle || sort == 52 || sort == 157 || sort == 223) return {routine::MAKE_VEHICLE_TO_PLACE, BEHIND_TWO_POINTERS};
+    if (sort == 210) return {routine::MAKE_FLY_TO_PLACE, BEHIND_TWO_POINTERS};
     const bool is_like_41 = sort == 41 || sort == 50 || sort == 51 || sort == 72 || (sort >= 199 && sort <= 205) || sort == 216;
     if (is_like_41) return {routine::MAKE_STEP_TO_PLACE, BEHIND_A_POINTER};
     return {0, AT_START};

@@ -338,7 +338,9 @@
     {"ENG", 0x8006C3CCu, "+ 20479u", "+ (MAP_HX+4095u)"},
     {"ENG", 0x8006C3D8u, "+ 16384u", "+ (MAP_HZ)"},
     {"ENG", 0x8006C3E4u, "+ 20479u", "+ (MAP_HZ+4095u)"},
-    {"ENG", 0x8006C3F0u, "c->r[2] & 0xFFF8u", "(MAP_BIG ? (u32)((s32)c->r[6] >> 12) * MAP_BW : (c->r[2] & 0xFFF8u))"},
+    // 16 bits, as in the game: what is far beyond the north edge is then in no sector. Who asks not to look (r5) gets the plain sum
+    {"ENG", 0x8006C3F0u, "c->r[2] & 0xFFF8u",
+     "(MAP_BIG ? (u32)((s32)c->r[6] >> 12) * MAP_BW & (c->r[5] ? ~0u : 0xFFFFu) : (c->r[2] & 0xFFF8u))"},
     {"ENG", 0x8006C3F8u, "< 64)", "< (s32)(MAP_NS))"},
     {"ENG", 0x8006C43Cu, "+ 16384u", "+ (MAP_HX)"},
     {"ENG", 0x8006C448u, "+ 20479u", "+ (MAP_HX+4095u)"},

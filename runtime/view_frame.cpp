@@ -96,10 +96,8 @@ void find_matrices(CPU* c, u32 the_camera) {
 // ENG 800A1CDC (a camera)
 void set_matrices(CPU* c) { find_matrices(c, c->r[4]); }
 
-// ENG 800ACD2C (a part of the screen): cuts it to the screen. Once it was off the screen it stays so, until someone
-// else puts the flag out.
-void cut_to_screen(CPU* c) {
-    const u32 part = c->r[4];
+// Cuts a part of the screen to the screen. Once it was off the screen it stays so, until someone else puts the flag out.
+static void cut_part(u32 part) {
     const s32 screen_wide = (s16)mem_read16(SCREEN_WIDE);
     const s32 screen_high = (s16)mem_read16(SCREEN_HIGH);
     s32 left = view_picture::left(part);
@@ -127,9 +125,8 @@ void cut_to_screen(CPU* c) {
     view_picture::shown_high.set(part, (s16)high);
 }
 
-// ENG 800ACF08 (a part of the screen): the four sides, from how wide and how high the camera sees
-void set_sides(CPU* c) {
-    const u32 part = c->r[4];
+// The four sides, from how wide and how high the camera sees
+static void set_sides_of(CPU* c, u32 part) {
     const s32 half_across = view_picture::angle_across(part) / 2;
     const s32 half_down = view_picture::angle_down(part) / 2;
     set_side(LEFT, shots::sine(QUARTER_TURN - half_across), 0, shots::cosine(QUARTER_TURN - half_across));
@@ -141,10 +138,8 @@ void set_sides(CPU* c) {
     rt_hook_frustum_planes(c);   // the port's: a wide picture shows more to the left and to the right (gte.cpp)
 }
 
-// ENG 800ACE5C (a part of the screen): gets it ready to be drawn in
-void set_picture(CPU* c) {
-    const u32 part = c->r[4];
-    cut_to_screen(c);
+void make_ready(CPU* c, u32 part) {
+    cut_part(part);
     if (view_picture::flags(part) & view_picture::OFF_SCREEN) return;
     const u32 distance = view_picture::distance(part);
     mem_write32(SIZE_PLUS_ONE, view_picture::shown_size(part) + ONE_IN_EACH_HALF);
@@ -152,8 +147,13 @@ void set_picture(CPU* c) {
     gte_write_ctrl(CONTROL_DISTANCE, distance);
     gte_write_ctrl(CONTROL_MIDDLE_X, (u32)(view_picture::wide(part) / 2) << 16);
     gte_write_ctrl(CONTROL_MIDDLE_Y, (u32)(view_picture::high(part) / 2) << 16);
-    set_sides(c);
+    set_sides_of(c, part);
 }
+
+// ENG 800ACD2C, ENG 800ACF08 and ENG 800ACE5C (a part of the screen)
+void cut_to_screen(CPU* c) { cut_part(c->r[4]); }
+void set_sides(CPU* c) { set_sides_of(c, c->r[4]); }
+void set_picture(CPU* c) { make_ready(c, c->r[4]); }
 
 u32 sides_outside(const Vector& middle, s32 radius) {
     u32 outside = 0;

@@ -1,5 +1,5 @@
-// ai_team_orders.cpp - the goals with which a mind gives an order, to itself or to its team (sorts 23, 46, 118, 175, 176,
-// 239 and 240; ai.h). Each is over with its first bit.
+// ai_team_orders.cpp - the goals with which a mind gives an order, to itself or to its team (sorts 5, 23, 46, 118, 160,
+// 167-170, 175, 176, 235, 236, 239 and 240; ai.h). Each is over with its first bit.
 //
 // The Buddy a player steers has a mind too: that is how the player's orders reach the others.
 #include "ai.h"
@@ -42,6 +42,12 @@ void change_state(const Job& job) {
     enter_state(job.buddy + unit::MIND, state, VOTE_OF_AN_ORDER);
 }
 
+// GAME 800DE8C8 and 800DE994: some of its state_flags, and only that one of them the order has where others have their time
+void show_instead(const Job& job, u32 flags) {
+    const u32 shown = order_row::time(goal::order_row(job.of_goal));
+    unit::state_flags.set(job.buddy, (unit::state_flags(job.buddy) & ~flags) | shown);
+}
+
 // GAME 800D967C: the same for the number of what it says
 void say(const Job& job) {
     const u32 which = (u16)order_row::time(goal::order_row(job.of_goal));
@@ -65,7 +71,7 @@ u32 go_with_free_member(const Job& job) {
     const u32 member = free_member(job.buddy);
     if (!member) {
         goal_make(job.c, job.of_goal, LOOK_FOR_A_PLACE);
-        goal::flags.set(job.of_goal, goal::flags(job.of_goal) | goal::TO_START);
+        goal_to_start_again(job.of_goal);
         return true;
     }
     watch(job.c, job.of_mind, mind::friend_unit, member);
@@ -111,13 +117,41 @@ void order_friend(const Job& job, u32 order) {
     }
 }
 
-// GAME 800D9C20
-void order_team(const Job& job, u32 order) {
-    show_order(job, order);
+// GAME 800DEB98
+void order_others(const Job& job, u32 order) {
     each_member(unit::team(job.buddy), [&](u32 member) {
         if (member != job.buddy) give_order(job, member, order);
         return true;
     });
+}
+
+// GAME 800D9C20
+void order_team(const Job& job, u32 order) {
+    show_order(job, order);
+    order_others(job, order);
+}
+
+// To take over what the one who gives it has in mind: its enemy, its crate... (sort 7, ai_turn.cpp, which does nothing for 163)
+enum TakeOver : u32 { MY_ENEMY = 157, MY_CRATE = 159, MY_ITEM = 161, MY_163 = 163, MY_VEHICLE = 178, MY_THING_248 = 567, WHERE_I_GO = 616 };
+
+// GAME 800DEA74: the order for its friend, by the one it carries out itself, 0 none
+u32 order_for_friend(u32 number) {
+    switch (number) {
+    case 131: return WHERE_I_GO;
+    case 156: return MY_ENEMY;
+    case 158: return MY_CRATE;
+    case 160: return MY_ITEM;
+    case 162: return MY_163;
+    case 176: return MY_VEHICLE;
+    case 565: return MY_THING_248;
+    default: return 0;
+    }
+}
+
+u32 have_others_take_over(CPU* c, u32 order) {
+    const Job job = {c, c->r[4]};
+    order_others(job, order);
+    return goal_finish_well(c, job.of_goal);
 }
 
 } // namespace
@@ -167,3 +201,32 @@ u32 ai_drop_attitude_act(CPU* c) {
     mind::attitude_given.set(job.of_mind, 0);
     return goal_finish_well(c, job.of_goal);
 }
+
+// GAME 800DE8C8
+u32 ai_sign_act(CPU* c) {
+    const u32 SIGNS = 0x00070000;                   // over its capsule: SAYS_HURT, SAYS_NO_AMMO and one between them
+    const Job job = {c, c->r[4]};
+    show_instead(job, SIGNS);
+    return goal_finish_well(c, job.of_goal);
+}
+
+// GAME 800DE994
+u32 ai_look_act(CPU* c) {
+    const Job job = {c, c->r[4]};
+    show_instead(job, LOOK_OF_A_JOB);
+    return goal_finish_well(c, job.of_goal);
+}
+
+u32 ai_tell_friend_act(CPU* c) {
+    const Job job = {c, c->r[4]};
+    const u32 order = order_for_friend(order_row::number(goal::order_row(job.of_goal)));
+    if (order) give_order(job, mind::friend_unit(job.of_mind), order);
+    return goal_finish_well(c, job.of_goal);
+}
+
+u32 ai_others_take_enemy_act(CPU* c) { return have_others_take_over(c, MY_ENEMY); }             // GAME 800DECB8
+u32 ai_others_take_crate_act(CPU* c) { return have_others_take_over(c, MY_CRATE); }             // GAME 800DED50
+u32 ai_others_take_item_act(CPU* c) { return have_others_take_over(c, MY_ITEM); }               // GAME 800DEDE8
+u32 ai_others_take_163_act(CPU* c) { return have_others_take_over(c, MY_163); }           // GAME 800DEF18
+u32 ai_others_take_vehicle_act(CPU* c) { return have_others_take_over(c, MY_VEHICLE); }         // GAME 800DEE80
+u32 ai_others_take_thing_248_act(CPU* c) { return have_others_take_over(c, MY_THING_248); }     // GAME 800DEFB0

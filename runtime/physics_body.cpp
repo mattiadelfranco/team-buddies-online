@@ -18,8 +18,6 @@ using shots::vector_at;
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 FULL_TURN_MASK = 4095, HALF_TURN_MASK = 2047, QUARTER_TURN_MASK = 1023;   // an angle less whole, half or quarter turns
 constexpr s32 HALF_TURN = 2048, QUARTER_TURN = 1024, THREE_QUARTERS = 3072;
-constexpr u32 WITHIN_X = 1, WITHIN_Y = 2, WITHIN_Z = 4;          // what body_holds answers, a bit for each side of the world
-constexpr u32 ALONG_THE_GROUND = WITHIN_X | WITHIN_Z;
 constexpr u32 LONGEST_NAME = 32;
 constexpr u32 LAST_OF_LEVEL = 1;                                 // body_end's bit: the body goes back to those of the level
 
@@ -203,6 +201,20 @@ s32 radius_of(u32 the_body) {
     }
 }
 
+// Of a body with parts the first is only asked whether the place can be in any of them, and the answer is that of the first
+// other part it is over or under, or else of the last
+u32 what_holds(u32 whole, u32 place, bool look_at_parts, u32 answer_of_line) {
+    u32 answer = answer_of_line;
+    if (!whole) return answer;
+    answer = part_holds(whole, place, answer);
+    if (!look_at_parts || !answer) return answer;
+    for (u32 part = body::next(whole); part; part = body::next(part)) {
+        answer = part_holds(part, place, answer);
+        if (answer & ALONG_THE_GROUND) return answer;
+    }
+    return answer;
+}
+
 Line line_between(CPU* c, const Vector& from, const Vector& to) {
     const Vector way = way_between_on_a_small_map(from, to);
     const Vector direction = shots::direction_of(c, way);
@@ -246,22 +258,10 @@ void direction(CPU* c) {
     else shots::write_vector(to, {0, 0, 0});
 }
 
-// ENG 800808AC (body, -> a place, whether to look at its parts): -> WITHIN_X, WITHIN_Y and WITHIN_Z, for each side of the
-// world along which the place is within the body. Of a body with parts the first is only asked whether the place can be in
-// any of them, and the answer is that of the first other part it is over or under, or else of the last.
+// ENG 800808AC (body, -> a place, whether to look at its parts): -> what_holds
 u32 body_holds(CPU* c) {
-    const u32 whole = c->r[4];
-    const u32 place = c->r[5];
-    const bool look_at_parts = c->r[6];
-    u32 answer = c->r[7];                         // a line answers whatever happened to be in this register
-    if (!whole) return answer;
-    answer = part_holds(whole, place, answer);
-    if (!look_at_parts || !answer) return answer;
-    for (u32 part = body::next(whole); part; part = body::next(part)) {
-        answer = part_holds(part, place, answer);
-        if (answer & ALONG_THE_GROUND) return answer;
-    }
-    return answer;
+    const u32 left_in_register = c->r[7];         // which is what the game answers for a line
+    return what_holds(c->r[4], c->r[5], c->r[6], left_in_register);
 }
 
 // ENG 80080EF4 (body, -> a place): its middle is there now
