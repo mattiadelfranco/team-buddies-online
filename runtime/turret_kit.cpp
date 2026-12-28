@@ -189,10 +189,8 @@ u32 turret_kit_item(u32 crate, u32 item) {
     return flags & KIT ? ((flags & KIT_ITEM_BITS) >> KIT_ITEM) - 1 : item;
 }
 
-// ... and its toy is about to come out: s1 = the crate, s2 = the toy, s3 = who broke it.
-// true: it was a player's turret, now packed
-bool turret_kit_pack(CPU* c) {
-    const u32 crate = c->r[17], toy = c->r[18], who = c->r[19];
+// ... and its toy is about to come out; who broke it, 0 nobody. true: it was a player's turret, now packed
+bool turret_kit_pack(CPU* c, u32 crate, u32 toy, u32 who) {
     if (!is_turret(toy) || !who || mem_read32(who + UNIT_CONTROL) != BY_PLAYER) return false;
     if (mem_read32(crate + CRATE_FLAGS) & BLACK) return false;
     u32 item = 0;
@@ -208,19 +206,19 @@ bool turret_kit_pack(CPU* c) {
     return made;
 }
 
-// ... or it stands: s0 = its place, changed to one on the ground with nothing in it, written at sp + 16, free by now.
-// false: a computer's turret with no place left; the crate gives what a loose one does
-bool turret_place(CPU* c) {
+// ... or it stands: place, where the toy would come out, is changed to one on the ground with nothing in it, written at
+// sp + 16, free by now. false: a computer's turret with no place left; the crate gives what a loose one does
+bool turret_place(CPU* c, u32 crate, u32 toy, u32 who, u32& place) {
     const u32 at = c->r[29] + 16;
-    if (!is_turret(c->r[18]) || !rec_lookup(ENG_GROUND)) return true;
+    if (!is_turret(toy) || !rec_lookup(ENG_GROUND)) return true;
     u32 r[32];
     memcpy(r, c->r, sizeof r);
     const u32 hi = c->hi, lo = c->lo;
-    const bool found = find_place(c, at, c->r[17], c->r[19]);
+    const bool found = find_place(c, at, crate, who);
     memcpy(c->r, r, sizeof r);
     c->hi = hi;
     c->lo = lo;
-    if (found) c->r[16] = at;
+    if (found) place = at;
     return found;
 }
 
