@@ -168,8 +168,7 @@ void widen_to_square(int (&box)[4]) {
     }
 }
 
-void tell(Kind kind, const HdLeftPacket& packet, const GpuDrawState& state) {
-    if (!s_views.at(packet.address & RAM_MASK)) return;
+void tell(Kind kind, const std::string& what, const HdLeftPacket& packet, const GpuDrawState& state) {
     int box[4];
     std::copy(std::begin(packet.box), std::end(packet.box), box);
     if (of_model(kind)) widen_to_square(box);
@@ -178,7 +177,7 @@ void tell(Kind kind, const HdLeftPacket& packet, const GpuDrawState& state) {
     thing.mission = setup::mission(MATCH_SETUP);
     thing.kind = kind;
     thing.in_world = packet.in_world;
-    thing.what = what_it_is(packet.address & RAM_MASK, kind);
+    thing.what = what;
     thing.picture = packet.textured ? hash_of_picture(state, box) : NO_PICTURE;
     Told& told = s_told[thing];
     if (told.times++) return;
@@ -186,6 +185,11 @@ void tell(Kind kind, const HdLeftPacket& packet, const GpuDrawState& state) {
     told.page = state.texpage;
     told.clut = state.clut;
     std::copy(std::begin(box), std::end(box), told.box);
+}
+
+void tell_packet(Kind kind, const HdLeftPacket& packet, const GpuDrawState& state) {
+    const u32 address = packet.address & RAM_MASK;
+    if (s_views.at(address)) tell(kind, what_it_is(address, kind), packet, state);
 }
 
 } // namespace
@@ -232,16 +236,24 @@ bool hd_left_wrote(u32 address) {
 // ---------------------------------------------------------------- while it is drawn
 void hd_left_polygon(const HdPacket& is, const HdLeftPacket& packet, const GpuDrawState& state, bool anew) {
     if (anew) return;
-    const bool is_pad = is.tile >= 0, is_model = is.obj != 0;
-    if (g_hud_mark) tell(MARK, packet, state);
-    else if (is_pad) tell(PAD, packet, state);
-    else if (!is_model) tell(LOOSE, packet, state);
-    else if (packet.see_through) tell(MODEL_SEE_THROUGH, packet, state);
-    else tell(packet.textured ? MODEL_PICTURE : MODEL_COLOUR, packet, state);
+    const bool is_model = is.obj != 0;
+    if (g_hud_mark) tell_packet(MARK, packet, state);
+    else if (!is_model) tell_packet(LOOSE, packet, state);
+    else if (packet.see_through) tell_packet(MODEL_SEE_THROUGH, packet, state);
+    else tell_packet(packet.textured ? MODEL_PICTURE : MODEL_COLOUR, packet, state);
+}
+
+void hd_left_square(const HdTexels& texels, const GpuDrawState& state) {
+    constexpr u32 NO_PACKET = 0;
+    const int (&box)[4] = texels.box;
+    GpuDrawState with_picture = state;
+    with_picture.texpage = texels.page;
+    with_picture.clut = texels.palette;
+    tell(PAD, "square of the scene", {NO_PACKET, true, false, true, {box[0], box[1], box[2], box[3]}}, with_picture);
 }
 
 void hd_left_other(const HdLeftPacket& packet, const GpuDrawState& state, bool anew) {
-    if (!anew) tell(g_hud_mark ? MARK : LOOSE, packet, state);
+    if (!anew) tell_packet(g_hud_mark ? MARK : LOOSE, packet, state);
 }
 
 // ---------------------------------------------------------------- the report
