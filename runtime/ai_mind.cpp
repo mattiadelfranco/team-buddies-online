@@ -9,15 +9,6 @@ namespace {
 
 namespace routine {
 // the game's routines a mind calls: what each takes, and what it answers
-constexpr u32 MAKE_GOAL = ra(0x800CF2DCu);          // root goal, order: the goal made from it
-constexpr u32 MAKE_GOAL_ABOUT = ra(0x800CEFB0u);    // ... and about what
-constexpr u32 FINISHED_GOAL = ra(0x800D0774u);      // root goal: a goal below it that is over, 0 none
-constexpr u32 WORKING_GOAL = ra(0x800D06ECu);       // root goal: the deepest one, the one to carry on with
-constexpr u32 GOAL_DEPTH = ra(0x8005460Cu);         // goal, 0: how many goals deep it goes
-constexpr u32 LET_GO_GOALS = ra(0x800544B0u);       // goal: lets go of all below it
-constexpr u32 GOAL_MEMORY = ra(0x800CED34u);        // memory for a goal
-constexpr u32 GOAL_CONSTRUCT = ra(0x800CEE74u);     // goal
-constexpr u32 GOAL_BEGIN = ra(0x800CEE08u);         // goal, order, mind
 constexpr u32 WATCHER_CONSTRUCT = ra(0x80074AB0u);  // the part a mind shares with all that watch things
 constexpr u32 WATCHER_DESTROY = ra(0x80074AD0u);
 constexpr u32 WATCHER_JOIN = ra(0x80074B0Cu);       // gives it a place in the list of who watches what
@@ -41,10 +32,6 @@ const Field<u32> k_watched[] = {
     mind::friend_unit, mind::crate, mind::enemy, mind::item, mind::attacker,
     mind::vehicle, mind::other_crate, mind::thing_244, mind::thing_248,
 };
-
-u32 goal_method(CPU* c, u32 of_goal, u32 number, u32 a1 = 0) {
-    return method(c, of_goal, goal::ROUTINES, number, a1);
-}
 
 bool driven_by_mind(u32 buddy) { return unit::control(buddy) == unit::BY_COMPUTER; }
 
@@ -85,12 +72,6 @@ void path_clear(u32 of_mind) { mind::path_top.set(of_mind, -1); }
 
 u32 path_place(u32 of_mind, s32 i) { return of_mind + mind::PATH + position::SIZE * (u32)i; }
 
-// GAME 800CD72C: the place it walks to now
-u32 path_next(u32 of_mind) {
-    const s32 top = mind::path_top(of_mind);
-    return top < 0 ? NO_STEP : path_place(of_mind, top);
-}
-
 // GAME 800CD758: takes that place off the path and copies it to `to`
 void path_take(u32 of_mind, u32 to) {
     const s32 top = mind::path_top(of_mind);
@@ -123,19 +104,6 @@ bool path_goes_through(u32 of_mind, u32 at) {
 }
 
 // ------------------------------------------------------------------ its unit and its weapon
-// GAME 800CD600: lets go of every button and stick of its unit's pad
-void release_pad(u32 of_mind) {
-    const u32 buddy = mind::unit(of_mind);
-    if (!driven_by_mind(buddy)) return;
-    unit::buttons_held.set(buddy, 0);
-    unit::walk_x.set(buddy, 0);
-    unit::walk_z.set(buddy, 0);
-    unit::pad_x.set(buddy, 0);
-    unit::pad_z.set(buddy, 0);
-    unit::byte_598.set(buddy, 0);
-    unit::byte_599.set(buddy, 0);
-}
-
 // GAME 800CD66C: from how far it attacks
 u32 reach(u32 of_mind) {
     const u32 BARE_HANDS = 272;
@@ -163,8 +131,8 @@ u32 weapon_word_184(u32 of_mind) {
 }
 
 // ------------------------------------------------------------------ its goals
-// GAME 800CD878
-void clear_goals(CPU* c, u32 of_mind, u32 how) { goal_method(c, mind::root_goal(of_mind), goal::CLEAR, how); }
+// GAME 800CD878: all of them are over, done or not
+void finish_goals(CPU* c, u32 of_mind, u32 how) { goal_method(c, mind::root_goal(of_mind), goal::FINISH, how); }
 
 // GAME 800CD5DC: the goal it is at, 0 none
 u32 first_goal(u32 of_mind) { return goal::child(mind::root_goal(of_mind)); }
@@ -172,41 +140,34 @@ u32 first_goal(u32 of_mind) { return goal::child(mind::root_goal(of_mind)); }
 // GAME 800CD4A0
 bool has_goals(u32 of_mind) { return first_goal(of_mind) != 0; }
 
-// GAME 800CD1CC (GAME 800D0774): a goal of its that is over, 0 none
-u32 finished_goal(CPU* c, u32 of_mind) { return call(c, routine::FINISHED_GOAL, mind::root_goal(of_mind)); }
-
-// GAME 800CD578 (GAME 800D06EC): the goal to carry on with, the deepest one
-u32 working_goal(CPU* c, u32 of_mind) { return call(c, routine::WORKING_GOAL, mind::root_goal(of_mind)); }
-
-// GAME 800CD1F0: carries on with its goals; true when they have more to do. ENG 8005460C: how deep they go. Past 16,
-// something makes goals without end, and they are given up.
-bool run_goals(CPU* c, u32 of_mind) {
+// GAME 800CD1F0 (with GAME 800CD578): starts the next of its goals; false when there is none or it can't be. Past 16
+// deep something makes goals without end, and they are given up.
+bool start_next_goal(CPU* c, u32 of_mind) {
     const s32 TOO_DEEP = 16;
-    const u32 working = working_goal(c, of_mind);
-    if (!working) return false;
-    const u32 FROM = 0;
-    if ((s32)call(c, routine::GOAL_DEPTH, mind::root_goal(of_mind), FROM) >= TOO_DEEP) return false;
-    return goal_method(c, working, goal::RUN) != 0;
+    const u32 next = goal_to_start(mind::root_goal(of_mind));
+    if (!next) return false;
+    if (goals_depth(mind::root_goal(of_mind)) >= TOO_DEEP) return false;
+    return goal_method(c, next, goal::START) != 0;
 }
 
-// GAME 800CD59C: every goal is let go (ENG 800544B0)
+// GAME 800CD59C: every goal is let go
 void drop_goals(CPU* c, u32 of_mind) {
     path_clear(of_mind);
-    call(c, routine::LET_GO_GOALS, mind::root_goal(of_mind));
+    goals_let_go(c, mind::root_goal(of_mind));
     mind::word_180.set(of_mind, 1);
     unit::word_860.set(mind::unit(of_mind), 0);
 }
 
-// GAME 800CD4B4 (GAME 800CF2DC): makes an order into a goal, in the place of those it has
+// GAME 800CD4B4: makes an order into a goal, in the place of those it has
 u32 make_goal(CPU* c, u32 of_mind, u32 order) {
-    clear_goals(c, of_mind, 0);
-    return call(c, routine::MAKE_GOAL, mind::root_goal(of_mind), order);
+    finish_goals(c, of_mind, 0);
+    return goal_make(c, mind::root_goal(of_mind), order);
 }
 
-// GAME 800CD50C (GAME 800CEFB0): the same for an order about something
+// GAME 800CD50C: the same for an order about something
 u32 make_goal_about(CPU* c, u32 of_mind, u32 order, u32 about) {
-    clear_goals(c, of_mind, 0);
-    return call(c, routine::MAKE_GOAL_ABOUT, mind::root_goal(of_mind), order, about);
+    finish_goals(c, of_mind, 0);
+    return goal_make_about(c, mind::root_goal(of_mind), order, about);
 }
 
 // ------------------------------------------------------------------ orders and states
@@ -218,7 +179,7 @@ void drop_order(CPU* c, u32 of_mind, bool and_pad) {
     mind::stuck.set(of_mind, 0);
     if (and_pad) release_pad(of_mind);
     drop_goals(c, of_mind);
-    clear_goals(c, of_mind, 0);
+    finish_goals(c, of_mind, 0);
     mind::goal.set(of_mind, 0);
 }
 
@@ -287,8 +248,9 @@ s32 choose(CPU* c, u32 of_mind) {
     return best;
 }
 
-// GAME 800CCACC: one thought. It chooses, then carries on with what it is at. When a goal is over and has nothing more
-// to say, or nothing goes on any more, its order is dropped and the next thought may take any other.
+// GAME 800CCACC: one thought. It chooses, then carries on with what it is at: a bit more of the goal that acts now (GAME
+// 800CD1CC finds it), or the start of the next. When neither works out its order is dropped, and the next thought may
+// take any other.
 void think(CPU* c, u32 of_mind) {
     // something else moves it now, and holds its buttons
     const u32 NOT_ITS_OWN_MASTER = unit::SPUN | unit::KNOCKED_OFF | unit::PLANTED;
@@ -297,14 +259,14 @@ void think(CPU* c, u32 of_mind) {
     if (driven_by_mind(buddy) && !(unit::body_flags(buddy) & NOT_ITS_OWN_MASTER)) release_pad(of_mind);
 
     const s32 best = choose(c, of_mind);
-    const u32 finished = finished_goal(c, of_mind);
-    if (finished) {
-        if (goal::time(finished) >= 0 && goal_method(c, finished, goal::STEP) != 0) return;
-        mind::last_order.set(of_mind, goal::order(finished));
+    const u32 acting = goal_acting(mind::root_goal(of_mind));
+    if (acting) {
+        if (goal::time(acting) >= 0 && goal_method(c, acting, goal::STEP) != 0) return;
+        mind::last_order.set(of_mind, goal::order(acting));
         drop_order(c, of_mind, true);
         return;
     }
-    if (run_goals(c, of_mind)) return;
+    if (start_next_goal(c, of_mind)) return;
     mind::vote.set(of_mind, best < VOTE_LEAST ? VOTE_LEAST : best);
     if (has_goals(of_mind)) drop_order(c, of_mind, true);
 }
@@ -316,7 +278,7 @@ void forget_all(CPU* c, u32 of_mind) {
     mind::word_256.set(of_mind, 0);
     mind::word_216.set(of_mind, 0);
     mind::hurt_at.set(of_mind, 0);
-    mind::word_20.set(of_mind, ~0u);
+    mind::pad_square.set(of_mind, ~0u);
     mind::path_top.set(of_mind, 0);
     mind::attitude_given.set(of_mind, 0);
     watch(c, of_mind, mind::crate, 0);
@@ -336,14 +298,13 @@ void forget_all(CPU* c, u32 of_mind) {
     if (mind::link(of_mind) == mind::NOT_LINKED) call(c, routine::WATCHER_JOIN, of_mind);
 }
 
-// The goal all others hang from: memory for it (GAME 800CED34), made as any goal (800CEE74), told it is no order's
-// (800CEE08).
+// The goal all others hang from: made as any goal, but it is no order's
 u32 make_root_goal(CPU* c, u32 of_mind) {
     const u32 NO_ORDERS = 0;
-    const u32 root = call(c, routine::GOAL_MEMORY);
-    call(c, routine::GOAL_CONSTRUCT, root);
+    const u32 root = goal_take_memory(c);
+    goal_construct(root);
     goal::routines.set(root, ROOT_GOAL_METHODS);
-    call(c, routine::GOAL_BEGIN, root, NO_ORDERS, of_mind);
+    goal_begin(root, NO_ORDERS, of_mind);
     return root;
 }
 
@@ -354,17 +315,7 @@ void attach(CPU* c, u32 of_mind, u32 buddy, u32 first) {
         mind::root_goal.set(of_mind, make_root_goal(c, of_mind));
         mind::word_180.set(of_mind, 1);
     }
-    if (first) {
-        const u32 root = mind::root_goal(of_mind);
-        const u32 before = goal::child(root);
-        if (before) {
-            goal::parent.set(before, 0);
-            goal::newer.set(before, first);
-        }
-        goal::parent.set(first, root);
-        goal::older.set(first, before);
-        goal::child.set(root, first);
-    }
+    if (first) goal_put_under(mind::root_goal(of_mind), first);
     forget_all(c, of_mind);
 }
 
@@ -375,7 +326,7 @@ void construct(CPU* c, u32 of_mind) {
     for (const Field<u32> link : k_watched) link.set(of_mind, 0);
     mind::unit.set(of_mind, 0);
     mind::hurt_at.set(of_mind, 0);
-    mind::word_20.set(of_mind, 0);
+    mind::pad_square.set(of_mind, 0);
     mind::root_goal.set(of_mind, 0);
     mind::word_216.set(of_mind, 0);
     mind::word_252.set(of_mind, 0);
@@ -410,6 +361,25 @@ void start(CPU* c, u32 of_mind, u32 buddy) {
 }
 
 } // namespace
+
+// GAME 800CD72C: the place it walks to now
+u32 path_next(u32 of_mind) {
+    const s32 top = mind::path_top(of_mind);
+    return top < 0 ? NO_STEP : path_place(of_mind, top);
+}
+
+// GAME 800CD600: lets go of every button and stick of its unit's pad
+void release_pad(u32 of_mind) {
+    const u32 buddy = mind::unit(of_mind);
+    if (!driven_by_mind(buddy)) return;
+    unit::buttons_held.set(buddy, 0);
+    unit::walk_x.set(buddy, 0);
+    unit::walk_z.set(buddy, 0);
+    unit::pad_x.set(buddy, 0);
+    unit::pad_z.set(buddy, 0);
+    unit::byte_598.set(buddy, 0);
+    unit::byte_599.set(buddy, 0);
+}
 
 // GAME 800CD910: how much it was hurt of late: the pain halves for every second since. It is written back each time it
 // is asked, so the more often it is asked the sooner it is gone.

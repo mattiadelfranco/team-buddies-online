@@ -6,6 +6,8 @@
 // the two leave is compared: RAM, the registers a routine must give back as they were, the result. The battle goes on
 // from what the game's own left. What differs goes to the log, and how much was checked when the game quits.
 #include "psx.h"
+#include "region.h"
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <string>
@@ -18,6 +20,8 @@ constexpr u32 GAME_BYTES = 0x400000;           // the RAM the game uses in a bat
 constexpr u32 PORT_OFFSET = PORT_RAM & RAM_MASK;
 constexpr u32 DEAD_STACK = 0x10000;            // so much under the stack pointer is no one's, as in bench.cpp
 constexpr u32 ARGUMENT_BYTES = 16;             // above it a routine may keep its arguments
+// Some of the game's routines move their stack to the scratchpad, which is faster, and note here where it was
+const u32 STACK_KEPT_AT = ra(0x80043D04u);
 struct Memory {
     std::vector<u8> game, port;
     u8 scratchpad[sizeof g_scratch];
@@ -50,7 +54,7 @@ std::string first_difference(const std::vector<u8>& kept, u32 offset, u32 stack)
         u32 ours_left, game_left;
         memcpy(&ours_left, &kept[i], 4);
         memcpy(&game_left, g_ram + at, 4);
-        if (ours_left == game_left || on_dead_stack) continue;
+        if (ours_left == game_left || on_dead_stack || at == (STACK_KEPT_AT & RAM_MASK)) continue;
         char text[80];
         snprintf(text, sizeof text, "at %08X ours %08X, the game's %08X", 0x80000000u + at, ours_left, game_left);
         return text;
@@ -65,6 +69,14 @@ std::string register_difference(const CPU& ours_left, const CPU& game_left) {
     return "";
 }
 
+// How much of the scratchpad is a stack no one uses any more: what is under the stack pointer when the stack is there; all of
+// it when the routine moved it there and back.
+bool in_scratchpad(u32 address) { return address >= 0x1F800000 && address < 0x1F800000 + sizeof g_scratch; }
+u32 dead_scratchpad(u32 stack, bool stack_moved) {
+    if (in_scratchpad(stack)) return std::min<u32>((stack & (sizeof g_scratch - 1)) + ARGUMENT_BYTES, sizeof g_scratch);
+    return stack_moved ? sizeof g_scratch : 0;
+}
+
 // Runs ours and then the game's own from the memory at hand; what the game's own leaves stays.
 void compare(CPU* c, u32 routine, const std::function<void()>& run_ours, bool has_result) {
     static Memory start, ours_left;
@@ -72,14 +84,20 @@ void compare(CPU* c, u32 routine, const std::function<void()>& run_ours, bool ha
     run_ours();
     ours_left.take();
     start.put_back();
+    const u32 stack_kept = mem_read32(STACK_KEPT_AT);
+    const u32 NOT_MOVED = 0;
+    mem_write32(STACK_KEPT_AT, NOT_MOVED);
     const u32 families = g_ours;
     g_ours = 0; // the game's own, and none of ours in what it calls
     rt_call(c, routine);
     g_ours = families;
+    const bool stack_moved = mem_read32(STACK_KEPT_AT) != NOT_MOVED;
+    if (!stack_moved) mem_write32(STACK_KEPT_AT, stack_kept);
+    const u32 dead = dead_scratchpad(start.cpu.r[29], stack_moved);
 
     std::string what = first_difference(ours_left.game, 0, start.cpu.r[29] & RAM_MASK);
     if (what.empty()) what = first_difference(ours_left.port, PORT_OFFSET, start.cpu.r[29] & RAM_MASK);
-    if (what.empty() && memcmp(ours_left.scratchpad, g_scratch, sizeof g_scratch) != 0) what = "in the scratchpad";
+    if (what.empty() && memcmp(ours_left.scratchpad + dead, g_scratch + dead, sizeof g_scratch - dead) != 0) what = "in the scratchpad";
     if (what.empty()) what = register_difference(ours_left.cpu, *c);
     if (what.empty() && has_result && ours_left.cpu.r[2] != c->r[2]) what = "result";
     if (what.empty()) return;
