@@ -230,7 +230,8 @@ MIDDLE = (0, 0, 0)
 
 def part(mesh, at, pieces, **place):
     """A part of a model: the hash of the disc's mesh that it stands for, where that mesh's middle lies in the model, its pieces.
-    `turn`, where it is given: how the mesh's axes lie in the model (in_mesh)."""
+    `turn`, where it is given: how the mesh's axes lie in the model (in_mesh). `only`: of two models with the same mesh the one meant,
+    as (the first four letters of its name in the game, how far before the mesh the loaded model keeps them)."""
     return {"mesh": mesh, "at": at, **place}, pieces
 
 
@@ -276,7 +277,8 @@ def packed(pieces, place):
                 faces += struct.pack("<H", points.setdefault(raw, len(points)))
             count += 1
             triangles += len(face) - 2
+    name, before = place.get("only", ("", 0))
     assert len(looks) < 128 and len(points) < 65536 and count < 65536, "too much for one drawing"
-    head = struct.pack("<IH4s4H", place["mesh"], 0, bytes(4), LOOSE, len(looks), len(points), 1)
+    head = struct.pack("<IH4s4H", place["mesh"], before + 2 if name else 0, name.encode(), LOOSE, len(looks), len(points), 1)
     colours = b"".join(struct.pack("<5B", *l.rgb, round(l.low * 255), l.ink | l.team << 1 | l.paint << 3) for l in looks)
     return head + colours + b"".join(points) + struct.pack("<4f2h2H", 0, 0, 1, 0, -1, -1, count, 0) + faces, triangles

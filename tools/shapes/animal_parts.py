@@ -359,7 +359,7 @@ def paw(mesh, look, x, y, z, toes=None):
     return part(mesh, MIDDLE, [wedge(look, x, y, z), *lines], turn=FOOT)
 
 
-def hoof(mesh, look, x, y, z, mark=None, narrow=0.58):
+def hoof(mesh, look, x, y, z, mark=None, narrow=0.58, **place):
     """The same the other way round: high at the heel, sloping down to the front. mark: the colour of the arch on that slope"""
     pieces = [wedge(look, x, y, z[::-1], narrow)]
     if mark:
@@ -372,4 +372,4 @@ def hoof(mesh, look, x, y, z, mark=None, narrow=0.58):
         turn = lambda n: (n[0], (n[1] * up + n[2] * -back) / long, (n[1] * back + n[2] * up) / long)
         arch = [(-half, 0.1), (half, 0.1), (half * 0.95, 0.4), (half * 0.6, 0.55), (0, 0.62), (-half * 0.6, 0.55), (-half * 0.95, 0.4)]
         pieces.append(slab(flat(mark), "z", arch, -3, 1.5).each(lay, turn))
-    return part(mesh, MIDDLE, pieces, turn=FOOT)
+    return part(mesh, MIDDLE, pieces, turn=FOOT, **place)

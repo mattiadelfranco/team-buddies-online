@@ -161,7 +161,7 @@ def pig():
 
 def team_pig():
     def badge(body):
-        x, z = -58, -116
+        x, z = -66, -92
         cross = [[(x + s * a * 26 - s * b * 6, z + b * 34 + a * 6) for a, b in ((-1, -1), (1, 1))] for s in (1, -1)]
         return [body.painted(DARK, oval(x, z, 45, 56, 28), layer=1, on=body.on_back), body.painted(TEAM, oval(x, z, 41, 52, 28), layer=2, on=body.on_back),
                 body.painted(PIG, oval(x, z, 32, 42, 28), layer=3, on=body.on_back), body.lines(TEAM, *cross, width=15, layer=4, on=body.on_back)]
@@ -326,14 +326,14 @@ def arm(look, side, x=0, y=0, z=0):
     return tube(look, [((p + x) * side, q + y, r + z, a, b) for p, q, r, a, b in line], side=(0, 0, 1))
 
 
-def big_foot(mesh, look, x, y, z):
-    return hoof(mesh, look, x, y, z, narrow=0.82)
+def big_foot(mesh, look, x, y, z, **place):
+    return hoof(mesh, look, x, y, z, narrow=0.82, **place)
 
 
 RIGHT_ARM, LEFT_ARM = ((0.425, -0.9, 0.098), (0.873, 0.437, 0.218), (0.239, 0.007, -0.971)), ((-0.551, -0.825, 0.122), (-0.796, 0.564, 0.217), (0.249, -0.022, 0.968))
 
 
-def bear_body(mesh, look, belly):
+def bear_body(look, belly):
     body = Upright(look, 131, 0, 445)
     muzzle = oval(0, 196, 66, 50, 28)
     tummy = [(-62, 14), (62, 14), (68, 60), (58, 102), (30, 120), (-30, 120), (-58, 102), (-68, 60)]
@@ -341,18 +341,24 @@ def bear_body(mesh, look, belly):
             body.painted(DARK, smooth([(-28, 244), (0, 250), (28, 244), (18, 222), (0, 206), (-18, 222)], True, 4), layer=3),
             body.painted(WHITE, oval(-9, 237, 7, 4, 10), layer=4), body.lines(look, [(-18, 56), (0, 42), (18, 56)], width=6, layer=2)]
     ears = both(tube(look, [(56, 408, 0, 36, 22), (72, 444, 0, 42, 22), (76, 462, 0, 36, 17)]))
-    return part(mesh, MIDDLE, [body.body(), *face, *ears], turn=STANDING)
+    return [body.body(), *face, *ears]
+
+
+def bear(name, look, belly, right_arm, left_foot):
+    """The two bears share the meshes of their bodies, left arms and right feet: the name of the loaded model says whose it is"""
+    return {"body": part(0x714B7D89, MIDDLE, bear_body(look, belly), turn=STANDING, only=(name, 2084)),
+            "right arm": part(right_arm, (201, 316, 33), [arm(look, 1)], turn=RIGHT_ARM),
+            "left arm": part(0x429611D5, (-195, 316, 33), [arm(look, -1)], turn=LEFT_ARM, only=(name, 1096)),
+            "left foot": big_foot(left_foot, look, (-77, 83), (-38, 77), (2, 270)),
+            "right foot": big_foot(0x3D2825AB, look, (-83, 77), (-37, 77), (13, 270), only=(name, 4140))}
 
 
 def polar_bear():
-    return {"body": bear_body(0x714B7D89, WHITE_BEAR, WHITE_BEAR_BELLY), "right arm": part(0x29EBE2DE, (202, 316, 33), [arm(WHITE_BEAR, 1)], turn=RIGHT_ARM),
-            "left arm": part(0x429611D5, (-195, 316, 33), [arm(WHITE_BEAR, -1)], turn=LEFT_ARM),
-            **feet(big_foot, WHITE_BEAR, ("left", 0x07DC9BEB, (-77, 83), (-38, 77), (2, 270)), ("right", 0x3D2825AB, (-83, 77), (-37, 77), (13, 270)))}
+    return bear("POBE", WHITE_BEAR, WHITE_BEAR_BELLY, 0x29EBE2DE, 0x07DC9BEB)
 
 
 def grizzly():
-    return {"body": bear_body(0x714B7D89, GRIZZLY, GRIZZLY_BELLY), "right arm": part(0xC7ED1AC0, (200, 316, 33), [arm(GRIZZLY, 1)], turn=RIGHT_ARM),
-            **feet(big_foot, GRIZZLY, ("left", 0x1F85899F, (-77, 83), (-38, 77), (2, 270)))}
+    return bear("GRIZ", GRIZZLY, GRIZZLY_BELLY, 0xC7ED1AC0, 0x1F85899F)
 
 
 def monkey():
@@ -373,4 +379,4 @@ def monkey():
 
 MODELS = {"dog": dog, "team dog": team_dog, "target dog": target_dog, "barrel dog": barrel_dog, "wolf": wolf, "cat": cat, "lion": lion, "pig": pig, "team pig": team_pig,
           "sheep": sheep, "team sheep": team_sheep, "ram": ram, "bull": bull, "horse": horse, "camel": camel, "loaded camel": loaded_camel, "lizard": lizard,
-          "elephant": elephant, "polar bear": polar_bear, "monkey": monkey}
+          "elephant": elephant, "polar bear": polar_bear, "grizzly": grizzly, "monkey": monkey}
