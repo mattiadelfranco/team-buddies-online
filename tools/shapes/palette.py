@@ -45,3 +45,18 @@ APPLE = paint(214, 54, 32, 0.6)
 LEMON = paint(248, 214, 20, 0.68)
 PETAL = paint(84, 158, 240, 0.7)
 FLOWER_HEART = paint(250, 176, 24, 0.8)
+
+# rocks, snow and what grows on the moon
+ROCK = paint(158, 96, 28, 0.55)
+GREY_ROCK = paint(128, 134, 142, 0.66)
+EYE = paint(16, 16, 20, 0.9)
+GLINT = paint(206, 206, 222, 0.95)
+CARROT = paint(252, 102, 14, 0.6)
+SOIL = paint(212, 198, 100, 0.66)
+SPADE = paint(196, 196, 202, 0.7)
+SPADE_WOOD = paint(112, 72, 44, 0.62)
+SPADE_GRIP = paint(138, 110, 60, 0.7)
+FUNGI = {"blue": (paint(40, 104, 196, 0.55), paint(128, 162, 226, 0.8), paint(6, 8, 40, 0.9)),  # each: the skin, the rim of its holes, the holes
+         "yellow": (paint(150, 146, 14, 0.55), paint(216, 208, 40, 0.8), paint(24, 24, 6, 0.9)),
+         "red": (paint(186, 14, 12, 0.5), paint(240, 40, 34, 0.8), paint(24, 2, 2, 0.9)),
+         "green": (paint(14, 136, 66, 0.55), paint(44, 206, 112, 0.8), paint(4, 28, 14, 0.9))}

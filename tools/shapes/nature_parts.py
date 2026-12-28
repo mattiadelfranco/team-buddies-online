@@ -4,6 +4,7 @@ Most of them are round about an upright axis. Their side is a line [((height, ho
 below to above, as `side` makes it; what lies on them is placed on that line by how far along it is, 0 below to 1 above.
 """
 import math
+from collections import namedtuple
 
 from shapes.solid import Piece, cross, dot, norm, rounded, sub
 
@@ -154,31 +155,59 @@ def length(line):
 # ---------------------------------------------------------------- things that bend
 def bough(look, stations, sides=12, end=0.6, bend=3):
     """A round limb through stations [(its middle, how thick)...], soft where it bends. end: how round its last end is, of its thickness"""
+    rings = limb(stations, end, bend)
+    rows = [[on_ring(ring, math.tau * j / sides) for j in range(sides)] for ring in rings]
+    faces = joined(rows)
+    faces.append(([p for p, _ in rows[0]], [tuple(-x for x in rings[0].ahead)] * sides))
+    if not end:
+        faces.append(([p for p, _ in rows[-1]], [rings[-1].ahead] * sides))
+    return Piece(look, faces)
+
+
+Ring = namedtuple("Ring", "middle r ahead u v slope")  # one of a limb's: its middle, how thick, the limb's way, two ways out, how fast it widens
+
+
+def limb(stations, end, bend):
+    """The rings of a bough"""
     line = smooth(stations, bend)
     last, before = line[-1], line[-2]
     way, r = norm(sub(last[0], before[0])), last[1]
     if end:                                      # a cap: three rings and its tip
         line = [s for s in line[:-1] if math.dist(s[0], last[0]) > r * end * 1.2] + [(tuple(last[0][i] + way[i] * r * end * (math.sin(a) - 1) for i in range(3)), r * math.cos(a)) for a in (0, 0.55, 1.05)] + [(last[0], 0.01)]
-    rows, side_ = [], None
-    for k, (p, r) in enumerate(line):
-        ahead = norm(sub(line[min(k + 1, len(line) - 1)][0], line[max(k - 1, 0)][0]))
-        first = side_ or (0, 0, 1)
-        u = norm(sub(first, tuple(x * dot(first, ahead) for x in ahead)))
-        v, side_ = cross(ahead, u), u
+    rings, first = [], (0, 0, 1)
+    for k, (middle, r) in enumerate(line):
         a, b = line[max(k - 1, 0)], line[min(k + 1, len(line) - 1)]
-        slope = (b[1] - a[1]) / max(math.dist(a[0], b[0]), 1e-6)
-        row = []
-        for j in range(sides):
-            c, s = math.cos(math.tau * j / sides), math.sin(math.tau * j / sides)
-            out = tuple(u[i] * c + v[i] * s for i in range(3))
-            row.append((tuple(p[i] + out[i] * r for i in range(3)), norm([out[i] - ahead[i] * slope for i in range(3)])))
-        rows.append(row)
-    faces = joined(rows)
-    down = tuple(-x for x in norm(sub(line[1][0], line[0][0])))
-    faces.append(([p for p, _ in rows[0]], [down] * sides))
-    if not end:
-        faces.append(([p for p, _ in rows[-1]], [way] * sides))
-    return Piece(look, faces)
+        ahead = norm(sub(b[0], a[0]))
+        first = norm(sub(first, tuple(x * dot(first, ahead) for x in ahead)))
+        rings.append(Ring(middle, r, ahead, first, cross(ahead, first), (b[1] - a[1]) / max(math.dist(a[0], b[0]), 1e-6)))
+    return rings
+
+
+def on_ring(ring, turn, lift=0):
+    """A place of a limb's skin, as (corner, normal)"""
+    c, s = math.cos(turn), math.sin(turn)
+    out = tuple(ring.u[i] * c + ring.v[i] * s for i in range(3))
+    normal = norm([out[i] - ring.ahead[i] * ring.slope for i in range(3)])
+    return tuple(ring.middle[i] + out[i] * ring.r + normal[i] * lift for i in range(3)), normal
+
+
+def hole(look, rings, turn, along, wide, tall, lift=LIFT, sides=12, steps=3):
+    """An oval painted on a limb: it follows its skin. along: how far up the skin, 0 to 1; wide, tall: half its size"""
+    skin = [math.hypot(math.dist(a.middle, b.middle), b.r - a.r) for a, b in zip(rings, rings[1:])]
+
+    def at(up, across):
+        left = max(0, min(up, sum(skin) - 1))
+        for a, b, l in zip(rings, rings[1:], skin):
+            if left <= l and l:
+                mix = lambda p, q: p + (q - p) * left / l
+                middle, ahead, u, v = (tuple(map(mix, p, q)) for p, q in ((a.middle, b.middle), (a.ahead, b.ahead), (a.u, b.u), (a.v, b.v)))
+                ring = Ring(middle, mix(a.r, b.r), ahead, u, v, mix(a.slope, b.slope))
+                return on_ring(ring, turn + across / max(ring.r, 1), lift)
+            left -= l
+        return on_ring(rings[-1], turn, lift)
+
+    rows = [[at(along * sum(skin) + tall * k / steps * math.sin(math.tau * j / sides), wide * k / steps * math.cos(math.tau * j / sides)) for j in range(sides)] for k in range(steps, -1, -1)]
+    return Piece(look, joined(rows))
 
 
 def smooth(stations, bend):
@@ -210,3 +239,50 @@ def on_the_way(way, share):
 def sized(pieces, by):
     """The same, larger or smaller"""
     return [p.each(lambda q: tuple(x * by for x in q), lambda n: n) for p in pieces]
+
+
+# ---------------------------------------------------------------- stones
+class Stone:
+    """A block with a few flat sides and soft edges. sections: from below to above, [(height, x, z, half its width, half its depth)...];
+    between two of them the sides are flat. slope: how the top falls, towards x and towards z. sharp: how hard the edges are"""
+
+    def __init__(self, sections, sides=6, turn=0.0, slope=(0, 0), sharp=16):
+        self.sharp = sharp
+        low, high = sections[0], sections[-1]
+        self.middle = tuple((low[k] + high[k]) / 2 for k in (1, 0, 2))
+        self.floor = low[0]
+        planes = [(norm((slope[0], 1, slope[1])), (high[1], high[0], high[2]))]
+        for a, b in zip(sections, sections[1:]):
+            for k in range(sides):
+                c, s = math.cos(turn + math.tau * k / sides), math.sin(turn + math.tau * k / sides)
+                out = [q[1] * c + q[2] * s + math.hypot(q[3] * c, q[4] * s) for q in (a, b)]
+                way = norm(((b[0] - a[0]) * c, out[0] - out[1], (b[0] - a[0]) * s))
+                planes.append((way, (out[0] * c, a[0], out[0] * s)))
+        self.planes = [tuple(x / dot(n, sub(p, self.middle)) for x in n) for n, p in planes]
+
+    def at(self, turn, up, lift=0):
+        """The skin's (corner, normal) seen from the middle: `turn` around, `up` from straight below (-1) to straight above (1)"""
+        c, s = math.cos(up * math.pi / 2), math.sin(up * math.pi / 2)
+        way = (math.cos(turn) * c, s, math.sin(turn) * c)
+        near = [max(1e-9, dot(way, n)) for n in self.planes]
+        far = sum(x ** self.sharp for x in near) ** (-1 / self.sharp)
+        most = max(near)
+        normal = norm([sum((x / most) ** (self.sharp - 1) * n[i] / most for x, n in zip(near, self.planes)) for i in range(3)])
+        return tuple(self.middle[i] + way[i] * far + normal[i] * lift for i in range(3)), normal
+
+    def foot(self, turn):
+        """How far up the skin comes out of the floor"""
+        low, high = -0.99, 0.5
+        for _ in range(24):
+            half = (low + high) / 2
+            low, high = (half, high) if self.at(turn, half)[0][1] < self.floor else (low, half)
+        return high
+
+    def skin(self, look, low=None, lift=0, columns=48, rows=16):
+        """All of it, or what is above an edge: a function of the turn that says how far up"""
+        turns = [math.tau * k / columns for k in range(columns)]
+        lows = [(low or self.foot)(a) for a in turns]
+        faces = joined([[self.at(a, l + (1 - l) * k / rows, lift) for a, l in zip(turns, lows)] for k in range(rows + 1)])
+        if not low:
+            faces.append(([self.at(a, l)[0] for a, l in zip(turns, lows)], [(0, -1, 0)] * columns))
+        return Piece(look, faces)
