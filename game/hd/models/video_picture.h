@@ -11,5 +11,6 @@ struct VideoPicture {
 // Where a colour of the palette is no colour at all it is see-through. A picture that the level, or the folder textures/, has in
 // its place (texpack.h) comes instead, at the size it has
 std::shared_ptr<HdPicture> video_picture(const VideoPicture& which);
+bool has_picture_instead(const VideoPicture& which);   // the level, or that folder, has one
 // Of all that it is made of, the palette too: the same as long as the picture is
 u64 video_picture_hash(const VideoPicture& which);
