@@ -83,7 +83,8 @@ Online play is still experimental, so expect the odd hiccup. Everyone in a room 
 </p>
 
 **Offline Battle** takes 1 to 4 players on a split screen, computer teams, or both. You see what the crates hold before you
-start. **Story Mode** is the whole original campaign, with your saves kept as plain files.
+start. **Story Mode** is the whole original campaign, with your saves kept as plain files; it is a game of
+its own, which gets ready in the background the first time.
 
 ## Two looks, one game
 

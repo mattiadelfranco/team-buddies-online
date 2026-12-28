@@ -18,9 +18,9 @@ START
        xattr -dr com.apple.quarantine .
   3. Run ./TeamBuddiesLauncher from Terminal in that folder and choose your disc image (the .cue).
      The launcher makes the game from it, once: it takes a minute or less, and nothing is downloaded or installed. It also checks for updates and installs them.
-  4. After that ./TeamBuddiesEU also runs directly. It finds the .cue next to it, or asks for it, and remembers the path;
-     ./TeamBuddiesEU "path/to/game.cue" also works. Settings: teambuddies.ini in the same folder (written at
-     the first start) and the hotkeys (PLAYING.md).
+  4. Battles can be played then. Story Mode is a game of its own, made in the background after that: its page in the
+     launcher shows how far it is. Settings: the launcher, teambuddies.ini in the same folder (written at the first
+     start) and the hotkeys (PLAYING.md).
   Needs a Mac with Apple silicon (M1 or later) and macOS 26 or newer; tested only on macOS 27.2. The hardware renderer
   draws with Vulkan through MoltenVK (included); the original 1x software renderer is the fallback.
   Keys: F11 is taken by macOS (Show Desktop), so toggle fullscreen with Option+Return. On a MacBook keyboard
@@ -28,9 +28,10 @@ START
 
 FILES
   TeamBuddiesLauncher disc, settings, patch notes, updates
-  TeamBuddiesEU       the game
+  TeamBuddiesEU       the battles' game; the launcher starts it
   TeamBuddies         the launcher again, for older shortcuts
-  maker/              what makes the game from your disc, with a compiler of its own
+  maker/              what makes the games from your disc, with a compiler of its own
+  story/              Story Mode's game, once the launcher has made it
   libSDL3.0.dylib     window, sound, controllers and Vulkan (SDL 3)
   libMoltenVK.dylib   Vulkan on top of Metal (MoltenVK)
   PLAYING.md          settings, controls, hotkeys, online play
@@ -40,7 +41,7 @@ FILES
   The game writes teambuddies.ini (settings), teambuddies.log, savedata/ (saves) and screenshots/ into this
   folder. The launcher updates itself and the game (signed downloads from GitHub). To update by hand,
   unpack a new version over this one: settings and saves are kept.
-  If the game crashes or stalls, the reason is in teambuddies.log; attach it to a bug report.
+  If the game crashes or stalls, the reason is in teambuddies.log (Story Mode: story/teambuddies.log); attach it to a bug report.
 
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or

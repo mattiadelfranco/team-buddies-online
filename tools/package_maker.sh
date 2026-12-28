@@ -4,12 +4,15 @@
 #   tools/package_maker.sh <the package's folder> <folder with make_game, recomp and, for Windows, the games' .lib>
 # LLVM (a folder with the clang to ship) and LLD (default LLVM): on Windows and Linux their files are copied as they are,
 # with the libraries of theirs that they need (TOOL_LIBS: more files to copy into maker/lib/).
+# STORY: the archive with Story Mode's game for the same system, made by tools/package_story.sh on the branch stable-0.19. It stays
+# whole, maker/story.tar.xz (Windows: .zip): the launchers up to 0.19.0 install no package with a folder they don't know.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DEST=${1:?usage: package_maker.sh <package folder> <build folder>}/maker
 BUILD=${2:?usage: package_maker.sh <package folder> <build folder>}
 LLVM=${LLVM:?set LLVM to the folder of the clang to ship}
 LLD=${LLD:-$LLVM}
+STORY=${STORY:?set STORY to the archive of the story game (tools/package_story.sh on the branch stable-0.19)}
 rm -rf "$DEST"
 mkdir -p "$DEST/bin" "$DEST/src/include"
 if [ -f "$BUILD/make_game.exe" ]; then EXE=.exe LINKER=lld-link.exe
@@ -40,6 +43,9 @@ cp "$ROOT/runtime/rec.h" "$ROOT/runtime/module/module.cpp" "$ROOT/extra_seeds_pa
 cp "$ROOT/runtime/module/include/"* "$DEST/src/include/"
 cp "$ROOT/runtime/module/libSystem.tbd" "$DEST/src/"
 [ -z "$EXE" ] || cp "$BUILD/"TeamBuddies*.lib "$DEST/src/"
+[ -z "$EXE" ] && ARCHIVE=story.tar.xz || ARCHIVE=story.zip
+case $STORY in *".${ARCHIVE#*.}") cp "$STORY" "$DEST/$ARCHIVE" ;; *) echo "$STORY is not a .${ARCHIVE#*.}: another system's?"; exit 1 ;; esac
+git hash-object --no-filters "$DEST/$ARCHIVE" > "$DEST/story.id" # another archive: the launcher makes the story's game again
 # what the library depends on: the launcher makes the game again when it changes
 (cd "$ROOT" && cat recomp/recomp.cpp recomp/make_game.cpp recomp/*.inc runtime/rec.h runtime/module/module.cpp \
     extra_seeds_pal.txt && git hash-object --no-filters "$DEST/bin/clang$EXE") | git hash-object --stdin > "$DEST/id.txt"

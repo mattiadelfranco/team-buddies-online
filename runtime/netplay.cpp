@@ -10,7 +10,7 @@
 //   1. client -> HELLO (protocol, build, disc fingerprint, its LAN address); the host checks it, gives it the
 //      next free player number (2-6) and answers WELCOME with the settings that change emulation (CPU speed,
 //      widescreen hack). The client measures the ping.
-//   2. host -> its memory cards (a client uses them in memory only, its own cards stay untouched)
+//   2. host -> its memory cards (everyone plays with them, in memory only)
 //   3. lobby: the host keeps sending every client the player list with addresses (as the host sees them, and
 //      each one's LAN address); the clients punch holes to each other (PUNCH both ways at once). A client
 //      sends READY with its pings and which players it reaches both ways.
@@ -481,7 +481,7 @@ static std::vector<u8> s_session_wset;   // the session's weapon set (the host's
 static u32 s_exit_at = 0; // a session that ended mid-game: the game closes at this now_ms() (0: not due)
 int s_ghosts = 0;               // a session that ended in mid-match: the pads of players 2 to this stay plugged in (keep_ghosts)
 bool s_settings_applied = false; // s_saved_* hold this machine's own settings
-bool s_foreign_cards = false;   // the cards in use are not this machine's own (they are never written back)
+bool s_foreign_cards = false;   // the cards in use are not this machine's own
 
 template <class F> void publish(F f) { std::lock_guard<std::mutex> lk(s_lobby_mtx); f(s_lobby); }
 void room_set(const std::vector<u8>& numbers) {
@@ -2986,7 +2986,6 @@ void end_session(const char* why, const char* peer_why, u8 kind = BYE_LEFT) {
         msg += s_exit_after ? "\nThe online session ended. Back to the launcher in a moment."
                             : "\nThe online session ended. The game continues offline.";
         if (s_exit_after) s_exit_at = now_ms() + 5000; // the note is read first
-        if (card_borrowed()) msg += "\nSaves are not kept now: the memory cards were the host's.";
     }
     notice_show(msg.c_str(), 8);
 }

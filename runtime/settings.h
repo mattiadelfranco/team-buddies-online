@@ -136,7 +136,7 @@ inline bool settings_vsync(const Settings& s) {
 }
 // unknown keys are ignored, missing keys keep their defaults, out-of-range values are clamped
 void settings_load(const std::string& path);
-bool settings_save(const std::string& path); // atomic: temp file + rename
+bool settings_save(const std::string& path); // atomic: temp file + rename; settings it does not know stay in the file
 // size of the picture inside a ww x wh window for the aspect settings; native_h = the game's own line count;
 // online: "wide" stays 16:9 (the 3D view is fixed there)
 void fit_picture(const Settings& s, int ww, int wh, int native_h, bool online, double& vw, double& vh);
