@@ -1,6 +1,6 @@
 // tbmatch_proto.h - wire format between the game and tbmatch, the matchmaking, introducer and
 // relay server for Team Buddies online play (2-6 players, peer-to-peer lockstep mesh).
-// Shared by server/tbmatch.cpp and runtime/netplay.cpp. Header-only, no OS includes.
+// Shared by server/tbmatch.cpp and game/online/netplay.cpp. Header-only, no OS includes.
 //
 // ENCODING
 //   Packed structs, integers little-endian, EXCEPT Addr4 (ip + port) which is in network byte
@@ -307,7 +307,7 @@ struct Others {        // players waiting in open public rooms (as ROOMS counts 
 
 struct About {         // what a game runs, for people: the fingerprints alone decide who can play together
     uint8_t version[3]; // the launcher's version (0.15.0); 0.0.0 = not known (a game started without the launcher)
-    uint16_t proto;    // the game's online protocol (PROTO, runtime/netplay.cpp); 0 = nothing is known (an older game)
+    uint16_t proto;    // the game's online protocol (PROTO, game/online/netplay.cpp); 0 = nothing is known (an older game)
     char disc[10];     // the disc's code ("SLUS-00869"), zero-filled
 };
 struct AboutReq {      // ABOUT: a MemberReq that carries it
