@@ -9,6 +9,7 @@ void hud_view_enter(int src, u32 a0);                // a routine of the HUD beg
 void hud_view_leave(int src, u32 a0);                // and ends
 void hud_view_bar(int h, float full); // a mission's health bar
 void hud_view_text(int counter, const char* text);   // a counter's number, by its kind: 0 health, 1 ammo, 3 what a mission counts
+void hud_view_reaches_screen(int view);              // the list going out has a packet of that view
 void hud_view_sent(int view, int src);               // the list going out shows this piece of that view
 void hud_view_list_end();
 void hud_view_frame();                               // a frame was shown

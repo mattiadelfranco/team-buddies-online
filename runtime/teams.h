@@ -24,6 +24,8 @@ inline u32 view_link_at(u32 number) { return (g_six ? 0x8000B000u : ra(0x800BB37
 constexpr u32 TEAMS_BY_GAME = 4;
 inline u32 counts_of(u32 number) { return (g_six ? 0x8000B080u : ra(0x800BC060u)) + number * team_count::SIZE; }
 
+u32 kills_at(u32 team, u32 victim);                   // team_counts.cpp: where the kills of one of them among the other are counted
+
 // Room on the game's stack for as long as this lives
 class StackRoom {
 public:

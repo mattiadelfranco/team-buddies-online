@@ -8,9 +8,9 @@
 //   800A3480  a view's HUD: a0 the view (+0 its s16 x, y, w, h on the screen)
 //   80089240  the round radar, around the unit the player steers; 80088A28 a mark on it
 //   80089C50  the map all players share with 3 or 4 views, in the middle; 80088F78 a mark on it
-//   80079510  the pods; 80079A14 a pod, 8007A044 the badge on it
 //   ENG 800A6CB4 (Europe)  Domination's markers, one for each zone (800A6E60 in split screen)
 //   80091B3C  a counter, 8009200C its icon; 8009268C the teams' scores
+// The buddies' pods and what they build are read from the team's records as the view begins, not from the game's routine (hud_team.cpp).
 // Eight missions have a third counter, what is done of what they ask for, with a picture of it: it goes above the two.
 // The base's health, below them, is the port's own: the game shows none (base_left).
 #include "hud_views.h"
@@ -18,7 +18,7 @@
 #include "rec.h"
 #include "game_records.h"
 #include "hud_hd.h"
-#include "powerup_set.h"
+#include "hud_team.h"
 #include "hd_front.h"
 #include "platform_common.h"
 #include <algorithm>
@@ -36,7 +36,6 @@ const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228;
 const u32 PLAYING_TEAMS = ra(0x800BE814u); // how many teams the game's own scores (80094C28) go through; 800C04B0 can be more: teams that are not in the battle
 const u32 UNIT_MARK = ra(0x8008960Cu), UNIT_MARK_MAP = ra(0x80089D0Cu); // where the unit loops' marks return to
 
-struct Pod { HdPod p; int toy = -1, place = -1; }; // place: in its team's list (team +56)
 struct Bar { int h; float full; }; // h: the game's height of it
 const int BOSS_TALL = 42;          // the boss's own; those of the mechs with him are 24
 struct Counter { bool on = false; std::string text; int icon = 0; float pulse = 1; };
@@ -47,9 +46,7 @@ struct View {
     u32 sent = 0;                           // bits of HUD_SRC_*
     std::vector<HdBlip> blips;
     bool alarm = false;
-    std::vector<Pod> pods;                  // from the left
-    int building = 0;                       // the item the team builds, 0 none
-    bool free_build = false;
+    TeamBox team;                           // the buddies' pods and what their team builds
     std::vector<Bar> bars;                  // four missions' health bars, where the pods would be
     Counter count[2], goal;                 // health, ammo; what a mission counts
     int base = -1, base_team = 0;           // what is left of the player's base, -1 none; its colour
@@ -113,42 +110,14 @@ HdBlip mark(int shape, int colour, bool unit) {
     return b;
 }
 
-int s_badge = -1;
-u32 s_widget; // the pods' (+8 the unit steered)
-
-// 80079510 draws the team's units from the right: the first of the list (team +88, places at +56, each one's next at
-// *(team +92), the last FFFF and then the first again). Its own routines tell the badges: here the ones that went up in
-// a puff, which it draws itself, are put in their places
-void puffs(View& v) {
-    const u32 unit = mem_read32(s_widget + 8);
-    if (!unit) return;
-    const u32 team = mem_read32(unit + 792), next = mem_read32(team + 92);
-    std::vector<Pod> all;
-    size_t drawn = v.pods.size(); // the last of them is the first of the list
-    u32 at = mem_read32(team + 88);
-    for (int i = 0; i < 32 && at != 0xFFFF; i++) {
-        const u32 u = mem_read32(team + 56 + 4 * at);
-        if (!u) break;
-        const int dead = mem_read32(u + 264) & 0x100 ? mem_read16(u + 654) : 0; // ticks since it died
-        if (dead < 5) {
-            if (drawn) all.insert(all.begin(), v.pods[--drawn]);
-        } else {
-            Pod p;
-            p.p.team = (int)mem_read32(team);
-            p.p.puff = std::min(1.f, (float)(dead - 5) / 4); // 5 to 8 a puff; then nothing, its place kept
-            if (dead < 9 || !all.empty()) all.insert(all.begin(), p);
-        }
-        at = mem_read16(next + 2 * at);
-    }
-    if (!drawn) v.pods = all; // else not as expected: what was drawn
-}
-
 } // namespace
 
 int hud_view_now() { return s_now; }
 
-void hud_src_view(u32 view) {
+void hud_src_view(u32 view, u32 its_camera, u32 player) {
     View& v = begin();
+    v.team = team_box_of(player, its_camera);
+    hud_src_view_opens();
     v.layout = (int)mem_read32(CFG + 8);
     const float w = (float)std::max<int>(1, mem_read16(SCREEN_W)), h = (float)std::max<int>(1, mem_read16(SCREEN_H));
     if (v.layout) v.x = rs16(view) / w, v.y = rs16(view + 2) / h, v.w = rs16(view + 4) / w, v.h = rs16(view + 6) / h;
@@ -165,12 +134,6 @@ void hud_view_enter(int src, u32 a0) {
         // hit just now: as an icon of the game's that warns
         if (v->base > 0 && base_hit(unit)) v->base_pulse = 0.82f + 0.18f * std::fabs(std::sin((float)(mem_read32(CLOCK) % 1000) * 0.0628318f));
     }
-    if (src == HUD_SRC_ICON) {
-        s_widget = a0;
-        s_badge = -1;
-        const u32 unit = mem_read32(a0 + 8), team = unit ? mem_read32(unit + 792) : 0;
-        if (team) v->building = (int)mem_read32(team + 4), v->free_build = mem_read32(team + 220) != 0;
-    }
     if (src == HUD_SRC_SCORES) { // a0: the player's team; the others below it, unless 4 play here
         auto row = [&](u32 t, bool mine) { v->scores.push_back({(int)mem_read32(t), (int)mem_read32(t + 36), mine}); };
         row(a0, true);
@@ -182,7 +145,6 @@ void hud_view_enter(int src, u32 a0) {
 void hud_view_leave(int src, u32 a0) {
     View* v = open();
     if (!v) return;
-    if (src == HUD_SRC_ICON) puffs(*v);
     if (src == HUD_SRC_STATS_ICON) { // a0: the counter (+0 the unit, +32 its kind; +50 the icon, +58 +60 its pulse)
         const u32 unit = mem_read32(a0), kind = mem_read32(a0 + 32);
         Counter* const to = unit ? counter_of(*v, kind) : nullptr;
@@ -207,34 +169,6 @@ void hud_view_text(int counter, const char* text) {
 
 void hud_view_bar(int h, float full) {
     if (View* v = open(); v && v->bars.size() < 16) v->bars.push_back({h, full});
-}
-
-// 8007A044: what goes over the next pod: -1 nothing, 0 in a vehicle, 1 little health, 2 a crate carried (+572), 3 an order
-// carried out, 4 at work, 5 little ammo, 6 in a turret
-void hud_src_badge(int badge) { s_badge = badge; }
-
-void hud_src_pod(u32 widget, u32 unit) {
-    const int badge = s_badge;
-    s_badge = -1;
-    View* v = open();
-    if (!v || v->pods.size() >= 32) return;
-    static const HdIcon SIGNS[] = {HD_CAR, HD_CROSS, HD_CARRY, HD_ORDER, HD_HAMMER, HD_LOW_AMMO, HD_TURRET};
-    Pod q;
-    const u32 team = mem_read32(unit + 792);
-    q.p.team = (int)mem_read32(team);
-    for (int i = 0; i < 8; i++) if (mem_read32(team + 56 + 4 * i) == unit) q.place = i;
-    const int full = mem_read16(unit + 176), hurt = mem_read16(unit + 178);
-    q.p.full = full > 0 ? std::clamp((float)(full - hurt) / (float)full, 0.f, 1.f) : 0;
-    q.p.steered = mem_read32(widget + 8) == unit;
-    q.p.hit = mem_read8(unit + 77) == 1;
-    q.p.badge = badge >= 0 && badge < 7 ? SIGNS[badge] : HD_NONE;
-    // the power-up it has: the surprises all show the question mark, whatever they turned out to be
-    const s16 own_powerup = unit::powerup(unit);
-    if (own_powerup >= 0 && powerup_sign_shows(unit::powerup_ticks(unit))) q.toy = own_powerup;
-    else q.toy = powerup_toy_shown(unit);
-    const int looks_like = powerup_look(q.toy);
-    if (looks_like >= FIRST_SURPRISE && looks_like <= LAST_SURPRISE) q.toy = QUESTION_MARK;
-    v->pods.insert(v->pods.begin(), q);
 }
 
 // a0 minus the camera's heading, a1 the middle, a3 the place (s16 x, +4 z), a2 the shape; on the stack the colour and
@@ -283,6 +217,11 @@ void hud_view_sent(int view, int src) {
     if (view < 0 || view <= s_now - KEPT) return;
     if (std::find(s_sent.begin(), s_sent.end(), view) == s_sent.end()) s_sent.push_back(view);
     s_view[view % KEPT].sent |= 1u << src;
+}
+
+// anything of that view is in the list going out: what is read from the records goes with it
+void hud_view_reaches_screen(int view) {
+    if (view > s_now - KEPT && !s_view[view % KEPT].team.empty()) hud_view_sent(view, HUD_SRC_PODS);
 }
 
 void hud_view_list_end() {
@@ -369,17 +308,20 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             put(slot, X0 + (28 - 12) * u, Y0 + (28 - 12) * u); // the ring's edge is 12 units inside its picture
         }
         float edge = left ? X0 + 34 * u : X1 - 34 * u; // where the next piece beside the pods goes
-        if (v.sent >> HUD_SRC_PODS & 1 && !v.pods.empty()) {
+        if (v.sent >> HUD_SRC_PODS & 1 && !v.team.pods.empty()) {
             Slot& s = s_slot[slot + 1];
             const int hot = boxes ? buddy_pick_hot() : -1;
             Key k;
             k << u << hot;
-            for (const Pod& q : v.pods) k << q.place << q.p.team << q.p.full << q.p.steered << q.p.hit << q.p.puff << q.p.badge << q.toy;
+            for (const TeamPod& q : v.team.pods) {
+                const HdPod& p = q.picture;
+                k << q.place << p.team << p.full << p.steered << p.hit << p.puff << p.badge << q.toy;
+            }
             if (changed(s, k)) {
                 std::vector<HdPod> pods;
-                for (const Pod& q : v.pods) {
-                    pods.push_back(q.p);
-                    pods.back().hot = q.place >= 0 && q.place == hot && !q.p.steered && q.p.puff < 0;
+                for (const TeamPod& q : v.team.pods) {
+                    pods.push_back(q.picture);
+                    pods.back().hot = q.place >= 0 && q.place == hot && !q.picture.steered;
                     if (q.toy < 0) continue;
                     BuildIcon& pic = s_toys[q.toy];
                     if (!build_hud_toy_picture(q.toy, pic)) continue;
@@ -399,11 +341,11 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             edge = left ? x + s.p.w - 9 * u : x + 3 * u;
             if (boxes) { // below zero: at the pods' right
                 BuddyPods here;
-                for (const Pod& q : v.pods) {
+                for (const TeamPod& q : v.team.pods) {
                     const float px = std::round(x) + (float)here.n * HD_POD_STEP * u;
                     here.x[here.n] = (int)std::lround(px), here.w[here.n] = (int)std::lround(px + HD_POD_STEP * u) - here.x[here.n];
                     here.y[here.n] = (int)std::lround(Y0 + 34 * u), here.h[here.n] = s.p.h;
-                    here.place[here.n] = q.p.puff < 0 ? q.place : -1;
+                    here.place[here.n] = q.place;
                     if (++here.n == BuddyPods::MOST) break;
                 }
                 buddy_pick_pods(here);
@@ -428,21 +370,21 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             if (boxes) build_hud_anchor((float)((edge - px0) / vw), (float)((Y0 + 34 * u - py0) / vh), (float)((Y0 + 34 * u - py0) / vh));
         }
         // what the team builds, unless the build boxes show it
-        if (v.sent >> HUD_SRC_ICON & 1 && !boxes && (v.building > 0 || v.free_build)) {
+        const int building = v.team.building, its_team = v.team.pods.empty() ? 0 : v.team.pods[0].picture.team;
+        if (v.sent >> HUD_SRC_PODS & 1 && !boxes && (building > 0 || v.team.free_build)) {
             Slot& s = s_slot[slot + 2];
             Key k;
-            k << u << v.building << v.free_build << (v.pods.empty() ? 0 : v.pods[0].p.team);
-            const int n = (v.building > 0) + v.free_build;
+            k << u << building << v.team.free_build << its_team;
+            const int n = (building > 0) + v.team.free_build;
             if (changed(s, k)) {
                 s.p.size((int)std::ceil((n * 108 - 16) * u), (int)std::ceil(92 * u));
                 float x = 0;
                 auto box = [&] { hd_plate(s.p, x * u, 0, 92 * u, 92 * u, 18 * u, u, PLATE_NIGHT, 0.86f); };
-                if (v.free_build) { box(); hd_icon(s.p, HD_GLOBE, (x + 12) * u, 12 * u, 68 * u); x += 108; }
+                if (v.team.free_build) { box(); hd_icon(s.p, HD_GLOBE, (x + 12) * u, 12 * u, 68 * u); x += 108; }
                 BuildIcon pic;
-                if (v.building > 0) {
+                if (building > 0) {
                     box();
-                    const int team = v.pods.empty() ? 0 : v.pods[0].p.team;
-                    if (build_hud_item_picture(v.building, pic) && !hd_item(s.p, pic.toy, pic.name, pic.crc, (x + 12) * u, 12 * u, 68 * u, team)) {
+                    if (build_hud_item_picture(building, pic) && !hd_item(s.p, pic.toy, pic.name, pic.crc, (x + 12) * u, 12 * u, 68 * u, its_team)) {
                         const float z = 68.f / std::max(pic.w, pic.h), w = pic.w * z, h = pic.h * z;
                         vec_image(s.p, pic.px.data(), pic.w, pic.h, (x + 46 - w / 2) * u, (46 - h / 2) * u, w * u, h * u);
                     }

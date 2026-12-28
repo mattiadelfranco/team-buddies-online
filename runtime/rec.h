@@ -1043,11 +1043,9 @@ enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_IC
 REC_API void hud_src_enter(int src, u32 a0);
 REC_API void hud_src_leave(int src);
 REC_API void hud_src_text(u32 str);
-// hud_views.cpp: a view's HUD begins; the badge of the pod that comes next, a pod; a mark on the round
+// hud_views.cpp: a view begins, with its camera and its player's view record (0 none); a mark on the round
 // radar; the map of 3 or 4 views begins, a mark on it
-REC_API void hud_src_view(u32 view);
-REC_API void hud_src_badge(int badge);
-REC_API void hud_src_pod(u32 widget, u32 unit);
+REC_API void hud_src_view(u32 picture, u32 camera, u32 view);
 REC_API void hud_src_radar_mark(CPU* c);
 REC_API void hud_src_zone(u32 colour, u32 sprite); // Domination: the marker of a zone
 // hd_words.cpp: a routine that writes in a battle begins (HD_AT_*), HD_AT_VIEW with the view; its texts, numbers, big word
@@ -1064,6 +1062,8 @@ REC_API void hd_word_text(CPU* c, u32 pad);
 REC_API void hd_word_text_end(u32 pos);
 REC_API void hd_word_number(CPU* c);
 REC_API void hd_word_number_end();
+REC_API void hd_word_table(u32 a_view); // the table of a battle's results in the view being drawn, up to its end
+REC_API void hd_word_table_end();
 REC_API void hd_word_big(u32 state, u32 packet, u32 height);
 // hd_front.cpp: a frame of the menus begins and ends; a picture, a wide one, a bar, a line of text
 REC_API void hd_front_begin();

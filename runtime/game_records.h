@@ -127,6 +127,7 @@ inline constexpr Field<s16> pace{68};             // how fast it really went alo
 inline constexpr Field<u16> own_colour{70};       // the colour of its team, set once
 inline constexpr Field<u16> colour{72};           // and the one its picture has: set again while it dies
 inline constexpr Field<u16> list_place{74};       // its place in the game's list of units
+inline constexpr Field<u8> flashes{77};            // 1: its capsule in the panels is white: it has just been hurt
 inline constexpr Field<u32> body_flags{80};       // how it stands and moves:
 inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04;
 inline constexpr u32 SHOWN = 0x10;                // it is drawn
@@ -175,6 +176,7 @@ inline constexpr u32 AIM_ARRIVED = 0x20;          // it aims where it wants to: 
 inline constexpr u32 AIM_POSSIBLE = 0x40;         // what it wants to aim at is not further round than it can turn its body
 inline constexpr u32 SLIDING = 0x80, GONE = 0x300;
 inline constexpr u32 DYING = 0x100, REMOVED = 0x200; // the two of GONE: it plays its end; its place in the list is to be freed
+inline constexpr u32 SAYS_HURT = 0x10000, SAYS_NO_AMMO = 0x40000;   // its capsule has that sign whatever it has left; nothing is known to set them
 inline constexpr u32 LEGS_SHOWN = 0x400, ARMS_SHOWN = 0x800, HEAD_SHOWN = 0x1000; // which parts of it are drawn: in most
 inline constexpr u32 ALL_SHOWN = 0x1C00;          // vehicles only its head. Without its arms it cannot use its weapon
 inline constexpr u32 CAUGHT = 0x2000;             // another unit holds it up
@@ -316,15 +318,22 @@ inline constexpr Field<u32> unit{0};              // -> whom it follows, 0 no on
 inline constexpr Field<u32> camera{4};            // -> its camera
 inline constexpr Field<u32> place{8};             // which of the views it is, as its panels need it
 inline constexpr u32 SIZE = 316;
+inline constexpr Field<u16> player{12};           // whose it is, the number of the team
 inline constexpr Field<u32> wants_next{16};       // 1: it is to follow the next unit of the team: its player asks, or its own is dying
 inline constexpr Field<u32> wait_steps{20};        // for how many steps it does not go on to another unit again
 inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
 inline constexpr u32 TEAM_PANEL = 284;            // and one of another kind
+inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
+inline constexpr Field<s8> word_steps{313};       // for how many pictures it has been there
 }
 // What belongs to a player's part of the screen, a row for each player
 namespace view_link {
 inline constexpr u32 SIZE = 12;
 inline constexpr Field<u32> picture{0}, camera{4}, view{8};   // -> its part of the screen, its camera, its view (view)
+}
+// That part of the screen
+namespace view_picture {
+inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
 }
 namespace camera {
 inline constexpr Field<u32> angle{60};              // which of the VIEWS it is seen from, one after the other as its player asks
@@ -438,6 +447,7 @@ inline constexpr Field<u32> next{16};             // -> the next gait of the sam
 namespace unit_type {
 inline constexpr Field<u32> number{0};            // which row
 inline constexpr u32 BOSS = 35;                   // the story's big enemy
+inline constexpr u32 BUDDY_GHOST = 34;             // what comes in place of a team's last member
 inline constexpr Field<u32> never_grabs{4};      // not 0: it catches no other unit
 inline constexpr Field<u16> top_speed{8};         // with free hands
 inline constexpr Field<u16> half_10{10};
@@ -1236,6 +1246,8 @@ inline constexpr Field<u16> steps_left{190};
 namespace played_sound {
 inline constexpr Field<u16> which{2};             // each new sound has another number, for its place in the list is used again
 inline constexpr Field<s16> loudness{10};
+inline constexpr s16 OVER = -1;                   // in `which`: nothing is played there any more
+inline constexpr Field<s16> voice{14};            // the same for what units say (unit::said_which)
 }
 
 // ------------------------------------------------------------------ what a level says of units and teams
@@ -1321,6 +1333,7 @@ inline constexpr Field<u32> versus{108};          // not 0: teams that players s
 // ------------------------------------------------------------------ the end of a battle
 // Which teams the results show as winners, from the fifth on elsewhere (shown_winner_place, rec.h); then how it ended
 namespace battle_end {
+inline constexpr Field<s16> winner{0};            // the first of them, the number of the team
 inline constexpr Field<u32> state{8};
 inline constexpr u32 WINNERS = 0x3F;              // how many they are
 inline constexpr u32 PLAYER_LOST = 0x40, NO_ENEMY_LEFT = 0x80;   // no one had any enemy left

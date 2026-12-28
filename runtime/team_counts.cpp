@@ -5,12 +5,6 @@
 
 using namespace team_count;
 
-namespace {
-
-const u32 ROUTINE_ADD = ra(0x8007AA5Cu);             // team_count_up, below
-
-inline u32 most_teams() { return g_six ? six_rows() : TEAMS_BY_GAME; }
-
 // Where it is counted how many Buddies of `victim` a team has killed. The record holds four teams, the fifth to the
 // eighth are elsewhere. In a battle of four a Buddy of one of the level's groups would be counted over what follows: the game
 // does not look, and has no such Buddies
@@ -19,6 +13,12 @@ u32 kills_at(u32 team, u32 victim) {
     constexpr u32 LATE_KILLS = 0x8000B300u, SIZE_OF_LATE = 8;    // six.cpp, KILLS
     return LATE_KILLS + team * SIZE_OF_LATE + (victim - TEAMS_BY_GAME) * 2;
 }
+
+namespace {
+
+const u32 ROUTINE_ADD = ra(0x8007AA5Cu);             // team_count_up, below
+
+inline u32 most_teams() { return g_six ? six_rows() : TEAMS_BY_GAME; }
 
 void count_up(CPU* c, u32 team, u32 what) {
     c->r[6] = 1;
