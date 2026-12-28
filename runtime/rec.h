@@ -96,9 +96,9 @@ enum : u32 {
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
 
-// Another form of the hook, whose calls in a battle can be compared one by one:
-// "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;". It runs `mine` in the place of the game's routine at that address when the family is on. `mine` gives back what the
-// routine leaves in v0, or nothing. The comparison: ours_check.cpp
+// Another form of the hook: "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;". It runs `mine` in the place of the
+// game's routine at that address when the family is on; `mine` gives back what the routine leaves in v0, or nothing.
+// With it each call a battle makes can be compared with the game's own (ours_check.cpp, TB_OURS_CHECK).
 REC_API void ours_run_checked(CPU* c, u32 routine, u32 (*mine)(CPU*));
 REC_API void ours_run_checked(CPU* c, u32 routine, void (*mine)(CPU*));
 template <class Result> static inline bool ours_run(CPU* c, u32 family, u32 routine, Result (*mine)(CPU*)) {
