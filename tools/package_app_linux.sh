@@ -25,7 +25,7 @@ mv "$STAGE/$ARCHIVE" "$D/files"
 tr -d '\r' < "$D/files/CHANGELOG.md" | grep -Eq "^## $VERSION( |\$)" || { echo "the archive's CHANGELOG.md does not name $VERSION: AppRun goes by it"; exit 1; }
 cp "$ROOT/tools/appimage/AppRun" "$ROOT/tools/appimage/TeamBuddies.desktop" "$D/"
 chmod 755 "$D/AppRun"
-python3 - "$ROOT/runtime/app.ico" "$D/TeamBuddies.png" <<'PY' # the icon's largest picture, a PNG
+python3 - "$ROOT/shared/app.ico" "$D/TeamBuddies.png" <<'PY' # the icon's largest picture, a PNG
 import struct, sys
 ico = open(sys.argv[1], 'rb').read()
 images = [struct.unpack_from('<BBBBHHII', ico, 6 + 16 * i) for i in range(struct.unpack_from('<H', ico, 4)[0])]

@@ -20,7 +20,7 @@ import hd_textured_obj
 
 # the port's own drawings: how high, and where the middle of their box is, but for its height where they stand on the ground
 OWN = {"body": (417, (0, None, 0)), "hand": (120, (0, 0, 0)), "foot": (138, (0, None, 33))}
-MOST_TRIANGLES, FARTHEST = 20000, 1000  # runtime/buddy_skin.cpp
+MOST_TRIANGLES, FARTHEST = 20000, 1000  # game/hd/buddies/buddy_skin.cpp
 
 
 def laid(triangles, part, height=None, scale=None):

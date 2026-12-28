@@ -1,4 +1,4 @@
-    // sound_steps.inc - the sounds being played, kept by the port (runtime/sound_steps.cpp). Part of k_entry_hooks
+    // sound_steps.inc - the sounds being played, kept by the port (game/battle/sounds/sound_steps.cpp). Part of k_entry_hooks
     // (region_pal.inc). These are all the routines that know the list of them; with the switch off the game's own run.
     {"SYS", 0x8003E204u, "if (ours(OURS_TURN)) { sounds_clear(c); return; }"},
     {"SYS", 0x8003E238u, "if (ours(OURS_TURN)) { sounds_prepare(c); return; }"},

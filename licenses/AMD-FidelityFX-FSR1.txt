@@ -1,4 +1,4 @@
-The movie scaling and sharpening of fmv_filter = sharp in runtime/shaders/present.hlsl is a port of the EASU and
+The movie scaling and sharpening of fmv_filter = sharp in game/renderer/shaders/present.hlsl is a port of the EASU and
 RCAS passes of:
 
 AMD FidelityFX Super Resolution 1.0 (FSR 1)

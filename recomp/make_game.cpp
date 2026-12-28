@@ -1,5 +1,5 @@
 // make_game.cpp - makes the game's data files (converter/) and its code library (<game>.code) on the player's own PC, from the
-// player's own disc. The launcher runs it the first time (launcher/first_start.cpp); it comes in the package with all it needs, in one folder:
+// player's own disc. The launcher runs it the first time (launcher/pages/first_start.cpp); it comes in the package with all it needs, in one folder:
 //   maker/make_game, maker/recomp         this program and the recompiler
 //   maker/bin/                            LLVM's clang and lld (nothing of the system's: no SDK, no compiler), and convert_disc
 //   maker/src/                            what the recompiled code includes (tools/package_maker.sh)
@@ -321,7 +321,7 @@ static const char* const STORY_ARCHIVE = "story.zip";
 static const char* const STORY_ARCHIVE = "story.tar.xz";
 #endif
 
-// Unpacks an archive with the system's own tar, as the updater does (launcher/update.cpp, launcher/linux/update_linux.cpp).
+// Unpacks an archive with the system's own tar, as the updater does (launcher/windows/update.cpp, launcher/sdl/update_linux.cpp).
 static void unpack(const fs::path& archive, const fs::path& folder, const fs::path& log) {
 #ifdef _WIN32
     wchar_t system[MAX_PATH];
