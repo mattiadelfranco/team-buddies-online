@@ -361,6 +361,25 @@ REC_API void mode_run_rule(CPU* c);
 REC_API void mode_endings(CPU* c);
 REC_API void mode_ending(CPU* c);
 
+// Lists of a match's rules that the game has room for four in (recomp/mode_limits.inc). The first four stay where they were,
+// so that a match which needs no more is the same as ever; the others have their place here. offset: in bytes from the list
+const u32 MATCH_LIST_ROOM = 4;
+const u32 MORE_SHOWN_WINNERS = PORT_RAM + 0x70000;   // u16 each: up to 31 in all, the most their count holds
+const u32 MORE_WINNERS = PORT_RAM + 0x70040;         // u32 each: up to 8 in all, the most teams there are
+inline u32 match_list_place(u32 list, u32 offset, u32 entry_bytes, u32 more) {
+    const u32 room = MATCH_LIST_ROOM * entry_bytes;
+    return offset < room ? list + offset : more + (offset - room);
+}
+inline u32 winner_place(u32 list, u32 offset) { return match_list_place(list, offset, 4, MORE_WINNERS); }
+inline u32 shown_winner_place(u32 list, u32 offset) { return match_list_place(list, offset, 2, MORE_SHOWN_WINNERS); }
+// The level's file has the numbers of its start actions one after another, and is there until they are done: from the fifth on
+// they are read from it, and what the game copies there is what is there already
+const u32 LEVEL_START_ACTIONS = 40;
+inline u32 start_action_place(u32 list, u32 offset, u32 level_header) {
+    const u32 in_file = level_header + LEVEL_START_ACTIONS;
+    return match_list_place(list, offset, 4, in_file + MATCH_LIST_ROOM * 4);
+}
+
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 
