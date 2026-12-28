@@ -204,11 +204,9 @@ struct HdEffectPart { int from, n, how; float a; bool ground; int solid = -1; };
 const HdShown& hd_fx_solid(int which);       // one of those hd_fx_draw() just gave
 void hd_fx_view(bool on);
 void hd_fx_object(u32 object, int number);     // an object is drawn, as model `number`
-int hd_shot_fired_by(u32 the_shot);            // hd_buddy.cpp: the number of the weapon that fired this shot
-int hd_fx_shot_weapon();                       // that object is a shot in flight: the number of the weapon that fired it. -1: it is none
-void hd_fx_shot_own();                         // that shot is drawn by another (a weapon set's own drawing): not as the effects' rocket or grenade
+void hd_fx_leave_out_thing();                  // what the game draws from here on is a thing that the port draws from the battle's memory...
+void hd_fx_thing_ends();                       // ...until here
 void hd_fx_forget(u32 lo, u32 hi);
-void hd_fx_item_part();                       // a model begins: a weapon's ring, drawn before it, is over
 void hd_fx_list();                             // a list goes out...
 int hd_fx_packet(u32 addr);                    // ...with these packets (the view's number, 0: none of them)...
 // square: the packet that a square of a view is drawn by, 0: the port draws it, and hd_fx_on_square() gives what is laid on it
