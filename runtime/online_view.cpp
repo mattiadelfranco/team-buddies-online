@@ -22,6 +22,7 @@
 #include "snapshot.h"
 #include "region.h"
 #include "hd_front.h"
+#include "loading_screen.h"
 #include "platform_common.h"
 #include "rec.h"
 #include "teams.h"
@@ -295,6 +296,7 @@ bool online_split_whole() { return g_view_filter && rd16(CFG + 2) >= 2; }
 // soft reset (an online session starting or ending): the new run starts with nothing filtered
 void online_view_reset() {
     hd_front_reset();
+    loading_screen_reset();
     s_series = Series{};
     g_view_filter = false;
     g_gpu_skip_draw = false;

@@ -12,6 +12,7 @@
 #include "hud_hd.h"
 #include "hud_views.h"
 #include "hd_front.h"
+#include "loading_screen.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -37,6 +38,7 @@ void hud_modern_text(bool timer, const char* text) {
 void hud_modern_frame() {
     hud_view_frame();
     hd_front_frame();
+    loading_screen_frame();
     hd_words_frame();
     s_battle = s_battle_next;
     s_timer = s_timer_next;
@@ -198,6 +200,7 @@ int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
     s_panel_on = false;
     buddy_pick_pods({}); // until the pods are drawn
     if (ww <= 0 || wh <= 0) return 0;
+    if (const FpsOverlay* loading = loading_screen_overlay(ww, wh)) { out[0] = loading; return 1; }
     if (const FpsOverlay* menu = hd_front_overlay(ww, wh)) { out[0] = menu; return 1; } // the front end: no battle
     double vw, vh;
     picture_size(ww, wh, 240, vw, vh);

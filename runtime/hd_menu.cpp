@@ -3,6 +3,7 @@
 // places) is drawn here again over the whole window: the painted ground behind, cards and plates like the battle HUD's,
 // the port's own drawings, and the words of the game's pictures in the port's letters. The places, the choices and the
 // input stay the game's. Lengths are in units: 1080 are the window's height, a menu is 1440 of them wide.
+#include "hd_sheet.h"
 #include "hd_world.h"
 #include "hud_hd.h"
 #include "tbmap.h"
@@ -16,7 +17,6 @@
 
 namespace {
 
-const u32 INK = 0x0D0D0E, WHITE = 0xFFFFFF, GOLD = 0xF2B90F, YELLOW = 0xFFD84A;
 const float CARD_DOWN = 12; // TEAM SELECT: the names over the cards need this much more room
 const float SX = 1440 / 640.f, SY = 1080 / 256.f; // units a pixel of the game's
 
@@ -27,10 +27,6 @@ struct Word { int n; const char* t[3]; };
 const Word k_words[] = {
 #include "hd_menu_words.inc"
 };
-const char* const k_tasks[32][3] = {
-#include "hd_tasks.inc"
-};
-
 // the levels' names on the player's disc, in the three languages (cd_level_titles), and the ones on BATTLE SELECT's cards
 // (pictures 15 on; -1: that map is no level, its name is in the list)
 std::vector<std::string> s_levels[3], s_cards[3];
@@ -75,34 +71,6 @@ std::string hd_two_lines(std::string s) {
 
 namespace {
 
-std::vector<std::string> lines_of(const std::string& s) {
-    std::vector<std::string> v;
-    size_t a = 0;
-    for (size_t b; (b = s.find('\n', a)) != std::string::npos; a = b + 1) v.push_back(s.substr(a, b - a));
-    v.push_back(s.substr(a));
-    return v;
-}
-
-struct Sheet { // drawing in units, the menu's left edge at 0
-    VecPic& p;
-    float u, ox;
-    float X(float x) const { return ox + x * u; }
-    // a line of text round (x, y), as large as `size` and no wider than `room`
-    void text(const std::string& s, float x, float y, float size, float room, u32 colour = WHITE, float rim = 0.19f) {
-        const float w = vec_text_width(s, size);
-        if (w > room && w > 0) size *= room / w;
-        vec_text(p, s, X(x - vec_text_width(s, size) / 2), (y + 0.355f * size) * u, size * u, size * u * rim, colour, INK);
-    }
-    void words(const std::string& s, float x, float y, float size, float room, u32 colour = WHITE) {
-        const auto v = lines_of(s);
-        float z = size;
-        for (const auto& l : v) z = std::min(z, size * room / std::max(1.f, vec_text_width(l, size)));
-        for (size_t i = 0; i < v.size(); i++) text(v[i], x, y + ((float)i - (v.size() - 1) * 0.5f) * z * 0.98f, z, room, colour);
-    }
-    void plate(float x, float y, float w, float h, float r, HdPlate k, float alpha = 1) { hd_plate(p, X(x), y * u, w * u, h * u, r * u, u, k, alpha); }
-    void path(const char* d, float x, float y, float k, u32 fill, u32 line = INK, float width = 5) { vec_path(p, d, {X(x), y * u, k * u}, fill, line, width); }
-};
-
 // what stays the same from one change to the next is drawn once
 struct Stamp { VecPic pic; };
 std::map<std::string, Stamp> s_stamps;
@@ -131,29 +99,6 @@ void grey(VecPic& p) { // a card that is not the chosen one
 }
 
 // ---------------------------------------------------------------- pieces
-
-void tree(Sheet& s, float x, float y, float k) { // 100 x 170
-    s.path("M40 100H60L64 168H36Z", x, y, k, 0x7A3A24);
-    s.path("M30 4H70L96 34V84L66 116H34L4 84V34Z", x, y, k, 0x0A9A3C);
-    vec_path(s.p, "M70 6.5L93 35V83L66 113.5Z", {s.X(x), y * s.u, k * s.u}, 0x08702E);
-}
-
-// a crate of the stack, seen from a corner: (gx, gy) on the floor, gz up; `z` the side of one
-void stack(Sheet& s, float cx, float cy, float z, int nx, int ny, int nz) {
-    const float ax = 0.87f * z, ay = 0.42f * z;
-    const float ox = cx - (nx - ny) * ax / 2, oy = cy + nz * z / 2 - (nx + ny) * ay / 2;
-    for (int gz = 0; gz < nz; gz++)
-        for (int gy = 0; gy < ny; gy++)
-            for (int gx = 0; gx < nx; gx++) {
-                const float x = ox + (gx - gy) * ax, y = oy + (gx + gy) * ay - gz * z, k = z / 100;
-                s.path("M0 -100L87 -58L0 -16L-87 -58Z", x, y, k, 0xDC3A2C, INK, 7);
-                s.path("M0 -16L87 -58V42L0 84Z", x, y, k, 0xA8221C, INK, 7);
-                s.path("M0 -16L-87 -58V42L0 84Z", x, y, k, 0xCE2C22, INK, 7);
-                s.path("M0 -78L46 -57L0 -36L-46 -57Z", x, y, k, 0xFFD03A, INK, 5);
-                s.path("M20 2L67 -21V33L20 56Z", x, y, k, 0xC29414, INK, 5);
-                s.path("M-20 2L-67 -21V33L-20 56Z", x, y, k, 0xEEBA1E, INK, 5);
-            }
-}
 
 const char* const PAD_BODY = "M22 8H78C94 8 99 34 100 58C101 78 86 80 78 64L71 52H29L22 64C14 80 -1 78 0 58C1 34 6 8 22 8Z";
 void pad(Sheet& s, float x, float y, float k, bool large) { // 100 x 78
@@ -359,14 +304,6 @@ void pad_lines(Sheet& s) {
 
 // ---------------------------------------------------------------- the ground and each screen's plates
 
-void loading_scene(Sheet& s) { // buddies at a pile of crates
-    tree(s, 250, 470, 2.0f);
-    tree(s, 1000, 450, 2.1f);
-    stack(s, 720, 600, 104, 2, 2, 2);
-    hd_buddy(s.p, s.X(420), 440 * s.u, 1.75f * s.u, 7);
-    hd_buddy(s.p, s.X(790), 460 * s.u, 1.75f * s.u, 0);
-}
-
 // the nine lessons, in the game's order: crates and shooting, what crates make, more crates, driving, aiming, fighting hand to
 // hand, bases and flags, the binoculars, a team's orders
 void lesson_scene(Sheet& s, int n, float w, float h) {
@@ -453,20 +390,19 @@ void count_scene(Sheet& s, int n, float w, float h) {
 
 } // namespace
 
-// on black: the story's first screens, a mission's words, the loading pictures
+// on black: the story's first screens, a mission's words
 bool hd_menu_dark(const HdMenu& m) {
-    return m.state == HOME || m.state == GAME_SELECT || m.state == TEAM_EDIT || m.state == HD_LOADING || (m.state == HD_BRIEFING && m.win[1] < 80);
+    return m.state == HOME || m.state == GAME_SELECT || m.state == TEAM_EDIT || (m.state == HD_BRIEFING && m.win[1] < 80);
 }
 
 namespace {
 void ground(VecPic& p, int w, int h, const HdMenu& m, float u, float ox) {
     static VecPic s;
-    static int state = -99, task = -1;
+    static int state = -99;
     static float win = -1; // the window's top: GET READY's is lower
-    if (s.w != w || s.h != h || state != m.state || win != m.win[1] || task != m.task) {
+    if (s.w != w || s.h != h || state != m.state || win != m.win[1]) {
         state = m.state;
         win = m.win[1];
-        task = m.task;
         s.size(w, h);
         if (hd_menu_dark(m)) { // a window hardly lighter
             Sheet c{s, u, ox};
@@ -477,7 +413,6 @@ void ground(VecPic& p, int w, int h, const HdMenu& m, float u, float ox) {
             vec_rect(s, 0, 0, (float)w, (float)h, 0, 0x000000);
             if (m.state == HD_BRIEFING) window(m.win[0] * SX - 20, m.win[1] * SY - 22, m.win[2] * SX + 40, m.win[3] * SY + 44);
             else if (m.state == GAME_SELECT) window(150 * SX, 66 * SY, 340 * SX, 90 * SY);
-            else if (m.state == HD_LOADING && m.task < 0) loading_scene(c);
             p = s;
             return;
         }
@@ -629,53 +564,6 @@ void line(Sheet& s, const HdMenuText& t, int state, float win_x) {
     s.text(t.s, mx, my, size, room, t.selected ? YELLOW : t.colour);
 }
 
-// a mission's tasks on a plate, each in as many lines as it takes; the extra ones smaller and set in, as in the game's picture
-void tasks(Sheet& s, const char* all, float top, float bottom) {
-    struct Row { std::string s; bool extra, first; };
-    const float wide = 1060;
-    std::vector<Row> rows;
-    float size = 62, high = 0;
-    auto step = [&](const Row& r) { return size * (r.extra ? 0.8f : 1) * 1.12f; };
-    auto gap = [&](size_t i) { return i && rows[i].first ? size * 0.5f : 0; };
-    for (;; size *= 0.95f) {
-        rows.clear();
-        for (std::string t : lines_of(all)) {
-            const bool extra = t[0] == '-';
-            if (extra) t.erase(0, 1);
-            const float room = wide - (extra ? 60 : 0), z = size * (extra ? 0.8f : 1);
-            std::string l;
-            bool first = true;
-            for (size_t a = 0, b; a < t.size(); a = b + 1) {
-                b = std::min(t.find(' ', a), t.size());
-                const std::string w = t.substr(a, b - a);
-                if (!l.empty() && vec_text_width(l + " " + w, z) > room) { rows.push_back({l, extra, first}); first = false; l.clear(); }
-                l += (l.empty() ? "" : " ") + w;
-            }
-            rows.push_back({l, extra, first});
-        }
-        high = 0;
-        for (size_t i = 0; i < rows.size(); i++) high += gap(i) + step(rows[i]);
-        if (high <= bottom - top - 80 || size < 20) break;
-    }
-    float most = 0; // the longest line: the lot is in the middle by it
-    for (const Row& r : rows) most = std::max(most, (r.extra ? 60 : 0) + vec_text_width(r.s, r.extra ? size * 0.8f : size));
-    const float left = 720 - (most - size * 0.6f) / 2, tall = std::max(high + 100, 240.f);
-    s.plate(720 - 640, (top + bottom - tall) / 2, 1280, tall, 34, PLATE_NIGHT, 0.95f);
-    float y = (top + bottom - high) / 2;
-    for (size_t i = 0; i < rows.size(); i++) {
-        const Row& r = rows[i];
-        const float z = size * (r.extra ? 0.8f : 1), x = left + (r.extra ? 60 : 0), my = y + gap(i) + step(r) / 2;
-        if (r.first) {
-            const float k = z * 0.3f, bx = s.X(x - z * 0.62f), by = my * s.u;
-            vec_circle(s.p, bx, by, (k + 9) * s.u, INK);
-            vec_circle(s.p, bx, by, (k + 5) * s.u, GOLD);
-            vec_circle(s.p, bx, by, k * s.u, r.extra ? 0x1C8C9A : 0xD8202A);
-        }
-        s.text(r.s, x + 14 + vec_text_width(r.s, z) / 2, my, z, wide, r.extra ? 0xD5E6C8 : WHITE);
-        y += gap(i) + step(r);
-    }
-}
-
 } // namespace
 
 float hd_button(VecPic& p, float u, const HdMenuPic& q, float x, float y) {
@@ -693,7 +581,7 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
     // the arrows' red outline goes under the arrow, whichever the game draws first
     if (m.sel[2] > 0) s.plate(m.sel[0] * SX - 16, m.sel[1] * SY - 14 + down, m.sel[2] * SX + 32, m.sel[3] * SY + 28 - down, 40, PLATE_GOLD);
     const size_t pics = m.pics.size(), texts = m.texts.size();
-    if (m.state != HD_LOADING) for (size_t i = 0; i < pics; i++) if (m.pics[i].n < 256 || m.pics[i].n > 257) picture(s, m.pics[i], m);
+    for (size_t i = 0; i < pics; i++) if (m.pics[i].n < 256 || m.pics[i].n > 257) picture(s, m.pics[i], m);
     for (size_t i = 0; i < pics; i++) if (m.pics[i].n == 256 || m.pics[i].n == 257) picture(s, m.pics[i], m);
     for (const HdMenuBar& b : m.bars) {
         const float x = b.x * SX, y = b.y * SY + b.h * SY / 2 - 20, bw = b.w * SX;
@@ -728,19 +616,6 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
                       [&](Sheet& b) { line(b, t, m.state, m.win[0]); });
             }
         vec_paste(p, cut, 0, top);
-    } else if (m.state == HD_LOADING && m.task >= 0) {
-        if (title) s.words(vec_text_width(title, 128) > 1240 ? hd_two_lines(title) : title, 720, 150, 128, 1240, YELLOW);
-        tasks(s, k_tasks[m.task][m.lang > 0 && m.lang < 3 ? m.lang : 0], 300, 900);
-        if (!m.pics.empty()) { // ready: the button that goes on
-            const char* t = word(1101, m.lang);
-            const float tw = vec_text_width(t, 58), bw = hd_button(p, 1, m.pics[0], 0, 0), x = 720 - (bw + 18 + tw) / 2;
-            s.plate(x - 34, 938, bw + 18 + tw + 68, 100, 30, PLATE_GOLD);
-            button(s, m.pics[0], x + bw / 2, 988);
-            s.text(t, x + bw + 18 + tw / 2, 988, 58, tw + 1);
-        }
-    } else if (m.state == HD_LOADING) {
-        if (title) s.words(title, 720, 150, 170, 1200, YELLOW);
-        if (!m.name.empty()) s.words(m.name, 720, 330, 84, 1200);
     }
     for (size_t i = 0; i < texts; i++) if (!m.texts[i].scroll) line(s, m.texts[i], m.state, m.win[0]);
 }
