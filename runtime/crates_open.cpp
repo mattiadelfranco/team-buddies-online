@@ -139,7 +139,7 @@ u32 kind_of_red_pile(u32 pile) {
 void open_pile(CPU* c, const Opening& opening, u32 kind, Effect effect) {
     const u32 pile = opening.crate;
     const u32 team = unit::team(opening.who);
-    team::unknown_8.set(team, 0);
+    team::captain.set(team, 0);
     team::build_item.set(team, 0);
     const u32 toy = toy_of_pile(kind, false);
     pad_scatter_above(c, pad_record(crate::on_pad(pile)), pile);

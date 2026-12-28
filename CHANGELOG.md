@@ -21,7 +21,7 @@
   also give a weapon **its own colours** and **its own 3D model** (`tools/hd_arm_obj.py` makes one from an OBJ file, `tools/hd_textured_obj.py` one with a **picture on it**, as round and detailed as you like), and add up to four
   **new weapons** that replace none of the game's, for the crates of a custom level; a weapon can fire a shot that is seen as another weapon's (a Gatling that throws grenades). A new weapon can have a **picture of its own** in the HUD. Several sets can be on at once, and their new weapons come from the crates of any battle: two crates side by side, four in a square. A set can also have
   **new power-ups** made of effects that combine (docs/POWERUPS.md). Sets are played with the **HD graphics** only: the launcher asks to turn them
-  on before such a battle (also when the game runs with the software renderer, without a restart), and an online room starts once every player has them on. No page in the launcher yet. Online: every player needs
+  on before such a battle (also when the game runs with the software renderer, without a restart), and an online room starts once every player has them on. The launcher has a **Weapons** page: the weapons saved in the `weapons` folder beside the maps, each with a switch that brings it into your Offline Battles and the rooms you host and the crates it is built from, a button that opens the weapon workshop of the level editor without a level, and adding (also by dropping a `.tbweapons` file on the window) and removing files. Online: every player needs
   this version.
 - **HD models in custom levels** (docs/TBMAP_FORMAT.md, `hd/`): a level can bring 3D models of its own with a picture on them, made in
   Blender or another program (`tools/hd_scene_model.py` reads GLB and OBJ), in place of its trees, houses and rocks or as
@@ -49,6 +49,7 @@
 ### Fixed
 - **Trees, rocks and flying shots of large custom levels** are drawn in HD like those of the game's own maps: they had kept the game's
   look, and the trees no shadow.
+- **The HD ground's shapes are drawn whole** however many points they have: on some maps those of more than 32 lost a corner.
 - **Custom levels with many animals and units**: a Capture level with ten animals stayed black or stood still at the start, and with
   more than 44 buddies, animals and other units together the game closed. A level can now have 32 animals; one more is left out. A
   group of more than six units is whole again. Online: every player needs this version.

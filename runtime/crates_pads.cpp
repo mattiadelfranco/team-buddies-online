@@ -384,6 +384,6 @@ void crate_pad_destroyed(CPU* c) {
     scatter_box(c, pad, {0, 0, 0}, {pad::SIDE, pad::SIDE, pad::SIDE});
     const u32 team = pad::team(pad);
     call_game(c, ENG_SET_FREE_BUILD, team, 0);
-    team::unknown_8.set(team, 0);
+    team::captain.set(team, 0);
     team::build_item.set(team, 0);
 }

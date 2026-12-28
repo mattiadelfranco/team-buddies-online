@@ -43,17 +43,11 @@ u32 call_game(CPU* c, u32 routine, u32 first, u32 second = 0, u32 third = 0, u32
 
 // Things have some routines each kind has its own version of: the thing's table says which. These are places in the table.
 enum Method : u32 {
-    METHOD_KIND = 24,                              // (): what it is (Kind)
+    METHOD_KIND = 24,                              // (): what it is, a ThingKind (game_records.h)
     METHOD_SET_HOLDER = 88,                        // (holder): a unit takes it, 0 lets it go
     METHOD_THROW = 96,                             // (direction, speed, speed down): it flies off
     METHOD_FORCE = 104,                            // (): how hard it hits a crate
     METHOD_SHOT_SORT = 128                         // (): of a shot, whether it was fired or is a blow or a blast
-};
-enum Kind : u32 {
-    KIND_UNIT = 0,
-    KIND_CRATE = 1,
-    KIND_VEHICLE = 3,
-    KIND_SHOT = 5
 };
 u32 call_method(CPU* c, u32 thing, Method method, u32 first = 0, u32 second = 0, u32 third = 0);
 

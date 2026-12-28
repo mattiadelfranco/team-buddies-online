@@ -102,7 +102,7 @@ void hd_net_points(const HdPiece& piece) {
     for (size_t i = 0; i < piece.pts.size(); i++)
         if (const HdPoint& q = piece.pts[i]; q.net) piece.nets.push_back((u32)i | (q.net >= HD_GLINT ? 0u : (u32)cell_of(q) << 23)); // a piece has far fewer than 2^23 points
     piece.fan = 0;
-    for (const HdShape& sh : piece.shapes) piece.fan += (u32)std::max(0, std::min<int>(sh.n, HD_SHAPE_MOST) - 2) * 3;
+    for (const HdShape& sh : piece.shapes) piece.fan += hd_fan_corners(sh);
 }
 
 const float* hd_net_table(float at) { return &net_at(at).v[0][0]; }
