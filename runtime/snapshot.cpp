@@ -1,7 +1,10 @@
 // snapshot.cpp - taking a battle's snapshot and putting it back (snapshot.h).
 #include "snapshot.h"
+#include "pack_bytes.h"
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 namespace {
 const char HEAD[8] = {'T', 'B', 'S', 'N', 'A', 'P', '0', '1'};
@@ -22,6 +25,10 @@ void all_modules(Snap& s) {
     pad_tape_snap(s);
 }
 
+// No snapshot is longer: the memory is 16 MB, what is seen 1 MB, the sound's memory half of one, and the lists that
+// grow (a picture on its way, the disc's sectors read ahead) stay far below the rest of it.
+const size_t LONGEST_SNAPSHOT = 24u * 1024 * 1024;
+
 // TB_SNAP_TEST="step,steps": 0 steps when it is not set
 struct Test { long step = 0, steps = 0; };
 Test test_from_env() {
@@ -29,6 +36,36 @@ Test test_from_env() {
     const char* text = getenv("TB_SNAP_TEST");
     if (text && sscanf(text, "%ld,%ld", &test.step, &test.steps) != 2) test = Test{};
     return test;
+}
+
+// TB_SNAP_SAVE or TB_SNAP_LOAD, "step,file": step -1 when it is not set
+struct FileTest { long step = -1; std::string file; };
+FileTest file_test_from_env(const char* name) {
+    FileTest test;
+    const char* text = getenv(name);
+    const char* comma = text ? strchr(text, ',') : nullptr;
+    if (!comma) return test;
+    test.step = atol(text);
+    test.file = comma + 1;
+    return test;
+}
+
+bool write_file(const std::string& path, const std::vector<u8>& bytes) {
+    FILE* file = fopen(path.c_str(), "wb");
+    if (!file) return false;
+    const bool all = fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+    return fclose(file) == 0 && all;
+}
+
+bool read_file(const std::string& path, std::vector<u8>& bytes) {
+    bytes.clear();
+    FILE* file = fopen(path.c_str(), "rb");
+    if (!file) return false;
+    u8 piece[65536];
+    size_t got;
+    while ((got = fread(piece, 1, sizeof piece, file)) > 0) bytes.insert(bytes.end(), piece, piece + got);
+    fclose(file);
+    return true;
 }
 }
 
@@ -74,11 +111,24 @@ bool snapshot_load(std::vector<u8>& bytes) {
     return snap.ok && snap.next == bytes.size();
 }
 
+bool snapshot_save_small(std::vector<u8>& small) {
+    std::vector<u8> bytes;
+    if (!snapshot_save(bytes)) return false;
+    small = pack_bytes(bytes);
+    return true;
+}
+
+bool snapshot_load_small(const std::vector<u8>& small) {
+    if (!s_at_fixed_point) return false;
+    std::vector<u8> bytes;
+    if (!unpack_bytes(small, bytes, LONGEST_SNAPSHOT)) return false;
+    return snapshot_load(bytes);
+}
+
 // the test harness: one snapshot taken, and put back some steps later
-static void test_step() {
+static void test_same_run(long step) {
     static const Test test = test_from_env();
     if (test.steps <= 0) return;
-    static long step = 0;               // the fixed points so far; a snapshot put back does not turn it back
     static std::vector<u8> kept;
     if (step == test.step) {
         snapshot_save(kept);
@@ -88,6 +138,29 @@ static void test_step() {
         const bool whole = snapshot_load(kept);
         plog("snapshot: put back at step %ld, %s\n", step, whole ? "whole" : "NOT whole");
     }
+}
+
+// the test harness: a snapshot written to a file, or one read from a file that another run wrote
+static void test_file(long step) {
+    static const FileTest save = file_test_from_env("TB_SNAP_SAVE");
+    static const FileTest load = file_test_from_env("TB_SNAP_LOAD");
+    if (step == save.step) {
+        std::vector<u8> small;
+        const bool written = snapshot_save_small(small) && write_file(save.file, small);
+        plog("snapshot: step %ld to %s, %.2f MB, %s\n", step, save.file.c_str(), (double)small.size() / (1024.0 * 1024.0),
+             written ? "written" : "NOT written");
+    }
+    if (step == load.step) {
+        std::vector<u8> small;
+        const bool whole = read_file(load.file, small) && snapshot_load_small(small);
+        plog("snapshot: %s put back at step %ld, %s\n", load.file.c_str(), step, whole ? "whole" : "NOT whole");
+    }
+}
+
+static void test_step() {
+    static long step = 0;   // the fixed points so far; a snapshot put back does not turn it back
+    test_same_run(step);
+    test_file(step);
     step++;
 }
 

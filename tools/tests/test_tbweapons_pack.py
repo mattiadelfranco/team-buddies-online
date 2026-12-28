@@ -35,6 +35,12 @@ class CheckTest(unittest.TestCase):
         t.check({"format": 1}, {"weapons": {"89": {"like": 15, "shot": 82, "start_ammo": 40}}, "shots": {"82": {"like": 9, "child_shot": 83}, "83": {"like": 2}},
                                 "toys": {"180": {"weapon": 89, "name_en": "BLUE BAZOOKA"}}})
 
+    def test_new_vehicle(self):
+        t.check({"format": 1}, {"weapons": {"89": {"like": 15}},
+                                "vehicles": {"84": {"like": 0, "weapon": 89, "top_speed": 9000}, "85": {"like": 83}},
+                                "toys": {"180": {"vehicle": 84, "name_en": "FAST TANK"}, "181": {"vehicle": 85, "icon": 8, "name_en": "WALKER"},
+                                         "2": {"vehicle": 5}}})
+
     def test_powerups(self):
         effects = [{"effect": "shield", "seconds": 10}, {"effect": "speed", "percent": 30, "for": "team"}, {"effect": "freeze"}]
         t.check({"format": 1}, {"powerups": {"23": {"effects": effects}},
@@ -54,6 +60,7 @@ class CheckTest(unittest.TestCase):
             ({"23": {"effects": effects}}, {"40": {"powerup": 23, "like": 82}}),
             ({"23": {"effects": effects}}, {"68": {"powerup": 23, "weapon": 1}}),
             ({}, {"40": {"weapon": 1, "like": 68}}),
+            ({"23": {"effects": effects}}, {"180": {"powerup": 23, "vehicle": 5, "like": 68, "name_en": "BOTH"}}),
         ]:
             with self.assertRaises(ValueError):
                 t.check({"format": 1}, {"powerups": powerups, "toys": toys})
@@ -87,6 +94,18 @@ class CheckTest(unittest.TestCase):
             ({"format": 1}, {"toys": {"45": {"weapon": 89}}}),
             ({"format": 1}, {"toys": {"45": {"name_en": "A NAME TOO LONG FOR THE GAME!"}}}),
             ({"format": 1}, {"toys": {"45": {"name_fr": "ARBALETE"}}}),
+            ({"format": 1}, {"vehicles": {"84": {"top_speed": 9000}}}),
+            ({"format": 1}, {"vehicles": {"84": {"like": 80}}}),
+            ({"format": 1}, {"vehicles": {"84": {"like": True}}}),
+            ({"format": 1}, {"vehicles": {"5": {"like": 5}}}),
+            ({"format": 1}, {"vehicles": {"85": {"like": 5}}}),
+            ({"format": 1}, {"vehicles": {"84": {"like": 5, "wings": 2}}}),
+            ({"format": 1}, {"vehicles": {"84": {"like": 5, "top_speed": 0}}}),
+            ({"format": 1}, {"vehicles": {"84": {"like": 5, "weapon": 29}}}),
+            ({"format": 1}, {"toys": {"180": {"vehicle": 84, "name_en": "NOT IN THE SET"}}}),
+            ({"format": 1}, {"toys": {"180": {"vehicle": 5}}}),
+            ({"format": 1}, {"toys": {"180": {"vehicle": 5, "icon": 40, "name_en": "A WEAPON'S PICTURE"}}}),
+            ({"format": 1}, {"toys": {"180": {"vehicle": 5, "weapon": 5, "name_en": "BOTH"}}}),
         ]
         for manifest, numbers in bad:
             with self.assertRaises(ValueError):

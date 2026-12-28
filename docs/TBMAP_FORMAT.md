@@ -136,7 +136,8 @@ One thing in them is the port's: in the PND's list of placed vehicles and turret
 the vehicle of the TOYS row's choice, or of the package's `crates`. When those build none, and on versions of the port
 before protocol 31, the record's own type is placed, so give it a vehicle's. A last `u16` of 256 + n (n 0 to 83) places
 **vehicle n**, whatever the type (the model's DAT entry less 1120, on the European disc); older versions of the port
-place the type.
+place the type. From protocol 60 n can be a new vehicle of the level's weapon set too (84 to 147,
+[TBWEAPONS_FORMAT.md](TBWEAPONS_FORMAT.md)); when the set has no such vehicle the record's own type is placed.
 
 The `u16` before it, 0 in every level of the game too, is the **team** of a placed turret or vehicle: 1 to 6, the team
 that starts at that base (the n-th pad of PLD block 0). 0 is the team of the nearest base. A turret that fires by itself
