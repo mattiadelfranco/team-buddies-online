@@ -564,6 +564,7 @@ static Hook k_entry_hooks[] = {
 #include "units.inc"
 #include "teams.inc"
 #include "mode_rules.inc"
+#include "sound_steps.inc"
 };
 static Hook k_call_hooks[] = {
     // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set

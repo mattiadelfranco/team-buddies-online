@@ -108,8 +108,7 @@ static void env_step(s32& level, s32& wait, bool exp, bool dec, int shift, int s
     level = std::clamp(level + st, 0, 0x7FFF);
 }
 
-static void adsr(Voice& v, int idx) {
-    u16 a1 = R(idx * 16 + 8), a2 = R(idx * 16 + 10);
+static void envelope(Voice& v, u16 a1, u16 a2) {
     switch (v.phase) {
     case PH_ATTACK:
         env_step(v.level, v.wait, a1 & 0x8000, false, (a1 >> 10) & 0x1F, 7 - ((a1 >> 8) & 3));
@@ -133,6 +132,10 @@ static void adsr(Voice& v, int idx) {
         break;
     default: break;
     }
+}
+
+static void adsr(Voice& v, int idx) {
+    envelope(v, R(idx * 16 + 8), R(idx * 16 + 10));
     R(idx * 16 + 12) = (u16)v.level;
 }
 
@@ -152,6 +155,51 @@ static void key_on(int i) {
 
 static void key_off(int i) {
     if (s_v[i].phase != PH_OFF) { s_v[i].phase = PH_RELEASE; s_v[i].wait = 0; }
+}
+
+// ---------------------------------------------------------------- how long a voice will be heard
+// Worked out from the sample and the envelope's settings alone, so that it is the same whatever the voices do now.
+constexpr u32 ADDRESS_MASK = 0x7FFF0, BLOCK_BYTES = 16, BLOCK_SAMPLES = 28, BLOCK_COUNT = sizeof s_ram / BLOCK_BYTES;
+constexpr u32 PITCH_ONE = 0x1000, PITCH_MOST = 0x3FFF;     // PITCH_ONE: a value of the sample for each of ours
+constexpr u8 BLOCK_IS_LAST = 1, BLOCK_REPEATS = 2;         // in a block's second byte
+constexpr u16 SUSTAIN_FALLS = 0x4000;                      // in the envelope's second register
+
+// The blocks from `address` to the last one; 0: the sample repeats, or has no last block
+static u32 blocks_of_sample(u32 address) {
+    for (u32 block = 0; block < BLOCK_COUNT; block++) {
+        const u8 flags = s_ram[((address + block * BLOCK_BYTES) & ADDRESS_MASK) + 1];
+        if (flags & BLOCK_IS_LAST) return flags & BLOCK_REPEATS ? 0 : block + 1;
+    }
+    return 0;
+}
+
+static u32 samples_until_sample_ends(u32 address, u32 pitch) {
+    const u32 blocks = blocks_of_sample(address);
+    if (!blocks || !pitch) return SPU_NEVER_SILENT;
+    const u32 step = std::min(pitch, PITCH_MOST);
+    return (u32)(((u64)blocks * BLOCK_SAMPLES * PITCH_ONE + step - 1) / step);
+}
+
+// The envelope falls to nothing by itself only when its third part falls. It is played through here a change at a time,
+// the samples between two changes at once, up to `most`
+static u32 samples_until_envelope_ends(u16 a1, u16 a2, u32 most) {
+    if (!(a2 & SUSTAIN_FALLS)) return SPU_NEVER_SILENT;
+    Voice trial{};
+    trial.phase = PH_ATTACK;
+    for (u64 samples = 0; samples < most;) {
+        envelope(trial, a1, a2);
+        samples += 1 + (u64)trial.wait;
+        trial.wait = 0;
+        if (trial.phase == PH_SUSTAIN && trial.level <= 0) return (u32)samples;
+    }
+    return SPU_NEVER_SILENT;
+}
+
+u32 spu_samples_until_silent(int voice, u32 address, u32 pitch) {
+    constexpr u32 LONGEST_ENVELOPE = 60 * SPU_RATE;        // one that takes longer counts as never ending
+    const u32 sample_ends = samples_until_sample_ends(address, pitch);
+    const u32 envelope_ends = samples_until_envelope_ends(R(voice * 16 + 8), R(voice * 16 + 10), std::min(sample_ends, LONGEST_ENVELOPE));
+    return std::min(sample_ends, envelope_ends);
 }
 
 // ---------------------------------------------------------------- reverb
