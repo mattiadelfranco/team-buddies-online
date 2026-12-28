@@ -149,6 +149,9 @@ REC_API void crate_picked_up(CPU* c);
 REC_API void crate_into_vehicle(CPU* c);
 REC_API void crate_out_of_vehicle(CPU* c);
 REC_API void crate_make_black(CPU* c);
+REC_API void crate_zone_begin(CPU* c);
+REC_API void crate_zone_drop(CPU* c);
+REC_API void crate_zone_step(CPU* c);
 REC_API void crate_make_blue(CPU* c);
 
 // units: how a unit on foot moves (units.cpp, unit_step.cpp, unit_list.cpp, recomp/units.inc)

@@ -25,6 +25,9 @@ void pad_leave(u32 crate);
 void zone_forget(CPU* c, u32 crate);               // the crate no longer lies in the drop zone it fell in
 bool zone_open(u32 zone);                          // may crates still fall there?
 u32 toy_of_pile(u32 pile_kind, bool blue);         // the record of the toy it gives
+u32 begin(CPU* c, u32 place, bool in_battle);      // makes a crate in a place of the list
+void make_blue(CPU* c, u32 crate);
+void fall_from_sky(CPU* c, u32 crate);             // it begins to, from where it is
 void leave_all(CPU* c, u32 crate);                 // no pad, no count of blue crates and no list of the game has it any more
 
 // Calls a routine of the game. What it answers, r2, comes back.
@@ -35,6 +38,15 @@ enum Method : u32 {
     METHOD_SET_HOLDER = 88                         // (holder): a unit takes it, 0 lets it go
 };
 u32 call_method(CPU* c, u32 thing, Method method, u32 first);
+
+// The game's random numbers, 0 to 32767.
+u32 random_number(CPU* c);
+
+// A drop zone's squares, and those where a mission's crates fall, are as big as a pad's and cover the map in rows.
+struct Ground {
+    s32 x, z;
+};
+Ground middle_of_map_square(u32 number);
 
 // Two things linked in the game's list of links know of each other: when one goes, the other's pointers to it are cleared.
 const u32 ENG_LINK = ra(0x800725A4u);              // (one, other)

@@ -177,7 +177,8 @@ static Patch k_patches[] = {
     {"MNU", 0x800CB938u, "(u32)mem_read16((c->r[30] + 6278u))", "extra_file((u32)mem_read16((c->r[30] + 6278u)))"},
     {"MNU", 0x800CB9E4u, "mem_write16(", "if (g_extra) extra_pick(c); mem_write16("},
     {"ENG", 0x800702FCu, "c->r[16] = c->r[5] + 0u;", "zones_levels(c); c->r[16] = c->r[5] + 0u;"},   // a custom level's crate zones
-    // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream, the ticks to the next
+    // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream, the ticks to the next. The port has
+    // its own version of 800EA0F0 (crates_zones.cpp), which asks zone_wait too
     {"ENG", 0x80070668u, nullptr, "c->r[2] = zone_budget(c->r[2]);"},
     {"GAME", 0x800EA1E0u, nullptr, "c->r[2] = zone_wait(c->r[18], c->r[20], c->r[2]);"},
     // a computer's buddy against something too tall to hop over. The steps aside (count 30 on) were only for a thing that has
