@@ -10,6 +10,8 @@ import tempfile
 import time
 import unittest
 
+import tbmatch_server
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CXX = os.environ.get("CXX") or shutil.which("g++") or shutil.which("clang++")
 KEY = bytes(range(32))
@@ -143,16 +145,7 @@ class History(unittest.TestCase):
         cls.dir.cleanup()
 
     def setUp(self):
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.bind(("127.0.0.1", 0))
-            self.port = s.getsockname()[1]
-        env = dict(os.environ, TBMATCH_PASS_KEY_FILE=os.path.join(self.dir.name, "pass.key"))
-        self.server = subprocess.Popen([self.exe, "--port", str(self.port), "--bind", "127.0.0.1"], env=env, stdout=subprocess.PIPE)
-        self.addCleanup(self.server.stdout.close)
-        self.addCleanup(self.server.wait)
-        self.addCleanup(self.server.kill)
-        while b"listening" not in self.server.stdout.readline():
-            pass
+        self.port = tbmatch_server.start(self, self.exe, os.path.join(self.dir.name, "pass.key"))
 
     def open(self, kind, *a):
         x = kind(self.port, *a)
