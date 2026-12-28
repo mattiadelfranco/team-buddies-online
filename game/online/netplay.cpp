@@ -3885,12 +3885,20 @@ void netplay_machine_reset() {
         buddy_pack_session(s_session_look, s_players);
         cd_session_pack(s_session_pack, std::move(s_rx_pack), false); // BATTLE SELECT: the session's custom level alone
         s_rx_pack.clear();
-        publish([](LobbyInfo& L) { L = LobbyInfo{}; });
+        publish([](LobbyInfo& L) {   // the waiting room is over; what the room is called and who is in it stay the session's
+            LobbyInfo session;
+            session.quick = L.quick;
+            session.code = L.code;
+            std::copy(std::begin(L.name), std::end(L.name), session.name);
+            std::copy(std::begin(L.reg), std::end(L.reg), session.reg);
+            L = session;
+        });
         activate();
         return;
     }
     if (s_pending_offline) {
         s_pending_offline = false;
+        publish([](LobbyInfo& L) { L = LobbyInfo{}; });
         s_battle = BattleSetup{};
         s_rules = MatchRules{};
         s_session_pack = 0;
