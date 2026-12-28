@@ -42,15 +42,16 @@ Place posed(const HdBuddy& look, const Place& place) {
 // All of a Buddy but its shadow
 class OneBuddy {
 public:
-    OneBuddy(Drawing& drawing, u32 buddy) : drawing_(drawing), buddy_(buddy), look_(hd_buddy_of(buddy)), pieces_(pieces_of_buddy(buddy)) {}
+    explicit OneBuddy(u32 buddy) : buddy_(buddy), look_(hd_buddy_of(buddy)), pieces_(pieces_of_buddy(buddy)) {}
 
-    void draw() {
+    Buddy drawn() {
         const auto body = std::find_if(pieces_.begin(), pieces_.end(), [](const BuddyPiece& piece) { return own_part_of(piece) == HdBuddy::BODY; });
         if (body != pieces_.end()) {             // before the others: the hands lean with it, and a pack's feet need its pose
             look_.part = HdBuddy::BODY;
-            body_ = posed(look_, body->place);
+            drawn_.body = posed(look_, body->place);
         }
         for (const BuddyPiece& piece : pieces_) add(piece);
+        return std::move(drawn_);
     }
 private:
     void add(const BuddyPiece& piece) {
@@ -61,25 +62,25 @@ private:
         if (part == HdBuddy::BODY) dress.flash = unit::flashes(buddy_);
         const PlacedPart placed = placed_part({buddy_, piece.of * PARTS_OF_A_MODEL + piece.number}, piece.part, piece.place, dress);
         if (part == HdBuddy::NONE) {
-            add_port_model(drawing_, placed, buddy_);   // what the port has no drawing of is not drawn yet
+            const std::optional<PortModel> model = port_model_of(placed, buddy_);
+            if (model) drawn_.things.push_back(*model);   // what the port has no drawing of is not drawn yet
             return;
         }
         look_.part = part;
         hd_buddy_lit(look_, placed.look.plain_colour, dress.flash != 0);
-        drawing_.buddy_part(part == HdBuddy::BODY ? *body_ : posed(look_, piece.place), body_, look_);
+        drawn_.parts.push_back({part == HdBuddy::BODY ? *drawn_.body : posed(look_, piece.place), look_});
     }
 
-    Drawing& drawing_;
     u32 buddy_;
     HdBuddy look_;
     std::vector<BuddyPiece> pieces_;
-    std::optional<Place> body_;
+    Buddy drawn_;
 };
 
 void add_buddy(const Scene& scene, u32 buddy, Drawing& drawing) {
-    if (!is_half_seen(buddy)) return OneBuddy(drawing, buddy).draw();
+    if (!is_half_seen(buddy)) return drawing.buddy(OneBuddy(buddy).drawn());
     Drawing whole(scene.camera);
-    OneBuddy(whole, buddy).draw();
+    whole.buddy(OneBuddy(buddy).drawn());
     drawing.half_seen({(float)unit::x(buddy), (float)unit::y(buddy), (float)unit::z(buddy)}, std::move(whole));
 }
 
@@ -91,10 +92,10 @@ void add_buddies(const Scene& scene, Drawing& drawing) {
         if (thing.kind != KIND_UNIT || !is_buddy(thing.at)) continue;
         const shots::Vector at = shots::vector_at(thing.at + thing::POSITION);
         if (thing.is_only_shadow) {
-            add_shadow(drawing, {thing.at}, at, WIDTH_OF_UNSEEN, Shade::FAINT);
+            add_shadow(scene, drawing, {thing.at}, {at, WIDTH_OF_UNSEEN, Shade::FAINT});
             continue;
         }
-        add_shadow(drawing, {thing.at}, at, shadow_of_buddy(thing.at));
+        add_shadow(scene, drawing, {thing.at}, {at, shadow_of_buddy(thing.at)});
         add_buddy(scene, thing.at, drawing);
     }
 }

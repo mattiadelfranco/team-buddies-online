@@ -6,6 +6,8 @@
 
 namespace scene {
 
+class Drawing;                                     // scene_drawing.h
+
 // One part of a model that belongs to a Buddy's picture
 struct BuddyPiece {
     enum Of { ITS_OWN, HELD, WORN, BESIDE };       // BESIDE: of the second model that some types have, a ninja's sword

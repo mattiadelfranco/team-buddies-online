@@ -12,6 +12,7 @@
 //   800947F4  draws one part of a model; 80098B58 and 800993F0 the crates
 //   80096C1C, 80097234, 800975DC, 800979B0, 800980BC, 800985B4  the heads of the loops over each kind of object: the
 //             object whose parts come next
+#include "game_records.h"
 #include "hd_front.h"
 #include "hd_buddy.h"
 #include "hd_card.h"
@@ -59,6 +60,7 @@ int s_views; // views drawn so far
 std::map<int, View> s_last_views;        // by number
 std::map<int, std::vector<HdStanding>> s_standing; // the level's own models in place of objects, by view
 std::unordered_set<int> s_replaced;     // those objects, by their number: what the game draws of them is left out
+std::unordered_set<u32> s_from_scene;   // the things of the view that the port draws from the battle's memory (scene_things.h)
 enum FarKind { FAR_BACKDROP, FAR_KEPT, FAR_STRIP, FAR_GROUND };
 struct Far { u32 lo, hi; int view, age; FarKind kind; };
 std::vector<Far> s_far;                  // the game's own backdrop and ground, not drawn; the backdrop where it is kept, behind all; the strip under the rim, where it is drawn anew
@@ -318,9 +320,12 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
     const auto things = std::make_shared<scene::Drawing>(scene.camera);
     scene::add_things(scene, *things);
     noted.seen.things = things;
+    s_from_scene = scene::things_added(scene);
 }
 
 static bool s_park_now;
+bool hd_src_from_scene(u32 object) { return !s_park_now && s_from_scene.count(object); }
+bool hd_src_place_from_scene(u32 place) { return hd_src_from_scene(place - thing::POSITION); }
 bool hd_src_park_now() { return s_park_now; }
 void hd_src_view(u32 part_of_screen, u32 view) {
     s_view = hd_on();
@@ -466,6 +471,7 @@ void hd_src_find_trees(const std::function<void(float, float, float)>& found) {
 // The level's own model in place of that object. Of a tree only while it stands: what is left of a burnt one is the game's
 static void replace_object(u32 object) {
     s_replaced.erase(s_obj);
+    if (hd_src_from_scene(object)) { s_replaced.insert(s_obj); return; }
     const u32 model = s_obj && !s_park ? model_of(object) : 0;
     const bool burnt = s_thing == THING_STUMP || (s_thing == THING_PLANT && mem_read32(object + 120) != 3);
     if (!model || burnt) return;
@@ -543,7 +549,7 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
     }
     hd_left_mesh(c->r[4], s_obj_at);
     scene_check_mesh(c->r[4]);
-    if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
+    if (s_view && s_obj && !hd_src_from_scene(s_obj_at)) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
 
 static void far_begins(FarKind kind) {
     s_far_open = s_view ? prim_pos() : 0;

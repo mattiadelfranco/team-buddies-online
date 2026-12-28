@@ -1,5 +1,6 @@
 // scene_drawing.cpp - draws what was gathered of a view (scene_drawing.h)
 #include "scene_drawing.h"
+#include "hd_order.h"
 #include "hd_textured.h"
 #include "hd_world.h"
 #include <algorithm>
@@ -60,22 +61,6 @@ HdBodySeen seen_by(const Eye& eye, const SceneCamera& camera, const Place& place
     seen.screen[2] = (float)camera.reach;
     seen.screen[3] = (float)camera.wide;
     return seen;
-}
-
-// Where the camera is, by the axes of what it sees; false: it sees that squeezed flat, and there is no such place
-bool camera_place(const HdBodySeen& seen, double (&place)[AXES]) {
-    const auto& m = seen.m;
-    const auto minor = [&](u32 row, u32 column) {   // the four numbers in neither, signed
-        const u32 a = (row + 1) % AXES, b = (row + 2) % AXES, c = (column + 1) % AXES, d = (column + 2) % AXES;
-        return (double)m[a][c] * m[b][d] - (double)m[a][d] * m[b][c];
-    };
-    const double volume = m[0][0] * minor(0, 0) + m[0][1] * minor(0, 1) + m[0][2] * minor(0, 2);
-    if (std::fabs(volume) < SMALLEST) return false;
-    for (u32 axis = 0; axis < AXES; axis++) {
-        place[axis] = 0;
-        for (u32 row = 0; row < AXES; row++) place[axis] -= minor(row, axis) / volume * m[row][MOVE];
-    }
-    return true;
 }
 
 u32 number_of(const Who& who) { return who.at ? who.at ^ (who.part + 1) << 2 : 0; }
@@ -232,50 +217,138 @@ void Drawing::show_solids(const SceneCamera& camera, bool only_still, float ox, 
     }
 }
 
+namespace {
+
+// The port's own model as it is seen; false: nothing of it is in the picture
+bool port_model_shown(const Eye& eye, const SceneCamera& camera, const PortModel& one, HdPacket::Turn half, HdShown& shown) {
+    const HdBodySeen seen = seen_by(eye, camera, one.place);
+    double turn[AXES][AXES], at[AXES], from[AXES];
+    for (u32 row = 0; row < AXES; row++) {
+        for (u32 column = 0; column < AXES; column++) turn[row][column] = seen.m[row][column];
+        at[row] = seen.m[row][MOVE];
+    }
+    if (!hd_eye_by(turn, at, from)) return false;
+    const float line = seen.row[3] / std::max(seen.row[2], (float)SMALLEST);
+    const float (&cloth)[3] = one.tint.cloth, (&band)[3] = one.tint.band;
+    const HdArmView view = {turn, at, seen.screen[0], seen.screen[1], seen.screen[2], seen.screen[3], {from[0], from[1], from[2]},
+                            {eye.light[0], eye.light[1], eye.light[2]}, line, one.tint.is_white, half,
+                            {{cloth[0], cloth[1], cloth[2]}, {band[0], band[1], band[2]}}};
+    shown.clear();
+    if (!hd_arm_draw(one.number, view, shown) || shown.empty()) return false;
+    shown.who = number_of(one.who);
+    return true;
+}
+
+void give_place(const Eye& eye, const Place& place, double (&turn)[AXES][AXES], double (&at)[AXES]) {
+    const Place seen = before(eye, place);
+    for (u32 row = 0; row < AXES; row++) {
+        std::copy(seen.m[row], seen.m[row] + AXES, turn[row]);
+        at[row] = seen.m[row][MOVE];
+    }
+}
+
+HdBuddy part_seen(const Eye& eye, const SceneCamera& camera, const Buddy::Part& part, const std::optional<Place>& body) {
+    HdBuddy seen = part.look;
+    give_place(eye, part.place, seen.m, seen.at);
+    if (body) give_place(eye, *body, seen.bm, seen.bat);
+    seen.ox = (float)camera.middle[0];
+    seen.oy = (float)camera.middle[1];
+    seen.h = (float)camera.reach;
+    seen.wide = (float)camera.wide;
+    seen.line = line_around();
+    std::copy(std::begin(eye.light), std::end(eye.light), seen.light);
+    return seen;
+}
+
+// A Buddy's parts and what it has, as hd_order.h takes them. In its order the farthest come first, as in the game's
+class BuddySeen {
+public:
+    struct Thing { std::optional<HdBuddy> part; const PortModel* model; HdPacket::Turn half; double ahead; };
+
+    BuddySeen(const Eye& eye, const SceneCamera& camera, const Buddy& buddy) : camera_(camera) {
+        for (const Buddy::Part& part : buddy.parts) {
+            const HdBuddy seen = part_seen(eye, camera, part, buddy.body);
+            things_.push_back({seen, nullptr, HdPacket::WHOLE, seen.at[2]});
+        }
+        for (const PortModel& model : buddy.things) {
+            const double ahead = before(eye, model.place).m[2][MOVE];
+            const bool goes_around_it = hd_arm_when(model.number) == HdArm::BELT;
+            if (!goes_around_it) { things_.push_back({{}, &model, HdPacket::WHOLE, ahead}); continue; }
+            things_.push_back({{}, &model, HdPacket::FAR_SIDE, ahead});
+            things_.push_back({{}, &model, HdPacket::NEAR_SIDE, ahead});
+        }
+        std::stable_sort(things_.begin(), things_.end(), [](const Thing& one, const Thing& other) { return one.ahead > other.ahead; });
+        for (const Thing& thing : things_) in_order_.push_back(to_order(eye, thing));
+    }
+
+    // draw(thing, the lines it is cut along) for each piece in its order, and at last for what has no place in that
+    template <class Draw> void each(const Draw& draw) const {
+        std::vector<bool> is_drawn(things_.size());
+        for (const hd_order::Piece& piece : hd_order::of(in_order_)) {
+            draw(things_[piece.of], piece.cut);
+            is_drawn[piece.of] = true;
+        }
+        for (size_t i = 0; i < things_.size(); i++) if (!is_drawn[i]) draw(things_[i], hd_order::Cut());
+    }
+private:
+    hd_order::Thing to_order(const Eye& eye, const Thing& thing) const {
+        hd_order::Thing one;
+        if (thing.part) {
+            one.round = &*thing.part;
+            return one;
+        }
+        one.model = thing.model->number;
+        one.turn = thing.half;
+        give_place(eye, thing.model->place, one.m, one.at);
+        one.ox = (float)camera_.middle[0];
+        one.oy = (float)camera_.middle[1];
+        one.h = (float)camera_.reach;
+        one.wide = (float)camera_.wide;
+        return one;
+    }
+
+    const SceneCamera& camera_;
+    std::vector<Thing> things_;
+    std::vector<hd_order::Thing> in_order_;
+};
+
+// GpuDrawState::hd_thing of a Buddy: the numbers after those that gpu.cpp gives. Another one in each view, as each is drawn at once
+int next_buddy() {
+    constexpr int FIRST = DEEP_BUDDY + 0x1000000, MOST = 0x1000000;
+    static int number = 0;
+    number = (number + 1) % MOST;
+    return FIRST + number;
+}
+
+} // namespace
+
 void Drawing::show_port_models(float ox, float oy, const GpuDrawState& state) const {
     const Eye eye = eye_of(camera_);
     static HdShown shown;                        // kept for its memory only
     for (const PortModel& one : port_models_) {
-        const HdBodySeen seen = seen_by(eye, camera_, one.place);
-        double turn[AXES][AXES], at[AXES], from[AXES];
-        for (u32 row = 0; row < AXES; row++) {
-            for (u32 column = 0; column < AXES; column++) turn[row][column] = seen.m[row][column];
-            at[row] = seen.m[row][MOVE];
-        }
-        if (!camera_place(seen, from)) continue;
-        const float line = seen.row[3] / std::max(seen.row[2], (float)SMALLEST);
-        const float (&cloth)[3] = one.tint.cloth, (&band)[3] = one.tint.band;
-        const HdArmView view = {turn, at, seen.screen[0], seen.screen[1], seen.screen[2], seen.screen[3], {from[0], from[1], from[2]},
-                                {eye.light[0], eye.light[1], eye.light[2]}, line, one.tint.is_white, HdPacket::WHOLE,
-                                {{cloth[0], cloth[1], cloth[2]}, {band[0], band[1], band[2]}}};
-        shown.clear();
-        if (!hd_arm_draw(one.number, view, shown) || shown.empty()) continue;
-        shown.who = number_of(one.who);
+        if (!port_model_shown(eye, camera_, one, HdPacket::WHOLE, shown)) continue;
         g_renderer->hd_shown(shown, ox, oy, state);
         if (g_interp_on) interp_rec_shown(shown, ox, oy, state);
     }
 }
 
-void Drawing::show_buddy_parts(float ox, float oy, const GpuDrawState& state) const {
+void Drawing::show_buddies(float ox, float oy, const GpuDrawState& state) const {
     const Eye eye = eye_of(camera_);
-    const auto put = [&](const Place& place, double (&turn)[AXES][AXES], double (&at)[AXES]) {
-        const Place seen = before(eye, place);
-        for (u32 row = 0; row < AXES; row++) {
-            std::copy(seen.m[row], seen.m[row] + AXES, turn[row]);
-            at[row] = seen.m[row][MOVE];
-        }
-    };
-    for (const BuddyPart& one : buddy_parts_) {
-        HdBuddy part = one.look;
-        put(one.place, part.m, part.at);
-        if (one.body) put(*one.body, part.bm, part.bat);
-        part.ox = (float)camera_.middle[0];
-        part.oy = (float)camera_.middle[1];
-        part.h = (float)camera_.reach;
-        part.wide = (float)camera_.wide;
-        part.line = line_around();
-        std::copy(std::begin(eye.light), std::end(eye.light), part.light);
-        if (g_renderer->hd_buddy(part, ox, oy, state) && g_interp_on) interp_rec_buddy(part, (int)ox, (int)oy, state);
+    GpuDrawState as_one = state;
+    static HdShown shown;                        // kept for its memory only
+    for (const Buddy& buddy : buddies_) {
+        as_one.hd_thing = next_buddy();
+        BuddySeen(eye, camera_, buddy).each([&](const BuddySeen::Thing& thing, const hd_order::Cut& lines) {
+            if (thing.part) {
+                if (g_renderer->hd_buddy(*thing.part, ox, oy, as_one) && g_interp_on) interp_rec_buddy(*thing.part, (int)ox, (int)oy, as_one);
+                return;
+            }
+            if (!port_model_shown(eye, camera_, *thing.model, thing.half, shown)) return;
+            if (!lines.empty()) hd_order::cut(shown, lines);
+            if (shown.empty()) return;
+            g_renderer->hd_shown(shown, ox, oy, as_one);
+            if (g_interp_on) interp_rec_shown(shown, ox, oy, as_one);
+        });
     }
 }
 
@@ -285,7 +358,7 @@ void Drawing::show_all_solid(float ox, float oy, const GpuDrawState& state) cons
     deep.hd_thing = 0;                           // each is a thing of its own
     show_solids(camera_, false, ox, oy, deep);
     show_port_models(ox, oy, deep);
-    show_buddy_parts(ox, oy, deep);
+    show_buddies(ox, oy, deep);
     for (const Pictured& one : solid_pictured_) show_pictured(one, ox, oy, deep);
 }
 

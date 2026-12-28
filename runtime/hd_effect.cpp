@@ -1822,7 +1822,8 @@ void hd_fx_sprite_end(CPU*) { if (s_open && (s_now.kind == DOME || s_now.kind ==
 // The shade under the thing at a0, a1 wide: on the ground, so it is drawn with the squares and before all that stands on them
 void hd_fx_shade(CPU* c) {
     if (!s_view || s_open || hd_src_park_now()) return;
-    const u32 thing = c->r[4];
+    const u32 thing = c->r[4];                 // -> its place
+    if (hd_src_place_from_scene(thing)) return;
     const V3 over = at_pos(thing), at = {over.x, ground(over.x, over.z), over.z};
     open(SHADE, at);
     s_now.size = (float)c->r[5];

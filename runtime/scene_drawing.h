@@ -44,6 +44,17 @@ struct Pictured {
     bool is_half_seen = false;                 // where a colour of the palette says so what is there shows, mixed as the page says
 };
 
+// One of the port's own models, by its number (hd_arm_of)
+struct PortModel { Who who; Place place; int number; Tint tint; };
+
+// A Buddy with what it holds and wears: they go into one another, so what is before what is worked out for all of them (hd_order.h)
+struct Buddy {
+    struct Part { Place place; HdBuddy look; };  // look (hd_buddy.h): all of it but where it is
+    std::vector<Part> parts;
+    std::optional<Place> body;                   // where its body is, which the hands lean with; none: the body is not drawn
+    std::vector<PortModel> things;
+};
+
 class Drawing {
 public:
     explicit Drawing(const SceneCamera& camera) : camera_(camera) {}
@@ -51,10 +62,9 @@ public:
     // A model with a picture of its own (hd_textured.h), which hides what is behind it. It has to outlive the drawing.
     void solid(const Who& who, const Place& place, const HdSolid& model) { solids_.push_back({who, place, &model}); }
     // One of the port's own models, by its number (hd_arm_of); it hides what is behind it
-    void port_model(const Who& who, const Place& place, int number, const Tint& tint) { port_models_.push_back({who, place, number, tint}); }
-    // A part of a Buddy (hd_buddy.h); it hides what is behind it. look: all of it but where it is. body: where its body is, which
-    // the hands lean with; none: the body is not drawn
-    void buddy_part(const Place& place, const std::optional<Place>& body, const HdBuddy& look) { buddy_parts_.push_back({place, body, look}); }
+    void port_model(const PortModel& model) { port_models_.push_back(model); }
+    // It hides what is behind it
+    void buddy(Buddy buddy) { buddies_.push_back(std::move(buddy)); }
     // What lies on the ground, a shadow or a mark: over the ground and what was laid there before it, under all that stands
     // Its triangles are cut along the squares and their folds (scene::Square): the ground hides what of them dips under it, as a hill
     // before them does
@@ -75,8 +85,6 @@ public:
     void show_still(const SceneCamera& between, float ox, float oy, const GpuDrawState& state) const;
 private:
     struct Solid { Who who; Place place; const HdSolid* model; };
-    struct PortModel { Who who; Place place; int number; Tint tint; };
-    struct BuddyPart { Place place; std::optional<Place> body; HdBuddy look; };
     using Whole = std::shared_ptr<const Drawing>;
     struct Loose { Who who; double ahead; std::variant<Triangles, Pictured, Whole> what; };   // ahead: how far before the camera
 
@@ -85,7 +93,7 @@ private:
     void show_all_solid(float ox, float oy, const GpuDrawState& state) const;
     void show_solids(const SceneCamera& camera, bool only_still, float ox, float oy, const GpuDrawState& state) const;
     void show_port_models(float ox, float oy, const GpuDrawState& state) const;
-    void show_buddy_parts(float ox, float oy, const GpuDrawState& state) const;
+    void show_buddies(float ox, float oy, const GpuDrawState& state) const;
     void show_whole(const Drawing& whole, float ox, float oy, const GpuDrawState& state) const;
     void show_loose(const Loose& one, float ox, float oy, const GpuDrawState& state) const;
     void show_triangles(const Triangles& triangles, float ox, float oy, const GpuDrawState& state) const;
@@ -94,7 +102,7 @@ private:
     SceneCamera camera_;
     std::vector<Solid> solids_;
     std::vector<PortModel> port_models_;
-    std::vector<BuddyPart> buddy_parts_;
+    std::vector<Buddy> buddies_;
     std::vector<Loose> on_ground_, see_through_;
     std::vector<Pictured> solid_pictured_;
 };
