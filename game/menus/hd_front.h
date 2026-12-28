@@ -1,9 +1,11 @@
 // hd_front.h - the game's menus over the game's picture (hd_front.cpp)
 #pragma once
 #include "game/console/psx.h"
+#include <memory>
 #include <string>
 #include <vector>
 struct FpsOverlay;
+namespace tbmap { struct Image; }
 struct CPU;
 struct HdMenuText;
 struct HdMenuPic;
@@ -14,9 +16,9 @@ void hd_front_frame();          // a frame was shown
 void hd_front_reset();
 const FpsOverlay* hd_front_overlay(int ww, int wh); // nullptr: the picture shown is not one of the menus'
 std::string cd_custom_map_name(); // cdrom.cpp: BATTLE SELECT's map when it is not one of the disc's list, in capitals
-// cdrom.cpp: a disc battle map's place among BATTLE SELECT's; -1: another map is picked, own its name - empty when it brings a
-// loading picture of its author's - or none is known
+// cdrom.cpp: a disc battle map's place among BATTLE SELECT's; -1: another map is picked, own its name, or none is known
 int cd_map_cover(u32 map, std::string& own);
+std::shared_ptr<const tbmap::Image> cd_map_loading_picture(); // cdrom.cpp: the picked custom level's loading.png; nullptr: none
 int hd_text_language();           // hd_text.cpp: the language shown while the game runs in English, 0 none
 
 // a text of the game's as SYS 80042490 is asked for it: where it starts, the lines between which it is seen, its colour

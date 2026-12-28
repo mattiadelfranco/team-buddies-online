@@ -8,6 +8,7 @@
 #include "hd_sheet.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
+#include "shared/tbmap.h"
 #include <algorithm>
 #include <condition_variable>
 #include <memory>
@@ -27,12 +28,13 @@ u64 s_since;                   // the frame it began at
 
 constexpr u64 LONGEST = 3000;  // frames: a load that never ends does not keep the screen
 
-struct Words {
+struct Shown {
     std::string title, map;    // map: empty when its name is not known
+    std::shared_ptr<const tbmap::Image> authors;   // the picture a custom level brings, in the place of all but the bar
     int w = 0, h = 0;          // the window's size
-    bool operator==(const Words& o) const { return title == o.title && map == o.map && w == o.w && h == o.h; }
+    bool operator==(const Shown& o) const { return title == o.title && map == o.map && authors == o.authors && w == o.w && h == o.h; }
 };
-Words s_words;
+Shown s_shown;
 
 // The window shows this in the place of the menus' picture, and copies a picture again when its version is another number
 constexpr unsigned OUR_VERSIONS = 1u << 31;
@@ -52,13 +54,17 @@ void scene(Sheet& s) { // buddies at a pile of crates
     hd_buddy(s.p, s.X(790), 460 * s.u, 1.75f * s.u, 0);
 }
 
-void draw_all_but_bar(VecPic& p, const Words& words) {
-    p.size(words.w, words.h);
+void draw_all_but_bar(VecPic& p, const Shown& shown) {
+    p.size(shown.w, shown.h);
     vec_rect(p, 0, 0, (float)p.w, (float)p.h, 0, 0x000000);
     Sheet s = sheet_on(p);
+    if (const tbmap::Image* own = shown.authors.get()) {
+        vec_image(p, own->rgba.data(), own->w, own->h, s.X(0), 0, 1440 * s.u, 1080 * s.u);
+        return;
+    }
     scene(s);
-    s.words(words.title, 720, 150, 170, 1200, YELLOW);
-    if (!words.map.empty()) s.words(words.map, 720, 330, 84, 1200);
+    s.words(shown.title, 720, 150, 170, 1200, YELLOW);
+    if (!shown.map.empty()) s.words(shown.map, 720, 330, 84, 1200);
 }
 
 void draw_bar(VecPic& p, float part) {
@@ -79,7 +85,7 @@ struct Painter {
     std::mutex mx;
     std::condition_variable asked;
     bool started = false;
-    Words wanted, painted;
+    Shown wanted, painted;
     std::shared_ptr<const VecPic> picture;   // of `painted`
 };
 Painter& painter() {
@@ -92,26 +98,26 @@ void paint() {
     std::unique_lock<std::mutex> lock(t.mx);
     for (;;) {
         t.asked.wait(lock, [&] { return !(t.wanted == t.painted); });
-        const Words words = t.wanted;
+        const Shown shown = t.wanted;
         lock.unlock();
         const long long t0 = plat_ticks();
         auto picture = std::make_shared<VecPic>();
-        draw_all_but_bar(*picture, words);
+        draw_all_but_bar(*picture, shown);
         timing_add(TIME_MENU, plat_ticks() - t0);
         lock.lock();
         t.picture = picture;
-        t.painted = words;
+        t.painted = shown;
     }
 }
 
 // The picture for what loads now, asked for if there is none; nullptr: not painted yet
 std::shared_ptr<const VecPic> picture_now() {
-    if (!s_words.w || !s_words.h) return nullptr;
+    if (!s_shown.w || !s_shown.h) return nullptr;
     Painter& t = painter();
     std::lock_guard<std::mutex> g(t.mx);
-    if (t.painted == s_words) return t.picture;
-    if (!(t.wanted == s_words)) {
-        t.wanted = s_words;
+    if (t.painted == s_shown) return t.picture;
+    if (!(t.wanted == s_shown)) {
+        t.wanted = s_shown;
         if (!t.started) { t.started = true; std::thread(paint).detach(); }
         t.asked.notify_one();
     }
@@ -128,12 +134,12 @@ void loading_screen_begins(int map, bool mission) {
     hd_menu_levels();
     const int language = hd_language();
     constexpr int LOADING = 1100, FIRST_CARD = 15;   // hd_menu_words.inc
-    s_words.title = hd_menu_word(LOADING, language);
-    s_words.map.clear();
+    s_shown.title = hd_menu_word(LOADING, language);
+    s_shown.map.clear();
+    s_shown.authors = map >= 0 ? cd_map_loading_picture() : nullptr;
     if (map >= 0) {
-        const int cover = cd_map_cover((u32)map, s_words.map);
-        if (const char* name = cover < 0 ? nullptr : hd_menu_word(FIRST_CARD + cover, language)) s_words.map = name;
-        if (s_words.map.empty() && pack_on()) return;   // a picture its author drew: the game shows it
+        const int cover = cd_map_cover((u32)map, s_shown.map);
+        if (const char* name = cover < 0 ? nullptr : hd_menu_word(FIRST_CARD + cover, language)) s_shown.map = name;
     }
     s_stage = READING;
     s_part = 0;
@@ -168,8 +174,8 @@ const FpsOverlay* loading_screen_overlay(int ww, int wh) {
     static std::shared_ptr<const VecPic> under;      // what the bar was drawn over
     static float part = -1;
     if (s_stage != OFF && g_dbg_frames - s_since > LONGEST) s_stage = OFF;
-    s_words.w = ww;                                  // known before the next load begins
-    s_words.h = wh;
+    s_shown.w = ww;                                  // known before the next load begins
+    s_shown.h = wh;
     if (s_stage == OFF) { part = -1; under.reset(); return nullptr; }
     const std::shared_ptr<const VecPic> picture = picture_now();
     if (part != s_part || under != picture || shown.w != ww || shown.h != wh) {

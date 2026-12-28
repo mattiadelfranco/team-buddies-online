@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -85,6 +86,8 @@ inline const BattleType& type_of_mode(u32 mode) {
     return BATTLE_TYPES[0];
 }
 
+struct Image { int w = 0, h = 0; std::vector<u32> rgba; };   // RGBA8 (r in the low byte), straight alpha
+
 // format 2: one battle BATTLE SELECT offers on the level (a record of its map table, cdrom.cpp)
 struct Battle {
     u32 mode = 0;              // one Mode
@@ -130,8 +133,7 @@ struct Map {
     int team_max = 0;          // format 2: "buddies": the most a team can have (FEWEST_MEMBERS to MOST_MEMBERS); 0 not said
     std::vector<std::pair<u32, std::vector<u8>>> rules;          // format 2: rules/<type>.bin, a mission script per Mode
     std::vector<std::pair<std::string, std::vector<u8>>> units;  // format 2: units/ST*.BIN, unit stats by file name
-    std::vector<u32> loading;  // format 2: loading.png's pixels (RGBA8), loading_w x loading_h; empty none
-    int loading_w = 0, loading_h = 0;
+    std::shared_ptr<const Image> loading;   // format 2: loading.png, without what is seen through; nullptr none
     std::vector<u8> weapons;   // weapons.json: the level's own weapon set (docs/TBWEAPONS_FORMAT.md, read by weapon_set.cpp); empty none
     int music = -1;            // format 2: the battle music, one of the game's 8 tracks (TEAMBUDG.XA's channels); -1 the base map's
     std::vector<u8> song;      // music.mp3: the level's own battle music, in place of the track above; empty none
@@ -196,11 +198,6 @@ u64 fnv(const u8* p, size_t n, u64 h = 1469598103934665603ull);
 // Raw deflate data (RFC 1951) into out, at most limit bytes. False for damaged data or more than limit.
 bool inflate(const u8* in, size_t n, std::vector<u8>& out, size_t limit);
 u32 crc32(const u8* p, size_t n, u32 c = 0);
-
-struct Image { int w = 0, h = 0; std::vector<u32> rgba; };   // RGBA8 (r in the low byte), straight alpha
-// pixels (RGBA8) scaled to w x h (nearest) as a 15-bit TIM, the game's loading pictures' kind (640 x 512);
-// black stays black (0 would be transparent)
-std::vector<u8> make_tim(const std::vector<u32>& rgba, int pw, int ph, int w, int h);
 
 // PNG (8-bit gray, gray+alpha, RGB, RGBA; palette of 1-8 bits; not interlaced) into img. False for another kind.
 bool png_read(const u8* data, size_t n, Image& img, u32 max_side = PNG_MAX_SIDE);

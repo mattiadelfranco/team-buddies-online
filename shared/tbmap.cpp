@@ -335,20 +335,6 @@ bool inflate(const u8* in, size_t n, std::vector<u8>& out, size_t limit) {
     return inf.run();
 }
 
-std::vector<u8> make_tim(const std::vector<u32>& rgba, int pw, int ph, int w, int h) {
-    std::vector<u8> out(20 + (size_t)w * h * 2, 0);
-    const u32 head[5] = {0x10, 2, 12 + (u32)(w * h * 2), 0, (u32)w | (u32)h << 16};
-    memcpy(out.data(), head, 20);
-    for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++) {
-            const u32 c = rgba[(size_t)(y * ph / h) * pw + (size_t)(x * pw / w)];
-            u16 v = (u16)(((c >> 3) & 31) | (((c >> 11) & 31) << 5) | (((c >> 19) & 31) << 10));
-            if (!v) v = 0x8000;
-            memcpy(&out[20 + 2 * ((size_t)y * w + x)], &v, 2);
-        }
-    return out;
-}
-
 bool unzip_each(const std::vector<u8>& zip, u32 max_files, u64 max_bytes,
                 const std::function<bool(const std::string&, u32, std::vector<u8>&)>& fn, std::string& err) {
     const size_t n = zip.size();
@@ -741,12 +727,11 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
     const u8* pld = &out.level[rd32(&out.level[8 + 40 * 3 + 32])];
     out.bases = (int)std::min(rd32(pld + rd32(pld + 8) + 8), MOST_TEAMS);
     for (Battle& b : out.battles) b.players = std::min(b.players, std::max(out.bases, 2));
-    if (loading) {   // the loading picture: made a TIM when the disc's size is known (cdrom.cpp)
+    if (loading) {
         Image img;
         if (!png_read(loading->data(), loading->size(), img) || img.w < 1 || img.h < 1) { err = "loading.png is not a PNG this game reads"; return false; }
-        out.loading = std::move(img.rgba);
-        out.loading_w = img.w;
-        out.loading_h = img.h;
+        for (u32& colour : img.rgba) colour |= 0xFF000000u;   // it fills the screen: nothing is behind it
+        out.loading = std::make_shared<const Image>(std::move(img));
     }
     out.hash = fnv(bytes.data(), bytes.size());
     return true;
