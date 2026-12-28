@@ -268,6 +268,9 @@ seconds.
 - When the game waits over a second for a player, the screen says who it is waiting for.
 - If a player leaves or drops, a short message at the top says so ("Player 3 left", "Player 3 disconnected") and
   the others play on; that player's buddies stand still.
+- In a room made through the match server, a player whose **connection fails for less than two minutes** is not out: the
+  others play on, and once it is back that player's game runs quickly through what it missed and plays again. The game must
+  stay open. After two minutes, or with the game closed, that player is out.
 - In a room code or Quick Match game, two players who lose the link to each other both stay: the host passes
   their moves on. In a game joined by address, one of them leaves.
 - If the host leaves in the middle of a battle, you keep your team and camera until that battle is over; then
