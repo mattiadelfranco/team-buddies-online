@@ -5,9 +5,9 @@
 #include "region.h"
 #include "units.h"
 #include "stack_room.h"
+#include "team_table.h"
 
-const u32 TEAMS = ra(0x800BAC58u);                   // the teams first, then the level's groups of units
-const u32 GROUP_COUNT = ra(0x800C04B8u);             // how many there are of both
+const u32 GROUP_COUNT = ra(0x800C04B8u);             // how many teams there are and groups of the level's units
 const u32 TEAM_COUNT = ra(0x800BDFBCu);              // how many teams this battle has, without the groups
 const u32 PLAYING_TEAMS = ra(0x800BE814u);           // of those, the ones that have units from the start, and points
 const u32 PADS = ra(0x801166A0u);
@@ -19,7 +19,6 @@ inline bool plays_on_without_members() {
 }
 
 inline u32 teams_in_battle() { return mem_read32(TEAM_COUNT); }
-inline u32 team_at(u32 number) { return TEAMS + number * team::SIZE; }
 inline u32 pad_at(u32 number) { return PADS + number * pad::SIZE; }
 
 // The views of the players, elsewhere in a battle of more than four teams (six.cpp)
@@ -42,7 +41,6 @@ inline void fill_team(CPU* c, u32 a_team, u32 least, bool steered, bool seen) {
 }
 
 // What is counted for a team (namespace team_count), elsewhere too in a battle of more than four
-constexpr u32 TEAMS_BY_GAME = 4, MOST_TEAMS = 6;
 inline u32 counts_of(u32 number) { return (g_six ? 0x8000B080u : ra(0x800BC060u)) + number * team_count::SIZE; }
 
 bool is_shown_as_winner(u32 number);                 // team_end.cpp: the results name this team among the winners
