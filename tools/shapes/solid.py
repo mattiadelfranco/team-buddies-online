@@ -1,4 +1,4 @@
-"""Pieces that the port's own models are built of: blocks with their edges taken off, round things, tubes, plates.
+"""Pieces that the port's own models are built of: blocks with round edges, round things, bars.
 
 A model is a list of pieces and lies as it stands in the world: x to its right, y up, z ahead, the ground at y = 0, 512 to a tile.
 A piece is one closed shape in one colour (a Look); it gets its own ink around it. Its faces are flat and convex, and `packed`
@@ -24,7 +24,7 @@ def facing(points):
 
 
 class Piece:
-    """faces: [(corners, their normals)...], the corners in any order around: `closed` turns them outwards."""
+    """faces: [(corners, the way out at each)...]"""
 
     def __init__(self, look, faces):
         self.look, self.faces = look, faces
@@ -61,58 +61,54 @@ def area(outline):
     return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(outline, outline[1:] + outline[:1])) / 2
 
 
-def inset(outline, by):
-    """The outline with every side moved in"""
-    way, n, out = 1 if area(outline) > 0 else -1, len(outline), []
-    for i, p in enumerate(outline):
-        lines = []
-        for a, b in ((outline[i - 1], p), (p, outline[(i + 1) % n])):
-            u, v = b[0] - a[0], b[1] - a[1]
-            l = math.hypot(u, v)
-            m = (-v / l * way, u / l * way)
-            lines.append((*m, m[0] * a[0] + m[1] * a[1] + by))
-        (a, b, c), (d, e, f) = lines
-        det = a * e - b * d
-        out.append((p[0] + a * by, p[1] + b * by) if abs(det) < 1e-6 else ((c * e - b * f) / det, (a * f - c * d) / det))
-    return out
-
-
-def same_sides(a, b):
-    """Does every side of an outline still run the way it did?"""
-    n = len(a)
-    return all((a[k][0] - a[k - 1][0]) * (b[k][0] - b[k - 1][0]) + (a[k][1] - a[k - 1][1]) * (b[k][1] - b[k - 1][1]) > 0 for k in range(n))
-
-
-def cut(outline, by, steps=1):
-    """The outline with its corners taken off, `by` from each; more steps make them round"""
-    out, n = [], len(outline)
-    for i, p in enumerate(outline):
-        ends = []
-        for q in (outline[i - 1], outline[(i + 1) % n]):
-            l = math.dist(p, q)
-            t = min(by, l * 0.45) / l
-            ends.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
-        a, b = ends
-        for k in range(steps + 1):
-            t = k / steps
-            out.append(tuple((1 - t) ** 2 * a[j] + 2 * t * (1 - t) * p[j] + t * t * b[j] for j in (0, 1)))
-    return out
-
-
 def rect(u0, u1, v0, v1):
     return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
 
 
-def ring(r, sides, u=0, v=0, start=0.0):
-    return [(u + r * math.cos(2 * math.pi * (k + start) / sides), v + r * math.sin(2 * math.pi * (k + start) / sides)) for k in range(sides)]
+def rounded(outline, r, steps=4, ends=False):
+    """The outline with round corners: [(point, the way out there)...]. A straight side keeps one way along all of it.
+    ends: the line does not close, its two ends stay where they are."""
+    way, n = 1 if area(outline) > 0 else -1, len(outline)
+    sides = []                                   # from each corner to the next: its way out, how long it is
+    for a, b in zip(outline, outline[1:] + outline[:1]):
+        l = math.dist(a, b)
+        sides.append((((b[1] - a[1]) / l * way, (a[0] - b[0]) / l * way), l))
+    out = []
+    for i, p in enumerate(outline):
+        (m, before), (k, after) = sides[i - 1], sides[i]
+        if ends and i in (0, n - 1):
+            out.append((p, k if i == 0 else m))
+            continue
+        turn = math.atan2(m[0] * k[1] - m[1] * k[0], m[0] * k[0] + m[1] * k[1])
+        if abs(turn) < 0.02:
+            out.append((p, k))
+            continue
+        most = min(before * (1 if ends and i == 1 else 0.5), after * (1 if ends and i == n - 2 else 0.5))
+        radius = min(r, most / math.tan(abs(turn) / 2)) * (1 if turn * way > 0 else -1)
+        far = radius / math.cos(turn / 2)        # from the corner to the middle of its arc
+        half = math.atan2(m[1], m[0]) + turn / 2
+        middle = (p[0] - far * math.cos(half), p[1] - far * math.sin(half))
+        for step in range(steps + 1):
+            a = half + turn * (step / steps - 0.5)
+            w = (math.cos(a), math.sin(a))
+            out.append(((middle[0] + radius * w[0], middle[1] + radius * w[1]), w))
+    return out
 
 
-def convex_parts(points, outline):
+def folds(line, by):
+    """Would a rounded outline cross itself where it is moved in by so much?"""
+    moved = [(p[0] - w[0] * by, p[1] - w[1] * by) for p, w in line]
+    return any((line[k][0][0] - line[k - 1][0][0]) * (moved[k][0] - moved[k - 1][0]) + (line[k][0][1] - line[k - 1][0][1]) * (moved[k][1] - moved[k - 1][1]) < -1e-6 for k in range(len(line)))
+
+
+def convex_parts(outline):
     """The numbers of an outline's corners, as one face where it is convex, else as triangles (its ears, one by one)"""
     way = 1 if area(outline) > 0 else -1
     turn = lambda a, b, c: way * ((outline[b][0] - outline[a][0]) * (outline[c][1] - outline[a][1]) - (outline[b][1] - outline[a][1]) * (outline[c][0] - outline[a][0]))
-    left = list(range(len(outline)))
-    if all(turn(left[i - 2], left[i - 1], left[i]) > -1e-6 for i in left):
+    left = [k for k in range(len(outline)) if math.dist(outline[k], outline[k - 1]) > 1e-4]
+    if len(left) < 3:
+        return []
+    if all(turn(left[i - 2], left[i - 1], left[i]) > -1e-6 for i in range(len(left))):
         return [left]
     out = []
     while len(left) > 3:
@@ -128,116 +124,100 @@ def convex_parts(points, outline):
 
 
 # ---------------------------------------------------------------- pieces
-def closed(look, faces, ways=None):
-    """A piece of flat faces, all turned outwards: the space they close in is positive. ways: the normals, for a round one."""
-    volume = sum(dot(f[0], cross(f[i], f[i + 1])) for f in faces for i in range(1, len(f) - 1))
-    out = []
-    for i, f in enumerate(faces):
-        m = list(ways[i]) if ways and ways[i] else None
-        if volume < 0:
-            f, m = f[::-1], m and m[::-1]
-        parts = [range(len(f))]
-        if len(f) == 4:  # a quad that is not flat: two triangles
-            n = norm(cross(sub(f[1], f[0]), sub(f[2], f[0])))
-            if abs(dot(n, sub(f[3], f[0]))) > 0.2:
-                parts = [(0, 1, 2), (0, 2, 3)]
-        for p in parts:
-            c = [tuple(f[k]) for k in p]
-            n = facing(c)
-            if n != [0, 0, 0]:
-                out.append((c, [tuple(m[k]) for k in p] if m else [tuple(n)] * len(c)))
-    return Piece(look, out)
-
-
-def layers(look, axis, levels):
-    """A closed piece through outlines of as many corners, one over the other: [(how far along the axis, outline)...]"""
+def around(look, axis, outline, section, loop=False):
+    """The one way pieces are made: a section, led around an outline that lies across the axis. Both as `rounded` gives them; the
+    section's points are (how far along the axis, how far out from the outline). loop: the section closes on itself, as a ring's;
+    else the two openings that are left get a flat face."""
     k, i, j = AXES[axis]
 
-    def at(h, q):
+    def put(h, q):
         p = [0, 0, 0]
         p[k], p[i], p[j] = h, *q
         return tuple(p)
-    rows = [[at(h, q) for q in outline] for h, outline in levels]
-    n, faces = len(rows[0]), []
-    for a, b in zip(rows, rows[1:]):
-        faces += [[a[c], a[(c + 1) % n], b[(c + 1) % n], b[c]] for c in range(n)]
-    first, last = levels[0][1], levels[-1][1]
-    faces += [[rows[0][c] for c in part][::-1] for part in convex_parts(rows[0], first)]
-    faces += [[rows[-1][c] for c in part] for part in convex_parts(rows[-1], last)]
-    return closed(look, faces)
+    rows = [[(put(h, (p[0] + w[0] * r, p[1] + w[1] * r)), put(t[0], (w[0] * t[1], w[1] * t[1]))) for p, w in outline] for (h, r), t in section]
+    faces, n = [], len(outline)
 
-
-def slab(look, axis, outline, a, b, edge=0):
-    """An outline made thick, from a to b along the axis; edge: how much is taken off where its two flat sides end"""
-    if not edge:
-        return layers(look, axis, [(a, outline), (b, outline)])
-    small, by = inset(outline, edge), edge
-    while not same_sides(outline, small):  # a short side would turn around: less is taken off
-        by *= 0.8
-        small = inset(outline, by)
-    return layers(look, axis, [(a, small), (a + edge, outline), (b - edge, outline), (b, small)])
-
-
-def block(look, x, y, z, edge=8):
-    """A block from corner to corner, x = (from, to) and so on, all its edges taken off (less of them where it is thin)"""
-    edge = min(edge, 0.28 * min(b - a for a, b in (x, y, z)))
-    return slab(look, "y", cut(rect(*x, *z), edge) if edge else rect(*x, *z), *y, edge)
-
-
-def turned_on(look, axis, at, profile, sides=20, loop=False, start=0.5):
-    """What a lathe makes: a profile [(how far along the axis, how far from it)...] around the axis through `at`. Smooth around,
-    with an edge at each step of the profile. loop: the profile closes on itself, as a tyre's or a ring's."""
-    k, i, j = AXES[axis]
-    around = ring(1, sides, start=start)
-
-    def put(h, r, q):
-        p = [0, 0, 0]
-        p[k], p[i], p[j] = h, r * q[0], r * q[1]
-        return tuple(p)
-    faces, ways = [], []
-    steps = list(zip(profile, profile[1:] + profile[:1])) if loop else list(zip(profile, profile[1:]))
-    turn = sum((b[0] - a[0]) * (a[1] + b[1]) for a, b in steps)
-    side = 1 if turn > 0 else -1  # the profile's outer side
-    for (h, r), (g, s) in steps:
-        l = math.hypot(g - h, s - r)
-        way = [put(-(s - r) / l * side, (g - h) / l * side, q) for q in around]
-        for c in range(sides):
-            d = (c + 1) % sides
-            f = [put(h, r, around[c]), put(h, r, around[d]), put(g, s, around[d]), put(g, s, around[c])]
-            w = [way[c], way[d], way[d], way[c]]
-            keep = [n for n in range(4) if not (n == 1 and r < 1e-6 or n == 3 and s < 1e-6)]
-            faces.append([f[n] for n in keep])
-            ways.append([w[n] for n in keep])
+    def face(corners):
+        kept = [c for at, c in enumerate(corners) if math.dist(c[0], corners[at - 1][0]) > 1e-4]
+        if len(kept) > 2:
+            flat = facing([c[0] for c in kept])
+            whole = len(kept) == 3 or abs(dot(flat, sub(kept[3][0], kept[0][0]))) < 0.2
+            for part in ([kept] if whole else [kept[:3], [kept[0], *kept[2:]]]):  # a quad that is not flat: two triangles
+                faces.append(([c[0] for c in part], [c[1] for c in part]))
+    for a, b in list(zip(rows, rows[1:])) + ([(rows[-1], rows[0])] if loop else []):
+        for c in range(n):
+            face([a[c], a[(c + 1) % n], b[(c + 1) % n], b[c]])
     if not loop:
-        for (h, r), flip in ((profile[0], True), (profile[-1], False)):
-            if r > 1e-6:
-                f = [put(h, r, q) for q in around]
-                faces.append(f[::-1] if flip else f)
-                ways.append(None)
-    return closed(look, faces, ways).moved(*at)
+        for row, up in ((rows[0], -1), (rows[-1], 1)):
+            corners = [(p[i], p[j]) for p, _ in row]
+            if max(math.dist(corners[0], c) for c in corners) > 1e-4:
+                sign = up if section[-1][0][0] > section[0][0][0] else -up
+                faces.extend(([row[c][0] for c in part], [put(sign, (0, 0))] * len(part)) for part in convex_parts(corners))
+    return Piece(look, faces)
 
 
-def rod(look, a, b, r, sides=10, end=0):
-    """A round bar from a to b; end: how much is taken off its two edges"""
+def slab(look, axis, outline, a, b, r=0, corner=None, steps=4):
+    """An outline made thick, from a to b along the axis. r: how round its edges are; corner: how round the outline's corners"""
+    corner = r if corner is None else corner
+    if not corner:
+        return around(look, axis, rounded(outline, 1e-3, 1), [((a, 0), (0, 1)), ((b, 0), (0, 1))])
+    line = rounded(outline, corner, steps)
+    r = min(r, corner, abs(b - a) / 2)
+    while r > 0.1 and folds(line, r):            # a short side of the outline leaves less room
+        r *= 0.8
+    return around(look, axis, line, rounded([(a, -r), (a, 0), (b, 0), (b, -r)], r, steps, ends=True) if r else [((a, 0), (0, 1)), ((b, 0), (0, 1))])
+
+
+def block(look, x, y, z, r=8, axis="y"):
+    """A block from corner to corner, x = (from, to) and so on, its edges round (less so where it is thin)"""
+    sides = dict(x=x, y=y, z=z)
+    k = "xyz".index(axis)
+    u, v = ("xyz"[n] for n in AXES[axis][1:])
+    return slab(look, axis, rect(*sides[u], *sides[v]), *sides["xyz"[k]], min(r, 0.45 * min(b - a for a, b in (x, y, z))))
+
+
+def turned_on(look, axis, at, profile, r=0, sides=24, loop=False, steps=3):
+    """What a lathe makes: a profile [(how far along the axis, how far from it)...] around the axis through `at`, its corners
+    rounded by r. loop: the profile closes on itself, as a ring's; else it is closed towards the axis."""
+    if not loop:
+        profile = [(profile[0][0], 0), *profile, (profile[-1][0], 0)]
+    circle = [((0, 0), (math.cos(math.tau * (k + 0.5) / sides), math.sin(math.tau * (k + 0.5) / sides))) for k in range(sides)]
+    line = rounded(profile, r, steps, ends=not loop) if r else hard(profile, loop)
+    return around(look, axis, circle, line, loop).moved(*at)
+
+
+def hard(profile, loop):
+    """A profile with sharp corners: each is there twice, with the way out of either side"""
+    way = 1 if area(profile) > 0 else -1
+    out = []
+    for a, b in list(zip(profile, profile[1:])) + ([(profile[-1], profile[0])] if loop else []):
+        l = math.dist(a, b)
+        w = ((b[1] - a[1]) / l * way, (a[0] - b[0]) / l * way)
+        out += [(a, w), (b, w)]
+    return out
+
+
+def rod(look, a, b, r, end=3, sides=14):
+    """A round bar from a to b; end: how round its two edges are"""
     way, l = norm(sub(b, a)), math.dist(a, b)
     u = norm(cross(way, (0, 1, 0) if abs(way[1]) < 0.9 else (1, 0, 0)))
     v = cross(way, u)
-    base = turned_on(look, "z", (0, 0, 0), [(0, r - end), (end, r), (l - end, r), (l, r - end)] if end else [(0, r), (l, r)], sides)
     turn = lambda p: tuple(p[0] * u[k] + p[1] * v[k] + p[2] * way[k] for k in range(3))
-    return base.each(lambda p: tuple(q + o for q, o in zip(turn(p), a)), turn)
+    return turned_on(look, "z", (0, 0, 0), [(0, r), (l, r)], end, sides).each(lambda p: tuple(q + o for q, o in zip(turn(p), a)), turn)
 
 
-def along(outline, count, start=0.0):
-    """Places at equal steps along an outline: [((u, v), the way along it in degrees, how far to the next)...]"""
-    sides = list(zip(outline, outline[1:] + outline[:1]))
-    whole = sum(math.dist(a, b) for a, b in sides)
+def along(line, count):
+    """Places at equal steps along a rounded outline: [(point, the way out there, how far to the next)...]"""
+    sides = list(zip(line, line[1:] + line[:1]))
+    whole = sum(math.dist(a[0], b[0]) for a, b in sides)
     out = []
     for k in range(count):
-        t = whole * ((k + start) / count % 1)
-        for a, b in sides:
-            l = math.dist(a, b)
-            if t <= l:
-                out.append(((a[0] + (b[0] - a[0]) * t / l, a[1] + (b[1] - a[1]) * t / l), math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])), whole / count))
+        t = whole * (k + 0.5) / count
+        for (p, m), (q, w) in sides:
+            l = math.dist(p, q)
+            if t <= l and l:
+                s = t / l
+                out.append(((p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s), norm((m[0] + (w[0] - m[0]) * s, m[1] + (w[1] - m[1]) * s)), whole / count))
                 break
             t -= l
     return out

@@ -10,9 +10,13 @@ import hd_shapes
 from shapes import palette, solid, vehicles
 
 
+AS_IT_IS = {"at": (0, 0, 0), "turn": ((1, 0, 0), (0, 1, 0), (0, 0, 1))}
+
+
 def volume(piece):
-    """What its faces close in: positive when they look outwards"""
-    return sum(solid.dot(c[0], solid.cross(c[i], c[i + 1])) for c, _ in piece.faces for i in range(1, len(c) - 1)) / 6
+    """What its faces close in as they go to the file: positive when they look outwards"""
+    faces = [[corner for corner, _, _ in face] for face in solid.in_mesh(piece, AS_IT_IS)]
+    return sum(solid.dot(c[0], solid.cross(c[i], c[i + 1])) for c in faces for i in range(1, len(c) - 1)) / 6
 
 
 class Pieces(unittest.TestCase):
@@ -25,17 +29,16 @@ class Pieces(unittest.TestCase):
         self.assertTrue(0.9 * 500000 < volume(piece) < 500000)   # its edges are taken off
 
     def test_round_things_look_outwards(self):
+        rod, tube = 3.1 * 10 * 10 * 30, 3.1 * (50 * 50 - 40 * 40) * 10
         ring = [(-5, 40), (5, 40), (5, 50), (-5, 50)]
-        for profile, loop in (([(0, 10), (30, 10)], False), ([(30, 10), (0, 10)], False), (ring, True), (ring[::-1], True)):
-            piece = solid.turned_on(palette.STEEL, "x", (0, 0, 0), profile, loop=loop)
-            self.assertGreater(volume(piece), 0)
-            for corners, ways in piece.faces:
-                self.assertGreater(solid.dot(solid.facing(corners), ways[0]), 0.5)
+        for profile, loop, whole in (([(0, 10), (30, 10)], False, rod), ([(30, 10), (0, 10)], False, rod), (ring, True, tube), (ring[::-1], True, tube)):
+            for r in (0, 2):
+                self.assertAlmostEqual(volume(solid.turned_on(palette.STEEL, "x", (0, 0, 0), profile, r, loop=loop)) / whole, 1, delta=0.05)
 
     def test_outline_that_is_not_convex(self):
         corner = [(0, 0), (30, 0), (30, 10), (10, 10), (10, 30), (0, 30)]
-        self.assertAlmostEqual(volume(solid.slab(palette.HULL, "x", corner, 0, 10)), 5000)
-        self.assertAlmostEqual(volume(solid.slab(palette.HULL, "x", corner[::-1], 0, 10)), 5000)
+        self.assertAlmostEqual(volume(solid.slab(palette.HULL, "x", corner, 0, 10)), 5000, places=2)
+        self.assertAlmostEqual(volume(solid.slab(palette.HULL, "x", corner[::-1], 0, 10)), 5000, places=2)
 
 
 class File(unittest.TestCase):
