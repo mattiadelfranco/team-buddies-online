@@ -4,20 +4,12 @@
 #pragma once
 #include "hd_kept.h"
 #include "scene_camera.h"
+#include "scene_place.h"
 #include <utility>
 #include <variant>
 #include <vector>
 
 namespace scene {
-
-// Whose it is, so that the frames between two pictures find it again in the one before
-struct Who {
-    u32 at = 0;                                // -> its record in the game's memory, 0: of nobody that moves
-    u32 part = 0;
-};
-
-// From a thing's own axes to the game's units: 512 to a square of the ground, down is more. The last column: where it is.
-struct Place { double m[3][4]; };
 
 // The colours of a thing that has its team's, 0 to 255 (hd_buddy_team), and whether it is all white, as what is hit is for a moment
 struct Tint {

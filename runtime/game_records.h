@@ -569,6 +569,29 @@ inline constexpr Fields<s16> low_corner{16, 4}, high_corner{24, 4};   // not tur
 inline constexpr u32 PICTURE = 32, PICTURE_BYTES = 8;   // the name of its picture, of 8 letters at most
 inline constexpr u32 NAME = 40;
 }
+// What is drawn of a part: groups of three corners and faces between corners, one after the other in the order they are drawn
+// in, up to a word that is 0. The first word of each tells which it is and has four numbers of 6 bits, from the lowest on:
+// under which three of 64 numbers a group's corners are kept from there on, or between which of those kept a face lies.
+namespace polygons {
+inline constexpr u32 IS_FACE = 1u << 31;          // else three corners;
+inline constexpr u32 HAS_PICTURE = 1u << 30;      // of a face, or else it is in the part's plain colour
+inline constexpr u32 NUMBERS = 64, NUMBER_BITS = 6;
+inline constexpr u32 number_in(u32 first_word, u32 which) { return first_word >> which * NUMBER_BITS & (NUMBERS - 1); }
+}
+namespace polygon_corners {
+inline constexpr u32 SIZE = 40, CORNERS = 3;
+inline constexpr Fields<s16> x{4, CORNERS, 4}, y{6, CORNERS, 4};   // in the bone's own axes; the z of the first is not beside
+inline constexpr Field<s16> z_of_first{36};                        // those of the others
+inline constexpr Fields<s16> z_of_others{16, CORNERS - 1};
+inline constexpr Fields<s16> normal_x{24, CORNERS, 4}, normal_y{26, CORNERS, 4};   // which way the surface faces there, 4096 long
+inline constexpr Field<s16> normal_z_of_first{38};
+inline constexpr Fields<s16> normal_z_of_others{20, CORNERS - 1};
+}
+namespace polygon_face {
+inline constexpr u32 PLAIN_SIZE = 4, PICTURE_SIZE = 12;
+inline constexpr u32 NO_FOURTH = 0;               // the fourth number of a face with three corners
+inline constexpr Fields<u8> picture_x{4, 4, 2}, picture_y{5, 4, 2};   // the point of the picture at each corner, from where
+}                                                                    // the part's picture begins
 namespace bone {
 inline constexpr u32 SIZE = 32;
 inline constexpr Fields<s16> turn{0, 9};          // 3 x 3, 4096 = 1
@@ -2082,7 +2105,7 @@ inline constexpr Field<u16> bounce{24};           // share of its speed downward
 inline constexpr Field<u16> fuse{26};             // steps before it explodes; for a puddle, that it lasts
 inline constexpr Field<u32> has_fuse{28};
 inline constexpr Field<u16> half_44{44}, half_60{60};   // as its row says, and nothing is known to read them
-inline constexpr Field<u32> word_76{76};
+inline constexpr Field<s32> palettes_on{76};       // its colours: so many palettes after those of its model
 inline constexpr Field<u16> half_46{46}, half_48{48};   // the debris' type alone sets them (types_needed.cpp)
 inline constexpr Field<u32> flags{32};            // what it does on its way:
 inline constexpr u32 ENDS_WITH_RANGE = 1;         // it explodes at the end of its range; without this it falls from there

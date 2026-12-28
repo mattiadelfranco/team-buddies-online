@@ -4,13 +4,9 @@
 // The rules set a unit's bones in each of its steps (ENG 800ADD90), in the unit's own axes. What the picture adds to them, as
 // the game's drawing does, is where the unit is, how it is turned, pulled and pumped up, and how it aims.
 #pragma once
-#include "scene_drawing.h"
-#include "shots.h"
+#include "scene_place.h"
 
 namespace scene {
-
-Place combined(const Place& outer, const Place& inner);   // from the inner's axes through the outer's
-Place place_at(u32 its_matrix);                // one of the game's (namespace matrix; a bone is one too)
 
 // The bones of a Buddy, and so the parts of its model. Other bodies have others, with their back at unit::back_bone.
 enum BuddyBone : u32 { BODY_BONE, LEFT_HEEL, LEFT_TOES, RIGHT_HEEL, RIGHT_TOES, RIGHT_PALM, RIGHT_FINGERS, LEFT_PALM, LEFT_FINGERS };
