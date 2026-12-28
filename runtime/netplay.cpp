@@ -153,7 +153,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 45: a custom level has more places for animals, figures, links and minds (battle_lists.cpp), and leaves out an animal
 //     that finds none; a group of more than six placed units keeps its list whole; the figures move with more than 16
 //     buddies too
-const u16 PROTO = 45; // 4: the frames of a load take no input (netplay_sync);
+// 46: the host picks the limits of the battle in the launcher (BattleSetup.more, in Lobby, Start and, between battles, in the
+//     frame of the host's input): with the extended ones the lists of 45 are the long ones on every map
+const u16 PROTO = 46; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -216,17 +218,17 @@ struct LobbyEntry { u32 id; NetAddr pub, lan; };
 // battle: the battle the host has picked in the launcher so far (as Start.battle), for the others' launchers
 // pack: the custom level the host starts with (its .tbmap's hash, cdrom.cpp), 0 none; pack_bytes: its file's size
 struct Lobby { Hdr h; u8 you, count; LobbyEntry p[MAX_PLAYERS]; u16 rev; char name[MAX_PLAYERS][NAME_BYTES]; u64 pack; u32 pack_bytes;
-             u8 battle[9]; u8 slots; u64 wset; u32 wset_bytes;      // wset: the host's weapon set (its numbers' hash, weapon_set.cpp), 0 none
+             u8 battle[10]; u8 slots; u64 wset; u32 wset_bytes;      // wset: the host's weapon set (its numbers' hash, weapon_set.cpp), 0 none
              u8 custom, no_hd; };   // custom: the battle has custom weapons, the host's set or the level's own; no_hd: bit k, player k has the HD graphics off
 // a client asks for the chunks of the host's custom level, or of its weapon set, it lacks: first, and bit i = chunk first + i
 struct PackNeed { Hdr h; u64 pack; u32 first; u8 bits[32]; };
 struct PackChunk { Hdr h; u64 pack; u32 index; u16 len; u8 data[CHUNK]; };
 // relay[a]: bit b = players a and b reach each other only through the host
 // ref: the match server decides the inputs (ref_sync), the delay is not used
-// battle: the battle the host picked in the launcher (BattleSetup: on, type, map, limit, toys, computer teams, buddies, stars in two bytes)
+// battle: the battle the host picked in the launcher (BattleSetup: on, type, map, limit, toys, computer teams, buddies, stars in two bytes, extended limits)
 // rules: the host's MatchRules (radar | stats << 2)
 // pack: the custom level the battle is on (every machine has it by then), 0 none
-struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref; u8 battle[9]; u8 rules; u64 pack; u64 wset; };   // wset: the weapon set the session is played with, 0 none
+struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref; u8 battle[10]; u8 rules; u64 pack; u64 wset; };   // wset: the weapon set the session is played with, 0 none
 // t: sender's clock (0 in an answer), t_echo: the t this answers; heard: the sender gets the receiver's punches
 struct Punch { Hdr h; u32 id; u8 slot, heard; u32 t, t_echo; };
 // kind: why the sender is gone (the waiting room's byes are a bare Hdr: read as BYE_LEFT)
@@ -1533,7 +1535,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
                 memcpy(lb.name[k], cl[k].name, NAME_BYTES);
             }
             const BattleSetup b = netplay_battle_pick();
-            const u8 bp[9] = {b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, (u8)b.stars, (u8)(b.stars >> 8)};
+            const u8 bp[10] = {b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, (u8)b.stars, (u8)(b.stars >> 8), b.more};
             memcpy(lb.battle, bp, sizeof bp);
             for (int k = 1; k < count; k++) { lb.you = (u8)k; send_to(lb, cl[k].addr); }
             u32 ids[MAX_PLAYERS] = {};
@@ -1634,8 +1636,8 @@ bool host_session(int port, int forced_delay, u64 disc) {
     s_start_pkt.wset = wset;
     s_session_wset = wset_file;
     if (pack) s_battle.map = (u8)cd_session_pack_file(); // the session's BATTLE SELECT has that level alone, there
-    const u8 bp[9] = {s_battle.on, s_battle.type, s_battle.map, s_battle.limit, s_battle.toys, s_battle.cpus, s_battle.buddies,
-                      (u8)s_battle.stars, (u8)(s_battle.stars >> 8)};
+    const u8 bp[10] = {s_battle.on, s_battle.type, s_battle.map, s_battle.limit, s_battle.toys, s_battle.cpus, s_battle.buddies,
+                      (u8)s_battle.stars, (u8)(s_battle.stars >> 8), s_battle.more};
     memcpy(s_start_pkt.battle, bp, sizeof bp);
     if (s_battle.on) plog("netplay: the battle from the launcher: type %d, map %d, limit %d, toys %d\n", s_battle.type, s_battle.map, s_battle.limit, s_battle.toys);
     { std::lock_guard<std::mutex> lk(s_pick_mtx); s_rules = s_rules_pick; }
@@ -2038,7 +2040,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 {
                     std::lock_guard<std::mutex> lk(s_pick_mtx);
                     s_room_battle = BattleSetup{(u8)(lb.battle[0] != 0), lb.battle[1], lb.battle[2], lb.battle[3], lb.battle[4], lb.battle[5], lb.battle[6],
-                                                (u16)(lb.battle[7] | lb.battle[8] << 8)};
+                                                (u16)(lb.battle[7] | lb.battle[8] << 8), (u8)(lb.battle[9] != 0)};
                 }
                 if (lb.you != me) plog("netplay: you are player %d now\n", lb.you + 1);
                 me = lb.you;
@@ -2100,7 +2102,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     s_delay = st.delay;
     s_ref_want = st.ref != 0;
     s_battle = BattleSetup{(u8)(st.battle[0] != 0), st.battle[1], st.battle[2], st.battle[3], st.battle[4], st.battle[5], st.battle[6],
-                           (u16)(st.battle[7] | st.battle[8] << 8)};
+                           (u16)(st.battle[7] | st.battle[8] << 8), (u8)(st.battle[9] != 0)};
     s_session_pack = st.pack;
     if (!st.wset || fnv(s_session_wset.data(), s_session_wset.size()) != st.wset) s_session_wset.clear();   // START came only once it was here
     if (st.pack) plog("netplay: the battle is on the host's custom level\n");
