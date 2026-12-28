@@ -9,6 +9,8 @@
 #include <unordered_set>
 
 std::string g_base_dir;
+std::string g_program_dir;
+bool g_story_only;
 std::string g_ini_path;
 int g_sync_interval = 1;
 int g_sync_interval_max = 4;
@@ -29,7 +31,7 @@ void plog(const char* fmt, ...) {
     const size_t limit = 32u << 20; // keep the log file bounded
     if (!s_log) { // a fresh log, always written at its end: the SDL hang watchdog's stack dump adds to it through its own fd
         const std::string path = getenv("TB_LOG") ? getenv("TB_LOG") // TB_LOG: test harness
-                                 : !g_log_path.empty() ? g_log_path : g_base_dir + "teambuddies.log";
+                                 : !g_log_path.empty() ? g_log_path : g_program_dir + "teambuddies.log";
         if (FILE* f = fopen(path.c_str(), "w")) fclose(f);
         s_log = fopen(path.c_str(), "a");
     }
@@ -882,7 +884,7 @@ void hotkey(int f, bool shift) {
     switch (f) {
     case 11: platform_toggle_fullscreen(); break;
     case 12: s_shot_request = true; break;
-    case 9: netplay_dialog(); break;
+    case 9: if (!g_story_only) netplay_dialog(); break;
     case 2: case 3: // a fixed multiple from here on (from "screen": one either side of what it picked)
         g_settings.scale = std::clamp(render_scale() + (f == 3 ? 1 : -1), 1, 8);
         plog("internal resolution x%d\n", g_settings.scale);

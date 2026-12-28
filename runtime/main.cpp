@@ -132,7 +132,13 @@ int main(int argc, char** argv) {
     signal(SIGPIPE, SIG_IGN); // before any thread sends (sends use MSG_NOSIGNAL on Linux; macOS has no such flag)
     raise_stack_limit();
 #endif
-    g_base_dir = exe_dir();
+    g_program_dir = g_base_dir = exe_dir();
+    for (int i = 1; i + 1 < argc; i++)
+        if (!strcmp(argv[i], "--story")) {
+            g_story_only = true;
+            g_base_dir = argv[i + 1];
+            if (g_base_dir.empty() || !strchr("/\\", g_base_dir.back())) g_base_dir += PATH_SEP;
+        }
 #ifdef TB_ENGINE
     module_load();
 #endif

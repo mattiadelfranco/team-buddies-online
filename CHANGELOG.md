@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- For the releases after this one: this game can run as their Story Mode, from a folder of its own (`--story`), with the same settings
+  and saves. Settings that this version does not know stay in `teambuddies.ini`.
+
 ## 0.19.0 - 2026-12-27
 
 ### Added

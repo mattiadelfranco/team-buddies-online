@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <sstream>
 
 Settings g_settings;
 
@@ -62,18 +63,41 @@ static int key_before_6(int n, int i) {
     return k ? key_by_name(k) : -1;
 }
 
-void settings_load(const std::string& path) {
-    std::ifstream f(path);
+// the "key = value" lines of an ini's text, comments and sections left out
+static std::map<std::string, std::string> read_values(std::istream& in) {
     std::string line;
-    std::map<std::string, std::string> kv;
-    for (bool first = true; std::getline(f, line); first = false) {
+    std::map<std::string, std::string> values;
+    for (bool first = true; std::getline(in, line); first = false) {
         if (first && line.rfind("\xEF\xBB\xBF", 0) == 0) line.erase(0, 3); // a UTF-8 BOM (some editors write one)
         line = trim(line);
         if (line.empty() || line[0] == ';' || line[0] == '#' || line[0] == '[') continue;
         size_t eq = line.find('=');
         if (eq == std::string::npos) continue;
-        kv[trim(line.substr(0, eq))] = trim(line.substr(eq + 1));
+        values[trim(line.substr(0, eq))] = trim(line.substr(eq + 1));
     }
+    return values;
+}
+
+// Settings no version uses any more: gone at the next save.
+static const char* const k_retired[] = {"fullscreen", "hud_style", "hud_asked", "hd_text", "font", "graphics_api"};
+
+// Two versions of the port share one ini: the story's game (the 0.19 engine) and the battles' newer one with its launcher.
+// Each of them writes the whole file, so the settings only the other one knows are carried over as they are in it.
+static std::string settings_of_others(const std::string& path, const std::string& written) {
+    std::ifstream file(path);
+    std::map<std::string, std::string> others = read_values(file);
+    std::istringstream mine(written);
+    for (const auto& value : read_values(mine)) others.erase(value.first);
+    for (const char* key : k_retired) others.erase(key);
+    if (others.empty()) return "";
+    std::string lines = "\n; settings of another version of the port, which shares this file\n";
+    for (const auto& value : others) lines += value.first + " = " + value.second + "\n";
+    return lines;
+}
+
+void settings_load(const std::string& path) {
+    std::ifstream f(path);
+    std::map<std::string, std::string> kv = read_values(f);
     Settings& s = g_settings;
     auto I = [&](const char* k, int& v) { if (kv.count(k)) v = atoi(kv[k].c_str()); };
     auto B = [&](const char* k, bool& v) { if (kv.count(k)) v = kv[k] == "1" || kv[k] == "true" || kv[k] == "yes"; };
@@ -234,7 +258,7 @@ bool settings_save(const std::string& path) {
     // write a temp file and swap it in, so a crash mid-write never leaves a broken ini
     std::string tmp = path + ".tmp";
     {
-        std::ofstream f(tmp);
+        std::ostringstream f;
         const Settings& s = g_settings;
         auto b = [](bool v) { return v ? "true" : "false"; };
         f << "; Team Buddies native port settings (also edited by TeamBuddiesLauncher.exe)\n";
@@ -375,8 +399,10 @@ bool settings_save(const std::string& path) {
             f << "key_" << bind_action(a).ini << " = " << (k.empty() ? "none" : k) << "\n";
             f << "pad_" << bind_action(a).ini << " = " << (p >= 0 && p < PI_COUNT ? pad_info(p).ini : "none") << "\n";
         }
-        f.flush();
-        if (!f) { f.close(); file_delete(tmp); return false; }
+        std::ofstream out(tmp);
+        out << f.str() << settings_of_others(path, f.str());
+        out.flush();
+        if (!out) { out.close(); file_delete(tmp); return false; }
     }
     return file_move(tmp, path, MOVE_DURABLE);
 }

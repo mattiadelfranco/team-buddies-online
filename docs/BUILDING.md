@@ -186,6 +186,17 @@ source or was built with the game's code. They drop the old `SHA256SUMS.txt.sig`
 The package also holds the launcher a second time as `TeamBuddies`, once the USA disc's game: the launchers up to 0.17.0
 refuse an update without a program of that name.
 
+### The story's game of newer releases
+
+From the release after 0.19 on, battles run in a newer game and Story Mode in this one, which stays on the branch `stable-0.19` and
+only gets corrections. `tools/package_story.sh <source url>` (`OUT` = the folder of the `engine` build, no launcher needed) makes its
+archive, `dist/story-<system>`; the newer release's package scripts take it as it is. It holds this version's program, the HD look's
+files, the recompiler and `maker/src`, but no compiler: the release has it.
+
+There the program runs as `story/TeamBuddiesEU --story <data folder>`: its code library, its log and the HD files are in its own folder,
+while settings, saves and screenshots stay in the data folder, where 0.19 had them. With `--story` it has no online play and reads no
+custom levels. Both games write the whole `teambuddies.ini`: each keeps the settings that only the other one knows.
+
 ### Signed updates
 
 The Windows launcher installs a newer release by itself (`launcher/update.cpp`) only when the release's

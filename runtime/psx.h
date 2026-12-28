@@ -399,8 +399,12 @@ bool hud_battle();
 void hud_modern_frame();              // a frame was shown: what its HUD groups said becomes what is drawn
 void fps_game_frame();                // the game flipped to a new frame (FPS counter)
 extern Renderer* g_renderer;
-extern std::string g_base_dir;
-extern std::string g_log_path; // where plog writes: empty is teambuddies.log next to the game (TB_LOG: another)
+extern std::string g_base_dir;    // the player's data: settings, saves, maps, screenshots (ends in a separator)
+extern std::string g_program_dir; // the program's own files: the game's code, the HD look's files, its logs. The same folder, but for g_story_only
+// --story DIR: this program is the story's game of a newer release, in a folder of its own. DIR is the player's data folder,
+// which that release's launcher and battles use too. Battles, custom levels and online play are the newer game's.
+extern bool g_story_only;
+extern std::string g_log_path; // where plog writes: empty is teambuddies.log next to the program (TB_LOG: another)
 extern std::string g_ini_path; // teambuddies.ini, or TB_INI (test harness)
 
 // ------------------------------------------------------------------ icons (button prompts follow the input device)

@@ -15,7 +15,7 @@ int g_rec_image_count;
 
 void module_load() {
     // always this name (docs/BUILDING.md: GAME), whatever this program's file is called
-    const std::string path = g_base_dir + "TeamBuddiesEU.code";
+    const std::string path = g_program_dir + "TeamBuddiesEU.code";
     const RecModule* m = nullptr;
 #ifdef _WIN32
     if (HMODULE h = LoadLibraryA(path.c_str())) m = (const RecModule*)GetProcAddress(h, "tb_module");

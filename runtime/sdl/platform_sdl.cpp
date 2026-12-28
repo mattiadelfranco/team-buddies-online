@@ -377,7 +377,7 @@ void platform_start_watchdog() {
 #if defined(__linux__) || defined(__APPLE__)
     s_main_thread = pthread_self();
     {
-        const std::string p = getenv("TB_LOG") ? getenv("TB_LOG") : g_base_dir + "teambuddies.log";
+        const std::string p = getenv("TB_LOG") ? getenv("TB_LOG") : g_program_dir + "teambuddies.log";
         s_log_fd = open(p.c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0644);
     }
     signal(SIGUSR1, on_stack_request);
