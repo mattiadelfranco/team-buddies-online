@@ -640,6 +640,17 @@ static inline u32 mem_read32(u32 a) {
 }
 static inline bool rules_are_ours() { return ours(OURS_RULES) || mem_read32(SCRIPT_HAS_PARTS) != 0; }
 
+// The operations of a level's conditions that the game doesn't have (rule_operations.cpp says what each one does). A level
+// that uses one runs on either engine: the game's asks ours for these alone.
+const u32 FIRST_NEW_OPERATION = 32, OPERATIONS_END = 36;
+const u32 OWNER_OF_THE_ZONE = 0xFFFF;              // in place of a team's number: the team that owns the zone of sensor A
+static inline bool is_new_operation(u32 some_condition) {
+    const u32 OPERATION = 12;                      // condition::operation: the game's code has no game_records.h
+    return mem_read32(some_condition + OPERATION) >= FIRST_NEW_OPERATION;
+}
+REC_API bool new_operation_holds(u32 some_condition);
+REC_API void new_operation_act(u32 some_condition);
+
 // What sets the types of battle apart (battle_types.cpp has a card for each type). recomp/battle_types.inc puts these in
 // the place of the game's own comparisons.
 namespace battle_trait {

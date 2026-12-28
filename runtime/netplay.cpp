@@ -201,7 +201,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 71: lists of a level's rules, sensors and endings can be longer than the game has room for (tbmap.h, split_script)
 // 72: on a map bigger than 64 x 64 a computer finds a place for the turrets it builds (turret_kit.cpp)
 // 73: a level's rules can send units in every type of battle, of any type and number (sent_units.cpp)
-const u16 PROTO = 73; // 4: the frames of a load take no input (netplay_sync);
+// 74: a level's rules can give points to any team and wait for a team's points (rule_operations.cpp)
+const u16 PROTO = 74; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

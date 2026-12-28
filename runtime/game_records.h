@@ -1397,7 +1397,7 @@ enum Operation : u32 {
     START_CLOCK_2, STOP_CLOCK_2,
     SET_PLAYER_NUMBER,                            // action: `value` into the player's record; what it is for is not known
     SHOW_MESSAGE,                                 // action: text number `value`
-    OPERATIONS
+    OPERATIONS                                    // the port's own start at FIRST_NEW_OPERATION (rec.h)
 };
 inline constexpr Field<s32> value{16};
 inline constexpr Field<u32> always_true{20};      // not 0: it holds, whatever the sensors say

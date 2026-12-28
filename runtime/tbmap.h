@@ -120,6 +120,9 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
 // script's places are checked against them.
 bool check_level(const std::vector<u8>& level, std::string& err, int* w = nullptr, int* h = nullptr);
 bool check_script(const std::vector<u8>& bytes, const std::string& what, std::string& err, int w = 64, int h = 64);
+// The operations of a script's conditions that the port adds to the game's 21 (rule_operations.cpp): the first one's number
+// and how many. Their value holds a team in its high half: a number, or the owner of sensor A's zone.
+const u32 NEW_OPERATION = 32, NEW_OPERATIONS = 4, ZONE_OWNER = 0xFFFF;
 // A list of a script's rule, sensor or ending longer than the game has room for goes on in more records, the record's
 // parts, after all the others. Where the file says which goes on in which is in the header (+12, 0: nowhere): a count,
 // then for each part its kind (0 a rule, 1 a sensor, 2 an ending), the record before it and its own number in its kind.
