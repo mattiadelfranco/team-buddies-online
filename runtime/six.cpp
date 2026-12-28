@@ -4,7 +4,6 @@
 // With g_six on, the recompiled code (recomp.cpp: k_patches, k_moves) uses larger copies of the short tables in RAM the
 // game never touches, loops over six where it looped over four, and calls the functions below. With g_six off the
 // game runs as it was written: nothing here is called and no address changes.
-//   80004000 the units: 24 places of 932 bytes (SIX_UNITS; the game's own 16 places at 80110058 stay unused)
 //   8000A000 bases: u32 count, then 8 bytes each (the map's own, then one for every further team)
 //   8000A200 the teams' first units: the level's row, with a slot for every team
 //   8000A400 players (316 bytes each)      8000AC00 cameras      8000AF00 views
@@ -27,8 +26,8 @@
 // The menus before the match know four players; six_humans makes the match one of all the session's players,
 // a team each.
 // A battle's most buddies a team (g_team_max): 4 in the game, up to 6 here, the places a team has for its members. The
-// battle's own choice (battle_pick: the launcher's), else the custom level's ("buddies"), else 4. With 5 or 6 the units
-// move to MORE_UNITS (rec.h), with any number of teams; with 4 the game runs as it was written.
+// battle's own choice (battle_pick: the launcher's), else the custom level's ("buddies"), else 4. There are places for the
+// units of any number of teams (rec.h, TEAM_UNITS).
 //
 // A custom level made from a map for two teams, with 3 or 4 bases (six_hill_level, six_hill; g_six stays off): its teams 3
 // and 4 get first units; nothing else of the above.
@@ -66,6 +65,7 @@ const u32 KILL_ROWS = 0x8000B080u;   // the game's kill rows (800B9B6C) for six 
 const u32 OPTIONS = ra(0x8004A9C4u), OPTIONS6 = 0x8000B340u;   // a player: u32 +12 button layout, +28 vibration, u8 +80 +84 camera
 const u32 GROUND = ra(0x800BB3F4u), FRAMES = ra(0x800BB3FCu), ANIMS = ra(0x800BB400u), ANIM_COUNT = ra(0x800BB404u), PAD_FRAMES = 0x8000B400u;
 const u32 PADS = ra(0x8004A904u), PAD_STATUS = ra(0x8004A994u), PAD_FLAGS = ra(0x8004A98Cu);   // 16 bytes a pad; a byte a pad
+const u32 MATCH_STEP = ra(0x800BDF98u);   // how many steps of the battle there have been
 const u32 OBJECTS = ra(0x800BB40Cu), OBJECT_COUNT = ra(0x800BE000u), OBJECT_SIZE = 244, SECTIONS = ra(0x800BE004u), RECORDS = 0x8000C000u;
 const u32 BASE = ra(0x801166A0u), BASE_SIZE = 328;
 const u32 HEIGHTS = ra(0x800BB3E4u);   // the ground's vertices: 65 x 65, 8 bytes each, s16 +0 height
@@ -667,14 +667,14 @@ void six_more_land(CPU* c) {
     c->lo = lo;
 }
 
-// ENG 800A5BC0, the level's objects: their count (v0) has been stored; the names of the models (a0 of them, 32 bytes
-// each) and the records follow at s2 + 4. A map has a house and a flag pole for each of its own bases: an added base
+// ENG 800A5BC0, the level's objects: their count has been stored; the names of the models (32 bytes each) and the
+// records follow. A map has a house and a flag pole for each of its own bases: an added base
 // gets copies of them at its own place, after the level's own objects.
-void six_objects(CPU* c) {
+void six_objects(u32 names, u32 models) {
     s_houses = 0; s_resume = 0;
-    s_own_objects = (int)(c->r[2] & 0xFFFF);
+    s_own_objects = (int)mem_read16(OBJECT_COUNT);
     for (int& k : s_home_of) k = -1;
-    const u32 models = c->r[4], names = c->r[18] + 4, recs = names + models * 32;
+    const u32 recs = names + models * 32;
     s_nmoved = 0;
     if (const MapVariant* v = variant(); v && models <= 256)   // the map's own houses and flag poles, in the level's records
         for (int b = 0; b < v->own && b < 4; b++)
@@ -727,6 +727,9 @@ void six_objects(CPU* c) {
     mem_write16(OBJECT_COUNT, (u16)(s_own_objects + n * 2));
 }
 // ENG 800A5CB8 and 800A5DF4, the loop over the records (s2; s3 = its index): the added ones, then on in the level's data
+u32 six_added_scenery(u32 number) {   // where the record of the level's piece of scenery `number` is, 0: in its file
+    return s_houses && (int)number >= s_own_objects ? RECORDS + (number - (u32)s_own_objects) * 20 : 0;
+}
 void six_record(CPU* c) { if (s_houses && (int)c->r[19] == s_own_objects) { s_resume = c->r[18]; c->r[18] = RECORDS; } }
 void six_records_end(CPU* c) { if (s_resume) { c->r[18] = s_resume; s_resume = 0; } }
 // Four Fords: an added house stands on ground made flat under it (5 x 5 vertices, 2048 wide), at the height most of
@@ -1079,7 +1082,7 @@ void six_pads() {
     static u32 was[6];
     if (s_session || s_mixed || !s_match_at || g_dbg_frames > s_match_at + 10) return;   // a session has real pads
     const bool autop = e && (*e == '1' || *e == '2');
-    const u32 n = (u32)(g_dbg_frames / 2);
+    const u32 n = mem_read32(MATCH_STEP);
     for (int i = e && *e == '2' ? 0 : 2; i < humans(); i++) {
         const u32 a = PADS + PAD_OF[i] * 16;
         u32 b = 0;
@@ -1168,40 +1171,6 @@ void six_camera_all(u32 mode) { for (u32 p = 4; p < 6; p++) mem_write8(OPTIONS6 
 // GAME 800EE6E0, ENG 800A2658: the game stops the motors of pads 1 to 4
 void six_motors_off() { for (u32 p = 4; p < 6; p++) { mem_write8(PADS + p * 16 + 12, 0); mem_write8(PADS + p * 16 + 13, 0); } }
 
-// In the battles that no team is out of (all but Death Match) a team left without a unit gets one again (ENG 800A457C):
-// its place is kept. but: a team not to count (0: none).
-u32 kept_places(u32 but) {
-    if (!type_has(battle_trait::NEVER_BEATEN) && !type_has(battle_trait::IS_MISSION)) return 0;
-    u32 k = 0;
-    for (u32 i = 0; i < (u32)teams(); i++) {
-        const u32 at = team_at(i);
-        k += at != but && !team::alive(at);
-    }
-    return k;
-}
-
-// ENG 800779AC brings team a0 up to a1 units: at the start (BOMB-BALL: 3), after a goal, and one when it has none. The
-// game does not look at the pool: with five or six teams the target is cut to the team's share of the places and to
-// the places left (after the kept ones).
-u32 six_fill(CPU* c) {
-    const u32 a_team = c->r[4], want = c->r[5], have = team::alive(a_team), n = (u32)teams();
-    const u32 used = mem_read32(UNITS + 4) + kept_places(a_team), left = used < units_places() ? units_places() - used : 0;
-    u32 to = n ? units_places() / n : want;
-    if (to > want) to = want;
-    if (to > have + left) to = have + left;
-    if (to < want) plog("six: team %u gets %u units, not %u (units %u)\n", place_of_team(a_team), to, want, mem_read32(UNITS + 4));
-    return to;
-}
-// ENG 80064B18: a unit that comes out of an object (a ghost's buddy, ...). Not when no place is left (then the game does
-// what it does when there is no unit to make).
-bool six_full() {
-    static bool was_full = false;   // one log line when it gets full, not one for every call while it is
-    const bool full = mem_read32(UNITS + 4) + kept_places(0) >= units_places();
-    if (full && !was_full) plog("six: no unit out of an object, no place left (frame %u)\n", (unsigned)g_dbg_frames);
-    was_full = full;
-    return full;
-}
-
 // ENG 8006D0B8, the teams of a level: a battle with captives (CAPTURE) adds the level's neutral groups (four) after
 // the teams.
 // With g_six they start at team 6 and the table of teams holds eight, so two of them: six_groups(n) is the number of
@@ -1252,31 +1221,6 @@ bool placed_units_full(u32 type) {
     return true;
 }
 
-// ENG 800713C4, a buddy from a crate: is there room for one more in team t? (If not the game does what it does for a team
-// of four.) With g_six there are places for 24 units (recomp.cpp moves them to SIX_UNITS): six teams of four, or for 48. Every team
-// keeps two places: one with a single buddy can always get another. With GHOSTS in a Death Match a team down to one
-// buddy needs a second place for a moment: its ghost is made while that buddy still has its place (ENG 800605B8), and
-// the buddy it comes back as while the ghost still has its own (ENG 80064D0C). So one more place stays free, but only
-// while some other team has a single buddy: six full teams of four still fit.
-bool six_room(u32 t) {
-    u32 own = 0, places = mem_read32(UNITS + 4) + 1 + kept_places(team_at(t));
-    bool single = false;
-    for (u32 i = 0; i < (u32)teams(); i++) {
-        const u32 at = team_at(i), n = team::alive(at) + (i == t);
-        if (!n) continue;
-        if (i == t) own = n;
-        single |= i != t && n == 1;
-        places += team::lost(at) ? 1 : n < 2 ? 2 - n : 0;
-    }
-    if (single && type_has(battle_trait::GHOSTS) && mem_read32(GHOSTS)) places++;
-    return own <= (u32)g_team_max && places <= units_places();
-}
-u32 team_room(u32 t, u32 have) { return have < (u32)g_team_max && (!g_six || six_room(t)); }
-// GAME 800E118C: a new unit. The game does not look whether there is a place left.
-void six_unit() {
-    if (mem_read32(UNITS + 4) >= units_places()) plog("six: no place for another unit (frame %u)\n", (unsigned)g_dbg_frames);
-}
-
 // test harness, TB_SIX_BUDDIES=n: every n steps the next team's leader opens a crate with a buddy in it
 const u32 s_buddies = [] { const char* e = getenv("TB_SIX_BUDDIES"); return e ? (u32)atoi(e) : 0u; }();
 static void buddies(CPU* c) {
@@ -1305,7 +1249,7 @@ static void buddies(CPU* c) {
 const u32 s_kill = [] { const char* e = getenv("TB_SIX_KILL"); return e ? (u32)atoi(e) : 0u; }();
 static void kill() {
     static u32 was;
-    const u32 now = mem_read32(ra(0x800BDF98u));
+    const u32 now = mem_read32(MATCH_STEP);
     if (now == was || now % s_kill) return;
     was = now;
     const u32 t = now / s_kill % 3u, a_team = team_at(t), n = team::alive(a_team);

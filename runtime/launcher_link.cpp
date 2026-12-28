@@ -7,9 +7,9 @@
 // State line: "TBROOM 1 stage=N host=0|1 quick=0|1 code=ABCDE count=N me=N slots=N percent=N start=0|1
 // playing=0|1 slot=a,b,c,d,e,f ping=a,b,c,d,e,f names=a,b,c,d,e,f regs=a,b,c,d,e,f error=text" (error last: the rest of the line;
 // names: each player's nickname in hex, empty when it chose none; regs: 1 a registered player).
-// The battles, once the menus have them (every 2 s): "TBMAPS 1 map:type/most,type/most;map:..." (BATTLE SELECT's maps:
+// The battles (every 2 s; battle_list.cpp): "TBMAPS 1 map:type/most,type/most;map:..." (BATTLE SELECT's maps:
 // each record's battle type as the records hold it and the most players) and "TBTEXT 1 limits=a|b|.. toys=a|b|.."
-// (the rows' words in the game's text, its language; seconds=: what the limits stand for, points=: the score that POINTS
+// (the rows' words in the game's text, in English; seconds=: what the limits stand for, points=: the score that POINTS
 // stands for in each battle type), and what the toys are ("TBTOYS", "TBNAMES": cdrom.cpp cd_toys_lines). The host's launcher answers with "battle TYPE MAP LIMIT TOYS"
 // (netplay_set_battle: it comes with START) or "battle off", and "rules RADAR STATS REFEREE" (netplay_set_rules: the
 // host's rules for the match, MatchRules; REFEREE 1: the match server as input referee). When a session ends: "TBBYE 1 why".
@@ -42,8 +42,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include "battle_list.h"
 #include "psx.h"
-#include "region.h"
 #include "platform_common.h"
 #include "settings.h"
 #include "tbmap.h"
@@ -78,101 +78,21 @@ std::string s_last;          // the state line sent last
 long long s_sent_ms = 0;
 long long s_maps_ms = 0;     // the battles were sent then
 
-const u32 MAP_FILE = ra(0x800CDBB4u); // -> BATTLE SELECT's maps (six.cpp six_menu_maps): +4 per map a u16 count and
-                                      // a u16 first record; records of 4 bytes (most players, battle type, u16 level)
-const u32 STRINGS = ra(0x80046B14u);  // -> the game's text, by byte offset (online_menu.cpp)
-const u32 TXT_LIMITS = 640, TXT_TOYS = 660; // the limits (5) and the toys (25), 4 bytes apart
-const u32 POINTS = ra(0x800CF6D0u);   // BATTLE SELECT's scores to reach: three u16 a battle type, POINTS being the first
-// what BATTLE SELECT's START sets for the time limits (MNU 800CBAB0: 7500, 15000 and 22500 ticks, 25 a second); 0: none
-const int LIMIT_SECONDS[5] = {0, 300, 600, 900, 0};
-const int MAPS_MOST = 48;             // the game's 46 and the port's two extra maps (cdrom.cpp)
-
-std::string game_word(u32 off) {
-    const u32 t = mem_read32(STRINGS);
-    if ((t & RAM_MASK) == 0 || (t & RAM_MASK) >= RAM_BYTES - 0x1000) return "";
-    const u32 a = mem_read32(t + off) & RAM_MASK;
-    std::string s;
-    for (u32 i = 0; a && i < 24; i++) {
-        const u8 ch = g_ram[(a + i) & RAM_MASK];
-        if (!ch) break;
-        if (ch == ' ' || ch == '\n') s += '_';                     // a space, or the line break of a two-line word
-        else if (ch >= 32 && ch < 127 && ch != '|') s += (char)ch; // the rest (control bytes, accents) left out
-    }
-    return s;
-}
-
-// BATTLE SELECT's maps and the rows' words, if the menus have them in memory
-std::string maps_lines() {
-    const u32 a = mem_read32(MAP_FILE) & RAM_MASK;
-    if (!a || a >= RAM_BYTES - 0x1000) return "";
-    const u32 t = 0x80000000u | a;
-    std::string m = "TBMAPS 1 ";
-    for (int k = 0; k < MAPS_MOST; k++) {
-        const u32 n = mem_read16(t + 4 + 4 * k), first = mem_read16(t + 6 + 4 * k);
-        if (n == 0 || n > 8 || (a + (first + n) * 4) >= RAM_BYTES - 0x1000) continue;
-        std::string recs;
-        for (u32 r = 0; r < n; r++) {
-            const u32 at = t + (first + r) * 4;
-            recs += (recs.empty() ? "" : ",") + std::to_string(mem_read8(at + 1)) + "/" + std::to_string(mem_read8(at));
-        }
-        m += std::to_string(k) + ":" + recs + ";";
-    }
-    // the custom levels (cdrom.cpp): their base map's records of the types they offer, and their names
-    std::string names = "TBPACKS 1 ", buddies = "TBBUDDIES 1 ", armed = "TBARMED 1 ";   // the last: those with weapons of their own; the second: map:most, those that say how many a team can have
-    for (u32 f = cd_session_pack_file();; f++) {
-        u32 base, modes;
-        std::string name;
-        if (!cd_pack_info(f, base, modes, name) || f >= 64) break;
-        const u32 at_map = extra_rec(f);   // its own battles (format 2), or its base map's
-        (void)base;
-        const u32 n = mem_read16(t + 4 + 4 * at_map), first = mem_read16(t + 6 + 4 * at_map);
-        if (n == 0 || n > 8 || (a + (first + n) * 4) >= RAM_BYTES - 0x1000) continue;
-        std::string recs;
-        for (u32 r = 0; r < n; r++) {
-            const u32 at = t + (first + r) * 4, type = mem_read8(at + 1);
-            if (modes && !(modes & tbmap::mode_of_record(type))) continue;
-            recs += (recs.empty() ? "" : ",") + std::to_string(type) + "/" + std::to_string(mem_read8(at));
-        }
-        if (recs.empty()) continue;
-        m += std::to_string(f) + ":" + recs + ";";
-        std::string w;
-        for (char ch : name) w += ch == ' ' || ch == '|' || ch == '/' || ch == '\n' ? '_' : ch;
-        names += std::to_string(f) + "=" + w + "/" + cd_pack_id(f) + "|";   // the id: the map picker's picture
-        if (cd_pack_weapons(cd_pack_hash(f))) armed += (armed.back() == ' ' ? "" : ",") + std::to_string(f);
-        if (const int most = cd_pack_team_max(f)) buddies += std::to_string(f) + ":" + std::to_string(most) + ";";
-    }
-    std::string w = "TBTEXT 1 limits=";
-    for (int i = 0; i < 5; i++) w += (i ? "|" : "") + game_word(TXT_LIMITS + 4 * i);
-    w += " toys=";
-    for (int i = 0; i < 25; i++) w += (i ? "|" : "") + game_word(TXT_TOYS + 4 * i);
-    w += " seconds=";
-    for (int i = 0; i < 5; i++) w += (i ? "|" : "") + std::to_string(LIMIT_SECONDS[i]);
-    w += " points=";
-    for (int i = 0; i < 4; i++) w += (i ? "|" : "") + std::to_string(mem_read16(POINTS + 6 * i));
-    return m + "\n" + w + "\n" + names + "\n" + buddies + "\n" + armed + "\n" + cd_toys_lines();
-}
-
 } // namespace
 
 // netplay.cpp, at the host's START: does the battle from the launcher fit the room's players as they are now (someone
 // may have come in after the launcher last sent it) and its computer teams (players: all of them)? The rule of the
 // launcher's map list (app.cpp map_fits): a record of the battle type for at least that many (exactly that many for the
-// Bomb Ball maps). A record's most players are the map's bases. No maps in memory: nothing to check against, it goes as
-// picked.
+// Bomb Ball maps). A record's most players are the map's bases. A map whose battles are not known goes as picked.
 bool launcher_battle_fits(const BattleSetup& b, int players) {
     if (!b.on || b.type >= tbmap::BATTLE_TYPE_COUNT) return true;
-    const u32 a = mem_read32(MAP_FILE) & RAM_MASK;
-    if (!a || a >= RAM_BYTES - 0x1000) return true;
-    const u32 t = 0x80000000u | a, file = extra_rec(b.map), n = mem_read16(t + 4 + 4 * file), first = mem_read16(t + 6 + 4 * file);
-    if (n == 0 || n > 8 || (a + (first + n) * 4) >= RAM_BYTES - 0x1000) return true; // not the table (yet): as picked
-    const int type = (int)tbmap::BATTLE_TYPES[b.type].record;
+    const std::vector<BattleOffered> battles = battles_offered(b.map);
     const bool exact = b.map == 34 || b.map == 42 || b.map == 43 || b.map == 44;
-    for (u32 r = 0; r < n; r++) {
-        const u32 at = t + (first + r) * 4;
-        const int most = mem_read8(at), rt = (int)extra_type(b.map, mem_read8(at + 1));
-        if (rt == type && (exact ? most == players : most >= players)) return true;
-    }
-    return false;
+    const auto fits = [&](const BattleOffered& battle) {
+        const int most = (int)battle.most_teams;
+        return battle.record == tbmap::BATTLE_TYPES[b.type].record && (exact ? most == players : most >= players);
+    };
+    return battles.empty() || std::any_of(battles.begin(), battles.end(), fits);
 }
 
 namespace {
@@ -358,6 +278,12 @@ void launcher_link_input() {
 }
 
 bool launcher_solo() { return s_solo; }
+void launcher_solo_over() {
+    if (s_solo_state != 2) return;
+    plog("launcher: the solo battle is over: back to the launcher\n");
+    platform_request_quit();
+    s_solo_state = 3;
+}
 // one player: the battle goes on under the menu, as online; more: the game waits for everyone (online_pause.cpp)
 bool launcher_solo_battle() { return s_solo && s_solo_state == 2 && g_quick.players == 1; }
 // Before the battle the game waits unseen on HOME: nobody moves its menus from there, whoever tries a controller
@@ -393,11 +319,7 @@ void launcher_link_tick() {
             s_background = false;
             plog("launcher: the solo battle begins: the window shows\n");
             platform_show_window();
-        } else if (s_solo_state == 2 && !battle && rec_loaded_overlays().find("MNU") != std::string::npos) {
-            plog("launcher: the solo battle is over: back to the launcher\n");
-            platform_request_quit();
-            s_solo_state = 3;
-        }
+        } else if (!battle && rec_loaded_overlays().find("MNU") != std::string::npos) launcher_solo_over();
     }
     // between battles (the launcher's sessions only): the window goes, the launcher shows the room
     if (s_sock != NO_SOCK && !s_background && s_seen_battle && netplay_active() && netplay_battle().on && !game &&
@@ -420,7 +342,7 @@ void launcher_link_tick() {
     const long long t = now_ms();
     if (!netplay_active() && t - s_maps_ms >= 2000) { // the battles, for the launcher's choice
         s_maps_ms = t;
-        const std::string ml = maps_lines();
+        const std::string ml = battle_list_lines() + "\n" + cd_toys_lines();
         for (size_t at = 0; at < ml.size();) { // one datagram a line: TBMAPS, TBTEXT, TBPACKS, TBBUDDIES, TBARMED, TBTOYS, TBNAMES
             size_t nl = ml.find('\n', at);
             if (nl == std::string::npos) nl = ml.size();

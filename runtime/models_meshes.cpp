@@ -8,7 +8,7 @@ namespace models {
 namespace {
 
 const u32 ROOM_LEFT = ra(0x8004949Cu);             // how much memory is free, in bytes
-const u32 READS_SCENERY = ra(0x800BD970u);         // not 0: what is read now are the models of the scenery
+const u32 WITH_EVERY_MESH = ra(0x800BD970u);       // not 0: what is read now are the models of the scenery (ground_level.cpp)
 const u32 MATCH_SETUP = ra(0x8004B394u);           // namespace setup
 const u32 NAME_OF_MEMORY = ra(0x80053F40u);
 
@@ -72,8 +72,8 @@ struct PicturePlace { u16 palette = 0, page = 0; u32 x = 0, y = 0; };
 PicturePlace place_of(u32 picture, u32 palette) {
     constexpr u32 X_IN_PAGE = 0x3F;
     if (!picture) return {};
-    const u32 depth = named_picture::flags(picture) & named_picture::DEPTH, x = named_picture::x(picture);
-    PicturePlace place{palette ? colour_table::code(palette) : (u16)0, named_picture::page(picture), x, named_picture::y(picture)};
+    const u32 depth = named_picture::flags(picture) & named_picture::DEPTH, x = (u16)named_picture::x(picture);
+    PicturePlace place{palette ? colour_table::code(palette) : (u16)0, named_picture::page(picture), x, (u8)named_picture::y(picture)};
     if (depth == named_picture::COLOURS_16) place.x = (x & X_IN_PAGE) * 4;
     else if (depth == named_picture::COLOURS_256) place.x = (x & X_IN_PAGE) * 2;
     else if (depth == named_picture::COLOURS_ALL) place.x = x & X_IN_PAGE;
@@ -164,7 +164,7 @@ struct Kept { u32 first, last; };
 Kept kept_of(u32 count) {
     constexpr u32 VIEWS_WITH_THE_FINEST = 2;       // with more views each is so small that the second one will do
     Kept kept{0, 1};
-    if (!mem_read32(READS_SCENERY)) kept.first = kept.last = setup::views(MATCH_SETUP) <= VIEWS_WITH_THE_FINEST ? 0 : 1;
+    if (!mem_read32(WITH_EVERY_MESH)) kept.first = kept.last = setup::views(MATCH_SETUP) <= VIEWS_WITH_THE_FINEST ? 0 : 1;
     return {std::min(kept.first, count - 1), std::min(kept.last, count - 1)};
 }
 

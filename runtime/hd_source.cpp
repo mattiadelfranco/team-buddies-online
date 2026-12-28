@@ -18,6 +18,8 @@
 #include "hd_scene.h"
 #include "hd_world.h"
 #include "region.h"
+#include "scene.h"
+#include "scene_check.h"
 #include "vehicle_set.h"
 #include <algorithm>
 #include <array>
@@ -114,17 +116,32 @@ void grow(Box& b, u32 addr) { // by the polygons of a packet
 
 struct Hold { size_t first, until; u32 last; Box box; int obj; }; // a model that waits: from and to where, its last packet
 std::vector<Hold> s_holds;
-// A model the game draws see-through as a whole (who is hidden, their vehicle): every face half and half with what is behind it
+// How a packet's first polygon goes over what is behind it
+enum class Over { NO_POLYGON, SOLID, HALF_AND_HALF, ADDS_OR_TAKES };
+Over polygon_over(u32 addr) {
+    constexpr u32 SETTINGS = 0xE1, BLEND = 5, BLEND_MASK = 3;      // the first of the settings, the page: how what is see-through blends, 0 half and half
+    constexpr u32 SEE_THROUGH = 2, TEXTURED = 4, GOURAUD = 0x10;   // a polygon's command
+    const u32 words = mem_read32(0x80000000u | addr) >> 24;
+    auto word = [&](u32 i) { return mem_read32(0x80000000u | (addr + 4 + i * 4)); };
+    u32 first = 0, page = 0;
+    while (first < words && word(first) >> 24 >= SETTINGS) { // a face without a picture has its page before it
+        if (word(first) >> 24 == SETTINGS) page = word(first);
+        first++;
+    }
+    const u32 cmd = first < words ? word(first) >> 24 : 0;
+    if ((cmd & 0xE0) != 0x20) return Over::NO_POLYGON;
+    if (!(cmd & SEE_THROUGH)) return Over::SOLID;
+    if (cmd & TEXTURED) page = word(first + 4 + (cmd & GOURAUD ? 1 : 0)) >> 16; // beside the second corner's place in the picture
+    return page >> BLEND & BLEND_MASK ? Over::ADDS_OR_TAKES : Over::HALF_AND_HALF;
+}
+// A model the game draws see-through as a whole (who is hidden, their vehicle): no face is solid, and some are half and half with what
+// is behind them. Not all need be: a face keeps the way of blending its own picture came with. A glow has none that is.
 bool see_through(const std::vector<u32>& packets) {
     bool some = false;
     for (u32 addr : packets) {
-        const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
-        if (!cnt) continue;
-        const u32 cmd = mem_read32(0x80000000u | (addr + 4)) >> 24;
-        if ((cmd & 0xE0) != 0x20) continue;
-        if (!(cmd & 2)) return false;
-        if (cmd & 4 && mem_read32(0x80000000u | (addr + 4 + (3 + (cmd >> 4 & 1) + 1) * 4)) >> 21 & 3) return false; // it adds, or takes away
-        some = true;
+        const Over over = polygon_over(addr);
+        if (over == Over::SOLID) return false;
+        some = some || over == Over::HALF_AND_HALF;
     }
     return some;
 }
@@ -254,47 +271,33 @@ static void forget_old() {
     u = {at, at};
 }
 
-// The game's camera for the view: the matrix its routines load next (scratchpad), the screen's middle and distance in the
-// GTE. As rtp() of gte.cpp computes with it, before anything is rounded.
-static HdView& read_camera() {
-    const u32 at = 0x1F800384u;
-    double rot[3][4];
-    for (int r = 0; r < 3; r++) {
-        for (int c = 0; c < 3; c++) rot[r][c] = (s16)mem_read16(at + (u32)(r * 3 + c) * 2) / 4096.0;
-        rot[r][3] = pgxp_word(at + 20 + (u32)r * 4);
-    }
-    const double h = gte_read_ctrl(26) & 0xFFFF, mid[2] = {(s32)gte_read_ctrl(24) / 65536.0, (s32)gte_read_ctrl(25) / 65536.0};
-    const double wide = g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.0 : 1;
+// The view being drawn keeps its camera for as long as its list may be drawn
+static HdView& note_camera(u32 part_of_screen) {
     while (s_cameras.size() > 16) s_cameras.erase(s_cameras.begin());
-    HdView& v = s_cameras[s_views];
-    for (int k = 0; k < 2; k++) v.middle[k] = mid[k];
-    v.reach = h;
-    v.wide = wide;
-    for (int c = 0; c < 4; c++) {
-        v.m[0][c] = (rot[0][c] * h * wide + rot[2][c] * mid[0]) / 4096;
-        v.m[1][c] = (rot[1][c] * h + rot[2][c] * mid[1]) / 4096;
-        v.m[2][c] = rot[2][c] / 4096;
-    }
-    return v;
+    HdView& view = s_cameras[s_views];
+    static_cast<SceneCamera&>(view) = scene::camera_of(part_of_screen);
+    return view;
 }
 
 static bool s_park_now;
 bool hd_src_park_now() { return s_park_now; }
-void hd_src_view() {
+void hd_src_view(u32 part_of_screen, u32 view) {
     s_view = hd_on();
     s_park_now = false;
     if (s_view) forget_old();
     hd_fx_view(true);
     s_views++;
-    if (s_view) read_camera();
+    if (s_view) note_camera(part_of_screen);
     s_obj = s_depth = 0;
     hd_buddy_unit(0);
     if (s_view) hd_left_view_begins();
+    if (s_view) scene_check_view_begins(part_of_screen, view);
 }
 
 int hd_src_views() { return s_views; }
 void hd_src_view_end(CPU*) {
     hd_left_view_ends();
+    scene_check_view_ends();
     if (s_view) s_used[mem_read32(DRAW_BUF)].hi = prim_pos();
     s_view = false;
     hd_fx_view(false);
@@ -306,6 +309,7 @@ void hd_src_square(u32 entry, u32 packet) {
     if (n >= (u32)(hd_side() * hd_side())) return;
     const u32 cut = mem_read16(entry + 10), at = packet & RAM_MASK;
     const u8 way = (cut >> 1) & 1;
+    scene_check_square(n, cut & 1, way);
     if (!(cut & 1)) { s_built[at] = {(s16)n, way, 0, s_views}; return; }
     static u32 s_last_at, s_last_n; // the first triangle, until its second comes right after it
     const bool second = s_last_n == n + 1 && at == s_last_at + GT3;
@@ -440,6 +444,7 @@ static void note_paint(u32 object) {
 
 void hd_src_object(u32 object) {
     if (!s_view) return;
+    scene_check_object(object);
     s_depth = 0;
     s_obj_at = object;
     s_obj = object ? s_next_obj = s_next_obj % 0x7FFF + 1 : 0;
@@ -459,6 +464,8 @@ void hd_src_object(u32 object) {
         s_trees[object] = tree_of(object, s_thing);
     else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.size = 0; }
 }
+
+void hd_src_objects_end(CPU*) { scene_check_object(0); }
 
 void hd_src_part() {
     hd_fx_item_part();
@@ -493,6 +500,7 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
         s_look = s_thing == THING_PLANT ? ((c->r[4] ^ s_stump_mesh) & 0x1FFFFFFF ? LOOK_NONE : LOOK_STUMP) : s_thing == THING_ROCK ? LOOK_ROCK : s_thing == THING_SNOW_ROCK ? LOOK_SNOW_ROCK : s_thing == THING_STUMP ? LOOK_STUMP : ((c->r[4] ^ s_trunk_mesh) & 0x1FFFFFFF) ? LOOK_CROWN : LOOK_TRUNK;
     }
     hd_left_mesh(c->r[4], s_obj_at);
+    scene_check_mesh();
     if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
 
 void hd_src_rim() {
@@ -516,7 +524,8 @@ static void far_begins() {
 void hd_src_sky() { // the game's sky of shaded cells: on a map that keeps it, its colours are noted and the port draws them
     if (s_park) { // the story map has nothing else behind it
         if (!s_view) return;
-        HdView& view = read_camera();
+        const u32 PART_OF_STORY_MAP = ra(0x800CE93Cu); // -> the part of the screen it has (view_picture)
+        HdView& view = note_camera(mem_read32(PART_OF_STORY_MAP));
         view.backdrop = view.islands = true;
         s_far_open = prim_pos();
         return;
@@ -648,7 +657,10 @@ void hd_src_list(u32 addr) {
         }
     for (auto m = faces.begin(); m != faces.end();) { // else the see-through ones do not count
         std::vector<Drawn>& f = m->second;
-        if (!s_veiled.count(m->first)) f.erase(std::remove_if(f.begin(), f.end(), [](const Drawn& d) { return mem_read32(0x80000000u | (d.addr + 4)) >> 24 & 2; }), f.end());
+        const bool buddys_part = hd_model_group(m->first) && hd_model_arm(m->first) == HdArm::NO;
+        if (buddys_part) { // it is the port's as a whole: the disc has one heel of a Stealth Buddy see-through while the rest is solid
+            for (const Drawn& d : f) s_list[d.addr].veil = true; // drawn as if solid
+        } else if (!s_veiled.count(m->first)) f.erase(std::remove_if(f.begin(), f.end(), [](const Drawn& d) { return mem_read32(0x80000000u | (d.addr + 4)) >> 24 & 2; }), f.end());
         m = f.empty() ? faces.erase(m) : std::next(m);
     }
     // the port's drawing goes where the model's last face went; a weapon's, which lies between a head and a hand, in the middle

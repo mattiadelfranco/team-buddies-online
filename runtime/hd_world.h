@@ -1,6 +1,7 @@
 // hd_world.h - trial of the HD look (TB_HD): ground drawn as shapes, ink around the models (hd_source.cpp, hd_ground.cpp)
 #pragma once
 #include "psx.h"
+#include "scene_camera.h"
 #include <functional>
 #include <string>
 #include <utility>
@@ -93,14 +94,12 @@ const std::vector<HdArmDot>& hd_arm_dots(int which); // spread over all its face
 
 // hd_back.cpp: what lies beyond the map's rim, in place of the game's own
 struct HdStanding { int model; double m[3][4]; }; // one of the level's own HD models (hd_scene.h), and where: from its own axes to the game's units
-struct HdView {
-    double m[3][4];                            // the game's camera: rows x * w, y * w, w; columns x, y, z in the game's units, 1
+struct HdView : SceneCamera {
     bool backdrop = false;                     // what lies beyond the rim is drawn by the port
     bool own = false;                          // no backdrop of ours: the game's own sky, `sky` in 8 x 8 cells of that size, 0: it draws none
     int cell[2] = {};
     u32 sky[81] = {};
     bool islands = false;                      // the story map's: its sky (hd_sky.cpp)
-    double middle[2] = {}, reach = 0, wide = 1; // the picture's middle, how far before the camera it lies, how much wider than the game's own
     std::vector<HdStanding> standing;          // the level's own HD models, in place of objects the game draws in this view
     bool strip = false;                        // only the bushes below the rim, where the game draws its strip: over the ground's far side
 };

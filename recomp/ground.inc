@@ -23,4 +23,12 @@
     GROUND(0x800B1190u, matrix_of_angles_y_last),
     GROUND(0x800B130Cu, stretch_matrix),
     GROUND(0x800B13D4u, take_away_along),
+    // a level is loaded (ground_level.cpp, ground_load.cpp, ground_shape.cpp)
+    GROUND(0x800A7CECu, read_level),
+    GROUND(0x800A7FBCu, read_terrain),
+    GROUND(0x800A8AB0u, read_kinds),
+    GROUND(0x800AA4B0u, measure_blocks),
+    GROUND(0x800A96A0u, fold_squares),
+    GROUND(0x800A99B4u, direct_squares),
+    GROUND(0x800A8BE0u, light_corners),
 #undef GROUND

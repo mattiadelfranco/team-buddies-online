@@ -15,7 +15,7 @@ constexpr u32 whole_address(u32 pointer) { return 0x80000000u | pointer; }
 constexpr u32 LIBRARIES_END = ra(0x80038F80u), RANDOM_SEED = ra(0x80013EE0u);
 
 constexpr Range MACHINE[] = {
-    {0x80000000u, SIX_UNITS},                        // the console's kernel. Six teams have their units and more after it
+    {0x80000000u, 0x8000A000u},                      // the console's kernel. Six teams have their bases and more after it (six.cpp)
     {0x8000D000u, RANDOM_SEED},                      // the stack of the interrupts (bios.cpp), and from 80010000 the libraries
     {RANDOM_SEED + 4, LIBRARIES_END},
     {ra(0x80043CFCu), ra(0x80043D10u)},              // which of the two pictures is being made, and where its commands begin
