@@ -377,46 +377,19 @@ void add_lump(Shapes& shapes, const Lump& lump, Rgb colour) {
 
 // ---------------------------------------------------------------- solids
 namespace {
-
-// Where a solid stands: its own axes in the world, which is seen in a mirror, up for down, so the third is not x cross y but its opposite
-struct Pose { V3 at; float size; V3 x, y, z; };
-
-// In the order in which nothing of it covers what is nearer (hd_solid.h), for it hides nothing by its depth
-void add_solid(Shapes& shapes, const hd::Solid& solid, const Pose& pose) {
-    const auto turned = [&](V3 of) { return pose.x * of.x + pose.y * of.y + pose.z * of.z; };
-    const auto world = [&](V3 of) { return pose.at + turned(of) * pose.size; };
-    const V3 from = (shapes.watcher.eye - pose.at) * (1 / pose.size), eye = {dot(from, pose.x), dot(from, pose.y), dot(from, pose.z)};
-    const float line = shapes.watcher.lines(pose.at, hd_ink()) / pose.size;
-    for (const hd::Hull& hull : solid.hulls)       // the line around all of it: the far side, grown
-        for (size_t i = 0; i < hull.t.size(); i++) {
-            const auto grown = [&](int corner) { return hull.p[(size_t)corner] + hull.out[(size_t)corner] * line; };
-            const auto& [a, b, c] = hull.t[i];
-            if (dot(hull.face[i], eye - grown(a)) < 0) shapes.add(world(grown(a)), world(grown(b)), world(grown(c)), INK);
-        }
-    std::vector<int> order;
-    solid.order(eye, order);
-    for (const int number : order) {
-        const hd::Tri& face = solid.t[(size_t)number];
-        if ((dot(face.face, eye - face.p[0]) > 0) == face.ink) continue;
-        const hd::Part& part = solid.parts[(size_t)face.part];
-        const auto lit = [&](int corner) {         // as the graphics card lights the models (vs_solid, gpu.hlsl)
-            const float light = smooth(0, 1, (dot(unit(turned(face.n[corner])), LIGHT) + 0.35f) / 1.2f);
-            return face.ink ? INK : bright(part.c, lin(part.low, 1.03f, light));
-        };
-        shapes.add(world(face.p[0]), lit(0), world(face.p[1]), lit(1), world(face.p[2]), lit(2));
-    }
+// Its own axes in the world, which is seen in a mirror, up for down: so the third is not x cross y but its opposite
+void add_solid(Shapes& shapes, hd::Power which, V3 at, float size, V3 x, V3 y, V3 z) {
+    shapes.solids.push_back({{{{x.x * size, y.x * size, z.x * size, at.x}, {-x.y * size, -y.y * size, -z.y * size, -at.y}, {x.z * size, y.z * size, z.z * size, at.z}}}, which});
 }
-
 } // namespace
 
 void add_power_up(Shapes& shapes, hd::Power which, V3 at, float size, V3 facing) {
     const V3 ahead = unit({facing.x, 0, facing.z});
-    add_solid(shapes, hd::power_up(which), {at, size, {-ahead.z, 0, ahead.x}, {0, 1, 0}, ahead});
+    add_solid(shapes, which, at, size, {-ahead.z, 0, ahead.x}, {0, 1, 0}, ahead);
 }
-
 void add_solid_along(Shapes& shapes, hd::Power which, V3 at, float size, V3 up) {
     const V3 across = unit(cross(up, std::fabs(up.y) < .95f ? V3{0, 1, 0} : V3{1, 0, 0}));
-    add_solid(shapes, hd::power_up(which), {at, size, across, up, cross(up, across)});
+    add_solid(shapes, which, at, size, across, up, cross(up, across));
 }
 
 } // namespace effect_shapes

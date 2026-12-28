@@ -72,6 +72,8 @@ public:
     void add_soft(const std::vector<SoftCorner>& corners);
 
     std::vector<scene::Triangles> all;                 // drawn one after the other
+    struct Solid { scene::Place place; hd::Power which; };
+    std::vector<Solid> solids;                         // drawn before them; they hide what is behind them
 };
 
 // A net of soft corners, row by row, as triangles

@@ -267,30 +267,10 @@ struct Pose {
     V3 to(V3 a) const { return p + out(a) * k; }
     V3 from(V3 w) const { const V3 a = (w - p) * (1 / k); return {dot(a, x), dot(a, y), dot(a, z)}; }
 };
-struct Kept { HdSolid solid; std::vector<std::vector<u16>> lines; }; // for the graphics card: three corners for each of its triangles, then its hulls'
-const Kept& kept(const Solid& s) {
-    static std::map<const Solid*, Kept> all;
-    Kept& k = all[&s];
-    if (k.solid.made) return k;
-    auto put = [&](V3 p, V3 n, V3 out, Rgb c, float low, int kind) {
-        k.solid.points.push_back(solid_point({p.x, p.y, p.z}, {n.x, n.y, n.z}, {out.x, out.y, out.z}, {(u8)(c.r + .5f), (u8)(c.g + .5f), (u8)(c.b + .5f)}, low, kind));
-    };
-    const Rgb ink = {13, 13, 14};
-    for (const Tri& t : s.t) for (int c = 0; c < 3; c++) put(t.p[c], unit(t.n[c]), {0, 0, 0}, t.ink ? ink : s.parts[(size_t)t.part].c, t.ink ? 1 : s.parts[(size_t)t.part].low, t.ink ? SOLID_OWN | SOLID_DARK : SOLID_OWN);
-    for (const Hull& h : s.hulls) {
-        const size_t from = k.solid.points.size();
-        for (size_t i = 0; i < h.p.size(); i++) put(h.p[i], {0, 0, 0}, h.out[i], ink, 0, SOLID_INK);
-        k.lines.emplace_back();
-        for (const auto& t : h.t) for (int c : t) k.lines.back().push_back((u16)(from + (size_t)c));
-    }
-    k.solid.done();
-    return k;
-}
 std::deque<HdShown> s_solids; // of the parts
 void solid(const View& v, const Solid& s, const Pose& at) {
     const V3 eye = at.from(v.eye);
     const float w = v.line(at.p, hd_ink()) / at.k;
-    const Kept& k = kept(s);
     HdBodySeen seen = {};
     const V3 axes[3] = {at.x, at.y, at.z};
     for (int r = 0; r < 3; r++) {
@@ -304,25 +284,10 @@ void solid(const View& v, const Solid& s, const Pose& at) {
     }
     seen.screen[0] = v.ox; seen.screen[1] = v.oy; seen.screen[2] = v.h; seen.screen[3] = v.wide;
     seen.row[3] = w;
-    if (!hd_solid_ahead(k.solid, seen)) return;
+    HdShown shown;
+    if (!solid_show(s, seen, eye, shown)) return;
     part(0);
-    s_solids.emplace_back();
-    HdShown& o = s_solids.back();
-    o.seen.push_back(seen);
-    o.begin(&k.solid, 0);
-    for (size_t j = 0; j < s.hulls.size(); j++) { // the line around all of it
-        const Hull& h = s.hulls[j];
-        for (size_t i = 0; i < h.t.size(); i++)
-            if (dot(h.face[i], eye - h.p[(size_t)h.t[i][0]] - h.out[(size_t)h.t[i][0]] * w) < 0) o.order.insert(o.order.end(), &k.lines[j][i * 3], &k.lines[j][i * 3] + 3);
-    }
-    static std::vector<int> order;
-    order.clear();
-    s.order(eye, order);
-    for (int i : order) {
-        const Tri& t = s.t[(size_t)i];
-        if ((dot(t.face, eye - t.p[0]) > 0) != t.ink) for (int c = 0; c < 3; c++) o.order.push_back((u16)(i * 3 + c));
-    }
-    o.end();
+    s_solids.push_back(std::move(shown));
     s_parts.back().n = 1; // so that part() keeps it
     s_parts.back().solid = (int)s_solids.size() - 1;
     s_parts.push_back({(int)s_out.size(), 0, 0, 1, false});

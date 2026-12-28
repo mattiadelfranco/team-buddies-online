@@ -1,5 +1,6 @@
 // scene_drawing.cpp - draws what was gathered of a view (scene_drawing.h)
 #include "scene_drawing.h"
+#include "hd_solid.h"
 #include "hd_textured.h"
 #include "hd_world.h"
 #include <algorithm>
@@ -67,6 +68,8 @@ bool camera_place(const HdBodySeen& seen, double (&place)[AXES]) {
     }
     return true;
 }
+
+double length_of(const Place& place, u32 axis) { return std::hypot(place.m[0][axis], place.m[1][axis], place.m[2][axis]); }
 
 u32 number_of(const Who& who) { return who.at ? who.at ^ (who.part + 1) << 2 : 0; }
 
@@ -245,6 +248,27 @@ void Drawing::show_port_models(float ox, float oy, const GpuDrawState& state) co
     }
 }
 
+void Drawing::show_power_ups(float ox, float oy, const GpuDrawState& state) const {
+    const Eye eye = eye_of(camera_);
+    const double* down = eye.m[1];
+    const double down_length = std::sqrt(down[0] * down[0] + down[1] * down[1] + down[2] * down[2]);
+    static HdShown shown;                        // kept for its memory only
+    for (const PowerUp& one : power_ups_) {
+        HdBodySeen seen = seen_by(eye, camera_, one.place);
+        double from[AXES];
+        if (!camera_place(seen, from)) continue;
+        // Their line is as wide as those drawn on the picture, whose lines the camera squeezes
+        const float line = hd_ink() * (float)gpu_display().h / 240;
+        const double wide = line * std::max(seen.m[2][MOVE], NEAREST) / (camera_.reach * down_length), size = length_of(one.place, 0);
+        seen.row[3] = (float)(wide / size);
+        shown.clear();
+        if (!hd::solid_show(hd::power_up(one.which), seen, {(float)from[0], (float)from[1], (float)from[2]}, shown)) continue;
+        shown.who = number_of(one.who);
+        g_renderer->hd_shown(shown, ox, oy, state);
+        if (g_interp_on) interp_rec_shown(shown, ox, oy, state);
+    }
+}
+
 void Drawing::show_triangles(const Triangles& triangles, float ox, float oy, const GpuDrawState& state) const {
     static std::vector<HdVertex> shown;          // kept for its memory only
     shown.clear();
@@ -305,6 +329,7 @@ void Drawing::show(float ox, float oy, const GpuDrawState& state) const {
     deep.hd_thing = 0;                           // each is a thing of its own
     show_solids(ox, oy, deep);
     show_port_models(ox, oy, deep);
+    show_power_ups(ox, oy, deep);
     for (const Pictured& one : solid_pictured_) show_pictured(one, ox, oy, deep);
     deep.hd_deep = DEEP_SEEN;
     std::vector<const Loose*> far_first;

@@ -8,6 +8,7 @@
 #include "effects.h"
 #include "hd_paint.h"
 #include "marks.h"
+#include "scene_named_picture.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -52,6 +53,7 @@ private:
     template <class Draw> void add(u32 record, V3 middle, const Draw& draw, u32 first_part = 0) {
         Shapes shapes(watcher_);
         draw(shapes);
+        for (const Shapes::Solid& solid : shapes.solids) drawing_.power_up({record, first_part++}, solid.place, solid.which);
         for (Triangles& triangles : shapes.all)
             if (!triangles.corners.empty()) drawing_.see_through({record, first_part++}, {middle.x, -middle.y, middle.z}, std::move(triangles));
     }
@@ -136,7 +138,6 @@ void Effects::add_effect(u32 effect) {
     const float size = (float)(s16)seen_effect::size(effect);
     if (look == BULLET_PICTURE) {
         add(effect, place, [&](Shapes& shapes) {
-            shapes.begin(Blend::PLAIN);
             effect_shapes::add_solid_along(shapes, hd::BULLET, place, size * .8f, way);
         });
         return;
@@ -174,25 +175,9 @@ void Effects::add_effect(u32 effect) {
 
 // One the port has no drawing for keeps the picture it has in video memory, as the game lays it on (ENG 8008E858)
 void Effects::add_with_its_picture(u32 effect, const Sprite& sprite) {
-    const u32 PICTURES = ra(0x80049964u), PALETTES = ra(0x8004815Cu);
-    constexpr u32 PAGE_WORDS = 64, PIXELS_A_WORD = 4, BLEND_AT = 5;   // the pictures of all effects have 16 colours
-    const u32 its_picture = PICTURES + seen_effect::look(effect) * named_picture::SIZE;
-    const u32 its_palette = PALETTES + (u32)named_picture::palette(its_picture) * palette::SIZE;
-    const u32 left = (u32)named_picture::x(its_picture) % PAGE_WORDS * PIXELS_A_WORD, top = (u8)named_picture::y(its_picture);
-    const u32 right = left + named_picture::wide(its_picture) * PIXELS_A_WORD - 1, bottom = top + named_picture::high(its_picture) - 1;
-    const Watcher::Card card = watcher_.card_at(sprite.at, sprite.turned);
-    const u32 colour = seen_effect::colour(effect);
-    const auto corner = [&](float across, float up, u32 u, u32 v) {
-        const V3 at = sprite.at + card.right * (across * sprite.size) + card.up * (up * sprite.size);
-        return PicturedCorner{{at.x, -at.y, at.z}, {(u8)colour, (u8)(colour >> 8), (u8)(colour >> 16)}, (u8)u, (u8)v};
-    };
-    const PicturedCorner corners[4] = {corner(-1, 1, left, top), corner(1, 1, right, top), corner(-1, -1, left, bottom), corner(1, -1, right, bottom)};
-    Pictured pictured;
-    for (const u32 one : {0u, 1u, 2u, 1u, 3u, 2u}) pictured.corners.push_back(corners[one]);
-    pictured.page = (u16)(named_picture::page(its_picture) | seen_effect::blend(effect) << BLEND_AT);
-    pictured.palette = palette::number(its_palette);
-    pictured.is_half_seen = seen_effect::primitive(effect) & seen_effect::SEE_THROUGH;
-    drawing_.pictured({effect, 0}, {sprite.at.x, -sprite.at.y, sprite.at.z}, std::move(pictured));
+    const bool is_half_seen = seen_effect::primitive(effect) & seen_effect::SEE_THROUGH;
+    const PictureOnCard picture = {seen_effect::look(effect), sprite.at, sprite.size, seen_effect::colour(effect), is_half_seen, seen_effect::blend(effect)};
+    drawing_.pictured({effect, 0}, {sprite.at.x, -sprite.at.y, sprite.at.z}, picture_on(watcher_.card_at(sprite.at, sprite.turned), picture));
 }
 
 // One of the flames of who burns, or of a thing on fire

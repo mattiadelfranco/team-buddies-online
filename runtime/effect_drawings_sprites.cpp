@@ -231,7 +231,6 @@ void add_risen(Shapes& shapes, const Sprite& sprite, Power what) {   // the same
     const float size = sprite.size * .92f * smooth(0, .55f, half.g / 128 + half.r / 128);
     if (size < 3) return;
     add_haze(shapes, sprite.at, size * 1.9f, hex(0xfff6d0), halo_of(what), .40f);
-    shapes.begin(Blend::PLAIN);
     add_power_up(shapes, what, sprite.at, size, shapes.watcher.eye - sprite.at);
 }
 
@@ -345,13 +344,8 @@ void add_stars_round(Shapes& shapes, const Dizzy& dizzy) {
     constexpr u32 ONCE_ROUND = 100;                // vblanks
     const V3 to_eye = shapes.watcher.eye - dizzy.at;
     const float yaw = std::atan2(to_eye.x, -to_eye.z), clock = share_of_time(ONCE_ROUND) * TAU;
-    const auto angle_of = [&](int star) { return (float)star * TAU / STARS + clock; };
-    const auto how_near = [&](int star) { return std::cos(angle_of(star)) * to_eye.x + std::sin(angle_of(star)) * to_eye.z; };
-    int far_first[STARS] = {0, 1, 2, 3, 4};
-    std::sort(std::begin(far_first), std::end(far_first), [&](int one, int other) { return how_near(one) < how_near(other); });
-    shapes.begin(Blend::PLAIN);
-    for (const int star : far_first) {
-        const float angle = angle_of(star), turned = yaw + .35f * std::sin(angle);
+    for (int star = 0; star < STARS; star++) {
+        const float angle = (float)star * TAU / STARS + clock, turned = yaw + .35f * std::sin(angle);
         const V3 aside = {std::cos(angle) * dizzy.radius, dizzy.height + .10f * dizzy.size * std::sin(angle * 2), std::sin(angle) * dizzy.radius};
         add_power_up(shapes, hd::STAR, dizzy.at + aside, dizzy.size * dizzy.share, {std::sin(turned), 0, -std::cos(turned)});
     }
