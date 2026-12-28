@@ -47,7 +47,7 @@ Tint tint_of(const PlacedPart& part) {
     return tint;
 }
 
-// All of a Buddy but its shadow
+// All of a Buddy but its shadow and its lights
 class OneBuddy {
 public:
     explicit OneBuddy(u32 buddy) : buddy_(buddy), look_(hd_buddy_of(buddy)) {}
