@@ -3,6 +3,7 @@
 #include "region.h"
 #include "routine_test.h"
 #include "game_records.h"
+#include "units.h"
 
 namespace {
 
@@ -12,7 +13,9 @@ constexpr u32 NO_POWERUP = 0xFFFF, FIRST_POWERUP = 62, POWERUPS = 23;   // as to
 constexpr s32 MAP_HALF = 64 * 512 / 2;               // map units from the middle of the smallest map to its edge
 constexpr s32 WHOLE_16_MIN = -32768, WHOLE_16_MAX = 32767;
 
-const u32 LEFT = ra(0x80051C94u);                    // the table of routines of a unit that is gone from its place
+
+// A unit that is gone leaves its numbers in its place, but its table of routines is one without any
+bool is_there(u32 place) { return unit::type(place) && own_routine::KIND(unit::routines(place)); }
 
 std::vector<u32> units_in_battle() {
     const u32 first = units_moved() ? units_at() : UNITS_OF_GAME;
@@ -20,7 +23,7 @@ std::vector<u32> units_in_battle() {
     std::vector<u32> units;
     for (u32 i = 0; i < places; i++) {
         const u32 one = first + i * unit::SIZE;
-        if (unit::type(one) && unit::routines(one) != LEFT) units.push_back(one);
+        if (is_there(one)) units.push_back(one);
     }
     return units;
 }
