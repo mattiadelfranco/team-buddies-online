@@ -278,7 +278,11 @@ u32 RoutineCase::random(u32 below) {   // splitmix64
 
 s32 RoutineCase::random_between(s32 least, s32 most) { return least + (s32)random((u32)(most - least) + 1); }
 
-void RoutineCase::argument(u32 number, u32 value) { cpu_->r[A0 + (number & 3)] = value; }
+void RoutineCase::argument(u32 number, u32 value) {
+    const u32 IN_REGISTERS = 4;
+    if (number < IN_REGISTERS) cpu_->r[A0 + number] = value;
+    else set32(cpu_->r[SP] + 4 * number, value);
+}
 
 void RoutineCase::set16(u32 address, u32 value) { changes_.push_back({address, 2, value & 0xFFFF}); }
 
