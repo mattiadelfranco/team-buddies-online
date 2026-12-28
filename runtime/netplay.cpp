@@ -263,7 +263,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     took (machine_memory.h); a team can have up to twelve Buddies, which brings the extended limits
 // 117: what a shot answers when it is asked what it is runs through the port's own code too (shots_life.cpp)
 // 118: a session's battles begin without the game's menus (session_battle.cpp), each at another frame than before
-const u16 PROTO = 118; // 4: the frames of a load take no input (netplay_sync);
+// 119: the fingerprint of a battle leaves out whether a part of a model was last drawn seen through, which each picture settles anew
+//     (machine_memory.cpp); what a level's rules send into a battle is ready for it, a hangar works in every level, and the ROCKET,
+//     black crates, points and units taken away no longer go wrong
+const u16 PROTO = 119; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

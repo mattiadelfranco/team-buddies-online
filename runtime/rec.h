@@ -367,6 +367,7 @@ REC_API void unit_forget(CPU* c);
 REC_API void unit_end_common(CPU* c);
 REC_API u32 unit_lift_crate(CPU* c);
 REC_API u32 unit_put_down(CPU* c);
+REC_API void unit_place_to_put_down(CPU* c);   // unit_carry.cpp
 REC_API u32 unit_open_crate(CPU* c);
 REC_API u32 unit_strike_in_turn(CPU* c);
 REC_API void unit_hold_up(CPU* c);
@@ -890,7 +891,14 @@ REC_API bool battle_chatter(CPU* c);
 REC_API bool battle_last_meeting(CPU* c);
 REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp, and the next
 REC_API void battle_hidden_toys_out(CPU* c);
-REC_API bool battle_load(CPU* c);            // battle_load.cpp
+REC_API bool battle_load(CPU* c);            // battle_load.cpp, and the next
+REC_API void battle_people(CPU* c);
+namespace battle_files {
+REC_API void read_pictures(CPU* c);          // battle_pictures.cpp
+REC_API void read_models(CPU* c);            // battle_models.cpp
+}
+REC_API void message_begin(CPU* c);          // battle_steps.cpp, and the next
+REC_API void message_step(CPU* c);
 REC_API bool battle_place_vehicles(CPU* c);  // placed_tank.cpp
 REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
@@ -1020,6 +1028,8 @@ REC_API void step_lava(CPU* c);
 REC_API void drop_gravestone(CPU* c);
 REC_API u32 matrix_of_angles(CPU* c);
 REC_API u32 matrix_of_angles_y_last(CPU* c);
+REC_API u32 matrix_of_angles_z_last(CPU* c);
+REC_API void unpack_bone(CPU* c);
 REC_API void stretch_matrix(CPU* c);
 REC_API void take_away_along(CPU* c);
 REC_API void read_level(CPU* c);
@@ -1155,6 +1165,9 @@ REC_API u32 is_on_map(CPU* c);
 REC_API u32 is_ground_between(CPU* c);
 REC_API u32 is_in_ground(CPU* c);
 REC_API void step_view(CPU* c);
+REC_API void clear_parts_of_screen(CPU* c);
+REC_API u32 take_part_of_screen(CPU* c);
+REC_API void begin_first_view(CPU* c);
 REC_API void clear_views(CPU* c);
 REC_API void set_cameras_back(CPU* c);
 REC_API u32 take_camera(CPU* c);
@@ -2143,7 +2156,7 @@ REC_API void big_pad_fit();
 REC_API u32 big_pad_item(u32 crate, u32 place);
 REC_API void big_pad_tiles(CPU* c, u32 pad, u32 on);
 REC_API u32 big_pad_tile(u32 tile, u32 first);
-REC_API bool big_pad_aim(CPU* c);
+REC_API bool big_pad_put_down(u32 unit, s32 ahead, u32 at);
 REC_API void big_pad_settle(u32 at, u32& rx, u32& rz);
 REC_API u32 big_pad_reach(u32 crate, u32 axis);
 REC_API bool big_pad_apart(u32 a, u32 b, u32 side);
