@@ -249,7 +249,7 @@ void show_in_view(CPU* c, u32 one, u32 its_view) {
 void look_at_who_greets(CPU* c, u32 one) {
     const u32 type = unit::type(one);
     if (!(unit_type::flags_68(type) & unit_type::GREETS) || !setup::has(MATCH_SETUP, battle_trait::IS_MISSION)) return;
-    call_game(c, ROUTINE_SET_CAMERA_MODE, view::camera(unit::view(one)), camera::STAYS_AS_IT_IS);
+    call_game(c, ROUTINE_SET_CAMERA_MODE, view::camera(unit::view(one)), camera::LOOKS_AT_FACE);
     follow_in_view(c, unit::view(one), one);
     call_game(c, ROUTINE_FIND_TOY, toy::BUDDY, unit_type::number(type));   // what it finds is not used
 }

@@ -122,7 +122,9 @@ void stand_beside(CPU* c, u32 one, u32 middle, s32 side) {
 
 void look_at_place(CPU* c, u32 a_camera, u32 place) {
     call_game(c, ROUTINE_SET_CAMERA_MODE, a_camera, camera::LOOKS_AT_PLACE);
-    for (const auto& word : {camera::word_8, camera::word_12, camera::word_20, camera::word_36}) word.set(a_camera, 0);
+    for (u32 i = 0; i < camera::angles_by_words.count; i++) camera::angles_by_words.set(a_camera, i, 0);
+    camera::turn.set(a_camera, 0);
+    camera::turn_wanted.set(a_camera, 0);
     call_game(c, ROUTINE_CAMERA_OPTION, camera::LOOKS_AT_PLACE, EVERY_PLAYER);
     camera::place.set(a_camera, place);
 }

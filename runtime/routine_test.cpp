@@ -9,6 +9,7 @@
 //   TB_ROUTINE_REPORT=file         a line for each routine and, under it, its first cases that differ
 //
 // After the last step the program ends: a battle that went through this is not one to play on.
+#include "game_records.h"
 #include "region.h"
 #include "routine_test.h"
 #include <algorithm>
@@ -329,6 +330,30 @@ void RoutineCase::left_in_s3(u32 value) { cpu_->r[S3] = value; }
 void RoutineCase::set16(u32 address, u32 value) { changes_.push_back({address, 2, value & 0xFFFF}); }
 
 void RoutineCase::set32(u32 address, u32 value) { changes_.push_back({address, 4, value}); }
+
+namespace {
+const u32 SECTORS_OF_GAME = ra(0x800B2A00u);                    // for a map of 64 x 64 squares; a big one has its own
+constexpr u32 SECTOR_BYTES = 108;
+constexpr u32 KINDS_WITH_BODIES = 12;
+
+std::vector<u32> things_in_battle() {
+    std::vector<u32> things;
+    const u32 sectors = MAP_BIG ? MAP_SECT_BIG : SECTORS_OF_GAME;
+    for (u32 i = 0; i < MAP_NS; i++)
+        for (u32 kind = 0; kind < KINDS_WITH_BODIES; kind++)
+            for (u32 one = sector::first(sectors + i * SECTOR_BYTES, kind); one; one = thing::next_in_sector(one)) things.push_back(one);
+    return things;
+}
+}
+
+std::vector<u32> different_things(RoutineCase& test, u32 how_many) {
+    const std::vector<u32> all = things_in_battle();
+    std::vector<u32> chosen;
+    const u32 first = test.random((u32)all.size());
+    for (u32 i = 0; i < how_many && i < all.size(); i++) chosen.push_back(all[(first + i) % all.size()]);
+    if (chosen.size() < how_many) test.skip();
+    return chosen;
+}
 
 // online_view.cpp, view_match_step: the match is about to run its next step
 void routine_test_step() {

@@ -10,9 +10,6 @@ namespace {
 
 constexpr s32 WHOLE_16_MIN = -32768, WHOLE_16_MAX = 32767;
 constexpr u32 FULL_TURN = 4096, QUARTER_TURN = 1024, ONE = 4096;
-const u32 SECTORS_OF_GAME = ra(0x800B2A00u);
-constexpr u32 SECTOR_BYTES = 108, SECTORS = 64;                 // on a map of 64 x 64 squares
-constexpr u32 KINDS_WITH_BODIES = 12;
 const u32 LEVEL_BODIES_USED = ra(0x800BFEC4u), LEVEL_BODIES = ra(0x800BFEC8u);
 
 template <class T> void set(RoutineCase& test, const Field<T>& field, u32 record, u32 value) {
@@ -21,24 +18,6 @@ template <class T> void set(RoutineCase& test, const Field<T>& field, u32 record
 }
 template <class T> void set(RoutineCase& test, const Fields<T>& fields, u32 record, u32 index, u32 value) {
     test.set16(fields.at(record, index), value);
-}
-
-std::vector<u32> things_in_battle() {
-    std::vector<u32> things;
-    for (u32 i = 0; i < SECTORS; i++)
-        for (u32 kind = 0; kind < KINDS_WITH_BODIES; kind++)
-            for (u32 one = sector::first(SECTORS_OF_GAME + i * SECTOR_BYTES, kind); one; one = thing::next_in_sector(one)) things.push_back(one);
-    return things;
-}
-
-// So many of the battle's things, no two of them the same
-std::vector<u32> different_things(RoutineCase& test, u32 how_many) {
-    const std::vector<u32> all = things_in_battle();
-    std::vector<u32> chosen;
-    const u32 first = test.random((u32)all.size());
-    for (u32 i = 0; i < how_many && i < all.size(); i++) chosen.push_back(all[(first + i) % all.size()]);
-    if (chosen.size() < how_many) test.skip();
-    return chosen;
 }
 
 u32 any_16(RoutineCase& test) { return (u32)test.random_between(WHOLE_16_MIN, WHOLE_16_MAX); }
