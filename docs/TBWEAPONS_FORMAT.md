@@ -92,7 +92,7 @@ not have changes nothing; the parts in a team's colour stay the team's. The colo
 
 `hd_models` puts drawings of the set's own in place of the port's HD drawings of the weapon: up to 8, each named by the
 hash of the game's mesh it stands for (eight hex digits, as `hd/hd_arms.dat` has it: a weapon has one mesh in hand, and may
-have others on the back and for its shot) and given as base64, at most 64 KB. A drawing is a record of `hd/hd_arms.dat`
+have others on the back and for its shot) and given as base64, at most 192 KB. A drawing is a record of `hd/hd_arms.dat`
 (`runtime/hd_arms.cpp` reads it): flat colours, corners, and its faces in a tree that orders them from any side. It lies in
 the mesh's own axes, so the game moves it as it moves the weapon. `python3 tools/hd_arm_obj.py model.obj <hash>` makes one
 from a Wavefront OBJ file, a part in one colour for each material, laid where the port's drawing lies; with
@@ -117,6 +117,7 @@ random numbers, so a set with other sounds may play a battle out differently, th
 | `temperature` | -32768 to 32767 | above 0 it burns, below 0 it freezes |
 | `knockback` | 0 to 511 | how hard it pushes what it hits |
 | `child_shot`, `child_count` | 0 to 85, 0 to 8 | the shots it frees when it goes off, and how many |
+| `model_like` | 0 to 81 | the game's shot whose model it is drawn as while it flies. A new shot without it has the model of the shot it is `like`. When no weapon of the battle has that model in its folder, the game adds to the battle a weapon of its own that fires that shot, which no crate gives |
 | `trail_like`, `launch_effect_like`, `end_effect_like` | 0 to 81 | the shot whose effect it has: what it leaves behind as it flies, what shows where it leaves the weapon, what shows where it ends. The game picks the three by the shot's number |
 
 A shot whose children lead back to it refuses the set.
@@ -148,6 +149,9 @@ new shots (82 to 85) and 4 new toys (180 to 183).
 - A new weapon that fires the game's own shot of the weapon it is like looks and sounds as that one in every way.
   With a new shot, what the game's code ties to a shot's number and is not a field of this page (the smoke a rocket
   leaves, for one) is missing.
+- A weapon's `hd_colors` and `hd_models` are for the model of its shot too (by that mesh's hash), when it is the only
+  weapon of the set with a look of its own whose shot is drawn as that model. Not yet for rockets, grenades and shells:
+  the HD look draws those in flight as shapes of its own (`runtime/hd_effect.cpp`), whatever the set says.
 - Two weapons with one folder are told apart in a Buddy's hands, where each has its own HD look; on the ground they
   have the game's.
 
@@ -171,12 +175,12 @@ Only a toy that is a weapon in the game can be changed; the others are left as t
   by hand with a set and without them does not begin.
 - `weapon_set = <path to the file>` in `teambuddies.ini`, or the `TB_WEAPONS` variable for one run.
 - To try a weapon at once: `--battle-now ... give=<weapon>` (0 to 92) starts a battle on this PC with that weapon in the
-  hands of player 1's Buddies. The weapon has to be one the battle loads: a toy of the battle's crates must be it.
+  hands of player 1's Buddies. A toy has to be that weapon, of the game's or the set's; it need not be in the crates.
 - `python3 tools/tbweapons_pack.py <folder> <out.tbweapons>` packs a folder with the two files;
   `--check <file.tbweapons>` reads one back and says what it changes.
 - The set is for the battles the launcher starts on this PC (Offline Battle). The story is played with the game's
   own weapons.
-- Online, the host's set is the session's: its `weapons.json` (256 KB at most) goes to every player in the waiting
+- Online, the host's set is the session's: its `weapons.json` (1 MB at most) goes to every player in the waiting
   room, and every machine plays with it. A player's own set stays out of a session it does not host.
 - A custom level may bring its own set: the same `weapons.json` at the top of its `.tbmap`
   ([TBMAP_FORMAT.md](TBMAP_FORMAT.md)). Its battles are played with it on every machine, online too, whatever set
