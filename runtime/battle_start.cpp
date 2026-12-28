@@ -11,7 +11,8 @@
 #include <cstring>
 
 QuickBattle g_quick;
-u8 g_more_stars[2];
+static_assert(TEAMS_WITH_STARS == TEAMS_IN_RECORD && TEAMS_WITH_STARS + TEAMS_BESIDE_THOSE == TEAMS_AT_MOST);
+u8 g_more_stars[TEAMS_BESIDE_THOSE];
 int g_pad_first = 0;
 
 namespace {
@@ -91,7 +92,7 @@ void quick_resolve() {
     q.battle.toys = (u8)std::clamp(g_quick.toys, 0, TOYS_SET);
     q.battle.cpus = (u8)computers;
     q.battle.buddies = (u8)g_quick.buddies;
-    q.battle.stars = (u16)g_quick.stars;
+    q.battle.stars = g_quick.stars;
     q.battle.more = g_quick.more != 0;
     // more teams than the record has (six.cpp, g_six): set at a machine reset, unseen as no picture was drawn yet
     q.teams_beyond = players + computers > TEAMS_IN_RECORD ? players + computers : 0;
@@ -151,14 +152,14 @@ BattleSetup battle_that_fits(int players) {
     return battle;
 }
 
-std::vector<BattleTeam> teams_of(int players, int computers, u32 stars) {
+std::vector<BattleTeam> teams_of(int players, int computers, const tbmap::TeamStars& stars) {
     std::vector<BattleTeam> teams;
     u32 taken = 0;
     for (int i = 0; i < std::min(players + computers, TEAMS_IN_RECORD); i++) {
         const bool player = i < players;
         const int colour = six_colour(taken, player ? options::team_colours(OPTIONS, i) : i, 1);
         taken |= 1u << colour;
-        teams.push_back({player ? BattleTeam::PLAYER : BattleTeam::COMPUTER, (u16)colour, (u16)team_star(stars, i)});
+        teams.push_back({player ? BattleTeam::PLAYER : BattleTeam::COMPUTER, (u16)colour, stars[(size_t)i]});
     }
     return teams;
 }
@@ -173,7 +174,7 @@ void write_next_battle(const BattleSetup& battle, const std::vector<BattleTeam>&
     request.toys = map_toys(battle.map, battle.toys);
     request.teams = teams;
     battle_setup_write(request);
-    for (int i = 0; i < TEAMS_AT_MOST - TEAMS_IN_RECORD; i++) g_more_stars[i] = (u8)team_star(battle.stars, TEAMS_IN_RECORD + i);
+    for (u32 i = 0; i < TEAMS_BESIDE_THOSE; i++) g_more_stars[i] = battle.stars[TEAMS_WITH_STARS + i];
     battle_pick(battle.map, battle.buddies, battle.more != 0);
 }
 
@@ -203,7 +204,7 @@ void menus_frame() {
     if (screen == BATTLE_SELECT) battle_menu((s16)mem_read16(MENU_MAP));
 }
 
-// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map] [buddies=4-12|map] [stars=N, psx.h team_star] [more=0-1] [give=weapon] [ride=vehicle]:
+// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-11] [limit=0-4] [toys=0-24|map] [buddies=4-12|map] [stars=a digit a team] [more=0-1] [give=weapon] [ride=vehicle]:
 // map N is BATTLE SELECT's (0-47), anything else a custom level's id
 bool quick_battle_args(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
@@ -221,7 +222,7 @@ bool quick_battle_args(int argc, char** argv) {
             else if (key == "toys") g_quick.toys = num ? atoi(v.c_str()) : TOYS_MAP;
             else if (key == "give") g_quick.give = num ? std::clamp(atoi(v.c_str()), 0, 92) : -1;   // 89 to 92: a weapon set's new ones
             else if (key == "ride") g_quick.ride = num ? atoi(v.c_str()) : -1;
-            else if (key == "stars") g_quick.stars = num ? std::clamp(atoi(v.c_str()), 0, STARS_END - 1) : 0;
+            else if (key == "stars") tbmap::stars_from_text(v, g_quick.stars);
             else if (key == "more") g_quick.more = v == "1";
             else if (key == "buddies") g_quick.buddies = num ? std::clamp(atoi(v.c_str()), tbmap::FEWEST_MEMBERS, tbmap::MOST_MEMBERS) : 0;
         }
