@@ -251,7 +251,7 @@ void Drawing::show_solids(const SceneCamera& camera, bool only_still, float ox, 
 namespace {
 
 // The port's own model as it is seen; false: nothing of it is in the picture
-bool port_model_shown(const Eye& eye, const SceneCamera& camera, const PortModel& one, HdPacket::Turn half, HdShown& shown) {
+bool port_model_shown(const Eye& eye, const SceneCamera& camera, const PlacedPortModel& one, HdPacket::Turn half, HdShown& shown) {
     const HdBodySeen seen = seen_by(eye, camera, one.place);
     double turn[AXES][AXES], at[AXES], from[AXES];
     for (u32 row = 0; row < AXES; row++) {
@@ -294,14 +294,14 @@ HdBuddy part_seen(const Eye& eye, const SceneCamera& camera, const Buddy::Part& 
 // A Buddy's parts and what it has, as hd_order.h takes them. In its order the farthest come first, as in the game's
 class BuddySeen {
 public:
-    struct Thing { std::optional<HdBuddy> part; const PortModel* model; HdPacket::Turn half; double ahead; };
+    struct Thing { std::optional<HdBuddy> part; const PlacedPortModel* model; HdPacket::Turn half; double ahead; };
 
     BuddySeen(const Eye& eye, const SceneCamera& camera, const Buddy& buddy) : camera_(camera) {
         for (const Buddy::Part& part : buddy.parts) {
             const HdBuddy seen = part_seen(eye, camera, part, buddy.body);
             things_.push_back({seen, nullptr, HdPacket::WHOLE, seen.at[2]});
         }
-        for (const PortModel& model : buddy.things) {
+        for (const PlacedPortModel& model : buddy.things) {
             const double ahead = before(eye, model.place).m[2][MOVE];
             const bool goes_around_it = hd_arm_when(model.number) == HdArm::BELT;
             if (!goes_around_it) { things_.push_back({{}, &model, HdPacket::WHOLE, ahead}); continue; }
@@ -356,7 +356,7 @@ int next_buddy() {
 void Drawing::show_port_models(float ox, float oy, const GpuDrawState& state) const {
     const Eye eye = eye_of(camera_);
     static HdShown shown;                        // kept for its memory only
-    for (const PortModel& one : port_models_) {
+    for (const PlacedPortModel& one : port_models_) {
         if (!port_model_shown(eye, camera_, one, HdPacket::WHOLE, shown)) continue;
         g_renderer->hd_shown(shown, ox, oy, state);
         if (g_interp_on) interp_rec_shown(shown, ox, oy, state);

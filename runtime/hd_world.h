@@ -84,10 +84,10 @@ bool hd_hill_own(int which, int u0, int v0, int u1, int v1); // faces with that 
 bool hd_hill_low(int which);                                 // the others lie lower than the ground
 int hd_hill_mounds(int which, const std::function<bool(int n, const std::array<std::array<float, 3>, 4>& at)>& is, int only = -1); // the mound with such a face; only: of that one
 bool hd_arm_world(int which);                // a base of one world
+void hd_team_of_palette(u16 palette, float (&cloth)[3], float (&band)[3]); // its team's colours, for a thing that has a palette for each (hd_model.cpp)
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
                                              // `which` -1, a mesh without a drawing (a shot in flight, fired by that weapon or -1): the set's own for it, or -1
-void hd_team_in_palette(u16 clut, float (&cloth)[3], float (&band)[3]);        // the colours such a drawing has for a team's, 0 to 255, told by the palette of the game's own
 int hd_arm_of_vehicle(u32 hash, u32 object); // the weapon set's own model for that mesh of a new vehicle's, -1
 bool hd_arm_textured(int which);             // it has a picture on it: it cannot be cut, and needs not be
 // stuck: another one's triangles as this gave them; they are cut where they go through this one, and each piece drawn at its place
@@ -122,8 +122,7 @@ bool hd_back_on();                             // the picture is there and the r
 const HdView* hd_src_view_at(u32 addr);        // a view begins with this packet: what the port draws of it comes first
 const std::vector<u32>& hd_src_behind(u32 addr); // ... these packets, the game's own backdrop where it is kept, come before the ground of that view
 bool hd_src_hidden(u32 addr);                  // the game's own backdrop and ground: not drawn
-bool hd_src_from_scene(u32 a_thing);       // the port draws it from the battle's memory in this view (scene_things.h)
-bool hd_src_place_from_scene(u32 place);      // the same, asked with the place in its record
+bool hd_src_drawn_by_port(u32 place);          // the thing whose record has that place is drawn from the battle's memory in this view (scene_things.h)
 bool hd_src_world_ends(u32 addr);              // ... and this packet is the last of a battle's view that is in the world
 bool hd_src_in_battle_view();                  // the game draws a view of a battle now
 void gpu_hd_backdrop(const HdView& seen);      // gpu.cpp: what the port draws of it, first what lies beyond the map's rim

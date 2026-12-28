@@ -45,14 +45,14 @@ struct Pictured {
 };
 
 // One of the port's own models
-struct PortModel { Who who; Place place; int number; Tint tint; };
+struct PlacedPortModel { Who who; Place place; int number; Tint tint; };
 
 // A Buddy with what it holds and wears: they go into one another, so what is before what is worked out for all of them (hd_order.h)
 struct Buddy {
     struct Part { Place place; HdBuddy look; };  // look (hd_buddy.h): all of it but where it is
     std::vector<Part> parts;
     std::optional<Place> body;                   // where its body is, which the hands lean with; none: the body is not drawn
-    std::vector<PortModel> things;
+    std::vector<PlacedPortModel> things;
 };
 
 class Drawing {
@@ -107,7 +107,7 @@ private:
 
     SceneCamera camera_;
     std::vector<Solid> solids_;
-    std::vector<PortModel> port_models_;
+    std::vector<PlacedPortModel> port_models_;
     std::vector<Buddy> buddies_;
     std::vector<PowerUp> power_ups_;
     std::vector<Loose> on_ground_, see_through_;
