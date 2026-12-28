@@ -1119,7 +1119,7 @@ struct HwRenderer : Renderer {
             if (box[0] > box[2] || box[1] > box[3]) return;
         }
         if (!hd_card_run(o, r, box, dx, dy, st)) return;
-        const HdCard::Draw::Own faces = r.solid->painted ? HdCard::Draw::OWN_PAINT : HdCard::Draw::OWN_FACES;
+        const HdCard::Draw::Own faces = r.solid->painted ? HdCard::Draw::OWN_PAINT : r.solid->one_sided ? HdCard::Draw::OWN_NEAR_FACES : HdCard::Draw::OWN_FACES;
         card.draws.back().own = r.first < r.solid->outline ? HdCard::Draw::OWN_OUTLINE : faces;
     }
 
