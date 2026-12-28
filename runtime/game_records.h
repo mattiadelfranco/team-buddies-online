@@ -359,6 +359,8 @@ inline constexpr Field<u32> buttons{24};           // -> which button of the pad
 inline constexpr Field<u16> panel_y{26};          // of one of its panels: how high it is on the screen
 inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
 inline constexpr u32 TEAM_PANEL = 284;            // and one of another kind
+inline constexpr Field<u32> word_picture{304};    // -> the game's own picture of the big word, 0 none; the second is never there
+inline constexpr Field<u32> second_word_picture{308};
 inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
 inline constexpr Field<s8> word_steps{313};       // for how many pictures it has been there
 }
@@ -1105,19 +1107,39 @@ inline constexpr Field<u16> half_24{24};
 }
 
 // ------------------------------------------------------------------ where the ground ends
-// The edge of high ground between two corners of it. The corners are points of the routes along it.
+// High ground ends along the lines from each corner of a ground_shape to the next. A ground_line is a row of such corners: the
+// part of a shape that is in one sector of the map.
+namespace ground_shape {
+inline constexpr u32 SIZE = 20;
+inline constexpr Field<u32> points{0};            // -> where its corners are, a position each
+inline constexpr Field<u32> outwards{4};          // -> for the line from each corner the way off the high ground, 4096 long
+inline constexpr Field<u32> route{16};            // -> the way round it (route)
+}
+namespace ground_line {
+inline constexpr Field<u8> shape{0};              // which of the level's
+inline constexpr Field<u16> count{2};
+inline constexpr u32 CORNERS = 4;                 // where its corners begin (ground_corner)
+}
+// Where a way crosses such lines: where it goes off the high ground first, and where it comes to the last of them
 namespace ground_end {
 inline constexpr u32 SIZE = 24;
-inline constexpr Field<u32> number{0};            // which one it is, 0 none
+inline constexpr Field<u32> shape{0};             // -> the shape it is of, 0 none
 inline constexpr Field<u32> from{4};              // -> the corner to join it at (ground_corner)
 inline constexpr Field<u32> to{8};                // -> the corner to leave it at
-inline constexpr Field<u16> from_side{16};        // below 256 the corner's first number counts, else its second
+inline constexpr Field<u16> from_share{12};       // how much of the way lies before that, 512 is all of it
+inline constexpr Field<u16> to_share{14};
+inline constexpr Field<u16> from_side{16};        // and how much of the line from that corner to the next, 512 is all: below 256
+                                                  // the corner's first number counts, else its second
 inline constexpr Field<u16> to_side{18};
 inline constexpr Field<u8> point{20};             // the point of the route the one who follows it goes to
 inline constexpr Field<u8> goal_point{21};
 inline constexpr Field<s8> direction{22};         // 1 or -1 round the route, 0 not known yet
+inline constexpr Field<u32> followed{20};         // these three at once: 0, nobody follows it yet
 }
 namespace ground_corner {
+inline constexpr u32 SIZE = 4;
+inline constexpr Field<u8> point{0};              // which of the shape's points it is,
+inline constexpr Field<u8> next_point{1};         // and the one at the other end of the line
 inline constexpr Field<u8> first_number{2};       // which point of the route it is, on its one side
 inline constexpr Field<u8> second_number{3};      // and on its other
 }
@@ -1753,6 +1775,11 @@ inline constexpr Field<u32> packets{4};           // how many there are
 inline constexpr Field<u32> front{120};           // -> the list of those that are drawn over everything else
 }
 
+// One of the game's pictures, which it finds by their names
+namespace named_picture {
+inline constexpr Field<u8> high{14};              // in pixels; its name is at the start
+}
+
 // ------------------------------------------------------------------ the rules of a match
 // What a level's mission script becomes once the game has read it (GAME 800EC1C4 to 800F06F0). The level editor's
 // docs/FORMATS.md, "Mission script", describes the script itself.
@@ -1776,7 +1803,7 @@ inline constexpr Fields<s16> zone_left{24, 4, 8};   // its zones, in half-tiles,
 inline constexpr Fields<s16> zone_top{26, 4, 8};
 inline constexpr Fields<s16> zone_right{28, 4, 8};
 inline constexpr Fields<s16> zone_bottom{30, 4, 8};
-inline constexpr Field<s16> middle_x{56}, middle_z{58};   // the middle of all its zones, a place on the map
+inline constexpr Field<s16> middle_x{56}, middle_z{58};   // of its zone, in the world's units
 inline constexpr Fields<u16> types{60, 4};        // what it looks for. One script of the disc lists six teams, which
 inline constexpr Fields<u16> teams{68, 4};        // run on into the vehicles and the items
 inline constexpr Fields<u16> vehicles{76, 2};
