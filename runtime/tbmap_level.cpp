@@ -365,6 +365,16 @@ struct Check {
         return s.bad ? no(what + ": damaged") : true;
     }
 
+    // a condition with an operation of the port's own (rule_operations.cpp): it may do without a sensor, but not one that asks
+    // for the owner of its zone
+    static bool new_operation(s32 operation, s32 sensor_a, s32 value, u32 sensors) {
+        const u32 team = (u32)value >> 16;
+        const bool no_sensor = sensor_a == -1;
+        if ((u32)operation >= NEW_OPERATION + NEW_OPERATIONS) return false;
+        if (!no_sensor && (u32)sensor_a >= sensors) return false;
+        return team == ZONE_OWNER ? !no_sensor : team < (u32)MAX_TEAMS;
+    }
+
     static constexpr s32 SCRIPT_RECORDS = 2048;   // the most of a script, and the most of its records done at the start
     // a mission script: records of known kinds, one after the other, that name each other by number
     bool script(const Span& s, const std::string& what) {
@@ -453,6 +463,10 @@ struct Check {
                 break;
             case 4: {   // sensor A: none for a number or a message (19, 20), and in two of the disc's scripts for 0 and 17
                 const s32 op = r.i32(8), a = r.i32(4), b = r.i32(16);
+                if (op >= (s32)NEW_OPERATION) {
+                    ok = new_operation(op, a, r.i32(12), of[3]) && b == -1;
+                    break;
+                }
                 ok = index(op, 21) && (index(a, of[3]) || (a == -1 && (op == 0 || op == 17 || op >= 19))) &&
                      (index(b, of[3]) || (b == -1 && (op < 7 || op > 12)));
                 break;

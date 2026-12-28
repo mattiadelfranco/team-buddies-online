@@ -1,7 +1,7 @@
     // the engine of a match's rules (runtime/mode_rules.cpp): conditions and actions, sensors, rules, endings. The other
     // routines of the engine are called by these alone, so they need no hook.
-    {"ENG", 0x80072528u, "if (rules_are_ours()) { mode_condition(c); return; }"},
-    {"ENG", 0x80072788u, "if (rules_are_ours()) { mode_action(c); return; }"},
+    {"ENG", 0x80072528u, "if (rules_are_ours() || is_new_operation(c->r[4])) { mode_condition(c); return; }"},
+    {"ENG", 0x80072788u, "if (rules_are_ours() || is_new_operation(c->r[4])) { mode_action(c); return; }"},
     {"GAME", 0x800EBEB0u, "if (rules_are_ours()) { mode_sensors(c); return; }"},
     {"GAME", 0x800EC2E0u, "if (rules_are_ours()) { mode_map_sensor(c); return; }"},
     {"GAME", 0x800EC4F4u, "if (rules_are_ours()) { mode_count_vehicles(c); return; }"},
