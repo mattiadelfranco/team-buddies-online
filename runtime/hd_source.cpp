@@ -500,7 +500,7 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
         s_look = s_thing == THING_PLANT ? ((c->r[4] ^ s_stump_mesh) & 0x1FFFFFFF ? LOOK_NONE : LOOK_STUMP) : s_thing == THING_ROCK ? LOOK_ROCK : s_thing == THING_SNOW_ROCK ? LOOK_SNOW_ROCK : s_thing == THING_STUMP ? LOOK_STUMP : ((c->r[4] ^ s_trunk_mesh) & 0x1FFFFFFF) ? LOOK_CROWN : LOOK_TRUNK;
     }
     hd_left_mesh(c->r[4], s_obj_at);
-    scene_check_mesh();
+    scene_check_mesh(c);
     if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
 
 void hd_src_rim() {

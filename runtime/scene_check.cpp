@@ -2,14 +2,17 @@
 //
 // TB_SCENE_CHECK=FILE: with the HD look on, each view's squares and things are compared as its drawing ends. When the game
 // quits the file tells how many both have, how many only the game has (missing) and how many only the scene has (extra),
-// the first ones of each kind, and how long a scene takes. Nothing of it changes the game's memory or what is drawn.
+// the first ones of each kind, and how long a scene takes. The parts of the models are compared one by one
+// (scene_check_parts.h). Nothing of it changes the game's memory or what is drawn.
 #include "scene_check.h"
 #include "ground.h"
 #include "rec.h"
 #include "region.h"
 #include "scene.h"
 #include "scene_check_packets.h"
+#include "scene_check_parts.h"
 #include "scene_crates.h"
+#include "scene_scenery.h"
 #include "scene_shots.h"
 #include "teams.h"
 #include <algorithm>
@@ -65,6 +68,7 @@ struct View {
 };
 View s_view;
 bool s_in_view;
+scene::PartsCheck s_parts;
 
 // The list of its sector it is in tells its kind; to ask the thing itself would run a routine of the game's
 u32 kind_now() {
@@ -221,6 +225,32 @@ void compare_things() {
     for (const auto& [one, drawn] : left) count(kind_name(drawn.kind), MISSING, of_thing(one).text);
 }
 
+// What is special about a thing of the scenery, so that the counts tell whether each such case has been seen
+std::string scenery_case(u32 one) {
+    const u32 flags = scenery::flags(one);
+    const struct { bool is; const char* name; } cases[] = {
+        {(flags & scenery::HANGAR) && scenery::door_open(one), "a hangar's open door"},
+        {(flags & scenery::HANGAR) && scenery::shutter_open(one), "a hangar's open shutter"},
+        {(flags & scenery::HANGAR) != 0, "a hangar"},
+        {thing::flash(one) != 0, "flashing"},
+        {scenery::bend(one, 0) || scenery::bend(one, 1), "bent"},
+        {(flags & scenery::WRECKED) != 0, "wrecked"},
+        {(flags & scenery::BASE_SIGN) != 0, "a base's sign"},
+        {(flags & scenery::BASE) != 0, "a base"},
+        {(flags & (scenery::SHOWS_COLOUR | scenery::GRAVESTONE)) != 0, "in a team's colour"}};
+    for (const auto& each : cases)
+        if (each.is) return std::string(", ") + each.name;
+    return "";
+}
+
+void compare_parts() {
+    s_parts.compare([](scene::PartFound found, u32 one, const std::string& text) {
+        const Outcome outcome = found == scene::PartFound::SAME ? BOTH : found == scene::PartFound::DIFFERENT ? DIFFERENT
+                              : found == scene::PartFound::NOT_OURS ? MISSING : of_thing(one).extra();
+        count("part of the scenery" + scenery_case(one), outcome, text);
+    });
+}
+
 } // namespace
 
 // ---------------------------------------------------------------- while the game draws
@@ -234,6 +264,7 @@ void scene_check_view_begins(u32 part_of_screen, u32 view) {
     s_all_time += time;
     s_longest_time = std::max(s_longest_time, time);
     s_scenes++;
+    s_parts.view_begins(scene::scenery_of(s_view.scene));
     s_in_view = true;
 }
 
@@ -242,6 +273,7 @@ void scene_check_view_ends() {
     thing_ends();
     compare_squares();
     compare_things();
+    compare_parts();
     s_in_view = false;
 }
 
@@ -258,7 +290,10 @@ void scene_check_object(u32 object) {
     s_view.meshes = object ? meshes_of(kind_now(), object) : std::vector<scene::PlacedMesh>();
 }
 
-void scene_check_mesh() { s_view.has_mesh = true; }
+void scene_check_mesh(CPU* c) {
+    s_view.has_mesh = true;
+    if (s_in_view && s_view.thing) s_parts.part_is_drawn(c, s_view.thing);
+}
 
 // ---------------------------------------------------------------- the report
 void scene_check_report() {
@@ -270,6 +305,7 @@ void scene_check_report() {
     }
     fprintf(file, "map %u, %u views, %llu scenes, %.3f ms each, the longest %.3f ms\n", setup::map(MATCH_SETUP), setup::views(MATCH_SETUP),
             (unsigned long long)s_scenes, s_scenes ? s_all_time / (double)s_scenes : 0, s_longest_time);
+    fprintf(file, "the same parts are at most %.2f of the game's units apart\n", s_parts.most_apart());
     for (const auto& [what, counted] : s_counts) {
         fprintf(file, "%s:", what.c_str());
         for (u32 outcome = 0; outcome < OUTCOMES; outcome++)
