@@ -899,6 +899,187 @@ void walker_to_make(RoutineCase& test) {
     if (like) test.set32(TYPES + 4 * 26, vehicle::type(like));
 }
 
+// ---- those that fly: any vehicle, with the numbers of one that does
+void moving_that_flies(RoutineCase& test) {
+    const u32 one = any_to_steer(test);
+    if (!one) return;
+    const u32 type = vehicle::type(one);
+    if (!vehicle_type::highest(type)) {
+        const struct { Field<s16> field; s32 least, most; } NUMBERS[] = {
+            {vehicle_type::drag, 20, 200}, {vehicle_type::roll, 300, 700}, {vehicle_type::roll_sharply, 500, 1000}, {vehicle_type::turns_by_roll, 1, 8},
+            {vehicle_type::pitch, 200, 500}, {vehicle_type::highest, 2000, 5000}, {vehicle_type::climb, 40, 120},
+            {vehicle_type::most_rolling, 20, 60}, {vehicle_type::rolling, 100, 600}, {vehicle_type::most_rolling_back, 20, 60}, {vehicle_type::rolling_back, 100, 600},
+            {vehicle_type::most_pitching, 20, 60}, {vehicle_type::pitching, 100, 600}, {vehicle_type::most_pitching_back, 20, 60}, {vehicle_type::pitching_back, 100, 600}};
+        for (const auto& number : NUMBERS) set(test, number.field, type, (u32)test.random_between(number.least, number.most));
+    }
+    set(test, vehicle::wheels_down, one, test.chance(25));
+    set(test, vehicle::driver, one, test.chance(80) ? any_unit(test) : 0);
+    set(test, vehicle::off_map, one, test.chance(25) ? 1 + test.random(4) : 0);
+    set(test, vehicle::facing, one, test.chance(10) ? test.random(4) * 1024 : any_angle(test));
+    set(test, vehicle::flags, one, test.pick({0u, (u32)vehicle::RISES, (u32)vehicle::STALLS, 0u}));
+    test.set16(vehicle::engine_effort.at(one), test.pick({test.random(4097), 1990 + test.random(20), 990 + test.random(20)}));
+    const s32 highest = test.chance(70) ? 3000 : 1000;
+    test.set16(vehicle_type::highest.at(type), (u32)highest);
+    test.set16(thing::y.at(one), (u32)(thing::y(one) - test.random_between(0, 4000)));
+    for (const Field<s16>& lean : {vehicle::lean_forwards, vehicle::lean_aside}) test.set16(lean.at(one), any_speed(test, test.chance(40) ? 20 : 900));
+    for (const Field<s16>& speed : {flying::rolls_by, flying::pitches_by}) test.set16(speed.at(one), any_speed(test, test.chance(40) ? 300 : 4000));
+    test.set16(vehicle::wheels_out.at(one), test.pick({0u, 100u, 2000u, 4000u, 4096u}));
+    test.set16(vehicle::propeller_speed.at(one), test.pick({0u, 2u, 300u, 590u, 600u}));
+    if (test.chance(30))                                    // near an edge of the map
+        for (u32 wheel = 0; wheel < vehicle::MOST_WHEELS; wheel++) {
+            const u32 place = vehicle::wheel_place(one, wheel);
+            if (test.chance(30)) test.set16(place, (test.chance(50) ? 1 : -1) * (MAP_HX - test.random(400)));
+            if (test.chance(30)) test.set16(place + 4, (test.chance(50) ? 1 : -1) * (MAP_HZ - test.random(400)));
+        }
+}
+void speed_and_angle(RoutineCase& test) {
+    test.argument(1, any_speed(test, test.chance(50) ? 500 : 5000));
+    test.argument(2, any_speed(test, test.chance(30) ? 13 : 1200));
+    test.argument(3, 2 + test.random(600));
+    test.argument(4, test.random(70));
+}
+
+// ---- the boss: only the battle of its own mission has it, and room for all of its record
+u32 any_boss(RoutineCase& test) {
+    u32 the_boss = 0;
+    for (const u32 one : ai_test::vehicles_in_battle())
+        if (vehicle::number(one) == vehicles_ours::BOSS) the_boss = one;
+    const std::vector<u32> units = ai_test::units_in_battle();
+    if (!the_boss || units.empty()) {
+        test.skip();
+        return 0;
+    }
+    test.argument(0, the_boss);
+    const u32 its_type = vehicle::type(the_boss), type_of_crew = ra(0x80119B00u) + 4 * 52;
+    if (!mem_read32(type_of_crew)) test.set32(type_of_crew, unit::type(units[0]));
+    const auto maybe = [&](u32 percent) { return test.chance(percent) ? test.pick(units) : 0; };
+    set(test, boss::has_crew, the_boss, test.random(2));
+    set(test, boss::crew_waits, the_boss, (u32)test.random_between(-1, 2));
+    set(test, boss::flung_steps, the_boss, (u32)test.random_between(-1, 2));
+    set(test, boss::draws_since, the_boss, mem_read32(ra(0x800BDF9Cu)) - test.pick({0u, 400u, 401u, 1500u, 2500u, 2501u, 4000u}));
+    set(test, boss::can_be_mended, the_boss, test.chance(70));
+    set(test, boss::goes_for_prey, the_boss, test.random(2));
+    set(test, boss::caught, the_boss, maybe(35));
+    set(test, boss::prey, the_boss, maybe(35));
+    set(test, boss::leaping, the_boss, test.random(3));
+    set(test, boss::leap_done, the_boss, test.pick({0u, 25u, test.random(256), 230u + test.random(30), 740u + test.random(40), test.random(1024), 1000u, 1023u, 1024u, 1025u}));
+    set(test, boss::leap_step, the_boss, 25);
+    set(test, boss::life_store, the_boss, test.random(70));
+    set(test, vehicle::life, the_boss, 1800);
+    test.set16(thing::hurt.at(the_boss), test.pick({0u, 1700u, 1790u, 1800u, 1801u, 1800u}));
+    set(test, vehicle::flags, the_boss, test.chance(20) ? vehicle::TIMED : 0);
+    set(test, vehicle::driver, the_boss, maybe(70));
+    set(test, vehicle::wheels_down, the_boss, test.random(3));
+    set(test, vehicle::controls, the_boss, test.random(256));
+    set(test, vehicle::driving_speed, the_boss, test.random(100));
+    set(test, hovering::turns_by, the_boss, test.random(14));
+    for (u32 seat = 0; seat < vehicle_type::seats(its_type); seat++)
+        if (test.chance(50)) test.set32(vehicle::seats.at(the_boss, seat), test.chance(60) && seat < units.size() ? units[seat] : 0);
+    for (const walker::Part part : {walker::LEGS, walker::KICKING_LEG}) {
+        const u32 move = test.chance(30) ? (u32)walker::KICK_3 : test.random(11), frames = ra(0x80119858u) + 4 * move;
+        const u32 first = mem_read16(frames), last = mem_read16(frames + 2);
+        test.set32(boss::moves.at(the_boss, part), move);
+        test.set16(boss::frame.at(the_boss, part), test.pick({first, last, last, first + test.random(last - first + 1)}));
+        test.set32(boss::goes_on.at(the_boss, part), test.random(2));
+        test.set32(boss::forwards.at(the_boss, part), test.random(2));
+    }
+    const auto legs_do = [&](u32 move, u32 frame) {
+        test.set32(boss::moves.at(the_boss, walker::LEGS), move);
+        test.set16(boss::frame.at(the_boss, walker::LEGS), frame);
+    };
+    if (test.chance(50)) legs_do(test.pick({walker::STANDS, walker::SETS_OFF, walker::WALKS, walker::GETS_UP}), test.pick({1u, 18u, 20u, 20u, 28u, 38u, 48u}));
+    set(test, boss::driven_steps, the_boss, test.pick({0u, 0u, 3u, 14u, 15u}));
+    test.set32(ra(0x801198D4u), test.random(3));             // what its crew has to say
+    test.set32(ra(0x801198D0u), test.random(2));
+    test.set16(ra(0x801198CCu), test.random(5));
+    return the_boss;
+}
+void a_boss(RoutineCase& test) { any_boss(test); }
+void boss_to_end(RoutineCase& test) {
+    if (any_boss(test)) test.argument(1, test.random(4));
+}
+void boss_to_make(RoutineCase& test) {
+    if (!any_boss(test)) return;
+    test.argument(0, last_place());
+    test.argument(1, vehicles_ours::BOSS);
+    test.argument(2, somewhere(test));
+}
+void any_players(RoutineCase& test, u32 percent) {
+    for (const u32 one : ai_test::units_in_battle()) set(test, unit::control, one, test.chance(percent) ? unit::BY_PLAYER : unit::BY_COMPUTER);
+}
+void boss_and_crew(RoutineCase& test) {
+    const u32 the_boss = any_boss(test);
+    if (!the_boss) return;
+    any_players(test, 15);
+    const bool all_in = test.chance(20);
+    const u32 catcher = any_unit(test), caught = any_unit(test);      // one alone: a round of them has no end in the game
+    for (const u32 one : ai_test::units_in_battle()) {
+        set(test, unit::vehicle, one, all_in || test.chance(20) ? the_boss : 0);
+        set(test, unit::grabbed, one, one == catcher && caught != catcher ? caught : 0);
+        if (test.chance(20)) set(test, unit::carries, one, any_crate(test));
+        if (test.chance(70)) continue;
+        for (u32 i = 0; i < 3; i++)                          // near the first seat
+            test.set16(one + unit::POSITION + 2 * i, mem_read16(vehicle::seat_place(the_boss, 0) + 2 * i) + test.random(400));
+    }
+}
+void boss_and_unit(RoutineCase& test) {
+    const u32 the_boss = any_boss(test), one = any_unit(test);
+    if (!the_boss) return;
+    if (test.chance(30)) set(test, boss::caught, the_boss, one);
+    if (test.chance(50)) set(test, boss::prey, the_boss, test.chance(50) ? one : 0);
+    test.argument(1, one);
+}
+void boss_and_place(RoutineCase& test) {
+    const u32 the_boss = any_boss(test);
+    if (!the_boss) return;
+    const u32 to = somewhere(test);
+    if (test.chance(40)) {
+        test.set16(to, (u32)(thing::x(the_boss) + test.random_between(-1500, 1500)));
+        test.set16(to + 4, (u32)(thing::z(the_boss) + test.random_between(-1500, 1500)));
+    }
+    test.argument(1, to);
+}
+void boss_that_leaps(RoutineCase& test) {
+    const u32 the_boss = any_boss(test);
+    if (!the_boss) return;
+    if (test.chance(60)) set(test, boss::leaping, the_boss, 1);
+    for (const Fields<s16>& place : {boss::leaps_from, boss::leaps_to})
+        for (u32 i = 0; i < 3; i++) test.set16(place.at(the_boss, i), (u32)(i == 1 ? test.random_between(-3000, 500) : test.random_between(-9000, 9000)));
+    const u32 prey = any_unit(test), its_body = the_boss + vehicle::BODY;
+    set(test, boss::prey, the_boss, test.chance(65) ? prey : 0);
+    if (test.chance(20)) set(test, unit::effect_flags, prey, unit::TELEPORTS);
+    if (test.chance(50)) return;                             // or right under it, or beside
+    test.set16(thing::x.at(prey), (u32)(body::x(its_body) + test.random_between(-500, 500)));
+    test.set16(thing::y.at(prey), (u32)(body::y(its_body) + test.random_between(-300, 900)));
+    test.set16(thing::z.at(prey), (u32)(body::z(its_body) + test.random_between(-500, 500)));
+}
+// One zone of the mission, over the whole map, that heals the crew, or does something else, or is for others
+void boss_to_mend(RoutineCase& test) {
+    const u32 SENSORS = mem_read32(ra(0x8011A37Cu));
+    if (!any_boss(test) || !SENSORS || test.chance(20)) return;
+    set(test, sensor::mode, SENSORS, test.chance(85) ? sensor::HEALTH_ZONE : sensor::TEMPERATURE_ZONE);
+    set(test, sensor::zone_count, SENSORS, 1);
+    test.set16(sensor::on.at(SENSORS), test.pick({1u, 1u, ~0u, 0u}));
+    set(test, sensor::types_listed, SENSORS, test.chance(80) ? 0 : 1);
+    set(test, sensor::strength, SENSORS, test.random(400));
+    const bool here = test.chance(80);
+    for (const Fields<s16>& side : {sensor::zone_left, sensor::zone_top}) test.set16(side.at(SENSORS, 0), here ? (u32)-1000 : 1000);
+    for (const Fields<s16>& side : {sensor::zone_right, sensor::zone_bottom}) test.set16(side.at(SENSORS, 0), 1000);
+}
+void boss_and_words(RoutineCase& test) {
+    if (!any_boss(test)) return;
+    any_players(test, 20);
+    if (test.chance(40)) test.set32(ra(0x800BD168u), test.chance(50) ? any_unit(test) : 0);
+    test.argument(1, 61 + test.random(8));
+}
+void boss_that_begins_a_move(RoutineCase& test) {
+    if (!any_boss(test)) return;
+    test.argument(1, test.random(11));
+    test.argument(2, test.random(2));
+    test.argument(3, test.random(2));
+    test.argument(4, test.random(2));
+}
+
 const RoutineTests tests(OURS_VEHICLES, {
     {"create", ra(0x800F23F4u), ANSWERS, vehicle_to_create},
     {"take_place", ra(0x800F2768u), ANSWERS, any_count},
@@ -993,6 +1174,43 @@ const RoutineTests tests(OURS_VEHICLES, {
     {"begin_move", ra(0x800FE7C8u), NO_ANSWER, walker_that_begins_a_move},
     {"step_moves", ra(0x800FE85Cu), NO_ANSWER, walker_on_its_way},
     {"step_kick", ra(0x800FEA10u), NO_ANSWER, walker_that_kicks},
+    {"make_aeroplane", ra(0x800FC720u), ANSWERS, moving_to_make},
+    {"end_aeroplane", ra(0x800FC7F8u), NO_ANSWER, moving_to_end},
+    {"steer_aeroplane", ra(0x800FC84Cu), NO_ANSWER, moving_that_flies},
+    {"fly_aeroplane", ra(0x800FC988u), NO_ANSWER, moving_that_flies},
+    {"move_parts_of_aeroplane", ra(0x800FD204u), NO_ANSWER, moving_that_flies},
+    {"come_back", ra(0x800FD66Cu), NO_ANSWER, moving_that_flies},
+    {"make_helicopter", ra(0x800FFAECu), ANSWERS, moving_to_make},
+    {"end_helicopter", ra(0x800FFBA0u), NO_ANSWER, moving_to_end},
+    {"steer_helicopter", ra(0x800FFBF4u), NO_ANSWER, moving_that_flies},
+    {"fly_helicopter", ra(0x800FFD38u), NO_ANSWER, moving_that_flies},
+    {"move_parts_of_helicopter", ra(0x801008F4u), NO_ANSWER, moving_that_flies},
+    {"come_back_slowly", ra(0x80100CF0u), NO_ANSWER, moving_that_flies},
+    {"stop_turning_in_air", ra(0x800FD308u), NO_ANSWER, moving_that_flies},
+    {"stop_turning_in_air_2", ra(0x8010098Cu), NO_ANSWER, moving_that_flies},
+    {"look_for_edge", ra(0x800FD574u), NO_ANSWER, moving_that_flies},
+    {"look_for_edge_2", ra(0x80100BF8u), NO_ANSWER, moving_that_flies},
+    {"turn_radius_in_air", ra(0x800FD724u), NO_ANSWER, moving_that_flies},
+    {"turn_radius_in_air_2", ra(0x80100DA8u), NO_ANSWER, moving_that_flies},
+    {"speed_to_lean", ra(0x800F5BD4u), ANSWERS, speed_and_angle},
+    {"make_boss", ra(0x80100E68u), ANSWERS, boss_to_make},
+    {"end_boss", ra(0x80101030u), NO_ANSWER, boss_to_end},
+    {"crew_gets_in", ra(0x80101124u), ANSWERS, boss_and_crew},
+    {"throw_crew_out", ra(0x80101328u), NO_ANSWER, a_boss},
+    {"fling_crew", ra(0x801015A8u), NO_ANSWER, boss_and_crew},
+    {"step_boss", ra(0x80101688u), ANSWERS, boss_that_leaps},
+    {"move_legs_of_boss", ra(0x801018E8u), NO_ANSWER, a_boss},
+    {"begin_move_of_boss", ra(0x80101B30u), NO_ANSWER, boss_that_begins_a_move},
+    {"step_legs_of_boss", ra(0x80101BC4u), NO_ANSWER, a_boss},
+    {"boss_forgets", ra(0x80101F34u), NO_ANSWER, boss_and_unit},
+    {"leap", ra(0x80101F7Cu), NO_ANSWER, boss_and_place},
+    {"leap_at_unit", ra(0x801020FCu), NO_ANSWER, boss_and_unit},
+    {"step_leap", ra(0x80102168u), NO_ANSWER, boss_that_leaps},
+    {"mend", ra(0x801028B0u), NO_ANSWER, boss_to_mend},
+    {"throw_caught", ra(0x80102A50u), NO_ANSWER, a_boss},
+    {"announce", ra(0x80102ED4u), NO_ANSWER, a_boss},
+    {"who_tells", ra(0x80102EF0u), ANSWERS, boss_and_crew},
+    {"tell_of_boss", ra(0x80102F48u), NO_ANSWER, boss_and_words},
 });
 
 }
