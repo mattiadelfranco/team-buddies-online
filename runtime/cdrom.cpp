@@ -362,16 +362,18 @@ static u32 world_toys(u32 file) {
 }
 // The TOYS row for a battle on BATTLE SELECT's map `file`, with the host's choice of toys. TOYS_MAP: the map's own, a
 // custom level's crate recipes when it has some, else those of the world the map is from: the row's first eight choices
-// are the worlds' (1 to 8). Any other choice is what the crates build on a custom level too.
+// are the worlds' (1 to 8). Any other choice is what the crates build on a custom level too. TOYS_SET: those of the
+// player's own set, put over the world's when the battle has them in memory (weapon_set_crates).
 u32 map_toys(u32 file, u32 toys) {
-    const bool own = toys >= (u32)TOYS_MAP;
+    const bool own = toys == (u32)TOYS_MAP;
+    weapon_set_crates_picked(toys == (u32)TOYS_SET);
     if (own != s_pack_toys) { // what the picked package serves changes: put back, then in place again
         const u32 k = s_pack_pick.load(std::memory_order_relaxed);
         pack_pick(0);
         s_pack_toys = own;
         pack_pick(k);
     }
-    return own ? world_toys(file) : toys;
+    return toys >= (u32)TOYS_MAP ? world_toys(file) : toys;
 }
 
 // MNU 800C94F0: BATTLE SELECT stores the picked map (c->r[2]) in the game's settings before the battle
@@ -1235,6 +1237,11 @@ int cd_map_pictures(const std::string& dir) {
         return false;
     };
     int n = toy_pictures(dir);
+    if (FILE* f = fopen((dir + PATH_SEP + "toys.txt").c_str(), "wb")) {   // and what they are, for the launcher's sets
+        const std::string lines = cd_toys_lines();
+        fwrite(lines.data(), 1, lines.size(), f);
+        fclose(f);
+    }
     std::vector<u8> e;
     for (u32 f = 0; f < EXTRA_FILE; f++) n += dat_entry(DAT_LEVELS + f, e) && write(e, "map_" + std::to_string(f));
     for (u32 m = 0; m < s_extras; m++) n += write(s_extra_data[m], "map_" + std::to_string(EXTRA_FILE + m));

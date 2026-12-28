@@ -194,7 +194,8 @@ void read_level(CPU* c) {
     const u32 file = read_file(c, FILE_LEVELS);
     call_game(c, LAY_LEVEL_OUT, setup::map(MATCH_SETUP), part_of(file, LEVELS));
     call_game(c, LIST_UNIT_TYPES, part_of(file, UNITS));
-    placed_tanks();                                  // the toys are known, the vehicles' models not loaded yet
+    weapon_set_crates();                             // the toys are known, the vehicles' models not loaded yet
+    placed_tanks();
     hidden_toys();
     weapon_set_battle_toys();
     big_pad_fit();
