@@ -190,6 +190,10 @@ bool hd_picture_scenery(int n);               // of the things on the maps: not 
 bool hd_picture_half(int n);
 void hd_picture_across(int n, int count, int* u, const int* v); // where in the picture a polygon's corners lie, across // it holds 128 x 128 texels, at half the size
 bool hd_picture_open(int n, int v);            // in this row it has nothing between its shapes, and lines of its own around them;
+// All it is made of, for who paints it whole (picture_sheet.h): shapes without dents, each over those before it, in texels of its
+// 64 x 64: a face's corner at texel t is at t * HD_PICTURE_TEXEL. One that hd_picture_half() names has twice as many a side
+constexpr float HD_PICTURE_TEXEL = 64 / 63.f;
+std::vector<std::vector<HdPoint>> hd_picture_shapes(int n);
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]); // its points lie as in a square whose corners 0, 1 and 2 are the face's
 void hd_model_light(const double (&world)[3][4], float (&light)[3]); // where the light comes from, for a camera that turns the world so
 void hd_model_camera(const HdView& c);                     // the view drawn from here on
