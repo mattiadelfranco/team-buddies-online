@@ -1,0 +1,68 @@
+// ai_test.h - test harness: what the files with the cases of the AI's routines share (ai_test.cpp, ai_goals_test.cpp):
+// what is in the battle at hand, and how a case changes a field of it.
+#pragma once
+#include "ai.h"
+#include "routine_test.h"
+
+namespace ai_test {
+
+inline constexpr u32 UNITS_OF_GAME = ra(0x80110058u), UNITS_BY_GAME = 16;
+inline constexpr u32 VEHICLES_IN_USE = ra(0x8011736Cu), VEHICLES = ra(0x80117EF4u);   // a list; -> the vehicles
+inline constexpr u32 TEAMS = ra(0x800BAC58u), TEAMS_BY_GAME = 4;
+
+template <class T> void set(RoutineCase& test, const Field<T>& field, u32 record, u32 value) {
+    if constexpr (sizeof(T) == 2) test.set16(record + field.offset, value);
+    else test.set32(record + field.offset, value);
+}
+
+// ------------------------------------------------------------------ what is in the battle
+inline bool in_its_team(u32 buddy) {
+    bool found = false;
+    ai::each_member(unit::team(buddy), [&](u32 member) {
+        found = member == buddy;
+        return !found;
+    });
+    return found;
+}
+
+// A unit that is gone keeps its type and its team for a while, but its mind is no longer one: its team has let it go
+inline std::vector<u32> units_in_battle() {
+    const u32 first = units_moved() ? units_at() : UNITS_OF_GAME;
+    const u32 places = units_moved() ? units_places() : UNITS_BY_GAME;
+    std::vector<u32> units;
+    for (u32 i = 0; i < places; i++) {
+        const u32 buddy = first + i * unit::SIZE;
+        if (unit::type(buddy) && unit::team(buddy) && in_its_team(buddy)) units.push_back(buddy);
+    }
+    return units;
+}
+
+inline std::vector<u32> vehicles_in_battle() {
+    std::vector<u32> vehicles;
+    for (u32 i = game_list::first(VEHICLES_IN_USE); i != game_list::END; i = game_list::next(VEHICLES_IN_USE, i))
+        vehicles.push_back(mem_read32(VEHICLES) + i * vehicle::SIZE);
+    return vehicles;
+}
+
+inline std::vector<u32> crates_in_battle() {
+    std::vector<u32> crates;
+    for (u32 i = 0; i < crates_most(); i++) {
+        const u32 place = crates_at() + i * crate::SIZE;
+        if (crate::sides(place) != crate::NO_CRATE) crates.push_back(place);
+    }
+    return crates;
+}
+
+inline std::vector<u32> pads_in_battle() {
+    std::vector<u32> pads;
+    for (u32 i = 0; i < TEAMS_BY_GAME; i++)
+        if (team::pad(TEAMS + i * team::SIZE)) pads.push_back(team::pad(TEAMS + i * team::SIZE));
+    return pads;
+}
+
+// one of these things, now and then none
+inline u32 one_or_none(RoutineCase& test, const std::vector<u32>& things) {
+    return things.empty() || test.chance(10) ? 0 : test.pick(things);
+}
+
+} // namespace ai_test
