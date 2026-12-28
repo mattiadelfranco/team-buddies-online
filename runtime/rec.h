@@ -272,6 +272,7 @@ REC_API bool unit_sound_steps(CPU* c);
 REC_API bool unit_feel_ground(CPU* c);
 REC_API bool unit_place_load(CPU* c);
 REC_API bool unit_is_at_square(CPU* c);
+REC_API bool unit_round(CPU* c);
 REC_API bool units_first(CPU* c);
 REC_API bool units_next(CPU* c);
 REC_API bool units_round(CPU* c);
