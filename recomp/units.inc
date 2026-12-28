@@ -1,4 +1,4 @@
-    // units.inc - the rewrite's units family: how a unit on foot moves and aims (runtime/units.cpp, unit_*.cpp; rec.h, "the rewrite"). Part
+    // units.inc - the rewrite's units family: how a unit on foot moves and aims (game/battle/buddies/units.cpp, unit_*.cpp; rec.h, "the rewrite"). Part
     // of k_entry_hooks (region_pal.inc). With the family off the game's own code runs.
     {"ENG", 0x8005469Cu, "if (ours_run(c, OURS_UNITS, 0x8005469Cu, unit_set_team)) return;"},
     {"ENG", 0x800546F8u, "if (ours_run(c, OURS_UNITS, 0x800546F8u, unit_carries)) return;"},

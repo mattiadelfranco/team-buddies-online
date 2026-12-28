@@ -9,8 +9,8 @@
 #                         (the pre-push hook and CI), and the boundaries of tools/arch_policy.json (tools/check_arch.py,
 #                         with its tests)
 # fast looks at the staged files in a commit (CHECK_FILES=staged, the hook's default) or at every tracked file
-# (CHECK_FILES=all, the default otherwise). CXX (default c++) and JOBS can be set. The three Windows-only runtime files
-# are left out, as in build.sh: CI compiles them on Windows.
+# (CHECK_FILES=all, the default otherwise). CXX (default c++) and JOBS can be set. What only Windows compiles
+# (tools/sources.sh) is left out, as in build.sh: CI compiles it on Windows.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
@@ -60,11 +60,11 @@ echo "=== shader includes match the HLSL"
 import hashlib, re, sys
 ok = True
 for name in ("gpu", "present"):
-    sha = hashlib.sha256(open("runtime/shaders/%s.hlsl" % name, encoding="utf-8").read().encode("utf-8")).hexdigest()
-    path = "runtime/sdl/shaders_d3d12.inc"
+    sha = hashlib.sha256(open("game/renderer/shaders/%s.hlsl" % name, encoding="utf-8").read().encode("utf-8")).hexdigest()
+    path = "game/renderer/shaders/shaders_d3d12.inc"
     m = re.search(r'#define %s_D3D12_SHA256 "([0-9a-f]+)"' % name.upper(), open(path, encoding="utf-8").read())
     if not m or m.group(1) != sha:
-        print("%s was not made from runtime/shaders/%s.hlsl" % (path, name))
+        print("%s was not made from game/renderer/shaders/%s.hlsl" % (path, name))
         ok = False
 sys.exit(0 if ok else 1)
 EOF
@@ -93,7 +93,7 @@ sys.exit(0 if ok else 1)
 PY
 
 echo "=== the launcher's words, in every language"
-"$PYTHON" -B tools/check_words.py || fail "launcher/words.inc"
+"$PYTHON" -B tools/check_words.py || fail "launcher/ui/words.inc"
 
 if [ "$MODE" = fast ]; then
     [ "$FAILED" = 0 ] && echo "=== fast: ok" || echo "=== fast: FAILED"
@@ -130,24 +130,20 @@ check recomp "" recomp/recomp.cpp recomp/make_game.cpp
 check converter "" converter/*.cpp
 check server "" server/tbmatch.cpp
 
-# the Windows-only parts (Win32) are replaced by runtime/sdl, as in build.sh and build_mac.sh
-set --
-for f in runtime/*.cpp runtime/sdl/*.cpp; do
-    case "$(basename "$f")" in
-    platform.cpp | icon_atlas.cpp | netplay_ui.cpp) ;;
-    *) set -- "$@" "$f" ;;
-    esac
-done
-check runtime "-Ithird_party/SDL3/include -Iruntime" "$@"
+echo "=== every source of the game has a name of its own"
+# the builds put the objects of all the folders in one
+TWICE=$(sh tools/sources.sh game sdl | sed 's|.*/||' | sort | uniq -d)
+[ -z "$TWICE" ] || fail "two sources with one name: $TWICE"
+check game "-Ithird_party/SDL3/include -I." $(sh tools/sources.sh game sdl)
 
 mkdir "$TMP/module"
 printf '#pragma once\n#include "rec.h"\n' > "$TMP/module/rec_funcs.h"
-check "runtime without the game's code" "-DTB_ENGINE -Ithird_party/SDL3/include -Iruntime -I$TMP/module" \
-    runtime/game_module.cpp runtime/cpu.cpp runtime/main.cpp runtime/netplay.cpp
-check "the game's code library" "-ffreestanding -nostdinc -Iruntime/module/include -Iruntime -I$TMP/module" runtime/module/module.cpp
+check "the game without the recompiled code" "-DTB_ENGINE -Ithird_party/SDL3/include -I. -Igame/recompiled -I$TMP/module" \
+    game/recompiled/game_module.cpp game/console/cpu.cpp game/app/main.cpp game/online/netplay.cpp
+check "the game's code library" "-ffreestanding -nostdinc -Irecomp/module/include -Igame/recompiled -I$TMP/module" recomp/module/module.cpp
 
-check launcher "-Ithird_party/SDL3/include -Ilauncher -Iruntime -Ithird_party/stb -DTB_FONT_DIR=\"fonts\" -DTB_CHANGELOG=\"CHANGELOG.md\"" \
-    launcher/app.cpp launcher/ui.cpp launcher/look.cpp launcher/update_common.cpp launcher/online.cpp launcher/first_start.cpp launcher/game_maker.cpp launcher/story_game.cpp launcher/recipe.cpp launcher/community.cpp launcher/community_page.cpp launcher/account_page.cpp launcher/toy_sets.cpp launcher/music.cpp launcher/words.cpp launcher/linux/*.cpp runtime/settings.cpp runtime/tbmap.cpp runtime/tbmap_level.cpp runtime/mp3.cpp runtime/discord_ipc.cpp runtime/sdl/app_icon.cpp
+check launcher "-Ithird_party/SDL3/include -I. -Ithird_party/stb -DTB_FONT_DIR=\"fonts\" -DTB_CHANGELOG=\"CHANGELOG.md\"" \
+    $(sh tools/sources.sh launcher sdl)
 
 echo "=== architecture boundaries (tools/arch_policy.json)"
 "$PYTHON" -B -m unittest discover -s tools/tests -q 2>&1 | tail -n 1 | grep -qx OK \

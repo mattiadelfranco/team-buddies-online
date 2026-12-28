@@ -1,4 +1,4 @@
-"""runtime/rollback.h: which steps of a battle are played again when the others' inputs come late (rollback_check.cpp)."""
+"""game/online/rollback.h: which steps of a battle are played again when the others' inputs come late (rollback_check.cpp)."""
 import os
 import shutil
 import subprocess
@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RUNTIME = os.path.join(HERE, "..", "..", "runtime")
+ROOT = os.path.join(HERE, "..", "..")
 CXX = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
 
 
@@ -16,7 +16,7 @@ class RollbackSteps(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             check = os.path.join(folder, "rollback_check")
             subprocess.run([CXX, "-std=c++17", "-O1", os.path.join(HERE, "rollback_check.cpp"),
-                            os.path.join(RUNTIME, "rollback.cpp"), "-o", check], check=True)
+                            "-I" + ROOT, os.path.join(ROOT, "game", "online", "rollback.cpp"), "-o", check], check=True)
             done = subprocess.run([check], stdout=subprocess.PIPE, text=True)
             self.assertEqual(done.returncode, 0, done.stdout)
 

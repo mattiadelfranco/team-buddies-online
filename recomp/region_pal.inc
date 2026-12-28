@@ -2,7 +2,7 @@
 // look for are this disc's. First made from the USA build's tables by matching the two builds' functions, now edited by
 // hand (recomp --dis shows the code). Lines marked CHECK were not confirmed instruction by instruction.
 
-// Runtime hooks called when a game function returns (declared in runtime/rec.h), for port options that change
+// Runtime hooks called when a game function returns (declared in game/recompiled/rec.h), for port options that change
 // what the game computes. ENG 800AAA14 builds the view frustum's planes; the widescreen hack opens the side ones.
 static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
@@ -46,7 +46,7 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8009C3B8u, "hd_fx_propeller_end"},
 };
 
-// More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
+// More than four players (game/battle/teams/six.cpp, switch g_six). The game's tables hold four, so its code is patched
 // here: with g_six off every patched statement computes what the game's own code does (offline: also the two
 // bases_online lines, which act only online and on custom levels with fixed starts).
 // A patch changes the C emitted for one instruction: `from` (once in it) becomes `to`; without `from`, `to` runs
@@ -124,7 +124,7 @@ static Patch k_patches[] = {
     {"ENG", 0x8005B5A0u, nullptr, "c->r[2] = team_stars(mem_read16(c->r[4] + 52u), c->r[2]);"},
     // how many buddies a team has, as each of them weighs what to do: at 4 they want no more
     {"GAME", 0x800CA498u, nullptr, "c->r[5] = team_known(c->r[5]);"},
-    // Four Fords, a 47th map (file 46) in BATTLE SELECT (runtime/cdrom.cpp: built at start from the disc): the map list
+    // Four Fords, a 47th map (file 46) in BATTLE SELECT (game/console/cdrom.cpp: built at start from the disc): the map list
     // wraps after it for death match (the other types' lists end at 45 as before), and wherever the menu looks a map
     // up (its levels, whether it is open, its name) file 46 is Quarry's (file 6), death match only; picking it stores
     // file 6 and has Quarry's level read from the built one
@@ -220,7 +220,7 @@ static Patch k_patches[] = {
     {"ROT", 0x800C4D20u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     {"ROT", 0x800CAD24u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     // the units (buddies and ghosts): the game has 16 places at 80110058 and no RAM after them. They are at TEAM_UNITS
-    // (runtime/rec.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
+    // (game/recompiled/rec.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
     // the new address, and the loops over all of them the new count.
     {"ENG", 0x8008BAF0u, "c->r[2] + 9452u", "TEAM_UNITS"},
     {"ENG", 0x8008C24Cu, "c->r[2] + 9452u", "TEAM_UNITS"},
@@ -344,7 +344,7 @@ static Patch k_patches[] = {
     {"GAME", 0x800CA688u, nullptr, "c->r[5] = big_pad_weapon(c->r[5]);"},
 #include "powerup.inc"
     {"ENG", 0x80055678u, "c->r[2]", "big_pad_toy(c->r[2])"},
-    // the map's size in the place of the game's 64 x 64 (runtime/map_size.cpp)
+    // the map's size in the place of the game's 64 x 64 (game/battle/map/map_size.cpp)
 #include "map_size.inc"
 #include "battle_lists.inc"
 #include "vehicles.inc"
@@ -399,7 +399,7 @@ static Hook k_entry_hooks[] = {
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
     {"ENG", 0x80079370u, "if (big_pad_put(c)) return;"},
-    // ... and the same on the game's own pads (runtime/ai_pad.cpp)
+    // ... and the same on the game's own pads (game/battle/ai/ai_pad.cpp)
     {"ENG", 0x80079260u, "if (ours_run(c, OURS_AI, 0x80079260u, ai_empty_square)) return;"},
     {"ENG", 0x80079370u, "if (ours_run(c, OURS_AI, 0x80079370u, ai_choose_square)) return;"},
     {"ENG", 0x8007057Cu, "if (g_six) six_crates(c);"},
@@ -498,7 +498,7 @@ static Hook k_call_hooks[] = {
     // the pile a computer's buddy goes to break (big_pad_ai.cpp)
     {"GAME", 0x800D5A5Cu, "c->r[2] = big_pad_break(mem_read32(mem_read32(c->r[16] + 36u) + 8u), c->r[2]);"},
 };
-// Tables with room for four, moved to free RAM (layout: runtime/six.cpp): in every function that holds one of `at`,
+// Tables with room for four, moved to free RAM (layout: game/battle/teams/six.cpp): in every function that holds one of `at`,
 // "register + imm" (the table's address, its upper half in the register) becomes the new address.
 static const MoveImm k_move_imm[] = {
     {0, -13224, 0x8000A400u}, {0, -13054, 0x8000A4AAu}, {0, -13204, 0x8000A414u},              // players

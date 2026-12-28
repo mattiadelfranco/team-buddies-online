@@ -53,7 +53,7 @@ maps and changes them.
 
 ## Sharing: the Community page
 
-The **Community** page (`launcher/community_page.cpp`, `launcher/community.cpp`) shows the maps players shared, takes them
+The **Community** page (`launcher/pages/community_page.cpp`, `launcher/services/community.cpp`) shows the maps players shared, takes them
 and shares yours. Its server (`https://maps.tbonline.it`, a repository of its own) holds no level: only its recipe
 (`docs/RECIPE_FORMAT.md`) and the pictures and music its author added.
 
@@ -75,7 +75,7 @@ and shares yours. Its server (`https://maps.tbonline.it`, a repository of its ow
 ## The level editor in the launcher
 
 The **Maps** page runs the level editor (github.com/mattiadelfranco/teambuddies-level-editor) in the browser,
-nothing to install (`launcher/app.cpp`, `ed_*`):
+nothing to install (`launcher/pages/app.cpp`, `ed_*`):
 
 It never changes the game's own maps: **From a game map** (the map picker, the
 game's 20 BATTLE SELECT maps, and the story's levels and the tutorial, which the editor makes Death Match maps
@@ -84,10 +84,10 @@ empty one with the editor open on its AI section (`?go=ai`), **Edit** opens one 
 
 1. The first time the editor's latest release for this system is downloaded (`teambuddies-editor-<version>-<system>.zip`,
    checked against its `SHA256SUMS.txt`, which must carry a valid `SHA256SUMS.txt.sig` by the editor's key
-   (`launcher/editor_key.inc`, made and used by `tools/sign_editor.sh`); `editor_latest` / `editor_download` in `update.cpp` and
-   `linux/update_linux.cpp`): the editor and a Python of its own with numpy and Pillow, unpacked into `leveleditor/`
+   (`launcher/services/editor_key.inc`, made and used by `tools/sign_editor.sh`); `editor_latest` / `editor_download` in `update.cpp` and
+   `update_linux.cpp`): the editor and a Python of its own with numpy and Pillow, unpacked into `leveleditor/`
    next to the launcher (`editor/`, `python/`). A newer release shows an Update button.
-2. The game copies the disc's files the editor reads (`--editor-data <dir>`, `runtime/cdrom.cpp`: BUDDIES.DAT and the
+2. The game copies the disc's files the editor reads (`--editor-data <dir>`, `game/console/cdrom.cpp`: BUDDIES.DAT and the
    code files, no mkpsxiso) into `leveleditor/data/<disc code>/`, and the editor's `prepare.py` unpacks the levels and
    draws their terrain (the first time: a minute). The editor only reads that folder.
 3. The map goes into an empty `leveleditor/work/` (`TB_EDITOR_WORK`): `tb_tbmap.py --new <entry> --name ...` copies one
@@ -112,10 +112,10 @@ runs From a game map on a BATTLE SELECT map (0-45) or Edit on a package at start
 
 **Offline Battle** (a page of its own; a level's own **Play**, on the Maps page, opens it on that level) is for 1 to 4
 players on this PC and computer teams. The battles to pick come from the disc and the levels, without a game running
-(`runtime/battle_list.cpp`; the launcher reads them from `battles.txt`, written with the maps' pictures); its Start opens
-the game (`--solo`, `runtime/launcher_link.cpp`) and plays the one picked, as
+(`game/battle/match/battle_list.cpp`; the launcher reads them from `battles.txt`, written with the maps' pictures); its Start opens
+the game (`--solo`, `game/app/launcher_link.cpp`) and plays the one picked, as
 `--battle-now players=<1-4> map=<BATTLE SELECT map, or a custom level's id> type=<0-3|auto> cpus=<0-3|auto>
-limit=<0-4> toys=<0-24|map> buddies=<4-12|map>` does (`runtime/battle_start.cpp`: the battle begins
+limit=<0-4> toys=<0-24|map> buddies=<4-12|map>` does (`game/battle/match/battle_start.cpp`: the battle begins
 without the game's menus; after it they are the game's own).
 
 Make one from a folder with `python tools/tbmap_pack.py <folder> <file.tbmap>`; `--show <file.tbmap>` lists one.
@@ -124,9 +124,9 @@ Make one from a folder with `python tools/tbmap_pack.py <folder> <file.tbmap>`; 
 
 The level is not copied into the disc image. While a package is picked, the base map's entry in the game's copy of
 the `BUDDIES.DAT` index (SYS, `0x800450E4` on SCES-02986) points at sectors past the end of the disc, and the CD
-emulation serves them from the package (`runtime/cdrom.cpp`, `cd_packs`), four times as fast as the disc.
+emulation serves them from the package (`game/console/cdrom.cpp`, `cd_packs`), four times as fast as the disc.
 
-The emulated console has 16 MB of RAM (`runtime/rec.h`): the game is told so at start and its heap takes the room
+The emulated console has 16 MB of RAM (`game/recompiled/rec.h`): the game is told so at start and its heap takes the room
 above the console's 2 MB, so a level can be many MB (a package at most 32 MB, its level 8 MB). 16 MB is the most the
 console's DMA reaches (24-bit addresses). The top 2 MB are the port's.
 
@@ -135,7 +135,7 @@ A level may place more units than the game had room for: 24 humans and mechs (PL
 
 ## Texture pictures
 
-With the hardware renderer the game's texels can be drawn from pictures of any size (`runtime/texpack.h`). The
+With the hardware renderer the game's texels can be drawn from pictures of any size (`game/renderer/texpack.h`). The
 renderer knows the texels a primitive draws by a hash of their colours, wherever they are in VRAM: the 64 x 64 texel
 square of the texture page that holds them (a ground cell, a model's texture), or the sprite's own box when it is not
 in one square. A PNG named `<16 hex digits>.png` after that hash is drawn instead, scaled to the internal

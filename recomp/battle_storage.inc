@@ -1,4 +1,4 @@
-    // battle_storage.inc - the memory for what is loaded is the port's to give (runtime/battle_storage.cpp): what is left of the
+    // battle_storage.inc - the memory for what is loaded is the port's to give (game/battle/memory/battle_storage.cpp): what is left of the
     // game's routines asks here. Part of k_entry_hooks (region_pal.inc)
     {"SYS", 0x8003D3B4u, "storage_begin(c); return;"},
     {"SYS", 0x8003D44Cu, "storage_take(c); return;"},

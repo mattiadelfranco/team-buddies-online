@@ -1,4 +1,4 @@
-    // the engine of a match's rules (runtime/mode_rules.cpp): conditions and actions, sensors, rules, endings. The other
+    // the engine of a match's rules (game/battle/rules/mode_rules.cpp): conditions and actions, sensors, rules, endings. The other
     // routines of the engine are called by these alone, so they need no hook.
     {"ENG", 0x80072528u, "if (rules_are_ours() || is_new_operation(c->r[4])) { mode_condition(c); return; }"},
     {"ENG", 0x80072788u, "if (rules_are_ours() || is_new_operation(c->r[4])) { mode_action(c); return; }"},
@@ -19,9 +19,9 @@
     {"GAME", 0x800EF848u, "if (rules_are_ours()) { mode_turn_objects(c); return; }"},
     {"GAME", 0x800F0038u, "if (rules_are_ours()) { mode_endings(c); return; }"},
     {"GAME", 0x800F09E0u, "if (rules_are_ours()) { mode_ending(c); return; }"},
-    // a turn of the match, which the rules are a part of (runtime/match_turn.cpp)
+    // a turn of the match, which the rules are a part of (game/battle/match/match_turn.cpp)
     {"ENG", 0x800A512Cu, "if (ours(OURS_TURN)) { match_turn(c); return; }"},
-    // what a level says of the ways on its map (runtime/level_ways.cpp). ENG 800821A4 and 80082D08 are parts of these that nothing
+    // what a level says of the ways on its map (game/battle/map/level_ways.cpp). ENG 800821A4 and 80082D08 are parts of these that nothing
     // else calls. ENG 80082140 and 80082180 the compiler made, for the start of the program
 #define RULES(module, address, mine) {module, address, "if (ours_run(c, OURS_RULES, " #address ", " #mine ")) return;"}
     RULES("ENG", 0x80081DDCu, level_outlines_read),
@@ -36,7 +36,7 @@
     RULES("ENG", 0x80082FB8u, level_tunnel_mouth),
     RULES("ENG", 0x800830C4u, level_tunnel_middle),
     RULES("ENG", 0x80083100u, level_tunnel_nearest),
-    // a level's script is loaded (runtime/mode_load.cpp). ENG 80072464 is a part of these; 80071AEC and 80071EFC, for records
+    // a level's script is loaded (game/battle/rules/mode_load.cpp). ENG 80072464 is a part of these; 80071AEC and 80071EFC, for records
     // that only the story's missions have, stay the game's own
     RULES("ENG", 0x8006FDA8u, mode_script_load),
     RULES("ENG", 0x80071830u, mode_load_rule),
@@ -49,16 +49,16 @@
     RULES("ENG", 0x800721ECu, mode_load_steam),
     RULES("ENG", 0x800728F8u, mode_condition_on_counter),
     RULES("ENG", 0x80072954u, mode_condition_on_clock),
-    // the levels' common file (runtime/level_start.cpp)
+    // the levels' common file (game/battle/map/level_start.cpp)
     RULES("ENG", 0x80083304u, level_common_read),
     RULES("ENG", 0x800834BCu, level_minds_read),
     RULES("ENG", 0x800835C0u, level_powerups_read),
     RULES("ENG", 0x8008364Cu, level_worn_models_read),
-    // the power-ups that come by themselves (runtime/timed_powerups.cpp). ENG 80083798, 80083818 and 800838BC are parts of these
+    // the power-ups that come by themselves (game/battle/items/timed_powerups.cpp). ENG 80083798, 80083818 and 800838BC are parts of these
     RULES("ENG", 0x80083C14u, timed_powerups_begin),
     RULES("ENG", 0x8008397Cu, timed_powerups_read),
     RULES("ENG", 0x80083C40u, timed_powerups_step),
-    // the special crates, one of them the ball of Bomb Ball (runtime/special_crates.cpp). GAME 800EB08C, 800EB188, 800EB3A0 and
+    // the special crates, one of them the ball of Bomb Ball (game/battle/crates/special_crates.cpp). GAME 800EB08C, 800EB188, 800EB3A0 and
     // 800EB544 are parts of the step
     RULES("GAME", 0x800EA678u, special_crate_record),
     RULES("GAME", 0x800EA6ACu, special_crate_begin),
@@ -75,7 +75,7 @@
     RULES("GAME", 0x800EB2B8u, special_crate_throw),
     RULES("GAME", 0x800EB2E4u, special_crate_set_holder),
     RULES("GAME", 0x800EB754u, special_crate_tell_minds),
-    // where the records of a level's mission script are (runtime/mode_lists.cpp). GAME 800EB7B8, 800EB878, 800EB89C, 800EBB34,
+    // where the records of a level's mission script are (game/battle/rules/mode_lists.cpp). GAME 800EB7B8, 800EB878, 800EB89C, 800EBB34,
     // 800EBB78, 800EBB9C, 800EC138, 800EC17C, 800EC1A0, 800EDC58, 800EDC9C, 800EDCC0, 800F060C, 800F0650 and 800F0674 the compiler made
     RULES("GAME", 0x800EB9C8u, mode_conditions_memory),
     RULES("GAME", 0x800EBA50u, mode_conditions_list),
@@ -103,7 +103,7 @@
     RULES("GAME", 0x800F06C8u, mode_ending_end),
     RULES("GAME", 0x800F22FCu, mode_vehicles_list),
     RULES("GAME", 0x800F2324u, mode_vehicles_memory),
-    // and how the script gets there (runtime/mode_script.cpp)
+    // and how the script gets there (game/battle/rules/mode_script.cpp)
     RULES("GAME", 0x800EC1C4u, mode_sensor_read),
     RULES("GAME", 0x800EC638u, mode_sensor_read_lists),
     RULES("GAME", 0x800ED098u, mode_zone_sensor_read),
@@ -117,7 +117,7 @@
     RULES("GAME", 0x800F18F4u, mode_ending_time),
     RULES("GAME", 0x800F02C0u, mode_limit_reached),
     RULES("GAME", 0x800F1A44u, mode_ending_spent),
-    // what the rules do (runtime/mode_deeds.cpp). GAME 800EFC9C is part of 800EEB08
+    // what the rules do (game/battle/rules/mode_deeds.cpp). GAME 800EFC9C is part of 800EEB08
     RULES("GAME", 0x800EE510u, mode_nearest_crate_zone),
     RULES("GAME", 0x800EEA04u, mode_switch_crate_zones),
     RULES("GAME", 0x800EE648u, mode_rule_forget),
