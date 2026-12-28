@@ -35,7 +35,7 @@ constexpr u32 INTERRUPT_STACK_END = 0xFF00, INTERRUPT_STACK_BYTES = 0x1000;   //
 // leave in the scratchpad is then as dead as what is under the stack pointer. Set to 0 before each case, to see it.
 const u32 STACK_KEPT_AT = ra(0x80043D04u);
 constexpr u32 SHOWN_CASES = 3, SHOWN_PLACES = 12;
-constexpr u32 V0 = 2, A0 = 4, S0 = 16, S7 = 23, SP = 29, FP = 30, RA = 31;
+constexpr u32 V0 = 2, A0 = 4, S3 = 19, S0 = 16, S7 = 23, SP = 29, FP = 30, RA = 31;
 constexpr u32 NO_CALLER = 0;              // rt_call knows some callers by their return address: a tested call comes from none
 
 struct Page { u32 number; u8 bytes[PAGE]; };
@@ -283,6 +283,8 @@ void RoutineCase::argument(u32 number, u32 value) {
     if (number < IN_REGISTERS) cpu_->r[A0 + number] = value;
     else set32(cpu_->r[SP] + 4 * number, value);
 }
+
+void RoutineCase::left_in_s3(u32 value) { cpu_->r[S3] = value; }
 
 void RoutineCase::set16(u32 address, u32 value) { changes_.push_back({address, 2, value & 0xFFFF}); }
 

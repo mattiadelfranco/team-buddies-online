@@ -22,6 +22,7 @@ public:
     template <class T> T pick(std::initializer_list<T> values) { return values.begin()[random((u32)values.size())]; }
     template <class T> T pick(const std::vector<T>& values) { return values[random((u32)values.size())]; }
     void argument(u32 number, u32 value);         // 0-3 in registers, 4-9 on the stack
+    void left_in_s3(u32 value);                   // what the caller had there: for the few routines that look at it by mistake
     void set16(u32 address, u32 value);
     void set32(u32 address, u32 value);
     void skip() { skipped_ = true; }              // nothing in this battle to try the routine on

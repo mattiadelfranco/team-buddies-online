@@ -43,6 +43,7 @@ void any_numbers_of_unit(RoutineCase& test, u32 buddy, const std::vector<u32>& u
     set(test, unit::control, buddy, test.pick({unit::BY_PLAYER, unit::BY_COMPUTER}));
     set(test, mind::attitude_given, buddy + unit::MIND, test.random(3));
     if (test.chance(30)) set(test, unit::in_hand, buddy, unit::in_hand(test.pick(units)));
+    if (test.chance(30) && unit::in_hand(buddy)) any_distances_of_weapon(test, unit::in_hand(buddy));
     if (test.chance(30)) set(test, unit::carries, buddy, test.random(2) * test.pick(units));
 }
 

@@ -104,20 +104,6 @@ bool path_goes_through(u32 of_mind, u32 at) {
 }
 
 // ------------------------------------------------------------------ its unit and its weapon
-// GAME 800CD66C: from how far it attacks
-u32 reach(u32 of_mind) {
-    const u32 BARE_HANDS = 272;
-    const u32 buddy = mind::unit(of_mind);
-    const u32 its_vehicle = unit::vehicle(buddy);
-    u32 used = its_vehicle ? vehicle::weapon(its_vehicle) : 0;
-    if (!used) used = unit::in_hand(buddy);
-    if (!used) return BARE_HANDS;
-    const u32 kind = weapon::type(used);
-    if (weapon_type::reach(kind)) return weapon_type::reach(kind);
-    const u32 of_shot = shot_type::seek_distance(weapon_type::shot(kind));
-    return of_shot ? of_shot : BARE_HANDS;
-}
-
 // GAME 800CD6E4: how wide its shots burst
 u32 blast_radius(u32 of_mind) {
     const u32 held = unit::in_hand(mind::unit(of_mind));
@@ -233,6 +219,7 @@ s32 choose(CPU* c, u32 of_mind) {
     s32 winner = -1;
     for (s32 way = 0; way < (s32)mind_state::ways(mind::state_row(of_mind)); way++) {
         const u32 sense = half_at(mind_state::senses(mind::state_row(of_mind)), (u32)way);
+        const LeftForAim left(c, (u32)winner);
         const s32 points = (s32)sense_vote(c, sense, of_mind, (u32)best);
         if (points <= best) continue;
         best = points;
@@ -361,6 +348,20 @@ void start(CPU* c, u32 of_mind, u32 buddy) {
 }
 
 } // namespace
+
+// GAME 800CD66C: from how far it attacks
+u32 attack_reach(u32 of_mind) {
+    const u32 BARE_HANDS = 272;
+    const u32 buddy = mind::unit(of_mind);
+    const u32 its_vehicle = unit::vehicle(buddy);
+    u32 used = its_vehicle ? vehicle::weapon(its_vehicle) : 0;
+    if (!used) used = unit::in_hand(buddy);
+    if (!used) return BARE_HANDS;
+    const u32 kind = weapon::type(used);
+    if (weapon_type::reach(kind)) return weapon_type::reach(kind);
+    const u32 of_shot = shot_type::seek_distance(weapon_type::shot(kind));
+    return of_shot ? of_shot : BARE_HANDS;
+}
 
 // GAME 800CD72C: the place it walks to now
 u32 path_next(u32 of_mind) {
@@ -533,7 +534,7 @@ bool ai_mind_release_pad(CPU* c) {
 
 bool ai_mind_reach(CPU* c) {
     const u32 of_mind = c->r[4];
-    return answer(c, reach(of_mind));
+    return answer(c, attack_reach(of_mind));
 }
 
 bool ai_mind_blast_radius(CPU* c) {

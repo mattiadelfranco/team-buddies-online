@@ -412,7 +412,6 @@ using namespace ai;
 
 namespace {
 // the arguments after the fourth are on the stack
-u32 stack_argument(CPU* c, u32 number) { return word_at(c->r[29], number); }
 }
 
 void ai_walk_ahead(CPU* c) { walk_ahead(c->r[5]); }
@@ -468,7 +467,7 @@ void ai_facing_of(CPU* c) {
 u32 ai_stand_beside(CPU* c) {
     const u32 of_goal = c->r[4];
     const u32 to = c->r[5];
-    const Beside wanted = {c->r[6], c->r[7], (s32)stack_argument(c, 4), stack_argument(c, 5), stack_argument(c, 6)};
+    const Beside wanted = {c->r[6], c->r[7], (s32)argument_on_stack(c, 4), argument_on_stack(c, 5), argument_on_stack(c, 6)};
     return stand_beside(c, of_goal, to, wanted);
 }
 
@@ -476,7 +475,7 @@ u32 ai_nearest_thing(CPU* c) {
     const u32 buddy = c->r[5];
     const u32 kinds = c->r[6];
     const u32 first = c->r[7];
-    const u32 second = stack_argument(c, 4);
+    const u32 second = argument_on_stack(c, 4);
     const u32 left_by_caller = c->r[16];
     return nearest_thing(c, buddy, kinds, first, second, left_by_caller);
 }
@@ -486,8 +485,8 @@ u32 ai_first_in_line(CPU* c) {
     const u32 from = c->r[5];
     const u32 to = c->r[6];
     const u32 kinds = c->r[7];
-    const u32 height = stack_argument(c, 4);
-    const u32 ignored = stack_argument(c, 5);
+    const u32 height = argument_on_stack(c, 4);
+    const u32 ignored = argument_on_stack(c, 5);
     return first_in_line(c, of_goal, from, to, kinds, height, ignored);
 }
 
@@ -495,7 +494,7 @@ u32 ai_thing_at(CPU* c) {
     const u32 buddy = c->r[5];
     const u32 place = c->r[6];
     const u32 kinds = c->r[7];
-    const u32 ignored = stack_argument(c, 4);
+    const u32 ignored = argument_on_stack(c, 4);
     return thing_at(c, buddy, place, kinds, ignored);
 }
 

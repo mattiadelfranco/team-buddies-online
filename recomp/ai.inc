@@ -69,6 +69,19 @@
     {"GAME", 0x800D0774u, "if (ours_run(c, OURS_AI, 0x800D0774u, ai_goal_acting)) return;"},
     {"GAME", 0x800D12D0u, "if (ours_run(c, OURS_AI, 0x800D12D0u, ai_goal_finish)) return;"},
     {"GAME", 0x800D1DF4u, "if (ours_run(c, OURS_AI, 0x800D1DF4u, ai_goal_note_the_time)) return;"},
+    // whether it can hit its enemy, and how it fires (runtime/ai_aim.cpp)
+    {"GAME", 0x800CDBE8u, "if (ours_run(c, OURS_AI, 0x800CDBE8u, ai_choose_firing)) return;"},
+    {"GAME", 0x800CDD3Cu, "if (ours_run(c, OURS_AI, 0x800CDD3Cu, ai_press_to_fire)) return;"},
+    {"GAME", 0x800CDF00u, "if (ours_run(c, OURS_AI, 0x800CDF00u, ai_hits_from)) return;"},
+    {"GAME", 0x800CDF60u, "if (ours_run(c, OURS_AI, 0x800CDF60u, ai_can_hit)) return;"},
+    // the routes round things, along where the ground ends and of the level's units (runtime/ai_route.cpp)
+    {"GAME", 0x800CE1ACu, "if (ours_run(c, OURS_AI, 0x800CE1ACu, ai_route_join_round)) return;"},
+    {"GAME", 0x800CE450u, "if (ours_run(c, OURS_AI, 0x800CE450u, ai_route_join_along)) return;"},
+    {"GAME", 0x800CE64Cu, "if (ours_run(c, OURS_AI, 0x800CE64Cu, ai_route_step_round)) return;"},
+    {"GAME", 0x800CE68Cu, "if (ours_run(c, OURS_AI, 0x800CE68Cu, ai_route_follow)) return;"},
+    {"GAME", 0x800CE7A0u, "if (ours_run(c, OURS_AI, 0x800CE7A0u, ai_route_shorter_way)) return;"},
+    {"GAME", 0x800CE910u, "if (ours_run(c, OURS_AI, 0x800CE910u, ai_route_place_of_point)) return;"},
+    {"GAME", 0x800CE9B0u, "if (ours_run(c, OURS_AI, 0x800CE9B0u, ai_route_next_of_round)) return;"},
     // from an order to its goal (runtime/ai_goal_make.cpp)
     {"GAME", 0x800CEFB0u, "if (ours_run(c, OURS_AI, 0x800CEFB0u, ai_goal_make_about)) return;"},
     {"GAME", 0x800CF094u, "if (ours_run(c, OURS_AI, 0x800CF094u, ai_goal_make_on_the_way)) return;"},

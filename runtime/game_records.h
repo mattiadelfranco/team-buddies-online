@@ -52,7 +52,7 @@ namespace thing {
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its type
 // some of their numbers in it: KIND answers with a ThingKind, SORT with the Sort the computer goes by
 enum Routine : u32 { KIND = 3, SORT = 4, HIDDEN_FROM = 12 };
-enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, GHOST = 7, ANIMAL = 8, BUILT = 10, PAD = 11 };
+enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, GHOST = 7, ANIMAL = 8, STRUCTURE = 6, BUILT = 10, PAD = 11 };   // STRUCTURE: some of the scenery
 inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
 inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
@@ -513,6 +513,8 @@ inline constexpr Field<u32> fires{216};           // 1: it is about to shoot, as
 inline constexpr Field<u32> game_number{220};     // which weapon of the game it is
 inline constexpr Fields<u16> barrels{224, BARRELS}; // the parts of its model that shots come out of
 inline constexpr Field<u16> barrel{234};          // which of them is next
+inline constexpr u32 PLACE = 196;                 // where the place begins its shots start from, a position
+inline constexpr Field<u32> steered_shot{248};    // -> the shot of it that its gunner steers now, 0 none
 inline constexpr Field<u32> long_sound{244};      // the sound it goes on making as it shoots, 0 none
 inline constexpr Field<u32> sound_ends{256};      // 1: that sound is to end
 }
@@ -723,6 +725,7 @@ inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matri
 inline constexpr Field<u16> pace{68};             // how fast it goes, as a unit's
 inline constexpr u32 SEAT_PLACES = 264;           // where the seats are in the world, a position for each
 inline u32 seat_place(u32 vehicle, u32 seat) { return vehicle + SEAT_PLACES + 8 * seat; }
+inline constexpr Field<u32> weapon_manned{188};   // -> the weapon someone sits at, 0 none
 inline constexpr Fields<s16> stands_at{336, 3};   // the place its model is turned around
 inline constexpr Field<u32> number{352};          // which row of the game's table of vehicles
 inline constexpr u32 FLINGS_CRATES = 73;          // the number of the one that throws off a crate that comes down on it
@@ -759,6 +762,45 @@ inline constexpr u32 TEAM_HOME = 6;               // a kind
 inline constexpr Field<s16> team{154};            // the number of the team it belongs to, below 0 none
 }
 
+// ------------------------------------------------------------------ a route
+// A closed line of places on the ground: the outline of a thing that stands in the way, or the round of a unit the
+// level placed (ai_route.cpp). Only a round has a kind.
+namespace route {
+inline constexpr Field<u16> count{0};
+inline constexpr Field<u32> points{4};            // -> its points (route_point)
+inline constexpr Field<u8> at{8};                 // the point someone who joined it went to,
+inline constexpr Field<u8> goal_at{9};            // and the one that takes it off again
+inline constexpr Field<s16> direction{10};        // 1 or -1: which way round is the shorter, as last asked
+inline constexpr Field<u32> routines{12};         // -> the table of its routines
+enum Routine : u32 { STEP_ROUND = 1, SHORTER_WAY = 2, FOLLOW = 3 };
+inline constexpr Field<u32> kind{16};
+inline constexpr u32 LOOP = 0, TO_AND_FRO = 1, AT_RANDOM = 2;
+}
+namespace route_point {
+inline constexpr u32 SIZE = 12;
+inline constexpr Field<u16> x{0};
+inline constexpr Field<u16> z{2};
+inline constexpr Field<s16> out_x{4};             // the way outwards, as far as anyone keeps from the line
+inline constexpr Field<s16> out_z{6};
+inline constexpr Field<u32> length{8};            // of the line to the next point
+}
+
+// ------------------------------------------------------------------ where the ground ends
+// The edge of high ground between two corners of it. The corners are points of the routes along it.
+namespace ground_end {
+inline constexpr Field<u32> from{4};              // -> the corner to join it at (ground_corner)
+inline constexpr Field<u32> to{8};                // -> the corner to leave it at
+inline constexpr Field<u16> from_side{16};        // below 256 the corner's first number counts, else its second
+inline constexpr Field<u16> to_side{18};
+inline constexpr Field<u8> point{20};             // the point of the route the one who follows it goes to
+inline constexpr Field<u8> goal_point{21};
+inline constexpr Field<s8> direction{22};         // 1 or -1 round the route, 0 not known yet
+}
+namespace ground_corner {
+inline constexpr Field<u8> first_number{2};       // which point of the route it is, on its one side
+inline constexpr Field<u8> second_number{3};      // and on its other
+}
+
 // ------------------------------------------------------------------ a mind
 // How the computer decides for a unit (ai.h). Every unit has one, a player's too. "What it is after" is what its orders
 // look for and use; the game clears such a link by itself when the thing is gone. Times are the battle's clock.
@@ -781,6 +823,15 @@ inline constexpr Field<s32> path_top{176};        // which of them is the next o
 inline constexpr Field<u32> word_180{180};
 inline constexpr Field<u32> area{184};            // -> the area it has in mind
 inline constexpr Field<u32> word_188{188};
+inline constexpr Field<u32> firing{192};          // how its unit fires at its enemy: one of these, and flags
+inline constexpr u32 DOES_NOT_FIRE = 0, STANDS = 1;
+inline constexpr u32 STRAFES = 2;                 // to and fro in front of it, TO_LOW_X or TO_HIGH_X
+inline constexpr u32 JUMPS = 4;                   // and fires once from above, FIRED_IN_THIS_JUMP
+inline constexpr u32 STEERS = 8;                  // one shot at a time, which it steers
+inline constexpr u32 CARRIES = 16;                // it has its hands full, and only jumps
+inline constexpr u32 TO_LOW_X = 0x10000, TO_HIGH_X = 0x20000, FIRED_IN_THIS_JUMP = 0x40000;
+inline constexpr Field<u16> strafe_left{196};     // thoughts before it turns back
+inline constexpr Field<u16> strafe_full{198};     // and how many each time
 inline constexpr Field<u32> friend_unit{200};     // -> whom it goes with
 inline constexpr Field<u32> crate{204};           // -> the crate it is after
 inline constexpr Field<u32> enemy{208};           // -> what it fights
