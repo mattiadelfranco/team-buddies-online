@@ -82,15 +82,14 @@ View view_now() {
 V3 at_pos(u32 a) { return {(float)(s16)mem_read16(a), (float)-(s16)mem_read16(a + 2), (float)(s16)mem_read16(a + 4)}; }
 float ground(float x, float z) { return -hd_ground_height(x, z); } // up is more
 
-enum Kind { DOME, SIGHT, AURA, GLOW, RING, BANNER, CHOSEN, SHADE, SHINE, LEFT_OUT, LEFT_OUT_THING };   // SHINE: a spot of light the port's buddies do not have
+enum Kind { SIGHT, AURA, RING, BANNER, CHOSEN, SHADE, SHINE, LEFT_OUT, LEFT_OUT_THING };   // SHINE: a spot of light the port's buddies do not have
 struct Fx {
     Kind kind;
     View view;
     int views;               // the view's number
     V3 at;
-    float size = 0, t = 0;
+    float size = 0;
     int what = 0;            // which power-up; sight: 1 locked, 2 one's own, 4 nobody's, 8 over the target; smoke: 1 dark
-    float heat = 0;
     float high = 0;
     V3 to{};                 // where it flies; a beam: its end
     V3 up{};                 // a ring: its other way out
@@ -309,14 +308,6 @@ void shade_at(const View& v, const Place& place) {
 void shade(const View& v, V3 p, float rx, float rz) { // round
     shade_at(v, [&](float x, float z) { return on_ground(p.x + rx * x, p.z + rz * z); });
 }
-void band(const View& v, V3 p, float r0, float r1, Rgb c) { // on the ground
-    const int n = 48;
-    for (int k = 0; k < n; k++) {
-        auto at = [&](float r, int a) { const float f = (float)a * TAU / n; return on_ground(p.x + r * std::cos(f), p.z + r * std::sin(f)); };
-        tri(v, at(r0, k), c, at(r1, k), c, at(r1, k + 1), c);
-        if (r0 > 0) tri(v, at(r0, k), c, at(r1, k + 1), c, at(r0, k + 1), c);
-    }
-}
 
 // See-through with an opacity of each corner's own. The renderers blend a batch with one opacity, so it is drawn twice: what is
 // there times 1 - opacity, then colour times opacity added. No two of a body's triangles may cover the same place.
@@ -408,59 +399,6 @@ float turning() { return (float)(g_dbg_frames % 400) * TAU / 400; }
 
 // round what can be picked up, in place of the game's hard white ring: one that lies on the ground, with a soft light inside; it swells and sinks
 
-void draw_dome(const Fx& f) {
-    const float k = f.size, Yk = k * .30f, R = k * .88f, top = k * 1.10f, hit = f.heat;
-    std::vector<P2> prof;
-    for (int i = 0; i <= 8; i++) { const float a = -.34f * (1 - (float)i / 8); prof.push_back({R * std::cos(a), Yk + Yk / std::sin(.34f) * std::sin(a)}); }
-    for (int i = 1; i <= 26; i++) { const float a = (float)i / 26 * PI / 2; prof.push_back({R * std::cos(a), Yk + top * std::sin(a)}); }
-    struct C { V3 p; float f; };
-    const int N = 72, STEPS = 24;
-    std::vector<std::array<C, 3>> level[STEPS + 1], rim[2];
-    std::vector<std::vector<C>> g(prof.size());
-    for (size_t i = 0; i < prof.size(); i++) {
-        const P2 a = prof[i ? i - 1 : 0], b = prof[std::min(prof.size() - 1, i + 1)];
-        for (int j = 0; j < N; j++) {
-            const float t = TAU * (float)j / N;
-            const V3 p = f.at + V3{prof[i][0] * std::cos(t), prof[i][1], prof[i][0] * std::sin(t)}, n = unit({(b[1] - a[1]) * std::cos(t), a[0] - b[0] + (i + 1 == prof.size() ? 1.f : 0.f), (b[1] - a[1]) * std::sin(t)});
-            g[i].push_back({p, dot(n, unit(f.view.eye - p))});
-        }
-    }
-    const float F1 = std::sqrt(1 - .95f * .95f), F2 = std::sqrt(1 - .986f * .986f);
-    auto thick = [&](const C& c) {
-        const float s = smooth(.50f, 1, std::sqrt(std::max(0.f, 1 - c.f * c.f)));
-        return std::clamp(std::max(lin(.16f, .62f, s) + hit * .35f, lin(.62f, .16f, smooth(.10f, .62f, (c.p.y - f.at.y) / k))), 0.f, 1.f);
-    };
-    auto cut = [](const std::vector<C>& p, float at, bool above) {
-        std::vector<C> o;
-        for (size_t i = 0; i < p.size(); i++) {
-            const C a = p[i], b = p[(i + 1) % p.size()];
-            const float x = (a.f - at) * (above ? 1.f : -1.f), y = (b.f - at) * (above ? 1.f : -1.f);
-            if (x >= 0) o.push_back(a);
-            if ((x < 0) != (y < 0)) { const float t = x / (x - y); o.push_back({a.p + (b.p - a.p) * t, a.f + (b.f - a.f) * t}); }
-        }
-        return o;
-    };
-    auto fan = [](std::vector<std::array<C, 3>>& to, const std::vector<C>& p) { for (size_t i = 2; i < p.size(); i++) to.push_back({p[0], p[i - 1], p[i]}); };
-    for (size_t i = 0; i + 1 < prof.size(); i++) for (int j = 0; j < N; j++) for (int h = 0; h < 2; h++) {
-        const C &a = g[i][(size_t)j], &b = g[i][(size_t)((j + 1) % N)], &c = g[i + 1][(size_t)((j + 1) % N)], &d = g[i + 1][(size_t)j];
-        const std::vector<C> t = h ? std::vector<C>{a, c, d} : std::vector<C>{a, b, c}, in = cut(t, 0, true);
-        if (in.size() < 3) continue;
-        for (const std::vector<C>& m = cut(in, F1, true); m.size() >= 3;) { float s = 0; for (const C& e : m) s += thick(e); fan(level[(int)(s / (float)m.size() * STEPS + .5f)], m); break; }
-        const std::vector<C> r = cut(in, F1, false);
-        if (r.size() >= 3) { fan(rim[0], cut(r, F2, true)); fan(rim[1], cut(r, F2, false)); }
-    }
-    auto colour = [&](const C& c) { const float s = smooth(.50f, 1, std::sqrt(std::max(0.f, 1 - c.f * c.f))); return mix(mix({76, 189, 247}, {13, 107, 219}, s), {191, 242, 255}, hit * .6f); };
-    for (int i = 1; i <= STEPS; i++) if (!level[i].empty()) { part(3, (float)i / STEPS); for (const auto& t : level[i]) tri(f.view, t[0].p, colour(t[0]), t[1].p, colour(t[1]), t[2].p, colour(t[2])); }
-    part(3, .95f);
-    const Rgb pale = {158, 230, 255}, deep = {8, 56, 143};
-    for (const auto& t : rim[0]) tri(f.view, t[0].p, pale, t[1].p, pale, t[2].p, pale);
-    part(0);
-    for (const auto& t : rim[1]) tri(f.view, t[0].p, deep, t[1].p, deep, t[2].p, deep);
-}
-void draw_dome_foot(const Fx& f) {
-    part(3, .22f); band(f.view, f.at, .30f * f.size, .83f * f.size, hex(0x2f9df0));
-    part(0); band(f.view, f.at, .83f * f.size, .90f * f.size, hex(0xa6e6ff)); band(f.view, f.at, .90f * f.size, .94f * f.size, hex(0x083a8c));
-}
 
 // the sight: four pieces and four arrows on the ground round the target, a pointer over a locked one
 const Rgb (&sight_colours(int what))[4] {
@@ -594,57 +532,8 @@ void draw_aura(const Fx& f) { // the light behind a Mega buddy: the shape of the
     }
 }
 
-// ---- lights and small pieces: what = the game's colour (blue high), heat 2: taken away instead of added, t = turned by so much
+// ---- lights: what = the game's colour (blue high)
 Rgb lit(const Fx& f, float k) { k *= 2; return {std::min(255.f, (float)(f.what & 255) * k), std::min(255.f, (float)(f.what >> 8 & 255) * k), std::min(255.f, (float)(f.what >> 16 & 255) * k)}; }
-struct Facing { V3 u, w; }; // to the right and up, as the picture is seen
-Facing facing(const Fx& f) {
-    const V3 e = unit(f.view.eye - f.at);
-    V3 u = unit(cross(e, {0, 1, 0.01f})), up = cross(u, e);
-    HdVertex o, p, q;
-    if (f.view.place(f.at, o) && f.view.place(f.at + u * 20, p) && f.view.place(f.at + up * 20, q)) {
-        if (p.x < o.x) u = u * -1;
-        if (q.y > o.y) up = up * -1;
-    }
-    return {u * std::cos(f.t) + up * std::sin(f.t), up * std::cos(f.t) - u * std::sin(f.t)};
-}
-bool unseen(const Fx& f, const Facing& a, float r) {
-    const V3 u = a.u * r, w = a.w * r;
-    return off_screen(f.view, f.at + u + w) & off_screen(f.view, f.at + u - w) & off_screen(f.view, f.at - u + w) & off_screen(f.view, f.at - u - w);
-}
-// a disc of light, `n` steps from the middle (far_ 0) to nothing
-void disc(const Fx& f, const Facing& a, float r, const float* far_, const float* bright_, int n, float k, int sides) {
-    for (int i = 0; i + 1 < n; i++) for (int s = 0; s < sides; s++) {
-        auto at = [&](int ring, int q) { const float g = (float)q * TAU / (float)sides; return f.at + (a.u * std::cos(g) + a.w * std::sin(g)) * (r * far_[ring]); };
-        const Rgb in = lit(f, bright_[i] * k), out = lit(f, bright_[i + 1] * k);
-        tri(f.view, at(i, s), in, at(i + 1, s), out, at(i + 1, s + 1), out);
-        if (i) tri(f.view, at(i, s), in, at(i + 1, s + 1), out, at(i, s + 1), in);
-    }
-}
-// Blue light added to green ground looks green: such a light covers what is behind it, white in the middle
-bool cold(int colour) { const int blue = colour >> 16 & 255; return blue > 1.3f * (float)(colour & 255) && blue * 1.2f >= (float)(colour >> 8 & 255); }
-Soft cold_lit(const Fx& f, float k) {
-    const Rgb c = lit(f, .5f);
-    const float most = std::max({c.r, c.g, c.b, 1.f});
-    const float up = 255 / most;
-    const Rgb hue = mix({c.r * up, c.g * up, c.b * up}, {120, 190, 255}, .5f);
-    return layer(mix(hue, {255, 255, 255}, smooth(.6f, 1, k)), 1.3f * k * std::min(1.f, 2 * most / 255));
-}
-void cold_disc(const Fx& f, const Facing& a, float r, const float* far_, const float* bright_, int n, int sides) {
-    for (int i = 0; i + 1 < n; i++) for (int s = 0; s < sides; s++) {
-        auto at = [&](int ring, int q) { const float g = (float)q * TAU / (float)sides; return soft(f.view, f.at + (a.u * std::cos(g) + a.w * std::sin(g)) * (r * far_[ring]), cold_lit(f, bright_[ring])); };
-        s_soft.insert(s_soft.end(), {at(i, s), at(i + 1, s), at(i + 1, s + 1)});
-        if (i) s_soft.insert(s_soft.end(), {at(i, s), at(i + 1, s + 1), at(i, s + 1)});
-    }
-    soft_out();
-}
-void draw_glow(const Fx& f) { // PUFF: a round light, bright for half of its way
-    static const float FAR_[7] = {0, .30f, .48f, .62f, .76f, .89f, 1}, LIT[7] = {1, .95f, .80f, .58f, .30f, .09f, 0};
-    const Facing a = facing(f);
-    if (unseen(f, a, f.size)) return;
-    if (f.heat == 1 && cold(f.what)) { cold_disc(f, a, f.size, FAR_, LIT, 7, 24); return; }
-    part(f.heat == 2 ? 2 : 1);
-    disc(f, a, f.size, FAR_, LIT, 7, 1, 24);
-}
 void draw_chosen(const Fx& f) { // round the story map's chosen crate, on the picture itself: four round corners
     const float px = (float)gpu_display().w / 1440 * f.view.wide, py = (float)gpu_display().h / 1080; // drawn as 1440 x 1080
     const float w = (f.to.x - f.at.x) / px, h = (f.to.y - f.at.y) / py, r = std::min({34.f, w * .25f, h * .25f}), arm = std::max(r, std::min({92.f, w * .3f, h * .3f}));
@@ -741,7 +630,6 @@ std::map<std::pair<int, int>, std::vector<Flat>> s_on_squares; // ...or, where t
 // The shade under a unit, a crate or a shot, a little away from the light. It covers what the game's does, which lies flat on
 // the picture, half as high as it is wide: each point of it is put on the ground where it is seen
 void draw_shade(const Fx& f) {
-    if (f.size <= 0) return;
     const float r = 0.60f * f.size; // the game's picture leaves a border
     const V3 middle = f.at + unit({-LIGHT.x, 0, -LIGHT.z}) * (0.14f * r), eye = f.view.eye;
     HdVertex seen;
@@ -756,7 +644,6 @@ void draw_shade(const Fx& f) {
 void lay(const Fx& f) { // the part of it on the ground
     switch (f.kind) {
     case SHADE: draw_shade(f); break;
-    case DOME: draw_dome_foot(f); break;
     case SIGHT: draw_sight_ring(f); break;
     default: break;
     }
@@ -830,40 +717,19 @@ void hd_fx_sprite(CPU* c) { // a sprite at a place: told by the picture, the way
         s_now.obj = s_unit;
         return;
     }
-    if (s_view && !s_open && s_unit && (c->r[6] & 0xFFFF) == 3 && c->r[7] == 1 && c->r[5] == 250) { // a Gun Frenzy's light on a hand
-        const V3 p = at_pos(c->r[4]);
-        open(GLOW, of_part(view_now(), {p.x, -p.y, p.z}));
-        s_now.size = 125;
-        s_now.to = s_unit_mid;
-        s_now.what = (int)(mem_read32(c->r[29] + 16) & 0xFFFFFF);
-        s_now.obj = s_unit;
-        return;
-    }
     const u32 SHINE_SIZE = 75, PUFF_PICTURE = 3; // ENG 80097814: a spot of light on a buddy's body, which the port's buddies do not have
     if (s_view && !s_open && s_unit && c->r[6] == PUFF_PICTURE && c->r[7] == 1 && c->r[5] == SHINE_SIZE) {
         open(SHINE, {0, 0, 0});
         return;
     }
-    if (s_view && !s_open && c->r[6] == 3 && c->r[7] == 1 && (s32)c->r[5] == -300) { // a thrown thing's light
-        open(GLOW, at_pos(c->r[4]));
-        s_now.size = 150;
-        s_now.what = (int)(mem_read32(c->r[29] + 16) & 0xFFFFFF);
-        return;
-    }
-    if (!s_view || s_open || c->r[6] != 3 || c->r[7] != 1 || (s32)c->r[5] < 600) return;
-    const u32 col = mem_read32(c->r[29] + 16);
-    open(DOME, at_pos(c->r[4]) + V3{0, -300, 0});
-    s_now.size = 385 + (float)(c->r[5] - 600) * 0.06f;
-    s_now.heat = (col & 0xFFFFFF) == 0x707070 ? 1.f : 0.f; // hit
 }
-void hd_fx_sprite_end(CPU*) { if (s_open && (s_now.kind == DOME || s_now.kind == AURA || s_now.kind == GLOW || s_now.kind == SHINE)) close(); } // not what is around it
+void hd_fx_sprite_end(CPU*) { if (s_open && (s_now.kind == AURA || s_now.kind == SHINE)) close(); } // not what is around it
 // The shade under the thing at a0, a1 wide: on the ground, so it is drawn with the squares and before all that stands on them
 void hd_fx_shade(CPU* c) {
     if (!s_view || s_open || hd_src_park_now()) return;
-    const u32 thing = c->r[4];                 // -> its place
+    const u32 thing = c->r[4];
     const V3 over = at_pos(thing), at = {over.x, ground(over.x, over.z), over.z};
     open(SHADE, at);
-    if (hd_src_has_its_shadow(thing)) return; // scene_shadow.h: the game's is only left out
     s_now.size = (float)c->r[5];
     const bool has_a_record = thing < c->r[29]; // else its place is a copy on the stack, where another's was a moment ago
     if (!has_a_record) return;
@@ -1029,12 +895,11 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
         Fx& f = s_sent[(size_t)i];
         if (f.kind == SHINE || f.kind == LEFT_OUT || f.kind == LEFT_OUT_THING) continue;
         f.reach = reach_of(f);
-        if (f.obj && (f.kind == GLOW || f.kind == RING)) {
+        if (f.obj && f.kind == RING) {
             if (const auto p = first_last(f.obj); p.first) {
                 f.age = 100;
-                if (f.kind == RING) { s_before[p.first].push_back({i, BEHIND}); s_after[p.second].push_back({i, WHOLE}); }
-                else if (len(f.view.eye - f.at) > len(f.view.eye - f.to)) s_before[p.first].push_back({i, BEHIND}); // the far hand
-                else s_after[p.second].push_back({i, WHOLE});
+                s_before[p.first].push_back({i, BEHIND});
+                s_after[p.second].push_back({i, WHOLE});
             } else if (f.age == 100) s_after[f.last].push_back({i, WHOLE});
             continue;
         }
@@ -1128,10 +993,8 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             const Fx& f = s_sent[(size_t)k.fx];
             const size_t drawn = s_out.size();
             switch (f.kind) {
-            case DOME: draw_dome(f); break;
             case SIGHT: if (f.what & 8) draw_sight_over(f); else draw_sight_pointer(f); break;
             case AURA: draw_aura(f); break;
-            case GLOW: draw_glow(f); break;
             case CHOSEN: draw_chosen(f); break;
             case RING: draw_ring(f, k.how != BEHIND); break;
             case BANNER: draw_banner(f); break;

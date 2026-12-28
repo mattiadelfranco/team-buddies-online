@@ -150,7 +150,7 @@ void add_vehicle(const Scene& scene, Drawing& drawing, u32 one) {
     const MeshStyle style = style_of(one);
     for (const PlacedPart& part : parts_of_vehicle(one)) {
         const bool is_rider = part.who.at != one;
-        if (is_rider) add_body_of(part.who.at, part, drawing);
+        if (is_rider) add_body_of(scene, part.who.at, part, drawing);
         else add_part(scene, drawing, part, style);
     }
 }

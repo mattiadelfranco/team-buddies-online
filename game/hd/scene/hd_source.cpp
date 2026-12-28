@@ -12,7 +12,6 @@
 //   800947F4  draws one part of a model; 80098B58 and 800993F0 the crates
 //   80096C1C, 80097234, 800975DC, 800979B0, 800980BC, 800985B4  the heads of the loops over each kind of object: the
 //             object whose parts come next
-#include "game/battle/memory/game_records.h"
 #include "game/menus/hd_front.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/hd/models/hd_card.h"
@@ -292,12 +291,6 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
 }
 
 static bool s_park_now;
-// What the port draws of a thing: nothing of one that the scene does not have, all that the game draws of it is shown
-static scene::PortDraws drawn_by_port(u32 object) {
-    const auto found = s_port_draws.find(object & RAM_MASK);
-    return found == s_port_draws.end() ? scene::PortDraws::NOTHING : found->second;
-}
-bool hd_src_has_its_shadow(u32 place) { return drawn_by_port(place - thing::POSITION) == scene::PortDraws::ITS_MODEL_AND_SHADOW; }
 bool hd_src_park_now() { return s_park_now; }
 void hd_src_view(u32 part_of_screen, u32 view) {
     s_view = hd_on();
@@ -475,10 +468,10 @@ void hd_src_object(u32 object) {
     if (s_thing == THING_TREE || s_thing == THING_STUMP)
         s_trees[object] = tree_of(object, s_thing);
     else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.size = 0; }
-    switch (drawn_by_port(object)) {
-    case scene::PortDraws::NOTHING: break;
-    case scene::PortDraws::ITS_MODEL: case scene::PortDraws::ITS_MODEL_AND_SHADOW: s_replaced.insert(s_obj); break;
-    case scene::PortDraws::ALL_OF_IT:
+    const auto drawn = s_port_draws.find(object & RAM_MASK);
+    if (drawn == s_port_draws.end()) return;       // the scene has it not: what the game draws of it is shown
+    if (drawn->second == scene::PortDraws::ITS_MODEL) s_replaced.insert(s_obj);
+    if (drawn->second == scene::PortDraws::ALL_OF_IT) {
         s_obj = 0;
         hd_fx_leave_out_thing();
     }
@@ -513,7 +506,7 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
     }
     hd_left_mesh(c->r[4], s_obj_at);
     scene_check_mesh(c->r[4]);
-    if (s_view && s_obj && drawn_by_port(s_obj_at) == scene::PortDraws::NOTHING) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
+    if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
 
 static void far_begins(FarKind kind) {
     s_far_open = s_view ? prim_pos() : 0;

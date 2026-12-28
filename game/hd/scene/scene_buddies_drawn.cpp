@@ -1,5 +1,5 @@
 // scene_buddies_drawn.cpp - draws the Buddies of a view (scene_buddies.h): their own parts as hd_buddy.h has them, what they hold
-// and wear as the port draws such things, and the shadows under them.
+// and wear as the port draws such things, the shadows under them and the lights round them.
 #include "game/hd/buddies/buddy_pose.h"
 #include "game/battle/memory/game_records.h"
 #include "game/hd/ground/hd_world.h"
@@ -7,6 +7,7 @@
 #include "scene_mesh_look.h"
 #include "scene_model_drawing.h"
 #include "scene_shadow.h"
+#include "scene_unit_lights.h"
 #include <algorithm>
 #include <iterator>
 
@@ -46,15 +47,14 @@ Tint tint_of(const PlacedPart& part) {
     return tint;
 }
 
-// All of a Buddy but its shadow
+// All of a Buddy but its shadow and its lights
 class OneBuddy {
 public:
     explicit OneBuddy(u32 buddy) : buddy_(buddy), look_(hd_buddy_of(buddy)) {}
 
-    void add_to(Drawing& drawing) {
-        const std::vector<BuddyPiece> pieces = pieces_of_buddy(buddy_);
-        const auto body = std::find_if(pieces.begin(), pieces.end(), [](const BuddyPiece& piece) { return own_part_of(piece) == HdBuddy::BODY; });
-        if (body != pieces.end()) note_body(body->place);
+    void add_to(const std::vector<BuddyPiece>& pieces, Drawing& drawing) {
+        for (const BuddyPiece& piece : pieces)
+            if (own_part_of(piece) == HdBuddy::BODY) note_body(piece.place);
         for (const BuddyPiece& piece : pieces) add(piece, drawing);
         drawing.buddy(std::move(drawn_));
     }
@@ -92,10 +92,10 @@ private:
     Buddy drawn_;
 };
 
-void add_buddy(const Scene& scene, u32 buddy, Drawing& drawing) {
-    if (!is_half_seen(buddy)) return OneBuddy(buddy).add_to(drawing);
+void add_buddy(const Scene& scene, u32 buddy, const std::vector<BuddyPiece>& pieces, Drawing& drawing) {
+    if (!is_half_seen(buddy)) return OneBuddy(buddy).add_to(pieces, drawing);
     Drawing whole(scene.camera);
-    OneBuddy(buddy).add_to(whole);
+    OneBuddy(buddy).add_to(pieces, whole);
     drawing.half_seen({(float)unit::x(buddy), (float)unit::y(buddy), (float)unit::z(buddy)}, std::move(whole));
 }
 
@@ -114,10 +114,15 @@ void add_buddies(const Scene& scene, Drawing& drawing) {
             continue;
         }
         if (const float width = shadow_of_buddy(thing.at); width > 0) add_shadow(shadow, at, width, watcher, drawing);
-        add_buddy(scene, thing.at, drawing);
+        const std::vector<BuddyPiece> pieces = pieces_of_buddy(thing.at);
+        add_buddy(scene, thing.at, pieces, drawing);
+        add_lights_of_buddy(thing.at, pieces, watcher, drawing);
     }
 }
 
-void add_body_of(u32 buddy, const PlacedPart& body, Drawing& drawing) { OneBuddy(buddy).add_body_to(body, drawing); }
+void add_body_of(const Scene& scene, u32 buddy, const PlacedPart& body, Drawing& drawing) {
+    OneBuddy(buddy).add_body_to(body, drawing);
+    add_lights_of_body(buddy, body.place, effect_shapes::Watcher(scene.camera), drawing);
+}
 
 } // namespace scene
