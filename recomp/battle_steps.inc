@@ -23,4 +23,7 @@
     BATTLE(0x80073498u, items::prepare),
     BATTLE(0x800735E4u, items::end),
     BATTLE(0x80073BDCu, items::hit),
+    BATTLE(0x80073548u, items::tell_kind),
+    BATTLE(0x80073550u, items::tell_sort),
+    BATTLE(0x80073FDCu, items::tell_warmth_kept),
 #undef BATTLE
