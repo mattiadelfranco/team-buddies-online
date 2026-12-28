@@ -17,6 +17,7 @@ namespace {
 
 using shots::Vector;
 using view_ours::LEAST_X, view_ours::LEAST_Z, view_ours::END_X, view_ours::END_Z;
+using view_ours::Blocks, view_ours::Eye, view_ours::within_16_bits;
 
 constexpr u32 WORD_BYTES = 4, BITS_OF_WORD = 32;
 constexpr s32 BLOCK_WIDE = 4096;                 // along x and along z
@@ -35,29 +36,6 @@ constexpr u32 EVERY_SIDE = 63;
 
 struct Block { s32 x, z, bottom, top; };         // its corner with the least x and z, and the heights it reaches
 
-// The camera of the view, read once for all the blocks
-struct Camera {
-    s32 turn[9], move[3];
-    Camera() {
-        for (u32 i = 0; i < matrix::turn.count; i++) turn[i] = matrix::turn(view_ours::WORLD_TO_CAMERA, i);
-        for (u32 i = 0; i < matrix::move.count; i++) move[i] = matrix::move(view_ours::WORLD_TO_CAMERA, i);
-    }
-    Vector sees(const Vector& place) const {
-        const auto along = [&](u32 axis) {
-            const s32* const row = turn + axis * 3;
-            const s64 turned = (s64)row[0] * place.x + (s64)row[1] * place.y + (s64)row[2] * place.z;
-            return (s32)(((s64)move[axis] * view_ours::ONE + turned) >> 12);
-        };
-        return {along(0), along(1), along(2)};
-    }
-};
-
-// The console's geometry unit keeps what it hands on within 16 bits
-Vector within_16_bits(const Vector& v) {
-    const auto within = [](s32 number) { return number < -32768 ? -32768 : number > 32767 ? 32767 : number; };
-    return {within(v.x), within(v.y), within(v.z)};
-}
-
 bool is_too_far(s32 ahead) { return ahead >= FARTHEST; }
 
 bool is_played_on(const Block& block) {
@@ -67,7 +45,7 @@ bool is_played_on(const Block& block) {
 
 // Whether the ball round a block touches the view. The game's mistake, which costs only time: of the blocks behind the
 // camera it leaves out here those that end just at the camera, not those farther back.
-bool may_be_seen(const Camera& camera, const Block& block) {
+bool may_be_seen(const Eye& camera, const Block& block) {
     const Vector middle = {block.x + BLOCK_WIDE / 2, (block.bottom + block.top) / 2, block.z + BLOCK_WIDE / 2};
     const s32 radius = abs(block.bottom - block.top) / 2 + HALF_DIAGONAL;
     const Vector seen = camera.sees(middle);
@@ -78,7 +56,7 @@ bool may_be_seen(const Camera& camera, const Block& block) {
 }
 
 // Whether its eight corners are not all beyond the same side
-bool is_seen(const Camera& camera, const Block& block) {
+bool is_seen(const Eye& camera, const Block& block) {
     if (!is_played_on(block) || !may_be_seen(camera, block)) return false;
     const s32 POINT = 0;
     u32 beyond = EVERY_SIDE;
@@ -95,26 +73,33 @@ bool is_seen(const Camera& camera, const Block& block) {
     return false;
 }
 
-// How high a block is taken to be
-enum Height : u32 { AS_ITS_GROUND = 0, AS_THINGS_OVER_IT = 1 };
+void find_blocks(view_ours::BlockHeight height) {
+    const Blocks blocks = view_ours::blocks_seen(height);
+    for (u32 i = 0; i < view_blocks::words(); i++) mem_write32(word_in(VIEW_BLOCKS, i), blocks.words[i]);
+}
 
-void find_blocks(Height height) {
-    const Camera camera;
+} // namespace
+
+bool view_ours::Blocks::has(u32 number) const {
+    const u32 in_word = rows_in_word() * MAP_BW;
+    return words[number / in_word] >> number % in_word & 1;
+}
+
+Blocks view_ours::blocks_seen(BlockHeight height) {
+    const Eye camera(WORLD_TO_CAMERA);
     const u32 lowest = mem_read32(LOWEST_GROUND), highest = mem_read32(HIGHEST_GROUND);
-    u32 words[VIEW_BLOCK_WORDS] = {};
+    Blocks blocks;
     for (u32 row = 0; row < MAP_BH; row++) {
         for (u32 column = 0; column < MAP_BW; column++) {
             const u32 number = row * MAP_BW + column;
             const s32 bottom = (s16)mem_read16(lowest + number * sizeof(s16));
             const s32 top = height == AS_ITS_GROUND ? (s16)mem_read16(highest + number * sizeof(s16)) : HIGHEST_THING;
             const Block block = {(s32)column * BLOCK_WIDE - (s32)MAP_HX, (s32)row * BLOCK_WIDE - (s32)MAP_HZ, bottom, top};
-            if (is_seen(camera, block)) words[row / rows_in_word()] |= 1u << (row % rows_in_word() * MAP_BW + column);
+            if (is_seen(camera, block)) blocks.words[row / rows_in_word()] |= 1u << (row % rows_in_word() * MAP_BW + column);
         }
     }
-    for (u32 i = 0; i < view_blocks::words(); i++) mem_write32(word_in(VIEW_BLOCKS, i), words[i]);
+    return blocks;
 }
-
-} // namespace
 
 // ---------------------------------------------------------------- how they are kept
 namespace view_blocks {
@@ -192,7 +177,7 @@ void view_blocks_only(CPU* c) {
     const u32 SKY_PARTS = 0x1F800380u;              // u16, a bit for each part of the sky that shows
     const u16 NO_PART = 0, EVERY_PART = 0xFFFF;
     mem_write32(VIEW_BEING_BUILT, c->r[6]);
-    find_blocks(AS_ITS_GROUND);
+    find_blocks(view_ours::AS_ITS_GROUND);
     // a camera that looks past the whole map sees nothing but sky
     mem_write16(SKY_PARTS, view_blocks::any() ? NO_PART : EVERY_PART);
     view_blocks::add_to_all_views();

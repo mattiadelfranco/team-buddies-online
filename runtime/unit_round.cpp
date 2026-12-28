@@ -116,7 +116,7 @@ void die_a_step(CPU* c, u32 buddy) {
 
 // All that a unit does while it is on its way by the teleport
 void teleport_a_step(CPU* c, u32 buddy) {
-    unit::body_flags.set(buddy, unit::body_flags(buddy) & ~(unit::MOVED | unit::UNKNOWN_100 | unit::ON_THING));
+    unit::body_flags.set(buddy, unit::body_flags(buddy) & ~(unit::MOVED | unit::TURNED | unit::ON_THING));
     call_game(c, ROUTINE_EFFECT_STEP, buddy);
     if (carries_something(c, buddy)) call_own(c, buddy, own_routine::HOLD_LOAD);
 }
