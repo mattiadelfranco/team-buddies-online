@@ -4,6 +4,7 @@
 #include "game_records.h"
 #include "teams.h"
 #include "units.h"
+#include "view_camera.h"
 #include <initializer_list>
 #include <iterator>
 
@@ -277,8 +278,7 @@ void read_models(CPU* c) {
 }
 
 // ---------------------------------------------------------------- the teams, the views and the music
-const u32 CLEAR_PICTURE_LISTS = ra(0x800ACCC4u), SET_CAMERAS_BACK = ra(0x800A1C48u), MAKE_VIEWS = ra(0x8009F62Cu);
-const u32 GIVE_PADS_VIEWS = ra(0x800A4CECu);         // (): the parts of the screen, and which pad steers in each
+const u32 CLEAR_PARTS_OF_SCREEN = ra(0x800ACCC4u), SET_CAMERAS_BACK = ra(0x800A1C48u), BEGIN_FIRST_VIEW = ra(0x8009F62Cu);
 
 // How many teams there are as long as the level has not said it: a match has two at least
 void count_teams() {
@@ -286,6 +286,22 @@ void count_teams() {
     const u32 views = setup::views(MATCH_SETUP);
     mem_write32(TEAM_COUNT, g_six ? MOST_TEAMS : views < LEAST ? LEAST : views);
 }
+
+const u32 ROUTINE_BEGIN_TEAMS = ra(0x8007075Cu);     // (the map): each team, with its pad, its base and its first units
+const u32 PLACE_UNITS = ra(0x8006F5E4u), LAY_TOYS_DOWN = ra(0x80071650u), PLACE_VEHICLES = ra(0x800A8780u);   // (): the level's own
+const u32 LOAD_SCRIPT = ra(0x8006FDA8u);             // (): what the level asks for
+
+} // namespace
+
+// ENG 800A4CEC (): the players get their views, and all that is there from the start comes
+void battle_people(CPU* c) {
+    if (g_six) six_pad_index(c);                     // the port's: which pad each of six players has
+    view_ours::give_views(c);
+    if (!setup::tutorial(MATCH_SETUP)) call_game(c, ROUTINE_BEGIN_TEAMS, setup::map(MATCH_SETUP));
+    call_each(c, {PLACE_UNITS, LAY_TOYS_DOWN, PLACE_VEHICLES, LOAD_SCRIPT});
+}
+
+namespace {
 
 const u32 ROUTINE_LOAD_MUSIC = ra(0x8003E7C0u);      // (its file's name, which of the disc's music)
 const u32 ROUTINE_PLAY_MUSIC = ra(0x8003E838u);      // (which song of the file, 1: again and again)
@@ -395,7 +411,8 @@ bool battle_load(CPU* c) {
     call_game(c, ROUTINE_END_BAR);
     call_game(c, ROUTINE_WIPE_PICTURES, 0);
     call_game(c, ROUTINE_SET_SCREEN, BATTLE_SCREEN);
-    call_each(c, {CLEAR_PICTURE_LISTS, SET_CAMERAS_BACK, MAKE_VIEWS, GIVE_PADS_VIEWS});
+    call_each(c, {CLEAR_PARTS_OF_SCREEN, SET_CAMERAS_BACK, BEGIN_FIRST_VIEW});
+    battle_people(c);
     play_music(c);
     start_the_clock(c);
     say_ready(c);

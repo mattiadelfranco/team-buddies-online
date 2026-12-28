@@ -21,6 +21,8 @@
     // angles and matrices (ground_angles.cpp)
     GROUND(0x800B1000u, matrix_of_angles),
     GROUND(0x800B1190u, matrix_of_angles_y_last),
+    GROUND(0x800B0E84u, matrix_of_angles_z_last),
+    GROUND(0x800B1778u, unpack_bone),
     GROUND(0x800B130Cu, stretch_matrix),
     GROUND(0x800B13D4u, take_away_along),
     // a level is loaded (ground_level.cpp, ground_load.cpp, ground_shape.cpp)
