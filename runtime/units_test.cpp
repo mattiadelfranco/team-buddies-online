@@ -1072,6 +1072,7 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_hit", ra(0x800620D8u), NO_ANSWER, unit_and_what_hits_it},
     {"unit_let_go_when_dizzy", ra(0x800625F4u), NO_ANSWER, unit_in_the_line},
     {"unit_stand_idle", ra(0x800626C8u), NO_ANSWER, moving_unit},
+    {"unit_idle_move", ra(0x8005CB50u), NO_ANSWER, moving_unit},
     {"unit_look_about", ra(0x80054F40u), NO_ANSWER, unit_that_looks},
     {"unit_look_while_waiting", ra(0x800548ACu), NO_ANSWER, unit_that_looks},
     {"unit_sound_steps", ra(0x800549FCu), NO_ANSWER, unit_and_step_sounds},
