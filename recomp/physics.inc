@@ -48,4 +48,16 @@
     PHYSICS(0x8006EC58u, sector_count),
     PHYSICS(0x80075994u, thing_change_sector),
     PHYSICS(0x80075A48u, thing_change_to_nearest_sector),
+    // which things a body or a place meets (physics_meet.cpp)
+    PHYSICS(0x8006CA58u, things_touched),
+    PHYSICS(0x8006CD34u, bodies_touched),
+    PHYSICS(0x8006D21Cu, pairs_touched),
+    PHYSICS(0x8006DAACu, things_at_place),
+    // what is on the way from one place to another (physics_line.cpp). ENG 8006EE2C, 8006F124 and 800826CC are parts of these;
+    // ENG 80091C64, which they ask too, never has anything to look at
+    PHYSICS(0x8006E120u, thing_on_line),
+    PHYSICS(0x8006E238u, first_on_way),
+    PHYSICS(0x8006E4C4u, ground_ends_on_way),
+    // and what is in the middle of the picture (physics_sight.cpp)
+    PHYSICS(0x8006DBBCu, thing_in_sight),
 #undef PHYSICS

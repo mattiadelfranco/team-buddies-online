@@ -78,7 +78,7 @@ void hud_src_view_end() {
 void hud_src_enter(int src, u32 a0) {
     if (src == HUD_SRC_ICON) s_depth = 0; // the outermost: a fresh start, should a return have been missed
     if (src == HUD_SRC_STATS || src == HUD_SRC_MARK) s_depth = 0;
-    if (src == HUD_SRC_RADAR || src == HUD_SRC_MAP || src == HUD_SRC_SCORES || src == HUD_SRC_ZONES || src == HUD_SRC_BARS) s_depth = 0;
+    if (src == HUD_SRC_RADAR || src == HUD_SRC_MAP || src == HUD_SRC_SCORES || src == HUD_SRC_ZONES || src == HUD_SRC_BARS || src == HUD_SRC_WORD) s_depth = 0;
     hud_view_enter(src, a0);
     if (s_depth >= 8) return;
     s_open[s_depth++] = {src, prim_pos(), a0};
@@ -137,8 +137,10 @@ int hud_src_packet(u32 addr) {
     g_hud_mark = src == HUD_SRC_MARK ? g_hud_src_kind : 0;
     if (g_hud_mark) return HUD_SRC_NONE;
     if (view < 0) return HUD_SRC_NONE; // drawn outside any view: not the battle's HUD
-    // it goes to the screen: hud_views.cpp draws it. The timer is no view's: the game writes it before the first one begins
-    if (src != HUD_SRC_NONE && src != HUD_SRC_TIMER && !g_gpu_skip_draw) hud_view_sent(view, src);
+    // it goes to the screen: hud_views.cpp draws it. The timer is no view's, the game writes it before
+    // the first one begins; a big word may come between two views, and the port's own is there without it (hd_words.cpp)
+    const bool by_its_view = src != HUD_SRC_NONE && src != HUD_SRC_TIMER && src != HUD_SRC_WORD;
+    if (by_its_view && !g_gpu_skip_draw) hud_view_sent(view, src);
     return src;
 }
 

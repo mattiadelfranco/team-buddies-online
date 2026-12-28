@@ -303,9 +303,6 @@ static Patch k_patches[] = {
     {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
     {"TUTO", 0x8011C828u, nullptr, "hd_word_box(24, (s16)c->r[18] - 8, 616, (int)c->r[20] + (mem_read32(c->r[29] + 120u) ? 32 : 16));"},
     {"TUTO", 0x8011CA14u, nullptr, "hd_word_box_end(c);"},
-    {"ENG", 0x800A6360u, nullptr, "hd_word_table(c->r[20]);"},
-    {"ENG", 0x800A6780u, nullptr, "hd_word_table_end();"},
-    {"ENG", 0x800A6324u, nullptr, "if (mem_read32(c->r[20] + 304u)) hd_word_big(mem_read8(c->r[20] + 312u), c->r[16], c->r[18]);"},
     {"SYS", 0x8003B1BCu, nullptr, "hd_load_bar((s16)c->r[3]);"},
     // the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
@@ -316,6 +313,8 @@ static Patch k_patches[] = {
     {"ENG", 0x80094DE0u, nullptr, "hud_src_leave(HUD_SRC_SCORES);"},
     {"ENG", 0x800A6E54u, nullptr, "hud_src_leave(HUD_SRC_ZONES);"},
     {"ENG", 0x800A7010u, nullptr, "hud_src_leave(HUD_SRC_ZONES);"},
+    {"ENG", 0x800A6780u, nullptr, "hud_src_leave(HUD_SRC_WORD);"},   // the shade behind the results comes after it
+    {"ENG", 0x800A683Cu, nullptr, "hud_src_leave(HUD_SRC_WORD);"},
     {"ENG", 0x80095528u, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
     {"ENG", 0x80095734u, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
     {"ENG", 0x80095420u, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
@@ -541,6 +540,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800A6CB4u, "if (hud_zones(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
     {"ENG", 0x800A6E60u, "if (hud_zones_of_view(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
     // the upright health bars of missions 4, 14, 22 and 30, in the pods' place, and the routine that draws one
+    {"ENG", 0x800A5EA4u, "if (ours(OURS_BATTLE) && view_big_word(c)) return; hud_src_enter(HUD_SRC_WORD, 0);"},
     {"ENG", 0x8009542Cu, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095534u, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095288u, "hud_src_enter(HUD_SRC_BARS, 0);"},

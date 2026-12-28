@@ -1,5 +1,6 @@
 // team_end.cpp - the end of a battle: who has won and who has lost, what their screens show then, and what a mission that
 // was won opens. GAME 800F0114-800F22F8, hooked in recomp/teams.inc. The rules that decide that it ends: mode_rules.cpp.
+#include "big_word.h"
 #include "teams.h"
 
 namespace {
@@ -24,7 +25,6 @@ const u32 ROUTINE_GIVE_AWARDS = ra(0x8007AB94u);     // (how many teams), team_c
 const u32 ROUTINE_STEP_ENDING = ra(0x800F09E0u);     // (an ending): it is reached if its conditions hold
 const u32 ROUTINE_RESET = ra(0x80072788u);           // (a condition): what it looks at starts again, where it is one of time
 const u32 ROUTINE_LIMIT_REACHED = ra(0x800F02C0u);   // () -> 1: the time or the points are up
-const u32 ROUTINE_BIG_WORD = ra(0x800A5EA4u);        // (which, a view): a word over its picture
 const u32 ROUTINE_LEVEL_PART = ra(0x800ABD04u);      // (part) -> what the level says there
 const u32 ROUTINE_FIRST_UNIT = ra(0x800E38E8u), ROUTINE_NEXT_UNIT = ra(0x800E3D7Cu);   // of all, unit_list.cpp
 const u32 ROUTINE_FIRST_MEMBER = ra(0x800790E4u);    // (a team) -> its first member, 0 none
@@ -37,8 +37,6 @@ const u32 ROUTINE_PLAY_MUSIC = ra(0x8003E838u);      // (which song of the file,
 const u32 ROUTINE_PROGRESS = ra(0x800431E4u);        // () -> what the story's player has done so far (progress)
 const u32 ROUTINE_MARK_MISSION = ra(0x800430A4u);    // (progress, a mission, 0: it is won, 1: with all it asks for besides)
 const u32 ROUTINE_KEEP_BEST = ra(0x80043048u);       // (the mission's row in there, a mission_result, was it won)
-
-enum BigWord : u32 { WORD_WON = 4, WORD_LOST = 5, WORD_TIME_IS_UP = 6, WORD_DRAW = 7 };   // guessed from when they are shown
 
 // ---------------------------------------------------------------- the teams that have won
 
@@ -271,7 +269,7 @@ bool team_show_winners(CPU* c) {
         if (players_in_battle() == 1 && number == 0 && !enemies) set_flag_before_the_end(battle_end::OVER | battle_end::NO_ENEMY_LEFT);
         const bool for_points = setup::all_points(MATCH_SETUP) != 0;
         if (number < players_in_battle()) {
-            call_game(c, ROUTINE_BIG_WORD, for_points && count >= 2 ? WORD_DRAW : WORD_WON, view_of(number));
+            big_word::say(for_points && count >= 2 ? big_word::DRAW : big_word::WON, view_of(number));
             show_text_of(some_ending);
         }
         if (!for_points || count == 1) show_winner(number);
@@ -283,10 +281,9 @@ bool team_show_winners(CPU* c) {
 bool team_show_lost(CPU* c) {
     const u32 some_ending = c->r[4], number = c->r[5];
     if (number >= players_in_battle()) return true;
-    const u32 its_view = view_of(number);
     const bool time_is_up = call_game(c, ROUTINE_LIMIT_REACHED) && !setup::all_points(MATCH_SETUP) &&
                             setup::has(MATCH_SETUP, battle_trait::IS_MISSION);
-    call_game(c, ROUTINE_BIG_WORD, time_is_up ? WORD_TIME_IS_UP : WORD_LOST, its_view);
+    big_word::say(time_is_up ? big_word::TIME_IS_UP : big_word::LOST, view_of(number));
     set_flag_before_the_end(battle_end::OVER | battle_end::PLAYER_LOST);
     if (players_in_battle() == 1) show_text_of(some_ending);
     return true;

@@ -2,9 +2,12 @@
 //
 // Under YOU WIN, YOU LOSE or DRAW the game writes a table (ENG 800A5EA4, its second half): after a Death Match the awards of
 // the player's team, else the points of every team, and below the Buddies that the player's team has killed of each. What
-// stands here is what that routine decides, for as many teams as the battle has; hd_words.cpp draws it. Everything only reads.
+// stands here is what that routine decides, for as many teams as the battle has; hd_words.cpp draws it. The shade behind it is the
+// console's own drawing, a part of the scene.
 #include "hud_results.h"
+#include "big_word.h"
 #include "game_records.h"
+#include "picture_packets.h"
 #include "rec.h"
 #include "teams.h"
 #include <algorithm>
@@ -22,9 +25,6 @@ constexpr u32 TEXT_KILLS = 11, TEXT_POINTS = 12, TEXT_FIRST_AWARD = 14;
 u32 game_text(u32 number) { return mem_read32(mem_read32(GAME_TEXTS) + 4 * number); }
 
 // ---------------------------------------------------------------- where things go
-
-// A shared screen has a line of pixels free between its parts, which the part's record leaves out and its places count in
-int with_free_line(int size) { return size + (size & 1); }
 
 // How the columns of the teams lie: the middle of them, from the middle of the picture, and from one to the next
 struct Columns {
@@ -94,13 +94,30 @@ void add_kills(ResultsTable& table, u32 by, bool above_awards, int wide) {
     });
 }
 
-// The table comes up out of the dark once the big word has made room for it. 0: it is not there yet
+constexpr int BEGINS = 83;                           // of view::word_steps
+// It comes up out of the dark
 u32 brightness_at(int steps) {
-    constexpr int BEGINS = 83, ALL_THERE = 99, ALL = 0x7F;
-    return steps < BEGINS ? 0 : steps < ALL_THERE ? (u32)(steps - BEGINS) * 8 : ALL;
+    constexpr int ALL_THERE = 99, ALL = 0x7F;
+    return steps < ALL_THERE ? (u32)(steps - BEGINS) * 8 : ALL;
 }
 
 }  // namespace
+
+// A shared screen has a line of pixels free between its parts, which the part's record leaves out and its places count in
+int with_free_line(int size) { return size + (size & 1); }
+
+bool results_are_shown(u32 a_view) {
+    return big_word::is_of_an_ending(view::word(a_view)) && !setup::has(MATCH_SETUP, battle_trait::IS_MISSION) &&
+           view::word_steps(a_view) >= BEGINS;
+}
+
+void darken_behind_results(u32 a_view) {
+    if (!results_are_shown(a_view)) return;
+    constexpr u32 TAKEN_FROM_WHAT_IS_THERE = 0xE1000240, RECTANGLE_SEE_THROUGH = 0x62000000, AT_THE_CORNER = 0;
+    const u32 WIDE = 0x1F8003F4u, HIGH = 0x1F8003F6u;    // of the view, a pixel more than is seen of it
+    const u32 shade = brightness_at(view::word_steps(a_view)) * 0x010101, size = (mem_read16(HIGH) + 1u) << 16 | (mem_read16(WIDE) + 1u);
+    draw_over_scene({TAKEN_FROM_WHAT_IS_THERE, RECTANGLE_SEE_THROUGH | shade, AT_THE_CORNER, size});
+}
 
 ResultsTable results_table_of(u32 a_view, u32 its_picture) {
     ResultsTable table;

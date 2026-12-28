@@ -76,7 +76,7 @@ void drop_goals(CPU* c, u32 of_mind) {
     path_clear(of_mind);
     goals_let_go(c, mind::root_goal(of_mind));
     mind::word_180.set(of_mind, 1);
-    ground_end::number.set(mind::unit(of_mind) + unit::FOLLOWS, 0);
+    ground_end::shape.set(mind::unit(of_mind) + unit::FOLLOWS, 0);
 }
 
 // GAME 800CD4B4: makes an order into a goal, in the place of those it has
