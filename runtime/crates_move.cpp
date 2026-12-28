@@ -418,6 +418,7 @@ void shape_at_rest(CPU* c, u32 crate) {
 
 void come_to_rest(CPU* c, u32 crate, bool slid) {
     const s16 squashed = -512;
+    hd_fx_landed(crate);                          // the HD version's dust
     crate::lean_speed.set(crate, 1, squashed);
     if (slid) {
         const Direction slid_to = direction_at(thing::heading(crate));
@@ -477,7 +478,6 @@ void fall_or_fly(CPU* c, u32 crate, bool slid) {
     if (crate::flags(crate) & crate::PARACHUTE) swing_down(c, crate);
     else if (crate::state(crate) & crate::MOVED) fly(c, crate);
     if (!(crate::state(crate) & crate::LANDS)) return;
-    hd_fx_landed(crate);                          // as the hook of GAME 800E75A4 does: the HD version's dust
     come_to_rest(c, crate, slid);
 }
 } // namespace

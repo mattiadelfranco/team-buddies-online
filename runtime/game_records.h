@@ -55,7 +55,8 @@ inline constexpr u32 NOT_LINKED = ~0u;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its type
 // some of their numbers in it: KIND answers with a ThingKind, SORT with the Sort the computer goes by
 enum Routine : u32 { KIND = 3, SORT = 4, POINTED_OUT = 8, HIDDEN_FROM = 12 };   // POINTED_OUT: an order is about it, it blinks
-enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, GHOST = 7, ANIMAL = 8, STRUCTURE = 6, BUILT = 10, PAD = 11 };   // STRUCTURE: some of the scenery
+// STRUCTURE is some of the scenery
+enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, ITEM = 5, STRUCTURE = 6, GHOST = 7, ANIMAL = 8, BUILT = 10, PAD = 11 };
 inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
 inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
@@ -243,6 +244,7 @@ inline constexpr u32 SAYS_HURT = 0x10000, SAYS_NO_AMMO = 0x40000;   // its capsu
 inline constexpr u32 LEGS_SHOWN = 0x400, ARMS_SHOWN = 0x800, HEAD_SHOWN = 0x1000; // which parts of it are drawn: in most
 inline constexpr u32 ALL_SHOWN = 0x1C00;          // vehicles only its head. Without its arms it cannot use its weapon
 inline constexpr u32 CAUGHT = 0x2000;             // another unit holds it up
+inline constexpr u32 GOES_HOME = 0x4000;          // an animal with a house: it is on its way to it, or in it
 inline constexpr u32 LOOKS_ABOUT = 0x8000;        // its player holds L1: it stands, and the pad turns the view instead
 inline constexpr u32 JUST_BORN = 0x00800000;      // on its way into the battle: its player's buttons do nothing
 inline constexpr u32 HELPLESS = 0x01000000;       // it does nothing it is asked, neither by its player nor by the computer
@@ -324,6 +326,7 @@ inline constexpr Field<u32> long_sound{700};      // the sound that goes on wher
 // Its body moves in two parts, each with a move of its own at a time: below, a row of two is one for each of these
 inline constexpr u32 UPPER = 0, LEGS = 1;         // its back, hands and eyes; its heels and toes
 inline constexpr u32 PARTS = 2;
+inline constexpr Field<u16> half_706{706};        // of a medic 24, of others whatever was there; nothing is known to read it
 inline constexpr Fields<s16> frame{708, PARTS};   // the frame of its move that is shown
 inline constexpr Fields<s16> frame_first{712, PARTS};   // the frame this move began with
 inline constexpr Fields<s16> frame_last{716, PARTS};    // the one it ends with; played backwards, that is the earlier one
@@ -367,7 +370,7 @@ inline constexpr Field<u32> struck_by{856};       // -> the team of the last tha
 inline constexpr u32 FOLLOWS = 860;               // where the end of the ground begins that it walks along (ground_end)
 inline constexpr Field<u32> word_884{884};
 inline constexpr u32 CARRIED_AT = 888;            // over its team's pad: where what it carries is held, a position; all 0: in its hands
-inline constexpr Field<u32> word_896{896};
+inline constexpr Field<u32> has_shouted{896};      // of a superbuddy on its way into the battle: 1, once it was high up
 inline constexpr Fields<u32> lost_hands{900, 2};  // dying: -> what each of its hands flies away with, a thing, 0 it has come down
 inline constexpr Field<u16> alive_steps{908};     // how long it has been in the battle, counted once in 32 steps
 inline constexpr Field<u16> scared_steps{910};    // for how many steps it still runs about in fright
@@ -378,6 +381,29 @@ inline constexpr Field<u8> attack_voice{924};     // what that one boasts with (
 inline constexpr Field<u8> attack_age{925};       // how many steps ago that was, 255 and more
 inline constexpr Field<u16> last_taunt{926};      // the step it last told off one of its own side
 inline constexpr Field<u32> shield_sound{928};    // the sound that its power-up makes as long as it lasts, 0 none
+}
+
+// ------------------------------------------------------------------ an animal
+// Its record begins as a Buddy's (unit), but in place of what only Buddies have it goes on in one of these two ways.
+namespace quadruped {                                 // one that goes on four legs
+inline constexpr Field<u16> deeds{928};           // what its species does with a crate, a bit each:
+inline constexpr u16 SNIFFS = 0x01, TOSSES = 0x02, SMASHES = 0x04;     // its action button does the first of these that it has
+inline constexpr u16 EATS_CRATES = 0x10, THROWS_CRATES = 0x20;
+inline constexpr u16 BLOWS_UP = 0x40;             // its fuse burns
+inline constexpr Field<u16> fuse{930};            // for how many steps it has burnt
+inline constexpr Field<u32> can_carry{936};       // not 0: it can pick up a crate
+inline constexpr Fields<u32> front_hooves{940, 2}; // -> each in its picture (mesh_part), 0 it has none: the left one, the right one;
+inline constexpr Fields<u32> rear_hooves{948, 2}; // the right one, the left one
+inline constexpr Field<s16> forward_speed{956};   // how fast it goes the way it looks
+inline constexpr Field<u16> bite_frame{958};      // the frame of its move at which the crate it eats is gone
+}
+namespace biped {                                    // one that goes on two
+inline constexpr Field<u8> flags{896};
+inline constexpr u8 AT_HOUSE = 0x08;              // it goes into its house, or is in it
+inline constexpr u8 IN_SIGHT = 0x10;              // of a species that hides: it is not hidden now
+inline constexpr Field<u8> action{897};           // what it does with its action button (Action), 0 nothing
+enum Action : u8 { OPENS = 1, TOSSES = 2, SMASHES = 4 };
+inline constexpr Field<u32> can_carry{900};       // not 0: it can pick up a crate
 }
 
 // ------------------------------------------------------------------ a view
@@ -579,6 +605,8 @@ inline constexpr u32 SIZE = 140, CATEGORIES = 12;
 inline constexpr Field<u16> poses{0};             // the pose file of its moves, by its place among those in memory
 inline constexpr Field<u16> flags{2};             // the sort of body they are for, and
 inline constexpr u32 MOVES_OF_THE_FIRST = 8;      // it has no moves of its own but those of type 1
+inline constexpr u32 ANIMAL_BODY = 1, OTHER_BODY = 2, BUDDY_BODY = 4;   // the sorts
+inline u32 body_sort(u32 moves) { return flags(moves) & ~MOVES_OF_THE_FIRST; }
 inline constexpr u32 GAIT_SORTS = 2;
 inline constexpr Fields<u32> gaits{4, GAIT_SORTS};   // -> the first gait of each of two sorts, 0 none,
 inline constexpr Fields<u32> last_gait{12, GAIT_SORTS};   // and the last one
@@ -586,6 +614,7 @@ inline constexpr Fields<u32> chain{20, CATEGORIES};      // -> the first clip of
 inline constexpr Fields<u32> chain_end{68, CATEGORIES};  // -> the last one
 inline constexpr Fields<u16> clips{116, CATEGORIES};     // and how many there are
 inline constexpr u32 LADEN = 0, JUMP = 1, KICK = 2, IDLE = 3, LOOKOUT = 4, VICTORY = 5, ORDER = 6, CELEBRATE = 7, BRAKE = 8, DEATH = 9;
+inline constexpr u32 DEFEAT = 11;
 }
 // The disc's file of the moves of all the kinds of unit: a head, a row for each kind, all the gaits and then all the clips
 namespace moves_file {
@@ -773,7 +802,7 @@ inline constexpr Field<u32> flags{8};
 inline constexpr u32 PRICKS = 0x01;                // a unit pumped up to the full bursts on it
 inline constexpr u32 HURT_BY_WARMTH = 0x06;        // any of these: only what is warmer or colder than the place hurts it, and
 inline constexpr u32 HURT_BY_HEAT = 0x04;          // without this only what is colder
-inline constexpr u32 SHEDS_LEAVES = 0x08;          // when it is hit; and a blow that spares scenery does not spare it
+inline constexpr u32 SHEDS_LEAVES = 0x08;          // when it is hit; and a blow that spares scenery does not spare it; an animal may live in it
 inline constexpr u32 UNHARMED = 0x20;              // nothing hurts it
 inline constexpr u32 COUNTED = 0x40;               // the computer counts it when it asks how much stands around it
 inline constexpr u32 FLAG_200 = 0x200, SORT_13 = 0x400;   // what is of this type has scenery::FROM_TYPE_200, SORT_13
@@ -912,7 +941,7 @@ inline constexpr Field<u32> word_20{20}, word_24{24};   // cleared as a battle s
 inline constexpr Field<u32> steered{28};          // -> the member its player steers, 0 none
 inline constexpr Field<u32> order_mark{32};       // -> the mark over what its player's last order is about, 0 none
 inline constexpr Field<s32> points{36};
-inline constexpr Field<s16> half_40{40};          // -4096 as a battle starts
+inline constexpr Field<s16> facing_at_first{40};  // the angle its unit that greets looks at as it arrives; below 0, as a battle starts: its own
 inline constexpr Field<s16> ghosts_left{42};      // Deathmatch: in place of the last member that dies a ghost comes, so often; below 0 always
 inline constexpr Field<s16> last_boast{44};        // when one of it last boasted of a blow, in steps of the rules / 32; 32000 at first
 inline constexpr Field<u32> builder{48};          // -> the member that last put the crates of something together
@@ -1557,6 +1586,7 @@ inline constexpr Field<u32> pain{16};             // how much, of late
 inline constexpr Field<u32> pad_square{20};       // the square of its team's pad it is to go to, ~0 none,
 inline constexpr Field<u32> pad_place{24};        // and the one its crate is to go on from there, as pad::places
 inline constexpr Field<u32> time_28{28};          // when it last carried out orders 6, 7 and 8, 0 never
+inline constexpr Field<u32> dances_until{28};     // the same place while its unit greets: the step up to which it dances at least
 inline constexpr Field<u32> time_32{32};
 inline constexpr Field<u32> time_36{36};
 inline constexpr Field<u32> attitude_given{40};   // the attitude it was given from outside, 0 none: a power-up gives ON_THE_ATTACK
@@ -1839,7 +1869,7 @@ inline constexpr Field<s16> speed{68};            // the length of its velocity
 inline constexpr Field<s16> number{74};           // its own place in the list of shots
 inline constexpr Field<u32> body_flags{80};       // FALLS: gravity pulls it (or the ground stopped it)
 inline constexpr u32 FALLS = 4;
-inline constexpr u32 UNKNOWN_10 = 0x10;           // cleared in each step of a ray
+inline constexpr u32 SHOWN = 0x10;                // it is drawn, the same bit for all things; a ray is not
 inline constexpr u32 ON_GROUND = 0x20;            // it is kept at the height of the ground
 inline constexpr u32 BOUNCED = 0x40;              // it has touched the ground and gone on
 inline constexpr u32 UNKNOWN_200 = 0x200;         // cleared as it does; nothing is known to set it

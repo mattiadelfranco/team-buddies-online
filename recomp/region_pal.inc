@@ -87,16 +87,14 @@ static Patch k_patches[] = {
     {"GAME", 0x801044B4u, nullptr, "weapon_set_weapon(c);"},
     {"GAME", 0x80107588u, nullptr, "weapon_set_shot(c);"},
     {"GAME", 0x8010BA54u, nullptr, "weapon_set_thrown(c);"},   // the number (v0) that says a weapon's shots are thrown
-    // the number of the shot whose effect a shot has: as it flies (v1), where it leaves (a0), where it ends (v1)
+    // the number of the shot whose effect a shot has: as it flies (v1), where it ends (v1)
     {"GAME", 0x8010BE04u, nullptr, "weapon_set_trail(c);"},
-    {"ENG", 0x800859BCu, nullptr, "weapon_set_launch_effect(c);"},
     {"GAME", 0x8010C83Cu, nullptr, "weapon_set_end_effect(c);"},
     {"ENG", 0x80073FE4u, nullptr, "weapon_set_toys(c);"},   // TOYS.BIN (a0) with a weapon set's toys
     {"SYS", 0x8004033Cu, nullptr, "weapon_set_sound(c);"},   // the weapon (a3) whose sounds are played
     {"SYS", 0x8003F8A0u, "c->r[2] =", "weapon_set_sound_load(c); c->r[2] ="},   // and loaded for the battle (v1)
-    // the map's bases and the teams' first units: copies with a base and a row for every team (also on Battle Hill
+    // the teams' first units: a copy with a row for every team, which has a base for each (also on Battle Hill
     // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
-    {"GAME", 0x800E5424u, nullptr, "if (g_six || six_hill()) six_bases(c);"},   // also in runtime/crates_setup.cpp, pads_of_level
     {"ENG", 0x8007113Cu, nullptr, "if (g_six) six_perm(c);"},
     // online, every battle: the order in which the teams get the bases (six.cpp: bases_online); 8006EC18 is on the way
     // of every battle type, 8006ED48 after the loop over the teams
@@ -109,9 +107,6 @@ static Patch k_patches[] = {
     {"ENG", 0x800A81ACu, "c->r[16] =", "if (g_six || six_hill()) six_record(c); c->r[16] ="},
     {"ENG", 0x800A82E8u, "c->r[4] =", "if (g_six || six_hill()) six_records_end(c); c->r[4] ="},
     {"ENG", 0x800A86F0u, nullptr, "if (g_six || six_hill()) six_ground();"},
-    {"GAME", 0x800E56E0u, nullptr, "if (g_six || six_hill()) six_house(c);"},   // also in runtime/crates_setup.cpp, with_port_bases
-    // the level's crate drop zones: one for every added base, where the map gives each of its own one
-    {"GAME", 0x800E44F8u, nullptr, "if (g_six) c->r[18] = six_zones(c->r[2]);"},   // also in runtime/crates_setup.cpp, zones_begin
     // the count of player teams at a battle's start
     {"ENG", 0x800A49B8u, "0x2u", "(g_six ? 0x6u : 0x2u)"},
     {"ENG", 0x800A49D0u, "mem_write32(", "if (!g_six) mem_write32("},
@@ -180,10 +175,8 @@ static Patch k_patches[] = {
     {"MNU", 0x800CB938u, "(u32)mem_read16((c->r[30] + 6278u))", "extra_file((u32)mem_read16((c->r[30] + 6278u)))"},
     {"MNU", 0x800CB9E4u, "mem_write16(", "if (g_extra) extra_pick(c); mem_write16("},
     {"ENG", 0x800702FCu, "c->r[16] = c->r[5] + 0u;", "zones_levels(c); c->r[16] = c->r[5] + 0u;"},   // a custom level's crate zones
-    // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream, the ticks to the next. The port has
-    // its own version of 800EA0F0 (crates_zones.cpp), which asks zone_wait too
+    // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream
     {"ENG", 0x80070668u, nullptr, "c->r[2] = zone_budget(c->r[2]);"},
-    {"GAME", 0x800EA1E0u, nullptr, "c->r[2] = zone_wait(c->r[18], c->r[20], c->r[2]);"},
     // a computer's buddy against something too tall to hop over. The steps aside (count 30 on) were only for a thing that has
     // a box: at a tree, or at a house when its box comes first, it stood there, the count began again and it pushed for ever.
     // And with nothing pressed after them (54 to 65) the count never got to 66, where it gives the goal up: it does at 54
@@ -358,45 +351,14 @@ static Patch k_patches[] = {
     {"MNU", 0x800C6150u, "+ 4u", "+ (c->r[18] == 0u ? 8u : 4u)"},
     {"MNU", 0x800C6154u, "+ 1u", "+ (c->r[18] == 0u ? 2u : 1u)"},
     {"MNU", 0x800C6160u, "+ 4u", "+ (c->r[18] == 2u ? 8u : 4u)"},
-    // a turret built from crates (turret_kit.cpp), on this disc only so far: a broken kit opens as a black crate, with
-    // its own item in it; a player's turret goes packed in his hands instead of standing on the pad; a kit is drawn as
-    // the turret in small; no crate stacks with it. A turret stands on free ground, a computer's never on its pad
-    // (the rewrite has the next three and big_pad_item in runtime/crates_open.cpp, crate_open: change both)
-    {"GAME", 0x800E6D38u, nullptr, "c->r[2] = turret_kit_open(c->r[17], c->r[2]);"},
-    {"GAME", 0x800E6F94u, nullptr, "c->r[4] = turret_kit_item(c->r[17], c->r[4]);"},
-    {"GAME", 0x800E6FE0u, nullptr, "if (turret_kit_pack(c, c->r[17], c->r[18], c->r[19])) goto L_800E6FEC; if (!turret_place(c, c->r[17], c->r[18], c->r[19], c->r[16])) goto L_800E6E40;"},
+    // a turret built from crates (turret_kit.cpp): a kit is drawn as the turret in small
     {"ENG", 0x800998E8u, nullptr, "if (turret_kit_draw(c)) goto L_80099974;"},
-    // (the rewrite has the same in runtime/crates_pads.cpp, may_join, join_a_neighbour and toy_inside: change both)
-    {"GAME", 0x800E6344u, nullptr, "if (turret_kit(c->r[5]) || turret_kit(c->r[6]) || big_pad_apart(c->r[5], c->r[6], c->r[7] & 255u)) c->r[3] = 0;"},
-    // a custom level's pads of 3 x 3 squares (big_pad.cpp): their size and the ground's tiles under them, a crate's square in
-    // the hands, on landing and on another crate, the piles that join, what they build
-    {"GAME", 0x800E5550u, "c->r[30]", "big_pad_width(c->r[30])"},   // also in runtime/crates_setup.cpp, pad_begin
-    {"GAME", 0x800E5558u, "c->r[30]", "big_pad_width(c->r[30])"},   // also there
+    // a custom level's pads of 3 x 3 squares (big_pad.cpp): the ground's tiles under them, a crate's square in the hands
     {"ENG", 0x800A7B1Cu, nullptr, "c->r[3] = big_pad_tile(c->r[3], c->r[12]);"},
     {"ENG", 0x800A7B24u, "c->r[2] >> 6", "big_pad_tile(c->r[2] / MAP_W, c->r[11])"},
-    {"GAME", 0x800E9958u, "+ 256u", "+ big_pad_width(512u) / 2u"},
-    {"GAME", 0x800E995Cu, "+ 256u", "+ big_pad_width(512u) / 2u"},
     {"ENG", 0x800ABAA4u, nullptr, "if (big_pad_aim(c)) goto L_800ABC00;"},
     {"ENG", 0x800ABC90u, nullptr, "big_pad_settle(c->r[16], c->r[3], c->r[2]);"},
-    // (the rewrite has the next six in runtime/crates_move.cpp, to_middle_of_square and near_middle_of: change both)
-    {"GAME", 0x800E76F8u, nullptr, "big_pad_settle(c->r[17] + 8u, c->r[3], c->r[2]);"},
-    {"GAME", 0x800E8048u, nullptr, "big_pad_settle(c->r[19] + 8u, c->r[3], c->r[5]);"},
-    {"GAME", 0x800E8060u, "- 256u", "- big_pad_reach(c->r[18], 0u)"},
-    {"GAME", 0x800E806Cu, "+ 256u", "+ big_pad_reach(c->r[18], 0u)"},
-    {"GAME", 0x800E8084u, "- 256u", "- big_pad_reach(c->r[18], 1u)"},
-    {"GAME", 0x800E8090u, "+ 256u", "+ big_pad_reach(c->r[18], 1u)"},
-    {"GAME", 0x800E6158u, nullptr, "if (big_pad_join(c, c->r[18])) { c->r[2] = 1u; goto L_800E62CC; }"},
-    {"GAME", 0x800E6208u, nullptr, "c->r[2] = big_pad_item(c->r[18], c->r[2]);"},
-    {"GAME", 0x800E6DFCu, nullptr, "c->r[4] = big_pad_item(c->r[17], c->r[4]);"},
-    {"GAME", 0x800E6EB4u, nullptr, "c->r[4] = big_pad_item(c->r[17], c->r[4]);"},
-    // and the toys after the 18 places of the battle's list, theirs and the hidden crates' (battle_toys.cpp): read by
-    // number, found, loaded
-    // (the port has its own version of this routine: crate_toy in runtime/crates_read.cpp must follow a change here)
-    {"GAME", 0x800EA498u, "0x13u", "0x13u + battle_toys_more()"},
-    {"GAME", 0x800EA4B4u, "c->r[3]", "battle_toy(c->r[3])"},
-    // (the port has its own version of this routine: crate_toy_place in runtime/crates_read.cpp must follow a change here)
-    {"GAME", 0x800EA534u, "c->r[7]", "battle_toy(c->r[7])"},
-    {"GAME", 0x800EA568u, "18", "(s32)(18u + battle_toys_more())"},
+    // and the toys after the 18 places of the battle's list, theirs and the hidden crates' (battle_toys.cpp): found, loaded
     {"ENG", 0x80074200u, "c->r[2]", "battle_toy(c->r[2])"},
     {"ENG", 0x800742ACu, "0x12u", "0x12u + battle_toys_more()"},
     {"ENG", 0x800A41B8u, "c->r[2]", "battle_toy(c->r[2])"},
@@ -442,6 +404,7 @@ static Hook k_entry_hooks[] = {
 #include "bodies.inc"
 #include "ground.inc"
 #include "lists.inc"
+#include "species.inc"
 #include "scenery.inc"
 #include "models.inc"
 #include "view.inc"
@@ -470,15 +433,12 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8009A238u, "hd_fx_dart(c);"},
     {"ENG", 0x8009C2B4u, "hd_fx_tracer(c);"},
     {"ENG", 0x8009A820u, "hd_fx_banner(c);"},
-    {"GAME", 0x800E75A4u, "hd_fx_landed(c->r[4]);"},   // also called from runtime/crates_move.cpp, fall_or_fly
     // the terrain's parser (a0 = the .PND): the map's size, before anything is laid out by it (map_size.cpp)
     {"ENG", 0x800A7FBCu, "map_size_level(c->r[4]);"},
     {"ENG", 0x8006C32Cu, "map_size_reset();"},
     {"ENG", 0x8006E238u, "map_ray_reset();"},
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
-    // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): an order's sides, is its pile complete, where to
-    // put a crate
-    {"GAME", 0x800E4C50u, "if (big_pad_shape(c)) return;"},
+    // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
     {"ENG", 0x80079370u, "if (big_pad_put(c)) return;"},
     // ... and the same on the game's own pads (runtime/ai_pad.cpp)
@@ -582,11 +542,8 @@ static Hook k_call_hooks[] = {
     {"ENG", 0x8005A45Cu, "c->r[2] = mouse_aim_target(c->r[16], c->r[2]);"},
     // a vehicle came out of a crate: a turret gets the team of who broke it (turret_kit.cpp)
     {"ENG", 0x800736FCu, "turret_team(c);"},
-    // pads of 3 x 3 squares (big_pad.cpp): the battle's toys were read; a pad is set up, or destroyed
+    // pads of 3 x 3 squares (big_pad.cpp): the battle's toys were read
     {"ENG", 0x80083494u, "battle_toys_clear(); big_pad_toys();"},
-    {"GAME", 0x800E5534u, "big_pad_tiles(c, c->r[16], 1u);"},   // also in runtime/crates_setup.cpp, mark_tiles
-    // (also in runtime/crates_pads.cpp, crate_pad_destroyed)
-    {"GAME", 0x800E9940u, "big_pad_tiles(c, c->r[21], 0u);"},
     // the pile a computer's buddy goes to break (big_pad_ai.cpp)
     {"GAME", 0x800D5A5Cu, "c->r[2] = big_pad_break(mem_read32(mem_read32(c->r[16] + 36u) + 8u), c->r[2]);"},
 };

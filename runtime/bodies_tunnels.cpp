@@ -120,6 +120,7 @@ void step_by_powerup(CPU* c, u32 one, u32 step) {
         put_in_a_crate_zone(c, one);
     } else if (step >= APPEARS) {
         appear(c, one);
+        powerup_drop(one);                           // the port's own power-ups
         call_game(c, ROUTINE_END_POWERUP, one);
         stand_still(one);
         leave_tunnel(one);

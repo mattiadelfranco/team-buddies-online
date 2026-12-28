@@ -410,7 +410,7 @@ void powerup_tick(u32 unit) {
     if (!some_left) record::unit.set(unit_record, 0);
 }
 
-// a unit begins (ENG 8005F110) or dies (ENG 80076D90, GAME 80105000): it has no effects
+// a unit begins, has been teleported by its power-up, or dies of the Armageddon barrel: it has no effects
 void powerup_drop(u32 unit) {
     if (!g_powerups) return;
     if (const u32 unit_record = record_of(unit)) clear(unit_record, record::SIZE);
