@@ -207,7 +207,8 @@
     {"ENG", 0x80078374u, "16384u", "MAP_HZ"},             // z
     {"ENG", 0x80078380u, "16639u", "(MAP_HZ + 255u)"},
     // ENG 80068A24, a free spot beside an object, three directions: the spot counts only inside the map,
-    // abs(x) <= half the map and abs(z) <= half the map (x is tested first in each pair, z second)
+    // abs(x) <= half the map and abs(z) <= half the map (x is tested first in each pair, z second).
+    // Ours: is_free_of_edges, runtime/species_touch.cpp
     {"ENG", 0x80068E84u, "16385", "(s32)(MAP_HX + 1u)"},
     {"ENG", 0x80068EB0u, "16385", "(s32)(MAP_HZ + 1u)"},
     {"ENG", 0x80068F38u, "16385", "(s32)(MAP_HX + 1u)"},
@@ -705,6 +706,7 @@
     {"ENG", 0x800650C8u, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},
     {"ENG", 0x800650E8u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},
     {"ENG", 0x8006510Cu, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},
+    // ours of the next three: hold_load, runtime/unit_carry.cpp
     {"ENG", 0x8006A20Cu, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},
     {"ENG", 0x8006A220u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},
     {"ENG", 0x8006A234u, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},
