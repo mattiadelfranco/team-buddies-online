@@ -18,7 +18,7 @@ struct PaintedFace {
         std::array<float, 3> at, normal;       // in the part's own axes; the normal is 1 long
         OnPainting on;
     };
-    std::vector<Corner> corners;               // 3 or 4, as MeshFace's. Seen from the side that (b - a) x (c - a) points to
+    std::vector<Corner> corners;               // 3 or 4, as MeshFace's. Seen from the side that (c - a) x (b - a) points to
     u32 painting = 0;                          // of FaceLooks
     float dimmest = 0.62f;                     // how light it is where it is turned away from the light
     bool is_outlined = true;

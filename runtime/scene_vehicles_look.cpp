@@ -1,9 +1,12 @@
 // scene_vehicles_look.cpp - how vehicles and turrets look in the port's drawing of a view (add_vehicles, scene_vehicles.h).
 #include "effect_shapes.h"
+#include "game_records.h"
 #include "scene.h"
+#include "scene_buddies.h"
 #include "scene_face_look.h"
 #include "scene_mesh_look.h"
 #include "scene_model_drawing.h"
+#include "scene_shadow.h"
 #include "scene_vehicles.h"
 #include "vehicle_set.h"
 #include <cmath>
@@ -110,14 +113,13 @@ void add_propeller(Drawing& drawing, const Watcher& watcher, const Propeller& pr
 }
 
 // ---------------------------------------------------------------- the shadow
-void add_shadow(Drawing& drawing, const Watcher& watcher, u32 one, const VehicleShadow& shadow) {
-    if (!shadow.is_there) return;
-    GroundMark mark = {};
-    mark.disc = (float)shadow.reach;
-    mark.disc_covers = (float)shadow.darkness;
-    mark.ring_width = 1;                         // it has none, but its look is told by how far from it a point is
+void add_shadow_of_seen(Drawing& drawing, const Watcher& watcher, u32 one) {
+    constexpr float REACH = 250;
+    const float darkness = shadow_of_vehicle(one);
+    if (darkness <= 0) return;
+    const shots::Vector at = shots::vector_at(one + vehicle::BODY + body::POSITION);
     Shapes shapes(watcher);
-    add_ground_mark(shapes, {(float)shadow.x, -(float)shadow.y, (float)shadow.z}, mark);
+    add_shade(shapes, {(float)at.x, -(float)at.y, (float)at.z}, REACH, REACH, darkness);
     u32 part = OF_SHADOW;
     for (Triangles& triangles : shapes.all) drawing.on_ground({one, part++}, std::move(triangles));
 }
@@ -126,6 +128,7 @@ void add_shadow(Drawing& drawing, const Watcher& watcher, u32 one, const Vehicle
 // A vehicle of a weapon set can have colours of its own
 MeshStyle style_of(u32 one) {
     MeshStyle style;
+    style.has_edges = true;
     if (const VehicleLook* its_own = vehicle_look(one)) style.paint = {its_own->hull, its_own->panel};
     return style;
 }
@@ -138,27 +141,46 @@ Tint tint_of(const Look& look) {
 }
 
 // The model its weapon set brings for the part, or the port's own, or else the disc's shape
-void add_part(Drawing& drawing, const PlacedPart& part, const MeshStyle& style) {
-    if (!part.look.is_see_through) {
-        const Tint tint = tint_of(part.look);
-        const int of_its_set = hd_arm_of_vehicle(hd_mesh_hash(part.polygons), part.who.at);
-        if (of_its_set != PortModel::NONE) return drawing.port_model(part.who, part.place, of_its_set, tint);
-        if (add_port_model(part, NO_WEAPON, tint, drawing)) return;
+void add_solid_part(Drawing& drawing, const PlacedPart& part, const MeshStyle& style) {
+    const Tint tint = tint_of(part.look);
+    const int of_its_set = hd_arm_of_vehicle(hd_mesh_hash(part.polygons), part.who.at);
+    if (of_its_set != PortModel::NONE) drawing.port_model(part.who, part.place, of_its_set, tint);
+    else if (!add_port_model(part, NO_WEAPON, tint, drawing)) add_mesh(drawing, part, style);
+}
+
+// One that is half seen is so as a whole: nothing within it shows
+void add_part(const Scene& scene, Drawing& drawing, PlacedPart part, const MeshStyle& style) {
+    if (!part.look.is_see_through) return add_solid_part(drawing, part, style);
+    part.look.is_see_through = false;
+    Drawing whole(scene.camera);
+    add_solid_part(whole, part, style);
+    const auto middle = [&](u32 row) { return (float)part.place.m[row][3]; };
+    drawing.half_seen({middle(0), middle(1), middle(2)}, std::move(whole));
+}
+
+void add_vehicle(const Scene& scene, Drawing& drawing, u32 one) {
+    const MeshStyle style = style_of(one);
+    for (const PlacedPart& part : parts_of_vehicle(one)) {
+        const bool is_rider = part.who.at != one;
+        if (is_rider) add_body_of(part.who.at, part, drawing);
+        else add_part(scene, drawing, part, style);
     }
-    add_mesh(drawing, part, style);
 }
 
 } // namespace
 
 void add_vehicles(const Scene& scene, Drawing& drawing) {
+    constexpr float WIDTH_OF_UNSEEN = 500;
     const Watcher watcher(scene.camera);
     for (const Thing& thing : scene.things) {
         if (thing.kind != KIND_VEHICLE) continue;
         const u32 one = thing.at;
-        add_shadow(drawing, watcher, one, shadow_of_vehicle(one, thing.is_only_shadow));
-        if (thing.is_only_shadow) continue;
-        const MeshStyle style = style_of(one);
-        for (const PlacedPart& part : parts_of_vehicle(one)) add_part(drawing, part, style);
+        if (thing.is_only_shadow) {
+            add_shadow({one, OF_SHADOW}, shots::vector_at(one + thing::POSITION), WIDTH_OF_UNSEEN, watcher, drawing, Shade::FAINT);
+            continue;
+        }
+        add_shadow_of_seen(drawing, watcher, one);
+        add_vehicle(scene, drawing, one);
         if (const Propeller propeller = propeller_of(one); propeller.vehicle) add_propeller(drawing, watcher, propeller);
     }
 }

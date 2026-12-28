@@ -241,24 +241,17 @@ Propeller propeller_of(u32 one) {
     return propeller;
 }
 
-VehicleShadow shadow_of_vehicle(u32 one, bool is_only_shadow) {
-    constexpr double REACH = 250, FULL = 128;    // the game's colours count to this
-    constexpr s32 DARKEST = 40, OF_HIDDEN = 12;
+float shadow_of_vehicle(u32 one) {
+    constexpr s32 DARKEST = 40;
     constexpr s32 NEAR = 100, HIGH = 200;        // how high its underside is
+    if (vehicle::off_map(one)) return 0;
     const u32 its_body = one + vehicle::BODY;
-    const shots::Vector where = shots::vector_at(is_only_shadow ? one + thing::POSITION : its_body + body::POSITION);
-    if (!is_only_shadow && vehicle::off_map(one)) return {};
-    const s32 ground = view_ours::height_under(where);
-    s32 darkness = OF_HIDDEN;
-    if (!is_only_shadow) {
-        const s32 height = ground - physics::bottom_of(its_body);
-        if (height < 0) return {};
-        darkness = DARKEST;
-        if (height > HIGH) darkness -= (height - HIGH) / 64;
-        else if (height < NEAR) darkness -= (NEAR - height) / 2;
-        if (darkness < 0) return {};
-    }
-    return {true, (double)where.x, (double)ground, (double)where.z, REACH, darkness / FULL};
+    const s32 height = view_ours::height_under(shots::vector_at(its_body + body::POSITION)) - physics::bottom_of(its_body);
+    if (height < 0) return 0;
+    s32 darkness = DARKEST;
+    if (height > HIGH) darkness -= (height - HIGH) / 64;
+    else if (height < NEAR) darkness -= (NEAR - height) / 2;
+    return (float)std::max(darkness, 0) / DARKEST;
 }
 
 } // namespace scene

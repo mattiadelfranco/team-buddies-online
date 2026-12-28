@@ -12,6 +12,7 @@
 //   800947F4  draws one part of a model; 80098B58 and 800993F0 the crates
 //   80096C1C, 80097234, 800975DC, 800979B0, 800980BC, 800985B4  the heads of the loops over each kind of object: the
 //             object whose parts come next
+#include "game_records.h"
 #include "hd_front.h"
 #include "hd_buddy.h"
 #include "hd_card.h"
@@ -292,6 +293,7 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
 }
 
 static bool s_park_now;
+bool hd_src_drawn_by_port(u32 place) { return s_drawn_by_port.count((place - thing::POSITION) & RAM_MASK) != 0; }
 bool hd_src_park_now() { return s_park_now; }
 void hd_src_view(u32 part_of_screen, u32 view) {
     s_view = hd_on();
@@ -455,6 +457,7 @@ void hd_src_object(u32 object) {
     scene_check_object(object);
     s_depth = 0;
     s_obj_at = object;
+    hd_fx_thing_ends();
     s_obj = object ? s_next_obj = s_next_obj % 0x7FFF + 1 : 0;
     if (object) hd_fx_object(object, s_obj);
     // an object of the scenery has its own address at +116; its kind is at +184: 0 a tree, 1 a tower, 16 a flag's pole
@@ -471,10 +474,19 @@ void hd_src_object(u32 object) {
     else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.size = 0; }
 }
 
-void hd_src_objects_end(CPU*) { scene_check_object(0); }
+// A thing that the port draws from the battle's memory (scene_views.h): what the game draws of it, up to the next one, is left out
+void hd_src_scene_object(u32 object) {
+    if (!s_view) return;
+    scene_check_object(object);
+    s_depth = 0;
+    s_obj_at = object;
+    s_obj = 0;
+    hd_fx_leave_out_thing();
+}
+
+void hd_src_objects_end(CPU*) { hd_fx_thing_ends(); scene_check_object(0); }
 
 void hd_src_part() {
-    hd_fx_item_part();
     if (!s_view || !s_obj) return;
     if (!s_depth++) s_open = prim_pos();
 }
@@ -501,7 +513,7 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
     }
     hd_left_mesh(c->r[4], s_obj_at);
     scene_check_mesh(c->r[4]);
-    if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
+    if (s_view && s_obj && !s_drawn_by_port.count(s_obj_at & RAM_MASK)) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
 
 static void far_begins(FarKind kind) {
     s_far_open = s_view ? prim_pos() : 0;

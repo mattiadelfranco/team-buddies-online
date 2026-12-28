@@ -209,12 +209,25 @@ PaintedFace bare_face(const Mesh& mesh, const MeshFace& face) {
     return bare;
 }
 
+// Its corners' normals are the face's own, on the side it is seen from (TRIANGLES in scene_mesh_look.cpp)
+void light_evenly(PaintedFace& face) {
+    using Vector = std::array<float, 3>;
+    const auto way = [](const PaintedFace::Corner& from, const PaintedFace::Corner& to) { return Vector{to.at[0] - from.at[0], to.at[1] - from.at[1], to.at[2] - from.at[2]}; };
+    const Vector one = way(face.corners.front(), face.corners.back()), other = way(face.corners[2], face.corners[1]);
+    Vector out = {one[1] * other[2] - one[2] * other[1], one[2] * other[0] - one[0] * other[2], one[0] * other[1] - one[1] * other[0]};
+    const float long_ = std::hypot(out[0], out[1], out[2]);
+    if (long_ == 0) return;                    // it is a line
+    for (float& number : out) number /= long_;
+    for (PaintedFace::Corner& corner : face.corners) corner.normal = out;
+}
+
 std::vector<PaintedFace> faces_as_drawn(const Mesh& mesh, const Look& look, const MeshStyle& style, Paintings& paintings) {
     constexpr float PICTURE_AS_IT_IS = 255 / 128.f;    // this much of a plain colour, times the white of the picture
     const bool is_plain = is_of_one_colour(look);
     std::vector<PaintedFace> faces;
     for (const MeshFace& face : mesh.faces) {
         PaintedFace one = bare_face(mesh, face);
+        if (style.has_edges) light_evenly(one);
         if (!face.has_picture || is_plain) {
             one.painting = paintings.plain(packed(face.has_picture ? plain_colour(look, PICTURE_AS_IT_IS) : own_colour(look, style)));
         } else {

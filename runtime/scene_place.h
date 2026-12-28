@@ -25,6 +25,9 @@ Place place_of_bone(u32 bone);                                      // -> a bone
 // Turned by three angles, a whole turn 4096: around z, then y, then x, as the game does it (ENG 800B1000)
 Place place_by_angles(const shots::Vector& angles, const shots::Vector& position);
 Place operator*(const Place& outer, const Place& inner);            // of what is at `inner` in something that is at `outer`
+// For what is made with up as more and its front ahead (hd_solid.h): turned round, seen from above, by an angle in radians
+Place place_upright(const Direction& position, double angle);
+Place place_pointing(const Direction& position, const Direction& way);     // ... and with its top that way, one long
 Place enlarged(Place place, double times);
 Place moved(Place place, const Direction& way);
 // A way given as someone behind the camera sees it - so much to the right, down and away from them - in the world's axes

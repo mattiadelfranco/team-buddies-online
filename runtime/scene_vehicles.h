@@ -23,13 +23,7 @@ struct Propeller {
 };
 Propeller propeller_of(u32 one);
 
-// Where on the ground a vehicle's shadow lies and how light it is there, 0 to 1 (nothing of it is seen)
-struct VehicleShadow {
-    bool is_there = false;
-    double x = 0, y = 0, z = 0;                // its middle, on the ground
-    double reach = 0;                          // to each of its sides
-    double darkness = 0;                       // how much it takes away of the ground's light, of 1
-};
-VehicleShadow shadow_of_vehicle(u32 one, bool is_only_shadow);
+// The darkness of the shadow under a vehicle: 1 is a whole one's, 0 is none, which it has near the ground and high above it
+float shadow_of_vehicle(u32 one);
 
 }

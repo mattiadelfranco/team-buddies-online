@@ -14,6 +14,7 @@
 #include "scene_check_packets.h"
 #include "scene_check_vehicles.h"
 #include "scene_crates.h"
+#include "scene_items.h"
 #include "scene_pose.h"
 #include "scene_shots.h"
 #include "teams.h"

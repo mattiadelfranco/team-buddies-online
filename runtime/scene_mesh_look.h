@@ -19,6 +19,7 @@ struct MeshStyle {
     u32 wood = 0;                              // with LOOK_TRUNK and LOOK_STUMP: its colour, 0xRRGGBB
     bool is_of_the_map = false;                // its colours are as strong as those of the ground around it (hd_env_tone)
     HdPaint paint = {};                        // of a vehicle in colours of its own
+    bool has_edges = false;                    // the light on each face is even, so that its edges show: of something built of plates
 };
 
 // Adds the part to what is drawn. To be asked while the video memory has the part's picture

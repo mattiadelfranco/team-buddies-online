@@ -60,8 +60,7 @@ struct HdLimb { u32 lo, hi; double up; bool seated; }; // a part of any model: i
 std::vector<HdLimb> hd_model_limbs(int turret);
 bool hd_model_joined(int which); // a barrel: it is drawn with its body, which is `which` - 1
 void hd_model_sent();
-// The game sorts faces by their distance, the port's drawings of a buddy's body and hands and of what they hold are few and whole: which is before which is
-// worked out from their shapes, and a weapon that is both before a body or a hand and behind it is drawn in pieces.
+// The parts of the buddies that come with the game's packets, in the order that hd_order.h finds
 struct HdTurn { int which; size_t at; HdPacket::Turn turn; int cut = -1; }; // at: the place in the list, by its packets; cut: which piece, -1: all of it
 void hd_model_order(std::vector<HdTurn>& turns); // moves and cuts those; of two at one place the first is drawn first
 bool hd_model_near(int which); // of the islands: the one looked at
@@ -78,6 +77,7 @@ const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn t
 
 // hd_arms.cpp: weapons and other things as the port's own drawings (TB_HD_ARMS names their file)
 struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; };
+bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3]); // where the camera is, by the axes of what it sees; false: none
 HdArm hd_arm_when(int which);
 // GROUND: the hill in the middle of an island (hd_hill.h). WHOLE: with its side, FAR_SIDE: without; BED: what is under its water; MOUND + n: one of those on it
 bool hd_hill_own(int which, int u0, int v0, int u1, int v1); // faces with that piece of the picture are the ground's, drawn here
@@ -122,6 +122,7 @@ bool hd_back_on();                             // the picture is there and the r
 const HdView* hd_src_view_at(u32 addr);        // a view begins with this packet: what the port draws of it comes first
 const std::vector<u32>& hd_src_behind(u32 addr); // ... these packets, the game's own backdrop where it is kept, come before the ground of that view
 bool hd_src_hidden(u32 addr);                  // the game's own backdrop and ground: not drawn
+bool hd_src_drawn_by_port(u32 place);          // the thing whose record has that place is drawn from the battle's memory in this view (scene_things.h)
 bool hd_src_world_ends(u32 addr);              // ... and this packet is the last of a battle's view that is in the world
 bool hd_src_in_battle_view();                  // the game draws a view of a battle now
 void gpu_hd_backdrop(const HdView& seen);      // gpu.cpp: what the port draws of it, first what lies beyond the map's rim
@@ -210,11 +211,9 @@ struct HdEffectPart { int from, n, how; float a; bool ground; int solid = -1; };
 const HdShown& hd_fx_solid(int which);       // one of those hd_fx_draw() just gave
 void hd_fx_view(bool on);
 void hd_fx_object(u32 object, int number);     // an object is drawn, as model `number`
-int hd_shot_fired_by(u32 the_shot);            // hd_buddy.cpp: the number of the weapon that fired this shot
-int hd_fx_shot_weapon();                       // that object is a shot in flight: the number of the weapon that fired it. -1: it is none
-void hd_fx_shot_own();                         // that shot is drawn by another (a weapon set's own drawing): not as the effects' rocket or grenade
+void hd_fx_leave_out_thing();                  // what the game draws from here on is a thing that the port draws from the battle's memory...
+void hd_fx_thing_ends();                       // ...until here
 void hd_fx_forget(u32 lo, u32 hi);
-void hd_fx_item_part();                       // a model begins: a weapon's ring, drawn before it, is over
 void hd_fx_list();                             // a list goes out...
 int hd_fx_packet(u32 addr);                    // ...with these packets (the view's number, 0: none of them)...
 // square: the packet that a square of a view is drawn by, 0: the port draws it, and hd_fx_on_square() gives what is laid on it
