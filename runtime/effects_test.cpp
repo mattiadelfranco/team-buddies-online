@@ -179,9 +179,18 @@ void one_that_ends(RoutineCase& test) {
 
 // ---------------------------------------------------------------- the small effects
 
+// The only one in use: the first of the free places
+u32 a_small_one_taken(RoutineCase& test) {
+    const u32 place = mem_read16(game_list::free_row(SMALL_LIST));
+    set(test, game_list::used, SMALL_LIST, 1);
+    set(test, game_list::first, SMALL_LIST, place);
+    test.set16(game_list::next_row(SMALL_LIST) + 2 * place, game_list::END);
+    test.set16(game_list::previous_row(SMALL_LIST) + 2 * place, game_list::END);
+    return place;
+}
 void one_small_that_ends(RoutineCase& test) {
-    const u32 place = game_list::first(SMALL_LIST);
-    if (place == game_list::END) return test.skip();
+    const u32 in_use = game_list::first(SMALL_LIST);
+    const u32 place = in_use == game_list::END ? a_small_one_taken(test) : in_use;
     test.argument(0, small_effects_at() + place * small_effect::SIZE);
     test.argument(1, test.random(4));
 }
