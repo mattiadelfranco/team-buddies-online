@@ -144,12 +144,12 @@ u32 weapon_at_hand(u32 buddy) {
     return unit::in_hand(buddy);
 }
 
-// The areas a place lies in (GAME 800EC824), the last one first, for as long as visit(area) says true. The game keeps
-// room for 2 of them and would write over its own stack in a place with more; here there is room for all there can be.
+// The areas a place lies in (GAME 800EC824), the last one first, for as long as visit(area) says true. After the
+// second they are listed elsewhere (zone_here_place).
 template <class Visit> void each_area_at(const Asker& me, u32 at, Visit visit) {
     const StackRoom areas(me.c, 64);
     for (u32 left = call(me.c, routine::AREAS_AT, at, areas.address()); left != 0; left--)
-        if (!visit(word_at(areas.address(), left - 1))) return;
+        if (!visit(mem_read32(zone_here_place(areas.address(), (left - 1) * 4)))) return;
 }
 
 template <class Counts> u32 count_members(u32 of_team, Counts counts) {
