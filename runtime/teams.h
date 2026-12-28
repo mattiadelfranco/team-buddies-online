@@ -3,12 +3,25 @@
 #include "game_records.h"
 #include "psx.h"
 #include "region.h"
+#include "units.h"
 
 const u32 TEAMS = ra(0x800BAC58u);                   // the teams first, then the level's groups of units
 const u32 GROUP_COUNT = ra(0x800C04B8u);             // how many there are of both
+const u32 TEAM_COUNT = ra(0x800BDFBCu);              // how many teams this battle has, without the groups
+const u32 PADS = ra(0x801166A0u);
 const u32 MATCH_SETUP = ra(0x8004B394u);             // how the match was set up in the menus (namespace setup)
 
 inline u32 team_at(u32 number) { return TEAMS + number * team::SIZE; }
+inline u32 pad_at(u32 number) { return PADS + number * pad::SIZE; }
+
+// The views of the players, elsewhere in a battle of more than four teams (six.cpp)
+inline u32 view_at(u32 number) { return (g_six ? 0x8000A400u : ra(0x800BA764u)) + number * view::SIZE; }
+
+const u32 ROUTINE_SET_CONTROL = ra(0x80057FB4u);     // (a unit, unit::BY_PLAYER or BY_COMPUTER, 0)
+inline void set_control(CPU* c, u32 one, u32 by) {
+    c->r[6] = 0;
+    call_game(c, ROUTINE_SET_CONTROL, one, by);
+}
 
 // One of a team's lists: the row that holds the units or teams, and where in the record the list of its places is
 struct TeamList {

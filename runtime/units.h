@@ -143,6 +143,7 @@ void grab(CPU* c, u32 buddy, u32 other);       // it catches the other, 0 none, 
 struct Cloud { u32 look, size, colour, last_colour; };   // from the first of these colours it goes to the last as it fades
 // -> what is drawn of it, 0 nothing. `speed`: -> where it drifts, 0 nowhere (unit_ground.cpp)
 u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud);
+void follow_in_view(CPU* c, u32 view, u32 one); // a view follows this unit from now on, 0 no one, with all its panels (team_views.cpp)
 void give_view_back(CPU* c, u32 followed);     // the view of its team follows this unit again, with all its panels (unit_hit.cpp)
 
 // ---------------------------------------------------------------- parts of a unit's turn

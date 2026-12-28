@@ -183,6 +183,7 @@ inline constexpr u32 STUNNED = 0x04000000;        // too many blows
 inline constexpr u32 QUICK = 0x08000000;          // a quarter faster
 inline constexpr u32 IN_LAVA = 0x20000000;        // it has cried out at the lava it stands in
 inline constexpr u32 STEPLESS = 0x10000000;       // takes no step of its own; nothing in the battle's code sets it
+inline constexpr u32 PLACED_AT = 268;             // where the place begins at which the level put it (position): it comes back there
 inline constexpr Field<u16> thrown_x{276};        // a speed given from outside, added to its own at its next step
 inline constexpr Field<u16> thrown_y{278};
 inline constexpr Field<u16> thrown_z{280};
@@ -311,7 +312,9 @@ namespace view {
 inline constexpr Field<u32> unit{0};              // -> whom it follows, 0 no one
 inline constexpr Field<u32> camera{4};            // -> its camera
 inline constexpr Field<u32> place{8};             // which of the views it is, as its panels need it
+inline constexpr u32 SIZE = 316;
 inline constexpr Field<u32> wants_next{16};       // 1: it is to follow the next unit of the team: its player asks, or its own is dying
+inline constexpr Field<u32> wait_steps{20};        // for how many steps it does not go on to another unit again
 inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
 inline constexpr u32 TEAM_PANEL = 284;            // and one of another kind
 }
@@ -459,9 +462,11 @@ inline constexpr Field<u32> word_88{88};
 inline constexpr Field<u16> struggle_pause{92};   // whom it holds must press a button again within so many steps,
 inline constexpr Field<u16> struggle_presses{94}; // and one of this type is free after so many presses
 inline constexpr Field<u16> half_96{96};
-inline constexpr Field<u16> half_98{98};
+inline constexpr Field<u16> placed{98};             // how many units of it the level has placed,
+inline constexpr u32 PLACED_AT = 100, MOST_PLACED = 8;  // and where: a position each
 inline constexpr Field<u16> half_164{164};
-inline constexpr Field<u16> half_174{174};
+inline constexpr Fields<u16> groups{166, 4};       // the numbers of the groups that have units of it,
+inline constexpr Field<u16> group_count{174};      // and how many groups that are
 inline constexpr Field<u16> half_176{176};
 inline constexpr Field<s16> model{178};           // which model it is drawn with, NOTHING: the one with its own number
 inline constexpr Field<u32> body_shape{180};      // the shape of its body (body::shape), NONE: no unit of it has been measured yet;
@@ -707,8 +712,8 @@ inline constexpr Fields<s32> to{68, COLOURS};     // negative: to the end of the
 // What a pile can turn into: a record of the game's table of toys, which it makes from the disc's TOYS.BIN (12 bytes each there).
 namespace toy {
 inline constexpr u32 SIZE = 24;
-inline constexpr Field<u32> kind{4};              // VEHICLE, WEAPON, 3 a Buddy, 0 a power-up
-inline constexpr u32 POWERUP = 0, VEHICLE = 1, WEAPON = 2;
+inline constexpr Field<u32> kind{4};              // VEHICLE, WEAPON ...
+inline constexpr u32 POWERUP = 0, VEHICLE = 1, WEAPON = 2, BUDDY = 3;
 inline constexpr Field<u32> number{8};            // which one of that kind
 // the toys that are power-ups, by their number; the ones named here last for a while
 inline constexpr u32 FIRST_POWERUP = 62, LAST_POWERUP = 83;
@@ -1141,17 +1146,71 @@ namespace played_sound {
 inline constexpr Field<s16> loudness{10};
 }
 
+// ------------------------------------------------------------------ what a level says of units and teams
+// The units the level itself puts on its map: two numbers, then a placed_unit for each.
+namespace placed_units {
+inline constexpr Field<u16> units{0};
+inline constexpr Field<u16> groups{2};             // of how many groups they are
+inline constexpr u32 FIRST = 4;
+}
+namespace placed_unit {
+inline constexpr u32 SIZE = 8;
+inline constexpr Field<u16> type{0};               // unit_type::number
+inline constexpr Field<u8> group{2};
+inline constexpr Field<u8> route{3};               // the way it goes, from 1 on, 0 none
+inline constexpr Field<u16> x{4};
+inline constexpr Field<u16> z{6};
+}
+
+// The units each team begins with: how many rows, how many slots, then the rows (one for each number of teams, a run of
+// slots), the slots (one for each team, a run of units) and the units.
+namespace first_units {
+inline constexpr Field<u32> rows{0};
+inline constexpr Field<u32> slots{4};
+inline constexpr u32 ROWS = 8;
+}
+namespace first_run {                              // a row or a slot
+inline constexpr u32 SIZE = 8;
+inline constexpr Field<u32> count{0};
+inline constexpr Field<u32> first{4};
+}
+namespace first_unit {
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<u16> type{0};
+inline constexpr Field<u32> weapon{4};             // which one it has from the start, NONE
+inline constexpr Field<u32> vehicle{8};
+inline constexpr u32 NONE = ~0u;
+inline constexpr Field<u32> has_crate{12};         // not 0: it comes with one in its arms
+}
+
+// The script of a level sets up a team: this, then the numbers of its enemies and of its allies
+namespace team_order {
+inline constexpr u32 SIZE = 24;
+inline constexpr Field<s32> enemies{0};            // how many of each
+inline constexpr Field<s32> allies{4};
+inline constexpr Field<u32> number{8};
+inline constexpr Field<s32> angle{12};             // its camera's, NO_ANGLE: as it is; odd: the number is a group's, from 1 on
+inline constexpr s32 NO_ANGLE = 360;
+inline constexpr Field<u32> build_item{16};        // the item its build boxes have picked, 0 none
+inline constexpr Field<u32> recipe{20};            // the item whose crates come down over its pad, 0 none
+}
+
 // ------------------------------------------------------------------ how a match was set up in the menus
 namespace setup {
+inline constexpr Field<u16> views{0};              // so many teams, the first ones, have a part of the screen
 inline constexpr Field<u16> players{2};            // so many teams, the first ones, are played by hand
+inline constexpr Field<u16> teams{4};              // so many teams were asked for
 inline constexpr Field<u16> map{6};                // the number of the battle's map
 inline constexpr Field<u32> screens{8};             // how the screen is shared out; ONE_VIEW: it is not
 inline constexpr u32 ONE_VIEW = 0;
+inline constexpr Field<u32> word_12{12};           // NONE: the units of a player alone begin as the level says
+inline constexpr u32 NONE = ~0u;
 inline constexpr Field<s16> battle_type{18};
 enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
 inline constexpr u32 MAP_EMPTY_TEAM_STAYS = 7;      // on this map a team without members stays an enemy to the others
 inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(setup), trait); } // battle_trait (rec.h)
 inline constexpr Field<u32> tutorial{20};         // not 0: two pads without bases and no mission, as the tutorial has
+inline constexpr Field<u32> other_buddy{28};      // not 0: on four of the maps player 1 begins as a unit of another type
 inline constexpr Field<u32> all_points{36};       // not 0: points count too that no rule of the level gave
 inline constexpr Field<s16> points_limit{40};     // the points that win, below 0 none
 inline constexpr Fields<u16> colours{42, 4};      // the colour each of the first four teams plays with
