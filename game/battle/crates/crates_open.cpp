@@ -11,6 +11,7 @@
 #include "crates.h"
 #include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
+#include "game/battle/vehicles/vehicles.h"
 #include <algorithm>
 
 using namespace crates;
@@ -201,23 +202,15 @@ bool lets_nothing_out(CPU* c, u32 shot) {
     return owner && kind_of(c, owner) == KIND_UNIT && unit_type::number(unit::type(owner)) == type_of_unit;
 }
 
-// How hard a crate was hit. For a crate that is not one of STAYS, and a vehicle that is not ramming, the
-// game forgot to say: it goes on with the number that whoever called had in the register s2.
-u32 force_of(CPU* c, u32 hitter, u32 left_in_s2) {
+// How hard a crate was hit. The only crate that hits others is the ball of a Bomb Ball battle, as it bursts.
+u32 force_of(CPU* c, u32 hitter) {
     const u32 most = 20;
-    const u32 force_of_hard_ram = 40;
     const u32 kind = kind_of(c, hitter);
-    u32 force = left_in_s2;
-    if (kind == KIND_VEHICLE) {
-        const u32 ramming = vehicle::ramming(hitter);
-        if (ramming == vehicle::RAMS) force = vehicle_type::ram_force(vehicle::type(hitter));
-        else if (ramming == vehicle::RAMS_HARD) force = force_of_hard_ram;
-    } else if (kind == KIND_CRATE) {
-        if (crate::flags(hitter) & crate::STAYS) force = most;
-    } else {
-        force = call_method(c, hitter, METHOD_FORCE);
+    if (kind == KIND_CRATE) {
+        rely_on(crate::flags(hitter) & crate::BALL, "of the crates only the ball hits others");
+        return most;
     }
-    return std::min(force, most);
+    return std::min(kind == KIND_VEHICLE ? vehicles_ours::harm_of_ramming(hitter) : call_method(c, hitter, METHOD_FORCE), most);
 }
 
 // It rocks where it stands. The game adds the part along z to its height's number, not to z's: so does this.
@@ -235,9 +228,9 @@ void throw_by(CPU* c, u32 crate, u32 direction, u32 force) {
     crate::flags.set(crate, crate::flags(crate) & ~crate::PUT_ON_PAD);
 }
 
-void push_away(CPU* c, u32 crate, u32 hitter, u32 left_in_s2) {
+void push_away(CPU* c, u32 crate, u32 hitter) {
     const u32 hard = 11;
-    const u32 force = force_of(c, hitter, left_in_s2);
+    const u32 force = force_of(c, hitter);
     const u32 along_x = (u32)(crate::x(crate) - thing::x(hitter));
     const u32 along_z = (u32)(crate::z(crate) - thing::z(hitter));
     const u32 direction = maths::angle_of(along_x, along_z) % FULL_TURN;
@@ -377,7 +370,6 @@ void crate_throw(CPU* c) {
 void crate_hit(CPU* c) {
     const u32 crate = c->r[4];
     const u32 hitter = c->r[5];
-    const u32 left_in_s2 = c->r[18];
     if (crate::sides(crate) != crate::SINGLE && !breaks_piles(c, hitter)) return;
     crate::flags.set(crate, crate::flags(crate) & ~crate::MEETS_ONLY_CRATES);
     if (crate::state(crate) & crate::CARRIED) return;
@@ -388,7 +380,7 @@ void crate_hit(CPU* c) {
         break_up(c, crate);
         return;
     }
-    push_away(c, crate, hitter, left_in_s2);
+    push_away(c, crate, hitter);
     if (by_shot) call_game(c, ENG_SHOT_ENDS_ON, kind_of(c, crate), hitter);
 }
 
