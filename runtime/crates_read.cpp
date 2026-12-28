@@ -65,10 +65,11 @@ u32 ground_distance_squared(u32 one_place, u32 other_place) {
     return (u32)(along_x * along_x) + (u32)(along_z * along_z);
 }
 
-// A custom level's pads of 3 x 3 squares have kinds of piles of their own, after the game's (big_pad.cpp).
-u32 pile_kinds() { return GAME_PILE_KINDS + big_pad_more(); }
+// The list goes on after the game's kinds on a custom level: the piles of pads of 3 x 3 squares, then the toys of hidden
+// crates that found no place in it (battle_toys.cpp).
+u32 pile_kinds() { return GAME_PILE_KINDS + battle_toys_more(); }
 
-u32 pile_toy(u32 pile_kind) { return mem_read32(big_pad_toy(PILE_TOYS + 4 * pile_kind)); }
+u32 pile_toy(u32 pile_kind) { return mem_read32(battle_toy(PILE_TOYS + 4 * pile_kind)); }
 u32 hidden_toy(u32 which) { return mem_read32(HIDDEN_TOYS + 4 * which); }
 
 bool is_toy(u32 record, u32 kind, u32 number) {
@@ -309,7 +310,7 @@ void crate_zone_open(CPU* c) {
 
 // GAME 800EA494: the toy a pile gives. Takes the kind of pile, and its colour for the hidden toys (odd: the second).
 // Gives the toy's record.
-// Port change inside: the kinds and toys of pads of 3 x 3 squares (big_pad_more, big_pad_toy).
+// Port change inside: a custom level's longer list of toys (battle_toys_more, battle_toy).
 void crate_toy(CPU* c) {
     const u32 pile_kind = c->r[4];
     const bool blue = c->r[5] & 1;
@@ -319,7 +320,7 @@ void crate_toy(CPU* c) {
 // GAME 800EA4DC: is this toy in the battle, and where? Takes a kind of toy and a number of that kind.
 // Gives 0 or 1 for the two hidden toys, 1 plus the kind of pile for the others, -1 when the battle does not have it. So 1
 // stands for the second hidden toy and for the first kind of pile alike: the game's own ambiguity, kept as it is.
-// Port change inside: the kinds and toys of pads of 3 x 3 squares (big_pad_more, big_pad_toy).
+// Port change inside: a custom level's longer list of toys (battle_toys_more, battle_toy).
 void crate_toy_place(CPU* c) {
     const u32 kind = c->r[4];
     const u32 number = c->r[5];

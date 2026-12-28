@@ -6,7 +6,7 @@
 // The list's reader (ENG 800A5AC8) puts each vehicle's index in the game's own list and the recompiler's patch there
 // marks the ones to change; once the battle's toys are known, and before the vehicles' models are loaded (GAME
 // 800F46B0 reads the same list), placed_tanks gives them their index. The vehicle is one the crates have already, so it
-// takes none of the 8 places for models a battle has.
+// takes none of the places for kinds of vehicles a battle has.
 #include "rec.h"
 #include "region.h"
 
