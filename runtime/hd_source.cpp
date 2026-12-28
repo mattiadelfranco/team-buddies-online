@@ -59,7 +59,9 @@ struct View {
 int s_views; // views drawn so far
 std::map<int, View> s_last_views;        // by number
 std::map<int, std::vector<HdStanding>> s_standing; // the level's own models in place of objects, by view
-std::unordered_set<u32> s_drawn_by_port; // the things of this view that the port draws from the scene (scene_things.h), by where they lie
+// The things of this view that the port draws from the scene (scene_things.h), by where they lie; and those whose shadow it draws
+std::unordered_map<u32, scene::PortDraws> s_drawn_by_port;
+std::unordered_set<u32> s_shadow_by_port;
 std::unordered_set<int> s_replaced;     // those objects, by their number: what the game draws of them is left out
 enum FarKind { FAR_BACKDROP, FAR_KEPT, FAR_STRIP, FAR_GROUND };
 struct Far { u32 lo, hi; int view, age; FarKind kind; };
@@ -317,12 +319,15 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
     scene::add_things(scene, *things);
     noted.seen.things = things;
     s_drawn_by_port.clear();
-    for (const scene::Thing& one : scene.things)
-        if (scene::port_draws(one)) s_drawn_by_port.insert(one.at & RAM_MASK);
+    s_shadow_by_port.clear();
+    for (const scene::Thing& one : scene.things) {
+        if (const scene::PortDraws draws = scene::port_draws(one); draws != scene::NOTHING) s_drawn_by_port[one.at & RAM_MASK] = draws;
+        if (scene::port_draws_shadow(one)) s_shadow_by_port.insert(one.at & RAM_MASK);
+    }
 }
 
 static bool s_park_now;
-bool hd_src_drawn_by_port(u32 place) { return s_drawn_by_port.count((place - thing::POSITION) & RAM_MASK) != 0; }
+bool hd_src_shadow_by_port(u32 place) { return s_shadow_by_port.count((place - thing::POSITION) & RAM_MASK) != 0; }
 bool hd_src_park_now() { return s_park_now; }
 void hd_src_view(u32 part_of_screen, u32 view) {
     s_view = hd_on();
@@ -510,7 +515,7 @@ void hd_src_object(u32 object) {
     if (s_thing == THING_TREE || s_thing == THING_STUMP)
         s_trees[object] = tree_of(object, s_thing);
     else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.size = 0; }
-    if (s_drawn_by_port.count(object & RAM_MASK)) {
+    if (const auto drawn = s_drawn_by_port.find(object & RAM_MASK); drawn != s_drawn_by_port.end() && drawn->second == scene::ALL_OF_IT) {
         s_obj = 0;
         hd_fx_leave_out_thing();
     }
