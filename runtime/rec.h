@@ -90,12 +90,12 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
 // how to draw their cases in its *_test.cpp (routine_test.h).
 // The game copies places and directions with two bytes nobody filled, so that what an earlier routine left on the stack
-// ends up in its records, and ours leaves something else there. Where that is all that differs, prove it with a game
-// built with RECOMP_FLAGS=--clear-frames: every routine's place on the stack is then zeros when it starts.
+// ends up in its records, and ours leaves something else there. So every routine's place on the stack is zeros when it starts
+// (recomp.cpp, clear_frame).
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
-    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12
+    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_TURN = 1 << 13
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
@@ -1084,7 +1084,7 @@ static inline void mem_write32(u32 a, u32 v) {
     io_write32(a, v);
 }
 
-// recomp --clear-frames (recomp.cpp): a routine has just taken its place on the stack
+// recomp.cpp: a routine has just taken its place on the stack
 static inline void clear_frame(CPU* c, u32 bytes) {
     for (u32 at = 0; at < bytes; at += 4) mem_write32(c->r[29] + at, 0);
 }
@@ -1305,12 +1305,12 @@ REC_API u32 six_fill(CPU* c);
 // the battle has the extended limits (BattleSetup.more): the lists below are the long ones on any map. Set in the menus on every
 // machine in the same frame, and by nothing until the next menus: never in the story
 REC_API extern s32 g_battle_more;
+// OURS_TURN: a turn of the match (match_turn.cpp), and the sounds and the music in it, in the battle's own time.
 // The sounds being played, kept by the port (sound_steps.cpp, recomp/sound_steps.inc): how long each lasts is counted in steps
 // of the battle, for the rules ask whether a sound is still being played, and the sound chip's answer is another one on each
 // machine and when a step is played again
 const u32 PLAYED_SOUNDS = PORT_RAM + 0x7F100;        // the list of them (game_records.h, played_sound): 24 of 24 bytes
-REC_API bool sounds_count_steps();                   // off: the game's own list and routines, which ask the sound chip
-REC_API void sounds_clear(CPU* c);                   // these are its routines; what each is for is in sound_steps.cpp
+REC_API void sounds_clear(CPU* c);                   // the game's routines; what each is for is in sound_steps.cpp
 REC_API void sounds_prepare(CPU* c);
 REC_API void sound_start(CPU* c);
 REC_API void sound_move(CPU* c);

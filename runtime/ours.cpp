@@ -7,7 +7,7 @@ u32 ours_families(const char* list) {
         {"rules", OURS_RULES}, {"crates", OURS_CRATES}, {"shots", OURS_SHOTS}, {"weapons", OURS_WEAPONS},
         {"vehicles", OURS_VEHICLES}, {"units", OURS_UNITS}, {"teams", OURS_TEAMS}, {"ai", OURS_AI},
         {"physics", OURS_PHYSICS}, {"battle", OURS_BATTLE}, {"view", OURS_VIEW}, {"tutorial", OURS_TUTORIAL},
-        {"lists", OURS_LISTS}, {"all", ~0u}};
+        {"lists", OURS_LISTS}, {"turn", OURS_TURN}, {"all", ~0u}};
     u32 on = 0;
     for (const char* p = list; p && *p;) {
         const char* end = strchr(p, ',');
@@ -21,8 +21,9 @@ u32 ours_families(const char* list) {
 
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles, missions and a snapshot carried on leave the same memory with it on as with it off
-// (tools/same_run.py, a game built with RECOMP_FLAGS=--clear-frames).
-constexpr u32 OURS_FOR_ALL = OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS;
+// (tools/same_run.py). OURS_TURN alone does not leave the same memory: it counts how long sounds last in steps of the battle,
+// where the game asks the sound chip, so that online play can play steps again (battle_replay.h).
+constexpr u32 OURS_FOR_ALL = OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_TURN;
 
 // TB_OURS (test harness) adds the families it names to those: "crates,ai", or "all". A list that begins with "none"
 // starts from no family instead: "none" is the game's own routines everywhere, "none,crates" the crates alone.

@@ -176,11 +176,6 @@ void carry_out_order(CPU* c, u32 sound) {
 
 }  // namespace
 
-bool sounds_count_steps() {
-    static const bool asked = getenv("TB_SOUND_STEPS") && atoi(getenv("TB_SOUND_STEPS")) != 0;
-    return asked;
-}
-
 // ---------------------------------------------------------------- the step
 
 void sounds_count() {
