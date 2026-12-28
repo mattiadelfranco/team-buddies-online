@@ -876,7 +876,7 @@ REC_API bool team_open(CPU* c);
 REC_API bool team_keep_result(CPU* c);
 REC_API bool team_no_player_left(CPU* c);
 
-// OURS_START: how a battle begins, without the game's menus (online_menu.cpp), and the loop that plays it until it is left
+// OURS_START: how a battle begins, without the game's menus (battle_start.cpp), and the loop that plays it until it is left
 // (match_turn.cpp); recomp/battle_start.inc
 REC_API bool battle_start(CPU* c);
 REC_API bool match_play(CPU* c);
@@ -1784,11 +1784,20 @@ static inline const PgxpFine* fine_at(u32 a, u32 v) {
     const PgxpFine* pg = g_fine_page[s >> 10];
     return pg && pg[s & 1023].gen && pg[s & 1023].value == v ? pg + (s & 1023) : nullptr;
 }
+// The note of a screen position, whatever is in the bits of its word that the console's GPU does not read: the routine that draws
+// a crate (ENG 8009B988) keeps there which sides of the picture a corner is beyond
+constexpr u32 FINE_SCREEN_BITS = 0x07FF07FF; // y, x
+static inline const PgxpFine* fine_screen_at(u32 a, u32 v) {
+    const u32 s = fine_slot(a);
+    if (s >= FINE_WORDS) return nullptr;
+    const PgxpFine* pg = g_fine_page[s >> 10];
+    return pg && pg[s & 1023].gen && !((pg[s & 1023].value ^ v) & FINE_SCREEN_BITS) ? pg + (s & 1023) : nullptr;
+}
 // the value v, which came from the address src, was stored at a
 static inline void fine_copy(u32 a, u32 src, u32 v) {
     const u32 d = fine_slot(a);
     if (d >= FINE_WORDS) return;
-    if (const PgxpFine* f = fine_at(src, v)) { fine_put(d, *f); return; }
+    if (const PgxpFine* f = fine_screen_at(src, v)) { fine_put(d, *f); return; }
     if (PgxpFine* pg = g_fine_page[d >> 10]) pg[d & 1023].gen = 0;
 }
 REC_API void rt_hook_frustum_planes(CPU* c); // after ENG 800AAA14 (the recompiler's return hooks): widescreen side planes
@@ -1884,7 +1893,7 @@ inline bool team_has_room(u32 members) { return members < (u32)g_team_max; }
 // finishes stays ordered; at 4 it ends. So with a larger limit a team of 3 or more hears 1, the size that builds most, until it
 // is full. With 4 it is the game's own number
 // ENG 8005B54C: the strength stars of the team whose buddy is hit. The game keeps those of four teams, with other things
-// after them (own: what it read there); teams 5 and 6 have theirs here (online_menu.cpp)
+// after them (own: what it read there); teams 5 and 6 have theirs here (battle_start.cpp)
 REC_API extern u8 g_more_stars[2];
 inline u32 team_stars(u32 team, u32 own) { return team < 4 ? own : team < 6 ? g_more_stars[team - 4] : 0; }
 inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 1 : 4; }
@@ -2044,7 +2053,9 @@ REC_API void hd_src_objects_end(CPU* c); // of some kinds
 REC_API void hd_src_part();
 REC_API void hd_src_part_end(CPU* c);
 REC_API void hd_src_mesh(CPU* c);
-REC_API void hd_src_rim();            // the rim's routine begins: the view's camera is set
+REC_API void hd_src_view_opens();     // the packet that gives a view its part of the screen comes next
+REC_API void hd_src_ground();         // the ground's routine begins: the view's camera is set
+REC_API void hd_src_ground_end(CPU* c);
 REC_API void hd_src_sky();            // the game's sky of shaded cells begins
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
@@ -2055,6 +2066,8 @@ REC_API void hd_fx_item(u32 object);
 REC_API void hd_fx_item_end();
 REC_API void hd_fx_sprite(CPU* c);
 REC_API void hd_fx_sprite_end(CPU* c);
+REC_API void hd_fx_shade(CPU* c);
+REC_API void hd_fx_shade_end(CPU* c);
 REC_API void hd_fx_ring(CPU* c);
 REC_API void hd_fx_ring_end(CPU* c);
 REC_API void hd_fx_sight(CPU* c);
@@ -2274,9 +2287,6 @@ REC_API void bases_online_end(CPU* c);
 // the language set for the European disc, from the recompiler's hooks (recomp/region_pal.inc: SYS): 0 English, 1 Italian, 2 Spanish,
 // whatever a story's save says; -1: the save's, or else the game's language screen (platform_common.cpp)
 REC_API int rt_language();
-// online TEAM SELECT (online_menu.cpp), from the recompiler's entry hooks: the stars, and what makes way for six panels
-REC_API bool online_no_stars();
-REC_API bool online_ts_hide(u32 ra);
 
 // ------------------------------------------------------------------ control flow
 REC_API void rt_call(CPU* c, u32 addr);                 // indirect / cross-overlay call

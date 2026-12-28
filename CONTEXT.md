@@ -7,6 +7,8 @@ How the build works: `docs/BUILDING.md`.
 - `recomp/` — the recompiler: reads the executables from the disc image, writes C++ to `generated/` (never committed).
   The port's patches to the game's code are its tables (`k_patches`).
   `make_game.cpp` runs it and a bundled clang on the player's PC: `<game>.code`, the game's code as a library.
+- `converter/` — `convert_disc`, run by `make_game`: the disc's data as files of ours, once. It alone is to know the
+  disc's formats; a new kind of file is a part of its own (`parts.h`). A change to what it writes raises `VERSION` in `game_data.h`.
 - **Two games**: this branch's is the battles' (Online, Offline Battle). Story Mode starts the 0.19 game (branch `stable-0.19`), packed
   whole in the release and made in the background by `launcher/story_game.cpp`. A fix to the story goes to that branch.
 - `runtime/module/` — what that library is compiled with; `game_module.cpp` loads it (`TB_ENGINE` builds, no game code inside).
@@ -23,7 +25,7 @@ How the build works: `docs/BUILDING.md`.
 
 ## Hard boundaries (checked by `tools/check_arch.py`, rules in `tools/arch_policy.json`)
 - `server/` includes only `server/`; the runtime shares only `server/tbmatch_proto.h` with it.
-- `recomp/` includes only `recomp/`.
+- `recomp/` includes only `recomp/`; `converter/` only `converter/`, and the others take only `game_data.h` from it.
 - `launcher/` takes from `runtime/` only `settings.*`, `keys.h`, `files.h`, `platform_compat.h`, `mp3.*`, `discord_ipc.*`, `sdl/app_icon.*`; from
   `server/` only `tbmatch_proto.h` (its ONLINE page).
 - Windows headers only in the Windows-only files (`runtime/platform.cpp`, `icon_atlas.cpp`,

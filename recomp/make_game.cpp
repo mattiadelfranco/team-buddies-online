@@ -1,7 +1,7 @@
-// make_game.cpp - makes the game's code library (<game>.code) on the player's own PC, from the player's own disc. The
-// launcher runs it the first time (launcher/first_start.cpp); it comes in the package with all it needs, in one folder:
+// make_game.cpp - makes the game's data files (converter/) and its code library (<game>.code) on the player's own PC, from the
+// player's own disc. The launcher runs it the first time (launcher/first_start.cpp); it comes in the package with all it needs, in one folder:
 //   maker/make_game, maker/recomp         this program and the recompiler
-//   maker/bin/                            LLVM's clang and lld (nothing of the system's: no SDK, no compiler)
+//   maker/bin/                            LLVM's clang and lld (nothing of the system's: no SDK, no compiler), and convert_disc
 //   maker/src/                            what the recompiled code includes (tools/package_maker.sh)
 //   maker/id.txt                          names this version of all of that: <game>.code.id says which one made the library
 // usage: make_game <disc .cue> <the launcher's folder> TeamBuddiesEU | story
@@ -122,12 +122,35 @@ static int run(const Args& a, const fs::path& dir, const fs::path& log) {
 }
 
 static const std::string GAME = "TeamBuddiesEU"; // the program's name, of either game: its library is GAME.code
-static const uint64_t ROOM = 300ull << 20;       // what making a game takes on the disk, most of it only meanwhile
+static const unsigned CODE_ROOM = 300;           // MB that making a game's code takes on the disk, most of them only meanwhile
+static const unsigned DATA_ROOM = 250;           // and its data files, which stay
 
-static void need_room(const fs::path& folder) {
+static void need_room(const fs::path& folder, unsigned megabytes) {
     std::error_code e;
     const fs::space_info room = fs::space(folder, e);
-    if (!e && room.available < ROOM) fail("SPACE", "less than 300 MB free");
+    if (!e && room.available < (uint64_t)megabytes << 20) fail("SPACE", "less than " + std::to_string(megabytes) + " MB free");
+}
+
+// The game's data files, <dest>/game_data/ (converter/game_data.h): converter/convert_disc.cpp makes them
+static void make_data(const fs::path& maker, const fs::path& cue, const fs::path& dest, const fs::path& work) {
+#ifdef _WIN32
+    const fs::path converter = maker / "bin" / "convert_disc.exe";
+#else
+    const fs::path converter = maker / "bin" / "convert_disc";
+#endif
+    std::error_code e;
+    if (!fs::exists(converter, e)) fail("TOOLS", "missing maker/bin/convert_disc");
+    progress(1, "Reading the game's data from your disc");
+    fs::create_directories(work, e);
+    if (!fs::exists(work, e)) fail("WRITE", "can't write in the game's folder");
+    need_room(work, CODE_ROOM + DATA_ROOM);
+    enum { DONE = 0, DISC_FAILED = 3, WRITE_FAILED = 4 }; // convert_disc's endings
+    switch (run({converter, cue, dest}, work, work / "convert.log")) {
+    case DONE: return;
+    case DISC_FAILED: fail("DISC", "the disc image can't be read, or was changed");
+    case WRITE_FAILED: fail("WRITE", "can't write the game's data files");
+    default: fail("TOOLS", "the disc's converter stopped");
+    }
 }
 
 // One game's code library, <dest>/<GAME>.code. tools: the release's maker/, with the compiler; kit: the folder with the
@@ -155,7 +178,7 @@ static void make_code(const fs::path& tools, const fs::path& kit, const fs::path
     fs::create_directories(obj, e);
     if (!write_all(work / "probe", "x")) fail("WRITE", "can't write in the game's folder");
     fs::remove(work / "probe", e);
-    need_room(work);
+    need_room(work, CODE_ROOM);
     const std::string was = read_all(work / "game.txt"), now = GAME + "\n" + id;
     if (was != now) { // another disc's or another version's half-done work
         for (const fs::path& d : {gen, obj}) { fs::remove_all(d, e); fs::create_directories(d, e); }
@@ -327,7 +350,7 @@ static void make_story(const fs::path& maker, const fs::path& cue, const fs::pat
         fs::remove_all(fresh, e);
         fs::create_directories(fresh, e);
         if (!fs::exists(fresh, e)) fail("WRITE", "can't write in the game's folder");
-        need_room(fresh);
+        need_room(fresh, CODE_ROOM);
         unpack(archive, fresh, dest / "story-unpack.log");
         fs::remove(dest / "story-unpack.log", e);
         // a correction that leaves the game's code alone: the code made before is still good
@@ -348,7 +371,10 @@ static void make_story(const fs::path& maker, const fs::path& cue, const fs::pat
 
 static int make(const fs::path& maker, const fs::path& cue, const fs::path& dest, const std::string& game) {
     if (game == "story") make_story(maker, cue, dest);
-    else if (game == GAME) make_code(maker, maker, cue, dest, dest / "making");
+    else if (game == GAME) { // the code last: its id says that both are there
+        make_data(maker, cue, dest, dest / "making");
+        make_code(maker, maker, cue, dest, dest / "making");
+    }
     else fail("BUILD", "unknown game " + game);
     progress(100, "Ready");
     return 0;

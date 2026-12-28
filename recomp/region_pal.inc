@@ -14,6 +14,7 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x80096D90u, "hd_src_part_end"},
     {"ENG", 0x8009B0F0u, "hd_src_part_end"},
     {"ENG", 0x8009B988u, "hd_src_part_end"},
+    {"ENG", 0x800AAE94u, "hd_src_ground_end"},
     {"ENG", 0x800AA5D0u, "hd_src_far_end"},
     {"ENG", 0x80097458u, "hd_src_far_end"},
     {"ENG", 0x8009725Cu, "hd_src_far_end"},
@@ -32,6 +33,8 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x80097690u, "hd_word_world_end"},
     {"ENG", 0x80097720u, "hd_word_world_end"},
     {"ENG", 0x8008F188u, "hd_fx_sprite_end"},
+    {"ENG", 0x8008EDC0u, "hd_fx_shade_end"},
+    {"ENG", 0x8008EE84u, "hd_fx_shade_end"},
     {"ENG", 0x80088398u, "hd_fx_ring_end"},
     {"ENG", 0x800889C4u, "hd_fx_wave_end"},
     {"ENG", 0x800892E0u, "hd_fx_beam_end"},
@@ -405,12 +408,15 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8009B988u, "hd_src_part();"},
     {"ENG", 0x800B20ECu, "hd_src_mesh(c);"},
     {"ENG", 0x800B24A8u, "hd_src_mesh(c);"},
-    {"ENG", 0x800AAE94u, "hd_src_rim();"},
+    {"ENG", 0x800AAE94u, "hd_src_ground();"},
+    {"ENG", 0x800AD054u, "hd_src_view_opens();"},
     {"ENG", 0x800AA5D0u, "hd_src_far();"},
     {"ENG", 0x80097458u, "hd_src_sky();"},
     {"ENG", 0x8009725Cu, "hd_src_far();"},
     {"ENG", 0x800891CCu, "hd_src_rim_wave(c); hd_fx_rim_light(c);"},
     {"ENG", 0x8008F188u, "hd_fx_sprite(c);"},
+    {"ENG", 0x8008EDC0u, "hd_fx_shade(c);"},
+    {"ENG", 0x8008EE84u, "hd_fx_shade(c);"},
     {"ENG", 0x80088398u, "hd_fx_ring(c);"},
     {"ENG", 0x8009F798u, "hd_over_sight(c); hd_fx_sight(c);"},
     {"ENG", 0x800889C4u, "hd_fx_wave(c);"},
@@ -436,11 +442,8 @@ static Hook k_entry_hooks[] = {
     // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
     {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
     {"GAME", 0x800F09E0u, "if (g_six && six_not_over(c)) return;"}, // a Death Match ends with one team left
-    // online TEAM SELECT: no strength stars (none for all); with 5 or 6 players the screen's panels and
-    // arrows make way for the port's six (online_menu.cpp: flow_draw)
-    {"MNU", 0x800CB008u, "if (online_no_stars()) return;"},
-    {"MNU", 0x800CD06Cu, "if (online_ts_hide(c->r[31])) return; hd_front_picture(c);"},
-    {"MNU", 0x800CD9ACu, "if (online_ts_hide(c->r[31])) return; hd_front_text(c);"},
+    {"MNU", 0x800CD06Cu, "hd_front_picture(c);"},
+    {"MNU", 0x800CD9ACu, "hd_front_text(c);"},
     // the menus the port draws (hd_front.cpp): what a frame of the front end draws (with the two above)
     {"MNU", 0x800CD160u, "hd_front_wide(c);"},
     {"MNU", 0x800C9938u, "hd_front_bar(c);"},

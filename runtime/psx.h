@@ -172,7 +172,8 @@ struct Vertex {
 // How a thing of the HD look minds the distance (the depth buffer, sdl/gpu_sdlgpu.cpp): not at all, drawn over what is there; seen
 // only where nothing nearer is; and hiding what is farther away as well
 enum HdDeep : u8 { DEEP_OFF, DEEP_SEEN, DEEP_SOLID };
-const int DEEP_GROUND = 1, DEEP_BUDDY = 0x20000; // GpuDrawState::hd_thing of the ground, of buddies: + its number
+// GpuDrawState::hd_thing of the ground, of what lies on it (pads, shades, marks) and may be behind a hill, of buddies: + its number
+const int DEEP_GROUND = 1, DEEP_ON_GROUND = 3, DEEP_BUDDY = 0x20000;
 
 struct GpuDrawState {
     u16 texpage;           // GP0(E1) style bits 0-11
@@ -240,6 +241,7 @@ struct Renderer {
     virtual bool interp_supported() const { return false; }
     virtual bool interp_ready(const DisplayInfo& d) { return false; } // target available for this display
     virtual bool interp_begin(const DisplayInfo& d) { return false; } // starts from the displayed buffer's pixels
+    virtual void hd_square(const VertexF* v, const GpuDrawState& st) {} // a triangle of the HD ground's square st.hd_tile, v[].u: the square's corners (hd_squares.cpp)
     virtual void interp_tri(const VertexF* v, int flags, const GpuDrawState& st) {}
     virtual void interp_rect(float x, float y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy) {}
     virtual void interp_line(const VertexF& a, const VertexF& b, int flags, const GpuDrawState& st) {}
@@ -322,22 +324,18 @@ inline u8 buddies_of(u8 sign) { return (u8)(sign == MEMBERS ? 0 : sign - MEMBERS
 inline bool next_battle_pad(const PadState& p) { return p.rx == next_battle::MARK && p.ry >= next_battle::STARS && p.ry <= next_battle::LAST_SIGN; }
 using AllPads = PadState[8];
 extern AllPads g_pads;   // players 1-4: port 1 (a pad, or the multitap's slots); 5-8: a second multitap in port 2 (g_six)
-// While the online screens steer the game's menus (online_menu.cpp), the game's pad reads get these buttons with
-// the sticks centred in place of g_pads; frames counts down once an online frame.
-struct PadOverride { int frames; u16 buttons[8]; };
-extern PadOverride g_pad_override;
 bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (sio.cpp)
 // more than four players (six.cpp): on in an online session of 5 or 6; port 2 then holds a second multitap
 extern bool g_six;
-void battle_pick(int map, int most, bool more); // the menus: a battle's most buddies a team (0 the map's own) and its limits (BattleSetup.more), while its map is picked
+void battle_pick(int map, int most, bool more); // the menus: a battle's most buddies a team (0 the map's own) and its limits (BattleSetup.more), until another map is picked
 void battle_menu(int map);
 void six_offline(int teams);     // before the machine reset of a battle on this PC with five or six teams (0: it is over)
-void six_online_teams(int teams); // online: the teams of the battle the menus leave for, computer teams too (0: they are back)
-int six_mixed_teams();           // the teams of a battle with five or six and its players as the menus set them, 0 none
+void six_online_teams(int teams); // online: the teams of the battle that begins, computer teams too (0: it is over)
+int six_mixed_teams();           // the teams of a battle with five or six and its players in the game's own record, 0 none
 void six_session(int players);   // at the machine reset that starts (its players) or ends (0) an online session
 int six_colour(u32 used, int want, int dir); // the team colour nearest to want, going dir (1, -1), that is not in the
                                  // mask: one TEAM SELECT offers (0 to 8 without 3); -1: none left
-extern int g_six_pick[2];        // the colours players 5 and 6 picked on the team screen (-1: none yet)
+extern int g_six_pick[2];        // the colours of players 5 and 6 in a session (-1: none yet)
 u32 sio_read(u32 off);
 void sio_write(u32 off, u32 v);
 void card_init(const std::string& root); // the savedata folder: its saves are read, never written
@@ -494,7 +492,7 @@ void card_replace(int slot, const u8* data128k);
 bool netplay_start(int argc, char** argv, const std::vector<u8>& exe); // --host / --join ...: opens the waiting room (true)
 void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto); // what the server's room list matches (--online-ids)
 // the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it
-// with START): BATTLE SELECT's rows as the game keeps them (online_menu.cpp BS_*); on = 0: picked in BATTLE SELECT
+// with START): BATTLE SELECT's rows as the game keeps them; on = 0: none picked (battle_that_fits)
 const int TOYS_MAP = 25;   // past the TOYS row's 25 choices: the map's own toys (cdrom.cpp map_toys)
 const int TOYS_SET = 26;   // and past it: those of the set the battle is played with ("crates", weapon_set.cpp)
 struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; u16 stars = 0; u8 more = 0; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 6, 0 the map's own; stars: team_star; more: 1 the extended limits (rec.h: g_battle_more), 0 the game's own
@@ -502,7 +500,7 @@ struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, c
 // What hits a team's buddies does 1 / (stars + 1) of its damage, a point at least (ENG 8005B54C)
 const int STARS_END = 46656;
 inline int team_star(u32 stars, int team) { while (team-- > 0) stars /= 6; return (int)(stars % 6); }
-// --battle-now (online_menu.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
+// --battle-now (battle_start.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
 // asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id (cdrom.cpp); type 0-3 (Death Match,
 // Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-5 (0 only with
 // two players or more; no more than the map has bases for), -1 as many as the map holds; buddies, stars and more as in BattleSetup
@@ -573,7 +571,7 @@ void netplay_pass(const char* hex); // a registered player's proof for the match
 bool netplay_rushing();       // a frame run to catch up with the input referee: unpaced
 double netplay_ref_hz();      // the input referee's clock in Hz (its tick), 0 without one: online pacing
 bool online_battle_running(); // online_pause.cpp: an online battle runs (from the game's state: alike everywhere)
-bool netplay_warping();       // a session's first frames: run unseen, unpaced and silent up to BATTLE SELECT
+bool netplay_warping();       // a session's first frames: run unseen, unpaced and silent up to its first battle
 void netplay_log_stats();     // log_level 2, with the speed line: the waits for the other players' inputs
 void netplay_machine_reset(); // during the soft reset: a session starting gets its settings, cards and inputs
 // the waiting room (the game keeps running; everyone in: the game restarts into the session)
@@ -612,8 +610,7 @@ bool netplay_chat(const char* text); // typed chat (printable ASCII, up to 80); 
 // "PLAYER KIND HEX" (player 0..5, kind 0 typed / 1 quick, the text in hex); false: nothing new
 bool netplay_chat_take(std::string& line);
 void netplay_lobby_leave();    // BACK: leave the waiting room (or dismiss its error)
-bool netplay_leave(const char* reason = ""); // leave the session: the game restarts offline (reason: what the
-                                             // others are told, "" = this player left); false: nothing to leave
+bool netplay_leave();          // leave the session: the game restarts offline; false: nothing to leave
 bool netplay_needs_leave();    // a session (or what it left: its settings, the host's cards) is on
 bool netplay_lobby_held();     // a waiting room from the command line is open: the test scripts wait for the session
 // Discord Rich Presence (discord.cpp)
@@ -653,8 +650,6 @@ void view_build_end();
 bool view_list_begin();          // dma_run, a GPU list: true = ask view_packet() for each packet
 bool view_packet(u32 addr, u32* words, u32 n); // true = another player's view, do not draw; may move shared ones
 void view_list_end();
-void view_menu_hide(u32 lo, u32 hi); // the online menus: these primitives are another player's dialog, not drawn here
-void view_menu_clear();              // the flip's DrawOTag, before its own: earlier ones (a list never sent) dropped
 void platform_set_title(const char* text);
 bool platform_pump_messages(); // window messages only; false once the user closed the window
 void platform_watchdog_alive(); // the game thread waits on purpose (netplay's lockstep wait): the hang watchdog keeps quiet
@@ -667,21 +662,18 @@ const char* online_start(OnlineMode mode, const std::string& address);
 bool online_args(OnlineMode mode, const std::string& address, std::vector<std::string>& args, std::string& why);
 // the waiting room over the main menu (online_menu.cpp)
 void online_menu_frame(CPU* c);             // rt_call: DrawOTag of the flip (ra 0x8001C204), the frame's list linked
-// in a session: BATTLE SELECT (player 1 picks, NEXT), then TEAM SELECT as the waiting room (colours, ready, start)
-void online_flow_pre(CPU* c);               // rt_call: before the menus' frame (f_MNU_800C35B4)
-void online_flow_post(CPU* c);              // and after it
-void online_flow_reset();                   // the machine was reset
-BattleSetup online_flow_battle();           // the launcher's battle that runs (on = 0: one picked by hand runs)
-bool online_flow_idle();                    // not in the menus it runs (the boot, the title, a battle)
-bool online_flow_at_battle();               // BATTLE SELECT was reached
-bool online_flow_party();                   // in BATTLE SELECT or TEAM SELECT of a session (not starting the battle)
+void menus_frame();                         // battle_start.cpp, rt_call: before the menus' frame (f_MNU_800C35B4)
+BattleSetup battle_that_fits(int players);  // battle_start.cpp: for a session whose host picked none, or one too small
+// the battles of a session (session_battle.cpp)
+void session_battle_reset();                // the machine was reset
+BattleSetup session_battle();               // the one that runs, or ran last
+bool session_arrives();                     // the console still starts: its first battle is not begun
+bool session_between_battles();             // the next battle is waited for
 int online_team_player(int team, int players); // the player of a battle's team (-1: none), players in the session
-bool online_team_cpu(int team);             // one of the screen's teams that the flow made a computer team
+bool online_team_cpu(int team);             // the computer has it: one more, or that of a player who left before the battle
 int online_player_view(int player);         // the view of a session's player in this battle
-void online_series_menus();                 // online_view.cpp: the menus run in a session (a battle's result is due)
+void online_series_menus();                 // online_view.cpp: a session is between battles (a battle's result is due)
 const int FLOW_PLAYERS = 6;                 // players of a session at most
-// the reason in the bye of every machine that leaves because player 1 disbanded the party
-inline constexpr const char* PARTY_CLOSED = "the host disbanded the party";
 void online_menu_reopen(const char* note);  // after the coming soft reset, HOME shows this line
                                             // (nullptr: there is no soft reset after all)
 bool online_menu_reopen_pending();          // it will

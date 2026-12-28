@@ -5,6 +5,7 @@
 #include "plat.h"
 #include "words.h"
 #include "ui.h"
+#include "../converter/game_data.h"
 #include <algorithm>
 
 namespace {
@@ -74,10 +75,17 @@ Rc centred(float y, float w, float h) { return {(ui::W - w) / 2, y, w, h}; }
 
 void first_start_init(const std::wstring& dir) { s_dir = s_maker.dir = dir; }
 
+// the data files are those of this version: their list begins as it does
+static bool data_ready() {
+    const std::string first = game_data::first_line_of_list();
+    const std::wstring list = plat::from_utf8(game_data::FOLDER) + plat::kSep + plat::from_utf8(game_data::LIST);
+    return maker_text(s_dir + list, first.size()).compare(0, first.size(), first) == 0;
+}
+
 bool first_start_ready(const std::wstring& game) {
     if (!maker_there(s_dir)) return exists(s_dir + game + kExe);
     const std::string id = maker_text(s_dir + L"maker" + plat::kSep + L"id.txt");
-    return exists(s_dir + game + L".code") && !id.empty() && maker_text(s_dir + game + L".code.id") == id;
+    return exists(s_dir + game + L".code") && !id.empty() && maker_text(s_dir + game + L".code.id") == id && data_ready();
 }
 
 void first_start_disc(const FirstStartDisc& d, bool chosen) {

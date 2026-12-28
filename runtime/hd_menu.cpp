@@ -692,8 +692,7 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
     const float down = m.state == TEAM_SELECT ? CARD_DOWN : 0;
     // the arrows' red outline goes under the arrow, whichever the game draws first
     if (m.sel[2] > 0) s.plate(m.sel[0] * SX - 16, m.sel[1] * SY - 14 + down, m.sel[2] * SX + 32, m.sel[3] * SY + 28 - down, 40, PLATE_GOLD);
-    const bool ask = m.ask[2] > 0;
-    const size_t pics = ask ? m.ask_pics : m.pics.size(), texts = ask ? m.ask_texts : m.texts.size();
+    const size_t pics = m.pics.size(), texts = m.texts.size();
     if (m.state != HD_LOADING) for (size_t i = 0; i < pics; i++) if (m.pics[i].n < 256 || m.pics[i].n > 257) picture(s, m.pics[i], m);
     for (size_t i = 0; i < pics; i++) if (m.pics[i].n == 256 || m.pics[i].n == 257) picture(s, m.pics[i], m);
     for (const HdMenuBar& b : m.bars) {
@@ -744,14 +743,4 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
         if (!m.name.empty()) s.words(m.name, 720, 330, 84, 1200);
     }
     for (size_t i = 0; i < texts; i++) if (!m.texts[i].scroll) line(s, m.texts[i], m.state, m.win[0]);
-    if (!ask) return;
-    s.plate(m.ask[0] * SX, m.ask[1] * SY, m.ask[2] * SX, m.ask[3] * SY, 26, PLATE_NIGHT);
-    for (size_t i = pics; i < m.pics.size(); i++) {
-        const HdMenuPic& q = m.pics[i];
-        button(s, q, (q.x + q.w / 2) * SX, (q.y + q.h / 2) * SY);
-    }
-    for (size_t i = texts; i < m.texts.size(); i++) {
-        const HdMenuText& t = m.texts[i];
-        s.text(t.s, (t.x + t.w / 2) * SX, (t.y + t.h / 2) * SY, i == texts ? 60 : 42, i < texts + 2 ? m.ask[2] * SX - 60 : 280, t.colour);
-    }
 }

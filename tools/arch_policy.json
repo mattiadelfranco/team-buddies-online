@@ -16,6 +16,13 @@
       "allowed": ["recomp/"]
     },
     {
+      "id": "converter-alone",
+      "why": "the converter is one program built from converter/ alone, which runs before the game does; the others share only game_data.h with it, the names and version of what it writes",
+      "kind": "includes",
+      "sources": ["converter/*"],
+      "allowed": ["converter/"]
+    },
+    {
       "id": "launcher-runtime",
       "why": "the launcher links only these runtime sources (build.sh, build_mac.sh, build.bat): settings.h says 'no other runtime dependencies'; from server/ only the protocol header, for its ONLINE page's room list (launcher/online.cpp); runtime/tbmap.* (standard library and files.h only) reads the Maps page's custom levels, runtime/mp3.* (standard library and dr_mp3 only) decodes its song, runtime/discord_ipc.* (standard library and the system only) shows its Discord status",
       "kind": "includes",
@@ -24,13 +31,13 @@
       "search": ["runtime", "launcher", "third_party/stb", "third_party/SDL3/include"],
       "allowed": ["launcher/", "third_party/stb/", "third_party/SDL3/", "runtime/settings.h", "runtime/keys.h",
                   "runtime/files.h", "runtime/platform_compat.h", "runtime/sdl/app_icon.h", "runtime/sdl/app_icon.inc",
-                  "runtime/tbmap.h", "runtime/mp3.h", "runtime/discord_ipc.h", "server/tbmatch_proto.h"]
+                  "runtime/tbmap.h", "runtime/mp3.h", "runtime/discord_ipc.h", "server/tbmatch_proto.h", "converter/game_data.h"]
     },
     {
       "id": "windows-headers",
       "why": "Linux and macOS compile every runtime and launcher file but the Windows-only ones (the exclusion list of build.sh, build_mac.sh and build.bat sdl); elsewhere Windows headers sit behind _WIN32 or _MSC_VER",
       "kind": "guarded_headers",
-      "sources": ["runtime/*", "runtime/sdl/*", "launcher/*", "launcher/linux/*", "server/*", "recomp/*"],
+      "sources": ["runtime/*", "runtime/sdl/*", "launcher/*", "launcher/linux/*", "server/*", "recomp/*", "converter/*"],
       "exempt": ["runtime/platform.cpp", "runtime/icon_atlas.cpp", "runtime/netplay_ui.cpp",
                  "launcher/main_win.cpp", "launcher/ui_d2d.cpp", "launcher/update.cpp",
                  "launcher/boot/boot_win.cpp"],

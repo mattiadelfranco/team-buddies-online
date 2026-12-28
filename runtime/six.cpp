@@ -15,15 +15,15 @@
 //   8000C400 the level's list of crate drop zones with the added bases' zones at its end
 //   8000CC00 the crate settings of the battle type, with rows for the added zones: 40 bytes each
 // A battle has as many teams as its map has bases, at most (its record in BATTLE SELECT's list; a custom level's by its
-// own bases, cdrom.cpp maps_table): online_menu.cpp and launcher_link.cpp see to it. So five and six teams play on custom
+// own bases, cdrom.cpp maps_table): battle_start.cpp and launcher_link.cpp see to it. So five and six teams play on custom
 // levels with that many, and no base is added; adding them (homes, the map variants) is left to the test harness below.
 // g_six must not change while a match runs: it is set at the machine reset that starts or ends an online session
 // (six_session), on with 5 or 6 players, or a battle on this PC with 5 or 6 teams, 1 to 4 players and computer teams
-// (six_offline, online_menu.cpp quick_resolve): there the players, their views and pads stay the game's own (s_mixed).
-// Online with 2 to 4 players and computer teams up to 5 or 6 it is the same battle, but no reset lies between the menus
-// and the match: every machine turns g_six on as the menus leave for it, and off when they are back (six_online_teams).
+// (six_offline, battle_start.cpp quick_resolve): there the players, their views and pads stay the game's own (s_mixed).
+// Online with 2 to 4 players and computer teams up to 5 or 6 it is the same battle, but no reset lies before
+// the match: every machine turns g_six on as it begins, and off when it is over (six_online_teams).
 // With 5 or 6 players online: their pads are in a second multitap in port 2 (sio.cpp), pad slots 4 and 5.
-// The menus before the match know four players; six_humans makes the match one of all the session's players,
+// The battle's record knows four players; six_humans makes the match one of all the session's players,
 // a team each.
 // A battle's most buddies a team (g_team_max): 4 in the game, up to 12 here (tbmap.h, MOST_MEMBERS), the places a team has for its members. The
 // battle's own choice (battle_pick: the launcher's), else the custom level's ("buddies"), else 4. There are places for the
@@ -96,8 +96,8 @@ int humans() { static const int n = env_count("TB_SIX_HUMANS", 6); return s_sess
 // one player and no battle of ours: the story, the attract mode, the menus: as the game has it
 bool one_player() { return mem_read16(CFG + 2) < 2 && !s_mixed; }
 
-// the teams the menus did not set up (test harness: 3 and up; a session: 5 and up) get a colour no other team has:
-// in a session the one its player picked on the team screen (online_menu.cpp), if it is still free
+// the teams that are not in the battle's record (test harness: 3 and up; a session: 5 and up) get a colour no other team has:
+// in a session the one session_battle.cpp picked for its player, if it is still free
 void colours() {
     u32 used = 0;
     const int own = s_session || s_mixed || s_hill_teams ? 4 : 2;
@@ -361,7 +361,7 @@ void six_session(int players) {
     if (s_session) plog("six: a session of %d players\n", s_session);
 }
 
-// online_menu.cpp, a battle on this PC with more teams than the game has, five or six (0: it is over), before the machine
+// battle_start.cpp, a battle on this PC with more teams than the game has, five or six (0: it is over), before the machine
 // reset that comes with it
 void six_offline(int teams) {
     s_mixed_next = teams >= 5 && teams <= 6 ? teams : 0;
@@ -370,7 +370,7 @@ void six_offline(int teams) {
 
 int six_mixed_teams() { return s_mixed; }
 
-// online_menu.cpp, from the menus: the launcher's battle on BATTLE SELECT's map `map` has at most `most` buddies a team
+// battle_start.cpp: the battle that begins on BATTLE SELECT's map `map` has at most `most` buddies a team
 // (0: the map's own), and the extended limits or not: more than six a team need them, for what so many build and carry. Both count while that map is picked: battle_menu, every frame of the menus (-1: not in BATTLE
 // SELECT but on the main menu, the way to a story mission). Online every machine does both on the same frame.
 void battle_pick(int map, int most, bool more) {
@@ -394,9 +394,9 @@ void team_max_battle(u32 begins) {
     if (g_team_max != tbmap::FEWEST_MEMBERS) plog("six: at most %d buddies a team in this battle\n", (int)g_team_max);
 }
 
-// Online, from the menus, on every machine in the same frame: the battle they leave for has this many teams, players and
-// computer teams (online_menu.cpp); 0: the menus are back. No reset: the table of players is the one of the moved tables
-// that the menus and a match share, so it goes along; the others are made anew by every match.
+// Online, on every machine in the same frame: the battle that begins has this many teams, players and
+// computer teams (session_battle.cpp); 0: it is over. No reset: the table of players is the one of the moved tables
+// that a match shares with what is around it, so it goes along; the others are made anew by every match.
 void six_online_teams(int teams) {
     s_more = s_session && teams > s_session && teams <= 6 ? teams : 0;
     if (!s_small) return;

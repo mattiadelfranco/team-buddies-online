@@ -1,6 +1,8 @@
 // notice_words.inc - the notices (notice.cpp) in the player's language: English as notice_show() gets it, Italian, Spanish; UTF-8,
 // a line of a notice each. {} is what the notice puts in (a number, a name): as many in each language, in the same order.
 // One that is not here shows in English.
+{"To choose the battle, open the room from the launcher", "Per scegliere la battaglia, apri la stanza dal launcher", "Para elegir la batalla, abre la sala desde el launcher"},
+{"From here it is a Death Match on the first map with room for everyone", "Da qui si gioca un Death Match sulla prima mappa con posto per tutti", "Desde aquí se juega un Combate a muerte en el primer mapa con sitio para todos"},
 {"You left the match", "Hai lasciato la partita", "Has dejado la partida"},
 {"Player {} left", "Il giocatore {} è uscito", "El jugador {} se ha ido"},
 {"Player {} disconnected", "Il giocatore {} si è disconnesso", "El jugador {} se ha desconectado"},

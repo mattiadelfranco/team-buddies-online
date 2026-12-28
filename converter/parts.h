@@ -1,0 +1,12 @@
+// parts.h - the parts of the conversion, in the order they run (convert_disc.cpp). Each reads what it needs from the disc and adds
+// its files. What a part writes depends on the disc alone, in whole numbers: it must be the same on every system.
+#pragma once
+#include "buddies_dat.h"
+#include "disc_image.h"
+#include "game_files.h"
+
+namespace converter {
+
+void copy_entries(BuddiesDat& archive, GameFiles& files);   // copied_entries.cpp
+
+} // namespace converter
