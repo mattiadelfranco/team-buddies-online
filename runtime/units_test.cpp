@@ -12,12 +12,16 @@ constexpr u32 NO_POWERUP = 0xFFFF, FIRST_POWERUP = 62, POWERUPS = 23;   // as to
 constexpr s32 MAP_HALF = 64 * 512 / 2;               // map units from the middle of the smallest map to its edge
 constexpr s32 WHOLE_16_MIN = -32768, WHOLE_16_MAX = 32767;
 
+const u32 LEFT = ra(0x80051C94u);                    // the table of routines of a unit that is gone from its place
+
 std::vector<u32> units_in_battle() {
     const u32 first = units_moved() ? units_at() : UNITS_OF_GAME;
     const u32 places = units_moved() ? units_places() : UNITS_BY_GAME;
     std::vector<u32> units;
-    for (u32 i = 0; i < places; i++)
-        if (unit::type(first + i * unit::SIZE)) units.push_back(first + i * unit::SIZE);
+    for (u32 i = 0; i < places; i++) {
+        const u32 one = first + i * unit::SIZE;
+        if (unit::type(one) && unit::routines(one) != LEFT) units.push_back(one);
+    }
     return units;
 }
 
