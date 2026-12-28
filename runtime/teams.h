@@ -40,12 +40,7 @@ inline void fill_team(CPU* c, u32 a_team, u32 least, bool steered, bool seen) {
     call_game(c, ROUTINE_FILL_TEAM, a_team, least);
 }
 
-// What is counted for a team (namespace team_count), elsewhere too in a battle of more than four
-inline u32 counts_of(u32 number) { return (g_six ? 0x8000B080u : ra(0x800BC060u)) + number * team_count::SIZE; }
-
 bool is_shown_as_winner(u32 number);                 // team_end.cpp: the results name this team among the winners
-
-u32 kills_at(u32 team, u32 victim);                   // team_counts.cpp: where the kills of one of them among the other are counted
 
 // While a routine that the match loop calls runs. rt_call (cpu.cpp) knows the loop's own calls, each of which begins a step,
 // by their return address: here, as in the game, the calls inside the step have another

@@ -996,10 +996,10 @@ inline constexpr u32 SIZE = allies.offset + 4 * ALLY_PLACES;
 }
 
 // ------------------------------------------------------------------ what a battle counts
-// What is counted for each team, for the results; one record a team (counts_of, teams.h).
+// What is counted for each team, for the results; one record a team (counts_of, team_table.h).
 namespace team_count {
-inline constexpr u32 SIZE = 44;
-inline constexpr Fields<u16> kills{0, 4};          // of the Buddies of each team; five teams and more: kills_at (team_counts.cpp)
+inline constexpr u32 TEAMS = 12;                    // the most a battle can have
+inline constexpr Fields<u16> kills{0, TEAMS};      // of the Buddies of each team
 enum Counted : u32 {
     HARM_DONE = 0,                                 // by its shots, to Buddies
     CRATES_PUT_ON_PAD = 1, PILES_OPENED = 2, LOOSE_CRATES_OPENED = 3,
@@ -1013,10 +1013,11 @@ enum Counted : u32 {
     HARM_TO_OWN_SIDE = 14,
     COUNTED_THINGS
 };
-inline constexpr Fields<u16> counted{8, COUNTED_THINGS};
+inline constexpr Fields<u16> counted{kills.offset + 2 * TEAMS, COUNTED_THINGS};
 inline constexpr u32 AWARD_PLACES = 3;
 inline constexpr u16 NO_AWARD = 0xFFFF;
-inline constexpr Fields<u16> awards{38, AWARD_PLACES};   // what the results give it
+inline constexpr Fields<u16> awards{counted.offset + 2 * COUNTED_THINGS, AWARD_PLACES};   // what the results give it
+inline constexpr u32 SIZE = awards.offset + 2 * AWARD_PLACES;
 }
 
 // ------------------------------------------------------------------ what a camera sees with

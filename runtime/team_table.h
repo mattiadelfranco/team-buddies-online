@@ -11,6 +11,11 @@ inline constexpr u32 TEAMS_BY_GAME = 4, MOST_TEAMS = 6;   // in a battle: the ga
 // The teams first, then the level's groups of units: a place for all that a level is let through with
 inline constexpr u32 TEAM_PLACES = MOST_TEAMS + tbmap::MOST_GROUPS;
 
+// What is counted for each team (namespace team_count). The game had four of these records, for four teams, at 800BC060
+inline constexpr u32 TEAM_COUNTS = PORT_RAM + 0xFB000;
+inline constexpr u32 counts_of(u32 number) { return TEAM_COUNTS + number * team_count::SIZE; }
+
+static_assert(MOST_TEAMS <= team_count::TEAMS && counts_of(team_count::TEAMS) <= TEAM_TABLE);
 static_assert(TEAM_PLACES * team::SIZE <= 0x2000);
 static_assert(team::ALLY_PLACES >= TEAM_PLACES, "a team cannot know all the others: the game's lists do not look whether they are full");
 

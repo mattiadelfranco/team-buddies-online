@@ -7,8 +7,7 @@
 //   8000A000 bases: u32 count, then 8 bytes each (the map's own, then one for every further team)
 //   8000A200 the teams' first units: the level's row, with a slot for every team
 //   8000A400 players (316 bytes each)      8000AC00 cameras      8000AF00 views
-//   8000B000 per view 12 bytes: view, camera, player              8000B080 kill rows
-//   8000B300 kills of teams 5 to 8 as victims: u16 [killer team][victim - 4]
+//   8000B000 per view 12 bytes: view, camera, player
 //   8000B340 the options of players 5 and 6: the game's options (8004A9C4) have four rows a setting, these are rows 5 and 6
 //   8000B400 the animation frames of the added bases' pads: 16 bytes each, 32 a base
 //   8000C000 the records of the added bases' houses and flag poles, as a level has them: 20 bytes each
@@ -61,8 +60,7 @@ extern u64 g_dbg_frames;
 namespace {
 
 const u32 CFG = ra(0x8004B394u);    // match setup: u16 +0 views, +2 human players, +4 teams, u32 +8 split layout
-const u32 BASES = 0x8000A000u, SPAWN = 0x8000A200u, HUMANS = 0x8000A400u, HUMAN_SIZE = 316, KILLS = 0x8000B300u;
-const u32 KILL_ROWS = 0x8000B080u;   // the game's kill rows (800B9B6C) for six teams (recomp.cpp k_moves)
+const u32 BASES = 0x8000A000u, SPAWN = 0x8000A200u, HUMANS = 0x8000A400u, HUMAN_SIZE = 316;
 const u32 OPTIONS = ra(0x8004A9C4u), OPTIONS6 = 0x8000B340u;   // a player: u32 +12 button layout, +28 vibration, u8 +80 +84 camera
 const u32 GROUND = ra(0x800BB3F4u), FRAMES = ra(0x800BB3FCu), ANIMS = ra(0x800BB400u), ANIM_COUNT = ra(0x800BB404u), PAD_FRAMES = 0x8000B400u;
 const u32 PADS = ra(0x8004A904u), PAD_STATUS = ra(0x8004A994u), PAD_FLAGS = ra(0x8004A98Cu);   // 16 bytes a pad; a byte a pad
@@ -1110,53 +1108,6 @@ void six_pads() {
         mem_write8(a + 15, b & 0x10 ? 0 : b & 0x40 ? 255 : 128);
         mem_write8(PAD_STATUS + PAD_OF[i], 0x74);
         mem_write8(PAD_FLAGS + PAD_OF[i], mem_read8(PAD_FLAGS) & ~0xCu);
-    }
-}
-
-// ENG 8007840C, 800A4228, 80078D0C: a kill row holds four victims; victims 5 and up are counted in KILLS
-void six_kill(CPU* c) { if (c->r[16] >= 4) c->r[3] = KILLS + c->r[5] * 8 + (c->r[16] & 3) * 2; }
-u32 six_kills(CPU* c) { return c->r[16] >= 4 ? mem_read16(KILLS + c->r[22] * 8 + (c->r[16] & 3) * 2) : mem_read16(c->r[17]); }
-void six_kill_reset() { for (u32 i = 0; i < 64; i += 4) mem_write32(KILLS + i, 0); }
-
-// ENG 80078600, the awards at the end of a battle, for five or six teams: the game's own has arrays of four in its
-// frame. The same scores out of the kill rows (KILL_ROWS: 44 bytes a team, u16; +0 the kills of teams 1-4, victims 5
-// and 6 in KILLS) and the same choice: three rounds, each gives the highest score above 5000 of all awards and teams to
-// that team (its first free slot of three at +38) and takes that award from the others.
-void six_awards(u32 n) {
-    if (n < 2 || type_has(battle_trait::IS_MISSION)) return;
-    if (n > 6) n = 6;
-    auto f = [](u32 t, u32 at) { return (u32)mem_read16(KILL_ROWS + t * 44 + at); };
-    auto kills = [&](u32 t, u32 v) { return v < 4 ? f(t, v * 2) : (u32)mem_read16(KILLS + t * 8 + (v & 3) * 2); };
-    for (u32 t = 0; t < n; t++)
-        for (u32 k = 0; k < 3; k++) mem_write16(KILL_ROWS + t * 44 + 38 + k * 2, 0xFFFF);
-    u32 score[11][6] = {};   // u32: the game's sums wrap the same way, and are compared signed
-    for (u32 t = 0; t < n; t++) {
-        u32 all = 0, others = 0;
-        for (u32 v = 0; v < n; v++) { all += kills(t, v); if (v != t) others += kills(t, v); }
-        score[0][t] = 400 * f(t, 36) + 2000 * kills(t, t);
-        score[1][t] = 30 * f(t, 28) + 8 * f(t, 14) - (u32)((s32)score[0][t] / 2);
-        score[2][t] = 1800 * others - 6000 * f(t, 26);
-        score[3][t] = 200 * f(t, 10) + 90 * f(t, 14);
-        score[4][t] = f(t, 8) + 1000 * all + 600 * f(t, 26) + 800 * f(t, 32) + 800 * f(t, 34);
-        score[5][t] = 3000 * f(t, 32);
-        score[6][t] = 5000 + 1000 * f(t, 24) - 1000 * f(t, 22) - 2000 * others;
-        score[7][t] = 500 * f(t, 22) - 500 * f(t, 24) + 1000 * others;
-        score[8][t] = 700 * f(t, 16) + 2500 * f(t, 30);
-        score[9][t] = 40 * f(t, 18);
-        score[10][t] = 40 * f(t, 20);
-    }
-    for (int round = 0; round < 3; round++) {
-        s32 best = 5000;
-        int award = -1, team = -1;
-        for (int a = 0; a < 11; a++)
-            for (u32 t = 0; t < n; t++)
-                if ((s32)score[a][t] > best) { best = (s32)score[a][t]; award = a; team = (int)t; }
-        if (award < 0) continue;
-        for (u32 t = 0; t < n; t++) score[award][t] = 0;
-        for (u32 k = 0; k < 3; k++) {
-            const u32 slot = KILL_ROWS + (u32)team * 44 + 38 + k * 2;
-            if (mem_read16(slot) == 0xFFFF) { mem_write16(slot, (u16)award); break; }
-        }
     }
 }
 
