@@ -4,9 +4,9 @@
 //
 // The game's routines that draw them are hooked (recomp/region_pal.inc): what they draw and the span of RAM its packets went
 // to are kept, nothing is written into the game's memory. When the list goes out (sched.cpp) the packets of a span are left
-// out and the port's drawing (hd_say.cpp, hd_mark.cpp) is drawn at the first of them, so what is nearer covers it as it
-// covered the game's. A drawing is laid down as strips of plain colour, a row of its points at a time: triangles, so it
-// needs no texture. The software renderer has none of this: there the game's own marks stay.
+// out and the port's drawing (hd_say.cpp, hd_mark.cpp) is drawn at the first of them, as far away as the thing it is over:
+// what is nearer covers it. A drawing is laid down as strips of plain colour, a row of its points at a time: triangles, so
+// it needs no texture. The software renderer has none of this: there the game's own marks stay.
 #include "hud_hd.h"
 #include "keys.h"
 #include "platform_common.h"
@@ -175,12 +175,13 @@ void place(u32 at, float size, float aside_x, float aside_y, bool mark) {
     const Camera v = camera_now();
     double c[3];
     for (int r = 0; r < 3; r++) c[r] = v.m[r][0] * (s16)mem_read16(at) + v.m[r][1] * (s16)mem_read16(at + 2) + v.m[r][2] * (s16)mem_read16(at + 4) + v.t[r];
-    if (c[2] < 16) return; // behind the eye: not drawn, wide stays 0
+    const float NEAREST = 16, THE_THING_UNDER_IT = 130; // it is before all of the thing it is over, a hill before both covers both
+    if (c[2] < NEAREST) return; // behind the eye: not drawn, wide stays 0
     const float z = (float)c[2], k = v.h / z;
     s_now.wide = size * k * (mark ? 1.2f : 1.f);
     s_now.x = v.ox + (float)c[0] * k * v.wide + aside_x * k;
     s_now.top = v.oy + (float)c[1] * k + aside_y * k / 2 - s_now.wide * (mark ? .2665f : .35f); // our middle where the game's is
-    s_now.w = z / 4096;
+    s_now.w = std::max(z - THE_THING_UNDER_IT, NEAREST) / 4096;
     s_now.narrow = v.wide;
 }
 void place_flat(float x, float y, float high) { // on the picture itself: its middle, lines high

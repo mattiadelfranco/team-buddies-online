@@ -178,13 +178,12 @@ void show_sign(CPU* c, u32 place, u32 icon, u32 movement, u32 last_colour) {
 
 // ---------------------------------------------------------------- the routines
 // ENG 800549FC (unit, the sound of one foot, of the other): its steps are heard
-bool unit_sound_steps(CPU* c) {
+void unit_sound_steps(CPU* c) {
     sound_steps(c->r[4], (s16)c->r[5], (s16)c->r[6]);
-    return true;
 }
 
 // ENG 80054AEC (unit): one step on the ground it is on; not all of them are felt or seen
-bool unit_feel_ground(CPU* c) {
+void unit_feel_ground(CPU* c) {
     const u32 buddy = c->r[4];
     switch (unit::ground(buddy)) {
     case LAWN: on_lawn(c, buddy); break;
@@ -194,5 +193,4 @@ bool unit_feel_ground(CPU* c) {
     case POISON: in_lava(c, buddy, true); break;
     case SAND: case OTHER_SAND: on_sand(c, buddy); break;
     }
-    return true;
 }

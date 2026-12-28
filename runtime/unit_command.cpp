@@ -121,26 +121,24 @@ void give_to_player(CPU* c, u32 buddy) {
 // ---------------------------------------------------------------- the routines
 // ENG 8005504C (unit, -> what it is to do in this step, activity in 16 bits): its button for shots was pressed. What the press does besides
 // shooting: a vehicle's gun, throwing or putting down what it carries, picking up a crate, throwing the unit it holds up.
-bool unit_press_fire(CPU* c) {
+void unit_press_fire(CPU* c) {
     const u32 buddy = c->r[4], moves = c->r[5];
     if (const u32 the_vehicle = unit::vehicle(buddy)) {
         call_game(c, ROUTINE_FIRE_VEHICLE, the_vehicle, buddy);
-        return true;
+        return;
     }
     const u16 move = unit::carries(buddy) ? press_with_full_hands(c, buddy) : press_with_free_hands(c, buddy);
     if (move) mem_write16(moves, (u16)(mem_read16(moves) | move));
-    return true;
 }
 
 // ENG 80057FB4 (unit, unit::BY_PLAYER, unit::BY_COMPUTER or 0): who steers it from now on
-bool unit_set_control(CPU* c) {
+void unit_set_control(CPU* c) {
     const u32 buddy = c->r[4], by = c->r[5];
     if (unit::control(buddy) && !by) {
         call_own(c, buddy, own_routine::LEAVE_CONTROL);
-        return true;
+        return;
     }
     unit::control.set(buddy, by);
     if (by == unit::BY_PLAYER) give_to_player(c, buddy);
     else if (by == unit::BY_COMPUTER) give_to_computer(c, buddy);
-    return true;
 }

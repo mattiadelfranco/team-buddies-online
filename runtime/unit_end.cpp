@@ -104,57 +104,50 @@ void free_picture(CPU* c, u32 picture) {
 
 // ---------------------------------------------------------------- the routines
 // ENG 8005EF4C (a record) -> the same: a unit with nothing in it yet, a place in one of the lists of units
-bool unit_make_bare(CPU* c) {
+u32 unit_make_bare(CPU* c) {
     const u32 buddy = c->r[4];
     call_game(c, ROUTINE_WATCHER_BEGIN, buddy);
     call_game(c, ROUTINE_BODY_BEGIN, buddy + unit::BODY);
     call_game(c, ROUTINE_MAKE_MIND, buddy + unit::MIND);
     unit::routines.set(buddy, BUDDY_ROUTINES);
-    c->r[2] = buddy;
-    return true;
+    return buddy;
 }
 
 // ENG 80054834 (unit, flags): the end of what it has as something that walks and thinks
-bool unit_end_as_walker(CPU* c) {
+void unit_end_as_walker(CPU* c) {
     end_as_walker(c, c->r[4], c->r[5]);
-    return true;
 }
 
 // ENG 8005F368 (unit, AND_ITS_PLACE): the end of a unit of the teams
-bool unit_end(CPU* c) {
+void unit_end(CPU* c) {
     const u32 buddy = c->r[4], flags = c->r[5];
     end_as_buddy(c, buddy);
     if (flags & AND_ITS_PLACE) call_game(c, ROUTINE_FREE_PLACE, buddy);
-    return true;
 }
 
 // ENG 800651B0 (unit, AND_ITS_PLACE): the same for the common species. The thing has left before the second time: that does nothing
-bool unit_end_common(CPU* c) {
+void unit_end_common(CPU* c) {
     const u32 buddy = c->r[4], flags = c->r[5];
     unit::routines.set(buddy, COMMON_ROUTINES);
     end_picture(c, buddy);
     call_game(c, ROUTINE_THING_LEAVES, buddy);
     end_as_buddy(c, buddy);
     if (flags & AND_ITS_PLACE) call_game(c, ROUTINE_FREE_PLACE, buddy);
-    return true;
 }
 
 // ENG 8005F430 (unit): it leaves the battlefield as any thing does
-bool unit_leave(CPU* c) {
+void unit_leave(CPU* c) {
     call_game(c, ROUTINE_THING_LEAVES, c->r[4]);
-    return true;
 }
 
 // ENG 80059818 (unit, a thing that is no more): as something that walks it no longer points at it in any way
-bool unit_forget_as_walker(CPU* c) {
+void unit_forget_as_walker(CPU* c) {
     forget_as_walker(c, c->r[4], c->r[5]);
-    return true;
 }
 
 // ENG 8005F450 (unit, a thing that is no more): the same with all that a unit of the teams can point at
-bool unit_forget(CPU* c) {
+void unit_forget(CPU* c) {
     const u32 buddy = c->r[4], gone = c->r[5];
     forget_as_buddy(buddy, gone);
     forget_as_walker(c, buddy, gone);
-    return true;
 }

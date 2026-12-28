@@ -354,22 +354,19 @@ void give_view_back(CPU* c, u32 followed) {
 
 // ---------------------------------------------------------------- the routines
 // ENG 800598DC (unit, what hit it): what that does to its life, its speed and its mind
-bool unit_struck(CPU* c) {
+void unit_struck(CPU* c) {
     struck(c, c->r[4], c->r[5], c->r[16]);
-    return true;
 }
 
 // ENG 800620D8 (unit, what hit it): all that a hit does to it; for a shot also what is said of it, and what it lets go
-bool unit_hit(CPU* c) {
+void unit_hit(CPU* c) {
     const u32 buddy = c->r[4], what = c->r[5];
     struck(c, buddy, what, c->r[16]);
     if (kind_of(c, what) == KIND_SHOT) hit_by_shot(c, buddy, what);
     let_go_when_dizzy(c, buddy);
-    return true;
 }
 
 // ENG 800625F4 (unit): a dizzy unit lets go of what it carries, and of whom it holds up
-bool unit_let_go_when_dizzy(CPU* c) {
+void unit_let_go_when_dizzy(CPU* c) {
     let_go_when_dizzy(c, c->r[4]);
-    return true;
 }

@@ -97,9 +97,9 @@ u32 colour_of_some_enemy(CPU* c, u32 own_number) {
 }  // namespace
 
 // ENG 8005EAC8 (unit): a taunt for all to hear
-bool unit_taunt(CPU* c) {
+void unit_taunt(CPU* c) {
     const u32 buddy = c->r[4], number = team::number(unit::team(buddy));
-    if (someone_calls()) return true;
+    if (someone_calls()) return;
     u32 kind = draw_call(c, number), said = 0;
     if (kind == NAMES_AN_ENEMY) {
         said = say_name(c, buddy, colour_of_some_enemy(c, number));
@@ -107,17 +107,16 @@ bool unit_taunt(CPU* c) {
     }
     if (!said) said = call_without_name(c, buddy, kind);
     if (said) note_call(said);
-    return true;
 }
 
 // ENG 8006173C (unit, which voice its blow has: not used, the colour of whom it hit): it boasts of that, but not too often
-bool unit_boast(CPU* c) {
+void unit_boast(CPU* c) {
     constexpr u32 STEPS_SHIFT = 5, LEAST_PAUSE = 11, MORE_AT_MOST = 7;   // the pause counts 32 steps for one
     const u32 buddy = c->r[4], colour = (u16)c->r[6];
-    if (someone_calls()) return true;
+    if (someone_calls()) return;
     const u32 its_team = unit::team(buddy), now = (u16)(mem_read32(STEPS_NOW) >> STEPS_SHIFT);
     const u32 pause = (u16)(now - (u16)team::last_boast(its_team));
-    if ((call_game(c, ROUTINE_RANDOM) & MORE_AT_MOST) + LEAST_PAUSE >= pause) return true;
+    if ((call_game(c, ROUTINE_RANDOM) & MORE_AT_MOST) + LEAST_PAUSE >= pause) return;
     team::last_boast.set(its_team, (s16)now);
     u32 kind = draw_call(c, team::number(its_team)), said = 0;
     if (kind == NAMES_AN_ENEMY) {
@@ -125,27 +124,23 @@ bool unit_boast(CPU* c) {
         if (!said) kind = random_of(c, NAMES_AN_ENEMY);
     }
     note_call(said ? said : call_without_name(c, buddy, kind));
-    return true;
 }
 
 // ENG 80061B20 (unit, what it killed another with: shot_type::voice): what it has to say about that
-bool unit_boast_of_death(CPU* c) {
+void unit_boast_of_death(CPU* c) {
     constexpr u32 VOICES[] = {14, 16, 17, 18, 19, 15}, ANY_WEAPON = 0;
     const u32 buddy = c->r[4], with = (u8)c->r[5];
-    if (with < std::size(VOICES) && say(c, buddy, VOICES[with])) return true;
+    if (with < std::size(VOICES) && say(c, buddy, VOICES[with])) return;
     say(c, buddy, ANY_WEAPON);
-    return true;
 }
 
 // ENG 8005D884 (unit, which sound, how loud, -> where, 0: where it stands) -> its sound, 0: it says nothing, or is still speaking
-bool unit_say(CPU* c) {
+u32 unit_say(CPU* c) {
     const u32 buddy = c->r[4], sound = c->r[5], loudness = c->r[6], place = c->r[7];
-    c->r[2] = 0;
-    if (sound == CHEER && !may_cheer(buddy)) return true;
-    if (is_speaking(buddy)) return true;
+    if (sound == CHEER && !may_cheer(buddy)) return 0;
+    if (is_speaking(buddy)) return 0;
     const u32 said = sounds::play_voice(c, sound, place ? place : unit::x.at(buddy), (s16)loudness, buddy);
-    c->r[2] = said;
     unit::said.set(buddy, said);
     unit::said_which.set(buddy, (u16)played_sound::serial(said));
-    return true;
+    return said;
 }

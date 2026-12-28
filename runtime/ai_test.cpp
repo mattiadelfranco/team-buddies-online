@@ -54,8 +54,6 @@ void any_numbers_of_unit(RoutineCase& test, u32 buddy, const std::vector<u32>& u
     if (test.chance(30)) set(test, unit::carries, buddy, test.random(2) * test.pick(units));
 }
 
-constexpr u32 CARRIES = 1820; // in a vehicle: not 0 when it carries something of its own (GAME 80102EC8)
-
 void any_numbers_of_vehicle(RoutineCase& test, u32 its_vehicle, u32 buddy, const std::vector<u32>& units) {
     set(test, vehicle::crates, its_vehicle, test.random(300));
     set(test, vehicle::time_left, its_vehicle, test.random(3000));
@@ -70,7 +68,7 @@ void any_numbers_of_vehicle(RoutineCase& test, u32 its_vehicle, u32 buddy, const
         test.set32(its_vehicle + vehicle::seats.offset + 4 * seat, test.chance(20) ? another : 0);
     if (test.chance(20)) set(test, test.chance(50) ? vehicle::driver : vehicle::gunner, its_vehicle, another);
     set(test, unit::in_hand, its_vehicle, test.chance(50) ? unit::in_hand(test.pick(units)) : 0);
-    test.set32(its_vehicle + CARRIES, test.random(2));
+    set(test, boss::caught, its_vehicle, test.random(2));
     const u32 kind = vehicle::type(its_vehicle);
     set(test, vehicle_type::seats, kind, test.random(4));
     set(test, vehicle_type::gun_part, kind, (u32)test.random_between(-1, 1));
