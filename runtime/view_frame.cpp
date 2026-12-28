@@ -155,6 +155,22 @@ void cut_to_screen(CPU* c) { cut_part(c->r[4]); }
 void set_sides(CPU* c) { set_sides_of(c, c->r[4]); }
 void set_picture(CPU* c) { make_ready(c, c->r[4]); }
 
+Eye::Eye(u32 the_matrix) {
+    for (u32 i = 0; i < matrix::turn.count; i++) turn_[i] = matrix::turn(the_matrix, i);
+    for (u32 i = 0; i < matrix::move.count; i++) move_[i] = matrix::move(the_matrix, i);
+}
+
+Vector Eye::sees(const Vector& place) const {
+    const auto along = [&](u32 axis) {
+        const s32* const row = turn_ + axis * AXES;
+        const s64 turned = (s64)row[0] * place.x + (s64)row[1] * place.y + (s64)row[2] * place.z;
+        return (s32)(((s64)move_[axis] * ONE + turned) >> 12);
+    };
+    return {along(0), along(1), along(2)};
+}
+
+Vector within_16_bits(const Vector& v) { return {within_16_bits(v.x), within_16_bits(v.y), within_16_bits(v.z)}; }
+
 u32 sides_outside(const Vector& middle, s32 radius) {
     u32 outside = 0;
     for (u32 which = LEFT; which < SIDES_THAT_COUNT; which++) {

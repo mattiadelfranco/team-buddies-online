@@ -2,6 +2,7 @@
 // logging, screenshots, the picture's aspect, frame pacing, input and the hotkeys.
 #include "platform_common.h"
 #include "hd_left.h"
+#include "scene_check.h"
 #include "snapshot.h"
 #include "files.h"
 #include <algorithm>
@@ -627,6 +628,7 @@ void platform_quit_if_requested() {
     gamepad_shutdown(); // stops rumble
     ours_report();
     hd_left_report();
+    scene_check_report();
     plog("quit\n");
     plat_exit(0);
 }
