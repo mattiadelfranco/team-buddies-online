@@ -115,17 +115,17 @@ bool snapshot_load(std::vector<u8>& bytes) {
     return snap.ok && snap.next == bytes.size();
 }
 
-bool snapshot_save_small(std::vector<u8>& small) {
+bool snapshot_save_small(std::vector<u8>& packed) {
     std::vector<u8> bytes;
     if (!snapshot_save(bytes)) return false;
-    small = pack_bytes(bytes);
+    packed = pack_bytes(bytes);
     return true;
 }
 
-bool snapshot_load_small(const std::vector<u8>& small) {
+bool snapshot_load_small(const std::vector<u8>& packed) {
     if (!s_at_fixed_point) return false;
     std::vector<u8> bytes;
-    if (!unpack_bytes(small, bytes, LONGEST_SNAPSHOT)) return false;
+    if (!unpack_bytes(packed, bytes, LONGEST_SNAPSHOT)) return false;
     return snapshot_load(bytes);
 }
 
@@ -149,14 +149,14 @@ static void test_file(long step) {
     static const FileTest save = file_test_from_env("TB_SNAP_SAVE");
     static const FileTest load = file_test_from_env("TB_SNAP_LOAD");
     if (step == save.step) {
-        std::vector<u8> small;
-        const bool written = snapshot_save_small(small) && write_file(save.file, small);
-        plog("snapshot: step %ld to %s, %.2f MB, %s\n", step, save.file.c_str(), (double)small.size() / (1024.0 * 1024.0),
+        std::vector<u8> packed;
+        const bool written = snapshot_save_small(packed) && write_file(save.file, packed);
+        plog("snapshot: step %ld to %s, %.2f MB, %s\n", step, save.file.c_str(), (double)packed.size() / (1024.0 * 1024.0),
              written ? "written" : "NOT written");
     }
     if (step == load.step) {
-        std::vector<u8> small;
-        const bool whole = read_file(load.file, small) && snapshot_load_small(small);
+        std::vector<u8> packed;
+        const bool whole = read_file(load.file, packed) && snapshot_load_small(packed);
         plog("snapshot: %s put back at step %ld, %s\n", load.file.c_str(), step, whole ? "whole" : "NOT whole");
     }
 }

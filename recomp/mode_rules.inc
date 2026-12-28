@@ -19,8 +19,6 @@
     {"GAME", 0x800EF848u, "if (rules_are_ours()) { mode_turn_objects(c); return; }"},
     {"GAME", 0x800F0038u, "if (rules_are_ours()) { mode_endings(c); return; }"},
     {"GAME", 0x800F09E0u, "if (rules_are_ours()) { mode_ending(c); return; }"},
-    // the units a match's rules send need their models, as those the level places (sent_units.cpp)
-    {"GAME", 0x800E3EE4u, "sent_units_models();"},
     // a turn of the match, which the rules are a part of (runtime/match_turn.cpp)
     {"ENG", 0x800A512Cu, "if (ours(OURS_TURN)) { match_turn(c); return; }"},
     // what a level says of the ways on its map (runtime/level_ways.cpp). ENG 800821A4 and 80082D08 are parts of these that nothing
