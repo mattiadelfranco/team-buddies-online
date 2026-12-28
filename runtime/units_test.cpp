@@ -7,7 +7,7 @@
 namespace {
 
 constexpr u32 UNITS_BY_GAME = 16;                    // the places of the game's own list
-const u32 UNITS_OF_GAME = ra(0x80110058u), CRATES_OF_GAME = ra(0x80113BC0u);
+const u32 UNITS_OF_GAME = ra(0x80110058u);
 constexpr u32 NO_POWERUP = 0xFFFF, FIRST_POWERUP = 62, POWERUPS = 23;   // as toys
 constexpr s32 MAP_HALF = 64 * 512 / 2;               // map units from the middle of the smallest map to its edge
 constexpr s32 WHOLE_16_MIN = -32768, WHOLE_16_MAX = 32767;
@@ -59,9 +59,9 @@ void any_unit(RoutineCase& test) {
     set_bits(test, unit::effect_flags, buddy, {unit::KEEP_PUSH});
     set(test, unit::powerup, buddy, test.chance(30) ? NO_POWERUP : FIRST_POWERUP + test.random(POWERUPS));
 
-    const u32 any_crate = CRATES_OF_GAME + test.random(crate::PLACES) * crate::SIZE;
+    const u32 any_crate = crates_at() + test.random(crates_most()) * crate::SIZE;
     set(test, unit::carries, buddy, test.chance(40) ? any_crate : 0);
-    set_bits(test, crate::flags, any_crate, {crate::HEAVY});
+    set_bits(test, crate::flags, any_crate, {crate::BLUE});
     set(test, unit::grabbed, buddy, test.chance(30) ? test.pick(units) : 0);
 
     set_any(test, unit_type::top_speed, type, 400);

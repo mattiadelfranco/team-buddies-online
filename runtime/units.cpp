@@ -75,7 +75,7 @@ void take_footing(u32 buddy, u32 row) {
 u32 speed_by_hands(u32 buddy) {
     const u32 type = unit::type(buddy);
     const u32 carried = unit::carries(buddy);
-    if (carried) return crate::flags(carried) & crate::HEAVY ? unit_type::top_speed_heavy(type) : unit_type::top_speed_carrying(type);
+    if (carried) return crate::flags(carried) & crate::BLUE ? unit_type::top_speed_heavy(type) : unit_type::top_speed_carrying(type);
     if (unit::grabbed(buddy)) return unit_type::top_speed_carrying(type);
     const u32 speed = unit_type::top_speed(type);
     return unit::state_flags(buddy) & unit::QUICK ? (u16)(speed * 5 / 4) : speed;

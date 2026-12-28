@@ -41,6 +41,7 @@ SPIRV = [
     ("vs_bake", "gpu.hlsl", "vs_bake", "vs", ["VERTEX"]),  # xBR cache cells
     ("ps_bake", "gpu.hlsl", "ps_bake", "ps", []),
     ("vs_ground", "gpu.hlsl", "vs_ground", "vs", ["VERTEX"]),  # the HD ground from the card's memory
+    ("vs_ground_deep", "gpu.hlsl", "vs_ground_deep", "vs", ["VERTEX"]),  # ... for the depth buffer alone
     ("vs_model", "gpu.hlsl", "vs_model", "vs", ["VERTEX"]),  # HD models worked out on the processor
     ("vs_body", "gpu.hlsl", "vs_body", "vs", ["VERTEX"]),  # the HD buddies' bodies from the card's memory
     ("vs_solid", "gpu.hlsl", "vs_solid", "vs", ["VERTEX"]),  # things of flat faces from the card's memory
@@ -55,7 +56,7 @@ SPIRV = [
 FROM_VERTICES = ["vs_main", "vs_ground", "vs_model", "vs_body", "vs_solid"]
 PAIRS = {
     "ps_main": FROM_VERTICES, "ps_sample": FROM_VERTICES, "ps_bake": ["vs_bake"],
-    "ps_upload": ["vs_rect"], "ps_fill": ["vs_rect"], "ps_down": ["vs_rect"], "ps_copy": ["vs_rect", "vs_full"],
+    "ps_upload": ["vs_rect"], "ps_fill": ["vs_rect", "vs_ground_deep"] + FROM_VERTICES[1:], "ps_down": ["vs_rect"], "ps_copy": ["vs_rect", "vs_full"],
     "ps_glyph": ["vs_full"], "ps_fxaa": ["vs_full"],
     "ps_present": ["vs_present"], "ps_overlay": ["vs_present"],
     "ps_fmv_deblock": ["vs_present"], "ps_fmv_scale": ["vs_present"], "ps_fmv_sharpen": ["vs_present"],

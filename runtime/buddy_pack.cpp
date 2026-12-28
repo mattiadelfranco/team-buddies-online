@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include "buddy_share.h"
 #include "hd_buddy.h"
 #include "platform_common.h"
 #include "settings.h"
@@ -16,7 +17,15 @@ const u32 FILES = 64;
 const double LENGTH = 1500, MOVE = 1000, TURN = 720;
 const char* const k_parts[BUDDY_PARTS] = {"body", "right_hand", "left_hand", "right_foot", "left_foot"};
 const char* const k_moves[BUDDY_MOVES] = {"still", "walk", "idle", "lookout", "jump", "kick", "order", "brake", "celebrate", "victory", "defeat"};
-BuddyPack s_pack;
+const int SESSION_PLAYERS = 8;                            // room for more than a session has
+BuddyPack s_pack;                                         // this machine's own
+std::vector<u8> s_file;                                   // its file, to send
+u64 s_hash;                                               // of that file, 0: none
+BuddyPack* s_all[BUDDY_PACKS] = {&s_pack, new BuddyPack}; // by number: OWN and NONE, then the others' as they come
+u64 s_hashes[BUDDY_PACKS];
+int s_count = 2;                                          // of s_all
+int s_session[SESSION_PLAYERS];                           // each player's pack
+int s_players;                                            // in the session, 0: there is none
 
 bool number(const Json* v, double low, double high, float& out) {
     if (!v || v->kind != Json::NUM || !(v->num >= low && v->num <= high)) return false;
@@ -113,6 +122,8 @@ bool buddy_pack_read(const std::vector<u8>& bytes, BuddyPack& out, std::string& 
 
 void buddy_pack_init() {
     s_pack = BuddyPack();
+    s_file.clear();
+    s_hash = 0;
     const char* env = getenv("TB_BUDDY");
     const std::string path = env && *env ? env : g_settings.buddy_pack;
     if (path.empty()) return;
@@ -130,6 +141,47 @@ void buddy_pack_init() {
         return;
     }
     plog("buddies: pack \"%s\" (%s): %zu animations, %d skins\n", s_pack.name.c_str(), path.c_str(), s_pack.animations.size(), s_pack.skins.count);
+    if (bytes.size() > BUDDY_SHARE_MAX) {
+        plog("buddies: the pack is larger than %zu KB: online the other players do not see it\n", BUDDY_SHARE_MAX / 1024);
+        return;
+    }
+    s_file = std::move(bytes);
+    s_hash = s_hashes[BUDDY_PACK_OWN] = buddy_pack_hash_of(s_file);
 }
 
-const BuddyPack& buddy_pack() { return s_pack; }
+const BuddyPack& buddy_pack(int id) { return *s_all[id]; }
+u64 buddy_pack_hash() { return s_hash; }
+const std::vector<u8>& buddy_pack_file() { return s_file; }
+
+u64 buddy_pack_hash_of(const std::vector<u8>& file) {
+    const u64 FNV_START = 1469598103934665603ull, FNV_PRIME = 1099511628211ull;
+    u64 hash = FNV_START;
+    for (u8 byte : file) hash = (hash ^ byte) * FNV_PRIME;
+    return hash ? hash : 1; // 0 is "no pack"
+}
+
+int buddy_pack_known(u64 hash) {
+    for (int i = 0; i < s_count; i++) if (hash && s_hashes[i] == hash) return i;
+    return -1;
+}
+
+int buddy_pack_add(u64 hash, BuddyPack&& pack) {
+    if (const int id = buddy_pack_known(hash); id >= 0) return id;
+    if (s_count == BUDDY_PACKS) return BUDDY_PACK_NONE;
+    s_all[s_count] = new BuddyPack(std::move(pack));
+    s_hashes[s_count] = hash;
+    return s_count++;
+}
+
+void buddy_pack_session(const int* packs, int players) {
+    s_players = players;
+    for (int player = 0; player < players && player < SESSION_PLAYERS; player++) s_session[player] = packs[player];
+}
+
+int buddy_pack_session_players() { return s_players; }
+
+int buddy_pack_of(int player) {
+    if (!s_players) return BUDDY_PACK_OWN;
+    const bool plays = player >= 0 && player < s_players && player < SESSION_PLAYERS;
+    return plays ? s_session[player] : (int)BUDDY_PACK_NONE;
+}

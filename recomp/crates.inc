@@ -1,0 +1,18 @@
+    // The rewrite: the port's own crate routines in the game's place (runtime/crates*.cpp), while their family is on
+    // (rec.h, ours). Part of k_entry_hooks (region_pal.inc), after the port's other hooks: those come first.
+    {"GAME", 0x800E4C50u, "if (ours(OURS_CRATES)) { crate_order_box(c); return; }"},
+    {"GAME", 0x800E4DC8u, "if (ours(OURS_CRATES)) { crate_zone_nearest(c); return; }"},
+    {"GAME", 0x800E4F14u, "if (ours(OURS_CRATES)) { crate_count_loose(c); return; }"},
+    {"GAME", 0x800E5D60u, "if (ours(OURS_CRATES)) { crate_pad_leave(c); return; }"},
+    {"GAME", 0x800E5DD4u, "if (ours(OURS_CRATES)) { crate_pad_fill(c); return; }"},
+    {"GAME", 0x800E8B94u, "if (ours(OURS_CRATES)) { crate_size(c); return; }"},
+    {"GAME", 0x800E91B0u, "if (ours(OURS_CRATES)) { crate_pad_of(c); return; }"},
+    {"GAME", 0x800E91ECu, "if (ours(OURS_CRATES)) { crate_first_ahead(c); return; }"},
+    {"GAME", 0x800E939Cu, "if (ours(OURS_CRATES)) { crate_square_middle(c); return; }"},
+    {"GAME", 0x800E942Cu, "if (ours(OURS_CRATES)) { crate_on_square(c); return; }"},
+    {"GAME", 0x800E9AC8u, "if (ours(OURS_CRATES)) { crate_top(c); return; }"},
+    {"GAME", 0x800E9C14u, "if (ours(OURS_CRATES)) { crate_blue_on_pad(c); return; }"},
+    {"GAME", 0x800E9CA0u, "if (ours(OURS_CRATES)) { crate_squares_taken(c); return; }"},
+    {"GAME", 0x800EA254u, "if (ours(OURS_CRATES)) { crate_zone_open(c); return; }"},
+    {"GAME", 0x800EA494u, "if (ours(OURS_CRATES)) { crate_toy(c); return; }"},
+    {"GAME", 0x800EA4DCu, "if (ours(OURS_CRATES)) { crate_toy_place(c); return; }"},
