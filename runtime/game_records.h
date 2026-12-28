@@ -764,17 +764,37 @@ inline constexpr Field<u32> team{244};            // -> the team it counts for, 
 // It starts as any thing does: unit::POSITION, unit::life, unit::in_hand.
 namespace vehicle {
 inline constexpr u32 SIZE = 1540, MOST_SEATS = 9;
+inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its species
+inline constexpr u32 POSITION = 8, ANGLES = 16;   // where its position begins, and the three angles it is turned by
+inline constexpr u32 LAST_PLACE = 44, VELOCITY = 52;   // and where it was a step ago, and how far it goes in a step
 inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matrix, 4096 = 1
 inline constexpr Field<u16> pace{68};             // how fast it goes, as a unit's
+inline constexpr Field<u16> own_colour{70}, colour{72};   // as a unit's
+inline constexpr Field<s16> list_place{74};       // its place in the list of vehicles
+inline constexpr Field<u32> model{100};           // -> what is drawn for it (drawn_thing)
+inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
+inline constexpr Field<s16> life{176};            // how much it has when unhurt
+inline constexpr Field<u16> ammo{184};            // 100 in a new one; its weapons do not use it up
 inline constexpr u32 SEAT_PLACES = 264;           // where the seats are in the world, a position for each
 inline u32 seat_place(u32 vehicle, u32 seat) { return vehicle + SEAT_PLACES + 8 * seat; }
 inline constexpr Field<u32> weapon_manned{188};   // -> the weapon someone sits at, 0 none
+inline constexpr Field<u16> half_192{192};         // as a unit's, nothing is known to read it
+inline constexpr Field<u32> effect_flags{200};    // these too are as a unit's
+inline constexpr Field<u8> takes_nothing{204};
+inline constexpr Field<u16> unseen_steps{206};
+inline constexpr Fields<s16> body_turn{208, 9}, aim_tilt{228, 9};   // a vehicle leaves them straight
+inline constexpr Field<u32> word_248{248};
+inline constexpr Field<u32> facing_waves{256}, tilt_waves{260};     // a sine and a cosine each; a vehicle has none
 inline constexpr Fields<s16> stands_at{336, 3};   // the place its model is turned around
 inline constexpr Field<u32> number{352};          // which row of the game's table of vehicles
 inline constexpr u32 FLINGS_CRATES = 73;          // the number of the one that throws off a crate that comes down on it
 inline constexpr Field<u32> species{356};         // how it moves; TWO_WHEELS: its driver sits on it in full view
 inline constexpr u32 FOUR_WHEELS = 2, TWO_WHEELS = 3, TURRET = 8;
 inline constexpr Field<u32> off_map{360};         // not 0: beyond the edge of the map, 1 to 4 for the side; its riders do nothing then
+inline constexpr Field<u16> half_370{370}, half_372{372};   // of one that flies: how it leans
+inline constexpr Field<u32> engine_sound{376};    // the sound its engine makes, 0 none;
+inline constexpr Field<u16> engine_sound_which{384};   // and what tells that sound from a later one in the same place
+inline constexpr Field<u32> turning_sound{380};   // the sound its gun makes as it turns, 0 none
 inline constexpr Field<u16> crates{386};          // how many crates it has picked up
 inline constexpr Fields<u32> crate_at{388, 8};    // -> each of them, the nearest first
 inline constexpr Field<u16> flags{422};           // TIMED: it does not last
@@ -782,16 +802,27 @@ inline constexpr u16 TIMED = 0x02, WRECKED = 0x04;
 inline constexpr Field<u32> type{424};            // -> its type (vehicle_type)
 inline constexpr Field<u32> ramming{428};         // whether it runs into things on purpose: RAMS, RAMS_HARD, 0 no
 inline constexpr u32 RAMS = 1, RAMS_HARD = 2;
-inline constexpr Field<u16> health{432};
+inline constexpr Field<u32> riders{432};          // how many are in it
 inline constexpr Field<u32> driver{436};          // -> units, 0 no one
 inline constexpr Field<u32> gunner{440};
 inline constexpr Fields<u32> seats{444, 9};
 inline constexpr Fields<u16> seat_facing{480, 9}; // the angle who sits in each looks at, from the vehicle's own
 inline constexpr Field<u16> weapon_facing{498};   // and that of its own weapons
 inline constexpr Fields<s16> mount{502, 3};       // where in the world the weapon that turns on it is fixed
+inline constexpr Field<u32> gunner_ready{512};    // 1: the computer's gunner has all but got the gun where it wants it
 inline constexpr Field<u32> weapon{516};          // -> its own weapon, 0 none
 inline constexpr Field<u32> second_weapon{520};
+inline constexpr Field<u16> second_waits{524};     // steps the gunner has to go on shooting until the second weapon takes over
+inline constexpr Field<u16> which_weapon{526};    // which of its two shoots next: 0 as second_waits says, 1 the first, 2 the second
 inline constexpr Field<u16> time_left{532};
+inline constexpr Field<u32> gun_returns{536};     // 1: no one aims its gun, which goes back to where it points at rest
+inline constexpr Field<u32> last_centred{540};    // the step its gunner last pressed the button that does so, pressed twice
+inline constexpr u32 NOT_CENTRED = 0x7FFFFFFF;
+inline constexpr Field<u16> recoil_steps{544};    // how long its gun still shakes from its last shot,
+inline constexpr Fields<s16> recoil{546, 3};      // how far that moves who sits at it,
+inline constexpr Field<u16> recoil_size{554};     // as a length
+inline constexpr Field<u16> half_556{556};
+inline constexpr Field<u32> grounded_steps{560};  // for how many steps it has had a wheel on the ground
 inline constexpr Field<u32> word_564{564};
 inline constexpr Field<u16> gun_angle{566};       // the angle its gun looks at
 inline constexpr Field<u16> front_turned{1048};   // of one with four wheels: how far its front is turned from where it looks
@@ -973,15 +1004,20 @@ inline constexpr Field<u16> seats{124};
 inline constexpr Field<u32> weapon_turns{128};    // not 0: its weapon turns on its mount
 inline constexpr Field<u32> second_weapon_turns{132};
 inline constexpr Field<s16> gunner_seat{136};
+inline constexpr Fields<s16> box{140, 3};         // its shape for collisions: how wide, high and long
 inline constexpr Field<s16> length{144};
+inline constexpr u32 BOX_MIDDLE = 156;            // where the way to the middle of that shape begins, from its place
 inline constexpr Field<s16> shot_sound{192};      // the sound of its gun, -1 none
 inline constexpr Field<s16> engine_sound{256};    // -1 none
 inline constexpr Field<u32> species{296};         // what sort of vehicle it is, 1 to 12: vehicle::TURRET is one
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 inline constexpr Field<s16> speed{312};           // a step
+inline constexpr Field<u16> life{330};
 inline constexpr Field<s16> weapon{374};          // the number of the weapon it comes with; another in it is its second
+inline constexpr Field<s16> second_weapon{376};   // and of that second one; -1 it has none
 inline constexpr Field<u16> ram_force{388};       // how hard it hits what it runs into: the life a unit loses
 inline constexpr Field<u16> most_crates{392};     // how many crates it can carry, 0 none
+inline constexpr Field<u16> friction{394};        // how much of its speed is left after a step on the ground, of 4096
 }
 
 // ------------------------------------------------------------------ a shot
@@ -1143,6 +1179,7 @@ inline constexpr Field<u16> steps_left{190};
 
 // ------------------------------------------------------------------ a sound that is being played
 namespace played_sound {
+inline constexpr Field<u16> which{2};             // each new sound has another number, for its place in the list is used again
 inline constexpr Field<s16> loudness{10};
 }
 
