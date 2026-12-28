@@ -309,6 +309,7 @@ REC_API bool unit_round(CPU* c);
 REC_API bool unit_begin(CPU* c);
 REC_API bool unit_find_bones(CPU* c);
 REC_API bool unit_dying_step(CPU* c);
+REC_API bool unit_turn(CPU* c);
 REC_API bool unit_swollen_step(CPU* c);
 REC_API bool unit_type_from_disc(CPU* c);
 REC_API bool units_colour_tables(CPU* c);

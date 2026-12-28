@@ -46,6 +46,7 @@
     {"ENG", 0x8005E2FCu, "if (ours(OURS_UNITS) && unit_thrown_step(c)) return;"},
     {"ENG", 0x8005E71Cu, "if (ours(OURS_UNITS) && unit_mark_thrown(c)) return;"},
     {"ENG", 0x8005EFA8u, "if (ours(OURS_UNITS) && unit_begin(c)) return;"},
+    {"ENG", 0x8005F4E8u, "if (ours(OURS_UNITS) && unit_turn(c)) return;"},
     {"ENG", 0x80061440u, "if (ours(OURS_UNITS) && unit_die(c)) return;"},
     {"ENG", 0x80061BE8u, "if (ours(OURS_UNITS) && unit_place_load(c)) return;"},
     {"ENG", 0x800620D8u, "if (ours(OURS_UNITS) && unit_hit(c)) return;"},
