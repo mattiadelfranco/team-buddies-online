@@ -159,7 +159,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     and a level's crates give them
 // 48: a custom level's battle holds up to 32 kinds of vehicles and 64 toys, where it left out what was past 8 and 18
 //     (battle_toys.cpp)
-const u16 PROTO = 48; // 4: the frames of a load take no input (netplay_sync);
+// 49: with the extended limits the map has room for 200 crates instead of 45, and the CPU is faster while the battle runs
+const u16 PROTO = 49; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

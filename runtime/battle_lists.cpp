@@ -16,9 +16,13 @@ const Moved RETURNS = {ra(0x8010E70Cu), ra(0x80115F2Cu), UNIT_RETURNS, UNIT_RETU
 // who watches what (ENG 80075084): two heads at most for each thing that is watched, and a link each way
 const Moved HEADS = {ra(0x800B7CBCu), ra(0x800BA254u), LINK_HEADS, LINK_HEAD_COUNT, 8};
 const Moved LINKS = {ra(0x800B7CA4u), ra(0x800B7CD4u), LINK_PLACES, LINK_COUNT, 20};
-// the crates on the map, for the extended limits alone: a full list drops none, so a custom level needs no more by itself
-const Moved CRATES = {ra(0x8011603Cu), ra(0x80113BC0u), CRATE_UNITS, CRATE_COUNT, 240};
-const u32 GAME_CRATES = 45, ONLY_MADE = 5;   // the zones and a bigger crate that breaks leave the last five to what a pad makes
+// The crates on the map, for the extended limits alone: a full list drops no crate, so a custom level is safe with the 45.
+const u32 CRATE_SIZE = 240;
+const Moved CRATES = {ra(0x8011603Cu), ra(0x80113BC0u), CRATE_UNITS, CRATE_COUNT, CRATE_SIZE};
+const u32 GAME_CRATES = 45;
+// The crate zones, and a bigger crate that breaks into small ones, stop five short of a full list. Those places are for what
+// a team makes on its pad: with none left it could make nothing.
+const u32 PLACES_KEPT_FOR_PADS = 5;
 const u32 NPC_LIST = ra(0x8010E6DCu), NPC_SIZE = 904;   // the other placed units, at NPC_UNITS
 const u32 MINDS = ra(0x8010E67Cu);   // what the units' minds have in hand: 960 places the battle takes from the heap
 const u32 MIND_PLACES = 960, MORE_MIND_PLACES = 3840;
@@ -47,11 +51,14 @@ void lay_out(const Moved& m) {
 // The game's places of animals and crates are made when its code is loaded, with their tables of routines; the new ones are
 // copies of the first, which no battle with the longer list uses. A pointer into itself is made to point into the copy.
 void copy_first(const Moved& m) {
-    for (u32 i = 0; i < m.places; i++)
-        for (u32 o = 0; o < m.size; o += 4) {
-            const u32 v = mem_read32(m.game + o), to = m.here + i * m.size;
-            mem_write32(to + o, v - m.game < m.size ? v - m.game + to : v);
+    for (u32 i = 0; i < m.places; i++) {
+        const u32 copy = m.here + i * m.size;
+        for (u32 offset = 0; offset < m.size; offset += 4) {
+            const u32 value = mem_read32(m.game + offset);
+            const bool points_into_itself = value - m.game < m.size;
+            mem_write32(copy + offset, points_into_itself ? value - m.game + copy : value);
         }
+    }
 }
 
 bool in_group(u32 group, u32 unit) {
@@ -84,6 +91,7 @@ u32 animal_places() {
 u32 animals_at() { return at(ANIMALS); }
 u32 animals_now() { return mem_read32(ANIMALS.list); }
 
+// GAME 800E449C, as a battle starts: how many places the list of crates gets
 u32 crate_places() {
     if (!g_battle_more) return GAME_CRATES;
     copy_first(CRATES);
@@ -91,7 +99,7 @@ u32 crate_places() {
 }
 u32 crates_at() { return at(CRATES); }
 u32 crates_most() { return mem_read32(CRATES.list); }
-u32 crates_dropped_most() { return crates_most() - ONLY_MADE; }
+u32 crates_dropped_most() { return crates_most() - PLACES_KEPT_FOR_PADS; }
 
 u32 unit_return_places() {
     if (!more_lists()) return 17;

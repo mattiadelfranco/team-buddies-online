@@ -1,10 +1,10 @@
 // crate_zones.cpp - the crate zones of a custom level with settings of its own ("zones", cdrom.cpp zones_levels) drop
 // their crates as often as the settings say. The game's own code (GAME 800E7C24 runs a zone each tick, 800E798C drops)
 // makes fewer of them, in three ways that the recompiler's patches change here, on those levels only:
-// - a crate that finds no room (`max` waiting, or 40 on the map, 195 with the extended limits) was lost and the next one came an interval later: it
-//   now waits and falls as soon as there is room;
-// - with so many crates on the map the red ones, the more frequent, took nearly every place that came free: a blue one that
-//   waits goes first;
+// - a crate that finds no room (`max` waiting, or 40 on the map, 195 with the extended limits) was lost and the next one
+//   came an interval later: it now waits and falls as soon as there is room;
+// - with so many crates on the map the red ones, the more frequent, took nearly every place that came free: a blue one
+//   that waits goes first;
 // - with an `end`, the crates were at most (end - start) / rate, those at the start among them, and the last five came
 //   slower and slower: only the time stops them now.
 #include "rec.h"
