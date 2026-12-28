@@ -102,11 +102,12 @@ using Colors = std::map<int, WeaponLook>;
 const size_t COLORS = 32, MODELS = 8, MODEL_BYTES = 192 * 1024;
 Colors s_colors, s_level_colors, s_session_colors;   // of the three sets
 bool s_on, s_session_on;                  // there is a set of the settings, of the online session
-// "crates": what the six piles build, each from red crates and with a mega one among them; a toy's place in the game's
-// table, -1 what the map's own crates build
+// "crates": what each pile builds, from red crates and with a mega one among them: the six of the game's pads, then the
+// six that only a pad of 3 x 3 squares has (big_pad.cpp); a toy's place in the game's table, -1 what the map's own build
+const size_t PILES = 6, BIG_PILES = 6;
 struct Crates {
     bool on = false;
-    int toys[6][2] = {};
+    int toys[PILES + BIG_PILES][2] = {};
 };
 Crates s_crates, s_session_crates;
 bool s_crates_picked;                     // the battle to come is played with them
@@ -315,11 +316,13 @@ bool read_toys(const tbmap::Json* list, const NewVehicles& vehicles, const std::
     return true;
 }
 
-// "crates": six pairs, as a level's (docs/TBMAP_FORMAT.md)
+// "crates": six pairs, or twelve with those of the bigger pads, as a level's (docs/TBMAP_FORMAT.md)
 bool read_crates(const tbmap::Json* list, const Toys& toys, Crates& out, std::string& err) {
     if (!list) return true;
-    bool ok = list->kind == tbmap::Json::ARR && list->arr.size() == 6;
-    for (size_t pile = 0; ok && pile < 6; pile++) {
+    const size_t piles = list->kind == tbmap::Json::ARR ? list->arr.size() : 0;
+    bool ok = piles == PILES || piles == PILES + BIG_PILES;
+    for (auto& pair : out.toys) pair[0] = pair[1] = -1;
+    for (size_t pile = 0; ok && pile < piles; pile++) {
         const tbmap::Json& pair = list->arr[pile];
         ok = pair.kind == tbmap::Json::ARR && pair.arr.size() == 2;
         for (size_t mega = 0; ok && mega < 2; mega++) {
@@ -332,7 +335,7 @@ bool read_crates(const tbmap::Json* list, const Toys& toys, Crates& out, std::st
         }
     }
     out.on = ok;
-    if (!ok) err = "\"crates\" must be 6 pairs of toys [red, mega]: the game's, 0 to 179, the set's new ones, or -1 for the map's";
+    if (!ok) err = "\"crates\" must be 6 or 12 pairs of toys [red, mega]: the game's, 0 to 179, the set's new ones, or -1 for the map's";
     return ok;
 }
 
@@ -985,15 +988,15 @@ void weapon_set_sound_load(CPU* c) { c->r[3] = c->r[7] + sounds_of(c->r[5]); }
 // them, and else none of them, the game's own look.
 static int weapon_of_mesh(u32 mesh, int held, const Colors& looks) {
     static const u32 RECORDS = MODEL_RECORDS, KINDS = MODEL_KINDS;
-    const u32 RAM = 0x1FFFFFu, places = (KINDS - RECORDS) / 4, of_weapons = mem_read32(KINDS + KIND_WEAPONS);
+    const u32 places = (KINDS - RECORDS) / 4, of_weapons = mem_read32(KINDS + KIND_WEAPONS);
     u32 best = 0;
-    mesh &= RAM;
+    mesh &= RAM_MASK;
     for (u32 i = 0; i < places; i++)
-        if (const u32 r = mem_read32(RECORDS + 4 * i) & RAM; r && r <= mesh && r > best) best = r;
+        if (const u32 r = mem_read32(RECORDS + 4 * i) & RAM_MASK; r && r <= mesh && r > best) best = r;
     if (!best || !of_weapons) return -1;
     int one = -1, many = 0;
     for (int id = 0; id < WEAPONS; id++)
-        if (const s16 at = (s16)mem_read16(of_weapons + 2 * (u32)id); at >= 0 && (u32)at < places && (mem_read32(RECORDS + 4 * (u32)at) & RAM) == best) {
+        if (const s16 at = (s16)mem_read16(of_weapons + 2 * (u32)id); at >= 0 && (u32)at < places && (mem_read32(RECORDS + 4 * (u32)at) & RAM_MASK) == best) {
             if (id == held) return id;
             one = id;
             many++;
@@ -1009,7 +1012,7 @@ static int weapon_of_mesh(u32 mesh, int held, const Colors& looks) {
             if (ch.word != 11 || ch.value < 0 || ch.value >= SHOTS) continue;
             const int model = model_of(ch.value), shot = model < 0 ? ch.value : model;
             const s16 at = (s16)mem_read16(of_shots + 2 * (u32)shot);
-            if (at > 0 && (u32)at < places && (mem_read32(RECORDS + 4 * (u32)at) & RAM) == best) one = weapon, many++;
+            if (at > 0 && (u32)at < places && (mem_read32(RECORDS + 4 * (u32)at) & RAM_MASK) == best) one = weapon, many++;
         }
     }
     return many == 1 ? one : -1;
@@ -1049,11 +1052,11 @@ void weapon_set_crates_picked(bool picked) { s_crates_picked = picked; }
 // Before anything reads the battle's toys (ENG 800A4858): what each pile builds, when the battle was picked with the
 // set's own recipes. In the list the six piles are at these places, and 7 after those with a mega crate among them.
 void weapon_set_crates() {
-    static const u32 PILE_AT[6] = {0, 1, 2, 5, 6, 10}, MEGA = 7;
+    static const u32 PILE_AT[PILES] = {0, 1, 2, 5, 6, 10}, MEGA = 7;
     const Crates& crates = crates_now();
     const u32 records = mem_read32(TOY_RECORDS), count = mem_read32(TOY_RECORDS - 4);
     if (!crates.on || !s_crates_picked || !records) return;
-    for (u32 pile = 0; pile < 6; pile++)
+    for (u32 pile = 0; pile < (big_pad() ? PILES + BIG_PILES : PILES); pile++)
         for (u32 mega = 0; mega < 2; mega++)
             if (const int toy = crates.toys[pile][mega]; toy >= 0 && (u32)toy < count) {
                 const u32 record = records + (u32)toy * TOY_BYTES;
@@ -1062,7 +1065,7 @@ void weapon_set_crates() {
                     plog("weapons: a pile of the set's builds what no team can start with: it builds the battle's\n");
                     continue;
                 }
-                mem_write32(LIST + 4 * (PILE_AT[pile] + MEGA * mega), record);
+                mem_write32(pile < PILES ? LIST + 4 * (PILE_AT[pile] + MEGA * mega) : BIG_PAD_TOYS + 4 * (pile - (u32)PILES + MEGA * mega), record);
             }
 }
 

@@ -95,7 +95,7 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
-    OURS_BATTLE = 1 << 10
+    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
@@ -583,6 +583,13 @@ REC_API void stop_shooting(CPU* c);
 REC_API void step_weapons(CPU* c);
 REC_API void step_sounds(CPU* c);
 REC_API void sound_of_turning(CPU* c);
+// vehicles_step.cpp
+REC_API u32 step(CPU* c);
+REC_API void blow_up(CPU* c);
+REC_API void set_length_to_one(CPU* c);
+REC_API void smoke(CPU* c);
+REC_API void is_hit(CPU* c);
+REC_API void sound_of_engine(CPU* c);
 }
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
@@ -685,9 +692,32 @@ REC_API u32 pillar_and_line(CPU* c);
 REC_API u32 line_and_box(CPU* c);
 REC_API u32 box_and_box(CPU* c);
 REC_API u32 line_meets_body(CPU* c);
+REC_API void sectors_begin(CPU* c);
+REC_API u32 sector_of_place(CPU* c);
+REC_API u32 sector_nearest(CPU* c);
+REC_API u32 crate_at_place(CPU* c);
+REC_API u32 item_at_place(CPU* c);
+REC_API u32 sector_list_around(CPU* c);
+REC_API void sector_ahead(CPU* c);
+REC_API u32 sector_list_within(CPU* c);
+REC_API u32 scenery_around(CPU* c);
+REC_API void sector_add_line(CPU* c);
+REC_API void sector_add(CPU* c);
+REC_API void sector_remove(CPU* c);
+REC_API u32 sector_count(CPU* c);
+REC_API void thing_change_sector(CPU* c);
+REC_API void thing_change_to_nearest_sector(CPU* c);
 }
 
-// OURS_VIEW: what a view takes in, and how its camera moves
+// OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)
+namespace tutorial {
+REC_API void begin_lesson(CPU* c);
+REC_API u32 ask(CPU* c);
+REC_API void step(CPU* c);
+REC_API void use_pads(CPU* c);
+}
+
+// OURS_VIEW: what a view takes in, how its camera moves, and what its player's pad says
 // its routines (recomp/view.inc, runtime/view_*.cpp):
 namespace view_ours {
 REC_API void set_matrices(CPU* c);
@@ -703,6 +733,10 @@ REC_API u32 ground_height(CPU* c);
 REC_API u32 is_on_map(CPU* c);
 REC_API u32 is_ground_between(CPU* c);
 REC_API u32 is_in_ground(CPU* c);
+REC_API void step_view(CPU* c);
+REC_API void read_controller(CPU* c);
+REC_API void step_motors(CPU* c);
+REC_API u32 keep_to_lesson(CPU* c);
 }
 
 // OURS_RULES: the step of a battle's rules and who has won
@@ -1446,6 +1480,7 @@ const u32 MORE_TOYS = PORT_RAM + 0x75000, BATTLE_LIST = PORT_RAM + 0x75200;   //
 const u32 MORE_BLOCKS = PORT_RAM + 0x75400, MEMORY_BLOCKS = 512;   // the blocks of the game's memory past its list of 150, 16 bytes each
 REC_API u32 battle_toys_more();        // how many places the list has after the game's 18
 REC_API u32 battle_toy(u32 address);        // where a place of the list is, from its address after the game's own ones
+u32 toy_built_by(u32 item);            // the record of the toy that a pile of the kind `item` (from 1) builds in this battle, 0 none
 REC_API void battle_toys_clear();      // the battle's toys were read: none of these yet
 bool battle_toys_add(u32 toy);         // one more place; false: there are 64
 void battle_toys_drop();               // ... and the last one added goes
