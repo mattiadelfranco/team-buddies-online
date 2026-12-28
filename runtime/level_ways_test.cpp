@@ -107,6 +107,7 @@ u32 any_tunnels(RoutineCase& test, u32 around_x, u32 around_z) {
 }
 
 constexpr u32 HALF_SQUARES = 128;
+constexpr u32 OUT_OF_THEIR_WAY = 512;                // in the same record as the tunnels
 
 void any_half_square(RoutineCase& test) {
     const u32 x = test.random(HALF_SQUARES), z = test.random(HALF_SQUARES);
@@ -124,8 +125,15 @@ void any_two_half_squares(RoutineCase& test) {
 void any_tunnel(RoutineCase& test) {
     const u32 some_tunnel = any_tunnels(test, test.random(HALF_SQUARES), test.random(HALF_SQUARES));
     test.argument(0, some_tunnel);
-    const u32 out_of_their_way = 512;                // in the same record
-    test.argument(1, some_tunnel + out_of_their_way);
+    test.argument(1, some_tunnel + OUT_OF_THEIR_WAY);
+}
+
+void any_place_and_tunnels(RoutineCase& test) {
+    const u32 tunnels = any_tunnels(test, test.random(HALF_SQUARES), test.random(HALF_SQUARES));
+    if (test.skipped()) return;
+    const u32 place = tunnels + OUT_OF_THEIR_WAY;
+    test.argument(0, place);
+    set_place(test, place, anywhere(test), anywhere(test));
 }
 
 const RoutineTests tests(OURS_RULES, {
@@ -140,6 +148,7 @@ const RoutineTests tests(OURS_RULES, {
     {"level_tunnel_between", ra(0x80082C28u), ANSWERS, any_two_half_squares},
     {"level_tunnel_mouth", ra(0x80082FB8u), NO_ANSWER, any_tunnel},
     {"level_tunnel_middle", ra(0x800830C4u), NO_ANSWER, any_tunnel},
+    {"level_tunnel_nearest", ra(0x80083100u), ANSWERS, any_place_and_tunnels},
 });
 
 }

@@ -1395,7 +1395,7 @@ REC_API void mode_turn_objects(CPU* c);
 REC_API void mode_endings(CPU* c);
 REC_API void mode_ending(CPU* c);
 REC_API void match_turn(CPU* c);                     // match_turn.cpp: what the rules run in
-REC_API void level_outlines_read(CPU* c);            // level_ways.cpp, and those up to level_tunnel_middle
+REC_API void level_outlines_read(CPU* c);            // level_ways.cpp, and those up to level_tunnel_nearest
 REC_API void level_rounds_read(CPU* c);
 REC_API void level_lands_read(CPU* c);
 REC_API u32 level_round_numbered(CPU* c);
@@ -1406,6 +1406,7 @@ REC_API u32 level_tunnel_at(CPU* c);
 REC_API u32 level_tunnel_between(CPU* c);
 REC_API void level_tunnel_mouth(CPU* c);
 REC_API void level_tunnel_middle(CPU* c);
+REC_API u32 level_tunnel_nearest(CPU* c);
 REC_API void level_common_read(CPU* c);              // level_start.cpp, and the next three
 REC_API void level_minds_read(CPU* c);
 REC_API void level_powerups_read(CPU* c);
