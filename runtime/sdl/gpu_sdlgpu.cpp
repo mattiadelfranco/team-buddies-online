@@ -12,7 +12,8 @@
 namespace {
 
 enum Prog { P_MAIN, P_SAMPLE, P_UPLOAD, P_FILL, P_COPY, P_DOWN, P_GLYPH, P_FXAA, P_COPY_FULL, P_BAKE, P_GROUND, P_GROUND_SAMPLE,
-            P_MODEL, P_MODEL_SAMPLE, P_BODY, P_BODY_SAMPLE, P_SOLID, P_SOLID_SAMPLE, P_COUNT }; // the last eight: as HdCard::How; pipe() has five bits for them
+            P_MODEL, P_MODEL_SAMPLE, P_BODY, P_BODY_SAMPLE, P_SOLID, P_SOLID_SAMPLE, // from P_GROUND: as HdCard::How
+            P_DEEP_GROUND, P_DEEP_MODEL, P_DEEP_BODY, P_DEEP_SOLID, P_DEEP_WHOLE, P_COUNT }; // pipe() has five bits for them
 static_assert(P_COUNT <= 32, "pipe()'s key");
 struct ProgDesc { const char* vs; const char* ps; SDL_GPUPrimitiveType prim; bool vertices; };
 const ProgDesc k_progs[P_COUNT] = {
@@ -34,7 +35,17 @@ const ProgDesc k_progs[P_COUNT] = {
     {"vs_body", "ps_sample", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true},
     {"vs_solid", "ps_main", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true},  // things of flat faces from the card's memory (hd_kept.h)
     {"vs_solid", "ps_sample", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true},
+    {"vs_ground", "ps_fill", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true}, // the same into the depth buffer alone
+    {"vs_model", "ps_fill", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true},
+    {"vs_body", "ps_fill", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true},
+    {"vs_solid", "ps_fill", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true},
+    {"vs_ground_deep", "ps_fill", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true}, // the ground's triangles, not their shapes
 };
+// what a pass and its pipelines do with the depth buffer: there is none; what is drawn is hidden by what is nearer; or it is
+// drawn into that buffer alone
+enum Deep { NO_DEPTH, DEPTH_TEST, DEPTH_ONLY };
+// the ground counts as this much farther away: feet, wheels and marks lie on it, some of them a little in it
+const float GROUND_BACK = 0.98f;
 const int SLOTS = 8;                     // gpu.hlsl's texture slots: every one a shader declares must be bound
 const Uint32 RING = 8u << 20;            // bytes in each upload ring
 const int VB_CHUNK = (1 << 17) / 6 * 6;  // vertices per draw: whole triangles (and rectangles)
@@ -94,6 +105,14 @@ struct SdlGpuRenderer : HwRenderer {
     std::map<u32, Solid> card_solids;    // by HdSolid::id
     SDL_GPUBuffer* order_buf = nullptr;  // card.order, following its ring like vbuf
     Ring order_ring;
+    // The depth buffer of the HD look, as large and with as many samples as the target it goes with: [0] rt's, [1] irt's. Things
+    // are drawn in the game's order as before, but each only where nothing nearer is; what is one thing (GpuDrawState::hd_thing)
+    // goes into the buffer when all of it is drawn, so its own faces and the layers painted on them cover one another as before.
+    // TB_HD_DEPTH=0 (test aid): none, everything is drawn over what is there.
+    SDL_GPUTexture* depth[2] = {};
+    bool depth_new[2] = {};              // to be emptied by the next pass
+    bool depth_tried = false;            // for rt: not again at every view when there is none
+    SDL_GPUTextureFormat depth_fmt = SDL_GPU_TEXTUREFORMAT_INVALID;
 
     explicit SdlGpuRenderer(u16* v) : HwRenderer(v), dev(sdl_gpu()) {
         for (const ProgDesc& p : k_progs)
@@ -137,7 +156,7 @@ struct SdlGpuRenderer : HwRenderer {
     ~SdlGpuRenderer() override {
         for (auto& p : pipes) if (p.second) SDL_ReleaseGPUGraphicsPipeline(dev, p.second);
         for (auto& s : shaders) if (s.second) SDL_ReleaseGPUShader(dev, s.second);
-        for (SDL_GPUTexture* t : {rt, copy, up, down_rt, dummy, icon, glyph_tex, glyph_src, post, irt, irt_res, xc_tex, back_tex})
+        for (SDL_GPUTexture* t : {rt, copy, up, down_rt, dummy, icon, glyph_tex, glyph_src, post, irt, irt_res, xc_tex, back_tex, depth[0], depth[1]})
             if (t) SDL_ReleaseGPUTexture(dev, t);
         for (u32 k = 0; k < HdCard::PAGES; k++) for (SDL_GPUBuffer* b : {card_points[k], card_corners[k]}) if (b) SDL_ReleaseGPUBuffer(dev, b);
         for (const auto& b : card_bodies) for (SDL_GPUBuffer* x : {b.second.points, b.second.corners}) if (x) SDL_ReleaseGPUBuffer(dev, x);
@@ -165,8 +184,8 @@ struct SdlGpuRenderer : HwRenderer {
     static void release(SDL_GPUDevice* d, SDL_GPUTexture*& t) { if (t) SDL_ReleaseGPUTexture(d, t); t = nullptr; }
 
     static constexpr int VEIL = BLEND_TIMES + 2; // pipe()'s blend: half of both (veil_mix)
-    SDL_GPUGraphicsPipeline* pipe(int prog, int blend, SDL_GPUTextureFormat fmt, int ms) {
-        const u32 key = (u32)prog | (u32)blend << 5 | (u32)fmt << 9 | (u32)ms << 24;
+    SDL_GPUGraphicsPipeline* pipe(int prog, int blend, SDL_GPUTextureFormat fmt, int ms, Deep deep = NO_DEPTH) {
+        const u32 key = (u32)prog | (u32)blend << 5 | (u32)fmt << 9 | (u32)ms << 24 | (u32)deep << 28;
         auto it = pipes.find(key);
         if (it != pipes.end()) return it->second;
         const ProgDesc& p = k_progs[prog];
@@ -182,6 +201,7 @@ struct SdlGpuRenderer : HwRenderer {
             ct.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
             ct.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
         }
+        if (deep == DEPTH_ONLY) ct.blend_state.enable_color_write_mask = true; // color_write_mask: 0
         const SDL_GPUVertexBufferDescription vbd = {0, sizeof(HwVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
         const SDL_GPUVertexAttribute va[] = {
             {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 0},       // POSITION
@@ -202,6 +222,8 @@ struct SdlGpuRenderer : HwRenderer {
             {5, 1, f3, 36}, {6, 1, f3, 48}, {7, 1, f3, 60},      // BURNT
             {8, 1, SDL_GPU_VERTEXELEMENTFORMAT_UINT2, 72},       // HOW
         };
+        const SDL_GPUVertexBufferDescription tbd = {0, sizeof(HdCard::Tri), SDL_GPU_VERTEXINPUTRATE_INSTANCE, 0};
+        const SDL_GPUVertexAttribute ta[] = {{0, 0, f3, 0}, {1, 0, f3, 12}, {2, 0, f3, 24}}; // CORNER
         const SDL_GPUVertexBufferDescription mbd = {0, sizeof(HdVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0}, bbd = {0, sizeof(HdBodyPoint), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
         const SDL_GPUVertexAttribute ma[] = {{0, 0, f3, 0}, {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, 12}}; // POSITION, COLOR
         const SDL_GPUVertexAttribute ba[] = {
@@ -219,13 +241,17 @@ struct SdlGpuRenderer : HwRenderer {
             pi.vertex_input_state.vertex_attributes = va;
             pi.vertex_input_state.num_vertex_attributes = 7;
         }
-        if (prog == P_GROUND || prog == P_GROUND_SAMPLE) {
+        if (prog == P_DEEP_WHOLE) {
+            pi.vertex_input_state.vertex_buffer_descriptions = &tbd;
+            pi.vertex_input_state.vertex_attributes = ta;
+            pi.vertex_input_state.num_vertex_attributes = 3;
+        } else if (prog == P_GROUND || prog == P_GROUND_SAMPLE || prog == P_DEEP_GROUND) {
             pi.vertex_input_state.vertex_buffer_descriptions = gbd;
             pi.vertex_input_state.num_vertex_buffers = 2;
             pi.vertex_input_state.vertex_attributes = ga;
             pi.vertex_input_state.num_vertex_attributes = 9;
         } else if (prog >= P_MODEL) {
-            const bool body = prog >= P_BODY;
+            const bool body = prog >= P_BODY && prog != P_DEEP_MODEL;
             pi.vertex_input_state.vertex_buffer_descriptions = body ? &bbd : &mbd;
             pi.vertex_input_state.vertex_attributes = body ? ba : ma;
             pi.vertex_input_state.num_vertex_attributes = body ? 4 : 2;
@@ -236,6 +262,13 @@ struct SdlGpuRenderer : HwRenderer {
         pi.multisample_state.sample_count = sample_count(ms);
         pi.target_info.color_target_descriptions = &ct;
         pi.target_info.num_color_targets = 1;
+        if (deep) {
+            pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL; // nearer is more (gpu.hlsl's DEEP)
+            pi.depth_stencil_state.enable_depth_test = true;
+            pi.depth_stencil_state.enable_depth_write = deep == DEPTH_ONLY;
+            pi.target_info.depth_stencil_format = depth_fmt;
+            pi.target_info.has_depth_stencil_target = true;
+        }
         SDL_GPUGraphicsPipeline* g = SDL_CreateGPUGraphicsPipeline(dev, &pi);
         if (!g) plog("gpu: pipeline %s + %s, %d samples: %s\n", p.vs, p.ps, ms, SDL_GetError());
         pipes[key] = g; // a failure too: not tried again at every draw
@@ -248,6 +281,22 @@ struct SdlGpuRenderer : HwRenderer {
         ct.load_op = load;
         ct.store_op = SDL_GPU_STOREOP_STORE;
         return SDL_BeginGPURenderPass(sdl_cmd(), &ct, 1, nullptr);
+    }
+
+    // into target() with its depth buffer
+    SDL_GPURenderPass* begin_deep() {
+        SDL_GPUColorTargetInfo ct = {};
+        ct.texture = target();
+        ct.load_op = SDL_GPU_LOADOP_LOAD;
+        ct.store_op = SDL_GPU_STOREOP_STORE;
+        SDL_GPUDepthStencilTargetInfo dt = {};
+        dt.texture = depth[redirect]; // clear_depth: 0, as far as can be
+        dt.load_op = depth_new[redirect] ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
+        dt.store_op = SDL_GPU_STOREOP_STORE;
+        dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+        dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+        depth_new[redirect] = false;
+        return SDL_BeginGPURenderPass(sdl_cmd(), &ct, 1, &dt);
     }
 
     void clear(SDL_GPUTexture* t) {
@@ -318,21 +367,55 @@ struct SdlGpuRenderer : HwRenderer {
     SDL_GPUTexture* target() const { return redirect ? irt : rt; }
     void target_size(int& w, int& h) const { w = redirect ? irt_w : 1024 * S; h = redirect ? irt_h : 512 * S; }
 
-    // into rt (or irt): native VRAM coordinates through the shifted viewport, the scissor in target pixels
-    bool target_view(SDL_GPURenderPass* rp, int x0, int y0, int x1, int y1) {
+    // into rt (or irt): native VRAM coordinates through the shifted viewport, the scissor in target pixels. from, to: what of
+    // the depth buffer's range is used
+    bool target_view(SDL_GPURenderPass* rp, int x0, int y0, int x1, int y1, float from = 0, float to = 1) {
         int tw, th;
         target_size(tw, th);
         SDL_Rect sc;
         if (!clip(x0, y0, x1, y1, tw, th, sc)) return false;
-        const SDL_GPUViewport vp = {(float)-tox, (float)-toy, 1024.0f * S, 512.0f * S, 0, 1};
+        const SDL_GPUViewport vp = {(float)-tox, (float)-toy, 1024.0f * S, 512.0f * S, from, to};
         SDL_SetGPUViewport(rp, &vp);
         SDL_SetGPUScissor(rp, &sc);
         return true;
     }
 
+    // ------------------------------------------------------------ the HD look's depth buffer
+    static float deep_from(HdDeep d) { return d ? 0.f : 1.f; }  // DEEP_OFF: before everything
+    // ... a little less while it is tested: its own squares and what is painted on them never hide one another
+    static float deep_to(HdDeep d, int thing, Deep how) { return !d || thing != DEEP_GROUND ? 1.f : how == DEPTH_ONLY ? GROUND_BACK : GROUND_BACK * 1.003f; }
+
+    bool depth_wanted() { // and this card can: sets depth_fmt
+        static const bool on = [] { const char* e = getenv("TB_HD_DEPTH"); return !e || *e != '0'; }();
+        if (!on || !settings_hd(g_settings)) return false;
+        depth_fmt = SDL_GPU_TEXTUREFORMAT_INVALID;
+        for (SDL_GPUTextureFormat f : {SDL_GPU_TEXTUREFORMAT_D32_FLOAT, SDL_GPU_TEXTUREFORMAT_D24_UNORM})
+            if (!depth_fmt && SDL_GPUTextureSupportsFormat(dev, f, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET) &&
+                SDL_GPUTextureSupportsSampleCount(dev, f, sample_count(MS))) depth_fmt = f;
+        return depth_fmt != SDL_GPU_TEXTUREFORMAT_INVALID;
+    }
+
+    bool hd_view() override {
+        flush();
+        SDL_GPUTexture*& t = depth[redirect];
+        if (!t) {
+            if (!redirect && depth_tried) return false;
+            if (!redirect) depth_tried = true;
+            int w, h;
+            target_size(w, h);
+            if (!depth_wanted() || !(t = make_texture(w, h, depth_fmt, MS, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET))) {
+                log_once("gpu depth", "hardware renderer: no depth buffer for the HD look\n");
+                return false;
+            }
+        }
+        depth_new[redirect] = true;
+        return true;
+    }
+
     // ------------------------------------------------------------ targets
     void create_targets(int scale, int samples) override {
-        release(dev, rt); release(dev, copy); release(dev, irt); release(dev, irt_res);
+        release(dev, rt); release(dev, copy); release(dev, irt); release(dev, irt_res); release(dev, depth[0]); release(dev, depth[1]);
+        depth_tried = false;
         irt_w = irt_h = irt_ms = 0;
         S = want_s = scale;
         want_ms = samples;
@@ -345,7 +428,8 @@ struct SdlGpuRenderer : HwRenderer {
         // screen, other programs): fewer samples first, then a lower resolution. TB_GPU_BUDGET_MB: what a small card gets
         const char* forced = getenv("TB_GPU_BUDGET_MB");
         const double budget = forced && atoi(forced) > 0 ? atoi(forced) * 1048576.0 : sdl_vram_budget(), most = budget * 0.4;
-        auto bytes = [&] { return 1024.0 * S * 512.0 * S * 4 * (MS + 1) * 2; }; // rt and copy, twice: irt later
+        // rt, copy and the HD look's depth buffer, and later the same for irt, a picture of 640 x 256
+        auto bytes = [&] { return 1024.0 * S * 512.0 * S * 4 * (MS + 1 + (depth_wanted() ? MS : 0)) * 1.3125; };
         if (budget > 0) {
             while (MS > 1 && bytes() > most) MS /= 2;
             while (S > 1 && bytes() > most) S--;
@@ -383,6 +467,11 @@ struct SdlGpuRenderer : HwRenderer {
             for (int b = 0; b < blends; b++) pipe(P_MODEL + per_sample, b, RGBA8, MS);
             pipe(P_COPY, VEIL, RGBA8, MS);
             for (int p : {P_GROUND, P_BODY, P_SOLID}) pipe(p + per_sample, 0, RGBA8, MS);
+            if (depth_wanted()) {
+                for (int b = 0; b < blends; b++) for (int p : {main, P_MODEL + per_sample}) pipe(p, b, RGBA8, MS, DEPTH_TEST);
+                for (int p : {P_GROUND, P_BODY, P_SOLID}) pipe(p + per_sample, 0, RGBA8, MS, DEPTH_TEST);
+                for (int p : {(int)P_MAIN, (int)P_DEEP_GROUND, (int)P_DEEP_MODEL, (int)P_DEEP_BODY, (int)P_DEEP_SOLID, (int)P_DEEP_WHOLE}) pipe(p, 0, RGBA8, MS, DEPTH_ONLY);
+            }
         }
         pipe(P_GLYPH, 0, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, 1);
         if (settings_aa(g_settings) == AA_FXAA) pipe(P_FXAA, 0, RGBA8, 1);
@@ -573,12 +662,12 @@ struct SdlGpuRenderer : HwRenderer {
 
     // ------------------------------------------------------------ batching
     bool joins() const override { return true; } // a pass of its own for every change of blending costs more than what it draws
-    void draw_run(SDL_GPURenderPass* rp, int prog, const Run& run, Uint32 off, Uint32 from, Uint32 n) {
-        if (!target_view(rp, run.scissor.x0, run.scissor.y0, run.scissor.x1, run.scissor.y1)) return;
+    void draw_run(SDL_GPURenderPass* rp, int prog, const Run& run, Uint32 off, Uint32 from, Uint32 n, Deep deep) {
+        if (!target_view(rp, run.scissor.x0, run.scissor.y0, run.scissor.x1, run.scissor.y1, deep_from(run.deep), deep_to(run.deep, run.thing, deep))) return;
         batch_mode = run.mode; batch_over = run.over; // blend_source(), blend_target()
-        SDL_GPUGraphicsPipeline* opaque = run.kind != 1 ? pipe(prog, 0, RGBA8, MS) : nullptr;
-        SDL_GPUGraphicsPipeline* blend = run.kind != 0 ? pipe(prog, 1 + run.mode, RGBA8, MS) : nullptr;
-        if ((run.kind != 1 && !opaque) || (run.kind != 0 && !blend)) return;
+        SDL_GPUGraphicsPipeline* opaque = run.kind != 1 ? pipe(deep == DEPTH_ONLY ? P_MAIN : prog, 0, RGBA8, MS, deep) : nullptr;
+        SDL_GPUGraphicsPipeline* blend = run.kind != 0 && deep != DEPTH_ONLY ? pipe(prog, 1 + run.mode, RGBA8, MS, deep) : nullptr;
+        if (deep == DEPTH_ONLY ? !opaque : (run.kind != 1 && !opaque) || (run.kind != 0 && !blend)) return;
         const SDL_GPUBufferBinding vb = {vbuf, off};
         SDL_BindGPUVertexBuffers(rp, 0, &vb, 1);
         auto draw = [&](SDL_GPUGraphicsPipeline* p, int pass, float source) {
@@ -591,7 +680,8 @@ struct SdlGpuRenderer : HwRenderer {
             push(make_cb(pass, source));
             SDL_DrawGPUPrimitives(rp, n, 1, from, 0);
         };
-        if (run.kind == 0) draw(opaque, 0, 1.0f);
+        if (deep == DEPTH_ONLY) draw(opaque, run.kind == 2, 1.0f); // of a see-through picture what is not
+        else if (run.kind == 0) draw(opaque, 0, 1.0f);
         else if (run.kind == 1) draw(blend, 0, blend_source());
         else { draw(opaque, 1, 1.0f); draw(blend, 2, blend_source()); }
     }
@@ -732,16 +822,18 @@ struct SdlGpuRenderer : HwRenderer {
         return at;
     }
 
-    // what of the card's own comes before vertex `until` of the batch
-    void card_draw(SDL_GPURenderPass* rp, bool per_sample, const Sent& sent, size_t& next, size_t until) {
+    // some of what the card has of its own
+    void card_draw(SDL_GPURenderPass* rp, bool per_sample, const Sent& sent, size_t next, size_t until, Deep deep) {
         const HdCard::Draw* was = nullptr;
         bool seen = false, can = false;
-        for (; next < card.draws.size() && card.draws[next].before <= until; next++) {
+        for (; next < until; next++) {
             const HdCard::Draw& d = card.draws[next];
-            const bool other = !was || was->how != d.how;
+            if (deep == DEPTH_ONLY && (d.deep != DEEP_SOLID || d.kind)) continue;
+            const bool other = !was || was->how != d.how || was->whole != d.whole;
             if (other || was->picture != d.picture || was->kind != d.kind || (d.kind && (was->mode != d.mode || was->over != d.over))) {
                 static const int PROG[] = {P_GROUND, P_MODEL, P_BODY, P_SOLID};
-                SDL_GPUGraphicsPipeline* p = pipe(PROG[d.how] + per_sample, d.kind ? 1 + d.mode : 0, RGBA8, MS);
+                const int prog = deep != DEPTH_ONLY ? PROG[d.how] + per_sample : d.whole ? P_DEEP_WHOLE : P_DEEP_GROUND + d.how;
+                SDL_GPUGraphicsPipeline* p = pipe(prog, d.kind ? 1 + d.mode : 0, RGBA8, MS, deep);
                 can = p && (d.how != HdCard::GROUND || sent.tris != ~0u) && (d.how != HdCard::MODEL || sent.models != ~0u);
                 if (can) {
                     SDL_BindGPUGraphicsPipeline(rp, p);
@@ -754,14 +846,24 @@ struct SdlGpuRenderer : HwRenderer {
                     if (d.how == HdCard::GROUND || d.how == HdCard::MODEL) {
                         const bool ground = d.how == HdCard::GROUND;
                         const SDL_GPUBufferBinding vb = {ground ? card_tris : model_buf, ground ? sent.tris : sent.models};
-                        SDL_BindGPUVertexBuffers(rp, ground ? 1 : 0, &vb, 1);
+                        SDL_BindGPUVertexBuffers(rp, ground && prog != P_DEEP_WHOLE ? 1 : 0, &vb, 1);
                     }
                 }
             }
             const HdCard::Draw* const like = other || was->picture != d.picture || was->kind != d.kind || was->mode != d.mode || was->over != d.over ? nullptr : was; // push() took the place of its constants
-            if (!was || was->x0 != d.x0 || was->y0 != d.y0 || was->x1 != d.x1 || was->y1 != d.y1) seen = target_view(rp, d.x0, d.y0, d.x1, d.y1);
+            if (!was || was->x0 != d.x0 || was->y0 != d.y0 || was->x1 != d.x1 || was->y1 != d.y1 || was->deep != d.deep || was->thing != d.thing)
+                seen = target_view(rp, d.x0, d.y0, d.x1, d.y1, deep_from(d.deep), deep_to(d.deep, d.thing, deep));
             was = &d;
             if (!can) continue;
+            if (deep == DEPTH_ONLY && d.whole) { // the triangles that follow one another at once
+                const auto next_to = [&](const HdCard::Draw& e, u32 k) {
+                    return e.how == d.how && e.whole && e.deep == d.deep && e.thing == d.thing && e.first == d.first + k && e.x0 == d.x0 && e.y0 == d.y0 && e.x1 == d.x1 && e.y1 == d.y1;
+                };
+                u32 k = 1;
+                while (next + 1 < until && next_to(card.draws[next + 1], k)) { next++; k++; }
+                if (seen) SDL_DrawGPUPrimitives(rp, 3, k, 0, d.first);
+                continue;
+            }
             if (d.how == HdCard::GROUND) {
                 if (!like || like->net != d.net) {
                     const HdCard::Shared s = HdCard::shared(d.net);
@@ -799,6 +901,42 @@ struct SdlGpuRenderer : HwRenderer {
         }
     }
 
+    // The batch in its order: vertices of a run, or some of the card's own
+    struct Op { bool card; size_t at; Uint32 from, n; HdDeep deep; int thing; };
+    std::vector<Op> ops;
+    size_t card_ops(size_t next, size_t until) { // what of the card's own comes before that vertex of the batch
+        for (; next < card.draws.size() && card.draws[next].before <= until; next++) {
+            const HdCard::Draw& d = card.draws[next];
+            if (!ops.empty() && ops.back().card && ops.back().deep == d.deep && ops.back().thing == d.thing) ops.back().n++;
+            else ops.push_back({true, next, 0, 1, d.deep, d.thing});
+        }
+        return next;
+    }
+    void draw_ops(SDL_GPURenderPass* rp, int prog, const Sent& sent, Uint32 off, bool deep) {
+        auto draw = [&](size_t i, size_t end, Deep how) {
+            for (; i < end; i++) {
+                const Op& o = ops[i];
+                if (o.card) {
+                    size_t n = o.n;
+                    while (i + 1 < end && ops[i + 1].card && ops[i + 1].at == o.at + n) n += ops[++i].n; // they follow one another
+                    card_draw(rp, prog == P_SAMPLE, sent, o.at, o.at + n, how);
+                } else if (how != DEPTH_ONLY || (o.deep == DEEP_SOLID && runs[o.at].kind != 1)) draw_run(rp, prog, runs[o.at], off, o.from, o.n, how);
+            }
+        };
+        if (!deep) draw(0, ops.size(), NO_DEPTH);
+        else for (size_t i = 0, end; i < ops.size(); i = end) { // one thing, then its distance
+            if (ops[i].thing >= DEEP_BUDDY) { // the game has other things between its parts: all of them where the first is
+                const int who = ops[i].thing;
+                std::stable_partition(ops.begin() + (std::ptrdiff_t)i, ops.end(), [&](const Op& o) { return o.thing == who; });
+            }
+            bool solid = false;
+            for (end = i; end < ops.size() && ops[end].thing == ops[i].thing; end++) solid = solid || ops[end].deep == DEEP_SOLID;
+            draw(i, end, DEPTH_TEST);
+            if (solid) draw(i, end, DEPTH_ONLY);
+        }
+        ops.clear();
+    }
+
     void flush() override {
         hd_wait(); // the ground's shapes still being worked out
         if (!xc_bakes.empty()) bake_cells();
@@ -806,8 +944,13 @@ struct SdlGpuRenderer : HwRenderer {
         if (glyph_mips && glyph_ok) { SDL_GenerateMipmapsForGPUTexture(sdl_cmd(), glyph_tex); glyph_mips = false; }
         // SSAA shades every sample (a GPU without sample-rate shading gets MSAA instead)
         const int prog = MS > 1 && aa_per_sample(settings_aa(g_settings)) && pipe(P_SAMPLE, 0, RGBA8, MS) ? P_SAMPLE : P_MAIN;
-        if (batch.size() > run_from) runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor});
+        if (batch.size() > run_from) runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor, batch_deep, batch_thing});
         const Sent sent = card_send();
+        bool deep = false;
+        if (depth[redirect]) {
+            for (const Run& r : runs) deep = deep || r.deep;
+            for (const HdCard::Draw& d : card.draws) deep = deep || d.deep;
+        }
         size_t ground = 0;
         timing_batch(runs.size() + card.draws.size(), batch.size() + card.models.size());
         for (size_t done = 0, first = 0; done < batch.size();) {
@@ -821,23 +964,26 @@ struct SdlGpuRenderer : HwRenderer {
             SDL_UploadToGPUBuffer(cp, &src, &dst, cycled);
             SDL_EndGPUCopyPass(cp);
             done += n;
-            SDL_GPURenderPass* rp = begin(target());
+            SDL_GPURenderPass* rp = deep ? begin_deep() : begin(target());
             if (!rp) continue;
             for (size_t r = first; r < runs.size() && runs[r].from < done; r++) {
                 const size_t end = r + 1 < runs.size() ? runs[r + 1].from : batch.size(), a = std::max(start, runs[r].from), b = std::min(done, end);
                 if (end <= done) first = r + 1;
                 for (size_t c = a; c < b;) { // the ground lies between them, as the game has ordered it
-                    card_draw(rp, prog == P_SAMPLE, sent, ground, c);
+                    ground = card_ops(ground, c);
                     const size_t e = ground < card.draws.size() ? std::min(b, card.draws[ground].before) : b;
-                    draw_run(rp, prog, runs[r], off, (Uint32)(c - start), (Uint32)(e - c));
+                    ops.push_back({false, r, (Uint32)(c - start), (Uint32)(e - c), runs[r].deep, runs[r].thing});
                     c = e;
                 }
             }
+            if (done == batch.size()) ground = card_ops(ground, done); // and what comes after them, a buddy's other parts perhaps
+            draw_ops(rp, prog, sent, off, deep);
             SDL_EndGPURenderPass(rp);
         }
         if (ground < card.draws.size())
-            if (SDL_GPURenderPass* rp = begin(target())) {
-                card_draw(rp, prog == P_SAMPLE, sent, ground, batch.size());
+            if (SDL_GPURenderPass* rp = deep ? begin_deep() : begin(target())) {
+                card_ops(ground, batch.size());
+                draw_ops(rp, prog, sent, 0, deep);
                 SDL_EndGPURenderPass(rp);
             }
         card.sent();
@@ -951,7 +1097,7 @@ struct SdlGpuRenderer : HwRenderer {
         int w = std::min(d.w, 1024 - d.x) * S, h = std::min(d.h, 512 - d.y) * S;
         if (w <= 0 || h <= 0) return false;
         if (w != irt_w || h != irt_h || MS != irt_ms) {
-            release(dev, irt); release(dev, irt_res);
+            release(dev, irt); release(dev, irt_res); release(dev, depth[1]);
             irt_w = irt_h = irt_ms = 0;
             irt = make_texture(w, h, RGBA8, MS, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | (MS == 1 ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0));
             if (!irt) return false;
