@@ -62,3 +62,10 @@ const std::vector<struct NewVehicle>* weapon_set_vehicles();
 // The picture the battle's set has for a toy of the game's table ("icon_png"): side x side pixels, RGBA with the
 // colours times the alpha, r in the low byte; null: none, the port's drawing or the game's picture.
 const u32* weapon_set_toy_picture(int toy, int& side);
+
+// The type of a weapon or of a shot is made from its record by the rewrite (types_rows.cpp) or by the game (rec.h, the
+// hooks): the record to make it from, and a weapon's marks (weapon_type::flags), as the battle's set has them.
+u32 weapon_set_weapon_row(u32 number, u32 row);
+u16 weapon_set_marks(u32 number, u16 marks);
+struct ShotRow { u32 row, kind; };                // the addresses of its record and of the word with its class
+ShotRow weapon_set_shot_row(u32 number, const ShotRow& of_disc);
