@@ -138,25 +138,17 @@ static int player_of(u32 team) {
     return online_team_player((int)place_of_team(team | 0x80000000u), players);
 }
 
-void hd_buddy_unit(u32 u) {
-    s_unit = HdBuddy();
-    s_ridden = 0;
-    if (!hd_buddies() || !u) return;
-    // who is in a vehicle has its address, and it has theirs: at the wheel, at the gun and on its other seats
-    auto a_unit = [](u32 a) { return UNITS.begins_at(a); };
-    auto seated = [](u32 vehicle, u32 unit) { for (u32 k = 436; k <= 452; k += 4) if (((mem_read32(vehicle + k) ^ unit) & 0x1FFFFFFF) == 0) return true; return false; };
-    if (a_unit(u)) {
-        if (const u32 in = unit::vehicle(u) | 0x80000000u; hd_in_ram(in) && seated(in, u)) s_ridden = in;
-    } else for (u32 k = 436; k <= 452; k += 4) if (const u32 rider = mem_read32(u + k) | 0x80000000u; a_unit(rider) && ((unit::vehicle(rider) ^ u) & 0x1FFFFFFF) == 0) { s_ridden = u | 0x80000000u; u = rider; break; } // a robot draws them as a part of it
+HdBuddy hd_buddy_of(u32 u) {
+    HdBuddy b;
     // the maps' and missions' characters are in tables of their own, whose records begin as these do; other objects have no such pointers, or none of the parts
     const bool ours = UNITS.holds(u);
-    if (ours && !UNITS.begins_at(u)) return;
+    if (ours && !UNITS.begins_at(u)) return b;
     auto known = [ours](u32 a) { return ours ? a != 0 : hd_in_ram(a); };
     const u32 kind_at = mem_read32(u + 284), its_team = unit::team(u);
-    if (!known(kind_at) || !known(its_team)) return;
+    if (!known(kind_at) || !known(its_team)) return b;
     const u32 kind = mem_read32(kind_at), team = team::colour(its_team), marks = mem_read32(u + 200), state = mem_read32(u + 264);
     int look = look_of(kind);
-    if (look < 0 || team > 9) return;
+    if (look < 0 || team > 9) return b;
     const u64 now = g_dbg_frames;
     const int full = (s16)mem_read16(u + 176), health = full - (s16)mem_read16(u + 178);
     Mind& m = s_minds[u];
@@ -201,7 +193,6 @@ void hd_buddy_unit(u32 u) {
     for (int i = 0; i < 3; i++) m.lean[i] += (to[i] - m.lean[i]) * k;
     m.seen = now;
 
-    HdBuddy& b = s_unit;
     b.unit = u; b.group = ++s_groups;
     b.look = (u8)look; b.team = (u8)team;
     b.pack = (u8)buddy_pack_of(ours ? player_of(its_team) : -1);
@@ -214,6 +205,20 @@ void hd_buddy_unit(u32 u) {
     for (int i = 0; i < 3; i++) b.lean[i] = m.lean[i];
     static const bool tell = getenv("TB_HD_DUMP") != nullptr;
     if (tell && (fresh || m.since == now)) plog("buddy %d kind %u team %u mood %d at %llu health %d/%d idle %d speed %.1f\n", (int)UNITS.place_of(u), kind, team, m.mood, (unsigned long long)now, health, full, (int)(now - m.busy), m.speed);
+    return b;
+}
+
+void hd_buddy_unit(u32 u) {
+    s_unit = HdBuddy();
+    s_ridden = 0;
+    if (!hd_buddies() || !u) return;
+    // who is in a vehicle has its address, and it has theirs: at the wheel, at the gun and on its other seats
+    auto a_unit = [](u32 a) { return UNITS.begins_at(a); };
+    auto seated = [](u32 vehicle, u32 unit) { for (u32 k = 436; k <= 452; k += 4) if (((mem_read32(vehicle + k) ^ unit) & 0x1FFFFFFF) == 0) return true; return false; };
+    if (a_unit(u)) {
+        if (const u32 in = unit::vehicle(u) | 0x80000000u; hd_in_ram(in) && seated(in, u)) s_ridden = in;
+    } else for (u32 k = 436; k <= 452; k += 4) if (const u32 rider = mem_read32(u + k) | 0x80000000u; a_unit(rider) && ((unit::vehicle(rider) ^ u) & 0x1FFFFFFF) == 0) { s_ridden = u | 0x80000000u; u = rider; break; } // a robot draws them as a part of it
+    s_unit = hd_buddy_of(u);
 }
 
 u32 hd_buddy_ridden() { return s_ridden; }
@@ -243,7 +248,7 @@ int hd_buddy_group() {
     return u ? s_unit.group : 0;
 }
 
-HdBuddy hd_buddy_part(u32 hash) {
+HdBuddy::Part hd_buddy_part_of(u32 hash) {
     static const std::unordered_map<u32, HdBuddy::Part> K = {
         {0x58A7154Fu, HdBuddy::BODY}, {0x2126A4A5u, HdBuddy::BODY},                   // near and far
         {0x069D5D9Au, HdBuddy::BODY}, {0x0C26CA43u, HdBuddy::BODY},                   // the legionnaire's, the hiker's
@@ -256,11 +261,23 @@ HdBuddy hd_buddy_part(u32 hash) {
         {0xB41B5740u, HdBuddy::HAND}, {0x28413590u, HdBuddy::HAND_LEFT}, {0xCBCDE85Cu, HdBuddy::BOOT}, {0x945AF377u, HdBuddy::BOOT_LEFT}, // the hiker's own
         {0x836956C5u, HdBuddy::HIDDEN}, {0x18E15095u, HdBuddy::HIDDEN}, {0x189C3C8Eu, HdBuddy::HIDDEN}, {0xEEDE5566u, HdBuddy::HIDDEN},
     };
-    if (!s_unit.unit) return HdBuddy();
-    auto k = K.find(hash);
-    if (k == K.end()) return HdBuddy();
-    s_unit.part = k->second;
+    const auto part = K.find(hash);
+    return part == K.end() ? HdBuddy::NONE : part->second;
+}
+
+HdBuddy hd_buddy_part(u32 hash) {
+    const HdBuddy::Part part = s_unit.unit ? hd_buddy_part_of(hash) : HdBuddy::NONE;
+    if (part == HdBuddy::NONE) return HdBuddy();
+    s_unit.part = part;
     return s_unit;
+}
+
+void hd_buddy_lit(HdBuddy& b, u32 light, bool all_white) {
+    const u32 PALE = 0xB2B2B2, DARK = 0x191919;  // of hands and feet; the port has them whiter, and warmer
+    b.colour = light == PALE ? 0xFFFFFF : light == DARK ? 0x2A2626 : light;
+    b.white = b.part == HdBuddy::BODY && all_white;
+    // the light says which: white for a hit, red to attack, green to defend, yellow to build (800BCB74)
+    if (b.white) for (int i = 0; i < 3; i++) b.flash[i] = (u8)std::min((light >> 8 * i & 255) * 255 / 128, 255u);
 }
 
 HdBuddy hd_buddy_between(const HdBuddy& a, const HdBuddy& b, float t) {

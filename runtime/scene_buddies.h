@@ -1,5 +1,6 @@
 // scene_buddies.h - the Buddies of a view: what is drawn of each of them and where, asked of the battle's memory alone.
 #pragma once
+#include "scene.h"
 #include "scene_pose.h"
 #include <vector>
 
@@ -17,5 +18,9 @@ struct BuddyPiece {
 bool is_buddy(u32 a_unit);                         // else it has another body, and is drawn in another way
 std::vector<BuddyPiece> pieces_of_buddy(u32 buddy);
 float shadow_of_buddy(u32 buddy);                  // how wide the shadow under it is, 0 it has none
+
+// Draws those of a view, with their shadows. It reads the battle's memory, so it is asked while that is the view's own; it changes
+// nothing there. What each did a moment ago is remembered for its face and its moves (hd_buddy_of, buddy_pose)
+void add_buddies(const Scene& scene, Drawing& drawing);
 
 }

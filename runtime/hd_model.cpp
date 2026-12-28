@@ -446,18 +446,24 @@ bool all_white(u16 clut) { // hit, or giving an order: every colour of the palet
     for (int i = 1; i < 16; i++) if ((p[i] & 0x7FFF) != 0x7FFF) return false;
     return true;
 }
-// A turret: the barrel comes out of the body, and one that points down goes through the base too. Of the three parts none is before
-// another as a whole, so the barrel is cut by the planes of the other two.
-void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out, const std::vector<HdVertex>* stuck = nullptr, const Seen* barrel = nullptr, const Seen* base = nullptr) {
-    HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
-    const u16* p = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
-    Rgb team = TEAMS[0], cloth, band; // the team with a colour of its own in the palette
+// The team with a colour of its own in a palette, or the one most like one of its colours
+void team_in_palette(u16 clut, Rgb& cloth, Rgb& band) {
+    const u16* p = gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16;
+    Rgb team = TEAMS[0];
     float best = 1e9f;
     for (Rgb t : TEAMS) for (int i = 1; i < 16; i++) {
         const float d = std::fabs((p[i] & 31) * 255 / 31.f - t.r) + std::fabs((p[i] >> 5 & 31) * 255 / 31.f - t.g) + std::fabs((p[i] >> 10 & 31) * 255 / 31.f - t.b);
         if (d < best) { best = d; team = t; }
     }
     team_of(team, cloth, band);
+}
+// A turret: the barrel comes out of the body, and one that points down goes through the base too. Of the three parts none is before
+// another as a whole, so the barrel is cut by the planes of the other two.
+void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out, const std::vector<HdVertex>* stuck = nullptr, const Seen* barrel = nullptr, const Seen* base = nullptr) {
+    HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
+    const u16* p = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
+    Rgb cloth, band;
+    team_in_palette(s.clut, cloth, band);
     if (s.team >= 0) { // a world's base is as its buddies are
         const u8 (&own)[2][3] = hd_buddy_team(s.team);
         cloth = {(float)own[0][0], (float)own[0][1], (float)own[0][2]};
@@ -487,6 +493,13 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out, co
     hd_arm_draw(s.arm, v, out, stuck);
 }
 } // namespace
+
+void hd_team_in_palette(u16 clut, float (&cloth)[3], float (&band)[3]) {
+    Rgb colours[2];
+    team_in_palette(clut, colours[0], colours[1]);
+    float (*const to[2])[3] = {&cloth, &band};
+    for (int i = 0; i < 2; i++) { (*to[i])[0] = colours[i].r; (*to[i])[1] = colours[i].g; (*to[i])[2] = colours[i].b; }
+}
 
 std::vector<HdLimb> hd_model_limbs(int turret) {
     const Seen& s = s_sent[(size_t)turret];
@@ -738,10 +751,7 @@ const HdBuddy* hd_model_shown(int which, float line_w, int view) {
     place_of(s);
     b.line = line_w;
     b.light[0] = s_light.x; b.light[1] = s_light.y; b.light[2] = s_light.z;
-    b.white = b.part == HdBuddy::BODY && all_white(s.clut);
-    // the light says which: white for a hit, red to attack, green to defend, yellow to build (800BCB74); 0x80 of it is a colour in full
-    if (b.white) for (int i = 0; i < 3; i++) b.flash[i] = (u8)std::min((s.col >> 8 * i & 255) * 255 / 128, 255u);
-    b.colour = s.col == 0xB2B2B2 ? 0xFFFFFF : s.col == 0x191919 ? 0x2A2626 : s.col;
+    hd_buddy_lit(b, s.col, all_white(s.clut));
     return &b;
 }
 
