@@ -155,7 +155,9 @@ inline constexpr u32 ENDING = 0x30000;            // these two bits: what is see
 inline constexpr u32 BURNT = 0x10000, IN_PIECES = 0x20000, UNSEEN = 0x30000;   // black with soot; of ice; nothing, it is just gone
 inline constexpr Field<u8> takes_nothing{204};    // for how many steps it does not pick up what lies on the ground
 inline constexpr Field<u16> unseen_steps{206};    // one that sneaks: for how long it has done nothing; from 120 on it is invisible
+inline constexpr u32 IN_AREA = 0x01;               // it is in one of the areas that do something to who steps in
 inline constexpr u32 TELEPORTS = 0x02;            // it is on its way to another place by the teleport power-up
+inline constexpr u32 JUST_SENT = 0x70;             // any of these: a teleport or a launching pad has just let go of it
 inline constexpr u32 OUT_OF_SIGHT = 0x08;         // invisible, by its own nature or in a vehicle that is
 inline constexpr Fields<s16> body_turn{208, 9};   // how its body is turned as it aims, a 3 x 3 matrix, 4096 = 1
 inline constexpr Fields<s16> aim_tilt{228, 9};    // and how its arms are tilted up or down with it
@@ -925,6 +927,7 @@ inline constexpr u32 SIZE = 20;
 inline constexpr Field<u16> number{0};            // the order's own number
 inline constexpr Field<u16> sort{2};              // the sort of goal that carries it out (ai_goal_make.cpp)
 inline constexpr Field<u16> part_count{4};        // the smaller orders it is made of, 0: its goal acts
+inline constexpr Field<u32> time{8};              // how long it may take, in thousandths of a second
 inline constexpr Field<u32> parts{12};            // -> u16 for each, in the order to carry them out
 inline constexpr Field<u32> weight{16};
 inline constexpr u32 NOT_INTERRUPTED = 2000;      // a weight: no vote takes a mind away from such an order

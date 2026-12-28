@@ -424,6 +424,23 @@ REC_API u32 ai_go_is_done(CPU* c);
 REC_API u32 ai_go_is_possible(CPU* c);
 REC_API u32 ai_go_finish(CPU* c);
 REC_API void ai_go_destroy(CPU* c);
+REC_API void ai_carry_begin(CPU* c);
+REC_API u32 ai_carry_begin_to_act(CPU* c);
+REC_API u32 ai_carry_act(CPU* c);
+REC_API u32 ai_carry_is_done(CPU* c);
+REC_API u32 ai_carry_is_possible(CPU* c);
+REC_API u32 ai_carry_is_stuck(CPU* c);
+REC_API u32 ai_carry_get_free(CPU* c);
+REC_API u32 ai_build_act(CPU* c);
+REC_API u32 ai_crate_act(CPU* c);
+REC_API u32 ai_crate_is_possible(CPU* c);
+REC_API void ai_step_begin(CPU* c);
+REC_API u32 ai_step_make_to_place(CPU* c);
+REC_API u32 ai_step_begin_to_act(CPU* c);
+REC_API u32 ai_step_act(CPU* c);
+REC_API u32 ai_step_is_done(CPU* c);
+REC_API u32 ai_step_is_possible(CPU* c);
+REC_API u32 ai_step_is_stuck(CPU* c);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // its routines:
