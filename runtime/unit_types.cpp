@@ -132,7 +132,7 @@ u32 give_colour_tables(const UnitPlaces& units, u32 number) {
 
 // ---------------------------------------------------------------- the routines
 // GAME 800E2EBC (the number of a type, -> its row of BUDDIES.BIN): makes the numbers its units have in this battle
-bool unit_type_from_disc(CPU* c) {
+void unit_type_from_disc(CPU* c) {
     constexpr u32 BOSS_MAP = 4;
     const u32 number = c->r[4], row = c->r[5], type = mem_read32(UNIT_TYPES + 4 * number);
     unit_type::number.set(type, number);
@@ -146,17 +146,15 @@ bool unit_type_from_disc(CPU* c) {
     set_the_rest(type, row);
     if (setup::has(SETUP, battle_trait::CAPTIVES) && is_captured(number)) prepare_for_capture(type, row);
     if (number == unit_type::BOSS && setup::map(SETUP) == BOSS_MAP) prepare_boss(type);
-    return true;
 }
 
 // GAME 800E3458 -> 1: gives every place for a unit a table of colours of its own, for the teams' units, the map's animals
 // and those the level placed
-bool units_colour_tables(CPU* c) {
+u32 units_colour_tables(CPU* c) {
     const UnitPlaces all[] = {buddy_places(), animal_unit_places(), placed_unit_places()};
     u32 count = 0;
     for (const UnitPlaces& units : all) count += units.count;
     u32 number = (u16)call_game(c, ROUTINE_TAKE_PALETTES, count);
     for (const UnitPlaces& units : all) number = give_colour_tables(units, number);
-    c->r[2] = 1;
-    return true;
+    return 1;
 }
