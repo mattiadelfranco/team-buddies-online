@@ -8,6 +8,6 @@ void scene_check_view_begins(u32 part_of_screen, u32 view);
 void scene_check_view_ends();
 void scene_check_square(u32 number, bool is_folded, bool has_other_fold);   // it writes one, or a triangle of it
 void scene_check_object(u32 object);         // what it writes from here on is of this thing, 0: of none
-void scene_check_mesh(CPU* c);               // it writes a part of a model, as the registers say
+void scene_check_mesh(CPU* c);               // it writes a part of a model, as the registers and the geometry unit say
 
 void scene_check_report();                   // the game quits

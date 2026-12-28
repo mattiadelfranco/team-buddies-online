@@ -1,7 +1,7 @@
     // lists.inc - the rewrite, family OURS_LISTS: the routines of the battle's lists, of who watches whom, of what all things
-    // have and of the table of toys that the port has its own code for (runtime/lists_*.cpp). Part of k_entry_hooks
+    // have, of the table of toys and of the models that are drawn that the port has its own code for (runtime/lists_*.cpp). Part of k_entry_hooks
     // (region_pal.inc). Not here: what the game would do as its program ends, which it never does (ENG 8007461C, 80074660,
-    // 80074848, 80075720, 80075764 and the second half of 800755A4).
+    // 80074848, 80075720, 80075764, 800ADC18, 800AE0E8 and the second half of 800755A4).
 #define LISTS(address, mine) {"ENG", address, "if (ours_run(c, OURS_LISTS, " #address ", lists::" #mine ")) return;"}
     // lists of numbered places, and the store their rows are cut from (lists_places.cpp)
     LISTS(0x80074834u, forget_rows),
@@ -49,4 +49,28 @@
     LISTS(0x800742E8u, toys_read_names),
     LISTS(0x800744E8u, toy_tell_name),
     LISTS(0x80074584u, toy_find),
+    // the models of a battle, and which of them each kind of thing is drawn as (lists_models.cpp)
+    LISTS(0x800AD424u, models_read),
+    LISTS(0x800AD51Cu, model_copy),
+    LISTS(0x800AD75Cu, model_add),
+    LISTS(0x800AD790u, model_find),
+    LISTS(0x800AD874u, model_named),
+    LISTS(0x800AD894u, model_number_named),
+    LISTS(0x800AD8B8u, models_make_row),
+    LISTS(0x800AD934u, models_fill_row),
+    LISTS(0x800AD988u, model_change_colours),
+    LISTS(0x8009F584u, mesh_change_colours),
+    // what each thing is drawn as, its bones and the poses they take (lists_figures.cpp)
+    LISTS(0x800ADA40u, figures_make_ready),
+    LISTS(0x800ADA68u, figure_new),
+    LISTS(0x800ADAB0u, figure_end),
+    LISTS(0x800ADAD8u, figure_set_model),
+    LISTS(0x800ADBF4u, figures_begin_program),
+    LISTS(0x800ADC3Cu, poses_keep),
+    LISTS(0x800ADD90u, bones_take_pose),
+    LISTS(0x800ADED8u, pose_of_bone),
+    LISTS(0x800ADF6Cu, bones_make_ready),
+    LISTS(0x800ADF94u, bones_new),
+    LISTS(0x800AE058u, bones_end),
+    LISTS(0x800AE0C4u, bones_begin_program),
 #undef LISTS

@@ -512,10 +512,14 @@ inline constexpr Field<u16> shaking{118};         // and how much
 namespace figure {
 inline constexpr Field<u32> model{0};             // -> the model it draws, 0 none
 inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
+inline constexpr Field<u16> place{8};             // which of the battle's figures it is
+inline constexpr u32 SIZE = 12;
 }
 // a model: the shape of what is drawn, before it is turned and put in its place
 namespace model {
 inline constexpr u32 NAME = 0;                    // where its name begins, letters up to a 0. What a thing of the scenery is goes by it
+inline constexpr u32 NAME_BYTES = 32;
+inline constexpr u32 HEAD = 36;                   // bytes, and after them a word for each mesh
 inline constexpr Field<u16> mesh_count{32};       // scenery has more than one: whole and wrecked
 inline constexpr Field<u32> mesh{36};             // -> its mesh, the first one,
 inline u32 mesh_at(u32 a_model, u32 number) { return mem_read32(mesh.at(a_model) + number * 4); }   // -> any of them
@@ -536,7 +540,7 @@ inline constexpr u32 SIZE = 116;
 inline constexpr Fields<s16> angles{0, 4};        // how it is turned at rest,
 inline constexpr u32 AT_REST = 16;                // and the same with its middle, as a bone
 inline constexpr Fields<s16> middle{8, 4};        // in the bone's own axes
-inline constexpr Field<u16> half_50{50};          // 0 for a part that never stands for a shape of the body
+inline constexpr Field<u16> half_50{50};          // 0 for a part that never stands for a shape of the body, nor changes its colours
 inline constexpr Fields<s16> low_corner{52, 3};   // as of the whole mesh, turned as it is at rest
 inline constexpr Fields<s16> high_corner{60, 3};
 inline constexpr Field<u16> picture_begins{68};   // where in its page its picture begins, x and y a byte each. Drawing moves it on
@@ -592,6 +596,12 @@ namespace bone {
 inline constexpr u32 SIZE = 32;
 inline constexpr Fields<s16> turn{0, 9};          // 3 x 3, 4096 = 1
 inline constexpr Fields<s32> place{20, 3};        // in the unit's own axes
+}
+// room for the bones of one animated figure
+namespace bone_row {
+inline constexpr u32 BONES = 10;
+inline constexpr Field<u16> place{320};           // which of the battle's rows it is
+inline constexpr u32 SIZE = 324;
 }
 // what a part of a unit is doing (unit::busy): one of these bits, or none
 namespace activity {
