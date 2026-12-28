@@ -220,20 +220,26 @@ void a_buddy_by_a_crate(RoutineCase& test) {
     test.argument(1, buddy);
 }
 
+// Now and then below 0, as a computer's buddy may ask (square_of, crates_read.cpp)
+u32 any_square_number(RoutineCase& test) {
+    if (test.chance(10)) return (u32)test.random_between(-2 * (s32)pad::SQUARES, -1);
+    return test.random(pad::SQUARES);
+}
+
 void a_square_to_find(RoutineCase& test) {
     const u32 pad = any_pad(test);
     set(test, pad::x, pad, test.random(MAP_SIDE));
     set(test, pad::z, pad, test.random(MAP_SIDE));
     test.argument(0, pad);
     test.argument(1, any_crate(test));
-    test.argument(2, test.random(pad::SQUARES));
+    test.argument(2, any_square_number(test));
 }
 
 void a_square_to_look_at(RoutineCase& test) {
     const u32 pad = any_pad(test);
     fill_squares(test, pad);
     test.argument(0, pad);
-    test.argument(1, test.random(pad::SQUARES));
+    test.argument(1, any_square_number(test));
 }
 
 void a_place_over_a_pad(RoutineCase& test) {
