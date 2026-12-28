@@ -79,6 +79,7 @@ bool hd_arm_world(int which);                // a base of one world
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
                                              // `which` -1, a mesh without a drawing (a shot in flight, fired by that weapon or -1): the set's own for it, or -1
+int hd_arm_of_vehicle(u32 hash, u32 object); // the weapon set's own model for that mesh of a new vehicle's, -1
 bool hd_arm_textured(int which);             // it has a picture on it: it cannot be cut, and needs not be
 // stuck: another one's triangles as this gave them; they are cut where they go through this one, and each piece drawn at its place
 bool hd_arm_draw(int which, const HdArmView& view, HdShown& out, const std::vector<HdVertex>* stuck = nullptr);
@@ -162,7 +163,9 @@ void hd_net_light(const HdPiece& piece, float at, const float* table, HdPoint* o
 // the vertices' u, v = the game's within the picture
 const int HD_PICTURE = 16384; // above the squares of the largest map (120 x 120)
 const int HD_STRIP = 32000;                    // the strip under a virtual map's rim (hd_back.cpp)
-int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx = 0, float ly = 0); // lx, ly: towards the light in a pad's picture
+struct HdPaint { int hull = -1, panel = -1; }; // a vehicle's own colours, 0xRRGGBB; -1: those of the game's picture
+HdPaint hd_src_paint(int obj);               // of the vehicle with that model's number
+int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx = 0, float ly = 0, HdPaint own = {}); // lx, ly: towards the light in a pad's picture
 bool hd_picture_plain(int n);                  // one colour all over: any corners of it will do
 bool hd_picture_widens(int n);                 // plain because the face covers one line of its sheet, which may be drawn wider
 bool hd_picture_scenery(int n);               // of the things on the maps: not a vehicle's, a crate's or a pad's
