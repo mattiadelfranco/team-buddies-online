@@ -3,7 +3,7 @@
 
   same_run.py GAME_A GAME_B DISC [--battle "players=1 cpus=3 map=6"] [--frames 7000]
               [--set-a KEY=VALUE ...] [--set-b KEY=VALUE ...] [--env-a NAME=VALUE ...] [--env-b NAME=VALUE ...]
-              [--skip FROM-TO ...] [--lasting 50] [--keep FOLDER] [--tape FILE | --monkey SEED]
+              [--no-drawing] [--skip FROM-TO ...] [--lasting 50] [--keep FOLDER] [--tape FILE | --monkey SEED]
               [--snapshot STEP,STEPS | --snapshot-file STEP,AT | --rollback STEPS]
 
 GAME_A and GAME_B are two game programs (the same one twice with --set-b is fine), DISC the disc image. Each runs the
@@ -23,6 +23,9 @@ side b goes back STEPS steps (8 at most) and plays their rules again unseen; sid
 counted in steps.
 A few places hold when something happened, not what the rules worked out (the libraries' counters and drawing lists in
 the main program, a few words of SYS, what old calls left under the stack pointer): they are left out, and --skip leaves out more (hex addresses, the end excluded).
+--no-drawing leaves out what only the game's drawing uses. The port's own code (runtime/ours.cpp) does not draw what the
+port draws by itself, the panels over the scene and the big words, so against the game's own routines (--env-a
+TB_OURS=none) the lists of what to draw differ and the rules must not.
 A difference gone again within --lasting steps is counted and not held against the build (a picture that moves with the
 vblank count); one that stays is. Then both battles run once more to that step and the addresses that differ are
 printed.
@@ -42,6 +45,12 @@ MAGIC = b"TBBENCH1"
 RANDOM_SEED = 0x80013EE0
 SKIP = [(0x80010000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D04, 0x80043D08), (0x80043D0C, 0x80043D10),
         (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84), (0x80049050, 0x80049084), (0x8004D950, 0x8004D954)]
+# --no-drawing: the lists of what to draw and the packets in them (the second place is theirs with the extended limits),
+# where the next packet goes, and in the record of each of the four views what its panels remember of the last picture
+VIEWS, VIEW_SIZE, PANELS_BEGIN, PANELS_END = 0x800BCC58, 316, 28, 304
+DRAWING = [(0x80049050, 0x80049200), (0x8004D900, 0x8004FA00), (0x800514B4, 0x800514BC), (0x80051940, 0x80051960),
+           (0x8011A7E4, 0x80161964), (0x8021A7E4, 0x80261964)]
+DRAWING += [(VIEWS + view * VIEW_SIZE + PANELS_BEGIN, VIEWS + view * VIEW_SIZE + PANELS_END) for view in range(4)]
 DEAD_STACK = 0x10000  # runtime/bench.cpp: so much under the stack pointer is no one's
 INI = ["renderer = software", "resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3", "hd_graphics = false",
        "language = english", "window_width = 640", "window_height = 480", "frame_rate = original"]
@@ -216,6 +225,7 @@ def main(argv):
     p.add_argument("--set-b", action="append", default=[])
     p.add_argument("--env-a", action="append", default=[])
     p.add_argument("--env-b", action="append", default=[])
+    p.add_argument("--no-drawing", action="store_true")
     p.add_argument("--skip", action="append", default=[])
     p.add_argument("--lasting", type=int, default=50)
     p.add_argument("--keep")
@@ -227,7 +237,7 @@ def main(argv):
     snap.add_argument("--snapshot-file")
     snap.add_argument("--rollback", type=int, choices=range(1, 9))
     o = p.parse_args(argv)
-    skip = SKIP + parse_skip(o.skip)
+    skip = SKIP + (DRAWING if o.no_drawing else []) + parse_skip(o.skip)
     folder = os.path.abspath(o.keep) if o.keep else tempfile.mkdtemp(prefix="same_run_")  # each game runs in its own
     sides = [(o.game_a, [s.replace("=", " = ", 1) for s in o.set_a], o.env_a),
              (o.game_b, [s.replace("=", " = ", 1) for s in o.set_b], o.env_b)]

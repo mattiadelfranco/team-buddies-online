@@ -5,15 +5,13 @@
 // In a turn the pads are read, the rules of the battle run one step, the picture is drawn, the sounds get their step, and
 // it is seen whether the battle is over.
 #include "match_turn.h"
+#include "end_music.h"
 #include "psx.h"
 #include "region.h"
 #include "shots.h"
 #include "teams.h"
-#include <iterator>
 
 namespace {
-
-using shots::random_number;
 
 // ---- what the turn keeps
 const u32 TURNS = ra(0x800C0464u);                   // how many there have been in this battle
@@ -121,103 +119,6 @@ void hurry_music(CPU* c) {
     call_game(c, ROUTINE_PLAY_MUSIC, HURRIED_SONG);
 }
 
-// ---------------------------------------------------------------- the song after the end
-// The jingle of the end (team_end.cpp) comes first. After it the winner's kind of Buddy sings, one of four songs.
-
-const u32 VBLANKS = ra(0x80049080u);                 // since the console was switched on
-const u32 MUSIC_BEGAN = ra(0x800BD8D4u);             // the vblank it did, of the music that plays now
-const u32 SONG_IS_CHOSEN = ra(0x800C04A8u);
-const u32 SECTORS_OF_MUSIC = ra(0x8004A658u);        // s16: how many of the disc a song has, -1: its file's own table says
-constexpr u32 JINGLE_VBLANKS = 200, SONG_VBLANKS = 250;
-
-struct SongFile { u32 name; u16 sectors; };
-const SongFile PLAYER_WON = {ra(0x8005409Cu), 202};
-const SongFile PLAYER_LOST = {ra(0x800540A4u), 242};
-const SongFile TEAM_WON = {ra(0x800540ACu), 170};
-
-constexpr u32 SONGS_OF_A_KIND = 4, NO_SONG = ~0u;
-
-// The songs of a unit's type: a Buddy of each people and its ghost have the same
-u32 first_song_of_type(u32 type) {
-    struct Singer { u32 one, other; };
-    constexpr Singer SINGERS[] = {{0, 36}, {1, 42}, {3, 41}, {4, 40}, {5, 39}, {31, 38}, {33, 37}};
-    u32 song = 0;
-    for (const Singer& singer : SINGERS) {
-        if (type == singer.one || type == singer.other) return song;
-        song += SONGS_OF_A_KIND;
-    }
-    return NO_SONG;
-}
-
-u32 first_song_of_player() {
-    const u32 its_team = team_at(0);
-    const u32 place = game_list::first(its_team + MEMBERS.places_in_use);
-    if (place == game_list::END) return NO_SONG;
-    return first_song_of_type(unit_type::number(unit::type(MEMBERS.row(its_team, place))));
-}
-
-// (a colour) -> the people that has it, 0 to 7, in the order of their voices and songs
-const u32 ROUTINE_PEOPLE_OF_COLOUR = ra(0x8003EBF0u);
-
-// Port change: the setup has colours for four teams, and the game would take the fifth's from what follows them, the first
-// one's stars. A team the menus did not set up has its colour in its own record (six.cpp)
-u32 colour_of(u32 number) {
-    return number < TEAMS_BY_GAME ? setup::colours(MATCH_SETUP, number) : team::colour(team_at(number));
-}
-
-u32 first_song_of_team(CPU* c, u32 number) {
-    return call_game(c, ROUTINE_PEOPLE_OF_COLOUR, colour_of(number)) * SONGS_OF_A_KIND;
-}
-
-struct Song { const SongFile* file; u32 number; };
-
-Song choose_song(CPU* c) {
-    if (!setup::versus(MATCH_SETUP)) return {is_shown_as_winner(0) ? &PLAYER_WON : &PLAYER_LOST, first_song_of_player()};
-    const u32 TEAMS_THAT_SCORE = ra(0x800BE814u);
-    for (u32 number = 0; number < mem_read32(TEAMS_THAT_SCORE); number++)
-        if (is_shown_as_winner(number)) return {&TEAM_WON, first_song_of_team(c, number)};
-    return {nullptr, NO_SONG};
-}
-
-// Writes the name of the file at `name`: the language chosen on the first screen, 0 to 2 on the European disc, has an
-// ending of its own. The setup's first value, 5, stands for none: the game then takes what was on the stack for a name,
-// here there is none and no song
-void write_name(CPU* c, u32 name, const SongFile& file) {
-    const u32 ROUTINE_FORMAT_TEXT = ra(0x800222ECu); // the C library's sprintf
-    const u32 NAME_AND_ENDING = ra(0x800540B4u), LANGUAGE = ra(0x8004A9C4u);
-    const u32 ENDINGS_OF_NAME[] = {ra(0x800540BCu), ra(0x800540C4u), ra(0x800540D0u)};
-    const u32 language = mem_read32(LANGUAGE);
-    mem_write8(name, 0);
-    if (language < std::size(ENDINGS_OF_NAME))
-        shots::call_game(c, ROUTINE_FORMAT_TEXT, name, NAME_AND_ENDING, file.name, ENDINGS_OF_NAME[language]);
-}
-
-void play_song(CPU* c, const Song& song) {
-    constexpr u32 NOT_A_SONG = 31, QUARTER = 64, ROOM_FOR_NAME = 48;
-    u32 which = song.number + (random_number(c) & 0xFF) / QUARTER;
-    if (which == NOT_A_SONG) which--;
-    const StackRoom room(c, ROOM_FOR_NAME);
-    write_name(c, room.address(), *song.file);
-    mem_write16(SECTORS_OF_MUSIC, song.file->sectors);
-    call_game(c, ROUTINE_STOP_MUSIC);
-    call_game(c, ROUTINE_LOAD_MUSIC, room.address());
-    call_game(c, ROUTINE_PLAY_MUSIC, which);
-}
-
-void step_end_music(CPU* c) {
-    if (!has_ended()) return;
-    const u32 lasted = mem_read32(VBLANKS) - mem_read32(MUSIC_BEGAN);
-    const bool chosen = mem_read32(SONG_IS_CHOSEN) != 0;
-    if (!chosen && lasted > JINGLE_VBLANKS) {
-        mem_write32(SONG_IS_CHOSEN, 1);
-        mem_write32(MUSIC_BEGAN, mem_read32(VBLANKS));
-        const Song song = choose_song(c);
-        if (song.file && song.number != NO_SONG) play_song(c, song);
-    } else if (chosen && lasted > SONG_VBLANKS) {
-        call_game(c, ROUTINE_STOP_MUSIC);
-    }
-}
-
 // ---------------------------------------------------------------- leaving the battle
 
 void set_end(u32 flags) { battle_end::state.set(BATTLE_END, battle_end::state(BATTLE_END) | flags); }
@@ -249,8 +150,6 @@ void leave_when_over() {
     if (results_were_seen(turns)) go_to(LEAVING);
 }
 
-const u32 INSIDE_THE_TURN = ra(0x800A5244u);         // a return address of its own calls
-
 void count_turn() { mem_write32(TURNS, mem_read32(TURNS) + 1); }
 
 }  // namespace
@@ -259,11 +158,12 @@ void count_turn() { mem_write32(TURNS, mem_read32(TURNS) + 1); }
 void match_turn(CPU* c) {
     const InsideTheStep step(c, INSIDE_THE_TURN);
     count_turn();
+    end_music_play(c);
     read_pads(c);
     run_rules(c);
     call_game(c, ROUTINE_PICTURE);
     pause_if_asked(c);
-    step_end_music(c);
+    end_music_step(c);
     call_game(c, ROUTINE_SOUNDS);
     leave_when_over();
     hurry_music(c);
@@ -287,6 +187,7 @@ void match_turn_rules(CPU* c, const GamePads& pads) {
     memcpy(g_ram + (PAD_ROWS & RAM_MASK), pads.bytes, sizeof pads.bytes);
     run_rules(c);
     picture_for_rules(c);
+    end_music_step(c);
     sounds_count();
     leave_when_over();
 }

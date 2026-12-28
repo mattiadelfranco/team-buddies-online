@@ -456,6 +456,57 @@ void sector_with_scenery(RoutineCase& test) {
     if (test.chance(10)) test.set32(one, 0xFFFFFFFFu);
 }
 
+const u32 NOT_LOOKED_AT = ra(0x800B4508u);                       // of the lines in the sectors: room for an answer
+
+void sector_kinds_and_place(RoutineCase& test) {
+    const std::vector<u32> things = different_things(test, 2);
+    if (test.skipped()) return;
+    test.argument(0, thing::sector(things[0]));
+    test.argument(1, test.random(1u << sector::KINDS));
+    test.argument(2, things[1] + thing::POSITION);
+    test.argument(3, NOT_LOOKED_AT);
+}
+
+void sector_scenery_and_place(RoutineCase& test) {
+    sector_with_scenery(test);
+    if (test.skipped()) return;
+    const std::vector<u32> things = different_things(test, 3);
+    if (test.skipped()) return;
+    const u32 how_far = NOT_LOOKED_AT, which = NOT_LOOKED_AT + 4;
+    test.set32(how_far, test.pick({~0u, ~0u, 1000000u}));
+    test.set32(which, test.pick({0u, things[2]}));
+    test.argument(1, test.pick({0u, 0x40u, 1u << test.random(8), test.random(256)}));
+    test.argument(2, things[0] + thing::POSITION);
+    test.argument(3, how_far);
+    test.argument(4, which);
+}
+
+// Scenery, with some parts of its mesh named as those that stand for a shape are
+void scenery_and_mesh(RoutineCase& test) {
+    const u32 one = any_of_kind(test, KIND_SCENERY);
+    if (!one || !thing::skeleton(one)) return test.skip();
+    const u32 which = test.chance(80) ? 0 : 1;
+    const u32 its_mesh = model::mesh_at(figure::model(thing::skeleton(one)), which);
+    if (!its_mesh) return test.skip();
+    const u32 names[] = {ra(0x80053720u), ra(0x80053728u), ra(0x80053730u)};
+    const u32 share = test.pick({0u, 20u, 100u});
+    for (s32 i = 0; i < mesh::part_count(its_mesh); i++) {
+        const u32 part = mesh::parts(its_mesh) + (u32)i * mesh_part::SIZE;
+        if (test.chance(share)) {
+            const u32 name = test.pick({names[0], names[1], names[2]}), at = part + mesh_part::NAME + 4 * test.random(3);
+            for (u32 word = 0; word < 8; word += 4) test.set32(at + word, mem_read32(name + word));
+            set(test, mesh_part::half_50, part, test.chance(90));
+        }
+        if (test.chance(30))
+            for (u32 along = 0; along < 3; along++) {
+                set(test, mesh_part::most, part, along, (u32)test.random_between(-3000, 3000));
+                set(test, mesh_part::least, part, along, (u32)test.random_between(-3000, 3000));
+            }
+    }
+    test.argument(0, one);
+    test.argument(1, which);
+}
+
 void sector_and_line(RoutineCase& test) {
     test.argument(0, any_sector(test));
     test.argument(1, 9);
@@ -507,6 +558,9 @@ const RoutineTests tests(OURS_PHYSICS, {
     {"body_radius", ra(0x80081428u), ANSWERS, whole_body},
     {"body_of_level", ra(0x80081508u), ANSWERS, nothing},
     {"name_within", ra(0x80081598u), ANSWERS, two_names},
+    {"level_bodies_begin", ra(0x80081480u), ANSWERS, nothing},
+    {"level_bodies_shrink", ra(0x8008152Cu), NO_ANSWER, nothing},
+    {"body_of_mesh", ra(0x800815E8u), ANSWERS, scenery_and_mesh},
     {"body_make_single", ra(0x80081BE0u), NO_ANSWER, thing_with_body},
     {"bodies_follow", ra(0x80081BE8u), NO_ANSWER, thing_with_body},
     {"bodies_follow_turned", ra(0x80081CDCu), NO_ANSWER, thing_with_body},
@@ -532,6 +586,8 @@ const RoutineTests tests(OURS_PHYSICS, {
     {"sector_add", ra(0x8006E9D4u), NO_ANSWER, sector_kind_and_thing},
     {"sector_remove", ra(0x8006EA2Cu), NO_ANSWER, its_sector_and_thing},
     {"sector_count", ra(0x8006EC58u), ANSWERS, sector_and_kind},
+    {"nearest_in_sector", ra(0x8006F38Cu), ANSWERS, sector_kinds_and_place},
+    {"nearest_scenery_in_sector", ra(0x8006F454u), ANSWERS, sector_scenery_and_place},
     {"thing_change_sector", ra(0x80075994u), NO_ANSWER, moved_thing},
     {"thing_change_to_nearest_sector", ra(0x80075A48u), NO_ANSWER, moved_thing},
     // the last: with it a map larger than the game's stops being one until the next is loaded (map_size_reset). On such a map
