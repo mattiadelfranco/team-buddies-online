@@ -100,6 +100,7 @@ void dma_init();
 u32 dma_read(u32 off);
 void dma_write(u32 off, u32 v);
 void dma_mdec_ready();
+bool dma_draws();                      // a list of drawing commands is on its way to the graphics chip
 
 // ------------------------------------------------------------------ timers
 void timers_init();
@@ -114,6 +115,7 @@ void cpu_run(u32 pc);
 RecFn rec_lookup(u32 addr);
 std::string rec_loaded_overlays(); // the overlays loaded where they share memory (MNU, ROT, MPLR, GAME), space-separated
 void interp_call(CPU* c, u32 pc);
+void wait_for_event(CPU* c);           // the game has nothing to do until the console's next event, a vblank or another
 extern int g_exception_depth;
 
 // ------------------------------------------------------------------ bios (HLE kernel)

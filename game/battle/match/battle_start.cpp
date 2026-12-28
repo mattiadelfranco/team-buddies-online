@@ -3,6 +3,7 @@
 #include "game/battle/memory/battle_storage.h"
 #include "battle_start.h"
 #include "battle_list.h"
+#include "pictures.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
@@ -22,7 +23,6 @@ namespace {
 const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
 const u32 TABLE_OF_MAPS = ra(0x800CDBB4u);           // -> the maps to choose from: +4 per map a u16 count and a u16 first
                                                      // record; a record is most players, battle type, u16 mission script
-const u32 NEXT_VBLANK = ra(0x800205ACu);             // (0): waits for it
 const u32 READ_MAPS = ra(0x800CE5B4u);               // (): the table of the maps to choose from, off the disc
 const u32 READ_TEXTS = ra(0x80043860u);              // (): the game's words
 
@@ -109,7 +109,7 @@ void quick_start(CPU* c) {
     for (;;) {
         if (g_quick.on && !q.resolved) quick_resolve();
         if (q.resolved && six_mixed_teams() == q.teams_beyond) break;
-        call_game(c, NEXT_VBLANK);
+        pictures::wait_for_vblank(c);
     }
     write_next_battle(q.battle, g_quick.players, teams_of(g_quick.players, q.battle.cpus, q.battle.stars));
     q.done = true;
