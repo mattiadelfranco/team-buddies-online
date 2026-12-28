@@ -270,7 +270,7 @@ inline constexpr Field<u32> type{184};            // -> its type
 inline constexpr Field<s32> range_left{188};      // how far it still goes before it falls or goes off, for one with HAS_RANGE
 inline constexpr Field<s16> fuse_left{192};       // steps before it explodes, once FUSE_BURNS
 inline constexpr Field<u16> thrust{196};          // not 0 while it may still gain speed
-inline constexpr Field<u16> after_thrust{198};    // zeroed as it is launched; what it is for is not known
+inline constexpr Field<u16> unknown_198{198};    // zeroed as it is launched; nothing is known to read it
 inline constexpr Field<s16> spin{200};            // the angle it has turned by around its path, a little more in every step
 inline constexpr Field<s32> drag{204};            // share of its velocity the air takes in a step
 inline constexpr Field<u32> state{208};           // the flags below

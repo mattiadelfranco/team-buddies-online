@@ -212,7 +212,7 @@ u32 launch(CPU* c) {
     shot::angles.set(the_shot, 0, 0);
     shot::angles.set(the_shot, 1, 0);
     shot::spin.set(the_shot, 0);
-    shot::after_thrust.set(the_shot, 0);
+    shot::unknown_198.set(the_shot, 0);
     shot::state.set(the_shot, shot::GOING);
     shot::weapon.set(the_shot, 0);
     shot::owner.set(the_shot, shooter);
