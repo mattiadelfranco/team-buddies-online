@@ -1,5 +1,6 @@
 // models_clips.cpp - the rewrite, family OURS_MODELS: the clips and gaits of a battle, which its movesets and weapons share.
 // Each kind has a list of places (game_list) and its records in one piece of memory.
+#include "game/battle/memory/battle_storage.h"
 #include "models.h"
 #include "game/battle/memory/lists.h"
 
@@ -14,7 +15,6 @@ const u32 OTHER_UNIT_POSES = ra(0x800BCB20u), LAST_POSES = ra(0x800BCB28u);   //
 const u32 POSE_FILE_COUNT = ra(0x800BE728u), POSE_FILES = ra(0x800BFFECu);    // -> each of them
 constexpr u32 MOST_POSE_FILES = 55;
 
-const u32 ROUTINE_TAKE_MEMORY = ra(0x8003D44Cu);   // (bytes, which end of it, a name) -> memory until the battle ends
 const u32 ROUTINE_FORGET_ROWS = ra(0x80074834u);   // (a list): it has no rows yet
 
 u32 with_place(u32 list, u32 records, u32 size, const Field<s16>& place) {
@@ -52,10 +52,10 @@ u32 lay_out_lists(CPU*) {
 
 // ENG 800960EC () -> 1: memory for them, and no pose file is there yet
 u32 make_room(CPU* c) {
-    const u32 clips = shots::call_game(c, ROUTINE_TAKE_MEMORY, CLIPS * clip::SIZE);
+    const u32 clips = battle_storage::take(CLIPS * clip::SIZE);
     for (u32 i = 0; i < CLIPS; i++) clip::next.set(clips + i * clip::SIZE, 0);
     mem_write32(CLIP_RECORDS, clips);
-    const u32 gaits = shots::call_game(c, ROUTINE_TAKE_MEMORY, GAITS * gait::SIZE);
+    const u32 gaits = battle_storage::take(GAITS * gait::SIZE);
     for (u32 i = 0; i < GAITS; i++) gait::next.set(gaits + i * gait::SIZE, 0);
     mem_write32(GAIT_RECORDS, gaits);
 
