@@ -486,6 +486,7 @@ void hd_src_object(u32 object) {
     scene_check_object(object);
     s_depth = 0;
     s_obj_at = object;
+    hd_fx_thing_ends();
     s_obj = object ? s_next_obj = s_next_obj % 0x7FFF + 1 : 0;
     if (object) hd_fx_object(object, s_obj);
     // an object of the scenery has its own address at +116; its kind is at +184: 0 a tree, 1 a tower, 16 a flag's pole
@@ -504,10 +505,19 @@ void hd_src_object(u32 object) {
     else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.size = 0; }
 }
 
-void hd_src_objects_end(CPU*) { scene_check_object(0); }
+// A thing that the port draws from the battle's memory (scene_views.h): what the game draws of it, up to the next one, is left out
+void hd_src_scene_object(u32 object) {
+    if (!s_view) return;
+    scene_check_object(object);
+    s_depth = 0;
+    s_obj_at = object;
+    s_obj = 0;
+    hd_fx_leave_out_thing();
+}
+
+void hd_src_objects_end(CPU*) { hd_fx_thing_ends(); scene_check_object(0); }
 
 void hd_src_part() {
-    hd_fx_item_part();
     if (!s_view || !s_obj) return;
     if (!s_depth++) s_open = prim_pos();
 }

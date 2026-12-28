@@ -2049,6 +2049,7 @@ REC_API void hd_src_park_end();
 REC_API void hd_src_prop();
 REC_API void hd_src_square(u32 entry, u32 packet);
 REC_API void hd_src_object(u32 object);
+REC_API void hd_src_scene_object(u32 object);
 REC_API void hd_src_objects_end(CPU* c); // of some kinds
 REC_API void hd_src_part();
 REC_API void hd_src_part_end(CPU* c);
@@ -2060,8 +2061,6 @@ REC_API void hd_src_sky();            // the game's sky of shaded cells begins
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
 // hd_effect.cpp (the same trial): a thing on the ground, a sprite at a place, the sight, a wave, a puff, a crate that has landed
-REC_API void hd_fx_item(u32 object);
-REC_API void hd_fx_item_end();
 REC_API void hd_fx_sprite(CPU* c);
 REC_API void hd_fx_sprite_end(CPU* c);
 REC_API void hd_fx_shade(CPU* c);
@@ -2072,20 +2071,15 @@ REC_API void hd_fx_sight(CPU* c);
 REC_API void hd_fx_sight_end(CPU* c);
 REC_API void hd_fx_chosen(u32 corners);
 REC_API void hd_fx_chosen_end(CPU*);
-REC_API void hd_fx_shots_end(CPU* c);
 REC_API void hd_fx_effect(u32 effect);   // the game draws one of its effects (effects.h), which the port draws from the battle's memory
 REC_API void hd_fx_small_effect(u32 effect);
 REC_API void hd_fx_effect_end(CPU* c);
-REC_API void hd_fx_dart(CPU* c); // a needle, a flag's cloth
 REC_API void hd_fx_banner(CPU* c);
 REC_API void hd_fx_piece_end(CPU* c);
-REC_API void hd_fx_next_crate(CPU* c);   // a crate missing on a pad, a shot drawn as a line
-REC_API void hd_fx_next_crate_end();
-REC_API void hd_fx_tracer(CPU* c);
-REC_API void hd_fx_tracer_end(CPU* c);
+REC_API void hd_fx_leave_out_thing(); // the crates a pad waits for, which the port draws from the battle's memory
+REC_API void hd_fx_next_crates_end(CPU* c);
 REC_API void hd_fx_propeller(CPU* c);
 REC_API void hd_fx_propeller_end(CPU* c);
-REC_API void hd_fx_landed(u32 crate);
 // hd_over.cpp: a mark on the picture begins and ends: the binoculars' corners; the health of the one a medic or a mechanic aims at
 REC_API void hd_over_sight(CPU* c);
 REC_API void hd_over_sight_end(CPU* c);
@@ -2158,6 +2152,7 @@ REC_API bool big_pad_join(CPU* c, u32 crate);
 // ... the computer's teams build on them (big_pad_ai.cpp)
 REC_API u32 big_pad_order(CPU* c, u32 team, u32 order);
 REC_API u32 big_pad_known(u32 order);
+REC_API bool big_pad_sides(u32 order, u32& wide, u32& high, u32& deep);
 REC_API bool big_pad_shape(CPU* c);
 REC_API u32 big_pad_weapon(u32 weapon);
 REC_API bool big_pad_red(u32 order);

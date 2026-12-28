@@ -10,6 +10,7 @@
 #include "crates.h"
 #include "physics.h"
 #include "psx.h"
+#include "scene_dust.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -418,7 +419,7 @@ void shape_at_rest(CPU* c, u32 crate) {
 
 void come_to_rest(CPU* c, u32 crate, bool slid) {
     const s16 squashed = -512;
-    hd_fx_landed(crate);                          // the HD version's dust
+    scene::note_landing(crate);                   // for its dust
     crate::lean_speed.set(crate, 1, squashed);
     if (slid) {
         const Direction slid_to = direction_at(thing::heading(crate));

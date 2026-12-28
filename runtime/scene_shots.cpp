@@ -1,8 +1,15 @@
 // scene_shots.cpp - the shots of a view (scene_shots.h)
 #include "scene_shots.h"
+#include "effect_shapes.h"
 #include "game_records.h"
+#include "hd_solid.h"
+#include "scene_model_drawing.h"
 #include <algorithm>
+#include <cmath>
 #include <iterator>
+#include <string>
+
+extern u64 g_dbg_frames;                     // sched.cpp: vblanks
 
 namespace scene {
 namespace {
@@ -19,6 +26,110 @@ bool is_dart(u32 the_shot) {
 u32 mesh_of(u32 the_shot) {
     const u32 its_figure = shot::model(the_shot), its_model = its_figure ? figure::model(its_figure) : 0;
     return its_model ? model::mesh(its_model) : 0;
+}
+
+// ---------------------------------------------------------------- rockets, grenades and shells
+// The port has solids of its own for them, told by the name of the game's model
+struct Solid { const char* model; int which; double size; };   // size: half of its length
+constexpr Solid SOLIDS[] = {
+    {"P_BAZOOKA_SHEL", hd::ROCKET, 150}, {"P_MED_ROCKET", hd::ROCKET, 130}, {"P_SMALL_ROCKET", hd::ROCKET, 100},
+    {"P_GRENADE", hd::GRENADE, 85}, {"P_MED_SHELL", hd::BULLET, 150}, {"P_SMALL_SHELL", hd::BULLET, 110},
+};
+
+const Solid* solid_of(u32 the_shot) {
+    const u32 its_figure = shot::model(the_shot), its_model = its_figure ? figure::model(its_figure) : 0;
+    if (!its_model) return nullptr;
+    const auto has_name = [&](const Solid& solid) {
+        const std::string name = solid.model;
+        for (u32 i = 0; i < name.size(); i++)
+            if ((char)mem_read8(its_model + model::NAME + i) != name[i]) return false;
+        return true;
+    };
+    const Solid* const found = std::find_if(std::begin(SOLIDS), std::end(SOLIDS), has_name);
+    return found == std::end(SOLIDS) ? nullptr : found;
+}
+
+Direction way_of(u32 the_shot) {
+    const Vector heading = vector_at(shot::heading.at(the_shot, 0));
+    const double length = std::hypot(heading.x, heading.y, heading.z);
+    if (length <= 1) return {0, -1, 0};            // it does not move: upright
+    return {heading.x / length, heading.y / length, heading.z / length};
+}
+
+// A grenade turns over as it flies, once in so many vblanks: its top goes round in the plane of its way and the height
+Direction turning_over(const Direction& way) {
+    constexpr u64 ONCE_IN = 60;
+    constexpr double WHOLE_TURN = 2 * 3.14159265358979323846;
+    const double angle = (double)(g_dbg_frames % ONCE_IN) * WHOLE_TURN / ONCE_IN, flat = std::hypot(way.x, way.z);
+    if (flat == 0) return way;
+    const Direction over = {way.x * way.y / flat, -flat, way.z * way.y / flat};   // at a right angle to its way, upwards
+    const double sine = std::sin(angle), cosine = std::cos(angle);
+    return {way.x * cosine + over.x * sine, way.y * cosine + over.y * sine, way.z * cosine + over.z * sine};
+}
+
+void add_solid(u32 the_shot, const Solid& solid, Drawing& drawing) {
+    const Vector place = vector_at(shot::place.at(the_shot, 0));
+    const Direction way = way_of(the_shot), top = solid.which == hd::GRENADE ? turning_over(way) : way;
+    drawing.power_up({the_shot, 0}, enlarged(place_pointing({(double)place.x, (double)place.y, (double)place.z}, top), solid.size), solid.which);
+}
+
+// ---------------------------------------------------------------- lines of light
+using effect_shapes::Rgb, effect_shapes::Shapes, effect_shapes::V3, effect_shapes::Watcher;
+
+V3 above(const Vector& place) { return {(float)place.x, -(float)place.y, (float)place.z}; }
+
+// A dart, by its type: how wide it is and its colour
+struct Dart { u32 type; float wide; Rgb colour; };
+constexpr Dart DARTS_LOOK[] = {{18, 99, {0x40, 0xFF, 0x40}}, {63, 157.5f, {0x40, 0xFF, 0x40}}, {22, 54, {0xFF, 0x60, 0x20}}, {41, 67.5f, {0xFF, 0xE0, 0x30}}};
+
+// A streak with a white heart, widest near its front: kites with round shoulders, one in the other
+void add_dart(Shapes& shapes, const Dart& dart, V3 back, V3 front) {
+    constexpr int SIDES = 16;
+    constexpr float HEAVIEST = .82f;               // of its length, from the back: where it is widest
+    constexpr float FRONT_SHOULDER = 1, BACK_SHOULDER = 1.7f;
+    constexpr struct { float far_, lit; } RINGS[] = {{0, .9f}, {.30f, .9f}, {.55f, .62f}, {.80f, .24f}, {1.10f, 0}};
+    const V3 length = front - back;
+    if (len(length) < 1) return;
+    const V3 side = effect_shapes::unit(cross(length, shapes.watcher.eye - back)) * dart.wide, middle = back + length * HEAVIEST;
+    const auto corner = [&](int turn, float far_) {
+        const float angle = (float)turn * effect_shapes::TAU / SIDES, along = std::cos(angle), across = std::sin(angle);
+        const float shoulder = std::pow(std::fabs(across), along > 0 ? FRONT_SHOULDER : BACK_SHOULDER);
+        return middle + length * ((along > 0 ? 1 - HEAVIEST : HEAVIEST) * along * far_) + side * (std::copysign(shoulder, across) * far_);
+    };
+    shapes.begin(Blend::ADDED);
+    for (size_t ring = 0; ring + 1 < std::size(RINGS); ring++) {
+        const float from = RINGS[ring].far_, to = RINGS[ring + 1].far_;
+        const Rgb in = ring ? effect_shapes::bright(dart.colour, RINGS[ring].lit) : Rgb{255, 255, 255}, out = effect_shapes::bright(dart.colour, RINGS[ring + 1].lit);
+        for (int turn = 0; turn < SIDES; turn++) {
+            shapes.add(corner(turn, from), in, corner(turn, to), out, corner(turn + 1, to), out);
+            if (ring) shapes.add(corner(turn, from), in, corner(turn + 1, to), out, corner(turn + 1, from), in);
+        }
+    }
+}
+
+// A thin dark red line from where the shot is to where it was, and there it is gone
+void add_tracer(Shapes& shapes, V3 now, V3 before) {
+    constexpr float HALF_WIDE = .9f, COVERS = .95f;   // in lines of a picture of 240
+    const Rgb red = effect_shapes::hex(0xb01408);
+    if (len(before - now) < 1) return;
+    const V3 side = effect_shapes::unit(cross(before - now, shapes.watcher.eye - now)) * shapes.watcher.lines(now, HALF_WIDE);
+    for (const float edge : {-1.f, 1.f})
+        shapes.add_soft({{now, effect_shapes::layer(red, COVERS)}, {now + side * edge, effect_shapes::layer(red, 0)}, {before, effect_shapes::layer(red, 0)}});
+}
+
+void add_line(u32 the_shot, const Watcher& watcher, Drawing& drawing) {
+    const LineOfLight line = line_of_shot(the_shot);
+    if (line.kind == LineOfLight::NONE) return;
+    Shapes shapes(watcher);
+    if (line.kind == LineOfLight::TRACER) add_tracer(shapes, above(line.from), above(line.to));
+    else {
+        const u32 type = shot_type::number(shot::type(the_shot));
+        const auto look = std::find_if(std::begin(DARTS_LOOK), std::end(DARTS_LOOK), [&](const Dart& dart) { return dart.type == type; });
+        if (look != std::end(DARTS_LOOK)) add_dart(shapes, *look, above(line.from), above(line.to));
+    }
+    const float middle[3] = {(float)line.from.x, (float)line.from.y, (float)line.from.z};
+    u32 part = 0;
+    for (Triangles& triangles : shapes.all) drawing.see_through({the_shot, part++}, middle, std::move(triangles));
 }
 
 } // namespace
@@ -42,6 +153,21 @@ LineOfLight line_of_shot(u32 the_shot) {
     }
     if (mesh_of(the_shot)) return {LineOfLight::NONE, place, place};
     return {LineOfLight::TRACER, place, vector_at(shot::last_place.at(the_shot, 0))};
+}
+
+void add_shots(const Scene& scene, Drawing& drawing) {
+    const Watcher watcher(scene.camera);
+    for (const Thing& thing : scene.things) {
+        if (thing.kind != KIND_SHOT || thing.is_only_shadow) continue;
+        // the port's solids stand for the shots they are named after, unless the battle's set of weapons brings its own
+        const std::vector<PlacedPart> parts = parts_of_shot(thing.at);
+        const int fired_by = (int)shot::weapon(thing.at);
+        const bool is_of_set = std::any_of(parts.begin(), parts.end(), [&](const PlacedPart& part) { return port_model_of(part, fired_by).is_of_set; });
+        const Solid* const solid = is_of_set ? nullptr : solid_of(thing.at);
+        if (solid) add_solid(thing.at, *solid, drawing);
+        else for (const PlacedPart& part : parts) add_port_model(part, fired_by, {}, drawing);
+        add_line(thing.at, watcher, drawing);
+    }
 }
 
 } // namespace scene

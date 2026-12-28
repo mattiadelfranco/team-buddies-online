@@ -1,7 +1,8 @@
-// scene_crates.cpp - crates, piles, parachutes and the things that lie on the ground (scene_crates.h)
+// scene_crates.cpp - crates, piles and parachutes (scene_crates.h)
 #include "scene_crates.h"
 #include "game_records.h"
 #include "region.h"
+#include "scene_shadow.h"
 #include <cstdlib>
 #include <initializer_list>
 
@@ -133,13 +134,12 @@ u32 mesh_of_figure(u32 one) {
     return its_model ? model::mesh(its_model) : 0;
 }
 
-// ---------------------------------------------------------------- a weapon on the ground
-// It turns round its own middle, not round the point its model is made from. Its first part's place in the model is then
-// added as the camera sees it, so that a weapon is always as far to that side of the picture (ENG 800A1960)
-Place turning_on_itself(const Place& place, u32 its_mesh, const SceneCamera& camera) {
-    const Vector middle = vector_at(its_mesh + mesh::MIDDLE), of_first = vector_at(mesh_part::middle.at(mesh::parts(its_mesh), 0));
-    const Place round_middle = place * place_at({-middle.x, -middle.y, -middle.z});
-    return moved(round_middle, as_seen(camera, {(double)of_first.x, (double)of_first.y, (double)of_first.z}));
+// ---------------------------------------------------------------- its shadow
+// One that stands on the ground has none (ENG 80099794)
+bool has_shadow(u32 the_crate) {
+    if (crate::sides(the_crate) != crate::SINGLE) return false;
+    const u32 is_off_the_ground = crate::LOOSE | crate::CARRIED | crate::IN_VEHICLE;
+    return crate::state(the_crate) & is_off_the_ground || crate::flags(the_crate) & crate::PARACHUTE;
 }
 
 } // namespace
@@ -157,11 +157,15 @@ std::vector<PlacedMesh> meshes_of_crate(u32 the_crate) {
     return meshes;
 }
 
-std::vector<PlacedPart> parts_of_item(u32 the_item, const SceneCamera& camera) {
-    const u32 kind = toy::kind(item::type(the_item)), its_mesh = mesh_of_figure(the_item);
-    if (kind == toy::POWERUP || !its_mesh) return {};
-    const Place place = place_turned(thing::turned.at(the_item, 0), vector_at(the_item + thing::POSITION));
-    return parts_at_rest(the_item, its_mesh, kind == toy::WEAPON ? turning_on_itself(place, its_mesh, camera) : place, {});
+void add_crates(const Scene& scene, Drawing& drawing) {
+    constexpr float SHADOW = 250, SHADOW_OF_BLACK = 500;
+    constexpr u32 ITS_SHADOW = 64;                 // a number that none of its parts has
+    const effect_shapes::Watcher watcher(scene.camera);
+    for (const Thing& thing : scene.things) {
+        if (thing.kind != KIND_CRATE || !has_shadow(thing.at)) continue;
+        const float size = crate::flags(thing.at) & crate::BLACK ? SHADOW_OF_BLACK : SHADOW;
+        add_shadow({thing.at, ITS_SHADOW}, vector_at(thing.at + crate::POSITION), size, watcher, drawing);
+    }
 }
 
 } // namespace scene
