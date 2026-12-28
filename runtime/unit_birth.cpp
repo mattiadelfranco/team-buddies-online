@@ -127,8 +127,8 @@ void clear_the_rest(u32 buddy) {
     unit::takes_nothing.set(buddy, 0);
     unit::word_248.set(buddy, 0);
     unit::half_680.set(buddy, 0);
-    unit::word_860.set(buddy, 0);
-    unit::byte_882.set(buddy, 0);
+    ground_end::number.set(buddy + unit::FOLLOWS, 0);
+    ground_end::direction.set(buddy + unit::FOLLOWS, 0);
     unit::word_884.set(buddy, 0);
     unit::word_896.set(buddy, 0);
 }

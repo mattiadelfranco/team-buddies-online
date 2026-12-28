@@ -7,7 +7,6 @@ using namespace ai_test;
 
 constexpr u32 SENSES = ra(0x8010E65Cu), ENEMY_CAN_BE_HIT = ra(0x800CB378u);   // -> the senses; the question of one
 constexpr u32 STEERED_WEAPON = ra(0x8011A68Cu);
-constexpr u32 ROUNDS = ra(0x800BC130u), ROUND_COUNT = 10, ROUND_SIZE = 20;   // the routes of the level's units
 
 void place_near(RoutineCase& test, u32 to_write, u32 near, s32 around) {
     set(test, position::x, to_write, position::x(near) + (u32)test.random_between(-around, around));
@@ -102,9 +101,7 @@ void mind_that_votes_on_aim(RoutineCase& test) {
 // ------------------------------------------------------------------ routes
 // One with points, in a0
 u32 any_route(RoutineCase& test) {
-    std::vector<u32> routes;
-    for (u32 i = 0; i < ROUND_COUNT; i++)
-        if (route::count(ROUNDS + i * ROUND_SIZE)) routes.push_back(ROUNDS + i * ROUND_SIZE);
+    const std::vector<u32> routes = routes_in_battle();
     if (routes.empty() || units_in_battle().empty()) {
         test.skip();
         return 0;

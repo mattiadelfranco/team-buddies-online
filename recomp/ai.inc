@@ -108,3 +108,21 @@
     {"GAME", 0x800D1A2Cu, "if (ours_run(c, OURS_AI, 0x800D1A2Cu, ai_share_aside)) return;"},
     {"GAME", 0x800D1B08u, "if (ours_run(c, OURS_AI, 0x800D1B08u, ai_share_ahead)) return;"},
     {"GAME", 0x800D1BE0u, "if (ours_run(c, OURS_AI, 0x800D1BE0u, ai_would_touch_body)) return;"},
+    // from one place to another: what is in the way, and the legs round it (runtime/ai_way.cpp)
+    {"GAME", 0x800D3624u, "if (ours_run(c, OURS_AI, 0x800D3624u, ai_way_find)) return;"},
+    {"GAME", 0x800D3484u, "if (ours_run(c, OURS_AI, 0x800D3484u, ai_way_order_beside)) return;"},
+    {"GAME", 0x800D354Cu, "if (ours_run(c, OURS_AI, 0x800D354Cu, ai_way_order_along)) return;"},
+    {"GAME", 0x800D3B24u, "if (ours_run(c, OURS_AI, 0x800D3B24u, ai_way_go_straight)) return;"},
+    {"GAME", 0x800D4018u, "if (ours_run(c, OURS_AI, 0x800D4018u, ai_way_free_side)) return;"},
+    {"GAME", 0x800D427Cu, "if (ours_run(c, OURS_AI, 0x800D427Cu, ai_way_two_sides)) return;"},
+    // the goal to go somewhere (runtime/ai_go.cpp). The sorts that grow out of it, still the game's, ask for less than all of
+    // it to be made or let go: those calls stay with the game's own.
+    {"GAME", 0x800D2014u, "if (c->r[5] && ours_run(c, OURS_AI, 0x800D2014u, ai_go_make)) return;"},
+    {"GAME", 0x800D4708u, "if (c->r[5] && ours_run(c, OURS_AI, 0x800D4708u, ai_go_make_to_place)) return;"},
+    {"GAME", 0x800D1F14u, "if ((c->r[5] & 2u) && ours_run(c, OURS_AI, 0x800D1F14u, ai_go_destroy)) return;"},
+    {"GAME", 0x800D45E8u, "if ((c->r[5] & 2u) && ours_run(c, OURS_AI, 0x800D45E8u, ai_go_destroy)) return;"},
+    {"GAME", 0x800D2170u, "if (ours_run(c, OURS_AI, 0x800D2170u, ai_go_begin_to_act)) return;"},
+    {"GAME", 0x800D2B4Cu, "if (ours_run(c, OURS_AI, 0x800D2B4Cu, ai_go_act)) return;"},
+    {"GAME", 0x800D2C0Cu, "if (ours_run(c, OURS_AI, 0x800D2C0Cu, ai_go_is_done)) return;"},
+    {"GAME", 0x800D2E28u, "if (ours_run(c, OURS_AI, 0x800D2E28u, ai_go_is_possible)) return;"},
+    {"GAME", 0x800D48C4u, "if (ours_run(c, OURS_AI, 0x800D48C4u, ai_go_finish)) return;"},
