@@ -6,7 +6,7 @@
 // The parts of a level's file: how many records there are, then the records, one after the other. "Mission script" and
 // "PLD sections" of the level editor's docs/FORMATS.md describe them
 namespace level_part {
-enum Part : u32 { LYING_TOYS = 0x8, OUTLINES = 0x1C, TUNNELS = 0x28, TIMED_POWERUPS = 0x30, ROUNDS = 0x40 };
+enum Part : u32 { PLACES = 0x4, LYING_TOYS = 0x8, OUTLINES = 0x1C, TUNNELS = 0x28, TIMED_POWERUPS = 0x30, ROUNDS = 0x40 };
 inline constexpr Field<u32> count{0};
 inline constexpr u32 RECORDS = 4;
 }

@@ -860,6 +860,11 @@ REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
 
+REC_API void level_lay_out(CPU* c);          // level_layout.cpp, and the next three
+REC_API void crate_zone_rows_read(CPU* c);
+REC_API void level_hidden_toys_read(CPU* c);
+REC_API void level_places_choose(CPU* c);
+
 namespace items {                            // battle_items.cpp
 REC_API void prepare(CPU* c);
 REC_API u32 lay_out_list(CPU* c);
