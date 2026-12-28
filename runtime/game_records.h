@@ -934,6 +934,7 @@ inline constexpr u32 POWERUP = 0, VEHICLE = 1, WEAPON = 2, BUDDY = 3;
 inline constexpr Field<u32> number{8};            // which one of that kind
 // the toys that are power-ups, by their number; the ones named here last for a while
 inline constexpr u32 FIRST_POWERUP = 62, LAST_POWERUP = 83;
+inline constexpr u32 HEART = 62, AMMUNITION = 63;
 inline constexpr u32 FAST_FEET = 64, GUN_FRENZY = 65, SHIELD = 68, JET_PACK = 69, ROCKET_BOOTS = 70, SUPER_VISION = 75;
 inline constexpr u32 BELL = 84;                    // what is to be fetched in some battles, of one of four colours
 inline constexpr u32 PHREAK = 79, FISHY = 80, HEAVY_BOOTS = 81;
@@ -1780,7 +1781,7 @@ inline constexpr Field<u32> place_count{16}, toy_count{24};
 }
 namespace powerup_row {                            // of POWERUP.BIN, the kinds of power-ups
 inline constexpr u32 SIZE = 8;
-inline constexpr Field<u32> word_0{0}, word_4{4};
+inline constexpr Field<u32> word_0{0}, amount{4};    // of life the heart gives
 }
 
 // ------------------------------------------------------------------ an item
@@ -1791,16 +1792,19 @@ inline constexpr u32 POSITION = 8;
 inline constexpr Field<s16> y{10};                // up is negative
 inline constexpr Field<s16> speed_y{54};
 inline constexpr Field<s16> push{68};
+inline constexpr Field<s16> list_place{74};       // its place in the list of items
 inline constexpr Field<u32> state{80};
-inline constexpr u32 IN_AIR = 0x4;
+inline constexpr u32 IN_AIR = 0x4, LANDED = 0x40;
 inline constexpr Field<u32> type{184};            // -> what it is, a toy (toy)
 inline constexpr Field<u16> flags{188};
+inline constexpr u16 WEARS_OFF = 0x2;             // a weapon that is gone in `steps_left`
 inline constexpr u16 USED = 0x4;                  // a weapon someone had before: it brings no ammunition
 inline constexpr u16 TAKEN = 0x8;                 // someone has had what is in it; it hops up and is gone in `steps_left`
 inline constexpr Field<u16> steps_left{190};
 inline constexpr u16 FOR_EVER = 0xFFFF;
 inline constexpr u16 BELL_COLOUR = 0x300;         // of the flags: which of the four a bell has
 inline constexpr u16 GIVES_WEAPON = 0x1;
+inline constexpr u16 BLINKS = 0x10;               // it is drawn in another way at this step
 }
 
 // ------------------------------------------------------------------ a sound that is being played
@@ -1963,6 +1967,7 @@ inline constexpr Fields<u16> colours{42, 4};      // the colour each of the firs
 inline constexpr Fields<u16> stars{50, 4};        // and how strong it is
 inline constexpr Field<u32> cheats{60};           // for the Buddies that players steer:
 inline constexpr u32 NO_SLIDING = 0x02000000, FULL_AMMUNITION = 0x20000000, ALWAYS_HEALTHY = 0x40000000, BASE_UNHURT = 0x80000000;
+inline constexpr Field<u32> bells{72};             // not 0: with `story`, bells may lie on the ground (toy::BELL)
 inline constexpr Field<u16> map_of_result{88};     // the results are about this map; and the texts they show:
 inline constexpr Field<u16> end_text{90};         // of the way it ended,
 inline constexpr Field<u16> prize_text{92};       // of what winning opened, and of what a bonus goal opened
