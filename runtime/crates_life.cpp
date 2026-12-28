@@ -23,9 +23,11 @@ const u32 ENG_THING_BEGIN = ra(0x800757DCu);      // (thing, is it in the battle
 const u32 ENG_THING_END = ra(0x800758DCu);        // (thing, free its memory too)
 const u32 ENG_THING_LEAVE = ra(0x80075964u);      // (thing): out of the links and of the ground's squares
 const u32 ENG_ON_SQUARE = ra(0x80075994u);        // (thing, leave): which things are on a square of ground: this one no longer
+const u32 ENG_BODY_MOVE = ra(0x80080EF4u);        // (body, position): its middle is there now
 const u32 ENG_CRATE_LOOK = ra(0x80096D48u);       // (which look): where it is kept
 const u32 ENG_BONES_END = ra(0x800AE058u);        // (bones): their place can be taken again
 const u32 ENG_FIGURE_END = ra(0x800ADAB0u);       // (figure): the same
+const u32 EXE_RANDOM = ra(0x80020984u);
 const u32 GAME_CRATE_PLACE_FREE = ra(0x800E47B0u);   // (crate): its place in the list can be taken again
 const u32 RETURN_ADDRESS = ra(0x800E4B20u);       // any address of the game's code: the routines called come back to C++
 
@@ -72,6 +74,8 @@ u32 call_game(CPU* c, u32 routine, u32 first, u32 second, u32 third, u32 fourth)
 }
 
 // An entry of the table is two words: how far into the record the routine expects its thing, then the routine.
+u32 random_number(CPU* c) { return call_game(c, EXE_RANDOM, 0); }
+
 u32 call_method(CPU* c, u32 thing, Method method, u32 first) {
     const u32 entry = thing::routines(thing) + method;
     const u32 inside = (u32)(s32)(s16)mem_read16(entry);
@@ -88,18 +92,8 @@ void zone_forget(CPU* c, u32 crate) {
     crate::zone.set(crate, 0);
 }
 
-void leave_all(CPU* c, u32 crate) {
-    leave_pad(crate);
-    if (crate::flags(crate) & crate::BLUE) count_blue(-1);
-    call_game(c, ENG_THING_LEAVE, crate);
-}
-} // namespace crates
-
-// GAME 800E6708: makes a crate, red and at the origin, in a place of the list. Whoever calls gives it its position.
-// Takes the place, and whether the crate is part of the battle from now on. Gives the crate.
-void crate_begin(CPU* c) {
-    const u32 crate = c->r[4];
-    const u32 in_battle = c->r[5];
+u32 begin(CPU* c, u32 place, bool in_battle) {
+    const u32 crate = place;
     const u16 swing_at_first = 128;
     const s16 one = 4096;
     call_game(c, ENG_THING_BEGIN, crate, in_battle);
@@ -121,7 +115,41 @@ void crate_begin(CPU* c) {
     crate::holder.set(crate, 0);
     crate::vehicle.set(crate, 0);
     crate::look.set(crate, call_game(c, ENG_CRATE_LOOK, LOOK_RED));
-    c->r[2] = crate;
+    return crate;
+}
+
+void make_blue(CPU* c, u32 crate) {
+    set_colour(c, crate, crate::BLUE, LOOK_BLUE);
+    count_blue(1);
+}
+
+// In the air a crate is a ball, a little wider than the crate itself.
+void fall_from_sky(CPU* c, u32 crate) {
+    const s16 speed_down = 1920;
+    const u32 radius = 192;
+    const u32 body = crate + crate::BODY;
+    position::y.set(crate + crate::SPEED, speed_down);
+    call_game(c, ENG_BODY_MOVE, body, crate + crate::POSITION);
+    body::shape.set(body, body::BALL);
+    body::radius.set(body, radius);
+    body::radius_squared.set(body, radius * radius);
+    crate::landing_x.set(crate, crate::x(crate));
+    crate::landing_z.set(crate, crate::z(crate));
+}
+
+void leave_all(CPU* c, u32 crate) {
+    leave_pad(crate);
+    if (crate::flags(crate) & crate::BLUE) count_blue(-1);
+    call_game(c, ENG_THING_LEAVE, crate);
+}
+} // namespace crates
+
+// GAME 800E6708: makes a crate, red and at the origin, in a place of the list. Whoever calls gives it its position.
+// Takes the place, and whether the crate is part of the battle from now on. Gives the crate.
+void crate_begin(CPU* c) {
+    const u32 place = c->r[4];
+    const u32 in_battle = c->r[5];
+    c->r[2] = begin(c, place, in_battle);
 }
 
 // GAME 800E67A0: the end of a crate. Takes the crate, and what else to do: 1 gives its place in the list back.
@@ -199,6 +227,5 @@ void crate_make_black(CPU* c) {
 // GAME 800E9160: makes a crate blue. Takes the crate. One that is blue already is counted again: the game's own mistake.
 void crate_make_blue(CPU* c) {
     const u32 crate = c->r[4];
-    set_colour(c, crate, crate::BLUE, LOOK_BLUE);
-    count_blue(1);
+    make_blue(c, crate);
 }

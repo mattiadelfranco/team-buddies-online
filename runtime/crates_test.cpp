@@ -7,7 +7,7 @@
 using namespace crates;
 
 namespace {
-const u32 LIST = ra(0x8011603Cu);                // of the crates (namespace list)
+const u32 LIST = ra(0x8011603Cu);                // of the crates (namespace game_list)
 const u32 PADS = ra(0x801166A0u);
 const u32 ZONE_COUNT = ra(0x80117790u);          // u16
 const u32 ZONE_LIST = ra(0x80117794u);           // the address of the first zone
@@ -85,6 +85,11 @@ void set_zone(RoutineCase& test, u32 zone) {
     for (u32 colour = 0; colour < zone::COLOURS; colour++) {
         set(test, zone::most, zone, colour, test.random(3));
         set(test, zone::waiting, zone, colour, test.random(2));
+        set(test, zone::supply, zone, colour, (u32)test.random_between(-1, 12));
+        set(test, zone::fallen, zone, colour, test.random(10));
+        set(test, zone::pause, zone, colour, test.random(500));
+        set(test, zone::steps_left, zone, colour, test.random(3));
+        set(test, zone::dropping, zone, colour, test.random(2));
         set(test, zone::from, zone, colour, (u32)(now + test.random_between(-3, 3)));
         set(test, zone::to, zone, colour, (u32)(test.chance(40) ? to_the_end : now + test.random_between(-3, 3)));
     }
@@ -100,6 +105,24 @@ void a_zone(RoutineCase& test) {
     const u32 zone = mem_read32(ZONE_LIST) + test.random(count) * zone::SIZE;
     set_zone(test, zone);
     test.argument(0, zone);
+}
+
+void a_zone_to_drop_in(RoutineCase& test) {
+    a_zone(test);
+    test.argument(1, 1 + test.random(4));
+    test.argument(2, test.random(zone::COLOURS));
+}
+
+void a_zone_to_begin(RoutineCase& test) {
+    const u32 count = mem_read16(ZONE_COUNT);
+    if (!count) {
+        test.skip();
+        return;
+    }
+    const u32 zone = mem_read32(ZONE_LIST) + test.random(count) * zone::SIZE;
+    test.argument(0, zone);
+    test.argument(1, zone::squares(zone));
+    test.argument(2, test.random(zone::square_count(zone) + 1u));
 }
 
 void a_place_among_zones(RoutineCase& test) {
@@ -303,6 +326,9 @@ const RoutineTests tests(OURS_CRATES, {
     {"crate_into_vehicle", ra(0x800E6B64u), NO_ANSWER, a_crate_and_who_may_take_it},
     {"crate_out_of_vehicle", ra(0x800E6C58u), NO_ANSWER, a_crate_with_ties},
     {"crate_make_black", ra(0x800E9120u), NO_ANSWER, a_crate_with_ties},
+    {"crate_zone_begin", ra(0x800E9D58u), NO_ANSWER, a_zone_to_begin},
+    {"crate_zone_drop", ra(0x800E9E58u), NO_ANSWER, a_zone_to_drop_in},
+    {"crate_zone_step", ra(0x800EA0F0u), NO_ANSWER, a_zone_to_drop_in},
     {"crate_make_blue", ra(0x800E6C94u), NO_ANSWER, a_crate_with_ties},
 });
 } // namespace

@@ -196,6 +196,9 @@ namespace body {
 inline constexpr u32 POSITION = 4;                // where the position of its middle begins
 inline constexpr Field<u32> shape{16};
 inline constexpr u32 BALL = 0, PILLAR = 1, BOX = 3, NONE = 4;   // NONE: everything goes through it
+inline constexpr Field<u32> radius_squared{48};   // of a ball and of a pillar
+inline constexpr Field<u16> radius{52};
+inline constexpr Field<u16> height{54};           // of a pillar
 }
 
 // ------------------------------------------------------------------ a crate
@@ -205,6 +208,7 @@ namespace crate {
 inline constexpr u32 SIZE = 240, PLACES = 45;      // the game's list; how many this battle has: crates_most (rec.h)
 inline constexpr u32 POSITION = 8;                // where its position begins
 inline constexpr Field<s16> x{8};
+inline constexpr Field<s16> y{10};
 inline constexpr Field<s16> z{12};
 inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matrix, 4096 = 1
 inline constexpr u32 SPEED = 52;                  // where its speed begins, three numbers like a position
@@ -216,6 +220,7 @@ inline constexpr u32 BODY = 104;                  // where its body begins: its 
 inline constexpr Field<u32> flags{184};
 inline constexpr u32 PUT_ON_PAD = 0x1, JOINED = 0x2;
 inline constexpr u32 OVER = 0x4;                  // the battle's next step removes it
+inline constexpr u32 PARACHUTE = 0x8;             // it comes down slowly, under one
 inline constexpr u32 BLUE = 0x40, BLACK = 0x80;   // its colour, a red one has neither. BLUE is a mega crate, which slows
 inline constexpr u32 COLOURS = BLUE | BLACK;      // its carrier more; no one can carry a BLACK one, a mission's
 inline constexpr Field<u32> zone{188};            // -> the drop zone it fell in, until someone takes it; 0 none
@@ -227,6 +232,8 @@ inline constexpr u32 NO_PAD = 0xFACEFACEu;
 inline constexpr Field<u8> pad_x{200};            // and the first square it covers there, y the layer
 inline constexpr Field<u8> pad_y{201};
 inline constexpr Field<u8> pad_z{202};
+inline constexpr Field<s16> landing_x{204};       // where its parachute takes it
+inline constexpr Field<s16> landing_z{208};
 inline constexpr Field<u16> swing_angle{212};     // under its parachute it swings: where in the swing it is, 4096 to a round,
 inline constexpr Field<u16> swing{214};           // and how wide, less and less near the ground
 inline constexpr Field<s16> slope_x{216};         // the ground's normal under it, pointing down
@@ -245,8 +252,16 @@ inline constexpr Field<u32> vehicle{236};         // -> the vehicle that has it,
 namespace zone {
 inline constexpr u32 SIZE = 76, COLOURS = 2;
 inline constexpr u32 POSITION = 8;                // where the position of its middle begins
+inline constexpr Field<s16> reach{14};            // from its middle to its farther side
 inline constexpr Fields<u16> most{16, COLOURS};   // so many may lie there untouched
 inline constexpr Fields<u16> waiting{20, COLOURS};   // and so many do now
+inline constexpr Field<u32> squares{24};          // -> the squares crates fall on, u16 each, numbered along x and then z
+inline constexpr Field<u16> square_count{28};
+inline constexpr Fields<s16> supply{30, COLOURS}; // how many fall in the whole battle, negative: no end to them
+inline constexpr Fields<u16> fallen{34, COLOURS}; // of those, how many have
+inline constexpr Fields<u16> pause{38, COLOURS};  // the battle's steps from one crate to the next
+inline constexpr Fields<u16> steps_left{42, COLOURS};   // and what is left of them now
+inline constexpr Fields<u32> dropping{48, COLOURS};     // 1 while its crates fall
 inline constexpr Field<u32> closed{56};           // not 0: nothing falls there now
 inline constexpr Fields<s32> from{60, COLOURS};   // the battle's steps between which they fall
 inline constexpr Fields<s32> to{68, COLOURS};     // negative: to the end of the battle
