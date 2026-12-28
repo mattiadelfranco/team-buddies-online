@@ -2,7 +2,7 @@
 """Compares each routine the port has of its own with the game's, called on the same memory: the rewrite's second proof.
 
   same_routines.py GAME DISC FAMILY[,FAMILY ...] [--battle "players=1 cpus=3 map=6"] [--steps 600,1500,3000]
-                   [--cases 500] [--only ROUTINE] [--env NAME=VALUE ...]
+                   [--cases 500] [--only ROUTINE[,ROUTINE...]] [--env NAME=VALUE ...]
 
 FAMILY is a name of TB_OURS (units, crates ...). The battle runs unseen; at each of the steps every routine of the
 families is called many times, the fields it reads drawn at random, first the game's own and then ours

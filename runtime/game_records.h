@@ -51,7 +51,7 @@ template <class T> struct Fields {
 namespace thing {
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its type
 // some of their numbers in it: KIND answers with a ThingKind, SORT with the Sort the computer goes by
-enum Routine : u32 { KIND = 3, SORT = 4, HIDDEN_FROM = 12 };
+enum Routine : u32 { KIND = 3, SORT = 4, POINTED_OUT = 8, HIDDEN_FROM = 12 };   // POINTED_OUT: an order is about it, it blinks
 enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, GHOST = 7, ANIMAL = 8, STRUCTURE = 6, BUILT = 10, PAD = 11 };   // STRUCTURE: some of the scenery
 inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
 inline constexpr Field<s16> y{10};              // up is negative
@@ -155,6 +155,7 @@ inline constexpr u32 LAUNCHED = 0x40000;          // on its way back from a plac
 inline constexpr Field<u32> physics{84};          // -> what the game's physics keeps for it
 inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure::bones)
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
+enum Routine : u32 { SAY = 20, TAKE_ORDER = 23 };  // of its table, beyond those of any thing: (sound, how loud, 0); (to whom, order, vote)
 inline constexpr Field<s32> warmth{168};          // below 0 the cold slows it down, above it burns
 inline constexpr Field<s16> life{176};            // how much it has when unhurt
 inline constexpr Field<s16> hurt{178};            // how much of that it has lost
@@ -623,8 +624,9 @@ inline constexpr Field<u32> build_item{4};        // the item its build boxes ha
 inline constexpr Field<u32> captain{8};           // -> the unit the team turns to
 inline constexpr Field<u32> word_12{12};          // all set as a battle starts
 inline constexpr Field<u32> lost{16};             // not 0: it is out of the battle
-inline constexpr Field<u32> word_20{20}, word_24{24}, word_32{32};   // cleared as a battle starts
+inline constexpr Field<u32> word_20{20}, word_24{24};   // cleared as a battle starts
 inline constexpr Field<u32> steered{28};          // -> the member its player steers, 0 none
+inline constexpr Field<u32> order_mark{32};       // -> the mark over what its player's last order is about, 0 none
 inline constexpr Field<u32> builder{48};          // -> the member that last put the crates of something together
 inline constexpr Field<s32> points{36};
 inline constexpr Field<s16> half_40{40};          // -4096 as a battle starts
@@ -889,6 +891,8 @@ inline constexpr u32 LEG_FRAMES = 924;            // of a walker: how each part 
 inline u32 leg_frame(u32 vehicle, u32 part) { return vehicle + LEG_FRAMES + 32 * part; }
 inline constexpr u32 LEG_PLACES = 1412;           // and three places on them in the world, a position each
 inline constexpr Field<u16> front_turned{1048};   // of one with four wheels: how far its front is turned from where it looks
+inline constexpr Field<u32> trip{1828};           // of the ship of some missions, whose record is longer: 0 it is not under way
+inline constexpr u32 TRIP_OVER = 2;               // it has arrived; whoever sent it there clears it
 }
 
 

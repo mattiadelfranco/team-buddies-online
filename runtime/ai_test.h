@@ -126,6 +126,68 @@ inline void at_the_two_ends(RoutineCase& test, u32 one, u32 other) {
     set(test, position::z, other, (u32)(-end - inwards * (s32)test.random(SOME_SQUARES)));
 }
 
+// ------------------------------------------------------------------ a mind with an order
+inline void put_near(RoutineCase& test, u32 place, u32 other, s32 around) {
+    set(test, position::x, place, (u32)(position::x(other) + test.random_between(-around, around)));
+    set(test, position::y, place, (u32)(position::y(other) + test.random_between(-around, around)));
+    set(test, position::z, place, (u32)(position::z(other) + test.random_between(-around, around)));
+}
+
+inline void now_and_then_flip(RoutineCase& test, const Field<u32>& field, u32 record, std::initializer_list<u32> bits) {
+    u32 value = field(record);
+    for (const u32 bit : bits)
+        if (test.chance(20)) value ^= bit;
+    set(test, field, record, value);
+}
+
+// How the unit moves, and what it has and is near
+inline void any_unit(RoutineCase& test, u32 of_mind) {
+    const s32 FASTEST = 3000;
+    const u32 buddy = mind::unit(of_mind);
+    const std::vector<u32> units = units_in_battle(), vehicles = vehicles_in_battle(), crates = crates_in_battle();
+    const u32 its_vehicle = one_or_none(test, vehicles);
+    set(test, unit::vehicle, buddy, test.chance(30) ? its_vehicle : 0);
+    set(test, unit::carries, buddy, test.chance(30) ? one_or_none(test, crates) : 0);
+    set(test, unit::grabbed, buddy, test.chance(20) ? one_or_none(test, units) : 0);
+    set(test, unit::stands_on, buddy, test.chance(20) ? one_or_none(test, crates) : 0);
+    set(test, unit::speed_x, buddy, (u32)test.random_between(-FASTEST, FASTEST));
+    set(test, unit::speed_y, buddy, (u32)test.random_between(-FASTEST, FASTEST));
+    set(test, unit::speed_z, buddy, (u32)test.random_between(-FASTEST, FASTEST));
+    set(test, unit::pace, buddy, (u32)test.random_between(-20, 200));
+    set(test, unit::walk_x, buddy, (u32)test.pick({-127, 0, 127}));
+    set(test, unit::walk_z, buddy, (u32)test.pick({-127, 0, 127}));
+    set(test, unit::ground, buddy, test.random(9));
+    if (test.chance(50)) put_near(test, buddy + unit::LAST_PLACE, buddy + unit::POSITION, 60);
+    now_and_then_flip(test, unit::body_flags, buddy, {unit::IN_AIR, unit::JUMPED});
+    now_and_then_flip(test, unit::effect_flags, buddy, {unit::IN_AREA, unit::TELEPORTS});
+    if (test.chance(5)) set(test, unit::effect_flags, buddy, unit::effect_flags(buddy) | unit::JUST_SENT);
+    if (its_vehicle) set(test, vehicle::crates, its_vehicle, test.random(3));
+}
+
+// Everything the orders may be about, each now and then not there; the game's memory has it only when the case runs
+struct Aims {
+    u32 enemy, friend_unit, crate;
+    bool all_there() const { return enemy && friend_unit && crate; }
+};
+inline Aims any_aims(RoutineCase& test, u32 of_mind) {
+    const std::vector<u32> units = units_in_battle(), vehicles = vehicles_in_battle(), crates = crates_in_battle();
+    const Aims aims = {one_or_none(test, units), one_or_none(test, units), one_or_none(test, crates)};
+    set(test, mind::enemy, of_mind, aims.enemy);
+    set(test, mind::friend_unit, of_mind, aims.friend_unit);
+    set(test, mind::vehicle, of_mind, one_or_none(test, vehicles));
+    set(test, mind::crate, of_mind, aims.crate);
+    set(test, mind::other_crate, of_mind, one_or_none(test, crates));
+    const u32 SQUARES_OF_PAD = 9, NO_SQUARE = ~0u;
+    set(test, mind::pad_square, of_mind, test.chance(20) ? NO_SQUARE : test.random(SQUARES_OF_PAD));
+    set(test, mind::pad_place, of_mind, test.random(pad::SQUARES));
+    return aims;
+}
+
+inline void set_number(RoutineCase& test, u32 one, const std::vector<u32>& numbers) {
+    if (!goal::order_row(one)) return test.skip();
+    set(test, order_row::number, goal::order_row(one), test.pick(numbers));
+}
+
 // ai_goals_test.cpp
 u32 any_goal(RoutineCase& test);                                // in a0, its unit in any state; 0 when there is none
 std::vector<u32> things_in_battle();

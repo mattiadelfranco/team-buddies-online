@@ -109,7 +109,7 @@ bool team_begin(CPU* c) {
     team::build_item.set(a_team, 0);
     team::captain.set(a_team, 0);
     team::lost.set(a_team, 0);
-    for (const auto& word : {team::word_20, team::word_24, team::word_32, team::steered}) word.set(a_team, 0);
+    for (const auto& word : {team::word_20, team::word_24, team::order_mark, team::steered}) word.set(a_team, 0);
     team::points.set(a_team, 0);
     team::half_40.set(a_team, HALF_40_AT_START);
     team::free_build.set(a_team, 0);

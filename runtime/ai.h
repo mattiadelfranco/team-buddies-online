@@ -53,23 +53,32 @@ inline u32 call(CPU* c, u32 routine, u32 a0 = 0, u32 a1 = 0, u32 a2 = 0, u32 a3 
     return c->r[2];
 }
 
-// The same for a routine with two more arguments, which go on the stack.
-inline u32 call_with_six(CPU* c, u32 routine, u32 a0, u32 a1, u32 a2, u32 a3, u32 a4, u32 a5) {
+// The same for a routine with more than four arguments: the others go on the stack, each in its place after the first four.
+template <class... More> u32 call_with_more(CPU* c, u32 routine, u32 a0, u32 a1, u32 a2, u32 a3, More... more) {
     const u32 STACK_FOR_CALL = 32; // the room ai::call leaves below the stack pointer
-    const u32 FIFTH = 16;
-    const u32 SIXTH = 20;
-    const u32 stack = c->r[29] - STACK_FOR_CALL;
-    mem_write32(stack + FIFTH, a4);
-    mem_write32(stack + SIXTH, a5);
+    static_assert(4 * (4 + sizeof...(more)) <= STACK_FOR_CALL, "no room on the stack for so many");
+    u32 place = c->r[29] - STACK_FOR_CALL + 4 * 4;
+    ((mem_write32(place, more), place += 4), ...);
     return call(c, routine, a0, a1, a2, a3);
 }
 
 // Calls a method of an object. Its table has 8 bytes for each: what to add to the object's address, and the routine.
-inline u32 method(CPU* c, u32 object, u32 methods_at, u32 number, u32 a1 = 0, u32 a2 = 0) {
+inline u32 method(CPU* c, u32 object, u32 methods_at, u32 number, u32 a1 = 0, u32 a2 = 0, u32 a3 = 0) {
     const u32 entry = mem_read32(object + methods_at) + 8 * number;
     const u32 adjusted = object + (u32)(s32)(s16)mem_read16(entry);
-    return call(c, mem_read32(entry + 4), adjusted, a1, a2);
+    return call(c, mem_read32(entry + 4), adjusted, a1, a2, a3);
 }
+
+// What a thing answers through its own table: a ThingKind, and a thing::Sort
+inline u32 kind_of(CPU* c, u32 what) { return method(c, what, thing::routines.offset, thing::KIND); }
+inline u32 sort_of(CPU* c, u32 what) { return method(c, what, thing::routines.offset, thing::SORT); }
+
+// Routines of the game's that more than one of the files asks
+inline u32 what_it_carries(CPU* c, u32 buddy) { return call(c, ra(0x800546F8u), buddy); }                    // 0 nothing
+inline void take_target(CPU* c, u32 buddy, u32 what) { call(c, ra(0x800592ECu), buddy, what); }              // aims at it from now on
+inline bool stands_at_square(CPU* c, u32 buddy, u32 square) { return call(c, ra(0x8005A31Cu), buddy, square) != 0; }   // of its pad, in front of it
+inline bool touches(CPU* c, u32 buddy, u32 what) { return call(c, ra(0x800760A4u), buddy, what) != 0; }      // stands so near that they touch
+inline u32 scenery_left(CPU* c, u32 mark) { return call(c, ra(0x80093158u), mark); }                         // how much with that mark still stands
 
 // Room on the game's stack for what one of its routines writes, while this lives.
 class StackRoom {
@@ -110,10 +119,15 @@ u32 distance_squared(u32 from, u32 to);                                 // betwe
 
 // ai_questions.cpp: what the sense with this routine of the game's asks; the points go to `points`. False: not one of them
 bool question_ask(CPU* c, u32 routine, u32 sense, u32 of_mind, u32& points);
+u32 measured_from(u32 buddy);                           // -> the place its distances are measured from
+u32 frozen_percent(u32 buddy);                          // how far the cold has got with it, 0 not at all
 
 // ai_mind.cpp
 u32 pain_now(u32 of_mind);
+void enter_state(u32 of_mind, u32 state, s32 vote);
+void watch(CPU* c, u32 of_mind, Field<u32> link, u32 what);  // puts a thing in one of the mind's links (mind::enemy...), 0 none
 void enemy_forget(CPU* c, u32 of_mind);
+bool enemy_in_sight(CPU* c, u32 of_mind);               // it has one; one that hides from it is forgotten
 void watch_crate(CPU* c, u32 of_mind, u32 what);        // the crate it is after, 0 none
 void watch_item(CPU* c, u32 of_mind, u32 what);
 void set_point(u32 of_mind, u32 at);                    // the place it has in mind
@@ -134,6 +148,7 @@ u32 goal_take_memory(CPU* c);
 void goal_construct(u32 made);
 void goal_begin(u32 made, u32 order, u32 of_mind);
 void goal_put_under(u32 parent, u32 made);
+void goal_put_before(u32 waiting, u32 made);    // beside another, to be carried out first
 u32 goal_to_start(u32 from);                    // the one at or below a goal that is to be started, 0 none
 u32 goal_acting(u32 from);                      // ... that does something by itself now
 s32 goals_depth(u32 from);                      // how many goals deep it goes
@@ -142,11 +157,23 @@ void goal_destroy(CPU* c, u32 gone, u32 how);
 u32 goal_finish(CPU* c, u32 one, u32 well);
 inline u32 goal_finish_well(CPU* c, u32 one) { return goal_method(c, one, goal::FINISH, 1); }   // through its own table
 u32 goal_get_free(CPU* c, u32 one);             // it is stuck; 0 when nothing helped
+
+// The goal at work, with whom it is about
+struct Job {
+    CPU* c;
+    u32 of_goal;
+    u32 of_mind = goal::mind(of_goal);
+    u32 buddy = mind::unit(of_mind);
+    u32 enemy = mind::enemy(of_mind);
+    u32 order() const { return order_row::number(goal::order_row(of_goal)); }
+    u32 sort() const { return order_row::sort(goal::order_row(of_goal)); }
+};
 inline void goal_started(u32 one) { goal::flags.set(one, goal::flags(one) & ~goal::TO_START); }
 s16 top_of(u32 its_body);                       // how high it is; up is negative
 
 // ai_goal_make.cpp: from an order to its goal
 u32 goal_make(CPU* c, u32 parent, u32 order);
+u32 goal_make_before(CPU* c, u32 waiting, u32 order);
 u32 goal_make_about(CPU* c, u32 parent, u32 order, u32 about);
 u32 make_on_the_way(CPU* c, u32 parent, u32 order, u32 place, bool marked = false);
 
@@ -206,10 +233,14 @@ void walk_along(CPU* c, u32 buddy, Flat way);
 void walk_to(CPU* c, u32 buddy, u32 to, bool away = false);
 bool faces_thing(u32 who, u32 other, bool away = false);
 inline void press(u32 buddy, u32 buttons) { unit::buttons_held.set(buddy, unit::buttons_held(buddy) | buttons); }
+void walk_to_pad_square(CPU* c, u32 of_goal, u32 buddy); // the one it has in mind
+void step_away_from(u32 of_goal, u32 other);
 void walk_ahead(u32 buddy);
 void walk_aside(u32 buddy, s32 quarter_turn);
 
-// ai_aim.cpp: whether it could hit its enemy from here
+// ai_aim.cpp: how it fires, and whether it could hit its enemy from here
+void choose_firing(CPU* c, u32 of_mind);
+void press_to_fire(CPU* c, u32 of_mind);
 u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths);
 
 } // namespace ai
