@@ -49,22 +49,34 @@ template <class T> struct Fields {
 namespace unit {
 inline constexpr u32 SIZE = 932;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its type
-inline constexpr Field<u16> facing{18};           // the angle it faces
-inline constexpr Field<u16> facing_aimed{22};     // the same angle again: the game's aiming keeps the two together
-inline constexpr Field<u16> walk_style{62};       // the way it walks
-inline constexpr Field<u32> body_flags{80};
+inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
+inline constexpr Field<s16> z{12};
+inline constexpr Field<s16> facing{18};           // the angle it looks at
+inline constexpr Field<s16> facing_wanted{22};    // the angle it is turning to, a step at a time; aiming sets both at once
+inline constexpr Field<s16> speed_x{52};          // the speed of its own legs and of its jump
+inline constexpr Field<s16> speed_y{54};
+inline constexpr Field<s16> speed_z{56};
+inline constexpr Field<u16> walk_angle{62};       // the angle it walks at: while it aims, not the one it looks at
+inline constexpr Field<u32> body_flags{80};       // how it stands: IN_AIR, JUMPED, ON_THING (on a crate or a vehicle)
+inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04, ON_THING = 0x40;
 inline constexpr Field<s16> life{176};            // how much it has when unhurt
 inline constexpr Field<s16> hurt{178};            // how much of that it has lost
 inline constexpr Field<u32> touched{180};         // -> the thing it bumps into, 0 none
 inline constexpr Field<u32> in_hand{188};         // -> the object in its hands, 0 none
-inline constexpr Field<u32> effect_flags{200};
+inline constexpr Field<u32> effect_flags{200};    // KEEP_PUSH: its next turn leaves its push as it is
+inline constexpr u32 KEEP_PUSH = 0x04;
 inline constexpr Field<s16> facing_sine{256};     // of its facing, 4096 = 1
 inline constexpr Field<s16> facing_cosine{258};
-inline constexpr Field<u32> state_flags{264};     // GONE: dead or dying, the game passes over it
-inline constexpr u32 GONE = 0x300;
+inline constexpr Field<u32> state_flags{264};     // SLIDING: on a slope too steep to stand on; GONE: dead or dying, the game passes over it
+inline constexpr u32 SLIDING = 0x80, GONE = 0x300, QUICK = 0x08000000; // QUICK: a quarter faster
+inline constexpr Field<u16> thrown_x{276};        // a speed given from outside, added to its own at its next step
+inline constexpr Field<u16> thrown_y{278};
+inline constexpr Field<u16> thrown_z{280};
+inline constexpr Field<u32> type{284};            // -> the numbers of its type (unit_type)
 inline constexpr Field<u32> goal_crate{492};      // -> the crate its mind (the computer's) is going for
 inline constexpr Field<u32> carries{572};         // -> what it carries, 0 nothing
-inline constexpr Field<u16> buttons_held{586};    // its player's buttons, in the game's own bits
+inline constexpr Field<u16> buttons_held{586};    // its player's buttons, in the game's own bits; the computer's units have them too
+inline constexpr u16 WALK_SLOWLY = 0x0400;        // L1: at half its speed
 inline constexpr Field<u16> buttons_pressed{588}; // those of them that were not held the step before
 inline constexpr Field<s16> walk_x{590};          // the direction it is told to walk, in the world
 inline constexpr Field<s16> walk_z{592};
@@ -72,13 +84,35 @@ inline constexpr Field<s16> pad_x{594};           // the same direction as the p
 inline constexpr Field<s16> pad_z{596};
 inline constexpr Field<u16> state{608};
 inline constexpr Field<u32> target{616};          // -> its target
+inline constexpr Field<s16> push{664};            // what its next step adds to its speed, along walk_angle
+inline constexpr Field<u16> ground{666};          // the kind of ground under it, 0-8
 inline constexpr Field<u16> knocked_down{668};    // knocked down
+inline constexpr Field<u16> grip{672};            // how that ground takes it: how well its feet hold,
+inline constexpr Field<u16> push_share{674};      // and how much is left of its push, of its brakes
+inline constexpr Field<u16> brake_share{676};     // and of its top speed, of 4096
+inline constexpr Field<u16> top_share{678};
+inline constexpr Field<s16> slope_x{688};         // the ground's normal under it, pointing down
+inline constexpr Field<s16> slope_y{690};
+inline constexpr Field<s16> slope_z{692};
 inline constexpr Field<u32> control{768};         // who steers it: BY_PLAYER or BY_COMPUTER
 inline constexpr u32 BY_PLAYER = 1, BY_COMPUTER = 2;
+inline constexpr Field<u32> grabbed{776};         // -> the unit it has caught and holds up, 0 none
 inline constexpr Field<u32> team{792};            // -> its team
 inline constexpr Field<u32> vehicle{808};         // -> the vehicle it is in, 0 on foot
 inline constexpr Field<s16> powerup{820};         // the power-up it has, as its toy's number
 inline constexpr Field<u16> powerup_ticks{822};   // how long that power-up still lasts, in steps of the rules
+}
+
+// ------------------------------------------------------------------ a type of unit
+// A row of the disc's BUDDIES.BIN, as the game keeps it: the numbers every unit of that type has.
+namespace unit_type {
+inline constexpr Field<u16> top_speed{8};         // with free hands
+inline constexpr Field<u16> top_speed_carrying{12}; // with a crate or a caught unit
+inline constexpr Field<u16> top_speed_heavy{16};  // with a heavy crate
+inline constexpr Field<s16> jump{20};             // how hard it jumps
+inline constexpr Field<u16> push{24};             // how fast it gathers speed
+inline constexpr Field<u16> turn{28};             // the most it turns in a step
+inline constexpr Field<u16> swing_kept{30};       // how much of a swing up and down is left a step later, of 4096
 }
 
 // ------------------------------------------------------------------ a team
@@ -103,7 +137,8 @@ inline constexpr Field<s16> z{12};
 inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matrix, 4096 = 1
 inline constexpr Field<u32> state{80};            // CARRIED: a unit holds it
 inline constexpr u32 CARRIED = 8;
-inline constexpr Field<u32> flags{184};
+inline constexpr Field<u32> flags{184};           // HEAVY: who carries it walks slower still
+inline constexpr u32 HEAVY = 0x40;
 inline constexpr Field<u16> kind{192};            // FREE_PLACE: no crate in this place of the list; a pile keeps its three sizes here
 inline constexpr u16 FREE_PLACE = 0;
 inline constexpr Field<u32> on_pad{196};          // -> the stacking pad it lies on, NO_PAD on plain ground
