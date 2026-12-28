@@ -35,10 +35,10 @@ jobs:
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
           call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
           cl 2>&1 | findstr /c:"Version"
-          set CFLAGS=/nologo /std:c++17 /EHsc /Zs /bigobj /utf-8 /W3 /wd4100 /wd4244 /wd4267 /wd4996 /DNDEBUG /Iruntime /Ithird_party\SDL3\include
-          echo === runtime
-          cl %CFLAGS% runtime\*.cpp runtime\sdl\gpu_sdlgpu.cpp runtime\sdl\sdl_present.cpp runtime\sdl\sdl_plain.cpp || exit /b 1
+          set CFLAGS=/nologo /std:c++17 /EHsc /Zs /bigobj /utf-8 /W3 /wd4100 /wd4244 /wd4267 /wd4996 /DNDEBUG /I. /Igame\recompiled /Ithird_party\SDL3\include
+          echo === game
+          sh tools/sources.sh game windows > game.rsp && cl %CFLAGS% @game.rsp || exit /b 1
           echo === converter
           cl %CFLAGS% converter\*.cpp || exit /b 1
           echo === launcher
-          cl %CFLAGS% launcher\*.cpp runtime\settings.cpp || exit /b 1
+          sh tools/sources.sh launcher windows > launcher.rsp && cl %CFLAGS% @launcher.rsp || exit /b 1

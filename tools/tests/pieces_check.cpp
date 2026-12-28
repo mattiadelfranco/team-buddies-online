@@ -1,6 +1,6 @@
-// pieces_check.cpp - runtime/match_pieces.h over a line that loses, repeats and reorders packets.
+// pieces_check.cpp - game/online/match_pieces.h over a line that loses, repeats and reorders packets.
 // Run by test_match_pieces.py.
-#include "../../runtime/match_pieces.h"
+#include "game/online/match_pieces.h"
 #include <cstdio>
 #include <cstring>
 #include <map>

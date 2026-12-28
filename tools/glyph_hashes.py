@@ -1,6 +1,6 @@
-"""Catalogue of the game's font letters for runtime/hd_text.cpp (writes runtime/glyph_hashes.inc).
+"""Catalogue of the game's font letters for game/hud/hd_text.cpp (writes game/hud/glyph_hashes.inc).
 
-Usage: python -I tools/glyph_hashes.py <menu dump> <briefing dump> <map dump> <battle dump> > runtime/glyph_hashes.inc
+Usage: python -I tools/glyph_hashes.py <menu dump> <briefing dump> <map dump> <battle dump> > game/hud/glyph_hashes.inc
 Each dump is a folder with ram.bin and vram.bin that the game writes with TB_RAM_DUMP=<vblank> (into TB_SHOT_DIR;
 skip_intro = false) while TB_INPUT plays the input that reaches the first battle:
   700=start;712=;900=start;912=;1100=start;1112=;1500=cross;1512=;1800=cross;1812=;2100=cross;2112=;2400=start;

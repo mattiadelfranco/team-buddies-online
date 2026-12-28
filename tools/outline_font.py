@@ -1,6 +1,6 @@
-"""The HD HUD's font as outlines (writes runtime/hd_font.inc): each letter an SVG path vector_art.cpp draws at any size.
+"""The HD HUD's font as outlines (writes game/hud/hd_font.inc): each letter an SVG path vector_art.cpp draws at any size.
 
-Usage: python -I tools/outline_font.py <LilitaOne-Regular.ttf or .woff> > runtime/hd_font.inc
+Usage: python -I tools/outline_font.py <LilitaOne-Regular.ttf or .woff> > game/hud/hd_font.inc
 Lilita One (Juan Montoreano, SIL OFL 1.1, licenses/LilitaOne-OFL.txt), the characters 0x21 to 0xFF it has. Units: 1000
 an em, y down, the baseline at 0; {code, advance, path}. Standard library only.
 """

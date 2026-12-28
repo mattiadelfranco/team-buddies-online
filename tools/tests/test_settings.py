@@ -1,4 +1,4 @@
-"""runtime/settings.cpp: the story's game and the battles' share one ini, and none loses the other's settings (settings_check.cpp)."""
+"""shared/settings.cpp: the story's game and the battles' share one ini, and none loses the other's settings (settings_check.cpp)."""
 import os
 import shutil
 import subprocess
@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RUNTIME = os.path.join(HERE, "..", "..", "runtime")
+ROOT = os.path.join(HERE, "..", "..")
 CXX = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
 
 
@@ -17,7 +17,7 @@ class SharedSettings(unittest.TestCase):
         cls.folder = tempfile.TemporaryDirectory()
         cls.check = os.path.join(cls.folder.name, "settings_check")
         subprocess.run([CXX, "-std=c++17", "-O1", os.path.join(HERE, "settings_check.cpp"),
-                        os.path.join(RUNTIME, "settings.cpp"), "-o", cls.check], check=True)
+                        "-I" + ROOT, os.path.join(ROOT, "shared", "settings.cpp"), "-o", cls.check], check=True)
 
     @classmethod
     def tearDownClass(cls):

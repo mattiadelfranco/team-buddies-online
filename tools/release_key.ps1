@@ -4,12 +4,12 @@
 # %USERPROFILE%\.team-buddies\release-signing.key (TB_RELEASE_KEY or -KeyFile pick another file). Back it up
 # offline: without it the launcher cannot install later releases (players would update by hand once, to a
 # launcher with a new key).
-# Makes the key if there is none (it never replaces one) and writes its public half to launcher/release_key.inc,
+# Makes the key if there is none (it never replaces one) and writes its public half to launcher/services/release_key.inc,
 # which is compiled into the launcher. Prints paths only, never the key.
 # Usage: tools\release_key.ps1 [-KeyFile <path>]
 param(
     [string]$KeyFile = $(if ($env:TB_RELEASE_KEY) { $env:TB_RELEASE_KEY } else { Join-Path $env:USERPROFILE ".team-buddies\release-signing.key" }),
-    [string]$IncFile = (Join-Path (Split-Path $PSScriptRoot) "launcher\release_key.inc")
+    [string]$IncFile = (Join-Path (Split-Path $PSScriptRoot) "launcher\services\release_key.inc")
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Core
