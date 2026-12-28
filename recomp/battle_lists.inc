@@ -111,3 +111,12 @@
     {"GAME", 0x8010CE44u, "0x46u", "shots_most()"},
     // --- the memory for the drawing commands of a picture
     {"ENG", 0x800A45C4u, "c->r[4] | 0x38C0u", "picture_bytes(c->r[4] | 0x38C0u)"},
+    // --- what a body touches: four routines list it on their caller's stack, and stop when its room is used up
+    {"ENG", 0x8006CCACu, "c->r[19] << 2;", "c->r[19] << 2; if (c->r[19] >= TOUCHES_MOST) goto L_8006CD00;"},
+    {"ENG", 0x8006CFECu, "c->r[20] << 2;", "c->r[20] << 2; if (c->r[20] >= TOUCHES_MOST) goto L_8006D1E8;"},
+    {"ENG", 0x8006D198u, "c->r[20] << 2;", "c->r[20] << 2; if (c->r[20] >= TOUCHES_MOST) goto L_8006D1E8;"},
+    {"ENG", 0x8006D4C0u, "c->r[21] << 2;", "c->r[21] << 2; if (c->r[21] >= TOUCHES_MOST) goto L_8006DA78;"},
+    {"ENG", 0x8006D670u, "c->r[21] << 2;", "c->r[21] << 2; if (c->r[21] >= TOUCHES_MOST) goto L_8006DA78;"},
+    {"ENG", 0x8006D844u, "c->r[21] << 2;", "c->r[21] << 2; if (c->r[21] >= TOUCHES_MOST) goto L_8006DA78;"},
+    {"ENG", 0x8006DA0Cu, "c->r[21] << 2;", "c->r[21] << 2; if (c->r[21] >= TOUCHES_MOST) goto L_8006DA78;"},
+    {"ENG", 0x8006DB68u, nullptr, "if (c->r[18] >= TOUCHES_MOST) goto L_8006DB88;"},
