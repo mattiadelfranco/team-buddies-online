@@ -388,6 +388,8 @@ inline constexpr u16 SHOOT = 0x8008;              // both bits
 namespace moveset {
 inline constexpr u32 SIZE = 140, CATEGORIES = 12;
 inline constexpr Field<u16> poses{0};             // the pose file of its moves, by its place among those in memory
+inline constexpr Field<u16> flags{2};             // the sort of body they are for, and
+inline constexpr u32 MOVES_OF_THE_FIRST = 8;      // it has no moves of its own but those of type 1
 inline constexpr Fields<u32> gaits{4, 2};         // -> the first gait of each of two sorts, 0 none
 inline constexpr Fields<u32> chain{20, CATEGORIES};      // -> the first clip of each category, 0 none
 inline constexpr Fields<u32> chain_end{68, CATEGORIES};  // -> the last one
@@ -444,7 +446,7 @@ inline constexpr Field<u16> swing_kept{30};       // how much of a swing up and 
 inline constexpr Field<u16> life{32};             // what it starts with
 inline constexpr Field<u16> blow_damage{34};      // of its bare hands; and what being thrown by it does to a unit, life or speed
 inline constexpr Field<u16> half_36{36};
-inline constexpr Field<u32> word_40{40};
+inline constexpr Field<u32> in_battle{40};       // not 0: its model and its mind are loaded with the battle
 inline constexpr Field<u32> sneaks{44};           // not 0: it can make itself invisible
 inline constexpr Field<s16> own_weapon{48};       // what each of its type comes with, a number of the tables of weapons
 inline constexpr Field<s16> own_vehicle{50};      // and of vehicles; NOTHING: without
@@ -1233,6 +1235,7 @@ inline constexpr Field<u32> screens{8};             // how the screen is shared 
 inline constexpr u32 ONE_VIEW = 0;
 inline constexpr Field<u32> word_12{12};           // NONE: the units of a player alone begin as the level says
 inline constexpr u32 NONE = ~0u;
+inline constexpr Field<u16> mission{16};           // the number of its mission script
 inline constexpr Field<s16> battle_type{18};
 enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
 inline constexpr u32 MAP_EMPTY_TEAM_STAYS = 7;      // on this map a team without members stays an enemy to the others
