@@ -18,15 +18,12 @@ const u32 ROUTINE_GRAB = ra(0x8005B35Cu);         // (a unit, the unit it grabs)
 const u32 ROUTINE_SHAKE = ra(0x8005E174u);        // (who strikes, who is struck): what the blow of its type does besides
 const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);    // (a body, where its middle comes)
 const u32 ROUTINE_POINTS_AT = ra(0x800725A4u);    // (a record, a thing): the record is to hear when the thing ends
-const u32 ROUTINE_FLY = ra(0x80109E78u);          // (a shot): 0 when something is in its way
+const u32 ROUTINE_FLY = ra(0x80109E78u);          // (a shot): stay_on_map, 0 at the edge of the map
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
 const u32 ROUTINE_GROUND_KIND = ra(0x800AC6C4u);  // (-> a place)
 const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);  // (a body)
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);       // (): 0 to 32767
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
 const u32 ROUTINE_MAKE_SPARK = ra(0x80087574u);   // (a small effect, from where, to where, its size, ...)
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);   // (): the record of an effect, 0 when there are too many
-const u32 ROUTINE_MAKE_FLAME = ra(0x80086228u);   // (an effect, its place, ...)
 const u32 ROUTINE_SHOW = ra(0x80084868u);         // (which of the ready-made effects, -> a place, -> a direction or 0)
 const u32 SINE_AND_COSINE = ra(0x80014E9Cu);      // for each of 4096 angles two s16, 4096 = 1
 
@@ -65,19 +62,6 @@ PlaceWords words_at(u32 address) { return {mem_read32(address), mem_read32(addre
 void write_words(u32 address, const PlaceWords& words) {
     mem_write32(address, words.first);
     mem_write32(address + 4, words.second);
-}
-
-// ---- turning
-s32 within_16_bits(s64 v) { return (s32)std::clamp<s64>(v, -32768, 32767); }
-
-// v turned by a 3 x 3 matrix and then moved, as the console's own unit for it does: each number is kept within 16 bits
-Vector turned(const Fields<s16>& matrix, u32 record, const Vector& v, const Vector& moved) {
-    const auto row = [&](u32 first, s32 by) {
-        const s64 sum = (s64)matrix(record, first) * v.x + (s64)matrix(record, first + 1) * v.y +
-                        (s64)matrix(record, first + 2) * v.z;
-        return within_16_bits(((s64)by * 4096 + sum) >> 12);
-    };
-    return {row(0, moved.x), row(3, moved.y), row(6, moved.z)};
 }
 
 // ---- a blow
@@ -143,7 +127,7 @@ constexpr u32 SHOW_STEAM = 18, SHOW_SMOKE = 20;   // of ROUTINE_SHOW
 bool burns(u32 puddle) { return shot_type::temperature(shot::type(puddle)) > 0; }
 s32 steps_left(u32 puddle) { return shot_type::fuse(shot::type(puddle)) - shot::age(puddle); }
 
-// A puddle that is not down yet. One that meets something turns back, and slides on slowly.
+// A puddle that is not down yet. One that comes to the edge of the map turns back, and slides on slowly.
 void fall(CPU* c, u32 puddle) {
     constexpr s16 SLIDE = 3;
     set_flag(shot::body_flags, puddle, shot::FALLS);
@@ -160,8 +144,6 @@ void fall(CPU* c, u32 puddle) {
     }
 }
 
-u32 random_number(CPU* c) { return call_game(c, ROUTINE_RANDOM); }
-
 // Where the next flame is, at random within the puddle: written on the stack. out: its address
 u32 place_for_flame(CPU* c, u32 puddle, const PlaceWords& middle) {
     const u32 direction = SINE_AND_COSINE + (random_number(c) & ONE_TURN_MASK) * 4;
@@ -176,16 +158,13 @@ u32 place_for_flame(CPU* c, u32 puddle, const PlaceWords& middle) {
 }
 
 // red to yellow for one that burns, blue to light blue for one that freezes; it gets smaller in the puddle's last steps
-void show_flame(CPU* c, u32 puddle, u32 at) {
-    constexpr u32 BURNING = 0x0000C0, FREEZING = 0xC00000, ALL_COLOURS_QUARTERED = 0x3F3F3F;   // blue, green, red
-    constexpr u32 LOOK = 6, UNKNOWN_1 = 3;
+void show_puddle_flame(CPU* c, u32 puddle, u32 at) {
+    constexpr u32 BURNING = 0x0000C0, FREEZING = 0xC00000, LOOK = 6;
     const u32 green = random_number(c) & 127;
     const u32 colour = (burns(puddle) ? BURNING : FREEZING) | green << 8;
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
     const s32 left = steps_left(puddle);
     const s32 size = left < 16 ? 64 : left <= 100 ? left * 4 : 400;
-    const u32 colour_at_end = colour >> 2 & ALL_COLOURS_QUARTERED;
-    call_game(c, ROUTINE_MAKE_FLAME, {effect, at, 0, LOOK, (u32)size, UNKNOWN_1, colour, colour_at_end});
+    show_flame(c, at, LOOK, (u32)size, colour, QUARTERED);
 }
 
 // a step of a puddle on the ground: it hits what stands in it and shows a flame
@@ -202,8 +181,8 @@ void burn(CPU* c, u32 puddle) {
     touch(c, puddle);
 
     const u32 flame_at = place_for_flame(c, puddle, middle);
-    show_flame(c, puddle, flame_at);
-    if (!burns(puddle)) show_flame(c, puddle, flame_at);   // ice shows two
+    show_puddle_flame(c, puddle, flame_at);
+    if (!burns(puddle)) show_puddle_flame(c, puddle, flame_at);   // ice shows two
 }
 
 }

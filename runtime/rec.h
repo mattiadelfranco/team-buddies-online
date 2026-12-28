@@ -167,6 +167,13 @@ REC_API u32 best_in_sector(CPU* c);
 REC_API u32 find_prey(CPU* c);
 REC_API u32 player_as_prey(CPU* c);
 REC_API void meet_ground(CPU* c);
+// shots_flight.cpp, shots_step.cpp
+REC_API void seek(CPU* c);
+REC_API u32 stay_on_map(CPU* c);
+REC_API void move(CPU* c);
+REC_API void place_body(CPU* c);
+REC_API void leave_fire(CPU* c);
+REC_API u32 step(CPU* c);
 }
 
 // crates: what the crates do (crates.h, recomp/crates.inc)
@@ -226,6 +233,12 @@ REC_API bool unit_best_target(CPU* c);
 REC_API bool unit_take_target(CPU* c);
 REC_API bool unit_face_target(CPU* c);
 REC_API bool unit_aim(CPU* c);
+REC_API bool unit_look_for_seat(CPU* c);
+REC_API bool unit_get_in(CPU* c);
+REC_API bool unit_get_out(CPU* c);
+REC_API bool unit_equip(CPU* c);
+REC_API bool unit_press_fire(CPU* c);
+REC_API bool unit_set_control(CPU* c);
 REC_API bool units_first(CPU* c);
 REC_API bool units_next(CPU* c);
 REC_API bool units_round(CPU* c);

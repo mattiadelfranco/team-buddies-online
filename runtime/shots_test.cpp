@@ -388,6 +388,81 @@ void shot_at_ground(RoutineCase& test) {
     test.set32(shot::body_flags.at(the_shot), test.pick({0u, shot::FALLS, shot::UNKNOWN_200, 0x40000u}));
 }
 
+// ---- a shot in the air
+
+// turned any way, on the map or at its edge, slow or fast, in range or out of it
+void any_flying(RoutineCase& test) {
+    any_seeker(test);
+    const u32 the_shot = made_up_shot(), type = made_up_type();
+    for (u32 i = 0; i < 9; i++) test.set16(shot::turned.at(the_shot, i), (u32)any_number(test, ONE));
+    if (test.chance(30)) {                         // straight up or down, or level along z
+        const bool level = test.chance(50);
+        test.set16(shot::heading.at(the_shot, 0), 0);
+        test.set16(shot::heading.at(the_shot, level ? 1 : 2), 0);
+        test.set16(shot::heading.at(the_shot, level ? 2 : 1), (u32)(test.chance(50) ? ONE : -ONE));
+        if (test.chance(50)) test.set16(shot::turned.at(the_shot, 1), 0), test.set16(shot::turned.at(the_shot, 7), 0);
+    }
+    if (test.chance(20)) {
+        const s32 rim = 60 * 256 + test.random_between(0, 1200);
+        test.set16(shot::place.at(the_shot, test.pick({0u, 2u})), (u32)(test.chance(50) ? rim : -rim));
+    }
+    test.set32(shot::body_flags.at(the_shot), test.pick({0u, 0u, shot::FALLS, shot::ON_GROUND}));
+    test.set32(shot::state.at(the_shot), test.random(32));
+    test.set32(shot::trail.at(the_shot), 0);
+    test.set16(shot::spin.at(the_shot), test.random(65536));
+    test.set16(shot::choose_again.at(the_shot), (u32)test.random_between(-1, 3));
+    test.set32(shot_type::flags.at(type), test.random(64));
+    test.set16(shot_type::gravity.at(type), test.random(3000));
+    test.set16(shot_type::lightness.at(type), (u32)any_number(test, 6000));
+    test.set32(shot_type::keeps_level.at(type), test.chance(30));
+    test.set16(shot_type::bounce.at(type), test.chance(50) ? 0 : test.random(ONE));
+    test.set16(shot_type::choose_every.at(type), test.random(20));
+    test.set32(shot::locked.at(the_shot), 0);
+}
+
+// one with something to go for, near or far, ahead or behind, or with nothing
+void shot_that_seeks(RoutineCase& test) {
+    any_flying(test);
+    const u32 the_shot = made_up_shot(), prey = test.chance(80) ? any_walker(test) : 0;
+    test.set32(shot::prey.at(the_shot), prey);
+    test.set32(shot::range_left.at(the_shot), test.chance(90) ? 1000 : 0);
+    test.set16(shot_type::reach.at(made_up_type()), test.pick({0u, 60u, 200u, 1500u}));
+    test.set16(shot_type::bend.at(made_up_type()), test.random(400));
+    if (!prey || !test.chance(40)) return;
+    // right at it or right away from it, along an axis
+    const u32 axis = test.pick({0u, 2u});
+    for (u32 i = 0; i < 3; i++) {
+        const s32 middle = (s16)mem_read16(prey + thing::BODY + body::POSITION + i * 2);
+        test.set16(shot::place.at(the_shot, i), (u32)(middle - (i == axis ? 2000 : 0)));
+        test.set16(shot::heading.at(the_shot, i), (u32)(i == axis ? (test.chance(50) ? ONE : -ONE) : test.pick({0, 0, 700})));
+    }
+}
+
+// A whole step of a shot, with all that may end it. It has no shape to touch things with but its sphere
+void shot_with_step(RoutineCase& test) {
+    if (test.chance(50)) shot_that_seeks(test);
+    else any_flying(test);
+    const u32 the_shot = made_up_shot(), type = made_up_type();
+    test.set32(shot::routines.at(the_shot), ra(0x800C7F44u));
+    test.set32(shot::shape.at(the_shot), shot::SPHERE);
+    const u32 reach = 20 + test.random(300);
+    test.set16(shot::reach.at(the_shot), reach);
+    test.set32(shot::reach_squared.at(the_shot), reach * reach);
+    for (u32 i = 0; i < 3; i++) test.set16(shot::hits_at.at(the_shot, i), (u32)shot::place(the_shot, i));
+    test.set32(shot::square.at(the_shot), 0);
+    test.set32(shot::model.at(the_shot), 0);
+    test.set16(shot::weapon.at(the_shot), test.random(89));
+    test.set32(shot_type::number.at(type), test.pick({7u, 9u, 18u, 19u, 23u, 42u, 45u, 61u, 63u, 70u, test.random(82)}));
+    test.set16(shot_type::children.at(type), (u32)-1);
+    const u32 kind = test.pick({shot_type::RAY, shot_type::STRAIGHT, shot_type::STRAIGHT, shot_type::FUSED, shot_type::SEEKER,
+                                shot_type::CLUSTER});
+    test.set16(type + shot_type::kind.offset - 1, kind << 8);
+    test.set16(shot_type::damage.at(type), test.pick({5u, 20u, 40u}));
+    test.set32(shot_type::beam.at(type), test.chance(5));
+    test.set32(shot::state.at(the_shot), test.random(32) | (test.chance(80) ? shot::GOING : 0));
+    test.set32(shot::trail.at(the_shot), test.chance(40) ? made_up_vectors() : 0);
+}
+
 // what the battle has at this step
 void nothing_to_prepare(RoutineCase&) {}
 
@@ -448,6 +523,12 @@ const RoutineTests tests(OURS_SHOTS, {
     {"find_prey", ra(0x80108B4Cu), ANSWERS, any_seeker},
     {"player_as_prey", ra(0x8010D160u), ANSWERS, any_seeker},
     {"meet_ground", ra(0x80108C54u), NO_ANSWER, shot_at_ground},
+    {"seek", ra(0x801091C0u), NO_ANSWER, shot_that_seeks},
+    {"stay_on_map", ra(0x80109E78u), ANSWERS, any_flying},
+    {"move", ra(0x8010A264u), NO_ANSWER, any_flying},
+    {"place_body", ra(0x8010B7E0u), NO_ANSWER, any_flying},
+    {"leave_fire", ra(0x8010C2E4u), NO_ANSWER, any_flying},
+    {"step", ra(0x80107B3Cu), ANSWERS, shot_with_step},
 });
 
 }

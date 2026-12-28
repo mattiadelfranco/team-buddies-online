@@ -15,7 +15,6 @@ const u32 ROUTINE_SECTOR_OF = ra(0x8006C3B8u);     // (-> a place, 0): -> its se
 const u32 ROUTINE_SECTORS_AROUND = ra(0x8006C948u); // (-> a sector, -> a list): how many it put there: it and those next to it
 const u32 ROUTINE_IS_ALLY = ra(0x800799C0u);       // (a team, a unit): 1 if the unit is in a team on its side
 const u32 ROUTINE_SQUARE_ROOT = ra(0x80023180u);   // (a number)
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);        // (): 0 to 32767
 const u32 ROUTINE_POINTS_AT = ra(0x800725A4u);     // (a record, a thing): the record is to hear when the thing ends
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
 const u32 ROUTINE_IS_STEEP = ra(0x800A9858u);      // (x, z): 1 where the square of ground is too steep to go up
@@ -28,20 +27,6 @@ const u32 MAP_NUMBER = ra(0x8004B394u) + 6;        // 16 bits: which map the bat
 const u32 FIRST_TEAM = ra(0x800BAC58u);
 
 constexpr u32 NEVER_A_TARGET = 34;                 // the type of unit that no search finds
-constexpr u32 SMALLEST_REACH = 64;                 // no explosion is smaller
-
-// Room on the game's stack for as long as this lives
-class StackRoom {
-public:
-    StackRoom(CPU* c, u32 bytes) : cpu_(c), before_(c->r[29]) { c->r[29] -= bytes; }
-    ~StackRoom() { cpu_->r[29] = before_; }
-    StackRoom(const StackRoom&) = delete;
-    u32 address() const { return cpu_->r[29]; }
-
-private:
-    CPU* cpu_;
-    u32 before_;
-};
 
 // ---- what a shot seeks
 // The best found so far. The lower the score the better: near, and straight ahead
@@ -91,9 +76,7 @@ u32 score_of(CPU* c, u32 the_shot, u32 one) {
     const Vector way = way_to(the_shot, one);
     const s32 distance_squared = way.x * way.x + way.y * way.y + way.z * way.z;
     if (distance_squared == 0) return WORST_SCORE;
-    const u32 direction_at = c->r[29] - SCRATCH;
-    write_direction(c, way, direction_at);
-    const s32 ahead = along(vector_at(direction_at), get(shot::heading, the_shot));
+    const s32 ahead = along(direction_of(c, way), get(shot::heading, the_shot));
     if (!in_cone(type, ahead)) return WORST_SCORE;
     const s32 distance = (s32)call_game(c, ROUTINE_SQUARE_ROOT, (u32)distance_squared);
     if (distance > shot_type::seek_distance(type)) return WORST_SCORE;
@@ -128,14 +111,6 @@ Found best_of_sector(CPU* c, u32 the_shot, u32 the_sector, Found best) {
 }
 
 // ---- a shot on the ground
-// the size of its explosion, half as wide again from an upgraded weapon
-void take_reach(u32 the_shot) {
-    u32 reach = std::max<u32>(shot_type::reach(shot::type(the_shot)), SMALLEST_REACH);
-    if (shot::state(the_shot) & shot::UPGRADED) reach = (reach + reach / 2) & 0xFFFF;
-    shot::reach.set(the_shot, (u16)reach);
-    shot::reach_squared.set(the_shot, reach * reach);
-}
-
 // its next step is its last (burn_fuse)
 void end_fuse(u32 the_shot) {
     shot::fuse_left.set(the_shot, 0);
@@ -210,7 +185,7 @@ void bounce(CPU* c, u32 the_shot) {
     call_game(c, ROUTINE_END_LAUNCH, the_shot);
     if (bounces_on(the_shot)) return;
     call_game(c, ROUTINE_STOP, the_shot);
-    if (shot_type::flags(shot::type(the_shot)) & shot_type::ENDS_ON_GROUND) end_fuse(the_shot);
+    if (shot_type::flags(shot::type(the_shot)) & shot_type::ENDS_ON_TOUCH) end_fuse(the_shot);
 }
 
 // a shot that does not bounce: it lies there until its fuse is over, or this is its end
@@ -220,9 +195,10 @@ void land(CPU* c, u32 the_shot) {
     call_game(c, ROUTINE_STOP, the_shot);
     if (shot::state(the_shot) & shot::HAS_FUSE) set_flag(shot::state, the_shot, shot::GOING);
     else clear_flag(shot::state, the_shot, shot::GOING);
-    if (!(shot_type::flags(shot::type(the_shot)) & shot_type::ENDS_ON_GROUND)) return;
+    if (!(shot_type::flags(shot::type(the_shot)) & shot_type::ENDS_ON_TOUCH)) return;
     end_fuse(the_shot);
-    take_reach(the_shot);
+    const u32 reach = blast_reach(shot::type(the_shot));
+    set_reach(the_shot, shot::state(the_shot) & shot::UPGRADED ? upgraded_reach(reach) : reach);
 }
 
 }
@@ -271,7 +247,7 @@ u32 player_as_prey(CPU* c) {
     const u32 the_shot = c->r[4];
     const u32 player = team::units(FIRST_TEAM, 0);
     if (!player) return 0;
-    if ((call_game(c, ROUTINE_RANDOM) & FULL_ROUND_MASK) >= ONE_IN_FOUR) return player;
+    if ((random_number(c) & FULL_ROUND_MASK) >= ONE_IN_FOUR) return player;
     const Vector here = get(shot::place, the_shot);
     // map_sub16: a big map is wider than 16 bits. The port has it for x only, not for z
     const s32 x = (s16)map_sub16((u32)unit::x(player), (u32)here.x), z = (s16)(unit::z(player) - here.z);
