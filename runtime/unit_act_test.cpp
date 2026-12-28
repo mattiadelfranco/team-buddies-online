@@ -78,12 +78,12 @@ void unit_that_opens(RoutineCase& test) {
     }
 }
 
-void unit_with_a_crate(RoutineCase& test) {
+u32 unit_with_a_crate_on_it(RoutineCase& test) {
     const u32 buddy = any_unit(test);
     const std::vector<u32> crates = ai_test::crates_in_battle();
     if (test.skipped() || crates.empty()) {
         test.skip();
-        return;
+        return 0;
     }
     const u32 load = test.pick(crates);
     set(test, unit::carries, buddy, load);
@@ -92,7 +92,10 @@ void unit_with_a_crate(RoutineCase& test) {
     set(test, crate::state, load, crate::CARRIED);
     set(test, crate::on_pad, load, crate::NO_PAD);
     set(test, unit::facing, buddy, test.random(4096));
+    return buddy;
 }
+
+void unit_with_a_crate(RoutineCase& test) { unit_with_a_crate_on_it(test); }
 
 // ---------------------------------------------------------------- a unit held up
 void unit_that_holds(RoutineCase& test) {
@@ -215,6 +218,22 @@ void unit_that_calls(RoutineCase& test) {
     test.argument(2, test.random(16));
 }
 
+// With what it carries or without, anywhere on the map or by its team's pad, where the place goes to that pad's squares
+void unit_that_would_put_down(RoutineCase& test) {
+    const u32 buddy = unit_with_a_crate_on_it(test);
+    if (test.skipped()) return;
+    const u32 its_pad = team::pad(unit::team(buddy));
+    const auto beside = [&](s32 begins, s32 size) { return (u32)(begins + test.random_between(-700, size + 700)); };
+    if (its_pad && test.chance(70)) {
+        set(test, unit::x, buddy, beside(pad::x(its_pad), pad::width(its_pad)));
+        set(test, unit::z, buddy, beside(pad::z(its_pad), pad::depth(its_pad)));
+    } else if (test.chance(50)) {
+        set(test, unit::x, buddy, (u32)test.random_between(-(s32)MAP_HX, (s32)MAP_HX));
+        set(test, unit::z, buddy, (u32)test.random_between(-(s32)MAP_HZ, (s32)MAP_HZ));
+    }
+    test.argument(1, buddy + unit::CARRIED_AT);
+}
+
 // ---------------------------------------------------------------- into the battle and out of it
 // `share` of the time in one of the moves of this category
 void in_a_move_of(RoutineCase& test, u32 buddy, u32 category, u32 share) {
@@ -332,6 +351,7 @@ void unit_that_is_pulled(RoutineCase& test) {
 }
 
 const RoutineTests tests(OURS_UNITS, {
+    {"unit_place_to_put_down", ra(0x800ABA10u), NO_ANSWER, unit_that_would_put_down},
     {"unit_lift_crate", ra(0x80061064u), ANSWERS, unit_by_a_crate},
     {"unit_put_down", ra(0x800611FCu), ANSWERS, unit_with_a_crate},
     {"unit_open_crate", ra(0x80061280u), ANSWERS, unit_that_opens},
