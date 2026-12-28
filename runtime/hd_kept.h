@@ -4,7 +4,10 @@
 // Without the card hd_kept.cpp does the same on the processor.
 #pragma once
 #include "psx.h"
+#include <memory>
 #include <vector>
+
+struct HdPicture; // hd_textured.h
 
 struct HdBodyPoint { float at[3]; s16 out[4], face[4]; u8 rgb[3], slot; }; // of a buddy's body (hd_buddy.h), and of a solid as solid_point() makes it
 struct HdBodySeen {                              // gpu.hlsl's Body
@@ -13,13 +16,17 @@ struct HdBodySeen {                              // gpu.hlsl's Body
     // for a solid: eye[0]: how thick the pale line around the dark one is; light[3]: all white; a colour of `cloth` is multiplied by the point's own
 };
 
-enum HdSolidKind { SOLID_OWN = 0, SOLID_CLOTH = 1, SOLID_INK = 4, SOLID_HALO = 5, SOLID_PICTURE = 7, SOLID_DARK = 8 }; // CLOTH + 0..2; PICTURE: of the backdrop; + DARK: in no light, `low` all over
+enum HdSolidKind { SOLID_OWN = 0, SOLID_CLOTH = 1, SOLID_INK = 4, SOLID_HALO = 5, SOLID_TEXTURED = 6, SOLID_PICTURE = 7, SOLID_DARK = 8 }; // CLOTH + 0..2; TEXTURED: of the solid's own picture; PICTURE: of the backdrop; + DARK: in no light, `low` all over
 // n: which way it faces; low: how light it is where it is turned away; out: its way for a line around the thing, at most 2 long
 HdBodyPoint solid_point(const float (&at)[3], const float (&n)[3], const float (&out)[3], const u8 (&rgb)[3], float low, int kind);
+// a point of a solid with a picture of its own; texture: where in it, 32767 for `repeats` times its size; dimmest: `low`, of 255
+HdBodyPoint solid_textured_point(const float (&at)[3], const float (&n)[3], const s16 (&texture)[2], u8 dimmest, u8 repeats);
 
 struct HdSolid {
     std::vector<HdBodyPoint> points;
     std::vector<u32> order;                      // corners that are always drawn in the same order: for HdShown::Run::fixed
+    std::shared_ptr<const HdPicture> picture;    // the one its SOLID_TEXTURED points show. Its faces come in no order: only the card draws it, by their distance
+    u32 outline = 0;                             // with a picture: so many corners of `order` are its outline, the others its faces
     struct Part { u32 from, n; };
     mutable std::vector<Part> changed;           // points changed since the card had them; for the one who has them there to empty
     u32 id = 0, made = 0;                        // its number, and how often it was made anew

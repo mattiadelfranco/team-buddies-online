@@ -169,7 +169,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     weapon of the game's that has it; a set's weapons.json is up to 1 MB, a drawing of it 192 KB
 // 53: with the extended limits a battle has room for 64 vehicles, 128 guns on them, 256 shots, 192 things on the ground, 512
 //     effects and 200 small ones (battle_lists.cpp)
-const u16 PROTO = 53; // 4: the frames of a load take no input (netplay_sync);
+// 54: a weapon set gives a weapon a model with a picture on it ("hd_textured"), which a machine before that refuses
+const u16 PROTO = 54; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

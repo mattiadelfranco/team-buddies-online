@@ -32,6 +32,8 @@ SPIRV = [
     ("vs_full", "gpu.hlsl", "vs_full", "vs", ["VERTEX"]),
     ("ps_main", "gpu.hlsl", "ps_main", "ps", []),
     ("ps_sample", "gpu.hlsl", "ps_main", "ps", ["PER_SAMPLE"]),  # SSAA: shaded per sample
+    ("ps_textured", "gpu.hlsl", "ps_textured", "ps", []),  # HD models with a picture on them
+    ("ps_textured_sample", "gpu.hlsl", "ps_textured", "ps", ["PER_SAMPLE"]),
     ("ps_upload", "gpu.hlsl", "ps_upload", "ps", []),
     ("ps_fill", "gpu.hlsl", "ps_fill", "ps", []),
     ("ps_down", "gpu.hlsl", "ps_down", "ps", []),
@@ -56,6 +58,7 @@ SPIRV = [
 FROM_VERTICES = ["vs_main", "vs_ground", "vs_model", "vs_body", "vs_solid"]
 PAIRS = {
     "ps_main": FROM_VERTICES, "ps_sample": FROM_VERTICES, "ps_bake": ["vs_bake"],
+    "ps_textured": ["vs_solid"], "ps_textured_sample": ["vs_solid"],
     "ps_upload": ["vs_rect"], "ps_fill": ["vs_rect", "vs_ground_deep"] + FROM_VERTICES[1:], "ps_down": ["vs_rect"], "ps_copy": ["vs_rect", "vs_full"],
     "ps_glyph": ["vs_full"], "ps_fxaa": ["vs_full"],
     "ps_present": ["vs_present"], "ps_overlay": ["vs_present"],
