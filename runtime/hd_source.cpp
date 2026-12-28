@@ -116,17 +116,32 @@ void grow(Box& b, u32 addr) { // by the polygons of a packet
 
 struct Hold { size_t first, until; u32 last; Box box; int obj; }; // a model that waits: from and to where, its last packet
 std::vector<Hold> s_holds;
-// A model the game draws see-through as a whole (who is hidden, their vehicle): every face half and half with what is behind it
+// How a packet's first polygon goes over what is behind it
+enum class Over { NO_POLYGON, SOLID, HALF_AND_HALF, ADDS_OR_TAKES };
+Over polygon_over(u32 addr) {
+    constexpr u32 SETTINGS = 0xE1, BLEND = 5, BLEND_MASK = 3;      // the first of the settings, the page: how what is see-through blends, 0 half and half
+    constexpr u32 SEE_THROUGH = 2, TEXTURED = 4, GOURAUD = 0x10;   // a polygon's command
+    const u32 words = mem_read32(0x80000000u | addr) >> 24;
+    auto word = [&](u32 i) { return mem_read32(0x80000000u | (addr + 4 + i * 4)); };
+    u32 first = 0, page = 0;
+    while (first < words && word(first) >> 24 >= SETTINGS) { // a face without a picture has its page before it
+        if (word(first) >> 24 == SETTINGS) page = word(first);
+        first++;
+    }
+    const u32 cmd = first < words ? word(first) >> 24 : 0;
+    if ((cmd & 0xE0) != 0x20) return Over::NO_POLYGON;
+    if (!(cmd & SEE_THROUGH)) return Over::SOLID;
+    if (cmd & TEXTURED) page = word(first + 4 + (cmd & GOURAUD ? 1 : 0)) >> 16; // beside the second corner's place in the picture
+    return page >> BLEND & BLEND_MASK ? Over::ADDS_OR_TAKES : Over::HALF_AND_HALF;
+}
+// A model the game draws see-through as a whole (who is hidden, their vehicle): no face is solid, and some are half and half with what
+// is behind them. Not all need be: a face keeps the way of blending its own picture came with. A glow has none that is.
 bool see_through(const std::vector<u32>& packets) {
     bool some = false;
     for (u32 addr : packets) {
-        const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
-        if (!cnt) continue;
-        const u32 cmd = mem_read32(0x80000000u | (addr + 4)) >> 24;
-        if ((cmd & 0xE0) != 0x20) continue;
-        if (!(cmd & 2)) return false;
-        if (cmd & 4 && mem_read32(0x80000000u | (addr + 4 + (3 + (cmd >> 4 & 1) + 1) * 4)) >> 21 & 3) return false; // it adds, or takes away
-        some = true;
+        const Over over = polygon_over(addr);
+        if (over == Over::SOLID) return false;
+        some = some || over == Over::HALF_AND_HALF;
     }
     return some;
 }
@@ -642,7 +657,10 @@ void hd_src_list(u32 addr) {
         }
     for (auto m = faces.begin(); m != faces.end();) { // else the see-through ones do not count
         std::vector<Drawn>& f = m->second;
-        if (!s_veiled.count(m->first)) f.erase(std::remove_if(f.begin(), f.end(), [](const Drawn& d) { return mem_read32(0x80000000u | (d.addr + 4)) >> 24 & 2; }), f.end());
+        const bool buddys_part = hd_model_group(m->first) && hd_model_arm(m->first) == HdArm::NO;
+        if (buddys_part) { // it is the port's as a whole: the disc has one heel of a Stealth Buddy see-through while the rest is solid
+            for (const Drawn& d : f) s_list[d.addr].veil = true; // drawn as if solid
+        } else if (!s_veiled.count(m->first)) f.erase(std::remove_if(f.begin(), f.end(), [](const Drawn& d) { return mem_read32(0x80000000u | (d.addr + 4)) >> 24 & 2; }), f.end());
         m = f.empty() ? faces.erase(m) : std::next(m);
     }
     // the port's drawing goes where the model's last face went; a weapon's, which lies between a head and a hand, in the middle
