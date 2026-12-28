@@ -1073,7 +1073,8 @@ int number(int kind, int light, Rgb a, Rgb b) {
     const std::array<int, 8> k = {kind, light, (int)a.r, (int)a.g, (int)a.b, (int)b.r, (int)b.g, (int)b.b};
     auto f = s_which.find(k);
     if (f != s_which.end()) return f->second;
-    if (s_pictures.size() >= 1200) return -1;
+    const size_t MOST_PICTURES = 32768 - HD_PICTURE; // GpuDrawState::hd_tile names them, in 16 bits
+    if (s_pictures.size() >= MOST_PICTURES) return -1;
     s_pictures.emplace_back();
     return s_which[k] = (int)s_pictures.size() - 1;
 }

@@ -19,6 +19,12 @@ struct HdPicture {
 bool hd_textured_read(const std::vector<u8>& record, HdSolid& solid, std::string& why);
 // Gives such a solid, which has none yet, the simpler versions made from its faces: from its corners in `order` behind HdSolid::outline
 void hd_textured_add(HdSolid& solid, const std::vector<HdSimpler>& simpler);
+// What it takes of the graphics card's memory: its picture, with the smaller ones the card makes of it, and all else
+u64 hd_textured_picture_bytes(const HdSolid& solid);
+u64 hd_textured_shape_bytes(const HdSolid& solid);
+// To take less: its picture at half its width and height; no longer its first `versions`, but always the last one
+void hd_textured_halve_picture(HdSolid& solid);
+void hd_textured_drop(HdSolid& solid, size_t versions);
 // What is drawn of such a solid as it is `seen`: its outline, if it has a line to show, and its faces. Of its versions the
 // simplest that shows no difference there.
 void hd_textured_show(const HdSolid& solid, const HdBodySeen& seen, HdShown& out);

@@ -844,6 +844,7 @@ struct HwRenderer : Renderer {
 
     // The ground in the card's memory (hd_card.h). A renderer that can makes the buffers and draws card.draws among the batch.
     HdCard card;
+    u64 solid_bytes = 0; // what the models with a picture of their own take of its memory
     virtual bool card_make(bool ahead) { return false; } // one more page; ahead: not in a battle, so there is time
     virtual bool card_models() { return false; } // room for card.models
     virtual bool card_body(int pic) { return false; } // that body is there, put there now if need be
@@ -861,9 +862,10 @@ struct HwRenderer : Renderer {
 
     bool card_grow(bool ahead = false) {
         if (!card.may_grow()) return false;
+        if (card.count() >= HdCard::FEWEST_PAGES && (card.count() + 1) * HdCard::PAGE_BYTES + solid_bytes > hd_memory()) return false;
         if (card_make(ahead)) {
             card.add_page();
-            if (const size_t n = card.count(); !(n & (n - 1))) plog("hd: %.1f MB on the graphics card for the ground\n", (double)n * HdCard::POINTS * 18 / 1048576);
+            if (const size_t n = card.count(); !(n & (n - 1))) plog("hd: %.1f MB on the graphics card for the ground\n", (double)n * HdCard::PAGE_BYTES / 1048576);
             return true;
         }
         plog("hd: no more memory on the graphics card for the ground\n");

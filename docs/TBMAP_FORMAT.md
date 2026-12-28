@@ -237,12 +237,13 @@ python tools/hd_scene_model.py tower.glb my-level/hd/tower.tbht --height 2.6
 It is the record of a weapon's `hd_textured` ([TBWEAPONS_FORMAT.md](TBWEAPONS_FORMAT.md)), in the game's units (512 a square) and axes
 (down is more), its origin on the ground.
 
-Limits: 256 files of at most 8 MB each (more: the package is not used); a picture of at most 2048 x 2048, all of the
-models' together 16 million pixels; 1024 decorations. The tool makes models of up to 100,000 triangles. A model or an entry the game
-cannot use is left out with a line in the log, and the level plays without it.
+Limits: 256 files of at most 8 MB each (more: the package is not used); a picture of at most 2048 x 2048; 8192 decorations. The tool
+makes models of up to 100,000 triangles. A model or an entry the game cannot use is left out with a line in the log, and the level
+plays without it.
 
 The game makes simpler versions of a model of more than 1,000 triangles itself, and draws those where the model is seen so small that
-they differ by less than a pixel: there is no need to bring any.
+they differ by less than a pixel: there is no need to bring any. If all models together are too much for the graphics card's memory,
+the pictures and shapes that take most of it are made half as fine until they fit; none is left out.
 
 ## Format 2: the level's own settings
 
