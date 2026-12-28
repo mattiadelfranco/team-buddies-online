@@ -15,6 +15,8 @@
     {"GAME", 0x800ED134u, "if (rules_are_ours()) { mode_zone_sensor(c); return; }"},
     {"GAME", 0x800ED5D8u, "if (rules_are_ours()) { mode_rules(c); return; }"},
     {"GAME", 0x800EE834u, "if (rules_are_ours()) { mode_run_rule(c); return; }"},
+    {"GAME", 0x800EF4F8u, "if (rules_are_ours()) { mode_switch_objects(c); return; }"},
+    {"GAME", 0x800EF848u, "if (rules_are_ours()) { mode_turn_objects(c); return; }"},
     {"GAME", 0x800F0038u, "if (rules_are_ours()) { mode_endings(c); return; }"},
     {"GAME", 0x800F09E0u, "if (rules_are_ours()) { mode_ending(c); return; }"},
     // the units a match's rules send need their models, as those the level places (sent_units.cpp)

@@ -51,7 +51,7 @@ u32 tows_crates(const Asked& asked) {
 u32 looks_at_buddy(const Asked& asked) {
     constexpr u32 KINDS = 1 << KIND_UNIT | 1 << KIND_CRATE | 1 << KIND_VEHICLE | 1 << KIND_SCENERY;
     const u32 its_view = unit::view(asked.buddy);
-    const u32 seen = call_with(asked.c, ROUTINE_SEEN_AT, {its_view, KINDS, view::camera(its_view) + camera::LOOKS_AT, 0});
+    const u32 seen = call_with(asked.c, ROUTINE_SEEN_AT, {its_view, KINDS, view::camera(its_view) + camera::FOCUS, 0});
     return seen && kind_of(asked.c, seen) == KIND_UNIT && seen != asked.buddy;
 }
 
@@ -183,7 +183,7 @@ u32 targets_are_destroyed(const Asked&) {
 
 u32 stump_is_left(const Asked&) {
     for (const u32 one : AllScenery())
-        if (scenery::flags(one) & scenery::UNKNOWN_20 && thing::sector(one)) return 1;
+        if (scenery::flags(one) & scenery::SWITCHED_OFF && thing::sector(one)) return 1;
     return 0;
 }
 

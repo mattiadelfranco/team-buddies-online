@@ -109,7 +109,7 @@ bool strike_unit(CPU* c, u32 striker, u32 struck) {
 }
 
 bool scenery_takes_blows(u32 one) {
-    if (scenery::flags(one) & scenery::UNKNOWN_20) return false;
+    if (scenery::flags(one) & scenery::SWITCHED_OFF) return false;
     return scenery_type::flags(scenery::type(one)) & scenery_type::UNKNOWN_08;
 }
 
