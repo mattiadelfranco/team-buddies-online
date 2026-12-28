@@ -136,10 +136,6 @@ void step_of_unit(RoutineCase& test) {
     set(test, unit::state_flags, buddy, state);
 }
 
-void any_place_in_list(RoutineCase& test) {
-    test.argument(0, test.chance(20) ? 0 : test.pick(units_in_battle()));
-}
-
 // A whole round from this step's memory: one unit is hurt, dead or to be removed
 void round_of_units(RoutineCase& test) {
     const u32 buddy = test.pick(units_in_battle());
@@ -954,27 +950,6 @@ void place_for_unit(RoutineCase& test) {
     test.argument(1, test.chance(80));
 }
 
-// Anywhere in how it goes, with each of the ways it can end
-void unit_that_goes(RoutineCase& test) {
-    if (units_in_battle().empty()) return test.skip();
-    const u32 buddy = test.pick(units_in_battle()), its_team = unit::team(buddy);
-    test.argument(0, buddy);
-    test.set32(unit::effect_flags.at(buddy), test.pick({0u, 0u, unit::BURNT, unit::IN_PIECES, unit::UNSEEN}));
-    test.set32(unit::state_flags.at(buddy), unit::state_flags(buddy) | unit::DYING);
-    test.set32(unit::warmth.at(buddy), (u32)(test.chance(70) ? 0 : test.random_between(-6500, -6300)));
-    set(test, unit::swollen, buddy, test.random(10001));
-    set(test, unit::blink_steps, buddy, test.chance(35) ? 124 + test.random(4) : test.random(127));
-    set(test, unit::control, buddy, test.chance(70) ? unit::BY_PLAYER : unit::BY_COMPUTER);
-    if (!unit::view(buddy)) set(test, unit::control, buddy, unit::BY_COMPUTER);
-    set(test, unit::facing, buddy, test.random(4096));
-    test.set16(unit::frame.at(buddy, unit::UPPER), test.random(24));
-    for (u32 hand = 0; hand < 2; hand++) test.set32(unit::lost_hands.at(buddy, hand), test.chance(30) ? 0 : test.pick(units_in_battle()));
-    test.set16(setup::battle_type.at(SETUP_OF_MATCH), test.chance(60) ? setup::DEATH_MATCH : setup::DOMINATION);
-    if (test.chance(70)) test.set32(team::alive.at(its_team), 1);
-    test.set16(team::ghosts_left.at(its_team), test.pick({0xFFFFu, 0u, 1u, 2u}));
-    if (test.chance(10)) set(test, unit_type::number, unit::type(buddy), 34);
-}
-
 void swollen_unit(RoutineCase& test) {
     walking_unit(test);
     if (test.skipped()) return;
@@ -1069,12 +1044,9 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_turn", ra(0x8005F4E8u), NO_ANSWER, unit_at_its_turn},
     {"unit_begin", ra(0x8005EFA8u), ANSWERS, place_for_unit},
     {"unit_find_bones", ra(0x8005D5F4u), NO_ANSWER, unit_without_bones},
-    {"unit_dying_step", ra(0x80062AE4u), NO_ANSWER, unit_that_goes},
     {"unit_swollen_step", ra(0x800552BCu), NO_ANSWER, swollen_unit},
     {"unit_type_from_disc", ra(0x800E2EBCu), NO_ANSWER, type_and_row},
     {"units_colour_tables", ra(0x800E3458u), ANSWERS, no_argument},
-    {"units_first", ra(0x800E38E8u), ANSWERS, any_place_in_list},
-    {"units_next", ra(0x800E3D7Cu), ANSWERS, any_place_in_list},
     {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},
 });
 

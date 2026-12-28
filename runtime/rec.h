@@ -96,7 +96,7 @@ enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
-    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16
+    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -373,9 +373,28 @@ REC_API bool unit_take_powerup(CPU* c);
 REC_API bool unit_begin_powerup(CPU* c);
 REC_API bool unit_end_powerup(CPU* c);
 REC_API bool units_colour_tables(CPU* c);
-REC_API bool units_first(CPU* c);
-REC_API bool units_next(CPU* c);
 REC_API bool units_round(CPU* c);
+REC_API bool units_make_all(CPU* c);
+REC_API bool units_begin_lists(CPU* c);
+REC_API bool units_set_edges(CPU* c);
+REC_API bool units_place_for_buddy(CPU* c);
+REC_API bool units_place_for_animal(CPU* c);
+REC_API bool units_place_for_placed(CPU* c);
+REC_API bool units_buddy_is_gone(CPU* c);
+REC_API bool units_animal_is_gone(CPU* c);
+REC_API bool units_placed_is_gone(CPU* c);
+REC_API bool units_return_is_over(CPU* c);
+REC_API bool units_place_for_return(CPU* c);
+REC_API bool units_first(CPU* c);
+REC_API bool units_first_animal(CPU* c);
+REC_API bool units_first_placed(CPU* c);
+REC_API bool units_next(CPU* c);
+REC_API bool units_next_animal(CPU* c);
+REC_API bool units_next_placed(CPU* c);
+REC_API bool units_nearest_buddy(CPU* c);
+REC_API bool unit_types_make(CPU* c);
+REC_API bool unit_types_choose_models(CPU* c);
+REC_API bool unit_type_measure(CPU* c);
 
 // A place for each family that has no routine yet, so that two families never add theirs at the same line: put the
 // declarations under your family's two lines and keep the blank line after them.
@@ -930,6 +949,29 @@ REC_API u32 thing_on_line(CPU* c);
 REC_API u32 first_on_way(CPU* c);
 REC_API void ground_ends_on_way(CPU* c);
 REC_API u32 thing_in_sight(CPU* c);
+}
+
+// OURS_GROUND: the ground, a net of squares: how it leans, of what kind it is, what explosions do to it and what moves on it, and
+// the sums with angles that all the battle uses. Its routines (recomp/ground.inc, runtime/ground_*.cpp):
+namespace terrain {
+REC_API void direction_at(CPU* c);
+REC_API u32 is_too_steep(CPU* c);
+REC_API u32 kind_of_ground(CPU* c);
+REC_API void keep_on_map(CPU* c);
+REC_API void set_part_in_use(CPU* c);
+REC_API void place_beside(CPU* c);
+REC_API u32 part_of_level_at(CPU* c);
+REC_API u32 nearest_scenery(CPU* c);
+REC_API void keep_square(CPU* c);
+REC_API void make_crater(CPU* c);
+REC_API void step_moving_squares(CPU* c);
+REC_API void colour_pad(CPU* c);
+REC_API void step_lava(CPU* c);
+REC_API void drop_gravestone(CPU* c);
+REC_API u32 matrix_of_angles(CPU* c);
+REC_API u32 matrix_of_angles_y_last(CPU* c);
+REC_API void stretch_matrix(CPU* c);
+REC_API void take_away_along(CPU* c);
 }
 
 // OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)
@@ -1832,11 +1874,7 @@ REC_API bool big_pad_red(u32 order);
 REC_API bool big_pad_done(CPU* c);
 REC_API u32 big_pad_break(u32 unit, u32 crate);
 REC_API bool big_pad_put(CPU* c);
-// The types of unit that the rules send are got ready with those the level places (sent_units.cpp). The game lists the types
-// on its stack, where there is room for so many (recomp/region_pal.inc: GAME 800E2BB8)
-const u32 UNIT_TYPES_LISTED = 64;
-REC_API u32 sent_units_list(u32 list, u32 count);
-REC_API void sent_units_models();
+// The units that the rules send (sent_units.cpp)
 REC_API bool sent_unit_left_out(u32 type);
 REC_API u32 sent_unit_group(u32 type, u32 index);
 const u32 TYPES_WITH_MOVES = PORT_RAM + 0x71000;     // u32 each: up to 62, every type there is
