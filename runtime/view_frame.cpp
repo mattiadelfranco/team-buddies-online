@@ -71,15 +71,13 @@ s32 within_16_bits(s32 number) { return std::clamp(number, -32768, 32767); }
 
 } // namespace
 
-// ENG 800A1CDC (a camera): how to turn and move the world for it
-void set_matrices(CPU* c) {
-    const u32 of = c->r[4];
+void find_matrices(CPU* c, u32 the_camera) {
     {
         const shots::StackRoom room(c, position::SIZE);
         const u32 turned_back = room.address();
-        position::x.set(turned_back, (s16)-camera::angles(of, 0));
-        position::y.set(turned_back, (s16)-camera::angles(of, 1));
-        position::z.set(turned_back, (s16)-camera::angles(of, 2));
+        position::x.set(turned_back, (s16)-camera::angles(the_camera, 0));
+        position::y.set(turned_back, (s16)-camera::angles(the_camera, 1));
+        position::z.set(turned_back, (s16)-camera::angles(the_camera, 2));
         call_game(c, ROUTINE_MATRIX_OF_ANGLES, turned_back, WORLD_TO_CAMERA);
     }
     const s32 squeezed[AXES] = {(s16)mem_read16(SCREEN_WIDE) * ONE / PICTURE_WIDE, (s16)mem_read16(SCREEN_HIGH) * ONE / PICTURE_HIGH, ONE};
@@ -87,13 +85,16 @@ void set_matrices(CPU* c) {
         const s32 row = (s16)squeezed[i / AXES];
         matrix::turn.set(WORLD_TO_PICTURE, i, (s16)within_16_bits((row * matrix::turn(WORLD_TO_CAMERA, i)) >> 12));
     }
-    const u32 eye = of + camera::POSITION;
+    const u32 eye = the_camera + camera::POSITION;
     const Vector to_eye = {-position::x(eye), -position::y(eye), -position::z(eye)};
     set_move(WORLD_TO_CAMERA, to_eye);
     set_move(WORLD_TO_PICTURE, to_eye);
     // The game leaves the squeezed turn with the move that is not: whoever draws loads both anew
     load_move(WORLD_TO_CAMERA);
 }
+
+// ENG 800A1CDC (a camera)
+void set_matrices(CPU* c) { find_matrices(c, c->r[4]); }
 
 // ENG 800ACD2C (a part of the screen): cuts it to the screen. Once it was off the screen it stays so, until someone
 // else puts the flag out.

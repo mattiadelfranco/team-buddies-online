@@ -209,7 +209,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 78: what flies out of a weapon runs through the port's own code (ours.cpp, OURS_FOR_ALL), which leaves nothing on the game's stack
 // 79: the blocks of the map in view are kept in one place for every size of map; on one bigger than 64 x 64 the random pick
 // among them goes in the game's own order, and a place off the map is in view when the game says so (view_blocks.cpp)
-const u16 PROTO = 79; // 4: the frames of a load take no input (netplay_sync);
+// 80: how a unit on foot moves, the weapon in its hands and the crates run through the port's own code too (ours.cpp, OURS_FOR_ALL)
+const u16 PROTO = 80; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

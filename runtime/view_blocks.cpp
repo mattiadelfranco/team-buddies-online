@@ -13,6 +13,7 @@
 namespace {
 
 using shots::Vector;
+using view_ours::LEAST_X, view_ours::LEAST_Z, view_ours::END_X, view_ours::END_Z;
 
 constexpr u32 WORD_BYTES = 4, BITS_OF_WORD = 32;
 constexpr s32 BLOCK_WIDE = 4096;                 // along x and along z
@@ -24,8 +25,6 @@ u32 rows_in_word() { return BITS_OF_WORD / MAP_BW; }
 const u32 LOWEST_GROUND = ra(0x800BB3E8u), HIGHEST_GROUND = ra(0x800BB3ECu);   // -> s16 for each block, row by row; up is negative
 constexpr s32 HIGHEST_THING = -4480;             // nothing stands or flies above this
 constexpr s32 HALF_DIAGONAL = 2897;              // of a block, seen from above
-// the part of the map that is played on
-const u32 LEAST_X = ra(0x800BE008u), LEAST_Z = ra(0x800BE010u), END_X = ra(0x800BE01Cu), END_Z = ra(0x800BE024u);
 
 constexpr s32 NEAREST = 16, FARTHEST = 2 * 15872;   // what is drawn is so far ahead of the camera
 constexpr u32 TOO_NEAR = 16, TOO_FAR = 32;       // two more bits after those of the sides of the view
