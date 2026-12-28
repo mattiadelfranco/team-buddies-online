@@ -54,8 +54,7 @@ struct HdLimb { u32 lo, hi; double up; bool seated; }; // a part of any model: i
 std::vector<HdLimb> hd_model_limbs(int turret);
 bool hd_model_joined(int which); // a barrel: it is drawn with its body, which is `which` - 1
 void hd_model_sent();
-// The game sorts faces by their distance, the port's drawings of a buddy's body and hands and of what they hold are few and whole: which is before which is
-// worked out from their shapes, and a weapon that is both before a body or a hand and behind it is drawn in pieces.
+// The parts of the buddies that come with the game's packets, in the order that hd_order.h finds
 struct HdTurn { int which; size_t at; HdPacket::Turn turn; int cut = -1; }; // at: the place in the list, by its packets; cut: which piece, -1: all of it
 void hd_model_order(std::vector<HdTurn>& turns); // moves and cuts those; of two at one place the first is drawn first
 bool hd_model_near(int which); // of the islands: the one looked at
@@ -72,6 +71,7 @@ const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn t
 
 // hd_arms.cpp: weapons and other things as the port's own drawings (TB_HD_ARMS names their file)
 struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; bool cold; };
+bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3]); // where the camera is, by the axes of what it sees; false: none
 HdArm hd_arm_when(int which);
 // GROUND: the hill in the middle of an island (hd_hill.h). WHOLE: with its side, FAR_SIDE: without; BED: what is under its water; MOUND + n: one of those on it
 bool hd_hill_own(int which, int u0, int v0, int u1, int v1); // faces with that piece of the picture are the ground's, drawn here

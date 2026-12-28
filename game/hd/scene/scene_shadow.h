@@ -1,5 +1,6 @@
 // scene_shadow.h - the soft round shadow under something that is off the ground, or that moves
 #pragma once
+#include "game/battle/maths/calculations.h"
 #include "game/hd/effects/effect_shapes.h"
 #include "scene_place.h"
 
