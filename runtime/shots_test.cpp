@@ -173,13 +173,15 @@ u32 any_walker(RoutineCase& test) {
     return 0;
 }
 
+// the sectors of a map of the game's own size, side by side
+constexpr u32 SECTORS_TO_SIDE = 8, SECTOR_BYTES = 108;
+u32 sector_at(u32 number) { return ra(0x800B2A00u) + number * SECTOR_BYTES; }
+
 // a vehicle, a crate, a piece of scenery ... that stands on the map, 0 for none of that kind
 u32 any_thing(RoutineCase& test, ThingKind kind) {
-    constexpr u32 SECTORS = 64, SECTOR_BYTES = 108;   // of a map of the game's own size
-    const u32 SECTORS_AT = ra(0x800B2A00u);
     std::vector<u32> things;
-    for (u32 i = 0; i < SECTORS; i++)
-        for (u32 one = sector::first(SECTORS_AT + i * SECTOR_BYTES, kind); one; one = thing::next_in_sector(one))
+    for (u32 i = 0; i < SECTORS_TO_SIDE * SECTORS_TO_SIDE; i++)
+        for (u32 one = sector::first(sector_at(i), kind); one; one = thing::next_in_sector(one))
             things.push_back(one);
     return things.empty() ? 0 : test.pick(things);
 }
@@ -290,6 +292,102 @@ void any_puddle(RoutineCase& test) {
     for (u32 i = 0; i < 3; i++) test.set16(shot::velocity.at(puddle, i), (u32)any_number(test, 60));
 }
 
+// ---- what a shot seeks, and the ground
+
+// A shot that seeks, near someone: fired by a unit, from a vehicle or by no one
+void any_seeker(RoutineCase& test) {
+    any_shot(test);
+    const u32 the_shot = made_up_shot(), type = made_up_type();
+    const u32 near = test.chance(70) ? any_walker(test) : any_thing(test, test.pick({KIND_CRATE, KIND_VEHICLE, KIND_SCENERY}));
+    if (!near) return test.skip();
+    const s32 away = test.pick({50, 500, 3000});
+    for (u32 i = 0; i < 3; i++) {
+        const s32 middle = (s16)mem_read16(near + thing::BODY + body::POSITION + i * 2);
+        test.set16(shot::place.at(the_shot, i), (u32)(middle + (test.chance(5) ? 0 : test.random_between(-away, away))));
+    }
+    const u32 vehicle_of_it = any_thing(test, KIND_VEHICLE);
+    test.set32(shot::owner.at(the_shot), test.pick({any_walker(test), any_walker(test), vehicle_of_it, 0u}));
+    test.set32(shot::shooter.at(the_shot), test.chance(50) ? any_walker(test) : 0);
+    if (vehicle_of_it && test.chance(60)) test.set32(vehicle::gunner.at(vehicle_of_it), any_walker(test));
+    test.set32(shot::thing.at(the_shot), shot::UNKNOWN);
+    test.set32(shot_type::number.at(type), test.chance(30) ? 77 : test.random(82));
+    test.set32(shot_type::beam.at(type), test.chance(30));
+    test.set32(shot_type::seeks_aside.at(type), test.chance(30));
+    test.set16(shot_type::seek_distance.at(type), test.pick({300u, 2000u, 6000u, 30000u}));
+    test.set16(shot_type::seek_cone.at(type), test.random(ONE / 2));
+    if (const u32 one = any_walker(test)) {
+        if (test.chance(40)) test.set32(unit_type::number.at(unit::type(one)), test.pick({34u, 52u}));
+        if (test.chance(20)) test.set16(unit::hurt.at(one), (u32)unit::life(one));
+    }
+}
+
+// in: the shot, the first of a list or the sector, the best so far, where its score is
+void best_so_far(RoutineCase& test, u32 where) {
+    constexpr u32 WORST = 0x7FFFFFFF;
+    const u32 score_at = made_up_vectors();
+    test.argument(1, where);
+    test.argument(2, test.chance(70) ? 0 : any_walker(test));
+    test.argument(3, score_at);
+    test.set32(score_at, test.chance(70) ? WORST : test.random(8000));
+}
+void list_to_search(RoutineCase& test) {
+    any_seeker(test);
+    const u32 kind = test.pick({KIND_UNIT, KIND_UNIT, KIND_CRATE, KIND_VEHICLE, KIND_SCENERY});
+    u32 first = 0;
+    for (u32 tries = 0; tries < 20 && !first; tries++)
+        first = sector::first(sector_at(test.random(SECTORS_TO_SIDE * SECTORS_TO_SIDE)), kind);
+    best_so_far(test, first);
+}
+void sector_to_search(RoutineCase& test) {
+    any_seeker(test);
+    best_so_far(test, sector_at(test.random(SECTORS_TO_SIDE * SECTORS_TO_SIDE)));
+}
+
+// A vehicle for the shots of the mission's boss, whether the battle has one or not: all they ask of it is what it is
+u32 made_up_boss(RoutineCase& test) {
+    constexpr u32 PLACES = 3, TABLE = 200, KIND_ENTRY = 3 * 8;   // it is longer than a shot; its table lies within it
+    const u32 boss = place_in_list(shots_most() - 3 - PLACES);
+    const u32 ANSWERS_3 = ra(0x8010DF08u);         // sort_of_third_blow, and KIND_VEHICLE is 3
+    test.set32(thing::routines.at(boss), boss + TABLE);
+    test.set32(boss + TABLE + KIND_ENTRY, 0);
+    test.set32(boss + TABLE + KIND_ENTRY + 4, ANSWERS_3);
+    test.set32(vehicle::number.at(boss), test.chance(80) ? 81 : 3);
+    test.set32(vehicle::gunner.at(boss), 0);
+    return boss;
+}
+
+// now and then on the map where the boss's shots have the player to go for
+void shot_that_chooses(RoutineCase& test) {
+    any_seeker(test);
+    if (!test.chance(50)) return;
+    const u32 MAP_NUMBER = ra(0x8004B394u) + 6;
+    test.set16(MAP_NUMBER, 30);
+    test.set32(shot::owner.at(made_up_shot()), made_up_boss(test));
+    test.set16(shot_type::seek_distance.at(made_up_type()), test.pick({0u, 0u, 3000u}));
+}
+
+// A shot in the air, just in the ground or deep in it, of each kind
+void shot_at_ground(RoutineCase& test) {
+    any_shot(test);
+    const u32 the_shot = made_up_shot(), type = made_up_type();
+    const s32 side = 60 * 256;
+    test.set16(shot::place.at(the_shot, 0), (u32)test.random_between(-side, side));
+    test.set16(shot::place.at(the_shot, 1), (u32)test.random_between(-900, 900));   // up is negative
+    test.set16(shot::place.at(the_shot, 2), (u32)test.random_between(-side, side));
+    test.set16(shot::velocity.at(the_shot, 1), (u32)test.random_between(-20, 1200));
+    if (test.chance(20)) {                         // straight down
+        test.set16(shot::velocity.at(the_shot, 0), 0);
+        test.set16(shot::velocity.at(the_shot, 2), 0);
+        if (test.chance(30)) test.set16(shot::velocity.at(the_shot, 1), 0);
+    }
+    test.set16(shot::thrust.at(the_shot), test.random(1000));
+    test.set16(shot::spin.at(the_shot), test.random(65536));
+    test.set16(shot_type::bounce.at(type), test.chance(40) ? 0 : test.random(ONE));
+    test.set32(shot_type::flags.at(type), test.random(8));
+    test.set32(shot::state.at(the_shot), test.random(32));
+    test.set32(shot::body_flags.at(the_shot), test.pick({0u, shot::FALLS, shot::UNKNOWN_200, 0x40000u}));
+}
+
 // what the battle has at this step
 void nothing_to_prepare(RoutineCase&) {}
 
@@ -344,6 +442,12 @@ const RoutineTests tests(OURS_SHOTS, {
     {"step_blast", ra(0x8010E010u), ANSWERS, any_blast},
     {"blast_touches", ra(0x8010E04Cu), ANSWERS, any_blast},
     {"step_puddle", ra(0x8010E298u), ANSWERS, any_puddle},
+    {"choose_prey", ra(0x8010852Cu), ANSWERS, shot_that_chooses},
+    {"best_in_list", ra(0x801085F8u), ANSWERS, list_to_search},
+    {"best_in_sector", ra(0x80108AB0u), ANSWERS, sector_to_search},
+    {"find_prey", ra(0x80108B4Cu), ANSWERS, any_seeker},
+    {"player_as_prey", ra(0x8010D160u), ANSWERS, any_seeker},
+    {"meet_ground", ra(0x80108C54u), NO_ANSWER, shot_at_ground},
 });
 
 }

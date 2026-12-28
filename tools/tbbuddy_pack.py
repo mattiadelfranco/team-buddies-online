@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Packs and checks Buddy packs (.tbbuddy, docs/TBBUDDY_FORMAT.md) for the PC port.
 
-  tbbuddy_pack.py FOLDER OUT.tbbuddy     pack FOLDER's manifest.json, animations.json, skins.json and its pictures
+  tbbuddy_pack.py FOLDER OUT.tbbuddy     pack FOLDER's manifest.json, animations.json, skins.json, its pictures and models
   tbbuddy_pack.py --check FILE.tbbuddy   read one back and say what it has
   tbbuddy_pack.py --template KIND[:EXPRESSION] OUT.png   the port's own picture of a kind of Buddy, to paint over: its
                                          clothes, with a hole where the face shows through; or one of its expressions
@@ -84,7 +84,32 @@ def check_picture(name, pictures, of):
         raise ValueError("%s: %s must be a PNG of 256x128, 512x256, 1024x512 or 2048x1024, 8 bits a channel, not interlaced" % (of, name))
 
 
+LOOKS = (".png", ".tbht")  # a skin's pictures and models
 PIXELS = 16 << 20  # of all the pictures together (runtime/buddy_skin.cpp)
+
+
+def check_models(skin, files, of):
+    models = skin.get("models", {"body": None})
+    if not isinstance(models, dict) or not models:
+        raise ValueError('%s: "models" must be an object of models' % of)
+    for part, name in models.items():
+        if part not in PARTS:
+            raise ValueError('%s: no part "%s"' % (of, part))
+        if "models" not in skin:
+            continue
+        data = files.get(name) if isinstance(name, str) else None
+        if data is None:
+            raise ValueError('%s: no model "%s" in the pack' % (of, name))
+        if len(data) < 48 or data[:4] != b"TBHT":  # the game reads the rest: tbbuddy_model.py makes them right
+            raise ValueError("%s: %s is not a model of tbbuddy_model.py" % (of, name))
+
+
+def used_files(skins):
+    """The names of the pictures and models that the skins have."""
+    names = set()
+    for skin in skins:
+        names |= {skin.get("picture")} | set(skin.get("expressions", {}).values()) | set(skin.get("models", {}).values())
+    return names - {None}
 
 
 def check_skins(skins, pictures):
@@ -93,7 +118,7 @@ def check_skins(skins, pictures):
     done = set()
     for i, skin in enumerate(skins):
         of = "skin %d" % (i + 1)
-        fields(skin, ("buddies", "picture", "expressions", "worn"), of)
+        fields(skin, ("buddies", "picture", "expressions", "models", "worn"), of)
         who = skin.get("buddies")
         check_buddies(who, of)
         if done & set(who):
@@ -111,10 +136,10 @@ def check_skins(skins, pictures):
                 raise ValueError('%s: no expression "%s"' % (of, name))
             if "expressions" in skin:
                 check_picture(picture, pictures, of)
+        check_models(skin, pictures, of)
         if not isinstance(skin.get("worn", True), bool) and skin["worn"] not in BUDDIES:
             raise ValueError('%s: "worn" must be true, false or a kind of Buddy' % of)
-    used = {s.get("picture") for s in skins} | {p for s in skins for p in s.get("expressions", {}).values()}
-    sides = [struct.unpack(">II", pictures[name][16:24]) for name in used - {None}]
+    sides = [struct.unpack(">II", pictures[name][16:24]) for name in used_files(skins) if name.endswith(".png")]
     if sum(w * h for w, h in sides) > PIXELS:
         raise ValueError("the pictures are more than 16 million pixels together")
 
@@ -155,7 +180,7 @@ def check(manifest, animations=None, skins=None, pictures=None):
 
 
 def read(path):
-    """A pack's manifest, animations, skins (None: not in it) and pictures by name."""
+    """A pack's manifest, animations, skins (None: not in it), and pictures and models by name."""
     with open(path, "rb") as f:
         if len(f.read(MAX_BYTES + 1)) > MAX_BYTES:
             raise ValueError("larger than 1 MB")
@@ -164,7 +189,7 @@ def read(path):
         if sum(z.getinfo(n).file_size for n in names) > MAX_BYTES:
             raise ValueError("larger than 1 MB once unpacked")
         have = lambda n: json.loads(z.read(n)) if n in names else None
-        return have("manifest.json"), have("animations.json"), have("skins.json"), {n: z.read(n) for n in names if n.endswith(".png")}
+        return have("manifest.json"), have("animations.json"), have("skins.json"), {n: z.read(n) for n in names if n.endswith(LOOKS)}
 
 
 def read_folder(path):
@@ -175,7 +200,7 @@ def read_folder(path):
             return json.load(f)
     pictures = {}
     for name in sorted(os.listdir(path)):
-        if name.endswith(".png"):
+        if name.endswith(LOOKS):
             with open(os.path.join(path, name), "rb") as f:
                 pictures[name] = f.read()
     return have("manifest.json"), have("animations.json"), have("skins.json"), pictures
@@ -253,8 +278,7 @@ def main(argv):
                 z.writestr("animations.json", json.dumps(animations, indent=1))
             if skins is not None:
                 z.writestr("skins.json", json.dumps(skins, indent=1))
-                used = {s.get("picture") for s in skins} | {p for s in skins for p in s.get("expressions", {}).values()}
-                for name in sorted(used - {None}):
+                for name in sorted(used_files(skins)):
                     z.writestr(name, pictures[name])
         read(argv[2])
         print("wrote", argv[2])

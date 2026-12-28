@@ -54,4 +54,11 @@
     SHOT(0x8010E010u, step_blast),
     SHOT(0x8010E04Cu, blast_touches),
     SHOT(0x8010E298u, step_puddle),
+    // what a shot that seeks goes for, and the ground (shots_target.cpp)
+    SHOT(0x8010852Cu, choose_prey),
+    SHOT(0x801085F8u, best_in_list),
+    SHOT(0x80108AB0u, best_in_sector),
+    SHOT(0x80108B4Cu, find_prey),
+    SHOT(0x80108C54u, meet_ground),
+    SHOT(0x8010D160u, player_as_prey),
 #undef SHOT

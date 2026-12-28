@@ -214,6 +214,63 @@ void hd_textured_add(HdSolid& solid, const std::vector<HdSimpler>& simpler) {
     solid.done();
 }
 
+u64 hd_textured_picture_bytes(const HdSolid& solid) {
+    return solid.picture ? (u64)solid.picture->w * solid.picture->h * 4 * 4 / 3 : 0; // the smaller ones: a third more
+}
+u64 hd_textured_shape_bytes(const HdSolid& solid) { return solid.points.size() * sizeof solid.points[0] + solid.order.size() * sizeof solid.order[0]; }
+
+void hd_textured_halve_picture(HdSolid& solid) {
+    const HdPicture& whole = *solid.picture;
+    auto half = std::make_shared<HdPicture>();
+    half->w = std::max(whole.w / 2, 1);
+    half->h = std::max(whole.h / 2, 1);
+    half->repeats = whole.repeats;
+    half->rgba.reserve((size_t)half->w * half->h);
+    for (int y = 0; y < half->h; y++) for (int x = 0; x < half->w; x++) {
+        // the mean of four; a colour counts by its opacity, so that what lies under see-through places does not come out
+        u32 colour[3] = {}, opacity = 0;
+        for (int k = 0; k < 4; k++) {
+            const int from_x = std::min(x * 2 + (k & 1), whole.w - 1), from_y = std::min(y * 2 + (k >> 1), whole.h - 1);
+            const u32 pixel = whole.rgba[(size_t)from_y * whole.w + from_x], alpha = pixel >> 24;
+            for (int c = 0; c < 3; c++) colour[c] += (pixel >> (8 * c) & 255) * alpha;
+            opacity += alpha;
+        }
+        u32 mean = (opacity + 2) / 4 << 24;
+        for (int c = 0; c < 3 && opacity; c++) mean |= (colour[c] + opacity / 2) / opacity << (8 * c);
+        half->rgba.push_back(mean);
+    }
+    solid.picture = half;
+    solid.id = 0;                      // for the card another one, whose picture it does not have yet
+    solid.done();
+}
+
+void hd_textured_drop(HdSolid& solid, size_t versions) {
+    versions = std::min(versions, solid.versions.size() - 1);
+    if (!versions) return;
+    solid.versions.erase(solid.versions.begin(), solid.versions.begin() + (long)versions);
+    // what is left of `order`, all outlines first, and the points that has
+    std::vector<u32> order, renamed(solid.points.size(), ~0u);
+    std::vector<HdBodyPoint> points;
+    const auto keep = [&](u32& from, u32 count) {
+        const u32 first = (u32)order.size();
+        for (u32 k = from; k < from + count; k++) {
+            u32& name = renamed[solid.order[k]];
+            if (name == ~0u) {
+                name = (u32)points.size();
+                points.push_back(solid.points[solid.order[k]]);
+            }
+            order.push_back(name);
+        }
+        from = first;
+    };
+    for (HdSolid::Version& version : solid.versions) keep(version.outline, version.outline_n);
+    solid.outline = (u32)order.size();
+    for (HdSolid::Version& version : solid.versions) keep(version.faces, version.faces_n);
+    solid.order = std::move(order);
+    solid.points = std::move(points);
+    solid.done();
+}
+
 // How many pixels of the picture that is drawn one unit of the model is wide at most, as it is seen: where its box is nearest
 static float pixels_of_unit(const HdSolid& solid, const HdBodySeen& seen) {
     float longest = 0, depth = seen.m[2][3];
