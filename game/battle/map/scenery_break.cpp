@@ -39,12 +39,12 @@ u32 colour_of(u16 in_palette) {                  // 5 bits of each there, red lo
 void burst(CPU* c, u32 one) {
     constexpr u32 SIZE_OF_A_SPLINTER = 256;
     const u32 size = scenery_type::blast(scenery::type(one));
-    effects::make_mark_at(c, effects::take_small_effect(c), one + thing::POSITION, size, (s32)size / 2);
+    effects::make_mark_at(effects::take_small_effect(c), one + thing::POSITION, size, (s32)size / 2);
 
     u16 colours[SPLINTER_COLOURS];
     splinter_colours(one, colours);
     for (u32 i = 0; i < size / SIZE_OF_A_SPLINTER; i++) {
-        const u32 colour = colour_of(colours[random_number(c) % SPLINTER_COLOURS]);
+        const u32 colour = colour_of(colours[random_number() % SPLINTER_COLOURS]);
         const u32 splinter = effects::take_small_effect(c);
         shots::call_game(c, ROUTINE_FLYING_SPARK, splinter, one + thing::BODY + body::POSITION, colour);
     }
@@ -58,7 +58,7 @@ void scatter_leaves(CPU* c, u32 one) {
     const StackRoom room(c, 2 * position::SIZE);
     const u32 place = room.address(), speed = room.at(position::SIZE);
     for (u32 i = 0; i < LEAVES_OF_A_TREE; i++) {
-        const s32 around = (s32)(random_number(c) & 0xFFF), from_upright = (s32)(random_number(c) & 0x3FF);
+        const s32 around = (s32)(random_number() & 0xFFF), from_upright = (s32)(random_number() & 0x3FF);
         const s32 out = shots::sine(from_upright);
         const Vector way = {out * shots::sine(around) >> 12, -shots::cosine(from_upright) - 15, out * shots::cosine(around) >> 12};
         write_vector(speed, way);
@@ -99,9 +99,9 @@ void leave_gifts(CPU* c, u32 one) {
     constexpr u16 PACE = 30;
     const u32 type = scenery::type(one);
     if (!scenery_type::gift_count(type)) return;
-    if ((random_number(c) & 0xFFF) >= scenery_type::gives_chance(type) || setup::tutorial(MATCH_SETUP)) return;
+    if ((random_number() & 0xFFF) >= scenery_type::gives_chance(type) || setup::tutorial(MATCH_SETUP)) return;
     for (u32 i = 0; i < scenery_type::gift_count(type); i++) {
-        const u32 gift = scenery_type::gift(type, i), from_angle = random_number(c), many = scenery_gift::how_many(gift);
+        const u32 gift = scenery_type::gift(type, i), from_angle = random_number(), many = scenery_gift::how_many(gift);
         for (u32 which = 0; which < many; which++) {
             const u32 item = shots::call_game(c, ROUTINE_PUT_ITEM, scenery_gift::toy(gift), 0, one + thing::POSITION);
             if (!item) continue;

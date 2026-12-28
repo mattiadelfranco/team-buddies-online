@@ -5,14 +5,13 @@
 // There are two of this sort: one works its place out, the other is given it when it is made and puts it on its mind's
 // path. They share all but how they are made and how they end.
 #include "ai.h"
+#include "game/battle/maths/calculations.h"
 
 namespace ai {
 namespace {
 
 namespace routine {
 // the game's routines these call: what each takes, and what it answers
-constexpr u32 ANGLE_OF = ra(0x80022E5Cu);           // x, z: the angle of that direction
-constexpr u32 SQUARE_ROOT = ra(0x80023180u);
 constexpr u32 PACE_OF = ra(0x80054704u);            // unit: how fast it walks with what it carries
 constexpr u32 NEAREST_POINT = ra(0x8005DE30u);      // unit, where to write it: the points of the round it makes: the nearest,
 constexpr u32 NEXT_POINT = ra(0x8005DF68u);         // the next,
@@ -149,7 +148,7 @@ bool go_away_from_special_crate(const Trip& trip, u32 place) {
     const Flat crate_at = flat_at(place_of(crate)), here = flat_at(trip.from());
     const Flat away = way_between(crate_at, here);
     if (dot(away, away) > NEAR * NEAR) return false;
-    const Flat direction = direction_at(call(trip.c, routine::ANGLE_OF, (u32)(here.x - crate_at.x), (u32)(here.z - crate_at.z)));
+    const Flat direction = direction_at(maths::angle_of(here.x - crate_at.x, here.z - crate_at.z));
     position::x.set(place, (s16)((crate_at.x + direction.x * NEAR) >> ONE_SHIFT));
     position::z.set(place, (s16)((crate_at.z + direction.z * NEAR) >> ONE_SHIFT));
     position::y.set(place, (s16)call(trip.c, routine::GROUND_HEIGHT, place));
@@ -219,7 +218,7 @@ void act(const Trip& trip) {
     if (trip.number() != TURN_FROM_ENEMY) return;
     path_clear(trip.of_mind);
     const Flat here = flat_at(trip.from()), there = flat_at(place_of(trip.enemy));
-    const u32 angle = call(trip.c, routine::ANGLE_OF, (u32)(here.x - there.x), (u32)(here.z - there.z)) & ~(HALF_TURN - 1);
+    const u32 angle = maths::angle_of(here.x - there.x, here.z - there.z) & ~(HALF_TURN - 1);
     const Flat direction = direction_at(angle);
     const StackRoom step(trip.c, position::SIZE);
     position::x.set(step.address(), (s16)direction.x);
@@ -328,7 +327,7 @@ s16 time_for_path(CPU* c, u32 of_mind, u32 least) {
     const u32 buddy = mind::unit(of_mind), to = path_next(of_mind), from = place_of(buddy);
     const Flat way = way_between(flat_at(from), flat_at(to));
     const s32 up = (s16)map_sub16((u32)position::y(to), (u32)position::y(from));
-    const u32 length = call(c, routine::SQUARE_ROOT, (u32)dot(way, way) + (u32)product(up, up));
+    const u32 length = maths::square_root((u32)dot(way, way) + (u32)product(up, up));
     return (s16)(length / (call(c, routine::PACE_OF, buddy) + 1) + least);
 }
 

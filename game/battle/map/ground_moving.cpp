@@ -14,19 +14,19 @@ void show_frame(u32 the_square, u32 frame) {
 }
 
 // The first frame of the next round. When it turns round, the last one was seen already
-u32 next_round(CPU* c, u32 one, u32 the_square, u32 now) {
+u32 next_round(u32 one, u32 the_square, u32 now) {
     using namespace moving_square;
     const u32 how = mode(one);
     if (how & TURNS_ROUND) now = (now ^ BACKWARDS) - FRAME;
     now = (u16)(now + (frames(one) - 1) * FRAME);
     if (now & BACKWARDS) return now;
-    now += how & WAITS_BY_CHANCE ? moving_square::wait(one) * (random_number(c) % 4096) >> 12 : moving_square::wait(one);
+    now += how & WAITS_BY_CHANCE ? moving_square::wait(one) * (random_number() % 4096) >> 12 : moving_square::wait(one);
     if (how & GOES_ON) return now;
     ground_square::shape.set(the_square, (u16)(ground_square::shape(the_square) & ~ground_square::MOVES));
     return 0;
 }
 
-void step_square(CPU* c, u32 one) {
+void step_square(u32 one) {
     using namespace moving_square;
     const u32 the_square = mem_read32(SQUARES) + moving_square::square(one) * ground_square::SIZE;
     if (!(ground_square::shape(the_square) & ground_square::MOVES)) return;
@@ -35,7 +35,7 @@ void step_square(CPU* c, u32 one) {
         now.set(one, (u16)(at - 1));
         return;
     }
-    at = at & FRAMES ? at - FRAME : next_round(c, one, the_square, at);
+    at = at & FRAMES ? at - FRAME : next_round(one, the_square, at);
     at = (u16)(at + step(one));
     const u32 left = (at & FRAMES) / FRAME;
     show_frame(the_square, frame_numbered(first_frame(one) + (at & BACKWARDS ? left : frames(one) - 1 - left)));
@@ -45,9 +45,9 @@ void step_square(CPU* c, u32 one) {
 } // namespace
 
 // ENG 800A921C (): a step of the squares whose picture moves
-void step_moving_squares(CPU* c) {
+void step_moving_squares(CPU*) {
     const s32 count = (s32)mem_read32(MOVING_COUNT);
-    for (s32 i = 0; i < count; i++) step_square(c, mem_read32(MOVING_SQUARES) + (u32)i * moving_square::SIZE);
+    for (s32 i = 0; i < count; i++) step_square(mem_read32(MOVING_SQUARES) + (u32)i * moving_square::SIZE);
 }
 
 // ENG 800A7AB0 (a crate pad, a colour): the squares of the pad are drawn in the colour of a team. They are two by two, and all of
@@ -75,8 +75,8 @@ void step_lava(CPU* c) {
     const u32 blocks = view_blocks::count();
     if (!blocks) return;
     constexpr u32 BLOCK = 8 * SQUARE;
-    const u32 block = view_blocks::number_of(random_number(c) / 16 % 256 % blocks);
-    const auto somewhere_in = [&](u32 of_block, u32 half_the_map) { return (s16)(of_block * BLOCK - half_the_map + random_number(c) % BLOCK); };
+    const u32 block = view_blocks::number_of(random_number() / 16 % 256 % blocks);
+    const auto somewhere_in = [&](u32 of_block, u32 half_the_map) { return (s16)(of_block * BLOCK - half_the_map + random_number() % BLOCK); };
     Vector place = {0, 0, 0};
     place.x = somewhere_in(block % MAP_BW, MAP_HX);
     place.z = somewhere_in(block / MAP_BW, MAP_HZ);
@@ -88,9 +88,9 @@ void step_lava(CPU* c) {
     write_vector(room.address(), place);
     constexpr u32 PUFFS = 4, PUFF = 6, RED = 0xC0;     // red with more or less green
     for (u32 i = 0; i < PUFFS; i++) {
-        const u32 colour = RED + (random_number(c) % 128 << 8);
+        const u32 colour = RED + (random_number() % 128 << 8);
         const u32 effect = effects::take_effect(c);
-        const u32 size = 120 + random_number(c) % 128;
+        const u32 size = 120 + random_number() % 128;
         show_cloud(c, effect, room.address(), 0, {PUFF, size, colour, colour >> 2 & shots::QUARTERED});
     }
 }
@@ -115,7 +115,7 @@ void drop_gravestone(CPU* c) {
     }
     scenery::flags.set(one, scenery::flags(one) | scenery::GRAVESTONE | scenery::FALLS);
     write_vector(one + thing::POSITION, {place.x, place.y - ABOVE, place.z});
-    write_vector(one + thing::ANGLES, {0, (s32)(random_number(c) % 4096), 0});
+    write_vector(one + thing::ANGLES, {0, (s32)(random_number() % 4096), 0});
     const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);   // (-> three angles, -> the 3 x 3 matrix to make of them)
     shots::call_game(c, ROUTINE_MATRIX_OF_ANGLES, one + thing::ANGLES, scenery::turned.at(one, 0));
     thing::skeleton.set(one, mem_read32(MODEL));

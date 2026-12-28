@@ -4,6 +4,7 @@
 // puddles of fire. And at a beacon a unit comes back into the battle.
 #include "hangar.h"
 #include "scenery.h"
+#include "game/battle/maths/calculations.h"
 #include "game/battle/vehicles/vehicles.h"
 
 namespace scenery_ours {
@@ -67,7 +68,7 @@ void order_pile(CPU* c, u32 one) {
 }
 
 // -> whether it is near enough for the shutter to be open
-bool guide_pile(CPU* c, u32 one) {
+bool guide_pile(u32 one) {
     constexpr s32 FASTEST = 7680, FASTEST_NEARLY_BROKEN = 15360;
     constexpr s32 IS_IN = 256, IS_NEAR = 2048;
     const u32 pile = scenery::falling_pile(one);
@@ -111,7 +112,7 @@ void make_twice_as_big(u32 its_body) {
 }
 
 void send_out_unit(CPU* c, u32 one, u32 group, const Vector& ahead, s32 aside) {
-    const u32 type = random_number(c) & 1 ? unit_type::MECH_GATLING : unit_type::MECH_LASER;
+    const u32 type = random_number() & 1 ? unit_type::MECH_GATLING : unit_type::MECH_LASER;
     const u32 guard = new_guard(c, type, group);
     thing::x.set(guard, (s16)(body::x(one + thing::BODY) + ahead.x * 3 / 2 + aside));
     thing::z.set(guard, (s16)(body::z(one + thing::BODY) + ahead.z * 3 / 2 + aside));
@@ -162,7 +163,7 @@ void spit_fire(CPU* c, u32 one, u32 hole) {
 
     const Vector from = shots::vector_at(hole);
     const s32 out_x = shots::apart(from.x, thing::x(one)), out_z = shots::apart(from.z, thing::z(one));
-    const s32 share = (s32)(random_number(c) & 0xFF) + shots::ONE / 4;
+    const s32 share = (s32)(random_number() & 0xFF) + shots::ONE / 4;
     const StackRoom room(c, position::SIZE);
     const u32 lands = room.address();
     write_vector(lands, {from.x + (out_x * share >> 12), 0, from.z + (out_z * share >> 12)});
@@ -180,7 +181,7 @@ void spit_fire(CPU* c, u32 one, u32 hole) {
 
 void step_holes(CPU* c, u32 one) {
     constexpr u32 SMOKES_ABOVE = 200, SPITS_ABOVE = 252;   // of 255
-    const auto draw = [c] { return random_number(c) & 0xFF; };
+    const auto draw = [] { return random_number() & 0xFF; };
     for (u32 i = 0; i < mem_read32(HOLE_COUNT); i++) {
         const StackRoom room(c, position::SIZE);
         const u32 hole = HOLES + i * position::SIZE;
@@ -199,9 +200,9 @@ s32 room_for(u32 its_body) {
     return std::max(body::box_width(its_body), body::box_depth(its_body)) * 3 / 2;
 }
 
-s32 angle_between(CPU* c, u32 from, u32 to) {
+s32 angle_between(u32 from, u32 to) {
     const Vector way = physics::way_between(shots::vector_at(from + thing::POSITION), shots::vector_at(to + thing::POSITION));
-    return (s32)shots::call_game(c, ROUTINE_ANGLE_OF, (u32)way.x, (u32)way.z);
+    return maths::angle_of(way.x, way.z);
 }
 
 void show_light(CPU* c, u32 one) {
@@ -275,7 +276,7 @@ void mount_turrets(CPU* c) {
         thing::x.set(its_turret, (s16)(thing::x(its_turret) + ((at.x * cosine - at.z * sine) >> 12)));
         thing::z.set(its_turret, (s16)(thing::z(its_turret) + ((at.x * sine + at.z * cosine) >> 12)));
         thing::y.set(its_turret, (s16)(thing::y(its_turret) + at.y));
-        const u32 outwards = (facing + shots::call_game(c, ROUTINE_ANGLE_OF, (u32)at.x, (u32)at.z)) & 0xFFF;
+        const u32 outwards = (facing + maths::angle_of(at.x, at.z)) & 0xFFF;
         const u32 angles = its_turret + thing::ANGLES;
         write_vector(angles, {0, (s32)outwards, 0});
         thing::heading.set(its_turret, (u16)outwards);
@@ -298,7 +299,7 @@ void step_hangar(CPU* c, u32 one) {
         scenery::last_pile.set(one, (u16)(scenery::last_pile(one) - 1));   // the next pile comes sooner
 
     bool pile_is_near = false;
-    if (scenery::falling_pile(one)) pile_is_near = guide_pile(c, one);
+    if (scenery::falling_pile(one)) pile_is_near = guide_pile(one);
     else order_pile(c, one);
     move_shutter(one, pile_is_near);
     move_door(one, has_pile(c, one));
@@ -313,7 +314,7 @@ void holes_step(CPU* c) { step_holes(c, c->r[4]); }
 void bring_beside(CPU* c) {
     constexpr u16 BLINKS_FOR = 75;
     const u32 one = c->r[4], rider = c->r[5], ridden = unit::vehicle(rider), who = ridden ? ridden : rider;
-    const s32 side = angle_between(c, one, who);
+    const s32 side = angle_between(one, who);
     show_light(c, who);
     if (has(one, scenery::BLINKS)) {
         scenery::blink_steps.set(one, BLINKS_FOR);
@@ -330,7 +331,7 @@ void bring_beside(CPU* c) {
     shots::call_game(c, ROUTINE_BODY_FOLLOWS, who);
 
     if (const u32 goal = unit::goal_unit(rider))  // it looks at whom it is after
-        write_vector(who + thing::ANGLES, {0, angle_between(c, who, goal), 0});
+        write_vector(who + thing::ANGLES, {0, angle_between(who, goal), 0});
     if (shots::kind_of_thing(c, who) == KIND_VEHICLE) {
         copy_place(rider + thing::ANGLES, who + thing::ANGLES);
         if (vehicle_type::species(vehicle::type(who)) == vehicle::TRACKS) put_wheels_under(who);

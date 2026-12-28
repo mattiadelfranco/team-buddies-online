@@ -15,7 +15,7 @@ void come_in_sight(CPU* c, u32 one) {
             const Direction way = direction_at(angle);
             write_vector(speed.address(), {way.x >> 5, 0, way.z >> 5});
             const u32 cloud = effects::take_effect(c);
-            const s32 size = (s32)(random_number(c) & 63) + 64;
+            const s32 size = (s32)(random_number() & 63) + 64;
             effects::make_cloud_at(cloud, one + thing::POSITION, speed.address(), {effects::SPLASH, size, PICTURE, COLOUR, COLOUR_LOSS});
         }
     }

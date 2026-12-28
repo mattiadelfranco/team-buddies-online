@@ -99,15 +99,6 @@ inline u32 length_squared(Space way) {
     return (u32)(x * x) + (u32)(y * y) + (u32)(z * z);
 }
 
-// 4096 / the root of a number, as factor >> shift: what a direction is multiplied by to get a length of 4096. Of 0
-// there is none, and the direction becomes 0 as well.
-struct InverseRoot {
-    s32 factor;
-    u32 shift;
-    s32 of(s32 part) const { return product(part, factor) >> shift; }
-};
-InverseRoot inverse_root(CPU* c, u32 number);  // units.cpp
-
 // The game keeps a place or a speed in four 16-bit numbers, the last unused, and clears them two at a time
 inline void clear_vector(u32 vector) {
     mem_write32(vector, 0);

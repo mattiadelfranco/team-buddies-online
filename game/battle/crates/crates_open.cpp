@@ -9,6 +9,7 @@
 // extended limits' crates (battle_lists.inc), turrets that are packed in a crate or need free ground (turret_kit.cpp),
 // and the long piles of a custom level's big pads (big_pad.cpp).
 #include "crates.h"
+#include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
 #include <algorithm>
 
@@ -25,7 +26,6 @@ const u32 BLUE_KINDS = 7;                         // a pile with a blue crate in
 const u32 HIDDEN_TOY = (u32)-2;                   // for toy_of_pile: no pile
 
 // Routines of the game that are called from here.
-const u32 ENG_ANGLE_OF = ra(0x80022E5Cu);         // (along x, along z): the angle of that direction
 const u32 ENG_AREA_AT = ra(0x80082B88u);          // (x, z in squares of 256, 0): the closed area of the map there, 0 none
 const u32 ENG_AREA_MIDDLE = ra(0x800830C4u);      // (area, where to write its middle)
 const u32 ENG_BODY_MEETS = ra(0x8006D21Cu);       // (kinds of things, body, two rooms to work in, 3): what is in its way, 0 none
@@ -81,7 +81,7 @@ bool hop_away(CPU* c, u32 crate) {
     call_game(c, ENG_AREA_MIDDLE, area, middle);
     // the game means the direction away from the middle, but takes the way along z for both numbers
     const u32 along_z = (u32)(position::z(middle) - crate::z(crate));
-    const u32 direction = call_game(c, ENG_ANGLE_OF, along_z, along_z) & 0xFFFF;
+    const u32 direction = maths::angle_of(along_z, along_z) & 0xFFFF;
     call_method(c, crate, METHOD_THROW, direction, speed_out_of_an_area, speed_down_out_of_an_area);
     return true;
 }
@@ -240,7 +240,7 @@ void push_away(CPU* c, u32 crate, u32 hitter, u32 left_in_s2) {
     const u32 force = force_of(c, hitter, left_in_s2);
     const u32 along_x = (u32)(crate::x(crate) - thing::x(hitter));
     const u32 along_z = (u32)(crate::z(crate) - thing::z(hitter));
-    const u32 direction = call_game(c, ENG_ANGLE_OF, along_x, along_z) % FULL_TURN;
+    const u32 direction = maths::angle_of(along_x, along_z) % FULL_TURN;
     const bool by_vehicle = kind_of(c, hitter) == KIND_VEHICLE;
     // a ray throws nothing; of a hitter that is no shot the game reads the same place, whatever it holds
     const bool may_throw = by_vehicle || shot_type::kind(shot::type(hitter)) != shot_type::RAY;
@@ -253,10 +253,10 @@ void push_away(CPU* c, u32 crate, u32 hitter, u32 left_in_s2) {
 void hidden_toy_out(CPU* c, u32 place) {
     const s16 push = 40;
     const s16 speed_down = -4800;
-    const bool second = random_number(c) & 1;
+    const bool second = random_number() & 1;
     const u32 toy = call_game(c, ENG_TOY_COMES_OUT, toy_of_pile(HIDDEN_TOY, second), 0, place);
     if (!toy) return;
-    thing::heading.set(toy, (u16)(random_number(c) % FULL_TURN));
+    thing::heading.set(toy, (u16)(random_number() % FULL_TURN));
     crate::push.set(toy, push);
     position::y.set(toy + crate::SPEED, speed_down);
 }
@@ -272,7 +272,7 @@ void piece_out(CPU* c, u32 pile, u32 piece, u32 place) {
     const u32 speed_down = (u32)-60;
     if (piece) {
         copy_position(piece + crate::POSITION, place);
-        const u32 direction = random_number(c) % FULL_TURN;
+        const u32 direction = random_number() % FULL_TURN;
         call_method(c, piece, METHOD_THROW, direction, speed, speed_down);
         crate::state.set(piece, crate::state(pile));
     } else if (!(crate::flags(pile) & crate::GIVES_NOTHING)) {
