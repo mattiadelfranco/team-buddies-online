@@ -2,6 +2,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
 #include "units.h"
+#include "game/battle/vehicles/vehicles.h"
 
 namespace {
 
@@ -48,7 +49,6 @@ constexpr u32 MEDIC = 3, MEDIC_PLACED = 41;
 constexpr s32 COLD_TAKES = 75;                       // of unit::life_to_come
 constexpr s32 PAIN_LASTS = 1000;                     // on the minds' clock
 constexpr u32 DIZZY_A_LIFE = 64;
-constexpr u32 RAM_HARD_HARM = 40;
 constexpr s32 RUN_OVER_UPWARDS = -8960, RUN_OVER_SPEED = 35;
 constexpr u32 BALL_HARM = 30, BALL_WARMS = 200;
 constexpr u32 SCARED_STEPS = 100, SCARED_ATTITUDE = 9, SCARED_ATTITUDE_STEPS = 75;
@@ -193,12 +193,9 @@ void struck_by_unit(CPU* c, u32 buddy, u32 other, Outcome& outcome) {
     call_game(c, ROUTINE_FEEL_PAIN, its_mind, 1);
 }
 
-// It is thrown up and out of the way even where nothing hurts it. A vehicle that does not ram on purpose takes as much
-// life as `leftover`: the game has set no number for it, and uses what its caller was counting with.
-void run_over(CPU* c, u32 buddy, u32 by_vehicle, u32 leftover, Outcome& outcome) {
-    const u32 ramming = vehicle::ramming(by_vehicle);
-    const u32 harm = ramming == vehicle::RAMS ? vehicle_type::ram_force(vehicle::type(by_vehicle))
-                     : ramming == vehicle::RAMS_HARD ? RAM_HARD_HARM : leftover;
+// It is thrown up and out of the way even where nothing hurts it.
+void run_over(CPU* c, u32 buddy, u32 by_vehicle, Outcome& outcome) {
+    const u32 harm = vehicles_ours::harm_of_ramming(by_vehicle);
     if (!is_unharmed(buddy)) {
         if (harm >= (u32)HARD) unit::state.set(buddy, unit::state(buddy) | unit::LOOKS_AHEAD);
         outcome.felt = harm;
@@ -228,7 +225,7 @@ void shake_its_pad(u32 buddy, u32 felt) {
 }
 
 // What anything that hits a unit does to its life, its speed and its mind
-void struck(CPU* c, u32 buddy, u32 what, u32 leftover) {
+void struck(CPU* c, u32 buddy, u32 what) {
     if (!(unit::state_flags(buddy) & unit::DYING) && unit::warmth(buddy) >= usual_warmth()) {
         c->r[6] = 0;
         call_game(c, ROUTINE_FLASH, buddy, 1);
@@ -239,7 +236,7 @@ void struck(CPU* c, u32 buddy, u32 what, u32 leftover) {
     switch (kind_of(c, what)) {
     case KIND_SHOT: struck_by_shot(c, buddy, Shot(c, what), outcome); break;
     case KIND_UNIT: struck_by_unit(c, buddy, what, outcome); break;
-    case KIND_VEHICLE: run_over(c, buddy, what, leftover, outcome); break;
+    case KIND_VEHICLE: run_over(c, buddy, what, outcome); break;
     case KIND_CRATE: struck_by_ball(c, buddy, what); break;
     default: break;
     }
@@ -356,13 +353,13 @@ void give_view_back(CPU* c, u32 followed) {
 // ---------------------------------------------------------------- the routines
 // ENG 800598DC (unit, what hit it): what that does to its life, its speed and its mind
 void unit_struck(CPU* c) {
-    struck(c, c->r[4], c->r[5], c->r[16]);
+    struck(c, c->r[4], c->r[5]);
 }
 
 // ENG 800620D8 (unit, what hit it): all that a hit does to it; for a shot also what is said of it, and what it lets go
 void unit_hit(CPU* c) {
     const u32 buddy = c->r[4], what = c->r[5];
-    struck(c, buddy, what, c->r[16]);
+    struck(c, buddy, what);
     if (kind_of(c, what) == KIND_SHOT) hit_by_shot(c, buddy, what);
     let_go_when_dizzy(c, buddy);
 }

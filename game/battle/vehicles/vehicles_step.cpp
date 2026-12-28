@@ -191,11 +191,8 @@ bool can_be_hurt(u32 the_vehicle) {
 
 void flash(CPU* c, u32 the_vehicle) { call_game(c, ROUTINE_FLASH, the_vehicle, 1, 1); }
 
-// A vehicle hits others only while it says how hard: when it blows up, and where a walker sets its foot down
 void rammed(CPU* c, u32 the_vehicle, u32 by) {
-    constexpr u32 HARD = 40;
-    const u32 harm = vehicle::ramming(by) == vehicle::RAMS_HARD ? HARD : vehicle_type::ram_force(vehicle::type(by));
-    call_method(c, the_vehicle, LOSES_LIFE, harm);
+    call_method(c, the_vehicle, LOSES_LIFE, harm_of_ramming(by));
     flash(c, the_vehicle);
 }
 
@@ -358,6 +355,12 @@ void is_hit(CPU* c) {
         break;
     default: break;
     }
+}
+
+u32 harm_of_ramming(u32 the_vehicle) {
+    constexpr u32 HARD = 40;
+    rely_on(vehicle::ramming(the_vehicle) != 0, "a vehicle hits others only while it says that it rams");
+    return vehicle::ramming(the_vehicle) == vehicle::RAMS_HARD ? HARD : vehicle_type::ram_force(vehicle::type(the_vehicle));
 }
 
 void play_engine(CPU* c, u32 the_vehicle, s32 effort) {

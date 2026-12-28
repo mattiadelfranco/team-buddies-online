@@ -241,6 +241,7 @@ void aiming_unit(RoutineCase& test) {
     if (test.skipped()) return;
     const u32 buddy = g_cpu.r[4];
     test.argument(1, test.random(2));
+    test.left_by_caller(RoutineCase::FP, 4096);      // how long an aim that goes ahead is
     const s32 tilt = test.random_between(-900, 900);
     const u32 sine_and_cosine = mem_read32(ra(0x80014E9Cu) + ((u32)tilt & 4095) * 4);
     test.set32(unit::tilt_sine.at(buddy), sine_and_cosine);
@@ -622,7 +623,7 @@ void unit_and_what_hits_it(RoutineCase& test) {
         what = another_unit(test, buddy);
     } else if (kind == 1 && !vehicles.empty()) {
         what = test.pick(vehicles);
-        set(test, vehicle::ramming, what, test.random(3));
+        set(test, vehicle::ramming, what, test.pick({vehicle::RAMS, vehicle::RAMS_HARD}));
         set(test, vehicle_type::ram_force, vehicle::type(what), test.random(60));
     } else if (kind == 2) {
         for (u32 i = 0; i < crates_most() && !what; i++)
