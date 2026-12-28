@@ -436,7 +436,7 @@ bool team_add_first_unit(CPU* c) {
 // ENG 80079F40 (the team, how many units, 1: its player steers the first of the new ones, 1: a view follows that one):
 // the team gets units until it has so many, two of the usual Buddies first and then one of the other
 bool team_fill(CPU* c) {
-    const u32 a_team = c->r[4], wanted = g_six ? six_fill(c) : c->r[5];   // six.cpp: no more than there is room for
+    const u32 a_team = c->r[4], wanted = c->r[5];
     bool to_steer = c->r[6] != 0, to_show = c->r[7] != 0;
     if ((team::alive(a_team) & BY_THE_CONSOLE) >= wanted) return true;
     Kinds kinds = kinds_of_members(a_team);

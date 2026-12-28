@@ -928,7 +928,7 @@ void paint_base(Canvas g, Rgb cloth, Rgb band) {
 enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE, SNOWMAN, TRUNK, FUNGUS, WINDMILL, TROUGH, DOGHOUSE, BUS_STOP, BENCH, PARK_BIN, BIN_OVER, TENT, SPADE, HANGAR, MECH_HALL, GINGER_HOUSE, POLE, SCIENTIST, BUS, BIPLANE, GOAL, OBELISK, SPHINX, ANKH, PAGODA, HUT, LANTERN, PLAQUE, TOTEM, MARBLE, STONE_BUDDY, PHOENIX, REACTOR, NUCLEAR, BEACON, BEACON_2, CAGE, ROBOT_EYES, ROBOT_LEFT, ROBOT_RIGHT, ROBOT_VENTS, CONSOLE, BASE, TOWER_TOP, TOWER_ROOF, TOWER_WALL, TOWER_DOOR, SAND_FORT, SNOW_FORT, GRASS_FORT, PAGODA_FORT, STATION,
              A_DOG, A_DOG_TEAM, A_DOG_TARGET, A_LION, A_PIG, A_PIG_TEAM, A_CAT, A_WOLF, A_RAM, A_SHEEP, A_SHEEP_TEAM, A_CAMEL, A_BULL, A_HORSE,
              A_LIZARD, A_SEAL, A_ELEPHANT, A_BEAR, A_MONKEY, A_PENGUIN, A_PENGUIN_TEAM, A_PUFFIN, A_HOOLEY, A_BARREL, A_GENERAL, A_GHOST, A_BADDIE,
-             /* hd_gear.h */ G_MISSILE, G_SPRING_BOOT, G_SLIPPER_EYE, G_HEAVY_BOOT, LANTERN_OUT, ONE_TEXEL,
+             /* hd_gear.h */ G_BOMBER, G_MISSILE, G_SPRING_BOOT, G_SLIPPER_EYE, G_HEAVY_BOOT, LANTERN_OUT, ONE_TEXEL,
              /* hd_park.h */ PARK_MEDAL, PARK_ROCKS = PARK_MEDAL + 7, PARK_COBBLES, PARK_DUNE, PARK_ICE, PARK_POST, PARK_PIG, PARK_PENGUIN, PARK_BEAR, PARK_SOLDIER, PARK_LEAF_DROP, PARK_PETALS, PARK_PIPES, PARK_BUBBLES, PARK_THATCH, PARK_TOPIARY, PARK_WHEEL,
              PARK_CLOTH, PARK_IGLOO, PARK_NEON, PARK_STAND, PARK_ROCKET = PARK_STAND + 4, PARK_LEAVES };
 struct Paints { Rgb hull, panel; }; // panel: the second colour
@@ -1101,7 +1101,7 @@ Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points o
                                                     {0x592A91DFu, A_RAM}, {0x58452361u, A_SHEEP}, {0x70638796u, A_SHEEP_TEAM}, {0x4D9E9A64u, A_CAMEL}, {0xD9B9B8E4u, A_BULL}, {0x8B6D407Cu, A_HORSE}, {0x4B49E202u, A_LIZARD}, {0xB0DA2F01u, A_SEAL},
                                                     {0xCA853304u, A_ELEPHANT}, {0x0E38AB37u, A_BEAR}, {0x94298AA7u, A_BEAR}, {0xFA2C7D78u, A_MONKEY}, {0xA1DFAD2Fu, A_PENGUIN}, {0x1F512384u, A_PENGUIN_TEAM}, {0x8F187A8Du, A_PUFFIN}, {0x8E2E2E56u, A_HOOLEY},
                                                     {0xD5400023u, A_BARREL}, {0x92E3C30Eu, A_GENERAL}, {0xD119D482u, A_GHOST}, {0xE85AE115u, A_BADDIE},
-                                                    {0x89D51607u, G_MISSILE}};
+                                                    {0x89D51607u, G_MISSILE}, {0x7B3C0A03u, G_BOMBER}};
     for (const auto& k : SCENERY) if (k.first == h) return k.second;
     if (hd_src_park_now()) for (const auto& k : PARK) if (k.first == h) return (Sheet)k.second;
     return h == 0xFFA45EA9u ? ROLL : h == 0x684F947Eu ? HULL : h == 0x46BDD059u ? GUN : h == 0xD2527A9Cu ? LAMPS : NO_SHEET;
@@ -1242,7 +1242,7 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     u32 key = 2166136261u;
     bool flash = true; // hit: all white for a moment
     for (int k = 0; k < 16; k++) { key = (key ^ palette[k]) * 16777619u; if (k & 1) flash = flash && (palette[k] & 0x6318) == 0x6318; }
-    const bool own = hd_ground_virtual() && !hd_src_park_now(), gear = sheet >= G_MISSILE && sheet <= G_HEAVY_BOOT, fine = gear || (sheet >= A_DOG && sheet <= A_BADDIE), plain = !w || !h || (w <= (fine ? 2 : 8) && h <= (fine ? 2 : 8) && !(sheet == BIPLANE && x0 >= 32 && y1 <= 32)) || (sheet == SKULL && h <= 2);
+    const bool own = hd_ground_virtual() && !hd_src_park_now(), gear = sheet >= G_BOMBER && sheet <= G_HEAVY_BOOT, fine = gear || (sheet >= A_DOG && sheet <= A_BADDIE), plain = !w || !h || (w <= (fine ? 2 : 8) && h <= (fine ? 2 : 8) && !(sheet == BIPLANE && x0 >= 32 && y1 <= 32)) || (sheet == SKULL && h <= 2);
     const bool end = sheet == BENCH && x0 == 62;
     const float glow = sheet == FIR || sheet == SNOWMAN || flash ? 1 : sheet == TRUNK ? 0.46f : 0.88f; // the game's light on them is never full; snow stays white
     const Rgb one = plain ? by(texel(s, (x0 + x1) / 2 - moved_u, (y0 + y1) / 2 - moved_v), glow) : Rgb{};
@@ -1339,6 +1339,7 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     else if (sheet == A_GENERAL) q.general();
     else if (sheet == A_GHOST) q.ghost();
     else if (sheet == A_BADDIE) q.baddie();
+    else if (sheet == G_BOMBER) q.stealth_bomber();
     else if (sheet == G_MISSILE) q.missile();
     else if (sheet == G_SPRING_BOOT) q.spring_boot();
     else if (sheet == G_SLIPPER_EYE) q.slipper_eye();

@@ -1,5 +1,6 @@
 // unit_voice.cpp - the rewrite's units family: what a unit says, one thing at a time, and what it calls out to the others: a taunt, a boast.
 #include "game_records.h"
+#include "teams.h"
 #include "units.h"
 #include <iterator>
 
@@ -56,9 +57,10 @@ void note_call(u32 said) {
     mem_write16(LAST_CALL_WHICH, (u16)played_sound::serial(said));
 }
 
-// Every kind comes once before any comes again. The game has bags for four teams; those of a fifth and a sixth lie in
-// memory that nothing fills, and they only have the first kind
+// Every kind comes once before any comes again. Port change: there are bags for four teams, and what the game took for those
+// of the others is the battle's clock and what the sound keeps, which it shuffled. A team without a bag has the first kind
 u32 draw_call(CPU* c, u32 number) {
+    if (number >= TEAMS_BY_GAME) return 0;
     const u32 bag = CALL_BAGS + number * CALLS;
     u32 next = (mem_read8(CALLS_DRAWN + number) + 1) & 0xFF;
     if (next >= CALLS) {
@@ -90,7 +92,7 @@ u32 colour_of_some_enemy(CPU* c, u32 own_number) {
     const u32 teams = setup::teams(SETUP);
     u32 number = random_of(c, teams);
     if (number == own_number) number = number == teams - 1 ? 0 : number + 1;
-    return setup::colours(SETUP, number);
+    return colour_of_team(number);
 }
 
 }  // namespace

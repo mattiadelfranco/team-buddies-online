@@ -9,8 +9,6 @@
 
 namespace {
 
-constexpr u32 UNITS_BY_GAME = 16;                    // the places of the game's own list
-const u32 UNITS_OF_GAME = ra(0x80110058u);
 constexpr u32 NO_POWERUP = 0xFFFF, FIRST_POWERUP = 62, POWERUPS = 23;   // as toys
 constexpr s32 MAP_HALF = 64 * 512 / 2;               // map units from the middle of the smallest map to its edge
 constexpr s32 WHOLE_16_MIN = -32768, WHOLE_16_MAX = 32767;
@@ -20,11 +18,9 @@ constexpr s32 WHOLE_16_MIN = -32768, WHOLE_16_MAX = 32767;
 bool is_there(u32 place) { return unit::type(place) && own_routine::KIND(unit::routines(place)); }
 
 std::vector<u32> units_in_battle() {
-    const u32 first = units_moved() ? units_at() : UNITS_OF_GAME;
-    const u32 places = units_moved() ? units_places() : UNITS_BY_GAME;
     std::vector<u32> units;
-    for (u32 i = 0; i < places; i++) {
-        const u32 one = first + i * unit::SIZE;
+    for (u32 i = 0; i < TEAM_UNIT_PLACES; i++) {
+        const u32 one = TEAM_UNITS + i * unit::SIZE;
         if (is_there(one)) units.push_back(one);
     }
     return units;
