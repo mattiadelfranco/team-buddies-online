@@ -509,8 +509,10 @@ u32 map_pick(u32 row);                          // the next battle is on this on
 int cd_pack_file_by_id(const std::string& id);   // BATTLE SELECT's file of the custom level with this id, -1 none
 int cd_most_teams();                           // the most teams any map here holds, the custom levels' too: 4 to 6
 std::string cd_toys_lines();                  // what each choice of toys makes, for the launcher (cdrom.cpp)
+namespace tbmap { struct Map; }
+const tbmap::Map* cd_custom_level(u32 file);    // the custom level at a BATTLE SELECT file, null none
+std::vector<u8> cd_battle_table();              // the battles of the disc's maps, as it has them (battle_list.cpp)
 std::string cd_pack_id(u32 file);              // the custom level's id at a BATTLE SELECT file, "" none
-int cd_pack_team_max(u32 file);                // its "buddies", the most a team can have, 0 not said or no custom level
 int cd_map_pictures(const std::string& dir);    // --map-pictures: each map from above, as PNGs
 int cd_editor_data(const std::string& dir);     // --editor-data: the disc's files the level editor reads
 void netplay_set_battle(const BattleSetup& b); // this machine's choice for a room it hosts (before START)
@@ -574,7 +576,6 @@ bool cd_pack_weapons(u64 hash);   // that one has a weapon set of its own
 bool cd_pack_file(u64 hash, std::vector<u8>& out);
 void cd_session_pack(u64 hash, std::vector<u8>&& got, bool end);
 u32 cd_session_pack_file();
-bool cd_pack_info(u32 file, u32& base, u32& modes, std::string& name);
 
 enum LobbyStage { LOBBY_OFF, LOBBY_SEARCHING, LOBBY_CONNECTING, LOBBY_CARDS, LOBBY_WAITING, LOBBY_STARTING, LOBBY_LEAVING, LOBBY_FAILED,
                   LOBBY_MAP };   // LOBBY_MAP: a client gets the host's custom level (percent)
