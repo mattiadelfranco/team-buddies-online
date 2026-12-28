@@ -1056,6 +1056,8 @@ REC_API void hd_word_text(CPU* c, u32 pad);
 REC_API void hd_word_text_end(u32 pos);
 REC_API void hd_word_number(CPU* c);
 REC_API void hd_word_number_end();
+REC_API void hd_word_table(u32 a_view); // the table of a battle's results in the view being drawn, up to its end
+REC_API void hd_word_table_end();
 REC_API void hd_word_big(u32 state, u32 packet, u32 height);
 // hd_front.cpp: a frame of the menus begins and ends; a picture, a wide one, a bar, a line of text
 REC_API void hd_front_begin();
