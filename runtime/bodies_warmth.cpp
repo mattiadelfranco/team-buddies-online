@@ -64,7 +64,7 @@ void burn(CPU* c, u32 one) {
     if (!lost) return;
     thing::burnt.set(one, thing::burnt(one) % A_POINT);
     show_flame(c, one, at_edge, 0x808080, (u32)(warmth / A_DEGREE + 64) & 0xFFFF, 20);
-    show_glow(c, one, {-at_edge.x / 2, top - thing::y(one) - OVER_TOP, -at_edge.z / 2}, 0x505050, 400, 10);
+    show_flame(c, one, {-at_edge.x / 2, top - thing::y(one) - OVER_TOP, -at_edge.z / 2}, 0x505050, 400, 10);
     call_method(c, thing::routines(one), TAKE_HARM, one, lost);
     if (kind_of_thing(c, one) != KIND_UNIT) return;
     call_game(c, ROUTINE_FEEL_PAIN, one + unit::MIND, lost);
