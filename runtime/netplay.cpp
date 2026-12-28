@@ -83,6 +83,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "buddy_rules.h"
 #include "buddy_share.h"
 #include "region.h"
+#include "teams.h"
 #include "platform_common.h"
 #include "files.h"
 #include "match_pieces.h"
@@ -669,6 +670,7 @@ struct Match {
     int abouts;
     u32 id;                // this game's id between the players (Hello.id), for IDENT
     u32 last_ident;
+    u32 last_battle;       // BATTLE
     int pass_n;            // which pass the last IDENT carried (s_pass_n)
     tbm::Names names;      // who plays, as the server knows it (h.type 0: it did not say)
     tbm::RoomAbout other;  // what the room that refused this game runs (h.type 0: the server did not say)
@@ -811,7 +813,7 @@ void mm_packet(const u8* buf, int n) {
         tbm::Cookie c;
         memcpy(&c, buf, sizeof c);
         s_mm.cookie = c.cookie;
-        s_mm.last_beat = s_mm.last_bind = s_mm.last_start = s_mm.last_ident = now_ms() - 60000; // resend what is due now
+        s_mm.last_beat = s_mm.last_bind = s_mm.last_start = s_mm.last_ident = s_mm.last_battle = now_ms() - 60000; // resend what is due now
     } else if (h.type == tbm::T_JOINED && n == (int)sizeof(tbm::Joined)) {
         tbm::Joined j;
         memcpy(&j, buf, sizeof j);
@@ -2638,6 +2640,61 @@ bool have_input(int slot, u32 frame) { return s_in_frame[slot][frame % RING] == 
 bool dropped(int j) { return (s_drop >> j) & 1; }
 bool gone(int j) { return (s_gone >> j) & 1; }
 
+// ---- what is played, told to the server for the project's own statistics (BATTLE): nothing of the game depends on it
+struct BattleTold {
+    u32 begin = 0;              // the session's frame it began at
+    tbm::BattleSeen seen = {};  // state BATTLE_NONE until the first one
+    int told = 0;               // how many times since it last changed
+};
+BattleTold s_told;
+
+tbm::BattleSeen battle_that_begins() {
+    tbm::BattleSeen b = {};
+    b.state = tbm::BATTLE_RUNS;
+    b.type = (u8)setup::battle_type(MATCH_SETUP);
+    const u32 map = setup::chosen_map(MATCH_SETUP);
+    const std::string level = cd_pack_id(map);
+    b.map = level.empty() ? (u8)map : tbm::MAP_CUSTOM;
+    memcpy(b.level, level.data(), std::min(level.size(), sizeof b.level));
+    for (int j = 0; j < s_players; j++) b.players += !gone(j);
+    b.computers = (u8)std::max(0, (int)setup::teams(MATCH_SETUP) - s_players);   // teams_in_battle counts the map's empty bases too
+    return b;
+}
+void battle_look() { // where the battle is, from the game's own state
+    if (s_warp) return;
+    tbm::BattleSeen& b = s_told.seen;
+    const bool in_battle = online_battle_running(), was_running = b.state == tbm::BATTLE_RUNS;
+    if (was_running && (!in_battle || battle_over())) b.state = in_battle ? tbm::BATTLE_PLAYED : tbm::BATTLE_CUT;
+    else if (!was_running && in_battle && !battle_over()) {
+        b = battle_that_begins();
+        s_told.begin = s_frame;
+        plog("netplay: battle: type %d, map %d%s%s, %d players, %d computers\n", b.type, b.map, b.level[0] ? " " : "",
+             std::string(b.level, strnlen(b.level, sizeof b.level)).c_str(), b.players, b.computers);
+    } else return;
+    s_told.told = 0;
+}
+// One player tells it, the first still in: every 10 s, in the menus too (it keeps the room of a match without the
+// server's referee), and a few times at once when it changes, in case one is lost.
+void battle_tell() {
+    battle_look();
+    if (!s_mm.on || !s_mm.joined) return;
+    for (int j = 0; j < s_slot; j++) if (!gone(j)) return;
+    const u32 now = now_ms();
+    if (now - s_mm.last_battle < (s_told.told < 3 ? 500u : 10000u)) return;
+    s_mm.last_battle = now;
+    s_told.told++;
+    tbm::BattleReq q;
+    mm_hdr(q, tbm::T_BATTLE);
+    q.ticket = s_mm.ticket;
+    q.cookie = s_mm.cookie;
+    q.room = s_mm.room;
+    q.slot = s_mm.slot;
+    q.begin = s_told.begin;
+    q.battle = s_told.seen;
+    mm_sign(q);
+    mm_raw(&q, sizeof q);
+}
+
 // the first frame, from the current one on, that player k's input is not here for (a gone player: its last at most)
 u32 known_upto(int k) {
     u32 f = s_frame;
@@ -3484,6 +3541,8 @@ static void activate() {
     }
     { std::lock_guard<std::mutex> lock(s_ping_mtx); s_ping_info = PingInfo{}; s_out_info = 0; }
     s_frame = 0;
+    s_told = BattleTold{};
+    s_told.seen.state = tbm::BATTLE_NONE;
     memset(s_in_frame, 0xFF, sizeof s_in_frame);
     memset(s_my_hash_frame, 0, sizeof s_my_hash_frame);
     s_last_hash_frame = 0;
@@ -4433,6 +4492,7 @@ void netplay_sync() {
     if (!s_active) { keep_ghosts(); return; }
     if (s_ref.host_out && online_flow_party()) { end_session(HOST_PLAYED_OUT, nullptr); return; }
     mm_tick(false); // the host's START to the server, the relay binding
+    battle_tell();
     // TB_NET_END=frame ends the session on this machine there, as if the host had left (test harness)
     static const u32 end_at = getenv("TB_NET_END") ? (u32)atoi(getenv("TB_NET_END")) : 0;
     if (end_at && s_frame == end_at) { end_session("the host left", "left"); return; }

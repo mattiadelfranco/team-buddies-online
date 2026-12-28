@@ -1343,6 +1343,7 @@ inline constexpr Field<u16> map_of_result{88};     // the results are about this
 inline constexpr Field<u16> end_text{90};         // of the way it ended,
 inline constexpr Field<u16> prize_text{92};       // of what winning opened, and of what a bonus goal opened
 inline constexpr Field<u16> bonus_prize_text{94};
+inline constexpr Field<u16> chosen_map{102};       // the row of BATTLE SELECT's maps the players chose, a custom level's too
 inline constexpr Field<u32> versus{108};          // not 0: teams that players set up; 0: a mission of the story
 }
 
