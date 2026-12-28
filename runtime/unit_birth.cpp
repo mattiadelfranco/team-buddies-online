@@ -263,7 +263,7 @@ void give_body(CPU* c, u32 one) {
 
 // ---------------------------------------------------------------- the routines
 // ENG 8005EFA8 (a record of a unit, 1: it is in the battle) -> the same: makes a unit of it, a Buddy without type or team
-bool unit_begin(CPU* c) {
+u32 unit_begin(CPU* c) {
     const u32 buddy = c->r[4], in_battle = c->r[5];
     begin_any_unit(c, buddy, in_battle);
     begin_what_buddies_have(buddy);
@@ -277,13 +277,12 @@ bool unit_begin(CPU* c) {
     c->r[6] = 0;
     call_game(c, ROUTINE_FLASH, buddy, 0);
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::JUST_BORN);
-    c->r[2] = buddy;
-    return true;
+    return buddy;
 }
 
 // ENG 8005D5F4 (unit with a picture): finds the bones it takes, strikes and is turned by, by their names in its model, and
 // which of all of them move with the upper part of its body; the others are its legs'
-bool unit_find_bones(CPU* c) {
+void unit_find_bones(CPU* c) {
     const u32 buddy = c->r[4], its_mesh = model::mesh(figure::model(unit::skeleton(buddy)));
     const u32 count = (u32)(s32)mesh::part_count(its_mesh);
     u32 upper = 0;
@@ -294,11 +293,10 @@ bool unit_find_bones(CPU* c) {
     }
     unit::bones.set(buddy, unit::UPPER, upper);
     unit::bones.set(buddy, unit::LEGS, ((1u << count) - 1) & ~upper);
-    return true;
 }
 
 // ENG 8005AC4C (unit): its picture is made anew, as its type now has it, with nothing it is in the middle of
-bool unit_new_picture(CPU* c) {
+void unit_new_picture(CPU* c) {
     const u32 buddy = c->r[4], type = unit::type(buddy);
     if (unit::skeleton(buddy)) free_picture(c, unit::skeleton(buddy));
     const u32 picture = call_game(c, ROUTINE_NEW_DRAWN), kind = kind_of(c, buddy);
@@ -316,23 +314,21 @@ bool unit_new_picture(CPU* c) {
     }
     call_own(c, buddy, own_routine::FIND_BONES);
     call_game(c, ROUTINE_MEASURE_BODY, type, buddy);
-    return true;
 }
 
 // ENG 8005469C (unit, team): it is of that team, and stands on its pad; without a pad in the middle of the map
-bool unit_set_team(CPU* c) {
+void unit_set_team(CPU* c) {
     constexpr u32 MIDDLE_SQUARE = 4;                 // of the pad's three by three
     const u32 buddy = c->r[4], its_team = c->r[5], its_pad = team::pad(its_team);
     unit::team.set(buddy, its_team);
     clear_vector(buddy + unit::POSITION);
     c->r[6] = MIDDLE_SQUARE;
     if (its_pad) call_game(c, ROUTINE_SQUARE_PLACE, its_pad, buddy + unit::POSITION);
-    return true;
 }
 
 // ENG 8005EDA0 (unit_return): a unit the level placed is back where it was, on the round that begins nearest to there. If
 // there are too many units it does not come any more
-bool unit_come_back(CPU* c) {
+void unit_come_back(CPU* c) {
     constexpr u32 PUFFS = 8;
     const u32 waiting = c->r[4], number = unit_return::type(waiting);
     if (const u32 buddy = call_game(c, ROUTINE_NEW_PLACED_UNIT, number)) {
@@ -346,5 +342,4 @@ bool unit_come_back(CPU* c) {
         for (u32 i = 0; i < PUFFS; i++) show_puff_of_return(c, buddy);
     }
     call_game(c, ROUTINE_FREE_RETURN, waiting);
-    return true;
 }

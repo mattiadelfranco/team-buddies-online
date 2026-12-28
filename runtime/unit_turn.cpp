@@ -13,7 +13,6 @@ const u32 ROUTINE_MOVE_SOUND = ra(0x8003E494u);      // (a sound, a place): it i
 const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it does so itself)
 const u32 ROUTINE_ROB = ra(0x80065088u);             // (a unit): unit::robbed_by gets its weapon, if it is near and looks at it
 const u32 ROUTINE_NEAREST_VEHICLE = ra(0x800F27D0u); // (-> a place, 0) -> the nearest vehicle
-const u32 ROUTINE_LOAD_OF_VEHICLE = ra(0x80102EC8u); // (a vehicle) -> what it carries of its own, 0 nothing
 const u32 ROUTINE_HOLD_CAUGHT = ra(0x8006319Cu);     // (a unit): the one it holds up goes along with its hands
 const u32 ROUTINE_ROUND = ra(0x80055600u);           // (a unit): unit_round
 const u32 ROUTINE_SHOW_OUTCOME = ra(0x80063E3Cu);    // (a unit): the battle is over, it is glad or sad about it
@@ -89,7 +88,7 @@ void throw_weapon_away(CPU* c, u32 buddy) {
 bool is_taken_along(CPU* c, u32 buddy) {
     if (setup::map(SETUP) != MAP_WITH_CARRIER || type_number(buddy) == CHATTERER) return false;
     const u32 nearest = call_game(c, ROUTINE_NEAREST_VEHICLE, unit::x.at(buddy), 0);
-    return vehicle::number(nearest) == CARRIER && call_game(c, ROUTINE_LOAD_OF_VEHICLE, nearest) == buddy;
+    return vehicle::number(nearest) == CARRIER && boss::caught(nearest) == buddy;
 }
 
 // ---------------------------------------------------------------- its ways into the battle and out of it
@@ -236,7 +235,6 @@ void take_turn(CPU* c, u32 buddy) {
 }  // namespace
 
 // ENG 8005F4E8 (unit): its turn in a step of the rules
-bool unit_turn(CPU* c) {
+void unit_turn(CPU* c) {
     take_turn(c, c->r[4]);
-    return true;
 }

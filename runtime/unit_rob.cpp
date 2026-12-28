@@ -89,29 +89,26 @@ bool can_reach(u32 thief, u32 robbed) {
 }  // namespace
 
 // ENG 80064DE8 (unit, who struck it): a thief will have its weapon
-bool unit_begin_robbery(CPU* c) {
+void unit_begin_robbery(CPU* c) {
     const u32 robbed = c->r[4], thief = c->r[5], before = unit::robbed_by(robbed);
-    if (is_of_type(robbed, BULKY, BULKY_PLACED) || !is_of_type(thief, THIEF, THIEF_PLACED) || thief == before) return true;
+    if (is_of_type(robbed, BULKY, BULKY_PLACED) || !is_of_type(thief, THIEF, THIEF_PLACED) || thief == before) return;
     if (before) call_game(c, ROUTINE_UNTIE, robbed, before);
     call_game(c, ROUTINE_TIE, robbed, thief);
     unit::robbed_by.set(robbed, thief);
     unit::robbed_since.set(robbed, mem_read32(STEPS_NOW));
-    return true;
 }
 
 // ENG 80064E94 (unit that a thief has struck): the thief takes its weapon, or ammunition
-bool unit_rob(CPU* c) {
+void unit_rob(CPU* c) {
     const u32 robbed = c->r[4];
     rob(c, robbed, unit::robbed_by(robbed));
-    return true;
 }
 
 // ENG 80065088 (unit that a thief has struck): one step of that, until the thief has it or is too far away
-bool unit_robbery_step(CPU* c) {
+void unit_robbery_step(CPU* c) {
     const u32 robbed = c->r[4], thief = unit::robbed_by(robbed);
-    if (mem_read32(STEPS_NOW) - unit::robbed_since(robbed) < STEPS_TO_ROB) return true;
+    if (mem_read32(STEPS_NOW) - unit::robbed_since(robbed) < STEPS_TO_ROB) return;
     if (can_reach(thief, robbed)) rob(c, robbed, thief);
     call_game(c, ROUTINE_UNTIE, robbed, thief);
     unit::robbed_by.set(robbed, 0);
-    return true;
 }

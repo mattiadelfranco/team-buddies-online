@@ -42,7 +42,12 @@ struct HdPod {
     const char* sprite = nullptr;
     u32 crc = 0;
 };
-const float HD_POD_STEP = 84; // units from a capsule to the next
+// A row holds six capsules; a larger team has two rows of smaller ones, the last six on top. All in units of hd_pods_unit
+const int HD_PODS_IN_ROW = 6;
+const float HD_POD_STEP = 84, HD_POD_ROW = 168;   // from a capsule to the next, from a row to the next
+struct HdPodPlace { float x, y; };                // from the picture's top left corner
+HdPodPlace hd_pod_place(int pod, int pods);
+float hd_pods_unit(float u, int pods);            // u: the HUD's unit
 void hd_pods(VecPic& p, float u, const std::vector<HdPod>& pods); // the first at the left; the last capsule's right edge is 9 units from the picture's
 
 struct HdScore { int team, score; bool mine; };

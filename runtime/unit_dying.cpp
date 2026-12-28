@@ -188,7 +188,7 @@ void show_burst_of_light(CPU* c, u32 place, u32 look, u32 size) {
 
 // ---------------------------------------------------------------- the routine
 // ENG 80062AE4 (a unit that is dying): one step of it. After LAST_STEP of them its place in the list is free
-bool unit_dying_step(CPU* c) {
+void unit_dying_step(CPU* c) {
     const u32 buddy = c->r[4];
     call_game(c, ROUTINE_FLASH_STEP, buddy);
     c->r[6] = 0;
@@ -203,5 +203,4 @@ bool unit_dying_step(CPU* c) {
     show_next_frame(c, buddy);
     move_hands(buddy);
     call_game(c, ROUTINE_FOLLOW_GROUND, buddy);
-    return true;
 }

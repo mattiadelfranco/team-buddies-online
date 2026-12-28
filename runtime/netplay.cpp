@@ -33,7 +33,7 @@
 // way with this machine's own cards and settings.
 // Windows: Winsock; elsewhere POSIX sockets. The F9 dialog and message boxes:
 // netplay_ui.cpp (Windows), sdl/netplay_ui_sdl.cpp (the SDL build).
-// Test harness: TB_NET_START=n (host starts once n players are ready; hidden runs: 2), TB_NET_BLOCK=2-3[,2-4] (those clients
+// Test harness: TB_NET_ROLLBACK=0 (the battles wait for the others' pads), TB_NET_START=n (host starts once n players are ready; hidden runs: 2), TB_NET_BLOCK=2-3[,2-4] (those clients
 // never reach each other directly: relayed), TB_NET_LOSS=percent, TB_NET_DESYNC=frame, TB_NET_RELAY=1 (matchmaking:
 // this client reaches the host only through the server's relay).
 #ifdef _WIN32
@@ -260,7 +260,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 114: the models, the figures and the bones of a battle run through the port's own code too (lists_models.cpp, lists_figures.cpp)
 // 115: the ground's rules run through the port's own code too (rec.h, OURS_GROUND), and so do the loop that plays a battle until
 //     it is left, its pause and its end (match_turn.cpp, OURS_START)
-const u16 PROTO = 115; // 4: the frames of a load take no input (netplay_sync);
+// 116: online battles no longer wait for the others' pads, and the fingerprint two players compare is over all the memory the battle
+//     took (machine_memory.h); a team can have up to twelve Buddies, which brings the extended limits
+// 117: what a shot answers when it is asked what it is runs through the port's own code too (shots_life.cpp)
+const u16 PROTO = 117; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -1863,17 +1866,17 @@ bool host_session(int port, int forced_delay, u64 disc) {
         if (!lobby_wait(10)) { bye_all(); return false; }
     }
     // a room made through the server: if the host chose it (MatchRules.referee, online_referee in the ini; on by
-    // default; with it every frame waits for the server, and a player about 300 ms from it is dropped) the server is asked to
-    // be the input referee (3 questions over 600 ms with REF_KEEP, then 3 without it for an older server; one without a
-    // referee does not answer: the lockstep as before).
+    // default) the server is asked to be the input referee: for 1.2 s with all that it is to do, then for 0.6 s without, for an
+    // older server; one without a referee does not answer: the lockstep as before. It is asked often: on a line that loses
+    // packets a server that can do it all would else be taken for an older one.
     // TB_NET_REF=1 / 0 (tests): always / never asked
     const char* ref_env = getenv("TB_NET_REF");
     bool ref_on;
     { std::lock_guard<std::mutex> lk(s_pick_mtx); ref_on = s_rules_picked ? s_rules_pick.referee != 0 : g_settings.online_referee; }
     if (ref_env) ref_on = atoi(ref_env) != 0;
-    // TB_NET_ROLLBACK=1 (tests, for now): the battles do not wait for the others' pads, with a server that can do that
+    // The battles do not wait for the others' pads, with a server that can do that. TB_NET_ROLLBACK=0: they do (test harness)
     const char* rollback_env = getenv("TB_NET_ROLLBACK");
-    const bool wants_timed = rollback_env && atoi(rollback_env) != 0;
+    const bool wants_timed = !rollback_env || atoi(rollback_env) != 0;
     s_ref_want = s_ref_timed = false;
     if (s_mm.on && s_mm.joined && s_mm.bound && ref_on) {
         s_ref_ok = REF_NONE;
@@ -1881,20 +1884,22 @@ bool host_session(int port, int forced_delay, u64 disc) {
         const u8 asked = (u8)(tbm::REF_KEEP | (wants_timed ? tbm::REF_TIMED_INPUTS : 0));
         const tbm::RefOpenEx keep = {tbm::REF_OPEN, (u8)s_players, asked}; // a server that cannot keep seats drops it
         const tbm::RefOpen open = {tbm::REF_OPEN, (u8)s_players};
-        for (int i = 0; i < 120 && !s_ref_ok; i++) {
-            if (i % 20 == 0) {
-                if (i < 60) mm_relay(tbm::REF_MEMBER, &keep, sizeof keep);
+        constexpr int A_LOOK_MS = 10, ASK_AGAIN_MS = 100, ASK_FOR_ALL_MS = 1200, GIVE_UP_MS = 1800;
+        for (int waited = 0; waited < GIVE_UP_MS && !s_ref_ok; waited += A_LOOK_MS) {
+            if (waited % ASK_AGAIN_MS == 0) {
+                if (waited < ASK_FOR_ALL_MS) mm_relay(tbm::REF_MEMBER, &keep, sizeof keep);
                 else mm_relay(tbm::REF_MEMBER, &open, sizeof open);
             }
             u8 rb[2048];
             sockaddr_in rf;
             while (recv_one(rb, sizeof rb, rf)) {} // the answer is taken on the way in (ref_packet)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            std::this_thread::sleep_for(std::chrono::milliseconds(A_LOOK_MS));
         }
         s_ref_want = s_ref_ok != REF_NONE;
         s_ref_timed = s_ref_want && wants_timed && s_ref_takes_timed;
-        plog("netplay: input referee: %s\n", s_ref_ok == REF_KEEPS ? "the match server, seats kept" :
-             s_ref_want ? "the match server" : "none (no answer): lockstep");
+        plog("netplay: input referee: %s%s\n", s_ref_ok == REF_KEEPS ? "the match server, seats kept" :
+             s_ref_want ? "the match server" : "none (no answer): lockstep",
+             !s_ref_want ? "" : s_ref_timed ? "; battles do not wait for the others' pads" : "; battles wait for the others' pads");
     } else if (s_mm.on) plog("netplay: input referee: off (the host's choice): lockstep\n");
     // matchmaking: the server closes the room (nobody else can join) and keeps relaying
     s_mm.start = s_mm.on;
@@ -4636,8 +4641,8 @@ static void ref_sync() {
 // the session (who is out, the fingerprints) never rests on a guess.
 namespace {
 const NetInput AT_REST = {0, 0x80, 0x80, 0x80, 0x80};
-const int STEPS_LEAD = 3;               // frames the server should hold of this machine's pads, for packets that are late
-const int STEPS_LEAD_SPARE = 3;         // so many more do no harm
+const int STEPS_LEAD = 2;               // frames the server should hold of this machine's pads, for packets that are late
+const int STEPS_LEAD_SPARE = 1;         // so many more are let be
 const u32 STEPS_A_LOOK = 8;             // the pace is set anew after so many steps, by the fewest frames the server held
 const s32 STEPS_BEHIND = 4;             // so many frames behind the server the machine catches up unpaced
 

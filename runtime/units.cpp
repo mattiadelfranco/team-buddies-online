@@ -123,42 +123,37 @@ void find_footing_in_air(CPU* c, u32 buddy) {
 
 // ---------------------------------------------------------------- the routines
 // ENG 800546F8 (unit) -> 1 if it carries a crate
-bool unit_carries(CPU* c) {
+u32 unit_carries(CPU* c) {
     const u32 buddy = c->r[4];
-    c->r[2] = unit::carries(buddy) != 0;
-    return true;
+    return unit::carries(buddy) != 0;
 }
 
 // ENG 80054704 (unit) -> top_speed_of
-bool unit_top_speed(CPU* c) {
+u32 unit_top_speed(CPU* c) {
     const u32 buddy = c->r[4];
-    c->r[2] = top_speed_of(buddy);
-    return true;
+    return top_speed_of(buddy);
 }
 
 // ENG 800574C4 (unit)
-bool unit_footing_on_ground(CPU* c) {
+void unit_footing_on_ground(CPU* c) {
     const u32 buddy = c->r[4];
     find_footing_on_ground(c, buddy);
-    return true;
 }
 
 // ENG 800575D8 (unit)
-bool unit_footing_in_air(CPU* c) {
+void unit_footing_in_air(CPU* c) {
     const u32 buddy = c->r[4];
     find_footing_in_air(c, buddy);
-    return true;
 }
 
 // ENG 8005AFAC (unit): nobody steers it, so nothing pushes it
-bool unit_no_push(CPU* c) {
+void unit_no_push(CPU* c) {
     const u32 buddy = c->r[4];
     unit::push.set(buddy, 0);
-    return true;
 }
 
 // ENG 8005AFB4 (unit) -> 0x8000: it jumps, straight up from level ground, away from a slope it is sliding down
-bool unit_jump(CPU* c) {
+u32 unit_jump(CPU* c) {
     const u32 buddy = c->r[4];
     const s32 jump = unit_type::jump(unit::type(buddy));
     if (unit::state_flags(buddy) & unit::SLIDING) {   // up is negative, a jump too: hence the minus
@@ -170,31 +165,28 @@ bool unit_jump(CPU* c) {
     }
     const u32 body = unit::body_flags(buddy) | unit::IN_AIR | unit::JUMPED;
     unit::body_flags.set(buddy, body & ~unit::ON_THING);
-    c->r[2] = 0x8000;
-    return true;
+    return 0x8000;
 }
 
 // ENG 80064658 (a unit of the teams) -> the same: it jumps as any unit does
-bool unit_hop(CPU* c) {
+u32 unit_hop(CPU* c) {
     return unit_jump(c);
 }
 
 // ENG 8005B074 (unit) -> its type's warmth_kept
-bool unit_warmth_kept(CPU* c) {
+u32 unit_warmth_kept(CPU* c) {
     const u32 buddy = c->r[4];
-    c->r[2] = unit_type::warmth_kept(unit::type(buddy));
-    return true;
+    return unit_type::warmth_kept(unit::type(buddy));
 }
 
 // ENG 8005B088 (unit) -> its type's push
-bool unit_type_push(CPU* c) {
+u32 unit_type_push(CPU* c) {
     const u32 buddy = c->r[4];
-    c->r[2] = unit_type::push(unit::type(buddy));
-    return true;
+    return unit_type::push(unit::type(buddy));
 }
 
 // ENG 8005AD74 (unit): steered, it walks the way it is steered and turns to look there
-bool unit_steer(CPU* c) {
+void unit_steer(CPU* c) {
     const u32 buddy = c->r[4];
     const s32 wanted = steered_angle(buddy);
     const s32 most = unit_type::turn(unit::type(buddy));
@@ -205,16 +197,14 @@ bool unit_steer(CPU* c) {
     const u32 notes = unit::effect_flags(buddy);
     if (notes & unit::KEEP_PUSH) unit::effect_flags.set(buddy, notes & ~unit::KEEP_PUSH);
     else set_push(buddy);
-    return true;
 }
 
 // ENG 8005AEC0 (unit): steered while it aims, it walks that way and goes on looking where it did. The computer steers
 // its units by where they look, a pad by the map.
-bool unit_sidestep(CPU* c) {
+void unit_sidestep(CPU* c) {
     const u32 buddy = c->r[4];
     s32 angle = steered_angle(buddy);
     if (unit::control(buddy) == unit::BY_COMPUTER) angle = (unit::facing(buddy) + angle) & ANGLE_MASK;
     unit::walk_angle.set(buddy, (u32)angle);
     set_push(buddy);
-    return true;
 }

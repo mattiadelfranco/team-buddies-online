@@ -16,8 +16,10 @@
 #include <cstdint>
 
 const int ROLLBACK_PLAYERS = 6;
-// A machine is at most this many steps past the last one whose pads it knows for sure (267 ms): past that it waits.
-const uint32_t ROLLBACK_MOST_STEPS = 8;
+// A machine is at most this many steps past the last one whose pads it knows for sure: past that it waits, and the picture
+// halts. It is the way to the match server and back, and what comes on top of it (netplay.cpp, STEPS_LEAD): 533 ms are
+// enough for 200 ms each way.
+const uint32_t ROLLBACK_MOST_STEPS = 16;
 
 struct RollbackPad {
     uint16_t buttons = 0;

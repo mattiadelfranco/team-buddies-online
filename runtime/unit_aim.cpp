@@ -255,7 +255,7 @@ void aim_weapon(CPU* c, u32 buddy, u32 weapon, bool holds_on) {
 }  // namespace
 
 // ENG 80058254 (unit, 1 if its player holds on to the target): the aim of a unit, once a step
-bool unit_aim(CPU* c) {
+void unit_aim(CPU* c) {
     const u32 buddy = c->r[4];
     const bool holds_on = c->r[5] != 0;
     const u32 weapon = unit::in_hand(buddy);
@@ -264,5 +264,4 @@ bool unit_aim(CPU* c) {
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
     if (weapon && (has_target(buddy) || returns(buddy))) aim_weapon(c, buddy, weapon, holds_on);
     else hold_still(c, buddy, weapon);
-    return true;
 }

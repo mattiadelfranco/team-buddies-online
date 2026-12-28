@@ -210,9 +210,9 @@ void show_edge_glow(CPU* c, s32 x, s32 y, s32 z) {
 }
 
 // ENG 80056AB4 (unit): one step of a unit on foot
-bool unit_step(CPU* c) {
+void unit_step(CPU* c) {
     const u32 buddy = c->r[4];
-    if (unit::state_flags(buddy) & (unit::CAUGHT | unit::STEPLESS)) return true;
+    if (unit::state_flags(buddy) & (unit::CAUGHT | unit::STEPLESS)) return;
     turn(buddy);
     weaken_throw(buddy);
     throw_up(buddy);
@@ -225,5 +225,4 @@ bool unit_step(CPU* c) {
     const Flat direction = limit_speed(buddy);
     move(buddy, way, direction);
     stay_on_map(c, buddy);
-    return true;
 }

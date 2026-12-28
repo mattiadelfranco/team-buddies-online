@@ -75,19 +75,18 @@ void hover(CPU* c, u32 buddy) {
 
 // ---------------------------------------------------------------- the routine
 // ENG 800552BC (a unit that is swollen): one step of it. Whom another unit holds loses no air
-bool unit_swollen_step(CPU* c) {
+void unit_swollen_step(CPU* c) {
     const u32 buddy = c->r[4], body = buddy + unit::BODY, type = unit::type(buddy), swollen = unit::swollen(buddy);
     if (body::shape(body) == body::PILLAR) swell_pillar(body, type, swollen);
     if (body::shape(body) == body::BOX) swell_box(c, body, type, swollen);
-    if (unit::state_flags(buddy) & unit::CAUGHT) return true;
+    if (unit::state_flags(buddy) & unit::CAUGHT) return;
     const u32 left = swollen > AIR_LOST_IN_A_STEP ? swollen - AIR_LOST_IN_A_STEP : 0;
     unit::swollen.set(buddy, (u16)left);
     if (!left) {
         unit::body_flags.set(buddy, unit::body_flags(buddy) & ~unit::KNOCKED_OFF);
-        return true;
+        return;
     }
     unit::push.set(buddy, 0);
     hover(c, buddy);
     drift(buddy);
-    return true;
 }

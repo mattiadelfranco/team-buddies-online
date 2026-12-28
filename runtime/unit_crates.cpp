@@ -91,18 +91,17 @@ void kick_away(CPU* c, u32 buddy, u32 the_crate) {
 
 // ---------------------------------------------------------------- the routines
 // ENG 80061064 (unit) -> 1: it has the crate in front of it in its arms
-bool unit_lift_crate(CPU* c) {
+u32 unit_lift_crate(CPU* c) {
     const u32 buddy = c->r[4], the_crate = crate_ahead(c, buddy);
     const bool lifted = the_crate && can_be_lifted(buddy, the_crate);
     const bool caught = the_crate && !lifted && can_be_caught(buddy, the_crate);
     if (caught) stop_falling(c, the_crate);
     if (lifted || caught) take_in_arms(c, buddy, the_crate);
-    c->r[2] = lifted || caught;
-    return true;
+    return lifted || caught;
 }
 
 // ENG 800611FC (unit that carries something) -> how high that came to be, for the move its arms make
-bool unit_put_down(CPU* c) {
+u32 unit_put_down(CPU* c) {
     const u32 buddy = c->r[4];
     StackRoom place(c, position::SIZE);
     call_game(c, ROUTINE_PUT_DOWN_AT, buddy, place.address());
@@ -115,21 +114,18 @@ bool unit_put_down(CPU* c) {
     unit::carries.set(buddy, 0);
     unit::holds_up.set(buddy, 0);
     clear_vector(buddy + unit::CARRIED_AT);
-    c->r[2] = height;
-    return true;
+    return height;
 }
 
 // ENG 80061280 (unit) -> 1: it has opened the crate or the pile in front of it
-bool unit_open_crate(CPU* c) {
+u32 unit_open_crate(CPU* c) {
     const u32 buddy = c->r[4], the_crate = crate_ahead(c, buddy);
-    c->r[2] = 0;
-    if (!the_crate || !can_open(buddy, the_crate)) return true;
+    if (!the_crate || !can_open(buddy, the_crate)) return 0;
     const bool stays = crate::flags(the_crate) & crate::STAYS, opens = !stays && may_open(buddy, the_crate);
     if (stays) kick_away(c, buddy, the_crate);
     if (opens) {
         call_game(c, ROUTINE_OPEN_CRATE, the_crate, buddy);
         call_own(c, the_crate, own_routine::END, FREE_ITS_PLACE);
     }
-    c->r[2] = opens;
-    return true;
+    return opens;
 }
