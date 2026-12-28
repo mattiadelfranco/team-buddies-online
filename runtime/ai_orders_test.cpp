@@ -188,7 +188,7 @@ void any_path(RoutineCase& test, u32 of_goal) {
         set(test, position::z, next, (u32)random_direction(test));
         set(test, position::half_6, next, test.random(4096));
     } else {
-        const u32 near = touched && test.chance(40) ? touched : test.chance(50) ? buddy : test.pick(things_in_battle());
+        const u32 near = touched && test.chance(40) ? touched : test.chance(50) ? buddy : something_there(test);
         put_near(test, next, near + thing::POSITION, test.pick({AT_HAND, NEAR, A_FEW_SQUARES}));
         if (test.chance(10)) put_anywhere(test, next);
         else if (test.chance(10)) put_in_corner(test, next);
@@ -202,22 +202,12 @@ void any_zone(RoutineCase& test, u32 of_mind) {
     if (its_zone) set(test, zone::reach, its_zone, test.random(A_FEW_SQUARES));
 }
 
-// The scenery of one part of the map, or of the next that has any
-std::vector<u32> some_scenery(RoutineCase& test) {
-    const u32 ALL_SECTORS = ra(0x800B2A00u), SECTORS = 64, SECTOR_BYTES = 108;   // of a map of the usual size
-    std::vector<u32> things;
-    for (u32 i = 0, from = test.random(SECTORS); i < SECTORS && things.empty(); i++)
-        for (u32 one = sector::first(ALL_SECTORS + (from + i) % SECTORS * SECTOR_BYTES, KIND_SCENERY); one; one = thing::next_in_sector(one))
-            things.push_back(one);
-    return things;
-}
-
 // Beside something, against a tree or a house, at the end of the map, or anywhere
 void put_unit_somewhere(RoutineCase& test, u32 buddy) {
     const u32 here = buddy + unit::POSITION;
     const std::vector<u32> scenery = some_scenery(test);
     switch (test.random(4)) {
-    case 0: return put_near(test, here, test.pick(things_in_battle()) + thing::POSITION, AT_HAND);
+    case 0: return put_near(test, here, something_there(test) + thing::POSITION, AT_HAND);
     case 1: return scenery.empty() ? test.skip() : put_near(test, here, test.pick(scenery) + thing::POSITION, test.pick({AT_HAND, NEAR}));
     case 2: return put_in_corner(test, here);
     default: return put_anywhere(test, here);
@@ -242,6 +232,8 @@ void prepare_to_walk(RoutineCase& test, bool at_work) {
     if (aims.enemy && test.chance(40))
         put_near(test, buddy + unit::POSITION, aims.enemy + thing::POSITION, test.pick({AT_HAND, A_FEW_SQUARES}));
     if (test.chance(40)) put_unit_somewhere(test, buddy);
+    if (aims.friend_unit && aims.friend_unit != buddy && test.chance(30))
+        at_the_two_ends(test, buddy + unit::POSITION, aims.friend_unit + unit::POSITION);
     if (test.chance(20)) set(test, unit::touched, buddy, test.chance(50) ? aims.crate : aims.enemy);
     std::vector<u32> friends = {buddy};
     for (const u32 who : units_in_battle())

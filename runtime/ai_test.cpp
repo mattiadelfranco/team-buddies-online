@@ -13,12 +13,15 @@ constexpr u32 VOTE = ra(0x800C8C50u);               // sense's number, mind, poi
 constexpr u32 SENSES = ra(0x8010E65Cu), SENSE_COUNT = ra(0x8010E660u);
 constexpr u32 NO_POINT = ra(0x8010E674u);
 constexpr u32 BASES_ARE_SAFE = ra(0x8004D8DCu);
+constexpr u32 FIRST_IN_USE = 88;                    // in a team: the first place of `members` in use, s16
 
 // what a mind may have for its enemy
 u32 any_enemy(RoutineCase& test, const std::vector<u32>& units) {
     const u32 of_what = test.random(10);
-    if (of_what < 6) return one_or_none(test, units);
-    return one_or_none(test, of_what < 9 ? vehicles_in_battle() : pads_in_battle());
+    if (of_what < 5) return one_or_none(test, units);
+    if (of_what < 7) return one_or_none(test, vehicles_in_battle());
+    if (of_what < 8) return one_or_none(test, pads_in_battle());
+    return one_or_none(test, of_what < 9 ? base_things_in_battle() : some_scenery(test));
 }
 
 // a moment not long ago, or never
@@ -43,9 +46,16 @@ void any_numbers_of_unit(RoutineCase& test, u32 buddy, const std::vector<u32>& u
     set(test, unit::control, buddy, test.pick({unit::BY_PLAYER, unit::BY_COMPUTER}));
     set(test, mind::attitude_given, buddy + unit::MIND, test.random(3));
     if (test.chance(30)) set(test, unit::in_hand, buddy, unit::in_hand(test.pick(units)));
-    if (test.chance(30) && unit::in_hand(buddy)) any_distances_of_weapon(test, unit::in_hand(buddy));
+    if (test.chance(30) && unit::in_hand(buddy)) {
+        const u32 kind = weapon::type(unit::in_hand(buddy));
+        any_distances_of_weapon(test, unit::in_hand(buddy));
+        for (const Field<u16>& pause : {weapon_type::between_bursts, weapon_type::between_shots}) set(test, pause, kind, test.random(5));
+        set(test, weapon_type::burst, kind, test.random(5));
+    }
     if (test.chance(30)) set(test, unit::carries, buddy, test.random(2) * test.pick(units));
 }
+
+constexpr u32 CARRIES = 1820; // in a vehicle: not 0 when it carries something of its own (GAME 80102EC8)
 
 void any_numbers_of_vehicle(RoutineCase& test, u32 its_vehicle, u32 buddy, const std::vector<u32>& units) {
     set(test, vehicle::crates, its_vehicle, test.random(300));
@@ -56,10 +66,15 @@ void any_numbers_of_vehicle(RoutineCase& test, u32 its_vehicle, u32 buddy, const
     set(test, vehicle::driver, its_vehicle, test.chance(40) ? buddy : 0);
     set(test, vehicle::gunner, its_vehicle, test.chance(40) ? buddy : 0);
     set(test, vehicle::weapon, its_vehicle, test.chance(50) ? unit::in_hand(test.pick(units)) : 0);
+    const u32 another = test.pick(units);
     for (u32 seat = 0; seat < vehicle::seats.count; seat++)
-        test.set32(its_vehicle + vehicle::seats.offset + 4 * seat, test.chance(20) ? test.pick(units) : 0);
+        test.set32(its_vehicle + vehicle::seats.offset + 4 * seat, test.chance(20) ? another : 0);
+    if (test.chance(20)) set(test, test.chance(50) ? vehicle::driver : vehicle::gunner, its_vehicle, another);
+    set(test, unit::in_hand, its_vehicle, test.chance(50) ? unit::in_hand(test.pick(units)) : 0);
+    test.set32(its_vehicle + CARRIES, test.random(2));
     const u32 kind = vehicle::type(its_vehicle);
-    set(test, vehicle_type::shot_sound, kind, (u32)test.random_between(-1, 1));
+    set(test, vehicle_type::seats, kind, test.random(4));
+    set(test, vehicle_type::gun_part, kind, (u32)test.random_between(-1, 1));
     set(test, vehicle_type::gunner_seat, kind, test.random(3));
     set(test, vehicle_type::most_crates, kind, test.chance(20) ? 0 : test.random(500));
 }
@@ -100,6 +115,40 @@ void any_point(RoutineCase& test, u32 of_mind, u32 buddy) {
     set(test, position::z, point, position::z(from) + (u32)test.random_between(-AROUND, AROUND));
 }
 
+// One of the level's areas is where this unit is, for some types of unit or all, a team's home or not
+void any_area_here(RoutineCase& test, u32 who, u32 of_team) {
+    const u32 AREAS = ra(0x8011A37Cu), AREA_COUNT = ra(0x801197BCu), CELL_SHIFT = 8, AROUND = 3;
+    const s32 HALF_MAP = 16384;
+    const u32 count = mem_read16(AREA_COUNT);
+    if (!count) return;
+    const u32 one = mem_read32(AREAS) + sensor::SIZE * test.random(count);
+    const s32 across = (unit::x(who) + HALF_MAP) >> CELL_SHIFT, along = (unit::z(who) + HALF_MAP) >> CELL_SHIFT;
+    test.set16(one + sensor::zone_left.offset, (u32)(across - (s32)test.random(AROUND)));
+    test.set16(one + sensor::zone_right.offset, (u32)(across + (s32)test.random(AROUND)));
+    test.set16(one + sensor::zone_top.offset, (u32)(along - (s32)test.random(AROUND)));
+    test.set16(one + sensor::zone_bottom.offset, (u32)(along + (s32)test.random(AROUND)));
+    set(test, sensor::zone_count, one, 1);
+    set(test, sensor::on, one, (u32)test.random_between(-1, 1));
+    set(test, sensor::types_listed, one, test.random(3));
+    test.set16(one + sensor::types.offset, unit_type::number(unit::type(who)));
+    set(test, area::kind, one, test.pick({area::TEAM_HOME, area::TEAM_HOME, 1u}));
+    set(test, area::team, one, test.chance(70) ? team::number(of_team) : (u32)-1);
+}
+
+// What only missions have: a crate that goes away after some time, and a unit to bring home (ENG 8007A74C finds that among
+// the groups of animals, which come after the teams)
+void any_things_of_missions(RoutineCase& test, u32 of_team, const std::vector<u32>& units) {
+    const u32 GROUP_COUNT = ra(0x800C04B8u), GROUPS_BY_GAME = 8, FIRST_GROUP = 4, FIRST_PLACE = 0;
+    if (test.chance(50)) any_special_crate(test);
+    const u32 group = TEAMS + team::SIZE * (FIRST_GROUP + team::number(of_team));
+    if (team::number(of_team) >= FIRST_GROUP || test.chance(50)) return;
+    const u32 treasured = test.pick(units);
+    test.set32(GROUP_COUNT, GROUPS_BY_GAME);
+    test.set16(group + FIRST_IN_USE, FIRST_PLACE);
+    test.set32(group + team::units.offset, treasured);
+    if (test.chance(70)) any_area_here(test, treasured, of_team);
+}
+
 // ------------------------------------------------------------------ the cases
 // A mind of the battle, in a0, with everything it can be after and look at. 0 when there is none.
 u32 any_mind(RoutineCase& test) {
@@ -123,6 +172,7 @@ u32 any_mind(RoutineCase& test) {
     set(test, mind::other_crate, of_mind, one_or_none(test, crates));
     set(test, mind::thing_244, of_mind, one_or_none(test, units));
     set(test, mind::thing_248, of_mind, one_or_none(test, units));
+    set(test, mind::area, of_mind, test.chance(50) ? mem_read32(ra(0x8011A37Cu)) : 0);
     for (const Field<u32>& when : {mind::hurt_at, mind::time_28, mind::time_32, mind::time_36})
         set(test, when, of_mind, some_time_ago(test));
     set(test, mind::pain, of_mind, test.random(1000));
@@ -135,6 +185,9 @@ u32 any_mind(RoutineCase& test) {
     if (its_crate) any_numbers_of_crate(test, its_crate, buddy);
     any_numbers_of_team(test, unit::team(buddy), units);
     if (test.chance(30)) set(test, unit_type::number, unit::type(test.pick(units)), unit_type::BOSS);
+    else if (test.chance(20)) make_ghost(test, test.chance(50) ? buddy : test.pick(units));
+    if (test.chance(50)) any_area_here(test, buddy, unit::team(buddy));
+    any_things_of_missions(test, unit::team(buddy), units);
     return of_mind;
 }
 
@@ -242,10 +295,12 @@ void mind_and_thing(RoutineCase& test) {
 }
 
 void mind_and_unit(RoutineCase& test) {
-    any_mind(test);
+    const u32 of_mind = any_mind(test);
     if (test.skipped()) return;
+    const bool makes_root = test.chance(50);
+    if (makes_root) set(test, mind::root_goal, of_mind, 0);
     test.argument(1, g_cpu.r[4] - unit::MIND);
-    test.argument(2, 0);
+    test.argument(2, makes_root ? mind::root_goal(of_mind) : 0);    // the one it had hangs from the new one
 }
 
 void mind_to_destroy(RoutineCase& test) {
