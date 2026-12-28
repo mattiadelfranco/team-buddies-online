@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import hd_shapes
-from shapes import palette, solid
+from shapes import palette, signs, solid
 
 
 HD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "hd")
@@ -38,6 +38,13 @@ class Pieces(unittest.TestCase):
         corner = [(0, 0), (30, 0), (30, 10), (10, 10), (10, 30), (0, 30)]
         self.assertAlmostEqual(volume(solid.slab(palette.HULL, "x", corner, 0, 10)), 5000, places=2)
         self.assertAlmostEqual(volume(solid.slab(palette.HULL, "x", corner[::-1], 0, 10)), 5000, places=2)
+
+    def test_signs_face_their_side(self):
+        for side, axis, way in (("front", 2, 1), ("back", 2, -1), ("right", 0, 1), ("left", 0, -1)):
+            for piece in signs.on_side(side, 100, [*signs.window((0, 90), (0, 60), 2), *signs.lettering("buddie104", (0, 900), (0, 80), 12)]):
+                self.assertGreater(volume(piece), 0)
+                out = [way * p[axis] for corners, _ in piece.faces for p in corners]
+                self.assertTrue(80 < min(out) < 105 < max(out) < 115)
 
 
 class Files(unittest.TestCase):
