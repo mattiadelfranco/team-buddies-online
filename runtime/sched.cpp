@@ -1,5 +1,6 @@
 // sched.cpp - event scheduler, interrupt controller, root counters and DMA.
 #include "psx.h"
+#include "snapshot.h"
 #include "hd_world.h"
 #include <algorithm>
 #include <chrono>
@@ -534,4 +535,25 @@ void dma_write(u32 off, u32 v) {
 // ---------------------------------------------------------------- startup
 void sched_start() {
     sched_set(EV_VBLANK, cycles_per_frame(), ev_vblank);
+}
+
+// snapshot.h: when each event is due, the interrupts raised and let through, the timers and the DMA channels.
+// An event's function is not kept: it is the same one for the same event as long as the program is the same.
+void sched_snap(Snap& s) {
+    s.section("SCHE");
+    for (Ev& event : s_ev) {
+        s.value(event.active);
+        s.value(event.when);
+    }
+    s.value(s_fast_cpu);
+    s.value(s_step_frame);
+    s.value(s_clock_ahead);
+    s.value(g_istat);
+    s.value(g_imask);
+    s.value(g_dbg_frames);   // the vblanks so far: the game's own clock counts them
+    s.value(s_tm);
+    s.value(s_dma);
+    s.value(s_dpcr);
+    s.value(s_dicr);
+    s.value(s_mdec_out_pending);
 }

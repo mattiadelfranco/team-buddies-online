@@ -1,5 +1,6 @@
 // bios.cpp - high level replacement for the PlayStation kernel (no BIOS ROM needed).
 #include "psx.h"
+#include "snapshot.h"
 #include "region.h"
 #include <cstdlib>
 #include <cctype>
@@ -794,4 +795,26 @@ void rt_bios(CPU* c, u32 vec) {
         std::string s = (fn == 0x32 || fn == 0x41 || fn == 0x42 || fn == 0x45) && vec == 0xB0 ? " \"" + rdstr(a0) + "\"" : "";
         plog("card: %02X:%02X(%08X, %08X, %08X)%s -> %08X ra=%08X\n", vec, fn, a0, a1, a2, s.c_str(), c->r[2], c->r[31]);
     }
+}
+
+// snapshot.h: what the kernel keeps for the game: its events, the interrupt chains, the pad buffers it fills, the
+// heap's bounds and the memory card files it has open (none in a battle; a search under way is not kept)
+void bios_snap(Snap& s) {
+    s.section("BIOS");
+    s.value(s_events);
+    s.value(s_custom_exit);
+    s.value(s_chains);
+    s.value(s_clear_rcnt);
+    s.value(s_clear_pad);
+    s.value(s_pad_buf);
+    s.value(s_pad_len);
+    s.value(s_pad_started);
+    s.value(s_old_pad_buf);
+    s.value(s_card_started);
+    s.queue(s_card_events);
+    s.value(s_heap_base);
+    s.value(s_heap_end);
+    s.value(s_fd);
+    s.value(s_find_slot);
+    s.value(s_find_index);
 }
