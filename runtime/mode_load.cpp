@@ -269,8 +269,10 @@ void mode_load_rule(CPU* c) {
 void mode_load_type_change(CPU* c) {
     const u32 UNIT_TYPES = ra(0x80119B00u);          // -> each type (unit_type)
     const u32 cursor = c->r[4], file = record_at(c);
-    if (setup::has(MATCH_SETUP, battle_trait::SENDS_UNITS))
-        unit_type::comes_back_after.set(mem_read32(UNIT_TYPES + type_change_in_file::type(file) * WORD), type_change_in_file::comes_back_after(file));
+    if (setup::has(MATCH_SETUP, battle_trait::SENDS_UNITS)) {
+        const u32 type = mem_read32(UNIT_TYPES + type_change_in_file::type(file) * WORD);
+        unit_type::comes_back_after.set(type, type_change_in_file::comes_back_after(file));
+    }
     go_on_to(cursor, file + type_change_in_file::SIZE);
 }
 

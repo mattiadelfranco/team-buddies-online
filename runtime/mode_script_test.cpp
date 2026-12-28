@@ -289,10 +289,12 @@ void a_rule_record(RoutineCase& test) {
     for (u32 i = 0; i < sent; i++) script.word(test.random(84)).word(test.random(5)).half_tiles();
 }
 void a_type_record(RoutineCase& test) {
-    const u32 file = any_record(test), UNIT_TYPES = ra(0x80119B00u), type = test.random(62);
+    const u32 file = any_record(test), UNIT_TYPES = ra(0x80119B00u), TYPES = 62;
     if (test.skipped()) return;
-    if (!mem_read32(UNIT_TYPES + type * 4)) return test.skip();
-    test.set32(type_change_in_file::type.at(file), type);
+    std::vector<u32> in_battle;
+    for (u32 type = 0; type < TYPES; type++)
+        if (mem_read32(UNIT_TYPES + type * 4)) in_battle.push_back(type);
+    test.set32(type_change_in_file::type.at(file), test.pick(in_battle));
     test.set16(type_change_in_file::comes_back_after.at(file), test.random(65536));
 }
 void a_sensor_record(RoutineCase& test) {
@@ -339,8 +341,14 @@ void a_scenery_record(RoutineCase& test) {
     const u32 file = any_record(test);
     if (test.skipped()) return;
     const u32 object = mem_read32(SCENERY) + test.random(mem_read16(SCENERY_COUNT)) * scenery::SIZE;
-    const u32 its_body = object + thing::BODY;       // wide enough to be over the corner of its half tile
-    if (body::shape(its_body) != body::PILLAR || body::radius(its_body) < 400) return test.skip();
+    const u32 its_body = object + thing::BODY;       // one part, so wide that it is over the corner of its half tile
+    constexpr u32 WIDE = 500;
+    test.set32(body::next.at(its_body), 0);
+    test.set32(body::shape.at(its_body), body::PILLAR);
+    test.set16(body::x.at(its_body), (u16)thing::x(object));
+    test.set16(body::z.at(its_body), (u16)thing::z(object));
+    test.set16(body::radius.at(its_body), WIDE);
+    test.set32(body::radius_squared.at(its_body), WIDE * WIDE);
     test.set32(scenery_change_in_file::colour.at(file), (u32)test.random_between(-1, 8));
     test.set32(scenery_change_in_file::life.at(file), (u32)test.random_between(-1, 900));
     test.set32(scenery_change_in_file::x.at(file), (u32)(thing::x(object) + (s32)MAP_HX) >> 8);
