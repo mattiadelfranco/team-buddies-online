@@ -49,11 +49,9 @@ u32 remove_enemy(CPU* c, u32 a_team, u32 other) {
     return 1;
 }
 
-// Where a team can lose all its units and still play: for a base, for zones or for a ball
+// Where a team can lose all its units and still play
 bool plays_on_without_members() {
-    const s16 type = setup::battle_type(MATCH_SETUP);
-    return type == setup::DOMINATION || type == setup::CAPTURE || type == setup::BOMB_BALL ||
-           setup::map(MATCH_SETUP) == setup::MAP_EMPTY_TEAM_STAYS;
+    return setup::has(MATCH_SETUP, battle_trait::NEVER_BEATEN) || setup::map(MATCH_SETUP) == setup::MAP_EMPTY_TEAM_STAYS;
 }
 
 void nobodys_enemy_any_more(CPU* c, u32 a_team) {

@@ -1136,6 +1136,7 @@ inline constexpr u32 ONE_VIEW = 0;
 inline constexpr Field<s16> battle_type{18};
 enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
 inline constexpr u32 MAP_EMPTY_TEAM_STAYS = 7;      // on this map a team without members stays an enemy to the others
+inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(setup), trait); } // battle_trait (rec.h)
 inline constexpr Field<u32> tutorial{20};         // not 0: two pads without bases and no mission, as the tutorial has
 inline constexpr Field<u32> all_points{36};       // not 0: points count too that no rule of the level gave
 inline constexpr Field<s16> points_limit{40};     // the points that win, below 0 none
