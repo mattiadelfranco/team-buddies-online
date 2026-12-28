@@ -59,9 +59,7 @@ bool is_spared(CPU* c, u32 the_shot, u32 one, u32 kind) {
 Vector way_to(u32 the_shot, u32 one) {
     const Vector here = get(shot::place, the_shot);
     const u32 its_body = one + thing::BODY;
-    // map_sub16: a big map is wider than 16 bits. The port has it for y and z only, not for x
-    return {(s16)(body::x(its_body) - here.x), (s16)map_sub16((u32)body::y(its_body), (u32)here.y),
-            (s16)map_sub16((u32)body::z(its_body), (u32)here.z)};
+    return {apart(body::x(its_body), here.x), apart(body::y(its_body), here.y), apart(body::z(its_body), here.z)};
 }
 
 // whether something that far off a shot's heading is within what it finds; ahead: 4096 straight ahead, 0 square to it
@@ -249,8 +247,7 @@ u32 player_as_prey(CPU* c) {
     if (!player) return 0;
     if ((random_number(c) & FULL_ROUND_MASK) >= ONE_IN_FOUR) return player;
     const Vector here = get(shot::place, the_shot);
-    // map_sub16: a big map is wider than 16 bits. The port has it for x only, not for z
-    const s32 x = (s16)map_sub16((u32)unit::x(player), (u32)here.x), z = (s16)(unit::z(player) - here.z);
+    const s32 x = apart(unit::x(player), here.x), z = apart(unit::z(player), here.z);
     const u32 distance = shot_type::seek_distance(shot::type(the_shot));
     return (u32)(x * x + z * z) > distance * distance ? 0 : player;
 }

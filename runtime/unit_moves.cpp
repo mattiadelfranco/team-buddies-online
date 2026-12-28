@@ -32,7 +32,7 @@ constexpr u32 LOOKOUT_LOOKS = 0, LOOKOUT_ENDS = 1;
 constexpr u32 JUMP_FROM_GROUND = 0, JUMP_FROM_THING = 1;
 
 // and of gaits
-constexpr u32 GAIT_SLOW = 1, GAIT_LADEN = 2, GAIT_FLYING = 6, GAIT_FLYING_LADEN = 7;
+constexpr u32 GAIT_BACKWARDS = 1, GAIT_LADEN = 2, GAIT_FLYING = 6, GAIT_FLYING_LADEN = 7;
 
 constexpr s16 NO_FRAME = -1;
 
@@ -231,14 +231,14 @@ void walk_with(const Part& p, u32 the_gait, u32 the_activity) {
     walk_another_round(p, the_gait);
 }
 
-void walk_slowly(const Part& p) {
+void walk_backwards(const Part& p) {
     unit::clip.set(p.buddy, p.part, 0);
     const u32 with_weapon = p.part == unit::UPPER && p.weapon ? weapon_type::walk(p.weapon) : 0;
     if (!with_weapon) {
-        walk_with(p, find_gait(p.moves, GAIT_SLOW, 0), activity::SLOW_WALK);
+        walk_with(p, find_gait(p.moves, GAIT_BACKWARDS, 0), activity::BACKWARDS);
         return;
     }
-    // The game asks this the wrong way round, running does not: with a weapon each round of a slow walk begins anew
+    // The game asks this the wrong way round, running does not: with a weapon each round of a walk backwards begins anew
     const bool walks_otherwise = unit::walk(p.buddy, p.part) != with_weapon;
     if (walks_otherwise && unit::frame(p.buddy, p.part) >= gait::first(with_weapon)) walk_another_round(p, with_weapon);
     else begin_walk(p, with_weapon);
@@ -250,16 +250,16 @@ void run_laden(const Part& p) {
     walk_with(p, find_gait(p.moves, number, 0), activity::RUN_LADEN);
 }
 
-// ---------------------------------------------------------------- setting off and pulling up
-// It leans into the first step; with its hands full only its legs do
-void set_off(const Part& p) {
+// ---------------------------------------------------------------- stepping aside
+// One move for both sides, the other way round for the right; with its hands full only its legs make it
+void step_left(const Part& p) {
     if (p.part == unit::UPPER && has_arms_full(p.buddy)) keep_load_up(p);
     else if (const u32 held = p.part == unit::UPPER ? clip_of_held_weapon(p) : 0) play(p, held);
     else play(p, p.clip_at(0, moveset::BRAKE));
 }
 
-// The same move backwards. (With a weapon the game does not clear its walk here, as it does everywhere else.)
-void pull_up(const Part& p) {
+// (With a weapon the game does not clear its walk here, as it does everywhere else.)
+void step_right(const Part& p) {
     if (p.part == unit::UPPER && has_arms_full(p.buddy)) keep_load_up(p);
     else if (const u32 held = p.part == unit::UPPER ? clip_of_held_weapon(p) : 0) show_clip(p, held);
     else play_backwards(p, p.clip_at(0, moveset::BRAKE));
@@ -319,9 +319,9 @@ void begin_activity(const Part& p, u32 what) {
     switch (what) {
     case 0: case activity::IDLE: do_nothing(p); return;
     case activity::RUN: run(p); return;
-    case activity::SLOW_WALK: walk_slowly(p); return;
-    case activity::SET_OFF: set_off(p); return;
-    case activity::PULL_UP: pull_up(p); return;
+    case activity::BACKWARDS: walk_backwards(p); return;
+    case activity::TO_LEFT: step_left(p); return;
+    case activity::TO_RIGHT: step_right(p); return;
     case activity::JUMP: jump(p); return;
     case activity::LIFT: play(p, p.clip_at(LADEN_LIFTS, moveset::LADEN)); return;
     case activity::STAND_LADEN: stand_with_load(p); return;
@@ -490,7 +490,7 @@ bool ask_blows(u32 buddy, u32 asked, u32 all) {
     return false;
 }
 
-constexpr u32 ANY_WAY = activity::RUN | activity::SLOW_WALK | activity::SET_OFF | activity::PULL_UP;
+constexpr u32 ANY_WAY = activity::RUN | activity::BACKWARDS | activity::TO_LEFT | activity::TO_RIGHT;
 
 // Its hands shoot; its legs too unless they have a way to go -> whether that was all
 bool ask_shot(u32 buddy, u32 asked) {
@@ -502,7 +502,7 @@ bool ask_shot(u32 buddy, u32 asked) {
 }
 
 bool ask_legs(u32 buddy, u32 asked, u32 all) {
-    const u32 way = first_of(asked, {activity::RUN, activity::SLOW_WALK, activity::SET_OFF, activity::PULL_UP});
+    const u32 way = first_of(asked, {activity::RUN, activity::BACKWARDS, activity::TO_LEFT, activity::TO_RIGHT});
     const bool kick_goes_first = way == activity::RUN && unit::busy_next(buddy, unit::LEGS) == activity::KICK;
     if (way && !kick_goes_first && ask(buddy, unit::LEGS, way, all)) return true;
     if (asked & activity::JUMP && ask(buddy, unit::LEGS, activity::JUMP, all)) return true;
@@ -558,7 +558,7 @@ bool unit_animate(CPU* c) {
 bool unit_ask_moves(CPU* c) {
     const u32 buddy = c->r[4], all = c->r[5] & 0xFFFF;
     u32 asked = all;
-    if (leaps_with_whole_body(buddy) && asked & activity::KICK) asked &= ~(activity::RUN | activity::SLOW_WALK);
+    if (leaps_with_whole_body(buddy) && asked & activity::KICK) asked &= ~(activity::RUN | activity::BACKWARDS);
     if (ask_blows(buddy, asked, all) || ask_shot(buddy, asked) || ask_legs(buddy, asked, all)) return true;
     const u32 seen_to = ANY_WAY | activity::BLOWS | activity::SHOOT | activity::JUMP | activity::RUN_LADEN;
     ask_hands(buddy, asked & ~seen_to, all);

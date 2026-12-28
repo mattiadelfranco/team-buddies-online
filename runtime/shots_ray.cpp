@@ -82,8 +82,7 @@ void use_up_range(CPU* c, u32 ray, u32 prey) {
     constexpr s32 SHORTEST = 500;
     const Vector here = get(shot::place, ray);
     const u32 its_body = prey + thing::BODY;
-    // (the port widens the numbers of a big map, `apart`, for y and z only)
-    const s32 x = (s16)(here.x - body::x(its_body)), y = apart(here.y, body::y(its_body)), z = apart(here.z, body::z(its_body));
+    const s32 x = apart(here.x, body::x(its_body)), y = apart(here.y, body::y(its_body)), z = apart(here.z, body::z(its_body));
     const s32 length = (s32)call_game(c, ROUTINE_SQUARE_ROOT, (u32)(x * x + y * y + z * z));
     shot::range_left.set(ray, shot::range_left(ray) - std::max(length, SHORTEST));
 }
@@ -178,7 +177,7 @@ void turn_to_target(CPU* c, u32 beam) {
     if (!who || kind_of_thing(c, who) != KIND_UNIT || !unit::target(who)) return;
     const Vector here = get(shot::place, beam);
     const u32 its_body = unit::target(who) + thing::BODY;
-    const Vector way = {(s16)(body::x(its_body) - here.x), (s16)(body::y(its_body) - here.y), (s16)(body::z(its_body) - here.z)};
+    const Vector way = {apart(body::x(its_body), here.x), apart(body::y(its_body), here.y), apart(body::z(its_body), here.z)};
     write_direction(c, way, shot::heading.at(beam, 0));
 }
 

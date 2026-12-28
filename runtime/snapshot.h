@@ -73,6 +73,7 @@ void pad_tape_snap(Snap& s); // test harness: where a played file of pads is
 void platform_loading_snap(Snap& s); // whether a load is under way
 void netplay_snap(Snap& s); // the session's frame, and who is out of it
 void online_series_snap(Snap& s); // who won the session's battles so far
+void buddy_pick_snap(Snap& s); // the Buddy each player asked to go on to, and the test harness's weapon given
 
 // True while the match is at its fixed point: only then do the two below work.
 bool snapshot_possible();

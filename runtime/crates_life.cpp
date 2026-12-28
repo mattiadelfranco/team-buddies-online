@@ -28,7 +28,6 @@ const u32 ENG_CRATE_LOOK = ra(0x80096D48u);       // (which look): where it is k
 const u32 ENG_BONES_END = ra(0x800AE058u);        // (bones): their place can be taken again
 const u32 ENG_FIGURE_END = ra(0x800ADAB0u);       // (figure): the same
 const u32 EXE_RANDOM = ra(0x80020984u);
-const u32 GAME_CRATE_PLACE_FREE = ra(0x800E47B0u);   // (crate): its place in the list can be taken again
 const u32 RETURN_ADDRESS = ra(0x800E4B20u);       // any address of the game's code: the routines called come back to C++
 
 // The game writes these as two words: the unused two bytes after the third number are cleared as well.
@@ -73,6 +72,13 @@ u32 call_game(CPU* c, u32 routine, u32 first, u32 second, u32 third, u32 fourth)
     return c->r[2];
 }
 
+Direction direction_at(u32 angle) {
+    const u32 sines_and_cosines = ra(0x80014E9Cu);   // for each angle two s16
+    const u32 full_turn = 4096;
+    const u32 at = sines_and_cosines + 4 * (angle % full_turn);
+    return {(s16)mem_read16(at), (s16)mem_read16(at + 2)};
+}
+
 u32 random_number(CPU* c) { return call_game(c, EXE_RANDOM, 0); }
 
 // An entry of the table is two words: how far into the record the routine expects its thing, then the routine.
@@ -107,16 +113,25 @@ u32 begin(CPU* c, u32 place, bool in_battle) {
     crate::on_pad.set(crate, crate::NO_PAD);
     crate::swing_angle.set(crate, 0);
     crate::swing.set(crate, swing_at_first);
-    crate::slope_x.set(crate, 0);
-    crate::slope_y.set(crate, one);
-    crate::slope_z.set(crate, 0);
-    crate::thrown_x.set(crate, 0);
-    crate::thrown_y.set(crate, 0);
-    crate::thrown_z.set(crate, 0);
+    crate::lean.set(crate, 0, 0);
+    crate::lean.set(crate, 1, one);
+    crate::lean.set(crate, 2, 0);
+    for (u32 way = 0; way < 3; way++) crate::lean_speed.set(crate, way, 0);
     crate::holder.set(crate, 0);
     crate::vehicle.set(crate, 0);
     crate::look.set(crate, call_game(c, ENG_CRATE_LOOK, LOOK_RED));
     return crate;
+}
+
+void make_black(CPU* c, u32 crate) { set_colour(c, crate, crate::BLACK, LOOK_BLACK); }
+
+void out_of_vehicle(CPU* c, u32 crate) {
+    const u32 vehicle = crate::vehicle(crate);
+    clear_vector(crate + crate::SPEED);
+    if (vehicle) call_game(c, ENG_UNLINK, crate, vehicle);
+    crate::vehicle.set(crate, 0);
+    body::shape.set(crate + crate::BODY, body::PILLAR);
+    crate::state.set(crate, (crate::state(crate) & ~crate::IN_VEHICLE) | crate::LOOSE);
 }
 
 void make_blue(CPU* c, u32 crate) {
@@ -161,7 +176,7 @@ void crate_end(CPU* c) {
     end_figure(c, crate);
     leave_all(c, crate);
     call_game(c, ENG_THING_END, crate, 0);
-    if (place_too) call_game(c, GAME_CRATE_PLACE_FREE, crate);
+    if (place_too) give_back_place(c, crate);
 }
 
 // GAME 800E6838: undoes everything that ties a crate to the rest of the battle. Takes the crate.
@@ -211,18 +226,13 @@ void crate_into_vehicle(CPU* c) {
 // GAME 800E6C58: a vehicle lets a crate go: it stops where it is and falls. Takes the crate.
 void crate_out_of_vehicle(CPU* c) {
     const u32 crate = c->r[4];
-    const u32 vehicle = crate::vehicle(crate);
-    clear_vector(crate + crate::SPEED);
-    if (vehicle) call_game(c, ENG_UNLINK, crate, vehicle);
-    crate::vehicle.set(crate, 0);
-    body::shape.set(crate + crate::BODY, body::PILLAR);
-    crate::state.set(crate, (crate::state(crate) & ~crate::IN_VEHICLE) | crate::LOOSE);
+    out_of_vehicle(c, crate);
 }
 
 // GAME 800E9120: makes a crate black: one a mission drops, which is kicked open where it lies. Takes the crate.
 void crate_make_black(CPU* c) {
     const u32 crate = c->r[4];
-    set_colour(c, crate, crate::BLACK, LOOK_BLACK);
+    make_black(c, crate);
 }
 
 // GAME 800E9160: makes a crate blue. Takes the crate. One that is blue already is counted again: the game's own mistake.

@@ -7,7 +7,7 @@ namespace {
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_FLASH = ra(0x80076790u);           // (a thing, 1, 0)
 const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);      // (a thing): it was invisible and comes in sight in a ring of puffs
-const u32 ROUTINE_SET_ENDING = ra(0x80078A50u);      // (a thing, how it would go if it died now: 0 or ENDS_IN_PIECES)
+const u32 ROUTINE_SET_ENDING = ra(0x80078A50u);      // (a thing, how it would go if it died now: 0 or one of unit::ENDING)
 const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, degrees, 0): halfway from its warmth to that; a cold one becomes a block of ice
 const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
 const u32 ROUTINE_COUNT_FOR_TEAM = ra(0x8007AA5Cu);  // (a team, what, how many): for the numbers at the battle's end
@@ -36,7 +36,6 @@ const u32 SETUP = ra(0x8004B394u);                   // how the match was set up
 // ---------------------------------------------------------------- the game's numbers
 constexpr s32 A_DEGREE = 64;                         // of unit::warmth
 constexpr s32 BRITTLE = -100 * A_DEGREE, HOT = 50 * A_DEGREE, THAWS_FROM = 101;
-constexpr u32 ENDS_IN_PIECES = 0x20000;
 constexpr u32 DEADLY = 999;                          // more than any unit's life
 constexpr u32 BLOW_SOUND = 26, BLOW_LOUDNESS = 2048;
 constexpr u32 STRANGER_HIT_VOICE = 57, OWN_SIDE_VOICE = 43, BRUISER_VOICE = 54, SPARKS_VOICE = 53;
@@ -240,7 +239,7 @@ void struck(CPU* c, u32 buddy, u32 what, u32 leftover) {
     }
     call_game(c, ROUTINE_SHOW_AGAIN, buddy);
     Outcome outcome{unit::warmth(buddy) < BRITTLE, 0};
-    call_game(c, ROUTINE_SET_ENDING, buddy, outcome.in_pieces ? ENDS_IN_PIECES : 0);
+    call_game(c, ROUTINE_SET_ENDING, buddy, outcome.in_pieces ? unit::IN_PIECES : 0);
     switch (kind_of(c, what)) {
     case KIND_SHOT: struck_by_shot(c, buddy, Shot(c, what), outcome); break;
     case KIND_UNIT: struck_by_unit(c, buddy, what, outcome); break;
@@ -250,7 +249,7 @@ void struck(CPU* c, u32 buddy, u32 what, u32 leftover) {
     }
     if (outcome.in_pieces) {
         take_harm(c, buddy, DEADLY);
-        call_game(c, ROUTINE_SET_ENDING, buddy, ENDS_IN_PIECES);
+        call_game(c, ROUTINE_SET_ENDING, buddy, unit::IN_PIECES);
     }
     if (outcome.felt) shake_its_pad(buddy, outcome.felt);
 }

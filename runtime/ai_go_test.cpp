@@ -43,10 +43,9 @@ void any_aims(RoutineCase& test, u32 of_mind) {
     set(test, unit::vehicle, buddy, test.chance(30) ? its_vehicle : 0);
     if (!routes.empty()) {
         const u32 its_round = test.pick(routes);
-        const Field<u16> round_at{unit::round_by.offset - 2};
-        set(test, unit::round, buddy, its_round);
-        set(test, round_at, buddy, test.random(route::count(its_round)));
-        set(test, unit::round_by, buddy, test.chance(50) ? 1 : (u32)-1);
+        set(test, unit::route, buddy, its_round);
+        set(test, unit::route_place, buddy, test.random(route::count(its_round)));
+        set(test, unit::route_way, buddy, test.chance(50) ? 1 : (u32)-1);
     }
 }
 

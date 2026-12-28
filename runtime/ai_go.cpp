@@ -152,7 +152,7 @@ bool go_to_point_of_round(const Trip& trip, u32 place, u32 which) {
 }
 
 bool turn_round(const Trip& trip) {
-    unit::round_by.set(trip.buddy, (u16)-unit::round_by(trip.buddy));
+    unit::route_way.set(trip.buddy, (u16)-unit::route_way(trip.buddy));
     return true;
 }
 
@@ -338,7 +338,7 @@ bool is_possible(const Trip& trip) {
     case 116: return whom && base_of(whom);
     case 117: return trip.enemy && kind_of(trip.c, trip.enemy) == KIND_UNIT && pad_of(trip.enemy);
     case 118: return whom && pad_of(whom);
-    case 404: case 405: case 407: return unit::round(trip.buddy) != 0;
+    case 404: case 405: case 407: return unit::route(trip.buddy) != 0;
     case 419: return mind::thing_244(trip.of_mind) != 0;
     case 420: return mind::thing_248(trip.of_mind) != 0;
     default: return POSSIBLE;
