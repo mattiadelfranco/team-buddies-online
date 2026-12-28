@@ -33,6 +33,7 @@ typedef int64_t s64;
 const int FORMAT = 2;                       // the newest manifest format this build reads (docs/TBMAP_FORMAT.md)
 const u32 MAX_LEVEL_BYTES = 8u << 20;       // a level's BIND, at most (main RAM is 16 MB, rec.h)
 const u32 MAX_PACKAGE_BYTES = 32u << 20;    // a .tbmap file, at most
+const u32 MOST_TEAMS = 12;                  // in a battle, each with a base
 const u32 MOST_GROUPS = 8;                  // of the units a level places; each is a team to the game (team_table.h)
 // A PNG is small on disk and big once read (4 bytes a pixel): a picture is at most PNG_MAX_SIDE on each side, and the
 // pictures of one level (its textures/ and loading.png) at most MAX_LEVEL_PIXELS together (4 such pictures, 64 MB

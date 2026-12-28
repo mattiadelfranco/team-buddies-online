@@ -119,7 +119,7 @@ void begin_counting(CPU* c) {
     mem_write32(MILLISECONDS, 0);
     mem_write32(BATTLE_WAITS, 0);
     nobody_has_won();
-    for (u32 player = 0; player < (g_six ? MOST_TEAMS : PLAYERS_BY_GAME); player++)
+    for (u32 player = 0; player < (g_six ? MOST_PLAYERS : PLAYERS_BY_GAME); player++)
         call_game(c, ROUTINE_CAMERA_OPTION, camera::FROM_AFAR, player);
     call_game(c, ROUTINE_TEXTS_READY);
     mem_write8(NEXT_SMALL_PICTURE, 0);
