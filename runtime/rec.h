@@ -83,7 +83,7 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // arguments from the registers and RAM as the game's does and leaves the same RAM, in the same layout; the game's own
 // runs while its family is off. Declare such a routine here, below, under its family's name: the game's code library
 // is compiled with this header alone.
-// A family that is finished and proven is on for everyone (ours.cpp, OURS_FOR_ALL). TB_OURS="crates,ai" or "all" turns
+// A family that is finished and proven is on for everyone (OURS_FOR_ALL, below). TB_OURS="crates,ai" or "all" turns
 // more of them on (test harness), "none" all of them off, "none,crates" the crates alone.
 // tools/same_run.py GAME GAME DISC --env-b TB_OURS=crates is the proof that a family leaves the memory the game's own
 // leaves; for one that is on for everyone: --env-a TB_OURS=none.
@@ -95,10 +95,27 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
-    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_GROUND = 1 << 14
+    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
+    OURS_TYPES = 1 << 15, OURS_GROUND = 1 << 16
 };
+// The families that run as the port's own code for everyone. A family comes here when all its routines are written and
+// whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py, a game
+// built with RECOMP_FLAGS=--clear-frames).
+constexpr u32 OURS_FOR_ALL =
+    OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
+    OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES;
+// The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
+// the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
+// compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
+// A game built whole from the disc (build.sh, build_mac.sh, build.bat) keeps every one of them: TB_OURS="none",
+// TB_OURS_CHECK and the routine tests, which run the game's own beside ours, work there only (ours.cpp, ours_start).
+#if defined TB_ENGINE || defined TB_MODULE
+constexpr u32 OURS_WITHOUT_THE_GAMES_OWN = OURS_FOR_ALL;
+#else
+constexpr u32 OURS_WITHOUT_THE_GAMES_OWN = 0;
+#endif
 REC_API extern u32 g_ours;
-static inline bool ours(u32 family) { return (g_ours & family) != 0; }
+static inline bool ours(u32 family) { return (OURS_WITHOUT_THE_GAMES_OWN & family) != 0 || (g_ours & family) != 0; }
 
 // Another form of the hook: "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;". It runs `mine` in the place of the
 // game's routine at that address when the family is on; `mine` gives back what the routine leaves in v0, or nothing.
@@ -338,6 +355,21 @@ REC_API bool unit_sort(CPU* c);
 REC_API bool unit_leave(CPU* c);
 REC_API bool unit_forget(CPU* c);
 REC_API bool unit_end_common(CPU* c);
+REC_API bool unit_lift_crate(CPU* c);
+REC_API bool unit_put_down(CPU* c);
+REC_API bool unit_open_crate(CPU* c);
+REC_API bool unit_strike_in_turn(CPU* c);
+REC_API bool unit_hold_up(CPU* c);
+REC_API bool unit_hop(CPU* c);
+REC_API bool unit_begin_robbery(CPU* c);
+REC_API bool unit_rob(CPU* c);
+REC_API bool unit_robbery_step(CPU* c);
+REC_API bool unit_taunt(CPU* c);
+REC_API bool unit_boast(CPU* c);
+REC_API bool unit_boast_of_death(CPU* c);
+REC_API bool unit_take_powerup(CPU* c);
+REC_API bool unit_begin_powerup(CPU* c);
+REC_API bool unit_end_powerup(CPU* c);
 REC_API bool units_colour_tables(CPU* c);
 REC_API bool units_first(CPU* c);
 REC_API bool units_next(CPU* c);
@@ -807,6 +839,9 @@ REC_API bool team_open(CPU* c);
 REC_API bool team_keep_result(CPU* c);
 REC_API bool team_no_player_left(CPU* c);
 
+// OURS_START: how a battle begins, without the game's menus (online_menu.cpp, recomp/battle_start.inc)
+REC_API bool battle_start(CPU* c);
+
 // OURS_BATTLE: what a battle holds is made ready, and the round of it all once a step
 // its routines (battle_steps.cpp, recomp/battle_steps.inc):
 REC_API bool battle_make_ready(CPU* c);
@@ -1029,6 +1064,27 @@ REC_API void toys_share_icons(CPU* c);
 REC_API void toys_read_names(CPU* c);
 REC_API void toy_tell_name(CPU* c);
 REC_API u32 toy_find(CPU* c);
+}
+
+// OURS_TYPES: the types of the vehicles, weapons and shots a battle needs, made ready as it is loaded
+// its routines (recomp/types.inc, runtime/types_*.cpp):
+namespace types {
+REC_API void list_vehicles(CPU* c);
+REC_API void list_weapons(CPU* c);
+REC_API void list_shots(CPU* c);
+REC_API void vehicle_from_row(CPU* c);
+REC_API void weapon_from_row(CPU* c);
+REC_API void shot_from_row(CPU* c);
+REC_API void finish_vehicles(CPU* c);
+REC_API void find_propellers(CPU* c);
+REC_API void set_weapon_colours(CPU* c);
+REC_API void set_weapon_moves(CPU* c);
+REC_API void begin_vehicle_list(CPU* c);
+REC_API void end_vehicle_list(CPU* c);
+REC_API void weapons_list(CPU* c);
+REC_API void weapons_memory(CPU* c);
+REC_API void shots_list(CPU* c);
+REC_API void shots_memory(CPU* c);
 }
 
 // OURS_RULES: the step of a battle's rules and who has won
@@ -1876,7 +1932,7 @@ REC_API u32 vehicle_folder(u32 folder);              // a model's folder in BUDD
 REC_API u32 vehicle_slot(u32 slot, u32 table);       // where a type's address is, from its place in the game's table
 REC_API u32 vehicle_number(u32 type);                // a type's own number: its +300 is that of the vehicle it is like
 REC_API void vehicle_types_clear();                  // GAME 800F6B44
-REC_API void vehicle_row(CPU* c);                    // GAME 800F6E58
+REC_API void vehicle_row_made(CPU* c);               // GAME 800F6E58
 REC_API void vehicle_engine(u32 type);               // GAME 800F737C, its engine's sound; and its end
 REC_API void vehicle_engine_end(u32 type);
 REC_API u32 vehicle_toy(u32 number);                 // ... whose toy the type names: its own if it has one

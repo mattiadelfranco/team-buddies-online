@@ -17,11 +17,12 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
-struct HdCamera { bool known = false; double x = 0, z = 0, m[3][4] = {}; }; // rows: x * w, y * w, w; columns: x and z from here, height, 1
-struct HdPacket { int tile, order; int obj; int look = 0; const HdCamera* cam = nullptr; int model = -1; int ink = 0; bool pad = false, strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE, NEAR_OPEN, COLLAR, BED, APRON, MOUND } turn = NONE; bool fx = false, veil = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
+struct HdView;                 // below: a view's camera
+struct HdPacket { int tile, order; int obj; int look = 0; const HdView* cam = nullptr; int model = -1; int ink = 0; bool pad = false, strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE, NEAR_OPEN, COLLAR, BED, APRON, MOUND } turn = NONE; bool fx = false, veil = false; }; // ground square 0..4095 and the order of its corners, -1; model number, 0; the view's camera
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the square: x, y, w
 HdPacket hd_src_packet(u32 addr);
 int hd_src_views();           // views drawn so far, the one being drawn among them
+std::string hd_src_name(u32 object); // of the model it has, or its sort and kind
 const std::vector<struct HdTurn>& hd_src_turns(u32 addr); // what the port draws where that packet is
 enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK }; // scenery drawn in plain colours
 void hd_crown(float x, float y, u8 (&rgb)[3]); // a crown's colour at a point of its box on the screen
@@ -42,6 +43,7 @@ extern const u8 k_hd_corners[8][4];            // per order: the corner of the s
 // hd_model.cpp: the models drawn as round shapes of the port's own; all of one at its last (nearest) packet
 void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object); // its faces are written from here on...
 void hd_model_close(u32 pos);                                        // ...to here
+u32 hd_mesh_hash(u32 mesh);   // by which a model's part is known
 void hd_model_spot(u32 lo, u32 hi); // of the story map: a part that another routine draws; where it is
 void hd_model_forget(u32 lo, u32 hi);
 void hd_model_list();          // a list goes out
@@ -93,6 +95,7 @@ const std::vector<HdArmDot>& hd_arm_dots(int which); // spread over all its face
 struct HdStanding { int model; double m[3][4]; }; // one of the level's own HD models (hd_scene.h), and where: from its own axes to the game's units
 struct HdView {
     double m[3][4];                            // the game's camera: rows x * w, y * w, w; columns x, y, z in the game's units, 1
+    bool backdrop = false;                     // what lies beyond the rim is drawn by the port
     bool own = false;                          // no backdrop of ours: the game's own sky, `sky` in 8 x 8 cells of that size, 0: it draws none
     int cell[2] = {};
     u32 sky[81] = {};
@@ -174,7 +177,7 @@ void hd_picture_across(int n, int count, int* u, const int* v); // where in the 
 bool hd_picture_open(int n, int v);            // in this row it has nothing between its shapes, and lines of its own around them;
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]); // its points lie as in a square whose corners 0, 1 and 2 are the face's
 void hd_model_light(const double (&world)[3][4], float (&light)[3]); // where the light comes from, for a camera that turns the world so
-void hd_model_camera(const HdCamera& c);                   // the view drawn from here on
+void hd_model_camera(const HdView& c);                     // the view drawn from here on
 float hd_picture_light(const HdVertex (&q)[3], int game);  // on a face by three of its corners; the game's light when they do not tell
 bool hd_model_glow(float x, float y, float size);
 int hd_model_group(int which); // the buddy whose it is, 0 none

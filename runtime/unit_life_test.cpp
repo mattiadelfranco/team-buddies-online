@@ -190,7 +190,7 @@ void unit_and_thing_gone(RoutineCase& test) {
     const u32 buddy = any_unit(test), gone = any_other(test);
     if (test.skipped()) return;
     test.argument(1, gone);
-    for (const Field<u32>& field : {unit::target, unit::carries, unit::stands_on, unit::grabbed, unit::held_by, unit::robs, unit::last_attacker, unit::touched})
+    for (const Field<u32>& field : {unit::target, unit::carries, unit::stands_on, unit::grabbed, unit::held_by, unit::robbed_by, unit::last_attacker, unit::touched})
         if (test.chance(40)) set(test, field, buddy, gone);
     for (u32 hand = 0; hand < unit::lost_hands.count; hand++)
         if (test.chance(40)) test.set32(unit::lost_hands.at(buddy, hand), gone);

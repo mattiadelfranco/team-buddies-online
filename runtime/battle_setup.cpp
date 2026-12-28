@@ -1,8 +1,9 @@
 // battle_setup.cpp - what the game's menus would leave for a battle that is about to be loaded, written by the port: the
 // record the whole battle reads who plays, where and for how long from (SCES-02986 MNU 800CB964 to 800CBB90, START on
-// BATTLE SELECT). Not used yet but by its check (battle_setup_test.cpp): battles still come through the menus, unseen.
+// BATTLE SELECT), and what TEAM SELECT keeps of the teams. Offline Battle starts with it while family OURS_START is on.
 #include "battle_setup.h"
 #include "game_records.h"
+#include "psx.h"
 #include "tbmap.h"
 #include "teams.h"
 #include <algorithm>
@@ -11,6 +12,7 @@
 namespace {
 
 const u32 GHOSTS = ra(0x8004AA6Cu);                  // not 0: who has died comes back as a ghost
+const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
 constexpr u32 TEAMS_IN_RECORD = 4;                   // of the others each has its own record alone (six.cpp)
 constexpr s16 NONE = -1;                             // of a limit: there is none
 
@@ -37,6 +39,15 @@ u16 how_many(const BattleRequest& battle, BattleTeam::By by) {
     return (u16)std::count_if(battle.teams.begin(), battle.teams.end(), [&](const BattleTeam& team) { return team.by == by; });
 }
 
+// A pad has a place in the multitap of port 1, or is alone in a port of its own. One that is connected and that no player
+// of the battle has is written down as well
+u8 pad_of(u32 number, BattleTeam::By by) {
+    constexpr u32 PLACES_A_PORT = 4, PORTS = 2;
+    const bool there = pads_multitap() || number < PORTS;
+    if (by != BattleTeam::PLAYER && !(there && g_pads[number].connected)) return setup::NO_PAD;
+    return (u8)(pads_multitap() ? number : number * PLACES_A_PORT);
+}
+
 void write_teams(const BattleRequest& battle) {
     constexpr u16 COLOUR_OF_NO_TEAM = 3;
     const u16 players = how_many(battle, BattleTeam::PLAYER), computers = how_many(battle, BattleTeam::COMPUTER);
@@ -49,6 +60,11 @@ void write_teams(const BattleRequest& battle) {
         setup::colours.set(MATCH_SETUP, i, team.colour);
         setup::stars.set(MATCH_SETUP, i, team.stars);
         setup::played_by.set(MATCH_SETUP, i, team.by);
+        const u8 pad = pad_of(i, team.by);
+        setup::pads.set(MATCH_SETUP, i, pad);
+        view::pad.set(view_at(i), pad);
+        options::team_colours.set(OPTIONS, i, team.colour);
+        options::team_stars.set(OPTIONS, i, (u8)team.stars);
     }
 }
 

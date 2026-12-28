@@ -10,7 +10,7 @@
 //   1. client -> HELLO (protocol, build, disc fingerprint, its LAN address); the host checks it, gives it the
 //      next free player number (2-6) and answers WELCOME with the settings that change emulation (CPU speed,
 //      widescreen hack). The client measures the ping.
-//   2. host -> its memory cards (a client uses them in memory only, its own cards stay untouched)
+//   2. host -> its memory cards (everyone plays with them, in memory only)
 //   3. lobby: the host keeps sending every client the player list with addresses (as the host sees them, and
 //      each one's LAN address); the clients punch holes to each other (PUNCH both ways at once). A client
 //      sends READY with its pings and which players it reaches both ways.
@@ -229,7 +229,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 95: the puffs, flashes, sparks and steam run through the port's own code too (ours.cpp, OURS_FOR_ALL): they draw from
 // the battle's chance
 // 96: bodies, what touches what and the sectors of the map run through the port's own code too (ours.cpp, OURS_FOR_ALL)
-const u16 PROTO = 96; // 4: the frames of a load take no input (netplay_sync);
+// 97: vehicles and turrets run through the port's own code too (ours.cpp, OURS_FOR_ALL)
+// 98: a computer's buddy breaks the right pile on a pad of 3 x 3 squares again (ai_build.cpp)
+// 99: the types of vehicles, weapons and shots of a battle are made by the port's own code (rec.h, OURS_FOR_ALL)
+const u16 PROTO = 99; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -479,7 +482,7 @@ static std::vector<u8> s_session_wset;   // the session's weapon set (the host's
 static u32 s_exit_at = 0; // a session that ended mid-game: the game closes at this now_ms() (0: not due)
 int s_ghosts = 0;               // a session that ended in mid-match: the pads of players 2 to this stay plugged in (keep_ghosts)
 bool s_settings_applied = false; // s_saved_* hold this machine's own settings
-bool s_foreign_cards = false;   // the cards in use are not this machine's own (they are never written back)
+bool s_foreign_cards = false;   // the cards in use are not this machine's own
 
 template <class F> void publish(F f) { std::lock_guard<std::mutex> lk(s_lobby_mtx); f(s_lobby); }
 void room_set(const std::vector<u8>& numbers) {
@@ -2984,7 +2987,6 @@ void end_session(const char* why, const char* peer_why, u8 kind = BYE_LEFT) {
         msg += s_exit_after ? "\nThe online session ended. Back to the launcher in a moment."
                             : "\nThe online session ended. The game continues offline.";
         if (s_exit_after) s_exit_at = now_ms() + 5000; // the note is read first
-        if (card_borrowed()) msg += "\nSaves are not kept now: the memory cards were the host's.";
     }
     notice_show(msg.c_str(), 8);
 }
