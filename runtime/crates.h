@@ -9,6 +9,7 @@
 // The hooks that put these routines in the game's place are in recomp/crates.inc.
 #pragma once
 #include "game_records.h"
+#include "psx.h"
 #include "region.h"
 
 namespace crates {
@@ -17,8 +18,12 @@ constexpr int SQUARE = 256;        // a crate's side, and a pad's square, in the
 struct Box {
     u32 wide, high, deep;          // in squares
 };
+struct Square {
+    u32 x, y, z;                   // of a pad; y is the layer, 0 on the ground
+};
 Box box_of(u32 sides);             // from crate::sides, or from an order for a pile
 
+u32 square_number(u32 x, u32 y, u32 z);            // of pad::places
 u32 pad_record(u32 number);                        // 0 for NO_PAD
 void pad_fill(u32 pad, u32 crate, u32 content);    // every square of the pad that the crate covers gets this
 void pad_leave(u32 crate);
@@ -35,9 +40,24 @@ u32 call_game(CPU* c, u32 routine, u32 first, u32 second = 0, u32 third = 0, u32
 
 // Things have some routines each kind has its own version of: the thing's table says which. These are places in the table.
 enum Method : u32 {
-    METHOD_SET_HOLDER = 88                         // (holder): a unit takes it, 0 lets it go
+    METHOD_SET_HOLDER = 88,                        // (holder): a unit takes it, 0 lets it go
+    METHOD_THROW = 96                              // (direction, speed, speed down): it flies off
 };
-u32 call_method(CPU* c, u32 thing, Method method, u32 first);
+u32 call_method(CPU* c, u32 thing, Method method, u32 first, u32 second = 0, u32 third = 0);
+
+// Room on the game's stack for what its routines read there, given back when this goes out of scope: their arguments
+// from the fifth on, 16 bytes up, and vectors after those.
+class StackRoom {
+public:
+    StackRoom(CPU* c, u32 bytes) : cpu(c), stack_before(c->r[29]) { c->r[29] -= bytes; }
+    ~StackRoom() { cpu->r[29] = stack_before; }
+    StackRoom(const StackRoom&) = delete;
+    StackRoom& operator=(const StackRoom&) = delete;
+    u32 at(u32 offset) const { return cpu->r[29] + offset; }
+private:
+    CPU* cpu;
+    u32 stack_before;
+};
 
 // The game's random numbers, 0 to 32767.
 u32 random_number(CPU* c);

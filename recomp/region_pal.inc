@@ -378,6 +378,7 @@ static Patch k_patches[] = {
     {"GAME", 0x800E6F94u, nullptr, "c->r[4] = turret_kit_item(c->r[17], c->r[4]);"},
     {"GAME", 0x800E6FE0u, nullptr, "if (turret_kit_pack(c)) goto L_800E6FEC; if (!turret_place(c)) goto L_800E6E40;"},
     {"ENG", 0x800998E8u, nullptr, "if (turret_kit_draw(c)) goto L_80099974;"},
+    // (the rewrite has the same in runtime/crates_pads.cpp, may_join, join_a_neighbour and toy_inside: change both)
     {"GAME", 0x800E6344u, nullptr, "if (turret_kit(c->r[5]) || turret_kit(c->r[6]) || big_pad_apart(c->r[5], c->r[6], c->r[7] & 255u)) c->r[3] = 0;"},
     // a custom level's pads of 3 x 3 squares (big_pad.cpp): their size and the ground's tiles under them, a crate's square in
     // the hands, on landing and on another crate, the piles that join, what they build
@@ -395,7 +396,7 @@ static Patch k_patches[] = {
     {"GAME", 0x800E806Cu, "+ 256u", "+ big_pad_reach(c->r[18], 0u)"},
     {"GAME", 0x800E8084u, "- 256u", "- big_pad_reach(c->r[18], 1u)"},
     {"GAME", 0x800E8090u, "+ 256u", "+ big_pad_reach(c->r[18], 1u)"},
-    {"GAME", 0x800E6158u, nullptr, "if (big_pad_join(c)) { c->r[2] = 1u; goto L_800E62CC; }"},
+    {"GAME", 0x800E6158u, nullptr, "if (big_pad_join(c, c->r[18])) { c->r[2] = 1u; goto L_800E62CC; }"},
     {"GAME", 0x800E6208u, nullptr, "c->r[2] = big_pad_item(c->r[18], c->r[2]);"},
     {"GAME", 0x800E6DFCu, nullptr, "c->r[4] = big_pad_item(c->r[17], c->r[4]);"},
     {"GAME", 0x800E6EB4u, nullptr, "c->r[4] = big_pad_item(c->r[17], c->r[4]);"},
@@ -571,6 +572,7 @@ static Hook k_call_hooks[] = {
     // pads of 3 x 3 squares (big_pad.cpp): the battle's toys were read; a pad is set up, or destroyed
     {"ENG", 0x80083494u, "battle_toys_clear(); big_pad_toys();"},
     {"GAME", 0x800E5534u, "big_pad_tiles(c, c->r[16], 1u);"},
+    // (also in runtime/crates_pads.cpp, crate_pad_destroyed)
     {"GAME", 0x800E9940u, "big_pad_tiles(c, c->r[21], 0u);"},
     // the pile a computer's buddy goes to break (big_pad_ai.cpp)
     {"GAME", 0x800D5A5Cu, "c->r[2] = big_pad_break(mem_read32(mem_read32(c->r[16] + 36u) + 8u), c->r[2]);"},

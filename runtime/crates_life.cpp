@@ -73,14 +73,14 @@ u32 call_game(CPU* c, u32 routine, u32 first, u32 second, u32 third, u32 fourth)
     return c->r[2];
 }
 
-// An entry of the table is two words: how far into the record the routine expects its thing, then the routine.
 u32 random_number(CPU* c) { return call_game(c, EXE_RANDOM, 0); }
 
-u32 call_method(CPU* c, u32 thing, Method method, u32 first) {
+// An entry of the table is two words: how far into the record the routine expects its thing, then the routine.
+u32 call_method(CPU* c, u32 thing, Method method, u32 first, u32 second, u32 third) {
     const u32 entry = thing::routines(thing) + method;
     const u32 inside = (u32)(s32)(s16)mem_read16(entry);
     const u32 routine = mem_read32(entry + 4);
-    return call_game(c, routine, thing + inside, first);
+    return call_game(c, routine, thing + inside, first, second, third);
 }
 
 void zone_forget(CPU* c, u32 crate) {

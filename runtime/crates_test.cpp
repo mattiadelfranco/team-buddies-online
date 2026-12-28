@@ -17,6 +17,8 @@ const u32 UNITS_ALWAYS_THERE = 4;                // no battle has fewer
 const u32 PADS_ALWAYS_THERE = 4;
 const u32 PILE_ORDERS = 18;
 const u32 PILE_KINDS = 20;                       // two more than there are: those are the hidden toys
+const u32 BATTLE_RULES = ra(0x8004D904u);
+const u32 ALL_CRATES_BLUE = 0x08000000;
 constexpr s32 MAP_SIDE = 64 * 512;
 const u32 SINE_AND_COSINE = ra(0x80014E9Cu);     // for each angle two s16
 constexpr u32 FULL_TURN = 4096;
@@ -301,6 +303,111 @@ void a_crate_and_who_may_take_it(RoutineCase& test) {
     if (test.chance(30)) test.argument(1, 0);
 }
 
+// Fills a pad at random, as far up as asked, with crates of the battle and piles that do not overlap. Gives those it used.
+std::vector<u32> stack_crates(RoutineCase& test, u32 pad, u32 layers) {
+    const u32 side = big_pad() ? 3 : 2;
+    const u32 full = test.pick({40u, 80u, 100u});
+    std::vector<u32> crates = crates_in_battle();
+    std::vector<u32> used;
+    bool taken[pad::SQUARES] = {};
+    for (u32 i = 0; i < pad::SQUARES; i++) set(test, pad::places, pad, i, 0);
+    for (u32 y = 0; y < layers; y++)
+        for (u32 z = 0; z < side; z++)
+            for (u32 x = 0; x < side; x++) {
+                if (taken[square_number(x, y, z)] || crates.empty() || !test.chance(full)) continue;
+                Box box;
+                box.wide = 1 + test.random(test.chance(60) ? 1 : side - x);
+                box.high = 1 + test.random(test.chance(60) ? 1 : layers - y);
+                box.deep = 1 + test.random(test.chance(60) ? 1 : side - z);
+                bool fits = true;
+                for (u32 i = 0; i < box.wide * box.high * box.deep; i++) {
+                    const u32 square = square_number(x + i % box.wide, y + i / box.wide / box.deep, z + i / box.wide % box.deep);
+                    fits = fits && !taken[square];
+                }
+                if (!fits) box = {1, 1, 1};
+                const u32 crate = crates.back();
+                crates.pop_back();
+                used.push_back(crate);
+                for (u32 i = 0; i < box.wide * box.high * box.deep; i++) {
+                    const u32 square = square_number(x + i % box.wide, y + i / box.wide / box.deep, z + i / box.wide % box.deep);
+                    taken[square] = true;
+                    set(test, pad::places, pad, square, crate);
+                }
+                const u32 colour = test.pick({0u, crate::BLUE});
+                const u32 stays = test.chance(20) ? 0x100 : 0;
+                const u32 over = test.chance(5) ? crate::OVER : 0;
+                set(test, crate::sides, crate, sides_of(box.wide, box.high, box.deep));
+                set(test, crate::pad_square, crate, x | y << 8 | z << 16);
+                set(test, crate::on_pad, crate, (pad - PADS) / pad::SIZE);
+                set(test, crate::flags, crate, colour | stays | over | crate::PUT_ON_PAD);
+                set(test, body::shape, crate + crate::BODY, test.pick({body::BALL, body::PILLAR, 2u, body::BOX, body::NONE}));
+            }
+    return used;
+}
+
+void a_crate_among_others(RoutineCase& test) {
+    const std::vector<u32> crates = stack_crates(test, any_pad(test), 2);
+    if (crates.empty()) {
+        test.skip();
+        return;
+    }
+    const u32 crate = test.pick(crates);
+    if (test.chance(5)) set(test, crate::on_pad, crate, crate::NO_PAD);
+    test.argument(0, crate);
+}
+
+void two_piles(RoutineCase& test) {
+    const u32 pad = any_pad(test);
+    const std::vector<u32> crates = stack_crates(test, pad, 2);
+    if (crates.size() < 2) {
+        test.skip();
+        return;
+    }
+    const u32 first = test.pick(crates);
+    const u32 other = test.pick(crates);
+    if (first == other) {
+        test.skip();
+        return;
+    }
+    test.argument(0, pad);
+    test.argument(1, first);
+    test.argument(2, other);
+    test.argument(3, 1u << test.random(6));
+}
+
+void a_pile_and_its_pad(RoutineCase& test) {
+    const u32 pad = any_pad(test);
+    const std::vector<u32> crates = stack_crates(test, pad, 3);
+    if (crates.empty()) {
+        test.skip();
+        return;
+    }
+    test.argument(0, pad);
+    test.argument(1, test.pick(crates));
+}
+
+void a_full_pad(RoutineCase& test) {
+    const u32 pad = any_pad(test);
+    stack_crates(test, pad, 3);
+    test.argument(0, pad);
+}
+
+// A crate over a pad, or just beside it.
+void a_crate_coming_down(RoutineCase& test) {
+    const u32 pad = any_pad(test);
+    const u32 crate = any_crate(test);
+    const u32 rules = mem_read32(BATTLE_RULES);
+    const s32 beside = 64;
+    fill_squares(test, pad);
+    set(test, pad::off, pad, test.chance(10));
+    set(test, crate::x, crate, (u32)(pad::x(pad) + test.random_between(-beside, pad::width(pad) + beside)));
+    set(test, crate::z, crate, (u32)(pad::z(pad) + test.random_between(-beside, pad::depth(pad) + beside)));
+    set(test, crate::flags, crate, test.random(0x200));
+    test.set32(BATTLE_RULES, test.chance(50) ? rules | ALL_CRATES_BLUE : rules);
+    test.argument(0, crate);
+    test.argument(1, test.chance(50) ? first_unit() + unit::x.offset : 0);
+}
+
 const RoutineTests tests(OURS_CRATES, {
     {"crate_order_box", ra(0x800E4C50u), ANSWERS, an_order},
     {"crate_zone_nearest", ra(0x800E4DC8u), ANSWERS, a_place_among_zones},
@@ -329,6 +436,11 @@ const RoutineTests tests(OURS_CRATES, {
     {"crate_zone_begin", ra(0x800E9D58u), NO_ANSWER, a_zone_to_begin},
     {"crate_zone_drop", ra(0x800E9E58u), NO_ANSWER, a_zone_to_drop_in},
     {"crate_zone_step", ra(0x800EA0F0u), NO_ANSWER, a_zone_to_drop_in},
+    {"crate_put_on_pad", ra(0x800E5AD4u), ANSWERS, a_crate_coming_down},
+    {"crate_join_neighbours", ra(0x800E5EB4u), ANSWERS, a_crate_among_others},
+    {"crate_join_two", ra(0x800E62F4u), ANSWERS, two_piles},
+    {"crate_scatter_above", ra(0x800E96E4u), NO_ANSWER, a_pile_and_its_pad},
+    {"crate_pad_destroyed", ra(0x800E98ACu), NO_ANSWER, a_full_pad},
     {"crate_make_blue", ra(0x800E6C94u), NO_ANSWER, a_crate_with_ties},
 });
 } // namespace
