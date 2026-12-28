@@ -1,5 +1,7 @@
 // scene_shots.h - what a view draws of the shots, from the battle's memory
 #pragma once
+#include "scene.h"
+#include "scene_drawing.h"
 #include "scene_model.h"
 
 namespace scene {
@@ -13,5 +15,7 @@ struct LineOfLight {
     shots::Vector from, to;
 };
 LineOfLight line_of_shot(u32 the_shot);
+
+void add_shots(const Scene& scene, Drawing& drawing);
 
 }
