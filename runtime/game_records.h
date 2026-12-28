@@ -559,6 +559,7 @@ inline constexpr Field<u16> picture_palette{70};  // where in the video memory t
 inline constexpr Field<u16> picture_page{72};     // and which part of the video memory it is in
 inline constexpr Field<u16> tint{74};             // not 0: the next picture draws it in another tint, and clears this
 inline constexpr Field<u32> plain_colour{76};     // its colour without a picture: red, green and blue, 8 bits each, red lowest
+inline constexpr Field<u8> plain_command{79};     // and above them bits of the command that draws it so: drawing sets there whether it is seen through
 inline constexpr Field<u32> polygons{80};         // -> what is drawn of it, 0 there: nothing
 inline constexpr u32 NAME = 84, NAME_BYTES = 32;  // where the name of its bone begins, letters up to a 0
 }
