@@ -325,7 +325,7 @@ void add_what_grows(std::vector<PaintedFace>& faces, const std::vector<Growth>& 
     constexpr float RADIUS = 6.3f;             // texels
     const u32 painting = paintings.plain(packed(toned(style.on_crown == ON_CROWN_APPLES ? APPLE : LEMON, style)));
     const float radius = RADIUS * usual_texel(growths);
-    constexpr float OUT_OF_THE_LEAVES = 0.7f;  // of its radius: it hangs there, and its black line goes all around it
+    constexpr float OUT_OF_THE_LEAVES = 0.85f; // of its radius: it hangs there, and its black line goes all around it
     for (const Growth& growth : growths) add_ball(faces, growth.at + growth.outwards * (radius * OUT_OF_THE_LEAVES), radius, painting);
 }
 

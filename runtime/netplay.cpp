@@ -262,7 +262,11 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 116: online battles no longer wait for the others' pads, and the fingerprint two players compare is over all the memory the battle
 //     took (machine_memory.h); a team can have up to twelve Buddies, which brings the extended limits
 // 117: what a shot answers when it is asked what it is runs through the port's own code too (shots_life.cpp)
-const u16 PROTO = 117; // 4: the frames of a load take no input (netplay_sync);
+// 118: a session's battles begin without the game's menus (session_battle.cpp), each at another frame than before
+// 119: the fingerprint of a battle leaves out whether a part of a model was last drawn seen through, which each picture settles anew
+//     (machine_memory.cpp); what a level's rules send into a battle is ready for it, a hangar works in every level, and the ROCKET,
+//     black crates, points and units taken away no longer go wrong
+const u16 PROTO = 119; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -487,12 +491,12 @@ std::vector<u8> s_snap_card[2];
 struct SessionSettings { double cpi; bool widescreen, multitap, analog; } s_session = {2.0, false, false, true};
 std::vector<u8> s_rx_cards;
 bool s_pending_start = false;   // the lobby is done: the next soft reset begins the session
-// the session's first frames, power-on to BATTLE SELECT: every machine runs them by itself as fast as it can, unseen
+// the session's first frames, power-on to its first battle: every machine runs them by itself as fast as it can, unseen
 // (the window keeps the waiting room's picture), with pads made up the same way everywhere; the lockstep begins there
 bool s_warp = false;
-const u32 WARP_CAP = 5400;      // frames; BATTLE SELECT not reached by then: the lockstep begins where the game is
+const u32 WARP_CAP = 5400;      // frames; no battle reached by then: the lockstep begins where the game is
 bool s_pending_offline = false; // the player left: the next soft reset gives this machine its own cards and settings
-bool s_party_over = false;      // the session ended in BATTLE SELECT or TEAM SELECT: leave at the next netplay_sync
+bool s_party_over = false;      // the session ended between battles: leave at the next netplay_sync
 // --exit-after-session (the launcher's ONLINE page starts the game so): leaving the waiting room or the session closes
 // the game instead of restarting it offline, and the launcher shows again
 static bool s_exit_after = false;
@@ -1944,10 +1948,9 @@ bool host_session(int port, int forced_delay, u64 disc) {
     s_battle = netplay_battle_pick();
     s_battle.cpus = (u8)std::clamp<int>(s_battle.cpus, 0, MAX_PLAYERS - s_players);
     while (s_battle.cpus && !launcher_battle_fits(s_battle, s_players + s_battle.cpus)) s_battle.cpus--;
-    if (s_battle.on && !launcher_battle_fits(s_battle, s_players + s_battle.cpus)) { // someone came in after the launcher's choice
-        plog("netplay: the battle from the launcher (type %d, map %d) is not for %d players and %d computer teams: they pick it in the game\n",
-             s_battle.type, s_battle.map, s_players, s_battle.cpus);
-        s_battle = BattleSetup{};
+    if (!s_battle.on || !launcher_battle_fits(s_battle, s_players + s_battle.cpus)) { // no launcher, or someone came in after its choice
+        s_battle = battle_that_fits(s_players);
+        plog("netplay: no battle picked for %d players: map %d\n", s_players, s_battle.map);
     }
     s_session_pack = pack;
     s_start_pkt.pack = pack;
@@ -3015,10 +3018,9 @@ void end_session(const char* why, const char* peer_why, u8 kind = BYE_LEFT) {
     launcher_link_bye(why); // the launcher says it when it shows again
     if (peer_why) send_bye(peer_why, kind);
     else if (s_ref.on && s_active) ref_bye();   // no one left to tell but the server: it frees the room at once
-    // in the party's screens nothing would go on offline: this machine leaves too, as a player who left (the game
+    // between battles nothing would go on offline: this machine leaves too, as a player who left (the game
     // restarts with its own settings and cards, and HOME says why)
-    // so does a client that the host's DISBAND finds a screen behind (it has not run the host's yes yet)
-    const bool party = s_active && (online_flow_party() || (s_slot != 0 && !strcmp(why, PARTY_CLOSED)));
+    const bool party = s_active && session_between_battles();
     if (s_active) s_ghosts = s_players;
     forget_saved_session();
     s_active = false;
@@ -3319,10 +3321,6 @@ void receive() {
             const char* fatal = bye.reason[0] ? bye.reason : "the players fell out of step";
             if (s_slot == 0) {
                 if (bye.kind == BYE_FATAL) { end_session(fatal, fatal, BYE_FATAL); return; } // the host tells everyone
-                if (!strcmp(bye.reason, PARTY_CLOSED) && online_flow_party()) { // a client saw this machine's yes
-                    end_session("you disbanded the party", PARTY_CLOSED);    // first: the same frame comes here too
-                    return;
-                }
                 host_drop(k, bye.kind != BYE_LOST);
                 if (!s_active) return;
                 continue;
@@ -3332,7 +3330,7 @@ void receive() {
                 end_session(fatal, nullptr);
                 return;
             }
-            if (s_ref.on && bye.kind != BYE_FATAL && strcmp(bye.reason, PARTY_CLOSED) && !online_flow_party()) {
+            if (s_ref.on && bye.kind != BYE_FATAL && !session_between_battles()) {
                 if (!s_ref.host_bye)
                     plog("netplay: the host said goodbye in a battle: the referee says from which frame it is out\n");
                 s_ref.host_bye = true;
@@ -3833,13 +3831,11 @@ void netplay_lobby_leave() {
     publish([](LobbyInfo& L) { L = LobbyInfo{}; }); // an error read
 }
 
-bool netplay_leave(const char* reason) {
+bool netplay_leave() {
     s_party_over = false;
     if (s_worker.joinable()) return false; // a waiting room, not a session
     if (s_active) {
-        if (reason && !strcmp(reason, PARTY_CLOSED)) // as when the other side's BYE comes first (end_session)
-            plog("netplay: session ended: %s\n", s_slot == 0 ? "you disbanded the party" : PARTY_CLOSED);
-        send_bye(reason ? reason : "");
+        send_bye("");
         forget_saved_session();
         s_active = false;
     }
@@ -3851,7 +3847,7 @@ bool netplay_leave(const char* reason) {
 }
 
 void netplay_machine_reset() {
-    online_flow_reset();
+    session_battle_reset();
     s_ghosts = 0;
     if (s_pending_start) {
         s_pending_start = false;
@@ -3928,7 +3924,6 @@ static void frame_step() {
     if (s_active) {
         for (int k = 1; k < s_players; k++) if (gone(k) && s_frame >= s_from[k]) s_gone_now |= (u8)(1 << k);
         if (s_gone_now) pass_pause(s_gone_now, 0);
-        if (g_pad_override.frames > 0) g_pad_override.frames--;
         for (int p = 0; p < MAX_PLAYERS; p++) {
             g_pads[p].buttons = 0;
             g_pads[p].connected = p < s_players;
@@ -3952,15 +3947,15 @@ static void frame_step() {
 
 // The session's start. Nothing here waits for anyone: what a frame gets depends on the frame and the game's own
 // state alone, so every machine arrives at the same frame in the same state, each in its own time. Player 1 taps
-// START through the logos, the movies and the title; the menus' flow (online_menu.cpp) then goes on to BATTLE SELECT.
+// START through the logos, the movies and the title; then the first battle begins (session_battle.cpp).
 // False: the warp ended at this frame (on every machine), the lockstep goes on from it.
 static bool warp_frame() {
     receive(); // a player leaving; the others' packets are their own made-up pads, or wait in the ring
     if (s_active) check_hashes();
     if (!s_active) return true;
     const NetInput neutral = {0, 0x80, 0x80, 0x80, 0x80};
-    if (online_flow_at_battle() || s_frame >= WARP_CAP) {
-        if (!online_flow_at_battle()) plog("netplay: the menus were not reached: the players' own buttons from here\n");
+    if (!session_arrives() || s_frame >= WARP_CAP) {
+        if (session_arrives()) plog("netplay: the first battle was not reached: the players' own buttons from here\n");
         // as at power-on: the first `delay` frames have no input from anyone yet
         for (u32 f = s_frame; f < s_frame + (u32)s_delay; f++)
             for (int j = 0; j < s_players; j++) store(j, f, neutral);
@@ -3973,7 +3968,7 @@ static bool warp_frame() {
     // (that machine sends it again while it waits)
     for (int j = 0; j < s_players; j++) {
         NetInput in = neutral;
-        if (j == 0 && online_flow_idle() && s_frame % 16 < 6) in.buttons = PAD_START;
+        if (j == 0 && s_frame % 16 < 6) in.buttons = PAD_START;
         store(j, s_frame, in);
     }
     s_local_upto = s_frame;
@@ -4109,7 +4104,7 @@ bool ref_wait_is_over() {
         return true;
     }
     const bool host_expired = s_ref.seat_expired & 1;
-    if (host_expired && online_flow_party()) { // player 1 drives the party's menus
+    if (host_expired && session_between_battles()) { // the next battle is player 1's choice
         end_session("the host left", nullptr);
         return true;
     }
@@ -4285,7 +4280,7 @@ void with_settled_match(const std::function<void()>& use) {
 void give_match() {
     const bool late_enough = (s32)(s_ref.need - s_sync.after) > 0;
     if (!s_sync.gives || s_sync.given || !late_enough) return;
-    const BattleBytes setup = battle_bytes(online_flow_battle());
+    const BattleBytes setup = battle_bytes(session_battle());
     if (s_sync.kind == tbm::SYNC_START) {
         s_sync.given = true;
         s_sync.sender.start(s_sync.id, std::vector<u8>(setup.begin(), setup.end()), s_sync.bytes_per_second, now_ms());
@@ -4507,7 +4502,7 @@ static bool players_out(const tbm::RefDecided& d) {
         if (p == s_slot) { ref_dropped(); return false; }
         // player 1 drives the party menus: out there, the session ends; out in a battle, the battle goes on to its
         // end (its pad neutral, as any player's who is out) and the party menus end it (netplay_sync)
-        if (p == 0 && online_flow_party()) { end_session("the host left", nullptr); return false; }
+        if (p == 0 && session_between_battles()) { end_session("the host left", nullptr); return false; }
         if (p == 0) s_ref.host_out = true;
         s_drop |= bit;
         s_gone |= bit;
@@ -4838,9 +4833,9 @@ void netplay_sync() {
         plog("netplay: the session is over: back to the launcher\n");
         platform_request_quit();
     }
-    if (s_party_over) { if (!netplay_leave()) online_menu_reopen(nullptr); return; } // end_session in the party's screens
+    if (s_party_over) { if (!netplay_leave()) online_menu_reopen(nullptr); return; } // end_session between battles
     if (!s_active) { keep_ghosts(); return; }
-    if (s_ref.host_out && online_flow_party()) { end_session(HOST_PLAYED_OUT, nullptr); return; }
+    if (s_ref.host_out && session_between_battles()) { end_session(HOST_PLAYED_OUT, nullptr); return; }
     mm_tick(false); // the host's START to the server, the relay binding
     if (!s_steps.is_on()) battle_look();   // the steps look for themselves, where nothing is guessed
     battle_tell();

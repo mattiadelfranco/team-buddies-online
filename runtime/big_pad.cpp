@@ -12,6 +12,7 @@
 #include "psx.h"
 #include "rec.h"
 #include "region.h"
+#include "shots.h"
 
 const std::vector<std::pair<int, int>>* pack_big_pad();   // cdrom.cpp: the picked level's crates, null when its pads are the game's
 
@@ -167,17 +168,16 @@ void big_pad_tiles(CPU* c, u32 pad, u32 on) {
 // the tiles that take the team's colour: a pad's first column or row of them and the next; here the third counts as that
 u32 big_pad_tile(u32 tile, u32 first) { return big_pad() && tile == first + 2 ? first + 1 : tile; }
 
-// Where a unit would put the crate it holds (ENG 800ABA10): s1 = the unit, s0 = room for the place, a1 = how far ahead,
-// t0 = the sines. On its own pad, the square ahead of it, a little closer than elsewhere as on the game's pads
-bool big_pad_aim(CPU* c) {
+// Where a unit would put the crate it holds, so far ahead (unit_carry.cpp): on its own pad, the square ahead of it, a little
+// closer than elsewhere as on the game's pads. `at` has the place as it is off the pads. false: the pads are the game's
+bool big_pad_put_down(u32 unit, s32 so_far, u32 at) {
     if (!big_pad()) return false;
-    const u32 unit = c->r[17], at = c->r[16], pad = team::pad(unit::team(unit));
+    const u32 pad = team::pad(unit::team(unit));
     if (!pad) return true;
     const int px = at16(pad + PAD_X), pz = at16(pad + PAD_Z), x = at16(at), z = at16(at + 4);
     if (x <= px - HALF || x >= px + BIG + HALF || z <= pz - HALF || z >= pz + BIG + HALF) return true;
-    const u32 sines = c->r[8] + 4 * (mem_read16(unit + FACING) & 0xFFF);
-    const int ahead = (s32)c->r[5] - 64;
-    const int nx = at16(unit + X) + (at16(sines) * ahead >> 12), nz = at16(unit + Z) + (at16(sines + 2) * ahead >> 12);
+    const s32 angle = mem_read16(unit + FACING), ahead = so_far - 64;
+    const int nx = at16(unit + X) + (shots::sine(angle) * ahead >> 12), nz = at16(unit + Z) + (shots::cosine(angle) * ahead >> 12);
     mem_write16(at, (u16)std::min(std::max(nx, px), px + BIG - 1));
     mem_write16(at + 4, (u16)std::min(std::max(nz, pz), pz + BIG - 1));
     return true;

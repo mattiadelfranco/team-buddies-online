@@ -71,14 +71,13 @@ static bool tap() { return pads_multitap() && (port() == 0 || (g_six && !six_mix
 static int player() { return tap() ? port() * 4 + s_tap_slot : port(); }
 
 static void buttons(int pl, u8* out) {
-    const bool over = g_pad_override.frames > 0; // the online screens steer the menus
-    u16 b = (u16)~(over ? g_pad_override.buttons[pl] : g_pads[pl].buttons);
+    const u16 b = (u16)~g_pads[pl].buttons;
     out[0] = b & 0xFF;
     out[1] = b >> 8;
     out[2] = g_pads[pl].rx;
     out[3] = g_pads[pl].ry;
-    out[4] = over ? 0x80 : g_pads[pl].lx;
-    out[5] = over ? 0x80 : g_pads[pl].ly;
+    out[4] = g_pads[pl].lx;
+    out[5] = g_pads[pl].ly;
 }
 
 // analog mode: set by the game (44h), or by the analog_stick setting (like pressing the pad's ANALOG button)

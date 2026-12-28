@@ -152,6 +152,7 @@ bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's
 // that file without the rest of the game).
 extern void (*g_hd_land_made)(size_t points, size_t corners);
 bool hd_ground_virtual();                     // a virtual map: pads in the game's own colours
+bool hd_pad_cell(u64 hash);                   // a picture with this hash (hd_land.cpp's look_at) is a part of a pad of 3 x 3 crates
 int hd_pad_part(u32 page, int u0, int v0, bool& lit); // of a pad of 3 x 3 crates: 0 its corner, 1 a side's middle, 2 its middle; -1: another picture
 bool hd_ground_has(int tile);                  // false: the game's own picture stays (pads)
 void hd_src_find_trees(const std::function<void(float, float, float)>& found); // all of a new map's, with the size below

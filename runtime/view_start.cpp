@@ -1,5 +1,5 @@
-// view_start.cpp - the rewrite, family OURS_VIEW: the views and cameras before a battle, each camera as its player has chosen
-// it, and how far a player has turned one away from the unit (camera::LOOKS_ABOUT).
+// view_start.cpp - the rewrite, family OURS_VIEW: the views and cameras before a battle, how each player gets theirs as it
+// begins, each camera as its player has chosen it, and how far a player has turned one away from the unit (camera::LOOKS_ABOUT).
 #include "teams.h"
 #include "view_camera.h"
 
@@ -16,24 +16,92 @@ const u32 ROUTINE_SET_PANEL_KIND = ra(0x80093D98u);   // (a panel, what it shows
 const u32 ROUTINE_CLEAR_TEAM_PANEL = ra(0x8007B910u); // (the panel of another kind)
 const u32 ROUTINE_SQUARE_ROOT = ra(0x80023180u);  // (a number)
 
+const u32 ROUTINE_FILL_TEAM_PANEL = ra(0x8007B93Cu);  // (it, its view, 0)
+constexpr u32 PANEL_KINDS[view::PANEL_COUNT] = {1, 0, 3, 4};
+
 void clear_view(CPU* c, u32 a_view) {
-    constexpr u32 KINDS[view::PANEL_COUNT] = {1, 0, 3, 4};
     for (u32 i = 0; i < view::PANEL_COUNT; i++) {
         const u32 panel = a_view + view::PANELS + i * view::PANEL_BYTES;
         shots::call_game(c, ROUTINE_CLEAR_PANEL, panel);
-        shots::call_game(c, ROUTINE_SET_PANEL_KIND, panel, KINDS[i]);
+        shots::call_game(c, ROUTINE_SET_PANEL_KIND, panel, PANEL_KINDS[i]);
     }
     shots::call_game(c, ROUTINE_CLEAR_TEAM_PANEL, a_view + view::TEAM_PANEL);
     view::unit.set(a_view, 0);
     view::camera.set(a_view, 0);
-    view::place.set(a_view, 0);
+    view::picture.set(a_view, 0);
     view::word.set(a_view, 0);
     view::word_steps.set(a_view, 0);
     view::word_picture.set(a_view, 0);
     view::second_word_picture.set(a_view, 0);
 }
 
+// ---------------------------------------------------------------- the parts of the screen, one for each view
+const u32 PARTS_TAKEN = ra(0x800C05D0u);          // u8: how many of them have a view
+u32 part_count() { return view_count() + 1; }     // the last is never taken
+u32 part_at(u32 number) { return (g_six ? 0x8000AF00u : ra(0x800C051Cu)) + number * view_picture::SIZE; }
+
+const u32 VIEWS_TAKEN = ra(0x800BD148u);          // u16: how many views have a player
+const u32 ROUTINE_SHARE_OUT = ra(0x800AD180u);    // (a part of the screen, 1 as the match is set up, which view's it is)
+const u32 ROUTINE_STEP_VIEW = ra(0x800A5898u), ROUTINE_DRAW_VIEW = ra(0x800A59B8u);
+const u32 ROUTINE_BUTTONS = ra(0x800436E8u);      // (a player) -> view::buttons, as chosen in the options
+
+// The camera is over the middle of the map, as long as there is no unit to follow, and each looks another way
+void begin_camera(u32 one, u32 number) {
+    constexpr s16 A_QUARTER = 1024;
+    shots::write_vector(one + camera::POSITION, {0, 0, 0});
+    camera::angles_by_words.set(one, 0, 0);
+    camera::angles_by_words.set(one, 1, 0);
+    camera::angles.set(one, 1, (s16)(number * A_QUARTER));
+    set_mode(one, camera::FROM_AFAR);
+}
+
 } // namespace
+
+// ENG 800ACCC4 (): no part of the screen has a view
+void clear_parts_of_screen(CPU*) {
+    mem_write8(PARTS_TAKEN, 0);
+    for (u32 at = part_at(0); at < part_at(part_count()); at += 4) mem_write32(at, 0);
+}
+
+// ENG 800ACCF8 () -> the next part of the screen that has no view yet
+u32 take_part_of_screen(CPU*) {
+    const u32 taken = mem_read8(PARTS_TAKEN);
+    mem_write8(PARTS_TAKEN, (u8)(taken + 1));
+    return part_at(taken);
+}
+
+// ENG 8009F62C (): no view has a player yet. The original meant to make every view ready here, but its loop never goes on to the
+// next: it does the first over and over, which is left with the number of the last. give_views then makes ready each that plays
+void begin_first_view(CPU* c) {
+    const u32 first = view_at(0);
+    view::player.set(first, (u16)(view_count() - 1));
+    for (u32 i = 0; i < view::PANEL_COUNT; i++)
+        shots::call_game(c, ROUTINE_SET_PANEL_KIND, first + view::PANELS + i * view::PANEL_BYTES, PANEL_KINDS[i]);
+    shots::call_game(c, ROUTINE_FILL_TEAM_PANEL, first + view::TEAM_PANEL, first, 0);
+    mem_write16(VIEWS_TAKEN, 0);
+}
+
+// Each team that has a part of the screen gets it, with a view and a camera
+void give_views(CPU* c) {
+    for (u32 number = 0; number < setup::views(MATCH_SETUP); number++) {
+        const u32 link = view_link_at(number), part = take_part_of_screen(c), its_camera = take_camera(c);
+        const u32 taken = mem_read16(VIEWS_TAKEN), one = view_at(taken);
+        mem_write16(VIEWS_TAKEN, (u16)(taken + 1));
+        view_link::picture.set(link, part);
+        view_link::camera.set(link, its_camera);
+        view_link::view.set(link, one);
+
+        clear_view(c, one);
+        view::player.set(one, (u16)number);
+        shots::call_game(c, ROUTINE_SHARE_OUT, part, 1, number);
+        view_picture::step.set(part, ROUTINE_STEP_VIEW);
+        view_picture::draw.set(part, ROUTINE_DRAW_VIEW);
+        begin_camera(its_camera, number);
+        view::camera.set(one, its_camera);
+        view::picture.set(one, part);
+        if (number < setup::players(MATCH_SETUP)) view::buttons.set(one, shots::call_game(c, ROUTINE_BUTTONS, number));
+    }
+}
 
 // ENG 800A0C18 (), as the game's code comes into memory
 void clear_views(CPU* c) {

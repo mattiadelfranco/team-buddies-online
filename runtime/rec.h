@@ -367,6 +367,7 @@ REC_API void unit_forget(CPU* c);
 REC_API void unit_end_common(CPU* c);
 REC_API u32 unit_lift_crate(CPU* c);
 REC_API u32 unit_put_down(CPU* c);
+REC_API void unit_place_to_put_down(CPU* c);   // unit_carry.cpp
 REC_API u32 unit_open_crate(CPU* c);
 REC_API u32 unit_strike_in_turn(CPU* c);
 REC_API void unit_hold_up(CPU* c);
@@ -876,7 +877,7 @@ REC_API bool team_open(CPU* c);
 REC_API bool team_keep_result(CPU* c);
 REC_API bool team_no_player_left(CPU* c);
 
-// OURS_START: how a battle begins, without the game's menus (online_menu.cpp), and the loop that plays it until it is left
+// OURS_START: how a battle begins, without the game's menus (battle_start.cpp), and the loop that plays it until it is left
 // (match_turn.cpp); recomp/battle_start.inc
 REC_API bool battle_start(CPU* c);
 REC_API bool match_play(CPU* c);
@@ -890,7 +891,14 @@ REC_API bool battle_chatter(CPU* c);
 REC_API bool battle_last_meeting(CPU* c);
 REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp, and the next
 REC_API void battle_hidden_toys_out(CPU* c);
-REC_API bool battle_load(CPU* c);            // battle_load.cpp
+REC_API bool battle_load(CPU* c);            // battle_load.cpp, and the next
+REC_API void battle_people(CPU* c);
+namespace battle_files {
+REC_API void read_pictures(CPU* c);          // battle_pictures.cpp
+REC_API void read_models(CPU* c);            // battle_models.cpp
+}
+REC_API void message_begin(CPU* c);          // battle_steps.cpp, and the next
+REC_API void message_step(CPU* c);
 REC_API bool battle_place_vehicles(CPU* c);  // placed_tank.cpp
 REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
@@ -1020,6 +1028,8 @@ REC_API void step_lava(CPU* c);
 REC_API void drop_gravestone(CPU* c);
 REC_API u32 matrix_of_angles(CPU* c);
 REC_API u32 matrix_of_angles_y_last(CPU* c);
+REC_API u32 matrix_of_angles_z_last(CPU* c);
+REC_API void unpack_bone(CPU* c);
 REC_API void stretch_matrix(CPU* c);
 REC_API void take_away_along(CPU* c);
 REC_API void read_level(CPU* c);
@@ -1155,6 +1165,9 @@ REC_API u32 is_on_map(CPU* c);
 REC_API u32 is_ground_between(CPU* c);
 REC_API u32 is_in_ground(CPU* c);
 REC_API void step_view(CPU* c);
+REC_API void clear_parts_of_screen(CPU* c);
+REC_API u32 take_part_of_screen(CPU* c);
+REC_API void begin_first_view(CPU* c);
 REC_API void clear_views(CPU* c);
 REC_API void set_cameras_back(CPU* c);
 REC_API u32 take_camera(CPU* c);
@@ -1893,7 +1906,7 @@ inline bool team_has_room(u32 members) { return members < (u32)g_team_max; }
 // finishes stays ordered; at 4 it ends. So with a larger limit a team of 3 or more hears 1, the size that builds most, until it
 // is full. With 4 it is the game's own number
 // ENG 8005B54C: the strength stars of the team whose buddy is hit. The game keeps those of four teams, with other things
-// after them (own: what it read there); teams 5 and 6 have theirs here (online_menu.cpp)
+// after them (own: what it read there); teams 5 and 6 have theirs here (battle_start.cpp)
 REC_API extern u8 g_more_stars[2];
 inline u32 team_stars(u32 team, u32 own) { return team < 4 ? own : team < 6 ? g_more_stars[team - 4] : 0; }
 inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 1 : 4; }
@@ -2149,7 +2162,7 @@ REC_API void big_pad_fit();
 REC_API u32 big_pad_item(u32 crate, u32 place);
 REC_API void big_pad_tiles(CPU* c, u32 pad, u32 on);
 REC_API u32 big_pad_tile(u32 tile, u32 first);
-REC_API bool big_pad_aim(CPU* c);
+REC_API bool big_pad_put_down(u32 unit, s32 ahead, u32 at);
 REC_API void big_pad_settle(u32 at, u32& rx, u32& rz);
 REC_API u32 big_pad_reach(u32 crate, u32 axis);
 REC_API bool big_pad_apart(u32 a, u32 b, u32 side);
@@ -2273,9 +2286,6 @@ REC_API void bases_online_end(CPU* c);
 // the language set for the European disc, from the recompiler's hooks (recomp/region_pal.inc: SYS): 0 English, 1 Italian, 2 Spanish,
 // whatever a story's save says; -1: the save's, or else the game's language screen (platform_common.cpp)
 REC_API int rt_language();
-// online TEAM SELECT (online_menu.cpp), from the recompiler's entry hooks: the stars, and what makes way for six panels
-REC_API bool online_no_stars();
-REC_API bool online_ts_hide(u32 ra);
 
 // ------------------------------------------------------------------ control flow
 REC_API void rt_call(CPU* c, u32 addr);                 // indirect / cross-overlay call
