@@ -23,7 +23,6 @@ HEADER = "<4sHHBBHIII3f3f"
 POINT = "<3H3bB2h"
 SHORT_CORNERS = 65536   # up to so many points, a corner is two bytes
 MOST_REPEATS = 255      # how often the picture lies side by side at most
-MAX_BYTES = 192 * 1024  # runtime/weapon_set.cpp
 DIMMEST = 158           # how light a face turned away from the light is, of 255: as the port's own weapons
 SMOOTH_UNDER = 40       # degrees
 
@@ -143,8 +142,8 @@ def main(argv):
         png = picture_only(f.read())
     triangles = laid(with_normals(read_obj(model)), hd_arm_obj.box_of(mesh, options["--dat"]), hd_arm_obj.axes_of(options["--axes"]), float(options["--scale"]))
     made = record(triangles, png, outline)
-    if len(made) > MAX_BYTES:
-        raise ValueError("the model is %d bytes, %d of them its picture, more than the %d a set takes" % (len(made), len(png), MAX_BYTES))
+    if len(made) > hd_arm_obj.MAX_BYTES:
+        raise ValueError("the model is %d bytes, %d of them its picture, more than the %d a set takes" % (len(made), len(png), hd_arm_obj.MAX_BYTES))
     print(json.dumps({"%08X" % mesh: base64.b64encode(made).decode()}))
     return 0
 

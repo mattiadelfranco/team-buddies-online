@@ -218,9 +218,9 @@ static Patch k_patches[] = {
     {"ENG", 0x800753F8u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
     // the PND's placed vehicles: one that follows the toys is marked in the game's list, one the level names is put there (placed_tank.cpp)
     {"ENG", 0x800A83B0u, nullptr, "placed_vehicle(mem_read16(c->r[18] - 2u), c->r[5] + 6u, c->r[2]);"},
-    // and one more than the 18 vehicles and turrets a battle has room for is left out: the game set it up at address 0
+    // and one more than the vehicles and turrets a battle has room for (18, or 64: battle_lists.cpp) is left out: the game set it up at address 0
     // (GAME 800F2768 gives 0 when all are taken). The loader takes the 0 for a vehicle that is not there, but on map 30
-    {"GAME", 0x800F244Cu, nullptr, "if (mem_read32(0x80119804u) >= 18u) c->r[2] = 0u;"},
+    {"GAME", 0x800F244Cu, nullptr, "if (vehicles_full()) c->r[2] = 0u;"},
     {"ENG", 0x800A8920u, "mem_write16(", "if (c->r[7]) mem_write16("},
     // a hidden crate's toy, by its record (s1) in the PLD's block 8: a custom level's own (hidden_toys.cpp)
     {"ENG", 0x800716E4u, nullptr, "c->r[16] = hidden_toy_place(c->r[17], c->r[16]);"},
@@ -437,6 +437,7 @@ static Patch k_patches[] = {
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
+#include "shots.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
     // over things (hd_over.cpp)
     {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
@@ -557,7 +558,7 @@ static Hook k_call_hooks[] = {
     {"ENG", 0x800A7F7Cu, "six_more_land(c);"},
     // the battle's toys are known, the vehicles' models not loaded yet: the placed tanks that follow the toys, the
     // toys a custom level has in its hidden crates
-    {"ENG", 0x800A4858u, "placed_tanks(); hidden_toys(); big_pad_fit();"},
+    {"ENG", 0x800A4858u, "placed_tanks(); hidden_toys(); weapon_set_battle_toys(); big_pad_fit();"},
     // the mouse aims (battle_mouse.cpp): a view's camera is set; a player's unit has read its pad; it has
     // moved and its pose is next; the target found for it
     {"ENG", 0x800A5A60u, "mouse_aim_view(c->r[19]);"},

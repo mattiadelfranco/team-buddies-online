@@ -165,8 +165,12 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 50: with the extended limits the map has room for 200 crates instead of 45, and the CPU is faster while the battle runs
 // 51: the players' Buddy packs go round in the waiting room (Ready .look, .look_bytes and .looks, Lobby .look and .look_bytes): each
 //     player's team shows in that player's looks. They change nothing that is computed: START waits for them LOOK_WAIT at most
-// 52: a weapon set gives a weapon a model with a picture on it ("hd_textured"), which a machine before that refuses
-const u16 PROTO = 52; // 4: the frames of a load take no input (netplay_sync);
+// 52: a shot of a weapon set is drawn as another shot's model ("model_like"), and the battle loads the folder of a
+//     weapon of the game's that has it; a set's weapons.json is up to 1 MB, a drawing of it 192 KB
+// 53: with the extended limits a battle has room for 64 vehicles, 128 guns on them, 256 shots, 192 things on the ground, 512
+//     effects and 200 small ones (battle_lists.cpp)
+// 54: a weapon set gives a weapon a model with a picture on it ("hd_textured"), which a machine before that refuses
+const u16 PROTO = 54; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

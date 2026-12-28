@@ -86,12 +86,44 @@ REC_API bool unit_pools_full(u32 type);   // ENG 8006D3C8: no place for one more
 // proof that a family leaves the memory the game's own leaves.
 // tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
 // how to draw their cases in its *_test.cpp (routine_test.h).
+// The game copies places and directions with two bytes nobody filled, so that what an earlier routine left on the stack
+// ends up in its records, and ours leaves something else there. Where that is all that differs, prove it with a game
+// built with RECOMP_FLAGS=--clear-frames: every routine's place on the stack is then zeros when it starts.
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
+
+// Another form of the hook: "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;". It runs `mine` in the place of the
+// game's routine at that address when the family is on; `mine` gives back what the routine leaves in v0, or nothing.
+// With it each call a battle makes can be compared with the game's own (ours_check.cpp, TB_OURS_CHECK).
+REC_API void ours_run_checked(CPU* c, u32 routine, u32 (*mine)(CPU*));
+REC_API void ours_run_checked(CPU* c, u32 routine, void (*mine)(CPU*));
+template <class Result> static inline bool ours_run(CPU* c, u32 family, u32 routine, Result (*mine)(CPU*)) {
+    if (!ours(family)) return false;
+    ours_run_checked(c, routine, mine);
+    return true;
+}
+
+// OURS_SHOTS (recomp/shots.inc, runtime/shots_*.cpp): what flies out of a weapon
+namespace shots {
+REC_API u32 damage(CPU* c);
+REC_API u32 grow_when_clear(CPU* c);
+REC_API u32 square_to_both(CPU* c);
+REC_API void gain_speed(CPU* c);
+REC_API void lose_speed(CPU* c);
+REC_API void direction(CPU* c);
+REC_API void follow_velocity(CPU* c);
+REC_API void slow_by_drag(CPU* c);
+REC_API void stop(CPU* c);
+REC_API void angles_to_look_along(CPU* c);
+REC_API void bend_path(CPU* c);
+REC_API void send_off(CPU* c);
+REC_API void add_push(CPU* c);
+}
+
 // crates: what the crates do (crates.h, recomp/crates.inc)
 REC_API void crate_order_box(CPU* c);
 REC_API void crate_zone_nearest(CPU* c);
@@ -109,7 +141,8 @@ REC_API void crate_squares_taken(CPU* c);
 REC_API void crate_zone_open(CPU* c);
 REC_API void crate_toy(CPU* c);
 REC_API void crate_toy_place(CPU* c);
-// units: how a unit on foot moves (units.cpp, recomp/units.inc)
+
+// units: how a unit on foot moves (units.cpp, unit_step.cpp, unit_list.cpp, recomp/units.inc)
 REC_API bool unit_carries(CPU* c);
 REC_API bool unit_top_speed(CPU* c);
 REC_API bool unit_footing_on_ground(CPU* c);
@@ -120,6 +153,32 @@ REC_API bool unit_swing_kept(CPU* c);
 REC_API bool unit_type_push(CPU* c);
 REC_API bool unit_steer(CPU* c);
 REC_API bool unit_sidestep(CPU* c);
+REC_API bool unit_step(CPU* c);
+REC_API bool units_first(CPU* c);
+REC_API bool units_next(CPU* c);
+REC_API bool units_round(CPU* c);
+
+// A place for each family that has no routine yet, so that two families never add theirs at the same line: put the
+// declarations under your family's two lines and keep the blank line after them.
+
+// OURS_AI: how the computer's Buddies think and what they are told to do (recomp/ai.inc, runtime/ai_*.cpp)
+// its routines:
+
+// OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
+// its routines:
+
+// OURS_VEHICLES: what a vehicle does, driven or empty
+// its routines:
+
+// OURS_TEAMS: a team's members, score and what the screen says of them
+// its routines:
+
+// OURS_PHYSICS: what moves and hits what, and how it bounces
+// its routines:
+
+// OURS_RULES: the step of a battle's rules and who has won
+// its routines:
+
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 
@@ -183,6 +242,11 @@ static inline void mem_write32(u32 a, u32 v) {
     }
     if ((p & 0xFFFFFC00) == 0x1F800000) { memcpy(g_scratch + (p & 0x3FC), &v, 4); return; }
     io_write32(a, v);
+}
+
+// recomp --clear-frames (recomp.cpp): a routine has just taken its place on the stack
+static inline void clear_frame(CPU* c, u32 bytes) {
+    for (u32 at = 0; at < bytes; at += 4) mem_write32(c->r[29] + at, 0);
 }
 
 // ------------------------------------------------------------------ instruction helpers
@@ -414,6 +478,27 @@ REC_API u32 crate_places();    // GAME 800E449C: how many crates this battle can
 REC_API u32 crates_at();       // where they are, 240 bytes each
 REC_API u32 crates_most();     // how many places there are
 REC_API u32 crates_dropped_most();   // with so many on the map none drops from the sky, 40 in the game
+// The other things of a battle, for the extended limits alone. X_places: how many a battle that starts gets; X_most: how many
+// this one has. The game takes the memory of the vehicles, their guns, the shots and the effects by those numbers; the
+// things on the ground and the small effects have a fixed address, and more of them are in PORT_RAM.
+const u32 ITEM_UNITS = PORT_RAM + 0xA2000, ITEM_COUNT = 192;
+const u32 SMALL_EFFECTS = PORT_RAM + 0xAC000, SMALL_EFFECT_COUNT = 200;
+REC_API u32 vehicle_places();        // 18 or 64
+REC_API u32 vehicles_most();
+REC_API bool vehicles_full();        // GAME 800F23F4, a vehicle is about to be made: there is no room for it and its guns
+REC_API u32 gun_places();            // the guns mounted on them, two on each at most: 28 or 128
+REC_API u32 guns_most();
+REC_API u32 shot_places();           // whatever flies or lies to explode: 70 or 256
+REC_API u32 shots_most();
+REC_API u32 item_places();           // weapons, hearts and the like that lie on the ground: 48 or ITEM_COUNT
+REC_API u32 items_most();
+REC_API u32 items_at();
+REC_API u32 effect_places();         // smoke, sparks, flashes: 120 or 512
+REC_API u32 effects_most();
+REC_API u32 small_effect_places();   // 50 or SMALL_EFFECT_COUNT
+REC_API u32 small_effects_most();
+REC_API u32 small_effects_at();
+REC_API u32 picture_bytes(u32 game_bytes); // the memory for one picture's drawing commands
 REC_API u32 unit_return_places();
 REC_API u32 unit_returns_at();
 REC_API void link_places();    // ENG 80074BC4: the game has just laid out its own
@@ -637,6 +722,7 @@ REC_API u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT
 REC_API void maps_table();         // MNU 800CC0E4: the map table loaded; the copy with the custom levels' battles
 // a weapon's or a shot's record with a weapon set's numbers (weapon_set.cpp): the game reads one at a time
 const u32 WEAPON_SET_RECORD = PORT_RAM + 0x38000;
+REC_API void weapon_set_battle_toys();     // ENG 800A4858, after hidden_toys
 REC_API void weapon_set_weapon(CPU* c);   // GAME 801044B4
 REC_API void weapon_set_weapon_end(CPU* c);   // and its end
 REC_API void weapon_set_shot(CPU* c);     // GAME 80107588

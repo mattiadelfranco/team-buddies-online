@@ -702,6 +702,15 @@ static bool bind_files(const std::vector<u8>& bind, std::vector<std::pair<std::s
     return true;
 }
 
+// A file of the disc's bundle of the game's tables (WEAPONS.BIN, TOYS.BIN, ...) as the disc has it; empty: none
+std::vector<u8> cd_config_file(const std::string& name) {
+    std::vector<u8> bind;
+    std::vector<std::pair<std::string, std::vector<u8>>> files;
+    if (!config_entry() || !dat_entry(s_config_entry, bind) || !bind_files(bind, files)) return {};
+    for (auto& f : files) if (f.first == name) return std::move(f.second);
+    return {};
+}
+
 // For the launcher (launcher_link.cpp), what the crates make: "TBTOYS 1 a,b,..|..;0:n;1:n;..;48:a,b,.." is the 25 choices
 // of the TOYS row (each pile's toy from normal crates, then the one from mega ones), then each map's own: one of those
 // choices, or a custom level's recipes; "TBNAMES 1 " the 180 toys, in English: the class (0 power-up, 1 vehicle,

@@ -50,15 +50,26 @@ namespace unit {
 inline constexpr u32 SIZE = 932;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its type
 inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
+inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
 inline constexpr Field<s16> facing{18};           // the angle it looks at
 inline constexpr Field<s16> facing_wanted{22};    // the angle it is turning to, a step at a time; aiming sets both at once
-inline constexpr Field<s16> speed_x{52};          // the speed of its own legs and of its jump
+inline constexpr Field<s16> speed_x{52};          // its speed: in a step it goes a 64th of this
 inline constexpr Field<s16> speed_y{54};
 inline constexpr Field<s16> speed_z{56};
 inline constexpr Field<u16> walk_angle{62};       // the angle it walks at: while it aims, not the one it looks at
-inline constexpr Field<u32> body_flags{80};       // how it stands: IN_AIR, JUMPED, ON_THING (on a crate or a vehicle)
-inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04, ON_THING = 0x40;
+inline constexpr Field<s16> pace{68};             // how fast it really went along walk_angle in its last step
+inline constexpr Field<u16> list_place{74};       // its place in the game's list of units
+inline constexpr Field<u32> body_flags{80};       // how it stands and moves:
+inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04;
+inline constexpr u32 ON_THING = 0x40;             // on a crate or a vehicle
+inline constexpr u32 MOVED = 0x80;                // its last step took it somewhere
+inline constexpr u32 SPUN = 0x200;                // stunned, it turns round by itself
+inline constexpr u32 IN_ICE = 0x400;              // frozen in a block of ice
+inline constexpr u32 KNOCKED_OFF = 0x800;         // a blow threw it off its feet
+inline constexpr u32 PLANTED = 0x20000;           // kept on its spot
+inline constexpr u32 LAUNCHED = 0x40000;          // on its way back from a place it cannot be in; its legs do nothing
+inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure::bones)
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<s16> life{176};            // how much it has when unhurt
 inline constexpr Field<s16> hurt{178};            // how much of that it has lost
@@ -69,7 +80,12 @@ inline constexpr u32 KEEP_PUSH = 0x04;
 inline constexpr Field<s16> facing_sine{256};     // of its facing, 4096 = 1
 inline constexpr Field<s16> facing_cosine{258};
 inline constexpr Field<u32> state_flags{264};     // SLIDING: on a slope too steep to stand on; GONE: dead or dying, the game passes over it
-inline constexpr u32 SLIDING = 0x80, GONE = 0x300, QUICK = 0x08000000; // QUICK: a quarter faster
+inline constexpr u32 SLIDING = 0x80, GONE = 0x300;
+inline constexpr u32 DYING = 0x100, REMOVED = 0x200; // the two of GONE: it plays its end; its place in the list is to be freed
+inline constexpr u32 CAUGHT = 0x2000;             // another unit holds it up
+inline constexpr u32 STUNNED = 0x04000000;        // too many blows
+inline constexpr u32 QUICK = 0x08000000;          // a quarter faster
+inline constexpr u32 STEPLESS = 0x10000000;       // takes no step of its own; nothing in the battle's code sets it
 inline constexpr Field<u16> thrown_x{276};        // a speed given from outside, added to its own at its next step
 inline constexpr Field<u16> thrown_y{278};
 inline constexpr Field<u16> thrown_z{280};
@@ -92,9 +108,14 @@ inline constexpr Field<u16> grip{672};            // how that ground takes it: h
 inline constexpr Field<u16> push_share{674};      // and how much is left of its push, of its brakes
 inline constexpr Field<u16> brake_share{676};     // and of its top speed, of 4096
 inline constexpr Field<u16> top_share{678};
-inline constexpr Field<s16> slope_x{688};         // the ground's normal under it, pointing down
+inline constexpr Field<s16> slope_x{688};         // the ground's normal under it, away from the ground
 inline constexpr Field<s16> slope_y{690};
 inline constexpr Field<s16> slope_z{692};
+inline constexpr Field<s16> frame{708};           // the frame of its animation that is shown
+inline constexpr Fields<u32> busy{736, 2};        // what it is in the middle of, a bit each: 0 nothing, IDLING one of its idle moves
+inline constexpr u32 IDLING = 0x10;
+inline constexpr Field<u32> clip{752};            // -> the move it makes now (clip), 0 none
+inline constexpr Field<u32> walk{760};            // -> the steps it walks with (gait), 0 it does not walk
 inline constexpr Field<u32> control{768};         // who steers it: BY_PLAYER or BY_COMPUTER
 inline constexpr u32 BY_PLAYER = 1, BY_COMPUTER = 2;
 inline constexpr Field<u32> grabbed{776};         // -> the unit it has caught and holds up, 0 none
@@ -102,16 +123,40 @@ inline constexpr Field<u32> team{792};            // -> its team
 inline constexpr Field<u32> vehicle{808};         // -> the vehicle it is in, 0 on foot
 inline constexpr Field<s16> powerup{820};         // the power-up it has, as its toy's number
 inline constexpr Field<u16> powerup_ticks{822};   // how long that power-up still lasts, in steps of the rules
+inline constexpr Field<u32> struck_by{856};       // -> the team of the last that hit it, for the count of who killed whom
 }
 
 // ------------------------------------------------------------------ a type of unit
 // A row of the disc's BUDDIES.BIN, as the game keeps it: the numbers every unit of that type has.
+// what a unit's picture is drawn from: a matrix for each of its bones
+namespace figure {
+inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
+}
+namespace bone {
+inline constexpr u32 SIZE = 32;
+inline constexpr Fields<s16> turn{0, 9};          // 3 x 3, 4096 = 1
+inline constexpr Fields<s32> place{20, 3};        // in the unit's own axes
+}
+// a move of a unit: the frames it goes through (ENG 80095D64 sets it up)
+namespace clip {
+inline constexpr Field<s16> first{2};             // frame
+inline constexpr Field<s16> last{4};
+inline constexpr Field<u16> flags{8};             // what kind of move it is, a bit each
+inline constexpr u16 JUMP = 0x0004, KICK = 0x0008, IDLE = 0x0010, LOOKOUT = 0x0020, VICTORY = 0x0040, ORDER = 0x0080;
+inline constexpr u16 CELEBRATE = 0x0100, BRAKE = 0x0400, DEFEAT = 0x4000;
+}
+// the steps of a unit that walks: the frames that come round again and again (ENG 80095C74 sets it up)
+namespace gait {
+inline constexpr Field<s16> first{4};             // frame
+inline constexpr Field<s16> last{6};
+}
 namespace unit_type {
 inline constexpr Field<u16> top_speed{8};         // with free hands
 inline constexpr Field<u16> top_speed_carrying{12}; // with a crate or a caught unit
 inline constexpr Field<u16> top_speed_heavy{16};  // with a heavy crate
 inline constexpr Field<s16> jump{20};             // how hard it jumps
 inline constexpr Field<u16> push{24};             // how fast it gathers speed
+inline constexpr Field<u16> brake{26};            // how fast it loses it
 inline constexpr Field<u16> turn{28};             // the most it turns in a step
 inline constexpr Field<u16> swing_kept{30};       // how much of a swing up and down is left a step later, of 4096
 }
@@ -197,6 +242,43 @@ inline constexpr Field<s16> depth{190};
 inline constexpr Fields<u32> places{192, SQUARES};   // -> the crate in each, 0 none: x + SIDE * z + LAYER * height
 inline constexpr Field<u32> off{308};             // not 0: nothing can be stacked on it now
 inline constexpr Field<u32> base_thing{312};      // -> what stands at the team's base and has the base's life
+}
+
+// ------------------------------------------------------------------ a shot
+// What a weapon sends out, from when it is fired until it hits: a bullet, a rocket, a grenade, the puddle it leaves.
+// A direction or a share of something is a whole number, 4096 standing for one; y grows downward.
+namespace shot {
+inline constexpr u32 SIZE = 236, PLACES = 70;
+inline constexpr Fields<s16> place{8, 3};         // x, y, z
+inline constexpr Fields<s16> velocity{52, 3};     // how far it goes in a step
+inline constexpr Fields<s16> heading{60, 3};      // the direction it goes in
+inline constexpr Field<s16> speed{68};            // the length of its velocity
+inline constexpr Field<u32> body_flags{80};       // FALLS: gravity pulls it
+inline constexpr u32 FALLS = 4;
+inline constexpr Field<u32> reach_squared{152};   // the sphere it hits with: its radius times itself
+inline constexpr Field<u16> reach{156};           // and its radius
+inline constexpr Field<u32> type{184};            // -> its type
+inline constexpr Field<s32> fuse{188};            // steps before it goes off, for one with HAS_FUSE
+inline constexpr Field<s16> small_steps{192};     // steps it still flies with a small sphere, not to hit who fired it
+inline constexpr Field<u16> thrust{196};          // not 0 while it may still gain speed
+inline constexpr Field<s32> drag{204};            // share of its velocity the air takes in a step
+inline constexpr Field<u32> state{208};           // HAS_FUSE, UPGRADED (fired by a weapon that was upgraded)
+inline constexpr u32 HAS_FUSE = 4, UPGRADED = 16;
+}
+
+// ------------------------------------------------------------------ a type of shot
+// What the battle makes from a row of the disc's PROJECTILES.BIN; every shot of the type points at it.
+namespace shot_type {
+inline constexpr u32 SIZE = 80;
+inline constexpr Field<u8> kind{5};               // how it behaves: RAY and those after it
+inline constexpr u32 RAY = 1, STRAIGHT = 2, FUSED = 3, SEEKER = 4;
+inline constexpr Field<u8> damage{6};
+inline constexpr Field<u16> top_speed{8};
+inline constexpr Field<u16> speed_gain{10};       // in a step
+inline constexpr Field<u16> speed_loss{16};       // in a step, for the kind that slows down by itself
+inline constexpr Field<u16> bend{18};             // the angle its path turns by in a step
+inline constexpr Field<u16> reach{22};            // the radius of what it hits, once it has its own size
+inline constexpr Field<u16> push{68};             // how hard it throws what it hits
 }
 
 // ------------------------------------------------------------------ a list of places
