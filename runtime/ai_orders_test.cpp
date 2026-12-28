@@ -186,7 +186,7 @@ void prepare_to_walk(RoutineCase& test, bool at_work) {
         test.set32(its_point + 4, position::second_half(point));
     }
     if (unit::in_hand(buddy)) any_distances_of_weapon(test, unit::in_hand(buddy));
-    test.left_in_s3(test.pick({0u, 0x80000000u}));
+    test.left_in_s3(NOT_IN_A_VOTE);
 }
 
 void goal_to_walk(RoutineCase& test) { prepare_to_walk(test, false); }

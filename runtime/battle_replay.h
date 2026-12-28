@@ -11,6 +11,7 @@
 #pragma once
 #include "match_turn.h"
 #include "rollback.h"
+#include "sound_steps.h"
 #include <vector>
 
 class BattleReplay {
@@ -21,10 +22,15 @@ public:
     void put_back(u32 step);                    // the battle as it was before that step
     void play_again(CPU* c, const GamePads& pads);
 
+    // Around all that: before the battle is put back, and once it stands again where it stood
+    void remember_sounds() { heard_ = sounds_heard(); }
+    u32 put_sounds_right(CPU* c);               // -> how many had to change
+
 private:
     static const u32 PLACES = ROLLBACK_MOST_STEPS + 1;
     struct Kept { bool used = false; u32 step = 0; std::vector<u8> bytes; };
     Kept kept_[PLACES];                         // by step % PLACES
+    HeardSounds heard_ = {};
 };
 
 // online_view.cpp, view_match_step, before anything looks at the battle. Test harness: TB_ROLLBACK_TEST=n goes back n steps

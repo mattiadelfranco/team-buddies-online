@@ -164,13 +164,11 @@ bool own_base_between(CPU* c, u32 buddy, u32 enemy) {
 // GAME 800CDF60: whether a mind's unit could hit its enemy from where it stands: 1 yes, 0 no, -1 it is too near for
 // its weapon. `sixteenths` of its reach count, 0 all of it.
 //
-// The game asks the last only when one of the processor's registers, s3, is 0. It means the unit's vehicle, but it
-// reads that only for a unit with empty hands; for the others the register has what the routines before this one left
-// in it: 0 in a vote that so far the first way out wins, else mostly not 0. Kept as it is: those of our routines that
-// lead here leave there what the game's do (LeftForAim, ai.h).
-u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths) {
+// The register the game looks at before the last (TooNear, ai.h) is s3. It means the unit's vehicle, but it reads that only
+// for a unit with empty hands; for the others s3 has what the routines before this one left there: in a vote the number of
+// the way out that is the best so far, and else an address.
+u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths, TooNear too_near) {
     const u32 YES = 1, NO = 0, TOO_NEAR = ~0u;
-    const u32 S3 = 19;
     const u32 buddy = mind::unit(of_mind);
     const u32 enemy = mind::enemy(of_mind);
     const u32 from = hits_from(buddy, enemy);
@@ -183,7 +181,7 @@ u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths) {
     if (reach * reach < distance) return NO;
 
     const u32 held = unit::in_hand(buddy);
-    if (held && c->r[S3] == 0) {
+    if (held && too_near == TooNear::ASKED) {
         const u32 A_LITTLE_MORE = 64 * 64;
         const u32 least = call(c, routine::LEAST_DISTANCE, held);
         if (distance < least * least + A_LITTLE_MORE) return TOO_NEAR;
@@ -208,5 +206,6 @@ u32 ai_hits_from(CPU* c) {
 u32 ai_can_hit(CPU* c) {
     const u32 of_mind = c->r[4];
     const u32 sixteenths = c->r[5];
-    return can_hit(c, of_mind, sixteenths);
+    const u32 s3 = c->r[19];
+    return can_hit(c, of_mind, sixteenths, s3 == 0 ? TooNear::ASKED : TooNear::IGNORED);
 }

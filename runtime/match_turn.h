@@ -1,6 +1,9 @@
 // match_turn.h - a turn of the match (match_turn.cpp), for those who play one again.
 #pragma once
 #include "rec.h"
+#include "region.h"
+
+const u32 INSIDE_THE_TURN = ra(0x800A5244u);         // a return address of the turn's own calls (teams.h, InsideTheStep)
 
 // The pads as the game has them once it has read them: ten rows of 16 bytes (the buttons held at +0, those newly pressed at
 // +2, the left stick at +14 and +15).

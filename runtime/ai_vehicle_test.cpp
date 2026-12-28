@@ -340,6 +340,17 @@ void goal_that_looks(RoutineCase& test) {
     set_number(test, who.of_goal, k_looks);
 }
 
+// The point of a mind stands for the way
+void any_way(RoutineCase& test) {
+    const u32 one = any_goal(test);
+    if (test.skipped()) return;
+    const s32 longest = test.pick({0, 5, 300, 32767});
+    const u32 way = goal::mind(one) + mind::POINT;
+    for (const Field<s16>& part : {position::x, position::y, position::z})
+        set(test, part, way, (u32)test.random_between(-longest, longest));
+    test.argument(0, way);
+}
+
 // ------------------------------------------------------------------ it flies
 void goal_that_may_fly(RoutineCase& test) { driver_with(test, k_flights, false); }
 
@@ -468,6 +479,7 @@ const RoutineTests tests(OURS_AI, {
     {"vehicle_turn_act", ra(0x800DC8BCu), ANSWERS, goal_that_looks},
     {"vehicle_turn_is_done", ra(0x800DCCE4u), ANSWERS, goal_that_looks},
     {"vehicle_turn_is_possible", ra(0x800DCBF8u), ANSWERS, goal_that_may_look},
+    {"make_whole", ra(0x8007B834u), NO_ANSWER, any_way},
     {"fly_begin", ra(0x800DD730u), NO_ANSWER, goal_to_begin},
     {"fly_make_to_place", ra(0x800DE400u), ANSWERS, memory_order_mind_and_place},
     {"fly_destroy", ra(0x800DD5E0u), NO_ANSWER, goal_to_let_go},
