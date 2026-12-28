@@ -54,6 +54,8 @@
   while two or more others play on. In a room made through the match server, with a battle picked in the launcher.
 
 ### Changed
+- **Offline Battle** opens at once: the page shows the battles without the game waiting unseen behind it, and *Start battle* opens
+  the game straight on the one you picked. *Set up battle* is gone: the choices are there as soon as you open the page.
 - **HD graphics know how far away things are**: what is nearer hides what is behind it, also when the game draws them the other way
   round (a hand over a boot, a laser behind a machine). It takes some more memory on the graphics card.
 - **Discord status**: it says *Team Buddies Online*, starts when the launcher opens and tells an online room, Offline Battle and Story

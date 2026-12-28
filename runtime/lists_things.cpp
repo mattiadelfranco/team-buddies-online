@@ -29,13 +29,13 @@ void stand_straight(u32 one) {
 }
 
 void at_rest(u32 one) {
-    for (const u32 three_numbers : {thing::POSITION, thing::ANGLES, thing::LAST_PLACE, thing::SPEED, thing::HEADINGS})
+    for (const u32 three_numbers : {thing::POSITION, thing::ANGLES, thing::LAST_PLACE, thing::speed.offset, thing::HEADINGS})
         clear_words(one + three_numbers, PLACE_BYTES);
     stand_straight(one);
     thing::pace.set(one, 0);
     thing::own_colour.set(one, 0);
     thing::colour.set(one, 0);
-    thing::byte_76.set(one, 0);
+    thing::flash_steps.set(one, 0);
     thing::flash.set(one, 0);
     thing::life.set(one, USUAL_LIFE);
     thing::hurt.set(one, 0);
@@ -69,7 +69,7 @@ u32 thing_begin(CPU* c) {
         join_anew(one);
     }
     body::thing.set(one + thing::BODY, one);
-    thing::word_172.set(one, 0);
+    thing::burnt.set(one, 0);
     thing::warmth.set(one, (s32)(mem_read32(TEMPERATURE) * PARTS_OF_DEGREE));
     return one;
 }
