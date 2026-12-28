@@ -84,6 +84,23 @@ u32 new_weapon(CPU* c, u32 the_vehicle, u32 number);     // one more in the batt
 void end_as(CPU* c, u32 its_routines, u32 routine);
 void play_engine(CPU* c, u32 the_vehicle, s32 effort);   // its engine is heard working so hard, of 4096 (vehicles_step.cpp)
 
+// ---- what the engine or the brake does to the wheels, from what the driver asks for and how fast it goes (vehicles_drive.cpp)
+constexpr u32 SPEED_SHIFT = 6;                   // a speed is in 64ths of what the types say
+inline s32 whole_speed(u32 the_vehicle) { return vehicle::driving_speed(the_vehicle) >> SPEED_SHIFT; }
+s32 drive_with_no_wish(u32 the_vehicle, u32 type);   // it slows down
+s32 drive_back(u32 the_vehicle, u32 type);       // it brakes, then goes backwards
+void set_drive(u32 the_vehicle, s32 left, s32 right);    // of the first four wheels
+s32 chord_of(CPU* c, s32 angle);                 // how far apart, of 4096, the two ends of an angle are
+// How well its wheels hold when it moves aside (vehicle::grip ...)
+struct Grip { s16 holds, holds_sliding, slides_from, slides_until; };
+constexpr s16 NEVER_SLIDES = 10000;              // none goes aside so fast
+void set_grip(u32 the_vehicle, const Grip& grip);
+// An angle that goes back to 0, by so much in a step
+inline s32 nearer_to_0(s32 angle, s32 by) {
+    const s32 next = (s16)(angle > 0 ? angle - by : angle + by);
+    return angle > 0 ? (next < 0 ? 0 : next) : (next > 0 ? 0 : next);
+}
+
 // ---- directions and a vehicle's turn (vehicles_frame.cpp)
 shots::Vector to_length_one(CPU* c, u32 the_vehicle, const shots::Vector& v);    // a direction, 4096 long
 void set_axes(u32 the_vehicle, const shots::Vector& across, const shots::Vector& down, const shots::Vector& ahead);
@@ -93,10 +110,41 @@ inline s32 within_16_bits(s64 number) { return (s32)std::clamp<s64>(number, -327
 // keeps what is too long at the most that fits; for shots it does not (shots::square)
 shots::Vector square_to_both(const shots::Vector& a, const shots::Vector& b);
 
+// What its first wheels, all but the last in its middle, have of a turn around some axes through that middle is taken from them
+void take_turning(CPU* c, u32 the_vehicle, std::initializer_list<shots::Vector> axes);
 void effect_over(CPU* c, u32 which, u32 place);  // dust and the like, a little over a place
 // how far its wheels may go on the map
 struct Edges { s32 least_x, most_x, least_z, most_z; };
 Edges edges_for_wheels();
+
+// ---- the legs of a walker and of the boss (vehicles_legs.cpp): a move at a time, and one over it for the leg that kicks
+// how a move goes on: through its frames or back through them, and at the end over again or to standing still
+enum Direction : u32 { BACKWARDS = 0, FORWARDS = 1 };
+enum AtTheEnd : u32 { STANDS_AGAIN = 0, GOES_ON = 1 };
+struct Legs {                                    // where the record has what walker:: says of each
+    Fields<u32> moves;
+    Fields<u16> frame;
+    Fields<u32> goes_on, forwards;
+    Field<u16> driven_steps, faced_at_brake;
+
+    void begin(u32 the_vehicle, walker::Part part, u32 move, AtTheEnd at_the_end, Direction direction) const;
+    void step(u32 the_vehicle, walker::Part part) const;     // a frame on
+    bool is_at_end(u32 the_vehicle, walker::Part part) const;
+    void sound_of_steps(CPU* c, u32 the_vehicle) const;
+    void move_as_driven(u32 the_vehicle) const;              // as its driver's wishes have it: it gets up and walks
+    void crouch(u32 the_vehicle) const;                      // with no driver, by getting up backwards
+private:
+    void walk(u32 the_vehicle) const;
+};
+constexpr Legs LEGS_OF_WALKER{walker::moves, walker::frame, walker::goes_on, walker::forwards, walker::driven_steps, walker::faced_at_brake};
+constexpr Legs LEGS_OF_BOSS{boss::moves, boss::frame, boss::goes_on, boss::forwards, boss::driven_steps, boss::faced_at_brake};
+
+// a body that is a ball or a pillar
+inline void make_round(u32 body, u32 shape, u16 radius) {
+    body::shape.set(body, shape);
+    body::radius.set(body, radius);
+    body::radius_squared.set(body, (u32)radius * radius);
+}
 
 // which seat of a vehicle a unit has, NO_SEAT none
 constexpr s32 NO_SEAT = -1;

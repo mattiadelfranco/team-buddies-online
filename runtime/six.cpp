@@ -43,6 +43,7 @@
 #include "region.h"
 #include "psx.h"
 #include "platform_common.h"
+#include "team_table.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -60,7 +61,6 @@ extern u64 g_dbg_frames;
 namespace {
 
 const u32 CFG = ra(0x8004B394u);    // match setup: u16 +0 views, +2 human players, +4 teams, u32 +8 split layout
-const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228;   // +0 colour, +16 lost, +84 in the battle
 const u32 BASES = 0x8000A000u, SPAWN = 0x8000A200u, HUMANS = 0x8000A400u, HUMAN_SIZE = 316, KILLS = 0x8000B300u;
 const u32 KILL_ROWS = 0x8000B080u;   // the game's kill rows (800B9B6C) for six teams (recomp.cpp k_moves)
 const u32 OPTIONS = ra(0x8004A9C4u), OPTIONS6 = 0x8000B340u;   // a player: u32 +12 button layout, +28 vibration, u8 +80 +84 camera
@@ -97,15 +97,15 @@ bool one_player() { return mem_read16(CFG + 2) < 2 && !s_mixed; }
 void colours() {
     u32 used = 0;
     const int own = s_session || s_mixed || s_hill_teams ? 4 : 2;
-    for (int i = 0; i < own; i++) used |= 1u << (mem_read32(TEAMS + i * TEAM_SIZE) & 15);
+    for (int i = 0; i < own; i++) used |= 1u << (team::colour(team_at(i)) & 15);
     for (int i = own; i < teams(); i++) {
         const int k = six_colour(used, i < s_session && i - own < 2 ? g_six_pick[i - own] : -1, 1);
-        if (k >= 0) { used |= 1u << k; mem_write32(TEAMS + i * TEAM_SIZE, (u32)k); }
+        if (k >= 0) { used |= 1u << k; team::colour.set(team_at(i), (u32)k); }
     }
     if (s_session) {   // for the tests: the colours in the match against the ones picked
         char s[48];
         int n = 0;
-        for (int i = 0; i < teams() && n < 40; i++) n += snprintf(s + n, sizeof s - n, " %u", mem_read32(TEAMS + i * TEAM_SIZE) & 15);
+        for (int i = 0; i < teams() && n < 40; i++) n += snprintf(s + n, sizeof s - n, " %u", team::colour(team_at(i)) & 15);
         plog("six: team colours%s (picked %d, %d)\n", s, g_six_pick[0], g_six_pick[1]);
     }
 }
@@ -431,7 +431,7 @@ bool six_hill() { return s_hill_teams != 0; }
 namespace {
 const u32 ZONE_MAP = ra(0x800BB3F8u);   // 128 x 128 half-cells of 256 units, a byte each: bit 0x10 = no unit goes there
 const u16 CHOCKS_WAHAY = 0x1B;      // CFG +16, the level (+12 is only its row in a menu list)
-u8 s_new[4096], s_pure[4096];       // cells, from land() for ground_tiles(): ground now / never any no-go
+u8 s_new[4096], s_pure[4096];       // cells, from make_more_land() for ground_tiles(): ground now / never any no-go
 
 bool more_land_on() {
     static const char* const e = hidden_run() ? getenv("TB_MORE_LAND") : nullptr;
@@ -450,7 +450,7 @@ template <class F> void around(int p, F f) {
 
 // the zone map: the edge band and small no-go next to it become land; s_new / s_pure for the cells; the vertices
 // next to the new cells take the island's height. false: no grids
-bool land() {
+bool make_more_land() {
     const u32 g = mem_read32(HEIGHTS), z = mem_read32(ZONE_MAP);
     if (!g || !z) return false;
     enum : u8 { NOGO = 1, EDGE = 2, OPEN = 4, LAND = 8, SEEN = 16 };
@@ -646,7 +646,7 @@ const u32 ENG_CELL_LIGHT = ra(0x800A74C0u);      // the light of the cells, from
 // and the light (800A5AC8) are in already: change the grids, then work out the bounds and the light again. The CPU's
 // registers are as they were after, so the loader goes on as if nothing had happened.
 void six_more_land(CPU* c) {
-    const bool more = more_land_on() && land();
+    const bool more = more_land_on() && make_more_land();
     if (more) ground_tiles();
     const bool var = variant_ground();   // after more land: the variant was laid out on the map with it
     if (!more && !var) return;
@@ -1174,8 +1174,8 @@ u32 kept_places(u32 but) {
     if (!type_has(battle_trait::NEVER_BEATEN) && !type_has(battle_trait::IS_MISSION)) return 0;
     u32 k = 0;
     for (u32 i = 0; i < (u32)teams(); i++) {
-        const u32 at = TEAMS + i * TEAM_SIZE;
-        k += at != but && !mem_read32(at + 84);
+        const u32 at = team_at(i);
+        k += at != but && !team::alive(at);
     }
     return k;
 }
@@ -1184,12 +1184,12 @@ u32 kept_places(u32 but) {
 // game does not look at the pool: with five or six teams the target is cut to the team's share of the places and to
 // the places left (after the kept ones).
 u32 six_fill(CPU* c) {
-    const u32 team = c->r[4], want = c->r[5], have = mem_read32(team + 84), n = (u32)teams();
-    const u32 used = mem_read32(UNITS + 4) + kept_places(team), left = used < units_places() ? units_places() - used : 0;
+    const u32 a_team = c->r[4], want = c->r[5], have = team::alive(a_team), n = (u32)teams();
+    const u32 used = mem_read32(UNITS + 4) + kept_places(a_team), left = used < units_places() ? units_places() - used : 0;
     u32 to = n ? units_places() / n : want;
     if (to > want) to = want;
     if (to > have + left) to = have + left;
-    if (to < want) plog("six: team %u gets %u units, not %u (units %u)\n", (team - TEAMS) / TEAM_SIZE, to, want, mem_read32(UNITS + 4));
+    if (to < want) plog("six: team %u gets %u units, not %u (units %u)\n", place_of_team(a_team), to, want, mem_read32(UNITS + 4));
     return to;
 }
 // ENG 80064B18: a unit that comes out of an object (a ghost's buddy, ...). Not when no place is left (then the game does
@@ -1259,14 +1259,14 @@ bool placed_units_full(u32 type) {
 // the buddy it comes back as while the ghost still has its own (ENG 80064D0C). So one more place stays free, but only
 // while some other team has a single buddy: six full teams of four still fit.
 bool six_room(u32 t) {
-    u32 own = 0, places = mem_read32(UNITS + 4) + 1 + kept_places(TEAMS + t * TEAM_SIZE);
+    u32 own = 0, places = mem_read32(UNITS + 4) + 1 + kept_places(team_at(t));
     bool single = false;
     for (u32 i = 0; i < (u32)teams(); i++) {
-        const u32 at = TEAMS + i * TEAM_SIZE, n = mem_read32(at + 84) + (i == t);
+        const u32 at = team_at(i), n = team::alive(at) + (i == t);
         if (!n) continue;
         if (i == t) own = n;
         single |= i != t && n == 1;
-        places += mem_read32(at + 16) ? 1 : n < 2 ? 2 - n : 0;
+        places += team::lost(at) ? 1 : n < 2 ? 2 - n : 0;
     }
     if (single && type_has(battle_trait::GHOSTS) && mem_read32(GHOSTS)) places++;
     return own <= (u32)g_team_max && places <= units_places();
@@ -1284,12 +1284,12 @@ static void buddies(CPU* c) {
     const u32 now = mem_read32(ra(0x800BDF98u)), items = mem_read32(ra(0x800BC328u)), item = mem_read32(ra(0x800BC32Cu));   // steps
     if (now == was || now % s_buddies) return;
     was = now;
-    const u32 t = now / s_buddies % (u32)teams(), team = TEAMS + t * TEAM_SIZE;
-    const u32 who = mem_read32(team + 28);
+    const u32 t = now / s_buddies % (u32)teams(), a_team = team_at(t);
+    const u32 who = team::steered(a_team);
     u32 k = 0;
     while (k < items && mem_read32(item + k * 24 + 4) != 3) k++;
     RecFn open = rec_lookup(ra(0x800704B4u));
-    if (!who || !mem_read32(team + 84) || k == items || !open) return;
+    if (!who || !team::alive(a_team) || k == items || !open) return;
     const CPU keep = *c;
     c->r[4] = item + k * 24; c->r[5] = who | 0x80000000u; c->r[6] = (who | 0x80000000u) + 8;
     c->r[29] -= 64;
@@ -1297,7 +1297,7 @@ static void buddies(CPU* c) {
     *c = keep;
     char s[64];
     int n = 0;
-    for (int i = 0; i < teams() && n < 50; i++) n += snprintf(s + n, sizeof s - n, " %u%s", mem_read32(TEAMS + i * TEAM_SIZE + 84), mem_read32(TEAMS + i * TEAM_SIZE + 16) ? "g" : "");
+    for (int i = 0; i < teams() && n < 50; i++) n += snprintf(s + n, sizeof s - n, " %u%s", team::alive(team_at(i)), team::lost(team_at(i)) ? "g" : "");
     plog("six: crate for team %u: units %u, teams%s\n", t, mem_read32(UNITS + 4), s);
 }
 
@@ -1308,12 +1308,12 @@ static void kill() {
     const u32 now = mem_read32(ra(0x800BDF98u));
     if (now == was || now % s_kill) return;
     was = now;
-    const u32 t = now / s_kill % 3u, team = TEAMS + t * TEAM_SIZE, n = mem_read32(team + 84);
-    if (!n || mem_read32(team + 16)) return;
-    const u32 u = mem_read32(team + 56 + now / s_kill / 3u % n * 4);
+    const u32 t = now / s_kill % 3u, a_team = team_at(t), n = team::alive(a_team);
+    if (!n || team::lost(a_team)) return;
+    const u32 u = team::units(a_team, now / s_kill / 3u % n);
     if (!u) return;
     mem_write16(u + 178, mem_read16(u + 176));
-    plog("six: a unit of team %u dies: units %u, its team %u, ghosts left %d\n", t, mem_read32(UNITS + 4), n, (s16)mem_read16(team + 42));
+    plog("six: a unit of team %u dies: units %u, its team %u, ghosts left %d\n", t, mem_read32(UNITS + 4), n, team::ghosts_left(a_team));
 }
 
 // GAME 800EE51C, the check of an objective (a0). A Death Match's counter only counts the level's own teams, so its end
@@ -1326,7 +1326,7 @@ bool six_not_over(CPU* c) {
     int left = 0;
     u32 state = 0;
     for (int i = 0; i < teams(); i++) {
-        const bool in = mem_read32(TEAMS + i * TEAM_SIZE + 84) != 0, lost = mem_read32(TEAMS + i * TEAM_SIZE + 16) != 0;
+        const bool in = team::alive(team_at(i)) != 0, lost = team::lost(team_at(i)) != 0;
         state |= (u32)in << i | (u32)lost << (8 + i);
         left += in && !lost;
     }

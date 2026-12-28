@@ -23,7 +23,8 @@ u32 ours_families(const char* list) {
 // whole battles, missions and a snapshot carried on leave the same memory with it on as with it off
 // (tools/same_run.py, a game built with RECOMP_FLAGS=--clear-frames).
 constexpr u32 OURS_FOR_ALL =
-    OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_PHYSICS;
+    OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
+    OURS_VIEW | OURS_RULES | OURS_PHYSICS;
 
 // TB_OURS (test harness) adds the families it names to those: "crates,ai", or "all". A list that begins with "none"
 // starts from no family instead: "none" is the game's own routines everywhere, "none,crates" the crates alone.

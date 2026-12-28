@@ -11,9 +11,9 @@
 #include "rec.h"
 #include "region.h"
 #include "tbmap.h"
+#include "team_table.h"
 
 namespace {
-const u32 TEAMS = ra(0x800BAC58u);
 const u32 SCORE_TEAM_COUNT = ra(0x800BE814u);      // the teams that have points
 
 // These operations' value: a team in the high half, points in the low one, below 0 too.
@@ -24,7 +24,7 @@ u32 team_asked(u32 some_condition) {
     const u32 zone = condition::sensor_a(some_condition);
     u32 number = (u32)condition::value(some_condition) >> 16;
     if (number == OWNER_OF_THE_ZONE) number = zone ? (u32)(s32)sensor::owner(zone) : OWNER_OF_THE_ZONE;
-    return number < mem_read32(SCORE_TEAM_COUNT) ? TEAMS + number * team::SIZE : 0;
+    return number < mem_read32(SCORE_TEAM_COUNT) ? team_at(number) : 0;
 }
 
 // an action's answer as a condition: it never holds a rule back

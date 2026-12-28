@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstring>
 #include <vector>
+#include "game_records.h"
 #include "psx.h"
 #include "rec.h"
 #include "region.h"
@@ -26,7 +27,7 @@ const u32 MAX_BUDDIES = 12;                              // the toys of buddies 
 const u32 PADS = ra(0x801166A0u), PAD_COUNT = ra(0x8011669Cu), PAD_BYTES = 328, NO_PAD = 0xFACEFACEu;
 const u32 PAD_X = 184, PAD_Z = 186, PAD_W = 188, PAD_D = 190, PAD_GRID = 192, PAD_OFF = 308;
 const int SQUARE = 256, BIG = 3 * SQUARE, HALF = 128;
-const u32 TEAM = 792, TEAM_PAD = 216, FACING = 18, X = 8, Z = 12;   // of a unit; X and Z of a crate too
+const u32 FACING = 18, X = 8, Z = 12;   // of a unit; X and Z of a crate too
 const u32 FLAGS = 184, SHAPE = 192, ON_PAD = 196, PLACE = 200, BODY = 104, BODY_KIND = 16, BOX = 3;   // of a crate
 const u32 JUST_PUT = 1, REFUSED = 2, GOES = 4, BLUE = 0x40, STILL = 0x100;
 
@@ -170,7 +171,7 @@ u32 big_pad_tile(u32 tile, u32 first) { return big_pad() && tile == first + 2 ? 
 // t0 = the sines. On its own pad, the square ahead of it, a little closer than elsewhere as on the game's pads
 bool big_pad_aim(CPU* c) {
     if (!big_pad()) return false;
-    const u32 unit = c->r[17], at = c->r[16], pad = mem_read32(mem_read32(unit + TEAM) + TEAM_PAD);
+    const u32 unit = c->r[17], at = c->r[16], pad = team::pad(unit::team(unit));
     if (!pad) return true;
     const int px = at16(pad + PAD_X), pz = at16(pad + PAD_Z), x = at16(at), z = at16(at + 4);
     if (x <= px - HALF || x >= px + BIG + HALF || z <= pz - HALF || z >= pz + BIG + HALF) return true;

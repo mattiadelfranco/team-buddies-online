@@ -494,7 +494,9 @@ inline constexpr Field<u16> half_50{50};          // 0 for a part that never sta
 inline constexpr Fields<s16> most{52, 3};         // the furthest it goes along x, y and z,
 inline constexpr Fields<s16> least{60, 3};        // and the least far
 inline constexpr Field<u16> palette{68};          // its colours. The picture chooses them for a vehicle's tracks, which run
+inline constexpr Field<u16> picture_palette{70};  // where in the video memory the palette of its picture is, 0 it has no picture
 inline constexpr Field<u16> tint{74};             // not 0: the next picture draws it in another tint, and clears this
+inline constexpr Field<u32> plain_colour{76};     // its colour without a picture: red, green and blue, 8 bits each, red lowest
 inline constexpr u32 NAME = 84;                   // where the name of its bone begins, letters up to a 0
 }
 namespace bone {
@@ -645,6 +647,7 @@ inline constexpr u32 BASE_SIGN = 0x10;            // what stands by a base and s
 inline constexpr u32 NO_TEAM_COLOUR = 0x4400;     // either: a base that does not show it
 inline constexpr u32 NO_TARGET = 0xB0;            // any of these: nobody aims at it
 inline constexpr u32 SWITCHED_OFF = 0x20;         // of those: a rule of the level did it; a blow that spares scenery spares it too
+inline constexpr u32 HAS_TURRETS = 0x400;         // on the map of three teams
 inline constexpr u32 ON_SHARED_MAP = 0x10000;     // the map of three or four views shows it, like a base
 inline constexpr Field<u16> tilt{16};             // it is turned by about the axis along x: half a turn, it lies on its other side,
 inline constexpr Field<s16> height_turned{154};   // and then stands so much higher
@@ -669,6 +672,14 @@ inline constexpr u32 PRICKS = 0x01;               // a unit pumped up to the ful
 inline constexpr u32 UNKNOWN_08 = 0x08;           // a blow that spares scenery does not spare this
 inline constexpr u32 UNHARMED = 0x20;             // nothing hurts it
 inline constexpr u32 COUNTED = 0x40;              // the computer counts it when it asks how much stands around it
+}
+
+// a vehicle or turret that the level places
+namespace placed_vehicle_row {
+inline constexpr u32 SIZE = 8;
+inline constexpr Field<s16> x{0}, z{2};
+inline constexpr Field<u16> turned{4};            // the angle; on a custom level over its 12 bits the base it names, 1 to 6, 0 none
+inline constexpr Field<s16> number{6};            // of the vehicle (vehicle::number)
 }
 
 // what a base is to its team
