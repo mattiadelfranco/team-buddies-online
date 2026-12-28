@@ -2043,10 +2043,7 @@ REC_API void hd_page_prompt(CPU* c);
 REC_API void hd_page_turn(CPU* c, int part);
 REC_API void hd_page_medal(CPU* c);
 REC_API void hd_page_medal_end();
-// loading_screen.cpp: a load begins, how long the game's bar is to be, the disc is done
-REC_API void loading_screen_begins(int map, bool mission = false);
-REC_API void loading_screen_bar(int target);
-REC_API void loading_screen_disc_done();
+REC_API void loading_screen_begins(); // loading_screen.cpp: the menus show LOADING
 REC_API void hud_src_bar(CPU* c); // a mission's health bar
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
 REC_API void hd_src_view(u32 part_of_screen, u32 view);

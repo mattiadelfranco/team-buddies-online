@@ -1,11 +1,11 @@
 // loading_screen.cpp - the picture shown while a battle loads: LOADING, the map's name, Buddies at a pile of crates and how
-// far the disc is. It begins and ends with the game's own (SYS 8003A6CC, 8003ABB8, 8003B070; recomp/region_pal.inc), which it
-// covers. A mission's, which lists its tasks, stays the game's.
+// far the load is (loading_progress.h). A custom level's own picture, its loading.png, is shown in the place of all but the bar.
 //
 // All but the bar is painted once, by a thread of its own as it takes longer than a frame may; the screen is black until then.
 #include "loading_screen.h"
 #include "hd_front.h"
 #include "hd_sheet.h"
+#include "game/battle/match/loading_progress.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "shared/tbmap.h"
@@ -20,10 +20,9 @@ extern u64 g_dbg_frames;
 namespace {
 
 // ---------------------------------------------------------------- what is loading
-// Once the disc is done the screen stays until the first frame of the battle is shown: its list goes out, then it is seen
+// Once all is read the screen stays until the first frame of the battle is shown: its list goes out, then it is seen
 enum Stage { OFF, READING, READ, FRAME_ON_ITS_WAY };
 Stage s_stage = OFF;
-float s_part = 0;              // of the disc's work that is done, 0 to 1
 u64 s_since;                   // the frame it began at
 
 constexpr u64 LONGEST = 3000;  // frames: a load that never ends does not keep the screen
@@ -126,39 +125,40 @@ std::shared_ptr<const VecPic> picture_now() {
 
 }  // namespace
 
-// ---------------------------------------------------------------- the game's loading, from its hooks
-// map: the battle's, -1 none yet. Painted from here on, before the disc has given the game's own
-void loading_screen_begins(int map, bool mission) {
-    s_stage = OFF;
-    if (mission) return;
+// ---------------------------------------------------------------- the load of a battle (loading_progress.h)
+namespace {
+
+void begin(int map) {
     hd_menu_levels();
     const int language = hd_language();
     constexpr int LOADING = 1100, FIRST_CARD = 15;   // hd_menu_words.inc
     s_shown.title = hd_menu_word(LOADING, language);
     s_shown.map.clear();
-    s_shown.authors = map >= 0 ? cd_map_loading_picture() : nullptr;
-    if (map >= 0) {
+    s_shown.authors = nullptr;
+    if (map != loading::NO_MAP) {
+        s_shown.authors = cd_map_loading_picture();
         const int cover = cd_map_cover((u32)map, s_shown.map);
         if (const char* name = cover < 0 ? nullptr : hd_menu_word(FIRST_CARD + cover, language)) s_shown.map = name;
     }
     s_stage = READING;
-    s_part = 0;
     s_since = g_dbg_frames;
-    picture_now();
 }
 
-// target: how long the game's own bar is to be, in its pixels
-void loading_screen_bar(int target) {
-    constexpr float WHOLE = 224;
-    s_part = std::clamp((float)target / WHOLE, 0.f, 1.f);
+void follow_the_load() {
+    static unsigned followed = 0;                    // the number of the load on the screen
+    const loading::Progress& load = loading::progress();
+    if (load.number != followed) { followed = load.number; begin(load.map); }
+    if (s_stage == READING && load.done) s_stage = READ;
 }
 
-void loading_screen_disc_done() {
-    if (s_stage == READING) s_stage = READ;
-}
+}  // namespace
+
+// SYS 8003A6CC: the menus show LOADING
+void loading_screen_begins() { loading::begin(loading::NO_MAP); }
 
 // ---------------------------------------------------------------- the frames
 void loading_screen_list() {
+    follow_the_load();
     if (s_stage == READ) s_stage = FRAME_ON_ITS_WAY;
 }
 
@@ -173,20 +173,22 @@ const FpsOverlay* loading_screen_overlay(int ww, int wh) {
     static FpsOverlay overlay{nullptr, 0, 0, 0, 0, OUR_VERSIONS};
     static std::shared_ptr<const VecPic> under;      // what the bar was drawn over
     static float part = -1;
+    follow_the_load();
     if (s_stage != OFF && g_dbg_frames - s_since > LONGEST) s_stage = OFF;
     s_shown.w = ww;                                  // known before the next load begins
     s_shown.h = wh;
     if (s_stage == OFF) { part = -1; under.reset(); return nullptr; }
     const std::shared_ptr<const VecPic> picture = picture_now();
-    if (part != s_part || under != picture || shown.w != ww || shown.h != wh) {
+    const float done = loading::progress().part;
+    if (part != done || under != picture || shown.w != ww || shown.h != wh) {
         if (picture) shown = *picture;
         else {
             shown.size(ww, wh);
             vec_rect(shown, 0, 0, (float)ww, (float)wh, 0, 0x000000);
         }
-        draw_bar(shown, s_part);
+        draw_bar(shown, done);
         under = picture;
-        part = s_part;
+        part = done;
         overlay.version++;
     }
     overlay.rgba = shown.px.data();

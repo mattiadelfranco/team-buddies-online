@@ -1,5 +1,6 @@
 // battle_load.cpp - the rewrite's battle family: a battle is loaded. All it needs is read from the disc, the level is laid
-// out, and everything that counts, moves or is drawn is set back to its start. The bar on the screen goes on meanwhile.
+// out, and everything that counts, moves or is drawn is set back to its start. It says how far it is (loading_progress.h).
+#include "loading_progress.h"
 #include "game/hud/big_word.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
@@ -10,13 +11,12 @@
 
 namespace {
 
-// ---------------------------------------------------------------- memory, files and the bar
+// ---------------------------------------------------------------- memory and files
 const u32 ROUTINE_KEEP_MEMORY = ra(0x8003D754u);     // (which end of it): what is taken there from now on ...
 const u32 ROUTINE_GIVE_MEMORY = ra(0x8003D7B4u);     // (which end of it): ... is free again
 const u32 ROUTINE_READ_FILE = ra(0x8003D0CCu);       // (which of the disc's files, at which end of the memory) -> where it is
 const u32 ROUTINE_END_LOADING = ra(0x8003D084u);     // (): waits until it is there
 constexpr u32 FIRST_END = 0, LAST_END = 1;
-const u32 ROUTINE_GO_ON_WITH_BAR = ra(0x8003B19Cu);  // (how much further)
 
 // What is taken from the last end of the memory goes back when this ends
 class ForAWhile {
@@ -36,26 +36,20 @@ u32 read_file(CPU* c, u32 number) {
     return file;
 }
 
-void bar(CPU* c, u32 further) { call_game(c, ROUTINE_GO_ON_WITH_BAR, further); }
-
 void call_each(CPU* c, std::initializer_list<u32> routines) {
     for (const u32 routine : routines) call_game(c, routine);
 }
 
-// ---------------------------------------------------------------- the picture while it loads
+// ---------------------------------------------------------------- the screen
 const u32 ROUTINE_PICTURE_MEMORY = ra(0x8003C9CCu);  // (bytes): room for the drawing commands of a picture, twice
-const u32 ROUTINE_SHOW_LOADING = ra(0x8003ABB8u);    // (0): the picture with the bar
 const u32 ROUTINE_WAIT_DRAWN = ra(0x8001BC08u);      // (0): until all is drawn,
 const u32 ROUTINE_WAIT_VBLANK = ra(0x800205ACu);     // (0): and until the screen begins its next picture
-const u32 ROUTINE_BEGIN_BAR = ra(0x8003AF1Cu);
-const u32 ROUTINE_END_BAR = ra(0x8003B070u);
-const u32 ROUTINE_WIPE_PICTURES = ra(0x8003CE14u);   // (0): both of them
-const u32 ROUTINE_SET_SCREEN = ra(0x8003C6FCu);      // (which size)
-const u32 BAR_IS_SHOWN = ra(0x80043C60u);
+const u32 ROUTINE_SET_SCREEN = ra(0x8003C6FCu);      // (which size): and it is wiped
+const u32 MENUS_BAR_IS_SHOWN = ra(0x80043C60u);      // drawn over every picture by the game
 const u32 VBLANKS_OF_PICTURE = ra(0x8004906Cu);      // u8: how many there have been since the last picture,
 const u32 VBLANKS_WANTED = ra(0x80049074u);          // u8: how many there are to be, at least,
 const u32 VBLANKS_BEFORE = ra(0x80049190u);          // u8: and how many the one before took
-constexpr u32 LOADING_PICTURE_BYTES = 10400, BATTLE_PICTURE_BYTES = 0x238C0;
+constexpr u32 BATTLE_PICTURE_BYTES = 0x238C0;
 constexpr u32 BATTLE_SCREEN = 4;
 
 void wait_for_screen(CPU* c) {
@@ -63,17 +57,14 @@ void wait_for_screen(CPU* c) {
     call_game(c, ROUTINE_WAIT_VBLANK, 0);
 }
 
-void begin_loading_picture(CPU* c) {
-    call_game(c, ROUTINE_KEEP_MEMORY, FIRST_END);
-    call_game(c, ROUTINE_PICTURE_MEMORY, LOADING_PICTURE_BYTES);
-    call_game(c, ROUTINE_SHOW_LOADING, 0);
-    call_game(c, ROUTINE_GIVE_MEMORY, FIRST_END);
+// What the menus showed is over, and there is room for the battle's pictures
+void leave_the_menus(CPU* c) {
+    mem_write32(MENUS_BAR_IS_SHOWN, 0);
     call_game(c, ROUTINE_KEEP_MEMORY, FIRST_END);
     call_game(c, ROUTINE_KEEP_MEMORY, LAST_END);
     call_game(c, ROUTINE_PICTURE_MEMORY, picture_bytes(BATTLE_PICTURE_BYTES));
     wait_for_screen(c);
     mem_write8(VBLANKS_OF_PICTURE, 0);
-    call_game(c, ROUTINE_BEGIN_BAR);
 }
 
 // ---------------------------------------------------------------- what starts anew with every battle
@@ -114,7 +105,6 @@ void nobody_has_won() {
 
 void begin_counting(CPU* c) {
     constexpr u32 PLAYERS_BY_GAME = 4;
-    mem_write32(BAR_IS_SHOWN, 1);
     mem_write32(BATTLE_CLOCK, 0);
     mem_write32(MILLISECONDS, 0);
     mem_write32(BATTLE_WAITS, 0);
@@ -265,12 +255,12 @@ namespace {
 
 void read_models(CPU* c) {
     call_each(c, {READ_SOUNDS, GIVE_TOYS_ICONS});
-    bar(c, 10);
+    loading::go_on(10);
     call_game(c, READ_MODELS);
-    bar(c, 10);
+    loading::go_on(10);
     call_each(c, {READ_CLIPS, FINISH_SHOT_TYPES, FINISH_WEAPON_TYPES, READ_WEAPON_MODELS, FINISH_VEHICLE_TYPES, FIND_PROPELLERS,
                   READ_POWERUP_MODELS});
-    bar(c, 10);
+    loading::go_on(10);
     words_make_ready(c);
     const u32 map = setup::map(MATCH_SETUP);
     const bool others = map >= FIRST_MAP_OF_OTHER_CRATES && map <= LAST_MAP_OF_OTHER_CRATES;
@@ -380,36 +370,36 @@ u32 name_of_counted_picture() {
 // ENG 800A4568 () -> 0: a battle is loaded
 bool battle_load(CPU* c) {
     const InsideTheStep step(c, ra(0x800A4594u));
-    begin_loading_picture(c);
+    loading::begin(setup::map(MATCH_SETUP));
+    leave_the_menus(c);
     begin_counting(c);
-    bar(c, 20);
+    loading::go_on(20);
     read_pictures(c);
     {
         const ForAWhile memory(c);
-        bar(c, 20);
+        loading::go_on(20);
         make_lists(c);
     }
     first_colours();
-    bar(c, 20);
+    loading::go_on(20);
     read_ground(c);
-    bar(c, 20);
+    loading::go_on(20);
     {
         const ForAWhile memory(c);
         call_game(c, MAKE_BATTLE_READY);
     }
-    bar(c, 5);
+    loading::go_on(5);
     read_level(c);
     {
         const ForAWhile memory(c);
         call_game(c, NAME_TOYS);
         read_minds(c);
     }
-    bar(c, 10);
+    loading::go_on(10);
     read_models(c);
     call_game(c, ROUTINE_GIVE_MEMORY, LAST_END);     // all that was taken there since the loading began
     count_teams();
-    call_game(c, ROUTINE_END_BAR);
-    call_game(c, ROUTINE_WIPE_PICTURES, 0);
+    loading::end();
     call_game(c, ROUTINE_SET_SCREEN, BATTLE_SCREEN);
     call_each(c, {CLEAR_PARTS_OF_SCREEN, SET_CAMERAS_BACK, BEGIN_FIRST_VIEW});
     battle_people(c);

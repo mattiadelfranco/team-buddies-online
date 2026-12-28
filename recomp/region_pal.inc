@@ -265,7 +265,6 @@ static Patch k_patches[] = {
     {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
     {"TUTO", 0x8011C828u, nullptr, "hd_word_box(24, (s16)c->r[18] - 8, 616, (int)c->r[20] + (mem_read32(c->r[29] + 120u) ? 32 : 16));"},
     {"TUTO", 0x8011CA14u, nullptr, "hd_word_box_end(c);"},
-    {"SYS", 0x8003B1BCu, nullptr, "loading_screen_bar((s16)c->r[3]);"},
     // the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
     {"ENG", 0x8007BF9Cu, nullptr, "hud_src_leave(HUD_SRC_ICON);"},
@@ -429,10 +428,8 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80097720u, "hd_word_world(true);"},
     {"ENG", 0x80094480u, "hd_word_number(c);"},
     {"ENG", 0x8008EF48u, "hd_page_medal(c);"},
-    // LOADING; a level's picture (8004D8C8, the level: +6 its map, +28 0 a battle); the bar goes
-    {"SYS", 0x8003A6CCu, "loading_screen_begins(-1);"},
-    {"SYS", 0x8003ABB8u, "loading_screen_begins((int)mem_read16(0x8004D8CEu), mem_read32(0x8004D8E4u) != 0);"},
-    {"SYS", 0x8003B070u, "loading_screen_disc_done();"},
+    // LOADING
+    {"SYS", 0x8003A6CCu, "loading_screen_begins();"},
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
     // (hud_source.cpp: their primitives are found by these, the port draws its own)
     {"ENG", 0x8007BAA4u, "if (ours(OURS_BATTLE)) return; hud_src_enter(HUD_SRC_ICON, c->r[4]);"}, // the port's own box: hud_team.cpp

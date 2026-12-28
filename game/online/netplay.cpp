@@ -272,7 +272,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 121: the disc's files are the player's own copies of them, there at once, and a custom level's are files too (disc_files.cpp): a load
 //     takes fewer frames, and the game's index of the disc no longer changes; a battle reads the look of every vehicle it has a type of,
 //     so what a level with vehicles of its rules or an hangar loads and places changes (battle_models.cpp)
-const u16 PROTO = 121; // 4: the frames of a load take no input (netplay_sync);
+// 122: the picture that the disc has for a loading battle is no longer read, nor the game's bar drawn over it: a load takes fewer frames
+const u16 PROTO = 122; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
