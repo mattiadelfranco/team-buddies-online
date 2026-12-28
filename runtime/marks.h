@@ -2,9 +2,15 @@
 // over a free seat, glows. Each is an effect: it has a place in the list of effects (namespace seen_effect), and the step of all
 // effects asks it for its own step, by the table of routines of its kind.
 #pragma once
+#include "region.h"
 #include "shots.h"
 
 namespace marks {
+
+// The tables of routines, one for each kind of mark: how it ends, how it is drawn, its step
+const u32 STAR_ROUND_HEAD = ra(0x80053CC4u), PUFF = ra(0x80053C9Cu), STAR = ra(0x80053CECu);   // STAR: over who is in ice
+const u32 SEAT_MARK = ra(0x80053D14u), RISING_MARK = ra(0x80053D3Cu), GLOW = ra(0x80053D64u);
+const u32 OVER_HEAD = ra(0x80053C74u);              // what a buddy says or was told
 
 // A glow that stays with a thing
 struct Glow {
