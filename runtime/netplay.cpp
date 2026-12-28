@@ -156,9 +156,11 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     buddies too
 // 46: the host picks the limits of the battle in the launcher (BattleSetup.more, in Lobby, Start and, between battles, in the
 //     frame of the host's input): with the extended ones the lists of 45 are the long ones on every map
-// 47: the players' Buddy packs go round in the waiting room (Ready .look, .look_bytes and .looks, Lobby .look and .look_bytes): each
+// 47: a weapon set has new weapons, shots and toys of its own, kept at places of the game's tables no battle uses,
+//     and a level's crates give them
+// 48: the players' Buddy packs go round in the waiting room (Ready .look, .look_bytes and .looks, Lobby .look and .look_bytes): each
 //     player's team shows in that player's looks. They change nothing that is computed: START waits for them LOOK_WAIT at most
-const u16 PROTO = 47; // 4: the frames of a load take no input (netplay_sync);
+const u16 PROTO = 48; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

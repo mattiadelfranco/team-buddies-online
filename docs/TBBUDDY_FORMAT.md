@@ -5,7 +5,7 @@ reads one: `tools/tbbuddy_pack.py` here and the game (`runtime/buddy_pack.cpp`, 
 
 Format version: **1**.
 
-A pack changes the picture only, on the PC that has it. The game goes on with its own poses, which its rules read too (a
+A pack changes the picture only. The game goes on with its own poses, which its rules read too (a
 carried crate is where the palms are), so a battle plays out the same with a pack and without, online too. Without the HD
 graphics (`hd_graphics`) a pack does nothing. Nothing of the disc is in one, and nothing in it runs as code.
 

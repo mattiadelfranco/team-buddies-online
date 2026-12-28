@@ -58,7 +58,7 @@ Times are in game ticks, 25 a second. Angles count 4096 to a full turn. Distance
 | `ai_range` | 0 to 32767 | how far the computer's Buddies use it from |
 | `launch_speed` | 0 to 32767 | the shot's speed as it leaves |
 | `launch_elevation` | -4096 to 4096 | the angle it leaves at, upwards |
-| `shot` | 0 to 81 | the shot it fires |
+| `shot` | 0 to 85 | the shot it fires |
 | `lock_min_distance`, `lock_max_distance` | 0 to 32767 | how near and how far the aim locks |
 | `shots_per_trigger` | 1 to 16 | shots that leave at once (a shotgun's pellets) |
 | `fire_on_release` | 0 or 1 | it fires when the button is let go |
@@ -116,24 +116,52 @@ random numbers, so a set with other sounds may play a battle out differently, th
 | `homing_turn`, `homing_speed`, `seek_distance`, `seek_cone`, `retarget_ticks` | see the code | how a seeking shot finds and follows a target |
 | `temperature` | -32768 to 32767 | above 0 it burns, below 0 it freezes |
 | `knockback` | 0 to 511 | how hard it pushes what it hits |
-| `child_shot`, `child_count` | 0 to 81, 0 to 8 | the shots it frees when it goes off, and how many |
+| `child_shot`, `child_count` | 0 to 85, 0 to 8 | the shots it frees when it goes off, and how many |
 | `trail_like`, `launch_effect_like`, `end_effect_like` | 0 to 81 | the shot whose effect it has: what it leaves behind as it flies, what shows where it leaves the weapon, what shows where it ends. The game picks the three by the shot's number |
 
 A shot whose children lead back to it refuses the set.
 
-### A toy's fields
+### New weapons, shots and toys
 
-`"toys"`, beside `"weapons"` and `"shots"`: the toys that crates make, by the toy's number (0 to 179). Only a toy that is
-a weapon in the game can be changed; the others are left as they are.
+A set can add weapons of its own, which take the place of none of the game's: up to 4 new weapons (numbers 89 to 92), 4
+new shots (82 to 85) and 4 new toys (180 to 183).
+
+```json
+{
+  "weapons": { "89": { "like": 15, "shot": 82, "start_ammo": 40, "hd_colors": { "DE2A1E": "1E5ADE" } } },
+  "shots":   { "82": { "like": 9, "damage": 40 } },
+  "toys":    { "180": { "weapon": 89, "icon": 37, "name_en": "BLUE BAZOOKA", "name_it": "BAZOOKA BLU" } }
+}
+```
 
 | Field | Range | What it is |
 | --- | --- | --- |
-| `weapon` | 0 to 88 | the weapon the toy is |
+| `like` (a new weapon) | 0 to 88 | the game's weapon it starts as: every number of its record, its folder of files (model in hand, poses, the model of its shot), its sounds, whether it is thrown, upgraded, and has a sound that lasts. Needed. The other fields change it from there |
+| `like` (a new shot) | 0 to 81 | the game's shot it starts as: every number of its record, its class, its three effects. Needed |
+
+- A new toy needs `weapon` and `name_en`; a language left out has the English name. A level gives it in its crates by
+  its number (`crates` and `hidden` of [TBMAP_FORMAT.md](TBMAP_FORMAT.md)): the weapon is in the battle only when a
+  toy of the battle is it.
+- `shot`, `child_shot` and a toy's `weapon` can name a new one. The game keeps the new ones at places its tables have
+  and no battle of the disc uses (weapons 29, 34, 35, 47; shots 35, 44, 45, 71; toys 36, 45, 49, 55): those numbers
+  themselves are refused in a set.
+- A new weapon that fires the game's own shot of the weapon it is like looks and sounds as that one in every way.
+  With a new shot, what the game's code ties to a shot's number and is not a field of this page (the smoke a rocket
+  leaves, for one) is missing.
+- Two weapons with one folder are told apart in a Buddy's hands, where each has its own HD look; on the ground they
+  have the game's.
+
+### A toy's fields
+
+`"toys"`, beside `"weapons"` and `"shots"`: the toys that crates make, by the toy's number (0 to 179, or a new one's).
+Only a toy that is a weapon in the game can be changed; the others are left as they are.
+
+| Field | Range | What it is |
+| --- | --- | --- |
+| `weapon` | 0 to 92 | the weapon the toy is |
 | `icon` | 36 to 62 | its picture, among the game's pictures of weapon toys |
 | `name_en`, `name_it`, `name_es` | 1 to 28 plain letters, digits or signs | its name in the game's three languages; a language left out keeps the game's name |
 
-So a weapon no toy gives in the game (29, 34, 35, 47), with the set's numbers, sounds and effects, becomes a toy with a
-name of its own in the place of one of the game's weapon toys.
 
 ## Using one
 
@@ -142,6 +170,8 @@ name of its own in the place of one of the game's weapon toys.
   them off stays in the room, marked for everyone, and the host cannot start until all have them on. A battle started
   by hand with a set and without them does not begin.
 - `weapon_set = <path to the file>` in `teambuddies.ini`, or the `TB_WEAPONS` variable for one run.
+- To try a weapon at once: `--battle-now ... give=<weapon>` (0 to 92) starts a battle on this PC with that weapon in the
+  hands of player 1's Buddies. The weapon has to be one the battle loads: a toy of the battle's crates must be it.
 - `python3 tools/tbweapons_pack.py <folder> <out.tbweapons>` packs a folder with the two files;
   `--check <file.tbweapons>` reads one back and says what it changes.
 - The set is for the battles the launcher starts on this PC (Offline Battle). The story is played with the game's

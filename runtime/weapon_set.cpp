@@ -25,6 +25,16 @@ const int SOUND = -2, LASTING = -3, UPGRADED = -4, THROWN = -5;   // THROWN: wea
 const int TRAIL = -6, LAUNCH = -7, END = -8;
 // and the folder of the game's files a weapon looks like (weapon_set_weapon)
 const int FOLDER = -9, FOLDERS = 62;
+// A new weapon, shot or toy, one that takes no place of the game's: its number in a set is past the game's last, and it
+// is kept at a place the game's tables have and no battle of the disc uses. LIKE: the game's one its record starts as.
+const int NEW = tbmap::NEW_TOYS, LIKE = -10;
+const int k_new_weapons[NEW] = {29, 34, 35, 47}, k_new_shots[NEW] = {35, 44, 45, 71};
+const int k_new_toys[NEW] = {tbmap::toy_place(180), tbmap::toy_place(181), tbmap::toy_place(182), tbmap::toy_place(183)};
+// the place of number `id` of a set (`count` of the game's, then the new ones), -1: one of the new ones' places, not a number
+int place_of(int id, int count, const int* fresh) {
+    for (int i = 0; i < NEW; i++) if (id == fresh[i]) return -1;
+    return id < count ? id : fresh[id - count];
+}
 const u32 MAX_SET_BYTES = 1u << 20;
 
 struct Field { const char* name; int word, low, high; };
@@ -33,12 +43,13 @@ const Field k_weapon[] = {
     {"start_ammo", 1, 0, 9999},          {"ammo_per_shot", 2, 0, 9999},      {"ticks_between_shots", 3, 0, 2000},
     {"pause_after_burst", 4, 0, 2000},   {"spread", 5, 0, 4096},             {"shots_per_burst", 7, 0, 1000},
     {"ai_range", 8, 0, 32767},           {"launch_speed", 9, 0, 32767},      {"launch_elevation", 10, -4096, 4096},
-    {"shot", 11, 0, SHOTS - 1},          {"lock_min_distance", 14, 0, 32767}, {"lock_max_distance", 15, 0, 32767},
+    {"shot", 11, 0, SHOTS + NEW - 1},          {"lock_min_distance", 14, 0, 32767}, {"lock_max_distance", 15, 0, 32767},
     {"shots_per_trigger", 20, 1, 16},    {"fire_on_release", 21, 0, 1},      {"recoil", 22, 0, 511},
     {"ai_value", 23, 0, 32767},          {"ai_distance", 24, 0, 32767},      {"sounds_like", SOUND, 0, WEAPONS - 1},
     {"lasting_sound", LASTING, 0, 1},    {"upgraded", UPGRADED, 0, 1},
     {"thrown", THROWN, 0, 1},
     {"model_folder", FOLDER, 0, FOLDERS - 1},
+    {"like", LIKE, 0, WEAPONS - 1},
 };
 // a shot's record
 const Field k_shot[] = {
@@ -47,8 +58,9 @@ const Field k_shot[] = {
     {"damage", 8, 0, 255},               {"fuse_ticks", 9, -30, 32767},      {"blast_radius", 10, 0, 32767},
     {"range", 11, 0, 32767},             {"seek_distance", 12, 0, 32767},    {"seek_cone", 13, 0, 4096},
     {"retarget_ticks", 14, 0, 32767},    {"max_speed", 17, 0, 32767},        {"temperature", 22, -32768, 32767},
-    {"knockback", 24, 0, 511},           {"child_shot", 25, 0, SHOTS - 1},   {"child_count", -1, 0, 8},
+    {"knockback", 24, 0, 511},           {"child_shot", 25, 0, SHOTS + NEW - 1},   {"child_count", -1, 0, 8},
     {"trail_like", TRAIL, 0, SHOTS - 1}, {"launch_effect_like", LAUNCH, 0, SHOTS - 1}, {"end_effect_like", END, 0, SHOTS - 1},
+    {"like", LIKE, 0, SHOTS - 1},
 };
 
 struct Change { int word; s32 value; };   // word -1: a shot's count of children (the high half of word 25); SOUND
@@ -59,7 +71,7 @@ bool s_level;                             // that level has one
 Changes s_session_weapons, s_session_shots;   // the set of the online session: the host's
 // A toy, what a crate makes, as the set has it: the weapon it is (-1: the game's), its picture among the game's toy
 // pictures (-1: the game's), its name in the game's three languages (empty: the game's)
-struct Toy { int weapon = -1, icon = -1; std::string name[3]; };
+struct Toy { int weapon = -1, icon = -1; std::string name[3]; bool fresh = false; };   // fresh: a new toy
 using Toys = std::map<int, Toy>;
 const int TOYS = 180, NAME_LETTERS = 28;   // a name's 32 bytes in the game: "_C", the name, a line's end, a zero
 Toys s_toys, s_level_toys, s_session_toys;   // of the three sets
@@ -118,22 +130,28 @@ bool read_models(const tbmap::Json& v, const std::string& of, std::map<u32, std:
     return ok;
 }
 
-bool read_records(const tbmap::Json* list, const Field* fields, size_t count, int records, const char* what, Changes& out,
-                  std::string& err, Colors* colors = nullptr) {
+bool read_records(const tbmap::Json* list, const Field* fields, size_t count, int records, const int* fresh, const char* what,
+                  Changes& out, std::string& err, Colors* colors = nullptr) {
     if (!list) return true;
     if (list->kind != tbmap::Json::OBJ) { err = std::string("\"") + what + "\" is not an object"; return false; }
     for (const auto& [key, rec] : list->obj) {
         char* end = nullptr;
         const long id = strtol(key.c_str(), &end, 10);
-        if (key.empty() || *end || id < 0 || id >= records) { err = std::string(what) + ": no number " + key; return false; }
+        const int at = key.empty() || *end || id < 0 || id >= records + NEW ? -1 : place_of((int)id, records, fresh);
+        if (at < 0) { err = std::string(what) + ": no number " + key; return false; }
         if (rec.kind != tbmap::Json::OBJ) { err = std::string(what) + " " + key + " is not an object"; return false; }
+        if ((id >= records) != (rec.get("like") != nullptr)) {
+            err = std::string(what) + " " + key + (id >= records ? ": a new one needs \"like\"" : ": \"like\" is for a new one, from " + std::to_string(records));
+            return false;
+        }
+        out[at];   // a new one with "like" alone is one too
         for (const auto& [name, v] : rec.obj) {
             if (colors && name == "hd_colors") {
-                if (!read_colors(v, std::string(what) + " " + key, (*colors)[(int)id].colors, err)) return false;
+                if (!read_colors(v, std::string(what) + " " + key, (*colors)[at].colors, err)) return false;
                 continue;
             }
             if (colors && name == "hd_models") {
-                if (!read_models(v, std::string(what) + " " + key, (*colors)[(int)id].models, err)) return false;
+                if (!read_models(v, std::string(what) + " " + key, (*colors)[at].models, err)) return false;
                 continue;
             }
             const Field* f = nullptr;
@@ -144,7 +162,10 @@ bool read_records(const tbmap::Json* list, const Field* fields, size_t count, in
                       " to " + std::to_string(f->high);
                 return false;
             }
-            out[(int)id].push_back({f->word, (s32)v.num});
+            // a number that names a shot: its place
+            const bool shot = fresh == k_new_shots ? f->word == 25 : f->word == 11;
+            out[at].push_back({f->word, shot ? place_of((int)v.num, SHOTS, k_new_shots) : (s32)v.num});
+            if (out[at].back().value < 0 && shot) { err = std::string(what) + " " + key + ": \"" + name + "\": no shot " + std::to_string((long)v.num); return false; }
         }
     }
     return true;
@@ -173,16 +194,18 @@ bool read_toys(const tbmap::Json* list, Toys& out, std::string& err) {
     for (const auto& [key, rec] : list->obj) {
         char* end = nullptr;
         const long id = strtol(key.c_str(), &end, 10);
-        if (key.empty() || *end || id < 0 || id >= TOYS) { err = "toys: no number " + key; return false; }
+        const int at = key.empty() || *end || id < 0 || id >= TOYS + NEW ? -1 : place_of((int)id, TOYS, k_new_toys);
+        if (at < 0) { err = "toys: no number " + key; return false; }
         if (rec.kind != tbmap::Json::OBJ) { err = "toys " + key + " is not an object"; return false; }
         Toy toy;
+        toy.fresh = id >= TOYS;
         for (const auto& [name, v] : rec.obj) {
             const bool whole = v.kind == tbmap::Json::NUM && v.num == (double)(long)v.num;
             int lang = -1;
             for (int i = 0; i < 3; i++) if (name == k_names[i]) lang = i;
             if (name == "weapon") {
-                if (!whole || v.num < 0 || v.num >= WEAPONS) { err = "toys " + key + ": \"weapon\" must be a whole number from 0 to 88"; return false; }
-                toy.weapon = (int)v.num;
+                toy.weapon = !whole || v.num < 0 || v.num >= WEAPONS + NEW ? -1 : place_of((int)v.num, WEAPONS, k_new_weapons);
+                if (toy.weapon < 0) { err = "toys " + key + ": \"weapon\" must be a weapon's number, from 0 to 92"; return false; }
             } else if (name == "icon") {
                 if (!whole || v.num < 36 || v.num > 62) { err = "toys " + key + ": \"icon\" must be a whole number from 36 to 62"; return false; }
                 toy.icon = (int)v.num;
@@ -193,7 +216,8 @@ bool read_toys(const tbmap::Json* list, Toys& out, std::string& err) {
                 toy.name[lang] = v.str;
             } else { err = "toys " + key + ": no field \"" + name + "\""; return false; }
         }
-        out[(int)id] = toy;
+        if (toy.fresh && (toy.weapon < 0 || toy.name[0].empty())) { err = "toys " + key + ": a new toy needs \"weapon\" and \"name_en\""; return false; }
+        out[at] = toy;
     }
     return true;
 }
@@ -207,8 +231,8 @@ bool read_numbers(const std::vector<u8>& numbers, Changes& weapons, Changes& sho
     if (!colors) colors = &plain;
     tbmap::Json w;
     if (!tbmap::json_read(std::string(numbers.begin(), numbers.end()), w) || w.kind != tbmap::Json::OBJ) { err = "weapons.json is not JSON"; return false; }
-    return read_records(w.get("weapons"), k_weapon, sizeof k_weapon / sizeof k_weapon[0], WEAPONS, "weapons", weapons, err, colors) &&
-           read_records(w.get("shots"), k_shot, sizeof k_shot / sizeof k_shot[0], SHOTS, "shots", shots, err) && children_end(shots, err) &&
+    return read_records(w.get("weapons"), k_weapon, sizeof k_weapon / sizeof k_weapon[0], WEAPONS, k_new_weapons, "weapons", weapons, err, colors) &&
+           read_records(w.get("shots"), k_shot, sizeof k_shot / sizeof k_shot[0], SHOTS, k_new_shots, "shots", shots, err) && children_end(shots, err) &&
            read_toys(w.get("toys"), *toys, err);
 }
 
@@ -350,6 +374,12 @@ static const std::vector<Change>* changes_of(bool shot, int id) {
 
 static void folders_back();
 
+// the game's weapon or shot a new one starts as, -1: not a new one
+static int like_of(const std::vector<Change>* changes) {
+    if (changes) for (const Change& ch : *changes) if (ch.word == LIKE) return ch.value;
+    return -1;
+}
+
 // the toys of the set a battle is played with (as changes_of)
 static const Toys* toys_now() {
     return s_level ? &s_level_toys : netplay_active() ? &s_session_toys : g_quick.on ? &s_toys : nullptr;
@@ -371,7 +401,7 @@ void weapon_set_toys(CPU* c) {
     const u32 count = mem_read32(c->r[4]);
     for (const auto& [id, toy] : *toys) {
         const u32 at = c->r[4] + 4 + 12 * (u32)id;
-        if ((u32)id >= count || mem_read32(at) != 2) continue;   // 2: a weapon
+        if ((u32)id >= count || mem_read32(at) != 2) continue;   // 2: a weapon; the new toys' places are weapons' too
         if (toy.weapon >= 0) mem_write32(at + 4, (u32)toy.weapon);
         if (toy.icon >= 0) mem_write32(at + 8, (u32)toy.icon);
     }
@@ -387,8 +417,9 @@ void weapon_set_names_end(CPU*) {
     if (!table) return;
     for (const auto& [id, toy] : *toys) {
         const u32 name = (u32)id < count ? mem_read32(table + 24 * (u32)id + 16) : 0;
-        if (!name || toy.name[lang].empty()) continue;
-        const std::string text = "_C" + toy.name[lang] + "\n";   // as the game's own: its mark for a centred line first
+        const std::string& own = toy.name[lang].empty() && toy.fresh ? toy.name[0] : toy.name[lang];   // a new toy: never the place's name
+        if (!name || own.empty()) continue;
+        const std::string text = "_C" + own + "\n";   // as the game's own: its mark for a centred line first
         for (size_t i = 0; i <= text.size(); i++) mem_write8(name + (u32)i, (u8)text.c_str()[i]);
     }
 }
@@ -423,8 +454,16 @@ static void folder_from(u32 own, u32 other) {
 void weapon_set_weapon(CPU* c) {
     const std::vector<Change>* changes = changes_of(false, (int)c->r[4]);
     if (!changes) return;
-    for (const Change& ch : *changes) if (ch.word == FOLDER) folder_from(mem_read32(c->r[5]), (u32)ch.value);
-    changed(c->r[5], WEAPON_SET_RECORD, WEAPON_WORDS, *changes);
+    // a new weapon: the record of the one it is like, whose folder of files it has too unless the set names another (the
+    // game loads a folder once for all the weapons that have it); one of the game's: its own folder reads as the other
+    const int like = like_of(changes);
+    const u32 record = like < 0 ? c->r[5] : c->r[5] + 4 * WEAPON_WORDS * (u32)(like - (int)c->r[4]);
+    changed(record, WEAPON_SET_RECORD, WEAPON_WORDS, *changes);
+    for (const Change& ch : *changes) {
+        if (ch.word != FOLDER) continue;
+        if (like < 0) folder_from(mem_read32(record), (u32)ch.value);
+        else mem_write32(WEAPON_SET_RECORD, (u32)ch.value);
+    }
     c->r[5] = WEAPON_SET_RECORD;
 }
 
@@ -436,6 +475,12 @@ void weapon_set_weapon_end(CPU* c) {
     const std::vector<Change>* changes = changes_of(false, (int)mem_read16(weapon + 6));
     if (!changes) return;
     u16 marks = mem_read16(weapon + 66);
+    if (const int like = like_of(changes); like >= 0) {   // a new weapon: the marks the game gives the one it is like
+        static const u8 k_upgraded[] = {38, 50, 51, 52, 53, 54, 55, 57, 59, 60, 61, 63, 65, 66, 68, 69, 70, 72, 73, 74, 76, 77, 78, 79, 80};
+        static const u8 k_lasting[] = {8, 9, 10, 14, 19, 37, 42, 45, 46, 60, 66, 69, 77, 82, 87};
+        for (const u8 id : k_upgraded) if (id == like) marks |= 0x10;
+        for (const u8 id : k_lasting) if (id == like) marks |= 0x20;
+    }
     for (const Change& ch : *changes) {
         const u16 bit = ch.word == UPGRADED ? 0x10 : ch.word == LASTING ? 0x20 : 0;
         marks = ch.value ? marks | bit : marks & (u16)~bit;
@@ -449,6 +494,7 @@ void weapon_set_weapon_end(CPU* c) {
 void weapon_set_thrown(CPU* c) {
     const std::vector<Change>* changes = changes_of(false, (int)mem_read16(c->r[20] + 6));
     if (!changes) return;
+    if (const int like = like_of(changes); like >= 0) c->r[2] = (u32)like;   // a new weapon: as the one it is like, unless the set says
     for (const Change& ch : *changes) if (ch.word == THROWN) c->r[2] = ch.value ? 2u : 0u;
 }
 
@@ -456,8 +502,9 @@ void weapon_set_thrown(CPU* c) {
 void weapon_set_shot(CPU* c) {
     const std::vector<Change>* changes = changes_of(true, (int)c->r[4]);
     if (!changes) return;
-    changed(c->r[5], WEAPON_SET_RECORD, SHOT_WORDS, *changes);
-    mem_write32(WEAPON_SET_RECORD + 4 * CLASS, mem_read32(c->r[6]));
+    const int like = like_of(changes), by = like < 0 ? 0 : like - (int)c->r[4];   // a new shot: the record and class of the one it is like
+    changed(c->r[5] + 4 * SHOT_WORDS * (u32)by, WEAPON_SET_RECORD, SHOT_WORDS, *changes);
+    mem_write32(WEAPON_SET_RECORD + 4 * CLASS, mem_read32(c->r[6] + 4 * (u32)by));
     for (const Change& ch : *changes) if (ch.word == CLASS) mem_write32(WEAPON_SET_RECORD + 4 * CLASS, (u32)ch.value);
     c->r[5] = WEAPON_SET_RECORD;
     c->r[6] = WEAPON_SET_RECORD + 4 * CLASS;
@@ -468,7 +515,10 @@ void weapon_set_shot(CPU* c) {
 // GAME 8010C83C, what shows where it ends. The set gives a shot the number of the shot whose effect it has.
 static void effect_of(u32& number, int which) {
     if (const std::vector<Change>* changes = changes_of(true, (int)number))
+    {
         for (const Change& ch : *changes) if (ch.word == which) { number = (u32)ch.value; return; }
+        if (const int like = like_of(changes); like >= 0) number = (u32)like;   // a new shot: those of the one it is like
+    }
 }
 void weapon_set_trail(CPU* c) { effect_of(c->r[3], TRAIL); }
 void weapon_set_launch_effect(CPU* c) { effect_of(c->r[4], LAUNCH); }
@@ -477,7 +527,10 @@ void weapon_set_end_effect(CPU* c) { effect_of(c->r[3], END); }
 // The weapon whose sounds a weapon has: another one's when the set says so
 static u32 sounds_of(u32 weapon) {
     if (const std::vector<Change>* changes = changes_of(false, (int)weapon))
+    {
         for (const Change& ch : *changes) if (ch.word == SOUND) return (u32)ch.value;
+        if (const int like = like_of(changes); like >= 0) return (u32)like;   // a new weapon: those of the one it is like
+    }
     return weapon;
 }
 
@@ -491,8 +544,10 @@ void weapon_set_sound_load(CPU* c) { c->r[3] = c->r[7] + sounds_of(c->r[5]); }
 
 // The weapon a mesh that is drawn belongs to, -1 none. The game keeps what it loaded of each folder of its files in one
 // piece, a model's meshes after the folder's record: the table at ENG 800C05D8 has the records, the one at 800C0A60 + 16
-// each weapon's place in it (ENG 800AD988 goes that way to give a weapon's model its palette).
-static int weapon_of_mesh(u32 mesh) {
+// each weapon's place in it (ENG 800AD988 goes that way to give a weapon's model its palette). Two weapons with one
+// folder ("model_folder") share one record: then it is `held`, the weapon of the unit that is drawn, if it is one of
+// them, and else none of them, the game's own look.
+static int weapon_of_mesh(u32 mesh, int held) {
     static const u32 RECORDS = ra(0x800BE0E4u), KINDS = ra(0x800BE56Cu);
     const u32 RAM = 0x1FFFFFu, places = (KINDS - RECORDS) / 4, of_weapons = mem_read32(KINDS + 16);
     u32 best = 0;
@@ -500,16 +555,23 @@ static int weapon_of_mesh(u32 mesh) {
     for (u32 i = 0; i < places; i++)
         if (const u32 r = mem_read32(RECORDS + 4 * i) & RAM; r && r <= mesh && r > best) best = r;
     if (!best || !of_weapons) return -1;
+    int one = -1, many = 0;
     for (int id = 0; id < WEAPONS; id++)
-        if (const s16 at = (s16)mem_read16(of_weapons + 2 * (u32)id); at >= 0 && (u32)at < places && (mem_read32(RECORDS + 4 * (u32)at) & RAM) == best) return id;
-    return -1;
+        if (const s16 at = (s16)mem_read16(of_weapons + 2 * (u32)id); at >= 0 && (u32)at < places && (mem_read32(RECORDS + 4 * (u32)at) & RAM) == best) {
+            if (id == held) return id;
+            one = id;
+            many++;
+        }
+    return many == 1 ? one : -1;
 }
 
-const WeaponLook* weapon_set_look(u32 mesh) {
+const WeaponLook* weapon_set_look(u32 mesh, int held) {
     const Colors* from = s_level ? &s_level_colors : netplay_active() ? &s_session_colors : g_quick.on ? &s_colors : nullptr;
     if (!from || from->empty()) return nullptr;
-    const auto it = from->find(weapon_of_mesh(mesh));
+    const auto it = from->find(weapon_of_mesh(mesh, held));
     return it == from->end() ? nullptr : &it->second;
 }
 
 bool weapon_set_on() { return s_on; }
+
+int weapon_set_place(int weapon) { return weapon >= WEAPONS && weapon < WEAPONS + NEW ? k_new_weapons[weapon - WEAPONS] : weapon; }
