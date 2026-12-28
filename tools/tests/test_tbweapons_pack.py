@@ -8,7 +8,7 @@ import tbweapons_pack as t
 
 class CheckTest(unittest.TestCase):
     def test_good_set(self):
-        t.check({"format": 1, "name": "x"}, {"weapons": {"15": {"start_ammo": 200, "hd_colors": {"DE2A1E": "1e6bde"}, "hd_models": {"0563BC16": "AAEC"}}}, "shots": {"9": {"damage": 30}},
+        t.check({"format": 1, "name": "x"}, {"weapons": {"15": {"start_ammo": 200, "hd_colors": {"DE2A1E": "1e6bde"}, "hd_models": {"0563BC16": "AAEC"}, "hd_textured": {"0563BC16": "A" * 4 * 65000}}}, "shots": {"9": {"damage": 30}},
                                               "toys": {"40": {"weapon": 7, "icon": 39, "name_en": "CROSSBOW", "name_it": "BALESTRA"}}})
 
     def test_new_weapon(self):
@@ -27,6 +27,7 @@ class CheckTest(unittest.TestCase):
             ({"format": 1}, {"weapons": {"1": {"hd_models": {"0563BC16": "not base64!"}}}}),
             ({"format": 1}, {"weapons": {"1": {"hd_models": {"bazooka": "AAEC"}}}}),
             ({"format": 1}, {"weapons": {"1": {"hd_models": {"0563BC16": "A" * 4 * 22000}}}}),
+            ({"format": 1}, {"weapons": {"1": {"hd_textured": {"0563BC16": "A" * 4 * 66000}}}}),
             ({"format": 1}, {"shots": {"1": {"damage": 256}}}),
             ({"format": 1}, {"shots": {"1": {"damage": 1.5}}}),
             ({"format": 1}, {"shots": {"1": {"child_shot": 2}, "2": {"child_shot": 1}}}),

@@ -75,9 +75,9 @@ struct Toy { int weapon = -1, icon = -1; std::string name[3]; bool fresh = false
 using Toys = std::map<int, Toy>;
 const int TOYS = 180, NAME_LETTERS = 28;   // a name's 32 bytes in the game: "_C", the name, a line's end, a zero
 Toys s_toys, s_level_toys, s_session_toys;   // of the three sets
-// "hd_colors" and "hd_models" of a weapon: what the HD look draws of it (WeaponLook)
+// "hd_colors", "hd_models" and "hd_textured" of a weapon: what the HD look draws of it (WeaponLook)
 using Colors = std::map<int, WeaponLook>;
-const size_t COLORS = 32, MODELS = 8, MODEL_BYTES = 64 * 1024;
+const size_t COLORS = 32, MODELS = 8, MODEL_BYTES = 64 * 1024, TEXTURED_BYTES = 192 * 1024;
 Colors s_colors, s_level_colors, s_session_colors;   // of the three sets
 bool s_on, s_session_on;                  // there is a set of the settings, of the online session
 std::vector<u8> s_numbers;                // the weapons.json of the set of the settings, for an online session
@@ -117,16 +117,24 @@ bool base64(const std::string& text, std::vector<u8>& out) {
     return true;
 }
 
-// "hd_models": by the hash of the game's mesh (eight hex digits), a drawing as base64. hd_arms.cpp reads the drawing.
-bool read_models(const tbmap::Json& v, const std::string& of, std::map<u32, std::vector<u8>>& out, std::string& err) {
+u64 key_of(const std::vector<u8>& bytes) { // FNV-1a
+    u64 key = 14695981039346656037ull;
+    for (const u8 b : bytes) key = (key ^ b) * 1099511628211ull;
+    return key;
+}
+
+// "hd_models" and "hd_textured": by the hash of the game's mesh (eight hex digits), a drawing as base64, of at most so many
+// bytes. hd_arms.cpp and hd_textured.cpp read the drawing.
+bool read_models(const tbmap::Json& v, const std::string& of, const char* field, size_t most, std::map<u32, WeaponModel>& out, std::string& err) {
     bool ok = v.kind == tbmap::Json::OBJ && v.obj.size() <= MODELS;
     if (ok) for (const auto& [hash, drawing] : v.obj) {
         std::vector<u8> bytes;
         if (hash.size() != 8 || hash.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos || drawing.kind != tbmap::Json::STR ||
-            drawing.str.size() > MODEL_BYTES * 4 / 3 + 4 || !base64(drawing.str, bytes) || bytes.empty() || bytes.size() > MODEL_BYTES) { ok = false; break; }
-        out[(u32)strtoul(hash.c_str(), nullptr, 16)] = std::move(bytes);
+            drawing.str.size() > most * 4 / 3 + 4 || !base64(drawing.str, bytes) || bytes.empty() || bytes.size() > most) { ok = false; break; }
+        const u64 key = key_of(bytes);
+        out[(u32)strtoul(hash.c_str(), nullptr, 16)] = {std::move(bytes), key};
     }
-    if (!ok) err = of + ": \"hd_models\" must be up to " + std::to_string(MODELS) + " drawings of at most 64 KB, each \"a mesh's hash\": \"base64\"";
+    if (!ok) err = of + ": \"" + field + "\" must be up to " + std::to_string(MODELS) + " drawings of at most " + std::to_string(most / 1024) + " KB, each \"a mesh's hash\": \"base64\"";
     return ok;
 }
 
@@ -151,7 +159,11 @@ bool read_records(const tbmap::Json* list, const Field* fields, size_t count, in
                 continue;
             }
             if (colors && name == "hd_models") {
-                if (!read_models(v, std::string(what) + " " + key, (*colors)[at].models, err)) return false;
+                if (!read_models(v, std::string(what) + " " + key, "hd_models", MODEL_BYTES, (*colors)[at].models, err)) return false;
+                continue;
+            }
+            if (colors && name == "hd_textured") {
+                if (!read_models(v, std::string(what) + " " + key, "hd_textured", TEXTURED_BYTES, (*colors)[at].textured, err)) return false;
                 continue;
             }
             const Field* f = nullptr;

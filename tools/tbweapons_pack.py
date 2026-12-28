@@ -34,7 +34,8 @@ SHOT_FIELDS = {
     "like": (0, SHOTS - 1),
 }
 COLORS = 32  # "hd_colors": the most colours of a weapon's HD drawing a set changes
-MODELS, MODEL_BYTES = 8, 64 * 1024  # "hd_models": the most drawings of its own a weapon has, and a drawing's bytes
+MODELS = 8  # the most drawings of its own a weapon has
+MODEL_BYTES = {"hd_models": 64 * 1024, "hd_textured": 192 * 1024}  # a drawing's bytes at most
 TOYS = 180
 TOY_NUMBERS = {"weapon": (0, WEAPONS + NEW - 1), "icon": (36, 62)}
 MAX_BYTES = 1 << 20
@@ -44,11 +45,11 @@ def is_color(text):
     return isinstance(text, str) and len(text) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in text)
 
 
-def is_model(hash_, text):
+def is_model(hash_, text, most):
     if not isinstance(hash_, str) or len(hash_) != 8 or not is_color(hash_[:6]) or not is_color(hash_[2:]) or not isinstance(text, str):
         return False
     try:
-        return 0 < len(base64.b64decode(text, validate=True)) <= MODEL_BYTES
+        return 0 < len(base64.b64decode(text, validate=True)) <= most
     except (binascii.Error, ValueError):
         return False
 
@@ -68,9 +69,10 @@ def check_records(records, fields, count, what, colors=False):
                 if not isinstance(value, dict) or len(value) > COLORS or not all(is_color(a) and is_color(b) for a, b in value.items()):
                     raise ValueError('%s %s: "hd_colors" must be up to %d colours, each "RRGGBB": "RRGGBB"' % (what, key, COLORS))
                 continue
-            if colors and name == "hd_models":
-                if not isinstance(value, dict) or len(value) > MODELS or not all(is_model(a, b) for a, b in value.items()):
-                    raise ValueError('%s %s: "hd_models" must be up to %d drawings of at most 64 KB, each "a mesh\'s hash": "base64"' % (what, key, MODELS))
+            if colors and name in MODEL_BYTES:
+                most = MODEL_BYTES[name]
+                if not isinstance(value, dict) or len(value) > MODELS or not all(is_model(a, b, most) for a, b in value.items()):
+                    raise ValueError('%s %s: "%s" must be up to %d drawings of at most %d KB, each "a mesh\'s hash": "base64"' % (what, key, name, MODELS, most // 1024))
                 continue
             if name not in fields:
                 raise ValueError('%s %s: no field "%s"' % (what, key, name))
