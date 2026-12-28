@@ -1,0 +1,126 @@
+# The .tbbuddy format (Buddy packs)
+
+A `.tbbuddy` file changes how Buddies move and look in the **HD look** of the PC port. This page is the reference for whoever writes or
+reads one: `tools/tbbuddy_pack.py` here and the game (`runtime/buddy_pack.cpp`, `runtime/buddy_pose.cpp`, `runtime/buddy_skin.cpp`).
+
+Format version: **1**.
+
+A pack changes the picture only, on the PC that has it. The game goes on with its own poses, which its rules read too (a
+carried crate is where the palms are), so a battle plays out the same with a pack and without, online too. Without the HD
+graphics (`hd_graphics`) a pack does nothing. Nothing of the disc is in one, and nothing in it runs as code.
+
+## The archive
+
+```
+my-pack.tbbuddy                a zip archive (stored or deflated), at most 1 MB and 64 files
+├── manifest.json              { "format": 1, "name": "Dancers", "author": "someone" }
+├── animations.json            a list of 1 to 64 animations
+├── skins.json                 a list of 1 to 32 skins
+└── *.png                      the skins' pictures
+```
+
+A pack has animations, skins or both. Any other file is left alone. Whatever is wrong in these refuses the whole pack, with a
+line in the log (`buddies: ... not used: ...`).
+
+## An animation
+
+```json
+[
+  {
+    "buddies": ["trooper", "medic"],
+    "for": "still",
+    "length": 40,
+    "parts": {
+      "right_hand": [ { "at": 0, "move": [30, 220, 0] }, { "at": 20, "move": [110, 200, 0] } ],
+      "body": [ { "at": 0, "turn": [0, 0, -6] }, { "at": 20, "turn": [0, 0, 6] } ]
+    }
+  }
+]
+```
+
+| Field | What it is |
+| --- | --- |
+| `for` | what the Buddy does while it plays: see below |
+| `buddies` | the kinds of Buddy that have it; left out: all. `trooper`, `commando`, `ninja`, `medic`, `stealth`, `super`, `cyborg`, `eskimo`, `legionnaire`, `farmer`, `shepherd`, `yeti`, `lifeguard`, `tarzan`, `hiker`, `hostage`, `scientist`, `alien` |
+| `length` | how long it is, 1 to 1500 ticks, 25 a second offline |
+| `loop` | `true`: it starts again at its end, going from its last keys to its first; `false`: it stays at its last keys. Left out: `true` for `still` and `walk` |
+| `parts` | the keys of each part it moves: `body`, `right_hand`, `left_hand`, `right_foot`, `left_foot`. A part left out moves as in the game |
+
+Several animations for the same move and kind: one of them is picked each time.
+
+### Keys
+
+1 to 64 for a part, in the order of `at`, from 0 to `length`. Between two keys the part goes smoothly from one to the
+other; it slows down at each. `move` and `turn` start from where the part is on a Buddy that stands, and are `[0, 0, 0]`
+when left out.
+
+- `move`: `[to its right, up, forward]`, -1000 to 1000. A Buddy is about 420 high; a hand at rest is 190 to its side, 300 up and 35
+  forward.
+- `turn`: degrees, -720 to 720: `[forward, to its right, over onto its right side]`.
+
+### Moves
+
+| `for` | When | Its time |
+| --- | --- | --- |
+| `still` | it stands and does nothing | its own |
+| `walk` | it walks | one length is one round of the game's steps, however fast it goes |
+| `idle`, `lookout` | it has stood for a while | its own |
+| `jump`, `kick`, `order`, `brake` | short moves | stretched over the game's own move |
+| `celebrate`, `victory`, `defeat` | the start and the end of a battle | its own |
+
+An animation begins and ends over 8 pictures of the game's 50 a second.
+
+What the game decides stays the game's:
+
+- while a Buddy holds a weapon or carries a crate its hands are where the game has them, so that what it holds stays in them;
+- in a vehicle or at a turret, frozen or dying, it moves as in the game;
+- the characters of maps and missions are not changed.
+
+## A skin
+
+```json
+[
+  {
+    "buddies": ["trooper"],
+    "picture": "clothes.png",
+    "expressions": { "calm": "calm.png", "angry": "angry.png" },
+    "worn": "commando"
+  }
+]
+```
+
+| Field | What it is |
+| --- | --- |
+| `buddies` | the kinds of Buddy that have it, by the names above. A kind has one skin at most |
+| `picture` | what its body is painted with, over the port's own drawing |
+| `expressions` | pictures of eyes and mouths, over `picture`: `calm`, `smirk`, `happy`, `focus`, `angry`, `scream`, `pain`, `sad`, `worry`, `laugh`, `cold`, `effort`, `sleep`, `ko`, and with shut eyes `calm_blink`, `smirk_blink`, `happy_blink`, `focus_blink` |
+| `worn` | `false`: nothing on its head and back; another kind's name: what that one wears; `true` or left out: its own |
+
+All but `buddies` can be left out, though not all of them together. Hands and feet stay the port's.
+
+### Pictures
+
+A PNG of 256x128, 512x256, 1024x512 or 2048x1024, 8 bits a channel, not interlaced. It is the body's surface unrolled: the
+front in the middle, the back at the two sides, the top of the head along the upper edge.
+
+- **Transparent**: the port's own drawing shows. A hole where the face is keeps the port's skin, eyes and mouth, with all
+  their expressions.
+- **Magenta** `#FF00FF`: the team's colour. **Dark magenta** `#800080`: the team's darker colour. Without either the Buddies of
+  all teams look the same.
+- Anything else is itself.
+
+The HD look paints flat areas, not textures, so a picture becomes areas of one colour, as small as 1/512 of its width.
+Drawings with plain colours stay as they are; one with many small colours (a photo) loses some of them, then its small shapes.
+
+An expression without a picture shows as `calm`'s when there is one, and one with shut eyes as the same with open eyes;
+otherwise it is the port's. Where there is a picture the port's eyes and mouth are not drawn.
+
+`python3 tools/tbbuddy_pack.py --template trooper clothes.png` writes the port's own picture of a kind, ready to paint over;
+`--template trooper:angry angry.png` one of its expressions.
+
+## Using one
+
+- `buddy_pack = <path to the file>` in `teambuddies.ini`, or the `TB_BUDDY` variable for one run.
+- `python3 tools/tbbuddy_pack.py <folder> <out.tbbuddy>` packs a folder with these files; `--check <file.tbbuddy>` reads one
+  back.
+- Each player sees the pack of their own PC.

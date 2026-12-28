@@ -250,9 +250,9 @@ static void choice_face(Rc r, wchar_t glyph, const std::wstring& name, const std
     text(value, {x, y + 17, w, 21}, F_LABEL, col::alpha(0xFF1C1406, a));
     if (!plain) icon(open ? ic::chevron_up : ic::chevron, {r.r() - 28, r.y, 20, r.h}, col::alpha(0xFF1C1406, a));
 }
-bool choice(int id, Rc r, wchar_t glyph, const std::wstring& name, const std::vector<std::wstring>& items, int& v, bool enabled) {
+bool choice(int id, Rc r, wchar_t glyph, const std::wstring& name, const std::vector<std::wstring>& items, int& v, bool enabled, const std::wstring& shown) {
     const bool changed = menu_result(id, items, v);
-    choice_face(r, glyph, name, v >= 0 && v < (int)items.size() ? items[v] : L"", enabled, s_pop.open && s_pop.id == id, false);
+    choice_face(r, glyph, name, !shown.empty() ? shown : v >= 0 && v < (int)items.size() ? items[v] : L"", enabled, s_pop.open && s_pop.id == id, false);
     if (enabled && clicked(id, r)) open_menu(id, r, items, v);
     return changed;
 }

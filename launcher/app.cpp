@@ -764,7 +764,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
     ID_MAPS_SHARE = 30000, // + row
     ID_PICK_TILE = 1000, // + map: the map picker's tiles
-    ID_STARS_CLOSE = 1200, ID_STARS_NONE, ID_BT_STARS,
+    ID_STARS_CLOSE = 1200, ID_STARS_NONE, ID_BT_STARS, ID_BT_MORE,
     ID_STARS_ROW = 1210, // + 6 * the team + the stars, 0 to 5
     ID_TOYS_TILE = 1100, // + choice: the toys picker's tiles
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
@@ -2141,8 +2141,9 @@ static bool story_level(int m) {
 }
 static const int kLimitPoints = 4;   // the last of the limits: a score to reach, not a time
 static const int kToysMap = 25;   // the map's own toys, past the game's 25 choices (runtime/psx.h TOYS_MAP)
-// buddies: the most a team can have, 0 as the map says; stars: each team's strength stars, 0 to 5, in the seats' order
-struct BattlePick { int type = 0, map = 0, limit = 1, toys = kToysMap, buddies = 0, stars[6] = {}; };
+// buddies: the most a team can have, 0 as the map says; stars: each team's strength stars, 0 to 5, in the seats' order; more: 1 the extended
+// limits (runtime/psx.h BattleSetup), never kept: the launcher starts with the game's own
+struct BattlePick { int type = 0, map = 0, limit = 1, toys = kToysMap, buddies = 0, stars[6] = {}, more = 0; };
 static BattlePick s_pick;
 static void stars_none() { for (int& n : s_pick.stars) n = 0; }
 static int s_pick_map_buddies;     // what the map said when they were picked
@@ -2628,7 +2629,7 @@ static void pick_send(const BattleCatalog& c, int players, int cpus) {
             if (map_fits(c, m, s_pick.type, players)) { s_pick.map = m; break; }
     const bool ok = map_fits(c, s_pick.map, s_pick.type, players);
     char line[80];
-    if (ok) snprintf(line, sizeof line, "battle %d %d %d %d %d %d %d", s_pick.type, s_pick.map, s_pick.limit, s_pick.toys, cpus, pick_buddies(), stars_sent(s_rv));
+    if (ok) snprintf(line, sizeof line, "battle %d %d %d %d %d %d %d %d", s_pick.type, s_pick.map, s_pick.limit, s_pick.toys, cpus, pick_buddies(), stars_sent(s_rv), s_pick.more);
     else snprintf(line, sizeof line, "battle off"); // no map of that type for this many: the players pick in the game
     if (s_pick_sent != line || plat::ticks_ms() - s_pick_at > 2000) {
         room_link_send(line);
@@ -2774,16 +2775,17 @@ static void toys_tile(Rc r, int choice, int map, bool pick) {
     const std::vector<int>& toys = toys_of(choice, map);
     if (w > 120 && !toys.empty()) toys_row({x, r.y + (r.h - std::min(28.0f, (w - 38) / 12)) / 2, w, 28}, toys, 28, false);
 }
+static const wchar_t* const kBattleLimits[] = {N_(L"As the original"), N_(L"Extended")};
 static void battle_section(Rc r, const RoomView& v) {
     using namespace ui;
     const BattleCatalog& c = room_battles();
     const float half = (r.w - kTileGap) / 2;
-    const bool low = r.h < 4 * (kTileH + kTileGap) + 104; // little room: the toys and the stars side by side
-    const float rows = (low ? 3 : 4) * (kTileH + kTileGap) - kTileGap;
-    const float mh = std::min(r.h - rows - kTileGap, r.w * 0.75f);
+    const bool low = r.h < 4 * (kTileH + kTileGap) + 104; // little room: lower tiles, closer together
+    const float th = low ? 40 : kTileH, gap = low ? 6 : kTileGap, rows = 4 * (th + gap) - gap;
+    const float mh = std::min(r.h - rows - gap, r.w * 0.75f);
     const Rc map = {r.x, r.y, r.w, mh};
     const auto at = [&](int col, int row, bool wide = false) {
-        return Rc{r.x + (half + kTileGap) * col, map.b() + kTileGap + (kTileH + kTileGap) * row, wide ? r.w : half, kTileH};
+        return Rc{r.x + (half + kTileGap) * col, map.b() + gap + (th + gap) * row, wide ? r.w : half, th};
     };
     const auto wait = [&](const std::wstring& s) {
         fill({r.x, r.y, r.w, r.h}, col::surface_low, 12);
@@ -2799,8 +2801,9 @@ static void battle_section(Rc r, const RoomView& v) {
         choice_fixed(at(1, 0), ic::timer, T(L"Limit"), c.have ? limit_name(v.pick[3], v.pick[1]) : L"");
         choice_fixed(at(0, 1), ic::group_add, T(L"Max buddies"), TF(L"{0} a team", {std::to_wstring(buddies)}));
         choice_fixed(at(1, 1), ic::robot, T(L"Computer teams"), cpus ? std::to_wstring(cpus) : T(L"None"));
-        toys_tile(at(0, 2, !low), v.pick[4], v.pick[2], false);
-        stars_tile(low ? at(1, 2) : at(0, 3, true), v);
+        toys_tile(at(0, 2, true), v.pick[4], v.pick[2], false);
+        stars_tile(at(0, 3), v);
+        choice_fixed(at(1, 3), ic::rules, T(L"Battle limits"), T(kBattleLimits[v.pick[8] == 1]));
         return;
     }
     if (!c.have) { // its main menu has them, a few seconds after its first line
@@ -2843,8 +2846,10 @@ static void battle_section(Rc r, const RoomView& v) {
         if (v.solo) s_solo_cpus = ci ? ci - 1 + least : -1;
         else s_room_cpus = ci;
     }
-    toys_tile(at(0, 2, !low), s_pick.toys, s_pick.map, live);
-    stars_tile(low ? at(1, 2) : at(0, 3, true), v);
+    toys_tile(at(0, 2, true), s_pick.toys, s_pick.map, live);
+    stars_tile(at(0, 3), v);
+    choice(ID_BT_MORE, at(1, 3), ic::rules, T(L"Battle limits"), {T(L"Original: as on PlayStation"), T(L"Extended: more things on the map at once")}, s_pick.more, live,
+           T(kBattleLimits[s_pick.more]));
     pick_send(c, players, v.solo ? 0 : cpus);
 }
 
@@ -4590,8 +4595,8 @@ static void room_shots(const std::wstring& dir, float w, float h) {
     s_rv.slot[5] = 3;
     s_rv.host = false;
     s_rv.me = 1;
-    const int told[] = {1, 0, 6, 1, kToysMap, 0, 6, 2 * 6 + 5 * 1296};
-    for (int k = 0; k < 8; k++) s_rv.pick[k] = told[k];
+    const int told[] = {1, 0, 6, 1, kToysMap, 0, 6, 2 * 6 + 5 * 1296, 1};
+    for (int k = 0; k < 9; k++) s_rv.pick[k] = told[k];
     ui::snapshot(dir + L"launcher_room_guest_six" + tail, draw, 2);
     s_stars_open = true;
     ui::snapshot(dir + L"launcher_room_guest_stars" + tail, draw, 2);
