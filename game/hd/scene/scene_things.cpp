@@ -1,20 +1,37 @@
 // scene_things.cpp - the families of things that the port draws from the scene (scene_things.h): a line for each
 #include "scene_things.h"
 #include "scene.h"
+#include "scene_crates.h"
 #include "scene_drawing.h"
+#include "scene_dust.h"
 #include "scene_effects.h"
 #include "scene_figures.h"
+#include "scene_items.h"
 #include "scene_mesh_look.h"
+#include "scene_next_crate.h"
 #include "scene_scenery.h"
+#include "scene_shots.h"
 
 namespace scene {
 
-bool port_draws(const Thing& thing) { return thing.kind == KIND_SCENERY || (thing.kind == KIND_UNIT && is_figure(thing.at)); }
+PortDraws port_draws(const Thing& thing) {
+    switch (thing.kind) {
+    case KIND_CRATE: case KIND_TOY: case KIND_SHOT: return PortDraws::ALL_OF_IT;
+    case KIND_UNIT: return is_figure(thing.at) ? PortDraws::ITS_MODEL : PortDraws::NOTHING;
+    case KIND_SCENERY: return PortDraws::ITS_MODEL;
+    default: return PortDraws::NOTHING;
+    }
+}
 
 void add_things(const Scene& scene, Drawing& drawing) {
     forget_unseen_meshes();
     add_scenery(scene, drawing);
     add_figures(scene, drawing);
+    add_crates(scene, drawing);
+    add_dust(scene, drawing);
+    add_items(scene, drawing);
+    add_shots(scene, drawing);
+    add_next_crates(scene, drawing);
     add_effects(scene, drawing);
 }
 
