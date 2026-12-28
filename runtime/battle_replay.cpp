@@ -14,10 +14,12 @@ void battle_modules(Snap& snap) {
     buddy_pick_snap(snap);
 }
 
-// What calls and interrupts left under the stack pointer is no one's
-void clear_dead_stack() {
+// What routines that are over left behind is no one's: under the stack pointer, and in the scratchpad, which every routine
+// fills anew for itself. A step that is played again draws nothing and leaves something else there
+void clear_leftovers() {
     const u32 stack = battle_memory().back().from, in_use = g_cpu.r[29] & RAM_MASK;
     memset(g_ram + stack, 0, in_use - stack);
+    memset(g_scratch, 0, sizeof g_scratch);
 }
 
 // Nothing the console does by itself comes in between while this lives, and its clock does not move
@@ -38,7 +40,7 @@ private:
 }  // namespace
 
 void battle_save(std::vector<u8>& bytes) {
-    clear_dead_stack();
+    clear_leftovers();
     bytes.clear();
     Snap snap(bytes, false, SNAP_RULES);
     battle_modules(snap);
