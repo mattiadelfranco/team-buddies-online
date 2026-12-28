@@ -55,7 +55,6 @@ const u32 SETUP = ra(0x8004B394u);                   // how the match was set up
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 const u32 BATTLE_WAITS = ra(0x800C0460u);            // 1: while its only player looks about
 const u32 TOYS_OF_PILES = ra(0x8011A328u);           // -> the toy (toy) each thing to build gives, from number 1 on
-const u32 SENSORS = ra(0x801197BCu);                 // 16 bits: how many sensors the battle's rules have
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 SOUND_WEAPON_BUILT = 33, SOUND_VEHICLE_BUILT = 35, SOUND_BUDDY_BUILT = 36;
@@ -447,14 +446,14 @@ void shape_picture(CPU* c, u32 buddy) {
     lean_with_step(buddy, 1);
 }
 
-// The zones of the match's rules it is in, the last first. The game keeps room for two and writes over its caller's
-// numbers with a third; here there is room for all
+// The zones of the match's rules it is in, the last first. After the second they are listed elsewhere
+// (zone_here_place)
 void count_in_zones(CPU* c, u32 buddy) {
-    const u32 room = (mem_read16(SENSORS) + 2u) / 2 * 8;   // a word each, and the stack stays a multiple of 8
+    const u32 room = 8;                    // two words
     c->r[29] -= room;
     const u32 zones = c->r[29];
     for (u32 left = call_game(c, ROUTINE_ZONES_AT, buddy + unit::POSITION, zones) & 0xFFFF; left; left--)
-        call_game(c, ROUTINE_COUNT_IN_ZONE, mem_read32(zones + (left - 1) * 4), buddy);
+        call_game(c, ROUTINE_COUNT_IN_ZONE, mem_read32(zone_here_place(zones, (left - 1) * 4)), buddy);
     c->r[29] += room;
 }
 
