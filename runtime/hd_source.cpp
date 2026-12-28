@@ -57,8 +57,9 @@ struct View {
 };
 int s_views; // views drawn so far
 std::map<int, View> s_last_views;        // by number
-std::unordered_set<u32> s_drawn_from_memory; // the things of this view the port draws from the battle's memory (scene_things.h), by where they lie
-std::unordered_set<int> s_replaced;     // the same by their number, of the last views: what the game draws of them is left out
+std::map<int, std::vector<HdStanding>> s_standing; // the level's own models in place of objects, by view
+std::unordered_set<u32> s_drawn_by_port; // the things of this view that the port draws from the scene (scene_things.h), by where they lie
+std::unordered_set<int> s_replaced;     // those objects and things, by their number: what the game draws of them is left out
 enum FarKind { FAR_BACKDROP, FAR_KEPT, FAR_STRIP, FAR_GROUND };
 struct Far { u32 lo, hi; int view, age; FarKind kind; };
 std::vector<Far> s_far;                  // the game's own backdrop and ground, not drawn; the backdrop where it is kept, behind all; the strip under the rim, where it is drawn anew
@@ -313,10 +314,10 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
     noted.seen.ground = hd_squares_of(scene);
     const auto things = std::make_shared<scene::Drawing>(scene.camera);
     scene::add_things(scene, *things);
-    s_drawn_from_memory.clear();
-    for (const scene::Thing& one : scene.things)
-        if (one.kind == KIND_SCENERY || one.kind == KIND_VEHICLE) s_drawn_from_memory.insert(one.at & RAM_MASK);
     noted.seen.things = things;
+    s_drawn_by_port.clear();
+    for (const scene::Thing& one : scene.things)
+        if (scene::port_draws(one)) s_drawn_by_port.insert(one.at & RAM_MASK);
 }
 
 static bool s_park_now;
@@ -463,6 +464,21 @@ void hd_src_find_trees(const std::function<void(float, float, float)>& found) {
     plog("hd: %d trees on this map, %d passed over\n", n, left);
 }
 
+// The level's own model in place of that object. Of a tree only while it stands: what is left of a burnt one is the game's
+static void replace_object(u32 object) {
+    s_replaced.erase(s_obj);
+    const u32 model = s_obj && !s_park ? model_of(object) : 0;
+    const bool burnt = s_thing == THING_STUMP || (s_thing == THING_PLANT && mem_read32(object + 120) != 3);
+    if (!model || burnt) return;
+    ModelName name;
+    name_of(model, name);
+    HdStanding one;
+    if (!hd_scene_instead(name, object, one)) return;
+    s_replaced.insert(s_obj);
+    while (s_standing.size() > 16) s_standing.erase(s_standing.begin());
+    s_standing[s_views].push_back(one);
+}
+
 static void note_paint(u32 object) {
     s_paints.erase(s_obj);
     const VehicleLook* look = s_obj ? vehicle_look(object) : nullptr;
@@ -485,7 +501,8 @@ void hd_src_object(u32 object) {
     if (s_thing == THING_TREE || s_thing == THING_STUMP || s_thing == THING_PLANT) s_woods[s_obj] = s_wood;
     if (s_obj && (s_thing == THING_OTHER || s_thing == THING_PLANT) && s_plant) s_plants.insert(s_obj); else s_plants.erase(s_obj);
     note_paint(object);
-    if (s_drawn_from_memory.count(object & RAM_MASK)) s_replaced.insert(s_obj); else s_replaced.erase(s_obj);
+    replace_object(object);
+    if (s_drawn_by_port.count(object & RAM_MASK)) s_replaced.insert(s_obj);
     if (s_thing == THING_TREE && s_fruit) s_fruits[s_obj] = s_fruit; else if (s_obj) s_fruits.erase(s_obj);
     if (s_thing == THING_TREE || s_thing == THING_STUMP)
         s_trees[object] = tree_of(object, s_thing);
@@ -656,6 +673,7 @@ void hd_src_list(u32 addr) {
         HdView& seen = s_begins[at] = view.seen;
         if (!ground) seen.ground = nullptr;
         world_ends[number] = began[number] = at;
+        if (const auto s = s_standing.find(number); s != s_standing.end()) seen.standing = s->second;
     };
     for (u32 guard = 0; guard < 0x100000; guard++) {
         const u32 hdr = mem_read32(0x80000000u | addr);

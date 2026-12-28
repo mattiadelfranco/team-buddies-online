@@ -1,7 +1,9 @@
 // scene_vehicles_look.cpp - how vehicles and turrets look in the port's drawing of a view (add_vehicles, scene_vehicles.h).
 #include "effect_shapes.h"
 #include "scene.h"
-#include "scene_part_look.h"
+#include "scene_face_look.h"
+#include "scene_mesh_look.h"
+#include "scene_model_drawing.h"
 #include "scene_vehicles.h"
 #include "vehicle_set.h"
 #include <cmath>
@@ -126,6 +128,24 @@ MeshStyle style_of(u32 one) {
     MeshStyle style;
     if (const VehicleLook* its_own = vehicle_look(one)) style.paint = {its_own->hull, its_own->panel};
     return style;
+}
+
+Tint tint_of(const Look& look) {
+    Tint tint;
+    hd_team_of_palette(look.picture_palette, tint.cloth, tint.band);
+    tint.is_white = is_of_one_colour(look);      // it is hit
+    return tint;
+}
+
+// The model its weapon set brings for the part, or the port's own, or else the disc's shape
+void add_part(Drawing& drawing, const PlacedPart& part, const MeshStyle& style) {
+    if (!part.look.is_see_through) {
+        const Tint tint = tint_of(part.look);
+        const int of_its_set = hd_arm_of_vehicle(hd_mesh_hash(part.polygons), part.who.at);
+        if (of_its_set != PortModel::NONE) return drawing.port_model(part.who, part.place, of_its_set, tint);
+        if (add_port_model(part, NO_WEAPON, tint, drawing)) return;
+    }
+    add_mesh(drawing, part, style);
 }
 
 } // namespace

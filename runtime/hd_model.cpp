@@ -446,8 +446,8 @@ bool all_white(u16 clut) { // hit, or giving an order: every colour of the palet
     for (int i = 1; i < 16; i++) if ((p[i] & 0x7FFF) != 0x7FFF) return false;
     return true;
 }
-Rgb team_in_palette(u16 clut) { // the team with a colour of its own there
-    const u16* p = gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16;
+const u16* palette_at(u16 clut) { return gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16; }
+Rgb team_in(const u16* p) { // the team with a colour of its own in the palette
     Rgb team = TEAMS[0];
     float best = 1e9f;
     for (Rgb t : TEAMS) for (int i = 1; i < 16; i++) {
@@ -460,9 +460,9 @@ Rgb team_in_palette(u16 clut) { // the team with a colour of its own there
 // another as a whole, so the barrel is cut by the planes of the other two.
 void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out, const std::vector<HdVertex>* stuck = nullptr, const Seen* barrel = nullptr, const Seen* base = nullptr) {
     HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
-    const u16* p = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
+    const u16* p = palette_at(s.clut);
     Rgb cloth, band;
-    team_of(team_in_palette(s.clut), cloth, band);
+    team_of(team_in(p), cloth, band);
     if (s.team >= 0) { // a world's base is as its buddies are
         const u8 (&own)[2][3] = hd_buddy_team(s.team);
         cloth = {(float)own[0][0], (float)own[0][1], (float)own[0][2]};
@@ -493,10 +493,11 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out, co
 }
 } // namespace
 
-HdPaletteTint hd_palette_tint(u16 palette) {
-    Rgb cloth, band;
-    team_of(team_in_palette(palette), cloth, band);
-    return {{cloth.r, cloth.g, cloth.b}, {band.r, band.g, band.b}, all_white(palette)};
+void hd_team_of_palette(u16 palette, float (&cloth)[3], float (&band)[3]) {
+    Rgb of_cloth, of_band;
+    team_of(team_in(palette_at(palette)), of_cloth, of_band);
+    cloth[0] = of_cloth.r; cloth[1] = of_cloth.g; cloth[2] = of_cloth.b;
+    band[0] = of_band.r; band[1] = of_band.g; band[2] = of_band.b;
 }
 
 std::vector<HdLimb> hd_model_limbs(int turret) {

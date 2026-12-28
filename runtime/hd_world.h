@@ -84,13 +84,11 @@ bool hd_hill_own(int which, int u0, int v0, int u1, int v1); // faces with that 
 bool hd_hill_low(int which);                                 // the others lie lower than the ground
 int hd_hill_mounds(int which, const std::function<bool(int n, const std::array<std::array<float, 3>, 4>& at)>& is, int only = -1); // the mound with such a face; only: of that one
 bool hd_arm_world(int which);                // a base of one world
+void hd_team_of_palette(u16 palette, float (&cloth)[3], float (&band)[3]); // its team's colours, for a thing that has a palette for each (hd_model.cpp)
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
                                              // `which` -1, a mesh without a drawing (a shot in flight, fired by that weapon or -1): the set's own for it, or -1
 int hd_arm_of_vehicle(u32 hash, u32 object); // the weapon set's own model for that mesh of a new vehicle's, -1
-// What those drawings take from the palette of the mesh they stand for: its team's colours, 0 to 255, and whether it is all white
-struct HdPaletteTint { float cloth[3], band[3]; bool is_white; };
-HdPaletteTint hd_palette_tint(u16 palette);
 bool hd_arm_textured(int which);             // it has a picture on it: it cannot be cut, and needs not be
 // stuck: another one's triangles as this gave them; they are cut where they go through this one, and each piece drawn at its place
 bool hd_arm_draw(int which, const HdArmView& view, HdShown& out, const std::vector<HdVertex>* stuck = nullptr);
@@ -101,7 +99,6 @@ struct HdArmDot { float at[3], n[3], area; };
 const std::vector<HdArmDot>& hd_arm_dots(int which); // spread over all its faces, each for as much of them
 
 // hd_back.cpp: what lies beyond the map's rim, in place of the game's own
-namespace scene { class Drawing; }
 struct HdStanding { int model; scene::Place place; }; // one of the level's own HD models (hd_scene.h), and where
 struct HdView : SceneCamera {
     int number = 0;                            // of the views drawn so far (hd_src_views)
@@ -113,6 +110,7 @@ struct HdView : SceneCamera {
     int cell[2] = {};
     u32 sky[81] = {};
     bool islands = false;                      // the story map's: its sky (hd_sky.cpp)
+    std::vector<HdStanding> standing;          // the level's own HD models, in place of objects the game draws in this view
     bool strip = false;                        // only the bushes below the rim: over the ground's far side
 };
 const int HD_BACK_COLUMNS = 10;                // the picture is read in 10 x 2 cells (the shader's, made for the button prompts)
