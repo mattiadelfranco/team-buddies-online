@@ -22,7 +22,7 @@
     // a turn of the match, which the rules are a part of (runtime/match_turn.cpp)
     {"ENG", 0x800A512Cu, "if (ours(OURS_TURN)) { match_turn(c); return; }"},
     // what a level says of the ways on its map (runtime/level_ways.cpp). ENG 800821A4 and 80082D08 are parts of these that nothing
-    // else calls. ENG 80082140 and 80082180 the compiler made, for the start of the program; 80083100 nothing calls
+    // else calls. ENG 80082140 and 80082180 the compiler made, for the start of the program
 #define RULES(module, address, mine) {module, address, "if (ours_run(c, OURS_RULES, " #address ", " #mine ")) return;"}
     RULES("ENG", 0x80081DDCu, level_outlines_read),
     RULES("ENG", 0x80081ED0u, level_rounds_read),
@@ -35,6 +35,7 @@
     RULES("ENG", 0x80082C28u, level_tunnel_between),
     RULES("ENG", 0x80082FB8u, level_tunnel_mouth),
     RULES("ENG", 0x800830C4u, level_tunnel_middle),
+    RULES("ENG", 0x80083100u, level_tunnel_nearest),
     // a level's script is loaded (runtime/mode_load.cpp). ENG 80072464 is a part of these; 80071AEC and 80071EFC, for records
     // that only the story's missions have, stay the game's own
     RULES("ENG", 0x8006FDA8u, mode_script_load),
