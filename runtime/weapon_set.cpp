@@ -882,6 +882,15 @@ const WeaponLook* weapon_set_look(u32 mesh, int held) {
     return it == from->end() ? nullptr : &it->second;
 }
 
+// The look of a shot in flight is that of the weapon that fired it: its mesh lies in the folder of whichever weapon
+// of the battle brought the shot's model, which says nothing of who fired.
+const WeaponLook* weapon_set_look_of(int weapon) {
+    const Colors* from = s_level ? &s_level_colors : netplay_active() ? &s_session_colors : g_quick.on ? &s_colors : nullptr;
+    if (!from) return nullptr;
+    const auto it = from->find(weapon);
+    return it == from->end() ? nullptr : &it->second;
+}
+
 // The battle's toys are known and nothing of them is loaded yet (ENG 800A4858, after hidden_toys): the game loads the
 // folders of the weapons its toys are, and makes those weapons. Two more are wanted there: the weapon a trial battle
 // gives (--battle-now give=), and for a shot drawn as another's model a weapon of the game's that fires that other
