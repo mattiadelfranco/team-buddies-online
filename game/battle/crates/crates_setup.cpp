@@ -462,5 +462,5 @@ void crate_any_toy(CPU* c) {
         const u32 toy = mem_read32(PILE_TOYS + 4 * i);
         if (toy && toy::kind(toy) == kind) toys[count++] = toy;
     }
-    c->r[2] = count ? toys[random_number(c) % count] : 0;
+    c->r[2] = count ? toys[random_number() % count] : 0;
 }

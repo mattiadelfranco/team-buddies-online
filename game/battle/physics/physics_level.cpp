@@ -68,11 +68,11 @@ void set_radius(u32 the_body, s32 radius) {
     body::radius_squared.set(the_body, (u32)(u16)radius * (u16)radius);
 }
 
-void set_shape(CPU* c, u32 the_body, u32 shape, const Bounds& bounds) {
+void set_shape(u32 the_body, u32 shape, const Bounds& bounds) {
     const Vector size = bounds.size();
     body::shape.set(the_body, shape);
     if (shape == body::BOX) {
-        set_box(c, the_body, (u32)size.x, (u32)size.y, (u32)size.z);
+        set_box(the_body, (u32)size.x, (u32)size.y, (u32)size.z);
     } else if (shape == body::PILLAR) {
         set_radius(the_body, std::max(size.x / 2, size.z / 2));
         body::pillar_height.set(the_body, (u16)size.y);
@@ -141,7 +141,7 @@ u32 body_of_mesh(CPU* c) {
         const u32 added = take_body();
         make_new(added);
         body::next.set(last, added);
-        set_shape(c, added, shape, bounds_at(mesh_part::low_corner, mesh_part::high_corner, part));
+        set_shape(added, shape, bounds_at(mesh_part::low_corner, mesh_part::high_corner, part));
         body::thing.set(added, one);
         last = added;
         made++;
@@ -153,7 +153,7 @@ u32 body_of_mesh(CPU* c) {
         give_back(last);
         return 1;
     }
-    set_shape(c, whole, body::BOX, bounds_at(mesh::low_corner, mesh::high_corner, its_mesh));
+    set_shape(whole, body::BOX, bounds_at(mesh::low_corner, mesh::high_corner, its_mesh));
     body::thing.set(whole, one);
     return 1;
 }

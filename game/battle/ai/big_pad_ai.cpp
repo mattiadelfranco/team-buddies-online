@@ -11,6 +11,7 @@
 // What a team waits for is kept in the port's RAM, after the toys of the big piles.
 #include "game/battle/memory/pad_table.h"
 #include "game/console/psx.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 
@@ -24,7 +25,6 @@ const u32 STATE = 80, NOT_FREE = 0x100C, FLAGS = 184, BLUE = 0x40, NOT_PLAIN = 0
 const u32 ON_PAD = 196, PLACE = 200, NO_PAD = 0xFACEFACEu;
 const u32 TOYS = ra(0x80117E94u), CLASS = 4, VEHICLE = 1, WEAPON = 2;   // the battle's toys; a toy's class, 3: a buddy
 const u32 CLOCK = ra(0x800BDF9Cu);             // milliseconds
-const u32 GAME_RANDOM = ra(0x80020984u);       // 0 to 32767
 const u32 ENG_GROUND = ra(0x800A91BCu);        // a0 = a place: the ground's height there
 
 const u32 WAITS = BIG_PAD_TOYS + 0x40, WAIT_BYTES = 12;   // per team: since when its pad has had as many crates, how many, the order
@@ -175,7 +175,7 @@ u32 waited(u32 team, u32 pad) {
 
 // The table of states gives the unit's team an order: the pile it is to build. A big pile of the same kind of toy may take
 // its place, by chance as the game's own choices
-u32 big_pad_order(CPU* c, u32 team, u32 order) {
+u32 big_pad_order(u32 team, u32 order) {
     const u32 pad = ai_pad(team);
     const Pile* old = pile_of(order);
     if (!pad || !old || order != old->order || is_new(order) || attacked(team, pad)) return order;
@@ -199,11 +199,7 @@ u32 big_pad_order(CPU* c, u32 team, u32 order) {
         if (b.w && more <= around + COMING && more <= hands) can[n++] = o;
     }
     if (n == 1) return order;
-    const CPU keep = *c;
-    rec_lookup(GAME_RANDOM)(c);
-    const u32 pick = c->r[2] % n;
-    *c = keep;
-    return can[pick];
+    return can[maths::random_number() % n];
 }
 
 // an order as the table of states knows it: a new one's kind, by the toy it builds

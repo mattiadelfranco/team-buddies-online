@@ -2,13 +2,13 @@
 // units, the groups of units a level places become teams of their own, and who is whose enemy is settled.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
 #include "teams.h"
 #include "game/battle/buddies/units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);
 const u32 ROUTINE_LEVEL_PART = ra(0x800ABD04u);      // (part) -> what the level says there
 const u32 LEVEL_UNITS = 24;                          // the number of the part with the units it places (placed_units)
 const u32 ROUTINE_LOAD_FILE = ra(0x8003D234u);       // (which of the disc's files, at which end of the memory) -> where it will be
@@ -187,9 +187,9 @@ void begin_lone_team(CPU* c) {
 // ---------------------------------------------------------------- the pads
 
 // Death Match and Domination draw which team gets which pad. -> a byte for each team, 0 none: each its own
-u32 draw_order(CPU* c) {
+u32 draw_order() {
     if (!setup::has(MATCH_SETUP, battle_trait::SHUFFLED_TEAMS)) return 0;
-    const u32 drawn = call_game(c, ROUTINE_RANDOM);
+    const u32 drawn = maths::random_number();
     if (pads_in_battle() < 4) return ORDERS_OF_TWO + 4 * (drawn & 1);
     return ORDERS_OF_FOUR + 4 * (u32)((s32)drawn % 24);
 }
@@ -197,7 +197,7 @@ u32 draw_order(CPU* c) {
 // six.cpp: with more than four teams none is drawn here, and online every machine draws the same one, or the level's own
 u32 order_of_pads(CPU* c) {
     const u32 S5 = 21, before = c->r[S5];                    // where those routines look for it, and leave it
-    c->r[S5] = draw_order(c);
+    c->r[S5] = draw_order();
     if (g_six) six_perm(c);
     if (netplay_active() || pack_fixed_starts()) bases_online(c);
     const u32 order = c->r[S5];

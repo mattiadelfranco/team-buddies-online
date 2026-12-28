@@ -1,6 +1,7 @@
 // machine_memory.cpp - the battle's part of the memory: all that the game uses but for the machine's places, named here.
 #include "battle_storage.h"
 #include "machine_memory.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/teams/teams.h"
 #include <algorithm>
@@ -13,7 +14,8 @@ struct Range { u32 from, to; };                      // addresses; `to` is not i
 constexpr u32 whole_address(u32 pointer) { return 0x80000000u | pointer; }
 
 // The random numbers' seed lies among the libraries' own words and is the battle's.
-constexpr u32 LIBRARIES_END = ra(0x80038F80u), RANDOM_SEED = ra(0x80013EE0u);
+constexpr u32 LIBRARIES_END = ra(0x80038F80u);
+using maths::RANDOM_SEED;
 
 constexpr Range MACHINE[] = {
     {0x80000000u, 0x8000A000u},                      // the console's kernel. Six teams have their bases and more after it (six.cpp)

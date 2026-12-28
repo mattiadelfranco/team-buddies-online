@@ -107,13 +107,13 @@ void take_frames_of(u32 taker, u32 giver) {
 }
 
 // A weapon that is no more than a kick: it is shot with one of the kicks of these moves, any of them
-void shoot_with_a_kick(CPU* c, u32 its_type, u32 moves, u32 poses) {
+void shoot_with_a_kick(u32 its_type, u32 moves, u32 poses) {
     const u32 shoot = take_clip();
     weapon_type::shoot.set(its_type, shoot);
     weapon_type::hold.set(its_type, moveset::poses(moves));
     clip::poses.set(shoot, (u16)poses);
     if (const u32 kicks = moveset::clips(moves, moveset::KICK))
-        take_frames_of(shoot, find_clip(moves, random_number(c) % kicks, moveset::KICK));
+        take_frames_of(shoot, find_clip(moves, random_number() % kicks, moveset::KICK));
 }
 
 void add_to_poses(u32 moves, u32 first) {
@@ -162,18 +162,18 @@ void read_moves(CPU* c) {
 }
 
 // ENG 800962AC (), once the pose files and the types of weapons are there
-void finish_moves(CPU* c) {
+void finish_moves(CPU*) {
     constexpr u32 FISTS[] = {86, 87}, GHOST_BLOW = 40, SUPER_KICK = 37;      // numbers of weapons
     constexpr u32 SUPERBUDDY = 5, SECOND_KICK = 1;
     const auto weapon_of = [](u32 number) { return mem_read32(WEAPON_TYPES + number * 4); };
     const u32 first = mem_read32(FIRST_UNIT_POSES), buddy_moves = unit_type::moves(unit_type_of(unit_type::BUDDY));
 
     for (const u32 fist : FISTS)
-        if (const u32 type = weapon_of(fist)) shoot_with_a_kick(c, type, buddy_moves, moveset::poses(buddy_moves) + first);
+        if (const u32 type = weapon_of(fist)) shoot_with_a_kick(type, buddy_moves, moveset::poses(buddy_moves) + first);
     const u32 ghost = unit_type_of(unit_type::BUDDY_GHOST);
     if (ghost && unit_type::in_battle(ghost)) {
         const u32 moves = unit_type::moves(ghost), type = weapon_of(GHOST_BLOW);
-        if (type) shoot_with_a_kick(c, type, moves, moveset::poses(moves) + first);
+        if (type) shoot_with_a_kick(type, moves, moveset::poses(moves) + first);
     }
 
     if ((s32)first > 0) count_poses_from(first, buddy_moves);

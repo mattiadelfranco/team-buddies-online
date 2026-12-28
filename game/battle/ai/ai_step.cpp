@@ -130,7 +130,7 @@ void turn_stick_with_unit(u32 buddy) {
 void walk_to_where_it_hits(const Walk& walk) {
     const u32 WHOLE_REACH = 0, TOO_NEAR = ~0u;
     if (mem_read32(TOO_NEAR_TO_AIM)) {
-        walk_to(walk.c, walk.buddy, walk.enemy);
+        walk_to(walk.buddy, walk.enemy);
         if (!faces_thing(walk.buddy, walk.enemy)) return;
         press(walk.buddy, unit::FIRE_BUTTON | unit::KEEP_FACING);
         unit::walk_z.set(walk.buddy, -FULL);

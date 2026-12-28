@@ -2,6 +2,7 @@
 // distance it is seen from, the finest first, and the game keeps only one of them; the scenery keeps two, whole and wrecked.
 #include "game/battle/memory/battle_storage.h"
 #include "models.h"
+#include "game/battle/maths/calculations.h"
 #include "game/battle/buddies/units.h"
 #include <algorithm>
 
@@ -15,7 +16,6 @@ const u32 ROUTINE_UNPACK_PLACE = ra(0x800B1778u);  // (two packed numbers, -> it
 const u32 ROUTINE_BONE_OF_ANGLES = ra(0x800B0E84u);   // (-> three angles, -> the 3 x 3 matrix to make of them)
 const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);  // (its name, 1: it may be lacking) -> it, 0 none
 const u32 ROUTINE_PALETTE = ra(0x800413A4u);       // (a picture) -> its colours
-const u32 ROUTINE_SQUARE_ROOT = ra(0x80023180u);   // (a number)
 
 u32 length(u32 marked) { return marked & ~1u; }
 
@@ -109,13 +109,13 @@ void read_part(CPU* c, u32 part, u32 data) {
 }
 
 // ---------------------------------------------------------------- a mesh
-void set_middle(CPU* c, u32 its_mesh, const Box& box) {
+void set_middle(u32 its_mesh, const Box& box) {
     const Vector middle = box.middle();
     const auto reach = [](s32 from, s32 one, s32 other) { return (u32)std::max(abs(from - one), abs(from - other)); };
     const u32 x = reach(middle.x, box.foot.x, box.top.x), y = reach(middle.y, box.foot.y, box.top.y),
               z = reach(middle.z, box.foot.z, box.top.z);
     shots::write_vector(its_mesh + mesh::MIDDLE, middle);
-    mesh::radius.set(its_mesh, (u16)shots::call_game(c, ROUTINE_SQUARE_ROOT, x * x + y * y + z * z));
+    mesh::radius.set(its_mesh, (u16)maths::square_root(x * x + y * y + z * z));
 }
 
 struct Read { u32 after_mesh, after_data; };       // -> behind what it wrote, and behind what it read
@@ -144,7 +144,7 @@ Read read_mesh(CPU* c, u32 its_mesh, u32 data) {
         from += length(marked);
     }
     keep(whole, mesh::low_corner.at(its_mesh, 0), mesh::high_corner.at(its_mesh, 0));
-    set_middle(c, its_mesh, whole);
+    set_middle(its_mesh, whole);
     return {to, from};
 }
 
