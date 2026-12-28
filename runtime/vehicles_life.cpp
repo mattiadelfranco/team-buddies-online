@@ -104,7 +104,7 @@ void start_engine(CPU* c, u32 the_vehicle) {
     const u32 sound = number < 0 ? 0 : call_game(c, ROUTINE_START_SOUND, (u32)number, the_vehicle + vehicle::POSITION, QUIET);
     vehicle::engine_sound.set(the_vehicle, sound);
     if (!sound) return;
-    vehicle::engine_pitch.set(the_vehicle, played_sound::pitch(sound));
+    vehicle::engine_pitch.set(the_vehicle, (u16)played_sound::pitch(sound));
     played_sound::loudness.set(sound, 0);
 }
 

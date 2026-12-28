@@ -155,7 +155,7 @@ void show_and_sound_blast(CPU* c, u32 the_vehicle) {
     }
     call_game(c, ROUTINE_BLAST_MARK, light, middle, radius, 0);
     const u32 sound = call_game(c, ROUTINE_SOUND, EXPLOSION, place, LOUDNESS);   // 0 with too many: the game does not ask
-    played_sound::pitch.set(sound, (u16)((s16)played_sound::pitch(sound) * HIGHER >> 8));
+    played_sound::pitch.set(sound, (s16)(played_sound::pitch(sound) * HIGHER >> 8));
 }
 
 void throw_sparks(CPU* c, u32 the_vehicle) {
@@ -371,7 +371,7 @@ void sound_of_engine(CPU* c) {
     const s32 pitch = between(vehicle_type::engine_pitch(type, 0), vehicle_type::engine_pitch(type, 1));
     call_game(c, ROUTINE_MOVE_SOUND, sound, the_vehicle + vehicle::POSITION);
     played_sound::loudness.set(sound, (s16)(loud * (s16)mem_read16(EFFECTS_VOLUME) << 4 >> 16));
-    call_game(c, ROUTINE_SET_PITCH, (u32)(s32)played_sound::channel(sound), (u16)pitch);
+    call_game(c, ROUTINE_SET_PITCH, (u32)(s32)played_sound::voice(sound), (u16)pitch);
 }
 
 }
