@@ -483,7 +483,7 @@ static void w2_vblank() {
         s_w2_flat_run = 0;
         s_w2_flat = false;
     }
-    g_pgxp = g_settings.pgxp;
+    g_pgxp = settings_pgxp(g_settings);
     if (++s_w2_vbl >= 4) w2_flip();
 }
 
@@ -638,7 +638,7 @@ static bool text_take(const W2Prim& p) {
 
 // The HD look's depth (Renderer::hd_view): the view being drawn has it from its backdrop to the end of its list
 static bool s_deep, s_veil; // s_veil: between gpu_hd_veil()'s two calls: what is seen through hides nothing
-enum { DEEP_LOOSE = 2, DEEP_MODEL = 0x10000 }; // hd_thing: faces of nothing known; + a model's number
+enum { DEEP_LOOSE = 2, DEEP_STRIP = 4, DEEP_MODEL = 0x10000 }; // hd_thing: faces of nothing known; the bushes below the rim; + a model's number
 static GpuDrawState hd_deep(const GpuDrawState& s, HdDeep how, int thing) {
     GpuDrawState ds = s;
     ds.hd_deep = !s_deep ? DEEP_OFF : s_veil && how == DEEP_SOLID ? DEEP_SEEN : how;
@@ -658,13 +658,10 @@ void gpu_hd_veil(bool begin) {
 }
 
 // The HD trial's effects that are drawn before or after a packet (hd_effect.cpp)
-void gpu_hd_fx(u32 addr, bool before) {
-    if (g_gpu_skip_draw || !g_renderer->hd()) return;
-    const HdVertex *v, *was;
-    const std::vector<HdEffectPart>& parts = hd_fx_draw(addr, before, v, was);
+static void hd_effect_parts(const std::vector<HdEffectPart>& parts, const HdVertex* v, const HdVertex* was, int thing) {
     if (parts.empty()) return;
     w2_flush(true);
-    GpuDrawState ds = hd_deep(st, DEEP_SEEN, DEEP_GROUND); // the ground's too: the marks on it are drawn among its squares
+    GpuDrawState ds = hd_deep(st, DEEP_SEEN, thing);
     for (const HdEffectPart& p : parts) {
         ds.texpage = (u16)((st.texpage & ~0x60) | (p.how == 1 ? 1 : 2) << 5);
         const bool semi = p.how == 1 || p.how == 2;
@@ -678,24 +675,17 @@ void gpu_hd_fx(u32 addr, bool before) {
         if (g_interp_on) interp_rec_model({v + p.from, v + p.from + p.n}, (float)s_offx, (float)s_offy, ds, semi, over, p.ground ? was + p.from : nullptr);
     }
 }
+void gpu_hd_fx(u32 addr, bool before) {
+    if (g_gpu_skip_draw || !g_renderer->hd()) return;
+    const HdVertex *v, *was;
+    const std::vector<HdEffectPart>& parts = hd_fx_draw(addr, before, v, was);
+    hd_effect_parts(parts, v, was, DEEP_ON_GROUND);
+}
 
 // The HD trial (hd_world.h): before the first face of a model, ink behind all of it: every face it has in this list grown
 // by the ink's width. The model covers the inside, so the ink shows around it only; what the game draws later, being
 // nearer, covers the ink as it covers the model.
 // `crown`: once more behind a tree's crown alone, over the trunk
-// TB_HD_MEASURE: how far a triangle's corners and a point painted in its middle were from where the camera sees them
-static void hd_measure(const Vertex* v, int n, const double (*at)[3], bool all, int tile) {
-    if (!all) { plog("swim out tile %d\n", tile); return; }
-    double worst = 0, px = 0, py = 0, pw = 0, qx = 0, qy = 0, qw = 0;
-    bool deep = true;
-    for (int k = 0; k < 3; k++) deep = deep && v[k].pw > 0;
-    for (int k = 0; k < 3; k++) {
-        const double x = v[k].x - s_offx + v[k].px, y = v[k].y - s_offy + v[k].py, w = deep ? v[k].pw : 1;
-        worst = std::max(worst, std::hypot(x - at[k][0], y - at[k][1]));
-        px += x * w; py += y * w; pw += w; qx += at[k][0] * at[k][2]; qy += at[k][1] * at[k][2]; qw += at[k][2];
-    }
-    plog("swim %d %.4f %.4f %d %d\n", (int)deep, worst, std::hypot(px / pw - qx / qw, py / pw - qy / qw), tile, n);
-}
 static struct { float x0, y0, x1, y1; } s_crown; // the tree crown being drawn, on the screen
 static void hd_buddy(int which, int view, const GpuDrawState& st) { // a part of a buddy, with the line around it
     const HdBuddy* b = hd_model_shown(which, hd_ink() * gpu_display().h / 240.f, view);
@@ -919,14 +909,63 @@ static void hd_ink_model(int obj, const GpuDrawState& state, bool crown = false,
     if (fruits) fruit_place(s_fruits[obj]);
 }
 
-// what lies beyond the map's rim (hd_back.cpp), before the first thing of a view
-void gpu_hd_back(const HdView& cam) {
+static void hd_backdrop(const HdView& seen, const GpuDrawState& state) {
+    hd_back_draw(seen, (float)s_offx, (float)s_offy, state);
+    hd_scene_draw(seen, (float)s_offx, (float)s_offy, state);
+    if (g_interp_on) interp_rec_back(seen, (float)s_offx, (float)s_offy, state);
+}
+
+static void hd_ground_stretch(const HdView& seen, HdStretch stretch) {
+    if (stretch.from == stretch.until) return;
+    GpuDrawState state = hd_deep(st, DEEP_SOLID, DEEP_GROUND);
+    state.hd_net = hd_net_at();
+    const auto seen_at = [&](const HdWorldPlace& place) { return hd_seen_by(seen, place); };
+    hd_squares_draw(*seen.ground, stretch, seen_at, (float)s_offx, (float)s_offy, state);
+    if (g_interp_on) interp_rec_squares(stretch, (float)s_offx, (float)s_offy, state);
+}
+
+// The marks on a square come right after it: the squares after it, which are nearer, cover them as they cover the ground
+static void hd_ground_of_view(const HdView& seen) {
+    const std::vector<HdSquare>& squares = seen.ground->all;
+    HdStretch stretch = {0, 0};
+    while (stretch.until < squares.size()) {
+        const int number = squares[stretch.until++].number;
+        if (!hd_fx_lies_on(seen.number, number)) continue;
+        hd_ground_stretch(seen, stretch);
+        const HdVertex *v, *was;
+        const std::vector<HdEffectPart>& marks = hd_fx_on_square(seen.number, number, v, was);
+        hd_effect_parts(marks, v, was, DEEP_GROUND);
+        stretch.from = stretch.until;
+    }
+    hd_ground_stretch(seen, stretch);
+}
+
+void gpu_hd_backdrop(const HdView& seen) {
+    if (!g_renderer->hd()) return;
     text_flush();
     w2_flush(true);
-    if (!cam.strip) s_deep = g_renderer->hd_view();
-    hd_back_draw(cam, (float)s_offx, (float)s_offy, st);
-    hd_scene_draw(cam, (float)s_offx, (float)s_offy, st);
-    if (g_interp_on) interp_rec_back(cam, (float)s_offx, (float)s_offy, st);
+    s_deep = g_renderer->hd_view();
+    hd_backdrop(seen, st);
+}
+
+void gpu_hd_ground(const HdView& seen) {
+    if (!g_renderer->hd() || !seen.ground) return;
+    text_flush();
+    w2_flush(true);
+    hd_model_camera(seen);
+    hd_ground_of_view(seen);
+    if (seen.things) seen.things->show_on_ground((float)s_offx, (float)s_offy, st);
+    if (!seen.backdrop || seen.own) return;
+    HdView strip = seen;
+    strip.strip = true;
+    hd_backdrop(strip, hd_deep(st, DEEP_SOLID, DEEP_STRIP));
+}
+
+void gpu_hd_things(const HdView& seen) {
+    if (!g_renderer->hd() || !seen.things) return;
+    text_flush();
+    w2_flush(true);
+    seen.things->show((float)s_offx, (float)s_offy, st);
 }
 
 static void hd_model_out(const GpuDrawState& st, const std::vector<HdVertex>& v, bool semi = false) {
@@ -1101,7 +1140,7 @@ static void draw_polygon() {
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
         if (h.fx) return; // an effect the port draws (gpu_hd_fx)
-        if (h.tile >= 0) hd_thing = DEEP_GROUND;
+        if (h.tile >= 0) hd_thing = DEEP_ON_GROUND;
         else if (h.obj) hd_thing = DEEP_MODEL + h.obj;
         if (h.veil) semi = false; // between gpu_hd_veil()'s two calls
         if (h.strip && tex) hd_tile = HD_STRIP;
@@ -1117,7 +1156,7 @@ static void draw_polygon() {
             if (deep && q[0].w == 1) s_deep = hd_model_shade_far(q); // else as without a depth buffer
             const std::vector<HdVertex>& m = hd_model_shade(q);
             w2_flush(true);
-            hd_model_out(hd_deep(st, DEEP_SEEN, DEEP_GROUND), m, true);
+            hd_model_out(hd_deep(st, DEEP_SEEN, DEEP_ON_GROUND), m, true);
             if (!s_deep) for (const HdTurn& t : hd_model_over(q, hd_view)) {
                 if (deep && hd_model_group(t.which)) continue; // a buddy's parts come all at once then (draw_ops): one alone would cover the rest
                 if (!hd_src_veiled(t.which)) hd_shape(t.which, hd_view, st, t.turn, t.cut);
@@ -1132,30 +1171,24 @@ static void draw_polygon() {
                 for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = 240; }
             }
         } else if (h.tile >= 0) {
-            hd_tile = (s16)h.tile;
-            if (h.cam) hd_model_camera(*h.cam);
-            if (h.pad) {
-                float gx, gz, light[2] = {0, 0}; // the light along the picture's sides: from two corners on one side
-                hd_ground_glow(gx, gz);
-                for (int a = 0; a < n; a++) for (int b = 0; b < n; b++) {
-                    const int ca = k_hd_corners[h.order][a], cb = k_hd_corners[h.order][b], du = v[b].u - v[a].u, dv = v[b].v - v[a].v;
-                    const float l = ((cb & 1) - (ca & 1)) * gx + ((cb >> 1) - (ca >> 1)) * gz;
-                    if (du > 0 && !dv) light[0] = l;
-                    if (dv > 0 && !du) light[1] = l;
-                }
-                const int p = tex ? hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], true, light[0], light[1]) : -1;
-                hd_tile = p < 0 ? -1 : (s16)(HD_PICTURE + p);
-                if (p >= 0) {
-                    hd_under = (s16)h.tile;
-                    for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = 240; v[k].r = k_hd_corners[h.order][k]; }
-                }
-            } else for (int k = 0; k < n; k++) v[k].u = k_hd_corners[h.order][k];
+            float gx, gz, light[2] = {0, 0}; // the light along the picture's sides: from two corners on one side
+            hd_ground_glow(gx, gz);
+            for (int a = 0; a < n; a++) for (int b = 0; b < n; b++) {
+                const int ca = k_hd_corners[h.order][a], cb = k_hd_corners[h.order][b], du = v[b].u - v[a].u, dv = v[b].v - v[a].v;
+                const float l = ((cb & 1) - (ca & 1)) * gx + ((cb >> 1) - (ca >> 1)) * gz;
+                if (du > 0 && !dv) light[0] = l;
+                if (dv > 0 && !du) light[1] = l;
+            }
+            const int p = tex ? hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], true, light[0], light[1]) : -1;
+            if (p >= 0) {
+                hd_tile = (s16)(HD_PICTURE + p);
+                hd_under = (s16)h.tile;
+                for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = 240; v[k].r = k_hd_corners[h.order][k]; }
+            }
             double at[4][3];
             bool all = true;
             for (int k = 0; k < n; k++) all = all && hd_src_place(h, k, at[k]);
             for (int k = 0; k < n && all; k++) all = std::hypot(at[k][0] - (v[k].x - s_offx), at[k][1] - (v[k].y - s_offy)) < 3; // else not this square any more
-            static const bool measure = getenv("TB_HD_MEASURE") != nullptr;
-            if (measure) hd_measure(v, n, at, all, h.tile);
             for (int k = 0; k < n && all; k++) {
                 v[k].px = (float)(at[k][0] - (v[k].x - s_offx));
                 v[k].py = (float)(at[k][1] - (v[k].y - s_offy));
@@ -1308,8 +1341,9 @@ void gpu_hd_model(const std::vector<HdVertex>& v) {
     if (v.empty()) return;
     text_flush();
     w2_flush(true);
-    g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, st);
-    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st);
+    const GpuDrawState seen = hd_deep(st, DEEP_SEEN, DEEP_LOOSE);
+    g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, seen);
+    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, seen);
 }
 
 static void draw_rect() {
