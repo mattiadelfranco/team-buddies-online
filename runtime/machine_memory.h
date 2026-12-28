@@ -9,5 +9,8 @@
 
 struct MemoryPart { u32 from, bytes; };   // from: an offset in RAM
 
-// The battle's part, in order. The big space for levels, between what the game itself uses and the stack, is in neither.
+// The battle's part, in order
 std::vector<MemoryPart> battle_memory();
+
+// What is in neither: the space between all that was taken for the battle and the stack, which begins where it ends
+MemoryPart memory_nobody_took();

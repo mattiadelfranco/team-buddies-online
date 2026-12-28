@@ -5,6 +5,7 @@
 #include "snapshot.h"
 #include "teams.h"
 #include "view_frame.h"
+#include <algorithm>
 #include <cstdlib>
 
 namespace {
@@ -19,7 +20,8 @@ void battle_modules(Snap& snap) {
 // the last view, which the rules read (physics_sight.cpp, effects_small.cpp). A step that is played again draws nothing and
 // leaves something else there
 void clear_leftovers() {
-    const u32 stack = battle_memory().back().from, in_use = g_cpu.r[29] & RAM_MASK;
+    const MemoryPart unused = memory_nobody_took();
+    const u32 stack = unused.from + unused.bytes, in_use = g_cpu.r[29] & RAM_MASK;
     memset(g_ram + stack, 0, in_use - stack);
     memset(g_scratch, 0, view_ours::DISTANCE_TO_PICTURE % sizeof g_scratch);
 }
@@ -129,14 +131,14 @@ void tell_changes_not_kept() {
     constexpr u32 PAGE = 0x1000, TOLD_MOST = 20;
     static std::vector<u8> before;
     static u32 told = 0;
-    const std::vector<MemoryPart> parts = battle_memory();
-    const MemoryPart &game = parts[parts.size() - 2], &stack = parts.back();
-    const u32 from = game.from + game.bytes, to = stack.from;   // the space for levels
-    if (before.empty()) before.assign(g_ram + from, g_ram + to);
-    for (u32 page = from; page < to; page += PAGE) {
-        u8* const old = &before[page - from];
-        if (memcmp(old, g_ram + page, PAGE) == 0) continue;
-        memcpy(old, g_ram + page, PAGE);
+    const MemoryPart unused = memory_nobody_took();
+    const u32 to = unused.from + unused.bytes;
+    if (before.size() != unused.bytes) before.assign(g_ram + unused.from, g_ram + to);   // another battle, another size
+    for (u32 page = unused.from; page < to; page += PAGE) {
+        u8* const old = &before[page - unused.from];
+        const u32 bytes = std::min(PAGE, to - page);
+        if (memcmp(old, g_ram + page, bytes) == 0) continue;
+        memcpy(old, g_ram + page, bytes);
         if (told++ < TOLD_MOST) plog("battle replay: %08X changed and is not kept\n", 0x80000000u + page);
     }
 }

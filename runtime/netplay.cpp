@@ -251,7 +251,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // broke what comes after the teams), and a team the menus did not set up calls without shuffling the battle's clock;
 // and a level's unit that waits to come back is no longer forgotten at the next step (unit_places.h)
 // 109: the models, the moves of the units and the animations of the ground are read by the port's own code too (rec.h, OURS_MODELS)
-const u16 PROTO = 109; // 4: the frames of a load take no input (netplay_sync);
+// 110: the fingerprint of a battle played ahead is over all the memory the battle took, however large its map and its limits,
+//      and no longer over the first 4 MB (machine_memory.h)
+const u16 PROTO = 110; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
