@@ -229,6 +229,7 @@ void hud_src_pod(u32 widget, u32 unit) {
     q.p.badge = badge >= 0 && badge < 7 ? SIGNS[badge] : HD_NONE;
     // the toy it holds in store: the surprises (76 to 81) all show the question mark, toy 83
     if (rs16(unit + 820) >= 0 && (mem_read16(unit + 822) & 0xFFE1)) q.toy = rs16(unit + 820);
+    else q.toy = powerup_toy_shown(unit);
     if (q.toy >= 76 && q.toy <= 81) q.toy = 83;
     v->pods.insert(v->pods.begin(), q);
 }

@@ -594,6 +594,28 @@ REC_API void weapon_set_toys(CPU* c);        // ENG 80073FE4
 REC_API void weapon_set_names_end(CPU* c);   // the end of ENG 800742E8
 REC_API void weapon_set_sound(CPU* c);    // SYS 8004033C
 REC_API void weapon_set_sound_load(CPU* c);   // SYS 8003F8A0
+// power-ups made of effects (powerup_set.cpp, recomp/powerup.inc): the effects of up to 256 units, 64 bytes each
+const u32 POWERUP_STATE = PORT_RAM + 0x6C000, POWERUP_STATE_BYTES = 0x4000;
+REC_API extern s32 g_powerups;   // this battle has such power-ups; 0: the game's own rules, and nothing is written
+REC_API void powerup_battle();
+REC_API bool powerup_take(CPU* c);
+REC_API void powerup_tick(u32 unit);
+REC_API void powerup_drop(u32 unit);
+REC_API u32 powerup_among(u32 unit, u32 own, u32 a, u32 b, u32 d);
+REC_API u32 powerup_ticks(u32 unit, u32 toy);
+REC_API u32 powerup_speed_of(u32 unit, u32 speed);
+REC_API u32 powerup_reload_of(u32 unit, u32 ticks);
+REC_API u32 powerup_damage_of(u32 unit, u32 damage);
+int powerup_toy_shown(u32 unit);   // for its sign in the HUD: the toy whose effect lasts longest, -1 none
+// the unit's power-up (+820) and its ticks (+822) as the game asks for them, when it looks for the toys a, b and d
+inline u16 powerup_slot(u32 unit, u32 a, u32 b = 0, u32 d = 0) {
+    const u16 own = mem_read16(unit + 820);
+    return g_powerups ? (u16)powerup_among(unit, own, a, b, d) : own;
+}
+inline u16 powerup_left(u32 unit, u32 toy) { return g_powerups ? (u16)powerup_ticks(unit, toy) : mem_read16(unit + 822); }
+inline u32 powerup_speed(u32 unit, u32 speed) { return g_powerups ? powerup_speed_of(unit, speed) : speed; }
+inline u16 powerup_reload(u32 unit, u32 ticks) { return (u16)(g_powerups && ticks ? powerup_reload_of(unit, ticks) : ticks); }
+inline u32 powerup_damage(u32 unit, u32 damage) { return g_powerups && damage ? powerup_damage_of(unit, damage) : damage; }
 // vehicles beside the disc's 84 (vehicle_set.cpp): their types' addresses in the battle, and the row one is made from
 const u32 VEHICLES_DISC = 84, VEHICLES_NEW = 64;
 const u32 VEHICLE_TYPES = PORT_RAM + 0x72000, VEHICLE_ROW = VEHICLE_TYPES + 4 * VEHICLES_NEW;   // 64 words, then 44
