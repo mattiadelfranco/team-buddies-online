@@ -202,7 +202,7 @@ static Patch k_patches[] = {
     // a custom level can have more things than the game has places for models (model_places.cpp)
     {"ENG", 0x800ADA58u, nullptr, "model_places();"},
     // nor for what others may watch: the lists laid out, then each use of the three tables that go with them
-    {"ENG", 0x80074C60u, nullptr, "watched_places(); ai_detour_reset();"},
+    {"ENG", 0x80074C60u, nullptr, "watched_places(); link_places(); ai_detour_reset();"},
     {"ENG", 0x80074CF0u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
     {"ENG", 0x80074D9Cu, nullptr, "c->r[3] = watched_table(c->r[3]);"},
     {"ENG", 0x80074E3Cu, nullptr, "c->r[4] = watched_table(c->r[4]);"},
@@ -268,7 +268,7 @@ static Patch k_patches[] = {
     {"TUTO", 0x8011D35Cu, "c->r[2] + 9452u", "(units_moved() ? units_at() : c->r[2] + 9452u)"},
     {"TUTO", 0x8011D67Cu, "c->r[2] + 9452u", "(units_moved() ? units_at() : c->r[2] + 9452u)"},
     {"GAME", 0x800E3414u, "0x10u", "(units_moved() ? units_places() : 0x10u)"},
-    {"GAME", 0x800E3464u, "0x21u", "((units_moved() ? units_places() : 0x10u) + 8u + NPC_PLACES)"},   // and the placed units' (below)
+    {"GAME", 0x800E3464u, "0x21u", "((units_moved() ? units_places() : 0x10u) + animals_now() + NPC_PLACES)"},   // and the placed units' (below)
     {"GAME", 0x800E346Cu, "0xFu", "(units_moved() ? units_places() - 1u : 0xFu)"},
     {"GAME", 0x800E42E4u, "0xFu", "(units_moved() ? units_places() - 1u : 0xFu)"},
     {"GAME", 0x800E4340u, "14912u", "(units_moved() ? units_places() * 932u : 14912u)"},
@@ -343,7 +343,7 @@ static Patch k_patches[] = {
     {"GAME", 0x800E4384u, "c->r[4] + 8136u", "c->r[4] + NPC_PLACES * 904u"},
     // ... and when a pool is full all the same, the unit is left out (the game would take the full pool's 0x8000 for a
     // place), and a unit type's 9th spawn point is not written past its 8 (into the type's objective list)
-    {"ENG", 0x8006F8F4u, "c->r[4] = c->r[6] + 0u;", "if (unit_pools_full()) { c->r[17] = c->r[17] + 8u; goto L_8006FA8C; } c->r[4] = c->r[6] + 0u;"},
+    {"ENG", 0x8006F8F4u, "c->r[4] = c->r[6] + 0u;", "if (unit_pools_full(c->r[6])) { c->r[17] = c->r[17] + 8u; goto L_8006FA8C; } c->r[4] = c->r[6] + 0u;"},
     {"ENG", 0x8006F9E8u, "c->r[2] = (u32)mem_read16((c->r[18] + 98u));", "if (mem_read16(c->r[18] + 98u) >= 8u) goto L_8006FA20; c->r[2] = (u32)mem_read16((c->r[18] + 98u));"},
     // GAME 800E06F4, the units a level needs, before it loads: a list of 20 on the stack, one entry per placed unit and
     // no check. The frame is 88 bytes bigger, so the list holds 64 (the saved registers move up).
@@ -426,6 +426,7 @@ static Patch k_patches[] = {
     {"ENG", 0x80055678u, "c->r[2]", "big_pad_toy(c->r[2])"},
     // the map's size in the place of the game's 64 x 64 (runtime/map_size.cpp)
 #include "map_size.inc"
+#include "battle_lists.inc"
 #include "vehicles.inc"
 };
 // code run at a function's entry, and after the call (jal) at an address
