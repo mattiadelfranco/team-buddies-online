@@ -210,7 +210,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 79: the blocks of the map in view are kept in one place for every size of map; on one bigger than 64 x 64 the random pick
 // among them goes in the game's own order, and a place off the map is in view when the game says so (view_blocks.cpp)
 // 80: how a unit on foot moves, the weapon in its hands and the crates run through the port's own code too (ours.cpp, OURS_FOR_ALL)
-const u16 PROTO = 80; // 4: the frames of a load take no input (netplay_sync);
+// 81: the host's set can say what the crates build ("crates" of weapons.json, TOYS_SET; weapon_set.cpp)
+const u16 PROTO = 81; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -455,6 +456,7 @@ static u64 s_session_pack;        // the session's custom level (Start.pack), 0 
 static std::vector<u8> s_rx_pack; // a client: that level's file as it came from the host (empty: it had it)
 static std::vector<u8> s_session_moves;  // the session's animations that count in the rules (the host's, Start.moves), empty: none
 static int s_session_look[MAX_PLAYERS];   // each player's Buddy pack in the session (buddy_pack_session)
+static std::string s_room_set;       // what the launcher shows of the room's set (s_pick_mtx)
 static std::vector<u8> s_session_wset;   // the session's weapon set (the host's numbers, Start.wset), empty: none
 static u32 s_exit_at = 0; // a session that ended mid-game: the game closes at this now_ms() (0: not due)
 int s_ghosts = 0;               // a session that ended in mid-match: the pads of players 2 to this stay plugged in (keep_ghosts)
@@ -462,6 +464,11 @@ bool s_settings_applied = false; // s_saved_* hold this machine's own settings
 bool s_foreign_cards = false;   // the cards in use are not this machine's own (they are never written back)
 
 template <class F> void publish(F f) { std::lock_guard<std::mutex> lk(s_lobby_mtx); f(s_lobby); }
+void room_set(const std::vector<u8>& numbers) {
+    const std::string words = weapon_set_words(numbers);
+    std::lock_guard<std::mutex> lk(s_pick_mtx);
+    s_room_set = words;
+}
 
 // a nickname from a packet (anything a player sends is cleaned again here) or the settings, zero-filled
 void name_put(char (&to)[NAME_BYTES], const char* from, size_t most) {
@@ -1526,8 +1533,9 @@ bool host_session(int port, int forced_delay, u64 disc) {
     u64 pack = 0;
     std::vector<u8> pack_file;
     // the host's weapon set, the same way: every machine plays the session with its numbers
-    const std::vector<u8>& wset_file = weapon_set_numbers();
-    const u64 wset = wset_file.empty() ? 0 : fnv(wset_file.data(), wset_file.size());
+    HostSet set;
+    const std::vector<u8>& wset_file = set.numbers;
+    u64 wset = 0;
     // the players' Buddy packs: each sends its own here, and gets the others' from here
     BuddyShare looks(settings_hd(g_settings));
     u64 look[MAX_PLAYERS] = {};       // those that are here, for the Lobby
@@ -1535,8 +1543,12 @@ bool host_session(int port, int forced_delay, u64 disc) {
     // the host's animations that count in the rules
     const std::vector<u8>& moves_file = buddy_rules_file();
     const u64 moves = moves_file.empty() ? 0 : buddy_pack_hash_of(moves_file);
-    if (wset) plog("netplay: this machine's weapon set is the session's: %zu bytes for the other players\n", wset_file.size());
     for (;;) {
+        if (weapon_set_host(set)) {   // the launcher can pick another one while the room waits
+            wset = wset_file.empty() ? 0 : fnv(wset_file.data(), wset_file.size());
+            room_set(wset_file);
+            if (wset) plog("netplay: this machine's weapon set is the session's: %zu bytes for the other players\n", wset_file.size());
+        }
         const u32 now = now_ms();
         int count = 1, ready = 1;
         bool can_start = false, custom = false;
@@ -1555,7 +1567,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
             ready = 1;
             for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used) { count++; ready += cl[k].ready; }
             // custom weapons are played with the HD graphics alone: no START while a player, or this machine, has them off
-            custom = wset || (pack && cd_pack_weapons(pack));
+            custom = (wset && set.custom) || (pack && cd_pack_weapons(pack));
             no_hd = custom && !settings_hd(g_settings) ? 1 : 0;
             if (custom) for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used && cl[k].ready && cl[k].r.no_hd) no_hd |= (u8)(1 << k);
             can_start = count >= 2 && ready == count && !no_hd;
@@ -2250,6 +2262,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                     } else {
                         wset_have = wset;
                         s_session_wset = wset_buf;
+                        room_set(wset_buf);
                         plog("netplay: the host's weapon set is here (%zu bytes)\n", wset_buf.size());
                     }
                     continue;
@@ -2302,6 +2315,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                     wset_got.clear();
                     wset_missing = 0;
                     s_session_wset.clear();
+                    room_set({});
                     if (wset && lb.wset_bytes && lb.wset_bytes <= WEAPON_SET_MAX_NUMBERS) {
                         wset_buf.assign(lb.wset_bytes, 0);
                         wset_got.assign((lb.wset_bytes + CHUNK - 1) / CHUNK, false);
@@ -3713,6 +3727,7 @@ BattleSetup netplay_battle() { return s_active ? s_battle : BattleSetup{}; }
 void netplay_set_rules(const MatchRules& r) { std::lock_guard<std::mutex> lk(s_pick_mtx); s_rules_pick = r; s_rules_picked = true; }
 MatchRules netplay_rules() { return s_active ? s_rules : MatchRules{}; }
 BattleSetup netplay_battle_pick() { std::lock_guard<std::mutex> lk(s_pick_mtx); return s_battle_pick; }
+std::string netplay_room_set() { std::lock_guard<std::mutex> lk(s_pick_mtx); return s_room_set; }
 BattleSetup netplay_room_battle() { std::lock_guard<std::mutex> lk(s_pick_mtx); return s_room_battle; }
 
 bool netplay_emote(int what) {
@@ -3793,6 +3808,7 @@ void netplay_machine_reset() {
         if (s_ref_want && s_mm.on) save_session();
         s_rx_cards = std::vector<u8>();
         weapon_set_session(s_session_wset);   // the host's weapon set, on every machine
+        room_set(s_session_wset);
         buddy_rules_session(&s_session_moves);
         s_session_look[s_slot] = BUDDY_PACK_OWN; // also one that is too large to send
         buddy_pack_session(s_session_look, s_players);
@@ -3808,6 +3824,7 @@ void netplay_machine_reset() {
         s_rules = MatchRules{};
         s_session_pack = 0;
         s_session_wset.clear();
+        room_set({});
         weapon_set_session({});
         s_session_moves.clear();
         buddy_rules_session(nullptr);

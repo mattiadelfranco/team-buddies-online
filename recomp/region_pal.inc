@@ -577,9 +577,10 @@ static Hook k_call_hooks[] = {
     // more land (six.cpp, Chocks Wahay! only, g_six or a hidden run's TB_MORE_LAND=1): after the zone map, the cliffs at
     // the map's edge become ground; the heights' bounds and the light are worked out again
     {"ENG", 0x800A7F7Cu, "six_more_land(c);"},
-    // the battle's toys are known, the vehicles' models not loaded yet: the placed tanks that follow the toys, the
+    // the battle's toys are known, the vehicles' models not loaded yet: what the crates of the player's own set build,
+    // the placed tanks that follow the toys, the
     // toys a custom level has in its hidden crates
-    {"ENG", 0x800A4858u, "placed_tanks(); hidden_toys(); weapon_set_battle_toys(); big_pad_fit();"},
+    {"ENG", 0x800A4858u, "weapon_set_crates(); placed_tanks(); hidden_toys(); weapon_set_battle_toys(); big_pad_fit();"},
     // a battle has been laid out: a Buddy pack's animations that count in the rules (buddy_rules.cpp)
     {"ENG", 0x800A4B44u, "buddy_rules_battle();"},
     // the mouse aims (battle_mouse.cpp): a view's camera is set; a player's unit has read its pad; it has
