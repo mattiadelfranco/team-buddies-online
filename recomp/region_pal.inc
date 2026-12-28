@@ -438,6 +438,7 @@ static Patch k_patches[] = {
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
 #include "shots.inc"
+#include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
     // over things (hd_over.cpp)
     {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
@@ -547,6 +548,7 @@ static Hook k_entry_hooks[] = {
     {"SYS", 0x8003AD9Cu, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
 #include "crates.inc"
 #include "units.inc"
+#include "mode_rules.inc"
 };
 static Hook k_call_hooks[] = {
     // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set

@@ -140,6 +140,26 @@ REC_API void end_third_blow(CPU* c);
 REC_API u32 make_third_blow(CPU* c);
 REC_API void end_blast(CPU* c);
 REC_API u32 make_blast(CPU* c);
+REC_API void forget_striker(CPU* c);
+REC_API u32 launch_blast(CPU* c);
+REC_API void end_puddle(CPU* c);
+REC_API u32 make_puddle(CPU* c);
+REC_API u32 launch_puddle(CPU* c);
+// shots_contact.cpp
+REC_API u32 blow_damage(CPU* c);
+REC_API void strike(CPU* c);
+REC_API void first_place(CPU* c);
+REC_API u32 step_blow(CPU* c);
+REC_API void move_blow(CPU* c);
+REC_API u32 sort_of_blow(CPU* c);
+REC_API u32 blow_touches(CPU* c);
+REC_API void spark(CPU* c);
+REC_API u32 sort_of_second_blow(CPU* c);
+REC_API u32 third_blow_touches(CPU* c);
+REC_API u32 sort_of_third_blow(CPU* c);
+REC_API u32 step_blast(CPU* c);
+REC_API u32 blast_touches(CPU* c);
+REC_API u32 step_puddle(CPU* c);
 }
 
 // crates: what the crates do (crates.h, recomp/crates.inc)
@@ -195,6 +215,39 @@ REC_API bool units_round(CPU* c);
 
 // OURS_AI: how the computer's Buddies think and what they are told to do (recomp/ai.inc, runtime/ai_*.cpp)
 // its routines:
+REC_API bool ai_sense_vote(CPU* c);
+REC_API bool ai_sense_most(CPU* c);
+REC_API bool ai_senses_ready(CPU* c);
+REC_API bool ai_mind_construct_fresh(CPU* c);
+REC_API bool ai_mind_start(CPU* c);
+REC_API bool ai_mind_think(CPU* c);
+REC_API bool ai_mind_choose(CPU* c);
+REC_API bool ai_mind_enter_state(CPU* c);
+REC_API bool ai_mind_give_order(CPU* c);
+REC_API bool ai_mind_give_order_about(CPU* c);
+REC_API bool ai_mind_drop_order(CPU* c);
+REC_API bool ai_mind_construct(CPU* c);
+REC_API bool ai_mind_destroy(CPU* c);
+REC_API bool ai_mind_attach(CPU* c);
+REC_API bool ai_mind_forget_all(CPU* c);
+REC_API bool ai_mind_forget_thing(CPU* c);
+REC_API bool ai_mind_release_pad(CPU* c);
+REC_API bool ai_mind_reach(CPU* c);
+REC_API bool ai_mind_blast_radius(CPU* c);
+REC_API bool ai_mind_path_next(CPU* c);
+REC_API bool ai_mind_path_take(CPU* c);
+REC_API bool ai_mind_path_add(CPU* c);
+REC_API bool ai_mind_path_clear(CPU* c);
+REC_API bool ai_mind_path_goes_through(CPU* c);
+REC_API bool ai_mind_pain_now(CPU* c);
+REC_API bool ai_mind_feel_pain(CPU* c);
+REC_API bool ai_mind_set_point(CPU* c);
+REC_API bool ai_mind_weapon_word_184(CPU* c);
+enum : u32 { // the things a mind watches, by where their link is in its record (mind, game_records.h)
+    AI_WATCH_FRIEND = 200, AI_WATCH_CRATE = 204, AI_WATCH_ENEMY = 208, AI_WATCH_ITEM = 220, AI_WATCH_ATTACKER = 224,
+    AI_WATCH_VEHICLE = 228, AI_WATCH_OTHER_CRATE = 232, AI_WATCH_THING_244 = 244, AI_WATCH_THING_248 = 248
+};
+REC_API bool ai_mind_watch(CPU* c, u32 link);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // its routines:
@@ -209,7 +262,21 @@ REC_API bool units_round(CPU* c);
 // its routines:
 
 // OURS_RULES: the step of a battle's rules and who has won
-// its routines:
+// its routines (mode_rules.cpp, recomp/mode_rules.inc):
+REC_API void mode_condition(CPU* c);
+REC_API void mode_action(CPU* c);
+REC_API void mode_sensors(CPU* c);
+REC_API void mode_map_sensor(CPU* c);
+REC_API void mode_count_vehicles(CPU* c);
+REC_API void mode_count_items(CPU* c);
+REC_API void mode_count_unit(CPU* c);
+REC_API void mode_count_vehicle(CPU* c);
+REC_API void mode_count_item(CPU* c);
+REC_API void mode_zone_sensor(CPU* c);
+REC_API void mode_rules(CPU* c);
+REC_API void mode_run_rule(CPU* c);
+REC_API void mode_endings(CPU* c);
+REC_API void mode_ending(CPU* c);
 
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
@@ -776,19 +843,26 @@ REC_API void powerup_battle();
 REC_API bool powerup_take(CPU* c);
 REC_API void powerup_tick(u32 unit);
 REC_API void powerup_drop(u32 unit);
-REC_API u32 powerup_among(u32 unit, u32 own, u32 a, u32 b, u32 d);
+REC_API u32 powerup_among(u32 unit, u32 own, u32 first, u32 second, u32 third);
 REC_API u32 powerup_ticks(u32 unit, u32 toy);
 REC_API u32 powerup_speed_of(u32 unit, u32 speed);
 REC_API u32 powerup_reload_of(u32 unit, u32 ticks);
 REC_API u32 powerup_damage_of(u32 unit, u32 damage);
-int powerup_toy_shown(u32 unit);   // for its sign in the HUD: the toy whose effect lasts longest, -1 none
-// the unit's power-up (+820) and its ticks (+822) as the game asks for them, when it looks for the toys a, b and d
-inline u16 powerup_slot(u32 unit, u32 a, u32 b = 0, u32 d = 0) {
-    const u16 own = mem_read16(unit + 820);
-    return g_powerups ? (u16)powerup_among(unit, own, a, b, d) : own;
+int powerup_toy_shown(u32 unit);
+// What the game's code asks of a unit, answered with the effects it has. In a battle without such power-ups each gives
+// back what the game had. The two fields are unit::powerup and unit::powerup_ticks of game_records.h, which includes this file.
+const u32 UNIT_POWERUP = 820, UNIT_POWERUP_TICKS = 822;
+// the toy of the power-up the unit has, when the game looks for one of these toys (0: no other)
+inline u16 powerup_slot(u32 unit, u32 first, u32 second = 0, u32 third = 0) {
+    const u16 own = mem_read16(unit + UNIT_POWERUP);
+    return g_powerups ? (u16)powerup_among(unit, own, first, second, third) : own;
 }
-inline u16 powerup_left(u32 unit, u32 toy) { return g_powerups ? (u16)powerup_ticks(unit, toy) : mem_read16(unit + 822); }
+// for how many steps of the rules it still has that power-up
+inline u16 powerup_left(u32 unit, u32 toy) {
+    return g_powerups ? (u16)powerup_ticks(unit, toy) : mem_read16(unit + UNIT_POWERUP_TICKS);
+}
 inline u32 powerup_speed(u32 unit, u32 speed) { return g_powerups ? powerup_speed_of(unit, speed) : speed; }
+// the wait before its weapon shoots again; no wait stays none
 inline u16 powerup_reload(u32 unit, u32 ticks) { return (u16)(g_powerups && ticks ? powerup_reload_of(unit, ticks) : ticks); }
 inline u32 powerup_damage(u32 unit, u32 damage) { return g_powerups && damage ? powerup_damage_of(unit, damage) : damage; }
 // vehicles beside the disc's 84 (vehicle_set.cpp): their types' addresses in the battle, and the row one is made from

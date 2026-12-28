@@ -3,6 +3,7 @@
 #pragma once
 #include "psx.h"
 #include "game_records.h"
+#include <initializer_list>
 
 namespace shots {
 
@@ -22,13 +23,32 @@ inline void set(const Fields<s16>& field, u32 record, const Vector& v) { write_v
 
 inline void set_flag(const Field<u32>& flags, u32 record, u32 flag) { flags.set(record, flags(record) | flag); }
 
+inline void clear_flag(const Field<u32>& flags, u32 record, u32 flag) { flags.set(record, flags(record) & ~flag); }
+
+constexpr u32 SCRATCH = 24;                // so far under the stack of a routine of ours there is room for a vector of its own
+
 // Calls a routine of the game's own from one of ours and gives back its result. The registers stay as they were.
 u32 call_game(CPU* c, u32 routine, u32 a0 = 0, u32 a1 = 0, u32 a2 = 0, u32 a3 = 0);
+// the same for one that takes more than four numbers, twelve at most
+u32 call_game(CPU* c, u32 routine, std::initializer_list<u32> arguments);
 
 // The table of the game's routines that a record's kind has (shot::routines ...): 8 bytes each, what is to be added to the
 // record's address before the call and then the routine. These are the places in it.
-enum Method : u32 { END = 1, LAUNCH = 14, STEP = 15 };
+enum Method : u32 {
+    END = 1,
+    KIND = 3,                              // what it is: a unit, a crate ... (ThingKind, units.h)
+    PERSON = 4,                            // of a unit: 1 for all that walk
+    IS_HIT = 7,                            // (what hits it)
+    MOVE = 12,
+    LAUNCH = 14,
+    STEP = 15,
+    FIRST_PLACE = 18,                      // of a blow: where it begins
+    TOUCH = 19                             // (HIT_THEM): what a blow or an explosion touches is hit
+};
 u32 call_method(CPU* c, u32 routines, Method method, u32 record, u32 a1 = 0, u32 a2 = 0);
+
+// what TOUCH is given to hit what it finds; with anything else it finds things and does nothing to them
+constexpr u32 HIT_THEM = 1;
 
 // the bit of an end's second argument that says to free the record's place too
 constexpr u32 FREE_ITS_PLACE = 1;

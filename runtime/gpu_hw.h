@@ -919,11 +919,12 @@ struct HwRenderer : Renderer {
             }
             pts = piece.lit.data();
         }
-        HwVertex p[HD_SHAPE_MOST];
-        std::fill(p, p + HD_SHAPE_MOST, j.like);
+        static thread_local std::vector<HwVertex> p; // the shape's points, kept to not ask for memory at every job
+        p.clear();
         HwVertex* t = batch.data() + j.at;
         for (const HdShape& sh : piece.shapes) {
-            const int n = std::min<int>(sh.n, HD_SHAPE_MOST);
+            const int n = sh.n;
+            if (p.size() < (size_t)n) p.resize((size_t)n, j.like);
             for (int k = 0; k < n; k++) {
                 const HdPoint& q = pts[(size_t)sh.first + k];
                 const float dx = q.x - j.ax, dz = q.z - j.az, b1 = (dx * j.cz - dz * j.cx) * j.over, b2 = (j.bx * dz - j.bz * dx) * j.over;
