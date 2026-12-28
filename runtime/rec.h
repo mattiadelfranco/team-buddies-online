@@ -160,6 +160,13 @@ REC_API u32 sort_of_third_blow(CPU* c);
 REC_API u32 step_blast(CPU* c);
 REC_API u32 blast_touches(CPU* c);
 REC_API u32 step_puddle(CPU* c);
+// shots_target.cpp
+REC_API u32 choose_prey(CPU* c);
+REC_API u32 best_in_list(CPU* c);
+REC_API u32 best_in_sector(CPU* c);
+REC_API u32 find_prey(CPU* c);
+REC_API u32 player_as_prey(CPU* c);
+REC_API void meet_ground(CPU* c);
 }
 
 // crates: what the crates do (crates.h, recomp/crates.inc)
