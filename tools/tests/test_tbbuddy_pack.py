@@ -34,6 +34,16 @@ class CheckTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             t.check({"format": 2}, one())
 
+    def test_rules(self):
+        kick = {"for": "kick", "rules": True, "loop": False}
+        t.check({"format": 1}, one(**kick, length=700))
+        t.check({"format": 1}, one(rules=False))
+        for change in ({"length": 701}, {"for": "walk"}, {"for": "defeat"}, {"loop": True}, {"rules": 1}):
+            with self.assertRaises(ValueError, msg=str(change)):
+                t.check({"format": 1}, one(**dict(kick, **change)))
+        with self.assertRaises(ValueError):
+            t.check({"format": 1}, one(**kick, length=400) * 2)
+
     def test_skins(self):
         pictures = {"a.png": picture(), "square.png": picture(256, 256), "odd.png": picture(300, 150), "text.png": b"hello"}
         good = {"buddies": ["trooper"], "picture": "a.png", "expressions": {"calm": "a.png", "calm_blink": "a.png"}, "worn": "commando"}

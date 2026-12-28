@@ -65,7 +65,7 @@ void BuddyShare::chunk(u64 hash, u32 index, const u8* data, size_t length) {
     entry->arrived[index] = true;
     if (--entry->missing) return;
     if (buddy_pack_hash_of(entry->bytes) != hash) ask_for_all(*entry); // damaged on the way: all of it again
-    else plog("netplay: a player's Buddy pack is here (%zu bytes)\n", entry->bytes.size());
+    else plog("netplay: a Buddy pack is here (%zu bytes)\n", entry->bytes.size());
 }
 
 const std::vector<u8>* BuddyShare::file(u64 hash) const {
