@@ -396,6 +396,9 @@ inline constexpr Field<u32> second_word_picture{308};
 inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
 inline constexpr Field<s8> word_steps{313};       // for how many pictures it has been there
 }
+namespace view_panel {                             // one of its panels
+inline constexpr Field<s16> wanted{14};           // of a counter: out of how many
+}
 // What a unit is told to do, by its player's pad or by its mind: a part of the unit (unit::buttons_held and the like), which
 // the game's routines take by itself
 namespace orders {
@@ -989,6 +992,8 @@ inline constexpr Field<u32> vehicle{236};         // -> the vehicle that has it,
 // Where crates fall from the sky. Its red crates (0) and its blue ones (1) each have settings of their own.
 namespace zone {
 inline constexpr u32 SIZE = 76, COLOURS = 2;
+inline constexpr u32 RED = 0, BLUE = 1;
+inline constexpr s32 NO_END = -1;
 inline constexpr u32 POSITION = 8;                // where the position of its middle begins
 inline constexpr Field<s16> reach{14};            // from its middle to its farther side
 inline constexpr Fields<u16> most{16, COLOURS};   // so many may lie there untouched
@@ -1003,6 +1008,45 @@ inline constexpr Fields<u32> dropping{48, COLOURS};     // 1 while its crates fa
 inline constexpr Field<u32> closed{56};           // not 0: nothing falls there now
 inline constexpr Fields<s32> from{60, COLOURS};   // the battle's steps between which they fall
 inline constexpr Fields<s32> to{68, COLOURS};     // negative: to the end of the battle
+}
+
+// the same in the settings of the levels, two numbers each. The zones of all the maps have their rows one after the other
+namespace zone_row {
+inline constexpr u32 SIZE = 40;
+inline constexpr Fields<u32> at_first{0, zone::COLOURS};    // so many fall as the battle begins
+inline constexpr Fields<u32> from{8, zone::COLOURS}, to{16, zone::COLOURS}, pause{24, zone::COLOURS}, most{32, zone::COLOURS};
+}
+
+// ------------------------------------------------------------------ the levels' settings
+// The disc's LEVELS.BIN: a row for each map, then the timers of the power-ups (timer_row), their toys and the crate zones
+// (zone_row) of all the maps
+namespace level_row {
+inline constexpr u32 SIZE = 128;
+inline constexpr Fields<u32> motion{48, 3};       // three numbers of how things move; the middle one: how strongly they fall
+inline constexpr Field<s32> cold_limit{60};       // the map's usual temperature: units that are colder grow slow
+inline constexpr Field<u32> lava_temperature{64};
+inline constexpr Field<u32> song{72};
+inline constexpr Field<u32> pause{76};            // of the zones without a row
+inline constexpr Field<u32> timer_count{100}, first_timer{104};
+inline constexpr Field<u32> word_108{108}, word_112{112};
+inline constexpr Field<u32> zone_count{116}, first_zone{120};
+inline constexpr Fields<s16> hidden_toys{124, 2}; // the numbers of the toys that the map itself hides, NO_TOY none
+inline constexpr s16 NO_TOY = -1;
+}
+namespace level_settings {
+inline constexpr Field<u16> map_count{0};
+inline constexpr u32 ROWS = 4;
+inline u32 row(u32 file, u32 map) { return file + ROWS + map * level_row::SIZE; }
+inline constexpr Field<u32> timer_count{0}, toy_count{4};                 // behind the rows of the maps
+inline u32 counts(u32 file) { return row(file, map_count(file)); }
+inline u32 timers(u32 file) { return counts(file) + 8; }
+inline u32 toys(u32 file) { return timers(file) + timer_count(counts(file)) * 28; }          // 28: timer_row::SIZE
+inline u32 zone_rows(u32 file) { return toys(file) + toy_count(counts(file)) * 4 + 4; }   // a number of theirs stands before
+}
+
+// what lights the map: from where each of three lights comes, the light in the shade, then the three colours
+namespace lights {
+inline constexpr Fields<u16> shade{18, 3};
 }
 
 // ------------------------------------------------------------------ a toy
@@ -1986,7 +2030,7 @@ inline constexpr Field<u32> starts{116}, ends{120};         // when it does; end
 namespace timer_row {                              // the same in the settings of a battle, times in seconds
 inline constexpr u32 SIZE = 28;
 inline constexpr Field<u32> once{0}, every{4}, starts{8}, ends{12};
-inline constexpr Field<u32> place_count{16}, toy_count{24};
+inline constexpr Field<u32> place_count{16}, first_toy{20}, toy_count{24};
 }
 namespace powerup_row {                            // of POWERUP.BIN, the kinds of power-ups
 inline constexpr u32 SIZE = 8;
@@ -2437,7 +2481,41 @@ inline constexpr Field<u32> mission_count{80};
 // The script itself, as the file has it: its head, and those of its records. A record's lists stand behind its head, one after
 // the other in the order of their counts here
 namespace script_head {
+inline constexpr u32 BEGINS = 16;                 // where, in the file
+inline constexpr Field<u16> rule_count{0}, sensor_count{4}, condition_count{6};
+inline constexpr Field<s16> won_count{8}, lost_count{10};     // the endings that say who wins, and those that say who loses
+inline constexpr Field<u16> ground_animation_count{18};
+inline constexpr Field<s16> steam_count{22};
+inline constexpr Field<s16> record_count{24};
+inline constexpr Field<s16> start_action_count{26};
 inline constexpr Field<u32> milliseconds{28};     // until time is up
+inline constexpr Field<s16> shown_sensor{32};     // the one whose count is on the screen, below 0 none,
+inline constexpr Field<s16> shown_goal{34};       // and out of how many
+inline constexpr Field<u32> powerups_come{36};    // 0: none comes by itself
+inline u32 start_actions(u32 head) { return head + 40; }     // the numbers of the conditions that are done at once, a word each
+}
+// Of the records that no other place here describes: behind the number of its sort
+namespace type_change_in_file {                   // how soon the units of a type are back
+inline constexpr u32 SIZE = 12;
+inline constexpr Field<u32> type{0};
+inline constexpr Field<u16> comes_back_after{4};  // unit_type::comes_back_after
+}
+namespace condition_in_file {
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<u32> sensor_a{0}, operation{4};
+inline constexpr Field<s32> value{8};
+inline constexpr Field<u32> sensor_b{12};         // of the sensors the numbers, ~0 none
+}
+namespace scenery_change_in_file {                // of what stands at a place: both below 0 to leave them as they are
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<s32> colour{0}, life{4};
+inline constexpr Field<u32> x{8}, z{12};
+}
+namespace steam_in_file {
+inline constexpr Field<u16> pairs{2};             // so many pairs of words more than in
+inline constexpr Field<u32> words{4};             // how long the rest is
+inline constexpr u32 LINE = 8;                    // where that begins:
+inline constexpr Field<u32> one_x{0}, one_z{4}, other_x{8}, other_z{12};     // the ends of the line
 }
 namespace sensor_in_file {
 inline constexpr Field<u32> mode{4}, who{8};
@@ -2453,8 +2531,10 @@ namespace rule_in_file {
 inline constexpr Field<u32> mode{0};
 inline constexpr Field<u8> crate_zone_count{4}, place_unit_count{6}, unit_count{7}, condition_count{8}, object_count{9};
 inline constexpr Field<u8> vehicle_count{10}, black_crate_count{11}, animation_count{12}, ready_count{13}, strength_count{14};
+inline constexpr Field<u8> unknown_count{15};     // words that nothing is known to read
 inline constexpr Field<u16> owner_points{16}, other_points{18};
 inline constexpr Field<u8> sent_vehicle_count{20};
+inline constexpr Field<u32> sent_vehicles{20};    // the same number, as the length of the record goes by it
 inline constexpr u32 LISTS = 24;                  // in the order of mode_rule_read_lists (mode_script.cpp)
 }
 namespace ending_in_file {
