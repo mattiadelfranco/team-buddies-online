@@ -727,6 +727,12 @@ static bool mouse_moved() {
     return moved;
 }
 
+void player_commands_apply(AllPads& pads, int frames) {
+    battle_mouse_apply(pads);
+    buddy_pick_apply(pads, frames);     // before the build boxes', which have their mark in common
+    build_hud_apply(pads);
+}
+
 void poll_input() {
     for (int p = 0; p < 8; p++) { g_pads[p].buttons = 0; g_pads[p].connected = false; g_pads[p].lx = g_pads[p].ly = g_pads[p].rx = g_pads[p].ry = 0x80; }
     g_pads[0].connected = true; // keyboard is always player 1
@@ -878,9 +884,7 @@ void poll_input() {
     launcher_link_input(); // between battles: the host's next battle goes out as this frame's input
     pad_tape(); // test harness: this frame's pads to a file (TB_REC), or from one (TB_PLAY)
     netplay_sync(); // online: replaces the pads with both players' input for this frame
-    battle_mouse_apply(); // where every player's mouse aims
-    buddy_pick_apply(); // a click on a pod, of any player: before the build boxes', which have their mark in common
-    build_hud_apply(); // a pick in the build boxes, of any player: done for its team, taken off its pad
+    if (!netplay_plays_by_steps()) player_commands_apply(g_pads, 1);
     launcher_link_tick();
     discord_tick();
 }

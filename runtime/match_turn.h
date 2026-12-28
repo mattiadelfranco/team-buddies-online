@@ -9,9 +9,13 @@ const u32 INSIDE_THE_TURN = ra(0x800A5244u);         // a return address of the 
 // +2, the left stick at +14 and +15).
 struct GamePads { u8 bytes[160]; };
 GamePads pads_of_turn();                             // what the last turn was played with
+void put_pads_of_turn(const GamePads& pads);
 
 u32 turns_played();                                  // in this battle, so far
 bool match_is_played();                              // the match loop's next step is a turn: not loading, paused or being left
+bool match_is_left();                                // the next step leaves the battle
+bool match_is_decided();                             // it is, and its end is being shown
 
-// The rules' half of a turn: what match_turn does but for the picture, the sound chip, the music, the pause. It needs OURS_TURN.
-void match_turn_rules(CPU* c, const GamePads& pads);
+// The rules' half of a turn: what match_turn does but for the picture, the sound chip, the music, the pause. It needs OURS_TURN,
+// and the turn's pads are in their place.
+void match_turn_rules(CPU* c);

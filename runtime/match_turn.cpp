@@ -6,6 +6,7 @@
 // it is seen whether the battle is over.
 #include "match_turn.h"
 #include "end_music.h"
+#include "match_pads.h"
 #include "psx.h"
 #include "region.h"
 #include "shots.h"
@@ -23,10 +24,9 @@ const u32 TURNS_PAUSED = ra(0x800C04ACu);            // the pause counts its own
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the level's rules decide nothing any more
 
-// ---- the pads, as SYS 80041614 leaves them: a row each, and what kind it is
-const u32 PAD_ROWS = ra(0x8004A904u), PAD_ROW_BYTES = 16, PAD_PRESSED = 2;   // u16: the buttons that were not held before
-const u32 PAD_KINDS = ra(0x8004A98Cu);               // u8 each
-constexpr u32 PAD_COUNT = 8, PAD_IS_USED = 0x5;      // both bits: it is there and someone plays with it
+// ---- the pads, as SYS 80041614 leaves them (match_pads.h)
+const u32 PAD_KINDS = ra(0x8004A98Cu);               // what kind each is, u8
+constexpr u32 PAD_IS_USED = 0x5;      // both bits: it is there and someone plays with it
 constexpr u16 START_BUTTON = 0x0008, CROSS_BUTTON = 0x4000;
 
 // ---- the routines a turn is made of
@@ -65,12 +65,13 @@ void pause(CPU* c, u32 a_view) {
 }
 
 void read_pads(CPU* c) {
+    if (netplay_plays_by_steps()) return;            // they were put there at the fixed point (match_pads.cpp)
     const u32 players = setup::players(MATCH_SETUP);
     const bool one_is_gone = call_game(c, ROUTINE_READ_PADS) != 0;
     if (one_is_gone || call_game(c, ROUTINE_COUNT_PADS, players) < players) pause(c, 0);
 }
 
-u16 pressed_on(u32 a_pad) { return mem_read16(PAD_ROWS + a_pad * PAD_ROW_BYTES + PAD_PRESSED); }
+u16 pressed_on(u32 a_pad) { return controller::pressed(PAD_ROWS + a_pad * controller::SIZE); }
 
 void pause_if_asked(CPU* c) {
     for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) {
@@ -178,13 +179,16 @@ GamePads pads_of_turn() {
     return pads;
 }
 
+void put_pads_of_turn(const GamePads& pads) { memcpy(g_ram + (PAD_ROWS & RAM_MASK), pads.bytes, sizeof pads.bytes); }
+
 u32 turns_played() { return mem_read32(TURNS); }
 bool match_is_played() { return mem_read32(MATCH_STATE) == PLAYING; }
+bool match_is_left() { return mem_read32(MATCH_STATE) == LEAVING; }
+bool match_is_decided() { return has_ended() || is_over(); }
 
-void match_turn_rules(CPU* c, const GamePads& pads) {
+void match_turn_rules(CPU* c) {
     const InsideTheStep step(c, INSIDE_THE_TURN);
     count_turn();
-    memcpy(g_ram + (PAD_ROWS & RAM_MASK), pads.bytes, sizeof pads.bytes);
     run_rules(c);
     picture_for_rules(c);
     if (has_ended()) sounds_mute(c);                 // as the picture does (ENG 800A33A4)
