@@ -467,6 +467,7 @@ static Hook k_entry_hooks[] = {
 #include "teams.inc"
 #include "battle_steps.inc"
 #include "battle_start.inc"
+#include "battle_storage.inc"
 #include "mode_rules.inc"
 #include "sound_steps.inc"
 #include "disc_files.inc"
