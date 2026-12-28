@@ -44,7 +44,6 @@ const u32 ROUTINE_ADD_FIRST_UNIT = ra(0x80070970u);
 const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
 const u32 ROUTINE_FIND_TOY = ra(0x80074584u);        // (toy::kind, which of that kind) -> the toy (toy), 0 none
 const u32 PAD_COUNT = ra(0x8011669Cu);
-const u32 PLAYING_TEAMS = ra(0x800BE814u);           // the teams that have units from the start, and points
 const u32 LIST_OF_CRATES = ra(0x8011603Cu);          // namespace game_list
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 STATE_TABLES = ra(0x80119968u);            // for each type of mind, -> its states

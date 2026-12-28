@@ -94,7 +94,7 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // built with RECOMP_FLAGS=--clear-frames: every routine's place on the stack is then zeros when it starts.
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
-    OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8
+    OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_BATTLE = 1 << 10
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
@@ -599,6 +599,14 @@ REC_API bool team_open(CPU* c);
 REC_API bool team_keep_result(CPU* c);
 REC_API bool team_no_player_left(CPU* c);
 
+// OURS_BATTLE: what a battle holds is made ready, and the round of it all once a step
+// its routines (battle_steps.cpp, recomp/battle_steps.inc):
+REC_API bool battle_make_ready(CPU* c);
+REC_API bool battle_step(CPU* c);
+REC_API bool battle_shuffle(CPU* c);
+REC_API bool battle_chatter(CPU* c);
+REC_API bool battle_last_meeting(CPU* c);
+
 // OURS_PHYSICS: what moves and hits what, and how it bounces
 // its routines (recomp/physics.inc, runtime/physics_*.cpp):
 namespace physics {
@@ -619,6 +627,16 @@ REC_API u32 name_within(CPU* c);
 REC_API void body_make_single(CPU* c);
 REC_API void bodies_follow(CPU* c);
 REC_API void bodies_follow_turned(CPU* c);
+REC_API u32 ball_and_ball(CPU* c);
+REC_API u32 ball_and_pillar(CPU* c);
+REC_API u32 ball_and_box(CPU* c);
+REC_API u32 ball_and_line(CPU* c);
+REC_API u32 pillar_and_pillar(CPU* c);
+REC_API u32 pillar_and_box(CPU* c);
+REC_API u32 pillar_and_line(CPU* c);
+REC_API u32 line_and_box(CPU* c);
+REC_API u32 box_and_box(CPU* c);
+REC_API u32 line_meets_body(CPU* c);
 }
 
 // OURS_RULES: the step of a battle's rules and who has won
