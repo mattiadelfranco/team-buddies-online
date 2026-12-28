@@ -174,6 +174,12 @@ REC_API void move(CPU* c);
 REC_API void place_body(CPU* c);
 REC_API void leave_fire(CPU* c);
 REC_API u32 step(CPU* c);
+// shots_fire.cpp, shots_ray.cpp, shots_contact.cpp
+REC_API void leave_weapon(CPU* c);
+REC_API void burst(CPU* c);
+REC_API u32 step_ray(CPU* c);
+REC_API void strike_at_once(CPU* c);
+REC_API u32 shot_touches(CPU* c);
 }
 
 // crates: what the crates do (crates.h, recomp/crates.inc)

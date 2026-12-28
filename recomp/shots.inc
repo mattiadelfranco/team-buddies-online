@@ -68,4 +68,10 @@
     SHOT(0x8010B7E0u, place_body),
     SHOT(0x8010C2E4u, leave_fire),
     SHOT(0x80107B3Cu, step),
+    // a shot leaves its weapon, bursts into others (shots_fire.cpp), or is a ray (shots_ray.cpp)
+    SHOT(0x8010AC74u, step_ray),
+    SHOT(0x8010B484u, shot_touches),
+    SHOT(0x8010B81Cu, leave_weapon),
+    SHOT(0x8010C390u, strike_at_once),
+    SHOT(0x8010CBE8u, burst),
 #undef SHOT

@@ -93,20 +93,19 @@ void roll(CPU* c, u32 the_shot) {
 
 // ---- one that seeks
 // From a thing to a shot, or from the shot to the thing.
-// map_sub16: a big map is wider than 16 bits. The port has it for y and z only, not for x
-struct Apart { Vector to_shot, to_prey; };
-Apart apart(u32 the_shot, u32 prey) {
+// (The port widens the numbers of a big map, `apart`, for y and z only, not for x.)
+struct Ways { Vector to_shot, to_prey; };
+Ways ways_between(u32 the_shot, u32 prey) {
     const Vector here = get(shot::place, the_shot);
     const u32 its_body = prey + thing::BODY;
     const Vector there = {body::x(its_body), body::y(its_body), body::z(its_body)};
-    const auto less = [](s32 a, s32 b) { return (s32)(s16)map_sub16((u32)a, (u32)b); };
-    return {{(s16)(here.x - there.x), less(here.y, there.y), less(here.z, there.z)},
-            {(s16)(there.x - here.x), less(there.y, here.y), less(there.z, here.z)}};
+    return {{(s16)(here.x - there.x), apart(here.y, there.y), apart(here.z, there.z)},
+            {(s16)(there.x - here.x), apart(there.y, here.y), apart(there.z, here.z)}};
 }
 
 // near enough to its target to explode; it takes the size of its explosion then
 bool reaches(u32 the_shot, u32 prey) {
-    const Vector way = apart(the_shot, prey).to_shot;
+    const Vector way = ways_between(the_shot, prey).to_shot;
     const u32 type = shot::type(the_shot);
     const u32 reach = shot_type::reach(type);
     if ((u32)(way.x * way.x + way.y * way.y + way.z * way.z) > reach * reach) return false;
@@ -146,7 +145,7 @@ void turn_to(CPU* c, u32 the_shot, u32 prey) {
     const u32 type = shot::type(the_shot);
     const bool slows_to_turn = has_type_flag(the_shot, shot_type::SLOWS_TO_TURN);
     const Vector heading = get(shot::heading, the_shot);
-    const Vector wanted = direction_of(c, apart(the_shot, prey).to_prey);
+    const Vector wanted = direction_of(c, ways_between(the_shot, prey).to_prey);
     const Vector axis = square(heading, wanted);           // it turns around this
     s32 turn_sine = along(axis, direction_of(c, axis)), turn_cosine = along(heading, wanted);
 
