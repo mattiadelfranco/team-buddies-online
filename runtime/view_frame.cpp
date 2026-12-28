@@ -15,7 +15,6 @@ const u32 SCREEN_WIDE = ra(0x80046B2Cu), SCREEN_HIGH = ra(0x80046B2Eu);   // s16
 constexpr s32 PICTURE_WIDE = 640, PICTURE_HIGH = 480;     // the dots of a screen on which they are square
 constexpr u32 SIZE_PLUS_ONE = 0x1F8003F4u;                // of the view on the screen, two u16: what is drawn is cut there
 constexpr u32 ONE_IN_EACH_HALF = 0x00010001u;
-constexpr u32 DISTANCE_TO_PICTURE = 0x1F800382u;          // u16
 constexpr s32 QUARTER_TURN = 1024;
 
 const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);     // (-> three angles, -> the 3 x 3 matrix to make of them)

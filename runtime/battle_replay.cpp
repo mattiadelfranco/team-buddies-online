@@ -4,6 +4,7 @@
 #include "psx.h"
 #include "snapshot.h"
 #include "teams.h"
+#include "view_frame.h"
 #include <cstdlib>
 
 namespace {
@@ -14,12 +15,13 @@ void battle_modules(Snap& snap) {
     buddy_pick_snap(snap);
 }
 
-// What routines that are over left behind is no one's: under the stack pointer, and in the scratchpad, which every routine
-// fills anew for itself. A step that is played again draws nothing and leaves something else there
+// What routines that are over left behind is no one's: under the stack pointer, and in the scratchpad up to what it holds of
+// the last view, which the rules read (physics_sight.cpp, effects_small.cpp). A step that is played again draws nothing and
+// leaves something else there
 void clear_leftovers() {
     const u32 stack = battle_memory().back().from, in_use = g_cpu.r[29] & RAM_MASK;
     memset(g_ram + stack, 0, in_use - stack);
-    memset(g_scratch, 0, sizeof g_scratch);
+    memset(g_scratch, 0, view_ours::DISTANCE_TO_PICTURE % sizeof g_scratch);
 }
 
 // Nothing the console does by itself comes in between while this lives, and its clock does not move
