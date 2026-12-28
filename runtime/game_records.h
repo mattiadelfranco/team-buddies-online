@@ -2420,8 +2420,10 @@ inline constexpr Field<u32> front{120};           // -> the list of those that a
 namespace named_picture {
 inline constexpr u32 SIZE = 24;
 inline constexpr Field<s16> x{8}, y{10};          // where it is in the console's video memory, in words of it and in lines
+inline constexpr Field<u16> wide{12};             // in such words
 inline constexpr Field<u8> high{14};              // in pixels; its name is at the start
 inline constexpr Field<u16> page{16};             // the page that has it, as the drawing commands say it
+inline constexpr Field<s16> palette{18};          // its place in the list of palettes (namespace palette)
 inline constexpr Field<u32> flags{20};
 inline constexpr u32 DEPTH = 3, COLOURS_16 = 0, COLOURS_256 = 1, COLOURS_ALL = 2;   // how many points such a unit holds: 4, 2 or 1
 }
@@ -2431,6 +2433,7 @@ inline constexpr Field<u16> palette{0}, page{2}, x{4}, y{6};
 }
 
 namespace palette {
+inline constexpr u32 SIZE = 12;
 inline constexpr Field<s16> x{0}, y{2};           // where in the video memory
 inline constexpr Field<u16> number{8};            // the same in one number, as the console wants it
 }

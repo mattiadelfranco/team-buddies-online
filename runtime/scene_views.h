@@ -11,8 +11,4 @@ void gather_view(int number, u32 part_of_screen, u32 view);
 // Once all that the game's list still has of that view is drawn. ox, oy: the view's place in video memory
 void show_view(int number, float ox, float oy, const GpuDrawState& state);
 
-// Whether it is the port that draws one of the game's effects (seen_effect). Not a mark over a thing (hd_over_has), nor one with a
-// picture the port has no drawing for
-bool draws_effect(u32 effect);
-
 }

@@ -4,7 +4,6 @@
 // told by its picture (seen_effect::look) and, for a few, by its kind. A small effect has a drawing for each kind and look.
 // What the game leaves out because it is too near the camera is left out here too.
 #include "scene_effects.h"
-#include "scene_views.h"
 #include "effect_drawings.h"
 #include "effects.h"
 #include "hd_paint.h"
@@ -44,7 +43,7 @@ public:
         for (const Thing& thing : scene.things) kinds_[thing.at] = thing.kind;
     }
     void add_all() {
-        for (const u32 effect : scene_.effects) if (draws_effect(effect)) add_effect(effect);
+        for (const u32 effect : scene_.effects) if (!hd_over_has(effect)) add_effect(effect);
         for (const u32 effect : scene_.small_effects) add_small_effect(effect);
         add_what_is_round_units();
     }
@@ -69,6 +68,7 @@ private:
 
     void add_effect(u32 effect);
     void add_flame_on(u32 effect, u32 whom);
+    void add_with_its_picture(u32 effect, const Sprite& sprite);
     void add_smoke_of(u32 effect);
     void add_flash(u32 effect);
     void add_small_effect(u32 effect);
@@ -112,14 +112,6 @@ hd::Power risen(u8 look) {
     static const hd::Power WHAT[] = {hd::AMMO_CACHE, hd::BASE_REPAIR, hd::POWERS, hd::JET_PACK, hd::ROUND, hd::PUMPED_UP, hd::RANDOM, hd::ROCKET_BOOTS,
                                      hd::SHIELD, hd::POWERS, hd::TELEPORTER, hd::SUPER_VISION, hd::GUN_FRENZY, hd::AMMO};
     return look >= RISES_FIRST && look <= RISES_LAST ? WHAT[look - RISES_FIRST] : hd::POWERS;
-}
-
-bool has_drawing(u8 look) {
-    switch (look) {
-    case SMOKE_1: case SMOKE_2: case SOFT_LIGHT: case SPARK: case FIVE_POINTS: case POP: case TEAR: case SPRAY: case EARTH: case BONES:
-    case BULLET_PICTURE: case HEART_PICTURE: case BUDDY_BIT: case GROUND_BURST: case SHEEP_WOOL: case MEAT: return true;
-    default: return (look >= FIREBALL_FIRST && look <= FIREBALL_LAST) || (look >= FLAME_FIRST && look <= FLAME_LAST) || risen(look) != hd::POWERS;
-    }
 }
 
 V3 way_of(u32 the_shot) {                          // that it flies
@@ -176,6 +168,30 @@ void Effects::add_effect(u32 effect) {
     default: break;
     }
     if (const hd::Power what = risen(look); what != hd::POWERS) add(effect, sprite.at, [&](Shapes& shapes) { add_risen(shapes, sprite, what); });
+    else add_with_its_picture(effect, sprite);
+}
+
+// One the port has no drawing for keeps the picture it has in video memory, as the game lays it on (ENG 8008E858)
+void Effects::add_with_its_picture(u32 effect, const Sprite& sprite) {
+    const u32 PICTURES = ra(0x80049964u), PALETTES = ra(0x8004815Cu);
+    constexpr u32 PAGE_WORDS = 64, PIXELS_A_WORD = 4, BLEND_AT = 5;   // the pictures of all effects have 16 colours
+    const u32 its_picture = PICTURES + seen_effect::look(effect) * named_picture::SIZE;
+    const u32 its_palette = PALETTES + (u32)named_picture::palette(its_picture) * palette::SIZE;
+    const u32 left = (u32)named_picture::x(its_picture) % PAGE_WORDS * PIXELS_A_WORD, top = (u8)named_picture::y(its_picture);
+    const u32 right = left + named_picture::wide(its_picture) * PIXELS_A_WORD - 1, bottom = top + named_picture::high(its_picture) - 1;
+    const Watcher::Card card = watcher_.card_at(sprite.at, sprite.turned);
+    const u32 colour = seen_effect::colour(effect);
+    const auto corner = [&](float across, float up, u32 u, u32 v) {
+        const V3 at = sprite.at + card.right * (across * sprite.size) + card.up * (up * sprite.size);
+        return PicturedCorner{{at.x, -at.y, at.z}, {(u8)colour, (u8)(colour >> 8), (u8)(colour >> 16)}, (u8)u, (u8)v};
+    };
+    const PicturedCorner corners[4] = {corner(-1, 1, left, top), corner(1, 1, right, top), corner(-1, -1, left, bottom), corner(1, -1, right, bottom)};
+    Pictured pictured;
+    for (const u32 one : {0u, 1u, 2u, 1u, 3u, 2u}) pictured.corners.push_back(corners[one]);
+    pictured.page = (u16)(named_picture::page(its_picture) | seen_effect::blend(effect) << BLEND_AT);
+    pictured.palette = palette::number(its_palette);
+    pictured.is_half_seen = seen_effect::primitive(effect) & seen_effect::SEE_THROUGH;
+    drawing_.pictured({effect, 0}, {sprite.at.x, -sprite.at.y, sprite.at.z}, std::move(pictured));
 }
 
 // One of the flames of who burns, or of a thing on fire
@@ -374,11 +390,6 @@ void Effects::add_what_is_round_units() {
 }
 
 } // namespace
-
-bool draws_effect(u32 effect) {
-    const u32 kind = seen_effect::routines(effect);
-    return !hd_over_has(effect) && (kind == marks::STAR_ROUND_HEAD || kind == marks::STAR || has_drawing(seen_effect::look(effect)));
-}
 
 void add_effects(const Scene& scene, Drawing& drawing) { Effects(scene, drawing).add_all(); }
 

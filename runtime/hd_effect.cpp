@@ -16,7 +16,6 @@
 #include "platform_common.h"
 #include "region.h"
 #include "scene_check.h"
-#include "scene_views.h"
 #include <algorithm>
 #include <cstdlib>
 #include <functional>
@@ -1155,7 +1154,7 @@ void hd_fx_sight_end(CPU*) {
 static void leave_out() { if (s_view && !s_open && hd_src_in_battle_view()) open(LEFT_OUT, {0, 0, 0}); }
 void hd_fx_effect(u32 effect) {
     scene_check_effect(effect);
-    if (scene::draws_effect(effect)) leave_out();
+    if (!hd_over_has(effect)) leave_out();
 }
 void hd_fx_small_effect(u32 effect) {
     scene_check_effect(effect);
