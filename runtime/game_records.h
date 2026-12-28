@@ -1243,11 +1243,57 @@ inline constexpr Field<u16> steps_left{190};
 }
 
 // ------------------------------------------------------------------ a sound that is being played
+// There is a list of them with a place for each voice of the sound chip. Units, weapons and vehicles keep the address of
+// the sound they make and read its pitch, loudness and serial there. The game's own record ends after those; the rest is
+// the port's, in its own list (rec.h, PLAYED_SOUNDS).
 namespace played_sound {
-inline constexpr Field<u16> which{2};             // each new sound has another number, for its place in the list is used again
+inline constexpr u32 SIZE = 24;
+inline constexpr u32 COUNT = 24;
+inline constexpr Field<s16> voice{0};             // the voice of the sound chip that plays it, its place in the list
+inline constexpr Field<s16> pitch{2};             // how fast its sample is played, 4096 for 44100 values a second
+inline constexpr s16 OVER = -1;                   // in `pitch`: nothing is played there any more, the place is free
+inline constexpr u32 POSITION = 4;                // where it is heard from, x, y and z
 inline constexpr Field<s16> loudness{10};
-inline constexpr s16 OVER = -1;                   // in `which`: nothing is played there any more
-inline constexpr Field<s16> voice{14};            // the same for what units say (unit::said_which)
+inline constexpr Field<s16> to_start{12};         // the number of the sound (loaded_sound) that the next step starts, or:
+inline constexpr s16 NOTHING = -1;                // it was started already;
+inline constexpr s16 TO_STOP = -2;                // the next step makes the voice silent
+inline constexpr Field<s16> serial{14};           // each new sound has another number, for its place in the list is used again
+inline constexpr Field<u16> steps_left{16};       // of the battle, until it is over
+inline constexpr u16 NEVER_ENDS = 0xFFFF;         // in `steps_left`: its sample repeats, until the game stops it
+inline constexpr Field<s16> order{18};            // what `to_start` was in this step: what the sound chip is to be told
+inline constexpr Field<s16> loudness_kept{20};    // while the battle is paused, and nothing is heard
+}
+
+// A sound that was loaded for the battle, in the list of them.
+namespace loaded_sound {
+inline constexpr u32 SIZE = 20;
+inline constexpr Field<u32> sample{0};            // where its sample begins in the sound chip's memory, 0 not loaded
+inline constexpr Field<s16> pitch{8};
+}
+
+// What the console's sound library is told of voices, and of the sound chip as a whole. `which` says what of it counts.
+namespace voice_order {
+inline constexpr u32 SIZE = 64;
+inline constexpr Field<u32> voices{0};            // a bit for each voice it is for
+inline constexpr Field<u32> which{4};
+inline constexpr u32 LOUDNESS = 0x3, LOUDNESS_KIND = 0xC, PITCH = 0x10, SAMPLE = 0x80;
+inline constexpr Field<s16> left{8};
+inline constexpr Field<s16> right{10};
+inline constexpr Field<u32> loudness_kinds{12};   // 0: both stay as they are set
+inline constexpr Field<s16> pitch{20};
+inline constexpr Field<u32> sample{28};
+}
+namespace sound_chip_order {
+inline constexpr u32 SIZE = 40;
+inline constexpr Field<u32> which{0};
+inline constexpr u32 LOUDNESS = 0x3, LOUDNESS_KIND = 0xC, CD_LOUDNESS = 0xC0, CD_REVERB = 0x100, CD_HEARD = 0x200;
+inline constexpr Field<s16> left{4};
+inline constexpr Field<s16> right{6};
+inline constexpr Field<u32> loudness_kinds{8};
+inline constexpr Field<s16> cd_left{16};
+inline constexpr Field<s16> cd_right{18};
+inline constexpr Field<u32> cd_reverb{20};
+inline constexpr Field<u32> cd_heard{24};
 }
 
 // ------------------------------------------------------------------ what a level says of units and teams
