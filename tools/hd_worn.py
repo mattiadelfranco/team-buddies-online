@@ -157,7 +157,7 @@ def main(arms, out, things=THINGS):
     for _ in range(struct.unpack_from("<I", old, 4)[0]):  # as read() in game/hd/models/hd_arms.cpp
         start = at
         flags, looks, corners, nodes = struct.unpack_from("<4H", old, at + 10)
-        at += 18 + (32 if flags & 4 else 0) + looks * 5 + corners * 12
+        at += 18 + looks * 5 + corners * 12
         for _ in range(nodes):
             faces, = struct.unpack_from("<H", old, at + 20)
             at += 24
