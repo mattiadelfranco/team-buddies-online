@@ -61,6 +61,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include <atomic>
 #include <cctype>
 #include <cstdarg>
+#include <filesystem>
 #include <cstddef>
 #include <chrono>
 #include <condition_variable>
@@ -2493,6 +2494,7 @@ bool match_session(int mode, const std::string& code, const std::string& server,
 // the room back, begins the session as it did the first time, goes to the battle the others are in and gets their
 // match (REF_SYNC, below).
 const u32 REJOIN_EVERY_MS = 500;              // the server is asked for the seat this often
+const u32 SAVED_SESSION_TOUCH_MS = 60000;
 const size_t SAVED_SESSION_MOST = 64u << 20;  // more than two memory cards, a weapon set and a Buddy pack's moves take
 
 std::string saved_session_path() { return g_ini_path + ".match"; }
@@ -2540,6 +2542,15 @@ void save_session() {
     const bool written = f && fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
     if (f) fclose(f);
     if (!written || !file_move(part, path)) plog("netplay: the session could not be saved: no way back if the game is closed\n");
+}
+
+// The file's time says that the match still went on: the launcher asks about a recent one only (app.cpp, back_ask_look).
+void touch_saved_session() {
+    static u32 touched_at = 0;
+    if (now_ms() - touched_at < SAVED_SESSION_TOUCH_MS) return;
+    touched_at = now_ms();
+    std::error_code none;
+    std::filesystem::last_write_time(saved_session_path(), std::filesystem::file_time_type::clock::now(), none);
 }
 
 void forget_saved_session() {
@@ -2597,7 +2608,7 @@ bool rejoin_session() {
             fail("The match is over, or your place in it is gone.");
             return false;
         }
-        if (now - began > FIND_WAIT) { fail("The match server does not answer. Try again."); return false; }
+        if (now - began > FIND_WAIT) { fail("The matchmaking server stopped answering. Try again."); return false; }
         if (!lobby_wait(20)) return false;
     }
     plog("netplay: back in room %s as player %d of %d\n", s_mm.code, s_slot + 1, s_players);
@@ -4220,6 +4231,7 @@ void lost_seat_frame() {
 
 void netplay_fixed_point(bool first_step) {
     if (!s_active || !s_ref.on) return;
+    touch_saved_session();
     if (first_step) { // the level is loaded in it, and with it what the port keeps of a battle outside a snapshot
         s_sync.battle = ram_hash();
         return;
