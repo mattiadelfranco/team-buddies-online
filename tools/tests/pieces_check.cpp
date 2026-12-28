@@ -1,5 +1,5 @@
 // pieces_check.cpp - runtime/match_pieces.h over a line that loses, repeats and reorders packets.
-// g++ -std=c++17 tools/tests/pieces_check.cpp runtime/match_pieces.cpp -o /tmp/pieces_check && /tmp/pieces_check
+// Run by test_match_pieces.py.
 #include "../../runtime/match_pieces.h"
 #include <cstdio>
 #include <cstring>

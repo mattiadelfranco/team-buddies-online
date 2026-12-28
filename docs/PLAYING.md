@@ -270,7 +270,11 @@ seconds.
   the others play on; that player's buddies stand still.
 - In a room made through the match server, a player whose **connection fails for less than two minutes** is not out: the
   others play on, and once it is back that player's game runs quickly through what it missed and plays again. The game must
-  stay open. After two minutes, or with the game closed, that player is out.
+  stay open. While two or more others play on, the place is kept for ten minutes: who was away for longer than two gets the
+  match as it is from one of the others, during a battle, and plays again. With the game closed, that player is out.
+- The same happens when a player's **game falls out of step** with the others' in a battle: that player waits about ten
+  seconds while the match comes from another player, the others play on. After the fourth time in five minutes, that player is
+  out.
 - In a room code or Quick Match game, two players who lose the link to each other both stay: the host passes
   their moves on. In a game joined by address, one of them leaves.
 - If the host leaves in the middle of a battle, you keep your team and camera until that battle is over; then

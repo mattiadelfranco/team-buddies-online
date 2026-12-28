@@ -64,6 +64,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include <chrono>
 #include <condition_variable>
 #include <functional>
+#include <future>
 #include <memory>
 #include <cmath>
 #include <cstring>
@@ -81,8 +82,8 @@ const SOCKET INVALID_SOCKET = -1;
 #include "buddy_share.h"
 #include "region.h"
 #include "platform_common.h"
-#include "bytes_pack.h"
 #include "match_pieces.h"
+#include "pack_bytes.h"
 #include "snapshot.h"
 #include "../server/tbmatch_proto.h"
 
@@ -907,6 +908,7 @@ void seat_changed(int player, u8 before, u8 now_is) {
                  (others_play_on ? SEAT_KEPT_LONG_MS : SEAT_KEPT_MS) / 60000);
         notice_show(text);
     } else if (now_is == tbm::SEAT_HERE && was_told) {
+        s_ref.desync_seen = false;
         s_ref.away_at[player] = 0;
         s_ref.seat_expired &= (u8)~(1 << player);
         plog("netplay: player %d plays again\n", player + 1);
@@ -3752,8 +3754,9 @@ void ref_chip(const char* text) {
     platform_reshow(shot);
 }
 
-// This machine's seat is lost (tbm::SEAT_LOST) and no other player's copy of the match can bring it back: it leaves. The server does not say which of the two reasons it is: a machine that misses
-// nearly all the server holds was away for too long, any other one was outvoted as different.
+// This machine's seat is lost (tbm::SEAT_LOST) and no other player's copy of the match can bring it back: it leaves. The
+// server does not say which of the two reasons it is: a machine that misses nearly all the server holds was away for too
+// long, any other one was outvoted as different.
 void leave_lost_seat() {
     const u32 missing = s_ref.server_next - s_ref.need;
     const u32 nearly_all = (SEAT_KEPT_MS - SEAT_AWAY_MS) * 1000u / tbm::REF_TICK_US;
@@ -3810,7 +3813,7 @@ const u32 SYNC_SAY_MS = 500;            // what this machine has to tell the ser
 const u32 SYNC_FORGET_MS = 2000;        // the server says REF_SYNC twice a second: without it for this long, it is over
 const u32 FIXED_POINT_MS = 3000;        // a running battle comes to its fixed point well within this
 const u32 TAKE_MATCH_MS = 120000;       // all tries together; the server gives one try a minute at most
-const u32 MATCH_BYTES_MOST = 64u << 20; // a snapshot is far smaller
+const u32 MATCH_BYTES_MOST = 24u << 20; // no snapshot is longer (snapshot.cpp)
 
 struct MatchHead {                      // before the packed snapshot
     u64 battle;                         // SyncSession::battle of the machine that sends it
@@ -3828,6 +3831,7 @@ struct SyncSession {
     u32 bytes_per_second = 0;           // the sender's limit
     u32 heard_at = 0, said_at = 0;      // the server's last word about it, and this machine's
     u32 lost_at = 0;                    // when this machine began to look for its fixed point (0: its seat is not lost)
+    std::future<std::vector<u8>> packing; // the snapshot made small, on a thread of its own: the sender plays on
     PieceSender sender;
     PieceReceiver receiver;
 };
@@ -3905,6 +3909,12 @@ void sync_give() {
         if (now - s_sync.said_at > SYNC_SAY_MS) sync_say(tbm::SYNC_WAIT);
         return;
     }
+    if (s_sync.packing.valid()) {
+        if (s_sync.packing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        std::vector<u8> block = s_sync.packing.get();
+        plog("netplay: sync %u: %u KB to send\n", s_sync.id, (u32)(block.size() / 1024));
+        s_sync.sender.start(s_sync.id, std::move(block), s_sync.bytes_per_second, now);
+    }
     u8 packet[PIECE_PACKET_MOST];
     while (const size_t size = s_sync.sender.next_packet(packet, now)) sync_send(packet, size);
 }
@@ -3913,16 +3923,18 @@ void sync_give() {
 void give_match() {
     const bool late_enough = (s32)(s_ref.need - s_sync.after) > 0;
     if (!s_sync.gives || s_sync.given || !late_enough) return;
-    const u64 began = now_us();
-    std::vector<u8> match, block(sizeof(MatchHead));
+    std::vector<u8> match;
     if (!snapshot_save(match)) return;
     const MatchHead head = {s_sync.battle, ram_hash()};
-    memcpy(block.data(), &head, sizeof head);
-    pack_bytes(match, block);
-    plog("netplay: sync %u: the match at frame %u, %u KB packed to %u, took %u ms\n", s_sync.id, s_ref.need,
-         (u32)(match.size() / 1024), (u32)(block.size() / 1024), (u32)((now_us() - began) / 1000));
+    plog("netplay: sync %u: the match as it is before decided frame %u\n", s_sync.id, s_ref.need);
     s_sync.given = true;
-    s_sync.sender.start(s_sync.id, std::move(block), s_sync.bytes_per_second, now_ms());
+    s_sync.packing = std::async(std::launch::async, [head, plain = std::move(match)] {
+        std::vector<u8> block(sizeof head);
+        memcpy(block.data(), &head, sizeof head);
+        const std::vector<u8> small = pack_bytes(plain);
+        block.insert(block.end(), small.begin(), small.end());
+        return block;
+    });
 }
 
 // What this machine knew of its own match no longer holds once another one's is in.
@@ -3944,8 +3956,9 @@ bool put_match_in() {
         plog("netplay: sync %u: the others are in another battle\n", s_sync.id);
         return false;
     }
+    const std::vector<u8> small(block.begin() + sizeof head, block.end());
     std::vector<u8> match;
-    if (!unpack_bytes(block.data() + sizeof head, block.size() - sizeof head, MATCH_BYTES_MOST, match)) return false;
+    if (!unpack_bytes(small, match, MATCH_BYTES_MOST)) return false;
     if (!snapshot_load(match) || ram_hash() != head.ram) return false;
     forget_own_match();
     plog("netplay: sync %u: the match is in, from frame %u (%u to catch up)\n", s_sync.id, s_ref.need,
