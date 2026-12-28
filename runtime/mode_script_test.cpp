@@ -7,6 +7,9 @@
 namespace {
 
 const u32 SETUP = ra(0x8004B394u);
+const u32 SCENERY = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);
+const u32 PROGRESSES = ra(0x8004AA70u), PLAYED_NOW = ra(0x8004D908u);   // a progress for each saved game; which of them is played
+constexpr u32 PROGRESS_BYTES = 780;
 const u32 LIMIT_CONDITION = ra(0x801197FCu);
 
 struct Records {
@@ -163,6 +166,13 @@ void any_rule_in_file(RoutineCase& test) {
     for (u32 word = 4; word < rule_in_file::LISTS; word += 4) test.set32(file + word, test.random(65536) * 65537);
 }
 
+// Whatever a rule finds nearest to a place is as thick as a pillar
+void scenery_of_pillars(RoutineCase& test) {
+    const u32 first = mem_read32(SCENERY);
+    for (u32 i = 0; i < mem_read16(SCENERY_COUNT); i++)
+        test.set32(body::shape.at(first + i * scenery::SIZE + thing::BODY), body::PILLAR);
+}
+
 // Every list of it, each as long as the record of the game has room for
 void any_rule_lists(RoutineCase& test) {
     const u32 file = any_file<RULES>(test);
@@ -170,6 +180,7 @@ void any_rule_lists(RoutineCase& test) {
     const u32 one = RULES.any(test);
     test.argument(0, one);
     test.set32(rule::mode.at(one), test.random(rule::BRING_VEHICLES + 1));
+    if (test.chance(30)) scenery_of_pillars(test);
     const u32 zones = test.random(2), at_place = test.random(3), objects = test.random(3), vehicles = test.random(2);
     const u32 sent = test.random(3), conditions = test.random(6), units = test.random(3), crates = test.random(3);
     const u32 animations = test.random(4), ready = test.random(5), strengths = test.random(5);
@@ -200,9 +211,18 @@ void any_rule_lists(RoutineCase& test) {
     for (u32 i = 0; i < sent; i++) script.word(test.random(84)).word(test.random(5)).half_tiles();
 }
 
+void nearly_all_won(RoutineCase& test) {
+    const u32 done = PROGRESSES + mem_read32(PLAYED_NOW) * PROGRESS_BYTES;
+    const auto most = [&] { return test.chance(20) ? ~(1u << test.random(32)) : ~0u; };
+    test.set16(setup::battle_type.at(SETUP), setup::STORY);
+    test.set32(progress::won.at(done), most());
+    test.set32(progress::won_with_bonus.at(done), most());
+}
+
 void any_ending_in_file(RoutineCase& test) {
     const u32 file = any_file<ENDINGS>(test);
     if (test.skipped()) return;
+    if (test.chance(50)) nearly_all_won(test);
     const u32 conditions = test.random(6), teams = test.random(6), unlocks = test.random(4), missions = test.random(5);
     const u32 as_byte = (teams - 1) & 0xFF;                                    // -1 to 4
     test.set32(ending_in_file::type.at(file), test.pick({(u32)ending::WIN, (u32)ending::LOSE, (u32)ending::BONUS}));
@@ -223,7 +243,7 @@ void any_time(RoutineCase& test) {
     test.argument(1, test.chance(30) ? test.random(9) : 0);
     test.set32(script_head::milliseconds.at(things[0]), test.random(6000000));
     test.set32(setup::story.at(SETUP), test.random(2));
-    test.set16(setup::time_limit.at(SETUP), (u32)test.random_between(-2, 30000));
+    test.set16(setup::time_limit.at(SETUP), test.chance(30) ? (u32)-1 : test.random(30000));
     test.set16(setup::points_limit.at(SETUP), (u32)test.random_between(-2, 3));
 }
 void any_limit_condition(RoutineCase& test) {

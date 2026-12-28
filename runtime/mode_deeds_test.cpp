@@ -11,7 +11,8 @@ const u32 CRATE_ZONES = ra(0x80119C28u), CRATE_ZONE_COUNT = ra(0x80119C24u);
 const u32 CRATE_LIST = ra(0x8011603Cu);
 const u32 UNIT_TYPES = ra(0x80119B00u), TYPE_COUNT = 62;
 const u32 TEAMS = ra(0x800BAC58u), GROUP_COUNT = ra(0x800C04B8u);
-const u32 VEHICLE_LIST = ra(0x80119800u), VEHICLES = ra(0x8011A388u), VEHICLE_SIZE = ra(0x8011A38Cu);
+const u32 PLACED_LIST = ra(0x8010E6DCu);             // of the units of the level's own (game_list), which are at NPC_UNITS
+constexpr u32 NPC_SIZE = 904;
 const u32 SENSORS = ra(0x8011A37Cu), SENSOR_COUNT = ra(0x801197BCu);
 const u32 RULES = ra(0x8011A384u), RULE_COUNT = ra(0x8011A380u);
 
@@ -75,10 +76,9 @@ std::vector<u32> types_in_battle() {
     return found;
 }
 
-constexpr u32 FIRST_GROUP = 4;                       // of the units the level placed, after the teams
-std::vector<u32> units_from(u32 first_team) {
+std::vector<u32> all_units() {
     std::vector<u32> found;
-    for (u32 number = first_team; number < mem_read16(GROUP_COUNT); number++) {
+    for (u32 number = 0; number < mem_read16(GROUP_COUNT); number++) {
         const u32 group = TEAMS + number * team::SIZE, members = team::members.at(group);
         for (u32 place = game_list::first(members); place != game_list::END; place = game_list::next(members, place))
             found.push_back(team::units(group, place));
@@ -86,11 +86,19 @@ std::vector<u32> units_from(u32 first_team) {
     return found;
 }
 
-u32 any_vehicle(RoutineCase& test) {
-    std::vector<u32> found{0};
-    for (u32 place = game_list::first(VEHICLE_LIST); place != game_list::END; place = game_list::next(VEHICLE_LIST, place))
-        found.push_back(mem_read32(VEHICLES) + place * mem_read32(VEHICLE_SIZE));
-    return test.pick(found);
+// No battle has the enemy whom the story's units come out of a vehicle with: it is made up, the only unit of the level's own,
+// and something else of the battle is its vehicle
+void any_bringer(RoutineCase& test) {
+    constexpr u32 WHO_BRINGS_THEM = 8;
+    const u32 numbers = mem_read32(UNIT_TYPES + test.pick(types_in_battle()) * 4);
+    const auto things = different_things(test, 1);
+    if (test.skipped()) return;
+    const u32 place = NPC_PLACES - 1, bringer = NPC_UNITS + place * NPC_SIZE;   // the last: the units that come take others
+    test.set32(game_list::first.at(PLACED_LIST), place);
+    test.set16(unit::list_place.at(bringer), place);
+    test.set32(unit::type.at(bringer), numbers);
+    test.set32(unit_type::number.at(numbers), WHO_BRINGS_THEM);
+    test.set32(unit::vehicle.at(bringer), test.chance(70) ? things[0] : 0);
 }
 
 void set_sent(RoutineCase& test, u32 sent, u32 type) {
@@ -103,7 +111,7 @@ void set_sent(RoutineCase& test, u32 sent, u32 type) {
 }
 
 void rule_that_sends_units(RoutineCase& test) {
-    constexpr u32 MAP_OUT_OF_A_VEHICLE = 4, MAP_ONE_ROUND = 23, WHO_BRINGS_THEM = 8;
+    constexpr u32 MAP_OUT_OF_A_VEHICLE = 4, MAP_ONE_ROUND = 23;
     const u32 some_rule = any_rule(test);
     const auto types = types_in_battle();
     if (test.skipped() || types.empty()) return test.skip();
@@ -114,15 +122,10 @@ void rule_that_sends_units(RoutineCase& test) {
         test.set16(rule::unit_counts.at(some_rule, i), test.random(3));
         set_sent(test, rule::units_sent(some_rule, i), test.pick(types));
     }
-    const auto placed = units_from(FIRST_GROUP);
-    if (placed.empty() || test.chance(30)) {
-        test.set16(setup::map.at(SETUP), test.pick({6u, MAP_ONE_ROUND}));
-        return;
-    }
-    const u32 bringer = test.pick(placed);
-    test.set16(setup::map.at(SETUP), MAP_OUT_OF_A_VEHICLE);
-    test.set32(unit_type::number.at(unit::type(bringer)), WHO_BRINGS_THEM);
-    test.set32(unit::vehicle.at(bringer), any_vehicle(test));
+    if (test.chance(30)) test.set32(team::alive.at(TEAMS + test.random(2) * team::SIZE), 4);   // no room for more in that one
+    const u32 map = test.pick({6u, MAP_ONE_ROUND, MAP_OUT_OF_A_VEHICLE});
+    test.set16(setup::map.at(SETUP), map);
+    if (map == MAP_OUT_OF_A_VEHICLE) any_bringer(test);
 }
 
 void rule_that_brings_vehicles(RoutineCase& test) {
@@ -134,7 +137,7 @@ void rule_that_brings_vehicles(RoutineCase& test) {
 }
 
 void unit_to_take_away(RoutineCase& test) {
-    const std::vector<u32> units = units_from(0);
+    const std::vector<u32> units = all_units();
     if (units.empty()) return test.skip();
     const u32 one = test.pick(units);
     test.argument(1, one);
