@@ -38,8 +38,6 @@ constexpr u32 SINE_AND_COSINE = ra(0x80014E9Cu);    // for each angle two s16, 4
 constexpr u32 FACED_FROM = ra(0x800153EEu);         // s16, a cosine: a thing is faced when it is no further off than that
 constexpr u32 GROUND_IN_THE_WAY = ra(0x80119AF0u);  // 1: it was the ground, in the last thing_at
 
-constexpr s16 FULL = 127;                           // a stick pushed as far as it goes
-
 } // namespace
 
 // ------------------------------------------------------------------ on the ground
@@ -115,6 +113,8 @@ s16 time_to_walk(u32 from, u32 to) {
     return (s16)(time < MOST ? time : MOST);
 }
 
+} // namespace
+
 // ------------------------------------------------------------------ the pad
 void push_stick(u32 buddy, Flat direction, s32 from) {
     if (direction.x > from) unit::walk_x.set(buddy, FULL);
@@ -133,12 +133,16 @@ void walk_along(CPU* c, u32 buddy, Flat way) {
     push_stick(buddy, k_directions[nearest], 0);
 }
 
+namespace {
+
 // In the air, right above where it is to be, there is nothing to press
 bool hangs_over(u32 buddy, Flat way, s32 height) {
     const s32 NEAR_SQUARED = 32 * 32;
     if (!(unit::body_flags(buddy) & unit::IN_AIR)) return false;
     return (s32)((u32)dot(way, way) + (u32)product(height, height)) < NEAR_SQUARED;
 }
+
+} // namespace
 
 // GAME 800D0B50: walks to a thing, or away from it
 void walk_to(CPU* c, u32 buddy, u32 to, bool away) {
@@ -148,8 +152,6 @@ void walk_to(CPU* c, u32 buddy, u32 to, bool away) {
     const s32 height = (s16)map_sub16((u32)thing::y(until), (u32)thing::y(from));
     if (!hangs_over(buddy, way, height)) walk_along(c, buddy, way);
 }
-
-} // namespace
 
 // GAME 800D1758: the middle of a square of its team's pad
 void pad_square_middle(CPU* c, u32 to, u32 buddy, u32 square) {
@@ -169,10 +171,9 @@ void walk_to_pad_square(CPU* c, u32 of_goal, u32 buddy) {
 
 // GAME 800D188C: steps back from a thing it stands too near to
 void step_away_from(u32 of_goal, u32 other) {
-    const s32 NEARLY_LEVEL = 42;
     const u32 buddy = mind::unit(goal::mind(of_goal));
     unit::buttons_held.set(buddy, 0);
-    push_stick(buddy, way_between(flat_at(place_of(other)), flat_at(place_of(buddy))), NEARLY_LEVEL);
+    push_stick(buddy, way_between(flat_at(place_of(other)), flat_at(place_of(buddy))), HARDLY_ANY_WAY);
 }
 
 // ------------------------------------------------------------------ what is around
@@ -305,8 +306,6 @@ bool stand_beside(CPU* c, u32 of_goal, u32 to, const Beside& wanted) {
     return found;
 }
 
-namespace {
-
 // GAME 800D1434: the nearest thing of these kinds to a unit, 0 none; `first` and `second` are for the game's search.
 // The game's fault: it does not keep how far a piece of scenery is, and takes it to be as far as the last crate or toy
 // looked for, or, when it asks for scenery alone, as whatever its caller had in `distance`.
@@ -328,6 +327,8 @@ u32 nearest_thing(CPU* c, u32 buddy, u32 kinds, u32 first, u32 second, u32 dista
     }
     return nearest;
 }
+
+namespace {
 
 // ------------------------------------------------------------------ a vehicle and its way
 // Where it goes: one with four wheels goes where its front is turned
@@ -397,6 +398,19 @@ u32 would_touch_body(CPU* c, u32 moved, u32 other, u32 place) {
 
 } // namespace
 
+// GAME 800D0950: whether a unit faces a thing, or, turned about, whether it faces away from it
+bool faces_thing(u32 who, u32 other, bool away) {
+    const Flat its_place = flat_at(place_of(who));
+    const Flat other_place = flat_at(place_of(other));
+    return faces(who, away ? way_between(other_place, its_place) : way_between(its_place, other_place));
+}
+
+// GAME 800D180C: without a path it is where it should be
+bool next_step_within(u32 of_mind, u32 radius_squared) {
+    if (mind::path_top(of_mind) < 0) return true;
+    return within(radius_squared, place_of(mind::unit(of_mind)), path_next(of_mind));
+}
+
 // GAME 800D08D8: the stick where it looks
 void walk_ahead(u32 buddy) { push_stick(buddy, facing_of(buddy), 0); }
 
@@ -422,14 +436,11 @@ namespace {
 
 void ai_walk_ahead(CPU* c) { walk_ahead(c->r[5]); }
 
-// GAME 800D0950: whether a unit faces a thing, or, turned about, whether it faces away from it
 u32 ai_faces_thing(CPU* c) {
     const u32 who = c->r[5];
     const u32 other = c->r[6];
     const bool away = c->r[7] != 0;
-    const Flat its_place = flat_at(place_of(who));
-    const Flat other_place = flat_at(place_of(other));
-    return faces(who, away ? way_between(other_place, its_place) : way_between(its_place, other_place));
+    return faces_thing(who, other, away);
 }
 
 // GAME 800D0AFC. The port made only x of this one ready for a larger map.

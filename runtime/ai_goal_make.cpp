@@ -12,18 +12,18 @@ namespace routine {
 // The game's routines that begin a goal of some sorts: memory, order, mind. What they do beyond goal_begin is mostly to
 // give it more time. They go by the first of the sorts they are for, until they are rewritten and get a better name.
 constexpr u32 BEGIN_7 = ra(0x800D7FDCu);            // ... and whom it is about
-constexpr u32 BEGIN_9 = ra(0x800D4A68u);
+constexpr u32 BEGIN_CARRY = ra(0x800D4A68u);
 constexpr u32 BEGIN_43 = ra(0x800DA018u);
 constexpr u32 BEGIN_47 = ra(0x800E1D18u);
 constexpr u32 BEGIN_55 = ra(0x800DD730u);
-constexpr u32 BEGIN_71 = ra(0x800D6464u);
+constexpr u32 BEGIN_STEP = ra(0x800D6464u);
 constexpr u32 BEGIN_73 = ra(0x800D7AC4u);
 constexpr u32 BEGIN_101 = ra(0x800D8834u);
 constexpr u32 BEGIN_234 = ra(0x800DC888u);
 constexpr u32 BEGIN_237 = ra(0x800D8198u);
 constexpr u32 BEGIN_242 = ra(0x800E1204u);
 // These make it in a single go: memory, 1, order, mind, the place it is to go to
-constexpr u32 MAKE_41_TO_PLACE = ra(0x800D7750u);
+constexpr u32 MAKE_STEP_TO_PLACE = ra(0x800D7750u);
 constexpr u32 MAKE_52_TO_PLACE = ra(0x800DD234u);
 constexpr u32 MAKE_210_TO_PLACE = ra(0x800DE400u);
 }
@@ -49,7 +49,7 @@ const Sort k_sorts[] = {
     {AT_START, ra(0x800C4F3Cu), PLAIN_BEGIN, {4}},
     {AT_START, ra(0x800C5ADCu), PLAIN_BEGIN, {5}},
     {AT_START, ra(0x800C5D1Cu), PLAIN_BEGIN, {8}},
-    {AT_START, ra(0x800C4F9Cu), routine::BEGIN_9, {9}},
+    {AT_START, ra(0x800C4F9Cu), routine::BEGIN_CARRY, {9}},
     {AT_START, ra(0x800C619Cu), PLAIN_BEGIN, {10}},
     {AT_START, ra(0x800C52FCu), PLAIN_BEGIN, {23}},
     {AT_START, ra(0x800C5E9Cu), PLAIN_BEGIN,
@@ -60,7 +60,7 @@ const Sort k_sorts[] = {
     {AT_START, ra(0x800C529Cu), PLAIN_BEGIN, {46}},
     {BEHIND_TWO_POINTERS, ra(0x800C613Cu), routine::BEGIN_47, {47}},
     {BEHIND_TWO_POINTERS, ra(0x800C577Cu), routine::BEGIN_55, {55, 181, 182, 225}},
-    {BEHIND_A_POINTER, ra(0x800C505Cu), routine::BEGIN_71, {71, 72, 220}},
+    {BEHIND_A_POINTER, ra(0x800C505Cu), routine::BEGIN_STEP, {71, 72, 220}},
     {AT_START, ra(0x800C511Cu), routine::BEGIN_73, {73, 74, 183, 226, 245, 246}},
     {AT_START, ra(0x800C5EFCu), PLAIN_BEGIN, {75, 77, 78, 79, 80, 82, 84, 96, 97, 99, 121, 122, 230}},
     {AT_START, ra(0x800C51DCu), routine::BEGIN_101, {101, 102, 103, 104, 105, 106, 107, 108, 217, 218, 227}},
@@ -133,7 +133,7 @@ WayMaker way_maker(u32 sort) {
     if (is_like_52 || sort == 52 || sort == 157 || sort == 223) return {routine::MAKE_52_TO_PLACE, BEHIND_TWO_POINTERS};
     if (sort == 210) return {routine::MAKE_210_TO_PLACE, BEHIND_TWO_POINTERS};
     const bool is_like_41 = sort == 41 || sort == 50 || sort == 51 || sort == 72 || (sort >= 199 && sort <= 205) || sort == 216;
-    if (is_like_41) return {routine::MAKE_41_TO_PLACE, BEHIND_A_POINTER};
+    if (is_like_41) return {routine::MAKE_STEP_TO_PLACE, BEHIND_A_POINTER};
     return {0, AT_START};
 }
 
