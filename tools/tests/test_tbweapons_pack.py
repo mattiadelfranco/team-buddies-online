@@ -1,12 +1,32 @@
+import base64
 import os
+import struct
 import sys
 import unittest
+import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import tbweapons_pack as t
 
 
+def png(width=64, height=64, interlaced=0):
+    """A plain RGBA picture as base64, the way "icon_png" carries it."""
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    rows = (b"\0" + b"\x20\x60\xE0\xFF" * width) * height
+    whole = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, interlaced)) +
+             chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return base64.b64encode(whole).decode()
+
+
 class CheckTest(unittest.TestCase):
+    def test_toy_picture(self):
+        t.check({"format": 1}, {"toys": {"40": {"icon_png": png()}}})
+        noise = base64.b64encode(os.urandom(20000)).decode()
+        for bad in (png(32, 32), png(64, 65), png(interlaced=1), png()[:-8], "AAEC", noise, 7):
+            with self.assertRaises(ValueError):
+                t.check({"format": 1}, {"toys": {"40": {"icon_png": bad}}})
+
     def test_good_set(self):
         t.check({"format": 1, "name": "x"}, {"weapons": {"15": {"start_ammo": 200, "hd_colors": {"DE2A1E": "1e6bde"}, "hd_models": {"0563BC16": "AAEC"}, "hd_textured": {"0563BC16": "A" * 4 * 65000}}}, "shots": {"9": {"damage": 30}},
                                               "toys": {"40": {"weapon": 7, "icon": 39, "name_en": "CROSSBOW", "name_it": "BALESTRA"}}})

@@ -9,8 +9,10 @@ The checks are those of runtime/weapon_set.cpp: the same names and ranges.
 import base64
 import binascii
 import json
+import struct
 import sys
 import zipfile
+import zlib
 
 WEAPONS, SHOTS = 89, 82
 NEW = 4  # the new weapons, shots and toys a set has room for: their numbers follow the game's
@@ -114,11 +116,48 @@ def check(manifest, numbers):
                 low, high = TOY_NUMBERS[name]
                 if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
                     raise ValueError('toys %s: "%s" must be a whole number from %d to %d' % (key, name, low, high))
+            elif name == "icon_png":
+                if not is_icon(value):
+                    raise ValueError('toys %s: "icon_png" must be a PNG of 64 x 64 pixels, at most 16 KB, as base64' % key)
             elif name in ("name_en", "name_it", "name_es"):
                 if not isinstance(value, str) or not 1 <= len(value) <= 28 or any(not 32 <= ord(ch) <= 126 for ch in value):
                     raise ValueError('toys %s: "%s" must be 1 to 28 plain letters, digits or signs' % (key, name))
             else:
                 raise ValueError('toys %s: no field "%s"' % (key, name))
+
+
+ICON_SIDE, ICON_BYTES = 64, 16 * 1024
+# colour type of a PNG: values in a pixel, and the bit depths the game reads it in
+PNG_KINDS = {0: (1, (8,)), 2: (3, (8,)), 3: (1, (1, 2, 4, 8)), 4: (2, (8,)), 6: (4, (8,))}
+
+
+def is_icon(text):
+    """A toy's own picture: base64 of a whole PNG the game reads, 64 x 64, not interlaced."""
+    try:
+        png = base64.b64decode(text, validate=True) if isinstance(text, str) else b""
+        if not 0 < len(png) <= ICON_BYTES or png[:8] != b"\x89PNG\r\n\x1a\n":
+            return False
+        at, header, data, ended = 8, None, b"", False
+        while at + 12 <= len(png) and not ended:
+            size, kind = struct.unpack(">I4s", png[at:at + 8])
+            body = png[at + 8:at + 8 + size]
+            if len(body) != size or zlib.crc32(kind + body) != struct.unpack(">I", png[at + 8 + size:at + 12 + size])[0]:
+                return False
+            if kind == b"IHDR":
+                header = struct.unpack(">IIBBBBB", body)
+            elif kind == b"IDAT":
+                data += body
+            ended = kind == b"IEND"
+            at += 12 + size
+        if not ended or header is None:
+            return False
+        width, height, depth, colour, _, _, interlaced = header
+        if (width, height) != (ICON_SIDE, ICON_SIDE) or interlaced or colour not in PNG_KINDS or depth not in PNG_KINDS[colour][1]:
+            return False
+        row = 1 + (width * PNG_KINDS[colour][0] * depth + 7) // 8
+        return len(zlib.decompress(data)) == row * height
+    except (binascii.Error, ValueError, struct.error, zlib.error):
+        return False
 
 
 def read(path):

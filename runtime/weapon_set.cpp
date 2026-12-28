@@ -5,6 +5,7 @@
 // shot) and turns the ones a battle needs into its own structures (GAME 801044B4, 80107588). The set names the numbers
 // it changes; the record the game reads is then a copy with them, in the port's memory. Nothing of the disc is in a set.
 #include "weapon_set.h"
+#include "game_records.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -73,7 +74,14 @@ bool s_level;                             // that level has one
 Changes s_session_weapons, s_session_shots;   // the set of the online session: the host's
 // A toy, what a crate makes, as the set has it: the weapon it is (-1: the game's), its picture among the game's toy
 // pictures (-1: the game's), its name in the game's three languages (empty: the game's)
-struct Toy { int weapon = -1, icon = -1; std::string name[3]; bool fresh = false; };   // fresh: a new toy
+struct Toy {
+    int weapon = -1, icon = -1;
+    std::string name[3];
+    bool fresh = false;         // a new toy
+    std::vector<u32> picture;   // "icon_png": its own picture for the HD look, ICON_SIDE squared, colours times alpha; empty none
+};
+const int ICON_SIDE = 64;
+const size_t ICON_BYTES = 16 * 1024;
 using Toys = std::map<int, Toy>;
 const int TOYS = 180, NAME_LETTERS = 28;   // a name's 32 bytes in the game: "_C", the name, a line's end, a zero
 Toys s_toys, s_level_toys, s_session_toys;   // of the three sets
@@ -200,6 +208,23 @@ bool children_end(const Changes& shots, std::string& err) {
     return true;
 }
 
+// "icon_png" of a toy: a PNG as base64 into the pixels the HD look draws (vec_image wants colours times alpha)
+bool read_picture(const tbmap::Json& v, std::vector<u32>& out) {
+    std::vector<u8> png;
+    tbmap::Image img;
+    if (v.kind != tbmap::Json::STR || v.str.size() > ICON_BYTES * 4 / 3 + 4 || !base64(v.str, png) || png.size() > ICON_BYTES ||
+        !tbmap::png_read(png.data(), png.size(), img, ICON_SIDE) || img.w != ICON_SIDE || img.h != ICON_SIDE)
+        return false;
+    for (u32& colour : img.rgba) {
+        const u32 alpha = colour >> 24;
+        u32 scaled = alpha << 24;
+        for (int shift = 0; shift < 24; shift += 8) scaled |= ((colour >> shift & 255) * alpha + 127) / 255 << shift;
+        colour = scaled;
+    }
+    out = std::move(img.rgba);
+    return true;
+}
+
 // "toys": the toys a set changes. Only the game's weapon toys can be changed (weapon_set_toys), to another weapon.
 bool read_toys(const tbmap::Json* list, Toys& out, std::string& err) {
     if (!list) return true;
@@ -223,6 +248,8 @@ bool read_toys(const tbmap::Json* list, Toys& out, std::string& err) {
             } else if (name == "icon") {
                 if (!whole || v.num < 36 || v.num > 62) { err = "toys " + key + ": \"icon\" must be a whole number from 36 to 62"; return false; }
                 toy.icon = (int)v.num;
+            } else if (name == "icon_png") {
+                if (!read_picture(v, toy.picture)) { err = "toys " + key + ": \"icon_png\" must be a PNG of 64 x 64 pixels, at most 16 KB, as base64"; return false; }
             } else if (lang >= 0) {
                 bool ok = v.kind == tbmap::Json::STR && !v.str.empty() && v.str.size() <= (size_t)NAME_LETTERS;
                 for (const char ch : v.str) if (ch < 32 || ch > 126) ok = false;
@@ -399,6 +426,16 @@ static const Toys* toys_now() {
     return s_level ? &s_level_toys : netplay_active() ? &s_session_toys : g_quick.on ? &s_toys : nullptr;
 }
 
+// The HD look draws a toy's picture (hd_item): the set's own for this toy of the game's table, or null.
+const u32* weapon_set_toy_picture(int toy, int& side) {
+    const Toys* toys = toys_now();
+    if (!toys) return nullptr;
+    const auto found = toys->find(toy);
+    if (found == toys->end() || found->second.picture.empty()) return nullptr;
+    side = ICON_SIDE;
+    return found->second.picture.data();
+}
+
 // ENG 80073FE4 (a0: TOYS.BIN as the game has just read it, a count and 12 bytes a toy: class, number in its class,
 // picture) makes the game's table of toys. A weapon toy of the game's becomes the set's weapon, with its picture.
 void weapon_set_toys(CPU* c) {
@@ -486,7 +523,7 @@ void weapon_set_weapon(CPU* c) {
 // while it fires. The set's word for them.
 void weapon_set_weapon_end(CPU* c) {
     const u32 weapon = c->r[6];
-    const std::vector<Change>* changes = changes_of(false, (int)mem_read16(weapon + 6));
+    const std::vector<Change>* changes = changes_of(false, (int)weapon::number(weapon));
     if (!changes) return;
     u16 marks = mem_read16(weapon + 66);
     if (const int like = like_of(changes); like >= 0) {   // a new weapon: the marks the game gives the one it is like
@@ -506,7 +543,7 @@ void weapon_set_weapon_end(CPU* c) {
 // grenades' and the like, at the weapon's own angle whatever the aim's height, and picks them by number. v0 becomes
 // the grenades' number for a weapon the set has thrown, and one that is not thrown for a weapon it has not.
 void weapon_set_thrown(CPU* c) {
-    const std::vector<Change>* changes = changes_of(false, (int)mem_read16(c->r[20] + 6));
+    const std::vector<Change>* changes = changes_of(false, (int)weapon::number(c->r[20]));
     if (!changes) return;
     if (const int like = like_of(changes); like >= 0) c->r[2] = (u32)like;   // a new weapon: as the one it is like, unless the set says
     for (const Change& ch : *changes) if (ch.word == THROWN) c->r[2] = ch.value ? 2u : 0u;
@@ -630,7 +667,7 @@ const WeaponLook* weapon_set_look(u32 mesh, int held) {
 std::vector<u8> cd_config_file(const std::string& name);   // cdrom.cpp
 void weapon_set_battle_toys() {
     static const u32 LIST = ra(0x80117E94u), LIST_PLACES = 18, FREE[] = {11, 14, 15, 16};   // as hidden_toys.cpp
-    static const u32 TOY_RECORDS = ra(0x800BC32Cu), TOY_BYTES = 24, TOY_CLASS = 4, TOY_INDEX = 8, CLASS_WEAPON = 2;
+    static const u32 TOY_RECORDS = ra(0x800BC32Cu), TOY_BYTES = 24, CLASS_WEAPON = 2;   // the table in RAM: 24 bytes a toy
     const int given = g_quick.on && !netplay_active() ? weapon_set_place(g_quick.give) : -1;
     const Changes* shots = s_level ? &s_level_shots : netplay_active() ? &s_session_shots : g_quick.on ? &s_shots : nullptr;
     bool models = false;
@@ -639,14 +676,14 @@ void weapon_set_battle_toys() {
     const u32 records = mem_read32(TOY_RECORDS), count = mem_read32(TOY_RECORDS - 4);
     auto in_battle = [&](int weapon) {
         for (u32 i = 0; i < LIST_PLACES; i++)
-            if (const u32 toy = mem_read32(LIST + 4 * i); toy && mem_read32(toy + TOY_CLASS) == CLASS_WEAPON && (int)mem_read32(toy + TOY_INDEX) == weapon) return true;
+            if (const u32 toy = mem_read32(LIST + 4 * i); toy && toy::kind(toy) == CLASS_WEAPON && (int)toy::number(toy) == weapon) return true;
         return false;
     };
     auto add = [&](int weapon) {
         if (in_battle(weapon)) return true;
         for (u32 id = 0; records && id < count && id < (u32)TOYS; id++) {
             const u32 toy = records + id * TOY_BYTES;
-            if (mem_read32(toy + TOY_CLASS) != CLASS_WEAPON || (int)mem_read32(toy + TOY_INDEX) != weapon) continue;
+            if (toy::kind(toy) != CLASS_WEAPON || (int)toy::number(toy) != weapon) continue;
             for (const u32 place : FREE)
                 if (!mem_read32(LIST + 4 * place)) { mem_write32(LIST + 4 * place, toy); return true; }
             plog("weapons: no place left in the battle for weapon %d\n", weapon);
