@@ -37,9 +37,11 @@ MAGIC = b"TBBENCH1"
 # to draw) and a few words of SYS: all that differed, over 3000 steps of a battle, between a console's CPU at half, at its
 # own and at twice its speed, while every other byte of the 16 MB stayed the same.
 # The seed of the random numbers lies among the libraries' words and is the rules': it is compared.
+# 80043D04 is where a routine of SYS keeps a stack pointer: a routine of ours has no frame on the game's stack, so the
+# ones it calls stand higher on it than under the game's own.
 RANDOM_SEED = 0x80013EE0
-SKIP = [(0x80010000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D0C, 0x80043D10), (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84),
-        (0x80049050, 0x80049084), (0x8004D950, 0x8004D954)]
+SKIP = [(0x80010000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D04, 0x80043D08), (0x80043D0C, 0x80043D10),
+        (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84), (0x80049050, 0x80049084), (0x8004D950, 0x8004D954)]
 DEAD_STACK = 0x10000  # runtime/bench.cpp: so much under the stack pointer is no one's
 INI = ["renderer = software", "resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3", "hd_graphics = false",
        "language = english", "window_width = 640", "window_height = 480", "frame_rate = original"]
@@ -54,12 +56,14 @@ ACTIONS = [0x4000, 0x8000, 0x2000, 0x1000, 0x0400, 0x0800, 0x0100, 0x0200]  # cr
 def monkey_tape(seed, steps):
     """A file of pads (runtime/pad_tape.cpp) with player 1 in random hands for so many steps of the rules."""
     r = random.Random(seed)
-    lines, step = ["TBPADS1", "1 0 0 1 0000 80 80 80 80"], 40
+    lines, step = ["TBPADS1", "1 1 0 1 0000 80 80 80 80"], 40
     while step < steps:
         buttons = sum(b for b in ACTIONS if r.random() < 0.15)
         buttons |= r.choice([0, 0, 0, PAD_UP, PAD_DOWN]) | r.choice([0, 0, 0, PAD_LEFT, PAD_RIGHT])
         lx, ly = (r.choice([0x00, 0x80, 0x80, 0xFF]) for _ in range(2))
-        lines.append("%d 0 0 1 %04X %02X %02X 80 80" % (step, buttons, lx, ly))
+        # a frame after the step, not on it: in a heavy scene a change written on the step's own frame reaches one
+        # build a frame before the other, and the two battles part for no fault of the code compared
+        lines.append("%d 1 0 1 %04X %02X %02X 80 80" % (step, buttons, lx, ly))
         step += r.randint(1, 30)
     return "\n".join(lines) + "\n"
 
