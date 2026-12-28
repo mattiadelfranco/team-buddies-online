@@ -157,12 +157,11 @@ void in_lava(CPU* c, u32 buddy, bool is_poison) {
 }  // namespace
 
 u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud) {
-    constexpr u32 UNKNOWN_3 = 3;
     constexpr u32 FIFTH = 16, SIXTH = 20, SEVENTH = 24, EIGHTH = 28, ROOM = 8;   // on the stack, the last two in room of our own
     c->r[29] -= ROOM;
     const u32 stack = c->r[29] - STACK_FOR_CALL;
     mem_write32(stack + FIFTH, cloud.size);
-    mem_write32(stack + SIXTH, UNKNOWN_3);
+    mem_write32(stack + SIXTH, cloud.unknown);
     mem_write32(stack + SEVENTH, cloud.colour);
     mem_write32(stack + EIGHTH, cloud.last_colour);
     c->r[6] = speed;

@@ -237,6 +237,7 @@ inline constexpr u32 SAYS_HURT = 0x10000, SAYS_NO_AMMO = 0x40000;   // its capsu
 inline constexpr u32 LEGS_SHOWN = 0x400, ARMS_SHOWN = 0x800, HEAD_SHOWN = 0x1000; // which parts of it are drawn: in most
 inline constexpr u32 ALL_SHOWN = 0x1C00;          // vehicles only its head. Without its arms it cannot use its weapon
 inline constexpr u32 CAUGHT = 0x2000;             // another unit holds it up
+inline constexpr u32 GOES_HOME = 0x4000;          // an animal with a house: it is on its way to it, or in it
 inline constexpr u32 LOOKS_ABOUT = 0x8000;        // its player holds L1: it stands, and the pad turns the view instead
 inline constexpr u32 JUST_BORN = 0x00800000;      // on its way into the battle: its player's buttons do nothing
 inline constexpr u32 HELPLESS = 0x01000000;       // it does nothing it is asked, neither by its player nor by the computer
@@ -304,7 +305,7 @@ inline constexpr Field<u16> grip{672};            // how that ground takes it: h
 inline constexpr Field<u16> push_share{674};      // and how much is left of its push, of its brakes
 inline constexpr Field<u16> brake_share{676};     // and of its top speed, of 4096
 inline constexpr Field<u16> top_share{678};
-inline constexpr Field<u16> half_680{680};
+inline constexpr Field<u16> steps_since_flash{680};    // of a cyborg with little life left, which gives them off
 inline constexpr Field<u16> hurt_shown{682};      // for how many steps it still counts as just hurt
 inline constexpr Field<u16> ice_steps{684};       // in ice: steps since it last gave off cold
 inline constexpr Field<u16> not_hit_steps{686};    // the computer's: how long it has been after someone without hitting them
@@ -317,6 +318,7 @@ inline constexpr Field<u32> long_sound{700};      // the sound that goes on wher
 // Its body moves in two parts, each with a move of its own at a time: below, a row of two is one for each of these
 inline constexpr u32 UPPER = 0, LEGS = 1;         // its back, hands and eyes; its heels and toes
 inline constexpr u32 PARTS = 2;
+inline constexpr Field<u16> half_706{706};        // of a medic 24, of others whatever was there; nothing is known to read it
 inline constexpr Fields<s16> frame{708, PARTS};   // the frame of its move that is shown
 inline constexpr Fields<s16> frame_first{712, PARTS};   // the frame this move began with
 inline constexpr Fields<s16> frame_last{716, PARTS};    // the one it ends with; played backwards, that is the earlier one
@@ -360,7 +362,7 @@ inline constexpr Field<u32> struck_by{856};       // -> the team of the last tha
 inline constexpr u32 FOLLOWS = 860;               // where the end of the ground begins that it walks along (ground_end)
 inline constexpr Field<u32> word_884{884};
 inline constexpr u32 CARRIED_AT = 888;            // over its team's pad: where what it carries is held, a position; all 0: in its hands
-inline constexpr Field<u32> word_896{896};
+inline constexpr Field<u32> has_shouted{896};      // of a superbuddy on its way into the battle: 1, once it was high up
 inline constexpr Fields<u32> lost_hands{900, 2};  // dying: -> what each of its hands flies away with, a thing, 0 it has come down
 inline constexpr Field<u16> alive_steps{908};     // how long it has been in the battle, counted once in 32 steps
 inline constexpr Field<u16> scared_steps{910};    // for how many steps it still runs about in fright
@@ -370,6 +372,29 @@ inline constexpr Field<u8> attack_voice{924};     // what that one boasts with (
 inline constexpr Field<u8> attack_age{925};       // how many steps ago that was, 255 and more
 inline constexpr Field<u16> last_taunt{926};      // the step it last told off one of its own side
 inline constexpr Field<u32> shield_sound{928};    // the sound that its power-up makes as long as it lasts, 0 none
+}
+
+// ------------------------------------------------------------------ an animal
+// Its record begins as a Buddy's (unit), but in place of what only Buddies have it goes on in one of these two ways.
+namespace quadruped {                                 // one that goes on four legs
+inline constexpr Field<u16> deeds{928};           // what its species does with a crate, a bit each:
+inline constexpr u16 SNIFFS = 0x01, TOSSES = 0x02, SMASHES = 0x04;     // its action button does the first of these that it has
+inline constexpr u16 EATS_CRATES = 0x10, THROWS_CRATES = 0x20;
+inline constexpr u16 BLOWS_UP = 0x40;             // its fuse burns
+inline constexpr Field<u16> fuse{930};            // for how many steps it has burnt
+inline constexpr Field<u32> can_carry{936};       // not 0: it can pick up a crate
+inline constexpr Fields<u32> front_hooves{940, 2}; // -> each in its picture (mesh_part), 0 it has none: the left one, the right one;
+inline constexpr Fields<u32> rear_hooves{948, 2}; // the right one, the left one
+inline constexpr Field<s16> forward_speed{956};   // how fast it goes the way it looks
+inline constexpr Field<u16> bite_frame{958};      // the frame of its move at which the crate it eats is gone
+}
+namespace biped {                                    // one that goes on two
+inline constexpr Field<u8> flags{896};
+inline constexpr u8 AT_HOUSE = 0x08;              // it goes into its house, or is in it
+inline constexpr u8 IN_SIGHT = 0x10;              // of a species that hides: it is not hidden now
+inline constexpr Field<u8> action{897};           // what it does with its action button (Action), 0 nothing
+enum Action : u8 { OPENS = 1, TOSSES = 2, SMASHES = 4 };
+inline constexpr Field<u32> can_carry{900};       // not 0: it can pick up a crate
 }
 
 // ------------------------------------------------------------------ a view
@@ -481,6 +506,9 @@ inline u32 mesh_at(u32 a_model, u32 number) { return mem_read32(mesh.at(a_model)
 namespace mesh {
 inline constexpr Field<s16> part_count{2};
 inline constexpr Field<u32> parts{8};             // -> its parts, one for each bone
+inline constexpr Fields<s16> middle{44, 3};       // of all of it together,
+inline constexpr Fields<s16> least{52, 3};        // the least far it goes along x, y and z,
+inline constexpr Fields<s16> most{60, 3};         // and the furthest
 }
 namespace mesh_part {
 inline constexpr u32 SIZE = 116;
@@ -643,6 +671,8 @@ inline constexpr u32 ON_SHARED_MAP = 0x10000;     // the map of three or four vi
 inline constexpr Field<u16> tilt{16};             // it is turned by about the axis along x: half a turn, it lies on its other side,
 inline constexpr Field<s16> height_turned{154};   // and then stands so much higher
 inline constexpr Field<u32> base{188};            // -> the base it is part of, 0 none
+inline constexpr Field<u32> inhabitant{192};      // -> the animal that is in it, 0 none
+inline constexpr Field<u32> word_208{208};        // not 0: no animal that goes in or out shakes it
 inline constexpr Fields<s16> lean{214, 2};         // how a blow has pushed it over, along x and z
 inline constexpr Field<u32> type{224};            // -> its type (scenery_type)
 inline constexpr u32 SIZE = 244;
@@ -653,7 +683,7 @@ namespace scenery_type {
 inline constexpr Field<u32> number{4};
 inline constexpr Field<u32> flags{8};
 inline constexpr u32 PRICKS = 0x01;               // a unit pumped up to the full bursts on it
-inline constexpr u32 UNKNOWN_08 = 0x08;           // a blow that spares scenery does not spare this
+inline constexpr u32 UNKNOWN_08 = 0x08;           // a blow that spares scenery does not spare this, and an animal may live in it
 inline constexpr u32 UNHARMED = 0x20;             // nothing hurts it
 inline constexpr u32 COUNTED = 0x40;              // the computer counts it when it asks how much stands around it
 }

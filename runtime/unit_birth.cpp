@@ -35,7 +35,6 @@ void begin_in_battle(u32 buddy) {
     unit::route.set(buddy, 0);
     unit::route_place.set(buddy, NONE_YET);
     unit::route_way.set(buddy, 1);
-    unit::alive_steps.set(buddy, 0);
 }
 
 void begin_with_empty_hands(u32 buddy) {
@@ -49,7 +48,6 @@ void begin_with_empty_hands(u32 buddy) {
     unit::struggle.set(buddy, 0);
     unit::vehicle.set(buddy, 0);
     unit::seat_wanted.set(buddy, unit::NO_SEAT);
-    clear_vector(buddy + unit::CARRIED_AT);
 }
 
 void begin_looking_ahead(u32 buddy) {
@@ -58,7 +56,6 @@ void begin_looking_ahead(u32 buddy) {
     const Flat facing = direction_at((u32)unit::facing(buddy));
     unit::facing_sine.set(buddy, (s16)facing.x);
     unit::facing_cosine.set(buddy, (s16)facing.z);
-    unit::facing_wanted.set(buddy, unit::facing(buddy));
     unit::tilt_sine.set(buddy, 0);
     unit::tilt_cosine.set(buddy, WHOLE);
     unit::target.set(buddy, 0);
@@ -90,35 +87,26 @@ void begin_without_a_move(u32 buddy) {
         unit::frame_first.set(buddy, part, 0);
         unit::frame_last.set(buddy, part, 0);
         unit::forwards.set(buddy, part, 1);
-        unit::hands.set(buddy, part, 0);             // two of those as well
     }
     unit::gait_number.set(buddy, 0);
 }
 
 void begin_unhurt(u32 buddy) {
-    constexpr u8 LONG_AGO = 255;
     unit::unseen_steps.set(buddy, 0);
     unit::stunned_steps.set(buddy, 0);
     unit::dizzy.set(buddy, 0);
     unit::blink_steps.set(buddy, 0);
     unit::hurt_shown.set(buddy, 0);
     unit::swollen.set(buddy, 0);
-    unit::scared_steps.set(buddy, 0);
     unit::struck_by.set(buddy, 0);
-    unit::last_attacker.set(buddy, 0);
-    unit::attack_voice.set(buddy, 0);
-    unit::attack_age.set(buddy, LONG_AGO);
     unit::not_hit_steps.set(buddy, 0);
 }
 
 void begin_silent(u32 buddy) {
-    constexpr u16 NO_TAUNT_YET = 32000;
     unit::said.set(buddy, 0);
     unit::said_which.set(buddy, 0);
     unit::long_sound.set(buddy, 0);
-    unit::shield_sound.set(buddy, 0);
     unit::tell_toy_steps.set(buddy, 0);
-    unit::last_taunt.set(buddy, NO_TAUNT_YET);
 }
 
 // Nothing is known of what these are for
@@ -126,11 +114,27 @@ void clear_the_rest(u32 buddy) {
     unit::half_192.set(buddy, NONE_YET);
     unit::takes_nothing.set(buddy, 0);
     unit::word_248.set(buddy, 0);
-    unit::half_680.set(buddy, 0);
+    unit::steps_since_flash.set(buddy, 0);
     ground_end::shape.set(buddy + unit::FOLLOWS, 0);
     ground_end::direction.set(buddy + unit::FOLLOWS, 0);
     unit::word_884.set(buddy, 0);
-    unit::word_896.set(buddy, 0);
+}
+
+// What only a Buddy has: an animal's record goes on in its own way
+void begin_what_buddies_have(u32 buddy) {
+    constexpr u8 LONG_AGO = 255;
+    constexpr u16 NO_TAUNT_YET = 32000;
+    unit::facing_wanted.set(buddy, unit::facing(buddy));
+    for (u32 hand = 0; hand < unit::hands.count; hand++) unit::hands.set(buddy, hand, 0);
+    clear_vector(buddy + unit::CARRIED_AT);
+    unit::has_shouted.set(buddy, 0);
+    unit::alive_steps.set(buddy, 0);
+    unit::scared_steps.set(buddy, 0);
+    unit::last_attacker.set(buddy, 0);
+    unit::attack_voice.set(buddy, 0);
+    unit::attack_age.set(buddy, LONG_AGO);
+    unit::last_taunt.set(buddy, NO_TAUNT_YET);
+    unit::shield_sound.set(buddy, 0);
 }
 
 // The ground under a unit that is nowhere yet: how it takes its feet stays from here, the kind of ground does not. The game
@@ -138,7 +142,6 @@ void clear_the_rest(u32 buddy) {
 void begin_on_no_ground(CPU* c, u32 buddy) {
     find_footing_on_ground(c, buddy);
     unit::ground.set(buddy, 0);
-    powerup_drop(buddy);                             // the port's own power-ups
     unit::powerup.set(buddy, -1);
 }
 
@@ -149,16 +152,6 @@ void give_picture(CPU* c, u32 buddy) {
     call_game(c, ROUTINE_MAKE_DRAWN, picture, KIND_UNIT);
     figure::bones.set(picture, 0);
     unit::skeleton.set(buddy, picture);
-}
-
-void give_body(CPU* c, u32 buddy) {
-    constexpr u16 RADIUS = 113, HEIGHT = 512;
-    const u32 body = buddy + unit::BODY;
-    body::shape.set(body, body::PILLAR);
-    body::radius.set(body, RADIUS);
-    body::radius_squared.set(body, RADIUS * RADIUS);
-    body::pillar_height.set(body, HEIGHT);
-    call_game(c, ROUTINE_BODY_OFFSET, body, WAY_TO_MIDDLE);
 }
 
 // ---------------------------------------------------------------- its bones
@@ -201,25 +194,45 @@ bool note_bone(u32 buddy, u32 part, u32 number, BoneUse use) {
 
 }  // namespace
 
+void begin_any_unit(CPU* c, u32 one, u32 in_battle) {
+    const u32 mind = one + unit::MIND;
+    call_game(c, ROUTINE_MAKE_THING, one, in_battle);
+    call_game(c, ROUTINE_MAKE_MIND, mind);
+    begin_in_battle(one);
+    begin_with_empty_hands(one);
+    begin_looking_ahead(one);
+    begin_at_rest(one);
+    begin_without_a_move(one);
+    begin_unhurt(one);
+    begin_silent(one);
+    clear_the_rest(one);
+    begin_on_no_ground(c, one);
+    if (!in_battle) return;
+    call_game(c, ROUTINE_START_MIND, mind, one);
+    unit::type.set(one, mem_read32(UNIT_TYPES + 4 * FIRST_TYPE));
+}
+
+void give_body_size(u32 one) {
+    constexpr u16 RADIUS = 113, HEIGHT = 512;
+    const u32 body = one + unit::BODY;
+    body::shape.set(body, body::PILLAR);
+    body::radius.set(body, RADIUS);
+    body::radius_squared.set(body, RADIUS * RADIUS);
+    body::pillar_height.set(body, HEIGHT);
+}
+
+void give_body(CPU* c, u32 one) {
+    give_body_size(one);
+    call_game(c, ROUTINE_BODY_OFFSET, one + unit::BODY, WAY_TO_MIDDLE);
+}
+
 // ---------------------------------------------------------------- the routines
 // ENG 8005EFA8 (a record of a unit, 1: it is in the battle) -> the same: makes a unit of it, a Buddy without type or team
 bool unit_begin(CPU* c) {
-    const u32 buddy = c->r[4], in_battle = c->r[5], mind = buddy + unit::MIND;
-    call_game(c, ROUTINE_MAKE_THING, buddy, in_battle);
-    call_game(c, ROUTINE_MAKE_MIND, mind);
-    begin_in_battle(buddy);
-    begin_with_empty_hands(buddy);
-    begin_looking_ahead(buddy);
-    begin_at_rest(buddy);
-    begin_without_a_move(buddy);
-    begin_unhurt(buddy);
-    begin_silent(buddy);
-    clear_the_rest(buddy);
-    begin_on_no_ground(c, buddy);
-    if (in_battle) {
-        call_game(c, ROUTINE_START_MIND, mind, buddy);
-        unit::type.set(buddy, mem_read32(UNIT_TYPES + 4 * FIRST_TYPE));
-    }
+    const u32 buddy = c->r[4], in_battle = c->r[5];
+    begin_any_unit(c, buddy, in_battle);
+    begin_what_buddies_have(buddy);
+    powerup_drop(buddy);                             // the port's own power-ups
     unit::routines.set(buddy, ROUTINES_OF_A_BUDDY);
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::ON_FOOT);
     c->r[6] = 0;

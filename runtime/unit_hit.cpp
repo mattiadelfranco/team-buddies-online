@@ -46,7 +46,6 @@ constexpr u32 BULKY = 5, BULKY_PLACED = 39;
 constexpr u32 MEDIC = 3, MEDIC_PLACED = 41;
 constexpr s32 COLD_TAKES = 75;                       // of unit::life_to_come
 constexpr s32 PAIN_LASTS = 1000;                     // on the minds' clock
-constexpr u32 PUMPED_FULL = 3072;                    // of unit::swollen: the next shot bursts it
 constexpr u32 DIZZY_A_LIFE = 64;
 constexpr u32 RAM_HARD_HARM = 40;
 constexpr s32 RUN_OVER_UPWARDS = -8960, RUN_OVER_SPEED = 35;
