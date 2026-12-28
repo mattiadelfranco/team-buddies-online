@@ -266,7 +266,7 @@ std::vector<u32> vehicles_in_battle() {
 }
 
 void put_on_seat(RoutineCase& test, u32 the_vehicle, u32 seat, u32 buddy) {
-    test.set32(vehicle::riders.at(the_vehicle, seat), buddy);
+    test.set32(vehicle::seats.at(the_vehicle, seat), buddy);
     if (seat == 0) set(test, vehicle::driver, the_vehicle, buddy);
 }
 
@@ -352,7 +352,7 @@ void unit_that_fires(RoutineCase& test) {
     set(test, unit::grabbed, buddy, test.chance(60) || other == buddy ? 0 : other);
     if (test.chance(80) && !carried) set(test, unit::vehicle, buddy, 0);
     set(test, unit::state, buddy, test.random(32));
-    set(test, unit::ammunition, buddy, test.random(3));
+    set(test, unit::ammo, buddy, test.random(3));
     set_bits(test, unit::state_flags, buddy, {unit::ARMS_SHOWN});
     if (carried) set_bits(test, crate::flags, carried, {crate::BALL});
     if (test.chance(50)) place_near(test, crates_at() + test.random(crates_most()) * crate::SIZE, buddy);

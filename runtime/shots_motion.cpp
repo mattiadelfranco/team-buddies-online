@@ -21,8 +21,8 @@ constexpr u32 SMALLEST_REACH = 64;         // no explosion is smaller
 constexpr u32 WIDE_REACH = 256;            // beyond it a shot is an explosion: it throws things away from itself
 constexpr s32 STRONGEST_PUSH = 7 * ONE;
 
-constexpr u32 FRAME = 64;                  // stack left between ours and a routine of the game's that we call
-constexpr u32 SCRATCH = 24;                // in it, this far down, a place for a vector of ours
+constexpr u32 FRAME = 96;                  // stack left between ours and a routine of the game's that we call: SCRATCH and
+constexpr u32 STACKED_ARGUMENTS = 16;      // from here up the arguments after the fourth
 
 // angle between the sides z and x of a right triangle, -2048 to 2048 (the console's library)
 s32 angle_of(CPU* c, s32 z, s32 x) {
@@ -121,6 +121,13 @@ u32 call_game(CPU* c, u32 routine, u32 a0, u32 a1, u32 a2, u32 a3) {
     const u32 result = c->r[2];
     *c = before;
     return result;
+}
+
+u32 call_game(CPU* c, u32 routine, std::initializer_list<u32> arguments) {
+    const u32 stack = c->r[29] - FRAME;
+    const u32* argument = arguments.begin();
+    for (u32 i = 4; i < arguments.size(); i++) mem_write32(stack + STACKED_ARGUMENTS + (i - 4) * 4, argument[i]);
+    return call_game(c, routine, argument[0], argument[1], argument[2], argument[3]);
 }
 
 u32 call_method(CPU* c, u32 routines, Method method, u32 record, u32 a1, u32 a2) {

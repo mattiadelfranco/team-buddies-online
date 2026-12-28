@@ -57,7 +57,7 @@ bool holds_an_enemy(u32 the_vehicle, u32 buddy) {
     if (own_team >= teams) return false;
     const u32 seats = vehicle_type::seats(vehicle::type(the_vehicle));
     for (u32 seat = 0; seat < seats; seat++) {
-        const u32 rider = vehicle::riders(the_vehicle, seat);
+        const u32 rider = vehicle::seats(the_vehicle, seat);
         if (!rider) continue;
         const u32 its_team = team::number(unit::team(rider));
         if (its_team != own_team && its_team < teams) return true;
@@ -74,7 +74,7 @@ bool can_be_got_into(u32 the_vehicle, u32 buddy) {
 void look_at_seats(u32 the_vehicle, u32 buddy, Seat& best) {
     const u32 seats = vehicle_type::seats(vehicle::type(the_vehicle));
     for (u32 seat = 0; seat < seats; seat++) {
-        if (vehicle::riders(the_vehicle, seat)) continue;
+        if (vehicle::seats(the_vehicle, seat)) continue;
         const u32 distance = distance_squared(vehicle::seat_place(the_vehicle, seat), place_of(buddy));
         if (distance < best.distance_squared) best = {the_vehicle, (s32)seat, distance};
     }
@@ -116,7 +116,7 @@ void take_seat_wanted(u32 buddy, u32 the_vehicle) {
     const bool to_drive = wanted == 0;
     const u32 first = to_drive ? 0 : 1, end = to_drive ? 1 : vehicle_type::seats(vehicle::type(the_vehicle));
     for (u32 seat = first; seat < end; seat++) {
-        if (vehicle::riders(the_vehicle, seat)) continue;
+        if (vehicle::seats(the_vehicle, seat)) continue;
         unit::near_seat.set(buddy, (s8)seat);
         return;
     }

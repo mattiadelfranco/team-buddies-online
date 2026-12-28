@@ -31,15 +31,6 @@ inline u32 call_own(CPU* c, u32 one, const Field<u32>& routine, u32 argument = 0
     return call_game(c, routine(routines), one + adjust, argument);
 }
 
-enum ThingKind : u32 {                         // what KIND answers; a sector keeps a list of each (sector::first)
-    KIND_UNIT = 0,                             // a Buddy, a unit the level placed, an animal
-    KIND_CRATE = 1,
-    KIND_TOY = 2,                              // what came out of a pile and lies there
-    KIND_VEHICLE = 3, KIND_SHOT = 5,
-    KIND_SCENERY = 6,                          // houses, trees and the bases
-    KIND_SEVEN = 7, KIND_EIGHT = 8,            // the game asks for these two along with the units, but nothing answers so
-    KIND_PAD = 11                              // a stacking pad
-};
 inline ThingKind kind_of(CPU* c, u32 one) { return (ThingKind)call_own(c, one, own_routine::KIND); }
 constexpr u32 SORT_BUDDY = 1;                  // what SORT answers: a unit of the teams, not one the level placed
 

@@ -67,7 +67,7 @@ void throw_held_unit(CPU* c, u32 buddy) {
 bool lacks_ammunition(u32 buddy) {
     if (!(unit::state_flags(buddy) & unit::ARMS_SHOWN)) return false;
     const u32 weapon = unit::in_hand(buddy);
-    return weapon && unit::ammunition(buddy) < weapon_type::per_shot(weapon::type(weapon));
+    return weapon && unit::ammo(buddy) < weapon_type::ammo_a_shot(weapon::type(weapon));
 }
 
 // It looks for a crate to pick up, unless its aim has just come back from a target: then the press is for a shot
