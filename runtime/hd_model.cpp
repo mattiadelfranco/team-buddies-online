@@ -1489,6 +1489,56 @@ std::vector<HdTurn> hd_model_over(const HdVertex (&q)[4], int view) {
 }
 
 // the shade under a unit or a crate, for the game's blot of 32 texels: the mock-up's soft round one, a little away from the light
+int hd_model_group(int which) { return s_sent[(size_t)which].group; }
+
+// The game places a unit's round shade (its "blot") on the screen by numbers of its own, so nothing says how far away it is.
+// This works it out from the buddy the blot belongs to: the one it lies straight under. Each corner's w becomes its distance.
+// False: no buddy is over it, or the view's camera is not known.
+bool hd_model_shade_far(HdVertex (&corners)[4]) {
+    if (!s_world) return false;
+    const float UNIT = 1 / 4096.f;            // one of the game's units of length, in w's
+    const float STANDING = 70 * UNIT;         // a standing buddy's body over its blot, as it sways: 45 to 91
+    const float LOWEST = -70 * UNIT;          // it can seem under the blot, whose place is a rough one
+    const float ASIDE = 32 * UNIT;            // how far beside the body's upright line the blot may be
+    const float UNDER_FEET = 0.99f;           // nearer than the ground (GROUND_BACK puts that farther away), farther than the feet
+    const double NEAREST = 16;                // closer to the camera a part is not drawn
+    HdVertex middle = corners[0];
+    middle.x = (corners[0].x + corners[1].x + corners[2].x + corners[3].x) / 4;
+    middle.y = (corners[0].y + corners[1].y + corners[2].y + corners[3].y) / 4;
+    middle.w = 1;
+    auto place_of = [&](const Seen& part) { // in the view
+        HdVertex on_screen = middle;
+        on_screen.x = (float)(part.ox + part.at[0] * part.h / part.at[2] * part.wide);
+        on_screen.y = (float)(part.oy + part.at[1] * part.h / part.at[2]);
+        on_screen.w = (float)part.at[2] * UNIT;
+        return seen_at(on_screen);
+    };
+    // where the line from the camera through the blot's middle passes the upright line through a body
+    const V3 ray = seen_at(middle), aside = unit(cross(ray, s_up)), across = cross(ray, aside);
+    float best = 1e9f, level = 0; // level: how high the blot lies, from the camera
+    int buddy = 0;
+    for (const Seen& part : s_sent) {
+        if (part.buddy.part != HdBuddy::BODY || part.at[2] < NEAREST) continue;
+        const V3 body = place_of(part);
+        const float over = dot(body, across) / dot(s_up, across), unlike = std::fabs(over - STANDING);
+        if (std::fabs(dot(body, aside)) > ASIDE || over < LOWEST || unlike >= best) continue;
+        best = unlike; // of several in one line, the one whose height is most like a standing buddy's
+        level = dot(body, s_up) - over;
+        buddy = part.group;
+    }
+    if (best == 1e9f) return false;
+    for (const Seen& part : s_sent) { // never over its feet
+        const bool boot = part.buddy.part >= HdBuddy::BOOT && part.buddy.part <= HdBuddy::BOOT_FAR_LEFT;
+        if (boot && part.group == buddy && part.at[2] >= NEAREST) level = std::min(level, dot(place_of(part), s_up));
+    }
+    for (HdVertex& corner : corners) { // on the level ground there
+        corner.w = 1;
+        corner.w = level / dot(seen_at(corner), s_up) * UNDER_FEET;
+        if (!(corner.w > 0)) return false;
+    }
+    return true;
+}
+
 const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]) {
     static std::vector<HdVertex> out;
     out.clear();

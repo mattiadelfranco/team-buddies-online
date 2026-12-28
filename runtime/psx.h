@@ -167,6 +167,11 @@ struct Vertex {
     float px = 0, py = 0, pw = 1; // PGXP (gpu.cpp): sub-pixel offset of x and y, perspective w (1 = none)
     bool gte = false;             // its position is one RTPS / RTPT produced: the 3D world's, not 2D drawing
 };
+// How a thing of the HD look minds the distance (the depth buffer, sdl/gpu_sdlgpu.cpp): not at all, drawn over what is there; seen
+// only where nothing nearer is; and hiding what is farther away as well
+enum HdDeep : u8 { DEEP_OFF, DEEP_SEEN, DEEP_SOLID };
+const int DEEP_GROUND = 1, DEEP_BUDDY = 0x20000; // GpuDrawState::hd_thing of the ground, of buddies: + its number
+
 struct GpuDrawState {
     u16 texpage;           // GP0(E1) style bits 0-11
     u16 clut;              // x/16 | y<<6
@@ -183,6 +188,8 @@ struct GpuDrawState {
     s16 hd_tile = -1;      // the HD trial (hd_world.h): a square of the ground, its vertices' u = their corners of it
     s16 hd_obj = 0;        // the model it is part of, 0 none
     u32 hd_line = 0x0E0D0D; // the colour of the line around it, 0 none (in-between frames)
+    HdDeep hd_deep = DEEP_OFF;
+    int hd_thing = 0;      // what is part of one thing, drawn one after the other, lies as it was drawn, whatever the distances: its number
     float hd_net = 0;      // how far the moving light on the ground's liquids is (hd_net.cpp)
     bool w2m = false;      // w2c is the middle of a marker over a unit and moves with it (in-between frames)
 };
@@ -210,6 +217,7 @@ struct Renderer {
     virtual void flush() {}
     virtual void next_frame() {} // once per shown vblank, before present() or an in-between frame
     virtual bool hd() const { return false; }     // draws GpuDrawState::hd_tile and hd_ink (the HD trial)
+    virtual bool hd_view() { return false; }      // a view of the HD look begins: nothing of it is near yet. false: no depth buffer, everything is DEEP_OFF
     virtual void hd_wait() {}                     // until no ground piece is still being read for what was drawn so far
     // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
     virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi = false, float over = 0) {} // over: so much of them covers what is there

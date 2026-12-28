@@ -113,7 +113,10 @@ struct HwRenderer : Renderer {
     int batch_mode = 0;
     float batch_over = 0, next_over = 0; // > 0: a see-through batch of the port's own, so much of it covers what is there (hd_model);
                                          // < 0: what is there times its colour, for an opacity of each corner's own (mode BLEND_TIMES)
-    struct Run { size_t from; int kind, mode; float over; HwRect scissor; }; // a renderer that draws several in one pass (joins()): the
+    HdDeep batch_deep = DEEP_OFF;       // GpuDrawState's
+    int batch_thing = 0;
+    int things = 0;                     // the last number given to a thing here (hd_as_one)
+    struct Run { size_t from; int kind, mode; float over; HwRect scissor; HdDeep deep; int thing; }; // a renderer that draws several in one pass (joins()): the
     std::vector<Run> runs; // batch's parts before the current one, which starts at run_from
     size_t run_from = 0;
     virtual bool joins() const { return false; }
@@ -712,13 +715,16 @@ struct HwRenderer : Renderer {
         }
         int mode = next_over > 0 ? 1 : next_over < 0 ? BLEND_TIMES : (st.texpage >> 5) & 3;
         HwRect sc = {st.clip_x1 * S - tox, st.clip_y1 * S - toy, (st.clip_x2 + 1) * S - tox, (st.clip_y2 + 1) * S - toy};
-        if (kind != batch_kind || (kind != 0 && (mode != batch_mode || next_over != batch_over)) || memcmp(&sc, &batch_scissor, sizeof sc) != 0 || batch.size() > 600000) {
+        if (kind != batch_kind || (kind != 0 && (mode != batch_mode || next_over != batch_over)) || memcmp(&sc, &batch_scissor, sizeof sc) != 0 ||
+            st.hd_deep != batch_deep || st.hd_thing != batch_thing || batch.size() > 600000) {
             if (!joins() || batch.size() > 600000) flush();
-            else if (batch.size() > run_from) { runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor}); run_from = batch.size(); }
+            else if (batch.size() > run_from) { runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor, batch_deep, batch_thing}); run_from = batch.size(); }
             batch_kind = kind;
             batch_mode = mode;
             batch_over = next_over;
             batch_scissor = sc;
+            batch_deep = st.hd_deep;
+            batch_thing = st.hd_thing;
         }
         xc_pre = xc_serial; // the xBR cache: this primitive's texels as they were before its own write
         if (!redirect) { // in-between frames never change VRAM
@@ -812,6 +818,7 @@ struct HwRenderer : Renderer {
             HdCard::Draw& d = card_among(HdCard::GROUND);
             d.first = (u32)card.tris.size() - 1;
             d.what = piece.card;
+            d.whole = st.hd_tile < HD_PICTURE;
             d.net = piece.nets.empty() && card.draws.size() > 1 && (&d)[-1].how == HdCard::GROUND ? (&d)[-1].net : st.hd_net; // nothing of it moves: as before it
             return;
         }
@@ -846,6 +853,7 @@ struct HwRenderer : Renderer {
         HdCard::Draw d = {};
         d.how = how;
         d.before = batch.size();
+        d.deep = batch_deep; d.thing = batch_thing;
         d.x0 = batch_scissor.x0; d.y0 = batch_scissor.y0; d.x1 = batch_scissor.x1; d.y1 = batch_scissor.y1;
         card.draws.push_back(d);
         return card.draws.back();
@@ -1000,7 +1008,7 @@ struct HwRenderer : Renderer {
         card.models.resize(first + n);
         const HwRect& c = batch_scissor;
         HdCard::Draw* l = card.draws.empty() ? nullptr : &card.draws.back();
-        if (l && l->how == HdCard::MODEL && l->before == batch.size() && l->x0 == c.x0 && l->y0 == c.y0 && l->x1 == c.x1 && l->y1 == c.y1 && l->kind == batch_kind &&
+        if (l && l->how == HdCard::MODEL && l->before == batch.size() && l->x0 == c.x0 && l->y0 == c.y0 && l->x1 == c.x1 && l->y1 == c.y1 && l->kind == batch_kind && l->deep == batch_deep && l->thing == batch_thing &&
             (!l->kind || (l->mode == batch_mode && l->over == batch_over)) && !memcmp(&l->moved, &moved, sizeof moved)) l->n += (u32)n; // more of what came just before
         else {
             HdCard::Draw& d = card_among(HdCard::MODEL);
@@ -1106,12 +1114,19 @@ struct HwRenderer : Renderer {
         hd_solid_run(o, r, v);
         hd_model(v.data(), (int)v.size(), dx, dy, st, false, 0);
     }
-    void hd_shown(const HdShown& o, float dx, float dy, const GpuDrawState& st) override {
+    GpuDrawState hd_as_one(const GpuDrawState& st) { // what is drawn with it is one thing of its own, when nothing says whose it is
+        GpuDrawState s = st;
+        if (s.hd_deep && !s.hd_thing) s.hd_thing = -++things;
+        return s;
+    }
+    void hd_shown(const HdShown& o, float dx, float dy, const GpuDrawState& state) override {
+        const GpuDrawState st = hd_as_one(state);
         seen_batch = 0;
         for (const HdShown::Run& r : o.runs) hd_shown_run(o, r, dx, dy, st);
     }
 
-    bool hd_buddy(const HdBuddy& b, float dx, float dy, const GpuDrawState& st) override {
+    bool hd_buddy(const HdBuddy& b, float dx, float dy, const GpuDrawState& state) override {
+        const GpuDrawState st = hd_as_one(state);
         static HdShown o;
         HdBody body;
         const int pic = hd_buddy_pic(b);
@@ -1229,7 +1244,12 @@ struct HwRenderer : Renderer {
     }
 
     // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners
-    void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr) override {
+    void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& state, u32 bgr) override {
+        GpuDrawState st = state;
+        float w = v[0].w; // as near as the nearest of its corners
+        for (int k = 1; k < n; k++) w = std::min(w, v[k].w);
+        if (st.hd_deep) st.hd_deep = w == 1 ? DEEP_OFF : DEEP_SEEN;
+        if (!st.hd_deep) w = 1;
         struct P { float x, y; } p[32], h[66];
         int m = 0;
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
@@ -1251,7 +1271,7 @@ struct HwRenderer : Renderer {
         GpuDrawState s = st;
         s.dither = false;
         HwVertex q[66];
-        for (int k = 0; k < t; k++) q[k] = hv(h[k].x, h[k].y, (u8)bgr, (u8)(bgr >> 8), (u8)(bgr >> 16), 0, 0, 0, s);
+        for (int k = 0; k < t; k++) q[k] = hv(h[k].x, h[k].y, (u8)bgr, (u8)(bgr >> 8), (u8)(bgr >> 16), 0, 0, 0, s), q[k].w = w;
         hd_fan(q, t);
     }
 
