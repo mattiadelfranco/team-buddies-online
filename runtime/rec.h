@@ -83,10 +83,10 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // arguments from the registers and RAM as the game's does and leaves the same RAM, in the same layout; the game's own
 // runs while its family is off. Declare such a routine here, below, under its family's name: the game's code library
 // is compiled with this header alone.
-// A family that is finished and proven is on for everyone (OURS_FOR_ALL, below). TB_OURS="crates,ai" or "all" turns
-// more of them on (test harness), "none" all of them off, "none,crates" the crates alone.
+// A family that is finished and proven is on for everyone (OURS_FOR_ALL, below), and never off again. TB_OURS="tutorial"
+// or "all" turns more of them on (test harness).
 // tools/same_run.py GAME GAME DISC --env-b TB_OURS=crates is the proof that a family leaves the memory the game's own
-// leaves; for one that is on for everyone: --env-a TB_OURS=none.
+// leaves; for a change to one that is on for everyone, the game built before it: tools/same_run.py BEFORE AFTER DISC.
 // tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
 // how to draw their cases in its *_test.cpp (routine_test.h).
 // The game copies places and directions with two bytes nobody filled, so that what an earlier routine left on the stack
@@ -107,8 +107,8 @@ constexpr u32 OURS_FOR_ALL =
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
-// A game built whole from the disc (build.sh, build_mac.sh, build.bat) keeps every one of them: TB_OURS="none",
-// TB_OURS_CHECK and the routine tests, which run the game's own beside ours, work there only (ours.cpp, ours_start).
+// A game built whole from the disc (build.sh, build_mac.sh, build.bat) keeps every one of them: TB_OURS_CHECK
+// and the routine tests, which run the game's own beside ours, work there only (ours.cpp, ours_start).
 #if defined TB_ENGINE || defined TB_MODULE
 constexpr u32 OURS_WITHOUT_THE_GAMES_OWN = OURS_FOR_ALL;
 #else
@@ -120,11 +120,11 @@ static inline bool ours(u32 family) { return (OURS_WITHOUT_THE_GAMES_OWN & famil
 // Another form of the hook: "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;". It runs `mine` in the place of the
 // game's routine at that address when the family is on; `mine` gives back what the routine leaves in v0, or nothing.
 // With it each call a battle makes can be compared with the game's own (ours_check.cpp, TB_OURS_CHECK).
-REC_API void ours_run_checked(CPU* c, u32 routine, u32 (*mine)(CPU*));
-REC_API void ours_run_checked(CPU* c, u32 routine, void (*mine)(CPU*));
+REC_API void ours_run_checked(CPU* c, u32 family, u32 routine, u32 (*mine)(CPU*));
+REC_API void ours_run_checked(CPU* c, u32 family, u32 routine, void (*mine)(CPU*));
 template <class Result> static inline bool ours_run(CPU* c, u32 family, u32 routine, Result (*mine)(CPU*)) {
     if (!ours(family)) return false;
-    ours_run_checked(c, routine, mine);
+    ours_run_checked(c, family, routine, mine);
     return true;
 }
 
@@ -791,6 +791,7 @@ REC_API bool team_begin(CPU* c);
 REC_API bool team_take_pad(CPU* c);
 REC_API bool team_set_pad(CPU* c);
 REC_API bool team_add_points(CPU* c);
+REC_API u32 team_first();                             // -> the record of the first team (team_table.h)
 REC_API bool team_make(CPU* c);
 REC_API bool team_make_all(CPU* c);
 REC_API bool team_give_unit(CPU* c);

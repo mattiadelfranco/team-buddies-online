@@ -24,8 +24,8 @@ counted in steps.
 A few places hold when something happened, not what the rules worked out (the libraries' counters and drawing lists in
 the main program, a few words of SYS, what old calls left under the stack pointer): they are left out, and --skip leaves out more (hex addresses, the end excluded).
 --no-drawing leaves out what only the game's drawing uses. The port's own code (runtime/ours.cpp) does not draw what the
-port draws by itself, the panels over the scene and the big words, so against the game's own routines (--env-a
-TB_OURS=none) the lists of what to draw differ and the rules must not.
+port draws by itself, the panels over the scene and the big words, so against a build where the game drew them the
+lists of what to draw differ and the rules must not.
 A difference gone again within --lasting steps is counted and not held against the build (a picture that moves with the
 vblank count); one that stays is. Then both battles run once more to that step and the addresses that differ are
 printed.

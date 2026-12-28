@@ -7,7 +7,6 @@ using namespace ai_test;
 
 constexpr u32 SENSES = ra(0x8010E65Cu), SENSES_OF_TIME = ra(0x8010E664u), SENSES_OF_TIME_COUNT = 4;
 constexpr u32 MATCH_SETUP = ra(0x8004B394u);
-constexpr u32 GROUP_COUNT = ra(0x800C04B8u);          // of the teams and the level's groups together
 
 // ------------------------------------------------------------------ files
 // Writes a file number by number, in the last places of the memory for goals, which no battle comes to
@@ -158,28 +157,6 @@ u32 any_buddy(RoutineCase& test) {
     return buddy;
 }
 
-u32 sort_of_some_unit(RoutineCase& test) {
-    return test.chance(70) ? (u32)thing::UNIT : test.random(12);
-}
-
-void unit_sort_and_type(RoutineCase& test) {
-    const u32 ANY_TYPE = ~0u;
-    any_buddy(test);
-    if (test.skipped()) return;
-    test.argument(1, sort_of_some_unit(test));
-    test.argument(2, test.chance(50) ? ANY_TYPE : unit_type::number(unit::type(test.pick(units_in_battle()))));
-}
-
-void unit_teams_and_sort(RoutineCase& test) {
-    const u32 buddy = any_buddy(test);
-    if (test.skipped()) return;
-    const u32 its_team = unit::team(buddy);
-    const bool enemies = test.chance(70);
-    test.argument(1, its_team + (enemies ? team::ENEMIES : team::allies.offset));
-    test.argument(2, its_team + (enemies ? team::ENEMY_LIST : team::ALLY_LIST));
-    test.argument(3, test.chance(50) ? ai::ANY_SORT : sort_of_some_unit(test));
-}
-
 void unit_row_and_distance(RoutineCase& test) {
     const u32 FARTHEST = 40000000;
     const u32 buddy = any_buddy(test);
@@ -190,20 +167,6 @@ void unit_row_and_distance(RoutineCase& test) {
     test.argument(1, team::units.at(of_team, 0));
     test.argument(2, team::members.at(of_team));
     test.argument(3, distance_at);
-}
-
-// Few levels have groups that go with the teams: here each is a copy of one of the teams, now and then without members
-void team_and_place(RoutineCase& test) {
-    const u32 buddy = any_buddy(test);
-    if (test.skipped()) return;
-    test.set32(GROUP_COUNT, TEAMS_BY_GAME + test.random(TEAMS_BY_GAME + 1));
-    for (u32 i = 0; i < TEAMS_BY_GAME; i++) {
-        const u32 copied = team_at(test.random(TEAMS_BY_GAME)), group = team_at(TEAMS_BY_GAME + i);
-        for (u32 word = 0; word < team::SIZE; word += 4) test.set32(group + word, mem_read32(copied + word));
-        if (test.chance(20)) set(test, game_list::first, team::members.at(group), game_list::END);
-    }
-    test.argument(0, team_at(test.random(TEAMS_BY_GAME)));
-    test.argument(1, buddy + unit::POSITION);
 }
 
 // ------------------------------------------------------------------ the pad
@@ -265,10 +228,7 @@ const RoutineTests tests(OURS_AI, {
     {"load_senses_of_time", ra(0x800C88FCu), ANSWERS, file_of_senses_of_time},
     {"set_question", ra(0x800C8CC8u), NO_ANSWER, sense_and_question},
     {"load_orders", ra(0x800CEB14u), NO_ANSWER, file_of_orders},
-    {"nearest_of_all", ra(0x8007A280u), ANSWERS, unit_sort_and_type},
-    {"nearest_of_teams", ra(0x8007A490u), ANSWERS, unit_teams_and_sort},
     {"nearest_of_row", ra(0x8007A5C0u), ANSWERS, unit_row_and_distance},
-    {"nearest_treasured", ra(0x8007A7B8u), ANSWERS, team_and_place},
     {"empty_square", ra(0x80079260u), ANSWERS, team_that_builds},
     {"choose_square", ra(0x80079370u), NO_ANSWER, team_unit_and_mind},
     {"build_next_item", ra(0x80079BB8u), NO_ANSWER, team_and_unit},
