@@ -442,6 +442,7 @@ static Hook k_entry_hooks[] = {
 #include "bodies.inc"
 #include "ground.inc"
 #include "lists.inc"
+#include "species.inc"
 #include "scenery.inc"
 #include "models.inc"
 #include "view.inc"

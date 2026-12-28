@@ -22,10 +22,10 @@ u32 new_blow(CPU* c, u32 routine) {
 }
 
 // It moves with this bone of its body for as long as the move of that part lasts
-void launch_blow(CPU* c, u32 blow, u32 buddy, u32 which_bone, u32 part) {
-    c->r[6] = unit::striking_bones(buddy, which_bone);
+void launch_blow(CPU* c, u32 blow, u32 one, u32 bone, u32 part) {
+    c->r[6] = bone;
     c->r[7] = part;
-    call_own(c, blow, own_routine::LAUNCH, buddy);
+    call_own(c, blow, own_routine::LAUNCH, one);
 }
 
 // ---------------------------------------------------------------- a Buddy's blows
@@ -44,13 +44,9 @@ Blow blow_of(u32 number) {
 
 // It begins again after a pause, after its last kick, and against someone who only stands there
 bool begins_again(u32 buddy) {
-    if (mem_read32(STEPS_NOW) - unit::held_since(buddy) >= BLOWS_IN_A_ROW) return true;
+    if (is_late_for_next_blow(buddy)) return true;
     if (unit::next_blow(buddy) > (s32)moveset::clips(unit_type::moves(unit::type(buddy)), moveset::KICK) - 1) return true;
     return unit::state_flags(buddy) & unit::TARGET_STUNNED;
-}
-
-void put_weapon_out_of_sight(u32 buddy) {
-    if (const u32 in_hand = unit::in_hand(buddy)) weapon::flags.set(in_hand, weapon::flags(in_hand) & ~weapon::SHOWN);
 }
 
 void upgrade(u32 blow) {
@@ -59,18 +55,29 @@ void upgrade(u32 blow) {
 
 }  // namespace
 
+bool is_late_for_next_blow(u32 one) { return mem_read32(STEPS_NOW) - unit::held_since(one) >= BLOWS_IN_A_ROW; }
+
+void hide_weapon(u32 one) {
+    if (const u32 in_hand = unit::in_hand(one)) weapon::flags.set(in_hand, weapon::flags(in_hand) & ~weapon::SHOWN);
+}
+
+void note_time_of_blow(u32 one) { unit::held_since.set(one, mem_read32(STEPS_NOW)); }
+
+void throw_blow(CPU* c, u32 one, u32 bone, u32 its_part) {
+    if (const u32 blow = new_blow(c, ROUTINE_MAKE_BLOW)) launch_blow(c, blow, one, bone, its_part);
+}
+
 // ENG 8005D0B0 (unit) -> which move it strikes with (activity), its two hands in turn
 bool unit_strike(CPU* c) {
     const u32 buddy = c->r[4];
-    if (mem_read32(STEPS_NOW) - unit::held_since(buddy) >= BLOWS_IN_A_ROW) unit::next_blow.set(buddy, 0);
+    if (is_late_for_next_blow(buddy)) unit::next_blow.set(buddy, 0);
     if (moveset::clips(unit_type::moves(unit::type(buddy)), moveset::KICK) < 2) unit::next_blow.set(buddy, 0);
     const u32 which = unit::next_blow(buddy);
     const u32 move = which == 0 ? activity::BLOW_1 : which == 1 ? activity::BLOW_2 : 0;
-
-    if (const u32 blow = new_blow(c, ROUTINE_MAKE_BLOW)) launch_blow(c, blow, buddy, 0, unit::UPPER);
+    throw_blow(c, buddy, unit::striking_bones(buddy, 0), unit::UPPER);
     say(c, buddy, STRIKING_VOICE);
     unit::next_blow.set(buddy, unit::next_blow(buddy) ^ 1);
-    unit::held_since.set(buddy, mem_read32(STEPS_NOW));
+    note_time_of_blow(buddy);
     c->r[2] = move;
     return true;
 }
@@ -82,19 +89,19 @@ bool unit_strike_in_turn(CPU* c) {
     const Blow now = blow_of(unit::next_blow(buddy));
     c->r[6] = SWISH_LOUDNESS;
     call_game(c, ROUTINE_SOUND, SWISH, unit::x.at(buddy));
-    put_weapon_out_of_sight(buddy);
+    hide_weapon(buddy);
     unit::not_hit_steps.set(buddy, (u16)(unit::not_hit_steps(buddy) + 1));
 
     const u32 routine = unit::state_flags(buddy) & unit::TARGET_STUNNED ? ROUTINE_MAKE_STUNNING_BLOW : ROUTINE_MAKE_BLOW;
     const u32 first = new_blow(c, routine), second = new_blow(c, routine);
-    if (first) launch_blow(c, first, buddy, now.first_bone, now.part);
-    if (first && second) launch_blow(c, second, buddy, now.first_bone + 1, now.part);
+    if (first) launch_blow(c, first, buddy, unit::striking_bones(buddy, now.first_bone), now.part);
+    if (first && second) launch_blow(c, second, buddy, unit::striking_bones(buddy, now.first_bone + 1), now.part);
     if (powerup_slot(buddy, toy::GUN_FRENZY) == toy::GUN_FRENZY) {
         upgrade(first);
         upgrade(second);
     }
     unit::next_blow.set(buddy, (u16)(unit::next_blow(buddy) + 1));
-    unit::held_since.set(buddy, mem_read32(STEPS_NOW));
+    note_time_of_blow(buddy);
     c->r[2] = now.move;
     return true;
 }
