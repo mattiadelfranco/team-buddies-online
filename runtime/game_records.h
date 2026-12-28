@@ -1622,6 +1622,15 @@ inline constexpr Field<u16> steps_left{16};       // of the battle, until it is 
 inline constexpr u16 NEVER_ENDS = 0xFFFF;         // in `steps_left`: its sample repeats, until the game stops it
 inline constexpr Field<s16> order{18};            // what `to_start` was in this step: what the sound chip is to be told
 inline constexpr Field<s16> loudness_kept{20};    // while the battle is paused, and nothing is heard
+inline constexpr Field<s16> number{22};           // which loaded_sound it is, once it was started
+}
+
+// The music after the end of the battle, as the rules order it (end_music.cpp)
+namespace end_music {
+inline constexpr Field<u16> what{0};
+enum What : u32 { JINGLE_FOR_PLAYER = 1, JINGLE_FOR_NO_PLAYER, SONG, NO_SONG, SILENCE };   // NO_SONG: the jingle goes on
+inline constexpr Field<u16> turns{2};             // of the match, since it was ordered
+inline constexpr Field<u16> file{4}, song{6};     // which song of which file (SONG)
 }
 
 // A sound that was loaded for the battle, in the list of them.

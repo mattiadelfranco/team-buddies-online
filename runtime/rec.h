@@ -1320,6 +1320,8 @@ REC_API void sounds_mute(CPU* c);
 REC_API void sounds_unmute(CPU* c);
 void sounds_count();                                 // the two halves of the step: what the rules see of it ...
 void sounds_play(CPU* c);                            // ... and what the sound chip and the CD are told
+// What is to be heard after the end of the battle (game_records.h, end_music; end_music.cpp): 8 bytes
+const u32 END_MUSIC = PORT_RAM + 0x7F340;
 // the lists that then, or on a custom level, have more places (battle_lists.cpp). Figures: every unit there can be (48, 24 and 32) and more
 const u32 FIGURE_PLACES = PORT_RAM + 0x8C000, FIGURE_COUNT = 160;
 const u32 ANIMAL_UNITS = PORT_RAM + 0x9A000, ANIMAL_PLACES = 32;
