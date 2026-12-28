@@ -31,6 +31,8 @@ void hd_text_read(const HdTextAsked& asked, std::vector<HdMenuText>& texts, std:
 void hd_front_button(HdMenuPic& q); // the button as the port shows it now: a key's name, another pad's picture
 int hd_language();                  // 0 English, 1 Italian, 2 Spanish, as shown
 // hd_words.cpp: a battle's words
+void hd_words_view_begins(int number, u32 a_view, u32 its_picture); // records view and view_picture
+void hd_words_view_reaches_screen(int number);
 bool hd_words_packet(u32 addr);     // one of theirs, left out
 void hd_words_list_end();
 void hd_words_frame();

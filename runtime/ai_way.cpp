@@ -24,8 +24,7 @@ constexpr u32 GROUND_KIND = ra(0x800AC6C4u);        // place: the kind of ground
 }
 
 constexpr u32 AREAS = ra(0x800BFEE8u), AREA_SIZE = 28;   // -> the level's areas of the ground
-constexpr u32 ROUTE_AT_LEDGE = ra(0x800BE7E0u);     // -> what stands at the end of the ground that first_in_line met
-constexpr Field<u32> ROUTE_OF{16};                  // -> its route
+constexpr u32 SHAPE_AT_LEDGE = ra(0x800BE7E0u);     // -> the ground_shape whose end first_in_line met
 constexpr u32 LEDGE = ra(0x800BE7E4u);              // that end of the ground, a ground_end
 constexpr u32 WAY_FOUND = ra(0x8010E694u);          // the last answer of find_way
 
@@ -284,9 +283,9 @@ bool go_round(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to, u32 what, Flat d
 
 // The point to go to first along where the ground ends, 0 none. The unit keeps which end it follows, and how far it is.
 u32 join_ledge(CPU* c, u32 buddy, u32 from, u32 near, u32 away) {
-    const u32 of_route = ROUTE_OF(mem_read32(ROUTE_AT_LEDGE));
+    const u32 of_route = ground_shape::route(mem_read32(SHAPE_AT_LEDGE));
     const u32 followed = buddy + unit::FOLLOWS;
-    if (ground_end::number(LEDGE) == ground_end::number(followed))
+    if (ground_end::shape(LEDGE) == ground_end::shape(followed))
         return method(c, of_route, route::routines.offset, route::FOLLOW, followed);
     for (u32 i = 0; i < ground_end::SIZE; i += 4) mem_write32(followed + i, mem_read32(LEDGE + i));
     return join_along(c, of_route, from, followed, near, away);
