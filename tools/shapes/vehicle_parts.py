@@ -4,13 +4,13 @@ from shapes.palette import DARK, HULL, IRON, PALE, RUBBER, STEEL, TYRE, flat
 from shapes.solid import along, around, block, rounded, slab, turned_on
 
 
-def wheel(at, r, half):
-    """A wheel on an axle along x: a fat round tyre, and on both sides a black ring and a pale hub"""
-    tyre = turned_on(TYRE, "x", at, [(-half, r * 0.76), (-half * 0.72, r), (half * 0.72, r), (half, r * 0.76)], r * 0.2, 28)
+def wheel(at, r, half, hub=0.47, ring=0.66, rubber=TYRE):
+    """A wheel on an axle along x: a fat round tyre, and on both sides a black ring and a pale hub (how wide, of its radius)"""
+    tyre = turned_on(rubber, "x", at, [(-half, r * 0.76), (-half * 0.72, r), (half * 0.72, r), (half, r * 0.76)], r * 0.2, 28)
     sides = []
     for s in (-1, 1):
-        sides += [turned_on(flat(DARK), "x", at, [(s * half * 0.8, r * 0.66), (s * (half + 1.5), r * 0.66)], 0, 28),
-                  turned_on(flat(PALE), "x", at, [(s * half * 0.8, r * 0.47), (s * (half + 7), r * 0.47)], 5, 24)]
+        sides += [turned_on(flat(DARK), "x", at, [(s * half * 0.8, r * ring), (s * (half + 1.5), r * ring)], 0, 28),
+                  turned_on(flat(PALE), "x", at, [(s * half * 0.8, r * hub), (s * (half + 7), r * hub)], 5, 24)]
     return [tyre, *sides]
 
 
