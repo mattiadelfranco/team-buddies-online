@@ -216,13 +216,17 @@ Verdict judge_for_weapon(CPU* c, u32 buddy, u32 weapon, u32 target) {
     return GOOD;
 }
 
-u32 judge_for_fists(u32 buddy, u32 target) {
-    if (!target) return GOOD | FISTS | TOO_FAR;
+// An original defect: without a weapon the game never sets the verdict it adds its bits to, so what the caller had in
+// that register comes along with them.
+u32 judge_for_fists(CPU* c, u32 buddy, u32 target) {
+    constexpr u32 S6 = 22;
+    const u32 verdict = (c->r[S6] | FISTS) & 0xFFFF;
+    if (!target) return verdict | TOO_FAR;
     const Space middle = middle_of_body(buddy);
     const u32 distance_squared = length_squared({thing::x(target) - middle.x, thing::y(target) - middle.y, thing::z(target) - middle.z});
     const bool in_reach = distance_squared < (u32)(ARMS_LENGTH * ARMS_LENGTH);
     set_in_reach(buddy, in_reach);
-    return in_reach ? GOOD | FISTS : GOOD | FISTS | TOO_FAR;
+    return in_reach ? verdict : verdict | TOO_FAR;
 }
 
 bool is_stunned_unit(CPU* c, u32 one) {
@@ -245,7 +249,7 @@ u32 take_target(CPU* c, u32 buddy, u32 target) {
     const u32 weapon = unit::in_hand(buddy);
     u32 verdict = NO_TARGET;
     if (!weapon) {
-        verdict = judge_for_fists(buddy, target);
+        verdict = judge_for_fists(c, buddy, target);
     } else if (target) {
         if (kind_of(c, target) == KIND_UNIT && unit::vehicle(target)) target = unit::vehicle(target);   // the weapon must break that first
         verdict = judge_for_weapon(c, buddy, weapon, target);
