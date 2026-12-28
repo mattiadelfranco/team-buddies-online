@@ -4,6 +4,7 @@
 #include "view_camera.h"
 #include "calculations.h"
 #include "psx.h"
+#include "random_numbers.h"
 #include "units.h"
 #include "view_frame.h"
 #include <algorithm>
@@ -216,7 +217,7 @@ void shake(u32 the_camera) {
     camera::shaking_steps.set(the_camera, (u16)(steps - 1));
     const s32 size = (s16)camera::shaking(the_camera);
     if (!size) return;
-    const auto either_way = [&] { return (s32)shots::random_number() % size - size / 2; };
+    const auto either_way = [&] { return (s32)maths::random_number() % size - size / 2; };
     const u32 eye = the_camera + camera::POSITION;
     for (const Field<s16>& number : {position::x, position::y, position::z}) number.set(eye, (s16)(number(eye) + either_way()));
     camera::angles.set(the_camera, 2, (s16)(camera::angles(the_camera, 2) + (either_way() >> PART_OF_ANGLE)));

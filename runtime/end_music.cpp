@@ -3,6 +3,7 @@
 #include "end_music.h"
 #include "match_turn.h"
 #include "psx.h"
+#include "random_numbers.h"
 #include "region.h"
 #include "shots.h"
 #include "teams.h"
@@ -10,7 +11,7 @@
 
 namespace {
 
-using shots::random_number;
+using maths::random_number;
 
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is decided
 bool has_ended() { return mem_read32(RULES_ARE_DONE) != 0; }

@@ -7,9 +7,10 @@
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "vehicles.h"
 #include "calculations.h"
+#include "random_numbers.h"
 
 namespace vehicles_ours {
-using shots::random_number;
+using maths::random_number;
 using shots::set_flag;
 using shots::StackRoom;
 

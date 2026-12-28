@@ -87,7 +87,7 @@ std::vector<u32> types_with_moves() {
 void give_moves_of_others() {
     for (u32 number = 0; number < mem_read32(UNIT_TYPE_COUNT); number++) {
         const u32 type = unit_type_of(number);
-        if (!type || unit_type::half_176(type) != unit_type::NOTHING || unit_type::model(type) == unit_type::NOTHING) continue;
+        if (!type || unit_type::alike(type) != unit_type::NOTHING || unit_type::model(type) == unit_type::NOTHING) continue;
         unit_type::moves.set(type, unit_type::moves(unit_type_of((u32)unit_type::model(type))));
     }
 }

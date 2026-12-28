@@ -77,7 +77,6 @@ void give_weapon(CPU* c, u32 one, u32 number) {
 
 // The groups come after the teams; in a battle of more than four teams they begin further on, and Capture has fewer
 // (six.cpp)
-u32 first_group() { return g_six ? 6 : 4; }
 u32 groups_of(u32 count) { return g_six ? six_groups(count) : count; }
 
 // Three more teams, on the same side against player 1

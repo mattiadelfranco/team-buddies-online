@@ -2,6 +2,7 @@
 // through its shutter, and when it has a pile of eight its door opens and two units come out, one for each of the level's last
 // two groups. Four turrets on it guard it: until they are wrecked nothing hurts it, and the holes they leave smoke and spit
 // puddles of fire. And at a beacon a unit comes back into the battle.
+#include "hangar.h"
 #include "scenery.h"
 #include "calculations.h"
 #include "vehicles.h"
@@ -25,9 +26,8 @@ const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);   // (a body, where its middle co
 
 constexpr s32 UNITS_OF_A_GROUP = 4;              // it builds no more for a group with so many
 constexpr u32 RECIPE = 11, CRATES_OF_A_UNIT = 8; // what comes down, and how many crates that is
+constexpr u32 TURRET = 79;                       // the vehicle that guards it
 constexpr s32 NEARLY_BROKEN = 50;                // life left: then it works faster
-
-u32 last_group(u32 from_the_end) { return team_at(mem_read32(GROUP_COUNT) - from_the_end); }
 
 // ---------------------------------------------------------------- the parts of its model
 // Calls `what` with each part whose name begins so, its number and the letter that follows
@@ -49,7 +49,7 @@ void note_part(const Fields<u8>& which, u32 one, u32 digit_at, u32 number) {
 
 // ---------------------------------------------------------------- the crates that come down
 bool needs_units() {
-    return (s32)team::alive(last_group(1)) < UNITS_OF_A_GROUP || (s32)team::alive(last_group(2)) < UNITS_OF_A_GROUP;
+    return (s32)team::alive(team_of_hangar(1)) < UNITS_OF_A_GROUP || (s32)team::alive(team_of_hangar(2)) < UNITS_OF_A_GROUP;
 }
 bool has_pile(CPU* c, u32 one) { return shots::call_game(c, ROUTINE_CRATES_ON_PAD, scenery::base(one)) >= CRATES_OF_A_UNIT; }
 
@@ -112,8 +112,7 @@ void make_twice_as_big(u32 its_body) {
 }
 
 void send_out_unit(CPU* c, u32 one, u32 group, const Vector& ahead, s32 aside) {
-    constexpr u32 ONE_TYPE = 46, OTHER_TYPE = 48;
-    const u32 type = random_number() & 1 ? OTHER_TYPE : ONE_TYPE;
+    const u32 type = random_number() & 1 ? unit_type::MECH_GATLING : unit_type::MECH_LASER;
     const u32 guard = new_guard(c, type, group);
     thing::x.set(guard, (s16)(body::x(one + thing::BODY) + ahead.x * 3 / 2 + aside));
     thing::z.set(guard, (s16)(body::z(one + thing::BODY) + ahead.z * 3 / 2 + aside));
@@ -135,12 +134,12 @@ void send_out_units(CPU* c, u32 one) {
         write_vector(box, {SPREAD, SPREAD, SPREAD});
         shots::call_game(c, ROUTINE_SHOW, DOOR_BLAST, place, box);
     }
-    team::captain.set(last_group(1), 0);
-    team::build_item.set(last_group(1), RECIPE);
+    team::captain.set(team_of_hangar(1), 0);
+    team::build_item.set(team_of_hangar(1), RECIPE);
     if (const u32 used_up = shots::call_game(c, ROUTINE_CRATE_ON_PAD, scenery::base(one), 0))
         set_flag(crate::flags, used_up, crate::OVER);
     for (u32 from_the_end = 2; from_the_end; from_the_end--) {
-        const u32 group = last_group(from_the_end);
+        const u32 group = team_of_hangar(from_the_end);
         if ((s32)team::alive(group) < UNITS_OF_A_GROUP) send_out_unit(c, one, group, ahead, from_the_end == 2 ? APART : 0);
     }
 }
@@ -223,6 +222,11 @@ void put_wheels_under(u32 the_vehicle) {
 
 } // namespace
 
+// The game took the level's last groups whether it has so many or not: with fewer it came to a team of the players
+u32 team_of_hangar(u32 from_the_end) {
+    return team_at(std::max(mem_read32(GROUP_COUNT) - from_the_end, first_group()));
+}
+
 u32 new_guard(CPU* c, u32 type, u32 group) {
     const u32 guard = shots::call_game(c, ROUTINE_NEW_PLACED_UNIT, type);
     call_own(c, guard, own_routine::NEW_PICTURE);
@@ -260,13 +264,13 @@ void becomes_hangar(CPU* c) { begin_hangar(c->r[4]); }
 
 // ENG 8009226C (it): turrets come where its model has places for them, each looking outwards
 void mount_turrets(CPU* c) {
-    constexpr u32 TURRET = 79, LETTERS = 13;     // a vehicle's number; of the parts' name
+    constexpr u32 LETTERS = 13;                  // of the parts' name
     const u32 one = c->r[4];
     const s32 facing = thing::facing(one);
     for_each_part_called(one, NAME_ATTACH_TURRET, LETTERS, [&](u32 part, u32) {
         const u32 its_turret = shots::call_game(c, ROUTINE_NEW_VEHICLE, TURRET, one + thing::POSITION);
         if (!its_turret) return;
-        turret::team.set(its_turret, (s16)(mem_read32(GROUP_COUNT) - 1));
+        turret::team.set(its_turret, (s16)place_of_team(team_of_hangar(1)));
         const Vector at = shots::get(mesh_part::middle, part);
         const s32 sine = shots::sine(facing), cosine = shots::cosine(facing);
         thing::x.set(its_turret, (s16)(thing::x(its_turret) + ((at.x * cosine - at.z * sine) >> 12)));
@@ -336,3 +340,13 @@ void bring_beside(CPU* c) {
 }
 
 } // namespace scenery_ours
+
+std::vector<u32> unit_types_of_hangar() {
+    if (!mem_read32(scenery_ours::HANGAR_AT)) return {};
+    return {unit_type::MECH_GATLING, unit_type::MECH_LASER, unit_type::MECH_BOSS};
+}
+
+std::vector<u32> vehicles_of_hangar() {
+    if (!mem_read32(scenery_ours::HANGAR_AT)) return {};
+    return {scenery_ours::TURRET};
+}

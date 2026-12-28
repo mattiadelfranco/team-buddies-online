@@ -14,11 +14,7 @@ namespace {
 
 using namespace shots;
 
-// The tables of routines, one for each kind of mark: how it ends, how it is drawn, its step
 const u32 NO_KIND = ra(0x80053D9Cu);               // what an effect is of before and after it is of a kind
-const u32 STAR_ROUND_HEAD = ra(0x80053CC4u), PUFF = ra(0x80053C9Cu), STAR = ra(0x80053CECu);
-const u32 SEAT_MARK = ra(0x80053D14u), RISING_MARK = ra(0x80053D3Cu), GLOW = ra(0x80053D64u);
-
 const u32 VIEW_NOW = ra(0x800C04B4u);              // -> the view whose turn it is (view)
 
 constexpr u32 GOES_ON = 1, IS_OVER = 0;            // what a step answers

@@ -184,8 +184,7 @@ void become_a_wreck(CPU* c, u32 one) {
 
 // The hangar's owner stands where it was
 void let_owner_out(CPU* c, u32 one) {
-    constexpr u32 OWNER = 47;                    // a type of unit
-    const u32 group = team_at(mem_read32(GROUP_COUNT) - 3), owner = new_guard(c, OWNER, group);
+    const u32 group = team_of_hangar(3), owner = new_guard(c, unit_type::MECH_BOSS, group);
     thing::x.set(owner, body::x(one + thing::BODY));
     thing::z.set(owner, body::z(one + thing::BODY));
     thing::y.set(owner, ground_height(c, one + thing::POSITION));

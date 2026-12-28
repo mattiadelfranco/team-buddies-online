@@ -6,10 +6,7 @@
 namespace effects {
 namespace {
 
-// ---- the kinds' tables
-const u32 ANY_ROUTINES = ra(0x80053D9Cu);          // what all kinds have in common; a record that is over has this one
-const u32 PUFF_ROUTINES = ra(0x80053A5Cu), FLASH_ROUTINES = ra(0x80053A84u), SPARK_ROUTINES = ra(0x80053AE4u),
-          FEATHER_ROUTINES = ra(0x80053B0Cu);
+const u32 ANY_ROUTINES = ra(0x80053D9Cu);          // the table of what all kinds have in common; a record that is over has this one
 
 const u32 CHANCE = ra(0x800BC8C8u);                // the last number drawn
 const u32 GROWING_FLASH = ra(0x800BC8ECu);         // the only row whose flash grows, flash_course

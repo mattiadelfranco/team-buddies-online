@@ -24,7 +24,6 @@ const u32 ENG_THING_END = ra(0x800758DCu);        // (thing, free its memory too
 const u32 ENG_THING_LEAVE = ra(0x80075964u);      // (thing): out of the links and of the ground's squares
 const u32 ENG_ON_SQUARE = ra(0x80075994u);        // (thing, leave): which things are on a square of ground: this one no longer
 const u32 ENG_BODY_MOVE = ra(0x80080EF4u);        // (body, position): its middle is there now
-const u32 ENG_CRATE_LOOK = ra(0x80096D48u);       // (which look): where it is kept
 const u32 ENG_BONES_END = ra(0x800AE058u);        // (bones): their place can be taken again
 const u32 ENG_FIGURE_END = ra(0x800ADAB0u);       // (figure): the same
 const u32 RETURN_ADDRESS = ra(0x800E4B20u);       // any address of the game's code: the routines called come back to C++
@@ -35,9 +34,12 @@ void clear_vector(u32 at) {
     mem_write32(at + 4, 0);
 }
 
-void set_colour(CPU* c, u32 crate, u32 colour, u32 look) {
+const u32 LOOKS = ra(0x800C00C8u);                // where the pictures of the three colours are (picture_place)
+u32 look_at(u32 look) { return LOOKS + look * picture_place::SIZE; }
+
+void set_colour(u32 crate, u32 colour, u32 look) {
     crate::flags.set(crate, (crate::flags(crate) & ~crate::COLOURS) | colour);
-    crate::look.set(crate, call_game(c, ENG_CRATE_LOOK, look));
+    crate::look.set(crate, look_at(look));
 }
 
 void count_blue(s32 more) { mem_write32(BLUE_CRATES, mem_read32(BLUE_CRATES) + (u32)more); }
@@ -116,11 +118,11 @@ u32 begin(CPU* c, u32 place, bool in_battle) {
     for (u32 way = 0; way < 3; way++) crate::lean_speed.set(crate, way, 0);
     crate::holder.set(crate, 0);
     crate::vehicle.set(crate, 0);
-    crate::look.set(crate, call_game(c, ENG_CRATE_LOOK, LOOK_RED));
+    crate::look.set(crate, look_at(LOOK_RED));
     return crate;
 }
 
-void make_black(CPU* c, u32 crate) { set_colour(c, crate, crate::BLACK, LOOK_BLACK); }
+void make_black(CPU* c, u32 crate) { set_colour(crate, crate::BLACK, LOOK_BLACK); }
 
 void out_of_vehicle(CPU* c, u32 crate) {
     const u32 vehicle = crate::vehicle(crate);
@@ -132,7 +134,7 @@ void out_of_vehicle(CPU* c, u32 crate) {
 }
 
 void make_blue(CPU* c, u32 crate) {
-    set_colour(c, crate, crate::BLUE, LOOK_BLUE);
+    set_colour(crate, crate::BLUE, LOOK_BLUE);
     count_blue(1);
 }
 

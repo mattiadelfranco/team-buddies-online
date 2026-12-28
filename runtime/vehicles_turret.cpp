@@ -9,6 +9,7 @@
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "vehicles.h"
 #include "calculations.h"
+#include "random_numbers.h"
 #include "team_table.h"
 
 namespace vehicles_ours {
@@ -199,7 +200,7 @@ void choose_target(CPU* c, u32 the_turret) {
     }
     const s32 its_team = turret::team(the_turret);
     u32 target = call_game(c, ROUTINE_NEAREST_ENEMY, the_turret, its_team < 0 ? 0 : team_at((u32)its_team));
-    const u32 by_chance = shots::random_number() & BY_CHANCE;
+    const u32 by_chance = maths::random_number() & BY_CHANCE;
     turret::waits.set(the_turret, (u16)(by_chance + (target ? AT_LEAST : AT_LEAST_ALONE)));
     if (target && shots::kind_of_thing(c, target) == KIND_UNIT && unit::vehicle(target)) target = unit::vehicle(target);
     turret::target.set(the_turret, target);
