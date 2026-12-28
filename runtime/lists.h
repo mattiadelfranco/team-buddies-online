@@ -12,6 +12,10 @@ using shots::call_game;
 void lay_out_list(u32 list, u32 places);   // all free, its rows cut from the battle's store
 u32 take(u32 list);                        // -> the place, first of those in use now; nothing looks whether there is a free one
 void give_back(u32 list, u32 place);
+void forget_rows_of(u32 list);              // it has no rows yet
+
+// ---- the models (lists_models.cpp)
+u32 model_of(u32 kind, u32 which);          // the model a thing is drawn as, 0 none: its kind, and which of them it is
 
 // ---- a chain of links (list_ends; lists_watch.cpp)
 void put_first(u32 ends, u32 link);
