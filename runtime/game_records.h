@@ -963,7 +963,7 @@ inline constexpr Field<u32> value{92}, best_distance{96};
 // ------------------------------------------------------------------ a team
 namespace team {
 inline constexpr u32 UNIT_PLACES = 12;             // the most members a team has
-inline constexpr u32 ALLY_PLACES = 14;             // the most teams it knows: every one of the table (team_table.h)
+inline constexpr u32 ALLY_PLACES = 20;             // the most teams it knows: every one of the table (team_table.h)
 // What single routines of the game's own still read is where the game had it
 inline constexpr Field<u32> colour{0};
 inline constexpr Field<u32> build_item{4};        // the item its build boxes have picked (build_hud.cpp)
@@ -2506,7 +2506,8 @@ inline constexpr u32 SIZE = 164, UNIT_PLACES = 12;
 inline constexpr Field<s16> place{0};             // its place in the list of sensors
 inline constexpr Field<u16> teams_in{2};          // how many of its teams it met (from a list: how many of their units)
 inline constexpr Field<u16> vehicles_in{4};       // how many of its vehicles there are, or their health
-inline constexpr Field<u16> teams_met{6};         // a bit for each team it met
+inline constexpr Field<u16> flags{6};
+inline constexpr u16 CLOCK_RUNS = 1;              // a bit of flags
 inline constexpr Field<u16> count{8};             // units by type, items, or the steps of a clock
 inline constexpr Field<u16> zone_count{10};
 inline constexpr Field<u16> types_listed{12};     // how many types of unit it looks for ...
@@ -2548,8 +2549,7 @@ inline constexpr Field<u32> taken{144};           // 1: something is in the zone
 inline constexpr Field<u32> taken_before{148};    // the same, a step before
 inline constexpr Field<u16> total_before{152};    // how much was in it a step before
 inline constexpr Field<s16> owner{154};           // the number of the team the zone belongs to, -1 none
-inline constexpr Field<u16> flags{156};
-inline constexpr u16 CLOCK_RUNS = 1;              // a bit of flags
+inline constexpr Field<u32> teams_met{156};       // a bit for each team it met, the groups among them
 inline constexpr Field<u32> routines{160};        // -> the table of the game's routines for its kind
 }
 

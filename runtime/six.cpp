@@ -334,8 +334,6 @@ u32 chase(int i, u32 n, u32 other) {
 }
 
 // whether the battle's type has this (battle_trait)
-bool type_has(u32 trait) { return battle_type_has(mem_read16(CFG + 18), trait); }
-
 } // namespace
 
 // The team colours are 0 to 8; TEAM SELECT never gives 3, the grey of a team that is off.
@@ -1128,19 +1126,6 @@ void six_options_init() {
 void six_camera_all(u32 mode) { for (u32 p = 4; p < 6; p++) mem_write8(OPTIONS6 + 84 + p, (u8)mode); }
 // GAME 800EE6E0, ENG 800A2658: the game stops the motors of pads 1 to 4
 void six_motors_off() { for (u32 p = 4; p < 6; p++) { mem_write8(PADS + p * 16 + 12, 0); mem_write8(PADS + p * 16 + 13, 0); } }
-
-// ENG 8006D0B8, the teams of a level: a battle with captives (CAPTURE) adds the level's neutral groups (four) after
-// the teams.
-// With g_six they start at team 6 and the table of teams holds eight, so two of them: six_groups(n) is the number of
-// groups the game sets up out of n, and six_dropped(g) skips the level's entries of the others (recomp.cpp patches).
-const u32 SIX_GROUPS = 2;
-static bool capture() { return type_has(battle_trait::CAPTIVES); }
-u32 six_groups(u32 n) { return capture() && n > SIX_GROUPS ? SIX_GROUPS : n; }
-bool six_dropped(u32 group) { return capture() && group >= SIX_GROUPS; }
-// GAME 800EA498, a unit in a zone: the zone's list of teams (+68) and its mask (+6) use the four-player numbers of
-// the neutral teams (4 to 7). With g_six they are 6 and 7: the number the zone is checked with is the one they have
-// with four players. The players' teams are turned away before (zone +84 = 6: team below the player count).
-u32 six_zone_team(u32 t) { return capture() && t >= 6 && t < 8 ? t - 2 : t; }
 
 // MNU 800CC0C0, BATTLE SELECT's list of maps is in (file 2): for each map from +4 a u16 count and a u16 first record,
 // records of 4 bytes (most players, battle type, u16 level). Battle Hill's death match (map 0: 2, 1, level 1) is for

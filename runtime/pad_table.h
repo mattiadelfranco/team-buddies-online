@@ -6,7 +6,7 @@
 #include "region.h"
 #include "team_table.h"
 
-inline constexpr u32 PAD_PLACES = team_count::TEAMS;      // a pad for each team
+inline constexpr u32 PAD_PLACES = MOST_TEAMS;      // a pad for each team
 inline constexpr u32 PAD_TABLE = PORT_RAM + 0xFA000;      // in memory of the port's own: up to 4 KB
 
 inline constexpr u32 pad_at(u32 number) { return PAD_TABLE + number * pad::SIZE; }

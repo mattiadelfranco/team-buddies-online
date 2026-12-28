@@ -64,8 +64,8 @@ void add_ball(Marks& marks) {
 
 // Units to be captured stand in groups, and each group is one of the first teams' own
 int colour_of_captive(u32 one) {
-    const u32 whose = (u32)team::number(unit::team(one)) - TEAMS_BY_GAME;
-    return team_or_nobody(setup::colours(MATCH_SETUP, whose));
+    const u32 whose = (u32)team::number(unit::team(one)) - FIRST_GROUP;
+    return team_or_nobody(colour_of_team(whose));
 }
 RadarMark mark_of_placed(u32 one) {
     if (setup::has(MATCH_SETUP, battle_trait::CAPTIVES)) return mark_of(one, HdBlip::SQUARE, colour_of_captive(one));

@@ -64,22 +64,6 @@ static Patch k_patches[] = {
     {"ENG", 0x8009C55Cu, nullptr, "hd_fx_propeller(c);"},
     {"ENG", 0x8009CB14u, nullptr, "hd_fx_next_crate(c);"},
     {"ENG", 0x8009CDECu, nullptr, "hd_fx_next_crate_end();"},
-    // neutral teams start at 6 instead of 4
-    {"ENG", 0x8006F634u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006F7BCu, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006FA40u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006FA80u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006F7E8u, "- 11044u", "- (g_six ? 10588u : 11044u)"},
-    {"ENG", 0x8006F874u, "- 11044u", "- (g_six ? 10588u : 11044u)"},
-    {"ENG", 0x8006F7ECu, "- 912u", "- (g_six ? 1368u : 912u)"},
-    // CAPTURE: two neutral groups (six.cpp six_groups): the count the teams are set up with, the loop over the groups,
-    // the units of the level kept (groups below this number), and the other kinds' entries of the groups left out
-    {"ENG", 0x8006F62Cu, "(u32)mem_read16(c->r[22])", "(g_six ? six_groups(mem_read16(c->r[22])) : (u32)mem_read16(c->r[22]))"},
-    {"ENG", 0x8006F844u, "(u32)mem_read16(c->r[22])", "(g_six ? six_groups(mem_read16(c->r[22])) : (u32)mem_read16(c->r[22]))"},
-    {"ENG", 0x8006F8D4u, "mem_read32((c->r[2] - 6124u))", "(g_six ? six_groups(mem_read32((c->r[2] - 6124u))) : mem_read32((c->r[2] - 6124u)))"},
-    {"ENG", 0x8006FA2Cu, nullptr, "if (g_six && six_dropped(mem_read8(c->r[17] + 2u))) goto L_8006FA88;"},
-    // and the zones of the groups: the team a unit is checked with (s2, team +52), as with four players
-    {"GAME", 0x800EC9BCu, nullptr, "if (g_six) c->r[18] = six_zone_team(c->r[18]);"},
     // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
     {"MNU", 0x800CE5D8u, nullptr, "six_menu_maps(); maps_table();"},
     {"SYS", 0x8003D25Cu, nullptr, "cd_dat_load(c->r[16]);"},   // 8003C4E0 loads BUDDIES.DAT entry s0 (cdrom.cpp)

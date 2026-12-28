@@ -274,8 +274,7 @@ bool is_wanted(CPU* c, u32 some_sensor, u32 some_unit) {
 bool count_by_team(CPU* c, u32 some_sensor, u32 some_unit) {
     const u32 before = sensor::teams_in(some_sensor);
     const s32 listed = sensor::teams_listed(some_sensor);
-    u32 team_number = team::number(unit::team(some_unit));
-    if (g_six) team_number = six_zone_team(team_number);
+    const u32 team_number = team::number(unit::team(some_unit));
     if (listed == -1) {
         if (is_wanted(c, some_sensor, some_unit)) count_for_team(some_sensor, some_unit, team_number);
     } else if (is_listed(some_sensor, sensor::teams_listed, sensor::teams, team_number)) {
