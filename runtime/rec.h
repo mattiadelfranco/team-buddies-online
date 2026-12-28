@@ -1786,6 +1786,7 @@ const u32 TOUCHES_MOST = 32;
 REC_API u32 picture_bytes(u32 game_bytes); // the memory for one picture's drawing commands
 REC_API u32 unit_return_places();
 REC_API u32 unit_returns_at();
+REC_API u32 unit_returns_most();
 REC_API void link_places();    // ENG 80074BC4: the game has just laid out its own
 REC_API u32 link_heads_at();
 REC_API u32 links_at();

@@ -2,6 +2,7 @@
 // unit_end.cpp and those of unit_birth.cpp and unit_harm.cpp that came with them are compared with the game's own
 // (routine_test.h). units_test.cpp has the others of the family.
 #include "ai_test.h"
+#include "unit_places.h"
 #include "units.h"
 
 namespace {
@@ -203,8 +204,10 @@ void unit_and_thing_gone(RoutineCase& test) {
     set(test, unit::vehicle, buddy, test.pick(vehicles));
 }
 
-// One that was placed by the level is back: of any type that is in the battle
+// One that was placed by the level is back: of any type that is in the battle. There has to be a place for it, as there is
+// once it has died and given back its own; with none free the game writes its unit at address 0
 void unit_that_returns(RoutineCase& test) {
+    if (game_list::full(placed_unit_places().list)) return test.skip();
     const u32 buddy = any_unit(test);
     if (test.skipped()) return;
     const u32 waiting = unit_returns_at();
