@@ -15,7 +15,7 @@ static Ev s_ev[EV_COUNT];
 // A battle with the extended limits can have so many crates and shots that the console's CPU needs three or four frames for a
 // step of the game instead of two, and all of it slows down. There an instruction takes at most this many cycles, but only
 // while the steps follow each other: with so fast a CPU the loads take longer.
-const double EXTENDED_LIMITS_CPI = 0.25;
+const double EXTENDED_LIMITS_CPI = 0.125;   // with 0.25 a third of the steps were late with 250 shots in the air
 const u64 STEP_FRAMES_MOST = 20;   // more frames than this without a step: the battle is loading, paused or over
 static bool s_fast_cpu = false;
 static u64 s_step_frame = 0;       // the frame of the last step
