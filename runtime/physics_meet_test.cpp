@@ -212,7 +212,7 @@ Way any_way(RoutineCase& test, u32 first_argument) {
 void kinds_way_and_thing(RoutineCase& test) {
     const std::vector<u32> things = any_way(test, 1).things;
     if (test.skipped()) return;
-    test.argument(0, any_kinds(test));
+    test.argument(0, any_kinds(test) | (test.chance(30) ? physics::AS_HIGH_AS_IT_IS : 0));
     test.argument(3, test.pick({0u, 0u, things[0]}));
     test.argument(4, (u32)test.pick({-512, -100, 0}));
 }

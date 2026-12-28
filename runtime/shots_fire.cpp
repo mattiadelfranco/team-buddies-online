@@ -232,11 +232,11 @@ void leave_weapon(CPU* c) {
     aim(c, the_shot, who, held, aside);
     turn_model(c, the_shot);
 
-    if (give_glow(c, the_shot)) clear_flag(shot::body_flags, the_shot, shot::UNKNOWN_10);
+    if (give_glow(c, the_shot)) clear_flag(shot::body_flags, the_shot, shot::SHOWN);
     else give_model(c, the_shot);
     if (shot_type::beam(type)) {
         call_game(c, ROUTINE_STRIKE_AT_ONCE, the_shot);
-        clear_flag(shot::body_flags, the_shot, shot::UNKNOWN_10);
+        clear_flag(shot::body_flags, the_shot, shot::SHOWN);
     }
     if (shot_type::kind(type) == shot_type::SEEKER) {
         shot::prey.set(the_shot, call_game(c, ROUTINE_CHOOSE_PREY, the_shot));

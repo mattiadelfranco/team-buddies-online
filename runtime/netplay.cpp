@@ -250,8 +250,14 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 108: a battle has a place for every group of units a level is let through with (team_table.h: a level with more than four
 // broke what comes after the teams), and a team the menus did not set up calls without shuffling the battle's clock;
 // and a level's unit that waits to come back is no longer forgotten at the next step (unit_places.h)
-// 109: the loop that plays a battle until it is left, its pause and its end are the port's own code (match_turn.cpp, OURS_START)
-const u16 PROTO = 109; // 4: the frames of a load take no input (netplay_sync);
+// 109: the models, the moves of the units and the animations of the ground are read by the port's own code too (rec.h, OURS_MODELS)
+// 110: Buddies of special types, the ghost and the animals run through the port's own code too (rec.h, OURS_FOR_ALL)
+// 111: at the end of a battle a house between a buddy and its camera is taken away when it stands in the way they see
+//     each other, as in the game, and no more by how high the house itself stands (physics_line.cpp)
+// 112: a Buddy that is taken to another tunnel by its power-up loses the effects of a set's own power-up too (bodies_tunnels.cpp)
+// 113: a new unit of a type is made by the port's own code too (species_new.cpp)
+// 114: the loop that plays a battle until it is left, its pause and its end are the port's own code (match_turn.cpp, OURS_START)
+const u16 PROTO = 114; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
