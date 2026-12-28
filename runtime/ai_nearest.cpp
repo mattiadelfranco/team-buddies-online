@@ -2,16 +2,14 @@
 //
 // Distances are on the ground and squared, as in ai_questions.cpp. Of two as near the first one met counts.
 #include "ai.h"
+#include "team_table.h"
 
 namespace ai {
 namespace {
 
-constexpr u32 TEAMS = ra(0x800BAC58u);              // the teams first, then the level's groups of units
 constexpr u32 TEAM_COUNT = ra(0x800BDFBCu);
-constexpr u32 GROUP_COUNT = ra(0x800C04B8u);        // how many there are of both
+constexpr u32 GROUP_COUNT = ra(0x800C04B8u);        // how many teams there are and groups
 constexpr u32 FIRST_OF_ITS_GROUP = ra(0x8007A74Cu); // a team: the first unit of the group that goes with it, 0 none
-
-u32 record_of_team(u32 number) { return TEAMS + team::SIZE * number; }
 
 struct Nearest {
     u32 unit = 0;
@@ -56,7 +54,7 @@ bool is_of_type(u32 other, u32 type) {
 u32 nearest_of_all(CPU* c, u32 buddy, u32 sort, u32 type) {
     Nearest nearest;
     for (u32 number = 0; number < mem_read32(GROUP_COUNT); number++) {
-        each_member(record_of_team(number), [&](u32 other) {
+        each_member(team_at(number), [&](u32 other) {
             const bool is_wanted = other != buddy && sort_of(c, other) == sort && is_of_type(other, type);
             if (is_wanted && !hides_from(c, other, buddy) && !is_gone(other))
                 nearest.take_if_nearer(other, distance_squared(buddy + unit::POSITION, other + unit::POSITION));
@@ -70,7 +68,7 @@ u32 nearest_of_all(CPU* c, u32 buddy, u32 sort, u32 type) {
 u32 nearest_treasured(CPU* c, u32 own_team, u32 place) {
     Nearest nearest;
     for (u32 number = 0; number < mem_read32(TEAM_COUNT); number++) {
-        const u32 of_team = record_of_team(number);
+        const u32 of_team = team_at(number);
         if (of_team == own_team) continue;
         const u32 treasured = call(c, FIRST_OF_ITS_GROUP, of_team);
         if (treasured) nearest.take_if_nearer(treasured, distance_squared(treasured + unit::POSITION, place));

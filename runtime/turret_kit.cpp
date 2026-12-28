@@ -10,6 +10,7 @@
 // A turret from a crate fights for the team that broke the crate: the game gives a team only to the ones placed on the
 // map, and one without shoots at everybody, its builder first.
 // The kit is a crate of the game's pool; its flags (+184) hold what is in it, in bits a red crate leaves unused.
+#include "game_records.h"
 #include "psx.h"
 #include "rec.h"
 #include "region.h"
@@ -21,7 +22,7 @@ const u32 TOY_ITEMS = 18, CLASS_VEHICLE = 1, FIRST_TURRET = 30, TURRETS_END = 46
 const u32 CRATE_TURN = 24, CRATE_FLAGS = 184;  // its rotation, a 3x3 matrix of s16, 4096 = 1
 const u32 BLACK = 0x80;                     // of the flags; bits 12-20: a hidden crate's item (never with a kit's bit)
 const u32 KIT = 0x200000, KIT_ITEM = 12, KIT_ITEM_BITS = 0x1Fu << KIT_ITEM;   // the item plus 1
-const u32 UNIT_CONTROL = 768, BY_PLAYER = 1, UNIT_TEAM = 792, TEAM_NUMBER = 52;
+const u32 UNIT_CONTROL = 768, BY_PLAYER = 1;
 const u32 VEHICLE_TYPE = 424, TYPE_KIND = 296, KIND_TURRET = 8, TURRET_TEAM = 568;
 const u32 UNIT_HOLDS = 572, UNIT_VEHICLE = 808;
 const u32 VEHICLE_MODELS = ra(0x800BE56Cu) + 4 * 3;  // -> per vehicle the s16 index of its record, -1 not loaded
@@ -36,7 +37,7 @@ const u32 LAST = 0xFFFF;                                               // vehicl
 const u32 THINGS = ra(0x800BB40Cu), THING_COUNT = ra(0x800BE000u), THING_SIZE = 244;   // the map's houses, trees...
 const u32 X = 8, Z = 12;                       // of all of these, s16; their body:
 const u32 BODY_SHAPE = 120, BOX = 3, BODY_WIDTH = 152, BODY_DEPTH = 156;   // not a box: the radius at +156
-const u32 TEAM_PAD = 216, PADS = ra(0x801166A0u), PAD_COUNT = ra(0x8011669Cu), PAD_SIZE = 328, PAD_X = 184, PAD_WIDTH = 188;
+const u32 PADS = ra(0x801166A0u), PAD_COUNT = ra(0x8011669Cu), PAD_SIZE = 328, PAD_X = 184, PAD_WIDTH = 188;
 const u32 ZONE_MAP = ra(0x800BB3F8u);          // -> squares of 256 units, 2 x 2 a tile, a byte each: 0 to 2 plain
 const u32 PLAIN_END = 3;                      // ground, then water; 0x10: no unit goes there
 const int TURRET_HALF = 131, LEVEL = 128;      // half a turret's width; how much higher or lower than its centre a ring may be
@@ -160,8 +161,8 @@ u32 turrets_of(u32 team) {
 bool find_place(CPU* c, u32 at, u32 crate, u32 who) {
     const int x = at16(crate + X), z = at16(crate + Z);
     if (who && mem_read32(who + UNIT_CONTROL) != BY_PLAYER) {
-        const u32 team = mem_read32(who + UNIT_TEAM), pad = mem_read32(team + TEAM_PAD);
-        if (!turret_room(team)) return false;
+        const u32 its_team = unit::team(who), pad = team::pad(its_team);
+        if (!turret_room(its_team)) return false;
         if (pad && on_pad(pad, x, z, TURRET_HALF)) {
             const int px = at16(pad + PAD_X) + at16(pad + PAD_WIDTH) / 2, pz = at16(pad + PAD_X + 2) + at16(pad + PAD_WIDTH + 2) / 2;
             return ring(c, at, crate, px, pz, 256) || ring(c, at, crate, px, pz, 352);
@@ -175,7 +176,7 @@ bool find_place(CPU* c, u32 at, u32 crate, u32 who) {
 } // namespace
 
 bool turret_toy(u32 toy) { return is_turret(toy); }
-bool turret_room(u32 team) { return turrets_of(mem_read16(team + TEAM_NUMBER)) < TEAM_TURRETS; }
+bool turret_room(u32 a_team) { return turrets_of(team::number(a_team)) < TEAM_TURRETS; }
 bool turret_kit(u32 crate) { return (mem_read32(crate + CRATE_FLAGS) & KIT) != 0; }
 
 // a crate is broken, its flags read: a kit opens as the game's black crates do, wherever it is
@@ -255,5 +256,5 @@ bool turret_kit_draw(CPU* c) {
 void turret_team(CPU* c) { turret_joins(c->r[2], c->r[18]); }
 void turret_joins(u32 turret, u32 who) {
     if (!turret || !who || mem_read32(mem_read32(turret + VEHICLE_TYPE) + TYPE_KIND) != KIND_TURRET) return;
-    mem_write16(turret + TURRET_TEAM, mem_read16(mem_read32(who + UNIT_TEAM) + TEAM_NUMBER));
+    mem_write16(turret + TURRET_TEAM, team::number(unit::team(who)));
 }
