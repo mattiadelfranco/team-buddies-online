@@ -208,6 +208,14 @@ void hd_buddy_unit(u32 u) {
 
 u32 hd_buddy_ridden() { return s_ridden; }
 
+bool hd_buddy_in_battle(u32 u) { return u >= units() && (u - units()) / UNIT_SIZE < 64; }
+
+u32 hd_buddy_look(const std::string& name) {
+    static const char* const NAMES[KIND_PICS] = {"trooper", "", "commando", "ninja", "medic", "stealth", "super", "cyborg", "eskimo", "legionnaire", "farmer", "shepherd", "yeti", "lifeguard", "tarzan", "hiker", "hostage", "scientist", "alien"};
+    for (int i = 0; i < KIND_PICS; i++) if (*NAMES[i] && name == NAMES[i]) return i == K_TROOPER ? 1u << K_TROOPER | 1u << K_HURT : 1u << i;
+    return 0;
+}
+
 const u8 (&hd_buddy_team(int colour))[2][3] { return TEAMS[colour]; }
 
 int hd_buddy_group() {

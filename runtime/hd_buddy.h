@@ -2,6 +2,7 @@
 #pragma once
 #include "hd_kept.h"
 #include <cmath>
+#include <string>
 #include <vector>
 
 // one part of a buddy as it is seen in one picture: all that drawing it needs, so that one can be drawn between two
@@ -28,6 +29,8 @@ void hd_buddy_unit(u32 object);                  // the parts that follow are of
 const u8 (&hd_buddy_team(int colour))[2][3];     // a team's cloth and the darker one: 0 blue, brown, green, grey, orange, pink, purple, red, 8 yellow
 u32 hd_buddy_ridden();                           // the vehicle being drawn when somebody is in it, or that of the unit being drawn; 0: none
 int hd_buddy_weapon(u32 object);                 // the number of the weapon that unit holds, -1: not a unit, or none
+bool hd_buddy_in_battle(u32 object);              // it is one of the battle's units, not a character of a map or a mission
+u32 hd_buddy_look(const std::string& name);      // a kind of Buddy by its name in docs/TBBUDDY_FORMAT.md: a bit for each HdBuddy::look it has, 0: none
 int hd_buddy_group();                            // HdBuddy::group of the unit being drawn, 0: none, or it is in a vehicle, whose sides are among its parts
 HdBuddy hd_buddy_part(u32 hash);                 // what a model is in it; NONE: the game draws it
 // A body kept in the graphics card's memory (hd_card.h), one for each look with each face: a line around it, then what is painted.
