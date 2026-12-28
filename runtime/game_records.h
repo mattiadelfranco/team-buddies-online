@@ -61,6 +61,7 @@ inline constexpr Field<u16> facing{18};         // the angle it looks at, 4096 t
 inline constexpr Field<u16> heading{62};          // the angle it moves at
 inline constexpr Field<u32> sector{84};           // -> the sector of the map it is in (sector), 0 none
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
+inline constexpr Field<u32> outline{96};         // -> the route round it for whom it is in the way, 0 none
 inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure), 0 none
 inline constexpr u32 BODY = 104;                  // where its body begins
 inline constexpr Field<s16> life{176};            // how much it has when unhurt
@@ -91,7 +92,9 @@ inline constexpr Field<s16> middle_x{40};         // a pillar's or a box's middl
 inline constexpr Field<s16> middle_y{42};
 inline constexpr Field<s16> middle_z{44};
 inline constexpr Field<u32> radius_squared{48};   // of a ball and of a pillar
+inline constexpr Field<u16> box_width{48};
 inline constexpr Field<u16> box_height{50};
+inline constexpr Field<u16> box_depth{52};
 inline constexpr Field<u16> radius{52};           // a ball's or a pillar's
 inline constexpr Field<u16> pillar_height{54};
 }
@@ -287,9 +290,7 @@ inline constexpr Field<s16> life_to_come{850};    // life on its way to it, belo
 inline constexpr Field<u16> stunned_steps{852};   // for how many steps it is still stunned
 inline constexpr Field<u16> dizzy{854};           // what the blows have added up to; at its type's stun_limit it is stunned
 inline constexpr Field<u32> struck_by{856};       // -> the team of the last that hit it, for the count of who killed whom
-inline constexpr Field<u32> word_860{860};        // cleared when its mind lets go of an order
-inline constexpr Field<u8> byte_880{880};         // copied into the places a mind walks to, no more is known of it
-inline constexpr Field<u8> byte_882{882};
+inline constexpr u32 FOLLOWS = 860;               // where the end of the ground begins that it walks along (ground_end)
 inline constexpr Field<u32> word_884{884};
 inline constexpr u32 CARRIED_AT = 888;            // over its team's pad: where what it carries is held, a position; all 0: in its hands
 inline constexpr Field<u32> word_896{896};
@@ -593,7 +594,7 @@ inline constexpr u32 SIZE = 8;                    // the last two bytes are seld
 inline constexpr Field<s16> x{0};
 inline constexpr Field<s16> y{2};
 inline constexpr Field<s16> z{4};
-inline constexpr Field<u16> half_6{6};            // in a place a mind walks to: byte_880 of the unit it is for, 0xFFFF none
+inline constexpr Field<u16> half_6{6};            // in a place a mind walks to: the point of a route along the ground's end that it is, 0xFFFF none
 inline constexpr Field<u32> first_half{0};        // x and y, z and the rest: to copy one
 inline constexpr Field<u32> second_half{4};
 }
@@ -808,6 +809,8 @@ inline constexpr Field<u32> length{8};            // of the line to the next poi
 // ------------------------------------------------------------------ where the ground ends
 // The edge of high ground between two corners of it. The corners are points of the routes along it.
 namespace ground_end {
+inline constexpr u32 SIZE = 24;
+inline constexpr Field<u32> number{0};            // which one it is, 0 none
 inline constexpr Field<u32> from{4};              // -> the corner to join it at (ground_corner)
 inline constexpr Field<u32> to{8};                // -> the corner to leave it at
 inline constexpr Field<u16> from_side{16};        // below 256 the corner's first number counts, else its second
@@ -842,7 +845,7 @@ inline constexpr u32 PATH = 48, PATH_PLACES = 16; // the places to walk through,
 inline constexpr Field<s32> path_top{176};        // which of them is the next one, -1 no path
 inline constexpr Field<u32> word_180{180};
 inline constexpr Field<u32> area{184};            // -> the area it has in mind
-inline constexpr Field<u32> word_188{188};
+inline constexpr Field<u32> zone{188};             // -> the drop zone it is on its way to
 inline constexpr Field<u32> firing{192};          // how its unit fires at its enemy: one of these, and flags
 inline constexpr u32 DOES_NOT_FIRE = 0, STANDS = 1;
 inline constexpr u32 STRAFES = 2;                 // to and fro in front of it, TO_LOW_X or TO_HIGH_X
@@ -860,7 +863,7 @@ inline constexpr Field<u32> word_216{216};
 inline constexpr Field<u32> item{220};            // -> the thing on the ground it is after
 inline constexpr Field<u32> attacker{224};        // -> who hurt it last
 inline constexpr Field<u32> vehicle{228};         // -> the vehicle it is after
-inline constexpr Field<u32> other_crate{232};     // -> a second crate
+inline constexpr Field<u32> other_crate{232};     // -> what it may walk into: a second crate, or whatever it is going to
 inline constexpr u32 POINT = 236;                 // the place it has in mind
 inline constexpr Field<u32> thing_244{244};
 inline constexpr Field<u32> thing_248{248};

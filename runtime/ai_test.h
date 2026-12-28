@@ -60,6 +60,15 @@ inline std::vector<u32> pads_in_battle() {
     return pads;
 }
 
+// the routes of the level's units, those with points
+inline std::vector<u32> routes_in_battle() {
+    const u32 ROUTES = ra(0x800BC130u), ROUTE_COUNT = 10, ROUTE_SIZE = 20;
+    std::vector<u32> routes;
+    for (u32 i = 0; i < ROUTE_COUNT; i++)
+        if (route::count(ROUTES + i * ROUTE_SIZE)) routes.push_back(ROUTES + i * ROUTE_SIZE);
+    return routes;
+}
+
 // one of these things, now and then none
 inline u32 one_or_none(RoutineCase& test, const std::vector<u32>& things) {
     return things.empty() || test.chance(10) ? 0 : test.pick(things);
@@ -71,5 +80,10 @@ inline void any_distances_of_weapon(RoutineCase& test, u32 held) {
     set(test, weapon_type::reach, kind, test.random(FARTHEST));
     set(test, weapon_type::lock_least, kind, test.random(FARTHEST));
 }
+
+// ai_goals_test.cpp
+u32 any_goal(RoutineCase& test);                                // in a0, its unit in any state; 0 when there is none
+std::vector<u32> things_in_battle();
+u32 any_place(RoutineCase& test, u32 of_goal, s32 around);      // near something of the battle: the point its mind keeps
 
 } // namespace ai_test

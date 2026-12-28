@@ -410,6 +410,20 @@ REC_API u32 ai_route_follow(CPU* c);
 REC_API u32 ai_route_shorter_way(CPU* c);
 REC_API u32 ai_route_place_of_point(CPU* c);
 REC_API u32 ai_route_next_of_round(CPU* c);
+REC_API u32 ai_way_find(CPU* c);
+REC_API u32 ai_way_order_beside(CPU* c);
+REC_API u32 ai_way_order_along(CPU* c);
+REC_API u32 ai_way_go_straight(CPU* c);
+REC_API u32 ai_way_free_side(CPU* c);
+REC_API u32 ai_way_two_sides(CPU* c);
+REC_API u32 ai_go_make(CPU* c);
+REC_API u32 ai_go_make_to_place(CPU* c);
+REC_API u32 ai_go_begin_to_act(CPU* c);
+REC_API u32 ai_go_act(CPU* c);
+REC_API u32 ai_go_is_done(CPU* c);
+REC_API u32 ai_go_is_possible(CPU* c);
+REC_API u32 ai_go_finish(CPU* c);
+REC_API void ai_go_destroy(CPU* c);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // (recomp/weapons.inc, runtime/weapons_*.cpp)

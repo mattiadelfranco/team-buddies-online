@@ -87,6 +87,8 @@ u32 follow(CPU* c, u32 of_route, u32 along) {
 }
 
 // ------------------------------------------------------------------ where to join it
+} // namespace
+
 // GAME 800CE1AC: the point to go to first to get from one place to another round `what`, whose outline the route is: the
 // nearest that can be seen from there, or, when that is nearer than `near` (squared), the next from it on the shorter
 // way to the one nearest to the goal. 0 when none can be seen. A route without points answers with what PLACE_IN_BODY
@@ -129,11 +131,15 @@ u32 join_round(CPU* c, u32 of_route, u32 from, u32 to, u32 what, u32 near, u32 a
     return point_at(of_route, first);
 }
 
+namespace {
+
 // Which point of the route a corner of the ground's end is: it has a number for each of the two sides
 u32 number_of_corner(u32 corner, u32 side) {
     const u32 SECOND_SIDE_FROM = 256;
     return side < SECOND_SIDE_FROM ? ground_corner::first_number(corner) : ground_corner::second_number(corner);
 }
+
+} // namespace
 
 // GAME 800CE450: the same along where the ground ends, whose two corners are points of the route: from the one to the
 // other. What was found stays in the ground's end too.
@@ -149,6 +155,8 @@ u32 join_along(CPU* c, u32 of_route, u32 from, u32 along, u32 near, u32 away) {
     route::goal_at.set(of_route, (u8)there);
     return point_at(of_route, first);
 }
+
+namespace {
 
 // ------------------------------------------------------------------ the rounds of the level's units
 // GAME 800CE910: writes where a point is; false when there is no such point. For NONE it is the one before the last, or

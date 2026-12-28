@@ -114,9 +114,15 @@ bool question_ask(CPU* c, u32 routine, u32 sense, u32 of_mind, u32& points);
 // ai_mind.cpp
 u32 pain_now(u32 of_mind);
 void enemy_forget(CPU* c, u32 of_mind);
+void walk_past(CPU* c, u32 of_mind, u32 what);          // a thing that is not in its way: it is going there
 void release_pad(u32 of_mind);
+void path_clear(u32 of_mind);                   // the places to walk through:
 u32 path_next(u32 of_mind);
+bool path_add(u32 of_mind, u32 at);             // one to go through before the others
+void path_take(u32 of_mind, u32 to);            // the next one, off the path
+bool path_goes_through(u32 of_mind, u32 at);
 u32 attack_reach(u32 of_mind);                  // from how far it attacks
+u32 weapon_word_184(u32 of_mind);
 
 // ai_goals.cpp: a goal's life
 inline u32 goal_method(CPU* c, u32 of_goal, u32 number, u32 a1 = 0) { return method(c, of_goal, goal::ROUTINES, number, a1); }
@@ -128,12 +134,59 @@ u32 goal_to_start(u32 from);                    // the one at or below a goal th
 u32 goal_acting(u32 from);                      // ... that does something by itself now
 s32 goals_depth(u32 from);                      // how many goals deep it goes
 void goals_let_go(CPU* c, u32 below);
+void goal_destroy(CPU* c, u32 gone, u32 how);
+u32 goal_finish(CPU* c, u32 one, u32 well);
+s16 top_of(u32 its_body);                       // how high it is; up is negative
 
 // ai_goal_make.cpp: from an order to its goal
 u32 goal_make(CPU* c, u32 parent, u32 order);
 u32 goal_make_about(CPU* c, u32 parent, u32 order, u32 about);
+u32 make_on_the_way(CPU* c, u32 parent, u32 order, u32 place, bool marked = false);
 
-// ai_walk.cpp: what the goals share to get somewhere
+// ai_go.cpp: the goal to go somewhere (sort 19)
+void go_make(CPU* c, u32 memory, u32 order, u32 of_mind);
+void go_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place);
+
+// ai_way.cpp: finds the way: makes the goals to walk it, below `of_goal`. False when there is none.
+bool find_way(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to);
+
+// ai_route.cpp: the point of a route to go to first, 0 none
+u32 join_round(CPU* c, u32 of_route, u32 from, u32 to, u32 what, u32 near, u32 away);
+u32 join_along(CPU* c, u32 of_route, u32 from, u32 along, u32 near, u32 away);
+
+// ai_walk.cpp: what the goals share to get somewhere. A place is the address of a `position`.
+inline constexpr u32 LEDGE_CROSSED = ra(0x800BE7DCu);   // not 0: the last first_in_line met where the ground ends
+inline constexpr u32 GROUND_IS_A_WALL = 0x10;           // a flag of the kind of ground the game answers with
+inline constexpr u32 kind_bit(u32 kind) { return 1u << kind; }
+
+struct Flat { s32 x, z; };                              // a way on the ground
+s32 product(s32 a, s32 b);
+s32 dot(Flat a, Flat b);
+Flat flat_at(u32 place);
+Flat way_between(Flat from, Flat to);
+Flat way_between_on_a_small_map(Flat from, Flat to);
+Flat direction_at(u32 angle);
+Flat facing_of(u32 who);
+u32 place_of(u32 who);
+s32 size_of(s32 a);                                      // without its sign
+void copy_place(u32 to, u32 from);
+
+bool within(u32 radius_squared, u32 a, u32 b);
+void pad_square_middle(CPU* c, u32 to, u32 buddy, u32 square);
+u32 first_in_line(CPU* c, u32 of_goal, u32 from, u32 to, u32 kinds, u32 height, u32 ignored);
+u32 thing_at(CPU* c, u32 buddy, u32 place, u32 kinds, u32 ignored);
+
+// What stand_beside looks for
+struct Beside {
+    u32 who;          // is to stand there
+    u32 target;       // -> the place of what it is to stand beside
+    s32 distance;     // from it
+    u32 ignored;      // -> a thing that may be in the way, 0 none
+    u32 half_size;    // -> how wide (x) and how deep (z) the target is, to keep that much further, 0: it has no size
+};
+
+bool stand_beside(CPU* c, u32 of_goal, u32 to, const Beside& wanted);
+
 void walk_ahead(u32 buddy);
 void walk_aside(u32 buddy, s32 quarter_turn);
 
