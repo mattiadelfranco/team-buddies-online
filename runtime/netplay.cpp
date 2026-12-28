@@ -197,7 +197,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 67: a zone keeps more than 12 units it counted, and a place can lie in more than two zones (recomp/mode_limits.inc)
 // 68: on a map bigger than 64 x 64 a shot takes how far its target is right along x too (recomp/map_size.inc)
 // 69: the match a player gets again holds the Buddy each player asked to go on to (buddy_pick_snap)
-const u16 PROTO = 69; // 4: the frames of a load take no input (netplay_sync);
+// 70: the same as 68 where a computer asks whether it could hit its enemy, a ride its target, a line what it meets first
+// 71: lists of a level's rules, sensors and endings can be longer than the game has room for (tbmap.h, split_script)
+const u16 PROTO = 71; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
