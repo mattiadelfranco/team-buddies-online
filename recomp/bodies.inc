@@ -1,5 +1,5 @@
     // bodies.inc - the rewrite, family OURS_BODIES: the routines of the bodies of units, vehicles, crates and things on the
-    // ground that the port has its own of (runtime/bodies_*.cpp). Part of k_entry_hooks (region_pal.inc).
+    // ground that the port has its own of (game/battle/physics/bodies_*.cpp). Part of k_entry_hooks (region_pal.inc).
     {"ENG", 0x80075FD0u, "if (ours_run(c, OURS_BODIES, 0x80075FD0u, bodies::heal)) return;"},
     {"ENG", 0x80075FF4u, "if (ours_run(c, OURS_BODIES, 0x80075FF4u, bodies::change_whole_life)) return;"},
     {"ENG", 0x80076068u, "if (ours_run(c, OURS_BODIES, 0x80076068u, bodies::lose_life)) return;"},

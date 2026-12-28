@@ -16,7 +16,7 @@ NUMBERS=$(echo "$VERSION" | tr . ,)
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 cp "$ZIP" "$STAGE/files.zip"
-cp "$ROOT/runtime/app.ico" "$ROOT/launcher/boot/boot_win.cpp" "$STAGE/"
+cp "$ROOT/shared/app.ico" "$ROOT/launcher/boot/boot_win.cpp" "$STAGE/"
 sed -e "s|{VERSION}|$VERSION|g" -e "s|{NUMBERS}|$NUMBERS|g" "$ROOT/launcher/boot/boot_win.rc" > "$STAGE/boot.rc"
 (
     cd "$STAGE"

@@ -1,5 +1,5 @@
     // lists.inc - the rewrite, family OURS_LISTS: the routines of the battle's lists, of who watches whom, of what all things
-    // have, of the table of toys and of the models that are drawn that the port has its own code for (runtime/lists_*.cpp). Part of k_entry_hooks
+    // have, of the table of toys and of the models that are drawn that the port has its own code for (game/battle/*/lists_*.cpp). Part of k_entry_hooks
     // (region_pal.inc). Not here: what the game would do as its program ends, which it never does (ENG 8007461C, 80074660,
     // 80074848, 80075720, 80075764, 800ADC18, 800AE0E8 and the second half of 800755A4).
 #define LISTS(address, mine) {"ENG", address, "if (ours_run(c, OURS_LISTS, " #address ", lists::" #mine ")) return;"}
