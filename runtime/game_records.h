@@ -578,7 +578,9 @@ inline constexpr Field<u32> next{16};             // -> the next gait of the sam
 // A row of the disc's BUDDIES.BIN, as the game keeps it: the numbers every unit of that type has (made from it by
 // GAME 800E2EBC).
 namespace unit_type {
+inline constexpr u32 SIZE = 196;
 inline constexpr Field<u32> number{0};            // which row
+inline constexpr u32 BUDDY = 1;                   // the one that a team begins with
 inline constexpr u32 BOSS = 35;                   // the story's big enemy
 inline constexpr u32 BUDDY_GHOST = 34;             // what comes in place of a team's last member
 inline constexpr Field<u32> never_grabs{4};      // not 0: it catches no other unit
@@ -616,7 +618,8 @@ inline constexpr Field<u32> throw_strength{84};   // how fast what it held up fl
 inline constexpr Field<u32> word_88{88};
 inline constexpr Field<u16> struggle_pause{92};   // whom it holds must press a button again within so many steps,
 inline constexpr Field<u16> struggle_presses{94}; // and one of this type is free after so many presses
-inline constexpr Field<u16> half_96{96};
+inline constexpr Field<u16> comes_back_after{96};  // so many steps after it died one the level placed comes back, NEVER_BACK: never
+inline constexpr u16 NEVER_BACK = 0xFFFF;
 inline constexpr Field<u16> placed{98};             // how many units of it the level has placed,
 inline constexpr u32 PLACED_AT = 100, MOST_PLACED = 8;  // and where: a position each
 inline constexpr Field<u8> route{164};             // the number of the round its units go, 0 none; the byte after it is only cleared
@@ -626,7 +629,8 @@ inline constexpr Field<u16> group_count{174};      // and how many groups that a
 inline constexpr Field<s16> half_176{176};         // the toys with this number have the icon of the toy that gives this unit, -1 none
 inline constexpr Field<s16> model{178};           // which model it is drawn with, NOTHING: the one with its own number
 inline constexpr Field<u32> body_shape{180};      // the shape of its body (body::shape), NONE: no unit of it has been measured yet;
-inline constexpr Fields<s16> body_size{184, 2};   // of a pillar the radius and the height, of a box how wide and how high
+inline constexpr Fields<s16> body_size{184, 4};   // of a pillar the radius, the height and how far up its middle is; of a box how wide,
+                                                  // high and deep, and how far up its middle is
 inline constexpr Field<u32> toy{192};             // -> the toy (toy) that gives a team one of this type, 0 none
 }
 
