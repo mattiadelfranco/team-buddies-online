@@ -38,7 +38,7 @@ void fine_put(u32 slot, const PgxpFine& f) {
     pg[slot & 1023] = f;
 }
 const PgxpFine* pgxp_at(u32 addr, u32 value) {
-    const PgxpFine* f = fine_at(addr, value);
+    const PgxpFine* f = fine_screen_at(addr, value);
     return f && g_gte_frame - f->gen <= 1 ? f : nullptr;
 }
 

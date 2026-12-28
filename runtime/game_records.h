@@ -56,7 +56,7 @@ inline constexpr Field<u32> routines{4};          // -> the table of the game's 
 // some of their numbers in it: KIND answers with a ThingKind, SORT with the Sort the computer goes by
 enum Routine : u32 { KIND = 3, SORT = 4, POINTED_OUT = 8, HIDDEN_FROM = 12 };   // POINTED_OUT: an order is about it, it blinks
 // STRUCTURE is some of the scenery
-enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, ITEM = 5, STRUCTURE = 6, GHOST = 7, ANIMAL = 8, BUILT = 10, PAD = 11 };
+enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, SHOT = 4, ITEM = 5, STRUCTURE = 6, GHOST = 7, ANIMAL = 8, BUILT = 10, PAD = 11 };
 inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
 inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
@@ -741,7 +741,7 @@ inline constexpr Field<u32> aim_freedom{60};      // are taken this many times
 inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
 inline constexpr Field<u16> flags_68{68};
 inline constexpr u16 GREETS = 1;                  // the first of a player's team to arrive dances before it can be steered; then this is cleared
-inline constexpr Field<u32> word_72{72};
+inline constexpr Field<u32> second_figure{72};      // -> what is drawn over it by its bones, a ninja's sword (figure), 0 nothing
 inline constexpr Field<u16> stun_limit{76};       // so much of unit::dizzy stuns it,
 inline constexpr Field<u16> stun_steps{78};       // for so many steps;
 inline constexpr Field<u32> stun_recovery{80};    // so much of it wears off in a step
@@ -962,7 +962,7 @@ inline constexpr Field<u32> value{92}, best_distance{96};
 
 // ------------------------------------------------------------------ a team
 namespace team {
-inline constexpr u32 UNIT_PLACES = 6;              // the most members a team has
+inline constexpr u32 UNIT_PLACES = 12;             // the most members a team has
 inline constexpr u32 ALLY_PLACES = 14;             // the most teams it knows: every one of the table (team_table.h)
 // What single routines of the game's own still read is where the game had it
 inline constexpr Field<u32> colour{0};

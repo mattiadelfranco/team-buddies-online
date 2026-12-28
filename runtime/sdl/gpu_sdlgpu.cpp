@@ -393,7 +393,8 @@ struct SdlGpuRenderer : HwRenderer {
     // ------------------------------------------------------------ the HD look's depth buffer
     static float deep_from(HdDeep d) { return d ? 0.f : 1.f; }  // DEEP_OFF: before everything
     // ... a little less while it is tested: its own squares and what is painted on them never hide one another
-    static float deep_to(HdDeep d, int thing, Deep how) { return !d || thing != DEEP_GROUND ? 1.f : how == DEPTH_ONLY ? GROUND_BACK : GROUND_BACK * 1.003f; }
+    static bool is_ground(int thing) { return thing == DEEP_GROUND || thing == DEEP_ON_GROUND; }
+    static float deep_to(HdDeep d, int thing, Deep how) { return !d || !is_ground(thing) ? 1.f : how == DEPTH_ONLY ? GROUND_BACK : GROUND_BACK * 1.003f; }
 
     bool depth_wanted() { // and this card can: sets depth_fmt
         static const bool on = [] { const char* e = getenv("TB_HD_DEPTH"); return !e || *e != '0'; }();

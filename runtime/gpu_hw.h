@@ -784,7 +784,7 @@ struct HwRenderer : Renderer {
 
     // a triangle of the ground, drawn as the shapes painted for its square: they lie in its plane, so their points are
     // its corners' mix, in perspective when the corners have it. No texture: sharp at any size
-    void hd_square(const VertexF* v, const GpuDrawState& st) {
+    void hd_square(const VertexF* v, const GpuDrawState& st) override {
         const int c[3] = {v[0].u, v[1].u, v[2].u};
         const float* burnt[3]; // by corner; null where nothing on the map is
         for (int k = 0; k < 3; k++) burnt[k] = hd_ground_burnt(st.hd_tile, c[k]);
@@ -794,8 +794,10 @@ struct HwRenderer : Renderer {
     void hd_piece(const VertexF* v, const GpuDrawState& st, const HdPiece& piece, const int (&c)[3], const float* const (&left)[3], size_t which) {
         const float x0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), x1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
         const float y0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), y1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
-        prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
-        if (std::min(v[0].w, std::min(v[1].w, v[2].w)) > 0 && (x1 < (float)st.clip_x1 || y1 < (float)st.clip_y1 || x0 > (float)st.clip_x2 + 1 || y0 > (float)st.clip_y2 + 1)) return; // out of this view
+        const bool is_ahead = std::min(v[0].w, std::min(v[1].w, v[2].w)) > 0; // else a corner is behind the camera, and its x and y are no place on the screen
+        if (is_ahead) prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
+        else prepare(0, st, 0, st.clip_x1, st.clip_y1, st.clip_x2, st.clip_y2);
+        if (is_ahead && (x1 < (float)st.clip_x1 || y1 < (float)st.clip_y1 || x0 > (float)st.clip_x2 + 1 || y0 > (float)st.clip_y2 + 1)) return; // out of this view
         const float ax = (float)(c[0] & 1), az = (float)(c[0] >> 1), bx = (c[1] & 1) - ax, bz = (c[1] >> 1) - az;
         const float cx = (c[2] & 1) - ax, cz = (c[2] >> 1) - az, det = bx * cz - bz * cx;
         if (det == 0) return;
@@ -1299,7 +1301,6 @@ struct HwRenderer : Renderer {
     void tri_f(const VertexF* v, int flags, const GpuDrawState& st) {
         if (st.hd_tile == HD_STRIP) { hd_strip(v, st); return; }
         if (st.hd_tile >= HD_PICTURE) { hd_picture(v, st); return; }
-        if (st.hd_tile >= 0) { hd_square(v, st); return; }
         VertexF m[3];
         if (w2on(st)) {
             for (int k = 0; k < 3; k++) { m[k] = v[k]; m[k].x = w2x(st, v[k].x); m[k].y = w2y(st, v[k].y); }

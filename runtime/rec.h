@@ -158,6 +158,8 @@ REC_API void give_place_back(CPU* c);
 REC_API u32 make(CPU* c);
 REC_API u32 make_unused(CPU* c);
 REC_API void end(CPU* c);
+REC_API u32 tell_kind(CPU* c);
+REC_API u32 tell_sort(CPU* c);
 REC_API u32 launch(CPU* c);
 REC_API void forget(CPU* c);
 REC_API void leave_battle(CPU* c);
@@ -285,128 +287,128 @@ REC_API void crate_any_toy(CPU* c);
 REC_API void crate_make_blue(CPU* c);
 
 // units: how a unit on foot moves (units.cpp, unit_*.cpp, recomp/units.inc)
-REC_API bool unit_carries(CPU* c);
-REC_API bool unit_top_speed(CPU* c);
-REC_API bool unit_footing_on_ground(CPU* c);
-REC_API bool unit_footing_in_air(CPU* c);
-REC_API bool unit_no_push(CPU* c);
-REC_API bool unit_jump(CPU* c);
-REC_API bool unit_warmth_kept(CPU* c);
-REC_API bool unit_type_push(CPU* c);
-REC_API bool unit_steer(CPU* c);
-REC_API bool unit_sidestep(CPU* c);
-REC_API bool unit_step(CPU* c);
-REC_API bool unit_pick_target(CPU* c);
-REC_API bool unit_best_target(CPU* c);
-REC_API bool unit_take_target(CPU* c);
-REC_API bool unit_face_target(CPU* c);
-REC_API bool unit_aim(CPU* c);
-REC_API bool unit_look_for_seat(CPU* c);
-REC_API bool unit_get_in(CPU* c);
-REC_API bool unit_get_out(CPU* c);
-REC_API bool unit_equip(CPU* c);
-REC_API bool unit_press_fire(CPU* c);
-REC_API bool unit_set_control(CPU* c);
-REC_API bool unit_find_clip(CPU* c);
-REC_API bool unit_find_gait(CPU* c);
-REC_API bool unit_choose_move(CPU* c);
-REC_API bool unit_animate(CPU* c);
-REC_API bool unit_ask_moves(CPU* c);
-REC_API bool unit_hands_overhead(CPU* c);
-REC_API bool unit_set_holder(CPU* c);
-REC_API bool unit_grab(CPU* c);
-REC_API bool unit_take_harm(CPU* c);
-REC_API bool unit_dizzy_step(CPU* c);
-REC_API bool unit_hold_step(CPU* c);
-REC_API bool unit_life_step(CPU* c);
-REC_API bool unit_throw(CPU* c);
-REC_API bool unit_thrown_step(CPU* c);
-REC_API bool unit_mark_thrown(CPU* c);
-REC_API bool unit_struck(CPU* c);
-REC_API bool unit_strike(CPU* c);
-REC_API bool unit_die(CPU* c);
-REC_API bool unit_hit(CPU* c);
-REC_API bool unit_let_go_when_dizzy(CPU* c);
-REC_API bool unit_stand_idle(CPU* c);
-REC_API bool unit_look_about(CPU* c);
-REC_API bool unit_look_while_waiting(CPU* c);
-REC_API bool unit_sound_steps(CPU* c);
-REC_API bool unit_feel_ground(CPU* c);
-REC_API bool unit_place_load(CPU* c);
-REC_API bool unit_is_at_square(CPU* c);
-REC_API bool unit_round(CPU* c);
-REC_API bool unit_begin(CPU* c);
-REC_API bool unit_find_bones(CPU* c);
-REC_API bool unit_dying_step(CPU* c);
-REC_API bool unit_turn(CPU* c);
-REC_API bool unit_swollen_step(CPU* c);
-REC_API bool unit_type_from_disc(CPU* c);
-REC_API bool unit_set_team(CPU* c);
-REC_API bool unit_end_as_walker(CPU* c);
-REC_API bool unit_pain_step(CPU* c);
-REC_API bool unit_is_on_foot(CPU* c);
-REC_API bool unit_give_order(CPU* c);
-REC_API bool unit_take_order(CPU* c);
-REC_API bool unit_forget_as_walker(CPU* c);
-REC_API bool unit_new_picture(CPU* c);
-REC_API bool unit_idle_move(CPU* c);
-REC_API bool unit_hidden_from(CPU* c);
-REC_API bool unit_say(CPU* c);
-REC_API bool unit_tunnel_ahead(CPU* c);
-REC_API bool unit_nearest_stop(CPU* c);
-REC_API bool unit_next_stop(CPU* c);
-REC_API bool unit_come_back(CPU* c);
-REC_API bool unit_make_bare(CPU* c);
-REC_API bool unit_end(CPU* c);
-REC_API bool unit_kind(CPU* c);
-REC_API bool unit_sort(CPU* c);
-REC_API bool unit_leave(CPU* c);
-REC_API bool unit_forget(CPU* c);
-REC_API bool unit_end_common(CPU* c);
-REC_API bool unit_lift_crate(CPU* c);
-REC_API bool unit_put_down(CPU* c);
-REC_API bool unit_open_crate(CPU* c);
-REC_API bool unit_strike_in_turn(CPU* c);
-REC_API bool unit_hold_up(CPU* c);
-REC_API bool unit_hop(CPU* c);
-REC_API bool unit_begin_robbery(CPU* c);
-REC_API bool unit_rob(CPU* c);
-REC_API bool unit_robbery_step(CPU* c);
-REC_API bool unit_taunt(CPU* c);
-REC_API bool unit_boast(CPU* c);
-REC_API bool unit_boast_of_death(CPU* c);
-REC_API bool unit_take_powerup(CPU* c);
-REC_API bool unit_begin_powerup(CPU* c);
-REC_API bool unit_end_powerup(CPU* c);
-REC_API bool unit_arrive(CPU* c);
-REC_API bool unit_show_outcome(CPU* c);
-REC_API bool unit_burst(CPU* c);
-REC_API bool unit_fall_step(CPU* c);
-REC_API bool unit_pull(CPU* c);
-REC_API bool unit_any_stop(CPU* c);
-REC_API bool units_colour_tables(CPU* c);
-REC_API bool units_round(CPU* c);
-REC_API bool units_make_all(CPU* c);
-REC_API bool units_begin_lists(CPU* c);
-REC_API bool units_set_edges(CPU* c);
-REC_API bool units_place_for_buddy(CPU* c);
-REC_API bool units_place_for_animal(CPU* c);
-REC_API bool units_place_for_placed(CPU* c);
-REC_API bool units_buddy_is_gone(CPU* c);
-REC_API bool units_animal_is_gone(CPU* c);
-REC_API bool units_placed_is_gone(CPU* c);
-REC_API bool units_return_is_over(CPU* c);
-REC_API bool units_place_for_return(CPU* c);
-REC_API bool units_first(CPU* c);
-REC_API bool units_first_animal(CPU* c);
-REC_API bool units_first_placed(CPU* c);
-REC_API bool units_next(CPU* c);
-REC_API bool units_next_animal(CPU* c);
-REC_API bool units_next_placed(CPU* c);
-REC_API bool units_nearest_buddy(CPU* c);
-REC_API bool unit_types_make(CPU* c);
-REC_API bool unit_types_choose_models(CPU* c);
-REC_API bool unit_type_measure(CPU* c);
+REC_API u32 unit_carries(CPU* c);
+REC_API u32 unit_top_speed(CPU* c);
+REC_API void unit_footing_on_ground(CPU* c);
+REC_API void unit_footing_in_air(CPU* c);
+REC_API void unit_no_push(CPU* c);
+REC_API u32 unit_jump(CPU* c);
+REC_API u32 unit_warmth_kept(CPU* c);
+REC_API u32 unit_type_push(CPU* c);
+REC_API void unit_steer(CPU* c);
+REC_API void unit_sidestep(CPU* c);
+REC_API void unit_step(CPU* c);
+REC_API u32 unit_pick_target(CPU* c);
+REC_API u32 unit_best_target(CPU* c);
+REC_API u32 unit_take_target(CPU* c);
+REC_API u32 unit_face_target(CPU* c);
+REC_API void unit_aim(CPU* c);
+REC_API void unit_look_for_seat(CPU* c);
+REC_API void unit_get_in(CPU* c);
+REC_API void unit_get_out(CPU* c);
+REC_API void unit_equip(CPU* c);
+REC_API void unit_press_fire(CPU* c);
+REC_API void unit_set_control(CPU* c);
+REC_API u32 unit_find_clip(CPU* c);
+REC_API u32 unit_find_gait(CPU* c);
+REC_API void unit_choose_move(CPU* c);
+REC_API void unit_animate(CPU* c);
+REC_API void unit_ask_moves(CPU* c);
+REC_API void unit_hands_overhead(CPU* c);
+REC_API void unit_set_holder(CPU* c);
+REC_API void unit_grab(CPU* c);
+REC_API u32 unit_take_harm(CPU* c);
+REC_API void unit_dizzy_step(CPU* c);
+REC_API void unit_hold_step(CPU* c);
+REC_API void unit_life_step(CPU* c);
+REC_API void unit_throw(CPU* c);
+REC_API void unit_thrown_step(CPU* c);
+REC_API void unit_mark_thrown(CPU* c);
+REC_API void unit_struck(CPU* c);
+REC_API u32 unit_strike(CPU* c);
+REC_API void unit_die(CPU* c);
+REC_API void unit_hit(CPU* c);
+REC_API void unit_let_go_when_dizzy(CPU* c);
+REC_API void unit_stand_idle(CPU* c);
+REC_API void unit_look_about(CPU* c);
+REC_API void unit_look_while_waiting(CPU* c);
+REC_API void unit_sound_steps(CPU* c);
+REC_API void unit_feel_ground(CPU* c);
+REC_API void unit_place_load(CPU* c);
+REC_API u32 unit_is_at_square(CPU* c);
+REC_API void unit_round(CPU* c);
+REC_API u32 unit_begin(CPU* c);
+REC_API void unit_find_bones(CPU* c);
+REC_API void unit_dying_step(CPU* c);
+REC_API void unit_turn(CPU* c);
+REC_API void unit_swollen_step(CPU* c);
+REC_API void unit_type_from_disc(CPU* c);
+REC_API void unit_set_team(CPU* c);
+REC_API void unit_end_as_walker(CPU* c);
+REC_API void unit_pain_step(CPU* c);
+REC_API u32 unit_is_on_foot(CPU* c);
+REC_API u32 unit_give_order(CPU* c);
+REC_API u32 unit_take_order(CPU* c);
+REC_API void unit_forget_as_walker(CPU* c);
+REC_API void unit_new_picture(CPU* c);
+REC_API void unit_idle_move(CPU* c);
+REC_API u32 unit_hidden_from(CPU* c);
+REC_API u32 unit_say(CPU* c);
+REC_API void unit_tunnel_ahead(CPU* c);
+REC_API void unit_nearest_stop(CPU* c);
+REC_API void unit_next_stop(CPU* c);
+REC_API void unit_come_back(CPU* c);
+REC_API u32 unit_make_bare(CPU* c);
+REC_API void unit_end(CPU* c);
+REC_API u32 unit_kind(CPU* c);
+REC_API u32 unit_sort(CPU* c);
+REC_API void unit_leave(CPU* c);
+REC_API void unit_forget(CPU* c);
+REC_API void unit_end_common(CPU* c);
+REC_API u32 unit_lift_crate(CPU* c);
+REC_API u32 unit_put_down(CPU* c);
+REC_API u32 unit_open_crate(CPU* c);
+REC_API u32 unit_strike_in_turn(CPU* c);
+REC_API void unit_hold_up(CPU* c);
+REC_API u32 unit_hop(CPU* c);
+REC_API void unit_begin_robbery(CPU* c);
+REC_API void unit_rob(CPU* c);
+REC_API void unit_robbery_step(CPU* c);
+REC_API void unit_taunt(CPU* c);
+REC_API void unit_boast(CPU* c);
+REC_API void unit_boast_of_death(CPU* c);
+REC_API u32 unit_take_powerup(CPU* c);
+REC_API void unit_begin_powerup(CPU* c);
+REC_API void unit_end_powerup(CPU* c);
+REC_API u32 unit_arrive(CPU* c);
+REC_API void unit_show_outcome(CPU* c);
+REC_API void unit_burst(CPU* c);
+REC_API void unit_fall_step(CPU* c);
+REC_API void unit_pull(CPU* c);
+REC_API void unit_any_stop(CPU* c);
+REC_API u32 units_colour_tables(CPU* c);
+REC_API void units_round(CPU* c);
+REC_API void units_make_all(CPU* c);
+REC_API u32 units_begin_lists(CPU* c);
+REC_API void units_set_edges(CPU* c);
+REC_API u32 units_place_for_buddy(CPU* c);
+REC_API u32 units_place_for_animal(CPU* c);
+REC_API u32 units_place_for_placed(CPU* c);
+REC_API void units_buddy_is_gone(CPU* c);
+REC_API void units_animal_is_gone(CPU* c);
+REC_API void units_placed_is_gone(CPU* c);
+REC_API void units_return_is_over(CPU* c);
+REC_API u32 units_place_for_return(CPU* c);
+REC_API u32 units_first(CPU* c);
+REC_API u32 units_first_animal(CPU* c);
+REC_API u32 units_first_placed(CPU* c);
+REC_API u32 units_next(CPU* c);
+REC_API u32 units_next_animal(CPU* c);
+REC_API u32 units_next_placed(CPU* c);
+REC_API u32 units_nearest_buddy(CPU* c);
+REC_API void unit_types_make(CPU* c);
+REC_API void unit_types_choose_models(CPU* c);
+REC_API void unit_type_measure(CPU* c);
 
 // A place for each family that has no routine yet, so that two families never add theirs at the same line: put the
 // declarations under your family's two lines and keep the blank line after them.
@@ -1427,7 +1429,7 @@ REC_API void mode_turn_objects(CPU* c);
 REC_API void mode_endings(CPU* c);
 REC_API void mode_ending(CPU* c);
 REC_API void match_turn(CPU* c);                     // match_turn.cpp: what the rules run in
-REC_API void level_outlines_read(CPU* c);            // level_ways.cpp, and those up to level_tunnel_middle
+REC_API void level_outlines_read(CPU* c);            // level_ways.cpp, and those up to level_tunnel_nearest
 REC_API void level_rounds_read(CPU* c);
 REC_API void level_lands_read(CPU* c);
 REC_API u32 level_round_numbered(CPU* c);
@@ -1438,6 +1440,7 @@ REC_API u32 level_tunnel_at(CPU* c);
 REC_API u32 level_tunnel_between(CPU* c);
 REC_API void level_tunnel_mouth(CPU* c);
 REC_API void level_tunnel_middle(CPU* c);
+REC_API u32 level_tunnel_nearest(CPU* c);
 REC_API void level_common_read(CPU* c);              // level_start.cpp, and the next three
 REC_API void level_minds_read(CPU* c);
 REC_API void level_powerups_read(CPU* c);
@@ -1781,11 +1784,20 @@ static inline const PgxpFine* fine_at(u32 a, u32 v) {
     const PgxpFine* pg = g_fine_page[s >> 10];
     return pg && pg[s & 1023].gen && pg[s & 1023].value == v ? pg + (s & 1023) : nullptr;
 }
+// The note of a screen position, whatever is in the bits of its word that the console's GPU does not read: the routine that draws
+// a crate (ENG 8009B988) keeps there which sides of the picture a corner is beyond
+constexpr u32 FINE_SCREEN_BITS = 0x07FF07FF; // y, x
+static inline const PgxpFine* fine_screen_at(u32 a, u32 v) {
+    const u32 s = fine_slot(a);
+    if (s >= FINE_WORDS) return nullptr;
+    const PgxpFine* pg = g_fine_page[s >> 10];
+    return pg && pg[s & 1023].gen && !((pg[s & 1023].value ^ v) & FINE_SCREEN_BITS) ? pg + (s & 1023) : nullptr;
+}
 // the value v, which came from the address src, was stored at a
 static inline void fine_copy(u32 a, u32 src, u32 v) {
     const u32 d = fine_slot(a);
     if (d >= FINE_WORDS) return;
-    if (const PgxpFine* f = fine_at(src, v)) { fine_put(d, *f); return; }
+    if (const PgxpFine* f = fine_screen_at(src, v)) { fine_put(d, *f); return; }
     if (PgxpFine* pg = g_fine_page[d >> 10]) pg[d & 1023].gen = 0;
 }
 REC_API void rt_hook_frustum_planes(CPU* c); // after ENG 800AAA14 (the recompiler's return hooks): widescreen side planes
@@ -1810,8 +1822,6 @@ constexpr u32 VIEW_BLOCK_WORDS = 8;
 const u32 VIEW_BLOCKS = PORT_RAM + 0x40000, VIEW_BLOCKS_OF_ALL = VIEW_BLOCKS + VIEW_BLOCK_WORDS * 4, MAP_SECT_BIG = PORT_RAM + 0x41000;
 REC_API void map_size_level(u32 terrain_file);
 REC_API void map_size_reset();
-REC_API void map_ray_reset();
-REC_API bool map_ray_seen(u32 sector);
 namespace view_blocks {
 REC_API u32 words();               // how many this map takes
 REC_API u32 rows_from(u32 z);      // how many rows of blocks the word has that begins at this z
@@ -1855,8 +1865,6 @@ REC_API bool six_hill();
 REC_API void six_more_land(CPU* c);
 REC_API void six_objects(u32 names, u32 models);
 u32 six_added_scenery(u32 number);
-REC_API void six_record(CPU* c);
-REC_API void six_records_end(CPU* c);
 REC_API void six_ground();
 REC_API void six_house(CPU* c);
 REC_API void six_bases(CPU* c);
@@ -1876,7 +1884,7 @@ REC_API u32 six_options(u32 player);
 REC_API void six_options_init();
 REC_API void six_camera_all(u32 mode);
 REC_API void six_motors_off();
-// the most buddies a team can have in this battle, 4 as in the game to 6 (six.cpp)
+// the most buddies a team can have in this battle, 4 as in the game to 12 (tbmap.h, MOST_MEMBERS; six.cpp)
 REC_API extern s32 g_team_max;
 REC_API void team_max_battle(u32 begins);
 inline bool team_has_room(u32 members) { return members < (u32)g_team_max; }
@@ -2045,7 +2053,9 @@ REC_API void hd_src_objects_end(CPU* c); // of some kinds
 REC_API void hd_src_part();
 REC_API void hd_src_part_end(CPU* c);
 REC_API void hd_src_mesh(CPU* c);
-REC_API void hd_src_rim();            // the rim's routine begins: the view's camera is set
+REC_API void hd_src_view_opens();     // the packet that gives a view its part of the screen comes next
+REC_API void hd_src_ground();         // the ground's routine begins: the view's camera is set
+REC_API void hd_src_ground_end(CPU* c);
 REC_API void hd_src_sky();            // the game's sky of shaded cells begins
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
@@ -2056,6 +2066,8 @@ REC_API void hd_fx_item(u32 object);
 REC_API void hd_fx_item_end();
 REC_API void hd_fx_sprite(CPU* c);
 REC_API void hd_fx_sprite_end(CPU* c);
+REC_API void hd_fx_shade(CPU* c);
+REC_API void hd_fx_shade_end(CPU* c);
 REC_API void hd_fx_ring(CPU* c);
 REC_API void hd_fx_ring_end(CPU* c);
 REC_API void hd_fx_sight(CPU* c);

@@ -45,6 +45,11 @@ const u64 MAX_LEVEL_PIXELS = 4ull * PNG_MAX_SIDE * PNG_MAX_SIDE;
 const size_t MAX_HD_FILES = 256;
 const u32 MAX_HD_BYTES = 8u << 20;
 
+// How many Buddies a team of a battle can have at most, once for the game, the rooms, the levels and the launcher: the battle
+// or its level picks a number from the first, which is the game's own, to the second (six.cpp, g_team_max)
+inline constexpr int FEWEST_MEMBERS = 4, MOST_MEMBERS = 12;
+inline constexpr bool members_allowed(int most) { return most >= FEWEST_MEMBERS && most <= MOST_MEMBERS; }
+
 enum Mode : u32 { DEATHMATCH = 1, BOMBBALL = 2, DOMINATION = 4, CAPTURE = 8 };
 
 // The types of battle, once for the game, the rooms, the levels and the launcher, in BATTLE SELECT's order: a room and the
@@ -121,7 +126,7 @@ struct Map {
     std::vector<int> hidden;
     bool fixed_starts = false; // format 2: "starts": "fixed": team n starts at the level's base n (PLD block 0) in every
                                // battle; false: the bases are drawn as on the game's maps
-    int team_max = 0;          // format 2: "buddies": the most a team can have, 4 to 6 (six.cpp g_team_max); 0 not said: 4
+    int team_max = 0;          // format 2: "buddies": the most a team can have (FEWEST_MEMBERS to MOST_MEMBERS); 0 not said
     std::vector<std::pair<u32, std::vector<u8>>> rules;          // format 2: rules/<type>.bin, a mission script per Mode
     std::vector<std::pair<std::string, std::vector<u8>>> units;  // format 2: units/ST*.BIN, unit stats by file name
     std::vector<u32> loading;  // format 2: loading.png's pixels (RGBA8), loading_w x loading_h; empty none

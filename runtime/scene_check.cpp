@@ -2,23 +2,21 @@
 //
 // TB_SCENE_CHECK=FILE: with the HD look on, each view's squares and things are compared as its drawing ends. When the game
 // quits the file tells how many both have, how many only the game has (missing) and how many only the scene has (extra),
-// the first ones of each kind, and how long a scene takes. The parts of the models are compared one by one
-// (scene_check_parts.h). Nothing of it changes the game's memory or what is drawn.
+// and the first ones of each kind. Nothing of it changes the game's memory or what is drawn.
 #include "scene_check.h"
+#include "scene_check_parts.h"
 #include "ground.h"
 #include "rec.h"
 #include "region.h"
 #include "scene.h"
+#include "scene_buddies.h"
 #include "scene_check_packets.h"
-#include "scene_check_parts.h"
 #include "scene_crates.h"
 #include "scene_pose.h"
-#include "scene_scenery.h"
 #include "scene_shots.h"
 #include "teams.h"
 #include "view_frame.h"
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <map>
@@ -40,23 +38,6 @@ u32 next_packet() {
     return mem_read32(mem_read32(PACKET_BUFFER)) & RAM_MASK;
 }
 
-// ---------------------------------------------------------------- what the game says of who is invisible
-// Its own routine, which only reads. The time it takes is given back, and no event of the console's can come up in it.
-bool is_invisible_to(u32 one, u32 who) {
-    const u32 ROUTINE_INVISIBLE_TO = ra(0x8007848Cu);
-    const CPU registers = g_cpu;
-    const u64 cycles = g_cycles, next_event = g_next_event;
-    g_next_event = ~0ull;
-    g_cpu.r[4] = one;
-    g_cpu.r[5] = who;
-    rt_call(&g_cpu, ROUTINE_INVISIBLE_TO);
-    const bool invisible = g_cpu.r[2] != 0;
-    g_cpu = registers;
-    g_cycles = cycles;
-    g_next_event = next_event;
-    return invisible;
-}
-
 // ---------------------------------------------------------------- the view being drawn
 struct SquareDrawn { bool is_folded, has_other_fold; };
 struct ThingDrawn { u32 kind; bool has_mesh; };
@@ -67,11 +48,11 @@ struct View {
     std::map<u32, ThingDrawn> things;        // by address
     u32 thing = 0, first_packet = 0;         // the one being written, 0 none, and where its packets begin
     bool has_mesh = false;
+    std::vector<PartDrawn> parts;            // of it, if it is a Buddy
     std::vector<scene::PlacedMesh> meshes;   // what the port draws of it, asked for before the game does
 };
 View s_view;
 bool s_in_view;
-scene::PartsCheck s_parts;
 
 // The list of its sector it is in tells its kind; to ask the thing itself would run a routine of the game's
 u32 kind_now() {
@@ -91,25 +72,29 @@ std::vector<scene::PlacedMesh> meshes_of(u32 kind, u32 one) {
 }
 
 void compare_faces();
+void compare_buddy();
 
 void thing_ends() {
-    if (s_view.thing) compare_faces();
-    if (s_view.thing && next_packet() != s_view.first_packet) s_view.things[s_view.thing] = {kind_now(), s_view.has_mesh};
+    if (!s_view.thing) return;
+    compare_faces();
+    compare_buddy();
+    if (next_packet() != s_view.first_packet) s_view.things[s_view.thing] = {kind_now(), s_view.has_mesh};
     s_view.thing = 0;
 }
 
 // ---------------------------------------------------------------- the counts
-enum Outcome { BOTH, MISSING, EXTRA_BEYOND, EXTRA_IN_PICTURE, DIFFERENT, OUTCOMES };
 constexpr const char* OUTCOME_NAMES[OUTCOMES] = {"both", "missing", "extra beyond the picture", "extra in the picture", "different"};
 struct Count { u64 times[OUTCOMES] = {}; };
 std::map<std::string, Count> s_counts;       // by what it is
 std::vector<std::string> s_first_ones;
 std::map<std::string, u32> s_examples;       // how many of those of each kind and outcome
 u64 s_scenes;
-double s_all_time, s_longest_time;           // in thousandths of a second
 double s_furthest_part;                      // of all parts of units, how far ours was from the game's, in its units
+constexpr u32 AXES = 3, MOVE = 3;
 
-void count(const std::string& what, Outcome outcome, const std::string& example) {
+} // namespace
+
+void scene_check_count(const std::string& what, Outcome outcome, const std::string& example) {
     constexpr u32 MOST_EXAMPLES = 12;
     s_counts[what].times[outcome]++;
     if (outcome == BOTH || s_examples[what + OUTCOME_NAMES[outcome]]++ >= MOST_EXAMPLES) return;
@@ -117,6 +102,27 @@ void count(const std::string& what, Outcome outcome, const std::string& example)
     snprintf(when, sizeof when, "frame %llu, view %llu: ", (unsigned long long)g_dbg_frames, (unsigned long long)s_scenes);
     s_first_ones.push_back(when + what + " " + OUTCOME_NAMES[outcome] + ", " + example);
 }
+
+// How far apart two places put the corner of a part that they put furthest from each other
+double scene_check_apart(const scene::Place& one, const scene::Place& other, u32 its_part) {
+    constexpr u32 CORNERS = 8;
+    double most = 0;
+    for (u32 corner = 0; corner < CORNERS; corner++) {
+        double squares = 0;
+        for (u32 row = 0; row < AXES; row++) {
+            double between = one.m[row][MOVE] - other.m[row][MOVE];
+            for (u32 k = 0; k < AXES; k++) {
+                const s16 along = corner >> k & 1 ? mesh_part::high_corner(its_part, k) : mesh_part::low_corner(its_part, k);
+                between += (one.m[row][k] - other.m[row][k]) * along;
+            }
+            squares += between * between;
+        }
+        most = std::max(most, std::sqrt(squares));
+    }
+    return most;
+}
+
+namespace {
 
 std::string kind_name(u32 kind) {
     static const std::map<u32, std::string> names = {{KIND_UNIT, "unit"}, {KIND_CRATE, "crate"}, {KIND_TOY, "toy"},
@@ -170,7 +176,7 @@ void compare_faces() {
     const std::string what = "face of a " + kind_name(kind);
     const FacesCompared faces = compare_packets(s_view.first_packet, next_packet(), s_view.meshes, s_view.scene.camera);
     s_counts[what].times[BOTH] += faces.alike;
-    for (const std::string& face : faces.missing) count(what, MISSING, face + " of " + of_thing(s_view.thing).text);
+    for (const std::string& face : faces.missing) scene_check_count(what, MISSING, face + " of " + of_thing(s_view.thing).text);
 }
 
 Places of_square(u32 number) {
@@ -194,8 +200,6 @@ Places of_thing(u32 one) {
 }
 
 // ---------------------------------------------------------------- where the parts of a unit are
-constexpr u32 AXES = 3, MOVE = 3;
-
 // What the game's geometry unit turns and moves the corners of a mesh by now: from their own axes to the camera's
 scene::Place place_in_geometry_unit() {
     constexpr double ONE = 4096;
@@ -208,25 +212,6 @@ scene::Place place_in_geometry_unit() {
     return place;
 }
 
-// How far apart two places put the corner of a part that they put furthest from each other
-double furthest_apart(const scene::Place& one, const scene::Place& other, u32 its_part) {
-    constexpr u32 CORNERS = 8;
-    double most = 0;
-    for (u32 corner = 0; corner < CORNERS; corner++) {
-        double squares = 0;
-        for (u32 row = 0; row < AXES; row++) {
-            double between = one.m[row][MOVE] - other.m[row][MOVE];
-            for (u32 k = 0; k < AXES; k++) {
-                const s16 along = corner >> k & 1 ? mesh_part::high_corner(its_part, k) : mesh_part::low_corner(its_part, k);
-                between += (one.m[row][k] - other.m[row][k]) * along;
-            }
-            squares += between * between;
-        }
-        most = std::max(most, std::sqrt(squares));
-    }
-    return most;
-}
-
 // Which of the unit's own parts has these polygons, NOT_OWN: what it holds or wears is of another model
 constexpr s32 NOT_OWN = -1;
 s32 own_part(u32 its_mesh, u32 polygons) {
@@ -236,17 +221,21 @@ s32 own_part(u32 its_mesh, u32 polygons) {
 }
 
 void compare_part(u32 one, u32 polygons) {
-    constexpr double ROUNDING = 4;           // the game rounds after each of the matrices it goes through, five for a hand
     const u32 its_mesh = model::mesh(figure::model(unit::skeleton(one)));
     const s32 part = own_part(its_mesh, polygons);
     if (part == NOT_OWN) return;
-    const scene::Place ours = combined(scene::place_at(view_ours::WORLD_TO_PICTURE), scene::UnitPose(one).of_own((u32)part));
-    const double apart = furthest_apart(ours, place_in_geometry_unit(), mesh::parts(its_mesh) + (u32)part * mesh_part::SIZE);
+    const scene::Place ours = scene::place_of_bone(view_ours::WORLD_TO_PICTURE) * scene::UnitPose(one).of_own((u32)part);
+    const double apart = scene_check_apart(ours, place_in_geometry_unit(), mesh::parts(its_mesh) + (u32)part * mesh_part::SIZE);
     s_furthest_part = std::max(s_furthest_part, apart);
     char text[128];
     snprintf(text, sizeof text, "%08X, part %d: %.1f apart", one, part, apart);
     const std::string what = "place of a part of a unit of type " + std::to_string(unit_type::number(unit::type(one)));
-    count(what, apart <= ROUNDING ? BOTH : DIFFERENT, text);
+    scene_check_count(what, apart <= PART_ROUNDING ? BOTH : DIFFERENT, text);
+}
+
+void compare_buddy() {
+    if (!s_view.parts.empty()) s_furthest_part = std::max(s_furthest_part, scene_check_buddy(s_view.thing, s_view.parts));
+    s_view.parts.clear();
 }
 
 void compare_squares() {
@@ -255,14 +244,14 @@ void compare_squares() {
         const auto drawn = left.find(square.number);
         if (drawn == left.end()) {
             const Places places = of_square(square.number);
-            count("square", places.extra(), places.text);
+            scene_check_count("square", places.extra(), places.text);
             continue;
         }
         const bool is_alike = drawn->second.is_folded == square.is_folded && drawn->second.has_other_fold == square.has_other_fold;
-        count("square", is_alike ? BOTH : DIFFERENT, of_square(square.number).text);
+        scene_check_count("square", is_alike ? BOTH : DIFFERENT, of_square(square.number).text);
         left.erase(drawn);
     }
-    for (const auto& [number, square] : left) count("square", MISSING, of_square(number).text);
+    for (const auto& [number, square] : left) scene_check_count("square", MISSING, of_square(number).text);
 }
 
 void compare_things() {
@@ -275,56 +264,24 @@ void compare_things() {
         const auto drawn = left.find(one.at);
         if (drawn == left.end()) {
             const Places places = of_thing(one.at);
-            count(what, places.extra(), places.text);
+            scene_check_count(what, places.extra(), places.text);
             continue;
         }
         const bool is_alike = !can_hide || drawn->second.has_mesh != one.is_only_shadow;
-        count(what, is_alike ? BOTH : DIFFERENT, of_thing(one.at).text);
+        scene_check_count(what, is_alike ? BOTH : DIFFERENT, of_thing(one.at).text);
         left.erase(drawn);
     }
-    for (const auto& [one, drawn] : left) count(kind_name(drawn.kind), MISSING, of_thing(one).text);
-}
-
-// What is special about a thing of the scenery, so that the counts tell whether each such case has been seen
-std::string scenery_case(u32 one) {
-    const u32 flags = scenery::flags(one);
-    const struct { bool is; const char* name; } cases[] = {
-        {(flags & scenery::HANGAR) && scenery::door_open(one), "a hangar's open door"},
-        {(flags & scenery::HANGAR) && scenery::shutter_open(one), "a hangar's open shutter"},
-        {(flags & scenery::HANGAR) != 0, "a hangar"},
-        {thing::flash(one) != 0, "flashing"},
-        {scenery::bend(one, 0) || scenery::bend(one, 1), "bent"},
-        {(flags & scenery::WRECKED) != 0, "wrecked"},
-        {(flags & scenery::BASE_SIGN) != 0, "a base's sign"},
-        {(flags & scenery::BASE) != 0, "a base"},
-        {(flags & (scenery::SHOWS_COLOUR | scenery::GRAVESTONE)) != 0, "in a team's colour"}};
-    for (const auto& each : cases)
-        if (each.is) return std::string(", ") + each.name;
-    return "";
-}
-
-void compare_parts() {
-    s_parts.compare([](scene::PartFound found, u32 one, const std::string& text) {
-        const Outcome outcome = found == scene::PartFound::SAME ? BOTH : found == scene::PartFound::DIFFERENT ? DIFFERENT
-                              : found == scene::PartFound::NOT_OURS ? MISSING : of_thing(one).extra();
-        count("part of the scenery" + scenery_case(one), outcome, text);
-    });
+    for (const auto& [one, drawn] : left) scene_check_count(kind_name(drawn.kind), MISSING, of_thing(one).text);
 }
 
 } // namespace
 
 // ---------------------------------------------------------------- while the game draws
-void scene_check_view_begins(u32 part_of_screen, u32 view) {
+void scene_check_view_begins(const scene::Scene& scene) {
     if (!is_on()) return;
-    using Clock = std::chrono::steady_clock;
-    const Clock::time_point start = Clock::now();
     s_view = View();
-    s_view.scene = scene::of_view(part_of_screen, view, is_invisible_to);
-    const double time = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-    s_all_time += time;
-    s_longest_time = std::max(s_longest_time, time);
+    s_view.scene = scene;
     s_scenes++;
-    s_parts.view_begins(scene::scenery_of(s_view.scene));
     s_in_view = true;
 }
 
@@ -333,7 +290,6 @@ void scene_check_view_ends() {
     thing_ends();
     compare_squares();
     compare_things();
-    compare_parts();
     s_in_view = false;
 }
 
@@ -350,12 +306,12 @@ void scene_check_object(u32 object) {
     s_view.meshes = object ? meshes_of(kind_now(), object) : std::vector<scene::PlacedMesh>();
 }
 
-void scene_check_mesh(CPU* c) {
+void scene_check_mesh(u32 polygons) {
     if (!s_in_view) return;
     s_view.has_mesh = true;
-    if (!s_view.thing) return;
-    s_parts.part_is_drawn(c, s_view.thing);
-    if (kind_now() == KIND_UNIT) compare_part(s_view.thing, c->r[4]);
+    if (!s_view.thing || kind_now() != KIND_UNIT) return;
+    if (scene::is_buddy(s_view.thing)) s_view.parts.push_back({polygons, place_in_geometry_unit()});
+    else compare_part(s_view.thing, polygons);
 }
 
 // ---------------------------------------------------------------- the report
@@ -366,9 +322,7 @@ void scene_check_report() {
         plog("scene check: can't write %s\n", report_path());
         return;
     }
-    fprintf(file, "map %u, %u views, %llu scenes, %.3f ms each, the longest %.3f ms\n", setup::map(MATCH_SETUP), setup::views(MATCH_SETUP),
-            (unsigned long long)s_scenes, s_scenes ? s_all_time / (double)s_scenes : 0, s_longest_time);
-    fprintf(file, "the same parts are at most %.2f of the game's units apart\n", s_parts.most_apart());
+    fprintf(file, "map %u, %u views, %llu scenes\n", setup::map(MATCH_SETUP), setup::views(MATCH_SETUP), (unsigned long long)s_scenes);
     fprintf(file, "parts of units: at most %.1f from where the game drew them\n", s_furthest_part);
     for (const auto& [what, counted] : s_counts) {
         fprintf(file, "%s:", what.c_str());

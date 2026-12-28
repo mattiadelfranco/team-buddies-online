@@ -25,7 +25,7 @@
 // With 5 or 6 players online: their pads are in a second multitap in port 2 (sio.cpp), pad slots 4 and 5.
 // The menus before the match know four players; six_humans makes the match one of all the session's players,
 // a team each.
-// A battle's most buddies a team (g_team_max): 4 in the game, up to 6 here, the places a team has for its members. The
+// A battle's most buddies a team (g_team_max): 4 in the game, up to 12 here (tbmap.h, MOST_MEMBERS), the places a team has for its members. The
 // battle's own choice (battle_pick: the launcher's), else the custom level's ("buddies"), else 4. There are places for the
 // units of any number of teams (rec.h, TEAM_UNITS).
 //
@@ -53,7 +53,8 @@
 static const bool s_env = [] { const char* e = getenv("TB_SIX"); return e && *e == '1'; }();
 bool g_six = s_env;
 int g_six_pick[2] = {-1, -1};
-s32 g_team_max = 4;
+s32 g_team_max = tbmap::FEWEST_MEMBERS;
+static_assert(team::UNIT_PLACES == tbmap::MOST_MEMBERS, "a team has a place for each member it can have");
 s32 g_battle_more = 0;
 extern u64 g_dbg_frames;
 
@@ -72,6 +73,9 @@ const u32 HEIGHTS = ra(0x800BB3E4u);   // the ground's vertices: 65 x 65, 8 byte
 const u32 UNITS = ra(0x8010C230u);   // the list of units (buddies and ghosts): u32 +4 in use
 int s_team_max = 0, s_team_max_map = -1;   // battle_pick: 0 none
 const u32 GHOSTS = ra(0x8004AA6Cu);  // the battle's GHOSTS (a Death Match's lives, 0 = OFF), as BATTLE SELECT's START set it
+// The step in which the tests' TB_SIX_BUDDIES and TB_SIX_KILL last did something: with the battle's memory, for the battle can
+// go back to an earlier step
+const u32 LAST_CRATE_STEP = PORT_RAM + 0xEE000, LAST_KILL_STEP = LAST_CRATE_STEP + 4;
 const u32 ZONES = 0x8000C400u, ZONES_SIZE = 0x800, CRATES = 0x8000CC00u, CRATES_ROW = 40, MAX_ZONES = 16;
 const int PAD_OF[6] = {0, 4, 1, 2, 3, 5};   // test harness: player -> pad slot (players 1 and 2 keep the real pads)
 int s_session;   // the players of the online session (5 or 6), 0 without one
@@ -277,7 +281,6 @@ u32 base_list(u32 low) { const u32 s = mem_read32(SECTIONS) + low; return s + me
 
 int s_zones, s_own_zones, s_like;   // the added drop zones of this level, the level's own, the one the added ones work as
 int s_houses, s_own_objects, s_home_of[8];   // the added houses of this level, the level's own objects, a base's house
-u32 s_resume;
 s16 s_h0[65 * 65];   // map variant: the level's heights before the variant's (six_ground keeps the objects' height above
 bool s_h0_ok;        // the ground) and the map's own houses and flag poles that move: their object and where they were
 struct Moved { int i; s16 x, z; } s_moved[8];
@@ -367,12 +370,14 @@ void six_offline(int teams) {
 
 int six_mixed_teams() { return s_mixed; }
 
-// online_menu.cpp, from the menus: the launcher's battle on BATTLE SELECT's map `map` has at most `most` buddies a team, 4 to
-// 6 (0: the map's own), and the extended limits or not. Both count while that map is picked: battle_menu, every frame of the menus (-1: not in BATTLE
+// online_menu.cpp, from the menus: the launcher's battle on BATTLE SELECT's map `map` has at most `most` buddies a team
+// (0: the map's own), and the extended limits or not: more than six a team need them, for what so many build and carry. Both count while that map is picked: battle_menu, every frame of the menus (-1: not in BATTLE
 // SELECT but on the main menu, the way to a story mission). Online every machine does both on the same frame.
 void battle_pick(int map, int most, bool more) {
-    s_team_max = most >= 4 && most <= 6 ? most : 0;
+    s_team_max = tbmap::members_allowed(most) ? most : 0;
     s_team_max_map = map;
+    constexpr int MOST_WITHOUT_MORE = 6;
+    more |= s_team_max > MOST_WITHOUT_MORE;
     if (more && !g_battle_more) plog("six: the next battle has the extended limits\n");
     g_battle_more = more;
 }
@@ -385,8 +390,8 @@ void battle_menu(int map) {
 void team_max_battle(u32 begins) {
     if (!begins) return;
     const int own = pack_team_max();
-    g_team_max = s_team_max ? s_team_max : own ? own : 4;
-    if (g_team_max != 4) plog("six: at most %d buddies a team in this battle\n", (int)g_team_max);
+    g_team_max = s_team_max ? s_team_max : own ? own : tbmap::FEWEST_MEMBERS;
+    if (g_team_max != tbmap::FEWEST_MEMBERS) plog("six: at most %d buddies a team in this battle\n", (int)g_team_max);
 }
 
 // Online, from the menus, on every machine in the same frame: the battle they leave for has this many teams, players and
@@ -671,7 +676,7 @@ void six_more_land(CPU* c) {
 // records follow. A map has a house and a flag pole for each of its own bases: an added base
 // gets copies of them at its own place, after the level's own objects.
 void six_objects(u32 names, u32 models) {
-    s_houses = 0; s_resume = 0;
+    s_houses = 0;
     s_own_objects = (int)mem_read16(OBJECT_COUNT);
     for (int& k : s_home_of) k = -1;
     const u32 recs = names + models * 32;
@@ -726,12 +731,10 @@ void six_objects(u32 names, u32 models) {
     s_houses = n;
     mem_write16(OBJECT_COUNT, (u16)(s_own_objects + n * 2));
 }
-// ENG 800A5CB8 and 800A5DF4, the loop over the records (s2; s3 = its index): the added ones, then on in the level's data
-u32 six_added_scenery(u32 number) {   // where the record of the level's piece of scenery `number` is, 0: in its file
+// Where the record of the level's piece of scenery `number` is, 0: in its file (ground_load.cpp)
+u32 six_added_scenery(u32 number) {
     return s_houses && (int)number >= s_own_objects ? RECORDS + (number - (u32)s_own_objects) * 20 : 0;
 }
-void six_record(CPU* c) { if (s_houses && (int)c->r[19] == s_own_objects) { s_resume = c->r[18]; c->r[18] = RECORDS; } }
-void six_records_end(CPU* c) { if (s_resume) { c->r[18] = s_resume; s_resume = 0; } }
 // Four Fords: an added house stands on ground made flat under it (5 x 5 vertices, 2048 wide), at the height most of
 // them have (a tie: the middle's)
 void house_flat(int x, int z) {
@@ -1221,15 +1224,15 @@ bool placed_units_full(u32 type) {
     return true;
 }
 
-// test harness, TB_SIX_BUDDIES=n: every n steps the next team's leader opens a crate with a buddy in it
+// test harness, TB_SIX_BUDDIES=n: every n steps the next team's steered or first member opens a crate with a buddy in it
 const u32 s_buddies = [] { const char* e = getenv("TB_SIX_BUDDIES"); return e ? (u32)atoi(e) : 0u; }();
 static void buddies(CPU* c) {
-    static u32 was;
     const u32 now = mem_read32(ra(0x800BDF98u)), items = mem_read32(ra(0x800BC328u)), item = mem_read32(ra(0x800BC32Cu));   // steps
-    if (now == was || now % s_buddies) return;
-    was = now;
+    if (now == mem_read32(LAST_CRATE_STEP) || now % s_buddies) return;
+    mem_write32(LAST_CRATE_STEP, now);
     const u32 t = now / s_buddies % (u32)teams(), a_team = team_at(t);
-    const u32 who = team::steered(a_team);
+    const u32 first = game_list::first(team::members.at(a_team));
+    const u32 who = team::steered(a_team) ? team::steered(a_team) : first == game_list::END ? 0 : team::units(a_team, first);
     u32 k = 0;
     while (k < items && mem_read32(item + k * 24 + 4) != 3) k++;
     RecFn open = rec_lookup(ra(0x800704B4u));
@@ -1239,19 +1242,18 @@ static void buddies(CPU* c) {
     c->r[29] -= 64;
     open(c);
     *c = keep;
-    char s[64];
+    char s[96];
     int n = 0;
-    for (int i = 0; i < teams() && n < 50; i++) n += snprintf(s + n, sizeof s - n, " %u%s", team::alive(team_at(i)), team::lost(team_at(i)) ? "g" : "");
+    for (int i = 0; i < teams() && n < 80; i++) n += snprintf(s + n, sizeof s - n, " %u%s", team::alive(team_at(i)), team::lost(team_at(i)) ? "g" : "");
     plog("six: crate for team %u: units %u, teams%s\n", t, mem_read32(UNITS + 4), s);
 }
 
 // test harness, TB_SIX_KILL=n: every n steps a unit of the next team of the first three dies (and what else there is of it)
 const u32 s_kill = [] { const char* e = getenv("TB_SIX_KILL"); return e ? (u32)atoi(e) : 0u; }();
 static void kill() {
-    static u32 was;
     const u32 now = mem_read32(MATCH_STEP);
-    if (now == was || now % s_kill) return;
-    was = now;
+    if (now == mem_read32(LAST_KILL_STEP) || now % s_kill) return;
+    mem_write32(LAST_KILL_STEP, now);
     const u32 t = now / s_kill % 3u, a_team = team_at(t), n = team::alive(a_team);
     if (!n || team::lost(a_team)) return;
     const u32 u = team::units(a_team, now / s_kill / 3u % n);
