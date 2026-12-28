@@ -359,15 +359,42 @@ inline constexpr u32 OFF_SCREEN = 0x1;            // nothing of it is on the scr
 namespace camera {
 inline constexpr u32 POSITION = 0;                // where its eye is
 inline constexpr Fields<s16> angles{8, 3};
-inline constexpr Field<u32> word_8{8}, word_12{12}, word_20{20}, word_36{36};   // cleared when it is sent to look at a place
-inline constexpr Field<u32> angle{60};              // which of the VIEWS it is seen from, one after the other as its player asks
+inline constexpr Fields<u32> angles_by_words{8, 2};   // the same, two at once, and two bytes nobody reads
+inline constexpr Field<s32> back{16};             // how far behind the place it looks at it is,
+inline constexpr Field<s32> turn{20};             // on which side of that,
+inline constexpr Field<s32> tilt{24};
+inline constexpr Field<s32> up{28};               // and how high over it, up is negative
+inline constexpr Field<s32> back_wanted{32};      // and what these four go to, a part of the way in each step
+inline constexpr Field<u32> turn_wanted{36};
+inline constexpr Field<s32> tilt_wanted{40};
+inline constexpr Field<s32> up_wanted{44};
+inline constexpr Field<u32> zero_48{48};
+inline constexpr Field<s32> speed{52};            // which part of the way, 4096 is all of it
+inline constexpr Field<s32> turn_speed{56};
+inline constexpr Field<u32> angle{60};            // which of the VIEWS it is seen from, one after the other as its player asks
 inline constexpr u32 VIEWS = 8;
-inline constexpr Field<u32> mode{92};              // how far from its unit it stays, and how high;
-inline constexpr u32 STAYS_AS_IT_IS = 8;          // in this one its unit has no say in it
-inline constexpr u32 LOOKS_AT_PLACE = 7;          // and in this one it looks at `place`
-inline constexpr Field<u32> place{112};           // -> a position
+inline constexpr u32 FOCUS = 64;                  // the place it looks at, a position
+inline constexpr u32 LAST_POSITION = 72;          // where it was a step before,
+inline constexpr u32 LAST_ANGLES = 80;            // and its angles
+inline constexpr Field<u32> mode{92};             // how far from its unit it stays, and how high, one of these:
+enum Mode : u32 {
+    FROM_AFAR = 0,                                // from the side its player chose, as in FROM_ABOVE
+    FROM_BEHIND = 1,
+    FLOWN = 2,                                    // with a pad
+    STANDS_STILL = 3,
+    FROM_ABOVE = 4,
+    AT_THE_GROUND = 5,                            // it looks at the ground under its unit
+    FROM_ABOVE_WITHOUT_AIM = 6,
+    LOOKS_AT_PLACE = 7,                           // its unit has no say in it, it looks at `place`
+    LOOKS_AT_FACE = 8,                            // from in front of its unit, which greets, is glad or is sad
+    FROM_FAR_ABOVE = 9
+};
+inline constexpr Field<u32> last_mode{96};
 inline constexpr Field<u32> flags{100};
-inline constexpr u32 LOOKS_ABOUT = 0x2;            // it is turned away from its unit by its player
+inline constexpr u32 GOES_AT_ONCE = 0x1;          // in its next step it does not glide
+inline constexpr u32 LOOKS_ABOUT = 0x2;           // it is turned away from its unit by its player,
+inline constexpr Field<s16> about_x{104}, about_z{108};   // to a place so far from it
+inline constexpr Field<u32> place{112};           // -> a position
 inline constexpr Field<u16> shaking_steps{116};   // for how many steps the picture shakes,
 inline constexpr Field<u16> shaking{118};         // and how much
 }

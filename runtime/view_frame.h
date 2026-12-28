@@ -14,6 +14,10 @@ constexpr u32 SIDES_OF_VIEW = 0x1F8003C4u;        // left, right, top and bottom
 enum Side : u32 { LEFT, RIGHT, TOP, BOTTOM, SIDES_THAT_COUNT, BEHIND = SIDES_THAT_COUNT, AHEAD };
 constexpr s32 ONE = 4096;                         // 1, in a matrix or a direction
 
+// The part of the map that is played on, s16 each
+const u32 LEAST_X = ra(0x800BE008u), LEAST_Z = ra(0x800BE010u), END_X = ra(0x800BE01Cu), END_Z = ra(0x800BE024u);
+
+void find_matrices(CPU* c, u32 the_camera);       // how to turn and move the world for a camera
 // The sides of the view that a ball is wholly outside of, a bit for each Side; its middle is as WORLD_TO_CAMERA gives it
 u32 sides_outside(const shots::Vector& middle, s32 radius);
 
