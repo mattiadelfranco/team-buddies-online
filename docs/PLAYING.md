@@ -189,11 +189,14 @@ it; *Leave* ends the session.
 
 ### Waiting room
 
-A room opened with F9 or the command line has its waiting room in the game, on the main menu. It shows the room
-code, each player's ping and who is ready, and the progress while the host's memory cards are sent. The host is
+A room opened with F9 or the command line has its waiting room in the game's window. It shows the room
+code, each player's name, ping and who is ready, and the progress while the host's memory cards are sent. The host is
 player 1; the others become players 2-6 in the order they join. When everyone is ready the host presses the start
 button shown on screen; the screen says *STARTING* for a moment while every PC gets ready. The leave button shown
 on screen leaves the waiting room.
+
+The same window says why a session ended, and, when the game was opened without the launcher, that battles are
+chosen in the launcher.
 
 Quick chat: L1 says GG, R1 WAIT, L2 GO and R2 THANKS in the waiting room;
 Shift+F1 to F4 say the same at any time, battles included. Everyone sees it at the top of the screen for a few
@@ -204,7 +207,7 @@ seconds.
 - The battles of a room are picked in the launcher, by its host: the battle type, map, limit and toys, the computer
   teams (as many as the map has bases for), the most buddies a team can have and the teams' strength stars. A team
   with stars takes less damage: half with one, a sixth with five. Every map, battle type and toy is open online,
-  whatever your story progress (your save is not changed). The game's own Battle Select and Team Select are not shown.
+  whatever your story progress (your save is not changed). The game's own menus are not in the battles' game.
 - A room opened with F9 or the command line has no battle picked: it plays a Death Match on the first map with a base
   for everyone, and plays it again when it is over. The waiting room says so.
 - A player who leaves turns into a computer team from the next battle (with 2 to 4 players).
@@ -272,7 +275,7 @@ seconds.
   match as it is from one of the others, during a battle, and plays again.
 - The same goes for a player whose **game closed by itself** (a crash, the PC switched off): the launcher
   asks whether to go back to the match, and the game (`--rejoin`) takes its place again and gets the match from one of the others. Who leaves the match or closes the
-  window is out, and so is who was in a battle picked in the game's own menus instead of the launcher.
+  window is out.
 - The same happens when a player's **game falls out of step** with the others' in a battle: that player waits about ten
   seconds while the match comes from another player, the others play on. After the fourth time in five minutes, that player is
   out.

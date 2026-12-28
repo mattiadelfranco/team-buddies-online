@@ -943,7 +943,7 @@ struct RefSession {
     bool on = false;                // this session's inputs come from the referee
     bool out = false, free_clock = false, was_load = false, rush = false, carrying = false;
     bool vote = false;              // the server drops the players outside a strict majority on a desync
-    bool host_out = false;          // player 1 is out: the battle goes on to its end, the party menus end it
+    bool host_out = false;          // player 1 is out: the battle goes on to its end, the wait for the next one ends the session
     bool host_bye = false;          // player 1's goodbye came in a battle (logged once)
     // with a server that keeps seats (REF_KEEP):
     bool keep = false;              // it does (REF_SEATS comes)
@@ -4130,7 +4130,7 @@ const u32 SYNC_FORGET_MS = 2000;        // the server says REF_SYNC twice a seco
 const u32 FIXED_POINT_MS = 3000;        // a running battle comes to its fixed point well within this
 const u32 TAKE_MATCH_MS = 120000;       // all tries together; the server gives one try a minute at most
 const u32 MATCH_BYTES_MOST = 24u << 20; // no snapshot is longer (snapshot.cpp)
-const u32 RETURN_MS = 90000;            // a game that was closed: from its menus into the battle
+const u32 RETURN_MS = 90000;            // a game that was closed: from its start into the battle
 
 struct MatchHead {                      // before the packed snapshot
     BattleBytes setup;                  // the battle it is of, for a game that was closed
@@ -4399,7 +4399,7 @@ void lost_seat_frame() {
         if (!s_sync.knows_battle) return;
     }
     if (s_sync.returns && now - s_ref.sent_at > SYNC_SAY_MS) ref_send(false); // this machine is here
-    s_ref.rush = s_sync.returns;        // the way through the menus: unseen and as fast as it goes
+    s_ref.rush = s_sync.returns;        // the way to the battle: unseen and as fast as it goes
     if (now - s_sync.lost_at > (s_sync.returns ? RETURN_MS : FIXED_POINT_MS)) {
         leave_lost_seat();
         return;
@@ -4497,8 +4497,8 @@ static bool players_out(const tbm::RefDecided& d) {
         const u8 bit = (u8)(1 << p);
         if (!(d.gone & bit) || gone(p)) continue;
         if (p == s_slot) { ref_dropped(); return false; }
-        // player 1 drives the party menus: out there, the session ends; out in a battle, the battle goes on to its
-        // end (its pad neutral, as any player's who is out) and the party menus end it (netplay_sync)
+        // player 1 picks the next battle: out between two, the session ends; out in a battle, the battle goes on to its
+        // end (its pad neutral, as any player's who is out) and the wait for the next one ends the session (netplay_sync)
         if (p == 0 && session_between_battles()) { end_session("the host left", nullptr); return false; }
         if (p == 0) s_ref.host_out = true;
         s_drop |= bit;
