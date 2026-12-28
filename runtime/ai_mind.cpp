@@ -52,25 +52,12 @@ void forget_thing(u32 of_mind, u32 gone) {
         if (link(of_mind) == gone) link.set(of_mind, 0);
 }
 
-// GAME 800CDB50
-void set_point(u32 of_mind, u32 at) {
-    const u32 point = of_mind + mind::POINT;
-    position::first_half.set(point, position::first_half(at));
-    position::second_half.set(point, position::second_half(at));
-}
 
 // GAME 800CD96C: it was hurt. Pain within a second of the last adds up, later it starts anew.
 void feel_pain(u32 of_mind, u32 how_much) {
     const u32 A_SECOND = 1000;
     const bool still_hurts = now() - mind::hurt_at(of_mind) < A_SECOND;
     mind::pain.set(of_mind, still_hurts ? mind::pain(of_mind) + how_much : how_much);
-}
-
-// ------------------------------------------------------------------ its unit and its weapon
-// GAME 800CD6E4: how wide its shots burst
-u32 blast_radius(u32 of_mind) {
-    const u32 held = unit::in_hand(mind::unit(of_mind));
-    return held ? shot_type::reach(weapon_type::shot(weapon::type(held))) : 0;
 }
 
 // ------------------------------------------------------------------ its goals
@@ -306,6 +293,12 @@ void start(CPU* c, u32 of_mind, u32 buddy) {
 
 } // namespace
 
+// GAME 800CD6E4: how wide its shots burst
+u32 blast_radius(u32 of_mind) {
+    const u32 held = unit::in_hand(mind::unit(of_mind));
+    return held ? shot_type::reach(weapon_type::shot(weapon::type(held))) : 0;
+}
+
 // GAME 800CDBBC
 u32 weapon_word_184(u32 of_mind) {
     const u32 held = unit::in_hand(mind::unit(of_mind));
@@ -393,6 +386,13 @@ u32 pain_now(u32 of_mind) {
     if (seconds != 0) mind::pain.set(of_mind, (u32)((s32)mind::pain(of_mind) >> seconds));
     return mind::pain(of_mind);
 }
+
+// GAME 800CDB50
+void set_point(u32 of_mind, u32 at) { copy_place(of_mind + mind::POINT, at); }
+
+void watch_crate(CPU* c, u32 of_mind, u32 what) { watch(c, of_mind, mind::crate, what); }
+
+void watch_item(CPU* c, u32 of_mind, u32 what) { watch(c, of_mind, mind::item, what); }
 
 void enemy_forget(CPU* c, u32 of_mind) { watch(c, of_mind, mind::enemy, 0); }
 
