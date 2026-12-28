@@ -83,10 +83,14 @@ bool read_animation(const Json& a, const std::string& of, BuddyAnimation& out, s
 bool buddy_pack_read(const std::vector<u8>& bytes, BuddyPack& out, std::string& err) {
     out = BuddyPack();
     if (bytes.size() > MAX_BYTES) { err = "larger than 1 MB"; return false; }
-    std::string manifest, animations;
+    std::string manifest, animations, skins;
+    bool moves = false, looks = false;
+    std::vector<BuddyFile> pictures;
     if (!tbmap::unzip_each(bytes, FILES, MAX_BYTES, [&](const std::string& name, u32, std::vector<u8>& b) {
             if (name == "manifest.json") manifest.assign(b.begin(), b.end());
-            else if (name == "animations.json") animations.assign(b.begin(), b.end());
+            else if (name == "animations.json") { animations.assign(b.begin(), b.end()); moves = true; }
+            else if (name == "skins.json") { skins.assign(b.begin(), b.end()); looks = true; }
+            else if (name.size() > 4 && !name.compare(name.size() - 4, 4, ".png")) pictures.push_back({name, std::move(b)});
             return true; }, err)) return false;
     Json m, a;
     if (!tbmap::json_read(manifest, m) || m.kind != Json::OBJ) { err = "no manifest.json, or one that cannot be read"; return false; }
@@ -94,7 +98,10 @@ bool buddy_pack_read(const std::vector<u8>& bytes, BuddyPack& out, std::string& 
     if (!format || format->kind != Json::NUM || format->num != 1) { err = "a format this version does not read"; return false; }
     if (const Json* name = m.get("name")) out.name = name->str.substr(0, 64);
     for (char& c : out.name) if ((u8)c < 32) c = ' '; // it goes to the log
-    if (!tbmap::json_read(animations, a) || a.kind != Json::ARR) { err = "no animations.json, or one that is not a list"; return false; }
+    if (!moves && !looks) { err = "no animations.json and no skins.json"; return false; }
+    if (looks && !buddy_skins_read(skins, pictures, out.skins, err)) return false;
+    if (!moves) return true;
+    if (!tbmap::json_read(animations, a) || a.kind != Json::ARR) { err = "animations.json is not a list"; return false; }
     if (a.arr.empty() || a.arr.size() > ANIMATIONS) { err = "animations.json must have 1 to " + std::to_string(ANIMATIONS) + " animations"; return false; }
     for (size_t i = 0; i < a.arr.size(); i++) {
         BuddyAnimation one;
@@ -122,7 +129,7 @@ void buddy_pack_init() {
         plog("buddies: %s not used: %s\n", path.c_str(), err.c_str());
         return;
     }
-    plog("buddies: pack \"%s\" (%s): %zu animations\n", s_pack.name.c_str(), path.c_str(), s_pack.animations.size());
+    plog("buddies: pack \"%s\" (%s): %zu animations, %d skins\n", s_pack.name.c_str(), path.c_str(), s_pack.animations.size(), s_pack.skins.count);
 }
 
 const BuddyPack& buddy_pack() { return s_pack; }
