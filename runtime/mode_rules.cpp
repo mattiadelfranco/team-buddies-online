@@ -4,7 +4,8 @@
 // compare them, a RULE whose conditions all hold brings crates or units and gives points, an ENDING whose conditions all
 // hold ends the match. Missions and battles alike are made of these. The records are in game_records.h.
 //
-// Every routine here does what the game's own at the address above it does and leaves the same RAM, its slips included.
+// Every routine here does what the game's own at the address above it does and leaves the same RAM, its slips included
+// (but for the units a sensor counts after its twelfth: counted_unit_place).
 // The game's own code still reads the script, and still does what a rule asks of the rest of the game: units, crates
 // and objects that come or go, the points on the screen, the end screen. Only whole numbers, only the game's RAM and
 // once per step of the rules: every player's game works out the same.
@@ -728,6 +729,7 @@ u32 counted_unit_place(u32 some_sensor, u32 offset) {
     const u32 row = std::min((some_sensor - mem_read32(SENSORS)) / sensor::SIZE, ROWS - 1);
     return MORE_COUNTED_UNITS + row * row_size + std::min(offset - in_record, row_size - 4);
 }
+
 
 void mode_team_alone(CPU* c) {             // GAME 800ECFB8: a0 a sensor with zones; the team alone in it, or -1
     const u32 some_sensor = c->r[4];
