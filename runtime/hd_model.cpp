@@ -446,18 +446,23 @@ bool all_white(u16 clut) { // hit, or giving an order: every colour of the palet
     for (int i = 1; i < 16; i++) if ((p[i] & 0x7FFF) != 0x7FFF) return false;
     return true;
 }
-// A turret: the barrel comes out of the body, and one that points down goes through the base too. Of the three parts none is before
-// another as a whole, so the barrel is cut by the planes of the other two.
-void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out, const std::vector<HdVertex>* stuck = nullptr, const Seen* barrel = nullptr, const Seen* base = nullptr) {
-    HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
-    const u16* p = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
-    Rgb team = TEAMS[0], cloth, band; // the team with a colour of its own in the palette
+const u16* palette_at(u16 clut) { return gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16; }
+Rgb team_in(const u16* p) { // the team with a colour of its own in the palette
+    Rgb team = TEAMS[0];
     float best = 1e9f;
     for (Rgb t : TEAMS) for (int i = 1; i < 16; i++) {
         const float d = std::fabs((p[i] & 31) * 255 / 31.f - t.r) + std::fabs((p[i] >> 5 & 31) * 255 / 31.f - t.g) + std::fabs((p[i] >> 10 & 31) * 255 / 31.f - t.b);
         if (d < best) { best = d; team = t; }
     }
-    team_of(team, cloth, band);
+    return team;
+}
+// A turret: the barrel comes out of the body, and one that points down goes through the base too. Of the three parts none is before
+// another as a whole, so the barrel is cut by the planes of the other two.
+void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out, const std::vector<HdVertex>* stuck = nullptr, const Seen* barrel = nullptr, const Seen* base = nullptr) {
+    HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
+    const u16* p = palette_at(s.clut);
+    Rgb cloth, band;
+    team_of(team_in(p), cloth, band);
     if (s.team >= 0) { // a world's base is as its buddies are
         const u8 (&own)[2][3] = hd_buddy_team(s.team);
         cloth = {(float)own[0][0], (float)own[0][1], (float)own[0][2]};
@@ -487,6 +492,13 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out, co
     hd_arm_draw(s.arm, v, out, stuck);
 }
 } // namespace
+
+void hd_team_of_palette(u16 palette, float (&cloth)[3], float (&band)[3]) {
+    Rgb of_cloth, of_band;
+    team_of(team_in(palette_at(palette)), of_cloth, of_band);
+    cloth[0] = of_cloth.r; cloth[1] = of_cloth.g; cloth[2] = of_cloth.b;
+    band[0] = of_band.r; band[1] = of_band.g; band[2] = of_band.b;
+}
 
 std::vector<HdLimb> hd_model_limbs(int turret) {
     const Seen& s = s_sent[(size_t)turret];
@@ -1500,6 +1512,16 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         }
     }
     return n;
+}
+
+std::vector<std::vector<HdPoint>> hd_picture_shapes(int n) {
+    std::vector<std::vector<HdPoint>> shapes;
+    const auto whole = [](float colour) { return (u8)std::clamp(colour, 0.f, 255.f); };
+    for (const std::vector<Dot>& figure : s_pictures[(size_t)n].all) {
+        shapes.emplace_back();
+        for (const Dot& corner : figure) shapes.back().push_back({corner.p.x, corner.p.y, whole(corner.c.r), whole(corner.c.g), whole(corner.c.b)});
+    }
+    return shapes;
 }
 
 // the shapes within three points of the picture (texels, from its own corner)

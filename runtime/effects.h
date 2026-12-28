@@ -14,6 +14,7 @@
 #include "psx.h"
 #include "region.h"
 #include "shots.h"
+#include <vector>
 
 namespace effects {
 
@@ -47,9 +48,16 @@ void give_back_small_effect(CPU* c, u32 effect);
 
 // What a kind's routine that ends a record is given: with this its place in the list is free again
 constexpr u32 FREE_ITS_PLACE = 1;
+// The records in use, in the order in which the game steps and draws them. Only read
+std::vector<u32> effects_there_are();
+std::vector<u32> small_effects_there_are();
 void end_small_effect_of_any_kind(CPU* c, u32 effect, u32 flags);
 
-const u32 BURST_ROUTINES = ra(0x80053C2Cu);        // the table of the marks and bursts, which every small effect ends with
+// The kinds' tables, by which a record says of what kind it is (seen_effect::routines, small_effect::routines)
+const u32 PUFF_ROUTINES = ra(0x80053A5Cu), FLASH_ROUTINES = ra(0x80053A84u), SPARK_ROUTINES = ra(0x80053AE4u),
+          FEATHER_ROUTINES = ra(0x80053B0Cu), CLOUD_ROUTINES = ra(0x80053B34u);
+const u32 GLOW_ROUTINES = ra(0x80053C0Cu), PIECE_ROUTINES = ra(0x80053BECu), BOLT_ROUTINES = ra(0x80053BCCu);   // of small effects
+const u32 BURST_ROUTINES = ra(0x80053C2Cu);        // that of the marks and bursts, which every small effect ends with
 
 // A number by chance, all 32 bits of it, from a row of its own: what is drawn here changes nothing for the rules, which have
 // theirs (random_number)
@@ -82,10 +90,18 @@ u32 make_feather_at(CPU* c, u32 effect, u32 at, const Vector& direction, u32 siz
 // ---------------------------------------------------------------- the small effects (effects_small.cpp)
 // What a burst looks like, by its number in the game: LASTING throws small bursts around itself, FADING throws sparks
 enum BurstLook : u32 { MARK = 0, BURST_1 = 1, SHORT_3 = 3, BURST_4 = 4, LASTING = 5, SHORT_6 = 6, FADING = 7 };
+constexpr u32 FADING_STEPS = 24;                   // of that one the age counts down, from here
+// Which way the edge of the map goes that a glow is on. FLAT: on none, it lies on the ground
+enum GlowSide : u32 { ALONG_X = 0, ALONG_Z = 1, FLAT = 2 };
+// How a bolt looks, by its number in the game. Two of them jump from one shape to another
+enum BoltLook : u32 { JUMPS_2 = 2, JUMPS_3 = 3, SMOKES = 4, BOLT_LOOKS = 9 };
 // `above`: how much higher than the place
 u32 make_mark_at(CPU* c, u32 effect, u32 at, u32 size, s32 above);
 u32 make_burst_at(u32 effect, u32 look, u32 at, u32 size, s32 above);
 u32 make_edge_glow_at(u32 effect, const Vector& place, u32 size);
+// Who walks against the edge of the map makes a new glow every few steps. One that began beside another is not drawn, for as
+// long as it lasts: no rule asks, and nothing in the battle's memory tells
+bool began_beside_another(u32 glow);
 
 // ---------------------------------------------------------------- the level's steam (effects_steam.cpp)
 void give_off_steam(CPU* c, u32 source);           // two puffs, if a view looks there

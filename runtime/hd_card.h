@@ -32,7 +32,7 @@ struct HdCard {
         HdDeep deep; int thing;          // GpuDrawState's
         bool whole;                      // GROUND: its shapes cover all of the triangle
         bool fixed, picture;             // SOLID: its corners are the solid's own `order`, not among these here; it has the backdrop's picture
-        enum Own : u8 { NOT_OWN, OWN_OUTLINE, OWN_FACES, OWN_PAINT } own; // SOLID: of a solid with a picture of its own, which writes how far it is as it is drawn; PAINT: HdSolid::painted, which does not
+        enum Own : u8 { NOT_OWN, OWN_OUTLINE, OWN_FACES, OWN_NEAR_FACES, OWN_PAINT } own; // SOLID: of a solid with a picture of its own, which writes how far it is as it is drawn; NEAR: HdSolid::one_sided; PAINT: HdSolid::painted, which does not write it
     };
 
     // Pages of so many points (12 bytes each) and thrice as many corners of triangles (2 bytes): 4.5 MB. More ground seen is one
