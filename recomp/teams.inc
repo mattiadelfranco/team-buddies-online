@@ -1,4 +1,4 @@
-    // teams.inc - the rewrite's teams family: a team's members, enemies, allies and points (runtime/team_*.cpp; rec.h, "the rewrite"). Part
+    // teams.inc - the rewrite's teams family: a team's members, enemies, allies and points (game/battle/teams/team_*.cpp; rec.h, "the rewrite"). Part
     // of k_entry_hooks (region_pal.inc). With the family off the game's own code runs.
     {"ENG", 0x8006F5E4u, "if (ours(OURS_TEAMS) && team_place_level_units(c)) return;"},
     {"ENG", 0x8007075Cu, "if (ours(OURS_TEAMS) && team_begin_battle(c)) return;"},
