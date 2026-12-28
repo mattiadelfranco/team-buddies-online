@@ -822,6 +822,8 @@ REC_API u32 vehicle_slot(u32 slot, u32 table);       // where a type's address i
 REC_API u32 vehicle_number(u32 type);                // a type's own number: its +300 is that of the vehicle it is like
 REC_API void vehicle_types_clear();                  // GAME 800F6B44
 REC_API void vehicle_row(CPU* c);                    // GAME 800F6E58
+REC_API void vehicle_engine(u32 type);               // GAME 800F737C, its engine's sound; and its end
+REC_API void vehicle_engine_end(u32 type);
 REC_API u32 vehicle_toy(u32 number);                 // ... whose toy the type names: its own if it has one
 REC_API void vehicle_sounds(CPU* c);                 // SYS 8003F6BC
 REC_API void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)

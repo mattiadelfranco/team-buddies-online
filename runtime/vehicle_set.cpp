@@ -21,6 +21,7 @@ namespace {
 const u32 ROW_WORDS = 44, ROW_BYTES = 4 * ROW_WORDS;
 const u32 FOLDERS = 1121;                                 // BUDDIES.DAT: vehicle n's model is in the folder 1121 + n
 const u32 TOY_RECORDS = ra(0x800BC32Cu), TOY_COUNT = ra(0x800BC328u);
+const u32 ROUTINES = ra(0x800C6634u);                     // thing::routines of every vehicle (GAME 800F2B34)
 const u32 LIKE_LAST = 77, LIKE_MECH = 83;                 // 78 to 82 are the missions': their code looks for their numbers
 
 // vehicles whose sounds the game loads by their number (SYS 8003F6BC)
@@ -69,6 +70,21 @@ bool whole_in(const tbmap::Json& value, int low, int high) {
 
 bool can_be_like(int number) { return (number >= 0 && number <= (int)LIKE_LAST) || number == (int)LIKE_MECH; }
 
+bool is_disc_vehicle(const tbmap::Json& value) { return whole_in(value, 0, LIKE_MECH) && can_be_like((int)value.num); }
+
+bool is_look(const std::string& name) { return name == "hd_hull" || name == "hd_panel" || name == "hd_textured"; }
+
+bool read_look(const std::string& name, const tbmap::Json& value, const std::string& what, VehicleLook& look, std::string& err) {
+    if (name == "hd_textured") return weapon_models_read(value, what, "hd_textured", look.textured, err);
+    const long color = value.kind == tbmap::Json::STR ? weapon_color(value.str) : -1;
+    if (color < 0) {
+        err = what + ": \"" + name + "\" must be a colour, \"RRGGBB\"";
+        return false;
+    }
+    (name == "hd_hull" ? look.hull : look.panel) = (int)color;
+    return true;
+}
+
 // one of the places of the game's table that a set's new weapons are kept at: not a weapon's number in a set
 bool weapon_is_place(int weapon) {
     for (int fresh = 89; fresh <= 92; fresh++)
@@ -82,13 +98,25 @@ bool read_vehicle(const tbmap::Json& record, const std::string& what, NewVehicle
         return false;
     }
     const tbmap::Json* like = record.get("like");
-    if (!like || !whole_in(*like, 0, LIKE_MECH) || !can_be_like((int)like->num)) {
+    if (!like || !is_disc_vehicle(*like)) {
         err = what + ": needs \"like\", a vehicle of the game's from 0 to 77, or 83";
         return false;
     }
     out.like = (u32)like->num;
     for (const auto& [name, value] : record.obj) {
         if (name == "like") continue;
+        if (name == "engine_like") {
+            if (!is_disc_vehicle(value)) {
+                err = what + ": \"engine_like\" must be a vehicle of the game's from 0 to 77, or 83";
+                return false;
+            }
+            out.engine_like = (int)value.num;
+            continue;
+        }
+        if (is_look(name)) {
+            if (!read_look(name, value, what, out.look, err)) return false;
+            continue;
+        }
         const Field* field = field_of(name);
         if (!field) {
             err = what + ": no field \"" + name + "\"";
@@ -118,7 +146,9 @@ const NewVehicles& vehicles() {
     return of_set ? *of_set : s_none;
 }
 
-u32 s_making;   // the number of the vehicle whose type the game is making (GAME 800F6E58)
+u32 s_making;           // the number of the vehicle whose type the game is making (GAME 800F6E58)
+u32 s_engine_species;   // the species of the vehicle it sounds as, when it is new and says which
+u32 s_own_species, s_own_number;   // of the type that has another's for a moment (vehicle_engine)
 
 bool is_new(u32 number) { return number >= VEHICLES_DISC && number < vehicle_count(); }
 
@@ -193,9 +223,12 @@ void vehicle_row(CPU* c) {
     s_making = c->r[4] & 0xFFFFu;
     if (!is_new(s_making)) return;
     const u32 row = c->r[5];
-    const u32 row_of_like = row - (s_making - vehicle_like(s_making)) * ROW_BYTES;
+    const NewVehicle& vehicle = vehicles()[s_making - VEHICLES_DISC];
+    const auto row_of = [&](u32 number) { return row - (s_making - number) * ROW_BYTES; };
+    const u32 row_of_like = row_of(vehicle.like);
+    if (vehicle.engine_like >= 0) s_engine_species = mem_read32(row_of((u32)vehicle.engine_like));
     for (u32 word = 0; word < ROW_WORDS; word++) mem_write32(VEHICLE_ROW + 4 * word, mem_read32(row_of_like + 4 * word));
-    for (const VehicleChange& change : vehicles()[s_making - VEHICLES_DISC].changes) {
+    for (const VehicleChange& change : vehicle.changes) {
         const u32 at = VEHICLE_ROW + 4 * change.word;
         const bool gun = change.word == WORD_GUN || change.word == WORD_SECOND_GUN;
         if (gun && mem_read32(at) == NO_GUN) continue;   // its model has no barrel for one
@@ -204,7 +237,33 @@ void vehicle_row(CPU* c) {
     c->r[5] = VEHICLE_ROW;
 }
 
+// GAME 800F737C (a0 a type) gives it its engine's sound, with how loud and how high it is still and at full speed, by its
+// species and its number: for a new vehicle with an engine of another's, by that one's. The end gives it its own again.
+static bool has_other_engine() { return is_new(s_making) && vehicles()[s_making - VEHICLES_DISC].engine_like >= 0; }
+void vehicle_engine(u32 type) {
+    if (!has_other_engine()) return;
+    s_own_species = vehicle_type::species(type);
+    s_own_number = vehicle_type::number(type);
+    vehicle_type::species.set(type, s_engine_species);
+    vehicle_type::number.set(type, (u32)vehicles()[s_making - VEHICLES_DISC].engine_like);
+}
+void vehicle_engine_end(u32 type) {
+    if (!has_other_engine()) return;
+    vehicle_type::species.set(type, s_own_species);
+    vehicle_type::number.set(type, s_own_number);
+}
+
 u32 vehicle_toy(u32 number) { return number != s_making && has_toy(s_making) ? s_making : number; }
+
+int vehicle_of_object(u32 object) {
+    return thing::routines(object) == ROUTINES ? (int)vehicle_type::number(vehicle::type(object)) : -1;
+}
+
+const VehicleLook* vehicle_look(u32 object) {
+    if (vehicles().empty() || vehicle_of_object(object) < 0) return nullptr;
+    const u32 number = vehicle_number(vehicle::type(object));
+    return is_new(number) ? &vehicles()[number - VEHICLES_DISC].look : nullptr;
+}
 
 // SYS 8003F6BC (s2 the marks of the sounds to load, a byte each): the loop over the disc's 84 vehicles is done; what it
 // marks for each one in the battle, for the new ones

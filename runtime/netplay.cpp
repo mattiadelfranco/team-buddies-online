@@ -179,7 +179,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 59: animations of the host's Buddy pack that count in the rules are everybody's (buddy_rules.h; Lobby .moves and .moves_bytes,
 //     Ready .moves, Start .moves): START waits until every player has them
 // 60: a weapon set has new vehicles (vehicle_set.cpp) and toys that are vehicles, which an older version left out
-const u16 PROTO = 60; // 4: the frames of a load take no input (netplay_sync);
+// 61: a new vehicle of a weapon set has colours, models and an engine's sound of its own, which the builds before refuse
+const u16 PROTO = 61; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

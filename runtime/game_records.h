@@ -247,6 +247,7 @@ inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
 
 // ------------------------------------------------------------------ a vehicle
 namespace vehicle {
+inline constexpr Field<u32> type{424};            // -> its vehicle_type
 inline constexpr Field<u32> driver{436};          // -> the unit in it, 0 none
 }
 
@@ -406,6 +407,7 @@ inline constexpr Field<u32> base_thing{312};      // -> what stands at the team'
 namespace vehicle_type {
 inline constexpr Field<s16> shot_sound{192};      // the sound of its gun, -1 none
 inline constexpr Field<s16> engine_sound{256};    // -1 none
+inline constexpr Field<u32> species{296};         // how it moves: 1 on tracks, 2 on wheels...
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 }
 
