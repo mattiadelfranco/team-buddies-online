@@ -16,7 +16,7 @@ const u32 ROUTINE_CLEAR_MIND = ra(0x800CCED8u);      // (a mind, 1: its paths to
 const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);      // (a mind, an attitude, for how many steps)
 
 // ---------------------------------------------------------------- the game's numbers
-constexpr u32 NO_AMMUNITION_SOUND = 12, LOUDEST = 4095;
+constexpr u32 NO_AMMUNITION_SOUND = 12;
 constexpr u32 THROW_SPEED = 80;
 constexpr s32 THROW_UPWARDS = -60;
 
@@ -24,7 +24,7 @@ constexpr s32 THROW_UPWARDS = -60;
 constexpr u32 PLAIN_ATTITUDE = 0, PLAYERS_ATTITUDE = 5, ARMAGEDDON_ATTITUDE = 6;
 constexpr u32 ATTITUDE_LASTS = 75;                     // three seconds
 constexpr u32 ARMAGEDDON_BARREL = 11;                // the weapon that takes everyone near with it
-constexpr u32 GUN_FRENZY = 65, SHIELD = 68;          // power-ups, as toys
+constexpr u32 GUN_FRENZY = 65;                       // a power-up, as a toy
 
 // ---------------------------------------------------------------- with something in its arms
 void forget_carried(u32 buddy) {
@@ -36,9 +36,7 @@ void forget_carried(u32 buddy) {
 void throw_carried(CPU* c, u32 buddy) {
     const u32 carried = unit::carries(buddy);
     if (crate::flags(carried) & crate::BALL) crate::flags.set(carried, crate::flags(carried) | crate::LIT);
-    c->r[6] = THROW_SPEED;
-    c->r[7] = (u32)THROW_UPWARDS;
-    call_own(c, carried, own_routine::THROW, (u16)unit::facing(buddy));
+    fling_carried(c, buddy, THROW_SPEED, THROW_UPWARDS);
     call_game(c, ROUTINE_UNTIE, buddy, unit::carries(buddy));
     forget_carried(buddy);
 }

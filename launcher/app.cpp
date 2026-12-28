@@ -7,6 +7,7 @@
 #include "look.h"
 #include "ui.h"
 #include "settings.h"
+#include "files.h"
 #include "update.h"
 #include "update_impl.h" // release_notes: the snapshots feed it a release as GitHub sends it
 #include "online.h"
@@ -533,6 +534,7 @@ static void start(const std::vector<std::string>& args, bool hide) {
 }
 
 static bool s_stopped;      // the room's game was ended from here: it did not answer
+static void back_ask_look();
 static bool s_solo_again;   // the solo room's battle ended (not left): its room opens again
 static void solo_go();
 static std::string s_solo_want; // a custom level the solo room opens with (the Maps page's Play), by id
@@ -578,6 +580,7 @@ static void game_exited(int code) {
     }
     if (code != 0) {
         snack(TF(L"The game quit with an error (code {0}). teambuddies.log has the details.", {std::to_wstring((unsigned)code)}));
+        back_ask_look();
     }
 }
 
@@ -772,6 +775,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_TOYS_TILE = 1100, // + choice: the toys picker's tiles
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
     ID_HD_ASK = 920, ID_HD_ASK_YES, ID_HD_ASK_NO, // the pop-up that asks for the HD graphics (custom weapons)
+    ID_BACK_ASK = 924, ID_BACK_ASK_YES, ID_BACK_ASK_NO, // the pop-up that asks whether to go back to the match
     ID_HD = 910, ID_ROOM_TAB = 912, ID_MAX = 916, ID_MUSIC,                                                          // the footer's HD switch
 };
 
@@ -2059,6 +2063,8 @@ static void room_tick() {
 }
 
 static void stars_none();
+static bool s_room_back; // the game goes back to a match that is on (--rejoin)
+static bool room_goes_back(const RoomView& v) { return s_room_back && !v.between; } // no waiting room to show meanwhile
 static void online_go(std::vector<std::string> args) {
     args.push_back("--exit-after-session");
     s_list_on = false; // start() stops it; the page asks again when the launcher shows
@@ -2072,6 +2078,7 @@ static void online_go(std::vector<std::string> args) {
     s_pass_sent = "?"; // this game has not heard it
     stars_none(); // they were for others
     s_room_listed = std::find(args.begin(), args.end(), "--listed") != args.end();
+    s_room_back = std::find(args.begin(), args.end(), "--rejoin") != args.end();
     s_rv = RoomView();
     start(args, false);
     if (!s_game) { room_ended(); return; }
@@ -2685,6 +2692,7 @@ static bool hd_needed(const RoomView& v) { return v.heard && v.custom && !v.play
 static std::wstring host_name(const RoomView& v) { return v.name[0].empty() ? T(L"the host") : plat::from_utf8(v.name[0]); }
 static std::wstring room_status(const RoomView& v) {
     if (v.between) return v.me == 0 ? T(L"Battle over. Pick the next one, or leave.") : TF(L"Battle over. {0} picks the next one.", {host_name(v)});
+    if (room_goes_back(v) && v.stage != 7 && !room_silent()) return T(L"Taking your place again: the game shows in a moment.");
     switch (v.stage) {
     case 1: return v.quick ? T(L"Looking for a room...") : T(L"Asking the server for a room...");
     case 2: return T(L"Connecting to the host...");
@@ -3147,6 +3155,53 @@ static void hd_ask_draw() {
     request_frame();
 }
 
+// The pop-up that asks whether to go back to the online match that the game closed in. The game keeps a file of it
+// while it lasts (runtime/netplay.cpp, save_session) and writes its time again every minute: one left behind is of a
+// game that closed by itself, and an old one of a match whose place is gone.
+static const int BACK_ASK_SECONDS = 11 * 60; // the place is kept for ten minutes at most, and the file's time is up to one behind
+static bool s_back_ask;                      // it is open
+static std::string match_file() { return s_ini + ".match"; }
+static void back_ask_look() {
+    const plat::FileInfo file = plat::file_info(plat::from_ini_path(match_file()));
+    s_back_ask = file.exists && plat::now_seconds() - file.mtime < BACK_ASK_SECONDS;
+    if (s_back_ask) ui::close_popup();
+}
+static bool back_ask_shows() { return s_back_ask && !s_dlg && !s_game && !s_room && s_disc.state == 1; }
+static void back_ask_draw() {
+    using namespace ui;
+    const bool shows = back_ask_shows();
+    const float t = anim(ID_BACK_ASK, shows ? 1.0f : 0.0f, shows ? 14.0f : 1000.0f);
+    if (!shows) return;
+    const std::wstring title = T(L"Go back to the match?"), yes = T(L"Go back"), no = T(L"Leave the match");
+    const std::wstring body = T(L"The game closed in the middle of an online match. Your place is kept for a few minutes: the game takes you back, and you go on from where the others are now.");
+    const float pad = 24, width = std::min(520.0f, W - 48), inner = width - 2 * pad, body_h = text_height(body, F_BODY, inner);
+    const float height = pad + 24 + 16 + 30 + 12 + body_h + 24 + 40 + pad;
+    const Rc board = {std::round((W - width) / 2), std::round((H - height) / 2 + (1 - t) * 24), width, height};
+    look::scrim(t);
+    modal_drawing(true);
+    look::board(board, 20);
+    float y = board.y + pad;
+    icon(ic::info, {board.x, y, board.w, 24}, col::tertiary, F_ICON_LARGE);
+    y += 24 + 16;
+    text(title, {board.x + pad, y, inner, 30}, F_TITLE_LARGE, col::on_surface, A_CENTER);
+    y += 30 + 12;
+    text(body, {board.x + pad, y, inner, body_h}, F_BODY, col::on_surface_variant, A_LEFT, true);
+    y += body_h + 24;
+    const float yes_w = text_width(yes, F_LABEL) + 48, no_w = text_width(no, F_LABEL) + 24;
+    const Rc yes_at = {board.r() - pad - yes_w, y, yes_w, 40}, no_at = {yes_at.x - 8 - no_w, y, no_w, 40};
+    const bool said_no = button_text(ID_BACK_ASK_NO, no_at, no);
+    const bool said_yes = button_filled(ID_BACK_ASK_YES, yes_at, yes);
+    modal_drawing(false);
+    if (!said_yes && !said_no && !in.escape) return;
+    s_back_ask = false;
+    if (said_no) file_delete(match_file()); // Escape leaves it: the launcher asks again when it is opened again
+    if (said_yes) {
+        s_page = 3; // the room's page says how it goes
+        online_go({"--rejoin"});
+    }
+    request_frame();
+}
+
 // Leave and, for who picks the battle, the way on; they end at right. y: the way on's top, 48 high
 static void room_actions(float right, float y, const RoomView& v) {
     using namespace ui;
@@ -3201,13 +3256,14 @@ static void page_room() {
     look::use_ground();
     const std::wstring kind = v.solo ? T(L"On this PC, no internet needed") : (v.quick ? T(L"Quick Match") : v.host ? T(L"Your room") : T(L"Waiting room")) + (L"  \u00B7  " + about_line(my_about()));
     text(kind, {cx, 22, cw - 140, 20}, F_LABEL, col::on_surface_variant);
-    const std::wstring title = v.solo ? T(L"Offline Battle") : v.quick ? T(L"Quick Match") : !code.empty() ? T(L"Room ") + code : room_no_server(v) ? T(L"Room without a code") : T(L"No code yet");
+    const std::wstring title = v.solo ? T(L"Offline Battle") : room_goes_back(v) ? T(L"Back to the match") : v.quick ? T(L"Quick Match") : !code.empty() ? T(L"Room ") + code : room_no_server(v) ? T(L"Room without a code") : T(L"No code yet");
     text(title, {cx, 42, cw - 120 - (picks ? 180 : 0), 44}, F_HEADLINE, col::on_surface);
     text_fit(room_status(v), {cx, 82, cw - 12 - 112 - (picks ? 180 : 0), 24}, F_BODY, bad ? col::error : col::on_surface_variant);
     look::use_board();
     if (!v.solo && !v.quick && !code.empty() && button_tonal(ID_ONL_COPY, {cx + text_width(title, F_HEADLINE) + 16, 47, 122, 36}, T(L"Copy code"), ic::copy) &&
         plat::copy_text(v.code)) snack(T(L"Code copied. Send it to your friends."));
     room_actions(cx + cw, 44, v);
+    if (room_goes_back(v)) return;
 
     const Rc strip = {cx, 168, cw, 92};
     const u32 shadow = v.solo ? 0xFF12330A : 0xFFFFFFFF;
@@ -4823,7 +4879,7 @@ static void draw() {
     pics_tick({});   // the maps' pictures, made once a launcher run
     const bool asks = s_page == 6 && community_modal();
     hd_ask_tick(s_rv);
-    ui::set_modal(s_dlg || s_hd_ask || s_picker || s_toys_open || s_stars_open || asks || (s_page == 7 && account_modal()));
+    ui::set_modal(s_dlg || s_hd_ask || back_ask_shows() || s_picker || s_toys_open || s_stars_open || asks || (s_page == 7 && account_modal()));
     if (s_page != 3 && !s_room) online_tick(); // the ONLINE page was left: its list and its typing stop
     if (s_page != 1 || s_tab != 4) s_cap_action = -1; // the Buttons tab was left while a key slot waited
     look::set_ground(page_ground());
@@ -4850,6 +4906,7 @@ static void draw() {
     if (s_page == 7 && account_modal() && !s_dlg) account_dialog(account_app());
     ui::modal_drawing(false);
     if (!s_dlg) hd_ask_draw();
+    back_ask_draw();
     update_dialog();
     ui::modal_drawing(true); // the title bar's minimize and close work under the pop-up too
     title_bar();
@@ -5252,6 +5309,26 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         hd_ask_open();
         ui::snapshot(dir + L"launcher_solo_hd_ask.png", draw, 12);
         s_hd_ask = false; s_rv.custom = false; s_rv.no_hd[0] = 0; s_rv.hd = true;
+        const bool was_room = s_room;
+        s_room = false;
+        s_back_ask = true;
+        ui::snapshot(dir + L"launcher_go_back.png", draw, 12);
+        s_back_ask = false;
+        const RoomView was_view = s_rv;
+        const int was_page = s_page;
+        s_page = 3;
+        s_room = s_room_back = true;
+        s_rv = RoomView();
+        s_rv.heard = true;
+        s_rv.stage = 1;
+        ui::snapshot(dir + L"launcher_going_back.png", draw, 2);
+        s_rv.stage = 7;
+        s_rv.error = "The match is over, or your place in it is gone.";
+        ui::snapshot(dir + L"launcher_going_back_over.png", draw, 2);
+        s_room_back = false;
+        s_rv = was_view;
+        s_page = was_page;
+        s_room = was_room;
         s_solo_humans = 1;
         std::vector<int> all;
         for (int m : {0, 6, 8, 11, 17, 21, 25, 31, 46, 47, 48, 49}) all.push_back(m);
@@ -5545,6 +5622,7 @@ void app_init(const AppStart& st) {
 
 void app_start() {
     tell_first_start(false);
+    back_ask_look();
     if (getenv("TB_DISCORD_PIPE") || !(getenv("TB_INI") || getenv("TB_HIDDEN"))) { // as the game: test runs leave the real one alone
         s_since = plat::now_seconds();
         discord_ipc_start(s_since);

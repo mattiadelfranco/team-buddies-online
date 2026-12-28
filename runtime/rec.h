@@ -174,6 +174,12 @@ REC_API void move(CPU* c);
 REC_API void place_body(CPU* c);
 REC_API void leave_fire(CPU* c);
 REC_API u32 step(CPU* c);
+// shots_fire.cpp, shots_ray.cpp, shots_contact.cpp
+REC_API void leave_weapon(CPU* c);
+REC_API void burst(CPU* c);
+REC_API u32 step_ray(CPU* c);
+REC_API void strike_at_once(CPU* c);
+REC_API u32 shot_touches(CPU* c);
 }
 
 // crates: what the crates do (crates.h, recomp/crates.inc)
@@ -287,6 +293,11 @@ REC_API bool unit_life_step(CPU* c);
 REC_API bool unit_throw(CPU* c);
 REC_API bool unit_thrown_step(CPU* c);
 REC_API bool unit_mark_thrown(CPU* c);
+REC_API bool unit_struck(CPU* c);
+REC_API bool unit_strike(CPU* c);
+REC_API bool unit_die(CPU* c);
+REC_API bool unit_hit(CPU* c);
+REC_API bool unit_let_go_when_dizzy(CPU* c);
 REC_API bool units_first(CPU* c);
 REC_API bool units_next(CPU* c);
 REC_API bool units_round(CPU* c);

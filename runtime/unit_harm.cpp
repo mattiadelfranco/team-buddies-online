@@ -10,7 +10,7 @@ const u32 ROUTINE_UNTIE = ra(0x80074B50u);           // (who points, at what)
 const u32 ROUTINE_BACK_IN_PLACE = ra(0x80076970u);   // (a unit): if it was launched it is not any more
 const u32 ROUTINE_NEW_MARK = ra(0x80084314u);        // () -> a free place for a mark on the screen, 0 none
 const u32 ROUTINE_SHOW_STAR = ra(0x8008DAC0u);       // (a mark, a unit, at what angle round its head)
-const u32 STARS_OF_TEAMS = ra(0x8004B394u) + 50;     // how strong each of the first four teams is, a u16 each
+const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 HURT_SHOWN_STEPS = 250;                // ten seconds
@@ -30,9 +30,7 @@ s32 own_recovery(u32 type) {
 }
 
 void let_crate_fall(CPU* c, u32 buddy) {
-    c->r[6] = LET_FALL_SPEED;
-    c->r[7] = 0;
-    call_own(c, unit::carries(buddy), own_routine::THROW, (u16)unit::facing(buddy));
+    fling_carried(c, buddy, LET_FALL_SPEED, 0);
     call_game(c, ROUTINE_UNTIE, buddy, unit::carries(buddy));
     unit::carries.set(buddy, 0);
     unit::holds_up.set(buddy, 0);
@@ -75,7 +73,7 @@ bool unit_take_harm(CPU* c) {
     const u32 buddy = c->r[4];
     u32 harm = powerup_damage(buddy, c->r[5]);
     if (call_own(c, buddy, own_routine::SORT) == SORT_BUDDY) {
-        const u32 number = team::number(unit::team(buddy)), stars = team_stars(number, mem_read16(STARS_OF_TEAMS + 2 * number));
+        const u32 number = team::number(unit::team(buddy)), stars = team_stars(number, setup::stars(SETUP, number));
         if (stars) harm /= stars + 1;
         if (stars && !harm) harm = 1;
     }

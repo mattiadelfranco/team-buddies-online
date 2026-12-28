@@ -228,6 +228,11 @@ void series_step() {
 
 } // namespace
 
+void online_series_snap(Snap& s) {
+    s.section("SERI");
+    s.value(s_series);
+}
+
 void online_series_menus() {
     if (!s_series.battle) return;
     s_series.battle = false;

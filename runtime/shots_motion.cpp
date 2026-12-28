@@ -142,6 +142,11 @@ void show_flame(CPU* c, u32 at, u32 look, u32 size, u32 colour, u32 end_mask) {
     call_game(c, ra(0x80086228u), {effect, at, 0, look, size, UNKNOWN_3, colour, colour >> 2 & end_mask});
 }
 
+void play_sound(CPU* c, u32 which, u32 the_shot) {
+    constexpr u32 LOUDEST = 4095;
+    call_game(c, ra(0x8004033Cu), which, shot::place.at(the_shot, 0), LOUDEST, shot::weapon(the_shot));
+}
+
 u32 call_game(CPU* c, u32 routine, u32 a0, u32 a1, u32 a2, u32 a3) {
     const CPU before = *c;
     c->r[4] = a0;
@@ -346,10 +351,8 @@ void add_push(CPU* c) {
     if (shot_type::reach(type) > WIDE_REACH) {
         const Vector there = vector_at(hit_place);
         const Vector here = get(shot::place, the_shot);
-        // map_sub16: a big map is wider than 16 bits
-        const Vector apart = {(s16)map_sub16((u32)there.x, (u32)here.x), (s16)map_sub16((u32)there.y, (u32)here.y),
-                              (s16)map_sub16((u32)there.z, (u32)here.z)};
-        if (!is_zero(apart)) way = direction_of(c, apart);
+        const Vector to_it = {apart(there.x, here.x), apart(there.y, here.y), apart(there.z, here.z)};
+        if (!is_zero(to_it)) way = direction_of(c, to_it);
     }
     const Vector push = scaled(way, std::min<s32>(shot_type::push(type), STRONGEST_PUSH));
     const Vector before = vector_at(push_at);
