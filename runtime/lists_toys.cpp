@@ -160,7 +160,7 @@ void toys_choose_icons(CPU*) {
     }
 }
 
-// ENG 800741A0 (): a unit that a crate can give has a toy with the number in unit_type::half_176 look like its own
+// ENG 800741A0 (): a unit that a crate can give has a toy with the number in unit_type::alike look like its own
 void toys_share_icons(CPU*) {
     constexpr s16 NO_TOY = -1;
     constexpr u32 FIRST_PASSED_OVER = 3, LAST_PASSED_OVER = 4;   // the game does not look at these two
@@ -168,7 +168,7 @@ void toys_share_icons(CPU*) {
         if (pile >= FIRST_PASSED_OVER && pile <= LAST_PASSED_OVER) continue;
         const u32 given = mem_read32(battle_toy(TOYS_OF_BATTLE + pile * 4));
         if (!given || toy::kind(given) != toy::BUDDY) continue;
-        const s32 alike = unit_type::half_176(mem_read32(UNIT_TYPES + toy::number(given) * 4));
+        const s32 alike = unit_type::alike(mem_read32(UNIT_TYPES + toy::number(given) * 4));
         if (alike == NO_TOY) continue;
         for (u32 number = 0; number < mem_read32(TOY_COUNT); number++) {
             const u32 the_toy = toy_at(number);

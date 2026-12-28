@@ -24,6 +24,9 @@ void move_camera(CPU* c, u32 the_camera, u32 followed, Picture picture);
 // unit, and one that shakes takes four random numbers of the battle's.
 void go_on(CPU* c, u32 part_of_screen, u32 its_camera, u32 view, Picture picture);
 
+// ---- the views as a battle begins (view_start.cpp)
+void give_views(CPU* c);                           // to the teams that have a part of the screen
+
 // ---- the pad (view_controller.cpp)
 void run_motors(u32 view);                         // one step of the motors of the pad a view's player holds
 

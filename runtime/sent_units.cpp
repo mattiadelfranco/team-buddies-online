@@ -31,6 +31,19 @@ std::set<u32> types_sent_by_rules() {
     return types;
 }
 
+std::set<u32> vehicles_brought_by_rules() {
+    std::set<u32> numbers;
+    const ScriptFile script(pack_script(setup::mission(SETUP)));
+    script.each_rule([&](size_t rule) {
+        const ScriptFile::List vehicles = script.vehicles_brought(rule);
+        for (u32 i = 0; i < vehicles.count; i++) {
+            const u32 number = script.word(vehicles.at + 16 * i);
+            if (number < vehicle_count()) numbers.insert(number);
+        }
+    });
+    return numbers;
+}
+
 // GAME 800EEB08, before it makes a unit that a rule sends: must it do without? The game asked neither question
 bool sent_unit_left_out(u32 type) { return !can_be_placed(type) || placed_units_full(type); }
 
@@ -43,7 +56,7 @@ u32 sent_unit_group(u32 type, u32 index) {
     const u32 groups = unit_type::group_count(type);
     const bool chosen_well = index < groups || setup::has(SETUP, battle_trait::IS_MISSION);
     if (chosen_well) return unit_type::groups(type, index);
-    if (!groups) return first_group();                       // every battle has it, and all the teams are its enemies
+    if (!groups) return first_group();
     u32 emptiest = unit_type::groups(type, 0);
     for (u32 i = 1; i < groups; i++) {
         const u32 group = unit_type::groups(type, i);
