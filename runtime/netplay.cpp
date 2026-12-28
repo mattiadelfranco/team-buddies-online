@@ -206,7 +206,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 75: the same as 68 where a computer walks to a friend, or asks whether it looks at a place, along z (recomp/map_size.inc)
 // 76: the place a computer walks to along the end of the ground has a height, 0 (recomp/region_pal.inc)
 // 77: the same as 68 where a computer drives or turns a vehicle, along z (recomp/map_size.inc)
-const u16 PROTO = 77; // 4: the frames of a load take no input (netplay_sync);
+// 78: what flies out of a weapon runs through the port's own code (ours.cpp, OURS_FOR_ALL), which leaves nothing on the game's stack
+const u16 PROTO = 78; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

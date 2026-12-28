@@ -83,8 +83,10 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // arguments from the registers and RAM as the game's does and leaves the same RAM, in the same layout; the game's own
 // runs while its family is off. Declare such a routine here, below, under its family's name: the game's code library
 // is compiled with this header alone.
-// On: TB_OURS="crates,shots" or "all" (test harness). tools/same_run.py GAME GAME DISC --env-b TB_OURS=crates is the
-// proof that a family leaves the memory the game's own leaves.
+// A family that is finished and proven is on for everyone (ours.cpp, OURS_FOR_ALL). TB_OURS="crates,ai" or "all" turns
+// more of them on (test harness), "none" all of them off, "none,crates" the crates alone.
+// tools/same_run.py GAME GAME DISC --env-b TB_OURS=crates is the proof that a family leaves the memory the game's own
+// leaves; for one that is on for everyone: --env-a TB_OURS=none.
 // tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
 // how to draw their cases in its *_test.cpp (routine_test.h).
 // The game copies places and directions with two bytes nobody filled, so that what an earlier routine left on the stack
