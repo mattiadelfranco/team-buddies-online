@@ -176,8 +176,8 @@ void make_explosion(CPU* c, u32 the_shot, u32 reach) {
     if (upgraded) set_flag(shot::state, blast, shot::UPGRADED);
     for (const auto& field : {shot::place, shot::heading})
         for (u32 word = 0; word < 8; word += 4) mem_write32(field.at(blast, 0) + word, mem_read32(field.at(the_shot, 0) + word));
-    if (const u32 locked = shot::locked(the_shot)) {
-        shot::locked.set(blast, locked);
+    if (const u32 locked = shot::spares(the_shot)) {
+        shot::spares.set(blast, locked);
         call_game(c, ROUTINE_POINTS_AT, blast, locked);
     }
 }

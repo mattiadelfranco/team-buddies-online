@@ -5,6 +5,7 @@
 #include "region.h"
 #include "routine_test.h"
 #include "weapons.h"
+#include <algorithm>
 
 namespace {
 
@@ -14,6 +15,11 @@ u32 made_up_weapon() { return mem_read32(ra(0x8011A520u)) + (guns_most() - 1) * 
 u32 any_unit(RoutineCase& test) {
     const std::vector<u32> units = ai_test::units_in_battle();
     return units.empty() ? 0 : test.pick(units);
+}
+
+bool is_vehicle(u32 one) {
+    const std::vector<u32> vehicles = ai_test::vehicles_in_battle();
+    return std::find(vehicles.begin(), vehicles.end(), one) != vehicles.end();
 }
 
 // a weapon that someone has: a unit's nearly always, for a battle may have no vehicle
@@ -125,6 +131,113 @@ void weapon_that_counts(RoutineCase& test) {
     test.set16(weapon::countdown.at(one), test.chance(20) ? 0 : test.random(test.chance(50) ? 200 : 65536));
 }
 
+// It goes on with a sound or not. The sound's record is made up, in the place no weapon has
+void any_long_sound(RoutineCase& test, u32 one) {
+    constexpr u32 CHANNEL = 5;
+    const u32 sound = made_up_weapon();
+    test.set16(sound, CHANNEL);
+    test.set16(played_sound::loudness.at(sound), test.random(300));
+    test.set32(weapon::long_sound.at(one), test.chance(60) ? sound : 0);
+    test.set32(weapon::sound_ends.at(one), test.random(2));
+}
+
+// ---- aim
+void turn_by_chance(RoutineCase& test, const Fields<s16>& matrix, u32 record) {
+    for (u32 i = 0; i < 9; i++) test.set16(matrix.at(record, i), (u32)test.random_between(-4096, 4096));
+}
+
+void weapon_that_aims(RoutineCase& test) {
+    const u32 one = a_weapon_of_battle(test);
+    if (!one) return;
+    const u32 owner = weapon::owner(one);
+    if (test.chance(3)) test.set32(weapon::owner.at(one), 0);
+    test.set16(weapon::barrel.at(one), test.random(std::max<u32>(weapon::barrel_count(one), 1)));
+    if (!owner) return;
+    for (const Fields<s16>& matrix : {unit::aim_tilt, unit::body_turn, unit::turned}) turn_by_chance(test, matrix, owner);
+    if (!is_vehicle(owner)) return;
+    for (u32 i = 0; i < 3; i++) test.set16(vehicle::mount.at(owner, i), test.random(65536));
+    test.set32(vehicle_type::weapon_turns.at(vehicle::type(owner)), test.random(2));
+    test.set32(vehicle_type::second_weapon_turns.at(vehicle::type(owner)), test.random(2));
+    test.set32(vehicle::second_weapon.at(owner), test.pick({0u, one}));
+    if (test.chance(30)) test.set32(vehicle::weapon.at(owner), 0);
+}
+
+// in: the weapon; what it holds is near its muzzle or not
+void weapon_that_pulls(RoutineCase& test) {
+    const u32 one = a_weapon_of_battle(test), held = any_unit(test);
+    if (!one || !held) return;
+    if (test.chance(50)) test.set16(weapon::number.at(weapon::type(one)), weapons::BOSS_WEAPON);
+    if (weapon::owner(one)) turn_by_chance(test, unit::turned, weapon::owner(one));
+    any_long_sound(test, one);
+    test.set32(weapon::held_unit.at(one), test.chance(85) ? held : 0);
+    test.set32(weapon::held_since.at(one), mem_read32(weapons::BATTLE_CLOCK) - test.random(100));
+    const s32 away = test.chance(50) ? 200 : 3000;
+    for (u32 i = 0; i < 3; i++)
+        test.set16(weapon::muzzle.at(one, i), (u32)((s16)mem_read16(held + unit::POSITION + 2 * i) + test.random_between(-away, away)));
+}
+
+// ---- its step and its shots: the weapon, who has it and its type as they may be in any battle
+constexpr u32 SOME_WEAPONS[] = {2, 5, 11, 11, 7, 51, 76, 81};
+
+void any_type(RoutineCase& test, u32 type) {
+    if (test.chance(60)) test.set16(weapon::number.at(type), SOME_WEAPONS[test.random((u32)std::size(SOME_WEAPONS))]);
+    const u32 burst = 1 + test.random(3);
+    test.set16(weapon_type::burst.at(type), burst);
+    test.set16(weapon_type::between_bursts.at(type), test.random(20));
+    test.set16(weapon_type::between_shots.at(type), test.random(4));
+    test.set16(weapon_type::ammo_a_shot.at(type), test.random(4));
+    test.set16(weapon_type::shots_at_once.at(type), test.chance(5) ? 0 : 1 + test.random(3));
+    test.set16(weapon_type::spread.at(type), test.random(1000));
+    test.set16(weapon_type::recoil.at(type), test.random(512));
+    test.set16(weapon_type::flags.at(type), test.random(64));
+    test.set32(weapon_type::tilt.at(type), test.random(900));
+    test.set16(weapon_type::shot_speed.at(type), test.random(600));
+}
+
+void any_owner(RoutineCase& test, u32 owner, u32 type) {
+    test.set16(unit::ammo.at(owner), test.chance(30) ? test.random(4) : 100);
+    if (test.chance(20)) test.set32(unit::body_flags.at(owner), unit::body_flags(owner) ^ unit::IN_ICE);
+    if (is_vehicle(owner)) {
+        if (test.chance(20)) test.set32(vehicle::number.at(owner), 79);
+        if (test.chance(20)) test.set32(vehicle::species.at(owner), 11);
+        if (test.chance(50)) test.set32(vehicle::gunner.at(owner), any_unit(test));
+        return;
+    }
+    test.set16(unit::powerup.at(owner), test.pick({0xFFFFu, 65u, 79u, 64u}));
+    test.set32(unit::carries.at(owner), test.chance(10) ? 1 : 0);
+    test.set16(unit::frame.at(owner, unit::UPPER), (u32)(weapon_type::shot_frame(type) + test.random_between(-1, 1)));
+    if (test.chance(20)) test.set32(unit::busy_next.at(owner, unit::UPPER), activity::SHOOT);
+    if (test.chance(10)) test.set32(unit::clip.at(owner, unit::UPPER), 0);
+    const u32 other = any_unit(test);
+    test.set32(unit::target.at(owner), other != owner && test.chance(70) ? other : 0);
+    if (other && other != owner)
+        for (const u32 side : {0u, 1u, 2u})
+            test.set16(other + unit::POSITION + 2 * side,
+                       (u32)((s16)mem_read16(owner + unit::POSITION + 2 * side) + test.random_between(-4000, 4000)));
+    const std::vector<u32> vehicles = ai_test::vehicles_in_battle();
+    if (!vehicles.empty() && test.chance(10)) test.set32(unit::vehicle.at(owner), test.pick(vehicles));
+    turn_by_chance(test, unit::turned, owner);
+}
+
+// in: the weapon
+void weapon_that_shoots(RoutineCase& test) {
+    const u32 one = a_weapon_of_battle(test);
+    if (!one) return;
+    const u32 type = weapon::type(one), owner = weapon::owner(one);
+    any_type(test, type);
+    if (owner) any_owner(test, owner, type);
+    if (test.chance(4)) test.set32(ra(0x80117364u), 1);           // the match is over
+    if (test.chance(4)) test.set16(weapon::muzzle.at(one, 0), 32000);   // off the map
+    const u32 burst = weapon_type::burst(type);
+    test.set16(weapon::countdown.at(one), test.chance(60) ? 0 : test.random(3));
+    test.set16(weapon::pause.at(one), test.chance(60) ? 0 : test.random(3));
+    test.set16(weapon::waits.at(one), test.chance(80) ? 0 : 1);
+    test.set16(weapon::shots_of_burst.at(one), test.random(burst + 2));
+    test.set32(weapon::fires.at(one), test.random(2));
+    any_long_sound(test, one);
+    test.set32(weapon::held_unit.at(one), 0);
+}
+
 void nothing_to_prepare(RoutineCase&) {}
 
 const RoutineTests tests(OURS_WEAPONS, {
@@ -147,6 +260,14 @@ const RoutineTests tests(OURS_WEAPONS, {
     {"forget", ra(0x8010663Cu), NO_ANSWER, weapon_that_holds},
     {"take_hold", ra(0x80106690u), NO_ANSWER, weapon_that_holds},
     {"seconds_left", ra(0x80106928u), ANSWERS, weapon_that_counts},
+    {"place_muzzle", ra(0x80106218u), NO_ANSWER, weapon_that_aims},
+    {"pull_in", ra(0x80106758u), NO_ANSWER, weapon_that_pulls},
+    {"show_sucked_in", ra(0x80106984u), NO_ANSWER, weapon_that_aims},
+    {"show_ready", ra(0x80106B44u), NO_ANSWER, weapon_that_aims},
+    {"step_all", ra(0x801030CCu), NO_ANSWER, weapon_that_shoots},
+    {"step", ra(0x80105518u), ANSWERS, weapon_that_shoots},
+    {"fire", ra(0x80104C8Cu), ANSWERS, weapon_that_shoots},
+    {"may_fire", ra(0x80105A04u), ANSWERS, weapon_that_shoots},
 });
 
 }

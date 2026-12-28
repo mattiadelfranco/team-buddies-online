@@ -84,7 +84,7 @@ void make_shot(CPU* c, u32 the_shot, u32 battle_knows) {
     if (!the_shot) return;
     clear_shot(the_shot);
     shot::age.set(the_shot, 0);
-    shot::locked.set(the_shot, 0);
+    shot::spares.set(the_shot, 0);
 }
 
 void make_any_blow(CPU* c, u32 blow, u32 battle_knows, u32 routines) {
@@ -263,7 +263,7 @@ void forget(CPU* c) {
         shot::range_left.set(the_shot, 0);
         set_flag(shot::body_flags, the_shot, shot::FALLS);
     }
-    if (shot::locked(the_shot) == ended) shot::locked.set(the_shot, 0);
+    if (shot::spares(the_shot) == ended) shot::spares.set(the_shot, 0);
     call_game(c, ROUTINE_FORGET_THING, the_shot, ended);
 }
 

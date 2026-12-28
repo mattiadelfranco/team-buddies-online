@@ -1,0 +1,45 @@
+// teams.h - shared by the files of the teams family (team_*.cpp): the battle's teams and the three lists each keeps.
+#pragma once
+#include "game_records.h"
+#include "psx.h"
+#include "region.h"
+#include "units.h"
+
+const u32 TEAMS = ra(0x800BAC58u);                   // the teams first, then the level's groups of units
+const u32 GROUP_COUNT = ra(0x800C04B8u);             // how many there are of both
+const u32 TEAM_COUNT = ra(0x800BDFBCu);              // how many teams this battle has, without the groups
+const u32 PADS = ra(0x801166A0u);
+const u32 MATCH_SETUP = ra(0x8004B394u);             // how the match was set up in the menus (namespace setup)
+
+inline u32 team_at(u32 number) { return TEAMS + number * team::SIZE; }
+inline u32 pad_at(u32 number) { return PADS + number * pad::SIZE; }
+
+// The views of the players, elsewhere in a battle of more than four teams (six.cpp)
+inline u32 view_at(u32 number) { return (g_six ? 0x8000A400u : ra(0x800BA764u)) + number * view::SIZE; }
+
+const u32 ROUTINE_SET_CONTROL = ra(0x80057FB4u);     // (a unit, unit::BY_PLAYER or BY_COMPUTER, 0)
+inline void set_control(CPU* c, u32 one, u32 by) {
+    c->r[6] = 0;
+    call_game(c, ROUTINE_SET_CONTROL, one, by);
+}
+
+// One of a team's lists: the row that holds the units or teams, and where in the record the list of its places is
+struct TeamList {
+    Fields<u32> row;
+    u32 places_in_use;
+};
+inline constexpr TeamList MEMBERS{team::units, team::members.offset};
+inline constexpr TeamList ENEMIES{team::enemies, team::ENEMY_LIST};
+inline constexpr TeamList ALLIES{team::allies, team::ALLY_LIST};
+
+// The first in a list, in the list's own order, of which `is_it` says yes. -> its place, game_list::END: none
+template <class Question> u32 place_where(u32 a_team, const TeamList& list, Question is_it) {
+    const u32 places = a_team + list.places_in_use;
+    u32 place = game_list::first(places);
+    while (place != game_list::END && !is_it(list.row(a_team, place))) place = game_list::next(places, place);
+    return place;
+}
+
+inline u32 place_in(u32 a_team, const TeamList& list, u32 one) {
+    return place_where(a_team, list, [one](u32 other) { return other == one; });
+}

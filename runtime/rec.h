@@ -462,13 +462,59 @@ REC_API u32 safe_distance(CPU* c);
 REC_API void forget(CPU* c);
 REC_API void take_hold(CPU* c);
 REC_API u32 seconds_left(CPU* c);
+REC_API void place_muzzle(CPU* c);
+REC_API void pull_in(CPU* c);
+REC_API void show_sucked_in(CPU* c);
+REC_API void show_ready(CPU* c);
+REC_API void step_all(CPU* c);
+REC_API u32 step(CPU* c);
+REC_API u32 fire(CPU* c);
+REC_API u32 may_fire(CPU* c);
 }
 
 // OURS_VEHICLES: what a vehicle does, driven or empty
 // its routines:
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
-// its routines:
+// its routines (team_*.cpp, recomp/teams.inc):
+REC_API bool team_place_level_units(CPU* c);
+REC_API bool team_begin_battle(CPU* c);
+REC_API bool team_add_first_unit(CPU* c);
+REC_API bool team_take_pads(CPU* c);
+REC_API bool team_all_against_all(CPU* c);
+REC_API bool team_carry_out_order(CPU* c);
+REC_API bool team_begin(CPU* c);
+REC_API bool team_take_pad(CPU* c);
+REC_API bool team_set_pad(CPU* c);
+REC_API bool team_add_points(CPU* c);
+REC_API bool team_make(CPU* c);
+REC_API bool team_add_member(CPU* c);
+REC_API bool team_remove_member(CPU* c);
+REC_API bool team_add_enemy(CPU* c);
+REC_API bool team_remove_enemy(CPU* c);
+REC_API bool team_add_ally(CPU* c);
+REC_API bool team_first_member(CPU* c);
+REC_API bool team_next_member(CPU* c);
+REC_API bool team_member_place(CPU* c);
+REC_API bool team_unit_is_enemy(CPU* c);
+REC_API bool team_vehicle_is_enemy(CPU* c);
+REC_API bool team_base_is_enemy(CPU* c);
+REC_API bool team_unit_is_ally(CPU* c);
+REC_API bool team_vehicle_is_ally(CPU* c);
+REC_API bool team_base_is_ally(CPU* c);
+REC_API bool team_has_unit(CPU* c);
+REC_API bool team_has_vehicle(CPU* c);
+REC_API bool team_has_base(CPU* c);
+REC_API bool team_set_free_build(CPU* c);
+REC_API bool team_member_of_computer(CPU* c);
+REC_API bool team_member_of_player(CPU* c);
+REC_API bool team_member_in_view(CPU* c);
+REC_API bool team_member_bound_for(CPU* c);
+REC_API bool team_fill(CPU* c);
+REC_API bool team_first_of_its_group(CPU* c);
+REC_API bool team_views_leave(CPU* c);
+REC_API bool team_views_step(CPU* c);
+REC_API bool team_in_the_lead(CPU* c);
 
 // OURS_PHYSICS: what moves and hits what, and how it bounces
 // its routines:
@@ -556,6 +602,49 @@ static inline u32 mem_read32(u32 a) {
     return io_read32(a);
 }
 static inline bool rules_are_ours() { return ours(OURS_RULES) || mem_read32(SCRIPT_HAS_PARTS) != 0; }
+
+// What sets the types of battle apart (battle_types.cpp has a card for each type). recomp/battle_types.inc puts these in
+// the place of the game's own comparisons.
+namespace battle_trait {
+enum BattleTrait : u32 {
+    IS_MISSION,            // people with a name, no limit of points; an end, a pause menu and counters of its own
+    GHOSTS,                // in place of the last member of a player's team that dies a ghost comes
+    ENDS_WITHOUT_PLAYERS,  // it is over once no player's team is left
+    SHOWS_COUNTERS,        // the screen has three counters for each team
+    SHUFFLED_TEAMS,        // which team starts where is drawn
+    BARE_GROUND,           // no weapons lie on the ground at the start
+    HIDDEN_POWERUPS,       // a crate's power-up looks like a question mark
+    SENDS_UNITS,           // the level's rules can send units
+    NEVER_BEATEN,          // a team without Buddies stays in and gets new ones
+    CAPTIVES,              // units to be captured
+    HELD_ZONES,            // zones that a team holds
+    NO_STUNS,              // a blow stuns nobody
+    BALL,                  // a ball, and minds of the computers that play with it
+};
+}
+REC_API bool battle_type_has(u32 type, u32 trait);
+// The number of a type that no code looks for
+const u16 NO_BATTLE_TYPE = 0xFFFF;
+// asked: the number the game's code compares the type's with. It gets that one when the type has the trait
+inline u16 battle_type_as(u32 trait, u16 asked, u16 type) {
+    if (battle_type_has(type, trait)) return asked;
+    return type == asked ? NO_BATTLE_TYPE : type;
+}
+inline u16 type_if_mission(u32 at) { return battle_type_as(battle_trait::IS_MISSION, 0, mem_read16(at)); }
+inline u16 type_if_ghosts(u32 at) { return battle_type_as(battle_trait::GHOSTS, 1, mem_read16(at)); }
+inline u16 type_if_ends_without_players(u32 at) { return battle_type_as(battle_trait::ENDS_WITHOUT_PLAYERS, 1, mem_read16(at)); }
+inline u16 type_if_counters(u32 at) { return battle_type_as(battle_trait::SHOWS_COUNTERS, 1, mem_read16(at)); }
+inline u16 type_if_mission_or_counters(u32 at) { return battle_type_as(battle_trait::IS_MISSION, 0, type_if_counters(at)); }
+inline u16 type_if_shuffled_teams(u32 at) { return battle_type_as(battle_trait::SHUFFLED_TEAMS, 1, mem_read16(at)); }
+inline u16 type_if_bare_ground(u32 at) { return battle_type_as(battle_trait::BARE_GROUND, 1, mem_read16(at)); }
+inline u16 type_if_hidden_powerups(u32 at) { return battle_type_as(battle_trait::HIDDEN_POWERUPS, 1, mem_read16(at)); }
+inline u16 type_if_sends_units(u32 at) { return battle_type_as(battle_trait::SENDS_UNITS, 0, mem_read16(at)); }
+inline u16 type_if_never_beaten(u32 at) { return battle_type_as(battle_trait::NEVER_BEATEN, 3, mem_read16(at)); }
+inline u16 type_if_captives(u32 at) { return battle_type_as(battle_trait::CAPTIVES, 2, mem_read16(at)); }
+inline u16 type_if_held_zones(u32 at) { return battle_type_as(battle_trait::HELD_ZONES, 3, mem_read16(at)); }
+inline u16 type_if_no_stuns(u32 at) { return battle_type_as(battle_trait::NO_STUNS, 4, mem_read16(at)); }
+inline u16 type_if_ball(u32 at) { return battle_type_as(battle_trait::BALL, 4, mem_read16(at)); }
+inline u16 type_if_ball_or_captives(u32 at) { return battle_type_as(battle_trait::BALL, 4, type_if_captives(at)); }
 // debugging aid: writes to [g_watch_lo, g_watch_lo + g_watch_len) are reported (TB_WATCH)
 REC_API extern u32 g_watch_lo, g_watch_len;
 REC_API void watch_hit(u32 a, u32 v, int size);

@@ -23,7 +23,8 @@ the main program, a few words of SYS, what old calls left under the stack pointe
 A difference gone again within --lasting steps is counted and not held against the build (a picture that moves with the
 vblank count); one that stays is. Then both battles run once more to that step and the addresses that differ are
 printed.
-Ends with 0 when the battles are the same, 1 when they are not, 2 when a run failed. The folder of the runs is kept
+Ends with 0 when the battles are the same, 1 when they are not, 2 when a run failed or the game refused to begin the
+battle (its log says "not started"). The folder of the runs is kept
 with --keep, in a temporary place otherwise.
 """
 import argparse, os, random, shutil, struct, subprocess, sys, tempfile
@@ -151,6 +152,19 @@ def parse_skip(words):
     return out
 
 
+def not_started(log):
+    """The line of a run's log that says the game refused to begin the battle (a weapon set with the HD graphics off, for
+    one), or None. Such a run still ends well and leaves a few steps behind, the same on both sides."""
+    try:
+        with open(log, errors="replace") as f:
+            for line in f:
+                if line.rstrip().endswith(": not started"):
+                    return line.strip()
+    except OSError:
+        pass
+    return None
+
+
 def run(game, disc, folder, battle, frames, ini, env, skip, dump=None):
     """One unseen battle; the path of its file of fingerprints."""
     os.makedirs(folder, exist_ok=True)
@@ -175,6 +189,9 @@ def run(game, disc, folder, battle, frames, ini, env, skip, dump=None):
                                cwd=folder, env=e, stdout=out, stderr=subprocess.STDOUT)
     if code != 0 or not os.path.exists(bench):
         raise RuntimeError("%s ended with %d: see %s" % (game, code, folder))
+    refusal = not_started(os.path.join(folder, "log.txt"))
+    if refusal:
+        raise RuntimeError("the battle did not begin, so there is nothing to compare: %s" % refusal)
     return bench
 
 

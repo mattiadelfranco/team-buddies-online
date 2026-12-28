@@ -22,4 +22,15 @@
     WEAPON(0x8010663Cu, forget),
     WEAPON(0x80106690u, take_hold),
     WEAPON(0x80106928u, seconds_left),
+    // where its shots come out, and what the boss's sucks in (weapons_aim.cpp)
+    WEAPON(0x80106218u, place_muzzle),
+    WEAPON(0x80106758u, pull_in),
+    WEAPON(0x80106984u, show_sucked_in),
+    WEAPON(0x80106B44u, show_ready),
+    // its step (weapons_step.cpp)
+    WEAPON(0x801030CCu, step_all),
+    WEAPON(0x80105518u, step),
+    // it shoots (weapons_fire.cpp)
+    WEAPON(0x80104C8Cu, fire),
+    WEAPON(0x80105A04u, may_fire),
 #undef WEAPON

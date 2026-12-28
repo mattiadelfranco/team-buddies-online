@@ -439,6 +439,7 @@ static Patch k_patches[] = {
 #include "battle_lists.inc"
 #include "vehicles.inc"
 #include "mode_limits.inc"
+#include "battle_types.inc"
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
@@ -554,6 +555,7 @@ static Hook k_entry_hooks[] = {
     {"SYS", 0x8003AD9Cu, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
 #include "crates.inc"
 #include "units.inc"
+#include "teams.inc"
 #include "mode_rules.inc"
 };
 static Hook k_call_hooks[] = {

@@ -15,8 +15,7 @@ const u32 ROUTINE_SECTORS_AROUND = ra(0x8006E5E8u);  // (-> a place, how far, ->
 const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);     // (a body) -> how far it reaches from its middle
 const u32 ROUTINE_PAD_UNDER = ra(0x800E91B0u);       // (a crate) -> the pad it stands on, 0 none
 const u32 ROUTINE_TIE = ra(0x800725A4u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
-const u32 BATTLE_TYPE = ra(0x8004B394u) + 18;        // 16 bits
-constexpr u16 CAPTURE = 2;
+const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 FISTS_REACH = 1024;                    // how far a unit with empty hands finds a target,
@@ -58,7 +57,7 @@ bool unit_is_target(CPU* c, u32 one, const Search& search) {
     const u32 team = unit::team(one);
     if (search.own_pad && team == unit::team(search.seeker)) return false;
     if (team == search.spared_team) return false;
-    return !(unit::held_by(one) && mem_read16(BATTLE_TYPE) == CAPTURE);
+    return !(unit::held_by(one) && setup::has(SETUP, battle_trait::CAPTIVES));
 }
 
 // A hidden vehicle is one only for those who know who is in it

@@ -37,7 +37,7 @@ const u32 THINGS = ra(0x800BB40Cu), THING_COUNT = ra(0x800BE000u), THING_SIZE = 
 const u32 X = 8, Z = 12;                       // of all of these, s16; their body:
 const u32 BODY_SHAPE = 120, BOX = 3, BODY_WIDTH = 152, BODY_DEPTH = 156;   // not a box: the radius at +156
 const u32 TEAM_PAD = 216, PADS = ra(0x801166A0u), PAD_COUNT = ra(0x8011669Cu), PAD_SIZE = 328, PAD_X = 184, PAD_WIDTH = 188;
-const u32 ZONE_MAP = ra(0x800BB3F8u);          // -> 128 x 128 squares of 256 units, a byte each: 0 to 2 plain
+const u32 ZONE_MAP = ra(0x800BB3F8u);          // -> squares of 256 units, 2 x 2 a tile, a byte each: 0 to 2 plain
 const u32 PLAIN_END = 3;                      // ground, then water; 0x10: no unit goes there
 const int TURRET_HALF = 131, LEVEL = 128;      // half a turret's width; how much higher or lower than its centre a ring may be
 const u32 TEAM_TURRETS = 3;                    // a computer's team has at most these: with the original limits a battle has room for 18 vehicles in all
@@ -117,8 +117,10 @@ bool on_pad(u32 pad, int x, int z, int margin) {
 }
 
 bool plain(int x, int z) {
-    const int i = (x + 16384) >> 8, j = (z + 16384) >> 8;
-    return i >= 0 && i < 128 && j >= 0 && j < 128 && mem_read8(mem_read32(ZONE_MAP) + (u32)(j * 128 + i)) < PLAIN_END;
+    const int columns = (int)MAP_W * 2, rows = (int)MAP_H * 2;   // 128 x 128 on the game's own maps
+    const int column = (x + (int)MAP_HX) >> 8, row = (z + (int)MAP_HZ) >> 8;
+    return column >= 0 && column < columns && row >= 0 && row < rows &&
+           mem_read8(mem_read32(ZONE_MAP) + (u32)(row * columns + column)) < PLAIN_END;
 }
 
 int ground(CPU* c, u32 at, int x, int z) {     // at: room for a place, left with x, z and the height there

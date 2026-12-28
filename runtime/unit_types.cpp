@@ -77,9 +77,9 @@ void set_the_rest(u32 type, u32 row) {
     unit_type::word_72.set(type, 0);
     unit_type::word_88.set(type, WHOLE);
     unit_type::half_96.set(type, 0xFFFF);
-    unit_type::half_98.set(type, 0);
+    unit_type::placed.set(type, 0);
     unit_type::half_164.set(type, 0);
-    unit_type::half_174.set(type, 0);
+    unit_type::group_count.set(type, 0);
 }
 
 // The types a Capture battle has for animals: there they live longer and are stunned by the first blows
@@ -144,7 +144,7 @@ bool unit_type_from_disc(CPU* c) {
     set_struggle(type, row);
     set_picture(type, row);
     set_the_rest(type, row);
-    if (setup::battle_type(SETUP) == setup::CAPTURE && is_captured(number)) prepare_for_capture(type, row);
+    if (setup::has(SETUP, battle_trait::CAPTIVES) && is_captured(number)) prepare_for_capture(type, row);
     if (number == unit_type::BOSS && setup::map(SETUP) == BOSS_MAP) prepare_boss(type);
     return true;
 }

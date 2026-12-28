@@ -1,0 +1,412 @@
+// teams_test.cpp - test harness: the cases on which the routines of team_*.cpp are compared with the game's own
+// (routine_test.h). Each takes a team of the battle and gives it members, enemies and allies drawn at random.
+#include "routine_test.h"
+#include "teams.h"
+#include <algorithm>
+
+namespace {
+
+constexpr u32 PAD_COUNT = 4, BUDDIES_BY_GAME = 16, TEAMS_BY_GAME = 4;
+const u32 BUDDIES = ra(0x80110058u);
+
+template <class T> void set(RoutineCase& test, const Field<T>& field, u32 record, u32 value) {
+    if constexpr (sizeof(T) == 2) test.set16(record + field.offset, value);
+    else test.set32(record + field.offset, value);
+}
+
+// Places for units, whether one is there or not: these routines only look at the numbers of its record that are set here
+u32 any_buddy(RoutineCase& test) {
+    return units_moved() ? units_at() + test.random(units_places()) * unit::SIZE : BUDDIES + test.random(BUDDIES_BY_GAME) * unit::SIZE;
+}
+
+u32 any_team(RoutineCase& test) {
+    const u32 count = mem_read32(GROUP_COUNT);
+    if (!count) test.skip();
+    return team_at(count ? test.random(count) : 0);
+}
+
+// Some places of a list in use, in any order, each with something from `one_more`. -> what the list holds
+template <class OneMore> std::vector<u32> fill(RoutineCase& test, u32 a_team, const TeamList& list, OneMore one_more) {
+    const u32 record = a_team + list.places_in_use, count = game_list::places(record);
+    if (!count || count > list.row.count || !game_list::next_row(record)) return {};
+    std::vector<u32> places;
+    for (u32 i = 0; i < count; i++) places.insert(places.begin() + test.random(i + 1), i);
+    const u32 used = test.chance(15) ? count : test.chance(25) ? 1 : test.random(count + 1);
+    std::vector<u32> held;
+    const auto link = [&](const Field<u32>& row, u32 place, u32 value) { test.set16(row(record) + 2 * place, value); };
+    for (u32 i = 0; i < used; i++) {
+        link(game_list::previous_row, places[i], i ? places[i - 1] : game_list::END);
+        link(game_list::next_row, places[i], i + 1 < used ? places[i + 1] : game_list::END);
+        held.push_back(one_more());
+        test.set32(list.row.at(a_team, places[i]), held.back());
+    }
+    for (u32 i = used; i < count; i++) link(game_list::free_row, i, places[i]);
+    set(test, game_list::used, record, used);
+    set(test, game_list::first, record, used ? places[0] : game_list::END);
+    return held;
+}
+
+// Every team of the battle with members, enemies and allies; -> what one of them holds in each list
+struct Lists { std::vector<u32> members, enemies, allies; };
+
+Lists fill_all(RoutineCase& test, u32 wanted) {
+    Lists its;
+    for (u32 i = 0; i < mem_read32(GROUP_COUNT); i++) {
+        const u32 one = team_at(i);
+        const Lists lists = {fill(test, one, MEMBERS, [&] { return any_buddy(test); }), fill(test, one, ENEMIES, [&] { return any_team(test); }),
+                             fill(test, one, ALLIES, [&] { return any_team(test); })};
+        if (one == wanted) its = lists;
+    }
+    return its;
+}
+
+u32 one_of(RoutineCase& test, const std::vector<u32>& held, u32 otherwise) {
+    return held.empty() || test.chance(25) ? otherwise : test.pick(held);
+}
+
+// ---------------------------------------------------------------- the cases
+
+u32 team_with_lists(RoutineCase& test) {
+    const u32 a_team = any_team(test);
+    test.argument(0, a_team);
+    fill_all(test, a_team);
+    return a_team;
+}
+
+void team_alone(RoutineCase& test) { team_with_lists(test); }
+void no_argument(RoutineCase& test) {
+    for (u32 i = 0; i < mem_read32(GROUP_COUNT); i++)
+        set(test, team::points, team_at(i), test.chance(10) ? 0x80000000u + test.random(2) : (u32)test.random_between(-3, 5));
+}
+
+void team_and_number(RoutineCase& test) {
+    test.argument(0, any_team(test));
+    test.argument(1, test.random(8) + (test.chance(20) ? 0x10000 : 0));
+}
+
+void team_and_pad_number(RoutineCase& test) {
+    test.argument(0, any_team(test));
+    test.argument(1, test.random(PAD_COUNT));
+}
+
+void team_and_pad(RoutineCase& test) {
+    test.argument(0, any_team(test));
+    test.argument(1, test.chance(20) ? 0 : pad_at(test.random(PAD_COUNT)));
+}
+
+void team_and_points(RoutineCase& test) {
+    test.argument(0, any_team(test));
+    test.argument(1, (u32)test.random_between(-100, 0x10000));
+    test.argument(2, test.random(2));
+    set(test, setup::all_points, MATCH_SETUP, test.random(2));
+}
+
+void team_and_free_build(RoutineCase& test) {
+    const u32 a_team = team_at(test.random(TEAMS_BY_GAME));
+    if (!team::pad(a_team)) {
+        test.skip();
+        return;
+    }
+    test.argument(0, a_team);
+    test.argument(1, test.random(2));
+    set(test, team::free_build, a_team, test.random(2));
+    set(test, pad::off, team::pad(a_team), test.chance(30));
+}
+
+void team_and_unit(RoutineCase& test) {
+    const u32 a_team = any_team(test);
+    const std::vector<u32> members = fill_all(test, a_team).members;
+    const u32 unit = one_of(test, members, any_buddy(test));
+    test.argument(0, a_team);
+    test.argument(1, unit);
+    set(test, team::captain, a_team, test.chance(50) ? unit : any_buddy(test));
+    set(test, team::lost, a_team, test.chance(30));
+    set(test, team::steered, a_team, test.random(2));
+    set(test, setup::battle_type, MATCH_SETUP, test.random(5));
+    set(test, setup::map, MATCH_SETUP, test.chance(20) ? setup::MAP_EMPTY_TEAM_STAYS : test.random(40));
+    for (const u32 member : members) {
+        set(test, unit::control, member, test.random(3));
+        set(test, unit::view, member, test.chance(30));
+    }
+}
+
+void team_and_other_team(RoutineCase& test) {
+    const u32 a_team = any_team(test);
+    const Lists lists = fill_all(test, a_team);
+    test.argument(0, a_team);
+    test.argument(1, one_of(test, test.chance(50) ? lists.enemies : lists.allies, any_team(test)));
+}
+
+// The game itself does not look whether a list is full before it takes a place
+void team_and_team_to_add(RoutineCase& test, const TeamList& list) {
+    const u32 a_team = any_team(test);
+    fill_all(test, a_team);
+    test.argument(0, a_team);
+    test.argument(1, any_team(test));
+    const auto changes = test.changes();
+    for (const auto& change : changes)
+        if (change.address == a_team + list.places_in_use + game_list::used.offset && change.value >= list.row.count) test.skip();
+}
+void team_and_enemy_to_add(RoutineCase& test) { team_and_team_to_add(test, ENEMIES); }
+void team_and_ally_to_add(RoutineCase& test) { team_and_team_to_add(test, ALLIES); }
+
+void team_and_vehicle(RoutineCase& test) {
+    const u32 record = any_buddy(test);              // only its driver counts
+    const u32 a_team = team_with_lists(test);
+    (void)a_team;
+    test.argument(1, record);
+    set(test, vehicle::driver, record, test.chance(20) ? 0 : any_buddy(test));
+}
+
+void team_and_base(RoutineCase& test) {
+    team_with_lists(test);
+    const u32 thing = any_buddy(test);               // only its flags count
+    test.argument(1, thing);
+    set(test, scenery::flags, thing, test.random(4));
+    for (u32 i = 0; i < mem_read32(GROUP_COUNT); i++) {
+        const u32 its_pad = pad_at(i % PAD_COUNT);
+        set(test, team::pad, team_at(i), its_pad);
+        set(test, pad::base_thing, its_pad, test.chance(35) ? thing : any_buddy(test));
+    }
+}
+
+void team_and_place(RoutineCase& test) {
+    const u32 a_team = any_team(test);
+    const std::vector<u32> members = fill_all(test, a_team).members;
+    const u32 target = any_buddy(test) + unit::BOUND_FOR;
+    test.argument(0, a_team);
+    test.argument(1, target);
+    test.argument(2, one_of(test, members, 0));
+    const auto place = [&](u32 at) {
+        test.set32(at, test.random(2));
+        test.set32(at + 4, test.random(2) + (test.random(2) << 16));
+    };
+    place(target);
+    for (const u32 member : members) place(member + unit::BOUND_FOR);
+}
+
+void team_and_its_group(RoutineCase& test) {
+    team_with_lists(test);
+    test.argument(0, team_at(test.random(8)));
+    test.set32(GROUP_COUNT, test.random(9));
+}
+
+// ---------------------------------------------------------------- who is in the battle
+
+constexpr u32 SPARE = 0x8000E000u;                   // memory that no one uses: for what a routine is given to read
+const u32 VIEW_COUNT = ra(0x800BD148u), PAD_AMOUNT = ra(0x8011669Cu), LEVEL = ra(0x800C04F8u), LEVEL_UNITS = 24;
+const u32 VEHICLES_IN_USE = ra(0x8011736Cu), VEHICLES = ra(0x80117EF4u);     // a list; -> the vehicles
+const u32 UNIT_TYPES = ra(0x80119B00u), TOYS_OF_PILES = ra(0x8011A328u), LIST_OF_CRATES = ra(0x8011603Cu);
+constexpr u32 FIRST_PLACED_TYPE = 7, UNIT_TYPE_COUNT = 58, TEAM_BUDDY_TYPES = 55;
+
+// The Buddies that are really there: what these routines do goes deep into a unit
+std::vector<u32> buddies_in_battle() {
+    std::vector<u32> found;
+    for (u32 i = 0; i < TEAMS_BY_GAME; i++)
+        for (u32 place = 0; place < team::UNIT_PLACES; place++)
+            if (const u32 one = team::units(team_at(i), place)) found.push_back(one);
+    return found;
+}
+
+void set_match(RoutineCase& test) {
+    set(test, setup::battle_type, MATCH_SETUP, test.random(5));
+    set(test, setup::players, MATCH_SETUP, test.random(3));
+    set(test, setup::views, MATCH_SETUP, test.random(3));
+    set(test, setup::word_12, MATCH_SETUP, test.chance(70) ? setup::NONE : 1);
+    set(test, setup::other_buddy, MATCH_SETUP, test.chance(30));
+    if (test.chance(30)) set(test, setup::map, MATCH_SETUP, test.pick({14, 22, 28, 30, 31, 32}));
+}
+
+void any_views(RoutineCase& test) {
+    const std::vector<u32> buddies = buddies_in_battle();
+    if (buddies.empty()) {
+        test.skip();
+        return;
+    }
+    set_match(test);
+    test.set16(VIEW_COUNT, 1 + test.random(3));
+    for (u32 i = 0; i < TEAMS_BY_GAME; i++) {
+        const u32 a_view = view_at(i);
+        if (!view::camera(a_view)) test.set32(view::camera.at(a_view), view::camera(view_at(0)));
+        set(test, view::unit, a_view, test.chance(20) ? 0 : test.pick(buddies));
+        set(test, view::wants_next, a_view, test.chance(60));
+        set(test, view::wait_steps, a_view, test.chance(30) ? test.random(4) : 0);
+    }
+    for (const u32 one : buddies) {
+        if (test.chance(40)) set(test, unit::state_flags, one, unit::state_flags(one) ^ test.pick({0x100u, 0x200u}));
+        if (test.chance(20)) set(test, unit::team, one, team_at(test.random(TEAMS_BY_GAME)));
+    }
+    test.argument(0, test.pick(buddies));
+}
+
+// One team loses all its members but one, so that a view of it finds no other
+void any_views_of_small_teams(RoutineCase& test) {
+    any_views(test);
+    for (u32 i = 0; i < TEAMS_BY_GAME; i++) {
+        const u32 list = team::members.at(team_at(i)), first = game_list::first(list);
+        if (first == game_list::END || !test.chance(60)) continue;
+        test.set16(game_list::next_row(list) + 2 * first, game_list::END);
+        set(test, game_list::used, list, 1);
+        if (test.chance(60)) test.argument(0, team::units(team_at(i), first));
+    }
+}
+
+bool toys_are_there() {
+    for (const u32 pile : {0, 2, 6, 9, 13})
+        if (!mem_read32(TOYS_OF_PILES + 4 * pile)) return false;
+    return true;
+}
+
+void team_to_fill(RoutineCase& test) {
+    const u32 number = test.random(TEAMS_BY_GAME), a_team = team_at(number);
+    set_match(test);
+    test.argument(0, a_team);
+    test.argument(1, test.random(4));
+    test.argument(2, test.random(2));
+    test.argument(3, number == 0 && test.chance(50));
+    if (test.chance(50)) set(test, team::steered, a_team, 0);
+    if (test.chance(70)) {
+        const u32 list = team::members.at(a_team), first = game_list::first(list);
+        if (first == game_list::END || test.chance(50)) {
+            set(test, game_list::used, list, 0);
+            set(test, game_list::first, list, game_list::END);
+        } else {
+            set(test, game_list::used, list, 1);
+            test.set16(game_list::next_row(list) + 2 * first, game_list::END);
+        }
+    }
+    if (!toys_are_there()) test.skip();
+}
+
+u32 any_type(RoutineCase& test, u32 from, u32 to) {
+    std::vector<u32> types;
+    for (u32 type = from; type < to; type++)
+        if (mem_read32(UNIT_TYPES + 4 * type)) types.push_back(type);
+    if (types.empty()) test.skip();
+    return types.empty() ? 0 : test.pick(types);
+}
+
+void first_unit_of_team(RoutineCase& test) {
+    set_match(test);
+    const u32 number = test.random(TEAMS_BY_GAME), buddy_toy = mem_read32(TOYS_OF_PILES + 4 * 2);
+    test.argument(0, SPARE);
+    test.argument(1, number);
+    test.argument(2, test.chance(50) ? 0 : test.random(5));
+    test.set16(SPARE, any_type(test, 0, TEAM_BUDDY_TYPES));
+    test.set32(first_unit::weapon.at(SPARE), test.chance(50) ? first_unit::NONE : test.pick({toy::number(mem_read32(TOYS_OF_PILES))}));
+    const u32 vehicles = game_list::used(VEHICLES_IN_USE) ? mem_read32(VEHICLES) : 0;   // only its kind is sure to be loaded
+    test.set32(first_unit::vehicle.at(SPARE), vehicles && test.chance(30) ? vehicle::number(vehicles) : first_unit::NONE);
+    test.set32(first_unit::has_crate.at(SPARE), test.random(2));
+    if (test.chance(20)) set(test, game_list::used, LIST_OF_CRATES, 40);
+    if (!buddy_toy || !mem_read32(TOYS_OF_PILES)) test.skip();
+    if (test.chance(50)) {
+        const u32 type = mem_read32(UNIT_TYPES + 4 * toy::number(buddy_toy));
+        set(test, unit_type::flags_68, type, unit_type::flags_68(type) ^ unit_type::GREETS);
+    }
+    if (setup::other_buddy(MATCH_SETUP) && !mem_read32(UNIT_TYPES + 4 * 52)) test.skip();
+    if (!mem_read32(UNIT_TYPES + 4 * 52)) set(test, setup::other_buddy, MATCH_SETUP, 0);
+}
+
+void teams_without_pads(RoutineCase& test) {
+    set_match(test);
+    if (test.chance(50)) test.set32(PAD_AMOUNT, 2), test.set32(TEAM_COUNT, 2);
+    for (u32 i = 0; i < PAD_COUNT; i++)                     // a map with fewer bases: a unit stands in for what is not there
+        for (const auto& field : {pad::base_thing, pad::base_sign})
+            if (!field(pad_at(i))) set(test, field, pad_at(i), any_buddy(test));
+}
+
+void teams_and_lists(RoutineCase& test) {
+    fill_all(test, 0);
+    for (u32 i = 0; i < mem_read32(TEAM_COUNT); i++)
+        for (const u32 list : {team::ENEMY_LIST, team::ALLY_LIST})
+            if (test.chance(60)) set(test, game_list::used, team_at(i) + list, 0), set(test, game_list::first, team_at(i) + list, game_list::END);
+}
+
+// The order lies beyond the word that says where the script is read
+void order_of_script(RoutineCase& test) {
+    const u32 script = SPARE, order = SPARE + 16 + 4;
+    const u32 enemies = test.random(4), allies = test.random(4);
+    test.argument(0, script);
+    test.set32(script, order - 4);
+    set(test, team_order::enemies, order, enemies);
+    set(test, team_order::allies, order, allies);
+    set(test, team_order::number, order, test.random(mem_read32(GROUP_COUNT)));
+    set(test, team_order::angle, order, test.pick({360u, (u32)-360, 0u, 1u, 512u, 2049u, 0u - 700u}));
+    set(test, team_order::build_item, order, test.chance(50) ? 0 : test.random(8));
+    set(test, team_order::recipe, order, test.chance(50) ? 0 : 1 + test.random(18));
+    for (u32 i = 0; i < enemies + allies; i++) test.set32(order + team_order::SIZE + 4 * i, test.random(mem_read32(GROUP_COUNT)));
+    if (test.chance(30)) test.set32(TEAM_COUNT, 2);
+    for (u32 i = 0; i < mem_read32(GROUP_COUNT); i++)       // room for all of them
+        for (const u32 list : {team::ENEMY_LIST, team::ALLY_LIST}) {
+            const u32 used = game_list::used(team_at(i) + list);
+            if (used > team::ALLY_PLACES - 3) test.skip();
+        }
+}
+
+void units_of_level(RoutineCase& test) {
+    const u32 placed = SPARE + 64, units = test.random(5), groups = test.random(3);
+    set_match(test);
+    test.set32(LEVEL, SPARE);
+    test.set32(SPARE + LEVEL_UNITS, placed - SPARE);
+    set(test, placed_units::units, placed, units);
+    set(test, placed_units::groups, placed, groups);
+    for (u32 i = 0; i < units; i++) {
+        const u32 row = placed + placed_units::FIRST + i * placed_unit::SIZE;
+        const u32 type = any_type(test, FIRST_PLACED_TYPE, UNIT_TYPE_COUNT), numbers = mem_read32(UNIT_TYPES + 4 * type);
+        set(test, placed_unit::type, row, type);
+        test.set16(row + placed_unit::group.offset, test.random(groups ? groups : 1));    // and no route
+        set(test, placed_unit::x, row, (u32)test.random_between(-8000, 8000));
+        set(test, placed_unit::z, row, (u32)test.random_between(-8000, 8000));
+        if (test.chance(30)) set(test, unit_type::placed, numbers, 6 + test.random(4));
+        if (test.chance(30)) set(test, unit_type::group_count, numbers, test.random(4));
+    }
+    for (u32 i = TEAMS_BY_GAME; i < team::ALLY_PLACES; i++) {    // the records of the groups: like the first team's, but empty
+        for (u32 at = 0; at < team::SIZE; at += 4) test.set32(team_at(i) + at, mem_read32(team_at(0) + at));
+        for (const u32 list : {team::members.offset, team::ENEMY_LIST, team::ALLY_LIST}) {
+            set(test, game_list::used, team_at(i) + list, 0);
+            set(test, game_list::first, team_at(i) + list, game_list::END);
+        }
+    }
+}
+
+const RoutineTests tests(OURS_TEAMS, {
+    {"team_make", ra(0x80078BB8u), ANSWERS, team_alone},
+    {"team_begin", ra(0x80078A7Cu), NO_ANSWER, team_and_number},
+    {"team_take_pad", ra(0x80078AF8u), NO_ANSWER, team_and_pad_number},
+    {"team_set_pad", ra(0x80078B4Cu), NO_ANSWER, team_and_pad},
+    {"team_add_points", ra(0x80078B84u), NO_ANSWER, team_and_points},
+    {"team_set_free_build", ra(0x80079CC0u), NO_ANSWER, team_and_free_build},
+    {"team_add_member", ra(0x80078D34u), ANSWERS, team_and_unit},
+    {"team_remove_member", ra(0x80078D8Cu), ANSWERS, team_and_unit},
+    {"team_add_enemy", ra(0x80078F20u), ANSWERS, team_and_enemy_to_add},
+    {"team_remove_enemy", ra(0x80078F7Cu), ANSWERS, team_and_other_team},
+    {"team_add_ally", ra(0x80079004u), ANSWERS, team_and_ally_to_add},
+    {"team_first_member", ra(0x800790E4u), ANSWERS, team_alone},
+    {"team_next_member", ra(0x8007910Cu), ANSWERS, team_and_unit},
+    {"team_member_place", ra(0x800791FCu), ANSWERS, team_and_unit},
+    {"team_has_unit", ra(0x80079B0Cu), ANSWERS, team_and_unit},
+    {"team_unit_is_enemy", ra(0x80079874u), ANSWERS, team_and_unit},
+    {"team_unit_is_ally", ra(0x800799C0u), ANSWERS, team_and_unit},
+    {"team_has_vehicle", ra(0x80079B6Cu), ANSWERS, team_and_vehicle},
+    {"team_vehicle_is_enemy", ra(0x8007990Cu), ANSWERS, team_and_vehicle},
+    {"team_vehicle_is_ally", ra(0x80079A58u), ANSWERS, team_and_vehicle},
+    {"team_has_base", ra(0x80079B9Cu), ANSWERS, team_and_base},
+    {"team_base_is_enemy", ra(0x8007993Cu), ANSWERS, team_and_base},
+    {"team_base_is_ally", ra(0x80079A88u), ANSWERS, team_and_base},
+    {"team_member_of_computer", ra(0x80079D78u), ANSWERS, team_and_unit},
+    {"team_member_of_player", ra(0x80079DECu), ANSWERS, team_and_unit},
+    {"team_member_in_view", ra(0x80079E54u), ANSWERS, team_and_unit},
+    {"team_member_bound_for", ra(0x80079EB8u), ANSWERS, team_and_place},
+    {"team_first_of_its_group", ra(0x8007A74Cu), ANSWERS, team_and_its_group},
+    {"team_place_level_units", ra(0x8006F5E4u), NO_ANSWER, units_of_level},
+    {"team_add_first_unit", ra(0x80070970u), NO_ANSWER, first_unit_of_team},
+    {"team_take_pads", ra(0x80071078u), NO_ANSWER, teams_without_pads},
+    {"team_all_against_all", ra(0x800712A4u), NO_ANSWER, teams_and_lists},
+    {"team_carry_out_order", ra(0x80071C8Cu), NO_ANSWER, order_of_script},
+    {"team_fill", ra(0x80079F40u), NO_ANSWER, team_to_fill},
+    {"team_views_leave", ra(0x800A0130u), NO_ANSWER, any_views_of_small_teams},
+    {"team_views_step", ra(0x800A0454u), NO_ANSWER, any_views},
+    {"team_in_the_lead", ra(0x800A6C58u), ANSWERS, no_argument},
+});
+
+}  // namespace
