@@ -44,6 +44,8 @@
     {"ENG", 0x800A0130u, "if (ours(OURS_TEAMS) && team_views_leave(c)) return;"},
     {"ENG", 0x800A0454u, "if (ours(OURS_TEAMS) && team_views_step(c)) return;"},
     {"ENG", 0x800A6C58u, "if (ours(OURS_TEAMS) && team_in_the_lead(c)) return;"},
+    {"ENG", 0x800A722Cu, "if (ours(OURS_TEAMS) && team_make_all(c)) return;"},
+    {"GAME", 0x800E31FCu, "if (ours(OURS_TEAMS) && team_give_unit(c)) return;"},
     {"GAME", 0x800F0114u, "if (ours(OURS_TEAMS) && team_look_at_bonus_goals(c)) return;"},
     {"GAME", 0x800F02FCu, "if (ours(OURS_TEAMS) && team_gather_units(c)) return;"},
     {"GAME", 0x800F0BA4u, "if (ours(OURS_TEAMS) && team_end_battle(c)) return;"},

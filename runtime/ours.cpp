@@ -7,7 +7,7 @@ u32 ours_families(const char* list) {
         {"rules", OURS_RULES}, {"crates", OURS_CRATES}, {"shots", OURS_SHOTS}, {"weapons", OURS_WEAPONS},
         {"vehicles", OURS_VEHICLES}, {"units", OURS_UNITS}, {"teams", OURS_TEAMS}, {"ai", OURS_AI},
         {"physics", OURS_PHYSICS}, {"battle", OURS_BATTLE}, {"view", OURS_VIEW}, {"tutorial", OURS_TUTORIAL},
-        {"lists", OURS_LISTS}, {"start", OURS_START}, {"all", ~0u}};
+        {"lists", OURS_LISTS}, {"effects", OURS_EFFECTS}, {"start", OURS_START}, {"all", ~0u}};
     u32 on = 0;
     for (const char* p = list; p && *p;) {
         const char* end = strchr(p, ',');
@@ -24,7 +24,7 @@ u32 ours_families(const char* list) {
 // (tools/same_run.py, a game built with RECOMP_FLAGS=--clear-frames).
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
-    OURS_VIEW | OURS_RULES;
+    OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES;
 
 // TB_OURS (test harness) adds the families it names to those: "crates,ai", or "all". A list that begins with "none"
 // starts from no family instead: "none" is the game's own routines everywhere, "none,crates" the crates alone.
