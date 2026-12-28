@@ -1544,7 +1544,7 @@ REC_API void mode_count_not_of(CPU* c);
 // so that a match which needs no more is the same as ever; the others have their place here. offset: in bytes from the list
 const u32 MATCH_LIST_ROOM = 4;
 const u32 MORE_SHOWN_WINNERS = PORT_RAM + 0x70000;   // u16 each: up to 31 in all, the most their count holds
-const u32 MORE_WINNERS = PORT_RAM + 0x70040;         // u32 each: up to 8 in all, the most teams there are
+const u32 MORE_WINNERS = PORT_RAM + 0x70040;         // u32 each: up to 12 in all, the most teams there are (team_table.h)
 inline u32 match_list_place(u32 list, u32 offset, u32 entry_bytes, u32 more) {
     const u32 room = MATCH_LIST_ROOM * entry_bytes;
     return offset < room ? list + offset : more + (offset - room);
@@ -1889,10 +1889,6 @@ REC_API void six_perm(CPU* c);
 REC_API void six_humans(CPU* c);
 REC_API void six_pad_index(CPU* c);
 REC_API void six_pads();
-REC_API void six_kill(CPU* c);
-REC_API u32 six_kills(CPU* c);
-REC_API void six_kill_reset();
-REC_API void six_awards(u32 n);
 REC_API u32 six_options(u32 player);
 REC_API void six_options_init();
 REC_API void six_camera_all(u32 mode);
@@ -1930,9 +1926,9 @@ void sounds_count();                                 // the two halves of the st
 void sounds_play(CPU* c);                            // ... and what the sound chip and the CD are told
 // What is to be heard after the end of the battle (game_records.h, end_music; end_music.cpp): 8 bytes
 const u32 END_MUSIC = PORT_RAM + 0x7F340;
-// the lists that then, or on a custom level, have more places (battle_lists.cpp). Figures: every unit there can be (48, 24 and 32) and more
-const u32 FIGURE_PLACES = PORT_RAM + 0x8C000, FIGURE_COUNT = 160;
+// the lists that then, or on a custom level, have more places (battle_lists.cpp). A figure for every unit there can be (156, 24 and 32)
 const u32 ANIMAL_UNITS = PORT_RAM + 0x9A000, ANIMAL_PLACES = 32;
+const u32 FIGURE_PLACES = PORT_RAM + 0x14C000, FIGURE_COUNT = TEAM_UNIT_PLACES + NPC_PLACES + ANIMAL_PLACES;
 const u32 UNIT_RETURNS = PORT_RAM + 0xAB000, UNIT_RETURN_COUNT = NPC_PLACES + ANIMAL_PLACES;
 const u32 LINK_HEADS = PORT_RAM + 0xAE000, LINK_HEAD_COUNT = 2 * WATCHED_COUNT;
 const u32 LINK_PLACES = PORT_RAM + 0xC0000, LINK_COUNT = 4096;
@@ -1994,9 +1990,6 @@ REC_API u32 ai_walks(u32 unit, u32 count);
 REC_API u32 ai_detour(u32 unit, u32 from, u32 to, u32 out);
 // how to walk to a place that is only passed: as to any other, not until a weapon reaches it
 inline u32 ai_passes(u32 walk) { return walk == 128 || walk == 210 ? 122 : walk; }
-REC_API u32 six_groups(u32 n);
-REC_API bool six_dropped(u32 group);
-REC_API u32 six_zone_team(u32 t);
 REC_API void six_menu_maps();
 REC_API bool six_not_over(CPU* c);
 // hud_source.cpp: the battle HUD's routines, hooked at entry (a0) and just before they return (recomp/region_*.inc),
