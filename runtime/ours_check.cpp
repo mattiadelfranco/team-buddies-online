@@ -89,7 +89,7 @@ u32 dead_scratchpad(u32 stack, bool stack_moved) {
 }
 
 // Runs ours and then the game's own from the memory at hand; what the game's own leaves stays.
-void compare(CPU* c, u32 routine, const std::function<void()>& run_ours, bool has_result) {
+void compare(CPU* c, u32 family, u32 routine, const std::function<void()>& run_ours, bool has_result) {
     static Memory start, ours_left;
     start.take();
     run_ours();
@@ -99,7 +99,7 @@ void compare(CPU* c, u32 routine, const std::function<void()>& run_ours, bool ha
     const u32 NOT_MOVED = 0;
     mem_write32(STACK_KEPT_AT, NOT_MOVED);
     const u32 families = g_ours;
-    g_ours = 0; // the game's own, and none of ours in what it calls
+    g_ours &= ~family; // the game's own, and none of its family in what it calls
     rt_call(c, routine);
     g_ours = families;
     const bool stack_moved = mem_read32(STACK_KEPT_AT) != NOT_MOVED;
@@ -118,7 +118,7 @@ void compare(CPU* c, u32 routine, const std::function<void()>& run_ours, bool ha
              start.cpu.r[4], start.cpu.r[5], start.cpu.r[6], start.cpu.r[7], ours_left.cpu.r[2], c->r[2]);
 }
 
-void check(CPU* c, u32 routine, const std::function<void()>& run_ours, bool has_result) {
+void check(CPU* c, u32 family, u32 routine, const std::function<void()>& run_ours, bool has_result) {
     s_counts[routine].calls++;
     s_checking = true;
     const u64 next_event = g_next_event;
@@ -128,7 +128,7 @@ void check(CPU* c, u32 routine, const std::function<void()>& run_ours, bool has_
         run_ours();
         g_cycles = cycles;
     };
-    compare(c, routine, ours_takes_no_time, has_result);
+    compare(c, family, routine, ours_takes_no_time, has_result);
     g_next_event = next_event;
     s_checking = false;
 }
@@ -143,19 +143,19 @@ bool is_to_be_checked(u32 routine) {
     return only.empty() || only.find(address) != std::string::npos;
 }
 
-void run(CPU* c, u32 routine, const std::function<void()>& run_ours, bool has_result) {
-    if (!s_checking && is_to_be_checked(routine) && s_counts[routine].calls < s_calls_checked) check(c, routine, run_ours, has_result);
+void run(CPU* c, u32 family, u32 routine, const std::function<void()>& run_ours, bool has_result) {
+    if (!s_checking && is_to_be_checked(routine) && s_counts[routine].calls < s_calls_checked) check(c, family, routine, run_ours, has_result);
     else run_ours();
 }
 
 }
 
-void ours_run_checked(CPU* c, u32 routine, u32 (*mine)(CPU*)) {
-    if (s_calls_checked) run(c, routine, [&] { c->r[2] = mine(c); }, true);
+void ours_run_checked(CPU* c, u32 family, u32 routine, u32 (*mine)(CPU*)) {
+    if (s_calls_checked) run(c, family, routine, [&] { c->r[2] = mine(c); }, true);
     else c->r[2] = mine(c);
 }
-void ours_run_checked(CPU* c, u32 routine, void (*mine)(CPU*)) {
-    if (s_calls_checked) run(c, routine, [&] { mine(c); }, false);
+void ours_run_checked(CPU* c, u32 family, u32 routine, void (*mine)(CPU*)) {
+    if (s_calls_checked) run(c, family, routine, [&] { mine(c); }, false);
     else mine(c);
 }
 

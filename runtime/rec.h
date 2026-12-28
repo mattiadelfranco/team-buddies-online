@@ -83,33 +83,34 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // arguments from the registers and RAM as the game's does and leaves the same RAM, in the same layout; the game's own
 // runs while its family is off. Declare such a routine here, below, under its family's name: the game's code library
 // is compiled with this header alone.
-// A family that is finished and proven is on for everyone (OURS_FOR_ALL, below). TB_OURS="crates,ai" or "all" turns
-// more of them on (test harness), "none" all of them off, "none,crates" the crates alone.
+// A family that is finished and proven is on for everyone (OURS_FOR_ALL, below), and never off again. TB_OURS="tutorial"
+// or "all" turns more of them on (test harness).
 // tools/same_run.py GAME GAME DISC --env-b TB_OURS=crates is the proof that a family leaves the memory the game's own
-// leaves; for one that is on for everyone: --env-a TB_OURS=none.
+// leaves; for a change to one that is on for everyone, the game built before it: tools/same_run.py BEFORE AFTER DISC.
 // tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
 // how to draw their cases in its *_test.cpp (routine_test.h).
 // The game copies places and directions with two bytes nobody filled, so that what an earlier routine left on the stack
-// ends up in its records, and ours leaves something else there. Where that is all that differs, prove it with a game
-// built with RECOMP_FLAGS=--clear-frames: every routine's place on the stack is then zeros when it starts.
+// ends up in its records, and ours leaves something else there. So every routine's place on the stack is zeros when it starts
+// (recomp.cpp, clear_frame).
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
-    OURS_TYPES = 1 << 15, OURS_SCENERY = 1 << 16
+    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_SCENERY = 1 << 17
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
-// whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py, a game
-// built with RECOMP_FLAGS=--clear-frames).
+// whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
+// alone does not: it counts how long sounds last in steps of the battle, where the game asks the sound chip, so that online
+// play can play steps again (battle_replay.h).
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_SCENERY;
+    OURS_TURN | OURS_SCENERY;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
-// A game built whole from the disc (build.sh, build_mac.sh, build.bat) keeps every one of them: TB_OURS="none",
-// TB_OURS_CHECK and the routine tests, which run the game's own beside ours, work there only (ours.cpp, ours_start).
+// A game built whole from the disc (build.sh, build_mac.sh, build.bat) keeps every one of them: TB_OURS_CHECK
+// and the routine tests, which run the game's own beside ours, work there only (ours.cpp, ours_start).
 #if defined TB_ENGINE || defined TB_MODULE
 constexpr u32 OURS_WITHOUT_THE_GAMES_OWN = OURS_FOR_ALL;
 #else
@@ -121,11 +122,11 @@ static inline bool ours(u32 family) { return (OURS_WITHOUT_THE_GAMES_OWN & famil
 // Another form of the hook: "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;". It runs `mine` in the place of the
 // game's routine at that address when the family is on; `mine` gives back what the routine leaves in v0, or nothing.
 // With it each call a battle makes can be compared with the game's own (ours_check.cpp, TB_OURS_CHECK).
-REC_API void ours_run_checked(CPU* c, u32 routine, u32 (*mine)(CPU*));
-REC_API void ours_run_checked(CPU* c, u32 routine, void (*mine)(CPU*));
+REC_API void ours_run_checked(CPU* c, u32 family, u32 routine, u32 (*mine)(CPU*));
+REC_API void ours_run_checked(CPU* c, u32 family, u32 routine, void (*mine)(CPU*));
 template <class Result> static inline bool ours_run(CPU* c, u32 family, u32 routine, Result (*mine)(CPU*)) {
     if (!ours(family)) return false;
-    ours_run_checked(c, routine, mine);
+    ours_run_checked(c, family, routine, mine);
     return true;
 }
 
@@ -792,6 +793,7 @@ REC_API bool team_begin(CPU* c);
 REC_API bool team_take_pad(CPU* c);
 REC_API bool team_set_pad(CPU* c);
 REC_API bool team_add_points(CPU* c);
+REC_API u32 team_first();                             // -> the record of the first team (team_table.h)
 REC_API bool team_make(CPU* c);
 REC_API bool team_make_all(CPU* c);
 REC_API bool team_give_unit(CPU* c);
@@ -1381,7 +1383,7 @@ static inline void mem_write32(u32 a, u32 v) {
     io_write32(a, v);
 }
 
-// recomp --clear-frames (recomp.cpp): a routine has just taken its place on the stack
+// recomp.cpp: a routine has just taken its place on the stack
 static inline void clear_frame(CPU* c, u32 bytes) {
     for (u32 at = 0; at < bytes; at += 4) mem_write32(c->r[29] + at, 0);
 }
@@ -1602,12 +1604,12 @@ REC_API u32 six_fill(CPU* c);
 // the battle has the extended limits (BattleSetup.more): the lists below are the long ones on any map. Set in the menus on every
 // machine in the same frame, and by nothing until the next menus: never in the story
 REC_API extern s32 g_battle_more;
+// OURS_TURN: a turn of the match (match_turn.cpp), and the sounds and the music in it, in the battle's own time.
 // The sounds being played, kept by the port (sound_steps.cpp, recomp/sound_steps.inc): how long each lasts is counted in steps
 // of the battle, for the rules ask whether a sound is still being played, and the sound chip's answer is another one on each
 // machine and when a step is played again
 const u32 PLAYED_SOUNDS = PORT_RAM + 0x7F100;        // the list of them (game_records.h, played_sound): 24 of 24 bytes
-REC_API bool sounds_count_steps();                   // off: the game's own list and routines, which ask the sound chip
-REC_API void sounds_clear(CPU* c);                   // these are its routines; what each is for is in sound_steps.cpp
+REC_API void sounds_clear(CPU* c);                   // the game's routines; what each is for is in sound_steps.cpp
 REC_API void sounds_prepare(CPU* c);
 REC_API void sound_start(CPU* c);
 REC_API void sound_move(CPU* c);

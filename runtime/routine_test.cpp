@@ -91,8 +91,9 @@ private:
             const CPU called_with = g_cpu;
             prepared.set32(STACK_KEPT_AT, 0);
             change_start(prepared);
-            const Outcome theirs = call(test.routine, 0, called_with);
-            const Outcome ours = call(test.routine, family, called_with);
+            // the families of everyone are on in both: they keep the teams where the game's own does not look (team_table.h)
+            const Outcome theirs = call(test.routine, g_ours & ~family, called_with);
+            const Outcome ours = call(test.routine, g_ours | family, called_with);
             totals.cases++;
             if (wrote_beyond_stack(called_with, theirs)) totals.wrote++;
             if (test.answer == ANSWERS) totals.answers.insert(theirs.cpu.r[V0]);
