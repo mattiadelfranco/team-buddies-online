@@ -437,6 +437,7 @@ static Patch k_patches[] = {
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
+#include "shots.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
     // over things (hd_over.cpp)
     {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
@@ -557,7 +558,7 @@ static Hook k_call_hooks[] = {
     {"ENG", 0x800A7F7Cu, "six_more_land(c);"},
     // the battle's toys are known, the vehicles' models not loaded yet: the placed tanks that follow the toys, the
     // toys a custom level has in its hidden crates
-    {"ENG", 0x800A4858u, "placed_tanks(); hidden_toys(); big_pad_fit();"},
+    {"ENG", 0x800A4858u, "placed_tanks(); hidden_toys(); weapon_set_battle_toys(); big_pad_fit();"},
     // the mouse aims (battle_mouse.cpp): a view's camera is set; a player's unit has read its pad; it has
     // moved and its pose is next; the target found for it
     {"ENG", 0x800A5A60u, "mouse_aim_view(c->r[19]);"},

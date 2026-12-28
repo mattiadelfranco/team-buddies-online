@@ -24,8 +24,8 @@ const u32 ENG_THING_END = ra(0x800758DCu);        // (thing, free its memory too
 const u32 ENG_THING_LEAVE = ra(0x80075964u);      // (thing): out of the links and of the ground's squares
 const u32 ENG_ON_SQUARE = ra(0x80075994u);        // (thing, leave): which things are on a square of ground: this one no longer
 const u32 ENG_CRATE_LOOK = ra(0x80096D48u);       // (which look): where it is kept
-const u32 ENG_FIGURE_END = ra(0x800AE058u);       // (figure)
-const u32 ENG_ANIMATION_END = ra(0x800ADAB0u);    // (animation)
+const u32 ENG_BONES_END = ra(0x800AE058u);        // (bones): their place can be taken again
+const u32 ENG_FIGURE_END = ra(0x800ADAB0u);       // (figure): the same
 const u32 GAME_CRATE_PLACE_FREE = ra(0x800E47B0u);   // (crate): its place in the list can be taken again
 const u32 RETURN_ADDRESS = ra(0x800E4B20u);       // any address of the game's code: the routines called come back to C++
 
@@ -42,17 +42,17 @@ void set_colour(CPU* c, u32 crate, u32 colour, u32 look) {
 
 void count_blue(s32 more) { mem_write32(BLUE_CRATES, mem_read32(BLUE_CRATES) + (u32)more); }
 
-void end_animation(CPU* c, u32 thing) {
-    const u32 animation = thing::animation(thing);
-    if (!animation) return;
-    const u32 figure = animation::figure(animation);
-    animation::playing.set(animation, 0);
-    if (figure) {
-        call_game(c, ENG_FIGURE_END, figure);
-        animation::figure.set(animation, 0);
+void end_figure(CPU* c, u32 thing) {
+    const u32 figure = thing::skeleton(thing);
+    if (!figure) return;
+    const u32 bones = figure::bones(figure);
+    figure::model.set(figure, 0);
+    if (bones) {
+        call_game(c, ENG_BONES_END, bones);
+        figure::bones.set(figure, 0);
     }
-    call_game(c, ENG_ANIMATION_END, animation);
-    thing::animation.set(thing, 0);
+    call_game(c, ENG_FIGURE_END, figure);
+    thing::skeleton.set(thing, 0);
 }
 
 void leave_pad(u32 crate) {
@@ -104,7 +104,7 @@ void crate_begin(CPU* c) {
     const s16 one = 4096;
     call_game(c, ENG_THING_BEGIN, crate, in_battle);
     thing::routines.set(crate, CRATE_ROUTINES);
-    thing::animation.set(crate, 0);
+    thing::skeleton.set(crate, 0);
     body::shape.set(crate + crate::BODY, body::NONE);
     crate::flags.set(crate, 0);
     crate::zone.set(crate, 0);
@@ -129,7 +129,7 @@ void crate_end(CPU* c) {
     const u32 crate = c->r[4];
     const bool place_too = c->r[5] & 1;
     thing::routines.set(crate, CRATE_ROUTINES);
-    end_animation(c, crate);
+    end_figure(c, crate);
     leave_all(c, crate);
     call_game(c, ENG_THING_END, crate, 0);
     if (place_too) call_game(c, GAME_CRATE_PLACE_FREE, crate);

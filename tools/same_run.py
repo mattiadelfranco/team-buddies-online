@@ -3,13 +3,16 @@
 
   same_run.py GAME_A GAME_B DISC [--battle "players=1 cpus=3 map=6"] [--frames 7000]
               [--set-a KEY=VALUE ...] [--set-b KEY=VALUE ...] [--env-a NAME=VALUE ...] [--env-b NAME=VALUE ...]
-              [--skip FROM-TO ...] [--lasting 50] [--keep FOLDER]
+              [--skip FROM-TO ...] [--lasting 50] [--keep FOLDER] [--tape FILE | --monkey SEED]
 
 GAME_A and GAME_B are two game programs (the same one twice with --set-b is fine), DISC the disc image. Each runs the
 battle unseen, with no one at the pads, and writes a fingerprint of every 64 KB of its RAM at every step of the rules
 (runtime/bench.cpp, TB_BENCH). The two are compared step by step: a vblank comes at another moment of the game's work as
 soon as a build runs another number of instructions, a step does not.
 --set-a and --set-b add lines to that side's teambuddies.ini, --env-a and --env-b variables to its environment.
+--tape plays in both a battle someone played: the pads the game kept in that file when it ran with TB_REC=FILE
+(runtime/pad_tape.cpp), in the battle the file names unless --battle says another. --monkey puts player 1's pad in
+random hands instead, the same hands for the same SEED, so that what only a player's Buddy does is run as well.
 A few places hold when something happened, not what the rules worked out (the libraries' counters and drawing lists in
 the main program, a few words of SYS, what old calls left under the stack pointer): they are left out, and --skip leaves out more (hex addresses, the end excluded).
 A difference gone again within --lasting steps is counted and not held against the build (a picture that moves with the
@@ -18,7 +21,7 @@ printed.
 Ends with 0 when the battles are the same, 1 when they are not, 2 when a run failed. The folder of the runs is kept
 with --keep, in a temporary place otherwise.
 """
-import argparse, os, shutil, struct, subprocess, sys, tempfile
+import argparse, os, random, shutil, struct, subprocess, sys, tempfile
 
 MAGIC = b"TBBENCH1"
 # SCES-02986. The main program (libraries: vblank and line counters, the CD's and the sound's state, the lists of what
@@ -29,6 +32,34 @@ SKIP = [(0x80010000, 0x80038F80), (0x80043D0C, 0x80043D10), (0x80048A4C, 0x80048
 DEAD_STACK = 0x10000  # runtime/bench.cpp: so much under the stack pointer is no one's
 INI = ["renderer = software", "resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3", "hd_graphics = false",
        "language = english", "window_width = 640", "window_height = 480", "frame_rate = original"]
+
+
+BATTLE = "players=1 cpus=3 map=6"
+# the pad's buttons as runtime/psx.h has them; START and SELECT are left to no one: a pause is not a battle
+PAD_UP, PAD_RIGHT, PAD_DOWN, PAD_LEFT = 0x0010, 0x0020, 0x0040, 0x0080
+ACTIONS = [0x4000, 0x8000, 0x2000, 0x1000, 0x0400, 0x0800, 0x0100, 0x0200]  # cross square circle triangle L1 R1 L2 R2
+
+
+def monkey_tape(seed, steps):
+    """A file of pads (runtime/pad_tape.cpp) with player 1 in random hands for so many steps of the rules."""
+    r = random.Random(seed)
+    lines, step = ["TBPADS1", "1 0 0 1 0000 80 80 80 80"], 40
+    while step < steps:
+        buttons = sum(b for b in ACTIONS if r.random() < 0.15)
+        buttons |= r.choice([0, 0, 0, PAD_UP, PAD_DOWN]) | r.choice([0, 0, 0, PAD_LEFT, PAD_RIGHT])
+        lx, ly = (r.choice([0x00, 0x80, 0x80, 0xFF]) for _ in range(2))
+        lines.append("%d 0 0 1 %04X %02X %02X 80 80" % (step, buttons, lx, ly))
+        step += r.randint(1, 30)
+    return "\n".join(lines) + "\n"
+
+
+def tape_battle(path):
+    """The battle a file of pads was recorded in (the words --battle-now had), or None when it does not say."""
+    with open(path) as f:
+        for line in f:
+            if line.startswith("battle"):
+                return " ".join(line.split()[1:]) or None
+    return None
 
 
 def read_bench(path):
@@ -130,7 +161,7 @@ def main(argv):
     p.add_argument("game_a")
     p.add_argument("game_b")
     p.add_argument("disc")
-    p.add_argument("--battle", default="players=1 cpus=3 map=6")
+    p.add_argument("--battle")
     p.add_argument("--frames", type=int, default=7000)
     p.add_argument("--set-a", action="append", default=[])
     p.add_argument("--set-b", action="append", default=[])
@@ -139,12 +170,24 @@ def main(argv):
     p.add_argument("--skip", action="append", default=[])
     p.add_argument("--lasting", type=int, default=50)
     p.add_argument("--keep")
+    tape = p.add_mutually_exclusive_group()
+    tape.add_argument("--tape")
+    tape.add_argument("--monkey", type=int)
     o = p.parse_args(argv)
     skip = SKIP + parse_skip(o.skip)
-    folder = o.keep or tempfile.mkdtemp(prefix="same_run_")
+    folder = os.path.abspath(o.keep) if o.keep else tempfile.mkdtemp(prefix="same_run_")  # each game runs in its own
     sides = [(o.game_a, [s.replace("=", " = ", 1) for s in o.set_a], o.env_a),
              (o.game_b, [s.replace("=", " = ", 1) for s in o.set_b], o.env_b)]
     try:
+        play = os.path.abspath(o.tape) if o.tape else None
+        if o.monkey is not None:
+            os.makedirs(folder, exist_ok=True)
+            play = os.path.join(folder, "monkey.txt")
+            with open(play, "w") as f:
+                f.write(monkey_tape(o.monkey, o.frames // 2))
+        o.battle = o.battle or (tape_battle(play) if o.tape else None) or BATTLE
+        if play:
+            sides = [(game, ini, ["TB_PLAY=" + play] + env) for game, ini, env in sides]
         runs = []
         for name, (game, ini, env) in zip("ab", sides):
             runs.append(read_bench(run(game, o.disc, os.path.join(folder, name), o.battle, o.frames, ini, env, skip)))

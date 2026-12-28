@@ -491,7 +491,7 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
             if (f.second.size() < 0x38 || f.second.size() > (256u << 10)) { err = "rules/" + t + " is not a mission script"; return false; }
             out.rules.emplace_back(mode, f.second);   // checked below, against the level's size
         } else if (rel == "weapons.json") {   // the level's own weapon set: its numbers are checked by the game (weapon_set.cpp)
-            if (f.second.empty() || f.second.size() > (256u << 10)) { err = "weapons.json is empty or larger than 256 KB"; return false; }
+            if (f.second.empty() || f.second.size() > (1u << 20)) { err = "weapons.json is empty or larger than 1 MB"; return false; }
             out.weapons = f.second;
         } else if (rel.compare(0, 6, "units/") == 0) {   // units/STCOMMANDO.BIN ...: unit stats, in place of the base map's
             std::string n = rel.substr(6);
