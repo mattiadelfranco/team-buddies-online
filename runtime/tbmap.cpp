@@ -602,7 +602,10 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
         out.music = (int)mu->num;
     }
     if (const Json* bu = m.get("buddies")) {
-        if (!whole_in(*bu, 4, 6)) { err = "manifest.json: \"buddies\" must be 4, 5 or 6"; return false; }
+        if (!whole_in(*bu, FEWEST_MEMBERS, MOST_MEMBERS)) {
+            err = "manifest.json: \"buddies\" must be " + std::to_string(FEWEST_MEMBERS) + " to " + std::to_string(MOST_MEMBERS);
+            return false;
+        }
         out.team_max = (int)bu->num;
     }
     if (const Json* ps = m.get("pad_size")) {

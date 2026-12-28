@@ -12,8 +12,6 @@
 namespace {
 
 const u32 NEXT_VBLANK = ra(0x800205ACu);             // (0): waits for it
-constexpr int STARS_FIRST = 0xA9;                    // of the right stick: the left one says the teams' stars
-constexpr int BATTLE_COMES = 0xA5;                   // ... it says the battle; and more than this: the buddies, 4 to 6 less 3
 
 enum Stage : u32 { ARRIVING, WAITING, PLAYING };
 
@@ -40,7 +38,7 @@ BattleSetup battle_in(const PadState& pad, u16 stars) {
     battle.toys = (u8)(pad.ly & 31);
     battle.cpus = (u8)(pad.buttons & 7);
     battle.more = (u8)(pad.buttons >> 3 & 1);
-    battle.buddies = (u8)(pad.ry > BATTLE_COMES ? pad.ry - BATTLE_COMES + 3 : 0);
+    battle.buddies = next_battle::buddies_of(pad.ry);
     battle.stars = stars;
     return battle;
 }
@@ -56,7 +54,7 @@ BattleSetup wait_for_host(CPU* c, int players) {
     for (;; call_game(c, NEXT_VBLANK)) {
         const PadState& pad = g_pads[0];
         if (!next_battle_pad(pad)) continue;
-        if (pad.ry == STARS_FIRST) { stars = (u16)((pad.lx << 8 | pad.ly) % STARS_END); continue; }
+        if (pad.ry == next_battle::STARS) { stars = (u16)((pad.lx << 8 | pad.ly) % STARS_END); continue; }
         const BattleSetup battle = battle_in(pad, stars);
         if (can_be_played(battle, players)) return battle;
         plog("session: map %d has no battle of type %d for %d players: another one is waited for\n", battle.map, battle.type, players);

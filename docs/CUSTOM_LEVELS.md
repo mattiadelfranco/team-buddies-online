@@ -115,7 +115,7 @@ players on this PC and computer teams. The battles to pick come from the disc an
 (`runtime/battle_list.cpp`; the launcher reads them from `battles.txt`, written with the maps' pictures); its Start opens
 the game (`--solo`, `runtime/launcher_link.cpp`) and plays the one picked, as
 `--battle-now players=<1-4> map=<BATTLE SELECT map, or a custom level's id> type=<0-3|auto> cpus=<0-3|auto>
-limit=<0-4> toys=<0-24|map> buddies=<4-6|map>` does (`runtime/battle_start.cpp`: the battle begins
+limit=<0-4> toys=<0-24|map> buddies=<4-12|map>` does (`runtime/battle_start.cpp`: the battle begins
 without the game's menus; after it they are the game's own).
 
 Make one from a folder with `python tools/tbmap_pack.py <folder> <file.tbmap>`; `--show <file.tbmap>` lists one.

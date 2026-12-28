@@ -39,6 +39,7 @@ struct TimingScope { // from here to the end of the block
 
 // ------------------------------------------------------------------ settings (teambuddies.ini)
 #include "settings.h"
+#include "tbmap.h"
 
 // ------------------------------------------------------------------ scheduler (CPU-cycle based)
 enum EventId { EV_VBLANK, EV_TIMER0, EV_TIMER1, EV_TIMER2, EV_CDROM_CMD, EV_CDROM_READ, EV_CDROM_SEEK, EV_SPU, EV_DMA, EV_CARD, EV_MDEC, EV_SIO, EV_COUNT };
@@ -310,8 +311,15 @@ struct PadState {
     u8 motor_small, motor_big; // rumble requested by the game
 };
 // between battles the host's next battle is a frame of its pad, told by its right stick (launcher_link_input); its
-// second byte is A5 and the buddies: 0 the map's own, else 4 to 6 less 3
-inline bool next_battle_pad(const PadState& p) { return p.rx == 0x5A && p.ry >= 0xA5 && p.ry <= 0xA9; } // 0xA9: its stars, a frame before it
+// second byte is a sign: STARS for a frame with the teams' stars, which goes before it, or MEMBERS and up for the battle with
+// the most buddies of a team: the map's own, 4, 5 ...
+namespace next_battle {
+inline constexpr u8 MARK = 0x5A, STARS = 0xA4, MEMBERS = 0xA5;
+inline constexpr u8 LAST_SIGN = MEMBERS + 1 + tbmap::MOST_MEMBERS - tbmap::FEWEST_MEMBERS;
+inline u8 sign_of(int buddies) { return (u8)(buddies ? MEMBERS + 1 + buddies - tbmap::FEWEST_MEMBERS : MEMBERS); }
+inline u8 buddies_of(u8 sign) { return (u8)(sign == MEMBERS ? 0 : sign - MEMBERS - 1 + tbmap::FEWEST_MEMBERS); }
+}
+inline bool next_battle_pad(const PadState& p) { return p.rx == next_battle::MARK && p.ry >= next_battle::STARS && p.ry <= next_battle::LAST_SIGN; }
 using AllPads = PadState[8];
 extern AllPads g_pads;   // players 1-4: port 1 (a pad, or the multitap's slots); 5-8: a second multitap in port 2 (g_six)
 bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (sio.cpp)

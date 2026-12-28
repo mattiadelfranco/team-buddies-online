@@ -203,7 +203,7 @@ void menus_frame() {
     if (screen == BATTLE_SELECT) battle_menu((s16)mem_read16(MENU_MAP));
 }
 
-// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map] [buddies=4-6|map] [stars=N, psx.h team_star] [more=0-1] [give=weapon] [ride=vehicle]:
+// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map] [buddies=4-12|map] [stars=N, psx.h team_star] [more=0-1] [give=weapon] [ride=vehicle]:
 // map N is BATTLE SELECT's (0-47), anything else a custom level's id
 bool quick_battle_args(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
@@ -223,7 +223,7 @@ bool quick_battle_args(int argc, char** argv) {
             else if (key == "ride") g_quick.ride = num ? atoi(v.c_str()) : -1;
             else if (key == "stars") g_quick.stars = num ? std::clamp(atoi(v.c_str()), 0, STARS_END - 1) : 0;
             else if (key == "more") g_quick.more = v == "1";
-            else if (key == "buddies") g_quick.buddies = num ? std::clamp(atoi(v.c_str()), 4, 6) : 0;
+            else if (key == "buddies") g_quick.buddies = num ? std::clamp(atoi(v.c_str()), tbmap::FEWEST_MEMBERS, tbmap::MOST_MEMBERS) : 0;
         }
         plog("quick battle: asked for (%d players, map %s, type %d, computer teams %d)\n", g_quick.players,
              g_quick.map_id.empty() ? std::to_string(g_quick.map).c_str() : g_quick.map_id.c_str(), g_quick.type, g_quick.cpus);

@@ -29,9 +29,14 @@ constexpr Range MACHINE[] = {
     {ra(0x8004D950u), ra(0x80051954u)},              // the drawing commands put in order, 2048 rows of them
 };
 
-// What the game itself uses in a battle on any map of its own (ours_check.cpp)
-constexpr Range BY_THE_GAME = {0x80000000u, 0x80400000u};
-// The stack, which grows down from there, and the port's own memory
+// The program and what was taken from below for this battle. Nothing is taken from the top in one, and its end does not move
+// from the first step to the last: larger maps and the Extended limits only put it higher
+Range by_the_game() {
+    const u32 TAKEN_TO = ra(0x80046F70u);            // -> the first byte that nobody has taken from below
+    return {0x80000000u, whole_address(mem_read32(TAKEN_TO))};
+}
+
+// The stack, which grows down from the port's own memory, and that memory
 constexpr u32 STACK_BYTES = 0x10000;
 constexpr Range STACK_AND_PORT = {PORT_RAM - STACK_BYTES, 0x80000000u + RAM_BYTES};
 
@@ -77,16 +82,27 @@ void add(std::vector<MemoryPart>& parts, u32 from, u32 to) {
     if (from < to) parts.push_back({from & RAM_MASK, to - from});
 }
 
+// What `whole` has besides the machine's ranges, which are in order
+void add_all_but(std::vector<MemoryPart>& parts, const Range& whole, const std::vector<Range>& machine) {
+    u32 from = whole.from;
+    for (const Range& range : machine) {
+        add(parts, from, std::min(range.from, whole.to));
+        from = std::max(from, range.to);
+    }
+    add(parts, from, whole.to);
+}
+
 }  // namespace
 
 std::vector<MemoryPart> battle_memory() {
+    const std::vector<Range> machine = machine_ranges();
     std::vector<MemoryPart> parts;
-    u32 from = BY_THE_GAME.from;
-    for (const Range& machine : machine_ranges()) {
-        add(parts, from, machine.from);
-        from = std::max(from, machine.to);
-    }
-    add(parts, from, BY_THE_GAME.to);
-    add(parts, STACK_AND_PORT.from, STACK_AND_PORT.to);
+    add_all_but(parts, by_the_game(), machine);
+    add_all_but(parts, STACK_AND_PORT, machine);
     return parts;
+}
+
+MemoryPart memory_nobody_took() {
+    const u32 from = by_the_game().to;
+    return {from & RAM_MASK, STACK_AND_PORT.from - from};
 }

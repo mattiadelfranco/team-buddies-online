@@ -203,7 +203,7 @@ void command(const std::string& c) {
     else if (c.compare(0, 7, "battle ") == 0) {
         int t = 0, m = 0, l = 1, y = 0, n = 0, u = 0, s = 0, e = 0; // n: computer teams, online; u: buddies; s: the teams' stars; e: the extended limits (an older launcher sends fewer numbers: none, the map's, none, no)
         if (sscanf(c.c_str() + 7, "%d %d %d %d %d %d %d %d", &t, &m, &l, &y, &n, &u, &s, &e) >= 4 && t >= 0 && t < 4 && m >= 0 && m < 64 &&   // 48 on: custom levels
-            l >= 0 && l < 5 && y >= 0 && y <= TOYS_SET && n >= 0 && n < 5 && (u == 0 || (u >= 4 && u <= 6)) && s >= 0 && s < STARS_END && e >= 0 && e <= 1)
+            l >= 0 && l < 5 && y >= 0 && y <= TOYS_SET && n >= 0 && n < 5 && (u == 0 || tbmap::members_allowed(u)) && s >= 0 && s < STARS_END && e >= 0 && e <= 1)
             netplay_set_battle(BattleSetup{1, (u8)t, (u8)m, (u8)l, (u8)y, (u8)n, (u8)u, (u16)s, (u8)e});
     } else if (c.compare(0, 8, "weapons ") == 0) {
         static std::string s_read;
@@ -264,20 +264,20 @@ void launcher_link_input() {
     if (!stars_out) b = s_sock == NO_SOCK ? netplay_battle() : netplay_battle_pick();
     if (!b.on || !netplay_active()) { s_next = stars_out = false; return; }
     PadState& p = g_pads[0];
-    p.rx = 0x5A;
+    p.rx = next_battle::MARK;
     if (b.stars && !stars_out) {
         stars_out = true;
         p.buttons = 0;
         p.lx = (u8)(b.stars >> 8);
         p.ly = (u8)b.stars;
-        p.ry = 0xA9;
+        p.ry = next_battle::STARS;
         return;
     }
     s_next = stars_out = false;
     p.buttons = (u16)(b.cpus | b.more << 3);
     p.lx = (u8)(b.type << 6 | (b.map & 63));
     p.ly = (u8)(b.limit << 5 | (b.toys & 31));
-    p.ry = (u8)(0xA5 + (b.buddies ? b.buddies - 3 : 0));
+    p.ry = next_battle::sign_of(b.buddies);
     plog("launcher: the next battle (type %d, map %d, limit %d, toys %d, computer teams %d, buddies %d, stars %d, limits %d) goes out with this frame\n", b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, b.stars, b.more);
 }
 
