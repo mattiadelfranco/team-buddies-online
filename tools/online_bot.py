@@ -11,9 +11,9 @@ How it plays: runtime/online_bot.cpp.
 
 Its packets go through the match server and not straight to your game, though both run on one machine. --lag sends each of
 them so many milliseconds later and --loss drops some, as a bad connection would; yours are left as they are.
-Ends with the game's own exit code, 2 when it cannot start.
+Ends with the game's own exit code, 1 when the room does not let it in (it says why), 2 when it cannot start.
 """
-import argparse, os, subprocess, sys, tempfile
+import argparse, os, signal, socket, subprocess, sys, tempfile, time
 
 SETTINGS = """disc = {disc}
 nickname = BOT
@@ -21,7 +21,7 @@ renderer = software
 hd_graphics = false
 skip_intro = true
 check_updates = false
-discord = false
+discord_presence = false
 log_level = 2
 """
 
@@ -39,6 +39,33 @@ def environment(folder, log, lag, loss):
     return e
 
 
+def why_not_in(line):
+    """What the game says of its room, a line for the launcher (runtime/launcher_link.cpp): why it could not get in, or ""."""
+    return line.split(" error=", 1)[1].strip() if line.startswith("TBROOM") and " error=" in line else ""
+
+
+def stay(bot, news):
+    """Waits until the bot's game ends. A game that is not let in would show why and wait for its player: here it ends."""
+    ASKS_AGAIN_FOR = 5                       # seconds: what is wrong for longer than that stays wrong
+    wrong_since = None
+    while bot.poll() is None:
+        try:
+            line = news.recv(65536).decode("utf-8", "replace")
+        except socket.timeout:
+            continue
+        if not line.startswith("TBROOM"):
+            continue
+        why = why_not_in(line)
+        if not why:
+            wrong_since = None
+        elif wrong_since is None:
+            wrong_since = time.monotonic()
+        elif time.monotonic() - wrong_since > ASKS_AGAIN_FOR:
+            print("BOT could not join: " + why, file=sys.stderr)
+            return 1
+    return bot.returncode
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("code", help="the room's code, as the launcher shows it")
@@ -49,6 +76,8 @@ def main():
     p.add_argument("--loss", type=int, default=0, metavar="PERCENT", help="how much of what it sends gets lost")
     p.add_argument("--log", metavar="FILE", help="keep the bot's log there")
     o = p.parse_args()
+    if hasattr(signal, "SIGHUP"):            # its terminal window is closed: the same as Ctrl+C
+        signal.signal(signal.SIGHUP, signal.default_int_handler)
     game, disc = os.path.abspath(o.game), os.path.abspath(o.disc)
     for path in (game, disc):
         if not os.path.isfile(path):
@@ -59,18 +88,24 @@ def main():
         with open(os.path.join(folder, "teambuddies.ini"), "w", encoding="utf-8") as ini:
             ini.write(SETTINGS.format(disc=disc))
         log = os.path.abspath(o.log) if o.log else os.path.join(folder, "log.txt")
-        command = [game, disc, "--code", o.code.strip().upper(), "--background", "--exit-after-session"]
-        if o.server:
-            command += ["--server", o.server]
-        bot = subprocess.Popen(command, cwd=folder, env=environment(folder, log, o.lag, o.loss),
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        print("BOT is joining room %s. Ctrl+C sends it away." % o.code.strip().upper(), flush=True)
-        try:
-            return bot.wait()
-        except KeyboardInterrupt:
-            bot.terminate()
-            bot.wait()
-            return 0
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as news:
+            news.bind(("127.0.0.1", 0))
+            news.settimeout(0.5)
+            command = [game, disc, "--code", o.code.strip().upper(), "--background", "--exit-after-session",
+                       "--control", str(news.getsockname()[1])]
+            if o.server:
+                command += ["--server", o.server]
+            bot = subprocess.Popen(command, cwd=folder, env=environment(folder, log, o.lag, o.loss),
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print("BOT is joining room %s. Ctrl+C sends it away." % o.code.strip().upper(), flush=True)
+            try:
+                return stay(bot, news)
+            except KeyboardInterrupt:
+                return 0
+            finally:
+                if bot.poll() is None:
+                    bot.terminate()
+                bot.wait()
 
 
 if __name__ == "__main__":
