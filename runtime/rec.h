@@ -693,6 +693,7 @@ REC_API bool battle_chatter(CPU* c);
 REC_API bool battle_last_meeting(CPU* c);
 REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp
 REC_API bool battle_load(CPU* c);            // battle_load.cpp
+REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
 
@@ -741,6 +742,14 @@ REC_API void sector_remove(CPU* c);
 REC_API u32 sector_count(CPU* c);
 REC_API void thing_change_sector(CPU* c);
 REC_API void thing_change_to_nearest_sector(CPU* c);
+REC_API u32 things_touched(CPU* c);
+REC_API u32 bodies_touched(CPU* c);
+REC_API u32 pairs_touched(CPU* c);
+REC_API u32 things_at_place(CPU* c);
+REC_API u32 thing_on_line(CPU* c);
+REC_API u32 first_on_way(CPU* c);
+REC_API void ground_ends_on_way(CPU* c);
+REC_API u32 thing_in_sight(CPU* c);
 }
 
 // OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)
@@ -792,6 +801,39 @@ REC_API void mode_turn_objects(CPU* c);
 REC_API void mode_endings(CPU* c);
 REC_API void mode_ending(CPU* c);
 REC_API void match_turn(CPU* c);                     // match_turn.cpp: what the rules run in
+REC_API void level_outlines_read(CPU* c);            // level_ways.cpp, and those up to level_tunnel_middle
+REC_API void level_rounds_read(CPU* c);
+REC_API void level_lands_read(CPU* c);
+REC_API u32 level_round_numbered(CPU* c);
+REC_API u32 level_round_nearest(CPU* c);
+REC_API u32 level_land_crossed(CPU* c);
+REC_API void level_tunnels_read(CPU* c);
+REC_API u32 level_tunnel_at(CPU* c);
+REC_API u32 level_tunnel_between(CPU* c);
+REC_API void level_tunnel_mouth(CPU* c);
+REC_API void level_tunnel_middle(CPU* c);
+REC_API void level_common_read(CPU* c);              // level_start.cpp, and the next three
+REC_API void level_minds_read(CPU* c);
+REC_API void level_powerups_read(CPU* c);
+REC_API void level_worn_models_read(CPU* c);
+REC_API void timed_powerups_begin(CPU* c);           // timed_powerups.cpp
+REC_API void timed_powerups_read(CPU* c);
+REC_API void timed_powerups_step(CPU* c);
+REC_API void special_crate_record(CPU* c);           // special_crates.cpp, and the rest of these
+REC_API void special_crates_begin(CPU* c);
+REC_API void special_crates_wait(CPU* c);
+REC_API void special_crate_first(CPU* c);
+REC_API void special_crate_time(CPU* c);
+REC_API void special_crate_team(CPU* c);
+REC_API void special_crate_take(CPU* c);
+REC_API void special_crate_free(CPU* c);
+REC_API void special_crate_begin(CPU* c);
+REC_API void special_crate_end(CPU* c);
+REC_API void special_crate_put(CPU* c);
+REC_API void special_crate_throw(CPU* c);
+REC_API void special_crate_set_holder(CPU* c);
+REC_API void special_crate_step(CPU* c);
+REC_API void special_crate_tell_minds(CPU* c);
 
 // Lists of a match's rules that the game has room for four in (recomp/mode_limits.inc). The first four stay where they were,
 // so that a match which needs no more is the same as ever; the others have their place here. offset: in bytes from the list
@@ -1256,16 +1298,20 @@ REC_API void six_unit();
 REC_API bool six_not_over(CPU* c);
 // hud_source.cpp: the battle HUD's routines, hooked at entry (a0) and just before they return (recomp/region_*.inc),
 // and the text a number of it was formatted into
-enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER, HUD_SRC_MARK, HUD_SRC_RADAR, HUD_SRC_MAP, HUD_SRC_SCORES, HUD_SRC_ZONES, HUD_SRC_BARS, HUD_SRC_PAGE };
+enum { HUD_SRC_NONE, HUD_SRC_ICON, HUD_SRC_PODS, HUD_SRC_STATS, HUD_SRC_STATS_ICON, HUD_SRC_TIMER, HUD_SRC_MARK, HUD_SRC_RADAR, HUD_SRC_MAP, HUD_SRC_SCORES, HUD_SRC_ZONES, HUD_SRC_BARS, HUD_SRC_WORD, HUD_SRC_PAGE };
 REC_API void hud_src_enter(int src, u32 a0);
 REC_API void hud_src_leave(int src);
 REC_API void hud_src_text(u32 str);
-// hud_views.cpp: a view begins, with its camera and its player's view record (0 none); a mark on the round
-// radar; the map of 3 or 4 views begins, a mark on it
+// hud_views.cpp: a view begins, with its camera and its player's view record (0 none)
 REC_API void hud_src_view(u32 picture, u32 camera, u32 view);
-REC_API void hud_src_radar_mark(CPU* c);
-REC_API void hud_src_zone(u32 colour, u32 sprite); // Domination: the marker of a zone
-// hd_words.cpp: a routine that writes in a battle begins (HD_AT_*), HD_AT_VIEW with the view; its texts, numbers, big word
+// the same file: the game comes to its radar, its map of three or four views, its scores and its signs of Domination's
+// zones, and the port reads from the records what is to be seen there. True: the game has nothing to draw
+REC_API bool hud_radar(CPU* c);
+REC_API bool hud_map(CPU* c);
+REC_API bool hud_scores(CPU* c);
+REC_API bool hud_zones(CPU* c);
+REC_API bool hud_zones_of_view(CPU* c);
+// hd_words.cpp: a routine that writes in a battle begins (HD_AT_*), HD_AT_VIEW with the view; its texts and numbers
 enum { HD_AT_NONE, HD_AT_VIEW, HD_AT_SCREEN };
 REC_API void hd_word_place(int at, u32 view);
 REC_API void hd_word_view_end(CPU* c);
@@ -1279,9 +1325,6 @@ REC_API void hd_word_text(CPU* c, u32 pad);
 REC_API void hd_word_text_end(u32 pos);
 REC_API void hd_word_number(CPU* c);
 REC_API void hd_word_number_end();
-REC_API void hd_word_table(u32 a_view); // the table of a battle's results in the view being drawn, up to its end
-REC_API void hd_word_table_end();
-REC_API void hd_word_big(u32 state, u32 packet, u32 height);
 // hd_front.cpp: a frame of the menus begins and ends; a picture, a wide one, a bar, a line of text
 REC_API void hd_front_begin();
 REC_API void hd_front_end();
@@ -1307,9 +1350,7 @@ REC_API void hd_page_medal_end();
 REC_API void hd_load_begin(int map, bool mission = false);
 REC_API void hd_load_bar(int target);
 REC_API void hd_load_end(CPU* c, u32 vsync); // vsync: the game's VSync
-REC_API void hud_src_map();
 REC_API void hud_src_bar(CPU* c); // a mission's health bar
-REC_API void hud_src_map_mark(CPU* c);
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
 REC_API void hd_src_view();
 REC_API void hd_src_view_end(CPU* c);
@@ -1548,9 +1589,6 @@ REC_API int rt_language();
 // online TEAM SELECT (online_menu.cpp), from the recompiler's entry hooks: the stars, and what makes way for six panels
 REC_API bool online_no_stars();
 REC_API bool online_ts_hide(u32 ra);
-// online, the radar without the other players' units (online_view.cpp), from the recompiler's hooks
-REC_API void online_radar_mark(u32 ra, u32 pos);
-REC_API void online_radar_mark_end();
 
 // ------------------------------------------------------------------ control flow
 REC_API void rt_call(CPU* c, u32 addr);                 // indirect / cross-overlay call

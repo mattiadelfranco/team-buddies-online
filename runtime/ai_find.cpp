@@ -100,7 +100,8 @@ u32 nearest_enemy(const Job& job, u32 sort = ANY_SORT) {
     return nearest_of_teams(job.c, job.buddy, own_team + team::ENEMIES, own_team + team::ENEMY_LIST, sort);
 }
 
-// Of the team that leads; when that is its own, of the others
+// Of the team that leads; when that is its own, of the others. By a fault of the game's nobody looks whether there is one:
+// while no team has a point its members are looked for at address 0
 u32 nearest_of_the_best(const Job& job) {
     const u32 leader = call(job.c, routine::TEAM_IN_THE_LEAD);
     return leader == its_team(job) ? nearest_enemy(job, thing::UNIT) : nearest_member(job, leader);
@@ -333,7 +334,7 @@ void find_item(const Job& job) {
 }
 
 enum ThingOrder : u32 {
-    MARKED_20000 = 86, MARKED_40000 = 87, OWN_BASE = 185, NEAREST_SCENERY_THERE = 422, ENEMYS_BASE = 423, ENEMY = 469, NOTHING = 555
+    NEAREST_MARKED = 86, NEAREST_MARKED_TOO = 87, OWN_BASE = 185, NEAREST_SCENERY_THERE = 422, ENEMYS_BASE = 423, ENEMY = 469, NOTHING = 555
 };
 
 // GAME 800DEFF8: the nearest scenery, first in its own sector of the map and only then in those around, as nearest_scenery
@@ -356,6 +357,7 @@ u32 nearest_scenery_of_any_type(const Job& job) {
     return found;
 }
 
+constexpr u32 ONE_MARK = 0x20000, OTHER_MARK = 0x40000;   // flags of a type of scenery: what they stand for is not known
 u32 nearest_marked(const Job& job, u32 mark) {
     const u32 ALL_COUNT = 0, NEAREST = 1;
     return call(job.c, routine::FIND_MARKED, its_place(job), mark, ALL_COUNT, NEAREST);
@@ -375,8 +377,8 @@ void find_thing(const Job& job) {
     const auto take = [&](u32 found) { watch(job.c, job.of_mind, mind::thing_248, found); };
     switch (job.order()) {
     case NEAREST_SCENERY_THERE: return take(nearest_scenery_of_any_type(job));
-    case MARKED_20000: return take(nearest_marked(job, 0x20000));
-    case MARKED_40000: return take(nearest_marked(job, 0x40000));
+    case NEAREST_MARKED: return take(nearest_marked(job, ONE_MARK));
+    case NEAREST_MARKED_TOO: return take(nearest_marked(job, OTHER_MARK));
     case ENEMYS_BASE: return take(base_of(unit::team(job.enemy)));
     case ENEMY: return take(job.enemy);
     case NOTHING: return take(0);

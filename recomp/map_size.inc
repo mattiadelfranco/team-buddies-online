@@ -626,8 +626,6 @@
     {"GAME", 0x800F80D4u, "c->r[8] - c->r[2]", "map_sub16(c->r[8], c->r[2])"},
     {"GAME", 0x800F80F0u, "c->r[7] - c->r[2]", "map_sub16(c->r[7], c->r[2])"},
     {"GAME", 0x800F8110u, "c->r[6] - c->r[2]", "map_sub16(c->r[6], c->r[2])"},
-    {"GAME", 0x800F911Cu, "c->r[6] - c->r[3]", "map_sub16(c->r[6], c->r[3])"},
-    {"GAME", 0x800F9144u, "c->r[7] - c->r[3]", "map_sub16(c->r[7], c->r[3])"},
     {"GAME", 0x800FEEC4u, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},
     {"GAME", 0x800FEEE4u, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},
     {"GAME", 0x800FEEF8u, "c->r[5] - c->r[3]", "map_sub16(c->r[5], c->r[3])"},

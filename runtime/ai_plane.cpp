@@ -36,16 +36,22 @@ bool enemy_is_the_boss(const Job& job) {
     return kind_of(job.c, job.enemy) == KIND_UNIT && unit_type::number(unit::type(job.enemy)) == unit_type::BOSS;
 }
 
-// The last is carried out first. 194, 433 and 220 are for a saucer, which turns on the spot (ai_vehicle.cpp)
+// The numbers of the flying vehicles that fight in a way of their own, and a saucer's orders: it drives rather than flies
+enum Flying : u32 { SAUCER = 7, SAUCER_TOO = 25, HELICOPTER_A = 76, HELICOPTER_B = 77, HELICOPTER_C = 78 };
+enum SaucerOrder : u32 { ATTACK = 194, DRIVE_TO_ENEMY = 220, TURN_ROUND_TO_ENEMY = 433 };
+constexpr u32 FIRST_WHOSE_SHOTS_FALL = 9, SECOND_WHOSE_SHOTS_FALL = 10, THIRD_WHOSE_SHOTS_FALL = 75;
+
+// The last is carried out first
 std::initializer_list<u32> orders_to_fight(const Job& job) {
-    static const std::initializer_list<u32> SAUCER = {194, 433, 220}, WHOSE_SHOTS_FALL = {LET_SHOTS_FALL, TURN_TO_ENEMY, GET_AWAY};
+    static const std::initializer_list<u32> OF_SAUCER = {ATTACK, TURN_ROUND_TO_ENEMY, DRIVE_TO_ENEMY};
+    static const std::initializer_list<u32> WITH_SHOTS_THAT_FALL = {LET_SHOTS_FALL, TURN_TO_ENEMY, GET_AWAY};
     static const std::initializer_list<u32> AT_THE_BOSS = {BOMB_ROUTE, BOMB_ROUTE_AGAIN}, WITH_BOMBS = {BOMB, TURN_TO_ENEMY, GET_AWAY};
-    static const std::initializer_list<u32> HELICOPTER = {TURN_ON_THE_SPOT, COME_NEARER}, OTHERS = {STRAFE, TURN_TO_ENEMY, GET_AWAY};
+    static const std::initializer_list<u32> OF_HELICOPTER = {TURN_ON_THE_SPOT, COME_NEARER}, OTHERS = {STRAFE, TURN_TO_ENEMY, GET_AWAY};
     switch (its_type(job)) {
-    case 7: case 25: return SAUCER;
-    case 9: case 10: case 75: return WHOSE_SHOTS_FALL;
+    case SAUCER: case SAUCER_TOO: return OF_SAUCER;
+    case FIRST_WHOSE_SHOTS_FALL: case SECOND_WHOSE_SHOTS_FALL: case THIRD_WHOSE_SHOTS_FALL: return WITH_SHOTS_THAT_FALL;
     case vehicle_type::BOMBER: return enemy_is_the_boss(job) ? AT_THE_BOSS : WITH_BOMBS;
-    case 76: case 77: case 78: return HELICOPTER;
+    case HELICOPTER_A: case HELICOPTER_B: case HELICOPTER_C: return OF_HELICOPTER;
     default: return OTHERS;
     }
 }

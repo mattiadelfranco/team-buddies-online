@@ -359,6 +359,8 @@ inline constexpr Field<u32> buttons{24};           // -> which button of the pad
 inline constexpr Field<u16> panel_y{26};          // of one of its panels: how high it is on the screen
 inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
 inline constexpr u32 TEAM_PANEL = 284;            // and one of another kind
+inline constexpr Field<u32> word_picture{304};    // -> the game's own picture of the big word, 0 none; the second is never there
+inline constexpr Field<u32> second_word_picture{308};
 inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
 inline constexpr Field<s8> word_steps{313};       // for how many pictures it has been there
 }
@@ -605,6 +607,7 @@ inline constexpr u32 BASE_SIGN = 0x10;            // what stands by a base and s
 inline constexpr u32 NO_TEAM_COLOUR = 0x4400;     // either: a base that does not show it
 inline constexpr u32 NO_TARGET = 0xB0;            // any of these: nobody aims at it
 inline constexpr u32 SWITCHED_OFF = 0x20;         // of those: a rule of the level did it; a blow that spares scenery spares it too
+inline constexpr u32 ON_SHARED_MAP = 0x10000;     // the map of three or four views shows it, like a base
 inline constexpr Field<u16> tilt{16};             // it is turned by about the axis along x: half a turn, it lies on its other side,
 inline constexpr Field<s16> height_turned{154};   // and then stands so much higher
 inline constexpr Field<u32> base{188};            // -> the base it is part of, 0 none
@@ -926,6 +929,7 @@ inline constexpr Field<u32> flags{184};           // TIMED: it goes away
 inline constexpr u32 TIMED = 0x800;
 inline constexpr Field<u32> steps_left{240};      // until it goes
 inline constexpr Field<u32> team{244};            // -> the team it counts for, 0 none; the ball of a Bomb Ball battle has one
+inline constexpr Field<u32> last_goal{248};       // -> the goal (sensor) it came into last, 0 none
 }
 
 // ------------------------------------------------------------------ a vehicle
@@ -1033,6 +1037,7 @@ inline constexpr Field<s16> team{154};            // the number of the team it b
 // A closed line of places on the ground: the outline of a thing that stands in the way, or the round of a unit the
 // level placed (ai_route.cpp). Only a round has a kind.
 namespace route {
+inline constexpr u32 OUTLINE_SIZE = 16, ROUND_SIZE = 20;
 inline constexpr Field<u16> count{0};
 inline constexpr Field<u32> points{4};            // -> its points (route_point)
 inline constexpr Field<u8> at{8};                 // the point someone who joined it went to,
@@ -1052,20 +1057,89 @@ inline constexpr Field<s16> out_z{6};
 inline constexpr Field<u32> length{8};            // of the line to the next point
 }
 
+// ------------------------------------------------------------------ a piece of high land
+// Land with an edge that stops what flies or falls. The level draws the edge as lines between corners; each sector of the
+// map has a list of those in it (sector::LINES).
+namespace land {
+inline constexpr u32 SIZE = 20, CORNER_SIZE = 8;
+inline constexpr Field<u32> corners{0};           // -> its corners, a position each
+inline constexpr Field<u32> outward{4};           // -> for each corner the way out of the line that begins there, a position each
+inline constexpr Field<u16> corner_count{8};
+inline constexpr Field<u16> half_10{10};
+inline constexpr Field<u16> sector_count{12};     // how many sectors have lines of it
+inline constexpr Field<u32> outline{16};          // -> the route round it
+}
+// In the level's file: this, the corners, the ways out, then for each sector a link's worth of room and its land_lines
+namespace land_in_file {
+inline constexpr Field<u16> corner_count{0};
+inline constexpr Field<u8> sector_count{2};
+inline constexpr Field<u8> outline{3};            // the number of its outline
+inline constexpr u32 CORNERS = 4;
+}
+// The lines of one piece of land in one sector
+namespace land_lines {
+inline constexpr Field<u8> sector{0};             // in the file: the number of the sector
+inline constexpr Field<u8> land{0};               // once it is read: the number of the piece of land, in the same place
+inline constexpr Field<u16> count{2};
+inline constexpr u32 LINES = 4, LINE_SIZE = 4;    // where the lines begin; of a line:
+inline constexpr Field<u8> from{0}, to{1};        // the numbers of its two corners
+}
+// Where something that moves in a straight line comes to an edge of the land
+namespace land_crossing {
+inline constexpr s32 ALL = 512;                   // shares are of this
+inline constexpr Field<u32> land{0};
+inline constexpr Field<u32> line{4}, far_line{8}; // -> the nearest line it crosses, and the furthest of the others
+inline constexpr Field<u16> way{12}, far_way{14}; // the share of its way up to there
+inline constexpr Field<u16> along{16}, far_along{18};   // the share of the line up to there
+}
+
+// ------------------------------------------------------------------ a tunnel
+// A box of ground, both ends on the map's half squares. A unit that comes in by its mouth comes out of another's.
+namespace tunnel {
+inline constexpr u32 SIZE = 28, FROM_FILE = 12;   // so many bytes are as the file has them
+inline constexpr Field<u16> other_end{0};         // the number of the tunnel it leads to
+inline constexpr Field<u8> open{3};               // 0: it is as if it were not there
+inline constexpr Field<s16> left{4}, top{6}, right{8}, bottom{10};   // the first and the last half squares it covers
+inline constexpr Field<u32> mouth{12};            // on which side its mouth is, as an angle:
+inline constexpr u32 SOUTH = 0, EAST = 0x400, NORTH = 0x800, WEST = 0xC00;
+inline constexpr Field<u32> word_16{16}, word_20{20};
+inline constexpr Field<u16> half_24{24};
+}
+
 // ------------------------------------------------------------------ where the ground ends
-// The edge of high ground between two corners of it. The corners are points of the routes along it.
+// High ground ends along the lines from each corner of a ground_shape to the next. A ground_line is a row of such corners: the
+// part of a shape that is in one sector of the map.
+namespace ground_shape {
+inline constexpr u32 SIZE = 20;
+inline constexpr Field<u32> points{0};            // -> where its corners are, a position each
+inline constexpr Field<u32> outwards{4};          // -> for the line from each corner the way off the high ground, 4096 long
+inline constexpr Field<u32> route{16};            // -> the way round it (route)
+}
+namespace ground_line {
+inline constexpr Field<u8> shape{0};              // which of the level's
+inline constexpr Field<u16> count{2};
+inline constexpr u32 CORNERS = 4;                 // where its corners begin (ground_corner)
+}
+// Where a way crosses such lines: where it goes off the high ground first, and where it comes to the last of them
 namespace ground_end {
 inline constexpr u32 SIZE = 24;
-inline constexpr Field<u32> number{0};            // which one it is, 0 none
+inline constexpr Field<u32> shape{0};             // -> the shape it is of, 0 none
 inline constexpr Field<u32> from{4};              // -> the corner to join it at (ground_corner)
 inline constexpr Field<u32> to{8};                // -> the corner to leave it at
-inline constexpr Field<u16> from_side{16};        // below 256 the corner's first number counts, else its second
+inline constexpr Field<u16> from_share{12};       // how much of the way lies before that, 512 is all of it
+inline constexpr Field<u16> to_share{14};
+inline constexpr Field<u16> from_side{16};        // and how much of the line from that corner to the next, 512 is all: below 256
+                                                  // the corner's first number counts, else its second
 inline constexpr Field<u16> to_side{18};
 inline constexpr Field<u8> point{20};             // the point of the route the one who follows it goes to
 inline constexpr Field<u8> goal_point{21};
 inline constexpr Field<s8> direction{22};         // 1 or -1 round the route, 0 not known yet
+inline constexpr Field<u32> followed{20};         // these three at once: 0, nobody follows it yet
 }
 namespace ground_corner {
+inline constexpr u32 SIZE = 4;
+inline constexpr Field<u8> point{0};              // which of the shape's points it is,
+inline constexpr Field<u8> next_point{1};         // and the one at the other end of the line
 inline constexpr Field<u8> first_number{2};       // which point of the route it is, on its one side
 inline constexpr Field<u8> second_number{3};      // and on its other
 }
@@ -1365,8 +1439,11 @@ inline constexpr Field<u32> colour{12};           // blue, green and red, a byte
 inline constexpr Field<s16> half_16{16};          // a glow around a hurt unit begins with one by chance
 inline constexpr Fields<s16> halves_32{32, 3};    // these four are cleared for the flash of a ray that struck nothing
 inline constexpr Field<s16> half_46{46};
+inline constexpr Field<s16> half_34{34};
+inline constexpr Field<u16> half_48{48};          // the sparks of a fuse set it
 inline constexpr Field<u8> look_flags{18};
 inline constexpr u8 UNKNOWN_02 = 0x02;            // the boss's sparks do without it
+inline constexpr Field<u8> byte_19{19};
 inline constexpr Field<u8> look{26};              // which picture
 inline constexpr Field<s16> half_38{38};          // by chance in most sparks, as it seems how fast they turn
 inline constexpr Field<u32> routines{28};         // -> the table of the game's routines for its kind
@@ -1441,6 +1518,30 @@ inline constexpr Field<u32> previous_row{16};     // -> for each place in use, t
 inline constexpr Field<u32> free_row{20};         // -> the places, those that are free from number `used` on
 inline u32 next(u32 list, u32 place) { return mem_read16(next_row(list) + 2 * place); }
 inline bool full(u32 list) { return used(list) >= places(list); }
+}
+
+// ------------------------------------------------------------------ the power-ups that come by themselves
+namespace powerup_place {                          // one of the places a level has for them
+inline constexpr u32 SIZE = 4;
+inline constexpr Field<u16> x{0}, z{2};
+}
+namespace powerup_timer {                          // times are in steps
+inline constexpr u32 SIZE = 124;
+inline constexpr Field<u32> toy_count{0};
+inline constexpr Fields<u32> toys{4, 15};         // -> what it may bring, a toy each
+inline constexpr Field<u32> place_count{64};
+inline constexpr Fields<u32> places{68, 10};      // -> powerup_place
+inline constexpr Field<u32> every{108}, steps_since{112};   // how often one comes, and how long ago one did
+inline constexpr Field<u32> starts{116}, ends{120};         // when it does; ends 0: always, the same as starts: just once
+}
+namespace timer_row {                              // the same in the settings of a battle, times in seconds
+inline constexpr u32 SIZE = 28;
+inline constexpr Field<u32> once{0}, every{4}, starts{8}, ends{12};
+inline constexpr Field<u32> place_count{16}, toy_count{24};
+}
+namespace powerup_row {                            // of POWERUP.BIN, the kinds of power-ups
+inline constexpr u32 SIZE = 8;
+inline constexpr Field<u32> word_0{0}, word_4{4};
 }
 
 // ------------------------------------------------------------------ an item
@@ -1566,6 +1667,17 @@ inline constexpr Field<u32> build_item{16};        // the item its build boxes h
 inline constexpr Field<u32> recipe{20};            // the item whose crates come down over its pad, 0 none
 }
 
+// ------------------------------------------------------------------ a file made of several
+// The disc has files whose parts are files themselves. A row for each says its name and where it begins.
+namespace parted_file {
+inline constexpr Field<u32> mark{0};
+inline constexpr u32 MARK = 0x444E4942;           // "BIND"
+inline constexpr Field<u32> count{4};
+inline constexpr u32 ROWS = 8, ROW_BYTES = 40;
+inline constexpr Field<u32> begins{32};           // of a row: how far into the file
+inline u32 part(u32 file, u32 number) { return file + begins(file + ROWS + number * ROW_BYTES); }
+}
+
 // ------------------------------------------------------------------ how a match was set up in the menus
 namespace setup {
 inline constexpr Field<u16> views{0};              // so many teams, the first ones, have a part of the screen
@@ -1665,6 +1777,11 @@ inline constexpr Field<u32> packets{4};           // how many there are
 inline constexpr Field<u32> front{120};           // -> the list of those that are drawn over everything else
 }
 
+// One of the game's pictures, which it finds by their names
+namespace named_picture {
+inline constexpr Field<u8> high{14};              // in pixels; its name is at the start
+}
+
 // ------------------------------------------------------------------ the rules of a match
 // What a level's mission script becomes once the game has read it (GAME 800EC1C4 to 800F06F0). The level editor's
 // docs/FORMATS.md, "Mission script", describes the script itself.
@@ -1688,8 +1805,7 @@ inline constexpr Fields<s16> zone_left{24, 4, 8};   // its zones, in half-tiles,
 inline constexpr Fields<s16> zone_top{26, 4, 8};
 inline constexpr Fields<s16> zone_right{28, 4, 8};
 inline constexpr Fields<s16> zone_bottom{30, 4, 8};
-inline constexpr Field<s16> middle_x{56};         // of its first zone, a place on the ground
-inline constexpr Field<s16> middle_z{58};
+inline constexpr Field<s16> middle_x{56}, middle_z{58};   // of its zone, in the world's units
 inline constexpr Fields<u16> types{60, 4};        // what it looks for. One script of the disc lists six teams, which
 inline constexpr Fields<u16> teams{68, 4};        // run on into the vehicles and the items
 inline constexpr Fields<u16> vehicles{76, 2};

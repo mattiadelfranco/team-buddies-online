@@ -278,9 +278,6 @@ static Patch k_patches[] = {
     {"GAME", 0x800E346Cu, "0xFu", "(units_moved() ? units_places() - 1u : 0xFu)"},
     {"GAME", 0x800E42E4u, "0xFu", "(units_moved() ? units_places() - 1u : 0xFu)"},
     {"GAME", 0x800E4340u, "14912u", "(units_moved() ? units_places() * 932u : 14912u)"},
-    // online: the radar's mark functions (entry hooks below) before they return
-    {"ENG", 0x8008B50Cu, nullptr, "online_radar_mark_end();"},
-    {"ENG", 0x8008B7D4u, nullptr, "online_radar_mark_end();"},
     // the mouse aims (battle_mouse.cpp): a buddy that walks almost straight ahead does not look as if he walked backwards
     {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
     // a player goes on to his next buddy (ENG 800A0454, s3 the player): the one whose pod was clicked (buddy_pick.cpp)
@@ -306,9 +303,6 @@ static Patch k_patches[] = {
     {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
     {"TUTO", 0x8011C828u, nullptr, "hd_word_box(24, (s16)c->r[18] - 8, 616, (int)c->r[20] + (mem_read32(c->r[29] + 120u) ? 32 : 16));"},
     {"TUTO", 0x8011CA14u, nullptr, "hd_word_box_end(c);"},
-    {"ENG", 0x800A6360u, nullptr, "hd_word_table(c->r[20]);"},
-    {"ENG", 0x800A6780u, nullptr, "hd_word_table_end();"},
-    {"ENG", 0x800A6324u, nullptr, "if (mem_read32(c->r[20] + 304u)) hd_word_big(mem_read8(c->r[20] + 312u), c->r[16], c->r[18]);"},
     {"SYS", 0x8003B1BCu, nullptr, "hd_load_bar((s16)c->r[3]);"},
     // the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
@@ -319,6 +313,8 @@ static Patch k_patches[] = {
     {"ENG", 0x80094DE0u, nullptr, "hud_src_leave(HUD_SRC_SCORES);"},
     {"ENG", 0x800A6E54u, nullptr, "hud_src_leave(HUD_SRC_ZONES);"},
     {"ENG", 0x800A7010u, nullptr, "hud_src_leave(HUD_SRC_ZONES);"},
+    {"ENG", 0x800A6780u, nullptr, "hud_src_leave(HUD_SRC_WORD);"},   // the shade behind the results comes after it
+    {"ENG", 0x800A683Cu, nullptr, "hud_src_leave(HUD_SRC_WORD);"},
     {"ENG", 0x80095528u, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
     {"ENG", 0x80095734u, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
     {"ENG", 0x80095420u, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
@@ -531,22 +527,19 @@ static Hook k_entry_hooks[] = {
     {"SYS", 0x8003A6CCu, "hd_load_begin(-1);"},
     {"SYS", 0x8003ABB8u, "hd_load_begin((int)mem_read16(0x8004D8CEu), mem_read32(0x8004D8E4u) != 0);"},
     {"SYS", 0x8003B070u, "hd_load_end(c, 0x800205ACu);"},
-    // online: a mark on the radar (2 players, 3 or more); the other players' units are left out (online_view.cpp)
-    {"ENG", 0x8008AFC8u, "online_radar_mark(c->r[31], c->r[7]); hud_src_radar_mark(c);"},
-    {"ENG", 0x8008B518u, "online_radar_mark(c->r[31], c->r[5]); hud_src_map_mark(c);"},
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
     // (hud_source.cpp: their primitives are found by these, the port draws its own)
     {"ENG", 0x8007BAA4u, "hud_src_enter(HUD_SRC_ICON, c->r[4]);"},
     {"ENG", 0x8007BFA8u, "hud_src_enter(HUD_SRC_PODS, c->r[4]);"},
     // of every view (hud_views.cpp): the round radar, the map of 3 or 4 views, the teams' scores
-    {"ENG", 0x8008B7E0u, "hud_src_enter(HUD_SRC_RADAR, c->r[4]);"},
-    {"ENG", 0x8008C1F0u, "hud_src_map(); hud_src_enter(HUD_SRC_MAP, 0);"},
-    {"ENG", 0x80094C28u, "hud_src_enter(HUD_SRC_SCORES, c->r[4]);"},
+    {"ENG", 0x8008B7E0u, "if (hud_radar(c)) return; hud_src_enter(HUD_SRC_RADAR, c->r[4]);"},
+    {"ENG", 0x8008C1F0u, "if (hud_map(c)) return; hud_src_enter(HUD_SRC_MAP, 0);"},
+    {"ENG", 0x80094C28u, "if (hud_scores(c)) return; hud_src_enter(HUD_SRC_SCORES, c->r[4]);"},
     // Domination's markers at the left: one view, split screen; one marker
-    {"ENG", 0x800A6CB4u, "hud_src_enter(HUD_SRC_ZONES, 0);"},
-    {"ENG", 0x800A6E60u, "hud_src_enter(HUD_SRC_ZONES, 0);"},
-    {"ENG", 0x800A701Cu, "hud_src_zone(c->r[7], mem_read32(0x800C04A4u));"},
+    {"ENG", 0x800A6CB4u, "if (hud_zones(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
+    {"ENG", 0x800A6E60u, "if (hud_zones_of_view(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
     // the upright health bars of missions 4, 14, 22 and 30, in the pods' place, and the routine that draws one
+    {"ENG", 0x800A5EA4u, "if (ours(OURS_BATTLE) && view_big_word(c)) return; hud_src_enter(HUD_SRC_WORD, 0);"},
     {"ENG", 0x8009542Cu, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095534u, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095288u, "hud_src_enter(HUD_SRC_BARS, 0);"},
