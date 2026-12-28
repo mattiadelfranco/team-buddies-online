@@ -15,7 +15,7 @@ DIST=${DIST:-$ROOT/dist}
 
 # the binaries must exist and be newer than every runtime source. It does
 # not hold the game's code (tools/build_clangcl.sh engine): the launcher makes that
-# from the player's disc with maker/ (tools/package_maker.sh, which takes LLVM, LLD and TOOL_LIBS)
+# from the player's disc with maker/ (tools/package_maker.sh, which takes LLVM, LLD, TOOL_LIBS and STORY)
 GAMES="TeamBuddiesEU.exe"
 for f in $GAMES TeamBuddiesLauncher.exe SDL3.dll; do
     [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - tools/build_clangcl.sh engine makes the game, tools/build_clangcl.sh launcher the launcher"; exit 1; }; done

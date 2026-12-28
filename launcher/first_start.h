@@ -19,6 +19,7 @@ void first_start_disc(const FirstStartDisc& d, bool chosen); // the disc at hand
 bool first_start_problem(const std::wstring& title, const std::wstring& what); // the file picked is no disc; false: not on the page that says it
 void first_start_enter();                             // Enter: the page's main button
 bool first_start_on();
+bool first_start_over();                              // the battles' game is there: its last page is up, or none
 FirstStartAsk first_start_draw(int& language);        // language: Settings::language, changed by the player
 void first_start_tick();                              // TIMER_FIRST
 void first_start_stop();                              // the launcher closes: the next start goes on from there
