@@ -226,6 +226,7 @@ struct Renderer {
     virtual bool hd_back_picture(const u32* rgba, int w, int h) { return false; } // the backdrop's picture; false: cannot draw it
     virtual void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_ahead(size_t points, size_t corners) {} // a map with so much ground begins
+    virtual bool hd_textured() { return false; }  // draws a solid with a picture of its own (hd_textured.h): it has a depth buffer
     virtual void hd_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_back_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_veil(bool begin, const GpuDrawState& st) {} // what is drawn between the two calls is seen through, as one: half of it, half of what was there
