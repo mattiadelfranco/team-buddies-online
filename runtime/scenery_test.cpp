@@ -489,7 +489,22 @@ void glow_to_step(RoutineCase& test) {
         set(test, unit::state_flags, whom, unit::state_flags(whom) | unit::DYING);
 }
 
+void who_comes_or_goes(RoutineCase& test) {
+    const u32 one = a_thing(test), who = a_buddy(test), other = a_buddy(test);
+    test.argument(0, one);
+    test.argument(1, test.chance(20) ? 0 : who);
+    if (test.chance(80)) set(test, scenery::inhabitant, one, test.chance(75) ? who : other);
+}
+
+void flags_to_count(RoutineCase& test) {
+    a_thing(test);
+    test.argument(0, test.chance(50) ? 1u << test.random(16) : test.random(0x10000) | test.random(4) << 16);
+}
+
 const RoutineTests tests(OURS_SCENERY, {
+    {"comes_in", ra(0x80091FC4u), NO_ANSWER, who_comes_or_goes},
+    {"goes_out", ra(0x80091FECu), NO_ANSWER, who_comes_or_goes},
+    {"count_with", ra(0x80093158u), ANSWERS, flags_to_count},
     {"begin_puff", ra(0x8008D1DCu), ANSWERS, puff_to_begin},
     {"step_puff", ra(0x8008D374u), ANSWERS, puff_to_step},
     {"end_mark", ra(0x8008D320u), NO_ANSWER, mark_and_flags},

@@ -103,4 +103,19 @@ void is_ordered_about(CPU* c) {
     start_moving(one);
 }
 
+// ENG 80091FC4 (it, a unit or 0): the unit is inside from now on
+void comes_in(CPU* c) {
+    const u32 one = c->r[4], who = c->r[5];
+    scenery::inhabitant.set(one, who);
+    if (who) lists::start_to_watch(one, who);
+}
+
+// ENG 80091FEC (it, a unit): the unit is no longer inside, if it was
+void goes_out(CPU* c) {
+    const u32 one = c->r[4], who = c->r[5];
+    if (!who || scenery::inhabitant(one) != who) return;
+    lists::watch_once_less(one, who);
+    scenery::inhabitant.set(one, 0);
+}
+
 } // namespace scenery_ours
