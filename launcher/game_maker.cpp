@@ -92,7 +92,7 @@ bool GameMaker::copy_report() {
     std::string s = "Team Buddies: the game could not be made\n" + plat::to_utf8(plat::kSystem) + ", " + which + ", " +
                     plat::to_utf8(error + L" " + error_text) + "\n";
     const std::wstring in = dir + work + plat::kSep, obj = in + L"obj" + plat::kSep;
-    std::vector<std::wstring> logs = {dir + log, in + L"recomp.log", in + L"link.log"};
+    std::vector<std::wstring> logs = {dir + log, in + L"convert.log", in + L"recomp.log", in + L"link.log"};
     for (const std::wstring& n : plat::list_files(obj, L".log")) logs.push_back(obj + n.substr(n.find_last_of(L"\\/") + 1));
     for (const std::wstring& l : logs) {
         const std::string t = maker_text(l, 1 << 20);

@@ -50,6 +50,8 @@ public:
     // One of the port's own models, by its number (hd_arm_of); it hides what is behind it
     void port_model(const Who& who, const Place& place, int number, const Tint& tint) { port_models_.push_back({who, place, number, tint}); }
     // What lies on the ground, a shadow or a mark: over the ground and what was laid there before it, under all that stands
+    // Its triangles are cut along the squares and their folds (scene::Square): the ground hides what of them dips under it, as a hill
+    // before them does
     void on_ground(const Who& who, Triangles triangles) { on_ground_.push_back({who, 0, std::move(triangles)}); }
     // What is seen through, or is only light: hidden by solid things, over all that is farther away. middle: how far it is taken to be
     void see_through(const Who& who, const float (&middle)[3], Triangles triangles);
@@ -60,6 +62,8 @@ public:
     // ox, oy: the view's place in video memory. First what lies on the ground, once that is drawn; then all the rest
     void show_on_ground(float ox, float oy, const GpuDrawState& state) const;
     void show(float ox, float oy, const GpuDrawState& state) const;
+    // For the frames in between: only what does not move, as a camera on its way to the view's sees it
+    void show_still(const SceneCamera& between, float ox, float oy, const GpuDrawState& state) const;
 private:
     struct Solid { Who who; Place place; const HdSolid* model; };
     struct PortModel { Who who; Place place; int number; Tint tint; };
@@ -67,7 +71,7 @@ private:
 
     double ahead_of(const float (&middle)[3]) const;
 
-    void show_solids(float ox, float oy, const GpuDrawState& state) const;
+    void show_solids(const SceneCamera& camera, bool only_still, float ox, float oy, const GpuDrawState& state) const;
     void show_port_models(float ox, float oy, const GpuDrawState& state) const;
     void show_loose(const Loose& one, float ox, float oy, const GpuDrawState& state) const;
     void show_triangles(const Triangles& triangles, float ox, float oy, const GpuDrawState& state) const;

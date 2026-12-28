@@ -192,17 +192,16 @@ bool shows_nothing(u32 buddy) {
 }  // namespace
 
 // ENG 80063E3C (unit), once a step after the battle's end
-bool unit_show_outcome(CPU* c) {
+void unit_show_outcome(CPU* c) {
     const u32 buddy = c->r[4], attitude = mind::attitude_given(buddy + unit::MIND);
     const bool is_glad = has_won(unit::team(buddy));
     if (!is_glad) keep_loser_watching(c, unit::team(buddy));
     if (attitude != GOES_INTO_SIGHT && attitude != IS_IN_SIGHT) {
         unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::UNHARMED);
         if (!shows_nothing(buddy)) stop_fighting(c, buddy);
-        return true;
+        return;
     }
     if (is_in_view(c, buddy + unit::POSITION)) show_feelings(c, buddy, is_glad ? GLAD : SAD);
     else skip_to_where_it_is_seen(c, buddy);
     clear_line_of_sight(c, buddy);
-    return true;
 }

@@ -10,7 +10,7 @@
 u32 g_map_w = 64, g_map_h = 64;
 static const u32 SECT_BYTES = 108;
 
-// ENG 800A7FBC, the terrain's parser, at its entry: the .PND file ("PSM0", models, objects, then the corners a
+// At the start of the terrain's parser (ground_load.cpp): the .PND file ("PSM0", models, objects, then the corners a
 // row at +8 and the rows of them at +10, one more than the tiles). Custom levels were checked when they were picked
 // (tbmap_level.cpp); anything else than a size the code can run is played as 64 x 64, as the game would.
 void map_size_level(u32 terrain_file) {
@@ -30,18 +30,5 @@ void map_size_level(u32 terrain_file) {
     }
 }
 
-// ENG 8006C32C, which empties the game's own table of sectors before a level is loaded: until the terrain says
-// otherwise the map is the game's size
+// Before a level is loaded (physics_sectors.cpp): until the terrain says otherwise the map is the game's size
 void map_size_reset() { g_map_w = g_map_h = 64; }
-
-// ENG 8006E238 walks the sectors a ray crosses and tests each once: its 64 bits of "done" are two registers
-static u32 s_ray[8];
-void map_ray_reset() {
-    for (u32& w : s_ray) w = 0;
-}
-bool map_ray_seen(u32 sector) {
-    sector &= 255;
-    const bool seen = s_ray[sector >> 5] >> (sector & 31) & 1;
-    s_ray[sector >> 5] |= 1u << (sector & 31);
-    return seen;
-}

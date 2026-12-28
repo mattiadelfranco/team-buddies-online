@@ -1,11 +1,13 @@
 // hd_arms.cpp - trial of the HD look (TB_HD): weapons, packs, shots and the like as the port's own drawings, in place of the
 // game's few textured faces.
 //
-// TB_HD_ARMS names the file of the drawings (tools/hd_arms.py packs it); without it the game's own stay. Each one stands for a mesh
+// The drawings are in hd_arms.dat (tools/hd_arms.py packs it; TB_HD_ARMS names another) and in the shapes_*.dat beside it, the models
+// of tools/shapes (tools/hd_shapes.py). Without them the game's own stay. Each one stands for a mesh
 // of the game's, known by the hash of its data, and lies in that mesh's own axes: whatever the game does with the mesh, in a hand, on
 // a back or turning on the ground, the drawing does too. The renderers have no depth buffer, so a drawing is a tree of planes: walked
 // from where the camera is it gives the faces from far to near. The models of tools/hd_shapes.py have no tree: the graphics card's
 // depth buffer sorts their faces, as those of a model with a picture (hd_textured.h), and without one the game's mesh stays.
+#include "files.h"
 #include "hd_kept.h"
 #include "hd_textured.h"
 #include "hd_world.h"
@@ -188,21 +190,28 @@ Arm island() {
 
 #include "hd_hill.h"
 
-void load() {
-    const char* named = getenv("TB_HD_ARMS"); // another file of drawings than the HD folder's own
-    const std::string path = named && *named ? std::string(named) : hd_file("hd_arms.dat");
-    const char* name = path.c_str();
+// The drawings of one file, after those that are there; none of them when the file is not whole
+void load_file(const std::string& path) {
     std::vector<u8> d;
-    if (FILE* f = fopen(name, "rb")) {
+    if (FILE* f = fopen(path.c_str(), "rb")) {
         u8 b[65536];
         for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) d.insert(d.end(), b, b + n);
         fclose(f);
     }
+    const size_t had = s_arms.size();
     Reader r{d};
     const u32 magic = r.get<u32>(), count = r.get<u32>();
     bool ok = r.ok && magic == 0x41484254u; // TBHA
     for (u32 i = 0; i < count && ok; i++) { s_arms.emplace_back(); ok = read(r, s_arms.back()); }
-    if (!ok) { plog("hd arms: %s is not a file of drawings\n", name); s_arms.clear(); return; }
+    if (!ok) { plog("hd arms: %s is not a file of drawings\n", path.c_str()); s_arms.resize(had); }
+}
+
+void load() {
+    const char* named = getenv("TB_HD_ARMS"); // another file of drawings than the HD folder's own
+    load_file(named && *named ? std::string(named) : hd_file("hd_arms.dat"));
+    const std::string arms = hd_file("hd_arms.dat"), folder = arms.substr(0, arms.size() - strlen("/hd_arms.dat"));
+    for (const std::string& name : list_files(folder, ".dat")) if (name.rfind("shapes_", 0) == 0) load_file(folder + PATH_SEP + name);
+    if (s_arms.empty()) return;
     const char* one = getenv("TB_HD_ONE_BASE"); // 1: the one tower in every world
     const bool one_base = one && *one == '1';
     for (Arm& a : s_arms) if (a.world) for (Look& l : a.looks) if (!l.team) hd_env_tone(l.r, l.g, l.b, 0.5f); // the scenery's share

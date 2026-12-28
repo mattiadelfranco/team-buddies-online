@@ -313,34 +313,30 @@ void let_target_go(CPU* c, u32 buddy) {
 
 // ---------------------------------------------------------------- the routines
 // ENG 8005A390 (unit) -> take_target's verdict: a player's Buddy takes the best target in front of it
-bool unit_pick_target(CPU* c) {
+u32 unit_pick_target(CPU* c) {
     const u32 buddy = c->r[4];
     const u32 found = mouse_aim_target(buddy, best_target(c, own_search(buddy)));   // the mouse may have it otherwise (battle_mouse.cpp)
-    c->r[2] = take_target(c, buddy, found);
-    return true;
+    return take_target(c, buddy, found);
 }
 
 // ENG 8005A480 (unit, how far, how near is near, the half angle, on the stack: kinds, the own pad, the spared team)
 // -> the best target, 0 none
-bool unit_best_target(CPU* c) {
+u32 unit_best_target(CPU* c) {
     const u32 on_stack = c->r[29] + 16;
     const Search search = {c->r[4], c->r[5], c->r[6], (s16)c->r[7], mem_read32(on_stack), mem_read32(on_stack + 4), mem_read32(on_stack + 8)};
-    c->r[2] = best_target(c, search);
-    return true;
+    return best_target(c, search);
 }
 
 // ENG 800592EC (unit, target or 0) -> the verdict
-bool unit_take_target(CPU* c) {
+u32 unit_take_target(CPU* c) {
     const u32 buddy = c->r[4], target = c->r[5];
-    c->r[2] = take_target(c, buddy, target);
-    return true;
+    return take_target(c, buddy, target);
 }
 
 // ENG 8005AA00 (unit) -> 1 if it has a target: turns it to that, or to where it walks
-bool unit_face_target(CPU* c) {
+u32 unit_face_target(CPU* c) {
     const u32 buddy = c->r[4], target = unit::target(buddy);
     if (target) face_target(c, buddy, target);
     else face_ahead(buddy);
-    c->r[2] = target != 0;
-    return true;
+    return target != 0;
 }

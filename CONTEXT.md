@@ -7,6 +7,8 @@ How the build works: `docs/BUILDING.md`.
 - `recomp/` — the recompiler: reads the executables from the disc image, writes C++ to `generated/` (never committed).
   The port's patches to the game's code are its tables (`k_patches`).
   `make_game.cpp` runs it and a bundled clang on the player's PC: `<game>.code`, the game's code as a library.
+- `converter/` — `convert_disc`, run by `make_game`: the disc's data as files of ours, once. It alone is to know the
+  disc's formats; a new kind of file is a part of its own (`parts.h`). A change to what it writes raises `VERSION` in `game_data.h`.
 - **Two games**: this branch's is the battles' (Online, Offline Battle). Story Mode starts the 0.19 game (branch `stable-0.19`), packed
   whole in the release and made in the background by `launcher/story_game.cpp`. A fix to the story goes to that branch.
 - `runtime/module/` — what that library is compiled with; `game_module.cpp` loads it (`TB_ENGINE` builds, no game code inside).
@@ -23,7 +25,7 @@ How the build works: `docs/BUILDING.md`.
 
 ## Hard boundaries (checked by `tools/check_arch.py`, rules in `tools/arch_policy.json`)
 - `server/` includes only `server/`; the runtime shares only `server/tbmatch_proto.h` with it.
-- `recomp/` includes only `recomp/`.
+- `recomp/` includes only `recomp/`; `converter/` only `converter/`, and the others take only `game_data.h` from it.
 - `launcher/` takes from `runtime/` only `settings.*`, `keys.h`, `files.h`, `platform_compat.h`, `mp3.*`, `discord_ipc.*`, `sdl/app_icon.*`; from
   `server/` only `tbmatch_proto.h` (its ONLINE page).
 - Windows headers only in the Windows-only files (`runtime/platform.cpp`, `icon_atlas.cpp`,
@@ -42,7 +44,7 @@ How the build works: `docs/BUILDING.md`.
   level can ask or do: an entry in `runtime/rule_operations.cpp`.
 - A thing the HD look draws in a battle: placed in the world, not on the screen, and added to `scene::Drawing` (`runtime/scene_drawing.h`);
   which things a view shows: `runtime/scene.h`.
-- A 3D shape of ours in place of the disc's (a vehicle, an animal, a tree...): a model in `tools/shapes/`, put in `hd/hd_arms.dat` by
+- A 3D shape of ours in place of the disc's (a vehicle, an animal, a tree...): a model in `tools/shapes/models/`, put in `hd/shapes_*.dat` by
   `tools/hd_shapes.py`. Seats, muzzles and sizes stay the game's: the rules read them from the disc.
 - A setting: `runtime/settings.h` / `settings.cpp`, which the game and the launcher share.
 - Words the launcher shows: `T(L"...")` or `TF` in the code, their Italian and Spanish in `launcher/words.inc` (`words.h`).
