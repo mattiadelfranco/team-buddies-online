@@ -21,7 +21,6 @@ enum State : u32 { LOADING, PLAYING, PAUSED, LEAVING };
 const u32 PAUSED_BY_PLAYER = ra(0x800C047Cu);        // 0: a pad is missing
 const u32 PAUSING_VIEW = ra(0x800C0494u);            // -> the view of who paused, 0 no one
 const u32 TURNS_PAUSED = ra(0x800C04ACu);            // the pause counts its own (ENG 800A5800), from 1024 back to 512
-const u32 TURNS_SINCE_END = ra(0x800C047Au);         // u16
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the level's rules decide nothing any more
 
@@ -223,8 +222,8 @@ void leave_when_over(CPU* c) {
     const bool time_is_up = call_game(c, ROUTINE_TIME_LIMIT) == 1;
     if (time_is_up && !is_over()) set_end(battle_end::OVER | battle_end::TIME_IS_UP);
     if (!is_over()) return;
-    const u16 turns = mem_read16(TURNS_SINCE_END) + 1;
-    mem_write16(TURNS_SINCE_END, turns);
+    const u16 turns = battle_end::turns(BATTLE_END) + 1;
+    battle_end::turns.set(BATTLE_END, turns);
     if (results_were_seen(turns)) go_to(LEAVING);
 }
 
@@ -232,10 +231,7 @@ void leave_when_over(CPU* c) {
 
 // ENG 800A512C (): one turn -> 0
 void match_turn(CPU* c) {
-    // Called from the match loop, rt_call (cpu.cpp) takes a routine for the loop's next step and has it begin: by the return
-    // address, which as in the game is another one while the turn calls its own
-    const u32 INSIDE_THE_TURN = ra(0x800A5244u), match_loop = c->r[31];
-    c->r[31] = INSIDE_THE_TURN;
+    const InsideTheStep step(c, ra(0x800A5244u));
     mem_write32(TURNS, mem_read32(TURNS) + 1);
     read_pads(c);
     run_rules(c);
@@ -244,6 +240,5 @@ void match_turn(CPU* c) {
     step_end_music(c);
     call_game(c, ROUTINE_SOUNDS);
     leave_when_over(c);
-    c->r[31] = match_loop;
     c->r[2] = 0;
 }

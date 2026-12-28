@@ -1439,6 +1439,8 @@ inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(
 inline constexpr Field<u32> tutorial{20};         // not 0: two pads without bases and no mission, as the tutorial has
 inline constexpr Field<u32> story{28};            // not 0: the story is played: what is won is kept (progress), and on four of
                                                    // the maps the enemies of player 1 begin as units of another type
+inline constexpr Field<s16> steps_left{32};       // until time is up; below 0: it never is
+inline constexpr Field<s16> time_limit{34};       // how many there are of them in a match without a points_limit
 inline constexpr Field<u32> all_points{36};       // not 0: points count too that no rule of the level gave
 inline constexpr Field<s16> points_limit{40};     // the points that win, below 0 none
 inline constexpr Fields<u16> colours{42, 4};      // the colour each of the first four teams plays with
@@ -1454,6 +1456,12 @@ inline constexpr Field<u32> versus{108};          // not 0: teams that players s
 }
 
 // ------------------------------------------------------------------ the end of a battle
+// What the players chose in the game's options
+namespace options {
+inline constexpr Field<u16> language{0};
+inline constexpr Field<s16> other_music{100};     // not 0: the battles' songs come from the second file of them
+}
+
 // Which teams the results show as winners, from the fifth on elsewhere (shown_winner_place, rec.h); then how it ended
 namespace battle_end {
 inline constexpr Field<s16> winner{0};            // the first of them, the number of the team
@@ -1461,6 +1469,10 @@ inline constexpr Field<u32> state{8};
 inline constexpr u32 WINNERS = 0x3F;              // how many they are
 inline constexpr u32 PLAYER_LOST = 0x40, NO_ENEMY_LEFT = 0x80;   // no one had any enemy left
 inline constexpr u32 TIME_IS_UP = 0x1000, OVER = 0x2000, TUTORIAL_IS_DONE = 0x4000;
+inline constexpr Fields<s16> winners{0, 4};       // the first four of them
+inline constexpr Fields<s16> second_list{10, 4};  // emptied like the winners, and nothing read so far looks at it
+inline constexpr s16 NO_TEAM = -1;
+inline constexpr Field<u16> turns{18};            // for how many turns of the match the end has been shown
 }
 
 // What the player of the story has done so far; a save holds it
