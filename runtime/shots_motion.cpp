@@ -16,7 +16,6 @@ constexpr u32 ANGLE_MASK = 4095;           // an angle within the full turn
 
 constexpr s32 SLOWEST = 64;                // a shot that slows down keeps this speed
 constexpr s32 SPENT = 10;                  // at this speed the air has stopped a shot
-constexpr u32 SMALLEST_REACH = 64;         // no explosion is smaller
 constexpr u32 WIDE_REACH = 256;            // beyond it a shot is an explosion: it throws things away from itself
 constexpr s32 STRONGEST_PUSH = 7 * ONE;
 
@@ -30,10 +29,6 @@ s32 angle_of(CPU* c, s32 z, s32 x) {
 
 bool is_zero(const Vector& v) {
     return !v.x && !v.y && !v.z;
-}
-
-Vector scaled(const Vector& v, s32 share) {
-    return {v.x * share >> 12, v.y * share >> 12, v.z * share >> 12};
 }
 
 // a vector passed in two registers: x and y in the first, z in the second
@@ -82,11 +77,29 @@ s32 along(const Vector& v, const Vector& direction) {
     return (v.x * direction.x + v.y * direction.y + v.z * direction.z) >> 12;
 }
 
-// the console's own unit turns a vector: each number is kept within 16 bits
+Vector scaled(const Vector& v, s32 share) {
+    return {v.x * share >> 12, v.y * share >> 12, v.z * share >> 12};
+}
+
+// the console's own unit for turning keeps each number within 16 bits
+static s32 within_16_bits(s64 v) { return (s32)std::clamp<s64>(v, -32768, 32767); }
+
+Vector turned(const Fields<s16>& matrix, u32 record, const Vector& v, const Vector& moved) {
+    const auto row = [&](u32 first, s32 by) {
+        const s64 sum = (s64)matrix(record, first) * v.x + (s64)matrix(record, first + 1) * v.y +
+                        (s64)matrix(record, first + 2) * v.z;
+        return within_16_bits(((s64)by * 4096 + sum) >> 12);
+    };
+    return {row(0, moved.x), row(3, moved.y), row(6, moved.z)};
+}
+
 Vector turned_around(const Vector& v, s32 angle) {
-    const s64 s = sine(angle), k = cosine(angle);
-    const auto kept = [](s64 number) { return (s32)std::clamp<s64>(number >> 12, -32768, 32767); };
-    return {kept(k * v.x + s * v.z), v.y, kept(k * v.z - s * v.x)};
+    const s64 of_x = sine(angle), of_z = cosine(angle);
+    return {within_16_bits((of_z * v.x + of_x * v.z) >> 12), v.y, within_16_bits((of_z * v.z - of_x * v.x) >> 12)};
+}
+
+Vector square(const Vector& a, const Vector& b) {
+    return {(s16)((a.y * b.z - a.z * b.y) >> 12), (s16)((a.z * b.x - a.x * b.z) >> 12), (s16)((a.x * b.y - a.y * b.x) >> 12)};
 }
 
 // The game has no square root for this: it takes the angle on the ground, then the angle from straight down, and builds
@@ -112,6 +125,21 @@ void write_direction(CPU* c, const Vector& v, u32 to) {
 
     const s32 on_the_ground = sine(tilt);
     write_vector(to, {around_cosine * on_the_ground >> 12, cosine(tilt), around_sine * on_the_ground >> 12});
+}
+
+Vector direction_of(CPU* c, const Vector& v) {
+    if (is_zero(v)) return v;
+    const u32 written_at = c->r[29] - SCRATCH;
+    write_direction(c, v, written_at);
+    return vector_at(written_at);
+}
+
+u32 random_number(CPU* c) { return call_game(c, ra(0x800209DCu)); }
+
+void show_flame(CPU* c, u32 at, u32 look, u32 size, u32 colour, u32 end_mask) {
+    constexpr u32 UNKNOWN_3 = 3;
+    const u32 effect = call_game(c, ra(0x80084314u));      // the record of a new one, 0 when there are too many
+    call_game(c, ra(0x80086228u), {effect, at, 0, look, size, UNKNOWN_3, colour, colour >> 2 & end_mask});
 }
 
 u32 call_game(CPU* c, u32 routine, u32 a0, u32 a1, u32 a2, u32 a3) {
@@ -156,9 +184,7 @@ u32 burn_fuse(CPU* c) {
     const u32 the_shot = c->r[4];
     shot::fuse_left.set(the_shot, (s16)(shot::fuse_left(the_shot) - 1));
     if (shot::fuse_left(the_shot) > 0) return 1;
-    const u32 reach = std::max<u32>(shot_type::reach(shot::type(the_shot)), SMALLEST_REACH);
-    shot::reach.set(the_shot, (u16)reach);
-    shot::reach_squared.set(the_shot, reach * reach);
+    set_reach(the_shot, blast_reach(shot::type(the_shot)));
     shot::fuse_left.set(the_shot, 0);
     return 0;
 }
@@ -289,12 +315,9 @@ u32 square_to_both(CPU* c) {
     const Vector a = vector_at(c->r[5]);
     const Vector b = vector_at(c->r[6]);
     const u32 to = c->r[7];
-    write_vector(to, {(a.y * b.z - a.z * b.y) >> 12, (a.z * b.x - a.x * b.z) >> 12, (a.x * b.y - a.y * b.x) >> 12});
-    const Vector square = vector_at(to);
-    if (is_zero(square)) return 0;
-    const u32 unit = c->r[29] - SCRATCH;
-    write_direction(c, square, unit);
-    return (u32)along(square, vector_at(unit));
+    const Vector result = square(a, b);
+    write_vector(to, result);
+    return (u32)along(result, direction_of(c, result));
 }
 
 // GAME 8010C12C: a shot is sent off.
@@ -326,11 +349,7 @@ void add_push(CPU* c) {
         // map_sub16: a big map is wider than 16 bits
         const Vector apart = {(s16)map_sub16((u32)there.x, (u32)here.x), (s16)map_sub16((u32)there.y, (u32)here.y),
                               (s16)map_sub16((u32)there.z, (u32)here.z)};
-        if (!is_zero(apart)) {
-            const u32 unit = c->r[29] - SCRATCH;
-            write_direction(c, apart, unit);
-            way = vector_at(unit);
-        }
+        if (!is_zero(apart)) way = direction_of(c, apart);
     }
     const Vector push = scaled(way, std::min<s32>(shot_type::push(type), STRONGEST_PUSH));
     const Vector before = vector_at(push_at);

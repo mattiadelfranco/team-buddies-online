@@ -61,4 +61,11 @@
     SHOT(0x80108B4Cu, find_prey),
     SHOT(0x80108C54u, meet_ground),
     SHOT(0x8010D160u, player_as_prey),
+    // a shot in the air (shots_flight.cpp), its step and its end (shots_step.cpp)
+    SHOT(0x801091C0u, seek),
+    SHOT(0x80109E78u, stay_on_map),
+    SHOT(0x8010A264u, move),
+    SHOT(0x8010B7E0u, place_body),
+    SHOT(0x8010C2E4u, leave_fire),
+    SHOT(0x80107B3Cu, step),
 #undef SHOT
