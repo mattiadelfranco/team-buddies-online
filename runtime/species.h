@@ -1,6 +1,7 @@
 // species.h - what the rewrite's species_*.cpp share (family OURS_SPECIES, recomp/species.inc): the units that are more than
 // a plain Buddy. Each species has a table of the game's routines (own_routine, units.h) that begins as the Buddy's, and
 // puts its own in some of the places: how it is born, strikes, arrives, dies, what it does with a crate.
+//   species_new.cpp          a new unit of a type, by the species that type is of
 //   species_birth.cpp        how each of them is made and unmade
 //   species_buddies.cpp      cyborgs, ninjas, medics and the ones that sneak
 //   species_superbuddy.cpp   the superbuddy, which flies in
@@ -91,6 +92,8 @@ void go_on_to_next_blow(u32 one);
 void meet_things_on_four_legs(CPU* c, u32 one);
 void meet_things_on_two_legs(CPU* c, u32 one);
 void step_on_two_legs(CPU* c, u32 one);               // all of its step (species_two_legs.cpp)
+
+bool is_placed_as_animal(u32 type);                   // a new one that the level places (species_new.cpp)
 
 // ---------------------------------------------------------------- its house (species_house.cpp)
 // The scenery an animal of the kinds that have one lives in, 0 none: the place where others keep whom they are after

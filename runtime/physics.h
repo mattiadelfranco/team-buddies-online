@@ -81,6 +81,7 @@ Sectors sectors_around(u32 the_sector);    // it and those next to it, a row of 
 u32 next_sector_along(Vector& place, const Vector& way);
 std::vector<u32> sectors_within(const Vector& place, s32 reach, s32 most);   // those that near a place, no more than `most`
 constexpr u32 LINES_ONLY = 9;              // the place among the kinds of the lines at which the ground ends: no thing is of this kind
+constexpr u32 AS_HIGH_AS_IT_IS = 1u << 31; // among the kinds that ENG 8006E238 looks for: the way keeps the heights of its two ends
 // Gives `look` each thing of these kinds (a bit each) that is in a sector
 template <class Look> void for_each_in(u32 the_sector, u32 kinds, Look look) {
     for (u32 kind = 0; kind < sector::KINDS; kind++) {

@@ -8,6 +8,7 @@ namespace {
 
 const u32 ROUTINE_TUNNEL_BETWEEN = ra(0x80082C28u);  // (x and z of a half square, x and z of another) -> an open tunnel in the box
                                                      // between them, 0 none
+const u32 ROUTINE_RANDOM = ra(0x80020984u);
 
 constexpr s32 ONE_SQUARE = 512;                      // map units
 constexpr s32 HALF_SQUARE = ONE_SQUARE / 2;
@@ -72,6 +73,18 @@ bool unit_next_stop(CPU* c) {
     u32 point = place_of_route(unit::route(buddy), unit::route_place(buddy));
     if (is_near(buddy, point)) point = go_on_to_next(c, buddy);
     put_on_point(c, point, where_to_write);
+    return true;
+}
+
+// ENG 8005E098 (unit, -> where to write the place): any point of its route. A mistake of the game's, kept: it writes the
+// point's x as its z too, and no height
+bool unit_any_stop(CPU* c) {
+    const u32 buddy = c->r[4], where_to_write = c->r[5], its_route = unit::route(buddy);
+    const u32 chosen = call_game(c, ROUTINE_RANDOM) % route::count(its_route);
+    const u16 x = route_point::x(place_of_route(its_route, chosen));
+    position::x.set(where_to_write, (s16)x);
+    position::z.set(where_to_write, (s16)x);
+    unit::route_place.set(buddy, (u16)chosen);
     return true;
 }
 

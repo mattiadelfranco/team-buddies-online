@@ -24,7 +24,7 @@ const u32 TEAM_ROUTINES = ra(0x800536D8u);           // the game's table of a te
 const u32 ROUTINE_MAKE_TEAM = ra(0x80078BB8u);       // (the record of a team): below
 
 constexpr u32 NO_SQUARE = ~0u;
-constexpr s16 HALF_40_AT_START = -4096;
+constexpr s16 NO_FACING = -4096;
 constexpr s16 GHOSTS_FOR_EVER = -1, LAST_BOAST_AT_START = 32000;
 
 void give_pad(CPU* c, u32 a_team, u32 a_pad) {
@@ -120,7 +120,7 @@ bool team_begin(CPU* c) {
     team::lost.set(a_team, 0);
     for (const auto& word : {team::word_20, team::word_24, team::order_mark, team::steered}) word.set(a_team, 0);
     team::points.set(a_team, 0);
-    team::half_40.set(a_team, HALF_40_AT_START);
+    team::facing_at_first.set(a_team, NO_FACING);
     team::free_build.set(a_team, 0);
     return true;
 }
