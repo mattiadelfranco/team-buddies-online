@@ -77,7 +77,8 @@ bool hd_hill_low(int which);                                 // the others lie l
 int hd_hill_mounds(int which, const std::function<bool(int n, const std::array<std::array<float, 3>, 4>& at)>& is, int only = -1); // the mound with such a face; only: of that one
 bool hd_arm_world(int which);                // a base of one world
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
-int hd_arm_painted(int which, u32 mesh, u32 object);     // that drawing in the colours of the battle's weapon set, or the set's own, or itself
+int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
+                                             // `which` -1, a mesh without a drawing (a shot in flight, fired by that weapon or -1): the set's own for it, or -1
 bool hd_arm_textured(int which);             // it has a picture on it: it cannot be cut, and needs not be
 // stuck: another one's triangles as this gave them; they are cut where they go through this one, and each piece drawn at its place
 bool hd_arm_draw(int which, const HdArmView& view, HdShown& out, const std::vector<HdVertex>* stuck = nullptr);
@@ -183,6 +184,9 @@ struct HdEffectPart { int from, n, how; float a; bool ground; int solid = -1; };
 const HdShown& hd_fx_solid(int which);       // one of those hd_fx_draw() just gave
 void hd_fx_view(bool on);
 void hd_fx_object(u32 object, int number);     // an object is drawn, as model `number`
+int hd_shot_fired_by(u32 the_shot);            // hd_buddy.cpp: the number of the weapon that fired this shot
+int hd_fx_shot_weapon();                       // that object is a shot in flight: the number of the weapon that fired it. -1: it is none
+void hd_fx_shot_own();                         // that shot is drawn by another (a weapon set's own drawing): not as the effects' rocket or grenade
 void hd_fx_forget(u32 lo, u32 hi);
 void hd_fx_edge(u32 wave);                     // something has hit the map's rim: the game's record of it
 void hd_fx_edge_end();
