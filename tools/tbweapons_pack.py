@@ -31,10 +31,10 @@ SHOT_FIELDS = {
     "retarget_ticks": (0, 32767), "max_speed": (0, 32767), "temperature": (-32768, 32767), "knockback": (0, 511),
     "child_shot": (0, SHOTS + NEW - 1), "child_count": (0, 8),
     "trail_like": (0, SHOTS - 1), "launch_effect_like": (0, SHOTS - 1), "end_effect_like": (0, SHOTS - 1),
-    "like": (0, SHOTS - 1),
+    "like": (0, SHOTS - 1), "model_like": (0, SHOTS - 1),
 }
 COLORS = 32  # "hd_colors": the most colours of a weapon's HD drawing a set changes
-MODELS, MODEL_BYTES = 8, 64 * 1024  # "hd_models": the most drawings of its own a weapon has, and a drawing's bytes
+MODELS, MODEL_BYTES = 8, 192 * 1024  # "hd_models": the most drawings of its own a weapon has, and a drawing's bytes
 TOYS = 180
 TOY_NUMBERS = {"weapon": (0, WEAPONS + NEW - 1), "icon": (36, 62)}
 MAX_BYTES = 1 << 20
@@ -70,7 +70,7 @@ def check_records(records, fields, count, what, colors=False):
                 continue
             if colors and name == "hd_models":
                 if not isinstance(value, dict) or len(value) > MODELS or not all(is_model(a, b) for a, b in value.items()):
-                    raise ValueError('%s %s: "hd_models" must be up to %d drawings of at most 64 KB, each "a mesh\'s hash": "base64"' % (what, key, MODELS))
+                    raise ValueError('%s %s: "hd_models" must be up to %d drawings of at most 192 KB, each "a mesh\'s hash": "base64"' % (what, key, MODELS))
                 continue
             if name not in fields:
                 raise ValueError('%s %s: no field "%s"' % (what, key, name))
