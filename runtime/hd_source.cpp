@@ -20,6 +20,7 @@
 #include "region.h"
 #include "scene.h"
 #include "scene_check.h"
+#include "scene_views.h"
 #include "vehicle_set.h"
 #include <algorithm>
 #include <array>
@@ -55,6 +56,7 @@ std::vector<Far> s_far;                  // the game's own backdrop, not drawn; 
 u32 s_far_open;
 bool s_far_strip, s_far_rim;              // rim: the strip under it, on a map whose backdrop is the port's
 std::unordered_map<u32, HdView> s_backs; // the list going out: the first packet of each view
+std::unordered_map<u32, int> s_ends;     // and the last one: -> the view's number
 std::unordered_set<u32> s_hidden;
 struct Span { u32 lo, hi; int obj; int age; int look; int ink; int view; }; // ink: the part it is of, for the line around it
 std::unordered_map<u32, Square> s_built; // squares written and not sent yet, by packet
@@ -172,7 +174,7 @@ void hold_rider(const std::vector<Entry>& order, int turret, const std::vector<D
         return;
     }
 }
-void hold_models(const std::vector<Entry>& order, const std::unordered_map<int, size_t>& in) { // in: an effect a unit stands in, where it lies in `order`
+void hold_models(const std::vector<Entry>& order) {
     std::unordered_map<int, std::pair<size_t, size_t>> range; // a model's first and last packet
     for (size_t i = 0; i < order.size(); i++)
         if (order[i].obj) { auto r = range.insert({order[i].obj, {i, i}}); r.first->second.second = i; }
@@ -189,11 +191,6 @@ void hold_models(const std::vector<Entry>& order, const std::unordered_map<int, 
             if (q.second) grow(q.first->second, order[i].addr);
             const Box& g = q.first->second;
             if (g.x0 <= b.x1 + 2 && g.x1 >= b.x0 - 2 && g.y0 <= b.y1 + 2 && g.y1 >= b.y0 - 2) last = i;
-        }
-        if (auto e = in.find(m.first); e != in.end()) {
-            size_t i = std::min(e->second, order.size());
-            while (i > m.second.first && order[i - 1].obj) i--; // the ground's packet before it
-            if (i > m.second.first) last = std::max(last, i - 1);
         }
         waits.push_back({m.first, m.second.first, m.second.second, last, b, 0});
     }
@@ -287,7 +284,10 @@ void hd_src_view(u32 part_of_screen, u32 view) {
     if (s_view) forget_old();
     hd_fx_view(true);
     s_views++;
-    if (s_view) note_camera(part_of_screen);
+    if (s_view) {
+        note_camera(part_of_screen);
+        scene::gather_view(s_views, part_of_screen, view);
+    }
     s_obj = s_depth = 0;
     hd_buddy_unit(0);
     if (s_view) hd_left_view_begins();
@@ -295,6 +295,7 @@ void hd_src_view(u32 part_of_screen, u32 view) {
 }
 
 int hd_src_views() { return s_views; }
+bool hd_src_in_battle_view() { return s_view && !s_park; }
 void hd_src_view_end(CPU*) {
     hd_left_view_ends();
     scene_check_view_ends();
@@ -514,8 +515,6 @@ void hd_src_rim() {
 // Where a unit or a shot hits the map's rim the game draws rings on the plane of that side, taking colour away from what is
 // behind: made for its own dark backdrop. One light ring in their place (hd_effect.cpp). Kind 2 of the same drawing is a
 // wave elsewhere, and stays.
-void hd_src_rim_wave(CPU* c) { scene_check_effect(c->r[4]); if (s_view && hd_back_on() && !hd_back_own() && mem_read16(c->r[4] + 14) < 2) hd_fx_edge(c->r[4]); }
-void hd_src_rim_wave_end(CPU*) { scene_check_effect_ends(); hd_fx_edge_end(); }
 
 static void far_begins() {
     s_far_open = s_view && hd_back_on() ? prim_pos() : 0;
@@ -558,6 +557,11 @@ const HdView* hd_src_back(u32 addr) {
     return b == s_backs.end() ? nullptr : &b->second;
 }
 
+int hd_src_view_ending(u32 addr) {
+    const auto end = s_ends.find(addr);
+    return end == s_ends.end() ? 0 : end->second;
+}
+
 bool hd_src_hidden(u32 addr) { return !s_hidden.empty() && s_hidden.count(addr); }
 
 void hd_src_list(u32 addr) {
@@ -569,6 +573,7 @@ void hd_src_list(u32 addr) {
     s_held.clear();
     s_after.clear();
     s_backs.clear();
+    s_ends.clear();
     s_hidden.clear();
     s_holds.clear();
     s_before.clear();
@@ -592,11 +597,13 @@ void hd_src_list(u32 addr) {
     std::sort(s_far.begin(), s_far.end(), [](const Far& a, const Far& b) { return a.lo < b.lo; });
     std::unordered_map<int, u32> strips; // a view's last packet of the strip under the rim: the nearest
     std::unordered_set<int> begun; // views whose backdrop has its place
+    std::map<int, u32> ends;       // each view's last packet
     const auto camera_of = [](int view) -> const HdView* { // of the ground, placed by it as finely as the models are
         const auto camera = s_cameras.find(view);
         return g_pgxp && camera != s_cameras.end() ? &camera->second : nullptr;
     };
-    auto begins = [&](int view, u32 at) {
+    auto of_view = [&](int view, u32 at) {
+        ends[view] = at;
         auto r = s_cameras.find(view);
         if (r == s_cameras.end() || !r->second.backdrop || !begun.insert(view).second) return;
         HdView& back = s_backs[at] = r->second;
@@ -607,13 +614,13 @@ void hd_src_list(u32 addr) {
         if (hdr >> 24) {
             auto g = s_built.find(addr);
             if (g != s_built.end()) {
-                begins(g->second.view, addr);
+                of_view(g->second.view, addr);
                 if (ground) { HdPacket& h = s_list[addr]; h = {g->second.tile, g->second.order, 0}; h.pad = !hd_ground_has(g->second.tile); h.cam = camera_of(g->second.view); }
                 tiles[g->second.view * 16384 + g->second.tile] = addr;
                 s_built.erase(g);
                 order.push_back({addr, 0});
             } else if (const int view = hd_fx_packet(addr)) {
-                begins(view, addr);
+                of_view(view, addr);
                 s_list[addr].tile = -1;
                 s_list[addr].fx = true;
                 effects[addr] = order.size();
@@ -621,7 +628,7 @@ void hd_src_list(u32 addr) {
                 auto s = std::upper_bound(s_spans.begin(), s_spans.end(), addr, [](u32 a, const Span& b) { return a < b.lo; });
                 if (s != s_spans.begin() && addr < (--s)->hi) {
                     s->age = 100; // sent
-                    begins(s->view, addr);
+                    of_view(s->view, addr);
                     if (s_replaced.count(s->obj)) s_hidden.insert(addr);
                     else {
                         s_list[addr] = {-1, 0, s->obj, s->look};
@@ -641,7 +648,7 @@ void hd_src_list(u32 addr) {
                         if (f->strip) s_list[addr].strip = true, s_list[addr].tile = -1;
                         else s_hidden.insert(addr);
                         if (f->rim) strips[f->view] = addr;
-                        begins(f->view, addr);
+                        of_view(f->view, addr);
                     }
                 }
             }
@@ -649,6 +656,7 @@ void hd_src_list(u32 addr) {
         if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
         addr = hdr & RAM_MASK & ~3u;
     }
+    for (const auto& [view, at] : ends) s_ends[at] = view;
     std::vector<int> veils;
     for (const auto& m : s_models)
         if (!m.second.empty() && s_list[m.second.front()].obj == m.first && see_through(m.second)) { // not by the ink of a part
@@ -750,9 +758,7 @@ void hd_src_list(u32 addr) {
             hd_ground_tree(t->second.x, t->second.z, t->second.size);
             t = t->second.size > 0 ? std::next(t) : s_trees.erase(t);
         }
-    std::unordered_map<int, size_t> in;
-    hd_fx_inside([&](u32 at, int obj) { size_t& i = in[obj]; i = std::max(i, effects[at]); });
-    if (hd_ink() > 0) hold_models(order, in);
+    if (hd_ink() > 0) hold_models(order);
     for (int obj : veils) { // all of one at a time, where its last face is: it is drawn whole, then what was there comes through
         const std::vector<u32>& p = s_models[obj];
         const u32 last = p.back();
@@ -790,19 +796,6 @@ void hd_src_list(u32 addr) {
                     until = h.until;
                 }
             return last;
-        },
-        [&](const std::vector<int>& objs) { // the first packet of the one of these drawn first
-            std::pair<size_t, size_t> best{~(size_t)0, 0};
-            u32 at = 0;
-            for (int o : objs) {
-                const auto m = s_models.find(o);
-                if (m == s_models.end() || m->second.empty()) continue;
-                std::pair<size_t, size_t> when{0, 0};
-                for (size_t i = 0; i < s_holds.size(); i++) if (s_holds[i].obj == o) when = {s_holds[i].until, i + 1};
-                if (!when.second) while (when.first < order.size() && order[when.first].obj != o) when.first++;
-                if (when < best) { best = when; at = m->second.front(); }
-            }
-            return at;
         });
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     for (auto g = s_built.begin(); g != s_built.end();) g = ++g->second.age > 2 ? s_built.erase(g) : std::next(g);
@@ -880,5 +873,5 @@ const std::vector<u32>& hd_src_model(int obj) { return s_models[obj]; }
 
 // One return hook a routine: the ends of the HD look's and of the HUD's or the marks' (recomp/region_pal.inc)
 void hd_all_view_end(CPU* c) { hud_src_view_end(); hd_word_view_end(c); hd_src_view_end(c); }
-void hd_all_puff_end(CPU* c) { hd_over_puff_end(c); hd_fx_puff_end(c); }
+void hd_all_puff_end(CPU* c) { hd_over_puff_end(c); hd_fx_effect_end(c); }
 void hd_all_sight_end(CPU* c) { hd_over_sight_end(c); hd_fx_sight_end(c); }

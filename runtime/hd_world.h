@@ -113,6 +113,9 @@ bool hd_back_on();                             // the picture is there and the r
 const HdView* hd_src_back(u32 addr);           // this packet is the first of a view: its backdrop comes before it
 bool hd_src_hidden(u32 addr);                  // the game's own backdrop: not drawn
 void gpu_hd_back(const HdView& cam);           // gpu.cpp
+int hd_src_view_ending(u32 addr);              // this packet is the last of a view: its number, else 0. What the port draws of it comes then
+void gpu_hd_scene(int view);                   // gpu.cpp
+bool hd_src_in_battle_view();                  // the game draws a view of a battle now
 void gpu_hd_list();                            // ... a drawing list begins: no view of the HD look yet
 void gpu_hd_veil(bool begin);                 // ... around a see-through model (hd_src_veil)
 void hd_sky_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st);
@@ -186,6 +189,8 @@ const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]);
 std::vector<HdTurn> hd_model_over(const HdVertex (&q)[4], int view);
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders
 
+bool hd_over_has(u32 effect);                  // hd_over.cpp: one of the game's effects is a mark over a thing
+
 // hd_effect.cpp: power-ups, shield, sight, explosions, smoke, dust, in place of the game's packets for them (HdPacket::fx)
 struct HdEffectPart { int from, n, how; float a; bool ground; int solid = -1; }; // vertices; 0 plain, 1 added, 2 taken away, 3 see-through, `a` of it covers, 4 what is there times it; solid: not vertices but hd_fx_solid()'s
 const HdShown& hd_fx_solid(int which);       // one of those hd_fx_draw() just gave
@@ -195,13 +200,10 @@ int hd_shot_fired_by(u32 the_shot);            // hd_buddy.cpp: the number of th
 int hd_fx_shot_weapon();                       // that object is a shot in flight: the number of the weapon that fired it. -1: it is none
 void hd_fx_shot_own();                         // that shot is drawn by another (a weapon set's own drawing): not as the effects' rocket or grenade
 void hd_fx_forget(u32 lo, u32 hi);
-void hd_fx_edge(u32 wave);                     // something has hit the map's rim: the game's record of it
-void hd_fx_edge_end();
 void hd_fx_item_part();                       // a model begins: a weapon's ring, drawn before it, is over
 void hd_fx_list();                             // a list goes out...
 int hd_fx_packet(u32 addr);                    // ...with these packets (the view's number, 0: none of them)...
-void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after, const std::function<u32(const std::vector<int>&)>& first_of); // ...and no more
-void hd_fx_inside(const std::function<void(u32, int)>& wait); // before that: units to be drawn after an effect's packet
+void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after); // ...and no more
 bool hd_fx_due(u32 addr, bool before);         // something is drawn before or after that packet
 const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVertex*& v, const HdVertex*& was); // was: for the parts on the `ground`, which move with it
 void gpu_hd_fx(u32 addr, bool before);         // gpu.cpp

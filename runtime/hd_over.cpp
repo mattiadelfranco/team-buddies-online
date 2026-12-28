@@ -203,6 +203,12 @@ void hd_over_say(CPU* c) {
 }
 void hd_over_say_end(CPU*) { scene_check_effect_ends(); end(SAY); }
 
+// Whether one of the game's effects is such a mark: over a vehicle, over a pad, what a buddy says or was told
+bool hd_over_has(u32 effect) {
+    const u32 kind = mem_read32(effect + 28);
+    return kind == ra(0x80053D14u) || (kind == ra(0x80053B34u) && mem_read32(effect + 52) == 11) || kind == ra(0x80053C74u);
+}
+
 // a sprite of the game's list: +0 its place, +8 its size, +26 the picture, +28 its class
 void hd_over_puff(CPU* c) {
     if (!idle()) return;

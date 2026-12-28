@@ -2,6 +2,7 @@
 // over a free seat, glows. Each is an effect: it has a place in the list of effects (namespace seen_effect), and the step of all
 // effects asks it for its own step, by the table of routines of its kind.
 #pragma once
+#include "region.h"
 #include "shots.h"
 
 namespace marks {

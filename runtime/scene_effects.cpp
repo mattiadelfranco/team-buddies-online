@@ -4,9 +4,10 @@
 // told by its picture (seen_effect::look) and, for a few, by its kind. A small effect has a drawing for each kind and look.
 // What the game leaves out because it is too near the camera is left out here too.
 #include "scene_effects.h"
+#include "scene_views.h"
 #include "effect_drawings.h"
 #include "effects.h"
-#include "hd_world.h"
+#include "hd_paint.h"
 #include "marks.h"
 #include <algorithm>
 #include <cmath>
@@ -43,7 +44,7 @@ public:
         for (const Thing& thing : scene.things) kinds_[thing.at] = thing.kind;
     }
     void add_all() {
-        for (const u32 effect : scene_.effects) if (!is_mark_over_a_thing(effect)) add_effect(effect);
+        for (const u32 effect : scene_.effects) if (draws_effect(effect)) add_effect(effect);
         for (const u32 effect : scene_.small_effects) add_small_effect(effect);
         add_what_is_round_units();
     }
@@ -111,6 +112,14 @@ hd::Power risen(u8 look) {
     static const hd::Power WHAT[] = {hd::AMMO_CACHE, hd::BASE_REPAIR, hd::POWERS, hd::JET_PACK, hd::ROUND, hd::PUMPED_UP, hd::RANDOM, hd::ROCKET_BOOTS,
                                      hd::SHIELD, hd::POWERS, hd::TELEPORTER, hd::SUPER_VISION, hd::GUN_FRENZY, hd::AMMO};
     return look >= RISES_FIRST && look <= RISES_LAST ? WHAT[look - RISES_FIRST] : hd::POWERS;
+}
+
+bool has_drawing(u8 look) {
+    switch (look) {
+    case SMOKE_1: case SMOKE_2: case SOFT_LIGHT: case SPARK: case FIVE_POINTS: case POP: case TEAR: case SPRAY: case EARTH: case BONES:
+    case BULLET_PICTURE: case HEART_PICTURE: case BUDDY_BIT: case GROUND_BURST: case SHEEP_WOOL: case MEAT: return true;
+    default: return (look >= FIREBALL_FIRST && look <= FIREBALL_LAST) || (look >= FLAME_FIRST && look <= FLAME_LAST) || risen(look) != hd::POWERS;
+    }
 }
 
 V3 way_of(u32 the_shot) {                          // that it flies
@@ -366,11 +375,9 @@ void Effects::add_what_is_round_units() {
 
 } // namespace
 
-bool is_mark_over_a_thing(u32 effect) {
-    const u32 SAYS_OR_ORDERS = ra(0x80053C74u);    // the table of what is drawn over a buddy
+bool draws_effect(u32 effect) {
     const u32 kind = seen_effect::routines(effect);
-    if (kind == effects::CLOUD_ROUTINES) return cloud_effect::kind(effect) == effects::DARK_RING;   // the item a pad makes
-    return kind == marks::SEAT_MARK || kind == SAYS_OR_ORDERS;
+    return !hd_over_has(effect) && (kind == marks::STAR_ROUND_HEAD || kind == marks::STAR || has_drawing(seen_effect::look(effect)));
 }
 
 void add_effects(const Scene& scene, Drawing& drawing) { Effects(scene, drawing).add_all(); }
