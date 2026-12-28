@@ -2,6 +2,7 @@
 // ENG 8009CFAC, called by ENG 8009916C.
 #include "scene_figures.h"
 #include "scene_buddies.h"
+#include "scene_model_drawing.h"
 #include "scene_pose.h"
 #include "teams.h"
 
@@ -56,6 +57,14 @@ std::vector<PlacedPart> parts_of_figure(u32 one) {
         parts.push_back(number == unit::back_bone(one) ? back_of(one, who, part, place) : placed_part(who, part, place, {}));
     }
     return parts;
+}
+
+// The shadow under each comes with the port's effects (hd_effect.cpp), whoever draws the figure
+void add_figures(const Scene& scene, Drawing& drawing) {
+    for (const Thing& one : scene.things) {
+        if (one.kind != KIND_UNIT || one.is_only_shadow || !is_figure(one.at)) continue;
+        for (const PlacedPart& part : parts_of_figure(one.at)) add_part(part, NO_WEAPON, drawing);
+    }
 }
 
 } // namespace scene
