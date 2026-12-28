@@ -1,5 +1,6 @@
 // scene.cpp - what a view shows (scene.h). It leaves out what the game's drawing leaves out, and for the same reasons.
 #include "scene.h"
+#include "effects.h"
 #include "ground.h"
 #include "physics.h"
 #include "teams.h"
@@ -188,6 +189,8 @@ Scene of_view(u32 part_of_screen, u32 view, IsInvisibleTo is_invisible_to) {
     const Viewer viewer = {Eye(view_ours::WORLD_TO_PICTURE), view::unit(view), is_invisible_to};
     add_things(scene.things, viewer, blocks, KINDS_NEAR_THE_GROUND);
     add_things(scene.things, viewer, view_ours::blocks_seen(view_ours::AS_THINGS_OVER_IT), KINDS_OVER_IT);
+    scene.effects = effects::effects_there_are();
+    scene.small_effects = effects::small_effects_there_are();
     return scene;
 }
 

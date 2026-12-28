@@ -2049,8 +2049,6 @@ REC_API void hd_src_rim();            // the rim's routine begins: the view's ca
 REC_API void hd_src_sky();            // the game's sky of shaded cells begins
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
-REC_API void hd_src_rim_wave(CPU* c); // the rings where something hits the rim begin
-REC_API void hd_src_rim_wave_end(CPU* c);
 // hd_effect.cpp (the same trial): a thing on the ground, a sprite at a place, the sight, a wave, a puff, a crate that has landed
 REC_API void hd_fx_item(u32 object);
 REC_API void hd_fx_item_end();
@@ -2060,40 +2058,29 @@ REC_API void hd_fx_ring(CPU* c);
 REC_API void hd_fx_ring_end(CPU* c);
 REC_API void hd_fx_sight(CPU* c);
 REC_API void hd_fx_sight_end(CPU* c);
-REC_API void hd_fx_wave(CPU* c);
-REC_API void hd_fx_wave_end(CPU* c);
-REC_API void hd_fx_puff(CPU* c);
 REC_API void hd_fx_chosen(u32 corners);
 REC_API void hd_fx_chosen_end(CPU*);
-REC_API void hd_fx_puff_end(CPU* c);
-REC_API void hd_fx_beam(CPU* c);
-REC_API void hd_fx_beam_end(CPU* c);
 REC_API void hd_fx_shots_end(CPU* c);
-REC_API void hd_fx_shard(CPU* c); // a piece of what blew up, a needle, a flag's cloth
-REC_API void hd_fx_dart(CPU* c);
+REC_API void hd_fx_effect(u32 effect);   // the game draws one of its effects (effects.h), which the port draws from the battle's memory
+REC_API void hd_fx_small_effect(u32 effect);
+REC_API void hd_fx_effect_end(CPU* c);
+REC_API void hd_fx_dart(CPU* c); // a needle, a flag's cloth
 REC_API void hd_fx_banner(CPU* c);
 REC_API void hd_fx_piece_end(CPU* c);
-REC_API void hd_fx_rim_light(CPU* c);  // the game's wave of light at the rim, a crate missing on a pad, a shot drawn as a line
-REC_API void hd_fx_next_crate(CPU* c);
+REC_API void hd_fx_next_crate(CPU* c);   // a crate missing on a pad, a shot drawn as a line
 REC_API void hd_fx_next_crate_end();
 REC_API void hd_fx_tracer(CPU* c);
 REC_API void hd_fx_tracer_end(CPU* c);
 REC_API void hd_fx_propeller(CPU* c);
 REC_API void hd_fx_propeller_end(CPU* c);
 REC_API void hd_fx_landed(u32 crate);
-// hd_over.cpp: a mark over a thing begins and ends: what a talking buddy says; a sprite of the game's list (the button over a
-// vehicle, an order, the item a pad makes); the binoculars' corners; the health of the one a medic or a mechanic aims at
-REC_API void hd_over_say(CPU* c);
-REC_API void hd_over_say_end(CPU* c);
-REC_API void hd_over_puff(CPU* c);
-REC_API void hd_over_puff_end(CPU* c);
+// hd_over.cpp: a mark on the picture begins and ends: the binoculars' corners; the health of the one a medic or a mechanic aims at
 REC_API void hd_over_sight(CPU* c);
 REC_API void hd_over_sight_end(CPU* c);
 REC_API void hd_over_bar(CPU* c, u32 colours);
 REC_API void hd_over_bar_end(CPU* c);
 // a routine that both the HD look and the marks hook has one return hook: the ends of both (hd_source.cpp)
 REC_API void hd_all_view_end(CPU* c);
-REC_API void hd_all_puff_end(CPU* c);
 REC_API void hd_all_sight_end(CPU* c);
 // battle_mouse.cpp: the mouse aims: a view's camera set; a unit with its pad read, before its pose and at the end of its
 // update; the target the game found for it; the way it walks from where it looks

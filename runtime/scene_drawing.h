@@ -49,6 +49,9 @@ public:
     void solid(const Who& who, const Place& place, const HdSolid& model) { solids_.push_back({who, place, &model}); }
     // One of the port's own models, by its number (hd_arm_of); it hides what is behind it
     void port_model(const Who& who, const Place& place, int number, const Tint& tint) { port_models_.push_back({who, place, number, tint}); }
+    // One of the solids of the power-ups and of what flies (hd_solid.h: power_up): its place takes it from its own axes, where it is 2
+    // high and up is more; it hides what is behind it
+    void power_up(const Who& who, const Place& place, int which) { power_ups_.push_back({who, place, which}); }
     // What lies on the ground, a shadow or a mark: over the ground and what was laid there before it, under all that stands
     void on_ground(const Who& who, Triangles triangles) { on_ground_.push_back({who, 0, std::move(triangles)}); }
     // What is seen through, or is only light: hidden by solid things, over all that is farther away. middle: how far it is taken to be
@@ -63,12 +66,14 @@ public:
 private:
     struct Solid { Who who; Place place; const HdSolid* model; };
     struct PortModel { Who who; Place place; int number; Tint tint; };
+    struct PowerUp { Who who; Place place; int which; };
     struct Loose { Who who; double ahead; std::variant<Triangles, Pictured> what; };   // ahead: how far before the camera
 
     double ahead_of(const float (&middle)[3]) const;
 
     void show_solids(float ox, float oy, const GpuDrawState& state) const;
     void show_port_models(float ox, float oy, const GpuDrawState& state) const;
+    void show_power_ups(float ox, float oy, const GpuDrawState& state) const;
     void show_loose(const Loose& one, float ox, float oy, const GpuDrawState& state) const;
     void show_triangles(const Triangles& triangles, float ox, float oy, const GpuDrawState& state) const;
     void show_pictured(const Pictured& pictured, float ox, float oy, const GpuDrawState& state) const;
@@ -76,6 +81,7 @@ private:
     SceneCamera camera_;
     std::vector<Solid> solids_;
     std::vector<PortModel> port_models_;
+    std::vector<PowerUp> power_ups_;
     std::vector<Loose> on_ground_, see_through_;
     std::vector<Pictured> solid_pictured_;
 };
