@@ -215,6 +215,39 @@ REC_API bool units_round(CPU* c);
 
 // OURS_AI: how the computer's Buddies think and what they are told to do (recomp/ai.inc, runtime/ai_*.cpp)
 // its routines:
+REC_API bool ai_sense_vote(CPU* c);
+REC_API bool ai_sense_most(CPU* c);
+REC_API bool ai_senses_ready(CPU* c);
+REC_API bool ai_mind_construct_fresh(CPU* c);
+REC_API bool ai_mind_start(CPU* c);
+REC_API bool ai_mind_think(CPU* c);
+REC_API bool ai_mind_choose(CPU* c);
+REC_API bool ai_mind_enter_state(CPU* c);
+REC_API bool ai_mind_give_order(CPU* c);
+REC_API bool ai_mind_give_order_about(CPU* c);
+REC_API bool ai_mind_drop_order(CPU* c);
+REC_API bool ai_mind_construct(CPU* c);
+REC_API bool ai_mind_destroy(CPU* c);
+REC_API bool ai_mind_attach(CPU* c);
+REC_API bool ai_mind_forget_all(CPU* c);
+REC_API bool ai_mind_forget_thing(CPU* c);
+REC_API bool ai_mind_release_pad(CPU* c);
+REC_API bool ai_mind_reach(CPU* c);
+REC_API bool ai_mind_blast_radius(CPU* c);
+REC_API bool ai_mind_path_next(CPU* c);
+REC_API bool ai_mind_path_take(CPU* c);
+REC_API bool ai_mind_path_add(CPU* c);
+REC_API bool ai_mind_path_clear(CPU* c);
+REC_API bool ai_mind_path_goes_through(CPU* c);
+REC_API bool ai_mind_pain_now(CPU* c);
+REC_API bool ai_mind_feel_pain(CPU* c);
+REC_API bool ai_mind_set_point(CPU* c);
+REC_API bool ai_mind_weapon_word_184(CPU* c);
+enum : u32 { // the things a mind watches, by where their link is in its record (mind, game_records.h)
+    AI_WATCH_FRIEND = 200, AI_WATCH_CRATE = 204, AI_WATCH_ENEMY = 208, AI_WATCH_ITEM = 220, AI_WATCH_ATTACKER = 224,
+    AI_WATCH_VEHICLE = 228, AI_WATCH_OTHER_CRATE = 232, AI_WATCH_THING_244 = 244, AI_WATCH_THING_248 = 248
+};
+REC_API bool ai_mind_watch(CPU* c, u32 link);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // its routines:
