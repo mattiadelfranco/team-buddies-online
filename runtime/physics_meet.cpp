@@ -1,8 +1,8 @@
 // physics_meet.cpp - the rewrite, family OURS_PHYSICS: which things a body or a place meets. The game looks in the sector of
 // the body and in those next to it, and there in the lists of the kinds it is asked for.
 // Each routine here stands for one of the game's (recomp/physics.inc) and leaves the same memory, the game's mistakes
-// included: online play and the recorded results depend on what is found and in which order. As the port does in the game's
-// own routines (recomp/battle_lists.inc), no list gets longer than TOUCHES_MOST: that is the room their callers have.
+// included: online play and the recorded results depend on what is found and in which order. Unlike in the
+// game, no list gets longer than TOUCHES_MOST: that is the room their callers have.
 #include "physics.h"
 #include "region.h"
 #include <utility>
