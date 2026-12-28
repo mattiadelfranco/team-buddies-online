@@ -5,12 +5,12 @@
 #include "region.h"
 #include "units.h"
 #include "stack_room.h"
+#include "pad_table.h"
 #include "team_table.h"
 
 const u32 GROUP_COUNT = ra(0x800C04B8u);             // how many teams there are and groups of the level's units
 const u32 TEAM_COUNT = ra(0x800BDFBCu);              // how many teams this battle has, without the groups
 const u32 PLAYING_TEAMS = ra(0x800BE814u);           // of those, the ones that have units from the start, and points
-const u32 PADS = ra(0x801166A0u);
 const u32 MATCH_SETUP = ra(0x8004B394u);             // how the match was set up in the menus (namespace setup)
 
 // Where a team can lose all its units and still play
@@ -19,7 +19,6 @@ inline bool plays_on_without_members() {
 }
 
 inline u32 teams_in_battle() { return mem_read32(TEAM_COUNT); }
-inline u32 pad_at(u32 number) { return PADS + number * pad::SIZE; }
 
 // The views of the players, elsewhere in a battle of more than four teams (six.cpp)
 inline u32 view_at(u32 number) { return (g_six ? 0x8000A400u : ra(0x800BA764u)) + number * view::SIZE; }
@@ -40,12 +39,7 @@ inline void fill_team(CPU* c, u32 a_team, u32 least, bool steered, bool seen) {
     call_game(c, ROUTINE_FILL_TEAM, a_team, least);
 }
 
-// What is counted for a team (namespace team_count), elsewhere too in a battle of more than four
-inline u32 counts_of(u32 number) { return (g_six ? 0x8000B080u : ra(0x800BC060u)) + number * team_count::SIZE; }
-
 bool is_shown_as_winner(u32 number);                 // team_end.cpp: the results name this team among the winners
-
-u32 kills_at(u32 team, u32 victim);                   // team_counts.cpp: where the kills of one of them among the other are counted
 
 // While a routine that the match loop calls runs. rt_call (cpu.cpp) knows the loop's own calls, each of which begins a step,
 // by their return address: here, as in the game, the calls inside the step have another
