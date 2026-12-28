@@ -607,6 +607,9 @@ REC_API bool battle_step(CPU* c);
 REC_API bool battle_shuffle(CPU* c);
 REC_API bool battle_chatter(CPU* c);
 REC_API bool battle_last_meeting(CPU* c);
+REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp
+REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
+REC_API bool battle_ball_in_goal(CPU* c);
 
 // OURS_PHYSICS: what moves and hits what, and how it bounces
 // its routines (recomp/physics.inc, runtime/physics_*.cpp):
@@ -665,6 +668,8 @@ REC_API void mode_count_item(CPU* c);
 REC_API void mode_zone_sensor(CPU* c);
 REC_API void mode_rules(CPU* c);
 REC_API void mode_run_rule(CPU* c);
+REC_API void mode_switch_objects(CPU* c);    // mode_objects.cpp, and the next
+REC_API void mode_turn_objects(CPU* c);
 REC_API void mode_endings(CPU* c);
 REC_API void mode_ending(CPU* c);
 REC_API void match_turn(CPU* c);                     // match_turn.cpp: what the rules run in
@@ -1282,6 +1287,7 @@ REC_API bool turret_kit_pack(CPU* c, u32 crate, u32 toy, u32 who);
 REC_API bool turret_place(CPU* c, u32 crate, u32 toy, u32 who, u32& place);
 REC_API bool turret_kit_draw(CPU* c);
 REC_API void turret_team(CPU* c);
+void turret_joins(u32 turret, u32 who);   // the same for the port's own code: what came out, who opened the crate, 0 either
 REC_API bool turret_toy(u32 toy);     // a toy that is a turret; a computer's team may build one more (big_pad_ai.cpp)
 REC_API bool turret_room(u32 team);
 // a custom level's pads of 3 x 3 squares (big_pad.cpp); called from the recompiler's patches
