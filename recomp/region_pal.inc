@@ -10,6 +10,7 @@ static const RetHook k_return_hooks[] = {
     // the HD look: a view, a part of a model, what lies beyond the rim (hd_source.cpp); the HUD, the words and the marks the
     // port draws (hd_words.cpp, hd_over.cpp). A routine has one hook: hd_all_* run the ends of both
     {"ENG", 0x800A59B8u, "hd_all_view_end"},
+    {"ENG", 0x80098F30u, "hd_src_objects_end"},
     {"ENG", 0x80096D90u, "hd_src_part_end"},
     {"ENG", 0x8009B0F0u, "hd_src_part_end"},
     {"ENG", 0x8009B988u, "hd_src_part_end"},
@@ -447,7 +448,7 @@ static Hook k_entry_hooks[] = {
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
     // over things (hd_over.cpp)
-    {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
+    {"ENG", 0x800A59B8u, "hd_src_view(c->r[4], c->r[6]); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
     {"ENG", 0x8009B988u, "hd_src_part();"},
