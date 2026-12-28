@@ -1,0 +1,62 @@
+"""What many things of the scenery have: blocks that get narrower, bars that show on opposite sides, long pieces that bend."""
+import math
+from shapes.solid import Piece, around, cross, norm, rect, rounded, slab, sub
+
+# How the axes of a mesh of the scenery lie in most of its models (solid.in_mesh): up, to the left, back
+STANDING = ((0, 1, 0), (-1, 0, 0), (0, 0, -1))
+
+
+def narrowed(piece, low, high, share, half):
+    """The piece, made for a thing with upright sides, as that thing gets narrower: all of its width at the height `low`, a share
+    of it at `high`. half: how far its sides are from the middle, by which they come to lean."""
+    lean = half * (1 - share) / (high - low)
+    at = lambda y: 1 + (share - 1) * (y - low) / (high - low)
+    return piece.each(lambda p: (p[0] * at(p[1]), p[1], p[2] * at(p[1])),
+                      lambda n: norm((n[0], n[1] + lean * math.hypot(n[0], n[2]), n[2])))
+
+
+def pillar(look, half, y, r=14, share=1, corner=None):
+    """A square block that stands from y[0] to y[1], a share as wide at its top"""
+    block = slab(look, "y", rect(-half, half, -half, half), *y, r, corner, 3)
+    return narrowed(block, *y, share, half) if share != 1 else block
+
+
+def pyramid(look, half, y, tip=0.06, r=10):
+    """A roof with four sides that end in a blunt tip"""
+    return pillar(look, half, y, r, tip, corner=r)
+
+
+def through(look, outline, half, r=0, steps=2):
+    """A bar straight through a square thing: its outline (x, y) shows on the front and on the back, half away from the middle"""
+    return slab(look, "z", outline, -half, half, r, steps=steps)
+
+
+def all_round(pieces):
+    """The pieces and the same a quarter of a turn further: what shows on the front and the back then does on all four sides"""
+    return [q for p in pieces for q in (p, p.turned("y", 90))]
+
+
+def bent(piece, to):
+    """The piece with each of its points at to(point), and its ways out as the bend leaves them"""
+    def way(p, n):
+        along = [sub(to(tuple(v + (k == i) for k, v in enumerate(p))), to(p)) for i in range(3)]
+        sides = [cross(along[(i + 1) % 3], along[(i + 2) % 3]) for i in range(3)]
+        return norm([sum(n[i] * sides[i][k] for i in range(3)) for k in range(3)])
+    return Piece(piece.look, [([to(p) for p in corners], [way(p, n) for p, n in zip(corners, ways)]) for corners, ways in piece.faces])
+
+
+def long_slab(look, axis, outline, stations, r, corner, steps=3):
+    """A slab with corners at each of the stations along its axis too, so that it can be bent"""
+    a, b = stations[0], stations[-1]
+    ends = rounded([(a, -r), (a, 0), (b, 0), (b, -r)], r, steps, ends=True)
+    half = len(ends) // 2
+    return around(look, axis, rounded(outline, corner, steps), ends[:half] + [((s, 0), (0, 1)) for s in stations[1:-1]] + ends[half:])
+
+
+def raised(piece, height):
+    """The piece, bent: each of its places as much higher as height(x) says"""
+    slope = lambda x: (height(x + 1) - height(x - 1)) / 2
+    # a way out turns with the slope of the place it is at: here by that of the piece's middle, which is enough for a gentle bend
+    xs = [p[0] for corners, _ in piece.faces for p in corners]
+    lean = slope((min(xs) + max(xs)) / 2)
+    return piece.each(lambda p: (p[0], p[1] + height(p[0]), p[2]), lambda n: norm((n[0] - lean * n[1], n[1], n[2])))

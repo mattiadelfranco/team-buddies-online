@@ -495,6 +495,7 @@ int hd_hill_mounds(int which, const std::function<bool(int, const std::array<std
     for (const Arm::Mound& m : s_arms[(size_t)which].mound) if ((only < 0 || m.which == only) && is(m.n, m.at)) return m.which;
     return -1;
 }
+bool hd_arm_loose(int which) { return s_arms[(size_t)which].loose; }
 bool hd_arm_world(int which) { return s_arms[(size_t)which].world; }
 HdArm hd_arm_when(int which) { return s_arms[(size_t)which].when; }
 

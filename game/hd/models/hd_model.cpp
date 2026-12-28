@@ -447,14 +447,23 @@ bool all_white(u16 clut) { // hit, or giving an order: every colour of the palet
     return true;
 }
 const u16* palette_at(u16 clut) { return gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16; }
-Rgb team_in(const u16* p) { // the team with a colour of its own in the palette
+Rgb colour_in(const u16* p, int place) { return {(p[place] & 31) * 255 / 31.f, (p[place] >> 5 & 31) * 255 / 31.f, (p[place] >> 10 & 31) * 255 / 31.f}; }
+Rgb team_in(const u16* p, float* how_far = nullptr) { // the team with a colour of its own in the palette; how_far: from that colour
     Rgb team = TEAMS[0];
     float best = 1e9f;
     for (Rgb t : TEAMS) for (int i = 1; i < 16; i++) {
-        const float d = std::fabs((p[i] & 31) * 255 / 31.f - t.r) + std::fabs((p[i] >> 5 & 31) * 255 / 31.f - t.g) + std::fabs((p[i] >> 10 & 31) * 255 / 31.f - t.b);
+        const Rgb c = colour_in(p, i);
+        const float d = std::fabs(c.r - t.r) + std::fabs(c.g - t.g) + std::fabs(c.b - t.b);
         if (d < best) { best = d; team = t; }
     }
+    if (how_far) *how_far = best;
     return team;
+}
+Rgb most_vivid_in(const u16* p) {
+    const auto vivid = [](Rgb c) { return std::max({c.r, c.g, c.b}) - std::min({c.r, c.g, c.b}); };
+    Rgb most = colour_in(p, 1);
+    for (int i = 2; i < 16; i++) if (vivid(colour_in(p, i)) > vivid(most)) most = colour_in(p, i);
+    return most;
 }
 // A turret: the barrel comes out of the body, and one that points down goes through the base too. Of the three parts none is before
 // another as a whole, so the barrel is cut by the planes of the other two.
@@ -462,14 +471,20 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out, co
     HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
     const u16* p = palette_at(s.clut);
     Rgb cloth, band;
-    team_of(team_in(p), cloth, band);
+    float how_far = 0;
+    team_of(team_in(p, &how_far), cloth, band);
+    constexpr float A_TEAMS = 20;                  // the palettes' rounding of a team's colour is less than that
+    if (how_far > A_TEAMS && hd_arm_loose(s.arm)) { // nobody's, a lamp on or off, a bench of one park or the other: the colour its palette is there for
+        cloth = most_vivid_in(p);
+        band = by(cloth, 0.64f);
+    }
     if (s.team >= 0) { // a world's base is as its buddies are
         const u8 (&own)[2][3] = hd_buddy_team(s.team);
         cloth = {(float)own[0][0], (float)own[0][1], (float)own[0][2]};
         band = s.team == 8 ? by(cloth, 0.8f) : Rgb{(float)own[1][0], (float)own[1][1], (float)own[1][2]}; // the yellow buddies' dark one is brown
     }
     // the rings of a flag's pole: the palette has their colour in its tenth place, and a yellow no team's is
-    if (s.pole) cloth = band = {(p[9] & 31) * 255 / 31.f, (p[9] >> 5 & 31) * 255 / 31.f, (p[9] >> 10 & 31) * 255 / 31.f};
+    if (s.pole) cloth = band = colour_in(p, 9);
     if (hd_model_disc(s)) { // the story map's eight, a palette each: the icing, and the patches on it
         static const Rgb OF[8][2] = {{{240, 188, 74}, {214, 152, 48}}, {{98, 184, 74}, {60, 146, 62}}, {{244, 248, 253}, {204, 220, 238}}, {{66, 160, 88}, {36, 122, 72}},
                                      {{132, 200, 74}, {82, 162, 58}}, {{178, 206, 70}, {138, 170, 46}}, {{92, 204, 130}, {48, 166, 102}}, {{236, 224, 190}, {206, 188, 148}}};
