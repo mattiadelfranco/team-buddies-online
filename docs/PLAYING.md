@@ -271,8 +271,8 @@ seconds.
 - In a room made through the match server, a player whose **connection fails for less than two minutes** is not out: the
   others play on, and once it is back that player's game runs quickly through what it missed and plays again. While two or more others play on, the place is kept for ten minutes: who was away for longer than two gets the
   match as it is from one of the others, during a battle, and plays again.
-- The same goes for a player whose **game closed by itself** (a crash, the PC switched off): started with `--rejoin` within
-  that time, it takes its place back and gets the match from one of the others. Who leaves the match or closes the
+- The same goes for a player whose **game closed by itself** (a crash, the PC switched off): the launcher
+  asks whether to go back to the match, and the game (`--rejoin`) takes its place again and gets the match from one of the others. Who leaves the match or closes the
   window is out, and so is who was in a battle picked in the game's own menus instead of the launcher.
 - The same happens when a player's **game falls out of step** with the others' in a battle: that player waits about ten
   seconds while the match comes from another player, the others play on. After the fourth time in five minutes, that player is

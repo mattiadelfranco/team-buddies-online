@@ -45,8 +45,8 @@
   and plays on: before, that ended the match for that player, or for both when only two played. With three or more players the
   same brings back who had no connection for up to ten minutes. During a battle, in a room made through the match server.
   Online: every player needs this version.
-- Online, a player whose **game closed by itself** in the middle of a match (a crash, the PC switched off) can come back to it: started
-  with `--rejoin`, the game takes its place again and gets the match from one of the others. The place is kept for two minutes, for ten
+- Online, a player whose **game closed by itself** in the middle of a match (a crash, the PC switched off) can come back to it: the
+  launcher asks, and the game takes its place again and gets the match from one of the others. The place is kept for two minutes, for ten
   while two or more others play on. In a room made through the match server, with a battle picked in the launcher.
 
 ### Changed
