@@ -169,6 +169,7 @@ inline constexpr Field<s16> facing_cosine{258};
 inline constexpr Field<s16> tilt_sine{260};       // of the angle its arms are tilted at, downwards
 inline constexpr Field<s16> tilt_cosine{262};
 inline constexpr Field<u32> state_flags{264};     // SLIDING: on a slope too steep to stand on; GONE: dead or dying, the game passes over it
+inline constexpr u32 DRIVES = 0x01;               // a vehicle
 inline constexpr u32 TARGET_STUNNED = 0x08;       // its target is in reach and cannot defend itself
 inline constexpr u32 TARGET_IN_REACH = 0x10;
 inline constexpr u32 AIM_ARRIVED = 0x20;          // it aims where it wants to: the turn there took no more than one step
@@ -758,6 +759,7 @@ inline constexpr u32 FIRST_POWERUP = 62, LAST_POWERUP = 83;
 inline constexpr u32 FAST_FEET = 64, GUN_FRENZY = 65, SHIELD = 68, JET_PACK = 69, ROCKET_BOOTS = 70, SUPER_VISION = 75;
 inline constexpr u32 PHREAK = 79, FISHY = 80, HEAVY_BOOTS = 81;
 inline constexpr Field<u16> icon{14};              // its picture over the pile that gives it
+inline constexpr Field<u32> name_shown{20};        // 1: a player has been told its name, which happens once in a mission
 }
 
 // ------------------------------------------------------------------ a weapon, and one in a Buddy's hands
@@ -836,6 +838,7 @@ inline constexpr Field<u32> turning_sound{380};   // the sound its gun makes as 
 inline constexpr Field<u16> crates{386};          // how many crates it has picked up
 inline constexpr Fields<u32> crate_at{388, 8};    // -> each of them, the nearest first
 inline constexpr Field<u16> flags{422};           // TIMED: it does not last
+inline constexpr u16 SHOOTS = 0x01;               // its gunner holds the button
 inline constexpr u16 TIMED = 0x02, WRECKED = 0x04;
 inline constexpr Field<u32> type{424};            // -> its type (vehicle_type)
 inline constexpr Field<u32> ramming{428};         // whether it runs into things on purpose: RAMS, RAMS_HARD, 0 no
@@ -863,6 +866,9 @@ inline constexpr Field<u16> half_556{556};
 inline constexpr Field<u32> grounded_steps{560};  // for how many steps it has had a wheel on the ground
 inline constexpr Field<u32> word_564{564};
 inline constexpr Field<u16> gun_angle{566};       // the angle its gun looks at
+inline constexpr u32 LEG_FRAMES = 924;            // of a walker: how each part of its legs is turned and where it is, 32 bytes each
+inline u32 leg_frame(u32 vehicle, u32 part) { return vehicle + LEG_FRAMES + 32 * part; }
+inline constexpr u32 LEG_PLACES = 1412;           // and three places on them in the world, a position each
 inline constexpr Field<u16> front_turned{1048};   // of one with four wheels: how far its front is turned from where it looks
 }
 
@@ -1047,10 +1053,22 @@ inline constexpr Field<s16> gunner_seat{136};
 inline constexpr Fields<s16> box{140, 3};         // its shape for collisions: how wide, high and long
 inline constexpr Field<s16> length{144};
 inline constexpr u32 BOX_MIDDLE = 156;            // where the way to the middle of that shape begins, from its place
-inline constexpr Field<s16> shot_sound{192};      // the sound of its gun, -1 none
+inline constexpr u32 SEATS_AT = 48;               // where the seats are in its model, a position for each
+inline u32 seat_at(u32 type, u32 seat) { return type + SEATS_AT + 8 * seat; }
+inline constexpr Field<s16> gun_part{192};        // the part of its model that turns with who sits at the gun, -1 none does
+// Where who sits in a seat looks at rest, and where they cannot look: from one angle round to another. They are angles
+// from the vehicle's own; two alike leave the whole round free
+struct SeatLook { s16 closed_from, closed_to, rest; };
+inline SeatLook seat_look(u32 type, u32 seat) {
+    const u32 at = type + 200 + 6 * seat;
+    return {(s16)mem_read16(at), (s16)mem_read16(at + 2), (s16)mem_read16(at + 4)};
+}
+inline constexpr Field<u16> turn_step{254};       // how far a player turns the gun in a step
+inline constexpr u32 GUN_AT = 258;                // where in its model the gun is fixed, a position
 inline constexpr Field<s16> engine_sound{256};    // -1 none
 inline constexpr Field<u32> species{296};         // what sort of vehicle it is, 1 to 12: vehicle::TURRET is one
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
+inline constexpr Field<u32> toy{308};             // -> the toy that gives it
 inline constexpr Field<s16> speed{312};           // a step
 inline constexpr Field<u16> life{330};
 inline constexpr Field<s16> weapon{374};          // the number of the weapon it comes with; another in it is its second
