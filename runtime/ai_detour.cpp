@@ -5,6 +5,8 @@
 // helped (GAME 800D0528 gives up), the next goals of that buddy are looked for on a grid round it with everything as
 // much larger as the buddy is wide. The same for one that stands still because each plan it makes only leads to another:
 // the game's ways round a thing and along a cliff can put the next goal where the buddy already is.
+// The lines at which high ground ends are left out: the ground's own height already says what is too steep, and with them
+// as walls buddies got stuck no less often.
 // Only integers and the game's memory: every peer of an online match finds the same way.
 #include "game_records.h"
 #include "rec.h"
@@ -18,8 +20,7 @@
 
 namespace {
 const u32 SECTORS = ra(0x800B2A00u), SECTOR_SIZE = 108;   // a block of 8 x 8 tiles each, with ten lists of what is in it
-const u32 LIST_SCENERY = 6, LIST_LINES = 9;               // those the game's ray looks at
-const u32 LINE_SHAPES = ra(0x800BFED8u);                  // -> the .CL2's shapes, 20 bytes each, their corners first
+const u32 LIST_SCENERY = 6;                               // the one the game's ray looks at first
 const u32 VERTICES = ra(0x800BB3E4u);                     // -> the ground's corners, 8 bytes each, their height (down) first
 const u32 TILES = ra(0x800BB3F4u);                        // -> the ground's tiles, 16 bytes each
 const u32 THING_BODY = 104;
@@ -38,7 +39,7 @@ const u32 PLACES = 96;       // {buddy, goals left to look for here, where it la
 const u32 PLACE_SIZE = 32;   //  where it began to get nowhere, for how long; 8 bytes free} each
 
 const s32 WEDGED = 3;        // so many cells round it a thing is no wall: it is pressed into its corner and must get out
-enum { FREE, SLOW, THING, LINE };
+enum { FREE, SLOW, THING, EDGE };
 
 s32 s16_at(u32 a) { return (s16)mem_read16(a); }
 
@@ -52,19 +53,19 @@ struct Grid {
 Grid g;
 
 // marks the cells near a thing: far2(x, z) is the square of how far a point is from it
-template <class F> void mark(s32 x0, s32 z0, s32 x1, s32 z1, s32 tight, u8 what, F far2) {
+template <class F> void mark(s32 x0, s32 z0, s32 x1, s32 z1, F far2) {
     auto low = [](s32 v) { return std::max(0, v / CELL + HALF - 1); };
     auto high = [](s32 v) { return std::min(SIDE - 1, v / CELL + HALF + 1); };
     for (s32 j = low(z0 - EASY - g.z); j <= high(z1 + EASY - g.z); j++)
         for (s32 i = low(x0 - EASY - g.x); i <= high(x1 + EASY - g.x); i++) {
             const s32 n = j * SIDE + i;
             const s64 d = far2(g.at_x(n), g.at_z(n));
-            if (d < (s64)EASY * EASY) g.cost[n] = std::max<u8>(g.cost[n], d < (s64)tight * tight ? what : SLOW);
+            if (d < (s64)EASY * EASY) g.cost[n] = std::max<u8>(g.cost[n], d < (s64)TIGHT * TIGHT ? THING : SLOW);
         }
 }
 
 void mark_box(s32 x, s32 z, s32 w, s32 d) {
-    mark(x - w, z - d, x + w, z + d, TIGHT, THING, [=](s32 px, s32 pz) {
+    mark(x - w, z - d, x + w, z + d, [=](s32 px, s32 pz) {
         const s64 dx = std::max(0, std::abs(px - x) - w), dz = std::max(0, std::abs(pz - z) - d);
         return dx * dx + dz * dz;
     });
@@ -83,28 +84,11 @@ void mark_thing(u32 thing, s32 y) {
             if ((mem_read16(b + 30) + 512u) & 1024u) std::swap(w, d);   // a quarter turn
             mark_box(x, z, w, d);
         } else {
-            mark(x - w, z - w, x + w, z + w, TIGHT, THING, [=](s32 px, s32 pz) {
+            mark(x - w, z - w, x + w, z + w, [=](s32 px, s32 pz) {
                 const s64 dx = px - x, dz = pz - z, r = dx * dx + dz * dz, in = w + TIGHT, out = w + EASY;
                 return r < in * in ? (s64)0 : r < out * out ? (s64)TIGHT * TIGHT : (s64)EASY * EASY;
             });
         }
-    }
-}
-
-// a line where the land ends, a cliff's or a lake's
-void mark_line(u32 line) {
-    const u32 points = mem_read32(mem_read32(LINE_SHAPES) + mem_read8(line) * 20u);
-    const u32 count = mem_read16(line + 2);
-    for (u32 i = 0; i < count; i++) {
-        const u32 a = points + mem_read8(line + 4 + 4 * i) * 8u, b = points + mem_read8(line + 5 + 4 * i) * 8u;
-        const s64 ax = s16_at(a), az = s16_at(a + 4), vx = s16_at(b) - ax, vz = s16_at(b + 4) - az;
-        const s64 len2 = std::max<s64>(1, vx * vx + vz * vz);
-        mark((s32)std::min(ax, ax + vx), (s32)std::min(az, az + vz), (s32)std::max(ax, ax + vx), (s32)std::max(az, az + vz), 72, LINE,
-             [=](s32 px, s32 pz) {
-            const s64 t = std::min(len2, std::max<s64>(0, (px - ax) * vx + (pz - az) * vz));
-            const s64 dx = px - ax - vx * t / len2, dz = pz - az - vz * t / len2;
-            return dx * dx + dz * dz;
-        });
     }
 }
 
@@ -132,7 +116,7 @@ bool steep(s32 from, s32 to) {
 void fill(u32 unit) {
     for (s32 i = 0; i < SIDE * SIDE; i++) {
         const s32 x = g.at_x(i), z = g.at_z(i);
-        g.cost[i] = std::abs(x) < (s32)MAP_HX - CELL && std::abs(z) < (s32)MAP_HZ - CELL ? FREE : LINE;   // the map ends there
+        g.cost[i] = std::abs(x) < (s32)MAP_HX - CELL && std::abs(z) < (s32)MAP_HZ - CELL ? FREE : EDGE;   // the map ends there
         g.y[i] = ground(x, z);
     }
     const s32 y = s16_at(unit + 10), w = (s32)MAP_BW, h = (s32)MAP_BH;
@@ -142,7 +126,6 @@ void fill(u32 unit) {
         for (s32 i = std::max(0, bx - 2); i <= std::min(w - 1, bx + 2); i++) {
             const u32 lists = sectors + (u32)(j * w + i) * SECTOR_SIZE + 4;
             for (u32 o = mem_read32(lists + 4 * LIST_SCENERY); o; o = mem_read32(o + 88)) mark_thing(o, y);
-            for (u32 l = mem_read32(lists + 4 * LIST_LINES); l; l = mem_read32(l)) mark_line(mem_read32(l + 12));
         }
     const u32 touched = unit::touched(unit);
     if (touched && touched != unit::goal_crate(unit)) mark_thing(touched, y);
