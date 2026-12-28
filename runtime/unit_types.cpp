@@ -1,6 +1,7 @@
 // unit_types.cpp - the rewrite's units family: what is laid out for the units before a battle begins, the numbers of each
 // type of them and a table of colours for each one.
 #include "game_records.h"
+#include "unit_places.h"
 #include "units.h"
 #include <algorithm>
 
@@ -11,7 +12,6 @@ const u32 ROUTINE_TAKE_PALETTES = ra(0x80040A98u);   // (how many) -> the number
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 COLOUR_TABLES = ra(0x8004815Cu);           // where each is (colour_table)
-const u32 TEAMS_UNITS = ra(0x80110058u);             // the units of the teams, UNIT_PLACES of them where they have not moved
 
 constexpr u32 TOY_BUDDY = 3;                         // toy::kind
 constexpr u32 USUAL_STUN_LIMIT = 40, STUN_UNIT = 64; // the disc has the limit in 64ths of what the game counts
@@ -76,7 +76,7 @@ void set_the_rest(u32 type, u32 row) {
     unit_type::flags_68.set(type, unit_type::GREETS);
     unit_type::word_72.set(type, 0);
     unit_type::word_88.set(type, WHOLE);
-    unit_type::half_96.set(type, 0xFFFF);
+    unit_type::comes_back_after.set(type, unit_type::NEVER_BACK);
     unit_type::placed.set(type, 0);
     unit_type::route_and_next.set(type, 0);
     unit_type::group_count.set(type, 0);
@@ -94,7 +94,7 @@ void prepare_for_capture(u32 type, u32 row) {
     constexpr u32 LIFE_TIMES = 5, LEAST_LIFE = 100, FEW_BLOWS = 5, LEAST_STEPS = 25;
     unit_type::life.set(type, (u16)std::max(unit_row::life(row) * LIFE_TIMES, LEAST_LIFE));
     set_stunning(type, FEW_BLOWS, std::max((u32)unit_type::stun_steps(type), LEAST_STEPS));
-    unit_type::half_96.set(type, 0);
+    unit_type::comes_back_after.set(type, 0);
 }
 
 // On one map of the story the big enemy comes down as it does on no other
@@ -120,9 +120,9 @@ void place_colour_table(u32 number) {
 }
 
 // The last unit of a list gets the first of the tables -> the number that comes after its own
-u32 give_colour_tables(u32 units, u32 places, u32 size, u32 number) {
-    for (u32 place = places; place-- > 0; number = (u16)(number + 1)) {
-        unit::palette.set(units + place * size, (u16)number);
+u32 give_colour_tables(const UnitPlaces& units, u32 number) {
+    for (u32 place = units.count; place-- > 0; number = (u16)(number + 1)) {
+        unit::palette.set(units.at(place), (u16)number);
         place_colour_table(number);
     }
     return number;
@@ -152,12 +152,11 @@ bool unit_type_from_disc(CPU* c) {
 // GAME 800E3458 -> 1: gives every place for a unit a table of colours of its own, for the teams' units, the map's animals
 // and those the level placed
 bool units_colour_tables(CPU* c) {
-    constexpr u32 ANIMAL_SIZE = 960, NPC_SIZE = 904, UNIT_PLACES = 16;
-    const u32 places = units_moved() ? units_places() : UNIT_PLACES;
-    u32 number = (u16)call_game(c, ROUTINE_TAKE_PALETTES, places + animals_now() + NPC_PLACES);
-    number = give_colour_tables(units_moved() ? units_at() : TEAMS_UNITS, places, unit::SIZE, number);
-    number = give_colour_tables(animals_at(), animals_now(), ANIMAL_SIZE, number);
-    give_colour_tables(NPC_UNITS, NPC_PLACES, NPC_SIZE, number);
+    const UnitPlaces all[] = {buddy_places(), animal_unit_places(), placed_unit_places()};
+    u32 count = 0;
+    for (const UnitPlaces& units : all) count += units.count;
+    u32 number = (u16)call_game(c, ROUTINE_TAKE_PALETTES, count);
+    for (const UnitPlaces& units : all) number = give_colour_tables(units, number);
     c->r[2] = 1;
     return true;
 }

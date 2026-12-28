@@ -5,15 +5,20 @@
 #include "psx.h"
 #include "region.h"
 #include "script_file.h"
+#include "sent_units.h"
 #include "team_table.h"
-#include <set>
 
 namespace {
 const u32 SETUP = ra(0x8004B394u);
 const u32 UNIT_TYPES = ra(0x80119B00u), TYPE_COUNT = 62; // -> the numbers of each type (unit_type), 0 when it is not ready
 
-// the types of unit that the rules of the battle about to start send
-std::set<u32> types_sent() {
+// The level's first group of units, which every battle has. All the teams are its enemies unless the script says otherwise
+u32 first_group() { return g_six ? 6 : 4; }
+
+u32 units_alive(u32 group) { return team::alive(team_at(group)); }
+}  // namespace
+
+std::set<u32> types_sent_by_rules() {
     std::set<u32> types;
     const ScriptFile script(pack_script(setup::mission(SETUP)));
     const auto add = [&](ScriptFile::List units, u32 item_bytes) {
@@ -27,33 +32,6 @@ std::set<u32> types_sent() {
         add(script.units_at_place(rule), 16);
     });
     return types;
-}
-
-// The level's first group of units, which every battle has. All the teams are its enemies unless the script says otherwise
-u32 first_group() { return g_six ? 6 : 4; }
-
-u32 units_alive(u32 group) { return team::alive(team_at(group)); }
-}  // namespace
-
-// GAME 800E2BB8, once it has listed the types to get ready: adds those that the rules send and the list lacks. Returns
-// how long the list is then
-u32 sent_units_list(u32 list, u32 count) {
-    std::set<u32> missing = types_sent();
-    for (u32 i = 0; i < count; i++) missing.erase(mem_read16(list + 2 * i));
-    for (u32 type : missing) {
-        if (count == UNIT_TYPES_LISTED) break;
-        plog("the rules send units of type %u, which the level has none of\n", type);
-        mem_write16(list + 2 * count++, (u16)type);
-    }
-    return count;
-}
-
-// GAME 800E3EE4, which marks the types that need their model and their mind
-void sent_units_models() {
-    for (u32 type : types_sent()) {
-        const u32 record = mem_read32(UNIT_TYPES + 4 * type);
-        if (record) unit_type::in_battle.set(record, 1);
-    }
 }
 
 // GAME 800EEB08, before it makes a unit that a rule sends: must it do without? The game asked neither question
