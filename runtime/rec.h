@@ -95,6 +95,35 @@ enum : u32 {
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
+
+// Another form of the hook: "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;". It runs `mine` in the place of the
+// game's routine at that address when the family is on; `mine` gives back what the routine leaves in v0, or nothing.
+// With it each call a battle makes can be compared with the game's own (ours_check.cpp, TB_OURS_CHECK).
+REC_API void ours_run_checked(CPU* c, u32 routine, u32 (*mine)(CPU*));
+REC_API void ours_run_checked(CPU* c, u32 routine, void (*mine)(CPU*));
+template <class Result> static inline bool ours_run(CPU* c, u32 family, u32 routine, Result (*mine)(CPU*)) {
+    if (!ours(family)) return false;
+    ours_run_checked(c, routine, mine);
+    return true;
+}
+
+// OURS_SHOTS (recomp/shots.inc, runtime/shots_*.cpp): what flies out of a weapon
+namespace shots {
+REC_API u32 damage(CPU* c);
+REC_API u32 grow_when_clear(CPU* c);
+REC_API u32 square_to_both(CPU* c);
+REC_API void gain_speed(CPU* c);
+REC_API void lose_speed(CPU* c);
+REC_API void direction(CPU* c);
+REC_API void follow_velocity(CPU* c);
+REC_API void slow_by_drag(CPU* c);
+REC_API void stop(CPU* c);
+REC_API void angles_to_look_along(CPU* c);
+REC_API void bend_path(CPU* c);
+REC_API void send_off(CPU* c);
+REC_API void add_push(CPU* c);
+}
+
 // crates: what the crates do (crates.h, recomp/crates.inc)
 REC_API void crate_order_box(CPU* c);
 REC_API void crate_zone_nearest(CPU* c);
@@ -112,6 +141,7 @@ REC_API void crate_squares_taken(CPU* c);
 REC_API void crate_zone_open(CPU* c);
 REC_API void crate_toy(CPU* c);
 REC_API void crate_toy_place(CPU* c);
+
 // units: how a unit on foot moves (units.cpp, unit_step.cpp, unit_list.cpp, recomp/units.inc)
 REC_API bool unit_carries(CPU* c);
 REC_API bool unit_top_speed(CPU* c);
@@ -127,6 +157,7 @@ REC_API bool unit_step(CPU* c);
 REC_API bool units_first(CPU* c);
 REC_API bool units_next(CPU* c);
 REC_API bool units_round(CPU* c);
+
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 

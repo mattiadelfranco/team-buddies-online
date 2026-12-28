@@ -437,6 +437,7 @@ static Patch k_patches[] = {
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
+#include "shots.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
     // over things (hd_over.cpp)
     {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4]); hd_word_place(HD_AT_VIEW, c->r[4]);"},

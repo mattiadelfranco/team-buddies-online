@@ -245,6 +245,43 @@ inline constexpr Field<u32> off{308};             // not 0: nothing can be stack
 inline constexpr Field<u32> base_thing{312};      // -> what stands at the team's base and has the base's life
 }
 
+// ------------------------------------------------------------------ a shot
+// What a weapon sends out, from when it is fired until it hits: a bullet, a rocket, a grenade, the puddle it leaves.
+// A direction or a share of something is a whole number, 4096 standing for one; y grows downward.
+namespace shot {
+inline constexpr u32 SIZE = 236, PLACES = 70;
+inline constexpr Fields<s16> place{8, 3};         // x, y, z
+inline constexpr Fields<s16> velocity{52, 3};     // how far it goes in a step
+inline constexpr Fields<s16> heading{60, 3};      // the direction it goes in
+inline constexpr Field<s16> speed{68};            // the length of its velocity
+inline constexpr Field<u32> body_flags{80};       // FALLS: gravity pulls it
+inline constexpr u32 FALLS = 4;
+inline constexpr Field<u32> reach_squared{152};   // the sphere it hits with: its radius times itself
+inline constexpr Field<u16> reach{156};           // and its radius
+inline constexpr Field<u32> type{184};            // -> its type
+inline constexpr Field<s32> fuse{188};            // steps before it goes off, for one with HAS_FUSE
+inline constexpr Field<s16> small_steps{192};     // steps it still flies with a small sphere, not to hit who fired it
+inline constexpr Field<u16> thrust{196};          // not 0 while it may still gain speed
+inline constexpr Field<s32> drag{204};            // share of its velocity the air takes in a step
+inline constexpr Field<u32> state{208};           // HAS_FUSE, UPGRADED (fired by a weapon that was upgraded)
+inline constexpr u32 HAS_FUSE = 4, UPGRADED = 16;
+}
+
+// ------------------------------------------------------------------ a type of shot
+// What the battle makes from a row of the disc's PROJECTILES.BIN; every shot of the type points at it.
+namespace shot_type {
+inline constexpr u32 SIZE = 80;
+inline constexpr Field<u8> kind{5};               // how it behaves: RAY and those after it
+inline constexpr u32 RAY = 1, STRAIGHT = 2, FUSED = 3, SEEKER = 4;
+inline constexpr Field<u8> damage{6};
+inline constexpr Field<u16> top_speed{8};
+inline constexpr Field<u16> speed_gain{10};       // in a step
+inline constexpr Field<u16> speed_loss{16};       // in a step, for the kind that slows down by itself
+inline constexpr Field<u16> bend{18};             // the angle its path turns by in a step
+inline constexpr Field<u16> reach{22};            // the radius of what it hits, once it has its own size
+inline constexpr Field<u16> push{68};             // how hard it throws what it hits
+}
+
 // ------------------------------------------------------------------ a list of places
 // How the game keeps nearly everything that comes and goes in a battle: a fixed number of places, and three rows of u16
 // with one number for each place. The things themselves lie elsewhere, in the order of the places.
