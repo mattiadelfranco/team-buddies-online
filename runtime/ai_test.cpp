@@ -106,7 +106,7 @@ void any_numbers_of_unit(RoutineCase& test, u32 buddy, const std::vector<u32>& u
 }
 
 void any_numbers_of_vehicle(RoutineCase& test, u32 its_vehicle, u32 buddy, const std::vector<u32>& units) {
-    set(test, vehicle::damage, its_vehicle, test.random(300));
+    set(test, vehicle::crates, its_vehicle, test.random(300));
     set(test, vehicle::time_left, its_vehicle, test.random(3000));
     set(test, vehicle::word_564, its_vehicle, test.random(2));
     set(test, vehicle::pace, its_vehicle, test.random(3));
