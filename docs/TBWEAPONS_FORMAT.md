@@ -148,7 +148,8 @@ random numbers, so a set with other sounds may play a battle out differently, th
 | `range` | 0 to 32767 | how far it flies |
 | `acceleration`, `max_speed` | see the code | its speed |
 | `gravity`, `bounce` | see the code | how it falls and bounces |
-| `homing_turn`, `homing_speed`, `seek_distance`, `seek_cone`, `retarget_ticks` | see the code | how a seeking shot finds and follows a target |
+| `seek_slowdown`, `seek_turn` | 0 to 32767 | of a seeking shot: the speed it loses in a step while it follows, and the angle its path can turn by in a step. Their first names, still read, are `homing_turn` (the slowdown) and `homing_speed` (the turn) |
+| `seek_distance`, `seek_cone`, `retarget_ticks` | see the code | how a seeking shot finds a target |
 | `temperature` | -32768 to 32767 | above 0 it burns, below 0 it freezes |
 | `knockback` | 0 to 511 | how hard it pushes what it hits |
 | `child_shot`, `child_count` | 0 to 85, 0 to 8 | the shots it frees when it goes off, and how many |

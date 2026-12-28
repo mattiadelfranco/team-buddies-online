@@ -417,7 +417,7 @@ void moving_unit(RoutineCase& test) {
         test.set16(unit::frame_first.at(buddy, part), (u16)first);
         test.set16(unit::frame_last.at(buddy, part), (u16)(test.chance(80) ? last : first));
         test.set32(unit::forwards.at(buddy, part), test.chance(80));
-        test.set32(unit::busy.at(buddy, part), walks && test.chance(50) ? test.pick({activity::RUN, activity::SLOW_WALK, activity::RUN_LADEN}) : any_activity(test));
+        test.set32(unit::busy.at(buddy, part), walks && test.chance(50) ? test.pick({activity::RUN, activity::BACKWARDS, activity::RUN_LADEN}) : any_activity(test));
         test.set32(unit::busy_next.at(buddy, part), any_activity(test));
     }
 }
@@ -659,6 +659,138 @@ void unit_that_strikes(RoutineCase& test) {
     if (test.chance(20)) test.set32(game_list::used.at(LIST_OF_SHOTS), shots_most());
 }
 
+// ---------------------------------------------------------------- small things
+void unit_on_any_ground(RoutineCase& test) {
+    unit_in_the_line(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4];
+    set(test, unit::ground, buddy, test.random(9));
+    if (test.chance(30)) set(test, unit::powerup, buddy, 80);
+    if (test.chance(70)) set(test, unit::body_flags, buddy, 0);
+    else set_bits(test, unit::body_flags, buddy, {unit::ON_THING});
+    if (test.chance(20)) for (const u32 i : {0, 2, 4}) test.set16(unit::speed_x.at(buddy) + i, 0);
+    if (test.chance(50)) set(test, unit::warmth, buddy, 3190 + test.random(4000));
+    if (test.chance(30)) set(test, unit::state_flags, buddy, unit::IN_LAVA);
+    test.set16(setup::map.at(SETUP_OF_MATCH), test.pick({6u, 7u, 8u, 11u, 12u, 17u, 36u}));
+    test.set32(unit::busy.at(buddy, unit::LEGS), test.pick({0u, activity::RUN, activity::BACKWARDS, 0xFFFFu}));
+    test.set16(unit::frame.at(buddy, unit::LEGS), test.random(50));
+}
+
+void unit_and_step_sounds(RoutineCase& test) {
+    unit_on_any_ground(test);
+    test.argument(1, test.random(20));
+    test.argument(2, test.random(20));
+}
+
+void unit_that_looks(RoutineCase& test) {
+    std::vector<u32> viewed;
+    for (const u32 one : units_in_battle())
+        if (unit::view(one) && view::camera(unit::view(one))) viewed.push_back(one);
+    if (viewed.empty()) return test.skip();
+    const u32 buddy = test.pick(viewed), its_camera = view::camera(unit::view(buddy));
+    test.argument(0, buddy);
+    test.argument(1, its_camera);
+    test.argument(2, test.pick({0u, 0x10u, 0x100u, 0x110u, 0xFFFFu}));
+    test.argument(3, test.pick({0u, 0x100u, 0x100u, 0xFFFFu}));
+    u32 state = 0;
+    for (const u32 flag : {unit::LOOKS_ABOUT, unit::LOOKS_ABOUT, unit::JUST_BORN, unit::DYING, unit::HELPLESS})
+        if (test.chance(20)) state |= flag;
+    set(test, unit::state_flags, buddy, state);
+    set_any(test, unit::walk_x, buddy, 128);
+    set_any(test, unit::walk_z, buddy, 128);
+    set(test, unit::buttons_held, buddy, test.random(65536));
+    set(test, unit::control, buddy, test.chance(80) ? unit::BY_PLAYER : unit::BY_COMPUTER);
+    set_bits(test, camera::flags, its_camera, {camera::LOOKS_ABOUT});
+    test.set32(camera::angle.at(its_camera), test.random(camera::VIEWS));
+    test.set32(ra(0x8004CF44u), test.chance(50));
+    if (test.chance(30)) test.set32(setup::screens.at(SETUP_OF_MATCH), test.random(4));
+}
+
+void unit_with_load(RoutineCase& test) {
+    moving_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4];
+    set(test, unit::carries, buddy, crates_at() + test.random(crates_most()) * crate::SIZE);
+    set(test, unit::facing, buddy, test.random(4096));
+    set_bits(test, unit::state_flags, buddy, {unit::LOOKS_ABOUT});
+    const bool known = test.chance(60);
+    test.set32(buddy + unit::CARRIED_AT, known ? test.random(65536) << 16 | test.random(65536) : 0);
+    test.set32(buddy + unit::CARRIED_AT + 4, known || test.chance(20) ? test.random(65536) : 0);
+}
+
+void unit_and_square(RoutineCase& test) {
+    any_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], pad = team::pad(unit::team(buddy)), square = test.random(27);
+    if (!pad) return test.skip();
+    test.argument(1, square);
+    if (test.chance(80)) {                           // near its pad: some of these are at the square
+        set(test, unit::x, buddy, mem_read16(pad + 184) + test.random(1000) - 100);
+        set(test, unit::z, buddy, mem_read16(pad + 186) + test.random(1000) - 100);
+    }
+}
+
+void set_some(RoutineCase& test, const Field<u16>& field, u32 record, u32 percent, u32 below) {
+    if (test.chance(percent)) set(test, field, record, 1 + test.random(below));
+}
+
+// A unit as the battle has it, in one of its many states now and then, told to do anything
+void unit_at_its_round(RoutineCase& test) {
+    if (test.chance(15)) unit_in_vehicle(test);
+    else test.argument(0, test.pick(units_in_battle()));
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], type = unit::type(buddy), other = test.pick(units_in_battle());
+    u32 body = unit::body_flags(buddy), state = unit::state_flags(buddy), effect = unit::effect_flags(buddy);
+    for (const u32 flag : {unit::IN_AIR, unit::JUMPED, unit::ON_FOOT, unit::SPUN, unit::IN_ICE, unit::KNOCKED_OFF, unit::PLANTED})
+        if (test.chance(7)) body ^= flag;
+    for (const u32 flag : {unit::DYING, unit::REMOVED, unit::CAUGHT, unit::LOOKS_ABOUT, unit::JUST_BORN, unit::HELPLESS, unit::STUNNED,
+                           unit::IN_LAVA, unit::ARMS_SHOWN, unit::TARGET_IN_REACH})
+        if (test.chance(6)) state ^= flag;
+    if (test.chance(4)) effect ^= unit::TELEPORTS;
+    if (test.chance(10)) effect ^= unit::KEEP_PUSH;
+    test.set32(unit::body_flags.at(buddy), body);
+    test.set32(unit::state_flags.at(buddy), state);
+    test.set32(unit::effect_flags.at(buddy), effect);
+
+    set(test, unit::buttons_held, buddy, test.random(65536) & (test.chance(50) ? 0xFFFFu : 0x380Fu));
+    set(test, unit::control, buddy, 1 + test.random(2));
+    if (test.chance(50)) test.set32(unit::walk_x.at(buddy), test.chance(50) ? 0 : test.random(128) | test.random(128) << 16);
+    if (test.chance(50)) set(test, unit::state, buddy, test.random(32));
+    if (test.chance(40)) set(test, unit::target, buddy, test.chance(30) ? 0 : other);
+    if (test.chance(30)) set(test, unit::facing, buddy, test.random(4096));
+    if (test.chance(15)) set(test, unit::stands_on, buddy, other);
+    if (test.chance(20)) test.set16(unit::powerup.at(buddy), test.pick({64u, 65u, 68u, 70u, 70u, 75u, 79u, 81u}));
+    if (test.chance(20)) set(test, unit_type::number, type, test.pick({34u, 39u, 5u, 33u, 1u}));
+    if (test.chance(20)) test.set32(unit::busy.at(buddy, unit::UPPER), test.pick({activity::BLOW_1, activity::SHOOT, activity::RUN}));
+    set_some(test, unit::hurt_shown, buddy, 20, 5);
+    set_some(test, unit::blink_steps, buddy, 25, 5);
+    set_some(test, unit::ice_steps, buddy, 30, 8);
+    set_some(test, unit::swollen, buddy, 10, 4096);
+    set_some(test, unit::not_hit_steps, buddy, 30, 50);
+    if (test.chance(20)) set(test, unit::ground, buddy, test.random(9));
+    if (test.chance(50))
+        for (u32 axis = 0; axis < 3; axis++) {
+            const bool calm = test.chance(40);
+            test.set16(unit::lean.at(buddy, axis), (u32)(calm ? test.random_between(-40, 40) : test.random_between(-4000, 4000)));
+            test.set16(unit::lean_speed.at(buddy, axis), (u32)(calm ? test.random_between(-40, 40) : test.random_between(-600, 600)));
+        }
+    if (test.chance(30)) {
+        std::vector<u32> crates;
+        for (u32 i = 0; i < crates_most(); i++)
+            if (crate::sides(crates_at() + i * crate::SIZE) != crate::NO_CRATE) crates.push_back(crates_at() + i * crate::SIZE);
+        if (!crates.empty()) set(test, unit::carries, buddy, test.pick(crates));
+    }
+    if (test.chance(10) && other != buddy) set(test, unit::grabbed, buddy, other);
+    if (test.chance(10)) {                           // it says what it has built
+        test.set32(team::builder.at(unit::team(buddy)), test.chance(70) ? buddy : other);
+        test.set32(team::build_item.at(unit::team(buddy)), 1 + test.random(18));
+        test.set16(buddy + unit::tell_toy_steps.offset, 1 + test.random(2));
+    }
+    if (test.chance(20)) test.set32(setup::cheats.at(SETUP_OF_MATCH), test.random(16) << 28 | (test.chance(50) ? setup::NO_SLIDING : 0u));
+    if (test.chance(5)) test.set32(ra(0x800C0460u), 1);
+    if (test.chance(10) && unit::vehicle(buddy)) test.set32(vehicle::off_map.at(unit::vehicle(buddy)), 1);
+}
+
 const RoutineTests tests(OURS_UNITS, {
     {"unit_carries", ra(0x800546F8u), ANSWERS, any_unit},
     {"unit_top_speed", ra(0x80054704u), ANSWERS, steered_unit},
@@ -702,6 +834,14 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_die", ra(0x80061440u), NO_ANSWER, unit_that_dies},
     {"unit_hit", ra(0x800620D8u), NO_ANSWER, unit_and_what_hits_it},
     {"unit_let_go_when_dizzy", ra(0x800625F4u), NO_ANSWER, unit_in_the_line},
+    {"unit_stand_idle", ra(0x800626C8u), NO_ANSWER, moving_unit},
+    {"unit_look_about", ra(0x80054F40u), NO_ANSWER, unit_that_looks},
+    {"unit_look_while_waiting", ra(0x800548ACu), NO_ANSWER, unit_that_looks},
+    {"unit_sound_steps", ra(0x800549FCu), NO_ANSWER, unit_and_step_sounds},
+    {"unit_feel_ground", ra(0x80054AECu), NO_ANSWER, unit_on_any_ground},
+    {"unit_place_load", ra(0x80061BE8u), NO_ANSWER, unit_with_load},
+    {"unit_is_at_square", ra(0x8005A31Cu), ANSWERS, unit_and_square},
+    {"unit_round", ra(0x80055600u), NO_ANSWER, unit_at_its_round},
     {"units_first", ra(0x800E38E8u), ANSWERS, any_place_in_list},
     {"units_next", ra(0x800E3D7Cu), ANSWERS, any_place_in_list},
     {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},

@@ -30,8 +30,7 @@ constexpr s32 AMMO_BOX = -2;                         // as ROUTINE_TOY_FOR takes
 constexpr u32 BOX_PACE = 30;
 constexpr s32 BOX_UPWARDS = -4800;
 constexpr u32 DEATH_SOUND = 2, DEATH_VOICE = 32;
-constexpr s16 LAST_TEAM_BATTLE = 3;                  // setup::battle_type
-constexpr u32 LAST_TEAM_MAP = 7;
+constexpr u32 LAST_UNIT_COUNTS_ON_MAP = 7;           // and in every Domination battle
 
 void let_attacker_boast(CPU* c, u32 buddy) {
     const u32 attacker = unit::last_attacker(buddy);
@@ -84,7 +83,7 @@ void drop_weapon(CPU* c, u32 buddy) {
 void count_beaten_team(CPU* c, u32 buddy) {
     const u32 team = unit::team(buddy), struck_by = unit::struck_by(buddy);
     if (team::alive(team) != 1 || !struck_by) return;
-    if (setup::battle_type(SETUP) != LAST_TEAM_BATTLE && setup::map(SETUP) != LAST_TEAM_MAP) return;
+    if (setup::battle_type(SETUP) != setup::DOMINATION && setup::map(SETUP) != LAST_UNIT_COUNTS_ON_MAP) return;
     if (team::number(team) != team::number(struck_by)) call_game(c, ROUTINE_TEAM_BEATEN, team::number(team), team::number(struck_by));
 }
 
