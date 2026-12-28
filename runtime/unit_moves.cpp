@@ -13,6 +13,7 @@ namespace {
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu);   // (-> a place) -> the ground's height there
 const u32 ROUTINE_WEAPON_READY = ra(0x80105A04u);    // (what is in a hand) -> not 0: it could shoot now
 const u32 ROUTINE_POSE = ra(0x800ADD90u);            // (a pose file, a frame, -> the first bone's matrix, which bones)
+const u32 ROUTINE_RANDOM = ra(0x80020984u);
 const u32 POSE_FILES = ra(0x800BFFECu);              // -> each pose file in memory
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 
@@ -95,6 +96,18 @@ void idle_with_whole_body(u32 buddy, u32 the_clip) {
         unit::frame_first.set(buddy, part, clip::first(the_clip));
         unit::frame_last.set(buddy, part, clip::last(the_clip));
         unit::busy.set(buddy, part, activity::IDLE);
+    }
+}
+
+// The same asked for its next step, `idle` 0: it has no such move and stands as it is
+void begin_idle(u32 buddy, u32 idle) {
+    for (u32 part = 0; part < unit::PARTS; part++) {
+        unit::walk.set(buddy, part, 0);
+        unit::clip.set(buddy, part, idle);
+        unit::busy_next.set(buddy, part, idle ? activity::IDLE : 0);
+        unit::frame.set(buddy, part, idle ? clip::first(idle) : NO_FRAME);
+        unit::frame_first.set(buddy, part, idle ? clip::first(idle) : 0);
+        unit::frame_last.set(buddy, part, idle ? clip::last(idle) : 0);
     }
 }
 
@@ -567,16 +580,23 @@ bool unit_ask_moves(CPU* c) {
 
 // ENG 800626C8 (unit): it stands with nothing to do, in the first of its idle moves
 bool unit_stand_idle(CPU* c) {
-    const u32 buddy = c->r[4], idle = moveset::chain(unit_type::moves(unit::type(buddy)), moveset::IDLE);
-    for (u32 part = 0; part < unit::PARTS; part++) {
-        unit::walk.set(buddy, part, 0);
-        unit::clip.set(buddy, part, idle);
-        unit::busy_next.set(buddy, part, idle ? activity::IDLE : 0);
-        unit::frame.set(buddy, part, idle ? clip::first(idle) : NO_FRAME);
-        unit::frame_first.set(buddy, part, idle ? clip::first(idle) : 0);
-        unit::frame_last.set(buddy, part, idle ? clip::last(idle) : 0);
-    }
+    const u32 buddy = c->r[4];
+    begin_idle(buddy, moveset::chain(unit_type::moves(unit::type(buddy)), moveset::IDLE));
     unit::last_busy.set(buddy, mem_read32(STEPS_NOW));
+    return true;
+}
+
+// ENG 8005CB50 (unit): the same in any of its idle moves; one it is in already goes on, and on foot so does a move that repeats
+bool unit_idle_move(CPU* c) {
+    const u32 buddy = c->r[4], now = unit::clip(buddy, unit::UPPER);
+    if (now && clip::flags(now) & clip::REPEATS && !unit::vehicle(buddy)) return true;
+    unit::last_busy.set(buddy, mem_read32(STEPS_NOW));
+    for (u32 part = 0; part < unit::PARTS; part++) unit::walk.set(buddy, part, 0);
+    if (now && clip::flags(now) & clip::IDLE) return true;
+
+    const u32 moves = unit_type::moves(unit::type(buddy)), number = call_game(c, ROUTINE_RANDOM);
+    const u32 idle_moves = moveset::clips(moves, moveset::IDLE);
+    begin_idle(buddy, idle_moves ? find_clip(moves, number % idle_moves, moveset::IDLE) : 0);
     return true;
 }
 
