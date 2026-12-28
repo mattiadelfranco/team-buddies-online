@@ -4,6 +4,7 @@
 // A vehicle's model is a row of parts that stand where they are at rest. Some of them turn or fold for themselves: which ones,
 // its type says; how far, its record. A walker and the boss have legs: there each part has a frame of its own in the record.
 #include "scene_vehicles.h"
+#include "bodies.h"
 #include "physics.h"
 #include "teams.h"
 #include "view_camera.h"
@@ -17,6 +18,7 @@ namespace {
 constexpr double ONE = 4096;                     // the game's matrices count in this,
 constexpr double TURN = 4096;                    // and so do its angles, to a whole turn
 constexpr u32 AXES = 3, MOVE = 3;
+const u32 COLOUR_TABLES = ra(0x8004A690u);        // colour_table
 const u32 BATTLE_TIME = ra(0x800C0490u);          // how long the battle has lasted, in thousandths of a second
 
 Place turned_by(double angle, u32 from_axis, u32 to_axis) {
@@ -171,6 +173,10 @@ void add_rider(Drawn& drawn) {
     constexpr u32 HEAD = 0, NO_FLASH = 0;        // a flash of its walker leaves it as it is
     const u32 head = mesh::parts(model::mesh_at(figure::model(thing::skeleton(rider)), 0)) + mesh_part::SIZE * HEAD;
     drawn.parts.push_back(placed_part({rider, HEAD}, head, drawn.place * in_vehicle, {(s16)thing::colour(rider), NO_FLASH}));
+    // One who is colder than the place has a palette of its own, which the cold has changed
+    constexpr s32 DEGREE = 64;
+    if (thing::warmth(rider) < bodies::usual_temperature() * DEGREE)
+        drawn.parts.back().look.picture_palette = colour_table::code(COLOUR_TABLES + colour_table::SIZE * unit::palette(rider));
 }
 
 void add_walker(Drawn& drawn) {
