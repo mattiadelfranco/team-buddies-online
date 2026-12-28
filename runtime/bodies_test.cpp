@@ -135,7 +135,7 @@ void any_warmth(RoutineCase& test, u32 one) {
 }
 // One or two zones of the rules that cover the whole map: some of them freeze or warm
 void any_zones(RoutineCase& test) {
-    const u32 how_many = test.random(3);
+    const u32 how_many = 1 + test.random(2);         // the game never asks where there is none
     test.set32(SENSORS, MADE_UP_SENSORS);
     test.set16(SENSOR_COUNT, how_many);
     for (u32 i = 0; i < how_many; i++) {
@@ -155,6 +155,7 @@ void a_warm_thing(RoutineCase& test) {
     const u32 one = test.chance(50) ? any_unit(test) : any_thing(test);
     if (!one) return;
     any_warmth(test, one);
+    if (test.chance(20)) set(test, body::shape, one + thing::BODY, body::BALL);
     if (test.chance(20)) test.set32(ra(0x800B57C8u), (u32)test.random_between(-120, 70));
     if (kind_of_thing(&g_cpu, one) == KIND_UNIT && test.chance(20)) set(test, unit::powerup, one, toy::SHIELD);
 }
@@ -221,18 +222,15 @@ void roller_and_unit(RoutineCase& test) {
 // ---------------------------------------------------------------- weapons
 
 u32 type_of_weapon(u32 place) { return mem_read32(ra(0x8011A528u) + place * 4); }
-u32 place_of_weapon(u32 number) {                     // in the table of the types
-    constexpr u32 PLACES = 92;
-    for (u32 place = 1; place < PLACES; place++)
-        if (type_of_weapon(place) && weapon::number(type_of_weapon(place)) == number) return place;
-    return 1;
-}
 void unit_and_weapon(RoutineCase& test) {
     constexpr u32 WEAPONS = 60;
     any_chance(test);
     const u32 one = any_unit(test);
     if (!one) return;
-    test.argument(1, test.chance(15) ? place_of_weapon(weapons::ARMAGEDDON_BARREL) : 1 + test.random(WEAPONS));
+    const u32 place = 1 + test.random(WEAPONS);
+    test.argument(1, place);
+    // few battles have the barrel, and few have the bomb below: another weapon takes their number
+    if (type_of_weapon(place) && test.chance(25)) set(test, weapon::number, type_of_weapon(place), weapons::ARMAGEDDON_BARREL);
     test.argument(2, test.random(2));
     test.argument(3, test.random(2));
     set(test, unit::facing, one, test.random(4096));
@@ -254,7 +252,7 @@ void one_that_drops_its_weapon(RoutineCase& test) {
     set(test, unit::walk_angle, one, test.random(4096));
     if (test.chance(50)) set(test, unit::pace, one, 0);
     if (test.chance(25)) test.set16(MISSION, MAP_OF_THE_BOMB);
-    if (unit::in_hand(one) && test.chance(25)) set(test, weapon::type, unit::in_hand(one), type_of_weapon(place_of_weapon(BOMB)));
+    if (unit::in_hand(one) && test.chance(50)) set(test, weapon::number, weapon::type(unit::in_hand(one)), BOMB);
 }
 
 // ---------------------------------------------------------------- being seen
