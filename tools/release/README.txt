@@ -10,6 +10,8 @@ START
   2. Run TeamBuddiesLauncher.exe.
   3. Choose the .cue of your disc image. The launcher makes the game from it, once: it takes
      from half a minute to a few minutes. Nothing is downloaded or installed.
+     Battles can be played then. Story Mode is a game of its own, made in the background
+     after that: its page shows how far it is.
   Needs Windows 10/11 64-bit and a graphics card with Direct3D 12 or Vulkan
   (without one the game shows the original picture, no high resolution and no HD).
   The programs aren't code-signed, so Windows may show "Windows protected your PC":
@@ -17,9 +19,10 @@ START
 
 FILES
   TeamBuddiesLauncher.exe   settings, disc choice, patch notes and Play
-  TeamBuddiesEU.exe         the game
+  TeamBuddiesEU.exe         the battles' game; the launcher starts it
   TeamBuddies.exe           the launcher again, for older shortcuts
-  maker\                    what makes the game from your disc, with a compiler of its own
+  maker\                    what makes the games from your disc, with a compiler of its own
+  story\                    Story Mode's game, once the launcher has made it
   SDL3.dll                  controllers
   PLAYING.md                settings, controls, hotkeys, online play
   CHANGELOG.md              what changed in each version
@@ -27,7 +30,7 @@ FILES
 
   The game writes teambuddies.ini (settings), teambuddies.log, savedata\ (saves) and screenshots\
   into this folder. To update, unzip a new version over this one: settings and saves are kept.
-  If the game crashes or stalls, the reason is in teambuddies.log; attach it to a bug report.
+  If the game crashes or stalls, the reason is in teambuddies.log (Story Mode: story\teambuddies.log); attach it to a bug report.
 
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or
