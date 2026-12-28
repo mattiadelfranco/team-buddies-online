@@ -80,7 +80,7 @@ void add_shade(Shapes& shapes, V3 at, float along_x, float along_z) {
 
 // The game's picture of a shadow faces the camera, twice as many dots wide as it is high. The port's is laid on the ground so that
 // from there it is seen just like that, a little away from the light
-void add_shadow(const Who& who, const shots::Vector& place, float size, const Watcher& watcher, Drawing& drawing, Shade shade) {
+void add_shadow(const Who& who, const maths::Vector& place, float size, const Watcher& watcher, Drawing& drawing, Shade shade) {
     constexpr float DOT_WIDE = 3 / 4.f, DOT_HIGH = 8 / 15.f;    // the game's dots in one of the port's: they are not square
     constexpr float RADIUS = .6f, AWAY_FROM_LIGHT = .14f;       // of the game's picture of it, of the radius
     constexpr float DEEPEST = 2;                                // of the radius

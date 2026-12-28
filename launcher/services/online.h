@@ -87,7 +87,8 @@ const int kSetToy = 2000;
 const BattleCatalog& room_battles();
 void room_battles_reset();                // none known
 void room_battles_feed(const char* line); // a line as the game sends them, from its file battles.txt too: TBMAPS / TBTEXT / TBPACKS / TBBUDDIES / TBTOYS / TBNAMES
-int room_link_open();                 // a local port for the game's --control; 0: none
+int room_link_open();                 // a local port for the game; 0: none
+std::vector<std::string> room_link_args(int port); // the game's command line for it: unseen, the port, whose child it is
 bool room_link_poll(RoomView& v);     // the newest state line, if any came (true)
 void room_link_send(const char* cmd); // "start", "leave", "emote N"
 void room_link_close();
