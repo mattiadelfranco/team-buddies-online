@@ -4,6 +4,7 @@
 // rooms this game can't join and what their hosts run, where the server knows them). Joining, creating and Quick Match are the
 // game's: the launcher starts it with --code, --listed, --room or --quick.
 #pragma once
+#include "tbmap.h"
 #include "../server/tbmatch_proto.h"
 #include <cstdint>
 #include <map>
@@ -48,7 +49,8 @@ struct RoomView {
     bool host = false, quick = false, can_start = false, playing = false, solo = false; // solo: the Offline Battle's room
     bool battle = false, between = false; // in a battle (the game's window up); back at BATTLE SELECT after one
     int players = 0;                       // the session's players (the waiting room's count before it)
-    int pick[9] = {};                      // the host's battle so far: on, type, map, limit, toys, computer teams, buddies, stars (stars_of), extended limits
+    int pick[8] = {};                      // the host's battle so far: on, type, map, limit, toys, computer teams, buddies, extended limits
+    tbmap::TeamStars stars = {};           // and its teams' strength stars
     int pads = 0;                          // solo: the controllers the game sees
     int count = 0, me = 0, slots = 6, percent = 0;
     int slot[6] = {}, ping[6] = {-1, -1, -1, -1, -1, -1}; // LobbySlot: 0 empty, 1 joining, 2 in, 3 ready; ms

@@ -111,7 +111,7 @@ void session_battle_start(CPU* c) {
     for (int i = 0; i < (int)teams.size(); i++)
         if (is_computer(i)) teams[i].by = BattleTeam::COMPUTER;
     colour_players_beyond(teams, players);
-    write_next_battle(s_now.battle, teams);
+    write_next_battle(s_now.battle, players, teams);
     six_online_teams(s_now.teams);
     s_now.stage = PLAYING;
     plog("session: battle: type %d, map %d, limit %d, toys %d, %d players, %d computer teams, buddies %d, stars %s, limits %d\n",

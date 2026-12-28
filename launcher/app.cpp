@@ -800,7 +800,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_TOYS_MORE = 62000, // + tile: what a tile of the toys picker has at its end, Edit or Copy
     ID_PICK_TILE = 1000, // + map: the map picker's tiles
     ID_STARS_CLOSE = 1200, ID_STARS_NONE, ID_BT_STARS, ID_BT_MORE,
-    ID_STARS_ROW = 1210, // + 6 * the team + the stars, 0 to 5
+    ID_STARS_ROW = 1210, // + 6 * the team + the stars, 0 to 5: 72 of them
     ID_TOYS_TILE = 1100, // + choice: the toys picker's tiles
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
     ID_HD_ASK = 920, ID_HD_ASK_YES, ID_HD_ASK_NO, // the pop-up that asks for the HD graphics (custom weapons)
@@ -2153,9 +2153,8 @@ static void online_go(std::vector<std::string> args) {
 }
 
 // The Offline Battle's players and computer teams
-static const int SOLO_TEAMS = 6;  // the most in one battle, players and computer teams (runtime/six.cpp)
 static int s_solo_humans = 1;     // the players on this PC, 1-4, as picked; solo_humans() of them can sit down now
-static int s_solo_cpus = -1;      // the computer teams: -1 as many as the map holds, else 0-5 (0 with two players or more)
+static int s_solo_cpus = -1;      // the computer teams: -1 as many as the map holds, else 0-11 (0 with two players or more)
 static int solo_humans(const RoomView& v) { return std::clamp(s_solo_humans, 1, std::min(1 + v.pads, 4)); }
 static int most_teams();          // of a battle of the type picked, on any map here
 static int solo_cpus(const RoomView& v) {
@@ -2202,11 +2201,11 @@ static const int kToysSet = 26;   // and past it: a set of the player's own (TOY
 static const int kToysMap = 25;   // the map's own toys, past the game's 25 choices (runtime/psx.h TOYS_MAP)
 // buddies: the most a team can have, 0 as the map says; stars: each team's strength stars, 0 to 5, in the seats' order; more: 1 the extended
 // limits (runtime/psx.h BattleSetup), never kept: the launcher starts with the game's own
-struct BattlePick { int type = 0, map = 0, limit = 1, toys = kToysMap, buddies = 0, stars[6] = {}, more = 0; std::wstring set; };   // set: with toys kToysSet, the file of the player's own one
+struct BattlePick { int type = 0, map = 0, limit = 1, toys = kToysMap, buddies = 0, more = 0; tbmap::TeamStars stars = {}; std::wstring set; };   // set: with toys kToysSet, the file of the player's own one
 static BattlePick s_pick;
 static bool s_toys_open;         // the toys picker: every choice with what it holds
 static std::wstring s_session_set;   // the set that the session began with, which it keeps
-static void stars_none() { for (int& n : s_pick.stars) n = 0; }
+static void stars_none() { s_pick.stars = {}; }
 static int s_pick_map_buddies;     // what the map said when they were picked
 static unsigned long long s_pick_at;
 
@@ -2232,9 +2231,9 @@ static int most_teams() {
     int most = 0;
     for (const auto& m : c.maps)
         for (const auto& r : m) if (r.first == record_type(s_pick.type)) most = std::max(most, r.second);
-    return most ? std::min(most, SOLO_TEAMS) : 4;
+    return most ? std::min(most, tbmap::MOST_TEAMS) : 4;
 }
-// the teams the map picked for an Offline Battle has in its battle of the type picked (a custom level's may be 5 or 6)
+// the teams the map picked for an Offline Battle has in its battle of the type picked (a custom level's may be 5 to 12)
 static int solo_map_teams() {
     const BattleCatalog& c = room_battles();
     int most = 0;
@@ -3014,9 +3013,7 @@ static void toys_draw() {
 
 // ---------------------------------------------------------------- the strength stars
 // A team's handicap, 0 to 5 stars: what hits its buddies does 1 / (stars + 1) of its damage, a point at least (the game's own
-// rule). The host gives them, everyone in the room sees them. The game takes them as one number: the first seat's + 6 * the
-// second's + 36 * the third's ... (runtime/psx.h team_star)
-static int stars_of(int all, int seat) { while (seat-- > 0) all /= 6; return all % 6; }
+// rule). The host gives them, everyone in the room sees them (tbmap.h, TeamStars)
 struct StarTeam { int seat; std::wstring name; };
 static bool room_picks(const RoomView& v);
 static bool room_live(const RoomView& v);
@@ -3028,19 +3025,15 @@ static std::vector<StarTeam> star_teams(const RoomView& v) {
     if (cpus < 0) cpus = std::max(1, solo_map_teams() - humans); // as many as the map holds
     for (int k = 0; k < humans && k < 6; k++)
         all.push_back({k, !v.solo && !v.name[k].empty() ? plat::from_utf8(v.name[k]) : TF(L"Player {0}", {std::to_wstring(k + 1)})});
-    for (int k = 0; k < cpus && humans + k < 6; k++) all.push_back({humans + k, TF(L"Computer {0}", {std::to_wstring(k + 1)})});
+    for (int k = 0; k < cpus && humans + k < tbmap::MOST_TEAMS; k++) all.push_back({humans + k, TF(L"Computer {0}", {std::to_wstring(k + 1)})});
     return all;
 }
-static int stars_sent(const RoomView& v) {
-    int all = 0;
-    for (const StarTeam& t : star_teams(v)) {
-        int unit = s_pick.stars[t.seat];
-        for (int k = 0; k < t.seat; k++) unit *= 6;
-        all += unit;
-    }
-    return all;
+static tbmap::TeamStars stars_sent(const RoomView& v) {
+    tbmap::TeamStars stars = {};
+    for (const StarTeam& t : star_teams(v)) stars[t.seat] = s_pick.stars[t.seat];
+    return stars;
 }
-static int stars_shown(const RoomView& v, int seat) { return room_picks(v) ? s_pick.stars[seat] : v.pick[0] ? stars_of(v.pick[7], seat) : 0; }
+static int stars_shown(const RoomView& v, int seat) { return room_picks(v) ? s_pick.stars[seat] : v.pick[0] ? v.stars[seat] : 0; }
 static const wchar_t* const kStarsDo[] = {N_(L"Full damage"), N_(L"Half the damage"), N_(L"A third of the damage"), N_(L"A quarter of the damage"),
                                           N_(L"A fifth of the damage"), N_(L"A sixth of the damage")};
 // n stars out of five, each size wide
@@ -3060,16 +3053,17 @@ static void stars_draw() {
     const RoomView& v = s_rv;
     const std::vector<StarTeam> teams = star_teams(v);
     const bool pick = room_picks(v) && room_live(v);
-    const float rh = 58, ph = 168 + rh * teams.size() + 68, pw = std::min(W - kNavW - 48, 780.0f);
+    const float top = 48, bottom = 12;   // the title bar's buttons stay in reach
+    const float all = std::min(168 + 58.0f * teams.size() + 68, H - top - bottom), rh = std::min(58.0f, (all - 138 - 68) / teams.size()), ph = all, pw = std::min(W - kNavW - 48, 780.0f);
     look::scrim();
-    const Rc p = {kNavW + (W - kNavW - pw) / 2, std::max(48.0f, (H - ph) / 2), pw, ph};
+    const Rc p = {kNavW + (W - kNavW - pw) / 2, std::max(top, (H - ph) / 2), pw, ph};
     look::board(p, 20);
     text(T(L"Strength stars"), {p.x + 28, p.y + 16, pw - 110, 32}, F_TITLE_LARGE, col::on_surface);
     if (icon_button(ID_STARS_CLOSE, {p.r() - 60, p.y + 16, 44, 44}, ic::close) || in.escape || !room_shows() || v.playing) { s_stars_open = false; request_frame(); return; }
     text(pick ? T(L"The more stars a team has, the less damage its buddies take. Their own shots stay just as strong. Give some to who is new to the game, or to the computer for a harder battle.")
               : T(L"The more stars a team has, the less damage its buddies take. Their own shots stay just as strong. The host gives them, to even out a match."),
          {p.x + 28, p.y + 54, pw - 56, 42}, F_BODY, col::on_surface_variant, A_LEFT, true);
-    const float star = 34, sx = p.x + 250, dx = sx + 6 * (star + 4) + 22;
+    const float star = std::min(34.0f, rh - 12), sx = p.x + 250, dx = sx + 6 * (34 + 4) + 22;   // many teams: lower rows, smaller stars
     text(T(L"Stars"), {sx, p.y + 114, 200, 18}, F_LABEL_SMALL, col::on_surface_variant);
     text(T(L"Damage its buddies take"), {dx, p.y + 114, p.r() - dx - 20, 18}, F_LABEL_SMALL, col::on_surface_variant);
     float y = p.y + 138;
@@ -3077,14 +3071,14 @@ static void stars_draw() {
         const Rc row = {p.x + 20, y, pw - 40, rh - 8};
         y += rh;
         fill(row, col::surface_low, 12);
-        look::buddy(t.seat, {row.x + 10, row.y + 5, 40, row.h - 10});
+        look::buddy(t.seat, {row.x + 10, row.y + std::min(5.0f, row.h / 10), 40, row.h - 2 * std::min(5.0f, row.h / 10)});
         text_fit(t.name, {row.x + 58, row.y + (row.h - 21) / 2, sx - row.x - 70, 21}, F_LABEL, col::on_surface);
         const int had = stars_shown(v, t.seat);
         int show = had;
         for (int n = 0; n <= 5; n++) { // 0: none
             const Rc b = {sx + n * (star + 4), row.y + (row.h - star) / 2, star, star};
             if (pick && hovered(b)) show = n;
-            if (pick && clicked(ID_STARS_ROW + 6 * t.seat + n, b)) { s_pick.stars[t.seat] = show = n; request_frame(); }
+            if (pick && clicked(ID_STARS_ROW + 6 * t.seat + n, b)) { s_pick.stars[t.seat] = (tbmap::u8)(show = n); request_frame(); }
         }
         for (int n = 0; n <= 5; n++) {
             const Rc b = {sx + n * (star + 4), row.y + (row.h - star) / 2, star, star};
@@ -3095,18 +3089,21 @@ static void stars_draw() {
             else text(L"0", b, F_LABEL, on ? 0xFF1C1406 : col::alpha(col::on_surface, 0.55f), A_CENTER);
         }
         static const int k_part[] = {100, 50, 33, 25, 20, 17};
-        text(T(kStarsDo[show]), {dx, row.y + 6, row.r() - dx - 56, 20}, F_LABEL, col::on_surface);
-        const Rc bar = {dx, row.y + 29, row.r() - dx - 62, 12};
-        fill(bar, kInk, 6);
-        fill(bar.inset(2, 2), 0xFFFFFFFF, 4);
-        fill({bar.x + 2, bar.y + 2, (bar.w - 4) / (float)(show + 1), bar.h - 4}, 0xFFE2553B, 4);
+        const bool has_bar = row.h >= 46;
+        text(T(kStarsDo[show]), {dx, has_bar ? row.y + 6 : row.y + (row.h - 20) / 2, row.r() - dx - 56, 20}, F_LABEL, col::on_surface);
+        if (has_bar) {
+            const Rc bar = {dx, row.y + 29, row.r() - dx - 62, 12};
+            fill(bar, kInk, 6);
+            fill(bar.inset(2, 2), 0xFFFFFFFF, 4);
+            fill({bar.x + 2, bar.y + 2, (bar.w - 4) / (float)(show + 1), bar.h - 4}, 0xFFE2553B, 4);
+        }
         text(std::to_wstring(k_part[show]) + L"%", {row.r() - 56, row.y, 46, row.h}, F_LABEL, col::on_surface, A_RIGHT);
     }
     // the same in shots: a grenade does 20, an Infuntry has 80
     text(T(L"To knock out an Infuntry: 4 grenades with no stars, 8 with one, 14 with two, 27 with five. Every hit takes at least one point."),
          {p.x + 28, p.b() - 62, pw - 56 - (pick ? 280 : 130), 44}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
     bool any = false;
-    for (int n : s_pick.stars) any |= n != 0;
+    for (const int n : s_pick.stars) any |= n != 0;
     if (pick && button_outlined(ID_STARS_NONE, {p.r() - 28 - 110 - 8 - 140, p.b() - 60, 140, 42}, T(L"No stars"), 0, any)) {
         stars_none();
         request_frame();
@@ -3139,6 +3136,9 @@ static void stars_tile(Rc r, const RoomView& v) {
     }
 }
 
+// the battle has the extended limits whatever the host picks
+static bool so_many_buddies(const RoomView& v) { return tbmap::needs_extended_limits((int)star_teams(v).size(), pick_buddies()); }
+
 // players: all the battle's teams; cpus: the computer teams among them, for a room online (solo_send has the solo ones)
 static void pick_send(const BattleCatalog& c, int players, int cpus) {
     if (!c.have) return;
@@ -3148,7 +3148,7 @@ static void pick_send(const BattleCatalog& c, int players, int cpus) {
             if (map_fits(c, m, s_pick.type, players)) { s_pick.map = m; break; }
     const bool ok = map_fits(c, s_pick.map, s_pick.type, players);
     char line[80];
-    if (ok) snprintf(line, sizeof line, "battle %d %d %d %d %d %d %d %d", s_pick.type, s_pick.map, s_pick.limit, toys_picked(), cpus, pick_buddies(), stars_sent(s_rv), s_pick.more);
+    if (ok) snprintf(line, sizeof line, "battle %d %d %d %d %d %d %d %s", s_pick.type, s_pick.map, s_pick.limit, toys_picked(), cpus, pick_buddies(), s_pick.more || so_many_buddies(s_rv), tbmap::stars_as_text(stars_sent(s_rv)).c_str());
     else snprintf(line, sizeof line, "battle off"); // no map of that type for this many: the players pick in the game
     if (s_pick_sent != line || plat::ticks_ms() - s_pick_at > 2000) {
         room_link_send(line);
@@ -3323,7 +3323,7 @@ static void battle_section(Rc r, const RoomView& v) {
         choice_fixed(at(1, 1), ic::robot, T(L"Computer teams"), cpus ? std::to_wstring(cpus) : T(L"None"));
         toys_tile(at(0, 2, true), v.pick[4], v.pick[2], false);
         stars_tile(at(0, 3), v);
-        choice_fixed(at(1, 3), ic::rules, T(L"Battle limits"), T(kBattleLimits[v.pick[8] == 1]));
+        choice_fixed(at(1, 3), ic::rules, T(L"Battle limits"), T(kBattleLimits[v.pick[7] == 1]));
         return;
     }
     if (!c.have) { // online its game tells them; offline the run that reads the disc for the maps' pictures
@@ -3371,8 +3371,9 @@ static void battle_section(Rc r, const RoomView& v) {
     }
     toys_tile(at(0, 2, true), toys_picked(), s_pick.map, live);
     stars_tile(at(0, 3), v);
-    choice(ID_BT_MORE, at(1, 3), ic::rules, T(L"Battle limits"), {T(L"Original: as on PlayStation"), T(L"Extended: more things on the map at once")}, s_pick.more, live,
-           T(kBattleLimits[s_pick.more]));
+    if (so_many_buddies(v)) choice_fixed(at(1, 3), ic::rules, T(L"Battle limits"), T(L"Extended (needed)"));
+    else choice(ID_BT_MORE, at(1, 3), ic::rules, T(L"Battle limits"), {T(L"Original: as on PlayStation"), T(L"Extended: more things on the map at once")}, s_pick.more, live,
+                T(kBattleLimits[s_pick.more]));
     pick_send(c, players, v.solo ? 0 : cpus);
 }
 
@@ -3512,7 +3513,7 @@ struct Seat { bool in = false, good = false; std::wstring name, tag, state; u32 
 static std::vector<Seat> room_seats(const RoomView& v) {
     std::vector<Seat> all;
     if (v.solo) {
-        const int humans = solo_humans(v), cpus = solo_cpus(v), n = std::max(4, cpus < 0 ? std::min(solo_map_teams(), SOLO_TEAMS) : humans + cpus);
+        const int humans = solo_humans(v), cpus = solo_cpus(v), n = std::max(4, cpus < 0 ? std::min(solo_map_teams(), tbmap::MOST_TEAMS) : humans + cpus);
         // the first controller shares player 1 with the keyboard, unless every one is needed for the others (quick_seats)
         const int first = humans > 1 && v.pads < humans ? 1 : 0;
         for (int k = 0; k < n; k++) {
@@ -3522,7 +3523,7 @@ static std::vector<Seat> room_seats(const RoomView& v) {
             s.stars = stars_shown(v, k);
             s.name = human ? TF(L"Player {0}", {std::to_wstring(k + 1)}) : s.in ? T(L"Computer") : T(L"Empty");
             s.glyph = !human ? ic::robot : k ? ic::game : ic::keyboard;
-            s.state = !human ? cpus < 0 ? T(L"Auto") : T(L"Ready") : k ? T(L"Pad ") + std::to_wstring(k + 1 - first) : first || !v.pads ? T(L"Keyboard") : T(L"Keys, pad 1");
+            s.state = !human ? cpus < 0 ? T(L"Auto") : T(L"Ready") : !k && n > 6 ? T(L"Ready") : k ? T(L"Pad ") + std::to_wstring(k + 1 - first) : first || !v.pads ? T(L"Keyboard") : T(L"Keys, pad 1");
             all.push_back(s);
         }
         return all;
@@ -3545,6 +3546,17 @@ static std::vector<Seat> room_seats(const RoomView& v) {
     }
     return all;
 }
+// A seat with no room for a name, in a battle of many teams: who plays it, and the team's number or its strength stars
+static void small_seat(Rc b, int team, const Seat& s) {
+    using namespace ui;
+    const float middle = b.x + 6 + b.w / 2;   // the team's colour is on the left edge
+    if (s.in) icon(s.glyph, {middle - 11, b.y + 9, 22, 22}, s.good ? col::success : col::on_surface_variant);
+    if (s.stars) {
+        stars_row(middle - 17, b.y + 38, 16, 1, 1);
+        text(std::to_wstring(s.stars), {middle + 3, b.y + 36, 14, 20}, F_LABEL, col::on_surface);
+    }
+    else text(std::to_wstring(team + 1), {middle - 15, b.y + 36, 30, 20}, F_LABEL, s.in ? col::on_surface : col::on_surface_variant, A_CENTER);
+}
 static void seats_strip(Rc r, const std::vector<Seat>& seats, u32 shadow) {
     using namespace ui;
     const int n = (int)seats.size();
@@ -3554,6 +3566,7 @@ static void seats_strip(Rc r, const std::vector<Seat>& seats, u32 shadow) {
         const Rc b = {r.x + k * (w + gap), r.y, w, r.h};
         look::seat(b, k, s.in);
         look::buddy(s.in ? k : -1, {b.x, r.y - 62, b.w, 52}, shadow);
+        if (w < 84) { small_seat(b, k, s); continue; }
         const Font f = text_width(s.name, F_LABEL) <= w - 20 ? F_LABEL : F_LABEL_SMALL;
         if (!s.in) { text(s.name, {b.x + 15, b.y, w - 19, b.h}, f, col::on_surface_variant); continue; }
         const float y = b.y + (b.h - (s.tag.empty() ? 42 : 58)) / 2;
@@ -5444,8 +5457,10 @@ static void room_shots(const std::wstring& dir, float w, float h) {
     s_rv.slot[5] = 3;
     s_rv.host = false;
     s_rv.me = 1;
-    const int told[] = {1, 0, 6, 1, kToysMap, 0, 6, 2 * 6 + 5 * 1296, 1};
-    for (int k = 0; k < 9; k++) s_rv.pick[k] = told[k];
+    const int told[] = {1, 0, 6, 1, kToysMap, 0, 6, 1};
+    std::copy(std::begin(told), std::end(told), s_rv.pick);
+    s_rv.stars[1] = 2;
+    s_rv.stars[4] = 5;
     ui::snapshot(dir + L"launcher_room_guest_six" + tail, draw, 2);
     s_stars_open = true;
     ui::snapshot(dir + L"launcher_room_guest_stars" + tail, draw, 2);
@@ -5754,7 +5769,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_pics_state = 1;
         ui::snapshot(dir + L"launcher_solo_reading.png", draw, 2);
         room_battles_feed("TBMAPS 1 0:0/2,1/2;6:0/4,1/4;8:0/4,1/4;11:0/4,1/4;17:0/4,1/4;21:0/3,1/3;25:0/4,1/4;31:0/4,1/4;"
-                          "34:4/2;35:3/4;36:3/4;37:3/4;38:2/4;39:2/4;40:2/4;41:2/4;42:4/2;43:4/2;44:4/2;45:3/4;46:1/4;47:1/4;48:1/4;49:1/6;");
+                          "34:4/2;35:3/4;36:3/4;37:3/4;38:2/4;39:2/4;40:2/4;41:2/4;42:4/2;43:4/2;44:4/2;45:3/4;46:1/4;47:1/4;48:1/4;49:1/6;50:1/12;");
         room_battles_feed("TBTEXT 1 limits=INFINITE|SHORT|MEDIUM|LONG|POINTS toys=WORLD1|WORLD2|WORLD3|WORLD4|WORLD5|WORLD6|WORLD7|"
                           "WORLD8|FLAME|LIGHTNING|GRENADES1|GRENADES2|HEAVY1|HEAVY2|ROCKETS|HOMING|LASERS|BEAMS|MINES|"
                           "DEATH_RAY|SPECIAL|ALL|NONE|BRAWL|SHOTGUNS seconds=0|300|600|900|0 points=0|3|100|5");
@@ -5769,7 +5784,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
             room_battles_feed(("TBNAMES 1 " + names).c_str());
         }
         room_battles_feed("TBBUDDIES 1 49:5;");
-        room_battles_feed("TBPACKS 1 48=Flat_Quarry/test.big-flat-quarry|49=Red_Quarry/test.red-quarry|");
+        room_battles_feed("TBPACKS 1 48=Flat_Quarry/test.big-flat-quarry|49=Red_Quarry/test.red-quarry|50=Twelve_Forts/test.twelve-forts|");
         s_page = 5;
         s_room = true;
         s_rv = RoomView();
@@ -5791,6 +5806,16 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_pick.map = 49;
         s_rv.pads = 4;
         ui::snapshot(dir + L"launcher_solo_six.png", draw, 2);
+        s_solo_cpus = 10;
+        s_pick.map = 50;
+        s_pick.stars[2] = 1;
+        s_pick.stars[11] = 4;
+        ui::snapshot(dir + L"launcher_solo_twelve.png", draw, 2);
+        s_stars_open = true;
+        ui::snapshot(dir + L"launcher_stars_twelve.png", draw, 2);
+        s_stars_open = false;
+        stars_none();
+        s_pick.map = 49;
         s_rv.pads = 4;
         s_solo_humans = 3;
         s_solo_cpus = -1;

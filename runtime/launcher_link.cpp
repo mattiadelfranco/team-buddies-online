@@ -135,7 +135,7 @@ std::string state_line() {
     // the battle so far: this machine's choice when it hosts, else what the host's Lobby said
     const BattleSetup b = L.host || (netplay_active() && netplay_local_slot() == 0) ? netplay_battle_pick() : netplay_room_battle();
     char pick[112];
-    snprintf(pick, sizeof pick, " pick=%d,%d,%d,%d,%d,%d,%d,%s,%d", b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, tbmap::stars_as_text(b.stars).c_str(), b.more);
+    snprintf(pick, sizeof pick, " pick=%d,%d,%d,%d,%d,%d,%d,%d stars=%s", b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, b.more, tbmap::stars_as_text(b.stars).c_str());
     s += pick;
     s += " slot=";
     for (int k = 0; k < 6; k++) s += std::to_string(L.slot[k]) + (k < 5 ? "," : "");
@@ -190,7 +190,7 @@ void command(const std::string& c) {
         plog("launcher: offline battle: %d players, map %d, type %d, limit %d, toys %d, computer teams %d, stars %s\n", g_quick.players,
              g_quick.map, g_quick.type, g_quick.limit, g_quick.toys, g_quick.cpus, tbmap::stars_as_text(g_quick.stars).c_str());
     } else if (c.compare(0, 7, "humans ") == 0) s_solo_players = std::clamp(atoi(c.c_str() + 7), 1, 4);
-    else if (c.compare(0, 5, "cpus ") == 0) s_solo_cpus = std::clamp(atoi(c.c_str() + 5), -1, (int)tbmap::MOST_TEAMS - 1);
+    else if (c.compare(0, 5, "cpus ") == 0) s_solo_cpus = std::clamp(atoi(c.c_str() + 5), -1, tbmap::MOST_TEAMS - 1);
     else if (c == "leave" && s_solo) platform_request_quit();
     else if (c == "start") netplay_lobby_start();
     else if (c == "leave") {
@@ -205,8 +205,8 @@ void command(const std::string& c) {
         char stars_said[tbmap::MOST_TEAMS + 1] = "";
         static_assert(tbmap::MOST_TEAMS == 12, "the text below has room for as many");
         tbmap::TeamStars stars;
-        if (sscanf(c.c_str() + 7, "%d %d %d %d %d %d %12s %d", &t, &m, &l, &y, &n, &u, stars_said, &e) == 8 && t >= 0 && t < 4 && m >= 0 && m < 64 &&   // 48 on: custom levels
-            l >= 0 && l < 5 && y >= 0 && y <= TOYS_SET && n >= 0 && n < (int)tbmap::MOST_TEAMS && (u == 0 || tbmap::members_allowed(u)) && tbmap::stars_from_text(stars_said, stars) && e >= 0 && e <= 1)
+        if (sscanf(c.c_str() + 7, "%d %d %d %d %d %d %d %12s", &t, &m, &l, &y, &n, &u, &e, stars_said) == 8 && t >= 0 && t < 4 && m >= 0 && m < 64 &&   // 48 on: custom levels
+            l >= 0 && l < 5 && y >= 0 && y <= TOYS_SET && n >= 0 && n < tbmap::MOST_TEAMS && (u == 0 || tbmap::members_allowed(u)) && tbmap::stars_from_text(stars_said, stars) && e >= 0 && e <= 1)
             netplay_set_battle(BattleSetup{1, (u8)t, (u8)m, (u8)l, (u8)y, (u8)n, (u8)u, stars, (u8)e});
     } else if (c.compare(0, 8, "weapons ") == 0) {
         static std::string s_read;

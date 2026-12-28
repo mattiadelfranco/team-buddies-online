@@ -112,7 +112,7 @@ void quick_start(CPU* c) {
         if (q.resolved && six_mixed_teams() == q.teams_beyond) break;
         call_game(c, NEXT_VBLANK);
     }
-    write_next_battle(q.battle, teams_of(g_quick.players, q.battle.cpus, q.battle.stars));
+    write_next_battle(q.battle, g_quick.players, teams_of(g_quick.players, q.battle.cpus, q.battle.stars));
     q.done = true;
     plog("quick battle: started by the port\n");
 }
@@ -164,7 +164,7 @@ std::vector<BattleTeam> teams_of(int players, int computers, const tbmap::TeamSt
     return teams;
 }
 
-void write_next_battle(const BattleSetup& battle, const std::vector<BattleTeam>& teams) {
+void write_next_battle(const BattleSetup& battle, int players, const std::vector<BattleTeam>& record) {
     BattleRequest request;
     request.map = map_pick(battle.map);
     request.row = battle.map;
@@ -172,10 +172,10 @@ void write_next_battle(const BattleSetup& battle, const std::vector<BattleTeam>&
     request.mission = mission_of(battle.map, battle.type);
     request.length = battle.limit;
     request.toys = map_toys(battle.map, battle.toys);
-    request.teams = teams;
+    request.teams = record;
     battle_setup_write(request);
     for (u32 i = 0; i < TEAMS_BESIDE_THOSE; i++) g_more_stars[i] = battle.stars[TEAMS_WITH_STARS + i];
-    battle_pick(battle.map, battle.buddies, battle.more != 0);
+    battle_pick(battle.map, players + battle.cpus, battle.buddies, battle.more != 0);
 }
 
 // SYS 8003A7E4 () -> what comes after the menus: a battle that was asked for begins without them

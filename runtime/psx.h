@@ -338,7 +338,7 @@ extern AllPads g_pads;   // players 1-4: port 1 (a pad, or the multitap's slots)
 bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (sio.cpp)
 // more than four players (six.cpp): on in an online session of 5 or 6; port 2 then holds a second multitap
 extern bool g_six;
-void battle_pick(int map, int most, bool more); // the menus: a battle's most buddies a team (0 the map's own) and its limits (BattleSetup.more), until another map is picked
+void battle_pick(int map, int teams, int most, bool more); // the next battle's teams, their most buddies (0 the map's own) and its limits (BattleSetup.more), until another map is picked
 void battle_menu(int map);
 void six_offline(int teams);     // before the machine reset of a battle on this PC with five or six teams (0: it is over)
 void six_online_teams(int teams); // online: the teams of the battle that begins, computer teams too (0: it is over)

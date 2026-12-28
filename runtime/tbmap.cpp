@@ -739,7 +739,7 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
     }
     // the PLD, the fourth file: u32 +8 where block 0, the bases, starts; their count is 8 further on
     const u8* pld = &out.level[rd32(&out.level[8 + 40 * 3 + 32])];
-    out.bases = (int)std::min(rd32(pld + rd32(pld + 8) + 8), MOST_TEAMS);
+    out.bases = (int)std::min<u32>(rd32(pld + rd32(pld + 8) + 8), MOST_TEAMS);
     for (Battle& b : out.battles) b.players = std::min(b.players, std::max(out.bases, 2));
     if (loading) {   // the loading picture: made a TIM when the disc's size is known (cdrom.cpp)
         Image img;

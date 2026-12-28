@@ -372,14 +372,13 @@ void six_offline(int teams) {
 
 int six_mixed_teams() { return s_mixed; }
 
-// battle_start.cpp: the battle that begins on BATTLE SELECT's map `map` has at most `most` buddies a team
-// (0: the map's own), and the extended limits or not: more than six a team need them, for what so many build and carry. Both count while that map is picked: battle_menu, every frame of the menus (-1: not in BATTLE
-// SELECT but on the main menu, the way to a story mission). Online every machine does both on the same frame.
-void battle_pick(int map, int most, bool more) {
+// The next battle, on BATTLE SELECT's map `map`, has `teams` teams of at most `most` buddies (0: the map's own), and the
+// extended limits or not: a battle of many buddies has them anyway (tbmap.h).
+// Both count while that map is picked. Online every machine does this on the same frame.
+void battle_pick(int map, int teams, int most, bool more) {
     s_team_max = tbmap::members_allowed(most) ? most : 0;
     s_team_max_map = map;
-    constexpr int MOST_WITHOUT_MORE = 6;
-    more |= s_team_max > MOST_WITHOUT_MORE;
+    more |= tbmap::needs_extended_limits(teams, std::max(s_team_max, tbmap::FEWEST_MEMBERS));
     if (more && !g_battle_more) plog("six: the next battle has the extended limits\n");
     g_battle_more = more;
 }
