@@ -200,13 +200,31 @@ u32 links_at() { return at(LINKS); }
 u32 mind_places() { return more_lists() ? MORE_MIND_PLACES : MIND_PLACES; }
 u32 mind_bytes(u32 size) { return game_list::places(MINDS) * size; }
 
+namespace {
+// what the game makes a placed unit of a type with, one of its routine's branches
+u32 placed_maker(u32 type) {
+    const u32 FIRST = 7, LISTED = 51;                        // the types that have a branch of their own
+    return type - FIRST < LISTED ? mem_read32(PLACED_MAKERS + (type - FIRST) * 4) : MAKE_OTHER;
+}
+
+// the others go by the sort of body their moves are for
+enum BodySort : u32 { ANIMAL_BODY = 1, BUDDY_BODY = 2, OTHER_BODY = 4 };
+u32 body_sort(u32 type) {
+    const u32 moves = unit_type::moves(mem_read32(UNIT_TYPES + type * 4));
+    return moveset::flags(moves) & ~moveset::MOVES_OF_THE_FIRST;
+}
+} // namespace
+
 bool animals_full(u32 type) {
-    const u32 maker = type - 7 < 51 ? mem_read32(PLACED_MAKERS + (type - 7) * 4) : MAKE_OTHER;
-    if (maker == MAKE_OTHER) {   // its kind says: 1 an animal
-        const u32 kind = mem_read32(mem_read32(UNIT_TYPES + type * 4) + 64);
-        if ((mem_read16(kind + 2) & 0xFFF7) != 1) return false;
-    } else if (maker != MAKE_ANIMAL) return false;
-    return game_list::full(ANIMALS.list);
+    const u32 maker = placed_maker(type);
+    const bool animal = maker == MAKE_ANIMAL || (maker == MAKE_OTHER && body_sort(type) == ANIMAL_BODY);
+    return animal && game_list::full(ANIMALS.list);
+}
+
+bool can_be_placed(u32 type) {
+    if (placed_maker(type) != MAKE_OTHER) return true;
+    const u32 sort = body_sort(type);
+    return sort == ANIMAL_BODY || sort == BUDDY_BODY || sort == OTHER_BODY;
 }
 
 // The list of a group has six places, and a level can put more units in one. The seventh and those after it took places

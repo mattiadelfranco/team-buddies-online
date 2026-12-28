@@ -154,6 +154,7 @@ s32 total(u32 some_sensor) {
 // comparison fail.
 bool condition_holds(u32 some_condition) {
     using namespace condition;
+    if (is_new_operation(some_condition)) return new_operation_holds(some_condition);
     if (always_true(some_condition)) return true;
     const u32 a = sensor_a(some_condition);
     const u32 b = sensor_b(some_condition);
@@ -180,6 +181,7 @@ bool condition_holds(u32 some_condition) {
 // switched on.
 void do_action(u32 some_condition) {
     using namespace condition;
+    if (is_new_operation(some_condition)) return new_operation_act(some_condition);
     const u32 a = sensor_a(some_condition);
     const u32 what = operation(some_condition);
     const s32 number = value(some_condition);

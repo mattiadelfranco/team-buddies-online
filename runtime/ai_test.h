@@ -86,4 +86,15 @@ u32 any_goal(RoutineCase& test);                                // in a0, its un
 std::vector<u32> things_in_battle();
 u32 any_place(RoutineCase& test, u32 of_goal, s32 around);      // near something of the battle: the point its mind keeps
 
+// Some sorts of goals are behind a word with their address. That is made for any goal here, in the free end of its memory:
+// where such a word is there already it is the same one.
+inline u32 goal_behind_a_word(RoutineCase& test) {
+    const u32 FREE_END = 40;
+    const u32 one = any_goal(test);
+    if (test.skipped()) return 0;
+    test.set32(one + FREE_END, one);
+    test.argument(0, one + FREE_END);
+    return one;
+}
+
 } // namespace ai_test

@@ -68,8 +68,6 @@ bool go_as_it_is(const Trip& trip, u32 place) {
     return true;
 }
 
-void started(u32 of_goal) { goal::flags.set(of_goal, goal::flags(of_goal) & ~goal::TO_START); }
-
 // ------------------------------------------------------------------ where to
 bool go_beside_friend(const Trip& trip, u32 place) {
     const s32 A_SQUARE = 512;
@@ -111,17 +109,6 @@ bool go_to_seat(const Trip& trip, u32 place, bool gunners) {
         copy_place(place, vehicle::seat_place(its_vehicle, (u32)seat));
     }
     return find_way_to(trip, place);
-}
-
-// Off its team's pad: each member to another side of it
-bool go_beside_pad(const Trip& trip, u32 place) {
-    const s32 FROM_ITS_SQUARE = 768;
-    const StackRoom room(trip.c, position::SIZE);
-    const u32 square = room.address();
-    const u32 number = call(trip.c, routine::NUMBER_IN_TEAM, unit::team(trip.buddy), trip.buddy);
-    pad_square_middle(trip.c, square, trip.buddy, number);
-    stand_beside(trip.c, trip.of_goal, place, {trip.buddy, square, FROM_ITS_SQUARE, NO_THING, NO_SIZE});
-    return go_as_it_is(trip, place);
 }
 
 bool go_to_drop_zone(const Trip& trip, u32 place) {
@@ -192,10 +179,12 @@ bool begin(const Trip& trip) {
         return find_way_to(trip, path_next(of_mind));
     case 59: return find_way_to(trip, place_of(mind::item(of_mind)));
     case 81:
-        started(trip.of_goal);
+        goal_started(trip.of_goal);
         path_clear(of_mind);
         return true;
-    case 99: return go_beside_pad(trip, place);
+    case 99:
+        go_beside_pad(trip.c, trip.of_goal, trip.buddy);
+        return true;
     case 100: return go_as_it_is(trip, path_next(of_mind));
     case 101:
         goal_make(trip.c, trip.of_goal, AFTER_THE_WAY);
@@ -203,7 +192,7 @@ bool begin(const Trip& trip) {
     case 102: return go_beside_friend(trip, place);
     case 103: case 111: case 112: return go_up_to_enemy(trip, place);
     case 104:
-        started(trip.of_goal);
+        goal_started(trip.of_goal);
         return true;
     case 106:
         walk_past(trip.c, of_mind, mind::crate(of_mind));
@@ -355,13 +344,12 @@ u32 construct(u32 memory, u32 methods) {
 }
 
 // How many thoughts it is given: what the way takes at its pace, straight there
-s16 time_for_path(CPU* c, u32 of_mind) {
-    const u32 LEAST = 30;
+s16 time_for_path(CPU* c, u32 of_mind, u32 least) {
     const u32 buddy = mind::unit(of_mind), to = path_next(of_mind), from = place_of(buddy);
     const Flat way = way_between(flat_at(from), flat_at(to));
     const s32 up = (s16)map_sub16((u32)position::y(to), (u32)position::y(from));
     const u32 length = call(c, routine::SQUARE_ROOT, (u32)dot(way, way) + (u32)product(up, up));
-    return (s16)(length / (call(c, routine::PACE_OF, buddy) + 1) + LEAST);
+    return (s16)(length / (call(c, routine::PACE_OF, buddy) + 1) + least);
 }
 
 } // namespace
@@ -376,12 +364,30 @@ void go_make(CPU* c, u32 memory, u32 order, u32 of_mind) {
     if (order == WAIT_TO_LAND) goal::time.set(made, TIME_TO_LAND);
 }
 
-// GAME 800D4708 with 800D490C
-void go_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place) {
-    const u32 made = construct(memory, METHODS_WITH_PLACE);
+// GAME 800D490C and 800D7968: a goal that puts a place on its mind's path, and has the time to get there
+u32 make_with_place(CPU* c, u32 memory, u32 methods, u32 order, u32 of_mind, u32 place, u32 least_time) {
+    const u32 made = construct(memory, methods);
     path_add(of_mind, place);
     goal_begin(made, order, of_mind);
-    goal::time.set(made, time_for_path(c, of_mind));
+    goal::time.set(made, time_for_path(c, of_mind, least_time));
+    return made;
+}
+
+// GAME 800D4708
+void go_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place) {
+    const u32 LEAST_TIME = 30;
+    make_with_place(c, memory, METHODS_WITH_PLACE, order, of_mind, place, LEAST_TIME);
+}
+
+// Each member steps off to another side of it
+void go_beside_pad(CPU* c, u32 of_goal, u32 buddy) {
+    const s32 FROM_ITS_SQUARE = 768;
+    const StackRoom room(c, 2 * position::SIZE);
+    const u32 square = room.address(), beside = square + position::SIZE;
+    const u32 number = call(c, routine::NUMBER_IN_TEAM, unit::team(buddy), buddy);
+    pad_square_middle(c, square, buddy, number);
+    stand_beside(c, of_goal, beside, {buddy, square, FROM_ITS_SQUARE, NO_THING, NO_SIZE});
+    make_on_the_way(c, of_goal, ORDER_AS_IT_IS, beside);
 }
 
 } // namespace ai
