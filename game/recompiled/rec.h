@@ -2094,8 +2094,6 @@ REC_API void hd_fx_small_effect(u32 effect);
 REC_API void hd_fx_effect_end(CPU* c);
 REC_API void hd_fx_leave_out_thing(); // the crates a pad waits for, which the port draws from the battle's memory
 REC_API void hd_fx_next_crates_end(CPU* c);
-REC_API void hd_fx_propeller(CPU* c);
-REC_API void hd_fx_propeller_end(CPU* c);
 // hd_over.cpp: a mark on the picture begins and ends: the binoculars' corners; the health of the one a medic or a mechanic aims at
 REC_API void hd_over_sight(CPU* c);
 REC_API void hd_over_sight_end(CPU* c);
