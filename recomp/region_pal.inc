@@ -518,11 +518,14 @@ static Hook k_entry_hooks[] = {
     {"ROT", 0x800CA604u, "hd_src_prop();"},
     {"ROT", 0x800C682Cu, "hd_src_prop();"},
     {"ROT", 0x800C9A0Cu, "hd_src_prop();"},
-    // the language screen (LNG's main, called by the boot): with a language set (rt_language) it is not shown; the
-    // choice goes where that screen keeps it (the word its last store writes), and is its answer too
-    {"LNG", 0x800C4250u, "if (rt_language() >= 0) { c->r[2] = (u32)rt_language(); mem_write32(0x8004CEF8u, c->r[2]); return; }"},
+    // the boot's question about the language: the game asks (LNG) only when it has none yet, 5; a save made before has one,
+    // and without a pad it takes English. With a language set (rt_language) it has that one, and does not ask
+    {"SYS", 0x8003AD9Cu, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
 };
 static Hook k_call_hooks[] = {
+    // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set
+    // (rt_language) takes its place
+    {"SYS", 0x8003C4C8u, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
     {"ENG", 0x800707A0u, "if (g_six || six_hill()) six_spawn(c);"},
     // more land (six.cpp, Chocks Wahay! only, g_six or a hidden run's TB_MORE_LAND=1): after the zone map, the cliffs at
     // the map's edge become ground; the heights' bounds and the light are worked out again

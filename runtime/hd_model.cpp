@@ -1313,7 +1313,7 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
         if (u1 - u0 != 63 || v1 - v0 != 63) return -1;
         bool lit = false;
         const int part = hd_pad_part(page, u0, v0, lit); // of 3 x 3 crates
-        const u16 ground = gpu_vram()[(clut >> 6 & 511) * 1024 + ((clut & 63) * 16 + 4 & 1023)]; // in all of those the border's colour is number 4: the middle shows none of it
+        const u16 ground = gpu_vram()[(clut >> 6 & 511) * 1024 + (((clut & 63) * 16 + 4) & 1023)]; // in all of those the border's colour is number 4: the middle shows none of it
         const Rgb edge = part >= 0 ? Rgb{(ground & 31) * 255 / 31.f, (ground >> 5 & 31) * 255 / 31.f, (ground >> 10 & 31) * 255 / 31.f} : texel(s, u0 + 1, v0 + 1);
         if (const Rgb ball = texel(s, u0 + 32, v0 + 16); part < 0 && std::max({edge.r, edge.g, edge.b}) < 16 && ball.r > 100 && ball.r == ball.g && ball.g == ball.b) { // the pad that makes bombs, of no team
             n = number(3, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), {}, {});
