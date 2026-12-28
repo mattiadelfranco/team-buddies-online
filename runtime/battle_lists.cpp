@@ -187,6 +187,7 @@ u32 unit_return_places() {
     return RETURNS.places;
 }
 u32 unit_returns_at() { return at(RETURNS); }
+u32 unit_returns_most() { return game_list::places(RETURNS.list); }
 
 void link_places() {
     if (!more_lists()) return;
