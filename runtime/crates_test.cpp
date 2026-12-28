@@ -440,54 +440,27 @@ u32 a_crate_somewhere(RoutineCase& test, u32 on_a_pad) {
     return test.pick(crates);
 }
 
-// The number of a turret whose model this battle has loaded, 0 when it has none.
-u32 loaded_turret() {
-    const u32 first_turret = 30;
-    const u32 turrets_end = 46;
-    const u32 model_of_vehicle = mem_read32(ra(0x800BE56Cu) + 4 * 3);   // for each vehicle an s16, -1 not loaded
-    if (!model_of_vehicle) return 0;
-    for (u32 number = first_turret; number < turrets_end; number++)
-        if ((s16)mem_read16(model_of_vehicle + 2 * number) >= 0) return number;
-    return 0;
-}
-
-// Every pile gives a turret, as only a level with recipes of its own has it. A player's is packed; a computer's stands
-// beside the pad, or is lost when the pad is where no ground is left.
-void a_turret_to_open(RoutineCase& test) {
-    const std::vector<u32> crates = stack_crates(test, PADS, 2);
-    const u32 turret = loaded_turret();
-    if (crates.empty() || !turret) {
+// No pile gives a turret. The port packs a turret or looks for free ground for it (turret_kit.cpp), and the game's own
+// routine no longer has that change: what a turret does is not compared any more.
+void no_turret_from_a_pile(RoutineCase& test) {
+    const u32 toys_of_piles = ra(0x80117E94u);
+    std::vector<u32> others;
+    for (u32 kind = 0; kind < PILE_ORDERS; kind++) {
+        const u32 toy = mem_read32(toys_of_piles + 4 * kind);
+        if (toy && !turret_toy(toy)) others.push_back(toy);
+    }
+    if (others.empty()) {
         test.skip();
         return;
     }
-    const u32 toys_of_piles = ra(0x80117E94u);
-    const u32 toy = mem_read32(toys_of_piles);
-    const u32 crate = test.pick(crates);
-    const u32 who = first_unit() + test.random(UNITS_ALWAYS_THERE) * unit::SIZE;
-    const s32 beyond_the_map = 20000;
-    set(test, toy::kind, toy, toy::VEHICLE);
-    set(test, toy::number, toy, turret);
-    for (u32 kind = 0; kind < PILE_ORDERS; kind++) test.set32(toys_of_piles + 4 * kind, toy);
-    set(test, crate::flags, crate, test.pick({0u, crate::BLUE, crate::BLACK}));
-    set(test, unit::control, who, test.pick({unit::BY_PLAYER, unit::BY_COMPUTER, unit::BY_COMPUTER}));
-    if (test.chance(50)) set(test, unit::in_hand, who, 0);
-    set(test, team::pad, unit::team(who), PADS);
-    if (test.chance(40)) {
-        set(test, pad::x, PADS, (u32)beyond_the_map);
-        set(test, crate::x, crate, (u32)(beyond_the_map + pad::width(PADS) / 2));
-        set(test, crate::z, crate, (u32)(pad::z(PADS) + pad::depth(PADS) / 2));
-    }
-    test.argument(0, crate);
-    test.argument(1, who);
+    for (u32 kind = 0; kind < PILE_ORDERS; kind++)
+        if (turret_toy(mem_read32(toys_of_piles + 4 * kind))) test.set32(toys_of_piles + 4 * kind, test.pick(others));
 }
 
 void a_crate_to_open(RoutineCase& test) {
-    if (test.chance(20)) {
-        a_turret_to_open(test);
-        return;
-    }
     const u32 crate = a_crate_somewhere(test, 70);
     if (!crate) return;
+    no_turret_from_a_pile(test);
     const u32 rules = mem_read32(BATTLE_RULES);
     const u32 colour = test.pick({0u, crate::BLUE, crate::BLACK});
     const u32 gives = test.chance(60) ? 1u << (crate::BLACK_GIVES_SHIFT + test.random(9)) : 0;
