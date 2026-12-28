@@ -189,6 +189,9 @@ static Patch k_patches[] = {
     {"GAME", 0x800D06CCu, "0u + 0u", "c->r[3] ? 0u : ai_gave_up(c->r[17])"},
     {"GAME", 0x800D386Cu, nullptr, "if (ai_detour(c->r[20], c->r[21], c->r[22], c->r[29] + 48u)) { c->r[16] = c->r[29] + 48u; c->r[17] = 0u; c->r[6] = c->r[22]; goto L_800D3938; }"},
     {"GAME", 0x800D3954u, nullptr, "if (!c->r[17]) { c->r[4] = c->r[19]; f_GAME_800D354C(c); c->r[5] = ai_passes(c->r[2]); }"},   // that one straight
+    // the place a computer walks to along the end of the ground: the game never writes its height, and how long the walk
+    // will take (800D490C) was reckoned with what other routines had left on the stack
+    {"GAME", 0x800D3AACu, nullptr, "mem_write16(c->r[29] + 50u, 0u);"},
     // the count started again too when a buddy pressed against the thing slowed down so much that it no longer meant to walk
     {"GAME", 0x800D6F50u, "c->r[2] < c->r[16]", "c->r[2] < (c->r[16] < 40u && mem_read32(mem_read32(mem_read32(c->r[18]) + 36u) + 44u) >= 30u ? 40u : c->r[16])"},
     // nor did it count at all while the buddy slid down a slope it can't climb, or stepped aside and back at a house
