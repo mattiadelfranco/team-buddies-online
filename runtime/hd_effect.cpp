@@ -1875,7 +1875,11 @@ void hd_fx_landed(u32 crate) { // a crate comes to rest on the ground
     s_landings.erase(std::remove_if(s_landings.begin(), s_landings.end(), [&](const Landing& l) { return l.crate == crate || g_dbg_frames - l.since > DUST_TIME; }), s_landings.end());
     s_landings.push_back({crate, g_dbg_frames});
 }
+static int s_shot_weapon = -1; // of the object that is drawn, when it is a shot in flight
+int hd_fx_shot_weapon() { return s_shot_weapon; }
+void hd_fx_shot_own() { if (s_open && s_now.kind == SHOT) s_open = false; }
 void hd_fx_object(u32 object, int number) { // that crate drawn, as model `number`
+    s_shot_weapon = -1;
     if (!s_view) return;
     if (s_open && s_now.kind == SHOT) close();
     s_drawn[object] = number;
@@ -1885,6 +1889,7 @@ void hd_fx_object(u32 object, int number) { // that crate drawn, as model `numbe
         static const struct { const char* name; int what; float k; } SHOTS[] = {{"P_BAZOOKA_SHEL", ROCKET, 150}, {"P_MED_ROCKET", ROCKET, 130}, {"P_SMALL_ROCKET", ROCKET, 100},
                                                                                 {"P_GRENADE", GRENADE, 85}, {"P_MED_SHELL", BULLET, 150}, {"P_SMALL_SHELL", BULLET, 110}};
         const u32 entry = mem_read32(object + 100), model = hd_in_ram(entry) ? mem_read32(entry) : 0;
+        if (hd_in_ram(model) && mem_read8(model) == 'P' && mem_read8(model + 1) == '_') s_shot_weapon = hd_shot_fired_by(object);
         if (hd_in_ram(model))
             for (const auto& s : SHOTS) {
                 size_t k = 0;

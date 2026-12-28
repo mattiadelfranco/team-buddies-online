@@ -29,6 +29,12 @@ class TexturedTest(unittest.TestCase):
                 f.write(text)
             return t.with_normals(hd_model_files.read_obj(path))
 
+    def test_box(self):
+        self.assertEqual(t.box_of_text("-90,-200,-3.5,40,200,310"), ([-90, -200, -3.5], [40, 200, 310]))
+        for wrong in ("1,2,3", "1,2,3,0,5,6", "a,b,c,d,e,f"):
+            with self.assertRaises(ValueError):
+                t.box_of_text(wrong)
+
     def test_record(self):
         made = t.record(self.read(SQUARE), HEAD + TAIL)
         head = struct.unpack_from(t.HEADER, made)

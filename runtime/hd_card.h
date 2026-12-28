@@ -32,12 +32,13 @@ struct HdCard {
         HdDeep deep; int thing;          // GpuDrawState's
         bool whole;                      // GROUND: its shapes cover all of the triangle
         bool fixed, picture;             // SOLID: its corners are the solid's own `order`, not among these here; it has the backdrop's picture
-        enum Own : u8 { NOT_OWN, OWN_OUTLINE, OWN_FACES } own; // SOLID: of a solid with a picture of its own, which writes how far it is as it is drawn
+        enum Own : u8 { NOT_OWN, OWN_OUTLINE, OWN_FACES, OWN_PAINT } own; // SOLID: of a solid with a picture of its own, which writes how far it is as it is drawn; PAINT: HdSolid::painted, which does not
     };
 
     // Pages of so many points (12 bytes each) and thrice as many corners of triangles (2 bytes): 4.5 MB. More ground seen is one
     // more page, which takes a moment where one large buffer made anew took a tenth of a second on some drivers.
-    static const u32 POINTS = 1u << 18, PAGES = 32;
+    static const u32 POINTS = 1u << 18, PAGES = 128, FEWEST_PAGES = 8; // FEWEST: however little memory there is
+    static const u64 PAGE_BYTES = (u64)POINTS * (sizeof(HdPoint) + 3 * sizeof(u16));
     static const size_t TRIS = 16384;  // in one batch
 
     std::vector<Draw> draws;
