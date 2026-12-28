@@ -1,11 +1,11 @@
 // unit_ground.cpp - the rewrite's units family: what the ground under a unit's feet does to it, shows and sounds like.
+#include "battle_sounds.h"
 #include "game_records.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
 const u32 ROUTINE_SHOW = ra(0x80084868u);            // (which of the ready-made effects, -> a place, -> a direction or 0)
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
 const u32 ROUTINE_SHOW_CLOUD = ra(0x80086228u);      // (an effect, -> where, -> its speed or 0, which look, size, 3, colour, colour at its end)
@@ -52,7 +52,7 @@ void cool(CPU* c, u32 buddy, s32 by) {
 }
 
 // Each foot has its sound, in the frame it comes down in
-void sound_steps(CPU* c, u32 buddy, s16 one_foot, s16 other_foot) {
+void sound_steps(u32 buddy, s16 one_foot, s16 other_foot) {
     const u32 walk = unit::busy(buddy, unit::LEGS);
     for (u32 i = 0; i < foot_row::ROWS; i++) {
         const u32 row = FEET_DOWN + i * foot_row::SIZE;
@@ -60,8 +60,7 @@ void sound_steps(CPU* c, u32 buddy, s16 one_foot, s16 other_foot) {
         const s16 frame = unit::frame(buddy, unit::LEGS);
         const bool is_one = frame == foot_row::one(row);
         if (!is_one && frame != foot_row::other(row)) return;
-        c->r[6] = STEP_LOUDNESS;
-        call_game(c, ROUTINE_SOUND, (u32)(s32)(is_one ? one_foot : other_foot), unit::x.at(buddy));
+        sounds::play((u32)(is_one ? one_foot : other_foot), unit::x.at(buddy), STEP_LOUDNESS);
         return;
     }
 }
@@ -91,7 +90,7 @@ void in_water(CPU* c, u32 buddy) {
 }
 
 void in_mud(CPU* c, u32 buddy) {
-    sound_steps(c, buddy, MUD_STEP, OTHER_MUD_STEP);
+    sound_steps(buddy, MUD_STEP, OTHER_MUD_STEP);
     if (unit::body_flags(buddy) & unit::ON_THING) {
         for (u32 i = 0; i < SPARKS_OFF_THING; i++) show_at_feet(c, buddy, SHOW_DROPS);
         return;
@@ -108,7 +107,7 @@ void in_mud(CPU* c, u32 buddy) {
 void on_sand(CPU* c, u32 buddy) {
     if (!moves(buddy) || is_off_ground(buddy)) return;
     show_at_feet(c, buddy, SHOW_DUST);
-    sound_steps(c, buddy, SAND_STEP, OTHER_SAND_STEP);
+    sound_steps(buddy, SAND_STEP, OTHER_SAND_STEP);
 }
 
 bool walks_through_lava(u32 buddy) {
@@ -121,8 +120,7 @@ void burn_feet(CPU* c, u32 buddy) {
     c->r[6] = 0;
     call_game(c, ROUTINE_WARM, buddy, mem_read32(LAVA_TEMPERATURE));
     if (unit::state_flags(buddy) & unit::IN_LAVA) return;
-    c->r[6] = LAVA_LOUDNESS;
-    call_game(c, ROUTINE_SOUND, LAVA_SOUND, unit::x.at(buddy));
+    sounds::play(LAVA_SOUND, unit::x.at(buddy), LAVA_LOUDNESS);
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::IN_LAVA);
 }
 
@@ -181,7 +179,7 @@ void show_sign(CPU* c, u32 place, u32 icon, u32 movement, u32 last_colour) {
 // ---------------------------------------------------------------- the routines
 // ENG 800549FC (unit, the sound of one foot, of the other): its steps are heard
 bool unit_sound_steps(CPU* c) {
-    sound_steps(c, c->r[4], (s16)c->r[5], (s16)c->r[6]);
+    sound_steps(c->r[4], (s16)c->r[5], (s16)c->r[6]);
     return true;
 }
 

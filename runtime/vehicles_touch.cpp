@@ -2,6 +2,7 @@
 // does to it. It rolls units over, throws crates aside, and is pushed out of all that is heavier.
 //
 // The routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+#include "battle_sounds.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
@@ -25,7 +26,6 @@ const u32 ROUTINE_PICK_UP = ra(0x800F56C0u);      // (a vehicle, a crate): `pick
 const u32 ROUTINE_OPEN_CRATE = ra(0x800E6CB4u);   // (a crate, who opened it)
 const u32 ROUTINE_EFFECT_AT = ra(0x80084868u);    // (which, a place, 0): dust and the like
 const u32 ROUTINE_ROLL_OVER = ra(0x800787D4u);    // (what rolls, a unit)
-const u32 ROUTINE_PLAY_SOUND = ra(0x800402E0u);   // (a sound's number, a place, how loud)
 const u32 ROUTINE_SCENERY_MOVES = ra(0x80091A50u); // (scenery): from now on it takes steps, until it is at rest
 const u32 ROUTINE_EDGE_AT = ra(0x80080F24u);      // (a body, an angle): how far its edge is from its middle that way
 
@@ -143,11 +143,12 @@ void meet_the_light(CPU* c, u32 the_vehicle) {
 // ---------------------------------------------------------------- what does not
 void squash(CPU* c, u32 thing) {
     constexpr s16 FLAT = -3840;
-    constexpr u32 SQUASHED_SOUND = 3, LOUDNESS = 3000;
+    constexpr u32 SQUASHED_SOUND = 3;
+    constexpr s32 LOUDNESS = 3000;
     if (!(thing::body_flags(thing) & scenery::SQUASHED)) {
         scenery::bend.set(thing, scenery::STRETCHED, FLAT);
         thing::body_flags.set(thing, thing::body_flags(thing) | scenery::SQUASHED);
-        call_game(c, ROUTINE_PLAY_SOUND, SQUASHED_SOUND, thing + thing::POSITION, LOUDNESS);
+        sounds::play(SQUASHED_SOUND, thing + thing::POSITION, LOUDNESS);
     }
     scenery::lean.set(thing, scenery::STRETCHED, 0);
     call_game(c, ROUTINE_SCENERY_MOVES, thing);

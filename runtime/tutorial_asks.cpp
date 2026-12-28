@@ -1,5 +1,6 @@
 // tutorial_asks.cpp - the rewrite's tutorial family: the questions a lesson's script asks before it goes on ("wait") or takes
 // another way ("if"): what the player's Buddy does and has, and what has become of the things on the map.
+#include "battle_sounds.h"
 #include "tutorial.h"
 
 namespace tutorial {
@@ -13,7 +14,6 @@ const u32 ROUTINE_FIRST_SENSOR = ra(0x800EBC84u), ROUTINE_NEXT_SENSOR = ra(0x800
 const u32 ROUTINE_HEALTH_PERCENT = ra(0x80076914u);  // (a thing) -> what it has left of its life, in hundredths
 const u32 ROUTINE_HEALTH_SHARE = ra(0x800768E4u);    // the same of 4096
 const u32 ROUTINE_BREAK_SCENERY = ra(0x80090820u);   // (a thing of the scenery)
-const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
 const u32 ITEM_LIST = ra(0x800B5874u);
 const u32 SENSORS = ra(0x8011A37Cu);                 // -> the level's sensors
 
@@ -170,7 +170,7 @@ u32 targets_are_shattered(const Asked& asked) {
             continue;
         }
         call_game(asked.c, ROUTINE_BREAK_SCENERY, one);
-        call_with(asked.c, ROUTINE_SOUND, {SHATTERS, asked.buddy + unit::POSITION, LOUDEST});
+        sounds::play(SHATTERS, asked.buddy + unit::POSITION);
     }
     return whole == 0;
 }

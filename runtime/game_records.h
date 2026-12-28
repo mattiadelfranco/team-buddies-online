@@ -2244,6 +2244,19 @@ inline constexpr u32 SIZE = 20;
 inline constexpr Field<u32> sample{0};            // where its sample begins in the sound chip's memory, 0 not loaded
 inline constexpr Field<s16> pitch{8};
 }
+// The things a unit says, 72 of them, once for each set of voices and once for all
+namespace voice_of_set {
+inline constexpr u32 SIZE = 4;
+inline constexpr u32 COUNT = 72;
+inline constexpr Field<u16> number{0};            // which loaded_sound it is
+inline constexpr Field<u16> is_loaded{2};         // 0: the battle did not ask the disc for it. Not 0 with a sample that found no room:
+                                                  // then it is said without a sound
+}
+namespace voice_habit {
+inline constexpr u32 SIZE = 4;
+inline constexpr Field<u8> pause{2};              // for how many seconds no one says it again, at least
+inline constexpr Field<s8> sign{3};               // below 0: the sign that is shown over who says it
+}
 
 // What the console's sound library is told of voices, and of the sound chip as a whole. `which` says what of it counts.
 namespace voice_order {

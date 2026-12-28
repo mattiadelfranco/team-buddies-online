@@ -93,7 +93,6 @@ void show_flame(CPU* c, u32 at, u32 look, u32 size, u32 colour, u32 end_mask);
 constexpr u32 QUARTERED = 0x3F3F3F;        // for end_mask: all that is left of a quarter of a colour
 
 // one of the sounds of the weapon that fired a shot, where the shot is
-constexpr u32 SOUND_OF_HIT = 2, SOUND_OF_BURST = 4;
 void play_sound(CPU* c, u32 which, u32 the_shot);
 
 // what TOUCH is given to hit what it finds; with anything else it finds things and does nothing to them

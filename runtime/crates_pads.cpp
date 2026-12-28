@@ -8,6 +8,7 @@
 // The port's changes to the game's own routines that are part of these: turrets in crates join nothing (turret_kit.cpp),
 // and on a custom level's pads of 3 x 3 squares only piles in line join, more than two can become one at a time, and the
 // long piles give toys of their own (big_pad.cpp).
+#include "battle_sounds.h"
 #include "crates.h"
 #include "psx.h"
 
@@ -39,10 +40,8 @@ const u32 ENG_BLAST_MARK = ra(0x80087178u);       // (small effect, place, size,
 const u32 ENG_CRATER = ra(0x800AC1F0u);           // (place, reach, how dark, how deep): the ground is burnt and dug out
 const u32 ENG_EFFECT = ra(0x80084314u);           // (): room for one, 0 when there is none
 const u32 ENG_SHOW_ICON  = ra(0x80086228u);       // (effect, place, 0, kind, size, icon, colour, 0)
-const u32 SYS_SOUND = ra(0x800402E0u);            // (sound, place, loudness)
 const u32 SOUND_PILE = 7;
 const u32 SOUND_BLUE_PILE = 8;
-const u32 FULL_LOUDNESS = 4095;
 
 // The side of a crate on which another one stands against it, as the bits of JOINS.
 enum Side : u32 {
@@ -237,7 +236,7 @@ void show_what_it_gives(CPU* c, u32 pad, u32 pile) {
     const u32 toy = toy_inside(pile);
     if (team::number(pad::team(pad)) < mem_read32(PLAYER_TEAMS)) show_icon(c, pile, toy);
     const bool blue = (crate::flags(pile) & crate::COLOURS) == crate::BLUE;
-    call_game(c, SYS_SOUND, blue ? SOUND_BLUE_PILE : SOUND_PILE, pile + crate::POSITION, FULL_LOUDNESS);
+    sounds::play(blue ? SOUND_BLUE_PILE : SOUND_PILE, pile + crate::POSITION);
 }
 
 // ------------------------------------------------------------------ crates fly off

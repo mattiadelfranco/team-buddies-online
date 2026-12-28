@@ -5,6 +5,7 @@
 // or shot; here that stands in tables.
 //
 // Each routine here stands for one of the game's (recomp/types.inc) and leaves the same memory.
+#include "battle_sounds.h"
 #include "types.h"
 #include "vehicle_set.h"
 #include <algorithm>
@@ -13,7 +14,6 @@ namespace types {
 namespace {
 
 const u32 ROUTINE_FIND_TOY = ra(0x80074584u);      // (toy::kind, which of that kind) -> the toy, 0 none
-const u32 ROUTINE_VOICE = ra(0x8003F408u);         // (a type of shot) -> shot_type::voice
 
 // ---------------------------------------------------------------- vehicles
 // Speeds are in 64ths in a row, angles in 4096ths
@@ -223,7 +223,7 @@ void fill_weapon(u32 number, u32 disc_row) {
     t::flags.set(type, weapon_set_marks(number, marks));
 }
 
-void fill_shot(CPU* c, u32 number, u32 disc_row, u32 disc_kind) {
+void fill_shot(u32 number, u32 disc_row, u32 disc_kind) {
     namespace r = shot_row;
     namespace t = shot_type;
     const ShotRow of_set = weapon_set_shot_row(number, {disc_row, disc_kind});
@@ -259,7 +259,7 @@ void fill_shot(CPU* c, u32 number, u32 disc_row, u32 disc_kind) {
     const bool ends_on_touch = kind != t::FUSED && kind != t::FUSED_TOO;
     const u32 by_number = is_in(SHOTS_WITH_UNKNOWN_200, number) ? t::UNKNOWN_200 : 0;
     t::flags.set(type, r::flags(row) | (ends_on_touch ? t::ENDS_ON_TOUCH : 0) | by_number);
-    t::voice.set(type, (u16)call_game(c, ROUTINE_VOICE, type));
+    t::voice.set(type, (u16)sounds::voice_of_shot(type));
 }
 
 // GAME 800F6E58 (a vehicle's number, its row)
@@ -267,6 +267,6 @@ void vehicle_from_row(CPU* c) { fill_vehicle(c, c->r[4] & 0xFFFFu, c->r[5]); }
 // GAME 801044B4 (a weapon's number, its row)
 void weapon_from_row(CPU* c) { fill_weapon(c->r[4], c->r[5]); }
 // GAME 80107588 (a shot's number, its row, where its kind is)
-void shot_from_row(CPU* c) { fill_shot(c, c->r[4], c->r[5], c->r[6]); }
+void shot_from_row(CPU* c) { fill_shot(c->r[4], c->r[5], c->r[6]); }
 
 } // namespace types

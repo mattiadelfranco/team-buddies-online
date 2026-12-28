@@ -144,13 +144,13 @@ void push_back(CPU* c, u32 the_weapon, u32 last_made) {
 void sound_shot(CPU* c, u32 the_weapon) {
     if (has_type_flag(the_weapon, weapon_type::LONG_SOUND)) {
         if (weapon::long_sound(the_weapon) && !weapon::sound_ends(the_weapon)) return;
-        stop_sound(c, the_weapon);
-        weapon::long_sound.set(the_weapon, play_sound(c, SOUND_OF_SHOT, the_weapon));
+        stop_sound(the_weapon);
+        weapon::long_sound.set(the_weapon, play_sound(c, sounds::SHOT, the_weapon));
         weapon::sound_ends.set(the_weapon, 0);
         return;
     }
-    if (number_of(the_weapon) == ARMAGEDDON_BARREL) stop_sound(c, the_weapon);   // its hum; the explosion has a sound itself
-    else play_sound(c, SOUND_OF_SHOT, the_weapon);
+    if (number_of(the_weapon) == ARMAGEDDON_BARREL) stop_sound(the_weapon);   // its hum; the explosion has a sound itself
+    else play_sound(c, sounds::SHOT, the_weapon);
     weapon::long_sound.set(the_weapon, 0);
 }
 
@@ -193,7 +193,7 @@ u32 fire(CPU* c) {
 
     weapon::shots_of_burst.set(the_weapon, (u16)(weapon::shots_of_burst(the_weapon) + 1));
     weapon::countdown.set(the_weapon, powerup_reload(owner, weapon_type::between_shots(type)));   // the port's own power-ups
-    if (!weapon::countdown(the_weapon)) play_sound(c, SOUND_OF_LOADING, the_weapon);
+    if (!weapon::countdown(the_weapon)) play_sound(c, sounds::LOADING, the_weapon);
     weapon::last_shot.set(the_weapon, mem_read32(BATTLE_CLOCK));
     if (mem_read32(MATCH_IS_OVER)) return 1;
 

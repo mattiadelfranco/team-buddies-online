@@ -1,5 +1,6 @@
 // unit_burst.cpp - the rewrite's units family: the last moment of a unit. A Buddy bursts and its hands fly away
 // (unit_dying.cpp has the steps before and after); whatever else walks falls down and is gone in a burst of debris.
+#include "battle_sounds.h"
 #include "game_records.h"
 #include "stack_room.h"
 #include "units.h"
@@ -12,7 +13,6 @@ const u32 ROUTINE_MAKE_SHOT = ra(0x8010779Cu);       // (that place, 1: the batt
 const u32 ROUTINE_SEND_OFF = ra(0x8010C12Cu);        // (a shot, -> its direction, how fast)
 const u32 ROUTINE_TIE = ra(0x80074B30u);             // (who points, at what): it learns when that is gone
 const u32 ROUTINE_WARM_STEP = ra(0x80076214u);       // (a thing): its warmth goes on towards that of the place it is in
-const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
 const u32 ROUTINE_MAKE_SPARK = ra(0x80086F1Cu);      // (an effect, -> where, -> how it moves, its size) -> the same, 0 none
 const u32 ROUTINE_RANDOM = ra(0x80020984u);
@@ -192,8 +192,7 @@ void fall_and_vanish(CPU* c, u32 buddy) {
     call_game(c, ROUTINE_WARM_STEP, buddy);
     if (still_falls(buddy, its_fall)) return;
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::REMOVED);
-    c->r[6] = LOUDEST;
-    call_game(c, ROUTINE_SOUND, SOUND_OF_END, buddy + unit::POSITION);
+    sounds::play(SOUND_OF_END, buddy + unit::POSITION);
     show_burst_of_light(c, buddy + unit::BODY + body::POSITION, LIGHT, SIZE_OF_LIGHT);
     const u32 its_colour = mem_read32(COLOURS_OF_TYPES + 4 * unit_type::number(unit::type(buddy)));
     throw_debris(c, lower_end_of(buddy + unit::BODY), colour_of_debris(buddy, its_colour));

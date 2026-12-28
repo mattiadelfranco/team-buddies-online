@@ -1,5 +1,6 @@
 // bodies_move.cpp - the rewrite, family OURS_BODIES (bodies.h): a body that slides over the ground, flies and falls; how far
 // it went; whether two touch; and a unit that something heavy runs over.
+#include "battle_sounds.h"
 #include "bodies.h"
 #include <algorithm>
 #include <cstdlib>
@@ -126,7 +127,8 @@ void flatten(CPU* c, u32 buddy, s32 ground) {
     const u32 ROUTINE_CARRIES = ra(0x800546F8u);     // (a unit): 1 if it carries a crate
     const u32 ROUTINE_GRAB = ra(0x8005B35Cu);        // (a unit, another): that is the one it holds up now, 0 none
     constexpr s16 NEARLY_FLAT = -3840;               // of unit::lean
-    constexpr u32 SOUND = 3, HOW_LOUD = 3000;
+    constexpr u32 SOUND = 3;
+    constexpr s32 HOW_LOUD = 3000;
     unit::thrown_z.set(buddy, 0);
     unit::thrown_y.set(buddy, 0);
     unit::thrown_x.set(buddy, 0);
@@ -134,7 +136,7 @@ void flatten(CPU* c, u32 buddy, s32 ground) {
     if (!(unit::body_flags(buddy) & unit::PLANTED)) {
         unit::lean.set(buddy, unit::LEAN_UP, NEARLY_FLAT);
         set_flag(unit::body_flags, buddy, unit::PLANTED);
-        call_game(c, ROUTINE_SOUND, SOUND, buddy + unit::POSITION, HOW_LOUD);
+        sounds::play(SOUND, buddy + unit::POSITION, HOW_LOUD);
     }
     unit::lean_speed.set(buddy, unit::LEAN_UP, 0);
     if (call_game(c, ROUTINE_CARRIES, buddy)) call_method(c, unit::routines(buddy), PUT_DOWN, buddy);

@@ -3,6 +3,7 @@
 // stood still for so long that it falls asleep.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+#include "battle_sounds.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
@@ -321,7 +322,7 @@ void count_steep_wheels(CPU* c) {
 // in: the vehicle
 void fall_asleep(CPU* c) {
     constexpr u16 STEPS_UNTIL_ASLEEP = 3, AWAKE = 1;
-    constexpr u32 WAKING_SOUND = 18, LOUDNESS = 5000;    // of FLINGS_CRATES
+    constexpr u32 WAKING_SOUND = 18;    // of FLINGS_CRATES
     const u32 the_vehicle = c->r[4];
     if (vehicle::moves(the_vehicle) == vehicle::JUST_WOKEN) {
         vehicle::moves.set(the_vehicle, AWAKE);
@@ -335,7 +336,7 @@ void fall_asleep(CPU* c) {
     }
     const bool was_asleep = !vehicle::moves(the_vehicle);
     if (was_asleep && vehicle::number(the_vehicle) == vehicle::FLINGS_CRATES)
-        call_game(c, ROUTINE_START_SOUND, WAKING_SOUND, the_vehicle + vehicle::POSITION, LOUDNESS);
+        sounds::play_of_vehicle(WAKING_SOUND, the_vehicle + vehicle::POSITION);
     vehicle::moves.set(the_vehicle, AWAKE);
 }
 

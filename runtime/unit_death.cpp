@@ -1,4 +1,5 @@
 // unit_death.cpp - the rewrite's units family: a unit's death, and what falls from its hands.
+#include "battle_sounds.h"
 #include "game_records.h"
 #include "units.h"
 
@@ -13,7 +14,6 @@ const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it dies)
 const u32 ROUTINE_RANDOM = ra(0x80020984u);
 const u32 ROUTINE_TOY_FOR = ra(0x800EA494u);         // (which one, 1) -> the toy
 const u32 ROUTINE_TOY_COMES_OUT = ra(0x800704B4u);   // (toy, for which unit, -> where): the thing it made, 0 when there was no room
-const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
 const u32 ROUTINE_TEAM_BEATEN = ra(0x800EDA7Cu);     // (the number of a team, of the team that beat it)
 const u32 ROUTINE_SET_OFF_DEATH = ra(0x80064678u);   // (a unit): how its end is seen
 const u32 USUAL_TEMPERATURE = ra(0x800B57C8u);       // in degrees
@@ -106,8 +106,7 @@ bool unit_die(CPU* c) {
     unit::speed_y.set(buddy, 0);
     unit::speed_z.set(buddy, 0);
     if (unit::in_hand(buddy)) drop_weapon(c, buddy);
-    c->r[6] = LOUDEST;
-    call_game(c, ROUTINE_SOUND, DEATH_SOUND, unit::x.at(buddy));
+    sounds::play(DEATH_SOUND, unit::x.at(buddy));
     say(c, buddy, DEATH_VOICE);
     count_beaten_team(c, buddy);
     call_game(c, ROUTINE_SET_OFF_DEATH, buddy);

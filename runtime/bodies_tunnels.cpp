@@ -3,6 +3,7 @@
 // walks through, a hole it falls in, lightning that lifts it over, a pad that throws it. The teleport power-up is one more
 // way, with no tunnel. While it is on its way (unit::TELEPORTS) a unit takes no other step, and unit::leaving_steps says
 // how far it has come.
+#include "battle_sounds.h"
 #include "bodies.h"
 #include "puffs.h"
 #include <algorithm>
@@ -22,7 +23,6 @@ constexpr u32 SOUND_OF_DOOR = 30, SOUND_OF_FLIGHT = 31;
 constexpr s32 SKY = 4096;                            // so high over a place
 
 u32 place_of(u32 one) { return one + thing::POSITION; }
-void play_sound(CPU* c, u32 sound, u32 one) { call_game(c, ROUTINE_SOUND, sound, place_of(one), LOUDEST); }
 void put_on_ground(CPU* c, u32 one, s32 lower = 0) { thing::y.set(one, (s16)(ground_height(c, place_of(one)) + lower)); }
 
 u32 other_end_of(u32 end) { return mem_read32(ra(0x800BFEE8u)) + tunnel::other_end(end) * tunnel::SIZE; }
@@ -141,7 +141,7 @@ struct Way { s32 x, z, height, length_squared; };          // from it to the oth
 void throw_off(CPU* c, u32 one, const Way& way, s32 length) {
     constexpr u32 RING_SIZE = 1000, RING = 2;
     call_game(c, ROUTINE_RING_OF_LIGHT, effects::take_small_effect(c), place_of(one), RING_SIZE, RING);
-    play_sound(c, SOUND_OF_FLIGHT, one);
+    sounds::play(SOUND_OF_FLIGHT, place_of(one));
     stand_still(one);
     set_flag(thing::body_flags, one, unit::IN_AIR | unit::JUMPED);
     const Direction there = direction_at(call_game(c, ROUTINE_ANGLE_OF, (u32)way.x, (u32)way.z));
@@ -231,7 +231,7 @@ void step_lifted(CPU* c, u32 one, u32 end, u32 step) {
         }
     }
     if (step != 1) return;
-    play_sound(c, SOUND_OF_FLIGHT, one);
+    sounds::play(SOUND_OF_FLIGHT, place_of(one));
     set_flag(thing::body_flags, one, unit::COMES_DOWN);
     if (!has_lightning) return;
     Place over_it(c);
@@ -245,7 +245,7 @@ void step_struck(CPU* c, u32 one, u32 end, u32 step) {
     switch (step) {
     case STRUCK: case STRUCK_AGAIN: show_bolt_from_sky(c, one); break;
     case VANISHES:
-        play_sound(c, SOUND_OF_DOOR, one);
+        sounds::play(SOUND_OF_DOOR, place_of(one));
         clear_flag(unit::state_flags, one, unit::ALL_SHOWN);
         show_grey_puffs(c, one);
         break;
@@ -306,7 +306,7 @@ void step_through_door(CPU* c, u32 one, u32 end, u32 step) {
     constexpr u32 AT_DOOR = 5, IS_IN = 8, COMES_OUT = 21, IS_OUT = 28;
     const u32 other_end = other_end_of(end);
     const Direction out_here = direction_at(tunnel::mouth(end)), out_there = direction_at(tunnel::mouth(other_end));
-    if (step == 1) play_sound(c, SOUND_OF_DOOR, one);
+    if (step == 1) sounds::play(SOUND_OF_DOOR, place_of(one));
     const Place mouth(c);
     call_game(c, ROUTINE_MOUTH, step < IS_IN ? end : other_end, mouth.address());
     Vector at = vector_at(mouth.address());

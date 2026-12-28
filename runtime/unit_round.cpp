@@ -4,6 +4,7 @@
 //
 // `moves` is what it is asked to do in this step (activity, a bit each): it is gathered on the way and handed to its body
 // at the end.
+#include "battle_sounds.h"
 #include "game_records.h"
 #include "units.h"
 #include <algorithm>
@@ -14,7 +15,6 @@ namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_CARRIES = ra(0x800546F8u);        // (unit) -> 1 if it carries a crate
-const u32 ROUTINE_MOVE_SOUND = ra(0x8003E494u);      // (a sound, a place): it is heard from there now
 const u32 ROUTINE_SET_CAMERA = ra(0x800A0AA0u);      // (a view): its camera's distance, on foot or in a vehicle
 const u32 ROUTINE_DROP_PRIZE = ra(0x80076188u);      // (a unit that is gone): what it leaves behind, if it is one that does
 const u32 ROUTINE_LIFE_STEP = ra(0x8005DA30u), ROUTINE_DIZZY_STEP = ra(0x8005D1ECu), ROUTINE_THROWN_STEP = ra(0x8005E2FCu); // (unit)
@@ -102,7 +102,7 @@ void tell_toy(CPU* c, u32 buddy) {
 }
 
 void take_along_sound_and_camera(CPU* c, u32 buddy) {
-    if (const u32 sound = unit::long_sound(buddy)) call_game(c, ROUTINE_MOVE_SOUND, sound, buddy + unit::POSITION);
+    if (const u32 sound = unit::long_sound(buddy)) sounds::move(sound, buddy + unit::POSITION);
     const u32 its_view = unit::view(buddy);
     if (its_view && camera::mode(view::camera(its_view)) != camera::LOOKS_AT_FACE) call_game(c, ROUTINE_SET_CAMERA, its_view);
 }

@@ -3,6 +3,7 @@
 // Some of the game's shots have something of their own here; they are known by their row in the disc's PROJECTILES.BIN.
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
+#include "battle_sounds.h"
 #include "shots.h"
 #include "region.h"
 #include <algorithm>
@@ -188,11 +189,11 @@ void end_with_all(CPU* c, u32 the_shot, u32 number) {
     show_end(c, the_shot, number);
     const u32 reach = shot_type::reach(shot::type(the_shot));
     if (reach <= SMALLEST_REACH) {
-        play_sound(c, SOUND_OF_HIT, the_shot);
+        play_sound(c, sounds::HIT, the_shot);
     } else {
         if (has_type_flag(the_shot, shot_type::MAKES_CRATER)) make_crater(c, the_shot, reach);
         const bool only_ran_out = range_is_over(the_shot) && has_type_flag(the_shot, shot_type::ENDS_WITH_RANGE);
-        if (!only_ran_out) play_sound(c, SOUND_OF_HIT, the_shot);
+        if (!only_ran_out) play_sound(c, sounds::HIT, the_shot);
         make_explosion(c, the_shot, reach);
     }
     if (shot_type::kind(shot::type(the_shot)) == shot_type::FUSED) clear_flag(shot::state, the_shot, shot::GOING);

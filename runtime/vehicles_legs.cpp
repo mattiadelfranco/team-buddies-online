@@ -1,5 +1,6 @@
 // vehicles_legs.cpp - the rewrite, family OURS_VEHICLES: the moves of the legs of the walker (vehicles_walker.cpp) and of
 // the boss (vehicles_boss.cpp). Both have the same moves, each kept in a place of its own of the vehicle's record.
+#include "battle_sounds.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
@@ -31,11 +32,11 @@ bool Legs::is_at_end(u32 the_vehicle, walker::Part part) const {
     return (s16)frame(the_vehicle, part) == last_frame(moves(the_vehicle, part));
 }
 
-void Legs::sound_of_steps(CPU* c, u32 the_vehicle) const {
-    constexpr u32 FOOTSTEP = 13, LOUDNESS = 4095;
+void Legs::sound_of_steps(u32 the_vehicle) const {
+    constexpr u32 FOOTSTEP = 13;
     const u16 now = frame(the_vehicle, walker::LEGS);
     for (const u16 foot_comes_down : {18, 28, 38, 48})
-        if (now == foot_comes_down) call_game(c, ROUTINE_START_SOUND, FOOTSTEP, the_vehicle + vehicle::POSITION, LOUDNESS);
+        if (now == foot_comes_down) sounds::play_of_vehicle(FOOTSTEP, the_vehicle + vehicle::POSITION);
 }
 
 void Legs::walk(u32 the_vehicle) const {

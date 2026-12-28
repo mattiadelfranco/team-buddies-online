@@ -203,7 +203,7 @@ void list_shots(CPU* c) {
     mem_write32(SHOT_TYPES_AT, make_room(c, needed, shot_type::SIZE, [](u32 number) { return SHOT_TABLE + 4 * number; }));
     mem_write32(SHOT_TYPE_COUNT, needed.count());
     mem_write32(SHOT_ROWS, count);
-    for (const u32 number : needed) fill_shot(c, number, rows + number * shot_row::SIZE, kinds + 4 * number);
+    for (const u32 number : needed) fill_shot(number, rows + number * shot_row::SIZE, kinds + 4 * number);
     give_weapons_their_shots();
     make_debris();
 }

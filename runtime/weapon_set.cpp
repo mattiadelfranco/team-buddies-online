@@ -23,7 +23,7 @@
 namespace {
 
 const int WEAPONS = 89, SHOTS = 82, WEAPON_WORDS = 25, SHOT_WORDS = 27, CLASS = SHOT_WORDS;   // CLASS: the shot's class word
-// not numbers of the record: the weapon whose sounds this one has (weapon_set_sound), and two things the game decides by
+// not numbers of the record: the weapon whose sounds this one has (weapon_set_sounds_of), and two things the game decides by
 // the weapon's number when it makes it for a battle (weapon_set_weapon_end)
 const int SOUND = -2, LASTING = -3, UPGRADED = -4, THROWN = -5;   // THROWN: weapon_set_thrown
 // and of a shot: the shots whose effects it has, which the game picks by the shot's number (weapon_set_effect)
@@ -969,7 +969,7 @@ u32 weapon_set_launch_effect_of(u32 number) {
 void weapon_set_end_effect(CPU* c) { effect_of(c->r[3], END); }
 
 // The weapon whose sounds a weapon has: another one's when the set says so
-static u32 sounds_of(u32 weapon) {
+u32 weapon_set_sounds_of(u32 weapon) {
     if (const std::vector<Change>* changes = changes_of(false, (int)weapon))
     {
         for (const Change& ch : *changes) if (ch.word == SOUND) return (u32)ch.value;
@@ -978,13 +978,9 @@ static u32 sounds_of(u32 weapon) {
     return weapon;
 }
 
-// SYS 8004033C (a3 the weapon): every sound of a weapon, the shot's, the one that lasts while it fires, the hit's, is
-// chosen there by the weapon's number alone.
-void weapon_set_sound(CPU* c) { c->r[7] = sounds_of(c->r[7] & 0xFFFFu); }
-
 // SYS 8003F8A0: a battle loads the sounds of its weapons only. v1 is where the game reads which sounds weapon a1
 // needs, in the table at a3 of a byte a weapon: those of the weapon it sounds like.
-void weapon_set_sound_load(CPU* c) { c->r[3] = c->r[7] + sounds_of(c->r[5]); }
+void weapon_set_sound_load(CPU* c) { c->r[3] = c->r[7] + weapon_set_sounds_of(c->r[5]); }
 
 // The weapon a mesh that is drawn belongs to, -1 none. The game keeps what it loaded of each folder of its files in one
 // piece, a model's meshes after the folder's record: the table at ENG 800C05D8 has the records, the one at 800C0A60 + 16

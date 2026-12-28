@@ -5,6 +5,7 @@
 // begins to run when the countdown is over.
 //
 // Each routine here stands for one of the game's (recomp/weapons.inc) and leaves the same memory.
+#include "battle_sounds.h"
 #include "weapons.h"
 
 namespace weapons {
@@ -14,7 +15,6 @@ namespace {
 
 // ---- the game's routines used here, with what they take
 const u32 ROUTINE_GIVE_AMMO = ra(0x80077BD4u);    // (a unit or a vehicle, how much)
-const u32 ROUTINE_MOVE_SOUND = ra(0x8003E494u);   // (a sound, a place): it is heard from there now
 const u32 ROUTINE_ENTER_SECTOR = ra(0x80075994u); // (a thing, 0): it is in the list of the sector it is over now
 const u32 ROUTINE_STEP = ra(0x80105518u);         // (a weapon): `step` below. 0: it is to end
 const u32 ROUTINE_FIRE = ra(0x80104C8Cu);         // (a weapon): weapons_fire.cpp. 1: it has shot
@@ -26,8 +26,8 @@ void count_down(const Field<u16>& steps, u32 the_weapon) {
     if (steps(the_weapon)) steps.set(the_weapon, (u16)(steps(the_weapon) - 1));
 }
 
-void move_sound(CPU* c, u32 the_weapon) {
-    call_game(c, ROUTINE_MOVE_SOUND, weapon::long_sound(the_weapon), weapon::owner(the_weapon) + unit::POSITION);
+void move_sound(u32 the_weapon) {
+    sounds::move(weapon::long_sound(the_weapon), weapon::owner(the_weapon) + unit::POSITION);
 }
 
 // The Armageddon barrel is not fired. Once it is set off it hums for its countdown, and then shoots by itself.
@@ -36,7 +36,7 @@ void step_of_armageddon(CPU* c, u32 the_weapon) {
     set_flag(weapon::flags, the_weapon, weapon::SHOWN);
     if (weapon::pause(the_weapon)) return;
     if (weapon::fires(the_weapon)) {
-        weapon::long_sound.set(the_weapon, play_sound(c, SOUND_OF_SHOT, the_weapon));
+        weapon::long_sound.set(the_weapon, play_sound(c, sounds::SHOT, the_weapon));
         weapon::fires.set(the_weapon, 0);
         weapon::pause.set(the_weapon, 0);
         weapon::countdown.set(the_weapon, (u16)(weapon_type::between_bursts(type) + weapon_type::between_shots(type)));
@@ -48,11 +48,11 @@ void step_of_armageddon(CPU* c, u32 the_weapon) {
             call_game(c, ROUTINE_FIRE, the_weapon);
         }
     }
-    if (weapon::long_sound(the_weapon)) move_sound(c, the_weapon);
+    if (weapon::long_sound(the_weapon)) move_sound(the_weapon);
 }
 
 // Its long sound follows its owner, and fades once there is no ammunition or it has to wait
-void step_of_sound(CPU* c, u32 the_weapon) {
+void step_of_sound(u32 the_weapon) {
     constexpr s32 SOFTER_IN_A_STEP = 150;
     const u32 sound = weapon::long_sound(the_weapon), owner = weapon::owner(the_weapon);
     if (!sound) return;
@@ -61,13 +61,13 @@ void step_of_sound(CPU* c, u32 the_weapon) {
         if (loudness > 0) {
             played_sound::loudness.set(sound, loudness);
         } else {
-            stop_sound(c, the_weapon);
+            stop_sound(the_weapon);
             weapon::sound_ends.set(the_weapon, 0);
             weapon::long_sound.set(the_weapon, 0);
             return;
         }
     }
-    move_sound(c, the_weapon);
+    move_sound(the_weapon);
     if (!owner || !unit::ammo(owner) || weapon::pause(the_weapon)) weapon::sound_ends.set(the_weapon, 1);
 }
 
@@ -77,7 +77,7 @@ void step_of_waits(CPU* c, u32 the_weapon) {
         return;
     }
     count_down(weapon::countdown, the_weapon);
-    if (weapon::pause(the_weapon) && !weapon::countdown(the_weapon)) play_sound(c, SOUND_OF_LOADING, the_weapon);
+    if (weapon::pause(the_weapon) && !weapon::countdown(the_weapon)) play_sound(c, sounds::LOADING, the_weapon);
 }
 
 bool waits_for_move(u32 the_weapon) { return weapon_type::flags(weapon::type(the_weapon)) & weapon_type::WAITS_FOR_MOVE; }
@@ -138,7 +138,7 @@ u32 step(CPU* c) {
         step_of_armageddon(c, the_weapon);
         return 1;
     }
-    step_of_sound(c, the_weapon);
+    step_of_sound(the_weapon);
     step_of_waits(c, the_weapon);
 
     bool may_leave = true;

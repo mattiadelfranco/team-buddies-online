@@ -1,5 +1,6 @@
 // scenery_break.cpp - the rewrite, family OURS_SCENERY: the life of a thing of the scenery is over. It bursts, a base takes its
 // team's pad and sign along, what it hides and holds comes out, and a wreck of it stays, or nothing.
+#include "battle_sounds.h"
 #include "scenery.h"
 
 namespace scenery_ours {
@@ -21,14 +22,14 @@ const u32 CRATE_LIST = ra(0x8011603Cu);          // the list (game_list) of the 
 constexpr shots::Method LEAVE_BATTLE = (shots::Method)6;   // places in the table of a thing's routines:
 constexpr shots::Method THROW = (shots::Method)12;         // a crate's: (an angle, how fast, how fast upwards)
 constexpr u32 OUT_OF_ALL = 1;
-constexpr u32 BASE_BREAKS = 20, LOUDEST = 4095;  // a sound
+constexpr u32 BASE_BREAKS = 20;             // a sound
 
 const u32 TEXTS_AT = ra(0x80046B14u);            // -> the level's texts, the address of each
 const u32 HINT = ra(0x800C0498u), HINT_SINCE = ra(0x800C045Cu);   // the text at the foot of the screen, and the step it came in
 const u32 MESSAGE = ra(0x800C049Cu);             // the text in the middle of it
 void show_message(u32 which) { mem_write32(MESSAGE, mem_read32(mem_read32(TEXTS_AT) + 4 * which)); }
 
-void play(CPU* c, u32 sound, u32 one) { shots::call_game(c, ROUTINE_SOUND, sound, one + thing::POSITION, LOUDEST); }
+void play(u32 sound, u32 one) { sounds::play(sound, one + thing::POSITION); }
 
 // ---------------------------------------------------------------- what is seen of it
 u32 colour_of(u16 in_palette) {                  // 5 bits of each there, red lowest; 8 of each here
@@ -133,7 +134,7 @@ void make_crater(CPU* c, u32 one, u32 width, u32 depth, u32 harm) {
 }
 
 void break_base_of(CPU* c, u32 one, u32 its_team) {
-    play(c, BASE_BREAKS, one);
+    play(BASE_BREAKS, one);
     if (setup::players(MATCH_SETUP) == 1 && !setup::tutorial(MATCH_SETUP) && !has(one, scenery::CHARGER)) tell_lone_player(its_team);
     make_crater(c, one, 1000, 3000, 0);
     make_crater(c, one, 500, 0, 400);
@@ -211,7 +212,7 @@ void break_down(CPU* c, u32 one) {
     const u32 its_team = has(one, scenery::BASE) ? team_of_base(one) : 0;
     if (its_team) break_base_of(c, one, its_team);
     else make_crater(c, one, scenery_type::blast(scenery::type(one)), 2500, 0);
-    if (has(one, scenery::GENERATOR)) play(c, BASE_BREAKS, one);
+    if (has(one, scenery::GENERATOR)) play(BASE_BREAKS, one);
     if (has(one, scenery::CHARGER)) charger_is_gone(c, one);
 
     shots::call_game(c, ROUTINE_DROP_PRIZE, one);

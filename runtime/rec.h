@@ -102,7 +102,7 @@ enum : u32 {
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
     OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18,
     OURS_BODIES = 1 << 19, OURS_MODELS = 1 << 20,
-    OURS_SPECIES = 1 << 21
+    OURS_SPECIES = 1 << 21, OURS_SOUNDS = 1 << 22
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -111,7 +111,7 @@ enum : u32 {
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS | OURS_SPECIES | OURS_GROUND | OURS_START;
+    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS | OURS_SPECIES | OURS_GROUND | OURS_START | OURS_SOUNDS;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
@@ -1900,14 +1900,23 @@ REC_API extern s32 g_battle_more;
 const u32 PLAYED_SOUNDS = PORT_RAM + 0x7F100;        // the list of them (game_records.h, played_sound): 24 of 24 bytes
 REC_API void sounds_clear(CPU* c);                   // the game's routines; what each is for is in sound_steps.cpp
 REC_API void sounds_prepare(CPU* c);
-REC_API void sound_start(CPU* c);
-REC_API void sound_move(CPU* c);
-REC_API void sound_stop(CPU* c);
 REC_API void sounds_step(CPU* c);
 REC_API void sounds_mute(CPU* c);
 REC_API void sounds_unmute(CPU* c);
 void sounds_count();                                 // the two halves of the step: what the rules see of it ...
 void sounds_play(CPU* c);                            // ... and what the sound chip and the CD are told
+// OURS_SOUNDS: which sound is meant by what is asked for (battle_sounds.h). The port's own code calls it as C++; these are for
+// the game's own routines that still ask
+REC_API void sound_start(CPU* c);
+REC_API void sound_move(CPU* c);
+REC_API void sound_stop(CPU* c);
+REC_API u32 sound_of_battle(CPU* c);
+REC_API u32 sound_of_vehicle(CPU* c);
+REC_API u32 sound_of_weapon(CPU* c);
+REC_API u32 sound_of_voice(CPU* c);
+REC_API u32 sound_of_menu(CPU* c);
+REC_API u32 sound_people(CPU* c);
+REC_API u32 sound_voice_of_shot(CPU* c);
 // What is to be heard after the end of the battle (game_records.h, end_music; end_music.cpp): 8 bytes
 const u32 END_MUSIC = PORT_RAM + 0x7F340;
 // the lists that then, or on a custom level, have more places (battle_lists.cpp). Figures: every unit there can be (48, 24 and 32) and more
@@ -2198,7 +2207,6 @@ u32 weapon_set_launch_effect_of(u32 number);    // for show_launch (effects_show
 REC_API void weapon_set_end_effect(CPU* c);     // GAME 8010C83C
 REC_API void weapon_set_toys(CPU* c);        // ENG 80073FE4
 REC_API void weapon_set_names_end(CPU* c);   // the end of ENG 800742E8
-REC_API void weapon_set_sound(CPU* c);    // SYS 8004033C
 REC_API void weapon_set_sound_load(CPU* c);   // SYS 8003F8A0
 // the animations of a Buddy pack that count in the rules (buddy_rules.cpp): their frames, then copies of the records of the moves
 const u32 BUDDY_RULES_STATE = PORT_RAM + 0xDA000, BUDDY_RULES_STATE_BYTES = 0x10000;

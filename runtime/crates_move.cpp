@@ -7,6 +7,7 @@
 //
 // The port's changes to the game's own routines that are part of these: maps larger than the game's (map_size.inc), and
 // on a custom level's pads of 3 x 3 squares, piles three squares wide, which a crate can come down on (big_pad.cpp).
+#include "battle_sounds.h"
 #include "crates.h"
 #include "physics.h"
 #include "psx.h"
@@ -48,18 +49,16 @@ const u32 EFFECT_LOOSE_CRATE_OPENS = 13;
 const u32 EXE_INVERSE_ROOT = ra(0x80022BACu);     // (number, where to write a factor, and a shift): 4096 / its square root
 const u32 EXE_ROOT = ra(0x80023180u);             // (number): its square root
 const u32 GAME_PLACE_AMONG_CRATES = ra(0x800F57C4u);   // (vehicle, crate): which of the crates it has taken along, -1 none
-const u32 SYS_SOUND = ra(0x800402E0u);            // (sound, place, loudness)
 const u32 SOUND_BOUNCES = 4;
 const u32 SOUND_LANDS = 5;
 const u32 SOUND_BLACK_LANDS = 29;
-const u32 FULL_LOUDNESS = 4095;
 
 struct Vector {
     s16 x, y, z;
 };
 Vector read_vector(u32 at) { return {position::x(at), position::y(at), position::z(at)}; }
 
-void sound_at(CPU* c, u32 sound, u32 crate) { call_game(c, SYS_SOUND, sound, crate + crate::POSITION, FULL_LOUDNESS); }
+void sound_at(u32 sound, u32 crate) { sounds::play(sound, crate + crate::POSITION); }
 
 u32 kind_of(CPU* c, u32 thing) { return call_method(c, thing, METHOD_KIND); }
 
@@ -286,7 +285,7 @@ void fly_up_from(u32 crate, u32 other) {
 
 void bounce_off_crate(CPU* c, u32 crate, u32 other) {
     crate::speed_y.set(crate, BOUNCE_SPEED);
-    sound_at(c, SOUND_BOUNCES, crate);
+    sound_at(SOUND_BOUNCES, crate);
     if (!crate::push(crate)) {
         crate::push.set(crate, BOUNCE_PUSH);
         thing::heading.set(crate, (u16)(random_number(c) % FULL_TURN));
@@ -342,7 +341,7 @@ void bounce_off(CPU* c, u32 crate, u32 other, u32 kind) {
     turn_back_up(c, crate, other, kind);
     crate::push.set(crate, BOUNCE_PUSH);
     set_state(crate, crate::LOOSE, 0);
-    sound_at(c, SOUND_BOUNCES, crate);
+    sound_at(SOUND_BOUNCES, crate);
     fly_up_from(crate, other);
     set_flags(crate, crate::TUMBLES, 0);
 }
@@ -430,7 +429,7 @@ void come_to_rest(CPU* c, u32 crate, bool slid) {
     set_flags(crate, 0, crate::REFUSED | crate::TUMBLES | crate::PARACHUTE);
     u32 layer = 0;
     put_on_pad(c, crate, layer);
-    sound_at(c, crate::flags(crate) & crate::BLACK ? SOUND_BLACK_LANDS : SOUND_LANDS, crate);
+    sound_at(crate::flags(crate) & crate::BLACK ? SOUND_BLACK_LANDS : SOUND_LANDS, crate);
     if (!(crate::flags(crate) & (crate::REFUSED | crate::MEETS_ONLY_CRATES))) settle(c, crate);
     shape_at_rest(c, crate);
 }

@@ -7,6 +7,7 @@
 // only where there is none left can it be ended. Whatever happens to it, the first of its crew says something about that.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+#include "battle_sounds.h"
 #include "vehicles.h"
 #include <algorithm>
 #include <cstdlib>
@@ -365,7 +366,7 @@ void end_boss(CPU* c) {
     const u32 the_boss = c->r[4];
     vehicle::routines.set(the_boss, BOSS_ROUTINES);
     if (const u32 teller = call_game(c, ROUTINE_WHO_TELLS, the_boss))
-        if (unit::said(teller)) call_game(c, ROUTINE_STOP_SOUND, unit::said(teller));
+        if (unit::said(teller)) sounds::stop(unit::said(teller));
     tell(c, the_boss, IT_IS_GONE);
     if (const u32 caught = boss::caught(the_boss)) {
         call_game(c, ROUTINE_ROLL_OVER, the_boss, caught);
@@ -579,7 +580,7 @@ void begin_move_of_boss(CPU* c) {
 // GAME 801018E8 (PLACE_PARTS): what its legs do, by themselves or as its driver wants. in: the vehicle
 void move_legs_of_boss(CPU* c) {
     const u32 the_boss = c->r[4];
-    LEGS_OF_BOSS.sound_of_steps(c, the_boss);
+    LEGS_OF_BOSS.sound_of_steps(the_boss);
     if (vehicle::driver(the_boss) && !throws(the_boss)) {
         begin_to_throw(the_boss);
         LEGS_OF_BOSS.move_as_driven(the_boss);

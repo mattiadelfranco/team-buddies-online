@@ -1,5 +1,6 @@
 // scenery_hit.cpp - the rewrite, family OURS_SCENERY: something hits a thing of the scenery: a shot, a vehicle that rams it, the
 // ball of a Bomb Ball battle.
+#include "battle_sounds.h"
 #include "scenery.h"
 
 namespace scenery_ours {
@@ -46,14 +47,15 @@ bool is_hurt_by(u32 one, s32 shot_temperature) {
 
 // Another team, one that a player steers someone of, is told by a siren that its base is attacked
 void start_siren(CPU* c, u32 the_base, u32 owner) {
-    constexpr u32 SIREN = 0, QUIETLY = 20;
+    constexpr u32 SIREN = 0;
+    constexpr s32 QUIETLY = 20;
     const u32 sort = shots::call_method(c, thing::routines(owner), SORT, owner);
     const u32 attacker = sort == thing::UNIT ? unit::team(owner) : sort == thing::VEHICLE ? team_of_gunner(owner) : 0;
     const u32 its_team = team_of_base(the_base);
     if (!attacker || !its_team || attacker == its_team || !team::steered(its_team)) return;
     const u32 number = team::number(its_team);
     if (mem_read16(siren_steps_at(number))) return;
-    mem_write32(siren_sound_at(number), shots::call_game(c, ROUTINE_SOUND, SIREN, the_base + thing::POSITION, QUIETLY));
+    mem_write32(siren_sound_at(number), sounds::play(SIREN, the_base + thing::POSITION, QUIETLY));
     mem_write16(siren_steps_at(number), 1);
 }
 

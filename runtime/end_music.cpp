@@ -1,6 +1,7 @@
 // end_music.cpp - the music after the end of a battle (end_music.h): a jingle, then the winner's kind of Buddy sings one of
 // its four songs, then nothing.
 #include "end_music.h"
+#include "battle_sounds.h"
 #include "match_turn.h"
 #include "psx.h"
 #include "region.h"
@@ -48,28 +49,26 @@ u32 first_song_of_player() {
     return first_song_of_type(unit_type::number(unit::type(MEMBERS.row(its_team, place))));
 }
 
-// (a colour) -> the people that has it, 0 to 7, in the order of their voices and songs
-const u32 ROUTINE_PEOPLE_OF_COLOUR = ra(0x8003EBF0u);
 
-u32 first_song_of_team(CPU* c, u32 number) {
-    return call_game(c, ROUTINE_PEOPLE_OF_COLOUR, colour_of_team(number)) * SONGS_OF_A_KIND;
+u32 first_song_of_team(u32 number) {
+    return sounds::people_of_colour(colour_of_team(number)) * SONGS_OF_A_KIND;
 }
 
 struct Song { SongFileNumber file; u32 number; };
 
 // The first of the winner's four songs
-Song first_song(CPU* c) {
+Song first_song() {
     if (!setup::versus(MATCH_SETUP)) return {is_shown_as_winner(0) ? PLAYER_WON : PLAYER_LOST, first_song_of_player()};
     const u32 TEAMS_THAT_SCORE = ra(0x800BE814u);
     for (u32 number = 0; number < mem_read32(TEAMS_THAT_SCORE); number++)
-        if (is_shown_as_winner(number)) return {TEAM_WON, first_song_of_team(c, number)};
+        if (is_shown_as_winner(number)) return {TEAM_WON, first_song_of_team(number)};
     return {TEAM_WON, NO_SONG};
 }
 
 // One of the four at random. NO_SONG: nobody has won, or who has won does not sing
 Song choose_song(CPU* c) {
     constexpr u32 NOT_A_SONG = 31, QUARTER = 64;
-    Song song = first_song(c);
+    Song song = first_song();
     if (song.number == NO_SONG) return song;
     song.number += (random_number(c) & 0xFF) / QUARTER;
     if (song.number == NOT_A_SONG) song.number--;

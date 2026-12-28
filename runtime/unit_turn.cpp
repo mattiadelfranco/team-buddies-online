@@ -1,6 +1,7 @@
 // unit_turn.cpp - the rewrite's units family: a unit's turn, all that comes to it in one step of the rules. Around what it
 // does itself (unit_round.cpp) stand what it bumps into (unit_bump.cpp), what it picks up (unit_pick_up.cpp), its
 // power-up, and its ways into the battle and out of it.
+#include "battle_sounds.h"
 #include "game_records.h"
 #include "units.h"
 
@@ -9,7 +10,6 @@ namespace {
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_COUNT_FOR_TEAM = ra(0x8007AA5Cu);  // (a team, what, how many): for the numbers at the battle's end
 const u32 ROUTINE_RANDOM = ra(0x80020984u);          // ()
-const u32 ROUTINE_MOVE_SOUND = ra(0x8003E494u);      // (a sound, a place): it is heard from there now
 const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it does so itself)
 const u32 ROUTINE_ROB = ra(0x80065088u);             // (a unit): unit::robbed_by gets its weapon, if it is near and looks at it
 const u32 ROUTINE_NEAREST_VEHICLE = ra(0x800F27D0u); // (-> a place, 0) -> the nearest vehicle
@@ -65,9 +65,9 @@ void chatter(CPU* c, u32 buddy) {
 }
 
 // The sound of its shield goes where it goes
-void carry_shield_sound(CPU* c, u32 buddy) {
+void carry_shield_sound(u32 buddy) {
     if (!unit::shield_sound(buddy)) return;
-    call_game(c, ROUTINE_MOVE_SOUND, unit::shield_sound(buddy), unit::x.at(buddy));
+    sounds::move(unit::shield_sound(buddy), unit::x.at(buddy));
     played_sound::loudness.set(unit::shield_sound(buddy), (s16)((s16)mem_read16(LOUDNESS_OF_EFFECTS) / 2));
 }
 
@@ -205,7 +205,7 @@ void go_out_of_sight(u32 buddy) {
 void take_turn(CPU* c, u32 buddy) {
     count_time(c, buddy);
     chatter(c, buddy);
-    carry_shield_sound(c, buddy);
+    carry_shield_sound(buddy);
     grow_older(buddy);
     throw_weapon_away(c, buddy);
     if (unit::robbed_by(buddy)) call_game(c, ROUTINE_ROB, buddy);
