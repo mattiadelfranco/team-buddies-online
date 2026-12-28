@@ -11,6 +11,7 @@
 #include "game_records.h"
 #include "psx.h"
 #include "region.h"
+#include "stack_room.h"
 
 namespace crates {
 constexpr int SQUARE = 256;        // a crate's side, and a pad's square, in the world's units
@@ -63,19 +64,7 @@ enum Method : u32 {
 };
 u32 call_method(CPU* c, u32 thing, Method method, u32 first = 0, u32 second = 0, u32 third = 0);
 
-// Room on the game's stack for what its routines read there, given back when this goes out of scope: their arguments
-// from the fifth on, 16 bytes up, and vectors after those.
-class StackRoom {
-public:
-    StackRoom(CPU* c, u32 bytes) : cpu(c), stack_before(c->r[29]) { c->r[29] -= bytes; }
-    ~StackRoom() { cpu->r[29] = stack_before; }
-    StackRoom(const StackRoom&) = delete;
-    StackRoom& operator=(const StackRoom&) = delete;
-    u32 at(u32 offset) const { return cpu->r[29] + offset; }
-private:
-    CPU* cpu;
-    u32 stack_before;
-};
+using ::StackRoom;
 
 // The game's random numbers, 0 to 32767.
 u32 random_number(CPU* c);

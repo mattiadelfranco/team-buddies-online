@@ -95,7 +95,7 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
-    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11
+    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
@@ -516,6 +516,40 @@ REC_API u32 ai_nearest_treasured(CPU* c);
 REC_API u32 ai_empty_square(CPU* c);
 REC_API void ai_choose_square(CPU* c);
 REC_API void ai_build_next_item(CPU* c);
+REC_API u32 ai_find_friend_act(CPU* c);
+REC_API u32 ai_find_friend_is_possible(CPU* c);
+REC_API u32 ai_find_enemy_act(CPU* c);
+REC_API u32 ai_find_enemy_is_possible(CPU* c);
+REC_API u32 ai_find_item_is_possible(CPU* c);
+REC_API u32 ai_find_item_act(CPU* c);
+REC_API u32 ai_find_thing_is_possible(CPU* c);
+REC_API u32 ai_find_thing_act(CPU* c);
+REC_API u32 ai_enemy_as_friend_act(CPU* c);
+REC_API u32 ai_enemy_as_friend_is_possible(CPU* c);
+REC_API u32 ai_enemy_as_item_act(CPU* c);
+REC_API u32 ai_enemy_as_item_is_possible(CPU* c);
+REC_API u32 ai_enemy_as_crate_act(CPU* c);
+REC_API u32 ai_enemy_as_crate_is_possible(CPU* c);
+REC_API u32 ai_enemy_as_vehicle_act(CPU* c);
+REC_API u32 ai_enemy_as_vehicle_is_possible(CPU* c);
+REC_API u32 ai_find_what_it_looks_at_act(CPU* c);
+REC_API u32 ai_find_vehicle_is_possible(CPU* c);
+REC_API u32 ai_find_vehicle_act(CPU* c);
+REC_API u32 ai_place_is_possible(CPU* c);
+REC_API u32 ai_place_act(CPU* c);
+REC_API void ai_play_begin(CPU* c);
+REC_API u32 ai_play_act(CPU* c);
+REC_API u32 ai_play_is_possible(CPU* c);
+REC_API u32 ai_play_is_done(CPU* c);
+REC_API u32 ai_gait_act(CPU* c);
+REC_API u32 ai_flags_act(CPU* c);
+REC_API u32 ai_flags_is_possible(CPU* c);
+REC_API u32 ai_mark_act(CPU* c);
+REC_API void ai_plane_begin(CPU* c);
+REC_API u32 ai_plane_begin_to_act(CPU* c);
+REC_API u32 ai_plane_act(CPU* c);
+REC_API u32 ai_plane_is_possible(CPU* c);
+REC_API u32 ai_plane_is_done(CPU* c);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // (recomp/weapons.inc, runtime/weapons_*.cpp)
@@ -753,6 +787,47 @@ REC_API void step_motors(CPU* c);
 REC_API u32 keep_to_lesson(CPU* c);
 }
 
+// OURS_LISTS: the lists the things of a battle are kept in, who watches whom, what all things have, and the toys
+// its routines (recomp/lists.inc, runtime/lists_*.cpp):
+namespace lists {
+REC_API void forget_rows(CPU* c);
+REC_API void store_begin(CPU* c);
+REC_API void store_trim(CPU* c);
+REC_API void lay_out(CPU* c);
+REC_API u32 take_place(CPU* c);
+REC_API void give_back_place(CPU* c);
+REC_API void chain_begin(CPU* c);
+REC_API void chain_put_first(CPU* c);
+REC_API void chain_take_out(CPU* c);
+REC_API u32 watcher_begin(CPU* c);
+REC_API void watcher_end(CPU* c);
+REC_API void watcher_join_anew(CPU* c);
+REC_API void watch(CPU* c);
+REC_API void unwatch(CPU* c);
+REC_API u32 watcher_has_number(CPU* c);
+REC_API u32 watch_make_ready(CPU* c);
+REC_API void watcher_join(CPU* c);
+REC_API void watcher_leave(CPU* c);
+REC_API void watcher_give_back_number(CPU* c);
+REC_API void unwatch_all(CPU* c);
+REC_API void unwatched_by_all(CPU* c);
+REC_API void tell_watchers(CPU* c);
+REC_API void watch_in_chains(CPU* c);
+REC_API void unwatch_wholly(CPU* c);
+REC_API void chain_drop_one(CPU* c);
+REC_API void chain_drop(CPU* c);
+REC_API void watch_begin_program(CPU* c);
+REC_API void set_touched(CPU* c);
+REC_API u32 thing_begin(CPU* c);
+REC_API void thing_end(CPU* c);
+REC_API void thing_leaves(CPU* c);
+REC_API void toys_choose_icons(CPU* c);
+REC_API void toys_share_icons(CPU* c);
+REC_API void toys_read_names(CPU* c);
+REC_API void toy_tell_name(CPU* c);
+REC_API u32 toy_find(CPU* c);
+}
+
 // OURS_RULES: the step of a battle's rules and who has won
 // its routines (mode_rules.cpp, recomp/mode_rules.inc):
 REC_API void mode_condition(CPU* c);
@@ -772,6 +847,91 @@ REC_API void mode_turn_objects(CPU* c);
 REC_API void mode_endings(CPU* c);
 REC_API void mode_ending(CPU* c);
 REC_API void match_turn(CPU* c);                     // match_turn.cpp: what the rules run in
+REC_API void level_outlines_read(CPU* c);            // level_ways.cpp, and those up to level_tunnel_middle
+REC_API void level_rounds_read(CPU* c);
+REC_API void level_lands_read(CPU* c);
+REC_API u32 level_round_numbered(CPU* c);
+REC_API u32 level_round_nearest(CPU* c);
+REC_API u32 level_land_crossed(CPU* c);
+REC_API void level_tunnels_read(CPU* c);
+REC_API u32 level_tunnel_at(CPU* c);
+REC_API u32 level_tunnel_between(CPU* c);
+REC_API void level_tunnel_mouth(CPU* c);
+REC_API void level_tunnel_middle(CPU* c);
+REC_API void level_common_read(CPU* c);              // level_start.cpp, and the next three
+REC_API void level_minds_read(CPU* c);
+REC_API void level_powerups_read(CPU* c);
+REC_API void level_worn_models_read(CPU* c);
+REC_API void timed_powerups_begin(CPU* c);           // timed_powerups.cpp
+REC_API void timed_powerups_read(CPU* c);
+REC_API void timed_powerups_step(CPU* c);
+REC_API void special_crate_record(CPU* c);           // special_crates.cpp, and the rest of these
+REC_API void special_crates_begin(CPU* c);
+REC_API void special_crates_wait(CPU* c);
+REC_API void special_crate_first(CPU* c);
+REC_API void special_crate_time(CPU* c);
+REC_API void special_crate_team(CPU* c);
+REC_API void special_crate_take(CPU* c);
+REC_API void special_crate_free(CPU* c);
+REC_API void special_crate_begin(CPU* c);
+REC_API void special_crate_end(CPU* c);
+REC_API void special_crate_put(CPU* c);
+REC_API void special_crate_throw(CPU* c);
+REC_API void special_crate_set_holder(CPU* c);
+REC_API void special_crate_step(CPU* c);
+REC_API void special_crate_tell_minds(CPU* c);
+REC_API void mode_conditions_memory(CPU* c);  // mode_lists.cpp, and the rest of these
+REC_API void mode_conditions_list(CPU* c);
+REC_API void mode_condition_take(CPU* c);
+REC_API void mode_clocks_in_steps(CPU* c);
+REC_API void mode_sensors_memory(CPU* c);
+REC_API void mode_sensors_list(CPU* c);
+REC_API void mode_sensor_take(CPU* c);
+REC_API void mode_sensor_first(CPU* c);
+REC_API void mode_sensor_next_of(CPU* c);
+REC_API void mode_sensor_first_of(CPU* c);
+REC_API void mode_rule_record(CPU* c);
+REC_API void mode_rules_memory(CPU* c);
+REC_API void mode_rules_list(CPU* c);
+REC_API void mode_rule_take(CPU* c);
+REC_API void mode_rule_free(CPU* c);
+REC_API void mode_rule_end(CPU* c);
+REC_API void mode_rule_first(CPU* c);
+REC_API void mode_rule_next(CPU* c);
+REC_API void mode_ending_clear(CPU* c);
+REC_API void mode_endings_memory(CPU* c);
+REC_API void mode_endings_list(CPU* c);
+REC_API void mode_ending_take(CPU* c);
+REC_API void mode_ending_free(CPU* c);
+REC_API void mode_ending_end(CPU* c);
+REC_API void mode_vehicles_list(CPU* c);
+REC_API void mode_vehicles_memory(CPU* c);
+REC_API void mode_sensor_read(CPU* c);        // mode_script.cpp, and the rest of these
+REC_API void mode_sensor_read_lists(CPU* c);
+REC_API void mode_zone_sensor_read(CPU* c);
+REC_API void mode_zone_sensor_read_lists(CPU* c);
+REC_API void mode_counter_new(CPU* c);
+REC_API void mode_clock_new(CPU* c);
+REC_API void mode_rule_read(CPU* c);
+REC_API void mode_rule_read_lists(CPU* c);
+REC_API void mode_ending_read(CPU* c);
+REC_API void mode_ending_no_units(CPU* c);
+REC_API void mode_ending_time(CPU* c);
+REC_API void mode_limit_reached(CPU* c);
+REC_API void mode_ending_spent(CPU* c);
+REC_API void mode_nearest_crate_zone(CPU* c);  // mode_deeds.cpp, and the rest of these
+REC_API void mode_switch_crate_zones(CPU* c);
+REC_API void mode_rule_forget(CPU* c);
+REC_API void mode_send_units(CPU* c);
+REC_API void mode_bring_vehicles(CPU* c);
+REC_API void mode_take_unit_away(CPU* c);
+REC_API void mode_drop_black_crates(CPU* c);
+REC_API void mode_paint_for_nobody(CPU* c);
+REC_API void mode_show_owner(CPU* c);
+REC_API void mode_hand_zones_over(CPU* c);
+REC_API void mode_give_first_zones(CPU* c);
+REC_API void mode_nearest_zone_of(CPU* c);
+REC_API void mode_count_not_of(CPU* c);
 
 // Lists of a match's rules that the game has room for four in (recomp/mode_limits.inc). The first four stay where they were,
 // so that a match which needs no more is the same as ever; the others have their place here. offset: in bytes from the list

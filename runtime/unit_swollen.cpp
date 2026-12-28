@@ -1,5 +1,6 @@
 // unit_swollen.cpp - the rewrite's units family: a unit that was pumped up, while the air goes out of it again.
 #include "game_records.h"
+#include "stack_room.h"
 #include "units.h"
 #include <algorithm>
 
@@ -29,13 +30,12 @@ void swell_pillar(u32 body, u32 type, u32 swollen) {
 }
 
 void swell_box(CPU* c, u32 body, u32 type, u32 swollen) {
-    c->r[29] -= position::SIZE;
-    const u32 sides = c->r[29];
+    const StackRoom room(c, position::SIZE);
+    const u32 sides = room.address();
     position::x.set(sides, (s16)larger(unit_type::body_size(type, 0), swollen));
     position::y.set(sides, (s16)larger(unit_type::body_size(type, 1), swollen));
     position::z.set(sides, (s16)body::radius(body));   // of a box that is how deep it is, and it stays so
     call_game(c, ROUTINE_BODY_SIZE, body, sides);
-    c->r[29] += position::SIZE;
 }
 
 void push_it(u32 buddy, Flat push) {

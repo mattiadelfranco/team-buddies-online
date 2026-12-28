@@ -128,7 +128,7 @@ u32 body_of_mesh(CPU* c) {
     const u32 one = c->r[4], which = c->r[5];
     const u32 whole = one + thing::BODY;
     const u32 its_model = figure::model(thing::skeleton(one));
-    const u32 its_mesh = model::meshes(its_model, which);
+    const u32 its_mesh = model::mesh_at(its_model, which);
     const auto bounds_at = [](const Fields<s16>& most, const Fields<s16>& least, u32 at) {
         return Bounds{shots::get(most, at), shots::get(least, at)};
     };

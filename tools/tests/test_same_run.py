@@ -71,7 +71,7 @@ class SameRun(unittest.TestCase):
         last = 0
         for line in lines[1:]:
             step, frames, pad, on, buttons = line.split()[:5]
-            self.assertEqual((frames, pad, on), ("0", "0", "1"))
+            self.assertEqual((frames, pad, on), ("1", "0", "1"))  # a frame after the step: never on the step's own
             self.assertEqual(int(buttons, 16) & 0x000F, 0)  # no START, no SELECT
             self.assertGreater(int(step), 0)  # the game plays a file from the first step of the rules on
             self.assertGreaterEqual(int(step), last)

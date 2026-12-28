@@ -4,7 +4,7 @@
   same_run.py GAME_A GAME_B DISC [--battle "players=1 cpus=3 map=6"] [--frames 7000]
               [--set-a KEY=VALUE ...] [--set-b KEY=VALUE ...] [--env-a NAME=VALUE ...] [--env-b NAME=VALUE ...]
               [--skip FROM-TO ...] [--lasting 50] [--keep FOLDER] [--tape FILE | --monkey SEED]
-              [--snapshot STEP,STEPS | --snapshot-file STEP,AT]
+              [--snapshot STEP,STEPS | --snapshot-file STEP,AT | --rollback STEPS]
 
 GAME_A and GAME_B are two game programs (the same one twice with --set-b is fine), DISC the disc image. Each runs the
 battle unseen, with no one at the pads, and writes a fingerprint of every 64 KB of its RAM at every step of the rules
@@ -18,6 +18,9 @@ random hands instead, the same hands for the same SEED, so that what only a play
 so that it plays those steps a second time; they are compared with side a's, which played them once.
 --snapshot-file tries it between two runs: side a writes its snapshot of STEP to a file and plays on, side b, another
 run of the same battle, puts that file back at its own step AT; b's steps from there are compared with a's from STEP.
+--rollback tries what an online battle does when the others' pads come late (runtime/battle_replay.h): before every step,
+side b goes back STEPS steps (8 at most) and plays their rules again unseen; side a never does. On both sides the sounds are
+counted in steps.
 A few places hold when something happened, not what the rules worked out (the libraries' counters and drawing lists in
 the main program, a few words of SYS, what old calls left under the stack pointer): they are left out, and --skip leaves out more (hex addresses, the end excluded).
 A difference gone again within --lasting steps is counted and not held against the build (a picture that moves with the
@@ -33,8 +36,12 @@ MAGIC = b"TBBENCH1"
 # SCES-02986. The main program (libraries: vblank and line counters, the CD's and the sound's state, the lists of what
 # to draw) and a few words of SYS: all that differed, over 3000 steps of a battle, between a console's CPU at half, at its
 # own and at twice its speed, while every other byte of the 16 MB stayed the same.
-SKIP = [(0x80010000, 0x80038F80), (0x80043D0C, 0x80043D10), (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84),
-        (0x80049050, 0x80049084), (0x8004D950, 0x8004D954)]
+# The seed of the random numbers lies among the libraries' words and is the rules': it is compared.
+# 80043D04 is where a routine of SYS keeps a stack pointer: a routine of ours has no frame on the game's stack, so the
+# ones it calls stand higher on it than under the game's own.
+RANDOM_SEED = 0x80013EE0
+SKIP = [(0x80010000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D04, 0x80043D08), (0x80043D0C, 0x80043D10),
+        (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84), (0x80049050, 0x80049084), (0x8004D950, 0x8004D954)]
 DEAD_STACK = 0x10000  # runtime/bench.cpp: so much under the stack pointer is no one's
 INI = ["renderer = software", "resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3", "hd_graphics = false",
        "language = english", "window_width = 640", "window_height = 480", "frame_rate = original"]
@@ -49,12 +56,14 @@ ACTIONS = [0x4000, 0x8000, 0x2000, 0x1000, 0x0400, 0x0800, 0x0100, 0x0200]  # cr
 def monkey_tape(seed, steps):
     """A file of pads (runtime/pad_tape.cpp) with player 1 in random hands for so many steps of the rules."""
     r = random.Random(seed)
-    lines, step = ["TBPADS1", "1 0 0 1 0000 80 80 80 80"], 40
+    lines, step = ["TBPADS1", "1 1 0 1 0000 80 80 80 80"], 40
     while step < steps:
         buttons = sum(b for b in ACTIONS if r.random() < 0.15)
         buttons |= r.choice([0, 0, 0, PAD_UP, PAD_DOWN]) | r.choice([0, 0, 0, PAD_LEFT, PAD_RIGHT])
         lx, ly = (r.choice([0x00, 0x80, 0x80, 0xFF]) for _ in range(2))
-        lines.append("%d 0 0 1 %04X %02X %02X 80 80" % (step, buttons, lx, ly))
+        # a frame after the step, not on it: in a heavy scene a change written on the step's own frame reaches one
+        # build a frame before the other, and the two battles part for no fault of the code compared
+        lines.append("%d 1 0 1 %04X %02X %02X 80 80" % (step, buttons, lx, ly))
         step += r.randint(1, 30)
     return "\n".join(lines) + "\n"
 
@@ -216,6 +225,7 @@ def main(argv):
     snap = p.add_mutually_exclusive_group()
     snap.add_argument("--snapshot")
     snap.add_argument("--snapshot-file")
+    snap.add_argument("--rollback", type=int, choices=range(1, 9))
     o = p.parse_args(argv)
     skip = SKIP + parse_skip(o.skip)
     folder = os.path.abspath(o.keep) if o.keep else tempfile.mkdtemp(prefix="same_run_")  # each game runs in its own
@@ -234,6 +244,9 @@ def main(argv):
         snapshot = [int(n) for n in o.snapshot.split(",")] if o.snapshot else None
         if snapshot:
             sides[1] = (sides[1][0], sides[1][1], ["TB_SNAP_TEST=%d,%d" % tuple(snapshot)] + sides[1][2])
+        if o.rollback:
+            sides = [(game, ini, ["TB_SOUND_STEPS=1"] + env) for game, ini, env in sides]
+            sides[1] = (sides[1][0], sides[1][1], ["TB_ROLLBACK_TEST=%d" % o.rollback] + sides[1][2])
         in_file = [int(n) for n in o.snapshot_file.split(",")] if o.snapshot_file else None
         if in_file:
             os.makedirs(folder, exist_ok=True)

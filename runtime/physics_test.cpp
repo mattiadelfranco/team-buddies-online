@@ -486,7 +486,7 @@ void scenery_and_mesh(RoutineCase& test) {
     const u32 one = any_of_kind(test, KIND_SCENERY);
     if (!one || !thing::skeleton(one)) return test.skip();
     const u32 which = test.chance(80) ? 0 : 1;
-    const u32 its_mesh = model::meshes(figure::model(thing::skeleton(one)), which);
+    const u32 its_mesh = model::mesh_at(figure::model(thing::skeleton(one)), which);
     if (!its_mesh) return test.skip();
     const u32 names[] = {ra(0x80053720u), ra(0x80053728u), ra(0x80053730u)};
     const u32 share = test.pick({0u, 20u, 100u});

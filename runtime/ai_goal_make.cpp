@@ -14,14 +14,14 @@ namespace routine {
 constexpr u32 BEGIN_TAKE_OVER = ra(0x800D7FDCu);            // ... and whom it is about
 constexpr u32 BEGIN_CARRY = ra(0x800D4A68u);
 constexpr u32 BEGIN_VEHICLE = ra(0x800DA018u);
-constexpr u32 BEGIN_47 = ra(0x800E1D18u);
+constexpr u32 BEGIN_PLANE = ra(0x800E1D18u);
 constexpr u32 BEGIN_FLY = ra(0x800DD730u);
 constexpr u32 BEGIN_STEP = ra(0x800D6464u);
 constexpr u32 BEGIN_TURN = ra(0x800D7AC4u);
 constexpr u32 BEGIN_FIGHT = ra(0x800D8834u);
 constexpr u32 BEGIN_VEHICLE_TURN = ra(0x800DC888u);
 constexpr u32 BEGIN_SKILL = ra(0x800D8198u);
-constexpr u32 BEGIN_242 = ra(0x800E1204u);
+constexpr u32 BEGIN_PLAY = ra(0x800E1204u);
 // These make it in a single go: memory, 1, order, mind, the place it is to go to
 constexpr u32 MAKE_STEP_TO_PLACE = ra(0x800D7750u);
 constexpr u32 MAKE_VEHICLE_TO_PLACE = ra(0x800DD234u);
@@ -58,7 +58,7 @@ const Sort k_sorts[] = {
      {43, 44, 48, 52, 54, 109, 110, 111, 112, 113, 114, 116, 117, 157, 206, 207, 208, 209, 222, 223, 224}},
     {AT_START, ra(0x800C5E3Cu), PLAIN_BEGIN, {45}},
     {AT_START, ra(0x800C529Cu), PLAIN_BEGIN, {46}},
-    {BEHIND_TWO_POINTERS, ra(0x800C613Cu), routine::BEGIN_47, {47}},
+    {BEHIND_TWO_POINTERS, ra(0x800C613Cu), routine::BEGIN_PLANE, {47}},
     {BEHIND_TWO_POINTERS, ra(0x800C577Cu), routine::BEGIN_FLY, {55, 181, 182, 225}},
     {BEHIND_A_POINTER, ra(0x800C505Cu), routine::BEGIN_STEP, {71, 72, 220}},
     {AT_START, ra(0x800C511Cu), routine::BEGIN_TURN, {73, 74, 183, 226, 245, 246}},
@@ -86,7 +86,7 @@ const Sort k_sorts[] = {
     {AT_START, ra(0x800C4EDCu), PLAIN_BEGIN, {238}},
     {AT_START, ra(0x800C547Cu), PLAIN_BEGIN, {239}},
     {AT_START, ra(0x800C541Cu), PLAIN_BEGIN, {240}},
-    {AT_START, ra(0x800C5FBCu), routine::BEGIN_242, {242}},
+    {AT_START, ra(0x800C5FBCu), routine::BEGIN_PLAY, {242}},
     {AT_START, ra(0x800C5F5Cu), PLAIN_BEGIN, {243}},
     {AT_START, ra(0x800C61FCu), PLAIN_BEGIN, {244}},
 };
