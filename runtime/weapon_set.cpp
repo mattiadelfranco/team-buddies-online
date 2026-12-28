@@ -11,11 +11,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include "game_records.h"
 #include "platform_common.h"
 #include "rec.h"
 #include "region.h"
 #include "settings.h"
 #include "tbmap.h"
+#include "vehicle_set.h"
 
 namespace {
 
@@ -73,10 +75,10 @@ Changes s_weapons, s_shots;               // the set of the settings
 Changes s_level_weapons, s_level_shots;   // the set of the level that is picked
 bool s_level;                             // that level has one
 Changes s_session_weapons, s_session_shots;   // the set of the online session: the host's
-// A toy, what a crate makes, as the set has it: the weapon it is (-1: the game's), its picture among the game's toy
-// pictures (-1: the game's), its name in the game's three languages (empty: the game's)
+// A toy, what a crate makes, as the set has it: the weapon or the vehicle it is (-1: the game's), its picture among the
+// game's toy pictures (-1: the game's), its name in the game's three languages (empty: the game's)
 struct Toy {
-    int weapon = -1, icon = -1;
+    int weapon = -1, vehicle = -1, icon = -1;
     std::string name[3];
     bool fresh = false;         // a new toy
     std::vector<u32> picture;   // "icon_png": its own picture for the HD look, ICON_SIDE squared, colours times alpha; empty none
@@ -88,6 +90,10 @@ const size_t ICON_BYTES = 16 * 1024;
 using Toys = std::map<int, Toy>;
 const int TOYS = 180, NAME_LETTERS = 28;   // a name's 32 bytes in the game: "_C", the name, a line's end, a zero
 Toys s_toys, s_level_toys, s_session_toys;   // of the three sets
+const u32 CLASS_VEHICLE = toy::VEHICLE, CLASS_WEAPON = toy::WEAPON;   // what a toy is
+struct Icons { int first, last; };               // the game's toy pictures: of its vehicles, of its weapons
+const Icons k_vehicle_icons = {8, 35}, k_weapon_icons = {36, 62};
+NewVehicles s_vehicles, s_level_vehicles, s_session_vehicles;   // "vehicles" of the three sets (vehicle_set.cpp)
 // "hd_colors", "hd_models" and "hd_textured" of a weapon: what the HD look draws of it (WeaponLook)
 using Colors = std::map<int, WeaponLook>;
 const size_t COLORS = 32, MODELS = 8, MODEL_BYTES = 192 * 1024;
@@ -231,9 +237,9 @@ bool read_picture(const tbmap::Json& v, std::vector<u32>& out) {
 // the game's toys that are power-ups; 82 is a weapon, 84 the rubbish of a mission
 bool powerup_toy(int id) { return id >= 62 && id <= 83 && id != 82; }
 
-// "toys": the toys a set changes. One of the game's weapon toys can be another weapon (weapon_set_toys); any toy can give
-// one of the set's power-ups.
-bool read_toys(const tbmap::Json* list, const std::map<int, Powerup>& powerups, Toys& out, std::string& err) {
+// "toys": the toys a set changes: a weapon toy of the game's to another weapon, a vehicle's to another vehicle
+// (weapon_set_toys), or new ones; any toy can give one of the set's power-ups. `vehicles`, `powerups`: the set's own.
+bool read_toys(const tbmap::Json* list, const NewVehicles& vehicles, const std::map<int, Powerup>& powerups, Toys& out, std::string& err) {
     if (!list) return true;
     if (list->kind != tbmap::Json::OBJ) { err = "\"toys\" is not an object"; return false; }
     static const char* const k_names[3] = {"name_en", "name_it", "name_es"};
@@ -252,6 +258,9 @@ bool read_toys(const tbmap::Json* list, const std::map<int, Powerup>& powerups, 
             if (name == "weapon") {
                 toy.weapon = !whole || v.num < 0 || v.num >= WEAPONS + NEW ? -1 : place_of((int)v.num, WEAPONS, k_new_weapons);
                 if (toy.weapon < 0) { err = "toys " + key + ": \"weapon\" must be a weapon's number, from 0 to 92"; return false; }
+            } else if (name == "vehicle") {
+                if (!whole || !vehicle_usable(v.num, vehicles)) { err = "toys " + key + ": \"vehicle\" must be a vehicle's number, from 0 to 77, 83, or one of the set's"; return false; }
+                toy.vehicle = (int)v.num;
             } else if (name == "powerup") {
                 const auto p = whole ? powerups.find((int)v.num) : powerups.end();
                 if (p == powerups.end()) { err = "toys " + key + ": \"powerup\" is not one of \"powerups\""; return false; }
@@ -260,7 +269,11 @@ bool read_toys(const tbmap::Json* list, const std::map<int, Powerup>& powerups, 
                 if (!whole || !powerup_toy((int)v.num)) { err = "toys " + key + ": \"like\" must be one of the game's power-up toys, 62 to 81 or 83"; return false; }
                 toy.like = (int)v.num;
             } else if (name == "icon") {
-                if (!whole || v.num < 36 || v.num > 62) { err = "toys " + key + ": \"icon\" must be a whole number from 36 to 62"; return false; }
+                const Icons& icons = rec.get("vehicle") ? k_vehicle_icons : k_weapon_icons;
+                if (!whole || v.num < icons.first || v.num > icons.last) {
+                    err = "toys " + key + ": \"icon\" must be a whole number from " + std::to_string(icons.first) + " to " + std::to_string(icons.last);
+                    return false;
+                }
                 toy.icon = (int)v.num;
             } else if (name == "icon_png") {
                 if (!read_picture(v, toy.picture)) { err = "toys " + key + ": \"icon_png\" must be a PNG of 64 x 64 pixels, at most 16 KB, as base64"; return false; }
@@ -272,8 +285,13 @@ bool read_toys(const tbmap::Json* list, const std::map<int, Powerup>& powerups, 
             } else { err = "toys " + key + ": no field \"" + name + "\""; return false; }
         }
         const bool gives = !toy.powerup.empty();
-        if (toy.fresh && ((toy.weapon < 0 && !gives) || toy.name[0].empty())) { err = "toys " + key + ": a new toy needs \"weapon\" or \"powerup\", and \"name_en\""; return false; }
-        if (gives && (toy.weapon >= 0 || toy.icon >= 0)) { err = "toys " + key + ": with \"powerup\" it has no \"weapon\" and no \"icon\""; return false; }
+        const int kinds = (toy.weapon >= 0) + (toy.vehicle >= 0) + gives;
+        if (kinds > 1) { err = "toys " + key + ": it is one of \"weapon\", \"vehicle\" and \"powerup\", not two"; return false; }
+        if (toy.fresh && (kinds == 0 || toy.name[0].empty())) {
+            err = "toys " + key + ": a new toy needs \"weapon\", \"vehicle\" or \"powerup\", and \"name_en\"";
+            return false;
+        }
+        if (gives && toy.icon >= 0) { err = "toys " + key + ": with \"powerup\" it has no \"icon\""; return false; }
         if (gives && toy.like < 0 && !powerup_toy(at)) { err = "toys " + key + ": with \"powerup\" it needs \"like\""; return false; }
         if (!gives && toy.like >= 0) { err = "toys " + key + ": \"like\" goes with \"powerup\""; return false; }
         out[at] = toy;
@@ -283,22 +301,24 @@ bool read_toys(const tbmap::Json* list, const std::map<int, Powerup>& powerups, 
 
 // weapons.json: the numbers a set changes
 bool read_numbers(const std::vector<u8>& numbers, Changes& weapons, Changes& shots, std::string& err, Toys* toys = nullptr,
-                  Colors* colors = nullptr) {
+                  Colors* colors = nullptr, NewVehicles* vehicles = nullptr) {
     Toys none;
     Colors plain;
+    NewVehicles no_vehicles;
     if (!toys) toys = &none;
     if (!colors) colors = &plain;
+    if (!vehicles) vehicles = &no_vehicles;
     tbmap::Json w;
     if (!tbmap::json_read(std::string(numbers.begin(), numbers.end()), w) || w.kind != tbmap::Json::OBJ) { err = "weapons.json is not JSON"; return false; }
     std::map<int, Powerup> powerups;
     return powerups_read(w.get("powerups"), powerups, err) &&
            read_records(w.get("weapons"), k_weapon, sizeof k_weapon / sizeof k_weapon[0], WEAPONS, k_new_weapons, "weapons", weapons, err, colors) &&
            read_records(w.get("shots"), k_shot, sizeof k_shot / sizeof k_shot[0], SHOTS, k_new_shots, "shots", shots, err) && children_end(shots, err) &&
-           read_toys(w.get("toys"), powerups, *toys, err);
+           vehicles_read(w.get("vehicles"), *vehicles, err) && read_toys(w.get("toys"), *vehicles, powerups, *toys, err);
 }
 
 bool read_set(const std::vector<u8>& bytes, Changes& weapons, Changes& shots, std::string& name, std::string& err,
-              std::vector<u8>* kept = nullptr, Toys* toys = nullptr, Colors* colors = nullptr) {
+              std::vector<u8>* kept = nullptr, Toys* toys = nullptr, Colors* colors = nullptr, NewVehicles* vehicles = nullptr) {
     if (bytes.size() > MAX_SET_BYTES) { err = "larger than 1 MB"; return false; }
     std::vector<std::pair<std::string, std::vector<u8>>> files;
     if (!tbmap::unzip(bytes, files, err)) return false;
@@ -315,10 +335,8 @@ bool read_set(const std::vector<u8>& bytes, Changes& weapons, Changes& shots, st
     if (!format || format->kind != tbmap::Json::NUM || format->num != 1) { err = "a format this version does not read"; return false; }
     if (const tbmap::Json* n = m.get("name"); n && n->kind == tbmap::Json::STR) name = n->str.substr(0, 64);
     if (kept) *kept = *numbers;
-    return read_numbers(*numbers, weapons, shots, err, toys, colors);
+    return read_numbers(*numbers, weapons, shots, err, toys, colors, vehicles);
 }
-
-
 
 // the record at `from` (words of 4 bytes) as the set has it, at `to`
 void changed(u32 from, u32 to, int words, const std::vector<Change>& changes) {
@@ -340,8 +358,8 @@ bool weapon_set_check(const std::vector<u8>& bytes, std::string& err) {
 
 // ---------------------------------------------------------------- several sets at once
 // The settings can name more than one set (the launcher's Weapons page turns each weapon on by itself): they become one,
-// as if written in one weapons.json. The new weapons, shots and toys of each file (89, 82 and 180 on) get the next free
-// numbers in the order of the list, and what names them follows; a number of the game's that two files change has the
+// as if written in one weapons.json. The new weapons, shots, toys and vehicles of each file (89, 82, 180 and 84 on) get the
+// next free numbers in the order of the list, and what names them follows; a number of the game's that two files change has the
 // later file's fields over the earlier one's.
 namespace {
 // JSON text of a value; an object's keys in the order of the map, so the same sets give the same bytes on every machine
@@ -386,22 +404,26 @@ void json_text(const tbmap::Json& v, std::string& out) {
     }
 }
 
-// One kind of record ("weapons", "shots" or "toys") of a file into the set of them all. `first_new`: the first number
-// that is a new one of this kind; `taken`: how many new ones the files before took; `renumbered`: what each new number
-// of this file becomes. False: the file has more new ones than are left.
-bool merge_kind(const tbmap::Json& file, const char* kind, int first_new, int& taken, std::map<int, int>& renumbered) {
+// what each new number of one kind of a file's records becomes in the set of them all
+using Renumbered = std::map<int, int>;
+// a field that names a record of another kind, or of its own: a weapon's "shot", a toy's "vehicle"
+struct Naming { const char* field; const Renumbered& renumbered; };
+
+// One kind of record ("weapons", "shots", "toys" or "vehicles") of a file into the set of them all. `first_new`: the first
+// number that is a new one of this kind; `most`: how many new ones a battle has room for; `taken`: how many the files
+// before took. False: the file has more new ones than are left.
+bool merge_kind(const tbmap::Json& file, const char* kind, int first_new, int most, int& taken, Renumbered& renumbered) {
     const tbmap::Json* records = file.get(kind);
     if (!records || records->kind != tbmap::Json::OBJ) return true;
     std::vector<int> fresh;
     for (const auto& [key, record] : records->obj)
         if (const int number = atoi(key.c_str()); number >= first_new) fresh.push_back(number);
     std::sort(fresh.begin(), fresh.end());   // the map has "100" before "89": numbers in their own order
-    if (taken + (int)fresh.size() > NEW) return false;
+    if (taken + (int)fresh.size() > most) return false;
     for (const int number : fresh) renumbered[number] = first_new + taken++;
     return true;
 }
-void merge_records(const tbmap::Json& file, const char* kind, const std::map<int, int>& renumbered, const char* names_one,
-                   const std::map<int, int>& renumbered_named, tbmap::Json& all) {
+void merge_records(const tbmap::Json& file, const char* kind, const Renumbered& renumbered, const std::vector<Naming>& namings, tbmap::Json& all) {
     const tbmap::Json* records = file.get(kind);
     if (!records || records->kind != tbmap::Json::OBJ) return;
     tbmap::Json& into = all.obj[kind];
@@ -413,8 +435,11 @@ void merge_records(const tbmap::Json& file, const char* kind, const std::map<int
         merged.kind = tbmap::Json::OBJ;
         for (const auto& [name, value] : record.obj) {
             tbmap::Json& field = merged.obj[name] = value;
-            if (name != names_one || value.kind != tbmap::Json::NUM) continue;
-            if (const auto named = renumbered_named.find((int)value.num); named != renumbered_named.end()) field.num = named->second;
+            if (value.kind != tbmap::Json::NUM) continue;
+            for (const Naming& naming : namings) {
+                if (name != naming.field) continue;
+                if (const auto named = naming.renumbered.find((int)value.num); named != naming.renumbered.end()) field.num = named->second;
+            }
         }
     }
 }
@@ -435,6 +460,7 @@ void weapon_set_init() {
     s_shots.clear();
     s_toys.clear();
     s_colors.clear();
+    s_vehicles.clear();
     s_numbers.clear();
     s_on = false;
     const char* env = getenv("TB_WEAPONS");
@@ -452,7 +478,7 @@ void weapon_set_init() {
     if (paths.empty()) return;
     tbmap::Json all;
     all.kind = tbmap::Json::OBJ;
-    int new_weapons = 0, new_shots = 0, new_toys = 0, used = 0;
+    int new_weapons = 0, new_shots = 0, new_toys = 0, new_vehicles = 0, used = 0;
     std::string names;
     for (const std::string& path : paths) {
         std::vector<u8> bytes, numbers;
@@ -463,18 +489,19 @@ void weapon_set_init() {
         if (err.empty() && read_set(bytes, weapons, shots, name, err, &numbers) &&
             (!tbmap::json_read(std::string(numbers.begin(), numbers.end()), file) || file.kind != tbmap::Json::OBJ))
             err = "weapons.json is not JSON";
-        std::map<int, int> weapon_is, shot_is, toy_is;
-        int w = new_weapons, s = new_shots, t = new_toys;
-        if (err.empty() && !(merge_kind(file, "weapons", WEAPONS, w, weapon_is) && merge_kind(file, "shots", SHOTS, s, shot_is) &&
-                             merge_kind(file, "toys", TOYS, t, toy_is)))
-            err = "a battle has room for four new weapons, and the sets before it took them";
+        Renumbered weapon_is, shot_is, toy_is, vehicle_is;
+        int w = new_weapons, s = new_shots, t = new_toys, v = new_vehicles;
+        if (err.empty() && !(merge_kind(file, "weapons", WEAPONS, NEW, w, weapon_is) && merge_kind(file, "shots", SHOTS, NEW, s, shot_is) &&
+                             merge_kind(file, "toys", TOYS, NEW, t, toy_is) && merge_kind(file, "vehicles", VEHICLES_DISC, VEHICLES_NEW, v, vehicle_is)))
+            err = "a battle has room for four new weapons, four new toys and 64 new vehicles, and the sets before it took them";
         if (!err.empty()) { plog("weapons: %s not used: %s\n", path.c_str(), err.c_str()); continue; }
-        new_weapons = w, new_shots = s, new_toys = t;
-        merge_records(file, "weapons", weapon_is, "shot", shot_is, all);
-        merge_records(file, "shots", shot_is, "child_shot", shot_is, all);
-        merge_records(file, "toys", toy_is, "weapon", weapon_is, all);
+        new_weapons = w, new_shots = s, new_toys = t, new_vehicles = v;
+        merge_records(file, "weapons", weapon_is, {{"shot", shot_is}}, all);
+        merge_records(file, "shots", shot_is, {{"child_shot", shot_is}}, all);
+        merge_records(file, "toys", toy_is, {{"weapon", weapon_is}, {"vehicle", vehicle_is}}, all);
+        merge_records(file, "vehicles", vehicle_is, {{"weapon", weapon_is}, {"second_weapon", weapon_is}}, all);
         for (const auto& [section, records] : file.obj) {   // any other part of a set (its power-ups): the later file's over the earlier one's
-            if (section == "weapons" || section == "shots" || section == "toys") continue;
+            if (section == "weapons" || section == "shots" || section == "toys" || section == "vehicles") continue;
             tbmap::Json& into = all.obj[section];
             if (records.kind != tbmap::Json::OBJ || (into.kind != tbmap::Json::OBJ && into.kind != tbmap::Json::NUL)) { into = records; continue; }
             into.kind = tbmap::Json::OBJ;
@@ -487,18 +514,19 @@ void weapon_set_init() {
     json_text(all, text);
     s_numbers.assign(text.begin(), text.end());
     s_name = names.substr(0, 200);
-    if (!read_numbers(s_numbers, s_weapons, s_shots, err, &s_toys, &s_colors)) {   // each was good alone: two of them do not go together
+    if (!read_numbers(s_numbers, s_weapons, s_shots, err, &s_toys, &s_colors, &s_vehicles)) {   // each was good alone: two of them do not go together
         s_weapons.clear();
         s_shots.clear();
         s_toys.clear();
         s_colors.clear();
+        s_vehicles.clear();
         s_numbers.clear();
         plog("weapons: the sets \"%s\" are not used together: %s\n", s_name.c_str(), err.c_str());
         return;
     }
     s_on = true;
-    plog("weapons: %d set%s on (%s): %zu weapons, %zu shots changed, %zu weapons with a look of their own\n", used, used == 1 ? "" : "s",
-         s_name.c_str(), s_weapons.size(), s_shots.size(), s_colors.size());
+    plog("weapons: %d set%s on (%s): %zu weapons, %zu shots changed, %zu weapons with a look of their own, %zu new vehicles\n", used, used == 1 ? "" : "s",
+         s_name.c_str(), s_weapons.size(), s_shots.size(), s_colors.size(), s_vehicles.size());
     if (s_numbers.size() > WEAPON_SET_MAX_NUMBERS) {
         s_numbers.clear();
         plog("weapons: their weapons.json is more than an online session carries: online battles keep the game's weapons\n");
@@ -517,18 +545,21 @@ void weapon_set_session(const std::vector<u8>& numbers) {
     s_session_shots.clear();
     s_session_toys.clear();
     s_session_colors.clear();
+    s_session_vehicles.clear();
     std::string err;
     s_session_on = false;
     if (numbers.empty()) return;
-    if (!read_numbers(numbers, s_session_weapons, s_session_shots, err, &s_session_toys, &s_session_colors)) {   // checked in the waiting room already
+    if (!read_numbers(numbers, s_session_weapons, s_session_shots, err, &s_session_toys, &s_session_colors, &s_session_vehicles)) {   // checked in the waiting room already
         s_session_weapons.clear();
         s_session_shots.clear();
         s_session_toys.clear();
         s_session_colors.clear();
+        s_session_vehicles.clear();
         return;
     }
     s_session_on = true;
-    plog("weapons: the session's weapon set, the host's: %zu weapons, %zu shots changed\n", s_session_weapons.size(), s_session_shots.size());
+    plog("weapons: the session's weapon set, the host's: %zu weapons, %zu shots changed, %zu new vehicles\n", s_session_weapons.size(), s_session_shots.size(),
+         s_session_vehicles.size());
 }
 
 // A custom level's own set (its weapons.json) is that level's on every machine, online too: the level's file is the same
@@ -538,16 +569,19 @@ void weapon_set_level(const std::vector<u8>& numbers, const std::string& level) 
     s_level_shots.clear();
     s_level_toys.clear();
     s_level_colors.clear();
+    s_level_vehicles.clear();
     s_level = false;
     if (numbers.empty()) return;
     std::string err;
-    if (!read_numbers(numbers, s_level_weapons, s_level_shots, err, &s_level_toys, &s_level_colors)) {
+    if (!read_numbers(numbers, s_level_weapons, s_level_shots, err, &s_level_toys, &s_level_colors, &s_level_vehicles)) {
         s_level_weapons.clear();
         s_level_shots.clear();
         s_level_toys.clear();
         s_level_colors.clear();
+        s_level_vehicles.clear();
         plog("weapons: %s: its weapon set is not used: %s\n", level.c_str(), err.c_str());
-    } else plog("weapons: %s: its own weapon set, %zu weapons, %zu shots changed\n", level.c_str(), s_level_weapons.size(), s_level_shots.size());
+    } else plog("weapons: %s: its own weapon set, %zu weapons, %zu shots changed, %zu new vehicles\n", level.c_str(), s_level_weapons.size(), s_level_shots.size(),
+                s_level_vehicles.size());
     s_level = true;   // the level's word on weapons: the set of the settings stays out of its battles, refused or not
 }
 
@@ -576,6 +610,10 @@ static const Toys* toys_now() {
     return s_level ? &s_level_toys : netplay_active() ? &s_session_toys : g_quick.on ? &s_toys : nullptr;
 }
 
+const NewVehicles* weapon_set_vehicles() {
+    return s_level ? &s_level_vehicles : netplay_active() ? &s_session_vehicles : g_quick.on ? &s_vehicles : nullptr;
+}
+
 // The HD look draws a toy's picture (hd_item): the set's own for this toy of the game's table, or null.
 const u32* weapon_set_toy_picture(int toy, int& side) {
     const Toys* toys = toys_now();
@@ -586,8 +624,23 @@ const u32* weapon_set_toy_picture(int toy, int& side) {
     return found->second.picture.data();
 }
 
-// ENG 80073FE4 (a0: TOYS.BIN as the game has just read it, a count and 12 bytes a toy: class, number in its class,
-// picture) makes the game's table of toys. A weapon toy of the game's becomes the set's weapon, with its picture.
+// TOYS.BIN as the game has just read it: a count, then 12 bytes a toy
+static const u32 FILE_TOYS = 4, FILE_TOY_BYTES = 12, FILE_CLASS = 0, FILE_INDEX = 4, FILE_ICON = 8;
+
+// the picture of the game's own toy of each vehicle, -1 when it has none: a turret's, or a vehicle no crate makes
+static std::vector<int> vehicle_icons(u32 file) {
+    std::vector<int> icons(VEHICLES_DISC, -1);
+    const u32 count = mem_read32(file);
+    for (u32 i = 0; i < count; i++) {
+        const u32 toy = file + FILE_TOYS + FILE_TOY_BYTES * i;
+        const u32 vehicle = mem_read32(toy + FILE_INDEX);
+        if (mem_read32(toy + FILE_CLASS) == CLASS_VEHICLE && vehicle < VEHICLES_DISC) icons[vehicle] = (int)mem_read32(toy + FILE_ICON);
+    }
+    return icons;
+}
+
+// ENG 80073FE4 (a0: TOYS.BIN: class, number in its class, picture) makes the game's table of toys. A weapon toy of the
+// game's becomes the set's weapon, a vehicle's the set's vehicle, with its picture.
 void weapon_set_toys(CPU* c) {
     folders_back();   // a battle begins: the index as the game has it
     // A set is played with the HD graphics alone: what it makes of a weapon's look is drawn there. The launcher asks
@@ -599,14 +652,24 @@ void weapon_set_toys(CPU* c) {
     }
     const Toys* toys = toys_now();
     if (!toys) return;
-    const u32 count = mem_read32(c->r[4]);
+    const u32 file = c->r[4], count = mem_read32(file);
+    const std::vector<int> icons = vehicle_icons(file);   // before any toy is changed
     for (const auto& [id, toy] : *toys) {
-        const u32 at = c->r[4] + 4 + 12 * (u32)id;
-        if (toy.like >= 0 && (u32)id < count && (u32)toy.like < count)   // class, number in it and picture of the power-up it is like
-            for (u32 i = 0; i < 12; i += 4) mem_write32(at + i, mem_read32(c->r[4] + 4 + 12 * (u32)toy.like + i));
-        if ((u32)id >= count || mem_read32(at) != 2) continue;   // 2: a weapon; the new toys' places are weapons' too
-        if (toy.weapon >= 0) mem_write32(at + 4, (u32)toy.weapon);
-        if (toy.icon >= 0) mem_write32(at + 8, (u32)toy.icon);
+        const u32 at = file + FILE_TOYS + FILE_TOY_BYTES * (u32)id;
+        if ((u32)id >= count) continue;
+        if (toy.like >= 0 && (u32)toy.like < count)   // class, number in it and picture of the power-up it is like
+            for (u32 i = 0; i < FILE_TOY_BYTES; i += 4) mem_write32(at + i, mem_read32(file + FILE_TOYS + FILE_TOY_BYTES * (u32)toy.like + i));
+        int icon = toy.icon;
+        if (toy.vehicle >= 0) {
+            if (toy.fresh) mem_write32(at + FILE_CLASS, CLASS_VEHICLE);   // the new toys' places are weapons'
+            if (mem_read32(at + FILE_CLASS) != CLASS_VEHICLE) continue;
+            if (icon < 0) icon = icons[vehicle_like((u32)toy.vehicle)];
+            mem_write32(at + FILE_INDEX, (u32)toy.vehicle);
+        } else {
+            if (mem_read32(at + FILE_CLASS) != CLASS_WEAPON) continue;
+            if (toy.weapon >= 0) mem_write32(at + FILE_INDEX, (u32)toy.weapon);
+        }
+        if (icon >= 0) mem_write32(at + FILE_ICON, (u32)icon);
     }
 }
 
@@ -835,14 +898,22 @@ void weapon_set_battle_toys() {
     // The new weapons of a set that is not a level's own (the player's, or the host's online) have no crates of a level
     // to come from: each takes a pile of the battle that builds a weapon. The first two crates side by side, the
     // second four in a square, the third and the fourth those piles with a mega crate among them. One crate, the
-    // Buddies' piles and the cube of eight stay the battle's.
+    // Buddies' piles stay the battle's. New vehicles take the pile that builds the battle's vehicles, the cube of eight:
+    // the first without a mega crate, the second with one among them; a third has no pile.
     static const u32 PILE_PLACES[NEW] = {1, 5, 1 + 7, 5 + 7};   // in the list: a pile with a mega crate is 7 after
+    static const u32 CUBE_PLACES[] = {10, 10 + 7}, CUBES = 2;
     const Toys* toys = s_level ? nullptr : toys_now();
     if (toys && records) {
-        u32 next = 0;
+        u32 next = 0, next_cube = 0;
         for (const int place_in_table : k_new_toys) {
             const auto found = toys->find(place_in_table);
-            if (found == toys->end() || !found->second.fresh || next >= (u32)NEW) continue;
+            if (found == toys->end() || !found->second.fresh) continue;
+            if (found->second.vehicle >= 0) {
+                if (next_cube < CUBES) mem_write32(LIST + 4 * CUBE_PLACES[next_cube++], records + (u32)place_in_table * TOY_BYTES);
+                else plog("weapons: a third new vehicle has no crates in this battle\n");
+                continue;
+            }
+            if (next >= (u32)NEW) continue;
             const u32 at = LIST + 4 * PILE_PLACES[next++], was = mem_read32(at);
             if (was && toy::kind(was) != CLASS_WEAPON) { plog("weapons: a pile of this battle builds no weapon: a new weapon has no crates here\n"); continue; }
             mem_write32(at, records + (u32)place_in_table * TOY_BYTES);

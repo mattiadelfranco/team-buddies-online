@@ -355,10 +355,11 @@ inline constexpr Fields<s32> to{68, COLOURS};     // negative: to the end of the
 }
 
 // ------------------------------------------------------------------ a toy
-// What a pile can turn into: a record of the disc's TOYS.BIN.
+// What a pile can turn into: a record of the game's table of toys, which it makes from the disc's TOYS.BIN (12 bytes each there).
 namespace toy {
-inline constexpr u32 SIZE = 12;
-inline constexpr Field<u32> kind{4};              // 1 a vehicle, 2 a weapon, 3 a Buddy ...
+inline constexpr u32 SIZE = 24;
+inline constexpr Field<u32> kind{4};              // VEHICLE, WEAPON, 3 a Buddy, 0 a power-up
+inline constexpr u32 VEHICLE = 1, WEAPON = 2;
 inline constexpr Field<u32> number{8};            // which one of that kind
 }
 
@@ -384,6 +385,14 @@ inline constexpr Field<s16> depth{190};
 inline constexpr Fields<u32> places{192, SQUARES};   // -> the crate in each, 0 none: x + SIDE * z + LAYER * height
 inline constexpr Field<u32> off{308};             // not 0: nothing can be stacked on it now
 inline constexpr Field<u32> base_thing{312};      // -> what stands at the team's base and has the base's life
+}
+
+// ------------------------------------------------------------------ a type of vehicle
+// What all the vehicles of one kind in a battle have in common: made from a row of VEHICLES.BIN and from the model.
+namespace vehicle_type {
+inline constexpr Field<s16> shot_sound{192};      // the sound of its gun, -1 none
+inline constexpr Field<s16> engine_sound{256};    // -1 none
+inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 }
 
 // ------------------------------------------------------------------ a shot
