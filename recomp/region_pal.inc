@@ -39,7 +39,6 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x800889C4u, "hd_fx_effect_end"},
     {"ENG", 0x800892E0u, "hd_fx_effect_end"},
     {"ENG", 0x8008A570u, "hd_fx_effect_end"},
-    {"ENG", 0x8009C3B8u, "hd_fx_propeller_end"},
     {"ENG", 0x8009C6F4u, "hd_fx_next_crates_end"},
 };
 
@@ -59,8 +58,6 @@ static Patch k_patches[] = {
     {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
     // the pause menu's secret word that fulfils the goals gives points to the first team, which the port keeps elsewhere
     {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},
-    // the HD look's effects that begin or end within a routine: a vehicle's propeller (hd_effect.cpp)
-    {"ENG", 0x8009C55Cu, nullptr, "hd_fx_propeller(c);"},
     // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
     {"MNU", 0x800CE5D8u, nullptr, "six_menu_maps(); maps_table();"},
     // a weapon set's numbers (weapon_set.cpp): the record a weapon (a0, a1) or a shot (a0, a1, a2) is made from
