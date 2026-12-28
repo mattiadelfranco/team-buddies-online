@@ -852,12 +852,25 @@ REC_API bool battle_step(CPU* c);
 REC_API bool battle_shuffle(CPU* c);
 REC_API bool battle_chatter(CPU* c);
 REC_API bool battle_last_meeting(CPU* c);
-REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp
+REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp, and the next
+REC_API void battle_hidden_toys_out(CPU* c);
 REC_API bool battle_load(CPU* c);            // battle_load.cpp
 REC_API bool battle_place_vehicles(CPU* c);  // placed_tank.cpp
 REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
+
+namespace items {                            // battle_items.cpp
+REC_API void prepare(CPU* c);
+REC_API u32 lay_out_list(CPU* c);
+REC_API void lay_down_the_levels(CPU* c);
+REC_API u32 put(CPU* c);
+REC_API void end(CPU* c);
+REC_API void hit(CPU* c);
+REC_API void step_all(CPU* c);
+REC_API u32 nearest_between(CPU* c);
+REC_API u32 nearest_of_sorts(CPU* c);
+}
 
 // OURS_PHYSICS: what moves and hits what, and how it bounces
 // its routines (recomp/physics.inc, runtime/physics_*.cpp):
@@ -1039,6 +1052,8 @@ REC_API void set_touched(CPU* c);
 REC_API u32 thing_begin(CPU* c);
 REC_API void thing_end(CPU* c);
 REC_API void thing_leaves(CPU* c);
+REC_API void toys_read(CPU* c);
+REC_API u32 toy_numbered(CPU* c);
 REC_API void toys_choose_icons(CPU* c);
 REC_API void toys_share_icons(CPU* c);
 REC_API void toys_read_names(CPU* c);

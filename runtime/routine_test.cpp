@@ -332,6 +332,21 @@ void RoutineCase::set16(u32 address, u32 value) { changes_.push_back({address, 2
 
 void RoutineCase::set32(u32 address, u32 value) { changes_.push_back({address, 4, value}); }
 
+void happens_first(RoutineCase& test, u32 routine, std::initializer_list<u32> arguments) {
+    const CPU cpu = g_cpu;
+    const u64 cycles = g_cycles, next_event = g_next_event;
+    const std::vector<u8> before(g_ram, g_ram + RAM_BYTES);
+    g_next_event = ~0ull;                            // no interrupt comes in the middle
+    std::copy(arguments.begin(), arguments.end(), &g_cpu.r[A0]);
+    g_cpu.r[SP] -= STACK_GAP;
+    rt_call(&g_cpu, routine);
+    g_cpu = cpu;
+    g_cycles = cycles;
+    g_next_event = next_event;
+    for (u32 at = 0; at < RAM_BYTES; at += 4)
+        if (memcmp(g_ram + at, &before[at], 4) != 0) test.set32(0x80000000u + at, mem_read32(0x80000000u + at));
+}
+
 namespace {
 std::vector<u32> things_in_battle() {
     std::vector<u32> things;
