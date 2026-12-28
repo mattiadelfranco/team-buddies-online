@@ -25,6 +25,8 @@
   (`tools/tbbuddy_pack.py --template` writes a picture to start from).
 
 ### Changed
+- **HD graphics know how far away things are**: what is nearer hides what is behind it, also when the game draws them the other way
+  round (a hand over a boot, a laser behind a machine). It takes some more memory on the graphics card.
 - **Discord status**: it says *Team Buddies Online*, starts when the launcher opens and tells an online room, Offline Battle and Story
   Mode apart, with links to the website and the Discord server. The time goes on from the launcher to the game and back.
 

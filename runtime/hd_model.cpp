@@ -1501,7 +1501,7 @@ bool hd_model_shade_far(HdVertex (&corners)[4]) {
     const float UNIT = 1 / 4096.f;            // one of the game's units of length, in w's
     const float STANDING = 70 * UNIT;         // a standing buddy's body over its blot, as it sways: 45 to 91
     const float LOWEST = -70 * UNIT;          // it can seem under the blot, whose place is a rough one
-    const float ASIDE = 32 * UNIT;            // how far beside the body's upright line the blot may be
+    const float ASIDE = 120 * UNIT;           // how far beside the body's upright line the blot may be: a body leans, by 47 asleep
     const float UNDER_FEET = 0.99f;           // nearer than the ground (GROUND_BACK puts that farther away), farther than the feet
     const double NEAREST = 16;                // closer to the camera a part is not drawn
     HdVertex middle = corners[0];
@@ -1522,9 +1522,10 @@ bool hd_model_shade_far(HdVertex (&corners)[4]) {
     for (const Seen& part : s_sent) {
         if (part.buddy.part != HdBuddy::BODY || part.at[2] < NEAREST) continue;
         const V3 body = place_of(part);
-        const float over = dot(body, across) / dot(s_up, across), unlike = std::fabs(over - STANDING);
-        if (std::fabs(dot(body, aside)) > ASIDE || over < LOWEST || unlike >= best) continue;
-        best = unlike; // of several in one line, the one whose height is most like a standing buddy's
+        const float over = dot(body, across) / dot(s_up, across), beside = std::fabs(dot(body, aside));
+        const float unlike = std::fabs(over - STANDING) + beside;
+        if (beside > ASIDE || over < LOWEST || unlike >= best) continue;
+        best = unlike; // of several, the one whose place is most like a standing buddy's
         level = dot(body, s_up) - over;
         buddy = part.group;
     }
