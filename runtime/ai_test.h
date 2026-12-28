@@ -40,7 +40,7 @@ inline std::vector<u32> units_in_battle() {
 inline std::vector<u32> vehicles_in_battle() {
     std::vector<u32> vehicles;
     for (u32 i = game_list::first(VEHICLES_IN_USE); i != game_list::END; i = game_list::next(VEHICLES_IN_USE, i))
-        vehicles.push_back(mem_read32(VEHICLES) + i * vehicle::SIZE);
+        vehicles.push_back(mem_read32(VEHICLES) + i * vehicle_size());
     return vehicles;
 }
 

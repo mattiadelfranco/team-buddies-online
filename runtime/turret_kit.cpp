@@ -32,7 +32,7 @@ const int KIT_SCALE = 2458;                    // the turret's size as a kit, 40
 const u32 CRATE_SIZE = 240, CRATE_KIND = 192;    // kind 0: a free place
 const u32 CRATE_STATE = 80, CRATE_CARRIED = 8;
 const u32 VEHICLES = ra(0x8011736Cu), VEHICLE_POOL = ra(0x80117EF4u);  // +8 the first, +12 -> per vehicle the next; -> the
-const u32 VEHICLE_SIZE = 1540, LAST = 0xFFFF;                          // vehicles
+const u32 LAST = 0xFFFF;                                               // vehicles
 const u32 THINGS = ra(0x800BB40Cu), THING_COUNT = ra(0x800BE000u), THING_SIZE = 244;   // the map's houses, trees...
 const u32 X = 8, Z = 12;                       // of all of these, s16; their body:
 const u32 BODY_SHAPE = 120, BOX = 3, BODY_WIDTH = 152, BODY_DEPTH = 156;   // not a box: the radius at +156
@@ -105,7 +105,7 @@ bool is_clear(u32 opens, int x, int z) {
         if (e != opens && mem_read16(e + CRATE_KIND) && !(mem_read32(e + CRATE_STATE) & CRATE_CARRIED) && touches(e, x, z)) return false;
     }
     for (u32 i = mem_read32(VEHICLES + 8); i != LAST; i = mem_read16(mem_read32(VEHICLES + 12) + 2 * i))
-        if (touches(mem_read32(VEHICLE_POOL) + i * VEHICLE_SIZE, x, z)) return false;
+        if (touches(mem_read32(VEHICLE_POOL) + i * vehicle_size(), x, z)) return false;
     for (u32 i = 0, n = mem_read16(THING_COUNT); i < n; i++)
         if (touches(mem_read32(THINGS) + i * THING_SIZE, x, z)) return false;
     return true;
@@ -150,7 +150,7 @@ bool ring(CPU* c, u32 at, u32 opens, int x, int z, int step) {
 u32 turrets_of(u32 team) {
     u32 n = 0;
     for (u32 i = mem_read32(VEHICLES + 8); i != LAST; i = mem_read16(mem_read32(VEHICLES + 12) + 2 * i)) {
-        const u32 v = mem_read32(VEHICLE_POOL) + i * VEHICLE_SIZE;
+        const u32 v = mem_read32(VEHICLE_POOL) + i * vehicle_size();
         n += mem_read32(mem_read32(v + VEHICLE_TYPE) + TYPE_KIND) == KIND_TURRET && mem_read16(v + TURRET_TEAM) == team;
     }
     return n;

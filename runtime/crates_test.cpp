@@ -52,7 +52,7 @@ std::vector<u32> vehicles_in_battle() {
     const u32 vehicles_at = ra(0x80117EF4u);     // -> the vehicles
     std::vector<u32> vehicles;
     for (u32 place = game_list::first(vehicle_list); place != game_list::END; place = game_list::next(vehicle_list, place))
-        vehicles.push_back(mem_read32(vehicles_at) + place * vehicle::SIZE);
+        vehicles.push_back(mem_read32(vehicles_at) + place * vehicle_size());
     return vehicles;
 }
 
