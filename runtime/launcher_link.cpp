@@ -4,6 +4,7 @@
 // --control PORT: every 250 ms (and at once when it changes) the waiting room's state goes as one line of text to
 // 127.0.0.1:PORT, the launcher's socket; the launcher answers with commands: "start" (the host's START), "leave"
 // (the waiting room or the session), "emote N", "chat TEXT", "pass HEX" (netplay_pass: a registered player's). Only datagrams from 127.0.0.1:PORT are read.
+// --launcher N: the number of its process, so that the game notices when it is gone (go_on_without_launcher).
 // State line: "TBROOM 1 stage=N host=0|1 quick=0|1 code=ABCDE count=N me=N slots=N percent=N start=0|1
 // playing=0|1 slot=a,b,c,d,e,f ping=a,b,c,d,e,f names=a,b,c,d,e,f regs=a,b,c,d,e,f error=text" (error last: the rest of the line;
 // names: each player's nickname in hex, empty when it chose none; regs: 1 a registered player).
@@ -78,6 +79,17 @@ sockaddr_in s_to = {};
 std::string s_last;          // the state line sent last
 long long s_sent_ms = 0;
 long long s_maps_ms = 0;     // the battles were sent then
+
+// ---- the launcher's process (--launcher N), whose child this one is
+#ifdef _WIN32
+HANDLE s_launcher = nullptr;
+void launcher_is(int number) { s_launcher = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)number); }
+bool launcher_has_ended() { return s_launcher && WaitForSingleObject(s_launcher, 0) == WAIT_OBJECT_0; }
+#else
+pid_t s_launcher = 0;
+void launcher_is(int number) { s_launcher = (pid_t)number; }
+bool launcher_has_ended() { return s_launcher && getppid() != s_launcher; }
+#endif
 
 } // namespace
 
@@ -217,6 +229,15 @@ void command(const std::string& c) {
             netplay_set_rules(MatchRules{(u8)r, (u8)s, (u8)(f ? 1 : 0)});
     }
 }
+
+// Closed or dead. The battle on the screen goes on, and after it the session does as without a launcher: the window stays.
+// A game that waits unseen would wait for ever, so it ends
+void go_on_without_launcher() {
+    plog("launcher: it is gone: %s\n", s_background ? "the game waits unseen, so it ends" : "the game goes on without it");
+    sock_close(s_sock);
+    s_sock = NO_SOCK;
+    if (s_background) command("leave");
+}
 } // namespace
 
 void launcher_link_start(int argc, char** argv) {
@@ -224,6 +245,7 @@ void launcher_link_start(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--background")) s_background = true;
         else if (!strcmp(argv[i], "--control") && i + 1 < argc) port = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--launcher") && i + 1 < argc) launcher_is(atoi(argv[++i]));
         else if (!strcmp(argv[i], "--solo")) s_solo = true;
     }
     if (port <= 0 || port > 65535) return;
@@ -306,6 +328,7 @@ void launcher_solo_pads() {
 // every frame, on the game thread: the window once the match begins; the state out, the commands in
 
 void launcher_link_tick() {
+    if (s_sock != NO_SOCK && launcher_has_ended()) go_on_without_launcher();
     // the window: once the battle has loaded. A player who comes back sees the others' match on its way before that
     const bool game = netplay_active() && !session_between_battles() && match_is_on();
     const bool comes_back = !s_seen_battle && netplay_rushing() && !session_between_battles();
