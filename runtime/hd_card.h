@@ -97,7 +97,7 @@ struct HdCard {
         new_points.insert(new_points.end(), p.pts.begin(), p.pts.end());
         new_points.resize(from + np);
         for (const HdShape& s : p.shapes)
-            for (int k = 2; k < std::min<int>(s.n, HD_SHAPE_MOST); k++) for (int c : {0, k - 1, k}) new_corners.push_back((u16)(s.first + c)); // a fan
+            for (int k = 2; k < s.n; k++) for (int c : {0, k - 1, k}) new_corners.push_back((u16)(s.first + c)); // a fan
         new_corners.resize(from_c + nc);
     }
     void drawn(size_t which) { places[which].batch = pages[places[which].page].batch = batch; }
