@@ -245,10 +245,7 @@ void move_camera(CPU* c, u32 the_camera, u32 followed, Picture picture) {
     find_matrices(c, the_camera);
 }
 
-// ---------------------------------------------------------------- the game's routines
-// ENG 800A1F9C (a camera, camera::Mode)
-void set_camera_mode(CPU* c) {
-    const u32 of = c->r[4], mode = c->r[5];
+void set_mode(u32 of, u32 mode) {
     if (camera::mode(of) == mode) return;
     camera::last_mode.set(of, camera::mode(of));
     camera::mode.set(of, mode);
@@ -275,6 +272,10 @@ void set_camera_mode(CPU* c) {
     default: break;
     }
 }
+
+// ---------------------------------------------------------------- the game's routines
+// ENG 800A1F9C (a camera, camera::Mode)
+void set_camera_mode(CPU* c) { set_mode(c->r[4], c->r[5]); }
 
 // ENG 800A2098 (a camera, what it follows or 0): one step of it
 void step_camera(CPU* c) { move_camera(c, c->r[4], c->r[5], IS_DRAWN); }
