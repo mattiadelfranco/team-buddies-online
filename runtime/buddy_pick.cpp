@@ -13,6 +13,7 @@
 #include "platform_common.h"
 #include "rec.h"
 #include "region.h"
+#include "snapshot.h"
 #include "weapon_set.h"
 #include <mutex>
 #include <map>
@@ -160,4 +161,18 @@ u32 buddy_pick_next(u32 player, u32 next) {
         return u;
     }
     return next;
+}
+
+// snapshot.h: both lists are worked out from the pads on every machine and change what the battle does, so a battle
+// put back from another machine's snapshot needs them as that machine had them.
+void buddy_pick_snap(Snap& s) {
+    s.section("PICK");
+    s.value(s_want);
+    struct Steered { u32 unit; s32 ticks; };
+    std::vector<Steered> steered;
+    for (const auto& [unit, ticks] : s_steered) steered.push_back({unit, ticks});
+    s.list(steered);
+    if (!s.loading || !s.ok) return;
+    s_steered.clear();
+    for (const Steered& one : steered) s_steered[one.unit] = one.ticks;
 }
