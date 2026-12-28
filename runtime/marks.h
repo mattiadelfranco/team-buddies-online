@@ -6,6 +6,10 @@
 
 namespace marks {
 
+// The tables of routines, one for each kind of mark: how it ends, how it is drawn, its step
+const u32 STAR_ROUND_HEAD = ra(0x80053CC4u), PUFF = ra(0x80053C9Cu), STAR = ra(0x80053CECu);   // STAR: over who is in ice
+const u32 SEAT_MARK = ra(0x80053D14u), RISING_MARK = ra(0x80053D3Cu), GLOW = ra(0x80053D64u);
+
 // A glow that stays with a thing
 struct Glow {
     u32 first_look, last_look;             // the pictures it goes through, one after the other

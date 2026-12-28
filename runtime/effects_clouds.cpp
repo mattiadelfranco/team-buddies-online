@@ -5,8 +5,6 @@
 namespace effects {
 namespace {
 
-const u32 CLOUD_ROUTINES = ra(0x80053B34u);
-
 // A number by chance from `least` on, `reach` (a power of 2) different ones
 s16 from(s32 least, u32 reach) { return (s16)(least + (s32)(seen_chance() & (reach - 1))); }
 // and one up to `most`: these are drawn downwards

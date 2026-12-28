@@ -38,6 +38,7 @@ class Watcher {
 public:
     explicit Watcher(const SceneCamera& camera);
     V3 eye;
+    float ahead(V3 at) const;                      // how far before the camera it is, below 0 behind
     float lines(V3 at, float count) const;         // how long so many lines, of a picture of 240, are there
     // Nothing of a square card at `at` that faces the watcher and reaches `reach` from its middle is in the picture
     bool misses(V3 at, float reach) const;

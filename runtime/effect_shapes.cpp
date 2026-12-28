@@ -57,6 +57,8 @@ Watcher::Seen Watcher::seen(V3 at) const {
     return {along(0), along(1), along(2)};
 }
 
+float Watcher::ahead(V3 at) const { return (float)(seen(at).ahead * ONE); }
+
 float Watcher::lines(V3 at, float count) const {
     constexpr double NEAREST = 16;                 // no nearer than where the picture begins
     if (height_ <= 0) return 0;
