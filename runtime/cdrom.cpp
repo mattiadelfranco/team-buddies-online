@@ -909,6 +909,8 @@ static std::vector<u8> pack_bytes(const std::string& path) {
 }
 
 static void cd_packs() {
+    u32 music = 0;   // where a level's own music is heard; found also without a level here, as one can come from an online host
+    if (cd_find_file("TEAMBUDG.XA", s_music_lba, music)) s_music_sectors = (music + 2047) / 2048;
     const std::string dir = maps_dir();
     std::vector<std::string> files = tbmap::list(dir);
     if (files.empty()) return;
@@ -954,8 +956,6 @@ static void cd_packs() {
         s_packs.push_back(std::move(p));
     }
     if (s_packs.empty()) return;
-    u32 size = 0;
-    if (cd_find_file("TEAMBUDG.XA", s_music_lba, size)) s_music_sectors = (size + 2047) / 2048;
     for (u32 i = 0; i < s_packs.size(); i++) s_view.push_back(i);
     g_extra = true;
 }

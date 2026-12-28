@@ -34,6 +34,11 @@ bool read_whole(const std::string& path, std::vector<u8>& bytes) {
     return whole;
 }
 
+[[noreturn]] void damaged(u32 number) {
+    fatal("A file of the game is missing or damaged:\n%s\nDelete the folder %s next to the game and open the launcher: it makes it again from your disc.",
+          path_of(game_data::entry_name(number)).c_str(), game_data::FOLDER);
+}
+
 } // namespace
 
 bool disc_files_open() {
@@ -65,8 +70,7 @@ bool disc_file(u32 number, std::vector<u8>& bytes) {
     const std::string name = game_data::entry_name(number);
     // a damaged file would be a battle that goes its own way, alone among the players'
     if (!read_whole(path_of(name), bytes) || bytes.size() != s_files[number].bytes || hash_of(bytes.data(), bytes.size()) != s_files[number].hash)
-        fatal("A file of the game is missing or damaged:\n%s\nDelete the folder %s next to the game and open the launcher: it makes it again from your disc.",
-              path_of(name).c_str(), game_data::FOLDER);
+        damaged(number);
     return true;
 }
 
@@ -94,7 +98,7 @@ void game_file_load(CPU* c) {
 
     std::vector<u8> bytes;
     const auto own = s_replaced.find(number);
-    if (own == s_replaced.end() && !disc_file(number, bytes)) fatal("The game asked for its file %d, which does not exist.", (int)number);
+    if (own == s_replaced.end() && !disc_file(number, bytes)) damaged(number);   // the list was cut short
     const std::vector<u8>& file = own != s_replaced.end() ? own->second : bytes;
 
     const u32 room = ((u32)file.size() + 3) & ~3u;
