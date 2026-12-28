@@ -1902,9 +1902,12 @@ inline bool team_has_room(u32 members) { return members < (u32)g_team_max; }
 // finishes stays ordered; at 4 it ends. So with a larger limit a team of 3 or more hears 1, the size that builds most, until it
 // is full. With 4 it is the game's own number
 // ENG 8005B54C: the strength stars of the team whose buddy is hit. The game keeps those of four teams, with other things
-// after them (own: what it read there); teams 5 and 6 have theirs here (battle_start.cpp)
-REC_API extern u8 g_more_stars[2];
-inline u32 team_stars(u32 team, u32 own) { return team < 4 ? own : team < 6 ? g_more_stars[team - 4] : 0; }
+// after them (own: what it read there); the others have theirs here (battle_start.cpp)
+const u32 TEAMS_WITH_STARS = 4, TEAMS_BESIDE_THOSE = 8;   // in the battle's record, and after them (tbmap.h, MOST_TEAMS)
+REC_API extern u8 g_more_stars[TEAMS_BESIDE_THOSE];
+inline u32 team_stars(u32 team, u32 own) {
+    return team < TEAMS_WITH_STARS ? own : team < TEAMS_WITH_STARS + TEAMS_BESIDE_THOSE ? g_more_stars[team - TEAMS_WITH_STARS] : 0;
+}
 inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 1 : 4; }
 // the battle has the extended limits (BattleSetup.more): the lists below are the long ones on any map. Set in the menus on every
 // machine in the same frame, and by nothing until the next menus: never in the story
@@ -2080,8 +2083,6 @@ REC_API void hd_fx_chosen_end(CPU*);
 REC_API void hd_fx_effect(u32 effect);   // the game draws one of its effects (effects.h), which the port draws from the battle's memory
 REC_API void hd_fx_small_effect(u32 effect);
 REC_API void hd_fx_effect_end(CPU* c);
-REC_API void hd_fx_banner(CPU* c);
-REC_API void hd_fx_piece_end(CPU* c);
 REC_API void hd_fx_leave_out_thing(); // the crates a pad waits for, which the port draws from the battle's memory
 REC_API void hd_fx_next_crates_end(CPU* c);
 REC_API void hd_fx_propeller(CPU* c);

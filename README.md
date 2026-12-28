@@ -66,8 +66,8 @@ The programs have no paid Windows or Apple certificate, so the system may ask yo
 Press **Quick Match**, type a friend's five-letter code, or open a room of your own. You wait in the launcher, talk, choose
 the battle, and the game opens for everybody at once. Each player has a whole screen.
 
-- **Up to 4 players** on the game's own maps, **up to 6** on custom maps with a base for everyone. The host can add
-  computer teams.
+- **Up to 4 players** on the game's own maps, **up to 6** on custom maps with a base for everyone. The host can add computer
+  teams, up to twelve teams in all on a map with that many bases.
 - **Custom maps travel by themselves**: whoever lacks the host's map gets it before the start.
 - **No ports to open.** The project's server finds the players and passes their data along where a direct connection fails.
 - **A name of your own**: sign in with Discord to keep a nickname nobody else can take, or just play as a guest.
@@ -116,7 +116,7 @@ With HD on or off, the menus, the letters and the battle display are drawn at yo
 The [level editor](https://github.com/mattiadelfranco/teambuddies-level-editor) opens from the launcher's **Maps** page, which
 downloads it with everything it needs. Start from one of the game's maps, from flat ground, or tell an AI what you want.
 
-- Maps up to **120×120** tiles (the game's own are 64×64), for up to 6 teams.
+- Maps up to **120×120** tiles (the game's own are 64×64), for up to 12 teams.
 - You decide the crates, what they build, the rules, the turrets, the ground that burns or freezes, and the **music**.
 - The **Community** page has the maps other players shared, each one checked before it shows. Yours can be there too. Only the
   changes travel: every launcher puts the map together from its owner's disc.
