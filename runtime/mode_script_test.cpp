@@ -293,7 +293,7 @@ void a_type_record(RoutineCase& test) {
     if (test.skipped()) return;
     if (!mem_read32(UNIT_TYPES + type * 4)) return test.skip();
     test.set32(type_change_in_file::type.at(file), type);
-    test.set16(type_change_in_file::half_96.at(file), test.random(65536));
+    test.set16(type_change_in_file::comes_back_after.at(file), test.random(65536));
 }
 void a_sensor_record(RoutineCase& test) {
     one_place_free<SENSORS>(test);

@@ -2407,10 +2407,10 @@ inline constexpr Field<u32> powerups_come{36};    // 0: none comes by itself
 inline u32 start_actions(u32 head) { return head + 40; }     // the numbers of the conditions that are done at once, a word each
 }
 // Of the records that no other place here describes: behind the number of its sort
-namespace type_change_in_file {                   // a number of a type of unit
+namespace type_change_in_file {                   // how soon the units of a type are back
 inline constexpr u32 SIZE = 12;
 inline constexpr Field<u32> type{0};
-inline constexpr Field<u16> half_96{4};           // unit_type::half_96
+inline constexpr Field<u16> comes_back_after{4};  // unit_type::comes_back_after
 }
 namespace condition_in_file {
 inline constexpr u32 SIZE = 16;

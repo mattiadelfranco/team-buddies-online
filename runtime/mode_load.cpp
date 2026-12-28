@@ -265,12 +265,12 @@ void mode_load_rule(CPU* c) {
     go_on_to(cursor, file + rule_in_file::LISTS + words_of_rule(file) * WORD);
 }
 
-// ENG 80071920 (-> where in the script): a number of a type of unit is another in this battle
+// ENG 80071920 (-> where in the script): the units of a type are back sooner or later than usual after they died
 void mode_load_type_change(CPU* c) {
     const u32 UNIT_TYPES = ra(0x80119B00u);          // -> each type (unit_type)
     const u32 cursor = c->r[4], file = record_at(c);
     if (setup::has(MATCH_SETUP, battle_trait::SENDS_UNITS))
-        unit_type::half_96.set(mem_read32(UNIT_TYPES + type_change_in_file::type(file) * WORD), type_change_in_file::half_96(file));
+        unit_type::comes_back_after.set(mem_read32(UNIT_TYPES + type_change_in_file::type(file) * WORD), type_change_in_file::comes_back_after(file));
     go_on_to(cursor, file + type_change_in_file::SIZE);
 }
 
