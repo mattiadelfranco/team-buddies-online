@@ -254,7 +254,8 @@ private:
                 // the address of something a routine had on its stack: a voice of the sound keeps where its sound comes from
                 const bool both_dead_addresses = is_dead_stack(game & RAM_MASK, stack) && is_dead_stack(port & RAM_MASK, stack);
                 if (both_dead_addresses) continue;
-                if (game != port) note("memory", 0x80000000u + where, game, port);
+                const bool half_counts = bench_is_beside_effect(where + 2);
+                if (half_counts ? (u16)game != (u16)port : game != port) note("memory", 0x80000000u + where, game, port);
             }
         }
         return places;
