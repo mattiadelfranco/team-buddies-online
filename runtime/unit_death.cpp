@@ -71,7 +71,7 @@ void throw_out_ammo_box(CPU* c, u32 buddy) {
 void drop_weapon(CPU* c, u32 buddy) {
     const u32 weapon = unit::in_hand(buddy);
     if (weapon::number(weapon::type(weapon)) == ARMAGEDDON_BARREL) {
-        weapon::bits_188.set(weapon, 0);
+        weapon::countdown.set(weapon, 0);
         return;
     }
     call_game(c, ROUTINE_LET_WEAPON_GO, buddy, 1);

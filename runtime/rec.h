@@ -309,6 +309,7 @@ REC_API bool unit_round(CPU* c);
 REC_API bool unit_begin(CPU* c);
 REC_API bool unit_find_bones(CPU* c);
 REC_API bool unit_dying_step(CPU* c);
+REC_API bool unit_turn(CPU* c);
 REC_API bool unit_swollen_step(CPU* c);
 REC_API bool unit_type_from_disc(CPU* c);
 REC_API bool units_colour_tables(CPU* c);
@@ -409,9 +410,42 @@ REC_API u32 ai_route_follow(CPU* c);
 REC_API u32 ai_route_shorter_way(CPU* c);
 REC_API u32 ai_route_place_of_point(CPU* c);
 REC_API u32 ai_route_next_of_round(CPU* c);
+REC_API u32 ai_way_find(CPU* c);
+REC_API u32 ai_way_order_beside(CPU* c);
+REC_API u32 ai_way_order_along(CPU* c);
+REC_API u32 ai_way_go_straight(CPU* c);
+REC_API u32 ai_way_free_side(CPU* c);
+REC_API u32 ai_way_two_sides(CPU* c);
+REC_API u32 ai_go_make(CPU* c);
+REC_API u32 ai_go_make_to_place(CPU* c);
+REC_API u32 ai_go_begin_to_act(CPU* c);
+REC_API u32 ai_go_act(CPU* c);
+REC_API u32 ai_go_is_done(CPU* c);
+REC_API u32 ai_go_is_possible(CPU* c);
+REC_API u32 ai_go_finish(CPU* c);
+REC_API void ai_go_destroy(CPU* c);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
-// its routines:
+// (recomp/weapons.inc, runtime/weapons_*.cpp)
+namespace weapons {
+REC_API u32 take_place(CPU* c);
+REC_API void give_place_back(CPU* c);
+REC_API u32 make_unused(CPU* c);
+REC_API u32 make(CPU* c);
+REC_API void end(CPU* c);
+REC_API void leave_battle(CPU* c);
+REC_API void set_owner(CPU* c);
+REC_API u32 number(CPU* c);
+REC_API u32 shot_speed(CPU* c);
+REC_API u32 become(CPU* c);
+REC_API void find_barrels(CPU* c);
+REC_API void find_barrels_of_boss(CPU* c);
+REC_API void find_palms(CPU* c);
+REC_API u32 safe_distance(CPU* c);
+REC_API void forget(CPU* c);
+REC_API void take_hold(CPU* c);
+REC_API u32 seconds_left(CPU* c);
+}
 
 // OURS_VEHICLES: what a vehicle does, driven or empty
 // its routines:

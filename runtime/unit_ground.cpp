@@ -8,7 +8,7 @@ namespace {
 const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
 const u32 ROUTINE_SHOW = ra(0x80084868u);            // (which of the ready-made effects, -> a place, -> a direction or 0)
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
-const u32 ROUTINE_SHOW_CLOUD = ra(0x80086228u);      // (an effect, -> where, 0, which look, size, 3, colour, colour at its end)
+const u32 ROUTINE_SHOW_CLOUD = ra(0x80086228u);      // (an effect, -> where, -> its speed or 0, which look, size, 3, colour, colour at its end)
 const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, degrees, 0): halfway from its warmth to that;
                                                      // (a thing, 64ths of a degree, 1): so much is added
 const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);      // (a thing): it was invisible and comes in sight in a ring of puffs
@@ -126,22 +126,7 @@ void burn_feet(CPU* c, u32 buddy) {
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::IN_LAVA);
 }
 
-u32 show_cloud(CPU* c, u32 effect, u32 buddy, u32 size, u32 colour, u32 last_colour) {
-    constexpr u32 PUFF = 6, UNKNOWN_3 = 3;
-    constexpr u32 FIFTH = 16, SIXTH = 20, SEVENTH = 24, EIGHTH = 28, ROOM = 8;   // on the stack, the last two in room of our own
-    c->r[29] -= ROOM;
-    const u32 stack = c->r[29] - STACK_FOR_CALL;
-    mem_write32(stack + FIFTH, size);
-    mem_write32(stack + SIXTH, UNKNOWN_3);
-    mem_write32(stack + SEVENTH, colour);
-    mem_write32(stack + EIGHTH, last_colour);
-    c->r[6] = 0;
-    c->r[7] = PUFF;
-    const u32 shown = call_game(c, ROUTINE_SHOW_CLOUD, effect, unit::x.at(buddy));
-    c->r[29] += ROOM;
-    return shown;
-}
-
+constexpr u32 PUFF = 6;                              // a look of a cloud
 u32 cloud_size(CPU* c) { return 70 + random_below(c, 64); }
 
 // Red with more or less green, a quarter as bright at its end
@@ -149,14 +134,14 @@ void show_flame(CPU* c, u32 buddy) {
     constexpr u32 RED = 0xC0, DARK = 0x3F30;
     const u32 colour = RED + (random_below(c, 128) << 8);
     const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    show_cloud(c, effect, buddy, cloud_size(c), colour, colour >> 2 & DARK);
+    show_cloud(c, effect, unit::x.at(buddy), 0, {PUFF, cloud_size(c), colour, colour >> 2 & DARK});
 }
 
 void show_poison(CPU* c, u32 buddy) {
     constexpr u32 PURPLE = 0x306030, DARK_PURPLE = 0x0C180C;
     constexpr Field<u8> look{19};                    // of an effect
     const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    const u32 shown = show_cloud(c, effect, buddy, cloud_size(c), PURPLE, DARK_PURPLE);
+    const u32 shown = show_cloud(c, effect, unit::x.at(buddy), 0, {PUFF, cloud_size(c), PURPLE, DARK_PURPLE});
     if (shown) look.set(shown, 2);
 }
 
@@ -170,6 +155,22 @@ void in_lava(CPU* c, u32 buddy, bool is_poison) {
 }
 
 }  // namespace
+
+u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud) {
+    constexpr u32 UNKNOWN_3 = 3;
+    constexpr u32 FIFTH = 16, SIXTH = 20, SEVENTH = 24, EIGHTH = 28, ROOM = 8;   // on the stack, the last two in room of our own
+    c->r[29] -= ROOM;
+    const u32 stack = c->r[29] - STACK_FOR_CALL;
+    mem_write32(stack + FIFTH, cloud.size);
+    mem_write32(stack + SIXTH, UNKNOWN_3);
+    mem_write32(stack + SEVENTH, cloud.colour);
+    mem_write32(stack + EIGHTH, cloud.last_colour);
+    c->r[6] = speed;
+    c->r[7] = cloud.look;
+    const u32 shown = call_game(c, ROUTINE_SHOW_CLOUD, effect, place);
+    c->r[29] += ROOM;
+    return shown;
+}
 
 // ---------------------------------------------------------------- the routines
 // ENG 800549FC (unit, the sound of one foot, of the other): its steps are heard

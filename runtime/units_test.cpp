@@ -4,6 +4,8 @@
 #include "routine_test.h"
 #include "game_records.h"
 #include "units.h"
+#include <algorithm>
+#include <cstring>
 
 namespace {
 
@@ -791,6 +793,170 @@ void unit_at_its_round(RoutineCase& test) {
     if (test.chance(10) && unit::vehicle(buddy)) test.set32(vehicle::off_map.at(unit::vehicle(buddy)), 1);
 }
 
+// What one of the game's routines does, as a part of the case; what is drawn after it finds that done
+void happens_first(RoutineCase& test, u32 routine, u32 first, u32 second) {
+    const CPU cpu = g_cpu;
+    const u64 cycles = g_cycles, next_event = g_next_event;
+    const std::vector<u8> before(g_ram, g_ram + RAM_BYTES);
+    g_next_event = ~0ull;                            // no interrupt comes in the middle
+    call_game(&g_cpu, routine, first, second);
+    g_cpu = cpu;
+    g_cycles = cycles;
+    g_next_event = next_event;
+    for (u32 at = 0; at < RAM_BYTES; at += 4)
+        if (memcmp(g_ram + at, &before[at], 4) != 0) test.set32(0x80000000u + at, mem_read32(0x80000000u + at));
+}
+
+// One of the weapons this battle has
+void give_weapon(RoutineCase& test, u32 buddy) {
+    constexpr u32 WEAPONS = 89;
+    std::vector<u32> numbers;
+    for (u32 number = 0; number < WEAPONS; number++)
+        if (mem_read32(ra(0x8011A528u) + 4 * number)) numbers.push_back(number);
+    if (numbers.empty()) return;
+    g_cpu.r[6] = 0;
+    g_cpu.r[7] = 1;                                  // the one it has just goes
+    happens_first(test, ra(0x80077C00u), buddy, test.pick(numbers));
+}
+
+// The things of the battle a unit can bump into, and what lies there to be taken
+std::vector<u32> things_to_meet() {
+    std::vector<u32> things = units_in_battle();
+    for (u32 i = 0; i < crates_most(); i++)
+        if (crate::sides(crates_at() + i * crate::SIZE) != crate::NO_CRATE) things.push_back(crates_at() + i * crate::SIZE);
+    for (const u32 one : units_in_battle())
+        for (const u32 near : {unit::near_vehicle(one), unit::goal_crate(one), unit::target(one), unit::touched(one)})
+            if (near) things.push_back(near);
+    return things;
+}
+
+// The scenery of one part of the map, or of the next that has any
+std::vector<u32> some_scenery(RoutineCase& test) {
+    constexpr u32 SECTORS = 64, SECTOR_BYTES = 108;  // of a map of the usual size
+    std::vector<u32> things;
+    for (u32 i = 0, from = test.random(SECTORS); i < SECTORS && things.empty(); i++)
+        for (u32 one = sector::first(SECTORS_OF_GAME + (from + i) % SECTORS * SECTOR_BYTES, KIND_SCENERY); one; one = thing::next_in_sector(one))
+            things.push_back(one);
+    return things;
+}
+
+std::vector<u32> items_that_lie() {
+    std::vector<u32> items;
+    for (u32 i = 0; i < items_most(); i++) {
+        const u32 one = items_at() + i * item::SIZE;
+        if (item::type(one) && thing::routines(one) && own_routine::KIND(thing::routines(one))) items.push_back(one);
+    }
+    return items;
+}
+
+s32 top_of_thing(u32 one) {
+    const u32 its_body = one + thing::BODY, shape = body::shape(its_body);
+    return body::y(its_body) - (shape == body::BALL ? body::radius(its_body) : shape == body::PILLAR ? body::pillar_height(its_body) / 2 : body::box_height(its_body) / 2);
+}
+
+bool is_one_of(const std::vector<u32>& things, u32 one) { return std::find(things.begin(), things.end(), one) != things.end(); }
+
+void put_at(RoutineCase& test, u32 buddy, u32 place, s32 around) {
+    set(test, unit::x, buddy, (u32)(position::x(place) + test.random_between(-around, around)));
+    set(test, unit::z, buddy, (u32)(position::z(place) + test.random_between(-around, around)));
+}
+
+// It comes down on top of something: rolling over another unit, on a slope, at the end of its way into the battle
+void unit_that_lands(RoutineCase& test, u32 buddy) {
+    std::vector<u32> others;
+    for (const u32 one : units_in_battle())
+        if (one != buddy && unit::type(one) != unit::type(buddy)) others.push_back(one);
+    const std::vector<u32> scenery_there = some_scenery(test);
+    const bool on_unit = test.chance(40) && !others.empty();
+    if (!on_unit && scenery_there.empty()) return;
+    const u32 other = test.pick(on_unit ? others : scenery_there);
+    set(test, unit::x, buddy, (u32)thing::x(other));
+    set(test, unit::z, buddy, (u32)thing::z(other));
+    set(test, unit::y, buddy, (u32)(top_of_thing(other) - test.random_between(1, 20)));
+    set(test, unit::speed_y, buddy, 1500 + test.random(3000));
+    test.set32(unit::body_flags.at(buddy), unit::SHOWN | unit::ON_FOOT | unit::IN_AIR | unit::JUMPED);
+    test.set32(unit::effect_flags.at(buddy), 0);
+    test.set32(unit::vehicle.at(buddy), 0);
+    set(test, unit::warmth, buddy, 0);
+    const bool arrives = test.chance(50);
+    test.set32(unit::state_flags.at(buddy), unit::ALL_SHOWN | (arrives ? unit::JUST_BORN | unit::HELPLESS : 0u));
+    if (arrives) {
+        set(test, setup::players, SETUP_OF_MATCH, 0);
+        test.set32(setup::tutorial.at(SETUP_OF_MATCH), 0);
+        set(test, unit_type::flags_68, unit::type(buddy), unit_type::GREETS);
+    }
+    if (on_unit) set(test, unit_type::number, unit::type(buddy), 31);
+    else test.set32(scenery::flags.at(other), test.random(8));
+}
+
+// All that a turn adds to a round: something to bump into or to pick up, and the time of everything that ends by itself
+void unit_at_its_turn(RoutineCase& test) {
+    unit_at_its_round(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], type = unit::type(buddy);
+    const bool takes = test.chance(30);
+    const u32 giver = test.pick(units_in_battle());
+    if (takes) {
+        give_weapon(test, giver);
+        if (test.chance(80)) give_weapon(test, buddy);
+        happens_first(test, ra(0x80077EC8u), giver, 0);   // its weapon falls to the ground
+        happens_first(test, ra(0x80072AC4u), 0, 0);  // and is found there from the next step of all that lies there on
+    }
+    const std::vector<u32> items = items_that_lie();
+    if (takes && !items.empty()) {
+        const u32 lying = test.pick(items);
+        put_at(test, buddy, lying + item::POSITION, 60);
+        set(test, unit::y, buddy, (u32)item::y(lying));
+        if (test.chance(90)) test.set32(item::state.at(lying), item::state(lying) & ~item::IN_AIR);
+        if (test.chance(80)) set(test, item::flags, lying, test.chance(50) ? item::USED : 0);
+        if (test.chance(30)) {
+            test.set32(toy::kind.at(item::type(lying)), test.chance(80) ? toy::POWERUP : toy::VEHICLE);
+            test.set32(toy::number.at(item::type(lying)), toy::FIRST_POWERUP + test.random(22));
+        }
+        if (test.chance(20)) set(test, item::flags, lying, test.random(16));
+        if (test.chance(20)) test.set32(unit::in_hand.at(buddy), 0);
+        for (const u32 one : units_in_battle())
+            if (unit::in_hand(one) && test.chance(30)) set(test, weapon::game_number, unit::in_hand(one), test.random(8));
+        test.set16(unit::takes_nothing.at(buddy), test.chance(20));
+    } else if (test.chance(80)) {
+        const std::vector<u32> scenery_there = some_scenery(test);
+        const u32 other = test.pick(scenery_there.empty() || test.chance(70) ? things_to_meet() : scenery_there);
+        put_at(test, buddy, other + thing::POSITION, 250);
+        const s32 above = test.pick({0, 100, 200, 260, 300, 600});
+        set(test, unit::y, buddy, (u32)(test.chance(50) ? thing::y(other) - above : top_of_thing(other) - 60 + test.random_between(0, 120)));
+        if (test.chance(60)) set(test, unit::speed_y, buddy, test.random(9000));
+        if (is_one_of(scenery_there, other) && test.chance(40)) set(test, unit::swollen, buddy, 3200 + test.random(200));
+        if (test.chance(20)) test.set32(crate::flags.at(other), test.random(1024) & ~(test.chance(50) ? crate::BLUE : crate::BLACK));   // never both
+        if (is_one_of(scenery_there, other) && test.chance(40)) test.set32(scenery_type::flags.at(scenery::type(other)), test.random(16));
+    }
+    if (test.chance(30)) set(test, unit::team, buddy, unit::team(test.pick(units_in_battle())));
+    if (test.chance(30)) test.set32(ra(0x800BDF98u), mem_read32(ra(0x800BDF98u)) & ~31u);
+    if (test.chance(10)) test.set32(ra(0x800BDF7Cu), test.random(4) << 12);
+    if (test.chance(20)) test.set16(setup::map.at(SETUP_OF_MATCH), 30);
+    if (test.chance(10)) test.set32(setup::tutorial.at(SETUP_OF_MATCH), 1);
+    if (test.chance(25)) set(test, unit_type::number, type, test.pick({31u, 31u, 31u, 52u, 38u}));
+    if (test.chance(20)) test.set16(unit::powerup.at(buddy), test.pick({69u, 69u, 70u}));
+    if (test.chance(30)) set(test, unit::powerup_ticks, buddy, test.random(3));
+    if (test.chance(20)) set(test, unit::scared_steps, buddy, 1 + test.random(3));
+    if (test.chance(5)) {                            // one that was looking about dies
+        test.set32(unit::state_flags.at(buddy), unit::DYING | unit::LOOKS_ABOUT | unit::ALL_SHOWN);
+        test.set32(unit::effect_flags.at(buddy), 0);
+        set(test, unit::control, buddy, unit::BY_PLAYER);
+        for (const u32 one : units_in_battle())
+            if (unit::view(one)) test.set32(unit::view.at(buddy), unit::view(one));
+    }
+    if (test.chance(20)) set(test, unit_type::sneaks, type, 1);
+    if (test.chance(20)) set(test, unit::unseen_steps, buddy, 100 + test.random(40));
+    if (test.chance(10)) set(test, unit::buttons_held, buddy, 0x0802);
+    if (test.chance(15)) {                           // it is still on its way into the battle
+        test.set32(unit::state_flags.at(buddy), unit::JUST_BORN | (test.chance(70) ? unit::HELPLESS : 0u) | unit::ALL_SHOWN);
+        if (test.chance(70)) set(test, setup::players, SETUP_OF_MATCH, 0), set(test, unit_type::flags_68, type, unit_type::GREETS);
+    }
+    if (test.chance(15)) unit_that_lands(test, buddy);
+    if (test.chance(20)) test.set32(unit::shield_sound.at(buddy), PORT_RAM + 0xFC000);   // nothing is kept there
+    if (test.chance(5)) test.set32(unit::robs.at(buddy), test.pick(units_in_battle()));
+}
+
 // A place that is given to a new unit still has what the one before left there
 void place_for_unit(RoutineCase& test) {
     any_unit(test);
@@ -913,6 +1079,7 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_place_load", ra(0x80061BE8u), NO_ANSWER, unit_with_load},
     {"unit_is_at_square", ra(0x8005A31Cu), ANSWERS, unit_and_square},
     {"unit_round", ra(0x80055600u), NO_ANSWER, unit_at_its_round},
+    {"unit_turn", ra(0x8005F4E8u), NO_ANSWER, unit_at_its_turn},
     {"unit_begin", ra(0x8005EFA8u), ANSWERS, place_for_unit},
     {"unit_find_bones", ra(0x8005D5F4u), NO_ANSWER, unit_without_bones},
     {"unit_dying_step", ra(0x80062AE4u), NO_ANSWER, unit_that_goes},

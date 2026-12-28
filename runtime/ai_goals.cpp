@@ -55,8 +55,10 @@ void clear_list() {
 
 void give_back_memory(CPU* c, u32 place) { call(c, routine::LIST_GIVE_BACK, PLACES_IN_USE, place); }
 
+} // namespace
+
 // GAME 800CEEB4, and GAME 800D1DA4 and 800D1EA4, the same for two sorts: a goal is no more
-void destroy(CPU* c, u32 gone, u32 how) {
+void goal_destroy(CPU* c, u32 gone, u32 how) {
     mem_write16(PLACE_AT_HAND, goal::place(gone));
     goal::routines.set(gone, NODE_METHODS);
     goal::older.set(gone, goal::LET_GO);
@@ -65,6 +67,8 @@ void destroy(CPU* c, u32 gone, u32 how) {
     goal::parent.set(gone, goal::LET_GO);
     if (how & FREE_IT) give_back_memory(c, mem_read16(PLACE_AT_HAND));
 }
+
+namespace {
 
 // ------------------------------------------------------------------ the tree
 bool waits_to_start(u32 one) { return (goal::flags(one) & goal::TO_START) && !(goal::flags(one) & goal::DONE); }
@@ -131,10 +135,12 @@ u32 step(CPU* c, u32 one) {
     return goal_method(c, one, goal::ACT) != 0;
 }
 
+} // namespace
+
 // GAME 800D12D0: a goal is over, `well` or not, and what hangs together with it may be over too. The last of its
 // brothers takes the parent along. With older ones still waiting, the parent is asked whether that was enough for it;
 // then the rest is not needed any more.
-u32 finish(CPU* c, u32 one, u32 well) {
+u32 goal_finish(CPU* c, u32 one, u32 well) {
     const u32 WELL = 1;
     const u32 flags = goal::flags(one);
     goal::flags.set(one, well ? flags | goal::DONE : flags & ~goal::DONE);
@@ -166,6 +172,8 @@ s16 top_of(u32 its_body) {
     default: return 0;
     }
 }
+
+namespace {
 
 bool too_tall_to_hop(u32 obstacle, u32 buddy) {
     const s32 HIGHEST_HOP = 768;
@@ -356,7 +364,7 @@ u32 ai_goal_construct_and_begin(CPU* c) {
 void ai_goal_destroy(CPU* c) {
     const u32 gone = c->r[4];
     const u32 how = c->r[5];
-    destroy(c, gone, how);
+    goal_destroy(c, gone, how);
 }
 
 // What a goal of no sort in particular answers. GAME 800CEF78 (never stuck), 800CEF88 (never done before it is told so),
@@ -389,5 +397,5 @@ u32 ai_goal_note_the_time(CPU* c) { return note_the_time(c, c->r[4]); }
 u32 ai_goal_finish(CPU* c) {
     const u32 one = c->r[4];
     const u32 well = c->r[5];
-    return finish(c, one, well);
+    return goal_finish(c, one, well);
 }

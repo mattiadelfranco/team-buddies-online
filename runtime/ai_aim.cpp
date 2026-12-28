@@ -113,7 +113,7 @@ void press_to_fire(CPU* c, u32 of_mind) {
         break;
     case mind::STEERS: {
         const u32 steered = mem_read32(STEERED_WEAPON);
-        if (steered && !weapon::steered_shot(steered)) also_press(buddy, unit::FIRE_BUTTON);
+        if (steered && !weapon::held_unit(steered)) also_press(buddy, unit::FIRE_BUTTON);
         break;
     }
     default:
@@ -139,10 +139,9 @@ u32 hits_from(u32 buddy, u32 what) {
     return buddy + unit::POSITION;
 }
 
-// Squared; from a vehicle the height counts too. Along x the port does not stop the difference at what 16 bits hold on
-// a map larger than the game's own, along the other two it does.
+// Squared; from a vehicle the height counts too
 u32 distance_to_hit(u32 from, u32 to, bool with_height) {
-    const s32 across = (s16)(position::x(from) - position::x(to));
+    const s32 across = (s16)map_sub16(position::x(from), position::x(to));
     const s32 up = with_height ? (s16)map_sub16(position::y(from), position::y(to)) : 0;
     const s32 along = (s16)map_sub16(position::z(from), position::z(to));
     return (u32)(across * across) + (u32)(up * up) + (u32)(along * along);

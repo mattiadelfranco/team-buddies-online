@@ -314,23 +314,6 @@ void frighten(CPU* c, u32 buddy, u32 owner) {
     if (unit::in_hand(buddy)) call_game(c, ROUTINE_LET_WEAPON_GO, buddy, 0);
 }
 
-// The view of its team goes back to the unit it followed, with all its panels
-void give_view_back(CPU* c, u32 followed) {
-    const u32 its_view = unit::view(followed);
-    call_game(c, ROUTINE_CLEAR_VIEW, its_view);
-    view::unit.set(its_view, followed);
-    if (kind_of(c, followed) != KIND_UNIT) return;
-    const auto set_panel = [&](u32 which) {
-        c->r[6] = view::place(its_view);
-        call_game(c, ROUTINE_PANEL_OF, its_view + view::PANELS + which * view::PANEL_BYTES, followed);
-    };
-    for (u32 which = 0; which < view::PANEL_COUNT - 1; which++) set_panel(which);
-    c->r[6] = followed;
-    c->r[7] = view::place(its_view);
-    call_game(c, ROUTINE_TEAM_PANEL_OF, its_view + view::TEAM_PANEL, its_view);
-    set_panel(view::PANEL_COUNT - 1);
-}
-
 // Hit on its way into the battle, it is in it at once
 void end_arrival(CPU* c, u32 buddy) {
     const u32 followed = call_game(c, ROUTINE_UNIT_IN_VIEW, unit::team(buddy));
@@ -365,6 +348,23 @@ void let_go_when_dizzy(CPU* c, u32 buddy) {
 }
 
 }  // namespace
+
+// The view of its team goes back to the unit it followed, with all its panels
+void give_view_back(CPU* c, u32 followed) {
+    const u32 its_view = unit::view(followed);
+    call_game(c, ROUTINE_CLEAR_VIEW, its_view);
+    view::unit.set(its_view, followed);
+    if (kind_of(c, followed) != KIND_UNIT) return;
+    const auto set_panel = [&](u32 which) {
+        c->r[6] = view::place(its_view);
+        call_game(c, ROUTINE_PANEL_OF, its_view + view::PANELS + which * view::PANEL_BYTES, followed);
+    };
+    for (u32 which = 0; which < view::PANEL_COUNT - 1; which++) set_panel(which);
+    c->r[6] = followed;
+    c->r[7] = view::place(its_view);
+    call_game(c, ROUTINE_TEAM_PANEL_OF, its_view + view::TEAM_PANEL, its_view);
+    set_panel(view::PANEL_COUNT - 1);
+}
 
 // ---------------------------------------------------------------- the routines
 // ENG 800598DC (unit, what hit it): what that does to its life, its speed and its mind
