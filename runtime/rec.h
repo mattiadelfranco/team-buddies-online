@@ -350,7 +350,10 @@ REC_API extern u8 g_more_stars[2];
 inline u32 team_stars(u32 team, u32 own) { return team < 4 ? own : team < 6 ? g_more_stars[team - 4] : 0; }
 inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 1 : 4; }
 REC_API u32 six_fill(CPU* c);
-// the lists a custom level has more places in (battle_lists.cpp). Figures: every unit there can be (48, 24 and 32) and more
+// the battle has the extended limits (BattleSetup.more): the lists below are the long ones on any map. Set in the menus on every
+// machine in the same frame, and by nothing until the next menus: never in the story
+REC_API extern s32 g_battle_more;
+// the lists that then, or on a custom level, have more places (battle_lists.cpp). Figures: every unit there can be (48, 24 and 32) and more
 const u32 FIGURE_PLACES = PORT_RAM + 0x8C000, FIGURE_COUNT = 160;
 const u32 ANIMAL_UNITS = PORT_RAM + 0x9A000, ANIMAL_PLACES = 32;
 const u32 UNIT_RETURNS = PORT_RAM + 0xAB000, UNIT_RETURN_COUNT = NPC_PLACES + ANIMAL_PLACES;
@@ -523,6 +526,7 @@ REC_API extern bool g_extra;
 REC_API bool extra_on();
 REC_API u32 extra_index();   // 0: none, 1: Four Fords, 2: the 48th map
 REC_API bool pack_on();      // a custom level (maps/*.tbmap) is picked
+inline bool more_lists() { return pack_on() || g_battle_more; }   // this battle has the longer lists
 REC_API bool pack_two_teams();      // ... made from a map with first units for two teams (BUDDIES.DAT entry 956)
 int pack_team_max();                // ... and its "buddies": the most a team can have, 0 not said
 REC_API bool pack_fixed_starts();   // ... and it says "starts": "fixed": team n starts at base n (six.cpp: bases_online)

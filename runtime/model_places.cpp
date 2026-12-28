@@ -4,7 +4,7 @@
 // that give a place (ENG 800ADA68, 80074CC0) do not look whether there is one left. Past the last model's place the game
 // returned addresses out of whatever memory comes after its list, the same one to two vehicles (a turret was drawn as
 // the snowmobile that came later) or one inside the game's code; past the last of the others it wrote over the tables
-// that follow. On a custom level the places and the lists that go with them are in the port's own RAM, and there are more.
+// that follow. On a custom level, and in a battle with the extended limits, the places and the lists that go with them are in the port's own RAM, and there are more.
 #include "rec.h"
 #include "region.h"
 
@@ -32,12 +32,12 @@ void lay_out(u32 pool, u32 places, u32 count, u32 size) {
 } // namespace
 
 void model_places() {
-    mem_write32(PLACES, pack_on() ? MODEL_PLACES : GAME_PLACES);
-    if (pack_on()) lay_out(MODELS, MODEL_PLACES, MODEL_PLACE_COUNT, PLACE_SIZE);
+    mem_write32(PLACES, more_lists() ? MODEL_PLACES : GAME_PLACES);
+    if (more_lists()) lay_out(MODELS, MODEL_PLACES, MODEL_PLACE_COUNT, PLACE_SIZE);
 }
 
 void watched_places() {
-    if (pack_on()) lay_out(WATCHED, WATCHED_PLACES, WATCHED_COUNT, 4 * 3);
+    if (more_lists()) lay_out(WATCHED, WATCHED_PLACES, WATCHED_COUNT, 4 * 3);
 }
 
 u32 watched_table(u32 table) {
