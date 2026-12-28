@@ -303,6 +303,8 @@ static Patch k_patches[] = {
     {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
     {"TUTO", 0x8011C828u, nullptr, "hd_word_box(24, (s16)c->r[18] - 8, 616, (int)c->r[20] + (mem_read32(c->r[29] + 120u) ? 32 : 16));"},
     {"TUTO", 0x8011CA14u, nullptr, "hd_word_box_end(c);"},
+    {"ENG", 0x800A6360u, nullptr, "hd_word_table(c->r[20]);"},
+    {"ENG", 0x800A6780u, nullptr, "hd_word_table_end();"},
     {"ENG", 0x800A6324u, nullptr, "if (mem_read32(c->r[20] + 304u)) hd_word_big(mem_read8(c->r[20] + 312u), c->r[16], c->r[18]);"},
     {"SYS", 0x8003B1BCu, nullptr, "hd_load_bar((s16)c->r[3]);"},
     // the battle HUD's routines just before they return, and the text a number was formatted into
@@ -447,6 +449,7 @@ static Hook k_entry_hooks[] = {
 #include "shots.inc"
 #include "weapons.inc"
 #include "vehicles_ours.inc"
+#include "physics.inc"
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
     // over things (hd_over.cpp)
