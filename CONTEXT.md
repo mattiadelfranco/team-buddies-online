@@ -34,6 +34,8 @@ How the build works: `docs/BUILDING.md`.
 - Windows-only code: a file of its own in `runtime/` with its SDL counterpart in `runtime/sdl/`, or `#ifdef _WIN32`
   inside a shared file (`runtime/files.h`, `runtime/netplay.cpp`).
 - Code the recompiler missed: a seed line in `extra_seeds_pal.txt`.
+- A field of one of the game's records (unit, team, crate...): a line in `runtime/game_records.h`, read and written by
+  its name there; no file keeps an offset of its own.
 - A setting: `runtime/settings.h` / `settings.cpp`, which the game and the launcher share.
 - Words the launcher shows: `T(L"...")` or `TF` in the code, their Italian and Spanish in `launcher/words.inc` (`words.h`).
 - A notice over the game's picture (`notice_show`): English in the code, Italian and Spanish in `runtime/notice_words.inc`.
