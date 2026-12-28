@@ -487,6 +487,7 @@ static void discord_status(std::string& what, std::string& more) {
         if (first_start_on()) more = "Getting the game ready";
         else if (s_page == 3) more = "Looking at the online rooms";
         else if (s_page == 4 || s_page == 6) more = "Browsing the maps";
+        else if (s_page == 8) more = "Looking at the weapons";
     }
 }
 static void discord_follow() {
@@ -763,6 +764,8 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY, ID_ED_AI,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
     ID_MAPS_SHARE = 30000, // + row
+    ID_WPN_OPEN = 940, ID_WPN_ADD, ID_WPN_FOLDER,
+    ID_WPN_ROW = 40000, // + 4 * row: its switch, Remove, and Remove's two answers
     ID_PICK_TILE = 1000, // + map: the map picker's tiles
     ID_STARS_CLOSE = 1200, ID_STARS_NONE, ID_BT_STARS, ID_BT_MORE,
     ID_STARS_ROW = 1210, // + 6 * the team + the stars, 0 to 5
@@ -834,9 +837,11 @@ static void maps_scan(); // the Maps page
 static AccountApp account_app();
 
 // the ground of s_page
+static void weapons_scan();   // the Weapons page's list
+static void page_weapons();
 static look::Ground page_ground() {
-    static const look::Ground g[] = {look::G_DIRT, look::G_STONE, look::G_STONE, look::G_HEDGE, look::G_PLAN, look::G_GRASS, look::G_SEA, look::G_STONE};
-    return g[std::clamp(s_page, 0, 7)];
+    static const look::Ground g[] = {look::G_DIRT, look::G_STONE, look::G_STONE, look::G_HEDGE, look::G_PLAN, look::G_GRASS, look::G_SEA, look::G_STONE, look::G_PLAN};
+    return g[std::clamp(s_page, 0, 8)];
 }
 
 static void nav() {
@@ -844,15 +849,18 @@ static void nav() {
     // what the launcher is for first and larger, the rest under a line; page: s_page's value for it
     struct Item { const wchar_t* label; const char* art; int page; bool main; } items[] = {
         {T(L"Online"), "online", 3, true}, {T(L"Offline Battle"), "offline", 5, true}, {T(L"Maps"), "maps", 4, true},
-        {T(L"Community"), "community", 6, true},
+        {T(L"Weapons"), "weapons", 8, true}, {T(L"Community"), "community", 6, true},
         {T(L"Story Mode"), "story", 0, false}, {T(L"Settings"), "settings", 1, false}, {T(L"Patch notes"), "notes", 2, false}};
     // it ends above update_panel()'s cards: a low window has it tighter
     const float roomy = std::clamp((H - kWinH) / 84.0f, 0.0f, 1.0f), main_pitch = std::round(36 + 6 * roomy), main_h = main_pitch - 1,
                 other_pitch = std::round(26 + 4 * roomy), other_h = other_pitch - 1, main_y = std::round(110 + 6 * roomy);
     const Rc account = {12, H - kFooterH - 64, kNavW - 12, 54};
     float y = main_y;
-    Rc rects[7], at = account;
-    for (int i = 0; i < 7; i++) {
+    const int count = (int)(sizeof items / sizeof items[0]);
+    int first_other = 0;   // the first under the line
+    while (items[first_other].main) first_other++;
+    Rc rects[sizeof items / sizeof items[0]], at = account;
+    for (int i = 0; i < count; i++) {
         if (i && items[i - 1].main && !items[i].main) y += std::round(10 + 4 * roomy);
         rects[i] = {12, y, kNavW - 12, items[i].main ? main_h : other_h};
         y += items[i].main ? main_pitch : other_pitch;
@@ -861,8 +869,8 @@ static void nav() {
     look::land(at, kNavW, kFooterH); // the page's ground comes out to its item
     look::use_night();
     look::art("logo", {12, 6, 224, 98});
-    line(32, rects[4].y - 5.5f - 2 * roomy, kNavW - 32, rects[4].y - 5.5f - 2 * roomy, col::outline_variant, 2);
-    for (int i = 0; i < 7; i++) {
+    line(32, rects[first_other].y - 5.5f - 2 * roomy, kNavW - 32, rects[first_other].y - 5.5f - 2 * roomy, col::outline_variant, 2);
+    for (int i = 0; i < count; i++) {
         const Item& it = items[i];
         const Rc r = rects[i];
         const bool sel = s_page == it.page;
@@ -877,6 +885,7 @@ static void nav() {
             s_notes_scroll = 0;
             close_popup();
             if (s_page == 4 || s_page == 6) maps_scan();
+            if (s_page == 8) weapons_scan();
             community_leave();
             account_leave();
             request_frame();
@@ -3518,9 +3527,12 @@ static void use_language() {
 
 // Add from file: the package checked, then copied into the maps folder (under its own id when it has one, so the
 // same level added again, or a newer version of it, replaces the one there)
+static bool weapons_file(const std::wstring& path);
+static void weapons_add(const std::wstring& path);
 void app_map_chosen(const std::wstring& path) {
     size_t slash = path.find_last_of(L"/\\");
     const std::wstring file = slash == std::wstring::npos ? path : path.substr(slash + 1);
+    if (weapons_file(path)) { weapons_add(path); return; }   // the Weapons page's Add a file
     MapRow r = map_row(path, file);
     if (!r.ok) { snack(T(L"That's not a map the game can read: ") + r.err); return; }
     std::vector<unsigned char> bytes;
@@ -3548,6 +3560,11 @@ void app_file_dropped(const std::wstring& path) {
         maps_scan();
         community::files(community_files());
         community::review_open(path);
+        return;
+    }
+    if (weapons_file(path)) {
+        if (!s_room) s_page = 8;
+        weapons_add(path);
         return;
     }
     if (low.size() <= 6 || low.compare(low.size() - 6, 6, L".tbmap") != 0) { app_disc_chosen(path); return; }
@@ -3836,6 +3853,17 @@ static std::string ed_new_token() {
     return t;
 }
 // the server, for the one custom map in the work folder: TB_EDIT_LEVEL is the only level it lets the page change
+static bool s_ed_weapons;   // the editor is open on the weapon workshop alone, with no map (the Weapons page)
+// what the workshop's "Try it in the game" starts: this game, with this disc and these settings (JSON: args, ini, cwd)
+static std::string ed_game_run() {
+    const auto quoted = [](const std::string& s) {
+        std::string o = "\"";
+        for (const char c : s) { if (c == '"' || c == '\\') o += '\\'; o += c; }
+        return o + "\"";
+    };
+    return "{\"args\":[" + quoted(plat::to_utf8(s_dir + game_name())) + "," + quoted(plat::to_utf8(plat::from_ini_path(g_settings.disc))) +
+           "],\"ini\":" + quoted(s_ini) + ",\"cwd\":" + quoted(plat::to_utf8(s_dir)) + "}";
+}
 static void ed_start_server() {
     s_ed = ED_STARTING;
     s_ed_since = plat::ticks_ms();
@@ -3846,7 +3874,8 @@ static void ed_start_server() {
     s_ed_server = plat::bg_start(ed_python(), ed_root(), {plat::to_utf8(ed_tool(L"editor_server.py")), std::to_string(s_ed_port)},
                                  {"TB_EDITOR_DATA=" + plat::to_utf8(ed_data()), "TB_PORT_MAPS=" + plat::to_utf8(maps_dir()),
                                   "TB_EDITOR_WORK=" + plat::to_utf8(ed_work()), "TB_EDIT_LEVEL=" + s_ed_entry,
-                                  "TB_EDITOR_TOKEN=" + s_ed_token, "TB_EDITOR_KEYS_FILE=" + plat::to_utf8(ed_keys_file())},
+                                  "TB_EDITOR_TOKEN=" + s_ed_token, "TB_EDITOR_KEYS_FILE=" + plat::to_utf8(ed_keys_file()),
+                                  "TB_EDITOR_WEAPONS=" + std::string(s_ed_weapons ? "1" : ""), "TB_GAME_RUN=" + ed_game_run()},
                                  ed_root() + L"server.log");
     if (!s_ed_server) ed_fail(T(L"couldn't start the editor's Python"));
 }
@@ -3917,6 +3946,12 @@ static void ed_tick() {
                                       : TF(L"The editor couldn't get the levels ready: {0}", {ed_log_tail(ed_root() + L"prepare.log")})); return; }
         if (!importing) { // the levels are ready: now the map
             s_ed_ready = true;
+            if (s_ed_weapons) { // the workshop needs no map: straight to the server
+                s_ed_port = kEdPort;
+                s_ed_tries = 0;
+                ed_start_server();
+                return;
+            }
             if (s_ed_map.empty()) { // an update: nothing to open yet
                 s_ed = ED_IDLE;
                 ed_timer(false);
@@ -3971,12 +4006,22 @@ static void ed_open(const std::vector<std::string>& args, const std::wstring& na
     if (!ed_disc_ok()) { snack(T(L"The level editor needs the European disc (SCES-02986) for now")); return; }
     if (s_game) return;
     if (s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING) return;
+    const bool workshop = args.empty();   // no map: the weapon workshop alone
+    if (workshop && s_ed_weapons && s_ed == ED_RUNNING) { s_ed_open = "?go=weapons"; ed_open_browser(); return; }   // it is open already
+    s_ed_weapons = workshop;
     s_ed_map = args;
     s_ed_map_name = name;
-    s_ed_open.clear();
+    s_ed_open = workshop ? "?go=weapons" : "";
     s_ed_entry.clear();
     if (s_ed_ready && (s_ed == ED_RUNNING || s_ed == ED_IDLE)) {
         ed_stop(); // the editor is there and its levels are ready: straight to the map
+        if (workshop) {
+            s_ed_port = kEdPort;
+            s_ed_tries = 0;
+            ed_start_server();
+            if (s_ed == ED_STARTING) ed_timer(true);
+            return;
+        }
         s_ed = ED_PREPARING;
         s_ed_step = T(L"Opening ") + name;
         s_ed_share = -1;
@@ -3994,6 +4039,7 @@ static void ed_open(const std::vector<std::string>& args, const std::wstring& na
     if (!plat::run_thread(ed_worker)) { s_ed_work = 0; ed_fail(T(L"couldn't start")); return; }
     ed_timer(true);
 }
+static void ed_open_weapons() { ed_open({}, T(L"The weapon workshop")); }
 static void ed_edit_map(const MapRow& m) { ed_open({"--import", plat::to_utf8(maps_dir() + m.file)}, m.name); }
 // a new map's name: name, or name with the first number that no map in the list has yet
 static std::wstring ed_new_name(const std::wstring& name) {
@@ -4026,6 +4072,7 @@ static void ed_new_map(int base) { // named after the game's map
 }
 static void ed_update() { // a newer release: the running editor stops, the new one goes in its place
     ed_stop();
+    s_ed_weapons = false;
     s_ed = ED_INSTALLING;
     s_ed_need_install = true;
     s_ed_step = T(L"Getting the level editor");
@@ -4264,6 +4311,273 @@ static void page_maps() {
         } else if (act == REMOVE) {
             map_remove(m.file, m.name);
         } else s_maps_confirm = act == ASK ? (int)i : -1;
+        request_frame();
+        break;
+    }
+    pop_clip();
+}
+
+// ---------------------------------------------------------------- the Weapons page
+// The player's own weapons: each a .tbweapons file (docs/TBWEAPONS_FORMAT.md) in weapons/ beside maps/, where the weapon
+// workshop of the level editor saves them. A switch turns each one on: the ones that are on are the settings'
+// weapon_set, in the order they were turned on, which the game makes one set of when it starts (weapon_set_init). They
+// are in the battles off line and in the rooms this player hosts. The game reads them only as it starts, so the
+// switches wait while it runs.
+struct WeaponRow {
+    std::wstring file, name, author, err;
+    bool ok = false;
+    int fresh = 0, changed = 0;   // new weapons, and weapons of the game's that it changes
+    long long numbers = 0;        // the bytes of its weapons.json: what an online session carries
+    ui::Picture icon;             // its toy's own picture ("icon_png"), w 0 none
+};
+static std::vector<WeaponRow> s_weapon_rows;
+static float s_weapons_scroll;
+static int s_weapons_confirm = -1;   // the row whose Remove asks
+const int kNewWeapons = 4;           // a battle has room for this many new ones (runtime/tbmap.h NEW_TOYS)
+const long long kSessionBytes = 1024 * 1024;   // runtime/weapon_set.h WEAPON_SET_MAX_NUMBERS
+
+static std::wstring weapons_dir() { return s_dir + L"weapons" + plat::kSep; }
+static bool weapons_file(const std::wstring& path) {
+    std::wstring low = path;
+    std::transform(low.begin(), low.end(), low.begin(), ::towlower);
+    return low.size() > 10 && low.compare(low.size() - 10, 10, L".tbweapons") == 0;
+}
+// the files that are on, in their order
+static std::vector<std::wstring> weapons_on() {
+    std::vector<std::wstring> on;
+    const std::string& list = g_settings.weapon_set;
+    for (size_t at = 0; at <= list.size();) {
+        const size_t end = std::min(list.find(';', at), list.size());
+        if (end > at) on.push_back(plat::from_utf8(list.substr(at, end - at)));
+        at = end + 1;
+    }
+    return on;
+}
+static void weapons_set_on(const std::vector<std::wstring>& on) {
+    std::string list;
+    for (const std::wstring& file : on) list += (list.empty() ? "" : ";") + plat::to_utf8(file);
+    g_settings.weapon_set = list;
+    save();
+}
+static bool base64_bytes(const std::string& text, std::vector<unsigned char>& out) {
+    unsigned acc = 0;
+    int bits = 0;
+    for (const char c : text) {
+        int v;
+        if (c >= 'A' && c <= 'Z') v = c - 'A';
+        else if (c >= 'a' && c <= 'z') v = c - 'a' + 26;
+        else if (c >= '0' && c <= '9') v = c - '0' + 52;
+        else if (c == '+') v = 62;
+        else if (c == '/') v = 63;
+        else if (c == '=') break;
+        else return false;
+        acc = acc << 6 | (unsigned)v;
+        bits += 6;
+        if (bits >= 8) { bits -= 8; out.push_back((unsigned char)(acc >> bits)); }
+    }
+    return !out.empty();
+}
+// A file read for the list. The game checks every number when a battle starts; here the file has to be a set at all.
+static WeaponRow weapon_row(const std::wstring& path, const std::wstring& file) {
+    WeaponRow r;
+    r.file = file;
+    r.name = file.substr(0, file.size() - 10);
+    std::vector<unsigned char> bytes;
+    std::vector<std::pair<std::string, std::vector<unsigned char>>> files;
+    std::string err;
+    tbmap::Json manifest, numbers;
+    if (!read_all(path, bytes, kSessionBytes)) err = "can't be read, or it is over 1 MB";
+    else if (tbmap::unzip(bytes, files, err)) {
+        bool has_manifest = false, has_numbers = false;
+        for (const auto& f : files) {
+            const std::string text(f.second.begin(), f.second.end());
+            if (f.first == "manifest.json") has_manifest = tbmap::json_read(text, manifest) && manifest.kind == tbmap::Json::OBJ;
+            if (f.first == "weapons.json") { has_numbers = tbmap::json_read(text, numbers) && numbers.kind == tbmap::Json::OBJ; r.numbers = (long long)text.size(); }
+        }
+        const tbmap::Json* format = has_manifest ? manifest.get("format") : nullptr;
+        if (!has_manifest || !has_numbers) err = "no manifest.json or no weapons.json";
+        else if (!format || format->kind != tbmap::Json::NUM || format->num != 1) err = "a format this version does not read";
+    }
+    r.ok = err.empty();
+    r.err = said(err);
+    if (!r.ok) return r;
+    if (const tbmap::Json* n = manifest.get("name"); n && n->kind == tbmap::Json::STR && !n->str.empty()) r.name = plat::from_utf8(n->str.substr(0, 64));
+    if (const tbmap::Json* a = manifest.get("author"); a && a->kind == tbmap::Json::STR) r.author = plat::from_utf8(a->str.substr(0, 32));
+    if (const tbmap::Json* w = numbers.get("weapons"); w && w->kind == tbmap::Json::OBJ)
+        for (const auto& [key, record] : w->obj) (atoi(key.c_str()) >= 89 ? r.fresh : r.changed)++;
+    if (const tbmap::Json* toys = numbers.get("toys"); toys && toys->kind == tbmap::Json::OBJ)
+        for (const auto& [key, toy] : toys->obj) {
+            const tbmap::Json* png = toy.kind == tbmap::Json::OBJ ? toy.get("icon_png") : nullptr;
+            std::vector<unsigned char> data;
+            tbmap::Image img;
+            if (r.icon.w || !png || png->kind != tbmap::Json::STR || !base64_bytes(png->str, data) || !tbmap::png_read(data.data(), data.size(), img, 64)) continue;
+            r.icon.w = img.w;
+            r.icon.h = img.h;
+            r.icon.rgba = img.rgba;
+        }
+    return r;
+}
+static void weapons_scan() {
+    s_weapon_rows.clear();
+    s_weapons_confirm = -1;
+    for (const std::wstring& f : plat::list_files(weapons_dir(), L".tbweapons")) s_weapon_rows.push_back(weapon_row(weapons_dir() + f, f));
+    std::sort(s_weapon_rows.begin(), s_weapon_rows.end(), [](const WeaponRow& a, const WeaponRow& b) { return a.name < b.name; });
+    // one that is on and is gone, or can't be read any more, is off
+    std::vector<std::wstring> on = weapons_on(), still;
+    for (const std::wstring& file : on)
+        if (std::any_of(s_weapon_rows.begin(), s_weapon_rows.end(), [&](const WeaponRow& r) { return r.ok && r.file == file; })) still.push_back(file);
+    if (still.size() != on.size() && !s_game) weapons_set_on(still);
+}
+// Add a file, or one dropped on the window: checked, then copied into the weapons folder under its own name
+static void weapons_add(const std::wstring& path) {
+    const size_t slash = path.find_last_of(L"/\\");
+    const std::wstring file = slash == std::wstring::npos ? path : path.substr(slash + 1);
+    const WeaponRow r = weapon_row(path, file);
+    if (!r.ok) { snack(T(L"That's not a weapon file the game can read: ") + r.err); return; }
+    std::vector<unsigned char> bytes;
+    read_all(path, bytes, kSessionBytes);
+    plat::make_dirs(weapons_dir());
+    FILE* f = plat::open_file(weapons_dir() + file, "wb");
+    const bool ok = f && fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    if (f) fclose(f);
+    weapons_scan();
+    snack(ok ? TF(L"Added {0}. Turn it on to play with it.", {r.name}) : T(L"Couldn't write to the weapons folder"));
+    ui::request_frame();
+}
+// the pile of crates that builds the n-th new weapon that is on (runtime/weapon_set.cpp weapon_set_battle_toys)
+static std::wstring weapon_pile(int n) {
+    static const wchar_t* const kPile[kNewWeapons] = {N_(L"2 crates side by side"), N_(L"4 crates in a square"),
+        N_(L"2 crates side by side, one of them a mega crate"), N_(L"4 crates in a square, one of them a mega crate")};
+    return n >= 0 && n < kNewWeapons ? T(kPile[n]) : L"";
+}
+
+static void page_weapons() {
+    using namespace ui;
+    page_header(T(L"Weapons"), T(L"Make your own weapons, and bring them into your battles."));
+    const float x = content_x(), w = content_w();
+    const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING;
+    const bool can_edit = ed_disc_ok() && !s_game && !busy;
+    // the one way to make one: the workshop
+    const Rc make = {x, 122, w, 112};
+    look::board(make);
+    look::art("weapons", {x + 18, 142, 84, 62});
+    text(T(L"The weapon workshop"), {x + 118, 134, w - 400, 24}, F_TITLE, col::on_surface);
+    text(T(L"Start from one of the game's weapons and change its shape, its colours, what it fires and how hard it hits. It opens in your browser."),
+         {x + 118, 160, w - 400, 62}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
+    // while the editor is open the strip below has the way back: one button for one thing
+    const std::wstring open = T(L"Open the workshop");
+    const float ow = text_width(open, F_BUTTON) + 66;
+    if (!(s_ed_weapons && s_ed == ED_RUNNING) && button_filled(ID_WPN_OPEN, {x + w - 16 - ow, 154, ow, 44}, open, ic::edit, can_edit || s_ed == ED_RUNNING)) ed_open_weapons();
+    float y = 246;
+    if (!ed_disc_ok()) { // why the button is off
+        const Rc r = {x, y, w, 44};
+        look::board(r, 12);
+        icon(ic::info, {r.x + 16, r.y, 20, r.h - 5}, col::tertiary);
+        text(T(L"Choose your disc, down in the corner, to make and play weapons."), {r.x + 48, r.y, r.w - 60, r.h - 5}, F_BODY_SMALL, col::on_surface);
+        y += 56;
+    }
+    if (editor_strip({x, y, w, 56})) y += 66;
+    look::use_ground();
+    // what turning one on does, and what is on now
+    const std::vector<std::wstring> on = weapons_on();
+    int fresh_on = 0;
+    long long bytes_on = 0;
+    for (const WeaponRow& r : s_weapon_rows)
+        if (std::find(on.begin(), on.end(), r.file) != on.end()) fresh_on += r.fresh, bytes_on += r.numbers;
+    text(T(L"Your weapons"), {x, y, 300, 38}, F_HEAD, col::on_surface);
+    const std::wstring folder = T(L"Open folder"), add = T(L"Add a .tbweapons file");
+    const float aw = text_width(add, F_BUTTON) + 18 + 8 + 40, fw = text_width(folder, F_LABEL) + 18 + 8 + 32;
+    if (button_tonal(ID_WPN_ADD, {x + w - aw, y - 1, aw, 38}, add, ic::add_file)) plat::choose_map();
+    if (button_text(ID_WPN_FOLDER, {x + w - aw - 6 - fw, y, fw, 36}, folder, ic::folder)) {
+        plat::make_dirs(weapons_dir());
+        plat::open_folder(weapons_dir());
+    }
+    y += 44;
+    {
+        const bool big = bytes_on > kSessionBytes;
+        const std::wstring say = s_game ? T(L"The game is running: leave the room to turn weapons on or off.")
+                               : big ? T(L"The weapons that are on are too heavy for an online room together: online battles would keep the game's weapons. Turn one off.")
+                               : on.empty() ? T(L"Turn a weapon on to find it in your Offline Battles and in the rooms you host. None of the game's weapons goes away.")
+                                            : T(L"The weapons that are on are in your Offline Battles and in the rooms you host. Each comes out of the crates written on its row.");
+        const Rc r = {x, y, w, 44};
+        look::board(r, 12);
+        icon(big ? ic::warning : ic::info, {r.x + 16, r.y, 20, r.h - 5}, big ? col::error : col::tertiary);
+        text_fit(say, {r.x + 48, r.y, r.w - 60, r.h - 5}, F_BODY_SMALL, col::on_surface);
+        y += 54;
+    }
+    look::use_ground();
+    const Rc view = {x, y, w, H - kFooterH - y - 16};
+    if (s_weapon_rows.empty()) {
+        const Rc r = {x, y, w, 94};
+        look::board(r);
+        text(T(L"No weapons yet"), {r.x, r.y + 18, r.w, 26}, F_HEAD, col::on_surface, A_CENTER);
+        text(T(L"Make one in the workshop, or drop a .tbweapons file here."), {r.x, r.y + 46, r.w, 22}, F_BODY, col::on_surface_variant, A_CENTER);
+        return;
+    }
+    const float row_h = 88, total = row_h * (float)s_weapon_rows.size();
+    if (hovered(view)) s_weapons_scroll -= in.wheel * 60;
+    s_weapons_scroll = std::clamp(s_weapons_scroll, 0.0f, std::max(0.0f, total - view.h));
+    push_clip(view);
+    for (size_t i = 0; i < s_weapon_rows.size(); i++) {
+        const WeaponRow& m = s_weapon_rows[i];
+        const Rc r = {x, view.y + row_h * (float)i - s_weapons_scroll, w, row_h - 8};
+        if (r.y + r.h < view.y || r.y > view.y + view.h) continue;
+        look::board(r);
+        const auto found = std::find(on.begin(), on.end(), m.file);
+        const bool is_on = found != on.end(), confirm = s_weapons_confirm == (int)i;
+        int before = 0;   // the new weapons of the ones turned on before it: which piles its own take
+        for (auto it = on.begin(); it != found; ++it)
+            for (const WeaponRow& o : s_weapon_rows) if (o.file == *it) before += o.fresh;
+        float right = r.r() - 12;
+        const auto place = [&](float bw, float bh = 40) { right -= bw; const Rc b = {right, r.y + (r.h - 4 - bh) / 2, bw, bh}; right -= 6; return b; };
+        enum { NOTHING, REMOVE, ASK, KEEP, SWITCH } act = NOTHING;
+        if (confirm) {
+            if (button_text(ID_WPN_ROW + 4 * (int)i + 2, place(text_width(T(L"Keep it"), F_LABEL) + 32), T(L"Keep it"))) act = KEEP;
+            if (button_tonal(ID_WPN_ROW + 4 * (int)i + 3, place(text_width(T(L"Remove for good"), F_BUTTON) + 66), T(L"Remove for good"), ic::remove)) act = REMOVE;
+        } else {
+            if (icon_button(ID_WPN_ROW + 4 * (int)i + 1, place(40), ic::remove)) act = ASK;
+            if (m.ok) {
+                bool value = is_on;
+                right -= 6;
+                if (toggle(ID_WPN_ROW + 4 * (int)i, place(52, 32), value, !s_game)) act = SWITCH;
+                const std::wstring state = is_on ? T(L"On") : T(L"Off");
+                const float sw = text_width(state, F_LABEL) + 8;
+                text(state, place(sw), F_LABEL, is_on ? col::on_surface : col::on_surface_variant, A_RIGHT);
+            }
+        }
+        const float ph = r.h - 20, tx = r.x + 12 + ph + 16, tw = right - tx;
+        const Rc pic = {r.x + 12, r.y + 8, ph, ph};
+        fill(pic, m.ok ? 0xFFF6CFC4 : col::surface_low, 12);   // the red of a toy's tile (toys_row)
+        if (m.ok && m.icon.w) image(m.icon, pic.inset(5, 5));
+        else if (m.ok) look::art("weapons", pic.inset(6, 12));
+        else icon(ic::warning, pic, col::error, F_ICON_LARGE);
+        text_fit(m.name, {tx, r.y + 5, tw, 24}, F_TITLE, col::on_surface);
+        if (m.ok) {
+            std::wstring what = m.fresh == 1 ? T(L"A new weapon") : m.fresh > 1 ? TF(L"{0} new weapons", {std::to_wstring(m.fresh)}) : L"";
+            if (m.changed) what += (what.empty() ? L"" : L"  \u00B7  ") + (m.changed == 1 ? T(L"Changes one of the game's weapons") : TF(L"Changes {0} of the game's weapons", {std::to_wstring(m.changed)}));
+            if (!m.author.empty()) what += T(L"  \u00B7  by ") + m.author;
+            text_fit(what, {tx, r.y + 29, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
+            std::wstring where;
+            if (is_on && m.fresh) {
+                for (int k = 0; k < m.fresh; k++) where += (k ? L";  " : L"") + weapon_pile(before + k);
+                where = T(L"Built from ") + where;
+            } else if (is_on) where = T(L"On: the game's weapons it changes play its way");
+            else where = T(L"Off: your battles don't have it");
+            text_fit(where, {tx, r.y + 48, tw, 19}, F_BODY_SMALL, is_on ? col::on_surface : col::on_surface_variant);
+        } else text_fit(T(L"Can't be used: ") + m.err, {tx, r.y + 29, tw, 38}, F_BODY_SMALL, col::error);
+        if (act == NOTHING) continue;
+        if (act == SWITCH) {
+            std::vector<std::wstring> next = on;
+            if (is_on) next.erase(std::find(next.begin(), next.end(), m.file));
+            else if (fresh_on + m.fresh > kNewWeapons) { snack(T(L"A battle has room for four new weapons. Turn one off first.")); request_frame(); break; }
+            else next.push_back(m.file);
+            weapons_set_on(next);
+        } else if (act == REMOVE) {
+            const bool gone = remove_file(weapons_dir() + m.file);
+            const std::wstring name = m.name;
+            weapons_scan();
+            snack(gone ? TF(L"Removed {0}", {name}) : TF(L"Couldn't remove {0}", {name}));
+        } else s_weapons_confirm = act == ASK ? (int)i : -1;
         request_frame();
         break;
     }
@@ -4521,6 +4835,7 @@ static void draw() {
     else if (s_page == 4) page_maps();
     else if (s_page == 5) page_solo();
     else if (s_page == 7) account_draw(account_app());
+    else if (s_page == 8) page_weapons();
     else if (s_page == 6) {
         community::files(community_files()); // the disc may have been changed
         community_draw(community_app());
@@ -4660,11 +4975,12 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     if (const char* z = getenv("TB_LAUNCHER_SHOTS_SIZE"); z && sscanf(z, "%dx%d", &w, &h) == 2) { ui::W = std::max(kWinW, (float)w); ui::H = std::max(kWinH, (float)h); }
     struct S { int page, tab; const wchar_t* name; } list[] = {
         {0, 0, L"story"}, {1, 0, L"settings_graphics"}, {1, 1, L"settings_display"}, {1, 2, L"settings_game"}, {1, 3, L"settings_controls"}, {1, 4, L"settings_buttons"},
-        {2, 0, L"patch_notes"}, {3, 0, L"online"}, {4, 0, L"maps"}, {5, 0, L"vs_computer"}};
+        {2, 0, L"patch_notes"}, {3, 0, L"online"}, {4, 0, L"maps"}, {5, 0, L"vs_computer"}, {8, 0, L"weapons"}};
     for (auto& s : list) {
         s_page = s.page;
         s_tab = s.tab;
         if (s.page == 4) maps_scan();
+        if (s.page == 8) weapons_scan();
         ui::snapshot(dir + L"launcher_" + s.name + L".png", draw, 2);
     }
     account_shots(dir, draw, s_page);
@@ -5294,6 +5610,7 @@ void app_activated() {
     if (!s_room && !s_game) tell_first_start(false);
     community::files(community_files());
     if (s_page == 4 || s_page == 6) maps_scan(); // back from the level editor: its saves are there
+    if (s_page == 8) weapons_scan();
     aicache_scan();
     plat::redraw();
 }

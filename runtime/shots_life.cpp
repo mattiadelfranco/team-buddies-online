@@ -1,10 +1,12 @@
 // shots_life.cpp - the rewrite, family OURS_SHOTS: how a shot begins and ends. The list of the shots of a battle, taking
 // a place in it and giving it back, the launch, and the round that gives each shot its step.
 //
-// The game keeps every shot in one list with a fixed number of places. Three kinds of record share it:
+// The game keeps every shot in one list with a fixed number of places. Four kinds of record share it:
 //   a shot    what flies: a bullet, a rocket, a grenade
-//   a blow    a hit from close by, without anything that flies: a punch, a kick. There are three sorts of them
+//   a blow    a hit from close by, without anything that flies: a punch, a kick. There are three sorts of them, and the
+//             third is what a unit does to a stunned one, to grab it
 //   a blast   an explosion, for the one step it lasts
+//   a puddle  what burns or freezes on the ground for a while where a shot came down
 // A kind is known by its table of routines (shot::routines). A record is made by its kind's own routine, then launched
 // through the table, stepped once for every step of the rules, and ended through the table.
 //
@@ -24,6 +26,7 @@ const u32 BLOW_ROUTINES = ra(0x800C81E4u);
 const u32 SECOND_BLOW_ROUTINES = ra(0x800C8134u); // the one of ENG 80065890
 const u32 THIRD_BLOW_ROUTINES = ra(0x800C8084u);  // the one of ENG 800627E0
 const u32 BLAST_ROUTINES = ra(0x800C833Cu);
+const u32 PUDDLE_ROUTINES = ra(0x800C8294u);
 
 // ---- the game's routines used here, with what they take
 const u32 ROUTINE_TAKE_PLACE = ra(0x800749C4u);  // (a list): the number of the place, which is then in use
@@ -37,10 +40,15 @@ const u32 ROUTINE_FORGET_THING = ra(0x80076954u); // (a record, a thing that end
 const u32 ROUTINE_POINTS_AT = ra(0x800725A4u);   // (a record, a thing): the record is to hear when the thing ends
 const u32 ROUTINE_FREE_FIGURE = ra(0x800AE058u); // (an animated figure)
 const u32 ROUTINE_FREE_DRAWN = ra(0x800ADAB0u);  // (what was drawn for a thing)
+const u32 ROUTINE_LAUNCH = ra(0x80107988u);      // (a shot, its type, who fires it): `launch` below
+const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);  // (): the record of a new effect, 0 when there are too many
+const u32 ROUTINE_MAKE_GLOW = ra(0x8008E3D8u);   // (an effect, the thing it stays with, ...): the effect
 
 constexpr u32 HIT_PART = 104;                    // where in a record the part begins that says what it hits with
 constexpr s32 ONE = 4096;                        // one, for a share
 constexpr s32 WIDEST_IN_FLIGHT = 256;            // the sphere of a shot that flies is no wider, whatever its explosion
+
+constexpr u32 BURNING_GLOW = 0x506080, FREEZING_GLOW = 0xFF5000;   // blue, green, red
 
 u32 record_of(u32 number) {
     return mem_read32(RECORDS_AT) + number * shot::SIZE;
@@ -83,6 +91,14 @@ void make_any_blow(CPU* c, u32 blow, u32 battle_knows, u32 routines) {
     make_shot(c, blow, battle_knows);
     if (blow) shot::model.set(blow, 0);
     shot::routines.set(blow, routines);
+}
+
+void make_any_blast(CPU* c, u32 blast, u32 battle_knows, u32 routines) {
+    make_shot(c, blast, battle_knows);
+    shot::routines.set(blast, routines);
+    if (!blast) return;
+    shot::model.set(blast, 0);
+    shot::shape.set(blast, shot::SPHERE);
 }
 
 // ---- ending
@@ -291,17 +307,65 @@ void end_third_blow(CPU* c) {
 // in: the record, 1 for one the battle is to know of. out: the record
 u32 make_blast(CPU* c) {
     const u32 blast = c->r[4];
-    make_shot(c, blast, c->r[5]);
-    shot::routines.set(blast, BLAST_ROUTINES);
-    if (!blast) return blast;
-    shot::model.set(blast, 0);
-    shot::shape.set(blast, shot::SPHERE);
+    make_any_blast(c, blast, c->r[5], BLAST_ROUTINES);
     return blast;
 }
 
 // GAME 8010DF10: the end of an explosion.
 // in: the explosion, FREE_ITS_PLACE or 0
 void end_blast(CPU* c) {
+    end_any(c, c->r[4], c->r[5]);
+}
+
+// GAME 8010DFE0: an explosion begins. Its place and its size are given to it by who makes it.
+// in: the explosion, the type of the shot that exploded, who fired it or 0. out: 1, always
+u32 launch_blast(CPU* c) {
+    const u32 blast = c->r[4];
+    const u32 shooter = c->r[6];
+    shot::type.set(blast, c->r[5]);
+    shot::owner.set(blast, shooter);
+    if (shooter) call_game(c, ROUTINE_POINTS_AT, blast, shooter);
+    return 1;
+}
+
+// GAME 8010DBCC: something a blow points at has ended. Without who strikes there is no blow.
+// in: the blow, what ended
+void forget_striker(CPU* c) {
+    const u32 blow = c->r[4];
+    const u32 ended = c->r[5];
+    if (shot::owner(blow) == ended) {
+        shot::owner.set(blow, 0);
+        clear_flag(shot::state, blow, shot::GOING);
+    }
+    call_game(c, ROUTINE_FORGET_THING, blow, ended);
+}
+
+// GAME 8010E1A0: makes a puddle.
+// in: the record, 1 for one the battle is to know of. out: the record
+u32 make_puddle(CPU* c) {
+    const u32 puddle = c->r[4];
+    make_any_blast(c, puddle, c->r[5], PUDDLE_ROUTINES);
+    return puddle;
+}
+
+// GAME 8010E1E0: a puddle is launched, like any shot, with a glow that stays with it.
+// in: the puddle, its type, who fires it or 0. out: 1, always
+u32 launch_puddle(CPU* c) {
+    const u32 puddle = c->r[4];
+    const u32 launched = call_game(c, ROUTINE_LAUNCH, puddle, c->r[5], c->r[6]);
+    const bool burns = shot_type::temperature(shot::type(puddle)) > 0;
+    const u32 colour = burns ? BURNING_GLOW : FREEZING_GLOW;
+    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
+    constexpr u32 LOOK = 24, SIZE = 180, UNKNOWN_1 = 1, UNKNOWN_2 = (u32)-1, UNKNOWN_3 = 31, UNKNOWN_4 = 1;
+    const u32 glow = call_game(c, ROUTINE_MAKE_GLOW,
+                               {effect, puddle, LOOK, colour, SIZE, UNKNOWN_1, UNKNOWN_2, UNKNOWN_3, UNKNOWN_4, 0, 0});
+    shot::trail.set(puddle, glow);
+    return launched;
+}
+
+// GAME 8010E104: the end of a puddle.
+// in: the puddle, FREE_ITS_PLACE or 0
+void end_puddle(CPU* c) {
     end_any(c, c->r[4], c->r[5]);
 }
 

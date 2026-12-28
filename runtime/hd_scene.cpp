@@ -1,13 +1,16 @@
 // hd_scene.cpp - reads and draws the HD models a level brings with it (hd_scene.h).
 #include "hd_scene.h"
 #include "game_records.h"
+#include "hd_simpler.h"
 #include "hd_textured.h"
 #include "region.h"
 #include "tbmap.h"
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <deque>
+#include <future>
 #include <map>
 
 namespace {
@@ -20,6 +23,7 @@ const double MOST_SIZE = 64;               // times the size the model was made 
 const double MOST_UP = 64;                 // squares
 const double MOST_SIDE = 120;              // squares of the largest map
 const double MOST_SHADOW = 1;              // a tree's
+const size_t SIMPLE_ENOUGH = 3 * 1000;    // corners: a model of no more is drawn as it is from any distance
 const float NEAREST = 16;                  // the game's units before the camera where the picture begins
 const char* const LIST = "models.json";
 
@@ -42,6 +46,8 @@ std::string s_level;
 bool s_unread = false;
 std::deque<HdSolid> s_models;              // never emptied: what was drawn is kept for in-between frames
 std::map<u64, int> s_known;                // those read so far, by their files' hash: a level picked again has them
+std::future<std::vector<HdSimpler>> s_simpler; // being made for the model before s_next_simpler
+size_t s_next_simpler = 0;                 // the first of s_models whose simpler versions are not begun
 u64 s_pixels = 0;                          // of the picked level's models
 std::map<std::string, Pose> s_instead;     // by the name of the level's object
 std::vector<Placed> s_placed;
@@ -142,6 +148,21 @@ void read_files() {
     });
     plog("hd scene: %s: %zu models, %zu objects changed, %zu decorations\n", s_level.c_str(), known.size(), s_instead.size(), s_placed.size());
     s_files.clear();
+}
+
+// Simpler versions of the models are made while the battle goes on, one model after the other, and used once they are there
+void make_simpler() {
+    if (s_simpler.valid()) {
+        if (s_simpler.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        hd_textured_add(s_models[s_next_simpler - 1], s_simpler.get());
+    }
+    while (s_next_simpler < s_models.size()) {
+        const HdSolid& solid = s_models[s_next_simpler++];
+        const std::vector<u32> faces(solid.order.begin() + solid.outline, solid.order.end());
+        if (faces.size() <= SIMPLE_ENOUGH) continue;
+        s_simpler = std::async(std::launch::async, [points = solid.points, faces] { return hd_simpler_versions(points, faces); });
+        return;
+    }
 }
 
 // ---------------------------------------------------------------- where they stand
@@ -252,6 +273,7 @@ bool hd_scene_instead(const char* name, u32 object, HdStanding& standing) {
 void hd_scene_draw(const HdView& view, float ox, float oy, const GpuDrawState& st) {
     if (view.islands || view.strip || view.reach <= 0 || !g_renderer->hd_textured()) return;
     read_files();
+    make_simpler();
     if (view.standing.empty() && s_placed.empty()) return;
     const Camera camera = camera_of(view);
     const float picture[4] = {(float)st.clip_x1 - ox, (float)st.clip_y1 - oy, (float)(st.clip_x2 + 1) - ox, (float)(st.clip_y2 + 1) - oy};
