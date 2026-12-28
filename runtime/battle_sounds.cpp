@@ -49,8 +49,8 @@ constexpr Field<u8> has{1};                          // a bit for each of the fi
 }
 const u32 GROUP_OF_WEAPON = ra(0x80047890u);         // a byte for each weapon
 const u32 WEAPON_SOUNDS = ra(0x80047A14u);           // (weapon_sounds)
-const u32 WEAPON_LOUDNESS = ra(0x80047AC8u);         // five bytes for each group, of 256
-constexpr u32 SOUNDS_OF_GROUP = 5, FULL_LOUDNESS = 255;
+const u32 WEAPON_LOUDNESS = ra(0x80047AC8u);         // five bytes for each group, of 128
+constexpr u32 SOUNDS_OF_GROUP = 5, FULL_SHARE = 128;
 
 u32 bits_below(u32 mask, u32 bit) {
     u32 count = 0;
@@ -82,12 +82,15 @@ u32 type_in_life(u32 type) {
     return ghost < std::size(LIVING) ? LIVING[ghost] : type;
 }
 
-// The player's team in the tutorial has no more to say than this
+// In the tutorial the teams that play against the player's, the first, have no more to say than this
 bool may_say_in_tutorial(u32 which, u32 speaker) {
     constexpr u32 ONE_THAT_TALKS = 52;               // a type of unit
+    constexpr u32 PLAYERS_TEAM = 0;
     constexpr u32 ALWAYS_SAID[] = {32, 44, 45, 46}, FIRST_OF_LESSONS = 61;
     const u32 its_team = unit::team(speaker);
-    if (!its_team || team::number(its_team) >= mem_read32(PLAYING_TEAMS) || type_of(speaker) == ONE_THAT_TALKS) return true;
+    if (!its_team || type_of(speaker) == ONE_THAT_TALKS) return true;
+    const u32 number = team::number(its_team);
+    if (number == PLAYERS_TEAM || number >= mem_read32(PLAYING_TEAMS)) return true;
     return which >= FIRST_OF_LESSONS || std::find(std::begin(ALWAYS_SAID), std::end(ALWAYS_SAID), which) != std::end(ALWAYS_SAID);
 }
 
@@ -109,7 +112,7 @@ u32 voice_of(u32 which, u32 speaker) {
 
 bool answers_a_player(u32 which, u32 speaker) {
     const u32 its_team = unit::team(speaker);
-    return its_team && (s32)team::number(its_team) < (s32)mem_read32(PLAYING_TEAMS) - 1 && which >= FIRST_ANSWER && which <= LAST_ANSWER;
+    return its_team && team::number(its_team) < mem_read32(PLAYING_TEAMS) - 1 && which >= FIRST_ANSWER && which <= LAST_ANSWER;
 }
 
 // How many seconds have to pass before it is said again: the voice's own number, or up to a quarter more
@@ -149,7 +152,7 @@ u32 sounds::play_of_weapon(CPU* c, u32 which, u32 position, u32 weapon_number, s
 
     const u32 share = mem_read8(WEAPON_LOUDNESS + group * SOUNDS_OF_GROUP + which);
     s16 loud = loudness_of_effect(loudness);
-    if (share < FULL_LOUDNESS) loud = (s16)(loud * (s32)share >> 8);
+    if (share < FULL_SHARE) loud = (s16)((u16)loud * share / FULL_SHARE);
 
     const u32 place = bits_below(weapon_sounds::has(its_sounds), which);
     const s32 higher = place == THIRD ? (s32)(random_number(c) & (2 * MOST_LOWER - 1)) - MOST_LOWER : 0;   // drawn even if it is not heard

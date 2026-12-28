@@ -9,7 +9,7 @@ namespace {
 
 const u32 BATTLE_END = ra(0x800C0468u);
 const u32 SECONDS_NOW = ra(0x8004A65Cu), SAID_AT = ra(0x80047988u);
-const u32 VERSUS = ra(0x8004D934u);
+const u32 VERSUS = ra(0x8004D934u), VOICE_SET_OF = ra(0x8004880Cu);
 constexpr u32 LOADED_MOST = 100;                     // sounds a battle can load
 
 // Some place in the battle: that of one of its units
@@ -45,6 +45,13 @@ void weapon_sound(RoutineCase& test) {
     test.argument(3, test.random(WEAPONS));
 }
 
+// There each type of unit has its own voices; a battle of teams that players set up has loaded none, so it borrows some
+void as_in_tutorial(RoutineCase& test) {
+    constexpr u32 TYPES = 62, SETS_OF_VOICES = 10;
+    test.set32(VERSUS, 0);
+    for (u32 type = 0; type < TYPES; type++) test.set16(VOICE_SET_OF + 2 * type, test.random(SETS_OF_VOICES));
+}
+
 // The times the voices were last said are drawn round the pauses they have, so that both answers come
 void voice(RoutineCase& test) {
     constexpr u32 LONGEST_PAUSE = 300;
@@ -55,7 +62,7 @@ void voice(RoutineCase& test) {
     const u32 now = 1000 + test.random(1000);
     test.set16(SECONDS_NOW, now);
     for (u32 number = 0; number < LOADED_MOST; number++) test.set16(SAID_AT + 2 * number, now - test.random(LONGEST_PAUSE));
-    if (test.chance(20)) test.set32(VERSUS, 0);      // as in the tutorial
+    if (test.chance(30)) as_in_tutorial(test);
 }
 
 void any_colour(RoutineCase& test) { test.argument(0, test.random(8)); }

@@ -137,13 +137,14 @@ bool unit_boast_of_death(CPU* c) {
     return true;
 }
 
-// ENG 8005D884 (unit, which sound, how loud, -> where, 0: where it stands) -> 0: it says nothing, for it is still speaking
+// ENG 8005D884 (unit, which sound, how loud, -> where, 0: where it stands) -> its sound, 0: it says nothing, or is still speaking
 bool unit_say(CPU* c) {
     const u32 buddy = c->r[4], sound = c->r[5], loudness = c->r[6], place = c->r[7];
     c->r[2] = 0;
     if (sound == CHEER && !may_cheer(buddy)) return true;
     if (is_speaking(buddy)) return true;
     const u32 said = sounds::play_voice(c, sound, place ? place : unit::x.at(buddy), (s16)loudness, buddy);
+    c->r[2] = said;
     unit::said.set(buddy, said);
     unit::said_which.set(buddy, (u16)played_sound::serial(said));
     return true;
