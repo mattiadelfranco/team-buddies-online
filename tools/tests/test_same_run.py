@@ -97,6 +97,15 @@ class SameRun(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             same_run.replayed(a, b[:12], 8, 4)
 
+    def test_carried_on(self):
+        a = steps([[k] for k in range(20)])
+        b = steps([[k] for k in range(3)] + [[k] for k in range(8, 16)])   # a's snapshot of step 8, back at b's step 3
+        from_step, from_at, from_a, from_b = same_run.carried_on(a, b, 8, 3)
+        self.assertEqual((from_a, from_b), (8, 3))
+        self.assertEqual(same_run.compare(from_step, from_at, 5)[:2], (8, None))
+        with self.assertRaises(RuntimeError):
+            same_run.carried_on(a, b[:3], 8, 3)
+
     def test_parse_skip(self):
         self.assertEqual(same_run.parse_skip(["80012000-80013000"]), [(0x80012000, 0x80013000)])
 

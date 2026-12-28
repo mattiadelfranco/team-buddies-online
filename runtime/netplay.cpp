@@ -77,6 +77,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "psx.h"
 #include "tbmap.h"
 #include "weapon_set.h"
+#include "buddy_rules.h"
 #include "buddy_share.h"
 #include "region.h"
 #include "platform_common.h"
@@ -176,7 +177,11 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 55: a toy of a weapon set can have a picture of its own ("icon_png"): a set with one is refused by the builds before
 // 56: with the extended limits the CPU is twice as fast as it was while the battle runs (sched.cpp)
 // 57: a weapon set has power-ups made of effects, and toys that give them ("powerups", powerup_set.cpp)
-const u16 PROTO = 57; // 4: the frames of a load take no input (netplay_sync);
+// 58: several weapon sets on at once become one (weapon_set_init), and the new weapons of a set that is not a level's come
+//     from the battle's piles of two crates and of four in a square (weapon_set_battle_toys)
+// 59: animations of the host's Buddy pack that count in the rules are everybody's (buddy_rules.h; Lobby .moves and .moves_bytes,
+//     Ready .moves, Start .moves): START waits until every player has them
+const u16 PROTO = 59; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -234,9 +239,10 @@ struct Need { Hdr h; u8 bits[CHUNKS / 8]; };
 // for the room as it is now
 // pack: the host's custom level (Lobby) that this client has, 0 none
 // wset: the host's weapon set (Lobby) that this client has, 0 none
+// moves: the host's animations that count in the rules (Lobby) that this client has, 0 none
 // no_hd: the room's battle has custom weapons (Lobby.custom) and this client's HD graphics are off
 struct Ready { Hdr h; u8 delay, direct; u16 rtt_host; u16 rtt[MAX_PLAYERS]; u16 rev; u64 pack; u64 wset; u8 no_hd;
-             u64 look; u32 look_bytes; u64 looks; }; // look: this player's Buddy pack (buddy_share.h), 0 none; looks: looks_hash() of the Lobby's that it is done with
+             u64 look; u32 look_bytes; u64 looks; u64 moves; }; // look: this player's Buddy pack (buddy_share.h), 0 none; looks: looks_hash() of the Lobby's that it is done with
 struct LobbyEntry { u32 id; NetAddr pub, lan; };
 // p[0] is the host; name[k]: player k's nickname, as in its HELLO
 // battle: the battle the host has picked in the launcher so far (as Start.battle), for the others' launchers
@@ -244,7 +250,8 @@ struct LobbyEntry { u32 id; NetAddr pub, lan; };
 struct Lobby { Hdr h; u8 you, count; LobbyEntry p[MAX_PLAYERS]; u16 rev; char name[MAX_PLAYERS][NAME_BYTES]; u64 pack; u32 pack_bytes;
              u8 battle[10]; u8 slots; u64 wset; u32 wset_bytes;      // wset: the host's weapon set (its numbers' hash, weapon_set.cpp), 0 none
              u8 custom, no_hd;      // custom: the battle has custom weapons, the host's set or the level's own; no_hd: bit k, player k has the HD graphics off
-             u64 look[MAX_PLAYERS]; u32 look_bytes[MAX_PLAYERS]; };   // the players' Buddy packs that the host has by now: hash (0 none) and size
+             u64 look[MAX_PLAYERS]; u32 look_bytes[MAX_PLAYERS];     // the players' Buddy packs that the host has by now: hash (0 none) and size
+             u64 moves; u32 moves_bytes; };                          // the host's animations that count in the rules (buddy_rules_file), 0 none
 // a client asks for the chunks of the host's custom level, or of its weapon set, it lacks: first, and bit i = chunk first + i
 struct PackNeed { Hdr h; u64 pack; u32 first; u8 bits[32]; };
 struct PackChunk { Hdr h; u64 pack; u32 index; u16 len; u8 data[CHUNK]; };
@@ -253,7 +260,7 @@ struct PackChunk { Hdr h; u64 pack; u32 index; u16 len; u8 data[CHUNK]; };
 // battle: the battle the host picked in the launcher (BattleSetup: on, type, map, limit, toys, computer teams, buddies, stars in two bytes, extended limits)
 // rules: the host's MatchRules (radar | stats << 2)
 // pack: the custom level the battle is on (every machine has it by then), 0 none
-struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref; u8 battle[10]; u8 rules; u64 pack; u64 wset; };   // wset: the weapon set the session is played with, 0 none
+struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref; u8 battle[10]; u8 rules; u64 pack; u64 wset; u64 moves; };   // wset, moves: the weapon set and the animations the session is played with, 0 none
 // t: sender's clock (0 in an answer), t_echo: the t this answers; heard: the sender gets the receiver's punches
 struct Punch { Hdr h; u32 id; u8 slot, heard; u32 t, t_echo; };
 // kind: why the sender is gone (the waiting room's byes are a bare Hdr: read as BYE_LEFT)
@@ -416,6 +423,7 @@ static bool s_rules_picked;       // the launcher sent them (else the referee is
 static MatchRules s_rules;        // the session's
 static u64 s_session_pack;        // the session's custom level (Start.pack), 0 none
 static std::vector<u8> s_rx_pack; // a client: that level's file as it came from the host (empty: it had it)
+static std::vector<u8> s_session_moves;  // the session's animations that count in the rules (the host's, Start.moves), empty: none
 static int s_session_look[MAX_PLAYERS];   // each player's Buddy pack in the session (buddy_pack_session)
 static std::vector<u8> s_session_wset;   // the session's weapon set (the host's numbers, Start.wset), empty: none
 static u32 s_exit_at = 0; // a session that ended mid-game: the game closes at this now_ms() (0: not due)
@@ -1480,6 +1488,9 @@ bool host_session(int port, int forced_delay, u64 disc) {
     BuddyShare looks(settings_hd(g_settings));
     u64 look[MAX_PLAYERS] = {};       // those that are here, for the Lobby
     u32 look_bytes[MAX_PLAYERS] = {};
+    // the host's animations that count in the rules
+    const std::vector<u8>& moves_file = buddy_rules_file();
+    const u64 moves = moves_file.empty() ? 0 : buddy_pack_hash_of(moves_file);
     if (wset) plog("netplay: this machine's weapon set is the session's: %zu bytes for the other players\n", wset_file.size());
     for (;;) {
         const u32 now = now_ms();
@@ -1608,6 +1619,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
             } else if (type == P_PACKNEED && n >= (int)sizeof(PackNeed)) {
                 const PackNeed pn = read_pkt<PackNeed>(buf, n);
                 const std::vector<u8>* file = pack && pn.pack == pack ? &pack_file : wset && pn.pack == wset ? &wset_file : nullptr;
+                if (moves && pn.pack == moves) file = &moves_file;
                 if (!file) file = looks.file(pn.pack);
                 if (file) send_chunks(*file, pn, from);
             } else if (type == P_PACK && n >= (int)sizeof(PackChunk)) { // of that player's Buddy pack
@@ -1693,6 +1705,8 @@ bool host_session(int port, int forced_delay, u64 disc) {
             lb.no_hd = no_hd;
             memcpy(lb.look, look, sizeof look);
             memcpy(lb.look_bytes, look_bytes, sizeof look_bytes);
+            lb.moves = moves;
+            lb.moves_bytes = (u32)moves_file.size();
             for (int k = 1; k < count; k++) {
                 lb.p[k].id = cl[k].id;
                 lb.p[k].pub = to_net(cl[k].addr);
@@ -1714,7 +1728,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
         if (start_at) {
             bool all_direct = true, current = true; // current: every READY is about the room as it is now
             for (int a = 1; a < count; a++) {
-                if (cl[a].r.rev != rev || cl[a].r.pack != pack || cl[a].r.wset != wset) current = false;   // ... and has the custom level and the weapon set
+                if (cl[a].r.rev != rev || cl[a].r.pack != pack || cl[a].r.wset != wset || cl[a].r.moves != moves) current = false;   // ... and has the custom level, the weapon set and the moves
                 for (int b = a + 1; b < count; b++)
                     if (!((cl[a].r.direct >> b) & 1) || !((cl[b].r.direct >> a) & 1)) all_direct = false;
             }
@@ -1814,6 +1828,8 @@ bool host_session(int port, int forced_delay, u64 disc) {
     s_start_pkt.pack = pack;
     s_start_pkt.wset = wset;
     s_session_wset = wset_file;
+    s_start_pkt.moves = moves;
+    s_session_moves = moves_file;
     for (int k = 0; k < MAX_PLAYERS; k++) s_session_look[k] = looks.pack(look[k]);
     if (pack) s_battle.map = (u8)cd_session_pack_file(); // the session's BATTLE SELECT has that level alone, there
     const u8 bp[10] = {s_battle.on, s_battle.type, s_battle.map, s_battle.limit, s_battle.toys, s_battle.cpus, s_battle.buddies,
@@ -1931,6 +1947,10 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     size_t wset_missing = 0;
     u32 wset_last = 0;
     s_session_wset.clear();
+    // the host's animations that count in the rules (Lobby.moves), needed also without the HD graphics
+    BuddyShare moves_share(false);
+    u64 moves = 0;
+    s_session_moves.clear();
     // the players' Buddy packs (Lobby.look), only when they can be seen here
     const bool see = settings_hd(g_settings);
     BuddyShare looks(see);
@@ -2029,10 +2049,12 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             wset_last = now;
         } else if (phase == 2 && now - last_send > 100) {
             for (u64 hash : look) ask_look(looks, hash, need_every, host);
+            ask_look(moves_share, moves, need_every, host);
             Ready r;
             init_hdr(r, P_READY);
             r.pack = pack_have;
             r.wset = wset_have;
+            r.moves = s_session_moves.empty() ? 0 : moves;
             r.no_hd = custom && !settings_hd(g_settings);
             r.look = buddy_pack_hash();
             r.look_bytes = (u32)buddy_pack_file().size();
@@ -2149,6 +2171,19 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 if (buddy_pack_hash() && pn.pack == buddy_pack_hash()) send_chunks(buddy_pack_file(), pn, host);
             } else if (type == P_PACK && n >= (int)sizeof(PackChunk)) {
                 const PackChunk c = read_pkt<PackChunk>(buf, n);
+                if (moves && c.pack == moves) { // of the host's animations that count in the rules
+                    moves_share.chunk(c.pack, c.index, c.data, c.len);
+                    const std::vector<u8>* file = moves_share.file(moves);
+                    std::string err;
+                    if (!file || !s_session_moves.empty()) continue;
+                    if (!buddy_rules_ok(*file, err)) { // checked here: a session without them would drift apart
+                        plog("netplay: the host's animations are refused: %s\n", err.c_str());
+                        fail("The host's animations are damaged or not ones this version reads.");
+                        return false;
+                    }
+                    s_session_moves = *file;
+                    continue;
+                }
                 if (std::find(std::begin(look), std::end(look), c.pack) != std::end(look)) { // of a player's Buddy pack
                     looks.chunk(c.pack, c.index, c.data, c.len);
                     continue;
@@ -2230,6 +2265,13 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                         plog("netplay: the host plays with a weapon set: getting it (%u bytes)\n", lb.wset_bytes);
                     }
                 }
+                if (lb.moves != moves) { // the host's animations that count in the rules: to get
+                    moves = lb.moves;
+                    const u32 moves_bytes = lb.moves_bytes;
+                    s_session_moves.clear();
+                    moves_share.room(&moves, &moves_bytes, 1);
+                    if (moves) plog("netplay: the host's pack has animations that count in the rules: getting them (%u bytes)\n", moves_bytes);
+                }
                 if (lb.count < 1 || lb.count > MAX_PLAYERS || lb.you < 1 || lb.you >= lb.count) continue;
                 slots = std::clamp<int>(lb.slots, lb.count, MAX_PLAYERS);
                 if (lobby_rev && (s16)(u16)(lb.rev - lobby_rev) < 0) continue; // overtaken by a newer one on the way
@@ -2309,6 +2351,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     s_session_pack = st.pack;
     for (int k = 0; k < MAX_PLAYERS; k++) s_session_look[k] = looks.pack(look[k]);
     if (!st.wset || fnv(s_session_wset.data(), s_session_wset.size()) != st.wset) s_session_wset.clear();   // START came only once it was here
+    if (st.moves != moves) s_session_moves.clear(); // the same
     if (st.pack) plog("netplay: the battle is on the host's custom level\n");
     if (s_battle.on) plog("netplay: the host's battle: type %d, map %d, limit %d, toys %d\n", s_battle.type, s_battle.map, s_battle.limit, s_battle.toys);
     s_rules = MatchRules{(u8)(std::min)(st.rules & 3, 2), (u8)(st.rules >> 2 & 1)};
@@ -3513,6 +3556,7 @@ void netplay_machine_reset() {
         }
         s_rx_cards = std::vector<u8>();
         weapon_set_session(s_session_wset);   // the host's weapon set, on every machine
+        buddy_rules_session(&s_session_moves);
         s_session_look[s_slot] = BUDDY_PACK_OWN; // also one that is too large to send
         buddy_pack_session(s_session_look, s_players);
         cd_session_pack(s_session_pack, std::move(s_rx_pack), false); // BATTLE SELECT: the session's custom level alone
@@ -3528,6 +3572,8 @@ void netplay_machine_reset() {
         s_session_pack = 0;
         s_session_wset.clear();
         weapon_set_session({});
+        s_session_moves.clear();
+        buddy_rules_session(nullptr);
         buddy_pack_session(nullptr, 0);
         cd_session_pack(0, {}, true); // every custom level of this machine again
         if (s_exit_after) { plog("netplay: the session is over: back to the launcher\n"); platform_request_quit(); }

@@ -7,7 +7,8 @@
 // A snapshot is taken and put back at one moment only, the fixed point: the match is about to run a step of its rules
 // (online_view.cpp, view_match_step). The game's own code is then always in the same place, so nothing of the host's
 // stack has to be kept: putting a snapshot back there is the battle going on from the step the snapshot was taken at.
-// It can be put back only in the battle it was taken in (same program, same level loaded, same teams).
+// It can be put back only in the battle it was taken in (same program, same level loaded, same teams), in the run it
+// was taken in or in another one that has reached a step of that battle.
 //
 // Not kept: the memory cards (a battle does not use them), a custom level's own song (it plays on from where it is),
 // what the sound device still has to play, the notes for fine screen positions (they are checked against the value
@@ -78,9 +79,17 @@ bool snapshot_save(std::vector<u8>& bytes);
 // The battle as the bytes have it. False: not at the fixed point, or the bytes are not a snapshot of this program;
 // the battle is then left as it was only if the bytes were refused before the first value (their head).
 bool snapshot_load(std::vector<u8>& bytes);
+// The same two with the bytes made small (pack_bytes.h), for a file or the network: a battle takes about 17 MB as it
+// is and about a tenth of that small. The small bytes may come from another machine: bytes that are damaged, cut short
+// or longer than a snapshot can be are refused before the battle is touched.
+bool snapshot_save_small(std::vector<u8>& small);
+bool snapshot_load_small(const std::vector<u8>& small);
 // online_view.cpp, first thing in view_match_step: the fixed point lasts until that function returns.
-// TB_SNAP_TEST="step,steps" (test harness) takes a snapshot at that step and puts it back so many steps later: the
-// battle then plays those steps a second time, and tools/same_run.py --snapshot tells whether it played them the same.
+// The test harness, read by tools/same_run.py:
+// TB_SNAP_TEST="step,steps" takes a snapshot at that step and puts it back so many steps later: the battle then plays
+// those steps a second time (--snapshot tells whether it played them the same).
+// TB_SNAP_SAVE="step,file" writes the small snapshot of that step to a file; TB_SNAP_LOAD="step,file" puts a file's
+// snapshot back at that step, in another run of the same battle (--snapshot-file: one run goes on from the other's).
 struct SnapshotFixedPoint {
     SnapshotFixedPoint();
     ~SnapshotFixedPoint();

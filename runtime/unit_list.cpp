@@ -25,9 +25,7 @@ constexpr Field<s16> when{4};                        // the battle's clock at wh
 }
 
 // ---------------------------------------------------------------- the game's routines and places used here
-constexpr Field<u32> TURN{116}, DIE{108}, END{12};   // in the table of a type's routines (unit::routines), 8 bytes each: what
-                                                     // is added to the unit's address, then the routine
-constexpr u32 FREE_ITS_PLACE = 3;                    // END's second argument: end it and free its place
+constexpr u32 FREE_ITS_PLACE = 3;                    // own_routine::END's second argument: end it and free its place
 const u32 BATTLE_CLOCK = ra(0x800BDF98u);
 const u32 NO_CHATTER = ra(0x8004D934u);              // not 0: the units say nothing by themselves
 const u32 ROUTINE_CHATTER = ra(0x800406ACu);         // () now and then a unit says something
@@ -39,24 +37,17 @@ u32 buddies_at() { return units_moved() ? units_at() : BUDDIES_OF_GAME; }
 
 u32 next_in(u32 list, u32 place) { return mem_read16(LIST_NEXT(list) + place * 2); }
 
-// Calls one of the routines of a unit's type
-void call_own(CPU* c, u32 one, const Field<u32>& routine, u32 argument = 0) {
-    const u32 routines = unit::routines(one);
-    const s32 adjust = (s16)mem_read16(routine.at(routines) - 4);
-    call_game(c, routine(routines), one + adjust, argument);
-}
-
 // The round of one unit: its turn, then its death once it has no life left, then the end of its place
 void round_of(CPU* c, u32 one, u32 dying) {
-    call_own(c, one, TURN);
+    call_own(c, one, own_routine::TURN);
     const s32 life_left = (s16)(unit::life(one) - unit::hurt(one));
     const u32 state = unit::state_flags(one);
     if (life_left > 0 && !(state & unit::GONE)) return;
     if (!(state & dying)) {
-        call_own(c, one, DIE);
+        call_own(c, one, own_routine::DIE);
     } else if (state & unit::REMOVED) {
         call_game(c, ROUTINE_COUNT_KILL, one, unit::struck_by(one));
-        call_own(c, one, END, FREE_ITS_PLACE);
+        call_own(c, one, own_routine::END, FREE_ITS_PLACE);
     }
 }
 
