@@ -1,5 +1,6 @@
 // battle_load.cpp - the rewrite's battle family: a battle is loaded. All it needs is read from the disc, the level is laid
 // out, and everything that counts, moves or is drawn is set back to its start. The bar on the screen goes on meanwhile.
+#include "battle_setup_test.h"
 #include "big_word.h"
 #include "game_records.h"
 #include "teams.h"
@@ -347,6 +348,7 @@ u32 name_of_counted_picture() {
 
 // ENG 800A4568 () -> 0: a battle is loaded
 bool battle_load(CPU* c) {
+    battle_setup_check();
     const InsideTheStep step(c, ra(0x800A4594u));
     begin_loading_picture(c);
     begin_counting(c);
