@@ -9,8 +9,6 @@ namespace {
 const u32 ROUTINE_CHOOSE_MOVE = ra(0x8005B5FCu);     // (a unit, unit::UPPER or LEGS): the move that part of its body makes now
 constexpr u8 PICKS_NOTHING_UP = 15;                  // steps, from when it let one go
 
-bool is_weapon(CPU* c, u32 the_weapon, u32 number) { return call_game(c, ra(0x80105BA4u), the_weapon) == number; }
-
 // The unit still points to it: its next move looks at that
 void end_weapon(CPU* c, u32 one) {
     if (const u32 the_weapon = unit::in_hand(one))
@@ -83,7 +81,7 @@ u32 let_weapon_fall(CPU* c, u32 buddy, bool throws) {
     unit::takes_nothing.set(buddy, PICKS_NOTHING_UP);
     const u32 its_toy = call_game(c, ROUTINE_TOY_FOR, weapon::game_number(the_weapon) - 1);
     const u32 its_item = call_game(c, ROUTINE_PUT_ITEM, its_toy, 0, buddy + unit::POSITION);
-    const bool is_bomb = mem_read16(MISSION) == MAP_OF_THE_BOMB && is_weapon(c, the_weapon, BOMB);
+    const bool is_bomb = mem_read16(MISSION) == MAP_OF_THE_BOMB && weapons::number_of(the_weapon) == BOMB;
     if (its_item) {
         set_flag(item::state, its_item, item::IN_AIR);
         item::flags.set(its_item, item::flags(its_item) | item::USED);
@@ -127,7 +125,7 @@ void take_weapon(CPU* c) {
     }
 
     // the computer goes and leaves a barrel somewhere at once
-    if (!is_weapon(c, unit::in_hand(one), weapons::ARMAGEDDON_BARREL)) return;
+    if (weapons::number_of(unit::in_hand(one)) != weapons::ARMAGEDDON_BARREL) return;
     if (kind_of_thing(c, one) != KIND_UNIT || unit::control(one) != unit::BY_COMPUTER) return;
     const u32 its_mind = one + unit::MIND;
     call_game(c, ROUTINE_SET_ATTITUDE, its_mind, HAS_A_BARREL, FOR_STEPS);

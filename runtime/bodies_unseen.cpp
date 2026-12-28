@@ -38,17 +38,18 @@ u32 fade_away(CPU* c) {
     return steps;
 }
 
-// ENG 8007848C: whether a thing is invisible to someone. in: the thing, who looks, 0 anyone. out: 1 it is
-u32 is_hidden_from(CPU* c) {
+bool is_invisible_to(u32 one, u32 who) {
     constexpr u32 SUPERBUDDY = 5, OTHER_SUPERBUDDY = 39;       // types of unit that see everyone
     constexpr s32 FADES_IN = 120, HIDDEN_FROM = 81;            // steps; hundredths of them
-    const u32 one = c->r[4], who = c->r[5];
-    if (!(unit::effect_flags(one) & unit::OUT_OF_SIGHT)) return 0;
+    if (!(unit::effect_flags(one) & unit::OUT_OF_SIGHT)) return false;
     if (who) {
-        if ((s16)powerup_slot(who, toy::SUPER_VISION) == (s32)toy::SUPER_VISION) return 0;
+        if ((s16)powerup_slot(who, toy::SUPER_VISION) == (s32)toy::SUPER_VISION) return false;
         const u32 type = unit::type(who), number = unit_type::number(type);
-        if (unit_type::never_grabs(type) == unit_type::SEES_ALL || number == SUPERBUDDY || number == OTHER_SUPERBUDDY) return 0;
+        if (unit_type::never_grabs(type) == unit_type::SEES_ALL || number == SUPERBUDDY || number == OTHER_SUPERBUDDY) return false;
     }
     return unit::unseen_steps(one) * 100 / FADES_IN >= HIDDEN_FROM;
 }
+
+// ENG 8007848C. in: the thing, who looks, 0 anyone. out: 1 it is invisible to them
+u32 is_hidden_from(CPU* c) { return is_invisible_to(c->r[4], c->r[5]); }
 }  // namespace bodies

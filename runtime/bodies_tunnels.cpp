@@ -39,11 +39,6 @@ Vector middle_of(CPU* c, u32 end) {
     call_game(c, ROUTINE_MIDDLE, end, place.address());
     return place.get();
 }
-Vector mouth_of(CPU* c, u32 end) {
-    const Place place(c);
-    call_game(c, ROUTINE_MOUTH, end, place.address());
-    return place.get();
-}
 
 // It goes half of the way there in each step
 s16 half_way(s32 from, s32 to) { return (s16)((from + to) / 2); }

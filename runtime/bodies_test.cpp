@@ -13,6 +13,7 @@ const u32 FREE_MEMORY = PORT_RAM + 0x7A000;          // nothing uses it (0x6000 
 const u32 MADE_UP_TUNNELS = FREE_MEMORY, MADE_UP_ZONES = FREE_MEMORY + 0x100;
 const u32 TUNNEL_COUNT = ra(0x800BFEECu), TUNNELS = ra(0x800BFEE8u);
 const u32 CRATE_ZONE_COUNT = ra(0x80119C24u), CRATE_ZONES = ra(0x80119C28u);
+const u32 MADE_UP_SENSORS = FREE_MEMORY + 0x200, SENSORS = ra(0x8011A37Cu), SENSOR_COUNT = ra(0x801197BCu);
 const u32 CHANCE = ra(0x800BC8C8u);
 
 template <class T> void set(RoutineCase& test, const Field<T>& field, u32 record, u32 value) {
@@ -132,7 +133,24 @@ void any_warmth(RoutineCase& test, u32 one) {
     if (test.chance(60)) set_between(test, thing::warmth, one, -20000, 40000);
     set(test, thing::burnt, one, test.random(5000));
 }
+// One or two zones of the rules that cover the whole map: some of them freeze or warm
+void any_zones(RoutineCase& test) {
+    const u32 how_many = test.random(3);
+    test.set32(SENSORS, MADE_UP_SENSORS);
+    test.set16(SENSOR_COUNT, how_many);
+    for (u32 i = 0; i < how_many; i++) {
+        const u32 zone = MADE_UP_SENSORS + i * sensor::SIZE;
+        for (u32 offset = 0; offset < sensor::SIZE; offset += 4) test.set32(zone + offset, 0);
+        set(test, sensor::on, zone, (u32)sensor::ALWAYS_ON);
+        set(test, sensor::zone_count, zone, 1);
+        test.set16(sensor::zone_right.at(zone, 0), 1000);
+        test.set16(sensor::zone_bottom.at(zone, 0), 1000);
+        set(test, sensor::mode, zone, test.pick({(u32)sensor::TEMPERATURE_ZONE, (u32)sensor::HEALTH_ZONE}));
+        set_between(test, sensor::strength, zone, -120, 120);
+    }
+}
 void a_warm_thing(RoutineCase& test) {
+    if (test.chance(50)) any_zones(test);
     any_chance(test);
     const u32 one = test.chance(50) ? any_unit(test) : any_thing(test);
     if (!one) return;
@@ -202,12 +220,19 @@ void roller_and_unit(RoutineCase& test) {
 
 // ---------------------------------------------------------------- weapons
 
+u32 type_of_weapon(u32 place) { return mem_read32(ra(0x8011A528u) + place * 4); }
+u32 place_of_weapon(u32 number) {                     // in the table of the types
+    constexpr u32 PLACES = 92;
+    for (u32 place = 1; place < PLACES; place++)
+        if (type_of_weapon(place) && weapon::number(type_of_weapon(place)) == number) return place;
+    return 1;
+}
 void unit_and_weapon(RoutineCase& test) {
     constexpr u32 WEAPONS = 60;
     any_chance(test);
     const u32 one = any_unit(test);
     if (!one) return;
-    test.argument(1, test.chance(15) ? (u32)weapons::ARMAGEDDON_BARREL : 1 + test.random(WEAPONS));
+    test.argument(1, test.chance(15) ? place_of_weapon(weapons::ARMAGEDDON_BARREL) : 1 + test.random(WEAPONS));
     test.argument(2, test.random(2));
     test.argument(3, test.random(2));
     set(test, unit::facing, one, test.random(4096));
@@ -229,7 +254,7 @@ void one_that_drops_its_weapon(RoutineCase& test) {
     set(test, unit::walk_angle, one, test.random(4096));
     if (test.chance(50)) set(test, unit::pace, one, 0);
     if (test.chance(25)) test.set16(MISSION, MAP_OF_THE_BOMB);
-    if (unit::in_hand(one) && test.chance(25)) set(test, weapon::type, unit::in_hand(one), mem_read32(ra(0x8011A528u) + BOMB * 4));
+    if (unit::in_hand(one) && test.chance(25)) set(test, weapon::type, unit::in_hand(one), type_of_weapon(place_of_weapon(BOMB)));
 }
 
 // ---------------------------------------------------------------- being seen

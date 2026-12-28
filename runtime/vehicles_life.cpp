@@ -6,6 +6,7 @@
 // species begins with make() below and adds what only it has.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+#include "bodies.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
@@ -26,7 +27,6 @@ const u32 ROUTINE_END_THING = ra(0x800769ECu);    // (a record, flags): with the
 const u32 ROUTINE_THING_LEAVES = ra(0x80075964u); // (a record): off the ground's square, and no one points at it any more
 const u32 ROUTINE_THING_FORGETS = ra(0x80076954u); // (a record, a thing that is no more)
 const u32 ROUTINE_NOT_TOUCHED = ra(0x80081BE0u);  // (a record): takes it out of what others touch
-const u32 ROUTINE_OUT_OF_SIGHT = ra(0x8007848Cu); // (a thing, who looks): whether it is invisible to them
 const u32 ROUTINE_TYPE = ra(0x800F5D58u);         // (a vehicle's number, 0): its type
 const u32 ROUTINE_NEW_DRAWN = ra(0x800ADA68u);    // (): what is to be drawn for a thing
 const u32 ROUTINE_FREE_DRAWN = ra(0x800ADAB0u);
@@ -390,9 +390,9 @@ u32 hidden_from(CPU* c) {
     const u32 the_vehicle = c->r[4], who = c->r[5], only_looks = c->r[6], driver = vehicle::driver(the_vehicle);
     if (who && unit::vehicle(who) == the_vehicle) return 0;
     if (driver && who && unit::team(driver) == unit::team(who)) return 0;
-    if (only_looks) return call_game(c, ROUTINE_OUT_OF_SIGHT, the_vehicle, who, only_looks);
+    if (only_looks) return bodies::is_invisible_to(the_vehicle, who);
     if (vehicle::crates(the_vehicle)) return 0;
-    return call_game(c, ROUTINE_OUT_OF_SIGHT, the_vehicle, who) != 0;
+    return bodies::is_invisible_to(the_vehicle, who);
 }
 
 // GAME 800F5B5C. in: a vehicle. out: how much of its speed is left after a step on the ground, of 4096

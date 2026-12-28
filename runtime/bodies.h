@@ -81,6 +81,8 @@ void step_body(CPU* c, u32 one);
 
 // ---- bodies_unseen.cpp
 void come_in_sight(CPU* c, u32 one);
+// whether a unit or a vehicle is invisible to a unit, 0: to anyone. It only reads: the scene asks it too
+bool is_invisible_to(u32 one, u32 who);
 
 // ---- bodies_tunnels.cpp
 void step_in_tunnel(CPU* c, u32 one);
