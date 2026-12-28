@@ -8,21 +8,21 @@
 
 GAME_A and GAME_B are two game programs (the same one twice with --set-b is fine), DISC the disc image. Each runs the
 battle unseen, with no one at the pads, and writes a fingerprint of every 64 KB of its RAM at every step of the rules
-(runtime/bench.cpp, TB_BENCH). The two are compared step by step: a vblank comes at another moment of the game's work as
+(game/tests/bench.cpp, TB_BENCH). The two are compared step by step: a vblank comes at another moment of the game's work as
 soon as a build runs another number of instructions, a step does not.
 --set-a and --set-b add lines to that side's teambuddies.ini, --env-a and --env-b variables to its environment.
 --tape plays in both a battle someone played: the pads the game kept in that file when it ran with TB_REC=FILE
-(runtime/pad_tape.cpp), in the battle the file names unless --battle says another. --monkey puts player 1's pad in
+(game/tests/pad_tape.cpp), in the battle the file names unless --battle says another. --monkey puts player 1's pad in
 random hands instead, the same hands for the same SEED, so that what only a player's Buddy does is run as well.
---snapshot tries the snapshot of a battle (runtime/snapshot.h): side b takes one at STEP and puts it back STEPS later,
+--snapshot tries the snapshot of a battle (game/online/snapshot.h): side b takes one at STEP and puts it back STEPS later,
 so that it plays those steps a second time; they are compared with side a's, which played them once.
 --snapshot-file tries it between two runs: side a writes its snapshot of STEP to a file and plays on, side b, another
 run of the same battle, puts that file back at its own step AT; b's steps from there are compared with a's from STEP.
---rollback tries what an online battle does when the others' pads come late (runtime/battle_replay.h): before every step,
+--rollback tries what an online battle does when the others' pads come late (game/online/battle_replay.h): before every step,
 side b goes back STEPS steps (16 at most) and plays their rules again unseen; side a never does.
 A few places hold when something happened, not what the rules worked out (the libraries' counters and drawing lists in
 the main program, a few words of SYS, what old calls left under the stack pointer): they are left out, and --skip leaves out more (hex addresses, the end excluded).
---no-drawing leaves out what only the game's drawing uses. The port's own code (runtime/ours.cpp) does not draw what the
+--no-drawing leaves out what only the game's drawing uses. The port's own code (game/recompiled/ours.cpp) does not draw what the
 port draws by itself, the panels over the scene and the big words, so against a build where the game drew them the
 lists of what to draw differ and the rules must not.
 A difference gone again within --lasting steps is counted and not held against the build (a picture that moves with the
@@ -40,39 +40,39 @@ MAGIC = b"TBBENCH1"
 # own and at twice its speed, while every other byte of the 16 MB stayed the same. 80049190 is how many vblanks the picture
 # before took, which only four views on a map of 120 x 120 showed.
 # 8000001C is what the game writes, without a place for it, when an effect is shown while the list of the effects is full: nothing
-# reads it, and the port's own code (runtime/effects_kinds.cpp) does not write it.
+# reads it, and the port's own code (game/battle/effects/effects_kinds.cpp) does not write it.
 # The seed of the random numbers lies among the libraries' words and is the rules': it is compared.
 # 80043D04 is where a routine of SYS keeps a stack pointer: a routine of ours has no frame on the game's stack, so the
 # ones it calls stand higher on it than under the game's own.
-# 8000D000-80010000 is the stack of the interrupts (runtime/machine_memory.cpp): what they left there, no one reads.
+# 8000D000-80010000 is the stack of the interrupts (game/battle/memory/machine_memory.cpp): what they left there, no one reads.
 # 800BD8D4 is the vblank at which the music of a battle began again.
-# 80F75200 is BATTLE_LIST (runtime/rec.h), what the game's routines of a battle's types use when their stack is too short for
-# a list of kinds: no one reads it afterwards, and the port's own code (runtime/types_needed.cpp) does not need it.
+# 80F75200 is BATTLE_LIST (game/recompiled/rec.h), what the game's routines of a battle's types use when their stack is too short for
+# a list of kinds: no one reads it afterwards, and the port's own code (game/battle/models/types_needed.cpp) does not need it.
 RANDOM_SEED = 0x80013EE0
 SKIP = [(0x8000D000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D04, 0x80043D08), (0x80043D0C, 0x80043D10),
         (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84), (0x80049050, 0x80049084), (0x80049190, 0x80049194),
         (0x8004D950, 0x8004D954), (0x800BD8D4, 0x800BD8D8), (0x8000001C, 0x80000020), (0x80F75200, 0x80F75400)]
 # --no-drawing: the lists of what to draw and the packets in them (the second place is theirs with the extended limits),
 # where the next packet goes, and in the record of each view what its panels remember of the last picture: the game's four
-# views, and the six of a battle of more teams, elsewhere (runtime/teams.h, view_at)
+# views, and the six of a battle of more teams, elsewhere (game/battle/teams/teams.h, view_at)
 VIEWS, VIEWS_OF_SIX, VIEW_SIZE, PANELS_BEGIN, PANELS_END = 0x800BCC58, 0x8000A400, 316, 28, 304
 DRAWING = [(0x80049050, 0x80049200), (0x8004D900, 0x8004FA00), (0x800514B4, 0x800514BC), (0x80051940, 0x80051960),
            (0x8011A7E4, 0x80161964), (0x8021A7E4, 0x80261964)]
 for first, count in ((VIEWS, 4), (VIEWS_OF_SIX, 6)):
     DRAWING += [(view + PANELS_BEGIN, view + PANELS_END) for view in range(first, first + count * VIEW_SIZE, VIEW_SIZE)]
-DEAD_STACK = 0x10000  # runtime/bench.cpp: so much under the stack pointer is no one's
+DEAD_STACK = 0x10000  # game/tests/bench.cpp: so much under the stack pointer is no one's
 INI = ["renderer = software", "resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3", "hd_graphics = false",
        "language = english", "window_width = 640", "window_height = 480", "frame_rate = original"]
 
 
 BATTLE = "players=1 cpus=3 map=6"
-# the pad's buttons as runtime/psx.h has them; START and SELECT are left to no one: a pause is not a battle
+# the pad's buttons as game/console/psx.h has them; START and SELECT are left to no one: a pause is not a battle
 PAD_UP, PAD_RIGHT, PAD_DOWN, PAD_LEFT = 0x0010, 0x0020, 0x0040, 0x0080
 ACTIONS = [0x4000, 0x8000, 0x2000, 0x1000, 0x0400, 0x0800, 0x0100, 0x0200]  # cross square circle triangle L1 R1 L2 R2
 
 
 def monkey_tape(seed, steps):
-    """A file of pads (runtime/pad_tape.cpp) with player 1 in random hands for so many steps of the rules."""
+    """A file of pads (game/tests/pad_tape.cpp) with player 1 in random hands for so many steps of the rules."""
     r = random.Random(seed)
     lines, step = ["TBPADS1", "1 1 0 1 0000 80 80 80 80"], 40
     while step < steps:
@@ -300,7 +300,7 @@ def main(argv):
             run(game, o.disc, sub, o.battle, frames, ini, env, skip, dump=start + first)
             with open(os.path.join(sub, "step.bin"), "rb") as f:
                 dumps.append(f.read())
-        dead = [(sp - DEAD_STACK, sp) for sp in (a[first][3], b[first][3])]  # as runtime/bench.cpp leaves it out
+        dead = [(sp - DEAD_STACK, sp) for sp in (a[first][3], b[first][3])]  # as game/tests/bench.cpp leaves it out
         found = ranges(dumps[0], dumps[1], skip + dead)
         for lo, hi in found[:40]:
             print("  %08X-%08X  %d bytes" % (lo, hi, hi - lo))
