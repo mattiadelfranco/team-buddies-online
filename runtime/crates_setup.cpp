@@ -4,6 +4,7 @@
 // squares a mission's black crate falls on, its teams' stacking pads, and the toys the piles give in this battle.
 #include "battle_storage.h"
 #include "crates.h"
+#include "pad_table.h"
 #include "psx.h"
 #include "team_table.h"
 
@@ -12,9 +13,6 @@ using namespace crates;
 namespace {
 const u32 LIST = ra(0x8011603Cu);                 // of the crates in the battle (namespace game_list)
 const u32 FIRST_RECORDS = LIST + game_list::SIZE; // the game's own room for the crates, right behind their list
-const u32 PADS = ra(0x801166A0u);
-const u32 PAD_COUNT = ra(0x8011669Cu);
-const u32 PADS_AT_MOST = 8;
 const u32 ZONE_COUNT = ra(0x80117790u);           // u16
 const u32 ZONE_LIST = ra(0x80117794u);            // the address of the first zone
 const u32 BLUE_CRATES = ra(0x80119C10u);          // how many blue crates there are, for the computer's teams
@@ -204,7 +202,7 @@ void mark_tiles(CPU* c, u32 pad) {
 // and deep all the same.
 void pad_begin(CPU* c, u32 number, u32 in_level, bool with_bases) {
     const u16 side = (u16)big_pad_width(2 * SQUARE);
-    const u32 pad = PADS + number * pad::SIZE;
+    const u32 pad = pad_at(number);
     pad::x.set(pad, (s16)mem_read16(in_level));
     pad::z.set(pad, (s16)mem_read16(in_level + 2));
     mark_tiles(c, pad);
@@ -371,7 +369,7 @@ void crate_pads_begin(CPU* c) {
     const u32 in_level = pads_of_level(c);
     const u32 pads = with_bases ? mem_read32(in_level) : 2;
     const u32 bytes_each = 8;
-    mem_write32(PAD_COUNT, pads);
+    mem_write32(LEVEL_PAD_COUNT, pads);
     for (u32 i = 0; i < pads; i++) pad_begin(c, i, in_level + 4 + i * bytes_each, with_bases);
     joins_begin();
 }
@@ -394,11 +392,11 @@ void crate_pad_records(CPU* c) {
     const u32 the_program = 0xFFFF;
     if (who_asks != the_program) return;
     if (!begin_them) {
-        records_end(c, PADS, PADS_AT_MOST, pad::SIZE);
+        records_end(c, PAD_TABLE, PAD_PLACES, pad::SIZE);
         return;
     }
-    for (u32 i = 0; i < PADS_AT_MOST; i++) {
-        c->r[4] = PADS + i * pad::SIZE;
+    for (u32 i = 0; i < PAD_PLACES; i++) {
+        c->r[4] = pad_at(i);
         crate_pad_record_begin(c);
     }
 }

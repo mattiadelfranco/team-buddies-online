@@ -67,22 +67,6 @@ static Patch k_patches[] = {
     {"ENG", 0x8009C55Cu, nullptr, "hd_fx_propeller(c);"},
     {"ENG", 0x8009CB14u, nullptr, "hd_fx_next_crate(c);"},
     {"ENG", 0x8009CDECu, nullptr, "hd_fx_next_crate_end();"},
-    // neutral teams start at 6 instead of 4
-    {"ENG", 0x8006F634u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006F7BCu, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006FA40u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006FA80u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006F7E8u, "- 11044u", "- (g_six ? 10588u : 11044u)"},
-    {"ENG", 0x8006F874u, "- 11044u", "- (g_six ? 10588u : 11044u)"},
-    {"ENG", 0x8006F7ECu, "- 912u", "- (g_six ? 1368u : 912u)"},
-    // CAPTURE: two neutral groups (six.cpp six_groups): the count the teams are set up with, the loop over the groups,
-    // the units of the level kept (groups below this number), and the other kinds' entries of the groups left out
-    {"ENG", 0x8006F62Cu, "(u32)mem_read16(c->r[22])", "(g_six ? six_groups(mem_read16(c->r[22])) : (u32)mem_read16(c->r[22]))"},
-    {"ENG", 0x8006F844u, "(u32)mem_read16(c->r[22])", "(g_six ? six_groups(mem_read16(c->r[22])) : (u32)mem_read16(c->r[22]))"},
-    {"ENG", 0x8006F8D4u, "mem_read32((c->r[2] - 6124u))", "(g_six ? six_groups(mem_read32((c->r[2] - 6124u))) : mem_read32((c->r[2] - 6124u)))"},
-    {"ENG", 0x8006FA2Cu, nullptr, "if (g_six && six_dropped(mem_read8(c->r[17] + 2u))) goto L_8006FA88;"},
-    // and the zones of the groups: the team a unit is checked with (s2, team +52), as with four players
-    {"GAME", 0x800EC9BCu, nullptr, "if (g_six) c->r[18] = six_zone_team(c->r[18]);"},
     // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
     {"MNU", 0x800CE5D8u, nullptr, "six_menu_maps(); maps_table();"},
     {"SYS", 0x8003D25Cu, nullptr, "cd_dat_load(c->r[16]);"},   // 8003C4E0 loads BUDDIES.DAT entry s0 (cdrom.cpp)
@@ -112,13 +96,6 @@ static Patch k_patches[] = {
     {"ENG", 0x800A7278u, "0x4u", "(g_six ? 0x6u : 0x4u)"},
     {"ENG", 0x8007A8F4u, "< 4)", "< (g_six ? 6 : 4))"},
     {"ENG", 0x8007A970u, "< 4)", "< (g_six ? 6 : 4))"},
-    {"ENG", 0x8007AA6Cu, "< 4)", "< (g_six ? 6 : 4))"},
-    {"ENG", 0x8007B348u, "< 4)", "< (g_six ? 6 : 4))"},
-    // a kill row holds four victims: teams 5 and 6 as victims have a table of their own
-    {"ENG", 0x8007A9A0u, "c->r[2] =", "if (g_six) six_kill(c); c->r[2] ="},
-    {"ENG", 0x800A6738u, "(u32)mem_read16(c->r[17])", "(g_six ? six_kills(c) : (u32)mem_read16(c->r[17]))"},
-    // the awards: the game's hold four teams, six.cpp's six
-    {"ENG", 0x8007AB94u, "c->r[29] = c->r[29] - 224u;", "if (g_six) { six_awards(c->r[4]); return; } c->r[29] = c->r[29] - 224u;"},
     // pads
     {"SYS", 0x800417A4u, "c->r[2] =", "if (g_six) six_pads(); c->r[2] ="},
     // the options of a player (button layout, vibration, cameras): players 5 and 6 have their own copy
@@ -427,7 +404,6 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80079370u, "if (ours_run(c, OURS_AI, 0x80079370u, ai_choose_square)) return;"},
     {"ENG", 0x8007057Cu, "if (g_six) six_crates(c);"},
     {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn(c);"},
-    {"ENG", 0x8007B2A0u, "if (g_six) six_kill_reset();"},
     {"ENG", 0x800A4568u, "if (g_six) six_humans(c);"},
     // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
     {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
@@ -529,7 +505,6 @@ static const MoveImm k_move_imm[] = {
     {1, 576, 0x8000AC00u},                                                                    // cameras
     {2, 1308, 0x8000AF00u},                                                                    // views
     {3, -10128, 0x8000B000u}, {3, -10124, 0x8000B004u}, {3, -10120, 0x8000B008u},              // view, camera, player
-    {4, -16288, 0x8000B080u}, {4, -16280, 0x8000B088u}, {4, -16268, 0x8000B094u}, {4, -16250, 0x8000B0A6u}, // kill rows
 };
 static Move k_moves[] = {
     {"ENG", 0, {0x80070240u, 0x80070B2Cu, 0x8007A14Cu, 0x8009F640u, 0x800A014Cu, 0x800A0468u, 0x800A0B58u, 0x800A4DA0u, 0x800A5250u}},
@@ -541,9 +516,6 @@ static Move k_moves[] = {
     {"ENG", 3, {0x80063EF8u, 0x80064168u, 0x800723D0u, 0x800728C4u, 0x800A2F80u, 0x800A4B74u, 0x800A4D40u, 0x800A7274u}},
     {"GAME", 3, {0x800F0F94u, 0x800F1184u, 0x800F1580u, 0x800F162Cu}},
     {"SYS", 3, {0x80041C4Cu}},
-    {"ENG", 4, {0x8007A908u, 0x8007A97Cu, 0x8007AA84u, 0x8007AAC8u, 0x8007ABECu, 0x8007AC80u, 0x8007AE64u, 0x8007B148u,
-                0x8007B184u, 0x8007B2A8u, 0x800A60ECu, 0x800A63B0u, 0x800A6604u, 0x800A66C0u}},
-    {"GAME", 4, {0x800F20DCu, 0x800F20F0u, 0x800F2154u, 0x800F2194u}},
 };
 // ENG code with the same numbers for other tables: must not share a function with a moved one
 static const u32 k_move_keep[] = {0x8006F758u, 0x8006FAD0u, 0x8006FB64u, 0x8006FB90u, 0x8006FC04u, 0x80090F7Cu, 0x8009248Cu, 0x8009D08Cu};
