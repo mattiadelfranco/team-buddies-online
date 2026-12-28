@@ -11,6 +11,7 @@ struct HdBuddy {
     enum Part : u8 { NONE, BODY, HAND, HAND_LEFT, BOOT, BOOT_LEFT, BOOT_FAR, BOOT_FAR_LEFT, HIDDEN }; // HIDDEN: the port's shape has it in another part
     Part part = NONE;
     u8 look = 0, mood = 0, team = 0;       // hd_buddy_shapes.inc
+    u8 pack = 0;                           // whose animations and looks it has: buddy_pack()'s
     bool white = false, frozen = false, holds = false, asleep = false;
     u8 flash[3] = {255, 255, 255};         // white: the light on it, which is a colour when it gives an order
     float rim = 0;                         // in a vehicle: how high on the body its opening is, what is below is not drawn; 0: all of it is

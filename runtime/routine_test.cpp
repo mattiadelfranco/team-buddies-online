@@ -9,6 +9,7 @@
 //   TB_ROUTINE_REPORT=file         a line for each routine and, under it, its first cases that differ
 //
 // After the last step the program ends: a battle that went through this is not one to play on.
+#include "region.h"
 #include "routine_test.h"
 #include <algorithm>
 #include <memory>
@@ -29,6 +30,9 @@ constexpr u32 PAGE = 4096, PAGES = RAM_BYTES / PAGE, SCRATCH_BYTES = sizeof g_sc
 constexpr u32 DEAD_STACK = 0x10000;       // as bench.cpp: so much under the stack pointer is no one's
 constexpr u32 ARGUMENT_HOME = 16;         // the caller's four words above it are the called routine's to use
 constexpr u32 STACK_GAP = 64;             // keeps that home clear of what the interrupted game has there
+// Some of the game's routines move their stack to the scratchpad, which is faster, and note here where it was: what they
+// leave in the scratchpad is then as dead as what is under the stack pointer. Set to 0 before each case, to see it.
+const u32 STACK_KEPT_AT = ra(0x80043D04u);
 constexpr u32 SHOWN_CASES = 3, SHOWN_PLACES = 12;
 constexpr u32 V0 = 2, A0 = 4, S0 = 16, S7 = 23, SP = 29, FP = 30, RA = 31;
 constexpr u32 NO_CALLER = 0;              // rt_call knows some callers by their return address: a tested call comes from none
@@ -73,6 +77,7 @@ private:
         test.prepare(prepared);
         if (!prepared.skipped()) {
             const CPU called_with = g_cpu;
+            prepared.set32(STACK_KEPT_AT, 0);
             change_start(prepared);
             const Outcome theirs = call(test.routine, 0, called_with);
             const Outcome ours = call(test.routine, family, called_with);
@@ -148,6 +153,13 @@ private:
         return start_.get() + number * PAGE;
     }
 
+    u32 word_after(const Outcome& left, u32 address) const {
+        const u32 at = address & RAM_MASK;
+        u32 word;
+        memcpy(&word, page_after(left, at / PAGE) + at % PAGE, 4);
+        return word;
+    }
+
     static bool is_dead_stack(u32 where, u32 stack) { return where + DEAD_STACK >= stack && where < stack + ARGUMENT_HOME; }
 
     bool wrote_beyond_stack(const CPU& called_with, const Outcome& left) const {
@@ -172,7 +184,8 @@ private:
             const bool kept = i <= S7 || i == SP || i == FP;   // what a routine gives back to its caller as it found it
             if (kept && theirs.cpu.r[i] != ours.cpu.r[i]) note("register", i, theirs.cpu.r[i], ours.cpu.r[i]);
         }
-        for (u32 at = 0; at < SCRATCH_BYTES; at += 4) {
+        const bool scratchpad_was_stack = word_after(theirs, STACK_KEPT_AT) != 0;
+        for (u32 at = 0; at < SCRATCH_BYTES && !scratchpad_was_stack; at += 4) {
             u32 game, port;
             memcpy(&game, theirs.scratch + at, 4);
             memcpy(&port, ours.scratch + at, 4);
@@ -186,7 +199,7 @@ private:
             const u8 *game_page = page_after(theirs, number), *port_page = page_after(ours, number);
             for (u32 at = 0; at < PAGE; at += 4) {
                 const u32 where = number * PAGE + at;
-                if (is_dead_stack(where, stack)) continue;
+                if (is_dead_stack(where, stack) || where == (STACK_KEPT_AT & RAM_MASK)) continue;
                 u32 game, port;
                 memcpy(&game, game_page + at, 4);
                 memcpy(&port, port_page + at, 4);

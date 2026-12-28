@@ -153,11 +153,11 @@ void look_at(Dancer& d, const HdBuddy& b) {
     d.doing = doing;
     if (same) return;
     std::vector<const BuddyAnimation*> can;
-    for (const BuddyAnimation& a : buddy_pack().animations) if (a.move == doing.move && a.looks >> b.look & 1) can.push_back(&a);
+    for (const BuddyAnimation& a : buddy_pack(b.pack).animations) if (a.move == doing.move && a.looks >> b.look & 1) can.push_back(&a);
     const BuddyAnimation* was = d.now;
     d.now = can.empty() ? nullptr : can[(size_t)((now * 2654435761u + b.unit) >> 9) % can.size()]; // not from the game's random numbers
     static const bool tell = getenv("TB_HD_DUMP") != nullptr;
-    if (tell) plog("pose: %08X move %d animation %d at %llu\n", b.unit, doing.move, d.now ? (int)(d.now - buddy_pack().animations.data()) + 1 : 0, (unsigned long long)now);
+    if (tell) plog("pose: %08X move %d animation %d at %llu\n", b.unit, doing.move, d.now ? (int)(d.now - buddy_pack(b.pack).animations.data()) + 1 : 0, (unsigned long long)now);
     if (!was && !d.now) return;
     d.since = now;
     for (int i = 0; i < HdBuddy::HIDDEN; i++) { d.left[i] = d.shown[i]; d.left_at[i] = !fresh && d.shown_at[i] && now - d.shown_at[i] < CHANGE ? now : 0; }
@@ -166,7 +166,7 @@ void look_at(Dancer& d, const HdBuddy& b) {
 } // namespace
 
 void buddy_pose(const HdBuddy& b, double (&m)[3][3], double (&at)[3]) {
-    if (buddy_pack().animations.empty() || !b.unit || b.part == HdBuddy::NONE || b.part >= HdBuddy::HIDDEN || !hd_buddy_in_battle(b.unit)) return;
+    if (buddy_pack(b.pack).animations.empty() || !b.unit || b.part == HdBuddy::NONE || b.part >= HdBuddy::HIDDEN || !hd_buddy_in_battle(b.unit)) return;
     static const int PART[] = {-1, BUDDY_BODY, BUDDY_RIGHT_HAND, BUDDY_LEFT_HAND, BUDDY_RIGHT_FOOT, BUDDY_LEFT_FOOT, BUDDY_RIGHT_FOOT, BUDDY_LEFT_FOOT};
     static const int BONE[] = {-1, 0, 5, 7, 4, 2, 3, 1}; // of the game's skeleton
     const int part = PART[b.part];

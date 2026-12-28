@@ -50,15 +50,25 @@ namespace unit {
 inline constexpr u32 SIZE = 932;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its type
 inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
+inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
 inline constexpr Field<s16> facing{18};           // the angle it looks at
 inline constexpr Field<s16> facing_wanted{22};    // the angle it is turning to, a step at a time; aiming sets both at once
-inline constexpr Field<s16> speed_x{52};          // the speed of its own legs and of its jump
+inline constexpr Field<s16> speed_x{52};          // its speed: in a step it goes a 64th of this
 inline constexpr Field<s16> speed_y{54};
 inline constexpr Field<s16> speed_z{56};
 inline constexpr Field<u16> walk_angle{62};       // the angle it walks at: while it aims, not the one it looks at
-inline constexpr Field<u32> body_flags{80};       // how it stands: IN_AIR, JUMPED, ON_THING (on a crate or a vehicle)
-inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04, ON_THING = 0x40;
+inline constexpr Field<s16> pace{68};             // how fast it really went along walk_angle in its last step
+inline constexpr Field<u16> list_place{74};       // its place in the game's list of units
+inline constexpr Field<u32> body_flags{80};       // how it stands and moves:
+inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04;
+inline constexpr u32 ON_THING = 0x40;             // on a crate or a vehicle
+inline constexpr u32 MOVED = 0x80;                // its last step took it somewhere
+inline constexpr u32 SPUN = 0x200;                // stunned, it turns round by itself
+inline constexpr u32 KNOCKED_OFF = 0x800;         // a blow threw it off its feet
+inline constexpr u32 PLANTED = 0x20000;           // kept on its spot
+inline constexpr u32 LAUNCHED = 0x40000;          // on its way back from a place it cannot be in; its legs do nothing
+inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<s16> life{176};            // how much it has when unhurt
 inline constexpr Field<s16> hurt{178};            // how much of that it has lost
 inline constexpr Field<u32> touched{180};         // -> the thing it bumps into, 0 none
@@ -68,7 +78,12 @@ inline constexpr u32 KEEP_PUSH = 0x04;
 inline constexpr Field<s16> facing_sine{256};     // of its facing, 4096 = 1
 inline constexpr Field<s16> facing_cosine{258};
 inline constexpr Field<u32> state_flags{264};     // SLIDING: on a slope too steep to stand on; GONE: dead or dying, the game passes over it
-inline constexpr u32 SLIDING = 0x80, GONE = 0x300, QUICK = 0x08000000; // QUICK: a quarter faster
+inline constexpr u32 SLIDING = 0x80, GONE = 0x300;
+inline constexpr u32 DYING = 0x100, REMOVED = 0x200; // the two of GONE: it plays its end; its place in the list is to be freed
+inline constexpr u32 CAUGHT = 0x2000;             // another unit holds it up
+inline constexpr u32 STUNNED = 0x04000000;        // too many blows
+inline constexpr u32 QUICK = 0x08000000;          // a quarter faster
+inline constexpr u32 STEPLESS = 0x10000000;       // takes no step of its own; nothing in the battle's code sets it
 inline constexpr Field<u16> thrown_x{276};        // a speed given from outside, added to its own at its next step
 inline constexpr Field<u16> thrown_y{278};
 inline constexpr Field<u16> thrown_z{280};
@@ -91,7 +106,7 @@ inline constexpr Field<u16> grip{672};            // how that ground takes it: h
 inline constexpr Field<u16> push_share{674};      // and how much is left of its push, of its brakes
 inline constexpr Field<u16> brake_share{676};     // and of its top speed, of 4096
 inline constexpr Field<u16> top_share{678};
-inline constexpr Field<s16> slope_x{688};         // the ground's normal under it, pointing down
+inline constexpr Field<s16> slope_x{688};         // the ground's normal under it, away from the ground
 inline constexpr Field<s16> slope_y{690};
 inline constexpr Field<s16> slope_z{692};
 inline constexpr Field<u32> control{768};         // who steers it: BY_PLAYER or BY_COMPUTER
@@ -101,6 +116,7 @@ inline constexpr Field<u32> team{792};            // -> its team
 inline constexpr Field<u32> vehicle{808};         // -> the vehicle it is in, 0 on foot
 inline constexpr Field<s16> powerup{820};         // the power-up it has, as its toy's number
 inline constexpr Field<u16> powerup_ticks{822};   // how long that power-up still lasts, in steps of the rules
+inline constexpr Field<u32> struck_by{856};       // -> the team of the last that hit it, for the count of who killed whom
 }
 
 // ------------------------------------------------------------------ a type of unit
@@ -111,6 +127,7 @@ inline constexpr Field<u16> top_speed_carrying{12}; // with a crate or a caught 
 inline constexpr Field<u16> top_speed_heavy{16};  // with a heavy crate
 inline constexpr Field<s16> jump{20};             // how hard it jumps
 inline constexpr Field<u16> push{24};             // how fast it gathers speed
+inline constexpr Field<u16> brake{26};            // how fast it loses it
 inline constexpr Field<u16> turn{28};             // the most it turns in a step
 inline constexpr Field<u16> swing_kept{30};       // how much of a swing up and down is left a step later, of 4096
 }
@@ -128,33 +145,72 @@ inline constexpr Field<u32> pad{216};             // -> its stacking pad
 inline constexpr Field<u32> free_build{220};       // not 0: it builds freely, no item picked
 }
 
+// ------------------------------------------------------------------ a position
+// A point in the world, wherever a record keeps one: a tile of ground is 512 long, a crate 256, up is negative.
+namespace position {
+inline constexpr u32 SIZE = 8;                    // the last two bytes are not used, but the game copies them along
+inline constexpr Field<s16> x{0};
+inline constexpr Field<s16> y{2};
+inline constexpr Field<s16> z{4};
+}
+
 // ------------------------------------------------------------------ a crate
-// Also a megacrate and whatever a stack turned into before someone takes it. Places are 256 to a square of ground.
+// Also a pile, which is one crate several squares big: the crates it was made from are gone. Where the crates are:
+// crates_at (rec.h).
 namespace crate {
 inline constexpr u32 SIZE = 240, PLACES = 45;      // the game's list; how many this battle has: crates_most (rec.h)
+inline constexpr u32 POSITION = 8;                // where its position begins
 inline constexpr Field<s16> x{8};
 inline constexpr Field<s16> z{12};
 inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matrix, 4096 = 1
-inline constexpr Field<u32> state{80};            // CARRIED: a unit holds it
-inline constexpr u32 CARRIED = 8;
-inline constexpr Field<u32> flags{184};           // HEAVY: who carries it walks slower still
-inline constexpr u32 HEAVY = 0x40;
-inline constexpr Field<u16> kind{192};            // FREE_PLACE: no crate in this place of the list; a pile keeps its three sizes here
-inline constexpr u16 FREE_PLACE = 0;
-inline constexpr Field<u32> on_pad{196};          // -> the stacking pad it lies on, NO_PAD on plain ground
+inline constexpr Field<u32> state{80};
+inline constexpr u32 CARRIED = 0x8;               // a unit holds it
+inline constexpr u32 GONE = 0x1000;               // it is being removed
+inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
+inline constexpr Field<u32> flags{184};
+inline constexpr u32 PUT_ON_PAD = 0x1, JOINED = 0x2;
+inline constexpr u32 COLOURS = 0xC0, BLUE = 0x40; // of the colour bits: none set is a red crate, BLUE a mega one,
+                                                  // which whoever carries it walks slower still with
+inline constexpr Field<u16> sides{192};           // squares wide, high and deep, two bits each from the lowest; NO_CRATE
+inline constexpr u16 NO_CRATE = 0;                // this place of the list is free
+inline constexpr Field<u32> on_pad{196};          // the number of the stacking pad it stands on, NO_PAD on plain ground
 inline constexpr u32 NO_PAD = 0xFACEFACEu;
+inline constexpr Field<u8> pad_x{200};            // and the first square it covers there, y the layer
+inline constexpr Field<u8> pad_y{201};
+inline constexpr Field<u8> pad_z{202};
 inline constexpr Field<u32> holder{232};          // -> what holds it
+}
+
+// ------------------------------------------------------------------ a drop zone
+// Where crates fall from the sky. Its red crates (0) and its blue ones (1) each have settings of their own.
+namespace zone {
+inline constexpr u32 SIZE = 76, COLOURS = 2;
+inline constexpr u32 POSITION = 8;                // where the position of its middle begins
+inline constexpr Fields<u16> most{16, COLOURS};   // so many may lie there untouched
+inline constexpr Fields<u16> waiting{20, COLOURS};   // and so many do now
+inline constexpr Field<u32> closed{56};           // not 0: nothing falls there now
+inline constexpr Fields<s32> from{60, COLOURS};   // the battle's steps between which they fall
+inline constexpr Fields<s32> to{68, COLOURS};     // negative: to the end of the battle
+}
+
+// ------------------------------------------------------------------ a toy
+// What a pile can turn into: a record of the disc's TOYS.BIN.
+namespace toy {
+inline constexpr u32 SIZE = 12;
+inline constexpr Field<u32> kind{4};              // 1 a vehicle, 2 a weapon, 3 a Buddy ...
+inline constexpr Field<u32> number{8};            // which one of that kind
 }
 
 // ------------------------------------------------------------------ a stacking pad
 // The square by a team's base where its crates are stacked into things: 3 x 3 places, 3 high.
 namespace pad {
 inline constexpr u32 SIZE = 328;
+inline constexpr u32 SIDE = 3, LAYER = SIDE * SIDE, SQUARES = LAYER * SIDE;   // the game's own pads use 2 x 2 of them
 inline constexpr Field<s16> x{184};
 inline constexpr Field<s16> z{186};
 inline constexpr Field<s16> width{188};
 inline constexpr Field<s16> depth{190};
-inline constexpr Fields<u32> places{192, 27};     // what lies in each place: x + 3 * z + 9 * height
+inline constexpr Fields<u32> places{192, SQUARES};   // -> the crate in each, 0 none: x + SIDE * z + LAYER * height
 inline constexpr Field<u32> off{308};             // not 0: nothing can be stacked on it now
 inline constexpr Field<u32> base_thing{312};      // -> what stands at the team's base and has the base's life
 }

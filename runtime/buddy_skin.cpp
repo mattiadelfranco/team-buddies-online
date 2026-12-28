@@ -10,6 +10,7 @@ namespace {
 
 using tbmap::Json;
 const size_t PIECES = 6000; // a picture's, of 4 points: with an expression's and the port's own drawing a body is to stay within 65536 (hd_buddy.cpp)
+const size_t PIXELS = 16u << 20; // of all a pack's pictures: they are read while a room online waits
 const u32 CLEAR = ~0u;
 
 u32 plain_of(const int* p, int keep) { // keep: bits of each channel
@@ -92,11 +93,15 @@ bool buddy_skins_read(const std::string& json, const std::vector<BuddyFile>& fil
     Json list;
     if (!tbmap::json_read(json, list) || list.kind != Json::ARR || list.arr.empty() || list.arr.size() > BUDDY_LOOKS) { err = "skins.json is not a list of 1 to 32 skins"; return false; }
     std::map<std::string, int> have;
+    size_t pixels = 0;
     auto picture = [&](const Json& name, const std::string& of) { // -1: err is set
         if (name.kind == Json::STR) {
             if (const auto it = have.find(name.str); it != have.end()) return it->second;
             for (const BuddyFile& f : files) if (f.name == name.str) {
                 BuddyPicture p;
+                u32 w = 0, h = 0;
+                tbmap::png_size(f.bytes.data(), f.bytes.size(), w, h);
+                if (w <= 2048 && h <= 2048 && (pixels += (size_t)w * h) > PIXELS) { err = "the pictures are more than 16 million pixels together"; return -1; }
                 if (!picture_of(f.bytes, p)) { err = of + ": " + f.name + " must be a PNG of 256x128, 512x256, 1024x512 or 2048x1024, not interlaced"; return -1; }
                 out.pictures.push_back(std::move(p));
                 return have[name.str] = (int)out.pictures.size() - 1;

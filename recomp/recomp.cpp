@@ -535,6 +535,10 @@ static std::string fine_track(u32 i, bool& first) {
     return "";
 }
 
+// --clear-frames, for the proofs of the rewrite (tools/same_run.py): a routine's place on the stack is all zeros when it
+// starts. The game copies some words it never filled, and what an earlier routine left there would tell our code from its.
+static bool g_clear_frames = false;
+
 // straight-line instruction (no control flow)
 static std::string emit_simple(u32 pc, u32 i) {
     char b[256];
@@ -578,6 +582,7 @@ static std::string emit_simple(u32 pc, u32 i) {
         if (si < 0) snprintf(b, sizeof b, "%s - %du", Rr(rs).c_str(), -si);
         else snprintf(b, sizeof b, "%s + %du", Rr(rs).c_str(), si);
         if (rs == 0) snprintf(b, sizeof b, "0x%Xu", (u32)si);
+        if (g_clear_frames && rt == 29 && rs == 29 && si < 0) return wr(rt, b) + " clear_frame(c, " + std::to_string(-si) + "u);";
         return wr(rt, b);
     case 10: snprintf(b, sizeof b, "(u32)((s32)%s < %d)", Rr(rs).c_str(), si); return wr(rt, b);
     case 11: snprintf(b, sizeof b, "(u32)(%s < 0x%Xu)", Rr(rs).c_str(), (u32)si); return wr(rt, b);
@@ -991,7 +996,11 @@ int main(int argc, char** argv) {
             for (int j = i; j + 1 < argc; j++) argv[j] = argv[j + 1];
             argc--; i--;
         }
-    if (argc < 3) { fprintf(stderr, "usage: recomp [--no-patches] <game.cue> <outdir> [seeds.txt ...]\n"); return 1; }
+    if (argc > 1 && strcmp(argv[1], "--clear-frames") == 0) {
+        g_clear_frames = true;
+        argv++, argc--;
+    }
+    if (argc < 3) { fprintf(stderr, "usage: recomp [--no-patches] [--clear-frames] <game.cue> <outdir> [seeds.txt ...]\n"); return 1; }
     Disc disc;
     if (!disc.open(argv[1])) { fprintf(stderr, "cannot open disc %s\n", argv[1]); return 1; }
     std::string out = argv[2];

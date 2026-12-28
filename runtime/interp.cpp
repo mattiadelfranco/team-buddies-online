@@ -717,6 +717,7 @@ void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx,
     if (b.back) {
         HdView cam = b.cam;
         if (a) for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) cam.m[r][c] = a->cam.m[r][c] + (b.cam.m[r][c] - a->cam.m[r][c]) * t;
+        if (!cam.strip) g_renderer->hd_view();
         hd_back_draw(cam, b.ox + dx, b.oy + dy, st);
         return;
     }
@@ -781,7 +782,7 @@ void draw(const Frame& A, const Frame& B, float t) {
         for (int k = 0; k < b.n; k++) {
             float mx, my;
             move(b.dx[k], b.dy[k], mx, my);
-            v[k] = VertexF{b.v[k].x + b.v[k].px + mx + dx, b.v[k].y + b.v[k].py + my + dy, 0, 0, 0, 0, 0};
+            v[k] = VertexF{b.v[k].x + b.v[k].px + mx + dx, b.v[k].y + b.v[k].py + my + dy, 0, 0, 0, 0, 0, b.v[k].pw};
         }
         if (!too_big(b.v[0], b.v[1], b.v[2])) g_renderer->hd_ink(v, b.n, ix, iy, st, b.st.hd_line);
     };

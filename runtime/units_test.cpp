@@ -7,9 +7,9 @@
 namespace {
 
 constexpr u32 UNITS_BY_GAME = 16;                    // the places of the game's own list
-const u32 UNITS_OF_GAME = ra(0x80110058u), CRATES_OF_GAME = ra(0x80113BC0u);
+const u32 UNITS_OF_GAME = ra(0x80110058u);
 constexpr u32 NO_POWERUP = 0xFFFF, FIRST_POWERUP = 62, POWERUPS = 23;   // as toys
-constexpr s32 SMALLEST_MAP = 64 * 512;               // map units along a side
+constexpr s32 MAP_HALF = 64 * 512 / 2;               // map units from the middle of the smallest map to its edge
 constexpr s32 WHOLE_16_MIN = -32768, WHOLE_16_MAX = 32767;
 
 std::vector<u32> units_in_battle() {
@@ -59,9 +59,9 @@ void any_unit(RoutineCase& test) {
     set_bits(test, unit::effect_flags, buddy, {unit::KEEP_PUSH});
     set(test, unit::powerup, buddy, test.chance(30) ? NO_POWERUP : FIRST_POWERUP + test.random(POWERUPS));
 
-    const u32 any_crate = CRATES_OF_GAME + test.random(crate::PLACES) * crate::SIZE;
+    const u32 any_crate = crates_at() + test.random(crates_most()) * crate::SIZE;
     set(test, unit::carries, buddy, test.chance(40) ? any_crate : 0);
-    set_bits(test, crate::flags, any_crate, {crate::HEAVY});
+    set_bits(test, crate::flags, any_crate, {crate::BLUE});
     set(test, unit::grabbed, buddy, test.chance(30) ? test.pick(units) : 0);
 
     set_any(test, unit_type::top_speed, type, 400);
@@ -72,8 +72,8 @@ void any_unit(RoutineCase& test) {
     set_any(test, unit_type::turn, type, 600);
     set_any(test, unit_type::swing_kept, type, 4096);
 
-    set(test, unit::x, buddy, test.random(SMALLEST_MAP));
-    set(test, unit::z, buddy, test.random(SMALLEST_MAP));
+    set(test, unit::x, buddy, (u32)test.random_between(-MAP_HALF, MAP_HALF));
+    set(test, unit::z, buddy, (u32)test.random_between(-MAP_HALF, MAP_HALF));
     set_any(test, unit::speed_x, buddy, 2000);
     set_any(test, unit::speed_y, buddy, 2000);
     set_any(test, unit::speed_z, buddy, 2000);
@@ -95,9 +95,53 @@ void steered_unit(RoutineCase& test) {
     set(test, unit::control, buddy, test.random(4));
 }
 
+void walking_unit(RoutineCase& test) {
+    steered_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4];
+    set(test, unit::facing_wanted, buddy, test.random(4096));
+    set(test, unit::walk_angle, buddy, test.random(4096));
+    set_any(test, unit_type::brake, unit::type(buddy), 400);
+    set_any(test, unit::push, buddy, 2000);
+    set_any(test, unit::thrown_x, buddy, 2000);
+    set_any(test, unit::thrown_y, buddy, 2000);
+    set_any(test, unit::thrown_z, buddy, 2000);
+    if (test.chance(20)) test.set32(unit::speed_x.at(buddy), 0);       // at rest
+    if (test.chance(20)) test.set32(unit::speed_z.at(buddy), 0);
+    if (test.chance(30)) set(test, unit::push, buddy, 0);
+}
+
+// The flags that make a step another one, each now and then
+void step_of_unit(RoutineCase& test) {
+    walking_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4];
+    u32 body = test.random(256), state = 0;
+    for (const u32 flag : {unit::SPUN, unit::KNOCKED_OFF, unit::PLANTED, unit::LAUNCHED})
+        if (test.chance(12)) body |= flag;
+    for (const u32 flag : {unit::CAUGHT, unit::STEPLESS})
+        if (test.chance(4)) state |= flag;
+    for (const u32 flag : {unit::SLIDING, unit::STUNNED, unit::QUICK})
+        if (test.chance(40)) state |= flag;
+    set(test, unit::body_flags, buddy, body);
+    set(test, unit::state_flags, buddy, state);
+}
+
+void any_place_in_list(RoutineCase& test) {
+    test.argument(0, test.chance(20) ? 0 : test.pick(units_in_battle()));
+}
+
+// A whole round from this step's memory: one unit is hurt, dead or to be removed
+void round_of_units(RoutineCase& test) {
+    const u32 buddy = test.pick(units_in_battle());
+    set(test, unit::hurt, buddy, test.random(120));
+    if (test.chance(20)) set_bits(test, unit::state_flags, buddy, {unit::DYING, unit::REMOVED});
+}
+
 const RoutineTests tests(OURS_UNITS, {
     {"unit_carries", ra(0x800546F8u), ANSWERS, any_unit},
     {"unit_top_speed", ra(0x80054704u), ANSWERS, steered_unit},
+    {"unit_step", ra(0x80056AB4u), NO_ANSWER, step_of_unit},
     {"unit_footing_on_ground", ra(0x800574C4u), NO_ANSWER, any_unit},
     {"unit_footing_in_air", ra(0x800575D8u), NO_ANSWER, any_unit},
     {"unit_steer", ra(0x8005AD74u), NO_ANSWER, steered_unit},
@@ -106,6 +150,9 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_jump", ra(0x8005AFB4u), ANSWERS, any_unit},
     {"unit_swing_kept", ra(0x8005B074u), ANSWERS, any_unit},
     {"unit_type_push", ra(0x8005B088u), ANSWERS, any_unit},
+    {"units_first", ra(0x800E38E8u), ANSWERS, any_place_in_list},
+    {"units_next", ra(0x800E3D7Cu), ANSWERS, any_place_in_list},
+    {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},
 });
 
 }  // namespace

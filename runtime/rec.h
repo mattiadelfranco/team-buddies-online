@@ -86,13 +86,33 @@ REC_API bool unit_pools_full(u32 type);   // ENG 8006D3C8: no place for one more
 // proof that a family leaves the memory the game's own leaves.
 // tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
 // how to draw their cases in its *_test.cpp (routine_test.h).
+// The game copies places and directions with two bytes nobody filled, so that what an earlier routine left on the stack
+// ends up in its records, and ours leaves something else there. Where that is all that differs, prove it with a game
+// built with RECOMP_FLAGS=--clear-frames: every routine's place on the stack is then zeros when it starts.
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
-// units: how a unit on foot moves (units.cpp, recomp/units.inc)
+// crates: what the crates do (crates.h, recomp/crates.inc)
+REC_API void crate_order_box(CPU* c);
+REC_API void crate_zone_nearest(CPU* c);
+REC_API void crate_count_loose(CPU* c);
+REC_API void crate_pad_leave(CPU* c);
+REC_API void crate_pad_fill(CPU* c);
+REC_API void crate_size(CPU* c);
+REC_API void crate_pad_of(CPU* c);
+REC_API void crate_first_ahead(CPU* c);
+REC_API void crate_square_middle(CPU* c);
+REC_API void crate_on_square(CPU* c);
+REC_API void crate_top(CPU* c);
+REC_API void crate_blue_on_pad(CPU* c);
+REC_API void crate_squares_taken(CPU* c);
+REC_API void crate_zone_open(CPU* c);
+REC_API void crate_toy(CPU* c);
+REC_API void crate_toy_place(CPU* c);
+// units: how a unit on foot moves (units.cpp, unit_step.cpp, unit_list.cpp, recomp/units.inc)
 REC_API bool unit_carries(CPU* c);
 REC_API bool unit_top_speed(CPU* c);
 REC_API bool unit_footing_on_ground(CPU* c);
@@ -103,6 +123,10 @@ REC_API bool unit_swing_kept(CPU* c);
 REC_API bool unit_type_push(CPU* c);
 REC_API bool unit_steer(CPU* c);
 REC_API bool unit_sidestep(CPU* c);
+REC_API bool unit_step(CPU* c);
+REC_API bool units_first(CPU* c);
+REC_API bool units_next(CPU* c);
+REC_API bool units_round(CPU* c);
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 
@@ -166,6 +190,11 @@ static inline void mem_write32(u32 a, u32 v) {
     }
     if ((p & 0xFFFFFC00) == 0x1F800000) { memcpy(g_scratch + (p & 0x3FC), &v, 4); return; }
     io_write32(a, v);
+}
+
+// recomp --clear-frames (recomp.cpp): a routine has just taken its place on the stack
+static inline void clear_frame(CPU* c, u32 bytes) {
+    for (u32 at = 0; at < bytes; at += 4) mem_write32(c->r[29] + at, 0);
 }
 
 // ------------------------------------------------------------------ instruction helpers

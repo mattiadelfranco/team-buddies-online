@@ -1,7 +1,8 @@
-    // units.inc - the rewrite's units family: how a unit on foot moves (runtime/units.cpp; rec.h, "the rewrite"). Part
+    // units.inc - the rewrite's units family: how a unit on foot moves (runtime/units.cpp, unit_step.cpp, unit_list.cpp; rec.h, "the rewrite"). Part
     // of k_entry_hooks (region_pal.inc). With the family off the game's own code runs.
     {"ENG", 0x800546F8u, "if (ours(OURS_UNITS) && unit_carries(c)) return;"},
     {"ENG", 0x80054704u, "if (ours(OURS_UNITS) && unit_top_speed(c)) return;"},
+    {"ENG", 0x80056AB4u, "if (ours(OURS_UNITS) && unit_step(c)) return;"},
     {"ENG", 0x800574C4u, "if (ours(OURS_UNITS) && unit_footing_on_ground(c)) return;"},
     {"ENG", 0x800575D8u, "if (ours(OURS_UNITS) && unit_footing_in_air(c)) return;"},
     {"ENG", 0x8005AD74u, "if (ours(OURS_UNITS) && unit_steer(c)) return;"},
@@ -10,3 +11,6 @@
     {"ENG", 0x8005AFB4u, "if (ours(OURS_UNITS) && unit_jump(c)) return;"},
     {"ENG", 0x8005B074u, "if (ours(OURS_UNITS) && unit_swing_kept(c)) return;"},
     {"ENG", 0x8005B088u, "if (ours(OURS_UNITS) && unit_type_push(c)) return;"},
+    {"GAME", 0x800E38E8u, "if (ours(OURS_UNITS) && units_first(c)) return;"},
+    {"GAME", 0x800E399Cu, "if (ours(OURS_UNITS) && units_round(c)) return;"},
+    {"GAME", 0x800E3D7Cu, "if (ours(OURS_UNITS) && units_next(c)) return;"},

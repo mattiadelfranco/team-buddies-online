@@ -66,9 +66,13 @@ struct VSOut { float4 pos : SV_Position; float4 col : COLOR; float2 uv : TEXCOOR
 struct PSIn { float4 pos : SV_Position; AA_AT float4 col : COLOR; AA_AT float2 uv : TEXCOORD0; nointerpolation uint2 attr : ATTR; nointerpolation uint4 box : BOX;
               nointerpolation uint xc : XC; };
 
+// What the HD look's depth buffer holds (sdl/gpu_sdlgpu.cpp): this over the distance w, so nearer is more, up to 1 at 16 of
+// the game's units, and a floating point buffer tells things apart as well far away as close by. No other pass looks at it.
+static const float DEEP = 16.0 / 4096.0;
+
 VSOut vs_main(VSIn i) {
     VSOut o;
-    o.pos = float4((i.pos.x / 512.0 - 1.0) * i.w, (1.0 - i.pos.y / 256.0) * i.w, 0, i.w);
+    o.pos = float4((i.pos.x / 512.0 - 1.0) * i.w, (1.0 - i.pos.y / 256.0) * i.w, DEEP, i.w);
     o.col = i.col;
     o.uv = i.uv;
     o.attr = i.attr;
@@ -473,7 +477,7 @@ VSOut vs_ground(GroundIn i) {
     precise float w0 = (1.0 - s1 - s2) * i.c0.z, w1 = s1 * i.c1.z, w2 = s2 * i.c2.z, w = w0 + w1 + w2;
     precise float x = (w0 * i.c0.x + w1 * i.c1.x + w2 * i.c2.x) / w;
     precise float y = (w0 * i.c0.y + w1 * i.c1.y + w2 * i.c2.y) / w;
-    precise float4 pos = float4((x / 512.0 - 1.0) * w, (1.0 - y / 256.0) * w, 0, w);
+    precise float4 pos = float4((x / 512.0 - 1.0) * w, (1.0 - y / 256.0) * w, DEEP, w);
     float3 rgb = (float3)i.rgbn.rgb;
     if (i.rgbn.a) rgb = lit(rgb, i.rgbn.a, i.at);
     if (i.how.x & 64) rgb = whole(rgb * ((1.0 - s1 - s2) * i.b0 + s1 * i.b1 + s2 * i.b2) + 0.5);
@@ -487,6 +491,13 @@ VSOut vs_ground(GroundIn i) {
     return o;
 }
 
+// a triangle of the ground for the depth buffer alone: the game's own, which its shapes cover
+struct GroundTri { float3 c0 : AT(0, CORNER0); float3 c1 : AT(1, CORNER1); float3 c2 : AT(2, CORNER2); };
+float4 vs_ground_deep(GroundTri i, uint id : SV_VertexID) : SV_Position {
+    float3 c = id == 0 ? i.c0 : id == 1 ? i.c1 : i.c2;
+    return float4((c.x / 512.0 - 1.0) * c.z, (1.0 - c.y / 256.0) * c.z, DEEP, c.z);
+}
+
 // what else the HD look draws in plain colours, worked out on the processor (HwRenderer::hd_model): vs_main for HdVertex
 GROUND_CBUFFER Model : register(GROUND_B) {
     float2 move;
@@ -496,7 +507,7 @@ struct ModelIn { float3 at : AT(0, POSITION); float4 col : AT(1, COLOR); }; // x
 VSOut vs_model(ModelIn i) {
     precise float2 at = i.at.xy + move;
     VSOut o;
-    o.pos = float4((at.x / 512.0 - 1.0) * i.at.z, (1.0 - at.y / 256.0) * i.at.z, 0, i.at.z);
+    o.pos = float4((at.x / 512.0 - 1.0) * i.at.z, (1.0 - at.y / 256.0) * i.at.z, DEEP, i.at.z);
     o.col = float4(i.col.rgb, 1);
     o.uv = 0;
     o.attr = uint2(0, model_attr);
@@ -531,7 +542,7 @@ VSOut vs_body(BodyIn i) {
     precise float3 c = float3(dot(to_view[0], p), dot(to_view[1], p), dot(to_view[2], p));
     precise float d = on_screen.z / c.z, w = c.z / 4096.0;
     precise float2 at = on_screen.xy + float2(c.x * d * on_screen.w, c.y * d);
-    o.pos = float4((at.x / 512.0 - 1.0) * w, (1.0 - at.y / 256.0) * w, 0, w);
+    o.pos = float4((at.x / 512.0 - 1.0) * w, (1.0 - at.y / 256.0) * w, DEEP, w);
     if (edge) return o;
     float3 rgb = body_light.w > 0 ? 255.0 : i.rgbs.a ? cloth[i.rgbs.a - 1].rgb : (float3)i.rgbs.rgb;
     rgb += (float3(191, 230, 250) - rgb) * body_eye.w;
@@ -551,7 +562,7 @@ VSOut vs_solid(BodyIn i) {
     precise float w = c.z / 4096.0, d = on_screen.z / 4096.0;
     precise float2 at = on_screen.xy * w + float2(c.x * d * on_screen.w, c.y * d);
     VSOut o;
-    o.pos = float4(at.x / 512.0 - w, w - at.y / 256.0, 0, w);
+    o.pos = float4(at.x / 512.0 - w, w - at.y / 256.0, DEEP, w);
     o.col = float4((float3)i.rgbs.rgb / 255.0, 1);
     o.uv = 0;
     o.attr = uint2(0, body_attr.x);
