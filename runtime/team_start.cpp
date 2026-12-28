@@ -398,6 +398,19 @@ bool team_begin_battle(CPU* c) {
     return true;
 }
 
+// GAME 800E31FC (a unit, the number of a team or group): it is one of them from now on, and gets what its type has: a
+// round, a weapon, a mind
+bool team_give_unit(CPU* c) {
+    const u32 one = c->r[4], a_team = team_at(c->r[5] & BY_THE_CONSOLE), numbers = unit::type(one);
+    unit::route.set(one, call_game(c, ROUTINE_ROUTE_OF_NUMBER, unit_type::route(numbers)));
+    call_game(c, ROUTINE_SET_PAD, a_team, 0);
+    join_team(c, a_team, one);
+    call_own(c, one, own_routine::NEW_PICTURE);
+    call_game(c, ROUTINE_EQUIP, one);
+    begin_mind(one, unit_type::number(numbers));
+    return true;
+}
+
 // ENG 80070970 (a first_unit, the team's number, which of its units this is): the unit is made and stands at its pad
 bool team_add_first_unit(CPU* c) {
     const u32 row = c->r[4], number = c->r[5] & BY_THE_CONSOLE, which = c->r[6] & BY_THE_CONSOLE, a_team = team_at(number);
