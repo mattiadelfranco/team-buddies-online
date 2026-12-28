@@ -190,6 +190,7 @@ void vehicles_with_models(RoutineCase& test) {
     }
 }
 void nothing_changed(RoutineCase&) {}
+void number_of_vehicle(RoutineCase& test) { test.argument(0, test.random(VEHICLES_DISC)); }
 
 // ---------------------------------------------------------------- the moves of a weapon
 // Some numbers get made up types, the others none: a battle has room for so many moves only
@@ -210,6 +211,7 @@ void weapons_to_hold(RoutineCase& test) {
 }
 
 const RoutineTests tests(OURS_TYPES, {
+    {"find_vehicle_type", ra(0x800F5D58u), ANSWERS, number_of_vehicle},
     {"vehicle_from_row", ra(0x800F6E58u), NO_ANSWER, any_vehicle_row},
     {"weapon_from_row", ra(0x801044B4u), NO_ANSWER, any_weapon_row},
     {"shot_from_row", ra(0x80107588u), NO_ANSWER, any_shot_row},
@@ -219,7 +221,11 @@ const RoutineTests tests(OURS_TYPES, {
     {"set_weapon_moves", ra(0x8010341Cu), NO_ANSWER, weapons_to_hold},
     {"set_weapon_colours", ra(0x801031C4u), NO_ANSWER, nothing_changed},
     {"begin_vehicle_list", ra(0x800F2AA4u), NO_ANSWER, nothing_changed},
+    {"begin_weapon_list", ra(0x80103D50u), NO_ANSWER, nothing_changed},
+    {"begin_shot_list", ra(0x801071CCu), NO_ANSWER, nothing_changed},
     {"end_vehicle_list", ra(0x800F2AC8u), NO_ANSWER, nothing_changed},
+    {"end_weapon_list", ra(0x80103D74u), NO_ANSWER, nothing_changed},
+    {"end_shot_list", ra(0x801071F0u), NO_ANSWER, nothing_changed},
     {"weapons_list", ra(0x80102FD4u), ANSWERS, nothing_changed},
     {"weapons_memory", ra(0x80102FFCu), ANSWERS, nothing_changed},
     {"shots_list", ra(0x80106D84u), ANSWERS, nothing_changed},
