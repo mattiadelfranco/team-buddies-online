@@ -17,11 +17,12 @@ def wheel(at, r, half, hub=0.47, ring=0.66, rubber=TYRE):
     return [tyre, *sides]
 
 
-def track(x, outline, pads=18, thick=74, grip=7, corner=84):
-    """A track from x[0] to x[1] (the outer side) around an outline [(z, y)...], where its pads end; inside it the hull's plate"""
+def track(x, outline, pads=18, thick=74, grip=7, plate=HULL):
+    """A track from x[0] to x[1] (the outer side) around an outline [(z, y)...], where its pads end; inside it a plate of the hull, seen from
+    outside only: the other side is dark"""
     low, high = sorted(x)
     outer = x[1] > x[0]
-    line = rounded(outline, corner, 4)
+    line = rounded(outline, thick + 10, 4)
     round_ = 14
     belt = around(RUBBER, "x", line, rounded([(low, -thick), (low, -grip), (high, -grip), (high, -thick)], round_, 3), loop=True)
     out = [belt]
@@ -29,8 +30,10 @@ def track(x, outline, pads=18, thick=74, grip=7, corner=84):
         half = step * 0.34
         pad = slab(IRON, "x", [(-half, -grip - 4), (half, -grip - 4), (half, 0), (-half, 0)], low + 3, high - 3, 5, steps=2)
         out.append(pad.turned("x", math.degrees(math.atan2(w, u))).moved(0, y, z))
-    plate = (low + 14, high - 40) if outer else (low + 40, high - 14)
-    out.append(around(flat(HULL), "x", line, [((plate[0], -thick + 3), (0, 1)), ((plate[1], -thick + 3), (0, 1))]))
+    ends = (low + 14, high - 40) if outer else (low + 40, high - 14)
+    middle = sum(ends) / 2
+    for look, a, b in ((plate, middle, ends[outer]), (RUBBER, ends[not outer], middle)):
+        out.append(around(flat(look), "x", line, [((x, -thick + 3), (0, 1)) for x in sorted((a, b))]))
     return out
 
 
@@ -39,8 +42,15 @@ def opening(at, r):
     return turned_on(flat(DARK), "y", at, [(-6, r), (2, r)], 0, 32)
 
 
-def cannon(y, start, neck, end, r, half, bore):
-    """A gun that looks ahead: a steel barrel from start to neck, then a block that ends where the shot starts, with a black mouth"""
-    return [turned_on(STEEL, "z", (0, y, 0), [(start, r), (neck + 10, r)], 4),
-            block(HULL, (-half, half), (y - half, y + half), (neck, end), 14, "z"),
-            turned_on(flat(DARK), "z", (0, y, 0), [(end - 8, bore), (end + 1.5, bore)], 0)]
+def cannon(y, start, neck, end, r, half, bore, wide=None, apart=0, look=HULL, barrel=STEEL):
+    """A gun that looks ahead: a barrel from start to neck, then a block that ends where the shot starts, with a black mouth. wide: half
+    the block's width where it is not a square; apart: two barrels and mouths, so far from the middle"""
+    out = [block(look, (-(wide or half), wide or half), (y - half, y + half), (neck, end), 14, "z")]
+    for x in (-apart, apart) if apart else (0,):
+        out += [turned_on(barrel, "z", (x, y, 0), [(start, r), (neck + 10, r)], 4), mouth((x, y, end), bore)]
+    return out
+
+
+def mouth(at, bore):
+    """The black hole of a gun that looks ahead and ends at `at`"""
+    return turned_on(flat(DARK), "z", at, [(-8, bore), (1.5, bore)])
