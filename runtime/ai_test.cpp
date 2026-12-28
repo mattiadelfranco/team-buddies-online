@@ -13,7 +13,6 @@ constexpr u32 VOTE = ra(0x800C8C50u);               // sense's number, mind, poi
 constexpr u32 SENSES = ra(0x8010E65Cu), SENSE_COUNT = ra(0x8010E660u);
 constexpr u32 NO_POINT = ra(0x8010E674u);
 constexpr u32 BASES_ARE_SAFE = ra(0x8004D8DCu);
-constexpr u32 FIRST_IN_USE = 88;                    // in a team: the first place of `members` in use, s16
 
 // what a mind may have for its enemy
 u32 any_enemy(RoutineCase& test, const std::vector<u32>& units) {
@@ -135,18 +134,11 @@ void any_area_here(RoutineCase& test, u32 who, u32 of_team) {
     set(test, area::team, one, test.chance(70) ? team::number(of_team) : (u32)-1);
 }
 
-// What only missions have: a crate that goes away after some time, and a unit to bring home (ENG 8007A74C finds that among
-// the groups of animals, which come after the teams)
+// What only missions have: a crate that goes away after some time, and a unit to bring home
 void any_things_of_missions(RoutineCase& test, u32 of_team, const std::vector<u32>& units) {
-    const u32 GROUP_COUNT = ra(0x800C04B8u), GROUPS_BY_GAME = 8, FIRST_GROUP = 4, FIRST_PLACE = 0;
     if (test.chance(50)) any_special_crate(test);
-    const u32 group = TEAMS + team::SIZE * (FIRST_GROUP + team::number(of_team));
-    if (team::number(of_team) >= FIRST_GROUP || test.chance(50)) return;
-    const u32 treasured = test.pick(units);
-    test.set32(GROUP_COUNT, GROUPS_BY_GAME);
-    test.set16(group + FIRST_IN_USE, FIRST_PLACE);
-    test.set32(group + team::units.offset, treasured);
-    if (test.chance(70)) any_area_here(test, treasured, of_team);
+    const u32 treasured = test.chance(50) ? any_treasure(test, of_team, units) : 0;
+    if (treasured && test.chance(70)) any_area_here(test, treasured, of_team);
 }
 
 // ------------------------------------------------------------------ the cases

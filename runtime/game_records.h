@@ -1274,6 +1274,7 @@ inline constexpr Field<u16> turn_step{254};       // how far a player turns the 
 inline constexpr u32 GUN_AT = 258;                // where in its model the gun is fixed, a position
 inline constexpr Field<s16> engine_sound{256};    // -1 none
 inline constexpr Field<u32> species{296};         // what sort of vehicle it is, 1 to 12: vehicle::TURRET is one
+inline constexpr u32 BOMBER = 74;                 // the number of the plane that flies low and drops black crates
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 inline constexpr Field<u32> sneaks{304};          // not 0: it can make itself invisible
 inline constexpr Field<u32> toy{308};             // -> the toy that gives it
@@ -1282,6 +1283,7 @@ inline constexpr Field<u16> acceleration{318};    // and how much faster it gets
 inline constexpr Field<s16> steering{320};        // how far its front turns in a step
 inline constexpr Field<s16> braking{322};         // how much slower the brakes make it in a step
 inline constexpr Field<u16> life{330};
+inline constexpr Field<u16> gun_down{346};        // of one that flies: the angle its gun points down at
 inline constexpr Field<s16> cruising_height{348}; // of one that flies: how high above 0 the computer keeps it, more or less
 inline constexpr Field<s16> fastest_spin{368};    // of one that turns on the spot, in a step,
 inline constexpr Field<s16> spin_gained{370};     // and how much of that it gains or loses in one
@@ -1686,6 +1688,8 @@ inline constexpr Fields<s16> zone_left{24, 4, 8};   // its zones, in half-tiles,
 inline constexpr Fields<s16> zone_top{26, 4, 8};
 inline constexpr Fields<s16> zone_right{28, 4, 8};
 inline constexpr Fields<s16> zone_bottom{30, 4, 8};
+inline constexpr Field<s16> middle_x{56};         // of its first zone, a place on the ground
+inline constexpr Field<s16> middle_z{58};
 inline constexpr Fields<u16> types{60, 4};        // what it looks for. One script of the disc lists six teams, which
 inline constexpr Fields<u16> teams{68, 4};        // run on into the vehicles and the items
 inline constexpr Fields<u16> vehicles{76, 2};

@@ -47,9 +47,10 @@ void look_among_units(CPU* c, u32 buddy, u32 row, u32 list, Nearest& nearest) {
 }
 
 bool is_of_type(u32 other, u32 type) {
-    const u32 ANY_TYPE = ~0u;
     return type == ANY_TYPE || unit_type::number(unit::type(other)) == type;
 }
+
+} // namespace
 
 // Of the whole battle, friend or not
 u32 nearest_of_all(CPU* c, u32 buddy, u32 sort, u32 type) {
@@ -77,8 +78,6 @@ u32 nearest_treasured(CPU* c, u32 own_team, u32 place) {
     return nearest.unit;
 }
 
-} // namespace
-
 // A team's nearest unit is found first, and only then whether it is of the sort: when it is not, its team has none to offer.
 u32 nearest_of_teams(CPU* c, u32 buddy, u32 row, u32 list, u32 sort) {
     Nearest nearest;
@@ -89,6 +88,12 @@ u32 nearest_of_teams(CPU* c, u32 buddy, u32 row, u32 list, u32 sort) {
         if (in_team.unit && (sort == ANY_SORT || sort_of(c, in_team.unit) == sort))
             nearest.take_if_nearer(in_team.unit, in_team.distance);
     }
+    return nearest.unit;
+}
+
+u32 nearest_of_units(CPU* c, u32 buddy, u32 row, u32 list) {
+    Nearest nearest;
+    look_among_units(c, buddy, row, list, nearest);
     return nearest.unit;
 }
 
