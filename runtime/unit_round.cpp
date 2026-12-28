@@ -104,7 +104,7 @@ void tell_toy(CPU* c, u32 buddy) {
 void take_along_sound_and_camera(CPU* c, u32 buddy) {
     if (const u32 sound = unit::long_sound(buddy)) call_game(c, ROUTINE_MOVE_SOUND, sound, buddy + unit::POSITION);
     const u32 its_view = unit::view(buddy);
-    if (its_view && camera::mode(view::camera(its_view)) != camera::STAYS_AS_IT_IS) call_game(c, ROUTINE_SET_CAMERA, its_view);
+    if (its_view && camera::mode(view::camera(its_view)) != camera::LOOKS_AT_FACE) call_game(c, ROUTINE_SET_CAMERA, its_view);
 }
 
 void die_a_step(CPU* c, u32 buddy) {

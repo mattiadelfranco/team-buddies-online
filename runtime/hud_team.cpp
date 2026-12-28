@@ -27,7 +27,7 @@ bool shows_enemies_instead() {
 bool has_box(u32 a_view, u32 its_camera) {
     if (!a_view || mem_read32(BOXES_OFF) || shows_enemies_instead()) return false;
     const u32 mode = camera::mode(its_camera), followed = view::unit(a_view);
-    if (mode == camera::LOOKS_AT_PLACE || mode == camera::STAYS_AS_IT_IS || !followed) return false;
+    if (mode == camera::LOOKS_AT_PLACE || mode == camera::LOOKS_AT_FACE || !followed) return false;
     return unit_type::number(unit::type(followed)) != unit_type::BUDDY_GHOST;
 }
 

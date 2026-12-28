@@ -585,4 +585,50 @@ const RoutineTests tests(OURS_TEAMS, {
     {"team_in_the_lead", ra(0x800A6C58u), ANSWERS, no_argument},
 });
 
+// ---------------------------------------------------------------- the battle family (battle_steps.cpp)
+
+void order_to_draw(RoutineCase& test) {
+    const u32 row = ra(0x800489B4u), count = 1 + test.random(8);   // the units' phrases, and one byte more
+    for (u32 word = 0; word < 8; word += 4) test.set32(row + word, test.random(8) | test.random(8) << 8 | test.random(8) << 16 | test.random(8) << 24);
+    test.argument(0, row);
+    test.argument(1, count);
+}
+
+void someone_may_speak(RoutineCase& test) {
+    const Lists lists = fill_all(test, team_at(0));
+    if (test.chance(10)) test.set32(ra(0x801197F8u), 1);
+    test.set16(ra(0x8004A65Cu), test.random(0x10000));   // the second it is, and that of the last word
+    test.set16(ra(0x8004A668u), test.chance(80) ? 0 : test.random(0x10000));
+    test.set16(ra(0x8004A660u), test.random(7));
+    const bool known = !lists.members.empty() && test.chance(70);
+    test.set16(ra(0x8004A63Cu), known ? unit_type::number(unit::type(test.pick(lists.members))) : test.random(60));
+}
+
+// What a step does each second falls on this one more often than not
+void a_step(RoutineCase& test) {
+    const u32 clock = ra(0x800C048Cu);
+    test.set32(clock, mem_read32(clock) / 25 * 25 + (test.chance(60) ? 24 : test.random(25)));
+    if (test.chance(10)) test.set32(ra(0x800C0460u), 1);
+    if (test.chance(10)) set(test, setup::tutorial, MATCH_SETUP, 1);
+    if (test.chance(60)) set(test, setup::battle_type, MATCH_SETUP, test.random(5));
+    for (u32 i = 0; i < teams_in_battle(); i++)
+        if (test.chance(30)) set(test, team::alive, team_at(i), 0);
+}
+
+void last_meeting(RoutineCase& test) {
+    const u32 hero = team::units(team_at(0), 0);
+    const std::vector<u32> buddies = buddies_in_battle();
+    if (!hero || buddies.size() < 2) return test.skip();
+    u32 met = test.pick(buddies);
+    while (met == hero) met = test.pick(buddies);        // the one a mission is about is never of player 1's team
+    test.argument(0, met);
+}
+
+const RoutineTests battle_tests(OURS_BATTLE, {
+    {"battle_shuffle", ra(0x8004054Cu), NO_ANSWER, order_to_draw},
+    {"battle_chatter", ra(0x800406ACu), NO_ANSWER, someone_may_speak},
+    {"battle_step", ra(0x800A6A8Cu), NO_ANSWER, a_step},
+    {"battle_last_meeting", ra(0x800722A4u), NO_ANSWER, last_meeting},
+});
+
 }  // namespace

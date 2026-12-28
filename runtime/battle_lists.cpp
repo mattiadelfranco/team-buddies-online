@@ -146,6 +146,7 @@ u32 crates_dropped_most() { return crates_most() - PLACES_KEPT_FOR_PADS; }
 // The next ones answer as the game lays out a battle. All of it is after the menus, where g_battle_more is set.
 u32 vehicle_places() { return places_for_battle(LIVE_VEHICLES); }   // GAME 800F22FC, 800F2324
 u32 vehicles_most() { return game_list::places(LIVE_VEHICLES.list); }
+u32 vehicle_size() { return mem_read32(ra(0x8011A38Cu)); }          // GAME 800F2324 works it out for each battle
 
 u32 gun_places() { return places_for_battle(GUNS); }           // GAME 80102FD4, 80102FFC
 u32 guns_most() { return game_list::places(GUNS.list); }

@@ -44,7 +44,6 @@ const u32 ROUTINE_ADD_FIRST_UNIT = ra(0x80070970u);
 const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
 const u32 ROUTINE_FIND_TOY = ra(0x80074584u);        // (toy::kind, which of that kind) -> the toy (toy), 0 none
 const u32 PAD_COUNT = ra(0x8011669Cu);
-const u32 PLAYING_TEAMS = ra(0x800BE814u);           // the teams that have units from the start, and points
 const u32 LIST_OF_CRATES = ra(0x8011603Cu);          // namespace game_list
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 STATE_TABLES = ra(0x80119968u);            // for each type of mind, -> its states
@@ -52,7 +51,6 @@ const u32 GHOSTS_OF_BATTLE = ra(0x8004AA6Cu);        // how many ghosts a team h
 const u32 ORDERS_OF_FOUR = ra(0x800B580Cu), ORDERS_OF_TWO = ra(0x800B586Cu);   // which team gets which pad: four bytes for each order
 const u32 TOYS_OF_PILES = ra(0x8011A328u);           // -> the toy (toy) each pile gives, by the pile's number
 
-constexpr u32 FREE_ITS_PLACE = 3;                    // own_routine::END's argument: end it and free its place
 constexpr u32 BY_THE_CONSOLE = 0xFFFF;               // it counts teams and units in 16 bits
 
 // the piles that give a weapon and Buddies
@@ -67,16 +65,6 @@ u32 map_number() { return setup::map(MATCH_SETUP); }
 
 void add_enemy(CPU* c, u32 a_team, u32 other) { call_game(c, ROUTINE_ADD_ENEMY, a_team, other); }
 void set_number(u32 a_team, u32 number) { mem_write32(team::number.at(a_team), number); }
-
-void join(CPU* c, u32 a_team, u32 one) {
-    call_game(c, ROUTINE_ADD_MEMBER, a_team, one);
-    call_game(c, ROUTINE_SET_TEAM, one, a_team);
-}
-
-void show_colour_of(u32 one, u32 a_team) {
-    unit::colour.set(one, (u16)team::colour(a_team));
-    unit::own_colour.set(one, (u16)team::colour(a_team));
-}
 
 void give_weapon(CPU* c, u32 one, u32 number) {
     if (unit::in_hand(one)) call_own(c, unit::in_hand(one), own_routine::END, FREE_ITS_PLACE);
@@ -145,7 +133,7 @@ void place_unit(CPU* c, u32 row) {
     const u32 one = call_game(c, ROUTINE_NEW_PLACED_UNIT, type);
     go_round(one, call_game(c, ROUTINE_ROUTE_OF_NUMBER, placed_unit::route(row)));
     call_game(c, ROUTINE_SET_PAD, group, 0);
-    join(c, group, one);
+    join_team(c, group, one);
     put_at_its_place(c, one, row);
     call_own(c, one, own_routine::NEW_PICTURE);
     call_game(c, ROUTINE_EQUIP, one);
@@ -261,7 +249,7 @@ void show_in_view(CPU* c, u32 one, u32 its_view) {
 void look_at_who_greets(CPU* c, u32 one) {
     const u32 type = unit::type(one);
     if (!(unit_type::flags_68(type) & unit_type::GREETS) || !setup::has(MATCH_SETUP, battle_trait::IS_MISSION)) return;
-    call_game(c, ROUTINE_SET_CAMERA_MODE, view::camera(unit::view(one)), camera::STAYS_AS_IT_IS);
+    call_game(c, ROUTINE_SET_CAMERA_MODE, view::camera(unit::view(one)), camera::LOOKS_AT_FACE);
     follow_in_view(c, unit::view(one), one);
     call_game(c, ROUTINE_FIND_TOY, toy::BUDDY, unit_type::number(type));   // what it finds is not used
 }
@@ -325,6 +313,16 @@ Kinds kinds_of_members(u32 a_team) {
 bool goes_unarmed(u32 type) { return type == 5 || type == 39; }
 
 }  // namespace
+
+void join_team(CPU* c, u32 a_team, u32 one) {
+    call_game(c, ROUTINE_ADD_MEMBER, a_team, one);
+    call_game(c, ROUTINE_SET_TEAM, one, a_team);
+}
+
+void show_colour_of(u32 one, u32 a_team) {
+    unit::colour.set(one, (u16)team::colour(a_team));
+    unit::own_colour.set(one, (u16)team::colour(a_team));
+}
 
 // ---------------------------------------------------------------- the routines
 
@@ -404,7 +402,7 @@ bool team_begin_battle(CPU* c) {
 bool team_add_first_unit(CPU* c) {
     const u32 row = c->r[4], number = c->r[5] & BY_THE_CONSOLE, which = c->r[6] & BY_THE_CONSOLE, a_team = team_at(number);
     const u32 one = call_game(c, ROUTINE_NEW_BUDDY, type_of_first(row, number));
-    join(c, a_team, one);
+    join_team(c, a_team, one);
     show_colour_of(one, a_team);
     step_aside(one, which, first_unit::vehicle(row) != first_unit::NONE);
     if (which == 0 && number < setup::views(MATCH_SETUP)) {
@@ -436,7 +434,7 @@ bool team_fill(CPU* c) {
             one = call_game(c, ROUTINE_NEW_BUDDY, (u16)toy::number(toy_of_pile(usual ? BUDDY : OTHER_BUDDY)));
             (usual ? kinds.usual : kinds.other)++;
         }
-        join(c, a_team, one);
+        join_team(c, a_team, one);
         show_colour_of(one, a_team);
         const bool steered = to_steer && !team::steered(a_team);
         set_control(c, one, steered ? unit::BY_PLAYER : unit::BY_COMPUTER);

@@ -2,7 +2,9 @@
 // (runtime/ai.h). Included in k_entry_hooks (region_pal.inc). The questions of the senses have no hook: only the
 // votes ask them. Nor have the routines that only a mind's own code calls: 800CD1CC, 800CD1F0, 800CD4A0, 800CD4B4,
 // 800CD50C, 800CD578, 800CD59C, 800CD5DC, 800CD878. The same for the goals: 800D0818, 800D0878, 800D09EC, 800D0E6C and
-// 800D1938; and 800CED7C and 800CEDE4, which end the list of goals with the program, do nothing.
+// 800D1938, and for those with a vehicle 800DB580, 800DB5B8, 800DBC14, 800DBE48, 800DBEF0, 800DBFB0, 800DC1E4, 800DC254,
+// 800DC2F0, 800DC55C, 800DC674, 800DCF5C, 800DCFB4, 800DD084, 800DD50C, 800DDABC, 800DDCC8, 800DE0EC, 800DE7A8 and 800DEB98;
+// and 800CED7C and 800CEDE4, which end the list of goals with the program, do nothing.
     // the votes (runtime/ai_senses.cpp)
     {"GAME", 0x800C8C50u, "if (ours(OURS_AI) && ai_sense_vote(c)) return;"},
     {"GAME", 0x800C9950u, "if (ours(OURS_AI) && ai_sense_most(c)) return;"},

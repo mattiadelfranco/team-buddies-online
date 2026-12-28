@@ -453,6 +453,7 @@ static Hook k_entry_hooks[] = {
 #include "weapons.inc"
 #include "vehicles_ours.inc"
 #include "physics.inc"
+#include "view.inc"
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
     // over things (hd_over.cpp)
@@ -482,7 +483,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800A7FBCu, "map_size_level(c);"},
     {"ENG", 0x8006C32Cu, "map_size_reset();"},
     {"ENG", 0x8006E238u, "map_ray_reset();"},
-    {"ENG", 0x8008E7E8u, "if (MAP_BIG) { c->r[2] = map_vis_point(c->r[4]); return; }"},
+    {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): an order's sides, is its pile complete, where to
     // put a crate
     {"GAME", 0x800E4C50u, "if (big_pad_shape(c)) return;"},
@@ -563,6 +564,7 @@ static Hook k_entry_hooks[] = {
 #include "crates.inc"
 #include "units.inc"
 #include "teams.inc"
+#include "battle_steps.inc"
 #include "mode_rules.inc"
 #include "sound_steps.inc"
 };
