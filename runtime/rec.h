@@ -84,12 +84,25 @@ REC_API bool unit_pools_full(u32 type);   // ENG 8006D3C8: no place for one more
 // is compiled with this header alone.
 // On: TB_OURS="crates,shots" or "all" (test harness). tools/same_run.py GAME GAME DISC --env-b TB_OURS=crates is the
 // proof that a family leaves the memory the game's own leaves.
+// tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
+// how to draw their cases in its *_test.cpp (routine_test.h).
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
+// units: how a unit on foot moves (units.cpp, recomp/units.inc)
+REC_API bool unit_carries(CPU* c);
+REC_API bool unit_top_speed(CPU* c);
+REC_API bool unit_footing_on_ground(CPU* c);
+REC_API bool unit_footing_in_air(CPU* c);
+REC_API bool unit_no_push(CPU* c);
+REC_API bool unit_jump(CPU* c);
+REC_API bool unit_swing_kept(CPU* c);
+REC_API bool unit_type_push(CPU* c);
+REC_API bool unit_steer(CPU* c);
+REC_API bool unit_sidestep(CPU* c);
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 
