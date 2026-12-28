@@ -14,6 +14,8 @@
 // a dialog (flow_party); whoever leaves restarts offline, and HOME says why.
 // Emulated time does not move while the port calls the game's functions.
 #include "psx.h"
+#include "battle_setup.h"
+#include "battle_setup_test.h"
 #include "region.h"
 #include "hd_front.h"
 #include "platform_common.h"
@@ -787,6 +789,32 @@ void quick_resolve() {
 // the strength stars of teams 5 and 6, which the screen has no slot for
 void more_stars(u32 stars) { for (int i = 0; i < 2; i++) g_more_stars[i] = (u8)team_star(stars, TS_TEAMS + i); }
 
+// The number of the mission script with the rules of a map's battle of a type, 0 when it has none
+u32 mission_of(int map, int type) {
+    const u32 maps = r32(MAP_FILE), entry = maps + 4 + 4 * extra_rec((u32)map);
+    for (u32 i = 0; i < r16(entry); i++) {
+        const u32 record = maps + 4 * (r16(entry + 2) + i);
+        if (r8(record + 1) == tbmap::BATTLE_TYPES[type].record) return r16(record + 2);
+    }
+    return 0;
+}
+
+// The battle asked for, with the teams as TEAM SELECT has them
+BattleRequest quick_request() {
+    BattleRequest battle;
+    battle.map = extra_file((u32)q.map);
+    battle.row = (u32)q.map;
+    battle.type = (u32)q.type;
+    battle.mission = mission_of(q.map, q.type);
+    battle.length = (u32)std::clamp(g_quick.limit, 0, 4);
+    battle.toys = map_toys((u32)q.map, (u32)std::clamp(g_quick.toys, 0, TOYS_SET));
+    for (int i = 0; i < g_quick.players + q.cpus; i++) {
+        const u32 slot = TS_SLOTS + 24 * i;
+        battle.teams.push_back({i < g_quick.players ? BattleTeam::PLAYER : BattleTeam::COMPUTER, r16(slot + 12), r16(slot + 18)});
+    }
+    return battle;
+}
+
 bool quick_pre(CPU* c) {
     if (q.done && six_mixed_teams() && !netplay_active()) {   // back in the menus after it: the game's own four again
         const bool menus = r32(HOME_FN) == HOME_SIG0 && r32(HOME_FN + 4) == HOME_SIG1 && r32(MNU_RUN) == 1;
@@ -849,6 +877,7 @@ bool quick_pre(CPU* c) {
         w8(BS_HELP + extra_file((u32)q.map), 0);   // no help screen in the way (it waits for its own button)
         if ((s16)r16(BS_COUNTDOWN) >= 0) { // started: from here the player's own buttons
             q.done = true;
+            if (battle_setup_is_checked()) battle_setup_asked(quick_request());
             plog("quick battle: started\n");
             platform_restart_shown(); // it left HOME before a frame of it was seen: the unseen way here ends with it
             return false;

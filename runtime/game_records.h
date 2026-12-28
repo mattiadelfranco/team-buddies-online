@@ -307,7 +307,7 @@ inline constexpr Field<u16> grip{672};            // how that ground takes it: h
 inline constexpr Field<u16> push_share{674};      // and how much is left of its push, of its brakes
 inline constexpr Field<u16> brake_share{676};     // and of its top speed, of 4096
 inline constexpr Field<u16> top_share{678};
-inline constexpr Field<u16> half_680{680};
+inline constexpr Field<u16> pain_steps{680};      // for how many steps it has shown no pain, though it has little life left
 inline constexpr Field<u16> hurt_shown{682};      // for how many steps it still counts as just hurt
 inline constexpr Field<u16> ice_steps{684};       // in ice: steps since it last gave off cold
 inline constexpr Field<u16> not_hit_steps{686};    // the computer's: how long it has been after someone without hitting them
@@ -616,7 +616,8 @@ inline constexpr Field<u16> struggle_presses{94}; // and one of this type is fre
 inline constexpr Field<u16> half_96{96};
 inline constexpr Field<u16> placed{98};             // how many units of it the level has placed,
 inline constexpr u32 PLACED_AT = 100, MOST_PLACED = 8;  // and where: a position each
-inline constexpr Field<u16> half_164{164};
+inline constexpr Field<u8> route{164};             // the number of the round its units go, 0 none; the byte after it is only cleared
+inline constexpr Field<u16> route_and_next{164};
 inline constexpr Fields<u16> groups{166, 4};       // the numbers of the groups that have units of it,
 inline constexpr Field<u16> group_count{174};      // and how many groups that are
 inline constexpr Field<s16> half_176{176};         // the toys with this number have the icon of the toy that gives this unit, -1 none
@@ -1601,21 +1602,89 @@ inline constexpr Field<u32> figure{4};            // -> its animated figure, 0 f
 }
 
 // ------------------------------------------------------------------ an effect that is seen: smoke, a trail, sparks
+// Fields that all kinds have come first; from `age` on each kind keeps its own.
 namespace seen_effect {
-inline constexpr Field<u16> y{2};                 // where it is, up is negative
+inline constexpr u32 SIZE = 56;
+inline constexpr Fields<s16> place{0, 3};         // the middle of its picture
+inline constexpr Field<u16> x{0};
+inline constexpr Field<u16> y{2};                 // up is negative
+inline constexpr Field<u16> z{4};
 inline constexpr Field<u16> size{8};
 inline constexpr Field<u32> colour{12};           // blue, green and red, a byte each, from the third
-inline constexpr Field<s16> half_16{16};          // a glow around a hurt unit begins with one by chance
-inline constexpr Fields<s16> halves_32{32, 3};    // these four are cleared for the flash of a ray that struck nothing
-inline constexpr Field<s16> half_46{46};
-inline constexpr Field<s16> half_34{34};
-inline constexpr Field<u16> half_48{48};          // the sparks of a fuse set it
-inline constexpr Field<u8> look_flags{18};
-inline constexpr u8 UNKNOWN_02 = 0x02;            // the boss's sparks do without it
-inline constexpr Field<u8> byte_19{19};
+inline constexpr Field<s16> turn{16};             // the angle its picture is turned by
+inline constexpr Field<u8> primitive{18};         // how the picture is drawn, as the console's drawing commands say it
+inline constexpr u8 PICTURE = 0x2C, SEE_THROUGH = 0x02;
+inline constexpr Field<u8> blend{19};             // how one that is SEE_THROUGH mixes with what is behind it:
+inline constexpr u8 HALF_OF_EACH = 0, ADDED = 1, TAKEN_AWAY = 2;
+inline constexpr Fields<s16> drawn_aside{20, 2};  // it is drawn this far from its place, to the side and downwards
+inline constexpr Field<s16> number{24};           // its place in the list of effects
 inline constexpr Field<u8> look{26};              // which picture
-inline constexpr Field<s16> half_38{38};          // by chance in most sparks, as it seems how fast they turn
+inline constexpr Field<u8> flags{27};
+inline constexpr u8 UNKNOWN_01 = 1;               // all begin with it; no rule looks at it
+inline constexpr u8 GOES_ON = 2;                  // it goes on while the battle stands still
 inline constexpr Field<u32> routines{28};         // -> the table of the game's routines for its kind
+inline constexpr Fields<s16> speed{32, 3};        // of a cloud, a spark, a feather
+inline constexpr Field<s16> turn_speed{38};       // of a spark, an eighth of its turn in a step
+inline constexpr Field<s16> gravity{46};          // of a cloud: what each step adds to its speed downwards
+}
+// A puff or a flash: it stays where it is, and grows and fades as a row of the game's says (puff_course, flash_course)
+namespace puff_effect {
+inline constexpr Field<u16> age{32};              // in steps
+inline constexpr Field<u32> course{36};           // -> the row
+}
+namespace puff_course {
+inline constexpr Field<u16> size{0};              // it begins with
+inline constexpr Field<u32> colour{4};
+inline constexpr Field<u16> rise{8};              // in a step
+inline constexpr Field<s32> last_size{12}, size_step{16}; // it grows until the one by the other in a step; below 0 it shrinks
+inline constexpr Field<u32> colour_loss{20};      // in a step; with no more colour than that it is over
+}
+namespace flash_course {
+inline constexpr Field<u32> brightens{0};         // so many steps,
+inline constexpr Field<u32> lasts{4};             // and so many in all
+inline constexpr Field<u32> gain{8}, loss{12};    // of colour, in a step
+}
+namespace cloud_effect {
+inline constexpr Field<u32> colour_loss{40};      // in a step, once it fades
+inline constexpr Field<u16> age{44};
+inline constexpr Field<u16> lifetime{48};         // it is over when it is older than this,
+inline constexpr Field<u16> fades_from{50};       // and fades when older than this
+inline constexpr Field<u32> kind{52};             // how it moves (CloudKind, effects.h)
+}
+namespace feather_effect {
+inline constexpr Field<u32> swing{40};            // how far it is in its swinging to and fro
+inline constexpr Field<s32> ground{44};           // the ground's height where it began
+}
+namespace spark_effect {
+inline constexpr Field<u32> landed{40};
+inline constexpr Field<s32> ground{44};           // the ground's height under it, as far as it looked
+}
+
+// ------------------------------------------------------------------ a small effect: what lies on the ground, bursts, bolts
+namespace small_effect {
+inline constexpr u32 SIZE = 32;
+inline constexpr Fields<s16> place{0, 3};
+inline constexpr Field<u16> y{2};
+inline constexpr Field<u16> chance{6};            // drawn by chance: what makes each of them look another way
+inline constexpr Field<u32> follows{8};           // of a bolt: -> the place it begins at, 0 its own
+inline constexpr Field<u32> colour{8};            // of a flying piece
+inline constexpr Field<u16> age{12};              // in steps; one kind counts them down
+inline constexpr Field<u16> look{14};             // those of each kind are in effects.h
+inline constexpr Field<u16> size{16};
+inline constexpr Field<s16> number{18};           // its place in the list of small effects
+inline constexpr Fields<s16> speed{20, 3};        // of a flying piece
+inline constexpr Fields<s16> end{20, 3};          // of a bolt: where it goes to
+inline constexpr Field<s16> bounces{26};          // of a flying piece: how many it still makes
+inline constexpr Field<u32> routines{28};
+}
+
+// ------------------------------------------------------------------ a line of the level that steam rises from
+namespace steam_source {
+inline constexpr u32 SIZE = 32;
+inline constexpr Fields<s16> one_end{0, 3}, other_end{8, 3};
+inline constexpr Fields<s16> drift{16, 2};        // how fast its puffs go east and south at most
+inline constexpr Field<u32> sound{24};            // the one that plays there, 0 none
+inline constexpr Field<s16> number{28};           // its place in the list of sources
 }
 
 // The mark over what a player's order is about
@@ -1660,6 +1729,7 @@ inline constexpr u32 SLOWS_TO_TURN = 8;           // one that seeks: it gains sp
 inline constexpr u32 GLIDES_ALONE = 16;           // one that seeks: with nothing to go for it slows down and comes down
 inline constexpr u32 MAKES_CRATER = 32;
 inline constexpr u32 FRIGHTENS = 0x80;            // whom it hits lets go of everything and runs away
+inline constexpr u32 LEAVES_SMOKE = 0x200;        // it leaves two puffs behind in each step
 inline constexpr Field<u16> seek_distance{36};    // how far away it finds what it seeks; the computer also takes it for how far the shot is good for
 inline constexpr Field<u16> seek_cone{38};        // how far to each side of its heading it finds it, as an angle
 inline constexpr Field<u16> choose_every{40};     // steps between two choices of what it seeks
@@ -1812,6 +1882,16 @@ inline constexpr Field<u16> x{4};
 inline constexpr Field<u16> z{6};
 }
 
+// A unit the level placed that has died and is to come back: a place in the list of returns (unit_list.cpp)
+namespace unit_return {
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<s16> place{0};              // in that list
+inline constexpr Field<u16> type{2};               // unit_type::number
+inline constexpr Field<s16> when{4};               // the battle's clock at which it comes
+inline constexpr Field<u16> team{6};               // the number of its team
+inline constexpr u32 POSITION = 8;                 // where the position begins that it comes back to
+}
+
 // The units each team begins with: how many rows, how many slots, then the rows (one for each number of teams, a run of
 // slots), the slots (one for each team, a run of units) and the units.
 namespace first_units {
@@ -1864,7 +1944,8 @@ inline constexpr Field<u16> teams{4};              // so many teams were asked f
 inline constexpr Field<u16> map{6};                // the number of the battle's map
 inline constexpr Field<u32> screens{8};             // how the screen is shared out; ONE_VIEW: it is not
 inline constexpr u32 ONE_VIEW = 0;
-inline constexpr Field<u32> word_12{12};           // NONE: the units of a player alone begin as the level says
+inline constexpr Field<u32> word_12{12};           // NONE: the units of a player alone begin as the level says; else FIRST_TOYS
+inline constexpr u32 FIRST_TOYS = 41;              // and which choice of toys the crates make
 inline constexpr u32 NONE = ~0u;
 inline constexpr Field<u16> mission{16};           // the number of its mission script
 inline constexpr Field<s16> battle_type{18};
@@ -1886,8 +1967,14 @@ inline constexpr Field<u16> map_of_result{88};     // the results are about this
 inline constexpr Field<u16> end_text{90};         // of the way it ended,
 inline constexpr Field<u16> prize_text{92};       // of what winning opened, and of what a bonus goal opened
 inline constexpr Field<u16> bonus_prize_text{94};
-inline constexpr Field<u16> chosen_map{102};       // the row of BATTLE SELECT's maps the players chose, a custom level's too
+inline constexpr Field<u16> chosen_type{100};      // what the players chose, each as the row of its list on BATTLE SELECT: the type,
+inline constexpr Field<u16> chosen_map{102};       // the map, a custom level's too,
+inline constexpr Field<u16> chosen_toys{104};      // what the crates make,
+inline constexpr Field<u16> chosen_length{106};    // and how long it goes on
 inline constexpr Field<u32> versus{108};          // not 0: teams that players set up; 0: a mission of the story
+inline constexpr Fields<u8> played_by{112, 4};     // whose each of the first four teams is: 0 no one's, 1 the computer's, 2 a player's
+inline constexpr Fields<u8> pads{120, 4};          // the place of each player's pad, NO_PAD: there is none
+inline constexpr u8 NO_PAD = 40;
 }
 
 // ------------------------------------------------------------------ the end of a battle
