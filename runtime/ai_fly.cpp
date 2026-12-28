@@ -10,17 +10,17 @@ namespace routine {
 constexpr u32 ANGLE_OF = ra(0x80022E5Cu);           // x, z: the angle of that direction
 }
 
-constexpr u32 TURN_SHIFT = 5;                       // vehicle::turns is in 32nds
+constexpr u32 TURN_SHIFT = 5;                       // flying::rolls_by is in 32nds
 constexpr u32 ONE_SHIFT = 12;                       // a direction is 4096 long
 
 void lean(u32 buddy, bool to_the_right) { unit::pad_x.set(buddy, to_the_right ? FULL : -FULL); }
 
 // How much its heading changes in a step
-s32 turning_now(u32 its_vehicle) { return vehicle::turns(its_vehicle) >> TURN_SHIFT; }
+s32 turning_now(u32 its_vehicle) { return flying::rolls_by(its_vehicle) >> TURN_SHIFT; }
 
 // Up is negative: seven eighths of the height it is to keep
 bool is_too_low(u32 its_vehicle) {
-    const s32 height = vehicle_type::cruising_height(vehicle::type(its_vehicle));
+    const s32 height = vehicle_type::highest(vehicle::type(its_vehicle));
     return (height >> 3) - height < thing::y(its_vehicle);
 }
 
@@ -45,7 +45,7 @@ void take_off(u32 buddy, u32 its_vehicle) {
 // Whether a place is in the circle it would fly if it turned to that side from now on. The game's fault: it takes the way to
 // the middle of the circle in plain 16 bits on a big map too.
 bool is_in_its_circle(u32 its_vehicle, bool to_the_right, u32 place) {
-    const Flat ahead = direction_at(vehicle::heading(its_vehicle));
+    const Flat ahead = direction_at(vehicle::facing(its_vehicle));
     const Flat aside = {ahead.z, (s16)-ahead.x};
     const s32 radius = vehicle::turning_radius(its_vehicle);
     const s32 to_middle = to_the_right ? radius : -radius;
@@ -59,7 +59,7 @@ bool is_in_its_circle(u32 its_vehicle, bool to_the_right, u32 place) {
 void turn_plane(u32 buddy, u32 its_vehicle, Shares way) {
     const s32 FAR_OFF = 4000, ALMOST = 4080;        // of WHOLE
     const s32 LEAN_LEFT_OVER = 32;
-    const s32 roll = vehicle::roll(its_vehicle);
+    const s32 roll = vehicle::lean_aside(its_vehicle);
     const s32 turning = turning_now(its_vehicle);
     const bool to_the_right = way.aside > 0;
     if (way.ahead < FAR_OFF) {
@@ -106,7 +106,7 @@ bool turn_to_angle(u32 buddy, u32 its_vehicle, s32 angle, s32 pitch) {
     const u32 ANGLES = 4096, HALF_TURN = ANGLES / 2, A_LITTLE = 128;
     const s32 LEVEL_ENOUGH = 100;
     const s32 wanted = (s16)(angle - HALF_TURN);
-    const s32 now = (s16)(vehicle::heading(its_vehicle) - HALF_TURN);
+    const s32 now = (s16)(vehicle::facing(its_vehicle) - HALF_TURN);
     const s32 off = (s16)(wanted - now);
     const s32 goes_on_turning = 3 * turning_now(its_vehicle);
     if (off > 0) {
@@ -115,7 +115,7 @@ bool turn_to_angle(u32 buddy, u32 its_vehicle, s32 angle, s32 pitch) {
         if (off < goes_on_turning) lean(buddy, false);
     }
     if (pitch) {
-        const s32 nose = -(vehicle::pitch(its_vehicle) + pitch);
+        const s32 nose = -(vehicle::lean_forwards(its_vehicle) + pitch);
         if (nose > LEVEL_ENOUGH) push_back(buddy);
         if (nose < -LEVEL_ENOUGH) unit::pad_z.set(buddy, FULL);
     }

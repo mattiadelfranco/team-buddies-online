@@ -266,6 +266,7 @@ inline constexpr u16 FIRE_BUTTON = 0x0002, USE_BUTTON = 0x0004;   // either pick
 inline constexpr u16 KEEP_FACING = 0x0008;        // R1: it goes on looking where it looks while it walks elsewhere
 inline constexpr u16 NEXT_BUDDY = 0x0080;         // its player wants to play the next one of its team (view::wants_next)
 inline constexpr u16 WALK_SLOWLY = 0x0400;        // L1: at half its speed
+inline constexpr u16 DRIVE_BUTTON = 0x0200;       // drives its vehicle ahead
 inline constexpr u16 LOOK_ABOUT = 0x0100;         // as long as it is held
 inline constexpr u16 NEXT_VIEW = 0x0010;          // its camera goes to the next place round it
 inline constexpr u16 GET_IN_BUTTON = 0x0800;      // held together with FIRE it drops its weapon
@@ -647,7 +648,14 @@ inline constexpr Field<s16> height_turned{154};   // and then stands so much hig
 inline constexpr Field<u32> base{188};            // -> the base it is part of, 0 none
 inline constexpr Fields<s16> lean{214, 2};         // how a blow has pushed it over, along x and z
 inline constexpr Field<u32> type{224};            // -> its type (scenery_type)
+inline constexpr u32 BOSS_IS_AFTER_IT = 0x4000;   // a word is said when it is lost, in the mission with vehicle::BOSS
+inline constexpr Field<u32> link{0};
+inline constexpr u32 GONE = ~0u;                  // in link: it is no more
 inline constexpr u32 SIZE = 244;
+inline constexpr Field<u32> state{80};            // as a unit's body_flags
+inline constexpr u32 SQUASHED = 0x20000;
+inline constexpr Field<s16> stretched{212};       // how much higher than at rest it is drawn, of 4096, and as much less wide and deep
+inline constexpr Field<s16> half_218{218};        // cleared when the boss treads on it, nothing is known to read it
 inline constexpr Field<s16> shown_colour{70};     // the colour of a team, on what shows one
 inline constexpr Field<s16> own_colour{72};
 }
@@ -977,11 +985,13 @@ inline constexpr u32 MOST_SEATS = 9;              // how long the record is: veh
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its species
 inline constexpr u32 POSITION = 8, ANGLES = 16;   // where its position begins, and the three angles it is turned by
 inline constexpr u32 LAST_PLACE = 44, VELOCITY = 52;   // and where it was a step ago, and how far it goes in a step
+inline constexpr Field<s16> tilt{60};             // of a turret: how far down it looks; thing::heading is where to
 inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matrix, 4096 = 1
 inline constexpr Field<u16> pace{68};             // how fast it goes, as a unit's
 inline constexpr Field<u16> own_colour{70}, colour{72};   // as a unit's
 inline constexpr Field<s16> list_place{74};       // its place in the list of vehicles
 inline constexpr Field<u32> model{100};           // -> what is drawn for it (drawn_thing)
+inline constexpr Field<u32> body_flags{80};       // as a unit's
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<s16> life{176};            // how much it has when unhurt
 inline constexpr Field<u16> ammo{184};            // 100 in a new one; its weapons do not use it up
@@ -1003,10 +1013,13 @@ inline constexpr u32 FLINGS_CRATES = 73;          // the number of the one that 
 inline constexpr Field<u32> species{356};         // how it moves; TWO_WHEELS: its driver sits on it in full view
 inline constexpr u32 TRACKS = 1, FOUR_WHEELS = 2, TWO_WHEELS = 3, WALKER = 4, HOVERCRAFT = 5, PLANE = 6, SAUCER = 7, TURRET = 8;
 inline constexpr u32 HELICOPTER = 9, HELICOPTER_TOO = 10, BOSS = 11;   // of the tenth sort there is none
-inline constexpr Field<u32> off_map{360};         // not 0: beyond the edge of the map, 1 to 4 for the side; its riders do nothing then
+inline constexpr Field<u32> off_map{360};         // not 0: beyond the edge of the map, on this side; its riders do nothing then
+inline constexpr u32 BEYOND_LEAST_X = 1, BEYOND_MOST_X = 2, BEYOND_LEAST_Z = 3, BEYOND_MOST_Z = 4;
 inline constexpr Field<s16> engine_effort{364};   // how hard its engine works, of 4096
-inline constexpr Field<u16> turning_radius{366};  // of the circle it drives or flies when it turns as hard as it can
-inline constexpr Field<u16> half_370{370}, half_372{372};   // of one that flies: how it leans
+inline constexpr Field<u16> turning_radius{366};  // of the circle it drives or flies when it turns as hard as it can, at this speed
+inline constexpr Field<s16> wheels_out{368};      // of one that flies: how far its wheels are out, of 4096,
+inline constexpr Field<u16> propeller_turned{370};   // where its propeller is on its round,
+inline constexpr Field<s16> propeller_speed{372}; // and how far that turns in a step
 inline constexpr Field<u32> engine_sound{376};    // the sound its engine makes, 0 none;
 inline constexpr Field<u16> engine_pitch{384};    // and the pitch that sound began with
 inline constexpr Field<u32> turning_sound{380};   // the sound its gun makes as it turns, 0 none
@@ -1016,6 +1029,9 @@ inline constexpr Field<u32> last_on_slope{412};   // when a wheel of it last sto
 inline constexpr Field<u16> flags{422};           // TIMED: it does not last
 inline constexpr u16 SHOOTS = 0x01;               // its gunner holds the button
 inline constexpr u16 TIMED = 0x02, WRECKED = 0x04;
+inline constexpr u16 RISES = 0x10;                // of a helicopter: it leaves the ground by itself
+inline constexpr u16 STALLS = 0x20;               // of an aeroplane: it is too slow to fly
+inline constexpr u16 STANDS = 0x40;               // a wheel of it at least is on the ground
 inline constexpr Field<u32> type{424};            // -> its type (vehicle_type)
 inline constexpr Field<u32> ramming{428};         // whether it runs into things on purpose: RAMS, RAMS_HARD, 0 no
 inline constexpr u32 RAMS = 1, RAMS_HARD = 2;
@@ -1038,17 +1054,46 @@ inline constexpr u32 NOT_CENTRED = 0x7FFFFFFF;
 inline constexpr Field<u16> recoil_steps{544};    // how long its gun still shakes from its last shot,
 inline constexpr Fields<s16> recoil{546, 3};      // how far that moves who sits at it,
 inline constexpr Field<u16> recoil_size{554};     // as a length
-inline constexpr Field<u16> half_556{556};
+inline constexpr Field<u16> kick{556};            // how hard its own shot pushes it back
 inline constexpr Field<u32> grounded_steps{560};  // for how many steps it has had a wheel on the ground
-inline constexpr Field<u32> word_564{564};
-inline constexpr Field<u16> gun_angle{566};       // the angle its gun looks at
-// One that flies has these in the same places, 4096 to a turn
-inline constexpr Field<s16> pitch{564};           // how far its nose is up or down
-inline constexpr Field<u16> heading{566};         // where it flies
-inline constexpr Field<s16> roll{568};            // how far it leans into a turn
-inline constexpr Field<s16> turns{1052};          // how fast that changes `heading`, in 32nds a step
-inline constexpr Field<u16> wheels_down{818};     // how many of its wheels, or of the feet it stands on, touch the ground
-inline constexpr Field<s16> spin{920};            // how fast one turns that can do so on the spot, in a step
+inline constexpr Field<u32> unmanned{564};        // of a turret: 1 it has no seat, and shoots by itself
+// How one that moves is turned: how far it leans forwards and to the side, and between them the angle it looks at
+inline constexpr u32 LEANS = 564;                 // where those three begin
+inline constexpr Field<s16> lean_forwards{564};
+inline constexpr Field<u16> facing{566};
+inline constexpr Field<s16> lean_aside{568};
+// What acts on it for one step: what turns it around its side, upright and lengthwise axes, and what moves it
+inline constexpr Fields<s16> turning_force{572, 3};
+inline constexpr Fields<s16> force{580, 3};
+inline constexpr Fields<s16> middle{596, 3};      // of its wheels, in the world: what it is turned around,
+inline constexpr Fields<s16> from_middle{604, 3}; // and how far its place is from there, in its model
+inline constexpr Fields<u32> spare_words{588, 2}; // cleared at its birth, nothing is known to read them
+// Its wheels, or the points it stands or hovers on: each has a place and a velocity of its own, a position each in the
+// world, and springs between them hold the vehicle together
+inline constexpr u32 MOST_WHEELS = 6;
+inline constexpr u32 WHEEL_PLACES = 612, WHEEL_SPEEDS = 660, WHEEL_LAST_PLACES = 708;   // the last: a step ago
+inline u32 wheel_place(u32 vehicle, u32 wheel) { return vehicle + WHEEL_PLACES + 8 * wheel; }
+inline u32 wheel_speed(u32 vehicle, u32 wheel) { return vehicle + WHEEL_SPEEDS + 8 * wheel; }     // in 64ths
+inline u32 wheel_last_place(u32 vehicle, u32 wheel) { return vehicle + WHEEL_LAST_PLACES + 8 * wheel; }
+inline constexpr Fields<s16> wheel_drive{780, 6}; // how hard its engine, or its brake, moves it along the way it points
+inline constexpr Fields<u16> wheel_angle{792, 6}; // where it points, from where the vehicle looks
+inline constexpr Fields<u16> wheel_flags{804, 6};
+inline constexpr u16 ON_GROUND = 1, ON_STEEP = 2, SLIDES = 4;
+inline constexpr Field<u16> moves{816};           // 0: it has fallen asleep where it stands, and nothing acts on it
+inline constexpr u16 JUST_WOKEN = 2;              // it is new or something pushed it: it does not fall asleep in this step
+inline constexpr Field<u16> wheels_down{818};     // how many are on the ground
+inline constexpr Field<u16> wheels{820};
+inline constexpr Field<u16> share_of_wheel{822};  // 4096 divided by how many it has
+inline constexpr Fields<s16> wheel_gap{824, 36};  // how far each is from each other at rest: six for each of them
+inline constexpr Field<s16> driving_speed{896};   // how fast it goes, backwards below 0
+inline constexpr Field<u32> controls{900};        // what its driver asks for: a bit each
+inline constexpr u32 GO = 0x01, GO_BACK = 0x02, PAD_AHEAD = 0x04, PAD_BACK = 0x08, PAD_LEFT = 0x10, PAD_RIGHT = 0x20;
+inline constexpr u32 HAND_BRAKE = 0x40, TAKE_OFF = 0x80;
+// How well its wheels hold when it moves aside, of 4096, and how fast it does so when they begin and end to slide
+inline constexpr Field<s16> grip{904}, grip_sliding{906}, slides_from{908}, slides_until{910};
+inline constexpr Field<u16> still_steps{912};     // for how many steps it has not moved, 3 at most
+inline constexpr Field<s16> lowest{914};          // the height of its lower side a step ago
+inline constexpr Field<s16> tipping_force{916};   // what lifts or lowers its front for one step, however it leans aside
 inline constexpr u32 LEG_FRAMES = 924;            // of a walker: how each part of its legs is turned and where it is, 32 bytes each
 inline u32 leg_frame(u32 vehicle, u32 part) { return vehicle + LEG_FRAMES + 32 * part; }
 inline constexpr u32 LEG_PLACES = 1412;           // and three places on them in the world, a position each
@@ -1056,10 +1101,65 @@ inline constexpr Field<u16> front_turned{1048};   // of one with four wheels: ho
 inline constexpr Field<u32> trip{1828};           // of the ship of some missions, whose record is longer: 0 it is not under way
 inline constexpr u32 TRIP_OVER = 2;               // it has arrived; whoever sent it there clears it
 }
-// what only the story's boss, vehicle 81, has besides
+// what only a turret has besides
+namespace turret {
+inline constexpr Field<s16> team{568};            // the number of the team it fights for, below 0 none: then it shoots at everyone
+inline constexpr Field<u16> waits{570};           // steps until it chooses its target again
+inline constexpr Field<u32> target{572};          // -> whom it shoots at by itself, 0 no one
+}
+// what only one on tracks has besides
+namespace tracked {
+inline constexpr Fields<s16> at{920, 2};          // where the left and the right one are on their round,
+inline constexpr Fields<s16> speed{924, 2};       // and how fast each goes, in 64ths
+}
+// what only one that hovers has besides
+namespace hovering {
+inline constexpr Field<s16> turns_by{920};        // how fast it turns, below 0 to the left
+}
+namespace flying {
+inline constexpr Field<s16> rolls_by{1052};       // how fast it leans over to the side, and forwards: in 64ths of the angle
+inline constexpr Field<s16> pitches_by{1054};
+}
+// Of a walker, which hovers for its driver: what its legs do
+namespace walker {
+enum Part : u32 { LEGS = 0, KICKING_LEG = 1 };    // each does a move of its own; the second only shows when it kicks
+enum Move : u32 { STANDS = 0, CROUCHES = 1, GETS_UP = 2, SETS_OFF = 3, WALKS = 4, KICK = 6, OTHER_KICK = 7, KICK_3 = 9, KICK_4 = 10 };
+inline constexpr Fields<u32> moves{1308, 2};      // which move each is in (Move)
+inline constexpr u32 LAST_POSES = 1316, MOST_LAST_POSES = 3;   // how its first part was turned in the last steps (bone)
+inline u32 last_pose(u32 vehicle, u32 steps_ago) { return vehicle + LAST_POSES + bone::SIZE * steps_ago; }
+inline constexpr u32 FOOT = 1436;                 // where a second body begins: the foot that kicks
+inline constexpr Field<u32> has_hit{1500};        // 1: this kick has hit something
+inline constexpr Field<s16> getting_up{1504};     // for how many steps it has been getting up, -1 it crouches, 0 it is up
+inline constexpr Field<u32> kicks{1508};          // 1: a kick has begun
+inline constexpr Field<u32> foot_is_out{1512};    // 1: it is where the foot hits
+inline constexpr Field<u16> driven_steps{1516};   // for how many steps it has had a driver, 15 at most
+inline constexpr Field<u16> faced_at_brake{1518}; // where it looked when its driver last held the hand brake
+inline constexpr Fields<u16> frame{1520, 2};      // of the move of each part,
+inline constexpr Fields<u32> goes_on{1524, 2};    // whether the move begins again at its end,
+inline constexpr Fields<u32> forwards{1532, 2};   // and whether its frames are taken forwards
+}
+// What only the story's boss, vehicle 81, has besides (vehicles_boss.cpp). It hovers for its driver, and has the legs of a
+// walker: those of its fields that walker:: has too are the same thing. From 1540 on the record is longer for its mission
 namespace boss {
+inline constexpr Field<s16> crew_waits{924};      // steps until it calls its crew, below 0 it draws them in
+inline constexpr Field<s16> flung_steps{926};     // for how many steps the crew it threw out flies on
+inline constexpr Field<u32> draws_since{928};     // the clock, in milliseconds, when it began to draw them in
 inline constexpr Field<u32> has_crew{932};        // 1 while units sit in it
 inline constexpr Field<u32> is_mended{936};       // 1 while it stands where it gets its life back
+inline constexpr Field<u32> can_be_mended{940};   // 0: there is no such place any more, and it can be ended
+inline constexpr Field<u32> goes_for_prey{944};   // 1 from when it leaps at a unit until its next leap
+inline constexpr Field<u16> driven_steps{964}, faced_at_brake{966};
+inline constexpr Fields<u16> frame{968, 2};
+inline constexpr Fields<u32> goes_on{972, 2}, forwards{980, 2};
+inline constexpr u32 LEG_FRAMES = 988;            // as vehicle::LEG_FRAMES
+inline constexpr Fields<u32> moves{1788, 2};
+inline constexpr Fields<s16> leaps_from{1796, 3}, leaps_to{1804, 3};
+inline constexpr Field<s16> leap_done{1812};      // how much of its leap, of 1024,
+inline constexpr Field<s16> leap_step{1814};      // and how much of that in a step
+inline constexpr Field<u32> life_store{1816};     // what it got where it is mended, less than a point of life
+inline constexpr Field<u32> caught{1820};         // -> the unit it has caught, 0 none
+inline constexpr Field<u32> prey{1824};           // -> the unit it leaps at, 0 none
+inline constexpr Field<u32> leaping{1828};        // 0 on the ground, 1 in a leap, 2 it has just landed
 }
 
 
@@ -1365,10 +1465,15 @@ inline constexpr u32 NOT_INTERRUPTED = 2000;      // a weight: no vote takes a m
 // ------------------------------------------------------------------ a type of vehicle
 // What all the vehicles of one kind in a battle have in common: made from a row of VEHICLES.BIN and from the model.
 namespace vehicle_type {
+inline u32 wheel_at(u32 type, u32 wheel) { return type + 8 * wheel; }   // where its wheels are in its model, a position for each
+inline constexpr Field<u16> wheels{122};
+inline u16 wheel_marks(u32 type, u32 wheel) { return mem_read16(wheel_at(type, wheel) + 6); }   // where each of them is:
+inline constexpr u16 IN_FRONT = 0x1, AT_BACK = 0x2, ON_ONE_SIDE = 0x4, ON_OTHER_SIDE = 0x8;
 inline constexpr Field<u16> seats{124};
 inline constexpr Field<u32> weapon_turns{128};    // not 0: its weapon turns on its mount
 inline constexpr Field<u32> second_weapon_turns{132};
 inline constexpr Field<s16> gunner_seat{136};
+inline constexpr Field<s16> turn_radius{138};     // of one with wheels: goes to vehicle::turning_radius
 inline constexpr Fields<s16> box{140, 3};         // its shape for collisions: how wide, high and long
 inline constexpr Field<s16> length{144};
 inline constexpr u32 BOX_MIDDLE = 156;            // where the way to the middle of that shape begins, from its place
@@ -1391,14 +1496,26 @@ inline constexpr Field<u32> number{300};          // the disc's number; a new ve
 inline constexpr Field<u32> sneaks{304};          // not 0: it can make itself invisible
 inline constexpr Field<u32> toy{308};             // -> the toy that gives it
 inline constexpr Field<s16> speed{312};           // a step
-inline constexpr Field<u16> acceleration{318};    // and how much faster it gets in one, in 64ths
-inline constexpr Field<s16> steering{320};        // how far its front turns in a step
-inline constexpr Field<s16> braking{322};         // how much slower the brakes make it in a step
+inline constexpr Field<s16> reverse_speed{314};
+inline constexpr Field<s16> reverse_acceleration{316}, acceleration{318};
+inline constexpr Field<s16> steering{320};        // how far its front wheels, or its tracks, turn it in a step
+inline constexpr Field<s16> braking{322};
+inline constexpr Field<s16> steering_back{324};   // how fast its front wheels go straight again,
+inline constexpr Field<s16> most_steering{328};   // and how far from there they turn at most
+inline constexpr Field<s16> slowing{334};         // how much slower it gets when its driver asks for nothing
+inline constexpr Field<s16> drag{336};            // of one that flies: how much of its speed the air takes, of 4096
+inline constexpr Field<s16> roll{340}, roll_sharply{342};   // the angle it leans aside at to turn, and with the hand brake,
+inline constexpr Field<s16> turns_by_roll{344};   // how much it turns for that, in 64ths
+inline constexpr Field<s16> pitch{346};           // and the angle it leans forwards or back at
+inline constexpr Field<s16> highest{348};         // it climbs no higher
+inline constexpr Field<s16> climb{350};           // how hard a helicopter climbs, in 64ths of gravity
+// how fast it leans over at most and how much that changes in a step: aside, back from there, forwards and back from there
+inline constexpr Field<s16> most_rolling{352}, rolling{354}, most_rolling_back{356}, rolling_back{358};
+inline constexpr Field<s16> most_pitching{360}, pitching{362}, most_pitching_back{364}, pitching_back{366};
+inline constexpr Field<s16> track_turning{338};   // how much of its acceleration its tracks turn it with, of 64
+inline constexpr Field<s16> hover_most_turn{368}, hover_turning{370}, hover_turning_back{372};   // as the steering of wheels
+inline constexpr Field<s16> base_turn_step{320};  // of a turret: the angle it turns by in a step, that of its weapon
 inline constexpr Field<u16> life{330};
-inline constexpr Field<u16> gun_down{346};        // of one that flies: the angle its gun points down at
-inline constexpr Field<s16> cruising_height{348}; // of one that flies: how high above 0 the computer keeps it, more or less
-inline constexpr Field<s16> fastest_spin{368};    // of one that turns on the spot, in a step,
-inline constexpr Field<s16> spin_gained{370};     // and how much of that it gains or loses in one
 inline constexpr Field<s16> weapon{374};          // the number of the weapon it comes with; another in it is its second
 inline constexpr Field<s16> second_weapon{376};   // and of that second one; -1 it has none
 inline constexpr Field<u16> ram_force{388};       // how hard it hits what it runs into: the life a unit loses

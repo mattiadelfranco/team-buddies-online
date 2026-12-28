@@ -625,6 +625,36 @@ REC_API void set_length_to_one(CPU* c);
 REC_API void smoke(CPU* c);
 REC_API void is_hit(CPU* c);
 REC_API void sound_of_engine(CPU* c);
+// vehicles_turret.cpp
+REC_API u32 make_turret(CPU* c);
+REC_API void end_turret(CPU* c);
+REC_API void turret_forgets(CPU* c);
+REC_API void turret_is_hit(CPU* c);
+REC_API u32 nearest_enemy(CPU* c);
+REC_API u32 step_turret(CPU* c);
+REC_API void steer_turret(CPU* c);
+// vehicles_wheels.cpp
+REC_API u32 make_moving(CPU* c);
+REC_API void end_moving(CPU* c);
+REC_API u32 step_moving(CPU* c);
+REC_API void turn_gun(CPU* c);
+REC_API void move_wheels(CPU* c);
+REC_API void stay_on_ground(CPU* c);
+// vehicles_frame.cpp
+REC_API void find_turn(CPU* c);
+REC_API void find_axes(CPU* c);
+REC_API void find_axes_of_walker(CPU* c);
+REC_API void fall_asleep(CPU* c);
+REC_API void stay_on_map(CPU* c);
+REC_API void angles_of_turn(CPU* c);
+REC_API void trail_of_wheels(CPU* c);
+REC_API void middle_of_front(CPU* c);
+REC_API void count_steep_wheels(CPU* c);
+REC_API void kick_back(CPU* c);
+REC_API void push_all(CPU* c);
+REC_API void untangle(CPU* c);
+// vehicles_touch.cpp
+REC_API void stay_off_things(CPU* c);
 }
 
 // OURS_TEAMS: a team's members, score and what the screen says of them

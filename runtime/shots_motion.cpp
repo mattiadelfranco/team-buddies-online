@@ -167,10 +167,10 @@ u32 call_game(CPU* c, u32 routine, std::initializer_list<u32> arguments) {
     return call_game(c, routine, argument[0], argument[1], argument[2], argument[3]);
 }
 
-u32 call_method(CPU* c, u32 routines, Method method, u32 record, u32 a1, u32 a2) {
+u32 call_method(CPU* c, u32 routines, Method method, u32 record, u32 a1, u32 a2, u32 a3) {
     const u32 entry = routines + method * 8;
     const s32 added = (s16)mem_read16(entry);
-    return call_game(c, mem_read32(entry + 4), record + added, a1, a2);
+    return call_game(c, mem_read32(entry + 4), record + added, a1, a2, a3);
 }
 
 // GAME 80108500: the damage a shot does. An upgraded weapon's does half as much again.
