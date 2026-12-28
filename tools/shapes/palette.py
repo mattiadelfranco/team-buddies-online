@@ -17,6 +17,8 @@ HULL = paint(170, 174, 38, paint=1)       # the vehicles' olive
 PANEL = paint(86, 98, 46, paint=3)        # their second colour
 STEALTH = paint(70, 70, 65, paint=1)       # the hull of the stealth tanks
 YELLOW = paint(232, 176, 30)
+BLUE = paint(66, 128, 214)
+DARK_BLUE = paint(24, 48, 86)
 STEEL = paint(140, 146, 156)
 IRON = paint(74, 78, 88)
 RUBBER = paint(52, 53, 60)       # what tracks are made of

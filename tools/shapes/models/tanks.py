@@ -1,50 +1,11 @@
-"""The tanks: a hull, two tracks and a turret with a gun, all made by the same few functions."""
+"""The tanks: a hull, two tracks and a turret with a gun."""
 import math
-from shapes.palette import DARK, HULL, PALE, PANEL, RUBBER, STEALTH, STEEL, YELLOW, flat
+from shapes.palette import DARK, HULL, PALE, STEALTH, STEEL, flat
 from shapes.solid import MIDDLE, block, both, part, rod, slab, turned_on
-from shapes.vehicle_parts import cannon, mouth, opening, track
-
-# the way around a track, from the side: [(z, y)...]
-SMALL = [(-179, 0), (179, 0), (287, 214), (212, 320), (-212, 320), (-288, 214)]
-SMALL_LOW = [(-212, 0), (212, 0), (288, 96), (180, 320), (-180, 320), (-288, 96)]
-SMALL_AHEAD = [(z + 32, y) for z, y in SMALL]
-SMALL_STEALTH = [(-128, 0), (228, 0), (336, 110), (260, 206), (-236, 351), (-312, 252)]
-SMALL_FROST = [(-240, 0), (-20, 0), (87, 168), (10, 264), (-272, 380), (-347, 284)]
-MIDDLE_SIZE = [(-256, 0), (256, 0), (384, 254), (288, 384), (-288, 384), (-384, 254)]
-MIDDLE_STEALTH = [(-256, 0), (256, 0), (413, 154), (316, 280), (-420, 496), (-517, 366)]
-LARGE = [(-308, 0), (308, 0), (473, 326), (384, 448), (-384, 448), (-473, 326)]
-
-
-def tracks(right, left, inner, outline, at, plate=HULL, thick=74, **place):
-    """The two parts, by the hashes of the disc's meshes: 192 wide, the right one from `inner` on. at: (y, z) of the meshes' middle"""
-    pieces = track((inner, inner + 192), outline, plate=plate, thick=thick)
-    return {"right track": part(right, (inner, *at), pieces, **place),
-            "left track": part(left, (-inner, *at), [p.mirrored() for p in pieces], **place)}
-
-
-def arrow(s):
-    """The mark on a hull, on a face that looks ahead; its point is down"""
-    b = s * 0.42
-    return slab(PALE, "z", [(-b, s), (b, s), (b, 0), (s, 0), (0, -s), (-s, 0), (-b, 0)], 0, 4)
-
-
-def arrows_ahead(low, high, x=112, s=44):
-    """Two marks on the leaning plate at the front, which goes from low to high, each (z, y). x = 0: one in its middle"""
-    lean = math.atan2(low[0] - high[0], high[1] - low[1])
-    middle = [(a + b) / 2 for a, b in zip(low, high)]
-    one = arrow(s).turned("x", math.degrees(lean)).moved(0, middle[1] + 3 * math.sin(lean), middle[0] + 3 * math.cos(lean))
-    return both(one.moved(x, 0, 0)) if x else [one]
-
-
-def turret(half, back, front, low, high, seat, r=122, look=HULL):
-    """An eight-sided box with the opening for a Buddy at z = seat"""
-    crown = [(-0.54 * half, back), (0.54 * half, back), (half, back + 0.46 * half), (half, front - 0.5 * half),
-             (0.5 * half, front), (-0.5 * half, front), (-half, front - 0.5 * half), (-half, back + 0.46 * half)]
-    return [slab(look, "y", crown, low - 7, high, 28, 54), opening((0, high, seat), r)]
-
-
-def moved(pieces, x):
-    return [p.moved(x, 0, 0) for p in pieces]
+from shapes.tank_parts import (LARGE, MIDDLE_SIZE, MIDDLE_STEALTH, SMALL, SMALL_AHEAD, SMALL_FROST, SMALL_LOW, SMALL_STEALTH, arrow,
+                               arrows_ahead, machine_gun, moved, post_of_gun, second_gun, shielded_turret, skis, stealth_gun, super_hull,
+                               super_turret, tracks, turret)
+from shapes.vehicle_parts import cannon, opening
 
 
 def baby_tank():
@@ -56,11 +17,8 @@ def baby_tank():
 
 def gatling_tank():
     side = [(-116, 70), (128, 70), (284, 222), (212, 307), (-191, 307), (-191, 214)]
-    shield = slab(HULL, "x", [(-10, 440), (150, 575), (172, 575), (172, 330), (60, 330)], -128, 128, 14, 18)
-    gun = [rod(STEEL, (0, 482, 120), (0, 436, 470), 66, 6, 20),
-           turned_on(flat(DARK), "z", MIDDLE, [(-8, 46), (3, 46)]).turned("x", 7.5).moved(0, 436, 470)]
     return {"hull": part(0x1484F238, MIDDLE, [slab(HULL, "x", side, -203, 203, 24, 34), *arrows_ahead((284, 222), (220, 298))]),
-            "turret": part(0x5D61A86E, (0, 307, 0), turret(180, -172, 172, 307, 456, -17, 116) + [shield, *gun]),
+            "turret": part(0x5D61A86E, (0, 307, 0), shielded_turret(307, -172) + machine_gun(307, -172)),
             **tracks(0xD30E4A0C, 0x9F15A621, 204, SMALL_LOW, (191, 0))}
 
 
@@ -92,13 +50,8 @@ def killer_tank():
 
 
 def super_tank():
-    side = [(-320, 230), (280, 230), (404, 422), (-396, 422)]
-    seats = both(opening((149, 422, -227), 104))
-    pods = both(block(HULL, (172, 256), (540, 751), (120, 232), 14, "z"))
-    for y in (620, 700):
-        pods += both(mouth((214, y, 232), 30))
-    return {"hull": part(0x17BA8B25, MIDDLE, [slab(HULL, "x", side, -320, 320, 26, 36), *seats]),
-            "turret": part(0xDFF25345, (0, 422, 160), turret(214, -24, 340, 422, 580, 138) + pods + cannon(492, 300, 696, 883, 56, 76, 54, 160, 74)),
+    return {"hull": part(0x17BA8B25, MIDDLE, super_hull()),
+            "turret": part(0xDFF25345, (0, 422, 160), super_turret() + cannon(492, 300, 696, 883, 56, 76, 54, 160, 74)),
             **tracks(0x2B033537, 0x2F8426F1, 320, LARGE, (255, 0), thick=104)}
 
 
@@ -120,13 +73,6 @@ def medium_tandem_tank():
             **tracks(0xCF806246, 0x1F9B77D7, 256, MIDDLE_SIZE, (217, 0), thick=92, **around)}
 
 
-def stealth_gun(y, start, neck, end, r, half, bore):
-    """A dark gun, the end of its block yellow"""
-    return cannon(y, start, neck, end - 72, r, half - 4, 1, look=STEALTH, barrel=STEALTH) + [
-        block(RUBBER, (-half, half), (y - half, y + half), (end - 88, end - 62), 6, "z"),
-        block(YELLOW, (-half, half), (y - half, y + half), (end - 70, end), 14, "z"), mouth((0, y, end), bore)]
-
-
 def baby_stealth_tank():
     side = [(-116, 70), (128, 70), (254, 150), (156, 254), (-191, 254)]
     return {"hull": part(0x85459172, MIDDLE, [slab(STEALTH, "x", side, -203, 203, 22, 30), *arrows_ahead((254, 150), (156, 254), 0, 58)]),
@@ -143,16 +89,9 @@ def medium_stealth_tank():
 
 def frost_tank():
     side = [(-116, 70), (128, 70), (256, 200), (240, 307), (-191, 307), (-191, 214)]
-    ski = slab(HULL, "x", [(124, 0), (400, 0), (400, 80), (124, 80)], 206, 356, 14, 16)
-    tip = slab(PANEL, "x", [(384, 0), (446, 20), (504, 76), (504, 136), (440, 92), (384, 80)], 206, 356, 12, 16)
-    leg = slab(RUBBER, "z", [(150, 100), (240, 60), (340, 60), (330, 90), (190, 296), (150, 296)], 140, 230, 10, 12)
-    mark = arrow(44).turned("x", 90).moved(281, 80, 316)
-    post = rod(STEEL, (-218, 380, 106), (-218, 500, 106), 26)
-    gun = [turned_on(HULL, "z", (-218, 548, 0), [(16, 34), (64, 62), (150, 50)], 12), rod(STEEL, (-218, 548, 100), (-218, 548, 310), 36, 5, 18),
-           mouth((-218, 548, 310), 24)]
-    return {"hull": part(0xA7703D22, MIDDLE, [slab(HULL, "x", side, -203, 203, 24, 34), *both(ski), *both(tip), *both(leg), *both(mark)]),
-            "turret": part(0x870E8C2D, (0, 307, 25), turret(191, -147, 197, 307, 447, 23) + cannon(377, 170, 390, 588, 50, 58, 38) + [post]),
-            "second gun": part(0xB09F1779, (-218, 481, 106), gun),
+    return {"hull": part(0xA7703D22, MIDDLE, [slab(HULL, "x", side, -203, 203, 24, 34), *skis(206, 124, 504, 296)]),
+            "turret": part(0x870E8C2D, (0, 307, 25), turret(191, -147, 197, 307, 447, 23) + cannon(377, 170, 390, 588, 50, 58, 38) + [post_of_gun(-218, 106)]),
+            "second gun": part(0xB09F1779, (-218, 481, 106), second_gun(-218, 548, 106)),
             **tracks(0xD7733A9B, 0x1C2BF09B, 204, SMALL_FROST, (191, 0))}
 
 
