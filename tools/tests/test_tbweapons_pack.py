@@ -35,6 +35,29 @@ class CheckTest(unittest.TestCase):
         t.check({"format": 1}, {"weapons": {"89": {"like": 15, "shot": 82, "start_ammo": 40}}, "shots": {"82": {"like": 9, "child_shot": 83}, "83": {"like": 2}},
                                 "toys": {"180": {"weapon": 89, "name_en": "BLUE BAZOOKA"}}})
 
+    def test_powerups(self):
+        effects = [{"effect": "shield", "seconds": 10}, {"effect": "speed", "percent": 30, "for": "team"}, {"effect": "freeze"}]
+        t.check({"format": 1}, {"powerups": {"23": {"effects": effects}},
+                                "toys": {"68": {"powerup": 23}, "180": {"powerup": 23, "like": 68, "name_en": "RUSH"}}})
+        for powerups, toys in [
+            ({"22": {"effects": effects}}, {}),
+            ({"23": {"effects": []}}, {}),
+            ({"23": {"effects": effects * 3}}, {}),
+            ({"23": {"effects": [{"effect": "wings"}]}}, {}),
+            ({"23": {"effects": [{"effect": "speed"}]}}, {}),
+            ({"23": {"effects": [{"effect": "speed", "percent": 201}]}}, {}),
+            ({"23": {"effects": [{"effect": "freeze", "seconds": 3}]}}, {}),
+            ({"23": {"effects": [{"effect": "shield", "for": "all"}]}}, {}),
+            ({}, {"68": {"powerup": 23}}),
+            ({"23": {"effects": effects}}, {"180": {"powerup": 23, "name_en": "RUSH"}}),
+            ({"23": {"effects": effects}}, {"40": {"powerup": 23}}),
+            ({"23": {"effects": effects}}, {"40": {"powerup": 23, "like": 82}}),
+            ({"23": {"effects": effects}}, {"68": {"powerup": 23, "weapon": 1}}),
+            ({}, {"40": {"weapon": 1, "like": 68}}),
+        ]:
+            with self.assertRaises(ValueError):
+                t.check({"format": 1}, {"powerups": powerups, "toys": toys})
+
     def test_refused(self):
         bad = [
             ({"format": 2}, {}),

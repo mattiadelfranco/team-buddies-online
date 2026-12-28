@@ -3,6 +3,7 @@
 // sprite where one id has another picture on some maps. Drawn in a square of 100 as SVG paths, in plain
 // colours inside black ink like the other icons (hud_hd.cpp); a mega version has the same picture in a white rim.
 #include "hud_hd.h"
+#include "powerup_set.h"
 #include "weapon_set.h"
 #include <cstring>
 #include <utility>
@@ -154,6 +155,7 @@ bool hd_item(VecPic& p, int toy, const char* sprite, u32 crc, float x, float y, 
         vec_image(p, own, side, side, x, y, size, size);
         return true;
     }
+    toy = powerup_look(toy);
     if (toy == 91) { // two pictures, two names
         if (sprite && !strncmp(sprite, "ANKH", 4)) return hd_picture(p, "ankh", x, y, size);
         hd_icon(p, HD_BUDDY, x, y, size, team);

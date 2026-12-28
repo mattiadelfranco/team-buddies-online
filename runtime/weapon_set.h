@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "powerup_set.h"
 #include "psx.h"
 
 // A set is played with the HD graphics alone (settings_hd): the launcher asks for them before a battle with one, and
@@ -25,6 +26,8 @@ const u32 WEAPON_SET_MAX_NUMBERS = 1024 * 1024;
 const std::vector<u8>& weapon_set_numbers();
 bool weapon_set_numbers_ok(const std::vector<u8>& numbers, std::string& err);
 void weapon_set_session(const std::vector<u8>& numbers);
+// The toys that give a power-up of the set's (powerup_set.cpp), as the battle's set has them
+std::map<int, PowerupToy> weapon_set_powerups();
 // The HD look (hd_arms.cpp): what the battle's set makes of the drawings of the weapon this mesh of the game's is of;
 // null: nothing, the drawings as they are.
 struct WeaponModel {
