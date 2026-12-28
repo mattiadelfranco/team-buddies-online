@@ -84,8 +84,17 @@ u32 pad_under(s32 x, s32 z) {
     return crate::NO_PAD;
 }
 
+// At its next step the crate looks for piles to join.
+void look_for_piles(u32 crate) {
+    const u32 flags = crate::flags(crate);
+    if (!(flags & crate::STAYS)) crate::flags.set(crate, flags | crate::PUT_ON_PAD);
+}
+
+} // namespace
+
+namespace crates {
 // It stands on a full place: it falls again, and moves off to the side.
-void refuse(u32 crate) {
+void slide_off_pad(u32 crate) {
     const s16 push = 30;
     const s16 speed_down = 128;
     crate::push.set(crate, push);
@@ -93,12 +102,39 @@ void refuse(u32 crate) {
     crate::flags.set(crate, crate::flags(crate) | crate::REFUSED);
 }
 
-// At its next step the crate looks for piles to join.
-void look_for_piles(u32 crate) {
-    const u32 flags = crate::flags(crate);
-    if (!(flags & crate::STAYS)) crate::flags.set(crate, flags | crate::PUT_ON_PAD);
+// The pile's shape for collisions: a box, a little smaller than its crates, its middle half its height up.
+void shape_as_box(CPU* c, u32 pile) {
+    const s32 gap = 20;
+    const u32 body = pile + crate::BODY;
+    const Box box = box_of(crate::sides(pile));
+    Vector size;
+    size.x = (s16)(box.wide * SQUARE - gap);
+    size.y = (s16)(box.high * SQUARE - gap);
+    size.z = (s16)(box.deep * SQUARE - gap);
+
+    const StackRoom stack(c, 32);
+    const u32 vector = stack.at(16);
+    body::shape.set(body, body::BOX);
+    write_vector(vector, size);
+    call_game(c, ENG_BODY_SIZE, body, vector);
+    mem_write32(vector + 4, 0);                      // the game copies the two unused bytes too
+    write_vector(vector, {0, (s16)(-size.y / 2), 0});
+    call_game(c, ENG_BODY_OFFSET, body, vector);
 }
 
+// The height of the highest point of a body. The game leaves a body without a shape at height 0.
+s16 top_of(u32 body) {
+    const u32 middle = position::y(body + body::POSITION);
+    switch (body::shape(body)) {
+        case body::BALL: return (s16)(middle - body::radius(body));
+        case body::PILLAR: return (s16)(middle - body::pillar_height(body) / 2);
+        case body::BOX: return (s16)(middle - body::box_height(body) / 2);
+        default: return 0;
+    }
+}
+} // namespace crates
+
+namespace {
 // ------------------------------------------------------------------ two piles become one
 
 bool may_join(u32 first, u32 second, Side side) {
@@ -125,26 +161,6 @@ void grow(u32 pile, u32 other, Side side) {
         box.high += more.high;
     }
     crate::sides.set(pile, (u16)sides_of(box));
-}
-
-// The pile's shape for collisions: a box, a little smaller than its crates, its middle half its height up.
-void shape_as_box(CPU* c, u32 pile) {
-    const s32 gap = 20;
-    const u32 body = pile + crate::BODY;
-    const Box box = box_of(crate::sides(pile));
-    Vector size;
-    size.x = (s16)(box.wide * SQUARE - gap);
-    size.y = (s16)(box.high * SQUARE - gap);
-    size.z = (s16)(box.deep * SQUARE - gap);
-
-    const StackRoom stack(c, 32);
-    const u32 vector = stack.at(16);
-    body::shape.set(body, body::BOX);
-    write_vector(vector, size);
-    call_game(c, ENG_BODY_SIZE, body, vector);
-    mem_write32(vector + 4, 0);                      // the game copies the two unused bytes too
-    write_vector(vector, {0, (s16)(-size.y / 2), 0});
-    call_game(c, ENG_BODY_OFFSET, body, vector);
 }
 
 // The other pile stands against the first one on this side. Do they become one?
@@ -196,17 +212,6 @@ u32 toy_inside(u32 pile) {
     const u32 red_kind = big_pad_item(pile, pile_kind(crate::sides(pile)));
     const u32 kind = crate::flags(pile) & crate::BLUE ? red_kind + BLUE_KINDS : red_kind;
     return toy_of_pile(kind, false);
-}
-
-// The height of the highest point of a body. The game leaves a body without a shape at height 0.
-s16 top_of(u32 body) {
-    const u32 middle = position::y(body + body::POSITION);
-    switch (body::shape(body)) {
-        case body::BALL: return (s16)(middle - body::radius(body));
-        case body::PILLAR: return (s16)(middle - body::pillar_height(body) / 2);
-        case body::BOX: return (s16)(middle - body::box_height(body) / 2);
-        default: return 0;
-    }
 }
 
 // The toy's picture is seen over the pile.
@@ -303,7 +308,7 @@ bool put_on_pad(CPU* c, u32 crate, u32& layer) {
     layer = 0;
     while (layer < LAYERS && pad::places(pad, square_number(square_x, layer, square_z))) layer++;
     if (layer == LAYERS) {
-        refuse(crate);
+        slide_off_pad(crate);
         return false;
     }
     pad::places.set(pad, square_number(square_x, layer, square_z), crate);
@@ -330,6 +335,14 @@ void pad_scatter_above(CPU* c, u32 pad, u32 pile) {
     above.high = pad::SIDE - first.y;
     scatter_box(c, pad, first, above);
 }
+
+bool join_neighbours(CPU* c, u32 crate) {
+    const u32 pad = pad_record(crate::on_pad(crate));
+    if (pad && join_a_neighbour(c, pad, crate)) return true;
+    if (pad && !(crate::flags(crate) & crate::OVER)) show_what_it_gives(c, pad, crate);
+    crate::flags.set(crate, crate::flags(crate) & ~crate::PUT_ON_PAD);
+    return false;
+}
 } // namespace crates
 
 // GAME 800E5AD4: a crate comes down: if it is over a pad, it is put there. Takes the crate, and where to write the layer
@@ -347,14 +360,7 @@ void crate_put_on_pad(CPU* c) {
 // it is finished for now, and shows what it gives. Takes the crate. Gives 1 when two became one: it is to be asked again.
 void crate_join_neighbours(CPU* c) {
     const u32 crate = c->r[4];
-    const u32 pad = pad_record(crate::on_pad(crate));
-    if (pad && join_a_neighbour(c, pad, crate)) {
-        c->r[2] = 1;
-        return;
-    }
-    if (pad && !(crate::flags(crate) & crate::OVER)) show_what_it_gives(c, pad, crate);
-    crate::flags.set(crate, crate::flags(crate) & ~crate::PUT_ON_PAD);
-    c->r[2] = 0;
+    c->r[2] = join_neighbours(c, crate);
 }
 
 // GAME 800E62F4: makes two piles that stand against each other into one, if they fit. Takes the pad, the first pile, the

@@ -32,20 +32,20 @@
     {"ENG", 0x80078D50u, "c->r[4] = c->r[16] + 80u;", "if (group_full(c->r[16])) goto L_80078D64; c->r[4] = c->r[16] + 80u;"},
     {"ENG", 0x80078DECu, "c->r[2] = mem_read32((c->r[16] + 4u));", "c->r[2] = group_count(c->r[18]);"},
     // --- the crates: how many, where they are, and with how many on the map no more come
-    {"GAME", 0x800E44B0u, "0x2Du", "crate_places()"},
+    {"GAME", 0x800E44B0u, "0x2Du", "crate_places()"},   // also in runtime/crates_setup.cpp, crate_list_begin
     {"GAME", 0x800D5F88u, "c->r[2] + 24660u", "crates_at()"},
-    {"GAME", 0x800E477Cu, "c->r[4] + 24660u", "crates_at()"},
-    {"GAME", 0x800E4808u, "c->r[2] + 24660u", "crates_at()"},
-    {"GAME", 0x800E4948u, "c->r[2] + 24660u", "crates_at()"},
-    {"GAME", 0x800E4CDCu, "c->r[2] + 24660u", "crates_at()"},
+    {"GAME", 0x800E477Cu, "c->r[4] + 24660u", "crates_at()"},   // also in runtime/crates_step.cpp, crate_at
+    {"GAME", 0x800E4808u, "c->r[2] + 24660u", "crates_at()"},   // also in runtime/crates_step.cpp, crate_at
+    {"GAME", 0x800E4948u, "c->r[2] + 24660u", "crates_at()"},   // also in runtime/crates_step.cpp, crate_at
+    {"GAME", 0x800E4CDCu, "c->r[2] + 24660u", "crates_at()"},   // also in runtime/crates_step.cpp, crate_at
     {"GAME", 0x800E4F30u, "c->r[2] + 24660u", "crates_at()"},
-    {"GAME", 0x800E475Cu, "0x2Du", "crates_most()"},
-    {"GAME", 0x800E4A10u, "0x2Du", "crates_most()"},
-    {"GAME", 0x800E4A84u, "0x2Du", "crates_most()"},
+    {"GAME", 0x800E475Cu, "0x2Du", "crates_most()"},   // also in runtime/crates_step.cpp, take_place
+    {"GAME", 0x800E4A10u, "0x2Du", "crates_most()"},   // also in runtime/crates_step.cpp, step_of_the_sky
+    {"GAME", 0x800E4A84u, "0x2Du", "crates_most()"},   // also in runtime/crates_step.cpp, step_of_the_sky
     {"GAME", 0x800EF2E0u, "0x2Du", "crates_most()"},
     {"ENG", 0x80070DD4u, "0x28u", "crates_dropped_most()"},
     {"ENG", 0x80091ED0u, "0x28u", "crates_dropped_most()"},
-    {"GAME", 0x800E51A0u, "0x28u", "crates_dropped_most()"},
+    {"GAME", 0x800E51A0u, "0x28u", "crates_dropped_most()"},   // also in runtime/crates_step.cpp, crate_over_pad
     {"GAME", 0x800E8D84u, "0x28u", "crates_dropped_most()"},   // also in runtime/crates_open.cpp, one_more_crate
     {"GAME", 0x800E9F20u, "0x28u", "crates_dropped_most()"},
     // --- vehicles, the guns mounted on them, shots, things on the ground and effects: more of each with the extended limits
