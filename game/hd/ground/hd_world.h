@@ -23,8 +23,7 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdView;                 // below: a view's camera
-struct HdPacket { int tile, order; int obj; const HdView* cam = nullptr; int model = -1; int ink = 0; bool strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE, NEAR_OPEN, COLLAR, BED, APRON, MOUND } turn = NONE; bool fx = false, veil = false; }; // a square of the ground with a picture of its own (a pad) and the order of its corners, -1; model number, 0; the view's camera
-bool hd_src_place(const HdPacket& h, int k, double (&at)[3]); // where the camera sees that corner of the pad: x, y, w
+struct HdPacket { int obj = 0; int model = -1; int ink = 0; bool strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE, NEAR_OPEN, COLLAR, BED, APRON, MOUND } turn = NONE; bool fx = false, veil = false; }; // obj: the number of the model it is of, 0 none
 HdPacket hd_src_packet(u32 addr);
 int hd_src_views();           // views drawn so far, the one being drawn among them
 int hd_src_views_of_a_frame(); // a view has the number it had a frame before and these
@@ -38,7 +37,6 @@ const std::vector<u32>& hd_src_before(u32 addr); // a see-through model's last p
 const u32* hd_src_veil(u32 addr);                 // ...its first and last one, for each of them; null: not of such a model
 bool hd_src_veiled(int which);                    // hd_model_of() of one
 const std::vector<u32>& hd_src_model(int obj); // that model's packets, in the order they are drawn
-extern const u8 k_hd_corners[8][4];            // per order: the corner of the square of each vertex (bit 0 x + 1, bit 1 z + 1)
 
 // hd_model.cpp: the models drawn as round shapes of the port's own; all of one at its last (nearest) packet
 void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object); // its faces are written from here on...
@@ -210,10 +208,9 @@ void hd_fx_thing_ends();                       // ...until here
 void hd_fx_forget(u32 lo, u32 hi);
 void hd_fx_list();                             // a list goes out...
 int hd_fx_packet(u32 addr);                    // ...with these packets (the view's number, 0: none of them)...
-// square: the packet that a square of a view is drawn by, 0: the port draws it, and hd_fx_on_square() gives what is laid on it
-void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after); // ...and no more
+void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last); // ...and no more
 bool hd_fx_due(u32 addr, bool before);         // something is drawn before or after that packet
 const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVertex*& v, const HdVertex*& was); // was: for the parts on the `ground`, which move with it
-const std::vector<HdEffectPart>& hd_fx_on_square(int view, int square, const HdVertex*& v, const HdVertex*& was); // the same for what lies on a square
+const std::vector<HdEffectPart>& hd_fx_on_square(int view, int square, const HdVertex*& v, const HdVertex*& was); // what lies on a square of a view
 bool hd_fx_lies_on(int view, int square);
 void gpu_hd_fx(u32 addr, bool before);         // gpu.cpp
