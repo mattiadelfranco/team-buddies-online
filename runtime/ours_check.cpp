@@ -5,11 +5,6 @@
 // TB_OURS_CHECK=n: at the first n calls of each routine ours runs, everything is put back, the game's own runs, and what
 // the two leave is compared: RAM, the registers a routine must give back as they were, the result. The battle goes on
 // from what the game's own left. What differs goes to the log, and how much was checked when the game quits.
-//
-// TB_OURS_CLEAN=1, for both sides of same_run.py: after each of these routines, ours or the game's own, the stack it used
-// is set to zero. The game copies places and directions as two words with two bytes that mean nothing, and what an
-// earlier routine left on the stack ends up in them; ours leave something else there. With the stack clean on both
-// sides only what the rules worked out can differ.
 #include "psx.h"
 #include <functional>
 #include <map>
@@ -70,12 +65,6 @@ std::string register_difference(const CPU& ours_left, const CPU& game_left) {
     return "";
 }
 
-u32 s_own_wanted = 0;   // the routine whose hook lets the game's own code run, once
-void run_the_games_own(CPU* c, u32 routine) {
-    s_own_wanted = routine;
-    rt_call(c, routine);
-}
-
 // Runs ours and then the game's own from the memory at hand; what the game's own leaves stays.
 void compare(CPU* c, u32 routine, const std::function<void()>& run_ours, bool has_result) {
     static Memory start, ours_left;
@@ -84,8 +73,8 @@ void compare(CPU* c, u32 routine, const std::function<void()>& run_ours, bool ha
     ours_left.take();
     start.put_back();
     const u32 families = g_ours;
-    g_ours = 0; // nor any of ours that it calls
-    run_the_games_own(c, routine);
+    g_ours = 0; // the game's own, and none of ours in what it calls
+    rt_call(c, routine);
     g_ours = families;
 
     std::string what = first_difference(ours_left.game, 0, start.cpu.r[29] & RAM_MASK);
@@ -115,41 +104,22 @@ void check(CPU* c, u32 routine, const std::function<void()>& run_ours, bool has_
     s_checking = false;
 }
 
-void clean_stack(const CPU* c) {
-    const u32 used_at_most = 2048;
-    const u32 stack = c->r[29] & RAM_MASK;
-    memset(g_ram + stack - used_at_most, 0, used_at_most);
-}
-
 const u32 s_calls_checked = getenv("TB_OURS_CHECK") ? (u32)atoi(getenv("TB_OURS_CHECK")) : 0;
-const bool s_clean = getenv("TB_OURS_CLEAN") != nullptr;
 
-// false: the game's own code is to run, as if there were no hook
-bool run(CPU* c, u32 family, u32 routine, const std::function<void()>& run_ours, bool has_result) {
-    if (s_own_wanted == routine) {
-        s_own_wanted = 0;
-        return false;
-    }
-    if (!ours(family)) run_the_games_own(c, routine);
-    else if (!s_checking && s_counts[routine].calls < s_calls_checked) check(c, routine, run_ours, has_result);
+void run(CPU* c, u32 routine, const std::function<void()>& run_ours, bool has_result) {
+    if (!s_checking && s_counts[routine].calls < s_calls_checked) check(c, routine, run_ours, has_result);
     else run_ours();
-    if (s_clean) clean_stack(c);
-    return true;
 }
 
 }
 
-bool g_ours_tests = s_clean || s_calls_checked > 0;
-
-bool ours_run_or_test(CPU* c, u32 family, u32 routine, u32 (*mine)(CPU*)) {
-    if (g_ours_tests) return run(c, family, routine, [&] { c->r[2] = mine(c); }, true);
-    c->r[2] = mine(c);
-    return true;
+void ours_run_checked(CPU* c, u32 routine, u32 (*mine)(CPU*)) {
+    if (s_calls_checked) run(c, routine, [&] { c->r[2] = mine(c); }, true);
+    else c->r[2] = mine(c);
 }
-bool ours_run_or_test(CPU* c, u32 family, u32 routine, void (*mine)(CPU*)) {
-    if (g_ours_tests) return run(c, family, routine, [&] { mine(c); }, false);
-    mine(c);
-    return true;
+void ours_run_checked(CPU* c, u32 routine, void (*mine)(CPU*)) {
+    if (s_calls_checked) run(c, routine, [&] { mine(c); }, false);
+    else mine(c);
 }
 
 // platform_common.cpp, as the game quits

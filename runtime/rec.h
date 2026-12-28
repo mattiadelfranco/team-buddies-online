@@ -86,6 +86,9 @@ REC_API bool unit_pools_full(u32 type);   // ENG 8006D3C8: no place for one more
 // proof that a family leaves the memory the game's own leaves.
 // tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
 // how to draw their cases in its *_test.cpp (routine_test.h).
+// The game copies places and directions with two bytes nobody filled, so that what an earlier routine left on the stack
+// ends up in its records, and ours leaves something else there. Where that is all that differs, prove it with a game
+// built with RECOMP_FLAGS=--clear-frames: every routine's place on the stack is then zeros when it starts.
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8
@@ -93,14 +96,15 @@ enum : u32 {
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
 
-// Another form of the hook, whose calls in a battle can be compared one by one: "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;"
-// It runs `mine` in the place of the game's routine at that address when the family is on. `mine` gives back what the
+// Another form of the hook, whose calls in a battle can be compared one by one:
+// "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;". It runs `mine` in the place of the game's routine at that address when the family is on. `mine` gives back what the
 // routine leaves in v0, or nothing. The comparison: ours_check.cpp
-REC_API extern bool g_ours_tests;
-REC_API bool ours_run_or_test(CPU* c, u32 family, u32 routine, u32 (*mine)(CPU*));
-REC_API bool ours_run_or_test(CPU* c, u32 family, u32 routine, void (*mine)(CPU*));
+REC_API void ours_run_checked(CPU* c, u32 routine, u32 (*mine)(CPU*));
+REC_API void ours_run_checked(CPU* c, u32 routine, void (*mine)(CPU*));
 template <class Result> static inline bool ours_run(CPU* c, u32 family, u32 routine, Result (*mine)(CPU*)) {
-    return (ours(family) || g_ours_tests) && ours_run_or_test(c, family, routine, mine);
+    if (!ours(family)) return false;
+    ours_run_checked(c, routine, mine);
+    return true;
 }
 
 // OURS_SHOTS (recomp/shots.inc, runtime/shots_*.cpp): what flies out of a weapon
@@ -138,7 +142,7 @@ REC_API void crate_zone_open(CPU* c);
 REC_API void crate_toy(CPU* c);
 REC_API void crate_toy_place(CPU* c);
 
-// units: how a unit on foot moves (units.cpp, recomp/units.inc)
+// units: how a unit on foot moves (units.cpp, unit_step.cpp, unit_list.cpp, recomp/units.inc)
 REC_API bool unit_carries(CPU* c);
 REC_API bool unit_top_speed(CPU* c);
 REC_API bool unit_footing_on_ground(CPU* c);
@@ -149,6 +153,10 @@ REC_API bool unit_swing_kept(CPU* c);
 REC_API bool unit_type_push(CPU* c);
 REC_API bool unit_steer(CPU* c);
 REC_API bool unit_sidestep(CPU* c);
+REC_API bool unit_step(CPU* c);
+REC_API bool units_first(CPU* c);
+REC_API bool units_next(CPU* c);
+REC_API bool units_round(CPU* c);
 
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
@@ -213,6 +221,11 @@ static inline void mem_write32(u32 a, u32 v) {
     }
     if ((p & 0xFFFFFC00) == 0x1F800000) { memcpy(g_scratch + (p & 0x3FC), &v, 4); return; }
     io_write32(a, v);
+}
+
+// recomp --clear-frames (recomp.cpp): a routine has just taken its place on the stack
+static inline void clear_frame(CPU* c, u32 bytes) {
+    for (u32 at = 0; at < bytes; at += 4) mem_write32(c->r[29] + at, 0);
 }
 
 // ------------------------------------------------------------------ instruction helpers
