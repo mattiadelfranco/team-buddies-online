@@ -160,9 +160,11 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     and a level's crates give them
 // 48: a custom level's battle holds up to 32 kinds of vehicles and 64 toys, where it left out what was past 8 and 18
 //     (battle_toys.cpp)
-// 49: the players' Buddy packs go round in the waiting room (Ready .look, .look_bytes and .looks, Lobby .look and .look_bytes): each
+// 49: with a match server that keeps seats (tbmatch_proto.h: REF_KEEP) a player whose connection fails for less than two
+//     minutes is not out: every machine waits that long for the server, and plays on while a seat is only empty
+// 50: the players' Buddy packs go round in the waiting room (Ready .look, .look_bytes and .looks, Lobby .look and .look_bytes): each
 //     player's team shows in that player's looks. They change nothing that is computed: START waits for them LOOK_WAIT at most
-const u16 PROTO = 49; // 4: the frames of a load take no input (netplay_sync);
+const u16 PROTO = 50; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -798,6 +800,10 @@ void mm_packet(const u8* buf, int n) {
 // player whose packets are late no longer stops the others: the server repeats that player's last input instead.
 // The frames of a load take no decided frame (their pads are neutral anyway); the server holds its clock for them.
 const u32 REF_HOLD = 64;            // decided frames kept ahead of the one to run
+const u32 SEAT_KEPT_MS = 120000;    // how long an absent player's seat is kept (REF_KEEP): the frames the server holds
+const u32 SEAT_AWAY_MS = 10000;     // the server calls a seat empty after this long without a word from its player
+const u32 SERVER_WAIT_TOLD_MS = 2000; // without a word from the server for this long, the player is told
+const u32 WAIT_CHIP_MS = 100;       // the words of a wait are drawn this often
 const u32 REF_RTTS = 300;           // ping readings in one half of its window (5 s)
 struct RefSession {
     bool on = false;                // this session's inputs come from the referee
@@ -805,6 +811,16 @@ struct RefSession {
     bool vote = false;              // the server drops the players outside a strict majority on a desync
     bool host_out = false;          // player 1 is out: the battle goes on to its end, the party menus end it
     bool host_bye = false;          // player 1's goodbye came in a battle (logged once)
+    // with a server that keeps seats (REF_KEEP):
+    bool keep = false;              // it does (REF_SEATS comes)
+    bool own_seat_lost = false;     // this machine can no longer catch up: it misses more than the server holds, or it differs
+    bool desync_seen = false;       // another player's game was found to differ; that player leaves
+    u8 seat[MAX_PLAYERS] = {};      // every player's tbm::SeatState, as last heard
+    u32 seats_frame = 0;            // the server's frame in the newest REF_SEATS
+    u32 away_at[MAX_PLAYERS] = {};  // when a player's seat was called empty (ms; 0: it is not)
+    u8 seat_expired = 0;            // players (bits) who stayed away for longer than SEAT_KEPT_MS
+    bool chip_up = false;           // the words of a wait or a catch-up are on the screen
+    u32 chip_from = 0, chip_at = 0; // when they came up, and when they were last drawn
     u32 desync_at = 0;              // a fingerprint mismatch seen at (ms): the server's vote is awaited
     u8 out_why = 0;                 // tbm::RefOutWhy the server gave with REF_OUT
     u32 need = 0;                   // the next decided frame to run
@@ -825,7 +841,8 @@ struct RefSession {
     u32 held_n = 0, rushed = 0, rushed_hand = 0, rushed_due = 0; // rushed_*: which count started a catch-up frame
 };
 RefSession s_ref;
-std::atomic<bool> s_ref_ok{false};  // REF_OK came (the host's question before the start)
+enum RefAnswer { REF_NONE, REF_PLAIN, REF_KEEPS }; // no referee, one that drops the absent, one that keeps their seats
+std::atomic<int> s_ref_ok{REF_NONE}; // REF_OK came (the host's question before the start)
 bool s_ref_want = false;            // the start said: this session has a referee
 static_assert(sizeof(NetInput) == tbm::REF_INPUT, "an input is REF_INPUT bytes");
 
@@ -837,9 +854,54 @@ void ref_reset(bool on) {
     s_ref.heard_at = now_ms();
 }
 
+// Another player's seat changed from `before` to `now_is` (tbm::SeatState): what the player here is told about it.
+void seat_changed(int player, u8 before, u8 now_is) {
+    // Somebody can go away again before having caught up. That is said once, but the wait for them starts again.
+    const bool was_told = s_ref.away_at[player] != 0;
+    char text[96];
+    if (now_is == tbm::SEAT_AWAY && before != now_is) s_ref.away_at[player] = std::max<u32>(now_ms(), 1); // 0 means "not away"
+    if (now_is == tbm::SEAT_AWAY && !was_told) {
+        plog("netplay: player %d is away: its seat is kept\n", player + 1);
+        snprintf(text, sizeof text, "Player %d lost the connection\nThe place is kept for 2 minutes", player + 1);
+        notice_show(text);
+    } else if (now_is == tbm::SEAT_HERE && was_told) {
+        s_ref.away_at[player] = 0;
+        s_ref.seat_expired &= (u8)~(1 << player);
+        plog("netplay: player %d plays again\n", player + 1);
+        snprintf(text, sizeof text, "Player %d is back", player + 1);
+        notice_show(text);
+    } else if (now_is == tbm::SEAT_LOST && !was_told) { // it was here all along, so it is the server's desync vote
+        s_ref.desync_seen = true;
+    }
+}
+
+// REF_SEATS: who has a seat but does not play. It only decides what is shown and how long this machine waits: it reaches
+// every machine at another moment, so nothing in the game itself may depend on it (the pads come from the decided frames).
+void ref_seats(const u8* packet) {
+    tbm::RefSeats seats;
+    memcpy(&seats, packet, sizeof seats);
+    const bool out_of_order = seats.next - s_ref.seats_frame >= 0x80000000u;
+    if (seats.players != s_players || out_of_order) return;
+    s_ref.keep = true;
+    s_ref.seats_frame = seats.next;
+    s_ref.heard_at = now_ms();
+    if (seats.next - s_ref.server_next < 0x80000000u) s_ref.server_next = seats.next;
+    s_ref.own_seat_lost = seats.seat[s_slot] == tbm::SEAT_LOST;
+    for (int j = 0; j < s_players; j++) {
+        const u8 before = s_ref.seat[j];
+        s_ref.seat[j] = seats.seat[j];
+        if (j != s_slot) seat_changed(j, before, seats.seat[j]);
+    }
+}
+
 // a message from the referee (its MAC was checked)
 void ref_packet(const u8* p, int n) {
-    if (n == (int)sizeof(tbm::RefOk) && p[0] == tbm::REF_OK) { s_ref_ok = true; return; }
+    if (n == (int)sizeof(tbm::RefOk) && p[0] == tbm::REF_OK) { s_ref_ok = REF_PLAIN; return; }
+    if (n == (int)sizeof(tbm::RefOkEx) && p[0] == tbm::REF_OK) {
+        s_ref_ok = p[offsetof(tbm::RefOkEx, flags)] & tbm::REF_KEEP ? REF_KEEPS : REF_PLAIN;
+        return;
+    }
+    if (s_ref.on && s_active && n == (int)sizeof(tbm::RefSeats) && p[0] == tbm::REF_SEATS) { ref_seats(p); return; }
     if (!s_ref.on || !s_active || n < (int)sizeof(tbm::RefFrame) || p[0] != tbm::REF_FRAME) return;
     tbm::RefFrame f;
     memcpy(&f, p, sizeof f);
@@ -1627,7 +1689,8 @@ bool host_session(int port, int forced_delay, u64 disc) {
     }
     // a room made through the server: if the host chose it (MatchRules.referee, online_referee in the ini; on by
     // default; with it every frame waits for the server, and a player about 300 ms from it is dropped) the server is asked to
-    // be the input referee (3 questions over 600 ms; a server without one does not answer: the lockstep as before).
+    // be the input referee (3 questions over 600 ms with REF_KEEP, then 3 without it for an older server; one without a
+    // referee does not answer: the lockstep as before).
     // TB_NET_REF=1 / 0 (tests): always / never asked
     const char* ref_env = getenv("TB_NET_REF");
     bool ref_on;
@@ -1635,17 +1698,22 @@ bool host_session(int port, int forced_delay, u64 disc) {
     if (ref_env) ref_on = atoi(ref_env) != 0;
     s_ref_want = false;
     if (s_mm.on && s_mm.joined && s_mm.bound && ref_on) {
-        s_ref_ok = false;
+        s_ref_ok = REF_NONE;
+        const tbm::RefOpenEx keep = {tbm::REF_OPEN, (u8)s_players, tbm::REF_KEEP}; // a server that cannot keep seats drops it
         const tbm::RefOpen open = {tbm::REF_OPEN, (u8)s_players};
-        for (int i = 0; i < 60 && !s_ref_ok; i++) {
-            if (i % 20 == 0) mm_relay(tbm::REF_MEMBER, &open, sizeof open);
+        for (int i = 0; i < 120 && !s_ref_ok; i++) {
+            if (i % 20 == 0) {
+                if (i < 60) mm_relay(tbm::REF_MEMBER, &keep, sizeof keep);
+                else mm_relay(tbm::REF_MEMBER, &open, sizeof open);
+            }
             u8 rb[2048];
             sockaddr_in rf;
             while (recv_one(rb, sizeof rb, rf)) {} // the answer is taken on the way in (ref_packet)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
-        s_ref_want = s_ref_ok;
-        plog("netplay: input referee: %s\n", s_ref_want ? "the match server" : "none (no answer): lockstep");
+        s_ref_want = s_ref_ok != REF_NONE;
+        plog("netplay: input referee: %s\n", s_ref_ok == REF_KEEPS ? "the match server, seats kept" :
+             s_ref_want ? "the match server" : "none (no answer): lockstep");
     } else if (s_mm.on) plog("netplay: input referee: off (the host's choice): lockstep\n");
     // matchmaking: the server closes the room (nobody else can join) and keeps relaying
     s_mm.start = s_mm.on;
@@ -3520,6 +3588,8 @@ void level() {
 }
 
 const int REF_LATE_US = 500; // a frame that had to wait for its decided inputs: the next ones are due this much later
+const u32 REF_RUSH_SEND_MS = 5;  // far behind: a packet to the server at most this often
+const int REF_CHIP_FROM = 120;   // this far behind, the player is told that the game catches up
 const int REF_RUSH_FROM = 3; // decided frames to run that start a catch-up (ref_sync's end)
 bool ref_have(u32 f) { return s_ref.ring_frame[f % REF_HOLD] == f; }
 int ref_hand() { // decided frames in hand, from the next one to run
@@ -3564,10 +3634,86 @@ void ref_dropped() { // the server says why (servers before 117 don't)
     end_session(why, nullptr, BYE_LOST);
 }
 
+// The words of a wait for the server, or of the catch-up after it: the game shows no new picture meanwhile, so the last
+// one is drawn again with them. nullptr: the wait is over. TB_SHOT_WAIT as in wait_chip.
+void ref_chip(const char* text) {
+    static const char* const shot_env = hidden_run() ? getenv("TB_SHOT_WAIT") : nullptr;
+    static bool shot_done = false;
+    if (!text) {
+        if (s_ref.chip_up) notice_status(nullptr);
+        s_ref.chip_up = false;
+        return;
+    }
+    const u32 now = now_ms();
+    if (s_ref.chip_up && now - s_ref.chip_at < WAIT_CHIP_MS) return;
+    if (!s_ref.chip_up) {
+        s_ref.chip_from = now;
+        shot_done = false;
+    }
+    s_ref.chip_up = true;
+    s_ref.chip_at = now;
+    notice_status(text);
+    const bool shot = shot_env && !shot_done && now - s_ref.chip_from >= (u32)atoi(shot_env);
+    shot_done |= shot;
+    platform_reshow(shot);
+}
+
+// This machine's seat is lost (tbm::SEAT_LOST): only another player's copy of the match could bring it back, which this
+// version cannot take yet, so it leaves. The server does not say which of the two reasons it is: a machine that misses
+// nearly all the server holds was away for too long, any other one was outvoted as different.
+void leave_lost_seat() {
+    const u32 missing = s_ref.server_next - s_ref.need;
+    const u32 nearly_all = (SEAT_KEPT_MS - SEAT_AWAY_MS) * 1000u / tbm::REF_TICK_US;
+    const bool away_too_long = missing < 0x80000000u && missing > nearly_all;
+    s_ref.out_why = away_too_long ? tbm::REF_WHY_SILENT : tbm::REF_WHY_DESYNC;
+    ref_dropped();
+}
+
+// With kept seats: ends the session when there is nothing left to wait for. True: it ended.
+bool ref_wait_is_over() {
+    if (s_ref.own_seat_lost) {
+        leave_lost_seat();
+        return true;
+    }
+    const u32 now = now_ms();
+    bool anyone_else = false;
+    for (int j = 0; j < s_players; j++) {
+        if (j == s_slot || gone(j)) continue;
+        const u8 bit = (u8)(1 << j);
+        const bool away = s_ref.seat[j] == tbm::SEAT_AWAY && !(s_ref.seat_expired & bit);
+        if (away && now - s_ref.away_at[j] > SEAT_KEPT_MS - SEAT_AWAY_MS) {
+            s_ref.seat_expired |= bit;
+            plog("netplay: player %d was away for longer than its seat is kept\n", j + 1);
+            notice_player(j, false);
+        }
+        anyone_else |= !(s_ref.seat_expired & bit);
+    }
+    if (!anyone_else) {
+        end_session("the other players left", nullptr, BYE_LOST);
+        return true;
+    }
+    const bool host_expired = s_ref.seat_expired & 1;
+    if (host_expired && online_flow_party()) { // player 1 drives the party's menus
+        end_session("the host left", nullptr);
+        return true;
+    }
+    return false;
+}
+
+// With kept seats, while the server is silent: how long this player's own seat is still kept.
+void show_server_wait(u32 silent_ms) {
+    if (silent_ms <= SERVER_WAIT_TOLD_MS || silent_ms >= SEAT_KEPT_MS) return;
+    const u32 seconds_left = (SEAT_KEPT_MS - silent_ms + 999) / 1000;
+    char text[96];
+    snprintf(text, sizeof text, "Connection lost: trying again\nYour place is kept for about %u s", seconds_left);
+    ref_chip(text);
+}
+
 // One frame of a session with a referee (netplay_sync, after the warp).
 static void ref_sync() {
     const NetInput neutral = {0, 0x80, 0x80, 0x80, 0x80};
     if (s_ref.out) { ref_dropped(); return; }
+    if (s_ref.keep && ref_wait_is_over()) return;
     frame_hash();
     if (platform_loading_frame()) { // no decided frame: neutral pads, as fast as this machine loads
         receive();
@@ -3604,7 +3750,9 @@ static void ref_sync() {
             s_ref.hist[++s_ref.seq % tbm::REF_IN_MAX] = li;
         }
     }
-    ref_send(false);
+    // far behind, the frames run faster than the server takes packets
+    const bool far_behind = s_ref.rush && s_ref.server_next - s_ref.need >= REF_HOLD;
+    if (!far_behind || now_ms() - s_ref.sent_at >= REF_RUSH_SEND_MS) ref_send(false);
     ping_send(); // the ping chip, once a second
     // TB_NET_SLOW=ms (hidden test runs): every frame this machine shows takes that much longer, a PC too slow
     // to draw at full speed. After the send: the server hears at once that a load is over.
@@ -3613,8 +3761,8 @@ static void ref_sync() {
     // 2. the decided inputs for this frame
     const auto t0 = std::chrono::steady_clock::now();
     const u32 wait_start = now_ms();
-    // The server is lost when it has not answered for PEER_TIMEOUT while this machine was asking. Time this
-    // machine spent elsewhere does not count: the start's warp (the server is not asked during it; on a slow or
+    // The server is lost when it has not answered for PEER_TIMEOUT (SEAT_KEPT_MS if it keeps seats) while this machine
+    // was asking. Time this machine spent elsewhere does not count: the start's warp (the server is not asked during it; on a slow or
     // busy PC it can take longer than that), or a stall (a suspended process, a starved PC).
     u32 asked_from = wait_start, last = wait_start;
     bool warned = false;
@@ -3624,16 +3772,25 @@ static void ref_sync() {
         check_hashes();
         if (!s_active) return;
         if (s_ref.out) { ref_dropped(); return; }
+        if (s_ref.keep && ref_wait_is_over()) return;
         if (ref_have(s_ref.need)) break;
         const u32 now = now_ms();
         if (now - last > 1000) asked_from = now; // this machine stood still: it asks again from now
         last = now;
         if (now - s_ref.sent_at > 30) ref_send(false);
         if (now - s_ref.heard_at > 1000 && now - s_mm.last_bind > 1000) { // this machine's address may have changed
+            if (s_ref.keep && s_mm.error == tbm::ERR_NOT_MEMBER) { // the answer to the last one: the room is gone
+                end_session("connection to the match server lost", nullptr, BYE_LOST);
+                return;
+            }
+            s_mm.error = 0; // so that one seen above answers this message
             mm_member(tbm::T_RELAY_BIND);
             s_mm.last_bind = now;
         }
-        if (now - s_ref.heard_at > PEER_TIMEOUT && now - asked_from > PEER_TIMEOUT) {
+        const u32 longest_wait = s_ref.keep ? SEAT_KEPT_MS : PEER_TIMEOUT;
+        const u32 silent = now - s_ref.heard_at;
+        if (s_ref.keep) show_server_wait(silent);
+        if (silent > longest_wait && now - asked_from > longest_wait) {
             end_session("connection to the match server lost", "", BYE_LOST);
             return;
         }
@@ -3672,7 +3829,10 @@ static void ref_sync() {
         notice_player(p, false);
         bool others = false;
         for (int j = 0; j < s_players; j++) if (j != s_slot && !gone(j)) others = true;
-        if (!others) { end_session("the other players left", nullptr, BYE_LOST); return; }
+        if (!others) {
+            end_session(s_ref.desync_seen ? "the players fell out of step" : "the other players left", nullptr, BYE_LOST);
+            return;
+        }
     }
     s_ref.need++;
     frame_step();
@@ -3686,6 +3846,9 @@ static void ref_sync() {
     s_ref.rush = !s_ref.free_clock && behind >= REF_RUSH_FROM && (behind > 10 || !s_ref.rush);
     s_ref.rushed += s_ref.rush;
     if (s_ref.rush) (hand >= behind ? s_ref.rushed_hand : s_ref.rushed_due)++;
+    const int told_from = s_ref.chip_up ? REF_RUSH_FROM : REF_CHIP_FROM; // once said, it stays until this machine is level
+    const bool catching_up = s_ref.keep && s_ref.rush && behind >= told_from;
+    ref_chip(catching_up ? "Catching up with the others" : nullptr);
     const u32 now = now_ms();
     if ((warned || now - s_ref.title_at > 2000) && s_active) {
         s_ref.title_at = now;
