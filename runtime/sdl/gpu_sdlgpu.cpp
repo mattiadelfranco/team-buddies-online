@@ -406,6 +406,7 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     bool hd_textured() override { return HdCard::on() && (depth[0] || (!depth_tried && depth_wanted())); }
+    bool hd_painted() override { return HdCard::on(); }
     bool hd_view() override {
         flush();
         SDL_GPUTexture*& t = depth[redirect];
@@ -894,14 +895,17 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     // A solid with a picture of its own, or the outline of one: by the distance of every point of it, which it leaves in the depth
-    // buffer as it is drawn. The outline is its far side, grown.
+    // buffer as it is drawn. The outline is its far side, grown. Paint (HdSolid::painted) shows its near side, and leaves the
+    // distance to what it is painted on.
     void draw_textured(SDL_GPURenderPass* rp, bool per_sample, const HdCard::Draw& d, Deep deep) {
         const Solid& solid = card_solids[d.pic];
         const HdBodySeen& seen = card.bodies[d.body];
-        const bool outline = d.own == HdCard::Draw::OWN_OUTLINE;
+        const bool outline = d.own == HdCard::Draw::OWN_OUTLINE, paint = d.own == HdCard::Draw::OWN_PAINT;
         const Faces far_side = mirrored(seen) ? COUNTER_CLOCKWISE_FACES : CLOCKWISE_FACES;
-        const Deep how = deep == DEPTH_TEST && d.deep ? DEPTH_BOTH : deep;
-        SDL_GPUGraphicsPipeline* p = pipe((outline ? P_SOLID : P_TEXTURED) + per_sample, 0, RGBA8, MS, how, outline ? far_side : ALL_FACES);
+        const Faces near_side = mirrored(seen) ? CLOCKWISE_FACES : COUNTER_CLOCKWISE_FACES;
+        const Faces faces = outline ? far_side : paint ? near_side : ALL_FACES;
+        const Deep how = deep == DEPTH_TEST && d.deep && !paint ? DEPTH_BOTH : deep;
+        SDL_GPUGraphicsPipeline* p = pipe((outline ? P_SOLID : P_TEXTURED) + per_sample, 0, RGBA8, MS, how, faces);
         if (!p || !target_view(rp, d.x0, d.y0, d.x1, d.y1, deep_from(d.deep), deep_to(d.deep, d.thing, how))) return;
         SDL_BindGPUGraphicsPipeline(rp, p);
         solid_smp = solid.repeats ? repeat_smp : edge_smp;
