@@ -150,7 +150,7 @@ the controllers go to the others; with one for each, player 1 has both the keybo
 teams*: how many (*Auto* fills the map). A map has room for as many teams as it has bases, players and computer teams
 together: 2 to 4 on the game's own maps, up to 6 on a custom level whose maker placed that many. Then the battle type,
 map (the ones with enough bases), limit and toys (*Map's default*: the ones made for that map, or those of the
-world it is from), *Max buddies* (the most a team can have: 4 as in the original, 5 or 6; it starts at what the
+world it is from), *Max buddies* (the most a team can have: 4 as in the original, up to 12; more than 6 bring the extended limits; it starts at what the
 map says) and *Start battle*: the game opens
 straight in it, the screen split between the players, and the page comes back when the battle ends.
 

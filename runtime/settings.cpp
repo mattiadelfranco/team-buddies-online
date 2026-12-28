@@ -385,7 +385,7 @@ bool settings_save(const std::string& path) {
         f << "online_radar = " << (s.online_radar == 0 ? "off" : s.online_radar == 2 ? "all" : "bases") << "\n";
         f << "online_stats = " << b(s.online_stats) << "\n";
         f << "; a room you host through the match server: the server decides every frame's inputs (off: the players'\n";
-        f << "; games agree among themselves; on: every frame waits for the server, players far from it are dropped)\n";
+        f << "; games agree among themselves, and each battle waits for all their inputs)\n";
         f << "online_referee = " << b(s.online_referee) << "\n";
         f << "; matchmaking server for Quick Match and room codes (host name or IP, optionally :port)\n";
         f << "match_server = " << s.match_server << "\n";
