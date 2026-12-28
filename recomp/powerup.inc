@@ -1,4 +1,4 @@
-    // --- power-ups made of effects (runtime/powerup_set.cpp): a battle begins, a unit takes one, has its tick, begins, dies of
+    // --- power-ups made of effects (game/battle/items/powerup_set.cpp): a battle begins, a unit takes one, has its tick, begins, dies of
     // the Armageddon barrel
     {"ENG", 0x80074C60u, nullptr, "powerup_battle();"},
     {"ENG", 0x80060864u, nullptr, "if (powerup_take(c)) c->r[3] = 23u;"},   // 23: past the game's own, only the sparkle

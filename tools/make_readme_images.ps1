@@ -1,6 +1,6 @@
 # Draws the README's download buttons and feature tiles (docs\images\*.svg). logo.png and banner.png are not made here.
 # Everything is this project's own drawing (the crate of tools\make_icon.ps1), nothing comes from the game.
-# Letters are turned into outlines of the launcher's Roboto (launcher\linux\fonts, SIL OFL 1.1), because an SVG shown
+# Letters are turned into outlines of the launcher's Roboto (launcher\fonts, SIL OFL 1.1), because an SVG shown
 # as a picture cannot load fonts.
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
@@ -11,7 +11,7 @@ $inv = [Globalization.CultureInfo]::InvariantCulture
 $utf8 = New-Object Text.UTF8Encoding $false
 
 $fonts = New-Object Drawing.Text.PrivateFontCollection
-"Black", "Regular", "SemiBold" | ForEach-Object { $fonts.AddFontFile((Join-Path $root "launcher\linux\fonts\Roboto-$_.ttf")) }
+"Black", "Regular", "SemiBold" | ForEach-Object { $fonts.AddFontFile((Join-Path $root "launcher\fonts\Roboto-$_.ttf")) }
 function Get-Family([string]$name) { $fonts.Families | Where-Object { $_.Name -eq $name } }
 
 function Format-Num([double]$v) { [Math]::Round($v, 2).ToString("0.##", $inv) }

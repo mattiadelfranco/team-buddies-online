@@ -2,7 +2,7 @@
 
 A `.tbmap` (docs/TBMAP_FORMAT.md) is almost all data of the game's disc, so it must not be published. A **recipe** holds
 what the level's author made and says where the rest is on the disc. The launcher makes it when a level is published
-(`launcher/recipe.h`, `make`), and puts the level together from the player's own disc when it is downloaded (`build`).
+(`launcher/services/recipe.h`, `make`), and puts the level together from the player's own disc when it is downloaded (`build`).
 
 - The same recipe gives the same `.tbmap`, byte for byte, on every machine: online play knows a level by its bytes. The
   file it gives is not the author's own `.tbmap` (it is packed anew, without what is left out), but the level in it is the same.

@@ -4,7 +4,7 @@
   tbweapons_pack.py FOLDER OUT.tbweapons     pack FOLDER's manifest.json and weapons.json
   tbweapons_pack.py --check FILE.tbweapons   read one back and say what it changes
 
-The checks are those of runtime/weapon_set.cpp and runtime/vehicle_set.cpp: the same names and ranges.
+The checks are those of game/battle/weapons/weapon_set.cpp and game/battle/vehicles/vehicle_set.cpp: the same names and ranges.
 """
 import base64
 import binascii
