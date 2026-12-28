@@ -237,20 +237,20 @@ Doing doing_of(u32 buddy, bool moved) {
     Doing doing;
     const bool dying = unit::state_flags(buddy) & unit::DYING, in_ice = unit::body_flags(buddy) & unit::IN_ICE;
     if (hd_buddy_ridden() || dying || in_ice) return doing;
-    const float frame = unit::frame(buddy, unit::IN_BODY);
-    if (const u32 clip_at = unit::clip(buddy); in_ram(clip_at)) {
+    const float frame = unit::frame(buddy, unit::UPPER);
+    if (const u32 clip_at = unit::clip(buddy, unit::UPPER); in_ram(clip_at)) {
         doing_a_clip(clip_at, frame, doing);
         return doing;
     }
-    if (const u32 walk_at = unit::walk(buddy); in_ram(walk_at)) {
+    if (const u32 walk_at = unit::walk(buddy, unit::UPPER); in_ram(walk_at)) {
         const float first = gait::first(walk_at), frames = (float)gait::last(walk_at) - first + 1;
         const float rounds = (frame - first) / frames;
         doing.move = BUDDY_WALK;
         doing.along = frames > 1 ? rounds - std::floor(rounds) : 0;
         return doing;
     }
-    const u32 busy = unit::busy(buddy, 0) | unit::busy(buddy, 1);
-    if (!moved && !(busy & ~unit::IDLING)) doing.move = BUDDY_STILL;
+    const u32 busy = unit::busy(buddy, unit::UPPER) | unit::busy(buddy, unit::LEGS);
+    if (!moved && !(busy & ~activity::IDLE)) doing.move = BUDDY_STILL;
     return doing;
 }
 
