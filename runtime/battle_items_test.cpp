@@ -85,7 +85,10 @@ void toy_to_put(RoutineCase& test) {
     any_battle(test);
     const u32 who = any_unit(test);
     if (!who) return;
-    test.argument(0, test.chance(5) ? 0 : any_toy(test));
+    const u32 a_toy = test.chance(5) ? 0 : any_toy(test);
+    // the game's own routine cannot make a Buddy any more: it looks for the team where the port no longer keeps it (team_table.h)
+    if (a_toy && toy::kind(a_toy) == toy::BUDDY) return test.skip();
+    test.argument(0, a_toy);
     test.argument(1, test.chance(40) ? 0 : who);
     test.argument(2, who + thing::POSITION);
     if (test.chance(10)) set(test, game_list::used, LIST, items_most());
