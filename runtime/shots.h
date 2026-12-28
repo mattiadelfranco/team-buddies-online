@@ -66,6 +66,7 @@ enum Method : u32 {
     MOVE = 12,
     LAUNCH = 14,
     STEP = 15,
+    IS_BLOW = 16,                          // 1: a blow, and not a shot
     FIRST_PLACE = 18,                      // of a blow: where it begins
     TOUCH = 19                             // (HIT_THEM): what a blow or an explosion touches is hit
 };
