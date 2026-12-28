@@ -1,5 +1,5 @@
 // game_records.h - the fields of the game's records, by name: the one place that says where in a unit, a team, a
-// crate or a stacking pad a value lies, how wide it is and what it means.
+// crate, a stacking pad or a rule of the match a value lies, how wide it is and what it means.
 //
 // The records stay the game's own bytes in its RAM, in its layout: a field here is a name over the same bytes, so
 // code that goes through it leaves the memory the game's own code leaves (tools/same_run.py is the proof).
@@ -35,13 +35,15 @@ template <class T> struct Field {
     }
 };
 
-// a row of values of the same kind, one after the other in the record
+// a row of values of the same kind, one after the other in the record; `apart` is how many bytes from one to the next,
+// where something else stands between them
 template <class T> struct Fields {
-    u32 offset, count;
-    constexpr Fields(u32 offset_in_record, u32 how_many) : offset(offset_in_record), count(how_many) {}
-    constexpr u32 at(u32 record, u32 index) const { return record + offset + index * (u32)sizeof(T); }
-    T operator()(u32 record, u32 index) const { return Field<T>(offset + index * (u32)sizeof(T))(record); }
-    void set(u32 record, u32 index, T value) const { Field<T>(offset + index * (u32)sizeof(T)).set(record, value); }
+    u32 offset, count, apart;
+    constexpr Fields(u32 offset_in_record, u32 how_many, u32 bytes_apart = sizeof(T))
+        : offset(offset_in_record), count(how_many), apart(bytes_apart) {}
+    constexpr u32 at(u32 record, u32 index) const { return record + offset + index * apart; }
+    T operator()(u32 record, u32 index) const { return Field<T>(offset + index * apart)(record); }
+    void set(u32 record, u32 index, T value) const { Field<T>(offset + index * apart).set(record, value); }
 };
 
 // ------------------------------------------------------------------ a thing
@@ -176,6 +178,7 @@ inline constexpr Field<u32> team{792};            // -> its team
 inline constexpr Field<u32> vehicle{808};         // -> the vehicle it is in, 0 on foot
 inline constexpr Field<s16> powerup{UNIT_POWERUP};       // the power-up it has, as its toy's number
 inline constexpr Field<u16> powerup_ticks{UNIT_POWERUP_TICKS}; // how long that power-up still lasts, in steps of the rules
+inline constexpr Field<u16> healing{850};         // life the zones it stands in give it at this step, below 0 take
 inline constexpr Field<u32> struck_by{856};       // -> the team of the last that hit it, for the count of who killed whom
 }
 
@@ -246,7 +249,10 @@ inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
 }
 
 // ------------------------------------------------------------------ a vehicle
+// Anything of VEHICLES.BIN, a turret too: what the level editor's documents call a prop
 namespace vehicle {
+inline constexpr Field<u32> type{424};            // -> its type's record (vehicle_type)
+inline constexpr Field<u16> health{432};
 inline constexpr Field<u32> driver{436};          // -> the unit in it, 0 none
 }
 
@@ -293,9 +299,12 @@ namespace team {
 inline constexpr u32 SIZE = 228, UNIT_PLACES = 6, ALLY_PLACES = 8;
 inline constexpr Field<u32> colour{0};
 inline constexpr Field<u32> build_item{4};        // the item its build boxes have picked (build_hud.cpp)
+inline constexpr Field<u32> lost{16};             // not 0: it is out of the battle
+inline constexpr Field<s32> points{36};
 inline constexpr Field<u16> number{52};
 inline constexpr Fields<u32> units{56, UNIT_PLACES};   // -> its members, 0 a free place
 inline constexpr Field<u32> members{80};          // the list (namespace game_list) of the places of `units` in use
+inline constexpr Field<u32> alive{84};            // how many members are alive
 inline constexpr Fields<u32> allies{160, ALLY_PLACES}; // -> the teams on its side, 0 none
 inline constexpr Field<u32> pad{216};             // -> its stacking pad
 inline constexpr Field<u32> free_build{220};       // not 0: it builds freely, no item picked
@@ -504,4 +513,146 @@ inline constexpr Field<u32> previous_row{16};     // -> for each place in use, t
 inline constexpr Field<u32> free_row{20};         // -> the places, those that are free from number `used` on
 inline u32 next(u32 list, u32 place) { return mem_read16(next_row(list) + 2 * place); }
 inline bool full(u32 list) { return used(list) >= places(list); }
+}
+
+// ------------------------------------------------------------------ an item
+// It lies on the ground to be taken: a weapon, a heart.
+namespace item {
+inline constexpr u32 SIZE = 192;
+inline constexpr Field<u32> type{184};            // -> its type's record, which starts with the type's number
+}
+
+// ------------------------------------------------------------------ how a match was set up in the menus
+namespace setup {
+inline constexpr Field<s16> battle_type{18};
+enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
+inline constexpr Field<s16> points_limit{40};     // the points that win, below 0 none
+}
+
+// ------------------------------------------------------------------ the rules of a match
+// What a level's mission script becomes once the game has read it (GAME 800EC1C4 to 800F06F0). The level editor's
+// docs/FORMATS.md, "Mission script", describes the script itself.
+
+// A sensor measures one thing: units, vehicles' health, items or time, on the whole map or in zones.
+namespace sensor {
+inline constexpr u32 SIZE = 164, UNIT_PLACES = 12;
+inline constexpr Field<u16> teams_in{2};          // how many of its teams it met (from a list: how many of their units)
+inline constexpr Field<u16> vehicles_in{4};       // how many of its vehicles there are, or their health
+inline constexpr Field<u16> teams_met{6};         // a bit for each team it met
+inline constexpr Field<u16> count{8};             // units by type, items, or the steps of a clock
+inline constexpr Field<u16> types_listed{12};     // how many types of unit it looks for ...
+inline constexpr Field<s16> teams_listed{14};     // ... how many teams, -1 any ...
+inline constexpr Field<u32> any_units_listed{12}; // ... those two at once: 0, no units at all
+inline constexpr Field<s16> vehicles_listed{16};
+inline constexpr Field<s16> items_listed{18};
+inline constexpr Field<s16> on{20};               // 0 off, below 0 always on, else a count that rules raise and lower
+inline constexpr Field<u16> units_in{22};         // how many of `units`
+inline constexpr Fields<u16> types{60, 4};        // what it looks for. One script of the disc lists six teams, which
+inline constexpr Fields<u16> teams{68, 4};        // run on into the vehicles and the items
+inline constexpr Fields<u16> vehicles{76, 2};
+inline constexpr Fields<u16> items{80, 2};
+inline constexpr Field<u32> mode{84};             // what it measures:
+enum Mode : u32 {
+    NOTHING = 0xFFFFFFFF,
+    ON_MAP = 0,                                   // on the whole map; with nothing listed, a counter for the rules
+    IN_ZONES = 1,
+    HEALTH_ZONE = 2,                              // a zone that heals or hurts
+    TEMPERATURE_ZONE = 3,                         // a zone that freezes or warms
+    ZONE_TO_TAKE = 4,                             // a zone that belongs to the team alone in it
+    CLOCK = 5,
+    GOAL = 6,                                     // Capture's pens, Bomb Ball's goals
+    ITEMS = 7,
+    VEHICLE_HEALTH = 8
+};
+inline constexpr Field<u32> who{88};              // whose units count:
+enum Who : u32 { EVERYBODY = 0, TEAMS = 1, ANIMALS = 2, PLAYED_BY_HAND = 3 };
+inline constexpr Fields<u32> units{92, UNIT_PLACES};   // -> the units it counted
+inline constexpr Field<u32> strength{140};        // of a zone that heals, hurts, freezes or warms
+inline constexpr Field<u32> taken{144};           // 1: something is in the zone, and as much as a step before
+inline constexpr Field<u32> taken_before{148};    // the same, a step before
+inline constexpr Field<u16> total_before{152};    // how much was in it a step before
+inline constexpr Field<s16> owner{154};           // the number of the team the zone belongs to, -1 none
+inline constexpr Field<u16> flags{156};
+inline constexpr u16 CLOCK_RUNS = 1;              // a bit of flags
+inline constexpr Field<u32> routines{160};        // -> the table of the game's routines for its kind
+}
+
+// A condition compares a sensor with a number or with another sensor. The same record can be an action instead, done
+// when its rule is done: the operation says which of the two.
+namespace condition {
+inline constexpr Field<u32> sensor_a{4};          // -> a sensor
+inline constexpr Field<u32> sensor_b{8};          // -> the sensor it is compared with, for those operations
+inline constexpr Field<u32> operation{12};
+enum Operation : u32 {
+    EQUALS, BELOW, ABOVE,                         // the sensor's total against `value`
+    TAKE_FROM_COUNT, ADD_TO_COUNT,                // actions, by `value`
+    LOWER_SWITCH, RAISE_SWITCH,                   // actions on the sensor's `on`, by `value`
+    EQUALS_SENSOR, EQUALS_SWITCH,                 // against sensor_b's total, or against its `on`
+    BELOW_SENSOR, BELOW_SWITCH,
+    ABOVE_SENSOR, ABOVE_SWITCH,
+    ZONE_JUST_TAKEN,                              // the zone's `taken` became `value` at this step
+    ZONE_BELONGS_TO,                              // team number `value`
+    START_CLOCK, STOP_CLOCK,                      // actions; the next two do the same
+    START_CLOCK_2, STOP_CLOCK_2,
+    SET_PLAYER_NUMBER,                            // action: `value` into the player's record; what it is for is not known
+    SHOW_MESSAGE,                                 // action: text number `value`
+    OPERATIONS
+};
+inline constexpr Field<s32> value{16};
+inline constexpr Field<u32> always_true{20};      // not 0: it holds, whatever the sensors say
+}
+
+// A rule does something when all its conditions hold, once, or again each time a rule makes it ready.
+namespace rule {
+inline constexpr u32 SIZE = 236;
+inline constexpr Field<s16> place{8};             // its place in the list of rules
+inline constexpr Field<u32> mode{12};             // what it does:
+enum Mode : u32 {
+    START_CRATE_ZONE, STOP_CRATE_ZONE,            // the zones where crates fall
+    SEND_UNITS, TAKE_UNITS_AWAY,                  // away: those its sensors counted
+    OBJECTS_ON, OBJECTS_OFF, PAINT_OBJECTS,       // paint: in the colour of the zone's team
+    BRING_VEHICLES
+};
+inline constexpr Fields<u32> objects{48, 2};      // -> objects and vehicles that must be destroyed first (0: destroyed)
+inline constexpr Fields<u32> vehicles{56, 2};
+inline constexpr Fields<u32> conditions{88, 6};   // -> its conditions and actions
+inline constexpr Fields<u32> animations{136, 4};  // -> animations of the ground it changes
+inline constexpr Fields<u16> rules_to_ready{152, 4, 4};     // places of rules it makes ready again
+inline constexpr Fields<u32> strength_sensors{168, 4, 8};   // -> the sensors it gives a strength ...
+inline constexpr Fields<s32> strength_values{172, 4, 8};    // ... and which
+inline constexpr Field<u8> object_count{206};
+inline constexpr Field<u8> vehicle_count{207};
+inline constexpr Field<u8> condition_count{209};
+inline constexpr Field<u8> state{211};
+inline constexpr u8 DONE = 1, RUNNING = 2, READY_AGAIN = 4;   // bits of state
+inline constexpr Field<u16> animation_count{214};
+inline constexpr Field<u16> ready_count{216};
+inline constexpr Field<u16> strength_count{218};
+inline constexpr Field<u32> any_points{224};      // the two below at once: 0, it gives none
+inline constexpr Field<s16> owner_points{224};    // to the team the zone belongs to ...
+inline constexpr Field<s16> other_points{226};    // ... and to each of the others
+inline constexpr Field<s32> points_owner{228};    // the number of that team
+inline constexpr Field<u32> points_zone{232};     // -> the zone's sensor, once it was looked for
+}
+
+// An ending: when all its conditions hold the match is over, for the teams it lists.
+namespace ending {
+inline constexpr u32 SIZE = 84;
+inline constexpr Field<u32> type{4};
+enum Type : u32 {
+    WIN = 5, LOSE = 6,
+    BONUS = 13,                                   // a mission's bonus goal, which ends nothing
+    MOST_POINTS = 14, FEWEST_POINTS = 15,         // the time or the points are up: the first win, or the last lose
+    SPENT = 17                                    // a bonus goal that was reached
+};
+inline constexpr Field<u16> condition_count{8};
+inline constexpr Field<s16> team_count{10};       // -1: every team
+inline constexpr Fields<u32> conditions{12, 10};  // -> its conditions
+inline constexpr Fields<u16> teams{52, 4};
+inline constexpr Fields<u16> unlocks{60, 4};      // what winning opens
+inline constexpr Field<u16> unlock_count{68};
+inline constexpr Fields<u8> unlock_options{70, 3};     // three numbers that go with them, NO_OPTION none
+inline constexpr u8 NO_OPTION = 0xFF;
+inline constexpr Fields<u8> missions{73, 7};      // the missions that winning opens
+inline constexpr Field<u32> mission_count{80};
 }
