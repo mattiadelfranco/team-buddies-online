@@ -8,7 +8,6 @@
 //
 // The hooks that put these routines in the game's place are in recomp/crates.inc.
 #pragma once
-#include "crate_list.h"
 #include "game_records.h"
 
 namespace crates {

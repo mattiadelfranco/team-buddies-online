@@ -186,6 +186,7 @@
     {0x8010E724u, 0x8010E724u},
     {0x80110058u, 0x801124ECu},
     {0x80113BACu, 0x80116040u},
+    {0x8011603Cu, 0x8011603Cu},
     {0x80113BC0u, 0x80116054u},
     {0x80115F2Cu, 0x80115F2Cu},
     {0x8011669Cu, 0x80118B30u},
@@ -202,7 +203,6 @@
     // the rewrite of the crates (crates_read.cpp, crates_test.cpp)
     {0x8005A480u, 0x8005A480u},
     {0x800808ACu, 0x800808ACu},
-    {0x8011603Cu, 0x8011603Cu},
     {0x80118ADCu, 0x80118ADCu},
     {0x8011A320u, 0x8011A320u},
     {0x800E4C50u, 0x800E4C50u},

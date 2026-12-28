@@ -1,6 +1,5 @@
 // units_test.cpp - test harness: the cases on which the routines of units.cpp are compared with the game's own
 // (routine_test.h). Each takes a unit of the battle and draws at random what the routine reads.
-#include "crate_list.h"
 #include "region.h"
 #include "routine_test.h"
 #include "game_records.h"
@@ -60,7 +59,7 @@ void any_unit(RoutineCase& test) {
     set_bits(test, unit::effect_flags, buddy, {unit::KEEP_PUSH});
     set(test, unit::powerup, buddy, test.chance(30) ? NO_POWERUP : FIRST_POWERUP + test.random(POWERUPS));
 
-    const u32 any_crate = crate_list() + test.random(crate_places()) * crate::SIZE;
+    const u32 any_crate = crates_at() + test.random(crates_most()) * crate::SIZE;
     set(test, unit::carries, buddy, test.chance(40) ? any_crate : 0);
     set_bits(test, crate::flags, any_crate, {crate::BLUE});
     set(test, unit::grabbed, buddy, test.chance(30) ? test.pick(units) : 0);

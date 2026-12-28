@@ -17,6 +17,10 @@ const u32 PADS_ALWAYS_THERE = 4;
 const u32 PILE_ORDERS = 18;
 const u32 PILE_KINDS = 20;                       // two more than there are: those are the hidden toys
 constexpr s32 MAP_SIDE = 64 * 512;
+const u32 BODY_MIDDLE = 4;                       // where a body keeps the position of its middle
+const u32 SINE_AND_COSINE = ra(0x80014E9Cu);     // for each angle two s16
+constexpr u32 FULL_TURN = 4096;
+constexpr s32 ONE = 4096;                        // what stands for 1 in a sine
 
 template <class T> void set(RoutineCase& test, const Field<T>& field, u32 record, u32 value) {
     if constexpr (sizeof(T) == 2) test.set16(record + field.offset, value);
@@ -27,7 +31,7 @@ template <class T> void set(RoutineCase& test, const Fields<T>& fields, u32 reco
 }
 
 u32 first_unit() { return units_moved() ? units_at() : UNITS_OF_GAME; }
-u32 any_crate(RoutineCase& test) { return crate_list() + test.random(crate_places()) * crate::SIZE; }
+u32 any_crate(RoutineCase& test) { return crates_at() + test.random(crates_most()) * crate::SIZE; }
 u32 any_pad(RoutineCase& test) { return PADS + test.random(PADS_ALWAYS_THERE) * pad::SIZE; }
 u32 sides_of(u32 wide, u32 high, u32 deep) { return wide | high << 2 | deep << 4; }
 
@@ -105,8 +109,8 @@ void a_place_among_zones(RoutineCase& test) {
 }
 
 void crates_lying_about(RoutineCase& test) {
-    for (u32 i = 0; i < crate_places(); i++) {
-        const u32 crate = crate_list() + i * crate::SIZE;
+    for (u32 i = 0; i < crates_most(); i++) {
+        const u32 crate = crates_at() + i * crate::SIZE;
         set(test, crate::on_pad, crate, test.chance(70) ? crate::NO_PAD : test.random(PADS_ALWAYS_THERE));
         set(test, crate::state, crate, test.pick({0u, 0u, crate::CARRIED, crate::GONE, ~(crate::CARRIED | crate::GONE)}));
     }
@@ -141,12 +145,13 @@ void a_crate_and_its_pad(RoutineCase& test) {
     test.argument(0, crate);
 }
 
-// A buddy in the air over a few crates would meet none: it is put beside the crate, on its side or a little off.
+// A buddy near a crate and turned to it, more or less, so that the crate is often what it has in front.
 void a_buddy_by_a_crate(RoutineCase& test) {
     std::vector<u32> crates_there;
-    for (u32 i = 0; i < crate_places(); i++) {
-        const u32 crate = crate_list() + i * crate::SIZE;
-        if (crate::sides(crate) != crate::NO_CRATE) crates_there.push_back(crate);
+    for (u32 i = 0; i < crates_most(); i++) {
+        const u32 crate = crates_at() + i * crate::SIZE;
+        const bool on_the_ground = !(crate::state(crate) & (crate::CARRIED | crate::GONE));
+        if (crate::sides(crate) != crate::NO_CRATE && on_the_ground) crates_there.push_back(crate);
     }
     if (crates_there.empty()) {
         test.skip();
@@ -154,12 +159,19 @@ void a_buddy_by_a_crate(RoutineCase& test) {
     }
     const u32 crate = test.pick(crates_there);
     const u32 buddy = first_unit() + test.random(UNITS_ALWAYS_THERE) * unit::SIZE;
-    const s32 farthest = 700;
-    set(test, unit::x, buddy, (u32)(crate::x(crate) + test.random_between(-farthest, farthest)));
-    set(test, unit::z, buddy, (u32)(crate::z(crate) + test.random_between(-farthest, farthest)));
-    set(test, unit::facing, buddy, test.random(4096));
+    const u32 crate_middle = crate + crate::BODY + BODY_MIDDLE;
+    const u32 buddy_middle = buddy + unit::BODY + BODY_MIDDLE;
+    const u32 towards_crate = test.random(FULL_TURN);
+    const u32 sine_and_cosine = SINE_AND_COSINE + 4 * towards_crate;
+    const s32 sine = (s16)mem_read16(sine_and_cosine);
+    const s32 cosine = (s16)mem_read16(sine_and_cosine + 2);
+    const s32 away = test.random_between(100, 700);
+    set(test, position::x, buddy_middle, (u32)(position::x(crate_middle) - away * sine / ONE));
+    set(test, position::y, buddy_middle, (u32)position::y(crate_middle));
+    set(test, position::z, buddy_middle, (u32)(position::z(crate_middle) - away * cosine / ONE));
+    set(test, unit::facing, buddy, (towards_crate + (u32)test.random_between(-200, 200)) % FULL_TURN);
     set(test, unit::touched, buddy, test.chance(70) ? crate : 0);
-    test.argument(0, test.chance(80) ? crate : test.pick(crates_there));
+    test.argument(0, test.chance(70) ? crate : test.pick(crates_there));
     test.argument(1, buddy);
 }
 
@@ -193,10 +205,10 @@ void a_place_over_a_pad(RoutineCase& test) {
 void a_pad_with_crates(RoutineCase& test) {
     const u32 pad = any_pad(test);
     const u32 blue_ones = test.pick({0u, 10u, 50u});
-    for (u32 i = 0; i < crate_places(); i++) {
+    for (u32 i = 0; i < crates_most(); i++) {
         const u32 other_colours = test.pick({0u, 0x80u, 0xC0u});
         const u32 colour = test.chance(blue_ones) ? crate::BLUE : other_colours;
-        set(test, crate::flags, crate_list() + i * crate::SIZE, colour | test.random(4));
+        set(test, crate::flags, crates_at() + i * crate::SIZE, colour | test.random(4));
     }
     fill_squares(test, pad);
     test.argument(0, pad);

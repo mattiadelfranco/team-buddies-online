@@ -25,7 +25,7 @@
 // has the game's own controls.
 #include "platform_common.h"
 #include "keys.h"
-#include "rec.h"
+#include "game_records.h"
 #include "region.h"
 #include "settings.h"
 #include <algorithm>
@@ -43,9 +43,9 @@ const u32 UNIT_FACING = 18, UNIT_FACING2 = 22, UNIT_WALK = 62, UNIT_FLAGS = 80, 
           UNIT_CARRIES = 572, UNIT_HELD = 586, UNIT_PRESSED = 588, UNIT_DIR = 590, UNIT_PAD_DIR = 594, UNIT_STATE = 608,
           UNIT_TARGET = 616, UNIT_DOWN = 668, UNIT_TEAM = 792, UNIT_VEHICLE = 808;
 const u16 HELD_R1 = 0x0008, HELD_R2 = 0x0100, STATE_STRAFE = 0x0010; // the game's button bits in +586
-// the crates, 45 of 240 bytes (GAME 800E2E1C): +80 flags, +108 / +112 place, +184 state, +192 kind (21 a crate, 0 a free
+// the crates, crates_most() of them (GAME 800E2E1C): +80 flags, +108 / +112 place, +184 state, +192 kind (21 a crate, 0 a free
 // place), +196 the stacking pad it is on (FACEFACE: none), +232 what holds it. The pads: 328 bytes each; team +216 its own
-const u32 CRATES = ra(0x80113BC0u), PADS = ra(0x801166A0u), NO_PAD = 0xFACEFACEu;
+const u32 PADS = ra(0x801166A0u), NO_PAD = 0xFACEFACEu;
 const u32 SINES = ra(0x80014E9Cu); // the game's table: s16 sine, s16 cosine (4096 = 1) for each of 4096 angles
 const u32 VIEW_MATRIX = 0x1F800384u; // the view being built: its camera as a GTE MATRIX
 const int DOUBLE_CLICK_FRAMES = 20, PRESS_FRAMES = 4; // from press to press (a third of a second); how long Circle is held
@@ -77,7 +77,8 @@ bool crate_in_reach() {
     const double a = s16_at(u + UNIT_FACING) * (3.14159265358979 / 2048), sx = std::sin(a), sz = std::cos(a);
     const double x = s16_at(u + 108) - 128 * sx, z = s16_at(u + 112) - 128 * sz; // from a step behind
     const u32 team = mem_read32(u + UNIT_TEAM), own_pad = team ? mem_read32(team + 216) : 0;
-    for (u32 c = CRATES; c < CRATES + 45 * 240; c += 240) {
+    const u32 crates = crates_at(), crates_end = crates + crates_most() * crate::SIZE;
+    for (u32 c = crates; c < crates_end; c += crate::SIZE) {
         if (!mem_read16(c + 192) || mem_read32(c + 232) || (mem_read32(c + 80) & 0x1004) || (mem_read32(c + 184) & 0x108)) continue;
         const u32 pad = mem_read32(c + 196);
         if (pad != NO_PAD && PADS + 328 * pad != own_pad) continue; // on another team's pad

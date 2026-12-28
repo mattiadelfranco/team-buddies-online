@@ -59,6 +59,7 @@ inline constexpr Field<s16> speed_z{56};
 inline constexpr Field<u16> walk_angle{62};       // the angle it walks at: while it aims, not the one it looks at
 inline constexpr Field<u32> body_flags{80};       // how it stands: IN_AIR, JUMPED, ON_THING (on a crate or a vehicle)
 inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04, ON_THING = 0x40;
+inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<s16> life{176};            // how much it has when unhurt
 inline constexpr Field<s16> hurt{178};            // how much of that it has lost
 inline constexpr Field<u32> touched{180};         // -> the thing it bumps into, 0 none
@@ -122,6 +123,7 @@ inline constexpr Field<u32> colour{0};
 inline constexpr Field<u32> build_item{4};        // the item its build boxes have picked (build_hud.cpp)
 inline constexpr Field<u16> number{52};
 inline constexpr Fields<u32> units{56, UNIT_PLACES};   // -> its members, 0 a free place
+inline constexpr Field<u32> members{80};          // the list (namespace list) of the places of `units` in use
 inline constexpr Fields<u32> allies{160, ALLY_PLACES}; // -> the teams on its side, 0 none
 inline constexpr Field<u32> pad{216};             // -> its stacking pad
 inline constexpr Field<u32> free_build{220};       // not 0: it builds freely, no item picked
@@ -137,10 +139,10 @@ inline constexpr Field<s16> z{4};
 }
 
 // ------------------------------------------------------------------ a crate
-// Also a pile, which is one crate several squares big: the crates it was made from are gone. Where the list of crates is
-// and how many it holds: crate_list.h.
+// Also a pile, which is one crate several squares big: the crates it was made from are gone. Where the crates are:
+// crates_at (rec.h).
 namespace crate {
-inline constexpr u32 SIZE = 240;
+inline constexpr u32 SIZE = 240, PLACES = 45;      // the game's list; how many this battle has: crates_most (rec.h)
 inline constexpr u32 POSITION = 8;                // where its position begins
 inline constexpr Field<s16> x{8};
 inline constexpr Field<s16> z{12};
@@ -195,4 +197,20 @@ inline constexpr Field<s16> depth{190};
 inline constexpr Fields<u32> places{192, SQUARES};   // -> the crate in each, 0 none: x + SIDE * z + LAYER * height
 inline constexpr Field<u32> off{308};             // not 0: nothing can be stacked on it now
 inline constexpr Field<u32> base_thing{312};      // -> what stands at the team's base and has the base's life
+}
+
+// ------------------------------------------------------------------ a list of places
+// How the game keeps nearly everything that comes and goes in a battle: a fixed number of places, and three rows of u16
+// with one number for each place. The things themselves lie elsewhere, in the order of the places.
+namespace list {
+inline constexpr u32 SIZE = 24;
+inline constexpr u32 END = 0xFFFF;                // in `first` and in the rows: no place
+inline constexpr Field<u32> places{0};            // how many there are
+inline constexpr Field<u32> used{4};              // how many of them are in use
+inline constexpr Field<u32> first{8};             // the first place in use, END when none is
+inline constexpr Field<u32> next_row{12};         // -> for each place in use, the one after it
+inline constexpr Field<u32> previous_row{16};     // -> for each place in use, the one before it
+inline constexpr Field<u32> free_row{20};         // -> the places, those that are free from number `used` on
+inline u32 next(u32 list, u32 place) { return mem_read16(next_row(list) + 2 * place); }
+inline bool full(u32 list) { return used(list) >= places(list); }
 }

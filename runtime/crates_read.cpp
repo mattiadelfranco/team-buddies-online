@@ -11,12 +11,7 @@
 using namespace crates;
 
 namespace {
-// The crates in use are a chain of numbers: the first is in the list's head, and a table gives for each the next one.
-const u32 LIST = ra(0x8011603Cu);
-constexpr Field<u32> list_first{8};
-constexpr Field<u32> list_next_table{12};
-const u32 LIST_END = 0xFFFF;
-
+const u32 LIST = ra(0x8011603Cu);                 // of the crates in the battle (namespace list); they are at crates_at()
 const u32 PADS = ra(0x801166A0u);
 const u32 ZONE_COUNT = ra(0x80117790u);           // u16
 const u32 ZONE_LIST = ra(0x80117794u);            // the address of the first zone
@@ -176,10 +171,9 @@ void crate_zone_nearest(CPU* c) {
 
 // GAME 800E4F14: how many crates a team could still pick up: on no pad and in no one's hands. Takes nothing.
 void crate_count_loose(CPU* c) {
-    const u32 next_table = list_next_table(LIST);
     u32 loose = 0;
-    for (u32 number = list_first(LIST); number != LIST_END; number = mem_read16(next_table + 2 * number)) {
-        const u32 crate = crate_list() + number * crate::SIZE;
+    for (u32 number = list::first(LIST); number != list::END; number = list::next(LIST, number)) {
+        const u32 crate = crates_at() + number * crate::SIZE;
         const bool on_pad = crate::on_pad(crate) != crate::NO_PAD;
         const bool taken = crate::state(crate) & (crate::CARRIED | crate::GONE);
         if (!on_pad && !taken) loose++;
