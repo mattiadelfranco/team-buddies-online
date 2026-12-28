@@ -293,7 +293,7 @@ Answer weapon_best_distance(const Asker& me) {
 // GAME 800CA3B0: the damage its vehicle has; on foot, 1 when it carries something
 Answer vehicle_damage(const Asker& me) {
     const u32 its_vehicle = me.vehicle();
-    return its_vehicle ? vehicle::damage(its_vehicle) : unit::carries(me.unit()) != 0;
+    return its_vehicle ? vehicle::crates(its_vehicle) : unit::carries(me.unit()) != 0;
 }
 
 // GAME 800CA400: 0 on foot, 1 it drives, 2 it is carried
@@ -321,7 +321,7 @@ Answer vehicle_health(const Asker& me) {
     if (!its_vehicle) return ON_FOOT;
     const u32 full = vehicle_type::life(vehicle::type(its_vehicle));
     if (!full) return CANT_BE_HURT;
-    const u32 left = full - vehicle::damage(its_vehicle);
+    const u32 left = full - vehicle::crates(its_vehicle);
     return vehicle::driver(its_vehicle) == me.unit() ? left : left + FOR_PASSENGERS;
 }
 

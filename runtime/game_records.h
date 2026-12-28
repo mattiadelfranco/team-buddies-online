@@ -119,6 +119,7 @@ inline constexpr Field<s16> pace{68};             // how fast it really went alo
 inline constexpr Field<u16> list_place{74};       // its place in the game's list of units
 inline constexpr Field<u32> body_flags{80};       // how it stands and moves:
 inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04;
+inline constexpr u32 ON_FOOT = 0x20;              // not in a vehicle
 inline constexpr u32 ON_THING = 0x40;             // on a crate or a vehicle
 inline constexpr u32 MOVED = 0x80;                // its last step took it somewhere
 inline constexpr u32 SPUN = 0x200;                // stunned, it turns round by itself
@@ -139,6 +140,7 @@ inline constexpr Field<u32> effect_flags{200};    // KEEP_PUSH: its next turn le
 inline constexpr u32 KEEP_PUSH = 0x04;
 inline constexpr Field<u16> stunned{206};         // steps it still has no control over itself
 inline constexpr u32 TELEPORTS = 0x02;            // it is on its way to another place by the teleport power-up
+inline constexpr u32 OUT_OF_SIGHT = 0x08;         // invisible, by its own nature or in a vehicle that is
 inline constexpr Fields<s16> body_turn{208, 9};   // how its body is turned as it aims, a 3 x 3 matrix, 4096 = 1
 inline constexpr Fields<s16> aim_tilt{228, 9};    // and how its arms are tilted up or down with it
 inline constexpr Field<u32> leaving_steps{252};   // for how many steps it has been dying or teleporting
@@ -153,6 +155,8 @@ inline constexpr u32 AIM_ARRIVED = 0x20;          // it aims where it wants to: 
 inline constexpr u32 AIM_POSSIBLE = 0x40;         // what it wants to aim at is not further round than it can turn its body
 inline constexpr u32 SLIDING = 0x80, GONE = 0x300;
 inline constexpr u32 DYING = 0x100, REMOVED = 0x200; // the two of GONE: it plays its end; its place in the list is to be freed
+inline constexpr u32 LEGS_SHOWN = 0x400, ARMS_SHOWN = 0x800, HEAD_SHOWN = 0x1000; // which parts of it are drawn: in most
+inline constexpr u32 ALL_SHOWN = 0x1C00;          // vehicles only its head. Without its arms it cannot use its weapon
 inline constexpr u32 CAUGHT = 0x2000;             // another unit holds it up
 inline constexpr u32 STUNNED = 0x04000000;        // too many blows
 inline constexpr u32 QUICK = 0x08000000;          // a quarter faster
@@ -176,10 +180,12 @@ inline constexpr Field<s16> pad_z{596};
 inline constexpr Field<u8> byte_598{598};         // two more values of its pad, not known which
 inline constexpr Field<u8> byte_599{599};
 inline constexpr Field<u16> state{608};           // LOOKS_AHEAD: with no target left, it has turned back to where it walks
+inline constexpr u16 PRESS_USED = 0x04;           // the button it fires with has done something else: no shot of it
 inline constexpr u16 LOOKS_AHEAD = 0x08;
 inline constexpr Field<u32> target{616};          // -> its target
 inline constexpr Field<u32> aim_returns{620};     // 1: it has no target any more and its aim is on its way back to straight ahead
 inline constexpr Fields<u16> striking_bones{640, 4}; // the bones it strikes with: two hands, two feet
+inline constexpr Field<u16> holds_up{648};        // not 0: what it carries is up over its head, no more on its way there
 inline constexpr Field<s16> push{664};            // what its next step adds to its speed, along walk_angle
 inline constexpr Field<u16> ground{666};          // the kind of ground under it, 0-8
 inline constexpr Field<u16> knocked_down{668};    // knocked down
@@ -205,6 +211,10 @@ inline constexpr Field<u32> grabbed{776};         // -> the unit it has caught a
 inline constexpr Field<u32> held_by{780};         // -> the unit that has caught it, 0 none
 inline constexpr Field<u32> team{792};            // -> its team
 inline constexpr Field<u32> vehicle{808};         // -> the vehicle it is in, 0 on foot
+inline constexpr Field<u32> near_vehicle{812};    // -> the vehicle it would get into now, 0 none
+inline constexpr Field<s8> near_seat{816};        // and on which of its seats, NO_SEAT
+inline constexpr Field<s8> seat_wanted{817};      // the computer's: 0 it wants to drive, more: to ride along; NO_SEAT: either
+inline constexpr s8 NO_SEAT = -1;
 inline constexpr Field<s16> powerup{UNIT_POWERUP};       // the power-up it has, as its toy's number
 inline constexpr Field<u16> powerup_ticks{UNIT_POWERUP_TICKS}; // how long that power-up still lasts, in steps of the rules
 inline constexpr Field<u16> half_848{848};        // set when it is hit
@@ -213,6 +223,7 @@ inline constexpr Field<u32> shot_ended{832};      // and at which step of the ba
 inline constexpr Field<u16> healing{850};         // life the zones it stands in give it at this step, below 0 take
 inline constexpr Field<u32> struck_by{856};       // -> the team of the last that hit it, for the count of who killed whom
 inline constexpr Field<u32> word_860{860};        // cleared when its mind lets go of an order
+inline constexpr u32 CARRIED_AT = 888;            // where what it carries was in its last step, a position; all 0 not known
 }
 
 // ------------------------------------------------------------------ a type of unit
@@ -284,6 +295,10 @@ inline constexpr Field<u16> brake{26};            // how fast it loses it
 inline constexpr Field<u16> turn{28};             // the most it turns in a step
 inline constexpr Field<u16> swing_kept{30};       // how much of a swing up and down is left a step later, of 4096
 inline constexpr Field<u16> blow_damage{34};      // of its bare hands
+inline constexpr Field<u32> sneaks{44};           // not 0: it can make itself invisible
+inline constexpr Field<s16> own_weapon{48};       // what each of its type comes with, a number of the tables of weapons
+inline constexpr Field<s16> own_vehicle{50};      // and of vehicles; NOTHING: without
+inline constexpr s16 NOTHING = -1;
 inline constexpr Field<u32> aim_quickness{56};    // how fast it aims, and how far round, of 4096: its weapon's angles
 inline constexpr Field<u32> aim_freedom{60};      // are taken this many times
 inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
@@ -404,6 +419,8 @@ inline constexpr u32 UNKNOWN_400 = 0x400;         // cleared when something hits
 inline constexpr u32 BLACK_GIVES = 0x1FF000;      // of a mission's black crate: a bit for each toy that may be inside, from
 inline constexpr u32 BLACK_GIVES_SHIFT = 12;      // this one on
 inline constexpr u32 COLOURS = BLUE | BLACK;      // its carrier more; no one can carry a BLACK one, a mission's
+inline constexpr u32 BALL = STAYS;                // so is the ball of a Bomb Ball battle
+inline constexpr u32 LIT = 0x800;                 // and its fuse burns
 inline constexpr Field<u32> zone{188};            // -> the drop zone it fell in, until someone takes it; 0 none
 inline constexpr Field<u16> sides{192};           // squares wide, high and deep, two bits each from the lowest; NO_CRATE
 inline constexpr u16 NO_CRATE = 0;                // this place of the list is free
@@ -501,21 +518,23 @@ inline constexpr Field<u32> steps_left{240};      // until it goes
 // ------------------------------------------------------------------ a vehicle
 // It starts as any thing does: unit::POSITION, unit::life, unit::in_hand.
 namespace vehicle {
-inline constexpr u32 SIZE = 1540;
+inline constexpr u32 SIZE = 1540, MOST_SEATS = 9;
 inline constexpr Field<u16> pace{68};             // how fast it goes, as a unit's
-inline constexpr Field<u32> number{352};          // its type's (vehicle_type::number)
-inline constexpr Field<u32> species{356};
-inline constexpr u32 TURRET = 8;                  // a species
-inline constexpr Field<u16> damage{386};
+inline constexpr u32 SEAT_PLACES = 264;           // where the seats are in the world, a position for each
+inline u32 seat_place(u32 vehicle, u32 seat) { return vehicle + SEAT_PLACES + 8 * seat; }
+inline constexpr Field<u32> number{352};          // which row of the game's table of vehicles
+inline constexpr Field<u32> species{356};         // how it moves; TWO_WHEELS: its driver sits on it in full view
+inline constexpr u32 TWO_WHEELS = 3, TURRET = 8;
+inline constexpr Field<u16> crates{386};          // how many crates it has picked up
 inline constexpr Field<u16> flags{422};           // TIMED: it does not last
-inline constexpr u16 TIMED = 2;
+inline constexpr u16 TIMED = 0x02, WRECKED = 0x04;
 inline constexpr Field<u32> type{424};            // -> its type (vehicle_type)
 inline constexpr Field<u32> ramming{428};         // whether it runs into things on purpose: RAMS, RAMS_HARD, 0 no
 inline constexpr u32 RAMS = 1, RAMS_HARD = 2;
 inline constexpr Field<u16> health{432};
 inline constexpr Field<u32> driver{436};          // -> units, 0 no one
 inline constexpr Field<u32> gunner{440};
-inline constexpr Fields<u32> seats{444, 9};
+inline constexpr Fields<u32> seats{444, MOST_SEATS}; // -> the unit on each seat, 0 none; the driver's is the first
 inline constexpr Field<u32> weapon{516};          // -> its own weapon, 0 none
 inline constexpr Field<u16> time_left{532};
 inline constexpr Field<u32> word_564{564};
