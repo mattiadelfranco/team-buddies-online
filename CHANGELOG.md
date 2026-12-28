@@ -19,7 +19,7 @@
   weapon with a name of its own, and a weapon can look like another one or like one the game never used. For Offline Battle
   (`weapon_set` in `teambuddies.ini`); a custom level can bring its own in its `.tbmap`; online the host's set is everyone's. A set can
   also give a weapon **its own colours** and **its own 3D model** (`tools/hd_arm_obj.py` makes one from an OBJ file, `tools/hd_textured_obj.py` one with a **picture on it**, as round and detailed as you like), and add up to four
-  **new weapons** that replace none of the game's, for the crates of a custom level; a weapon can fire a shot that is seen as another weapon's (a Gatling that throws grenades). A new weapon can have a **picture of its own** in the HUD. Several sets can be on at once, and their new weapons come from the crates of any battle: two crates side by side, four in a square. A set can also have
+  **new weapons** that replace none of the game's, for the crates of a custom level; a weapon can fire a shot that is seen as another weapon's (a Gatling that throws grenades), and what it fires can have a look of its own in flight too. A new weapon can have a **picture of its own** in the HUD. Several sets can be on at once, and their new weapons come from the crates of any battle: two crates side by side, four in a square. A set can also have
   **new power-ups** made of effects that combine (docs/POWERUPS.md). Sets are played with the **HD graphics** only: the launcher asks to turn them
   on before such a battle (also when the game runs with the software renderer, without a restart), and an online room starts once every player has them on. The launcher has a **Weapons** page: the weapons saved in the `weapons` folder beside the maps, each with a switch that brings it into your Offline Battles and the rooms you host and the crates it is built from, a button that opens the weapon workshop of the level editor without a level, and adding (also by dropping a `.tbweapons` file on the window) and removing files. Online: every player needs
   this version.
@@ -29,7 +29,7 @@
 - **Buddy packs** (`.tbbuddy`, docs/TBBUDDY_FORMAT.md): a file with animations of your own for how Buddies stand, walk, jump, kick or
   celebrate, for all kinds or some, seen with the **HD graphics** (`buddy_pack` in `teambuddies.ini`). They change the picture only, on
   your PC, unless one says otherwise: battles play out the same, also online. No page in the launcher yet. A pack can also give a kind of Buddy a **look of its
-  own**: a PNG for its clothes, which keep each team's colour where the picture says so, others for its expressions, and what it wears
+  own**: a PNG for its clothes, as detailed as a photo, which keep each team's colour where the picture says so, others for its expressions, and what it wears
   (`tools/tbbuddy_pack.py --template` writes a picture to start from). Online each player's team shows in that player's own pack, which
   the waiting room passes round (up to 256 KB). An animation can also **count in the rules** (`"rules": true`): a jump, a kick or another
   move then takes as long as it does, with and without the HD graphics; online the host's count for everyone. Online: every player

@@ -497,6 +497,7 @@ inline constexpr Field<u32> steps_left{240};      // until it goes
 // ------------------------------------------------------------------ a vehicle
 // It starts as any thing does: unit::POSITION, unit::life, unit::in_hand.
 namespace vehicle {
+inline constexpr u32 SIZE = 1540;
 inline constexpr Field<u16> pace{68};             // how fast it goes, as a unit's
 inline constexpr Field<u32> species{356};
 inline constexpr u32 TURRET = 8;                  // a species

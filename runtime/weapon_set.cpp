@@ -102,16 +102,17 @@ bool s_on, s_session_on;                  // there is a set of the settings, of 
 std::vector<u8> s_numbers;                // the weapons.json of the set of the settings, for an online session
 std::string s_name;
 
-// 0xRRGGBB from six hex digits, -1: not that
-long color_of(const std::string& text) {
+} // namespace
+long weapon_color(const std::string& text) {
     if (text.size() != 6 || text.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) return -1;
     return strtol(text.c_str(), nullptr, 16);
 }
 
+namespace {
 bool read_colors(const tbmap::Json& v, const std::string& of, std::vector<std::pair<u32, u32>>& out, std::string& err) {
     bool ok = v.kind == tbmap::Json::OBJ && v.obj.size() <= COLORS;
     if (ok) for (const auto& [from, to] : v.obj) {
-        const long a = color_of(from), b = to.kind == tbmap::Json::STR ? color_of(to.str) : -1;
+        const long a = weapon_color(from), b = to.kind == tbmap::Json::STR ? weapon_color(to.str) : -1;
         if (a < 0 || b < 0) { ok = false; break; }
         out.push_back({(u32)a, (u32)b});
     }
@@ -144,7 +145,8 @@ u64 key_of(const std::vector<u8>& bytes) { // FNV-1a
 
 // "hd_models" and "hd_textured": by the hash of the game's mesh (eight hex digits), a drawing as base64. hd_arms.cpp and
 // hd_textured.cpp read the drawing.
-bool read_models(const tbmap::Json& v, const std::string& of, const char* field, std::map<u32, WeaponModel>& out, std::string& err) {
+} // namespace
+bool weapon_models_read(const tbmap::Json& v, const std::string& of, const char* field, std::map<u32, WeaponModel>& out, std::string& err) {
     bool ok = v.kind == tbmap::Json::OBJ && v.obj.size() <= MODELS;
     if (ok) for (const auto& [hash, drawing] : v.obj) {
         std::vector<u8> bytes;
@@ -157,6 +159,7 @@ bool read_models(const tbmap::Json& v, const std::string& of, const char* field,
     return ok;
 }
 
+namespace {
 bool read_records(const tbmap::Json* list, const Field* fields, size_t count, int records, const int* fresh, const char* what,
                   Changes& out, std::string& err, Colors* colors = nullptr) {
     if (!list) return true;
@@ -178,11 +181,11 @@ bool read_records(const tbmap::Json* list, const Field* fields, size_t count, in
                 continue;
             }
             if (colors && name == "hd_models") {
-                if (!read_models(v, std::string(what) + " " + key, "hd_models", (*colors)[at].models, err)) return false;
+                if (!weapon_models_read(v, std::string(what) + " " + key, "hd_models", (*colors)[at].models, err)) return false;
                 continue;
             }
             if (colors && name == "hd_textured") {
-                if (!read_models(v, std::string(what) + " " + key, "hd_textured", (*colors)[at].textured, err)) return false;
+                if (!weapon_models_read(v, std::string(what) + " " + key, "hd_textured", (*colors)[at].textured, err)) return false;
                 continue;
             }
             const Field* f = nullptr;
@@ -879,6 +882,15 @@ const WeaponLook* weapon_set_look(u32 mesh, int held) {
     const Colors* from = s_level ? &s_level_colors : netplay_active() ? &s_session_colors : g_quick.on ? &s_colors : nullptr;
     if (!from || from->empty()) return nullptr;
     const auto it = from->find(weapon_of_mesh(mesh, held, *from));
+    return it == from->end() ? nullptr : &it->second;
+}
+
+// The look of a shot in flight is that of the weapon that fired it: its mesh lies in the folder of whichever weapon
+// of the battle brought the shot's model, which says nothing of who fired.
+const WeaponLook* weapon_set_look_of(int weapon) {
+    const Colors* from = s_level ? &s_level_colors : netplay_active() ? &s_session_colors : g_quick.on ? &s_colors : nullptr;
+    if (!from) return nullptr;
+    const auto it = from->find(weapon);
     return it == from->end() ? nullptr : &it->second;
 }
 

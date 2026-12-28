@@ -1114,7 +1114,9 @@ struct HwRenderer : Renderer {
             box[3] = (int)std::ceil(std::min(seen[3] + dy, (float)box[3]));
             if (box[0] > box[2] || box[1] > box[3]) return;
         }
-        if (hd_card_run(o, r, box, dx, dy, st)) card.draws.back().own = r.first < r.solid->outline ? HdCard::Draw::OWN_OUTLINE : HdCard::Draw::OWN_FACES;
+        if (!hd_card_run(o, r, box, dx, dy, st)) return;
+        const HdCard::Draw::Own faces = r.solid->painted ? HdCard::Draw::OWN_PAINT : HdCard::Draw::OWN_FACES;
+        card.draws.back().own = r.first < r.solid->outline ? HdCard::Draw::OWN_OUTLINE : faces;
     }
 
     void hd_shown_run(const HdShown& o, const HdShown::Run& r, float dx, float dy, const GpuDrawState& st) {
