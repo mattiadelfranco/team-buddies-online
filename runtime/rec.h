@@ -306,7 +306,21 @@ REC_API u32 ai_would_touch_body(CPU* c);
 // its routines:
 
 // OURS_RULES: the step of a battle's rules and who has won
-// its routines:
+// its routines (mode_rules.cpp, recomp/mode_rules.inc):
+REC_API void mode_condition(CPU* c);
+REC_API void mode_action(CPU* c);
+REC_API void mode_sensors(CPU* c);
+REC_API void mode_map_sensor(CPU* c);
+REC_API void mode_count_vehicles(CPU* c);
+REC_API void mode_count_items(CPU* c);
+REC_API void mode_count_unit(CPU* c);
+REC_API void mode_count_vehicle(CPU* c);
+REC_API void mode_count_item(CPU* c);
+REC_API void mode_zone_sensor(CPU* c);
+REC_API void mode_rules(CPU* c);
+REC_API void mode_run_rule(CPU* c);
+REC_API void mode_endings(CPU* c);
+REC_API void mode_ending(CPU* c);
 
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad

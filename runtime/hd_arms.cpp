@@ -333,22 +333,28 @@ static bool hd_arm_textured_as(Arm& a, const WeaponModel& model) { // false: tha
 }
 bool hd_arm_textured(int which) { return s_arms[(size_t)which].solid.picture != nullptr; }
 
-int hd_arm_painted(int which, u32 mesh, u32 object) {
+int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by) {
     static std::unordered_map<u64, int> s_painted;
-    const WeaponLook* look = which >= 0 && !s_arms[(size_t)which].world ? weapon_set_look(mesh, hd_buddy_weapon(object)) : nullptr;
+    if (which >= 0 && s_arms[(size_t)which].world) return which;
+    const int held = hd_buddy_weapon(object);
+    const WeaponLook* look = held < 0 && fired_by >= 0 ? weapon_set_look_of(fired_by) : weapon_set_look(mesh, held);
     if (!look) return which;
-    const Arm& ports = s_arms[(size_t)which];
+    // A mesh the port has no drawing for is a shot in flight, which the effects draw (hd_effect.cpp): only a drawing of
+    // the set's own for that mesh takes its place, there is nothing to colour.
+    Arm none;
+    none.hash = hash;
+    const Arm& ports = which >= 0 ? s_arms[(size_t)which] : none;
     const auto own = look->models.find(ports.hash);
     // a turret's body and barrel go through one another: they are cut there on the processor, which cannot draw a picture
     const bool alone = ports.when == HdArm::AMID || ports.when == HdArm::BELT;
     const auto textured = alone && g_renderer->hd_textured() ? look->textured.find(ports.hash) : look->textured.end();
-    u64 key = 14695981039346656037ull ^ (u64)which;
+    u64 key = which >= 0 ? 14695981039346656037ull ^ (u64)which : (14695981039346656037ull ^ hash) * 1099511628211ull ^ 0x8000000000000000ull;
     if (textured != look->textured.end()) key = (key ^ textured->second.key) * 1099511628211ull;
     for (const auto& [from, to] : look->colors) key = ((key ^ from) * 1099511628211ull ^ to) * 1099511628211ull;
     if (own != look->models.end()) key = (key ^ own->second.key) * 1099511628211ull;
     if (const auto had = s_painted.find(key); had != s_painted.end()) return had->second;
     if (s_painted.size() >= 1024) return which;   // more looks than any battle has: the drawing as it is
-    Arm a = s_arms[(size_t)which];
+    Arm a = ports;
     a.solid = {};
     a.order.clear();
     bool any = textured != look->textured.end() && hd_arm_textured_as(a, textured->second);

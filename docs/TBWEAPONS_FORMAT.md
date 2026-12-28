@@ -184,9 +184,9 @@ new shots (82 to 85) and 4 new toys (180 to 183).
 - A new weapon that fires the game's own shot of the weapon it is like looks and sounds as that one in every way.
   With a new shot, what the game's code ties to a shot's number and is not a field of this page (the smoke a rocket
   leaves, for one) is missing.
-- A weapon's `hd_colors` and `hd_models` are for the model of its shot too (by that mesh's hash), when it is the only
-  weapon of the set with a look of its own whose shot is drawn as that model. Not yet for rockets, grenades and shells:
-  the HD look draws those in flight as shapes of its own (`runtime/hd_effect.cpp`), whatever the set says.
+- A weapon's `hd_models` and `hd_textured` are for the model of its shot too, by that mesh's hash: a rocket, a grenade
+  or a shell in flight is drawn as the set has it for the weapon that fired it, in place of the shape the HD look
+  draws for those (`runtime/hd_effect.cpp`). Without one the shot is that shape, whatever `hd_colors` says.
 - Two weapons with one folder are told apart in a Buddy's hands, where each has its own HD look; on the ground they
   have the game's.
 
