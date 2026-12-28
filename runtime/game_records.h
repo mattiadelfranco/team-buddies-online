@@ -406,7 +406,8 @@ inline constexpr Field<s16> pad_x{18}, pad_z{20};     // and as the pad has it
 // One of the console's pads, as it was last read and as its motors are to run
 namespace controller {
 inline constexpr u32 SIZE = 16;
-inline constexpr Field<u32> buttons{0};           // those held, in the console's own bits
+inline constexpr Field<u32> buttons{0};           // those held, in the console's own bits; in the upper half
+inline constexpr Field<u16> held{0}, pressed{2};  // those that were not held the time before
 inline constexpr Field<s32> small_motor_steps{4}; // for how many steps the small motor goes on,
 inline constexpr Field<s32> big_motor_force{8};   // and how hard the big one shakes, less with every step
 inline constexpr Field<u8> small_motor{12}, big_motor{13};   // what the pad is sent of them

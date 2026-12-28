@@ -8,6 +8,7 @@
 namespace view_ours {
 
 // The console's fast memory, where ENG 800A5898 leaves these for each view just before its scene (namespace matrix)
+constexpr u32 DISTANCE_TO_PICTURE = 0x1F800382u;  // u16: how wide the view is, the larger the narrower; the first of what stays here
 constexpr u32 WORLD_TO_PICTURE = 0x1F800384u;     // a place as the camera sees it, squeezed to the shape of the screen's dots
 constexpr u32 WORLD_TO_CAMERA = 0x1F8003A4u;      // the same, not squeezed
 constexpr u32 SIDES_OF_VIEW = 0x1F8003C4u;        // left, right, top and bottom, and two nobody reads (namespace view_side)
