@@ -140,7 +140,15 @@ void rt_call(CPU* c, u32 a) {
     RecFn fn = rec_lookup(a);
     if (fn) {
         // online_view.cpp: the match loop (f_SYS_80039C64) calls its next step; a view builds its scene / its HUD
-        if (c->r[31] == ra(0x80039CC4u)) view_match_step();
+        if (c->r[31] == ra(0x80039CC4u)) {
+            view_match_step();
+            // a snapshot that was put back brought its own step (loading, playing...): the loop had read it into v0
+            if (c->r[2] != a) {
+                a = c->r[2];
+                fn = rec_lookup(a);
+                if (!fn) { interp_call(c, a); return; }
+            }
+        }
         const bool view = g_view_filter && (a == ra(0x800A3360u) || a == ra(0x800A3480u));
         if (view) view_build_begin(c->r[4]);
         const bool menus = a == ra(0x800C35B4u); // online_menu.cpp: the menus' frame (f_MNU_800C35B4, from SYS)
