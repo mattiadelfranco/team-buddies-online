@@ -253,15 +253,17 @@ void add_band(Shapes& shapes, V3 at, EdgePlane plane, const Band& band, int side
     const V3 first = plane == ALONG_Z ? V3{0, 0, 1} : V3{1, 0, 0}, second = plane == FLAT ? V3{0, 0, 1} : V3{0, 1, 0};
     const auto place = [&](float radius, int side) {
         const float angle = (float)side * TAU / (float)sides;
-        V3 p = at + first * (radius * std::cos(angle)) + second * (radius * std::sin(angle));
-        p.y = std::max(p.y, ground_under(p.x, p.z));
-        return p;
+        return at + first * (radius * std::cos(angle)) + second * (radius * std::sin(angle));
     };
-    for (int side = 0; side < sides; side++) {
-        const V3 a = place(band.inner, side), b = place(band.outer, side), c = place(band.outer, side + 1), d = place(band.inner, side + 1);
-        shapes.add(a, band.inside, b, band.outside, c, band.outside);
-        shapes.add(a, band.inside, c, band.outside, d, band.inside);
+    SoftNet net(2, (size_t)sides + 1);
+    for (int side = 0; side <= sides; side++) {
+        net.at(0, (size_t)side) = {place(band.inner, side), {band.inside, 0}};
+        net.at(1, (size_t)side) = {place(band.outer, side), {band.outside, 0}};
     }
+    std::vector<SoftCorner> corners = cut_where_ground_bends(net.triangles());
+    for (SoftCorner& corner : corners) corner.at.y = std::max(corner.at.y, ground_under(corner.at.x, corner.at.z));
+    for (size_t i = 0; i + 2 < corners.size(); i += 3)
+        shapes.add(corners[i].at, corners[i].look.colour, corners[i + 1].at, corners[i + 1].look.colour, corners[i + 2].at, corners[i + 2].look.colour);
 }
 } // namespace
 

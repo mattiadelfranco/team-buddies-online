@@ -232,6 +232,56 @@ float ground_under(float x, float z) {
     return lin(lin(height(0, 0), height(1, 0), to_east), lin(height(0, 1), height(1, 1), to_east), to_south);
 }
 
+namespace {
+using Polygon = std::vector<SoftCorner>;           // its corners in their order, none of them inwards
+
+SoftCorner between(const SoftCorner& a, const SoftCorner& b, float share) {
+    return {a.at + (b.at - a.at) * share, {mix(a.look.colour, b.look.colour, share), lin(a.look.covers, b.look.covers, share)}};
+}
+
+// Cuts them all along the lines on which `count(place)`, in squares, is a whole number
+template <class Count> std::vector<Polygon> cut_along(const std::vector<Polygon>& polygons, const Count& count) {
+    std::vector<Polygon> pieces;
+    for (const Polygon& whole : polygons) {
+        float least = count(whole[0].at), most = least;
+        for (const SoftCorner& corner : whole) least = std::min(least, count(corner.at)), most = std::max(most, count(corner.at));
+        Polygon rest = whole;
+        for (float line = std::floor(least) + 1; line < most && rest.size() > 2; line++) {
+            Polygon before, after;
+            for (size_t i = 0; i < rest.size(); i++) {
+                const SoftCorner &here = rest[i], &next = rest[(i + 1) % rest.size()];
+                const float from = count(here.at) - line, to = count(next.at) - line;
+                if (from <= 0) before.push_back(here);
+                if (from >= 0) after.push_back(here);
+                if (from * to < 0) {
+                    const SoftCorner on_line = between(here, next, from / (from - to));
+                    before.push_back(on_line);
+                    after.push_back(on_line);
+                }
+            }
+            if (before.size() > 2) pieces.push_back(std::move(before));
+            rest = std::move(after);
+        }
+        if (rest.size() > 2) pieces.push_back(std::move(rest));
+    }
+    return pieces;
+}
+} // namespace
+
+std::vector<SoftCorner> cut_where_ground_bends(const std::vector<SoftCorner>& corners) {
+    const auto column = [](V3 at) { return (at.x + (float)MAP_HX) / terrain::SQUARE; };
+    const auto row = [](V3 at) { return (at.z + (float)MAP_HZ) / terrain::SQUARE; };
+    std::vector<Polygon> pieces;
+    for (size_t i = 0; i + 2 < corners.size(); i += 3) pieces.push_back({corners[i], corners[i + 1], corners[i + 2]});
+    pieces = cut_along(pieces, column);
+    pieces = cut_along(pieces, row);
+    pieces = cut_along(pieces, [&](V3 at) { return column(at) + row(at); });
+    pieces = cut_along(pieces, [&](V3 at) { return column(at) - row(at); });
+    std::vector<SoftCorner> out;
+    for (const Polygon& piece : pieces) for (size_t i = 1; i + 1 < piece.size(); i++) out.insert(out.end(), {piece[0], piece[i], piece[i + 1]});
+    return out;
+}
+
 void add_ground_mark(Shapes& shapes, V3 at, const GroundMark& mark) {
     constexpr float NOT_SEEN = .004f, ABOVE = 3;   // it lies that high over the ground
     constexpr int SIDES = 48;
@@ -248,9 +298,11 @@ void add_ground_mark(Shapes& shapes, V3 at, const GroundMark& mark) {
     SoftNet net(rings.size(), SIDES + 1);
     for (size_t ring = 0; ring < rings.size(); ring++) for (int side = 0; side <= SIDES; side++) {
         const float angle = (float)(side % SIDES) * TAU / SIDES, x = at.x + rings[ring] * std::cos(angle), z = at.z + rings[ring] * std::sin(angle);
-        net.at(ring, (size_t)side) = {{x, ground_under(x, z) + ABOVE, z}, look(rings[ring])};
+        net.at(ring, (size_t)side) = {{x, 0, z}, look(rings[ring])};
     }
-    shapes.add_soft(net.triangles());
+    std::vector<SoftCorner> corners = cut_where_ground_bends(net.triangles());
+    for (SoftCorner& corner : corners) corner.at.y = ground_under(corner.at.x, corner.at.z) + ABOVE;
+    shapes.add_soft(corners);
 }
 
 // ---------------------------------------------------------------- jets

@@ -14,7 +14,7 @@ using Card = Watcher::Card;
 
 namespace {
 
-const Rgb BLACK = {0, 0, 0}, WHITE_LIGHT = {255, 255, 255};
+const Rgb BLACK = {0, 0, 0}, WHITE_LIGHT = {255, 255, 255}, INK = {13, 13, 14};
 
 Card card_of(const Shapes& shapes, const Sprite& sprite) { return shapes.watcher.card_at(sprite.at, sprite.turned); }
 Rgb lit(const Sprite& sprite, float share) { return bright(sprite.colour, 2 * share); }   // at 1 as bright as the game's
@@ -78,6 +78,25 @@ void add_scrap(Shapes& shapes, const Sprite& sprite) {
     const auto look = [&](int i) { return lit(sprite, i % 2 ? .92f : .72f); };
     shapes.begin(sprite.mix == Sprite::HIDES ? Blend::PLAIN : blend_of(sprite));
     for (int i = 0; i < CORNERS; i++) shapes.add(sprite.at, lit(sprite, 1), corner(i), look(i), corner(i + 1), look(i + 1));
+}
+
+void add_leaf(Shapes& shapes, const Sprite& sprite) {   // two halves folded along the middle, from the tip at the lower left
+    static const float HALF[][2] = {{-.5f, 0}, {-.12f, .24f}, {.22f, .20f}, {.5f, 0}};   // along the leaf, and out from the fold
+    constexpr float LENGTH = 34.f / 16, INK_LONGER = 1.14f, INK_WIDER = 1.30f;
+    if (shapes.watcher.misses(sprite.at, sprite.size * 1.2f)) return;
+    const Card card = card_of(shapes, sprite);
+    const auto half = [&](float side, float longer, float wider, Rgb colour) {
+        const auto corner = [&](int i) {
+            const float along = HALF[i][0] * longer * LENGTH, out = HALF[i][1] * wider * side * LENGTH;
+            return on_card(sprite, card, .03f + .64f * along + .77f * out, .06f + .77f * along - .64f * out);
+        };
+        shapes.add(corner(0), corner(1), corner(2), colour);
+        shapes.add(corner(0), corner(2), corner(3), colour);
+    };
+    shapes.begin(Blend::PLAIN);
+    for (const float side : {-1.f, 1.f}) half(side, INK_LONGER, INK_WIDER, INK);
+    half(-1, 1, 1, {10, 164, 68});
+    half(1, 1, 1, {74, 200, 92});
 }
 
 void add_drop(Shapes& shapes, const Sprite& sprite) {   // its point to the right of the picture
@@ -242,7 +261,6 @@ const std::vector<Stroke> FIGURES[] = {            // in the order of Figure
 
 void add_figure(Shapes& shapes, const Sprite& sprite, Figure figure) {
     constexpr int CORNERS = 18, OF_AN_END = CORNERS / 2;
-    const Rgb INK = {13, 13, 14};
     if (shapes.watcher.misses(sprite.at, sprite.size * 1.1f)) return;
     const Card card = card_of(shapes, sprite);
     const float line = shapes.watcher.lines(sprite.at, hd_ink()) / sprite.size;

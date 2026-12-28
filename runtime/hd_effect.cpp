@@ -81,7 +81,7 @@ float ground(float x, float z) { // its height there
     return (y(i, j) * (1 - f) + y(i + 1, j) * f) * (1 - g) + (y(i, j + 1) * (1 - f) + y(i + 1, j + 1) * f) * g;
 }
 
-enum Kind { ITEM, DOME, SIGHT, DUST, SHOT, AURA, GLOW, RING, HALO, BANNER, DART, CHOSEN, NEXT_CRATE, TRACER, PROPELLER, LEFT_OUT };
+enum Kind { ITEM, DOME, SIGHT, DUST, SHOT, AURA, GLOW, RING, HALO, BANNER, DART, CHOSEN, NEXT_CRATE, TRACER, PROPELLER, SHINE, LEFT_OUT };   // SHINE: a spot of light the port's buddies do not have
 struct Fx {
     Kind kind;
     View view;
@@ -1069,9 +1069,9 @@ void hd_fx_sprite(CPU* c) { // a sprite at a place: told by the picture, the way
         s_now.obj = s_unit;
         return;
     }
-    const u32 SHINE = 75, PUFF_PICTURE = 3; // ENG 80097814: a spot of light on a buddy's body, which the port's buddies do not have
-    if (s_view && !s_open && s_unit && c->r[6] == PUFF_PICTURE && c->r[7] == 1 && c->r[5] == SHINE) {
-        open(LEFT_OUT, {0, 0, 0});
+    const u32 SHINE_SIZE = 75, PUFF_PICTURE = 3; // ENG 80097814: a spot of light on a buddy's body, which the port's buddies do not have
+    if (s_view && !s_open && s_unit && c->r[6] == PUFF_PICTURE && c->r[7] == 1 && c->r[5] == SHINE_SIZE) {
+        open(SHINE, {0, 0, 0});
         return;
     }
     if (s_view && !s_open && c->r[6] == 3 && c->r[7] == 1 && (s32)c->r[5] == -300) { // a thrown thing's light
@@ -1086,7 +1086,7 @@ void hd_fx_sprite(CPU* c) { // a sprite at a place: told by the picture, the way
     s_now.size = 385 + (float)(c->r[5] - 600) * 0.06f;
     s_now.heat = (col & 0xFFFFFF) == 0x707070 ? 1.f : 0.f; // hit
 }
-void hd_fx_sprite_end(CPU*) { if (s_open && (s_now.kind == DOME || s_now.kind == AURA || s_now.kind == GLOW || s_now.kind == LEFT_OUT)) close(); }
+void hd_fx_sprite_end(CPU*) { if (s_open && (s_now.kind == DOME || s_now.kind == AURA || s_now.kind == GLOW || s_now.kind == SHINE)) close(); } // not what is around it
 void hd_fx_ring(CPU* c) { // from radius a0 to a1, colours a2 and a3: the one that runs along a Gun Frenzy's or a Big Slap's body
     if (!s_view || s_open || !s_unit || c->r[4] != 180 || c->r[5] != 240 || mem_read32(c->r[29] + 16) != 1) return;
     const View v = view_now();
@@ -1271,7 +1271,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
     auto due = [&](int i) { s_after[s_sent[(size_t)i].last].push_back({i, WHOLE}); };
     for (int i = 0; i < (int)s_sent.size(); i++) {
         Fx& f = s_sent[(size_t)i];
-        if (f.kind == LEFT_OUT) continue;
+        if (f.kind == SHINE || f.kind == LEFT_OUT) continue;
         if (f.obj && (f.kind == GLOW || f.kind == RING)) {
             if (const auto p = first_last(f.obj); p.first) {
                 f.age = 100;
@@ -1367,7 +1367,7 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case RING: draw_ring(f, k.how != BEHIND); break;
             case BANNER: draw_banner(f); break;
             case DART: draw_dart(f); break;
-            case HALO: case LEFT_OUT: break; // the ring is on the ground
+            case HALO: case SHINE: case LEFT_OUT: break; // the ring is on the ground
             }
         }
     part(0);

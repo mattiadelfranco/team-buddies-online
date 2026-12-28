@@ -66,6 +66,7 @@ struct Sprite {
 void add_glow(Shapes& shapes, const Sprite& sprite);
 void add_sparkle(Shapes& shapes, const Sprite& sprite);
 void add_scrap(Shapes& shapes, const Sprite& sprite);       // a star of five points
+void add_leaf(Shapes& shapes, const Sprite& sprite);       // of a tree that was hit
 void add_drop(Shapes& shapes, const Sprite& sprite);
 void add_spray(Shapes& shapes, const Sprite& sprite);
 void add_heart(Shapes& shapes, const Sprite& sprite);

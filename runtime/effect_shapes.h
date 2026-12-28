@@ -107,6 +107,9 @@ void add_haze(Shapes& shapes, V3 at, float radius, Rgb middle, Rgb rim, float co
 struct GroundMark { float disc; Rgb disc_colour; float disc_covers; float ring, ring_width; Rgb ring_colour; float ring_covers; };
 void add_ground_mark(Shapes& shapes, V3 at, const GroundMark& mark);
 float ground_under(float x, float z);
+// The same triangles cut where the ground bends, along the borders of its squares and both their diagonals: with each corner
+// put on the ground, all of them lies on it
+std::vector<SoftCorner> cut_where_ground_bends(const std::vector<SoftCorner>& corners);
 
 // Round bodies along a line, with a dark line and a light band around all of them
 struct Jet { std::vector<V3> middles; std::vector<float> radii; V3 way; };

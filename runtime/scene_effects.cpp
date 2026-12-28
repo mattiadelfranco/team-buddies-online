@@ -32,7 +32,7 @@ int seed_of(u32 record) { return (int)(record >> 2 & 255) + 3; }   // a drawing'
 // The pictures of the effects, by their numbers in the game (seen_effect::look)
 enum Look : u8 {
     SMOKE_1 = 0, SMOKE_2 = 1, SOFT_LIGHT = 3, SPARK = 4, FIVE_POINTS = 5, POP = 6, TEAR = 9, SPRAY = 10,
-    FIREBALL_FIRST = 24, FIREBALL_LAST = 31, FLAME_FIRST = 33, FLAME_LAST = 40, EARTH = 41, BONES = 42,
+    FIREBALL_FIRST = 24, FIREBALL_LAST = 31, LEAF = 32, FLAME_FIRST = 33, FLAME_LAST = 40, EARTH = 41, BONES = 42,
     RISES_FIRST = 71, BULLET_PICTURE = 73, RISES_LAST = 84, HEART_PICTURE = 85, BUDDY_BIT = 87, GROUND_BURST = 88, SHEEP_WOOL = 89, MEAT = 90
 };
 
@@ -157,6 +157,7 @@ void Effects::add_effect(u32 effect) {
     case FIVE_POINTS: draw_by(add_scrap); return;
     case POP: draw_by(add_pop); return;
     case TEAR: draw_by(add_drop); return;
+    case LEAF: draw_by(add_leaf); return;
     case SPRAY: draw_by(add_spray); return;
     case HEART_PICTURE: draw_by(add_heart); return;
     case BUDDY_BIT: draw_by(add_buddy_bit); return;
