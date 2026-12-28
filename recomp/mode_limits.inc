@@ -36,3 +36,5 @@
     // record keeps them from its byte 92 on, which these two add by themselves
     {"GAME", 0x800ECBF4u, "c->r[16] + c->r[2]", "counted_unit_place(c->r[16], c->r[2]) - 92u"},
     {"GAME", 0x800EF088u, "c->r[16] + c->r[2]", "counted_unit_place(c->r[16], c->r[2]) - 92u"},
+    // a level's script is loaded: which of its records are parts of others
+    {"ENG", 0x800701CCu, "c->r[17] + 26u", "script_loaded(c->r[17]) + 26u"},

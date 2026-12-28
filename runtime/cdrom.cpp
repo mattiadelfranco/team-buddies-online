@@ -971,6 +971,7 @@ static void pack_build(Pack& p) {
     }
     for (const auto& r : p.map.rules) {   // entry 0: the battle's mission, once BATTLE SELECT's table is in (maps_table)
         Served e{0, r.second};
+        tbmap::split_script(e.data);   // its lists that are longer than the game has room for
         e.mode = r.first;
         p.served.push_back(e);
     }
