@@ -50,7 +50,7 @@ u32 half_square(s32 place, s32 half_of_map) { return (u16)((place + half_of_map)
 // ENG 8005DE30 (unit, -> where to write the place): the point of its route it begins with, the nearest that it is not at
 // already. When it is near to all of them there is none, the place is 0, and the unit notes the number its caller was
 // counting with: the game has set none.
-bool unit_nearest_stop(CPU* c) {
+void unit_nearest_stop(CPU* c) {
     const u32 buddy = c->r[4], where_to_write = c->r[5], its_route = unit::route(buddy);
     u32 chosen = c->r[23], least = NOTHING_NEARER;
     clear_vector(where_to_write);
@@ -64,37 +64,33 @@ bool unit_nearest_stop(CPU* c) {
     }
     if (least != NOTHING_NEARER) put_on_point(c, place_of_route(its_route, chosen), where_to_write);
     unit::route_place.set(buddy, (u16)chosen);
-    return true;
 }
 
 // ENG 8005DF68 (unit, -> where to write the place): where its route takes it now: on to the next point once it is near
-bool unit_next_stop(CPU* c) {
+void unit_next_stop(CPU* c) {
     const u32 buddy = c->r[4], where_to_write = c->r[5];
     u32 point = place_of_route(unit::route(buddy), unit::route_place(buddy));
     if (is_near(buddy, point)) point = go_on_to_next(c, buddy);
     put_on_point(c, point, where_to_write);
-    return true;
 }
 
 // ENG 8005E098 (unit, -> where to write the place): any point of its route. A mistake of the game's, kept: it writes the
 // point's x as its z too, and no height
-bool unit_any_stop(CPU* c) {
+void unit_any_stop(CPU* c) {
     const u32 buddy = c->r[4], where_to_write = c->r[5], its_route = unit::route(buddy);
     const u32 chosen = call_game(c, ROUTINE_RANDOM) % route::count(its_route);
     const u16 x = route_point::x(place_of_route(its_route, chosen));
     position::x.set(where_to_write, (s16)x);
     position::z.set(where_to_write, (s16)x);
     unit::route_place.set(buddy, (u16)chosen);
-    return true;
 }
 
 // ENG 8005D96C (unit, how far) -> the open tunnel on the way it walks, no further than that, 0 none
-bool unit_tunnel_ahead(CPU* c) {
+void unit_tunnel_ahead(CPU* c) {
     const u32 buddy = c->r[4];
     const s32 how_far = (s32)c->r[5], x = unit::x(buddy), z = unit::z(buddy);
     const Flat way = direction_at(unit::walk_angle(buddy));
     c->r[6] = half_square(x + (product(way.x, how_far) >> 12), (s32)MAP_HX);
     c->r[7] = half_square(z + (product(way.z, how_far) >> 12), (s32)MAP_HZ);
     call_game(c, ROUTINE_TUNNEL_BETWEEN, half_square(x, (s32)MAP_HX), half_square(z, (s32)MAP_HZ));
-    return true;
 }

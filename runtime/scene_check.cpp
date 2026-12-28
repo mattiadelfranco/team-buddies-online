@@ -4,11 +4,13 @@
 // quits the file tells how many both have, how many only the game has (missing) and how many only the scene has (extra),
 // and the first ones of each kind. Nothing of it changes the game's memory or what is drawn.
 #include "scene_check.h"
+#include "scene_check_parts.h"
 #include "ground.h"
 #include "rec.h"
 #include "region.h"
 #include "scene.h"
 #include "scene_check_effects.h"
+#include "scene_buddies.h"
 #include "scene_check_packets.h"
 #include "scene_crates.h"
 #include "scene_pose.h"
@@ -48,6 +50,7 @@ struct View {
     u32 thing = 0, first_packet = 0;         // the one being written, 0 none, and where its packets begin
     bool has_mesh = false;
     EffectsWritten effects;
+    std::vector<PartDrawn> parts;            // of it, if it is a Buddy
     std::vector<scene::PlacedMesh> meshes;   // what the port draws of it, asked for before the game does
 };
 View s_view;
@@ -71,15 +74,17 @@ std::vector<scene::PlacedMesh> meshes_of(u32 kind, u32 one) {
 }
 
 void compare_faces();
+void compare_buddy();
 
 void thing_ends() {
-    if (s_view.thing) compare_faces();
-    if (s_view.thing && next_packet() != s_view.first_packet) s_view.things[s_view.thing] = {kind_now(), s_view.has_mesh};
+    if (!s_view.thing) return;
+    compare_faces();
+    compare_buddy();
+    if (next_packet() != s_view.first_packet) s_view.things[s_view.thing] = {kind_now(), s_view.has_mesh};
     s_view.thing = 0;
 }
 
 // ---------------------------------------------------------------- the counts
-enum Outcome { BOTH, MISSING, EXTRA_BEYOND, EXTRA_IN_PICTURE, DIFFERENT, OUTCOMES };
 constexpr const char* OUTCOME_NAMES[OUTCOMES] = {"both", "missing", "extra beyond the picture", "extra in the picture", "different"};
 struct Count { u64 times[OUTCOMES] = {}; };
 std::map<std::string, Count> s_counts;       // by what it is
@@ -87,8 +92,11 @@ std::vector<std::string> s_first_ones;
 std::map<std::string, u32> s_examples;       // how many of those of each kind and outcome
 u64 s_scenes;
 double s_furthest_part;                      // of all parts of units, how far ours was from the game's, in its units
+constexpr u32 AXES = 3, MOVE = 3;
 
-void count(const std::string& what, Outcome outcome, const std::string& example) {
+} // namespace
+
+void scene_check_count(const std::string& what, Outcome outcome, const std::string& example) {
     constexpr u32 MOST_EXAMPLES = 12;
     s_counts[what].times[outcome]++;
     if (outcome == BOTH || s_examples[what + OUTCOME_NAMES[outcome]]++ >= MOST_EXAMPLES) return;
@@ -96,6 +104,27 @@ void count(const std::string& what, Outcome outcome, const std::string& example)
     snprintf(when, sizeof when, "frame %llu, view %llu: ", (unsigned long long)g_dbg_frames, (unsigned long long)s_scenes);
     s_first_ones.push_back(when + what + " " + OUTCOME_NAMES[outcome] + ", " + example);
 }
+
+// How far apart two places put the corner of a part that they put furthest from each other
+double scene_check_apart(const scene::Place& one, const scene::Place& other, u32 its_part) {
+    constexpr u32 CORNERS = 8;
+    double most = 0;
+    for (u32 corner = 0; corner < CORNERS; corner++) {
+        double squares = 0;
+        for (u32 row = 0; row < AXES; row++) {
+            double between = one.m[row][MOVE] - other.m[row][MOVE];
+            for (u32 k = 0; k < AXES; k++) {
+                const s16 along = corner >> k & 1 ? mesh_part::high_corner(its_part, k) : mesh_part::low_corner(its_part, k);
+                between += (one.m[row][k] - other.m[row][k]) * along;
+            }
+            squares += between * between;
+        }
+        most = std::max(most, std::sqrt(squares));
+    }
+    return most;
+}
+
+namespace {
 
 std::string kind_name(u32 kind) {
     static const std::map<u32, std::string> names = {{KIND_UNIT, "unit"}, {KIND_CRATE, "crate"}, {KIND_TOY, "toy"},
@@ -149,7 +178,7 @@ void compare_faces() {
     const std::string what = "face of a " + kind_name(kind);
     const FacesCompared faces = compare_packets(s_view.first_packet, next_packet(), s_view.meshes, s_view.scene.camera);
     s_counts[what].times[BOTH] += faces.alike;
-    for (const std::string& face : faces.missing) count(what, MISSING, face + " of " + of_thing(s_view.thing).text);
+    for (const std::string& face : faces.missing) scene_check_count(what, MISSING, face + " of " + of_thing(s_view.thing).text);
 }
 
 Places of_square(u32 number) {
@@ -173,8 +202,6 @@ Places of_thing(u32 one) {
 }
 
 // ---------------------------------------------------------------- where the parts of a unit are
-constexpr u32 AXES = 3, MOVE = 3;
-
 // What the game's geometry unit turns and moves the corners of a mesh by now: from their own axes to the camera's
 scene::Place place_in_geometry_unit() {
     constexpr double ONE = 4096;
@@ -187,25 +214,6 @@ scene::Place place_in_geometry_unit() {
     return place;
 }
 
-// How far apart two places put the corner of a part that they put furthest from each other
-double furthest_apart(const scene::Place& one, const scene::Place& other, u32 its_part) {
-    constexpr u32 CORNERS = 8;
-    double most = 0;
-    for (u32 corner = 0; corner < CORNERS; corner++) {
-        double squares = 0;
-        for (u32 row = 0; row < AXES; row++) {
-            double between = one.m[row][MOVE] - other.m[row][MOVE];
-            for (u32 k = 0; k < AXES; k++) {
-                const s16 along = corner >> k & 1 ? mesh_part::high_corner(its_part, k) : mesh_part::low_corner(its_part, k);
-                between += (one.m[row][k] - other.m[row][k]) * along;
-            }
-            squares += between * between;
-        }
-        most = std::max(most, std::sqrt(squares));
-    }
-    return most;
-}
-
 // Which of the unit's own parts has these polygons, NOT_OWN: what it holds or wears is of another model
 constexpr s32 NOT_OWN = -1;
 s32 own_part(u32 its_mesh, u32 polygons) {
@@ -215,17 +223,21 @@ s32 own_part(u32 its_mesh, u32 polygons) {
 }
 
 void compare_part(u32 one, u32 polygons) {
-    constexpr double ROUNDING = 4;           // the game rounds after each of the matrices it goes through, five for a hand
     const u32 its_mesh = model::mesh(figure::model(unit::skeleton(one)));
     const s32 part = own_part(its_mesh, polygons);
     if (part == NOT_OWN) return;
-    const scene::Place ours = combined(scene::place_at(view_ours::WORLD_TO_PICTURE), scene::UnitPose(one).of_own((u32)part));
-    const double apart = furthest_apart(ours, place_in_geometry_unit(), mesh::parts(its_mesh) + (u32)part * mesh_part::SIZE);
+    const scene::Place ours = scene::place_of_bone(view_ours::WORLD_TO_PICTURE) * scene::UnitPose(one).of_own((u32)part);
+    const double apart = scene_check_apart(ours, place_in_geometry_unit(), mesh::parts(its_mesh) + (u32)part * mesh_part::SIZE);
     s_furthest_part = std::max(s_furthest_part, apart);
     char text[128];
     snprintf(text, sizeof text, "%08X, part %d: %.1f apart", one, part, apart);
     const std::string what = "place of a part of a unit of type " + std::to_string(unit_type::number(unit::type(one)));
-    count(what, apart <= ROUNDING ? BOTH : DIFFERENT, text);
+    scene_check_count(what, apart <= PART_ROUNDING ? BOTH : DIFFERENT, text);
+}
+
+void compare_buddy() {
+    if (!s_view.parts.empty()) s_furthest_part = std::max(s_furthest_part, scene_check_buddy(s_view.thing, s_view.parts));
+    s_view.parts.clear();
 }
 
 void compare_squares() {
@@ -234,14 +246,14 @@ void compare_squares() {
         const auto drawn = left.find(square.number);
         if (drawn == left.end()) {
             const Places places = of_square(square.number);
-            count("square", places.extra(), places.text);
+            scene_check_count("square", places.extra(), places.text);
             continue;
         }
         const bool is_alike = drawn->second.is_folded == square.is_folded && drawn->second.has_other_fold == square.has_other_fold;
-        count("square", is_alike ? BOTH : DIFFERENT, of_square(square.number).text);
+        scene_check_count("square", is_alike ? BOTH : DIFFERENT, of_square(square.number).text);
         left.erase(drawn);
     }
-    for (const auto& [number, square] : left) count("square", MISSING, of_square(number).text);
+    for (const auto& [number, square] : left) scene_check_count("square", MISSING, of_square(number).text);
 }
 
 void compare_things() {
@@ -254,14 +266,14 @@ void compare_things() {
         const auto drawn = left.find(one.at);
         if (drawn == left.end()) {
             const Places places = of_thing(one.at);
-            count(what, places.extra(), places.text);
+            scene_check_count(what, places.extra(), places.text);
             continue;
         }
         const bool is_alike = !can_hide || drawn->second.has_mesh != one.is_only_shadow;
-        count(what, is_alike ? BOTH : DIFFERENT, of_thing(one.at).text);
+        scene_check_count(what, is_alike ? BOTH : DIFFERENT, of_thing(one.at).text);
         left.erase(drawn);
     }
-    for (const auto& [one, drawn] : left) count(kind_name(drawn.kind), MISSING, of_thing(one).text);
+    for (const auto& [one, drawn] : left) scene_check_count(kind_name(drawn.kind), MISSING, of_thing(one).text);
 }
 
 void compare_all_effects() {
@@ -269,7 +281,7 @@ void compare_all_effects() {
         Places places;                       // one of which no more than the border is seen counts as beyond
         places.text = one.text;
         places.add(one.place[0], one.place[1], one.place[2]);
-        count(one.what, !one.is_in_scene ? MISSING : one.is_written ? BOTH : places.extra(), places.text);
+        scene_check_count(one.what, !one.is_in_scene ? MISSING : one.is_written ? BOTH : places.extra(), places.text);
     }
 }
 
@@ -317,7 +329,9 @@ void scene_check_effect_ends() {
 void scene_check_mesh(u32 polygons) {
     if (!s_in_view) return;
     s_view.has_mesh = true;
-    if (s_view.thing && kind_now() == KIND_UNIT) compare_part(s_view.thing, polygons);
+    if (!s_view.thing || kind_now() != KIND_UNIT) return;
+    if (scene::is_buddy(s_view.thing)) s_view.parts.push_back({polygons, place_in_geometry_unit()});
+    else compare_part(s_view.thing, polygons);
 }
 
 // ---------------------------------------------------------------- the report
