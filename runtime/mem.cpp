@@ -1,5 +1,6 @@
 // mem.cpp - physical memory map and I/O register dispatch.
 #include "psx.h"
+#include "snapshot.h"
 #include <cstdlib>
 
 u8* g_ram;
@@ -149,4 +150,15 @@ void io_write32(u32 a, u32 v) {
     if (a == 0xFFFE0130) { cache_ctrl = v; return; }
     static bool once = false;
     if (!once) { once = true; plog("write32 to unmapped %08X\n", a); watch_hit(a, v, 4); } // logs who did it
+}
+
+// snapshot.h: main RAM whole, the scratchpad and the memory control registers
+void mem_snap(Snap& s) {
+    s.section("MEM ");
+    s.raw(g_ram, RAM_BYTES);
+    s.value(g_scratch);
+    s.value(memctrl);
+    s.value(ram_size);
+    s.value(cache_ctrl);
+    s.value(s_exp2);
 }

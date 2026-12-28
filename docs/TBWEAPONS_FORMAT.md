@@ -97,7 +97,42 @@ have others on the back and for its shot) and given as base64, at most 192 KB. A
 the mesh's own axes, so the game moves it as it moves the weapon. `python3 tools/hd_arm_obj.py model.obj <hash>` makes one
 from a Wavefront OBJ file, a part in one colour for each material, laid where the port's drawing lies; with
 `--texture picture.png` it paints the model with a picture by the OBJ's texture coordinates, its faces cut into small ones
-in the picture's colours (the HD look draws flat colours, no pictures). `hd_colors` applies to it too. A drawing the game cannot read leaves the port's own, with a line in the log. Picture only, as the colours.
+in the picture's colours. `hd_colors` applies to it too. A drawing the game cannot read leaves the port's own, with a line in the log. Picture only, as the colours.
+
+### A model with a picture on it
+
+```json
+{ "weapons": { "15": { "hd_textured": { "0563BC16": "VEJIVAEA..." } } } }
+```
+
+`hd_textured` gives the weapon a model with a real picture on it: up to 8, each named by the hash of the mesh as in
+`hd_models` and given as base64, at most 192 KB with its picture. Its faces need no order and there is no limit on them but
+that size: a round bazooka of 2424 triangles with a picture of 512 x 512 in 64 colours is 42 KB. Online the whole
+`weapons.json` has to stay within 1 MB.
+
+`python3 tools/hd_textured_obj.py model.obj picture.png <hash>` makes one from a Wavefront OBJ file with texture coordinates
+and a PNG (8 bits a channel, not interlaced, 1024 pixels a side at most), laid where the port's drawing lies. What is
+see-through in the picture by more than half is a hole.
+
+A graphics card without a depth buffer for the HD look cannot draw it, nor can this game when the bytes are damaged (a line
+in the log says why): then the weapon is as `hd_models` has it, if the set gives that too, or as the port draws it.
+`hd_colors` does not change it, and it has no team's colour. A turret's parts do not take one.
+
+The bytes, little-endian, without gaps (`runtime/hd_textured.cpp` reads them):
+
+| Bytes | What |
+| --- | --- |
+| 4 | `TBHT` |
+| 2 | version: 1 |
+| 2 | flags: 1 a black line around it, as the port's drawings have; the others 0 |
+| 1 | how light a face is where it is turned away from the light, of 255 |
+| 1 | how often the picture lies side by side, at least 1 |
+| 2 | 0 |
+| 4, 4, 4 | how many points, how many corners (three for each triangle), how many bytes of picture |
+| 12, 12 | the lowest corner of the box it lies in and the box's size, as floats, in the mesh's own axes |
+| 14 for each point | its place in the box (3 of 2 bytes, 65535 the far side), its normal (3 signed bytes, 127 is one), 0 (kept for models that bend), its place in the picture from the top left (2 signed of 2 bytes, 32767 is as many pictures as lie side by side) |
+| 2 for each corner | its point's number; 4 bytes with more than 65536 points |
+| the rest | the picture, a PNG |
 
 `sounds_like`: which sound variant plays is drawn from the game's
 random numbers, so a set with other sounds may play a battle out differently, the same on every machine.
@@ -140,7 +175,7 @@ new shots (82 to 85) and 4 new toys (180 to 183).
 | `like` (a new weapon) | 0 to 88 | the game's weapon it starts as: every number of its record, its folder of files (model in hand, poses, the model of its shot), its sounds, whether it is thrown, upgraded, and has a sound that lasts. Needed. The other fields change it from there |
 | `like` (a new shot) | 0 to 81 | the game's shot it starts as: every number of its record, its class, its three effects. Needed |
 
-- A new toy needs `weapon` and `name_en`; a language left out has the English name. A level gives it in its crates by
+- A new toy needs `weapon` (or `powerup`) and `name_en`; a language left out has the English name. A level gives it in its crates by
   its number (`crates` and `hidden` of [TBMAP_FORMAT.md](TBMAP_FORMAT.md)): the weapon is in the battle only when a
   toy of the battle is it.
 - `shot`, `child_shot` and a toy's `weapon` can name a new one. The game keeps the new ones at places its tables have
@@ -164,6 +199,8 @@ Only a toy that is a weapon in the game can be changed; the others are left as t
 | --- | --- | --- |
 | `weapon` | 0 to 92 | the weapon the toy is |
 | `icon` | 36 to 62 | its picture, among the game's pictures of weapon toys |
+| `icon_png` | base64 of a PNG, 64 x 64 pixels, at most 16 KB | its own picture, with its transparency: the HD look draws it wherever it draws the toy (what a pad is making, over the pad, a Buddy's stored toy). 8 bits a channel, or a palette; not interlaced |
+| `powerup`, `like` | see [POWERUPS.md](POWERUPS.md) | instead of a weapon, the toy gives one of the set's power-ups (`"powerups"`), with the picture of one of the game's |
 | `name_en`, `name_it`, `name_es` | 1 to 28 plain letters, digits or signs | its name in the game's three languages; a language left out keeps the game's name |
 
 

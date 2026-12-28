@@ -1,5 +1,6 @@
 // cpu.cpp - dispatch between recompiled functions, the fallback interpreter, COP0 and syscalls.
 #include "psx.h"
+#include "snapshot.h"
 #include "region.h"
 #include <unordered_map>
 #include <unordered_set>
@@ -413,4 +414,13 @@ void interp_call(CPU* c, u32 pc) {
 void cpu_run(u32 pc) {
     rt_call(&g_cpu, pc);
     plog("game main returned\n");
+}
+
+// snapshot.h: the processor's registers and its clock
+void cpu_snap(Snap& s) {
+    s.section("CPU ");
+    s.value(g_cpu);
+    s.value(g_cycles);
+    s.value(g_next_event);
+    s.value(g_exception_depth);
 }

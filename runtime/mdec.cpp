@@ -1,5 +1,6 @@
 // mdec.cpp - motion decoder (FMV macroblock decompression).
 #include "psx.h"
+#include "snapshot.h"
 #include <algorithm>
 
 void dma_mdec_ready();
@@ -222,4 +223,20 @@ void mdec_write(u32 off, u32 v) {
         s_cmd = 0;
     }
     s_ctrl = v;
+}
+
+// snapshot.h: the movie decoder (idle in a battle; kept so that nothing of the console is left out)
+void mdec_snap(Snap& s) {
+    s.section("MDEC");
+    s.value(s_qt);
+    s.value(s_scale);
+    s.value(s_cmd);
+    s.value(s_remaining);
+    s.list(s_params);
+    s.list(s_out);
+    u64 out_pos = s_out_pos;
+    s.value(out_pos);
+    s_out_pos = (size_t)out_pos;
+    s.value(s_ctrl);
+    s.value(s_busy);
 }

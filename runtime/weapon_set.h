@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "powerup_set.h"
 #include "psx.h"
 
 // A set is played with the HD graphics alone (settings_hd): the launcher asks for them before a battle with one, and
@@ -25,10 +26,20 @@ const u32 WEAPON_SET_MAX_NUMBERS = 1024 * 1024;
 const std::vector<u8>& weapon_set_numbers();
 bool weapon_set_numbers_ok(const std::vector<u8>& numbers, std::string& err);
 void weapon_set_session(const std::vector<u8>& numbers);
+// The toys that give a power-up of the set's (powerup_set.cpp), as the battle's set has them
+std::map<int, PowerupToy> weapon_set_powerups();
 // The HD look (hd_arms.cpp): what the battle's set makes of the drawings of the weapon this mesh of the game's is of;
 // null: nothing, the drawings as they are.
+struct WeaponModel {
+    std::vector<u8> record;
+    u64 key = 0;                               // of its bytes: the same for the same model
+};
 struct WeaponLook {
     std::vector<std::pair<u32, u32>> colors;   // "hd_colors": a colour of the port's drawing (0xRRGGBB), and what it becomes
-    std::map<u32, std::vector<u8>> models;     // "hd_models": by the hash of a mesh, the set's own drawing in its place (a record of hd_arms.dat)
+    std::map<u32, WeaponModel> textured;       // "hd_textured": the same with a picture on it (hd_textured.h), before those of `models` where it can be drawn
+    std::map<u32, WeaponModel> models;         // "hd_models": by the hash of a mesh, the set's own drawing in its place (a record of hd_arms.dat)
 };
 const WeaponLook* weapon_set_look(u32 mesh, int held);
+// The picture the battle's set has for a toy of the game's table ("icon_png"): side x side pixels, RGBA with the
+// colours times the alpha, r in the low byte; null: none, the port's drawing or the game's picture.
+const u32* weapon_set_toy_picture(int toy, int& side);

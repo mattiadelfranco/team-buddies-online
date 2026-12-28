@@ -4,6 +4,7 @@
   same_run.py GAME_A GAME_B DISC [--battle "players=1 cpus=3 map=6"] [--frames 7000]
               [--set-a KEY=VALUE ...] [--set-b KEY=VALUE ...] [--env-a NAME=VALUE ...] [--env-b NAME=VALUE ...]
               [--skip FROM-TO ...] [--lasting 50] [--keep FOLDER] [--tape FILE | --monkey SEED]
+              [--snapshot STEP,STEPS]
 
 GAME_A and GAME_B are two game programs (the same one twice with --set-b is fine), DISC the disc image. Each runs the
 battle unseen, with no one at the pads, and writes a fingerprint of every 64 KB of its RAM at every step of the rules
@@ -13,6 +14,8 @@ soon as a build runs another number of instructions, a step does not.
 --tape plays in both a battle someone played: the pads the game kept in that file when it ran with TB_REC=FILE
 (runtime/pad_tape.cpp), in the battle the file names unless --battle says another. --monkey puts player 1's pad in
 random hands instead, the same hands for the same SEED, so that what only a player's Buddy does is run as well.
+--snapshot tries the snapshot of a battle (runtime/snapshot.h): side b takes one at STEP and puts it back STEPS later,
+so that it plays those steps a second time; they are compared with side a's, which played them once.
 A few places hold when something happened, not what the rules worked out (the libraries' counters and drawing lists in
 the main program, a few words of SYS, what old calls left under the stack pointer): they are left out, and --skip leaves out more (hex addresses, the end excluded).
 A difference gone again within --lasting steps is counted and not held against the build (a picture that moves with the
@@ -60,6 +63,15 @@ def tape_battle(path):
             if line.startswith("battle"):
                 return " ".join(line.split()[1:]) or None
     return None
+
+
+def replayed(a, b, step, steps):
+    """The steps to compare when side b took a snapshot at `step` and put it back `steps` later: (a's, b's, where each
+    begins in its own run). After the snapshot is back, b's records are the battle from `step` on a second time."""
+    back = step + steps
+    if len(b) <= back or len(a) <= step:
+        raise RuntimeError("the battle ended before the snapshot was put back (%d and %d steps)" % (len(a), len(b)))
+    return a[step:], b[back:], step, back
 
 
 def read_bench(path):
@@ -173,6 +185,7 @@ def main(argv):
     tape = p.add_mutually_exclusive_group()
     tape.add_argument("--tape")
     tape.add_argument("--monkey", type=int)
+    p.add_argument("--snapshot")
     o = p.parse_args(argv)
     skip = SKIP + parse_skip(o.skip)
     folder = os.path.abspath(o.keep) if o.keep else tempfile.mkdtemp(prefix="same_run_")  # each game runs in its own
@@ -188,10 +201,16 @@ def main(argv):
         o.battle = o.battle or (tape_battle(play) if o.tape else None) or BATTLE
         if play:
             sides = [(game, ini, ["TB_PLAY=" + play] + env) for game, ini, env in sides]
+        snapshot = [int(n) for n in o.snapshot.split(",")] if o.snapshot else None
+        if snapshot:
+            sides[1] = (sides[1][0], sides[1][1], ["TB_SNAP_TEST=%d,%d" % tuple(snapshot)] + sides[1][2])
         runs = []
         for name, (game, ini, env) in zip("ab", sides):
             runs.append(read_bench(run(game, o.disc, os.path.join(folder, name), o.battle, o.frames, ini, env, skip)))
         (block, a), (_, b) = runs
+        from_a = from_b = 0   # where the compared steps begin in each run
+        if o.snapshot:
+            a, b, from_a, from_b = replayed(a, b, *snapshot)
         if not a or not b:
             raise RuntimeError("no step of a battle in %d frames" % o.frames)
         n, first, blocks, passing = compare(a, b, o.lasting)
@@ -205,9 +224,10 @@ def main(argv):
             first, a[first][1], b[first][1], len(blocks), block // 1024,
             " ".join("%08X" % (0x80000000 + i * block) for i in blocks[:16])))
         dumps = []
-        for name, (game, ini, env) in zip("ab", sides):
+        frames = o.frames if o.snapshot else a[first][1] + 400   # a battle put back counts its vblanks twice
+        for name, start, (game, ini, env) in zip("ab", (from_a, from_b), sides):
             sub = os.path.join(folder, name + "_dump")
-            run(game, o.disc, sub, o.battle, a[first][1] + 400, ini, env, skip, dump=first)
+            run(game, o.disc, sub, o.battle, frames, ini, env, skip, dump=start + first)
             with open(os.path.join(sub, "step.bin"), "rb") as f:
                 dumps.append(f.read())
         dead = [(sp - DEAD_STACK, sp) for sp in (a[first][3], b[first][3])]  # as runtime/bench.cpp leaves it out

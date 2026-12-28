@@ -17,6 +17,7 @@
 #include "region.h"
 #include "rec.h"
 #include "hud_hd.h"
+#include "powerup_set.h"
 #include "hd_front.h"
 #include "platform_common.h"
 #include <algorithm>
@@ -230,7 +231,8 @@ void hud_src_pod(u32 widget, u32 unit) {
     // the toy it holds in store: the surprises (76 to 81) all show the question mark, toy 83
     if (rs16(unit + 820) >= 0 && (mem_read16(unit + 822) & 0xFFE1)) q.toy = rs16(unit + 820);
     else q.toy = powerup_toy_shown(unit);
-    if (q.toy >= 76 && q.toy <= 81) q.toy = 83;
+    const int looks_like = powerup_look(q.toy);
+    if (looks_like >= 76 && looks_like <= 81) q.toy = 83;
     v->pods.insert(v->pods.begin(), q);
 }
 

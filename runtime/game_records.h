@@ -130,6 +130,7 @@ inline constexpr Field<u32> struck_by{856};       // -> the team of the last tha
 // A row of the disc's BUDDIES.BIN, as the game keeps it: the numbers every unit of that type has.
 // what a unit's picture is drawn from: a matrix for each of its bones
 namespace figure {
+inline constexpr Field<u32> model{0};             // -> the model it draws, 0 none
 inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
 }
 namespace bone {
@@ -189,7 +190,7 @@ inline constexpr Field<u32> colour{0};
 inline constexpr Field<u32> build_item{4};        // the item its build boxes have picked (build_hud.cpp)
 inline constexpr Field<u16> number{52};
 inline constexpr Fields<u32> units{56, UNIT_PLACES};   // -> its members, 0 a free place
-inline constexpr Field<u32> members{80};          // the list (namespace list) of the places of `units` in use
+inline constexpr Field<u32> members{80};          // the list (namespace game_list) of the places of `units` in use
 inline constexpr Fields<u32> allies{160, ALLY_PLACES}; // -> the teams on its side, 0 none
 inline constexpr Field<u32> pad{216};             // -> its stacking pad
 inline constexpr Field<u32> free_build{220};       // not 0: it builds freely, no item picked
@@ -204,6 +205,20 @@ inline constexpr Field<s16> y{2};
 inline constexpr Field<s16> z{4};
 }
 
+// ------------------------------------------------------------------ a thing
+// What a crate, a unit, a vehicle and the like have in common: each begins with these.
+namespace thing {
+inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its kind
+inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure), 0 none
+}
+
+// A thing's shape for collisions, inside its record.
+namespace body {
+inline constexpr u32 POSITION = 4;                // where the position of its middle begins
+inline constexpr Field<u32> shape{16};
+inline constexpr u32 BALL = 0, PILLAR = 1, BOX = 3, NONE = 4;   // NONE: everything goes through it
+}
+
 // ------------------------------------------------------------------ a crate
 // Also a pile, which is one crate several squares big: the crates it was made from are gone. Where the crates are:
 // crates_at (rec.h).
@@ -213,22 +228,37 @@ inline constexpr u32 POSITION = 8;                // where its position begins
 inline constexpr Field<s16> x{8};
 inline constexpr Field<s16> z{12};
 inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matrix, 4096 = 1
+inline constexpr u32 SPEED = 52;                  // where its speed begins, three numbers like a position
 inline constexpr Field<u32> state{80};
+inline constexpr u32 LOOSE = 0x4;                 // it falls or flies: no one can take it
 inline constexpr u32 CARRIED = 0x8;               // a unit holds it
-inline constexpr u32 GONE = 0x1000;               // it is being removed
+inline constexpr u32 IN_VEHICLE = 0x1000;
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<u32> flags{184};
 inline constexpr u32 PUT_ON_PAD = 0x1, JOINED = 0x2;
-inline constexpr u32 COLOURS = 0xC0, BLUE = 0x40; // of the colour bits: none set is a red crate, BLUE a mega one,
-                                                  // which whoever carries it walks slower still with
+inline constexpr u32 OVER = 0x4;                  // the battle's next step removes it
+inline constexpr u32 BLUE = 0x40, BLACK = 0x80;   // its colour, a red one has neither. BLUE is a mega crate, which slows
+inline constexpr u32 COLOURS = BLUE | BLACK;      // its carrier more; no one can carry a BLACK one, a mission's
+inline constexpr Field<u32> zone{188};            // -> the drop zone it fell in, until someone takes it; 0 none
 inline constexpr Field<u16> sides{192};           // squares wide, high and deep, two bits each from the lowest; NO_CRATE
 inline constexpr u16 NO_CRATE = 0;                // this place of the list is free
+inline constexpr u16 SINGLE = 1 | 1 << 2 | 1 << 4;   // one crate, not a pile
 inline constexpr Field<u32> on_pad{196};          // the number of the stacking pad it stands on, NO_PAD on plain ground
 inline constexpr u32 NO_PAD = 0xFACEFACEu;
 inline constexpr Field<u8> pad_x{200};            // and the first square it covers there, y the layer
 inline constexpr Field<u8> pad_y{201};
 inline constexpr Field<u8> pad_z{202};
-inline constexpr Field<u32> holder{232};          // -> what holds it
+inline constexpr Field<u16> swing_angle{212};     // under its parachute it swings: where in the swing it is, 4096 to a round,
+inline constexpr Field<u16> swing{214};           // and how wide, less and less near the ground
+inline constexpr Field<s16> slope_x{216};         // the ground's normal under it, pointing down
+inline constexpr Field<s16> slope_y{218};
+inline constexpr Field<s16> slope_z{220};
+inline constexpr Field<s16> thrown_x{222};        // a speed given from outside, added to its own at its next step
+inline constexpr Field<s16> thrown_y{224};
+inline constexpr Field<s16> thrown_z{226};
+inline constexpr Field<u32> look{228};            // -> how crates of its colour are drawn
+inline constexpr Field<u32> holder{232};          // -> the unit that carries it, 0 none
+inline constexpr Field<u32> vehicle{236};         // -> the vehicle that has it, 0 none
 }
 
 // ------------------------------------------------------------------ a drop zone
@@ -251,6 +281,16 @@ inline constexpr Field<u32> kind{4};              // 1 a vehicle, 2 a weapon, 3 
 inline constexpr Field<u32> number{8};            // which one of that kind
 }
 
+// ------------------------------------------------------------------ a weapon, and one in a Buddy's hands
+// A weapon as the battle made it from a row of the disc's WEAPONS.BIN (GAME 801044B4): one for each kind the battle
+// has. What a Buddy holds (unit::in_hand) is a thing of its own, which points at the weapon it is.
+namespace weapon {
+inline constexpr Field<u16> number{6};            // which weapon of the game's table, 0 to 88
+}
+namespace held_thing {
+inline constexpr Field<u32> weapon{192};          // -> the weapon (namespace weapon) this thing in a hand is
+}
+
 // ------------------------------------------------------------------ a stacking pad
 // The square by a team's base where its crates are stacked into things: 3 x 3 places, 3 high.
 namespace pad {
@@ -269,22 +309,53 @@ inline constexpr Field<u32> base_thing{312};      // -> what stands at the team'
 // What a weapon sends out, from when it is fired until it hits: a bullet, a rocket, a grenade, the puddle it leaves.
 // A direction or a share of something is a whole number, 4096 standing for one; y grows downward.
 namespace shot {
-inline constexpr u32 SIZE = 236, PLACES = 70;
+inline constexpr u32 SIZE = 236;                  // how many there may be: shots_most() (rec.h)
+inline constexpr Field<u32> thing{0};             // its number among all the things of the battle, UNKNOWN for one the battle does not know of
+inline constexpr u32 UNKNOWN = 0xFFFFFFFFu;
+inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its kind: a shot, a blow, a blast
 inline constexpr Fields<s16> place{8, 3};         // x, y, z
+inline constexpr Fields<u32> angles{16, 2};       // the angles anything in a battle is turned by, 16 bits each; a shot starts with none
 inline constexpr Fields<s16> velocity{52, 3};     // how far it goes in a step
 inline constexpr Fields<s16> heading{60, 3};      // the direction it goes in
 inline constexpr Field<s16> speed{68};            // the length of its velocity
+inline constexpr Field<s16> number{74};           // its own place in the list of shots
 inline constexpr Field<u32> body_flags{80};       // FALLS: gravity pulls it
 inline constexpr u32 FALLS = 4;
+inline constexpr Field<u32> square{84};           // -> the square of ground it is over, 0 for none
+inline constexpr Field<u32> model{100};           // -> what is drawn for it (drawn_thing), 0 for one that is not seen
+inline constexpr Field<u32> shape{120};           // what it hits with; SPHERE for all that are launched
+inline constexpr u32 SPHERE = 0;
 inline constexpr Field<u32> reach_squared{152};   // the sphere it hits with: its radius times itself
 inline constexpr Field<u16> reach{156};           // and its radius
 inline constexpr Field<u32> type{184};            // -> its type
-inline constexpr Field<s32> fuse{188};            // steps before it goes off, for one with HAS_FUSE
-inline constexpr Field<s16> small_steps{192};     // steps it still flies with a small sphere, not to hit who fired it
+inline constexpr Field<s32> range_left{188};      // how far it still goes before it falls or goes off, for one with HAS_RANGE
+inline constexpr Field<s16> fuse_left{192};       // steps before it explodes, once FUSE_BURNS
 inline constexpr Field<u16> thrust{196};          // not 0 while it may still gain speed
+inline constexpr Field<u16> unknown_198{198};    // zeroed as it is launched; nothing is known to read it
+inline constexpr Field<s16> spin{200};            // the angle it has turned by around its path, a little more in every step
 inline constexpr Field<s32> drag{204};            // share of its velocity the air takes in a step
-inline constexpr Field<u32> state{208};           // HAS_FUSE, UPGRADED (fired by a weapon that was upgraded)
-inline constexpr u32 HAS_FUSE = 4, UPGRADED = 16;
+inline constexpr Field<u32> state{208};           // the flags below
+inline constexpr u32 HAS_FUSE = 1, FUSE_BURNS = 2, HAS_RANGE = 4;
+inline constexpr u32 GOING = 8;                   // it has not come to its end
+inline constexpr u32 UPGRADED = 16;               // fired by a weapon that was upgraded
+inline constexpr Field<u32> prey{212};            // -> what it seeks
+inline constexpr Field<u32> owner{216};           // -> who its hits count for, and whom it does not hit
+inline constexpr Field<u32> locked{220};          // -> what who fired it had locked on
+inline constexpr Field<u32> shooter{224};         // -> who fired it
+inline constexpr Field<u32> trail{228};           // -> the effect it draws behind itself, 0 for none
+inline constexpr Field<u16> age{232};             // steps since it was made
+inline constexpr Field<u16> weapon{234};          // the number of the weapon that fired it
+}
+
+// ------------------------------------------------------------------ what is drawn for a thing
+namespace drawn_thing {
+inline constexpr Field<u32> mesh{0};
+inline constexpr Field<u32> figure{4};            // -> its animated figure, 0 for a thing that does not move by itself
+}
+
+// ------------------------------------------------------------------ an effect that is seen: smoke, a trail, sparks
+namespace seen_effect {
+inline constexpr Field<u32> routines{28};         // -> the table of the game's routines for its kind
 }
 
 // ------------------------------------------------------------------ a type of shot
@@ -296,16 +367,21 @@ inline constexpr u32 RAY = 1, STRAIGHT = 2, FUSED = 3, SEEKER = 4;
 inline constexpr Field<u8> damage{6};
 inline constexpr Field<u16> top_speed{8};
 inline constexpr Field<u16> speed_gain{10};       // in a step
+inline constexpr Field<u16> drag{12};             // share of its velocity the air takes in a step, for one that gains no speed
 inline constexpr Field<u16> speed_loss{16};       // in a step, for the kind that slows down by itself
 inline constexpr Field<u16> bend{18};             // the angle its path turns by in a step
-inline constexpr Field<u16> reach{22};            // the radius of what it hits, once it has its own size
+inline constexpr Field<u16> range{20};            // how far it goes, 0 for no limit
+inline constexpr Field<u16> reach{22};            // the radius of its explosion
+inline constexpr Field<u16> fuse{26};             // steps
+inline constexpr Field<u32> has_fuse{28};
 inline constexpr Field<u16> push{68};             // how hard it throws what it hits
+inline constexpr Field<s16> children{72};         // how many other shots it bursts into
 }
 
 // ------------------------------------------------------------------ a list of places
 // How the game keeps nearly everything that comes and goes in a battle: a fixed number of places, and three rows of u16
 // with one number for each place. The things themselves lie elsewhere, in the order of the places.
-namespace list {
+namespace game_list {
 inline constexpr u32 SIZE = 24;
 inline constexpr u32 END = 0xFFFF;                // in `first` and in the rows: no place
 inline constexpr Field<u32> places{0};            // how many there are

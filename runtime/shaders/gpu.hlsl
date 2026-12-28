@@ -310,6 +310,19 @@ float4 ps_main(PSIn i) : SV_Target {
     return float4(rgb * src_factor, mask);
 }
 
+// a solid with a picture of its own (hd_textured.h), which is bound in the button prompts' place
+// col, from vs_solid: how light it is, all white, nothing, how frozen
+float4 ps_textured(PSIn i) : SV_Target {
+    float4 texel = icons.Sample(icon_smp, i.uv);
+    if (texel.a < 0.5) discard;
+    float3 rgb = i.col.g > 0.5 ? 1.0 : texel.rgb;
+    rgb = lerp(rgb, float3(191, 230, 250) / 255.0, i.col.a);
+    rgb = saturate(rgb * i.col.r);
+    if (!true_color) rgb = floor(rgb * 255.0 / 8.0) / 31.0; // as ps_main without its dither
+    uint flags = i.attr.y >> 20;
+    return float4(rgb * src_factor, (flags & 8) ? 1.0 : 0.0);
+}
+
 // full-rect helpers for uploads and fills
 float4 vs_rect(uint id : SV_VertexID) : SV_Position {
     float2 p = float2(id & 1, id >> 1);
@@ -574,11 +587,17 @@ VSOut vs_solid(BodyIn i) {
         return o;
     }
     if (kind == 4 || kind == 5) return o;
-    float low = i.face.w, light = low;
+    bool textured = kind == 6; // solid_textured_point(): two of its numbers lie in the colour's place
+    float low = textured ? (float)i.rgbs.r / 255.0 : i.face.w, light = low;
     if (!(i.rgbs.a & 8)) {
         float3 n = float3(dot(to_view[0].xyz, i.outwards.xyz), dot(to_view[1].xyz, i.outwards.xyz), dot(to_view[2].xyz, i.outwards.xyz)) * rows.xyz;
         float t = saturate((dot(n, body_light.xyz) / sqrt(max(dot(n, n), 1e-9)) + 0.35) / 1.2);
         light = low + (1.03 - low) * t * t * (3.0 - 2.0 * t);
+    }
+    if (textured) { // for ps_textured
+        o.uv = float2(i.outwards.w, i.face.w) * (float)i.rgbs.g;
+        o.col = float4(light, body_light.w > 0 ? 1.0 : 0.0, 0, body_eye.w);
+        return o;
     }
     float3 rgb = (float3)i.rgbs.rgb;
     if (kind >= 1 && kind <= 3) rgb *= cloth[kind - 1].rgb / 255.0;

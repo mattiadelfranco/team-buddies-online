@@ -1,5 +1,6 @@
 // gte.cpp - Geometry Transformation Engine (COP2), bit-accurate fixed point implementation.
 #include "psx.h"
+#include "snapshot.h"
 #include <algorithm>
 
 static u32 D[32]; // data registers
@@ -490,4 +491,12 @@ void gte_write_ctrl(u32 r, u32 v) {
         break;
     default: C[r & 31] = v; break;
     }
+}
+
+// snapshot.h: the geometry coprocessor's registers
+void gte_snap(Snap& s) {
+    s.section("GTE ");
+    s.value(D);
+    s.value(C);
+    s.value(FLAG);
 }
