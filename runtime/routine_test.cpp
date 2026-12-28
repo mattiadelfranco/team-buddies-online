@@ -30,6 +30,7 @@ constexpr u32 PAGE = 4096, PAGES = RAM_BYTES / PAGE, SCRATCH_BYTES = sizeof g_sc
 constexpr u32 DEAD_STACK = 0x10000;       // as bench.cpp: so much under the stack pointer is no one's
 constexpr u32 ARGUMENT_HOME = 16;         // the caller's four words above it are the called routine's to use
 constexpr u32 STACK_GAP = 64;             // keeps that home clear of what the interrupted game has there
+constexpr u32 INTERRUPT_STACK_END = 0xFF00, INTERRUPT_STACK_BYTES = 0x1000;   // bios.cpp, EXC_STACK
 // Some of the game's routines move their stack to the scratchpad, which is faster, and note here where it was: what they
 // leave in the scratchpad is then as dead as what is under the stack pointer. Set to 0 before each case, to see it.
 const u32 STACK_KEPT_AT = ra(0x80043D04u);
@@ -160,6 +161,14 @@ private:
         return word;
     }
 
+    // What holds when something happened, not what the routine worked out: what the interrupts left on their stack, and the
+    // libraries' counters, which tools/same_run.py leaves out too. A routine that waits for the picture lets them move, and
+    // how far depends on how long it takes.
+    static bool is_time(u32 where) {
+        const bool interrupts = where < INTERRUPT_STACK_END && where + INTERRUPT_STACK_BYTES >= INTERRUPT_STACK_END;
+        return interrupts || bench_leaves_out(where);
+    }
+
     static bool is_dead_stack(u32 where, u32 stack) { return where + DEAD_STACK >= stack && where < stack + ARGUMENT_HOME; }
 
     bool wrote_beyond_stack(const CPU& called_with, const Outcome& left) const {
@@ -199,7 +208,7 @@ private:
             const u8 *game_page = page_after(theirs, number), *port_page = page_after(ours, number);
             for (u32 at = 0; at < PAGE; at += 4) {
                 const u32 where = number * PAGE + at;
-                if (is_dead_stack(where, stack) || where == (STACK_KEPT_AT & RAM_MASK)) continue;
+                if (is_dead_stack(where, stack) || is_time(where) || where == (STACK_KEPT_AT & RAM_MASK)) continue;
                 u32 game, port;
                 memcpy(&game, game_page + at, 4);
                 memcpy(&port, port_page + at, 4);
