@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <map>
 #include "hd_buddy.h"
+#include "hd_textured.h"
 #include "tbmap.h"
 
 namespace {
@@ -36,6 +37,7 @@ u32 colour_of(u32 pixel, int bits) {
 }
 
 bool plain(u32 colour) { return colour < BUDDY_CLOTH; } // not the team's, nor CLEAR
+bool is_team(u32 colour) { return colour == BUDDY_CLOTH || colour == BUDDY_CLOTH_DARK; }
 
 u32 mean_of_plain(const std::vector<u32>& colours, int bits) {
     int sums[3] = {}, count = 0;
@@ -101,15 +103,82 @@ bool tiles_of(const tbmap::Image& image, int wide, int bits, BuddyPicture& out) 
 
 bool picture_of(const std::vector<u8>& bytes, BuddyPicture& out) {
     u32 w = 0, h = 0;
-    tbmap::Image image;
+    const auto read = std::make_shared<tbmap::Image>();
+    tbmap::Image& image = *read;
     if (!tbmap::png_size(bytes.data(), bytes.size(), w, h) || (w != 256 && w != 512 && w != 1024 && w != 2048) || h != w / 2) return false;
     if (!tbmap::png_read(bytes.data(), bytes.size(), image, BUDDY_PIC_W)) return false;
     // as fine as it can be: one with many small colours loses some of them first, then its small shapes
     struct Fineness { int wide, bits; };
     static const Fineness TRIES[] = {{512, 8}, {512, 5}, {256, 5}, {256, 4}, {256, 3}, {128, 3}, {128, 2}, {64, 3}};
-    for (const Fineness& fine : TRIES)
-        if (fine.wide <= image.w && tiles_of(image, fine.wide, fine.bits, out)) return true;
+    for (const Fineness& fine : TRIES) {
+        if (fine.wide > image.w || !tiles_of(image, fine.wide, fine.bits, out)) continue;
+        out.image = read;
+        out.in_team = std::any_of(image.rgba.begin(), image.rgba.end(), [](u32 pixel) { return is_team(colour_of(pixel, 8)); });
+        return true;
+    }
     return false; // 64 across are always few enough
+}
+
+// ---------------------------------------------------------------- the picture as the graphics card takes it
+const u32 OPAQUE = 0xFF000000u, RGB = 0xFFFFFFu;   // of a pixel, whose lowest byte is its red
+
+u32 pixel_of(const u8 (&colour)[3]) { return OPAQUE | (u32)colour[2] << 16 | (u32)colour[1] << 8 | colour[0]; }
+
+// The team's colour within so many pixels of that place: BUDDY_CLOTH or BUDDY_CLOTH_DARK, or CLEAR when there is none
+u32 team_beside(const tbmap::Image& image, int x, int y) {
+    const int REACH = 2; // a drawing program's smooth edge is no wider
+    for (int row = std::max(0, y - REACH); row <= std::min(image.h - 1, y + REACH); row++) {
+        for (int column = std::max(0, x - REACH); column <= std::min(image.w - 1, x + REACH); column++) {
+            const u32 colour = colour_of(image.rgba[(size_t)row * (size_t)image.w + (size_t)column], 8);
+            if (is_team(colour)) return colour;
+        }
+    }
+    return CLEAR;
+}
+
+// How much magenta is in a pixel, 0 to 255
+int magenta_in(u32 pixel) {
+    const int red = (int)(pixel & 255), green = (int)(pixel >> 8 & 255), blue = (int)(pixel >> 16 & 255);
+    return std::max(0, std::min(red, blue) - green);
+}
+
+// A pixel of a smooth edge between the team's colour and another: its magenta gives way to as much of the team's colour, else
+// there would be a pink line around it
+u32 edge_in_team(u32 pixel, int magenta, const u8 (&colour)[3], bool dark) {
+    const int whole = dark ? 128 : 255; // the magenta in a pixel that is all the team's
+    u32 out = pixel & OPAQUE;
+    for (int i = 0; i < 3; i++) {
+        const bool in_magenta = i != 1;
+        const int rest = (int)(pixel >> (8 * i) & 255) - (in_magenta ? magenta : 0);
+        out |= (u32)std::min(255, rest + colour[i] * magenta / whole) << (8 * i);
+    }
+    return out;
+}
+
+// See-through pixels take the colour of the nearest one that is seen. The card mixes neighbours, also those of a hole, so
+// without it a dark line would run around everything
+void colour_the_holes(HdPicture& picture) {
+    const int w = picture.w, h = picture.h, FAR = w + h;
+    std::vector<int> away(picture.rgba.size());
+    for (size_t i = 0; i < away.size(); i++) away[i] = picture.rgba[i] >> 24 < 128 ? FAR : 0;
+    const auto take = [&](size_t to, size_t from) {
+        if (away[from] + 1 >= away[to]) return;
+        away[to] = away[from] + 1;
+        picture.rgba[to] = (picture.rgba[to] & OPAQUE) | (picture.rgba[from] & RGB);
+    };
+    const auto at = [w](int x, int y) { return (size_t)y * (size_t)w + (size_t)x; };
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (x > 0) take(at(x, y), at(x - 1, y));
+            if (y > 0) take(at(x, y), at(x, y - 1));
+        }
+    }
+    for (int y = h - 1; y >= 0; y--) {
+        for (int x = w - 1; x >= 0; x--) {
+            if (x + 1 < w) take(at(x, y), at(x + 1, y));
+            if (y + 1 < h) take(at(x, y), at(x, y + 1));
+        }
+    }
 }
 
 // reads skins.json. Whatever it finds wrong is in `err`, which begins with the skin it is about
@@ -216,6 +285,28 @@ private:
 };
 
 } // namespace
+
+std::shared_ptr<const HdPicture> buddy_skin_painted(const BuddyPicture& picture, const u8 (&team)[2][3]) {
+    const int LEAST_PINK = 16; // less of it is not seen
+    const tbmap::Image& image = *picture.image;
+    const auto out = std::make_shared<HdPicture>();
+    out->w = image.w;
+    out->h = image.h;
+    out->rgba = image.rgba;
+    for (int y = 0; y < image.h && picture.in_team; y++) {
+        for (int x = 0; x < image.w; x++) {
+            u32& pixel = out->rgba[(size_t)y * (size_t)image.w + (size_t)x];
+            const int magenta = magenta_in(pixel);
+            if (magenta < LEAST_PINK || pixel >> 24 < 128) continue;
+            const u32 own = colour_of(pixel, 8), colour = is_team(own) ? own : team_beside(image, x, y);
+            if (colour == CLEAR) continue;
+            const bool dark = colour == BUDDY_CLOTH_DARK;
+            pixel = own == colour ? pixel_of(team[dark]) : edge_in_team(pixel, magenta, team[dark], dark);
+        }
+    }
+    colour_the_holes(*out);
+    return out;
+}
 
 bool buddy_skins_read(const std::string& json, const std::vector<BuddyFile>& files, BuddySkins& out, std::string& err) {
     out = BuddySkins();
