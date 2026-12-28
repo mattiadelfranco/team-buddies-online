@@ -12,6 +12,7 @@
 // voices do now. sounds_play is the machine's: it reads what the first half left and changes nothing the rules read.
 // Steps that are played again need only the first; what they order is then not heard.
 #include "sound_steps.h"
+#include "battle_sounds.h"
 #include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
@@ -271,33 +272,33 @@ void sounds_unmute(CPU*) {
 
 // ---------------------------------------------------------------- one sound
 
-// SYS 8003E2F8 (the number of a loaded sound, its position, how loud) -> the sound, 0 when it is not loaded or no place is
-// free. The next step starts it
-void sound_start(CPU* c) {
-    const s16 number = (s16)c->r[4], loudness = (s16)c->r[6];
-    const u32 loaded = loaded_sound_of((u32)number), position = c->r[5];
+namespace {
+void set_position(u32 sound, u32 position) {
+    constexpr u32 THREE_NUMBERS = 6;
+    for (u32 at = 0; at < THREE_NUMBERS; at += sizeof(u16))
+        mem_write16(sound + played_sound::POSITION + at, mem_read16(position + at));
+}
+}  // namespace
+
+// The next step starts it
+u32 sounds::play_loaded(s32 number, u32 position, s16 loudness) {
+    const u32 loaded = loaded_sound_of((u32)number);
     const u32 sound = loaded_sound::sample(loaded) ? free_place() : 0;
-    c->r[2] = sound;
-    if (!sound) return;
+    if (!sound) return 0;
     const u16 serial = mem_read16(NEXT_SERIAL);
     mem_write16(NEXT_SERIAL, serial + 1);
-    for (u32 at = 0; at < 6; at += 2) mem_write16(sound + played_sound::POSITION + at, mem_read16(position + at));
+    set_position(sound, position);
     played_sound::pitch.set(sound, loaded_sound::pitch(loaded));
     played_sound::loudness.set(sound, loudness);
-    played_sound::to_start.set(sound, number);
+    played_sound::to_start.set(sound, (s16)number);
     played_sound::serial.set(sound, (s16)serial);
+    return sound;
 }
 
-// SYS 8003E494 (the sound, its new position)
-void sound_move(CPU* c) {
-    const u32 sound = c->r[4], position = c->r[5];
-    for (u32 at = 0; at < 6; at += 2) mem_write16(sound + played_sound::POSITION + at, mem_read16(position + at));
-}
+void sounds::move(u32 sound, u32 position) { set_position(sound, position); }
 
-// SYS 8003E4B4 (the sound): it is over at once for the rules, and the next step silences its voice, unless another sound
-// has taken its place by then
-void sound_stop(CPU* c) {
-    const u32 sound = c->r[4];
+// It is over at once for the rules, and the next step silences its voice, unless another sound has taken its place by then
+void sounds::stop(u32 sound) {
     played_sound::pitch.set(sound, played_sound::OVER);
     played_sound::to_start.set(sound, played_sound::TO_STOP);
 }

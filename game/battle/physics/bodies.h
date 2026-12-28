@@ -40,11 +40,9 @@ const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);    // (-> a place): the heigh
 const u32 ROUTINE_CHANGE_SECTOR = ra(0x80075994u);    // (a thing, 0): it is in the sector where it stands
 const u32 ROUTINE_BODY_FOLLOWS = ra(0x80081BE8u);     // (a thing): its body goes where it is
 const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u); // (-> three angles, -> the 3 x 3 matrix to make of them)
-const u32 ROUTINE_SOUND = ra(0x800402E0u);            // (which, -> a place, how loud)
 const u32 ROUTINE_PUT_ITEM = ra(0x800729E0u);         // (toy, for which unit or 0, -> a place) -> item, 0: there was no room
 const u32 MISSION = ra(0x8004D8CEu);                  // u16: the number of its mission script; in a battle that of its map
 
-constexpr u32 LOUDEST = 4095;
 
 inline s32 ground_height(CPU* c, u32 place) { return (s32)call_game(c, ROUTINE_GROUND_HEIGHT, place); }
 

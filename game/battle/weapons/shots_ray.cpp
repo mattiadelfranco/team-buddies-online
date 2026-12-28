@@ -2,6 +2,7 @@
 // from each thing it strikes to the next (lightning, flames); the other, a beam, strikes once, as it leaves the weapon.
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
+#include "game/battle/sounds/battle_sounds.h"
 #include "shots.h"
 #include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
@@ -333,7 +334,7 @@ void strike_at_once(CPU* c) {
     } else if (go_to(c, beam, found)) {
         struck = true;
         hit(c, found, beam);
-        play_sound(c, SOUND_OF_HIT, beam);
+        play_sound(sounds::HIT, beam);
     }
     show_beam(c, beam, start_at, struck);
 }

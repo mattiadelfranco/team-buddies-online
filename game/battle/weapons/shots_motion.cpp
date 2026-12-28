@@ -2,6 +2,7 @@
 // goes in, the bend of its path, how it throws what it hits.
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory, the game's mistakes
 // included: online play and the recorded results depend on every number.
+#include "game/battle/sounds/battle_sounds.h"
 #include "shots.h"
 #include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
@@ -122,9 +123,8 @@ void show_flame(CPU* c, u32 at, u32 look, u32 size, u32 colour, u32 end_mask) {
     call_game(c, ra(0x80086228u), {effect, at, 0, look, size, UNKNOWN_3, colour, colour >> 2 & end_mask});
 }
 
-void play_sound(CPU* c, u32 which, u32 the_shot) {
-    constexpr u32 LOUDEST = 4095;
-    call_game(c, ra(0x8004033Cu), which, shot::place.at(the_shot, 0), LOUDEST, shot::weapon(the_shot));
+void play_sound(u32 which, u32 the_shot) {
+    sounds::play_of_weapon(which, shot::place.at(the_shot, 0), shot::weapon(the_shot));
 }
 
 u32 call_game(CPU* c, u32 routine, u32 a0, u32 a1, u32 a2, u32 a3) {

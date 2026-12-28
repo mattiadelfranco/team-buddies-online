@@ -1,5 +1,6 @@
 // mode_objects.cpp - the engine of a match's rules (mode_rules.cpp): the objects of the scenery that a rule switches on or
 // off, or paints in the colour of the team that has taken a zone. Some lie on their other side while they are off.
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
@@ -8,20 +9,17 @@ namespace {
 
 const u32 SOUND_ON = ra(0x8004A640u);                // s16: the sounds of this level, below 0 none
 const u32 SOUND_OFF = ra(0x8004A664u);
-const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
 const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u); // (-> three angles, -> where the matrix goes)
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // () -> room for a small effect, 0 when there is none
 const u32 ROUTINE_PUFF = ra(0x80087178u);            // (that room, -> a place, how wide, how much higher)
-constexpr u32 LOUDEST = 4095;
 constexpr u32 MAP_WITH_PUFFS = 18;                   // on this map what is switched off goes up in smoke
 constexpr u32 COLOUR_OF_NO_TEAM = 9;
 
 s16 sound_number(u32 sound) { return (s16)mem_read16(sound); }
 
-void play_at(CPU* c, s16 sound, u32 object) {
+void play_at(s16 sound, u32 object) {
     if (sound < 0) return;
-    c->r[6] = LOUDEST;
-    call_game(c, ROUTINE_SOUND, (u32)(s32)sound, object + thing::POSITION);
+    sounds::play((u32)sound, object + thing::POSITION);
 }
 
 void turn_over(CPU* c, u32 object) {
@@ -41,7 +39,7 @@ void turn_all_over(CPU* c, u32 some_rule) {
 // The sound of the change, at an object that is not yet as it is to be. The game turns all of the rule's over for each that
 // is tilted, not that one alone
 void announce(CPU* c, u32 some_rule, u32 object, s16 sound) {
-    play_at(c, sound, object);
+    play_at(sound, object);
     if (scenery::tilt(object)) turn_all_over(c, some_rule);
 }
 
@@ -81,14 +79,14 @@ u32 zone_condition(u32 some_rule) {
     return 0;
 }
 
-void paint(CPU* c, u32 some_rule) {
+void paint(u32 some_rule) {
     constexpr s16 NOBODY = -1, PLAYER_1 = 0;
     const s16 owner = sensor::owner(condition::sensor_a(zone_condition(some_rule)));
     const u32 colour = owner == NOBODY ? COLOUR_OF_NO_TEAM : team::colour(team_at((u32)(s32)owner));
     const s16 sound = owner == NOBODY ? NOBODY : sound_number(owner == PLAYER_1 ? SOUND_ON : SOUND_OFF);
     for (u32 i = 0; i < rule::object_count(some_rule); i++) {
         const u32 object = rule::objects(some_rule, i);
-        if ((u16)scenery::own_colour(object) != colour) play_at(c, sound, object);
+        if ((u16)scenery::own_colour(object) != colour) play_at(sound, object);
         scenery::own_colour.set(object, (s16)colour);
         scenery::shown_colour.set(object, (s16)colour);
     }
@@ -101,7 +99,7 @@ void mode_switch_objects(CPU* c) {         // GAME 800EF4F8: a0 a rule
     switch (rule::mode(some_rule)) {
     case rule::OBJECTS_ON: return switch_on(c, some_rule);
     case rule::OBJECTS_OFF: return switch_off(c, some_rule);
-    case rule::PAINT_OBJECTS: return paint(c, some_rule);
+    case rule::PAINT_OBJECTS: return paint(some_rule);
     default: return;
     }
 }
