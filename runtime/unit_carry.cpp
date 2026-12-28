@@ -46,13 +46,6 @@ Space between_hands(CPU* c, u32 buddy) {
     return {half(second.x, first.x), half(second.y, first.y), half(second.z, first.z)};
 }
 
-s32 clamp_16(s32 number) { return number > 32767 ? 32767 : number < -32768 ? -32768 : number; }
-
-// A way turned round the upright axis, as the console's coprocessor does it
-Space turned(Space way, Flat angle) {
-    return {clamp_16((angle.z * way.x + angle.x * way.z) >> 12), way.y, clamp_16((angle.z * way.z - angle.x * way.x) >> 12)};
-}
-
 void move_by(u32 thing, Space way) {
     unit::x.set(thing, (s16)(unit::x(thing) + way.x));
     unit::y.set(thing, (s16)(unit::y(thing) + way.y));
