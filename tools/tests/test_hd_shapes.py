@@ -50,9 +50,9 @@ class Files(unittest.TestCase):
         had = {}
         for name in ["hd_arms.dat"] + sorted(n for n in os.listdir(HD) if n.startswith("shapes_")):
             with open(os.path.join(HD, name), "rb") as f:
-                for mesh in {mesh for mesh, _ in hd_shapes.records(f.read())}:
-                    self.assertNotIn(mesh, had, "%08X is in %s and in %s" % (mesh, had.get(mesh), name))
-                    had[mesh] = name
+                for which in {which for which, _ in hd_shapes.records(f.read())}:
+                    self.assertNotIn(which, had, "%08X %s is in %s and in %s" % (*which, had.get(which), name))
+                    had[which] = name
 
 
 if __name__ == "__main__":

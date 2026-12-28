@@ -19,20 +19,20 @@ from shapes import models, solid
 
 
 def records(data):
-    """[(the mesh it stands for, the record)...] of a file of drawings"""
+    """[((the mesh it stands for, the letters of a name that it is for), the record)...] of a file of drawings"""
     magic, count = struct.unpack_from("<4sI", data)
     assert magic == b"TBHA", "not a file of drawings"
     out, at = [], 8
     for _ in range(count):
         first = at
-        mesh, _, _, flags, looks, corners, nodes = struct.unpack_from("<IH4s4H", data, at)
+        mesh, _, letters, flags, looks, corners, nodes = struct.unpack_from("<IH4s4H", data, at)
         at += 18 + (32 if flags & LAST else 0) + 5 * looks + 12 * corners
         for _ in range(nodes):
             faces, = struct.unpack_from("<H", data, at + 20)
             at += 24
             for _ in range(faces):
                 at += 2 + 2 * data[at + 1]
-        out.append((mesh, data[first:at]))
+        out.append(((mesh, letters), data[first:at]))
     assert at == len(data), "more in the file than its drawings"
     return out
 
@@ -50,10 +50,10 @@ def made(group):
     drawings, lines = {}, []
     for model, make in importlib.import_module("shapes.models." + group).MODELS.items():
         for name, (place, pieces) in make().items():
-            mesh = place["mesh"]
-            assert mesh not in drawings, "two models for the mesh %08X" % mesh
-            drawings[mesh], triangles = solid.packed(pieces, place)
-            lines.append("%-36s %08X %5d triangles %7d bytes" % (model + ", " + name, mesh, triangles, len(drawings[mesh])))
+            mesh, which = place["mesh"], (place["mesh"], place.get("named"))
+            assert which not in drawings, "two models for the mesh %08X" % mesh
+            drawings[which], triangles = solid.packed(pieces, place)
+            lines.append("%-36s %08X %5d triangles %7d bytes" % (model + ", " + name, mesh, triangles, len(drawings[which])))
     return b"TBHA" + struct.pack("<I", len(drawings)) + b"".join(drawings.values()), lines
 
 
