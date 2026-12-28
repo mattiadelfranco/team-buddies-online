@@ -140,7 +140,7 @@ void series_step() {
         const int p = online_team_player((int)i, n);
         s_series.player[i] = (s8)p;
         const u32 t = team_at(i);
-        if ((p >= 0 || online_team_cpu((int)i)) && rd32(t + 84) != 0 && rd32(t + 16) == 0) left |= 1u << i;
+        if ((p >= 0 || online_team_cpu((int)i)) && team::alive(t) && !team::lost(t)) left |= 1u << i;
     }
     s_series.left = left;
     s_series.type = rd16(CFG + 18);

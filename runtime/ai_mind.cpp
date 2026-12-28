@@ -141,8 +141,8 @@ s32 choose(CPU* c, u32 of_mind) {
     s32 winner = -1;
     for (s32 way = 0; way < (s32)mind_state::ways(mind::state_row(of_mind)); way++) {
         const u32 sense = half_at(mind_state::senses(mind::state_row(of_mind)), (u32)way);
-        const LeftForAim left(c, (u32)winner);
-        const s32 points = (s32)sense_vote(c, sense, of_mind, (u32)best);
+        const TooNear too_near = winner == 0 ? TooNear::ASKED : TooNear::IGNORED;
+        const s32 points = (s32)sense_vote(c, sense, of_mind, (u32)best, too_near);
         if (points <= best) continue;
         best = points;
         if (points >= mind::vote(of_mind)) winner = way;

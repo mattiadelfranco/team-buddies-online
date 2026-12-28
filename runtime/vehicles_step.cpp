@@ -360,18 +360,21 @@ void is_hit(CPU* c) {
     }
 }
 
-// GAME 800F5908: the faster it goes, the higher and the louder its engine is.
-// in: the vehicle
-void sound_of_engine(CPU* c) {
-    const u32 the_vehicle = c->r[4], sound = vehicle::engine_sound(the_vehicle), type = vehicle::type(the_vehicle);
-    if (!sound) return;
-    const s32 effort = vehicle::engine_effort(the_vehicle);
+void play_engine(CPU* c, u32 the_vehicle, s32 effort) {
+    const u32 sound = vehicle::engine_sound(the_vehicle), type = vehicle::type(the_vehicle);
     const auto between = [effort](s32 idle, s32 full) { return (s16)(idle + ((full - idle) * effort >> 12)); };
     const s32 loud = between(vehicle_type::engine_loudness(type, 0), vehicle_type::engine_loudness(type, 1));
     const s32 pitch = between(vehicle_type::engine_pitch(type, 0), vehicle_type::engine_pitch(type, 1));
     call_game(c, ROUTINE_MOVE_SOUND, sound, the_vehicle + vehicle::POSITION);
     played_sound::loudness.set(sound, (s16)(loud * (s16)mem_read16(EFFECTS_VOLUME) << 4 >> 16));
     call_game(c, ROUTINE_SET_PITCH, (u32)(s32)played_sound::voice(sound), (u16)pitch);
+}
+
+// GAME 800F5908: the faster it goes, the higher and the louder its engine is.
+// in: the vehicle
+void sound_of_engine(CPU* c) {
+    const u32 the_vehicle = c->r[4];
+    if (vehicle::engine_sound(the_vehicle)) play_engine(c, the_vehicle, vehicle::engine_effort(the_vehicle));
 }
 
 }

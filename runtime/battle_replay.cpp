@@ -3,6 +3,7 @@
 #include "machine_memory.h"
 #include "psx.h"
 #include "snapshot.h"
+#include "teams.h"
 #include <cstdlib>
 
 namespace {
@@ -65,6 +66,15 @@ void BattleReplay::play_again(CPU* c, const GamePads& pads) {
     *c = at_fixed_point;
 }
 
+u32 BattleReplay::put_sounds_right(CPU* c) {
+    const TimeStandsStill no_time_passes;
+    const CPU at_fixed_point = *c;
+    const InsideTheStep step(c, INSIDE_THE_TURN);
+    const u32 changed = sounds_put_right(c, heard_);
+    *c = at_fixed_point;
+    return changed;
+}
+
 // ---------------------------------------------------------------- the test harness
 namespace {
 
@@ -100,20 +110,23 @@ void battle_replay_test_step() {
     if (!back) return;
     static BattleReplay replay;
     static GamePads played_with[TURNS_KEPT];                    // by turn, as the kept battles
-    static u32 last_turn = 0, corrections = 0;
+    static u32 last_turn = 0, corrections = 0, sounds_changed = 0;
     const u32 turn = turns_played();
     if (turn != last_turn + 1 || !match_is_played()) replay.forget();
     played_with[last_turn % TURNS_KEPT] = pads_of_turn();
     last_turn = turn;
     if (!match_is_played()) return;
     if (turn >= back && replay.has(turn - back)) {
+        replay.remember_sounds();
         replay.put_back(turn - back);
         for (u32 again = turn - back; again != turn; again++) {
             if (again != turn - back) replay.keep(again);
             replay.play_again(&g_cpu, played_with[again % TURNS_KEPT]);
         }
+        sounds_changed += replay.put_sounds_right(&g_cpu);
         constexpr u32 BETWEEN_REPORTS = 500;
-        if (++corrections % BETWEEN_REPORTS == 0) plog("battle replay: went back %u times, %u steps each\n", corrections, back);
+        if (++corrections % BETWEEN_REPORTS == 0)
+            plog("battle replay: went back %u times, %u steps each; %u sounds were not the same\n", corrections, back, sounds_changed);
     }
     replay.keep(turn);
     tell_changes_not_kept();

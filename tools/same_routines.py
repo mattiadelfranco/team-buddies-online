@@ -2,12 +2,15 @@
 """Compares each routine the port has of its own with the game's, called on the same memory: the rewrite's second proof.
 
   same_routines.py GAME DISC FAMILY[,FAMILY ...] [--battle "players=1 cpus=3 map=6"] [--steps 600,1500,3000]
-                   [--cases 500] [--only ROUTINE[,ROUTINE...]] [--env NAME=VALUE ...] [--set KEY=VALUE ...]
+                   [--cases 500] [--only ROUTINE[,ROUTINE...]] [--no-drawing]
+                   [--env NAME=VALUE ...] [--set KEY=VALUE ...]
 
 FAMILY is a name of TB_OURS (units, crates ...). The battle runs unseen; at each of the steps every routine of the
 families is called many times, the fields it reads drawn at random, first the game's own and then ours
 (runtime/routine_test.cpp; the cases are in the family's *_test.cpp). What they must leave the same: the memory, the
 scratchpad, the registers a caller counts on and the answer. tools/same_run.py is the first proof, a whole battle.
+--no-drawing leaves out what only the game's drawing uses, as in tools/same_run.py: the port does not draw what it draws
+by itself already, the words of a battle's end for one.
 --set adds lines to the run's teambuddies.ini.
 Prints a line for each routine at each step. "changed memory" and "answers" tell whether the cases tried anything: a
 routine whose every case did nothing is not proved by them.
@@ -39,6 +42,7 @@ def main(argv):
     p.add_argument("--steps", default="600,1500,3000")
     p.add_argument("--cases", type=int, default=500)
     p.add_argument("--only")
+    p.add_argument("--no-drawing", action="store_true")
     p.add_argument("--env", action="append", default=[])
     p.add_argument("--set", action="append", default=[])
     o = p.parse_args(argv)
@@ -48,9 +52,10 @@ def main(argv):
            "TB_ROUTINE_REPORT=" + report] + o.env
     if o.only:
         env.append("TB_ROUTINE_ONLY=" + o.only)
+    skip = same_run.SKIP + (same_run.DRAWING if o.no_drawing else [])
     try:
         last = max(int(s) for s in o.steps.split(","))
-        same_run.run(o.game, o.disc, folder, o.battle, VBLANKS_BEFORE_BATTLE + VBLANKS_IN_A_STEP * last, o.set, env, same_run.SKIP)
+        same_run.run(o.game, o.disc, folder, o.battle, VBLANKS_BEFORE_BATTLE + VBLANKS_IN_A_STEP * last, o.set, env, skip)
         if not os.path.exists(report):
             raise RuntimeError("the battle never reached the first step")
         with open(report) as f:

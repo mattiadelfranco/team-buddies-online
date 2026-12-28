@@ -13,12 +13,12 @@
 #include "psx.h"
 #include "rec.h"
 #include "region.h"
+#include "team_table.h"
 
 namespace {
 // ---------------------------------------------------------------- where the game keeps things
 
 const u32 SETUP = ra(0x8004B394u);                 // how the match was set up in the menus (game_records.h, setup)
-const u32 TEAMS = ra(0x800BAC58u);
 const u32 TEAM_COUNT = ra(0x800BDFBCu);            // the teams that play
 const u32 GROUP_COUNT = ra(0x800C04B8u);           // the same and the groups of animals, which come after them
 const u32 SCORE_TEAM_COUNT = ra(0x800BE814u);      // the teams that have points
@@ -82,7 +82,6 @@ u32 call_method(CPU* c, u32 object, u32 table, u32 which) {
 void add(const Field<u16>& field, u32 record, u32 more) { field.set(record, (u16)(field(record) + more)); }
 void add(const Field<s16>& field, u32 record, u32 more) { field.set(record, (s16)(field(record) + more)); }
 
-u32 team_at(u32 number) { return TEAMS + number * team::SIZE; }
 u32 rule_at(u32 place) { return mem_read32(RULES) + place * rule::SIZE; }
 
 // ---------------------------------------------------------------- parts
