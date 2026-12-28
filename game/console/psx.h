@@ -22,6 +22,12 @@
 void plog(const char* fmt, ...);
 void log_once(const char* key, const char* fmt, ...);
 [[noreturn]] void fatal(const char* fmt, ...);
+// What the rules rely on. The game the tests run on stops where it does not hold; the players' (TB_ENGINE) goes on.
+#ifdef TB_ENGINE
+inline void rely_on(bool, const char*) {}
+#else
+inline void rely_on(bool holds, const char* what) { if (!holds) fatal("This does not hold: %s", what); }
+#endif
 
 // timing_log.cpp: where a second goes, written to timing.txt (timing_log in the ini); all of these do nothing while it is off
 enum { TIME_PACE, TIME_PRESENT, TIME_LIST, TIME_BETWEEN, TIME_MENU, TIME_KINDS };

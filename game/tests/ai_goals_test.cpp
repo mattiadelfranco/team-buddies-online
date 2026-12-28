@@ -245,14 +245,15 @@ void goal_and_where_to_stand(RoutineCase& test) {
     test.argument(6, test.chance(50) ? size : 0);
 }
 
-// a goal, its unit, kinds and what the game's own search of them takes. For scenery alone the answer is what the caller
-// left in a register: the game's fault, kept (nearest_thing).
+// a goal, its unit, kinds and what the game's own search of them takes. For scenery alone the answer depends on
+// what the caller left in a register (nearest_thing).
 void goal_unit_and_kinds_to_find(RoutineCase& test) {
     goal_and_its_unit(test);
     const u32 CRATES = kind_bit(KIND_CRATE), TOYS = kind_bit(KIND_TOY), SCENERY = kind_bit(KIND_SCENERY);
     test.argument(2, test.pick({CRATES, TOYS, SCENERY, CRATES | TOYS, CRATES | SCENERY, CRATES | TOYS | SCENERY}));
     test.argument(3, test.random(3));
     test.argument(4, test.random(3));
+    test.left_by_caller(RoutineCase::S0, 0);
 }
 
 u32 any_solid_kinds(RoutineCase& test) {
