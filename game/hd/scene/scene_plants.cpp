@@ -155,6 +155,7 @@ constexpr Rgb8 CROWNS_LINE = {6, 64, 20};
 void put_greens(PaintedFace& face, const Crown& crown, bool is_pale, Paintings& paintings) {
     face.painting = paintings.named({Paintings::CROWN, is_pale}, [&] {
         Painting painting;
+        painting.enough_dots = 128;
         crown.add_greens(painting, is_pale);
         return painting;
     });
@@ -271,7 +272,8 @@ void add_ball(std::vector<PaintedFace>& faces, Vector middle, float radius, u32 
     };
     for (u32 side = 0; side < SIDES; side++) {
         for (u32 ring = 0; ring + 1 < RINGS; ring++) add({place(ring, side), place(ring, side + 1), place(ring + 1, side), place(ring + 1, side + 1)});
-        for (const u32 end : {0u, RINGS - 1}) add({{0, SHAPE[end].down, 0}, place(end, side), place(end, side + 1)});
+        add({{0, SHAPE[0].down, 0}, place(0, side + 1), place(0, side)});
+        add({{0, SHAPE[RINGS - 1].down, 0}, place(RINGS - 1, side), place(RINGS - 1, side + 1)});
     }
 }
 
@@ -309,6 +311,11 @@ void add_flower(std::vector<PaintedFace>& faces, const Growth& growth, Paintings
     PaintedFace face;
     for (const OnPainting on : {OnPainting{-REACH, -REACH}, OnPainting{REACH, -REACH}, OnPainting{-REACH, REACH}, OnPainting{REACH, REACH}})
         face.corners.push_back({growth.at + growth.across * on.x + growth.down * on.y + growth.outwards * (OFF_THE_LEAVES * growth.texel()), growth.outwards, on});
+    const bool is_mirrored = dot(cross(growth.down, growth.across), growth.outwards) < 0;   // the picture, on this side of the crown
+    if (is_mirrored) {
+        std::swap(face.corners[0], face.corners[1]);
+        std::swap(face.corners[2], face.corners[3]);
+    }
     face.painting = paintings.named({Paintings::FLOWER, growth.which}, [&] { return painting_of(FLOWERS[growth.which]); });
     face.dimmest = CROWN_DIMMEST;
     face.is_outlined = false;                  // it has its own
@@ -325,7 +332,7 @@ void add_what_grows(std::vector<PaintedFace>& faces, const std::vector<Growth>& 
     constexpr float RADIUS = 6.3f;             // texels
     const u32 painting = paintings.plain(packed(toned(style.on_crown == ON_CROWN_APPLES ? APPLE : LEMON, style)));
     const float radius = RADIUS * usual_texel(growths);
-    constexpr float OUT_OF_THE_LEAVES = 0.7f;  // of its radius: it hangs there, and its black line goes all around it
+    constexpr float OUT_OF_THE_LEAVES = 0.85f; // of its radius: it hangs there, and its black line goes all around it
     for (const Growth& growth : growths) add_ball(faces, growth.at + growth.outwards * (radius * OUT_OF_THE_LEAVES), radius, painting);
 }
 

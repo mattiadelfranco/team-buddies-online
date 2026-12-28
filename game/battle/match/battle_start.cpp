@@ -9,7 +9,8 @@
 #include "game/battle/buddies/units.h"
 #include <algorithm>
 
-u8 g_more_stars[2];
+static_assert(TEAMS_WITH_STARS == TEAMS_IN_RECORD && TEAMS_WITH_STARS + TEAMS_BESIDE_THOSE == TEAMS_AT_MOST);
+u8 g_more_stars[TEAMS_BESIDE_THOSE];
 extern u64 g_dbg_frames;
 
 namespace {
@@ -59,19 +60,19 @@ BattleSetup battle_that_fits(int players) {
     return battle;
 }
 
-std::vector<BattleTeam> teams_of(int players, int computers, u32 stars) {
+std::vector<BattleTeam> teams_of(int players, int computers, const tbmap::TeamStars& stars) {
     std::vector<BattleTeam> teams;
     u32 taken = 0;
     for (int i = 0; i < std::min(players + computers, TEAMS_IN_RECORD); i++) {
         const bool player = i < players;
         const int colour = six_colour(taken, player ? options::team_colours(OPTIONS, i) : i, 1);
         taken |= 1u << colour;
-        teams.push_back({player ? BattleTeam::PLAYER : BattleTeam::COMPUTER, (u16)colour, (u16)team_star(stars, i)});
+        teams.push_back({player ? BattleTeam::PLAYER : BattleTeam::COMPUTER, (u16)colour, stars[(size_t)i]});
     }
     return teams;
 }
 
-void write_next_battle(const BattleSetup& battle, const std::vector<BattleTeam>& teams) {
+void write_next_battle(const BattleSetup& battle, int players, const std::vector<BattleTeam>& record) {
     BattleRequest request;
     request.map = map_pick(battle.map);
     request.row = battle.map;
@@ -79,10 +80,10 @@ void write_next_battle(const BattleSetup& battle, const std::vector<BattleTeam>&
     request.mission = mission_of(battle.map, battle.type);
     request.length = battle.limit;
     request.toys = map_toys(battle.map, battle.toys);
-    request.teams = teams;
+    request.teams = record;
     battle_setup_write(request);
-    for (int i = 0; i < TEAMS_AT_MOST - TEAMS_IN_RECORD; i++) g_more_stars[i] = (u8)team_star(battle.stars, TEAMS_IN_RECORD + i);
-    battle_pick(battle.buddies, battle.more != 0);
+    for (u32 i = 0; i < TEAMS_BESIDE_THOSE; i++) g_more_stars[i] = battle.stars[TEAMS_WITH_STARS + i];
+    battle_pick(players + battle.cpus, battle.buddies, battle.more != 0);
 }
 
 // SYS 8003A7E4 () -> what comes after the menus: here the next battle is waited for in their place

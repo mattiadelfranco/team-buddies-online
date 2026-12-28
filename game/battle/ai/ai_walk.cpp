@@ -290,7 +290,7 @@ bool stand_beside(CPU* c, u32 of_goal, u32 to, const Beside& wanted) {
 
 // GAME 800D1434: the nearest thing of these kinds to a unit, 0 none; `first` and `second` are for the game's search.
 // The game's fault: it does not keep how far a piece of scenery is, and takes it to be as far as the last crate or toy
-// looked for, or, when it asks for scenery alone, as whatever its caller had in `distance`.
+// looked for, or, when it asks for scenery alone, as `distance`.
 u32 nearest_thing(CPU* c, u32 buddy, u32 kinds, u32 first, u32 second, u32 distance) {
     const StackRoom room(c, 4);
     const u32 found_at = room.address();
@@ -441,8 +441,8 @@ u32 ai_nearest_thing(CPU* c) {
     const u32 kinds = c->r[6];
     const u32 first = c->r[7];
     const u32 second = argument_on_stack(c, 4);
-    const u32 left_by_caller = c->r[16];
-    return nearest_thing(c, buddy, kinds, first, second, left_by_caller);
+    const u32 NO_DISTANCE_YET = 0;
+    return nearest_thing(c, buddy, kinds, first, second, NO_DISTANCE_YET);
 }
 
 u32 ai_first_in_line(CPU* c) {

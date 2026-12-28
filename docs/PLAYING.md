@@ -147,9 +147,9 @@ The launcher's *Offline Battle* page sets up a battle on this PC, for friends, c
 4, one more than the controllers plugged in at most. With fewer controllers than players, player 1 has the keyboard and
 the controllers go to the others; with one for each, player 1 has both the keyboard and the first controller. *Computer
 teams*: how many (*Auto* fills the map). A map has room for as many teams as it has bases, players and computer teams
-together: 2 to 4 on the game's own maps, up to 6 on a custom level whose maker placed that many. Then the battle type,
+together: 2 to 4 on the game's own maps, up to 12 on a custom level whose maker placed that many. Then the battle type,
 map (the ones with enough bases), limit and toys (*Map's default*: the ones made for that map, or those of the
-world it is from), *Max buddies* (the most a team can have: 4 as in the original, up to 12; more than 6 bring the extended limits; it starts at what the
+world it is from), *Max buddies* (the most a team can have: 4 as in the original, up to 12; more than 36 Buddies in all bring the extended limits; it starts at what the
 map says) and *Start battle*: the game opens
 straight in it, the screen split between the players, and the page comes back when the battle ends.
 
@@ -220,7 +220,7 @@ seconds.
 - Every battle starts with the teams' bases shuffled.
 - With 3 or more players the multitap is turned on for everyone.
 - A map has room for as many players as it has bases, computer teams included: 2 on Battle Hill, 4 at most on the
-  game's other maps, up to 6 on a custom level with that many. A room takes a 5th and a 6th player only when its host has
+  game's other maps, up to 6 on a custom level with that many (and up to 12 teams, with the computer's). A room takes a 5th and a 6th player only when its host has
   such a level, and starts only on a map with a base for everyone.
 - With 5 or 6 players every battle type can be played. Players 5 and 6 have their own colours.
 - The two boxes at the top right, left of your team's pods (where the game shows its build icon), give your team its

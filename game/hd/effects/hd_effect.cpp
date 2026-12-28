@@ -82,7 +82,7 @@ View view_now() {
 V3 at_pos(u32 a) { return {(float)(s16)mem_read16(a), (float)-(s16)mem_read16(a + 2), (float)(s16)mem_read16(a + 4)}; }
 float ground(float x, float z) { return -hd_ground_height(x, z); } // up is more
 
-enum Kind { ITEM, DOME, SIGHT, DUST, SHOT, AURA, GLOW, RING, HALO, BANNER, DART, CHOSEN, NEXT_CRATE, TRACER, PROPELLER, SHADE, SHINE, LEFT_OUT };   // SHINE: a spot of light the port's buddies do not have
+enum Kind { ITEM, DOME, SIGHT, DUST, SHOT, AURA, GLOW, RING, HALO, DART, CHOSEN, NEXT_CRATE, TRACER, PROPELLER, SHADE, SHINE, LEFT_OUT };   // SHINE: a spot of light the port's buddies do not have
 struct Fx {
     Kind kind;
     View view;
@@ -724,41 +724,6 @@ void draw_chosen(const Fx& f) { // round the story map's chosen crate, on the pi
     line(17, hex(0xffd84a), -1.5f);
     line(4, hex(0xfff3b0), -5);
 }
-void draw_banner(const Fx& f) { // a base's flag: the game's cloth and wave, without its corners. to: up the pole, up: away from it, seed: the clock
-    const int N = 20, M = 6;
-    static V3 p[N + 1][M + 1], n[N + 1][M + 1];
-    const V3 along = unit(f.up), side = f.over;
-    auto at = [&](float j, float i) { // j of 7 away from the pole, i of 2 up it
-        const float turn = std::sin((((float)f.seed + j * 2) * 128 + ((float)f.seed + i) * 60) * TAU / 4096) * PI / 8, r = 60 + 50 * j;
-        return f.at + f.to * (f.size + 140 * i) + (along * std::cos(turn) + side * std::sin(turn)) * r;
-    };
-    V3 mid{};
-    for (int j = 0; j <= N; j++) for (int i = 0; i <= M; i++) {
-        const float x = 7 * (float)j / N, y = 2 * (float)i / M;
-        p[j][i] = at(x, y);
-        n[j][i] = unit(cross(at(x + .1f, y) - at(x - .1f, y), at(x, y + .1f) - at(x, y - .1f)));
-        if (dot(n[j][i], f.view.eye - p[j][i]) < 0) n[j][i] = n[j][i] * -1;
-        mid = mid + p[j][i] * (1.f / ((N + 1) * (M + 1)));
-    }
-    part(0);
-    const float w = f.view.line(mid, hd_ink());
-    const Rgb ink = {13, 13, 14}, c = lit(f, .43f);
-    auto line = [&](V3 a, V3 b) {
-        const V3 d = unit(b - a) * w, s = unit(cross(b - a, f.view.eye - a)) * w;
-        tri(f.view, a - d - s, ink, a - d + s, ink, b + d + s, ink);
-        tri(f.view, a - d - s, ink, b + d + s, ink, b + d - s, ink);
-    };
-    for (int j = 0; j < N; j++) { line(p[j][0], p[j + 1][0]); line(p[j][M], p[j + 1][M]); }
-    for (int i = 0; i < M; i++) { line(p[0][i], p[0][i + 1]); line(p[N][i], p[N][i + 1]); }
-    auto shade_ = [&](int j, int i) { const float l = .5f + .5f * dot(n[j][i], LIGHT); return mix({c.r * .58f, c.g * .58f, c.b * .62f}, bright(c, 1.12f), smooth(.18f, .88f, l)); };
-    // the far part first where it folds over itself
-    const bool away = len(f.view.eye - p[N][M / 2]) > len(f.view.eye - p[0][M / 2]);
-    for (int k = 0; k < N; k++) for (int i = 0; i < M; i++) {
-        const int j = away ? N - 1 - k : k;
-        tri(f.view, p[j][i], shade_(j, i), p[j + 1][i], shade_(j + 1, i), p[j + 1][i + 1], shade_(j + 1, i + 1));
-        tri(f.view, p[j][i], shade_(j, i), p[j + 1][i + 1], shade_(j + 1, i + 1), p[j][i + 1], shade_(j, i + 1));
-    }
-}
 void draw_dart(const Fx& f) { // a needle, a poison dart: a streak of light with a white heart, widest near its front
     const V3 d = f.to - f.at, side = unit(cross(d, f.view.eye - f.at)) * f.size;
     if (len(d) < 1) return;
@@ -1183,17 +1148,7 @@ void hd_fx_dart(CPU* c) { // place a0, speed a1, item a2
     s_now.size = .45f * (c->r[6] == 18 ? 220.f : c->r[6] == 63 ? 350.f : c->r[6] == 22 ? 120.f : 150.f);
     s_now.what = c->r[6] == 18 || c->r[6] == 63 ? 0x40FF40 : c->r[6] == 22 ? 0x2060FF : 0x30E0FF;
 }
-void hd_fx_banner(CPU* c) { // a flag's cloth: colour a0, how high on the pole a1; the GTE holds its model's place
-    if (!s_view || s_open) return;
-    const View v = view_now();
-    const V3 o = of_part(v, {0, 0, 0});
-    open(BANNER, o);
-    s_now.to = of_part(v, {1, 0, 0}) - o; s_now.up = of_part(v, {0, 1, 0}) - o; s_now.over = of_part(v, {0, 0, 1}) - o;
-    s_now.size = (float)((s32)(c->r[5] * 650) >> 12);
-    s_now.what = (int)(c->r[4] & 0xFFFFFF);
-    s_now.seed = (int)(mem_read32(ra(0x800C0464u)) & 0xFFFF);
-}
-void hd_fx_piece_end(CPU*) { if (s_open && (s_now.kind == DART || s_now.kind == BANNER)) close(); }
+void hd_fx_piece_end(CPU*) { if (s_open && s_now.kind == DART) close(); }
 void hd_fx_chosen(u32 corners) { // ROT 800C6964, the frame round the chosen crate: the eight corners of the crate, in the world
     if (!s_view || s_open) return;
     const View v = view_now();
@@ -1274,7 +1229,7 @@ bool is_line(Kind kind) { return kind == DART || kind == TRACER; }
 // Drawn flat, facing the camera, for something round. The others are where they are drawn
 bool is_flat(Kind kind) {
     switch (kind) {
-    case BANNER: case NEXT_CRATE: case PROPELLER: return false;
+    case NEXT_CRATE: case PROPELLER: return false;
     default: return !is_line(kind);
     }
 }
@@ -1322,8 +1277,8 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
         }
         if (f.age != 100) continue;
         if (f.kind == NEXT_CRATE || f.kind == CHOSEN || (f.kind == SIGHT && f.what & 8)) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
-        const float r = line ? len(f.to - f.at) * .5f : f.kind == BANNER ? 330 : f.kind == ITEM ? 150 : f.size * 1.1f;
-        const V3 mid = line ? (f.at + f.to) * .5f : f.kind == BANNER ? f.at + f.to * (f.size + 140) + f.up * 235 : f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
+        const float r = line ? len(f.to - f.at) * .5f : f.kind == ITEM ? 150 : f.size * 1.1f;
+        const V3 mid = line ? (f.at + f.to) * .5f : f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
         HdVertex o;
         if (f.view.place(mid, o)) {
             const float w = r / f.view.line(mid, 1) * (float)gpu_display().h / 240;
@@ -1417,7 +1372,6 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             case GLOW: draw_glow(f); break;
             case CHOSEN: draw_chosen(f); break;
             case RING: draw_ring(f, k.how != BEHIND); break;
-            case BANNER: draw_banner(f); break;
             case DART: draw_dart(f); break;
             case HALO: case SHADE: case SHINE: case LEFT_OUT: break; // the ring is on the ground
             }

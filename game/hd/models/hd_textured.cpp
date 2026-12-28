@@ -141,10 +141,12 @@ static std::vector<Edge> open_edges(const std::vector<Vec>& places, const std::v
     return open;
 }
 
-// a flat hole - a trunk has nothing under it - is closed: a face from its middle to each of its edges. Those edges are no longer
-// open; what is left are the edges of thin things, a leaf's
+// a flat hole that the faces around it stand on - a trunk has nothing under it - is closed: a face from its middle to each of its
+// edges. Those edges are no longer open; what is left are the edges of thin things, whose faces lie in the hole's own plane: a
+// leaf's, or a frame's, which is seen through
 static void close_flat_holes(std::vector<Vec>& places, std::vector<u32>& corners, std::vector<Edge>& open) {
     constexpr float FLAT = 0.02f;                // so far from one plane at most, of how far its corners are from its middle
+    constexpr float LIES_IN_IT = 0.9f;           // a face's way out along that of the hole's plane, from this on
     std::vector<Edge> thin, left = open;
     while (!left.empty()) {
         std::vector<Edge> rim = {left.back()};
@@ -159,13 +161,14 @@ static void close_flat_holes(std::vector<Vec>& places, std::vector<u32>& corners
         for (const Edge& edge : rim) middle = middle + places[edge.from] * (1 / (float)rim.size());
         for (const Edge& edge : rim) across = across + cross(places[edge.from] - middle, places[edge.to] - middle);
         across = unit(across);
+        const bool is_thin = std::all_of(rim.begin(), rim.end(), [&](const Edge& edge) { return std::fabs(dot(edge.facing, across)) > LIES_IN_IT; });
         float off = 0, reach = 0;
         for (const Edge& edge : rim) {
             const Vec way = places[edge.from] - middle;
             off = std::max(off, std::fabs(dot(way, across)));
             reach = std::max(reach, std::sqrt(dot(way, way)));
         }
-        if (rim.size() < 3 || rim.back().to != rim.front().from || off > FLAT * reach) {
+        if (is_thin || rim.size() < 3 || rim.back().to != rim.front().from || off > FLAT * reach) {
             thin.insert(thin.end(), rim.begin(), rim.end());
             continue;
         }
