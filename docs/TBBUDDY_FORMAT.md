@@ -109,6 +109,8 @@ front in the middle, the back at the two sides, the top of the head along the up
   all teams look the same.
 - Anything else is itself.
 
+A pack's pictures are 16 million pixels at most together (eight of 2048x1024).
+
 The HD look paints flat areas, not textures, so a picture becomes areas of one colour, as small as 1/512 of its width.
 Drawings with plain colours stay as they are; one with many small colours (a photo) loses some of them, then its small shapes.
 
@@ -123,4 +125,7 @@ otherwise it is the port's. Where there is a picture the port's eyes and mouth a
 - `buddy_pack = <path to the file>` in `teambuddies.ini`, or the `TB_BUDDY` variable for one run.
 - `python3 tools/tbbuddy_pack.py <folder> <out.tbbuddy>` packs a folder with these files; `--check <file.tbbuddy>` reads one
   back.
-- Each player sees the pack of their own PC.
+- Offline all Buddies show in the pack of this PC. **Online** each player's team shows in that player's pack: the packs go round
+  in the waiting room, up to 256 KB each (a larger one is seen on its own PC alone). Computer teams keep the port's own looks. Who
+  plays without the HD graphics neither gets nor sees them. A pack that is refused or late (15 seconds after START) is left out;
+  the battle is the same.

@@ -117,6 +117,13 @@ bool hd_buddies() {
     return on;
 }
 
+// the online session's player whose team this is (the address of its record), -1: the computer's, or there is no session
+static int player_of(u32 team) {
+    const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228; // the battle's teams
+    const int players = buddy_pack_session_players();
+    return players ? online_team_player((int)(((team | 0x80000000u) - TEAMS) / TEAM_SIZE), players) : -1;
+}
+
 void hd_buddy_unit(u32 u) {
     s_unit = HdBuddy();
     s_ridden = 0;
@@ -183,6 +190,7 @@ void hd_buddy_unit(u32 u) {
     HdBuddy& b = s_unit;
     b.unit = u; b.group = ++s_groups;
     b.look = (u8)look; b.team = (u8)team;
+    b.pack = (u8)buddy_pack_of(ours ? player_of(team_at) : -1);
     b.mood = m.mood == rest_of(look) && blinks((u - units()) / UNIT_SIZE, now) ? shut(m.mood) : m.mood;
     b.frozen = frozen || killed_cold;
     b.holds = mem_read32(u + 188) || carries;
@@ -264,10 +272,8 @@ V3 side_of(V3 p) { // which way the body's side looks at the point of it nearest
 }
 struct Grid { V3 p[LINE * (ROWS + 1)], n[LINE * (ROWS + 1)], face[AROUND * ROWS]; float y[ROWS + 1]; }; // y: on the picture, down
 const Grid& grid() {
-    static Grid g;
-    static bool made;
-    if (made) return g;
-    made = true;
+    static const Grid grid_ = [] { // once, whichever thread is first (buddy_share.cpp)
+    Grid g;
     for (int j = 0; j <= ROWS; j++) {
         const float a = j <= BELOW ? 1.5707963f * (1 - (float)j / BELOW) : 1.5707963f * (float)(j - BELOW - 1) / ABOVE;
         const float x = j <= BELOW ? LOW - (LOW - FOOT) * std::sin(a) : HIGH + R * std::sin(a), r = R * std::cos(a);
@@ -286,6 +292,8 @@ const Grid& grid() {
         g.face[j * AROUND + i] = n;
     }
     return g;
+    }();
+    return grid_;
 }
 
 struct Bit { u16 cell, n; u32 first; };   // a convex piece of an area within one cell
@@ -340,6 +348,7 @@ bool in_every_face(int look, int op) { // the look's clothes and skin, not eyes 
     for (int m = 0; m < MOODS; m++) { const u16 (&p)[2] = PICS[look * MOODS + m]; if (std::find(PIC_OPS + p[0], PIC_OPS + p[0] + p[1], op) == PIC_OPS + p[0] + p[1]) return false; }
     return true;
 }
+const int PICTURES = 256; // of a pack at most: a picture's number here is its pack's times this, and its own
 // a Buddy pack's picture (buddy_skin.h), each of its colours an area
 const std::vector<Paint>& pack_paints(int picture) {
     static std::map<int, std::vector<Paint>>& all = *new std::map<int, std::vector<Paint>>; // never freed, as s_shapes
@@ -348,7 +357,7 @@ const std::vector<Paint>& pack_paints(int picture) {
     const Grid& g = grid();
     const float w = 2048.f / AROUND;
     std::map<u32, Area*> colours;
-    for (const BuddyTile& t : buddy_pack().skins.pictures[(size_t)picture].tiles) {
+    for (const BuddyTile& t : buddy_pack(picture / PICTURES).skins.pictures[(size_t)(picture % PICTURES)].tiles) {
         Area*& a = colours[t.colour];
         if (!a) { a = new Area; it->second.push_back({t.colour, a}); }
         for (int j = 0; j < ROWS; j++) {
@@ -385,26 +394,29 @@ const Area& shown(int op, int picture) {
     }
     return o;
 }
-// all that a body with this look and face is painted with, in order. The first covers it all
-const std::vector<Paint>& paints(int pic) {
+// a body by its number: those of a pack's looks have the pack's, all others share the port's own (BUDDY_PACK_NONE)
+int pic_of(int pack, int look, int mood) { return ((buddy_pack(pack).skins.looks[look].on ? pack : (int)BUDDY_PACK_NONE) * KIND_PICS + look) * MOODS + mood; }
+// all that a body is painted with, in order. The first covers it all
+const std::vector<Paint>& paints(int number) {
     static std::map<int, std::vector<Paint>>& all = *new std::map<int, std::vector<Paint>>;
-    const auto [it, made] = all.try_emplace(pic);
+    const auto [it, made] = all.try_emplace(number);
     std::vector<Paint>& o = it->second;
     if (!made) return o;
     static_assert(MOODS == BUDDY_MOODS && KIND_PICS <= BUDDY_LOOKS && F_CALM_BLINK + 4 == MOODS, "buddy_skin.h, and the faces with shut eyes last");
-    const BuddySkins& skins = buddy_pack().skins;
-    const BuddySkin& skin = skins.looks[pic / MOODS];
+    const int pack = number / (KIND_PICS * MOODS), pic = number % (KIND_PICS * MOODS);
+    const BuddySkin& skin = buddy_pack(pack).skins.looks[pic / MOODS];
+    auto picture = [pack](int k) { return k < 0 ? -1 : pack * PICTURES + k; };
     const int mood = pic % MOODS;
     int face = -1;
     if (skin.on) for (int m : {mood, mood >= F_CALM_BLINK ? mood - F_CALM_BLINK : mood, (int)F_CALM}) if (face < 0) face = skin.moods[m];
     for (int k = 0; k < PICS[pic][1]; k++) {
         const int op = PIC_OPS[PICS[pic][0] + k];
-        if (face < 0 || in_every_face(pic / MOODS, op)) o.push_back({OPS[op].colour, &shown(op, skin.on ? skin.picture : -1)});
+        if (face < 0 || in_every_face(pic / MOODS, op)) o.push_back({OPS[op].colour, &shown(op, skin.on ? picture(skin.picture) : -1)});
     }
-    if (skin.on) for (int p : {skin.picture, face}) if (p >= 0) o.insert(o.end(), pack_paints(p).begin(), pack_paints(p).end());
+    if (skin.on) for (int p : {picture(skin.picture), picture(face)}) if (p >= 0) o.insert(o.end(), pack_paints(p).begin(), pack_paints(p).end());
     return o;
 }
-int worn_look(int look) { const BuddySkin& s = buddy_pack().skins.looks[look]; return s.on && s.worn != BuddySkin::OWN ? s.worn : look; }
+int worn_look(const HdBuddy& b) { const BuddySkin& s = buddy_pack(b.pack).skins.looks[b.look]; return s.on && s.worn != BuddySkin::OWN ? s.worn : b.look; }
 
 // ---------------------------------------------------------------- things worn, hands, feet: flat faces
 struct Thing { u32 colour; float low; std::vector<V3> v, out; std::vector<std::array<int, 3>> t; std::vector<V3> n; u16 ink, seen, back; bool on = false; }; // on: it lies on the one before it. ink: where its corners begin among its Things'; seen, back: its triangles', three each
@@ -633,7 +645,7 @@ bool put_body(const View& v, const HdBuddy& b, std::vector<HdVertex>& out) {
         for (int k = 0; k < 4; k++) { const int n = (j + (k >> 1)) * LINE + i + (k & 1); V3 p = g.p[n] + g.n[n] * v.k; if (b.rim > 0) p.x = std::max(p.x, b.rim - v.k); q[k] = v.place(v.lift(p)); ink(q[k]); }
         quad(q);
     }
-    const std::vector<Paint>& painted = paints(b.look * MOODS + b.mood);
+    const std::vector<Paint>& painted = paints(pic_of(b.pack, b.look, b.mood));
     for (size_t k = 0; k < (b.white ? 1 : painted.size()); k++) {
         const u32 colour = painted[k].colour;
         const u8 (&team)[2][3] = TEAMS[b.team];
@@ -760,7 +772,7 @@ int hd_buddy_pieces(const BuddyTile& t) {
     return rows * ((t.x1 - 1) / w - t.x0 / w + 1);
 }
 
-int hd_buddy_pic(const HdBuddy& b) { return b.part == HdBuddy::BODY ? b.look * MOODS + b.mood : -1; }
+int hd_buddy_pic(const HdBuddy& b) { return b.part == HdBuddy::BODY ? pic_of(b.pack, b.look, b.mood) : -1; }
 
 static HdBodyShape make_shape(int pic) { // what put_body() reads, in its order
     HdBodyShape o;
@@ -804,10 +816,12 @@ static HdBodyShape make_shape(int pic) { // what put_body() reads, in its order
     return o;
 }
 
-static HdBodyShape* const s_shapes = new HdBodyShape[KIND_PICS * MOODS]; // never freed: the thread may still be at it when the program ends
+static HdBodyShape* s_shapes[BUDDY_PACKS]; // never freed: the thread may still be at it when the program ends
 const HdBodyShape& hd_buddy_shape(int pic) {
     ahead_done();
-    HdBodyShape& s = s_shapes[pic];
+    HdBodyShape*& of = s_shapes[pic / (KIND_PICS * MOODS)];
+    if (!of) of = new HdBodyShape[KIND_PICS * MOODS];
+    HdBodyShape& s = of[pic % (KIND_PICS * MOODS)];
     if (s.points.empty()) s = make_shape(pic);
     return s;
 }
@@ -815,7 +829,10 @@ void hd_buddy_ahead() {
     static bool begun;
     if (begun) return;
     begun = true;
-    s_ahead = std::async(std::launch::async, [] { for (int i = 0; i < KIND_PICS * MOODS; i++) s_shapes[i] = make_shape(i); });
+    for (int k : {BUDDY_PACK_OWN, BUDDY_PACK_NONE}) if (!s_shapes[k]) s_shapes[k] = new HdBodyShape[KIND_PICS * MOODS];
+    s_ahead = std::async(std::launch::async, [] {
+        for (int i = 0; i < KIND_PICS * MOODS; i++) { const int pic = pic_of(BUDDY_PACK_OWN, i / MOODS, i % MOODS); s_shapes[pic / (KIND_PICS * MOODS)][i] = make_shape(pic); }
+    });
 }
 
 bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body) {
@@ -823,7 +840,7 @@ bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body) {
     View v;
     if (b.part == HdBuddy::NONE || b.part == HdBuddy::HIDDEN || !view_of(b, v)) return false;
     out.seen.push_back(things_seen(v, b));
-    std::vector<const Things*> things = {b.part == HdBuddy::BODY ? &worn(worn_look(b.look), b.rim) : &limb(b.part)};
+    std::vector<const Things*> things = {b.part == HdBuddy::BODY ? &worn(worn_look(b), b.rim) : &limb(b.part)};
     if (b.part == HdBuddy::BODY && b.frozen) things.push_back(&worn(ICE, b.rim));
     for (const Things* t : things) if (!t->all.empty() && !hd_solid_ahead(t->solid, out.seen[0])) return false;
     if (b.part != HdBuddy::BODY) { put_things(v, things, 0, out); return false; }

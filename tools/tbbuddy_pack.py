@@ -72,6 +72,9 @@ def check_picture(name, pictures, of):
         raise ValueError("%s: %s must be a PNG of 256x128, 512x256, 1024x512 or 2048x1024, 8 bits a channel, not interlaced" % (of, name))
 
 
+PIXELS = 16 << 20
+
+
 def check_skins(skins, pictures):
     if not isinstance(skins, list) or not 1 <= len(skins) <= 32:
         raise ValueError("skins.json is not a list of 1 to 32 skins")
@@ -98,6 +101,10 @@ def check_skins(skins, pictures):
                 check_picture(picture, pictures, of)
         if not isinstance(skin.get("worn", True), bool) and skin["worn"] not in BUDDIES:
             raise ValueError('%s: "worn" must be true, false or a kind of Buddy' % of)
+    used = {s.get("picture") for s in skins} | {p for s in skins for p in s.get("expressions", {}).values()}
+    sides = [struct.unpack(">II", pictures[name][16:24]) for name in used - {None}]
+    if sum(w * h for w, h in sides) > PIXELS:
+        raise ValueError("the pictures are more than 16 million pixels together")
 
 
 def check(manifest, animations=None, skins=None, pictures=None):
