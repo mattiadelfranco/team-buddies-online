@@ -10,7 +10,7 @@
 # The disc image is looked up next to this folder ("../Team Buddies.cue") unless DISC is set. SDL3 comes from
 # SDL3_DIR (an install prefix; its libSDL3.so.0 is copied next to the game) or else from pkg-config.
 # GEN (the recompiled code's folder), RECOMP_FLAGS (e.g. --no-patches) and SEEDS (the hand-written seeds file) can
-# be set. BOT=1 (test only, never for players): the game can also play by itself, runtime/online_bot.h.
+# be set. BOT=1 (test only, never for players): the game can also play by itself, game/online/online_bot.h.
 set -eu
 ROOT=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$ROOT/build-linux}
@@ -48,7 +48,7 @@ compile() {
     export CXX CFLAGS ROOT GEN DEST EXTRA SDL_INC
     printf '%s\n' "$@" | xargs -d '\n' -P "$JOBS" -I{} sh -c \
         'f="$1"; o="$DEST/$(basename "${f%.cpp}").o"
-         $CXX $CFLAGS $EXTRA ${SDL_INC:+"-I$SDL_INC"} -I"$ROOT/runtime" -I"$GEN" -c "$f" -o "$o" || exit 255' _ {}
+         $CXX $CFLAGS $EXTRA ${SDL_INC:+"-I$SDL_INC"} -I"$ROOT" -I"$ROOT/game/recompiled" -I"$GEN" -c "$f" -o "$o" || exit 255' _ {}
 }
 
 MODE=${1:-all}
@@ -79,14 +79,8 @@ fi
 if [ "$MODE" != launcher ]; then
 echo "=== compiling runtime"
 rm -f "$OBJ/"*.o
-# the Windows-only parts (the Win32 window, GDI+ prompts, the Win32 online dialogs) are replaced by runtime/sdl
 set --
-for f in "$ROOT/runtime/"*.cpp "$ROOT/runtime/sdl/"*.cpp; do
-    case "$(basename "$f")" in
-    platform.cpp | icon_atlas.cpp | netplay_ui.cpp) ;;
-    *) set -- "$@" "$f" ;;
-    esac
-done
+for f in $(sh "$ROOT/tools/sources.sh" game sdl); do set -- "$@" "$ROOT/$f"; done
 compile "$OBJ" "$SDL_CFLAGS $ENGINE" "$@"
 
 echo "=== linking"
@@ -108,16 +102,14 @@ fi
 
 [ "$MODE" != engine ] || exit 0
 echo "=== building launcher"
-# the shared launcher code (launcher/*.cpp but the Windows parts) with the SDL3 window and the software renderer
-# of launcher/linux; the fonts and CHANGELOG.md are built into the binary
+# the shared launcher code with the SDL3 window and the software renderer of launcher/sdl; the fonts and CHANGELOG.md are built into the binary
 mkdir -p "$OUT/launcher"
 rm -f "$OUT/launcher/"*.o
 PIDS=""
-for f in "$ROOT/launcher/app.cpp" "$ROOT/launcher/ui.cpp" "$ROOT/launcher/look.cpp" "$ROOT/launcher/update_common.cpp" "$ROOT/launcher/online.cpp" "$ROOT/launcher/first_start.cpp" "$ROOT/launcher/game_maker.cpp" "$ROOT/launcher/story_game.cpp" "$ROOT/launcher/recipe.cpp" "$ROOT/launcher/community.cpp" "$ROOT/launcher/community_page.cpp" "$ROOT/launcher/account_page.cpp" "$ROOT/launcher/toy_sets.cpp" "$ROOT/launcher/music.cpp" "$ROOT/launcher/words.cpp" "$ROOT/launcher/linux/"*.cpp \
-    "$ROOT/runtime/settings.cpp" "$ROOT/runtime/tbmap.cpp" "$ROOT/runtime/tbmap_level.cpp" "$ROOT/runtime/mp3.cpp" "$ROOT/runtime/discord_ipc.cpp" "$ROOT/runtime/sdl/app_icon.cpp"; do
-    $CXX $CFLAGS $SDL_CFLAGS ${SDL3_DIR:+"-I$SDL3_DIR/include"} -I"$ROOT/launcher" -I"$ROOT/runtime" -I"$ROOT/third_party/stb" \
-        "-DTB_FONT_DIR=\"$ROOT/launcher/linux/fonts\"" "-DTB_CHANGELOG=\"$ROOT/CHANGELOG.md\"" \
-        -c "$f" -o "$OUT/launcher/$(basename "${f%.cpp}").o" &
+for f in $(sh "$ROOT/tools/sources.sh" launcher sdl); do
+    $CXX $CFLAGS $SDL_CFLAGS ${SDL3_DIR:+"-I$SDL3_DIR/include"} -I"$ROOT" -I"$ROOT/third_party/stb" \
+        "-DTB_FONT_DIR=\"$ROOT/launcher/fonts\"" "-DTB_CHANGELOG=\"$ROOT/CHANGELOG.md\"" \
+        -c "$ROOT/$f" -o "$OUT/launcher/$(basename "${f%.cpp}").o" &
     PIDS="$PIDS $!"
 done
 FAILED=0

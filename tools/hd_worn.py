@@ -154,7 +154,7 @@ def main(arms, out, things=THINGS):
     old, kept, at = open(arms, "rb").read(), [], 8
     assert old[:4] == b"TBHA"
     ours = {int(t[1], 16) for t in things}
-    for _ in range(struct.unpack_from("<I", old, 4)[0]):  # as read() in runtime/hd_arms.cpp
+    for _ in range(struct.unpack_from("<I", old, 4)[0]):  # as read() in game/hd/models/hd_arms.cpp
         start = at
         flags, looks, corners, nodes = struct.unpack_from("<4H", old, at + 10)
         at += 18 + (32 if flags & 4 else 0) + looks * 5 + corners * 12

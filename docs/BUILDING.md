@@ -19,7 +19,7 @@ Set `DISC=path\to\game.cue` to use another location for the disc image, `GEN` fo
 (`TeamBuddiesLauncher.exe`, `TeamBuddiesEU.exe`, `SDL3.dll`). `build.bat sdl` makes `build\TeamBuddiesSDL.exe`,
 a test build of the Linux code paths (SDL3 platform layer, Vulkan renderer) on Windows; it is not shipped.
 
-The Windows game draws with the SDL GPU renderer of Linux and macOS (`runtime/sdl/gpu_sdlgpu.cpp`, `sdl_present.cpp`) in a
+The Windows game draws with the SDL GPU renderer of Linux and macOS (`game/renderer/gpu_sdlgpu.cpp`, `sdl_present.cpp`) in a
 Win32 window; sound and input are Win32 too. It takes the first of these that starts: Direct3D 12, Vulkan, and for a PC with
 neither the software renderer's picture through SDL's 2D renderer (`sdl_plain.cpp`), without high resolution and HD. A start
 that died early makes the next one begin a step further for a week (`<ini>.gpu`, `platform.cpp`).
@@ -74,8 +74,8 @@ so arm64 rounds floats like x86 and online play stays in step with Windows and L
 
 **What belongs to the disc.** The port's patches and hooks (five and six players, the online menus, the extra maps) are in
 `recomp/region_pal.inc`; the recompiler takes only the disc they are for. The runtime's RAM addresses are in
-`runtime/region_pal.inc`. The port was born on the USA build (SLUS-00869), so the runtime still names a place by its address
-there and `ra(address)` (`runtime/region.h`) gives SCES-02986's; the USA disc itself is no longer supported. The runtime takes the disc its recompiled code names (`game_exe()`, `game_code()` in `rec.h`: the saves
+`game/recompiled/region_pal.inc`. The port was born on the USA build (SLUS-00869), so the runtime still names a place by its address
+there and `ra(address)` (`game/recompiled/region.h`) gives SCES-02986's; the USA disc itself is no longer supported. The runtime takes the disc its recompiled code names (`game_exe()`, `game_code()` in `rec.h`: the saves
 go to `savedata/SCES-02986/`) and runs at the PAL rate (the display mode the game sets picks 314 lines of 2168 cycles,
 49.75 Hz, or NTSC's 263 of 2152).
 
@@ -83,13 +83,13 @@ go to `savedata/SCES-02986/`) and runs at the PAL rate (the display mode the gam
 `gen-TeamBuddiesEU/`). `extra_seeds_pal.txt` holds the code the recompiler misses. `RECOMP_FLAGS=--no-patches` recompiles a
 disc plain, without any patch table, to study it. A game built whole like this keeps every routine of the game's; the
 players' game (`engine` and its `.code`) leaves out those that a family of the rewrite on for everyone replaces
-(`runtime/rec.h`, `OURS_FOR_ALL`), so the tests that run the game's own beside ours need a whole one. The extra maps are built from the disc's archive (`cdrom.cpp`: the level
+(`game/recompiled/rec.h`, `OURS_FOR_ALL`), so the tests that run the game's own beside ours need a whole one. The extra maps are built from the disc's archive (`cdrom.cpp`: the level
 block starts at entry 513) but keep Quarry's loading picture.
 
-**Shaders:** `runtime/shaders/*.hlsl` are the one source of all the renderers. After editing them run
+**Shaders:** `game/renderer/shaders/*.hlsl` are the one source of all the renderers. After editing them run
 `python tools/build_shaders.py`: it writes the
-SPIR-V for Vulkan (`runtime/sdl/shaders_spirv.inc`), with DXC (SPIR-V support; `DXC` = its path), and the shaders of
-Direct3D 12 (`runtime/sdl/shaders_d3d12.inc`). The outputs are committed, so building needs no shader compiler; the
+SPIR-V for Vulkan (`game/renderer/shaders/shaders_spirv.inc`), with DXC (SPIR-V support; `DXC` = its path), and the shaders of
+Direct3D 12 (`game/renderer/shaders/shaders_d3d12.inc`). The outputs are committed, so building needs no shader compiler; the
 Windows builds stop when the Direct3D 12 ones were not made from the HLSL at hand.
 
 ## Layout
@@ -98,10 +98,15 @@ Windows builds stop when the Direct3D 12 ones were not made from the HLSL at han
 |---|---|
 | `recomp/` | The recompiler: reads the executables from the disc image and writes C++ to `generated/` |
 | `converter/` | `convert_disc`: makes the game's data files (`game_data/`) from the disc, once, on the player's PC |
-| `runtime/` | Native replacement of the PS1 hardware and kernel, renderers, input, audio; the Win32 platform |
-| `runtime/sdl/` | The SDL3 platform (Linux, macOS): window, audio, input, Vulkan presenter and renderer (the Windows game's too, on Direct3D 12), online dialogs, UPnP |
-| `runtime/shaders/` | The renderers' HLSL (`gpu.hlsl`, `present.hlsl`) and what `tools/build_shaders.py` makes of it |
-| `launcher/` | `TeamBuddiesLauncher.exe`: settings, disc choice, patch notes and Play (Direct2D) |
+| `game/battle/` | The rules of a battle, a folder for each subject (`ai`, `buddies`, `crates`, `weapons`, `vehicles`, `teams`, `rules`, `map`...) |
+| `game/hd/`, `game/hud/`, `game/menus/` | How a battle looks, what is read over it, and the game's menus drawn again |
+| `game/renderer/` | From triangles to the window (SDL GPU), with the HLSL in `shaders/` and what `tools/build_shaders.py` makes of it |
+| `game/online/` | Rooms, the match over the network, rollback, UPnP |
+| `game/platform/` | Window, audio, input: `windows/` (Win32) and `sdl/` (SDL3: Linux, macOS) |
+| `game/console/`, `game/recompiled/` | Native replacement of the PS1 hardware and kernel, and the bridge to the recompiled code |
+| `game/tests/` | The port beside the original game, routine by routine |
+| `shared/` | What the game and the launcher both need |
+| `launcher/` | `TeamBuddiesLauncher`: settings, disc choice, patch notes and Play (Direct2D on Windows, SDL3 on Linux and macOS) |
 | `server/` | `tbmatch`, the matchmaking and relay server for online play (Linux: `g++ -std=c++17 -O2 -static -o tbmatch tbmatch.cpp`; `sudo sh server/install.sh` runs it as a systemd service) |
 | `tools/` | Small helpers (disc file lister/extractor, icon, README pictures, HD text catalogue, release package) |
 | `generated/` | Output of the recompiler: the game's code, never committed or published on its own |
@@ -132,8 +137,8 @@ sh tools/check.sh full   # fast, then every C++ source of the Linux and macOS bu
 
 `full` also checks the boundaries between the folders in `tools/arch_policy.json` with `tools/check_arch.py` (its
 tests: `python3 -m unittest discover -s tools/tests`): the server and the recompiler include only their own files, the
-launcher only the few runtime files it links, Windows headers sit behind `_WIN32` outside the Windows-only files, and
-the runtime names the game's addresses through `ra()` (`runtime/region.h`). A known
+launcher nothing of the game, the rules of a battle nothing of how it is shown or sent, Windows headers sit behind `_WIN32` outside the
+folders called `windows`, and the port names the game's addresses through `ra()` (`game/recompiled/region.h`). A known
 exception goes in the policy's `baseline`, which may only shrink: an entry no longer found fails.
 
 `git config --local core.hooksPath .githooks` (once per clone) runs `fast` on the staged files before each commit and
@@ -152,22 +157,22 @@ so the same input gives the same fingerprints whatever the graphics settings.
 
 **An online battle by yourself.** Build with `BOT=1` (`BOT=1 ./build_mac.sh`), open a room in that build's launcher and run
 `python3 tools/online_bot.py CODE --game <build folder>/TeamBuddiesEU --disc <disc.cue>`: a player called BOT joins and plays
-against you. It is the same game once more, unseen, with nobody at the pad (`runtime/online_bot.h`); `--lag` and `--loss` make its
+against you. It is the same game once more, unseen, with nobody at the pad (`game/online/online_bot.h`); `--lag` and `--loss` make its
 connection a bad one. Never package a build made with `BOT=1`: in a player's hands it is a way to cheat.
 
 ## Release package
 
 No package holds anything from the game. It has the game's program without the game's code (`engine` mode of the
 build scripts, no disc needed), and `maker/`: the converter of the disc's data, the recompiler and LLVM's clang
-and lld, with which the launcher makes `game_data/` and `<game>.code` from the player's own disc at the first start (`recomp/make_game.cpp`, `launcher/first_start.cpp`), and again
+and lld, with which the launcher makes `game_data/` and `<game>.code` from the player's own disc at the first start (`recomp/make_game.cpp`, `launcher/pages/first_start.cpp`), and again
 after an update that changes them (`VERSION` in `converter/game_data.h`, `maker/id.txt`). Players download and install nothing else.
 
 **There are two games.** Online and Offline Battle run this branch's program. Story Mode runs the 0.19 game as it was, from the branch
 `stable-0.19`, which only gets corrections; `tools/package_story.sh` there makes its archive, one for each system. The package scripts
 take it in `STORY=<archive>` and put it whole in `maker/`, with its hash in `maker/story.id`. On the player's PC the launcher has
-`make_game` unpack it into `story/` and make its code in the background, once the battles' game is there (`launcher/story_game.cpp`), and
+`make_game` unpack it into `story/` and make its code in the background, once the battles' game is there (`launcher/services/story_game.cpp`), and
 starts it as `story/TeamBuddiesEU --story <the launcher's folder>`: the settings and the saves stay where they always were. The story's
-game alone writes the saves; the battles' game reads the player's options from them (`runtime/card.cpp`).
+game alone writes the saves; the battles' game reads the player's options from them (`game/console/card.cpp`).
 In a build of one's own without `maker/`, Story Mode works once that branch is built into `story/` beside the launcher
 (`OUT=<build folder>/story` with `./build.sh` or `./build_mac.sh` there).
 
@@ -205,9 +210,9 @@ refuse an update without a program of that name.
 
 ### Signed updates
 
-The Windows launcher installs a newer release by itself (`launcher/update.cpp`) only when the release's
+The Windows launcher installs a newer release by itself (`launcher/windows/update.cpp`) only when the release's
 `SHA256SUMS.txt` is signed with the maintainer's key: `SHA256SUMS.txt.sig`, base64 of an ECDSA P-256
-signature, checked against the public key compiled into the launcher (`launcher/release_key.inc`). The zip's
+signature, checked against the public key compiled into the launcher (`launcher/services/release_key.inc`). The zip's
 SHA-256 must be the signed one, the zip may hold only the release's files and its `CHANGELOG.md` must name the
 version of the tag; files are swapped by renaming, with every file put back if a step fails.
 
@@ -216,7 +221,7 @@ Team Buddies Online's key was made with openssl (`tools/sign_editor.sh key`) and
 Windows uses these instead:
 
 - `tools\release_key.ps1` makes the key once (`%USERPROFILE%\.team-buddies\release-signing.key`, or
-  `TB_RELEASE_KEY`; readable by that Windows user only) and writes `launcher\release_key.inc`. Keep an offline
+  `TB_RELEASE_KEY`; readable by that Windows user only) and writes `launcher\services\release_key.inc`. Keep an offline
   backup of the key file: without it, launchers cannot install later releases by themselves.
 - `tools\sign_release.ps1` writes `dist\SHA256SUMS.txt.sig` and checks it against `release_key.inc`.
   The package scripts delete a signature they make stale, so run it after the last one. Upload the `.sig` with the other assets.

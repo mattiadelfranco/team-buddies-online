@@ -22,9 +22,9 @@ tar -xf "$TAR" -C "$FILES" --strip-components 1
 grep -Eq "^## $VERSION( |\$)" "$FILES/CHANGELOG.md" || { echo "the archive's CHANGELOG.md does not name $VERSION: boot_mac.c goes by it"; exit 1; }
 sed "s|{VERSION}|$VERSION|g" "$ROOT/launcher/boot/Info.plist" > "$APP/Contents/Info.plist"
 for s in 16 32 128 256 512; do
-    sips -s format png -z $s $s "$ROOT/runtime/app.ico" --out "$STAGE/app.iconset/icon_${s}x$s.png" > /dev/null
+    sips -s format png -z $s $s "$ROOT/shared/app.ico" --out "$STAGE/app.iconset/icon_${s}x$s.png" > /dev/null
     d=$((s * 2))
-    sips -s format png -z $d $d "$ROOT/runtime/app.ico" --out "$STAGE/app.iconset/icon_${s}x$s@2x.png" > /dev/null
+    sips -s format png -z $d $d "$ROOT/shared/app.ico" --out "$STAGE/app.iconset/icon_${s}x$s@2x.png" > /dev/null
 done
 iconutil -c icns "$STAGE/app.iconset" -o "$APP/Contents/Resources/app.icns"
 codesign --force --sign - "$APP"

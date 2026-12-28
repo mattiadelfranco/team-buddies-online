@@ -1,5 +1,5 @@
     // types.inc - the rewrite, family OURS_TYPES: the routines that make the types of the vehicles, weapons and shots of a
-    // battle ready, for which the port has its own code (runtime/types_*.cpp). Part of k_entry_hooks (region_pal.inc).
+    // battle ready, for which the port has its own code (game/battle/models/types_*.cpp). Part of k_entry_hooks (region_pal.inc).
 #define TYPES(address, mine) {"GAME", address, "if (ours_run(c, OURS_TYPES, " #address ", types::" #mine ")) return;"}
     // which ones the battle needs, and room for them (types_needed.cpp)
     TYPES(0x800F5D58u, find_vehicle_type),

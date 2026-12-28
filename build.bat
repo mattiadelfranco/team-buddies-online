@@ -33,7 +33,7 @@ if not exist "%OBJ%" mkdir "%OBJ%"
 if not exist "%GENOBJ%" mkdir "%GENOBJ%"
 if not exist "%GEN%" mkdir "%GEN%"
 
-set CFLAGS=/nologo /std:c++17 /EHsc /O2 /Z7 /bigobj /utf-8 /W3 /wd4100 /wd4244 /wd4267 /wd4996 /DNDEBUG /I"%ROOT%runtime" /I"%GEN%"
+set CFLAGS=/nologo /std:c++17 /EHsc /O2 /Z7 /bigobj /utf-8 /W3 /wd4100 /wd4244 /wd4267 /wd4996 /DNDEBUG /I"%ROOT%." /I"%ROOT%game\recompiled" /I"%GEN%"
 
 if /i "%1"=="runtime" goto runtime
 if /i "%1"=="launcher" goto launcher
@@ -58,14 +58,16 @@ cl %CFLAGS% /MP /c "%GEN%\*.cpp" /Fo"%GENOBJ%\\" || exit /b 1
 call :shaders || exit /b 1
 echo === compiling runtime
 rem with the SDL GPU renderer of Linux and macOS, which draws with Direct3D 12 here, or else Vulkan
-cl %CFLAGS% /I"%ROOT%third_party\SDL3\include" /MP /c "%ROOT%runtime\*.cpp" "%ROOT%runtime\sdl\gpu_sdlgpu.cpp" "%ROOT%runtime\sdl\sdl_present.cpp" "%ROOT%runtime\sdl\sdl_plain.cpp" /Fo"%OBJ%\\" || exit /b 1
-del /q "%OBJ%\recomp.obj" 2>nul
+call :sources game sdl
+rem objects of renamed or removed sources would be linked in too
+del /q "%OBJ%\*.obj" 2>nul
+cl %CFLAGS% /I"%ROOT%third_party\SDL3\include" /MP /c @"%ROOT%build\sources.rsp" /Fo"%OBJ%\\" || exit /b 1
 
-rc /nologo /fo "%ROOT%build\game.res" "%ROOT%runtime\game.rc" || exit /b 1
+rc /nologo /fo "%ROOT%build\game.res" "%ROOT%game\platform\windows\game.rc" || exit /b 1
 
 echo === linking
 rem /PDBALTPATH: the exe names only its .pdb file, not the folder it was built in
-link /nologo /DEBUG /PDBALTPATH:%%_PDB%% /OUT:"%ROOT%build\%GAME%.exe" /STACK:33554432 /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /MANIFEST:EMBED /MANIFESTINPUT:"%ROOT%runtime\game.manifest" "%OBJ%\*.obj" "%GENOBJ%\*.obj" "%ROOT%build\game.res" "%ROOT%third_party\SDL3\lib\x64\SDL3.lib" || exit /b 1
+link /nologo /DEBUG /PDBALTPATH:%%_PDB%% /OUT:"%ROOT%build\%GAME%.exe" /STACK:33554432 /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /MANIFEST:EMBED /MANIFESTINPUT:"%ROOT%game\platform\windows\game.manifest" "%OBJ%\*.obj" "%GENOBJ%\*.obj" "%ROOT%build\game.res" "%ROOT%third_party\SDL3\lib\x64\SDL3.lib" || exit /b 1
 rem only when newer: the launcher or the game may have the old one open, and copying over it fails
 xcopy /d /y /q "%ROOT%third_party\SDL3\lib\x64\SDL3.dll" "%ROOT%build\" >nul || exit /b 1
 rem the HD look's own files (the setting hd_graphics) beside the game
@@ -79,8 +81,9 @@ echo === building launcher
 if not exist "%ROOT%build\launcher" mkdir "%ROOT%build\launcher"
 rem objects of renamed or removed sources would be linked in too
 del /q "%ROOT%build\launcher\*.obj" 2>nul
-cl %CFLAGS% /I"%ROOT%third_party\SDL3\include" /MP /c "%ROOT%launcher\*.cpp" "%ROOT%runtime\settings.cpp" "%ROOT%runtime\tbmap.cpp" "%ROOT%runtime\tbmap_level.cpp" "%ROOT%runtime\mp3.cpp" "%ROOT%runtime\discord_ipc.cpp" /Fo"%ROOT%build\launcher\\" || exit /b 1
-rc /nologo /fo "%ROOT%build\launcher\launcher.res" "%ROOT%launcher\launcher.rc" || exit /b 1
+call :sources launcher sdl
+cl %CFLAGS% /I"%ROOT%third_party\SDL3\include" /MP /c @"%ROOT%build\sources.rsp" /Fo"%ROOT%build\launcher\\" || exit /b 1
+rc /nologo /fo "%ROOT%build\launcher\launcher.res" "%ROOT%launcher\windows\launcher.rc" || exit /b 1
 link /nologo /DEBUG /PDBALTPATH:%%_PDB%% /OUT:"%ROOT%build\TeamBuddiesLauncher.exe" /SUBSYSTEM:WINDOWS /MANIFEST:EMBED "%ROOT%build\launcher\*.obj" "%ROOT%build\launcher\launcher.res" "%ROOT%third_party\SDL3\lib\x64\SDL3.lib" user32.lib gdi32.lib || exit /b 1
 xcopy /d /y /q "%ROOT%third_party\SDL3\lib\x64\SDL3.dll" "%ROOT%build\" >nul || exit /b 1
 echo === done: %ROOT%build\TeamBuddiesLauncher.exe
@@ -90,14 +93,9 @@ exit /b 0
 echo === compiling runtime (SDL3 platform layer, SDL GPU renderer)
 if not exist "%ROOT%build\sdl" mkdir "%ROOT%build\sdl"
 del /q "%ROOT%build\sdl\*.obj" 2>nul
-set SDLSRC=
-for %%f in ("%ROOT%runtime\*.cpp") do (
-    set "n=%%~nxf"
-    if /i not "!n!"=="platform.cpp" if /i not "!n!"=="netplay_ui.cpp" if /i not "!n!"=="icon_atlas.cpp" set SDLSRC=!SDLSRC! "%%f"
-)
-for %%f in ("%ROOT%runtime\sdl\*.cpp") do set SDLSRC=!SDLSRC! "%%f"
-cl %CFLAGS% /I"%ROOT%third_party\SDL3\include" /MP /c !SDLSRC! /Fo"%ROOT%build\sdl\\" || exit /b 1
-rc /nologo /fo "%ROOT%build\game.res" "%ROOT%runtime\game.rc" || exit /b 1
+call :sources game windows
+cl %CFLAGS% /I"%ROOT%third_party\SDL3\include" /MP /c @"%ROOT%build\sources.rsp" /Fo"%ROOT%build\sdl\\" || exit /b 1
+rc /nologo /fo "%ROOT%build\game.res" "%ROOT%game\platform\windows\game.rc" || exit /b 1
 link /nologo /DEBUG /PDBALTPATH:%%_PDB%% /OUT:"%ROOT%build\TeamBuddiesSDL.exe" /STACK:33554432 /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /MANIFEST:EMBED "%ROOT%build\sdl\*.obj" "%GENOBJ%\*.obj" "%ROOT%build\game.res" "%ROOT%third_party\SDL3\lib\x64\SDL3.lib" user32.lib || exit /b 1
 xcopy /d /y /q "%ROOT%third_party\SDL3\lib\x64\SDL3.dll" "%ROOT%build\" >nul || exit /b 1
 rem the HD look's own files (the setting hd_graphics) beside the game
@@ -107,15 +105,30 @@ xcopy /d /y /q "%ROOT%hd\*.mp3" "%ROOT%build\hd\" >nul || exit /b 1
 echo === done: %ROOT%build\TeamBuddiesSDL.exe
 exit /b 0
 
+rem :sources <game or launcher> <the folders left out: sdl or windows> - writes build\sources.rsp, the sources cl compiles
+rem (tools\sources.sh says what the folders called sdl and windows are; launcher\boot holds programs of their own)
+:sources
+del /q "%ROOT%build\sources.rsp" 2>nul
+call :add_sources %1 %2
+call :add_sources shared %2
+exit /b 0
+:add_sources
+for /r "%ROOT%%1" %%f in (*.cpp) do (
+    set "n=%%f"
+    set "n=!n:%ROOT%=!"
+    if "!n:\%2\=!"=="!n!" if "!n:launcher\boot\=!"=="!n!" echo "%%f">>"%ROOT%build\sources.rsp"
+)
+exit /b 0
+
 rem the precompiled Direct3D 12 shaders must be made from the HLSL at hand (LF line ends, .gitattributes)
 :shaders
 for %%s in (gpu present) do (
     set "HS="
     set "DS=none"
-    for /f %%h in ('certutil -hashfile "%ROOT%runtime\shaders\%%s.hlsl" SHA256 ^| findstr /r /i "^[0-9a-f]*$"') do set "HS=%%h"
-    if exist "%ROOT%runtime\sdl\shaders_d3d12.inc" for /f "tokens=3" %%h in ('findstr /b /i /c:"#define %%s_D3D12_SHA256 " "%ROOT%runtime\sdl\shaders_d3d12.inc"') do set "DS=%%~h"
+    for /f %%h in ('certutil -hashfile "%ROOT%game\renderer\shaders\%%s.hlsl" SHA256 ^| findstr /r /i "^[0-9a-f]*$"') do set "HS=%%h"
+    if exist "%ROOT%game\renderer\shaders\shaders_d3d12.inc" for /f "tokens=3" %%h in ('findstr /b /i /c:"#define %%s_D3D12_SHA256 " "%ROOT%game\renderer\shaders\shaders_d3d12.inc"') do set "DS=%%~h"
     if /i not "!DS!"=="!HS!" (
-        echo error: runtime\sdl\shaders_d3d12.inc is missing or was not made from runtime\shaders\%%s.hlsl
+        echo error: game\renderer\shaders\shaders_d3d12.inc is missing or was not made from game\renderer\shaders\%%s.hlsl
         echo        run tools\build_shaders.py ^(it needs fxc.exe from the Windows SDK^), then build again
         exit /b 1
     )

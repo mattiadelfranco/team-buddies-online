@@ -1,5 +1,5 @@
     // scenery.inc - the rewrite, family OURS_SCENERY: the routines of the scenery (houses, trees, the teams' bases) and of the
-    // marks that go with a thing that the port has its own code for (runtime/scenery_*.cpp, runtime/marks.cpp). Part of
+    // marks that go with a thing that the port has its own code for (game/battle/map/scenery_*.cpp, game/battle/effects/marks.cpp). Part of
     // k_entry_hooks (region_pal.inc). Not here: what only draws, and three routines of the game's own panels (ENG 80093BD4,
     // 80093C4C, 80093C90).
 #define SCENERY(address, mine) {"ENG", address, "if (ours_run(c, OURS_SCENERY, " #address ", " #mine ")) return;"}

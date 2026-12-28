@@ -7,7 +7,7 @@ CODE is the room's. The game has to be a build made with BOT=1 (BOT=1 ./build.sh
 you play: the launcher and the game of that same build are the simplest. The bot is that game once more, without a window or
 sound, with settings and saves of its own in a temporary folder that goes away with it. In the room it is called BOT. It stays
 for all the battles of the room and leaves with it, or with Ctrl+C.
-How it plays: runtime/online_bot.cpp.
+How it plays: game/online/online_bot.cpp.
 
 Its packets go through the match server and not straight to your game, though both run on one machine. --lag sends each of
 them so many milliseconds later and --loss drops some, as a bad connection would; yours are left as they are.
@@ -40,7 +40,7 @@ def environment(folder, log, lag, loss):
 
 
 def why_not_in(line):
-    """What the game says of its room, a line for the launcher (runtime/launcher_link.cpp): why it could not get in, or ""."""
+    """What the game says of its room, a line for the launcher (game/app/launcher_link.cpp): why it could not get in, or ""."""
     return line.split(" error=", 1)[1].strip() if line.startswith("TBROOM") and " error=" in line else ""
 
 
