@@ -2,12 +2,13 @@
 """Compares each routine the port has of its own with the game's, called on the same memory: the rewrite's second proof.
 
   same_routines.py GAME DISC FAMILY[,FAMILY ...] [--battle "players=1 cpus=3 map=6"] [--steps 600,1500,3000]
-                   [--cases 500] [--only ROUTINE[,ROUTINE...]] [--env NAME=VALUE ...]
+                   [--cases 500] [--only ROUTINE[,ROUTINE...]] [--env NAME=VALUE ...] [--set KEY=VALUE ...]
 
 FAMILY is a name of TB_OURS (units, crates ...). The battle runs unseen; at each of the steps every routine of the
 families is called many times, the fields it reads drawn at random, first the game's own and then ours
 (runtime/routine_test.cpp; the cases are in the family's *_test.cpp). What they must leave the same: the memory, the
 scratchpad, the registers a caller counts on and the answer. tools/same_run.py is the first proof, a whole battle.
+--set adds lines to the run's teambuddies.ini.
 Prints a line for each routine at each step. "changed memory" and "answers" tell whether the cases tried anything: a
 routine whose every case did nothing is not proved by them.
 Ends with 0 when all are the same, 1 when one is not, 2 when the run failed.
@@ -39,6 +40,7 @@ def main(argv):
     p.add_argument("--cases", type=int, default=500)
     p.add_argument("--only")
     p.add_argument("--env", action="append", default=[])
+    p.add_argument("--set", action="append", default=[])
     o = p.parse_args(argv)
     folder = tempfile.mkdtemp(prefix="same_routines_")
     report = os.path.join(folder, "report.txt")
@@ -48,7 +50,7 @@ def main(argv):
         env.append("TB_ROUTINE_ONLY=" + o.only)
     try:
         last = max(int(s) for s in o.steps.split(","))
-        same_run.run(o.game, o.disc, folder, o.battle, VBLANKS_BEFORE_BATTLE + VBLANKS_IN_A_STEP * last, [], env, same_run.SKIP)
+        same_run.run(o.game, o.disc, folder, o.battle, VBLANKS_BEFORE_BATTLE + VBLANKS_IN_A_STEP * last, o.set, env, same_run.SKIP)
         if not os.path.exists(report):
             raise RuntimeError("the battle never reached the first step")
         with open(report) as f:

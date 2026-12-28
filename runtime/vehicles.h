@@ -42,7 +42,7 @@ inline void clear_position(u32 at) {
     mem_write32(at + 4, 0);
 }
 
-inline u32 record_of(u32 place) { return mem_read32(RECORDS_AT) + place * vehicle::SIZE; }
+inline u32 record_of(u32 place) { return mem_read32(RECORDS_AT) + place * vehicle_size(); }
 
 // The vehicles of the battle, one after the other. The next one is looked up first: this one may end meanwhile
 template <class Do> void each(Do&& what) {
