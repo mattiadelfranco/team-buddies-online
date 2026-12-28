@@ -140,6 +140,26 @@ REC_API void end_third_blow(CPU* c);
 REC_API u32 make_third_blow(CPU* c);
 REC_API void end_blast(CPU* c);
 REC_API u32 make_blast(CPU* c);
+REC_API void forget_striker(CPU* c);
+REC_API u32 launch_blast(CPU* c);
+REC_API void end_puddle(CPU* c);
+REC_API u32 make_puddle(CPU* c);
+REC_API u32 launch_puddle(CPU* c);
+// shots_contact.cpp
+REC_API u32 blow_damage(CPU* c);
+REC_API void strike(CPU* c);
+REC_API void first_place(CPU* c);
+REC_API u32 step_blow(CPU* c);
+REC_API void move_blow(CPU* c);
+REC_API u32 sort_of_blow(CPU* c);
+REC_API u32 blow_touches(CPU* c);
+REC_API void spark(CPU* c);
+REC_API u32 sort_of_second_blow(CPU* c);
+REC_API u32 third_blow_touches(CPU* c);
+REC_API u32 sort_of_third_blow(CPU* c);
+REC_API u32 step_blast(CPU* c);
+REC_API u32 blast_touches(CPU* c);
+REC_API u32 step_puddle(CPU* c);
 }
 
 // crates: what the crates do (crates.h, recomp/crates.inc)

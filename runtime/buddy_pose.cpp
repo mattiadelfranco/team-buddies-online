@@ -232,7 +232,7 @@ Doing doing_of(u32 buddy, bool moved) {
     Doing doing;
     const bool dying = unit::state_flags(buddy) & unit::DYING, in_ice = unit::body_flags(buddy) & unit::IN_ICE;
     if (hd_buddy_ridden() || dying || in_ice) return doing;
-    const float frame = unit::frame(buddy);
+    const float frame = unit::frame(buddy, unit::IN_BODY);
     if (const u32 clip_at = unit::clip(buddy); in_ram(clip_at)) {
         doing_a_clip(clip_at, frame, doing);
         return doing;

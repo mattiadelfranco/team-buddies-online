@@ -56,6 +56,16 @@ inline constexpr Field<u32> skeleton{100};        // -> what its picture is draw
 inline constexpr u32 BODY = 104;                  // where its body begins
 }
 
+enum ThingKind : u32 {                         // what it says it is (its own routine for it); a sector keeps a list of each (sector::first)
+    KIND_UNIT = 0,                             // a Buddy, a unit the level placed, an animal
+    KIND_CRATE = 1,
+    KIND_TOY = 2,                              // what came out of a pile and lies there
+    KIND_VEHICLE = 3, KIND_SHOT = 5,
+    KIND_SCENERY = 6,                          // houses, trees and the bases
+    KIND_SEVEN = 7, KIND_EIGHT = 8,            // the game asks for these two along with the units, but nothing answers so
+    KIND_PAD = 11                              // a stacking pad
+};
+
 // A thing's body: its shape for collisions. `body::x(thing + thing::BODY)`
 namespace body {
 inline constexpr u32 POSITION = 4;                // where the position of its middle begins: these three
@@ -89,6 +99,7 @@ inline constexpr Field<s16> z{12};
 inline constexpr u32 ANGLES = 16;                 // where the three angles it is turned by begin, `facing` the second
 inline constexpr Field<s16> facing{18};           // the angle it looks at
 inline constexpr Field<s16> facing_wanted{22};    // the angle it is turning to, a step at a time; aiming sets both at once
+inline constexpr Fields<s16> turned{24, 9};       // how it is turned in the world, a 3 x 3 matrix, 4096 = 1
 inline constexpr Field<s16> speed_x{52};          // its speed: in a step it goes a 64th of this
 inline constexpr Field<s16> speed_y{54};
 inline constexpr Field<s16> speed_z{56};
@@ -147,6 +158,7 @@ inline constexpr Field<u16> state{608};           // LOOKS_AHEAD: with no target
 inline constexpr u16 LOOKS_AHEAD = 0x08;
 inline constexpr Field<u32> target{616};          // -> its target
 inline constexpr Field<u32> aim_returns{620};     // 1: it has no target any more and its aim is on its way back to straight ahead
+inline constexpr Fields<u16> striking_bones{640, 4}; // the bones it strikes with: two hands, two feet
 inline constexpr Field<s16> push{664};            // what its next step adds to its speed, along walk_angle
 inline constexpr Field<u16> ground{666};          // the kind of ground under it, 0-8
 inline constexpr Field<u16> knocked_down{668};    // knocked down
@@ -157,7 +169,8 @@ inline constexpr Field<u16> top_share{678};
 inline constexpr Field<s16> slope_x{688};         // the ground's normal under it, away from the ground
 inline constexpr Field<s16> slope_y{690};
 inline constexpr Field<s16> slope_z{692};
-inline constexpr Field<s16> frame{708};           // the frame of its animation that is shown
+inline constexpr Fields<s16> frame{708, 2};       // the frame that is shown of its two moves: IN_BODY and IN_ARMS below
+inline constexpr Fields<s16> last_frame{716, 2};  // and the one each of them ends with
 inline constexpr Fields<u32> busy{736, 2};        // what it is in the middle of, a bit each: 0 nothing, IDLING one of its idle moves
 inline constexpr u32 IDLING = 0x10;
 inline constexpr u32 IN_BODY = 0, IN_ARMS = 1;    // the first is of the whole body, the second of what its arms do meanwhile
@@ -182,6 +195,19 @@ inline constexpr Field<u32> struck_by{856};       // -> the team of the last tha
 namespace figure {
 inline constexpr Field<u32> model{0};             // -> the model it draws, 0 none
 inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
+}
+// a model: the shape of what is drawn, before it is turned and put in its place
+namespace model {
+inline constexpr Field<u32> mesh{36};             // -> its mesh
+}
+namespace mesh {
+inline constexpr Field<u32> parts{8};             // -> its parts, one for each bone
+}
+namespace mesh_part {
+inline constexpr u32 SIZE = 116;
+inline constexpr Fields<s16> middle{8, 3};        // in the bone's own axes
+inline constexpr Fields<s16> most{52, 3};         // the furthest it goes along x, y and z,
+inline constexpr Fields<s16> least{60, 3};        // and the least far
 }
 namespace bone {
 inline constexpr u32 SIZE = 32;
@@ -211,6 +237,7 @@ inline constexpr Field<u16> push{24};             // how fast it gathers speed
 inline constexpr Field<u16> brake{26};            // how fast it loses it
 inline constexpr Field<u16> turn{28};             // the most it turns in a step
 inline constexpr Field<u16> swing_kept{30};       // how much of a swing up and down is left a step later, of 4096
+inline constexpr Field<u16> blow_damage{34};      // of its bare hands
 inline constexpr Field<u32> aim_quickness{56};    // how fast it aims, and how far round, of 4096: its weapon's angles
 inline constexpr Field<u32> aim_freedom{60};      // are taken this many times
 }
@@ -226,7 +253,13 @@ namespace scenery {
 inline constexpr Field<u32> flags{184};
 inline constexpr u32 BASE = 0x01;                 // a team's base
 inline constexpr u32 NO_TARGET = 0xB0;            // any of these: nobody aims at it
+inline constexpr u32 UNKNOWN_20 = 0x20;           // of those: a blow that spares scenery spares it whatever its type says
 inline constexpr Field<u32> base{188};            // -> the base it is part of, 0 none
+inline constexpr Field<u32> type{224};            // -> its type (scenery_type)
+}
+namespace scenery_type {
+inline constexpr Field<u32> flags{8};
+inline constexpr u32 UNKNOWN_08 = 0x08;           // a blow that spares scenery does not spare this
 }
 
 // what a base is to its team
@@ -376,6 +409,7 @@ inline constexpr u32 UNKNOWN = 0xFFFFFFFFu;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its kind: a shot, a blow, a blast
 inline constexpr Fields<s16> place{8, 3};         // x, y, z
 inline constexpr Fields<u32> angles{16, 2};       // the angles anything in a battle is turned by, 16 bits each; a shot starts with none
+inline constexpr Fields<s16> last_place{44, 3};   // where it was a step ago, for a blow
 inline constexpr Fields<s16> velocity{52, 3};     // how far it goes in a step
 inline constexpr Fields<s16> heading{60, 3};      // the direction it goes in
 inline constexpr Field<s16> speed{68};            // the length of its velocity
@@ -386,6 +420,7 @@ inline constexpr Field<u32> square{84};           // -> the square of ground it 
 inline constexpr Field<u32> model{100};           // -> what is drawn for it (drawn_thing), 0 for one that is not seen
 inline constexpr Field<u32> shape{120};           // what it hits with; SPHERE for all that are launched
 inline constexpr u32 SPHERE = 0;
+inline constexpr Fields<s16> hits_at{108, 3};     // the middle of the sphere it hits with
 inline constexpr Field<u32> reach_squared{152};   // the sphere it hits with: its radius times itself
 inline constexpr Field<u16> reach{156};           // and its radius
 inline constexpr Field<u32> type{184};            // -> its type
@@ -406,6 +441,9 @@ inline constexpr Field<u32> shooter{224};         // -> who fired it
 inline constexpr Field<u32> trail{228};           // -> the effect it draws behind itself, 0 for none
 inline constexpr Field<u16> age{232};             // steps since it was made
 inline constexpr Field<u16> weapon{234};          // the number of the weapon that fired it
+// a blow has no type and flies nowhere: it keeps two values of its own where a shot has its range and what follows the fuse
+inline constexpr Field<u32> striking_bone{188};   // the bone of who strikes that it moves with: a hand, a foot
+inline constexpr Field<s16> striking_move{194};   // which of the unit's two moves it lasts as long as (unit::IN_BODY, IN_ARMS)
 }
 
 // ------------------------------------------------------------------ what is drawn for a thing
@@ -416,6 +454,7 @@ inline constexpr Field<u32> figure{4};            // -> its animated figure, 0 f
 
 // ------------------------------------------------------------------ an effect that is seen: smoke, a trail, sparks
 namespace seen_effect {
+inline constexpr Field<u16> size{8};
 inline constexpr Field<u32> routines{28};         // -> the table of the game's routines for its kind
 }
 
@@ -433,8 +472,9 @@ inline constexpr Field<u16> speed_loss{16};       // in a step, for the kind tha
 inline constexpr Field<u16> bend{18};             // the angle its path turns by in a step
 inline constexpr Field<u16> range{20};            // how far it goes, 0 for no limit
 inline constexpr Field<u16> reach{22};            // the radius of its explosion
-inline constexpr Field<u16> fuse{26};             // steps
+inline constexpr Field<u16> fuse{26};             // steps before it explodes; for a puddle, that it lasts
 inline constexpr Field<u32> has_fuse{28};
+inline constexpr Field<s16> temperature{62};      // above 0 it burns, below 0 it freezes
 inline constexpr Field<u16> push{68};             // how hard it throws what it hits
 inline constexpr Field<s16> children{72};         // how many other shots it bursts into
 }
