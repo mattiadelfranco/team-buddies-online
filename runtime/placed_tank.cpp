@@ -10,7 +10,7 @@
 // takes none of the places for kinds of vehicles a battle has.
 #include "rec.h"
 #include "region.h"
-#include "team_table.h"
+#include "teams.h"
 
 namespace {
 const u32 PLACED_COUNT = ra(0x800BB408u); // u16
@@ -21,6 +21,10 @@ const u32 ITEM_VEHICLE = 10, ITEM_BIG_VEHICLE = 17;         // of the TOYS row's
 const u32 ITEM_SPECIAL = 3, ITEM_SPECIAL_END = 5;           // the map's own two, which no crates build
 const u32 BASE = ra(0x801166A0u), BASE_SIZE = 328, BASE_TEAM = 324;   // the bases in the level's order, a pointer to the team of each
 const u32 FIRST_TURRET = 30, TURRETS_END = 46;
+const u32 SCENERY = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);   // -> the level's first thing, and how many (s16)
+const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
+const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place) -> a vehicle that stands there, 0: no room
+const u32 ROUTINE_TURRETS_ON = ra(0x8009226Cu);      // (one of the scenery): turrets where its model has a place for one
 
 // the vehicle item i builds, -1 when it is none or a turret
 int vehicle_of(u32 i) {
@@ -58,6 +62,66 @@ u32 placed_team(u32 base, u32 nearest) {
     if (!base) return nearest;
     const u32 a_team = mem_read32(BASE + (base - 1) * BASE_SIZE + BASE_TEAM);
     return is_a_team(a_team) ? team::number(a_team) : nearest;   // none: the level has fewer bases
+}
+
+namespace {
+// The team whose base is the nearest to a vehicle, 0 none. The game leaves out the first team's, so what stands beside the
+// first player's base fired at that player; on a custom level it counts as the others do
+u32 team_of_nearest_base(u32 a_vehicle) {
+    const u32 left_out = pack_on() ? 0 : team_at(0), first = mem_read32(SCENERY);
+    const s16 count = (s16)mem_read16(SCENERY_COUNT);
+    u32 nearest = 0, least = ~0u;
+    for (s32 i = 0; i < count; i++) {
+        const u32 one = first + (u32)i * scenery::SIZE;
+        if (!(scenery::flags(one) & scenery::BASE)) continue;
+        const u32 a_team = base::team(scenery::base(one));
+        if (a_team == left_out) continue;
+        const s32 x = (s16)map_sub16((u32)thing::x(one), (u32)thing::x(a_vehicle));
+        const s32 z = (s16)map_sub16((u32)thing::z(one), (u32)thing::z(a_vehicle));
+        const u32 distance = (u32)(x * x) + (u32)(z * z);
+        if (distance < least) least = distance, nearest = a_team;
+    }
+    return nearest;
+}
+
+u32 make_vehicle(CPU* c, u32 placed) {
+    const StackRoom stack(c, position::SIZE);
+    const u32 place = stack.address();
+    position::x.set(place, placed_vehicle_row::x(placed));
+    position::z.set(place, placed_vehicle_row::z(placed));
+    position::y.set(place, (s16)call_game(c, ROUTINE_GROUND_HEIGHT, place));
+    return call_game(c, ROUTINE_NEW_VEHICLE, (u32)(s32)placed_vehicle_row::number(placed), place);
+}
+
+// Its heading is the other way round from what its row says. A turret (the game writes it for every vehicle) is of the team that starts at the base its row names, or else at the
+// nearest one
+void set_up_vehicle(u32 a_vehicle, u32 placed) {
+    constexpr u16 HALF_TURN = 2048, BASE_SHIFT = 12;
+    const u16 turned = placed_vehicle_row::turned(placed);
+    thing::heading.set(a_vehicle, (u16)((pack_on() ? turned & ANGLE_MASK : turned) ^ HALF_TURN));
+    const u32 a_team = team_of_nearest_base(a_vehicle);
+    if (!a_team) return;
+    const u32 number = team::number(a_team);
+    turret::team.set(a_vehicle, (s16)(pack_on() ? placed_team(turned >> BASE_SHIFT, number) : number));
+}
+}  // namespace
+
+// ENG 800A8780: the vehicles and turrets that the level places come into the battle
+bool battle_place_vehicles(CPU* c) {
+    constexpr u16 MAP_OF_SECOND_TEAM = 30, MAP_OF_TURRETS_ON_SCENERY = 22;
+    const u16 map = setup::map(MATCH_SETUP);
+    for (u32 i = 0; i < mem_read32(PLACED_COUNT); i++) {
+        const u32 placed = mem_read32(PLACED_LIST) + i * placed_vehicle_row::SIZE, one = make_vehicle(c, placed);
+        if (!one) continue;
+        if (map == MAP_OF_SECOND_TEAM) turret::team.set(one, 1);
+        else set_up_vehicle(one, placed);
+    }
+    if (map != MAP_OF_TURRETS_ON_SCENERY) return true;
+    for (s32 i = 0; i < (s16)mem_read16(SCENERY_COUNT); i++) {
+        const u32 one = mem_read32(SCENERY) + (u32)i * scenery::SIZE;
+        if (scenery::flags(one) & scenery::HANGAR) call_game(c, ROUTINE_TURRETS_ON, one);
+    }
+    return true;
 }
 
 bool team_ally(u32 a_team, u32 other) {

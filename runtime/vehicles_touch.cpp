@@ -144,12 +144,12 @@ void meet_the_light(CPU* c, u32 the_vehicle) {
 void squash(CPU* c, u32 thing) {
     constexpr s16 FLAT = -3840;
     constexpr u32 SQUASHED_SOUND = 3, LOUDNESS = 3000;
-    if (!(scenery::state(thing) & scenery::SQUASHED)) {
-        scenery::stretched.set(thing, FLAT);
-        scenery::state.set(thing, scenery::state(thing) | scenery::SQUASHED);
+    if (!(thing::body_flags(thing) & scenery::SQUASHED)) {
+        scenery::bend.set(thing, scenery::STRETCHED, FLAT);
+        thing::body_flags.set(thing, thing::body_flags(thing) | scenery::SQUASHED);
         call_game(c, ROUTINE_PLAY_SOUND, SQUASHED_SOUND, thing + thing::POSITION, LOUDNESS);
     }
-    scenery::half_218.set(thing, 0);
+    scenery::lean.set(thing, scenery::STRETCHED, 0);
     call_game(c, ROUTINE_SCENERY_MOVES, thing);
 }
 

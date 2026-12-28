@@ -178,7 +178,7 @@ void become_a_wreck(CPU* c, u32 one) {
     shots::call_game(c, ROUTINE_OUT_OF_TOUCH, one);
     measure_body(c, one);
     scenery::smoke_steps.set(one, SMOKES_FOR);
-    for (u32 axis = 0; axis < scenery::PRESSED; axis++) {
+    for (u32 axis = 0; axis < scenery::STRETCHED; axis++) {
         scenery::lean.set(one, axis, 0);
         scenery::bend.set(one, axis, 0);
     }

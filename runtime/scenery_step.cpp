@@ -51,16 +51,16 @@ void swing(u32 one, u32 axis) {
 
     scenery::lean.set(one, axis, 0);
     scenery::bend.set(one, axis, 0);
-    if (axis == scenery::PRESSED) clear_flag(thing::body_flags, one, thing::PRESSED);
+    if (axis == scenery::STRETCHED) clear_flag(thing::body_flags, one, scenery::SQUASHED);
     else clear_flag(scenery::flags, one, axis ? scenery::LEANS_ALONG_Z : scenery::LEANS_ALONG_X);
 }
 
 // Pressed flat it is as much wider as it is lower. -> whether it still springs
 bool spring_up(CPU* c, u32 one) {
     shots::call_game(c, ROUTINE_MATRIX_OF_ANGLES, one + thing::ANGLES, thing::turned.at(one, 0));
-    swing(one, scenery::PRESSED);
-    if (!(thing::body_flags(one) & thing::PRESSED)) return false;
-    const s32 higher = scenery::bend(one, scenery::PRESSED);
+    swing(one, scenery::STRETCHED);
+    if (!(thing::body_flags(one) & scenery::SQUASHED)) return false;
+    const s32 higher = scenery::bend(one, scenery::STRETCHED);
     thing::turned.set(one, 0, (s16)(shots::ONE - higher));
     thing::turned.set(one, 4, (s16)(shots::ONE + higher));
     thing::turned.set(one, 8, (s16)(shots::ONE - higher));
@@ -243,7 +243,7 @@ bool step(CPU* c, u32 one) {
         if (has(one, scenery::LEANS_ALONG_Z)) swing(one, 1);
         return false;
     }
-    if (thing::body_flags(one) & thing::PRESSED && spring_up(c, one)) return false;
+    if (thing::body_flags(one) & scenery::SQUASHED && spring_up(c, one)) return false;
     return at_rest && thing::warmth(one) == (s32)mem_read32(TEMPERATURE) * A_DEGREE;
 }
 

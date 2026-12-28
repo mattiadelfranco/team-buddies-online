@@ -74,7 +74,6 @@ inline constexpr Field<u8> flash{77};             // the way it flashes, 0 not; 
 inline constexpr u8 ORDERED = 2;
 inline constexpr Field<u32> body_flags{80};       // how it stands and moves
 inline constexpr u32 IN_BATTLE = 0x10;            // it is drawn, and others can watch it (watcher)
-inline constexpr u32 PRESSED = 0x20000;           // of the scenery: something came down on it, and it springs back
 inline constexpr Field<u32> sector{84};           // -> the sector of the map it is in (sector), 0 none
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
 inline constexpr Field<u32> previous_in_sector{92};
@@ -671,13 +670,14 @@ inline constexpr u32 GENERATOR = 0x8000;           // it breaks with the noise o
 inline constexpr u32 ON_SHARED_MAP = 0x10000;      // a goal: nothing hurts it, and the map of three or four views shows it, like a base
 inline constexpr u32 SORT_13 = 0x20000;            // it answers so to what sort of thing it is; from its type (scenery_type)
 inline constexpr u32 FROM_TYPE_200 = 0x40000;      // from its type too; nothing in these routines looks at it
+inline constexpr u32 SQUASHED = 0x20000;           // this one is of thing::body_flags: something trod on it, and it springs back
 inline constexpr Field<u32> base{188};             // -> the pad of the base it is, or stands by, 0 none
 inline constexpr Field<u32> inhabitant{192};       // -> the unit inside, 0 no one
 inline constexpr Field<u32> attacker{196};         // -> the team that hurt it last, to be told of when it breaks
 inline constexpr Field<u32> previous_moving{200}, next_moving{204};   // -> its neighbours in the chain of what moves, 0 none
-inline constexpr u32 AXES = 3;                     // along x, along z, and how flat it is pressed
-inline constexpr u32 PRESSED = 2;                  // the third of those
-inline constexpr Fields<s16> bend{208, AXES};      // how far it leans over now, 4096: as far as it is high,
+inline constexpr u32 AXES = 3;                     // along x, along z, and
+inline constexpr u32 STRETCHED = 2;                // how much higher than at rest it is, and as much less wide and deep
+inline constexpr Fields<s16> bend{208, AXES};      // how far it is out of shape now, 4096: as far as it is high,
 inline constexpr Fields<s16> lean{214, AXES};      // and how fast that changes: how a blow has pushed it over
 inline constexpr Field<u16> blink_steps{220};
 inline constexpr Field<u16> hidden_crates{222};    // that come out when it breaks
@@ -720,6 +720,14 @@ inline constexpr u32 ROWS = 12, ROW_BYTES = 64, GIFT_BYTES = 8;   // after the l
 inline constexpr Field<u32> flags{32}, life{36}, points{40}, gift_count{44}, first_gift{48}, gives_chance{52}, word_68{56}, blast{60};
 inline constexpr Field<u16> toy_row{0};            // of a gift: which of all the toys, and how many
 inline constexpr Field<u32> how_many{4};
+}
+
+// a vehicle or turret that the level places
+namespace placed_vehicle_row {
+inline constexpr u32 SIZE = 8;
+inline constexpr Field<s16> x{0}, z{2};
+inline constexpr Field<u16> turned{4};            // the angle; on a custom level over its 12 bits the base it names, 1 to 6, 0 none
+inline constexpr Field<s16> number{6};            // of the vehicle (vehicle::number)
 }
 
 // what a base is to its team
