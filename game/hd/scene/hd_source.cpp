@@ -12,6 +12,7 @@
 //   800947F4  draws one part of a model; 80098B58 and 800993F0 the crates
 //   80096C1C, 80097234, 800975DC, 800979B0, 800980BC, 800985B4  the heads of the loops over each kind of object: the
 //             object whose parts come next
+#include "game/battle/memory/battle_storage.h"
 #include "game/menus/hd_front.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/hd/models/hd_card.h"
@@ -39,7 +40,6 @@ const u8 k_hd_corners[8][4] = {
 
 namespace {
 
-const u32 HEAP_UP = ra(0x80046F70u), HEAP_DOWN = ra(0x80046D18u); // -> the ends of the game's memory in use: one part grows from below, one from the top
 const u32 DRAW_BUF = ra(0x80042F50u); // -> the frame buffer record in use; its first word = where the next primitive goes
 const u32 GROUND = ra(0x800BB3F4u);   // -> the tile table: 64 x 64, 16 bytes each, +10 how the square is cut
 const u32 VERTICES = ra(0x800BB3E4u); // -> the ground's vertices
@@ -57,9 +57,8 @@ struct View {
 };
 int s_views; // views drawn so far
 std::map<int, View> s_last_views;        // by number
-std::map<int, std::vector<HdStanding>> s_standing; // the level's own models in place of objects, by view
 std::unordered_set<u32> s_drawn_by_port; // the things of this view that the port draws from the scene (scene_things.h), by where they lie
-std::unordered_set<int> s_replaced;     // those objects and things, by their number: what the game draws of them is left out
+std::unordered_set<int> s_replaced;     // the same by their number, of the last views: what the game draws of them is left out
 enum FarKind { FAR_BACKDROP, FAR_KEPT, FAR_STRIP, FAR_GROUND };
 struct Far { u32 lo, hi; int view, age; FarKind kind; };
 std::vector<Far> s_far;                  // the game's own backdrop and ground, not drawn; the backdrop where it is kept, behind all; the strip under the rim, where it is drawn anew
@@ -70,25 +69,14 @@ std::unordered_map<u32, HdView> s_begins; // the list going out: the packet each
 std::unordered_map<u32, std::vector<u32>> s_behind; // ...with the packets that come before its ground
 std::unordered_set<u32> s_world_ends;    // ...and the last one of a battle's view that is in the world
 std::unordered_set<u32> s_hidden;
-struct Span { u32 lo, hi; int obj; int age; int look; int ink; int view; }; // ink: the part it is of, for the line around it
+struct Span { u32 lo, hi; int obj; int age; int ink; int view; }; // ink: the part it is of, for the line around it
 std::unordered_map<u32, Square> s_written; // squares written and not sent yet, by packet: which have a picture of their own is known when the list goes out
 std::vector<Span> s_spans;               // parts of models, the same
 bool s_view;                             // inside a view's drawing
 bool s_park;                             // ... the story map's (ROT 800C6234), which has no ground of squares and no rim
-enum { THING_OTHER, THING_TREE, THING_STUMP, THING_ROCK, THING_SNOW_ROCK, THING_PLANT };
-int s_thing;                             // what the model is
-u32 s_trunk_mesh;                        // a tree's
-u32 s_stump_mesh;                        // what is left of a plant drawn from the game's pictures
-int s_look;                              // the part being drawn
 struct Tree { float x, z, size; };       // where, in squares, and how large its shadow is
 std::unordered_map<u32, Tree> s_trees;   // those drawn so far, by object
-int s_fruit;                             // what is on the crown of the tree looked at: HdOnCrown
-std::unordered_map<int, int> s_fruits;   // the same by model number
-bool s_plant;                            // the object looked at is a plant in the game's own picture
 std::unordered_map<int, HdPaint> s_paints; // of the new vehicles in colours of their own, by model number
-std::unordered_set<int> s_plants;        // the same by model number
-u32 s_wood;                              // the wood of the tree looked at, standing or burnt down: 0xRRGGBB
-std::unordered_map<int, u32> s_woods;    // the same by model number
 int s_ink;                                // the part of it, for the line around it: a vehicle has one for each, others are all one
 bool s_vehicle;
 u32 s_obj_at;                            // where it is in the game's memory
@@ -382,29 +370,18 @@ std::string hd_src_name(u32 object) {
     }
     return "object of sort " + std::to_string(mem_read32(object + 120)) + ", kind " + std::to_string(mem_read32(object + 184));
 }
-// What it is, by its model's name. A tree that burns down keeps its model and turns from type 3 into type 1
-static int thing_of(u32 object) {
-    s_plant = false;
+// How large the shade is that a tree has on the ground, 0: it is no tree with a round crown. One that burns down keeps its model
+// and turns from type 3 into type 1
+static float shade_of(u32 object) {
+    constexpr float WHOLE = 1, STUMPS = 0.45f;
+    constexpr u32 TYPE = 120, STANDS = 3;
     const u32 model = model_of(object);
-    if (!model) return THING_OTHER;
+    if (!model) return 0;
     ModelName name;
     name_of(model, name);
-    auto is = [&](const char* s) { return !strncmp(name, s, strlen(s)); };
-    if (is("INF_TREE_") || is("FRN_TREELONG_") || is("FRN_TREE_ROUND")) { // the others (palms, firs...) are not of this shape
-        s_trunk_mesh = mem_read32(model + 36) + 0x12C;
-        s_fruit = is("INF_TREE_APPLE") ? ON_CROWN_APPLES : is("INF_TREE_LEMON") ? ON_CROWN_LEMONS : is("INF_TREE_FLOWER") ? ON_CROWN_FLOWERS : is("FRN_") ? ON_CROWN_CAP : ON_CROWN_NOTHING;
-        // the plain brown of the trunk in the game's picture of each; the park's trees are lighter the smaller they are
-        s_wood = is("INF_TREE_APPLE") ? 0xB57159 : is("INF_TREE_LEMON") ? 0xA86400 : is("INF_TREE_FLOWER") ? 0xB07048 : is("INF_") ? 0xA86400
-               : strstr(name, "LARGE") ? 0xB06818 : strstr(name, "MEDIUM") ? 0xC88028 : 0xE0A040;
-        return mem_read32(object + 120) == 3 ? THING_TREE : THING_STUMP;
-    }
-    s_plant = is("FRN_TREE") || is("FRN_FIRTREE") || is("FRN_CACTUS") || is("POT_") || is("FRN_SNOWBUD") || is("FRN_TRUNK") || is("JAP_TREE") || is("JAP_WILLOW") || is("MOON_FUNGUS") || is("PARK_BENCH") || is("WINDMILL");
-    if (is("FRN_TREE") || is("FRN_FIRTREE") || is("JAP_TREE") || is("JAP_WILLOW")) { // drawn from the game's pictures (hd_sheets.h); burnt down, a stump like the others'
-        s_stump_mesh = mem_read32(model + 40) + 0x12C;
-        s_wood = is("JAP_") ? 0xA06800 : 0xC88830;
-        return THING_PLANT;
-    }
-    return is("FRN_B_ROCK") ? THING_ROCK : is("FRN_SNOW_ROCK") ? THING_SNOW_ROCK : THING_OTHER;
+    const auto begins = [&](const char* with) { return !strncmp(name, with, strlen(with)); };
+    if (!begins("INF_TREE_") && !begins("FRN_TREELONG_") && !begins("FRN_TREE_ROUND")) return 0;
+    return mem_read32(object + TYPE) == STANDS ? WHOLE : STUMPS;
 }
 
 // The story map (ROT 800C6234): models in a view of its own, without the ground's squares
@@ -433,10 +410,10 @@ void hd_src_prop() { // a medal, a crate, an island or one of the things that st
     s_depth = 0;
     s_obj_at = 0;
     s_obj = s_ink = s_next_obj = s_next_obj % 0x7FFF + 1;
-    s_vehicle = false; s_look = LOOK_NONE; s_thing = THING_OTHER;
+    s_vehicle = false;
 }
 
-static Tree tree_of(u32 object, int thing) { return {hd_mid() + (s16)mem_read16(object + 8) / 512.f, hd_mid() + (s16)mem_read16(object + 12) / 512.f, thing == THING_TREE ? 1.f : 0.45f}; }
+static Tree tree_of(u32 object, float size) { return {hd_mid() + (s16)mem_read16(object + 8) / 512.f, hd_mid() + (s16)mem_read16(object + 12) / 512.f, size}; }
 
 // A shade that waits for its tree to come into view arrives in pieces: all of a new map's trees are looked for at once, by
 // the address of its own that every object of the scenery holds. What the game has not in use is passed over, and so is one
@@ -444,16 +421,16 @@ static Tree tree_of(u32 object, int thing) { return {hd_mid() + (s16)mem_read16(
 void hd_src_find_trees(const std::function<void(float, float, float)>& found) {
     const auto before = std::move(s_trees);
     s_trees.clear();
-    const u32 up = mem_read32(HEAP_UP) & 0x1FFFFFFF, down = mem_read32(HEAP_DOWN) & 0x1FFFFFFF;
+    const battle_storage::Space unused = battle_storage::free_space();
     int n = 0, left = 0;
     for (u32 at = 0x10000; at < (PORT_RAM & RAM_MASK) - 256; at += 4) {
-        if (at >= up && at < down) at = down;
+        if (at >= unused.from && at < unused.to) at = unused.to;
         const u32 own = mem_read32(0x80000000u | (at + 116));
         if ((own & 0x1FFFFFFF) != at) continue;
         const u32 object = 0x80000000u | at;
-        const int thing = thing_of(object);
-        if (thing != THING_TREE && thing != THING_STUMP) continue;
-        const Tree t = tree_of(object, thing);
+        const float size = shade_of(object);
+        if (size == 0) continue;
+        const Tree t = tree_of(object, size);
         if (t.x <= 0 || t.z <= 0 || t.x >= hd_side() || t.z >= hd_side()) continue;
         if (const auto b = before.find(object); b != before.end() && b->second.x == t.x && b->second.z == t.z) { left++; continue; }
         s_trees[object] = t;
@@ -462,21 +439,6 @@ void hd_src_find_trees(const std::function<void(float, float, float)>& found) {
     }
     hd_scene_shades(found);
     plog("hd: %d trees on this map, %d passed over\n", n, left);
-}
-
-// The level's own model in place of that object. Of a tree only while it stands: what is left of a burnt one is the game's
-static void replace_object(u32 object) {
-    s_replaced.erase(s_obj);
-    const u32 model = s_obj && !s_park ? model_of(object) : 0;
-    const bool burnt = s_thing == THING_STUMP || (s_thing == THING_PLANT && mem_read32(object + 120) != 3);
-    if (!model || burnt) return;
-    ModelName name;
-    name_of(model, name);
-    HdStanding one;
-    if (!hd_scene_instead(name, object, one)) return;
-    s_replaced.insert(s_obj);
-    while (s_standing.size() > 16) s_standing.erase(s_standing.begin());
-    s_standing[s_views].push_back(one);
 }
 
 static void note_paint(u32 object) {
@@ -496,16 +458,9 @@ void hd_src_object(u32 object) {
     s_ink = s_obj;
     hd_buddy_unit(object);
     s_vehicle = s_obj && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 100;
-    s_look = LOOK_NONE;
-    s_thing = s_obj ? thing_of(object) : THING_OTHER;
-    if (s_thing == THING_TREE || s_thing == THING_STUMP || s_thing == THING_PLANT) s_woods[s_obj] = s_wood;
-    if (s_obj && (s_thing == THING_OTHER || s_thing == THING_PLANT) && s_plant) s_plants.insert(s_obj); else s_plants.erase(s_obj);
     note_paint(object);
-    replace_object(object);
-    if (s_drawn_by_port.count(object & RAM_MASK)) s_replaced.insert(s_obj);
-    if (s_thing == THING_TREE && s_fruit) s_fruits[s_obj] = s_fruit; else if (s_obj) s_fruits.erase(s_obj);
-    if (s_thing == THING_TREE || s_thing == THING_STUMP)
-        s_trees[object] = tree_of(object, s_thing);
+    if (s_drawn_by_port.count(object & RAM_MASK)) s_replaced.insert(s_obj); else s_replaced.erase(s_obj);
+    if (const float size = s_obj ? shade_of(object) : 0; size > 0) s_trees[object] = tree_of(object, size);
     else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.size = 0; }
 }
 
@@ -524,8 +479,8 @@ void hd_src_part_end(CPU*) {
     const u32 hi = prim_pos();
     if (hi <= s_open || s_spans.size() >= 8192) return;
     if (s_park) hd_model_spot(s_open, hi);
-    if (!s_spans.empty() && s_spans.back().ink == s_ink && s_spans.back().look == s_look && s_spans.back().hi == s_open) s_spans.back().hi = hi;
-    else s_spans.push_back({s_open, hi, s_obj, 0, s_look, s_ink, s_views});
+    if (!s_spans.empty() && s_spans.back().ink == s_ink && s_spans.back().hi == s_open) s_spans.back().hi = hi;
+    else s_spans.push_back({s_open, hi, s_obj, 0, s_ink, s_views});
 }
 
 void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routines leave through another one)
@@ -533,18 +488,12 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
     hd_left_mesh_ends();
     if (s_view && s_vehicle && s_depth > 0) { // a part of its own from here on
         const u32 at = prim_pos();
-        if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, LOOK_NONE, s_ink, s_views});
+        if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, s_ink, s_views});
         s_open = at;
         s_ink = s_next_obj = s_next_obj % 0x7FFF + 1;
     }
-    if (s_view && s_thing && s_depth > 0) {
-        const u32 at = prim_pos();
-        if (at > s_open && s_spans.size() < 8192) s_spans.push_back({s_open, at, s_obj, 0, s_look, s_ink, s_views});
-        s_open = at;
-        s_look = s_thing == THING_PLANT ? ((c->r[4] ^ s_stump_mesh) & 0x1FFFFFFF ? LOOK_NONE : LOOK_STUMP) : s_thing == THING_ROCK ? LOOK_ROCK : s_thing == THING_SNOW_ROCK ? LOOK_SNOW_ROCK : s_thing == THING_STUMP ? LOOK_STUMP : ((c->r[4] ^ s_trunk_mesh) & 0x1FFFFFFF) ? LOOK_CROWN : LOOK_TRUNK;
-    }
     hd_left_mesh(c->r[4], s_obj_at);
-    scene_check_mesh(c->r[4]);
+    scene_check_mesh(c);
     if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
 
 static void far_begins(FarKind kind) {
@@ -673,7 +622,6 @@ void hd_src_list(u32 addr) {
         HdView& seen = s_begins[at] = view.seen;
         if (!ground) seen.ground = nullptr;
         world_ends[number] = began[number] = at;
-        if (const auto s = s_standing.find(number); s != s_standing.end()) seen.standing = s->second;
     };
     for (u32 guard = 0; guard < 0x100000; guard++) {
         const u32 hdr = mem_read32(0x80000000u | addr);
@@ -704,7 +652,7 @@ void hd_src_list(u32 addr) {
                     world_ends[s->view] = addr;
                     if (s_replaced.count(s->obj)) s_hidden.insert(addr);
                     else {
-                        s_list[addr] = {-1, 0, s->obj, s->look};
+                        s_list[addr] = {-1, 0, s->obj};
                         s_models[s->obj].push_back(addr);
                         s_list[addr].ink = s->ink;
                         if (s->ink != s->obj) s_models[s->ink].push_back(addr);
@@ -894,37 +842,10 @@ HdPacket hd_src_packet(u32 addr) {
     return {-1, 0, 0};
 }
 
-// Trees and rocks as in the pictures: flat faces in one colour, lighter where the light falls. The game's light on the
-// face (grey, about 0x3C in the shade to 0x74) says how light.
-void hd_plain_face(int look, bool small, int light, u8 (&rgb)[3], int obj) {
-    static const u8 COLOR[][2][3] = {{{4, 78, 31}, {7, 150, 58}}, {{80, 39, 27}, {124, 61, 41}}, {{40, 30, 26}, {78, 58, 47}},
-                                     {{104, 58, 27}, {174, 100, 48}}, {{96, 100, 105}, {158, 165, 172}}, {{168, 176, 188}, {244, 247, 250}}};
-    const int c = look == LOOK_CROWN ? 0 : look == LOOK_STUMP && small ? 2 : look == LOOK_ROCK ? 3 : look != LOOK_SNOW_ROCK ? 1 : small ? 5 : 4; // small: a stump's burnt top, the snow on top
-    const float t = std::clamp((float)(light - 0x3C) / (0x74 - 0x3C), 0.f, 1.f);
-    if (const auto w = s_woods.find(obj); c == 1 && w != s_woods.end()) { // a tree's own wood
-        for (int k = 0; k < 3; k++) rgb[k] = (u8)((w->second >> (16 - k * 8) & 255) * (0.62f + 0.38f * t) + 0.5f);
-        return;
-    }
-    for (int k = 0; k < 3; k++) rgb[k] = (u8)(COLOR[c][0][k] + (COLOR[c][1][k] - COLOR[c][0][k]) * t + 0.5f);
-}
-
-// a crown's colour at x, y of its box on the screen: light from the upper left, a deep green below, a little light back
-void hd_crown(float x, float y, u8 (&rgb)[3]) {
-    static const float C[5][4] = {{0.f, 150, 236, 130}, {0.22f, 76, 196, 76}, {0.5f, 28, 150, 44}, {0.85f, 8, 104, 34}, {1.15f, 14, 112, 44}};
-    const float d = std::hypot((x - 0.36f) * 1.15f, y - 0.24f);
-    int i = 1;
-    while (i < 4 && d > C[i][0]) i++;
-    const float t = std::clamp((d - C[i - 1][0]) / (C[i][0] - C[i - 1][0]), 0.f, 1.f);
-    for (int k = 0; k < 3; k++) rgb[k] = (u8)(C[i - 1][k + 1] + (C[i][k + 1] - C[i - 1][k + 1]) * t + 0.5f);
-}
-
 HdPaint hd_src_paint(int obj) {
     const auto found = s_paints.find(obj);
     return found == s_paints.end() ? HdPaint{} : found->second;
 }
-bool hd_src_plant(int obj) { return s_plants.count(obj) != 0; }
-int hd_src_fruit(int obj) { auto f = s_fruits.find(obj); return f == s_fruits.end() ? 0 : f->second; }
-
 bool hd_src_ink_due(int obj) { return s_inked.insert(obj).second; }
 
 bool hd_src_held(u32 addr) { return !s_held.empty() && s_held.count(addr); }

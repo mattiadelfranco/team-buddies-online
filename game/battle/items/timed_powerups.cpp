@@ -1,5 +1,6 @@
 // timed_powerups.cpp - the rewrite's rules family: the power-ups that come by themselves. A level lists places on its map;
 // the settings of the battle say how many timers there are, what each may bring and in which of the places, and how often.
+#include "game/battle/memory/battle_storage.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
@@ -56,7 +57,7 @@ void read_places(CPU* c) {
     const u32 part = part_of_level(c, level_part::TIMED_POWERUPS);
     const u32 count = level_part::count(part);
     mem_write32(PLACE_COUNT, count);
-    const u32 places = count ? take_memory(c, count * powerup_place::SIZE) : 0;
+    const u32 places = count ? battle_storage::take(count * powerup_place::SIZE) : 0;
     mem_write32(PLACES, places);
     for (u32 i = 0; i < count; i++) {
         const u32 place = places + i * powerup_place::SIZE;
@@ -107,7 +108,7 @@ void timed_powerups_read(CPU* c) {
     u32 next_toy = c->r[6];
     const u32 count = std::min(asked, mem_read32(PLACE_COUNT));
     mem_write32(TIMER_COUNT, count);
-    mem_write32(TIMERS, count ? take_memory(c, count * powerup_timer::SIZE) : 0);
+    mem_write32(TIMERS, count ? battle_storage::take(count * powerup_timer::SIZE) : 0);
     for (u32 i = 0; i < count; i++) {
         powerup_timer::toy_count.set(timer_at(i), 0);
         powerup_timer::place_count.set(timer_at(i), 0);

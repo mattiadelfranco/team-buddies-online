@@ -2284,6 +2284,19 @@ inline constexpr u32 SIZE = 20;
 inline constexpr Field<u32> sample{0};            // where its sample begins in the sound chip's memory, 0 not loaded
 inline constexpr Field<s16> pitch{8};
 }
+// The things a unit says, 72 of them, once for each set of voices and once for all
+namespace voice_of_set {
+inline constexpr u32 SIZE = 4;
+inline constexpr u32 COUNT = 72;
+inline constexpr Field<u16> number{0};            // which loaded_sound it is
+inline constexpr Field<u16> is_loaded{2};         // 0: the battle did not ask the disc for it. Not 0 with a sample that found no room:
+                                                  // then it is said without a sound
+}
+namespace voice_habit {
+inline constexpr u32 SIZE = 4;
+inline constexpr Field<u8> pause{2};              // for how many seconds no one says it again, at least
+inline constexpr Field<s8> sign{3};               // below 0: the sign that is shown over who says it
+}
 
 // What the console's sound library is told of voices, and of the sound chip as a whole. `which` says what of it counts.
 namespace voice_order {
@@ -2381,6 +2394,21 @@ inline u32 row(u32 file, u32 number) { return file + ROWS + number * ROW_BYTES; 
 inline u32 part(u32 file, u32 number) { return file + begins(row(file, number)); }
 }
 
+// The memory for what is loaded with a battle (battle_storage.cpp): how it stands at each of its two ends. Addresses there are
+// without their highest bit
+namespace storage_end {
+inline constexpr Field<u32> at{0};                // from where on nothing is taken, seen from this end
+inline constexpr Field<u16> blocks{4}, marks{6};  // how many of each there are
+}
+namespace storage_block {
+inline constexpr u32 SIZE = 8;
+inline constexpr Field<u32> address{0}, bytes{4};
+}
+namespace marked_end {                            // how its end stood
+inline constexpr u32 SIZE = 8;
+inline constexpr Field<u32> at{0};
+inline constexpr Field<u16> blocks{4};
+}
 // ------------------------------------------------------------------ how a match was set up in the menus
 namespace setup {
 inline constexpr Field<u16> views{0};              // so many teams, the first ones, have a part of the screen

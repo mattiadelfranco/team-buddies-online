@@ -24,6 +24,7 @@ constexpr u32 ANGLE_OF = ra(0x80022E5Cu);            // (x, z)
 constexpr u32 WITH_LENGTH_ONE = ra(0x80022C7Cu);     // (-> three s16, -> where to)
 constexpr u32 SQUARED_UP = ra(0x80022D6Cu);          // (-> nine s16, -> where to)
 constexpr u32 LIT = ra(0x8001AC8Cu);                 // (-> three s16, -> a colour, -> where to), in the geometry unit's lights
+constexpr u32 SINE_AND_COSINE = ra(0x80014E9Cu);     // its table: for each angle two s16
 constexpr u32 RANDOM_NUMBER = ra(0x800209DCu);       // ()
 
 // One of its routines, found once: some of these are called thousands of millions of times
@@ -188,6 +189,16 @@ void compare_light(CPU* c, FILE* report) {
     });
 }
 
+// With angles of more than a turn, and below 0
+void compare_sines(FILE* report) {
+    constexpr u32 ONE_TURN = 4096;
+    compare(report, "sine and cosine", 16 * ONE_TURN, [](u64 i) {
+        const s32 angle = (s32)i - 8 * (s32)ONE_TURN;
+        const u32 theirs = SINE_AND_COSINE + (u32)angle % ONE_TURN * 4;
+        return maths::sine(angle) == (s16)mem_read16(theirs) && maths::cosine(angle) == (s16)mem_read16(theirs + 2);
+    });
+}
+
 void compare_random_numbers(CPU* c, FILE* report) {
     const Original next(c, RANDOM_NUMBER);
     compare(report, "random_number", ALL_NUMBERS, [&](u64 i) {
@@ -212,6 +223,7 @@ void calculations_test_step() {
     g_next_event = ~0ull;                  // no interrupt comes in the middle
     compare_roots(&g_cpu, report);
     compare_angles(&g_cpu, report);
+    compare_sines(report);
     compare_directions(&g_cpu, report);
     compare_light(&g_cpu, report);
     compare_random_numbers(&g_cpu, report);

@@ -32,7 +32,7 @@ inline bool is_in(std::initializer_list<u32> list, u32 number) { return std::fin
 // ---- the type of one number, whose place is in the table, from its row (types_rows.cpp)
 void fill_vehicle(CPU* c, u32 number, u32 row);
 void fill_weapon(u32 number, u32 row);
-void fill_shot(CPU* c, u32 number, u32 row, u32 kind);   // kind: the address of its word after the rows
+void fill_shot(u32 number, u32 row, u32 kind);   // kind: the address of its word after the rows
 
 // What the game decides about a weapon by its number: BETTER and LONG_SOUND of weapon_type::flags
 u16 weapon_marks_by_number(u32 number);

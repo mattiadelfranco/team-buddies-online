@@ -46,8 +46,8 @@ def check_manifest(m):
             if t not in MODES or t in seen:
                 raise SystemExit('manifest.json: each battle needs its own "type" (one of %s)' % ", ".join(MODES))
             seen.add(t)
-            if not (isinstance(b.get("players", 4), int) and 2 <= b.get("players", 4) <= 6):
-                raise SystemExit('manifest.json: a battle\'s "players" must be 2 to 6')
+            if not (isinstance(b.get("players", 4), int) and 2 <= b.get("players", 4) <= 12):
+                raise SystemExit('manifest.json: a battle\'s "players" must be 2 to 12')
             r = b.get("rules", 0)
             if not (isinstance(r, int) and 0 <= r <= 45):
                 raise SystemExit('manifest.json: a battle\'s "rules" must be one of the game\'s maps, 0 to 45')

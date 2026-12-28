@@ -2,6 +2,7 @@
 // house gave some parts of its mesh a name that says for what shape they stand: each becomes a part of the house's body.
 // Each routine here stands for one of the game's (recomp/physics.inc) and leaves the same memory, the game's mistakes
 // included: online play and the recorded results depend on every number.
+#include "game/battle/memory/battle_storage.h"
 #include "physics.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
@@ -16,9 +17,6 @@ using shots::vector_at;
 constexpr u32 LONGEST_NAME = 32;
 constexpr u32 LAST_OF_LEVEL = 1;                                 // body_end's bit: the body goes back to those of the level
 
-const u32 ROUTINE_MEMORY = ra(0x8003D44Cu);                      // (bytes, 0, -> a name): memory for this battle
-const u32 ROUTINE_SHRINK_MEMORY = ra(0x8003D68Cu);               // (the last memory given, bytes): it keeps no more than those
-const u32 NAME_OF_MEMORY = ra(0x8005370Cu);
 
 const u32 BODIES_USED = ra(0x800BFEC4u);                         // how many of the level's bodies are taken
 const u32 BODIES = ra(0x800BFEC8u);                              // -> the first. The game looks nowhere whether one is left
@@ -99,7 +97,7 @@ u32 shape_of_part(u32 part) {
 // ENG 80081480 (): makes room for the level's bodies. -> 1
 u32 level_bodies_begin(CPU* c) {
     mem_write32(BODIES_USED, 0);
-    const u32 memory = call_game(c, ROUTINE_MEMORY, BEFORE_BODIES + BODIES_MOST * body::SIZE, 0, NAME_OF_MEMORY);
+    const u32 memory = battle_storage::take(BEFORE_BODIES + BODIES_MOST * body::SIZE);
     mem_write32(memory, BODIES_MOST);
     const u32 first = memory + BEFORE_BODIES;
     for (u32 i = 0; i < BODIES_MOST; i++) make_new(first + i * body::SIZE);
@@ -110,7 +108,7 @@ u32 level_bodies_begin(CPU* c) {
 // ENG 8008152C (): the level is there: of that room only what is taken stays, and one more
 void level_bodies_shrink(CPU* c) {
     const u32 kept = mem_read32(BODIES_USED) + 1;
-    call_game(c, ROUTINE_SHRINK_MEMORY, mem_read32(BODIES) - BEFORE_BODIES, BEFORE_BODIES + kept * body::SIZE);
+    battle_storage::keep_of_last(BEFORE_BODIES + kept * body::SIZE);
 }
 
 // ENG 80081508 (): -> a body from those kept for the level's things

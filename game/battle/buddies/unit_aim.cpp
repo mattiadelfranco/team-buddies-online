@@ -107,8 +107,8 @@ Aim wanted_aim(CPU* c, u32 buddy, u32 weapon, bool holds_on) {
     aim.facing = direction_at((u32)unit::facing(buddy));
     unit::facing_sine.set(buddy, (s16)aim.facing.x);
     unit::facing_cosine.set(buddy, (s16)aim.facing.z);
-    aim.distance = (s32)c->r[30];                    // an original defect: what the game has here for an aim that goes ahead is
-                                                     // whatever its caller left in this register; see hold_within_reach
+    aim.distance = WHOLE;                            // of an aim that goes ahead, which is as long as a direction. The game forgot
+                                                     // to set it there, and had whatever its caller left in the register
     const u32 type = weapon::type(weapon);
     if (!has_target(buddy) || returns(buddy) || !(weapon_type::flags(type) & weapon_type::FROM_THE_MUZZLE)) {
         unit::aim_returns.set(buddy, 1);

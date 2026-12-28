@@ -190,6 +190,7 @@ void ask_in_a_vote(RoutineCase& test, u32 number, u32 of_mind) {
     test.argument(0, number);
     test.argument(1, of_mind);
     test.argument(2, test.chance(80) ? ALWAYS_ASKED : test.random(100));
+    test.left_by_caller(RoutineCase::S3, NOT_IN_A_VOTE);     // as before one has won
 }
 
 // A sense drawn at random asks this question. Half the times its points are the answer itself, up to a number that keeps

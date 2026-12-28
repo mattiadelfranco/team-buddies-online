@@ -29,15 +29,15 @@ int players_of_session() {
     return n;
 }
 
-BattleSetup battle_in(const PadState& pad, u16 stars) {
+BattleSetup battle_in(const PadState& pad, const tbmap::TeamStars& stars) {
     BattleSetup battle;
     battle.on = 1;
     battle.type = (u8)(pad.lx >> 6);
     battle.map = (u8)(pad.lx & 63);
     battle.limit = (u8)(pad.ly >> 5);
     battle.toys = (u8)(pad.ly & 31);
-    battle.cpus = (u8)(pad.buttons & 7);
-    battle.more = (u8)(pad.buttons >> 3 & 1);
+    battle.cpus = (u8)(pad.buttons & next_battle::CPUS);
+    battle.more = (u8)((pad.buttons & next_battle::EXTENDED) != 0);
     battle.buddies = next_battle::buddies_of(pad.ry);
     battle.stars = stars;
     return battle;
@@ -48,17 +48,18 @@ bool can_be_played(const BattleSetup& battle, int players) {
            most_teams_of(battle.map, battle.type) >= players;
 }
 
-// The host's next battle, a frame of its pad; the frame before said the stars, if a team has any
+// The host's next battle, a frame of its pad; the two frames before said the stars, if a team has any
 BattleSetup wait_for_host(CPU* c, int players) {
-    u16 stars = 0;
+    tbmap::TeamStars stars = {};
     for (;; call_game(c, NEXT_VBLANK)) {
         const PadState& pad = g_pads[0];
         if (!next_battle_pad(pad)) continue;
-        if (pad.ry == next_battle::STARS) { stars = (u16)((pad.lx << 8 | pad.ly) % STARS_END); continue; }
+        if (pad.ry == next_battle::STARS) { next_battle::read_stars(pad, stars, 0); continue; }
+        if (pad.ry == next_battle::MORE_STARS) { next_battle::read_stars(pad, stars, next_battle::STARS_IN_PAD); continue; }
         const BattleSetup battle = battle_in(pad, stars);
         if (can_be_played(battle, players)) return battle;
         plog("session: map %d has no battle of type %d for %d players: another one is waited for\n", battle.map, battle.type, players);
-        stars = 0;
+        stars = {};
     }
 }
 
@@ -110,11 +111,11 @@ void session_battle_start(CPU* c) {
     for (int i = 0; i < (int)teams.size(); i++)
         if (is_computer(i)) teams[i].by = BattleTeam::COMPUTER;
     colour_players_beyond(teams, players);
-    write_next_battle(s_now.battle, teams);
+    write_next_battle(s_now.battle, players, teams);
     six_online_teams(s_now.teams);
     s_now.stage = PLAYING;
-    plog("session: battle: type %d, map %d, limit %d, toys %d, %d players, %d computer teams, buddies %d, stars %d, limits %d\n",
-         battle.type, battle.map, battle.limit, battle.toys, players, s_now.battle.cpus, battle.buddies, battle.stars, battle.more);
+    plog("session: battle: type %d, map %d, limit %d, toys %d, %d players, %d computer teams, buddies %d, stars %s, limits %d\n",
+         battle.type, battle.map, battle.limit, battle.toys, players, s_now.battle.cpus, battle.buddies, tbmap::stars_as_text(battle.stars).c_str(), battle.more);
 }
 
 void session_battle_reset() { s_now = SessionBattle(); }
