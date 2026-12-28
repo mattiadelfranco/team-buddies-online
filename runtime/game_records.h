@@ -205,12 +205,9 @@ inline constexpr Field<u32> vehicle{808};         // -> the vehicle it is in, 0 
 inline constexpr Field<s16> powerup{UNIT_POWERUP};       // the power-up it has, as its toy's number
 inline constexpr Field<u16> powerup_ticks{UNIT_POWERUP_TICKS}; // how long that power-up still lasts, in steps of the rules
 inline constexpr Field<u16> half_848{848};        // set when it is hit
-<<<<<<< HEAD
 inline constexpr u32 SHOT_ENDED_AT = 824;         // where the place begins at which the last shot of it ended,
 inline constexpr Field<u32> shot_ended{832};      // and at which step of the battle
-=======
 inline constexpr Field<u16> healing{850};         // life the zones it stands in give it at this step, below 0 take
->>>>>>> claude/project-thread-yppipe
 inline constexpr Field<u32> struck_by{856};       // -> the team of the last that hit it, for the count of who killed whom
 inline constexpr Field<u32> word_860{860};        // cleared when its mind lets go of an order
 }
