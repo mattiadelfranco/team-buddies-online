@@ -358,6 +358,12 @@ void launcher_link_input() {
 }
 
 bool launcher_solo() { return s_solo; }
+void launcher_solo_over() {
+    if (s_solo_state != 2) return;
+    plog("launcher: the solo battle is over: back to the launcher\n");
+    platform_request_quit();
+    s_solo_state = 3;
+}
 // one player: the battle goes on under the menu, as online; more: the game waits for everyone (online_pause.cpp)
 bool launcher_solo_battle() { return s_solo && s_solo_state == 2 && g_quick.players == 1; }
 // Before the battle the game waits unseen on HOME: nobody moves its menus from there, whoever tries a controller
@@ -393,11 +399,7 @@ void launcher_link_tick() {
             s_background = false;
             plog("launcher: the solo battle begins: the window shows\n");
             platform_show_window();
-        } else if (s_solo_state == 2 && !battle && rec_loaded_overlays().find("MNU") != std::string::npos) {
-            plog("launcher: the solo battle is over: back to the launcher\n");
-            platform_request_quit();
-            s_solo_state = 3;
-        }
+        } else if (!battle && rec_loaded_overlays().find("MNU") != std::string::npos) launcher_solo_over();
     }
     // between battles (the launcher's sessions only): the window goes, the launcher shows the room
     if (s_sock != NO_SOCK && !s_background && s_seen_battle && netplay_active() && netplay_battle().on && !game &&
