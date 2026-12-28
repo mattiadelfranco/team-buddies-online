@@ -14,6 +14,9 @@ inline constexpr u32 TEAM_PLACES = MOST_TEAMS + tbmap::MOST_GROUPS;
 static_assert(TEAM_PLACES * team::SIZE <= 0x2000);
 static_assert(team::ALLY_PLACES >= TEAM_PLACES, "a team cannot know all the others: the game's lists do not look whether they are full");
 
+// The level's groups of units come after the teams; in a battle of more than four teams they begin further on
+inline u32 first_group() { return g_six ? MOST_TEAMS : TEAMS_BY_GAME; }
+
 inline constexpr u32 team_at(u32 number) { return TEAM_TABLE + number * team::SIZE; }
 
 // The place of a team in the table, which is its number

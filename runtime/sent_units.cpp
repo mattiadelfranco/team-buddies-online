@@ -12,9 +12,6 @@ namespace {
 const u32 SETUP = ra(0x8004B394u);
 const u32 UNIT_TYPES = ra(0x80119B00u), TYPE_COUNT = 62; // -> the numbers of each type (unit_type), 0 when it is not ready
 
-// The level's first group of units, which every battle has. All the teams are its enemies unless the script says otherwise
-u32 first_group() { return g_six ? 6 : 4; }
-
 u32 units_alive(u32 group) { return team::alive(team_at(group)); }
 }  // namespace
 
@@ -46,7 +43,7 @@ u32 sent_unit_group(u32 type, u32 index) {
     const u32 groups = unit_type::group_count(type);
     const bool chosen_well = index < groups || setup::has(SETUP, battle_trait::IS_MISSION);
     if (chosen_well) return unit_type::groups(type, index);
-    if (!groups) return first_group();
+    if (!groups) return first_group();                       // every battle has it, and all the teams are its enemies
     u32 emptiest = unit_type::groups(type, 0);
     for (u32 i = 1; i < groups; i++) {
         const u32 group = unit_type::groups(type, i);
