@@ -72,8 +72,8 @@ void copy_words(u32 to, u32 from, u32 bytes) {
 // ---------------------------------------------------------------- the pictures on a model
 // Where a picture begins in its page, in its own dots
 u16 place_in_page(u32 picture) {
-    constexpr u32 PAGE_DOTS = 64;                  // a page is as wide, in dots of 16 bits
-    const u32 across = named_picture::across(picture), in_page = across % PAGE_DOTS;
+    constexpr u32 PAGE_WORDS = 64;                 // a page is as wide
+    const u32 across = (u16)named_picture::x(picture), in_page = across % PAGE_WORDS;
     switch (named_picture::depth(picture) & named_picture::DEPTH_BITS) {
         case 0: return (u16)(in_page * 4);
         case 1: return (u16)(in_page * 2);
@@ -85,7 +85,7 @@ u16 place_in_page(u32 picture) {
 void put_picture_on_part(u32 part, u32 picture, u32 colours) {
     mesh_part::picture_palette.set(part, picture && colours ? colour_table::code(colours) : 0);
     mesh_part::picture_page.set(part, picture ? named_picture::page(picture) : 0);
-    mesh_part::picture_place.set(part, picture ? (u16)((place_in_page(picture) & 0xFF) | named_picture::down(picture) << 8) : 0);
+    mesh_part::picture_place.set(part, picture ? (u16)((place_in_page(picture) & 0xFF) | (u32)named_picture::y(picture) << 8) : 0);
 }
 
 // ---------------------------------------------------------------- a copy of a model

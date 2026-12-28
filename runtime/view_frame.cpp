@@ -3,6 +3,7 @@
 // Each routine here stands for one of the game's (recomp/view.inc) and leaves the same memory: the rules ask what is in
 // view, so online play depends on every number.
 #include "view_frame.h"
+#include "teams.h"
 #include "units.h"
 #include <algorithm>
 

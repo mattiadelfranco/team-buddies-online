@@ -7,10 +7,6 @@
 namespace terrain {
 namespace {
 
-const u32 MOVING_SQUARES = ra(0x800BB400u), MOVING_COUNT = ra(0x800BB404u);   // -> the first; how many there are
-const u32 FRAMES_OF_ALL = ra(0x800BB3FCu);                                    // -> the first (ground_square)
-u32 frame_numbered(u32 number) { return mem_read32(FRAMES_OF_ALL) + number * ground_square::SIZE; }
-
 void show_frame(u32 the_square, u32 frame) {
     for (u32 i = 0; i < ground_square::CORNERS; i++) ground_square::picture_at.set(the_square, i, ground_square::picture_at(frame, i));
     ground_square::palette.set(the_square, ground_square::palette(frame));
@@ -58,7 +54,6 @@ void step_moving_squares(CPU* c) {
 // them move; a wide pad of the port's has three by three (big_pad.cpp)
 void colour_pad(CPU* c) {
     const u32 pad = c->r[4], colour = c->r[5];
-    const u32 FIRST_PALETTE = ra(0x800C04BCu);          // that of colour 0
     constexpr u32 PALETTES_APART = 64;
     const u32 palette = mem_read16(FIRST_PALETTE) + colour * PALETTES_APART;
     const Cell first = square_with(pad::x(pad), pad::z(pad));

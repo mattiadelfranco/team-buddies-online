@@ -56,6 +56,13 @@ void any_part_of_screen(RoutineCase& test) {
     test.argument(0, part);
 }
 
+void any_share_of_screen(RoutineCase& test) {
+    any_part_of_screen(test);
+    test.set32(setup::screens.at(MATCH_SETUP), test.random(4));
+    test.argument(1, test.random(2));
+    test.argument(2, test.random(4));
+}
+
 void set_side(RoutineCase& test, u32 which, s32 x, s32 y, s32 z) {
     const u32 side = view_ours::SIDES_OF_VIEW + which * view_side::SIZE;
     test.set16(view_side::x.at(side), (u32)x);
@@ -369,6 +376,7 @@ void any_step_of_view(RoutineCase& test) {
 
 const RoutineTests tests(OURS_VIEW, {
     {"set_matrices", ra(0x800A1CDCu), NO_ANSWER, any_camera, LEAVES_CAMERA},
+    {"share_out_screen", ra(0x800AD180u), NO_ANSWER, any_share_of_screen},
     {"set_picture", ra(0x800ACE5Cu), NO_ANSWER, any_part_of_screen, LEAVES_CAMERA},
     {"cut_to_screen", ra(0x800ACD2Cu), NO_ANSWER, any_part_of_screen},
     {"set_sides", ra(0x800ACF08u), NO_ANSWER, any_part_of_screen},

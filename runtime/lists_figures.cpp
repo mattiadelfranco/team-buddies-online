@@ -29,7 +29,7 @@ constexpr u32 LAST_ANGLE = 4095;                   // a turn has 4096
 // What a file says of a bone in a frame. The files count angles the other way round.
 void read_pose(CPU* c, u32 pose, u32 angles, u32 place) {
     call_game(c, ROUTINE_UNPACK_POSE, mem_read32(pose), mem_read32(pose + 4), angles, place);
-    for (u32 axis = 0; axis < 3; axis++) mem_write16(angles + axis * 2, (u16)(0u - mem_read16(angles + axis * 2) & LAST_ANGLE));
+    for (u32 axis = 0; axis < 3; axis++) mem_write16(angles + axis * 2, (u16)((0u - mem_read16(angles + axis * 2)) & LAST_ANGLE));
 }
 
 void at_rest(u32 one_bone) {
