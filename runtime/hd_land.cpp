@@ -2557,7 +2557,7 @@ void build(u32 tiles, u32 vertices) {
     for (std::thread& t : team) t.join();
     for (auto& square : s_pieces) for (HdPiece& q : square) { q.pts.shrink_to_fit(); q.shapes.shrink_to_fit(); }
     size_t points = 0, corners = 0;
-    for (const auto& square : s_pieces) for (const HdPiece& q : square) { points += q.pts.size(); for (const HdShape& f : q.shapes) corners += (size_t)std::max(f.n - 2, 0) * 3; }
+    for (const auto& square : s_pieces) for (const HdPiece& q : square) { points += q.pts.size(); for (const HdShape& f : q.shapes) corners += hd_fan_corners(f); }
     if (g_hd_land_made) g_hd_land_made(points, corners);
     int unknown = 0;
     for (int i = 0; i < N * N; i++) unknown += s.look[i / N][i % N].kind == '?';

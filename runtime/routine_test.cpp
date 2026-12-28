@@ -203,6 +203,9 @@ private:
                 u32 game, port;
                 memcpy(&game, game_page + at, 4);
                 memcpy(&port, port_page + at, 4);
+                // the address of something a routine had on its stack: a voice of the sound keeps where its sound comes from
+                const bool both_dead_addresses = is_dead_stack(game & RAM_MASK, stack) && is_dead_stack(port & RAM_MASK, stack);
+                if (both_dead_addresses) continue;
                 if (game != port) note("memory", 0x80000000u + where, game, port);
             }
         }

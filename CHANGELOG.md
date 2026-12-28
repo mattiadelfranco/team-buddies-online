@@ -49,6 +49,7 @@
 ### Fixed
 - **Trees, rocks and flying shots of large custom levels** are drawn in HD like those of the game's own maps: they had kept the game's
   look, and the trees no shadow.
+- **The HD ground's shapes are drawn whole** however many points they have: on some maps those of more than 32 lost a corner.
 - **Custom levels with many animals and units**: a Capture level with ten animals stayed black or stood still at the start, and with
   more than 44 buddies, animals and other units together the game closed. A level can now have 32 animals; one more is left out. A
   group of more than six units is whole again. Online: every player needs this version.
