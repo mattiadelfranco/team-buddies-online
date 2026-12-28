@@ -1,4 +1,4 @@
-The "AI" texture filter (texture_filtering = ai) in runtime/ai_upscale.cpp runs the network weights of:
+The "AI" texture filter (texture_filtering = ai) in game/renderer/ai_upscale.cpp runs the network weights of:
 
 Real-ESRGAN (https://github.com/xinntao/Real-ESRGAN): realesr-animevideov3, stored as half floats in
 third_party/realesrgan/realesr_animevideov3.inc. The network code is the port's own.

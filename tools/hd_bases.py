@@ -10,7 +10,7 @@ import gzip, json, struct, sys
 from multiprocessing import Pool
 import hd_arms
 
-WORLD = 16  # runtime/hd_arms.cpp: a base of one world
+WORLD = 16  # game/hd/models/hd_arms.cpp: a base of one world
 UP = [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]
 TURNED = [[0.0, 1.0, 0.0], [-0.02454122852291202, 0.0, -0.9996988186962042], [-0.9996988186962042, 0.0, 0.02454122852291202]]
 # the mesh, how far before it the name's own letters are, axes, start, size

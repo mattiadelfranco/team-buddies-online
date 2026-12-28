@@ -3,7 +3,7 @@
 A `.tbweapons` file is one weapon set for the PC port: the author's own numbers for the game's weapons and for the
 shots they fire, and for how the weapons look. It stands on its own, apart from any level: the game plays the battles the launcher starts on this PC with the set
 the settings name. This page is the reference for whoever writes or reads one: `tools/tbweapons_pack.py` here and the
-game (`runtime/weapon_set.cpp`).
+game (`game/battle/weapons/weapon_set.cpp`).
 
 Format version: **1**.
 
@@ -93,7 +93,7 @@ not have changes nothing; the parts in a team's colour stay the team's. The colo
 `hd_models` puts drawings of the set's own in place of the port's HD drawings of the weapon: up to 8, each named by the
 hash of the game's mesh it stands for (eight hex digits, as `hd/hd_arms.dat` has it: a weapon has one mesh in hand, and may
 have others on the back and for its shot) and given as base64, at most 192 KB. A drawing is a record of `hd/hd_arms.dat`
-(`runtime/hd_arms.cpp` reads it): flat colours, corners, and its faces in a tree that orders them from any side. It lies in
+(`game/hd/models/hd_arms.cpp` reads it): flat colours, corners, and its faces in a tree that orders them from any side. It lies in
 the mesh's own axes, so the game moves it as it moves the weapon. `python3 tools/hd_arm_obj.py model.obj <hash>` makes one
 from a Wavefront OBJ file, a part in one colour for each material, laid where the port's drawing lies; with
 `--texture picture.png` it paints the model with a picture by the OBJ's texture coordinates, its faces cut into small ones
@@ -118,7 +118,7 @@ A graphics card without a depth buffer for the HD look cannot draw it, nor can t
 in the log says why): then the weapon is as `hd_models` has it, if the set gives that too, or as the port draws it.
 `hd_colors` does not change it, and it has no team's colour. A turret's parts do not take one.
 
-The bytes, little-endian, without gaps (`runtime/hd_textured.cpp` reads them):
+The bytes, little-endian, without gaps (`game/hd/models/hd_textured.cpp` reads them):
 
 | Bytes | What |
 | --- | --- |
@@ -187,7 +187,7 @@ new shots (82 to 85) and 4 new toys (180 to 183).
   leaves, for one) is missing.
 - A weapon's `hd_models` and `hd_textured` are for the model of its shot too, by that mesh's hash: a rocket, a grenade
   or a shell in flight is drawn as the set has it for the weapon that fired it, in place of the shape the HD look
-  draws for those (`runtime/hd_effect.cpp`). Without one the shot is that shape, whatever `hd_colors` says.
+  draws for those (`game/hd/effects/hd_effect.cpp`). Without one the shot is that shape, whatever `hd_colors` says.
 - Two weapons with one folder are told apart in a Buddy's hands, where each has its own HD look; on the ground they
   have the game's.
 

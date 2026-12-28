@@ -1,5 +1,5 @@
     // weapons.inc - the rewrite, family OURS_WEAPONS: the routines of the weapon that someone holds that the port has its own
-    // code for (runtime/weapons_*.cpp). Part of k_entry_hooks (region_pal.inc).
+    // code for (game/battle/weapons/weapons_*.cpp). Part of k_entry_hooks (region_pal.inc).
 #define WEAPON(address, mine) {"GAME", address, "if (ours_run(c, OURS_WEAPONS, " #address ", weapons::" #mine ")) return;"}
     // how a weapon begins and ends (weapons_life.cpp)
     WEAPON(0x80103084u, take_place),
