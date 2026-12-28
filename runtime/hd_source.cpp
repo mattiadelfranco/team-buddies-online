@@ -50,7 +50,6 @@ u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 struct Square { s16 tile; u8 order, age; int view; };
 struct View {
     HdView seen;                          // its camera, its ground, and what lies beyond the rim there
-    scene::Scene scene;                   // of a battle's view
     // The game gives a battle's view its part of the screen by a packet that comes before all others of that view. The port
     // draws the backdrop and the ground right after it. It is needed for as long as the models come from the game's list;
     // a view drawn from its scene alone needs no place there.
@@ -311,7 +310,7 @@ static std::optional<SceneCamera> camera_a_frame_before(const SceneCamera& camer
 }
 
 static void note_battle_view(u32 part_of_screen, u32 view) {
-    scene::Scene scene = scene::of_view(part_of_screen, view);
+    const scene::Scene scene = scene::of_view(part_of_screen, view);
     scene_check_view_begins(scene);
     View& noted = note_view(scene.camera);
     noted.seen.before = camera_a_frame_before(scene.camera);
@@ -319,7 +318,6 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
     const auto things = std::make_shared<scene::Drawing>(scene.camera);
     scene::add_things(scene, *things);
     noted.seen.things = things;
-    noted.scene = std::move(scene);
 }
 
 static bool s_park_now;
