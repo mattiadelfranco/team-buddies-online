@@ -43,15 +43,11 @@ Place turned_where_it_is(const Place& turn, const Place& part) {
     return turned;
 }
 
-void move(Place& place, const Fields<s16>& way, u32 record) {
-    for (u32 axis = 0; axis < AXES; axis++) place.m[axis][MOVE] += way(record, axis);
-}
+Direction direction(const Fields<s16>& way, u32 record) { return {(double)way(record, 0), (double)way(record, 1), (double)way(record, 2)}; }
 
 // Where the whole vehicle is. It shakes before it blows up
 Place place_of(u32 one) {
-    Place place = place_turned(thing::turned.at(one, 0), shots::vector_at(one + thing::POSITION));
-    move(place, vehicle::shaken, one);
-    return place;
+    return moved(place_turned(thing::turned.at(one, 0), shots::vector_at(one + thing::POSITION)), direction(vehicle::shaken, one));
 }
 
 bool is_one_of(u32 part, const Fields<s16>& parts, u32 type, std::initializer_list<u32> which) {
@@ -108,7 +104,7 @@ Place place_in_vehicle(u32 one, u32 part, u32 record) {
     }
     if (const s32 angle = own_turn(one, part))
         place = turned_where_it_is(turns_upwards(one, part) ? turned_up(angle) : turned_sideways(angle), place);
-    if ((s32)part == vehicle_type::gun_part(vehicle::type(one))) move(place, vehicle::recoil, one);
+    if ((s32)part == vehicle_type::gun_part(vehicle::type(one))) place = moved(place, direction(vehicle::recoil, one));
     return place;
 }
 
@@ -227,14 +223,13 @@ Propeller propeller_of(u32 one) {
     if (!has_one) return {};
     Propeller propeller;
     propeller.vehicle = one;
-    Place at = place_at({0, 0, 0});
-    move(at, vehicle_type::propeller, type);
-    at.m[0][MOVE] = 0;                           // whatever its type says: it is in the middle of its vehicle
+    Direction middle = direction(vehicle_type::propeller, type);
+    middle.x = 0;                                // whatever its type says: it is in the middle of its vehicle
     const s16 turned = (s16)vehicle::propeller_turned(one);
     const bool lies_flat = vehicle_type::propeller_lies(type) != 0;
     const double QUARTER = TURN / 4;
     const Place turn = lies_flat ? turned_sideways(turned) * turned_up(-QUARTER) : turned_over(turned);
-    propeller.place = place_of(one) * at * turn;
+    propeller.place = place_of(one) * moved(turn, middle);
     propeller.reach = lies_flat ? LARGE : SMALL;
     propeller.is_fast = vehicle::propeller_speed(one) >= FAST;
     return propeller;
