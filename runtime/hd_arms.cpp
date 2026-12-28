@@ -6,6 +6,7 @@
 // a back or turning on the ground, the drawing does too. The renderers have no depth buffer, so a drawing is a tree of planes: walked
 // from where the camera is it gives the faces from far to near.
 #include "hd_kept.h"
+#include "hd_textured.h"
 #include "hd_world.h"
 #include "hd_buddy.h"
 #include "weapon_set.h"
@@ -15,6 +16,7 @@
 #include <cstdlib>
 #include <array>
 #include <cstring>
+#include <deque>
 #include <functional>
 #include <unordered_map>
 
@@ -42,9 +44,9 @@ struct Arm {
     struct Mound { int which, n; std::array<std::array<float, 3>, 4> at; }; // a face of the game's that belongs to one of its mounds
     std::vector<Mound> mound;
     std::vector<HdArmDot> dots;
-    HdSolid solid; std::vector<u16> order;  // for the graphics card: made when it is first drawn
+    HdSolid solid; std::vector<u16> order;  // for the graphics card: made when it is first drawn. With a picture on it (HdSolid::picture) it is what is drawn, and the faces above say only about where the thing is
 };
-std::vector<Arm> s_arms;
+std::deque<Arm> s_arms; // what was drawn of one is kept for the in-between frames: they stay where they are as more come
 std::unordered_multimap<u32, int> s_by_hash;
 
 struct Reader {
@@ -319,25 +321,43 @@ int hd_arm_of(u32 hash, u32 mesh) {
 // The drawing as the battle's weapon set has it for the weapon this mesh is of (weapon_set_look): the set's own in its
 // place, where it brings one for this mesh, and in the set's colours. A copy, made once for each such look. A team's
 // colours stay the team's. A drawing of a set comes from another player's machine online: read() checks all of it.
+static bool hd_arm_textured_as(Arm& a, const WeaponModel& model) { // false: that is not a model, `a` stays as it is
+    HdSolid solid;
+    std::string why;
+    if (!hd_textured_read(model.record, solid, why)) {
+        plog("hd arms: the weapon set's textured model for mesh %08X: %s\n", a.hash, why.c_str());
+        return false;
+    }
+    a.solid = std::move(solid);
+    return true;
+}
+bool hd_arm_textured(int which) { return s_arms[(size_t)which].solid.picture != nullptr; }
+
 int hd_arm_painted(int which, u32 mesh, u32 object) {
     static std::unordered_map<u64, int> s_painted;
     const WeaponLook* look = which >= 0 && !s_arms[(size_t)which].world ? weapon_set_look(mesh, hd_buddy_weapon(object)) : nullptr;
     if (!look) return which;
-    const auto own = look->models.find(s_arms[(size_t)which].hash);
+    const Arm& ports = s_arms[(size_t)which];
+    const auto own = look->models.find(ports.hash);
+    // a turret's body and barrel go through one another: they are cut there on the processor, which cannot draw a picture
+    const bool alone = ports.when == HdArm::AMID || ports.when == HdArm::BELT;
+    const auto textured = alone && g_renderer->hd_textured() ? look->textured.find(ports.hash) : look->textured.end();
     u64 key = 14695981039346656037ull ^ (u64)which;
+    if (textured != look->textured.end()) key = (key ^ textured->second.key) * 1099511628211ull;
     for (const auto& [from, to] : look->colors) key = ((key ^ from) * 1099511628211ull ^ to) * 1099511628211ull;
-    if (own != look->models.end()) for (const u8 b : own->second) key = (key ^ b) * 1099511628211ull;
+    if (own != look->models.end()) key = (key ^ own->second.key) * 1099511628211ull;
     if (const auto had = s_painted.find(key); had != s_painted.end()) return had->second;
     if (s_painted.size() >= 1024) return which;   // more looks than any battle has: the drawing as it is
     Arm a = s_arms[(size_t)which];
     a.solid = {};
     a.order.clear();
-    bool any = false;
-    if (own != look->models.end()) {
-        Reader r{own->second};
+    bool any = textured != look->textured.end() && hd_arm_textured_as(a, textured->second);
+    if (!any && own != look->models.end()) {
+        const std::vector<u8>& record = own->second.record;
+        Reader r{record};
         Arm mine;
-        const u16 flags = own->second.size() > 11 ? (u16)(own->second[10] | own->second[11] << 8) : 0xFFFF;
-        if (!(flags & ~1) && read(r, mine) && r.at == own->second.size() && !mine.nodes.empty() && !mine.faces.empty()) {
+        const u16 flags = record.size() > 11 ? (u16)(record[10] | record[11] << 8) : 0xFFFF;
+        if (!(flags & ~1) && read(r, mine) && r.at == record.size() && !mine.nodes.empty() && !mine.faces.empty()) {
             a.halo = mine.halo;
             a.looks = std::move(mine.looks); a.corners = std::move(mine.corners); a.faces = std::move(mine.faces);
             a.nodes = std::move(mine.nodes); a.index = std::move(mine.index);
@@ -411,6 +431,17 @@ const std::vector<HdArmDot>& hd_arm_dots(int which) {
 }
 double hd_arm_up(int which, const double (&at)[3]) { const float (&u)[4] = s_arms[(size_t)which].under; return -(u[0] * at[0] + u[1] * at[1] + u[2] * at[2]); }
 
+// One with a picture on it: its outline and its faces, whole. Of a belt, drawn in two halves with the body between them, the far one
+// is all of it: the body then hides behind what of it is nearer.
+static void textured_draw(const HdSolid& solid, const HdBodySeen& seen, HdPacket::Turn turn, HdShown& out) {
+    if (turn == HdPacket::NEAR_SIDE) return;
+    const u32 how = (u32)out.seen.size(), corners = (u32)solid.order.size();
+    out.seen.push_back(seen);
+    const bool outlined = solid.outline && seen.row[3] > 0;
+    if (outlined) out.runs.push_back({&solid, how, 0, solid.outline, true});
+    out.runs.push_back({&solid, how, solid.outline, corners - solid.outline, true});
+}
+
 bool hd_arm_draw(int which, const HdArmView& v, HdShown& out, const std::vector<HdVertex>* stuck) {
     Arm& a = s_arms[(size_t)which];
     HdBodySeen seen = {};
@@ -428,6 +459,7 @@ bool hd_arm_draw(int which, const HdArmView& v, HdShown& out, const std::vector<
     seen.eye[0] = halo ? seen.row[3] * 2.3f : 0;
     seen.light[3] = v.flash;
     seen.screen[0] = v.ox; seen.screen[1] = v.oy; seen.screen[2] = v.h; seen.screen[3] = v.wide;
+    if (a.solid.picture) { textured_draw(a.solid, seen, v.turn, out); return true; }
     if (a.solid.points.empty()) make_solid(a);
     if (!hd_solid_ahead(a.solid, seen)) return false;
     const u32 how = (u32)out.seen.size();
