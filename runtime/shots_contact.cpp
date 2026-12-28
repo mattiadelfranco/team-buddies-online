@@ -1,6 +1,7 @@
 // shots_contact.cpp - the rewrite, family OURS_SHOTS: what a shot touches as it flies, whom a blow, an explosion and a
-// puddle touch, and the steps of these three. None of them flies: a blow goes with the hand or the foot that strikes, an explosion lasts one step, and a puddle lies
-// on the ground until it has burnt out (what each is: shots_life.cpp).
+// puddle touch, and the steps of these three. None of the three flies: a blow goes with the hand or the foot that
+// strikes, an explosion lasts one step, and a puddle lies on the ground until it has burnt out (what each is:
+// shots_life.cpp).
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
 #include "shots.h"
