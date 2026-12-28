@@ -296,3 +296,19 @@ void level_tunnel_middle(CPU* c) {
     position::y.set(place, 0);
     position::z.set(place, middle_z(a_tunnel));
 }
+
+// ENG 80083100 (place) -> the open tunnel whose middle is the nearest, 0 none
+u32 level_tunnel_nearest(CPU* c) {
+    const u32 place = c->r[4];
+    u32 nearest = 0, least = ~0u;
+    for (u32 i = 0; i < mem_read32(TUNNEL_COUNT); i++) {
+        const u32 a_tunnel = tunnel_at(i);
+        if (!tunnel::open(a_tunnel)) continue;
+        const s32 x = (s16)(position::x(place) - middle_x(a_tunnel)), z = (s16)(position::z(place) - middle_z(a_tunnel));
+        const u32 distance = (u32)(x * x) + (u32)(z * z);   // squared
+        if (distance >= least) continue;
+        least = distance;
+        nearest = a_tunnel;
+    }
+    return nearest;
+}

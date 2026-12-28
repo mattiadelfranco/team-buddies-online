@@ -361,32 +361,51 @@ void hd_players(VecPic& p, float u, const std::vector<HdRow>& rows) {
     }
 }
 
+HdPodPlace hd_pod_place(int pod, int pods) {
+    const int longest = std::min(pods, HD_PODS_IN_ROW), from_right = pods - 1 - pod;
+    return {(float)(longest - 1 - from_right % HD_PODS_IN_ROW) * HD_POD_STEP, (float)(from_right / HD_PODS_IN_ROW) * HD_POD_ROW};
+}
+
+float hd_pods_unit(float u, int pods) {
+    const float OF_TWO_ROWS = 0.72f;
+    return pods > HD_PODS_IN_ROW ? u * OF_TWO_ROWS : u;
+}
+
+namespace {
+
+// three rings of smoke going apart, thinner as they go
+void pod_puff(VecPic& p, float u, float x, float y, float over) {
+    const float t = std::min(over, 1.f), a = 1 - t * 0.8f;
+    for (const auto& o : {std::pair<float, float>{-16, -20}, {17, -6}, {-8, 18}})
+        vec_circle(p, (x + 37 + o.first * (1 + t * 0.4f)) * u, (y + 67 + o.second * (1 + t * 0.6f)) * u, (20 + 4 * t) * u, 0xF4F4EE, INK, 5 * u, a);
+}
+
+void pod(VecPic& p, float u, float x, float y, const HdPod& q) {
+    static const Shades FLASH = {0xD8DCE0, 0xFFFFFF, 0xFFFFFF};
+    capsule(p, x * u, (y + 3) * u, u, q.hit ? FLASH : team_of(q.team), q.hit ? 1 : q.full, q.hot ? 0xFFD84A : INK);
+    if (q.toy >= 0 && hd_item(p, q.toy, q.sprite, q.crc, (x + 15) * u, (y + 75) * u, 44 * u, q.team)) {}
+    else if (q.item != HD_NONE) hd_icon(p, q.item, (x + 15) * u, (y + 75) * u, 44 * u, q.team);
+    else if (q.item_px && q.item_w > 0 && q.item_h > 0) {
+        const float z = 46.f / std::max(q.item_w, q.item_h), w = q.item_w * z, h = q.item_h * z;
+        vec_image(p, q.item_px, q.item_w, q.item_h, (x + 37 - w / 2) * u, (y + 98 - h / 2) * u, w * u, h * u);
+    }
+    if (q.badge != HD_NONE) hd_icon(p, q.badge, (x + 33) * u, y * u, 50 * u); // on its shoulder
+    if (q.steered || q.hot) { // white: who the click would steer
+        Pen m{p, {x * u, (y + 3) * u, u}};
+        m.ink("M37 136L58 160H16Z", q.steered ? 0xF6C81C : WHITE);
+        if (q.steered) m.fill("M37 146L46 156H28Z", 0xE0281E);
+    }
+}
+
+}  // namespace
+
 void hd_pods(VecPic& p, float u, const std::vector<HdPod>& pods) {
-    p.size(pods.empty() ? 0 : (int)std::ceil((HD_POD_STEP * (float)pods.size() + 2) * u), (int)std::ceil(168 * u));
-    float x = 3;
-    for (const HdPod& q : pods) {
-        if (q.puff >= 0) { // three rings of smoke going apart, thinner as they go
-            const float t = std::min(q.puff, 1.f), a = 1 - t * 0.8f;
-            for (const auto& o : {std::pair<float, float>{-16, -20}, {17, -6}, {-8, 18}})
-                vec_circle(p, (x + 37 + o.first * (1 + t * 0.4f)) * u, (67 + o.second * (1 + t * 0.6f)) * u, (20 + 4 * t) * u, 0xF4F4EE, INK, 5 * u, a);
-            x += HD_POD_STEP;
-            continue;
-        }
-        static const Shades FLASH = {0xD8DCE0, 0xFFFFFF, 0xFFFFFF};
-        capsule(p, x * u, 3 * u, u, q.hit ? FLASH : team_of(q.team), q.hit ? 1 : q.full, q.hot ? 0xFFD84A : INK);
-        if (q.toy >= 0 && hd_item(p, q.toy, q.sprite, q.crc, (x + 15) * u, 75 * u, 44 * u, q.team)) {}
-        else if (q.item != HD_NONE) hd_icon(p, q.item, (x + 15) * u, 75 * u, 44 * u, q.team);
-        else if (q.item_px && q.item_w > 0 && q.item_h > 0) {
-            const float z = 46.f / std::max(q.item_w, q.item_h), w = q.item_w * z, h = q.item_h * z;
-            vec_image(p, q.item_px, q.item_w, q.item_h, (x + 37 - w / 2) * u, (98 - h / 2) * u, w * u, h * u);
-        }
-        if (q.badge != HD_NONE) hd_icon(p, q.badge, (x + 33) * u, 0, 50 * u); // on its shoulder
-        if (q.steered || q.hot) { // white: who the click would steer
-            Pen m{p, {x * u, 3 * u, u}};
-            m.ink("M37 136L58 160H16Z", q.steered ? 0xF6C81C : WHITE);
-            if (q.steered) m.fill("M37 146L46 156H28Z", 0xE0281E);
-        }
-        x += HD_POD_STEP;
+    const int count = (int)pods.size(), rows = (count + HD_PODS_IN_ROW - 1) / HD_PODS_IN_ROW;
+    p.size(count ? (int)std::ceil((HD_POD_STEP * (float)std::min(count, HD_PODS_IN_ROW) + 2) * u) : 0, (int)std::ceil(HD_POD_ROW * (float)std::max(rows, 1) * u));
+    for (int i = 0; i < count; i++) {
+        const HdPodPlace at = hd_pod_place(i, count);
+        if (pods[i].puff >= 0) pod_puff(p, u, at.x + 3, at.y, pods[i].puff);
+        else pod(p, u, at.x + 3, at.y, pods[i]);
     }
 }
 
