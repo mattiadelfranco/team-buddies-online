@@ -56,17 +56,17 @@ void work_out_turning(u32 type) {
     using namespace vehicle_type;
     constexpr s32 TRACKS_TURN = 1143;
     if (const s32 gain = acceleration(type)) track_turning.set(type, (s16)(steering(type) * TRACKS_TURN / gain));
-    const bool stops_at_once = species(type) == vehicle::WALKER || species(type) == vehicle::BOSS;
+    const bool stops_at_once = vehicle_type::species(type) == vehicle::WALKER || vehicle_type::species(type) == vehicle::BOSS;
     hover_turning_back.set(type, (s16)((stops_at_once ? 3 : 1) * hover_turning(type)));
 }
 
 void work_out_the_rest(u32 type) {
     using namespace vehicle_type;
     constexpr u16 STEP_OF_THE_GUN = 80;
-    const bool floats = species(type) == vehicle::HOVERCRAFT || species(type) == vehicle::SAUCER;
+    const bool floats = vehicle_type::species(type) == vehicle::HOVERCRAFT || vehicle_type::species(type) == vehicle::SAUCER;
     half_176.set(type, floats ? 6000 : 3000);
     turn_step.set(type, STEP_OF_THE_GUN);
-    if (species(type) == vehicle::PLANE) run_up.set(type, (s16)(speed(type) * speed(type) / acceleration(type) * 8));
+    if (vehicle_type::species(type) == vehicle::PLANE) run_up.set(type, (s16)(speed(type) * speed(type) / acceleration(type) * 8));
 }
 
 // It has no part that moves until its model is read (types_models.cpp)

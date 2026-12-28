@@ -101,7 +101,8 @@ enum : u32 {
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
     OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18,
-    OURS_BODIES = 1 << 19, OURS_MODELS = 1 << 20
+    OURS_BODIES = 1 << 19, OURS_MODELS = 1 << 20,
+    OURS_SPECIES = 1 << 21
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -110,7 +111,7 @@ enum : u32 {
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS;
+    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS | OURS_SPECIES;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
@@ -1215,6 +1216,100 @@ REC_API void bones_make_ready(CPU* c);
 REC_API u32 bones_new(CPU* c);
 REC_API void bones_end(CPU* c);
 REC_API void bones_begin_program(CPU* c);
+}
+
+// OURS_SPECIES: the units that are more than a plain Buddy: some of the Buddies, and the animals
+// its routines (recomp/species.inc, runtime/species_*.cpp):
+namespace species {
+REC_API u32 commando_begin(CPU* c);
+REC_API void cyborg_end(CPU* c);
+REC_API u32 cyborg_begin(CPU* c);
+REC_API u32 cyborg_arrive(CPU* c);
+REC_API void cyborg_hurt_step(CPU* c);
+REC_API void ninja_end(CPU* c);
+REC_API u32 ninja_begin(CPU* c);
+REC_API u32 ninja_lift(CPU* c);
+REC_API u32 ninja_strike(CPU* c);
+REC_API u32 ninja_hop(CPU* c);
+REC_API u32 ninja_arrive(CPU* c);
+REC_API void medic_end(CPU* c);
+REC_API u32 medic_begin(CPU* c);
+REC_API u32 medic_strike(CPU* c);
+REC_API void medic_step(CPU* c);
+REC_API void sneak_end(CPU* c);
+REC_API u32 sneak_begin(CPU* c);
+REC_API u32 sneak_arrive(CPU* c);
+REC_API void superbuddy_end(CPU* c);
+REC_API u32 superbuddy_begin(CPU* c);
+REC_API void superbuddy_step(CPU* c);
+REC_API void die_with_weapon(CPU* c);
+REC_API u32 superbuddy_arrive(CPU* c);
+REC_API void superbuddy_hold_load(CPU* c);
+REC_API u32 superbuddy_hop(CPU* c);
+REC_API void ghost_end(CPU* c);
+REC_API u32 ghost_begin(CPU* c);
+REC_API void ghost_step(CPU* c);
+REC_API u32 can_do_nothing(CPU* c);
+REC_API u32 quadruped_make_bare(CPU* c);
+REC_API u32 quadruped_begin(CPU* c);
+REC_API void quadruped_end(CPU* c);
+REC_API u32 answers_unit(CPU* c);
+REC_API u32 sorted_as_ghost(CPU* c);
+REC_API void animal_leaves(CPU* c);
+REC_API void quadruped_step(CPU* c);
+REC_API u32 four_lift(CPU* c);
+REC_API u32 four_put_down(CPU* c);
+REC_API u32 four_use_crate(CPU* c);
+REC_API u32 sniff_crate(CPU* c);
+REC_API u32 toss_crate(CPU* c);
+REC_API u32 smash_crate(CPU* c);
+REC_API void four_step_left(CPU* c);
+REC_API void four_step_right(CPU* c);
+REC_API void four_find_bones(CPU* c);
+REC_API void quadruped_die(CPU* c);
+REC_API void four_puff(CPU* c);
+REC_API void four_burn_fuse(CPU* c);
+REC_API void kicker_end(CPU* c);
+REC_API u32 kicker_begin(CPU* c);
+REC_API void four_step(CPU* c);
+REC_API u32 always_can(CPU* c);
+REC_API u32 four_strike(CPU* c);
+REC_API void four_die(CPU* c);
+REC_API void pack_animal_end(CPU* c);
+REC_API u32 pack_animal_begin(CPU* c);
+REC_API u32 pack_animal_strike(CPU* c);
+REC_API void pack_animal_hold_load(CPU* c);
+REC_API void careful_puncher_end(CPU* c);
+REC_API u32 careful_puncher_begin(CPU* c);
+REC_API u32 two_strike(CPU* c);
+REC_API void puncher_end(CPU* c);
+REC_API u32 puncher_begin(CPU* c);
+REC_API u32 two_strike_loud(CPU* c);
+REC_API u32 house_animal_begin(CPU* c);
+REC_API void house_animal_end(CPU* c);
+REC_API u32 sorted_as_animal(CPU* c);
+REC_API void house_animal_step(CPU* c);
+REC_API void house_animal_hold_load(CPU* c);
+REC_API u32 house_animal_put_down(CPU* c);
+REC_API u32 biped_make_bare(CPU* c);
+REC_API u32 biped_begin(CPU* c);
+REC_API void biped_end(CPU* c);
+REC_API u32 two_lift(CPU* c);
+REC_API u32 two_put_down(CPU* c);
+REC_API u32 two_use_crate(CPU* c);
+REC_API u32 two_open_crate(CPU* c);
+REC_API void two_step_left(CPU* c);
+REC_API void two_step_right(CPU* c);
+REC_API void two_step(CPU* c);
+REC_API void two_die(CPU* c);
+REC_API void house_shakes(CPU* c);
+REC_API void spends_nothing(CPU* c);
+REC_API void house_animal_comes_out(CPU* c);
+REC_API void two_flicker(CPU* c);
+REC_API void two_meet_boss(CPU* c);
+REC_API u32 fighter_begin(CPU* c);
+REC_API void fighter_end(CPU* c);
+REC_API u32 fighter_strike(CPU* c);
 }
 
 // OURS_SCENERY: houses, trees and the teams' bases, and the marks that go with a thing, puffs, stars and glows
