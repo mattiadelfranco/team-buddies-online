@@ -186,15 +186,14 @@ void hold_load(CPU* c, u32 buddy, LoadGrip grip) {
 
 // ---------------------------------------------------------------- the routines
 // ENG 80061BE8 (unit that carries something): puts that between its hands, turned as it is
-bool unit_place_load(CPU* c) {
+void unit_place_load(CPU* c) {
     hide_load_while_looking(c->r[4]);
     hold_load(c, c->r[4], IN_BOTH_HANDS);
-    return true;
 }
 
 // ENG 800ABA10 (unit, -> where to write it): the place where what it carries would come down if it put it down now. That is the
 // middle of a square of 256, in front of it or, by its team's pad, the pad's one that is nearest to there
-bool unit_place_to_put_down(CPU* c) {
+void unit_place_to_put_down(CPU* c) {
     const u32 buddy = c->r[4], answer = c->r[5];
     const s32 ahead = (s16)(call_game(c, ROUTINE_EDGE_AT, buddy + thing::BODY, 0) + SQUARE);
     put_at(answer, in_front_of(buddy, ahead));
@@ -212,11 +211,10 @@ bool unit_place_to_put_down(CPU* c) {
     big_pad_settle(answer, x, z);                    // the port's again
     put_at(answer, {(s32)x, (s32)z});
     position::y.set(answer, (s16)(call_game(c, ROUTINE_GROUND_HEIGHT, answer) - OVER_GROUND));
-    return true;
 }
 
 // ENG 8005A31C (unit, a square of its team's pad) -> 1: put down now, what it carries would come down on that square
-bool unit_is_at_square(CPU* c) {
+u32 unit_is_at_square(CPU* c) {
     const u32 buddy = c->r[4], square = c->r[5];
     c->r[29] -= 2 * position::SIZE;
     const u32 down_at = c->r[29], middle = down_at + position::SIZE;
@@ -225,17 +223,16 @@ bool unit_is_at_square(CPU* c) {
     call_game(c, ROUTINE_SQUARE_PLACE, team::pad(unit::team(buddy)), middle);
     const bool is_there = position::x(down_at) == position::x(middle) && position::z(down_at) == position::z(middle);
     c->r[29] += 2 * position::SIZE;
-    c->r[2] = is_there;
-    return true;
+    return is_there;
 }
 
 // ENG 8006319C (unit): the unit it holds up, if any, goes along with its hands. At the edge of the battlefield both are sent back
-bool unit_hold_up(CPU* c) {
+void unit_hold_up(CPU* c) {
     const u32 buddy = c->r[4], held = unit::grabbed(buddy);
-    if (!held) return true;
+    if (!held) return;
     if (unit::state_flags(held) & unit::GONE) {
         grab(c, buddy, 0);
-        return true;
+        return;
     }
     const s32 width = (s32)call_game(c, ROUTINE_BODY_RADIUS, buddy + unit::BODY) * 2;
     hold_between_hands(buddy, held, middle_of_holding_hands(c, buddy), width);
@@ -244,5 +241,4 @@ bool unit_hold_up(CPU* c) {
     const bool inside_x = keep_inside(buddy, held, unit::x, unit::speed_x, next_x, {position::x(MAP_LEAST), position::x(MAP_MOST)});
     const bool inside_z = keep_inside(buddy, held, unit::z, unit::speed_z, next_z, {position::z(MAP_LEAST), position::z(MAP_MOST)});
     if (!inside_x || !inside_z) show_edge_glow(c, next_x, unit::y(buddy), next_z);
-    return true;
 }

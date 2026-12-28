@@ -92,9 +92,9 @@ private:
     void read_held(CPU* c, const FilePart& part) const {
         const u32 which = mem_read16(HELD_COUNT);
         draw_as(c, model_kind::HELD_IN_MOVES, which, add_model(c, part));
-        unit_type::held_in_moves.set(type, figure_of_held(c, which));
+        unit_type::second_figure.set(type, figure_of_held(c, which));
         if (const s32 alike = unit_type::alike(type); alike != unit_type::NOTHING)
-            unit_type::held_in_moves.set(models::unit_type_of((u32)alike), figure_of_held(c, which));
+            unit_type::second_figure.set(models::unit_type_of((u32)alike), figure_of_held(c, which));
         mem_write16(HELD_COUNT, (u16)(which + 1));
     }
 

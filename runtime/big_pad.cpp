@@ -183,9 +183,6 @@ bool big_pad_put_down(u32 unit, s32 so_far, u32 at) {
     return true;
 }
 
-// the same in the game's own code (ENG 800ABA10): s1 = the unit, s0 = the place, a1 = how far ahead
-bool big_pad_aim(CPU* c) { return big_pad_put_down(c->r[17], (s32)c->r[5], c->r[16]); }
-
 // a crate at the place at +8 or at itself (x, z at 0 and 4) comes to stand: its x, z as the game's code goes on with them
 void big_pad_settle(u32 at, u32& rx, u32& rz) {
     if (!big_pad()) return;

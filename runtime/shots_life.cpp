@@ -218,6 +218,13 @@ void end(CPU* c) {
     end_any(c, c->r[4], c->r[5]);
 }
 
+// What the others ask of anything they meet (thing::Routine), answered for a shot
+// GAME 80107930. out: what sort of record it is
+u32 tell_kind(CPU*) { return KIND_SHOT; }
+
+// GAME 80107938. out: what the computer takes it for, asked about a shot that a weapon may aim at (weapon_type::SHOTS)
+u32 tell_sort(CPU*) { return thing::SHOT; }
+
 // GAME 80107988: a shot is launched: it takes what its type says. Its place and its direction are given to it later.
 // in: the shot, its type, who fires it or 0. out: 1, always
 u32 launch(CPU* c) {

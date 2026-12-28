@@ -281,7 +281,6 @@ u32 base_list(u32 low) { const u32 s = mem_read32(SECTIONS) + low; return s + me
 
 int s_zones, s_own_zones, s_like;   // the added drop zones of this level, the level's own, the one the added ones work as
 int s_houses, s_own_objects, s_home_of[8];   // the added houses of this level, the level's own objects, a base's house
-u32 s_resume;
 s16 s_h0[65 * 65];   // map variant: the level's heights before the variant's (six_ground keeps the objects' height above
 bool s_h0_ok;        // the ground) and the map's own houses and flag poles that move: their object and where they were
 struct Moved { int i; s16 x, z; } s_moved[8];
@@ -677,7 +676,7 @@ void six_more_land(CPU* c) {
 // records follow. A map has a house and a flag pole for each of its own bases: an added base
 // gets copies of them at its own place, after the level's own objects.
 void six_objects(u32 names, u32 models) {
-    s_houses = 0; s_resume = 0;
+    s_houses = 0;
     s_own_objects = (int)mem_read16(OBJECT_COUNT);
     for (int& k : s_home_of) k = -1;
     const u32 recs = names + models * 32;
@@ -732,12 +731,10 @@ void six_objects(u32 names, u32 models) {
     s_houses = n;
     mem_write16(OBJECT_COUNT, (u16)(s_own_objects + n * 2));
 }
-// ENG 800A5CB8 and 800A5DF4, the loop over the records (s2; s3 = its index): the added ones, then on in the level's data
-u32 six_added_scenery(u32 number) {   // where the record of the level's piece of scenery `number` is, 0: in its file
+// Where the record of the level's piece of scenery `number` is, 0: in its file (ground_load.cpp)
+u32 six_added_scenery(u32 number) {
     return s_houses && (int)number >= s_own_objects ? RECORDS + (number - (u32)s_own_objects) * 20 : 0;
 }
-void six_record(CPU* c) { if (s_houses && (int)c->r[19] == s_own_objects) { s_resume = c->r[18]; c->r[18] = RECORDS; } }
-void six_records_end(CPU* c) { if (s_resume) { c->r[18] = s_resume; s_resume = 0; } }
 // Four Fords: an added house stands on ground made flat under it (5 x 5 vertices, 2048 wide), at the height most of
 // them have (a tie: the middle's)
 void house_flat(int x, int z) {
