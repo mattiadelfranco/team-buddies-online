@@ -123,8 +123,9 @@ u32 toy_of_pile(u32 pile_kind, bool blue) {
 
 // GAME 800E4C50: the box of the pile a computer's team is told to build.
 // Takes the order's number and three addresses, for the width, the height and the depth. Gives the box as it is stored.
-// Port change inside: none here; the pads of 3 x 3 squares answer first with orders of their own (big_pad_shape).
+// Port change inside: the pads of 3 x 3 squares have orders of their own (big_pad_shape).
 void crate_order_box(CPU* c) {
+    if (big_pad_shape(c)) return;
     const u32 order = c->r[4] & 0xFFFF;
     const u32 wide_at = c->r[5];
     const u32 high_at = c->r[6];
