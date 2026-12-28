@@ -176,6 +176,15 @@ void move(u32 buddy, Flat way, Flat direction) {
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::MOVED);
 }
 
+void show_edge_glow(CPU* c, u32 buddy) {
+    const u32 glow = call_game(c, ROUTINE_NEW_EDGE_GLOW);
+    constexpr u32 FIFTH_ARGUMENT = 16;                // on the stack, above the room of the first four
+    c->r[6] = (u32)(s32)unit::y(buddy);
+    c->r[7] = (u32)(s32)unit::z(buddy);
+    mem_write32(c->r[29] - STACK_FOR_CALL + FIFTH_ARGUMENT, EDGE_GLOW_SIZE);
+    call_game(c, ROUTINE_SHOW_EDGE_GLOW, glow, (u32)(s32)unit::x(buddy));
+}
+
 // One of the two ways across the battlefield: beyond an edge it is put back just inside and sent the other way
 void turn_back(u32 buddy, const Field<s16>& place, const Field<s16>& speed, s32 least, s32 most) {
     const s32 now = place(buddy), pace = magnitude(speed(buddy));
@@ -192,21 +201,12 @@ void stay_on_map(CPU* c, u32 buddy) {
     const s32 least_x = position::x(MAP_LEAST), least_z = position::z(MAP_LEAST), most_x = position::x(MAP_MOST), most_z = position::z(MAP_MOST);
     const s32 x = unit::x(buddy), z = unit::z(buddy);
     if (x > least_x && x < most_x && z > least_z && z < most_z) return;
-    show_edge_glow(c, x, unit::y(buddy), z);
+    show_edge_glow(c, buddy);
     turn_back(buddy, unit::x, unit::speed_x, least_x, most_x);
     turn_back(buddy, unit::z, unit::speed_z, least_z, most_z);
 }
 
 }  // namespace
-
-void show_edge_glow(CPU* c, s32 x, s32 y, s32 z) {
-    const u32 glow = call_game(c, ROUTINE_NEW_EDGE_GLOW);
-    constexpr u32 FIFTH_ARGUMENT = 16;                // on the stack, above the room of the first four
-    c->r[6] = (u32)y;
-    c->r[7] = (u32)z;
-    mem_write32(c->r[29] - STACK_FOR_CALL + FIFTH_ARGUMENT, EDGE_GLOW_SIZE);
-    call_game(c, ROUTINE_SHOW_EDGE_GLOW, glow, (u32)x);
-}
 
 // ENG 80056AB4 (unit): one step of a unit on foot
 bool unit_step(CPU* c) {

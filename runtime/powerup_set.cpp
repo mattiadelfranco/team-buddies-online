@@ -2,7 +2,7 @@
 // has several at once.
 //
 // The game gives a unit one place for a power-up that lasts (unit::powerup, the toy it came from, and
-// unit::powerup_ticks), and each power-up is a piece of its code (unit_powerup.cpp, by the toy's number). That stays as it is.
+// unit::powerup_ticks), and each power-up is a piece of its code (ENG 80060760, by the toy's number). That stays as it is.
 // Beside it the effects of these power-ups are kept in the port's memory (POWERUP_STATE, rec.h), and where the game asks a
 // unit's place for one of its own power-ups (recomp/powerup.inc) an effect of the same kind answers too: so a unit can
 // have a shield and be faster. The other effects are numbers: speed, damage taken, time between shots, life each second.
@@ -248,7 +248,7 @@ void begin_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
     effect::ticks_left.set(place, (u16)given.ticks);
     effect::ticks_to_second.set(place, TICKS_PER_SECOND);
 
-    // a computer's buddy that feels strong goes on the attack, as with the game's own two (begin_powerup, unit_powerup.cpp)
+    // a computer's buddy that feels strong goes on the attack, as with the game's own two (ENG 80060EF0)
     const bool strong = kind == toy::SHIELD || kind == toy::GUN_FRENZY;
     if (strong && unit::control(unit) == unit::BY_COMPUTER) {
         const u32 its_mind = unit + unit::MIND;
@@ -257,7 +257,7 @@ void begin_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
     }
 }
 
-// as the game's own (heal_base, unit_powerup.cpp): what stands at the team's base has the base's life
+// as the game's own (ENG 80060A34): what stands at the team's base has the base's life
 void heal_base(CPU* c, u32 unit, u32 points) {
     const u32 team = unit::team(unit);
     const u32 pad = in_ram(team) ? team::pad(team) : 0;
@@ -277,11 +277,11 @@ void give_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
     case BASE_LIFE:
         heal_base(c, unit, amount);
         break;
-    case FREEZE:     // twice, as the game's own (freeze, unit_powerup.cpp)
+    case FREEZE:     // twice, as the game's own (ENG 80060B14)
         call_game(c, CHILL, unit, (u32)POWERUP_CHILL, 0);
         call_game(c, CHILL, unit, (u32)POWERUP_CHILL, 0);
         break;
-    case TELEPORT:   // as the game's own (unit_powerup.cpp): the unit's next steps do the rest
+    case TELEPORT:   // as the game's own (ENG 80060AF0): the unit's next steps do the rest
         unit::leaving_steps.set(unit, 0);
         unit::effect_flags.set(unit, unit::effect_flags(unit) | unit::TELEPORTS);
         break;
@@ -376,9 +376,12 @@ int powerup_look(int toy) {
     return found == s_toys.end() ? toy : found->second.look;
 }
 
-// What is left to the caller is the sign with the toy's picture
-bool powerup_take_of_set(CPU* c, u32 unit, u32 toy) {
+// ENG 80060864: a unit (s1) takes a power-up, the toy whose number is in s3. True: it is one of these and has done its
+// work; what is left to the game is the sparkle with the toy's picture.
+bool powerup_take(CPU* c) {
     if (!g_powerups) return false;
+    const u32 unit = c->r[17];
+    const u32 toy = c->r[19];
     const auto found = s_toys.find((int)toy);
     if (found == s_toys.end()) return false;
 
@@ -391,9 +394,6 @@ bool powerup_take_of_set(CPU* c, u32 unit, u32 toy) {
     plog("powerups: unit %08X takes toy %u\n", unit, toy);
     return true;
 }
-
-// ENG 80060864, in the game's own routine (unit_powerup.cpp has the port's): the unit is in s1, the toy's number in s3
-bool powerup_take(CPU* c) { return powerup_take_of_set(c, c->r[17], c->r[19]); }
 
 // ENG 8005F8E0: a unit's step, where the game counts its own power-up down
 void powerup_tick(u32 unit) {

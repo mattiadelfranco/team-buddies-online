@@ -148,7 +148,7 @@ const NewVehicles& vehicles() {
 
 u32 s_making;           // the number of the vehicle whose type the game is making (GAME 800F6E58)
 u32 s_engine_species;   // the species of the vehicle it sounds as, when it is new and says which
-u32 s_own_species, s_own_number;   // of the type that has another's for a moment (vehicle_engine)
+VehicleKind s_own;      // of the type that has another's for a moment (vehicle_engine)
 
 bool is_new(u32 number) { return number >= VEHICLES_DISC && number < vehicle_count(); }
 
@@ -217,12 +217,11 @@ void vehicle_types_clear() {
     for (u32 number = VEHICLES_DISC; number < vehicle_count(); number++) mem_write32(type_place(number), 0);
 }
 
-// GAME 800F6E58 (a0 the number, a1 its row in VEHICLES.BIN, past the file's end for a new one) makes a type: a new
-// vehicle's row is a copy of the one it is like, with the set's numbers.
-void vehicle_row(CPU* c) {
-    s_making = c->r[4] & 0xFFFFu;
-    if (!is_new(s_making)) return;
-    const u32 row = c->r[5];
+// The type of vehicle `number` is about to be made from this row of VEHICLES.BIN, past the file's end for a new one: the
+// row to make it from. A new vehicle's is a copy of the one it is like, with the set's numbers.
+u32 vehicle_row_of(u32 number, u32 row) {
+    s_making = number;
+    if (!is_new(s_making)) return row;
     const NewVehicle& vehicle = vehicles()[s_making - VEHICLES_DISC];
     const auto row_of = [&](u32 number) { return row - (s_making - number) * ROW_BYTES; };
     const u32 row_of_like = row_of(vehicle.like);
@@ -234,23 +233,30 @@ void vehicle_row(CPU* c) {
         if (gun && mem_read32(at) == NO_GUN) continue;   // its model has no barrel for one
         mem_write32(at, change.value);
     }
-    c->r[5] = VEHICLE_ROW;
+    return VEHICLE_ROW;
 }
+void vehicle_row_made(CPU* c) { c->r[5] = vehicle_row_of(c->r[4] & 0xFFFFu, c->r[5]); }
 
 // GAME 800F737C (a0 a type) gives it its engine's sound, with how loud and how high it is still and at full speed, by its
 // species and its number: for a new vehicle with an engine of another's, by that one's. The end gives it its own again.
 static bool has_other_engine() { return is_new(s_making) && vehicles()[s_making - VEHICLES_DISC].engine_like >= 0; }
+
+VehicleKind vehicle_engine_of(const VehicleKind& own) {
+    if (!has_other_engine()) return own;
+    return {s_engine_species, (u32)vehicles()[s_making - VEHICLES_DISC].engine_like};
+}
+
 void vehicle_engine(u32 type) {
     if (!has_other_engine()) return;
-    s_own_species = vehicle_type::species(type);
-    s_own_number = vehicle_type::number(type);
-    vehicle_type::species.set(type, s_engine_species);
-    vehicle_type::number.set(type, (u32)vehicles()[s_making - VEHICLES_DISC].engine_like);
+    s_own = {vehicle_type::species(type), vehicle_type::number(type)};
+    const VehicleKind other = vehicle_engine_of(s_own);
+    vehicle_type::species.set(type, other.species);
+    vehicle_type::number.set(type, other.number);
 }
 void vehicle_engine_end(u32 type) {
     if (!has_other_engine()) return;
-    vehicle_type::species.set(type, s_own_species);
-    vehicle_type::number.set(type, s_own_number);
+    vehicle_type::species.set(type, s_own.species);
+    vehicle_type::number.set(type, s_own.number);
 }
 
 u32 vehicle_toy(u32 number) { return number != s_making && has_toy(s_making) ? s_making : number; }

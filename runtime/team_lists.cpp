@@ -25,7 +25,7 @@ const u32 ROUTINE_MAKE_TEAM = ra(0x80078BB8u);       // (the record of a team): 
 
 constexpr u32 NO_SQUARE = ~0u;
 constexpr s16 HALF_40_AT_START = -4096;
-constexpr s16 GHOSTS_FOR_EVER = -1, LAST_BOAST_AT_START = 32000;
+constexpr s16 GHOSTS_FOR_EVER = -1, HALF_44_AT_START = 32000;
 
 void give_pad(CPU* c, u32 a_team, u32 a_pad) {
     pad::team.set(a_pad, a_team);
@@ -89,7 +89,7 @@ bool team_make(CPU* c) {
     team::routines.set(a_team, TEAM_ROUTINES);
     for (const u32 list : {team::members.offset, team::ENEMY_LIST, team::ALLY_LIST}) call_game(c, ROUTINE_FORGET_ROWS, a_team + list);
     team::ghosts_left.set(a_team, GHOSTS_FOR_EVER);
-    team::last_boast.set(a_team, LAST_BOAST_AT_START);
+    team::half_44.set(a_team, HALF_44_AT_START);
     c->r[2] = a_team;
     return true;
 }

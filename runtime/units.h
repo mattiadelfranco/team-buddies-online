@@ -146,9 +146,6 @@ void grab(CPU* c, u32 buddy, u32 other);       // it catches the other, 0 none, 
 struct Cloud { u32 look, size, colour, last_colour; };   // from the first of these colours it goes to the last as it fades
 // -> what is drawn of it, 0 nothing. `speed`: -> where it drifts, 0 nowhere (unit_ground.cpp)
 u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud);
-// A sign with this icon (toy::icon) over a place, for whoever sees it. `movement`: one of the ways the game lets a sign
-// drift; `last_colour`: from white it fades to that (unit_ground.cpp)
-void show_sign(CPU* c, u32 place, u32 icon, u32 movement, u32 last_colour);
 void follow_in_view(CPU* c, u32 view, u32 one); // a view follows this unit from now on, 0 no one, with all its panels (team_views.cpp)
 void free_picture(CPU* c, u32 picture);         // what a unit is drawn from (figure) is no more (unit_end.cpp)
 void give_view_back(CPU* c, u32 followed);     // the view of its team follows this unit again, with all its panels (unit_hit.cpp)
@@ -156,5 +153,4 @@ void give_view_back(CPU* c, u32 followed);     // the view of its team follows t
 // ---------------------------------------------------------------- parts of a unit's turn
 bool bump_into_things(CPU* c, u32 buddy);      // what its body is in after its step; true: it burst (unit_bump.cpp)
 void hold_load_over_pad(CPU* c, u32 buddy);    // the same file
-void show_edge_glow(CPU* c, s32 x, s32 y, s32 z);   // the edge of the battlefield glows at this place (unit_step.cpp)
 void pick_up_things(CPU* c, u32 buddy);        // the thing that lies where it stands (unit_pick_up.cpp)

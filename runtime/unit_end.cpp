@@ -60,7 +60,7 @@ void forget_as_buddy(u32 buddy, u32 gone) {
     if (unit::carries(buddy) == gone) clear_vector(buddy + unit::CARRIED_AT);
     for (u32 hand = 0; hand < unit::lost_hands.count; hand++)
         if (unit::lost_hands(buddy, hand) == gone) unit::lost_hands.set(buddy, hand, 0);
-    if (unit::robbed_by(buddy) == gone) unit::robbed_by.set(buddy, 0);
+    if (unit::robs(buddy) == gone) unit::robs.set(buddy, 0);
     if (unit::last_attacker(buddy) == gone) {
         unit::last_attacker.set(buddy, 0);
         unit::attack_age.set(buddy, LONG_AGO);

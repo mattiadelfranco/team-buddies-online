@@ -22,8 +22,6 @@ struct PowerupToy {
     Powerup effects;
     int look = -1;       // the game's power-up toy whose picture it has
 };
-// A unit takes the toy with this number. False: it is one of the game's own, and has done nothing yet
-bool powerup_take_of_set(CPU* c, u32 unit, u32 toy);
 int powerup_look(int toy);   // that toy for one of these; any other is itself
 
 // the toys that show a question mark until they are taken, and the one with that picture

@@ -954,7 +954,7 @@ void unit_at_its_turn(RoutineCase& test) {
     }
     if (test.chance(15)) unit_that_lands(test, buddy);
     if (test.chance(20)) test.set32(unit::shield_sound.at(buddy), PORT_RAM + 0xFC000);   // nothing is kept there
-    if (test.chance(5)) test.set32(unit::robbed_by.at(buddy), test.pick(units_in_battle()));
+    if (test.chance(5)) test.set32(unit::robs.at(buddy), test.pick(units_in_battle()));
 }
 
 // A place that is given to a new unit still has what the one before left there
