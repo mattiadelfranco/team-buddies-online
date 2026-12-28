@@ -92,7 +92,7 @@ HdIcon icon_of_zones() {
 
 bool base_hit(u32 unit) { // the player's own base was hit less than 200 ticks ago (+320); never in the missions
     if (!unit || mem_read32(CFG + 20)) return false;
-    const u32 team = mem_read32(unit + 792), base = team ? mem_read32(team + 216) : 0;
+    const u32 its_team = unit::team(unit), base = its_team ? team::pad(its_team) : 0;
     return base && mem_read32(CLOCK) - mem_read32(base + 320) < 200;
 }
 
@@ -100,7 +100,7 @@ bool base_hit(u32 unit) { // the player's own base was hit less than 200 ticks a
 // the pad (team +216) has the building at +312 and at +308 whether it is lost; the building's health is +176 less +178, as
 // a unit's. -1: no base (the missions), or one nothing can hurt (+184: the bits that ENG 80091174 leaves alone)
 int base_left(u32 team) {
-    const u32 pad = team ? mem_read32(team + 216) : 0, b = pad ? mem_read32(pad + 312) : 0;
+    const u32 pad = team ? team::pad(team) : 0, b = pad ? mem_read32(pad + 312) : 0;
     if (!b) return -1;
     if (mem_read32(pad + 308)) return 0;
     if (mem_read32(b + 184) & 0x100B0) return -1;
@@ -126,9 +126,9 @@ void hud_view_enter(int src, u32 a0) {
     View* v = open();
     if (!v) return;
     if (src == HUD_SRC_STATS) { // a0: the counter; its unit's team
-        const u32 unit = mem_read32(a0), team = unit ? mem_read32(unit + 792) : 0;
-        v->base = base_left(team);
-        if (team) v->base_team = (int)mem_read32(team);
+        const u32 unit = mem_read32(a0), its_team = unit ? unit::team(unit) : 0;
+        v->base = base_left(its_team);
+        if (its_team) v->base_team = (int)team::colour(its_team);
         // hit just now: as an icon of the game's that warns
         if (v->base > 0 && base_hit(unit)) v->base_pulse = 0.82f + 0.18f * std::fabs(std::sin((float)(mem_read32(CLOCK) % 1000) * 0.0628318f));
     }

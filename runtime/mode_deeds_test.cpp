@@ -3,6 +3,7 @@
 #include "game_records.h"
 #include "region.h"
 #include "routine_test.h"
+#include "team_table.h"
 
 namespace {
 
@@ -10,7 +11,7 @@ const u32 SETUP = ra(0x8004B394u);
 const u32 CRATE_ZONES = ra(0x80119C28u), CRATE_ZONE_COUNT = ra(0x80119C24u);
 const u32 CRATE_LIST = ra(0x8011603Cu);
 const u32 UNIT_TYPES = ra(0x80119B00u), TYPE_COUNT = 62;
-const u32 TEAMS = ra(0x800BAC58u), GROUP_COUNT = ra(0x800C04B8u);
+const u32 GROUP_COUNT = ra(0x800C04B8u);
 const u32 PLACED_LIST = ra(0x8010E6DCu);             // of the units of the level's own (game_list), which are at NPC_UNITS
 constexpr u32 NPC_SIZE = 904;
 const u32 SENSORS = ra(0x8011A37Cu), SENSOR_COUNT = ra(0x801197BCu);
@@ -79,7 +80,7 @@ std::vector<u32> types_in_battle() {
 std::vector<u32> all_units() {
     std::vector<u32> found;
     for (u32 number = 0; number < mem_read16(GROUP_COUNT); number++) {
-        const u32 group = TEAMS + number * team::SIZE, members = team::members.at(group);
+        const u32 group = team_at(number), members = team::members.at(group);
         for (u32 place = game_list::first(members); place != game_list::END; place = game_list::next(members, place))
             found.push_back(team::units(group, place));
     }
@@ -122,7 +123,7 @@ void rule_that_sends_units(RoutineCase& test) {
         test.set16(rule::unit_counts.at(some_rule, i), test.random(3));
         set_sent(test, rule::units_sent(some_rule, i), test.pick(types));
     }
-    if (test.chance(30)) test.set32(team::alive.at(TEAMS + test.random(2) * team::SIZE), 4);   // no room for more in that one
+    if (test.chance(30)) test.set32(team::alive.at(team_at(test.random(2))), 4);   // no room for more in that one
     const u32 map = test.pick({6u, MAP_ONE_ROUND, MAP_OUT_OF_A_VEHICLE});
     test.set16(setup::map.at(SETUP), map);
     if (map == MAP_OUT_OF_A_VEHICLE) any_bringer(test);

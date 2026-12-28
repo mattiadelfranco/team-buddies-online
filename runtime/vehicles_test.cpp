@@ -530,7 +530,7 @@ void any_units_to_see(RoutineCase& test) {
 void turret_and_team(RoutineCase& test) {
     if (!any_turret(test)) return;
     any_units_to_see(test);
-    test.argument(1, test.chance(75) ? ai_test::TEAMS + test.random(4) * team::SIZE : 0);
+    test.argument(1, test.chance(75) ? team_at(test.random(4)) : 0);
 }
 void turret_that_steers(RoutineCase& test) {
     const u32 one = any_turret(test), driver = any_unit(test);

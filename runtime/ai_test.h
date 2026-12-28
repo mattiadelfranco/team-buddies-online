@@ -3,12 +3,12 @@
 #pragma once
 #include "ai.h"
 #include "routine_test.h"
+#include "team_table.h"
 
 namespace ai_test {
 
 inline constexpr u32 UNITS_OF_GAME = ra(0x80110058u), UNITS_BY_GAME = 16;
 inline constexpr u32 VEHICLES_IN_USE = ra(0x8011736Cu), VEHICLES = ra(0x80117EF4u);   // a list; -> the vehicles
-inline constexpr u32 TEAMS = ra(0x800BAC58u), TEAMS_BY_GAME = 4;
 
 // What s3 holds while a mind carries out an order: an address, any one (TooNear, ai.h)
 inline constexpr u32 NOT_IN_A_VOTE = 0x80000000u;
@@ -62,7 +62,7 @@ inline std::vector<u32> crates_in_battle() {
 inline std::vector<u32> pads_in_battle() {
     std::vector<u32> pads;
     for (u32 i = 0; i < TEAMS_BY_GAME; i++)
-        if (team::pad(TEAMS + i * team::SIZE)) pads.push_back(team::pad(TEAMS + i * team::SIZE));
+        if (team::pad(team_at(i))) pads.push_back(team::pad(team_at(i)));
     return pads;
 }
 
@@ -132,7 +132,7 @@ inline u32 any_special_crate(RoutineCase& test) {
 inline u32 any_treasure(RoutineCase& test, u32 of_team, const std::vector<u32>& units) {
     const u32 GROUP_COUNT = ra(0x800C04B8u), GROUPS_BY_GAME = 8, FIRST_PLACE = 0;
     if (team::number(of_team) >= TEAMS_BY_GAME) return 0;
-    const u32 group = TEAMS + team::SIZE * (TEAMS_BY_GAME + team::number(of_team)), treasured = test.pick(units);
+    const u32 group = team_at(TEAMS_BY_GAME + team::number(of_team)), treasured = test.pick(units);
     const u32 its_members = team::members.at(group);
     if (!game_list::next_row(its_members)) return 0;
     test.set32(GROUP_COUNT, GROUPS_BY_GAME);
