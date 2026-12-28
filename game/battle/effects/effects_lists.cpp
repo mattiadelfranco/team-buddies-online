@@ -163,7 +163,7 @@ void step_all(CPU* c) {
 
 // ENG 80085C3C: the battle is paused: the steam falls silent
 void stop_steam_sounds(CPU* c) {
-    for_each_place(SOURCE_LIST, [&](u32 place) { stop_hissing(c, source_at(place)); });
+    for_each_place(SOURCE_LIST, [&](u32 place) { stop_hissing(source_at(place)); });
 }
 
 // ENG 80085CD0: the battle goes on: the steam is heard again

@@ -6,6 +6,7 @@
 // species begins with make() below and adds what only it has.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/physics/bodies.h"
 #include "vehicles.h"
 
@@ -98,10 +99,10 @@ void stand_at(u32 the_vehicle, u32 place) {
 }
 
 // The engine starts without a sound; how loud it is comes with how fast it goes
-void start_engine(CPU* c, u32 the_vehicle) {
-    constexpr u32 QUIET = 10;
+void start_engine(u32 the_vehicle) {
+    constexpr s32 QUIET = 10;
     const s32 number = vehicle_type::engine_sound(vehicle::type(the_vehicle));
-    const u32 sound = number < 0 ? 0 : call_game(c, ROUTINE_START_SOUND, (u32)number, the_vehicle + vehicle::POSITION, QUIET);
+    const u32 sound = number < 0 ? 0 : sounds::play_of_vehicle((u32)number, the_vehicle + vehicle::POSITION, QUIET);
     vehicle::engine_sound.set(the_vehicle, sound);
     if (!sound) return;
     vehicle::engine_pitch.set(the_vehicle, (u16)played_sound::pitch(sound));
@@ -258,7 +259,7 @@ u32 make(CPU* c) {
     begin_empty(the_vehicle);
     stand_at(the_vehicle, place);
     call_game(c, ROUTINE_PLACE_SEATS, the_vehicle);
-    start_engine(c, the_vehicle);
+    start_engine(the_vehicle);
 
     vehicle::weapon.set(the_vehicle, 0);
     vehicle::second_weapon.set(the_vehicle, 0);
@@ -296,8 +297,8 @@ void end(CPU* c) {
         end_weapon(c, mem_read32(BOSS_WEAPON_AT));
         mem_write32(BOSS_WEAPON_AT, 0);
     }
-    if (const u32 sound = vehicle::engine_sound(the_vehicle)) call_game(c, ROUTINE_STOP_SOUND, sound);
-    if (const u32 sound = vehicle::turning_sound(the_vehicle)) call_game(c, ROUTINE_STOP_SOUND, sound);
+    if (const u32 sound = vehicle::engine_sound(the_vehicle)) sounds::stop(sound);
+    if (const u32 sound = vehicle::turning_sound(the_vehicle)) sounds::stop(sound);
     call_game(c, ROUTINE_NOT_TOUCHED, the_vehicle);
     call_game(c, ROUTINE_THING_LEAVES, the_vehicle);
     call_game(c, ROUTINE_END_THING, the_vehicle, 0);
