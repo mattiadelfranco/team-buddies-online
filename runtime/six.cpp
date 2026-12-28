@@ -373,7 +373,11 @@ void battle_pick(int map, int most, bool more) {
     if (more && !g_battle_more) plog("six: the next battle has the extended limits\n");
     g_battle_more = more;
 }
-void battle_menu(int map) { if (map != s_team_max_map) s_team_max = g_battle_more = 0; }
+void battle_menu(int map) {
+    if (map == s_team_max_map) return;
+    s_team_max = 0;
+    g_battle_more = 0;
+}
 // GAME 800E4230: the battle's lists of units are about to be made (1), or unmade (0) where they were made
 void team_max_battle(u32 begins) {
     if (!begins) return;
