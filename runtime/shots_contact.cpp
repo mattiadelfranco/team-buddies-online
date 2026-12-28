@@ -276,7 +276,7 @@ void first_place(CPU* c) {
     const u32 striker = shot::owner(blow);
     const u32 part = striking_part(blow);
     s32 widest = 0;
-    for (u32 i = 0; i < 3; i++) widest = std::max(widest, abs((s16)(mesh_part::most(part, i) - mesh_part::least(part, i))));
+    for (u32 i = 0; i < 3; i++) widest = std::max(widest, abs((s16)(mesh_part::low_corner(part, i) - mesh_part::high_corner(part, i))));
     const u32 reach = (u32)widest / 2;
     shot::shape.set(blow, shot::SPHERE);
     shot::reach.set(blow, (u16)reach);
