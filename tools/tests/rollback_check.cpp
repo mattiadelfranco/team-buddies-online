@@ -80,7 +80,6 @@ static Result battle(const std::vector<Line>& lines, int ticks, int lead, int ch
     std::vector<std::map<uint32_t, RollbackPad>> here(players);         // the inputs it has, by player and step
     std::multimap<int, std::pair<int, std::map<uint32_t, RollbackPad>>> to_server;
     std::vector<RollbackPad> held(players);                             // what each player's hands do
-    StepPads last;
     const auto travels = [&](const Line& line) { return line.delay + (line.jitter ? (int)(random() % (line.jitter + 1)) : 0); };
     const auto lost = [&](const Line& line) { return (int)(random() % 100) < line.loss_percent; };
 
