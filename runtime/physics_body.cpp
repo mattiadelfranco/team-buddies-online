@@ -3,9 +3,8 @@
 // turned along with its thing, and asked about its size and what it holds.
 // Each routine here stands for one of the game's (recomp/physics.inc) and leaves the same memory, the game's mistakes
 // included: online play and the recorded results depend on every number.
-#include "game_records.h"
+#include "physics.h"
 #include "region.h"
-#include "shots.h"   // the vectors, and calling a routine of the game
 #include <algorithm>
 #include <cstdlib>
 
@@ -13,7 +12,6 @@ namespace physics {
 namespace {
 
 using shots::StackRoom;
-using shots::Vector;
 using shots::call_game;
 using shots::vector_at;
 
@@ -32,7 +30,6 @@ const u32 LEVEL_BODIES_USED = ra(0x800BFEC4u);                   // the bodies t
 const u32 LEVEL_BODIES = ra(0x800BFEC8u);                        // how many are taken, and -> the first
 
 // ---------------------------------------------------------------- small helpers
-s32 product(s32 a, s32 b) { return (s32)((u32)a * (u32)b); }     // the console keeps the low 32 bits
 bool less_than_apart(s32 place, s32 middle, s32 distance) { return abs(place - middle) < distance; }
 
 // Copies a position with the two bytes after it, as the game does
@@ -53,11 +50,11 @@ Vector less_whole_turns(const Vector& angles) {
 // ---------------------------------------------------------------- does it hold a place
 // ENG 800809B0: a box that is tilted holds nothing
 u32 box_holds(u32 box, u32 place) {
-    if (body::angles(box, 0) || body::angles(box, 2)) return 0;
+    if (is_tilted(box)) return 0;
     const s32 half_width = body::box_width(box) / 2;
     const s32 half_height = body::box_height(box) / 2;
     const s32 half_depth = body::box_depth(box) / 2;
-    const Vector middle = vector_at(box + body::POSITION);
+    const Vector middle = middle_of(box);
     const Vector there = vector_at(place);
     const s32 angle = body::angles(box, 1);
     if (!angle) {
@@ -65,7 +62,7 @@ u32 box_holds(u32 box, u32 place) {
                (less_than_apart(there.y, middle.y, half_height) ? WITHIN_Y : 0) |
                (less_than_apart(there.z, middle.z, half_depth) ? WITHIN_Z : 0);
     }
-    const Vector way = {(s16)(there.x - middle.x), (s16)(there.y - middle.y), (s16)(there.z - middle.z)};
+    const Vector way = way_between_on_a_small_map(middle, there);
     const Vector as_the_box_sees_it = shots::turned_around(way, -angle);
     return (abs(as_the_box_sees_it.x) < half_width ? WITHIN_X : 0) |
            (abs(as_the_box_sees_it.y) < half_height ? WITHIN_Y : 0) |
@@ -74,7 +71,7 @@ u32 box_holds(u32 box, u32 place) {
 
 // ENG 80080BC0: a mistake of the game's, kept: of the squared radius it reads only the lower half
 u32 ball_holds(u32 ball, u32 place) {
-    const Vector middle = vector_at(ball + body::POSITION);
+    const Vector middle = middle_of(ball);
     const Vector there = vector_at(place);
     const s32 radius_squared = (u16)body::radius_squared(ball);
     const auto is_within = [&](s32 away) { return product(away, away) < radius_squared; };
@@ -84,7 +81,7 @@ u32 ball_holds(u32 ball, u32 place) {
 
 // ENG 80080C48: along the ground a pillar holds a place within its circle, or not at all
 u32 pillar_holds(u32 pillar, u32 place) {
-    const Vector middle = vector_at(pillar + body::POSITION);
+    const Vector middle = middle_of(pillar);
     const Vector there = vector_at(place);
     const s32 away_x = (s16)(there.x - middle.x);
     const s32 away_z = (s16)(there.z - middle.z);
@@ -176,9 +173,8 @@ void find_front(u32 the_body) {
     const u32 shape = body::shape(the_body);
     if (shape != body::PILLAR && shape != body::BOX) return;
     const s32 ahead = shape == body::PILLAR ? body::radius(the_body) : body::box_depth(the_body) / 2;
-    const u32 matrix = thing::turned.at(body::thing(the_body), 0);
-    const Vector way = turned_and_moved(matrix, {0, 0, (s16)ahead}, {0, 0, 0});
-    const Vector middle = vector_at(the_body + body::POSITION);
+    const Vector way = turned_like_its_thing(the_body, {0, 0, (s16)ahead});
+    const Vector middle = middle_of(the_body);
     shots::write_vector(the_body + body::FRONT, {middle.x + way.x, middle.y + way.y, middle.z + way.z});
 }
 
@@ -196,6 +192,27 @@ void follow(CPU* c, u32 one, u32 angles, u32 matrix) {
 }
 
 }  // namespace
+
+s32 radius_of(u32 the_body) {
+    const s32 no_shape = 1;
+    switch (body::shape(the_body)) {
+    case body::BALL:
+    case body::PILLAR: return body::radius(the_body);
+    case body::BOX:    return std::max(body::box_width(the_body), body::box_depth(the_body)) / 2;
+    default:           return no_shape;
+    }
+}
+
+Line line_between(CPU* c, const Vector& from, const Vector& to) {
+    const Vector way = way_between_on_a_small_map(from, to);
+    const Vector direction = shots::direction_of(c, way);
+    return {from, to, direction, (u16)shots::along(way, direction)};
+}
+
+Line line_of(u32 the_body) {
+    return {vector_at(the_body + body::LINE_FROM), vector_at(the_body + body::LINE_TO), vector_at(the_body + body::LINE_DIRECTION),
+            body::length(the_body)};
+}
 
 // ENG 8007CBAC (body): it begins as a ball of no size, no one's. -> the body
 u32 body_begin(CPU* c) {
@@ -297,31 +314,19 @@ void body_set_line(CPU* c) {
     const u32 to = c->r[6];
     copy_position(line + body::LINE_FROM, from);
     copy_position(line + body::LINE_TO, to);
-    const Vector first = vector_at(line + body::LINE_FROM);
-    const Vector last = vector_at(line + body::LINE_TO);
-    shots::write_vector(line + body::POSITION, {(first.x + last.x) >> 1, (first.y + last.y) >> 1, (first.z + last.z) >> 1});
-
-    const Vector way = {(s16)(last.x - first.x), (s16)(last.y - first.y), (s16)(last.z - first.z)};
-    const u32 direction_at = line + body::LINE_DIRECTION;
-    shots::write_vector(direction_at, {0, 0, 0});
-    shots::write_direction(c, way, direction_at);
-    body::length.set(line, (s16)shots::along(way, vector_at(direction_at)));
+    const Line made = line_between(c, vector_at(from), vector_at(to));
+    const auto middle = [](s32 first, s32 last) { return (first + last) >> 1; };
+    shots::write_vector(line + body::POSITION, {middle(made.from.x, made.to.x), middle(made.from.y, made.to.y),
+                                                middle(made.from.z, made.to.z)});
+    shots::write_vector(line + body::LINE_DIRECTION, made.direction);
+    body::length.set(line, (u16)made.length);
 }
 
 // ENG 80081318 (body, -> three angles): turns it that way
 void body_turn(CPU* c) { turn_part(c, c->r[4], c->r[5]); }
 
 // ENG 80081428 (body): -> how far it reaches from its middle along the ground, 1 without a shape
-u32 body_radius(CPU* c) {
-    const u32 the_body = c->r[4];
-    const u32 no_shape = 1;
-    switch (body::shape(the_body)) {
-    case body::BALL:
-    case body::PILLAR: return body::radius(the_body);
-    case body::BOX:    return (u32)std::max(body::box_width(the_body), body::box_depth(the_body)) / 2;
-    default:           return no_shape;
-    }
-}
+u32 body_radius(CPU* c) { return (u32)radius_of(c->r[4]); }
 
 // ENG 80081508 (): -> a body from those kept for the level's things
 u32 body_of_level(CPU*) {
