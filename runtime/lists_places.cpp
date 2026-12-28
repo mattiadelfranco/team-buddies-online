@@ -46,6 +46,12 @@ void lay_out_list(u32 list, u32 places) {
     game_list::first.set(list, game_list::END);
 }
 
+void forget_rows_of(u32 list) {
+    game_list::next_row.set(list, 0);
+    game_list::previous_row.set(list, 0);
+    game_list::free_row.set(list, 0);
+}
+
 u32 take(u32 list) {
     const u32 used = game_list::used(list);
     const u32 place = mem_read16(entry(game_list::free_row, list, used));
@@ -69,13 +75,8 @@ void give_back(u32 list, u32 place) {
     else game_list::first.set(list, next);
 }
 
-// ENG 80074834 (a list): it has no rows yet
-void forget_rows(CPU* c) {
-    const u32 list = c->r[4];
-    game_list::next_row.set(list, 0);
-    game_list::previous_row.set(list, 0);
-    game_list::free_row.set(list, 0);
-}
+// ENG 80074834 (a list): forget_rows_of
+void forget_rows(CPU* c) { forget_rows_of(c->r[4]); }
 
 // ENG 80074870 (how many places): takes the store with room for the rows of so many
 void store_begin(CPU* c) {

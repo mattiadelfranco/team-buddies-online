@@ -20,10 +20,6 @@ const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);  // (its name, 1: it may be la
 const u32 ROUTINE_PALETTE = ra(0x800413A4u);       // (a picture) -> its colours
 const u32 ROUTINE_SQUARE_ROOT = ra(0x80023180u);   // (a number)
 
-void copy_words(u32 to, u32 from, u32 bytes) {
-    for (u32 i = 0; i < bytes; i += 4) mem_write32(to + i, mem_read32(from + i));
-}
-
 u32 length(u32 marked) { return marked & ~1u; }
 
 // ---------------------------------------------------------------- how far it goes
@@ -85,10 +81,7 @@ void set_picture(CPU* c, u32 part) {
     mem_write8(name + mesh_part_file::PICTURE_BYTES, 0);
     const u32 picture = shots::call_game(c, ROUTINE_FIND_PICTURE, name);
     const u32 palette = picture ? shots::call_game(c, ROUTINE_PALETTE, picture) : 0;
-    const PicturePlace place = palette ? place_of(picture, palette) : PicturePlace{};
-    mesh_part::picture_palette.set(part, place.palette);
-    mesh_part::picture_page.set(part, place.page);
-    mesh_part::picture_begins.set(part, (u16)((place.x & 0xFF) | place.y << 8));
+    put_picture(part, palette ? picture : 0, palette);
 }
 
 void set_place_at_rest(CPU* c, u32 part, u32 data) {
@@ -169,6 +162,13 @@ Kept kept_of(u32 count) {
 }
 
 } // namespace
+
+void put_picture(u32 part, u32 picture, u32 palette) {
+    const PicturePlace place = place_of(picture, palette);
+    mesh_part::picture_palette.set(part, place.palette);
+    mesh_part::picture_page.set(part, place.page);
+    mesh_part::picture_begins.set(part, (u16)((place.x & 0xFF) | place.y << 8));
+}
 
 // ENG 8009EA9C (a file) -> its model in the battle's memory, 0 when the file has no mesh
 u32 read_model(CPU* c) {

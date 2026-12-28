@@ -412,183 +412,161 @@ void walk_past(CPU* c, u32 of_mind, u32 what) { watch(c, of_mind, mind::other_cr
 } // namespace ai
 
 // ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
-// Each takes the mind from a0 and the rest from a1 to a3, as the game's routine does, and leaves its answer in v0.
+// Each takes the mind from a0 and the rest from a1 to a3, as the game's routine does, and gives back what that leaves in v0.
 using namespace ai;
 
-namespace {
-bool answer(CPU* c, u32 with) {
-    c->r[2] = with;
-    return true;
-}
-}
-
-bool ai_mind_construct(CPU* c) {
+u32 ai_mind_construct(CPU* c) {
     const u32 of_mind = c->r[4];
     construct(c, of_mind);
-    return answer(c, of_mind);
+    return of_mind;
 }
 
 // GAME 800CCA4C: the same, for a unit that starts without a finished order
-bool ai_mind_construct_fresh(CPU* c) {
+u32 ai_mind_construct_fresh(CPU* c) {
     const u32 of_mind = c->r[4];
     construct(c, of_mind);
     mind::last_order.set(of_mind, 0);
-    return answer(c, of_mind);
+    return of_mind;
 }
 
-bool ai_mind_destroy(CPU* c) {
+void ai_mind_destroy(CPU* c) {
     const u32 of_mind = c->r[4];
     const u32 how = c->r[5];
     destroy(c, of_mind, how);
-    return true;
 }
 
-bool ai_mind_start(CPU* c) {
+void ai_mind_start(CPU* c) {
     const u32 of_mind = c->r[4];
     const u32 buddy = c->r[5];
     start(c, of_mind, buddy);
-    return true;
 }
 
-bool ai_mind_attach(CPU* c) {
+void ai_mind_attach(CPU* c) {
     const u32 of_mind = c->r[4];
     const u32 buddy = c->r[5];
     const u32 first = c->r[6];
     attach(c, of_mind, buddy, first);
-    return true;
 }
 
-bool ai_mind_forget_all(CPU* c) {
+void ai_mind_forget_all(CPU* c) {
     const u32 of_mind = c->r[4];
     forget_all(c, of_mind);
-    return true;
 }
 
-bool ai_mind_think(CPU* c) {
+void ai_mind_think(CPU* c) {
     const u32 of_mind = c->r[4];
     think(c, of_mind);
-    return true;
 }
 
-bool ai_mind_choose(CPU* c) {
+u32 ai_mind_choose(CPU* c) {
     const u32 of_mind = c->r[4];
-    return answer(c, (u32)choose(c, of_mind));
+    return (u32)choose(c, of_mind);
 }
 
-bool ai_mind_enter_state(CPU* c) {
+void ai_mind_enter_state(CPU* c) {
     const u32 of_mind = c->r[4];
     const u32 state = c->r[5];
     const s32 vote = (s32)c->r[6];
     enter_state(of_mind, state, vote);
-    return true;
 }
 
-bool ai_mind_give_order(CPU* c) {
+void ai_mind_give_order(CPU* c) {
     const u32 of_mind = c->r[4];
     const u32 order = c->r[5] & 0xFFFF;
     const s32 vote = (s32)c->r[6];
     give_order(c, of_mind, order, vote);
-    return true;
 }
 
-bool ai_mind_give_order_about(CPU* c) {
+void ai_mind_give_order_about(CPU* c) {
     const u32 of_mind = c->r[4];
     const u32 order = c->r[5] & 0xFFFF;
     const u32 about = c->r[6];
     const s32 vote = (s32)c->r[7];
     give_order_about(c, of_mind, order, about, vote);
-    return true;
 }
 
-bool ai_mind_drop_order(CPU* c) {
+void ai_mind_drop_order(CPU* c) {
     const u32 of_mind = c->r[4];
     const bool and_pad = c->r[5] != 0;
     drop_order(c, of_mind, and_pad);
-    return true;
 }
 
-bool ai_mind_forget_thing(CPU* c) {
+void ai_mind_forget_thing(CPU* c) {
     const u32 of_mind = c->r[4];
     const u32 gone = c->r[5];
     forget_thing(of_mind, gone);
-    return true;
 }
 
 // `link`: which of the mind's links, by where it is in the record
-bool ai_mind_watch(CPU* c, u32 link) {
+void ai_mind_watch(CPU* c, u32 link) {
     const u32 of_mind = c->r[4];
     const u32 what = c->r[5];
     watch(c, of_mind, Field<u32>{link}, what);
-    return true;
 }
 
-bool ai_mind_set_point(CPU* c) {
+void ai_mind_set_point(CPU* c) {
     const u32 of_mind = c->r[4];
     const u32 at = c->r[5];
     set_point(of_mind, at);
-    return true;
 }
 
-bool ai_mind_feel_pain(CPU* c) {
+void ai_mind_feel_pain(CPU* c) {
     const u32 of_mind = c->r[4];
     const u32 how_much = c->r[5];
     feel_pain(of_mind, how_much);
-    return true;
 }
 
-bool ai_mind_pain_now(CPU* c) {
+u32 ai_mind_pain_now(CPU* c) {
     const u32 of_mind = c->r[4];
-    return answer(c, pain_now(of_mind));
+    return pain_now(of_mind);
 }
 
-bool ai_mind_release_pad(CPU* c) {
+void ai_mind_release_pad(CPU* c) {
     const u32 of_mind = c->r[4];
     release_pad(of_mind);
-    return true;
 }
 
-bool ai_mind_reach(CPU* c) {
+u32 ai_mind_reach(CPU* c) {
     const u32 of_mind = c->r[4];
-    return answer(c, attack_reach(of_mind));
+    return attack_reach(of_mind);
 }
 
-bool ai_mind_blast_radius(CPU* c) {
+u32 ai_mind_blast_radius(CPU* c) {
     const u32 of_mind = c->r[4];
-    return answer(c, blast_radius(of_mind));
+    return blast_radius(of_mind);
 }
 
-bool ai_mind_weapon_word_184(CPU* c) {
+u32 ai_mind_weapon_word_184(CPU* c) {
     const u32 of_mind = c->r[4];
-    return answer(c, weapon_word_184(of_mind));
+    return weapon_word_184(of_mind);
 }
 
-bool ai_mind_path_clear(CPU* c) {
+void ai_mind_path_clear(CPU* c) {
     const u32 of_mind = c->r[4];
     path_clear(of_mind);
-    return true;
 }
 
-bool ai_mind_path_next(CPU* c) {
+u32 ai_mind_path_next(CPU* c) {
     const u32 of_mind = c->r[4];
-    return answer(c, path_next(of_mind));
+    return path_next(of_mind);
 }
 
 // The game's routines that give back a place take where to write it first
-bool ai_mind_path_take(CPU* c) {
+u32 ai_mind_path_take(CPU* c) {
     const u32 to = c->r[4];
     const u32 of_mind = c->r[5];
     path_take(of_mind, to);
-    return answer(c, to);
+    return to;
 }
 
-bool ai_mind_path_add(CPU* c) {
+u32 ai_mind_path_add(CPU* c) {
     const u32 of_mind = c->r[4];
     const u32 at = c->r[5];
-    return answer(c, path_add(of_mind, at));
+    return path_add(of_mind, at);
 }
 
-bool ai_mind_path_goes_through(CPU* c) {
+u32 ai_mind_path_goes_through(CPU* c) {
     const u32 of_mind = c->r[4];
     const u32 at = c->r[5];
-    return answer(c, path_goes_through(of_mind, at));
+    return path_goes_through(of_mind, at);
 }

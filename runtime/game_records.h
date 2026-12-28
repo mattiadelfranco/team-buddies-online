@@ -55,7 +55,8 @@ inline constexpr u32 NOT_LINKED = ~0u;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its type
 // some of their numbers in it: KIND answers with a ThingKind, SORT with the Sort the computer goes by
 enum Routine : u32 { KIND = 3, SORT = 4, POINTED_OUT = 8, HIDDEN_FROM = 12 };   // POINTED_OUT: an order is about it, it blinks
-enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, GHOST = 7, ANIMAL = 8, STRUCTURE = 6, BUILT = 10, PAD = 11 };   // STRUCTURE: some of the scenery
+// STRUCTURE is some of the scenery
+enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, ITEM = 5, STRUCTURE = 6, GHOST = 7, ANIMAL = 8, BUILT = 10, PAD = 11 };
 inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
 inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
@@ -517,6 +518,8 @@ inline constexpr Field<u16> shaking{118};         // and how much
 namespace figure {
 inline constexpr Field<u32> model{0};             // -> the model it draws, 0 none
 inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
+inline constexpr Field<u16> place{8};             // which of the battle's figures it is
+inline constexpr u32 SIZE = 12;
 }
 // the kinds of things that are drawn as a model, each of which says which one of its kind it is
 namespace model_kind {
@@ -525,6 +528,8 @@ inline constexpr u32 UNIT = 0, WORN = 1, HELD_IN_MOVES = 2, VEHICLE = 3, WEAPON 
 // a model: the shape of what is drawn, before it is turned and put in its place
 namespace model {
 inline constexpr u32 NAME = 0;                    // where its name begins, letters up to a 0. What a thing of the scenery is goes by it
+inline constexpr u32 NAME_BYTES = 32;
+inline constexpr u32 HEAD = 36;                   // bytes, and after them a word for each mesh
 inline constexpr Field<u16> mesh_count{32};       // scenery has more than one: whole and wrecked
 inline constexpr Field<u32> mesh{36};             // -> its mesh, the first one,
 inline u32 mesh_at(u32 a_model, u32 number) { return mem_read32(mesh.at(a_model) + number * 4); }   // -> any of them
@@ -545,7 +550,7 @@ inline constexpr u32 SIZE = 116;
 inline constexpr Fields<s16> angles{0, 4};        // how it is turned at rest,
 inline constexpr u32 AT_REST = 16;                // and the same with its middle, as a bone
 inline constexpr Fields<s16> middle{8, 4};        // in the bone's own axes
-inline constexpr Field<u16> half_50{50};          // 0 for a part that never stands for a shape of the body
+inline constexpr Field<u16> half_50{50};          // 0 for a part that never stands for a shape of the body, nor changes its colours
 inline constexpr Fields<s16> low_corner{52, 3};   // as of the whole mesh, turned as it is at rest
 inline constexpr Fields<s16> high_corner{60, 3};
 inline constexpr Field<u16> picture_begins{68};   // where in its page its picture begins, x and y a byte each. Drawing moves it on
@@ -578,6 +583,12 @@ namespace bone {
 inline constexpr u32 SIZE = 32;
 inline constexpr Fields<s16> turn{0, 9};          // 3 x 3, 4096 = 1
 inline constexpr Fields<s32> place{20, 3};        // in the unit's own axes
+}
+// room for the bones of one animated figure
+namespace bone_row {
+inline constexpr u32 BONES = 10;
+inline constexpr Field<u16> place{320};           // which of the battle's rows it is
+inline constexpr u32 SIZE = 324;
 }
 // what a part of a unit is doing (unit::busy): one of these bits, or none
 namespace activity {
@@ -614,6 +625,8 @@ inline constexpr u32 SIZE = 140, CATEGORIES = 12;
 inline constexpr Field<u16> poses{0};             // the pose file of its moves, by its place among those in memory
 inline constexpr Field<u16> flags{2};             // the sort of body they are for, and
 inline constexpr u32 MOVES_OF_THE_FIRST = 8;      // it has no moves of its own but those of type 1
+inline constexpr u32 ANIMAL_BODY = 1, OTHER_BODY = 2, BUDDY_BODY = 4;   // the sorts
+inline u32 body_sort(u32 moves) { return flags(moves) & ~MOVES_OF_THE_FIRST; }
 inline constexpr u32 GAIT_SORTS = 2;
 inline constexpr Fields<u32> gaits{4, GAIT_SORTS};   // -> the first gait of each of two sorts, 0 none,
 inline constexpr Fields<u32> last_gait{12, GAIT_SORTS};   // and the last one

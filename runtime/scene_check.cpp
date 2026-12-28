@@ -8,9 +8,12 @@
 #include "rec.h"
 #include "region.h"
 #include "scene.h"
+#include "scene_pose.h"
 #include "teams.h"
+#include "view_frame.h"
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <map>
 #include <string>
@@ -85,6 +88,7 @@ std::vector<std::string> s_first_ones;
 std::map<std::string, u32> s_examples;       // how many of those of each kind and outcome
 u64 s_scenes;
 double s_all_time, s_longest_time;           // in thousandths of a second
+double s_furthest_part;                      // of all parts of units, how far ours was from the game's, in its units
 
 void count(const std::string& what, Outcome outcome, const std::string& example) {
     constexpr u32 MOST_EXAMPLES = 12;
@@ -155,6 +159,62 @@ Places of_thing(u32 one) {
     places.text = text;
     places.add(thing::x(one), thing::y(one), thing::z(one));
     return places;
+}
+
+// ---------------------------------------------------------------- where the parts of a unit are
+constexpr u32 AXES = 3, MOVE = 3;
+
+// What the game's geometry unit turns and moves the corners of a mesh by now: from their own axes to the camera's
+scene::Place place_in_geometry_unit() {
+    constexpr double ONE = 4096;
+    scene::Place place;
+    for (u32 k = 0; k < AXES * AXES; k++) {
+        const u32 word = gte_read_ctrl(k / 2);
+        place.m[k / AXES][k % AXES] = (s16)(k & 1 ? word >> 16 : word) / ONE;
+    }
+    for (u32 row = 0; row < AXES; row++) place.m[row][MOVE] = gte_fine_tr((int)row);
+    return place;
+}
+
+// How far apart two places put the corner of a part that they put furthest from each other
+double furthest_apart(const scene::Place& one, const scene::Place& other, u32 its_part) {
+    constexpr u32 CORNERS = 8;
+    double most = 0;
+    for (u32 corner = 0; corner < CORNERS; corner++) {
+        double squares = 0;
+        for (u32 row = 0; row < AXES; row++) {
+            double between = one.m[row][MOVE] - other.m[row][MOVE];
+            for (u32 k = 0; k < AXES; k++) {
+                const s16 along = corner >> k & 1 ? mesh_part::high_corner(its_part, k) : mesh_part::low_corner(its_part, k);
+                between += (one.m[row][k] - other.m[row][k]) * along;
+            }
+            squares += between * between;
+        }
+        most = std::max(most, std::sqrt(squares));
+    }
+    return most;
+}
+
+// Which of the unit's own parts has these polygons, NOT_OWN: what it holds or wears is of another model
+constexpr s32 NOT_OWN = -1;
+s32 own_part(u32 its_mesh, u32 polygons) {
+    for (s32 part = 0; part < mesh::part_count(its_mesh); part++)
+        if (mesh_part::polygons(mesh::parts(its_mesh) + (u32)part * mesh_part::SIZE) == polygons) return part;
+    return NOT_OWN;
+}
+
+void compare_part(u32 one, u32 polygons) {
+    constexpr double ROUNDING = 4;           // the game rounds after each of the matrices it goes through, five for a hand
+    const u32 its_mesh = model::mesh(figure::model(unit::skeleton(one)));
+    const s32 part = own_part(its_mesh, polygons);
+    if (part == NOT_OWN) return;
+    const scene::Place ours = combined(scene::place_at(view_ours::WORLD_TO_PICTURE), scene::UnitPose(one).of_own((u32)part));
+    const double apart = furthest_apart(ours, place_in_geometry_unit(), mesh::parts(its_mesh) + (u32)part * mesh_part::SIZE);
+    s_furthest_part = std::max(s_furthest_part, apart);
+    char text[128];
+    snprintf(text, sizeof text, "%08X, part %d: %.1f apart", one, part, apart);
+    const std::string what = "place of a part of a unit of type " + std::to_string(unit_type::number(unit::type(one)));
+    count(what, apart <= ROUNDING ? BOTH : DIFFERENT, text);
 }
 
 void compare_squares() {
@@ -229,7 +289,11 @@ void scene_check_object(u32 object) {
     s_view.has_mesh = false;
 }
 
-void scene_check_mesh() { s_view.has_mesh = true; }
+void scene_check_mesh(u32 polygons) {
+    if (!s_in_view) return;
+    s_view.has_mesh = true;
+    if (s_view.thing && kind_now() == KIND_UNIT) compare_part(s_view.thing, polygons);
+}
 
 // ---------------------------------------------------------------- the report
 void scene_check_report() {
@@ -241,6 +305,7 @@ void scene_check_report() {
     }
     fprintf(file, "map %u, %u views, %llu scenes, %.3f ms each, the longest %.3f ms\n", setup::map(MATCH_SETUP), setup::views(MATCH_SETUP),
             (unsigned long long)s_scenes, s_scenes ? s_all_time / (double)s_scenes : 0, s_longest_time);
+    fprintf(file, "parts of units: at most %.1f from where the game drew them\n", s_furthest_part);
     for (const auto& [what, counted] : s_counts) {
         fprintf(file, "%s:", what.c_str());
         for (u32 outcome = 0; outcome < OUTCOMES; outcome++)
