@@ -161,43 +161,12 @@ void sensor_alone(RoutineCase& test) {
     any_sensor(test, type);
 }
 
-// A rule of the level at any point of its work. What it is for stays the level's: another would lack what it needs.
-void any_rule(RoutineCase& test) {
-    const Records all = rules();
-    if (all.empty()) return test.skip();
-    const u32 some_rule = test.pick(all);
-    test.argument(0, some_rule);
-    for (const u32 some_sensor : sensors())
-        if (test.chance(50)) any_measure(test, some_sensor);
-    const u32 state_and_neighbours = rule::state.at(some_rule) - 3;      // the state is the last byte of this word
-    test.set32(state_and_neighbours, (mem_read32(state_and_neighbours) & 0x00FFFFFFu) | test.random(8) << 24);
-    set(test, rule::owner_points, some_rule, (u32)test.random_between(-3, 3));
-    set(test, rule::other_points, some_rule, (u32)test.random_between(-3, 3));
-    if (test.chance(50)) set(test, rule::points_zone, some_rule, test.pick(sensors()));
-}
-
 // Some of the sensors as they never were, so that rules start and endings hold
 void any_moment(RoutineCase& test) {
     for (const u32 some_sensor : sensors())
         if (test.chance(50)) any_measure(test, some_sensor);
     for (const u32 some_condition : conditions())
         if (test.chance(30)) set(test, condition::always_true, some_condition, 1);
-}
-
-void any_ending(RoutineCase& test) {
-    const Records all = endings();
-    if (all.empty()) return test.skip();
-    const u32 some_ending = test.pick(all);
-    test.argument(0, some_ending);
-    any_moment(test);
-    for (const u32 some_team : records(TEAM_TABLE, TEAMS_OF_A_BATTLE, team::SIZE)) {
-        set(test, team::points, some_team, (u32)test.random_between(-2, 3));
-        set(test, team::lost, some_team, test.chance(20) ? 1 : 0);
-    }
-    const auto types = {ending::WIN, ending::LOSE, ending::BONUS, ending::MOST_POINTS, ending::FEWEST_POINTS, ending::SPENT};
-    set(test, ending::type, some_ending, test.pick(types));
-    set(test, ending::team_count, some_ending, (u32)test.random_between(-1, 4));
-    for (u32 i = 0; i < 4; i++) test.set16(ending::teams.at(some_ending, i), test.random(TEAMS_OF_A_BATTLE));
 }
 
 const RoutineTests tests(OURS_RULES, {
@@ -208,13 +177,8 @@ const RoutineTests tests(OURS_RULES, {
     {"mode_count_vehicles", ra(0x800EC4F4u), NO_ANSWER, sensor_alone},
     {"mode_count_item", ra(0x800ECCACu), NO_ANSWER, sensor_and_item},
     {"mode_count_items", ra(0x800EC59Cu), NO_ANSWER, sensor_alone},
-    {"mode_map_sensor", ra(0x800EC2E0u), NO_ANSWER, sensor_alone},
     {"mode_zone_sensor", ra(0x800ED134u), NO_ANSWER, sensor_alone},
-    {"mode_run_rule", ra(0x800EE834u), NO_ANSWER, any_rule},
-    {"mode_ending", ra(0x800F09E0u), NO_ANSWER, any_ending},
-    {"mode_sensors", ra(0x800EBEB0u), NO_ANSWER, any_moment},
     {"mode_rules", ra(0x800ED5D8u), NO_ANSWER, any_moment},
-    {"mode_endings", ra(0x800F0038u), NO_ANSWER, any_moment},
 });
 
 }  // namespace

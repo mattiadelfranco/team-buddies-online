@@ -647,7 +647,7 @@ bool update_install(const std::wstring& wdir, const std::wstring& wtag, UpdatePr
     const std::string staging = unpacked + top + "/";
     for (const std::string& rel : files)
         if (!allowed(rel)) { err = TF(L"the package holds an unexpected file: {0}", {from_utf8(rel)}); return false; }
-    for (const char* need : {"TeamBuddiesEU", "TeamBuddiesLauncher", "CHANGELOG.md", "maker/make_game", "maker/id.txt"})
+    for (const char* need : {"TeamBuddiesEU", "TeamBuddiesLauncher", "CHANGELOG.md", "maker/make_game", "maker/id.txt", "maker/story.tar.xz", "maker/story.id"})
         if (std::find(files.begin(), files.end(), need) == files.end()) {
             err = TF(L"the package has no {0}", {from_utf8(need)});
             return false;

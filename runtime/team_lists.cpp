@@ -83,6 +83,8 @@ void show_free_build(CPU* c, u32 a_pad) {
 
 // ---------------------------------------------------------------- its record
 
+u32 team_first() { return team_at(0); }
+
 // ENG 80078BB8 (the record) -> the record: it is made, when the battle's code is loaded
 bool team_make(CPU* c) {
     const u32 a_team = c->r[4];

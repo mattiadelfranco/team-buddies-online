@@ -150,7 +150,7 @@ u32 find_clip(u32 moves, u32 place, u32 category);
 void play_whole_body(u32 buddy, u32 the_clip); // it makes this move from now on, with all of its body, and does nothing else meanwhile
 
 // ---------------------------------------------------------------- what is seen of a unit
-struct Cloud { u32 look, size, colour, last_colour; };   // from the first of these colours it goes to the last as it fades
+struct Cloud { u32 look, size, colour, last_colour, picture = 3; };   // from the first of these colours it goes to the last as it fades
 // -> what is drawn of it, 0 nothing. `speed`: -> where it drifts, 0 nowhere (unit_ground.cpp)
 u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud);
 // A sign with this icon (toy::icon) over a place, for whoever sees it. `movement`: one of the ways the game lets a sign

@@ -116,28 +116,7 @@ void play_jingle(CPU* c, bool a_player) {
     call_game(c, ROUTINE_PLAY_MUSIC, a_player ? FOR_A_PLAYER : FOR_NO_PLAYER);
 }
 
-// ---------------------------------------------------------------- the game's own time: vblanks
-// Only until the battle's time counts for everyone (sounds_count_steps): this goes then.
-
-const u32 VBLANKS = ra(0x80049080u);                 // since the console was switched on
-const u32 MUSIC_BEGAN = ra(0x800BD8D4u);             // the vblank it did, of the music that plays now
-const u32 SONG_IS_CHOSEN = ra(0x800C04A8u);
-constexpr u32 VBLANKS_A_TURN = 2, JINGLE_VBLANKS = 200, SONG_VBLANKS = 250;
-
-void step_by_vblanks(CPU* c) {
-    const u32 lasted = mem_read32(VBLANKS) - mem_read32(MUSIC_BEGAN);
-    const bool chosen = mem_read32(SONG_IS_CHOSEN) != 0;
-    if (!chosen && lasted > JINGLE_VBLANKS) {
-        mem_write32(SONG_IS_CHOSEN, 1);
-        mem_write32(MUSIC_BEGAN, mem_read32(VBLANKS));
-        const Song song = choose_song(c);
-        if (song.number != NO_SONG) play_song(c, song);
-    } else if (chosen && lasted > SONG_VBLANKS) {
-        call_game(c, ROUTINE_STOP_MUSIC);
-    }
-}
-
-// ---------------------------------------------------------------- the battle's time: turns
+// ---------------------------------------------------------------- what the rules order
 
 void give_order(u32 what) {
     end_music::what.set(END_MUSIC, (u16)what);
@@ -151,8 +130,8 @@ void order_song(CPU* c) {
     end_music::song.set(END_MUSIC, (u16)song.number);
 }
 
-void step_by_turns(CPU* c) {
-    constexpr u32 JINGLE_TURNS = JINGLE_VBLANKS / VBLANKS_A_TURN, SONG_TURNS = SONG_VBLANKS / VBLANKS_A_TURN;
+void step_order(CPU* c) {
+    constexpr u32 JINGLE_TURNS = 100, SONG_TURNS = 125;   // in the game 200 and 250 vblanks
     const u32 turns = end_music::turns(END_MUSIC) + 1u, what = end_music::what(END_MUSIC);
     end_music::turns.set(END_MUSIC, (u16)turns);
     const bool is_jingle = what == end_music::JINGLE_FOR_PLAYER || what == end_music::JINGLE_FOR_NO_PLAYER;
@@ -166,24 +145,26 @@ void step_by_turns(CPU* c) {
 // ---------------------------------------------------------------- for the others (end_music.h)
 
 void end_music_begin(CPU* c, bool a_player) {
-    if (sounds_count_steps()) {
+    if (ours(OURS_TURN)) {
         give_order(a_player ? end_music::JINGLE_FOR_PLAYER : end_music::JINGLE_FOR_NO_PLAYER);
         return;
     }
+    // the game's own turn (TB_OURS=none,teams) plays the song so many vblanks after this one
+    const u32 VBLANKS = ra(0x80049080u), MUSIC_BEGAN = ra(0x800BD8D4u);
     mem_write32(MUSIC_BEGAN, mem_read32(VBLANKS));
     play_jingle(c, a_player);
 }
 
 void end_music_step(CPU* c) {
-    if (!has_ended()) return;
-    if (sounds_count_steps()) step_by_turns(c);
-    else step_by_vblanks(c);
+    if (has_ended()) step_order(c);
 }
 
 void end_music_play(CPU* c) {
     static u32 carried_out = 0;                      // the turn that gave the order carried out last, 0 none yet
-    if (!has_ended()) carried_out = 0;
-    if (!sounds_count_steps() || !has_ended()) return;
+    if (!has_ended()) {
+        carried_out = 0;
+        return;
+    }
     // By its turn, not by its age: turns that are played again can move the end back to an earlier one
     const u32 given_in = turns_played() - end_music::turns(END_MUSIC);
     if (given_in == carried_out) return;

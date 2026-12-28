@@ -191,7 +191,6 @@ static void ev_vblank(int id) {
     gpu_vblank();
     g_dbg_present_us += (u64)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - p0).count();
     bios_vblank();
-    card_vblank();
 }
 
 // ---------------------------------------------------------------- root counters

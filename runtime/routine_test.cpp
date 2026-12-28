@@ -91,8 +91,9 @@ private:
             const CPU called_with = g_cpu;
             prepared.set32(STACK_KEPT_AT, 0);
             change_start(prepared);
-            const Outcome theirs = call(test.routine, 0, called_with);
-            const Outcome ours = call(test.routine, family, called_with);
+            // the families of everyone are on in both: they keep the teams where the game's own does not look (team_table.h)
+            const Outcome theirs = call(test.routine, g_ours & ~family, called_with);
+            const Outcome ours = call(test.routine, g_ours | family, called_with);
             totals.cases++;
             if (wrote_beyond_stack(called_with, theirs)) totals.wrote++;
             if (test.answer == ANSWERS) totals.answers.insert(theirs.cpu.r[V0]);
@@ -331,6 +332,21 @@ void RoutineCase::left_in_s3(u32 value) { cpu_->r[S3] = value; }
 void RoutineCase::set16(u32 address, u32 value) { changes_.push_back({address, 2, value & 0xFFFF}); }
 
 void RoutineCase::set32(u32 address, u32 value) { changes_.push_back({address, 4, value}); }
+
+void happens_first(RoutineCase& test, u32 routine, std::initializer_list<u32> arguments) {
+    const CPU cpu = g_cpu;
+    const u64 cycles = g_cycles, next_event = g_next_event;
+    const std::vector<u8> before(g_ram, g_ram + RAM_BYTES);
+    g_next_event = ~0ull;                            // no interrupt comes in the middle
+    std::copy(arguments.begin(), arguments.end(), &g_cpu.r[A0]);
+    g_cpu.r[SP] -= STACK_GAP;
+    rt_call(&g_cpu, routine);
+    g_cpu = cpu;
+    g_cycles = cycles;
+    g_next_event = next_event;
+    for (u32 at = 0; at < RAM_BYTES; at += 4)
+        if (memcmp(g_ram + at, &before[at], 4) != 0) test.set32(0x80000000u + at, mem_read32(0x80000000u + at));
+}
 
 namespace {
 std::vector<u32> things_in_battle() {

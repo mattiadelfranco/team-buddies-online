@@ -793,20 +793,6 @@ void unit_at_its_round(RoutineCase& test) {
     if (test.chance(10) && unit::vehicle(buddy)) test.set32(vehicle::off_map.at(unit::vehicle(buddy)), 1);
 }
 
-// What one of the game's routines does, as a part of the case; what is drawn after it finds that done
-void happens_first(RoutineCase& test, u32 routine, u32 first, u32 second) {
-    const CPU cpu = g_cpu;
-    const u64 cycles = g_cycles, next_event = g_next_event;
-    const std::vector<u8> before(g_ram, g_ram + RAM_BYTES);
-    g_next_event = ~0ull;                            // no interrupt comes in the middle
-    call_game(&g_cpu, routine, first, second);
-    g_cpu = cpu;
-    g_cycles = cycles;
-    g_next_event = next_event;
-    for (u32 at = 0; at < RAM_BYTES; at += 4)
-        if (memcmp(g_ram + at, &before[at], 4) != 0) test.set32(0x80000000u + at, mem_read32(0x80000000u + at));
-}
-
 // One of the weapons this battle has
 void give_weapon(RoutineCase& test, u32 buddy) {
     constexpr u32 WEAPONS = 89;
@@ -816,7 +802,7 @@ void give_weapon(RoutineCase& test, u32 buddy) {
     if (numbers.empty()) return;
     g_cpu.r[6] = 0;
     g_cpu.r[7] = 1;                                  // the one it has just goes
-    happens_first(test, ra(0x80077C00u), buddy, test.pick(numbers));
+    happens_first(test, ra(0x80077C00u), {buddy, test.pick(numbers)});
 }
 
 // The things of the battle a unit can bump into, and what lies there to be taken
@@ -899,8 +885,8 @@ void unit_at_its_turn(RoutineCase& test) {
     if (takes) {
         give_weapon(test, giver);
         if (test.chance(80)) give_weapon(test, buddy);
-        happens_first(test, ra(0x80077EC8u), giver, 0);   // its weapon falls to the ground
-        happens_first(test, ra(0x80072AC4u), 0, 0);  // and is found there from the next step of all that lies there on
+        happens_first(test, ra(0x80077EC8u), {giver, 0});  // its weapon falls to the ground
+        happens_first(test, ra(0x80072AC4u), {});      // and is found there from the next step of all that lies there on
     }
     const std::vector<u32> items = items_that_lie();
     if (takes && !items.empty()) {
@@ -953,7 +939,7 @@ void unit_at_its_turn(RoutineCase& test) {
         if (test.chance(70)) set(test, setup::players, SETUP_OF_MATCH, 0), set(test, unit_type::flags_68, type, unit_type::GREETS);
     }
     if (test.chance(15)) unit_that_lands(test, buddy);
-    if (test.chance(20)) test.set32(unit::shield_sound.at(buddy), PORT_RAM + 0xFC000);   // nothing is kept there
+    if (test.chance(20)) test.set32(unit::shield_sound.at(buddy), PORT_RAM + 0xFE000);   // nothing is kept there
     if (test.chance(5)) test.set32(unit::robbed_by.at(buddy), test.pick(units_in_battle()));
 }
 
@@ -1009,7 +995,7 @@ void type_and_row(RoutineCase& test) {
     std::vector<u32> numbers;
     for (u32 number = 0; number < 62; number++)
         if (mem_read32(ra(0x80119B00u) + 4 * number)) numbers.push_back(number);
-    const u32 row = PORT_RAM + 0xFC000;             // nothing is kept there
+    const u32 row = PORT_RAM + 0xFE000;             // nothing is kept there
     if (numbers.empty()) return test.skip();
     test.argument(0, test.pick(numbers));
     test.argument(1, row);

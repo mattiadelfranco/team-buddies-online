@@ -38,6 +38,9 @@ private:
     std::vector<Change> changes_;
 };
 
+// What one of the game's routines does, as a part of the case; what is drawn after it finds that done. Up to four arguments
+void happens_first(RoutineCase& test, u32 routine, std::initializer_list<u32> arguments);
+
 // So many of the battle's things, no two of them the same; the case is skipped when there are not enough
 std::vector<u32> different_things(RoutineCase& test, u32 how_many);
 
