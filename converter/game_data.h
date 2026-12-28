@@ -3,7 +3,7 @@
 //
 // They are a folder beside the launcher. Its list, one line a file after the first, says what is in it:
 //   TBDATA <version>
-//   <hash, 16 hex digits> <bytes> <name, with '/' between folders>
+//   <hash, FNV-1a in 16 hex digits> <bytes> <name, with '/' between folders>
 // The files are the same, byte for byte, on every system, so two players have the same data when their lists are the same.
 #pragma once
 #include <cstdint>

@@ -9,7 +9,7 @@ namespace fs = std::filesystem;
 namespace {
 
 // FNV-1a, 64 bits
-constexpr uint64_t HASH_OF_NOTHING = 1469598103934665603ull;
+constexpr uint64_t HASH_OF_NOTHING = 14695981039346656037ull;
 uint64_t hash_on(uint64_t hash, const uint8_t* bytes, size_t count) {
     for (size_t i = 0; i < count; i++) hash = (hash ^ bytes[i]) * 1099511628211ull;
     return hash;
