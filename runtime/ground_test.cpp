@@ -92,7 +92,7 @@ void place_and_distances(RoutineCase& test) {
     if (test.skipped()) return;
     set_place(test, at, place_in(test, {(s32)test.random(MAP_W), (s32)test.random(MAP_H)}));
     const auto squared = [&] { const u32 distance = test.random(12000); return distance * distance; };
-    test.argument(0, at + thing::SPEED - thing::POSITION);
+    test.argument(0, thing::speed.at(at, 0) - thing::POSITION);
     test.argument(1, at);
     test.argument(2, test.chance(50) ? 0 : squared());
     test.argument(3, test.chance(30) ? 0 : squared());
@@ -218,7 +218,7 @@ void two_vectors(RoutineCase& test) {
     set_place(test, things[0] + thing::ANGLES, {any(), any(), any()});
     test.argument(0, things[0] + thing::POSITION);
     test.argument(1, things[0] + thing::ANGLES);
-    test.argument(2, things[0] + thing::SPEED);
+    test.argument(2, thing::speed.at(things[0], 0));
 }
 
 const RoutineTests tests(OURS_GROUND, {

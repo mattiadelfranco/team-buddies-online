@@ -12,6 +12,7 @@
 #include "match_turn.h"
 #include "rollback.h"
 #include "sound_steps.h"
+#include <functional>
 #include <vector>
 
 class BattleReplay {
@@ -20,7 +21,8 @@ public:
     void keep(u32 step);                        // the battle as it is now, before that step
     bool has(u32 step) const;                   // is it still kept?
     void put_back(u32 step);                    // the battle as it was before that step
-    void play_again(CPU* c, const GamePads& pads);
+    void play_again(CPU* c, const std::function<void()>& put_pads);   // put_pads: gives the game the step's pads
+    u64 fingerprint(u32 step) const;            // of the battle as it was before that step, 0 when it is not kept
 
     // Around all that: before the battle is put back, and once it stands again where it stood
     void remember_sounds() { heard_ = sounds_heard(); }
@@ -28,10 +30,15 @@ public:
 
 private:
     static const u32 PLACES = ROLLBACK_MOST_STEPS + 1;
-    struct Kept { bool used = false; u32 step = 0; std::vector<u8> bytes; };
+    struct Kept { bool used = false; u32 step = 0; std::vector<u8> bytes, coprocessor; };
     Kept kept_[PLACES];                         // by step % PLACES
     HeardSounds heard_ = {};
 };
+
+// The battle as it is now, without the rest of the console, and back. The part of the stack that no routine has is all zeros
+// in it, so that the bytes are the same on every machine that has the same battle.
+void battle_save(std::vector<u8>& bytes);
+void battle_load(std::vector<u8>& bytes);
 
 // online_view.cpp, view_match_step, before anything looks at the battle. Test harness: TB_ROLLBACK_TEST=n goes back n steps
 // before every step and plays them again with the pads they had. tools/same_run.py --rollback n tells whether the battle is

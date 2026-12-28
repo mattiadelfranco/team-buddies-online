@@ -23,4 +23,9 @@
     BATTLE(0x80073498u, items::prepare),
     BATTLE(0x800735E4u, items::end),
     BATTLE(0x80073BDCu, items::hit),
+    // what the levels' settings say of the map (runtime/level_layout.cpp)
+    BATTLE(0x800702F4u, level_lay_out),
+    BATTLE(0x8007057Cu, crate_zone_rows_read),
+    BATTLE(0x800713B4u, level_hidden_toys_read),
+    BATTLE(0x800717A0u, level_places_choose),
 #undef BATTLE

@@ -21,10 +21,9 @@ const u32 MAKE_PADS_READY = ra(0x800E53F0u);
 const u32 MAKE_VEHICLES_READY = ra(0x800F2324u);
 const u32 MAKE_GOALS_READY = ra(0x800CECBCu);        // of the computer's Buddies
 const u32 READ_AREAS = ra(0x80082AB4u);              // of the ground that the level names
-const u32 READ_PILES = ra(0x80072ED8u);              // (what the level says of them): which pile of crates gives what
+const u32 BELLS_HIDDEN = ra(0x800BE818u);            // how many bells the map hides (toy::BELL)
 const u32 EMPTY_PICTURE_TABLES = ra(0x800960ECu);    // two, of 250 and of 45 places
 const u32 PLACE_TIP = ra(0x800A71DCu);               // where on the screen a tip is shown, and that there is none
-constexpr u32 LEVEL_PILES = 16;                      // a part of the level
 constexpr u32 TEAMS_WITH_CHOSEN_COLOUR = 4;          // six.cpp gives the others theirs
 
 // ---------------------------------------------------------------- the round of a step
@@ -137,7 +136,8 @@ bool battle_make_ready(CPU* c) {
     for (const u32 routine : {MAKE_EFFECTS_READY, MAKE_UNIT_COLOURS, MAKE_SKY_READY, MAKE_WEAPONS_READY, MAKE_SHOTS_READY,
                               MAKE_PADS_READY, MAKE_VEHICLES_READY, MAKE_GOALS_READY, READ_AREAS})
         call_game(c, routine);
-    call_game(c, READ_PILES, call_game(c, ROUTINE_LEVEL_PART, LEVEL_PILES));
+    mem_write32(BELLS_HIDDEN, 0);                    // ENG 80072ED8 hides them in the first of the story's missions only,
+    setup::bells.set(MATCH_SETUP, 0);                // which the story's own game plays
     call_game(c, EMPTY_PICTURE_TABLES);
     call_game(c, PLACE_TIP);
     return true;

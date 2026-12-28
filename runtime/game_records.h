@@ -64,15 +64,17 @@ inline constexpr u32 ANGLES = 16;                // where the three angles it is
 inline constexpr Field<u16> facing{18};         // the angle it looks at, 4096 to a turn
 inline constexpr Fields<s16> turned{24, 9};     // the same as a 3 x 3 matrix, 4096 = 1
 inline constexpr u32 LAST_PLACE = 44;            // where the position begins that it had before its last step,
-inline constexpr u32 SPEED = 52;                 // how fast it goes along x, y and z,
+inline constexpr Fields<s16> speed{52, 3};       // how fast it goes along x, y and z: in a step a 64th of this,
 inline constexpr u32 HEADINGS = 60;              // and the three angles it moves at, `heading` the second
 inline constexpr Field<u16> heading{62};          // the angle it moves at
 inline constexpr Field<u16> pace{68};             // how fast it goes along that
 inline constexpr Field<u16> own_colour{70}, colour{72};   // that of its team, and the one its picture has
-inline constexpr Field<u8> byte_76{76};
-inline constexpr Field<u8> flash{77};             // the way it flashes, 0 not; ORDERED: an order is about it
-inline constexpr u8 ORDERED = 2;
-inline constexpr Field<u32> body_flags{80};       // how it stands and moves
+inline constexpr Field<u8> flash_steps{76};       // how many steps it goes on flashing
+inline constexpr Field<u8> flash{77};             // the way it flashes, 0 not:
+inline constexpr u8 HURT = 1, SOOT = 5;            // SOOT: black for good;
+inline constexpr u8 ORDERED = 2, TO_BE_DEFENDED = 3, ORDERED_OTHERWISE = 4;   // an order is about it: to attack it, to defend it, another
+inline constexpr Field<u32> body_flags{80};       // how it stands and moves (unit::IN_AIR ...)
+inline constexpr u32 HOLDS_BELL = 0x10000;        // it leaves a bell behind when it ends (toy::BELL)
 inline constexpr u32 IN_BATTLE = 0x10;            // it is drawn, and others can watch it (watcher)
 inline constexpr Field<u32> sector{84};           // -> the sector of the map it is in (sector), 0 none
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
@@ -81,7 +83,7 @@ inline constexpr Field<u32> outline{96};         // -> the route round it for wh
 inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure), 0 none
 inline constexpr u32 BODY = 104;                  // where its body begins
 inline constexpr Field<s32> warmth{168};          // in 64ths of a degree
-inline constexpr Field<u32> word_172{172};
+inline constexpr Field<u32> burnt{172};           // what the heat has taken of the next point of its life, of 4096
 inline constexpr Field<s16> life{176};            // how much it has when unhurt
 inline constexpr Field<s16> hurt{178};            // how much of that it has lost
 inline constexpr Field<u32> touched{180};         // -> the thing it bumps into, 0 none
@@ -107,7 +109,9 @@ enum ThingKind : u32 {                         // what it says it is (its own ro
     KIND_UNIT = 0,                             // a Buddy, a unit the level placed, an animal
     KIND_CRATE = 1,
     KIND_TOY = 2,                              // what came out of a pile and lies there
-    KIND_VEHICLE = 3, KIND_SHOT = 5,
+    KIND_VEHICLE = 3,
+    KIND_FOUR = 4,                             // asked for in one place (bodies_move.cpp), but nothing is known to answer so
+    KIND_SHOT = 5,
     KIND_SCENERY = 6,                          // houses, trees and the bases
     KIND_SEVEN = 7, KIND_EIGHT = 8,            // the game asks for these two along with the units, but nothing answers so
     KIND_PAD = 11                              // a stacking pad
@@ -192,7 +196,7 @@ inline constexpr u32 SHOWN = 0x10;                // it is drawn
 inline constexpr u32 ON_FOOT = 0x20;              // not in a vehicle
 inline constexpr u32 ON_THING = 0x40;             // on a crate or a vehicle
 inline constexpr u32 MOVED = 0x80;                // its last step took it somewhere
-inline constexpr u32 UNKNOWN_100 = 0x100;         // cleared while it teleports
+inline constexpr u32 TURNED = 0x100;              // its matrices are to be made anew from its angles
 inline constexpr u32 SPUN = 0x200;                // stunned, it turns round by itself
 inline constexpr u32 IN_ICE = 0x400;              // frozen in a block of ice
 inline constexpr u32 KNOCKED_OFF = 0x800;         // a blow threw it off its feet
@@ -215,13 +219,13 @@ inline constexpr u32 ENDING = 0x30000;            // these two bits: what is see
 inline constexpr u32 BURNT = 0x10000, IN_PIECES = 0x20000, UNSEEN = 0x30000;   // black with soot; of ice; nothing, it is just gone
 inline constexpr Field<u8> takes_nothing{204};    // for how many steps it does not pick up what lies on the ground
 inline constexpr Field<u16> unseen_steps{206};    // one that sneaks: for how long it has done nothing; from 120 on it is invisible
-inline constexpr u32 IN_AREA = 0x01;               // it is in one of the areas that do something to who steps in
-inline constexpr u32 TELEPORTS = 0x02;            // it is on its way to another place by the teleport power-up
+inline constexpr u32 MAY_GO_IN = 0x01;             // it has been outside since its last tunnel: the next one it steps on takes it
+inline constexpr u32 TELEPORTS = 0x02;            // it is on its way through a tunnel, or to another place by the teleport power-up
 inline constexpr u32 JUST_SENT = 0x70;             // any of these: a teleport or a launching pad has just let go of it
 inline constexpr u32 OUT_OF_SIGHT = 0x08;         // invisible, by its own nature or in a vehicle that is
 inline constexpr Fields<s16> body_turn{208, 9};   // how its body is turned as it aims, a 3 x 3 matrix, 4096 = 1
 inline constexpr Fields<s16> aim_tilt{228, 9};    // and how its arms are tilted up or down with it
-inline constexpr Field<u32> word_248{248};
+inline constexpr Field<u32> tunnel{248};          // -> the tunnel it is on its way through (tunnel), 0: the teleport power-up
 inline constexpr Field<u32> leaving_steps{252};   // for how many steps it has been dying or teleporting
 inline constexpr Field<s16> facing_sine{256};     // of its facing, 4096 = 1
 inline constexpr Field<s16> facing_cosine{258};
@@ -396,6 +400,9 @@ inline constexpr Field<u32> second_word_picture{308};
 inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
 inline constexpr Field<s8> word_steps{313};       // for how many pictures it has been there
 }
+namespace view_panel {                             // one of its panels
+inline constexpr Field<s16> wanted{14};           // of a counter: out of how many
+}
 // What a unit is told to do, by its player's pad or by its mind: a part of the unit (unit::buttons_held and the like), which
 // the game's routines take by itself
 namespace orders {
@@ -406,7 +413,8 @@ inline constexpr Field<s16> pad_x{18}, pad_z{20};     // and as the pad has it
 // One of the console's pads, as it was last read and as its motors are to run
 namespace controller {
 inline constexpr u32 SIZE = 16;
-inline constexpr Field<u32> buttons{0};           // those held, in the console's own bits
+inline constexpr Field<u32> buttons{0};           // those held, in the console's own bits; in the upper half
+inline constexpr Field<u16> held{0}, pressed{2};  // those that were not held the time before
 inline constexpr Field<s32> small_motor_steps{4}; // for how many steps the small motor goes on,
 inline constexpr Field<s32> big_motor_force{8};   // and how hard the big one shakes, less with every step
 inline constexpr Field<u8> small_motor{12}, big_motor{13};   // what the pad is sent of them
@@ -586,7 +594,8 @@ inline constexpr Field<u32> number{0};            // which row
 inline constexpr u32 BUDDY = 1;                   // the one that a team begins with
 inline constexpr u32 BOSS = 35;                   // the story's big enemy
 inline constexpr u32 BUDDY_GHOST = 34;             // what comes in place of a team's last member
-inline constexpr Field<u32> never_grabs{4};      // not 0: it catches no other unit
+inline constexpr Field<u32> never_grabs{4};      // not 0: it catches no other unit; SEES_ALL: no one is invisible to it either
+inline constexpr u32 SEES_ALL = 2;
 inline constexpr Field<u16> top_speed{8};         // with free hands
 inline constexpr Field<u16> half_10{10};
 inline constexpr Field<u16> top_speed_carrying{12}; // with a crate or a caught unit
@@ -598,7 +607,7 @@ inline constexpr Field<u16> half_22{22};
 inline constexpr Field<u16> push{24};             // how fast it gathers speed
 inline constexpr Field<u16> brake{26};            // how fast it loses it
 inline constexpr Field<u16> turn{28};             // the most it turns in a step
-inline constexpr Field<u16> swing_kept{30};       // how much of a swing up and down is left a step later, of 4096
+inline constexpr Field<u16> warmth_kept{30};      // how much warmer or colder than its place it still is a step later, of 4096
 inline constexpr Field<u16> life{32};             // what it starts with
 inline constexpr Field<u16> blow_damage{34};      // of its bare hands; and what being thrown by it does to a unit, life or speed
 inline constexpr Field<u16> half_36{36};
@@ -643,7 +652,7 @@ namespace unit_row {
 inline constexpr u32 SIZE = 128;
 inline constexpr Field<u32> half_36{0}, life{4}, jump{8}, half_22{12}, aim_quickness{24}, aim_freedom{28}, blow_damage{32}, turn{40};
 inline constexpr Field<u32> top_speed_carrying{44}, half_14{48}, top_speed_heavy{52}, half_18{56}, brake{60}, push{64}, top_speed{68};
-inline constexpr Field<u32> half_10{72}, sneaks{80}, own_weapon{84}, own_vehicle{88}, never_grabs{92}, swing_kept{96}, look_distance{100};
+inline constexpr Field<u32> half_10{72}, sneaks{80}, own_weapon{84}, own_vehicle{88}, never_grabs{92}, warmth_kept{96}, look_distance{100};
 inline constexpr Field<u32> throw_strength{104}, struggle_presses{108}, struggle_pause{112}, stun_limit{116}, stun_steps{120};   // 0: the usual
 inline constexpr Field<u16> half_176{124}, model{126};
 }
@@ -989,6 +998,8 @@ inline constexpr Field<u32> vehicle{236};         // -> the vehicle that has it,
 // Where crates fall from the sky. Its red crates (0) and its blue ones (1) each have settings of their own.
 namespace zone {
 inline constexpr u32 SIZE = 76, COLOURS = 2;
+inline constexpr u32 RED = 0, BLUE = 1;
+inline constexpr s32 NO_END = -1;
 inline constexpr u32 POSITION = 8;                // where the position of its middle begins
 inline constexpr Field<s16> reach{14};            // from its middle to its farther side
 inline constexpr Fields<u16> most{16, COLOURS};   // so many may lie there untouched
@@ -1003,6 +1014,45 @@ inline constexpr Fields<u32> dropping{48, COLOURS};     // 1 while its crates fa
 inline constexpr Field<u32> closed{56};           // not 0: nothing falls there now
 inline constexpr Fields<s32> from{60, COLOURS};   // the battle's steps between which they fall
 inline constexpr Fields<s32> to{68, COLOURS};     // negative: to the end of the battle
+}
+
+// the same in the settings of the levels, two numbers each. The zones of all the maps have their rows one after the other
+namespace zone_row {
+inline constexpr u32 SIZE = 40;
+inline constexpr Fields<u32> at_first{0, zone::COLOURS};    // so many fall as the battle begins
+inline constexpr Fields<u32> from{8, zone::COLOURS}, to{16, zone::COLOURS}, pause{24, zone::COLOURS}, most{32, zone::COLOURS};
+}
+
+// ------------------------------------------------------------------ the levels' settings
+// The disc's LEVELS.BIN: a row for each map, then the timers of the power-ups (timer_row), their toys and the crate zones
+// (zone_row) of all the maps
+namespace level_row {
+inline constexpr u32 SIZE = 128;
+inline constexpr Fields<u32> motion{48, 3};       // three numbers of how things move; the middle one: how strongly they fall
+inline constexpr Field<s32> cold_limit{60};       // the map's usual temperature: units that are colder grow slow
+inline constexpr Field<u32> lava_temperature{64};
+inline constexpr Field<u32> song{72};
+inline constexpr Field<u32> pause{76};            // of the zones without a row
+inline constexpr Field<u32> timer_count{100}, first_timer{104};
+inline constexpr Field<u32> word_108{108}, word_112{112};
+inline constexpr Field<u32> zone_count{116}, first_zone{120};
+inline constexpr Fields<s16> hidden_toys{124, 2}; // the numbers of the toys that the map itself hides, NO_TOY none
+inline constexpr s16 NO_TOY = -1;
+}
+namespace level_settings {
+inline constexpr Field<u16> map_count{0};
+inline constexpr u32 ROWS = 4;
+inline u32 row(u32 file, u32 map) { return file + ROWS + map * level_row::SIZE; }
+inline constexpr Field<u32> timer_count{0}, toy_count{4};                 // behind the rows of the maps
+inline u32 counts(u32 file) { return row(file, map_count(file)); }
+inline u32 timers(u32 file) { return counts(file) + 8; }
+inline u32 toys(u32 file) { return timers(file) + timer_count(counts(file)) * 28; }          // 28: timer_row::SIZE
+inline u32 zone_rows(u32 file) { return toys(file) + toy_count(counts(file)) * 4 + 4; }   // a number of theirs stands before
+}
+
+// what lights the map: from where each of three lights comes, the light in the shade, then the three colours
+namespace lights {
+inline constexpr Fields<u16> shade{18, 3};
 }
 
 // ------------------------------------------------------------------ a toy
@@ -1101,7 +1151,7 @@ inline constexpr Field<u32> effect_flags{200};    // these too are as a unit's
 inline constexpr Field<u8> takes_nothing{204};
 inline constexpr Field<u16> unseen_steps{206};
 inline constexpr Fields<s16> body_turn{208, 9}, aim_tilt{228, 9};   // a vehicle leaves them straight
-inline constexpr Field<u32> word_248{248};
+inline constexpr Field<u32> tunnel{248};          // -> the tunnel it is on its way through (tunnel)
 inline constexpr Field<u32> facing_waves{256}, tilt_waves{260};     // a sine and a cosine each; a vehicle has none
 inline constexpr Fields<s16> stands_at{336, 3};   // the place its model is turned around
 inline constexpr Fields<s16> shaken{344, 3};      // how far from its place it is drawn: it shakes before it blows up
@@ -1330,9 +1380,10 @@ inline constexpr Field<u16> along{16}, far_along{18};   // the share of the line
 
 // ------------------------------------------------------------------ a tunnel
 // A box of ground, both ends on the map's half squares. A unit that comes in by its mouth comes out of another's.
-namespace tunnel {
+namespace tunnel {                             // Many are not under the ground: whatever takes who steps in to its other end
 inline constexpr u32 SIZE = 28, FROM_FILE = 12;   // so many bytes are as the file has them
 inline constexpr Field<u16> other_end{0};         // the number of the tunnel it leads to
+inline constexpr Field<u8> kind{2};               // how one goes through it (bodies.h, TunnelKind)
 inline constexpr Field<u8> open{3};               // 0: it is as if it were not there
 inline constexpr Field<s16> left{4}, top{6}, right{8}, bottom{10};   // the first and the last half squares it covers
 inline constexpr Field<u32> mouth{12};            // on which side its mouth is, as an angle:
@@ -1986,7 +2037,7 @@ inline constexpr Field<u32> starts{116}, ends{120};         // when it does; end
 namespace timer_row {                              // the same in the settings of a battle, times in seconds
 inline constexpr u32 SIZE = 28;
 inline constexpr Field<u32> once{0}, every{4}, starts{8}, ends{12};
-inline constexpr Field<u32> place_count{16}, toy_count{24};
+inline constexpr Field<u32> place_count{16}, first_toy{20}, toy_count{24};
 }
 namespace powerup_row {                            // of POWERUP.BIN, the kinds of power-ups
 inline constexpr u32 SIZE = 8;
@@ -2008,6 +2059,7 @@ inline constexpr Field<u32> type{184};            // -> what it is, a toy (toy)
 inline constexpr Field<u16> flags{188};
 inline constexpr u16 WEARS_OFF = 0x2;             // a weapon that is gone in `steps_left`
 inline constexpr u16 USED = 0x4;                  // a weapon someone had before: it brings no ammunition
+inline constexpr u16 THROWN = 0x2;                // whoever had it threw it away
 inline constexpr u16 TAKEN = 0x8;                 // someone has had what is in it; it hops up and is gone in `steps_left`
 inline constexpr Field<u16> steps_left{190};
 inline constexpr u16 FOR_EVER = 0xFFFF;
@@ -2467,7 +2519,41 @@ inline constexpr Field<u32> mission_count{80};
 // The script itself, as the file has it: its head, and those of its records. A record's lists stand behind its head, one after
 // the other in the order of their counts here
 namespace script_head {
+inline constexpr u32 BEGINS = 16;                 // where, in the file
+inline constexpr Field<u16> rule_count{0}, sensor_count{4}, condition_count{6};
+inline constexpr Field<s16> won_count{8}, lost_count{10};     // the endings that say who wins, and those that say who loses
+inline constexpr Field<u16> ground_animation_count{18};
+inline constexpr Field<s16> steam_count{22};
+inline constexpr Field<s16> record_count{24};
+inline constexpr Field<s16> start_action_count{26};
 inline constexpr Field<u32> milliseconds{28};     // until time is up
+inline constexpr Field<s16> shown_sensor{32};     // the one whose count is on the screen, below 0 none,
+inline constexpr Field<s16> shown_goal{34};       // and out of how many
+inline constexpr Field<u32> powerups_come{36};    // 0: none comes by itself
+inline u32 start_actions(u32 head) { return head + 40; }     // the numbers of the conditions that are done at once, a word each
+}
+// Of the records that no other place here describes: behind the number of its sort
+namespace type_change_in_file {                   // how soon the units of a type are back
+inline constexpr u32 SIZE = 12;
+inline constexpr Field<u32> type{0};
+inline constexpr Field<u16> comes_back_after{4};  // unit_type::comes_back_after
+}
+namespace condition_in_file {
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<u32> sensor_a{0}, operation{4};
+inline constexpr Field<s32> value{8};
+inline constexpr Field<u32> sensor_b{12};         // of the sensors the numbers, ~0 none
+}
+namespace scenery_change_in_file {                // of what stands at a place: both below 0 to leave them as they are
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<s32> colour{0}, life{4};
+inline constexpr Field<u32> x{8}, z{12};
+}
+namespace steam_in_file {
+inline constexpr Field<u16> pairs{2};             // so many pairs of words more than in
+inline constexpr Field<u32> words{4};             // how long the rest is
+inline constexpr u32 LINE = 8;                    // where that begins:
+inline constexpr Field<u32> one_x{0}, one_z{4}, other_x{8}, other_z{12};     // the ends of the line
 }
 namespace sensor_in_file {
 inline constexpr Field<u32> mode{4}, who{8};
@@ -2483,8 +2569,10 @@ namespace rule_in_file {
 inline constexpr Field<u32> mode{0};
 inline constexpr Field<u8> crate_zone_count{4}, place_unit_count{6}, unit_count{7}, condition_count{8}, object_count{9};
 inline constexpr Field<u8> vehicle_count{10}, black_crate_count{11}, animation_count{12}, ready_count{13}, strength_count{14};
+inline constexpr Field<u8> unknown_count{15};     // words that nothing is known to read
 inline constexpr Field<u16> owner_points{16}, other_points{18};
 inline constexpr Field<u8> sent_vehicle_count{20};
+inline constexpr Field<u32> sent_vehicles{20};    // the same number, as the length of the record goes by it
 inline constexpr u32 LISTS = 24;                  // in the order of mode_rule_read_lists (mode_script.cpp)
 }
 namespace ending_in_file {

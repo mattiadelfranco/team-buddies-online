@@ -98,13 +98,14 @@ void buddy_pick_input() {
     s_place = -1;
 }
 
-void buddy_pick_apply() {
+void buddy_pick_apply(AllPads& pads, int frames) {
     const bool battle = in_battle();
     if (!battle) s_steered.clear();
     for (int p = 0; p < PLAYERS; p++) {
         Want& w = s_want[p];
-        if (!battle || (w.frames > 0 && --w.frames == 0)) w = Want{};
-        PadState& pad = g_pads[p];
+        if (!battle || (w.unit && w.frames <= frames)) w = Want{};
+        else if (w.unit) w.frames -= frames;
+        PadState& pad = pads[p];
         if ((pad.buttons & (DPAD | PAD_SELECT)) != (DPAD | PAD_SELECT)) continue;
         const int place = pad.buttons >> 12;
         pad.buttons &= (u16)~(DPAD | SHAPES | PAD_SELECT);

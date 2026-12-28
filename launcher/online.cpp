@@ -418,7 +418,8 @@ void parse_list(const std::string& v, int* out) {
 } // namespace
 
 const BattleCatalog& room_battles() { return s_cat; }
-void room_battles_feed(const char* line) { // test harness (the launcher's snapshots): a catalogue line as the game sends it
+void room_battles_reset() { s_cat = BattleCatalog(); }
+void room_battles_feed(const char* line) {
     if (strncmp(line, "TBMAPS 1 ", 9) == 0) take_maps(line + 9);
     else if (strncmp(line, "TBTEXT 1 ", 9) == 0) take_text(line + 9);
     else if (strncmp(line, "TBPACKS 1 ", 10) == 0) take_packs(line + 10);
@@ -438,7 +439,7 @@ bool room_chat_new() { const bool n = s_chat_new; s_chat_new = false; return n; 
 
 int room_link_open() {
     room_link_close();
-    s_cat = BattleCatalog();
+    room_battles_reset();
     s_bye.clear();
     s_chat.clear();
 #ifdef _WIN32
