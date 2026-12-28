@@ -1,5 +1,5 @@
 // ai_vehicle_test.cpp - test harness: the cases on which the routines of ai_vehicle.cpp, ai_drive.cpp, ai_fly.cpp and
-// ai_vehicle_way.cpp are compared with the game's own (routine_test.h). They need a map with vehicles, turrets will do: what
+// ai_vehicle_way.cpp, and of ai_plane.cpp, are compared with the game's own (routine_test.h). They need a map with vehicles, turrets will do: what
 // sort of vehicle one is and how it moves is at random here.
 #include "ai_test.h"
 #include <cmath>
@@ -13,6 +13,8 @@ constexpr u32 ANGLES = 4096;
 // The sorts and the orders each does something of its own for, and one or two more
 const std::vector<u32> k_drives = {43, 44, 48, 52, 54, 109, 110, 111, 112, 113, 114, 115, 116, 117, 157, 206, 207, 208, 209, 222, 223, 224, 225, 182, 0};
 const std::vector<u32> k_flights = {55, 181, 182, 210, 225, 0};
+const std::vector<u32> k_plane_orders = {520, 521, 522, 523, 536, 536, 646, 659, 660, 668, 672, 673, 0};
+const std::vector<u32> k_planes = {7, 9, vehicle_type::BOMBER, vehicle_type::BOMBER, 76, 80};
 const std::vector<u32> k_looks = {433, 434, 438, 667, 667, 435};
 const std::vector<u32> k_ways = {52, 114, 157, 206, 208, 223};
 const std::vector<u32> k_species = {
@@ -28,9 +30,8 @@ void set_sort(RoutineCase& test, u32 one, const std::vector<u32>& sorts) { set(t
 
 // ------------------------------------------------------------------ the vehicle
 void any_type_of_vehicle(RoutineCase& test, u32 its_type, u32 its_species) {
-    const u32 LOW_PLANE = 74;
     set(test, vehicle_type::species, its_type, its_species);
-    set(test, vehicle_type::number, its_type, test.pick({LOW_PLANE, 7u}));
+    set(test, vehicle_type::number, its_type, test.pick({vehicle_type::BOMBER, 7u}));
     set(test, vehicle_type::speed, its_type, test.random(120));
     set(test, vehicle_type::acceleration, its_type, test.random(1000));
     set(test, vehicle_type::steering, its_type, test.pick({0u, 20u, 60u, 200u}));
@@ -339,6 +340,17 @@ void goal_that_looks(RoutineCase& test) {
     set_number(test, who.of_goal, k_looks);
 }
 
+// The point of a mind stands for the way
+void any_way(RoutineCase& test) {
+    const u32 one = any_goal(test);
+    if (test.skipped()) return;
+    const s32 longest = test.pick({0, 5, 300, 32767});
+    const u32 way = goal::mind(one) + mind::POINT;
+    for (const Field<s16>& part : {position::x, position::y, position::z})
+        set(test, part, way, (u32)test.random_between(-longest, longest));
+    test.argument(0, way);
+}
+
 // ------------------------------------------------------------------ it flies
 void goal_that_may_fly(RoutineCase& test) { driver_with(test, k_flights, false); }
 
@@ -368,6 +380,69 @@ void goal_vehicle_pad_and_angles(RoutineCase& test) {
     test.argument(3, test.random(ANGLES));
     test.argument(4, test.chance(40) ? 0 : (u32)test.random_between(-STEEPEST, STEEPEST));
 }
+
+// ------------------------------------------------------------------ it fights from a plane
+void any_plane(RoutineCase& test, const Driver& who) {
+    const u32 WAIT_FOR_CRATE = ra(0x8011A374u), LOWEST_TO_SHOOT = ra(0x800C0514u), STEEPEST = 1000;
+    const u32 its_type = vehicle::type(who.its_vehicle);
+    set(test, vehicle::species, who.its_vehicle, test.pick({vehicle::PLANE, vehicle::PLANE, vehicle::HELICOPTER}));
+    set(test, vehicle_type::number, its_type, test.pick(k_planes));
+    set(test, vehicle_type::gun_down, its_type, 1 + test.random(STEEPEST));
+    set(test, vehicle::weapon_manned, who.its_vehicle, unit::in_hand(who.buddy));
+    test.set32(WAIT_FOR_CRATE, test.random(3));
+    if (test.chance(50)) test.set16(LOWEST_TO_SHOOT, (u32)-(s32)test.random(2000));
+}
+
+// The enemy a few squares away, as high as the plane, which points there or almost
+void points_at_enemy(RoutineCase& test, const Driver& who) {
+    const double PI = 3.14159265358979;
+    const s32 LITTLE = 200, x = test.random_between(-A_FEW_SQUARES, A_FEW_SQUARES), z = test.random_between(-A_FEW_SQUARES, A_FEW_SQUARES);
+    const u32 enemy = test.pick(units_in_battle());
+    if (enemy == who.buddy) return;
+    set(test, mind::enemy, who.of_mind, enemy);
+    set(test, position::x, enemy + unit::POSITION, (u32)(thing::x(who.its_vehicle) + x));
+    set(test, position::y, enemy + unit::POSITION, (u32)thing::y(who.its_vehicle));
+    set(test, position::z, enemy + unit::POSITION, (u32)(thing::z(who.its_vehicle) + z));
+    set(test, position::y, who.its_vehicle + thing::POSITION, (u32)thing::y(who.its_vehicle));
+    const s32 straight = (s32)std::lround(std::atan2(x, z) * ANGLES / (2 * PI));
+    set(test, vehicle::heading, who.its_vehicle, (u32)(straight + test.random_between(-LITTLE, LITTLE)) % ANGLES);
+}
+
+Driver pilot_with_orders(RoutineCase& test, bool all_there) {
+    const Driver who = driver_with(test, k_flights, all_there);
+    if (test.skipped()) return who;
+    if (test.chance(80)) something_near(test, who);
+    any_plane(test, who);
+    if (test.chance(20)) points_at_enemy(test, who);
+    if (test.chance(20)) set(test, unit_type::number, unit::type(test.pick(units_in_battle())), unit_type::BOSS);
+    const std::vector<u32> routes = routes_in_battle();
+    for (const u32 other : units_in_battle()) set(test, unit::route, other, one_or_none(test, routes));
+    set_number(test, who.of_goal, k_plane_orders);
+    return who;
+}
+
+void goal_that_may_fight_from_a_plane(RoutineCase& test) {
+    const Driver who = pilot_with_orders(test, false);
+    if (!test.skipped() && test.chance(20)) set(test, mind::path_top, who.of_mind, (u32)-1);
+}
+
+// A gun it has, an enemy it has, and a round for the boss: the orders before it saw to that
+void goal_that_fights_from_a_plane(RoutineCase& test) {
+    const Driver who = pilot_with_orders(test, true);
+    if (test.skipped()) return;
+    if (!unit::in_hand(who.buddy)) return test.skip();
+    const std::vector<u32> routes = routes_in_battle();
+    if (routes.empty()) return set(test, unit_type::number, unit::type(test.pick(units_in_battle())), 0);
+    for (const u32 other : units_in_battle()) set(test, unit::route, other, test.pick(routes));
+}
+
+void goal_that_acts_from_a_plane(RoutineCase& test) {
+    const u32 BATTLE_CLOCK = ra(0x800C048Cu);
+    goal_that_fights_from_a_plane(test);
+    test.set32(BATTLE_CLOCK, mem_read32(BATTLE_CLOCK) + test.random(2));
+}
+
+void goal_of_a_plane_to_begin(RoutineCase& test) { order_and_mind_too(test, pilot_with_orders(test, false)); }
 
 // ------------------------------------------------------------------ what it shows, and what others take over
 void goal_and_its_mind(RoutineCase& test) {
@@ -404,6 +479,7 @@ const RoutineTests tests(OURS_AI, {
     {"vehicle_turn_act", ra(0x800DC8BCu), ANSWERS, goal_that_looks},
     {"vehicle_turn_is_done", ra(0x800DCCE4u), ANSWERS, goal_that_looks},
     {"vehicle_turn_is_possible", ra(0x800DCBF8u), ANSWERS, goal_that_may_look},
+    {"make_whole", ra(0x8007B834u), NO_ANSWER, any_way},
     {"fly_begin", ra(0x800DD730u), NO_ANSWER, goal_to_begin},
     {"fly_make_to_place", ra(0x800DE400u), ANSWERS, memory_order_mind_and_place},
     {"fly_destroy", ra(0x800DD5E0u), NO_ANSWER, goal_to_let_go},
@@ -417,6 +493,12 @@ const RoutineTests tests(OURS_AI, {
     {"fly_is_possible", ra(0x800DD86Cu), ANSWERS, goal_that_may_fly},
     {"fly_get_free", ra(0x800DDAB4u), ANSWERS, goal_that_may_fly},
     {"fly_finish", ra(0x800DE820u), ANSWERS, goal_and_well},
+    {"plane_begin", ra(0x800E1D18u), NO_ANSWER, goal_of_a_plane_to_begin},
+    {"plane_destroy", ra(0x800E1494u), NO_ANSWER, goal_to_let_go},
+    {"plane_begin_to_act", ra(0x800E1E78u), ANSWERS, goal_that_may_fight_from_a_plane},
+    {"plane_act", ra(0x800E221Cu), ANSWERS, goal_that_acts_from_a_plane},
+    {"plane_is_done", ra(0x800E27A0u), ANSWERS, goal_that_fights_from_a_plane},
+    {"plane_is_possible", ra(0x800E26D4u), ANSWERS, goal_that_may_fight_from_a_plane},
     {"sign_act", ra(0x800DE8C8u), ANSWERS, goal_and_its_mind},
     {"look_act", ra(0x800DE994u), ANSWERS, goal_and_its_mind},
     {"tell_friend_is_possible", ra(0x800DEA60u), ANSWERS, goal_and_its_mind},

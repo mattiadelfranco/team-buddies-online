@@ -479,9 +479,7 @@ bool can_fly(const Job& job) {
 }
 
 // ------------------------------------------------------------------ in memory
-// These goals share a part with two others, so their memory begins with a pointer to a pointer to them
-u32 goal_behind(u32 memory) { return mem_read32(mem_read32(memory)); }
-
+// These goals share a part with two others, so their memory begins with a pointer to a pointer to them (goal_behind)
 // Makes one that goes to a place, which it puts on its mind's path
 u32 construct_with_place(CPU* c, u32 methods) {
     const u32 memory = c->r[4];

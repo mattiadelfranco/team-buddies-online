@@ -50,6 +50,8 @@ template <class T> struct Fields {
 // Whatever stands in a battle, a unit, a crate, a vehicle, a house, begins alike.
 namespace thing {
 inline constexpr u32 SIZE = 184;                 // of what all of them have; most go on with more of their own
+inline constexpr Field<u32> link{0};              // its place in the game's list of who watches what, NOT_LINKED once it has ended
+inline constexpr u32 NOT_LINKED = ~0u;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its type
 // some of their numbers in it: KIND answers with a ThingKind, SORT with the Sort the computer goes by
 enum Routine : u32 { KIND = 3, SORT = 4, POINTED_OUT = 8, HIDDEN_FROM = 12 };   // POINTED_OUT: an order is about it, it blinks
@@ -1384,6 +1386,7 @@ inline constexpr Field<u16> turn_step{254};       // how far a player turns the 
 inline constexpr u32 GUN_AT = 258;                // where in its model the gun is fixed, a position
 inline constexpr Field<s16> engine_sound{256};    // -1 none
 inline constexpr Field<u32> species{296};         // what sort of vehicle it is, 1 to 12: vehicle::TURRET is one
+inline constexpr u32 BOMBER = 74;                 // the number of the plane that flies low and drops black crates
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 inline constexpr Field<u32> sneaks{304};          // not 0: it can make itself invisible
 inline constexpr Field<u32> toy{308};             // -> the toy that gives it
@@ -1392,6 +1395,7 @@ inline constexpr Field<u16> acceleration{318};    // and how much faster it gets
 inline constexpr Field<s16> steering{320};        // how far its front turns in a step
 inline constexpr Field<s16> braking{322};         // how much slower the brakes make it in a step
 inline constexpr Field<u16> life{330};
+inline constexpr Field<u16> gun_down{346};        // of one that flies: the angle its gun points down at
 inline constexpr Field<s16> cruising_height{348}; // of one that flies: how high above 0 the computer keeps it, more or less
 inline constexpr Field<s16> fastest_spin{368};    // of one that turns on the spot, in a step,
 inline constexpr Field<s16> spin_gained{370};     // and how much of that it gains or loses in one
@@ -1778,6 +1782,7 @@ inline constexpr Field<u16> turns{18};            // for how many turns of the m
 // What the player of the story has done so far; a save holds it
 namespace progress {
 inline constexpr Field<u32> won{0};               // a bit for each mission
+inline constexpr Field<u32> won_with_bonus{4};    // the same
 enum Mark : u32 { WON = 0, WON_WITH_BONUS = 1 };  // the second has a word like that of its own, after the first
 inline constexpr Fields<u32> opened{12, 2};       // a bit for each thing that missions open
 inline constexpr u32 MISSIONS = 44;               // where the best results begin, a mission_result for each map
@@ -1832,6 +1837,7 @@ inline constexpr Field<u8> high{14};              // in pixels; its name is at t
 // A sensor measures one thing: units, vehicles' health, items or time, on the whole map or in zones.
 namespace sensor {
 inline constexpr u32 SIZE = 164, UNIT_PLACES = 12;
+inline constexpr Field<s16> place{0};             // its place in the list of sensors
 inline constexpr Field<u16> teams_in{2};          // how many of its teams it met (from a list: how many of their units)
 inline constexpr Field<u16> vehicles_in{4};       // how many of its vehicles there are, or their health
 inline constexpr Field<u16> teams_met{6};         // a bit for each team it met
@@ -1842,7 +1848,9 @@ inline constexpr Field<s16> teams_listed{14};     // ... how many teams, -1 any 
 inline constexpr Field<u32> any_units_listed{12}; // ... those two at once: 0, no units at all
 inline constexpr Field<s16> vehicles_listed{16};
 inline constexpr Field<s16> items_listed{18};
+inline constexpr Field<u32> any_things_listed{16};   // ... and those two at once
 inline constexpr Field<s16> on{20};               // 0 off, below 0 always on, else a count that rules raise and lower
+inline constexpr s16 ALWAYS_ON = -1;
 inline constexpr Field<u16> units_in{22};         // how many of `units`
 inline constexpr Fields<s16> zone_left{24, 4, 8};   // its zones, in half-tiles, the sides included
 inline constexpr Fields<s16> zone_top{26, 4, 8};
@@ -1882,6 +1890,8 @@ inline constexpr Field<u32> routines{160};        // -> the table of the game's 
 // A condition compares a sensor with a number or with another sensor. The same record can be an action instead, done
 // when its rule is done: the operation says which of the two.
 namespace condition {
+inline constexpr u32 SIZE = 24;
+inline constexpr Field<u16> place{0};             // its place in the list of conditions
 inline constexpr Field<u32> sensor_a{4};          // -> a sensor
 inline constexpr Field<u32> sensor_b{8};          // -> the sensor it is compared with, for those operations
 inline constexpr Field<u32> operation{12};
@@ -1898,7 +1908,8 @@ enum Operation : u32 {
     START_CLOCK_2, STOP_CLOCK_2,
     SET_PLAYER_NUMBER,                            // action: `value` into the player's record; what it is for is not known
     SHOW_MESSAGE,                                 // action: text number `value`
-    OPERATIONS                                    // the port's own start at FIRST_NEW_OPERATION (rec.h)
+    OPERATIONS,                                   // the port's own start at FIRST_NEW_OPERATION (rec.h)
+    NONE = 0xFFFFFFFF
 };
 inline constexpr Field<s32> value{16};
 inline constexpr Field<u32> always_true{20};      // not 0: it holds, whatever the sensors say
@@ -1907,6 +1918,7 @@ inline constexpr Field<u32> always_true{20};      // not 0: it holds, whatever t
 // A rule does something when all its conditions hold, once, or again each time a rule makes it ready.
 namespace rule {
 inline constexpr u32 SIZE = 236;
+inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for it
 inline constexpr Field<s16> place{8};             // its place in the list of rules
 inline constexpr Field<u32> mode{12};             // what it does:
 enum Mode : u32 {
@@ -1915,18 +1927,29 @@ enum Mode : u32 {
     OBJECTS_ON, OBJECTS_OFF, PAINT_OBJECTS,       // paint: in the colour of the zone's team
     BRING_VEHICLES
 };
+inline constexpr Fields<u32> crate_zones{16, 2};  // -> the zones it starts or stops
+inline u32 units_sent(u32 rule, u32 index) { return rule + 24 + index * 12; }      // what it sends to a place (rule_sends)
+inline u32 vehicles_sent(u32 rule, u32 index) { return rule + 64 + index * 12; }   // the same
 inline constexpr Fields<u32> objects{48, 2};      // -> objects and vehicles that must be destroyed first (0: destroyed)
 inline constexpr Fields<u32> vehicles{56, 2};
 inline constexpr Fields<u32> conditions{88, 6};   // -> its conditions and actions
+inline constexpr Fields<u16> unit_types{112, 2, 4}, unit_counts{114, 2, 4};   // the units that come from their own place
+inline u32 black_crate(u32 rule, u32 index) { return rule + 120 + index * 8; }     // a crate it drops (rule_drops)
 inline constexpr Fields<u32> animations{136, 4};  // -> animations of the ground it changes
-inline constexpr Fields<u16> rules_to_ready{152, 4, 4};     // places of rules it makes ready again
+inline constexpr Fields<u16> rules_to_ready{152, 4, 4};     // places of rules it makes ready again,
+inline constexpr Fields<u32> ready_as_in_script{152, 4};    // with the other half of each number as the script has it
 inline constexpr Fields<u32> strength_sensors{168, 4, 8};   // -> the sensors it gives a strength ...
 inline constexpr Fields<s32> strength_values{172, 4, 8};    // ... and which
+inline constexpr Field<s16> shown_x{200}, shown_z{202};     // the middle of its objects, where the points it gives are shown
+inline constexpr Field<u8> crate_zone_count{204}, place_unit_count{205};
 inline constexpr Field<u8> object_count{206};
 inline constexpr Field<u8> vehicle_count{207};
+inline constexpr Field<u8> sent_vehicle_count{208};
 inline constexpr Field<u8> condition_count{209};
+inline constexpr Field<u8> unit_count{210};
 inline constexpr Field<u8> state{211};
 inline constexpr u8 DONE = 1, RUNNING = 2, READY_AGAIN = 4;   // bits of state
+inline constexpr Field<u16> black_crate_count{212};
 inline constexpr Field<u16> animation_count{214};
 inline constexpr Field<u16> ready_count{216};
 inline constexpr Field<u16> strength_count{218};
@@ -1935,21 +1958,36 @@ inline constexpr Field<u32> any_points{224};      // the two below at once: 0, i
 inline constexpr Field<s16> owner_points{224};    // to the team the zone belongs to ...
 inline constexpr Field<s16> other_points{226};    // ... and to each of the others
 inline constexpr Field<s32> points_owner{228};    // the number of that team
+inline constexpr s32 NO_OWNER = -1;
 inline constexpr Field<u32> points_zone{232};     // -> the zone's sensor, once it was looked for
+}
+
+// Units or a vehicle that a rule sends to a place
+namespace rule_sends {
+inline constexpr Field<u16> type{0}, count{2};
+inline constexpr u32 PLACE = 4;                   // where the position begins
+}
+// A crate that a rule drops
+namespace rule_drops {
+inline constexpr Field<s16> x{0}, y{2}, z{4};     // where it begins to fall
+inline constexpr Field<s16> pick{6};              // what is in it
 }
 
 // An ending: when all its conditions hold the match is over, for the teams it lists.
 namespace ending {
 inline constexpr u32 SIZE = 84;
+inline constexpr Field<s16> place{0};             // its place in the list of endings
 inline constexpr Field<u32> type{4};
 enum Type : u32 {
     WIN = 5, LOSE = 6,
     BONUS = 13,                                   // a mission's bonus goal, which ends nothing
     MOST_POINTS = 14, FEWEST_POINTS = 15,         // the time or the points are up: the first win, or the last lose
-    SPENT = 17                                    // a bonus goal that was reached
+    SPENT = 17,                                   // a bonus goal that was reached
+    NONE = 0xFFFFFFFF
 };
 inline constexpr Field<u16> condition_count{8};
-inline constexpr Field<s16> team_count{10};       // -1: every team
+inline constexpr Field<s16> team_count{10};
+inline constexpr s16 EVERY_TEAM = -1;
 inline constexpr Fields<u32> conditions{12, 10};  // -> its conditions
 inline constexpr Fields<u16> teams{52, 4};
 inline constexpr Fields<u16> unlocks{60, 4};      // what winning opens
@@ -1959,4 +1997,35 @@ inline constexpr u8 NO_OPTION = 0xFF;
 enum Option : u32 { TEXT_WHEN_WON = 0, TEXT_OF_PRIZE = 1, TEXT_WHEN_LOST = 2 };   // each the number of a text
 inline constexpr Fields<u8> missions{73, 7};      // the missions that winning opens
 inline constexpr Field<u32> mission_count{80};
+}
+
+// The script itself, as the file has it: its head, and those of its records. A record's lists stand behind its head, one after
+// the other in the order of their counts here
+namespace script_head {
+inline constexpr Field<u32> milliseconds{28};     // until time is up
+}
+namespace sensor_in_file {
+inline constexpr Field<u32> mode{4}, who{8};
+inline constexpr Field<u32> types_listed{12}, teams_listed{16}, zone_count{20};
+inline constexpr Field<u32> on{24};
+inline constexpr Field<s32> strength{28};
+inline constexpr Field<u32> vehicles_listed{32};
+inline constexpr Field<u32> owner{36};
+inline constexpr Field<u32> items_listed{40};
+inline constexpr u32 LISTS = 44;                  // types, teams, vehicles, items and zones
+}
+namespace rule_in_file {
+inline constexpr Field<u32> mode{0};
+inline constexpr Field<u8> crate_zone_count{4}, place_unit_count{6}, unit_count{7}, condition_count{8}, object_count{9};
+inline constexpr Field<u8> vehicle_count{10}, black_crate_count{11}, animation_count{12}, ready_count{13}, strength_count{14};
+inline constexpr Field<u16> owner_points{16}, other_points{18};
+inline constexpr Field<u8> sent_vehicle_count{20};
+inline constexpr u32 LISTS = 24;                  // in the order of mode_rule_read_lists (mode_script.cpp)
+}
+namespace ending_in_file {
+inline constexpr Field<u32> type{0};
+inline constexpr Field<s8> condition_count{4}, team_count{5}, unlock_count{6};   // below 1 teams: all of them
+inline constexpr Field<u8> text_when_lost{7}, text_of_prize{8}, text_when_won{10};
+inline constexpr Field<u32> mission_count{12};
+inline constexpr u32 LISTS = 16;                  // conditions, teams, what winning opens, missions
 }

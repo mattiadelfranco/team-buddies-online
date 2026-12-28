@@ -90,32 +90,22 @@ inline u32 take_battle_memory(CPU* c, u32 bytes, u32 name = 0) { return call(c, 
 
 using ::StackRoom;
 
-// What one of the game's routines keeps in the register s3, while this lives. Only can_hit (ai_aim.cpp) looks at it, by
-// a fault of the game's, so only the routines that may ask that further down say what theirs would have there.
-class LeftForAim {
-public:
-    LeftForAim(CPU* cpu, u32 value) : c(cpu), before(c->r[S3]) { c->r[S3] = value; }
-    ~LeftForAim() { c->r[S3] = before; }
-    LeftForAim(const LeftForAim&) = delete;
-    LeftForAim& operator=(const LeftForAim&) = delete;
-    static constexpr u32 AN_ADDRESS = 0x80000000; // which one does not matter: it is not 0
-private:
-    static constexpr u32 S3 = 19;
-    CPU* const c;
-    const u32 before;
-};
+// Whether a mind that asks if it can hit its enemy (can_hit, ai_aim.cpp) also hears that the enemy is too near for its
+// weapon. The game means to look at that for every unit on foot, but looks at a register that has something else in it:
+// it does so only in a vote, for as long as the first way out is the best. Kept as it is.
+enum class TooNear { ASKED, IGNORED };
 
 // ------------------------------------------------------------------ what the files of the family give one another
 // ai_senses.cpp
-u32 sense_ask(CPU* c, u32 sense, u32 of_mind);                          // the points of a sense's answer
-u32 sense_vote(CPU* c, u32 sense_number, u32 of_mind, u32 to_beat);     // ... 0 at once if they can't be more than to_beat
+u32 sense_ask(CPU* c, u32 sense, u32 of_mind, TooNear too_near);        // the points of a sense's answer
+u32 sense_vote(CPU* c, u32 sense_number, u32 of_mind, u32 to_beat, TooNear too_near);   // ... 0 at once if not more than to_beat
 u32 sense_most(CPU* c, u32 sense);                                      // the most points it can ever give
 void senses_ready(CPU* c);                                              // works that out for all of them
 u32 points_for(u32 sense, u32 answer);                                  // what a number is worth on a sense's line
 u32 distance_squared(u32 from, u32 to);                                 // between two places, on the ground
 
 // ai_questions.cpp: what the sense with this routine of the game's asks; the points go to `points`. False: not one of them
-bool question_ask(CPU* c, u32 routine, u32 sense, u32 of_mind, u32& points);
+bool question_ask(CPU* c, u32 routine, u32 sense, u32 of_mind, TooNear too_near, u32& points);
 u32 measured_from(u32 buddy);                           // -> the place its distances are measured from
 u32 frozen_percent(u32 buddy);                          // how far the cold has got with it, 0 not at all
 
@@ -139,9 +129,12 @@ u32 attack_reach(u32 of_mind);                  // from how far it attacks
 u32 blast_radius(u32 of_mind);                  // how wide its shots burst
 u32 weapon_word_184(u32 of_mind);
 
-// ai_nearest.cpp: the nearest unit of the teams in a row, whose places in use `list` has; 0 none
-inline constexpr u32 ANY_SORT = ~0u;
-u32 nearest_of_teams(CPU* c, u32 buddy, u32 row, u32 list, u32 sort);
+// ai_nearest.cpp: the unit nearest to a buddy, 0 none
+inline constexpr u32 ANY_SORT = ~0u, ANY_TYPE = ~0u;
+u32 nearest_of_all(CPU* c, u32 buddy, u32 sort, u32 type);              // of the battle, friend or not
+u32 nearest_of_teams(CPU* c, u32 buddy, u32 row, u32 list, u32 sort);   // of the teams in a row, whose places in use `list` has
+u32 nearest_of_units(CPU* c, u32 buddy, u32 row, u32 list);             // of the units in one
+u32 nearest_treasured(CPU* c, u32 own_team, u32 place);                 // of those another team has to guard or to bring home
 
 // ai_pad.cpp
 void build_next_item(CPU* c, u32 of_team, u32 buddy);   // what comes after the one its team builds; the buddy says it
@@ -178,6 +171,7 @@ s16 top_of(u32 its_body);                       // how high it is; up is negativ
 
 // ai_goal_make.cpp: from an order to its goal
 u32 behind_two_pointers(u32 memory);            // -> the goal there: writes the pointers to it that the sorts with vehicles begin with
+inline u32 goal_behind(u32 memory) { return mem_read32(mem_read32(memory)); }   // the goal behind those
 u32 goal_make(CPU* c, u32 parent, u32 order);
 u32 goal_make_before(CPU* c, u32 waiting, u32 order);
 u32 goal_make_about(CPU* c, u32 parent, u32 order, u32 about);
@@ -264,7 +258,7 @@ bool find_way_to_drive(const Job& job, u32 to);
 // ai_aim.cpp: how it fires, and whether it could hit its enemy from here
 void choose_firing(CPU* c, u32 of_mind);
 void press_to_fire(CPU* c, u32 of_mind);
-u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths);
+u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths, TooNear too_near = TooNear::IGNORED);
 
 // ai_drive.cpp: how a vehicle is driven. Who sits at its wheel has the same pad as on foot.
 inline constexpr s32 WHOLE = 4096;                       // a share of all there is
