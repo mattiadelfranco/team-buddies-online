@@ -89,8 +89,9 @@ void find_footing_in_air(CPU* c, u32 buddy);   // the same for a unit in the air
 // ---------------------------------------------------------------- a unit's target (unit_target.cpp)
 constexpr s32 ARMS_LENGTH = 640;               // nearer than this is near enough for any weapon, and for none
 
-inline bool is_attacking(u32 buddy) {          // a blow or a shot under way is not taken back
-    return (unit::action(buddy) & unit::ATTACKS) || (unit::arms_action(buddy) & unit::ARMS_ATTACK);
+// In some moves, once begun, a target stays in reach whatever it does
+inline bool keeps_reach(u32 buddy) {
+    return (unit::busy(buddy, unit::IN_BODY) & unit::BODY_KEEPS_REACH) || (unit::busy(buddy, unit::IN_ARMS) & unit::ARMS_KEEP_REACH);
 }
 void set_in_reach(u32 buddy, bool in_reach);
 s32 reach_of(u32 weapon);                      // how near its target must be for a unit with this weapon to use it

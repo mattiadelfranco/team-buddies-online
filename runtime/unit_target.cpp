@@ -207,7 +207,7 @@ Space middle_of_body(u32 one) {
 }
 
 Verdict judge_for_weapon(CPU* c, u32 buddy, u32 weapon, u32 target) {
-    if (!is_attacking(buddy)) set_in_reach(buddy, false);
+    if (!keeps_reach(buddy)) set_in_reach(buddy, false);
     const Space to_target = {thing::x(target) - unit::x(buddy), thing::y(target) - unit::y(buddy), thing::z(target) - unit::z(buddy)};
     const u32 distance_squared = length_squared(from_hands_to(c, buddy, to_target));
     const u32 most = weapon_type::lock_most(weapon::type(weapon)), reach = (u32)reach_of(weapon);
@@ -255,7 +255,7 @@ u32 take_target(CPU* c, u32 buddy, u32 target) {
         set_target(c, buddy, target);
     } else {
         if (unit::target(buddy)) let_target_go(c, buddy);
-        if (!is_attacking(buddy)) set_in_reach(buddy, false);
+        if (!keeps_reach(buddy)) set_in_reach(buddy, false);
     }
     return verdict;
 }
@@ -276,7 +276,7 @@ void face_target(CPU* c, u32 buddy, u32 target) {
     const u32 distance_squared = length_squared(from_hands_to(c, buddy, {-from_target_x, 0, -from_target_z}));
     const u32 weapon = unit::in_hand(buddy), reach = weapon ? (u32)reach_of(weapon) : (u32)ARMS_LENGTH;
     if (distance_squared < reach * reach) set_in_reach(buddy, true);
-    else if (!is_attacking(buddy)) set_in_reach(buddy, false);
+    else if (!keeps_reach(buddy)) set_in_reach(buddy, false);
 }
 
 // Without a target it looks where it walks: while its aim is on its way back, at once

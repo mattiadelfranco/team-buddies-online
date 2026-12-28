@@ -196,8 +196,8 @@ void armed_unit(RoutineCase& test) {
     arm(test, buddy);
     set(test, unit::facing, buddy, test.random(4096));
     set(test, unit::walk_angle, buddy, test.chance(20) ? (u32)unit::facing(buddy) : test.random(4096));
-    set_bits(test, unit::action, buddy, {test.pick({0x800u, 0x1000u, 0x2000u, 0x4000u})});
-    set_bits(test, unit::arms_action, buddy, {unit::ARMS_ATTACK});
+    test.set32(unit::busy.at(buddy, unit::IN_BODY), test.chance(50) ? test.pick({0x800u, 0x1000u, 0x2000u, 0x4000u}) : 0);
+    test.set32(unit::busy.at(buddy, unit::IN_ARMS), test.chance(20) ? unit::ARMS_KEEP_REACH : 0);
     set_bits(test, unit::state_flags, buddy, {unit::TARGET_STUNNED, unit::TARGET_IN_REACH, unit::AIM_ARRIVED, unit::AIM_POSSIBLE});
     set(test, unit::goal_unit, buddy, test.chance(50) ? test.pick(units) : 0);
     set(test, unit::vehicle, buddy, test.chance(10) ? test.pick(things) : 0);
