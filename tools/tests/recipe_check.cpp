@@ -1,11 +1,11 @@
-// recipe_check.cpp - custom levels to recipes and back (launcher/recipe.h), with the disc:
-//   c++ -std=c++17 -O2 -fsanitize=address,undefined -Iruntime -Ilauncher -o /tmp/recipe_check tools/tests/recipe_check.cpp
-//       launcher/recipe.cpp runtime/tbmap.cpp runtime/tbmap_level.cpp
+// recipe_check.cpp - custom levels to recipes and back (launcher/services/recipe.h), with the disc:
+//   c++ -std=c++17 -O2 -fsanitize=address,undefined -I. -o /tmp/recipe_check tools/tests/recipe_check.cpp
+//       launcher/services/recipe.cpp shared/tbmap.cpp shared/tbmap_level.cpp
 //   recipe_check <disc.bin> [--out <folder>] [--fuzz <n>] <file.tbmap>...
 // Each map: its recipe is made, put together again, compared with the map, and damaged n times (none may crash or give a
 // package other than the recipe's). --out keeps the recipes: the same maps with another edition of the disc must give the
 // same files. The exit status is 1 when a map failed.
-#include "recipe.h"
+#include "launcher/services/recipe.h"
 
 #include <cstdlib>
 #include <cstring>

@@ -1,4 +1,4 @@
-    // vehicles.inc - the disc's 84 vehicles and the port's own from 84 on (runtime/vehicle_set.cpp). Part of k_patches
+    // vehicles.inc - the disc's 84 vehicles and the port's own from 84 on (game/battle/vehicles/vehicle_set.cpp). Part of k_patches
     // (region_pal.inc). With none of the port's in the battle every line computes what the game's code does.
     {"GAME", 0x800F5D68u, nullptr, "c->r[4] = vehicle_slot(c->r[4], c->r[2]);"},   // a type by its number
     // the battle's types: the table cleared, a type's address stored, a type made from its row

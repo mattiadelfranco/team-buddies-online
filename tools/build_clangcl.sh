@@ -55,7 +55,7 @@ compile() {
          "$LLVM/bin/clang-cl" $CL_FLAGS $CL_QUIET \
              "/imsvc$XWIN/crt/include" "/imsvc$XWIN/sdk/include/ucrt" "/imsvc$XWIN/sdk/include/um" \
              "/imsvc$XWIN/sdk/include/shared" "/imsvc$XWIN/sdk/include/winrt" \
-             -I"$ROOT/runtime" -I"$GEN" -I"$SDL/include" -c "/Fo$o" -- "$f" || exit 255' _
+             -I"$ROOT" -I"$ROOT/game/recompiled" -I"$GEN" -I"$SDL/include" -c "/Fo$o" -- "$f" || exit 255' _
 }
 
 # link <switches and inputs...>; /ignore:4099: xwin leaves out the CRT's .pdb files, so its code has no debug info
@@ -77,9 +77,9 @@ shaders() {
     for s in gpu present; do
         u=$(echo "$s" | tr a-z A-Z)
         hs=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], encoding="utf-8").read().encode()).hexdigest())' \
-            "$ROOT/runtime/shaders/$s.hlsl")
-        if ! grep -q "^#define ${u}_D3D12_SHA256 \"$hs\"" "$ROOT/runtime/sdl/shaders_d3d12.inc"; then
-            echo "error: runtime/sdl/shaders_d3d12.inc is missing or was not made from runtime/shaders/$s.hlsl"
+            "$ROOT/game/renderer/shaders/$s.hlsl")
+        if ! grep -q "^#define ${u}_D3D12_SHA256 \"$hs\"" "$ROOT/game/renderer/shaders/shaders_d3d12.inc"; then
+            echo "error: game/renderer/shaders/shaders_d3d12.inc is missing or was not made from game/renderer/shaders/$s.hlsl"
             echo "       run tools/build_shaders.py (it needs fxc.exe from the Windows SDK), then build again"
             exit 1
         fi
@@ -97,7 +97,7 @@ fi
 
 if [ "$MODE" = all ] || [ "$MODE" = misses ]; then
     echo "=== building recompiler (for this machine)"
-    $CXX -std=c++17 -O2 -w -I"$ROOT/runtime" "$ROOT/recomp/recomp.cpp" -o "$OUT/recomp"
+    $CXX -std=c++17 -O2 -w "$ROOT/recomp/recomp.cpp" -o "$OUT/recomp"
     echo "=== recompiling game code from \"$DISC\""
     rm -f "$GEN/"*.cpp
     set --
@@ -118,17 +118,14 @@ if [ "$MODE" != launcher ]; then
     rm -f "$OBJ/"*.obj
     set --
     # with the SDL GPU renderer of Linux and macOS, which draws with Direct3D 12 here, or else Vulkan
-    for f in "$ROOT/runtime/"*.cpp "$ROOT/runtime/sdl/gpu_sdlgpu.cpp" "$ROOT/runtime/sdl/sdl_present.cpp" \
-        "$ROOT/runtime/sdl/sdl_plain.cpp"; do
-        [ "$(basename "$f")" = recomp.cpp ] || set -- "$@" "$f"
-    done
+    for f in $(sh "$ROOT/tools/sources.sh" game windows); do set -- "$@" "$ROOT/$f"; done
     compile "$OBJ" "$@"
-    rc "$OUT/game.res" "$ROOT/runtime/game.rc"
+    rc "$OUT/game.res" "$ROOT/game/platform/windows/game.rc"
     [ "$MODE" = engine ] || ls "$GENOBJ/"*.obj > /dev/null 2>&1 || { echo "no recompiled code in $GENOBJ: build everything first"; exit 1; }
     echo "=== linking"
     # /PDBALTPATH: the exe names only its .pdb file, not the folder it was built in
     link "/OUT:$OUT/$GAME.exe" /STACK:33554432 /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /MANIFEST:EMBED \
-        "/MANIFESTINPUT:$ROOT/runtime/game.manifest" "$OBJ/"*.obj ${GENOBJ:+"$GENOBJ/"*.obj} "$OUT/game.res" \
+        "/MANIFESTINPUT:$ROOT/game/platform/windows/game.manifest" "$OBJ/"*.obj ${GENOBJ:+"$GENOBJ/"*.obj} "$OUT/game.res" \
         "$SDL/lib/x64/SDL3.lib"
     cp "$SDL/lib/x64/SDL3.dll" "$OUT/"
     if [ "$MODE" = engine ]; then # what makes $GAME.code on the player's PC (tools/package_maker.sh)
@@ -147,8 +144,10 @@ fi
 echo "=== building launcher"
 mkdir -p "$OUT/launcher"
 rm -f "$OUT/launcher/"*.obj
-compile "$OUT/launcher" "$ROOT/launcher/"*.cpp "$ROOT/runtime/settings.cpp" "$ROOT/runtime/tbmap.cpp" "$ROOT/runtime/tbmap_level.cpp" "$ROOT/runtime/mp3.cpp" "$ROOT/runtime/discord_ipc.cpp"
-rc "$OUT/launcher/launcher.res" "$ROOT/launcher/launcher.rc"
+set --
+for f in $(sh "$ROOT/tools/sources.sh" launcher windows); do set -- "$@" "$ROOT/$f"; done
+compile "$OUT/launcher" "$@"
+rc "$OUT/launcher/launcher.res" "$ROOT/launcher/windows/launcher.rc"
 link "/OUT:$OUT/TeamBuddiesLauncher.exe" /SUBSYSTEM:WINDOWS /MANIFEST:EMBED "$OUT/launcher/"*.obj \
     "$OUT/launcher/launcher.res" "$SDL/lib/x64/SDL3.lib" user32.lib gdi32.lib
 cp "$SDL/lib/x64/SDL3.dll" "$OUT/"
