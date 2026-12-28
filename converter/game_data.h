@@ -1,0 +1,30 @@
+// game_data.h - the game's data files: what the converter makes of the player's disc, once, and the game reads from then on.
+// The one header of the converter that the game and the launcher include.
+//
+// They are a folder beside the launcher. Its list, one line a file after the first, says what is in it:
+//   TBDATA <version>
+//   <hash, 16 hex digits> <bytes> <name, with '/' between folders>
+// The files are the same, byte for byte, on every system, so two players have the same data when their lists are the same.
+#pragma once
+#include <cstdint>
+#include <cstdio>
+#include <string>
+
+namespace game_data {
+
+constexpr char FOLDER[] = "game_data";
+constexpr char LIST[] = "files.txt";
+
+// Goes up with every change to what the converter writes: the data made by another version is made again
+constexpr int VERSION = 1;
+
+inline std::string first_line_of_list() { return "TBDATA " + std::to_string(VERSION) + "\n"; }
+
+// A file of BUDDIES.DAT, the disc's archive, as the disc has it: the game knows them by their numbers
+inline std::string entry_name(uint32_t number) {
+    char name[32];
+    std::snprintf(name, sizeof name, "entries/%04u.bin", (unsigned)number);
+    return name;
+}
+
+} // namespace game_data

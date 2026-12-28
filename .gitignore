@@ -9,6 +9,8 @@
 /generated-*/
 # files extracted from the disc
 /disc/
+game_data/
+game_data.new/
 # disc images
 *.cue
 *.bin
