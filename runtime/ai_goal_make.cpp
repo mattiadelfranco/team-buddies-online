@@ -22,9 +22,7 @@ constexpr u32 BEGIN_101 = ra(0x800D8834u);
 constexpr u32 BEGIN_234 = ra(0x800DC888u);
 constexpr u32 BEGIN_237 = ra(0x800D8198u);
 constexpr u32 BEGIN_242 = ra(0x800E1204u);
-// These make it in a single go: memory, 1, order, mind; and, but for the first, the place it is to go to
-constexpr u32 MAKE_19 = ra(0x800D2014u);
-constexpr u32 MAKE_19_TO_PLACE = ra(0x800D4708u);
+// These make it in a single go: memory, 1, order, mind, the place it is to go to
 constexpr u32 MAKE_41_TO_PLACE = ra(0x800D7750u);
 constexpr u32 MAKE_52_TO_PLACE = ra(0x800DD234u);
 constexpr u32 MAKE_210_TO_PLACE = ra(0x800DE400u);
@@ -92,7 +90,7 @@ const Sort k_sorts[] = {
     {AT_START, ra(0x800C5F5Cu), PLAIN_BEGIN, {243}},
     {AT_START, ra(0x800C61FCu), PLAIN_BEGIN, {244}},
 };
-constexpr u16 SORT_19 = 19;                         // the one the game makes in a single go
+constexpr u16 SORT_GO = 19;                         // the one the game makes in a single go
 
 u32 sort_of(u32 order) { return order_row::sort(mem_read32(ORDERS) + order_row::SIZE * order); }
 
@@ -134,31 +132,32 @@ WayMaker way_maker(u32 sort) {
     const bool is_like_52 = (sort >= 114 && sort <= 116) || (sort >= 206 && sort <= 209);
     if (is_like_52 || sort == 52 || sort == 157 || sort == 223) return {routine::MAKE_52_TO_PLACE, BEHIND_TWO_POINTERS};
     if (sort == 210) return {routine::MAKE_210_TO_PLACE, BEHIND_TWO_POINTERS};
-    if (sort == SORT_19) return {routine::MAKE_19_TO_PLACE, BEHIND_A_POINTER};
     const bool is_like_41 = sort == 41 || sort == 50 || sort == 51 || sort == 72 || (sort >= 199 && sort <= 205) || sort == 216;
     if (is_like_41) return {routine::MAKE_41_TO_PLACE, BEHIND_A_POINTER};
     return {0, AT_START};
 }
 
-// GAME 800CF094: makes a goal to go to `place`, below another. The place is marked with a number of the unit, when it is
-// `marked`. 0 when the order's sort is not one that goes anywhere.
+} // namespace
+
+// GAME 800CF094: makes a goal to go to `place`, below another. When it is `marked` the place keeps which
+// point of a route along the ground's end it is. 0 when the order's sort is not one that goes anywhere.
 u32 make_on_the_way(CPU* c, u32 parent, u32 order, u32 place, bool marked) {
     const u32 IN_ONE_GO = 1;
     const u16 NO_MARK = 0xFFFF;
     const u32 of_mind = goal::mind(parent);
-    position::half_6.set(place, marked ? unit::byte_880(mind::unit(of_mind)) : NO_MARK);
-    const WayMaker maker = way_maker(sort_of(order));
-    if (!maker.routine) return 0;
+    position::half_6.set(place, marked ? ground_end::point(mind::unit(of_mind) + unit::FOLLOWS) : NO_MARK);
+    const u32 sort = sort_of(order);
+    const WayMaker maker = way_maker(sort);
+    if (!maker.routine && sort != SORT_GO) return 0;
 
     const u32 memory = goal_take_memory(c);
-    call_with_six(c, maker.routine, memory, IN_ONE_GO, order, goal::mind(parent), place, 0);
+    if (sort == SORT_GO) go_make_to_place(c, memory, order, of_mind, place);
+    else call_with_six(c, maker.routine, memory, IN_ONE_GO, order, of_mind, place, 0);
     u32 made = mem_read32(memory);
     if (maker.layout == BEHIND_TWO_POINTERS) made = mem_read32(made);
     goal_put_under(parent, made);
     return made;
 }
-
-} // namespace
 
 // GAME 800CF2DC: makes the goal for an order, below another
 u32 goal_make(CPU* c, u32 parent, u32 order) {
@@ -167,8 +166,8 @@ u32 goal_make(CPU* c, u32 parent, u32 order) {
     const u32 memory = goal_take_memory(c);
     const u32 of_mind = goal::mind(parent);
     u32 made = memory;
-    if (number == SORT_19) {
-        call(c, routine::MAKE_19, memory, IN_ONE_GO, order, of_mind);
+    if (number == SORT_GO) {
+        go_make(c, memory, order, of_mind);
         made = mem_read32(memory);
     } else if (const Sort* sort = find_sort(number)) {
         made = make_of_sort(c, memory, *sort, order, of_mind);

@@ -66,54 +66,11 @@ void feel_pain(u32 of_mind, u32 how_much) {
     mind::pain.set(of_mind, still_hurts ? mind::pain(of_mind) + how_much : how_much);
 }
 
-// ------------------------------------------------------------------ the way it walks
-// GAME 800CD80C
-void path_clear(u32 of_mind) { mind::path_top.set(of_mind, -1); }
-
-u32 path_place(u32 of_mind, s32 i) { return of_mind + mind::PATH + position::SIZE * (u32)i; }
-
-// GAME 800CD758: takes that place off the path and copies it to `to`
-void path_take(u32 of_mind, u32 to) {
-    const s32 top = mind::path_top(of_mind);
-    const u32 from = path_next(of_mind);
-    const u32 first_half = position::first_half(from);
-    const u32 second_half = position::second_half(from);
-    position::first_half.set(to, first_half);
-    position::second_half.set(to, second_half);
-    if (top >= 0) mind::path_top.set(of_mind, top - 1);
-}
-
-// GAME 800CD7C8: a place to go through before the others; false when the path is full
-bool path_add(u32 of_mind, u32 at) {
-    const s32 top = mind::path_top(of_mind) + 1;
-    if (top >= (s32)mind::PATH_PLACES) return false;
-    mind::path_top.set(of_mind, top);
-    const u32 to = path_place(of_mind, top);
-    position::first_half.set(to, position::first_half(at));
-    position::second_half.set(to, position::second_half(at));
-    return true;
-}
-
-// GAME 800CD818
-bool path_goes_through(u32 of_mind, u32 at) {
-    for (s32 i = 0; i <= mind::path_top(of_mind); i++) {
-        const u32 step = path_place(of_mind, i);
-        if (position::first_half(step) == position::first_half(at) && position::second_half(step) == position::second_half(at)) return true;
-    }
-    return false;
-}
-
 // ------------------------------------------------------------------ its unit and its weapon
 // GAME 800CD6E4: how wide its shots burst
 u32 blast_radius(u32 of_mind) {
     const u32 held = unit::in_hand(mind::unit(of_mind));
     return held ? shot_type::reach(weapon_type::shot(weapon::type(held))) : 0;
-}
-
-// GAME 800CDBBC
-u32 weapon_word_184(u32 of_mind) {
-    const u32 held = unit::in_hand(mind::unit(of_mind));
-    return held ? weapon::word_184(held) : 0;
 }
 
 // ------------------------------------------------------------------ its goals
@@ -141,7 +98,7 @@ void drop_goals(CPU* c, u32 of_mind) {
     path_clear(of_mind);
     goals_let_go(c, mind::root_goal(of_mind));
     mind::word_180.set(of_mind, 1);
-    unit::word_860.set(mind::unit(of_mind), 0);
+    ground_end::number.set(mind::unit(of_mind) + unit::FOLLOWS, 0);
 }
 
 // GAME 800CD4B4: makes an order into a goal, in the place of those it has
@@ -281,7 +238,7 @@ void forget_all(CPU* c, u32 of_mind) {
     set_point(of_mind, NO_POINT);
     mind::time_36.set(of_mind, 0);
     mind::area.set(of_mind, 0);
-    mind::word_188.set(of_mind, 0);
+    mind::zone.set(of_mind, 0);
     if (mind::link(of_mind) == mind::NOT_LINKED) call(c, routine::WATCHER_JOIN, of_mind);
 }
 
@@ -349,6 +306,12 @@ void start(CPU* c, u32 of_mind, u32 buddy) {
 
 } // namespace
 
+// GAME 800CDBBC
+u32 weapon_word_184(u32 of_mind) {
+    const u32 held = unit::in_hand(mind::unit(of_mind));
+    return held ? weapon::muzzle_out(held) : 0;
+}
+
 // GAME 800CD66C: from how far it attacks
 u32 attack_reach(u32 of_mind) {
     const u32 BARE_HANDS = 272;
@@ -363,10 +326,49 @@ u32 attack_reach(u32 of_mind) {
     return of_shot ? of_shot : BARE_HANDS;
 }
 
+// ------------------------------------------------------------------ the way it walks
+namespace {
+u32 path_place(u32 of_mind, s32 i) { return of_mind + mind::PATH + position::SIZE * (u32)i; }
+}
+
 // GAME 800CD72C: the place it walks to now
 u32 path_next(u32 of_mind) {
     const s32 top = mind::path_top(of_mind);
     return top < 0 ? NO_STEP : path_place(of_mind, top);
+}
+
+// GAME 800CD80C
+void path_clear(u32 of_mind) { mind::path_top.set(of_mind, -1); }
+
+// GAME 800CD758: takes that place off the path and copies it to `to`
+void path_take(u32 of_mind, u32 to) {
+    const s32 top = mind::path_top(of_mind);
+    const u32 from = path_next(of_mind);
+    const u32 first_half = position::first_half(from);
+    const u32 second_half = position::second_half(from);
+    position::first_half.set(to, first_half);
+    position::second_half.set(to, second_half);
+    if (top >= 0) mind::path_top.set(of_mind, top - 1);
+}
+
+// GAME 800CD7C8: a place to go through before the others; false when the path is full
+bool path_add(u32 of_mind, u32 at) {
+    const s32 top = mind::path_top(of_mind) + 1;
+    if (top >= (s32)mind::PATH_PLACES) return false;
+    mind::path_top.set(of_mind, top);
+    const u32 to = path_place(of_mind, top);
+    position::first_half.set(to, position::first_half(at));
+    position::second_half.set(to, position::second_half(at));
+    return true;
+}
+
+// GAME 800CD818
+bool path_goes_through(u32 of_mind, u32 at) {
+    for (s32 i = 0; i <= mind::path_top(of_mind); i++) {
+        const u32 step = path_place(of_mind, i);
+        if (position::first_half(step) == position::first_half(at) && position::second_half(step) == position::second_half(at)) return true;
+    }
+    return false;
 }
 
 // GAME 800CD600: lets go of every button and stick of its unit's pad
@@ -393,6 +395,8 @@ u32 pain_now(u32 of_mind) {
 }
 
 void enemy_forget(CPU* c, u32 of_mind) { watch(c, of_mind, mind::enemy, 0); }
+
+void walk_past(CPU* c, u32 of_mind, u32 what) { watch(c, of_mind, mind::other_crate, what); }
 
 } // namespace ai
 

@@ -262,7 +262,7 @@ Answer has_ammo_for_a_shot(const Asker& me) {
 u32 shots_a_second(u32 kind) {
     const u32 STEPS_A_SECOND = 25;
     const u32 burst = weapon_type::burst(kind);
-    const u32 pause = burst == 1 ? weapon_type::between_shots(kind) : weapon_type::between_bursts(kind);
+    const u32 pause = burst == 1 ? weapon_type::between_bursts(kind) : weapon_type::between_shots(kind);
     const u32 shots = pause ? STEPS_A_SECOND / pause : STEPS_A_SECOND;
     return burst != 1 && burst < shots ? burst : shots;
 }

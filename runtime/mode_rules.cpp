@@ -468,7 +468,7 @@ u32 rule_after(u32 some_rule) {
 // The zone whose owner gets the rule's points. A rule about the zone itself names it. One that gives points as time goes
 // by only names a clock: then it is the zone of the rule that starts that clock, the other one that uses it.
 u32 find_points_zone(u32 some_rule) {
-    const bool capture = setup::battle_type(SETUP) == setup::CAPTURE;
+    const bool capture = setup::has(SETUP, battle_trait::CAPTIVES);
     u32 about_zone = condition_with(some_rule, capture ? condition::EQUALS : condition::ZONE_JUST_TAKEN);
     if (!about_zone) {
         const u32 clock = clock_of(some_rule);
@@ -673,7 +673,7 @@ void clear_if_clock(u32 some_sensor) {
 // points it is made to hold, and until then its clock is put back a step, so that time never ends the battle.
 void check_points_limit() {
     const s32 limit = setup::points_limit(SETUP);
-    if (setup::battle_type(SETUP) == setup::STORY || limit < 0) return;
+    if (setup::has(SETUP, battle_trait::IS_MISSION) || limit < 0) return;
     const u32 some_condition = mem_read32(LIMIT_CONDITION);
     const u32 clock = condition::sensor_a(some_condition);
     if (!a_team_has_points(limit)) {
@@ -749,7 +749,7 @@ void end_by_points(CPU* c, u32 some_ending) {
 
 bool ending_holds(CPU* c, u32 some_ending) {
     // a Death Match ends at once when only computers are left
-    if (setup::battle_type(SETUP) == setup::DEATH_MATCH && call_game(c, NO_HUMAN_TEAM_LEFT, some_ending)) return true;
+    if (setup::has(SETUP, battle_trait::ENDS_WITHOUT_PLAYERS) && call_game(c, NO_HUMAN_TEAM_LEFT, some_ending)) return true;
     return each_condition_of_ending(some_ending, condition_holds);
 }
 
