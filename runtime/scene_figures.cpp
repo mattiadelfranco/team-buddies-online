@@ -23,7 +23,7 @@ bool can_be_captured(u32 one) {
     return number >= FIRST && number <= LAST;
 }
 // They stand in groups, one for each team in the teams' order
-u32 colour_of_its_catcher(u32 one) { return colour_of_team(team::number(unit::team(one)) - first_group()); }
+u32 colour_of_its_catcher(u32 one) { return colour_of_team(team::number(unit::team(one)) - FIRST_GROUP); }
 
 // Port change: the game looks the catcher up where the records of the teams no longer are (team_table.h)
 Dress dress_of_back(u32 one) {
