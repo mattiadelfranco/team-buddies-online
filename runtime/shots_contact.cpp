@@ -55,7 +55,6 @@ private:
     u32 stack_, list_ = 0, count_ = 0;
 };
 
-u32 kind_of_thing(CPU* c, u32 one) { return call_method(c, thing::routines(one), KIND, one); }
 void hit(CPU* c, u32 one, u32 the_shot) { call_method(c, thing::routines(one), IS_HIT, one, the_shot); }
 bool touch(CPU* c, u32 the_shot) { return call_method(c, shot::routines(the_shot), TOUCH, the_shot, HIT_THEM); }
 void move(CPU* c, u32 the_shot) { call_method(c, shot::routines(the_shot), MOVE, the_shot); }
@@ -80,12 +79,6 @@ Vector turned(const Fields<s16>& matrix, u32 record, const Vector& v, const Vect
         return within_16_bits(((s64)by * 4096 + sum) >> 12);
     };
     return {row(0, moved.x), row(3, moved.y), row(6, moved.z)};
-}
-
-Vector turned_around(const Vector& v, s32 angle) {
-    const u32 entry = SINE_AND_COSINE + ((u32)angle & ONE_TURN_MASK) * 4;
-    const s64 sine = (s16)mem_read16(entry), cosine = (s16)mem_read16(entry + 2);
-    return {within_16_bits((cosine * v.x + sine * v.z) >> 12), v.y, within_16_bits((cosine * v.z - sine * v.x) >> 12)};
 }
 
 // ---- a blow

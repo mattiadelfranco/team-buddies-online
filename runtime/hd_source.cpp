@@ -17,6 +17,7 @@
 #include "hd_scene.h"
 #include "hd_world.h"
 #include "region.h"
+#include "vehicle_set.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -67,6 +68,7 @@ std::unordered_map<u32, Tree> s_trees;   // those drawn so far, by object
 int s_fruit;                             // what is on the crown of the tree looked at: HdOnCrown
 std::unordered_map<int, int> s_fruits;   // the same by model number
 bool s_plant;                            // the object looked at is a plant in the game's own picture
+std::unordered_map<int, HdPaint> s_paints; // of the new vehicles in colours of their own, by model number
 std::unordered_set<int> s_plants;        // the same by model number
 u32 s_wood;                              // the wood of the tree looked at, standing or burnt down: 0xRRGGBB
 std::unordered_map<int, u32> s_woods;    // the same by model number
@@ -473,6 +475,12 @@ static void replace_object(u32 object) {
     s_standing[s_views].push_back(one);
 }
 
+static void note_paint(u32 object) {
+    s_paints.erase(s_obj);
+    const VehicleLook* look = s_obj ? vehicle_look(object) : nullptr;
+    if (look && (look->hull >= 0 || look->panel >= 0)) s_paints[s_obj] = {look->hull, look->panel};
+}
+
 void hd_src_object(u32 object) {
     if (!s_view) return;
     s_depth = 0;
@@ -487,6 +495,7 @@ void hd_src_object(u32 object) {
     s_thing = s_obj ? thing_of(object) : THING_OTHER;
     if (s_thing == THING_TREE || s_thing == THING_STUMP || s_thing == THING_PLANT) s_woods[s_obj] = s_wood;
     if (s_obj && (s_thing == THING_OTHER || s_thing == THING_PLANT) && s_plant) s_plants.insert(s_obj); else s_plants.erase(s_obj);
+    note_paint(object);
     replace_object(object);
     if (s_thing == THING_TREE && s_fruit) s_fruits[s_obj] = s_fruit; else if (s_obj) s_fruits.erase(s_obj);
     if (s_thing == THING_TREE || s_thing == THING_STUMP)
@@ -884,6 +893,10 @@ void hd_crown(float x, float y, u8 (&rgb)[3]) {
     for (int k = 0; k < 3; k++) rgb[k] = (u8)(C[i - 1][k + 1] + (C[i][k + 1] - C[i - 1][k + 1]) * t + 0.5f);
 }
 
+HdPaint hd_src_paint(int obj) {
+    const auto found = s_paints.find(obj);
+    return found == s_paints.end() ? HdPaint{} : found->second;
+}
 bool hd_src_plant(int obj) { return s_plants.count(obj) != 0; }
 int hd_src_fruit(int obj) { auto f = s_fruits.find(obj); return f == s_fruits.end() ? 0 : f->second; }
 

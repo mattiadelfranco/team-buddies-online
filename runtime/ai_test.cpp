@@ -65,7 +65,7 @@ void any_numbers_of_vehicle(RoutineCase& test, u32 its_vehicle, u32 buddy, const
 
 void any_numbers_of_crate(RoutineCase& test, u32 its_crate, u32 buddy) {
     u32 flags = crate::flags(its_crate);
-    for (const u32 flag : {crate::MOVING, crate::BLUE, crate::BLACK})
+    for (const u32 flag : {crate::PARACHUTE, crate::BLUE, crate::BLACK})
         if (test.chance(30)) flags ^= flag;
     set(test, crate::flags, its_crate, flags);
     set(test, crate::holder, its_crate, test.chance(20) ? buddy : 0);
@@ -82,7 +82,7 @@ void any_numbers_of_team(RoutineCase& test, u32 of_team, const std::vector<u32>&
     const u32 its_pad = team::pad(of_team);
     if (!its_pad) return;
     if (test.chance(10)) set(test, team::pad, of_team, 0);
-    set(test, pad::hurt_at, its_pad, some_time_ago(test));
+    set(test, pad::last_put, its_pad, some_time_ago(test));
     set(test, pad::event_at, its_pad, some_time_ago(test));
     set(test, pad::half_304, its_pad, test.random(65536));
 }
@@ -305,7 +305,7 @@ const RoutineTests tests(OURS_AI, {
     {"enemy_health_percent", VOTE, ANSWERS, question<ra(0x800CA6FCu)>},
     {"base_health_percent", VOTE, ANSWERS, question<ra(0x800CA748u)>},
     {"battle_seconds", VOTE, ANSWERS, question<ra(0x800CA7D0u)>},
-    {"time_since_base_hurt", VOTE, ANSWERS, question<ra(0x800CA808u)>},
+    {"time_since_crate_on_base", VOTE, ANSWERS, question<ra(0x800CA808u)>},
     {"base_half_304", VOTE, ANSWERS, question<ra(0x800CA860u)>},
     {"friend_health_percent", VOTE, ANSWERS, question<ra(0x800CA89Cu)>},
     {"friend_weapon_number_again", VOTE, ANSWERS, question<ra(0x800CA8E8u)>},

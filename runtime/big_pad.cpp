@@ -201,10 +201,9 @@ bool big_pad_apart(u32 a, u32 b, u32 side) {
     return (side < 0x10 && p.y != q.y) || ((side & 0x33) && p.z != q.z) || ((side & 0x3C) && p.x != q.x);
 }
 
-// The pile s2 joins no other one as it is (GAME 800E5EB4). When it is part of a bigger full box of whole piles (four
+// The pile joins no other one as it is (GAME 800E5EB4). When it is part of a bigger full box of whole piles (four
 // that go round a crate in the middle, say), they all become one: true, the pile is no more or has changed
-bool big_pad_join(CPU* c) {
-    const u32 crate = c->r[18];
+bool big_pad_join(CPU* c, u32 crate) {
     if (!big_pad() || (mem_read32(crate + FLAGS) & GOES)) return false;
     const u32 pad = PADS + mem_read32(crate + ON_PAD) * PAD_BYTES;
     const Pile p = pile_at(crate);

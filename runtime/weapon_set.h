@@ -41,6 +41,10 @@ struct WeaponLook {
 };
 const WeaponLook* weapon_set_look(u32 mesh, int held);
 const WeaponLook* weapon_set_look_of(int weapon);   // of that weapon of the battle, nullptr: the game's own
+// The parts of a look in a weapons.json, which a new vehicle has too (vehicle_set.cpp): 0xRRGGBB from six hex digits, -1:
+// not that; and "hd_models" or "hd_textured", false with err set when it is not one. `of`: whose it is, for err.
+long weapon_color(const std::string& text);
+bool weapon_models_read(const tbmap::Json& value, const std::string& of, const char* field, std::map<u32, WeaponModel>& out, std::string& err);
 // the new vehicles of the set this battle is played with (vehicle_set.cpp); null: it is played with none
 const std::vector<struct NewVehicle>* weapon_set_vehicles();
 // The picture the battle's set has for a toy of the game's table ("icon_png"): side x side pixels, RGBA with the

@@ -9,6 +9,7 @@
 #include "hd_textured.h"
 #include "hd_world.h"
 #include "hd_buddy.h"
+#include "vehicle_set.h"
 #include "weapon_set.h"
 #include <algorithm>
 #include <cmath>
@@ -330,6 +331,24 @@ static bool hd_arm_textured_as(Arm& a, const WeaponModel& model) { // false: tha
     }
     a.solid = std::move(solid);
     return true;
+}
+// A model of the set's for a part of a new vehicle. The port has no drawing of its own for most of those: this is all there is
+// of it, and where it cannot be drawn the part stays as the vehicle it is like has it.
+int hd_arm_of_vehicle(u32 hash, u32 object) {
+    static std::unordered_map<u64, int> s_made;   // by the model and the mesh; -1: it is not a model
+    const VehicleLook* look = vehicle_look(object);
+    if (!look || look->textured.empty() || !g_renderer->hd_textured()) return -1;
+    const auto own = look->textured.find(hash);
+    if (own == look->textured.end()) return -1;
+    const u64 key = (own->second.key ^ hash) * 1099511628211ull;
+    if (const auto had = s_made.find(key); had != s_made.end()) return had->second;
+    Arm part;
+    part.hash = hash;
+    const bool good = hd_arm_textured_as(part, own->second);
+    const int which = good ? (int)s_arms.size() : -1;
+    if (good) s_arms.push_back(std::move(part));
+    s_made[key] = which;
+    return which;
 }
 bool hd_arm_textured(int which) { return s_arms[(size_t)which].solid.picture != nullptr; }
 

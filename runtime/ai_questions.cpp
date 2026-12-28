@@ -598,7 +598,7 @@ Answer crate_situation(const Asker& me) {
     const u32 its_crate = mind::crate(me.mind);
     if (!its_crate) return 0;
     if (crate::vehicle(its_crate) || crate::holder(its_crate)) return 3;
-    if (crate::flags(its_crate) & crate::MOVING) return 2;
+    if (crate::flags(its_crate) & crate::PARACHUTE) return 2;
     if (crate::state(its_crate) & crate::LOOSE) return 2;
     const u32 on_base = base_under(me, its_crate);
     const bool single = crate::sides(its_crate) == crate::SINGLE;
@@ -712,9 +712,9 @@ Answer base_health_percent(const Asker& me) {
 }
 
 // GAME 800CA808
-Answer time_since_base_hurt(const Asker& me) {
+Answer time_since_crate_on_base(const Asker& me) {
     const u32 its_base = me.base();
-    return its_base ? time_since(pad::hurt_at(its_base)) : 0;
+    return its_base ? time_since(pad::last_put(its_base)) : 0;
 }
 
 // GAME 800CA860
@@ -833,7 +833,7 @@ constexpr Question k_questions[] = {
     {ra(0x800CA6FCu), enemy_health_percent},
     {ra(0x800CA748u), base_health_percent},
     {ra(0x800CA7D0u), battle_seconds},
-    {ra(0x800CA808u), time_since_base_hurt},
+    {ra(0x800CA808u), time_since_crate_on_base},
     {ra(0x800CA860u), base_half_304},
     {ra(0x800CA89Cu), friend_health_percent},
     {ra(0x800CA8E8u), friend_weapon_number},

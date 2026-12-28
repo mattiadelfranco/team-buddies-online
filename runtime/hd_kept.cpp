@@ -1,6 +1,7 @@
 // hd_kept.cpp - things of flat faces that keep their shape (hd_kept.h), on the processor: what vs_solid (gpu.hlsl) does on the card.
 #include "hd_kept.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 
 namespace {
@@ -66,7 +67,7 @@ HdBodyPoint solid_textured_point(const float (&at)[3], const float (&n)[3], cons
 }
 
 void HdSolid::done() {
-    static u32 ids = 0;
+    static std::atomic<u32> ids{0}; // a pack's models are read on a thread of their own (buddy_share.cpp)
     if (!id) id = ++ids;
     made++;
     changed.clear();

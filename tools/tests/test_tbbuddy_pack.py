@@ -3,6 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import tbbuddy_model as m
 import tbbuddy_pack as t
 
 
@@ -43,6 +44,25 @@ class CheckTest(unittest.TestCase):
                 t.check({"format": 1}, one(**dict(kick, **change)))
         with self.assertRaises(ValueError):
             t.check({"format": 1}, one(**kick, length=400) * 2)
+
+    def test_models(self):
+        files = {"m.tbht": b"TBHT" + bytes(60), "short.tbht": b"TBHT", "a.png": picture()}
+        good = {"buddies": ["cyborg"], "models": {"body": "m.tbht", "left_hand": "m.tbht"}, "worn": False}
+        t.check({"format": 1}, None, [good], files)
+        self.assertEqual(t.used_files([good, {"picture": "a.png"}]), {"m.tbht", "a.png"})
+        for models in ({}, [], {"tail": "m.tbht"}, {"body": "b.tbht"}, {"body": 1}, {"body": "short.tbht"}, {"body": "a.png"}):
+            with self.assertRaises(ValueError, msg=str(models)):
+                t.check({"format": 1}, None, [dict(good, models=models)], files)
+
+    def test_laying_a_model(self):
+        corners = [(-1, 1, 0), (1, 1, 0), (1, 3, 2)]
+        triangle = [tuple((place, (0, 0), (0, 0, 1)) for place in corners)]
+        places = lambda *how: [corner[0] for corner in m.laid(triangle, *how)[0]]
+        self.assertEqual(places("body", 100), [(-50, 0, -50), (50, 0, -50), (50, 100, 50)])
+        self.assertEqual(places("foot", None, 10), [(-10, 0, 23), (10, 0, 23), (10, 20, 43)])
+        self.assertEqual(places("hand", 120), [(-60, -60, -60), (60, -60, -60), (60, 60, 60)])
+        with self.assertRaises(ValueError):
+            m.laid(triangle, "body", 1500)
 
     def test_skins(self):
         pictures = {"a.png": picture(), "square.png": picture(256, 256), "odd.png": picture(300, 150), "text.png": b"hello"}

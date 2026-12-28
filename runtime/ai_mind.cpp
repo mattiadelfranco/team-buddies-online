@@ -114,7 +114,7 @@ u32 reach(u32 of_mind) {
     if (!used) return BARE_HANDS;
     const u32 kind = weapon::type(used);
     if (weapon_type::reach(kind)) return weapon_type::reach(kind);
-    const u32 of_shot = shot_type::computer_range(weapon_type::shot(kind));
+    const u32 of_shot = shot_type::seek_distance(weapon_type::shot(kind));
     return of_shot ? of_shot : BARE_HANDS;
 }
 

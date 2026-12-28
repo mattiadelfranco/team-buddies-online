@@ -37,7 +37,9 @@ class CheckTest(unittest.TestCase):
 
     def test_new_vehicle(self):
         t.check({"format": 1}, {"weapons": {"89": {"like": 15}},
-                                "vehicles": {"84": {"like": 0, "weapon": 89, "top_speed": 9000}, "85": {"like": 83}},
+                                "vehicles": {"84": {"like": 0, "weapon": 89, "top_speed": 9000}, "85": {"like": 83},
+                                             "86": {"like": 14, "engine_like": 1, "hd_hull": "2F6BE0", "hd_panel": "ffffff",
+                                                    "hd_textured": {"0563BC16": "AAEC"}}},
                                 "toys": {"180": {"vehicle": 84, "name_en": "FAST TANK"}, "181": {"vehicle": 85, "icon": 8, "name_en": "WALKER"},
                                          "2": {"vehicle": 5}}})
 
@@ -100,6 +102,11 @@ class CheckTest(unittest.TestCase):
             ({"format": 1}, {"vehicles": {"5": {"like": 5}}}),
             ({"format": 1}, {"vehicles": {"85": {"like": 5}}}),
             ({"format": 1}, {"vehicles": {"84": {"like": 5, "wings": 2}}}),
+            ({"format": 1}, {"vehicles": {"84": {"like": 5, "engine_like": 84}}}),
+            ({"format": 1}, {"vehicles": {"84": {"like": 5, "hd_hull": "red"}}}),
+            ({"format": 1}, {"vehicles": {"84": {"like": 5, "hd_panel": 255}}}),
+            ({"format": 1}, {"vehicles": {"84": {"like": 5, "hd_textured": {"0563BC16": "not base64!"}}}}),
+            ({"format": 1}, {"vehicles": {"84": {"like": 5, "hd_models": {}}}}),
             ({"format": 1}, {"vehicles": {"84": {"like": 5, "top_speed": 0}}}),
             ({"format": 1}, {"vehicles": {"84": {"like": 5, "weapon": 29}}}),
             ({"format": 1}, {"toys": {"180": {"vehicle": 84, "name_en": "NOT IN THE SET"}}}),
