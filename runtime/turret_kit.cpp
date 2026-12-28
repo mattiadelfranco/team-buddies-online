@@ -40,7 +40,7 @@ const u32 TEAM_PAD = 216, PADS = ra(0x801166A0u), PAD_COUNT = ra(0x8011669Cu), P
 const u32 ZONE_MAP = ra(0x800BB3F8u);          // -> 128 x 128 squares of 256 units, a byte each: 0 to 2 plain
 const u32 PLAIN_END = 3;                      // ground, then water; 0x10: no unit goes there
 const int TURRET_HALF = 131, LEVEL = 128;      // half a turret's width; how much higher or lower than its centre a ring may be
-const u32 TEAM_TURRETS = 3;                    // a computer's team has at most these: a battle has room for 18 vehicles in all with the original limits
+const u32 TEAM_TURRETS = 3;                    // a computer's team has at most these: with the original limits a battle has room for 18 vehicles in all
 
 const u32 GAME_NEW_CRATE = ra(0x800E2280u);    // a place in the pool, 0: as many crates as there can be
 const u32 GAME_INIT_CRATE = ra(0x800E423Cu);   // a0 = the place
