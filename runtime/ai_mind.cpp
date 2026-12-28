@@ -36,15 +36,6 @@ const Field<u32> k_watched[] = {
 bool driven_by_mind(u32 buddy) { return unit::control(buddy) == unit::BY_COMPUTER; }
 
 // ------------------------------------------------------------------ what it has in mind
-// GAME 800CD380 and its eight copies, one for each link: puts a thing in the mind and tells the game to clear the link
-// should the thing go (ENG 80074B30; 80074B50 takes the old one off).
-void watch(CPU* c, u32 of_mind, Field<u32> link, u32 what) {
-    const u32 before = link(of_mind);
-    if (before) call(c, routine::UNWATCH, of_mind, before);
-    if (what) call(c, routine::WATCH, of_mind, what);
-    link.set(of_mind, what);
-}
-
 // GAME 800CD25C: a thing it watched is gone.
 void forget_thing(u32 of_mind, u32 gone) {
     if (mind::unit(of_mind) == gone) mind::unit.set(of_mind, 0);
@@ -133,19 +124,6 @@ void give_order_about(CPU* c, u32 of_mind, u32 order, u32 about, s32 vote) {
     if (order == NO_ORDER) return;
     begin_order(c, of_mind, order, vote);
     mind::goal.set(of_mind, make_goal_about(c, of_mind, order, about));
-}
-
-// GAME 800CCD58: puts it in a state. State 0 is that of one with nothing to do: it has no job in the team, and its
-// unit holds its head and hands as it likes.
-void enter_state(u32 of_mind, u32 state, s32 vote) {
-    const u32 LOOK_OF_A_JOB = 0x00780000;
-    mind::vote.set(of_mind, vote);
-    mind::state.set(of_mind, (u16)state);
-    mind::state_row.set(of_mind, word_at(STATE_TABLES, mind::type(of_mind)) + mind_state::SIZE * state);
-    if (state != 0) return;
-    const u32 buddy = mind::unit(of_mind);
-    if (buddy) unit::state_flags.set(buddy, unit::state_flags(buddy) & ~LOOK_OF_A_JOB);
-    mind::attitude_given.set(of_mind, 0);
 }
 
 // Whether it stays with the goal it is at although another order won the vote: it is the same order and not done, or
@@ -364,6 +342,19 @@ bool path_goes_through(u32 of_mind, u32 at) {
     return false;
 }
 
+// GAME 800CCD58: puts it in a state. State 0 is that of one with nothing to do: it has no job in the team, and its
+// unit holds its head and hands as it likes.
+void enter_state(u32 of_mind, u32 state, s32 vote) {
+    const u32 LOOK_OF_A_JOB = 0x00780000;
+    mind::vote.set(of_mind, vote);
+    mind::state.set(of_mind, (u16)state);
+    mind::state_row.set(of_mind, word_at(STATE_TABLES, mind::type(of_mind)) + mind_state::SIZE * state);
+    if (state != 0) return;
+    const u32 buddy = mind::unit(of_mind);
+    if (buddy) unit::state_flags.set(buddy, unit::state_flags(buddy) & ~LOOK_OF_A_JOB);
+    mind::attitude_given.set(of_mind, 0);
+}
+
 // GAME 800CD600: lets go of every button and stick of its unit's pad
 void release_pad(u32 of_mind) {
     const u32 buddy = mind::unit(of_mind);
@@ -390,11 +381,31 @@ u32 pain_now(u32 of_mind) {
 // GAME 800CDB50
 void set_point(u32 of_mind, u32 at) { copy_place(of_mind + mind::POINT, at); }
 
+// GAME 800CD380 and its eight copies, one for each link: puts a thing in the mind and tells the game to clear the link
+// should the thing go (ENG 80074B30; 80074B50 takes the old one off).
+void watch(CPU* c, u32 of_mind, Field<u32> link, u32 what) {
+    const u32 before = link(of_mind);
+    if (before) call(c, routine::UNWATCH, of_mind, before);
+    if (what) call(c, routine::WATCH, of_mind, what);
+    link.set(of_mind, what);
+}
+
 void watch_crate(CPU* c, u32 of_mind, u32 what) { watch(c, of_mind, mind::crate, what); }
 
 void watch_item(CPU* c, u32 of_mind, u32 what) { watch(c, of_mind, mind::item, what); }
 
 void enemy_forget(CPU* c, u32 of_mind) { watch(c, of_mind, mind::enemy, 0); }
+
+// Only a unit and a vehicle can hide
+bool enemy_in_sight(CPU* c, u32 of_mind) {
+    const u32 enemy = mind::enemy(of_mind);
+    if (!enemy) return false;
+    const u32 kind = kind_of(c, enemy);
+    if (kind != KIND_UNIT && kind != KIND_VEHICLE) return true;
+    if (!method(c, enemy, thing::routines.offset, thing::HIDDEN_FROM, mind::unit(of_mind))) return true;
+    enemy_forget(c, of_mind);
+    return false;
+}
 
 void walk_past(CPU* c, u32 of_mind, u32 what) { watch(c, of_mind, mind::other_crate, what); }
 

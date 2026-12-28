@@ -50,8 +50,6 @@ struct Trip {
     u32 number() const { return order_row::number(goal::order_row(of_goal)); }
 };
 
-u32 kind_of(CPU* c, u32 what) { return method(c, what, thing::routines.offset, thing::KIND); }
-u32 sort_of(CPU* c, u32 what) { return method(c, what, thing::routines.offset, thing::SORT); }
 
 u32 pad_of(u32 buddy) { return team::pad(unit::team(buddy)); }
 u32 base_of(u32 buddy) { return pad::base_thing(pad_of(buddy)); }
@@ -299,16 +297,6 @@ bool friend_is_near_path(const Trip& trip) {
     return within(NEAR, path_next(trip.of_mind), place_of(whom));
 }
 
-// Its enemy is there and in sight; one that is a unit or a vehicle and can't be seen is forgotten
-bool has_enemy(const Trip& trip) {
-    if (!trip.enemy) return false;
-    const u32 kind = kind_of(trip.c, trip.enemy);
-    if (kind != KIND_UNIT && kind != KIND_VEHICLE) return POSSIBLE;
-    if (!method(trip.c, trip.enemy, thing::routines.offset, thing::HIDDEN_FROM, trip.buddy)) return POSSIBLE;
-    enemy_forget(trip.c, trip.of_mind);
-    return false;
-}
-
 // GAME 800D2E28
 bool is_possible(const Trip& trip) {
     const u32 whom = mind::friend_unit(trip.of_mind);
@@ -318,7 +306,7 @@ bool is_possible(const Trip& trip) {
     case 81: return trip.enemy != 0;
     case 97: case 98: return can_stand_on_path(trip);
     case 102: return friend_is_near_path(trip);
-    case 103: case 110: case 111: case 112: case 655: case 656: return has_enemy(trip);
+    case 103: case 110: case 111: case 112: case 655: case 656: return enemy_in_sight(trip.c, trip.of_mind);
     case 106: return call(trip.c, routine::ON_THE_MAP, path_next(trip.of_mind)) && mind::crate(trip.of_mind);
     case 107: case 130: return its_vehicle != 0;
     case 108: return its_vehicle && vehicle_type::seats(vehicle::type(its_vehicle)) >= 2;

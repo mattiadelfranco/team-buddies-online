@@ -264,6 +264,18 @@ void goal_begin(u32 made, u32 order, u32 of_mind) {
     goal::place.set(made, mem_read16(PLACE_AT_HAND));
 }
 
+// Beside `waiting`, as the newest. By a fault of the game's the parent keeps `waiting` for its newest child: who goes down the
+// tree from there never comes to the new one, so it is not carried out, nor is its memory given back with the others'.
+void goal_put_before(u32 waiting, u32 made) {
+    const u32 newer = goal::newer(waiting);
+    goal::parent.set(made, goal::parent(waiting));
+    goal::older.set(made, waiting);
+    goal::newer.set(made, newer);
+    if (newer) goal::older.set(newer, made);
+    goal::newer.set(waiting, made);
+    goal::parent.set(waiting, 0);
+}
+
 // Puts a goal on top of those another has made
 void goal_put_under(u32 parent, u32 made) {
     const u32 before = goal::child(parent);
@@ -375,6 +387,9 @@ void ai_goal_destroy(CPU* c) {
 // 800D1EF4 (the root goal has nothing to do); and 800CEF80 (always possible), 800CEFA8 (it did its bit).
 u32 ai_goal_says_no(CPU*) { return 0; }
 u32 ai_goal_says_yes(CPU*) { return 1; }
+
+// GAME 800D9748: a goal that has nothing to do is over with its first bit
+u32 ai_goal_act_nothing(CPU* c) { return goal_finish_well(c, c->r[4]); }
 
 // GAME 800CEF90: from now on it acts
 u32 ai_goal_begin_to_act(CPU* c) {
