@@ -467,6 +467,15 @@ int room_link_open() {
     return ntohs(a.sin_port);
 }
 
+std::vector<std::string> room_link_args(int port) {
+#ifdef _WIN32
+    const long number = (long)GetCurrentProcessId();
+#else
+    const long number = (long)getpid();
+#endif
+    return {"--background", "--control", std::to_string(port), "--launcher", std::to_string(number)};
+}
+
 bool room_link_poll(RoomView& v) {
     if (s_link == INVALID_SOCKET) return false;
     char buf[8192];

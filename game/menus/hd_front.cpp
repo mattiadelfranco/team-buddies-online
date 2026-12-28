@@ -8,8 +8,7 @@
 // has none, so it stays as the game draws it. Everything here only reads the emulated memory.
 // The same way a mission's words and GET READY (HD_BRIEFING: ROT 800CDA38 and its copy in MNU) and the park (HD_PARK: ROT
 // 800C4AA8, over its 3D scene): there the game's texts, buttons and turning arrows are left out of the list by the packets
-// their routines wrote (hud_source.cpp), and only when ours were ready as the list went out. The loading pictures
-// (HD_LOADING) have no list: they begin and end with the game's routines (SYS 8003A6CC, 8003ABB8, 8003B070).
+// their routines wrote (hud_source.cpp), and only when ours were ready as the list went out.
 #include "hd_front.h"
 #include "game/hud/hud_hd.h"
 #include "game/hud/icon_atlas.h"
@@ -61,10 +60,6 @@ bool s_any_sent, s_on;
 bool s_park_ready;             // the park's words are drawn: the game's can be left out
 int s_page, s_title = -1;      // HD_BRIEFING or HD_PARK while its frame is built; the briefing's index
 u32 s_text_lo, s_turn_lo, s_medal_lo; // a text, an arrow or a medal being written, 0: none
-Frame s_load;                  // the loading picture
-bool s_loading;
-u64 s_load_since;
-int s_load_over;               // the disc is done: 1, a list has gone out since: 2; the next frame shown ends it
 u32 s_names;                   // the park's font for the names
 
 u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
@@ -163,10 +158,10 @@ void hd_front_end() {
     if (s_waiting.size() < 4) s_waiting.push_back(std::move(s_built));
 }
 
-void hd_front_reset() { // the game starts again: what it was building or loading never comes
+void hd_front_reset() { // the game starts again: what it was building never comes
     s_buffer = 0;
     s_page = 0;
-    s_loading = s_any_sent = s_on = false;
+    s_any_sent = s_on = false;
     s_waiting.clear();
 }
 
@@ -475,63 +470,8 @@ void hd_page_turn(CPU* c, int part) {
     s_built.m.pics.push_back({way == 8 ? 280 : 281, at, y - 8, 32, 16});
 }
 
-// ---------------------------------------------------------------- the loading pictures
-namespace { void ask(const Frame& f, int ww, int wh); }
-extern u64 g_dbg_frames;
-
-// LOADING (map -1) or a battle's: painted from here on, before the disc has given the game's own
-void hd_load_begin(int map, bool mission) {
-    s_loading = false;
-    hd_menu_levels();
-    s_load = Frame();
-    HdMenu& m = s_load.m;
-    m.state = HD_LOADING;
-    m.title = 1100;
-    m.lang = lang_now();
-    if (mission) { // its tasks; the lessons have none
-        m.task = map < 32 ? map : -1;
-        m.title = map < 32 ? 1000 + map : 1102;
-    } else if (map >= 0) {
-        const int cover = cd_map_cover((u32)map, m.name);
-        if (const char* t = cover < 0 ? nullptr : hd_menu_word(15 + cover, m.lang)) m.name = t;
-        if (m.name.empty() && pack_on()) return; // a picture its author drew: the game shows it
-    }
-    m.bars.push_back({160, 230, 320, 10, 0});
-    s_loading = true;
-    s_load_over = 0;
-    s_load_since = g_dbg_frames;
-    ask(s_load, 0, 0);
-}
-
-void hd_load_bar(int target) { if (s_loading) s_load.m.bars[0].value = std::clamp(target / 224.f, 0.f, 1.f); }
-
-// the disc is done; the game's picture stays until it shows the next frame. A mission's tasks stay until a button is
-// pressed: the load may have taken a second. The game waits where it is, frame by frame in its own VSync
-void hd_load_end(CPU* c, u32 vsync) {
-    if (!s_loading) return;
-    HdMenu& m = s_load.m;
-    if (m.task >= 0 && !netplay_active()) {
-        m.bars.clear();
-        m.pics.push_back({246, 0, 0, 0, 0});
-        platform_loading_reset(); // at normal pace
-        for (bool held = true;;) { // a button held since before counts once let go
-            const u16 now = (g_pads[0].buttons | g_pads[1].buttons) & (PAD_CROSS | PAD_START);
-            if (now && !held) break;
-            held = now != 0;
-            s_load_since = g_dbg_frames;
-            const CPU saved = *c;
-            c->r[4] = 0;
-            c->r[31] = 0;
-            rt_call(c, vsync);
-            *c = saved;
-        }
-    }
-    s_load_over = 1;
-}
-
 // ---------------------------------------------------------------- the lists (hud_source.cpp)
 bool hd_front_packet(u32 addr) {
-    if (s_load_over == 1) s_load_over = 2;
     for (size_t i = 0; i < s_waiting.size(); i++)
         if (addr >= s_waiting[i].lo && addr < s_waiting[i].hi) {
             s_sent = std::move(s_waiting[i]);
@@ -550,7 +490,6 @@ void hd_front_list_end() {
 }
 
 void hd_front_frame() {
-    if (s_loading && s_load_over == 2) s_loading = false;
     s_on = s_any_sent;
     if (s_on) std::swap(s_shown, s_sent);
     s_any_sent = false;
@@ -612,7 +551,7 @@ void lift(HdMenu& m) { // the park's row of buttons ends at the picture's last l
 }
 
 std::string page_of(const HdMenu& m, int w, int h) { // the same screen, whatever moves on it
-    return std::to_string(w) + "x" + std::to_string(h) + "/" + std::to_string(m.state) + "/" + std::to_string(m.title) + "/" + std::to_string(m.lang) + "/" + m.name;
+    return std::to_string(w) + "x" + std::to_string(h) + "/" + std::to_string(m.state) + "/" + std::to_string(m.title) + "/" + std::to_string(m.lang);
 }
 
 // TEAM EDIT's name on the keyboard (team_name.cpp): the keys that type it in the place of the pad's buttons, and what typing
@@ -636,7 +575,7 @@ std::string key_of(const HdMenu& m, int w, int h) {
     std::string k;
     auto put = [&](const auto& v) { k.append((const char*)&v, sizeof v); };
     auto text = [&](const std::string& s) { k += s; k += '\0'; };
-    put(w); put(h); put(m.state); put(m.lang); put(m.sel); put(m.title); put(m.task); put(m.win); text(m.name);
+    put(w); put(h); put(m.state); put(m.lang); put(m.sel); put(m.title); put(m.win);
     for (const HdMenuPic& q : m.pics) { put(q.n); put(q.x); put(q.y); put(q.crc); put(q.px); text(q.key); text(q.name); }
     for (const HdMenuText& t : m.texts) { text(t.s); put(t.x); put(t.y); put(t.w); put(t.selected); put(t.colour); put(t.align); put(t.typed); }
     for (const HdMenuBar& b : m.bars) { put(b.x); put(b.y); put(b.value); }
@@ -668,11 +607,10 @@ Painter& painter() {
 
 std::string s_asked; // what was asked for last
 
-void ask(const Frame& f, int ww, int wh) { // 0: the size of the last time
+void ask(const Frame& f, int ww, int wh) {
     Painter& t = painter();
     std::unique_lock<std::mutex> g(t.mx);
-    if (!ww) { ww = t.ground_w; wh = t.ground_h; }
-    if (!ww || !t.started) return;
+    if (!t.started) return;
     HdMenu m = f.m;
     for (HdMenuPic& q : m.pics) if ((q.n >= 246 && q.n < 254) || q.n == 280 || q.n == 281) hd_front_button(q);
     if (m.state == TEAM_EDIT) typing_keys(m);
@@ -752,21 +690,20 @@ const FpsOverlay* hd_front_overlay(int ww, int wh) {
             t.cv.notify_one();
         }
     }
-    if (s_loading && g_dbg_frames - s_load_since > 3000) s_loading = false;
     s_park_ready = false;
-    if ((!s_on && !s_loading) || ww <= 0 || wh <= 0) {
+    if (!s_on || ww <= 0 || wh <= 0) {
         if (ready || !s_asked.empty()) { ready = false; s_asked.clear(); bare.reset(); }
         return nullptr;
     }
-    const Frame& f = s_loading ? s_load : s_shown;
+    const Frame& f = s_shown;
     if (park != (f.m.state == HD_PARK)) { park = !park; ready = false; bare.reset(); }
     double vw = ww, vh = wh;
     if (park) picture_size(ww, wh, 240, vw, vh); // its words belong to the picture, bars round it or not
     const int pw = (int)std::lround(vw), ph = (int)std::lround(vh);
     ask(f, pw, ph);
     std::unique_lock<std::mutex> g(t.mx);
-    // one of a moment ago too, while the next is painted: also the first of a screen where something moves at every frame
-    // (the loading bar), or none would ever be in time
+    // one of a moment ago too, while the next is painted: also the first of a screen where something moves at every frame,
+    // or none would ever be in time
     if (t.done && (t.done_key == s_asked || (ready && t.done_park == park) || t.done_page == page_of(f.m, pw, ph))) {
         std::swap(p, t.out);
         t.done = false;

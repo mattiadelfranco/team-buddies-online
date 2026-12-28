@@ -62,7 +62,7 @@ Vector up_from(u32 the_shot, const Vector& heading) {
 }
 
 // The model looks along the heading
-void look_ahead(CPU* c, u32 the_shot) {
+void look_ahead(u32 the_shot) {
     const Vector heading = get(shot::heading, the_shot);
     if (!heading.x && !heading.y) {                // level along z: half a turn, or none
         const s16 along_z = (s16)(heading.z < 0 ? -ONE : ONE);
@@ -71,7 +71,7 @@ void look_ahead(CPU* c, u32 the_shot) {
         set_column(the_shot, AHEAD, {0, 0, along_z});
         return;
     }
-    const Vector up = direction_of(c, up_from(the_shot, heading));
+    const Vector up = direction_of(up_from(the_shot, heading));
     set_column(the_shot, ACROSS, square(up, heading));
     set_column(the_shot, UP, up);
     set_column(the_shot, AHEAD, heading);
@@ -130,12 +130,12 @@ void seek_nothing(CPU* c, u32 the_shot) {
         const bool is_high = shot::place(the_shot, 1) < ground - HIGH;   // up is negative
         if (is_high && heading.y <= 0 && !falls(the_shot)) {
             heading.y = (s16)std::max(-heading.y, LEAST_DOWN);
-            heading = direction_of(c, heading);
+            heading = direction_of(heading);
         }
         go_along(the_shot, heading);
     } else if (!has_type_flag(the_shot, shot_type::SLOWS_TO_TURN)) {
         call_game(c, ROUTINE_GAIN_SPEED, the_shot);
-        set(shot::heading, the_shot, direction_of(c, heading));
+        set(shot::heading, the_shot, direction_of(heading));
     }
 }
 
@@ -145,9 +145,9 @@ void turn_to(CPU* c, u32 the_shot, u32 prey) {
     const u32 type = shot::type(the_shot);
     const bool slows_to_turn = has_type_flag(the_shot, shot_type::SLOWS_TO_TURN);
     const Vector heading = get(shot::heading, the_shot);
-    const Vector wanted = direction_of(c, ways_between(the_shot, prey).to_prey);
+    const Vector wanted = direction_of(ways_between(the_shot, prey).to_prey);
     const Vector axis = square(heading, wanted);           // it turns around this
-    s32 turn_sine = along(axis, direction_of(c, axis)), turn_cosine = along(heading, wanted);
+    s32 turn_sine = along(axis, direction_of(axis)), turn_cosine = along(heading, wanted);
 
     if (turn_cosine > STRAIGHT_AHEAD && abs(turn_sine) < HARDLY_TURNS) {
         if (slows_to_turn) call_game(c, ROUTINE_GAIN_SPEED, the_shot);
@@ -166,7 +166,7 @@ void turn_to(CPU* c, u32 the_shot, u32 prey) {
         turn_sine = sine(angle);
         turn_cosine = cosine(angle);
     }
-    const Vector side = direction_of(c, square(axis, heading));   // square to the heading, on the target's side
+    const Vector side = direction_of(square(axis, heading));   // square to the heading, on the target's side
     go_along(the_shot, {(turn_cosine * heading.x + turn_sine * side.x) >> 12, (turn_cosine * heading.y + turn_sine * side.y) >> 12,
                         (turn_cosine * heading.z + turn_sine * side.z) >> 12});
     call_game(c, slows_to_turn && too_far_round ? ROUTINE_LOSE_SPEED : ROUTINE_GAIN_SPEED, the_shot);
@@ -205,7 +205,7 @@ void move(CPU* c) {
     call_game(c, ROUTINE_SLOW_BY_DRAG, the_shot);
     call_game(c, ROUTINE_PLACE_BODY, the_shot);
 
-    if (shot::speed(the_shot) > TOO_SLOW_TO_TURN) look_ahead(c, the_shot);
+    if (shot::speed(the_shot) > TOO_SLOW_TO_TURN) look_ahead(the_shot);
     shot::spin.set(the_shot, (s16)((shot::spin(the_shot) + ROLL) & (ONE - 1)));
     if (!shot_type::keeps_level(shot::type(the_shot))) roll(c, the_shot);
 }
@@ -269,12 +269,12 @@ void leave_fire(CPU* c) {
     constexpr u32 SMOKE_INSTEAD = 128, SHOW_SMOKE = 20;
     constexpr u32 LOOK = 6, RED = 0x0000C0, END_MASK = 0x3F30;
     const u32 place_at = shot::place.at(c->r[4], 0);
-    if (random_number(c) & SMOKE_INSTEAD) {
+    if (random_number() & SMOKE_INSTEAD) {
         call_game(c, ROUTINE_SHOW, SHOW_SMOKE, place_at, 0);
         return;
     }
-    const u32 colour = (random_number(c) & 127) << 8 | RED;
-    const u32 size = (random_number(c) & 63) + 70;
+    const u32 colour = (random_number() & 127) << 8 | RED;
+    const u32 size = (random_number() & 63) + 70;
     show_flame(c, place_at, LOOK, size, colour, END_MASK);
 }
 

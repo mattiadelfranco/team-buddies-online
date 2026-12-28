@@ -1,5 +1,6 @@
 // unit_dying.cpp - the rewrite's units family: how a unit that has died goes: it swells and bursts, and its hands fly away.
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
 #include "units.h"
 
 namespace {
@@ -12,7 +13,6 @@ const u32 ROUTINE_BURST = ra(0x80064678u);           // (a unit): it bursts, in 
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // (): the record of a small effect, 0 when there are too many
 const u32 ROUTINE_MAKE_BURST_OF_LIGHT = ra(0x800871F0u); // (a small effect, how it looks, -> its place, its size, 0)
 const u32 ROUTINE_SHOW = ra(0x80084868u);            // (which of the ready-made effects, -> a place, 0)
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
 const u32 ROUTINE_POSE = ra(0x800ADD90u);            // (a pose file, a frame, -> the first bone's matrix, which bones)
 const u32 ROUTINE_FOLLOW_GROUND = ra(0x80075AC8u);   // (a thing): it goes on the way it was going, and stands on the ground there
 const u32 ROUTINE_NEW_UNIT = ra(0x800E3650u);        // (): a free place in the list of units
@@ -127,7 +127,7 @@ void smoke(CPU* c, u32 buddy, u32 steps) {
     for (const s32 side : {1, -1}) {
         position::x.set(place, (s16)(unit::x(buddy) + side * (facing.z >> 6)));
         position::z.set(place, (s16)(unit::z(buddy) + side * (facing.x >> 6)));
-        if (steps != LAST_STEP && call_game(c, ROUTINE_RANDOM) % 8 != 0) continue;
+        if (steps != LAST_STEP && maths::random_number() % 8 != 0) continue;
         c->r[6] = 0;
         call_game(c, ROUTINE_SHOW, steps == LAST_STEP ? SHOW_SMOKE : SHOW_PUFF, place);
     }

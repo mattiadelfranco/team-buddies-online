@@ -180,6 +180,7 @@ void hills_in_colours(RoutineCase& test) {
         const u32 one = terrain::corner({test.random_between(0, (s32)MAP_W), test.random_between(0, (s32)MAP_H)});
         test.set16(ground_corner_point::colour.at(one, 0), test.random(0x10000));   // red and green
     }
+    happens_first(test, ra(0x800B1AB4u), {});        // the console's geometry unit gets the level's lights, as while a level is loaded
 }
 
 // ---------------------------------------------------------------- angles

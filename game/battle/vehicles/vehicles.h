@@ -90,7 +90,7 @@ inline s32 whole_speed(u32 the_vehicle) { return vehicle::driving_speed(the_vehi
 s32 drive_with_no_wish(u32 the_vehicle, u32 type);   // it slows down
 s32 drive_back(u32 the_vehicle, u32 type);       // it brakes, then goes backwards
 void set_drive(u32 the_vehicle, s32 left, s32 right);    // of the first four wheels
-s32 chord_of(CPU* c, s32 angle);                 // how far apart, of 4096, the two ends of an angle are
+s32 chord_of(s32 angle);                 // how far apart, of 4096, the two ends of an angle are
 // How well its wheels hold when it moves aside (vehicle::grip ...)
 struct Grip { s16 holds, holds_sliding, slides_from, slides_until; };
 constexpr s16 NEVER_SLIDES = 10000;              // none goes aside so fast
@@ -111,7 +111,7 @@ inline s32 within_16_bits(s64 number) { return (s32)std::clamp<s64>(number, -327
 shots::Vector square_to_both(const shots::Vector& a, const shots::Vector& b);
 
 // What its first wheels, all but the last in its middle, have of a turn around some axes through that middle is taken from them
-void take_turning(CPU* c, u32 the_vehicle, std::initializer_list<shots::Vector> axes);
+void take_turning(u32 the_vehicle, std::initializer_list<shots::Vector> axes);
 void effect_over(CPU* c, u32 which, u32 place);  // dust and the like, a little over a place
 // how far its wheels may go on the map
 struct Edges { s32 least_x, most_x, least_z, most_z; };

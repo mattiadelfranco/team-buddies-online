@@ -122,7 +122,7 @@ void burn_fuse(CPU* c, u32 one) {
 // Its step, whatever it walks into
 void quadruped_round(CPU* c, u32 one) {
     constexpr u32 CRIES_BELOW = 10;                   // of 4096
-    if ((random_number(c) & 0xFFF) < CRIES_BELOW) say(c, one, ANIMAL_CRY);
+    if ((random_number() & 0xFFF) < CRIES_BELOW) say(c, one, ANIMAL_CRY);
     go_on_eating(c, one);
     if (quadruped::deeds(one) & quadruped::BLOWS_UP) burn_fuse(c, one);
     ask(c, ROUTINE_ROUND, one);

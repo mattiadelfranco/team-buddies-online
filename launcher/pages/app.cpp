@@ -2137,9 +2137,7 @@ static void online_go(std::vector<std::string> args) {
     s_list_on = false; // start() stops it; the page asks again when the launcher shows
     const int port = room_link_open();
     if (!port) { start(args); return; } // no local link: the game shows its own waiting room
-    args.push_back("--background");
-    args.push_back("--control");
-    args.push_back(std::to_string(port));
+    for (const std::string& arg : room_link_args(port)) args.push_back(arg);
     s_room = true;
     s_room_at = plat::ticks_ms();
     s_pass_sent = "?"; // this game has not heard it
@@ -3641,7 +3639,9 @@ static void solo_start() {
     s_room_at = plat::ticks_ms();
     s_rv.heard = s_rv.can_start = false;
     s_rv.stage = 5;
-    start({"--solo", "--background", "--control", std::to_string(port)}, false);
+    std::vector<std::string> args = room_link_args(port);
+    args.push_back("--solo");
+    start(args, false);
     if (!s_game) { room_ended(); return; }
     plat::set_timer(TIMER_ROOM, 100);
 }

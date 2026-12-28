@@ -8,6 +8,7 @@
 // one it is made for: the numbers below are rows of the disc's ACTION table, which gives the sort of goal and how it
 // moves. A place is the address of a `position`.
 #include "ai.h"
+#include "game/battle/maths/calculations.h"
 #include <initializer_list>
 
 namespace ai {
@@ -15,7 +16,6 @@ namespace {
 
 namespace routine {
 // the game's routines these call: what each takes, and what it answers
-constexpr u32 ANGLE_OF = ra(0x80022E5Cu);           // z, x: here the angle from the other axis
 constexpr u32 PLACE_IN_BODY = ra(0x800808ACu);      // body, place, 1: a bit for each axis along which it is within
 constexpr u32 HALF_WIDTH = ra(0x80080F24u);         // body, angle: how far it reaches from its middle
 constexpr u32 MIDDLE_OF_AREA = ra(0x800830C4u);     // area, where to write it
@@ -331,8 +331,8 @@ u32 area_on_the_way(CPU* c, u32 from, u32 to) {
 
 } // namespace
 
-Flat direction_of(CPU* c, Flat way) {
-    const Flat turned = direction_at(call(c, routine::ANGLE_OF, (u32)way.z, (u32)way.x));
+Flat direction_of(Flat way) {
+    const Flat turned = direction_at(maths::angle_of(way.z, way.x));
     return {turned.z, turned.x};
 }
 
@@ -340,7 +340,7 @@ namespace {
 
 // GAME 800D36A4
 bool plan(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to) {
-    const Flat direction = direction_of(c, way_between(flat_at(from), flat_at(to)));
+    const Flat direction = direction_of(way_between(flat_at(from), flat_at(to)));
 
     const StackRoom room(c, position::SIZE);
     const u32 first = room.address();

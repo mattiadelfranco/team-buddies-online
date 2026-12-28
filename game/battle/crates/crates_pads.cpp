@@ -248,7 +248,7 @@ void scatter(CPU* c, u32 crate) {
     const u32 speed_down = (u32)-150;
     if (!crate) return;
     if (crate::sides(crate) == crate::SINGLE) {
-        const u32 direction = random_number(c) % any_direction;
+        const u32 direction = random_number() % any_direction;
         call_method(c, crate, METHOD_THROW, direction, speed, speed_down);
     } else {
         crate::flags.set(crate, crate::flags(crate) | crate::OVER | crate::WITH_A_BANG);
