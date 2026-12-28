@@ -1,4 +1,4 @@
-    // Lists the game fills without looking whether they are full: more places on a custom level (runtime/battle_lists.cpp).
+    // Lists with more places on a custom level or with the extended limits (runtime/battle_lists.cpp).
     // --- a unit's pose (figure): how many, and where they are in the one routine that gives one
     {"ENG", 0x800ADF80u, "0x2Cu", "figure_places()"},
     {"ENG", 0x800ADFB4u, "c->r[4] + 2692u", "figures_at()"},
@@ -31,3 +31,20 @@
     // --- a group of placed units with more than the six its list holds
     {"ENG", 0x80078D50u, "c->r[4] = c->r[16] + 80u;", "if (group_full(c->r[16])) goto L_80078D64; c->r[4] = c->r[16] + 80u;"},
     {"ENG", 0x80078DECu, "c->r[2] = mem_read32((c->r[16] + 4u));", "c->r[2] = group_count(c->r[18]);"},
+    // --- the crates: how many, where they are, and with how many on the map no more come
+    {"GAME", 0x800E44B0u, "0x2Du", "crate_places()"},
+    {"GAME", 0x800D5F88u, "c->r[2] + 24660u", "crates_at()"},
+    {"GAME", 0x800E477Cu, "c->r[4] + 24660u", "crates_at()"},
+    {"GAME", 0x800E4808u, "c->r[2] + 24660u", "crates_at()"},
+    {"GAME", 0x800E4948u, "c->r[2] + 24660u", "crates_at()"},
+    {"GAME", 0x800E4CDCu, "c->r[2] + 24660u", "crates_at()"},
+    {"GAME", 0x800E4F30u, "c->r[2] + 24660u", "crates_at()"},
+    {"GAME", 0x800E475Cu, "0x2Du", "crates_most()"},
+    {"GAME", 0x800E4A10u, "0x2Du", "crates_most()"},
+    {"GAME", 0x800E4A84u, "0x2Du", "crates_most()"},
+    {"GAME", 0x800EF2E0u, "0x2Du", "crates_most()"},
+    {"ENG", 0x80070DD4u, "0x28u", "crates_dropped_most()"},
+    {"ENG", 0x80091ED0u, "0x28u", "crates_dropped_most()"},
+    {"GAME", 0x800E51A0u, "0x28u", "crates_dropped_most()"},
+    {"GAME", 0x800E8D84u, "0x28u", "crates_dropped_most()"},
+    {"GAME", 0x800E9F20u, "0x28u", "crates_dropped_most()"},

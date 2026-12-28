@@ -17,12 +17,11 @@ const std::vector<std::pair<int, int>>* pack_big_pad();   // cdrom.cpp: the pick
 namespace {
 const u32 TOYS = ra(0x80117E94u), GAME_PLACES = 18;      // a pointer to each toy's record, 0 none
 const u32 TOY_RECORDS = ra(0x800BC32Cu), TOY_BYTES = 24; // TOYS.BIN's records: +4 class, +8 index in the class
-const u32 PLACED_COUNT = ra(0x800BB408u), PLACED_LIST = ra(0x800BB410u);   // the placed vehicles (placed_tank.cpp)
-const u32 CLASS_VEHICLE = 1, CLASSES = 4;
+const u32 CLASS_VEHICLE = 1, CLASS_BUDDY = 3;
 const u32 NEW_PILES = 6, MEGA = 7;                       // a blue pile's toy is 7 places after the red one's
 const u32 MORE_PLACES = NEW_PILES + MEGA;
 const u32 BIGGEST_OLD = 10;                              // the place of the toy of 2 x 2 x 2 crates
-const u32 MAX_VEHICLES = 8, MAX_OTHERS = 12;             // toys the game's lists of what to load have room for
+const u32 MAX_BUDDIES = 12;                              // the toys of buddies the game's list of what to load has room for
 
 const u32 PADS = ra(0x801166A0u), PAD_COUNT = ra(0x8011669Cu), PAD_BYTES = 328, NO_PAD = 0xFACEFACEu;
 const u32 PAD_X = 184, PAD_Z = 186, PAD_W = 188, PAD_D = 190, PAD_GRID = 192, PAD_OFF = 308;
@@ -107,20 +106,10 @@ void settle(int& x, int& z) {
 
 u32 toy_at(u32 place) { return mem_read32(big_pad_toy(TOYS + 4 * place)); }
 
-// more of this toy's class than the battle can load, counted as the game's loaders do: every place of the list, twice
-// the same toy too, then the placed vehicles of kinds that are not there yet
+// more of this toy's class than the battle can load
 bool too_many(u32 toy) {
     const u32 kind = mem_read32(toy + 4);
-    std::vector<u32> list;
-    for (u32 i = 0; i < GAME_PLACES + MORE_PLACES; i++)
-        if (const u32 t = toy_at(i))
-            if (mem_read32(t + 4) == kind) list.push_back(mem_read16(t + 8));
-    if (kind == CLASS_VEHICLE)
-        for (u32 i = 0, n = mem_read16(PLACED_COUNT); i < n; i++) {
-            const u32 v = mem_read16(mem_read32(PLACED_LIST) + 8 * i + 6);
-            if (std::find(list.begin(), list.end(), v) == list.end()) list.push_back(v);
-        }
-    return list.size() > (kind == CLASS_VEHICLE ? MAX_VEHICLES : MAX_OTHERS);
+    return battle_toys_of(kind) > (kind == CLASS_VEHICLE ? BATTLE_VEHICLES : kind == CLASS_BUDDY ? MAX_BUDDIES : BATTLE_WEAPONS);
 }
 } // namespace
 
@@ -150,7 +139,7 @@ void big_pad_fit() {
         const u32 at = BIG_PAD_TOYS + 4 * (k / 2 + (k & 1 ? MEGA : 0)), toy = mem_read32(at);
         if (!too_many(toy)) continue;
         plog("pad_size 3: no room for the %s toy of big pile %u: a battle has at most %u vehicles and turrets, %u of buddies and %u "
-             "of weapons; the pile gives what 2 x 2 x 2 crates do\n", k & 1 ? "mega" : "normal", k / 2 + 1, MAX_VEHICLES, MAX_OTHERS, MAX_OTHERS);
+             "of weapons; the pile gives what 2 x 2 x 2 crates do\n", k & 1 ? "mega" : "normal", k / 2 + 1, BATTLE_VEHICLES, MAX_BUDDIES, BATTLE_WEAPONS);
         mem_write32(at, 0);
     }
 }

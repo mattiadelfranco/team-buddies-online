@@ -224,6 +224,8 @@ static Patch k_patches[] = {
     {"ENG", 0x800A8920u, "mem_write16(", "if (c->r[7]) mem_write16("},
     // a hidden crate's toy, by its record (s1) in the PLD's block 8: a custom level's own (hidden_toys.cpp)
     {"ENG", 0x800716E4u, nullptr, "c->r[16] = hidden_toy_place(c->r[17], c->r[16]);"},
+    {"ENG", 0x800716F8u, "c->r[4] = mem_read32(c->r[16]);", "c->r[4] = mem_read32(battle_toy(c->r[16]));"},
+    {"ENG", 0x80071758u, "c->r[5] = mem_read32(c->r[16]);", "c->r[5] = mem_read32(battle_toy(c->r[16]));"},
     // a placed turret is of the team of the nearest base, but the game leaves out team 1's (t5: its record): one that fires
     // by itself beside player 1's base fired at player 1. On a custom level team 1's base counts as the others do, and a
     // record that names a base (its ninth field: 1 to 6) is of the team that starts there (placed_tank.cpp: placed_team); the
@@ -396,27 +398,28 @@ static Patch k_patches[] = {
     {"GAME", 0x800E6208u, nullptr, "c->r[2] = big_pad_item(c->r[18], c->r[2]);"},
     {"GAME", 0x800E6DFCu, nullptr, "c->r[4] = big_pad_item(c->r[17], c->r[4]);"},
     {"GAME", 0x800E6EB4u, nullptr, "c->r[4] = big_pad_item(c->r[17], c->r[4]);"},
-    // and their toys after the 18 places of the battle's list: read by number, found, loaded
-    {"GAME", 0x800EA498u, "0x13u", "0x13u + big_pad_more()"},
-    {"GAME", 0x800EA4B4u, "c->r[3]", "big_pad_toy(c->r[3])"},
-    {"GAME", 0x800EA534u, "c->r[7]", "big_pad_toy(c->r[7])"},
-    {"GAME", 0x800EA568u, "18", "(s32)(18u + big_pad_more())"},
-    {"ENG", 0x80074200u, "c->r[2]", "big_pad_toy(c->r[2])"},
-    {"ENG", 0x800742ACu, "0x12u", "0x12u + big_pad_more()"},
-    {"ENG", 0x800A41B8u, "c->r[2]", "big_pad_toy(c->r[2])"},
-    {"ENG", 0x800A41FCu, "0x12u", "0x12u + big_pad_more()"},
-    {"ENG", 0x800A42FCu, "c->r[2]", "big_pad_toy(c->r[2])"},
-    {"ENG", 0x800A4350u, "0x12u", "0x12u + big_pad_more()"},
-    {"GAME", 0x800E2CECu, "0x11u", "0x11u + big_pad_more()"},
-    {"GAME", 0x800E2D18u, "c->r[2]", "big_pad_toy(c->r[2])"},
-    {"GAME", 0x800E3F44u, "0x11u", "0x11u + big_pad_more()"},
-    {"GAME", 0x800E3F6Cu, "c->r[2]", "big_pad_toy(c->r[2])"},
-    {"GAME", 0x800F6B8Cu, "0x11u", "0x11u + big_pad_more()"},
-    {"GAME", 0x800F6BB0u, "c->r[2]", "big_pad_toy(c->r[2])"},
-    {"GAME", 0x80103F88u, nullptr, "c->r[16] += big_pad_more();"},
-    {"GAME", 0x80103FC0u, "c->r[2]", "big_pad_toy(c->r[2])"},
-    {"SYS", 0x8003ED9Cu, "0x11u", "0x11u + big_pad_more()"},
-    {"SYS", 0x8003EDBCu, "c->r[2]", "big_pad_toy(c->r[2])"},
+    // and the toys after the 18 places of the battle's list, theirs and the hidden crates' (battle_toys.cpp): read by
+    // number, found, loaded
+    {"GAME", 0x800EA498u, "0x13u", "0x13u + battle_toys_more()"},
+    {"GAME", 0x800EA4B4u, "c->r[3]", "battle_toy(c->r[3])"},
+    {"GAME", 0x800EA534u, "c->r[7]", "battle_toy(c->r[7])"},
+    {"GAME", 0x800EA568u, "18", "(s32)(18u + battle_toys_more())"},
+    {"ENG", 0x80074200u, "c->r[2]", "battle_toy(c->r[2])"},
+    {"ENG", 0x800742ACu, "0x12u", "0x12u + battle_toys_more()"},
+    {"ENG", 0x800A41B8u, "c->r[2]", "battle_toy(c->r[2])"},
+    {"ENG", 0x800A41FCu, "0x12u", "0x12u + battle_toys_more()"},
+    {"ENG", 0x800A42FCu, "c->r[2]", "battle_toy(c->r[2])"},
+    {"ENG", 0x800A4350u, "0x12u", "0x12u + battle_toys_more()"},
+    {"GAME", 0x800E2CECu, "0x11u", "0x11u + battle_toys_more()"},
+    {"GAME", 0x800E2D18u, "c->r[2]", "battle_toy(c->r[2])"},
+    {"GAME", 0x800E3F44u, "0x11u", "0x11u + battle_toys_more()"},
+    {"GAME", 0x800E3F6Cu, "c->r[2]", "battle_toy(c->r[2])"},
+    {"GAME", 0x800F6B8Cu, "0x11u", "0x11u + battle_toys_more()"},
+    {"GAME", 0x800F6BB0u, "c->r[2]", "battle_toy(c->r[2])"},
+    {"GAME", 0x80103F88u, nullptr, "c->r[16] += battle_toys_more();"},
+    {"GAME", 0x80103FC0u, "c->r[2]", "battle_toy(c->r[2])"},
+    {"SYS", 0x8003ED9Cu, "0x11u", "0x11u + battle_toys_more()"},
+    {"SYS", 0x8003EDBCu, "c->r[2]", "battle_toy(c->r[2])"},
     // the computer's teams build the big piles (big_pad_ai.cpp): the order the table of states gives, or made blue; the
     // order and a buddy's weapon as its conditions read them; a buddy's joy at the toy
     {"GAME", 0x800D58B4u, "c->r[2]", "big_pad_order(c, c->r[4], c->r[2])"},
@@ -539,6 +542,7 @@ static Hook k_entry_hooks[] = {
     // the boot's question about the language: the game asks (LNG) only when it has none yet, 5; a save made before has one,
     // and without a pad it takes English. With a language set (rt_language) it has that one, and does not ask
     {"SYS", 0x8003AD9Cu, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
+#include "units.inc"
 };
 static Hook k_call_hooks[] = {
     // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set
@@ -560,7 +564,7 @@ static Hook k_call_hooks[] = {
     // a vehicle came out of a crate: a turret gets the team of who broke it (turret_kit.cpp)
     {"ENG", 0x800736FCu, "turret_team(c);"},
     // pads of 3 x 3 squares (big_pad.cpp): the battle's toys were read; a pad is set up, or destroyed
-    {"ENG", 0x80083494u, "big_pad_toys();"},
+    {"ENG", 0x80083494u, "battle_toys_clear(); big_pad_toys();"},
     {"GAME", 0x800E5534u, "big_pad_tiles(c, c->r[16], 1u);"},
     {"GAME", 0x800E9940u, "big_pad_tiles(c, c->r[21], 0u);"},
     // the pile a computer's buddy goes to break (big_pad_ai.cpp)
