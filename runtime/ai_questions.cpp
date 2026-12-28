@@ -206,7 +206,7 @@ Answer presses_button_6(const Asker& me) { return unit::buttons_held(me.unit()) 
 Answer ground_kind(const Asker& me) { return unit::ground(me.unit()) & 31; }
 
 // GAME 800CBB1C
-Answer half_848(const Asker& me) { return unit::half_848(me.unit()); }
+Answer half_848(const Asker& me) { return unit::gait_number(me.unit()); }
 
 // ENG 8006EC58: a number the physics keeps for a body, for the whole of it (0) or for what lies on it (1)
 u32 load_on(const Asker& me, u32 body) {
@@ -290,8 +290,8 @@ Answer weapon_best_distance(const Asker& me) {
 }
 
 // ------------------------------------------------------------------ about the vehicle it is in
-// GAME 800CA3B0: the damage its vehicle has; on foot, 1 when it carries something
-Answer vehicle_damage(const Asker& me) {
+// GAME 800CA3B0: how many crates its vehicle carries; on foot, 1 when it carries something itself
+Answer crates_carried(const Asker& me) {
     const u32 its_vehicle = me.vehicle();
     return its_vehicle ? vehicle::crates(its_vehicle) : unit::carries(me.unit()) != 0;
 }
@@ -313,15 +313,15 @@ Answer sits_at_the_gun(const Asker& me) {
     return seat == vehicle_type::gunner_seat(kind) ? 1 : 2;
 }
 
-// GAME 800CBA68: the health its vehicle has left, 10 more for who does not drive it; 98 for one that has none to
-// lose, 99 on foot
-Answer vehicle_health(const Asker& me) {
-    const u32 ON_FOOT = 99, CANT_BE_HURT = 98, FOR_PASSENGERS = 10;
+// GAME 800CBA68: how many more crates its vehicle has room for, and 10 more for who does not drive it; 98 for one that
+// carries none, 99 on foot
+Answer room_for_crates(const Asker& me) {
+    const u32 ON_FOOT = 99, CARRIES_NONE = 98, FOR_PASSENGERS = 10;
     const u32 its_vehicle = me.vehicle();
     if (!its_vehicle) return ON_FOOT;
-    const u32 full = vehicle_type::most_crates(vehicle::type(its_vehicle));
-    if (!full) return CANT_BE_HURT;
-    const u32 left = full - vehicle::crates(its_vehicle);
+    const u32 most = vehicle_type::most_crates(vehicle::type(its_vehicle));
+    if (!most) return CARRIES_NONE;
+    const u32 left = most - vehicle::crates(its_vehicle);
     return vehicle::driver(its_vehicle) == me.unit() ? left : left + FOR_PASSENGERS;
 }
 
@@ -416,7 +416,7 @@ Answer wanted_vehicle_stands_still(const Asker& me) {
 bool enemy_lost(const Asker& me, u32 enemy) {
     const u32 kind = kind_of(me, enemy);
     if (kind != KIND_UNIT && kind != KIND_VEHICLE) return false;
-    if (kind == KIND_UNIT && unit::knocked_down(enemy) != 0) return true;
+    if (kind == KIND_UNIT && unit::swollen(enemy) != 0) return true;
     return !can_be_seen(me, enemy, me.unit());
 }
 
@@ -818,7 +818,7 @@ constexpr Question k_questions[] = {
     {ra(0x800CA1C4u), enemy_there},
     {ra(0x800CA2ACu), enemy_is_a_turret_564},
     {ra(0x800CA33Cu), point_near},
-    {ra(0x800CA3B0u), vehicle_damage},
+    {ra(0x800CA3B0u), crates_carried},
     {ra(0x800CA400u), drives},
     {ra(0x800CA44Cu), team_building},
     {ra(0x800CA480u), team_members},
@@ -879,7 +879,7 @@ constexpr Question k_questions[] = {
     {ra(0x800CB950u), weapon_value},
     {ra(0x800CB9C4u), weapon_best_distance},
     {ra(0x800CBA38u), luck},
-    {ra(0x800CBA68u), vehicle_health},
+    {ra(0x800CBA68u), room_for_crates},
     {ra(0x800CBAD8u), vehicle_species},
     {ra(0x800CBB1Cu), half_848},
     {ra(0x800CBB48u), point_there},

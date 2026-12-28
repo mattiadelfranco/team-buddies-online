@@ -1,5 +1,5 @@
-// units.h - shared by the files of the units family (units.cpp, unit_step.cpp, unit_list.cpp, unit_target.cpp,
-// unit_aim.cpp): calling a routine of the game, the game's arithmetic on directions, and what one file asks of another.
+// units.h - shared by the files of the units family (units.cpp and unit_*.cpp): calling a routine of the game, the
+// game's arithmetic on directions, and what one file asks of another.
 #pragma once
 #include "game_records.h"
 #include "psx.h"
@@ -20,7 +20,11 @@ inline u32 call_game(CPU* c, u32 routine, u32 first = 0, u32 second = 0) {
 // Each type of thing has a table of its own routines (thing::routines), 8 bytes each: what is added to the thing's
 // address, then the routine. These are where some of them stand in it.
 namespace own_routine {
-inline constexpr Field<u32> END{12}, KIND{28}, HIDDEN_FROM{100}, DIE{108}, TURN{116};
+inline constexpr Field<u32> END{12}, KIND{28}, SORT{36}, LEAVE_CONTROL{52}, TAKE_HARM{76}, HIDDEN_FROM{100}, DIE{108}, TURN{116};
+inline constexpr Field<u32> IDLE_MOVE{132}, NO_PUSH{236};
+inline constexpr Field<u32> SAY{164};          // (which sound, how loud, 0)
+inline constexpr Field<u32> PUT_DOWN{204}, HOP{244}, LIFT{252}; // a unit's only
+inline constexpr Field<u32> THROW{100};        // a crate's only: (the angle, how fast, how fast upwards)
 }
 
 inline u32 call_own(CPU* c, u32 one, const Field<u32>& routine, u32 argument = 0) {
@@ -30,6 +34,7 @@ inline u32 call_own(CPU* c, u32 one, const Field<u32>& routine, u32 argument = 0
 }
 
 inline ThingKind kind_of(CPU* c, u32 one) { return (ThingKind)call_own(c, one, own_routine::KIND); }
+constexpr u32 SORT_BUDDY = 1;                  // what SORT answers: a unit of the teams, not one the level placed
 
 // ---------------------------------------------------------------- angles and directions
 constexpr s32 ANGLE_MASK = 0xFFF, HALF_TURN = 2048;
@@ -63,6 +68,14 @@ struct InverseRoot {
 };
 InverseRoot inverse_root(CPU* c, u32 number);  // units.cpp
 
+// The game keeps a place or a speed in four 16-bit numbers, the last unused, and clears them two at a time
+inline void clear_vector(u32 vector) {
+    mem_write32(vector, 0);
+    mem_write32(vector + 4, 0);
+}
+
+const u32 MAP_LEAST = ra(0x80119BF8u), MAP_MOST = MAP_LEAST + 8;   // the battlefield's first and last place, a position each
+
 // One step of a turn towards an angle the short way round, `most` at a time. Near enough it is the wanted angle.
 inline s32 turn_towards(s32 angle, s32 wanted, s32 most) {
     const s32 difference = wanted - angle;
@@ -82,7 +95,7 @@ constexpr s32 ARMS_LENGTH = 640;               // nearer than this is near enoug
 
 // In some moves, once begun, a target stays in reach whatever it does
 inline bool keeps_reach(u32 buddy) {
-    return (unit::busy(buddy, unit::IN_BODY) & unit::BODY_KEEPS_REACH) || (unit::busy(buddy, unit::IN_ARMS) & unit::ARMS_KEEP_REACH);
+    return (unit::busy(buddy, unit::UPPER) & activity::ATTACKS_ABOVE) || (unit::busy(buddy, unit::LEGS) & activity::KICK);
 }
 void set_in_reach(u32 buddy, bool in_reach);
 s32 reach_of(u32 weapon);                      // how near its target must be for a unit with this weapon to use it

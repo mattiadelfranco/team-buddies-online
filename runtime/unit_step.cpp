@@ -19,16 +19,8 @@ constexpr s32 WHOLE = 4096;                          // a share: all of it
 const u32 ROUTINE_NEW_EDGE_GLOW = ra(0x800843E4u);   // () -> a free place for the glow, 0 none
 const u32 ROUTINE_SHOW_EDGE_GLOW = ra(0x80087264u);  // (the place, x, y, z, its size)
 constexpr u32 EDGE_GLOW_SIZE = 1024;
-const u32 MAP_LEAST = ra(0x80119BF8u), MAP_MOST = MAP_LEAST + 8; // the battlefield's first and last place: x, y, z, 16 bits each
-constexpr Field<s16> PLACE_X{0}, PLACE_Z{4};
 
 // ---------------------------------------------------------------- small helpers
-// The game keeps a place or a speed in four 16-bit numbers, the last unused, and clears them two at a time
-void clear_vector(u32 vector) {
-    mem_write32(vector, 0);
-    mem_write32(vector + 4, 0);
-}
-
 s32 magnitude(s32 value) { return value < 0 ? -value : value; }
 
 Flat speed_of(u32 buddy) { return {unit::speed_x(buddy), unit::speed_z(buddy)}; }
@@ -206,7 +198,7 @@ void turn_back(u32 buddy, const Field<s16>& place, const Field<s16>& speed, s32 
 }
 
 void stay_on_map(CPU* c, u32 buddy) {
-    const s32 least_x = PLACE_X(MAP_LEAST), least_z = PLACE_Z(MAP_LEAST), most_x = PLACE_X(MAP_MOST), most_z = PLACE_Z(MAP_MOST);
+    const s32 least_x = position::x(MAP_LEAST), least_z = position::z(MAP_LEAST), most_x = position::x(MAP_MOST), most_z = position::z(MAP_MOST);
     const s32 x = unit::x(buddy), z = unit::z(buddy);
     if (x > least_x && x < most_x && z > least_z && z < most_z) return;
     show_edge_glow(c, buddy);

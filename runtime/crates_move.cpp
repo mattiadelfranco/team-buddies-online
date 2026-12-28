@@ -282,7 +282,7 @@ void swing_down(CPU* c, u32 crate) {
 
 // ------------------------------------------------------------------ in a unit's hands
 
-// It notes whether there is room in front of the unit, where it would put the crate down.
+// Where something stands in front of the unit, at the place the crate would be, it holds the crate up over its head.
 void look_ahead_of_holder(CPU* c, u32 crate) {
     const s32 distance = 185;                     // of 2048, times 4096
     const s16 higher = 300;
@@ -295,7 +295,7 @@ void look_ahead_of_holder(CPU* c, u32 crate) {
     position::y.set(PLACE_AHEAD, (s16)(position::y(PLACE_AHEAD) - higher));
     position::z.set(PLACE_AHEAD, (s16)(position::z(PLACE_AHEAD) + (ahead.cosine * distance >> 11)));
     const bool full = call_game(c, ENG_THINGS_AT, IN_A_CARRIED_CRATES_WAY, PLACE_AHEAD, stack.at(16), crate);
-    unit::no_room_ahead.set(crate::holder(crate), full);
+    unit::holds_up.set(crate::holder(crate), full);
 }
 
 // ------------------------------------------------------------------ it flies into something
