@@ -547,6 +547,118 @@ void unit_with_life_to_come(RoutineCase& test) {
     set(test, unit::hurt, g_cpu.r[4], test.random(120));
 }
 
+// ---------------------------------------------------------------- being hit, and dying
+const u32 SHOTS = ra(0x8011A690u);                   // -> the first of the list of shots
+const u32 SHOT_ROUTINES = ra(0x800C7F44u), BLOW_ROUTINES = ra(0x800C81E4u);
+const u32 LIST_OF_SHOTS = ra(0x801198F8u), TEAMS_THAT_SCORE = ra(0x800BE814u), MIND_CLOCK = ra(0x800BDF9Cu);
+const u32 SETUP_OF_MATCH = ra(0x8004B394u);
+constexpr u32 VOICES = 6;                            // of shot_type::voice
+
+u32 any_number_of_type(RoutineCase& test) {
+    return test.chance(75) ? test.pick({0u, 3u, 5u, 31u, 33u, 36u, 37u, 38u, 39u, 40u, 41u, 52u}) : test.random(TYPES_OF_UNITS);
+}
+
+// A unit with all that a hit looks at, and a match of any sort
+void unit_in_the_line(RoutineCase& test) {
+    holding_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], type = unit::type(buddy);
+    set(test, unit_type::number, type, any_number_of_type(test));
+    u32 state = test.chance(10) ? unit::DYING : 0;
+    for (const u32 flag : {unit::UNHARMED, unit::STUNNED, unit::LOOKS_ABOUT, unit::JUST_BORN | unit::HELPLESS})
+        if (test.chance(12)) state |= flag;
+    set(test, unit::state_flags, buddy, state);
+    set_bits(test, unit::body_flags, buddy, {unit::IN_ICE, unit::SPUN});
+    if (test.chance(80)) set(test, unit::powerup, buddy, NO_POWERUP);
+    if (test.chance(10)) set_bits(test, unit::effect_flags, buddy, {unit::TELEPORTS});
+    set(test, unit::warmth, buddy, (u32)(test.chance(50) ? test.random_between(-200, 200) : test.random_between(-8000, 8000)));
+    set(test, unit::hurt, buddy, test.random((u32)unit::life(buddy) + 1));
+    set(test, unit::swollen, buddy, test.chance(70) ? test.random(3072) : 3072 + test.random(1000));
+    set(test, unit_type::stun_limit, type, test.random(2000));
+    set(test, unit_type::stun_steps, type, test.random(200));
+    set(test, unit::dizzy, buddy, test.random(1200));
+    set(test, unit::struck_by, buddy, test.chance(50) ? 0 : unit::team(another_unit(test, buddy)));
+    set(test, unit::last_attacker, buddy, test.chance(50) ? 0 : another_unit(test, buddy));
+    test.set16(unit::attack_voice.at(buddy), test.random(VOICES) | (test.chance(60) ? test.random(50) : 255) << 8);   // and its age, the next byte
+    test.set16(unit::rumble.at(buddy), test.random(65536));       // and its steps
+    const u32 its_mind = buddy + unit::MIND;
+    test.set32(mind::hurt_at.at(its_mind), mem_read32(MIND_CLOCK) - test.random(2000));
+    test.set32(setup::versus.at(SETUP_OF_MATCH), test.chance(50));
+    test.set16(setup::battle_type.at(SETUP_OF_MATCH), test.pick({0u, 1u, 3u, 4u}));
+    if (test.chance(20)) test.set32(TEAMS_THAT_SCORE, test.random(4));
+}
+
+u32 shot_or_blow(RoutineCase& test, u32 buddy) {
+    const u32 list = mem_read32(SHOTS), what = list + (shots_most() - 3) * shot::SIZE, type = what + shot::SIZE;   // two of its last places
+    const u32 temperature = test.chance(60) ? 0 : (u32)test.random_between(-300, 300);
+    test.set16(shot_type::number.at(type), test.chance(20) ? 68 : test.random(80));
+    test.set16(shot_type::damage.at(type), test.chance(20) ? 0 : test.random(80));
+    test.set32(shot_type::flags.at(type), test.chance(20) ? shot_type::FRIGHTENS : 0);
+    test.set16(shot_type::voice.at(type), test.random(VOICES));
+    test.set16(shot_type::temperature.at(type), temperature);
+    test.set16(shot_type::push.at(type), test.random(1000));
+    test.set32(shot::type.at(what), type);
+    test.set32(shot::routines.at(what), test.chance(50) ? SHOT_ROUTINES : BLOW_ROUTINES);
+    test.set32(unit::warmth.at(what), (u32)test.random_between(-3000, 3000));
+    for (u32 i = 0; i < 3; i++) {
+        test.set16(shot::velocity.at(what, i), (u32)test.random_between(-500, 500));
+        test.set16(shot::place.at(what, i), (u32)test.random_between(-MAP_HALF, MAP_HALF));
+    }
+    test.set32(shot::state.at(what), test.chance(20) ? shot::UPGRADED : 0);
+    const std::vector<u32> vehicles = vehicles_in_battle();
+    u32 owner = test.chance(15) ? 0 : test.chance(10) ? buddy : another_unit(test, buddy);
+    if (!vehicles.empty() && test.chance(20)) {
+        owner = test.pick(vehicles);
+        set(test, vehicle::gunner, owner, test.chance(25) ? 0 : another_unit(test, buddy));
+    } else if (owner && unit::type(owner) != unit::type(buddy)) {
+        set(test, unit_type::number, unit::type(owner), any_number_of_type(test));
+    }
+    if (owner && test.chance(30)) test.set32(unit::goal_unit.at(owner), buddy);
+    test.set32(shot::owner.at(what), owner);
+    return what;
+}
+
+void unit_and_what_hits_it(RoutineCase& test) {
+    unit_in_the_line(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], kind = test.random(10);
+    const std::vector<u32> vehicles = vehicles_in_battle();
+    u32 what = 0;
+    if (kind == 0) {
+        what = another_unit(test, buddy);
+    } else if (kind == 1 && !vehicles.empty()) {
+        what = test.pick(vehicles);
+        set(test, vehicle::ramming, what, test.random(3));
+        set(test, vehicle_type::ram_force, vehicle::type(what), test.random(60));
+    } else if (kind == 2) {
+        for (u32 i = 0; i < crates_most() && !what; i++)
+            if (own_routine::KIND(thing::routines(crates_at() + i * crate::SIZE))) what = crates_at() + i * crate::SIZE;
+        if (what) {
+            set_bits(test, crate::flags, what, {crate::BALL});
+            test.set32(special_crate::team.at(what), test.chance(30) ? 0 : unit::team(another_unit(test, buddy)));
+        }
+    }
+    test.argument(1, what ? what : shot_or_blow(test, buddy));
+}
+
+void unit_that_dies(RoutineCase& test) {
+    unit_in_the_line(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], its_team = unit::team(buddy);
+    set(test, unit::ammo, buddy, test.random(200));
+    if (test.chance(50)) test.set32(team::alive.at(its_team), 1);
+    if (test.chance(20)) test.set16(setup::map.at(SETUP_OF_MATCH), 7);
+}
+
+void unit_that_strikes(RoutineCase& test) {
+    holding_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4];
+    set(test, unit::next_blow, buddy, test.chance(90) ? test.random(2) : test.random(5));
+    if (test.chance(20)) test.set16(moveset::clips.at(unit_type::moves(unit::type(buddy)), moveset::KICK), test.random(3));
+    if (test.chance(20)) test.set32(game_list::used.at(LIST_OF_SHOTS), shots_most());
+}
+
 const RoutineTests tests(OURS_UNITS, {
     {"unit_carries", ra(0x800546F8u), ANSWERS, any_unit},
     {"unit_top_speed", ra(0x80054704u), ANSWERS, steered_unit},
@@ -585,6 +697,11 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_throw", ra(0x8005E174u), NO_ANSWER, unit_that_throws},
     {"unit_thrown_step", ra(0x8005E2FCu), NO_ANSWER, thrown_unit},
     {"unit_mark_thrown", ra(0x8005E71Cu), NO_ANSWER, unit_marked_thrown},
+    {"unit_struck", ra(0x800598DCu), NO_ANSWER, unit_and_what_hits_it},
+    {"unit_strike", ra(0x8005D0B0u), ANSWERS, unit_that_strikes},
+    {"unit_die", ra(0x80061440u), NO_ANSWER, unit_that_dies},
+    {"unit_hit", ra(0x800620D8u), NO_ANSWER, unit_and_what_hits_it},
+    {"unit_let_go_when_dizzy", ra(0x800625F4u), NO_ANSWER, unit_in_the_line},
     {"units_first", ra(0x800E38E8u), ANSWERS, any_place_in_list},
     {"units_next", ra(0x800E3D7Cu), ANSWERS, any_place_in_list},
     {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},

@@ -32,9 +32,8 @@ constexpr u32 HOLD_STEPS = 76;                       // three seconds, then the 
 constexpr u32 LUCKY_BELOW = 21;                      // of 4096: the computer's units get free by chance
 constexpr u32 THROWN_STEPS = 38;                     // so long sparks or spinning last
 constexpr u32 SPIN = 450;                            // the angle of one step
-constexpr s16 SHIELD = 68;                           // a power-up, as a toy
 constexpr u32 DIZZY_UNIT = 64;                       // a type's stun_limit is counted in these here
-constexpr u32 CAUGHT_VOICE = 60, LOUDEST = 4095;
+constexpr u32 CAUGHT_VOICE = 60;
 constexpr u32 JUMP_BUTTON = 0x04;                    // a press of it does not count as doing something while it holds one up
 
 // types of unit
@@ -56,9 +55,7 @@ void set_flags(const Field<u32>& flags, u32 buddy, u32 on, u32 off = 0) { flags.
 
 // ---------------------------------------------------------------- caught and let go
 void let_crate_fall(CPU* c, u32 buddy) {
-    c->r[6] = LET_FALL_SPEED;
-    c->r[7] = (u32)LET_FALL_UPWARDS;
-    call_own(c, unit::carries(buddy), own_routine::THROW, (u16)unit::facing(buddy));
+    fling_carried(c, buddy, LET_FALL_SPEED, LET_FALL_UPWARDS);
     call_game(c, ROUTINE_UNTIE, buddy, unit::carries(buddy));
     unit::carries.set(buddy, 0);
     unit::holds_up.set(buddy, 0);
@@ -129,10 +126,10 @@ void set_holder(CPU* c, u32 buddy, u32 holder) {
 void cry(CPU* c, u32 buddy) {
     const u32 type = (u16)type_number(buddy);
     if (type != CRIES_WHEN_CAUGHT && type != ALSO_CRIES_WHEN_CAUGHT) return;
-    c->r[6] = LOUDEST;
-    c->r[7] = 0;
-    call_own(c, buddy, own_routine::SAY, CAUGHT_VOICE);
+    say(c, buddy, CAUGHT_VOICE);
 }
+
+}  // namespace
 
 // It catches the other, 0 none, and lets go the one it had
 void grab(CPU* c, u32 buddy, u32 other) {
@@ -155,6 +152,8 @@ void grab(CPU* c, u32 buddy, u32 other) {
     unit::grabbed.set(buddy, other);
     unit::held_since.set(buddy, mem_read32(STEPS_NOW));
 }
+
+namespace {
 
 // ---------------------------------------------------------------- getting free
 void break_free(CPU* c, u32 buddy) {
@@ -194,11 +193,6 @@ void struggle_of_player(CPU* c, u32 buddy, bool presses) {
 }
 
 // ---------------------------------------------------------------- thrown
-bool is_unharmed(u32 buddy) {
-    return (s16)powerup_slot(buddy, SHIELD) == SHIELD || unit::state_flags(buddy) & unit::UNHARMED ||
-           unit::effect_flags(buddy) & unit::TELEPORTS;
-}
-
 u32 harm_of_throw(u32 buddy) { return unit_type::blow_damage(mem_read32(UNIT_TYPES + 4 * unit::thrown_by_type(buddy))); }
 
 void mark_thrown(CPU* c, u32 buddy, u32 how, u32 by_type) {
