@@ -36,7 +36,7 @@
     {"ENG", 0x8005AEC0u, "if (ours(OURS_UNITS) && unit_sidestep(c)) return;"},
     {"ENG", 0x8005AFACu, "if (ours(OURS_UNITS) && unit_no_push(c)) return;"},
     {"ENG", 0x8005AFB4u, "if (ours(OURS_UNITS) && unit_jump(c)) return;"},
-    {"ENG", 0x8005B074u, "if (ours(OURS_UNITS) && unit_swing_kept(c)) return;"},
+    {"ENG", 0x8005B074u, "if (ours(OURS_UNITS) && unit_warmth_kept(c)) return;"},
     {"ENG", 0x8005B088u, "if (ours(OURS_UNITS) && unit_type_push(c)) return;"},
     {"ENG", 0x8005B09Cu, "if (ours(OURS_UNITS) && unit_set_holder(c)) return;"},
     {"ENG", 0x8005B35Cu, "if (ours(OURS_UNITS) && unit_grab(c)) return;"},

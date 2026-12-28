@@ -129,6 +129,8 @@ void begin_counting(CPU* c) {
     clear_words(c, MODEL_GROUPS, MODEL_GROUP_COUNT);
 }
 
+}  // namespace
+
 void motors_off() {
     constexpr u32 PADS_BY_GAME = 4;
     for (u32 pad = 0; pad < PADS_BY_GAME; pad++) {
@@ -137,6 +139,8 @@ void motors_off() {
     }
     if (g_six) six_motors_off();
 }
+
+namespace {
 
 // ---------------------------------------------------------------- room for all a battle holds
 const u32 FORGET_UNIT_TYPES = ra(0x800C8444u);       // (): no type of unit is in this battle yet

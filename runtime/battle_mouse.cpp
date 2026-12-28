@@ -171,14 +171,14 @@ void battle_mouse_input() {
     g_pads[0].ry = (u8)w;
 }
 
-// after netplay_sync, on every machine alike
-void battle_mouse_apply() {
+// on every machine alike
+void battle_mouse_apply(AllPads& pads) {
     const bool here = in_battle();
     for (int p = 0; p < 8; p++) {
-        const u16 w = (u16)((g_pads[p].rx << 8 | g_pads[p].ry) ^ 0x8080);
+        const u16 w = (u16)((pads[p].rx << 8 | pads[p].ry) ^ 0x8080);
         s_word[p] = here && (w & AIM_SET) ? w : 0;
-        if (!here && next_battle_pad(g_pads[p])) continue; // online_menu.cpp reads it
-        g_pads[p].rx = g_pads[p].ry = 0x80;
+        if (!here && next_battle_pad(pads[p])) continue; // online_menu.cpp reads it
+        pads[p].rx = pads[p].ry = 0x80;
     }
     s_aimed = s_faked = 0;
 }

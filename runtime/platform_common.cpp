@@ -2,6 +2,7 @@
 // logging, screenshots, the picture's aspect, frame pacing, input and the hotkeys.
 #include "platform_common.h"
 #include "hd_left.h"
+#include "scene_check.h"
 #include "snapshot.h"
 #include "files.h"
 #include <algorithm>
@@ -627,6 +628,7 @@ void platform_quit_if_requested() {
     gamepad_shutdown(); // stops rumble
     ours_report();
     hd_left_report();
+    scene_check_report();
     plog("quit\n");
     plat_exit(0);
 }
@@ -725,6 +727,12 @@ static bool mouse_moved() {
     const bool moved = from_x >= 0 && std::abs(x - from_x) + std::abs(y - from_y) > FAR_ENOUGH;
     if (from_x < 0 || moved || --left <= 0) { from_x = x; from_y = y; left = FRAMES; }
     return moved;
+}
+
+void player_commands_apply(AllPads& pads, int frames) {
+    battle_mouse_apply(pads);
+    buddy_pick_apply(pads, frames);     // before the build boxes', which have their mark in common
+    build_hud_apply(pads);
 }
 
 void poll_input() {
@@ -881,9 +889,7 @@ void poll_input() {
 #endif
     pad_tape(); // test harness: this frame's pads to a file (TB_REC), or from one (TB_PLAY)
     netplay_sync(); // online: replaces the pads with both players' input for this frame
-    battle_mouse_apply(); // where every player's mouse aims
-    buddy_pick_apply(); // a click on a pod, of any player: before the build boxes', which have their mark in common
-    build_hud_apply(); // a pick in the build boxes, of any player: done for its team, taken off its pad
+    if (!netplay_plays_by_steps()) player_commands_apply(g_pads, 1);
     launcher_link_tick();
     discord_tick();
 }

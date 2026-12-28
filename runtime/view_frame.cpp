@@ -15,7 +15,6 @@ const u32 SCREEN_WIDE = ra(0x80046B2Cu), SCREEN_HIGH = ra(0x80046B2Eu);   // s16
 constexpr s32 PICTURE_WIDE = 640, PICTURE_HIGH = 480;     // the dots of a screen on which they are square
 constexpr u32 SIZE_PLUS_ONE = 0x1F8003F4u;                // of the view on the screen, two u16: what is drawn is cut there
 constexpr u32 ONE_IN_EACH_HALF = 0x00010001u;
-constexpr u32 DISTANCE_TO_PICTURE = 0x1F800382u;          // u16
 constexpr s32 QUARTER_TURN = 1024;
 
 const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);     // (-> three angles, -> the 3 x 3 matrix to make of them)
@@ -154,6 +153,22 @@ void make_ready(CPU* c, u32 part) {
 void cut_to_screen(CPU* c) { cut_part(c->r[4]); }
 void set_sides(CPU* c) { set_sides_of(c, c->r[4]); }
 void set_picture(CPU* c) { make_ready(c, c->r[4]); }
+
+Eye::Eye(u32 the_matrix) {
+    for (u32 i = 0; i < matrix::turn.count; i++) turn_[i] = matrix::turn(the_matrix, i);
+    for (u32 i = 0; i < matrix::move.count; i++) move_[i] = matrix::move(the_matrix, i);
+}
+
+Vector Eye::sees(const Vector& place) const {
+    const auto along = [&](u32 axis) {
+        const s32* const row = turn_ + axis * AXES;
+        const s64 turned = (s64)row[0] * place.x + (s64)row[1] * place.y + (s64)row[2] * place.z;
+        return (s32)(((s64)move_[axis] * ONE + turned) >> 12);
+    };
+    return {along(0), along(1), along(2)};
+}
+
+Vector within_16_bits(const Vector& v) { return {within_16_bits(v.x), within_16_bits(v.y), within_16_bits(v.z)}; }
 
 u32 sides_outside(const Vector& middle, s32 radius) {
     u32 outside = 0;
