@@ -107,7 +107,7 @@ u32 mesh_of(ThingKind kind, u32 one) {
     const u32 its_figure = thing::skeleton(one);
     const u32 its_model = its_figure ? figure::model(its_figure) : 0;
     if (!its_model) return 0;
-    const bool is_wrecked = kind == KIND_SCENERY && scenery::flags(one) & scenery::SWITCHED_OFF;
+    const bool is_wrecked = kind == KIND_SCENERY && scenery::flags(one) & scenery::WRECKED;
     const u32 WHOLE = 0, WRECKED = 1;
     return model::mesh_at(its_model, is_wrecked ? WRECKED : WHOLE);
 }
