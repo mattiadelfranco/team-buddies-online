@@ -20,7 +20,6 @@
 #include "region.h"
 #include "scene.h"
 #include "scene_check.h"
-#include "scene_views.h"
 #include "vehicle_set.h"
 #include <algorithm>
 #include <array>
@@ -56,7 +55,6 @@ std::vector<Far> s_far;                  // the game's own backdrop, not drawn; 
 u32 s_far_open;
 bool s_far_strip, s_far_rim;              // rim: the strip under it, on a map whose backdrop is the port's
 std::unordered_map<u32, HdView> s_backs; // the list going out: the first packet of each view
-std::unordered_map<u32, int> s_ends;     // and the last one: -> the view's number
 std::unordered_set<u32> s_hidden;
 struct Span { u32 lo, hi; int obj; int age; int look; int ink; int view; }; // ink: the part it is of, for the line around it
 std::unordered_map<u32, Square> s_built; // squares written and not sent yet, by packet
@@ -284,10 +282,7 @@ void hd_src_view(u32 part_of_screen, u32 view) {
     if (s_view) forget_old();
     hd_fx_view(true);
     s_views++;
-    if (s_view) {
-        note_camera(part_of_screen);
-        scene::gather_view(s_views, part_of_screen, view);
-    }
+    if (s_view) note_camera(part_of_screen);
     s_obj = s_depth = 0;
     hd_buddy_unit(0);
     if (s_view) hd_left_view_begins();
@@ -553,11 +548,6 @@ const HdView* hd_src_back(u32 addr) {
     return b == s_backs.end() ? nullptr : &b->second;
 }
 
-int hd_src_view_ending(u32 addr) {
-    const auto end = s_ends.find(addr);
-    return end == s_ends.end() ? 0 : end->second;
-}
-
 bool hd_src_hidden(u32 addr) { return !s_hidden.empty() && s_hidden.count(addr); }
 
 void hd_src_list(u32 addr) {
@@ -569,7 +559,6 @@ void hd_src_list(u32 addr) {
     s_held.clear();
     s_after.clear();
     s_backs.clear();
-    s_ends.clear();
     s_hidden.clear();
     s_holds.clear();
     s_before.clear();
@@ -593,13 +582,11 @@ void hd_src_list(u32 addr) {
     std::sort(s_far.begin(), s_far.end(), [](const Far& a, const Far& b) { return a.lo < b.lo; });
     std::unordered_map<int, u32> strips; // a view's last packet of the strip under the rim: the nearest
     std::unordered_set<int> begun; // views whose backdrop has its place
-    std::map<int, u32> ends;       // each view's last packet
     const auto camera_of = [](int view) -> const HdView* { // of the ground, placed by it as finely as the models are
         const auto camera = s_cameras.find(view);
         return g_pgxp && camera != s_cameras.end() ? &camera->second : nullptr;
     };
-    auto of_view = [&](int view, u32 at) {
-        ends[view] = at;
+    auto begins = [&](int view, u32 at) {
         auto r = s_cameras.find(view);
         if (r == s_cameras.end() || !r->second.backdrop || !begun.insert(view).second) return;
         HdView& back = s_backs[at] = r->second;
@@ -610,13 +597,13 @@ void hd_src_list(u32 addr) {
         if (hdr >> 24) {
             auto g = s_built.find(addr);
             if (g != s_built.end()) {
-                of_view(g->second.view, addr);
+                begins(g->second.view, addr);
                 if (ground) { HdPacket& h = s_list[addr]; h = {g->second.tile, g->second.order, 0}; h.pad = !hd_ground_has(g->second.tile); h.cam = camera_of(g->second.view); }
                 tiles[g->second.view * 16384 + g->second.tile] = addr;
                 s_built.erase(g);
                 order.push_back({addr, 0});
             } else if (const int view = hd_fx_packet(addr)) {
-                of_view(view, addr);
+                begins(view, addr);
                 s_list[addr].tile = -1;
                 s_list[addr].fx = true;
                 effects[addr] = order.size();
@@ -624,7 +611,7 @@ void hd_src_list(u32 addr) {
                 auto s = std::upper_bound(s_spans.begin(), s_spans.end(), addr, [](u32 a, const Span& b) { return a < b.lo; });
                 if (s != s_spans.begin() && addr < (--s)->hi) {
                     s->age = 100; // sent
-                    of_view(s->view, addr);
+                    begins(s->view, addr);
                     if (s_replaced.count(s->obj)) s_hidden.insert(addr);
                     else {
                         s_list[addr] = {-1, 0, s->obj, s->look};
@@ -644,7 +631,7 @@ void hd_src_list(u32 addr) {
                         if (f->strip) s_list[addr].strip = true, s_list[addr].tile = -1;
                         else s_hidden.insert(addr);
                         if (f->rim) strips[f->view] = addr;
-                        of_view(f->view, addr);
+                        begins(f->view, addr);
                     }
                 }
             }
@@ -652,7 +639,6 @@ void hd_src_list(u32 addr) {
         if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
         addr = hdr & RAM_MASK & ~3u;
     }
-    for (const auto& [view, at] : ends) s_ends[at] = view;
     std::vector<int> veils;
     for (const auto& m : s_models)
         if (!m.second.empty() && s_list[m.second.front()].obj == m.first && see_through(m.second)) { // not by the ink of a part

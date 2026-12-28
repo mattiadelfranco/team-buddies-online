@@ -6,7 +6,6 @@
 #include "hd_left.h"
 #include "hd_scene.h"
 #include "hd_world.h"
-#include "scene_views.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -928,14 +927,6 @@ void gpu_hd_back(const HdView& cam) {
     hd_back_draw(cam, (float)s_offx, (float)s_offy, st);
     hd_scene_draw(cam, (float)s_offx, (float)s_offy, st);
     if (g_interp_on) interp_rec_back(cam, (float)s_offx, (float)s_offy, st);
-}
-
-// Once the last of the game's packets of a view is drawn: what the port draws of it from the battle's memory (scene_views.h)
-void gpu_hd_scene(int view) {
-    if (!g_renderer->hd()) return;
-    text_flush();
-    w2_flush(true);
-    scene::show_view(view, (float)s_offx, (float)s_offy, st);
 }
 
 static void hd_model_out(const GpuDrawState& st, const std::vector<HdVertex>& v, bool semi = false) {
