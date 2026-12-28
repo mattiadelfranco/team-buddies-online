@@ -70,6 +70,8 @@ u32 battle_toy(u32 address) {
     return past < pads ? BIG_PAD_TOYS + past : MORE_TOYS_LIST + past - pads;
 }
 
+u32 toy_built_by(u32 item) { return mem_read32(battle_toy(TOYS + 4 * (item - 1))); }
+
 void battle_toys_clear() {
     while (mem_read32(MORE_TOYS_COUNT)) battle_toys_drop();
 }

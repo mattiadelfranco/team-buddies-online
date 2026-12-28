@@ -25,6 +25,7 @@
 // Shown in a running battle when the player has a team, not while the battle's menu is open nor once the battle has
 // ended (battle_over, online_pause.cpp).
 #include "platform_common.h"
+#include "game_records.h"
 #include "tbmap.h"
 #include "rec.h"
 #include "region.h"
@@ -35,7 +36,7 @@
 namespace {
 
 const u32 TEAMS = ra(0x800BAC58u), NEXT_ITEM = ra(0x800B9B60u), BATTLE_STATE = ra(0x800BDF8Cu);
-const u32 ITEM_PICS = ra(0x80117E94u), SPRITES = ra(0x80049964u), CLUTS = ra(0x8004815Cu);
+const u32 SPRITES = ra(0x80049964u), CLUTS = ra(0x8004815Cu);
 const u32 TEAM_ITEM = 4, TEAM_FREE = 220, UNIT_TEAM = 792;
 const int ITEMS[BUILD_ROWS] = {0, 1, 2, 3, 6, 7, 11}; // the chain's order from NONE
 const int SPRITE_GLOBE = 41, SPRITE_CRATE = 58;
@@ -106,14 +107,12 @@ bool sprite(int i, Sprite& s) {
 
 // 1 to 11, and 19 to 31 on pads of 3 x 3 squares: what the piles only they hold make (big_pad.cpp)
 bool item_known(int item) { return (item >= 1 && item <= 11) || (item >= 19 && item < 19 + (int)big_pad_more()); }
-u32 item_record(int item) { return mem_read32(big_pad_toy(ITEM_PICS + 4u * (u32)(item - 1))); }
 
 // the sprite of an item's picture, -1 if none
 int item_sprite(int item) {
     if (!item_known(item)) return -1;
-    const u32 rec = item_record(item);
-    if (!rec || (rec & 0x1FFFFFu) >= RAM_BYTES) return -1;
-    return mem_read16((0x80000000u | (rec & 0x1FFFFFu)) + 14);
+    const u32 its_toy = toy_built_by((u32)item);
+    return its_toy ? toy::icon(its_toy) : -1;
 }
 
 bool sprite_name_is(int i, const char* name) {
@@ -125,11 +124,11 @@ bool sprite_name_is(int i, const char* name) {
     return true;
 }
 
-// which toy's record (24 bytes each, their address at 800BC32C; +14 the sprite) an item's picture is, -1 if none
+// which toy an item's picture is of, -1 if none
 int item_toy(int item) {
     if (!item_known(item)) return -1;
-    const u32 rec = item_record(item) & 0x1FFFFFu, table = mem_read32(ra(0x800BC32Cu)) & 0x1FFFFFu;
-    return rec >= table && table && (rec - table) % 24 == 0 && (rec - table) / 24 < 180 ? (int)((rec - table) / 24) : -1;
+    const u32 its_toy = toy_built_by((u32)item);
+    return its_toy ? (int)toy::row(its_toy) : -1;
 }
 
 // which picture it is: its sprite's name and the CRC-32 of its words in VRAM, row by row
