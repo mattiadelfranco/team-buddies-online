@@ -31,7 +31,7 @@ namespace {
 
 const u32 DRAW_BUF = ra(0x80042F50u);       // hud_source.cpp's
 const u32 STATE = ra(0x800CF3C0u), PICTURES = ra(0x800CDBC0u), FONT_SMALL = ra(0x800CF3A8u);
-const u32 TS_SEATS = ra(0x800CF320u);       // TEAM SELECT: 24 bytes each, first its s16 x, y (online_menu.cpp)
+const u32 TS_SEATS = ra(0x800CF320u);       // TEAM SELECT: 24 bytes each, first its s16 x, y
 const u32 TS_CURSOR = ra(0x800CF380u);      // the seat in use
 const u32 TEAM_NAME = ra(0x800CFA24u);      // TEAM EDIT: the name being written, up to 8 letters
 const u32 MENU_CLOCK = ra(0x800CF3B8u);     // the menus' frames
@@ -58,7 +58,6 @@ Frame s_built;                 // being built
 std::vector<Frame> s_waiting;  // built, their lists not sent yet
 Frame s_sent, s_shown;         // of the list going out, of the picture shown
 bool s_any_sent, s_on;
-bool s_queued;                 // the last of s_waiting is this frame's
 bool s_park_ready;             // the park's words are drawn: the game's can be left out
 int s_page, s_title = -1;      // HD_BRIEFING or HD_PARK while its frame is built; the briefing's index
 u32 s_text_lo, s_turn_lo, s_medal_lo; // a text, an arrow or a medal being written, 0: none
@@ -133,7 +132,6 @@ int hd_language() { return lang_now(); }
 void hd_front_begin() {
     hd_word_place(HD_AT_NONE, 0);
     s_buffer = 0;
-    s_queued = false;
     hd_menu_levels();
     s_built = Frame();
     s_built.m.state = (int)mem_read32(STATE);
@@ -162,53 +160,13 @@ void hd_front_end() {
                 if (q.n >= 47 && q.n < 56 && q.x == x && q.y == y) { m.sel[0] = x; m.sel[1] = y; m.sel[2] = q.w; m.sel[3] = q.h; }
         }
     }
-    s_queued = s_waiting.size() < 4;
-    if (s_queued) s_waiting.push_back(std::move(s_built));
-}
-
-// With others the port adds lines of its own to the list just built, before it goes out (online_menu.cpp flow_draw), with the
-// game's routines: they belong to the same screen.
-void hd_front_more(bool on) {
-    if (on && s_queued && !s_waiting.empty()) {
-        s_built = std::move(s_waiting.back());
-        s_waiting.pop_back();
-        s_buffer = mem_read32(DRAW_BUF);
-    } else if (!on && s_buffer) {
-        s_buffer = 0;
-        s_waiting.push_back(std::move(s_built));
-    }
-    s_queued = false;
-}
-
-void hd_front_piece(int n, int x, int y, int w, int h) { // a picture of the game's drawn without its routine
-    if (s_buffer) s_built.m.pics.push_back({n, (float)x, (float)y, (float)w, (float)h});
-}
-
-static size_t s_ask_texts, s_ask_pics;
-void hd_front_ask_begin() {
-    s_ask_texts = s_built.m.texts.size();
-    s_ask_pics = s_built.m.pics.size();
-}
-
-// what came since then is a question in this box; w 0: another player's, not shown here
-void hd_front_ask_end(int x, int y, int w, int h) {
-    if (!s_buffer) return;
-    HdMenu& m = s_built.m;
-    if (w <= 0) {
-        m.texts.resize(std::min(m.texts.size(), s_ask_texts));
-        m.pics.resize(std::min(m.pics.size(), s_ask_pics));
-        return;
-    }
-    const float box[4] = {(float)x, (float)y, (float)w, (float)h};
-    std::copy(box, box + 4, m.ask);
-    m.ask_texts = s_ask_texts;
-    m.ask_pics = s_ask_pics;
+    if (s_waiting.size() < 4) s_waiting.push_back(std::move(s_built));
 }
 
 void hd_front_reset() { // the game starts again: what it was building or loading never comes
     s_buffer = 0;
     s_page = 0;
-    s_queued = s_loading = s_any_sent = s_on = false;
+    s_loading = s_any_sent = s_on = false;
     s_waiting.clear();
 }
 
@@ -678,7 +636,7 @@ std::string key_of(const HdMenu& m, int w, int h) {
     std::string k;
     auto put = [&](const auto& v) { k.append((const char*)&v, sizeof v); };
     auto text = [&](const std::string& s) { k += s; k += '\0'; };
-    put(w); put(h); put(m.state); put(m.lang); put(m.sel); put(m.title); put(m.task); put(m.win); put(m.ask); text(m.name);
+    put(w); put(h); put(m.state); put(m.lang); put(m.sel); put(m.title); put(m.task); put(m.win); text(m.name);
     for (const HdMenuPic& q : m.pics) { put(q.n); put(q.x); put(q.y); put(q.crc); put(q.px); text(q.key); text(q.name); }
     for (const HdMenuText& t : m.texts) { text(t.s); put(t.x); put(t.y); put(t.w); put(t.selected); put(t.colour); put(t.align); put(t.typed); }
     for (const HdMenuBar& b : m.bars) { put(b.x); put(b.y); put(b.value); }

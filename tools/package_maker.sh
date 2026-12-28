@@ -1,7 +1,7 @@
 #!/bin/sh
 # package_maker.sh - puts together maker/, the folder that comes in every package and makes the game from the player's own
 # disc without any download or installed compiler (recomp/make_game.cpp). It holds nothing from the game.
-#   tools/package_maker.sh <the package's folder> <folder with make_game, recomp and, for Windows, the games' .lib>
+#   tools/package_maker.sh <the package's folder> <folder with make_game, recomp, convert_disc and, for Windows, the games' .lib>
 # LLVM (a folder with the clang to ship) and LLD (default LLVM): on Windows and Linux their files are copied as they are,
 # with the libraries of theirs that they need (TOOL_LIBS: more files to copy into maker/lib/).
 # STORY: the archive with Story Mode's game for the same system, made by tools/package_story.sh on the branch stable-0.19. It stays
@@ -20,6 +20,7 @@ elif [ "$(uname -s)" = Darwin ]; then EXE="" LINKER=ld64.lld
 else EXE="" LINKER=ld.lld
 fi
 cp "$BUILD/make_game$EXE" "$BUILD/recomp$EXE" "$DEST/"
+cp "$BUILD/convert_disc$EXE" "$DEST/bin/" # there the launchers up to 0.19.0 make it a program when they install the package
 cp -L "$LLVM/bin/clang$EXE" "$DEST/bin/clang$EXE"
 cp -L "$LLD/bin/$LINKER" "$DEST/bin/$LINKER"
 [ "$LINKER" != ld.lld ] || strip "$DEST/bin/clang" "$DEST/bin/ld.lld" # LLVM's own are a third symbols

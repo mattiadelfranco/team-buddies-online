@@ -58,9 +58,6 @@ u32 s_first;        // lowest primitive of a view in this list: what lies below 
 bool s_split;       // 2 or more players: the game puts what they share on the split line
 
 struct Span { u32 lo, hi; };
-Span s_menu[8];   // the online menus: the other players' dialogs (every machine builds all of them), for the next list
-int s_menus;
-bool s_menu_list; // the list going out is the menus'
 
 inline u32 rd32(u32 a) { u32 v; memcpy(&v, g_ram + (a & (RAM_MASK & ~3u)), 4); return v; }
 inline u32 rd16(u32 a) { u16 v; memcpy(&v, g_ram + (a & (RAM_MASK & ~1u)), 2); return v; }
@@ -248,8 +245,6 @@ void view_build_end() {
 
 bool view_list_begin() {
     s_drawn = false;
-    s_menu_list = s_menus > 0;
-    if (s_menu_list) return true; // a frame of the menus: no views in it
     if (!g_view_filter || !s_ranges) return false;
     // only when the views really lie on top of each other, and this machine's player has one
     const u32 n = rd16(CFG);
@@ -267,11 +262,6 @@ bool view_list_begin() {
 }
 
 bool view_packet(u32 addr, u32* w, u32 n) {
-    if (s_menu_list) {
-        for (int i = 0; i < s_menus; i++)
-            if (addr >= s_menu[i].lo && addr < s_menu[i].hi) return true;
-        return false;
-    }
     for (int i = 0; i < s_ranges; i++)
         if (addr >= s_range[i].lo && addr < s_range[i].hi) {
             s_drawn = true;
@@ -286,19 +276,8 @@ bool view_packet(u32 addr, u32* w, u32 n) {
 }
 
 void view_list_end() {
-    if (s_menu_list) { s_menu_list = false; s_menus = 0; return; }
     if (s_drawn) s_ranges = 0;
 }
-
-// online_menu.cpp, the frame's list about to go out: another player's dialog lies there. Only what goes to the GPU
-// changes, so the machines' memory stays the same.
-void view_menu_hide(u32 lo, u32 hi) {
-    if (hi > lo && s_menus < (int)(sizeof s_menu / sizeof s_menu[0])) s_menu[s_menus++] = {lo & RAM_MASK, hi & RAM_MASK};
-}
-
-// online_menu.cpp, every DrawOTag of the flip before that frame's dialogs: spans of a list that never went out
-// (its DrawOTag skipped) are not carried into the next one
-void view_menu_clear() { s_menus = 0; }
 
 // What the host's rules leave of the radar (netplay_rules().radar): 0 nothing, 1 not the other players' units, 2 everything
 bool online_shows_radar() { return !g_view_filter || netplay_rules().radar != 0; }
@@ -325,6 +304,4 @@ void online_view_reset() {
     s_drawn = false;
     s_local = s_first = 0;
     s_split = false;
-    s_menus = 0;
-    s_menu_list = false;
 }

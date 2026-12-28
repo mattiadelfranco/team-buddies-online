@@ -17,11 +17,11 @@
 // (weapon_set_change; another stamp: read again), before its battle goes out with TOYS_SET. What the set of the room
 // is goes back as "TBSET 1 " and weapon_set_words: a guest's launcher has it from there alone.
 // Chat: the launcher sends "chat TEXT" (netplay_chat); what anyone says comes as "TBCHAT 1 PLAYER KIND HEX"
-// (netplay_chat_take: kind 0 typed, 1 quick chat). With a battle from the launcher the window waits for the
-// battle itself (the GAME overlay), not just the first frame of the match.
-// Between battles (a battle was played and the menus are back at BATTLE SELECT) the window hides again and the state
+// (netplay_chat_take: kind 0 typed, 1 quick chat). The window waits for the battle itself, not just the first
+// frame of the match.
+// Between battles (session_battle.cpp waits for the next) the window hides again and the state
 // line says between=1; the host's launcher sends its next battle ("battle ...") and "next": the host's game puts it
-// in its own input of one frame (launcher_link_input, read by the flow in online_menu.cpp), so every game takes it
+// in its own input of one frame (launcher_link_input, read by session_battle.cpp), so every game takes it
 // on the same frame, and the window shows when that battle has loaded. The state line also says battle=1 in a battle.
 #ifdef _WIN32
 #include <winsock2.h>
@@ -43,6 +43,7 @@
 #include <cstring>
 #include <string>
 #include "battle_list.h"
+#include "match_turn.h"
 #include "psx.h"
 #include "platform_common.h"
 #include "settings.h"
@@ -60,7 +61,7 @@ static void sock_close(LinkSock s) { close(s); }
 #endif
 
 namespace {
-// --solo: the launcher's Offline Battle, a battle on this PC (online_menu.cpp: g_quick). Its state line is a room of one
+// --solo: the launcher's Offline Battle, a battle on this PC (battle_start.cpp: g_quick). Its state line is a room of one
 // that can start, with the controllers plugged in (pads=N); "humans N" sets its players (1-4, as many as the
 // keyboard and the controllers can seat), "cpus N" the computer teams (-1: as many as the map holds), "start" the
 // battle (the window shows once it has loaded); when the battle is over the game ends, and the launcher's room starts another one.
@@ -69,8 +70,8 @@ int s_solo_players = 1;
 int s_solo_cpus = -1;          // -1: as many as the map holds
 int s_solo_state = 0;          // 0 waiting, 1 asked to start, 2 the battle is on
 bool s_background = false;   // the window is not shown yet (or hidden again between battles)
-bool s_seen_battle = false;  // this session has played a battle (the GAME overlay was loaded)
-bool s_between = false;      // back at BATTLE SELECT after a battle, the window hidden
+bool s_seen_battle = false;  // this session has played a battle
+bool s_between = false;      // after a battle, until the next one: the window hidden
 bool s_next = false;         // the host's launcher said "next": its battle goes out with the next frame
 LinkSock s_sock = NO_SOCK;
 sockaddr_in s_to = {};
@@ -123,7 +124,7 @@ std::string state_line() {
     const LobbyInfo L = netplay_lobby();
     const bool playing = netplay_active() && !s_background;
     char head[256];
-    const bool in_battle = playing && rec_loaded_overlays().find("GAME") != std::string::npos;
+    const bool in_battle = playing && match_is_on();
     snprintf(head, sizeof head, "TBROOM 1 stage=%d host=%d quick=%d code=%s count=%d me=%d slots=%d percent=%d start=%d playing=%d"
              " battle=%d between=%d players=%d",
              (int)L.stage, L.host ? 1 : 0, L.quick ? 1 : 0, L.code.empty() ? "-" : L.code.c_str(), L.count,
@@ -256,8 +257,11 @@ void launcher_link_bye(const char* why) {
 void launcher_link_input() {
     static BattleSetup b;       // its stars go out a frame before the rest
     static bool stars_out;
+    static bool told;           // a host without the launcher says the same battle again, once each time
+    if (!session_between_battles()) told = false;
+    else if (s_sock == NO_SOCK && netplay_local_slot() == 0 && !told) s_next = told = true;
     if (!s_next) return;
-    if (!stars_out) b = netplay_battle_pick();
+    if (!stars_out) b = s_sock == NO_SOCK ? netplay_battle() : netplay_battle_pick();
     if (!b.on || !netplay_active()) { s_next = stars_out = false; return; }
     PadState& p = g_pads[0];
     p.rx = next_battle::MARK;
@@ -302,11 +306,12 @@ void launcher_solo_pads() {
 // every frame, on the game thread: the window once the match begins; the state out, the commands in
 
 void launcher_link_tick() {
-    // the window: at the match's first frame, or with a battle from the launcher once the battle has loaded
-    const bool game = rec_loaded_overlays().find("GAME") != std::string::npos;
+    // the window: once the battle has loaded. A player who comes back sees the others' match on its way before that
+    const bool game = netplay_active() && !session_between_battles() && match_is_on();
+    const bool comes_back = !s_seen_battle && netplay_rushing() && !session_between_battles();
     if (!netplay_active()) s_seen_battle = s_between = false;
     else if (game) s_seen_battle = true;
-    if (s_background && netplay_active() && !netplay_warping() && (!netplay_battle().on || game)) {
+    if (s_background && netplay_active() && !netplay_warping() && (game || comes_back)) {
         s_background = s_between = false;
         plog("launcher: the match begins: the window shows\n");
         platform_show_window();
@@ -322,8 +327,7 @@ void launcher_link_tick() {
         } else if (!battle && rec_loaded_overlays().find("MNU") != std::string::npos) launcher_solo_over();
     }
     // between battles (the launcher's sessions only): the window goes, the launcher shows the room
-    if (s_sock != NO_SOCK && !s_background && s_seen_battle && netplay_active() && netplay_battle().on && !game &&
-        online_flow_party()) {
+    if (s_sock != NO_SOCK && !s_background && s_seen_battle && netplay_active() && session_between_battles()) {
         s_background = s_between = true;
         plog("launcher: the battle is over: the window hides, the launcher shows\n");
         platform_hide_window();

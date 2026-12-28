@@ -182,8 +182,8 @@ Command line: `--quick [port]`, `--room [port]`, `--listed [port]`, `--code <COD
 
 The waiting room shows in the launcher (the game runs it unseen): the room code, the players, quick chat, and for
 the host the battle (type, map, limit, toys and the most buddies a team can have, the maps that fit the room's players), the rules (radar, the
-others' health and buddies) and *Start match*. Every player's game then goes through BATTLE SELECT and TEAM SELECT
-by itself and opens in the battle. After the battle (and its results) the game window goes away and the launcher
+others' health and buddies) and *Start match*. Every player's game then opens in
+the battle. After the battle (and its results) the game window goes away and the launcher
 shows the room again: the host picks the next battle and presses *Next battle*, and every game opens straight in
 it; *Leave* ends the session.
 
@@ -195,23 +195,20 @@ player 1; the others become players 2-6 in the order they join. When everyone is
 button shown on screen; the screen says *STARTING* for a moment while every PC gets ready. The leave button shown
 on screen leaves the waiting room.
 
-Quick chat: L1 says GG, R1 WAIT, L2 GO and R2 THANKS in the waiting room, Battle Select and Team Select;
+Quick chat: L1 says GG, R1 WAIT, L2 GO and R2 THANKS in the waiting room;
 Shift+F1 to F4 say the same at any time, battles included. Everyone sees it at the top of the screen for a few
 seconds.
 
 ### Picking the battle
 
-- *Battle Select* opens by itself. Player 1 picks the battle type, map, limit and toys while the others watch,
-  then presses *NEXT*. Every map, battle type, toy and option is open online, whatever your story progress (your
-  save is not changed).
-- *Team Select*: everyone picks a colour (left/right) and presses *READY*. The strength stars are not
-  shown here: the host gives them in the launcher (none without it), and a team with stars takes less damage: half with one, a
-  sixth with five. When everyone is ready, player 1 presses *START*; *BACK* returns to Battle Select.
-  *Computer teams* in the room says how many join the players, as many as the map has bases for. When the battle is
-  picked in the game, player 1's Square on the team screen adds them one by one (after the last one: none again).
-  A player who leaves turns into a computer team from the next battle.
-- Triangle in Battle Select or Team Select opens the party menu: *LEAVE* takes you back to the main menu while
-  the others play on; for player 1 it is *DISBAND*, which ends the party for everyone.
+- The battles of a room are picked in the launcher, by its host: the battle type, map, limit and toys, the computer
+  teams (as many as the map has bases for), the most buddies a team can have and the teams' strength stars. A team
+  with stars takes less damage: half with one, a sixth with five. Every map, battle type and toy is open online,
+  whatever your story progress (your save is not changed). The game's own Battle Select and Team Select are not shown.
+- A room opened with F9 or the command line has no battle picked: it plays a Death Match on the first map with a base
+  for everyone, and plays it again when it is over. The waiting room says so.
+- A player who leaves turns into a computer team from the next battle (with 2 to 4 players).
+- When the host leaves between two battles the session ends for everyone.
 - The host's analog stick setting counts for everyone.
 - After each Death Match the top of the screen says who won (the last team left) and every player's wins so
   far. Other battle types are not counted. The score starts again with a new session or when a player leaves.

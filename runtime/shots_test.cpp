@@ -623,6 +623,8 @@ const RoutineTests tests(OURS_SHOTS, {
     {"make", ra(0x8010779Cu), ANSWERS, any_place},
     {"make_unused", ra(0x801077FCu), ANSWERS, any_place},
     {"end", ra(0x80107868u), NO_ANSWER, shot_to_end},
+    {"tell_kind", ra(0x80107930u), ANSWERS, any_shot},
+    {"tell_sort", ra(0x80107938u), ANSWERS, any_shot},
     {"launch", ra(0x80107988u), ANSWERS, shot_to_launch},
     {"forget", ra(0x80109C40u), NO_ANSWER, shot_that_forgets},
     {"leave_battle", ra(0x8010A030u), NO_ANSWER, shot_to_end},
