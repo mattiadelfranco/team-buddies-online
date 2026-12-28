@@ -108,7 +108,7 @@ struct SdlGpuRenderer : HwRenderer {
     Ring model_ring;
     struct Body { SDL_GPUBuffer* points, * corners; u32 line, first, n; };
     std::map<u32, Body> card_bodies;     // by hd_buddy_pic(); n 0: no memory for it
-    struct Solid { SDL_GPUBuffer* points = nullptr, * order = nullptr; size_t room = 0, order_room = 0; u32 made = 0; SDL_GPUTexture* picture = nullptr; bool repeats = false; };
+    struct Solid { SDL_GPUBuffer* points = nullptr, * order = nullptr; size_t room = 0, order_room = 0; u32 made = 0; SDL_GPUTexture* picture = nullptr; bool repeats = false; u64 bytes = 0; u32 batch = 0; }; // bytes: counted in solid_bytes; batch: the last one that asked for it
     std::map<u32, Solid> card_solids;    // by HdSolid::id
     SDL_GPUBuffer* order_buf = nullptr;  // card.order, following its ring like vbuf
     Ring order_ring;
@@ -425,6 +425,21 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     // ------------------------------------------------------------ targets
+    // The video memory this process may use, in bytes; 0: not known. TB_GPU_BUDGET_MB (test aid): what a small card gets
+    static double memory_budget() {
+        const char* forced = getenv("TB_GPU_BUDGET_MB");
+        return forced && atoi(forced) > 0 ? atoi(forced) * 1048576.0 : sdl_vram_budget();
+    }
+    u64 hd_memory() override {
+        const double MB = 1048576, SHARE = 0.3, LEAST = 192 * MB, MOST = 1536 * MB, NOT_KNOWN = 640 * MB;
+        static const u64 bytes = [&] {
+            if (const char* forced = getenv("TB_HD_MEMORY_MB")) return (u64)(atof(forced) * MB); // test aid
+            const double budget = memory_budget();
+            return (u64)(budget > 0 ? std::clamp(budget * SHARE, LEAST, MOST) : NOT_KNOWN);
+        }();
+        return bytes;
+    }
+
     void create_targets(int scale, int samples) override {
         release(dev, rt); release(dev, copy); release(dev, irt); release(dev, irt_res); release(dev, depth[0]); release(dev, depth[1]);
         depth_tried = false;
@@ -437,9 +452,8 @@ struct SdlGpuRenderer : HwRenderer {
         MS = samples;
         while (MS > 1 && (per_sample * MS > 512.0 * 1024 * 1024 || !SDL_GPUTextureSupportsSampleCount(dev, RGBA8, sample_count(MS)))) MS /= 2;
         // and all of them within 40% of the video memory this process may use (the rest: the game's other textures, the
-        // screen, other programs): fewer samples first, then a lower resolution. TB_GPU_BUDGET_MB: what a small card gets
-        const char* forced = getenv("TB_GPU_BUDGET_MB");
-        const double budget = forced && atoi(forced) > 0 ? atoi(forced) * 1048576.0 : sdl_vram_budget(), most = budget * 0.4;
+        // screen, other programs): fewer samples first, then a lower resolution
+        const double budget = memory_budget(), most = budget * 0.4;
         // rt, copy and the HD look's depth buffer, and later the same for irt, a picture of 640 x 256
         auto bytes = [&] { return 1024.0 * S * 512.0 * S * 4 * (MS + 1 + (depth_wanted() ? MS : 0)) * 1.3125; };
         if (budget > 0) {
@@ -776,6 +790,7 @@ struct SdlGpuRenderer : HwRenderer {
 
     bool card_solid(const HdSolid& s) override {
         Solid& b = card_solids[s.id];
+        b.batch = card.now();
         if (b.made == s.made && s.changed.empty()) return b.points && (!s.picture || b.picture);
         if (!ring_made(order_ring, order_buf, SDL_GPU_BUFFERUSAGE_INDEX, HdCard::ORDER * sizeof(u16) * 2) || !pipe(P_SOLID, 0, RGBA8, MS)) return false;
         if (b.made != s.made) {
@@ -804,7 +819,28 @@ struct SdlGpuRenderer : HwRenderer {
         }
         if (b.points) for (const HdSolid::Part& p : s.changed) to_buffer(b.points, p.from * (Uint32)sizeof(HdBodyPoint), s.points.data() + p.from, p.n * sizeof(HdBodyPoint));
         s.changed.clear();
+        if (s.picture) {
+            solid_bytes -= b.bytes;
+            b.bytes = hd_textured_picture_bytes(s) + b.room * sizeof(HdBodyPoint) + b.order_room * sizeof(u32);
+            solid_bytes += b.bytes;
+            forget_solids();
+        }
         return b.points && (!s.picture || b.picture);
+    }
+
+    // Too much memory taken: the models with a picture that were not drawn for longest go. They are put there again when they are next seen.
+    void forget_solids() {
+        while (card.count() * HdCard::PAGE_BYTES + solid_bytes > hd_memory()) {
+            auto oldest = card_solids.end();
+            for (auto it = card_solids.begin(); it != card_solids.end(); ++it)
+                if (it->second.bytes && it->second.batch != card.now() && (oldest == card_solids.end() || it->second.batch < oldest->second.batch)) oldest = it;
+            if (oldest == card_solids.end()) return; // this batch draws them all
+            const Solid& b = oldest->second;
+            for (SDL_GPUBuffer* x : {b.points, b.order}) if (x) SDL_ReleaseGPUBuffer(dev, x); // SDL keeps it as long as it is in use
+            if (b.picture) SDL_ReleaseGPUTexture(dev, b.picture);
+            solid_bytes -= b.bytes;
+            card_solids.erase(oldest);
+        }
     }
 
     bool card_body(int pic) override {

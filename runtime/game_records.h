@@ -60,6 +60,8 @@ inline constexpr Field<u16> heading{62};          // the angle it moves at
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
 inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure), 0 none
 inline constexpr u32 BODY = 104;                  // where its body begins
+inline constexpr Field<s16> life{176};            // how much it has when unhurt
+inline constexpr Field<s16> hurt{178};            // how much of that it has lost
 }
 
 enum ThingKind : u32 {                         // what it says it is (its own routine for it); a sector keeps a list of each (sector::first)
@@ -499,6 +501,7 @@ inline constexpr Field<u32> steps_left{240};      // until it goes
 namespace vehicle {
 inline constexpr u32 SIZE = 1540;
 inline constexpr Field<u16> pace{68};             // how fast it goes, as a unit's
+inline constexpr Field<u32> number{352};          // its type's (vehicle_type::number)
 inline constexpr Field<u32> species{356};
 inline constexpr u32 TURRET = 8;                  // a species
 inline constexpr Field<u16> damage{386};
@@ -645,8 +648,10 @@ inline constexpr Fields<s16> velocity{52, 3};     // how far it goes in a step
 inline constexpr Fields<s16> heading{60, 3};      // the direction it goes in
 inline constexpr Field<s16> speed{68};            // the length of its velocity
 inline constexpr Field<s16> number{74};           // its own place in the list of shots
-inline constexpr Field<u32> body_flags{80};       // FALLS: gravity pulls it
+inline constexpr Field<u32> body_flags{80};       // FALLS: gravity pulls it (or the ground stopped it)
 inline constexpr u32 FALLS = 4;
+inline constexpr u32 BOUNCED = 0x40;              // it has touched the ground and gone on
+inline constexpr u32 UNKNOWN_200 = 0x200;         // cleared as it does; nothing is known to set it
 inline constexpr Field<u32> square{84};           // -> the square of ground it is over, 0 for none
 inline constexpr Field<u32> model{100};           // -> what is drawn for it (drawn_thing), 0 for one that is not seen
 inline constexpr Field<u32> shape{120};           // what it hits with; SPHERE for all that are launched
@@ -701,6 +706,7 @@ inline constexpr Fields<s16> turned{24, 9};       // the matrix that turns its m
 // What the battle makes from a row of the disc's PROJECTILES.BIN; every shot of the type points at it.
 namespace shot_type {
 inline constexpr u32 SIZE = 80;
+inline constexpr Field<u32> number{0};            // which row
 inline constexpr Field<u8> kind{5};               // how it behaves: RAY and those after it
 inline constexpr u32 RAY = 1, STRAIGHT = 2, FUSED = 3, SEEKER = 4;
 inline constexpr Field<u8> damage{6};
@@ -711,9 +717,17 @@ inline constexpr Field<u16> speed_loss{16};       // in a step, for the kind tha
 inline constexpr Field<u16> bend{18};             // the angle its path turns by in a step
 inline constexpr Field<u16> range{20};            // how far it goes, 0 for no limit
 inline constexpr Field<u16> reach{22};            // the radius of its explosion
+inline constexpr Field<u16> bounce{24};           // share of its speed downwards that it keeps, upwards, when it touches the ground; 0 it does not bounce
 inline constexpr Field<u16> fuse{26};             // steps before it explodes; for a puddle, that it lasts
 inline constexpr Field<u32> has_fuse{28};
-inline constexpr Field<u16> computer_range{36};   // from how far the computer uses it
+inline constexpr Field<u32> flags{32};            // what it does on its way:
+inline constexpr u32 ENDS_WITH_RANGE = 1;         // it explodes at the end of its range; without this it falls from there
+inline constexpr u32 BOUNCES_ASIDE = 2;           // it bounces a little to one side
+inline constexpr u32 ENDS_ON_GROUND = 4;          // it explodes where it touches the ground
+inline constexpr Field<u16> seek_distance{36};    // how far away it finds what it seeks; the computer also takes it for how far the shot is good for
+inline constexpr Field<u16> seek_cone{38};        // how far to each side of its heading it finds it, as an angle
+inline constexpr Field<u32> beam{52};             // 1: a ray that strikes at once and does not fly; it finds its own side's units too
+inline constexpr Field<u32> seeks_aside{56};      // 1: it finds all that is not behind it, whatever its cone
 inline constexpr Field<s16> temperature{62};      // above 0 it burns, below 0 it freezes
 inline constexpr Field<u16> push{68};             // how hard it throws what it hits
 inline constexpr Field<s16> children{72};         // how many other shots it bursts into

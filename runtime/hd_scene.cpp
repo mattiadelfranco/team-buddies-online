@@ -12,18 +12,21 @@
 #include <deque>
 #include <future>
 #include <map>
+#include <set>
 
 namespace {
 
 const double SQUARE = 512;                 // the game's units along a square of the ground
 const double PI = 3.14159265358979;
 const u32 VERTICES = ra(0x800BB3E4u);      // -> the ground's corners, 8 bytes each: first how high it is there, down is more
-const size_t MOST_PLACED = 1024;           // each is a drawing of its own for the card
+const size_t MOST_PLACED = 8192;           // those out of sight cost next to nothing; of a thousand in one picture each is a drawing of its own
 const double MOST_SIZE = 64;               // times the size the model was made in
 const double MOST_UP = 64;                 // squares
 const double MOST_SIDE = 120;              // squares of the largest map
 const double MOST_SHADOW = 1;              // a tree's
 const size_t SIMPLE_ENOUGH = 3 * 1000;    // corners: a model of no more is drawn as it is from any distance
+const double MODELS_SHARE = 0.75;          // of the card's memory for the HD look (Renderer::hd_memory); the ground needs the rest
+const int LEAST_PICTURE = 64;              // pixels: a model's picture is not made smaller than that
 const float NEAREST = 16;                  // the game's units before the camera where the picture begins
 const char* const LIST = "models.json";
 
@@ -44,11 +47,14 @@ struct Placed {
 std::map<std::string, std::vector<u8>> s_files;  // the picked level's, until its models are first needed
 std::string s_level;
 bool s_unread = false;
-std::deque<HdSolid> s_models;              // never emptied: what was drawn is kept for in-between frames
-std::map<u64, int> s_known;                // those read so far, by their files' hash: a level picked again has them
+struct Model {
+    HdSolid solid;                         // without points: of a level played before, and gone
+    size_t too_fine = 0;                   // so many of its versions are to go, for want of memory
+};
+std::deque<Model> s_models;                // their numbers stay: a view kept for in-between frames may still name one that is gone
+std::map<u64, int> s_known;                // those there are, by their files' hash: a level picked again has them
 std::future<std::vector<HdSimpler>> s_simpler; // being made for the model before s_next_simpler
 size_t s_next_simpler = 0;                 // the first of s_models whose simpler versions are not begun
-u64 s_pixels = 0;                          // of the picked level's models
 std::map<std::string, Pose> s_instead;     // by the name of the level's object
 std::vector<Placed> s_placed;
 
@@ -63,6 +69,46 @@ bool number(const tbmap::Json& of, const char* key, double least, double most, d
 std::string words(const tbmap::Json& of, const char* key) {
     const tbmap::Json* v = of.get(key);
     return v && v->kind == tbmap::Json::STR ? v->str : "";
+}
+
+// ---------------------------------------------------------------- the card's memory
+// What a model's shape will take once its simpler versions are there: about as many corners again; without the finest, half of all
+u64 shape_bytes(const Model& model) { return hd_textured_shape_bytes(model.solid) * 2 >> model.too_fine; }
+
+// Too much for the card together: what takes most is made half as large, a picture at once, a shape when its simpler versions
+// are there. So nothing is left out, and what is small stays as it is.
+void make_room() {
+    const u64 most = (u64)((double)g_renderer->hd_memory() * MODELS_SHARE);
+    for (;;) {
+        u64 all = 0, largest = 0;
+        Model* of = nullptr;
+        bool picture = false;
+        for (Model& model : s_models) {
+            if (model.solid.points.empty()) continue;
+            const u64 shown = hd_textured_picture_bytes(model.solid), shape = shape_bytes(model);
+            all += shown + shape;
+            const bool can_halve = std::min(model.solid.picture->w, model.solid.picture->h) > LEAST_PICTURE;
+            const bool can_drop = model.solid.versions.size() == 1 && shape > SIMPLE_ENOUGH * sizeof(HdBodyPoint);
+            if (can_halve && shown > largest) { largest = shown; of = &model; picture = true; }
+            if (can_drop && shape > largest) { largest = shape; of = &model; picture = false; }
+        }
+        if (all <= most || !of) return;
+        if (picture) hd_textured_halve_picture(of->solid);
+        else of->too_fine++;
+        plog("hd scene: %s: too much for the graphics card, %s of model %d made simpler\n", s_level.c_str(), picture ? "the picture" : "the shape",
+             (int)(std::find_if(s_models.begin(), s_models.end(), [&](const Model& m) { return &m == of; }) - s_models.begin()));
+    }
+}
+
+// The models of other levels go
+void forget_others() {
+    std::set<u64> needed;
+    for (const auto& [name, file] : s_files) needed.insert(tbmap::fnv(file.data(), file.size()));
+    for (auto it = s_known.begin(); it != s_known.end();) {
+        if (needed.count(it->first)) { ++it; continue; }
+        s_models[(size_t)it->second].solid = {};
+        it = s_known.erase(it);
+    }
 }
 
 // The number in s_models of the model in that file, read when it is first asked for; -1: it cannot be drawn
@@ -81,15 +127,14 @@ int model_of(const std::string& name, std::map<std::string, int>& known) {
     HdSolid solid;
     std::string why;
     const bool good = hd_textured_read(file->second, solid, why);
-    if (good) s_pixels += solid.picture->rgba.size();
-    if (good && s_pixels > tbmap::MAX_LEVEL_PIXELS) why = "the level's models have too much picture together";
-    if (!why.empty()) {
+    if (!good) {
         plog("hd scene: %s: the model %s: %s\n", s_level.c_str(), name.c_str(), why.c_str());
         return -1;
     }
     number_of = (int)s_models.size();
-    s_models.push_back(std::move(solid));
+    s_models.push_back({std::move(solid)});
     s_known[hash] = number_of;
+    make_room();
     return number_of;
 }
 
@@ -131,6 +176,7 @@ void read_files() {
         s_files.clear();
         return;
     }
+    forget_others();
     std::map<std::string, int> known;
     each_of(list, "instead_of", [&](const tbmap::Json& entry) {
         std::string object = words(entry, "object");
@@ -154,10 +200,15 @@ void read_files() {
 void make_simpler() {
     if (s_simpler.valid()) {
         if (s_simpler.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
-        hd_textured_add(s_models[s_next_simpler - 1], s_simpler.get());
+        Model& model = s_models[s_next_simpler - 1];
+        const std::vector<HdSimpler> simpler = s_simpler.get();
+        if (!model.solid.points.empty()) {
+            hd_textured_add(model.solid, simpler);
+            hd_textured_drop(model.solid, model.too_fine);
+        }
     }
     while (s_next_simpler < s_models.size()) {
-        const HdSolid& solid = s_models[s_next_simpler++];
+        const HdSolid& solid = s_models[s_next_simpler++].solid;
         const std::vector<u32> faces(solid.order.begin() + solid.outline, solid.order.end());
         if (faces.size() <= SIMPLE_ENOUGH) continue;
         s_simpler = std::async(std::launch::async, [points = solid.points, faces] { return hd_simpler_versions(points, faces); });
@@ -230,6 +281,43 @@ HdBodySeen seen_by(const Camera& camera, const HdView& view, const HdStanding& s
     return seen;
 }
 
+// The planes along the picture's sides, and the one where it begins before the camera: what lies wholly behind one of them is
+// left out without a closer look, which is most of a map.
+class Sides {
+public:
+    Sides(const Camera& camera, const HdView& view, const float (&picture)[4]) {
+        const double across = view.reach * view.wide, down = view.reach;
+        const double seen[5][3] = {                 // how much of the camera's x, y and depth: more than nothing inside
+            {across, 0, view.middle[0] - picture[0]}, {-across, 0, picture[2] - view.middle[0]},
+            {0, down, view.middle[1] - picture[1]}, {0, -down, picture[3] - view.middle[1]}, {0, 0, 1}};
+        for (int side = 0; side < 5; side++) {
+            for (int column = 0; column < 4; column++) {
+                plane[side][column] = 0;
+                for (int row = 0; row < 3; row++) plane[side][column] += seen[side][row] * camera.m[row][column];
+            }
+            const double* p = plane[side];
+            const double length = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+            for (double& v : plane[side]) v /= std::max(length, 1e-12);
+        }
+    }
+    bool out_of_sight(const HdSolid& solid, const HdStanding& standing) const {
+        const double (&m)[3][4] = standing.m;
+        double size = 0, reach = 0;                 // how large it is drawn, and how far it goes from where it stands
+        for (int row = 0; row < 3; row++) size += m[row][0] * m[row][0] + m[row][1] * m[row][1] + m[row][2] * m[row][2];
+        for (int axis = 0; axis < 3; axis++) {
+            const double far_corner = std::fabs(solid.mid[axis]) + solid.half[axis];
+            reach += far_corner * far_corner;
+        }
+        reach = std::sqrt(size * reach) + LINE;     // never less than it is: `size` is that of all three axes together
+        for (const double (&p)[4] : plane) if (p[0] * m[0][3] + p[1] * m[1][3] + p[2] * m[2][3] + p[3] < -reach) return true;
+        return false;
+    }
+
+private:
+    static constexpr double LINE = 64;              // the game's units its outline may add
+    double plane[5][4];
+};
+
 // All of its box lies beyond one side of the picture, or behind the camera
 bool out_of_sight(const HdSolid& solid, const HdBodySeen& seen, const float (&picture)[4]) {
     enum { LEFT = 1, RIGHT = 2, ABOVE = 4, BELOW = 8, BEHIND = 16 };
@@ -252,7 +340,6 @@ bool out_of_sight(const HdSolid& solid, const HdBodySeen& seen, const float (&pi
 void hd_scene_level(const std::vector<std::pair<std::string, std::vector<u8>>>& files, const std::string& level) {
     s_instead.clear();
     s_placed.clear();
-    s_pixels = 0;
     s_files = {files.begin(), files.end()};
     s_level = level;
     s_unread = !files.empty();
@@ -277,12 +364,14 @@ void hd_scene_draw(const HdView& view, float ox, float oy, const GpuDrawState& s
     if (view.standing.empty() && s_placed.empty()) return;
     const Camera camera = camera_of(view);
     const float picture[4] = {(float)st.clip_x1 - ox, (float)st.clip_y1 - oy, (float)(st.clip_x2 + 1) - ox, (float)(st.clip_y2 + 1) - oy};
+    const Sides sides(camera, view, picture);
     GpuDrawState deep = st;
     deep.hd_deep = DEEP_SOLID;
     deep.hd_thing = 0; // each is a thing of its own
     static HdShown shown;
     const auto draw = [&](const HdStanding& standing) {
-        const HdSolid& solid = s_models[(size_t)standing.model];
+        const HdSolid& solid = s_models[(size_t)standing.model].solid;
+        if (solid.points.empty() || sides.out_of_sight(solid, standing)) return;
         const HdBodySeen seen = seen_by(camera, view, standing);
         if (out_of_sight(solid, seen, picture)) return;
         shown.clear();

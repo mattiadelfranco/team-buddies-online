@@ -25,7 +25,8 @@
   this version.
 - **HD models in custom levels** (docs/TBMAP_FORMAT.md, `hd/`): a level can bring 3D models of its own with a picture on them, made in
   Blender or another program (`tools/hd_scene_model.py` reads GLB and OBJ), in place of its trees, houses and rocks or as
-  decorations. Seen with the **HD graphics**; they change the picture only, so they are not solid. The level editor does not show them yet.
+  decorations, up to 8192 of them. Seen with the **HD graphics**; they change the picture only, so they are not solid. The level editor does not
+  show them yet.
 - **Buddy packs** (`.tbbuddy`, docs/TBBUDDY_FORMAT.md): a file with animations of your own for how Buddies stand, walk, jump, kick or
   celebrate, for all kinds or some, seen with the **HD graphics** (`buddy_pack` in `teambuddies.ini`). They change the picture only, on
   your PC, unless one says otherwise: battles play out the same, also online. No page in the launcher yet. A pack can also give a kind of Buddy a **look of its
@@ -40,6 +41,10 @@
   once it is back that player's game catches up in a few seconds and plays again. Both sides are told on the screen. The game
   must stay open, and the room be made through the match server. Before, ten seconds were enough to be out. Online: every
   player needs this version.
+- Online, a player whose **game falls out of step** with the others' gets the match again from one of them, in about ten seconds,
+  and plays on: before, that ended the match for that player, or for both when only two played. With three or more players the
+  same brings back who had no connection for up to ten minutes. During a battle, in a room made through the match server.
+  Online: every player needs this version.
 
 ### Changed
 - **HD graphics know how far away things are**: what is nearer hides what is behind it, also when the game draws them the other way
